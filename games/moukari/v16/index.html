@@ -322,7 +322,8 @@ function step(dt) {
   if (isNet() && R.paused) return;
   th.t += dt;
   const a = th;
-  if (a.phase === 'wait') { if (a.t >= BOARD_T) { a.phase = 'ready'; a.t = 0; if (a.mine) S.play('valinta', { vol: 0.6 }) || tone(660, 0.1, 'sine', 0.06); } return; }
+  if (a.phase === 'wait') { if (a.t >= BOARD_T) { a.phase = 'ready'; a.t = 0; if (a.mine) { if (isNet()) K.send({ t: 'p', a: [r3(th.a), r2(th.v), 'ready', th.lv, th.seq] }); }   // v16: friends see the picked level
+      if (a.mine) S.play('valinta', { vol: 0.6 }) || tone(660, 0.1, 'sine', 0.06); } return; }
   if (a.phase === 'ready') {
     a.idle += dt;
     if (a.mine && isNet() && a.idle > TURN_MAX) return outcome(-1, 'Aika loppui');
@@ -846,6 +847,7 @@ function tapChip(px, py) {
   unlock();
   th.lv = pick = b.m;
   try { localStorage.setItem(LEVEL_SAVE, pick); } catch (e) {}
+  if (isNet()) K.send({ t: 'p', a: [r3(th.a), r2(th.v), 'ready', th.lv, th.seq] });   // friends see the pick at once
   S.play('valinta', { vol: 0.5 }) || tone(500, 0.05, 'triangle', 0.04);
   return true;
 }

@@ -279,7 +279,8 @@ function step(dt) {
   if (isNet() && R.paused) return;
   const a = th;
   a.t += dt;
-  if (a.phase === 'wait') { if (a.t >= BOARD_T) { a.phase = 'ready'; a.t = 0; if (a.mine) S.play('valinta', { vol: 0.6 }) || tone(660, 0.1, 'sine', 0.06); } return; }
+  if (a.phase === 'wait') { if (a.t >= BOARD_T) { a.phase = 'ready'; a.t = 0; if (a.mine) { if (isNet()) K.send({ t: 'p', a: ['ready', 0, th.k, th.ang, th.lv, th.seq] }); }   // v14: friends see the picked level
+      if (a.mine) S.play('valinta', { vol: 0.6 }) || tone(660, 0.1, 'sine', 0.06); } return; }
   if (a.phase === 'ready') {
     a.idle += dt;
     if (a.mine && isNet() && a.idle > TURN_MAX) return outcome(-1, 'Aika loppui');
@@ -763,7 +764,7 @@ function drawDial(cx, cy, ang) {
   x.strokeStyle = 'rgba(255,255,255,.55)'; x.beginPath(); x.arc(cx, cy, r, rad(AIM_MAX), 0); x.stroke();
   const GREEN = lv().green;
   x.strokeStyle = '#7ee081'; x.beginPath(); x.arc(cx, cy, r, rad(GREEN[1]), rad(GREEN[0])); x.stroke();
-  const ok = ang >= GREEN[0] && ang <= GREEN[1];
+  const an = Math.round(ang), ok = an >= GREEN[0] && an <= GREEN[1];   // v14: the whole degree it is scored at
   x.strokeStyle = ok ? '#7ee081' : '#ffd166'; x.lineWidth = 4; x.lineCap = 'round';
   x.beginPath(); x.moveTo(cx, cy); x.lineTo(cx + Math.cos(rad(ang)) * (r + 10), cy + Math.sin(rad(ang)) * (r + 10)); x.stroke();
   x.font = '900 18px system-ui'; x.textAlign = 'left'; x.lineWidth = 4; x.strokeStyle = 'rgba(0,0,0,.55)';
@@ -797,7 +798,8 @@ function drawHud() {
     small('Työnnä, kun pallo on vihreällä', '#fff');
   } else if (th.mine && th.phase === 'push') {
     const GREEN = L.green;
-    small(th.ang >= GREEN[0] && th.ang <= GREEN[1] ? 'Päästä irti nyt!' : th.ang < GREEN[0] ? 'Pidä…' : 'Päästä irti!', th.ang >= GREEN[0] ? '#7ee081' : '#fff');
+    const an = Math.round(th.ang);
+    small(an >= GREEN[0] && an <= GREEN[1] ? 'Päästä irti nyt!' : an < GREEN[0] ? 'Pidä…' : 'Päästä irti!', an >= GREEN[0] ? '#7ee081' : '#fff');
   } else if (th.phase === 'land') {
     if (th.mark >= 0) {
       message(fmt(th.mark), '#fff');
@@ -853,6 +855,7 @@ function tapChip(px, py) {
   unlock();
   th.lv = pick = b.m;
   try { localStorage.setItem(LEVEL_SAVE, pick); } catch (e) {}
+  if (isNet()) K.send({ t: 'p', a: ['ready', 0, th.k, th.ang, th.lv, th.seq] });   // friends see the pick at once
   S.play('valinta', { vol: 0.5 }) || tone(500, 0.05, 'triangle', 0.04);
   return true;
 }

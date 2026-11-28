@@ -64,9 +64,9 @@
   <p id="stats"></p>
   <p class="help">Ota vauhtia painamalla vasenta ja oikeaa jalkaa vuorotellen. Keltaisella alueella
     paina Heitä pohjaan: keihään kulma nousee. Päästä irti, kun kulma on vihreällä – tai pidä, niin
-    keihäs lähtee itse vihreän alueen lopussa. Valitse ensin keihäs: 🌱 helppo, tavallinen tai 💪 superkeihäs, joka lentää pisimmälle vain tarkalla heitolla. Kolme heittoa, kahdeksan parasta saa kolme lisää.</p>
+    keihäs lähtee itse vihreän alueen lopussa (superkeihäs ei lähde itse: päästä irti itse, liian pitkä veto hylätään). Valitse ensin keihäs: 🌱 helppo, tavallinen tai 💪 superkeihäs, joka lentää pisimmälle vain tarkalla heitolla. Kolme heittoa, kahdeksan parasta saa kolme lisää.</p>
   <p class="help side">Ota vauhtia reunojen jalkanapeista vuorotellen. Keltaisella alueella paina Heitä
-    pohjaan ja päästä irti, kun kulma on vihreällä; keihäs lähtee itse vihreän alueen lopussa. Valitse ensin keihäs: 🌱 helppo, tavallinen tai 💪 superkeihäs, joka lentää pisimmälle vain tarkalla heitolla. Kolme heittoa, kahdeksan parasta saa kolme lisää.</p>
+    pohjaan ja päästä irti, kun kulma on vihreällä; keihäs lähtee itse vihreän alueen lopussa (superkeihäs ei: päästä irti itse). Valitse ensin keihäs: 🌱 helppo, tavallinen tai 💪 superkeihäs, joka lentää pisimmälle vain tarkalla heitolla. Kolme heittoa, kahdeksan parasta saa kolme lisää.</p>
 </div>
 <script src="../../../rooms.js" data-game="keihas" data-min="2" data-max="8"></script>
 <!-- v10 (#330): yleisurheilu-6 and aanet-3, so "📣 Kannusta" cheers with a short "jee!" -->
@@ -696,7 +696,7 @@ function drawDial(cx, cy, ang) {
   x.strokeStyle = 'rgba(255,255,255,.55)'; x.beginPath(); x.arc(cx, cy, r, rad(AIM_MAX), 0); x.stroke();
   const G = lv().green;
   x.strokeStyle = '#7ee081'; x.beginPath(); x.arc(cx, cy, r, rad(G[1]), rad(G[0])); x.stroke();
-  const ok = ang >= G[0] && ang <= G[1];
+  const an = Math.round(ang), ok = an >= G[0] && an <= G[1];   // v20: the whole degree it is scored at
   x.strokeStyle = ok ? '#7ee081' : '#ffd166'; x.lineWidth = 4; x.lineCap = 'round';
   x.beginPath(); x.moveTo(cx, cy); x.lineTo(cx + Math.cos(rad(ang)) * (r + 10), cy + Math.sin(rad(ang)) * (r + 10)); x.stroke();
   x.font = '900 18px system-ui'; x.textAlign = 'left'; x.lineWidth = 4; x.strokeStyle = 'rgba(0,0,0,.55)';

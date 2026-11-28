@@ -34,18 +34,21 @@ def my_turn(page):
 
 
 # Each level's run-up speed when the feet are tapped 8 times a second (their steady speed, from each level's
-# step, top speed and fade), and the distance thrown from 2 m before the line.
-FLY = "([lv, v, ang]) => flight(-2, v, ang, LEVELS[lv]).x"
+# step, top speed and fade), and the mark of a legal throw let go 10 cm before the last safe step.
+FLY = "([lv, v, ang]) => flight(-stopDist(v) - 0.1, v, ang, LEVELS[lv]).mark"
 V8 = {"aloittelija": 9.0, "tavallinen": 8.3, "super": 8.5}
 
 
 def test_the_three_levels_and_how_far_they_throw(real, context):
     page = opened(real, context)
     assert page.evaluate("LEVEL_KEYS") == ["aloittelija", "tavallinen", "super"]
-    fly = lambda lv, ang, v=None: page.evaluate(FLY, [lv, v or V8[lv], ang])  # noqa: E731
+    def fly(lv, ang, v=None):
+        mark = page.evaluate(FLY, [lv, v or V8[lv], ang])
+        assert mark > 0, (lv, ang, mark)              # a legal throw, not a foul
+        return mark
     # The beginner's: anywhere in its wide green angles throws a fairly good throw.
     beginner = [fly("aloittelija", a) for a in range(26, 51, 2)]
-    assert min(beginner) > 52, beginner
+    assert min(beginner) > 50, beginner
     assert page.evaluate("LEVELS.aloittelija.green") == [26, 50]
     # The ordinary javelin is v19's: 8.3 m/s at 37 degrees throws about 72 m.
     assert 68 < fly("tavallinen", 37) < 78
