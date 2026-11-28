@@ -64,9 +64,11 @@
   <p id="stats"></p>
   <p class="help">Napauta Vauhtia aina, kun moukari käy alhaalla vihreässä kohdassa: kaksi heilautusta, sitten
     3–4 pyörähdystä. Väärä napautus hidastaa, ja punaisella vauhdilla se vetää ulos ympyrästä. Paina Irti!, kun
-    moukari on keltaisella IRTI-kaarella, niin se lentää sektoriin. Kolme heittoa, kahdeksan parasta saa kolme lisää.</p>
+    moukari on keltaisella IRTI-kaarella, niin se lentää sektoriin. Valitse ensin moukari: 🌱 helppo, tavallinen tai
+    💪 supermoukari, jonka vihreä kohta vaihtaa paikkaa ja joka lentää pisimmälle vain tarkoilla napautuksilla. Kolme heittoa, kahdeksan parasta saa kolme lisää.</p>
   <p class="help side">Napauta Vauhtia, kun moukari käy alhaalla vihreässä kohdassa: kaksi heilautusta ja 3–4
-    pyörähdystä. Paina Irti!, kun moukari on keltaisella IRTI-kaarella. Kolme heittoa, kahdeksan parasta saa kolme lisää.</p>
+    pyörähdystä. Paina Irti!, kun moukari on keltaisella IRTI-kaarella. Valitse ensin moukari: 🌱 helppo, tavallinen tai
+    💪 supermoukari, jonka vihreä kohta vaihtaa paikkaa. Kolme heittoa, kahdeksan parasta saa kolme lisää.</p>
 </div>
 <script src="../../../rooms.js" data-game="moukari" data-min="2" data-max="8"></script>
 <!-- v7 (#330): yleisurheilu-6 and aanet-3, so "📣 Kannusta" cheers with a short "jee!" -->
@@ -110,6 +112,34 @@ const V0 = 9, VMAX = 33, VMIN = 6, GAIN = 10.8, LOSS = 1.6, MISS = 0.8, RED = 26
 const WIN = 0.1, SLOW = 0.6, HELP = 0.5, START_A = 0.5;                        // seconds; the turns at 0.6 × their real pace
 const REL_ANG = 42 * DEG, REL_H = 1.6, DRAG = 0.0008, G = 9.81, SUB = 1 / 240;
 const LAND_T = 2.2, BOARD_T = 3.5, TURN_MAX = 60;                               // seconds; a minute for an attempt, as the rules say
+// v16 (#581): three hammers, picked before each throw (Eero's choice, only the existing numbers). The
+// beginner's throws a fairly good throw easily but its best is shorter; the super hammer throws much
+// further when hit really well, and a miss throws shorter than an ordinary beginner's throw. Per level:
+// the tap window (s), the speed a tap adds, the top speed, the speed lost to a tap out of rhythm and to a
+// missed low point, the red speed (m/s), the thrower's pull on the release error (HELP) and, the one
+// thing that is new (Eero's ask), how far each lap's green window moves from the low point (radians of
+// the hammer's path: a fresh 0.1..shift either way each lap; 0 keeps it at the low point).
+const LEVELS = {
+  aloittelija: { name: 'Aloittelija', icon: '🌱', win: 0.16, gain: GAIN, vmax: 28, loss: 0.8, miss: 0.4, red: 30, help: 0.35, shift: 0 },
+  tavallinen: { name: 'Tavallinen', icon: '', win: WIN, gain: GAIN, vmax: VMAX, loss: LOSS, miss: MISS, red: RED, help: HELP, shift: 0 },
+  super: { name: 'Super', icon: '💪', win: 0.06, gain: 11.5, vmax: 35, loss: 3, miss: 5, red: RED, help: HELP, shift: 0.3 },
+};
+const LEVEL_KEYS = ['aloittelija', 'tavallinen', 'super'];
+const LEVEL_SAVE = 'ai-pelit:moukari:heittotaso';
+// The hammer the player picks next; kept on the phone between throws and meets.
+let pick = (() => { try { const v = localStorage.getItem(LEVEL_SAVE); return LEVELS[v] ? v : 'tavallinen'; } catch (e) { return 'tavallinen'; } })();
+// The level of the throw in the circle now (any phone's), 'tavallinen' when there is none.
+const lv = () => LEVELS[th && th.lv] || LEVELS.tavallinen;
+// v16: where lap n's green window is, as a shift from its low point n*TAU. Drawn on the thrower's phone
+// the first time the lap is looked at (half a lap before its low point) and then kept, so the arc drawn,
+// the taps it takes and the missed-tap rule all use the same one. Other phones never need it.
+function shiftOf(n) {
+  const most = lv().shift;
+  if (!th || !most) return 0;
+  if (!th.sh) th.sh = {};
+  if (!(n in th.sh)) th.sh[n] = (Math.random() < 0.5 ? -1 : 1) * (0.1 + Math.random() * (most - 0.1));
+  return th.sh[n];
+}
 
 // Where everything is when the hammer has gone a radians round from its starting low point: the
 // thrower moves across the circle from the back during the turns, the wire lengthens a little.
@@ -159,8 +189,9 @@ function cageHit(px, py, qx, qy) {
 }
 // Where a hammer let go at a, at v m/s, lands and why it does not count. The landing point is on
 // the line from the circle's centre in the throw's direction, so the sector lines judge it fairly.
-function flight(a, v) {
-  const g = geo(a), e = wrap(g.phi - PHI_REL), dev = e * HELP, th = Math.PI / 2 + dev;
+// v16: the level's pull on the error (Lv), the thrower's own level when it is not given.
+function flight(a, v, Lv = lv()) {
+  const g = geo(a), e = wrap(g.phi - PHI_REL), dev = e * Lv.help, th = Math.PI / 2 + dev;
   const dx = Math.cos(th), dy = Math.sin(th), L = range(v);
   const r0 = Math.max(0, g.hx * dx + g.hy * dy), lx = dx * (L + r0), ly = dy * (L + r0);
   // The net is judged on the line from the centre, as the sector is; the flight drawn from the
@@ -263,7 +294,7 @@ function cpuMark(t) {
 }
 // A new turn: this phone draws it, and runs it when it is its own.
 function newTurn(t, mine, seq) {
-  th = { seq, id: t.id, mine, phase: 'wait', t: 0, a: 0, v: 0, chk: 0, tapped: {}, out: null,
+  th = { seq, lv: mine ? pick : 'tavallinen', id: t.id, mine, phase: 'wait', t: 0, a: 0, v: 0, chk: 0, tapped: {}, sh: {}, out: null,
     jav: null, mark: null, why: '', sendT: 0, idle: 0 };
   blend = 0; pop = null;
 }
@@ -296,15 +327,16 @@ function step(dt) {
       if (a.a >= TAU * SWINGS) S.play('suhahdus', { vol: a.mine ? 0.45 : 0.25, rate: 0.8 + 0.4 * a.v / VMAX });
     }
     if (a.mine) {
-      // A low point gone by with no tap in its window: the hammer slows a little.
-      const closed = Math.floor((a.a - WIN * w) / TAU);
-      for (let n = a.chk + 1; n <= Math.min(closed, LAPS - 1); n++) {
-        if (!a.tapped[n]) { a.v = Math.max(VMIN, a.v - MISS); say('Ei napautusta', '#ffd166'); }
+      // A low point gone by with no tap in its window: the hammer slows a little. v16: the window is
+      // the lap's own, moved by its shift on the super level.
+      const L = lv();
+      for (let n = a.chk + 1; n <= LAPS - 1 && a.a - L.win * w >= n * TAU + shiftOf(n); n++) {
+        if (!a.tapped[n]) { a.v = Math.max(VMIN, a.v - L.miss); say('Ei napautusta', '#ffd166'); }
+        a.chk = n;
       }
-      a.chk = Math.max(a.chk, closed);
       if (a.a >= TAU * LAPS) return outcome(-1, 'Ei irti ajoissa: ulos ympyrästä', true);
       a.sendT -= dt;
-      if (isNet() && a.sendT <= 0) { a.sendT = 1 / 12; K.send({ t: 'p', a: [r3(a.a), r2(a.v), a.phase] }); }
+      if (isNet() && a.sendT <= 0) { a.sendT = 1 / 12; K.send({ t: 'p', a: [r3(a.a), r2(a.v), a.phase, a.lv, a.seq] }); }
     }
     return;
   }
@@ -338,16 +370,17 @@ function press(k) {
   if (th.phase === 'wait' && !isNet()) { th.t = BOARD_T; return; }  // alone, a tap skips the standings
   if (k === 2) return release();
   if (th.phase === 'ready') {
-    th.phase = 'spin'; th.t = 0; th.a = START_A; th.v = V0; th.chk = 0; th.tapped = {}; th.idle = 0;
+    th.phase = 'spin'; th.t = 0; th.a = START_A; th.v = V0; th.chk = 0; th.tapped = {}; th.sh = {}; th.idle = 0;
     S.play('suhahdus', { vol: 0.5, rate: 0.8 }) || tone(220, 0.08, 'triangle', 0.05, 330);
     return;
   }
   if (th.phase !== 'spin') return;
-  const w = omega(th.a, th.v), n = Math.round(th.a / TAU), off = (th.a - n * TAU) / w;
-  if (n >= 1 && n < LAPS && Math.abs(off) <= WIN) {
+  // v16: timed against the lap's window, moved by its shift on the super level.
+  const L = lv(), w = omega(th.a, th.v), n = Math.round(th.a / TAU), off = (th.a - n * TAU - shiftOf(n)) / w;
+  if (n >= 1 && n < LAPS && Math.abs(off) <= L.win) {
     if (th.tapped[n]) return;   // a second tap in the same window: nothing
-    const q = 1 - 0.5 * Math.abs(off) / WIN;
-    th.v = Math.min(VMAX, th.v + GAIN * q * (1 - th.v / VMAX));
+    const q = 1 - 0.5 * Math.abs(off) / L.win;
+    th.v = Math.min(L.vmax, th.v + L.gain * q * (1 - th.v / L.vmax));
     th.tapped[n] = true;
     say(Math.abs(off) < 0.035 ? 'Täydellinen!' : 'Hyvä!', '#7ee081');
     // v4: a perfect tap confirms, a good one blips.
@@ -356,8 +389,8 @@ function press(k) {
     return;
   }
   // Out of rhythm: at the red speed the hammer pulls the thrower out of the circle.
-  if (th.v >= RED) return outcome(-1, 'Rytmi petti: ulos ympyrästä', true);
-  th.v = Math.max(VMIN, th.v - LOSS);
+  if (th.v >= L.red) return outcome(-1, 'Rytmi petti: ulos ympyrästä', true);
+  th.v = Math.max(VMIN, th.v - L.loss);
   say('Ohi rytmistä!', '#ff9a8b');
   S.play('virhe', { vol: 0.5 }) || tone(150, 0.12, 'sawtooth', 0.05);
 }
@@ -368,7 +401,7 @@ function release() {
   // Rounded as it goes over the room, so every phone flies the very same throw.
   const a = r3(th.a), v = r2(th.v);
   throwNow(a, v);
-  if (isNet()) K.send({ t: 'rel', a: [a, v] });
+  if (isNet()) K.send({ t: 'rel', a: [a, v, th.lv, th.seq] });
 }
 function throwNow(ang, v) {
   const a = th;
@@ -402,7 +435,7 @@ function outcome(mark, why, out) {
   if (th.mine) {
     // Out of time, an error buzz (#337: no crowd's ooh when pulled out of the circle).
     if (!out) S.play('virhe', { vol: 0.8 }) || tone(160, 0.3, 'sawtooth', 0.08, 70);
-    if (isNet()) K.send({ t: 'rel', a: [r3(th.a), 0], why, out: !!out });
+    if (isNet()) K.send({ t: 'rel', a: [r3(th.a), 0, th.lv, th.seq], why, out: !!out });
   }
 }
 function report(mark) { K.report(th.seq, mark); }
@@ -411,6 +444,11 @@ function report(mark) { K.report(th.seq, mark); }
 function watchFrom(m) {
   // Another phone's thrower, as its phone sends it.
   if (!th || th.mine || !K.comp || th.id !== m.id) return;
+  // v16 (#581): the level and the throw's number come last in each message (p: a[3], a[4]; rel: a[2],
+  // a[3]): a message of another throw, a late or repeated release, is not this one's.
+  const last = m.a.length - 1;
+  if (m.a[last] !== th.seq) return;
+  if (LEVELS[m.a[last - 1]]) th.lv = m.a[last - 1];
   if (m.t === 'p' && (th.phase === 'wait' || th.phase === 'ready' || th.phase === 'spin')) {
     th.a = m.a[0]; th.v = m.a[1]; th.phase = m.a[2];
   }
@@ -577,12 +615,28 @@ function drawCage(s) {
   }
 }
 // The hammer: a dark ball, its shadow on the ground, bigger the higher it is.
-function drawBall(wx, wy, h, s) {
-  const g = P(wx, wy), p = P(wx, wy, h), r = Math.max(4, 0.13 * s * (1 + h * 0.12));
+// v16 (#581): each level's hammer looks its own (Eero's choice): the beginner's bigger, soft green with
+// an orange band, the ordinary one dark steel, the super one gold with a glow.
+const LOOKS = {
+  aloittelija: { size: 1.35, ball: '#7ed98a', band: '#ffa552', shine: 'rgba(255,255,255,.6)' },
+  tavallinen: { size: 1, ball: '#2d3138', band: null, shine: 'rgba(255,255,255,.55)' },
+  super: { size: 1.05, ball: '#ffcc1a', band: null, shine: 'rgba(255,255,255,.8)', glow: '#ffd700' },
+};
+function drawBall(wx, wy, h, s, look) {
+  const lk = LOOKS[look || (th && th.lv)] || LOOKS.tavallinen;
+  const g = P(wx, wy), p = P(wx, wy, h), r = Math.max(4, 0.13 * s * (1 + h * 0.12)) * lk.size;
   x.fillStyle = 'rgba(0,0,0,.28)'; x.beginPath(); x.ellipse(g[0], g[1], r * 1.1, r * 0.7, 0, 0, 7); x.fill();
-  x.fillStyle = '#2d3138'; x.beginPath(); x.arc(p[0], p[1], r, 0, 7); x.fill();
-  x.fillStyle = 'rgba(255,255,255,.55)'; x.beginPath(); x.arc(p[0] - r * 0.35, p[1] - r * 0.35, r * 0.35, 0, 7); x.fill();
+  ballAt(p[0], p[1], r, look);
   return p;
+}
+// The ball itself at a point on the screen, r pixels round, on the context g (the chips use it too).
+function ballAt(px, py, r, look = th ? th.lv : 'tavallinen', g = x) {
+  const lk = LOOKS[look] || LOOKS.tavallinen;
+  if (lk.glow) { g.save(); g.shadowColor = lk.glow; g.shadowBlur = Math.max(8, r * 1.6); }
+  g.fillStyle = lk.ball; g.beginPath(); g.arc(px, py, r, 0, 7); g.fill();
+  if (lk.glow) g.restore();
+  if (lk.band) { g.strokeStyle = lk.band; g.lineWidth = Math.max(2, r * 0.35); g.beginPath(); g.arc(px, py, r * 0.72, -2.4, -0.7); g.stroke(); }
+  g.fillStyle = lk.shine; g.beginPath(); g.arc(px - r * 0.35, py - r * 0.35, r * 0.35, 0, 7); g.fill();
 }
 function drawFlight(j, s) {
   if (!th.out) j.trail.forEach((q, i, all) => {
@@ -670,15 +724,16 @@ function drawThrower(a, s, o, name) {
   const live = a.mine && a.phase === 'spin';
   // The low point's window, as long in time at every speed, and where letting go hits the sector.
   if (live) {
-    const w = omega(a.a, a.v), lw = Math.max(5, 0.32 * s), rr0 = radius(a.a);
-    const n = Math.round(a.a / TAU), off = Math.abs(a.a - n * TAU) / w, inWin = n >= 1 && n < LAPS && off <= WIN && !a.tapped[n];
+    // v16: the level's window, where the coming lap's shift has moved it (on the super level).
+    const L = lv(), w = omega(a.a, a.v), lw = Math.max(5, 0.32 * s), rr0 = radius(a.a);
+    const n = Math.round(a.a / TAU), sh = shiftOf(n), off = Math.abs(a.a - n * TAU - sh) / w, inWin = n >= 1 && n < LAPS && off <= L.win && !a.tapped[n];
     x.lineCap = 'round';
     x.strokeStyle = 'rgba(255,255,255,.25)'; x.lineWidth = 2;
     arcW(bx, by, rr0, 0, TAU);
     x.strokeStyle = inWin ? '#b6ffb0' : 'rgba(126,224,129,.75)'; x.lineWidth = lw;
-    arcW(bx, by, rr0, PHI_LOW - WIN * w, PHI_LOW + WIN * w);
+    arcW(bx, by, rr0, PHI_LOW + sh - L.win * w, PHI_LOW + sh + L.win * w);
     if (a.a >= TAU * SWINGS - 0.5) {
-      const z = HALF / HELP;
+      const z = HALF / L.help;
       x.strokeStyle = 'rgba(255,209,102,.8)'; x.lineWidth = lw * 0.6;
       arcW(bx, by, rr0 + 0.45, PHI_REL - z, PHI_REL + z);
       const t = P(bx + Math.cos(PHI_REL) * (rr0 + 0.95), by);
@@ -721,16 +776,18 @@ function drawHud() {
   x.fillStyle = 'rgba(10,20,40,.6)'; rr(8, top, W - 16, 64, 12); x.fill();
   const me = K.mine(), ROUNDS = K.F.ROUNDS;
   x.textAlign = 'left'; x.fillStyle = '#fff'; x.font = '800 16px system-ui';
-  x.fillText('Kierros ' + Math.min(comp.round, ROUNDS) + '/' + ROUNDS, 20, top + 24);
+  const L = lv();
+  x.fillText((th && L.icon ? L.icon + ' ' : '') + 'Kierros ' + Math.min(comp.round, ROUNDS) + '/' + ROUNDS, 20, top + 24);
   x.textAlign = 'right'; x.font = '700 14px system-ui';
   if (me) x.fillText(me.marks.length ? 'Paras ' + (K.bestOf(me) > 0 ? fmt(K.bestOf(me)) : 'X') + ' · ' + K.placeOf(me) + '.' : 'Ei heittoa vielä', W - 20, top + 24);
   const t = th && thrower(th.id);
   if (th && th.mine && th.phase === 'spin') {
     // The hammer's speed, red where a tap out of rhythm pulls the thrower out of the circle.
-    const bx = 20, bw = W - 40 - 80, by = top + 40, full = 31;
+    // v16: full a little under the level's top speed (31 m/s on the ordinary level, as before).
+    const bx = 20, bw = W - 40 - 80, by = top + 40, full = L.vmax - 2;
     x.fillStyle = 'rgba(255,255,255,.2)'; rr(bx, by, bw, 12, 6); x.fill();
-    x.fillStyle = 'rgba(255,107,94,.45)'; rr(bx + bw * RED / full, by, bw * (1 - RED / full), 12, 6); x.fill();
-    x.fillStyle = th.v >= RED ? '#ff6b5e' : th.v > 20 ? '#7ee081' : '#ffd166'; rr(bx, by, Math.max(12, bw * Math.min(1, th.v / full)), 12, 6); x.fill();
+    if (L.red < full) { x.fillStyle = 'rgba(255,107,94,.45)'; rr(bx + bw * L.red / full, by, bw * (1 - L.red / full), 12, 6); x.fill(); }
+    x.fillStyle = th.v >= L.red ? '#ff6b5e' : th.v > 20 ? '#7ee081' : '#ffd166'; rr(bx, by, Math.max(12, bw * Math.min(1, th.v / full)), 12, 6); x.fill();
     x.textAlign = 'right'; x.fillStyle = '#fff'; x.font = '800 14px system-ui';
     x.fillText(th.v.toFixed(1).replace('.', ',') + ' m/s', W - 20, by + 11);
     const n = Math.floor(th.a / TAU);
@@ -742,17 +799,45 @@ function drawHud() {
   if (!th) return;
   if (th.phase === 'ready' && th.mine) {
     message('Sinun vuorosi!', '#ffd166');
-    small('Napauta Vauhtia: heilautus alkaa', '#fff');
+    small('Valitse moukari ja napauta Vauhtia', '#fff');
+    drawChips();
   } else if (th.phase === 'land') {
     if (th.mark >= 0) {
       message(fmt(th.mark), '#fff');
       if (th.mine && th.record) small('Uusi ennätys!', '#7ee081');
+      else if (th.lv !== 'tavallinen') small(L.icon + ' ' + L.name + 'moukari', th.lv === 'super' ? '#ffd700' : '#b8f0b0');
       else if (th.leads) small('Johtoon!', '#7ee081');
     } else {
       message('X', '#ff6b5e');
       small(th.why || 'Hylätty', '#ff9a8b');
     }
   }
+}
+// v16 (#581): the three hammers as chips under "Sinun vuorosi!", while the turn is ready (before the
+// first tap); a tap picks one for this throw and the next ones.
+function chipBoxes() {
+  const w = Math.min(110, (SW - 32) / 3), gap = 6, x0 = (SW - 3 * w - 2 * gap) / 2, y = hudTop + 152;
+  return LEVEL_KEYS.map((m, i) => ({ m, x: x0 + i * (w + gap), y, w, h: 58 }));
+}
+function drawChips() {
+  for (const b of chipBoxes()) {
+    const on = b.m === th.lv, L = LEVELS[b.m];
+    x.fillStyle = on ? '#ffd700' : 'rgba(10,20,40,.75)'; rr(b.x, b.y, b.w, b.h, 12); x.fill();
+    if (on) { x.strokeStyle = '#fff'; x.lineWidth = 3; rr(b.x, b.y, b.w, b.h, 12); x.stroke(); }
+    x.fillStyle = on ? '#2a1a05' : '#fff'; x.textAlign = 'center'; x.font = '800 14px system-ui';
+    x.fillText(fit((L.icon ? L.icon + ' ' : '') + L.name, b.w - 8), b.x + b.w / 2, b.y + 22);
+    ballAt(b.x + b.w / 2, b.y + 41, 8 * LOOKS[b.m].size, b.m);
+  }
+}
+function tapChip(px, py) {
+  if (!th || !th.mine || th.phase !== 'ready') return false;
+  const b = chipBoxes().find(b => px >= b.x && px <= b.x + b.w && py >= b.y - 6 && py <= b.y + b.h + 6);
+  if (!b) return false;
+  unlock();
+  th.lv = pick = b.m;
+  try { localStorage.setItem(LEVEL_SAVE, pick); } catch (e) {}
+  S.play('valinta', { vol: 0.5 }) || tone(500, 0.05, 'triangle', 0.04);
+  return true;
 }
 // Over the circle the texts go under the score panel; over the whole sector they go low, below
 // where the hammers land.
@@ -814,6 +899,7 @@ c.addEventListener('pointerdown', e => {
   catchUp(e);
   if (K.ending) { K.skip(); return; }  // v3: a tap ends the ceremony, the next leaves the podium
   // v9 (#341): a tap on the scene walks a friend watching there (the library takes it only then).
+  if ((land ? e.clientX >= SX && e.clientX < SX + SW : e.clientY < ctrlTop) && tapChip(e.clientX - SX, e.clientY)) return;
   if ((land ? e.clientX >= SX && e.clientX < SX + SW : e.clientY < ctrlTop) && K.tapFans(e.clientX - SX)) return;
   const k = padAt(e.clientX, e.clientY);
   if (k) press(k);

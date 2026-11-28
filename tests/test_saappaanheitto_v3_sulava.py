@@ -33,7 +33,7 @@ DRIVE = """([plan, dur, abort, jumps]) => { const st = window.step; window.__run
         if (abort && spun >= abort) {
           abort = 0; wait = 0.5;
           th.phase = 'ready'; th.a = th.w = -Math.PI / 2 - 0.15; th.v = 0; th.turn = 0; th.dir = -1;
-          K.send({ t: 'p', a: [r3(th.a), 0, 'ready', th.dir, 0, r3(th.w)] });
+          K.send({ t: 'p', a: [r3(th.a), 0, 'ready', th.dir, 0, r3(th.w), th.lv, th.seq] });
         } else if (spun >= dur) { window.__run = false; window.__w1 = th.w; letGo(); }
       }
     }

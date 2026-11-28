@@ -193,13 +193,13 @@ def test_a_watching_phone_flies_the_same_boot(real, context):
     my_turn(page)
     r = page.evaluate("""() => {
       th.mine = false; th.phase = 'spin'; th.boot = null;
-      watchFrom({ t: 'p', id: th.id, a: [1.2, 20, 'spin', -1, 9] });
+      watchFrom({ t: 'p', id: th.id, a: [1.2, 20, 'spin', -1, 9, 1.2, 'tavallinen', th.seq] });
       const seen = { a: th.a, v: th.v, dir: th.dir, turn: th.turn };
-      watchFrom({ t: 'p', id: 'someone-else', a: [0, 0, 'ready', 1, 0] });   // another phone's: ignored
+      watchFrom({ t: 'p', id: 'someone-else', a: [0, 0, 'ready', 1, 0, 0, 'tavallinen', th.seq] });   // another phone's: ignored
       const a = (BEST + 90) * DEG;
-      watchFrom({ t: 'rel', id: th.id, a: [a, VMAX, -1] });
+      watchFrom({ t: 'rel', id: th.id, a: [a, VMAX, -1, 3, a, 'tavallinen', th.seq] });
       // A late `p` after the release does not pull the boot back.
-      watchFrom({ t: 'p', id: th.id, a: [0, 0, 'ready', -1, 0] });
+      watchFrom({ t: 'p', id: th.id, a: [0, 0, 'ready', -1, 0, 0, 'tavallinen', th.seq] });
       return { seen, phase: th.phase, mark: th.mark, want: flight(a, VMAX, -1).mark };
     }""")
     assert r["seen"] == {"a": 1.2, "v": 20, "dir": -1, "turn": 9}
