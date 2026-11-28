@@ -113,9 +113,9 @@ const LEVELS = {
 const LEVEL_KEYS = ['aloittelija', 'tavallinen', 'super'];
 const LEVEL_SAVE = 'ai-pelit:keihas:heittotaso';
 // The javelin the player picks next; kept on the phone between throws and meets.
-let pick = (() => { try { const v = localStorage.getItem(LEVEL_SAVE); return LEVELS[v] ? v : 'tavallinen'; } catch (e) { return 'tavallinen'; } })();
+let pick = (() => { try { const v = localStorage.getItem(LEVEL_SAVE); return LEVEL_KEYS.includes(v) ? v : 'tavallinen'; } catch (e) { return 'tavallinen'; } })();
 // The level of the throw on the runway now (any phone's), 'tavallinen' when there is none.
-const lv = () => LEVELS[th && th.lv] || LEVELS.tavallinen;
+const lv = () => LEVELS[th && LEVEL_KEYS.includes(th.lv) ? th.lv : 'tavallinen'];
 const BRAKE = 18, TIP_MIN = 10, JAV = 2.6;                       // m/s² stopping after the throw; below 10° it lands flat
 const LAND_T = 2.2, BOARD_T = 3.5, TURN_MAX = 45;                // seconds
 
@@ -335,7 +335,7 @@ function letFly() {
   // phone measures the same mark; a throw that goes by itself is at least not flat.
   const ang = Math.max(Math.round(th.ang), th.aimT < TAP_MIN ? TIP_MIN : 0);
   throwNow(r2(th.x), r2(th.v), ang);
-  if (isNet()) K.send({ t: 'rel', a: [r2(th.x), r2(th.vrel), th.ang, th.lv, th.seq] });
+  if (isNet()) K.send({ t: 'rel', a: [r2(th.x), r2(th.vrel), ang, th.lv, th.seq] });   // v20: the angle it flew at, so friends' phones score it the same
 }
 function throwNow(relX, vrun, ang) {
   const a = th;
@@ -375,7 +375,7 @@ function watchFrom(m) {
   // message of another throw, a late or repeated release, is not this one's.
   const last = m.a.length - 1;
   if (m.a[last] !== th.seq) return;
-  if (LEVELS[m.a[last - 1]]) th.lv = m.a[last - 1];
+  if (LEVEL_KEYS.includes(m.a[last - 1])) th.lv = m.a[last - 1];
   if (m.t === 'p' && (th.phase === 'wait' || th.phase === 'ready' || th.phase === 'run' || th.phase === 'aim')) {
     th.x = m.a[0]; th.v = m.a[1]; th.phase = m.a[2]; th.ang = m.a[3]; th.foot = m.a[4];
   }
@@ -736,7 +736,9 @@ function drawHud() {
     // v3: says when to start holding, and when to let go.
     const z = zones(th.v);
     const G = L.green;
-    if (th.phase === 'aim') small(th.ang >= G[0] && th.ang <= G[1] ? 'Päästä irti nyt!' : th.ang < G[0] ? 'Pidä…' : 'Päästä irti!', th.ang >= G[0] ? '#7ee081' : '#fff');
+    // v20: judged at the whole degree the javelin flies at, so the hint matches the score on the narrow super green.
+    const an = Math.round(th.ang);
+    if (th.phase === 'aim') small(an >= G[0] && an <= G[1] ? 'Päästä irti nyt!' : an < G[0] ? 'Pidä…' : 'Päästä irti!', an >= G[0] ? '#7ee081' : '#fff');
     else if (L.yellow && th.x >= z.y0 - 0.5) small('Pidä Heitä pohjassa!', '#ffd166');
   } else if (th.phase === 'land') {
     if (th.mark >= 0) {

@@ -127,9 +127,9 @@ const LEVELS = {
 const LEVEL_KEYS = ['aloittelija', 'tavallinen', 'super'];
 const LEVEL_SAVE = 'ai-pelit:kuula:heittotaso';
 // The shot the player picks next; kept on the phone between puts and meets.
-let pick = (() => { try { const v = localStorage.getItem(LEVEL_SAVE); return LEVELS[v] ? v : 'tavallinen'; } catch (e) { return 'tavallinen'; } })();
+let pick = (() => { try { const v = localStorage.getItem(LEVEL_SAVE); return LEVEL_KEYS.includes(v) ? v : 'tavallinen'; } catch (e) { return 'tavallinen'; } })();
 // The level of the put in the circle now (any phone's), 'tavallinen' when there is none.
-const lv = () => LEVELS[th && th.lv] || LEVELS.tavallinen;
+const lv = () => LEVELS[th && LEVEL_KEYS.includes(th.lv) ? th.lv : 'tavallinen'];
 // A technique's timing window at a level (seconds either side of the power position).
 const winOf = (k, L = lv()) => TECH[k].win * L.win;
 const REL_H = 2.1, REACH = 0.6, G = 9.81;                         // metres: the hand over the front foot
@@ -401,7 +401,7 @@ function watchFrom(m) {
   // a message of another put, a late or repeated release, is not this one's.
   const last = m.a.length - 1;
   if (m.a[last] !== th.seq) return;
-  if (LEVELS[m.a[last - 1]]) th.lv = m.a[last - 1];
+  if (LEVEL_KEYS.includes(m.a[last - 1])) th.lv = m.a[last - 1];
   if (m.t === 'p' && (th.phase === 'wait' || th.phase === 'ready' || th.phase === 'move' || th.phase === 'push')) {
     th.phase = m.a[0]; th.t = m.a[1]; th.k = m.a[2]; th.ang = m.a[3];
     if (th.phase === 'push') th.hold = (th.ang - AIM0) / lv().rate;
@@ -626,7 +626,7 @@ function pose(a) {
     return { hx: hip(k, t), hh: 0.82, f: Math.cos(psi), lean: 0.2, legs: [[q, -0.3], [-q - 0.2, -0.5]], arm: 'neck', turn: Math.min(1, u) };
   }
   if (a.phase === 'fly' || a.phase === 'land') {
-    const xp = hip(a.k || 1, TECH[a.k || 1].T + (a.shot ? a.off : winOf(a.k || 1, LEVELS[a.lv] || LEVELS.tavallinen)));
+    const xp = hip(a.k || 1, TECH[a.k || 1].T + (a.shot ? a.off : winOf(a.k || 1, LEVELS[LEVEL_KEYS.includes(a.lv) ? a.lv : 'tavallinen'])));
     if (a.over) {
       // Over the board: the weight carries on, a foot comes down outside the circle.
       const e = Math.min(1, a.ft * 2.5);

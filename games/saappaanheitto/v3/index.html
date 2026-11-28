@@ -120,9 +120,9 @@ const LEVELS = {
 const LEVEL_KEYS = ['aloittelija', 'tavallinen', 'super'];
 const LEVEL_SAVE = 'ai-pelit:saappaanheitto:heittotaso';
 // The boot the player picks next; kept on the phone between throws and meets.
-let pick = (() => { try { const v = localStorage.getItem(LEVEL_SAVE); return LEVELS[v] ? v : 'tavallinen'; } catch (e) { return 'tavallinen'; } })();
+let pick = (() => { try { const v = localStorage.getItem(LEVEL_SAVE); return LEVEL_KEYS.includes(v) ? v : 'tavallinen'; } catch (e) { return 'tavallinen'; } })();
 // The level of the throw on now (any phone's), 'tavallinen' when there is none.
-const lv = () => LEVELS[th && th.lv] || LEVELS.tavallinen;
+const lv = () => LEVELS[th && LEVEL_KEYS.includes(th.lv) ? th.lv : 'tavallinen'];
 const LAND_T = 2.4, BOARD_T = 3.5, TURN_MAX = 45;   // seconds
 
 const wrapR = r => ((r + Math.PI) % TAU + TAU) % TAU - Math.PI;
@@ -417,7 +417,7 @@ function watchFrom(m) {
   // throw, a late or repeated release, is not this one's.
   const n = m.t === 'p' ? 8 : 7;
   if (m.a.length < n || m.a[n - 1] !== th.seq) return;
-  if (LEVELS[m.a[n - 2]]) th.lv = m.a[n - 2];
+  if (LEVEL_KEYS.includes(m.a[n - 2])) th.lv = m.a[n - 2];
   if (m.t === 'p' && (th.phase === 'wait' || th.phase === 'ready' || th.phase === 'spin')) {
     th.a = m.a[0]; th.v = m.a[1]; th.phase = m.a[2]; th.dir = m.a[3]; th.turn = m.a[4];
   }

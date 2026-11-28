@@ -147,3 +147,19 @@ def test_a_friends_phone_measures_the_throw_at_the_thrower_level(site, browser):
     watcher.evaluate("""s => watchFrom({ t: 'rel', id: th.id, a: [-3, 4, 20, 'aloittelija', s - 1] })""", got[2])
     assert watcher.evaluate("[th.lv, th.mark]") == ["super", mine]
     assert not athlete.errors and not watcher.errors, athlete.errors + watcher.errors
+
+
+def test_friends_get_the_angle_it_flew_at_and_no_made_up_level(real, context):
+    page = opened(real, context)
+    my_turn(page)
+    got = page.evaluate("""() => {
+      const sent = [], send = K.send, net = K.isNet; K.send = m => { sent.push(m); }; K.isNet = () => true;
+      th.lv = 'super'; th.phase = 'aim'; th.v = 8; th.x = -3; th.aimT = 1; th.ang = 35.6; letFly();
+      K.send = send; K.isNet = net;
+      return sent.filter(m => m.t === 'rel').map(m => m.a[2]); }""")
+    assert got == [36]
+    # A level name that is not one of the three (an inherited name from a made-up message) is ignored.
+    page.evaluate("newTurn(K.mine(), true, 1003)")
+    seq = page.evaluate("th.seq")
+    page.evaluate("s => watchFrom({ t: 'rel', id: th.id, a: [-3, 8, 37, 'constructor', s] })", seq)
+    assert page.evaluate("[th.lv, lv() === LEVELS[th.lv]]") == ["tavallinen", True]

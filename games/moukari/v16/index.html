@@ -129,9 +129,9 @@ const LEVELS = {
 const LEVEL_KEYS = ['aloittelija', 'tavallinen', 'super'];
 const LEVEL_SAVE = 'ai-pelit:moukari:heittotaso';
 // The hammer the player picks next; kept on the phone between throws and meets.
-let pick = (() => { try { const v = localStorage.getItem(LEVEL_SAVE); return LEVELS[v] ? v : 'tavallinen'; } catch (e) { return 'tavallinen'; } })();
+let pick = (() => { try { const v = localStorage.getItem(LEVEL_SAVE); return LEVEL_KEYS.includes(v) ? v : 'tavallinen'; } catch (e) { return 'tavallinen'; } })();
 // The level of the throw in the circle now (any phone's), 'tavallinen' when there is none.
-const lv = () => LEVELS[th && th.lv] || LEVELS.tavallinen;
+const lv = () => LEVELS[th && LEVEL_KEYS.includes(th.lv) ? th.lv : 'tavallinen'];
 // v16: where lap n's green window is, as a shift from its low point n*TAU. Drawn on the thrower's phone
 // the first time the lap is looked at (the moment the lap before it is tapped or missed, as the arc moves
 // on to it at once, Eero's ask) and then kept, so the arc drawn, the taps it takes and the missed-tap rule
@@ -458,7 +458,7 @@ function watchFrom(m) {
   // a[3]): a message of another throw, a late or repeated release, is not this one's.
   const last = m.a.length - 1;
   if (m.a[last] !== th.seq) return;
-  if (LEVELS[m.a[last - 1]]) th.lv = m.a[last - 1];
+  if (LEVEL_KEYS.includes(m.a[last - 1])) th.lv = m.a[last - 1];
   if (m.t === 'p' && (th.phase === 'wait' || th.phase === 'ready' || th.phase === 'spin')) {
     th.a = m.a[0]; th.v = m.a[1]; th.phase = m.a[2];
   }
