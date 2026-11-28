@@ -11,19 +11,19 @@ pytestmark = pytest.mark.games(
 
 # Each with the key that makes the judged action, and the function that judges it.
 GAMES = [
-    ("games/moukari/v15", "ArrowLeft", "press"),
+    ("games/moukari/v16", "ArrowLeft", "press"),
     ("games/seivashyppy/v18", "ArrowLeft", "press"),
     ("games/pituushyppy/v20", "ArrowLeft", "press"),
-    ("games/kuula/v13", "ArrowLeft", "press"),
+    ("games/kuula/v14", "ArrowLeft", "press"),
     ("games/korkeushyppy/v17", "ArrowLeft", "press"),
-    ("games/keihas/v19", "ArrowLeft", "press"),
+    ("games/keihas/v20", "ArrowLeft", "press"),
     ("games/makihyppy/v14", " ", "action"),
 ]
 LETTING_GO = [
     ("games/seivashyppy/v18", "holdPtr", "letGo"),
     ("games/pituushyppy/v20", "aimPtr", "release"),
-    ("games/kuula/v13", "aimPtr", "release"),
-    ("games/keihas/v19", "aimPtr", "release"),
+    ("games/kuula/v14", "aimPtr", "release"),
+    ("games/keihas/v20", "aimPtr", "release"),
 ]
 
 

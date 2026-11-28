@@ -9,8 +9,8 @@ import pytest
 
 from yleisurheilu_glide import SAMPLE, even, pair
 
-PATH = "saappaanheitto/v2"
-URL = "games/saappaanheitto/v2/"
+PATH = "saappaanheitto/v3"
+URL = "games/saappaanheitto/v3/"
 
 # The phone on turn swings the boot round from the moment it hangs, with no thumb, at `plan`'s speeds ([from s, rad/s],
 # negative over the top, clockwise, dir -1), and lets go after `dur` s (short of the arm slipping, 14 laps). Each of

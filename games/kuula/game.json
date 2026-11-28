@@ -93,6 +93,13 @@
       "note": "Kaverin vauhdinotto näkyy sulavana eikä nyi.",
       "request": "Moninpelikoodia voisi katsoa, saisiko sulavammaksi liikettä",
       "issue": "eerovil/ai-pelit#480"
+    },
+    {
+      "n": 14,
+      "date": "2026-11-28",
+      "note": "Kolme kuulaa, joista valitaan ennen joka työntöä: helppo aloittelijan kuula, tavallinen ja paljon vaikeampi superkuula, jolla osuma lentää pisimmälle mutta huti jää lyhyeksi.",
+      "request": "Kehitellään joihinkin yleisurheilupeleihin \"hard mode\" jolla voi saada pidemmälle heiton. Prototyyppi\n\nEeron valinnat (#581): kaikkiin heittolajeihin kolme tasoa: aloittelija, tavallinen ja paljon vaikeampi super. Tason voi valita tai vaihtaa ennen joka heittoa, ei uusia mekaniikkoja. Aloittelijalla on helppo heittää suht hyvä heitto; superilla pitää osua tosi hyvin, muuten heitto on huonompi kuin aloittelijan. Välineen ulkonäkö on eri tasoilla erilainen. Tuloslista pysyy ennallaan.",
+      "issue": "eerovil/ai-pelit#581"
     }
   ]
 }
