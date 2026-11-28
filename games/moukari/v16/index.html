@@ -119,10 +119,12 @@ const LAND_T = 2.2, BOARD_T = 3.5, TURN_MAX = 60;                               
 // missed low point, the red speed (m/s), the thrower's pull on the release error (HELP) and, the one
 // thing that is new (Eero's ask), how far each lap's green window moves from the low point (radians of
 // the hammer's path: a fresh 0.1..shift either way each lap; 0 keeps it at the low point).
+// fall and curve: how much of a tap's speed is lost off the window's centre (fall × (off/win)^curve; 0.5, 1
+// when unset): the super hammer keeps nearly all of it within 15 ms and loses fast beyond.
 const LEVELS = {
   aloittelija: { name: 'Aloittelija', icon: '🌱', win: 0.16, gain: GAIN, vmax: 28, loss: 0.8, miss: 0.4, red: 30, help: 0.35, shift: 0 },
   tavallinen: { name: 'Tavallinen', icon: '', win: WIN, gain: GAIN, vmax: VMAX, loss: LOSS, miss: MISS, red: RED, help: HELP, shift: 0 },
-  super: { name: 'Super', icon: '💪', win: 0.06, gain: 11.5, vmax: 35, loss: 3, miss: 5, red: RED, help: HELP, shift: 0.3 },
+  super: { name: 'Super', icon: '💪', win: 0.06, gain: 9.5, vmax: 40, loss: 6, miss: 9, red: RED, help: HELP, shift: 0.3, fall: 1, curve: 1.6 },
 };
 const LEVEL_KEYS = ['aloittelija', 'tavallinen', 'super'];
 const LEVEL_SAVE = 'ai-pelit:moukari:heittotaso';
@@ -387,7 +389,7 @@ function press(k) {
   const L = lv(), w = omega(th.a, th.v), n = Math.round(th.a / TAU), off = (th.a - n * TAU - shiftOf(n)) / w;
   if (n >= 1 && n < LAPS && Math.abs(off) <= L.win) {
     if (th.tapped[n]) return;   // a second tap in the same window: nothing
-    const q = 1 - 0.5 * Math.abs(off) / L.win;
+    const q = 1 - (L.fall || 0.5) * Math.pow(Math.abs(off) / L.win, L.curve || 1);   // v16: a super tap off centre loses far more, steeply
     th.v = Math.min(L.vmax, th.v + L.gain * q * (1 - th.v / L.vmax));
     th.tapped[n] = true;
     say(Math.abs(off) < 0.035 ? 'Täydellinen!' : 'Hyvä!', '#7ee081');

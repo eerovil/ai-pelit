@@ -81,6 +81,10 @@ def test_the_three_levels_and_how_far_they_throw(real, context):
     assert good > normal_best + 3, (good, normal_best)
     best = throw(page, "super", perfect)["mark"]
     assert normal_best + 8 < best < 100, best                     # still inside the drawn sector
+    # ...taps 20 ms off throw no further than the ordinary hammer's best, and 40 ms off shorter than the
+    # beginner's sloppy throw (Eero: the super hammer was too easy)...
+    assert throw(page, "super", [0.02, -0.02, 0.02, -0.02, 0.02])["mark"] < normal_best + 1
+    assert throw(page, "super", [0.04, -0.04, 0.04, -0.04, 0.04])["mark"] < beginner
     # ...and missed windows throw shorter than an ordinary beginner's throw.
     for plan in ([0, None, 0, None, 0], [None, 0, None, 0, 0], ["base"] * 5, [None] * 5):
         assert throw(page, "super", plan, {str(n): 0.3 for n in range(1, LAPS)})["mark"] < beginner, plan
