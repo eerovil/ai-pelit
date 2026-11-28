@@ -76,15 +76,16 @@ def test_the_three_levels_and_how_far_they_throw(real, context):
     assert throw(page, "tavallinen", sloppy)["mark"] < beginner - 10
     # ...and its best is shorter than the ordinary one's.
     assert throw(page, "aloittelija", perfect)["mark"] < normal_best - 10
-    # The super hammer hit really well (within 15 ms of each moved window) throws clearly further...
-    good = throw(page, "super", [0.01, -0.015, 0.01, 0.015, -0.01])["mark"]
+    # The super hammer hit really well (within 10 ms of each moved window) throws clearly further...
+    good = throw(page, "super", [0.005, -0.01, 0.005, 0.01, -0.005])["mark"]
     assert good > normal_best + 3, (good, normal_best)
     best = throw(page, "super", perfect)["mark"]
     assert normal_best + 8 < best < 100, best                     # still inside the drawn sector
-    # ...taps 20 ms off throw no further than the ordinary hammer's best, and 40 ms off shorter than the
-    # beginner's sloppy throw (Eero: the super hammer was too easy)...
-    assert throw(page, "super", [0.02, -0.02, 0.02, -0.02, 0.02])["mark"] < normal_best + 1
-    assert throw(page, "super", [0.04, -0.04, 0.04, -0.04, 0.04])["mark"] < beginner
+    # ...taps 20 ms off throw clearly shorter than the ordinary hammer's best, and 30 ms off shorter than
+    # the beginner's sloppy throw (Eero, twice: the super hammer was too easy)...
+    assert throw(page, "super", [0.02, -0.02, 0.02, -0.02, 0.02])["mark"] < normal_best - 10
+    assert throw(page, "super", [0.03, -0.03, 0.03, -0.03, 0.03])["mark"] < beginner
+    assert throw(page, "super", [0, 0, None, 0, 0])["mark"] < beginner
     # ...and missed windows throw shorter than an ordinary beginner's throw.
     for plan in ([0, None, 0, None, 0], [None, 0, None, 0, 0], ["base"] * 5, [None] * 5):
         assert throw(page, "super", plan, {str(n): 0.3 for n in range(1, LAPS)})["mark"] < beginner, plan
@@ -93,14 +94,14 @@ def test_the_three_levels_and_how_far_they_throw(real, context):
 
 def test_on_super_the_green_window_moves_each_lap(real, context):
     page = opened(real, context)
-    # A fresh shift each lap, 0.1..0.3 rad either way, kept for the lap; none on the other levels.
+    # A fresh shift each lap, 0.1..0.5 rad either way, kept for the lap; none on the other levels.
     got = page.evaluate("""() => { const out = [];
       for (let k = 0; k < 40; k++) { newTurn(K.mine(), true, 7000 + k); th.lv = 'super'; th.phase = 'ready'; press(1);
         const sh = [1, 2, 3, 4, 5].map(shiftOf); out.push(sh, [1, 2, 3, 4, 5].map(shiftOf)); }
       return out; }""")
     for sh, again in zip(got[::2], got[1::2]):
         assert sh == again
-        assert all(0.1 <= abs(s) <= 0.3 for s in sh), sh
+        assert all(0.1 <= abs(s) <= 0.5 for s in sh), sh
     assert len({round(s, 6) for sh in got for s in sh}) > 100
     for lv in ("aloittelija", "tavallinen"):
         assert page.evaluate(f"(() => {{ newTurn(K.mine(), true, 8000); th.lv = '{lv}'; press(1); return [1, 2, 3, 4, 5].map(shiftOf); }})()") == [0] * 5
@@ -115,13 +116,13 @@ def test_on_super_the_green_window_moves_each_lap(real, context):
     # "Ei napautusta" before it; on the ordinary level the same lap with no shift works as before.
     late = page.evaluate("""() => {
       newTurn(K.mine(), true, 9001); th.lv = 'super'; th.phase = 'ready'; press(1);
-      th.sh = { 1: 0.3 }; th.v = 15; th.a = TAU + 0.3 + 0.055 * omega(TAU + 0.3, 15);
+      th.sh = { 1: 0.3 }; th.v = 15; th.a = TAU + 0.3 + 0.035 * omega(TAU + 0.3, 15);
       step(0.001); const missed = pop && pop.text; press(1);
       return [missed, pop && pop.text, th.tapped[1] === true, th.chk]; }""")
     assert late[0] is None and late[1] == "Hyvä!" and late[2], late
     gone = page.evaluate("""() => {
       newTurn(K.mine(), true, 9002); th.lv = 'super'; th.phase = 'ready'; press(1);
-      th.sh = { 1: 0.3 }; th.v = 15; th.a = TAU + 0.3 + 0.07 * omega(TAU + 0.3, 15);
+      th.sh = { 1: 0.3 }; th.v = 15; th.a = TAU + 0.3 + 0.05 * omega(TAU + 0.3, 15);
       const v = th.v; step(0.001); return [pop && pop.text, v - th.v > 4, th.chk]; }""")
     assert gone[0] == "Ei napautusta" and gone[1] and gone[2] == 1, gone
     # Past where the unshifted window would have closed, the moved one is still open: no miss yet.
@@ -136,7 +137,7 @@ def test_on_super_the_green_window_moves_each_lap(real, context):
       th.sh = { 1: 0.3 }; th.v = 15; th.a = TAU + 0.3; press(1);
       const tapped = [shownLap(th), 2 in th.sh, th.a < TAU + Math.PI / 2];
       newTurn(K.mine(), true, 9005); th.lv = 'super'; th.phase = 'ready'; press(1);
-      th.sh = { 1: 0.3 }; th.v = 15; th.a = TAU + 0.3 + 0.07 * omega(TAU + 0.3, 15); step(0.001);
+      th.sh = { 1: 0.3 }; th.v = 15; th.a = TAU + 0.3 + 0.05 * omega(TAU + 0.3, 15); step(0.001);
       return [tapped, [shownLap(th), th.a < TAU + Math.PI / 2]]; }""")
     assert moved == [[2, False, True], [2, True]], moved
     assert page.evaluate("() => { draw(); return 2 in th.sh; }") is True   # drawing the arc picks lap 2's spot then and there
