@@ -730,7 +730,7 @@ function drawHud() {
   if (!th) return;
   if (th.phase === 'ready' && th.mine) {
     message('Sinun vuorosi!', '#ffd166');
-    small('Valitse keihäs ja ota vauhtia', '#fff');
+    small('Valitse keihäs', '#fff');
     drawChips();
   } else if (th.mine && (th.phase === 'run' || th.phase === 'aim')) {
     // v3: says when to start holding, and when to let go.

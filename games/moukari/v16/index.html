@@ -131,14 +131,22 @@ let pick = (() => { try { const v = localStorage.getItem(LEVEL_SAVE); return LEV
 // The level of the throw in the circle now (any phone's), 'tavallinen' when there is none.
 const lv = () => LEVELS[th && th.lv] || LEVELS.tavallinen;
 // v16: where lap n's green window is, as a shift from its low point n*TAU. Drawn on the thrower's phone
-// the first time the lap is looked at (half a lap before its low point) and then kept, so the arc drawn,
-// the taps it takes and the missed-tap rule all use the same one. Other phones never need it.
+// the first time the lap is looked at (the moment the lap before it is tapped or missed, as the arc moves
+// on to it at once, Eero's ask) and then kept, so the arc drawn, the taps it takes and the missed-tap rule
+// all use the same one. Other phones never need it.
 function shiftOf(n) {
   const most = lv().shift;
   if (!th || !most) return 0;
   if (!th.sh) th.sh = {};
   if (!(n in th.sh)) th.sh[n] = (Math.random() < 0.5 ? -1 : 1) * (0.1 + Math.random() * (most - 0.1));
   return th.sh[n];
+}
+// The lap whose window the arc shows: the first not yet tapped or gone by, so the green moves on to the
+// next lap's spot the moment a tap lands or a window closes, not half a lap later.
+function shownLap(a) {
+  let n = a.chk + 1;
+  while (a.tapped[n]) n++;
+  return n;
 }
 
 // Where everything is when the hammer has gone a radians round from its starting low point: the
@@ -726,7 +734,7 @@ function drawThrower(a, s, o, name) {
   if (live) {
     // v16: the level's window, where the coming lap's shift has moved it (on the super level).
     const L = lv(), w = omega(a.a, a.v), lw = Math.max(5, 0.32 * s), rr0 = radius(a.a);
-    const n = Math.round(a.a / TAU), sh = shiftOf(n), off = Math.abs(a.a - n * TAU - sh) / w, inWin = n >= 1 && n < LAPS && off <= L.win && !a.tapped[n];
+    const n = shownLap(a), sh = n < LAPS ? shiftOf(n) : 0, off = Math.abs(a.a - n * TAU - sh) / w, inWin = n >= 1 && n < LAPS && off <= L.win && !a.tapped[n];
     x.lineCap = 'round';
     x.strokeStyle = 'rgba(255,255,255,.25)'; x.lineWidth = 2;
     arcW(bx, by, rr0, 0, TAU);

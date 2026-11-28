@@ -125,6 +125,17 @@ def test_on_super_the_green_window_moves_each_lap(real, context):
       newTurn(K.mine(), true, 9003); th.lv = 'super'; th.phase = 'ready'; press(1);
       th.sh = { 1: 0.3 }; th.v = 15; th.a = TAU + 0.08 * omega(TAU, 15); step(0.001); return th.chk; }""")
     assert early == 0
+    # The arc moves on to the next lap's spot at once (Eero: "välittömästi eikä sekunnin päästä"): right
+    # after a tap, and right after a window closes untapped, not half a lap later.
+    moved = page.evaluate("""() => {
+      newTurn(K.mine(), true, 9004); th.lv = 'super'; th.phase = 'ready'; press(1);
+      th.sh = { 1: 0.3 }; th.v = 15; th.a = TAU + 0.3; press(1);
+      const tapped = [shownLap(th), 2 in th.sh, th.a < TAU + Math.PI / 2];
+      newTurn(K.mine(), true, 9005); th.lv = 'super'; th.phase = 'ready'; press(1);
+      th.sh = { 1: 0.3 }; th.v = 15; th.a = TAU + 0.3 + 0.07 * omega(TAU + 0.3, 15); step(0.001);
+      return [tapped, [shownLap(th), th.a < TAU + Math.PI / 2]]; }""")
+    assert moved == [[2, False, True], [2, True]], moved
+    assert page.evaluate("() => { draw(); return 2 in th.sh; }") is True   # drawing the arc picks lap 2's spot then and there
     assert page.errors == []
 
 

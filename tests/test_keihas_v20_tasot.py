@@ -63,6 +63,9 @@ def test_the_level_is_picked_on_the_chips_before_the_throw_and_kept(real, contex
     page = opened(real, context)
     my_turn(page)
     assert page.evaluate("th.lv") == "tavallinen"
+    # Eero's words for the ready turn's line.
+    src = page.evaluate("fetch(location.href).then(r => r.text())")
+    assert "small('Valitse keihäs', '#fff')" in src
     boxes = page.evaluate("chipBoxes().map(b => [b.m, b.x + SX + 10, b.y + 10])")
     assert [b[0] for b in boxes] == ["aloittelija", "tavallinen", "super"]
     _, sx, sy = boxes[2]
