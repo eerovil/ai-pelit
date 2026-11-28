@@ -4,8 +4,8 @@ lib/yleisurheilu-12's K.glide()) between the spots their phone sends, instead of
 
 from yleisurheilu_glide import SAMPLE, even, pair
 
-PATH = "moukari/v15"
-URL = "games/moukari/v15/"
+PATH = "moukari/v16"
+URL = "games/moukari/v16/"
 
 # The phone on turn spins at an even 8 rad/s from the start, with no taps (its speed set each step for the wire's
 # length at that angle), and lets go a radian before the foul at the end of the last turn. The angle a counts up

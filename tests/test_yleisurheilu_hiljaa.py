@@ -2,8 +2,8 @@
 (cheerSound), not kisa.js's "jee!" (#330, which this file replaces) nor a shouting crowd. From #355
 on aanet-5, whose chime is softer, at 0.08 (Eero found it too loud at 0.25).
 
-games/pituushyppy/v20, games/keihas/v19, games/kuula/v13, games/moukari/v15, games/korkeushyppy/v17,
-games/seivashyppy/v18, games/makihyppy/v14, games/saappaanheitto/v2, games/uimahyppy/v1.
+games/pituushyppy/v20, games/keihas/v20, games/kuula/v14, games/moukari/v16, games/korkeushyppy/v17,
+games/seivashyppy/v18, games/makihyppy/v14, games/saappaanheitto/v3, games/uimahyppy/v1.
 """
 
 import json
@@ -13,7 +13,7 @@ import pytest
 from conftest import ROOT
 from test_yleisurheilu_vuorot import MARK, on_turn, room
 
-EVENTS = ["pituushyppy/v20", "keihas/v19", "kuula/v13", "moukari/v15", "korkeushyppy/v17", "seivashyppy/v18", "makihyppy/v14", "saappaanheitto/v2", "uimahyppy/v1"]
+EVENTS = ["pituushyppy/v20", "keihas/v20", "kuula/v14", "moukari/v16", "korkeushyppy/v17", "seivashyppy/v18", "makihyppy/v14", "saappaanheitto/v3", "uimahyppy/v1"]
 pytestmark = pytest.mark.games(*sorted({e.split("/")[0] for e in EVENTS}))
 
 

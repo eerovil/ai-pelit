@@ -65,9 +65,10 @@
   <p id="stats"></p>
   <p class="help">Pyöritä saapasta yli olan piirtämällä peukalolla ympyröitä kehälle myötäpäivään: mitä nopeammin ja mitä useampi
     kierros, sitä kovempi vauhti. Nosta peukalo, kun saapas on vihreällä kaarella, niin se lentää parhaaseen
-    kulmaan. Yli kymmenen kierrosta väsyttää käden. Kolme heittoa, kahdeksan parasta saa kolme lisää.</p>
+    kulmaan. Yli kymmenen kierrosta väsyttää käden. Valitse ensin saapas: 🌱 helppo, tavallinen tai 💪 supersaapas,
+    joka lentää pisimmälle vain tarkalla heitolla. Kolme heittoa, kahdeksan parasta saa kolme lisää.</p>
   <p class="help side">Piirrä peukalolla ympyröitä myötäpäivään oikean reunan kehälle ja nosta peukalo, kun saapas on
-    vihreällä kaarella. Kolme heittoa, kahdeksan parasta saa kolme lisää.</p>
+    vihreällä kaarella. Valitse ensin saapas: 🌱 helppo, tavallinen tai 💪 super. Kolme heittoa, kahdeksan parasta saa kolme lisää.</p>
 </div>
 <script src="../../../rooms.js" data-game="saappaanheitto" data-min="2" data-max="8"></script>
 <!-- v2 (#480): the thrower on another phone swings the boot round smoothly (lib/sulava-1, yleisurheilu-12) -->
@@ -105,27 +106,50 @@ const BUILD = 2.5, TIRE = 10, SLIP = 14;      // laps
 const MIN_TURN = Math.PI;                     // less than half a lap before the lift: no throw
 const BEST = 43, HELP = 0.5, GOOD = 24, OKAY = 50;   // degrees: the best angle; the arm halves the error
 const DRAG = 0.006, G = 9.81, SUB = 1 / 240;
+// v3 (#581): three boots, picked before each throw (Eero's choice, no new mechanics). The beginner's throws a
+// fairly good throw easily, the best shorter; the ordinary one is v2's; the super boot must be let go really well,
+// and a miss throws shorter than an ordinary beginner's throw. Per level: m/s of boot per rad/s of thumb (kw), its
+// top speed (vmax), the laps the swing builds up in (build), how much of the angle's error the arm keeps (help),
+// the green and yellow arcs' half widths (good, okay, degrees of the arm), the release-speed factor (k) and the
+// factor off the green arc (off).
+const LEVELS = {
+  aloittelija: { name: 'Aloittelija', icon: '🌱', kw: 2.4, vmax: 28, build: 1.5, help: 0.3, good: 40, okay: 75, k: 0.88, off: 1 },
+  tavallinen: { name: 'Tavallinen', icon: '', kw: KW, vmax: VMAX, build: BUILD, help: HELP, good: GOOD, okay: OKAY, k: 1, off: 1 },
+  super: { name: 'Super', icon: '💪', kw: 2.0, vmax: 30, build: 2.5, help: 0.7, good: 11, okay: 20, k: 1.1, off: 0.6 },
+};
+const LEVEL_KEYS = ['aloittelija', 'tavallinen', 'super'];
+const LEVEL_SAVE = 'ai-pelit:saappaanheitto:heittotaso';
+// The boot the player picks next; kept on the phone between throws and meets.
+let pick = (() => { try { const v = localStorage.getItem(LEVEL_SAVE); return LEVEL_KEYS.includes(v) ? v : 'tavallinen'; } catch (e) { return 'tavallinen'; } })();
+// The level of the throw on now (any phone's), 'tavallinen' when there is none.
+const lv = () => LEVELS[th && LEVEL_KEYS.includes(th.lv) ? th.lv : 'tavallinen'];
 const LAND_T = 2.4, BOARD_T = 3.5, TURN_MAX = 45;   // seconds
 
 const wrapR = r => ((r + Math.PI) % TAU + TAU) % TAU - Math.PI;
 // The hand (and the boot's top) when its arm points at angle a (radians, 0 forward, anticlockwise up).
 const bootAt = a => [SH_X + Math.cos(a) * ARM, SH_Y + Math.sin(a) * ARM];
 // How much of the thumb's speed reaches the boot after this many laps.
-function build(laps) {
-  const up = Math.min(1, 0.5 + 0.5 * laps / BUILD);
+function build(laps, L = lv()) {
+  const up = Math.min(1, 0.5 + 0.5 * laps / L.build);
   return laps > TIRE ? up * Math.max(0.55, 1 - 0.1 * (laps - TIRE)) : up;
 }
 // The angle a boot let go at arm angle a, going round dir (1 forward, -1 backward), flies at:
 // the circle's tangent, with the thrower's arm halving how far that is from the best (HELP).
-function launchDeg(a, dir) {
-  const raw = (a + dir * Math.PI / 2) / DEG;
-  const off = ((raw - BEST + 180) % 360 + 360) % 360 - 180;
-  return BEST + off * HELP;
+function launchDeg(a, dir, L = LEVELS.tavallinen) {
+  return BEST + offDeg(a, dir) * L.help;
 }
+// v3 (#581): how far (degrees) the arm at angle a is from the best moment, the middle of the green arc.
+function offDeg(a, dir) {
+  const raw = (a + dir * Math.PI / 2) / DEG;
+  return ((raw - BEST + 180) % 360 + 360) % 360 - 180;
+}
+// v3 (#581): the boot's speed as it leaves the hand, for the level: its factor, and less off the green arc.
+function relV(a, v, dir, L) { return v * L.k * (Math.abs(offDeg(a, dir)) > L.good ? L.off : 1); }
 // Where on the circle the green (best) and yellow (fair) arcs are for a direction: [a0, a1] radians.
 function arc(dir, half) { const m = (BEST - dir * 90) * DEG; return [m - half * DEG, m + half * DEG]; }
-function boot(a, v, dir) {
-  const [x0, y0] = bootAt(a), e = launchDeg(a, dir) * DEG;
+function boot(a, v, dir, L = LEVELS.tavallinen) {
+  const [x0, y0] = bootAt(a), e = launchDeg(a, dir, L) * DEG;
+  v = relV(a, v, dir, L);
   return { x: x0, y: y0, vx: v * Math.cos(e), vy: v * Math.sin(e), t: 0, acc: 0, stuck: false, dir, a0: a, trail: [] };
 }
 function flySub(j) {
@@ -134,11 +158,11 @@ function flySub(j) {
   j.x += j.vx * SUB; j.y += j.vy * SUB; j.t += SUB;
 }
 // Where it lands (metres past the line, down to the centimetre) and why it does not count.
-function flight(a, v, dir) {
-  const j = boot(a, v, dir);
+function flight(a, v, dir, L = LEVELS.tavallinen) {
+  const j = boot(a, v, dir, L);
   while (j.y > 0 && j.t < 20) flySub(j);
   const why = j.x <= 0 ? 'Saapas ei ylittänyt viivaa' : '';
-  return { x: j.x, t: j.t, ang: launchDeg(a, dir), mark: why ? -1 : Math.floor(j.x * 100) / 100, why };
+  return { x: j.x, t: j.t, ang: launchDeg(a, dir, L), mark: why ? -1 : Math.floor(j.x * 100) / 100, why };
 }
 
 // ---------- Layout ----------
@@ -236,7 +260,7 @@ const run = (a, w) => Number.isFinite(w) ? w : a;
 const wrapA = v => Math.atan2(Math.sin(v), Math.cos(v));
 // A new turn: this phone draws it, and runs it when it is its own.
 function newTurn(t, mine, seq) {
-  th = { seq, id: t.id, mine, phase: 'wait', t: 0, a: -Math.PI / 2 - 0.15, w: -Math.PI / 2 - 0.15, dir: -1, turn: 0, v: 0,
+  th = { seq, lv: mine ? pick : 'tavallinen', id: t.id, mine, phase: 'wait', t: 0, a: -Math.PI / 2 - 0.15, w: -Math.PI / 2 - 0.15, dir: -1, turn: 0, v: 0,
     moves: [], boot: null, mark: null, why: '', sendT: 0, idle: 0, lap: 0 };
   blend = 0; spinPtr = null;
 }
@@ -261,7 +285,8 @@ function step(dt) {
   if (isNet() && R.paused) return;
   th.t += dt; th.idle += dt;
   const a = th;
-  if (a.phase === 'wait') { if (a.t >= BOARD_T) { a.phase = 'ready'; a.t = 0; a.idle = 0; if (a.mine) S.play('valinta', { vol: 0.6 }) || tone(660, 0.1, 'sine', 0.06); } return; }
+  if (a.phase === 'wait') { if (a.t >= BOARD_T) { a.phase = 'ready'; a.t = 0; a.idle = 0; if (a.mine) { if (isNet()) K.send({ t: 'p', a: [r3(th.a), 0, 'ready', th.dir, 0, r3(th.w), th.lv, th.seq] }); }   // v3: friends see the picked level
+      if (a.mine) S.play('valinta', { vol: 0.6 }) || tone(660, 0.1, 'sine', 0.06); } return; }
   if (a.phase === 'ready') {
     if (a.mine && isNet() && a.idle > TURN_MAX) return outcome(-1, 'Aika loppui');
     return;
@@ -272,18 +297,18 @@ function step(dt) {
       if (Math.abs(w) > 0.5) a.dir = w > 0 ? 1 : -1;
       // The boot has weight: its speed follows the thumb's in about a third of a second, and a
       // thumb that stops for a moment before the lift loses only a little of it.
-      const want = Math.min(VMAX, Math.abs(w) * KW) * build(laps(a));
+      const L = lv(), want = Math.min(L.vmax, Math.abs(w) * L.kw) * build(laps(a), L);
       a.v += (want - a.v) * (1 - Math.exp(-dt / (want > a.v ? 0.3 : 0.9)));
       if (laps(a) >= SLIP) return outcome(-1, 'Käsi väsyi: saapas lipsahti');
       if (isNet() && a.idle > TURN_MAX) return outcome(-1, 'Aika loppui');
       a.sendT -= dt;
-      if (isNet() && a.sendT <= 0) { a.sendT = 1 / 12; K.send({ t: 'p', a: [r3(a.a), r2(a.v), a.phase, a.dir, r2(a.turn), r3(a.w)] }); }
+      if (isNet() && a.sendT <= 0) { a.sendT = 1 / 12; K.send({ t: 'p', a: [r3(a.a), r2(a.v), a.phase, a.dir, r2(a.turn), r3(a.w), a.lv, a.seq] }); }
     }
     // A whoosh each lap, as the boot passes the bottom, brighter the faster it goes.
     const n = Math.floor(laps(a));
     if (n > a.lap) {
       a.lap = n;
-      S.play('suhahdus', { vol: a.mine ? 0.35 : 0.18, rate: 0.75 + 0.5 * a.v / VMAX });
+      S.play('suhahdus', { vol: a.mine ? 0.35 : 0.18, rate: 0.75 + 0.5 * a.v / lv().vmax });
       if (a.mine && n === TIRE) say('Käsi väsyy!', '#ffd166');
     }
     return;
@@ -345,7 +370,7 @@ function spinEnd(e) {
     th.phase = 'ready'; th.a = th.w = -Math.PI / 2 - 0.15; th.v = 0; th.turn = 0; th.dir = -1;
     say('Pyöritä ympyrää!', '#ffd166');
     // The phones watching put the boot back to hanging too.
-    if (isNet()) K.send({ t: 'p', a: [r3(th.a), 0, 'ready', th.dir, 0, r3(th.w)] });
+    if (isNet()) K.send({ t: 'p', a: [r3(th.a), 0, 'ready', th.dir, 0, r3(th.w), th.lv, th.seq] });
     return;
   }
   letGo();
@@ -354,15 +379,15 @@ function letGo() {
   // Rounded as it goes over the room, so every phone flies the very same boot.
   const a = r3(th.a), v = r2(th.v), dir = th.dir;
   throwNow(a, v, dir);
-  if (isNet()) K.send({ t: 'rel', a: [a, v, dir, r2(th.turn), r3(th.w)] });   // [4] (#480): the running angle, for the glide
+  if (isNet()) K.send({ t: 'rel', a: [a, v, dir, r2(th.turn), r3(th.w), th.lv, th.seq] });   // [4] (#480): the running angle, for the glide; [5], [6] (#581): the level, the throw's number
 }
 function throwNow(ang, v, dir) {
   const a = th;
   a.phase = 'fly'; a.t = 0; a.a = ang; a.v = v; a.dir = dir;
-  a.boot = boot(ang, v, dir);
-  const f = flight(ang, v, dir);
+  a.boot = boot(ang, v, dir, lv());
+  const f = flight(ang, v, dir, lv());
   a.mark = f.mark; a.why = f.why; a.ang = f.ang;
-  if (a.mine) S.play('suhahdus', { vol: 0.8, rate: 0.9 + 0.3 * v / VMAX }) || tone(520, 0.18, 'sawtooth', 0.06, 160);
+  if (a.mine) S.play('suhahdus', { vol: 0.8, rate: 0.9 + 0.3 * v / lv().vmax }) || tone(520, 0.18, 'sawtooth', 0.06, 160);
 }
 function landed() {
   th.phase = 'land'; th.t = 0;
@@ -381,7 +406,7 @@ function outcome(mark, why) {
   th.dropped = why !== 'Aika loppui';
   if (th.mine) {
     S.play('virhe', { vol: 0.5 }) || tone(160, 0.3, 'sawtooth', 0.06, 70);
-    if (isNet()) K.send({ t: 'rel', a: [r3(th.a), 0, th.dir, r2(th.turn), r3(th.w)], why });
+    if (isNet()) K.send({ t: 'rel', a: [r3(th.a), 0, th.dir, r2(th.turn), r3(th.w), th.lv, th.seq], why });
   }
 }
 function report(mark) { K.report(th.seq, mark); }
@@ -389,6 +414,11 @@ function report(mark) { K.report(th.seq, mark); }
 // Another phone's thrower, as its phone sends it: the swing (p) and the release (rel).
 function watchFrom(m) {
   if (!th || th.mine || !K.comp || th.id !== m.id) return;
+  // v3 (#581): the level and the throw's number come last (p: a[6], a[7]; rel: a[5], a[6]): a message of another
+  // throw, a late or repeated release, is not this one's.
+  const n = m.t === 'p' ? 8 : 7;
+  if (m.a.length < n || m.a[n - 1] !== th.seq) return;
+  if (LEVEL_KEYS.includes(m.a[n - 2])) th.lv = m.a[n - 2];
   if (m.t === 'p' && (th.phase === 'wait' || th.phase === 'ready' || th.phase === 'spin')) {
     th.a = m.a[0]; th.v = m.a[1]; th.phase = m.a[2]; th.dir = m.a[3]; th.turn = m.a[4];
   }
@@ -544,18 +574,28 @@ function flag(px, col, label, up) {
 }
 // A green rubber boot, held by the top of its shaft at (hx, hy), the shaft pointing at screen
 // angle rot (radians, 0 right, clockwise down as the canvas turns), k pixels a metre.
-function drawBoot(hx, hy, rot, k, g = x) {
-  g.save(); g.translate(hx, hy); g.rotate(rot);
+// v3 (#581): each level's boot looks its own (Eero's choice): the beginner's chunky, soft and light green, the
+// ordinary one v2's, the super one gold, with a glow.
+const LOOKS = {
+  aloittelija: { body: '#7ed67a', edge: '#3f8f3c', band: '#ffd166', fat: 1.35 },
+  tavallinen: { body: '#2f6b3a', edge: '#173a20', band: '#c33d32', fat: 1 },
+  super: { body: '#ffd700', edge: '#9a6b00', band: '#e63946', fat: 1, glow: true },
+};
+function drawBoot(hx, hy, rot, k, g = x, look = th ? th.lv : 'tavallinen') {
+  const lk = LOOKS[look] || LOOKS.tavallinen;
+  g.save(); g.translate(hx, hy); g.rotate(rot); if (lk.fat !== 1) g.scale(1, lk.fat);
   g.lineJoin = 'round';
-  g.fillStyle = '#2f6b3a'; g.strokeStyle = '#173a20'; g.lineWidth = Math.max(1, 0.02 * k);
+  if (lk.glow) { g.shadowColor = '#ffd700'; g.shadowBlur = Math.max(8, 0.25 * k); }
+  g.fillStyle = lk.body; g.strokeStyle = lk.edge; g.lineWidth = Math.max(1, (lk.fat > 1 ? 0.04 : 0.02) * k);
   g.beginPath();
   g.moveTo(0, -0.075 * k); g.lineTo(0, 0.075 * k); g.lineTo(0.3 * k, 0.08 * k);
   g.quadraticCurveTo(0.33 * k, 0.24 * k, 0.42 * k, 0.26 * k); g.lineTo(0.47 * k, 0.24 * k);
   g.lineTo(0.47 * k, -0.08 * k); g.quadraticCurveTo(0.42 * k, -0.1 * k, 0.36 * k, -0.085 * k); g.closePath();
   g.fill(); g.stroke();
+  g.shadowBlur = 0;
   // The sole and the band round the top.
   g.fillStyle = '#1b1f24'; g.fillRect(0.45 * k, -0.08 * k, 0.04 * k, 0.33 * k);
-  g.fillStyle = '#c33d32'; g.fillRect(0.02 * k, -0.075 * k, 0.04 * k, 0.15 * k);
+  g.fillStyle = lk.band; g.fillRect(0.02 * k, -0.075 * k, 0.04 * k, 0.15 * k);
   g.restore();
 }
 // Where to let go, round the shoulder while it is your swing: the circle the boot goes round, the
@@ -565,7 +605,7 @@ function drawAim(px, py, s) {
   x.lineCap = 'butt';
   x.strokeStyle = 'rgba(255,255,255,.3)'; x.lineWidth = 2;
   x.beginPath(); x.arc(px, py, r, 0, 7); x.stroke();
-  const ok = arc(th.dir, OKAY), good = arc(th.dir, GOOD);
+  const ok = arc(th.dir, lv().okay), good = arc(th.dir, lv().good);
   x.lineWidth = Math.max(6, 0.12 * s);
   x.strokeStyle = 'rgba(255,209,102,.75)'; x.beginPath(); x.arc(px, py, r, -ok[1], -ok[0]); x.stroke();
   x.strokeStyle = 'rgba(126,224,129,.95)'; x.beginPath(); x.arc(px, py, r, -good[1], -good[0]); x.stroke();
@@ -631,7 +671,8 @@ function drawAthlete(a, px, base, s, col, name, o = null, g = x) {
   if (!a.boot && !a.bare && !(a.phase === 'land' && a.dropped)) drawBoot(hand[0], hand[1], -arm, s, g);
   const hx = neckX + Math.sin(lean) * 0.16 * s, hy = neckY - Math.cos(lean) * 0.16 * s;
   AiPelitOutfits.sideHead(g, o, hx, hy, 0.13 * s, 1, headTilt(a));
-  if (s > 18 && name && !(a.mine && spin)) {
+  // v3 (#581): not on your own ready turn either, where the chips (and "Sinun vuorosi!") are over the thrower.
+  if (s > 18 && name && !(a.mine && (spin || a.phase === 'ready'))) {
     g.font = (a.mine ? '800 ' : '600 ') + '13px system-ui'; g.textAlign = 'center';
     g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,.45)';
     const lab = a.mine ? '▼ Sinä' : name, ly = hy - 0.62 * s - (o.head === 'witch' ? 0.2 * s : 0);
@@ -680,7 +721,8 @@ function drawHud() {
   x.fillStyle = 'rgba(10,20,40,.6)'; rr(8, top, W - 16, 64, 12); x.fill();
   const me = K.mine(), ROUNDS = K.F.ROUNDS;
   x.textAlign = 'left'; x.fillStyle = '#fff'; x.font = '800 16px system-ui';
-  x.fillText('Kierros ' + Math.min(comp.round, ROUNDS) + '/' + ROUNDS, 20, top + 24);
+  const L = lv();
+  x.fillText((th && L.icon ? L.icon + ' ' : '') + 'Kierros ' + Math.min(comp.round, ROUNDS) + '/' + ROUNDS, 20, top + 24);
   x.textAlign = 'right'; x.font = '700 14px system-ui';
   if (me) x.fillText(me.marks.length ? 'Paras ' + (K.bestOf(me) > 0 ? fmt(K.bestOf(me)) : 'X') + ' · ' + K.placeOf(me) + '.' : 'Ei heittoa vielä', W - 20, top + 24);
   const t = th && thrower(th.id);
@@ -688,7 +730,8 @@ function drawHud() {
     // The boot's speed, and the laps: green once the swing has built up, yellow when the arm tires.
     const bx = 20, bw = W - 40 - 80, by = top + 40;
     x.fillStyle = 'rgba(255,255,255,.2)'; rr(bx, by, bw, 12, 6); x.fill();
-    x.fillStyle = th.v > 22 ? '#7ee081' : th.v > 14 ? '#ffd166' : '#ff9a8b'; rr(bx, by, Math.max(12, bw * Math.min(1, th.v / VMAX)), 12, 6); x.fill();
+    const q = th.v / L.vmax;
+    x.fillStyle = q > 22 / 28 ? '#7ee081' : q > 0.5 ? '#ffd166' : '#ff9a8b'; rr(bx, by, Math.max(12, bw * Math.min(1, q)), 12, 6); x.fill();
     x.textAlign = 'right'; x.fillStyle = '#fff'; x.font = '800 14px system-ui';
     x.fillText(th.v.toFixed(1).replace('.', ',') + ' m/s', W - 20, by + 11);
     const n = Math.floor(laps(th));
@@ -700,11 +743,13 @@ function drawHud() {
   if (!th) return;
   if (th.phase === 'ready' && th.mine) {
     message('Sinun vuorosi!', '#ffd166');
-    small('Pyöritä peukalolla ympyrää', '#fff');
+    small('Valitse saapas ja pyöritä', '#fff');
+    drawChips();
   } else if (th.phase === 'land') {
     if (th.mark >= 0) {
       message(fmt(th.mark), '#fff');
       if (th.mine && th.record) small('Uusi ennätys!', '#7ee081');
+      else if (th.lv !== 'tavallinen') small(L.icon + ' ' + L.name + 'saapas', th.lv === 'super' ? '#ffd700' : '#b8f0b0');
       else if (th.leads) small('Johtoon!', '#7ee081');
       else if (th.mine) small('Lähtökulma ' + Math.round(th.ang) + '°', '#fff');
     } else {
@@ -712,6 +757,39 @@ function drawHud() {
       small(th.why || 'Hylätty', '#ff9a8b');
     }
   }
+}
+// v3 (#581): the three boots as chips under "Sinun vuorosi!", while the boot hangs ready (before the thumb goes
+// down on the pad); a tap picks one for this throw and the next ones. Upright a row over the scene; on its side
+// a column at the scene's right, clear of the thrower and the message.
+function chipBoxes() {
+  if (land) {
+    const w = 104, h = 38, gap = 6, x0 = SW - w - 10, y0 = hudTop + 72;
+    return LEVEL_KEYS.map((m, i) => ({ m, x: x0, y: y0 + i * (h + gap), w, h }));
+  }
+  const w = Math.min(110, (SW - 32) / 3), gap = 6, x0 = (SW - 3 * w - 2 * gap) / 2, y = hudTop + 152;
+  return LEVEL_KEYS.map((m, i) => ({ m, x: x0 + i * (w + gap), y, w, h: 46 }));
+}
+function drawChips() {
+  for (const b of chipBoxes()) {
+    const on = b.m === th.lv, L = LEVELS[b.m];
+    x.fillStyle = on ? '#ffd166' : 'rgba(10,20,40,.7)'; rr(b.x, b.y, b.w, b.h, 12); x.fill();
+    if (on) { x.strokeStyle = '#fff'; x.lineWidth = 3; rr(b.x, b.y, b.w, b.h, 12); x.stroke(); }
+    x.fillStyle = on ? '#2a1a05' : '#fff'; x.textAlign = 'center'; x.font = '800 13px system-ui';
+    x.fillText((L.icon ? L.icon + ' ' : '') + L.name, b.x + b.w / 2, b.y + 17);
+    drawBoot(b.x + b.w / 2 - 9, b.y + b.h - 15, 0, 38, x, b.m);
+  }
+}
+function tapChip(px, py) {
+  if (!th || !th.mine || th.phase !== 'ready' || spinPtr !== null) return false;
+  const b = chipBoxes().find(b => px >= b.x && px <= b.x + b.w && py >= b.y - 6 && py <= b.y + b.h + 6);
+  if (!b) return false;
+  unlock();
+  th.lv = pick = b.m;
+  try { localStorage.setItem(LEVEL_SAVE, pick); } catch (e) {}
+  S.play('valinta', { vol: 0.4 }) || tone(500, 0.05, 'triangle', 0.04);
+  // The phones watching see the boot picked (a 'p' of the hanging boot, as a lift before half a lap sends).
+  if (isNet()) K.send({ t: 'p', a: [r3(th.a), 0, 'ready', th.dir, 0, r3(th.w), th.lv, th.seq] });
+  return true;
 }
 function message(s, col) {
   x.textAlign = 'center'; x.font = '900 34px system-ui'; x.lineWidth = 6; x.strokeStyle = 'rgba(0,0,0,.5)';
@@ -739,7 +817,7 @@ function drawControls() {
   x.strokeStyle = on ? 'rgba(255,255,255,.35)' : 'rgba(255,255,255,.12)'; x.lineWidth = r * 0.42;
   x.beginPath(); x.arc(cx, cy, r, 0, 7); x.stroke();
   if (on) {
-    const dir = th.dir, ok = arc(dir, OKAY), good = arc(dir, GOOD);
+    const dir = th.dir, ok = arc(dir, lv().okay), good = arc(dir, lv().good);
     x.lineWidth = r * 0.42;
     x.strokeStyle = 'rgba(255,209,102,.55)'; x.beginPath(); x.arc(cx, cy, r, -ok[1], -ok[0]); x.stroke();
     x.strokeStyle = 'rgba(126,224,129,.8)'; x.beginPath(); x.arc(cx, cy, r, -good[1], -good[0]); x.stroke();
@@ -769,6 +847,7 @@ c.addEventListener('pointerdown', e => {
   catchUp(e);
   if (K.ending) { K.skip(); return; }
   if (!onPad(e.clientX, e.clientY)) {
+    if (tapChip(e.clientX - SX, e.clientY)) return;   // v3 (#581): a chip only picks the boot
     if (K.tapFans(e.clientX - SX, e.clientY)) return;
     if (th && th.mine && th.phase === 'wait' && !isNet()) th.t = BOARD_T;
     return;

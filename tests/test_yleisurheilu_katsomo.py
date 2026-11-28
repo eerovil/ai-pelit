@@ -3,8 +3,8 @@ before the athlete, in a stadium behind the boards, and a spectator's tap on the
 figure there on every phone.
 
 The events' versions (on yleisurheilu-9 from #395, Moukarinheitto still on yleisurheilu-7):
-games/pituushyppy/v20, games/keihas/v19, games/kuula/v13, games/korkeushyppy/v17,
-games/seivashyppy/v18, games/moukari/v15, games/makihyppy/v14, games/saappaanheitto/v2,
+games/pituushyppy/v20, games/keihas/v20, games/kuula/v14, games/korkeushyppy/v17,
+games/seivashyppy/v18, games/moukari/v16, games/makihyppy/v14, games/saappaanheitto/v3,
 games/uimahyppy/v1.
 """
 
@@ -16,17 +16,17 @@ from test_yleisurheilu_vuorot import MARK, on_turn, room
 # Each event and the function that draws its athlete on the runway or in the circle.
 EVENTS = {
     "pituushyppy/v20": "drawJumper",
-    "keihas/v19": "drawAthlete",
-    "kuula/v13": "drawPutter",
+    "keihas/v20": "drawAthlete",
+    "kuula/v14": "drawPutter",
     "korkeushyppy/v17": "drawAthlete",
     "seivashyppy/v18": "drawRunner",
-    "moukari/v15": "drawThrower",
+    "moukari/v16": "drawThrower",
     "makihyppy/v14": "drawJumper",
-    "saappaanheitto/v2": "drawAthlete",
+    "saappaanheitto/v3": "drawAthlete",
     "uimahyppy/v1": "drawDiverAt",
 }
 # The events in a stadium: the friends stand behind the boards in front of the stands.
-STADIUM = {"pituushyppy/v20", "keihas/v19", "kuula/v13", "korkeushyppy/v17", "seivashyppy/v18"}
+STADIUM = {"pituushyppy/v20", "keihas/v20", "kuula/v14", "korkeushyppy/v17", "seivashyppy/v18"}
 
 
 def watching(site, browser, path):
@@ -124,7 +124,7 @@ def test_a_tap_walks_my_own_figure_there_on_every_phone(site, browser, path):
         p.context.close()
 
 
-@pytest.mark.parametrize("path", ["pituushyppy/v20", "moukari/v15"])
+@pytest.mark.parametrize("path", ["pituushyppy/v20", "moukari/v16"])
 def test_both_watching_tap_at_once_and_a_reloaded_phone_gets_the_spots(site, browser, path):
     relay, pages, athlete, fans = watching(site, browser, path)
     fan, host = fans
