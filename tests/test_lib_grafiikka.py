@@ -111,3 +111,54 @@ def test_a_cloud_dome_for_a_game_with_its_own_sky(site, context):
         return d.material.transparent && !d.material.depthWrite && d.geometry.parameters.radius === 100; })()""")
     frames(page)
     assert page.errors == []
+
+
+def test_turning_the_phone_sideways_keeps_the_sky_and_the_glow(site, context):
+    page = open_demo(site, context)
+    page.set_viewport_size({"width": 740, "height": 360})
+    frames(page, 5)
+    assert page.evaluate("gfx.bloom()") is True
+    img = shot(page)
+    assert img.size == (740, 360)
+    top = img.getpixel((img.width // 2 + 100, 4))
+    assert top[2] > top[0] + 20, top
+    # The glow's buffers follow the new drawing size: the ball's surroundings still glow.
+    x, y = page.evaluate("""(() => { const p = ball.position.clone(); p.x += 0.5; p.project(camera);
+        return [Math.round((p.x + 1) / 2 * innerWidth), Math.round((1 - p.y) / 2 * innerHeight)]; })()""")
+    on = img.getpixel((x, y))
+    page.evaluate("gfx.bloom(false)")
+    frames(page)
+    assert sum(on) > sum(shot(page).getpixel((x, y))) + 15
+    assert page.errors == []
+
+
+def test_the_sun_option_points_the_skys_glow(site, context):
+    page = open_demo(site, context)
+    page.evaluate("gfx.set({ sun: new THREE.Vector3(0, 0, -2) })")
+    frames(page)
+    assert page.evaluate("gfx.sky.material.uniforms.uSun.value.toArray()") == [0, 0, -1]
+    page.evaluate("gfx.set({ sun: null })")
+    frames(page)
+    # Back toward the directional light.
+    x, y, z = page.evaluate("gfx.sky.material.uniforms.uSun.value.toArray()")
+    assert y > 0.5 and z < 0, (x, y, z)
+
+
+def test_far_ground_is_as_bright_with_the_texture_as_without(site, context):
+    # The fine texture up close fades out with distance without leaving a darker ground behind.
+    def mean(query):
+        page = open_demo(site, context, query)
+        page.evaluate("gfx.set({ clouds: 0 }); camera.position.set(40, 60, 40); camera.lookAt(40, 0, 39.99)")
+        frames(page)
+        img = shot(page)
+        vals = [sum(img.getpixel((x, y))) for x in range(20, img.width - 20, 9) for y in range(80, img.height - 20, 9)]
+        return sum(vals) / len(vals)
+    textured, flat = mean("?bloom=0"), mean("?bloom=0&ground=0")
+    # Measured: 0.7 apart with the fix, 6.2 with the old offset that stayed on far away.
+    assert abs(textured - flat) < 3, (textured, flat)
+
+
+def test_a_cloud_dome_follows_set_clouds_even_without_fog(site, context):
+    page = open_demo(site, context)
+    assert page.evaluate("""(() => { const d = gfx.cloudDome(100); scene.add(d); scene.fog = null; scene.background = null;
+        gfx.set({ clouds: 0.25 }); renderer.render(scene, camera); return d.material.uniforms.uClouds.value; })()""") == 0.25

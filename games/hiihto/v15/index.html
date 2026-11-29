@@ -910,9 +910,10 @@ function init3d() {
   // v15 (#583): the shared nicer graphics. Its sky, with clouds, takes over from the dome's colours
   // (the dome stays for its sun disc); the haze at the horizon is the fog's colour (paintSky).
   if (window.AiPelitGrafiikka) {
+    // The sky's glow round the dome's sun disc, not toward the light (which is behind the camera).
+    V3.gfx = AiPelitGrafiikka.setup(THREE, renderer, scene, { zenith: '#5e9ad8', sun: sky.userData.sun.position });
     scene.background = new THREE.Color(scene.fog.color);
     sky.material.visible = false;
-    V3.gfx = AiPelitGrafiikka.setup(THREE, renderer, scene, { zenith: '#5e9ad8' });
   }
 }
 

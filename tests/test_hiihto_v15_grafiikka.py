@@ -46,3 +46,11 @@ def test_a_slow_phone_turns_the_glow_off_before_the_pixel_ratio(site, context):
         mode = m; return out; })()""")
     assert got == [[False, 2], [False, 1.5]], got
     assert page.errors == []
+
+
+def test_the_skys_glow_sits_round_the_sun_disc(site, context):
+    page = ready(site, context)
+    page.evaluate("V3.renderer.render(V3.scene, V3.camera)")
+    got = page.evaluate("V3.gfx.sky.material.uniforms.uSun.value.dot(V3.sky.userData.sun.position.clone().normalize())")
+    assert got > 0.999, got
+    assert page.errors == []

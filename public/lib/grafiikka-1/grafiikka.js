@@ -20,15 +20,18 @@
 //
 // Options (all optional): sky (true), zenith (a colour overhead; by default the horizon's hue made
 // deeper blue), clouds (0..1, 1), bloom (true), ground (1, its size in world units per metre),
-// softShadows (true). gfx.bloom(on) switches the glow, gfx.bloom() tells whether it is on,
-// gfx.set({ zenith, clouds }) changes the sky, gfx.cloudDome(radius) gives a cloud layer for a game
+// softShadows (true), sun (a direction to the sun for the sky's glow; by default toward the first
+// directional light). The glow needs a float render target: without one it stays off. gfx.bloom(on) switches the glow, gfx.bloom() tells whether it is on,
+// gfx.set({ zenith, clouds, sun }) changes the sky, gfx.cloudDome(radius) gives a cloud layer for a game
 // that draws its own sky. A published folder never changes: a fix is lib/grafiikka-2/.
 (function () {
   'use strict';
   if (window.AiPelitGrafiikka) return;
 
   const GLSL_NOISE = `
-    float gfxHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+    // The cell is wrapped first: far from the origin (Yöajo's legs run 5 km) sin() of a big number
+    // loses its precision on a phone and the texture turns blocky.
+    float gfxHash(vec2 p) { p = mod(p, 289.0); return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
     float gfxNoise(vec2 p) {
       vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
       return mix(mix(gfxHash(i), gfxHash(i + vec2(1.0, 0.0)), f.x), mix(gfxHash(i + vec2(0.0, 1.0)), gfxHash(i + vec2(1.0, 1.0)), f.x), f.y);
@@ -37,9 +40,12 @@
   `;
 
   function setup(THREE, renderer, scene, opts) {
-    opts = Object.assign({ sky: true, zenith: null, clouds: 1, bloom: true, ground: 1, softShadows: true }, opts || {});
+    opts = Object.assign({ sky: true, zenith: null, clouds: 1, bloom: true, ground: 1, softShadows: true, sun: null }, opts || {});
     let zenith = opts.zenith != null ? new THREE.Color(opts.zenith) : null;
-    let clouds = opts.clouds, bloomOn = !!opts.bloom;
+    let clouds = opts.clouds, sunDir = opts.sun ? new THREE.Vector3().copy(opts.sun).normalize() : null;
+    // Without a float target the glow would clip the picture at white before the tone mapping.
+    const float = renderer.extensions.has('EXT_color_buffer_half_float') || renderer.extensions.has('EXT_color_buffer_float');
+    let bloomOn = !!opts.bloom && float;
     const time = { value: 0 };
 
     renderer.toneMapping = THREE.NeutralToneMapping;
@@ -69,16 +75,17 @@
         {
           // Ground: brighter and darker patches on surfaces facing up, finer ones up close.
           float gfxDist = length(vViewPosition);
+          float gfxUp = inverseTransformDirection(normal, viewMatrix).y;
           if (gfxGround > 0.0) {
-            float up = smoothstep(0.75, 0.95, inverseTransformDirection(normal, viewMatrix).y);
+            float up = smoothstep(0.75, 0.95, gfxUp);
             vec2 gp = vGfxWorld.xz * gfxGroundScale;
             float g = gfxNoise(gp * 0.9) * 0.55 + gfxNoise(gp * 0.13) * 0.45;
-            float fine = gfxNoise(gp * 4.0) * (1.0 - smoothstep(4.0, 18.0, gfxDist));
-            outgoingLight *= 1.0 + ((g - 0.5) * 0.22 + (fine - 0.5) * 0.10) * up * gfxGround;
+            float fine = (gfxNoise(gp * 4.0) - 0.5) * (1.0 - smoothstep(4.0, 18.0, gfxDist));
+            outgoingLight *= 1.0 + ((g - 0.5) * 0.22 + fine * 0.10) * up * gfxGround;
           }
           // Rim light: edges seen side-on catch the sky; not the ground seen at a low angle.
           float facing = saturate(dot(normal, normalize(vViewPosition)));
-          float rim = pow(1.0 - facing, 3.0) * (1.0 - smoothstep(0.55, 0.95, normal.y));
+          float rim = pow(1.0 - facing, 3.0) * (1.0 - smoothstep(0.55, 0.95, gfxUp));
           outgoingLight += gfxRimColor * rim * gfxRim * (0.35 + diffuseColor.rgb);
           // Colour grade.
           float lum = dot(outgoingLight, vec3(0.2126, 0.7152, 0.0722));
@@ -162,7 +169,7 @@
         }
       });
       const bg = sc.background, horizon = sc.fog ? sc.fog.color : bg && bg.isColor ? bg : null;
-      for (const d of domes) if (horizon) cloudColour(d.material.uniforms, horizon);
+      for (const d of domes) { d.material.uniforms.uClouds.value = clouds; if (horizon) cloudColour(d.material.uniforms, horizon); }
       if (!opts.sky || !(bg && bg.isColor) || !camera.isPerspectiveCamera) { if (sky.parent) sky.parent.remove(sky); return; }
       if (sky.parent !== sc) sc.add(sky);
       const u = skyMat.uniforms;
@@ -171,8 +178,11 @@
       if (zenith) u.uZen.value.copy(zenith);
       else u.uZen.value.setHSL(hsl.l < 0.15 ? hsl.h : 0.6, hsl.l < 0.15 ? hsl.s : Math.max(hsl.s, 0.6), hsl.l * 0.45);
       if (sun) {
-        tmpA.setFromMatrixPosition(sun.matrixWorld); tmpB.setFromMatrixPosition(sun.target.matrixWorld);
-        u.uSun.value.subVectors(tmpA, tmpB).normalize();
+        if (sunDir) u.uSun.value.copy(sunDir);
+        else {
+          tmpA.setFromMatrixPosition(sun.matrixWorld); tmpB.setFromMatrixPosition(sun.target.matrixWorld);
+          u.uSun.value.subVectors(tmpA, tmpB).normalize();
+        }
         u.uSunCol.value.copy(sun.color).multiplyScalar(hsl.l < 0.15 ? 0.15 : 1);
       } else u.uSunCol.value.setRGB(0, 0, 0);
       sky.position.copy(camera.getWorldPosition(tmpA));
@@ -193,7 +203,6 @@
 
     // ---- glow ----
     const orig = renderer.render;
-    const float = renderer.extensions.has('EXT_color_buffer_half_float') || renderer.extensions.has('EXT_color_buffer_float');
     const msaa = (renderer.getContext().getContextAttributes() || {}).antialias ? 4 : 0;
     const quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
     const quadScene = new THREE.Scene();
@@ -261,13 +270,14 @@
       sky,
       bloom(on) {
         if (on === undefined) return bloomOn;
-        bloomOn = !!on;
+        bloomOn = !!on && float;
         if (!bloomOn && rtMain) { rtMain.dispose(); rtA.dispose(); rtB.dispose(); rtMain = rtA = rtB = null; }
         return bloomOn;
       },
       set(o) {
         if (o.zenith !== undefined) zenith = o.zenith == null ? null : new THREE.Color(o.zenith);
         if (o.clouds !== undefined) clouds = o.clouds;
+        if (o.sun !== undefined) sunDir = o.sun ? new THREE.Vector3().copy(o.sun).normalize() : null;
       },
     };
   }

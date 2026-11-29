@@ -64,13 +64,17 @@ V3.gfx = window.AiPelitGrafiikka ? AiPelitGrafiikka.setup(THREE, renderer, scene
 
 - Options: `sky`, `zenith` (the colour overhead; null makes a deep blue from the fog colour, or
   keeps the night's hue), `clouds` (0–1), `bloom`, `ground` (0 off, else the texture's scale per
-  metre), `softShadows`. `gfx.set({ zenith, clouds })` changes the sky later (Hiihto's grey day).
+  metre), `softShadows`, `sun` (the direction of the sky's glow; by default toward the first
+  directional light, so a game whose drawn sun is elsewhere passes it, as Hiihto does).
+  `gfx.set({ zenith, clouds, sun })` changes the sky later (Hiihto's grey day).
 - The sky is drawn only when `scene.background` is a `THREE.Color`; its horizon is the fog colour,
   so give the scene a fog and keep the background equal to it. A game that draws its own sky dome
   either hides it (Hiihto keeps its dome only for the sun disc) or adds `gfx.cloudDome(radius)`.
 - The light changes reach Lambert, Phong, Standard and Toon materials; Basic materials (lamps,
   signs, the HUD) stay as they are. Something brighter than white, for example a
   `MeshBasicMaterial` with `color: new THREE.Color(3, 3, 3)`, glows.
+- A phone without float render targets gets no glow: in an 8-bit buffer it would clip the picture
+  at white before the tone mapping.
 - The glow is the one part with a real cost (an extra pass at a quarter of the size). In `tune()`,
   turn it off before stepping the pixel ratio down: `else if (V3.gfx && V3.gfx.bloom())
   V3.gfx.bloom(false);`. On this host's GPU both pilots kept about 60 fps with it on.
