@@ -18,12 +18,25 @@ JITTER = """() => { const send = AiPelitRooms.send.bind(AiPelitRooms); let free 
 # The phone's own train goes on at 12 m/s while `window.__run` is on, and stands still while it is off.
 STRAIGHT = """() => { window.__run = false;
   window.rideStep = (t, car, h) => { car.v = window.__run ? 12 : 0; car.s += car.v * h; car.t += h; return null; }; }"""
+# The time on the machine's clock, which every page shares, in seconds: a stall on one phone can be matched with a
+# frame drawn on another.
+CLOCK = "((performance.timeOrigin + performance.now()) / 1000)"
 # Records, each time the screen draws car `i`, where along the track it is drawn, and when a message arrived (so a
-# stall of the test machine, with no message for a while, can be told from a jerk).
+# stall of the link, with no message for a while, can be told from a jerk).
 SAMPLE = """(i) => { window.__ss = []; window.__got = [];
-  AiPelitRooms.on('message', () => window.__got.push(performance.now() / 1000));
+  AiPelitRooms.on('message', () => window.__got.push(CLOCK));
   const d = window.drawnS;
-  window.drawnS = k => { const s = d(k); if (k === net.cars[i] && window.__ss.length < 300) window.__ss.push([performance.now() / 1000, s]); return s; }; }"""
+  window.drawnS = k => { const s = d(k); if (k === net.cars[i] && window.__ss.length < 1500) window.__ss.push([CLOCK, s]); return s; }; }""".replace("CLOCK", CLOCK)
+# Each page's stalls (#648): a gap between two frames longer than STALL s, as [start, end] on the machine's clock. On
+# the host's test load (`scripts/host-tests.sh`) the browser that holds the phones stops drawing for 0.5-3 s now and
+# then, and a message waits as long. A spot that much late is past what lib/sulava-1 waits for (`maxDelay` plus
+# `extra`, half a second), so the friend is drawn on a guess and pulled back: a phone on a busy test machine is not
+# what these tests are about. A frame drawn within CALM s after any phone's stall is judged by none of them.
+STALL, CALM = 0.1, 0.6
+STALLS = """() => { window.__stalls = []; let last = 0;
+  const f = () => { const t = CLOCK; if (last && t - last > STALL) window.__stalls.push([last, t]); last = t;
+    requestAnimationFrame(f); };
+  requestAnimationFrame(f); }""".replace("CLOCK", CLOCK).replace("STALL", str(STALL))
 
 
 def phones(site, browser, names=("Eero", "Aino")):
@@ -35,6 +48,7 @@ def phones(site, browser, names=("Eero", "Aino")):
         p.wait_for_function("net && net.cfg && game.mode === 'ride'", timeout=15000)
         p.evaluate(STRAIGHT)
         p.evaluate("game.car.s = 40; game.car.check = 40")
+        p.evaluate(STALLS)
     host.relay = relay
     host.ctxs = ctxs
     return pages
@@ -44,20 +58,30 @@ def index(page):
     return page.evaluate("net.cars.findIndex(k => k.kind === 'me')")
 
 
-def glides(page):
+def stalls(pages):
+    return [s for p in pages for s in p.evaluate("window.__stalls")]
+
+
+def calm(t0, t1, stalled):
+    """No phone stalled from CALM s before t0 to t1."""
+    return not any(b > t0 - CALM and a < t1 for a, b in stalled)
+
+
+def glides(page, pages):
     """The speed over each two drawn frames while the friend rode: always forward and about the same."""
     ss, got = page.evaluate("[window.__ss, window.__got]")
-    sp = [(t2, (b - a) / (t2 - t0)) for (t0, a), (t2, b) in zip(ss, ss[2:]) if t2 > t0]
-    moving = [i for i, (_, v) in enumerate(sp) if v > 0.5]
+    stalled = stalls(pages)
+    sp = [(t0, t2, (b - a) / (t2 - t0)) for (t0, a), (t2, b) in zip(ss, ss[2:]) if t2 > t0]
+    moving = [i for i, (_, _, v) in enumerate(sp) if v > 0.5]
     assert len(moving) > 60, len(moving)
-    t0, t1 = sp[moving[0]][0] + 0.3, sp[moving[-1]][0] - 0.3  # the start and the stop take a moment to glide
-    middle = [(t, v) for t, v in sp if t0 <= t <= t1]
-    assert len(middle) > 40, len(middle)
+    t0, t1 = sp[moving[0]][1] + 0.3, sp[moving[-1]][1] - 0.3  # the start and the stop take a moment to glide
+    middle = [(a, t, v) for a, t, v in sp if t0 <= t <= t1 and calm(a, t, stalled)]
+    assert len(middle) > 40, (len(middle), stalled)
 
     def heard(t):
         return any(t - 0.3 <= g <= t for g in got)
-    kept = [v for t, v in middle if heard(t)]
-    shown = [round(v, 2) for _, v in middle]
+    kept = [v for _, t, v in middle if heard(t)]
+    shown = [round(v, 2) for _, _, v in middle]
     assert len(kept) > 0.8 * len(middle), (len(kept), len(middle))
     assert min(kept) > 3, shown
     m, sd = mean(kept), pstdev(kept)
@@ -67,6 +91,10 @@ def glides(page):
 
 def ride_and_watch(host, run, watch, others):
     me = index(run)
+    # Every phone draws the train standing at 40 m before it rides (#648): the move there, still gliding on a loaded
+    # machine, would look like the start of the ride.
+    for p in {host, watch}:
+        p.wait_for_function(f"Math.abs(drawnS(net.cars[{me}]) - 40) < 0.01", timeout=10000)
     run.evaluate(JITTER)
     watch.evaluate(SAMPLE, me)
     if run is not host and watch is not host:
@@ -74,15 +102,27 @@ def ride_and_watch(host, run, watch, others):
     if run is not host:
         # Between frames the host keeps the friend's newest spot (ahead of where it last drew them, as they ride on).
         host.evaluate("""(me) => { const k = net.cars[me]; window.__rule = [];
-          setInterval(() => { if (window.__ss.length) window.__rule.push([k.s, window.__ss[window.__ss.length - 1][1]]); }, 37); }""", me)
+          setInterval(() => { if (window.__ss.length) window.__rule.push([k.s, window.__ss[window.__ss.length - 1][1], CLOCK]); },
+            37); }""".replace("CLOCK", CLOCK), me)
     run.evaluate("window.__run = true")
-    watch.wait_for_function("window.__ss.length >= 200", timeout=30000)
+    # 200 frames drawn away from every phone's stalls (the same frames glides() judges), so a loaded machine still
+    # leaves enough to judge.
+    pages = [host, *others]
+    end = time.monotonic() + 30
+    while True:
+        stalled = stalls(pages)
+        ss = watch.evaluate("window.__ss")
+        if sum(calm(t, t, stalled) for t, _ in ss) >= 200:
+            break
+        assert time.monotonic() < end, (len(ss), stalled)
+        watch.wait_for_timeout(250)
     run.evaluate("window.__run = false")
     assert run.evaluate("game.car.s") > 60  # it really rode
-    glides(watch)
+    glides(watch, pages)
     if run is not host:
         rule = host.evaluate("window.__rule")
-        ahead = [kept - drawn for kept, drawn in rule if 42 < drawn and kept < 70]
+        stalled = stalls(pages)
+        ahead = [kept - drawn for kept, drawn, t in rule if 42 < drawn and kept < 70 and calm(t, t, stalled)]
         assert len(ahead) > 30, rule
         # The newest spot, not the drawn one (a late message can leave the drawing running on a moment past it).
         assert sum(a > 0 for a in ahead) > 0.75 * len(ahead) and mean(ahead) > 0.3, ahead
@@ -235,7 +275,7 @@ PAUSE = """([on, off]) => Object.defineProperty(AiPelitRooms, 'paused',
 # Each frame, where car `i` is drawn and whether this phone is paused.
 DRAWN = """(i) => { window.__dr = []; const d = window.drawnS;
   window.drawnS = k => { const s = d(k); if (k === net.cars[i])
-    window.__dr.push([performance.now() / 1000, s, AiPelitRooms.paused]); return s; }; }"""
+    window.__dr.push([CLOCK, s, AiPelitRooms.paused]); return s; }; }""".replace("CLOCK", CLOCK)
 
 
 @pytest.mark.parametrize("first", ["host", "guest"])
@@ -264,9 +304,12 @@ def test_a_pause_holds_a_friend_s_train_where_it_is_drawn_and_it_rides_on_from_t
         held = [s for t, s in paused if t > paused[0][0] + 0.3]
         assert held and max(held) - min(held) < 0.05, [round(s, 2) for _, s in paused]
         assert dr[-1][1] > held[-1] + 5, dr[-1]  # and it rode on after the pause
-        # Never drawn going back along the track, before, in or after the pause.
-        drawn = [round(s, 2) for _, s, _ in dr]
-        assert all(b >= a - 0.05 for a, b in zip(drawn, drawn[1:])), drawn
+        # Never drawn going back along the track, before, in or after the pause, except just after a stall of the
+        # test machine (STALLS): a spot that late is drawn on a guess and pulled back, pause or not.
+        stalled = stalls([host, guest])
+        back = [(round(ta, 2), round(a, 2), round(b, 2)) for (ta, a, _), (tb, b, _) in zip(dr, dr[1:])
+                if b < a - 0.05 and calm(ta, tb, stalled)]
+        assert not back, (back, stalled)
         assert not host.errors + guest.errors
     finally:
         close(host)
