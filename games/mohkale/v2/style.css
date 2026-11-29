@@ -37,7 +37,7 @@ body.on-ship #hint { top: auto; bottom: calc(28px + env(safe-area-inset-bottom))
 #hint.warn { color: #ffb4a8; border-color: #ff6a5a; }
 #hint.good { color: #ffe08a; border-color: #ffd65a; }
 /* The dig stick sits up and in from the corner (the owner's ask, v2): a thumb has room to slide
-   below it to dig downwards. The leave button stays right above it. */
+   below it to dig downwards. Lähde sits above it upright, beside it sideways (see below). */
 #dig, #leave { position: fixed; right: calc(20% + env(safe-area-inset-right)); touch-action: none; }
 #dig {
   bottom: calc(24% + env(safe-area-inset-bottom)); width: 92px; height: 92px; border-radius: 50%;

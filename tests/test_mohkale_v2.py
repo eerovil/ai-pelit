@@ -1,4 +1,4 @@
-"""Möhkäle v1 (#605): a side-view voxel rock heading for Earth, dug apart one day at a time.
+"""Möhkäle v2 (#605; v1 moved here, with ⛏ moved up and in): a side-view voxel rock heading for Earth, dug apart one day at a time.
 The rock is made of small voxels, four to a unit each way (the owner's pick on the pull request).
 
 The owner's words, pinned: a 2D game where a voxel-like rock is destroyed (#605); seen from the
@@ -267,7 +267,8 @@ def test_a_still_thumb_digs_the_way_the_miner_looks(site, context):
 def test_the_dig_stick_sits_up_and_in_so_a_thumb_can_aim_down(site, context):
     """The owner (v2): ⛏ was too low and too far right to slide the thumb down on it ("se on tosi
     hankala nyt saada osoittaa alaspäin"); it sits higher and nearer the middle, upright and sideways,
-    with a whole stick's slide of room below it, and the leave button above it on the screen."""
+    with a whole stick's slide of room below it. The leave button is never on ⛏: above it upright,
+    in the corner beside it sideways, and always off the walk stick's side."""
     page = open_game(site, context)
     new_game(page)
     frozen(page)
