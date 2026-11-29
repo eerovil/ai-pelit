@@ -481,6 +481,7 @@ window.L3D = { failed: false, ready: false, draw() {}, resize() {}, project() { 
     L3D.resize = resize; resize();
     L3D.camAt = () => [camPos.x, camPos.y, camPos.z];   // for the tests
     L3D.pixelRatio = () => pr;                          // for the tests (v7)
+    L3D.heroShadows = () => [...heroes.values()].map(m => m.shadow);   // for the tests (v7)
     const pv = new T.Vector3();
     L3D.project = (x, y, z) => {
       pv.set(x, y, z).project(cam);

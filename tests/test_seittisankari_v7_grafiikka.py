@@ -13,6 +13,23 @@ def test_the_city_uses_the_shared_nicer_graphics(site, context):
     assert page.errors == []
 
 
+def test_the_heroes_shadow_has_a_soft_edge(site, context):
+    """The game has no shadow maps, so the library's soft shadows reach nothing: the dark circle
+    under the hero fades out to its rim itself (an alpha map, full in the middle, none at the rim)."""
+    page = open_game(site, context)
+    go(page)
+    page.wait_for_function("L3D.ready && L3D.heroShadows().length > 0", timeout=20000)
+    centre, half, rim = page.evaluate("""(() => {
+      const m = L3D.heroShadows()[0].material, img = m.alphaMap && m.alphaMap.image;
+      if (!img) return [null, null, null];
+      const g = img.getContext('2d'), w = img.width, at = x => g.getImageData(x, w / 2, 1, 1).data[0];
+      return [at(w / 2), at(Math.round(w * 0.75)), at(w - 1)];
+    })()""")
+    assert centre == 255
+    assert rim < 20 and rim < half < centre
+    assert page.errors == []
+
+
 def test_a_slow_phone_turns_the_glow_off_before_drawing_fewer_pixels(site, context):
     page = open_game(site, context)
     go(page)
