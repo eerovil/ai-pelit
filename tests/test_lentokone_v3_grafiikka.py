@@ -58,3 +58,15 @@ def test_a_slow_phone_turns_the_glow_off_before_the_pixel_ratio(site, context):
     # 10 fps: first the glow goes, the picture stays sharp; only then the pixel ratio drops.
     assert got == [[False, 2], [False, 1.5]], got
     assert page.errors == []
+
+
+def test_the_red_glide_path_light_stays_red_and_the_blob_shadow_is_soft(site, context):
+    page = ready(site, context)
+    got = page.evaluate("""(() => { const m = V3.fields[0].userData.papi[0].material;
+        lightColor(m, '#ff2a2a', GLOW_RED); const red = m.color.toArray();
+        return [red, !!V3.shadow.material.alphaMap]; })()""")
+    (r, gr, b), soft = got
+    # Linear red at most 1.4 and the others tiny: tone mapped it stays a strong red.
+    assert 1 < r <= 1.4 and gr < 0.05 and b < 0.05, got
+    assert soft is True
+    assert page.errors == []

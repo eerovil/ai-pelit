@@ -47,7 +47,14 @@ function init3d(T) {
   scene.add(V3.planes.pieni, V3.planes.iso);
   V3.plane = V3.planes.pieni;
   V3.pax = paxGroup(); scene.add(V3.pax);
-  V3.shadow = new THREE.Mesh(new THREE.CircleGeometry(5, 20), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.25, depthWrite: false }));
+  // v3 (#591): the blob shadow gets a soft edge (a radial alpha map, as Seittisankari v7): the shared
+  // graphics' soft shadows only soften shadow maps, which this game does not use.
+  const cv = document.createElement('canvas'); cv.width = cv.height = 64;
+  const g2 = cv.getContext('2d'), grad = g2.createRadialGradient(32, 32, 0, 32, 32, 32);
+  grad.addColorStop(0, '#fff'); grad.addColorStop(0.45, '#fff'); grad.addColorStop(1, '#000');
+  g2.fillStyle = grad; g2.fillRect(0, 0, 64, 64);
+  const softBlob = new THREE.CanvasTexture(cv); softBlob.colorSpace = THREE.NoColorSpace;
+  V3.shadow = new THREE.Mesh(new THREE.CircleGeometry(5, 20), new THREE.MeshBasicMaterial({ color: 0x000000, alphaMap: softBlob, transparent: true, opacity: 0.25, depthWrite: false }));
   V3.shadow.rotation.x = -Math.PI / 2; scene.add(V3.shadow);
   V3.guide = new THREE.Group(); scene.add(V3.guide);
   // v3 (#591): the 3D games' shared nicer graphics (lib/grafiikka-1). By day its sky, with clouds,
@@ -56,13 +63,16 @@ function init3d(T) {
   // disc. At dusk the dome's sunset stays (the shared sky has no orange horizon), with the shared
   // clouds drawn in it (setLook).
   if (window.AiPelitGrafiikka) {
-    V3.gfx = AiPelitGrafiikka.setup(THREE, renderer, scene, { zenith: '#4f8fd8' });
+    // ground 0.1: the land is seen from tens to hundreds of metres up, so its patches are about 11 m
+    // and 77 m across; the default 1 m cells would shimmer at that distance.
+    V3.gfx = AiPelitGrafiikka.setup(THREE, renderer, scene, { zenith: '#4f8fd8', ground: 0.1 });
     V3.clouds = V3.gfx.cloudDome(7900); V3.sky.add(V3.clouds);
   }
 }
-// v3 (#591): a light brighter than white glows with the shared graphics' bloom; without it the colour
-// clips to the same white as before.
-const GLOW = 3;
+// v3 (#591): a light brighter than white glows with the shared graphics' bloom. Red is raised less:
+// the tone mapping turns a very bright red pale (×3 gave a pink, ×1.4 stays red, about #f6463f),
+// and the glide-path's red must read as red, glow or no glow.
+const GLOW = 3, GLOW_RED = 1.4;
 function lightColor(m, hex, glow) { m.color.set(hex); if (glow && V3.gfx) m.color.multiplyScalar(glow); }
 
 // Vertex colours are linear: fill them from THREE.Color('#hex').
@@ -369,7 +379,7 @@ function render3d(p, route, dt, still, pax) {
   const wind = windOf(route, p.t);
   for (const g of V3.fields) {
     const f = FIELDS[g.userData.idx], lit = papi(p, f);
-    g.userData.papi.forEach((m, i) => lightColor(m.material, !lit ? '#ffffff' : lit[i] ? '#ffffff' : '#ff2a2a', GLOW));
+    g.userData.papi.forEach((m, i) => !lit || lit[i] ? lightColor(m.material, '#ffffff', GLOW) : lightColor(m.material, '#ff2a2a', GLOW_RED));
     const ws = Math.hypot(wind.x, wind.z);
     g.userData.sock.rotation.y = Math.atan2(wind.x, wind.z) + f.hdg;
     g.userData.sock.rotation.x = (Math.PI / 2 - 0.15) * (1 - clamp(ws / 8, 0, 1)) * 0.9;
