@@ -26,10 +26,11 @@ window.L3D = { failed: false, build() {}, draw() {}, resize() {}, project() { re
     scene.add(sun, sun.target);
     const glow = new T.PointLight('#ff6a1a', 0, 22, 1.4);   // the lava's light from below
     glow.position.set(0, 0.6, 0); scene.add(glow);
-    // v5 (#590): the 3D games' shared nicer graphics (lib/grafiikka-1): tone mapping, a gradient
+    // v5 (#590): the 3D games' shared nicer graphics, from lib/grafiikka-2 in v6 (#623; it steps
+    // itself down on a slow phone, and tune() takes over only after its last step): tone mapping, a gradient
     // sky with clouds over the roof stage, rim light, colour grade, a faint texture on what faces
     // up, glow round the lava, the lamps and the windows, and softer shadows. Indoors the sky stays
-    // the room's own dim colour (skyFor()), as it did. A slow phone turns the glow off first (tune()).
+    // the room's own dim colour (skyFor()), as it did. A slow phone turns the glow off first.
     const gfx = window.AiPelitGrafiikka ? AiPelitGrafiikka.setup(T, rd, scene, { zenith: '#6f78c4', clouds: 0.8 }) : null;
     L3D.gfx = gfx;
 
@@ -493,11 +494,17 @@ window.L3D = { failed: false, build() {}, draw() {}, resize() {}, project() { re
       // Sinking into the lava: flailing.
       u.body.rotation.x = k.out && !sit ? Math.sin(clock * 20) * 0.3 : 0;
     }
-    let tuneT = 0, tuneN = 0, tuned = 0, frameN = 0, tuneWarm = false;
+    let tuneT = 0, tuneN = 0, tuned = 0, tuneWarm = false;
     function tune(dt) {
       // A slow phone: first no glow (v5), then fewer pixels, then no shadows (the pixels decide a
       // cheap phone's speed). v5: the first 2.5 s builds the glow's shaders, so it is not counted.
+      // v6 (#623): lib/grafiikka-2 steps itself down first (glow, clouds and soft shadows, then all
+      // of its own looks), and keeps a phone held at 30 for battery as it is. The game waits until
+      // the library has nothing left to drop (its step 3), then measures afresh: its own window
+      // would still hold the slow frames the library's steps already fixed, and a held-30 phone
+      // would lose its glow, pixels and shadows for being held.
       if (tuned >= 3 || dt <= 0) return;
+      if (gfx && gfx.tier() < 3) { tuneT = 0; tuneN = 0; tuneWarm = false; return; }
       tuneT += dt; tuneN++;
       if (tuneT < 2.5) return;
       const fps = tuneN / tuneT; tuneT = 0; tuneN = 0;
@@ -505,7 +512,6 @@ window.L3D = { failed: false, build() {}, draw() {}, resize() {}, project() { re
       // A fast window keeps measuring (v5, #614's review): a round can slow down later, as the
       // whole house or the roof comes into view.
       if (fps > 45) return;
-      if (gfx && gfx.bloom()) { gfx.bloom(false); return; }
       if (tuned === 0 && pr > 1) { pr = 1; rd.setPixelRatio(pr); resize(); tuned = 1; return; }
       rd.shadowMap.enabled = false; sun.castShadow = false;
       scene.traverse(o => { if (o.material) o.material.needsUpdate = true; });
@@ -525,9 +531,9 @@ window.L3D = { failed: false, build() {}, draw() {}, resize() {}, project() { re
     L3D.draw = (w, me, clock) => {
       if (built !== w) build(w);
       const dt = clock - prevClock; prevClock = clock;
-      // The menu draws at half rate: it only drifts.
-      frameN++;
-      if (!w.kids.length && frameN % 2) return;
+      // v6 (#623): the menu draws every frame. lib/grafiikka-2 judges the phone by the frames it
+      // draws, and v5's half-rate menu made a phone that nearly kept 60 look like one under 27, so
+      // the library dropped all its nicer graphics before the first round.
       // Only a round is measured (v5, #614's helper checks): the menu is cheap, so measured there
       // every phone looked fast and the tuning finished for good before the first round.
       if (w.kids.length) tune(dt);
