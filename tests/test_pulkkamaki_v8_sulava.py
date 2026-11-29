@@ -52,6 +52,10 @@ def phones(site, browser, names=("Testi A", "Testi B")):
         relay.attach(page)
         page.goto(site.url + URL)
         page.wait_for_function("V3 || no3d", timeout=20000)
+        # lib/grafiikka-2 steps itself down on slow frames, and each step builds every material's shader again: three
+        # phones drawing 3D on one test machine stepped down in mid-round, and the rebuild stalled the drawing in the
+        # middle of what these tests time. Its lowest step, set before the round, is final: no step change after it.
+        page.evaluate("() => { if (V3 && V3.gfx) V3.gfx.tier(3); }")
         page.evaluate(STRAIGHT)
         page.click("#friends")
         pages.append(page)
