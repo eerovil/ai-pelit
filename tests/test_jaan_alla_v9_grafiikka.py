@@ -4,7 +4,7 @@ under the ice and in the caves, glowing lamps, soft shadows on the ice — and a
 up the glow first."""
 import pytest
 
-from test_jaan_alla_v8 import open_game
+from test_jaan_alla_v9 import open_game
 
 U = "gfx.sky.material.uniforms"
 SKY = f"[{U}.uZen.value.getHexString('srgb'), {U}.uClouds.value]"
@@ -165,7 +165,7 @@ def test_sideways_the_graphics_fill_the_screen(site, browser):
     page = ctx.new_page()
     page.errors = []
     page.on("pageerror", lambda e: page.errors.append(str(e)))
-    page.goto(site.url + "games/jaan-alla/v8/")
+    page.goto(site.url + "games/jaan-alla/v9/")
     page.wait_for_function("window.drawn === true || window.noWebgl === true", timeout=20000)
     if page.evaluate("window.noWebgl === true"):
         request_close()
@@ -195,7 +195,7 @@ def test_without_the_library_the_game_still_plays(site, browser):
         page = ctx.new_page()
         errors = []
         page.on("pageerror", lambda e: errors.append(str(e)))
-        page.goto(site.url + "games/jaan-alla/v8/")
+        page.goto(site.url + "games/jaan-alla/v9/")
         page.wait_for_function("window.drawn === true || window.noWebgl === true", timeout=20000)
         if page.evaluate("window.noWebgl === true"):
             pytest.skip("this Chromium has no WebGL")
