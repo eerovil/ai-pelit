@@ -461,6 +461,9 @@ def run_locked(adb, args):
 def run_urls(args, deadline):
     """Measure each URL in turn; 124 once the whole run passes DEADLINE (time.monotonic())."""
     for url in args.urls:
+        if LEDGER and ledger_read():  # an earlier URL's tab would not close: its game may still draw
+            print(f"{url}\n  not measured: an earlier tab would not close; the next run tries again", flush=True)
+            return 4
         left = deadline - time.monotonic()
         if left <= 0:
             print(f"{url}\n  failed: timeout (whole run out of time)", flush=True)

@@ -34,9 +34,10 @@ def in_thread(fn):
             out["value"] = fn()
         except BaseException as e:
             out["error"] = e
-    t = threading.Thread(target=go)
+    t = threading.Thread(target=go, daemon=True)  # a hung test must not keep pytest alive
     t.start()
     t.join(30)
+    assert not t.is_alive(), "the test thread hung"
     if "error" in out:
         raise out["error"]
     return out.get("value")
@@ -296,3 +297,20 @@ def test_forward_a_killed_run_left_is_removed(tmp_path, monkeypatch):
     refuse.add("tcp:41235")  # adb fails to remove it
     assert p.remove_left_forward(adb, str(port_file)) == []
     assert p.ports_read(str(port_file)) == ["41235"]  # kept for the next run
+
+
+def test_a_tab_that_would_not_close_stops_the_next_url(tmp_path, capsys):
+    p = load()
+    p.LEDGER = str(tmp_path / "x.tabs")
+    done = []
+
+    async def leaves_tab(url, args):
+        done.append(url)
+        p.ledger_add("tab-" + url)  # its close failed: still listed
+        return {"dt": [16], "perSec": [60], "frames": 1, "dpr": 1, "inner": "1x1", "canvases": [], "bloom": None}
+    p.measure = leaves_tab
+    args = types.SimpleNamespace(urls=["u1", "u2"], json=False)
+    assert in_thread(lambda: p.run_urls(args, time.monotonic() + 60)) == 4
+    assert done == ["u1"]
+    assert "u2\n  not measured" in capsys.readouterr().out
+    assert p.ledger_read() == ["tab-u1"]
