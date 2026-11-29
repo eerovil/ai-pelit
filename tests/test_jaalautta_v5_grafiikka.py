@@ -1,4 +1,4 @@
-"""Jäälautta v4 (#587): the 3D games' nicer graphics (lib/grafiikka-1) — tone mapping, glow only
+"""Jäälautta v4 (#587): the 3D games' nicer graphics (lib/grafiikka-1, since v5 #621 lib/grafiikka-2) — tone mapping, glow only
 on what has its own light (not the sunlit ice), the ice's and sea's surface — and the glow is the first thing a slow
 phone gives up."""
 import pytest
@@ -60,4 +60,64 @@ def test_a_slow_phone_turns_the_glow_off_before_the_pixel_ratio(site, context):
     assert got == [[False, 1.5], [False, 1.25], [False, 1]], got
     # The HUD marks stay where the seals are on the frame the pixel ratio steps down.
     assert page.evaluate("J3D.project(world.parts[0].x, 0, world.parts[0].y)[0]") > 100
+    assert page.errors == []
+
+
+def test_v5_uses_grafiikka_2_and_keeps_the_picture_bright_on_every_step(site, context):
+    """v5 (#621): lib/grafiikka-2 steps itself down on a slow phone, and each step sets the exposure back to
+    its own. The lights were dimmed for the glow (and the exposure raised to match), so once the glow is off
+    the lights get their own strength back and the ice stays as bright as before."""
+    page = ready(site, context)
+    go(page)
+    page.wait_for_function("J3D.gfx.bloom()", timeout=20000)
+    assert page.evaluate("AiPelitGrafiikka.version") == 2
+    assert page.evaluate("J3D.gfx.tier()") == 0
+    sun = "(() => { let s = 0; J3D.scene.traverse(o => { if (o.isDirectionalLight) s = o.intensity; }); return s; })()"
+    dim = page.evaluate(sun)
+    mx, my = page.evaluate("() => { const p = world.parts[0]; return J3D.project(p.x - 2, 0.14, p.y); }")
+    before = ice_brightness(page, mx, my)
+    # Every frame 60 ms apart: a phone at 17 frames a second; the library drops to nothing added.
+    page.evaluate("(() => { let t = 0; J3D.gfx.now = () => (t += 60); })()")
+    page.wait_for_function("J3D.gfx.tier() === 3", timeout=20000)
+    page.wait_for_timeout(300)
+    assert page.evaluate("J3D.gfx.bloom()") is False
+    assert page.evaluate("J3D.renderer.toneMappingExposure") == 1
+    assert abs(page.evaluate(sun) * 0.6 - dim) < 1e-9
+    after = ice_brightness(page, mx, my)
+    assert after > 170 and abs(after - before) < 40, (before, after)
+    assert page.errors == []
+
+
+@pytest.mark.parametrize("tier", [1, 2])
+def test_a_middle_step_keeps_the_lights_and_exposure_in_step(site, context, tier):
+    page = ready(site, context)
+    go(page)
+    page.evaluate(f"J3D.gfx.tier({tier})")
+    page.wait_for_timeout(300)
+    assert page.evaluate("J3D.gfx.bloom()") is False
+    assert page.evaluate("J3D.renderer.toneMappingExposure") == 1
+    assert page.evaluate("J3D.renderer.toneMapping") == 7
+    assert page.errors == []
+
+
+def test_the_games_own_steps_wait_for_the_librarys(site, context):
+    """The game's pixel ratio and shadow steps start their count again whenever the library takes a step, so
+    the two never both step down for the same slow stretch."""
+    page = ready(site, context)
+    go(page)
+    got = page.evaluate("""(() => {
+        let now = 0; const real = performance.now; performance.now = () => now;
+        const t = J3D.tuning; Object.assign(t, { t: 0, n: 0, warm: true, done: false, at: 0, tier: J3D.gfx.tier() });
+        J3D.renderer.setPixelRatio(1.5); const out = [];
+        try {
+          for (let i = 0; i < 20; i++) { now += 100; J3D.tune(); }
+          J3D.gfx.tier(3);   // the library steps down 2 s into the slow stretch
+          for (let i = 0; i < 20; i++) { now += 100; J3D.tune(); }
+          out.push(J3D.renderer.getPixelRatio());
+          for (let i = 0; i < 10; i++) { now += 100; J3D.tune(); }
+          out.push(J3D.renderer.getPixelRatio());
+        } finally { performance.now = real; }
+        return out; })()""")
+    # 2 s after the library's step the game has not stepped; still slow at 2.5 s, it does.
+    assert got == [1.5, 1.25], got
     assert page.errors == []
