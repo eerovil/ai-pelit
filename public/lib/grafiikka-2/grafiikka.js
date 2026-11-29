@@ -16,7 +16,8 @@
 //     computing noise for every pixel of every frame;
 //   - the sky is drawn after the solid shapes, at the far end of the depth range, so only the pixels
 //     where sky is seen pay for it (grafiikka-1 drew it first over the whole screen);
-//   - the glow's full-size buffer has no multisampling;
+//   - the glow is drawn only at step 0, which only a phone with time to spare keeps (its buffer
+//     keeps the game's smooth edges, 4 samples when the game asked for antialias);
 //   - the lights are looked up every 30 frames, not by walking the whole scene each frame;
 //   - quality steps, chosen by the library from the frames it draws (below).
 // Steps: 0 everything; 1 no glow; 2 also no clouds, ground or soft shadows; 3 nothing at all: no
@@ -320,6 +321,8 @@
       if (!opts.auto || tier >= 3) return;
       const t = api.now(), dt = last ? t - last : 0;
       last = t;
+      // A clock that went back (a test or a game swapped gfx.now) starts the judging again.
+      if (dt < 0) { first = winStart = longs = 0; win = []; return; }
       if (!(dt > 0)) return;   // the first frame
       // One gap over half a second is a hidden page or a paused game; four in a row are a phone
       // drawing under two frames a second.

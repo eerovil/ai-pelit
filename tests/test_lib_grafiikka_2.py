@@ -40,8 +40,26 @@ def frames(page, n=3):
 
 
 def clock(page, steps):
-    """Every frame the library measures is the next of these gaps (ms) apart, round and round."""
-    page.evaluate("""s => { let t = 0, i = 0; gfx.now = () => (t += s[i++ % s.length]); }""", steps)
+    """Every frame the library measures is the next of these gaps (ms) apart, round and round.
+    window.gfxT is its time now."""
+    page.evaluate("""s => { let i = 0; window.gfxT = 0; gfx.now = () => (gfxT += s[i++ % s.length]); }""", steps)
+
+
+def steps_seen(page, n):
+    """Draws n frames and gives {step: the library's clock time (ms) when it was first seen after a frame}."""
+    return {int(k): v for k, v in page.evaluate("""n => new Promise(r => { let k = 0; const seen = {};
+      const f = () => { const s = gfx.tier(); if (!(s in seen)) seen[s] = gfxT; ++k >= n ? r(seen) : requestAnimationFrame(f); };
+      requestAnimationFrame(f); })""", n).items()}
+
+
+def test_a_clock_swapped_after_a_late_start_is_judged_from_its_own_start(site, context):
+    """The real clock was far ahead when the swapped one began at 0 (a busy host loading slowly)."""
+    page = open_demo(site, context, "?auto=1")
+    page.evaluate("""() => { let t = 60000; gfx.now = () => (t += 16.7); }""")
+    frames(page, 10)
+    clock(page, [166])
+    assert steps_seen(page, 30).get(3, 1e9) <= 2700
+    assert page.errors == []
 
 
 def shader_has(page, key, text):
@@ -193,8 +211,9 @@ def test_a_phone_at_6_frames_a_second_drops_to_nothing_added_within_about_2_seco
     """Jään alla v8 ran at 6 frames a second on the Redmi Note 5: a second holds only 6 frames."""
     page = open_demo(site, context, "?auto=1")
     clock(page, [166])
-    frames(page, 14)   # 2.3 s of its clock
-    assert page.evaluate("gfx.tier()") == 3
+    seen = steps_seen(page, 30)
+    assert seen.get(3, 1e9) <= 2700   # 2.5 s of its clock, the first not judged, and one frame
+    assert set(seen) == {0, 3}        # straight there
     # Step 3 is the game as it was without the library: its own tone mapping, no sky, no glow, no soft shadows.
     frames(page, 3)
     assert page.evaluate("[renderer.toneMapping, !!gfx.sky.parent, gfx.bloom(), sun.shadow.radius]") == [
@@ -214,11 +233,10 @@ def test_the_first_second_is_not_judged(site, context):
 def test_a_phone_at_45_frames_a_second_steps_down_one_at_a_time(site, context):
     page = open_demo(site, context, "?auto=1")
     clock(page, [22])
-    frames(page, 2000 // 22 + 8)   # the first second, then one judged second
-    assert page.evaluate("gfx.tier()") == 1
+    seen = steps_seen(page, 5000 // 22)
+    # The first second is not judged; then one step a judged second.
+    assert 1900 <= seen[1] <= 2300 and 2900 <= seen[2] <= 3300 and 3900 <= seen[3] <= 4300, seen
     assert page.evaluate("gfx.bloom()") is False
-    frames(page, 1000 // 22 + 2)
-    assert page.evaluate("gfx.tier()") == 2
     assert page.errors == []
 
 
