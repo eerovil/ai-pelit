@@ -8,7 +8,7 @@ import json
 
 import pytest
 
-from test_seittisankari_v8 import KEY, open_game
+from test_seittisankari_v9 import KEY, open_game
 
 KINDS = [
     ["katto", "katto", "katto"],
@@ -541,7 +541,7 @@ def test_a_row_of_roofs_and_other_chapters_keep_their_place_when_leaving(site, c
 def test_a_window_cleaner_and_a_falling_person_have_a_light_over_them_seen_from_afar(site, context, make):
     """v8 (#615, Eero): the window cleaner, like the other missions, has the tall light in the sky
     over him; the falling person too. It fades out close by and goes once he is saved."""
-    from test_seittisankari_v8 import go
+    from test_seittisankari_v9 import go
     page = open_game(site, context)
     go(page)
     page.wait_for_function("L3D.ready && !L3D.failed", timeout=20000)
