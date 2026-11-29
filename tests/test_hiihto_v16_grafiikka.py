@@ -3,7 +3,7 @@ sky with clouds, glow, the snow's texture — a grey day greys the sky and thins
 glow is the first thing a slow phone gives up."""
 import pytest
 
-from test_hiihto_v15 import open_game
+from test_hiihto_v16 import open_game
 
 
 def ready(site, context):
