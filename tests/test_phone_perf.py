@@ -42,6 +42,16 @@ def in_thread(fn):
     return out.get("value")
 
 
+@pytest.fixture
+def ws_lib(monkeypatch):
+    """The reader imports websockets; CI does not install it, so stand in for it there."""
+    try:
+        import websockets  # noqa: F401
+    except ImportError:
+        monkeypatch.setitem(sys.modules, "websockets",
+                            types.SimpleNamespace(ConnectionClosed=type("ConnectionClosed", (Exception,), {})))
+
+
 HOLD = f"""
 import importlib.util, sys
 spec = importlib.util.spec_from_file_location("p", {str(SCRIPT)!r})
@@ -99,7 +109,7 @@ class SilentWs:
         await asyncio.sleep(3600)
 
 
-def test_devtools_call_times_out():
+def test_devtools_call_times_out(ws_lib):
     p = load()
 
     async def go():
@@ -237,7 +247,7 @@ class LateWs:
         return await self.q.get()
 
 
-def test_a_late_answer_does_not_kill_the_reader():
+def test_a_late_answer_does_not_kill_the_reader(ws_lib):
     p = load()
 
     async def go():
