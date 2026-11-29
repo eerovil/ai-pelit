@@ -57,7 +57,8 @@ function init3d(T) {
   V3.shadow = new THREE.Mesh(new THREE.CircleGeometry(5, 20), new THREE.MeshBasicMaterial({ color: 0x000000, alphaMap: softBlob, transparent: true, opacity: 0.25, depthWrite: false }));
   V3.shadow.rotation.x = -Math.PI / 2; scene.add(V3.shadow);
   V3.guide = new THREE.Group(); scene.add(V3.guide);
-  // v3 (#591): the 3D games' shared nicer graphics (lib/grafiikka-1). By day its sky, with clouds,
+  // v3 (#591): the 3D games' shared nicer graphics; v4 (#624) on lib/grafiikka-2, which steps itself
+  // down on a slow phone (see tune()). By day its sky, with clouds,
   // takes over from the game's own dome, which is hidden; its horizon is the fog's colour, so the
   // background follows the fog. The sky's glow points at the sun light, as the game draws no sun
   // disc. At dusk the dome's sunset stays (the shared sky has no orange horizon), with the shared
@@ -452,8 +453,10 @@ function paxCamera(p, cam) {
 }
 
 // A slow phone: measured over the first seconds of a flight, below 27 frames a second it draws fewer
-// pixels, half a step at a time down to one per screen pixel (Hiihto v7's `tune()`). v3 (#591): the
-// glow goes first, as it costs most of the shared nicer graphics.
+// pixels, half a step at a time down to one per screen pixel (Hiihto v7's `tune()`). v4 (#624): the
+// shared graphics (lib/grafiikka-2) drop their own glow and extras from their own frame count, so
+// the pixel ratio waits until they have nothing left to drop (step 3) rather than racing them; v3
+// turned the glow off itself.
 function tune(ms) {
   if (!V3 || V3.tuned || ms > 500) return;
   V3.tt = (V3.tt || 0) + ms; V3.tn = (V3.tn || 0) + 1;
@@ -462,7 +465,7 @@ function tune(ms) {
   V3.tt = V3.tn = 0;
   if (V3.warm !== true) { V3.warm = true; return; }
   if (fps >= 27) V3.tuned = true;
-  else if (V3.gfx && V3.gfx.bloom()) V3.gfx.bloom(false);
+  else if (V3.gfx && V3.gfx.tier() < 3) return;   // the library is still stepping down
   else if (pr > 1.01) { R.setPixelRatio(Math.max(1, pr - 0.5)); V3.w = 0; }
   else V3.tuned = true;
 }
