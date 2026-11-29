@@ -43,7 +43,8 @@ def test_the_sky_shows_over_the_far_wall(site, context):
 def tune_run(page, frame_ms, windows):
     return page.evaluate("""([ms, n]) => { V3.tuned = false; V3.warm = false; V3.frames = V3.ms = 0;
         V3.renderer.setPixelRatio(2); V3.renderer.shadowMap.enabled = true; V3.gfx.bloom(true); const out = [];
-        for (let k = 0; k < n; k++) { for (let i = 0; i < 90; i++) tune(ms);
+        const per = Math.ceil(2500 / ms);   // frames in one 2.5 s stretch
+        for (let k = 0; k < n; k++) { for (let i = 0; i < per; i++) tune(ms);
           out.push([V3.gfx.bloom(), V3.renderer.getPixelRatio(), V3.renderer.shadowMap.enabled]); }
         return [out, V3.tuned]; }""", [frame_ms, windows])
 
@@ -66,4 +67,15 @@ def test_a_phone_held_at_30_keeps_everything(site, context):
     for ms in (16, 33.4):
         got, tuned = tune_run(page, ms, 3)
         assert got[-1] == [True, 2, True] and tuned, (ms, got)
+    assert page.errors == []
+
+
+def test_a_slow_phone_loses_the_glow_after_five_seconds(site, context):
+    """At 10 a second the glow goes after 2.5 s of warm-up and 2.5 s of measuring, not 18 s."""
+    page = ready(site, context)
+    got = page.evaluate("""(() => { V3.tuned = false; V3.warm = false; V3.frames = V3.ms = 0; V3.gfx.bloom(true);
+        const out = [];
+        for (let i = 1; i <= 50; i++) { tune(100); if (i === 49 || i === 50) out.push([i * 100, V3.gfx.bloom()]); }
+        return out; })()""")
+    assert got == [[4900, True], [5000, False]], got
     assert page.errors == []

@@ -238,14 +238,14 @@ function unproject3d(px, py) {
   return hit ? { x: hit.x, z: hit.z } : null;
 }
 // A slow phone: fewer pixels, at most twice in the first seconds of play (Hiihto v7's tune()).
-// v4 (#594), as Hiihto v15: the first stretch is skipped (it builds the shaders); a phone at 27 a
+// v4 (#594), as Hiihto v15: measured over 2.5 s stretches; the first stretch is skipped (it builds the shaders); a phone at 27 a
 // second or more keeps everything (27 is below a screen held at 30 for battery saving); else the
 // glow goes first, as it costs most of the nicer graphics, then the pixel ratio steps down, and at
 // ratio 1 a phone still under 22 loses the shadows too. Never back up, so nothing flickers.
 function tune(ms) {
   if (!V3 || V3.tuned || ms > 500) return;
   V3.frames++; V3.ms += ms;
-  if (V3.frames < 90) return;
+  if (V3.ms < 2500) return;   // v4: windows of 2.5 s of play, not 90 frames (a slow phone is told sooner)
   const fps = 1000 / (V3.ms / V3.frames), R = V3.renderer, pr = R.getPixelRatio();
   V3.frames = 0; V3.ms = 0;
   if (V3.warm !== true) { V3.warm = true; return; }
