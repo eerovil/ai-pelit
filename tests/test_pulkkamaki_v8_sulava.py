@@ -13,7 +13,7 @@ import pytest
 from conftest import FRAME_POLL, ROOT
 from test_rooms_lib import Relay
 
-URL = "games/pulkkamaki/v7/"
+URL = "games/pulkkamaki/v8/"
 
 # A phone network: each message leaves 0-90 ms late, in order, as on a busy mobile connection.
 JITTER = """() => { const send = AiPelitRooms.send.bind(AiPelitRooms); let free = 0, seed = 3;
@@ -45,6 +45,11 @@ def phones(site, browser, names=("Testi A", "Testi B")):
     for name in names:
         ctx = browser.new_context(viewport={"width": 360, "height": 740}, is_mobile=True, has_touch=True,
                                   service_workers="block")
+        # These tests time how friends' sleds are drawn between network messages, not the graphics: they run without
+        # lib/grafiikka-2, as v7 did (the game plays on without it). With it, three phones drawing on one test machine
+        # drew fewer frames (the file took 57-76 s against v7's 38-56 s), and it stepped itself down mid-round,
+        # rebuilding every shader, inside what these tests time. tests/test_pulkkamaki_v8_grafiikka.py tests the library.
+        ctx.route("**/lib/grafiikka-2/*", lambda route: route.fulfill(status=404, body=""))
         ctx.add_init_script(f"localStorage.setItem('ai-pelit:_pelaaja:nimi', {json.dumps(json.dumps(name))})")
         page = ctx.new_page()
         page.errors = []

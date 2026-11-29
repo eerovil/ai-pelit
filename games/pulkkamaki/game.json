@@ -51,6 +51,13 @@
       "note": "Asut yhteisiä muiden 3D-pelien kanssa, ja mukana myös Halloween- ja Tylypahka-asut 3D-päineen.",
       "request": "3d-peleihin yhtenäinen pukusysteemi (seittisankari myös)",
       "issue": "eerovil/ai-pelit#568"
+    },
+    {
+      "n": 8,
+      "date": "2026-11-29",
+      "note": "Hienompi 3D-grafiikka: yötaivas pilvineen, hehkuvat lyhdyt ja kuu, sävytys, reunavalo, lumen pinta ja pehmeä varjo pulkan alla.",
+      "request": "Otetaan peliin Pulkkamäki 3D-pelien yhteinen hienompi grafiikka (`public/lib/grafiikka-1/`, #583): sävytys, liukuväritaivas pilvineen, reunavalo, värit, maanpinnan tekstuuri, hehku ja pehmeät varjot. Ei vinjettiä. Suorituskyky ei saa juuri kärsiä: hitaalla puhelimella hehku sammuu ensin.\n\nMallina Yöajo v20 ja Hiihto v15 (#584); ohje: `docs/agents/3d-games.md`, kohta \"Nicer graphics (lib/grafiikka-1)\". Jos peli piirtää oman taivaansa tai aurinkonsa, sovita se kirjaston taivaaseen kuten Hiihto teki.",
+      "issue": "eerovil/ai-pelit#596"
     }
   ]
 }
