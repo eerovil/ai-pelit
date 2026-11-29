@@ -71,14 +71,18 @@ V3.gfx = window.AiPelitGrafiikka ? AiPelitGrafiikka.setup(THREE, renderer, scene
   so give the scene a fog and keep the background equal to it. A game that draws its own sky dome
   either hides it (Hiihto keeps its dome only for the sun disc) or adds `gfx.cloudDome(radius)`.
 - The light changes reach Lambert, Phong, Standard and Toon materials; Basic materials (lamps,
-  signs, the HUD) stay as they are. Something brighter than white, for example a
+  signs) get no rim light or grade, but the tone mapping still softens their colours a little
+  (set `toneMapped: false` to keep one exact). Something brighter than white, for example a
   `MeshBasicMaterial` with `color: new THREE.Color(3, 3, 3)`, glows.
 - A phone without float render targets gets no glow: in an 8-bit buffer it would clip the picture
   at white before the tone mapping.
-- The glow is the one part with a real cost (an extra pass at a quarter of the size). In `tune()`,
-  turn it off before stepping the pixel ratio down: `else if (V3.gfx && V3.gfx.bloom())
+- The glow is the one part with a real cost: the scene is drawn into a full-size buffer, blurred at
+  a quarter of the size, and drawn to the screen once more. In `tune()`, skip the first seconds
+  (they build its shaders, Hiihto v15's `V3.warm`) and turn it off before stepping the pixel ratio down: `else if (V3.gfx && V3.gfx.bloom())
   V3.gfx.bloom(false);`. On this host's GPU both pilots kept about 60 fps with it on.
 - `tests/fixtures/grafiikka-demo.html` and `tests/test_lib_grafiikka.py` show and check every part.
+- `softShadows` only softens shadow maps. A game with blob shadows instead (a dark circle under
+  each figure) gives the circle a soft edge itself: Seittisankari v7 uses a radial-gradient `alphaMap`.
 
 ## Outfits in a 3D game
 
