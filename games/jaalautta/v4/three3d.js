@@ -21,6 +21,11 @@ window.J3D = { ready: false, failed: false };
     sun.shadow.mapSize.set(1024, 1024); sun.shadow.bias = -0.0008;
     Object.assign(sun.shadow.camera, { left: -18, right: 18, top: 18, bottom: -18, near: 5, far: 80 });
     scene.add(sun, sun.target);
+    // v4 (#587): the shared nicer graphics (lib/grafiikka-1). The steep look down never shows the
+    // sky, but its horizon is the fog colour, which the background already equals; the gull's
+    // lantern and the ring glow.
+    const gfx = window.AiPelitGrafiikka ? AiPelitGrafiikka.setup(T, rd, scene) : null;
+    Object.assign(J3D, { gfx, renderer: rd, scene, camera: cam });
 
     // ---- The sea: a gently moving faceted plane ----
     const SEA_Y = -0.35;
@@ -243,7 +248,8 @@ window.J3D = { ready: false, failed: false };
     const v3 = new T.Vector3();
     let lastW = 0, lastH = 0;
     // A cheap phone is short of pixels (AGENTS.md, Hiihto v7): after a warm-up, every 2.5 s of drawing
-    // under 27 frames a second steps the pixel ratio down to 1, then turns the shadows off.
+    // under 27 frames a second steps the pixel ratio down to 1, then turns the shadows off. v4 (#587):
+    // the glow goes first, as it costs most of the nicer graphics.
     const tn = { t: 0, n: 0, warm: false, done: false, at: 0 };
     function tune() {
       const now = performance.now(), ms = tn.at ? now - tn.at : 0; tn.at = now;
@@ -253,11 +259,12 @@ window.J3D = { ready: false, failed: false };
       const fps = 1000 * tn.n / tn.t, pr = rd.getPixelRatio(); tn.t = tn.n = 0;
       if (!tn.warm) { tn.warm = true; return; }
       if (fps >= 27) tn.done = true;
+      else if (gfx && gfx.bloom()) gfx.bloom(false);
       else if (pr > 1.01) { rd.setPixelRatio(Math.max(1, pr - 0.25)); lastW = 0; }
       else if (sun.castShadow) sun.castShadow = false;
       else tn.done = true;
     }
-    J3D.tuning = tn;
+    J3D.tuning = tn; J3D.tune = tune;
     // The hat colour a seal's model wears now (for the tests).
     J3D.hatOf = sl => { const m = seals.get(sl); return m ? '#' + m.userData.parts.hatM.color.getHexString() : null; };
     J3D.render = function (w, clock, box, me) {
