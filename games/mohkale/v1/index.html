@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="fi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#04060d">
+<title>Möhkäle</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="bg" aria-hidden="true"></canvas>
+<canvas id="c" aria-label="Möhkäle"></canvas>
+<header id="hud" hidden>
+  <span id="day"></span>
+  <span id="air" aria-label="Happi"><i id="air-bar"></i></span>
+  <span id="bag"></span>
+  <span id="mass"></span>
+  <button id="pause" aria-label="Tauko">Ⅱ</button>
+</header>
+<p id="hint" aria-live="polite"></p>
+<button id="leave" hidden>🚀 Lähde</button>
+<button id="dig" hidden aria-label="Kaiva">⛏<i id="look"></i></button>
+<div id="ship" hidden>
+  <div id="sign">
+    <b id="shop-title"></b> <span id="money"></span>
+    <div class="bar"><i id="left-bar"></i></div>
+    <small id="left"></small>
+  </div>
+  <div id="report" class="card" hidden><div id="report-lines"></div><button id="report-ok">Selvä</button></div>
+  <div id="card" class="card" hidden>
+    <span class="i"></span><span class="t"><b></b><small></small></span>
+    <button id="buy" class="primary">Osta</button>
+    <button id="where" aria-label="Vaihda laskeutumispaikka">⟳</button>
+    <button id="go" class="primary">Laskeudu ›</button>
+  </div>
+</div>
+<div id="overlay" class="overlay">
+  <section class="panel" id="menu">
+    <h1>MÖHKÄLE</h1>
+    <p class="tip">Valtava kivimöhkäle syöksyy kohti Maata. Sinulla on 30 päivää aikaa kaivaa se palasiksi.</p>
+    <p class="tip small">Kaiva malmia, myy se ja osta paremmat työkalut, lisää happea ja aluksen tykit.</p>
+    <p id="best"></p>
+    <button id="resume" class="primary" hidden>Jatka</button>
+    <button id="new">Uusi peli</button>
+  </section>
+  <section class="panel" id="confirm" hidden>
+    <h2>Uusi möhkäle?</h2>
+    <p class="tip">Kesken oleva peli jää kesken.</p>
+    <button id="confirm-yes" class="primary">Aloita alusta</button>
+    <button id="confirm-no">Takaisin</button>
+  </section>
+  <section class="panel" id="pause-panel" hidden>
+    <h2>Tauko</h2>
+    <button id="continue" class="primary">Jatka</button>
+    <button id="to-menu">Valikkoon</button>
+  </section>
+  <section class="panel" id="end" hidden>
+    <h2 id="end-title"></h2>
+    <p id="end-text" class="tip"></p>
+    <p id="end-score"></p>
+    <p id="end-best"></p>
+    <button id="again" class="primary">Uusi möhkäle</button>
+    <button id="end-menu">Valikkoon</button>
+  </section>
+</div>
+<script src="../../../lib/aanet-5/aanet.js"></script>
+<script src="world.js"></script>
+<script src="draw.js"></script>
+<script src="ship.js"></script>
+<script src="ui.js"></script>
+<script src="../../../scores.js" data-game="mohkale" data-order="high" data-corner="top-right"></script>
+<script src="../../../back.js"></script>
+</body>
+</html>

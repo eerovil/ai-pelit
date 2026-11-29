@@ -16,6 +16,13 @@
       "note": "Lumipallo näkyy: valkoinen pallo lentää kaaressa johtajajänikselle, joka pysähtyy vasta osumasta.",
       "request": "Lumipallon pitää näkyä lentävän (Eero, #482).\n\nNyt \"?\"-laatikon Lumipallo osuu johtajaan heti, eikä palloa näy: vain \"Lumipallo!\" ja osumaääni.\n\nMuutos:\n- Kun jänis saa Lumipallon, valkoinen lumipallo lentää 3D:ssä kaaressa sen luota johtajajänikselle (vajaa sekunti).\n- Johtaja pysähtyy (💫, 1,5 s) vasta kun pallo osuu, ja osumassa näkyy pieni lumipöllähdys.\n- Huoneessa jokainen puhelin näkee saman lennon.\n\nPelaaja ei edelleenkään tähtää eikä valitse heittohetkeä: heitto lähtee itsestään, kuten v1:ssä.",
       "issue": "eerovil/ai-pelit#492"
+    },
+    {
+      "n": 3,
+      "date": "2026-11-29",
+      "note": "Hienompi 3D-grafiikka: liukuväritaivas pilvineen, pehmeämpi valo, reunavalo, ruohon pinta ja hehku.",
+      "request": "Otetaan peliin Pomppukeppi 3D-pelien yhteinen hienompi grafiikka (`public/lib/grafiikka-1/`, #583): sävytys, liukuväritaivas pilvineen, reunavalo, värit, maanpinnan tekstuuri, hehku ja pehmeät varjot. Ei vinjettiä. Suorituskyky ei saa juuri kärsiä: hitaalla puhelimella hehku sammuu ensin.\n\nMallina Yöajo v20 ja Hiihto v15 (#584); ohje: `docs/agents/3d-games.md`, kohta \"Nicer graphics (lib/grafiikka-1)\". Jos peli piirtää oman taivaansa tai aurinkonsa, sovita se kirjaston taivaaseen kuten Hiihto teki.",
+      "issue": "eerovil/ai-pelit#595"
     }
   ]
 }
