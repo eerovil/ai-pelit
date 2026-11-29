@@ -30,6 +30,13 @@
       "note": "Hienompi grafiikka: sävytys, reunavalo, täyteläisemmät värit, jään ja meren pinta, hehkuva lyhty ja pehmeät varjot.",
       "request": "Otetaan peliin Jäälautta 3D-pelien yhteinen hienompi grafiikka (`public/lib/grafiikka-1/`, #583): sävytys, liukuväritaivas pilvineen, reunavalo, värit, maanpinnan tekstuuri, hehku ja pehmeät varjot. Ei vinjettiä. Suorituskyky ei saa juuri kärsiä: hitaalla puhelimella hehku sammuu ensin.\n\nMallina Yöajo v20 ja Hiihto v15 (#584); ohje: `docs/agents/3d-games.md`, kohta \"Nicer graphics (lib/grafiikka-1)\". Jos peli piirtää oman taivaansa tai aurinkonsa, sovita se kirjaston taivaaseen kuten Hiihto teki.",
       "issue": "eerovil/ai-pelit#587"
+    },
+    {
+      "n": 5,
+      "date": "2026-11-29",
+      "note": "Hienompi grafiikka ei enää hidasta: hitaalla puhelimella se kevenee itsestään, kunnes peli pyörii sujuvasti.",
+      "request": "Uusi versio: vaihda yhteinen 3D-grafiikka `lib/grafiikka-1` uuteen `lib/grafiikka-2`:een, joka ei hidasta peliä (#617). Grafiikka-1 hidasti keskitason puhelimia, ja grafiikka-2 kevenee itsestään, jos puhelin ei ehdi.\n\nRedmi Note 5:llä mitattuna (`scripts/phone_perf.py`, mediaani kuvaa sekunnissa): grafiikka-1:llä 42, grafiikka-2 vaihdettuna 52.\n\n- Vaihda versiossa `index.html`:n skriptipolku `../../../lib/grafiikka-2/grafiikka.js`. Ohjeet: `docs/agents/3d-games.md`, kohdat \"Nicer graphics (lib/grafiikka-2)\" ja \"Measuring on the phone\".\n- Jos peli kytkee hehkun pois tai laskee tarkkuutta itse hitaalla puhelimella, tarkista, ettei se riitele kirjaston omien portaiden kanssa.\n- Mittaa uusi versio puhelimella ennen ja jälkeen, ja laita luvut pull requestiin.",
+      "issue": "eerovil/ai-pelit#621"
     }
   ]
 }
