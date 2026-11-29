@@ -2,7 +2,7 @@
 from the menu's "👕 Asu" button, and friends in a room see each rider in their own outfit."""
 import json
 
-from test_vuoristorata_v9 import build, open_page, room_of  # noqa: F401
+from test_vuoristorata_v10 import build, open_page, room_of  # noqa: F401
 
 SHARED = "ai-pelit:_asut:3d"
 
