@@ -272,7 +272,7 @@ def test_the_dig_stick_sits_up_and_in_so_a_thumb_can_aim_down(site, context):
     new_game(page)
     frozen(page)
     page.evaluate(OFF_PAD)
-    for w, h in ((360, 740), (360, 640), (390, 844), (740, 360)):
+    for w, h in ((360, 740), (360, 640), (390, 844), (320, 568), (740, 360)):
         turn(page, {"width": w, "height": h})
         page.wait_for_function(f"innerWidth === {w} && innerHeight === {h}")
         page.evaluate("document.getElementById('leave').hidden = false")
@@ -292,7 +292,9 @@ def test_the_dig_stick_sits_up_and_in_so_a_thumb_can_aim_down(site, context):
         if h > w:
             assert leave["y"] + leave["height"] <= box["y"], (w, h, leave, box)
         # A walk thumb starts on the left 62 % (ui.js); Lähde stays right of it, so a walk never ends the day.
-        assert leave["x"] >= 0.62 * w, (w, h, leave)
+        # Even at its biggest while it pulses (scale 1.06), with room to spare, and its label whole.
+        assert leave["x"] - 0.03 * leave["width"] >= 0.62 * w + 4, (w, h, leave)
+        assert page.evaluate("(b => b.scrollWidth <= b.clientWidth)(document.getElementById('leave'))")
         # A thumb slid a whole stick's reach straight down from the middle of ⛏ digs down.
         page.evaluate(TOUCH, ["#dig", "pointerdown", 2, cx, cy])
         page.evaluate(TOUCH, ["#dig", "pointermove", 2, cx, cy + room])
