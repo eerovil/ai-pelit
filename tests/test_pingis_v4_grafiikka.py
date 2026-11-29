@@ -40,23 +40,30 @@ def test_the_sky_shows_over_the_far_wall(site, context):
     assert top > 120, top   # the wall's top edge is well below the score box
 
 
+def tune_run(page, frame_ms, windows):
+    return page.evaluate("""([ms, n]) => { V3.tuned = false; V3.warm = false; V3.frames = V3.ms = 0;
+        V3.renderer.setPixelRatio(2); V3.renderer.shadowMap.enabled = true; V3.gfx.bloom(true); const out = [];
+        for (let k = 0; k < n; k++) { for (let i = 0; i < 90; i++) tune(ms);
+          out.push([V3.gfx.bloom(), V3.renderer.getPixelRatio(), V3.renderer.shadowMap.enabled]); }
+        return [out, V3.tuned]; }""", [frame_ms, windows])
+
+
 def test_a_slow_phone_turns_the_glow_off_before_the_pixel_ratio(site, context):
     page = ready(site, context)
-    got = page.evaluate("""(() => { V3.tuned = false; V3.frames = V3.ms = 0;
-        V3.renderer.setPixelRatio(2); const out = [];
-        for (let k = 0; k < 4; k++) { for (let i = 0; i < 90; i++) tune(50);
-          out.push([V3.gfx.bloom(), V3.renderer.getPixelRatio(), V3.renderer.shadowMap.enabled]); }
-        return out; })()""")
-    # 20 a second: glow off, then 1.5 and 1, then at last the shadows.
-    assert got == [[False, 2, True], [False, 1.5, True], [False, 1, True], [False, 1, False]], got
-    assert page.evaluate("V3.tuned")
+    # 20 a second: the first stretch only warms up; then glow off, 1.5, 1, and at last the shadows.
+    got, tuned = tune_run(page, 50, 5)
+    assert got == [[True, 2, True], [False, 2, True], [False, 1.5, True], [False, 1, True], [False, 1, False]], got
+    assert tuned
+    # 25 a second: below 27, so the glow and the pixels go, but it keeps the shadows.
+    got, tuned = tune_run(page, 40, 5)
+    assert got[-1] == [False, 1, True] and tuned, got
     assert page.errors == []
 
 
-def test_a_fast_phone_keeps_everything(site, context):
+def test_a_phone_held_at_30_keeps_everything(site, context):
+    """A fast phone, or one whose screen battery saving holds at 30 a second."""
     page = ready(site, context)
-    got = page.evaluate("""(() => { V3.tuned = false; V3.frames = V3.ms = 0; V3.renderer.setPixelRatio(2);
-        for (let i = 0; i < 90; i++) tune(16);
-        return [V3.tuned, V3.gfx.bloom(), V3.renderer.getPixelRatio(), V3.renderer.shadowMap.enabled]; })()""")
-    assert got == [True, True, 2, True], got
+    for ms in (16, 33.4):
+        got, tuned = tune_run(page, ms, 3)
+        assert got[-1] == [True, 2, True] and tuned, (ms, got)
     assert page.errors == []
