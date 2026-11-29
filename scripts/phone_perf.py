@@ -11,6 +11,15 @@ frame rate per second, the share of frames over 50 ms (a stutter you can see), t
 pixel ratio, the canvas size in pixels and, when the game exposes it, whether the shared
 graphics' glow is on. `--shot DIR` saves a screenshot after the measurement.
 
+Runs queue per phone (#632): a run takes a file lock for its phone's serial in
+~/.cache/ai-pelit/ before it touches the phone and keeps it until its tabs are closed and its
+DevTools forward removed, so a second run prints "waiting for phone <serial>" and waits
+(`--wait`, default 30 minutes). Each run forwards its own free host port, so one run's cleanup
+never cuts another's connection. Every DevTools and adb call has a time limit, and so does the
+whole run once it has the lock (`--timeout`), so a stuck run ends and frees the phone. Tabs a
+killed run left open are listed in a file next to the lock, and the next run closes them; the
+phone owner's own tabs are never touched.
+
 A URL may be a local build: `adb reverse tcp:8000 tcp:8000` and
 `python3 -m http.server -d _site 8000` make http://localhost:8000/ on the phone this host.
 """
@@ -18,14 +27,22 @@ A URL may be a local build: `adb reverse tcp:8000 tcp:8000` and
 import argparse
 import asyncio
 import base64
+import fcntl
 import json
 import os
+import re
 import subprocess
 import sys
+import threading
+import time
 import urllib.parse
 import urllib.request
 
-PORT = 9333
+PORT = None  # the host port this run's own `adb forward` got
+CALL_TIMEOUT = 30  # seconds for one DevTools call
+CONNECT_TIMEOUT = 15
+ADB_TIMEOUT = 30
+LEDGER = None  # this phone's file of tabs opened and not yet closed
 
 # Keeps the shared graphics' handle as window.__gfx, and lets --gfx override its options
 # (for example {"bloom": false}) to find which part costs the frames.
@@ -84,6 +101,78 @@ new Promise((done) => {
 """
 
 
+def state_dir():
+    return os.path.join(os.path.expanduser("~"), ".cache", "ai-pelit")
+
+
+def safe(serial):
+    """A serial as a file name part (a network device's serial has a colon)."""
+    return re.sub(r"[^A-Za-z0-9._-]", "_", serial)
+
+
+def take_lock(serial, wait, say=print):
+    """The phone's lock as an open file, or None after WAIT seconds in the queue.
+
+    The OS frees a flock when its process dies, however it dies, so a killed run never
+    leaves the phone locked."""
+    os.makedirs(state_dir(), exist_ok=True)
+    f = open(os.path.join(state_dir(), f"phone-perf-{safe(serial)}.lock"), "a")
+    end = time.monotonic() + wait
+    said = False
+    while True:
+        try:
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return f
+        except BlockingIOError:
+            pass
+        if not said:
+            say(f"waiting for phone {serial}", flush=True)
+            said = True
+        if time.monotonic() >= end:
+            f.close()
+            return None
+        time.sleep(1)
+
+
+def ledger_read():
+    try:
+        with open(LEDGER) as f:
+            return [line.strip() for line in f if line.strip()]
+    except FileNotFoundError:
+        return []
+
+
+def ledger_write(ids):
+    with open(LEDGER, "w") as f:
+        f.writelines(i + "\n" for i in ids)
+
+
+def ledger_add(tid):
+    ledger_write(ledger_read() + [tid])
+
+
+def ledger_remove(tid):
+    ledger_write([i for i in ledger_read() if i != tid])
+
+
+def close_left_tabs():
+    """Close the tabs a killed run of this tool left open (only ids it listed), then forget them."""
+    left = ledger_read()
+    if not left:
+        return []
+    open_ids = {t.get("id") for t in json.loads(http("/json/list"))}
+    closed = []
+    for tid in left:
+        if tid in open_ids:
+            try:
+                http(f"/json/close/{tid}")
+                closed.append(tid)
+            except Exception:
+                pass
+    ledger_write([])
+    return closed
+
+
 def http(path, method="GET"):
     req = urllib.request.Request(f"http://localhost:{PORT}{path}", method=method)
     with urllib.request.urlopen(req, timeout=10) as r:
@@ -109,12 +198,21 @@ class Tab:
         except websockets.ConnectionClosed:
             pass  # the tab was closed
 
-    async def call(self, method, **params):
+    async def call(self, method, _timeout=CALL_TIMEOUT, **params):
         self.n += 1
+        n = self.n
         fut = asyncio.get_running_loop().create_future()
-        self.waiting[self.n] = fut
-        await self.ws.send(json.dumps({"id": self.n, "method": method, "params": params}))
-        msg = await fut
+        self.waiting[n] = fut
+
+        async def send_and_wait():
+            await self.ws.send(json.dumps({"id": n, "method": method, "params": params}))
+            return await fut
+        try:
+            msg = await asyncio.wait_for(send_and_wait(), _timeout)
+        except asyncio.TimeoutError:
+            raise TimeoutError(f"{method}: no answer in {_timeout:g} s") from None
+        finally:
+            self.waiting.pop(n, None)
         if "error" in msg:
             raise RuntimeError(f"{method}: {msg['error']}")
         return msg.get("result", {})
@@ -154,9 +252,11 @@ async def measure(url, args):
     import websockets
     info = json.loads(http("/json/new?about:blank", "PUT"))
     tid = info["id"]
+    ledger_add(tid)  # before the game loads: a killed run's tab is closed by the next run
     try:
         http(f"/json/activate/{tid}")
-        async with websockets.connect(info["webSocketDebuggerUrl"], max_size=None) as ws:
+        async with websockets.connect(info["webSocketDebuggerUrl"], max_size=None,
+                                      open_timeout=CONNECT_TIMEOUT) as ws:
             tab = Tab(ws)  # its reader ends with the connection
             await tab.call("Page.enable")
             if args.swap:
@@ -175,13 +275,14 @@ async def measure(url, args):
                 await tab.call("Runtime.evaluate", expression=args.after)
             await asyncio.sleep(args.warm)
             r = await tab.call("Runtime.evaluate", expression=MEASURE % int(args.seconds * 1000),
-                               awaitPromise=True, returnByValue=True)
+                               awaitPromise=True, returnByValue=True, _timeout=args.seconds + CALL_TIMEOUT)
             res = json.loads(r["result"]["value"])
             if args.shot:
                 os.makedirs(args.shot, exist_ok=True)
                 png = await tab.call("Page.captureScreenshot", format="png")
                 name = urllib.parse.urlparse(url).path.strip("/").replace("/", "_") or "index"
-                path = os.path.join(args.shot, name + ".png")
+                stamp = time.strftime("%Y%m%d-%H%M%S")
+                path = os.path.join(args.shot, f"{name}-{safe(args.serial)}-{stamp}.png")
                 with open(path, "wb") as f:
                     f.write(base64.b64decode(png["data"]))
                 res["shot"] = path
@@ -189,8 +290,9 @@ async def measure(url, args):
     finally:
         try:
             http(f"/json/close/{tid}")
+            ledger_remove(tid)
         except Exception:
-            pass
+            pass  # still listed: the next run closes it
 
 
 def summary(url, r):
@@ -219,25 +321,100 @@ def main():
                     help="FROM=FILE: serve requests whose path ends in FROM with a local file, e.g. "
                          "lib/grafiikka-1/grafiikka.js=public/lib/grafiikka-2/grafiikka.js; repeatable")
     ap.add_argument("--after", help="JavaScript to run in the page after the taps, before counting")
+    ap.add_argument("--wait", type=float, default=1800, help="seconds to wait in the queue for the phone")
+    ap.add_argument("--timeout", type=float,
+                    help="seconds for the whole run once it has the phone (default: each URL's load, warm, "
+                         "seconds and taps, plus 60)")
     ap.add_argument("--gfx", type=json.loads, help='JSON options forced on lib/grafiikka setup, e.g. {"bloom": false}; {"off": true} hides the library; noUpgrade, noToneMap skip those parts')
     args = ap.parse_args()
-    adb = ["adb"] + (["-s", args.serial] if args.serial else [])
-    subprocess.run(adb + ["shell", "input", "keyevent", "KEYCODE_WAKEUP"], check=False)
-    subprocess.run(adb + ["shell", "am", "start", "-n", "com.android.chrome/com.google.android.apps.chrome.Main"],
-                   check=False, capture_output=True)
-    subprocess.run(adb + ["forward", f"tcp:{PORT}", "localabstract:chrome_devtools_remote"], check=True)
+    if not args.serial:
+        args.serial = serial_of_only_phone()
+    adb = ["adb", "-s", args.serial]
+    lock = take_lock(args.serial, args.wait)
+    if lock is None:
+        print(f"phone {args.serial} still busy after {args.wait:g} s; try again later", file=sys.stderr)
+        return 3
     try:
-        for url in args.urls:
-            try:
-                r = asyncio.run(measure(url, args))
-            except Exception as e:  # one broken page must not stop the rest
-                print(f"{url}\n  failed: {e}", flush=True)
-                continue
-            print(summary(url, r), flush=True)
-            if args.json:
-                print(json.dumps({"url": url, **{k: v for k, v in r.items() if k != "dt"}}))
+        return run_locked(adb, args)
     finally:
-        subprocess.run(adb + ["forward", "--remove", f"tcp:{PORT}"], check=False, capture_output=True)
+        lock.close()
+
+
+def serial_of_only_phone():
+    r = subprocess.run(["adb", "get-serialno"], capture_output=True, text=True, timeout=ADB_TIMEOUT)
+    serial = r.stdout.strip()
+    if r.returncode != 0 or not serial or serial == "unknown":
+        sys.exit(f"no single phone found ({(r.stderr or r.stdout).strip()}); pass -s SERIAL")
+    return serial
+
+
+def run_budget(args):
+    """The default limit for the whole run: per URL its waits, taps and measuring, plus 60 s."""
+    per_url = args.load + args.warm + args.seconds + 1 * len(args.tap or [None, None]) + 60
+    return per_url * len(args.urls)
+
+
+def run_locked(adb, args):
+    """Everything done while holding the phone's lock; the run clock starts here."""
+    global PORT, LEDGER
+    LEDGER = os.path.join(state_dir(), f"phone-perf-{safe(args.serial)}.tabs")
+    limit = args.timeout or run_budget(args)
+    deadline = time.monotonic() + limit
+
+    def remove_forward():
+        if PORT:
+            subprocess.run(adb + ["forward", "--remove", f"tcp:{PORT}"], check=False, capture_output=True,
+                           timeout=10)
+
+    def hard_stop():  # the normal cleanup itself hung: end now, which frees the lock
+        print(f"run past {limit:g} s and its cleanup hung; stopping", file=sys.stderr, flush=True)
+        try:
+            remove_forward()
+        finally:
+            os._exit(124)
+
+    backstop = threading.Timer(limit + 30, hard_stop)
+    backstop.daemon = True
+    backstop.start()
+    try:
+        subprocess.run(adb + ["shell", "input", "keyevent", "KEYCODE_WAKEUP"], check=False, timeout=ADB_TIMEOUT)
+        subprocess.run(adb + ["shell", "am", "start", "-n", "com.android.chrome/com.google.android.apps.chrome.Main"],
+                       check=False, capture_output=True, timeout=ADB_TIMEOUT)
+        out = subprocess.run(adb + ["forward", "tcp:0", "localabstract:chrome_devtools_remote"], check=True,
+                             capture_output=True, text=True, timeout=ADB_TIMEOUT).stdout
+        PORT = int(out.strip())
+        try:
+            try:
+                closed = close_left_tabs()
+                if closed:
+                    print(f"closed {len(closed)} tab(s) an earlier run left open", flush=True)
+            except Exception as e:
+                print(f"could not check for tabs an earlier run left open: {e}", flush=True)
+            return run_urls(args, deadline)
+        finally:
+            remove_forward()
+    finally:
+        backstop.cancel()
+
+
+def run_urls(args, deadline):
+    """Measure each URL in turn; 124 once the whole run passes DEADLINE (time.monotonic())."""
+    for url in args.urls:
+        left = deadline - time.monotonic()
+        if left <= 0:
+            print(f"{url}\n  failed: timeout (whole run out of time)", flush=True)
+            return 124
+        try:
+            r = asyncio.run(asyncio.wait_for(measure(url, args), left))
+        except Exception as e:  # one broken page must not stop the rest
+            if time.monotonic() >= deadline:
+                print(f"{url}\n  failed: timeout (whole run out of time)", flush=True)
+                return 124
+            print(f"{url}\n  failed: {e}", flush=True)
+            continue
+        print(summary(url, r), flush=True)
+        if args.json:
+            print(json.dumps({"url": url, **{k: v for k, v in r.items() if k != "dt"}}))
     return 0
 
 

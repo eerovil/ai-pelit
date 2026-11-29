@@ -1,0 +1,149 @@
+"""scripts/phone_perf.py queues runs per phone and times out stuck ones (#632). No phone needed."""
+
+import asyncio
+import importlib.util
+import json
+import os
+import subprocess
+import sys
+import time
+import types
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+SCRIPT = ROOT / "scripts" / "phone_perf.py"
+
+
+def load():
+    spec = importlib.util.spec_from_file_location("phone_perf", SCRIPT)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+HOLD = f"""
+import importlib.util, sys
+spec = importlib.util.spec_from_file_location("p", {str(SCRIPT)!r})
+p = importlib.util.module_from_spec(spec); spec.loader.exec_module(p)
+f = p.take_lock(sys.argv[1], float(sys.argv[2]))
+print("got" if f else "gave up", flush=True)
+if f and sys.argv[3] == "hold":
+    sys.stdin.read()
+"""
+
+
+def start(home, serial, wait, mode):
+    env = {**os.environ, "HOME": str(home)}
+    return subprocess.Popen([sys.executable, "-c", HOLD, serial, str(wait), mode], env=env,
+                            stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+
+
+def test_second_run_waits_and_gets_the_phone_when_the_first_is_killed(tmp_path):
+    a = start(tmp_path, "49c5e473", 5, "hold")
+    assert a.stdout.readline().strip() == "got"
+    b = start(tmp_path, "49c5e473", 20, "go")
+    assert b.stdout.readline().strip() == "waiting for phone 49c5e473"
+    time.sleep(1.5)
+    assert b.poll() is None  # still queued while the first holds the phone
+    a.kill()  # even kill -9 frees the flock
+    a.wait()
+    out, _ = b.communicate(timeout=10)
+    assert out.strip() == "got"
+    assert (tmp_path / ".cache" / "ai-pelit" / "phone-perf-49c5e473.lock").exists()
+
+
+def test_other_phone_does_not_wait_and_wait_gives_up(tmp_path):
+    a = start(tmp_path, "aaa", 5, "hold")
+    assert a.stdout.readline().strip() == "got"
+    other = start(tmp_path, "192.168.1.2:5555", 5, "go")
+    assert other.communicate(timeout=10)[0].strip() == "got"
+    t = time.monotonic()
+    same = start(tmp_path, "aaa", 1, "go")
+    assert same.communicate(timeout=10)[0].split() == ["waiting", "for", "phone", "aaa", "gave", "up"]
+    assert time.monotonic() - t < 5
+    a.stdin.close()
+    a.wait(timeout=5)
+
+
+class SilentWs:
+    """A DevTools socket that takes messages and never answers."""
+
+    async def send(self, _):
+        pass
+
+    def __aiter__(self):
+        return self
+
+    async def __anext__(self):
+        await asyncio.sleep(3600)
+
+
+def test_devtools_call_times_out():
+    p = load()
+
+    async def go():
+        tab = p.Tab(SilentWs())
+        t = time.monotonic()
+        with pytest.raises(TimeoutError, match="Page.navigate: no answer"):
+            await tab.call("Page.navigate", url="x", _timeout=0.2)
+        assert time.monotonic() - t < 2
+        assert tab.waiting == {}
+        tab.reader.cancel()
+    asyncio.run(go())
+
+
+def test_whole_run_stops_at_its_deadline(capsys):
+    p = load()
+
+    async def stuck(url, args):
+        await asyncio.sleep(3600)
+    p.measure = stuck
+    args = types.SimpleNamespace(urls=["u1", "u2"], json=False)
+    t = time.monotonic()
+    assert p.run_urls(args, time.monotonic() + 0.5) == 124
+    assert time.monotonic() - t < 3
+    out = capsys.readouterr().out
+    assert "u1\n  failed: timeout (whole run out of time)" in out
+    assert "u2" not in out
+
+
+def test_broken_url_does_not_stop_the_rest(capsys):
+    p = load()
+
+    async def broken(url, args):
+        raise TimeoutError("Page.navigate: no answer in 30 s")
+    p.measure = broken
+    args = types.SimpleNamespace(urls=["u1", "u2"], json=False)
+    assert p.run_urls(args, time.monotonic() + 60) == 0
+    out = capsys.readouterr().out
+    assert "u1\n  failed: Page.navigate" in out and "u2\n  failed" in out
+
+
+def test_default_budget_counts_each_url():
+    p = load()
+    args = types.SimpleNamespace(load=6, warm=4, seconds=20, tap=None, urls=["a", "b"])
+    assert p.run_budget(args) == 2 * (6 + 4 + 20 + 2 + 60)
+
+
+def test_left_tabs_are_closed_and_only_ours(tmp_path):
+    p = load()
+    p.LEDGER = str(tmp_path / "x.tabs")
+    p.ledger_add("ours-open")
+    p.ledger_add("ours-gone")
+    p.ledger_add("ours-closed")
+    p.ledger_remove("ours-closed")
+    calls = []
+
+    def fake_http(path, method="GET"):
+        calls.append(path)
+        if path == "/json/list":
+            return json.dumps([{"id": "owners-tab"}, {"id": "ours-open"}])
+        return "Target is closing"
+    p.http = fake_http
+    assert p.close_left_tabs() == ["ours-open"]
+    assert calls == ["/json/list", "/json/close/ours-open"]
+    assert p.ledger_read() == []
+    calls.clear()
+    assert p.close_left_tabs() == [] and calls == []  # nothing listed: no DevTools call at all
