@@ -2,7 +2,7 @@
 with clouds over low walls, glowing lamps, soft shadows — and a slow phone gives up the glow first."""
 import pytest
 
-from test_pingis_v4 import go, open_game
+from test_pingis_v5 import go, open_game
 
 
 def ready(site, context, **kw):
