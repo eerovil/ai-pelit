@@ -4,12 +4,12 @@
 // downwards. Positions are in units (a tunnel is one unit wide); the rock is
 // made of small voxels, RES x RES to a unit. ui.js drives it, draw.js draws it.
 
-const GW = 96, GH = 84;            // the world's size in units
+const GW = 192, GH = 168;          // the world's size in units (twice as wide as at first, the owner's ask)
 const RES = 4;                       // voxels per unit, each way (the owner wants small blocks)
 const NX = GW * RES, NY = GH * RES;    // the voxel grid's columns and rows
 const VOX = RES * RES;                 // voxels in one unit of ore
-const ROCK_CX = 48, ROCK_CY = 46;  // the rock's centre
-const ROCK_RX = 40, ROCK_RY = 30;  // its half width and half height before the lumps
+const ROCK_CX = 96, ROCK_CY = 92;  // the rock's centre
+const ROCK_RX = 80, ROCK_RY = 60;  // its half width and half height before the lumps
 const DAYS = 30;                   // it hits Earth on the night after day 30
 const BREAK_AT = 0.15;             // it breaks up once only this share of its mass is left
 const STEP = 1 / 120;              // the physics step, seconds
@@ -20,11 +20,13 @@ const MW = 0.76, MH = 0.9;         // the miner's size when it is drawn and digs
 const BR = 0.42;                   // the miner's body: a circle this big, its centre BR above the feet,
                                    // so one unit is enough for a tunnel at any angle
 const LANDER_W = 2.6, LANDER_H = 2.4;
-const LOST_R = 62;                 // flying this far from the centre is being lost in space
+const LOST_R = 124;                // flying this far from the centre is being lost in space
 const STILL_R = 2;                 // within this of the centre the view does not turn
-const BLAST_NIGHT = 2.6, BLAST_DAY = 2.1; // a gun crater's radius, units
+const BLAST_NIGHT = 6, BLAST_DAY = 2.1; // a gun crater's radius, units
 
-// Block types; 0 is empty. Harder blocks take longer, deeper ore is worth more.
+// Block types; 0 is empty. Harder blocks take longer, deeper ore is worth more. tool is the
+// lowest tool level that cuts the block (the owner's ask: deeper ground needs a better tool); the
+// guns and loose pieces take any block but the pad.
 const BLOCKS = [
   null,
   { id: 'kivi', name: 'Kivi', hard: 1, value: 0, color: '#6f655b', dark: '#4f4740' },
@@ -35,26 +37,39 @@ const BLOCKS = [
   { id: 'kide', name: 'Ydinkide', hard: 4.5, value: 60, color: '#72f3ff', dark: '#2b9fb0' },
   // The landing pad (the owner's "tuhoutumaton alusta"): nothing removes it, and it is not rock.
   { id: 'alusta', name: 'Alusta', hard: 1e6, value: 0, color: '#8b97a3', dark: '#56616c' },
+  // The deep layers: basalt under the crust, granite under it, obsidian round the core.
+  { id: 'basaltti', name: 'Basaltti', hard: 2.2, value: 0, tool: 1, color: '#4a4d57', dark: '#33353d' },
+  { id: 'graniitti', name: 'Graniitti', hard: 3, value: 0, tool: 2, color: '#9a7f86', dark: '#6c5960' },
+  { id: 'obsidiaani', name: 'Obsidiaani', hard: 4, value: 0, tool: 3, color: '#2c2140', dark: '#17101f' },
+  // The deep ores.
+  { id: 'platina', name: 'Platina', hard: 3.5, value: 46, tool: 2, color: '#b8c9da', dark: '#77889a' },
+  { id: 'iridium', name: 'Iridium', hard: 5, value: 85, tool: 3, color: '#c27bff', dark: '#7a3fb5' },
 ];
+for (const b of BLOCKS) if (b && !b.tool) b.tool = 0;
+function isOre(t) { return t > 0 && BLOCKS[t].value > 0; }
+// The hard layers by depth (0 = the centre, 1 = the surface), each a little wavy.
+const LAYERS = [{ t: 10, q: 0.28 }, { t: 9, q: 0.48 }, { t: 8, q: 0.68 }];
 const PAD = 7;
 // Ore veins: how many, how deep (0 = the centre, 1 = the surface) and how many unit steps long.
 const VEINS = [
-  { type: 2, n: 90, q: [0.3, 0.97], size: [4, 9] },
-  { type: 3, n: 65, q: [0.22, 0.8], size: [3, 7] },
-  { type: 4, n: 45, q: [0.12, 0.6], size: [3, 6] },
-  { type: 5, n: 30, q: [0.04, 0.42], size: [2, 5] },
-  { type: 6, n: 16, q: [0, 0.2], size: [2, 4] },
+  { type: 2, n: 360, q: [0.3, 0.97], size: [4, 9] },
+  { type: 3, n: 260, q: [0.22, 0.8], size: [3, 7] },
+  { type: 4, n: 180, q: [0.12, 0.6], size: [3, 6] },
+  { type: 5, n: 120, q: [0.04, 0.42], size: [2, 5] },
+  { type: 11, n: 90, q: [0.1, 0.46], size: [3, 6] },
+  { type: 6, n: 64, q: [0, 0.2], size: [2, 4] },
+  { type: 12, n: 50, q: [0, 0.27], size: [2, 4] },
 ];
 
 // What the shop sells, level by level; level 0 is what a new run starts with.
 const UPGRADES = [
   { id: 'tool', name: 'Työkalu', icon: '⛏', price: [0, 200, 650, 1700, 4000],
     levels: ['Hakku', 'Moukari', 'Pora', 'Laserpora', 'Plasmaleikkuri'], power: [2.2, 3.2, 4.6, 6.6, 9] },
-  { id: 'air', name: 'Happi', icon: '🫧', price: [0, 150, 400, 900, 1900], secs: [50, 62, 75, 90, 110] },
+  { id: 'air', name: 'Happi', icon: '🫧', price: [0, 150, 400, 900, 1900], secs: [60, 75, 90, 110, 135] },
   { id: 'bag', name: 'Lastitila', icon: '🎒', price: [0, 120, 330, 750, 1500], cap: [12, 20, 30, 44, 64] },
   { id: 'jet', name: 'Suihkureppu', icon: '🔥', price: [0, 160, 500, 1100], mult: [1, 1.3, 1.6, 2] },
   { id: 'ref', name: 'Jalostamo', icon: '⚗️', price: [0, 450, 1200, 2600], bonus: [0, 0.2, 0.4, 0.65] },
-  { id: 'guns', name: 'Aluksen tykit', icon: '💥', price: [0, 300, 900, 2200, 4500, 8000], shots: [0, 3, 6, 10, 15, 22] },
+  { id: 'guns', name: 'Aluksen tykit', icon: '💥', price: [0, 200, 700, 2000, 5000, 10000], shots: [0, 8, 16, 26, 38, 52] },
 ];
 const UP = {};
 for (const u of UPGRADES) UP[u.id] = u;
@@ -87,14 +102,23 @@ function makeRock(seed) {
     const dx = (x - ROCK_CX) / ROCK_RX, dy = (y - ROCK_CY) / ROCK_RY;
     return Math.hypot(dx, dy) / edge(Math.atan2(dy, dx));
   };
-  for (let y = 0; y < NY; y++) for (let x = 0; x < NX; x++) if (depth((x + 0.5) / RES, (y + 0.5) / RES) <= 1) g[y * NX + x] = 1;
+  const lp = [r() * 6.28, r() * 6.28, r() * 6.28];
+  for (let y = 0; y < NY; y++) for (let x = 0; x < NX; x++) {
+    const ux = (x + 0.5) / RES, uy = (y + 0.5) / RES, q = depth(ux, uy);
+    if (q > 1) continue;
+    // The layer lines wave a little, so a layer is not a perfect ring.
+    const a = Math.atan2(uy - ROCK_CY, ux - ROCK_CX), w = q + 0.035 * Math.sin(4 * a + lp[0]) + 0.025 * Math.sin(7 * a + lp[1]) + 0.015 * Math.sin(13 * a + lp[2]);
+    let t = 1;
+    for (const l of LAYERS) if (w < l.q) { t = l.t; break; }
+    g[y * NX + x] = t;
+  }
   const disc = (cx, cy, rad, t) => {
     for (let y = Math.floor(cy - rad); y <= cy + rad; y++) for (let x = Math.floor(cx - rad); x <= cx + rad; x++)
       if (x >= 0 && y >= 0 && x < NX && y < NY && Math.hypot(x + 0.5 - cx, y + 0.5 - cy) <= rad && (t === 0 || g[y * NX + x])) g[y * NX + x] = t;
   };
   // A few old craters on the surface.
-  for (let i = 0; i < 9; i++) {
-    const a = r() * 6.28, cr = 2 + r() * 3.5;
+  for (let i = 0; i < 18; i++) {
+    const a = r() * 6.28, cr = 3 + r() * 6;
     const ex = ROCK_CX + Math.cos(a) * ROCK_RX * edge(a), ey = ROCK_CY + Math.sin(a) * ROCK_RY * edge(a);
     disc(ex * RES, ey * RES, cr * RES, 0);
   }
@@ -187,13 +211,13 @@ function startDay() {
   const l = G.pad;
   G.phase = 'dive'; G.report = null;
   G.dive = { x: l.x, y: l.y, up: -Math.PI / 2, vx: 0, vy: 0, ground: true, face: 1, air: airSecs(), t: 0,
-    cargo: [0, 0, 0, 0, 0, 0, 0], lx: l.x, ly: l.y, dig: null, stun: 0, shellIn: shellGap() * 0.6, warned: false };
+    cargo: BLOCKS.map(() => 0), lx: l.x, ly: l.y, dig: null, stun: 0, shellIn: shellGap() * 0.6, warned: false };
   debris = []; shells = [];
 }
 
 // The cargo is kept in voxels; the bag and the prices count units of ore (VOX voxels).
-function cargoCount(d) { let n = 0; for (let i = 2; i < d.cargo.length; i++) n += d.cargo[i]; return n / VOX; }
-function cargoValue(cargo) { let v = 0; for (let i = 2; i < cargo.length; i++) v += cargo[i] * BLOCKS[i].value; return v / VOX; }
+function cargoCount(d) { let n = 0; for (let i = 1; i < d.cargo.length; i++) if (isOre(i)) n += d.cargo[i]; return n / VOX; }
+function cargoValue(cargo) { let v = 0; for (let i = 1; i < cargo.length; i++) if (isOre(i)) v += cargo[i] * BLOCKS[i].value; return v / VOX; }
 function inLander(d) { return Math.abs(d.x - d.lx) < LANDER_W / 2 && d.y > d.ly - LANDER_H - 0.2 && d.y <= d.ly + 0.3; }
 
 // ---- Breaking blocks ----
@@ -238,20 +262,68 @@ function detach() {
   let n = 0;
   for (let k = 0; k < comps.length; k++) {
     if (k === big || comps[k].length > LOOSE_MAX || comps[k].pad) continue;
-    const piece = [];
-    let sx = 0, sy = 0;
-    for (const j of comps[k]) {
-      const x = j % NX, y = (j - x) / NX;
-      piece.push({ x, y, t: grid[j] }); sx += (x + 0.5) / RES; sy += (y + 0.5) / RES;
-      grid[j] = 0; G.mass--; n++;
-    }
-    sx /= piece.length; sy /= piece.length;
-    const a = Math.atan2(sy - ROCK_CY, sx - ROCK_CX);
-    debris.push({ cells: piece, cx: sx, cy: sy, ox: 0, oy: 0, vx: Math.cos(a) * 2.2, vy: Math.sin(a) * 2.2,
-      rot: 0, vr: (Math.random() - 0.5) * 1.2, age: 0 });
-    events.push({ kind: 'piece', n: piece.length, cells: piece });
+    n += dropPiece(comps[k]);
   }
   return n;
+}
+
+// The same rule, looked at only round the voxels removed since events[e0]: each rock voxel next
+// to one is flooded until the flood holds the pad or more than LOOSE_MAX voxels (then it is still
+// the rock), or ends (then it is a loose piece). The whole-grid detach() is ~25 ms on a slow phone
+// for this rock; this one costs a few thousand voxels a cut.
+const _seen = new Int32Array(NX * NY);
+let _flood = 0;
+function detachNear(e0) {
+  const starts = [];
+  for (let k = e0; k < events.length; k++) if (events[k].kind === 'cell') starts.push(events[k].y * NX + events[k].x);
+  if (!starts.length) return 0;
+  // Each flood has its own id. Meeting a voxel of an earlier flood of this call means meeting the
+  // rock: an earlier flood was either held, or dropped (and so is empty now).
+  const first = _flood + 1, stack = [];
+  let n = 0;
+  for (const j0 of starts) {
+    const x0 = j0 % NX, y0 = (j0 - x0) / NX;
+    const nb = [x0 > 0 ? j0 - 1 : -1, x0 < NX - 1 ? j0 + 1 : -1, y0 > 0 ? j0 - NX : -1, y0 < NY - 1 ? j0 + NX : -1];
+    for (const i of nb) {
+      if (i < 0 || !grid[i] || _seen[i] >= first) continue;
+      const id = ++_flood, cells = [i];
+      let held = false;
+      _seen[i] = id; stack.length = 0; stack.push(i);
+      const visit = k => {
+        if (!grid[k] || _seen[k] === id) return;
+        if (_seen[k] >= first) { held = true; return; }
+        _seen[k] = id; stack.push(k); cells.push(k);
+      };
+      while (stack.length && !held) {
+        const j = stack.pop();
+        if (grid[j] === PAD) { held = true; break; }
+        const x = j % NX, y = (j - x) / NX;
+        if (x > 0) visit(j - 1);
+        if (x < NX - 1) visit(j + 1);
+        if (y > 0) visit(j - NX);
+        if (y < NY - 1) visit(j + NX);
+        if (cells.length > LOOSE_MAX) held = true;
+      }
+      if (!held) n += dropPiece(cells);
+    }
+  }
+  return n;
+}
+// A loose piece leaves the rock and drifts straight out from the centre.
+function dropPiece(cells) {
+  const piece = [];
+  let sx = 0, sy = 0;
+  for (const j of cells) {
+    const x = j % NX, y = (j - x) / NX;
+    piece.push({ x, y, t: grid[j] }); sx += (x + 0.5) / RES; sy += (y + 0.5) / RES;
+    grid[j] = 0; G.mass--;
+  }
+  sx /= piece.length; sy /= piece.length;
+  const a = Math.atan2(sy - ROCK_CY, sx - ROCK_CX);
+  debris.push({ cells: piece, cx: sx, cy: sy, ox: 0, oy: 0, vx: Math.cos(a) * 2.2, vy: Math.sin(a) * 2.2,
+    rot: 0, vr: (Math.random() - 0.5) * 1.2, age: 0 });
+  events.push({ kind: 'piece', n: piece.length, cells: piece });
+  return piece.length;
 }
 
 // A gun's shell bursts on the rock's surface: everything inside the radius goes, ore with it.
@@ -265,14 +337,14 @@ function blast(cx, cy, rad, why) {
 // Where a shell coming in at angle a (from the rock's centre outwards) first meets the rock.
 function surfaceAt(a) {
   const dx = Math.cos(a), dy = Math.sin(a);
-  for (let s = 70; s > 0; s -= 0.25) {
+  for (let s = 140; s > 0; s -= 0.25) {
     const x = ROCK_CX + dx * s, y = ROCK_CY + dy * s;
     if (solid(Math.floor(x * RES), Math.floor(y * RES))) return { x, y };
   }
   return null;
 }
 
-function shellGap() { const n = UP.guns.shots[G.up.guns]; return n ? 70 / n : Infinity; }
+function shellGap() { const n = UP.guns.shots[G.up.guns]; return n ? 160 / n : Infinity; } // the day shells: about as often as on the smaller rock
 
 // ---- One physics step of the dive ----
 
@@ -352,7 +424,8 @@ function digStrip(d, dir, tool) {
   const far = edge + reach / RES + w;
   const xa = Math.floor((ox - far) * RES), xb = Math.ceil((ox + far) * RES);
   const ya = Math.floor((oy - far) * RES), yb = Math.ceil((oy + far) * RES);
-  const strips = [];
+  const strips = [], lvl = G.up.tool;
+  let tough = 0;
   for (let y = ya; y <= yb; y++) for (let x = xa; x <= xb; x++) {
     const c = cell(x, y);
     if (!c || c === PAD) continue;
@@ -361,13 +434,15 @@ function digStrip(d, dir, tool) {
     if (p < -w / 2 || p >= w / 2) continue;
     const k = Math.floor((t - edge) * RES);
     if (k < 0 || k >= reach) continue;
+    // Too hard for this tool: it stays, and stops the cut there.
+    if (BLOCKS[c].tool > lvl) { tough = Math.max(tough, BLOCKS[c].tool); continue; }
     (strips[k] = strips[k] || []).push(x, y);
   }
   for (let k = 0; k < reach; k++) {
     const out = strips[k];
     if (out) return boxed(out, w, k);
   }
-  return null;
+  return tough ? { tough } : null;
 }
 function boxed(out, w, k) {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
@@ -380,12 +455,14 @@ function boxed(out, w, k) {
 function digChunk(d, dir, tool) {
   const U = upVec(d), b = bodyAt(d.x, d.y, U);
   const qx = b[0] + dir.wx * (BR + tool.r - 0.25), qy = b[1] + dir.wy * (BR + tool.r - 0.25), out = [];
+  let tough = 0;
   for (let y = Math.floor((qy - tool.r) * RES); y <= (qy + tool.r) * RES; y++) for (let x = Math.floor((qx - tool.r) * RES); x <= (qx + tool.r) * RES; x++) {
     const c = cell(x, y);
     if (!c || c === PAD || Math.hypot((x + 0.5) / RES - qx, (y + 0.5) / RES - qy) > tool.r) continue;
+    if (BLOCKS[c].tool > G.up.tool) { tough = Math.max(tough, BLOCKS[c].tool); continue; }
     out.push([Math.hypot((x + 0.5) / RES - b[0], (y + 0.5) / RES - b[1]), x, y]);
   }
-  if (!out.length) return null;
+  if (!out.length) return tough ? { tough } : null;
   out.sort((p, q) => p[0] - q[0]);
   const flat = [];
   for (const o of out) flat.push(o[1], o[2]);
@@ -403,6 +480,12 @@ function dig(d, dt) {
   let st = digTarget(d, dir, tool);
   const g = d.dig || { bank: 0, beat: 0 };
   d.dig = { a: dir.a, w: dir.w, x: null, y: null, p: 0, bank: g.bank || 0, beat: g.beat || 0, tool: tool.id };
+  // Only rock too hard for the tool in reach: it clinks and earns nothing; said once a press.
+  if (st && st.tough) {
+    if (!g.tough) events.push({ kind: 'tough', need: st.tough });
+    d.dig.tough = st.tough; d.dig.bank = 0;
+    return;
+  }
   if (!st) return;
   d.dig.bank += dt * toolPower() * VOX * st.wide;
   if (tool.beat) {
@@ -422,13 +505,14 @@ function dig(d, dt) {
     for (let i = 0; i < n * 2; i += 2) {
       const t = removeCell(st.cells[i], st.cells[i + 1], 'dig');
       cut++;
-      if (t >= 2) {
+      if (isOre(t)) {
         if (cargoCount(d) < bagCap()) { d.cargo[t]++; ore = ore || t; } else full = true;
       }
     }
     events.push({ kind: 'dug', x: (st.x0 + st.x1 + 1) / 2 / RES, y: (st.y0 + st.y1 + 1) / 2 / RES, ore, tool: tool.id });
     // The next target, after the cut: the hammer's bite is one per strike.
     st = digTarget(d, dir, tool);
+    if (st && st.tough) st = null;
     if (tool.cut === 'chunk') break;
   }
   if (ore) events.push({ kind: 'ore', t: ore });
@@ -523,10 +607,10 @@ function step(dt) {
   d.t += dt;
   d.stun = Math.max(0, d.stun - dt);
   moveMiner(d, dt);
-  const before = G.mass;
+  const before = G.mass, e0 = events.length;
   dig(d, dt);
   if (UP.guns.shots[G.up.guns]) shellStep(d, dt);
-  if (G.mass !== before) detach();
+  if (G.mass !== before) detachNear(e0);
   // Loose pieces drift straight out from the centre: there is no down out there.
   for (const p of debris) { p.age += dt; p.ox += p.vx * dt; p.oy += p.vy * dt; p.rot += p.vr * dt; }
   debris = debris.filter(p => p.age < 5);
@@ -553,9 +637,9 @@ function endDay(why) {
     const n = UP.guns.shots[G.up.guns], m0 = G.mass;
     const r = mulberry(G.seed * 7 + G.day * 131);
     for (let i = 0; i < n; i++) {
-      const s = surfaceAt(r() * Math.PI * 2);
+      const s = surfaceAt(r() * Math.PI * 2), e0 = events.length;
       if (s) blast(s.x, s.y, BLAST_NIGHT, 'night');
-      rep.pieces += detach() ? 1 : 0;
+      rep.pieces += detachNear(e0) ? 1 : 0;
     }
     rep.night = m0 - G.mass;
   }
@@ -576,14 +660,14 @@ function finish(won) {
 
 // ---- Saves ----
 
-// The grid saved as runs: a type digit, the run's length in base 36, a dot.
+// The grid saved as runs: the type as one character ('0' + type), the run's length in base 36, a dot.
 function encodeGrid() {
   const out = [];
   for (let i = 0; i < grid.length;) {
     const t = grid[i];
     let j = i + 1;
     while (j < grid.length && grid[j] === t) j++;
-    out.push(t + (j - i).toString(36));
+    out.push(String.fromCharCode(48 + t) + (j - i).toString(36));
     i = j;
   }
   return out.join('.');

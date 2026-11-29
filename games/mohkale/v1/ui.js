@@ -161,9 +161,13 @@ function spark(x, y, c, n, speed) {
   }
 }
 function handleEvents() {
+  // The removed voxels are painted in groups: a shell's crater or a piece in one box.
+  let group = [], why = null;
+  const flush = () => { paintCells(group); group = []; };
   for (const ev of events) {
     if (ev.kind === 'cell') {
-      paintAround(ev.x, ev.y);
+      if (ev.why !== why || ev.why === 'dig' || (group.length && Math.abs(ev.x - group[0].x) + Math.abs(ev.y - group[0].y) > 64)) flush();
+      why = ev.why; group.push(ev);
       if (ev.why === 'dig') spark((ev.x + 0.5) / RES, (ev.y + 0.5) / RES, BLOCKS[ev.t].color, 1);
     } else if (ev.kind === 'dug') {
       // Each tool sounds its own: the pick clicks, the hammer thuds, the drill hums, the laser
@@ -176,7 +180,8 @@ function handleEvents() {
     } else if (ev.kind === 'strike') {
       if (ev.tool === 'moukari') cam.shake = 0.22;
     } else if (ev.kind === 'piece') {
-      for (const c of ev.cells) paintAround(c.x, c.y);
+      flush(); why = null;
+      paintCells(ev.cells);
       if (G.phase === 'dive') hint('Lohkare irtosi!', 'good', 1.6);
     } else if (ev.kind === 'ore') {
       sound('naksu', { vol: 0.4 }, [660, 0.06]);
@@ -187,8 +192,13 @@ function handleEvents() {
       sound('rajahdys', { vol: 0.18 }, [70, 0.25]);
     } else if (ev.kind === 'dazed') {
       hint('Liian lähellä tykkien osumaa!', 'warn', 1.5);
+    } else if (ev.kind === 'tough') {
+      // Rock too hard for the tool: a clink, and which tool it needs.
+      tone(2200, 0.05, 0.03);
+      hint('Liian kovaa – tarvitset: ' + UP.tool.levels[ev.need], 'warn', 1.8);
     }
   }
+  flush();
   events.length = 0;
 }
 
@@ -300,8 +310,8 @@ function dayOver(why) {
   stop();
   if (!stillMine()) return;
   endDay(why);
+  // The night's craters are painted by their events; no whole repaint.
   handleEvents();
-  paintRock();
   drawBg();
   const ended = G.phase === 'end';
   if (ended) commitEnd(); else saveRun();
@@ -388,6 +398,7 @@ function upgradeGain(u, l) {
   if (u.id === 'ref') return '(+' + Math.round(u.bonus[l] * 100) + ' %)';
   if (u.id === 'guns') return '(' + u.shots[l] + ' laukausta/yö)';
   if (u.id === 'jet') return '(×' + u.mult[l] + ')';
+  if (u.id === 'tool') return ['', '(kaivaa basalttia)', '(kaivaa graniittia ja platinaa)', '(kaivaa obsidiaania ja iridiumia)', '(leikkaa kaksi leveyttä)'][l];
   return '';
 }
 

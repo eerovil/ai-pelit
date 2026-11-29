@@ -99,7 +99,7 @@ function drawFlight(fl, now) {
   // The whole rock, small, with the ship above it.
   const sc = Math.min(VW * 0.9 / GW, VH * 0.6 / GH), rx = VW / 2 - ROCK_CX * sc, ry = VH * 0.62 - ROCK_CY * sc;
   cx.imageSmoothingEnabled = true;
-  cx.drawImage(rockCv, 0, 0, rockCv.width, rockCv.height, rx, ry, GW * sc, GH * sc);
+  cx.drawImage(miniCv, 0, 0, GW, GH, rx, ry, GW * sc, GH * sc);
   // The ship hangs well above the pad, so the lander has a way to fly.
   const px = rx + G.pad.x * sc, py = ry + G.pad.y * sc, shipY = Math.max(110, py - VH * 0.3);
   cx.fillStyle = '#5b6b7c';

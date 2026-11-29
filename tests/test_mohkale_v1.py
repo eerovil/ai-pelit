@@ -28,21 +28,20 @@ window.planDay = function (skill) {
   const d = G.dive, N = GW * GH, MOVE = 0.35;
   let air = d.air * skill - 3, px = Math.floor(d.lx), py = Math.floor(d.ly) - 1;
   const homeX = px, homeY = py, dist = new Float64Array(N), prev = new Int32Array(N), heap = [];
-  const val = new Float64Array(N), hard = new Float64Array(N);
+  const val = new Float64Array(N), hard = new Float64Array(N), need = new Uint8Array(N);
   const push = (c, i) => { heap.push([c, i]); let k = heap.length - 1; while (k > 0) { const p = (k - 1) >> 1; if (heap[p][0] <= heap[k][0]) break; [heap[p], heap[k]] = [heap[k], heap[p]]; k = p; } };
   const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let k = 0; for (;;) { const l = 2 * k + 1, r = l + 1; let m = k; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === k) break; [heap[m], heap[k]] = [heap[k], heap[m]]; k = m; } } return top; };
   const ret = (x, y) => Math.abs(x - homeX) * 0.22 + Math.max(0, y - homeY) * 0.17 + 2;
   // Each unit: the ore it holds (in money) and the time to cut it.
-  const sizeUp = () => {
-    val.fill(0); hard.fill(0);
-    for (let vy = 0; vy < NY; vy++) for (let vx = 0; vx < NX; vx++) {
-      const t = grid[vy * NX + vx]; if (!t) continue;
-      const i = ((vy / RES) | 0) * GW + ((vx / RES) | 0);
-      val[i] += BLOCKS[t].value / VOX; hard[i] += BLOCKS[t].hard / VOX;
-    }
-  };
+  // A unit holding rock too hard for the tool is a wall. Counted once a day; a unit dug or lost
+  // as a piece is emptied as it goes.
+  const empty = i => { val[i] = 0; hard[i] = 0; need[i] = 0; };
+  for (let vy = 0; vy < NY; vy++) for (let vx = 0; vx < NX; vx++) {
+    const t = grid[vy * NX + vx]; if (!t) continue;
+    const i = ((vy / RES) | 0) * GW + ((vx / RES) | 0);
+    val[i] += BLOCKS[t].value / VOX; hard[i] += BLOCKS[t].hard / VOX; need[i] = Math.max(need[i], BLOCKS[t].tool);
+  }
   for (let guard = 0; guard < 200 && cargoCount(d) < bagCap(); guard++) {
-    sizeUp();
     dist.fill(Infinity); prev.fill(-1); heap.length = 0;
     const s = py * GW + px; dist[s] = 0; push(0, s);
     let best = -1, bestScore = 0;
@@ -54,7 +53,9 @@ window.planDay = function (skill) {
       for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
         const nx = x + dx, ny = y + dy;
         if (nx < 0 || ny < 0 || nx >= GW || ny >= GH) continue;
-        const j = ny * GW + nx, nc = c + MOVE + hard[j] / toolPower() / (G.up.tool >= 4 ? 2 : 1);
+        const j = ny * GW + nx;
+        if (need[j] > G.up.tool) continue;
+        const nc = c + MOVE + hard[j] / toolPower() / (G.up.tool >= 4 ? 2 : 1);
         if (nc < dist[j]) { dist[j] = nc; prev[j] = i; push(nc, j); }
       }
     }
@@ -62,15 +63,21 @@ window.planDay = function (skill) {
     air -= dist[best];
     const path = [];
     for (let i = best; i !== s && i >= 0; i = prev[i]) path.push(i);
+    const e0 = events.length;
     for (const i of path.reverse()) {
       const ux = i % GW, uy = (i - ux) / GW, wide = G.up.tool >= 4 ? [[0, 0], [0, -1]] : [[0, 0]];
-      for (const [ox, oy] of wide) for (let vy = (uy + oy) * RES; vy < (uy + oy + 1) * RES; vy++) for (let vx = (ux + ox) * RES; vx < (ux + ox + 1) * RES; vx++) {
-        const t = removeCell(vx, vy, 'dig');
-        if (t >= 2 && cargoCount(d) < bagCap()) d.cargo[t]++;
+      for (const [ox, oy] of wide) {
+        if (uy + oy < 0) continue;
+        for (let vy = (uy + oy) * RES; vy < (uy + oy + 1) * RES; vy++) for (let vx = (ux + ox) * RES; vx < (ux + ox + 1) * RES; vx++) {
+          const t = removeCell(vx, vy, 'dig');
+          if (isOre(t) && cargoCount(d) < bagCap()) d.cargo[t]++;
+        }
+        empty((uy + oy) * GW + ux);
       }
     }
     px = best % GW; py = (best - px) / GW;
-    detach();
+    detachNear(e0);
+    for (let k = e0; k < events.length; k++) if (events[k].kind === 'piece') for (const c of events[k].cells) empty(((c.y / RES) | 0) * GW + ((c.x / RES) | 0));
   }
   events.length = 0;
   endDay('home');
@@ -84,6 +91,7 @@ window.planRun = function (seed, skill, lazy) {
   while (G.phase !== 'end') {
     startDay();
     if (lazy) endDay('home'); else planDay(skill);
+    events.length = 0;
     if (G.phase === 'shop') shopAll();
   }
   return G.result;
@@ -333,6 +341,121 @@ def test_the_rock_is_made_of_small_voxels(site, context):
     assert st[0] == 4 and st[1] == 4 * st[3] and st[5] == st[1] * st[2] and st[4] > 40000
 
 
+def test_the_rock_is_twice_as_wide_as_at_first(site, context):
+    """The owner's words: a bigger asteroid ("asteroidista suurempi"); the owner picked twice as
+    wide (and so about four times the rock) on the pull request."""
+    page = open_game(site, context)
+    new_game(page)
+    st = page.evaluate("[GW, GH, ROCK_RX, ROCK_RY, G.massStart, LOST_R]")
+    assert st[:4] == [192, 168, 80, 60], st
+    assert st[4] > 4 * 40000 and st[5] > st[2] * 1.4, st
+    assert page.errors == []
+
+
+def test_deeper_ground_needs_a_better_tool(site, context):
+    """The owner's words: ground deeper down that needs another tool to dig ("maa ainesta
+    syvemmällä mihin tarvitsee eri aseen"). Basalt needs the sledgehammer, granite the drill,
+    obsidian the laser; a weaker tool clinks, says which tool it needs and cuts nothing."""
+    page = open_game(site, context)
+    new_game(page)
+    layers = page.evaluate("""() => {
+      // The layers lie by depth: none of them near the surface, obsidian only near the core.
+      const out = { 1: [], 8: [], 9: [], 10: [] };
+      for (let vy = 0; vy < NY; vy += 3) for (let vx = 0; vx < NX; vx += 3) {
+        const t = grid[vy * NX + vx];
+        if (out[t]) out[t].push(Math.hypot((vx / RES - ROCK_CX) / ROCK_RX, (vy / RES - ROCK_CY) / ROCK_RY));
+      }
+      const r = a => [Math.min(...a), Math.max(...a)].map(v => +v.toFixed(2));
+      return { stone: r(out[1]), basalt: r(out[8]), granite: r(out[9]), obsidian: r(out[10]) };
+    }""")
+    assert layers["obsidian"][1] < layers["granite"][1] < layers["basalt"][1] < layers["stone"][1], layers
+    assert layers["obsidian"][1] < 0.4 and layers["stone"][0] > 0.55, layers
+    frozen(page)
+    page.evaluate(FLAT)
+    res = page.evaluate("""() => {
+      const d = G.dive, x = d.x, y = d.y, out = [];
+      const ground = t => { for (let vy = Math.round(y * RES); vy < Math.round(y * RES) + 3 * RES; vy++)
+        for (let vx = Math.floor((x - 2) * RES); vx < Math.ceil((x + 2) * RES); vx++) grid[vy * NX + vx] = t; };
+      for (const [t, need] of [[8, 1], [9, 2], [10, 3]]) for (const l of [need - 1, need]) {
+        ground(t); G.mass = countMass(); G.up.tool = l; d.dig = null; G.look = Math.PI / 2; ctl.dig = true; events.length = 0;
+        const m0 = G.mass;
+        for (let i = 0; i < 240; i++) { d.x = x; d.y = y; d.vx = d.vy = 0; d.air = 30; step(STEP); }
+        ctl.dig = false;
+        const tough = events.filter(e => e.kind === 'tough');
+        handleEvents();
+        out.push({ t, l, cut: m0 - G.mass, tough: tough.length, need: tough.length ? tough[0].need : null,
+          hint: document.getElementById('hint').textContent });
+        d.dig = null; step(STEP); events.length = 0;
+      }
+      // The guns take any of it.
+      ground(10); G.mass = countMass(); const m1 = G.mass; blast(x, y + 1, 1, 'gun');
+      return { out, gun: m1 - G.mass };
+    }""")
+    names = page.evaluate("UP.tool.levels")
+    for r in res["out"]:
+        if r["l"] < BLOCK_TOOL[r["t"]]:
+            assert r["cut"] == 0 and r["tough"] == 1 and r["need"] == r["l"] + 1, r
+            assert names[r["need"]] in r["hint"], r
+        else:
+            assert r["cut"] > 0 and r["tough"] == 0, r
+    assert res["gun"] > 0
+    assert page.errors == []
+
+
+BLOCK_TOOL = {8: 1, 9: 2, 10: 3}
+
+
+def test_the_deep_ores_sell(site, context):
+    """The owner's words: more ores ("lisä malmeja"): platinum and iridium, deep and worth most."""
+    page = open_game(site, context)
+    new_game(page)
+    st = page.evaluate("""() => {
+      const deep = t => { let n = 0, q = 0; for (let vy = 0; vy < NY; vy++) for (let vx = 0; vx < NX; vx++) if (grid[vy * NX + vx] === t) {
+        n++; q = Math.max(q, Math.hypot((vx / RES - ROCK_CX) / ROCK_RX, (vy / RES - ROCK_CY) / ROCK_RY)); } return [n, +q.toFixed(2)]; };
+      const d = G.dive; d.cargo[11] = 2 * VOX; d.cargo[12] = 1 * VOX;
+      return { pt: deep(11), ir: deep(12), n: cargoCount(d), want: Math.round((2 * BLOCKS[11].value + BLOCKS[12].value) * priceOf(1)),
+        v: [BLOCKS[11].value, BLOCKS[12].value, BLOCKS[6].value], tools: [BLOCKS[11].tool, BLOCKS[12].tool] };
+    }""")
+    assert st["pt"][0] > 500 and st["ir"][0] > 200 and st["pt"][1] < 0.6 and st["ir"][1] < 0.4, st
+    assert st["n"] == 3 and st["v"][1] > st["v"][2] and st["tools"] == [2, 3], st
+    page.evaluate("() => dayOver('home')")
+    assert page.evaluate("G.report.sold") == st["want"]
+    assert page.errors == []
+
+
+def test_the_piece_check_near_a_cut_agrees_with_the_whole_rock(site, context):
+    """The phone speed-up: after a cut only the rock round it is searched for loose pieces. It must
+    find exactly what a search of the whole rock finds, for small rings (they drift off) and big
+    ones (they stay), and for shells."""
+    page = open_game(site, context)
+    new_game(page)
+    frozen(page)
+    res = page.evaluate("""() => {
+      const r = mulberry(5), out = { diff: 0, dropped: 0, kept: 0 };
+      for (let k = 0; k < 40; k++) {
+        const e0 = events.length, a = r() * 6.28, s = surfaceAt(a), cx = ROCK_CX + (s.x - ROCK_CX) * (0.5 + r() * 0.4), cy = ROCK_CY + (s.y - ROCK_CY) * (0.5 + r() * 0.4);
+        if (k % 3 === 2) blast(s.x, s.y, 1 + r() * 4, 'gun');
+        else {
+          // A ring two voxels thick round (cx, cy): what is inside is cut free.
+          const rad = 2 + r() * 10;
+          for (let vy = Math.floor((cy - rad - 1) * RES); vy <= (cy + rad + 1) * RES; vy++) for (let vx = Math.floor((cx - rad - 1) * RES); vx <= (cx + rad + 1) * RES; vx++) {
+            const dd = Math.hypot((vx + 0.5) / RES - cx, (vy + 0.5) / RES - cy);
+            if (dd >= rad && dd < rad + 0.5) removeCell(vx, vy, 'dig');
+          }
+        }
+        const before = grid.slice(), m = G.mass;
+        const n = detachNear(e0); const near = grid.slice();
+        grid.set(before); G.mass = m; detach();
+        for (let i = 0; i < grid.length; i++) if (grid[i] !== near[i]) out.diff++;
+        if (n) out.dropped++; else if (k % 3 !== 2) out.kept++;
+        grid.set(near); G.mass = countMass(); events.length = 0;
+      }
+      return out;
+    }""")
+    assert res["diff"] == 0 and res["dropped"] >= 5 and res["kept"] >= 5, res
+    assert page.errors == []
+
+
 def test_ore_goes_into_the_bag_until_it_is_full(site, context):
     page = open_game(site, context)
     new_game(page)
@@ -539,7 +662,7 @@ def test_the_guns_fire_every_night_once_bought(site, context):
     frozen(page)
     st = page.evaluate("""() => { endDay('home'); const none = G.report.night;
       G.money = 5000; buy('guns'); startDay(); endDay('home'); return [none, G.report.night, UP.guns.shots[1]]; }""")
-    assert st[0] == 0 and st[1] > 10 and st[2] == 3
+    assert st[0] == 0 and st[1] > 10 and st[2] == 8
 
 
 def test_a_reload_mid_dive_goes_on_from_the_same_spot(site, context):
@@ -684,7 +807,7 @@ def test_pausing_stops_the_air_and_going_away_pauses(site, context):
 # A round rock of plain stone, radius 16 units, in place of the real one (and no pad).
 DISK = """() => { for (let vy = 0; vy < NY; vy++) for (let vx = 0; vx < NX; vx++)
   grid[vy * NX + vx] = Math.hypot((vx + 0.5) / RES - ROCK_CX, (vy + 0.5) / RES - ROCK_CY) < 16 ? 1 : 0;
-  G.mass = countMass(); paintRock(); }"""
+  G.mass = G.massStart = countMass(); paintRock(); }"""
 
 
 def test_gravity_pulls_to_the_centre_and_the_miner_walks_all_the_way_round(site, context):
@@ -839,6 +962,6 @@ def test_a_planned_run_can_win_but_lazy_play_cannot(site, context):
         assert best["won"] and 11 <= best["day"] <= 20, (seed, best)
         assert good["won"] and best["day"] < good["day"] <= 28, (seed, good)
         assert not lazy["won"] and lazy["score"] == 0 and lazy["share"] > 0.9, (seed, lazy)
-    # A perfect run's score is the best one can reach: about 20 000 to 23 000 points.
-    assert 15000 < page.evaluate("planRun(1, 1).score") < 30000
+    # A perfect run's score is the best one can reach: about 38 000 to 44 000 points on the bigger rock.
+    assert 30000 < page.evaluate("planRun(1, 1).score") < 55000
     assert page.errors == []

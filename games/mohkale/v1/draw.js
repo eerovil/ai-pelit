@@ -1,14 +1,16 @@
 'use strict';
 // Möhkäle: drawing. The rock is kept on a canvas of its own (CS px a unit, VC px a voxel) and only
-// the voxels that change are drawn again; each frame copies the part on screen. Stars and Earth sit
+// the voxels that change are drawn again, straight into pixels; each frame copies the part on screen. Stars and Earth sit
 // on #bg, drawn only when the size or the day changes.
 
-const CS = 16, VC = CS / RES;
+// The rock canvas is 3 px a voxel: the rock is big (GW x GH units), and a phone keeps it in memory.
+const CS = 12, VC = CS / RES;
 const rockCv = document.createElement('canvas');
 rockCv.width = GW * CS; rockCv.height = GH * CS;
 const rockCx = rockCv.getContext('2d');
+// The map: one pixel a unit, drawn small in the corner and for the flights.
 const miniCv = document.createElement('canvas');
-miniCv.width = NX; miniCv.height = NY;
+miniCv.width = GW; miniCv.height = GH;
 const miniCx = miniCv.getContext('2d');
 
 const cv = document.getElementById('c'), cx = cv.getContext('2d');
@@ -18,42 +20,119 @@ const cam = { x: ROCK_CX, y: 20, shake: 0 };
 
 function hash(x, y) { let h = (x * 374761393 + y * 668265263) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
 
+function rgbOf(hex) { const n = parseInt(hex.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
 function shade(hex, f) {
-  const n = parseInt(hex.slice(1), 16);
-  const c = k => Math.max(0, Math.min(255, Math.round(((n >> k) & 255) * f)));
-  return 'rgb(' + c(16) + ',' + c(8) + ',' + c(0) + ')';
+  const c = rgbOf(hex).map(v => Math.max(0, Math.min(255, Math.round(v * f))));
+  return 'rgb(' + c[0] + ',' + c[1] + ',' + c[2] + ')';
+}
+const RGB = BLOCKS.map(b => b && { c: rgbOf(b.color), d: rgbOf(b.dark) });
+const PAD_LINE = rgbOf('#c5ced6');
+
+// One voxel's colour: stone darker towards the centre with a little noise, the hard layers the
+// same in their own colours (obsidian with a glint), ore in its own colours with a glint now and
+// then. Written into out[0..2].
+function voxelColor(x, y, t, out) {
+  const h = hash(x, y), b = RGB[t];
+  if (t === PAD) {
+    const c = (x + (y >> 1)) % 6 === 0 ? b.d : y % RES === 0 ? PAD_LINE : b.c;
+    out[0] = c[0]; out[1] = c[1]; out[2] = c[2]; return;
+  }
+  if (isOre(t)) {
+    if (h > 0.85) { const k = t < 4 ? 1.35 : 0; for (let i = 0; i < 3; i++) out[i] = k ? Math.min(255, b.c[i] * k) : 255; }
+    else { const c = h > 0.35 ? b.c : b.d; out[0] = c[0]; out[1] = c[1]; out[2] = c[2]; }
+    return;
+  }
+  const dq = Math.hypot((x / RES - ROCK_CX) / ROCK_RX, (y / RES - ROCK_CY) / ROCK_RY);
+  let f = 0.72 + 0.28 * Math.min(1, dq) + (h - 0.5) * 0.14 + (hash(x >> 2, y >> 2) - 0.5) * 0.08;
+  if (t !== 1) f = 0.85 + (f - 0.72) * 0.6;
+  if (t === 10 && h > 0.93) f = 2.2;
+  for (let i = 0; i < 3; i++) out[i] = Math.max(0, Math.min(255, b.c[i] * f));
 }
 
-// One voxel: stone darker towards the centre with a little noise, ore in its own colours with a
-// glint now and then, a light rim where open space is above and a dark one below and at the sides.
-function paintCell(x, y) {
-  if (x < 0 || y < 0 || x >= NX || y >= NY) return;
-  const t = cell(x, y), px = x * VC, py = y * VC;
-  rockCx.clearRect(px, py, VC, VC);
-  miniCx.clearRect(x, y, 1, 1);
-  if (!t) return;
-  const stone = BLOCKS[1], h = hash(x, y);
-  const dq = Math.hypot((x / RES - ROCK_CX) / ROCK_RX, (y / RES - ROCK_CY) / ROCK_RY);
-  const f = 0.72 + 0.28 * Math.min(1, dq) + (h - 0.5) * 0.14 + (hash(x >> 2, y >> 2) - 0.5) * 0.08;
-  let col;
-  if (t === PAD) { const b = BLOCKS[t]; col = (x + (y >> 1)) % 6 === 0 ? b.dark : y % RES === 0 ? '#c5ced6' : b.color; }
-  else if (t >= 2) { const b = BLOCKS[t]; col = h > 0.85 ? '#ffffff' : h > 0.35 ? b.color : b.dark; if (h > 0.85 && t < 4) col = shade(b.color, 1.35); }
-  else col = shade(stone.color, f);
-  rockCx.fillStyle = col;
-  rockCx.fillRect(px, py, VC, VC);
-  if (!solid(x, y - 1)) { rockCx.fillStyle = 'rgba(255,240,220,.35)'; rockCx.fillRect(px, py, VC, 1); }
-  rockCx.fillStyle = 'rgba(0,0,0,.4)';
-  if (!solid(x, y + 1)) rockCx.fillRect(px, py + VC - 1, VC, 1);
-  if (!solid(x - 1, y)) rockCx.fillRect(px, py, 1, VC);
-  if (!solid(x + 1, y)) rockCx.fillRect(px + VC - 1, py, 1, VC);
-  miniCx.fillStyle = t === PAD ? '#e8eef4' : t >= 2 ? BLOCKS[t].color : shade(stone.color, f * 1.1);
-  miniCx.fillRect(x, y, 1, 1);
+// Paints voxels x0..x1, y0..y1 (inclusive) into the rock canvas in one go: each voxel VC x VC px,
+// with a light rim where open space is above it and a dark one below and at the sides. Done in
+// bands, so the buffer stays small.
+const _col = [0, 0, 0];
+function paintRegion(x0, y0, x1, y1) {
+  x0 = Math.max(0, x0); y0 = Math.max(0, y0); x1 = Math.min(NX - 1, x1); y1 = Math.min(NY - 1, y1);
+  if (x0 > x1 || y0 > y1) return;
+  const w = (x1 - x0 + 1) * VC, band = Math.max(1, Math.min(y1 - y0 + 1, Math.floor(200000 / w)));
+  let img = null;
+  for (let by = y0; by <= y1; by += band) {
+    const rows = Math.min(band, y1 - by + 1);
+    if (!img || img.height !== rows * VC) img = rockCx.createImageData(w, rows * VC);
+    const px = img.data;
+    px.fill(0);
+    for (let y = by; y < by + rows; y++) for (let x = x0; x <= x1; x++) {
+      const t = grid[y * NX + x];
+      if (!t) continue;
+      voxelColor(x, y, t, _col);
+      const top = !solid(x, y - 1), bot = !solid(x, y + 1), lf = !solid(x - 1, y), rt = !solid(x + 1, y);
+      const ox = (x - x0) * VC, oy = (y - by) * VC;
+      for (let j = 0; j < VC; j++) for (let i = 0; i < VC; i++) {
+        let r = _col[0], g = _col[1], bl = _col[2];
+        if (j === 0 && top) { r += (255 - r) * 0.35; g += (240 - g) * 0.35; bl += (220 - bl) * 0.35; }
+        let k = 1;
+        if (j === VC - 1 && bot) k *= 0.6;
+        if (i === 0 && lf) k *= 0.6;
+        if (i === VC - 1 && rt) k *= 0.6;
+        const o = ((oy + j) * w + ox + i) * 4;
+        px[o] = r * k; px[o + 1] = g * k; px[o + 2] = bl * k; px[o + 3] = 255;
+      }
+    }
+    rockCx.putImageData(img, x0 * VC, by * VC);
+  }
 }
-function paintAround(x, y) { for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) paintCell(x + dx, y + dy); }
+
+// The map's pixel for one unit: the best ore in it, the pad, or the stone most of it is.
+const _mini = new ImageData(1, 1);
+function unitColor(ux, uy, out) {
+  let best = 0, rock = 0, pad = false, stone = 1;
+  for (let y = uy * RES; y < (uy + 1) * RES; y++) for (let x = ux * RES; x < (ux + 1) * RES; x++) {
+    const t = grid[y * NX + x];
+    if (!t) continue;
+    rock++;
+    if (t === PAD) pad = true;
+    else if (isOre(t)) { if (BLOCKS[t].value > (best ? BLOCKS[best].value : 0)) best = t; }
+    else stone = t;
+  }
+  if (rock < VOX / 3) { out[3] = 0; return; }
+  const c = pad ? [232, 238, 244] : best ? RGB[best].c : RGB[stone].c.map(v => v * (stone === 1 ? 1.05 : 1.2));
+  out[0] = c[0]; out[1] = c[1]; out[2] = c[2]; out[3] = 255;
+}
+function paintMiniUnit(ux, uy) {
+  const p = _mini.data;
+  unitColor(ux, uy, p);
+  miniCx.putImageData(_mini, ux, uy);
+}
+function paintMini() {
+  const img = miniCx.createImageData(GW, GH), p = img.data, c = [0, 0, 0, 0];
+  for (let uy = 0; uy < GH; uy++) for (let ux = 0; ux < GW; ux++) {
+    unitColor(ux, uy, c);
+    const o = (uy * GW + ux) * 4;
+    p[o] = c[0]; p[o + 1] = c[1]; p[o + 2] = c[2]; p[o + 3] = c[3];
+  }
+  miniCx.putImageData(img, 0, 0);
+}
+
+function paintAround(x, y) {
+  paintRegion(x - 1, y - 1, x + 1, y + 1);
+  if (x >= 0 && y >= 0 && x < NX && y < NY) paintMiniUnit((x / RES) | 0, (y / RES) | 0);
+}
+// Many removed voxels at once (a shell, a loose piece): one box round them all, and their units.
+function paintCells(list) {
+  if (!list.length) return;
+  if (list.length < 12) { for (const c of list) paintAround(c.x, c.y); return; }
+  let x0 = NX, y0 = NY, x1 = -1, y1 = -1;
+  for (const c of list) { x0 = Math.min(x0, c.x); y0 = Math.min(y0, c.y); x1 = Math.max(x1, c.x); y1 = Math.max(y1, c.y); }
+  paintRegion(x0 - 1, y0 - 1, x1 + 1, y1 + 1);
+  for (let uy = Math.max(0, (y0 / RES) | 0); uy <= Math.min(GH - 1, (y1 / RES) | 0); uy++)
+    for (let ux = Math.max(0, (x0 / RES) | 0); ux <= Math.min(GW - 1, (x1 / RES) | 0); ux++) paintMiniUnit(ux, uy);
+}
 function paintRock() {
   rockCx.clearRect(0, 0, rockCv.width, rockCv.height);
-  miniCx.clearRect(0, 0, NX, NY);
-  for (let y = 0; y < NY; y++) for (let x = 0; x < NX; x++) if (grid[y * NX + x]) paintCell(x, y);
+  paintRegion(0, 0, NX - 1, NY - 1);
+  paintMini();
 }
 
 function resize() {
@@ -215,7 +294,7 @@ function drawDebris() {
     cx.translate(sxOf(p.cx + p.ox), syOf(p.cy + p.oy));
     cx.rotate(p.rot);
     for (const c of p.cells) {
-      cx.fillStyle = c.t >= 2 ? BLOCKS[c.t].color : '#6f655b';
+      cx.fillStyle = BLOCKS[c.t].color;
       cx.fillRect(((c.x + 0.5) / RES - p.cx) * S - S / RES / 2, ((c.y + 0.5) / RES - p.cy) * S - S / RES / 2, S / RES + 0.5, S / RES + 0.5);
     }
     cx.restore();
@@ -276,17 +355,18 @@ function drawHomeArrow(d) {
 }
 
 function drawMini(d) {
-  const w = GW, h = GH, x = VW - w - 10, y = MINI_TOP + (VH < 500 ? 0 : 36);
+  // The map is 96 px wide whatever the rock's size.
+  const m = 96 / GW, w = GW * m, h = GH * m, x = VW - w - 10, y = MINI_TOP + (VH < 500 ? 0 : 36);
   cx.fillStyle = 'rgba(4,8,16,.6)'; cx.fillRect(x - 3, y - 3, w + 6, h + 6);
   cx.imageSmoothingEnabled = true;
   cx.drawImage(miniCv, x, y, w, h);
   cx.imageSmoothingEnabled = false;
   // The map stays north up; the miner's dot has a tick toward its up.
-  const mx = x + Math.max(0, Math.min(w, d.x)), my = y + Math.max(0, Math.min(h, d.y)), U = upVec(d);
+  const mx = x + Math.max(0, Math.min(w, d.x * m)), my = y + Math.max(0, Math.min(h, d.y * m)), U = upVec(d);
   cx.strokeStyle = '#fff'; cx.lineWidth = 1;
   cx.beginPath(); cx.moveTo(mx, my); cx.lineTo(mx + U[0] * 5, my + U[1] * 5); cx.stroke();
   cx.fillStyle = '#fff'; cx.fillRect(mx - 1.5, my - 1.5, 3, 3);
-  cx.fillStyle = '#ff6a5a'; cx.fillRect(x + d.lx - 1.5, y + d.ly - 3, 3, 3);
+  cx.fillStyle = '#ff6a5a'; cx.fillRect(x + d.lx * m - 1.5, y + d.ly * m - 3, 3, 3);
 }
 
 function render(dt, now) {
