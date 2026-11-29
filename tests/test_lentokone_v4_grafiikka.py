@@ -3,7 +3,7 @@ sky with clouds in place of the game's own dome by day, the dome's sunset with t
 dusk, glowing runway lights — and the glow is the first thing a slow phone gives up."""
 import pytest
 
-from test_lentokone_v3 import go, open_game
+from test_lentokone_v4 import go, open_game
 
 
 def ready(site, context):
