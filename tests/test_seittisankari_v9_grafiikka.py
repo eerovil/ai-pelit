@@ -1,7 +1,7 @@
 """Seittisankari v7 (#597): the 3D games' shared nicer graphics (lib/grafiikka-1). A slow phone turns
 the glow off first, and only then draws fewer pixels (Eero's request). The game loads lib/three, so
 these tests are `alone` and run on the AgentDeck host."""
-from test_seittisankari_v8 import go, open_game
+from test_seittisankari_v9 import go, open_game
 
 
 def test_the_city_uses_the_shared_nicer_graphics(site, context):
