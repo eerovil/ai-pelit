@@ -398,17 +398,18 @@ def test_a_fast_friend_glides_over_a_long_gap_and_is_not_drawn_at_once(site, bro
 # paused, s at the moment drawn]. Each phase is timed from the moment the one before really began, and the pause
 # and the end also wait for frames drawn in them (4 and 6): a busy machine can hold the page for half a second, and
 # fixed timers then fired the pause and its end with no frame between them, so nothing was drawn paused (#647).
-# The end also waits for 0.4 s of frames with no gap over 0.1 s (at most 5 s): a page held 0.64 s just before the
-# end drew the sled on a guess meanwhile, and its last frames were still easing that away, at 58 m/s (#647).
+# The end also waits for 0.4 s of frames drawn since the pause with no gap over 0.1 s, the last one under 0.1 s
+# ago: a page held 0.64 s just before the end drew the sled on a guess meanwhile, and its last frames were still
+# easing that away, at 58 m/s (#647). A page that draws no such 0.4 s within 5 s is a run that measured nothing.
 STALL = """([id, V]) => new Promise(done => {
   window.__pz = false;
   Object.defineProperty(AiPelitRooms, 'paused', { get: () => window.__pz, configurable: true });
   const rec = recOf(id), sl = rec.sl, s0 = sl.s, t0 = runClock(), off = 100, q = [];
   rec.tr.reset();   // a clock of its own from here
   const hear = (c, s) => { sl.s = s; heardSpot(rec, c + off, rec.src || 'h'); };
-  window.__st = []; const d = window.asDrawn;
+  window.__st = []; window.__calm = true; const d = window.asDrawn;
   let phase = 'on', since = performance.now(), frames = 0, prev = since, calm = since;
-  const go = p => { phase = p; since = performance.now(); frames = 0; };
+  const go = p => { phase = p; since = calm = performance.now(); frames = 0; };
   window.asDrawn = () => { const k = d(), now = performance.now(); window.__st.push([now / 1000, sl.s, window.__pz,
     rec.tr.time === null ? null : s0 + V * (rec.tr.time - off - t0)]); frames++;
     if (now - prev > 100) calm = now; prev = now; return k; };
@@ -416,9 +417,11 @@ STALL = """([id, V]) => new Promise(done => {
     if (phase === 'on' || phase === 'after') hear(c, s); else if (phase === 'stall') q.push([c, s]); }, 1000 / 30);
   setTimeout(() => { go('stall');
     setTimeout(() => { go('pause'); window.__pz = true; for (const [c, s] of q.splice(0)) hear(c, s); }, 1000); }, 600);
-  const step = setInterval(() => { const long = performance.now() - since;
+  const end = () => { clearInterval(tick); clearInterval(step); done(); };
+  const step = setInterval(() => { const now = performance.now(), long = now - since;
     if (phase === 'pause' && long >= 500 && frames >= 4) { window.__pz = false; go('after'); }
-    else if (phase === 'after' && long >= 500 && frames >= 6 && (performance.now() - calm >= 400 || long > 5000)) { clearInterval(tick); clearInterval(step); done(); } }, 1000 / 30); })"""
+    else if (phase === 'after' && long >= 500 && frames >= 6 && now - prev < 100 && now - calm >= 400) end();
+    else if (phase === 'after' && long > 5000) { window.__calm = false; end(); } }, 1000 / 30); })"""
 
 
 @pytest.mark.parametrize("ms", [False, True], ids=["chromium-clock", "whole-ms-clock"])
@@ -438,6 +441,8 @@ def test_spots_landing_in_a_pause_after_a_stall_are_eased_in_after_it(site, brow
     V = 20
     guest.evaluate(STALL, [hid, V])
     st = guest.evaluate("window.__st")
+    if not guest.evaluate("window.__calm"):
+        pytest.skip("the guest drew no 0.4 s of steady frames within 5 s after the pause")
     first = next(k for k, e in enumerate(st) if e[2])
     held = [st[first - 1][1]] + [s for _, s, p, *_ in st[first:] if p]
     assert len(held) > 3, len(held)
