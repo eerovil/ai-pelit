@@ -28,7 +28,7 @@ window.K3D = { ready: false, failed: false, fail() { K3D.failed = true; const b 
     // v12 (#589): the 3D games' shared nicer graphics (lib/grafiikka-1): tone mapping, a gradient sky with clouds
     // from the purple fog up to a deeper violet, rim light, colour grade, a faint ground texture, glow round this
     // phone's yellow ring and the checkpoint lines, and softer shadows. The sun stays behind the camera, so its
-    // glow in the sky is out of sight. v13 (#617): lib/grafiikka-2, the same look; on a slow phone it steps itself
+    // glow in the sky is out of sight. v13 (#617): lib/grafiikka-2, the same look (glow only at its top step); on a slow phone it steps itself
     // down (to nothing added) within about two seconds, as grafiikka-1 took a Redmi Note 5 from 60 to 17 frames a second.
     const gfx = window.AiPelitGrafiikka ? AiPelitGrafiikka.setup(T, rd, scene, { zenith: '#12063a' }) : null;
     K3D.gfx = gfx;

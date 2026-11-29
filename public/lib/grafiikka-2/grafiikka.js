@@ -33,8 +33,8 @@
 //   <script src="../../../lib/grafiikka-2/grafiikka.js"></script>
 //   const gfx = AiPelitGrafiikka.setup(THREE, renderer, scene, { zenith: '#5e9ad8' });
 //
-// Options (all optional): sky (true), zenith (a colour overhead; by default the horizon's hue made
-// deeper blue), clouds (0..1, 1), bloom (true), ground (1, its size in world units per metre),
+// Options (all optional): sky (true), zenith (a colour overhead; by default a deeper blue, or at
+// night the horizon's own hue darker), clouds (0..1, 1), bloom (true), ground (1, its size in world units per metre),
 // softShadows (true), sun (a direction to the sun for the sky's glow; by default toward the first
 // directional light), auto (true: the quality steps above). The glow needs a float render target:
 // without one it stays off. gfx.bloom(on) switches the glow, gfx.bloom() tells whether it is on,
@@ -268,13 +268,15 @@
       cloudColour(u, horizon);
       if (zenith) u.uZen.value.copy(zenith);
       else u.uZen.value.setHSL(hsl.l < 0.15 ? hsl.h : 0.6, hsl.l < 0.15 ? hsl.s : Math.max(hsl.s, 0.6), hsl.l * 0.45);
-      if (sun) {
+      if (sun || sunDir) {
         if (sunDir) u.uSun.value.copy(sunDir);
         else {
           tmpA.setFromMatrixPosition(sun.matrixWorld); tmpB.setFromMatrixPosition(sun.target.matrixWorld);
           u.uSun.value.subVectors(tmpA, tmpB).normalize();
         }
-        u.uSunCol.value.copy(sun.color).multiplyScalar(hsl.l < 0.15 ? 0.15 : 1);
+        // A drawn sun with no directional light glows white.
+        if (sun) u.uSunCol.value.copy(sun.color); else u.uSunCol.value.setRGB(1, 1, 1);
+        u.uSunCol.value.multiplyScalar(hsl.l < 0.15 ? 0.15 : 1);
       } else u.uSunCol.value.setRGB(0, 0, 0);
       sky.position.copy(camera.getWorldPosition(tmpA));
       // Anywhere between the near and the far plane: its depth is set to the far end in the shader.
@@ -300,7 +302,7 @@
       tier = n;
       bloomOn = tier === 0 && bloomWanted && float;
       if (!bloomOn) freeTargets();
-      const def = (m, name, on) => { if (!!m.defines[name] !== on) { if (on) m.defines[name] = ''; else delete m.defines[name]; m.needsUpdate = true; } };
+      const def = (m, name, on) => { if ((name in m.defines) !== on) { if (on) m.defines[name] = ''; else delete m.defines[name]; m.needsUpdate = true; } };
       def(skyMat, 'GFX_NO_CLOUDS', tier >= 2);
       // three.js builds the materials again itself when the tone mapping changes.
       renderer.toneMapping = tier >= 3 ? ownToneMapping : THREE.NeutralToneMapping;
@@ -313,12 +315,16 @@
       });
       return tier;
     }
-    let last = 0, first = 0, winStart = 0, win = [];
+    let last = 0, first = 0, winStart = 0, win = [], longs = 0;
     function judge() {
       if (!opts.auto || tier >= 3) return;
       const t = api.now(), dt = last ? t - last : 0;
       last = t;
-      if (!(dt > 0) || dt > 500) return;   // the first frame, or a hidden page or a paused game
+      if (!(dt > 0)) return;   // the first frame
+      // One gap over half a second is a hidden page or a paused game; four in a row are a phone
+      // drawing under two frames a second.
+      if (dt > 500) { if (++longs >= 4) setTier(3); return; }
+      longs = 0;
       if (!first) first = t;
       if (t - first < 1000) return;   // the shaders are being built
       if (!winStart) winStart = t;
@@ -358,6 +364,8 @@
         #include <colorspace_fragment>
       }`, { tex: { value: null }, glow: { value: null } }, true);
     let rtMain = null, rtA = null, rtB = null, busy = false;
+    // The game's own smooth edges, kept in the glow's picture; only a phone fast enough for step 0 draws it.
+    const msaa = (renderer.getContext().getContextAttributes() || {}).antialias ? 4 : 0;
     const size = new THREE.Vector2();
     const type = float ? THREE.HalfFloatType : THREE.UnsignedByteType;
     function freeTargets() { if (rtMain) { rtMain.dispose(); rtA.dispose(); rtB.dispose(); rtMain = rtA = rtB = null; } }
@@ -365,7 +373,7 @@
       renderer.getDrawingBufferSize(size);
       if (rtMain && rtMain.width === size.x && rtMain.height === size.y) return;
       freeTargets();
-      rtMain = new THREE.WebGLRenderTarget(size.x, size.y, { type });
+      rtMain = new THREE.WebGLRenderTarget(size.x, size.y, { type, samples: msaa });
       const w = Math.max(1, size.x >> 2), h = Math.max(1, size.y >> 2);
       rtA = new THREE.WebGLRenderTarget(w, h, { type, depthBuffer: false });
       rtB = new THREE.WebGLRenderTarget(w, h, { type, depthBuffer: false });

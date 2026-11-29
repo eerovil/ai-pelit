@@ -64,7 +64,8 @@ new Promise((done) => {
       for (let i = 1; i < t.length; i++) dt.push(t[i] - t[i - 1]);
       const perSec = [];
       let s = t[0], n = 0;
-      for (const x of t) { if (x - s >= 1000) { perSec.push(n); s = x; n = 0; } n++; }
+      // A second with no frame at all (a freeze) counts as 0.
+      for (const x of t) { while (x - s >= 1000) { perSec.push(n); s += 1000; n = 0; } n++; }
       const cs = [...document.querySelectorAll('canvas')].map((c) => c.width + 'x' + c.height);
       let bloom = null, tier = null;
       try {
@@ -225,15 +226,18 @@ def main():
     subprocess.run(adb + ["shell", "am", "start", "-n", "com.android.chrome/com.google.android.apps.chrome.Main"],
                    check=False, capture_output=True)
     subprocess.run(adb + ["forward", f"tcp:{PORT}", "localabstract:chrome_devtools_remote"], check=True)
-    for url in args.urls:
-        try:
-            r = asyncio.run(measure(url, args))
-        except Exception as e:  # one broken page must not stop the rest
-            print(f"{url}\n  failed: {e}", flush=True)
-            continue
-        print(summary(url, r), flush=True)
-        if args.json:
-            print(json.dumps({"url": url, **{k: v for k, v in r.items() if k != "dt"}}))
+    try:
+        for url in args.urls:
+            try:
+                r = asyncio.run(measure(url, args))
+            except Exception as e:  # one broken page must not stop the rest
+                print(f"{url}\n  failed: {e}", flush=True)
+                continue
+            print(summary(url, r), flush=True)
+            if args.json:
+                print(json.dumps({"url": url, **{k: v for k, v in r.items() if k != "dt"}}))
+    finally:
+        subprocess.run(adb + ["forward", "--remove", f"tcp:{PORT}"], check=False, capture_output=True)
     return 0
 
 

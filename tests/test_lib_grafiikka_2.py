@@ -242,10 +242,38 @@ def test_a_phone_short_of_time_at_about_30_a_second_steps_down(site, context):
 
 
 def test_a_hidden_page_or_a_paused_game_is_not_judged(site, context):
+    """A single long gap now and then (the page hidden, the game paused) among smooth frames."""
     page = open_demo(site, context, "?auto=1")
-    clock(page, [900])
-    frames(page, 20)
+    clock(page, [16.7] * 40 + [900])
+    frames(page, 41 * 4)
     assert page.evaluate("gfx.tier()") == 0
+    assert page.errors == []
+
+
+def test_a_phone_under_two_frames_a_second_drops_to_nothing_added(site, context):
+    page = open_demo(site, context, "?auto=1")
+    clock(page, [600])
+    frames(page, 8)
+    assert page.evaluate("[gfx.tier(), gfx.bloom()]") == [3, False]
+    assert page.errors == []
+
+
+def test_setting_the_step_back_up_brings_the_clouds_back(site, context):
+    page = open_demo(site, context)
+    page.evaluate("gfx.tier(2)")
+    frames(page, 3)
+    assert page.evaluate("'GFX_NO_CLOUDS' in gfx.sky.material.defines")
+    page.evaluate("gfx.tier(0)")
+    frames(page, 3)
+    assert page.evaluate("['GFX_NO_CLOUDS' in gfx.sky.material.defines, gfx.bloom()]") == [False, True]
+    assert page.errors == []
+
+
+def test_the_sun_option_glows_without_a_directional_light(site, context):
+    page = open_demo(site, context)
+    page.evaluate("scene.remove(sun); gfx.set({ sun: new THREE.Vector3(0, 0.2, -1) })")
+    frames(page, 40)
+    assert page.evaluate("gfx.sky.material.uniforms.uSunCol.value.r") > 0.1
     assert page.errors == []
 
 
