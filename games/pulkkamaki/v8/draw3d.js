@@ -5,6 +5,17 @@
 // A hill place (s, x, y) is world (centreX(s) + x, y, -s).
 
 let THREE = null, V3 = null, no3d = false, camView = 'fp';   // 'fp' through the eyes, 'back' behind
+// v8 (#596): the lamps, the moon and Rudolf's nose are brighter than white only while the shared
+// graphics tone-map and glow (its steps 0-2). Without the library, or on its last step (a slow phone,
+// the game's own tone mapping), they keep v7's colours: brighter than white would just clip.
+// Each entry: [the colour shown, v7's colour, how much brighter, true for a hill's own light].
+const GLOWS = [];
+function glowing(c, k, onHill) { GLOWS.push([c, c.clone(), k, !!onHill]); if (V3 && V3.glowOn) c.multiplyScalar(k); return c; }
+function setGlow(on) {
+  if (V3.glowOn === on) return;
+  V3.glowOn = on;
+  for (const [c, v7, k] of GLOWS) c.copy(v7).multiplyScalar(on ? k : 1);
+}
 
 function init3d(T) {
   THREE = T;
@@ -20,7 +31,14 @@ function init3d(T) {
   scene.fog = new THREE.Fog(0x22325a, 50, 330);
   const sky = skyDome();
   scene.add(sky);
-  V3 = { renderer, scene, camera, moon, sky, hill: null, world: null, rigs: new Map(), w: 0, h: 0, v: new THREE.Vector3(), cam: null, snow: null, santa: null, t: 0, view: camView };
+  // v8 (#596): the 3D games' shared nicer graphics (lib/grafiikka-2, #617). Its sky, with a few clouds, takes over from the
+  // dome's gradient: the fog colour at the horizon, the dome's old night blue overhead, and its glow
+  // round the moon disc. The dome keeps only its stars and the moon. The library draws its sky only
+  // when the background is a colour, so the background is the fog colour.
+  const gfx = window.AiPelitGrafiikka ? AiPelitGrafiikka.setup(THREE, renderer, scene,
+    { zenith: '#0d1534', clouds: 0.4, sun: sky.userData.moon.position.clone().normalize() }) : null;
+  if (gfx) { scene.background = scene.fog.color.clone(); sky.material.visible = false; }
+  V3 = { renderer, scene, camera, moon, sky, gfx, hill: null, world: null, rigs: new Map(), w: 0, h: 0, v: new THREE.Vector3(), cam: null, snow: null, santa: null, t: 0, view: camView };
   V3.snow = snowfall(); scene.add(V3.snow);
   V3.santa = santaSleigh(); scene.add(V3.santa);
 }
@@ -60,7 +78,9 @@ function skyDome() {
   m.add(new THREE.Points(sg, new THREE.PointsMaterial({ color: 0xffffff, size: 2.2, sizeAttenuation: false, fog: false, depthWrite: false })));
   const moonDisc = new THREE.Mesh(new THREE.CircleGeometry(16, 24), new THREE.MeshBasicMaterial({ color: 0xf6f1d8, fog: false, depthWrite: false }));
   moonDisc.position.set(-180, 170, -620); moonDisc.lookAt(0, 0, 0);
-  m.add(moonDisc);
+  // v8 (#596): brighter than white, so the shared graphics' glow lights round it.
+  glowing(moonDisc.material.color, 2.2);
+  m.add(moonDisc); m.userData.moon = moonDisc;
   return m;
 }
 
@@ -82,6 +102,7 @@ function santaSleigh() {
   for (let i = 0; i < 4; i++) { box(1.8, 0.8, 0.6, 4 + i * 2.6, 0.3 + (i % 2) * 0.3, (i % 2 ? 0.6 : -0.6), '#2c2226'); box(0.4, 0.8, 0.3, 4.9 + i * 2.6, 1.0 + (i % 2) * 0.3, (i % 2 ? 0.6 : -0.6), '#2c2226'); }
   const m = new THREE.Mesh(merge(parts), new THREE.MeshBasicMaterial({ vertexColors: true, fog: false }));
   const nose = new THREE.Mesh(new THREE.SphereGeometry(0.35, 8, 6), new THREE.MeshBasicMaterial({ color: 0xff2a2a, fog: false }));
+  glowing(nose.material.color, 3);   // v8: glows (a material copies the colour it is given, so its own)
   nose.position.set(13.1, 1.5, 0.6); m.add(nose);
   m.visible = false; m.scale.setScalar(1.6);
   return m;
@@ -103,6 +124,8 @@ function hillAhead(hill, s, x, dir, d) {
 
 function buildWorld(hill) {
   if (V3.world) { V3.scene.remove(V3.world); V3.world.traverse(o => { if (o.geometry) o.geometry.dispose(); }); }
+  // The old hill's lights leave the glow list with it; the moon and Rudolf's nose stay.
+  for (let i = GLOWS.length - 1; i >= 0; i--) if (GLOWS[i][3]) GLOWS.splice(i, 1);
   const world = new THREE.Group();
   world.add(terrain(hill), oldTracks(hill), kickers(hill), spruces(hill), rocksAndSnowmen(hill), lanterns(hill), finishArch(hill), tunnels(hill));
   V3.gifts = gifts(hill); world.add(V3.gifts);
@@ -285,8 +308,12 @@ function glowPoints(pts, colour, size) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   g.setAttribute('color', new THREE.BufferAttribute(colorArray(n, colour), 3));
+  // v8 (#596): the lamps' core is brighter than white while the shared graphics glow (the material's
+  // colour multiplies the vertex colours); the soft halo round it keeps the old colours.
   const grp = new THREE.Group();
-  grp.add(new THREE.Points(g, new THREE.PointsMaterial({ vertexColors: true, size, fog: false })));
+  const core = new THREE.PointsMaterial({ vertexColors: true, size, fog: false });
+  glowing(core.color, 1.8, true);
+  grp.add(new THREE.Points(g, core));
   grp.add(new THREE.Points(g, new THREE.PointsMaterial({ vertexColors: true, size: size * 3.2, transparent: true, opacity: 0.28, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })));
   return grp;
 }
@@ -494,10 +521,21 @@ function makeRig(o) {
     if (o.bones) { const ch = AiPelitAsut3d.torso(THREE, o, { w: 0.4, h: 0.55, round: true }); ch.rotation.y = Math.PI; ch.position.y = 0.3; P.torso.add(ch); }
   } else dressHead(P.head, o, mat);
   rig.userData = { pivot, lean, sled, rider, P, outfit: o.id };
-  // A soft dark shadow under the sled, on the snow, so the height of a jump shows.
-  const sh = new THREE.Mesh(new THREE.CircleGeometry(0.75, 16), new THREE.MeshBasicMaterial({ color: 0x0a1030, transparent: true, opacity: 0.35, depthWrite: false }));
+  // A soft dark shadow under the sled, on the snow, so the height of a jump shows. v8 (#596): its
+  // edge fades out (the game has no shadow map; this is its soft shadow).
+  const sh = new THREE.Mesh(new THREE.CircleGeometry(0.85, 20), new THREE.MeshBasicMaterial({ color: 0x0a1030, alphaMap: softShadowTex(), transparent: true, opacity: 0.35, depthWrite: false }));
   sh.rotation.x = -Math.PI / 2; rig.userData.shadow = sh;
   return rig;
+}
+// v8 (#596): a round fade, dark in the middle, for the sled's shadow; made once.
+let shadowTex = null;
+function softShadowTex() {
+  if (shadowTex) return shadowTex;
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+  g.addColorStop(0, '#fff'); g.addColorStop(0.45, '#ddd'); g.addColorStop(1, '#000');
+  x.fillStyle = g; x.fillRect(0, 0, 64, 64);
+  return shadowTex = new THREE.CanvasTexture(c);
 }
 // The head: a face and a beanie, or the costume's own (the Christmas costumes, #473). From v7 only
 // when lib/asut3d-1 did not load.
@@ -614,6 +652,10 @@ function render3d(hill, sleds, me, dt, still) {
     sa.position.set(cam.position.x + 320 - f * 640, cam.position.y + 95 + Math.sin(f * 9) * 4, cam.position.z - 380);
     sa.rotation.y = Math.PI;
   }
+  // lib/grafiikka-2 drops its sky on a slow phone (its last quality step): the dome's own night
+  // gradient comes back then, so the sky is not a flat fog colour.
+  // The lights are brighter than white only while the library tone-maps (glowing()).
+  if (V3.gfx) { const last = V3.gfx.tier() >= 3; V3.sky.material.visible = last; setGlow(!last); }
   R.render(V3.scene, cam);
   return true;
 }
@@ -674,7 +716,8 @@ function showRider(sl, on) {
 }
 
 // A slow phone: measured over the first seconds of a run, below 27 frames a second it draws fewer
-// pixels, half a step at a time down to one per screen pixel (Hiihto v7's `tune()`).
+// pixels, half a step at a time down to one per screen pixel (Hiihto v7's `tune()`). v8 (#596): the
+// shared graphics' glow goes first, as it is the one part with a real cost.
 function tune(ms) {
   if (!V3 || V3.tuned || ms > 500) return;
   V3.tt = (V3.tt || 0) + ms; V3.tn = (V3.tn || 0) + 1;
@@ -683,6 +726,7 @@ function tune(ms) {
   V3.tt = V3.tn = 0;
   if (V3.warm !== true) { V3.warm = true; return; }
   if (fps >= 27) V3.tuned = true;
+  else if (V3.gfx && V3.gfx.bloom()) V3.gfx.bloom(false);
   else if (pr > 1.01) { R.setPixelRatio(Math.max(1, pr - 0.5)); V3.w = 0; }
   else V3.tuned = true;
 }
