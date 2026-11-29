@@ -105,7 +105,9 @@ library: the game's own cost), `--after "<js>"` runs code first, `--swap
 lib/grafiikka-1/grafiikka.js=public/lib/grafiikka-2/grafiikka.js` tries an unpublished file on the live
 game, and a local build is reached with `adb reverse tcp:8000 tcp:8000`. Many games draw their scene
 behind the menu, so a menu measurement is a drawing cost, not a round. Runs of the same setting vary by
-about ±5 frames a second.
+about ±5 frames a second. Only the tab in front draws, so two measurements at once on one phone both
+go wrong: runs wait for each other on a lock in `/tmp` (#619), but a copy of the script from before
+that does not, so look at `pgrep -af phone_perf` before you trust a number.
 
 ## Outfits in a 3D game
 

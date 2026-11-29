@@ -18,6 +18,7 @@ A URL may be a local build: `adb reverse tcp:8000 tcp:8000` and
 import argparse
 import asyncio
 import base64
+import fcntl
 import json
 import os
 import subprocess
@@ -222,6 +223,14 @@ def main():
     ap.add_argument("--gfx", type=json.loads, help='JSON options forced on lib/grafiikka setup, e.g. {"bloom": false}; {"off": true} hides the library; noUpgrade, noToneMap skip those parts')
     args = ap.parse_args()
     adb = ["adb"] + (["-s", args.serial] if args.serial else [])
+    # One measurement on a phone at a time (#619): several Works measured at once, each opening its
+    # own tab, and only the tab in front draws, so the others counted a background tab's frames.
+    lock = open(os.path.join("/tmp", f"ai-pelit-phone-perf-{args.serial or 'default'}.lock"), "w")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        print("phone busy with another measurement; waiting", file=sys.stderr, flush=True)
+        fcntl.flock(lock, fcntl.LOCK_EX)
     subprocess.run(adb + ["shell", "input", "keyevent", "KEYCODE_WAKEUP"], check=False)
     subprocess.run(adb + ["shell", "am", "start", "-n", "com.android.chrome/com.google.android.apps.chrome.Main"],
                    check=False, capture_output=True)
