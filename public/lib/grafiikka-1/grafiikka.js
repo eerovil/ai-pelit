@@ -76,11 +76,12 @@
           // Ground: brighter and darker patches on surfaces facing up, finer ones up close.
           float gfxDist = length(vViewPosition);
           float gfxUp = inverseTransformDirection(normal, viewMatrix).y;
-          if (gfxGround > 0.0) {
+          // Only surfaces facing up pay for the noise (up is 0 below 0.75).
+          if (gfxGround > 0.0 && gfxUp > 0.75) {
             float up = smoothstep(0.75, 0.95, gfxUp);
             vec2 gp = vGfxWorld.xz * gfxGroundScale;
             float g = gfxNoise(gp * 0.9) * 0.55 + gfxNoise(gp * 0.13) * 0.45;
-            float fine = (gfxNoise(gp * 4.0) - 0.5) * (1.0 - smoothstep(4.0, 18.0, gfxDist));
+            float fine = gfxDist < 18.0 ? (gfxNoise(gp * 4.0) - 0.5) * (1.0 - smoothstep(4.0, 18.0, gfxDist)) : 0.0;
             outgoingLight *= 1.0 + ((g - 0.5) * 0.22 + fine * 0.10) * up * gfxGround;
           }
           // Rim light: edges seen side-on catch the sky; not the ground seen at a low angle.
@@ -141,6 +142,7 @@
         fragmentShader: `varying vec3 vDir; ${GLSL_NOISE} ${cloudGlsl}
           void main() {
             vec3 d = normalize(vDir); float cl = gfxCloud(d);
+            if (cl <= 0.0) discard;   // clear sky: no second noise
             gl_FragColor = vec4(uCloudCol * (0.85 + 0.25 * gfxFbm(d.xz / (d.y + 0.25) * 2.2 + 0.35)), cl);
             #include <tonemapping_fragment>
             #include <colorspace_fragment>
