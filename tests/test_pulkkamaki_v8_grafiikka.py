@@ -7,6 +7,12 @@ from conftest import turn
 from test_pulkkamaki_v8 import go, open_game
 
 
+HOT = """(() => { const lamps = [];
+    V3.scene.traverse(o => { if (o.isPoints && o.material.vertexColors && !o.material.transparent) lamps.push(o.material.color.r); });
+    const m = V3.sky.userData.moon.material.color, n = V3.santa.children.find(c => c.isMesh).material.color;
+    return [lamps.length, Math.max(0, ...lamps), Math.max(m.r, m.g, m.b), Math.max(n.r, n.g, n.b)]; })()"""
+
+
 def ready(site, context):
     page = open_game(site, context)
     if page.evaluate("!V3 || !V3.gfx"):
@@ -44,11 +50,8 @@ def test_the_skys_glow_sits_round_the_moon_disc(site, context):
 def test_lamps_and_moon_are_brighter_than_white_so_they_glow(site, context):
     page = ready(site, context)
     go(page)
-    got = page.evaluate("""(() => { let lamps = 0;
-        V3.scene.traverse(o => { if (o.isPoints && o.material.vertexColors && !o.material.transparent
-          && Math.max(...o.geometry.attributes.color.array.slice(0, 3)) > 1) lamps++; });
-        const m = V3.sky.userData.moon.material.color; return [lamps, Math.max(m.r, m.g, m.b)]; })()""")
-    assert got[0] > 0 and got[1] > 1, got
+    got = page.evaluate(HOT)
+    assert got[0] > 0 and got[1] > 1 and got[2] > 1 and got[3] > 1, got
     assert page.errors == []
 
 
@@ -94,6 +97,8 @@ def test_without_the_library_the_game_plays_as_before_and_no_light_is_brighter_t
         const m = V3.sky.userData.moon.material.color;
         return [!!V3.gfx, V3.sky.material.visible, hot, Math.max(m.r, m.g, m.b) <= 1, V3.renderer.toneMapping]; })()""")
     assert got == [False, True, 0, True, 0], got
+    got = page.evaluate(HOT)
+    assert got[0] > 0 and max(got[1:]) <= 1, got
     assert page.errors == []
 
 
@@ -109,7 +114,7 @@ def test_turning_the_phone_sideways_keeps_the_graphics_and_the_run(site, context
     assert page.errors == []
 
 
-def test_on_the_librarys_last_step_the_old_dome_sky_comes_back(site, context):
+def test_on_the_librarys_last_step_the_old_dome_sky_and_v7s_light_colours_come_back(site, context):
     page = ready(site, context)
     go(page)
     page.wait_for_timeout(300)
@@ -120,4 +125,8 @@ def test_on_the_librarys_last_step_the_old_dome_sky_comes_back(site, context):
     page.wait_for_timeout(200)
     assert page.evaluate("V3.sky.material.visible && V3.sky.userData.moon.visible")
     assert page.evaluate("V3.gfx.sky.parent") is None
+    # The game's own tone mapping is back, so no light is brighter than white: v7's colours.
+    got = page.evaluate(HOT)
+    assert got[0] > 0 and max(got[1:]) <= 1, got
+    assert page.evaluate("V3.sky.userData.moon.material.color.getHex()") == 0xf6f1d8
     assert page.errors == []
