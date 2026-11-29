@@ -37,6 +37,13 @@
       "note": "Kovimmat äänet on vaihdettu pehmeämpiin tai hiljennetty.",
       "request": "Osa äänistä on häiritseviä edelleen. Esim cheer",
       "issue": "eerovil/ai-pelit#355"
+    },
+    {
+      "n": 6,
+      "date": "2026-11-29",
+      "note": "Hienompi 3D-grafiikka: liukuväritaivas pilvineen, pehmeämmät varjot, reunavalo, rikkaammat värit, radan pinnan hento tekstuuri ja hehku tähtien ja turbojen ympärillä.",
+      "request": "Otetaan peliin Pallorata 3D-pelien yhteinen hienompi grafiikka (`public/lib/grafiikka-1/`, #583): sävytys, liukuväritaivas pilvineen, reunavalo, värit, maanpinnan tekstuuri, hehku ja pehmeät varjot. Ei vinjettiä. Suorituskyky ei saa juuri kärsiä: hitaalla puhelimella hehku sammuu ensin.\n\nMallina Yöajo v20 ja Hiihto v15 (#584); ohje: `docs/agents/3d-games.md`, kohta \"Nicer graphics (lib/grafiikka-1)\". Jos peli piirtää oman taivaansa tai aurinkonsa, sovita se kirjaston taivaaseen kuten Hiihto teki.",
+      "issue": "eerovil/ai-pelit#593"
     }
   ]
 }
