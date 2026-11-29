@@ -45,6 +45,11 @@ def phones(site, browser, names=("Testi A", "Testi B")):
     for name in names:
         ctx = browser.new_context(viewport={"width": 360, "height": 740}, is_mobile=True, has_touch=True,
                                   service_workers="block")
+        # These tests time how friends' sleds are drawn between network messages, not the graphics: they run without
+        # lib/grafiikka-2, as v7 did (the game plays on without it). With it, three phones drawing on one test machine
+        # drew fewer frames (the file took 57-76 s against v7's 38-56 s), and it stepped itself down mid-round,
+        # rebuilding every shader, inside what these tests time. tests/test_pulkkamaki_v8_grafiikka.py tests the library.
+        ctx.route("**/lib/grafiikka-2/*", lambda route: route.fulfill(status=404, body=""))
         ctx.add_init_script(f"localStorage.setItem('ai-pelit:_pelaaja:nimi', {json.dumps(json.dumps(name))})")
         page = ctx.new_page()
         page.errors = []
@@ -52,10 +57,6 @@ def phones(site, browser, names=("Testi A", "Testi B")):
         relay.attach(page)
         page.goto(site.url + URL)
         page.wait_for_function("V3 || no3d", timeout=20000)
-        # lib/grafiikka-2 steps itself down on slow frames, and each step builds every material's shader again: three
-        # phones drawing 3D on one test machine stepped down in mid-round, and the rebuild stalled the drawing in the
-        # middle of what these tests time. Its lowest step, set before the round, is final: no step change after it.
-        page.evaluate("() => { if (V3 && V3.gfx) V3.gfx.tier(3); }")
         page.evaluate(STRAIGHT)
         page.click("#friends")
         pages.append(page)
