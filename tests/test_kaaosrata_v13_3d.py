@@ -6,7 +6,7 @@ from PIL import Image
 
 from conftest import ROOT
 
-URL = 'games/kaaosrata/v12/'
+URL = 'games/kaaosrata/v13/'
 
 
 def open_game(site, context):
