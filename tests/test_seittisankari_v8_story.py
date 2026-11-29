@@ -8,7 +8,7 @@ import json
 
 import pytest
 
-from test_seittisankari_v7 import KEY, open_game
+from test_seittisankari_v8 import KEY, open_game
 
 KINDS = [
     ["katto", "katto", "katto"],
@@ -534,4 +534,31 @@ def test_a_row_of_roofs_and_other_chapters_keep_their_place_when_leaving(site, c
       localStorage.setItem(KEY_T, JSON.stringify(t)); saveStoryRound(); })()""".replace("KEY_T", f"'{KEY}tarina'"))
     saved = json.loads(page.evaluate(f"localStorage.getItem('{KEY}tarina')"))
     assert "2" not in saved["curs"] and "6" in saved["curs"]
+    assert page.errors == []
+
+
+@pytest.mark.parametrize("make", ["newCleaner", "newFaller"])
+def test_a_window_cleaner_and_a_falling_person_have_a_light_over_them_seen_from_afar(site, context, make):
+    """v8 (#615, Eero): the window cleaner, like the other missions, has the tall light in the sky
+    over him; the falling person too. It fades out close by and goes once he is saved."""
+    from test_seittisankari_v8 import go
+    page = open_game(site, context)
+    go(page)
+    page.wait_for_function("L3D.ready && !L3D.failed", timeout=20000)
+    kid = page.evaluate(f"""(() => {{ const k = {make}(world.hero, rng(3)); world.kind = k.type === 'apu' ? 'pelasta' : 'putoava';
+      world.crooks = [k]; world.goal = -1; world.flag = null; return k.id; }})()""")
+    frames = "new Promise(ok => requestAnimationFrame(() => requestAnimationFrame(() => ok(L3D.crookBeams()))))"
+    far = [b for b in page.evaluate(frames) if b[0] == kid]
+    k = page.evaluate("[world.crooks[0].x, world.crooks[0].z, Math.hypot(world.crooks[0].x - world.hero.x, world.crooks[0].z - world.hero.z)]")
+    assert k[2] > 90 and len(far) == 1
+    assert far[0][1] is True and far[0][2] > 0.25
+    assert abs(far[0][3] - k[0]) < 0.01 and abs(far[0][4] - k[1]) < 0.01
+    # Close by, the light is out of the way.
+    page.evaluate("(() => { const k = world.crooks[0], h = world.hero; h.x = k.x + k.nx * 20; h.z = k.z + k.nz * 20; h.y = 0; h.vx = h.vy = h.vz = 0; h.st = 'ground'; })()")
+    near = [b for b in page.evaluate(frames) if b[0] == kid]
+    assert near[0][1] is False
+    # Saved: no light, even from afar.
+    page.evaluate("(() => { const k = world.crooks[0], h = world.hero; k.caught = true; h.x = k.x + k.nx * 120; h.z = k.z + k.nz * 120; })()")
+    done = [b for b in page.evaluate(frames) if b[0] == kid]
+    assert not done or done[0][1] is False
     assert page.errors == []
