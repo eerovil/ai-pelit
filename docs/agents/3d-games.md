@@ -83,6 +83,14 @@ V3.gfx = window.AiPelitGrafiikka ? AiPelitGrafiikka.setup(THREE, renderer, scene
 - `tests/fixtures/grafiikka-demo.html` and `tests/test_lib_grafiikka.py` show and check every part.
 - `softShadows` only softens shadow maps. A game with blob shadows instead (a dark circle under
   each figure) gives the circle a soft edge itself: Seittisankari v7 uses a radial-gradient `alphaMap`.
+- A big glowing surface in one strong colour (Lattia on laavaa's lava, an `emissive` of almost pure
+  red at intensity 1.25) burns out to a pale pink haze under the tone mapping and the glow. Light
+  it in its texture's own colours (`emissive: '#ffffff'` with the `emissiveMap`) and dimmer, so
+  only its brightest spots pass white and glow (Lattia on laavaa v5, #590).
+- three r187 has no `PCFSoftShadowMap` (it warns and uses `PCFShadowMap`); ask for `PCFShadowMap`,
+  which the library softens.
+- A game with indoor rooms keeps the sky out of sight there: `gfx.set({ zenith: <the background
+  colour, darker>, clouds: 0 })` indoors, the real sky outside (Lattia on laavaa v5's `skyFor()`).
 
 ## Outfits in a 3D game
 

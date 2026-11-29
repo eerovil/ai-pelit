@@ -13,7 +13,7 @@ window.L3D = { failed: false, build() {}, draw() {}, resize() {}, project() { re
     try { rd = new T.WebGLRenderer({ canvas: glc, antialias: true }); } catch (e) { L3D.failed = true; return; }
     let pr = Math.min(devicePixelRatio || 1, 1.5);
     rd.setPixelRatio(pr);
-    rd.shadowMap.enabled = true; rd.shadowMap.type = T.PCFSoftShadowMap;
+    rd.shadowMap.enabled = true; rd.shadowMap.type = T.PCFShadowMap;   // v5: r187 has no PCFSoft; the shared graphics widen PCF's edge
     const scene = new T.Scene();
     scene.background = new T.Color('#1a0a06');
     const cam = new T.PerspectiveCamera(60, 1, 0.2, 80);
@@ -26,6 +26,12 @@ window.L3D = { failed: false, build() {}, draw() {}, resize() {}, project() { re
     scene.add(sun, sun.target);
     const glow = new T.PointLight('#ff6a1a', 0, 22, 1.4);   // the lava's light from below
     glow.position.set(0, 0.6, 0); scene.add(glow);
+    // v5 (#590): the 3D games' shared nicer graphics (lib/grafiikka-1): tone mapping, a gradient
+    // sky with clouds over the roof stage, rim light, colour grade, a faint texture on what faces
+    // up, glow round the lava, the lamps and the windows, and softer shadows. Indoors the sky stays
+    // the room's own dim colour (skyFor()), as it did. A slow phone turns the glow off first (tune()).
+    const gfx = window.AiPelitGrafiikka ? AiPelitGrafiikka.setup(T, rd, scene, { zenith: '#6f78c4', clouds: 0.8 }) : null;
+    L3D.gfx = gfx;
 
     // ---- Shared shapes and materials ----
     const box = new T.BoxGeometry(1, 1, 1);
@@ -80,7 +86,11 @@ window.L3D = { failed: false, build() {}, draw() {}, resize() {}, project() { re
 
     // ---- The room: walls, floor, window and sill, a lamp; rebuilt for each room ----
     let roomG = null, roomLv = 0;
-    const lavaM = new T.MeshStandardMaterial({ color: '#3a0800', emissive: '#ff5a10', emissiveMap: lavaTex, emissiveIntensity: 1.25, map: lavaTex, roughness: 0.5, transparent: true });
+    // v5: under the shared tone mapping and glow the old almost pure red light burnt out to a pale
+    // pink haze over the whole floor. Lit in the texture's own colours (white emissive) and a little
+    // dimmer, the lava stays red and its orange and yellow blobs glow.
+    const LAVA_K = gfx ? 0.6 : 1;
+    const lavaM = new T.MeshStandardMaterial({ color: '#3a0800', emissive: gfx ? '#ffffff' : '#ff5a10', emissiveMap: lavaTex, emissiveIntensity: 1.25 * LAVA_K, map: lavaTex, roughness: 0.5, transparent: true });
     const lava = new T.Mesh(new T.PlaneGeometry(ROOM_W, ROOM_D), lavaM);
     lava.rotation.x = -Math.PI / 2; lava.receiveShadow = true; scene.add(lava);
     // Koko talo's lava sea once the house goes under (#526): wide, to the horizon.
@@ -91,6 +101,18 @@ window.L3D = { failed: false, build() {}, draw() {}, resize() {}, project() { re
     const SKY = new T.Color('#f2a27a');
     // On the roof stage the lava sea fades into the sky before its edge (#526, D10).
     const roofFog = new T.Fog(SKY, 18, 44);
+    // v5: the library's sky only shows where the camera sees past the walls. Over the roof stage it
+    // runs from the sunset glow at the horizon up to a dusky blue with clouds; indoors it is the
+    // room's background colour all the way up, a little darker overhead, with no clouds.
+    let skyKey = null;
+    function skyFor(outside) {
+      if (!gfx) return;
+      const key = outside ? 'out' : '#' + scene.background.getHexString();
+      if (key === skyKey) return;
+      skyKey = key;
+      if (outside) gfx.set({ zenith: '#6f78c4', clouds: 0.8 });
+      else gfx.set({ zenith: scene.background.clone().multiplyScalar(0.7), clouds: 0 });
+    }
     const SILL_Y = 1.7, SILL_Z = Z0 + 0.22;
     function buildRoom(lv) {
       if (roomG) scene.remove(roomG);
@@ -470,19 +492,26 @@ window.L3D = { failed: false, build() {}, draw() {}, resize() {}, project() { re
       // Sinking into the lava: flailing.
       u.body.rotation.x = k.out && !sit ? Math.sin(clock * 20) * 0.3 : 0;
     }
-    let tuneT = 0, tuneN = 0, tuned = 0, frameN = 0;
+    let tuneT = 0, tuneN = 0, tuned = 0, frameN = 0, tuneWarm = false;
     function tune(dt) {
-      // A slow phone: first fewer pixels, then no shadows (the pixels decide a cheap phone's speed).
-      if (tuned >= 2 || dt <= 0) return;
+      // A slow phone: first no glow (v5), then fewer pixels, then no shadows (the pixels decide a
+      // cheap phone's speed). v5: the first 2.5 s builds the glow's shaders, so it is not counted.
+      if (tuned >= 3 || dt <= 0) return;
       tuneT += dt; tuneN++;
       if (tuneT < 2.5) return;
       const fps = tuneN / tuneT; tuneT = 0; tuneN = 0;
-      if (fps > 45) { tuned = 2; return; }
+      if (!tuneWarm) { tuneWarm = true; return; }
+      if (fps > 45) { tuned = 3; return; }
+      if (gfx && gfx.bloom()) { gfx.bloom(false); return; }
       if (tuned === 0 && pr > 1) { pr = 1; rd.setPixelRatio(pr); resize(); tuned = 1; return; }
       rd.shadowMap.enabled = false; sun.castShadow = false;
       scene.traverse(o => { if (o.material) o.material.needsUpdate = true; });
-      tuned = 2;
+      tuned = 3;
     }
+    L3D.tune = tune;                                     // for the tests (v5)
+    L3D.renderer = rd;                                   // for the tests (v5)
+    L3D.tuneReset = p => { tuneT = 0; tuneN = 0; tuned = 0; tuneWarm = true;   // for the tests (v5)
+      if (p) { pr = p; rd.setPixelRatio(pr); resize(); } };
     function resize() {
       const w = glc.clientWidth || innerWidth, h = glc.clientHeight || innerHeight;
       rd.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix();
@@ -513,12 +542,13 @@ window.L3D = { failed: false, build() {}, draw() {}, resize() {}, project() { re
       if (balloon) balloon.visible = seaOn || !(cut < 2 && cut * FLOOR_H + SILL_Y > L + 0.25);
       if (w.house) scene.background = seaOn ? SKY : houseBg;
       scene.fog = seaOn ? roofFog : null;
+      skyFor(seaOn);
       // The lava: comes up through the floor at the start, then rises and moves slowly.
       const fade = on ? Math.min(1, rt / 0.6) : 0;
       lava.visible = fade > 0 && !seaOn; lavaM.opacity = fade;
       sea.position.y = L; seaTex.offset.set(clock * 0.015, Math.sin(clock * 0.2) * 0.03);
       lavaTex.offset.set(clock * 0.015, Math.sin(clock * 0.2) * 0.03);
-      lavaM.emissiveIntensity = 1.1 + Math.sin(clock * 2.2) * 0.15;
+      lavaM.emissiveIntensity = (1.1 + Math.sin(clock * 2.2) * 0.15) * LAVA_K;
       glow.intensity = fade * (14 + Math.sin(clock * 3) * 2);
       glow.position.y = L + 0.5;
       // Furniture: sinking, and shaking while it wobbles.
