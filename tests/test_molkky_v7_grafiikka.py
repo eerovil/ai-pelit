@@ -1,6 +1,6 @@
-"""Mölkky v6 (#592): the 3D games' nicer graphics (lib/grafiikka-1) — tone mapping, the shared sky
-with clouds, glow, soft shadows and the lawn's texture — and the glow is the first thing a slow
-phone gives up, before the pixel ratio and the shadows."""
+"""Mölkky v6 (#592): the 3D games' nicer graphics — tone mapping, the shared sky with clouds, glow,
+soft shadows and the lawn's texture. v7 (#625): from lib/grafiikka-2, whose own quality steps a slow
+phone goes through first; only then does the game lower the pixel ratio and turn the shadows off."""
 import pytest
 
 from test_molkky_v7 import open_game
@@ -11,6 +11,9 @@ def ready(site, context):
     page.wait_for_function("typeof V3 === 'object' && V3 && V3.scene")
     if page.evaluate("!V3.gfx"):
         pytest.skip("this Chromium has no WebGL")
+    # This host's software GPU is slow enough for the library to step itself down; a clock that
+    # always says 60 frames a second keeps it at its top step, so each test sets the steps itself.
+    page.evaluate("(() => { let t = 0; V3.gfx.now = () => (t += 16); V3.gfx.tier(0); })()")
     return page
 
 
@@ -29,6 +32,8 @@ for (const C of [window.WebGL2RenderingContext, window.WebGLRenderingContext]) {
 
 def test_the_shared_graphics_are_on(site, context):
     page = ready(site, context)
+    assert page.evaluate("[...document.scripts].some(s => s.src.endsWith('/lib/grafiikka-2/grafiikka.js'))")
+    assert page.evaluate("[...document.scripts].some(s => s.src.includes('grafiikka-1'))") is False
     assert page.evaluate("V3.renderer.toneMapping") == 7  # NeutralToneMapping
     assert page.evaluate("V3.gfx.bloom()") is page.evaluate(FLOAT)
     page.evaluate("V3.renderer.render(V3.scene, V3.camera)")
@@ -41,18 +46,40 @@ def test_the_shared_graphics_are_on(site, context):
     assert page.errors == []
 
 
-def test_a_slow_phone_turns_the_glow_off_first_then_sharpness_then_shadows(site, context):
+# Stretches of 2.5 s at 10 frames a second; after each, the library's step, glow, pixel ratio,
+# shadows and whether the game is done tuning.
+SLOW = """(steps) => { V3.tuned = false; V3.warm = true; V3.tt = V3.tn = 0; V3.tier = V3.gfx.tier();
+    V3.renderer.setPixelRatio(2); const out = [];
+    for (const k of steps) { if (k !== null) V3.gfx.tier(k); for (let i = 0; i < 25; i++) tune(100);
+      out.push([V3.gfx.tier(), V3.gfx.bloom(), V3.renderer.getPixelRatio(), V3.renderer.shadowMap.enabled, !!V3.tuned]); }
+    return out; }"""
+
+
+def test_a_slow_phone_waits_for_the_library_then_gives_up_sharpness_then_shadows(site, context):
     page = ready(site, context)
-    if not page.evaluate(FLOAT):
-        pytest.skip("no glow on this GPU; the next test covers that phone")
     page.click("#go")
-    got = page.evaluate("""(() => { V3.tuned = false; V3.warm = true; V3.tt = V3.tn = 0;
-        V3.renderer.setPixelRatio(2); const out = [];
-        for (let k = 0; k < 5; k++) { for (let i = 0; i < 30; i++) tune(100);
-          out.push([V3.gfx.bloom(), V3.renderer.getPixelRatio(), V3.renderer.shadowMap.enabled, !!V3.tuned]); }
-        return out; })()""")
-    # The stretch after the glow goes off rebuilds the shaders, so it only warms up.
-    assert got == [[False, 2, True, False], [False, 2, True, False], [False, 1.5, True, False], [False, 1, True, False], [False, 1, False, True]], got
+    # The library steps 0 -> 1 -> 3 (as it does on a slow phone); the game does nothing of its own
+    # while the library is still stepping, and each stretch with a new step only warms up.
+    got = page.evaluate(SLOW, [0, 1, None, 3, None, None, None])
+    assert got == [
+        [0, page.evaluate(FLOAT), 2, True, False],
+        [1, False, 2, True, False],
+        [1, False, 2, True, False],
+        [3, False, 2, True, False],
+        [3, False, 1.5, True, False],
+        [3, False, 1, True, False],
+        [3, False, 1, False, True],
+    ], got
+    assert page.errors == []
+
+
+def test_the_game_never_turns_the_glow_off_itself(site, context):
+    page = ready(site, context)
+    page.click("#go")
+    # Slow stretches while the library stays at its top step (its own judging is the library's
+    # business): the glow, sharpness and shadows stay.
+    got = page.evaluate(SLOW, [0, None, None, None])
+    assert got[-1] == [0, page.evaluate(FLOAT), 2, True, False], got
     assert page.errors == []
 
 
@@ -80,12 +107,13 @@ def test_a_phone_that_stalls_counts_as_slow_but_a_hidden_page_does_not(site, con
     page = ready(site, context)
     page.click("#go")
     got = page.evaluate("""(() => { V3.tuned = false; V3.warm = true; V3.tt = V3.tn = 0;
+        V3.tier = 3; V3.gfx.tier(3); V3.renderer.setPixelRatio(2);
         for (let i = 0; i < 6; i++) tune(900);
-        const stalled = V3.gfx.bloom();
-        V3.gfx.bloom(true); V3.tuned = false; V3.warm = true; V3.tt = V3.tn = 0;
+        const stalled = V3.renderer.getPixelRatio() < 2;
+        V3.gfx.tier(0); V3.tier = 0; V3.tuned = false; V3.warm = true; V3.tt = V3.tn = 0;
         for (let i = 0; i < 200; i++) tune(i % 50 ? 16 : 5000);
         return [stalled, V3.gfx.bloom(), !!V3.tuned]; })()""")
-    assert got == [False, page.evaluate(FLOAT), True], got
+    assert got == [True, page.evaluate(FLOAT), True], got
     assert page.errors == []
 
 
@@ -100,8 +128,8 @@ def test_a_phone_without_float_targets_plays_without_glow_and_tunes_the_rest(sit
         for (let i = 0; i < 2400 && phase === 'fly'; i++) { update(DT); if (i % 24 === 0) draw(); }
         draw(); return [phase !== 'fly', V3.renderer.info.render.frame > 0]; })()""")
     assert got == [True, True], got
-    # A slow phone with no glow to give up goes straight to the pixel ratio.
-    got = page.evaluate("""(() => { V3.tuned = false; V3.warm = true; V3.tt = V3.tn = 0;
+    # Once the library has given up everything, the game lowers the pixel ratio.
+    got = page.evaluate("""(() => { V3.tuned = false; V3.warm = true; V3.tt = V3.tn = 0; V3.gfx.tier(3); V3.tier = 3;
         V3.renderer.setPixelRatio(2); for (let i = 0; i < 30; i++) tune(100);
         return [V3.gfx.bloom(), V3.renderer.getPixelRatio()]; })()""")
     assert got == [False, 1.5], got
