@@ -52,7 +52,7 @@ def test_a_3d_game_s_tests_run_alone_and_the_others_side_by_side():
     # #116: is_3d marks a test file `alone` when a version it tests loads lib/three.
     from conftest import ROOT
     assert is_3d(ROOT / "tests" / "test_hiihto_v16.py", "hiihto")
-    assert is_3d(ROOT / "tests" / "test_pallorata_v6.py", "pallorata")
+    assert is_3d(ROOT / "tests" / "test_pallorata_v7.py", "pallorata")
     assert not is_3d(ROOT / "tests" / "test_piano_v11.py", "piano")
 
 
