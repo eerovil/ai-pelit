@@ -60,13 +60,15 @@ def test_a_slow_phone_turns_the_glow_off_before_the_pixel_ratio_and_shadows(site
     ctx.close()
 
 
-def test_a_fast_phone_keeps_the_glow(site, browser):
+@pytest.mark.parametrize('fps', [60, 30])
+def test_a_fast_phone_keeps_the_glow(site, browser, fps):
+    """A phone held at 30 frames a second (battery saving) is not slow either."""
     ctx, p = ready(site, browser)
     p.click('#play')
-    got = p.evaluate("""(() => { const v = scene3d, ph = round.phase; round.phase = 'fly';
+    got = p.evaluate("""(fps) => { const v = scene3d, ph = round.phase; round.phase = 'fly';
         v.tuned = 0; v.samples = v.elapsed = 0;
-        for (let i = 0; i < 130; i++) tune(1 / 60);
-        round.phase = ph; return [v.gfx.bloom(), v.tuned]; })()""")
+        for (let i = 0; i < fps * 2 + 10; i++) tune(1 / fps);
+        round.phase = ph; return [v.gfx.bloom(), v.tuned]; }""", fps)
     assert got == [True, 2], got
     assert p.errors == []
     ctx.close()

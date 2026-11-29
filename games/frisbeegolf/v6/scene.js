@@ -240,10 +240,12 @@ function drawScene(dt){
   renderer.render(v.scene,camera);tune(dt);
 }
 // A slow phone gives up, one step per slow two seconds of flight: v6 (#586) the glow first, as it
-// costs most of the nicer graphics, then the sharp pixels, then the shadows.
+// costs most of the nicer graphics, then the sharp pixels, then the shadows. v6: slow is below 27
+// frames a second, as in Hiihto and Yöajo; v5's 40 also caught a fast phone held at 30 a second
+// (battery saving), which would lose the glow for nothing.
 function tune(dt){
   const v=scene3d;if(!dt||!round||round.phase!=='fly'||v.tuned>=2)return;
   v.samples++;v.elapsed+=dt;
-  if(v.elapsed>2){if(v.samples/v.elapsed<40){if(v.gfx&&v.gfx.bloom())v.gfx.bloom(false);else{if(!v.tuned)v.renderer.setPixelRatio(1);else v.renderer.shadowMap.enabled=false;v.tuned++;}}else v.tuned=2;v.elapsed=v.samples=0;}
+  if(v.elapsed>2){if(v.samples/v.elapsed<27){if(v.gfx&&v.gfx.bloom())v.gfx.bloom(false);else{if(!v.tuned)v.renderer.setPixelRatio(1);else v.renderer.shadowMap.enabled=false;v.tuned++;}}else v.tuned=2;v.elapsed=v.samples=0;}
 }
 
