@@ -1,5 +1,7 @@
-"""Pingis v4 (#594): the 3D games' nicer graphics (lib/grafiikka-1) — tone mapping, the shared sky
-with clouds over low walls, glowing lamps, soft shadows — and a slow phone gives up the glow first."""
+"""Pingis v4 (#594): the 3D games' nicer graphics — tone mapping, the shared sky with clouds over
+low walls, glowing lamps, soft shadows — and a slow phone gives up the glow first.
+v5 (#627): the graphics come from lib/grafiikka-2, which steps itself down on a slow phone; the
+game's own tune() and the library's steps only lower costs and never undo each other."""
 import pytest
 
 from test_pingis_v5 import go, open_game
@@ -9,7 +11,16 @@ def ready(site, context, **kw):
     page = open_game(site, context, **kw)
     if page.evaluate("!V3 || !V3.gfx"):
         pytest.skip("this Chromium has no WebGL")
+    # The library judges its own frames; headless Chromium is slow, so hold its clock at 60 a second.
+    page.evaluate("(() => { let t = 0; V3.gfx.now = () => (t += 16); V3.gfx.tier(0); })()")
     return page
+
+
+def test_the_graphics_come_from_grafiikka_2(site, context):
+    page = ready(site, context)
+    assert page.evaluate("[...document.scripts].some(s => s.src.endsWith('/lib/grafiikka-2/grafiikka.js'))")
+    assert not page.evaluate("[...document.scripts].some(s => s.src.includes('grafiikka-1'))")
+    assert page.evaluate("V3.gfx.tier()") == 0
 
 
 def test_the_shared_graphics_are_on(site, context):
@@ -78,4 +89,29 @@ def test_a_slow_phone_loses_the_glow_after_five_seconds(site, context):
         for (let i = 1; i <= 50; i++) { tune(100); if (i === 49 || i === 50) out.push([i * 100, V3.gfx.bloom()]); }
         return out; })()""")
     assert got == [[4900, True], [5000, False]], got
+    assert page.errors == []
+
+
+def test_the_library_and_tune_do_not_undo_each_other(site, context):
+    """Once the library has stepped (the glow off), tune() goes straight to the pixel ratio and
+    never turns the glow back on; the library's step stays where it went."""
+    page = ready(site, context)
+    got = page.evaluate("""(() => { V3.renderer.setPixelRatio(2); V3.gfx.tier(1);
+        V3.tuned = false; V3.warm = false; V3.frames = V3.ms = 0; const out = [];
+        for (let k = 0; k < 3; k++) { for (let i = 0; i < 50; i++) tune(50);
+          out.push([V3.gfx.tier(), V3.gfx.bloom(), V3.renderer.getPixelRatio()]); }
+        return out; })()""")
+    assert got == [[1, False, 2], [1, False, 1.5], [1, False, 1]], got
+    assert page.errors == []
+
+
+def test_a_slow_phone_steps_the_library_down_mid_play(site, context):
+    """At about 16 frames a second the library drops to drawing nothing extra, and play goes on."""
+    page = ready(site, context)
+    go(page)
+    page.evaluate("(() => { let t = 0; V3.gfx.now = () => (t += 60); })()")
+    page.wait_for_function("V3.gfx.tier() === 3", timeout=20000)
+    assert page.evaluate("V3.gfx.bloom()") is False
+    page.wait_for_timeout(500)
+    assert page.evaluate("V3.gfx.tier()") == 3
     assert page.errors == []

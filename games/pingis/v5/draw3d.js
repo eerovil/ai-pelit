@@ -50,6 +50,10 @@ function init3d(T) {
   // v4 (#594): the 3D games' nicer graphics (lib/grafiikka-1, #583): tone mapping, the sky with
   // clouds, rim light, colours, the texture on the floor and the table, the lamps' glow, softer
   // shadows. A slow phone turns the glow off first (tune()).
+  // v5 (#627): lib/grafiikka-2, the same look at a price a mid-range phone can pay. The library steps
+  // itself down from its own frames (glow, then clouds and textures, then nothing added); tune() below
+  // only lowers costs too, and finds the glow already off when the library has stepped, so the two
+  // never undo each other.
   V3.gfx = window.AiPelitGrafiikka ? AiPelitGrafiikka.setup(THREE, renderer, scene, { zenith: '#3f78c8' }) : null;
 }
 const HAZE = '#b4c8de', WALL_H = 2.2;
