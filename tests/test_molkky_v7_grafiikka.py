@@ -106,10 +106,41 @@ def test_a_fast_phone_keeps_everything(site, context):
         V3.renderer.setPixelRatio(2);
         for (let i = 0; i < 400; i++) tune(16);
         const top = [V3.gfx.bloom(), V3.renderer.getPixelRatio(), V3.renderer.shadowMap.enabled, !!V3.tuned];
-        // Done tuning only once the library has nothing left to give.
+        // Fast at the library's last step too: everything stays, and the game keeps measuring.
         V3.gfx.tier(3); for (let i = 0; i < 400; i++) tune(16);
         return [top, V3.renderer.getPixelRatio(), V3.renderer.shadowMap.enabled, !!V3.tuned]; })()""")
-    assert got == [[page.evaluate(FLOAT), 2, True, False], 2, True, True], got
+    assert got == [[page.evaluate(FLOAT), 2, True, False], 2, True, False], got
+    assert page.errors == []
+
+
+def test_a_phone_fast_at_the_librarys_last_step_that_slows_down_later_still_steps(site, context):
+    page = ready(site, context)
+    page.click("#go")
+    # Review of #633: at step 3 a fast phone that slows down later (heat) must still lower sharpness,
+    # and a fast stretch ends the library's turn, so a later slow spell at step 0 gives it one again.
+    got = page.evaluate("""(() => { V3.tuned = false; V3.warm = true; V3.tt = V3.tn = 0;
+        V3.gfx.tier(3); V3.tier = 3; V3.renderer.setPixelRatio(2);
+        for (let i = 0; i < 500; i++) tune(16);
+        V3.tt = V3.tn = 0; for (let i = 0; i < 25; i++) tune(100);
+        const hot = V3.renderer.getPixelRatio();
+        V3.gfx.tier(0); V3.tier = 0; V3.waited = true; V3.renderer.setPixelRatio(2);
+        V3.tt = V3.tn = 0; for (let i = 0; i < 500; i++) tune(16);
+        V3.tt = V3.tn = 0; for (let i = 0; i < 25; i++) tune(100);
+        return [hot, V3.renderer.getPixelRatio(), !!V3.waited]; })()""")
+    assert got == [1.5, 2, True], got
+    assert page.errors == []
+
+
+def test_a_phone_between_22_and_27_fps_keeps_its_shadows_but_keeps_measuring(site, context):
+    page = ready(site, context)
+    page.click("#go")
+    got = page.evaluate("""(() => { V3.tuned = false; V3.warm = true; V3.tt = V3.tn = 0;
+        V3.gfx.tier(3); V3.tier = 3; V3.renderer.setPixelRatio(1);
+        for (let i = 0; i < 100; i++) tune(40);
+        const mid = [V3.renderer.shadowMap.enabled, !!V3.tuned];
+        V3.tt = V3.tn = 0; for (let i = 0; i < 25; i++) tune(100);
+        return [mid, V3.renderer.shadowMap.enabled, !!V3.tuned]; })()""")
+    assert got == [[True, False], False, True], got
     assert page.errors == []
 
 
@@ -131,8 +162,8 @@ def test_a_phone_that_stalls_counts_as_slow_but_a_hidden_page_does_not(site, con
         const stalled = V3.renderer.getPixelRatio() < 2;
         V3.renderer.setPixelRatio(2); V3.tuned = false; V3.warm = true; V3.tt = V3.tn = 0;
         for (let i = 0; i < 200; i++) tune(i % 50 ? 16 : 5000);
-        return [stalled, V3.renderer.getPixelRatio(), !!V3.tuned]; })()""")
-    assert got == [True, 2, True], got
+        return [stalled, V3.renderer.getPixelRatio()]; })()""")
+    assert got == [True, 2], got
     assert page.errors == []
 
 
