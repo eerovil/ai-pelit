@@ -142,6 +142,13 @@
       "note": "Hienompi grafiikka: valot hehkuvat, taivas liukuu, reunavalo, täyteläisemmät värit ja tien pinta.",
       "request": "Saataisko 3d peleihin hienommat grafiikat. Mielellään niin ettei ihan hirveästi performance vaikutusta. Anna muutamat ideat ja prototyyppi\n",
       "issue": "eerovil/ai-pelit#583"
+    },
+    {
+      "n": 21,
+      "date": "2026-11-29",
+      "note": "Hienompi grafiikka ei enää hidasta: hitaalla puhelimella se kevenee itsestään.",
+      "request": "Uusi versio: vaihda yhteinen 3D-grafiikka `lib/grafiikka-1` uuteen `lib/grafiikka-2`:een, joka ei hidasta peliä (#617). Grafiikka-1 hidasti keskitason puhelimia, ja grafiikka-2 kevenee itsestään, jos puhelin ei ehdi.",
+      "issue": "eerovil/ai-pelit#630"
     }
   ]
 }

@@ -1,6 +1,6 @@
 """Yöajo v20 (#583): the 3D games' nicer graphics (lib/grafiikka-1) — tone mapping, the night sky,
 glow on the lights — and the glow is the first thing a slow phone gives up."""
-from test_yoajo_v20 import open_game
+from test_yoajo_v21 import open_game
 
 
 def test_the_shared_graphics_are_on(site, context):
