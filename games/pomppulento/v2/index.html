@@ -57,7 +57,7 @@
   .up.on{outline:2px solid #ffd166}
   #area{position:fixed;left:0;right:0;top:calc(env(safe-area-inset-top,0px) + 86px);text-align:center;pointer-events:none;font:900 26px system-ui,sans-serif;color:#fff;text-shadow:0 3px 0 rgba(0,0,0,.35);transition:opacity .4s}
   #area.off{opacity:0}
-  @media (max-height:700px) and (orientation:portrait){ .up p{display:none} .up{padding:5px 8px} .help{display:none} }
+  @media (max-height:800px) and (orientation:portrait){ .up p{display:none} .up{padding:5px 8px} .help{display:none} }
   @media (orientation:landscape) and (max-height:520px){
     .panel{flex-direction:row;gap:26px;padding:calc(env(safe-area-inset-top,0px) + 40px) calc(env(safe-area-inset-right,0px) + 20px) calc(env(safe-area-inset-bottom,0px) + 10px) calc(env(safe-area-inset-left,0px) + 20px)}
     .col{display:flex;flex-direction:column;align-items:center;gap:8px;flex:1;max-width:360px}
@@ -356,6 +356,7 @@ function kick() {
   kicks--;
   if (runSt) runSt.kicksUsed++;
   holding = null;
+  saveFlight();   // a reload right after a kick must not give the kick back
   B.rolling = false;
   B.vy = Math.max(B.vy, 0) + 11;
   B.vx = Math.max(B.vx, 0) + 5;
@@ -407,7 +408,8 @@ function sub(h) {
   const fan = !holding && b.y < 10 ? groundAt(b.x, 'puhallin') : null;
   if (fan) {
     if (b.rolling) { b.rolling = false; b.y = R + 0.01; }
-    b.vy = Math.min(16, b.vy + 46 * h); b.vx = Math.max(b.vx, 5);
+    if (b.vy < 16) b.vy = Math.min(16, b.vy + 46 * h);   // lifts, never slows a faster rise
+    b.vx = Math.max(b.vx, 5);
     if (runSt && !runSt.fans.includes(fan.id)) { runSt.fans.push(fan.id); sound('fan'); }
   }
   b.x += b.vx * h; b.y += b.vy * h;

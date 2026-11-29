@@ -181,6 +181,14 @@ def test_a_tap_in_the_air_kicks_up_and_forward_three_times_and_no_more(site, con
     assert page.evaluate("[B.rolling, B.vy > 10]") == [False, True]
 
 
+def test_a_kick_is_saved_at_once_so_a_reload_never_gives_it_back(site, context):
+    page = open_game(site, context)
+    flying(page, vy=-3)
+    page.evaluate("saveFlight()")
+    tap_screen(page)
+    assert page.evaluate(f"JSON.parse(localStorage.getItem('{KEY}lento2')).kicks") == 2
+
+
 def test_the_kicks_upgrade_gives_one_more_kick(site, context):
     page = open_game(site, context, saves={"taso": '{"potkut": 2}'})
     page.click("#go")
@@ -485,6 +493,10 @@ def test_a_fan_blows_the_ball_up_and_never_holds_it_still(site, context):
     page.evaluate("step(0.3)")
     assert page.evaluate("[B.rolling, B.vy > 5, B.y > 1]") == [False, True, True]
     assert page.evaluate("B.vx") > 4.5
+    # A ball already rising faster than the fan blows keeps its speed.
+    page.evaluate("B.x = 59.8; B.y = 3; B.vy = 30; B.vx = 8")
+    page.evaluate("step(1 / 240)")
+    assert page.evaluate("B.vy") > 29
     page.evaluate(RUN, 60)
     assert page.evaluate("phase") == "menu"   # it came down and the launch ended
     assert page.evaluate("runSt.fans.length") == 1
@@ -588,7 +600,7 @@ def test_v1_saves_carry_over(site, context):
 
 
 def test_the_v2_menus_fit_with_goals_and_both_shop_tabs(site, context):
-    for size in ({"width": 360, "height": 640}, {"width": 390, "height": 844}, {"width": 740, "height": 360}):
+    for size in ({"width": 360, "height": 640}, {"width": 360, "height": 740}, {"width": 390, "height": 844}, {"width": 740, "height": 360}):
         page = open_game(site, context, saves={"kolikot": "5000", "ennatys": "321"}, size=size)
         page.evaluate("endInfo = { d: 321, earned: 400, record: true, picked: 3, goals: ['m50', 'pomput8'] }; goalsDone = ['m50', 'pomput8']; setPhase('menu')")
         assert fits(page), size
