@@ -43,6 +43,21 @@
   .up button{font:800 14px system-ui,sans-serif;min-width:72px;padding:9px 6px;border:0;border-radius:10px;background:#ffd166;color:#3a2600;box-shadow:0 3px 0 #b8860b}
   .up button:disabled{background:#5a6a88;color:#c6d0e4;box-shadow:none}
   #wallet{margin:0;font:800 18px system-ui,sans-serif;color:#ffe066}
+  #goals{margin:0;padding:0;list-style:none;width:100%;max-width:330px;text-align:left}
+  #goals li{display:flex;gap:6px;align-items:baseline;font-size:13px;line-height:1.3;padding:3px 8px;margin:3px 0;border-radius:9px;background:rgba(255,255,255,.1);color:#e6eeff}
+  #goals li span{flex:1}
+  #goals li b{color:#ffe066;white-space:nowrap}
+  #goals li.new{background:rgba(126,224,129,.28)}
+  #goalsHead{margin:2px 0 0;font:800 14px system-ui,sans-serif;color:#ffd166}
+  #doneGoals{margin:0;font-size:13px;font-weight:800;color:#7ee081;white-space:pre-line}
+  #doneGoals:empty{display:none}
+  #tabs{display:flex;gap:6px}
+  #tabs button{font:800 14px system-ui,sans-serif;padding:7px 14px;border:0;border-radius:10px;background:rgba(255,255,255,.14);color:#e6eeff}
+  #tabs button.on{background:#4cc9f0;color:#08243a}
+  .up.on{outline:2px solid #ffd166}
+  #area{position:fixed;left:0;right:0;top:calc(env(safe-area-inset-top,0px) + 86px);text-align:center;pointer-events:none;font:900 26px system-ui,sans-serif;color:#fff;text-shadow:0 3px 0 rgba(0,0,0,.35);transition:opacity .4s}
+  #area.off{opacity:0}
+  @media (max-height:700px) and (orientation:portrait){ .up p{display:none} .up{padding:5px 8px} .help{display:none} }
   @media (orientation:landscape) and (max-height:520px){
     .panel{flex-direction:row;gap:26px;padding:calc(env(safe-area-inset-top,0px) + 40px) calc(env(safe-area-inset-right,0px) + 20px) calc(env(safe-area-inset-bottom,0px) + 10px) calc(env(safe-area-inset-left,0px) + 20px)}
     .col{display:flex;flex-direction:column;align-items:center;gap:8px;flex:1;max-width:360px}
@@ -51,6 +66,8 @@
     #shop{gap:16px}
     #shop .col{flex:0 0 170px;min-width:0}
     #shop .col.list{max-width:none;flex:1 1 auto}
+    .help{display:none}
+    #goals li{font-size:12px;padding:2px 7px}
     .up{padding:6px 7px;gap:6px}
     .up .ic{font-size:22px;width:26px}
     .up b{font-size:14px}
@@ -73,26 +90,31 @@
 <div id="hud" class="hidden"><div id="dist">0 m</div><div id="coinsNow"></div></div>
 <div id="hint" class="hidden"></div>
 <div id="kicks" class="hidden"></div>
+<div id="area" class="off"></div>
 <div id="menu" class="panel">
   <div class="col">
     <h1>🐹 Pomppulento</h1>
     <p id="result"></p>
     <p id="earned"></p>
     <p id="record"></p>
+    <p id="doneGoals"></p>
     <p id="stats"></p>
   </div>
   <div class="col">
     <button id="go" class="big">Laukaise!</button>
     <button id="toShop" class="mid">🛒 Kauppa</button>
+    <p id="goalsHead">Tehtävät</p>
+    <ul id="goals"></ul>
     <p class="help">Napauta kerran, kun tykin kulma on hyvä, ja toisen kerran, kun voimamittari on täynnä.
-      Lennossa napautus on potku ylös ja eteenpäin. Trampoliinit, jouset, ilmapallot ja raketit
-      vievät pidemmälle, muta ja heinäpaalit hidastavat.</p>
+      Lennossa napautus on potku ylös ja eteenpäin. Mitä pidemmälle lennät, sitä uudempia paikkoja
+      ja juttuja tulee vastaan.</p>
   </div>
 </div>
 <div id="shop" class="panel hidden">
   <div class="col">
     <h2>🛒 Kauppa</h2>
     <p id="wallet"></p>
+    <div id="tabs"><button id="tabUp" class="on">Päivitykset</button><button id="tabChar">Hahmot</button></div>
     <button id="shopGo" class="big">Laukaise!</button>
     <button id="shopBack" class="mid">Takaisin</button>
   </div>
@@ -131,7 +153,7 @@ let coins = int0(load('kolikot', 0));       // coins to spend
 let total = int0(load('yhteensa', 0));      // all launches' metres together
 let launches = int0(load('laukaisut', 0));
 
-// ---- Upgrades: five, five levels each, dearer every level ----
+// ---- Upgrades: seven, five levels each, dearer every level ----
 const MAXLV = 5;
 const UPG = [
   { id: 'ruuti', ic: '💥', name: 'Tykin ruuti', text: 'Lisää pamausta. Hamsteri suostui, kunhan saa pähkinän.' },
@@ -139,10 +161,31 @@ const UPG = [
   { id: 'potkut', ic: '🦶', name: 'Potkut', text: 'Hamsteri treenaa jalkoja. Yksi potku lisää lentoon.' },
   { id: 'liukas', ic: '🧈', name: 'Liukas pallo', text: 'Voideltu pallo vierii pitkälle eikä jää nurmeen kiinni.' },
   { id: 'onni', ic: '🍀', name: 'Onnenkenttä', text: 'Neliapila taskussa: enemmän apureita, vähemmän mutaa.' },
+  { id: 'magneetti', ic: '🧲', name: 'Kolikkomagneetti', text: 'Kolikot hyppäävät pallon luo kauempaakin.' },
+  { id: 'sulat', ic: '🪶', name: 'Liitosulat', text: 'Sulat pallon kylkeen: putoaa hitaammin ja liitää pidemmälle.' },
 ];
 const PRICES = [40, 100, 220, 450, 900];
 let lv = {};
 (function () { const s = load('taso', {}) || {}; for (const u of UPG) lv[u.id] = Math.min(MAXLV, int0(s[u.id])); })();
+// ---- Characters (v2): the one in the ball, each with its own small strength ----
+const HAHMOT = [
+  { id: 'hamsteri', ic: '🐹', name: 'Hamsteri', price: 0, text: 'Pomppulennon vanha konkari.', body: '#d98e4a', belly: '#f6d3a8', ear: '#c2703a' },
+  { id: 'pupu', ic: '🐰', name: 'Pupu', price: 400, text: 'Hyppyjalat: joka pomppu on korkeampi.', body: '#e9e4f0', belly: '#ffffff', ear: '#f4a6c0' },
+  { id: 'pingviini', ic: '🐧', name: 'Pingviini', price: 900, text: 'Liukuu vatsallaan: vierii paljon pidemmälle.', body: '#2b2d42', belly: '#f8f9fa', ear: '#2b2d42' },
+  { id: 'siili', ic: '🦔', name: 'Siili', price: 1500, text: 'Piikit edellä: muta, heinä ja vesi hidastavat vähemmän.', body: '#8a6a4f', belly: '#e8cfae', ear: '#5c4330' },
+];
+let owned = (function () { const s = load('hahmot', []); const o = ['hamsteri']; if (Array.isArray(s)) for (const h of HAHMOT) if (s.includes(h.id) && !o.includes(h.id)) o.push(h.id); return o; })();
+let hahmo = (function () { const h = load('hahmo', 'hamsteri'); return owned.includes(h) ? h : 'hamsteri'; })();
+const isH = id => hahmo === id;
+function buyHahmo(id) {
+  const h = HAHMOT.find(h => h.id === id);
+  if (!h || owned.includes(id) || coins < h.price) return false;
+  coins -= h.price; owned.push(id); hahmo = id;
+  save('kolikot', coins); save('hahmot', owned); save('hahmo', hahmo);
+  return true;
+}
+function pickHahmo(id) { if (!owned.includes(id)) return false; hahmo = id; save('hahmo', hahmo); return true; }
+
 function price(id) { return lv[id] >= MAXLV ? null : PRICES[lv[id]]; }
 function buy(id) {
   const p = price(id);
@@ -159,9 +202,12 @@ const DRAG = 0.0022;      // air drag, per metre of speed
 const MUZZLE = { x: 1.2, y: 1.4 };
 const VCAP = 75;
 function vmax() { return 30 + 6 * lv.ruuti; }
-function bounce() { return 0.5 + 0.04 * lv.kumi; }        // how much of the fall speed a bounce keeps
-function skid() { return 0.86 + 0.022 * lv.liukas; }       // how much of the forward speed a bounce keeps
-function roll() { return 3.4 - 0.5 * lv.liukas; }          // rolling slows by this many m/s each second
+function bounce() { return 0.5 + 0.04 * lv.kumi + (isH('pupu') ? 0.06 : 0); }        // how much of the fall speed a bounce keeps
+function skid() { return 0.86 + 0.022 * lv.liukas + (isH('pingviini') ? 0.015 : 0); }  // how much of the forward speed a bounce keeps
+function roll() { return 3.4 - 0.5 * lv.liukas - (isH('pingviini') ? 0.3 : 0) + (B && areaAt(B.x) === 1 ? 1.2 : 0); } // rolling slows by this many m/s each second; sand slows more
+function tough() { return isH('siili') ? 1.6 : 1; }          // the hedgehog loses less speed in mud, hay and water
+function grav(yv) { return G * (areaAt(B ? B.x : 0) === 3 ? 0.82 : 1) * (yv < 0 ? 1 - 0.035 * lv.sulat : 1); }
+function grab() { return 0.45 * lv.magneetti; }             // how much further coins are picked up
 function kickCount() { return 3 + lv.potkut; }
 const ANG_MIN = 15, ANG_MAX = 75, ANG_PERIOD = 1.8, POW_PERIOD = 1.3;
 
@@ -169,33 +215,49 @@ const ANG_MIN = 15, ANG_MAX = 75, ANG_PERIOD = 1.8, POW_PERIOD = 1.3;
 function rng(seed) { let s = seed >>> 0 || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; }; }
 // The things along the way, made 40 m at a time, the same for the same seed and luck.
 const CHUNK = 40, FIRST = 26;
-const SIZE = { tramp: 2.6, jousi: 2.2, muta: 4, heina: 1.6, pallo: 0.9, raketti: 0.8, kolikko: 0.45 };
+const SIZE = { tramp: 2.6, jousi: 2.2, muta: 4, heina: 1.6, pallo: 0.9, raketti: 0.8, kolikko: 0.45, tykki: 1.4, lintu: 0.8, puhallin: 1.8, lammikko: 4 };
+// ---- Areas (v2): the further the ball gets, the newer the place and its things ----
+// `at` is metres from the cannon; `w` scales each kind's share there.
+const AREAS = [
+  { id: 'niitty', name: 'Niitty', ic: '🌼', at: 0, sky: ['#5ab4f0', '#bfe6ff', '#e8f6ff'], sun: '#fff6c9', ground: '#5bb04a', edge: '#4a9a3c', far: '#9fd38a',
+    w: { tramp: 1, jousi: 1, pallo: 1, raketti: 1, kolikot: 1, muta: 1, heina: 1, tykki: 0.35, lintu: 0.3 } },
+  { id: 'ranta', name: 'Ranta', ic: '🏖️', at: 250, sky: ['#3fa7e6', '#a9e1ff', '#fff3d6'], sun: '#fffbe0', ground: '#f0d58c', edge: '#d9b864', far: '#4fb3d9',
+    w: { tramp: 0.8, jousi: 0.8, pallo: 1, raketti: 1, kolikot: 1, lintu: 2.2, lammikko: 1.3, heina: 0.4, tykki: 0.4 } },
+  { id: 'kaupunki', name: 'Kaupunki', ic: '🏙️', at: 600, sky: ['#7b9acc', '#c9d6ea', '#f3e6d8'], sun: '#ffe9b0', ground: '#8d99ae', edge: '#6c7689', far: '#5c677d',
+    w: { tramp: 0.9, jousi: 1, pallo: 0.6, raketti: 1.2, kolikot: 1.2, puhallin: 1.8, tykki: 0.9, muta: 0.6, heina: 1 } },
+  { id: 'pilvet', name: 'Pilvet', ic: '☁️', at: 1200, sky: ['#3d2c8d', '#916bbf', '#f7c6d9'], sun: '#ffd6e8', ground: '#f4f1ff', edge: '#d6cff2', far: '#c9bdf0',
+    w: { tramp: 1, jousi: 0.7, pallo: 1.6, raketti: 1, kolikot: 1.6, puhallin: 1.2, lintu: 1.2, muta: 0.8, heina: 1 } },
+];
+function areaAt(xm) { const d = xm - MUZZLE.x; let i = 0; while (i + 1 < AREAS.length && d >= AREAS[i + 1].at) i++; return i; }
+const SLOWERS = ['muta', 'heina', 'lammikko'], AIR = ['pallo', 'raketti', 'lintu'], HELD = ['pallo', 'raketti', 'lintu'];
 function makeChunk(seed, k) {
   const r = rng(seed * 7919 + k * 104729 + 13), out = [], at0 = FIRST + k * CHUNK;
-  const far = at0 / 400, luck = runLuck;
+  const far = at0 / 400, luck = runLuck, aw = AREAS[areaAt(at0)].w, wt = (nm, v) => v * (aw[nm] || 0);
   const kinds = [
-    ['tramp', 3 * (1 + 0.15 * luck)], ['jousi', 2 * (1 + 0.15 * luck)], ['pallo', 1.5 * (1 + 0.1 * luck)],
-    ['raketti', 0.7 + 0.5 * Math.min(1, far)], ['kolikot', 2],
-    // Further on there is more mud and hay, so a run always ends.
-    ['muta', Math.max(0.3, 1.5 - 0.25 * luck) + 0.7 * Math.min(3, far)], ['heina', Math.max(0.25, 1.1 - 0.17 * luck) + 0.5 * Math.min(3, far)],
-  ];
+    ['tramp', wt('tramp', 3 * (1 + 0.15 * luck))], ['jousi', wt('jousi', 2 * (1 + 0.15 * luck))], ['pallo', wt('pallo', 1.5 * (1 + 0.1 * luck))],
+    ['raketti', wt('raketti', 0.7 + 0.5 * Math.min(1, far))], ['kolikot', wt('kolikot', 2)],
+    ['tykki', wt('tykki', 1 + 0.1 * luck)], ['lintu', wt('lintu', 1 + 0.1 * luck)], ['puhallin', wt('puhallin', 1 + 0.1 * luck)],
+    // Further on there are more slowers, so a run always ends.
+    ['muta', wt('muta', Math.max(0.3, 1.5 - 0.25 * luck) + 0.7 * Math.min(3, far))], ['heina', wt('heina', Math.max(0.25, 1.1 - 0.17 * luck) + 0.5 * Math.min(3, far))],
+    ['lammikko', wt('lammikko', Math.max(0.3, 1.5 - 0.25 * luck) + 0.7 * Math.min(3, far))],
+  ].filter(k => k[1] > 0);
   const sum = kinds.reduce((s, k) => s + k[1], 0);
   const n = 2 + (r() < 0.55 ? 1 : 0);
   let px = at0 + 2 + r() * 6, helped = false;
   for (let i = 0; i < n; i++) {
     let pick = r() * sum, kind = kinds[0][0];
     for (const [nm, w] of kinds) { if ((pick -= w) < 0) { kind = nm; break; } }
-    if (kind !== 'muta' && kind !== 'heina' && kind !== 'kolikot') helped = true;
+    if (!SLOWERS.includes(kind) && kind !== 'kolikot') helped = true;
     const id = k * 10 + i;
     if (kind === 'kolikot') {
       const h = 3 + r() * 6;
       for (let j = 0; j < 5; j++) out.push({ id: id * 10 + j, kind: 'kolikko', x: px + j * 1.4, y: h + Math.sin(j / 4 * Math.PI) * 1.5, w: SIZE.kolikko });
       px += 7;
-    } else if (kind === 'pallo' || kind === 'raketti') {
-      out.push({ id: id * 10, kind, x: px, y: kind === 'pallo' ? 3 + r() * 8 : 1.5 + r() * 6, w: SIZE[kind] });
+    } else if (AIR.includes(kind)) {
+      out.push({ id: id * 10, kind, x: px, y: kind === 'pallo' ? 3 + r() * 8 : kind === 'lintu' ? 3 + r() * 7 : 1.5 + r() * 6, w: SIZE[kind] });
       px += 2;
     } else {
-      const w = kind === 'muta' ? 3 + r() * 2.5 : SIZE[kind];
+      const w = kind === 'muta' || kind === 'lammikko' ? 3 + r() * 2.5 : SIZE[kind];
       out.push({ id: id * 10, kind, x: px, y: 0, w });
       px += w;
     }
@@ -206,7 +268,7 @@ function makeChunk(seed, k) {
   // or else the first row of coins, becomes a trampoline or a spring board.
   if (!helped && out.length) {
     const kind = r() < 0.6 ? 'tramp' : 'jousi';
-    let at = out.findIndex(t => t.kind === 'muta' || t.kind === 'heina');
+    let at = out.findIndex(t => SLOWERS.includes(t.kind));
     if (at >= 0) Object.assign(out[at], { kind, w: SIZE[kind] });
     else { const first = out[0]; out.splice(0, 5, { id: first.id, kind, x: first.x, y: 0, w: SIZE[kind] }); }
   }
@@ -219,6 +281,9 @@ let clock = 0, flyT = 0, aimT = 0, powT = 0, angle = 45, power = 0;
 let B = null;          // the ball: x, y, vx, vy, rolling, spin
 let seed = 1, runLuck = 0, chunks = {}, used = {}, kicks = 0, picked = 0, holding = null, doneT = 0;
 let camX = -3, scale = 0, lastSaveT = 0, endInfo = null;
+let runSt = null;      // this launch's counts for the goals: bounces, tramps, birds, cannons, fans, kicksUsed, area
+let curArea = 0, areaT = 0;
+function freshStats() { return { bounces: 0, tramps: 0, birds: 0, cannons: 0, fans: [], kicksUsed: 0, area: 0 }; }
 let fx = [];           // little puffs and sparkles, only for the eye
 
 function angleAt(t) { return ANG_MIN + (ANG_MAX - ANG_MIN) * (0.5 - 0.5 * Math.cos(2 * Math.PI * t / ANG_PERIOD)); }
@@ -249,7 +314,7 @@ function startLaunch() {
   chunks = {}; used = {}; picked = 0; kicks = kickCount(); holding = null;
   B = { x: MUZZLE.x, y: MUZZLE.y, vx: 0, vy: 0, rolling: false, spin: 0 };
   clock = 0; flyT = 0; lastSaveT = 0; aimT = 0; powT = 0; angle = angleAt(0); power = 0; doneT = 0; fx = [];
-  camX = -3; scale = 0; endInfo = null;
+  camX = -3; scale = 0; endInfo = null; runSt = freshStats(); setArea(0, false);
   setPhase('aim');
   sound('click');
 }
@@ -289,6 +354,7 @@ function fire() {
 function kick() {
   if (kicks <= 0 || !B) return false;
   kicks--;
+  if (runSt) runSt.kicksUsed++;
   holding = null;
   B.rolling = false;
   B.vy = Math.max(B.vy, 0) + 11;
@@ -311,9 +377,12 @@ function step(dt) {
     let left = dt;
     while (left > 1e-9 && phase === 'fly') { const h = Math.min(SUB, left); sub(h); left -= h; }
     if (phase === 'fly' && clock - lastSaveT > 0.5) { lastSaveT = clock; saveFlight(); }
+    const a = areaAt(B.x);
+    if (a > curArea) { setArea(a, true); sound('area'); }
     kickHint();
   }
   if (phase === 'done') { doneT += dt; if (doneT >= 0.9) finish(); }
+  if (areaT > 0) { areaT -= dt; if (areaT <= 0) document.getElementById('area').classList.add('off'); }
   for (const f of fx) { f.t += dt; f.x += f.vx * dt; f.y += f.vy * dt; f.vy -= 6 * dt; }
   fx = fx.filter(f => f.t < f.life);
 }
@@ -322,15 +391,24 @@ function sub(h) {
   if (holding) {
     holding.t -= h;
     if (holding.kind === 'pallo') { b.vy += (5.5 - b.vy) * Math.min(1, 4 * h); }
+    else if (holding.kind === 'lintu') { b.vx += (Math.max(b.vx, 22) - b.vx) * Math.min(1, 3 * h); b.vy += (1.2 - b.vy) * Math.min(1, 3 * h); }
     else { b.vx = Math.max(b.vx, Math.min(VCAP, b.vx + 30 * h)); b.vy += (2.5 - b.vy) * Math.min(1, 3 * h); }
     if (holding.t <= 0) {
       if (holding.kind === 'pallo') { b.vy += 4; puff(b.x, b.y + 1.2, 8, '#ff5d8f'); sound('pop'); }
+      if (holding.kind === 'lintu') { puff(b.x, b.y + 1, 6, '#ffffff'); }
       holding = null;
     }
   } else if (!b.rolling) {
     const sp = Math.hypot(b.vx, b.vy);
     b.vx -= DRAG * sp * b.vx * h; b.vy -= DRAG * sp * b.vy * h;
-    b.vy -= G * h;
+    b.vy -= grav(b.vy) * h;
+  }
+  // A fan blows the ball up while it is over it, and always a little forward, so it never hovers.
+  const fan = !holding && b.y < 10 ? groundAt(b.x, 'puhallin') : null;
+  if (fan) {
+    if (b.rolling) { b.rolling = false; b.y = R + 0.01; }
+    b.vy = Math.min(16, b.vy + 46 * h); b.vx = Math.max(b.vx, 5);
+    if (runSt && !runSt.fans.includes(fan.id)) { runSt.fans.push(fan.id); sound('fan'); }
   }
   b.x += b.vx * h; b.y += b.vy * h;
   b.spin += b.vx * h / R;
@@ -339,8 +417,8 @@ function sub(h) {
   if (b.rolling && (groundAt(b.x, 'tramp') || groundAt(b.x, 'jousi'))) {
     b.rolling = false; b.vy = 0; hitGround();
   } else if (b.rolling) {
-    const mud = groundAt(b.x, 'muta');
-    b.vx -= (mud ? 14 : roll()) * h;
+    const mud = groundAt(b.x, 'muta'), wet = groundAt(b.x, 'lammikko');
+    b.vx -= (wet ? 24 / tough() : mud ? 14 / tough() : roll()) * h;
     b.y = R; b.vy = 0;
     if (b.vx <= 0.35) { b.vx = 0; stop(); }
   } else if (b.y <= R && b.vy < 0) {
@@ -355,7 +433,8 @@ function groundAt(xm, kind) {
 }
 function hitGround() {
   const b = B, fall = -b.vy;
-  const tr = groundAt(b.x, 'tramp'), js = groundAt(b.x, 'jousi'), mud = groundAt(b.x, 'muta');
+  const tr = groundAt(b.x, 'tramp'), js = groundAt(b.x, 'jousi'), mud = groundAt(b.x, 'muta'), wet = groundAt(b.x, 'lammikko');
+  if (runSt) { runSt.bounces++; if (tr) runSt.tramps++; }
   if (tr) {
     b.vy = Math.max(fall * 0.9, 14 + 0.8 * lv.kumi); b.vx = Math.max(b.vx, 8);
     tr.bent = 0.35; sound('tramp'); return;
@@ -364,8 +443,13 @@ function hitGround() {
     b.vx = Math.max(b.vx, Math.min(VCAP, b.vx + 11)); b.vy = Math.max(fall * 0.6, 8);
     js.bent = 0.35; puff(b.x, 0.3, 8, '#ffe066'); sound('spring'); return;
   }
-  if (mud) {
-    b.vx *= 0.4; b.vy = fall * 0.25;
+  if (wet) {
+    // A flat, fast hit skips on the water like a stone; anything else splashes and stops short.
+    if (b.vx > 8 && b.vx > 2.2 * fall) { b.vy = Math.max(fall * 0.7, 4.5); b.vx *= 0.93; puff(b.x, 0.2, 8, '#bde0fe'); sound('skip'); return; }
+    b.vx *= Math.min(0.75, 0.3 * tough()); b.vy = fall * 0.15;
+    puff(b.x, 0.3, 14, '#8ecae6'); sound('splash');
+  } else if (mud) {
+    b.vx *= Math.min(0.75, 0.4 * tough()); b.vy = fall * 0.25;
     puff(b.x, 0.2, 10, '#7a5230'); sound('mud');
   } else {
     b.vy = fall * bounce(); b.vx *= skid();
@@ -378,24 +462,34 @@ function touchThings() {
   const b = B;
   for (const t of thingsNear(b.x)) {
     if (used[t.id]) continue;
-    if (t.kind === 'kolikko' || t.kind === 'pallo' || t.kind === 'raketti') {
-      if (Math.hypot(b.x - t.x, b.y - t.y) < R + t.w) {
+    if (t.kind === 'kolikko' || HELD.includes(t.kind)) {
+      if (Math.hypot(b.x - t.x, b.y - t.y) < R + t.w + (t.kind === 'kolikko' ? grab() : 0)) {
         if (t.kind !== 'kolikko' && holding) continue; // stays for a later pass, not wasted
         used[t.id] = true;
         if (t.kind === 'kolikko') { picked++; sparkle(t.x, t.y); sound('coin'); hudKey = ''; }
         else {
-          holding = { kind: t.kind, t: t.kind === 'pallo' ? 1.6 : 1.3 };
+          holding = { kind: t.kind, t: t.kind === 'pallo' ? 1.6 : t.kind === 'lintu' ? 1.6 : 1.3 };
           b.rolling = false;
           if (t.kind === 'pallo') b.vy = Math.max(b.vy, 0);
-          sound(t.kind === 'pallo' ? 'balloon' : 'rocket');
+          if (t.kind === 'lintu' && runSt) runSt.birds++;
+          sound(t.kind === 'pallo' ? 'balloon' : t.kind === 'lintu' ? 'bird' : 'rocket');
         }
       }
     } else if (t.kind === 'heina') {
       if (b.x + R > t.x && b.x - R < t.x + t.w && b.y - R < 1.3) {
         used[t.id] = true;
-        b.vx *= 0.45; b.vy = Math.max(b.vy, 4); b.rolling = false;
+        b.vx *= Math.min(0.75, 0.45 * tough()); b.vy = Math.max(b.vy, 4); b.rolling = false;
         if (b.y < R + 0.01) b.y = R + 0.01;
         puff(t.x + t.w / 2, 0.8, 14, '#e9c46a'); sound('hay');
+      }
+    } else if (t.kind === 'tykki') {
+      // Another cannon on the ground: the ball drops into it and is fired again.
+      if (!holding && b.x + R > t.x && b.x - R < t.x + t.w && b.y - R < 1.6) {
+        used[t.id] = true;
+        const v = Math.min(VCAP, Math.max(28, Math.hypot(b.vx, b.vy) * 1.05)), a = 42 * Math.PI / 180;
+        b.x = t.x + t.w; b.y = Math.max(b.y, 1.7); b.vx = v * Math.cos(a); b.vy = v * Math.sin(a); b.rolling = false;
+        if (runSt) runSt.cannons++;
+        puff(b.x, b.y, 12, '#fff'); sound('fire', 0.6);
       }
     }
   }
@@ -416,14 +510,54 @@ function stop() {
   doneT = 0;
 }
 function dist() { return B ? Math.max(0, Math.floor(B.x - MUZZLE.x)) : 0; }
+function setArea(a, show) {
+  curArea = a; sceneDrawn = false;
+  if (runSt) runSt.area = Math.max(runSt.area, a);
+  const el = document.getElementById('area');
+  if (show) { el.textContent = AREAS[a].ic + ' ' + AREAS[a].name; el.classList.remove('off'); areaT = 2.2; }
+  else { el.classList.add('off'); areaT = 0; }
+}
+
+// ---- Goals (v2): three at a time, in this order; each pays once ----
+const GOALS = [
+  { id: 'm50', text: 'Lennä 50 m', pay: 30, ok: st => st.d >= 50 },
+  { id: 'pomput8', text: 'Pomppaa 8 kertaa samalla laukaisulla', pay: 40, ok: st => st.bounces >= 8 },
+  { id: 'kolikot5', text: 'Kerää 5 kolikkoa matkalta', pay: 40, ok: st => st.picked >= 5 },
+  { id: 'tramp2', text: 'Pomppaa kahdella trampoliinilla samalla laukaisulla', pay: 50, ok: st => st.tramps >= 2 },
+  { id: 'm150', text: 'Lennä 150 m', pay: 60, ok: st => st.d >= 150 },
+  { id: 'tykki', text: 'Ammu itsesi lisätykillä', pay: 80, ok: st => st.cannons >= 1 },
+  { id: 'ranta', text: 'Pääse rannalle (250 m)', pay: 80, ok: st => st.area >= 1 },
+  { id: 'lintu', text: 'Lennä linnun kyydissä', pay: 80, ok: st => st.birds >= 1 },
+  { id: 'eipotkuja', text: 'Lennä 100 m ilman potkuja', pay: 100, ok: st => st.d >= 100 && st.kicksUsed === 0 },
+  { id: 'kolikot15', text: 'Kerää 15 kolikkoa samalla laukaisulla', pay: 120, ok: st => st.picked >= 15 },
+  { id: 'm400', text: 'Lennä 400 m', pay: 150, ok: st => st.d >= 400 },
+  { id: 'kaupunki', text: 'Pääse kaupunkiin (600 m)', pay: 200, ok: st => st.area >= 2 },
+  { id: 'pomput20', text: 'Pomppaa 20 kertaa samalla laukaisulla', pay: 200, ok: st => st.bounces >= 20 },
+  { id: 'puhallin3', text: 'Nouse kolmella puhaltimella samalla laukaisulla', pay: 200, ok: st => st.fans >= 3 },
+  { id: 'm800', text: 'Lennä 800 m', pay: 300, ok: st => st.d >= 800 },
+  { id: 'pilvet', text: 'Pääse pilviin (1200 m)', pay: 500, ok: st => st.area >= 3 },
+  { id: 'm1500', text: 'Lennä 1500 m', pay: 800, ok: st => st.d >= 1500 },
+];
+let goalsDone = (function () { const s = load('tehtavat', []); return Array.isArray(s) ? GOALS.map(g => g.id).filter(id => s.includes(id)) : []; })();
+function activeGoals() { return GOALS.filter(g => !goalsDone.includes(g.id)).slice(0, 3); }
+// Only the three shown count, so a goal is always one the player could see.
+function checkGoals(st) {
+  const hit = activeGoals().filter(g => g.ok(st));
+  for (const g of hit) goalsDone.push(g.id);
+  if (hit.length) save('tehtavat', goalsDone);
+  return hit;
+}
 function finish() {
-  const d = dist(), earned = Math.floor(d / 2) + picked * 5;
+  const d = dist(), st = runSt || freshStats();
+  const hit = checkGoals({ d, picked, bounces: st.bounces, tramps: st.tramps, birds: st.birds, cannons: st.cannons, fans: st.fans.length, kicksUsed: st.kicksUsed, area: Math.max(st.area, areaAt(B.x)) });
+  const goalPay = hit.reduce((s, g) => s + g.pay, 0);
+  const earned = Math.floor(d / 2) + picked * 5 + goalPay;
   const record = d > best;
   coins += earned; total += d;
   if (record) best = d;
   save('kolikot', coins); save('yhteensa', total); save('ennatys', best);
-  drop('lento1');
-  endInfo = { d, earned, record, picked };
+  drop('lento2');
+  endInfo = { d, earned, record, picked, goals: hit.map(g => g.id) };
   if (d > 0 && window.AiPelitScores) AiPelitScores.submit(d);
   sound(record ? 'record' : 'end');
   setPhase('menu');
@@ -432,16 +566,21 @@ function finish() {
 // ---- An unfinished flight comes back after a reload ----
 function saveFlight() {
   if (!B || phase !== 'fly') return;
-  save('lento1', { seed, b: B, kicks, picked, used: Object.keys(used).map(Number), holding, luck: runLuck });
+  // v2's flight has more in it than v1's, so it has its own key (rule 10).
+  save('lento2', { seed, b: B, kicks, picked, used: Object.keys(used).map(Number), holding, luck: runLuck, st: runSt, hahmo });
 }
 function resumeFlight() {
-  const s = load('lento1', null);
+  const s = load('lento2', null);
   if (!s || !s.b || typeof s.b.x !== 'number') return false;
   seed = s.seed | 0; chunks = {}; used = {};
   runLuck = Math.min(MAXLV, int0(s.luck));   // the same things as before the reload
   for (const id of s.used || []) used[id] = true;
   B = Object.assign({ rolling: false, spin: 0 }, s.b);
   kicks = int0(s.kicks); picked = int0(s.picked); holding = s.holding || null;
+  runSt = Object.assign(freshStats(), s.st || {});
+  if (!Array.isArray(runSt.fans)) runSt.fans = [];
+  if (owned.includes(s.hahmo)) hahmo = s.hahmo;
+  setArea(areaAt(B.x), false);
   clock = 0; flyT = 9; lastSaveT = 0; fx = []; scale = 0; endInfo = null;
   setPhase('fly');
   return true;
@@ -452,15 +591,32 @@ function showMenu() {
   document.getElementById('result').textContent = endInfo ? endInfo.d + ' m' : '';
   document.getElementById('earned').textContent = endInfo ? '+' + endInfo.earned + ' 🪙' + (endInfo.picked ? ' (' + endInfo.picked + ' kolikkoa matkalta)' : '') : '';
   document.getElementById('record').textContent = endInfo && endInfo.record && endInfo.d > 0 ? 'Uusi ennätys!' : '';
+  const dg = endInfo ? GOALS.filter(g => endInfo.goals.includes(g.id)) : [];
+  document.getElementById('doneGoals').textContent = dg.map(g => '✅ ' + g.text + ' +' + g.pay + ' 🪙').join('\n');
   document.getElementById('stats').innerHTML = 'Ennätys ' + best + ' m · 🪙 ' + coins + '<br>Laukaisuja ' + launches + ' · yhteensä ' + total + ' m';
+  const ul = document.getElementById('goals'), act = activeGoals();
+  ul.innerHTML = '';
+  for (const g of act) {
+    const li = document.createElement('li');
+    li.dataset.goal = g.id;
+    li.innerHTML = '<span></span><b></b>';
+    li.querySelector('span').textContent = '🎯 ' + g.text;
+    li.querySelector('b').textContent = '+' + g.pay + ' 🪙';
+    ul.appendChild(li);
+  }
+  document.getElementById('goalsHead').textContent = act.length ? 'Tehtävät (' + goalsDone.length + '/' + GOALS.length + ')' : '🏆 Kaikki tehtävät tehty!';
   document.getElementById('go').textContent = endInfo ? 'Uudestaan!' : 'Laukaise!';
-  const affordable = UPG.some(u => price(u.id) !== null && coins >= price(u.id));
+  const affordable = UPG.some(u => price(u.id) !== null && coins >= price(u.id)) || HAHMOT.some(h => !owned.includes(h.id) && coins >= h.price);
   document.getElementById('toShop').textContent = '🛒 Kauppa' + (affordable ? ' ●' : '');
 }
+let shopTab = 'up';
 function showShop() {
   document.getElementById('wallet').textContent = '🪙 ' + coins;
+  document.getElementById('tabUp').classList.toggle('on', shopTab === 'up');
+  document.getElementById('tabChar').classList.toggle('on', shopTab === 'char');
   const list = document.getElementById('shopList');
   list.innerHTML = '';
+  if (shopTab === 'char') { showHahmot(list); return; }
   for (const u of UPG) {
     const p = price(u.id), row = document.createElement('div');
     row.className = 'up';
@@ -477,6 +633,26 @@ function showShop() {
     list.appendChild(row);
   }
 }
+function showHahmot(list) {
+  for (const h of HAHMOT) {
+    const has = owned.includes(h.id), row = document.createElement('div');
+    row.className = 'up' + (hahmo === h.id ? ' on' : '');
+    row.innerHTML = '<div class="ic"></div><div class="tx"><b></b><p></p></div><button></button>';
+    row.querySelector('.ic').textContent = h.ic;
+    row.querySelector('b').textContent = h.name;
+    row.querySelector('p').textContent = h.text;
+    const btn = row.querySelector('button');
+    btn.dataset.hahmo = h.id;
+    btn.textContent = hahmo === h.id ? 'Valittu' : has ? 'Valitse' : h.price + ' 🪙';
+    btn.disabled = hahmo === h.id || (!has && coins < h.price);
+    btn.addEventListener('click', () => {
+      if (has ? pickHahmo(h.id) : buyHahmo(h.id)) { sound(has ? 'click' : 'buy'); showShop(); }
+    });
+    list.appendChild(row);
+  }
+}
+document.getElementById('tabUp').addEventListener('click', () => { shopTab = 'up'; sound('click'); showShop(); });
+document.getElementById('tabChar').addEventListener('click', () => { shopTab = 'char'; sound('click'); showShop(); });
 document.getElementById('go').addEventListener('click', startLaunch);
 document.getElementById('shopGo').addEventListener('click', startLaunch);
 document.getElementById('toShop').addEventListener('click', () => { unlock(); sound('click'); setPhase('shop'); });
@@ -515,10 +691,14 @@ const sx = m => (m - camX) * scale, sy = m => groundY() - m * scale;
 function drawScene() {
   // The sky never moves, so it is drawn once on the canvas under the game's (Skuutti v5, #414).
   bg.setTransform(DPR, 0, 0, DPR, 0, 0);
-  const gr = bg.createLinearGradient(0, 0, 0, H);
-  gr.addColorStop(0, '#5ab4f0'); gr.addColorStop(0.75, '#bfe6ff'); gr.addColorStop(1, '#e8f6ff');
+  const A = AREAS[curArea], gr = bg.createLinearGradient(0, 0, 0, H);
+  gr.addColorStop(0, A.sky[0]); gr.addColorStop(0.75, A.sky[1]); gr.addColorStop(1, A.sky[2]);
   bg.fillStyle = gr; bg.fillRect(0, 0, W, H);
-  bg.fillStyle = '#fff6c9'; bg.beginPath(); bg.arc(W * 0.82, H * 0.12, 26, 0, 7); bg.fill();
+  if (A.id === 'pilvet') {   // stars high up
+    bg.fillStyle = 'rgba(255,255,255,.8)';
+    for (let i = 0; i < 40; i++) bg.fillRect((i * 97) % W, (i * 53) % (H * 0.45), 2, 2);
+  }
+  bg.fillStyle = A.sun; bg.beginPath(); bg.arc(W * 0.82, H * 0.12, 26, 0, 7); bg.fill();
   sceneDrawn = true;
 }
 function draw() {
@@ -529,11 +709,25 @@ function draw() {
   if (phase === 'menu' || phase === 'shop') { if (!B) { camX = -2.2; scale = baseScale(); } }
   const gy = groundY();
   // Far hills and clouds move slower than the ground.
-  const s0 = baseScale();
-  x.fillStyle = '#9fd38a';
+  const s0 = baseScale(), A = AREAS[curArea];
+  x.fillStyle = A.far;
   for (let i = -1; i < 6; i++) {
     const hx = ((i * 260 - camX * s0 * 0.25) % (260 * 6) + 260 * 6) % (260 * 6) - 260;
-    x.beginPath(); x.ellipse(hx, gy, 170, 70 + (i % 3) * 20, 0, Math.PI, 0); x.fill();
+    if (A.id === 'ranta') {        // the sea, with a wave on top
+      x.fillRect(hx - 130, gy - 40, 262, 40);
+      x.beginPath(); x.ellipse(hx, gy - 40, 130, 9, 0, Math.PI, 0); x.fill();
+    } else if (A.id === 'kaupunki') {   // houses with windows
+      for (let j = 0; j < 3; j++) {
+        const bw = 60 + ((i + j + 3) % 3) * 14, bh = 80 + ((i * 3 + j * 5 + 12) % 4) * 32, bx = hx - 120 + j * 86;
+        x.fillStyle = A.far; x.fillRect(bx, gy - bh, bw, bh);
+        x.fillStyle = 'rgba(255,236,170,.55)';
+        for (let wy = gy - bh + 12; wy < gy - 16; wy += 22) for (let wx = bx + 9; wx < bx + bw - 12; wx += 18) x.fillRect(wx, wy, 8, 10);
+      }
+    } else if (A.id === 'pilvet') {     // big soft clouds
+      x.beginPath(); x.arc(hx - 50, gy, 60, Math.PI, 0); x.arc(hx + 30, gy, 85, Math.PI, 0); x.arc(hx + 110, gy, 50, Math.PI, 0); x.fill();
+    } else {
+      x.beginPath(); x.ellipse(hx, gy, 170, 70 + (i % 3) * 20, 0, Math.PI, 0); x.fill();
+    }
   }
   x.fillStyle = 'rgba(255,255,255,.85)';
   for (let i = 0; i < 5; i++) {
@@ -541,8 +735,18 @@ function draw() {
     x.beginPath(); x.arc(cx, cy, 18, 0, 7); x.arc(cx + 20, cy - 8, 22, 0, 7); x.arc(cx + 44, cy, 16, 0, 7); x.fill();
   }
   // The ground and the metre marks.
-  x.fillStyle = '#5bb04a'; x.fillRect(0, gy, W, H - gy);
-  x.fillStyle = '#4a9a3c'; x.fillRect(0, gy, W, 6);
+  x.fillStyle = A.ground; x.fillRect(0, gy, W, H - gy);
+  x.fillStyle = A.edge; x.fillRect(0, gy, W, 6);
+  // Where the next area starts: a signpost on the ground.
+  const nx = AREAS[curArea + 1];
+  if (nx && B) {
+    const px = sx(nx.at + MUZZLE.x);
+    if (px > -40 && px < W + 40) {
+      x.fillStyle = '#6b4f2a'; x.fillRect(px - 2, gy - 40, 4, 40);
+      x.fillStyle = '#fff'; x.fillRect(px - 38, gy - 58, 76, 22);
+      x.fillStyle = '#24324a'; x.font = '800 12px system-ui,sans-serif'; x.textAlign = 'center'; x.fillText(nx.name + ' →', px, gy - 43);
+    }
+  }
   const step10 = scale < 6 ? 50 : 10;
   const m0 = Math.floor(camX / step10) * step10, m1 = camX + W / scale;
   x.font = '700 12px system-ui,sans-serif'; x.textAlign = 'center';
@@ -582,7 +786,7 @@ function draw() {
 function drawThing(t) {
   const px = sx(t.x), gy = groundY(), s = scale;
   if (px > W + 60 || sx(t.x + t.w) < -60) return;
-  if (used[t.id] && (t.kind === 'kolikko' || t.kind === 'pallo' || t.kind === 'raketti')) return;
+  if (used[t.id] && (t.kind === 'kolikko' || HELD.includes(t.kind))) return;
   const bent = t.bent || 0;
   if (t.kind === 'tramp') {
     const w = t.w * s, h = Math.max(8, 0.6 * s);
@@ -616,7 +820,37 @@ function drawThing(t) {
     x.fillStyle = 'rgba(255,255,255,.5)'; x.beginPath(); x.arc(px - r * 0.3, py - r * 0.35, r * 0.22, 0, 7); x.fill();
   } else if (t.kind === 'raketti') {
     drawRocket(px, sy(t.y), Math.max(10, t.w * s * 1.4), false);
+  } else if (t.kind === 'lintu') {
+    drawBird(px, sy(t.y), Math.max(10, t.w * s * 1.3));
+  } else if (t.kind === 'tykki') {
+    const w = t.w * s, h = Math.max(8, 0.9 * s);
+    x.save(); x.translate(px + w * 0.35, gy - h * 0.7); x.rotate(-0.73);
+    x.fillStyle = used[t.id] ? '#6c757d' : '#2b2d42'; x.fillRect(-h * 0.3, -h * 0.45, w * 0.95, h * 0.9);
+    x.fillStyle = '#ef476f'; x.fillRect(w * 0.6, -h * 0.5, h * 0.3, h);
+    x.restore();
+    x.fillStyle = '#8d5524'; x.beginPath(); x.arc(px + w * 0.35, gy - h * 0.45, h * 0.5, 0, 7); x.fill();
+  } else if (t.kind === 'puhallin') {
+    const w = t.w * s, h = Math.max(6, 0.45 * s);
+    x.fillStyle = '#495057'; x.fillRect(px, gy - h, w, h);
+    x.strokeStyle = '#adb5bd'; x.lineWidth = 2;
+    for (let i = 1; i < 4; i++) { x.beginPath(); x.moveTo(px + w * i / 4, gy - h); x.lineTo(px + w * i / 4, gy); x.stroke(); }
+    // The air going up, moving with the clock.
+    x.strokeStyle = 'rgba(255,255,255,.55)'; x.lineWidth = 2;
+    for (let i = 0; i < 3; i++) {
+      const ax = px + w * (0.2 + 0.3 * i), top = 8 * s, off = ((clock * 2.5 + i * 0.37) % 1) * top;
+      x.beginPath(); x.moveTo(ax, gy - h - off); x.lineTo(ax, gy - h - off - Math.max(10, 1.2 * s)); x.stroke();
+    }
+  } else if (t.kind === 'lammikko') {
+    x.fillStyle = '#4ea8de'; x.beginPath(); x.ellipse(px + t.w * s / 2, gy + 3, t.w * s / 2, Math.max(5, 0.25 * s), 0, 0, 7); x.fill();
+    x.fillStyle = 'rgba(255,255,255,.55)'; x.fillRect(px + t.w * s * 0.25, gy, Math.max(4, t.w * s * 0.2), 2);
   }
+}
+function drawBird(px, py, L) {
+  const flap = Math.sin(clock * 12 + px * 0.05) * 0.5;
+  x.fillStyle = '#f8f9fa'; x.beginPath(); x.ellipse(px, py, L * 0.55, L * 0.3, 0, 0, 7); x.fill();
+  x.fillStyle = '#ced4da'; x.beginPath(); x.moveTo(px - L * 0.2, py); x.lineTo(px + L * 0.1, py - L * (0.5 + flap)); x.lineTo(px + L * 0.2, py); x.fill();
+  x.fillStyle = '#ffb703'; x.beginPath(); x.moveTo(px + L * 0.5, py - L * 0.05); x.lineTo(px + L * 0.8, py + L * 0.02); x.lineTo(px + L * 0.5, py + L * 0.1); x.fill();
+  x.fillStyle = '#1b1b1b'; x.beginPath(); x.arc(px + L * 0.35, py - L * 0.08, Math.max(1.2, L * 0.05), 0, 7); x.fill();
 }
 function drawRocket(px, py, L, burning) {
   x.save(); x.translate(px, py);
@@ -666,11 +900,31 @@ function drawBall() {
     x.fillStyle = '#ff5d8f'; x.beginPath(); x.ellipse(px, py - r - br * 2.2, br * 0.85, br, 0, 0, 7); x.fill();
   }
   if (holding && holding.kind === 'raketti') drawRocket(px - r * 0.2, py + r * 0.9, Math.max(12, 1.2 * scale), true);
-  // The hamster inside the ball.
-  x.fillStyle = '#d98e4a'; x.beginPath(); x.arc(px, py + r * 0.12, r * 0.62, 0, 7); x.fill();
-  x.fillStyle = '#f6d3a8'; x.beginPath(); x.arc(px + r * 0.12, py + r * 0.28, r * 0.33, 0, 7); x.fill();
-  x.fillStyle = '#c2703a'; x.beginPath(); x.arc(px - r * 0.3, py - r * 0.4, r * 0.18, 0, 7); x.arc(px + r * 0.3, py - r * 0.42, r * 0.18, 0, 7); x.fill();
-  x.fillStyle = '#1b1b1b'; x.beginPath(); x.arc(px + r * 0.25, py - r * 0.05, Math.max(1.3, r * 0.08), 0, 7); x.fill();
+  if (holding && holding.kind === 'lintu') drawBird(px, py - r * 1.5, Math.max(14, 1.3 * scale));
+  drawAnimal(px, py, r, HAHMOT.find(h => h.id === hahmo) || HAHMOT[0]);
+  drawShell(px, py, r, b);
+}
+// The one in the ball (v2: the character the player picked).
+function drawAnimal(px, py, r, h) {
+  if (h.id === 'siili') {   // spikes behind
+    x.fillStyle = h.ear; x.beginPath();
+    for (let i = 0; i < 7; i++) { const a = Math.PI * (0.55 + i * 0.13); x.moveTo(px + Math.cos(a) * r * 0.5, py + r * 0.1 - Math.sin(a) * r * 0.5); x.lineTo(px + Math.cos(a + 0.06) * r * 0.86, py + r * 0.1 - Math.sin(a + 0.06) * r * 0.86); x.lineTo(px + Math.cos(a + 0.13) * r * 0.5, py + r * 0.1 - Math.sin(a + 0.13) * r * 0.5); }
+    x.fill();
+  }
+  x.fillStyle = h.body; x.beginPath(); x.arc(px, py + r * 0.12, r * 0.62, 0, 7); x.fill();
+  x.fillStyle = h.belly; x.beginPath(); x.arc(px + r * 0.12, py + r * 0.28, r * 0.33, 0, 7); x.fill();
+  x.fillStyle = h.ear;
+  if (h.id === 'pupu') {     // long ears
+    x.beginPath(); x.ellipse(px - r * 0.18, py - r * 0.6, r * 0.1, r * 0.3, -0.2, 0, 7); x.ellipse(px + r * 0.18, py - r * 0.62, r * 0.1, r * 0.3, 0.2, 0, 7); x.fill();
+  } else if (h.id === 'pingviini') {   // a beak
+    x.fillStyle = '#ffb703'; x.beginPath(); x.moveTo(px + r * 0.4, py - r * 0.02); x.lineTo(px + r * 0.62, py + r * 0.06); x.lineTo(px + r * 0.4, py + r * 0.14); x.fill();
+  } else if (h.id !== 'siili') {
+    x.beginPath(); x.arc(px - r * 0.3, py - r * 0.4, r * 0.18, 0, 7); x.arc(px + r * 0.3, py - r * 0.42, r * 0.18, 0, 7); x.fill();
+  }
+  x.fillStyle = h.id === 'pingviini' ? '#fff' : '#1b1b1b'; x.beginPath(); x.arc(px + r * 0.25, py - r * 0.05, Math.max(1.3, r * 0.08), 0, 7); x.fill();
+  if (h.id === 'pingviini') { x.fillStyle = '#1b1b1b'; x.beginPath(); x.arc(px + r * 0.27, py - r * 0.05, Math.max(0.8, r * 0.045), 0, 7); x.fill(); }
+}
+function drawShell(px, py, r, b) {
   // The clear ball around it, turning as it rolls.
   x.fillStyle = 'rgba(200,240,255,.28)'; x.beginPath(); x.arc(px, py, r, 0, 7); x.fill();
   x.strokeStyle = 'rgba(255,255,255,.9)'; x.lineWidth = Math.max(1.5, r * 0.1); x.beginPath(); x.arc(px, py, r, 0, 7); x.stroke();
@@ -700,7 +954,7 @@ function bendDecay(dt) { for (const k in chunks) for (const t of chunks[k]) if (
 
 // ---- Sound: recorded sounds from the shared library, quiet ----
 const S = window.AiPelitAanet;
-S && S.load(['rajahdys', 'tomahdys', 'jousi', 'boing', 'loiskis', 'pop', 'suhahdus', 'nousu', 'potku', 'valinta', 'naksu', 'onnistui', 'voitto', 'hiekka']);
+S && S.load(['rajahdys', 'tomahdys', 'jousi', 'boing', 'loiskis', 'pop', 'suhahdus', 'nousu', 'potku', 'valinta', 'naksu', 'onnistui', 'voitto', 'hiekka', 'lintu', 'tuuli', 'kupla', 'litsahdus', 'kello']);
 let ac = null;
 function unlock() { if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} } if (ac && ac.state === 'suspended') ac.resume(); }
 const play = (name, o) => !!(S && S.play(name, o));
@@ -720,6 +974,11 @@ function sound(k, q) {
   else if (k === 'buy') play('onnistui', { vol: 0.3 });
   else if (k === 'record') play('voitto', { vol: 0.7, delay: 0.1 });
   else if (k === 'end') play('onnistui', { vol: 0.25 });
+  else if (k === 'bird') play('lintu', { vol: 0.4 });
+  else if (k === 'fan') play('tuuli', { vol: 0.4 });
+  else if (k === 'skip') play('kupla', { vol: 0.5 });
+  else if (k === 'splash') play('litsahdus', { vol: 0.6 });
+  else if (k === 'area') play('kello', { vol: 0.35 });
 }
 
 // ---- Loop: fixed 1/60 s steps; the menus stand still and draw only when asked ----

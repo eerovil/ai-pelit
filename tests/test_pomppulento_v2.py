@@ -1,9 +1,12 @@
-"""Pomppulento v1 (#585): a hamster ball shot from a cannon bounces forward; things along the
+"""Pomppulento v1 to v2 (#585): a hamster ball shot from a cannon bounces forward; things along the
 way send it further or slow it, and coins buy upgrades between launches.
 
 What Eero chose (question box on #585): a 2D side view, a launch with two timed taps (the angle,
 then the power), coins and upgrades between launches, mostly helpers along the way and a few
-slowers. The approved spec added a few kicks in the air per launch."""
+slowers. The approved spec added a few kicks in the air per launch.
+
+v2 (Eero after v1 went live: "Tähän lisää kontenttia"; question box on #585, all four chosen):
+new things on the way, new areas by distance, goals and challenges, more upgrades and characters."""
 
 import math
 
@@ -116,6 +119,7 @@ def test_it_bounces_forward_and_each_bounce_is_lower_until_it_rolls_to_a_stop(si
 
 def test_a_launch_ends_with_coins_a_record_and_a_score_sent(site, context):
     page = open_game(site, context)
+    page.evaluate("goalsDone = GOALS.map(g => g.id)")   # no goal pay here (v2); the goals' test has it
     launch(page, 0.55, 0.65)
     page.evaluate(EMPTY)
     # A coin right on the ball's path, a fifth of a second ahead.
@@ -272,7 +276,7 @@ def test_a_fast_ball_never_jumps_over_a_thing_in_one_step(site, context):
 def test_every_stretch_has_a_helper_and_the_same_seed_gives_the_same_things(site, context):
     page = open_game(site, context)
     res = page.evaluate("""() => {
-      const helpers = ['tramp', 'jousi', 'pallo', 'raketti'];
+      const helpers = ['tramp', 'jousi', 'pallo', 'raketti', 'tykki', 'lintu', 'puhallin'];
       let bad = 0, same = true;
       for (let s = 1; s <= 50; s++) for (const luck of [0, 5]) {
         runLuck = luck;
@@ -301,7 +305,7 @@ SIM = """([level, smart, n]) => {
     while (phase === 'fly' && t < 900) {
       if (smart && kicks > 0 && !holding) {
         const slow = Math.hypot(B.vx, B.vy) < 9 && B.y < 2;
-        const mud = B.vy < 0 && B.y < 3 && groundAt(B.x + B.vx * 0.12, 'muta');
+        const mud = B.vy < 0 && B.y < 3 && (groundAt(B.x + B.vx * 0.12, 'muta') || groundAt(B.x + B.vx * 0.12, 'lammikko'));
         if (slow || mud) kick();
       }
       step(1 / 60); t += 1 / 60;
@@ -316,8 +320,10 @@ SIM = """([level, smart, n]) => {
 
 
 def test_every_launch_ends_and_skill_and_upgrades_both_take_it_further(site, context):
-    # Measured over 300 launches each (#585): no upgrades, lazy (random taps, no kicks) median about
-    # 44 m, good about 216 m; full upgrades, lazy about 550 m, good about 1700 m, longest about 4800 m.
+    # Measured over 120 launches each (v2, #585): no upgrades, lazy (random taps, no kicks) median
+    # about 43 m, good about 230 m; all seven upgrades, lazy about 460 m, good about 2000 m, longest
+    # about 4000 m (9000 m with the penguin before it was toned down). Measured again in the
+    # areas test below.
     page = open_game(site, context)
     med = {}
     for level in (0, 5):
@@ -336,7 +342,7 @@ def test_the_shop_sells_upgrades_dearer_each_level_and_keeps_them(site, context)
     page = open_game(site, context, saves={"kolikot": "150"})
     page.click("#toShop")
     assert page.locator("#shop").is_visible()
-    assert page.locator(".up").count() == 5
+    assert page.locator(".up").count() == 7
     btn = page.locator("button[data-up=ruuti]")
     assert btn.inner_text() == "40 🪙"
     v0 = page.evaluate("vmax()")
@@ -375,7 +381,7 @@ def test_a_reload_mid_flight_goes_on_where_it_was(site, context):
     assert now == was
     page.evaluate(RUN, 200)
     page.evaluate("step(1)")
-    assert page.evaluate(f"localStorage.getItem('{KEY}lento1')") is None
+    assert page.evaluate(f"localStorage.getItem('{KEY}lento2')") is None
     assert page.errors == []
 
 
@@ -407,3 +413,188 @@ def test_turning_the_phone_mid_flight_keeps_the_flight(site, context):
     px, py = page.evaluate("[sx(B.x), sy(B.y)]")
     assert 0 < px < 740 and 0 < py < 360
     assert page.errors == []
+
+
+# ---- v2 ----
+
+def test_the_areas_change_with_distance_each_with_its_own_things(site, context):
+    page = open_game(site, context)
+    assert page.evaluate("AREAS.map(a => [a.name, a.at])") == [["Niitty", 0], ["Ranta", 250], ["Kaupunki", 600], ["Pilvet", 1200]]
+    assert page.evaluate("[areaAt(MUZZLE.x + 249), areaAt(MUZZLE.x + 250), areaAt(MUZZLE.x + 700), areaAt(MUZZLE.x + 5000)]") == [0, 1, 2, 3]
+    kinds = page.evaluate("""() => {
+      const seen = AREAS.map(() => ({}));
+      for (let s = 1; s <= 40; s++) for (let k = 0; k < 60; k++) {
+        const at = FIRST + k * CHUNK;
+        for (const t of makeChunk(s, k)) seen[areaAt(at)][t.kind] = (seen[areaAt(at)][t.kind] || 0) + 1;
+      }
+      return seen;
+    }""")
+    niitty, ranta, kaupunki, pilvet = kinds
+    assert "lammikko" not in niitty and "puhallin" not in niitty
+    assert ranta["lammikko"] > 0 and ranta["lintu"] > ranta.get("tramp", 0) * 0.3 and "muta" not in ranta
+    assert kaupunki["puhallin"] > 0 and kaupunki["tykki"] > 0 and "lintu" not in kaupunki
+    assert pilvet["puhallin"] > 0 and pilvet["lintu"] > 0
+    # Flying into the next area shows its name and repaints the sky.
+    flying(page, x=MUZZLE_X + 249.5, y=5, vx=20, vy=0)
+    assert page.evaluate("curArea") == 0
+    page.evaluate("step(0.1)")
+    assert page.evaluate("curArea") == 1
+    assert page.locator("#area").inner_text() == "🏖️ Ranta"
+    assert "off" not in page.get_attribute("#area", "class")
+    page.evaluate("step(2.5)")
+    assert "off" in page.get_attribute("#area", "class")
+    assert page.errors == []
+
+
+MUZZLE_X = 1.2
+
+
+def test_a_ground_cannon_fires_the_ball_again(site, context):
+    page = open_game(site, context)
+    flying(page, x=60, y=0.5, vx=6, vy=0)
+    page.evaluate("B.rolling = true")
+    put(page, "tykki", 60.6)
+    page.evaluate("step(1 / 30)")
+    vx, vy, cannons = page.evaluate("[B.vx, B.vy, runSt.cannons]")
+    assert math.hypot(vx, vy) >= 27 and vy > 15 and cannons == 1
+    # It fires once only.
+    page.evaluate("B.x = 60.5; B.y = 0.5; B.vx = 3; B.vy = 0; B.rolling = true")
+    page.evaluate("step(1 / 30)")
+    assert page.evaluate("B.vx") < 4
+
+
+def test_a_bird_carries_the_ball_forward(site, context):
+    page = open_game(site, context)
+    flying(page, x=60, y=5, vx=8, vy=-1)
+    put(page, "lintu", 60.3, 5)
+    page.evaluate("step(1 / 60)")
+    assert page.evaluate("holding && holding.kind") == "lintu"
+    page.evaluate("step(1)")
+    vx, y = page.evaluate("[B.vx, B.y]")
+    assert vx > 19 and y > 4   # carried, not dropped
+    page.evaluate("step(1)")
+    assert page.evaluate("holding") is None
+    assert page.evaluate("runSt.birds") == 1
+
+
+def test_a_fan_blows_the_ball_up_and_never_holds_it_still(site, context):
+    page = open_game(site, context)
+    flying(page, x=60, y=0.5, vx=2, vy=0)
+    page.evaluate("B.rolling = true")
+    put(page, "puhallin", 59.5)
+    page.evaluate("step(0.3)")
+    assert page.evaluate("[B.rolling, B.vy > 5, B.y > 1]") == [False, True, True]
+    assert page.evaluate("B.vx") > 4.5
+    page.evaluate(RUN, 60)
+    assert page.evaluate("phase") == "menu"   # it came down and the launch ended
+    assert page.evaluate("runSt.fans.length") == 1
+
+
+def test_water_stops_a_steep_fall_but_a_flat_fast_hit_skips(site, context):
+    page = open_game(site, context)
+    flying(page, x=60, y=0.6, vx=10, vy=-8)
+    put(page, "lammikko", 59, w=4)
+    page.evaluate("step(1 / 30)")
+    assert page.evaluate("B.vx") < 4 and page.evaluate("phase") == "fly"
+    page.evaluate("B.x = 120; B.y = 0.6; B.vx = 30; B.vy = -6; B.rolling = false")
+    put(page, "lammikko", 119, w=4)
+    page.evaluate("step(1 / 30)")
+    assert page.evaluate("[B.vx > 25, B.vy >= 4]") == [True, True]
+
+
+def test_goals_show_three_pay_once_and_the_next_takes_the_place(site, context):
+    page = open_game(site, context)
+    assert page.locator("#goals li").count() == 3
+    assert page.evaluate("[...document.querySelectorAll('#goals li')].map(l => l.dataset.goal)") == ["m50", "pomput8", "kolikot5"]
+    launch(page, 0.55, 0.65)
+    page.evaluate(EMPTY)
+    page.evaluate("B.x = 80; B.vx = 0.2; B.y = R; B.vy = 0; B.rolling = true")
+    page.evaluate(RUN, 10)
+    page.evaluate("step(1)")
+    d = page.evaluate("endInfo.d")
+    assert d >= 50 and "m50" in page.evaluate("endInfo.goals")
+    assert page.evaluate("coins") == d // 2 + 30
+    assert "Lennä 50 m" in page.locator("#doneGoals").inner_text()
+    assert page.evaluate("[...document.querySelectorAll('#goals li')].map(l => l.dataset.goal)") == ["pomput8", "kolikot5", "tramp2"]
+    assert page.evaluate(f"JSON.parse(localStorage.getItem('{KEY}tehtavat'))") == ["m50"]
+    # A goal not yet shown does not count, even when its thing happened.
+    assert page.evaluate("checkGoals({ d: 900, picked: 0, bounces: 0, tramps: 0, birds: 0, cannons: 0, fans: 0, kicksUsed: 1, area: 0 }).map(g => g.id)") == []
+    page.reload()
+    page.evaluate("requestAnimationFrame = () => 0")
+    assert page.evaluate("goalsDone") == ["m50"]
+    # Every goal done: the list says so.
+    page.evaluate("goalsDone = GOALS.map(g => g.id); setPhase('menu')")
+    assert page.locator("#goals li").count() == 0
+    assert "Kaikki tehtävät tehty" in page.locator("#goalsHead").inner_text()
+    assert page.errors == []
+
+
+def test_every_goal_can_be_reached(site, context):
+    # Each goal's thing exists somewhere in the world, and the furthest goal is within a good
+    # player's reach with full upgrades (the SIM median is about 2000 m).
+    page = open_game(site, context)
+    out = page.evaluate(SIM, [5, True, 40])
+    med = out["res"][len(out["res"]) // 2]
+    assert med > 1500
+    assert page.evaluate("Math.max(...GOALS.filter(g => g.id.startsWith('m')).map(g => +g.id.slice(1)))") == 1500
+
+
+def test_the_new_upgrades_magnet_and_wings(site, context):
+    page = open_game(site, context, saves={"taso": '{"magneetti": 5, "sulat": 5}'})
+    flying(page, x=60, y=5, vx=0.001, vy=0)
+    put(page, "kolikko", 60, 7)   # 2 m away; without the magnet it needs under 0.95 m
+    page.evaluate("step(1 / 60)")
+    assert page.evaluate("picked") == 1
+    falls = page.evaluate("""() => { const out = [];
+      for (const lvl of [0, 5]) { lv.sulat = lvl; B.y = 30; B.vy = -1; B.vx = 0; B.x = 60; step(1); out.push(B.vy); }
+      return out; }""")
+    assert falls[1] > falls[0] + 2   # falls slower with the wings
+
+
+def test_characters_are_bought_picked_and_kept_each_with_a_strength(site, context):
+    page = open_game(site, context, saves={"kolikot": "1000"})
+    page.click("#toShop")
+    page.click("#tabChar")
+    assert page.locator(".up").count() == 4
+    assert page.locator("button[data-hahmo=hamsteri]").inner_text() == "Valittu"
+    assert page.locator("button[data-hahmo=siili]").is_disabled()   # 1500 > 1000
+    page.click("button[data-hahmo=pupu]")
+    assert page.evaluate("[coins, hahmo]") == [600, "pupu"]
+    assert page.locator("button[data-hahmo=pupu]").inner_text() == "Valittu"
+    assert page.locator("button[data-hahmo=hamsteri]").inner_text() == "Valitse"
+    page.reload()
+    page.evaluate("requestAnimationFrame = () => 0")
+    assert page.evaluate("[hahmo, owned]") == ["pupu", ["hamsteri", "pupu"]]
+    # Each one's strength.
+    st = page.evaluate("""() => { const o = {};
+      for (const h of HAHMOT) { hahmo = h.id; o[h.id] = [bounce(), skid(), roll(), tough()]; }
+      return o; }""")
+    assert st["pupu"][0] > st["hamsteri"][0]
+    assert st["pingviini"][1] > st["hamsteri"][1] and st["pingviini"][2] < st["hamsteri"][2]
+    assert st["siili"][3] > st["hamsteri"][3]
+    # A character not owned cannot be picked.
+    page.evaluate("hahmo = 'pupu'")
+    assert page.evaluate("pickHahmo('siili')") is False
+    assert page.errors == []
+
+
+def test_v1_saves_carry_over(site, context):
+    saves = {"kolikot": "321", "ennatys": "456", "yhteensa": "999", "laukaisut": "12", "taso": '{"ruuti": 3, "kumi": 1}',
+             "lento1": '{"seed": 5, "b": {"x": 40, "y": 3, "vx": 10, "vy": 0}, "kicks": 2, "picked": 0, "used": []}'}
+    page = open_game(site, context, saves=saves)
+    assert page.evaluate("[coins, best, total, launches, lv.ruuti, lv.kumi, lv.magneetti, hahmo, phase]") == [321, 456, 999, 12, 3, 1, 0, "hamsteri", "menu"]
+    # v1's own unfinished flight is left as it was, for a phone still holding v1.
+    assert page.evaluate(f"localStorage.getItem('{KEY}lento1')") is not None
+
+
+def test_the_v2_menus_fit_with_goals_and_both_shop_tabs(site, context):
+    for size in ({"width": 360, "height": 640}, {"width": 390, "height": 844}, {"width": 740, "height": 360}):
+        page = open_game(site, context, saves={"kolikot": "5000", "ennatys": "321"}, size=size)
+        page.evaluate("endInfo = { d: 321, earned: 400, record: true, picked: 3, goals: ['m50', 'pomput8'] }; goalsDone = ['m50', 'pomput8']; setPhase('menu')")
+        assert fits(page), size
+        assert page.evaluate("[...document.querySelectorAll('#goals li')].every(e => { const r = e.getBoundingClientRect(); return r.bottom <= innerHeight && r.right <= innerWidth; })"), size
+        page.click("#toShop")
+        assert fits(page), size
+        page.click("#tabChar")
+        assert fits(page), size
+        page.close()
