@@ -134,7 +134,7 @@ Every 3D game shares one outfit choice and one set (#568, Eero's choice); the ne
    friends from `AiPelitOutfits.get(id)`; their name colours stay the game's own.
 
 `tests/fixtures/asut3d-demo.html` is the smallest whole use, Seittisankari v6 the model with its
-own body joints (`figure()`), Pulkkamäki v7 the model with its own body (`head()`, `cape()`), Vuoristorata v9 a seated rider (`figure()` with bent legs) and
+own body joints (`figure()`), Pulkkamäki v8 the model with its own body (`head()`, `cape()`), Vuoristorata v9 a seated rider (`figure()` with bent legs) and
 first-person sleeves in the outfit's colours,
 Hiihto v14 a rig posed each frame and pooled between skiers (`head()`, `cape()`, `torso()`, the
 outfit id sent with each skier in a room).
