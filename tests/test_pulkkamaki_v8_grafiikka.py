@@ -3,6 +3,7 @@ sky with clouds round the old dome's stars and moon, glowing lamps, a soft sled 
 is the first thing a slow phone gives up."""
 import pytest
 
+from conftest import turn
 from test_pulkkamaki_v8 import go, open_game
 
 
@@ -75,4 +76,32 @@ def test_a_fast_phone_keeps_the_glow(site, context, fps):
         for (let i = 0; i < 200; i++) tune(1000 / {fps});
         return [V3.gfx.bloom(), V3.tuned]; }})()""")
     assert got == [True, True], got
+    assert page.errors == []
+
+
+def test_without_the_library_the_game_plays_as_before_and_no_light_is_brighter_than_white(site, context):
+    context.route("**/lib/grafiikka-1/*", lambda route: route.fulfill(status=404, body=""))
+    page = open_game(site, context)
+    if page.evaluate("!V3"):
+        pytest.skip("this Chromium has no WebGL")
+    go(page)
+    page.wait_for_timeout(300)
+    got = page.evaluate("""(() => { let hot = 0;
+        V3.scene.traverse(o => { if (o.isPoints && o.material.vertexColors
+          && Math.max(...o.geometry.attributes.color.array) > 1) hot++; });
+        const m = V3.sky.userData.moon.material.color;
+        return [!!V3.gfx, V3.sky.material.visible, hot, Math.max(m.r, m.g, m.b) <= 1, V3.renderer.toneMapping]; })()""")
+    assert got == [False, True, 0, True, 0], got
+    assert page.errors == []
+
+
+def test_turning_the_phone_sideways_keeps_the_graphics_and_the_run(site, context):
+    page = ready(site, context)
+    go(page)
+    page.wait_for_timeout(500)
+    s0 = page.evaluate("me.s")
+    turn(page, {"width": 740, "height": 360})
+    page.wait_for_timeout(600)
+    assert page.evaluate("mode") == "run" and page.evaluate("me.s") > s0
+    assert page.evaluate("V3.gfx.bloom() && V3.gfx.sky.parent === V3.scene")
     assert page.errors == []
