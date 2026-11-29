@@ -1,7 +1,8 @@
-"""Vuoristorata v10 (#598): the 3D games' nicer graphics (lib/grafiikka-1) — tone mapping, the
-shared sky with clouds in place of the game's own puffs, glow on the bolts, soft shadows on the
-grass — and the glow is the first thing a slow phone gives up, before the pixel ratio and the
-shadows."""
+"""Vuoristorata v10 (#598): the 3D games' nicer graphics — tone mapping, the shared sky with
+clouds in place of the game's own puffs, glow on the bolts, soft shadows on the grass. Since v11
+(#629) they come from lib/grafiikka-2, which steps its own extras down on a slow phone; the game
+lowers its pixel ratio and then its shadows only once the library's step has held for a whole
+measured stretch, so the two never step down on the same slow seconds."""
 import pytest
 
 from test_vuoristorata_v11 import build, open_page
@@ -14,6 +15,9 @@ def page(site, browser):
     if p.evaluate("!!window.noWebgl || !VR3D.gfx"):
         ctx.close()
         pytest.skip("this Chromium has no WebGL")
+    # The library judges this host's own frames; a stopped clock keeps it at the full picture,
+    # and the tests below set its step themselves.
+    p.evaluate("VR3D.gfx.now = () => 0; VR3D.gfx.tier(0)")
     yield p
     ctx.close()
 
@@ -66,28 +70,49 @@ def test_the_bolts_are_bright_enough_to_glow(page):
     assert page.errors == []
 
 
-def test_a_slow_phone_turns_the_glow_off_before_the_pixel_ratio_and_shadows(page):
+def test_the_game_uses_grafiikka_2(page):
+    assert page.evaluate("[...document.scripts].some(s => s.src.endsWith('/lib/grafiikka-2/grafiikka.js'))")
+    assert not page.evaluate("[...document.scripts].some(s => s.src.includes('grafiikka-1'))")
+
+
+def test_a_slow_phone_waits_for_the_library_then_lowers_pixels_and_shadows(page):
+    """10 frames a second: the library drops to its last step mid-stretch; that stretch is a
+    warm-up, then the game lowers the pixel ratio, then the shadows, three seconds a step."""
     riding(page)
-    got = page.evaluate("""(() => { const T = VR3D.tuning; T.done = false; T.warm = false; T.t = T.n = 0; VR3D.setRatio(2);
+    got = page.evaluate("""(() => { const T = VR3D.tuning; T.done = false; T.warm = false; T.t = T.n = 0; T.tier = 0; VR3D.setRatio(2);
         const out = [];
-        // 10 frames a second; one step per three seconds of ride, the stretch after the glow
-        // goes is a warm-up (the shaders are built again).
-        for (let k = 0; k < 6; k++) { for (let i = 0; i < 31; i++) VR3D.tune(.1);
-          out.push([VR3D.gfx.bloom(), renderer.getPixelRatio(), renderer.shadowMap.enabled]); }
+        for (let k = 0; k < 5; k++) {
+          for (let i = 0; i < 31; i++) { VR3D.tune(.1); if (k === 0 && i === 15) VR3D.gfx.tier(3); }
+          out.push([VR3D.gfx.tier(), renderer.getPixelRatio(), renderer.shadowMap.enabled]); }
         return [out, T.done]; })()""")
-    assert got[0] == [[False, 2, True], [False, 2, True], [False, 1, True], [False, 0.75, True],
-                      [False, 0.75, False], [False, 0.75, False]], got
+    assert got[0] == [[3, 2, True], [3, 1, True], [3, 0.75, True], [3, 0.75, False], [3, 0.75, False]], got
     assert got[1] is True
+    assert page.errors == []
+
+
+def test_the_game_does_not_step_while_the_library_still_steps(page):
+    """The library steps once a second; each stretch in which its step changed is not judged."""
+    riding(page)
+    got = page.evaluate("""(() => { const T = VR3D.tuning; T.done = false; T.warm = false; T.t = T.n = 0; T.tier = 0; VR3D.setRatio(2);
+        const out = [];
+        for (let k = 0; k < 3; k++) {
+          for (let i = 0; i < 31; i++) VR3D.tune(.1);
+          VR3D.gfx.tier(k + 1);
+          out.push([renderer.getPixelRatio(), T.done]); }
+        return out; })()""")
+    # The first stretch ended before the library's first change, so it lowered the pixels once;
+    # the next two (each with a library change in them) left them alone.
+    assert got == [[1, False], [1, False], [1, False]], got
     assert page.errors == []
 
 
 def test_a_phone_between_22_and_27_fps_keeps_its_shadows(page):
     """Like Hiihto v15: the shadows go only under 22 frames a second."""
     riding(page)
-    got = page.evaluate("""(() => { const T = VR3D.tuning; T.done = false; T.warm = false; T.t = T.n = 0; VR3D.setRatio(2);
+    got = page.evaluate("""(() => { VR3D.gfx.tier(3); const T = VR3D.tuning; T.done = false; T.warm = false; T.t = T.n = 0; T.tier = 3; VR3D.setRatio(2);
         for (let k = 0; k < 6; k++) for (let i = 0; i < 75; i++) VR3D.tune(1 / 24);
-        return [VR3D.gfx.bloom(), renderer.getPixelRatio(), renderer.shadowMap.enabled, T.done]; })()""")
-    assert got == [False, 0.75, True, True], got
+        return [VR3D.gfx.tier(), renderer.getPixelRatio(), renderer.shadowMap.enabled, T.done]; })()""")
+    assert got == [3, 0.75, True, True], got
     assert page.errors == []
 
 
@@ -102,8 +127,8 @@ def test_shadows_are_half_dark_and_no_removed_filter_warns(page):
 def test_a_fast_phone_keeps_the_glow(page, fps):
     """A phone held at 30 frames a second (battery saving) is not slow either."""
     riding(page)
-    got = page.evaluate("""(fps) => { const T = VR3D.tuning; T.done = false; T.warm = false; T.t = T.n = 0; VR3D.setRatio(2);
+    got = page.evaluate("""(fps) => { const T = VR3D.tuning; T.done = false; T.warm = false; T.t = T.n = 0; T.tier = 0; VR3D.setRatio(2);
         for (let i = 0; i < fps * 3 + 10; i++) VR3D.tune(1 / fps);
-        return [VR3D.gfx.bloom(), renderer.getPixelRatio(), renderer.shadowMap.enabled, T.done]; }""", fps)
-    assert got == [True, 2, True, True], got
+        return [VR3D.gfx.bloom(), VR3D.gfx.tier(), renderer.getPixelRatio(), renderer.shadowMap.enabled, T.done]; }""", fps)
+    assert got == [True, 0, 2, True, True], got
     assert page.errors == []
