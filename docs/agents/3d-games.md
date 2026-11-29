@@ -45,16 +45,18 @@ renderer.setAnimationLoop(() => renderer.render(scene, camera));
 - `tests/fixtures/three-demo.html` is a complete small example (a lit, spinning cube), and
   `tests/test_lib_three.py` shows how to check a 3D game draws (headless Chromium has WebGL).
 
-## Nicer graphics (lib/grafiikka-1)
+## Nicer graphics (lib/grafiikka-2)
 
-`public/lib/grafiikka-1/grafiikka.js` (#583) makes a 3D game look nicer at little cost. Eero
-chose what it does: Neutral tone mapping, a gradient sky with a sun glow and drifting clouds, rim
-light on edges, a slightly richer colour grade, a faint texture on surfaces that face up, glow
-round bright lights, and softer shadows. He dropped the vignette (darker corners). Yöajo v20 and
-Hiihto v15 were the first games to use it; each other 3D game takes it in its own next version.
+`public/lib/grafiikka-2/grafiikka.js` (#617) makes a 3D game look nicer without costing frames. Eero
+chose the look for `grafiikka-1` (#583): Neutral tone mapping, a gradient sky with a sun glow and
+drifting clouds, rim light on edges, a slightly richer colour grade, a faint texture on surfaces that
+face up, glow round bright lights, and softer shadows; no vignette. On a Redmi Note 5 `grafiikka-1`
+took most 3D games to 12–24 frames a second, so Eero had it taken out of every game and redone so the
+frame rate does not suffer: each game on `grafiikka-1` moves to `grafiikka-2` in its next version
+(only the script path changes). A new 3D game or version uses `grafiikka-2`.
 
 ```html
-<script src="../../../lib/grafiikka-1/grafiikka.js"></script>
+<script src="../../../lib/grafiikka-2/grafiikka.js"></script>
 ```
 
 ```js
@@ -62,39 +64,48 @@ Hiihto v15 were the first games to use it; each other 3D game takes it in its ow
 V3.gfx = window.AiPelitGrafiikka ? AiPelitGrafiikka.setup(THREE, renderer, scene, { zenith: '#5e9ad8' }) : null;
 ```
 
+- **Quality steps.** The library measures its own scene's frames and steps itself down: 0 everything,
+  1 no glow, 2 also no clouds, ground texture or soft shadows, 3 nothing added at all (no sky, the
+  game's own tone mapping, three.js's own material shaders). It skips the first second, then judges
+  each second: under 27 frames a second goes straight to 3, 27–55 one step down, but a phone held
+  at 30 (nine frames in ten 30–37 ms apart, battery saving) keeps its step. It never steps up in a
+  session and saves nothing. `gfx.tier()` tells the step, `gfx.tier(n)` sets it, `auto: false`
+  turns the stepping off, and a test replaces `gfx.now` (the clock it measures with).
+- A game's own `tune()` (pixel ratio, shadows) stays; both only lower the cost. `gfx.bloom(false)`
+  still turns the glow off for good.
 - Options: `sky`, `zenith` (the colour overhead; null makes a deep blue from the fog colour, or
   keeps the night's hue), `clouds` (0–1), `bloom`, `ground` (0 off, else the texture's scale per
   metre), `softShadows`, `sun` (the direction of the sky's glow; by default toward the first
-  directional light, so a game whose drawn sun is elsewhere passes it, as Hiihto does).
-  `gfx.set({ zenith, clouds, sun })` changes the sky later (Hiihto's grey day).
+  directional light), `auto`. `gfx.set({ zenith, clouds, sun })` changes the sky later.
 - The sky is drawn only when `scene.background` is a `THREE.Color`; its horizon is the fog colour,
-  so give the scene a fog and keep the background equal to it. A game that draws its own sky dome
-  either hides it (Hiihto keeps its dome only for the sun disc) or adds `gfx.cloudDome(radius)`.
-  Lentokone v3 does both: the shared sky by day, and at dusk its own sunset dome with a cloud dome
-  in it and `scene.background = null` (the shared sky has no orange horizon).
-- The light changes reach Lambert, Phong, Standard and Toon materials; Basic materials (lamps,
-  signs) get no rim light or grade, but the tone mapping still softens their colours a little
-  (set `toneMapped: false` to keep one exact). Something brighter than white, for example a
-  `MeshBasicMaterial` with `color: new THREE.Color(3, 3, 3)`, glows.
-- A phone without float render targets gets no glow: in an 8-bit buffer it would clip the picture
-  at white before the tone mapping.
-- The glow is the one part with a real cost: the scene is drawn into a full-size buffer, blurred at
-  a quarter of the size, and drawn to the screen once more. In `tune()`, skip the first seconds
-  (they build its shaders, Hiihto v15's `V3.warm`) and turn it off before stepping the pixel ratio down: `else if (V3.gfx && V3.gfx.bloom())
-  V3.gfx.bloom(false);`. On this host's GPU both pilots kept about 60 fps with it on.
-- `tests/fixtures/grafiikka-demo.html` and `tests/test_lib_grafiikka.py` show and check every part.
-- `softShadows` widens a shadow map's `radius`, which only `PCFShadowMap` (three's default) uses; r187
-  has no `PCFSoftShadowMap` (it warns and falls back), so a game that set it sets `PCFShadowMap` (Kaaosrata v12).
-- `softShadows` only softens shadow maps. A game with blob shadows instead (a dark circle under
-  each figure) gives the circle a soft edge itself: Seittisankari v7 uses a radial-gradient `alphaMap`.
-- A big glowing surface in one strong colour (Lattia on laavaa's lava, an `emissive` of almost pure
-  red at intensity 1.25) burns out to a pale pink haze under the tone mapping and the glow. Light
-  it in its texture's own colours (`emissive: '#ffffff'` with the `emissiveMap`) and dimmer, so
-  only its brightest spots pass white and glow (Lattia on laavaa v5, #590).
-- three r187 has no `PCFSoftShadowMap` (it warns and uses `PCFShadowMap`); ask for `PCFShadowMap`,
-  which the library softens.
-- A game with indoor rooms keeps the sky out of sight there: `gfx.set({ zenith: <the background
-  colour, darker>, clouds: 0 })` indoors, the real sky outside (Lattia on laavaa v5's `skyFor()`).
+  so give the scene a fog and keep the background equal to it. It is drawn after the solid shapes at
+  the far end of the depth range, so it covers only what nothing else does. A game that draws its
+  own sky dome either hides it or adds `gfx.cloudDome(radius)`.
+- The light changes reach Lambert, Phong, Standard and Toon materials, compiled per step (a material
+  with its own `onBeforeCompile` keeps it); Basic materials get no rim light or grade (set
+  `toneMapped: false` to keep one exact). Something brighter than white, for example a
+  `MeshBasicMaterial` with `color: new THREE.Color(3, 3, 3)`, glows. A phone without float render
+  targets gets no glow.
+- `softShadows` only softens shadow maps. A game with blob shadows gives the circle a soft edge
+  itself: Seittisankari v7 uses a radial-gradient `alphaMap`.
+- `tests/fixtures/grafiikka-2-demo.html` and `tests/test_lib_grafiikka_2.py` show and check every part
+  and step. Kaaosrata v13 is the first game on it.
+
+## Measuring on the phone
+
+Headless tests and this host's GPU keep 60 frames a second where a mid-range phone draws 12. For a
+3D change, measure on the Redmi Note 5 (USB, adb) before calling it cheap:
+
+    python3 scripts/phone_perf.py -s 49c5e473 https://pelit.vilpponen.fi/games/<slug>/v<N>/
+
+It opens the game in a new Chrome tab (the owner's tabs stay), taps the middle twice, and prints
+the median and worst frames per second, the share of frames over 50 ms, the pixel sizes, and the
+library's glow and step. `--gfx '{"bloom":false}'` forces library options (`{"off":true}` hides the
+library: the game's own cost), `--after "<js>"` runs code first, `--swap
+lib/grafiikka-1/grafiikka.js=public/lib/grafiikka-2/grafiikka.js` tries an unpublished file on the live
+game, and a local build is reached with `adb reverse tcp:8000 tcp:8000`. Many games draw their scene
+behind the menu, so a menu measurement is a drawing cost, not a round. Runs of the same setting vary by
+about ±5 frames a second.
 
 ## Outfits in a 3D game
 
