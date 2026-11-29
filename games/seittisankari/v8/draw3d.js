@@ -346,7 +346,8 @@ window.L3D = { failed: false, ready: false, draw() {}, resize() {}, project() { 
     }) });
     const webM = mat('#ffffff', { emissive: '#ffffff', emissiveIntensity: 0.25 });
     // A red light over each car or helicopter still at large, seen from across the city.
-    const crookBeam = () => new T.Mesh(new T.CylinderGeometry(1.2, 1.2, 300, 12, 1, true), new T.MeshBasicMaterial({ color: '#ff4d4d', transparent: true, opacity: 0.3, depthWrite: false, side: T.DoubleSide, fog: false }));
+    // v8 (#615): a yellow one, as over a marked roof, over each person to save (window cleaner, faller).
+    const crookBeam = (col) => new T.Mesh(new T.CylinderGeometry(1.2, 1.2, 300, 12, 1, true), new T.MeshBasicMaterial({ color: col || '#ff4d4d', transparent: true, opacity: 0.3, depthWrite: false, side: T.DoubleSide, fog: false }));
     function makeCar() {
       const g = new T.Group();
       part(g, box, '#d32f2f', 0, 0.7, 0, 1.9, 0.7, 4.4);
@@ -387,8 +388,11 @@ window.L3D = { failed: false, ready: false, draw() {}, resize() {}, project() { 
         let m = crookM.get(k.id);
         if (!m) {
           if (k.type === 'rosvo') { m = makeHero(stripes, true); m.cocoon = cocoon(); }
-          else if (k.type === 'apu') m = makeHero('#f2f2f2');   // v5 (#565): a window cleaner in a white overall
-          else if (k.type === 'putoava') m = makeHero('#ffb347');   // v5: a person in an orange coat
+          else if (k.type === 'apu' || k.type === 'putoava') {
+            // v5 (#565): a window cleaner in a white overall, a person in an orange coat
+            m = makeHero(k.type === 'apu' ? '#f2f2f2' : '#ffb347');
+            m.beam = crookBeam('#ffd166'); scene.add(m.beam);
+          }
           else if (k.type === 'boss') {                          // v5: Varjo's helicopter, black and half again as big
             m = makeHeli('#15151c'); m.g.scale.setScalar(1.5); scene.add(m.g);
             const bm = m.beam.material; bm.color.set('#b07bff');
@@ -397,6 +401,10 @@ window.L3D = { failed: false, ready: false, draw() {}, resize() {}, project() { 
           crookM.set(k.id, m);
         }
         seen.add(k.id);
+        // The light fades out close by, where it would only hide the view (seen at 360 × 740).
+        const near = hero ? Math.hypot(k.x - hero.x, k.z - hero.z) : 999;
+        if (k.type === 'apu' || k.type === 'putoava') m.beam.position.set(k.x, k.y + 150, k.z);   // standing on him
+        if (m.beam) { m.beam.visible = !k.caught && near > 30; m.beam.material.opacity = 0.3 * clamp((near - 30) / 60, 0, 1); }
         if (k.type === 'rosvo') {
           poseHero(m, { x: k.x, y: k.y, z: k.z, vx: k.caught ? 0 : k.vx, vy: 0, vz: k.caught ? 0 : k.vz, st: 'ground', yaw: k.yaw, anchor: null }, dt);
           m.cocoon.visible = k.caught; m.cocoon.position.set(k.x, k.y + 0.95, k.z);
@@ -409,15 +417,12 @@ window.L3D = { failed: false, ready: false, draw() {}, resize() {}, project() { 
           poseHero(m, { x: k.x, y: k.y, z: k.z, vx: 0, vy: 0, vz: 0, st: k.caught ? 'ground' : 'wall', nx: k.nx, nz: k.nz, yaw: k.yaw, anchor: null }, dt);
         } else {
           m.g.position.set(k.x, k.y, k.z); m.g.rotation.y = k.yaw;
-          // The light fades out close by, where it would only hide the view (seen at 360 × 740).
-          const near = hero ? Math.hypot(k.x - hero.x, k.z - hero.z) : 999;
-          m.web.visible = k.caught || k.hitT > 0; m.beam.visible = !k.caught && near > 30;
-          m.beam.material.opacity = 0.3 * clamp((near - 30) / 60, 0, 1);
+          m.web.visible = k.caught || k.hitT > 0;
           if (m.rotor) { const spin = k.caught ? Math.max(0, 1 - k.ct / 3) : 1; m.rotor.rotation.y += dt * 28 * spin; m.tail.rotation.x += dt * 40 * spin; }
         }
       }
       for (const [id, m] of crookM) if (!seen.has(id)) {
-        scene.remove(m.g); if (m.shadow) scene.remove(m.shadow); if (m.web && m.web.isLine) scene.remove(m.web); if (m.cocoon) scene.remove(m.cocoon);
+        scene.remove(m.g); if (m.beam && m.beam.parent === scene) scene.remove(m.beam); if (m.shadow) scene.remove(m.shadow); if (m.web && m.web.isLine) scene.remove(m.web); if (m.cocoon) scene.remove(m.cocoon);
         // Free what each crook made for itself (the shared parts stay): a long session must not fill the phone.
         for (const o of [m.beam, m.shadow, m.web && m.web.isLine ? m.web : null]) if (o) { o.geometry.dispose(); o.material.dispose(); }
         crookM.delete(id);
@@ -481,6 +486,8 @@ window.L3D = { failed: false, ready: false, draw() {}, resize() {}, project() { 
     L3D.resize = resize; resize();
     L3D.camAt = () => [camPos.x, camPos.y, camPos.z];   // for the tests
     L3D.pixelRatio = () => pr;                          // for the tests (v7)
+    // v8 (#615): each crook's or person's light: [id, shown, opacity, x, z] (for the tests).
+    L3D.crookBeams = () => [...crookM.entries()].map(([id, m]) => [id, m.beam ? m.beam.visible : null, m.beam ? m.beam.material.opacity : 0, m.beam ? m.beam.getWorldPosition(new T.Vector3()).x : null, m.beam ? m.beam.getWorldPosition(new T.Vector3()).z : null]);
     L3D.heroShadows = () => [...heroes.values()].map(m => m.shadow);   // for the tests (v7)
     const pv = new T.Vector3();
     L3D.project = (x, y, z) => {
