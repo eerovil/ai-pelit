@@ -68,15 +68,33 @@ def test_the_bolts_are_bright_enough_to_glow(page):
 
 def test_a_slow_phone_turns_the_glow_off_before_the_pixel_ratio_and_shadows(page):
     riding(page)
-    got = page.evaluate("""(() => { const T = VR3D.tuning; T.done = false; T.t = T.n = 0; VR3D.setRatio(2);
+    got = page.evaluate("""(() => { const T = VR3D.tuning; T.done = false; T.warm = false; T.t = T.n = 0; VR3D.setRatio(2);
         const out = [];
-        // 10 frames a second; one step per three seconds of ride.
-        for (let k = 0; k < 5; k++) { for (let i = 0; i < 31; i++) VR3D.tune(.1);
+        // 10 frames a second; one step per three seconds of ride, the stretch after the glow
+        // goes is a warm-up (the shaders are built again).
+        for (let k = 0; k < 6; k++) { for (let i = 0; i < 31; i++) VR3D.tune(.1);
           out.push([VR3D.gfx.bloom(), renderer.getPixelRatio(), renderer.shadowMap.enabled]); }
         return [out, T.done]; })()""")
-    assert got[0] == [[False, 2, True], [False, 1, True], [False, 0.75, True],
+    assert got[0] == [[False, 2, True], [False, 2, True], [False, 1, True], [False, 0.75, True],
                       [False, 0.75, False], [False, 0.75, False]], got
     assert got[1] is True
+    assert page.errors == []
+
+
+def test_a_phone_between_22_and_27_fps_keeps_its_shadows(page):
+    """Like Hiihto v15: the shadows go only under 22 frames a second."""
+    riding(page)
+    got = page.evaluate("""(() => { const T = VR3D.tuning; T.done = false; T.warm = false; T.t = T.n = 0; VR3D.setRatio(2);
+        for (let k = 0; k < 6; k++) for (let i = 0; i < 75; i++) VR3D.tune(1 / 24);
+        return [VR3D.gfx.bloom(), renderer.getPixelRatio(), renderer.shadowMap.enabled, T.done]; })()""")
+    assert got == [False, 0.75, True, True], got
+    assert page.errors == []
+
+
+def test_shadows_are_half_dark_and_no_removed_filter_warns(page):
+    riding(page)
+    assert page.evaluate("VR3D.sun.shadow.intensity") == 0.5
+    assert page.evaluate("renderer.shadowMap.type === 1")  # PCFShadowMap
     assert page.errors == []
 
 
@@ -84,7 +102,7 @@ def test_a_slow_phone_turns_the_glow_off_before_the_pixel_ratio_and_shadows(page
 def test_a_fast_phone_keeps_the_glow(page, fps):
     """A phone held at 30 frames a second (battery saving) is not slow either."""
     riding(page)
-    got = page.evaluate("""(fps) => { const T = VR3D.tuning; T.done = false; T.t = T.n = 0; VR3D.setRatio(2);
+    got = page.evaluate("""(fps) => { const T = VR3D.tuning; T.done = false; T.warm = false; T.t = T.n = 0; VR3D.setRatio(2);
         for (let i = 0; i < fps * 3 + 10; i++) VR3D.tune(1 / fps);
         return [VR3D.gfx.bloom(), renderer.getPixelRatio(), renderer.shadowMap.enabled, T.done]; }""", fps)
     assert got == [True, 2, True, True], got

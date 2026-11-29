@@ -179,10 +179,11 @@ if (renderer) {
   // follows the rider (moved each frame with the light's target).
   const SUN_AT = sun.position.clone().normalize().multiplyScalar(160);
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;  // r187's soft filter; the library widens its radius
   sun.castShadow = true;
   sun.shadow.mapSize.set(1024, 1024);
   Object.assign(sun.shadow.camera, { left: -45, right: 45, top: 45, bottom: -45, near: 10, far: 400 });
+  sun.shadow.intensity = 0.5;  // half-dark, as in Hiihto v15
   sun.shadow.bias = -0.0005;
   sun.shadow.normalBias = 0.04;
   scene.add(sun.target);
@@ -526,21 +527,23 @@ if (renderer) {
   resize();
 
   // A cheap phone runs short of pixels: measure the first seconds of the ride and step down,
-  // three seconds a step. v10 (#598): the glow goes first, then the pixel ratio, then the shadows;
-  // slow is under 27 frames a second (v9 said 41), so a phone held at 30 by battery saving keeps
-  // its picture, as in Hiihto, Yöajo and Frisbeegolf.
-  const tuning = { t: 0, n: 0, done: false };
+  // three seconds a step. v10 (#598): the glow goes first, then the pixel ratio, then (under 22
+  // frames a second, as in Hiihto v15) the shadows; slow is under 27 frames a second (v9 said 41),
+  // so a phone held at 30 by battery saving keeps its picture, as in Hiihto, Yöajo and Frisbeegolf.
+  // Turning the glow off builds the shaders again, so the next stretch is a warm-up, not measured.
+  const tuning = { t: 0, n: 0, done: false, warm: false };
   function tune(dt) {
     if (tuning.done || game.mode !== 'ride') return;
     tuning.t += dt; tuning.n++;
     if (tuning.t > 3) {
-      const slow = tuning.t / tuning.n * 1000 > 1000 / 27;
+      const fps = tuning.n / tuning.t;
       tuning.t = tuning.n = 0;
-      if (!slow) { tuning.done = true; return; }
-      if (gfx && gfx.bloom()) gfx.bloom(false);
+      if (tuning.warm) { tuning.warm = false; return; }
+      if (fps >= 27) { tuning.done = true; return; }
+      if (gfx && gfx.bloom()) { gfx.bloom(false); tuning.warm = true; }
       else if (ratio > 1) { ratio = 1; renderer.setPixelRatio(ratio); resize(); }
       else if (ratio > 0.75) { ratio = 0.75; renderer.setPixelRatio(ratio); resize(); }
-      else if (renderer.shadowMap.enabled) {
+      else if (fps < 22 && renderer.shadowMap.enabled) {
         renderer.shadowMap.enabled = false;
         scene.traverse(o => { if (o.material) o.material.needsUpdate = true; });
         tuning.done = true;
