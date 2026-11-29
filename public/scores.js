@@ -71,6 +71,8 @@
     orava: { order: 'high', score: function (s) { return s + ' p'; }, level: function () { return saved('orava', 'taso'); } },
     // Most points in one minute's run; no levels.
     skuutti: { order: 'high', score: function (s) { return s + ' p'; } },
+    // Longest launch in metres; no levels.
+    pomppulento: { order: 'high', score: function (s) { return s + ' m'; } },
     // Fastest Klondike win, separate lists for drawing one or three cards.
     pasianssi: { order: 'low', score: clock, lists: [['veto1', '1 kortti'], ['veto3', '3 korttia']] },
     // Most points in 10 rounds; no level. Named lists, the shelf's first: the harder throw (v7, #400)
