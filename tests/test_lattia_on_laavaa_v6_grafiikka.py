@@ -15,7 +15,20 @@ def ready(site, context, width=360, height=740):
     page.wait_for_function("window.L3D && (L3D.renderer || L3D.failed)", timeout=15000)
     if page.evaluate("L3D.failed || !L3D.gfx"):
         pytest.skip("this Chromium has no WebGL")
+    # v6: lib/grafiikka-2 judges the frames it draws. The tests pin it to a phone that keeps 60,
+    # whatever this host draws, from step 0; a test that wants a slow phone moves the clock itself.
+    page.evaluate("L3D.gfx.tier(0)")
+    fake_frames(page, [16])
     return page
+
+
+def fake_frames(page, gaps):
+    """Swap the library's clock for one that moves by the given gaps (ms, in turn) on each
+    animation frame: a phone's own frame rate, whatever this host draws."""
+    page.evaluate("""gaps => { let t = 0, i = 0; const me = {};
+      L3D.fakeClock = me;
+      (function f() { if (L3D.fakeClock !== me) return; t += gaps[i++ % gaps.length]; requestAnimationFrame(f); })();
+      L3D.gfx.now = () => t; }""", gaps)
 
 
 def test_the_shared_graphics_are_on(site, context):
@@ -93,63 +106,66 @@ def test_the_sky_is_the_rooms_own_indoors_and_a_cloudy_dusk_over_the_roof(site, 
     assert page.errors == []
 
 
-def test_a_slow_phone_turns_the_glow_off_first_then_pixels_then_shadows(site, context):
+def state(page):
+    return page.evaluate("[L3D.gfx.tier(), L3D.gfx.bloom(), L3D.renderer.getPixelRatio(), L3D.renderer.shadowMap.enabled]")
+
+
+def test_the_game_steps_down_only_after_the_librarys_last_step(site, context):
+    # v6 (#623): lib/grafiikka-2 drops its own looks first. While it still has a step left, the
+    # game's tune() measures nothing and drops nothing (v5 turned the glow off itself, and then cut
+    # the pixels for slow frames the library's step had already fixed). After the library's step 3
+    # the game waits one window (the shaders build again), then lowers the pixels, then the shadows.
     page = ready(site, context)
     go(page)
     got = page.evaluate("""(() => {
-        L3D.tuneReset(1.5); const out = [];
-        // Ten frames a second: every 2.5 s of them is a step down.
-        for (let k = 0; k < 3; k++) { for (let i = 0; i < 26; i++) L3D.tune(0.1);
-          out.push([L3D.gfx.bloom(), L3D.renderer.getPixelRatio(), L3D.renderer.shadowMap.enabled]); }
-        return out; })()""")
-    assert got == [[False, 1.5, True], [False, 1, True], [False, 1, False]], got
-    assert page.errors == []
-
-
-def test_a_slow_phone_still_steps_down_after_waiting_on_the_menu(site, context):
-    # The menu is cheap (half-rate frames, no kids), so measured there every phone looked fast and
-    # the tuning finished for good before the first round (as in v4). Only a round is measured now.
-    page = ready(site, context)
-    page.wait_for_timeout(6500)
-    assert page.evaluate("L3D.gfx.bloom()") is True
-    go(page)
-    # A slow round: ten frames a second, two 2.5 s windows (the first is the warm-up).
-    page.evaluate("() => { for (let i = 0; i < 52; i++) L3D.tune(0.1); }")
-    assert page.evaluate("L3D.gfx.bloom()") is False
-    assert page.errors == []
-
-
-def test_a_round_that_slows_down_later_still_turns_the_glow_off(site, context):
-    # A fast start ended the tuning for good (#614's review), so a phone that slowed down later in
-    # the round, as the whole house came into view, kept the glow. Now it keeps measuring.
-    page = ready(site, context)
-    go(page)
-    got = page.evaluate("""(() => {
+        const out = [], st = () => out.push([L3D.gfx.tier(), L3D.gfx.bloom(), L3D.renderer.getPixelRatio(), L3D.renderer.shadowMap.enabled]);
         L3D.tuneReset(1.5);
+        for (let i = 0; i < 80; i++) L3D.tune(0.1); st();      // step 0: nothing
+        L3D.gfx.tier(1);
+        for (let i = 0; i < 80; i++) L3D.tune(0.1); st();      // step 1: only the library's
+        L3D.gfx.tier(3);
+        for (let k = 0; k < 3; k++) { for (let i = 0; i < 26; i++) L3D.tune(0.1); st(); }
+        return out; })()""")
+    assert got == [[0, True, 1.5, True], [1, False, 1.5, True],
+                   [3, False, 1.5, True], [3, False, 1, True], [3, False, 1, False]], got
+    assert page.errors == []
+
+
+def test_a_phone_held_at_30_keeps_everything(site, context):
+    # A phone that saves battery draws every frame 33 ms apart. The library keeps its step 0 for it
+    # on purpose, so the game keeps its glow, pixels and shadows too (v5's tune() dropped them all).
+    page = ready(site, context)
+    go(page)
+    page.evaluate("L3D.tuneReset(1.5)")
+    fake_frames(page, [33.3, 33.4])
+    page.wait_for_timeout(4000)
+    page.evaluate("() => { for (let i = 0; i < 300; i++) L3D.tune(1 / 30); }")
+    assert state(page) == [0, True, 1.5, True]
+    assert page.errors == []
+
+
+def test_a_round_that_slows_down_later_still_steps_down(site, context):
+    # A fast start ended the tuning for good (#614's review); it keeps measuring.
+    page = ready(site, context)
+    go(page)
+    got = page.evaluate("""(() => {
+        L3D.tuneReset(1.5); L3D.gfx.tier(3);
         for (let i = 0; i < 600; i++) L3D.tune(1 / 60);       // ten fast seconds
         for (let i = 0; i < 26; i++) L3D.tune(0.1);           // then one slow window
-        return [L3D.gfx.bloom(), L3D.renderer.getPixelRatio(), L3D.renderer.shadowMap.enabled]; })()""")
-    assert got == [False, 1.5, True], got
+        return [L3D.gfx.tier(), L3D.gfx.bloom(), L3D.renderer.getPixelRatio(), L3D.renderer.shadowMap.enabled]; })()""")
+    assert got == [3, False, 1, True], got
     assert page.errors == []
 
 
-def test_a_fast_phone_keeps_the_glow_after_the_warm_up(site, context):
+def test_a_fast_phone_keeps_everything_after_the_menu_and_the_warm_up(site, context):
     page = ready(site, context)
+    page.wait_for_timeout(3000)
     go(page)
-    got = page.evaluate("""(() => {
-        L3D.tuneReset(1.5);
-        for (let i = 0; i < 400; i++) L3D.tune(1 / 60);
-        return [L3D.gfx.bloom(), L3D.renderer.getPixelRatio(), L3D.renderer.shadowMap.enabled]; })()""")
-    assert got == [True, 1.5, True]
+    page.evaluate("L3D.tuneReset(1.5)")
+    page.wait_for_timeout(3000)
+    page.evaluate("() => { for (let i = 0; i < 400; i++) L3D.tune(1 / 60); }")
+    assert state(page) == [0, True, 1.5, True]
     assert page.errors == []
-
-
-def fake_frames(page, gaps):
-    """Swap the library's clock for one that moves by the given gaps (ms, in turn) on each
-    animation frame: a phone's own frame rate, whatever this host draws."""
-    page.evaluate("""gaps => { let t = 0, i = 0;
-      (function f() { t += gaps[i++ % gaps.length]; requestAnimationFrame(f); })();
-      L3D.gfx.now = () => t; }""", gaps)
 
 
 def test_the_menu_does_not_look_slow_to_the_library(site, context):
@@ -158,7 +174,6 @@ def test_the_menu_does_not_look_slow_to_the_library(site, context):
     # 27 to the library, and it dropped all the nicer graphics on the menu for the whole visit. The
     # menu draws every frame now.
     page = ready(site, context)
-    page.evaluate("L3D.gfx.tier(0)")
     fake_frames(page, [15, 15, 15, 25])
     page.wait_for_timeout(4000)
     assert page.evaluate("typeof mode !== 'undefined' && mode") == "menu"
@@ -166,24 +181,20 @@ def test_the_menu_does_not_look_slow_to_the_library(site, context):
     assert page.errors == []
 
 
-def test_a_slow_round_steps_the_library_down_and_the_game_after_it(site, context):
-    # v6: a phone at 40 frames a second in a round. The library drops the glow and steps on down;
-    # the game's own tune() finds the glow already off and lowers the pixels, then the shadows.
-    # Both only lower the cost: nothing turns back on.
+def test_a_slow_round_steps_the_library_down_and_then_the_game(site, context):
+    # A phone at 40 frames a second in a round: the library drops its glow and steps on down to 3;
+    # then the game lowers the pixels and the shadows. Nothing turns back on. The library's clock
+    # moves only as this host draws, so the test waits for the steps, not for a time.
     page = ready(site, context)
     go(page)
-    page.evaluate("() => { L3D.gfx.tier(0); L3D.tuneReset(1.5); }")
+    page.evaluate("L3D.tuneReset(1.5)")
     fake_frames(page, [25])
-    page.wait_for_timeout(1800)
-    assert page.evaluate("L3D.gfx.tier()") >= 1
-    assert page.evaluate("L3D.gfx.bloom()") is False
+    page.wait_for_function("L3D.gfx.tier() >= 1 && !L3D.gfx.bloom()", timeout=20000)
+    page.wait_for_function("L3D.gfx.tier() === 3", timeout=20000)
     got = page.evaluate("""(() => { const out = [];
         L3D.tuneReset();
-        for (let k = 0; k < 2; k++) { for (let i = 0; i < 56; i++) L3D.tune(0.025 * 1.8);
-          out.push([L3D.gfx.bloom(), L3D.renderer.getPixelRatio(), L3D.renderer.shadowMap.enabled]); }
+        for (let k = 0; k < 2; k++) { for (let i = 0; i < 56; i++) L3D.tune(0.045);
+          out.push([L3D.gfx.tier(), L3D.gfx.bloom(), L3D.renderer.getPixelRatio(), L3D.renderer.shadowMap.enabled]); }
         return out; })()""")
-    assert got == [[False, 1, True], [False, 1, False]], got
-    page.wait_for_timeout(2500)
-    assert page.evaluate("L3D.gfx.tier()") == 3
-    assert page.evaluate("[L3D.gfx.bloom(), L3D.renderer.getPixelRatio(), L3D.renderer.shadowMap.enabled]") == [False, 1, False]
+    assert got == [[3, False, 1, True], [3, False, 1, False]], got
     assert page.errors == []
