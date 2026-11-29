@@ -600,6 +600,40 @@ def test_the_hard_non_distance_goals_pay_once(site, context):
     assert page.evaluate(f"JSON.parse(localStorage.getItem('{KEY}tehtavat')).includes('puhallin3')")
 
 
+def test_a_real_launch_through_fans_and_trampolines_pays_its_goals_once(site, context):
+    # A fixed layout, no random seed: three fans in a row, then trampolines, so one launch meets
+    # puhallin3 and pomput20 through the game's own counters, and finish() pays them.
+    early = '["m50","pomput8","kolikot5","tramp2","m150","tykki","ranta","lintu","eipotkuja","kolikot15","m400","kaupunki"]'
+    page = open_game(site, context, saves={"kolikot": "0", "taso": '{"kumi": 5}', "tehtavat": early})
+    assert page.evaluate("activeGoals().map(g => g.id)") == ["pomput20", "puhallin3", "m800"]
+
+    def fixed_launch():
+        launch(page, 0.55, 0.65)
+        page.evaluate(EMPTY)
+        for x in (62, 64, 66):
+            put(page, "puhallin", x)
+        for i in range(16):
+            put(page, "tramp", 72 + i * 12)
+        page.evaluate("B.x = 58; B.vx = 9; B.y = R; B.vy = 0; B.rolling = true; kicks = 0")
+        page.evaluate(RUN, 120)
+        page.evaluate("step(1)")
+        assert page.evaluate("phase") == "menu"
+        return page.evaluate("[endInfo, runSt.fans.length, runSt.bounces]")
+
+    info, fans, bounces = fixed_launch()
+    assert fans == 3 and bounces >= 20
+    assert sorted(info["goals"]) == ["pomput20", "puhallin3"]
+    assert info["d"] < 800
+    assert page.evaluate("coins") == info["d"] // 2 + 200 + 200
+    assert {"pomput20", "puhallin3"} <= set(page.evaluate(f"JSON.parse(localStorage.getItem('{KEY}tehtavat'))"))
+    # The same launch again pays only the distance: each goal pays once.
+    before = page.evaluate("coins")
+    info2, fans2, bounces2 = fixed_launch()
+    assert fans2 == 3 and bounces2 >= 20 and info2["goals"] == []
+    assert page.evaluate("coins") == before + info2["d"] // 2
+    assert page.errors == []
+
+
 def test_the_chosen_character_peeks_out_of_the_cannon(site, context):
     page = open_game(site, context, saves={"hahmot": '["hamsteri", "pingviini"]', "hahmo": '"pingviini"'})
     page.click("#go")
