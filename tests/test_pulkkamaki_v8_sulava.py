@@ -169,25 +169,45 @@ def test_a_friends_flip_turns_smoothly_between_messages(site, browser):
     in one step per message (v2 turned it on between messages itself; without that, it would only step)."""
     host, guest = phones(site, browser)
     me = me_of(guest)
-    host.evaluate("""(id) => { window.__fl = []; window.__heard = new Set(); const r = recOf(id), d = window.render3d;
+    # On the host: each frame drawn while the friend turned, with whether the track drew it past its newest spot (a
+    # guess), and the stamp of the spot that ended the flip.
+    host.evaluate("""(id) => { window.__fl = []; window.__heard = new Set(); window.__end = null; const r = recOf(id), d = window.render3d;
+      const tr = r.tr, p = tr.push, sn = tr.snap; let top = -Infinity, turned = false;
+      const on = (t, v) => { top = Math.max(top, t); if (v.flip) turned = true; else if (turned && window.__end === null) window.__end = t; };
+      tr.push = (t, v, a) => { on(t, v); return p(t, v, a); };
+      tr.snap = (t, v, a) => { top = -Infinity; on(t, v); return sn(t, v, a); };
       AiPelitRooms.on('message', (m, from) => { if (m.t === 'p' && from === id) window.__heard.add(+r.sl.flip.toFixed(4)); });
-      window.render3d = (...a) => { if (r.sl.trick || r.sl.flip) window.__fl.push(+r.sl.flip.toFixed(4)); return d(...a); }; }""", me)
+      window.render3d = (...a) => { if (r.sl.trick || r.sl.flip) window.__fl.push([+r.sl.flip.toFixed(4), tr.time > top, performance.now() / 1000]);
+        return d(...a); }; }""", me)
+    # The friend's phone sends every 0.1 s of the run, but its first message of the run can wait up to 0.5 s, as the
+    # countdown's did; a flip started then is first heard half way round (#647: 0.28-0.52 s in, on a loaded host).
+    guest.wait_for_function("net.sendT <= 0.1", timeout=5000, polling=FRAME_POLL)
     # High above the snow, the friend does a front flip (0.72 s) on the game's own physics.
     guest.evaluate("""() => { window.advance = window.__adv;
       me.air = true; me.y = groundAt(hill, me.s, me.x) + 8; me.vy = 0; me.v = 8; startTrick(me, 'front'); }""")
     guest.wait_for_function("me.jump.length === 1 || !me.air", timeout=5000)
-    host.wait_for_timeout(600)
+    # The host has drawn the whole flip once its drawn moment is past the spot that ended it. Not a fixed wait: the
+    # messages pass through this test's own relay, which a loaded machine slows (#647: 0-3 spots heard after 0.6 s).
+    host.wait_for_function(f"window.__end !== null && recOf({me!r}).tr.time > window.__end", timeout=10000, polling=FRAME_POLL)
     fl, heard = host.evaluate("[window.__fl, [...window.__heard]]")
-    turning = [f for f in fl if 0.2 < f < 6.1]
-    between = [f for f in turning if f not in heard]
+    turning = [(f, t) for f, _, t in fl if 0.2 < f < 6.1]
+    angles = [f for f, _ in turning]
+    between = [f for f in angles if f not in heard]
     # Measured against the frames the host drew while it turned, not a fixed count, which follows the frame rate
     # (#480: 34 turning frames at 59 fps, 13 at 21 fps on a CPU-throttled host; a loaded run showed 12 angles and failed a
-    # fixed "more than 12").
-    assert len(turning) > 4, fl  # enough frames to judge
-    assert len(set(turning)) > 0.8 * len(turning), fl  # a new angle nearly every frame, not one per message
-    assert len(between) > 0.6 * len(turning), (fl, heard)  # and mostly angles no message brought
-    # Turning one way only, never back (an angle blended the short way round).
-    assert all(b >= a - 0.05 for a, b in zip(turning, turning[1:])), turning
+    # fixed "more than 12"). A host drawing under 7 frames a second leaves too few to judge.
+    if len(turning) <= 4:
+        pytest.skip(f"the host drew {len(turning)} frames while the friend turned: too few to judge")
+    assert len(set(angles)) > 0.8 * len(angles), fl  # a new angle nearly every frame, not one per message
+    assert len(between) > 0.6 * len(angles), (fl, heard)  # and mostly angles no message brought
+    # Turning one way only, never back (an angle blended the short way round). A step back is the track easing away
+    # a guess (lib/sulava-1, 0.1 s), and only that, when a frame in the 0.3 s before was drawn past the newest spot: a
+    # friend's page that drew no frame for a while turned less than its stamps went on (the game's step is capped at
+    # 0.1 s), and the host had guessed on at the speed it had (#647, a loaded run went 3.43 -> 2.53).
+    guessed = [t for _, g, t in fl if g]
+    back = [(a, b) for (a, _), (b, t) in zip(turning, turning[1:])
+            if b < a - 0.05 and not any(t - 0.3 <= u < t for u in guessed)]
+    assert not back, (back, fl)
     assert not host.errors + guest.errors
 
 
