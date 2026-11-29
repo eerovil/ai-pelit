@@ -60,6 +60,10 @@ def saved(page, k):
 def go(page):
     page.click("#go")
     page.wait_for_function("mode === 'play' && game && game.ph === 'serve'", timeout=8000)
+    # v4 (#594): and until the first frame of play is drawn. Before it the camera is still the
+    # menu's, from the far end, so project3d() put a test's finger in the wrong place; with the
+    # nicer graphics that first frame came late often enough to fail a serve now and then.
+    page.wait_for_function("!V3 || V3.menu === false", timeout=8000)
 
 
 def test_the_menu_picks_a_level_and_keeps_it(site, context):
