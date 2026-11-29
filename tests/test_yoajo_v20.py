@@ -1,4 +1,4 @@
-"""Yöajo v19 (#451): forgiving crossroads turns (tests in test_yoajo_v19_risteys.py).
+"""Yöajo v19 (#451): forgiving crossroads turns (tests in test_yoajo_v20_risteys.py).
 Yöajo v18 (#440): left turns cross the opposing lane inside the junction.
 Yöajo v17 (#440): stars from driving points; time is only a high-score bonus.
 Yöajo v16 (#440): the endless night, stage after stage, each harder, with its own list.
@@ -14,7 +14,7 @@ the unsafe-overtake rule within 130 m (v4–v7: 180 m)."""
 
 from conftest import ROOT, turn
 
-URL = "games/yoajo/v19/"
+URL = "games/yoajo/v20/"
 
 # A careful driver: keeps to the lane, overtakes only when nobody is coming and never starts an
 # overtake with a solid centre line within 250 m (once out, it goes on), dips the high beams for
@@ -462,7 +462,7 @@ from test_hiljaiset_aanet import opens_and_plays_with_the_quiet_library, real  #
 
 
 def test_it_opens_and_plays_with_the_quiet_library(real, context):
-    opens_and_plays_with_the_quiet_library(real, context, "games/yoajo/v19")
+    opens_and_plays_with_the_quiet_library(real, context, "games/yoajo/v20")
 
 
 # ---- v12 (#440): the police ----
