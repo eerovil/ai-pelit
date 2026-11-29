@@ -70,6 +70,8 @@ V3.gfx = window.AiPelitGrafiikka ? AiPelitGrafiikka.setup(THREE, renderer, scene
 - The sky is drawn only when `scene.background` is a `THREE.Color`; its horizon is the fog colour,
   so give the scene a fog and keep the background equal to it. A game that draws its own sky dome
   either hides it (Hiihto keeps its dome only for the sun disc) or adds `gfx.cloudDome(radius)`.
+  Lentokone v3 does both: the shared sky by day, and at dusk its own sunset dome with a cloud dome
+  in it and `scene.background = null` (the shared sky has no orange horizon).
 - The light changes reach Lambert, Phong, Standard and Toon materials; Basic materials (lamps,
   signs) get no rim light or grade, but the tone mapping still softens their colours a little
   (set `toneMapped: false` to keep one exact). Something brighter than white, for example a
@@ -81,8 +83,18 @@ V3.gfx = window.AiPelitGrafiikka ? AiPelitGrafiikka.setup(THREE, renderer, scene
   (they build its shaders, Hiihto v15's `V3.warm`) and turn it off before stepping the pixel ratio down: `else if (V3.gfx && V3.gfx.bloom())
   V3.gfx.bloom(false);`. On this host's GPU both pilots kept about 60 fps with it on.
 - `tests/fixtures/grafiikka-demo.html` and `tests/test_lib_grafiikka.py` show and check every part.
+- `softShadows` widens a shadow map's `radius`, which only `PCFShadowMap` (three's default) uses; r187
+  has no `PCFSoftShadowMap` (it warns and falls back), so a game that set it sets `PCFShadowMap` (Kaaosrata v12).
 - `softShadows` only softens shadow maps. A game with blob shadows instead (a dark circle under
   each figure) gives the circle a soft edge itself: Seittisankari v7 uses a radial-gradient `alphaMap`.
+- A big glowing surface in one strong colour (Lattia on laavaa's lava, an `emissive` of almost pure
+  red at intensity 1.25) burns out to a pale pink haze under the tone mapping and the glow. Light
+  it in its texture's own colours (`emissive: '#ffffff'` with the `emissiveMap`) and dimmer, so
+  only its brightest spots pass white and glow (Lattia on laavaa v5, #590).
+- three r187 has no `PCFSoftShadowMap` (it warns and uses `PCFShadowMap`); ask for `PCFShadowMap`,
+  which the library softens.
+- A game with indoor rooms keeps the sky out of sight there: `gfx.set({ zenith: <the background
+  colour, darker>, clouds: 0 })` indoors, the real sky outside (Lattia on laavaa v5's `skyFor()`).
 
 ## Outfits in a 3D game
 
