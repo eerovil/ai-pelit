@@ -6,6 +6,11 @@ window.AiPelitScores?.board('v5','Frisbeegolf v5+');
 let view={yaw:0,pitch:-5};
 let round=null, online=false, roomRound='', roomHost='', aim={pitch:12,angle:0,disc:1,power:.6,curve:0}, drag=null, aimDrag=null;
 let flight=null, mapOpen=false, scene3d=null, lastFrame=0, frame=0, askName=false;
+// v7 (#619): the clock lib/grafiikka-2 judges the phone's speed by. This game draws only when
+// something moves, so a lone redraw (a tap, the map) after an idle pause would look like a very slow
+// frame and drop the nicer graphics for good on a fast phone. Only the gap between two frames of one
+// running animation counts as real time; any other frame counts as a smooth one.
+let chained=false, gfxClock=0;
 function load(k,d){try{const v=localStorage.getItem(KEY+k);return v===null?d:JSON.parse(v);}catch(e){return d;}}
 function save(k,v){try{localStorage.setItem(KEY+k,JSON.stringify(v));}catch(e){}}
 function sound(name,vol=.25){window.AiPelitAanet?.play(name,{vol});}
@@ -111,9 +116,9 @@ function step(dt){
   if(flight&&round.time>=flight.duration){if(!online||R.isHost)settleShot();else round.time=flight.duration;}
 }
 function askDraw(){if(!frame&&!document.hidden)frame=requestAnimationFrame(tick);}
-function tick(t){frame=0;if(drag?.type==='swipe'&&performance.now()-drag.lastMoved>160&&aim.power>0){aim.power=0;askDraw();renderPull();}const dt=lastFrame?Math.min((t-lastFrame)/1000,.05):0;lastFrame=t;step(dt);
+function tick(t){frame=0;if(drag?.type==='swipe'&&performance.now()-drag.lastMoved>160&&aim.power>0){aim.power=0;askDraw();renderPull();}const gap=lastFrame?t-lastFrame:0,dt=lastFrame?Math.min(gap/1000,.05):0;lastFrame=t;gfxClock+=chained&&gap>0?gap:1000/60;step(dt);
   if(scene3d)drawScene(dt);
-  if(round?.phase==='fly'||drag||scene3d?.moving)askDraw();
+  chained=!!(round?.phase==='fly'||drag||scene3d?.moving);if(chained)askDraw();
 }
-document.addEventListener('visibilitychange',()=>{drag=aimDrag=null;if(document.hidden){keepRound();if(frame)cancelAnimationFrame(frame);frame=0;}else{lastFrame=0;askDraw();}});
+document.addEventListener('visibilitychange',()=>{drag=aimDrag=null;if(document.hidden){keepRound();if(frame)cancelAnimationFrame(frame);frame=0;chained=false;}else{lastFrame=0;askDraw();}});
 window.addEventListener('pagehide',keepRound);

@@ -20,7 +20,7 @@ function initScene(T){
     // v6 (#586): the 3D games' shared nicer graphics. Its sky, with clouds, takes over from the old
     // dome (same blue overhead, the fog colour at the treeline); the sky's glow follows the sun light.
     const gfx=window.AiPelitGrafiikka?AiPelitGrafiikka.setup(T,renderer,scene,{zenith:'#5e9fd0'}):null;
-    if(gfx)sky.visible=false;
+    if(gfx){sky.visible=false;gfx.now=()=>gfxClock;}
     scene3d={T,renderer,scene,camera,sun,sky,gfx,heldDisc,heldFace,heldRim,hole:-1,group:null,
       position:new T.Vector3(),target:new T.Vector3(),moving:true,samples:0,elapsed:0,tuned:0,ghostKey:''};
     const observer=new ResizeObserver(()=>{const c=$('scene');renderer.setSize(c.clientWidth,c.clientHeight,false);camera.aspect=c.clientWidth/c.clientHeight;camera.updateProjectionMatrix();drag=aimDrag=null;askDraw();});observer.observe($('scene'));
@@ -207,6 +207,8 @@ function drawScene(dt){
   v.moving=v.position.distanceTo(eye)>.015||v.target.distanceTo(look)>.015;
   if(!v.moving){v.position.copy(eye);v.target.copy(look);}
   camera.position.copy(v.position);camera.lookAt(v.target);camera.updateMatrixWorld();v.sky.position.copy(v.position);
+  // v7 (#619): at its step 3 the library draws no sky, so the game's own dome comes back.
+  v.sky.visible=!v.gfx||v.gfx.tier()>=3;
   v.disc.visible=v.discShadow.visible=!!disc; if(disc){v.disc.position.set(disc.x,disc.y,disc.z);v.disc.rotation.set(disc.tilt,round.time*18,disc.tilt);
     const releaseBlend=Math.max(0,1-round.time/.22);
     v.disc.scale.setScalar(1+((round.shot.releaseScale??1)-1)*releaseBlend);
@@ -243,6 +245,10 @@ function drawScene(dt){
 // costs most of the nicer graphics, then the sharp pixels, then the shadows. v6: slow is below 27
 // frames a second, as in Hiihto and Yöajo; v5's 40 also caught a fast phone held at 30 a second
 // (battery saving), which would lose the glow for nothing.
+// v7 (#619): lib/grafiikka-2 also steps itself down from its own frame times (under 27 a second
+// straight to nothing added), but it never touches the pixel ratio or the shadow map. Both only
+// lower the cost and neither steps up, so they do not fight: once the library has dropped the glow,
+// gfx.bloom() is false and this goes straight to the pixel ratio.
 function tune(dt){
   const v=scene3d;if(!dt||!round||round.phase!=='fly'||v.tuned>=2)return;
   v.samples++;v.elapsed+=dt;
