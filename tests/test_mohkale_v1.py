@@ -381,7 +381,7 @@ def test_a_reload_in_the_shop_keeps_the_money_and_the_rock(site, context):
     assert page.evaluate("JSON.parse(localStorage.getItem('ai-pelit:mohkale:peli')).day") == 2
 
 
-@pytest.mark.parametrize("size", [{"width": 360, "height": 640}, {"width": 740, "height": 360}])
+@pytest.mark.parametrize("size", [{"width": 360, "height": 640}, {"width": 390, "height": 844}, {"width": 740, "height": 360}])
 def test_everything_fits_on_the_screen(site, context, size):
     page = open_game(site, context, size["width"], size["height"])
     inside = """(sel) => [...document.querySelectorAll(sel)].filter(e => !e.hidden && e.offsetParent !== null).every(e => {
