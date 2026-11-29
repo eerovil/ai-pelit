@@ -1,0 +1,104 @@
+* { box-sizing: border-box; }
+html, body {
+  margin: 0; width: 100%; height: 100%; overflow: hidden;
+  background: #04060d; color: #eef2f5;
+  font-family: system-ui, -apple-system, sans-serif; overscroll-behavior: none;
+  -webkit-user-select: none; user-select: none;
+}
+[hidden] { display: none !important; }
+#bg, #c { position: fixed; top: 0; left: 0; width: 100%; height: 100%; display: block; }
+#c { touch-action: none; }
+button {
+  font: inherit; color: #eef2f5; background: #1d2a3a; border: 1px solid #3c5269;
+  border-radius: 12px; min-height: 48px; padding: 10px 16px; touch-action: manipulation;
+}
+button:active { background: #33506a; }
+button:disabled { opacity: .45; }
+button.primary { background: #d9632f; border-color: #ff9a64; font-weight: 700; }
+/* The status strip: a row under the "‹ Pelit" and high-score chips. */
+#hud {
+  position: fixed; left: 0; right: 0; top: calc(42px + env(safe-area-inset-top)); height: 34px;
+  padding: 0 calc(10px + env(safe-area-inset-right)) 0 calc(10px + env(safe-area-inset-left));
+  display: flex; align-items: center; gap: 10px;
+  font-size: 14px; font-weight: 700; pointer-events: none; text-shadow: 0 1px 2px #000; white-space: nowrap;
+}
+#air { flex: 1 1 60px; min-width: 40px; max-width: 140px; height: 12px; border-radius: 6px; background: #1b2735; border: 1px solid #4b6178; overflow: hidden; }
+#air-bar { display: block; height: 100%; width: 100%; background: #6fd3ff; }
+#air.low #air-bar { background: #ff6a5a; }
+#pause { pointer-events: auto; min-height: 34px; width: 38px; padding: 0; font-size: 14px; }
+#hint {
+  position: fixed; left: 50%; transform: translateX(-50%); top: calc(84px + env(safe-area-inset-top));
+  margin: 0; max-width: calc(100% - 24px); padding: 8px 16px; border-radius: 18px; text-align: center;
+  background: rgba(8, 14, 24, .84); border: 1px solid #3c5269; font-size: 15px; font-weight: 700; pointer-events: none;
+}
+#hint:empty { display: none; }
+/* On the ship the sign holds the top: the hint sits under the deck. */
+body.on-ship #hint { top: auto; bottom: calc(28px + env(safe-area-inset-bottom)); }
+#hint.warn { color: #ffb4a8; border-color: #ff6a5a; }
+#hint.good { color: #ffe08a; border-color: #ffd65a; }
+/* The dig stick sits up and in from the corner (the owner's ask, v2): a thumb has room to slide
+   below it to dig downwards. Lähde sits above it upright, beside it sideways (see below). */
+#dig, #leave { position: fixed; right: calc(20% + env(safe-area-inset-right)); touch-action: none; }
+#dig {
+  bottom: calc(24% + env(safe-area-inset-bottom)); width: 92px; height: 92px; border-radius: 50%;
+  font-size: 40px; background: rgba(40, 56, 74, .82); border: 2px solid #8aa4bd;
+}
+#look { position: absolute; left: 50%; top: 50%; width: 12px; height: 12px; margin: -6px; border-radius: 50%; background: #ffd27a; box-shadow: 0 0 0 2px rgba(0,0,0,.5); pointer-events: none; }
+#dig.on { background: rgba(217, 99, 47, .9); border-color: #ffb187; transform: scale(.95); }
+#leave {
+  /* In the corner, and never as far left as the walk stick's side (the left 62 %, ui.js), even
+     pulsing on a narrow phone: a walk thumb must not end the day. */
+  right: calc(16px + env(safe-area-inset-right)); max-width: calc(38% - 28px - env(safe-area-inset-right));
+  padding: 8px; line-height: 1.15; /* a wide font wraps the label to two lines, never past the edge */
+  bottom: calc(24% + 106px + env(safe-area-inset-bottom)); min-height: 54px; font-size: 18px; font-weight: 800;
+  background: #d9632f; border: 2px solid #ffb187; animation: pulse .8s ease-in-out infinite alternate;
+}
+@keyframes pulse { to { transform: scale(1.06); } }
+.overlay {
+  position: fixed; top: 0; bottom: 0; left: 0; right: 0; display: flex; align-items: center; justify-content: center;
+  padding: calc(10px + env(safe-area-inset-top)) calc(10px + env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) calc(10px + env(safe-area-inset-left));
+  background: rgba(2, 4, 10, .6);
+}
+.panel {
+  width: min(390px, 100%); max-height: 100%; overflow-y: auto; display: flex; flex-direction: column; gap: 9px;
+  padding: 16px; border-radius: 18px; background: #0f1a28; border: 1px solid #2f4459; text-align: center;
+}
+.panel p { margin: 0; }
+h1 { margin: 4px 0 0; font-size: 34px; letter-spacing: .12em; color: #ffb187; }
+h2 { margin: 0; font-size: 26px; }
+.tip { font-size: 16px; opacity: .9; }
+.tip.small { font-size: 14px; opacity: .75; }
+#best, #end-best { color: #ffd65a; font-weight: 700; }
+#end-score { font-size: 40px; font-weight: 800; color: #ffd65a; }
+/* The ship: a sign at the top, and a card for the station the miner stands at. */
+#ship { position: fixed; left: 0; right: 0; top: calc(46px + env(safe-area-inset-top)); display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; padding: 0 10px; }
+#sign { width: min(390px, 100%); padding: 8px 12px; border-radius: 14px; background: rgba(15, 26, 40, .88); border: 1px solid #2f4459; text-align: center; display: flex; flex-direction: column; gap: 4px; }
+#shop-title { font-size: 18px; }
+#money { font-size: 15px; font-weight: 700; color: #ffd65a; }
+#left { font-size: 13px; opacity: .9; }
+.card { pointer-events: auto; width: min(390px, 100%); padding: 10px 12px; border-radius: 14px; background: #0f1a28; border: 1px solid #ffd65a; display: flex; align-items: center; gap: 10px; text-align: left; }
+#report { flex-direction: column; align-items: stretch; border-color: #3c5269; }
+#report p { margin: 0; font-size: 14px; opacity: .9; }
+#card .i { font-size: 26px; width: 32px; text-align: center; }
+#card .t { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+#card b { font-size: 15px; line-height: 1.2; }
+#card small { font-size: 13px; opacity: .8; line-height: 1.2; }
+#card button { flex: 0 0 auto; }
+.bar { height: 10px; border-radius: 5px; background: #1b2735; border: 1px solid #4b6178; overflow: hidden; }
+.bar i { display: block; height: 100%; background: #b89a7c; }
+/* A short upright phone: tighter panels. */
+@media (orientation: portrait) and (max-height: 700px) {
+  .panel { gap: 6px; padding: 12px; }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  h1 { font-size: 26px; }
+  .panel { padding: 12px; gap: 7px; }
+  /* Sideways the sign and the card sit side by side. */
+  #ship { flex-direction: row; align-items: flex-start; justify-content: center; }
+  #sign, .card { width: min(340px, 48%); }
+  #dig { width: 80px; height: 80px; font-size: 34px; }
+  /* Sideways the space above ⛏ is the rock map's: Lähde takes the corner under it, beside ⛏. */
+  #leave { bottom: calc(16px + env(safe-area-inset-bottom)); }
+  /* Sideways the deck's floor is low: the ship's hint is one small line under it, off the miner. */
+  body.on-ship #hint { bottom: calc(6px + env(safe-area-inset-bottom)); padding: 4px 12px; font-size: 13px; white-space: nowrap; }
+}
