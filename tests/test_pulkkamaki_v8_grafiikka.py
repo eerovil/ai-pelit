@@ -55,6 +55,27 @@ def test_lamps_and_moon_are_brighter_than_white_so_they_glow(site, context):
     assert page.errors == []
 
 
+def test_a_new_hill_takes_the_old_hills_lights_off_the_glow_list(site, context):
+    page = ready(site, context)
+    go(page)
+    page.wait_for_timeout(300)
+    count = """(() => { let lamps = 0;
+        V3.scene.traverse(o => { if (o.isPoints && o.material.vertexColors && !o.material.transparent) lamps++; });
+        return [GLOWS.length, lamps]; })()"""
+    first = page.evaluate(count)
+    assert first[1] > 0 and first[0] == first[1] + 2, first   # each lamp group, the moon and the nose
+    for _ in range(3):
+        page.evaluate("buildWorld(V3.hill)")
+    assert page.evaluate(count) == first
+    # The kept entries still switch: the moon goes back to v7's colour and glows again.
+    # (In one call: the next frame sets the glow back for this step.)
+    off_on = """(() => { const m = V3.sky.userData.moon.material.color; setGlow(false); const off = m.getHex();
+        setGlow(true); return [off, Math.max(m.r, m.g, m.b)]; })()"""
+    off, on = page.evaluate(off_on)
+    assert off == 0xf6f1d8 and on > 1, (off, on)
+    assert page.errors == []
+
+
 def test_the_sled_shadow_fades_at_its_edge(site, context):
     page = ready(site, context)
     go(page)

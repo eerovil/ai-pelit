@@ -8,9 +8,9 @@ let THREE = null, V3 = null, no3d = false, camView = 'fp';   // 'fp' through the
 // v8 (#596): the lamps, the moon and Rudolf's nose are brighter than white only while the shared
 // graphics tone-map and glow (its steps 0-2). Without the library, or on its last step (a slow phone,
 // the game's own tone mapping), they keep v7's colours: brighter than white would just clip.
-// Each entry: [the colour shown, v7's colour, how much brighter].
+// Each entry: [the colour shown, v7's colour, how much brighter, true for a hill's own light].
 const GLOWS = [];
-function glowing(c, k) { GLOWS.push([c, c.clone(), k]); if (V3 && V3.glowOn) c.multiplyScalar(k); return c; }
+function glowing(c, k, onHill) { GLOWS.push([c, c.clone(), k, !!onHill]); if (V3 && V3.glowOn) c.multiplyScalar(k); return c; }
 function setGlow(on) {
   if (V3.glowOn === on) return;
   V3.glowOn = on;
@@ -124,6 +124,8 @@ function hillAhead(hill, s, x, dir, d) {
 
 function buildWorld(hill) {
   if (V3.world) { V3.scene.remove(V3.world); V3.world.traverse(o => { if (o.geometry) o.geometry.dispose(); }); }
+  // The old hill's lights leave the glow list with it; the moon and Rudolf's nose stay.
+  for (let i = GLOWS.length - 1; i >= 0; i--) if (GLOWS[i][3]) GLOWS.splice(i, 1);
   const world = new THREE.Group();
   world.add(terrain(hill), oldTracks(hill), kickers(hill), spruces(hill), rocksAndSnowmen(hill), lanterns(hill), finishArch(hill), tunnels(hill));
   V3.gifts = gifts(hill); world.add(V3.gifts);
@@ -310,7 +312,7 @@ function glowPoints(pts, colour, size) {
   // colour multiplies the vertex colours); the soft halo round it keeps the old colours.
   const grp = new THREE.Group();
   const core = new THREE.PointsMaterial({ vertexColors: true, size, fog: false });
-  glowing(core.color, 1.8);
+  glowing(core.color, 1.8, true);
   grp.add(new THREE.Points(g, core));
   grp.add(new THREE.Points(g, new THREE.PointsMaterial({ vertexColors: true, size: size * 3.2, transparent: true, opacity: 0.28, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })));
   return grp;
