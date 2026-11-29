@@ -243,6 +243,10 @@ function drawScene(dt){
 // costs most of the nicer graphics, then the sharp pixels, then the shadows. v6: slow is below 27
 // frames a second, as in Hiihto and Yöajo; v5's 40 also caught a fast phone held at 30 a second
 // (battery saving), which would lose the glow for nothing.
+// v7 (#619): lib/grafiikka-2 also steps itself down from its own frame times (under 27 a second
+// straight to nothing added), but it never touches the pixel ratio or the shadow map. Both only
+// lower the cost and neither steps up, so they do not fight: once the library has dropped the glow,
+// gfx.bloom() is false and this goes straight to the pixel ratio.
 function tune(dt){
   const v=scene3d;if(!dt||!round||round.phase!=='fly'||v.tuned>=2)return;
   v.samples++;v.elapsed+=dt;
