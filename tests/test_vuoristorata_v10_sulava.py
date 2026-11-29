@@ -102,17 +102,27 @@ def ride_and_watch(host, run, watch, others):
     if run is not host:
         # Between frames the host keeps the friend's newest spot (ahead of where it last drew them, as they ride on).
         host.evaluate("""(me) => { const k = net.cars[me]; window.__rule = [];
-          setInterval(() => { if (window.__ss.length) window.__rule.push([k.s, window.__ss[window.__ss.length - 1][1]]); }, 37); }""", me)
+          setInterval(() => { if (window.__ss.length) window.__rule.push([k.s, window.__ss[window.__ss.length - 1][1], CLOCK]); },
+            37); }""".replace("CLOCK", CLOCK), me)
     run.evaluate("window.__run = true")
-    # 200 frames drawn away from this phone's own stalls, so a loaded machine still leaves enough to judge.
-    watch.wait_for_function(f"""window.__ss.filter(([t]) => !window.__stalls.some(([a, b]) => b > t - {CALM} && a < t))
-        .length >= 200""", timeout=30000)
+    # 200 frames drawn away from every phone's stalls (the same frames glides() judges), so a loaded machine still
+    # leaves enough to judge.
+    pages = [host, *others]
+    end = time.monotonic() + 30
+    while True:
+        stalled = stalls(pages)
+        ss = watch.evaluate("window.__ss")
+        if sum(calm(t, t, stalled) for t, _ in ss) >= 200:
+            break
+        assert time.monotonic() < end, (len(ss), stalled)
+        watch.wait_for_timeout(250)
     run.evaluate("window.__run = false")
     assert run.evaluate("game.car.s") > 60  # it really rode
-    glides(watch, [host, *others])
+    glides(watch, pages)
     if run is not host:
         rule = host.evaluate("window.__rule")
-        ahead = [kept - drawn for kept, drawn in rule if 42 < drawn and kept < 70]
+        stalled = stalls(pages)
+        ahead = [kept - drawn for kept, drawn, t in rule if 42 < drawn and kept < 70 and calm(t, t, stalled)]
         assert len(ahead) > 30, rule
         # The newest spot, not the drawn one (a late message can leave the drawing running on a moment past it).
         assert sum(a > 0 for a in ahead) > 0.75 * len(ahead) and mean(ahead) > 0.3, ahead
