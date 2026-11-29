@@ -1,0 +1,78 @@
+"""Pulkkamäki v8 (#596): the 3D games' nicer graphics (lib/grafiikka-1) — tone mapping, the shared
+sky with clouds round the old dome's stars and moon, glowing lamps, a soft sled shadow, and the glow
+is the first thing a slow phone gives up."""
+import pytest
+
+from test_pulkkamaki_v8 import go, open_game
+
+
+def ready(site, context):
+    page = open_game(site, context)
+    if page.evaluate("!V3 || !V3.gfx"):
+        pytest.skip("this Chromium has no WebGL")
+    return page
+
+
+def test_the_shared_graphics_are_on_and_the_old_dome_keeps_only_stars_and_moon(site, context):
+    page = ready(site, context)
+    go(page)
+    page.wait_for_timeout(400)
+    assert page.evaluate("V3.renderer.toneMapping") == 7   # NeutralToneMapping
+    assert page.evaluate("V3.gfx.bloom()") is True
+    page.evaluate("V3.renderer.render(V3.scene, V3.camera)")
+    assert page.evaluate("V3.gfx.sky.parent === V3.scene")
+    # The library's sky starts at the fog colour, so the background matches it.
+    assert page.evaluate("V3.scene.background.equals(V3.scene.fog.color)")
+    assert page.evaluate("V3.sky.material.visible === false && V3.sky.userData.moon.visible")
+    u = "V3.gfx.sky.material.uniforms"
+    assert page.evaluate(f"{u}.uZen.value.getHexString(THREE.SRGBColorSpace)") == "0d1534"
+    assert 0 < page.evaluate(f"{u}.uClouds.value") < 1
+    assert page.errors == []
+
+
+def test_the_skys_glow_sits_round_the_moon_disc(site, context):
+    page = ready(site, context)
+    page.evaluate("V3.renderer.render(V3.scene, V3.camera)")
+    got = page.evaluate("V3.gfx.sky.material.uniforms.uSun.value.dot(V3.sky.userData.moon.position.clone().normalize())")
+    assert got > 0.999, got
+    assert page.errors == []
+
+
+def test_lamps_and_moon_are_brighter_than_white_so_they_glow(site, context):
+    page = ready(site, context)
+    go(page)
+    got = page.evaluate("""(() => { let lamps = 0;
+        V3.scene.traverse(o => { if (o.isPoints && o.material.vertexColors && !o.material.transparent
+          && Math.max(...o.geometry.attributes.color.array.slice(0, 3)) > 1) lamps++; });
+        const m = V3.sky.userData.moon.material.color; return [lamps, Math.max(m.r, m.g, m.b)]; })()""")
+    assert got[0] > 0 and got[1] > 1, got
+    assert page.errors == []
+
+
+def test_the_sled_shadow_fades_at_its_edge(site, context):
+    page = ready(site, context)
+    go(page)
+    page.wait_for_timeout(300)
+    assert page.evaluate("[...V3.rigs.values()].every(r => !!r.userData.shadow.material.alphaMap)")
+    assert page.errors == []
+
+
+def test_a_slow_phone_turns_the_glow_off_before_the_pixel_ratio(site, context):
+    page = ready(site, context)
+    got = page.evaluate("""(() => { V3.tuned = false; V3.warm = true; V3.tt = V3.tn = 0;
+        V3.renderer.setPixelRatio(2); const out = [];
+        for (let k = 0; k < 2; k++) { for (let i = 0; i < 30; i++) tune(100);
+          out.push([V3.gfx.bloom(), V3.renderer.getPixelRatio()]); }
+        return out; })()""")
+    assert got == [[False, 2], [False, 1.5]], got
+    assert page.errors == []
+
+
+@pytest.mark.parametrize("fps", [60, 30])
+def test_a_fast_phone_keeps_the_glow(site, context, fps):
+    page = ready(site, context)
+    got = page.evaluate(f"""(() => {{ V3.tuned = false; V3.warm = true; V3.tt = V3.tn = 0;
+        for (let i = 0; i < 200; i++) tune(1000 / {fps});
+        return [V3.gfx.bloom(), V3.tuned]; }})()""")
+    assert got == [True, True], got
+    assert page.errors == []
