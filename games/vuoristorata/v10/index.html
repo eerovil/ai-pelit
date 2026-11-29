@@ -101,6 +101,9 @@
 <!-- v9 (#574): the shared 3D outfit -->
 <script src="../../../outfits.js" data-game="vuoristorata" data-share="3d"></script>
 <script src="../../../lib/asut3d-1/asut3d.js"></script>
+<!-- v10 (#598): the 3D games' nicer graphics (tone mapping, sky with clouds, rim light, colours,
+     grass surface, glow, soft shadows) -->
+<script src="../../../lib/grafiikka-1/grafiikka.js"></script>
 </head>
 <body>
 <canvas id="c"></canvas>
@@ -172,6 +175,17 @@ if (renderer) {
   const sun = new THREE.DirectionalLight(0xfff2d8, 2.0);
   sun.position.set(80, 140, 40);
   scene.add(sun);
+  // v10 (#598): soft shadows of the track, the trees and the trains on the grass, in a box that
+  // follows the rider (moved each frame with the light's target).
+  const SUN_AT = sun.position.clone().normalize().multiplyScalar(160);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(1024, 1024);
+  Object.assign(sun.shadow.camera, { left: -45, right: 45, top: 45, bottom: -45, near: 10, far: 400 });
+  sun.shadow.bias = -0.0005;
+  sun.shadow.normalBias = 0.04;
+  scene.add(sun.target);
 
   const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
   const mat = (color, more) => new THREE.MeshLambertMaterial(Object.assign({ color }, more));
@@ -179,6 +193,7 @@ if (renderer) {
   // Ground, a lake and far hills; they stay put, the track is built over them per level.
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(3000, 3000), mat(0x6aa84f));
   ground.rotation.x = -Math.PI / 2;
+  ground.receiveShadow = true;
   scene.add(ground);
   const hillMat = mat(0x7d9fb8);
   for (let i = 0; i < 14; i++) {
@@ -189,6 +204,8 @@ if (renderer) {
   }
   const cloudMat = new THREE.MeshBasicMaterial({ color: 0xf4f7fb, fog: false });
   const cloudGeo = new THREE.SphereGeometry(1, 10, 7);
+  const ownClouds = new THREE.Group();
+  scene.add(ownClouds);
   for (let i = 0; i < 18; i++) {
     const g = new THREE.Group();
     for (let k = 0; k < 4; k++) {
@@ -199,8 +216,13 @@ if (renderer) {
     }
     const a = i * 2.4;
     g.position.set(Math.cos(a) * (200 + i * 17), 120 + (i % 4) * 15, Math.sin(a) * (200 + i * 17) - 250);
-    scene.add(g);
+    ownClouds.add(g);
   }
+
+  // v10 (#598): the shared nicer graphics. Its sky starts at the fog colour (v9's sky blue) and
+  // deepens overhead, with its own drifting clouds, so v9's puffs go.
+  const gfx = window.AiPelitGrafiikka ? AiPelitGrafiikka.setup(THREE, renderer, scene, { zenith: '#4f8fd6' }) : null;
+  if (gfx) ownClouds.visible = false;
 
   // ---- The level's track: rails, spine, ties, supports, station, finish gate, signs, pickups, trees ----
   let world = null;
@@ -328,7 +350,7 @@ if (renderer) {
     }
     // Energy pickups: glowing yellow bolts above the track.
     const pick = [];
-    const pmat = new THREE.MeshLambertMaterial({ color: 0xffd23f, emissive: 0xc08a00 });
+    const pmat = new THREE.MeshLambertMaterial({ color: 0xffd23f, emissive: 0xffb000, emissiveIntensity: 1.6 });  // v10: bright enough to glow
     for (const pk of tr.pickups) {
       const o = S[Math.floor(pk.s / DS)];
       const m = new THREE.Mesh(new THREE.OctahedronGeometry(0.45), pmat);
@@ -356,6 +378,10 @@ if (renderer) {
       trunks.setMatrixAt(k, m4.compose(pv.set(x, s, z), q.identity(), sc.set(s, s, s)));
     });
     group.add(crowns, trunks);
+    // v10 (#598): everything built here casts a shadow except the flat signs, the banner and the
+    // bolts; the station platform also takes them.
+    group.traverse(o => { if (o.isMesh && !o.material.isMeshBasicMaterial && o.material !== pmat) o.castShadow = true; });
+    plat.receiveShadow = true;
     scene.add(group);
     world = { group, pick };
     ground.position.set((minX + maxX) / 2, 0, (minZ + maxZ) / 2);
@@ -415,7 +441,7 @@ if (renderer) {
     if (!t) {
       const g = new THREE.Group();
       const m = mat(new THREE.Color(k.color).getHex()); m.userData.own = true;
-      for (const dz of [0, 2.5]) { const car = new THREE.Mesh(trainGeo, m); car.position.set(0, 0.45, dz); g.add(car); }
+      for (const dz of [0, 2.5]) { const car = new THREE.Mesh(trainGeo, m); car.position.set(0, 0.45, dz); car.castShadow = true; g.add(car); }
       if (window.AiPelitAsut3d) g.add(seated(o));
       g.userData.outfit = id;
       g.matrixAutoUpdate = false;
@@ -499,17 +525,26 @@ if (renderer) {
   addEventListener('resize', resize);
   resize();
 
-  // A cheap phone runs short of pixels: measure the first seconds of the ride and step down.
-  let tuneT = 0, tuneN = 0, tuned = false;
+  // A cheap phone runs short of pixels: measure the first seconds of the ride and step down,
+  // three seconds a step. v10 (#598): the glow goes first, then the pixel ratio, then the shadows;
+  // slow is under 27 frames a second (v9 said 41), so a phone held at 30 by battery saving keeps
+  // its picture, as in Hiihto, Yöajo and Frisbeegolf.
+  const tuning = { t: 0, n: 0, done: false };
   function tune(dt) {
-    if (tuned || game.mode !== 'ride') return;
-    tuneT += dt; tuneN++;
-    if (tuneT > 3) {
-      const ms = tuneT / tuneN * 1000;
-      if (ms > 24 && ratio > 1) { ratio = 1; renderer.setPixelRatio(ratio); resize(); }
-      else if (ms > 24 && ratio > 0.75) { ratio = 0.75; renderer.setPixelRatio(ratio); resize(); }
-      tuneT = tuneN = 0;
-      if (ms <= 24 || ratio <= 0.75) tuned = true;
+    if (tuning.done || game.mode !== 'ride') return;
+    tuning.t += dt; tuning.n++;
+    if (tuning.t > 3) {
+      const slow = tuning.t / tuning.n * 1000 > 1000 / 27;
+      tuning.t = tuning.n = 0;
+      if (!slow) { tuning.done = true; return; }
+      if (gfx && gfx.bloom()) gfx.bloom(false);
+      else if (ratio > 1) { ratio = 1; renderer.setPixelRatio(ratio); resize(); }
+      else if (ratio > 0.75) { ratio = 0.75; renderer.setPixelRatio(ratio); resize(); }
+      else if (renderer.shadowMap.enabled) {
+        renderer.shadowMap.enabled = false;
+        scene.traverse(o => { if (o.material) o.material.needsUpdate = true; });
+        tuning.done = true;
+      } else tuning.done = true;
     }
   }
 
@@ -540,6 +575,10 @@ if (renderer) {
     }
     for (const [id, t] of trains) if (!seen.has(id) && id !== 'me') t.visible = false;
     tune(dt);
+    // The shadow box follows the rider, centred a little ahead.
+    sun.target.position.copy(camera.position).addScaledVector(F, 15);
+    sun.target.position.y = 0;
+    sun.position.copy(sun.target.position).add(SUN_AT);
     renderer.render(scene, camera);
     window.drawn = true;
   });
@@ -549,7 +588,7 @@ if (renderer) {
     for (const [id, t] of trains) if (id !== 'me' && t.visible !== undefined) r[id] = t.userData.outfit;
     return r;
   };
-  Object.assign(window, { camera, renderer, scene, VR3D: { looks, seatRider: () => trains.has('me') && trains.get('me').visible ? trains.get('me').userData.outfit : null } });
+  Object.assign(window, { camera, renderer, scene, VR3D: { looks, gfx, sun, tune, tuning, setRatio: r => { ratio = r; renderer.setPixelRatio(r); }, ownClouds, seatRider: () => trains.has('me') && trains.get('me').visible ? trains.get('me').userData.outfit : null } });
 }
 </script>
 <script src="../../../scores.js" data-game="vuoristorata" data-order="low" data-corner="top-right"></script>
