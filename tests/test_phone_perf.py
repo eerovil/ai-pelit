@@ -166,3 +166,84 @@ def test_left_tabs_are_closed_and_only_ours(tmp_path):
     assert p.ledger_read() == []
     calls.clear()
     assert p.close_left_tabs() == [] and calls == []  # nothing listed: no DevTools call at all
+
+
+def test_a_tab_that_would_not_close_stays_listed(tmp_path):
+    p = load()
+    p.LEDGER = str(tmp_path / "x.tabs")
+    p.ledger_add("stuck")
+    p.ledger_add("fine")
+
+    def fake_http(path, method="GET"):
+        if path == "/json/list":
+            return json.dumps([{"id": "stuck"}, {"id": "fine"}])
+        if path == "/json/close/stuck":
+            raise OSError("timed out")
+        return "Target is closing"
+    p.http = fake_http
+    assert p.close_left_tabs() == ["fine"]
+    assert p.ledger_read() == ["stuck"]  # the next run tries again
+
+
+class LateWs:
+    """Answers each call 0.3 s late, after the caller has given up."""
+
+    def __init__(self):
+        self.q = asyncio.Queue()
+
+    async def send(self, raw):
+        n = json.loads(raw)["id"]
+        asyncio.get_running_loop().call_later(0.3, self.q.put_nowait, json.dumps({"id": n, "result": {"ok": n}}))
+
+    def __aiter__(self):
+        return self
+
+    async def __anext__(self):
+        return await self.q.get()
+
+
+def test_a_late_answer_does_not_kill_the_reader():
+    p = load()
+
+    async def go():
+        ws = LateWs()
+        tab = p.Tab(ws)
+        # Keep the timed-out call's future listed, so its late answer meets a cancelled future.
+        tab.waiting = KeepCancelled()
+        with pytest.raises(TimeoutError):
+            await tab.call("A", _timeout=0.1)
+        await asyncio.sleep(0.4)  # the late answer arrives
+        assert not tab.reader.done()
+        assert (await tab.call("B", _timeout=2)) == {"ok": 2}
+        tab.reader.cancel()
+    in_thread(lambda: asyncio.run(go()))
+
+
+class KeepCancelled(dict):
+    def pop(self, key, *default):
+        fut = self.get(key)
+        if fut is not None and fut.cancelled() and default:
+            return default[0]  # the caller's cleanup: keep it for the reader
+        return super().pop(key, *default)
+
+
+def test_forward_a_killed_run_left_is_removed(tmp_path, monkeypatch):
+    p = load()
+    port_file = tmp_path / "x.port"
+    calls = []
+
+    def fake_run(cmd, **kw):
+        calls.append(cmd[3:])
+        out = "49c5 tcp:9333 localabstract:chrome_devtools_remote\n49c5 tcp:41234 localabstract:chrome_devtools_remote\n"
+        return types.SimpleNamespace(stdout=out, returncode=0)
+    monkeypatch.setattr(p.subprocess, "run", fake_run)
+    adb = ["adb", "-s", "49c5"]
+    assert p.remove_left_forward(adb, str(port_file)) is None and calls == []  # no file: nothing to do
+    port_file.write_text("41234\n")
+    assert p.remove_left_forward(adb, str(port_file)) == "41234"
+    assert calls == [["forward", "--list"], ["forward", "--remove", "tcp:41234"]]  # 9333 is not ours
+    assert not port_file.exists()
+    calls.clear()
+    port_file.write_text("50000\n")  # gone already (adb restarted)
+    assert p.remove_left_forward(adb, str(port_file)) is None
+    assert calls == [["forward", "--list"]] and not port_file.exists()

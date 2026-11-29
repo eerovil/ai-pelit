@@ -16,9 +16,9 @@ Runs queue per phone (#632): a run takes a file lock for its phone's serial in
 DevTools forward removed, so a second run prints "waiting for phone <serial>" and waits
 (`--wait`, default 30 minutes). Each run forwards its own free host port, so one run's cleanup
 never cuts another's connection. Every DevTools and adb call has a time limit, and so does the
-whole run once it has the lock (`--timeout`), so a stuck run ends and frees the phone. Tabs a
-killed run left open are listed in a file next to the lock, and the next run closes them; the
-phone owner's own tabs are never touched.
+whole run once it has the lock (`--timeout`), so a stuck run ends and frees the phone. Tabs
+and the forward a killed run left are listed in files next to the lock, and the next run closes
+them; the phone owner's own tabs are never touched.
 
 A URL may be a local build: `adb reverse tcp:8000 tcp:8000` and
 `python3 -m http.server -d _site 8000` make http://localhost:8000/ on the phone this host.
@@ -31,6 +31,7 @@ import fcntl
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
 import threading
@@ -161,16 +162,33 @@ def close_left_tabs():
     if not left:
         return []
     open_ids = {t.get("id") for t in json.loads(http("/json/list"))}
-    closed = []
+    closed, kept = [], []
     for tid in left:
         if tid in open_ids:
             try:
                 http(f"/json/close/{tid}")
                 closed.append(tid)
             except Exception:
-                pass
-    ledger_write([])
+                kept.append(tid)  # still open: the next run tries again
+    ledger_write(kept)
     return closed
+
+
+def remove_left_forward(adb, port_file):
+    """Remove the DevTools forward a killed run of this tool left (its port is in PORT_FILE)."""
+    try:
+        with open(port_file) as f:
+            old = f.read().strip()
+    except FileNotFoundError:
+        return None
+    listed = subprocess.run(adb + ["forward", "--list"], capture_output=True, text=True, timeout=ADB_TIMEOUT).stdout
+    left = None
+    if old and f" tcp:{old} localabstract:chrome_devtools_remote" in listed:
+        subprocess.run(adb + ["forward", "--remove", f"tcp:{old}"], check=False, capture_output=True,
+                       timeout=ADB_TIMEOUT)
+        left = old
+    os.remove(port_file)
+    return left
 
 
 def http(path, method="GET"):
@@ -192,7 +210,9 @@ class Tab:
             async for raw in self.ws:
                 msg = json.loads(raw)
                 if "id" in msg and msg["id"] in self.waiting:
-                    self.waiting.pop(msg["id"]).set_result(msg)
+                    fut = self.waiting.pop(msg["id"])
+                    if not fut.done():  # its call may have just timed out
+                        fut.set_result(msg)
                 elif msg.get("method") in self.handlers:
                     asyncio.ensure_future(self.handlers[msg["method"]](msg.get("params", {})))
         except websockets.ConnectionClosed:
@@ -330,6 +350,8 @@ def main():
     if not args.serial:
         args.serial = serial_of_only_phone()
     adb = ["adb", "-s", args.serial]
+    # A plain kill (SIGTERM) runs the cleanup too: tab closed, forward removed, then the lock freed.
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
     lock = take_lock(args.serial, args.wait)
     if lock is None:
         print(f"phone {args.serial} still busy after {args.wait:g} s; try again later", file=sys.stderr)
@@ -358,13 +380,19 @@ def run_locked(adb, args):
     """Everything done while holding the phone's lock; the run clock starts here."""
     global PORT, LEDGER
     LEDGER = os.path.join(state_dir(), f"phone-perf-{safe(args.serial)}.tabs")
-    limit = args.timeout or run_budget(args)
+    port_file = os.path.join(state_dir(), f"phone-perf-{safe(args.serial)}.port")
+    limit = args.timeout if args.timeout is not None else run_budget(args)
     deadline = time.monotonic() + limit
 
     def remove_forward():
-        if PORT:
+        if not PORT:
+            return
+        try:
             subprocess.run(adb + ["forward", "--remove", f"tcp:{PORT}"], check=False, capture_output=True,
                            timeout=10)
+            os.remove(port_file)
+        except Exception as e:  # still in the port file: the next run removes it
+            print(f"could not remove forward tcp:{PORT}: {e}", file=sys.stderr, flush=True)
 
     def hard_stop():  # the normal cleanup itself hung: end now, which frees the lock
         print(f"run past {limit:g} s and its cleanup hung; stopping", file=sys.stderr, flush=True)
@@ -380,9 +408,13 @@ def run_locked(adb, args):
         subprocess.run(adb + ["shell", "input", "keyevent", "KEYCODE_WAKEUP"], check=False, timeout=ADB_TIMEOUT)
         subprocess.run(adb + ["shell", "am", "start", "-n", "com.android.chrome/com.google.android.apps.chrome.Main"],
                        check=False, capture_output=True, timeout=ADB_TIMEOUT)
+        if remove_left_forward(adb, port_file):
+            print("removed the forward an earlier run left", flush=True)
         out = subprocess.run(adb + ["forward", "tcp:0", "localabstract:chrome_devtools_remote"], check=True,
                              capture_output=True, text=True, timeout=ADB_TIMEOUT).stdout
         PORT = int(out.strip())
+        with open(port_file, "w") as f:
+            f.write(f"{PORT}\n")
         try:
             try:
                 closed = close_left_tabs()
