@@ -303,6 +303,18 @@ def test_walking_into_a_wall_with_a_still_dig_thumb_digs_into_the_wall(site, con
     # A thumb slid down on ⛏ wins over the wall: it digs down.
     st = page.evaluate(run, [OFF_PAD, 1, 0, 1, 40, 600])
     assert st["look"] == 90 and st["n"] >= 8 and st["down"] == st["n"], st
+    # A low wall, half a unit: on the ground the walk steps up it, so it is no wall; in the air
+    # beside it, below its top, the walk cannot step up, so it is one, and a still thumb digs into
+    # it (the review). Walking on open ground above stays no wall, voxel steps and all.
+    low = OFF_PAD.replace("yy >= y || xx >= vx + 3", "yy >= y || (xx >= vx + 3 && yy >= y - 2)")
+    beside = """([ground, air]) => { eval(ground)(); const d = G.dive; d.up = -Math.PI / 2;
+      const vx = Math.floor(d.x * RES); d.x = (vx + 3) / RES - BR - 0.01; d.y -= air; d.ground = !air;
+      Object.assign(ctl, { sx: 1, sy: 0, dig: false, ax: 0, ay: 0 }); step(STEP);
+      const wall = d.wall; ctl.dig = true; step(STEP); const look = Math.round(G.look * 180 / Math.PI);
+      Object.assign(ctl, { sx: 0, dig: false }); return { wall, look }; }"""
+    page.evaluate("G.look = Math.PI / 2")
+    assert page.evaluate(beside, [low, 0]) == {"wall": 0, "look": 90}
+    assert page.evaluate(beside, [low, 0.1]) == {"wall": 1, "look": 0}
     # Standing at the wall, not walking: a still thumb keeps the look it had.
     st = page.evaluate(run, [OFF_PAD, 0, 0, 0, 0, 120])
     assert st["look"] == 90, st

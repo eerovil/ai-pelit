@@ -574,12 +574,16 @@ function moveMiner(d, dt) {
       d.vx = R[0] * vr + U[0] * vu; d.vy = R[1] * vr + U[1] * vu;
     }
   }
-  // A wall: the walk stick pushes along the frame and a voxel's step that way is rock even
-  // climbed by a whole unit (more than the walk's own step up a ledge).
+  // A wall: the walk stick pushes along the frame and the walk cannot take a voxel's step that
+  // way, by the same rule as the ledge step above: a lift of up to a unit only on the ground, and
+  // only with room to lift where the miner is. In the air only a single voxel's lift: the round
+  // rock's ground is voxel steps, and a hop between them is no wall, but a higher ledge is.
   if (Math.abs(sx) >= 0.4) {
     const k = Math.sign(sx), wx = d.x + R[0] * k / RES, wy = d.y + R[1] * k / RES;
     let open = false;
-    for (let j = 0; j <= RES && !open; j++) open = !hits(wx + U[0] * j / RES, wy + U[1] * j / RES, U);
+    for (let j = 0; j <= (d.ground ? RES : 1) && !open; j++) {
+      open = !hits(wx + U[0] * j / RES, wy + U[1] * j / RES, U) && (j === 0 || !hits(d.x + U[0] * j / RES, d.y + U[1] * j / RES, U));
+    }
     if (!open) d.wall = k;
   }
   // Standing: rock right under the feet, toward the centre.
