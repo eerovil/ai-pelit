@@ -33,10 +33,11 @@ def test_a_slow_phone_turns_the_glow_off_first_then_sharpness_then_shadows(site,
     page.click("#go")
     got = page.evaluate("""(() => { V3.tuned = false; V3.warm = true; V3.tt = V3.tn = 0;
         V3.renderer.setPixelRatio(2); const out = [];
-        for (let k = 0; k < 4; k++) { for (let i = 0; i < 30; i++) tune(100);
+        for (let k = 0; k < 5; k++) { for (let i = 0; i < 30; i++) tune(100);
           out.push([V3.gfx.bloom(), V3.renderer.getPixelRatio(), V3.renderer.shadowMap.enabled, !!V3.tuned]); }
         return out; })()""")
-    assert got == [[False, 2, True, False], [False, 1.5, True, False], [False, 1, True, False], [False, 1, False, True]], got
+    # The stretch after the glow goes off rebuilds the shaders, so it only warms up.
+    assert got == [[False, 2, True, False], [False, 2, True, False], [False, 1.5, True, False], [False, 1, True, False], [False, 1, False, True]], got
     assert page.errors == []
 
 
@@ -57,4 +58,17 @@ def test_the_menu_does_not_count_as_play(site, context):
         for (let i = 0; i < 60; i++) tune(100);
         return [phase, V3.gfx.bloom()]; })()""")
     assert got == ["menu", True], got
+    assert page.errors == []
+
+
+def test_a_phone_that_stalls_counts_as_slow_but_a_hidden_page_does_not(site, context):
+    page = ready(site, context)
+    page.click("#go")
+    got = page.evaluate("""(() => { V3.tuned = false; V3.warm = true; V3.tt = V3.tn = 0;
+        for (let i = 0; i < 6; i++) tune(900);
+        const stalled = V3.gfx.bloom();
+        V3.gfx.bloom(true); V3.tuned = false; V3.warm = true; V3.tt = V3.tn = 0;
+        for (let i = 0; i < 200; i++) tune(i % 50 ? 16 : 5000);
+        return [stalled, V3.gfx.bloom(), !!V3.tuned]; })()""")
+    assert got == [False, True, True], got
     assert page.errors == []

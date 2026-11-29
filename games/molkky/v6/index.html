@@ -997,16 +997,18 @@ function drawnAim() {
   return SM.aim.at() || aim;
 }
 // v6 (#592): a slow phone gives up the glow first, then sharpness, then the shadows. Measured over
-// stretches of 2.5 s of play, after one stretch that builds the shaders.
+// stretches of 2.5 s of play, after one stretch that builds the shaders. A long stall counts as
+// half a second (a stalled phone is slow); a gap over 2 s is the page out of sight and is skipped.
 function tune(ms) {
-  if (!V3 || V3.tuned || phase === 'menu' || !(ms > 0) || ms > 500) return;
-  V3.tt = (V3.tt || 0) + ms; V3.tn = (V3.tn || 0) + 1;
+  if (!V3 || V3.tuned || phase === 'menu' || !(ms > 0) || ms > 2000) return;
+  V3.tt = (V3.tt || 0) + Math.min(ms, 500); V3.tn = (V3.tn || 0) + 1;
   if (V3.tt < 2500) return;
   const fps = 1000 * V3.tn / V3.tt, rd = V3.renderer, pr = rd.getPixelRatio();
   V3.tt = V3.tn = 0;
   if (V3.warm !== true) { V3.warm = true; return; }
   if (fps >= 27) V3.tuned = true;
-  else if (V3.gfx && V3.gfx.bloom()) V3.gfx.bloom(false);
+  // Without the glow every material is built again for the screen, so the next stretch is a warm-up.
+  else if (V3.gfx && V3.gfx.bloom()) { V3.gfx.bloom(false); V3.warm = false; }
   else if (pr > 1.01) { rd.setPixelRatio(Math.max(1, pr - 0.5)); sizeGL(); }
   else {
     if (fps < 22) { rd.shadowMap.enabled = false; V3.scene.traverse(o => { if (o.material) [].concat(o.material).forEach(m => { m.needsUpdate = true; }); }); }
