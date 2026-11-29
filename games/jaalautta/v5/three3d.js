@@ -30,13 +30,15 @@ window.J3D = { ready: false, failed: false };
     // same amount: the picture looks the same, and only the gull's lantern and the ring (their own
     // light, not the sun's) are bright enough to glow.
     // v5 (#621): lib/grafiikka-2 steps itself down on a slow phone and sets the exposure back to its
-    // own on every step, so the dimming follows the glow each frame: dimmed while the glow is on,
-    // the lights' own strength and exposure 1 once it is off (any step but the top one).
+    // own on every step, so the game sets it again each frame. Steps 0-2 keep the dimmed lights and
+    // the raised exposure, so the lantern, the rim light and the grade look as in v4 with or without
+    // the glow; step 3 adds nothing and uses three.js's own colours (no tone mapping, where the
+    // exposure does nothing), so the lights get their own strength back.
     const LIT = 0.6, lights = [];
     scene.traverse(o => { if (o.isLight) lights.push([o, o.intensity]); });
     let dimmed = null;
     function syncLit() {
-      const dim = !!(gfx && gfx.bloom());
+      const dim = !!gfx && gfx.tier() < 3;
       if (dim !== dimmed) { dimmed = dim; for (const [o, i] of lights) o.intensity = dim ? i * LIT : i; }
       const ex = dim ? 1 / LIT : 1;
       if (rd.toneMappingExposure !== ex) rd.toneMappingExposure = ex;
@@ -310,7 +312,11 @@ window.J3D = { ready: false, failed: false };
       waves(clock);
       drawFloes(w); drawBits(w, clock); drawSeals(w, clock, me);
       syncLit();
+      // The library judges its frames inside render() and may step down there, before it draws:
+      // that frame is drawn again with the lights and exposure of the new step (at most 3 times).
+      const tier = gfx && gfx.tier();
       rd.render(scene, cam);
+      if (gfx && gfx.tier() !== tier) { syncLit(); rd.render(scene, cam); }
       tune();
     };
     // A world point (x, height, y) on the screen, in CSS pixels.

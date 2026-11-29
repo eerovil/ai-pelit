@@ -6,6 +6,11 @@ import pytest
 from test_jaalautta_v5 import go, ice_brightness, open_game
 
 
+def steady(page):
+    """The library measures real frames; a slow headless host must not step it down mid-test."""
+    page.evaluate("J3D.gfx.now = (() => { let t = 0; return () => (t += 16); })()")
+
+
 def ready(site, context, width=360, height=740):
     page = open_game(site, context, width, height)
     page.wait_for_function("J3D.ready || J3D.failed", timeout=15000)
@@ -16,6 +21,7 @@ def ready(site, context, width=360, height=740):
 
 def test_the_shared_graphics_are_on(site, context):
     page = ready(site, context)
+    steady(page)
     go(page)
     page.wait_for_timeout(300)
     # Neutral tone mapping and the glow on; the library's sky off, as the camera never sees the
@@ -30,22 +36,27 @@ def test_the_shared_graphics_are_on(site, context):
 @pytest.mark.parametrize("size", [(360, 740), (740, 360)])
 def test_the_ice_stays_white_and_the_lantern_glows(site, context, size):
     page = ready(site, context, *size)
+    steady(page)
     go(page)
     # The gull's ring lit on the floe's middle: its lantern is brighter than white, so it glows.
-    page.evaluate("""() => { const p = world.parts[0];
-      world.ring = { x: p.x + 2, y: p.y, come: 0, life: 4 }; }""")
+    # The lit meshes are counted two frames after the ring opens: the computer seals walk to an open
+    # ring (ai.js) and may take it within 300 ms, which made this count fail now and then.
+    lit = page.evaluate("""() => new Promise(done => { const p = world.parts[0];
+      world.ring = { x: p.x + 2, y: p.y, come: 0, open: 4 };
+      requestAnimationFrame(() => requestAnimationFrame(() => { let n = 0;
+        J3D.scene.traverse(o => { if (o.isMesh && o.material.emissiveIntensity > 1) n++; }); done(n); })); })""")
     page.wait_for_timeout(300)
     mx, my = page.evaluate("() => { const p = world.parts[0]; return J3D.project(p.x - 2, 0.14, p.y); }")
     assert ice_brightness(page, mx, my) > 170
     # The glow stays off the white ice, so a hole's dark water and a seal in it keep their
     # contrast: test_an_open_hole_and_a_seal_in_it_show_on_the_3d_ice pins that.
-    lit = page.evaluate("() => { let n = 0; J3D.scene.traverse(o => { if (o.isMesh && o.material.emissiveIntensity > 1) n++; }); return n; }")
     assert lit >= 2
     assert page.errors == []
 
 
 def test_a_slow_phone_turns_the_glow_off_before_the_pixel_ratio(site, context):
     page = ready(site, context)
+    steady(page)
     go(page)
     got = page.evaluate("""(() => {
         let now = 0; const real = performance.now; performance.now = () => now;
@@ -65,15 +76,17 @@ def test_a_slow_phone_turns_the_glow_off_before_the_pixel_ratio(site, context):
 
 def test_v5_uses_grafiikka_2_and_keeps_the_picture_bright_on_every_step(site, context):
     """v5 (#621): lib/grafiikka-2 steps itself down on a slow phone, and each step sets the exposure back to
-    its own. The lights were dimmed for the glow (and the exposure raised to match), so once the glow is off
-    the lights get their own strength back and the ice stays as bright as before."""
+    its own. Steps 0-2 keep v4's dimmed lights and raised exposure (the lantern, rim light and grade as in v4);
+    step 3 draws with three.js's own colours, where the exposure does nothing, so the lights get their own
+    strength back and the ice stays as bright as before."""
     page = ready(site, context)
+    steady(page)
     go(page)
-    page.wait_for_function("J3D.gfx.bloom()", timeout=20000)
     assert page.evaluate("AiPelitGrafiikka.version") == 2
     assert page.evaluate("J3D.gfx.tier()") == 0
     sun = "(() => { let s = 0; J3D.scene.traverse(o => { if (o.isDirectionalLight) s = o.intensity; }); return s; })()"
     dim = page.evaluate(sun)
+    page.wait_for_timeout(300)
     mx, my = page.evaluate("() => { const p = world.parts[0]; return J3D.project(p.x - 2, 0.14, p.y); }")
     before = ice_brightness(page, mx, my)
     # Every frame 60 ms apart: a phone at 17 frames a second; the library drops to nothing added.
@@ -89,14 +102,43 @@ def test_v5_uses_grafiikka_2_and_keeps_the_picture_bright_on_every_step(site, co
 
 
 @pytest.mark.parametrize("tier", [1, 2])
-def test_a_middle_step_keeps_the_lights_and_exposure_in_step(site, context, tier):
+def test_a_middle_step_keeps_v4s_lights_and_exposure(site, context, tier):
     page = ready(site, context)
+    steady(page)
     go(page)
+    sun = "(() => { let s = 0; J3D.scene.traverse(o => { if (o.isDirectionalLight) s = o.intensity; }); return s; })()"
+    dim = page.evaluate(sun)
     page.evaluate(f"J3D.gfx.tier({tier})")
     page.wait_for_timeout(300)
     assert page.evaluate("J3D.gfx.bloom()") is False
-    assert page.evaluate("J3D.renderer.toneMappingExposure") == 1
+    assert page.evaluate("Math.abs(J3D.renderer.toneMappingExposure * 0.6 - 1) < 1e-9")
+    assert page.evaluate(sun) == dim
     assert page.evaluate("J3D.renderer.toneMapping") == 7
+    assert page.errors == []
+
+
+def test_the_frame_a_step_happens_on_is_drawn_with_that_steps_light(site, context):
+    """The library steps down inside render(), before it draws; the game draws that frame again with the new
+    step's lights and exposure, so no frame flashes dark."""
+    page = ready(site, context)
+    steady(page)
+    go(page)
+    got = page.evaluate("""(() => {
+        const rd = J3D.renderer, orig = rd.render, seen = [];
+        let sunL; J3D.scene.traverse(o => { if (o.isDirectionalLight) sunL = o; });
+        J3D.gfx.tier(2);
+        // The next judged frame steps to 3 inside render().
+        const real = J3D.gfx.tier; let once = true;
+        rd.render = function (sc, cam) {
+          if (once) { once = false; real(3); }
+          seen.push([rd.toneMappingExposure, sunL.intensity]);
+          return orig.call(this, sc, cam);
+        };
+        try { J3D.render(world, 0, { x0: 0, y0: 0, x1: 360, y1: 740 }, null); } finally { rd.render = orig; }
+        return seen; })()""")
+    # The last draw of the frame is at step 3's exposure with the sun at its own strength.
+    exp, inten = got[-1]
+    assert len(got) == 2 and exp == 1 and inten > got[0][1], got
     assert page.errors == []
 
 
@@ -104,6 +146,7 @@ def test_the_games_own_steps_wait_for_the_librarys(site, context):
     """The game's pixel ratio and shadow steps start their count again whenever the library takes a step, so
     the two never both step down for the same slow stretch."""
     page = ready(site, context)
+    steady(page)
     go(page)
     got = page.evaluate("""(() => {
         let now = 0; const real = performance.now; performance.now = () => now;
