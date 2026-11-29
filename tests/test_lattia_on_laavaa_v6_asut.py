@@ -3,8 +3,8 @@
 each player's own outfit. The computer's kids keep their own colours."""
 import json
 
-from test_lattia_on_laavaa_v5 import go, open_game
-from test_lattia_on_laavaa_v5_rooms import kids, room, start  # noqa: F401  (kids is a fixture)
+from test_lattia_on_laavaa_v6 import go, open_game
+from test_lattia_on_laavaa_v6_rooms import kids, room, start  # noqa: F401  (kids is a fixture)
 
 SHARED = "ai-pelit:_asut:3d"
 
