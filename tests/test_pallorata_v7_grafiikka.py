@@ -3,7 +3,7 @@ with clouds, glow and soft shadows, no vignette — and the glow is the first th
 up, before the pixel ratio and the shadows."""
 import pytest
 
-from test_pallorata_v6 import open_game
+from test_pallorata_v7 import open_game
 
 # Whether this GPU can draw into a float target; without one the library keeps the glow off.
 FLOAT = "['EXT_color_buffer_half_float', 'EXT_color_buffer_float'].some(e => renderer.extensions.has(e))"
