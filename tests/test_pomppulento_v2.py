@@ -554,6 +554,64 @@ def test_every_goal_can_be_reached(site, context):
     assert page.evaluate("Math.max(...GOALS.filter(g => g.id.startsWith('m')).map(g => +g.id.slice(1)))") == 1500
 
 
+GOAL_SIM = """([n]) => {
+  // A good player with full upgrades, as in SIM; each launch's stats as the goals see them.
+  for (const u of UPG) lv[u.id] = 5;
+  const met = {}; for (const g of GOALS) met[g.id] = 0;
+  for (let i = 0; i < n; i++) {
+    startLaunch();
+    aimT = Math.acos(1 - 2 * (40 - ANG_MIN) / (ANG_MAX - ANG_MIN)) / (2 * Math.PI) * ANG_PERIOD; step(0); tap(); powT = POW_PERIOD / 2 - 0.03; step(0); tap();
+    // Every third launch saves its kicks, as a player after "no kicks" would.
+    const kicking = i % 3 !== 0;
+    let t = 0;
+    while (phase === 'fly' && t < 900) {
+      if (kicking && kicks > 0 && !holding) {
+        const slow = Math.hypot(B.vx, B.vy) < 9 && B.y < 2;
+        const mud = B.vy < 0 && B.y < 3 && (groundAt(B.x + B.vx * 0.12, 'muta') || groundAt(B.x + B.vx * 0.12, 'lammikko'));
+        if (slow || mud) kick();
+      }
+      if (phase === 'fly' && B.vx < 0.05 && B.rolling) break;
+      step(1 / 60); t += 1 / 60;
+    }
+    const st = launchStats(dist());
+    for (const g of GOALS) if (g.ok(st)) met[g.id]++;
+    phase = 'menu';
+  }
+  return met;
+}"""
+
+
+def test_every_kind_of_goal_is_met_in_real_launches(site, context):
+    # Not only the distances: bounces, fans, trampolines, the cannon, the bird, coins and no
+    # kicks are each met by the game's own counters in some of 60 good launches.
+    page = open_game(site, context)
+    met = page.evaluate(GOAL_SIM, [60])
+    assert [g for g, n in met.items() if n == 0] == []
+    # The harder ones are rare, not given away.
+    assert met["puhallin3"] < 60 and met["m1500"] < 60
+
+
+def test_the_hard_non_distance_goals_pay_once(site, context):
+    page = open_game(site, context, saves={"kolikot": "0"})
+    page.evaluate("goalsDone = GOALS.map(g => g.id).filter(id => id !== 'pomput20' && id !== 'puhallin3')")
+    st = "{ d: 10, picked: 0, bounces: 20, tramps: 0, birds: 0, cannons: 0, fans: 3, kicksUsed: 2, area: 0 }"
+    assert page.evaluate(f"checkGoals({st}).map(g => g.id)") == ["pomput20", "puhallin3"]
+    assert page.evaluate(f"checkGoals({st}).map(g => g.id)") == []
+    assert page.evaluate(f"JSON.parse(localStorage.getItem('{KEY}tehtavat')).includes('puhallin3')")
+
+
+def test_the_chosen_character_peeks_out_of_the_cannon(site, context):
+    page = open_game(site, context, saves={"hahmot": '["hamsteri", "pingviini"]', "hahmo": '"pingviini"'})
+    page.click("#go")
+    page.evaluate("draw()")
+    rgb = page.evaluate("""() => {
+      const a = angle * Math.PI / 180, s = scale;
+      const px = sx(MUZZLE.x * 0.4) + Math.cos(a) * 1.55 * s, py = sy(MUZZLE.y * 0.75) - Math.sin(a) * 1.55 * s;
+      return [...x.getImageData(Math.round(px * DPR), Math.round(py * DPR), 1, 1).data].slice(0, 3);
+    }""")
+    assert rgb == [0x2b, 0x2d, 0x42]
+
+
 def test_the_new_upgrades_magnet_and_wings(site, context):
     page = open_game(site, context, saves={"taso": '{"magneetti": 5, "sulat": 5}'})
     flying(page, x=60, y=5, vx=0.001, vy=0)

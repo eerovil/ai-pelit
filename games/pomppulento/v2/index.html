@@ -186,6 +186,7 @@ function buyHahmo(id) {
   save('kolikot', coins); save('hahmot', owned); save('hahmo', hahmo);
   return true;
 }
+function curHahmo() { return HAHMOT.find(h => h.id === hahmo) || HAHMOT[0]; }
 function pickHahmo(id) { if (!owned.includes(id)) return false; hahmo = id; save('hahmo', hahmo); return true; }
 
 function price(id) { return lv[id] >= MAXLV ? null : PRICES[lv[id]]; }
@@ -554,9 +555,14 @@ function checkGoals(st) {
   if (hit.length) save('tehtavat', goalsDone);
   return hit;
 }
+// What the goals are checked against at the end of a launch.
+function launchStats(d) {
+  const st = runSt || freshStats();
+  return { d, picked, bounces: st.bounces, tramps: st.tramps, birds: st.birds, cannons: st.cannons, fans: st.fans.length, kicksUsed: st.kicksUsed, area: Math.max(st.area, areaAt(B.x)) };
+}
 function finish() {
-  const d = dist(), st = runSt || freshStats();
-  const hit = checkGoals({ d, picked, bounces: st.bounces, tramps: st.tramps, birds: st.birds, cannons: st.cannons, fans: st.fans.length, kicksUsed: st.kicksUsed, area: Math.max(st.area, areaAt(B.x)) });
+  const d = dist();
+  const hit = checkGoals(launchStats(d));
   const goalPay = hit.reduce((s, g) => s + g.pay, 0);
   const earned = Math.floor(d / 2) + picked * 5 + goalPay;
   const record = d > best;
@@ -875,8 +881,8 @@ function drawCannon() {
   x.save(); x.translate(sx(MUZZLE.x * 0.4), sy(MUZZLE.y * 0.75)); x.rotate(-a);
   x.fillStyle = '#343a40'; x.fillRect(-0.3 * s, -0.42 * s, 1.9 * s, 0.84 * s);
   x.fillStyle = '#495057'; x.fillRect(1.4 * s, -0.5 * s, 0.35 * s, 1.0 * s);
-  if (phase === 'aim' || phase === 'power') {   // the hamster peeks out of the barrel
-    x.fillStyle = '#d98e4a'; x.beginPath(); x.arc(1.55 * s, 0, 0.32 * s, 0, 7); x.fill();
+  if (phase === 'aim' || phase === 'power') {   // the chosen character peeks out of the barrel
+    x.fillStyle = curHahmo().body; x.beginPath(); x.arc(1.55 * s, 0, 0.32 * s, 0, 7); x.fill();
   }
   x.restore();
   x.fillStyle = '#8d5524'; x.beginPath(); x.arc(sx(MUZZLE.x * 0.4), gy - 0.55 * s, 0.55 * s, 0, 7); x.fill();
@@ -909,7 +915,7 @@ function drawBall() {
   }
   if (holding && holding.kind === 'raketti') drawRocket(px - r * 0.2, py + r * 0.9, Math.max(12, 1.2 * scale), true);
   if (holding && holding.kind === 'lintu') drawBird(px, py - r * 1.5, Math.max(14, 1.3 * scale));
-  drawAnimal(px, py, r, HAHMOT.find(h => h.id === hahmo) || HAHMOT[0]);
+  drawAnimal(px, py, r, curHahmo());
   drawShell(px, py, r, b);
 }
 // The one in the ball (v2: the character the player picked).
