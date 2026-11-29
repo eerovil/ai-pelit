@@ -79,6 +79,8 @@ V3.gfx = window.AiPelitGrafiikka ? AiPelitGrafiikka.setup(THREE, renderer, scene
   turn it off before stepping the pixel ratio down: `else if (V3.gfx && V3.gfx.bloom())
   V3.gfx.bloom(false);`. On this host's GPU both pilots kept about 60 fps with it on.
 - `tests/fixtures/grafiikka-demo.html` and `tests/test_lib_grafiikka.py` show and check every part.
+- `softShadows` only softens shadow maps. A game with blob shadows instead (a dark circle under
+  each figure) gives the circle a soft edge itself: Seittisankari v7 uses a radial-gradient `alphaMap`.
 
 ## Outfits in a 3D game
 

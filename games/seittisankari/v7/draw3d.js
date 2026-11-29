@@ -19,6 +19,11 @@ window.L3D = { failed: false, ready: false, draw() {}, resize() {}, project() { 
     scene.add(new T.HemisphereLight('#eef6ff', '#6a6a72', 1.7));
     const sun = new T.DirectionalLight('#fff3dc', 1.6);
     sun.position.set(-120, 260, -80); scene.add(sun);
+    // v7 (#597): the 3D games' shared nicer graphics (lib/grafiikka-1): tone mapping, a gradient
+    // sky with clouds from the fog colour up, rim light, colour grade, a faint ground texture and
+    // glow round the red roof lights. The game has no shadow maps, so its blob shadows got soft edges.
+    const gfx = window.AiPelitGrafiikka ? AiPelitGrafiikka.setup(T, rd, scene, { zenith: '#5e9ad8' }) : null;
+    L3D.gfx = gfx;
 
     const box = new T.BoxGeometry(1, 1, 1), ball = new T.SphereGeometry(1, 16, 12), cyl = new T.CylinderGeometry(1, 1, 1, 14);
     const mats = new Map();
@@ -48,6 +53,13 @@ window.L3D = { failed: false, ready: false, draw() {}, resize() {}, project() { 
     }));
     const wallM = facades.map(t => new T.MeshStandardMaterial({ map: t, roughness: 0.85 }));
     const roofM = mat('#6b6e75'), roofEdge = mat('#4c4f55');
+    // v7: a soft edge for the heroes' blob shadows (white in the middle, fading out to the rim).
+    const softBlob = canvasTex(64, 64, (g, w, h) => {
+      const grad = g.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
+      grad.addColorStop(0, '#fff'); grad.addColorStop(0.45, '#fff'); grad.addColorStop(1, '#000');
+      g.fillStyle = grad; g.fillRect(0, 0, w, h);
+    });
+    softBlob.colorSpace = T.NoColorSpace;
     // The street: asphalt with a dashed line down the middle of each street, one tile per lot.
     const streetTex = canvasTex(512, 512, (g, w, h) => {
       g.fillStyle = '#55585e'; g.fillRect(0, 0, w, h);
@@ -154,7 +166,7 @@ window.L3D = { failed: false, ready: false, draw() {}, resize() {}, project() { 
     // v6 (#568): given an outfit instead of a colour, the hero is the shared person in that outfit
     // (lib/asut3d-1, the same joints); without the library it stays the masked hero in its top colour.
     function heroBits(g) {
-      const shadow = new T.Mesh(new T.CircleGeometry(0.5, 20), new T.MeshBasicMaterial({ color: '#000', transparent: true, opacity: 0.3, depthWrite: false }));
+      const shadow = new T.Mesh(new T.CircleGeometry(0.5, 20), new T.MeshBasicMaterial({ color: '#000', alphaMap: softBlob, transparent: true, opacity: 0.3, depthWrite: false }));
       shadow.rotation.x = -Math.PI / 2; scene.add(shadow);
       const web = new T.Line(new T.BufferGeometry().setFromPoints([new T.Vector3(), new T.Vector3()]), new T.LineBasicMaterial({ color: '#ffffff' }));
       web.frustumCulled = false; scene.add(web);
@@ -468,6 +480,7 @@ window.L3D = { failed: false, ready: false, draw() {}, resize() {}, project() { 
     }
     L3D.resize = resize; resize();
     L3D.camAt = () => [camPos.x, camPos.y, camPos.z];   // for the tests
+    L3D.pixelRatio = () => pr;                          // for the tests (v7)
     const pv = new T.Vector3();
     L3D.project = (x, y, z) => {
       pv.set(x, y, z).project(cam);
@@ -500,10 +513,14 @@ window.L3D = { failed: false, ready: false, draw() {}, resize() {}, project() { 
       else if (h) place(h, s.cam, dt, !!s.aiming);
       rd.render(scene, cam);
       L3D.ready = true;
-      // A slow phone: fewer pixels (#103's lesson).
+      // A slow phone: first no glow (v7), then fewer pixels (#103's lesson).
       if (tuneT < 6 && s.playing) {
         tuneT += dt; tuneN++; tuneSum += dt;
-        if (tuneT > 2.5 && tuneN > 20 && tuneSum / tuneN > 1 / 40 && pr > 0.75) { pr = Math.max(0.75, pr - 0.35); rd.setPixelRatio(pr); resize(); tuneT = 0; tuneN = 0; tuneSum = 0; }
+        if (tuneT > 2.5 && tuneN > 20 && tuneSum / tuneN > 1 / 40) {
+          if (gfx && gfx.bloom()) gfx.bloom(false);
+          else if (pr > 0.75) { pr = Math.max(0.75, pr - 0.35); rd.setPixelRatio(pr); resize(); }
+          tuneT = 0; tuneN = 0; tuneSum = 0;
+        }
       }
     };
   }).catch(() => { L3D.failed = true; });
