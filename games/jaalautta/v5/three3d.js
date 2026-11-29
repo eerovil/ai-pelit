@@ -21,7 +21,7 @@ window.J3D = { ready: false, failed: false };
     sun.shadow.mapSize.set(1024, 1024); sun.shadow.bias = -0.0008;
     Object.assign(sun.shadow.camera, { left: -18, right: 18, top: 18, bottom: -18, near: 5, far: 80 });
     scene.add(sun, sun.target);
-    // v4 (#587): the shared nicer graphics (lib/grafiikka-1). The steep look down (60 degrees, a
+    // v4 (#587): the shared nicer graphics (lib/grafiikka-1; v5 #621: lib/grafiikka-2). The steep look down (60 degrees, a
     // 38-degree view) never reaches the horizon, so the library's sky stays off: it would be a
     // full-screen pass every frame that nothing shows.
     const gfx = window.AiPelitGrafiikka ? AiPelitGrafiikka.setup(T, rd, scene, { sky: false }) : null;
@@ -29,8 +29,22 @@ window.J3D = { ready: false, failed: false };
     // the whole floe and grey its dark holes. The lights are dimmed and the exposure raised by the
     // same amount: the picture looks the same, and only the gull's lantern and the ring (their own
     // light, not the sun's) are bright enough to glow.
-    const LIT = 0.6;
-    if (gfx) { scene.traverse(o => { if (o.isLight) o.intensity *= LIT; }); rd.toneMappingExposure = 1 / LIT; }
+    // v5 (#621): lib/grafiikka-2 steps itself down on a slow phone and sets the exposure back to its
+    // own on every step, so the game sets it again each frame. Steps 0-2 keep the dimmed lights and
+    // the raised exposure, so the lantern, the rim light and the grade look as in v4 with or without
+    // the glow; step 3 adds nothing and uses three.js's own colours (no tone mapping, where the
+    // exposure does nothing), so the lights get their own strength back.
+    const LIT = 0.6, lights = [];
+    scene.traverse(o => { if (o.isLight) lights.push([o, o.intensity]); });
+    let dimmed = null;
+    function syncLit() {
+      const dim = !!gfx && gfx.tier() < 3;
+      if (dim !== dimmed) { dimmed = dim; for (const [o, i] of lights) o.intensity = dim ? i * LIT : i; }
+      const ex = dim ? 1 / LIT : 1;
+      if (rd.toneMappingExposure !== ex) rd.toneMappingExposure = ex;
+    }
+    syncLit();
+    J3D.syncLit = syncLit;
     Object.assign(J3D, { gfx, renderer: rd, scene, camera: cam });
 
     // ---- The sea: a gently moving faceted plane ----
@@ -255,10 +269,14 @@ window.J3D = { ready: false, failed: false };
     let lastW = 0, lastH = 0;
     // A cheap phone is short of pixels (AGENTS.md, Hiihto v7): after a warm-up, every 2.5 s of drawing
     // under 27 frames a second steps the pixel ratio down to 1, then turns the shadows off. v4 (#587):
-    // the glow goes first, as it costs most of the nicer graphics.
-    const tn = { t: 0, n: 0, warm: false, done: false, at: 0 };
+    // the glow goes first, as it costs most of the nicer graphics. v5 (#621): lib/grafiikka-2 steps
+    // itself down within about two seconds; each of its steps starts this count again, so the pixel
+    // ratio and the shadows go only when the game is still slow with the library's cheaper step.
+    const tn = { t: 0, n: 0, warm: false, done: false, at: 0, tier: gfx ? gfx.tier() : 0 };
     function tune() {
       const now = performance.now(), ms = tn.at ? now - tn.at : 0; tn.at = now;
+      const tier = gfx ? gfx.tier() : 0;
+      if (tier !== tn.tier) { tn.tier = tier; tn.t = tn.n = 0; return; }
       if (tn.done || !ms || ms > 500) return;
       tn.t += ms; tn.n++;
       if (tn.t < 2500) return;
@@ -293,7 +311,12 @@ window.J3D = { ready: false, failed: false };
       sun.target.position.set(cxw, 0, cyw); sun.position.set(cxw - 10, 28, cyw + 12);
       waves(clock);
       drawFloes(w); drawBits(w, clock); drawSeals(w, clock, me);
+      syncLit();
+      // The library judges its frames inside render() and may step down there, before it draws:
+      // that frame is drawn again with the lights and exposure of the new step (at most 3 times).
+      const tier = gfx && gfx.tier();
       rd.render(scene, cam);
+      if (gfx && gfx.tier() !== tier) { syncLit(); rd.render(scene, cam); }
       tune();
     };
     // A world point (x, height, y) on the screen, in CSS pixels.
