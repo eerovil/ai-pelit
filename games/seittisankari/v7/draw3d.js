@@ -473,7 +473,7 @@ window.L3D = { failed: false, ready: false, draw() {}, resize() {}, project() { 
       cam.position.copy(camPos); cam.lookAt(look.x, look.y + 0.4, look.z);
     }
 
-    let tuneT = 0, tuneN = 0, tuneSum = 0;
+    let tuneT = 0, tuneN = 0, tuneSum = 0, tuneWarm = false;
     function resize() {
       const w = glc.clientWidth || innerWidth, h = glc.clientHeight || innerHeight;
       rd.setSize(w, h, false); cam.aspect = w / h; cam.fov = w > h ? 62 : 72; cam.updateProjectionMatrix();
@@ -513,13 +513,17 @@ window.L3D = { failed: false, ready: false, draw() {}, resize() {}, project() { 
       else if (h) place(h, s.cam, dt, !!s.aiming);
       rd.render(scene, cam);
       L3D.ready = true;
-      // A slow phone: first no glow (v7), then fewer pixels (#103's lesson).
+      // A slow phone: first no glow (v7), then fewer pixels (#103's lesson). v7: the first
+      // 2.5 s of play builds the glow's shaders, so it is not counted (as Hiihto v15 does).
       if (tuneT < 6 && s.playing) {
         tuneT += dt; tuneN++; tuneSum += dt;
-        if (tuneT > 2.5 && tuneN > 20 && tuneSum / tuneN > 1 / 40) {
-          if (gfx && gfx.bloom()) gfx.bloom(false);
-          else if (pr > 0.75) { pr = Math.max(0.75, pr - 0.35); rd.setPixelRatio(pr); resize(); }
-          tuneT = 0; tuneN = 0; tuneSum = 0;
+        if (tuneT > 2.5 && tuneN > 20 && (!tuneWarm || tuneSum / tuneN > 1 / 40)) {
+          let step = !tuneWarm;
+          tuneWarm = true;
+          if (!step && gfx && gfx.bloom()) { gfx.bloom(false); step = true; }
+          else if (!step && pr > 0.75) { pr = Math.max(0.75, pr - 0.35); rd.setPixelRatio(pr); resize(); step = true; }
+          // Measure again after a step; with nothing left to lower, stop measuring.
+          if (step) { tuneT = 0; tuneN = 0; tuneSum = 0; } else tuneT = 6;
         }
       }
     };
