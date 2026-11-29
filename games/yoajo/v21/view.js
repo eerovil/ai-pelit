@@ -33,6 +33,7 @@ function init3d() {
   const geo = { box: new THREE.BoxGeometry(1, 1, 1), wheel: new THREE.CylinderGeometry(1, 1, 1, 12).rotateZ(Math.PI / 2), ball: new THREE.SphereGeometry(1, 10, 8), pole: new THREE.CylinderGeometry(1, 1, 1, 6), plate: new THREE.PlaneGeometry(1, 1) };
   V3 = { renderer, scene, camera, moon, beam, other, glow, mats, geo, world: null, built: null, meshes: new Map(), w: 0, h: 0, carMesh: null, weather: null, signs: [], camMeshes: [] };
   // v20 (#583): the shared nicer graphics; the glow makes the head and tail lights shine.
+  // v21 (#630): lib/grafiikka-2, which drops its own glow and the rest step by step on a slow phone.
   V3.gfx = window.AiPelitGrafiikka ? AiPelitGrafiikka.setup(THREE, renderer, scene) : null;
   V3.carMesh = carMesh(0xb8c4d0, true);
   scene.add(V3.carMesh);
@@ -1053,7 +1054,10 @@ function screenOf(s, lat, up) {
 }
 
 // A slow phone runs short of pixels: step the pixel ratio down while the first seconds are slow.
-// v20 (#583): the glow goes first, as it costs most of the nicer graphics.
+// v20 (#583): the glow went first, as it costs most of the nicer graphics. v21 (#630): grafiikka-2
+// steps its own glow and the rest down from its own frames within about two seconds, before this
+// first judges, so this leaves the glow to it (turning it off here would keep it off for good) and
+// only draws fewer pixels when the phone is still slow with the library's steps taken.
 function tune(ms) {
   if (!V3 || V3.tuned || mode !== 'drive' || ms > 500) return;
   V3.tt = (V3.tt || 0) + ms; V3.tn = (V3.tn || 0) + 1;
@@ -1062,7 +1066,6 @@ function tune(ms) {
   V3.tt = V3.tn = 0;
   if (V3.warm !== true) { V3.warm = true; return; }
   if (fps >= 27) V3.tuned = true;
-  else if (V3.gfx && V3.gfx.bloom()) V3.gfx.bloom(false);
   else if (pr > 1.01) { R.setPixelRatio(Math.max(1, pr - 0.5)); V3.w = 0; }
   else V3.tuned = true;
 }
