@@ -50,6 +50,9 @@ function init3d(T) {
   // v4 (#594): the 3D games' nicer graphics (lib/grafiikka-1, #583): tone mapping, the sky with
   // clouds, rim light, colours, the texture on the floor and the table, the lamps' glow, softer
   // shadows. A slow phone turns the glow off first (tune()).
+  // v5 (#627): lib/grafiikka-2, the same look at a price a mid-range phone can pay. The library steps
+  // itself down from its own frames (the glow first; under 27 a second everything it adds at once);
+  // tune() below waits until it has nothing left to drop.
   V3.gfx = window.AiPelitGrafiikka ? AiPelitGrafiikka.setup(THREE, renderer, scene, { zenith: '#3f78c8' }) : null;
 }
 const HAZE = '#b4c8de', WALL_H = 2.2;
@@ -238,19 +241,23 @@ function unproject3d(px, py) {
   return hit ? { x: hit.x, z: hit.z } : null;
 }
 // A slow phone: fewer pixels, at most twice in the first seconds of play (Hiihto v7's tune()).
-// v4 (#594), as Hiihto v15: measured over 2.5 s stretches; the first stretch is skipped (it builds the shaders); a phone at 27 a
-// second or more keeps everything (27 is below a screen held at 30 for battery saving); else the
-// glow goes first, as it costs most of the nicer graphics, then the pixel ratio steps down, and at
-// ratio 1 a phone still under 22 loses the shadows too. Never back up, so nothing flickers.
+// v4 (#594), as Hiihto v15: measured over 2.5 s stretches; the first stretch is skipped (it builds the
+// shaders); a phone at 27 a second or more keeps the rest (27 is below a screen held at 30 for battery
+// saving); else the pixel ratio steps down, and at ratio 1 a phone still under 22 loses the shadows too.
+// Never back up, so nothing flickers.
+// v5 (#627), as Lattia on laavaa v6: lib/grafiikka-2 owns the glow and steps itself down first. tune()
+// waits until the library has reached its last step (nothing added), then measures afresh: its own
+// stretch would still hold the slow frames the library's steps already fixed, and the two would cut the
+// picture twice for one slowness. A phone held at 30 keeps the library's step, so tune() never starts.
 function tune(ms) {
   if (!V3 || V3.tuned || ms > 500) return;
+  if (V3.gfx && V3.gfx.tier() < 3) { V3.frames = 0; V3.ms = 0; V3.warm = false; return; }
   V3.frames++; V3.ms += ms;
-  if (V3.ms < 2500) return;   // v4: windows of 2.5 s of play, not 90 frames (a slow phone is told sooner)
+  if (V3.ms < 2500) return;
   const fps = 1000 / (V3.ms / V3.frames), R = V3.renderer, pr = R.getPixelRatio();
   V3.frames = 0; V3.ms = 0;
   if (V3.warm !== true) { V3.warm = true; return; }
   if (fps >= 27) V3.tuned = true;
-  else if (V3.gfx && V3.gfx.bloom()) V3.gfx.bloom(false);
   else if (pr > 1.01) { R.setPixelRatio(Math.max(1, pr - 0.5)); V3.w = 0; }
   else {
     if (fps < 22 && R.shadowMap.enabled) { R.shadowMap.enabled = false; V3.scene.traverse(o => { if (o.material) o.material.needsUpdate = true; }); }
