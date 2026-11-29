@@ -83,3 +83,30 @@ def test_after_the_library_stepped_down_the_games_tuning_lowers_only_the_pixels(
         mode = m; return out; })()""")
     assert got == [[3, False, 1.5], [3, False, 1]], got
     assert page.errors == []
+
+
+def test_at_the_lowest_step_the_games_own_sky_dome_comes_back(site, context):
+    """At step 3 grafiikka-2 draws no sky; the game's own gradient dome (and its sun) shows instead of a flat
+    haze colour (#620 helper check)."""
+    page = ready(site, context)
+    page.wait_for_timeout(300)
+    assert page.evaluate("V3.sky.material.visible") is False
+    page.evaluate("V3.gfx.tier(3)")
+    page.wait_for_function("V3.sky.material.visible === true", timeout=5000)
+    assert page.evaluate("!!V3.gfx.sky.parent") is False
+    assert page.errors == []
+
+
+def test_the_sun_disc_is_drawn_after_the_librarys_sky(site, context):
+    """grafiikka-2 draws its sky last (renderOrder 1e9); the dome's sun disc comes after it so it is not covered."""
+    page = ready(site, context)
+    assert page.evaluate("V3.sky.userData.sun.renderOrder > V3.gfx.sky.renderOrder")
+    # Its pixels: look straight at the disc, draw once and read the middle of the screen at once.
+    rgb = page.evaluate("""(() => { paintSky(false); const R = V3.renderer, c = V3.camera, d = V3.sky.userData.sun;
+        c.position.y += 150; V3.scene.updateMatrixWorld(true); c.lookAt(d.getWorldPosition(new THREE.Vector3())); c.updateMatrixWorld(true);
+        R.render(V3.scene, c); const gl = R.getContext(), px = new Uint8Array(4);
+        gl.readPixels(gl.drawingBufferWidth >> 1, gl.drawingBufferHeight >> 1, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+        return [px[0], px[1], px[2]]; })()""")
+    # The disc is 0xfff3c8 (pale yellow, blue well under red); the sky round it is blue-white.
+    assert rgb[0] > 230 and rgb[2] < rgb[0] - 20, rgb
+    assert page.errors == []

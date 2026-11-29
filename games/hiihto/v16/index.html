@@ -914,6 +914,9 @@ function init3d() {
     V3.gfx = AiPelitGrafiikka.setup(THREE, renderer, scene, { zenith: '#5e9ad8', sun: sky.userData.sun.position });
     scene.background = new THREE.Color(scene.fog.color);
     sky.material.visible = false;
+    // v16 (#620): grafiikka-2 draws its sky last, at the far end of the depth range, so the disc is
+    // drawn after it (it is nearer, so it still passes the depth test, and hills still hide it).
+    sky.userData.sun.renderOrder = 1e9 + 1;
   }
 }
 
@@ -1412,6 +1415,8 @@ function render3d() {
   V3.sun.position.set(sx + 22, sy + 28, sz + 16); V3.sun.target.position.set(sx, sy, sz);
   const now = performance.now(); V3.dt = Math.min(0.1, (now - (V3.last || now)) / 1000); V3.last = now;
   skiers3d();
+  // v16 (#620): at its lowest step grafiikka-2 draws no sky, so the game's own dome comes back.
+  if (V3.gfx) V3.sky.material.visible = V3.gfx.tier() >= 3;
   V3.renderer.render(V3.scene, cm);
   return true;
 }
