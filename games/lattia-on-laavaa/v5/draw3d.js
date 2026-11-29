@@ -502,7 +502,9 @@ window.L3D = { failed: false, build() {}, draw() {}, resize() {}, project() { re
       if (tuneT < 2.5) return;
       const fps = tuneN / tuneT; tuneT = 0; tuneN = 0;
       if (!tuneWarm) { tuneWarm = true; return; }
-      if (fps > 45) { tuned = 3; return; }
+      // A fast window keeps measuring (v5, #614's review): a round can slow down later, as the
+      // whole house or the roof comes into view.
+      if (fps > 45) return;
       if (gfx && gfx.bloom()) { gfx.bloom(false); return; }
       if (tuned === 0 && pr > 1) { pr = 1; rd.setPixelRatio(pr); resize(); tuned = 1; return; }
       rd.shadowMap.enabled = false; sun.castShadow = false;

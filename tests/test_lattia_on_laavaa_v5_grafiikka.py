@@ -115,6 +115,20 @@ def test_a_slow_phone_still_steps_down_after_waiting_on_the_menu(site, context):
     assert page.errors == []
 
 
+def test_a_round_that_slows_down_later_still_turns_the_glow_off(site, context):
+    # A fast start ended the tuning for good (#614's review), so a phone that slowed down later in
+    # the round, as the whole house came into view, kept the glow. Now it keeps measuring.
+    page = ready(site, context)
+    go(page)
+    got = page.evaluate("""(() => {
+        L3D.tuneReset(1.5);
+        for (let i = 0; i < 600; i++) L3D.tune(1 / 60);       // ten fast seconds
+        for (let i = 0; i < 26; i++) L3D.tune(0.1);           // then one slow window
+        return [L3D.gfx.bloom(), L3D.renderer.getPixelRatio(), L3D.renderer.shadowMap.enabled]; })()""")
+    assert got == [False, 1.5, True], got
+    assert page.errors == []
+
+
 def test_a_fast_phone_keeps_the_glow_after_the_warm_up(site, context):
     page = ready(site, context)
     go(page)
