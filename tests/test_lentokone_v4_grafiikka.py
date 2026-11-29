@@ -24,7 +24,7 @@ def test_the_shared_graphics_are_on_and_replace_the_old_sky(site, context):
     assert page.evaluate("V3.renderer.toneMapping") == 7
     assert page.evaluate("V3.gfx.bloom()") is True
     assert page.evaluate("V3.gfx.sky.parent === V3.scene")
-    assert page.evaluate("V3.sky.material.visible || V3.clouds.visible") is False
+    assert page.evaluate("V3.sky.material.visible || !!V3.clouds.parent") is False
     # The library's sky starts at the fog colour, so the background matches it.
     assert page.evaluate("V3.scene.background.equals(V3.scene.fog.color)")
     assert page.errors == []
@@ -37,7 +37,7 @@ def test_dusk_keeps_the_sunset_with_thinner_clouds_and_lights_glow(site, context
         got.append(page.evaluate(f"""(() => {{ V3.painted = false; setLook({dusk});
             V3.renderer.render(V3.scene, V3.camera);
             const l = V3.fields[0].userData.lights[0].material.color;
-            return [V3.gfx.sky.parent === V3.scene, V3.sky.material.visible, V3.clouds.visible,
+            return [V3.gfx.sky.parent === V3.scene, V3.sky.material.visible, V3.clouds.parent === V3.sky,
                     V3.clouds.material.uniforms.uClouds.value, Math.max(l.r, l.g, l.b) > 1]; }})()"""))
     day = [True, False, False, 1, False]
     assert got == [day, [False, True, True, 0.6, True], day], got
@@ -52,19 +52,54 @@ def test_the_glide_path_lights_glow(site, context):
     assert page.errors == []
 
 
-def test_the_pixel_ratio_waits_for_the_library_to_step_down(site, context):
+def tick(page, tier):
+    """One 2.5 s window of tune() at 10 fps with the library at the given step."""
+    return page.evaluate(f"""(() => {{ if (V3.gfx.tier() !== {tier}) V3.gfx.tier({tier});
+        for (let i = 0; i < 25; i++) tune(100);
+        return [V3.gfx.tier(), V3.renderer.getPixelRatio(), !!V3.tuned]; }})()""")
+
+
+def start_tune(page):
+    page.evaluate("""V3.tuned = false; V3.warm = true; V3.waited = false; V3.tier = V3.gfx.tier();
+        V3.tt = V3.tn = 0; V3.renderer.setPixelRatio(2);""")
+
+
+def test_the_pixel_ratio_waits_one_window_for_the_library(site, context):
     page = ready(site, context)
-    got = page.evaluate("""(() => { V3.tuned = false; V3.warm = true; V3.tt = V3.tn = 0;
-        V3.renderer.setPixelRatio(2); const out = [];
-        for (const t of [0, 1, 2, 3, 3]) { if (V3.gfx.tier() !== t) V3.gfx.tier(t);
-          for (let i = 0; i < 30; i++) tune(100);
-          out.push([V3.gfx.tier(), V3.renderer.getPixelRatio(), V3.tuned]); }
-        V3.gfx.tier(0); out.push(V3.gfx.bloom());
-        return out; })()""")
-    # 10 fps: while the library still has steps to take the picture stays sharp; at its last step
-    # the pixel ratio drops half a step at a time, then the game stops judging. The game never switches the glow off for good.
-    assert got == [[0, 2, False], [1, 2, False], [2, 2, False], [3, 1.5, False], [3, 1, True],
-                   True], got
+    start_tune(page)
+    # 10 fps. The library gets one window to step down; when it does, the window in which its
+    # shaders compiled is skipped, and it gets another. At its last step the pixel ratio drops half
+    # a step a window, then the game stops judging.
+    got = [tick(page, t) for t in (0, 1, 1, 3, 3, 3, 3)]
+    assert got == [[0, 2, False], [1, 2, False], [1, 2, False], [3, 2, False], [3, 1.5, False],
+                   [3, 1, False], [3, 1, True]], got
+    page.evaluate("V3.gfx.tier(0)")
+    assert page.evaluate("V3.gfx.bloom()") is True   # the game never switched the glow off for good
+    assert page.errors == []
+
+
+def test_a_library_that_holds_its_step_does_not_keep_the_pixel_ratio_for_ever(site, context):
+    page = ready(site, context)
+    start_tune(page)
+    # The library keeps step 1 (a phone held near 30 by its own count) while the game counts 10 fps.
+    got = [tick(page, 1) for _ in range(4)]
+    assert got == [[1, 2, False], [1, 2, False], [1, 1.5, False], [1, 1, False]], got
+    assert page.errors == []
+
+
+def test_steps_keep_the_day_sky_right(site, context):
+    page = ready(site, context)
+    go(page)
+    look = """(() => { V3.renderer.render(V3.scene, V3.camera); return [V3.gfx.sky.parent === V3.scene,
+        V3.sky.material.visible, V3.clouds.parent === V3.sky, V3.scene.background !== null]; })()"""
+    got = []
+    for t in (1, 2, 3):
+        page.evaluate(f"V3.gfx.tier({t})")
+        page.wait_for_timeout(200)   # a frame of the game's own loop
+        got.append(page.evaluate(look))
+    # Steps 1-2: the library's sky, the cloud dome stays off (no clouds drawn twice). Step 3: the
+    # library draws no sky, so the game's own dome is back instead of a flat colour.
+    assert got == [[True, False, False, True], [True, False, False, True], [False, True, False, False]], got
     assert page.errors == []
 
 

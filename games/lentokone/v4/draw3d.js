@@ -113,6 +113,17 @@ function paintSky(top, low) {
   g.attributes.color.needsUpdate = true;
 }
 // Day or dusk (route 4): the sky, the light, the fog, the runway lights.
+// v3 (#591): the shared sky by day; the dome's sunset with the shared clouds at dusk. v4 (#624): at
+// the library's last step (3) it draws no sky, so the game's own dome comes back by day too. The
+// cloud dome is taken off the game's dome by day rather than hidden: the library sets its
+// visibility on every step.
+function skyLook() {
+  const dusk = V3.look === 'dusk', own = dusk || V3.gfx.tier() >= 3;
+  V3.skyTier = V3.gfx.tier();
+  V3.scene.background = own ? null : new THREE.Color(V3.scene.fog.color);
+  V3.sky.material.visible = own;
+  if (dusk) V3.sky.add(V3.clouds); else V3.sky.remove(V3.clouds);
+}
 function setLook(dusk) {
   const look = dusk ? 'dusk' : 'day';
   if (V3.look === look && V3.painted) return;
@@ -124,11 +135,7 @@ function setLook(dusk) {
     paintSky('#4f8fd8', '#cfe2f4'); V3.scene.fog.color.set('#c4dbef'); V3.scene.fog.near = 1200; V3.scene.fog.far = 3800;
     V3.hemi.intensity = 1.6; V3.hemi.color.set('#cfe4ff'); V3.sun.intensity = 1.6; V3.sun.color.set('#fff2dc');
   }
-  if (V3.gfx) {   // v3 (#591): the shared sky by day; the dome's sunset with the shared clouds at dusk
-    V3.scene.background = dusk ? null : new THREE.Color(V3.scene.fog.color);
-    V3.sky.material.visible = dusk; V3.clouds.visible = dusk;
-    V3.gfx.set({ clouds: dusk ? 0.6 : 1 });
-  }
+  if (V3.gfx) { V3.gfx.set({ clouds: dusk ? 0.6 : 1 }); skyLook(); }
   // v3 (#591): at dusk the runway's lights glow.
   for (const f of V3.fields) for (const l of f.userData.lights) lightColor(l.material, dusk ? '#fff3b0' : '#c8c0a0', dusk && GLOW);
   for (const f of V3.fields) { f.userData.approach.visible = dusk; lightColor(f.userData.approach.material, '#fff6c0', GLOW); }
@@ -356,6 +363,7 @@ function render3d(p, route, dt, still, pax) {
   const R = V3.renderer, cv = R.domElement, w = cv.clientWidth || innerWidth, h = cv.clientHeight || innerHeight;
   if (w !== V3.w || h !== V3.h) { V3.w = w; V3.h = h; R.setSize(w, h, false); V3.camera.aspect = w / h; V3.camera.updateProjectionMatrix(); }
   if (V3.route !== route) { V3.route = route; buildGuide(route); setLook(!!route.dusk); V3.cam = null; }
+  if (V3.gfx && V3.painted && V3.gfx.tier() !== V3.skyTier) skyLook();
   if (!(Math.abs(p.x - V3.cx) < 800 && Math.abs(p.z - V3.cz) < 800)) buildLand(Math.round(p.x / TER_CELL) * TER_CELL, Math.round(p.z / TER_CELL) * TER_CELL);
   V3.t += dt;
   const want = V3.planes[p.kind] || V3.planes.pieni;
@@ -455,17 +463,20 @@ function paxCamera(p, cam) {
 // A slow phone: measured over the first seconds of a flight, below 27 frames a second it draws fewer
 // pixels, half a step at a time down to one per screen pixel (Hiihto v7's `tune()`). v4 (#624): the
 // shared graphics (lib/grafiikka-2) drop their own glow and extras from their own frame count, so
-// the pixel ratio waits until they have nothing left to drop (step 3) rather than racing them; v3
-// turned the glow off itself.
+// the game gives them one window to step down (they judge every second) rather than racing them,
+// and skips a window in which their step changed (its shaders compiled then). Their rule for a
+// phone held at 30 can keep a step while this mean says under 27, so the game does not wait for
+// step 3 for ever (Mölkky v7's tune()). v3 turned the glow off itself.
 function tune(ms) {
   if (!V3 || V3.tuned || ms > 500) return;
   V3.tt = (V3.tt || 0) + ms; V3.tn = (V3.tn || 0) + 1;
   if (V3.tt < 2500) return;
   const fps = 1000 * V3.tn / V3.tt, R = V3.renderer, pr = R.getPixelRatio();
-  V3.tt = V3.tn = 0;
-  if (V3.warm !== true) { V3.warm = true; return; }
+  const tier = V3.gfx ? V3.gfx.tier() : 3, stepped = tier !== V3.tier;
+  V3.tt = V3.tn = 0; V3.tier = tier;
+  if (V3.warm !== true || stepped) { V3.warm = true; V3.waited = false; return; }
   if (fps >= 27) V3.tuned = true;
-  else if (V3.gfx && V3.gfx.tier() < 3) return;   // the library is still stepping down
+  else if (tier < 3 && !V3.waited) V3.waited = true;   // the library's turn to step down
   else if (pr > 1.01) { R.setPixelRatio(Math.max(1, pr - 0.5)); V3.w = 0; }
   else V3.tuned = true;
 }
