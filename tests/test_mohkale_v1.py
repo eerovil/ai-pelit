@@ -608,13 +608,14 @@ def test_each_upgrade_is_bought_at_its_own_station(site, context):
     money = page.evaluate("G.money")
     # The miner starts beside the hatch, and every upgrade has a station of its own.
     assert page.evaluate("[stationAt() === null, STATIONS.map(s => s.id).sort().join()]") == [
-        True, "air,bag,guns,hatch,jet,ref,tool"]
+        True, "air,bag,guns,hatch,jet,lander,ref,tool"]
     # Walking left with the stick reaches the stations; the card shows the one stood at.
     seen = page.evaluate("""() => new Promise(done => { const seen = []; ctl.sx = -1;
       const t = setInterval(() => { const s = stationAt(); if (s && !seen.includes(s.id)) seen.push(s.id);
         if (ship.x < 1) { clearInterval(t); ctl.sx = 0; done(seen); } }, 16); })""")
-    # Every upgrade's station passes by on the way, the nearest first.
-    assert seen == page.evaluate("STATIONS.filter(s => s.id !== 'hatch').map(s => s.id).reverse()"), seen
+    # The miner starts on the hangar's far side: the hatch, then every upgrade's station pass by
+    # on the way, the nearest first.
+    assert seen == page.evaluate("STATIONS.map(s => s.id).sort((a, b) => STATIONS.find(s => s.id === b).x - STATIONS.find(s => s.id === a).x)"), seen
     to_station(page, "ref")
     assert page.locator("#buy").is_visible() and page.locator("#buy").is_disabled()
     assert page.locator("#go").is_hidden()
@@ -653,6 +654,72 @@ def test_the_flights_start_the_day_once_and_a_tap_skips_them(site, context):
     skip(page)
     page.wait_for_function("mode === 'ship' && !flight")
     assert page.evaluate("[starts, G.day]") == [1, 3]
+    assert page.errors == []
+
+
+def test_the_ship_has_a_room_of_its_own_for_each_upgrade(site, context):
+    """The owner's ask: a nicer and more varied ship inside ("hienompi ja monipuolisempi sisätila")."""
+    page = open_game(site, context)
+    new_game(page)
+    leave(page)
+    rooms = page.evaluate("ROOMS.map(r => [r.id, r.name, r.x0, r.w])")
+    # The bridge in front, a room for each upgrade bar the lander's, and the hangar at the back.
+    assert [r[0] for r in rooms] == ["bridge", "tool", "air", "bag", "jet", "ref", "guns", "hangar"]
+    assert len({r[1] for r in rooms}) == len(rooms)
+    # Every upgrade's station stands inside its own room; the lander's and the hatch in the hangar.
+    inside = page.evaluate("""() => STATIONS.map(s => { const r = ROOMS.find(q => q.id === s.id) || ROOMS[ROOMS.length - 1];
+      return s.x > r.x0 + 0.5 && s.x < r.x0 + r.w - 0.5; })""")
+    assert all(inside), inside
+    # No two stations are close enough to show the wrong card.
+    xs = sorted(page.evaluate("STATIONS.map(s => s.x)"))
+    assert min(b - a for a, b in zip(xs, xs[1:])) > 2 * page.evaluate("NEAR")
+    # Each room is drawn without errors as the miner walks the whole deck.
+    page.evaluate("""() => new Promise(done => { ctl.sx = -1;
+      const t = setInterval(() => { if (ship.x < 1) { clearInterval(t); ctl.sx = 0; done(); } }, 16); })""")
+    assert page.errors == []
+
+
+def test_the_lander_upgrade_lands_on_other_sides(site, context):
+    """The owner's ask: a lander upgrade to land on other sides of the rock; their pick: four pads
+    (top, then right, left and bottom), laid with the rock, picked at the hatch."""
+    page = open_game(site, context)
+    new_game(page)
+    pads = page.evaluate("""() => G.pads.map(p => { const vx = Math.floor((p.x - Math.cos(p.up) * 0.5) * RES),
+      vy = Math.floor((p.y - Math.sin(p.up) * 0.5) * RES); return [p.up, grid[vy * NX + vx] === PAD]; })""")
+    # A pad on each side from the start, each facing out from that side, the top one in use.
+    import math
+    assert [round(p[0], 3) for p in pads] == [round(-math.pi / 2, 3), 0, round(math.pi, 3), round(math.pi / 2, 3)]
+    assert all(p[1] for p in pads), pads
+    assert page.evaluate("[padsOpen(), G.padAt]") == [1, 0]
+    page.evaluate("() => { G.dive.cargo[6] = 30 * VOX; }")
+    leave(page)
+    # With one pad the hatch has no picker.
+    to_station(page, "hatch")
+    assert page.locator("#where").is_hidden()
+    page.evaluate("() => { G.money = 5000; }")
+    to_station(page, "lander")
+    for _ in range(3):
+        page.click("#buy")
+        page.wait_for_function("lvl => G.up.lander === lvl", arg=_ + 1)
+    assert page.evaluate("padsOpen()") == 4
+    to_station(page, "hatch")
+    # The picker steps through the open pads, round and round, and the choice is saved.
+    seen = []
+    for _ in range(5):
+        page.click("#where")
+        page.wait_for_function("n => shownKey && shownKey.startsWith('hatch:' + n)", arg=(len(seen) + 1) % 4)
+        seen.append(page.evaluate("G.padAt"))
+    assert seen == [1, 2, 3, 0, 1]
+    assert "Oikea kylki" in page.text_content("#card")
+    assert page.evaluate("JSON.parse(localStorage.getItem('ai-pelit:mohkale:peli2')).padAt") == 1
+    # Each pad: the day starts in the lander on it, turned to face out, and the miner stays put.
+    for i in range(4):
+        st = page.evaluate("""i => { G.padAt = i; G.pad = G.pads[i]; G.phase = 'shop'; startDay(); const d = G.dive, p = G.pad;
+          const in0 = inLander(d); let out = null;
+          for (let k = 0; k < 120 && !out; k++) out = step(STEP);
+          return [in0, d.up === p.up, out, Math.hypot(d.x - p.x, d.y - p.y) < 0.5, inLander(d),
+            removeCell(Math.floor((p.x - Math.cos(p.up) * 0.5) * RES), Math.floor((p.y - Math.sin(p.up) * 0.5) * RES), 'dig')]; }""", i)
+        assert st == [True, True, None, True, True, 0], (i, st)
     assert page.errors == []
 
 
@@ -706,7 +773,7 @@ def test_an_old_save_without_the_pad_is_not_offered(site, context):
     page = open_game(site, context)
     new_game(page)
     frozen(page)
-    st = page.evaluate("""() => { const s = snapshot(); const noPad = Object.assign({}, s); delete noPad.pad;
+    st = page.evaluate("""() => { const s = snapshot(); const noPad = Object.assign({}, s); delete noPad.pad; delete noPad.pads;
       const noLook = Object.assign({}, s); delete noLook.look;
       localStorage.removeItem('ai-pelit:mohkale:peli2');
       localStorage.setItem('ai-pelit:mohkale:peli', JSON.stringify(noPad));

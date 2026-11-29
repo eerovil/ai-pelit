@@ -276,7 +276,7 @@ function show(id) {
 function showMenu() {
   stop(); paused = false; flight = null; mode = 'menu';
   const saved = load(SAVE, null), best = load('ennatys', 0);
-  const ok = saved && saved.v === 1 && saved.day >= 1 && !!saved.pad;
+  const ok = saved && saved.v === 1 && saved.day >= 1 && Array.isArray(saved.pads);
   $('resume').hidden = !ok;
   if (ok) $('resume').textContent = 'Jatka (päivä ' + saved.day + '/' + DAYS + ')';
   $('best').textContent = best ? 'Ennätys: ' + best + ' p' : '';
@@ -360,7 +360,7 @@ function showSign() {
 let shownAt, shownKey;
 function showCard() {
   const st = stationAt(), card = $('card');
-  const key = st ? st.id + ':' + (st.id === 'hatch' ? '' : G.up[st.id] + ':' + G.money) : '';
+  const key = st ? st.id + ':' + (st.id === 'hatch' ? G.padAt + ':' + G.up.lander : G.up[st.id] + ':' + G.money) : '';
   if (st === shownAt && key === shownKey) return;
   shownAt = st; shownKey = key;
   card.hidden = !st;
@@ -368,10 +368,13 @@ function showCard() {
   $('report').hidden = true;
   const go = st.id === 'hatch';
   $('go').hidden = !go; $('buy').hidden = go;
+  // With more than one pad open, the hatch also picks where to land.
+  $('where').hidden = !go || padsOpen() < 2;
   if (go) {
     card.querySelector('.i').textContent = '🚀';
     card.querySelector('b').textContent = 'Laskeutuja';
-    card.querySelector('small').textContent = 'Lennä möhkäleelle kaivamaan';
+    card.querySelector('small').textContent = padsOpen() < 2 ? 'Lennä möhkäleelle kaivamaan'
+      : 'Paikka: ' + SIDES[G.padAt].name + ' (' + (G.padAt + 1) + '/' + padsOpen() + ')';
     return;
   }
   const u = UP[st.id], lvl = G.up[u.id], next = priceNext(u.id);
@@ -392,7 +395,17 @@ function buyHere() {
   showSign();
   showCard();
 }
+function changePad() {
+  if (!G || mode !== 'ship' || !stillMine() || padsOpen() < 2) return;
+  const st = stationAt();
+  if (!st || st.id !== 'hatch') return;
+  nextPad();
+  sound('valinta', { vol: 0.25 }, [600, 0.05]);
+  saveRun();
+  showCard();
+}
 function upgradeGain(u, l) {
+  if (u.id === 'lander') return '(' + u.pads[l] + ' laskeutumispaikkaa: ' + SIDES[l].name.toLowerCase() + ')';
   if (u.id === 'air') return '(' + u.secs[l] + ' s)';
   if (u.id === 'bag') return '(' + u.cap[l] + ' palaa)';
   if (u.id === 'ref') return '(+' + Math.round(u.bonus[l] * 100) + ' %)';
@@ -438,6 +451,7 @@ onTap($('resume'), () => {
   if (G.phase === 'dive') enterDive(false); else showShip(false);
 });
 onTap($('go'), beginDive);
+onTap($('where'), changePad);
 onTap($('buy'), buyHere);
 onTap($('report-ok'), () => { $('report').hidden = true; });
 onTap($('again'), newGame);

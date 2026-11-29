@@ -70,7 +70,13 @@ const UPGRADES = [
   { id: 'jet', name: 'Suihkureppu', icon: '🔥', price: [0, 160, 500, 1100], mult: [1, 1.3, 1.6, 2] },
   { id: 'ref', name: 'Jalostamo', icon: '⚗️', price: [0, 450, 1200, 2600], bonus: [0, 0.2, 0.4, 0.65] },
   { id: 'guns', name: 'Aluksen tykit', icon: '💥', price: [0, 200, 700, 2000, 5000, 10000], shots: [0, 8, 16, 26, 38, 52] },
+  // The owner's ask: a lander that can land on other sides. Each level opens one more pad.
+  { id: 'lander', name: 'Laskeutuja', icon: '🚀', price: [0, 300, 800, 1600], pads: [1, 2, 3, 4] },
 ];
+// The rock's sides in the order the lander upgrade opens them: the up angle a pad faces (the way
+// out from the centre) and its Finnish name.
+const SIDES = [{ up: -Math.PI / 2, name: 'Yläpinta' }, { up: 0, name: 'Oikea kylki' },
+  { up: Math.PI, name: 'Vasen kylki' }, { up: Math.PI / 2, name: 'Alapinta' }];
 const UP = {};
 for (const u of UPGRADES) UP[u.id] = u;
 
@@ -158,9 +164,11 @@ function newRun(seed) {
   seed = seed === undefined ? Math.floor(Math.random() * 2 ** 31) : seed;
   grid = makeRock(seed);
   G = { v: 1, seed, day: 1, phase: 'shop', massStart: countMass(), mass: 0, money: 0, earned: 0, look: 0,
-    up: { tool: 0, air: 0, bag: 0, jet: 0, ref: 0, guns: 0 }, dive: null, report: null, result: null };
-  // The landing pad is laid once, before the rock is weighed: the player did not dig its place.
-  G.pad = layPad();
+    up: { tool: 0, air: 0, bag: 0, jet: 0, ref: 0, guns: 0, lander: 0 }, dive: null, report: null, result: null };
+  // The landing pads, one on each side, are laid once, before the rock is weighed: the player did
+  // not dig their places. Only the ones the lander upgrade opened can be landed on.
+  G.pads = SIDES.map((_, i) => layPad(i));
+  G.padAt = 0; G.pad = G.pads[0];
   events.length = 0;
   G.mass = G.massStart = countMass();
   debris = []; sparks = []; shells = [];
@@ -175,6 +183,13 @@ function toolPower() { return UP.tool.power[G.up.tool]; }
 function jetMult() { return UP.jet.mult[G.up.jet]; }
 function shareLeft() { return G.mass / G.massStart; }
 function priceNext(id) { const u = UP[id], l = G.up[id] + 1; return l < u.price.length ? u.price[l] : null; }
+function padsOpen() { return UP.lander.pads[G.up.lander]; }
+// The hatch picks the next open pad, round and round.
+function nextPad() {
+  G.padAt = (G.padAt + 1) % padsOpen();
+  G.pad = G.pads[G.padAt];
+  return G.padAt;
+}
 function buy(id) {
   const p = priceNext(id);
   if (p === null || G.money < p || G.phase !== 'shop') return false;
@@ -182,43 +197,59 @@ function buy(id) {
   return true;
 }
 
-// The landing pad, laid once on a new rock: on the top of the centre column, its place blown flat
-// as wide as the lander, then a metal plate one unit thick. The lander comes down on it every day,
-// so a shaft or crater dug later never catches the lander or the miner.
-function layPad() {
-  for (let off = 0; off < GW / 2; off++) {
-    for (const x of [ROCK_CX + off, ROCK_CX - 1 - off]) {
-      const vx = x * RES + RES / 2;
-      let y = 0;
-      while (y < NY && !solid(vx, y)) y++;
-      if (y >= NY) continue;
-      const xa = Math.floor((x + 0.5 - LANDER_W / 2) * RES), xb = Math.ceil((x + 0.5 + LANDER_W / 2) * RES);
+// A landing pad, laid once on a new rock: on the outside of the centre line of side `side`, its
+// place blown flat as wide as the lander, then a metal plate one unit thick. The lander comes down
+// on it every day, so a shaft or crater dug later never catches the lander or the miner.
+// The work is done in the side's own frame: `a` runs along the side, `k` is the depth in from the
+// grid's edge; at() turns that into a grid index. The top side is the plain grid (a = x, k = y).
+function layPad(side) {
+  const at = [(a, k) => k * NX + a, (a, k) => a * NX + (NX - 1 - k), (a, k) => a * NX + k, (a, k) => (NY - 1 - k) * NX + a][side];
+  const across = side === 0 || side === 3, LEN = across ? NX : NY, DEEP = across ? NY : NX;
+  const mid = across ? ROCK_CX : ROCK_CY;
+  const full = (a, k) => grid[at(a, k)] !== 0;
+  for (let off = 0; off < LEN / RES / 2; off++) {
+    for (const u of [mid + off, mid - 1 - off]) {
+      const va = u * RES + RES / 2;
+      let k = 0;
+      while (k < DEEP && !full(va, k)) k++;
+      if (k >= DEEP) continue;
+      const aa = Math.floor((u + 0.5 - LANDER_W / 2) * RES), ab = Math.ceil((u + 0.5 + LANDER_W / 2) * RES);
       // The pad sits on the highest rock under it, never sunk in a pit: rock beside a sunk pad
       // would be a wall the miner cannot walk over. Stone fills any gap below it.
-      for (let xx = xa; xx < xb; xx++) { let top = 0; while (top < y && !solid(xx, top)) top++; y = Math.min(y, top); }
-      for (let xx = xa; xx < xb; xx++) {
-        for (let yy = Math.max(0, y - 4 * RES); yy < y; yy++) grid[yy * NX + xx] = 0;
-        for (let yy = y; yy < Math.min(NY, y + RES); yy++) grid[yy * NX + xx] = PAD;
-        for (let yy = y + RES; yy < NY && !solid(xx, yy); yy++) grid[yy * NX + xx] = 1;
+      for (let a = aa; a < ab; a++) { let top = 0; while (top < k && !full(a, top)) top++; k = Math.min(k, top); }
+      for (let a = aa; a < ab; a++) {
+        for (let kk = Math.max(0, k - 4 * RES); kk < k; kk++) grid[at(a, kk)] = 0;
+        for (let kk = k; kk < Math.min(DEEP, k + RES); kk++) grid[at(a, kk)] = PAD;
+        for (let kk = k + RES; kk < DEEP && !full(a, kk); kk++) grid[at(a, kk)] = 1;
       }
-      return { x: x + 0.5, y: y / RES };
+      // Where the lander stands, in units: the middle of the pad's outer face.
+      const along = u + 0.5, depth = k / RES, up = SIDES[side].up;
+      if (side === 0) return { x: along, y: depth, up };
+      if (side === 3) return { x: along, y: GH - depth, up };
+      if (side === 2) return { x: depth, y: along, up };
+      return { x: GW - depth, y: along, up };
     }
   }
-  return { x: ROCK_CX, y: ROCK_CY };
+  return { x: ROCK_CX, y: ROCK_CY, up: SIDES[side].up };
 }
 
 function startDay() {
   const l = G.pad;
   G.phase = 'dive'; G.report = null;
-  G.dive = { x: l.x, y: l.y, up: -Math.PI / 2, vx: 0, vy: 0, ground: true, face: 1, air: airSecs(), t: 0,
-    cargo: BLOCKS.map(() => 0), lx: l.x, ly: l.y, dig: null, stun: 0, shellIn: shellGap() * 0.6, warned: false };
+  G.dive = { x: l.x, y: l.y, up: l.up, vx: 0, vy: 0, ground: true, face: 1, air: airSecs(), t: 0,
+    cargo: BLOCKS.map(() => 0), lx: l.x, ly: l.y, lup: l.up, dig: null, stun: 0, shellIn: shellGap() * 0.6, warned: false };
   debris = []; shells = [];
 }
 
 // The cargo is kept in voxels; the bag and the prices count units of ore (VOX voxels).
 function cargoCount(d) { let n = 0; for (let i = 1; i < d.cargo.length; i++) if (isOre(i)) n += d.cargo[i]; return n / VOX; }
 function cargoValue(cargo) { let v = 0; for (let i = 1; i < cargo.length; i++) if (isOre(i)) v += cargo[i] * BLOCKS[i].value; return v / VOX; }
-function inLander(d) { return Math.abs(d.x - d.lx) < LANDER_W / 2 && d.y > d.ly - LANDER_H - 0.2 && d.y <= d.ly + 0.3; }
+// In the lander: within its width along the pad, and from just under the pad's face to its roof.
+function inLander(d) {
+  const ux = Math.cos(d.lup), uy = Math.sin(d.lup), rx = d.x - d.lx, ry = d.y - d.ly;
+  const h = rx * ux + ry * uy, w = -rx * uy + ry * ux;
+  return Math.abs(w) < LANDER_W / 2 && h < LANDER_H + 0.2 && h >= -0.3;
+}
 
 // ---- Breaking blocks ----
 
@@ -687,15 +718,18 @@ function decodeGrid(s) {
 function snapshot() { return Object.assign({}, G, { grid: encodeGrid() }); }
 function restore(o) {
   if (!o || o.v !== 1 || !o.up || !(o.day >= 1 && o.day <= DAYS)) return false;
-  if (!o.pad || !(typeof o.look === 'number')) return false;
+  if (!Array.isArray(o.pads) || o.pads.length !== SIDES.length || !(o.padAt >= 0 && o.padAt < SIDES.length)) return false;
+  if (!(typeof o.look === 'number')) return false;
   const g = decodeGrid(o.grid);
   if (!g || !['dive', 'shop'].includes(o.phase)) return false;
   grid = g;
   G = Object.assign({}, o);
   delete G.grid;
+  G.pad = G.pads[G.padAt];
   G.mass = countMass();
   debris = []; sparks = []; shells = [];
   if (G.phase === 'dive' && !G.dive) startDay();
-  if (G.dive && typeof G.dive.up !== 'number') G.dive.up = -Math.PI / 2;
+  if (G.dive && typeof G.dive.up !== 'number') G.dive.up = G.pad.up;
+  if (G.dive && typeof G.dive.lup !== 'number') G.dive.lup = G.pad.up;
   return true;
 }

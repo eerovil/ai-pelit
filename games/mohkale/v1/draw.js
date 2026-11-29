@@ -186,7 +186,8 @@ function moveCamera(dt, snap) {
 function drawLander(d) {
   const x = sxOf(d.lx), y = syOf(d.ly), w = LANDER_W * S, h = LANDER_H * S;
   cx.save();
-  cx.translate(x, y);
+  // Stood on its pad: turned so its feet face the rock on any side.
+  cx.translate(x, y); cx.rotate(d.lup + Math.PI / 2);
   cx.strokeStyle = '#9aa7b3'; cx.lineWidth = Math.max(2, S * 0.12);
   cx.beginPath();
   cx.moveTo(-w * 0.32, -h * 0.35); cx.lineTo(-w * 0.5, 0);
@@ -342,7 +343,7 @@ function onScreen(d, x, y) {
   return [VW / 2 + px * Math.cos(r) - py * Math.sin(r), VH / 2 + px * Math.sin(r) + py * Math.cos(r)];
 }
 function drawHomeArrow(d) {
-  const [lx, ly] = onScreen(d, d.lx, d.ly - LANDER_H / 2), m = 40;
+  const [lx, ly] = onScreen(d, d.lx + Math.cos(d.lup) * LANDER_H / 2, d.ly + Math.sin(d.lup) * LANDER_H / 2), m = 40;
   if (lx > m && lx < VW - m && ly > 70 && ly < VH - m) return;
   const a = Math.atan2(ly - VH / 2, lx - VW / 2);
   const r = Math.min((VW / 2 - m) / Math.abs(Math.cos(a) || 1e-6), (VH / 2 - 80) / Math.abs(Math.sin(a) || 1e-6));
@@ -366,7 +367,7 @@ function drawMini(d) {
   cx.strokeStyle = '#fff'; cx.lineWidth = 1;
   cx.beginPath(); cx.moveTo(mx, my); cx.lineTo(mx + U[0] * 5, my + U[1] * 5); cx.stroke();
   cx.fillStyle = '#fff'; cx.fillRect(mx - 1.5, my - 1.5, 3, 3);
-  cx.fillStyle = '#ff6a5a'; cx.fillRect(x + d.lx * m - 1.5, y + d.ly * m - 3, 3, 3);
+  cx.fillStyle = '#ff6a5a'; cx.fillRect(x + d.lx * m - 1.5, y + d.ly * m - 1.5, 3, 3);
 }
 
 function render(dt, now) {
