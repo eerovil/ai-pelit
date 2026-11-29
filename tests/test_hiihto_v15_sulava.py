@@ -8,7 +8,7 @@ from statistics import mean, pstdev
 from conftest import ROOT
 from test_rooms_lib import Relay
 
-URL = "games/hiihto/v14/"
+URL = "games/hiihto/v15/"
 
 # A phone network: each message leaves 0-90 ms late, in order, as on a busy mobile connection.
 JITTER = """() => { const send = AiPelitRooms.send.bind(AiPelitRooms); let free = 0, seed = 3;
@@ -178,7 +178,11 @@ def test_the_place_on_screen_goes_by_the_newest_spot_not_the_drawn_one(site, bro
     host.evaluate("P.z = 1")
     host.evaluate("""(i) => { window.__pl = []; const d = window.draw, k = net.skiers[i];
       window.draw = () => { const own = synced(meK()).z; window.__pl.push([k.z, k.zNew ?? k.z, own, livePlace(),
-        standings()[0].id === k.id]); d(); }; }""", me)
+        standings()[0].id === k.id]); d(); };
+      // v15 (#583): a frame also right as each spot arrives, after the game took it in, drawn as frame() draws. The drawing is still where
+      // it was, behind the spot just heard; with frames alone that moment lasts 50-80 ms, and a stall of a loaded
+      // test machine (94 ms seen on main) could skip every frame in it.
+      AiPelitRooms.on('message', m => { if (m && m.t === 'p') { const kept = asDrawn(); window.draw(); putBack(kept); } }); }""", me)
     guest.evaluate("window.__run = true")
     host.wait_for_function(f"net.skiers[{me}].z > 6", timeout=10000)
     guest.evaluate("window.__run = false")
