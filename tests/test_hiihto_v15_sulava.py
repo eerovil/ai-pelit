@@ -19,12 +19,22 @@ JITTER = """() => { const send = AiPelitRooms.send.bind(AiPelitRooms); let free 
 # no grannies or skaters on the trail to get in the way.
 STRAIGHT = """() => { const ph = window.physics; window.__run = false; window.world = () => { npcs = []; };
   window.physics = (p, dt) => { if (p !== P) return ph(p, dt); p.v = window.__run ? 6 : 0; p.z += p.v * dt; }; }"""
-# Records, each time the screen is drawn, where skier `i` is drawn along the trail, and when a message arrived (so a
-# stall of the test machine, with no message for a while, can be told from a jerk).
-SAMPLE = """(i) => { window.__zs = []; window.__got = [];
-  AiPelitRooms.on('message', () => window.__got.push(performance.now() / 1000));
+# Records, each time the screen is drawn, where skier `i` is drawn along the trail and the moment their track drew
+# (on the sender's clock), and each spot the track was given, so a stall of the test machine can be told from a jerk.
+# #651: v13-v15 told them apart by whether any message had arrived in the last 0.3 s, which failed on a loaded host
+# (load 40-65). The track stops a skier 0.25 s past the newest spot it has (lib/sulava-1, `extra`), so a spot heard
+# within 0.3 s does not mean one was there to glide to; and on a third phone the host's rows come ten times a second
+# whether or not the friend's spot has reached the host. A loaded sender's own spots stand still too: the game moves
+# its skier at most 0.05 s a frame, so a 200 ms stall there moves them 0.3 m on a clock that went on 0.2 s.
+SAMPLE = """(i) => { window.__zs = []; window.__sp = []; const k = net.skiers[i], tr = k.tr; let top = -Infinity, n = 0;
+  const push = tr.push, snap = tr.snap;
+  // A push the track takes as a restart (a jump, a clock gone back) leaves it one spot: a new segment, like a snap.
+  tr.push = (t, v, a) => { const r = push(t, v, a); if (tr.size() === 1) { n++; top = t; } else top = Math.max(top, t);
+    window.__sp.push([n, t, v.z]); return r; };
+  tr.snap = (t, v, a) => { window.__sp.push([++n, t, v.z]); top = t; return snap(t, v, a); };
   const d = window.draw;
-  window.draw = () => { if (window.__zs.length < 300) window.__zs.push([performance.now() / 1000, net.skiers[i].z]); d(); }; }"""
+  window.draw = () => { const f = [performance.now() / 1000, k.z, tr.time, top, n]; window.__last = f;
+    if (window.__zs.length < 700) window.__zs.push(f); d(); }; }"""
 
 
 def phones(site, browser, names=("Testi A", "Testi B")):
@@ -66,19 +76,51 @@ def index(page):
     return page.evaluate("net.skiers.findIndex(k => k.kind === 'me')")
 
 
-def glides(page):
-    """The speed over each two drawn frames while the friend skied: always forward and about the same."""
-    zs, got = page.evaluate("[window.__zs, window.__got]")
-    sp = [(t2, abs(b - a) / (t2 - t0)) for (t0, a), (t2, b) in zip(zs, zs[2:]) if t2 > t0]
-    moving = [i for i, (_, v) in enumerate(sp) if v > 0.01]
-    assert len(moving) > 60, len(moving)
-    middle = sp[moving[0] + 8:moving[-1] - 8]
+def spot_at(spots, n, p):
+    """Where the spots the track had since its restart `n` put the skier at moment p on the sender's clock."""
+    seg = [(t, z) for m, t, z in spots if m == n]
+    for (t0, z0), (t1, z1) in zip(seg, seg[1:]):
+        if t0 < t1 and t0 <= p <= t1:
+            return z0 + (z1 - z0) * (p - t0) / (t1 - t0)
+    return None
 
-    def heard(t):
-        return any(t - 0.3 <= g <= t for g in got)
-    kept = [v for t, v in middle if heard(t)]
-    shown = [round(v, 2) for _, v in middle]
-    assert len(kept) > 0.8 * len(middle), (len(kept), len(middle))
+
+def glides(page):
+    """The speed over each two drawn frames while the friend skied: always forward and about the same, wherever the
+    track had their spots past the moments it drew and those spots went on (#651)."""
+    zs, got = page.evaluate("[window.__zs, window.__sp]")
+    spots = []
+    for n, t, z in got:  # as the track keeps them: rising stamps since each restart
+        if t is not None and (not spots or spots[-1][0] != n or t > spots[-1][1]):
+            spots.append((n, t, z))
+    pairs = [(f0, f2, abs(f2[1] - f0[1]) / (f2[0] - f0[0])) for f0, f2 in zip(zs, zs[2:]) if f2[0] > f0[0]]
+    moving = [i for i, (*_, v) in enumerate(pairs) if v > 0.01]
+    assert len(moving) > 60, len(moving)
+    middle = pairs[moving[0] + 8:moving[-1] - 8]
+
+    # Frames drawn past the newest spot: it was late (the test machine), and the track carried the skier on a guess,
+    # then stops them. When the next spot shows the guess was off, the difference is drawn away over about 0.1 s.
+    guessed = [t for t, _, p, top, _ in zs if p is None or p > top]
+
+    def fed(f0, f2):
+        """The track had a spot past both drawn moments and had not guessed in the last 0.3 s, and the friend's own
+        spots went on at their speed between them."""
+        (t0, _, p0, top0, n0), (t2, _, p2, top2, n2) = f0, f2
+        if p0 is None or p2 is None or n0 != n2 or p2 <= p0 or p0 > top0 or p2 > top2:
+            return False
+        if any(t0 - 0.3 <= t <= t2 for t in guessed):
+            return False
+        z0, z2 = spot_at(spots, n0, p0), spot_at(spots, n0, p2)
+        # The friend's own spots moved about 6 m/s on their clock: a loaded sender's do not, as its game moves at most
+        # 0.05 s a frame.
+        return z0 is not None and z2 is not None and 4.5 < (z2 - z0) / (p2 - p0) < 7.5
+    kept = [v for f0, f2, v in middle if fed(f0, f2)]
+    shown = [(round(v, 2), fed(f0, f2)) for f0, f2, v in middle]
+    # At load 56 the track was past the newest spot for 42% of a third phone's frames (one run of 200 frames, before
+    # the run was made 600). With the test's own pages stopped for up to 0.2 s each 0.1-0.5 s, far past any load
+    # seen, 45-52 of 575 were left; with stops of up to 0.1 s every check passed. A sender held under 15 frames a
+    # second the whole run gives no spots at 6 m/s to judge by, and fails here rather than passing on nothing.
+    assert len(kept) > 40, (len(kept), len(middle), shown)
     assert min(kept) > 1.5, shown
     m, sd = mean(kept), pstdev(kept)
     assert sd < 0.25 * m, (sd, m, shown)
@@ -99,11 +141,15 @@ def ski_and_watch(host, run, watch, others):
         # carries the drawing on up to it, or a little past) failed on this host about one run in three, from
         # v13's own merge on.
         host.evaluate("""(me) => { const k = net.skiers[me]; window.__rule = []; window.__back = []; let heard = null;
-          AiPelitRooms.on('message', (m, from) => { if (m.t === 'p' && from === k.id) { heard = m.s[0]; window.__back.push(m.st - k.tr.time); } });
+          // The moment drawn as the spot arrives: the last frame's, gone on since then (tr.time is set only by a frame).
+          AiPelitRooms.on('message', (m, from) => { if (m.t === 'p' && from === k.id) { heard = m.s[0];
+            const now = performance.now() / 1000, f = window.__last;
+            if (f && f[2] !== null) window.__back.push([m.st - (f[2] + now - f[0]), now - m.st]); } });
           setInterval(() => { if (window.__zs.length && heard !== null) window.__rule.push([k.z, window.__zs[window.__zs.length - 1][1], heard]); }, 37); }""", me)
     z0 = run.evaluate("P.z")
     run.evaluate("window.__run = true")
-    watch.wait_for_function("window.__zs.length >= 200", timeout=30000)
+    # #651: 600 frames (v13-v15: 200), so enough of them are left to judge on a loaded test machine.
+    watch.wait_for_function("window.__zs.length >= 600", timeout=120000)
     run.evaluate("window.__run = false")
     assert run.evaluate("P.z") > z0 + 8  # it really skied
     glides(watch)
@@ -113,7 +159,12 @@ def ski_and_watch(host, run, watch, others):
         assert len(moving) > 30, rule
         assert all(kept == heard for kept, _, heard in moving), moving  # the newest spot, not the drawn one
         assert sum(kept != drawn for kept, drawn, _ in moving) > 0.5 * len(moving), moving  # and the drawing lags
-        assert len(back) > 15 and all(b > 0.03 for b in back[5:]), back  # drawn at least 30 ms back
+        # Drawn at least 30 ms back: each spot, as it arrives, is ahead of the moment drawn. #651: of the spots that
+        # came no later than the phone network above makes them (90 ms past the quickest); one held up longer by a
+        # loaded test machine can arrive after the drawing passed its moment.
+        quick = min(lag for _, lag in back)
+        on_time = [b for b, lag in back[5:] if lag - quick <= 0.09]
+        assert len(on_time) > 15 and all(b > 0.03 for b in on_time), back
     errors = [e for p in (host, *others) for e in p.errors]
     assert not errors, errors
 
@@ -172,17 +223,17 @@ def test_the_place_on_screen_goes_by_the_newest_spot_not_the_drawn_one(site, bro
     said, like the end does: a friend who has just passed you is ahead at once."""
     host, guest = phones(site, browser)
     me = index(guest)
-    # v14 (#570): the host stands a metre on, so the friend passes them a moment after setting off, while the
-    # drawing is still a moment back. v13's host stood at the start line, and a frame with the friend drawn
-    # exactly there but heard past it only came when the run started early in the friend's send cycle.
-    host.evaluate("P.z = 1")
     host.evaluate("""(i) => { window.__pl = []; const d = window.draw, k = net.skiers[i];
       window.draw = () => { const own = synced(meK()).z; window.__pl.push([k.z, k.zNew ?? k.z, own, livePlace(),
         standings()[0].id === k.id]); d(); };
       // v15 (#583): a frame also right as each spot arrives, after the game took it in, drawn as frame() draws. The drawing is still where
       // it was, behind the spot just heard; with frames alone that moment lasts 50-80 ms, and a stall of a loaded
       // test machine (94 ms seen on main) could skip every frame in it.
-      AiPelitRooms.on('message', m => { if (m && m.t === 'p') { const kept = asDrawn(); window.draw(); putBack(kept); } }); }""", me)
+      // #651: then the host stands 5 cm ahead of the spot just heard, so the next spot passes them while the drawing
+      // is still behind, every 0.1 s. v14 (#570) stood the host still 1 m on, one chance a run, which a late spot on
+      // a loaded test machine (the drawing caught up with the newest spot and stopped there) could take away.
+      AiPelitRooms.on('message', m => { if (m && m.t === 'p') { const kept = asDrawn(); window.draw(); putBack(kept);
+        if (k.z < 6) P.z = k.z + 0.05; } }); }""", me)
     guest.evaluate("window.__run = true")
     host.wait_for_function(f"net.skiers[{me}].z > 6", timeout=10000)
     guest.evaluate("window.__run = false")
