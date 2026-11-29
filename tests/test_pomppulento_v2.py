@@ -609,4 +609,6 @@ def test_the_v2_menus_fit_with_goals_and_both_shop_tabs(site, context):
         assert fits(page), size
         page.click("#tabChar")
         assert fits(page), size
+        # Each character shows what it does, on every size.
+        assert page.evaluate("[...document.querySelectorAll('.up.hahmo p')].map(e => e.getBoundingClientRect().height > 0)") == [True] * 4, size
         page.close()

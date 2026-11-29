@@ -75,6 +75,8 @@
     .up button{min-width:62px}
     .up p{display:none}
   }
+  /* The four characters fit with their one-line strength, which is the reason to buy one. */
+  .up.hahmo p{display:block}
   @media (orientation:landscape){
     #hint{bottom:auto;top:calc(env(safe-area-inset-top,0px) + 62px)}
     #kicks{left:calc(env(safe-area-inset-left,0px) + 14px);right:auto;bottom:calc(env(safe-area-inset-bottom,0px) + 10px)}
@@ -638,7 +640,7 @@ function showShop() {
 function showHahmot(list) {
   for (const h of HAHMOT) {
     const has = owned.includes(h.id), row = document.createElement('div');
-    row.className = 'up' + (hahmo === h.id ? ' on' : '');
+    row.className = 'up hahmo' + (hahmo === h.id ? ' on' : '');
     row.innerHTML = '<div class="ic"></div><div class="tx"><b></b><p></p></div><button></button>';
     row.querySelector('.ic').textContent = h.ic;
     row.querySelector('b').textContent = h.name;
