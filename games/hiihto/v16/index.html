@@ -26,7 +26,7 @@
 <script src="../../../lib/aanet-5/aanet.js"></script>
 <script src="../../../lib/sulava-1/sulava.js"></script>
 <!-- v15 (#583): the 3D games' nicer graphics (tone mapping, sky with clouds, rim light, colours, snow surface, glow, soft shadows) -->
-<script src="../../../lib/grafiikka-1/grafiikka.js"></script>
+<script src="../../../lib/grafiikka-2/grafiikka.js"></script>
 <script>
 const c = document.getElementById('c'), x = c.getContext('2d');
 let W, H, DPR, SAFE_T = 0, SAFE_B = 0, SAFE_L = 0, SAFE_R = 0, LAND = false;
@@ -1420,7 +1420,10 @@ function render3d() {
 // it turns the shadows off. v9: v7 and v8 stepped down below 40, which also blurred a fast phone whose
 // screen is held at 30 a second (battery saving); 27 is below such a cap. Never back up, so the
 // picture does not flicker between the two. v15 (#583): the glow goes first, as it costs most of the
-// nicer graphics.
+// nicer graphics. v16 (#620): lib/grafiikka-2 steps its own extras down from the first seconds (below 27
+// a second straight to nothing added), so by the time this judges a race the glow is usually off and
+// this goes on to the pixels and shadows. Both only lower the cost and never step back up, so they do
+// not fight: when the library is at a lower step, bloom() is false and this skips the glow step.
 function tune(ms) {
   if (!V3 || V3.tuned || mode !== 'race' || ms > 500) return;
   V3.tt = (V3.tt || 0) + ms; V3.tn = (V3.tn || 0) + 1;
