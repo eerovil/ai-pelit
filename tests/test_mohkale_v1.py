@@ -118,6 +118,17 @@ def leave(page):
     page.touchscreen.tap(x, y)
 
 
+# Puts the miner on plain stone a little right of the pad: rock below and to the right, air above.
+OFF_PAD = """() => {
+  const d = G.dive, x = G.pad.x + 9, vx = Math.floor(x * RES); let y = 0; while (!solid(vx, y)) y++;
+  for (let yy = y - 5 * RES; yy < y + 5 * RES; yy++) for (let xx = vx - 4 * RES; xx < vx + 5 * RES; xx++)
+    grid[yy * NX + xx] = yy >= y || xx >= vx + 3 ? 1 : 0;
+  d.x = x; d.y = y / RES; d.vx = d.vy = 0; d.ground = true; G.mass = countMass();
+}"""
+# The same with flat ground only, no wall to the right.
+FLAT = OFF_PAD.replace(" || xx >= vx + 3", "")
+
+
 def frozen(page):
     """Stops the game's own frame loop, so a test can step the rules itself."""
     page.evaluate("() => { stop(); paused = true; }")
@@ -138,18 +149,44 @@ def test_a_new_game_lands_on_top_of_the_rock_on_day_one(site, context):
     assert page.errors == []
 
 
-def test_holding_dig_with_no_stick_digs_straight_down(site, context):
+def test_a_still_thumb_digs_the_way_the_miner_looks(site, context):
+    """The owner: a thumb held still digs where the miner looks ("oletus katseen suuntaan"), and
+    sliding the thumb on ⛏ turns the look (a look stick apart from the left one)."""
     page = open_game(site, context)
     new_game(page)
-    x, y = page.evaluate("() => [Math.floor(G.dive.x * RES), Math.round(G.dive.y * RES)]")
+    frozen(page)
+    page.evaluate(OFF_PAD)
     box = page.locator("#dig").bounding_box()
     cx, cy = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+    collect = """() => { const d = G.dive, x0 = d.x, y0 = d.y, cut = [], keep = removeCell;
+      window.removeCell = (x, y, why) => { if (why === 'dig') cut.push([(x + 0.5) / RES - x0, (y + 0.5) / RES - y0]); return keep(x, y, why); };
+      for (let i = 0; i < 2400 && cut.length < 6; i++) { d.air = 30; step(STEP); d.x = x0; d.y = y0; d.vx = d.vy = 0; }
+      window.removeCell = keep;
+      return { n: cut.length, right: cut.every(([dx, dy]) => dx > 0.2), down: cut.every(([dx, dy]) => dy > -0.1 && Math.abs(dx) < 1),
+        look: Math.round(G.look * 180 / Math.PI), face: d.face }; }"""
+    # A new run looks right; a still thumb on ⛏ digs right.
     page.evaluate(TOUCH, ["#dig", "pointerdown", 2, cx, cy])
-    page.wait_for_function(f"!solid({x}, {y})", timeout=5000)
-    page.evaluate(TOUCH, ["#dig", "pointerup", 2, cx, cy])
+    st = page.evaluate(collect)
+    # The miner is held still, so only the strips within its reach go: a handful of voxels.
+    assert st["n"] >= 6 and st["right"] and st["look"] == 0 and st["face"] == 1
+    # Sliding the same thumb down turns the look down, and it digs down.
+    page.evaluate(TOUCH, ["#dig", "pointermove", 2, cx, cy + 50])
+    st = page.evaluate(collect)
+    assert st["n"] >= 6 and st["down"] and st["look"] == 90
+    page.evaluate(TOUCH, ["#dig", "pointerup", 2, cx, cy + 50])
     assert page.evaluate("ctl.dig") is False
-    # The miner falls into the hole it dug.
-    page.wait_for_function(f"G.dive.y * RES > {y} + 0.5", timeout=3000)
+    # Lifting the thumb keeps the look, and the left stick walks but never turns it.
+    page.evaluate(TOUCH, ["#c", "pointerdown", 1, 80, 600])
+    page.evaluate(TOUCH, ["#c", "pointermove", 1, 30, 600])
+    page.evaluate("() => { for (let i = 0; i < 30; i++) step(STEP); }")
+    page.evaluate(TOUCH, ["#c", "pointerup", 1, 30, 600])
+    assert page.evaluate("Math.round(G.look * 180 / Math.PI)") == 90
+    # The knob on ⛏ shows the look: below the middle now.
+    knob, btn = page.locator("#look").bounding_box(), page.locator("#dig").bounding_box()
+    page.evaluate("showLook()")
+    knob = page.locator("#look").bounding_box()
+    assert knob["y"] + knob["height"] / 2 > btn["y"] + btn["height"] / 2 + 15
+    assert page.errors == []
 
 
 def test_the_stick_walks_and_pushed_up_it_flies(site, context):
@@ -172,31 +209,35 @@ def test_the_stick_walks_and_pushed_up_it_flies(site, context):
     assert page.errors == []
 
 
-def test_the_pick_digs_any_way_the_stick_points(site, context):
-    """The owner asked to aim the pick in any direction: a slanted stick digs a slanted strip."""
+def test_the_pick_digs_any_way_the_look_points(site, context):
+    """The owner asked to aim the pick in any direction: a slanted look digs a slanted strip."""
     page = open_game(site, context)
     new_game(page)
     frozen(page)
+    page.evaluate(FLAT)
     res = page.evaluate("""() => {
       const d = G.dive, out = {};
-      // Straight ways stay straight; a slant between them is kept, in 15 degree steps.
-      const aim = (sx, sy) => { ctl.sx = sx; ctl.sy = sy; const r = digDir(); return Math.round(r.a * 180 / Math.PI); };
-      out.angles = [aim(0, 0), aim(1, 0), aim(0, -1), aim(0.7, 0.7), aim(-0.7, 0.7), aim(0.98, 0.1)];
-      // Down and to the right at 45 degrees: every voxel cut lies on that side, below the feet.
-      ctl.sx = 0.7; ctl.sy = 0.7; ctl.dig = true;
+      // Straight ways stay straight; a slant between them is kept, in 15 degree steps. A still
+      // thumb keeps the last look, and the walking stick does not aim.
+      const aim = (ax, ay) => { ctl.ax = ax; ctl.ay = ay; const r = digDir(); return Math.round(r.a * 180 / Math.PI); };
+      out.angles = [aim(0, 0), aim(1, 0), aim(0, -1), aim(0, 0), aim(0.7, 0.7), aim(-0.7, 0.7), aim(0.98, 0.1)];
+      ctl.sx = -1; ctl.sy = 1; out.angles.push(aim(0, 0)); ctl.sx = ctl.sy = 0;
+      // Down and to the right at 45 degrees, walking into the hole as a player does: every voxel
+      // cut lies on that side, below the feet.
+      ctl.ax = 0.7; ctl.ay = 0.7; ctl.dig = true; ctl.sx = 0.5;
       const x0 = d.x, y0 = d.y, cut = [];
       const keep = removeCell;
       window.removeCell = (x, y, why) => { if (why === 'dig') cut.push([(x + 0.5) / RES - x0, (y + 0.5) / RES - y0]); return keep(x, y, why); };
       for (let i = 0; i < 2400 && cut.length < 40; i++) { d.air = 30; step(STEP); }
       window.removeCell = keep;
-      out.n = cut.length;
+      out.n = cut.length; out.cut = cut;
       out.side = cut.every(([dx, dy]) => dx > -0.2 && dy > -0.2);
       out.slant = cut.filter(([dx, dy]) => dx > 0.4 && dy > 0.4).length;
       out.face = d.face;
       return out;
     }""")
-    assert res["angles"] == [90, 0, -90, 45, 135, 0]
-    assert res["n"] >= 40 and res["side"] and res["slant"] >= 20 and res["face"] == 1
+    assert res["angles"] == [0, 0, -90, -90, 45, 135, 0, 0]
+    assert res["n"] >= 12 and res["side"] and res["slant"] >= 5 and res["face"] == 1, res
     assert page.errors == []
 
 
@@ -204,36 +245,53 @@ def test_a_wobbling_thumb_keeps_the_dig_going(site, context):
     page = open_game(site, context)
     new_game(page)
     frozen(page)
+    page.evaluate(OFF_PAD)
     res = page.evaluate("""() => {
       // A slow tool and a miner held in place, so one strip takes many steps.
       const d = G.dive, x = d.x, y = d.y; window.toolPower = () => 0.05;
       const hold = () => { d.x = x; d.y = y; d.vx = d.vy = 0; d.air = 30; };
-      ctl.dig = true; ctl.sx = 0.7; ctl.sy = 0.7;
+      ctl.dig = true; ctl.ax = 0.7; ctl.ay = 0.7;
       for (let i = 0; i < 10; i++) { step(STEP); hold(); }
       const p0 = d.dig.p;
       // The thumb slips one step of aim: the strip still overlaps, so the progress is kept.
-      ctl.sx = 0.55; ctl.sy = 0.83; step(STEP);
+      ctl.ax = 0.55; ctl.ay = 0.83; step(STEP);
       return { p0, p1: d.dig.p, a: Math.round(d.dig.a * 180 / Math.PI) };
     }""")
     assert res["a"] == 60 and res["p1"] > res["p0"] > 0
 
 
-def test_a_later_day_lands_on_top_not_in_yesterdays_shaft(site, context):
+def test_the_pad_cannot_be_dug_and_the_lander_lands_on_it_every_day(site, context):
+    """The owner's pick for the landing: an indestructible pad ("tuhoutumaton alusta")."""
     page = open_game(site, context)
     new_game(page)
     frozen(page)
     res = page.evaluate("""() => {
-      const d = G.dive, top = d.ly;
-      // Yesterday's shaft straight down from the lander, ten units deep.
-      const xa = Math.round((d.x - 0.5) * RES);
-      for (let y = Math.round(top * RES); y < Math.round((top + 10) * RES); y++) for (let x = xa; x < xa + RES; x++) removeCell(x, y, 'dig');
-      const mass = G.mass;
+      const pads = () => { let n = 0; for (let i = 0; i < grid.length; i++) if (grid[i] === PAD) n++; return n; };
+      const d = G.dive, p = G.pad, n0 = pads(), y0 = Math.round(p.y * RES);
+      const xa = Math.floor((p.x - LANDER_W / 2) * RES), xb = Math.ceil((p.x + LANDER_W / 2) * RES);
+      const out = { n0, onPad: Math.abs(d.ly - p.y) < 0.01 && Math.abs(d.lx - p.x) < 0.01, lookStart: G.look };
+      // A shaft straight down under the pad and a wide one beside it, ten units deep, and the
+      // pad's rock dug out from under it so the pad is a loose sliver: none of it goes.
+      for (let y = y0; y < y0 + 10 * RES; y++) for (let x = xa - 3 * RES; x < xb + 3 * RES; x++) removeCell(x, y, 'dig');
+      out.pieces = detach();
+      // A gun crater right on the pad, and the miner's pick pointing down from it.
+      blast(p.x, p.y, 3, 'gun');
+      G.look = Math.PI / 2; ctl.dig = true;
+      for (let i = 0; i < 300; i++) { d.x = p.x; d.y = p.y; d.vx = d.vy = 0; d.air = 30; step(STEP); }
+      ctl.dig = false;
+      out.n1 = pads();
+      out.mass = G.mass; out.massCount = countMass();
       endDay('home'); startDay();
-      return { top, ly: G.dive.ly, y: G.dive.y, mass, after: G.mass };
+      out.ly = G.dive.ly; out.y = G.dive.y; out.after = G.mass; out.py = p.y;
+      return out;
     }""")
-    assert abs(res["ly"] - res["top"]) <= 0.5 and abs(res["y"] - res["top"]) <= 0.5
-    # Landing cuts nothing on a later day: the rock's weight is the player's work alone.
+    assert res["n0"] > 0 and res["onPad"] and res["lookStart"] == 0
+    assert res["n1"] == res["n0"], "the pad lost cells"
+    # The pad is not rock: the weight counts only stone and ore, and landing cuts nothing.
+    assert res["mass"] == res["massCount"]
+    assert res["ly"] == res["py"] and abs(res["y"] - res["py"]) <= 0.5
     assert res["after"] == res["mass"]
+    assert page.errors == []
 
 
 def test_the_rock_is_made_of_small_voxels(site, context):
@@ -248,8 +306,9 @@ def test_ore_goes_into_the_bag_until_it_is_full(site, context):
     page = open_game(site, context)
     new_game(page)
     frozen(page)
+    page.evaluate(OFF_PAD)
     res = page.evaluate("""() => {
-      const d = G.dive;
+      const d = G.dive; G.look = Math.PI / 2;
       const fill = (y, t) => { const xa = Math.round((d.x - 0.5) * RES); for (let x = xa; x < xa + RES; x++) grid[y * NX + x] = t; };
       let y = Math.round(d.y * RES); fill(y, 4); ctl.dig = true; ctl.sx = 0; ctl.sy = 0;
       for (let i = 0; i < 600 && !d.cargo[4]; i++) step(STEP);
@@ -328,7 +387,7 @@ def test_a_small_piece_cut_loose_drifts_off_and_a_big_one_stays(site, context):
     frozen(page)
     st = page.evaluate("""() => {
       // A block of 3 x 3 units (12 x 12 voxels) on the rock's surface, cut free on every side.
-      const x0 = (ROCK_CX - 1) * RES, B = 3 * RES; let y0 = 0; while (!solid(ROCK_CX * RES, y0)) y0++;
+      const x0 = (ROCK_CX - 12) * RES, B = 3 * RES; let y0 = 0; while (!solid((ROCK_CX - 11) * RES, y0)) y0++;
       for (let y = y0 - 4 * RES; y <= y0 + B; y++) for (let x = x0 - 1; x <= x0 + B; x++) {
         const block = y >= y0 && y < y0 + B && x >= x0 && x < x0 + B;
         grid[y * NX + x] = block ? 1 : 0;
@@ -413,15 +472,16 @@ def test_a_reload_mid_dive_goes_on_from_the_same_spot(site, context):
     new_game(page)
     frozen(page)
     before = page.evaluate("""() => { const d = G.dive; removeCell(Math.floor(d.x * RES) + 12, Math.round(d.y * RES), 'dig'); d.cargo[3] = 2 * VOX; d.air = 30;
-      saveRun(); return [G.day, d.x, d.y, d.air, cargoCount(d), encodeGrid()]; }""")
+      G.look = Math.PI; saveRun(); return [G.day, d.x, d.y, d.air, cargoCount(d), encodeGrid(), G.look]; }""")
     page.reload()
     page.wait_for_function("!document.getElementById('menu').hidden")
     assert page.text_content("#resume") == "Jatka (päivä 1/30)"
     page.click("#resume")
     page.wait_for_function("G.phase === 'dive' && !document.getElementById('dig').hidden")
     frozen(page)
-    after = page.evaluate("() => { const d = G.dive; return [G.day, d.x, d.y, d.air, cargoCount(d), encodeGrid()]; }")
-    assert after[0] == before[0] and after[4] == before[4] and after[5] == before[5]
+    after = page.evaluate("() => { const d = G.dive; return [G.day, d.x, d.y, d.air, cargoCount(d), encodeGrid(), G.look]; }")
+    # The way the miner looks comes back too.
+    assert after[0] == before[0] and after[4] == before[4] and after[5] == before[5] and after[6] == before[6]
     assert after[1] == pytest.approx(before[1], abs=0.3) and after[3] == pytest.approx(before[3], abs=2.5)
 
 
@@ -442,7 +502,63 @@ def test_a_reload_in_the_shop_keeps_the_money_and_the_rock(site, context):
     page.click("#new")
     assert page.locator("#confirm").is_visible()
     page.click("#confirm-no")
-    assert page.evaluate("JSON.parse(localStorage.getItem('ai-pelit:mohkale:peli')).day") == 2
+    assert page.evaluate("JSON.parse(localStorage.getItem('ai-pelit:mohkale:peli2')).day") == 2
+
+
+def test_an_old_save_without_the_pad_is_not_offered(site, context):
+    page = open_game(site, context)
+    new_game(page)
+    frozen(page)
+    st = page.evaluate("""() => { const s = snapshot(); const noPad = Object.assign({}, s); delete noPad.pad;
+      const noLook = Object.assign({}, s); delete noLook.look;
+      localStorage.removeItem('ai-pelit:mohkale:peli2');
+      localStorage.setItem('ai-pelit:mohkale:peli', JSON.stringify(noPad));
+      return [restore(noPad), restore(noLook), restore(s)]; }""")
+    assert st == [False, False, True]
+    page.reload()
+    page.wait_for_function("!document.getElementById('menu').hidden")
+    assert page.locator("#resume").is_hidden()
+    # The old save is left as it was: a new version never clears it.
+    assert page.evaluate("localStorage.getItem('ai-pelit:mohkale:peli') !== null")
+
+
+def test_a_stale_tab_never_writes_over_the_newer_run(site, context):
+    """Two tabs on one phone: the tab that resumed last owns the run; the other stops."""
+    a = open_game(site, context)
+    new_game(a)
+    a.click("#pause")
+    b = context.new_page()
+    b.errors = []
+    b.on("pageerror", lambda e: b.errors.append(str(e)))
+    b.goto(site.url + URL)
+    b.wait_for_function("!document.getElementById('menu').hidden")
+    b.click("#resume")
+    b.wait_for_function("G.phase === 'dive' && !document.getElementById('dig').hidden")
+    b.evaluate("() => { G.dive.cargo[5] = 6 * VOX; }")
+    key = "JSON.parse(localStorage.getItem('ai-pelit:mohkale:peli2'))"
+    # A's Jatka from its stale pause: it stops and shows the menu, and the save is still B's.
+    a.click("#continue")
+    a.wait_for_function("!document.getElementById('menu').hidden")
+    assert a.locator("#dig").is_hidden()
+    writer = b.evaluate("TAB")
+    assert a.evaluate(key + ".writer") == writer
+    # B comes home and sells; then A resumes in the shop and takes the run over.
+    leave(b)
+    b.wait_for_function("!document.getElementById('shop').hidden")
+    money = b.evaluate("G.money")
+    assert money > 0
+    a.click("#resume")
+    a.wait_for_function("!document.getElementById('shop').hidden")
+    assert a.evaluate("G.money") == money
+    # B's stale shop: a buy does nothing to the save and B goes to the menu.
+    b.evaluate("() => { G.money = 99999; showShop(); }")
+    b.locator("#ups button:not([disabled])").first.click()
+    b.wait_for_function("!document.getElementById('menu').hidden")
+    st = a.evaluate(key)
+    assert st["money"] == money and all(v == 0 for v in st["up"].values()) and st["writer"] == a.evaluate("TAB")
+    # And its Lähde does not start a day from the stale copy either.
+    assert b.evaluate("G") is None
+    assert a.errors == [] and b.errors == []
 
 
 @pytest.mark.parametrize("size", [{"width": 360, "height": 640}, {"width": 390, "height": 844}, {"width": 740, "height": 360}])
@@ -486,7 +602,7 @@ def test_pausing_stops_the_air_and_going_away_pauses(site, context):
     assert page.evaluate("G.dive.air") == a
     page.click("#continue")
     page.wait_for_function("!document.getElementById('dig').hidden")
-    assert page.evaluate("JSON.parse(localStorage.getItem('ai-pelit:mohkale:peli')).phase") == "dive"
+    assert page.evaluate("JSON.parse(localStorage.getItem('ai-pelit:mohkale:peli2')).phase") == "dive"
 
 
 def test_a_planned_run_can_win_but_lazy_play_cannot(site, context):

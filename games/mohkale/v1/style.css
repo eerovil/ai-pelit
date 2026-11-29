@@ -39,6 +39,7 @@ button.primary { background: #d9632f; border-color: #ff9a64; font-weight: 700; }
   bottom: calc(22px + env(safe-area-inset-bottom)); width: 92px; height: 92px; border-radius: 50%;
   font-size: 40px; background: rgba(40, 56, 74, .82); border: 2px solid #8aa4bd;
 }
+#look { position: absolute; left: 50%; top: 50%; width: 12px; height: 12px; margin: -6px; border-radius: 50%; background: #ffd27a; box-shadow: 0 0 0 2px rgba(0,0,0,.5); pointer-events: none; }
 #dig.on { background: rgba(217, 99, 47, .9); border-color: #ffb187; transform: scale(.95); }
 #leave {
   bottom: calc(128px + env(safe-area-inset-bottom)); min-height: 54px; font-size: 18px; font-weight: 800;

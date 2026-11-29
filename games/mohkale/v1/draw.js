@@ -36,7 +36,8 @@ function paintCell(x, y) {
   const dq = Math.hypot((x / RES - ROCK_CX) / ROCK_RX, (y / RES - ROCK_CY) / ROCK_RY);
   const f = 0.72 + 0.28 * Math.min(1, dq) + (h - 0.5) * 0.14 + (hash(x >> 2, y >> 2) - 0.5) * 0.08;
   let col;
-  if (t >= 2) { const b = BLOCKS[t]; col = h > 0.85 ? '#ffffff' : h > 0.35 ? b.color : b.dark; if (h > 0.85 && t < 4) col = shade(b.color, 1.35); }
+  if (t === PAD) { const b = BLOCKS[t]; col = (x + (y >> 1)) % 6 === 0 ? b.dark : y % RES === 0 ? '#c5ced6' : b.color; }
+  else if (t >= 2) { const b = BLOCKS[t]; col = h > 0.85 ? '#ffffff' : h > 0.35 ? b.color : b.dark; if (h > 0.85 && t < 4) col = shade(b.color, 1.35); }
   else col = shade(stone.color, f);
   rockCx.fillStyle = col;
   rockCx.fillRect(px, py, VC, VC);
@@ -45,7 +46,7 @@ function paintCell(x, y) {
   if (!solid(x, y + 1)) rockCx.fillRect(px, py + VC - 1, VC, 1);
   if (!solid(x - 1, y)) rockCx.fillRect(px, py, 1, VC);
   if (!solid(x + 1, y)) rockCx.fillRect(px + VC - 1, py, 1, VC);
-  miniCx.fillStyle = t >= 2 ? BLOCKS[t].color : shade(stone.color, f * 1.1);
+  miniCx.fillStyle = t === PAD ? '#e8eef4' : t >= 2 ? BLOCKS[t].color : shade(stone.color, f * 1.1);
   miniCx.fillRect(x, y, 1, 1);
 }
 function paintAround(x, y) { for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) paintCell(x + dx, y + dy); }

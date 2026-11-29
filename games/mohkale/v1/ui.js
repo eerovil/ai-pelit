@@ -9,8 +9,34 @@ const $ = id => document.getElementById(id);
 let frameId = 0, lastTs = 0, acc = 0, saveIn = 2, paused = false, hintUntil = 0, lastSound = {}, hudText = {};
 
 function load(name, def) { try { const v = localStorage.getItem(KEY + name); return v === null ? def : JSON.parse(v); } catch (e) { return def; } }
-function store(name, v) { try { if (v === null) localStorage.removeItem(KEY + name); else localStorage.setItem(KEY + name, JSON.stringify(v)); } catch (e) { /* full or blocked: play on */ } }
-function saveRun() { if (G && (G.phase === 'dive' || G.phase === 'shop')) store('peli', snapshot()); }
+function store(name, v) { try { if (v === null) localStorage.removeItem(KEY + name); else localStorage.setItem(KEY + name, JSON.stringify(v)); return true; } catch (e) { return false; /* full or blocked: play on */ } }
+
+// The saved run ('peli2'; the older 'peli' had no pad and no look, so it is not offered). Two tabs
+// on one phone share it: the tab that last started or resumed the run is its writer (TAB, kept in
+// the save). A tab that is no longer the writer never writes over the newer run, buys, sells or
+// sends a score from its stale copy: it stops and shows the menu, whose Jatka loads the newest.
+const SAVE = 'peli2';
+const TAB = Math.random().toString(36).slice(2) + Date.now().toString(36);
+let wroteSave = false;
+function isWriter() {
+  const s = load(SAVE, null);
+  // No save at all: ours if we never wrote one (or storage is blocked); else another tab ended it.
+  return s ? s.writer === TAB : !wroteSave;
+}
+function saveRun() {
+  if (!G || !(G.phase === 'dive' || G.phase === 'shop') || !isWriter()) return false;
+  if (store(SAVE, snapshot())) wroteSave = true;
+  return true;
+}
+function takeOver() { G.writer = TAB; if (store(SAVE, snapshot())) wroteSave = true; }
+// Call before acting on the run: false (and the menu shown) when another tab has taken it over.
+function stillMine() {
+  if (isWriter()) return true;
+  stop(); paused = false; G = null;
+  showMenu();
+  hint('Peli jatkui toisessa välilehdessä', 'warn', 3);
+  return false;
+}
 
 // ---- Sound: recorded effects after the first tap, a short beep when one is missing ----
 const S_NAMES = ['osuma', 'naksu', 'rajahdys', 'onnistui', 'halytys', 'voitto', 'tappio', 'valinta', 'kolari', 'nousu'];
@@ -68,16 +94,32 @@ function stickOff(e) { if (stick.on && e.pointerId === stick.id) { stick.on = fa
 cv.addEventListener('pointerup', stickOff);
 cv.addEventListener('pointercancel', stickOff);
 
-const digBtn = $('dig');
-let digId = null;
+// The dig button is also the look stick (the owner's ask): the thumb that holds it digs, and
+// sliding it turns the way the miner looks and digs. A still thumb keeps the look it had.
+const digBtn = $('dig'), lookDot = $('look');
+const aim = { id: null, ox: 0, oy: 0 };
 digBtn.addEventListener('pointerdown', e => {
-  digId = e.pointerId; ctl.dig = true; digBtn.classList.add('on');
+  aim.id = e.pointerId; aim.ox = e.clientX; aim.oy = e.clientY;
+  ctl.dig = true; ctl.ax = 0; ctl.ay = 0; digBtn.classList.add('on');
   try { digBtn.setPointerCapture(e.pointerId); } catch (err) { /* old browsers */ }
   e.preventDefault();
 });
-function digOff(e) { if (e.pointerId === digId) { digId = null; ctl.dig = false; digBtn.classList.remove('on'); } }
+digBtn.addEventListener('pointermove', e => {
+  if (e.pointerId !== aim.id) return;
+  let dx = (e.clientX - aim.ox) / STICK_R, dy = (e.clientY - aim.oy) / STICK_R;
+  const l = Math.hypot(dx, dy);
+  if (l > 1) { aim.ox += (dx - dx / l) * STICK_R; aim.oy += (dy - dy / l) * STICK_R; dx /= l; dy /= l; }
+  ctl.ax = dx; ctl.ay = dy;
+});
+function digOff(e) { if (e.pointerId === aim.id) { aim.id = null; ctl.dig = false; ctl.ax = ctl.ay = 0; digBtn.classList.remove('on'); } }
 digBtn.addEventListener('pointerup', digOff);
 digBtn.addEventListener('pointercancel', digOff);
+// The knob on the button points where the miner looks.
+function showLook() {
+  if (!G) return;
+  const r = digBtn.offsetWidth * 0.36;
+  lookDot.style.transform = 'translate(' + (Math.cos(G.look) * r).toFixed(1) + 'px,' + (Math.sin(G.look) * r).toFixed(1) + 'px)';
+}
 digBtn.addEventListener('contextmenu', e => e.preventDefault());
 
 // A button that leaves the round acts on the finger lifting inside it.
@@ -154,13 +196,14 @@ function frame(ts) {
   handleEvents();
   const d = G.dive;
   if (!d.warned && d.air < airSecs() * 0.3) { d.warned = true; hint('Happi vähissä – palaa laskeutujaan!', 'warn', 3); sound('halytys', { vol: 0.25 }, [880, 0.2]); }
-  if (G.day === 1 && d.t < 7 && !hintUntil) hint('Vasen peukalo: kävele ja lennä ylös · pidä ⛏ pohjassa: kaiva', 'tip', 7 - d.t);
+  if (G.day === 1 && d.t < 7 && !hintUntil) hint('Vasen peukalo: kävele ja lennä ylös · pidä ⛏ pohjassa: kaiva · liu\'uta ⛏: käänny', 'tip', 7 - d.t);
   moveCamera(dt);
   render(dt, ts / 1000);
   updateHud();
+  showLook();
   hintTick();
   saveIn -= dt;
-  if (saveIn <= 0) { saveIn = 2; saveRun(); }
+  if (saveIn <= 0) { saveIn = 2; if (!saveRun() && G) { stillMine(); return; } }
   if (over) { dayOver(over); return; }
   frameId = requestAnimationFrame(frame);
 }
@@ -175,13 +218,13 @@ function show(id) {
   $('overlay').hidden = !id;
   const diving = !id && G && G.phase === 'dive';
   for (const b of ['dig', 'hud']) $(b).hidden = !diving;
-  if (!diving) { $('leave').hidden = true; hudText.home = undefined; ctl.dig = false; stick.on = false; ctl.sx = ctl.sy = 0; digBtn.classList.remove('on'); }
+  if (!diving) { $('leave').hidden = true; hudText.home = undefined; ctl.dig = false; aim.id = null; ctl.ax = ctl.ay = 0; stick.on = false; ctl.sx = ctl.sy = 0; digBtn.classList.remove('on'); }
 }
 
 function showMenu() {
   stop(); paused = false;
-  const saved = load('peli', null), best = load('ennatys', 0);
-  const ok = saved && saved.v === 1 && saved.day >= 1;
+  const saved = load(SAVE, null), best = load('ennatys', 0);
+  const ok = saved && saved.v === 1 && saved.day >= 1 && !!saved.pad;
   $('resume').hidden = !ok;
   if (ok) $('resume').textContent = 'Jatka (päivä ' + saved.day + '/' + DAYS + ')';
   $('best').textContent = best ? 'Ennätys: ' + best + ' p' : '';
@@ -189,6 +232,7 @@ function showMenu() {
 }
 
 function beginDive() {
+  if (!stillMine()) return;
   startDay();
   saveRun();
   enterDive(true);
@@ -198,6 +242,7 @@ function enterDive(snap) {
   hudText = {};
   show(null);
   layout();
+  showLook();
   moveCamera(0, true);
   if (snap) hint('Päivä ' + G.day + ' · törmäykseen ' + (DAYS - G.day + 1) + ' päivää', 'tip', 2);
   paused = false;
@@ -206,6 +251,7 @@ function enterDive(snap) {
 
 function dayOver(why) {
   stop();
+  if (!stillMine()) return;
   endDay(why);
   handleEvents();
   paintRock();
@@ -247,7 +293,7 @@ function showShop() {
     b.querySelector('small').textContent = next === null ? 'Täysin päivitetty' : '→ ' + nextName + ' ' + upgradeGain(u, lvl + 1);
     b.querySelector('.p').textContent = next === null ? '✓' : eur(next);
     b.disabled = next === null || G.money < next;
-    onTap(b, () => { if (buy(u.id)) { sound('valinta', { vol: 0.3 }, [700, 0.06]); saveRun(); showShop(); } });
+    onTap(b, () => { if (stillMine() && buy(u.id)) { sound('valinta', { vol: 0.3 }, [700, 0.06]); saveRun(); showShop(); } });
     box.appendChild(b);
   }
   $('go').textContent = 'Lähde kaivamaan ›';
@@ -264,7 +310,7 @@ function upgradeGain(u, l) {
 
 function showEnd() {
   const res = G.result, best = load('ennatys', 0);
-  store('peli', null);
+  store(SAVE, null);
   const record = res.score > best;
   if (record) store('ennatys', res.score);
   $('end-title').textContent = res.won ? 'Möhkäle hajosi! 🎉' : 'Möhkäle osui Maahan';
@@ -281,16 +327,18 @@ function showEnd() {
 
 function newGame() {
   newRun();
+  takeOver();
   paintRock();
   drawBg();
   beginDive();
 }
 
-onTap($('new'), () => { if (load('peli', null)) show('confirm'); else newGame(); });
+onTap($('new'), () => { if (load(SAVE, null)) show('confirm'); else newGame(); });
 onTap($('confirm-yes'), newGame);
 onTap($('confirm-no'), showMenu);
 onTap($('resume'), () => {
-  if (!restore(load('peli', null))) { store('peli', null); return showMenu(); }
+  if (!restore(load(SAVE, null))) { store(SAVE, null); return showMenu(); }
+  takeOver();
   paintRock();
   drawBg();
   if (G.phase === 'dive') enterDive(false); else showShop();
@@ -298,12 +346,12 @@ onTap($('resume'), () => {
 onTap($('go'), beginDive);
 onTap($('again'), newGame);
 onTap($('end-menu'), showMenu);
-onTap($('pause'), () => { if (G && G.phase === 'dive') { paused = true; stop(); saveRun(); show('pause-panel'); } });
-onTap($('continue'), () => enterDive(false));
+onTap($('pause'), () => { if (G && G.phase === 'dive' && stillMine()) { paused = true; stop(); saveRun(); show('pause-panel'); } });
+onTap($('continue'), () => { if (G && stillMine()) enterDive(false); });
 onTap($('to-menu'), () => { saveRun(); showMenu(); });
 
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden && G && G.phase === 'dive' && !paused) { paused = true; stop(); saveRun(); show('pause-panel'); }
+  if (document.hidden && G && G.phase === 'dive' && !paused) { paused = true; stop(); if (saveRun()) show('pause-panel'); else stillMine(); }
 });
 addEventListener('pagehide', saveRun);
 

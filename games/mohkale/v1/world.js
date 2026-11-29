@@ -30,7 +30,10 @@ const BLOCKS = [
   { id: 'hopea', name: 'Hopea', hard: 2.4, value: 22, color: '#d5dee3', dark: '#8d999f' },
   { id: 'kulta', name: 'Kulta', hard: 3, value: 34, color: '#f4c84e', dark: '#a8811f' },
   { id: 'kide', name: 'Ydinkide', hard: 4.5, value: 60, color: '#72f3ff', dark: '#2b9fb0' },
+  // The landing pad (the owner's "tuhoutumaton alusta"): nothing removes it, and it is not rock.
+  { id: 'alusta', name: 'Alusta', hard: 1e6, value: 0, color: '#8b97a3', dark: '#56616c' },
 ];
+const PAD = 7;
 // Ore veins: how many, how deep (0 = the centre, 1 = the surface) and how many unit steps long.
 const VEINS = [
   { type: 2, n: 90, q: [0.3, 0.97], size: [4, 9] },
@@ -111,24 +114,26 @@ function makeRock(seed) {
   return g;
 }
 
-function countMass() { let n = 0; for (let i = 0; i < grid.length; i++) if (grid[i]) n++; return n; }
+// The rock's weight in voxels; the pad is not rock.
+function countMass() { let n = 0; for (let i = 0; i < grid.length; i++) if (grid[i] && grid[i] !== PAD) n++; return n; }
 
 // ---- The run ----
 
 // The whole run: everything a save needs. dive is the day in progress (null between days).
 let G = null;
-// What the thumbs do: the stick (-1..1, up is negative sy) and the dig button.
-const ctl = { sx: 0, sy: 0, dig: false };
+// What the thumbs do: the left stick (-1..1, up is negative sy) walks and flies; the thumb on the
+// dig button digs, and sliding it (ax, ay, the same scale) turns the way the miner looks.
+const ctl = { sx: 0, sy: 0, dig: false, ax: 0, ay: 0 };
 // Things that only draw (cleared and refilled by the game, never saved).
 let debris = [], sparks = [], shells = [], events = [];
 
 function newRun(seed) {
   seed = seed === undefined ? Math.floor(Math.random() * 2 ** 31) : seed;
   grid = makeRock(seed);
-  G = { v: 1, seed, day: 1, phase: 'shop', massStart: countMass(), mass: 0, money: 0, earned: 0,
+  G = { v: 1, seed, day: 1, phase: 'shop', massStart: countMass(), mass: 0, money: 0, earned: 0, look: 0,
     up: { tool: 0, air: 0, bag: 0, jet: 0, ref: 0, guns: 0 }, dive: null, report: null, result: null };
-  // The first landing's pad is cut before the rock is weighed: the player did not dig it.
-  landingSpot(true);
+  // The landing pad is laid once, before the rock is weighed: the player did not dig its place.
+  G.pad = layPad();
   events.length = 0;
   G.mass = G.massStart = countMass();
   debris = []; sparks = []; shells = [];
@@ -150,11 +155,10 @@ function buy(id) {
   return true;
 }
 
-// Where the lander comes down: the highest point of the rock under its whole width, so it never
-// lands in a shaft dug on an earlier day. On a new rock (flatten) its thrusters first blow the pad
-// flat at the centre column's height, before the rock is weighed, so the miner stands on rock
-// inside it; later landings cut nothing, so they never count as the player's work.
-function landingSpot(flatten) {
+// The landing pad, laid once on a new rock: on the top of the centre column, its place blown flat
+// as wide as the lander, then a metal plate one unit thick. The lander comes down on it every day,
+// so a shaft or crater dug later never catches the lander or the miner.
+function layPad() {
   for (let off = 0; off < GW / 2; off++) {
     for (const x of [ROCK_CX + off, ROCK_CX - 1 - off]) {
       const vx = x * RES + RES / 2;
@@ -162,20 +166,18 @@ function landingSpot(flatten) {
       while (y < NY && !solid(vx, y)) y++;
       if (y >= NY) continue;
       const xa = Math.floor((x + 0.5 - LANDER_W / 2) * RES), xb = Math.ceil((x + 0.5 + LANDER_W / 2) * RES);
-      if (flatten) {
-        for (let xx = xa; xx < xb; xx++) for (let yy = Math.max(0, y - 4 * RES); yy < y; yy++) removeCell(xx, yy, 'pad');
-        return { x: x + 0.5, y: y / RES };
+      for (let xx = xa; xx < xb; xx++) {
+        for (let yy = Math.max(0, y - 4 * RES); yy < y; yy++) grid[yy * NX + xx] = 0;
+        for (let yy = y; yy < Math.min(NY, y + RES); yy++) grid[yy * NX + xx] = PAD;
       }
-      let top = y;
-      for (let xx = xa; xx < xb; xx++) for (let yy = 0; yy < top; yy++) if (solid(xx, yy)) { top = yy; break; }
-      return { x: x + 0.5, y: top / RES };
+      return { x: x + 0.5, y: y / RES };
     }
   }
   return { x: ROCK_CX, y: ROCK_CY };
 }
 
 function startDay() {
-  const l = landingSpot();
+  const l = G.pad;
   G.phase = 'dive'; G.report = null;
   G.dive = { x: l.x, y: l.y, vx: 0, vy: 0, ground: true, face: 1, air: airSecs(), t: 0,
     cargo: [0, 0, 0, 0, 0, 0, 0], lx: l.x, ly: l.y, dig: null, stun: 0, shellIn: shellGap() * 0.6, warned: false };
@@ -189,9 +191,10 @@ function inLander(d) { return Math.abs(d.x - d.lx) < LANDER_W / 2 && d.y > d.ly 
 
 // ---- Breaking blocks ----
 
+// Nothing removes the pad: digging, the guns and loose pieces all stop at it.
 function removeCell(x, y, why) {
   const t = cell(x, y);
-  if (!t) return 0;
+  if (!t || t === PAD) return 0;
   grid[y * NX + x] = 0;
   G.mass--;
   events.push({ kind: 'cell', x, y, t, why });
@@ -200,7 +203,7 @@ function removeCell(x, y, why) {
 
 // Cutting a small piece loose from the rock sends it drifting off: it counts as destroyed and its
 // ore is lost. Pieces are 4-connected; a big one (over LOOSE_MAX voxels) stays where it is, so one
-// shaft through the rock does not throw half of it away.
+// shaft through the rock does not throw half of it away, and so does any piece that holds the pad.
 const LOOSE_MAX = 150 * VOX;
 const _lab = new Int32Array(NX * NY);
 function detach() {
@@ -213,6 +216,7 @@ function detach() {
     _lab[i] = id; stack.push(i);
     while (stack.length) {
       const j = stack.pop(); cells.push(j);
+      if (grid[j] === PAD) cells.pad = true;
       const x = j % NX, y = (j - x) / NX;
       if (x > 0 && grid[j - 1] && !_lab[j - 1]) { _lab[j - 1] = id; stack.push(j - 1); }
       if (x < NX - 1 && grid[j + 1] && !_lab[j + 1]) { _lab[j + 1] = id; stack.push(j + 1); }
@@ -226,7 +230,7 @@ function detach() {
   for (let k = 1; k < comps.length; k++) if (comps[k].length > comps[big].length) big = k;
   let n = 0;
   for (let k = 0; k < comps.length; k++) {
-    if (k === big || comps[k].length > LOOSE_MAX) continue;
+    if (k === big || comps[k].length > LOOSE_MAX || comps[k].pad) continue;
     const piece = [];
     let sx = 0, sy = 0;
     for (const j of comps[k]) {
@@ -247,7 +251,7 @@ function detach() {
 function blast(cx, cy, rad, why) {
   let n = 0;
   for (let y = Math.floor((cy - rad) * RES); y <= (cy + rad) * RES; y++) for (let x = Math.floor((cx - rad) * RES); x <= (cx + rad) * RES; x++)
-    if (solid(x, y) && Math.hypot((x + 0.5) / RES - cx, (y + 0.5) / RES - cy) <= rad) { removeCell(x, y, why); n++; }
+    if (solid(x, y) && Math.hypot((x + 0.5) / RES - cx, (y + 0.5) / RES - cy) <= rad) { if (removeCell(x, y, why)) n++; }
   return n;
 }
 
@@ -272,15 +276,17 @@ function hits(px, py) {
   return false;
 }
 
-// Which way the miner digs: any way the stick points, in steps of 15 degrees so a straight
-// tunnel stays straight; down when the stick is still. a is the angle, (ux, uy) its unit vector.
+// Which way the miner looks, and so digs: G.look, an angle in 15 degree steps so a straight tunnel
+// stays straight. Sliding the dig thumb turns it; a still thumb keeps it, also between presses and
+// days. Walking never changes it. (ux, uy) is its unit vector.
 const AIM_STEP = Math.PI / 12;
 function digDir() {
-  if (Math.hypot(ctl.sx, ctl.sy) < 0.4) return { a: Math.PI / 2, ux: 0, uy: 1 };
-  const a = Math.round(Math.atan2(ctl.sy, ctl.sx) / AIM_STEP) * AIM_STEP;
-  const r = v => Math.abs(v) < 1e-9 ? 0 : v;
+  if (Math.hypot(ctl.ax, ctl.ay) >= 0.4) G.look = Math.round(Math.atan2(ctl.ay, ctl.ax) / AIM_STEP) * AIM_STEP;
+  const a = G.look, r = v => Math.abs(v) < 1e-9 ? 0 : v;
   return { a, ux: r(Math.cos(a)), uy: r(Math.sin(a)) };
 }
+function faceOf(a) { const c = Math.cos(a); return Math.abs(c) < 1e-9 ? 0 : c > 0 ? 1 : -1; }
+
 // The strip the tool cuts next: one voxel thick across the dig way, as wide as a tunnel the miner
 // fits through at that angle (one unit straight; twice that with the plasma cutter), right in front
 // of the miner. Strip k holds the voxels whose centres lie k/RES to (k+1)/RES past the miner's
@@ -297,7 +303,8 @@ function digStrip(d, dir) {
   const ya = Math.floor((oy - far) * RES), yb = Math.ceil((oy + far) * RES);
   const strips = [];
   for (let y = ya; y <= yb; y++) for (let x = xa; x <= xb; x++) {
-    if (!solid(x, y)) continue;
+    const c = cell(x, y);
+    if (!c || c === PAD) continue;
     const cx = (x + 0.5) / RES - ox, cy = (y + 0.5) / RES - oy;
     const t = cx * ux + cy * uy, p = cx * px + cy * py - sh;
     if (p < -w / 2 || p >= w / 2) continue;
@@ -322,7 +329,6 @@ function digStrip(d, dir) {
 function dig(d, dt) {
   if (!ctl.dig || d.stun > 0) { d.dig = null; return; }
   const dir = digDir();
-  if (Math.abs(dir.ux) > 0.3) d.face = dir.ux > 0 ? 1 : -1;
   const st = digStrip(d, dir);
   if (!st) { d.dig = { a: dir.a, x: null, y: null, p: 0 }; return; }
   // A thumb that wobbles keeps the progress as long as the new strip overlaps the old one.
@@ -350,7 +356,8 @@ function moveMiner(d, dt) {
   const sx = stunned ? 0 : ctl.sx, sy = stunned ? 0 : ctl.sy;
   const target = sx * WALK;
   const acc = d.ground ? 34 : 14;
-  if (Math.abs(sx) > 0.15) d.face = sx > 0 ? 1 : -1;
+  // The body faces the way the miner looks, not the way it walks (straight up or down keeps it).
+  if (faceOf(G.look)) d.face = faceOf(G.look);
   d.vx += Math.max(-acc * dt, Math.min(acc * dt, target - d.vx));
   d.jet = sy < -0.3;
   let ay = GRAV;
@@ -493,6 +500,7 @@ function decodeGrid(s) {
 function snapshot() { return Object.assign({}, G, { grid: encodeGrid() }); }
 function restore(o) {
   if (!o || o.v !== 1 || !o.up || !(o.day >= 1 && o.day <= DAYS)) return false;
+  if (!o.pad || !(typeof o.look === 'number')) return false;
   const g = decodeGrid(o.grid);
   if (!g || !['dive', 'shop'].includes(o.phase)) return false;
   grid = g;
