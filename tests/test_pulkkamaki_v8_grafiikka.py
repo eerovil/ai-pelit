@@ -1,4 +1,4 @@
-"""Pulkkamäki v8 (#596): the 3D games' nicer graphics (lib/grafiikka-1) — tone mapping, the shared
+"""Pulkkamäki v8 (#596): the 3D games' nicer graphics (lib/grafiikka-2) — tone mapping, the shared
 sky with clouds round the old dome's stars and moon, glowing lamps, a soft sled shadow, and the glow
 is the first thing a slow phone gives up."""
 import pytest
@@ -11,6 +11,8 @@ def ready(site, context):
     page = open_game(site, context)
     if page.evaluate("!V3 || !V3.gfx"):
         pytest.skip("this Chromium has no WebGL")
+    # The library steps itself down on slow frames; a busy test machine must not do that here.
+    page.evaluate("(() => { const g = V3.gfx; g.now = () => 0; g.tier(0); })()")
     return page
 
 
@@ -80,7 +82,7 @@ def test_a_fast_phone_keeps_the_glow(site, context, fps):
 
 
 def test_without_the_library_the_game_plays_as_before_and_no_light_is_brighter_than_white(site, context):
-    context.route("**/lib/grafiikka-1/*", lambda route: route.fulfill(status=404, body=""))
+    context.route("**/lib/grafiikka-2/*", lambda route: route.fulfill(status=404, body=""))
     page = open_game(site, context)
     if page.evaluate("!V3"):
         pytest.skip("this Chromium has no WebGL")
@@ -104,4 +106,18 @@ def test_turning_the_phone_sideways_keeps_the_graphics_and_the_run(site, context
     page.wait_for_timeout(600)
     assert page.evaluate("mode") == "run" and page.evaluate("me.s") > s0
     assert page.evaluate("V3.gfx.bloom() && V3.gfx.sky.parent === V3.scene")
+    assert page.errors == []
+
+
+def test_on_the_librarys_last_step_the_old_dome_sky_comes_back(site, context):
+    page = ready(site, context)
+    go(page)
+    page.wait_for_timeout(300)
+    assert page.evaluate("V3.sky.material.visible") is False
+    # A slow phone: 60 ms frames take the library to its last step, which draws no sky of its own.
+    page.evaluate("(() => { let t = 0; V3.gfx.now = () => (t += 60); })()")
+    page.wait_for_function("V3.gfx.tier() === 3", timeout=20000)
+    page.wait_for_timeout(200)
+    assert page.evaluate("V3.sky.material.visible && V3.sky.userData.moon.visible")
+    assert page.evaluate("V3.gfx.sky.parent") is None
     assert page.errors == []

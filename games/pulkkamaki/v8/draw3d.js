@@ -23,7 +23,7 @@ function init3d(T) {
   scene.fog = new THREE.Fog(0x22325a, 50, 330);
   const sky = skyDome();
   scene.add(sky);
-  // v8 (#596): the 3D games' shared nicer graphics. Its sky, with a few clouds, takes over from the
+  // v8 (#596): the 3D games' shared nicer graphics (lib/grafiikka-2, #617). Its sky, with a few clouds, takes over from the
   // dome's gradient: the fog colour at the horizon, the dome's old night blue overhead, and its glow
   // round the moon disc. The dome keeps only its stars and the moon. The library draws its sky only
   // when the background is a colour, so the background is the fog colour.
@@ -640,6 +640,9 @@ function render3d(hill, sleds, me, dt, still) {
     sa.position.set(cam.position.x + 320 - f * 640, cam.position.y + 95 + Math.sin(f * 9) * 4, cam.position.z - 380);
     sa.rotation.y = Math.PI;
   }
+  // lib/grafiikka-2 drops its sky on a slow phone (its last quality step): the dome's own night
+  // gradient comes back then, so the sky is not a flat fog colour.
+  if (V3.gfx) V3.sky.material.visible = V3.gfx.tier() >= 3;
   R.render(V3.scene, cam);
   return true;
 }
