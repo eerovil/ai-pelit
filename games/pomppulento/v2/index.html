@@ -64,7 +64,7 @@
     .panel h1{font-size:32px}
     #shopList{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);max-width:none;gap:6px}
     #shop{gap:16px}
-    #shop .col{flex:0 0 170px;min-width:0}
+    #shop .col{flex:0 0 190px;min-width:0}
     #shop .col.list{max-width:none;flex:1 1 auto}
     .help{display:none}
     #goals li{font-size:12px;padding:2px 7px}
@@ -74,6 +74,10 @@
     .up .pips{display:block;margin:0}
     .up button{min-width:62px}
     .up p{display:none}
+    /* One line per name and per tab, whatever the phone's font, so the list's height never grows. */
+    .up b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    #tabs{flex-wrap:wrap;justify-content:center}
+    #tabs button{white-space:nowrap;font-size:13px;padding:7px 9px}
   }
   /* The four characters fit with their one-line strength, which is the reason to buy one. */
   .up.hahmo p{display:block}

@@ -671,6 +671,20 @@ def test_back_from_the_shop_shows_a_plain_menu_not_the_last_result_again(site, c
     assert page.errors == []
 
 
+def test_the_sideways_shop_fits_with_a_wider_phone_font(site, context):
+    # CI's Linux font is wider than this host's; the sideways shop tabs once ran off the left edge
+    # there. Wider letters stand in for any phone's font.
+    for size in ({"width": 740, "height": 360}, {"width": 360, "height": 640}):
+        page = open_game(site, context, saves={"kolikot": "5000"}, size=size)
+        page.add_style_tag(content="*{letter-spacing:.15em !important}")
+        assert fits(page), size
+        page.click("#toShop")
+        assert fits(page), size
+        page.click("#tabChar")
+        assert fits(page), size
+        page.close()
+
+
 def test_the_v2_menus_fit_with_goals_and_both_shop_tabs(site, context):
     for size in ({"width": 360, "height": 640}, {"width": 360, "height": 740}, {"width": 390, "height": 844}, {"width": 740, "height": 360}):
         page = open_game(site, context, saves={"kolikot": "5000", "ennatys": "321"}, size=size)
