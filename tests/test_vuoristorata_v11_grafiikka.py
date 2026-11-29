@@ -4,7 +4,7 @@ grass — and the glow is the first thing a slow phone gives up, before the pixe
 shadows."""
 import pytest
 
-from test_vuoristorata_v10 import build, open_page
+from test_vuoristorata_v11 import build, open_page
 
 
 @pytest.fixture
