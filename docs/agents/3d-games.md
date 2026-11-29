@@ -107,6 +107,12 @@ game, and a local build is reached with `adb reverse tcp:8000 tcp:8000`. Many ga
 behind the menu, so a menu measurement is a drawing cost, not a round. Runs of the same setting vary by
 about ±5 frames a second.
 
+Runs queue per phone (#632): a second run prints `waiting for phone <serial>` and starts once the
+phone is free, not in arrival order (`--wait`, default 30 min). Each run has a time limit
+(`--timeout`, by default its waits plus a minute per URL) and every DevTools call one too, so a
+stuck run ends and frees the phone; the next run closes any tab and forward it left. Screenshots
+are named `<path>-<serial>-<time>.png`.
+
 ## Outfits in a 3D game
 
 Every 3D game shares one outfit choice and one set (#568, Eero's choice); the newest
