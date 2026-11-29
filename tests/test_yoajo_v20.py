@@ -1,4 +1,5 @@
-"""Yöajo v19 (#451): forgiving crossroads turns (tests in test_yoajo_v20_risteys.py).
+"""Yöajo v20 (#583): the 3D games' nicer graphics (tests in test_yoajo_v20_grafiikka.py).
+Yöajo v19 (#451): forgiving crossroads turns (tests in test_yoajo_v20_risteys.py).
 Yöajo v18 (#440): left turns cross the opposing lane inside the junction.
 Yöajo v17 (#440): stars from driving points; time is only a high-score bonus.
 Yöajo v16 (#440): the endless night, stage after stage, each harder, with its own list.
