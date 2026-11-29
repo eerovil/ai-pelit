@@ -105,9 +105,13 @@ library: the game's own cost), `--after "<js>"` runs code first, `--swap
 lib/grafiikka-1/grafiikka.js=public/lib/grafiikka-2/grafiikka.js` tries an unpublished file on the live
 game, and a local build is reached with `adb reverse tcp:8000 tcp:8000`. Many games draw their scene
 behind the menu, so a menu measurement is a drawing cost, not a round. Runs of the same setting vary by
-about ±5 frames a second. Only the tab in front draws, so two measurements at once on one phone both
-go wrong: runs wait for each other on a lock in `/tmp` (#619), but a copy of the script from before
-that does not, so look at `pgrep -af phone_perf` before you trust a number.
+about ±5 frames a second.
+
+Runs queue per phone (#632): a second run prints `waiting for phone <serial>` and starts once the
+phone is free, not in arrival order (`--wait`, default 30 min). Each run has a time limit
+(`--timeout`, by default its waits plus a minute per URL) and every DevTools call one too, so a
+stuck run ends and frees the phone; the next run closes any tab and forward it left. Screenshots
+are named `<path>-<serial>-<time>.png`.
 
 ## Outfits in a 3D game
 

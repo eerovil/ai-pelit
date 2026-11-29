@@ -67,7 +67,7 @@
 <!-- v4 (#355): aanet-5, where the sounds Eero found too loud are softer or swapped for softer ones -->
 <script src="../../../lib/aanet-5/aanet.js"></script>
 <script src="../../../lib/sulava-1/sulava.js"></script>
-<script src="../../../lib/grafiikka-1/grafiikka.js"></script>
+<script src="../../../lib/grafiikka-2/grafiikka.js"></script>
 <script>
 'use strict';
 const c = document.getElementById('c'), ctx = c.getContext('2d');
@@ -902,7 +902,8 @@ function init3d() {
   aimLine.position.y = 0.006; scene.add(aimLine);
   // v6 (#592): the 3D games' nicer graphics (lib/grafiikka-1): tone mapping, the gradient sky with
   // clouds (its horizon is the fog colour above), rim light, the colour grade, a faint texture on the
-  // lawn, glow and softer shadows.
+  // lawn, glow and softer shadows. v7 (#625): lib/grafiikka-2, the same look; on a slow phone it
+  // steps itself down (glow, then clouds, lawn texture and soft shadows, then nothing added).
   const gfx = window.AiPelitGrafiikka ? AiPelitGrafiikka.setup(THREE, renderer, scene) : null;
   V3 = { renderer, scene, camera, sun, gfx, pinMeshes, stick, ring, aimLine, ray: new THREE.Raycaster(), probe: camera.clone(), plane: new THREE.Plane(new THREE.Vector3(0, 1, 0), 0),
     v: new THREE.Vector3(), q: new THREE.Quaternion(), axis: new THREE.Vector3(), up: new THREE.Vector3(0, 1, 0), look: new THREE.Vector3(), w: 0, h: 0 };
@@ -996,22 +997,29 @@ function drawnAim() {
   if (!net.on || th === myId() || (R.isHost && th === 'cpu') || !SM.aim) return aim;
   return SM.aim.at() || aim;
 }
-// v6 (#592): a slow phone gives up the glow first, then sharpness, then the shadows. Measured over
-// stretches of 2.5 s of play, after one stretch that builds the shaders. A long stall counts as
-// half a second (a stalled phone is slow); a gap over 2 s is the page out of sight and is skipped.
+// v6 (#592): a slow phone gives up the glow first, then sharpness, then the shadows. Measured over stretches of 2.5 s of
+// play, after one stretch that builds the shaders. A long stall counts as half a second (a stalled
+// phone is slow); a gap over 2 s is the page out of sight and is skipped.
+// v7 (#625): lib/grafiikka-2 gives up the glow and the rest itself, so the game gives it the first
+// slow stretch to step down in, and takes its own step only when the library has nothing left to
+// give (its step 3) or kept its step through that stretch (it judges medians, so a phone with
+// regular hitches can stay at a step). A stretch in which the library changed its step builds the
+// shaders again, so it only warms up. A fast stretch ends the library's turn. The game keeps
+// measuring until it has nothing left to give either (the shadows off), so a phone that slows down
+// later (heat, battery saving) still gets its steps.
 function tune(ms) {
   if (!V3 || V3.tuned || phase === 'menu' || !(ms > 0) || ms > 2000) return;
   V3.tt = (V3.tt || 0) + Math.min(ms, 500); V3.tn = (V3.tn || 0) + 1;
   if (V3.tt < 2500) return;
   const fps = 1000 * V3.tn / V3.tt, rd = V3.renderer, pr = rd.getPixelRatio();
-  V3.tt = V3.tn = 0;
-  if (V3.warm !== true) { V3.warm = true; return; }
-  if (fps >= 27) V3.tuned = true;
-  // Without the glow every material is built again for the screen, so the next stretch is a warm-up.
-  else if (V3.gfx && V3.gfx.bloom()) { V3.gfx.bloom(false); V3.warm = false; }
+  const tier = V3.gfx ? V3.gfx.tier() : 3, stepped = tier !== V3.tier;
+  V3.tt = V3.tn = 0; V3.tier = tier;
+  if (V3.warm !== true || stepped) { V3.warm = true; V3.waited = false; return; }
+  if (fps >= 27) V3.waited = false;
+  else if (tier < 3 && !V3.waited) V3.waited = true;   // the library's turn to step down
   else if (pr > 1.01) { rd.setPixelRatio(Math.max(1, pr - 0.5)); sizeGL(); }
-  else {
-    if (fps < 22) { rd.shadowMap.enabled = false; V3.scene.traverse(o => { if (o.material) [].concat(o.material).forEach(m => { m.needsUpdate = true; }); }); }
+  else if (fps < 22) {
+    rd.shadowMap.enabled = false; V3.scene.traverse(o => { if (o.material) [].concat(o.material).forEach(m => { m.needsUpdate = true; }); });
     V3.tuned = true;
   }
 }
