@@ -99,6 +99,42 @@ window.planRun = function (seed, skill, lazy) {
 """
 
 
+# The piece rule checked over the whole grid: slow, kept here only to check the game's own
+# detachNear() (which looks round each cut) against it. Returns the pieces dropped.
+WHOLE_DETACH = """() => {
+window.detach = function () {
+  const _lab = new Int32Array(NX * NY);
+  _lab.fill(0);
+  const comps = [];
+  const stack = [];
+  for (let i = 0; i < grid.length; i++) {
+    if (!grid[i] || _lab[i]) continue;
+    const id = comps.length + 1, cells = [];
+    _lab[i] = id; stack.push(i);
+    while (stack.length) {
+      const j = stack.pop(); cells.push(j);
+      if (grid[j] === PAD) cells.pad = true;
+      const x = j % NX, y = (j - x) / NX;
+      if (x > 0 && grid[j - 1] && !_lab[j - 1]) { _lab[j - 1] = id; stack.push(j - 1); }
+      if (x < NX - 1 && grid[j + 1] && !_lab[j + 1]) { _lab[j + 1] = id; stack.push(j + 1); }
+      if (y > 0 && grid[j - NX] && !_lab[j - NX]) { _lab[j - NX] = id; stack.push(j - NX); }
+      if (y < NY - 1 && grid[j + NX] && !_lab[j + NX]) { _lab[j + NX] = id; stack.push(j + NX); }
+    }
+    comps.push(cells);
+  }
+  if (comps.length < 2) return 0;
+  let big = 0;
+  for (let k = 1; k < comps.length; k++) if (comps[k].length > comps[big].length) big = k;
+  let n = 0;
+  for (let k = 0; k < comps.length; k++) {
+    if (k === big || comps[k].length > LOOSE_MAX || comps[k].pad) continue;
+    n += dropPiece(comps[k]);
+  }
+  return n;
+};
+}"""
+
+
 def open_game(site, context, width=360, height=740):
     if not (site.games / "mohkale").exists():
         shutil.copytree(ROOT / "games" / "mohkale", site.games / "mohkale")
@@ -109,6 +145,7 @@ def open_game(site, context, width=360, height=740):
     page.on("pageerror", lambda e: page.errors.append(str(e)))
     page.goto(site.url + URL)
     page.wait_for_function("typeof G !== 'undefined' && !document.getElementById('menu').hidden")
+    page.evaluate(WHOLE_DETACH)
     return page
 
 
@@ -403,6 +440,41 @@ def test_deeper_ground_needs_a_better_tool(site, context):
 
 
 BLOCK_TOOL = {8: 1, 9: 2, 10: 3}
+
+
+def test_a_thin_hard_layer_hides_the_ore_behind_it(site, context):
+    """A strip of rock too hard for the tool stops the cut: the soft ore behind it is not reached,
+    by any tool shape, until the tool is good enough for the hard rock."""
+    page = open_game(site, context)
+    new_game(page)
+    frozen(page)
+    page.evaluate(FLAT)
+    res = page.evaluate("""() => {
+      const d = G.dive, x = d.x, y = d.y, vy0 = Math.round(y * RES), out = [];
+      // One voxel of basalt right under the feet, iron below it.
+      const ground = () => { for (let vy = vy0; vy < vy0 + 3 * RES; vy++)
+        for (let vx = Math.floor((x - 2) * RES); vx < Math.ceil((x + 2) * RES); vx++) grid[vy * NX + vx] = vy === vy0 ? 8 : 2; };
+      for (const l of [0, 1]) for (const tool of [TOOLS[0], TOOLS[1], TOOLS[3]]) {
+        ground(); G.up.tool = l; d.x = x; d.y = y;
+        const st = digTarget(d, (G.look = Math.PI / 2, digDir(d)), tool);
+        const types = st && st.cells ? [...new Set(st.cells.filter((_, i) => i % 2 === 0).map((vx, i) => grid[st.cells[2 * i + 1] * NX + vx]))] : [];
+        out.push({ l, tool: tool.id, tough: st ? st.tough || 0 : null, types });
+      }
+      // Played: with the pick the iron under the basalt stays.
+      ground(); G.mass = countMass(); G.up.tool = 0; d.dig = null; ctl.dig = true; const iron = () => { let n = 0;
+        for (let vy = vy0; vy < vy0 + 3 * RES; vy++) for (let vx = Math.floor((x - 2) * RES); vx < Math.ceil((x + 2) * RES); vx++) n += grid[vy * NX + vx] === 2; return n; };
+      const i0 = iron();
+      for (let i = 0; i < 240; i++) { d.x = x; d.y = y; d.vx = d.vy = 0; d.air = 30; step(STEP); }
+      ctl.dig = false;
+      return { out, ironCut: i0 - iron() };
+    }""")
+    for r in res["out"]:
+        if r["l"] == 0:
+            assert r["tough"] == 1 and r["types"] == [], r
+        else:
+            assert r["tough"] == 0 and 8 in r["types"], r
+    assert res["ironCut"] == 0, res
+    assert page.errors == []
 
 
 def test_the_deep_ores_sell(site, context):

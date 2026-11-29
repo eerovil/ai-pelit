@@ -92,4 +92,6 @@ h2 { margin: 0; font-size: 26px; }
   #sign, .card { width: min(340px, 48%); }
   #dig { width: 80px; height: 80px; font-size: 34px; bottom: calc(16px + env(safe-area-inset-bottom)); }
   #leave { bottom: calc(108px + env(safe-area-inset-bottom)); }
+  /* Sideways the deck's floor is low: the ship's hint is one small line under it, off the miner. */
+  body.on-ship #hint { bottom: calc(6px + env(safe-area-inset-bottom)); padding: 4px 12px; font-size: 13px; white-space: nowrap; }
 }

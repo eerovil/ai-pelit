@@ -267,41 +267,10 @@ function removeCell(x, y, why) {
 // ore is lost. Pieces are 4-connected; a big one (over LOOSE_MAX voxels) stays where it is, so one
 // shaft through the rock does not throw half of it away, and so does any piece that holds the pad.
 const LOOSE_MAX = 150 * VOX;
-const _lab = new Int32Array(NX * NY);
-function detach() {
-  _lab.fill(0);
-  const comps = [];
-  const stack = [];
-  for (let i = 0; i < grid.length; i++) {
-    if (!grid[i] || _lab[i]) continue;
-    const id = comps.length + 1, cells = [];
-    _lab[i] = id; stack.push(i);
-    while (stack.length) {
-      const j = stack.pop(); cells.push(j);
-      if (grid[j] === PAD) cells.pad = true;
-      const x = j % NX, y = (j - x) / NX;
-      if (x > 0 && grid[j - 1] && !_lab[j - 1]) { _lab[j - 1] = id; stack.push(j - 1); }
-      if (x < NX - 1 && grid[j + 1] && !_lab[j + 1]) { _lab[j + 1] = id; stack.push(j + 1); }
-      if (y > 0 && grid[j - NX] && !_lab[j - NX]) { _lab[j - NX] = id; stack.push(j - NX); }
-      if (y < NY - 1 && grid[j + NX] && !_lab[j + NX]) { _lab[j + NX] = id; stack.push(j + NX); }
-    }
-    comps.push(cells);
-  }
-  if (comps.length < 2) return 0;
-  let big = 0;
-  for (let k = 1; k < comps.length; k++) if (comps[k].length > comps[big].length) big = k;
-  let n = 0;
-  for (let k = 0; k < comps.length; k++) {
-    if (k === big || comps[k].length > LOOSE_MAX || comps[k].pad) continue;
-    n += dropPiece(comps[k]);
-  }
-  return n;
-}
-
-// The same rule, looked at only round the voxels removed since events[e0]: each rock voxel next
-// to one is flooded until the flood holds the pad or more than LOOSE_MAX voxels (then it is still
-// the rock), or ends (then it is a loose piece). The whole-grid detach() is ~25 ms on a slow phone
-// for this rock; this one costs a few thousand voxels a cut.
+// The rule is checked only round the voxels removed since events[e0]: each rock voxel next to one
+// is flooded until the flood holds a pad or more than LOOSE_MAX voxels (then it is still the rock),
+// or ends (then it is a loose piece). A search of the whole grid is ~25 ms on a slow phone for this
+// rock (the tests keep one, to check this against); this one costs a few thousand voxels a cut.
 const _seen = new Int32Array(NX * NY);
 let _flood = 0;
 function detachNear(e0) {
@@ -456,7 +425,7 @@ function digStrip(d, dir, tool) {
   const xa = Math.floor((ox - far) * RES), xb = Math.ceil((ox + far) * RES);
   const ya = Math.floor((oy - far) * RES), yb = Math.ceil((oy + far) * RES);
   const strips = [], lvl = G.up.tool;
-  let tough = 0;
+  let tough = 0, toughK = Infinity;
   for (let y = ya; y <= yb; y++) for (let x = xa; x <= xb; x++) {
     const c = cell(x, y);
     if (!c || c === PAD) continue;
@@ -465,11 +434,11 @@ function digStrip(d, dir, tool) {
     if (p < -w / 2 || p >= w / 2) continue;
     const k = Math.floor((t - edge) * RES);
     if (k < 0 || k >= reach) continue;
-    // Too hard for this tool: it stays, and stops the cut there.
-    if (BLOCKS[c].tool > lvl) { tough = Math.max(tough, BLOCKS[c].tool); continue; }
+    // Too hard for this tool: it stays, and stops the cut there: nothing behind it is reached.
+    if (BLOCKS[c].tool > lvl) { tough = Math.max(tough, BLOCKS[c].tool); toughK = Math.min(toughK, k); continue; }
     (strips[k] = strips[k] || []).push(x, y);
   }
-  for (let k = 0; k < reach; k++) {
+  for (let k = 0; k < reach && k <= toughK; k++) {
     const out = strips[k];
     if (out) return boxed(out, w, k);
   }
@@ -486,17 +455,19 @@ function boxed(out, w, k) {
 function digChunk(d, dir, tool) {
   const U = upVec(d), b = bodyAt(d.x, d.y, U);
   const qx = b[0] + dir.wx * (BR + tool.r - 0.25), qy = b[1] + dir.wy * (BR + tool.r - 0.25), out = [];
-  let tough = 0;
+  let tough = 0, toughAt = Infinity;
   for (let y = Math.floor((qy - tool.r) * RES); y <= (qy + tool.r) * RES; y++) for (let x = Math.floor((qx - tool.r) * RES); x <= (qx + tool.r) * RES; x++) {
     const c = cell(x, y);
     if (!c || c === PAD || Math.hypot((x + 0.5) / RES - qx, (y + 0.5) / RES - qy) > tool.r) continue;
-    if (BLOCKS[c].tool > G.up.tool) { tough = Math.max(tough, BLOCKS[c].tool); continue; }
-    out.push([Math.hypot((x + 0.5) / RES - b[0], (y + 0.5) / RES - b[1]), x, y]);
+    const r = Math.hypot((x + 0.5) / RES - b[0], (y + 0.5) / RES - b[1]);
+    // Too hard: it stays, and the bite stops there, as with the strips.
+    if (BLOCKS[c].tool > G.up.tool) { tough = Math.max(tough, BLOCKS[c].tool); toughAt = Math.min(toughAt, r); continue; }
+    out.push([r, x, y]);
   }
-  if (!out.length) return tough ? { tough } : null;
   out.sort((p, q) => p[0] - q[0]);
   const flat = [];
-  for (const o of out) flat.push(o[1], o[2]);
+  for (const o of out) if (o[0] <= toughAt) flat.push(o[1], o[2]);
+  if (!flat.length) return tough ? { tough } : null;
   return boxed(flat, 1, 0);
 }
 function digTarget(d, dir, tool) { return tool.cut === 'chunk' ? digChunk(d, dir, tool) : digStrip(d, dir, tool); }
