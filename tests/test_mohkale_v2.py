@@ -264,6 +264,37 @@ def test_a_still_thumb_digs_the_way_the_miner_looks(site, context):
     assert page.errors == []
 
 
+def test_the_dig_stick_sits_up_and_in_so_a_thumb_can_aim_down(site, context):
+    """The owner (v2): ⛏ was too low and too far right to slide the thumb down on it ("se on tosi
+    hankala nyt saada osoittaa alaspäin"); it sits higher and nearer the middle, upright and sideways,
+    with a whole stick's slide of room below it, and the leave button above it on the screen."""
+    page = open_game(site, context)
+    new_game(page)
+    frozen(page)
+    page.evaluate(OFF_PAD)
+    for w, h in ((360, 740), (360, 640), (740, 360)):
+        turn(page, {"width": w, "height": h})
+        page.wait_for_function(f"innerWidth === {w} && innerHeight === {h}")
+        page.evaluate("document.getElementById('leave').hidden = false")
+        box, leave = page.locator("#dig").bounding_box(), page.locator("#leave").bounding_box()
+        cx, cy = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+        room = page.evaluate("STICK_R")
+        # Room below for a full slide down past the stick's reach, and off the screen's right edge.
+        assert h - cy >= 2 * room, (w, h, cy)
+        assert w - (box["x"] + box["width"]) >= 0.18 * w, (w, h, box)
+        assert cx <= 0.75 * w, (w, h, cx)
+        # The leave button sits above ⛏, on the screen, and the two do not overlap.
+        assert leave["y"] >= 0 and leave["y"] + leave["height"] <= box["y"], (w, h, leave, box)
+        # A thumb slid a whole stick's reach straight down from the middle of ⛏ digs down.
+        page.evaluate(TOUCH, ["#dig", "pointerdown", 2, cx, cy])
+        page.evaluate(TOUCH, ["#dig", "pointermove", 2, cx, cy + room])
+        assert page.evaluate("[ctl.ax, ctl.ay]") == [0, 1]
+        page.evaluate("() => { for (let i = 0; i < 30; i++) step(STEP); }")
+        assert page.evaluate("Math.round(G.look * 180 / Math.PI)") == 90
+        page.evaluate(TOUCH, ["#dig", "pointerup", 2, cx, cy + room])
+    assert page.errors == []
+
+
 def test_the_stick_walks_and_pushed_up_it_flies(site, context):
     page = open_game(site, context)
     new_game(page)
