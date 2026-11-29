@@ -1,4 +1,4 @@
-"""Möhkäle v2 (#605; v1 moved here, with ⛏ moved up and in): a side-view voxel rock heading for Earth, dug apart one day at a time.
+"""Möhkäle v3 (#605; v1 moved here, with ⛏ moved up and in in v2, and ⛏ digging what blocks the walk in v3): a side-view voxel rock heading for Earth, dug apart one day at a time.
 The rock is made of small voxels, four to a unit each way (the owner's pick on the pull request).
 
 The owner's words, pinned: a 2D game where a voxel-like rock is destroyed (#605); seen from the
@@ -270,8 +270,9 @@ LEFT_WALL = OFF_PAD.replace(" || xx >= vx + 3", " || xx < vx - 3")
 
 def test_walking_into_a_wall_with_a_still_dig_thumb_digs_into_the_wall(site, context):
     """The owner (v2): walking into a wall and pressing ⛏ digs the way the wall stops the miner
-    ("automaattisesti kaivaa siihen suuntaan, missä se seinä on"). Walking in the open, or a thumb
-    slid on ⛏, keeps the look as before."""
+    ("automaattisesti kaivaa siihen suuntaan, missä se seinä on"); and (v3) always the very rock
+    that blocks the walk ("kaivaa aina sen kohdan seinästä joka estää etenemisen"), even with the
+    thumb drifting on ⛏ (the owner's pick). Walking in the open keeps the thumb's look."""
     page = open_game(site, context)
     new_game(page)
     frozen(page)
@@ -300,12 +301,27 @@ def test_walking_into_a_wall_with_a_still_dig_thumb_digs_into_the_wall(site, con
     # Walking on open ground (a quarter second, inside the cleared patch): the look stays down.
     st = page.evaluate(run, [FLAT, 1, 0, 0, 15, 15])
     assert st["look"] == 90 and st["wall"] == 0 and st["walked"] > 0.5, st
-    # A thumb slid down on ⛏ wins over the wall: it digs down.
+    # The wall wins over a thumb slid or drifting on ⛏ (v3): down or up, it digs the wall.
     st = page.evaluate(run, [OFF_PAD, 1, 0, 1, 40, 600])
-    assert st["look"] == 90 and st["n"] >= 8 and st["down"] == st["n"], st
+    assert st["look"] == 0 and st["n"] >= 8 and st["right"] == st["n"], st
+    st = page.evaluate(run, [OFF_PAD, 1, 0.5, -0.5, 40, 600])
+    assert st["look"] == 0 and st["n"] >= 8 and st["right"] == st["n"], st
+    # A step a little too high to climb (a unit and a quarter): standing at its foot, ⛏ aims up and
+    # forward at its top edge, the part in the way of the walk's step up, and walking on with ⛏
+    # held gets the miner up and past it, as it does not without ⛏.
+    high = OFF_PAD.replace("yy >= y || xx >= vx + 3", "yy >= y || (xx >= vx + 3 && yy >= y - 5)")
+    past = """([ground, dig]) => { eval(ground)(); const d = G.dive; d.up = -Math.PI / 2; G.look = Math.PI / 2;
+      const x0 = d.x, looks = [];
+      Object.assign(ctl, { sx: 1, sy: 0, dig: false, ax: 0, ay: 0 });
+      for (let i = 0; i < 360; i++) { d.air = 30; ctl.dig = dig && !!d.wall || ctl.dig; step(STEP);
+        if (ctl.dig && d.wall && d.ground) looks.push(Math.round(G.look * 180 / Math.PI)); }
+      Object.assign(ctl, { sx: 0, dig: false }); return { looks, walked: d.x - x0 }; }"""
+    st = page.evaluate(past, [high, False])
+    assert st["walked"] < 0.5, st
+    st = page.evaluate(past, [high, True])
+    assert st["walked"] > 1.2 and any(-90 < a < 0 for a in st["looks"]), st
     # A low wall, half a unit: on the ground the walk steps up it, so it is no wall; in the air
-    # beside it, below its top, the walk cannot step up, so it is one, and a still thumb digs into
-    # it (the review). Walking on open ground above stays no wall, voxel steps and all.
+    # beside it, below its top, the walk cannot step up, so it is one, and ⛏ digs into its top. Walking on open ground above stays no wall, voxel steps and all.
     low = OFF_PAD.replace("yy >= y || xx >= vx + 3", "yy >= y || (xx >= vx + 3 && yy >= y - 2)")
     beside = """([ground, air]) => { eval(ground)(); const d = G.dive; d.up = -Math.PI / 2;
       const vx = Math.floor(d.x * RES); d.x = (vx + 3) / RES - BR - 0.01; d.y -= air; d.ground = !air;
@@ -314,7 +330,8 @@ def test_walking_into_a_wall_with_a_still_dig_thumb_digs_into_the_wall(site, con
       Object.assign(ctl, { sx: 0, dig: false }); return { wall, look }; }"""
     page.evaluate("G.look = Math.PI / 2")
     assert page.evaluate(beside, [low, 0]) == {"wall": 0, "look": 90}
-    assert page.evaluate(beside, [low, 0.1]) == {"wall": 1, "look": 0}
+    st = page.evaluate(beside, [low, 0.1])
+    assert st["wall"] == 1 and 0 <= st["look"] < 90, st  # ahead, level or down to its top
     # Standing at the wall, not walking: a still thumb keeps the look it had.
     st = page.evaluate(run, [OFF_PAD, 0, 0, 0, 0, 120])
     assert st["look"] == 90, st

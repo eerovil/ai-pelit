@@ -366,6 +366,18 @@ function hitsAt(cx, cy) {
   }
   return false;
 }
+// The solid voxels a body circle centred at (cx, cy) overlaps, by hitsAt's rule, as [x, y, w]: w
+// is how deep the voxel reaches in (BR² less its nearest point's distance², in units²).
+function blockersAt(cx, cy) {
+  const out = [], x0 = Math.floor((cx - BR) * RES), x1 = Math.floor((cx + BR) * RES);
+  const y0 = Math.floor((cy - BR) * RES), y1 = Math.floor((cy + BR) * RES), r2 = BR * BR - 1e-9;
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+    if (!solid(x, y)) continue;
+    const nx = Math.max(x / RES, Math.min((x + 1) / RES, cx)) - cx, ny = Math.max(y / RES, Math.min((y + 1) / RES, cy)) - cy;
+    if (nx * nx + ny * ny < r2) out.push([x, y, r2 - nx * nx - ny * ny]);
+  }
+  return out;
+}
 function hits(fx, fy, U) { const c = bodyAt(fx, fy, U); return hitsAt(c[0], c[1]); }
 function turnFrame(d, dt) {
   const c = bodyAt(d.x, d.y, upVec(d)), dist = Math.hypot(c[0] - ROCK_CX, c[1] - ROCK_CY);
@@ -381,15 +393,16 @@ function turnFrame(d, dt) {
 
 // Which way the miner looks, and so digs: G.look, an angle in 15 degree steps so a straight tunnel
 // stays straight. Sliding the dig thumb turns it; a still thumb keeps it, also between presses and
-// days. Walking alone never changes it, but walking into a wall with a still dig thumb turns it to
-// the wall (the owner's ask, v2): the pick digs the way the miner wants to go. (ux, uy) is its unit vector.
+// days. Walking alone never changes it, but walking into a wall with ⛏ held turns it to the very
+// rock that blocks the walk (d.wallLook), whatever the thumb does (the owner's ask, v3; v2 turned a
+// still thumb straight sideways): the pick digs the way the miner wants to go. (ux, uy) is its unit vector.
 const AIM_STEP = Math.PI / 12;
 // G.look is in the miner's frame (0 = the screen's right, 90 degrees = toward the centre), so a
 // look the player set stays the same while walking round the rock. digDir() gives it in the world
 // too (w, wx, wy).
 function digDir(d) {
-  if (Math.hypot(ctl.ax, ctl.ay) >= 0.4) G.look = Math.round(Math.atan2(ctl.ay, ctl.ax) / AIM_STEP) * AIM_STEP;
-  else if (d && d.wall) G.look = d.wall > 0 ? 0 : Math.PI;
+  if (d && d.wall) G.look = d.wallLook;
+  else if (Math.hypot(ctl.ax, ctl.ay) >= 0.4) G.look = Math.round(Math.atan2(ctl.ay, ctl.ax) / AIM_STEP) * AIM_STEP;
   const a = G.look, r = v => Math.abs(v) < 1e-9 ? 0 : v;
   const w = (d ? d.up : -Math.PI / 2) + Math.PI / 2 + a;
   return { a, ux: r(Math.cos(a)), uy: r(Math.sin(a)), w, wx: r(Math.cos(w)), wy: r(Math.sin(w)) };
@@ -580,11 +593,31 @@ function moveMiner(d, dt) {
   // rock's ground is voxel steps, and a hop between them is no wall, but a higher ledge is.
   if (Math.abs(sx) >= 0.4) {
     const k = Math.sign(sx), wx = d.x + R[0] * k / RES, wy = d.y + R[1] * k / RES;
-    let open = false;
+    let open = false, best = null;
     for (let j = 0; j <= (d.ground ? RES : 1) && !open; j++) {
-      open = !hits(wx + U[0] * j / RES, wy + U[1] * j / RES, U) && (j === 0 || !hits(d.x + U[0] * j / RES, d.y + U[1] * j / RES, U));
+      if (j > 0 && hits(d.x + U[0] * j / RES, d.y + U[1] * j / RES, U)) break; // no room to lift
+      const c = bodyAt(wx + U[0] * j / RES, wy + U[1] * j / RES, U), b = blockersAt(c[0], c[1]);
+      open = !b.length;
+      // The rock that blocks: the fewest voxels in the way at any lift the walk could take, the
+      // lowest lift on a tie, so a plain wall is dug straight ahead and a step a little too high at
+      // its top edge.
+      if (!best || b.length < best.length) best = b;
     }
-    if (!open) d.wall = k;
+    if (!open) {
+      d.wall = k;
+      // Aim from the miner at those voxels' middle, weighted by how deep each reaches in (so a
+      // plain wall's edge voxels, barely touched, do not tip it), in the frame and the look's 15
+      // degree steps, and always forward: at most 75 degrees off straight ahead. Under 20 degrees
+      // off is straight ahead: on the round rock the frame leans a little against a plain wall,
+      // and a tunnel into it stays level.
+      const c = bodyAt(d.x, d.y, U);
+      let mx = 0, my = 0;
+      for (const [x, y, w] of best) { mx += ((x + 0.5) / RES - c[0]) * w; my += ((y + 0.5) / RES - c[1]) * w; }
+      const fwd = mx * R[0] + my * R[1], down = -(mx * U[0] + my * U[1]);
+      const a = Math.atan2(down, Math.max(Math.abs(fwd), 1e-9)), lim = 5 * AIM_STEP;
+      const s = Math.abs(a) < Math.PI / 9 ? 0 : Math.round(Math.max(-lim, Math.min(lim, a)) / AIM_STEP) * AIM_STEP;
+      d.wallLook = k > 0 ? s : Math.PI - s;
+    }
   }
   // Standing: rock right under the feet, toward the centre.
   d.ground = hits(d.x - U[0] * 0.06, d.y - U[1] * 0.06, U);
