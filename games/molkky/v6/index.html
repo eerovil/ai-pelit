@@ -67,6 +67,7 @@
 <!-- v4 (#355): aanet-5, where the sounds Eero found too loud are softer or swapped for softer ones -->
 <script src="../../../lib/aanet-5/aanet.js"></script>
 <script src="../../../lib/sulava-1/sulava.js"></script>
+<script src="../../../lib/grafiikka-1/grafiikka.js"></script>
 <script>
 'use strict';
 const c = document.getElementById('c'), ctx = c.getContext('2d');
@@ -811,10 +812,11 @@ function init3d() {
   scene.add(hemi, sun, sun.target);
   const lam = o => new THREE.MeshLambertMaterial(o);
 
-  // The lawn, mown in stripes.
+  // The lawn, mown in stripes. v6 (#592): a little greyer than before, as the shared graphics'
+  // tone mapping and colour grade would otherwise turn it a bright yellow green.
   const grass = tex(256, 256, (g, w, h) => {
-    g.fillStyle = '#6fa64e'; g.fillRect(0, 0, w, h);
-    g.fillStyle = '#74ab52'; g.fillRect(0, 0, w / 2, h);
+    g.fillStyle = '#76a25e'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#7ba763'; g.fillRect(0, 0, w / 2, h);
     for (let i = 0; i < 1400; i++) { g.fillStyle = (i % 3 ? 'rgba(40,90,20,.18)' : 'rgba(190,230,140,.16)'); g.fillRect((i * 97) % w, (i * 61 + (i >> 3)) % h, 1, 3); }
   });
   grass.wrapS = grass.wrapT = THREE.RepeatWrapping; grass.repeat.set(60, 60);
@@ -898,7 +900,11 @@ function init3d() {
   const lineGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, 0, -1)]);
   const aimLine = new THREE.Line(lineGeo, new THREE.LineDashedMaterial({ color: 0xffffff, dashSize: 0.12, gapSize: 0.1, transparent: true, opacity: 0.7 }));
   aimLine.position.y = 0.006; scene.add(aimLine);
-  V3 = { renderer, scene, camera, sun, pinMeshes, stick, ring, aimLine, ray: new THREE.Raycaster(), probe: camera.clone(), plane: new THREE.Plane(new THREE.Vector3(0, 1, 0), 0),
+  // v6 (#592): the 3D games' nicer graphics (lib/grafiikka-1): tone mapping, the gradient sky with
+  // clouds (its horizon is the fog colour above), rim light, the colour grade, a faint texture on the
+  // lawn, glow and softer shadows.
+  const gfx = window.AiPelitGrafiikka ? AiPelitGrafiikka.setup(THREE, renderer, scene) : null;
+  V3 = { renderer, scene, camera, sun, gfx, pinMeshes, stick, ring, aimLine, ray: new THREE.Raycaster(), probe: camera.clone(), plane: new THREE.Plane(new THREE.Vector3(0, 1, 0), 0),
     v: new THREE.Vector3(), q: new THREE.Quaternion(), axis: new THREE.Vector3(), up: new THREE.Vector3(0, 1, 0), look: new THREE.Vector3(), w: 0, h: 0 };
   sizeGL();
   camSnap();
@@ -989,6 +995,25 @@ function drawnAim() {
   const th = thrower();
   if (!net.on || th === myId() || (R.isHost && th === 'cpu') || !SM.aim) return aim;
   return SM.aim.at() || aim;
+}
+// v6 (#592): a slow phone gives up the glow first, then sharpness, then the shadows. Measured over
+// stretches of 2.5 s of play, after one stretch that builds the shaders. A long stall counts as
+// half a second (a stalled phone is slow); a gap over 2 s is the page out of sight and is skipped.
+function tune(ms) {
+  if (!V3 || V3.tuned || phase === 'menu' || !(ms > 0) || ms > 2000) return;
+  V3.tt = (V3.tt || 0) + Math.min(ms, 500); V3.tn = (V3.tn || 0) + 1;
+  if (V3.tt < 2500) return;
+  const fps = 1000 * V3.tn / V3.tt, rd = V3.renderer, pr = rd.getPixelRatio();
+  V3.tt = V3.tn = 0;
+  if (V3.warm !== true) { V3.warm = true; return; }
+  if (fps >= 27) V3.tuned = true;
+  // Without the glow every material is built again for the screen, so the next stretch is a warm-up.
+  else if (V3.gfx && V3.gfx.bloom()) { V3.gfx.bloom(false); V3.warm = false; }
+  else if (pr > 1.01) { rd.setPixelRatio(Math.max(1, pr - 0.5)); sizeGL(); }
+  else {
+    if (fps < 22) { rd.shadowMap.enabled = false; V3.scene.traverse(o => { if (o.material) [].concat(o.material).forEach(m => { m.needsUpdate = true; }); }); }
+    V3.tuned = true;
+  }
 }
 function draw3d() {
   if (!V3) return;
@@ -1152,13 +1177,14 @@ function draw() {
 let prev = 0, acc = 0;
 function loop(t) {
   fitCheck();
-  const dt = Math.min(0.05, (t - prev) / 1000 || 0); prev = t;
+  const ms = t - prev, dt = Math.min(0.05, ms / 1000 || 0); prev = t;
   // Whole steps of the world, the same size as the computer's tries.
   acc += dt;
   const n = Math.floor(acc / DT); acc -= n * DT;
   if (n) update(n * DT);
   follow(dt);
   draw();
+  tune(ms);
   requestAnimationFrame(loop);
 }
 
