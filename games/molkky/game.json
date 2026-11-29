@@ -37,6 +37,13 @@
       "note": "Kavereiden kanssa toisen pelaajan tähtäys, lentävä kalikka ja kaatuvat keilat liikkuvat katsojan puhelimessa tasaisesti eivätkä hypi.",
       "request": "Moninpelissä toisen pelaajan tähtäys tulee viesteinä ja hyppii, ja lentävä keila tulee isännältä 25 kertaa sekunnissa. Piirrä toisen pelaajan tähtäys ja lentävä keila katsojien puhelimissa `lib/sulava-1`:n kautta, niin että ne liikkuvat tasaisesti (kuten #480:ssa).\n\nJatkoa #480:lle.",
       "issue": "eerovil/ai-pelit#538"
+    },
+    {
+      "n": 6,
+      "date": "2026-11-29",
+      "note": "Piha on piirretty 3D-pelien yhteisellä hienommalla grafiikalla: liukuväritaivas pilvineen, pehmeät varjot, reunavalo, nurmikon pintakuvio ja hehku.",
+      "request": "Otetaan peliin Mölkky 3D-pelien yhteinen hienompi grafiikka (`public/lib/grafiikka-1/`, #583): sävytys, liukuväritaivas pilvineen, reunavalo, värit, maanpinnan tekstuuri, hehku ja pehmeät varjot. Ei vinjettiä. Suorituskyky ei saa juuri kärsiä: hitaalla puhelimella hehku sammuu ensin.\n\nMallina Yöajo v20 ja Hiihto v15 (#584); ohje: `docs/agents/3d-games.md`, kohta \"Nicer graphics (lib/grafiikka-1)\". Jos peli piirtää oman taivaansa tai aurinkonsa, sovita se kirjaston taivaaseen kuten Hiihto teki.",
+      "issue": "eerovil/ai-pelit#592"
     }
   ]
 }
