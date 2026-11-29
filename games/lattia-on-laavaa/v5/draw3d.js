@@ -88,9 +88,10 @@ window.L3D = { failed: false, build() {}, draw() {}, resize() {}, project() { re
     let roomG = null, roomLv = 0;
     // v5: under the shared tone mapping and glow the old almost pure red light burnt out to a pale
     // pink haze over the whole floor. Lit in the texture's own colours (white emissive) and a little
-    // dimmer, the lava stays red and its orange and yellow blobs glow.
-    const LAVA_K = gfx ? 0.6 : 1;
-    const lavaM = new T.MeshStandardMaterial({ color: '#3a0800', emissive: gfx ? '#ffffff' : '#ff5a10', emissiveMap: lavaTex, emissiveIntensity: 1.25 * LAVA_K, map: lavaTex, roughness: 0.5, transparent: true });
+    // dimmer, the lava stays red and its orange and yellow blobs glow. With the glow off (a slow
+    // phone, or no float buffers) nothing adds light back, so the lava is a little brighter.
+    const lavaK = () => !gfx ? 1 : gfx.bloom() ? 0.6 : 0.8;
+    const lavaM = new T.MeshStandardMaterial({ color: '#3a0800', emissive: gfx ? '#ffffff' : '#ff5a10', emissiveMap: lavaTex, emissiveIntensity: 1.25 * lavaK(), map: lavaTex, roughness: 0.5, transparent: true });
     const lava = new T.Mesh(new T.PlaneGeometry(ROOM_W, ROOM_D), lavaM);
     lava.rotation.x = -Math.PI / 2; lava.receiveShadow = true; scene.add(lava);
     // Koko talo's lava sea once the house goes under (#526): wide, to the horizon.
@@ -509,6 +510,7 @@ window.L3D = { failed: false, build() {}, draw() {}, resize() {}, project() { re
       tuned = 3;
     }
     L3D.tune = tune;                                     // for the tests (v5)
+    L3D.lavaK = lavaK;                                   // for the tests (v5)
     L3D.renderer = rd;                                   // for the tests (v5)
     L3D.tuneReset = p => { tuneT = 0; tuneN = 0; tuned = 0; tuneWarm = true;   // for the tests (v5)
       if (p) { pr = p; rd.setPixelRatio(pr); resize(); } };
@@ -524,7 +526,9 @@ window.L3D = { failed: false, build() {}, draw() {}, resize() {}, project() { re
       // The menu draws at half rate: it only drifts.
       frameN++;
       if (!w.kids.length && frameN % 2) return;
-      tune(dt);
+      // Only a round is measured (v5, #614's helper checks): the menu is cheap, so measured there
+      // every phone looked fast and the tuning finished for good before the first round.
+      if (w.kids.length) tune(dt);
       const rt = w.rt, L = lavaAt(rt, w), on = rt >= 0;
       // Koko talo: the floors above the followed kid's are cut away (the menu shows downstairs).
       let cut = 2;
@@ -548,7 +552,8 @@ window.L3D = { failed: false, build() {}, draw() {}, resize() {}, project() { re
       lava.visible = fade > 0 && !seaOn; lavaM.opacity = fade;
       sea.position.y = L; seaTex.offset.set(clock * 0.015, Math.sin(clock * 0.2) * 0.03);
       lavaTex.offset.set(clock * 0.015, Math.sin(clock * 0.2) * 0.03);
-      lavaM.emissiveIntensity = (1.1 + Math.sin(clock * 2.2) * 0.15) * LAVA_K;
+      lavaM.emissiveIntensity = (1.1 + Math.sin(clock * 2.2) * 0.15) * lavaK();
+      seaM.emissiveIntensity = 1.25 * lavaK();   // v5: the sea follows the glow switching off
       glow.intensity = fade * (14 + Math.sin(clock * 3) * 2);
       glow.position.y = L + 0.5;
       // Furniture: sinking, and shaking while it wobbles.

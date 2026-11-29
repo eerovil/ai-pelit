@@ -40,11 +40,16 @@ def lava_patch(page, x, y, size=40):
     return [sum(p[i] for p in px) / len(px) for i in range(3)]
 
 
-@pytest.mark.parametrize("size", [(360, 740), (740, 360)])
-def test_the_lava_stays_red_and_glows_not_a_pink_haze(site, context, size):
+@pytest.mark.parametrize("size,glow", [((360, 740), True), ((740, 360), True), ((360, 740), False)])
+def test_the_lava_stays_red_and_glows_not_a_pink_haze(site, context, size, glow):
     page = ready(site, context, *size)
     go(page)
     page.evaluate("() => { world.rt = 25; }")
+    if not glow:
+        # A slow phone's glow off: the lava is a little brighter (0.8, not 0.6) and still red.
+        page.evaluate("L3D.gfx.bloom(false)")
+        assert page.evaluate("L3D.lavaK()") == 0.8
+        page.wait_for_timeout(300)
     page.wait_for_timeout(800)
     # Patches of the floor that are on the screen; the red ones are open lava (a piece, a kid or a
     # button covers the others).
@@ -94,6 +99,19 @@ def test_a_slow_phone_turns_the_glow_off_first_then_pixels_then_shadows(site, co
           out.push([L3D.gfx.bloom(), L3D.renderer.getPixelRatio(), L3D.renderer.shadowMap.enabled]); }
         return out; })()""")
     assert got == [[False, 1.5, True], [False, 1, True], [False, 1, False]], got
+    assert page.errors == []
+
+
+def test_a_slow_phone_still_steps_down_after_waiting_on_the_menu(site, context):
+    # The menu is cheap (half-rate frames, no kids), so measured there every phone looked fast and
+    # the tuning finished for good before the first round (as in v4). Only a round is measured now.
+    page = ready(site, context)
+    page.wait_for_timeout(6500)
+    assert page.evaluate("L3D.gfx.bloom()") is True
+    go(page)
+    # A slow round: ten frames a second, two 2.5 s windows (the first is the warm-up).
+    page.evaluate("() => { for (let i = 0; i < 52; i++) L3D.tune(0.1); }")
+    assert page.evaluate("L3D.gfx.bloom()") is False
     assert page.errors == []
 
 
