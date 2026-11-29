@@ -1,5 +1,5 @@
-"""Jäälautta v4 (#587): the 3D games' nicer graphics (lib/grafiikka-1) — tone mapping, the shared
-sky behind the sea, glow, the ice's and sea's surface — and the glow is the first thing a slow
+"""Jäälautta v4 (#587): the 3D games' nicer graphics (lib/grafiikka-1) — tone mapping, glow only
+on what has its own light (not the sunlit ice), the ice's and sea's surface — and the glow is the first thing a slow
 phone gives up."""
 import pytest
 
@@ -18,11 +18,12 @@ def test_the_shared_graphics_are_on(site, context):
     page = ready(site, context)
     go(page)
     page.wait_for_timeout(300)
-    # Neutral tone mapping, the glow on, the library's sky in the scene, its horizon the fog colour.
+    # Neutral tone mapping and the glow on; the library's sky off, as the camera never sees the
+    # horizon; the lights dimmed by as much as the exposure is raised.
     assert page.evaluate("J3D.renderer.toneMapping") == 7
     assert page.evaluate("J3D.gfx.bloom()") is True
-    assert page.evaluate("J3D.gfx.sky.parent === J3D.scene")
-    assert page.evaluate("J3D.scene.background.equals(J3D.scene.fog.color)")
+    assert page.evaluate("J3D.gfx.sky.parent") is None
+    assert page.evaluate("Math.abs(J3D.renderer.toneMappingExposure * 0.6 - 1) < 1e-9")
     assert page.errors == []
 
 
@@ -36,6 +37,8 @@ def test_the_ice_stays_white_and_the_lantern_glows(site, context, size):
     page.wait_for_timeout(300)
     mx, my = page.evaluate("() => { const p = world.parts[0]; return J3D.project(p.x - 2, 0.14, p.y); }")
     assert ice_brightness(page, mx, my) > 170
+    # The glow stays off the white ice, so a hole's dark water and a seal in it keep their
+    # contrast: test_an_open_hole_and_a_seal_in_it_show_on_the_3d_ice pins that.
     lit = page.evaluate("() => { let n = 0; J3D.scene.traverse(o => { if (o.isMesh && o.material.emissiveIntensity > 1) n++; }); return n; }")
     assert lit >= 2
     assert page.errors == []
@@ -55,4 +58,6 @@ def test_a_slow_phone_turns_the_glow_off_before_the_pixel_ratio(site, context):
         } finally { performance.now = real; }
         return out; })()""")
     assert got == [[False, 1.5], [False, 1.25], [False, 1]], got
+    # The HUD marks stay where the seals are on the frame the pixel ratio steps down.
+    assert page.evaluate("J3D.project(world.parts[0].x, 0, world.parts[0].y)[0]") > 100
     assert page.errors == []

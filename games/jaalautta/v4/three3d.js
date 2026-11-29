@@ -21,10 +21,16 @@ window.J3D = { ready: false, failed: false };
     sun.shadow.mapSize.set(1024, 1024); sun.shadow.bias = -0.0008;
     Object.assign(sun.shadow.camera, { left: -18, right: 18, top: 18, bottom: -18, near: 5, far: 80 });
     scene.add(sun, sun.target);
-    // v4 (#587): the shared nicer graphics (lib/grafiikka-1). The steep look down never shows the
-    // sky, but its horizon is the fog colour, which the background already equals; the gull's
-    // lantern and the ring glow.
-    const gfx = window.AiPelitGrafiikka ? AiPelitGrafiikka.setup(T, rd, scene) : null;
+    // v4 (#587): the shared nicer graphics (lib/grafiikka-1). The steep look down (60 degrees, a
+    // 38-degree view) never reaches the horizon, so the library's sky stays off: it would be a
+    // full-screen pass every frame that nothing shows.
+    const gfx = window.AiPelitGrafiikka ? AiPelitGrafiikka.setup(T, rd, scene, { sky: false }) : null;
+    // The sunlit ice is brighter than white before the tone mapping, so the glow would spread over
+    // the whole floe and grey its dark holes. The lights are dimmed and the exposure raised by the
+    // same amount: the picture looks the same, and only the gull's lantern and the ring (their own
+    // light, not the sun's) are bright enough to glow.
+    const LIT = 0.6;
+    if (gfx) { scene.traverse(o => { if (o.isLight) o.intensity *= LIT; }); rd.toneMappingExposure = 1 / LIT; }
     Object.assign(J3D, { gfx, renderer: rd, scene, camera: cam });
 
     // ---- The sea: a gently moving faceted plane ----
@@ -260,7 +266,7 @@ window.J3D = { ready: false, failed: false };
       if (!tn.warm) { tn.warm = true; return; }
       if (fps >= 27) tn.done = true;
       else if (gfx && gfx.bloom()) gfx.bloom(false);
-      else if (pr > 1.01) { rd.setPixelRatio(Math.max(1, pr - 0.25)); lastW = 0; }
+      else if (pr > 1.01) rd.setPixelRatio(Math.max(1, pr - 0.25));  // v4: it resizes the buffer itself
       else if (sun.castShadow) sun.castShadow = false;
       else tn.done = true;
     }
