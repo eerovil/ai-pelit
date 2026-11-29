@@ -7,7 +7,7 @@ import pytest
 
 from conftest import ROOT
 
-URL = "games/pallorata/v5/"
+URL = "games/pallorata/v6/"
 
 # Every AiPelitAanet.play() call, with whether it played, in window.heard.
 SPY = """() => {
@@ -19,13 +19,15 @@ SPY = """() => {
 NAMES = ["hyppy", "nousu", "valinta", "osuma", "putoaminen", "tomahdys", "rullaus"]
 
 
-def open_game(site, browser, block_mp3=False):
+def open_game(site, browser, block_mp3=False, init_script=None):
     shutil.copytree(ROOT / "games" / "pallorata", site.games / "pallorata")
     site.build()
     ctx = browser.new_context(viewport={"width": 360, "height": 740}, is_mobile=True, has_touch=True,
                               service_workers="block")
     if block_mp3:
         ctx.route("**/*.mp3", lambda route: route.abort())
+    if init_script:
+        ctx.add_init_script(init_script)
     page = ctx.new_page()
     page.errors = []
     page.on("pageerror", lambda e: page.errors.append(str(e)))
@@ -187,4 +189,4 @@ from test_hiljaiset_aanet import opens_and_plays_with_the_quiet_library, real  #
 
 
 def test_it_opens_and_plays_with_the_quiet_library(real, context):
-    opens_and_plays_with_the_quiet_library(real, context, "games/pallorata/v5")
+    opens_and_plays_with_the_quiet_library(real, context, "games/pallorata/v6")
