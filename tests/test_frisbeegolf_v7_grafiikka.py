@@ -88,8 +88,11 @@ def test_v7_uses_grafiikka_2_which_steps_down_on_a_slow_phone(site, browser):
     pr = p.evaluate("scene3d.renderer.getPixelRatio()")
     got = p.evaluate("""(() => { let t = 0; scene3d.gfx.now = () => (t += 60);
         for (let i = 0; i < 60; i++) drawScene(.06);
+        drawScene(.06);
         const v = scene3d; return [v.gfx.tier(), v.gfx.bloom(), !!v.gfx.sky.parent, v.renderer.getPixelRatio(), v.renderer.shadowMap.enabled]; })()""")
     assert got == [3, False, False, pr, True], got
+    # With the library's sky gone, the game's own dome (blue overhead, clouds) is drawn again.
+    assert p.evaluate("scene3d.sky.visible") is True
     assert p.errors == []
     ctx.close()
 
@@ -119,5 +122,37 @@ def test_the_games_glow_step_leaves_the_librarys_step_alone(site, browser):
         for (let i = 0; i < 21; i++) tune(.1);
         round.phase = ph; return [v.gfx.tier(), v.gfx.bloom(), !!v.gfx.sky.parent]; })()""")
     assert got == [0, False, True], got
+    assert p.errors == []
+    ctx.close()
+
+
+# The game's own clock for the library (#619): frames are driven through tick() with made-up times, and
+# requestAnimationFrame is held so no real frame comes in between.
+TICKS = """(gaps) => { const v = scene3d, raf = window.requestAnimationFrame;
+    window.requestAnimationFrame = () => 1; v.gfx.now = () => gfxClock;
+    let t = performance.now(); lastFrame = 0;
+    for (const [g, animating] of gaps) { t += g; chained = animating; frame = 0; tick(t); }
+    window.requestAnimationFrame = raf; frame = 0; chained = false; return v.gfx.tier(); }"""
+
+
+def test_lone_redraws_after_idle_pauses_do_not_look_like_a_slow_phone(site, browser):
+    """This game draws only when something moves. Taps (the map, a turn) half a second or more apart, or
+    a few hundred milliseconds apart, are not slow frames, so a fast phone keeps the nicer graphics."""
+    ctx, p = ready(site, browser)
+    p.click('#play')
+    p.evaluate("drawScene(0)")
+    gaps = [[700, False]] * 8 + [[300, False]] * 20 + [[100, False]] * 20
+    assert p.evaluate(TICKS, gaps) == 0
+    assert p.errors == []
+    ctx.close()
+
+
+def test_a_running_animation_on_a_slow_phone_still_steps_the_library_down(site, browser):
+    """Frames of one running animation (a flight, a drag, the camera moving) 60 ms apart are a phone at
+    17 frames a second: the library drops to its step 3, as on the Redmi Note 5."""
+    ctx, p = ready(site, browser)
+    p.click('#play')
+    p.evaluate("drawScene(0)")
+    assert p.evaluate(TICKS, [[60, True]] * 80) == 3
     assert p.errors == []
     ctx.close()
