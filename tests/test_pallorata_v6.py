@@ -19,13 +19,15 @@ SPY = """() => {
 NAMES = ["hyppy", "nousu", "valinta", "osuma", "putoaminen", "tomahdys", "rullaus"]
 
 
-def open_game(site, browser, block_mp3=False):
+def open_game(site, browser, block_mp3=False, init_script=None):
     shutil.copytree(ROOT / "games" / "pallorata", site.games / "pallorata")
     site.build()
     ctx = browser.new_context(viewport={"width": 360, "height": 740}, is_mobile=True, has_touch=True,
                               service_workers="block")
     if block_mp3:
         ctx.route("**/*.mp3", lambda route: route.abort())
+    if init_script:
+        ctx.add_init_script(init_script)
     page = ctx.new_page()
     page.errors = []
     page.on("pageerror", lambda e: page.errors.append(str(e)))
