@@ -1,4 +1,4 @@
-"""Lentokone v2 (#547; v1 #533): a 3D flight from one airfield's runway to another's. Take-off by touch,
+"""Lentokone v3 (#591; v2 #547, v1 #533): a 3D flight from one airfield's runway to another's. Take-off by touch,
 every route flown and landed by a scripted pilot, the landing judge, the stall, the approach retry,
 saves, turning the phone, the menus' fit, a phone with no 3D, and lazy play that never lands.
 v2's passenger jet: the plane choice, the passengers boarding and leaving, and every route flown in it.
