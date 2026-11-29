@@ -1,0 +1,14 @@
+{
+  "title": "Möhkäle",
+  "description": "Valtava vokselimöhkäle syöksyy kohti Maata: kaiva se palasiksi 30 päivässä, myy malmi ja osta paremmat työkalut ja aluksen tykit.",
+  "category": "seikkailu",
+  "versions": [
+    {
+      "n": 1,
+      "date": "2026-11-29",
+      "note": "Ensimmäinen versio: sivusta kuvattu möhkäle, kaivaminen ja suihkureppu, 30 päivää, kauppa ja aluksen tykit.",
+      "request": "No asteroids tyylinen peli 2d. Eli tuhotaan voxel tyyppistä asteroidia. (Owner's clarification: in the style of the game \"No Asteroids\", released 24.11.2026. Owner chose: side view with gravity, 30 days of about a minute each.)",
+      "issue": "eerovil/ai-pelit#605"
+    }
+  ]
+}
