@@ -63,7 +63,11 @@
 <!-- v4 (#337): aanet-4, without the crowd sounds (applause, shouting, "ooh", the cheer)
      and with the loudest sounds quieter -->
 <!-- v5 (#355): aanet-5, where the sounds Eero found too loud are softer or swapped for softer ones -->
+<!-- v6 (#593): the 3D games' nicer graphics from lib/grafiikka-1 (tone mapping, the gradient sky with
+     clouds, rim light, the colour grade, the track's texture, glow and softer shadows); a slow phone
+     gives up the glow first. No darkened corners, as Eero chose. -->
 <script src="../../../lib/aanet-5/aanet.js"></script>
+<script src="../../../lib/grafiikka-1/grafiikka.js"></script>
 <script type="module">
 import * as THREE from '../../../lib/three-r187/three.module.js';
 
@@ -106,6 +110,9 @@ if (renderer) {
   Object.assign(sun.shadow.camera, { left: -8, right: 8, top: 12, bottom: -12, near: 1, far: 40 });
   sun.shadow.bias = -0.0005;
   scene.add(sun, sun.target);
+  // v6 (#593): the shared nicer graphics. Its sky starts at the fog colour, which paintSky() keeps
+  // equal to the background through day, sunset and night.
+  const gfx = window.AiPelitGrafiikka ? AiPelitGrafiikka.setup(THREE, renderer, scene) : null;
 
   // The ball: a striped sphere, so its rolling shows.
   const stripes = document.createElement('canvas');
@@ -453,6 +460,8 @@ if (renderer) {
     skyDots.visible = dotMat.opacity > 0;
     skyDots.position.copy(camera.position);
     starMat.emissiveIntensity = 0.45 + 0.6 * (hemi.intensity < 1 ? 1 - hemi.intensity / 1.3 : 0);
+    // v6 (#593): the sky's clouds thin out as the night's stars come out, so they do not hide them.
+    gfx?.set({ clouds: 1 - dotMat.opacity * 0.85 });
   }
 
   let toastT = null;
@@ -574,6 +583,30 @@ if (renderer) {
     }
   }
 
+  // v6 (#593): a slow phone gives up the glow first, then sharpness, then the shadows. Measured over
+  // stretches of 2.5 s of play, after one stretch that builds the shaders. A long stall counts as
+  // half a second (a stalled phone is slow); a gap over 2 s is the page out of sight and is skipped.
+  const perf = { tuned: false, warm: false, tt: 0, tn: 0 };
+  function tune(ms) {
+    if (perf.tuned || round.phase !== 'run' || !(ms > 0) || ms > 2000) return;
+    perf.tt += Math.min(ms, 500); perf.tn++;
+    if (perf.tt < 2500) return;
+    const fps = 1000 * perf.tn / perf.tt, pr = renderer.getPixelRatio();
+    perf.tt = perf.tn = 0;
+    if (!perf.warm) { perf.warm = true; return; }
+    if (fps >= 27) perf.tuned = true;
+    // Without the glow every material is built again for the screen, so the next stretch is a warm-up.
+    else if (gfx && gfx.bloom()) { gfx.bloom(false); perf.warm = false; }
+    else if (pr > 1.01) { renderer.setPixelRatio(Math.max(1, pr - 0.5)); resize(); }
+    else {
+      if (fps < 22) {
+        renderer.shadowMap.enabled = false;
+        scene.traverse(o => { if (o.material) [].concat(o.material).forEach(m => { m.needsUpdate = true; }); });
+      }
+      perf.tuned = true;
+    }
+  }
+
   $('aloita').addEventListener('click', start);
   $('uudestaan').addEventListener('click', start);
 
@@ -582,7 +615,7 @@ if (renderer) {
   round.phase = 'menu';
   showMenu();
   renderer.setAnimationLoop(now => {
-    const dt = Math.min(0.05, (now - last) / 1000);
+    const ms = now - last, dt = Math.min(0.05, ms / 1000);
     last = now;
     if (innerWidth !== sizedW || innerHeight !== sizedH) resize();
     if (round.phase === 'menu') {
@@ -598,10 +631,11 @@ if (renderer) {
     }
     rollSound();
     draw(dt);
+    tune(ms);
   });
 
   // For tests and the curious: the round as it is.
-  Object.assign(window, { ball, round, start, steer, row, camera, renderer });
+  Object.assign(window, { ball, round, start, steer, row, camera, renderer, scene, gfx, tune, perf });
   Object.defineProperty(window, 'roll', { get: () => roll });
   Object.defineProperty(window, 'stars', { get: () => stars });
   Object.defineProperty(window, 'blocks', { get: () => blocks });
