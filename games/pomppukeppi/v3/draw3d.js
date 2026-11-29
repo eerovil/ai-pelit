@@ -1,5 +1,5 @@
 'use strict';
-// Pomppukeppi v2: the board and the hares in 3D (three.js, the site's shared copy, #99). It only
+// Pomppukeppi v3: the board and the hares in 3D (three.js, the site's shared copy, #99). It only
 // reads the world (world.js). index.html imports three.js and calls init3d(THREE); a phone that
 // cannot draw 3D plays on a flat board drawn by ui.js (draw2d()).
 // Board square (x, y) is world (x - (n - 1) / 2, 0, y - (n - 1) / 2): x to the right, y towards
@@ -20,12 +20,15 @@ function init3d(T) {
   const sun = new THREE.DirectionalLight(0xfff2d8, 1.5);
   sun.position.set(-4, 10, 6);
   scene.add(hemi, sun);
-  V3 = { renderer, scene, camera, board: null, n: 0, tiles: null, tileCol: [], flash: null, hares: [], cash: null, qbox: null,
+  // v3 (#595): the 3D games' shared nicer graphics (lib/grafiikka-1): tone mapping, a sky with
+  // clouds over the fog-coloured horizon, rim light, colours, a grass texture and glow.
+  const gfx = window.AiPelitGrafiikka ? AiPelitGrafiikka.setup(THREE, renderer, scene, { zenith: '#4f95d6' }) : null;
+  V3 = { renderer, gfx, scene, camera, board: null, n: 0, tiles: null, tileCol: [], flash: null, hares: [], cash: null, qbox: null,
     marker: null, arrow: null, w: 0, h: 0, t: 0, frames: 0, ms: 0, tuned: false, col: new THREE.Color(), v: new THREE.Vector3() };
   scene.add(meadow());
   V3.cash = crate('#f2b632', '#a8700e', '💰'); V3.qbox = crate('#3d7ee8', '#1d4fa8', '?');
   scene.add(V3.cash, V3.qbox);
-  V3.marker = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.05, 6, 28), new THREE.MeshBasicMaterial({ color: 0xffe14a }));
+  V3.marker = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.05, 6, 28), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffe14a).multiplyScalar(1.8) }));   // brighter than white: it glows (v3)
   V3.marker.rotation.x = -Math.PI / 2;
   V3.arrow = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.28, 12), new THREE.MeshLambertMaterial({ color: 0xffe14a, emissive: 0x806a10 }));
   V3.arrow.rotation.x = Math.PI;
@@ -34,7 +37,7 @@ function init3d(T) {
   const snow = new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x6a7a88 });
   V3.balls = [0, 1, 2].map(() => {
     const b = new THREE.Mesh(new THREE.SphereGeometry(0.21, 16, 12), snow);
-    const sh = new THREE.Mesh(new THREE.CircleGeometry(0.17, 14), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.22, depthWrite: false }));
+    const sh = new THREE.Mesh(new THREE.CircleGeometry(0.2, 14), blob(0.3));
     sh.rotation.x = -Math.PI / 2; b.visible = sh.visible = false;
     scene.add(b, sh);
     return { b, sh };
@@ -48,6 +51,19 @@ function init3d(T) {
   });
 }
 
+// v3 (#595): soft-edged round shadows under the hares and the snowballs (the board has no
+// shadow map: a blob costs nothing).
+let blobTex = null;
+function blob(opacity) {
+  if (!blobTex) {
+    const cv = document.createElement('canvas'); cv.width = cv.height = 64;
+    const x = cv.getContext('2d'), gr = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+    gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(0.55, 'rgba(0,0,0,0.75)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+    x.fillStyle = gr; x.fillRect(0, 0, 64, 64);
+    blobTex = new THREE.CanvasTexture(cv);
+  }
+  return new THREE.MeshBasicMaterial({ color: 0x000000, alphaMap: blobTex, transparent: true, opacity, depthWrite: false });
+}
 const lambert = hex => new THREE.MeshLambertMaterial({ color: new THREE.Color(hex) });
 
 // Grass all round, a few spruces and birches, flowers.
@@ -144,7 +160,7 @@ function hareRig(col) {
     add(new THREE.CylinderGeometry(0.02, 0.03, 0.26, 6), pink, 0, 0.17, 0.03, ear);
     ear.rotation.z = -s * 0.18; ears.push(ear);
   }
-  const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.32, 20), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.25, depthWrite: false }));
+  const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.38, 20), blob(0.38));
   shadow.rotation.x = -Math.PI / 2;
   g.scale.setScalar(1.3);   // read well on a small phone (a hare is about one square tall)
   V3.scene.add(g, shadow);
@@ -252,13 +268,18 @@ function project3d(x, y, z) {
   const half = (V3.n - 1) / 2, v = V3.v.set(x - half, z, y - half).project(V3.camera);
   return { x: (v.x + 1) / 2 * V3.w, y: (1 - v.y) / 2 * V3.h };
 }
-// A slow phone: fewer pixels, at most twice in the first seconds of play (Hiihto v7's tune()).
+// A slow phone: the glow off first, then fewer pixels, one step per slow 90 frames in the first
+// seconds of play (Hiihto v7's tune()). v3 (#595): the glow costs most of the nicer graphics, so it
+// goes first; slow is below 27 frames a second, as in Hiihto, Yöajo and Frisbeegolf, so a phone held
+// at 30 a second by battery saving keeps it (v2 stepped down below 40).
 function tune(ms) {
   if (!V3 || V3.tuned || ms > 500) return;
   V3.frames++; V3.ms += ms;
   if (V3.frames < 90) return;
   const fps = 1000 / (V3.ms / V3.frames), pr = V3.renderer.getPixelRatio();
   V3.frames = 0; V3.ms = 0;
-  if (fps < 40 && pr > 1) { V3.renderer.setPixelRatio(Math.max(1, pr - 0.5)); V3.w = 0; }
+  if (fps >= 27) V3.tuned = true;
+  else if (V3.gfx && V3.gfx.bloom()) V3.gfx.bloom(false);
+  else if (pr > 1) { V3.renderer.setPixelRatio(Math.max(1, pr - 0.5)); V3.w = 0; }
   else V3.tuned = true;
 }
