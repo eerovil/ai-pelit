@@ -47,10 +47,20 @@
     .panel{flex-direction:row;gap:26px;padding:calc(env(safe-area-inset-top,0px) + 40px) calc(env(safe-area-inset-right,0px) + 20px) calc(env(safe-area-inset-bottom,0px) + 10px) calc(env(safe-area-inset-left,0px) + 20px)}
     .col{display:flex;flex-direction:column;align-items:center;gap:8px;flex:1;max-width:360px}
     .panel h1{font-size:32px}
-    #shopList{display:grid;grid-template-columns:1fr 1fr;max-width:none;gap:6px}
-    #shop .col.list{max-width:none;flex:2.4}
+    #shopList{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);max-width:none;gap:6px}
+    #shop{gap:16px}
+    #shop .col{flex:0 0 170px;min-width:0}
+    #shop .col.list{max-width:none;flex:1 1 auto}
+    .up{padding:6px 7px;gap:6px}
+    .up .ic{font-size:22px;width:26px}
+    .up b{font-size:14px}
+    .up .pips{display:block;margin:0}
+    .up button{min-width:62px}
     .up p{display:none}
-    #hint{bottom:calc(env(safe-area-inset-bottom,0px) + 56px)}
+  }
+  @media (orientation:landscape){
+    #hint{bottom:auto;top:calc(env(safe-area-inset-top,0px) + 62px)}
+    #kicks{left:calc(env(safe-area-inset-left,0px) + 14px);right:auto;bottom:calc(env(safe-area-inset-bottom,0px) + 10px)}
   }
 </style>
 </head>
@@ -175,8 +185,6 @@ function makeChunk(seed, k) {
   for (let i = 0; i < n; i++) {
     let pick = r() * sum, kind = kinds[0][0];
     for (const [nm, w] of kinds) { if ((pick -= w) < 0) { kind = nm; break; } }
-    // Every stretch has at least one helper, so a run never meets only slowers.
-    if (i === n - 1 && !helped && (kind === 'muta' || kind === 'heina' || kind === 'kolikot')) kind = r() < 0.6 ? 'tramp' : 'jousi';
     if (kind !== 'muta' && kind !== 'heina' && kind !== 'kolikot') helped = true;
     const id = k * 10 + i;
     if (kind === 'kolikot') {
@@ -194,6 +202,14 @@ function makeChunk(seed, k) {
     px += 6 + r() * 9;
     if (px > at0 + CHUNK - 2) break;
   }
+  // Every stretch has at least one helper, so a run never meets only slowers: the first slower,
+  // or else the first row of coins, becomes a trampoline or a spring board.
+  if (!helped && out.length) {
+    const kind = r() < 0.6 ? 'tramp' : 'jousi';
+    let at = out.findIndex(t => t.kind === 'muta' || t.kind === 'heina');
+    if (at >= 0) Object.assign(out[at], { kind, w: SIZE[kind] });
+    else { const first = out[0]; out.splice(0, 5, { id: first.id, kind, x: first.x, y: 0, w: SIZE[kind] }); }
+  }
   return out;
 }
 
@@ -210,7 +226,7 @@ function powerAt(t) { const p = (t / POW_PERIOD) % 1; return p < 0.5 ? p * 2 : 2
 
 // Every thing between x0 and x1 metres.
 function thingsIn(x0, x1) {
-  const out = [], k0 = Math.max(0, Math.floor((x0 - FIRST) / CHUNK) - 1), k1 = Math.floor((x1 - FIRST) / CHUNK) + 1;
+  const out = [], k0 = Math.max(0, Math.floor((x0 - FIRST) / CHUNK) - 1), k1 = Math.min(k0 + 12, Math.floor((x1 - FIRST) / CHUNK) + 1);
   for (let k = k0; k <= k1; k++) {
     if (!chunks[k]) chunks[k] = makeChunk(seed, k);
     for (const t of chunks[k]) out.push(t);
@@ -479,8 +495,7 @@ c.addEventListener('pointerdown', e => {
 });
 
 // ---- Drawing ----
-const GROUND_FR = 0.2;
-function groundY() { return Math.round(H - Math.max(70, H * GROUND_FR)); }
+function groundY() { return Math.round(H - Math.max(wide ? 70 : 84, H * (wide ? 0.2 : 0.14))); }
 function baseScale() { return Math.min(W / (wide ? 22 : 14), (groundY() - 60) / 9); }
 function targetScale() {
   const top = B ? B.y + 2.5 : 3;
@@ -505,6 +520,7 @@ function drawScene() {
   sceneDrawn = true;
 }
 function draw() {
+  if (!scale) updateCamera(1);
   if (!sceneDrawn) drawScene();
   x.setTransform(DPR, 0, 0, DPR, 0, 0);
   x.clearRect(0, 0, W, H);
@@ -640,7 +656,8 @@ function drawPowerBar() {
   x.fillText('VOIMA', W / 2, by - 8);
 }
 function drawBall() {
-  const b = B, px = sx(b.x), py = sy(b.y), r = Math.max(7, R * scale);
+  // Drawn a little bigger than it is when the view is far, resting on the same ground point.
+  const b = B, r = Math.max(13, R * scale), px = sx(b.x), py = sy(b.y - R) - r;
   if (holding && holding.kind === 'pallo') {
     const br = Math.max(9, 0.9 * scale);
     x.strokeStyle = 'rgba(60,60,60,.6)'; x.lineWidth = 1; x.beginPath(); x.moveTo(px, py - r); x.lineTo(px, py - r - br * 1.4); x.stroke();

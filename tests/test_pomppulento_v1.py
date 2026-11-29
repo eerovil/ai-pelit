@@ -29,6 +29,8 @@ def open_game(site, context, saves=None, size=None):
             page.evaluate("([k, v]) => localStorage.setItem(k, v)", [KEY + k, v])
     page.goto(site.url + URL)
     page.evaluate("requestAnimationFrame = () => 0")
+    # The high-score list's own window (scores.js) would cover the menu; one test spies on it.
+    page.evaluate("window.sent = []; AiPelitScores.submit = s => { sent.push(s); }; 0")
     page.wait_for_timeout(50)
     page.errors = []
     page.on("pageerror", lambda e: page.errors.append(str(e)))
@@ -114,7 +116,6 @@ def test_it_bounces_forward_and_each_bounce_is_lower_until_it_rolls_to_a_stop(si
 
 def test_a_launch_ends_with_coins_a_record_and_a_score_sent(site, context):
     page = open_game(site, context)
-    page.evaluate("window.sent = []; AiPelitScores.submit = s => sent.push(s)")
     launch(page, 0.55, 0.65)
     page.evaluate(EMPTY)
     # A coin right on the ball's path, a fifth of a second ahead.
@@ -150,7 +151,7 @@ def flying(page, x=60, y=4, vx=12, vy=-6):
 
 def put(page, kind, x, y=0, w=None):
     w = w if w is not None else page.evaluate(f"SIZE['{kind}']")
-    page.evaluate(f"chunks[Math.floor(({x} - FIRST) / CHUNK)].push({{ id: 77000 + Math.floor({x} * 10), kind: '{kind}', x: {x}, y: {y}, w: {w} }})")
+    page.evaluate(f"chunks[Math.max(0, Math.floor(({x} - FIRST) / CHUNK))].push({{ id: 77000 + Math.floor({x} * 10), kind: '{kind}', x: {x}, y: {y}, w: {w} }})")
 
 
 def test_a_tap_in_the_air_kicks_up_and_forward_three_times_and_no_more(site, context):
