@@ -370,9 +370,13 @@ def test_the_computer_rides_for_a_friend_who_drops_off(site, browser):
         host.click("#aipr-start")
         for p in [host, guest]:
             p.wait_for_function("net && game.mode === 'ride'", timeout=10000)
+        # Aino's car is held where it is put until she is gone (#648): on the host's test load a page stalls for up
+        # to 3 s, and a car rolling at under 2 m/s may stop or roll back before the host hears it.
         pickup = guest.evaluate("""() => { const id = game.track.pickups[0].id;
             game.car.s = 120; game.car.v = .8; game.car.energy = .31; game.car.took = new Set([id]);
-            game.car.over = .1; game.car.check = 80; return id; }""")
+            game.car.over = .1; game.car.check = 80;
+            window.__ride = window.rideStep; window.rideStep = (track, car, h) => { car.t += h; return null; };
+            return id; }""")
         host.wait_for_function(
             "([id]) => { const k = net.cars.find(k => k.kind === 'net');"
             " return k.s >= 120 && k.v > 0 && k.v < 2 && k.energy < .9 && k.took.includes(id); }",
@@ -380,6 +384,7 @@ def test_the_computer_rides_for_a_friend_who_drops_off(site, browser):
         )
         host.evaluate("net.phase = 'hold'")
         relay.drop(guest)
+        guest.evaluate("() => { window.rideStep = window.__ride; }")
         host.wait_for_function("AiPelitRooms.paused", timeout=8000)
         # Read the speed the host took last only now: a spot still on its way at the hold may land after it.
         accepted_speed = host.evaluate("net.cars.find(k => k.kind === 'net').v")
@@ -394,10 +399,14 @@ def test_the_computer_rides_for_a_friend_who_drops_off(site, browser):
         host.wait_for_function("start => net.cars.find(k => k.kind === 'cpu').s > start + 1", arg=start, timeout=8000)
         host.evaluate("""() => { const k = net.cars.find(k => k.kind === 'cpu');
             net.phase = 'hold'; k.car.v = .75; copyCarState(k, k.car, k.crash); }""")
+        # The speed Aino's phone takes back, read at the message that gives her car back (it rides on from there).
+        guest.evaluate("""() => { window.__restored = null; const gs = window.guestState;
+            window.guestState = m => { const was = game.car.v; gs(m);
+              if (!window.__restored && AiPelitRooms.connected && game.car.v !== was) window.__restored = {v:game.car.v}; }; }""")
         relay.back(guest)
         host.wait_for_function("net.cars.some(k => k.kind === 'net' && !k.handback)", timeout=8000)
-        guest.wait_for_function("AiPelitRooms.connected && game.mode === 'ride'", timeout=8000)
-        assert guest.evaluate("game.car.v") < 2.5
+        guest.wait_for_function("AiPelitRooms.connected && game.mode === 'ride' && window.__restored !== null", timeout=8000)
+        assert guest.evaluate("window.__restored.v") == pytest.approx(.75, abs=.011)
         guest.wait_for_function("id => game.car.took.has(id) && game.car.energy < .9", arg=pickup)
         host.evaluate("net.phase = 'run'")
         host.evaluate("auto = true; game.car.s = game.track.finish - 20")
@@ -411,6 +420,12 @@ def test_the_computer_rides_for_a_friend_who_drops_off(site, browser):
 
 
 def test_a_derailment_penalty_survives_computer_takeover_and_handback(site, browser):
+    """A friend flies off and drops out mid-crash: the computer takes over the crash with the time it had left, its
+    clock runs on with the car put, and the friend coming back mid-crash gets that crash, not a fresh moving car.
+
+    Every crash clock stands still while the test waits on the room (#648): on the host's test load a page stalls for
+    up to 3 s and a message is up to a second late, and a crash lasts 1.6 s. Aino's clock is held at 0.05 s until she
+    is gone, and the host's race is held ('hold') except while the computer's clock is watched running."""
     relay, host, guests, ctxs = room_of(site, browser, ["Eero", "Aino"])
     guest = guests[0]
     try:
@@ -418,34 +433,55 @@ def test_a_derailment_penalty_survives_computer_takeover_and_handback(site, brow
         for p in [host, guest]:
             p.wait_for_function("net && game.mode === 'ride'", timeout=10000)
         guest.evaluate("""() => {
-            game.car.s = 120; game.car.v = 12; game.car.check = 80;
-            crash('air'); game.crashT = .05;
+            game.car.s = 120; game.car.v = 12; game.car.check = 80; crash('air');
+            Object.defineProperty(game, 'crashT', { get: () => .05, set() {}, configurable: true });
         }""")
         host.wait_for_function("""() => { const k = net.cars.find(k => k.kind === 'net');
-            return k.crash && k.crash[0] > 1.3 && k.check === 80; }""", timeout=8000)
+            return k.crash && k.crash[0] > 1.5 && k.check === 80; }""", timeout=8000)
+        host.evaluate("net.phase = 'hold'")
         relay.drop(guest)
+        # Away, Aino's own crash ends (her phone carries on alone), so only the host's copy can put her back in one.
+        guest.evaluate("delete game.crashT; game.crashT = 0; respawn(game.track, game.car); game.mode = 'ride'")
         host.wait_for_function("AiPelitRooms.paused", timeout=8000)
         host.click("#aipr-goOn")
-        host.wait_for_function("net.cars.some(k => k.kind === 'cpu' && k.crash && k.crash[0] > .8)", timeout=5000)
+        host.wait_for_function("net.cars.some(k => k.kind === 'cpu')", timeout=5000)
         held = host.evaluate("""() => { const k = net.cars.find(k => k.kind === 'cpu');
-            return {s:k.car.s, left:k.crash[0]}; }""")
-        host.wait_for_function("left => net.cars.find(k => k.kind === 'cpu').crash[0] < left - .2",
-                               arg=held["left"], timeout=5000)
-        assert host.evaluate("s => Math.abs(net.cars.find(k => k.kind === 'cpu').car.s - s)", held["s"]) < 0.1
+            return {s:k.car.s, left:k.crash && k.crash[0]}; }""")
+        assert held["left"] == pytest.approx(1.55, abs=.011)
+        # The race runs until the computer's crash clock has run 0.1 s, and is held again in the same frame. A frame
+        # is at most a second of the race (frame() in ride.js), so at least 0.45 s are left.
+        host.evaluate("net.phase = 'run'")
+        host.wait_for_function("""left => { const k = net.cars.find(k => k.kind === 'cpu');
+            if (k.crash && k.crash[0] > left - .1) return false;
+            net.phase = 'hold'; return true; }""", arg=held["left"], timeout=5000)
+        cpu = host.evaluate("""() => { const k = net.cars.find(k => k.kind === 'cpu');
+            return {s:k.car.s, left:k.crash && k.crash[0]}; }""")
+        assert cpu["left"] is not None and 0.4 < cpu["left"] < held["left"] - .09, (held, cpu)
+        assert abs(cpu["s"] - held["s"]) < 0.1
 
-        # Returning during the penalty gets the accepted crash, not a fresh moving car.
+        # Returning during the penalty gets the accepted crash, not a fresh moving car. Taken on Aino's phone at the
+        # message that gives it back, and at the end of that crash, whenever the test reads it.
+        guest.evaluate("""() => { window.__restored = null; window.__over = null;
+            const gs = window.guestState, rs = window.respawn;
+            window.guestState = m => { gs(m); if (!window.__restored && game.mode === 'crash')
+              window.__restored = {left:CRASH_WAIT - game.crashT, s:game.car.s, t:game.car.t,
+                check:game.car.check, from:game.crashFrom.s}; };
+            window.respawn = (track, car) => { if (car === game.car && window.__restored && !window.__over)
+              window.__over = {crashT:game.crashT, s:car.s, t:car.t}; return rs(track, car); }; }""")
         relay.back(guest)
         host.wait_for_function("net.cars.some(k => k.kind === 'net' && !k.handback)", timeout=8000)
-        guest.wait_for_function("AiPelitRooms.connected && game.mode === 'crash'", timeout=8000)
-        restored = guest.evaluate("""() => ({left:CRASH_WAIT - game.crashT, s:game.car.s,
-            check:game.car.check, from:game.crashFrom.s})""")
-        assert restored["left"] > 0.35
+        guest.wait_for_function("AiPelitRooms.connected && window.__restored !== null", timeout=8000)
+        restored = guest.evaluate("window.__restored")
+        assert restored["left"] == pytest.approx(cpu["left"], abs=.02)
         assert restored["check"] == pytest.approx(80, abs=.01)
         assert restored["from"] == pytest.approx(120, abs=.05)
-        guest.wait_for_timeout(250)
-        assert guest.evaluate("game.mode") == "crash"
-        assert guest.evaluate("game.car.s") == pytest.approx(restored["s"], abs=.05)
-        guest.wait_for_function("game.mode === 'ride'", timeout=5000)
+        # The crash runs its whole time left, on the race's clock, with the car where it was put; then the car is
+        # put back before the place it flew off.
+        guest.wait_for_function("window.__over !== null && game.mode === 'ride'", timeout=8000)
+        over = guest.evaluate("window.__over")
+        assert over["crashT"] > guest.evaluate("CRASH_WAIT"), over
+        assert over["t"] - restored["t"] == pytest.approx(restored["left"], abs=.06), (restored, over)
+        assert over["s"] == pytest.approx(restored["s"], abs=.05)
         assert guest.evaluate("game.car.s") < 90
         assert guest.errors == [] and host.errors == []
     finally:
