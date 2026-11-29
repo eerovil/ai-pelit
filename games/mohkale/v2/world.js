@@ -381,13 +381,15 @@ function turnFrame(d, dt) {
 
 // Which way the miner looks, and so digs: G.look, an angle in 15 degree steps so a straight tunnel
 // stays straight. Sliding the dig thumb turns it; a still thumb keeps it, also between presses and
-// days. Walking never changes it. (ux, uy) is its unit vector.
+// days. Walking alone never changes it, but walking into a wall with a still dig thumb turns it to
+// the wall (the owner's ask, v2): the pick digs the way the miner wants to go. (ux, uy) is its unit vector.
 const AIM_STEP = Math.PI / 12;
 // G.look is in the miner's frame (0 = the screen's right, 90 degrees = toward the centre), so a
 // look the player set stays the same while walking round the rock. digDir() gives it in the world
 // too (w, wx, wy).
 function digDir(d) {
   if (Math.hypot(ctl.ax, ctl.ay) >= 0.4) G.look = Math.round(Math.atan2(ctl.ay, ctl.ax) / AIM_STEP) * AIM_STEP;
+  else if (d && d.wall) G.look = d.wall > 0 ? 0 : Math.PI;
   const a = G.look, r = v => Math.abs(v) < 1e-9 ? 0 : v;
   const w = (d ? d.up : -Math.PI / 2) + Math.PI / 2 + a;
   return { a, ux: r(Math.cos(a)), uy: r(Math.sin(a)), w, wx: r(Math.cos(w)), wy: r(Math.sin(w)) };
@@ -553,6 +555,8 @@ function moveMiner(d, dt) {
   vu = Math.max(-15, Math.min(7.5 * jetMult(), vu));
   d.vx = R[0] * vr + U[0] * vu; d.vy = R[1] * vr + U[1] * vu;
   const nx = d.x + d.vx * dt, ny = d.y + d.vy * dt;
+  // d.wall: the walk stick pushes along the frame (-1 left, 1 right) and rock stops that step.
+  d.wall = 0;
   if (!hits(nx, ny, U)) { d.x = nx; d.y = ny; }
   else {
     let moved = false;
@@ -569,6 +573,14 @@ function moveMiner(d, dt) {
       else { vr = 0; vu = 0; }
       d.vx = R[0] * vr + U[0] * vu; d.vy = R[1] * vr + U[1] * vu;
     }
+  }
+  // A wall: the walk stick pushes along the frame and a voxel's step that way is rock even
+  // climbed by a whole unit (more than the walk's own step up a ledge).
+  if (Math.abs(sx) >= 0.4) {
+    const k = Math.sign(sx), wx = d.x + R[0] * k / RES, wy = d.y + R[1] * k / RES;
+    let open = false;
+    for (let j = 0; j <= RES && !open; j++) open = !hits(wx + U[0] * j / RES, wy + U[1] * j / RES, U);
+    if (!open) d.wall = k;
   }
   // Standing: rock right under the feet, toward the centre.
   d.ground = hits(d.x - U[0] * 0.06, d.y - U[1] * 0.06, U);

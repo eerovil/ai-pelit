@@ -264,6 +264,51 @@ def test_a_still_thumb_digs_the_way_the_miner_looks(site, context):
     assert page.errors == []
 
 
+# The same ground with the wall on the left instead, as far from the miner.
+LEFT_WALL = OFF_PAD.replace(" || xx >= vx + 3", " || xx < vx - 3")
+
+
+def test_walking_into_a_wall_with_a_still_dig_thumb_digs_into_the_wall(site, context):
+    """The owner (v2): walking into a wall and pressing ⛏ digs the way the wall stops the miner
+    ("automaattisesti kaivaa siihen suuntaan, missä se seinä on"). Walking in the open, or a thumb
+    slid on ⛏, keeps the look as before."""
+    page = open_game(site, context)
+    new_game(page)
+    frozen(page)
+    run = """([ground, sx, ax, ay, walk, steps]) => {
+      eval(ground)();
+      G.dive.up = -Math.PI / 2;  // each case starts upright, whatever the last one turned
+      const d = G.dive, x0 = d.x, y0 = d.y, cut = [], keep = removeCell;
+      G.look = Math.PI / 2;
+      // Walk first (⛏ up), then press ⛏ and keep walking.
+      Object.assign(ctl, { sx, sy: 0, dig: false, ax: 0, ay: 0 });
+      for (let i = 0; i < walk && !(sx && walk > 20 && d.wall); i++) { d.air = 30; step(STEP); }
+      Object.assign(ctl, { dig: true, ax, ay });
+      window.removeCell = (x, y, why) => { if (why === 'dig') cut.push([(x + 0.5) / RES - d.x, (y + 0.5) / RES - d.y]); return keep(x, y, why); };
+      for (let i = 0; i < steps && cut.length < 8; i++) { d.air = 30; step(STEP); }
+      window.removeCell = keep;
+      Object.assign(ctl, { sx: 0, dig: false, ax: 0, ay: 0 });
+      return { look: Math.round(G.look * 180 / Math.PI), n: cut.length, wall: d.wall,
+        right: cut.filter(([dx, dy]) => dx > 0.2).length, left: cut.filter(([dx, dy]) => dx < -0.2).length,
+        down: cut.filter(([dx, dy]) => dy > -0.1 && Math.abs(dx) < 1).length, walked: d.x - x0 }; }"""
+    # Walking right into the wall, a still thumb on ⛏: the look turns right and it digs the wall.
+    st = page.evaluate(run, [OFF_PAD, 1, 0, 0, 40, 600])
+    assert st["look"] == 0 and st["n"] >= 8 and st["right"] == st["n"], st
+    # The same to the left.
+    st = page.evaluate(run, [LEFT_WALL, -1, 0, 0, 40, 600])
+    assert st["look"] == 180 and st["n"] >= 8 and st["left"] == st["n"], st
+    # Walking on open ground (a quarter second, inside the cleared patch): the look stays down.
+    st = page.evaluate(run, [FLAT, 1, 0, 0, 15, 15])
+    assert st["look"] == 90 and st["wall"] == 0 and st["walked"] > 0.5, st
+    # A thumb slid down on ⛏ wins over the wall: it digs down.
+    st = page.evaluate(run, [OFF_PAD, 1, 0, 1, 40, 600])
+    assert st["look"] == 90 and st["n"] >= 8 and st["down"] == st["n"], st
+    # Standing at the wall, not walking: a still thumb keeps the look it had.
+    st = page.evaluate(run, [OFF_PAD, 0, 0, 0, 0, 120])
+    assert st["look"] == 90, st
+    assert page.errors == []
+
+
 def test_the_dig_stick_sits_up_and_in_so_a_thumb_can_aim_down(site, context):
     """The owner (v2): ⛏ was too low and too far right to slide the thumb down on it ("se on tosi
     hankala nyt saada osoittaa alaspäin"); it sits higher and nearer the middle, upright and sideways,
