@@ -425,7 +425,8 @@ def test_a_fast_friend_glides_over_a_long_gap_and_is_not_drawn_at_once(site, bro
 # fixed timers then fired the pause and its end with no frame between them, so nothing was drawn paused (#647).
 # The end also waits for 0.4 s of frames drawn since the pause with no gap over 0.1 s, the last one under 0.1 s
 # ago: a page held 0.64 s just before the end drew the sled on a guess meanwhile, and its last frames were still
-# easing that away, at 58 m/s (#647). A page that draws no such 0.4 s within 5 s is a run that measured nothing.
+# easing that away, at 58 m/s (#647). A page that draws no 4 frames in its pause, or no such 0.4 s after it, within
+# 5 s is a run that measured nothing: it ends there, unpaused, and the test skips.
 STALL = """([id, V]) => new Promise(done => {
   window.__pz = false;
   Object.defineProperty(AiPelitRooms, 'paused', { get: () => window.__pz, configurable: true });
@@ -446,7 +447,7 @@ STALL = """([id, V]) => new Promise(done => {
   const step = setInterval(() => { const now = performance.now(), long = now - since;
     if (phase === 'pause' && long >= 500 && frames >= 4) { window.__pz = false; go('after'); }
     else if (phase === 'after' && long >= 500 && frames >= 6 && now - prev < 100 && now - calm >= 400) end();
-    else if (phase === 'after' && long > 5000) { window.__calm = false; end(); } }, 1000 / 30); })"""
+    else if ((phase === 'pause' || phase === 'after') && long > 5000) { window.__pz = false; window.__calm = false; end(); } }, 1000 / 30); })"""
 
 
 @pytest.mark.parametrize("ms", [False, True], ids=["chromium-clock", "whole-ms-clock"])
@@ -467,7 +468,7 @@ def test_spots_landing_in_a_pause_after_a_stall_are_eased_in_after_it(site, brow
     guest.evaluate(STALL, [hid, V])
     st = guest.evaluate("window.__st")
     if not guest.evaluate("window.__calm"):
-        pytest.skip("the guest drew no 0.4 s of steady frames within 5 s after the pause")
+        pytest.skip("the guest drew too few frames to end its pause, or no 0.4 s of steady ones after it, within 5 s")
     first = next(k for k, e in enumerate(st) if e[2])
     held = [st[first - 1][1]] + [s for _, s, p, *_ in st[first:] if p]
     assert len(held) > 3, len(held)
