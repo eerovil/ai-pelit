@@ -148,9 +148,9 @@ function drawMiner(d, now) {
   cx.beginPath(); cx.ellipse(u * 0.08, -u * 0.7, u * 0.14, u * 0.11, 0, 0, 7); cx.fill();
   cx.fillStyle = 'rgba(160,220,255,.7)'; cx.fillRect(u * 0.06, -u * 0.76, u * 0.06, u * 0.04);
   // The tool, swinging while digging, pointed the dig way.
-  const dir = d.dig ? d.dig.dir : null;
+  const a = d.dig && typeof d.dig.a === 'number' ? d.dig.a : null;
   let ang = 0.5;
-  if (dir === 'down') ang = 1.4; else if (dir === 'up') ang = -1.3; else if (dir) ang = 0;
+  if (a !== null) ang = Math.atan2(Math.sin(a), Math.cos(a) * d.face);
   if (d.dig && d.dig.x !== null) ang += Math.sin(now * 26) * 0.35;
   cx.save();
   cx.translate(u * 0.12, -u * 0.42);
@@ -173,11 +173,10 @@ function drawMiner(d, now) {
 function drawDig(d) {
   const g = d.dig;
   if (!g || g.x === null) return;
-  const x = sxOf(g.x / RES), y = syOf(g.y / RES), w = (g.x1 - g.x + 1) / RES * S, h = (g.y1 - g.y + 1) / RES * S;
-  cx.fillStyle = 'rgba(255,230,180,' + (0.15 + 0.5 * g.p).toFixed(2) + ')';
-  cx.fillRect(x, y, w, h);
-  cx.strokeStyle = 'rgba(255,255,255,.7)'; cx.lineWidth = 1;
-  cx.strokeRect(x - 0.5, y - 0.5, w + 1, h + 1);
+  cx.fillStyle = 'rgba(255,230,180,' + (0.25 + 0.6 * g.p).toFixed(2) + ')';
+  const v = S / RES;
+  if (g.cells) for (let i = 0; i < g.cells.length; i += 2) cx.fillRect(sxOf(g.cells[i] / RES), syOf(g.cells[i + 1] / RES), v + 0.5, v + 0.5);
+  else cx.fillRect(sxOf(g.x / RES), syOf(g.y / RES), (g.x1 - g.x + 1) * v, (g.y1 - g.y + 1) * v);
 }
 
 function drawDebris() {

@@ -128,7 +128,7 @@ function newRun(seed) {
   G = { v: 1, seed, day: 1, phase: 'shop', massStart: countMass(), mass: 0, money: 0, earned: 0,
     up: { tool: 0, air: 0, bag: 0, jet: 0, ref: 0, guns: 0 }, dive: null, report: null, result: null };
   // The first landing's pad is cut before the rock is weighed: the player did not dig it.
-  landingSpot();
+  landingSpot(true);
   events.length = 0;
   G.mass = G.massStart = countMass();
   debris = []; sparks = []; shells = [];
@@ -150,20 +150,25 @@ function buy(id) {
   return true;
 }
 
-// The column the lander comes down on: the top of the rock nearest above its centre.
-function landingSpot() {
+// Where the lander comes down: the highest point of the rock under its whole width, so it never
+// lands in a shaft dug on an earlier day. On a new rock (flatten) its thrusters first blow the pad
+// flat at the centre column's height, before the rock is weighed, so the miner stands on rock
+// inside it; later landings cut nothing, so they never count as the player's work.
+function landingSpot(flatten) {
   for (let off = 0; off < GW / 2; off++) {
     for (const x of [ROCK_CX + off, ROCK_CX - 1 - off]) {
       const vx = x * RES + RES / 2;
-      for (let y = 0; y < NY; y++) {
-        if (solid(vx, y)) {
-          // The lander's thrusters blow its pad clear: nothing is left above the miner's column
-          // within the lander's width, so the miner stands on the rock inside it.
-          const xa = Math.floor((x + 0.5 - LANDER_W / 2) * RES), xb = Math.ceil((x + 0.5 + LANDER_W / 2) * RES);
-          for (let xx = xa; xx < xb; xx++) for (let yy = Math.max(0, y - 4 * RES); yy < y; yy++) removeCell(xx, yy, 'pad');
-          return { x: x + 0.5, y: y / RES };
-        }
+      let y = 0;
+      while (y < NY && !solid(vx, y)) y++;
+      if (y >= NY) continue;
+      const xa = Math.floor((x + 0.5 - LANDER_W / 2) * RES), xb = Math.ceil((x + 0.5 + LANDER_W / 2) * RES);
+      if (flatten) {
+        for (let xx = xa; xx < xb; xx++) for (let yy = Math.max(0, y - 4 * RES); yy < y; yy++) removeCell(xx, yy, 'pad');
+        return { x: x + 0.5, y: y / RES };
       }
+      let top = y;
+      for (let xx = xa; xx < xb; xx++) for (let yy = 0; yy < top; yy++) if (solid(xx, yy)) { top = yy; break; }
+      return { x: x + 0.5, y: top / RES };
     }
   }
   return { x: ROCK_CX, y: ROCK_CY };
@@ -267,34 +272,47 @@ function hits(px, py) {
   return false;
 }
 
-// Which way the miner digs: the way the stick points, down when it is still.
+// Which way the miner digs: any way the stick points, in steps of 15 degrees so a straight
+// tunnel stays straight; down when the stick is still. a is the angle, (ux, uy) its unit vector.
+const AIM_STEP = Math.PI / 12;
 function digDir() {
-  const ax = Math.abs(ctl.sx), ay = Math.abs(ctl.sy);
-  if (ax < 0.4 && ay < 0.4) return 'down';
-  if (ax >= ay) return ctl.sx > 0 ? 'right' : 'left';
-  return ctl.sy > 0 ? 'down' : 'up';
+  if (Math.hypot(ctl.sx, ctl.sy) < 0.4) return { a: Math.PI / 2, ux: 0, uy: 1 };
+  const a = Math.round(Math.atan2(ctl.sy, ctl.sx) / AIM_STEP) * AIM_STEP;
+  const r = v => Math.abs(v) < 1e-9 ? 0 : v;
+  return { a, ux: r(Math.cos(a)), uy: r(Math.sin(a)) };
 }
-// The strip the tool cuts next: one voxel thick, as wide as a tunnel (one unit; two with the
-// plasma cutter), right in front of the miner the way it digs. null when nothing is in reach.
-const REACH = 3; // voxels past the miner's edge
+// The strip the tool cuts next: one voxel thick across the dig way, as wide as a tunnel the miner
+// fits through at that angle (one unit straight; twice that with the plasma cutter), right in front
+// of the miner. Strip k holds the voxels whose centres lie k/RES to (k+1)/RES past the miner's
+// edge. null when nothing is in reach.
+const REACH = 3; // strips past the miner's edge
 function digStrip(d, dir) {
-  const wide = G.up.tool >= 4 ? 2 : 1, out = [];
-  if (dir === 'down' || dir === 'up') {
-    const xa = Math.round((d.x - wide / 2) * RES), xb = xa + wide * RES - 1;
-    const y0 = dir === 'down' ? Math.floor(d.y * RES + 1e-6) : Math.floor((d.y - MH) * RES - 1e-6);
-    for (let k = 0; k < REACH; k++) {
-      const y = dir === 'down' ? y0 + k : y0 - k;
-      for (let x = xa; x <= xb; x++) if (solid(x, y)) out.push(x, y);
-      if (out.length) return { cells: out, x0: xa, y0: y, x1: xb, y1: y, wide };
-    }
-    return null;
+  const { ux, uy } = dir, px = -uy, py = ux;
+  const w = (G.up.tool >= 4 ? 2 : 1) * Math.max(1, MW * Math.abs(uy) + MH * Math.abs(ux) + 0.1);
+  // The tunnel's middle line: one unit above the feet, a wider cut grows upwards.
+  const ox = d.x, oy = d.y - 0.5, sh = -(w - 1) / 2 * py;
+  const edge = MW / 2 * Math.abs(ux) + (uy > 0 ? 0.5 : MH - 0.5) * Math.abs(uy);
+  const far = edge + REACH / RES + w;
+  const xa = Math.floor((ox - far) * RES), xb = Math.ceil((ox + far) * RES);
+  const ya = Math.floor((oy - far) * RES), yb = Math.ceil((oy + far) * RES);
+  const strips = [];
+  for (let y = ya; y <= yb; y++) for (let x = xa; x <= xb; x++) {
+    if (!solid(x, y)) continue;
+    const cx = (x + 0.5) / RES - ox, cy = (y + 0.5) / RES - oy;
+    const t = cx * ux + cy * uy, p = cx * px + cy * py - sh;
+    if (p < -w / 2 || p >= w / 2) continue;
+    const k = Math.floor((t - edge) * RES);
+    if (k < 0 || k >= REACH) continue;
+    (strips[k] = strips[k] || []).push(x, y);
   }
-  const ya = Math.round((d.y - wide) * RES), yb = Math.ceil(d.y * RES - 1e-6) - 1;
-  const x0 = dir === 'right' ? Math.floor((d.x + MW / 2) * RES + 1e-6) : Math.floor((d.x - MW / 2) * RES - 1e-6);
   for (let k = 0; k < REACH; k++) {
-    const x = dir === 'right' ? x0 + k : x0 - k;
-    for (let y = ya; y <= yb; y++) if (solid(x, y)) out.push(x, y);
-    if (out.length) return { cells: out, x0: x, y0: ya, x1: x, y1: yb, wide };
+    const out = strips[k];
+    if (!out) continue;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (let i = 0; i < out.length; i += 2) {
+      x0 = Math.min(x0, out[i]); x1 = Math.max(x1, out[i]); y0 = Math.min(y0, out[i + 1]); y1 = Math.max(y1, out[i + 1]);
+    }
+    return { cells: out, x0, y0, x1, y1, wide: w };
   }
   return null;
 }
@@ -304,11 +322,12 @@ function digStrip(d, dir) {
 function dig(d, dt) {
   if (!ctl.dig || d.stun > 0) { d.dig = null; return; }
   const dir = digDir();
-  if (dir === 'left') d.face = -1; else if (dir === 'right') d.face = 1;
+  if (Math.abs(dir.ux) > 0.3) d.face = dir.ux > 0 ? 1 : -1;
   const st = digStrip(d, dir);
-  if (!st) { d.dig = { dir, x: null, y: null, p: 0 }; return; }
-  if (!d.dig || d.dig.x !== st.x0 || d.dig.y !== st.y0 || d.dig.dir !== dir) d.dig = { dir, x: st.x0, y: st.y0, p: 0 };
-  Object.assign(d.dig, { x1: st.x1, y1: st.y1 });
+  if (!st) { d.dig = { a: dir.a, x: null, y: null, p: 0 }; return; }
+  // A thumb that wobbles keeps the progress as long as the new strip overlaps the old one.
+  const g = d.dig, same = g && g.x !== null && st.x0 <= g.x1 && st.x1 >= g.x && st.y0 <= g.y1 && st.y1 >= g.y;
+  d.dig = { a: dir.a, x: st.x0, y: st.y0, x1: st.x1, y1: st.y1, cells: st.cells, p: same ? g.p : 0 };
   let hard = 0;
   for (let i = 0; i < st.cells.length; i += 2) hard += BLOCKS[cell(st.cells[i], st.cells[i + 1])].hard;
   d.dig.p += dt * toolPower() * VOX * st.wide / hard;

@@ -172,6 +172,70 @@ def test_the_stick_walks_and_pushed_up_it_flies(site, context):
     assert page.errors == []
 
 
+def test_the_pick_digs_any_way_the_stick_points(site, context):
+    """The owner asked to aim the pick in any direction: a slanted stick digs a slanted strip."""
+    page = open_game(site, context)
+    new_game(page)
+    frozen(page)
+    res = page.evaluate("""() => {
+      const d = G.dive, out = {};
+      // Straight ways stay straight; a slant between them is kept, in 15 degree steps.
+      const aim = (sx, sy) => { ctl.sx = sx; ctl.sy = sy; const r = digDir(); return Math.round(r.a * 180 / Math.PI); };
+      out.angles = [aim(0, 0), aim(1, 0), aim(0, -1), aim(0.7, 0.7), aim(-0.7, 0.7), aim(0.98, 0.1)];
+      // Down and to the right at 45 degrees: every voxel cut lies on that side, below the feet.
+      ctl.sx = 0.7; ctl.sy = 0.7; ctl.dig = true;
+      const x0 = d.x, y0 = d.y, cut = [];
+      const keep = removeCell;
+      window.removeCell = (x, y, why) => { if (why === 'dig') cut.push([(x + 0.5) / RES - x0, (y + 0.5) / RES - y0]); return keep(x, y, why); };
+      for (let i = 0; i < 2400 && cut.length < 40; i++) { d.air = 30; step(STEP); }
+      window.removeCell = keep;
+      out.n = cut.length;
+      out.side = cut.every(([dx, dy]) => dx > -0.2 && dy > -0.2);
+      out.slant = cut.filter(([dx, dy]) => dx > 0.4 && dy > 0.4).length;
+      out.face = d.face;
+      return out;
+    }""")
+    assert res["angles"] == [90, 0, -90, 45, 135, 0]
+    assert res["n"] >= 40 and res["side"] and res["slant"] >= 20 and res["face"] == 1
+    assert page.errors == []
+
+
+def test_a_wobbling_thumb_keeps_the_dig_going(site, context):
+    page = open_game(site, context)
+    new_game(page)
+    frozen(page)
+    res = page.evaluate("""() => {
+      // A slow tool and a miner held in place, so one strip takes many steps.
+      const d = G.dive, x = d.x, y = d.y; window.toolPower = () => 0.05;
+      const hold = () => { d.x = x; d.y = y; d.vx = d.vy = 0; d.air = 30; };
+      ctl.dig = true; ctl.sx = 0.7; ctl.sy = 0.7;
+      for (let i = 0; i < 10; i++) { step(STEP); hold(); }
+      const p0 = d.dig.p;
+      // The thumb slips one step of aim: the strip still overlaps, so the progress is kept.
+      ctl.sx = 0.55; ctl.sy = 0.83; step(STEP);
+      return { p0, p1: d.dig.p, a: Math.round(d.dig.a * 180 / Math.PI) };
+    }""")
+    assert res["a"] == 60 and res["p1"] > res["p0"] > 0
+
+
+def test_a_later_day_lands_on_top_not_in_yesterdays_shaft(site, context):
+    page = open_game(site, context)
+    new_game(page)
+    frozen(page)
+    res = page.evaluate("""() => {
+      const d = G.dive, top = d.ly;
+      // Yesterday's shaft straight down from the lander, ten units deep.
+      const xa = Math.round((d.x - 0.5) * RES);
+      for (let y = Math.round(top * RES); y < Math.round((top + 10) * RES); y++) for (let x = xa; x < xa + RES; x++) removeCell(x, y, 'dig');
+      const mass = G.mass;
+      endDay('home'); startDay();
+      return { top, ly: G.dive.ly, y: G.dive.y, mass, after: G.mass };
+    }""")
+    assert abs(res["ly"] - res["top"]) <= 0.5 and abs(res["y"] - res["top"]) <= 0.5
+    # Landing cuts nothing on a later day: the rock's weight is the player's work alone.
+    assert res["after"] == res["mass"]
+
+
 def test_the_rock_is_made_of_small_voxels(site, context):
     page = open_game(site, context)
     new_game(page)
