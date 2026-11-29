@@ -22,6 +22,8 @@ window.L3D = { failed: false, ready: false, draw() {}, resize() {}, project() { 
     // v7 (#597): the 3D games' shared nicer graphics (lib/grafiikka-1): tone mapping, a gradient
     // sky with clouds from the fog colour up, rim light, colour grade, a faint ground texture and
     // glow round the red roof lights. The game has no shadow maps, so its blob shadows got soft edges.
+    // v9 (#628): lib/grafiikka-2, the same look; it measures its own frames and steps itself down
+    // on a slow phone (glow first, then clouds and ground texture, then nothing added).
     const gfx = window.AiPelitGrafiikka ? AiPelitGrafiikka.setup(T, rd, scene, { zenith: '#5e9ad8' }) : null;
     L3D.gfx = gfx;
 
@@ -523,6 +525,8 @@ window.L3D = { failed: false, ready: false, draw() {}, resize() {}, project() { 
       L3D.ready = true;
       // A slow phone: first no glow (v7), then fewer pixels (#103's lesson). v7: the first
       // 2.5 s of play builds the glow's shaders, so it is not counted (as Hiihto v15 does).
+      // v9 (#628): gfx.bloom() tells whether the glow is on after the library's own steps, so
+      // once the library has turned it off this goes straight to fewer pixels; both only lower.
       if (tuneT < 6 && s.playing) {
         tuneT += dt; tuneN++; tuneSum += dt;
         if (tuneT > 2.5 && tuneN > 20 && (!tuneWarm || tuneSum / tuneN > 1 / 40)) {
