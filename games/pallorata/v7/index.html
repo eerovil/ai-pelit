@@ -67,7 +67,10 @@
      clouds, rim light, the colour grade, the track's texture, glow and softer shadows); a slow phone
      gives up the glow first. No darkened corners, as Eero chose. -->
 <script src="../../../lib/aanet-5/aanet.js"></script>
-<script src="../../../lib/grafiikka-1/grafiikka.js"></script>
+<!-- v7 (#626): lib/grafiikka-2, the same look at a price a mid-range phone can pay: on a slow phone the
+     library steps itself down (glow, then clouds, texture and soft shadows, then all it adds) within
+     two to four seconds, and only after that does the game lower its own sharpness and shadows. -->
+<script src="../../../lib/grafiikka-2/grafiikka.js"></script>
 <script type="module">
 import * as THREE from '../../../lib/three-r187/three.module.js';
 
@@ -586,17 +589,21 @@ if (renderer) {
   // v6 (#593): a slow phone gives up the glow first, then sharpness, then the shadows. Measured over
   // stretches of 2.5 s of play, after one stretch that builds the shaders. A long stall counts as
   // half a second (a stalled phone is slow); a gap over 2 s is the page out of sight and is skipped.
-  const perf = { tuned: false, warm: false, tt: 0, tn: 0 };
+  // v7 (#626): lib/grafiikka-2 has quality steps of its own (the glow is its first), so the game no
+  // longer turns the glow off. A stretch in which the library changed its step only warms up: the
+  // materials compile again, a stall that is not the phone's pace, and the step just taken has not been
+  // measured yet. So the game lowers sharpness, then the shadows, only below a step the library holds.
+  const perf = { tuned: false, warm: false, tt: 0, tn: 0, tier: -1 };
   function tune(ms) {
     if (perf.tuned || round.phase !== 'run' || !(ms > 0) || ms > 2000) return;
     perf.tt += Math.min(ms, 500); perf.tn++;
     if (perf.tt < 2500) return;
-    const fps = 1000 * perf.tn / perf.tt, pr = renderer.getPixelRatio();
+    const fps = 1000 * perf.tn / perf.tt, pr = renderer.getPixelRatio(), tier = gfx ? gfx.tier() : 0;
     perf.tt = perf.tn = 0;
-    if (!perf.warm) { perf.warm = true; return; }
+    const held = tier === perf.tier;
+    perf.tier = tier;
+    if (!perf.warm || !held) { perf.warm = true; return; }
     if (fps >= 27) perf.tuned = true;
-    // Without the glow every material is built again for the screen, so the next stretch is a warm-up.
-    else if (gfx && gfx.bloom()) { gfx.bloom(false); perf.warm = false; }
     else if (pr > 1.01) { renderer.setPixelRatio(Math.max(1, pr - 0.5)); resize(); }
     else {
       if (fps < 22) {
