@@ -186,7 +186,10 @@ def test_a_kick_is_saved_at_once_so_a_reload_never_gives_it_back(site, context):
     flying(page, vy=-3)
     page.evaluate("saveFlight()")
     tap_screen(page)
-    assert page.evaluate(f"JSON.parse(localStorage.getItem('{KEY}lento2')).kicks") == 2
+    saved = page.evaluate(f"JSON.parse(localStorage.getItem('{KEY}lento2'))")
+    assert saved["kicks"] == 2
+    # The saved ball already has the kick's lift and push.
+    assert saved["b"]["vy"] > 8 and saved["b"]["vx"] > 12
 
 
 def test_the_kicks_upgrade_gives_one_more_kick(site, context):
@@ -597,6 +600,17 @@ def test_v1_saves_carry_over(site, context):
     assert page.evaluate("[coins, best, total, launches, lv.ruuti, lv.kumi, lv.magneetti, hahmo, phase]") == [321, 456, 999, 12, 3, 1, 0, "hamsteri", "menu"]
     # v1's own unfinished flight is left as it was, for a phone still holding v1.
     assert page.evaluate(f"localStorage.getItem('{KEY}lento1')") is not None
+
+
+def test_back_from_the_shop_shows_a_plain_menu_not_the_last_result_again(site, context):
+    page = open_game(site, context, saves={"kolikot": "500"})
+    page.evaluate("endInfo = { d: 321, earned: 400, record: true, picked: 3, goals: ['m50'] }; setPhase('menu')")
+    assert page.inner_text("#record") == "Uusi ennätys!"
+    page.click("#toShop")
+    page.click("#shopBack")
+    assert page.evaluate("[phase, endInfo]") == ["menu", None]
+    assert page.inner_text("#record") == "" and page.inner_text("#result") == ""
+    assert page.errors == []
 
 
 def test_the_v2_menus_fit_with_goals_and_both_shop_tabs(site, context):

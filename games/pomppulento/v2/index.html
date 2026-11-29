@@ -283,6 +283,7 @@ let clock = 0, flyT = 0, aimT = 0, powT = 0, angle = 45, power = 0;
 let B = null;          // the ball: x, y, vx, vy, rolling, spin
 let seed = 1, runLuck = 0, chunks = {}, used = {}, kicks = 0, picked = 0, holding = null, doneT = 0;
 let camX = -3, scale = 0, lastSaveT = 0, endInfo = null;
+let wind = null, windT = 0;   // the fans' wind loop, made on the first fan
 let runSt = null;      // this launch's counts for the goals: bounces, tramps, birds, cannons, fans, kicksUsed, area
 let curArea = 0, areaT = 0;
 function freshStats() { return { bounces: 0, tramps: 0, birds: 0, cannons: 0, fans: [], kicksUsed: 0, area: 0 }; }
@@ -322,6 +323,7 @@ function startLaunch() {
 }
 function setPhase(p) {
   phase = p;
+  if (p !== 'fly' && wind) { windT = 0; wind.set({ vol: 0 }); }
   const playing = p === 'aim' || p === 'power' || p === 'fly' || p === 'done';
   document.getElementById('menu').classList.toggle('hidden', p !== 'menu');
   document.getElementById('shop').classList.toggle('hidden', p !== 'shop');
@@ -358,11 +360,11 @@ function kick() {
   kicks--;
   if (runSt) runSt.kicksUsed++;
   holding = null;
-  saveFlight();   // a reload right after a kick must not give the kick back
   B.rolling = false;
   B.vy = Math.max(B.vy, 0) + 11;
   B.vx = Math.max(B.vx, 0) + 5;
   if (B.y < R) B.y = R;
+  saveFlight();   // a reload right after a kick keeps the kick and its push, never gives it back
   puff(B.x - 0.3, B.y - 0.3, 6, '#ffe8c2');
   sound('kick');
   hudKey = '';
@@ -373,6 +375,7 @@ function kick() {
 const SUB = 1 / 240;
 function step(dt) {
   clock += dt;
+  if (windT > 0 && (windT -= dt) <= 0 && wind) wind.set({ vol: 0 });
   if (phase === 'aim') { aimT += dt; angle = angleAt(aimT); return; }
   if (phase === 'power') { powT += dt; power = powerAt(powT); return; }
   if (phase === 'fly') {
@@ -660,7 +663,8 @@ document.getElementById('tabChar').addEventListener('click', () => { shopTab = '
 document.getElementById('go').addEventListener('click', startLaunch);
 document.getElementById('shopGo').addEventListener('click', startLaunch);
 document.getElementById('toShop').addEventListener('click', () => { unlock(); sound('click'); setPhase('shop'); });
-document.getElementById('shopBack').addEventListener('click', () => { sound('click'); setPhase('menu'); });
+// Back from the shop the menu is a plain menu: the last launch's result was already seen.
+document.getElementById('shopBack').addEventListener('click', () => { sound('click'); endInfo = null; setPhase('menu'); });
 
 // A tap is judged at its own moment (#404): run the game on to the tap's time first.
 let lastWall = null;
@@ -979,7 +983,11 @@ function sound(k, q) {
   else if (k === 'record') play('voitto', { vol: 0.7, delay: 0.1 });
   else if (k === 'end') play('onnistui', { vol: 0.25 });
   else if (k === 'bird') play('lintu', { vol: 0.4 });
-  else if (k === 'fan') play('tuuli', { vol: 0.4 });
+  else if (k === 'fan') {
+    // tuuli is a loop file: one quiet loop is turned up for a fan and faded out after, never cut off.
+    if (S && !wind) wind = S.loop('tuuli', { vol: 0 });
+    if (wind) { wind.set({ vol: 0.4 }); windT = 1.4; }
+  }
   else if (k === 'skip') play('kupla', { vol: 0.5 });
   else if (k === 'splash') play('litsahdus', { vol: 0.6 });
   else if (k === 'area') play('kello', { vol: 0.35 });
