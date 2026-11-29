@@ -24,7 +24,7 @@ FREEZE = "(() => { gfx.now = () => 0; gfx.tier(0); })()"
 # Starts a round and keeps the ball on the track.
 RUN = """(() => { start(); window.keep = setInterval(() => { ball.aimX = row(Math.floor(-ball.z / 2)).cx; }, 16); })()"""
 
-# Six measured stretches of a phone at 10 fps, the library at the given step before each: what is
+# Measured stretches of a phone at 10 fps, one per given step (the library set to it before the stretch): what is
 # left after each stretch.
 SLOW = """(steps => { Object.assign(perf, { tuned: false, warm: true, tt: 0, tn: 0, tier: gfx.tier() });
     renderer.setPixelRatio(2); const out = [];
