@@ -9,6 +9,13 @@
       "note": "Ensimmäinen versio: sivusta kuvattu möhkäle, kaivaminen ja suihkureppu, 30 päivää, kauppa ja aluksen tykit.",
       "request": "No asteroids tyylinen peli 2d. Eli tuhotaan voxel tyyppistä asteroidia. (Owner's clarification: in the style of the game \"No Asteroids\", released 24.11.2026. Owner chose: side view with gravity, 30 days of about a minute each.)",
       "issue": "eerovil/ai-pelit#605"
+    },
+    {
+      "n": 2,
+      "date": "2026-11-29",
+      "note": "Kaivunappi on ylempänä ja keskempänä, joten alaspäin kaivaminen on helppoa, ja seinää päin kävellessä ⛏ kaivaa seinään.",
+      "request": "Liikutatko sitä kaivamisnappia ylemmäsi ja keskemmälle, koska se on tosi hankala nyt saada osoittaa alaspäin. Pelkkun joutuu laittaa liian alas ruudulla. — Semmoinen kiva juttu tähän tarvitaan lisää on, että jos sä oot kävelemässä päin seinää ja painat kaivamisnappia, niin sä vois silloin automaattisesti kaivaa siihen suuntaan, missä se seinä on, mikä estää sinun kävelemisen juuri siihen suuntaan, mihin haluat mennä.",
+      "issue": "eerovil/ai-pelit#605"
     }
   ]
 }

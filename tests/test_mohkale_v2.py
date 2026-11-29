@@ -1,4 +1,4 @@
-"""Möhkäle v1 (#605): a side-view voxel rock heading for Earth, dug apart one day at a time.
+"""Möhkäle v2 (#605; v1 moved here, with ⛏ moved up and in): a side-view voxel rock heading for Earth, dug apart one day at a time.
 The rock is made of small voxels, four to a unit each way (the owner's pick on the pull request).
 
 The owner's words, pinned: a 2D game where a voxel-like rock is destroyed (#605); seen from the
@@ -13,7 +13,7 @@ import pytest
 
 from conftest import ROOT, turn
 
-URL = "games/mohkale/v1/"
+URL = "games/mohkale/v2/"
 # A finger on an element: [selector, type, pointer id, x, y].
 TOUCH = """([sel, t, id, x, y]) => document.querySelector(sel).dispatchEvent(new PointerEvent(t,
   { pointerId: id, clientX: x, clientY: y, bubbles: true, pointerType: 'touch', isPrimary: id === 1 }))"""
@@ -261,6 +261,108 @@ def test_a_still_thumb_digs_the_way_the_miner_looks(site, context):
     page.evaluate("showLook()")
     knob = page.locator("#look").bounding_box()
     assert knob["y"] + knob["height"] / 2 > btn["y"] + btn["height"] / 2 + 15
+    assert page.errors == []
+
+
+# The same ground with the wall on the left instead, as far from the miner.
+LEFT_WALL = OFF_PAD.replace(" || xx >= vx + 3", " || xx < vx - 3")
+
+
+def test_walking_into_a_wall_with_a_still_dig_thumb_digs_into_the_wall(site, context):
+    """The owner (v2): walking into a wall and pressing ⛏ digs the way the wall stops the miner
+    ("automaattisesti kaivaa siihen suuntaan, missä se seinä on"). Walking in the open, or a thumb
+    slid on ⛏, keeps the look as before."""
+    page = open_game(site, context)
+    new_game(page)
+    frozen(page)
+    run = """([ground, sx, ax, ay, walk, steps]) => {
+      eval(ground)();
+      G.dive.up = -Math.PI / 2;  // each case starts upright, whatever the last one turned
+      const d = G.dive, x0 = d.x, y0 = d.y, cut = [], keep = removeCell;
+      G.look = Math.PI / 2;
+      // Walk first (⛏ up), then press ⛏ and keep walking.
+      Object.assign(ctl, { sx, sy: 0, dig: false, ax: 0, ay: 0 });
+      for (let i = 0; i < walk && !(sx && walk > 20 && d.wall); i++) { d.air = 30; step(STEP); }
+      Object.assign(ctl, { dig: true, ax, ay });
+      window.removeCell = (x, y, why) => { if (why === 'dig') cut.push([(x + 0.5) / RES - d.x, (y + 0.5) / RES - d.y]); return keep(x, y, why); };
+      for (let i = 0; i < steps && cut.length < 8; i++) { d.air = 30; step(STEP); }
+      window.removeCell = keep;
+      Object.assign(ctl, { sx: 0, dig: false, ax: 0, ay: 0 });
+      return { look: Math.round(G.look * 180 / Math.PI), n: cut.length, wall: d.wall,
+        right: cut.filter(([dx, dy]) => dx > 0.2).length, left: cut.filter(([dx, dy]) => dx < -0.2).length,
+        down: cut.filter(([dx, dy]) => dy > -0.1 && Math.abs(dx) < 1).length, walked: d.x - x0 }; }"""
+    # Walking right into the wall, a still thumb on ⛏: the look turns right and it digs the wall.
+    st = page.evaluate(run, [OFF_PAD, 1, 0, 0, 40, 600])
+    assert st["look"] == 0 and st["n"] >= 8 and st["right"] == st["n"], st
+    # The same to the left.
+    st = page.evaluate(run, [LEFT_WALL, -1, 0, 0, 40, 600])
+    assert st["look"] == 180 and st["n"] >= 8 and st["left"] == st["n"], st
+    # Walking on open ground (a quarter second, inside the cleared patch): the look stays down.
+    st = page.evaluate(run, [FLAT, 1, 0, 0, 15, 15])
+    assert st["look"] == 90 and st["wall"] == 0 and st["walked"] > 0.5, st
+    # A thumb slid down on ⛏ wins over the wall: it digs down.
+    st = page.evaluate(run, [OFF_PAD, 1, 0, 1, 40, 600])
+    assert st["look"] == 90 and st["n"] >= 8 and st["down"] == st["n"], st
+    # A low wall, half a unit: on the ground the walk steps up it, so it is no wall; in the air
+    # beside it, below its top, the walk cannot step up, so it is one, and a still thumb digs into
+    # it (the review). Walking on open ground above stays no wall, voxel steps and all.
+    low = OFF_PAD.replace("yy >= y || xx >= vx + 3", "yy >= y || (xx >= vx + 3 && yy >= y - 2)")
+    beside = """([ground, air]) => { eval(ground)(); const d = G.dive; d.up = -Math.PI / 2;
+      const vx = Math.floor(d.x * RES); d.x = (vx + 3) / RES - BR - 0.01; d.y -= air; d.ground = !air;
+      Object.assign(ctl, { sx: 1, sy: 0, dig: false, ax: 0, ay: 0 }); step(STEP);
+      const wall = d.wall; ctl.dig = true; step(STEP); const look = Math.round(G.look * 180 / Math.PI);
+      Object.assign(ctl, { sx: 0, dig: false }); return { wall, look }; }"""
+    page.evaluate("G.look = Math.PI / 2")
+    assert page.evaluate(beside, [low, 0]) == {"wall": 0, "look": 90}
+    assert page.evaluate(beside, [low, 0.1]) == {"wall": 1, "look": 0}
+    # Standing at the wall, not walking: a still thumb keeps the look it had.
+    st = page.evaluate(run, [OFF_PAD, 0, 0, 0, 0, 120])
+    assert st["look"] == 90, st
+    assert page.errors == []
+
+
+def test_the_dig_stick_sits_up_and_in_so_a_thumb_can_aim_down(site, context):
+    """The owner (v2): ⛏ was too low and too far right to slide the thumb down on it ("se on tosi
+    hankala nyt saada osoittaa alaspäin"); it sits higher and nearer the middle, upright and sideways,
+    with a whole stick's slide of room below it. The leave button is never on ⛏: above it upright,
+    in the corner beside it sideways, and always off the walk stick's side."""
+    page = open_game(site, context)
+    new_game(page)
+    frozen(page)
+    page.evaluate(OFF_PAD)
+    for w, h in ((360, 740), (360, 640), (390, 844), (320, 568), (740, 360)):
+        turn(page, {"width": w, "height": h})
+        page.wait_for_function(f"innerWidth === {w} && innerHeight === {h}")
+        page.evaluate("document.getElementById('leave').hidden = false")
+        box, leave = page.locator("#dig").bounding_box(), page.locator("#leave").bounding_box()
+        cx, cy = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+        room = page.evaluate("STICK_R")
+        # Room below for a full slide down past the stick's reach, and off the screen's right edge.
+        assert h - cy >= 2 * room, (w, h, cy)
+        assert w - (box["x"] + box["width"]) >= 0.18 * w, (w, h, box)
+        assert cx <= 0.75 * w, (w, h, cx)
+        # The leave button is on the screen and never on ⛏: above it upright, in the corner
+        # beside it sideways (above it there sits the rock map).
+        assert leave["y"] >= 0 and leave["y"] + leave["height"] <= h, (w, h, leave)
+        apart = (leave["y"] + leave["height"] <= box["y"] or leave["y"] >= box["y"] + box["height"]
+                 or leave["x"] >= box["x"] + box["width"] or leave["x"] + leave["width"] <= box["x"])
+        assert apart, (w, h, leave, box)
+        if h > w:
+            assert leave["y"] + leave["height"] <= box["y"], (w, h, leave, box)
+        # A walk thumb starts on the left 62 % (ui.js); Lähde stays right of it, so a walk never ends the day.
+        # Even at its biggest while it pulses (scale 1.06), with room to spare, and its label whole.
+        assert leave["x"] - 0.03 * leave["width"] >= 0.62 * w + 4, (w, h, leave)
+        # The label is whole, also in a font a fifth wider than this machine's (CI's and phones' differ).
+        fits = """(k => { const b = document.getElementById('leave'); b.style.fontSize = (18 * k) + 'px';
+          const ok = b.scrollWidth <= b.clientWidth && b.scrollHeight <= b.clientHeight; b.style.fontSize = ''; return ok; })"""
+        assert page.evaluate(fits, 1) and page.evaluate(fits, 1.2), (w, h)
+        # A thumb slid a whole stick's reach straight down from the middle of ⛏ digs down.
+        page.evaluate(TOUCH, ["#dig", "pointerdown", 2, cx, cy])
+        page.evaluate(TOUCH, ["#dig", "pointermove", 2, cx, cy + room])
+        assert page.evaluate("[ctl.ax, ctl.ay]") == [0, 1]
+        page.evaluate("() => { for (let i = 0; i < 30; i++) step(STEP); }")
+        assert page.evaluate("Math.round(G.look * 180 / Math.PI)") == 90
+        page.evaluate(TOUCH, ["#dig", "pointerup", 2, cx, cy + room])
     assert page.errors == []
 
 
