@@ -315,19 +315,21 @@ window.K3D = { ready: false, failed: false, fail() { K3D.failed = true; const b 
 
     // A slow phone runs short of pixels, not of shapes (Hiihto v7): watch the first seconds of a race
     // and step the pixel ratio down, then the shadows off. v12: the glow goes first, as it costs the most of the
-    // nicer graphics, and the first stretch is not judged (it builds the shaders, Hiihto v15).
+    // nicer graphics, and the first stretch is not judged (it builds the shaders, Hiihto v15). As in Hiihto v9, slow is
+    // below 27 frames a second, so a phone held at 30 a second (battery saving) keeps its glow and sharpness, and a
+    // frame up to 500 ms counts, so a very slow phone is judged too.
     let tuneN = 0, tuneSum = 0, tuneStep = 0, prevNow = 0, warm = false;
     function tune(now) {
       const dt = prevNow ? now - prevNow : 16; prevNow = now;
-      if (!race || race.phase !== 'run' || tuneStep > 3 || dt > 200) return;
+      if (!race || race.phase !== 'run' || tuneStep > 3 || dt > 500) return;
       tuneN++; tuneSum += dt;
       if (tuneN < 90) return;
-      const slow = tuneSum / tuneN > 24; tuneN = 0; tuneSum = 0;
+      const slow = tuneSum / tuneN > 37; tuneN = 0; tuneSum = 0;
       if (!warm) { warm = true; return; }
       if (!slow) { tuneStep = 4; return; }
       if (gfx && gfx.bloom()) { gfx.bloom(false); return; }
       if (ratio > 1) ratio = 1; else if (ratio > 0.75) ratio = 0.75; else { rd.shadowMap.enabled = false; sun.castShadow = false; tuneStep = 3; }
-      rd.setPixelRatio(ratio); lastW = 0; tuneStep++;
+      rd.setPixelRatio(ratio); tuneStep++;   // it sizes the buffer again itself
     }
 
     K3D.render = function (t, follow) {

@@ -43,3 +43,17 @@ def test_a_slow_phone_turns_the_glow_off_before_drawing_fewer_pixels(site, conte
         page.wait_for_function(f"K3D.pixelRatio() < {pr0}", timeout=20000)
         assert page.evaluate("K3D.gfx.bloom()") is False
     assert page.errors == []
+
+
+def test_a_phone_held_at_30_frames_a_second_keeps_its_glow(site, context):
+    """As in Hiihto v9: slow is below 27 frames a second, so a phone whose screen is held at 30 (battery saving)
+    keeps the glow and its sharpness."""
+    page = open_game(site, context)
+    go(page)
+    page.wait_for_function("K3D.gfx && K3D.gfx.bloom()", timeout=20000)
+    pr0 = page.evaluate("K3D.pixelRatio()")
+    page.evaluate("(() => { let n = 0; K3D.now = () => (n += 33.4); })()")
+    # Long enough for the warm-up stretch and three judged stretches of 90 frames.
+    page.wait_for_timeout(8000)
+    assert page.evaluate("[K3D.gfx.bloom(), K3D.pixelRatio()]") == [True, pr0]
+    assert page.errors == []
