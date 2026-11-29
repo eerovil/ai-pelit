@@ -525,14 +525,16 @@ window.L3D = { failed: false, ready: false, draw() {}, resize() {}, project() { 
       L3D.ready = true;
       // A slow phone: first no glow (v7), then fewer pixels (#103's lesson). v7: the first
       // 2.5 s of play builds the glow's shaders, so it is not counted (as Hiihto v15 does).
-      // v9 (#628): gfx.bloom() tells whether the glow is on after the library's own steps, so
-      // once the library has turned it off this goes straight to fewer pixels; both only lower.
+      // v9 (#628): lib/grafiikka-2 turns the glow off itself (its steps), so the game leaves the
+      // glow to it and draws fewer pixels only once the library has judged this phone slow
+      // (step 1 or more). A phone the library keeps at step 0, for example one held at 30 frames a
+      // second to save battery, keeps its pixels: fewer of them would not make it faster.
       if (tuneT < 6 && s.playing) {
         tuneT += dt; tuneN++; tuneSum += dt;
         if (tuneT > 2.5 && tuneN > 20 && (!tuneWarm || tuneSum / tuneN > 1 / 40)) {
           let step = !tuneWarm;
           tuneWarm = true;
-          if (!step && gfx && gfx.bloom()) { gfx.bloom(false); step = true; }
+          if (!step && gfx && gfx.tier() === 0) step = true;   // not judged slow: measure again
           else if (!step && pr > 0.75) { pr = Math.max(0.75, pr - 0.35); rd.setPixelRatio(pr); resize(); step = true; }
           // Measure again after a step; with nothing left to lower, stop measuring.
           if (step) { tuneT = 0; tuneN = 0; tuneSum = 0; } else tuneT = 6;
