@@ -1,0 +1,209 @@
+"""Jään alla v8 (#588): the 3D games' nicer graphics (lib/grafiikka-1) in all three places —
+tone mapping and glow, a sky with clouds on the ice that greys with the storm, a cloudless sky
+under the ice and in the caves, glowing lamps, soft shadows on the ice — and a slow phone gives
+up the glow first."""
+import pytest
+
+from test_jaan_alla_v8 import open_game
+
+U = "gfx.sky.material.uniforms"
+SKY = f"[{U}.uZen.value.getHexString('srgb'), {U}.uClouds.value]"
+
+
+def ready(site, browser):
+    page = open_game(site, browser)
+    # open_game already skips a Chromium with no WebGL; with WebGL the graphics must be on.
+    assert page.evaluate("!!window.AiPelitGrafiikka && !!window.gfx")
+    return page
+
+
+def frames(page, n=2):
+    for _ in range(n):
+        page.evaluate("window.drawn = false")
+        page.wait_for_function("window.drawn === true", timeout=20000)
+
+
+def test_the_shared_graphics_are_on_in_the_sea(site, browser):
+    page = ready(site, browser)
+    frames(page)
+    assert page.evaluate("renderer.toneMapping") == 7   # NeutralToneMapping
+    assert page.evaluate("gfx.bloom()") is True
+    assert page.evaluate("gfx.sky.parent === world")
+    # The library's sky starts at the fog colour, so the background matches it.
+    assert page.evaluate("world.background.equals(world.fog.color)")
+    # Under the ice: no clouds, and lighter overhead where the daylight comes through.
+    assert page.evaluate(f"{U}.uClouds.value") == 0
+    assert page.errors == []
+
+
+def test_the_light_from_above_fades_with_depth(site, browser):
+    page = ready(site, browser)
+    lum = (f"(() => {{ const z = {U}.uZen.value, f = world.fog.color;"
+           " return [z.r + z.g + z.b, f.r + f.g + f.b, camera.position.y]; })()")
+    page.evaluate("sub.pos.y = -6; sub.vel.set(0, 0, 0)")
+    page.wait_for_function("camera.position.y > -6", timeout=20000)
+    frames(page)
+    shallow = page.evaluate(lum)
+    page.evaluate("sub.pos.set(-60, -98, -330)")   # down in the canyon round the crystal cave
+    page.wait_for_function("camera.position.y < -90", timeout=20000)
+    frames(page)
+    deep = page.evaluate(lum)
+    # Near the ice the sky overhead is clearly lighter than the water; deep down only a little.
+    assert shallow[0] > shallow[1] * 1.5, shallow
+    assert deep[1] < deep[0] and deep[0] - deep[1] < (shallow[0] - shallow[1]) * 0.3, (shallow, deep)
+    assert page.errors == []
+
+
+def test_the_ice_has_clouds_and_the_storm_greys_the_sky(site, browser):
+    page = ready(site, browser)
+    page.evaluate("G.s.crew.forEach(c => { c.at = 'ice'; }); surface(); G.hold = true")
+    frames(page)
+    assert page.evaluate("gfx.sky.parent === ice")
+    clear = page.evaluate(SKY)
+    page.evaluate("G.s.crew.forEach(c => { c.at = 'station'; })")   # the storm is at its worst
+    frames(page)
+    stormy = page.evaluate(SKY)
+    assert clear[1] == pytest.approx(0.9) and stormy[1] == pytest.approx(0.5), (clear, stormy)
+    assert clear[0] != stormy[0] and stormy[0] == "6f8191", (clear, stormy)
+    # Back under the ice the clouds are gone again.
+    page.evaluate("boardSisu(); G.hold = true")
+    frames(page)
+    assert page.evaluate(f"{U}.uClouds.value") == 0 and page.evaluate("gfx.sky.parent === world")
+    assert page.errors == []
+
+
+def test_a_cave_has_a_cloudless_sky_from_its_own_fog(site, browser):
+    page = ready(site, browser)
+    page.evaluate("enterSite('nordlys'); G.hold = true")
+    frames(page)
+    assert page.evaluate(f"{U}.uClouds.value") == 0
+    assert page.evaluate("!gfx.sky.parent || gfx.sky.parent === inside")
+    assert page.errors == []
+
+
+def test_soft_shadows_fall_on_the_ice_only(site, browser):
+    page = ready(site, browser)
+    page.evaluate("G.s.crew.forEach(c => { c.at = 'ice'; }); surface(); G.hold = true")
+    frames(page)
+    got = page.evaluate("""(() => {
+      let sun = null, casters = 0, ground = 0;
+      ice.traverse(o => { if (o.isDirectionalLight) sun = o; if (o.castShadow && o.isMesh) casters++; if (o.receiveShadow) ground++; });
+      let sea = 0; world.traverse(o => { if (o.castShadow) sea++; }); inside.traverse(o => { if (o.castShadow) sea++; });
+      return { on: renderer.shadowMap.enabled, sun: sun.castShadow, walker: walker.group.children[0].castShadow,
+               casters, ground, sea, radius: sun.shadow.radius,
+               follows: Math.hypot(sun.target.position.x - walker.pos.x, sun.target.position.z - walker.pos.z) };
+    })()""")
+    assert got["on"] and got["sun"] and got["walker"] and got["casters"] > 20 and got["ground"] == 1, got
+    assert got["sea"] == 0 and got["radius"] >= 3 and got["follows"] < 0.01, got
+    assert page.errors == []
+
+
+def test_the_lamps_are_brighter_than_white_so_they_glow(site, browser):
+    page = ready(site, browser)
+    got = page.evaluate("""(() => { const c = ice.userData.flame.material.color; return Math.max(c.r, c.g, c.b); })()""")
+    assert got > 1.2, got
+    assert page.errors == []
+
+
+def test_a_slow_phone_turns_the_glow_off_before_the_pixel_ratio(site, browser):
+    page = ready(site, browser)
+    got = page.evaluate("""(() => { renderer.setPixelRatio(2); const out = [];
+        Object.assign(tuneState, { place: '', done: {} });
+        for (let w = 0; w < 30; w++) tune(100);   // the first stretch only warms up
+        for (let k = 0; k < 3; k++) { for (let i = 0; i < 30; i++) tune(100);
+          out.push([gfx.bloom(), renderer.getPixelRatio(), renderer.shadowMap.enabled]); }
+        return out; })()""")
+    assert got == [[False, 2, True], [False, 1.5, True], [False, 1, True]], got
+    assert page.errors == []
+
+
+def test_the_menu_is_never_measured(site, browser):
+    page = ready(site, browser)
+    got = page.evaluate("""(() => { G.mode = 'menu'; Object.assign(tuneState, { place: '', done: {} }); for (let i = 0; i < 200; i++) tune(100); return gfx.bloom(); })()""")
+    assert got is True
+    assert page.errors == []
+
+
+# Each place is measured on its own: a phone fast in the sea can still be slow on the ice, where the
+# shadows are; and only the ice's measurement turns the shadows off.
+SLOW = """(mode, fps) => { G.mode = mode; G.paused = false; const out = [];
+  for (let w = 0; w < Math.ceil(2.6 * fps); w++) tune(1000 / fps);   // a new place's first stretch only warms up
+  for (let k = 0; k < 3; k++) { for (let i = 0; i < Math.ceil(2.6 * fps); i++) tune(1000 / fps);
+    out.push([gfx.bloom(), renderer.getPixelRatio(), renderer.shadowMap.enabled]); }
+  return out; }"""
+
+
+def test_a_phone_fast_in_the_sea_is_still_measured_on_the_ice(site, browser):
+    page = ready(site, browser)
+    page.evaluate("G.s.crew.forEach(c => { c.at = 'ice'; }); renderer.setPixelRatio(2);"
+                  " Object.assign(tuneState, { place: '', done: {} })")
+    sea = page.evaluate(f"({SLOW})('sub', 60)")
+    assert sea[-1] == [True, 2, True], sea
+    page.evaluate("surface(); G.hold = true")
+    ice = page.evaluate(f"({SLOW})('ice', 15)")
+    assert ice == [[False, 2, True], [False, 1.5, True], [False, 1, True]], ice
+    more = page.evaluate(f"({SLOW})('ice', 15)")
+    assert more[-1] == [False, 1, False], more
+    assert page.errors == []
+
+
+def test_a_slow_sea_never_turns_the_ice_shadows_off(site, browser):
+    page = ready(site, browser)
+    page.evaluate("renderer.setPixelRatio(1); Object.assign(tuneState, { place: '', done: {} })")
+    got = page.evaluate(f"({SLOW})('sub', 15)")
+    assert got[-1] == [False, 1, True], got
+    assert page.errors == []
+
+
+def test_sideways_the_graphics_fill_the_screen(site, browser):
+    import shutil
+    from conftest import ROOT
+    shutil.copytree(ROOT / "games" / "jaan-alla", site.games / "jaan-alla")
+    site.build()
+    ctx = browser.new_context(viewport={"width": 740, "height": 360}, is_mobile=True, has_touch=True)
+    request_close = ctx.close
+    page = ctx.new_page()
+    page.errors = []
+    page.on("pageerror", lambda e: page.errors.append(str(e)))
+    page.goto(site.url + "games/jaan-alla/v8/")
+    page.wait_for_function("window.drawn === true || window.noWebgl === true", timeout=20000)
+    if page.evaluate("window.noWebgl === true"):
+        request_close()
+        pytest.skip("this Chromium has no WebGL")
+    page.click("#uusi")
+    page.evaluate("document.querySelectorAll('#card button').forEach(b => b.click()); G.hold = true")
+    frames(page)
+    got = page.evaluate("[renderer.domElement.clientWidth, renderer.domElement.clientHeight,"
+                        " Math.round(camera.aspect * 100), gfx.bloom()]")
+    assert got == [740, 360, 206, True], got
+    page.evaluate("G.s.crew = G.s.crew || []; surface(); G.hold = true")
+    frames(page)
+    assert page.evaluate("gfx.sky.parent === ice")
+    assert page.errors == []
+    request_close()
+
+
+def test_without_the_library_the_game_still_plays(site, browser):
+    import shutil
+    from conftest import ROOT
+    shutil.copytree(ROOT / "games" / "jaan-alla", site.games / "jaan-alla")
+    site.build()
+    lib = site.root / "lib" / "grafiikka-1" / "grafiikka.js"
+    lib.unlink()
+    ctx = browser.new_context(viewport={"width": 360, "height": 740}, is_mobile=True, has_touch=True)
+    try:
+        page = ctx.new_page()
+        errors = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.goto(site.url + "games/jaan-alla/v8/")
+        page.wait_for_function("window.drawn === true || window.noWebgl === true", timeout=20000)
+        if page.evaluate("window.noWebgl === true"):
+            pytest.skip("this Chromium has no WebGL")
+        page.click("#uusi")
+        page.evaluate("document.querySelectorAll('#card button').forEach(b => b.click()); input.y = 1")
+        page.wait_for_timeout(800)
+        assert page.evaluate("window.gfx === null && G.mode === 'sub' && sub.vel.length() > 0.5")
+        page.evaluate("for (let i = 0; i < 200; i++) tune(100)")   # nothing to turn off, and no error
+        assert errors == []
+    finally:
+        ctx.close()
