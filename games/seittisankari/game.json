@@ -51,6 +51,13 @@
       "note": "Hienompi 3D-grafiikka: sävytys, liukuväritaivas pilvineen, reunavalo, maanpinnan tekstuuri, hehku ja pehmeät varjot.",
       "request": "Otetaan peliin Seittisankari 3D-pelien yhteinen hienompi grafiikka (`public/lib/grafiikka-1/`, #583): sävytys, liukuväritaivas pilvineen, reunavalo, värit, maanpinnan tekstuuri, hehku ja pehmeät varjot. Ei vinjettiä. Suorituskyky ei saa juuri kärsiä: hitaalla puhelimella hehku sammuu ensin.\n\nMallina Yöajo v20 ja Hiihto v15 (#584); ohje: `docs/agents/3d-games.md`, kohta \"Nicer graphics (lib/grafiikka-1)\". Jos peli piirtää oman taivaansa tai aurinkonsa, sovita se kirjaston taivaaseen kuten Hiihto teki.",
       "issue": "eerovil/ai-pelit#597"
+    },
+    {
+      "n": 8,
+      "date": "2026-11-29",
+      "note": "Ikkunanpesijän ja putoavan ihmisen yllä näkyy nyt korkea keltainen valopylväs, kuten muiden tehtävien kohteissa.",
+      "request": "Seittisankari pelissä, esim ikkunanpesijä tehtävään pitää lisätä se ilmassa näkyvä merkkipylväs kuten muissa tehtävissä",
+      "issue": "eerovil/ai-pelit#615"
     }
   ]
 }
