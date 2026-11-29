@@ -26,7 +26,8 @@ window.L3D = { failed: false, build() {}, draw() {}, resize() {}, project() { re
     scene.add(sun, sun.target);
     const glow = new T.PointLight('#ff6a1a', 0, 22, 1.4);   // the lava's light from below
     glow.position.set(0, 0.6, 0); scene.add(glow);
-    // v5 (#590): the 3D games' shared nicer graphics (lib/grafiikka-1): tone mapping, a gradient
+    // v5 (#590): the 3D games' shared nicer graphics, from lib/grafiikka-2 in v6 (#623; it steps
+    // itself down on a slow phone, before and beside tune(), and both only lower the cost): tone mapping, a gradient
     // sky with clouds over the roof stage, rim light, colour grade, a faint texture on what faces
     // up, glow round the lava, the lamps and the windows, and softer shadows. Indoors the sky stays
     // the room's own dim colour (skyFor()), as it did. A slow phone turns the glow off first (tune()).
@@ -493,10 +494,11 @@ window.L3D = { failed: false, build() {}, draw() {}, resize() {}, project() { re
       // Sinking into the lava: flailing.
       u.body.rotation.x = k.out && !sit ? Math.sin(clock * 20) * 0.3 : 0;
     }
-    let tuneT = 0, tuneN = 0, tuned = 0, frameN = 0, tuneWarm = false;
+    let tuneT = 0, tuneN = 0, tuned = 0, tuneWarm = false;
     function tune(dt) {
       // A slow phone: first no glow (v5), then fewer pixels, then no shadows (the pixels decide a
-      // cheap phone's speed). v5: the first 2.5 s builds the glow's shaders, so it is not counted.
+      // cheap phone's speed). v6: lib/grafiikka-2 usually drops the glow first by itself (its step
+      // 1); gfx.bloom() then tells false and this goes on to the pixels. v5: the first 2.5 s builds the glow's shaders, so it is not counted.
       if (tuned >= 3 || dt <= 0) return;
       tuneT += dt; tuneN++;
       if (tuneT < 2.5) return;
@@ -525,9 +527,9 @@ window.L3D = { failed: false, build() {}, draw() {}, resize() {}, project() { re
     L3D.draw = (w, me, clock) => {
       if (built !== w) build(w);
       const dt = clock - prevClock; prevClock = clock;
-      // The menu draws at half rate: it only drifts.
-      frameN++;
-      if (!w.kids.length && frameN % 2) return;
+      // v6 (#623): the menu draws every frame. lib/grafiikka-2 judges the phone by the frames it
+      // draws, and v5's half-rate menu made a phone that nearly kept 60 look like one under 27, so
+      // the library dropped all its nicer graphics before the first round.
       // Only a round is measured (v5, #614's helper checks): the menu is cheap, so measured there
       // every phone looked fast and the tuning finished for good before the first round.
       if (w.kids.length) tune(dt);

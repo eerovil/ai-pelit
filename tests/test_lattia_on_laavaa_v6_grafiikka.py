@@ -1,7 +1,8 @@
-"""Lattia on laavaa v5 (#590): the 3D games' nicer graphics (lib/grafiikka-1) — tone mapping, the
-gradient sky with clouds over the roof stage, rim light, colour grade, ground texture, glow and
-soft shadows, no vignette — and a slow phone gives the glow up first. Loads lib/three, so `alone`
-(scripts/host-tests.sh)."""
+"""Lattia on laavaa v5 (#590): the 3D games' nicer graphics — tone mapping, the gradient sky with
+clouds over the roof stage, rim light, colour grade, ground texture, glow and soft shadows, no
+vignette — and a slow phone gives the glow up first. v6 (#623) takes them from lib/grafiikka-2, which
+steps itself down on a slow phone; the game's own steps and the library's only lower the cost.
+Loads lib/three, so `alone` (scripts/host-tests.sh)."""
 from io import BytesIO
 
 import pytest
@@ -40,14 +41,17 @@ def lava_patch(page, x, y, size=40):
     return [sum(p[i] for p in px) / len(px) for i in range(3)]
 
 
-@pytest.mark.parametrize("size,glow", [((360, 740), True), ((740, 360), True), ((360, 740), False)])
+@pytest.mark.parametrize("size,glow", [((360, 740), True), ((740, 360), True), ((360, 740), False),
+                                       ((360, 740), "tier1"), ((360, 740), "tier3")])
 def test_the_lava_stays_red_and_glows_not_a_pink_haze(site, context, size, glow):
     page = ready(site, context, *size)
     go(page)
-    page.evaluate("() => { world.rt = 25; }")
-    if not glow:
-        # A slow phone's glow off: the lava is a little brighter (0.8, not 0.6) and still red.
-        page.evaluate("L3D.gfx.bloom(false)")
+    page.evaluate("() => { world.rt = 25; L3D.gfx.tier(0); }")
+    if glow is not True:
+        # A slow phone's glow off (the game's own step, or the library's step 1, or its step 3 with
+        # the game's own tone mapping and three.js's own shaders, v6): the lava is a little
+        # brighter (0.8, not 0.6) and still red.
+        page.evaluate({False: "L3D.gfx.bloom(false)", "tier1": "L3D.gfx.tier(1)", "tier3": "L3D.gfx.tier(3)"}[glow])
         assert page.evaluate("L3D.lavaK()") == 0.8
         page.wait_for_timeout(300)
     page.wait_for_timeout(800)
@@ -137,4 +141,49 @@ def test_a_fast_phone_keeps_the_glow_after_the_warm_up(site, context):
         for (let i = 0; i < 400; i++) L3D.tune(1 / 60);
         return [L3D.gfx.bloom(), L3D.renderer.getPixelRatio(), L3D.renderer.shadowMap.enabled]; })()""")
     assert got == [True, 1.5, True]
+    assert page.errors == []
+
+
+def fake_frames(page, gaps):
+    """Swap the library's clock for one that moves by the given gaps (ms, in turn) on each
+    animation frame: a phone's own frame rate, whatever this host draws."""
+    page.evaluate("""gaps => { let t = 0, i = 0;
+      (function f() { t += gaps[i++ % gaps.length]; requestAnimationFrame(f); })();
+      L3D.gfx.now = () => t; }""", gaps)
+
+
+def test_the_menu_does_not_look_slow_to_the_library(site, context):
+    # v6 (#623): lib/grafiikka-2 judges the frames it draws. v5 drew the menu only every other
+    # frame, so a phone that nearly kept 60 (one frame in four a little late) looked like one under
+    # 27 to the library, and it dropped all the nicer graphics on the menu for the whole visit. The
+    # menu draws every frame now.
+    page = ready(site, context)
+    page.evaluate("L3D.gfx.tier(0)")
+    fake_frames(page, [15, 15, 15, 25])
+    page.wait_for_timeout(4000)
+    assert page.evaluate("typeof mode !== 'undefined' && mode") == "menu"
+    assert page.evaluate("L3D.gfx.tier()") == 0
+    assert page.errors == []
+
+
+def test_a_slow_round_steps_the_library_down_and_the_game_after_it(site, context):
+    # v6: a phone at 40 frames a second in a round. The library drops the glow and steps on down;
+    # the game's own tune() finds the glow already off and lowers the pixels, then the shadows.
+    # Both only lower the cost: nothing turns back on.
+    page = ready(site, context)
+    go(page)
+    page.evaluate("() => { L3D.gfx.tier(0); L3D.tuneReset(1.5); }")
+    fake_frames(page, [25])
+    page.wait_for_timeout(1800)
+    assert page.evaluate("L3D.gfx.tier()") >= 1
+    assert page.evaluate("L3D.gfx.bloom()") is False
+    got = page.evaluate("""(() => { const out = [];
+        L3D.tuneReset();
+        for (let k = 0; k < 2; k++) { for (let i = 0; i < 56; i++) L3D.tune(0.025 * 1.8);
+          out.push([L3D.gfx.bloom(), L3D.renderer.getPixelRatio(), L3D.renderer.shadowMap.enabled]); }
+        return out; })()""")
+    assert got == [[False, 1, True], [False, 1, False]], got
+    page.wait_for_timeout(2500)
+    assert page.evaluate("L3D.gfx.tier()") == 3
+    assert page.evaluate("[L3D.gfx.bloom(), L3D.renderer.getPixelRatio(), L3D.renderer.shadowMap.enabled]") == [False, 1, False]
     assert page.errors == []
