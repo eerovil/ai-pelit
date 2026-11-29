@@ -94,7 +94,8 @@ h2 { margin: 0; font-size: 26px; }
   #ship { flex-direction: row; align-items: flex-start; justify-content: center; }
   #sign, .card { width: min(340px, 48%); }
   #dig { width: 80px; height: 80px; font-size: 34px; }
-  #leave { bottom: calc(24% + 92px + env(safe-area-inset-bottom)); }
+  /* Sideways the space above ⛏ is the rock map's: Lähde takes the corner under it, beside ⛏. */
+  #leave { bottom: calc(16px + env(safe-area-inset-bottom)); }
   /* Sideways the deck's floor is low: the ship's hint is one small line under it, off the miner. */
   body.on-ship #hint { bottom: calc(6px + env(safe-area-inset-bottom)); padding: 4px 12px; font-size: 13px; white-space: nowrap; }
 }
