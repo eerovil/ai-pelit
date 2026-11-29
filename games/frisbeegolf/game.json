@@ -37,6 +37,13 @@
       "note": "Uusi heitto: pyyhkäise kiekkoa ensimmäisen persoonan näkymässä, kallista kaarteeseen ja seuraa kiekkoa lennossa; aina sama kiekko ja uusi tuloslista.",
       "request": "Kontrollit ei ole hyvät kyllä. Voisi olla first person. Ei pysty nyt ylös alas suuntaamaan. Prototyyppi tarvitaan. (Prototyypin kautta valittu: ruutua raahaamalla katse, kiekon pyyhkäisy heittää, aina sama kiekko, kamera seuraa kiekkoa. Julkaistaan ensimmäisen persoonan näkymällä ja uudella v5-tuloslistalla.)",
       "issue": "eerovil/ai-pelit#429"
+    },
+    {
+      "n": 6,
+      "date": "2026-11-29",
+      "note": "Hienompi grafiikka: liukuväritaivas pilvineen, reunavalo, täyteläisemmät värit, nurmen pinta, hehku ja pehmeät varjot.",
+      "request": "Otetaan peliin Frisbeegolf 3D-pelien yhteinen hienompi grafiikka (`public/lib/grafiikka-1/`, #583): sävytys, liukuväritaivas pilvineen, reunavalo, värit, maanpinnan tekstuuri, hehku ja pehmeät varjot. Ei vinjettiä. Suorituskyky ei saa juuri kärsiä: hitaalla puhelimella hehku sammuu ensin.\n\nMallina Yöajo v20 ja Hiihto v15 (#584); ohje: `docs/agents/3d-games.md`, kohta \"Nicer graphics (lib/grafiikka-1)\". Jos peli piirtää oman taivaansa tai aurinkonsa, sovita se kirjaston taivaaseen kuten Hiihto teki.",
+      "issue": "eerovil/ai-pelit#586"
     }
   ]
 }
