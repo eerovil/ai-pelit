@@ -181,8 +181,43 @@ def test_a_tab_that_would_not_close_stays_listed(tmp_path):
             raise OSError("timed out")
         return "Target is closing"
     p.http = fake_http
-    assert p.close_left_tabs() == ["fine"]
+    with pytest.raises(RuntimeError, match="1 tab"):  # the run measures nothing
+        p.close_left_tabs()
     assert p.ledger_read() == ["stuck"]  # the next run tries again
+
+
+def test_left_tabs_unreadable_keeps_the_list(tmp_path):
+    p = load()
+    p.LEDGER = str(tmp_path / "x.tabs")
+    p.ledger_add("old")
+
+    def down(path, method="GET"):
+        raise OSError("connection refused")
+    p.http = down
+    with pytest.raises(OSError):
+        p.close_left_tabs()
+    assert p.ledger_read() == ["old"]
+
+
+def test_run_stops_without_measuring_when_left_tabs_stay(tmp_path, monkeypatch, capsys):
+    p = load()
+    monkeypatch.setenv("HOME", str(tmp_path))
+    os.makedirs(p.state_dir())
+
+    def fake_run(cmd, **kw):
+        return types.SimpleNamespace(stdout="41000\n" if cmd[3:5] == ["forward", "tcp:0"] else "", returncode=0)
+    monkeypatch.setattr(p.subprocess, "run", fake_run)
+
+    def stuck():
+        raise RuntimeError("1 tab(s) an earlier run left would not close")
+    p.close_left_tabs = stuck
+    measured = []
+    p.run_urls = lambda args, deadline: measured.append(1) or 0
+    args = types.SimpleNamespace(serial="s1", timeout=30, urls=["u"])
+    assert p.run_locked(["adb", "-s", "s1"], args) == 4
+    assert measured == []
+    assert "not measuring" in capsys.readouterr().err
+    assert p.ports_read(os.path.join(p.state_dir(), "phone-perf-s1.port")) == []  # own forward removed
 
 
 class LateWs:
@@ -231,19 +266,23 @@ def test_forward_a_killed_run_left_is_removed(tmp_path, monkeypatch):
     p = load()
     port_file = tmp_path / "x.port"
     calls = []
+    refuse = set()
 
     def fake_run(cmd, **kw):
         calls.append(cmd[3:])
-        out = "49c5 tcp:9333 localabstract:chrome_devtools_remote\n49c5 tcp:41234 localabstract:chrome_devtools_remote\n"
-        return types.SimpleNamespace(stdout=out, returncode=0)
+        out = ("49c5 tcp:9333 localabstract:chrome_devtools_remote\n"
+               "49c5 tcp:41234 localabstract:chrome_devtools_remote\n"
+               "49c5 tcp:41235 localabstract:chrome_devtools_remote\n")
+        code = 1 if cmd[-1] in refuse else 0
+        return types.SimpleNamespace(stdout=out, returncode=code)
     monkeypatch.setattr(p.subprocess, "run", fake_run)
     adb = ["adb", "-s", "49c5"]
-    assert p.remove_left_forward(adb, str(port_file)) is None and calls == []  # no file: nothing to do
-    port_file.write_text("41234\n")
-    assert p.remove_left_forward(adb, str(port_file)) == "41234"
+    assert p.remove_left_forward(adb, str(port_file)) == [] and calls == []  # no file: nothing to do
+    port_file.write_text("41234\n50000\n")  # 50000 is gone already (adb restarted)
+    assert p.remove_left_forward(adb, str(port_file)) == ["41234"]
     assert calls == [["forward", "--list"], ["forward", "--remove", "tcp:41234"]]  # 9333 is not ours
-    assert not port_file.exists()
-    calls.clear()
-    port_file.write_text("50000\n")  # gone already (adb restarted)
-    assert p.remove_left_forward(adb, str(port_file)) is None
-    assert calls == [["forward", "--list"]] and not port_file.exists()
+    assert p.ports_read(str(port_file)) == []
+    port_file.write_text("41235\n")
+    refuse.add("tcp:41235")  # adb fails to remove it
+    assert p.remove_left_forward(adb, str(port_file)) == []
+    assert p.ports_read(str(port_file)) == ["41235"]  # kept for the next run

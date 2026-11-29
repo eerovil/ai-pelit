@@ -157,7 +157,10 @@ def ledger_remove(tid):
 
 
 def close_left_tabs():
-    """Close the tabs a killed run of this tool left open (only ids it listed), then forget them."""
+    """Close the tabs a killed run of this tool left open (only ids it listed), then forget them.
+
+    Returns the closed ids; raises when one is still open or the list could not be read, since a
+    game left running in another tab would spoil the measurement. The ledger keeps those ids."""
     left = ledger_read()
     if not left:
         return []
@@ -171,24 +174,49 @@ def close_left_tabs():
             except Exception:
                 kept.append(tid)  # still open: the next run tries again
     ledger_write(kept)
+    if kept:
+        raise RuntimeError(f"{len(kept)} tab(s) an earlier run left would not close")
     return closed
 
 
-def remove_left_forward(adb, port_file):
-    """Remove the DevTools forward a killed run of this tool left (its port is in PORT_FILE)."""
+def ports_read(port_file):
     try:
         with open(port_file) as f:
-            old = f.read().strip()
+            return [line.strip() for line in f if line.strip()]
     except FileNotFoundError:
-        return None
-    listed = subprocess.run(adb + ["forward", "--list"], capture_output=True, text=True, timeout=ADB_TIMEOUT).stdout
-    left = None
-    if old and f" tcp:{old} localabstract:chrome_devtools_remote" in listed:
-        subprocess.run(adb + ["forward", "--remove", f"tcp:{old}"], check=False, capture_output=True,
+        return []
+
+
+def ports_write(port_file, ports):
+    with open(port_file, "w") as f:
+        f.writelines(p + "\n" for p in ports)
+
+
+def remove_port(adb, port):
+    """True once adb removed the forward on PORT."""
+    r = subprocess.run(adb + ["forward", "--remove", f"tcp:{port}"], check=False, capture_output=True,
                        timeout=ADB_TIMEOUT)
-        left = old
-    os.remove(port_file)
-    return left
+    return r.returncode == 0
+
+
+def remove_left_forward(adb, port_file):
+    """Remove the DevTools forwards killed runs of this tool left (their ports are in PORT_FILE).
+
+    Returns the removed ports. A port adb no longer lists is forgotten; one adb would not remove
+    stays in the file for the next run."""
+    old = ports_read(port_file)
+    if not old:
+        return []
+    listed = subprocess.run(adb + ["forward", "--list"], capture_output=True, text=True, timeout=ADB_TIMEOUT)
+    if listed.returncode != 0:
+        return []  # can't tell: keep them all
+    removed, kept = [], []
+    for port in old:
+        if f" tcp:{port} localabstract:chrome_devtools_remote" not in listed.stdout:
+            continue
+        (removed if remove_port(adb, port) else kept).append(port)
+    ports_write(port_file, kept)
+    return removed
 
 
 def http(path, method="GET"):
@@ -388,9 +416,9 @@ def run_locked(adb, args):
         if not PORT:
             return
         try:
-            subprocess.run(adb + ["forward", "--remove", f"tcp:{PORT}"], check=False, capture_output=True,
-                           timeout=10)
-            os.remove(port_file)
+            if not remove_port(adb, PORT):
+                raise RuntimeError("adb refused")
+            ports_write(port_file, [p for p in ports_read(port_file) if p != str(PORT)])
         except Exception as e:  # still in the port file: the next run removes it
             print(f"could not remove forward tcp:{PORT}: {e}", file=sys.stderr, flush=True)
 
@@ -413,15 +441,16 @@ def run_locked(adb, args):
         out = subprocess.run(adb + ["forward", "tcp:0", "localabstract:chrome_devtools_remote"], check=True,
                              capture_output=True, text=True, timeout=ADB_TIMEOUT).stdout
         PORT = int(out.strip())
-        with open(port_file, "w") as f:
-            f.write(f"{PORT}\n")
+        ports_write(port_file, ports_read(port_file) + [str(PORT)])
         try:
             try:
                 closed = close_left_tabs()
                 if closed:
                     print(f"closed {len(closed)} tab(s) an earlier run left open", flush=True)
-            except Exception as e:
-                print(f"could not check for tabs an earlier run left open: {e}", flush=True)
+            except Exception as e:  # a game left running would spoil the numbers
+                print(f"not measuring: could not clear the tabs an earlier run left ({e}); "
+                      "the next run tries again", file=sys.stderr, flush=True)
+                return 4
             return run_urls(args, deadline)
         finally:
             remove_forward()
