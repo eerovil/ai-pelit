@@ -186,6 +186,39 @@ def test_a_phone_fast_in_the_sea_is_still_measured_on_the_ice(site, browser):
     assert page.errors == []
 
 
+# The library judges only the sea's frames, so in the caves and on the ice the game steps it down
+# for it (#622 helper checks): a phone fast in the sea but slow there loses the glow, clouds and
+# sky there too, as the library's own rule would, and only then the sharpness.
+TIERS = """(mode, fps) => { G.mode = mode; G.paused = false; const out = [];
+  for (let w = 0; w < Math.ceil(2.6 * fps); w++) tune(1000 / fps);
+  for (let k = 0; k < 3; k++) { for (let i = 0; i < Math.ceil(2.6 * fps); i++) tune(1000 / fps);
+    out.push([gfx.tier(), gfx.bloom(), renderer.getPixelRatio()]); }
+  return out; }"""
+
+
+def test_a_phone_fast_in_the_sea_steps_the_library_down_in_a_slow_cave(site, browser):
+    page = ready(site, browser)
+    page.evaluate("gfx.tier(0); renderer.setPixelRatio(2); Object.assign(tuneState, { place: '', done: {}, tier: 0 })")
+    sea = page.evaluate(f"({TIERS})('sub', 60)")
+    assert sea[-1] == [0, True, 2], sea
+    page.evaluate("enterSite('rauniot'); G.hold = true")
+    cave = page.evaluate(f"({TIERS})('dive', 15)")
+    assert cave == [[3, False, 2], [3, False, 1.5], [3, False, 1]], cave
+    assert page.errors == []
+
+
+def test_a_phone_fast_in_the_sea_steps_the_library_down_on_a_slow_ice(site, browser):
+    page = ready(site, browser)
+    page.evaluate("G.s.crew.forEach(c => { c.at = 'ice'; }); gfx.tier(0); renderer.setPixelRatio(2);"
+                  " Object.assign(tuneState, { place: '', done: {}, tier: 0 }); surface(); G.hold = true")
+    ice = page.evaluate(f"({TIERS})('ice', 40)")
+    assert ice[-1] == [0, True, 2], ice   # fast enough: nothing changes
+    page.evaluate("Object.assign(tuneState, { place: '', done: {} })")
+    ice = page.evaluate(f"({TIERS})('ice', 15)")
+    assert ice[0][:2] == [3, False], ice
+    assert page.errors == []
+
+
 def test_a_slow_sea_never_turns_the_ice_shadows_off(site, browser):
     page = ready(site, browser)
     page.evaluate("gfx.tier(3); renderer.setPixelRatio(1); Object.assign(tuneState, { place: '', done: {} })")
@@ -243,7 +276,8 @@ def test_without_the_library_the_game_still_plays(site, browser):
         page.evaluate("document.querySelectorAll('#card button').forEach(b => b.click()); input.y = 1")
         page.wait_for_timeout(800)
         assert page.evaluate("window.gfx === null && G.mode === 'sub' && sub.vel.length() > 0.5")
-        page.evaluate("for (let i = 0; i < 200; i++) tune(100)")   # nothing to turn off, and no error
+        page.evaluate("for (const m of ['sub', 'dive', 'ice']) { G.mode = m; for (let i = 0; i < 200; i++) tune(100); }")
+        assert errors == []   # nothing to turn off, in any place, and no error
         assert errors == []
     finally:
         ctx.close()

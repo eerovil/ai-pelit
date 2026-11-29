@@ -328,9 +328,16 @@ const bright = (hex, k) => new THREE.Color(hex).multiplyScalar(k);
 // same number so no shader is built again, take the place of the lamps nearest the camera each
 // frame. A lamp lighting nothing in view (its reach outside the camera's view) is left out, and
 // one whose nearest lit spot is deep in the fog (85 % to 97 % fog) fades out first, so the picture
-// stays the same.
+// stays the same. The lamps are kept in a list as they are made (a dozen or so), so finding them
+// does not walk the whole scene each frame (that cost a phone's CPU in lib/grafiikka-2).
 const LAMP_LAYER = 1;
-function lamp(pl) { pl.layers.set(LAMP_LAYER); pl.userData.lamp = true; return pl; }
+const LAMPS = new Set();
+function lamp(pl) { pl.layers.set(LAMP_LAYER); pl.userData.lamp = true; LAMPS.add(pl); return pl; }
+// Whether a lamp is in this scene and shown: it, and every group it is in, visible.
+function shownIn(o, scene) {
+  for (; o; o = o.parent) { if (o === scene) return true; if (!o.visible) return false; }
+  return false;
+}
 function lightSlots(scene, n) {
   const slots = [];
   for (let i = 0; i < n; i++) {
@@ -349,15 +356,15 @@ function lightSlots(scene, n) {
       frustum.setFromProjectionMatrix(pv);
       camera.getWorldPosition(cam);
       const dens = scene.fog ? scene.fog.density : 0;
-      scene.traverseVisible(o => {
-        if (!o.userData.lamp || !(o.intensity > 0)) return;
+      for (const o of LAMPS) {
+        if (!(o.intensity > 0) || !shownIn(o, scene)) continue;
         o.getWorldPosition(ball.center);
         ball.radius = o.distance || 1e9;
-        if (!frustum.intersectsSphere(ball)) return;
+        if (!frustum.intersectsSphere(ball)) continue;
         const gap = cam.distanceTo(ball.center) - ball.radius;
         const w = dens ? 1 - smooth(1.38 / dens, 1.87 / dens, gap) : 1;
         if (w > 0) found.push({ o, gap, w, x: ball.center.x, y: ball.center.y, z: ball.center.z });
-      });
+      }
       found.sort((a, b) => a.gap - b.gap);
       slots.forEach((l, i) => {
         const f = found[i];
@@ -760,7 +767,7 @@ function findCell(site, ch) {
   return null;
 }
 function buildRoom(site) {
-  if (room) { inside.remove(room); room.traverse(o => { if (o.geometry && !Object.values(geos).includes(o.geometry)) o.geometry.dispose(); }); }
+  if (room) { inside.remove(room); room.traverse(o => { LAMPS.delete(o); if (o.geometry && !Object.values(geos).includes(o.geometry)) o.geometry.dispose(); }); }
   room = new THREE.Group();
   const th = THEMES[site.theme], rows = site.map.length, cols = site.map[0].length, rr = rng(site.id.length * 97 + 3);
   inside.fog = new THREE.FogExp2(th.fog, site.theme === 'ice' ? 0.05 : 0.07);
@@ -1869,9 +1876,12 @@ function gfxFor(mode) {
 // most a cave ever shows at once).
 const CAVE_SLOTS = 4;
 const seaLamps = lightSlots(world, 2), caveLamps = lightSlots(inside, CAVE_SLOTS);
-// A slow phone: lib/grafiikka-2 steps its own glow, clouds and sky down, judging every second. The
-// game then lowers the sharpness, and last (below 22 a second, on the ice, the only place with
-// shadows) the shadows on the ice. Measured only while playing, never in the menu, and in each
+// A slow phone: lib/grafiikka-2 steps its own glow, clouds and sky down, judging every second, but
+// only the frames of the scene it was set up with, the sea. In the caves and on the ice the game
+// does the same for it: under 27 a second there goes to the library's last step, as the library's
+// own rule does. The game then lowers the sharpness, and last (below 22 a second, on the ice, the only place with
+// shadows) the shadows on the ice. The game measures only while playing, never in the menu (the
+// library does count the menu's frames: it draws the same sea), and in each
 // place on its own: the sea, the caves and the ice cost differently, so a place that runs fast does
 // not stop the next one from being measured. A stretch in which the library changed its step is
 // not judged (its shaders were built again, and it judged the dearer picture), so the game steps
@@ -1892,6 +1902,7 @@ function tune(ms) {
   const tier = gfx ? gfx.tier() : 0;
   if (tier !== T.tier) { T.tier = tier; return; }   // the library stepped down meanwhile
   if (fps >= 27) T.done[place] = true;
+  else if (gfx && place !== 'sea' && tier < 3) { gfx.tier(3); T.tier = 3; }
   else if (pr > 1.01) { renderer.setPixelRatio(Math.max(1, pr - 0.5)); resize(); }
   else {
     if (fps < 22 && place === 'ice' && renderer.shadowMap.enabled) {
