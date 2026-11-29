@@ -86,6 +86,13 @@
       "note": "Hienompi 3D-grafiikka: sävytys, liukuväritaivas pilvineen, reunavalo, maanpinnan tekstuuri, hehku ja pehmeät varjot.",
       "request": "Otetaan peliin Kaaosrata 3D-pelien yhteinen hienompi grafiikka (`public/lib/grafiikka-1/`, #583): sävytys, liukuväritaivas pilvineen, reunavalo, värit, maanpinnan tekstuuri, hehku ja pehmeät varjot. Ei vinjettiä. Suorituskyky ei saa juuri kärsiä: hitaalla puhelimella hehku sammuu ensin.\n\nMallina Yöajo v20 ja Hiihto v15 (#584); ohje: `docs/agents/3d-games.md`, kohta \"Nicer graphics (lib/grafiikka-1)\". Jos peli piirtää oman taivaansa tai aurinkonsa, sovita se kirjaston taivaaseen kuten Hiihto teki.",
       "issue": "eerovil/ai-pelit#589"
+    },
+    {
+      "n": 13,
+      "date": "2026-11-29",
+      "note": "Hienompi grafiikka ei enää hidasta: hitaalla puhelimella se kevenee itsestään, kunnes peli pyörii sujuvasti.",
+      "request": "Uudet 3d versiot pelit, tee performance testejä adblla. Ainakin kaaosrata jumittaa",
+      "issue": "eerovil/ai-pelit#617"
     }
   ]
 }
