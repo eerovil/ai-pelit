@@ -99,7 +99,7 @@ A 3D game imports three.js from the newest `public/lib/three-r*/`, never a copy 
 hand-made projection maths; its tests are marked `alone` and run only on this host. A published library
 folder never changes (rule 1). Read [docs/agents/3d-games.md](docs/agents/3d-games.md) first: the
 starter scene, add-ons, turning a 2D game into 3D, slow phones, and the shared nicer graphics
-(`lib/grafiikka-1`) every 3D game's next version takes.
+(`lib/grafiikka-2`) every 3D game's next version takes, and measuring frame rates on the phone.
 
 ## Sound effects
 

@@ -6,7 +6,7 @@ import json
 from conftest import ROOT
 from test_rooms_lib import Relay
 
-URL = "games/kaaosrata/v12/"
+URL = "games/kaaosrata/v13/"
 SHARED = "ai-pelit:_asut:3d"
 
 
