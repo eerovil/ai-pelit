@@ -150,6 +150,8 @@
       level: function () { return Math.max(1, saved('lentokone', 'auki')); },
       levelText: function (n) { return n + (n === 1 ? ' reitti' : ' reittiä') + ' auki'; },
     },
+    // Points for one run (#605): money earned, plus a bonus for the days left if the rock broke up.
+    mohkale: { order: 'high', score: function (s) { return s + ' p'; } },
   };
   if (GAMES[GAME]) ORDER = GAMES[GAME].order;
   function orderFor(game, b) {
