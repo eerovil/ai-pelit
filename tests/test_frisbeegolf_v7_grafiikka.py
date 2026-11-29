@@ -3,7 +3,7 @@ sky with clouds in place of the game's own dome, glow — and the glow is the fi
 gives up, before the pixel ratio and the shadows."""
 import pytest
 
-from test_frisbeegolf_v6 import open_game, swipe
+from test_frisbeegolf_v7 import open_game, swipe
 
 
 def ready(site, browser):
