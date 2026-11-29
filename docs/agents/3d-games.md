@@ -83,6 +83,8 @@ V3.gfx = window.AiPelitGrafiikka ? AiPelitGrafiikka.setup(THREE, renderer, scene
   (they build its shaders, Hiihto v15's `V3.warm`) and turn it off before stepping the pixel ratio down: `else if (V3.gfx && V3.gfx.bloom())
   V3.gfx.bloom(false);`. On this host's GPU both pilots kept about 60 fps with it on.
 - `tests/fixtures/grafiikka-demo.html` and `tests/test_lib_grafiikka.py` show and check every part.
+- `softShadows` widens a shadow map's `radius`, which only `PCFShadowMap` (three's default) uses; r187
+  has no `PCFSoftShadowMap` (it warns and falls back), so a game that set it sets `PCFShadowMap` (Kaaosrata v12).
 - `softShadows` only softens shadow maps. A game with blob shadows instead (a dark circle under
   each figure) gives the circle a soft edge itself: Seittisankari v7 uses a radial-gradient `alphaMap`.
 
