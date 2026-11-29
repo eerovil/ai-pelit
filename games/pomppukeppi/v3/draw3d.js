@@ -37,7 +37,7 @@ function init3d(T) {
   const snow = new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x6a7a88 });
   V3.balls = [0, 1, 2].map(() => {
     const b = new THREE.Mesh(new THREE.SphereGeometry(0.21, 16, 12), snow);
-    const sh = new THREE.Mesh(new THREE.CircleGeometry(0.2, 14), blob(0.3));
+    const sh = new THREE.Mesh(new THREE.CircleGeometry(0.2, 14), blob(0.38));
     sh.rotation.x = -Math.PI / 2; b.visible = sh.visible = false;
     scene.add(b, sh);
     return { b, sh };
@@ -58,7 +58,8 @@ function blob(opacity) {
   if (!blobTex) {
     const cv = document.createElement('canvas'); cv.width = cv.height = 64;
     const x = cv.getContext('2d'), gr = x.createRadialGradient(32, 32, 0, 32, 32, 32);
-    gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(0.55, 'rgba(0,0,0,0.75)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+    // three.js reads an alphaMap's green channel, so the falloff is drawn in white.
+    gr.addColorStop(0, '#fff'); gr.addColorStop(0.55, '#bfbfbf'); gr.addColorStop(1, '#000');
     x.fillStyle = gr; x.fillRect(0, 0, 64, 64);
     blobTex = new THREE.CanvasTexture(cv);
   }
@@ -160,7 +161,7 @@ function hareRig(col) {
     add(new THREE.CylinderGeometry(0.02, 0.03, 0.26, 6), pink, 0, 0.17, 0.03, ear);
     ear.rotation.z = -s * 0.18; ears.push(ear);
   }
-  const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.38, 20), blob(0.38));
+  const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.38, 20), blob(0.45));
   shadow.rotation.x = -Math.PI / 2;
   g.scale.setScalar(1.3);   // read well on a small phone (a hare is about one square tall)
   V3.scene.add(g, shadow);
@@ -269,7 +270,7 @@ function project3d(x, y, z) {
   return { x: (v.x + 1) / 2 * V3.w, y: (1 - v.y) / 2 * V3.h };
 }
 // A slow phone: the glow off first, then fewer pixels, one step per slow 90 frames in the first
-// seconds of play (Hiihto v7's tune()). v3 (#595): the glow costs most of the nicer graphics, so it
+// seconds of play, after 90 frames of warm-up (Hiihto v7's tune()). v3 (#595): the glow costs most of the nicer graphics, so it
 // goes first; slow is below 27 frames a second, as in Hiihto, Yöajo and Frisbeegolf, so a phone held
 // at 30 a second by battery saving keeps it (v2 stepped down below 40).
 function tune(ms) {
@@ -278,6 +279,8 @@ function tune(ms) {
   if (V3.frames < 90) return;
   const fps = 1000 / (V3.ms / V3.frames), pr = V3.renderer.getPixelRatio();
   V3.frames = 0; V3.ms = 0;
+  // The first 90 frames build the shaders (sky, glow): they are not counted (as in Yöajo v20).
+  if (V3.warm !== true) { V3.warm = true; return; }
   if (fps >= 27) V3.tuned = true;
   else if (V3.gfx && V3.gfx.bloom()) V3.gfx.bloom(false);
   else if (pr > 1) { V3.renderer.setPixelRatio(Math.max(1, pr - 0.5)); V3.w = 0; }
