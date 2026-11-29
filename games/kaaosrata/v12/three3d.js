@@ -13,7 +13,8 @@ window.K3D = { ready: false, failed: false, fail() { K3D.failed = true; const b 
     try { rd = new T.WebGLRenderer({ canvas: glc, antialias: true }); } catch (e) { K3D.fail(); return; }
     let ratio = Math.min(window.devicePixelRatio || 1, 1.5);
     rd.setPixelRatio(ratio);
-    rd.shadowMap.enabled = true; rd.shadowMap.type = T.PCFSoftShadowMap;
+    // v12: PCFShadowMap, as three r187 has no PCFSoftShadowMap; the library's softShadows widen its edges.
+    rd.shadowMap.enabled = true; rd.shadowMap.type = T.PCFShadowMap;
     const SKY = '#2e1862';
     const scene = new T.Scene();
     scene.background = new T.Color(SKY);
@@ -24,6 +25,12 @@ window.K3D = { ready: false, failed: false, fail() { K3D.failed = true; const b 
     sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); sun.shadow.bias = -0.0006;
     Object.assign(sun.shadow.camera, { left: -15, right: 15, top: 15, bottom: -15, near: 2, far: 70 });
     scene.add(sun, sun.target);
+    // v12 (#589): the 3D games' shared nicer graphics (lib/grafiikka-1): tone mapping, a gradient sky with clouds
+    // from the purple fog up to a deeper violet, rim light, colour grade, a faint ground texture, glow round this
+    // phone's yellow ring and the checkpoint lines, and softer shadows. The sun stays behind the camera, so its
+    // glow in the sky is out of sight.
+    const gfx = window.AiPelitGrafiikka ? AiPelitGrafiikka.setup(T, rd, scene, { zenith: '#12063a' }) : null;
+    K3D.gfx = gfx;
 
     // ---- Shared shapes and paint ----
     const box = new T.BoxGeometry(1, 1, 1), ball = new T.SphereGeometry(1, 20, 14);
@@ -150,7 +157,8 @@ window.K3D = { ready: false, failed: false, fail() { K3D.failed = true; const b 
       SECTIONS.forEach(([y, s]) => onGround(label(s, 8, 1.2, 'rgba(40,20,90,.45)'), 0, y - 1.2));
       const dash = canvasTex(64, 8, (g) => { g.fillStyle = 'rgba(126,224,129,.95)'; g.fillRect(0, 0, 36, 8); });
       dash.wrapS = T.RepeatWrapping; dash.repeat.set(20, 1);
-      CPS.slice(1, -1).forEach(y => onGround(new T.Mesh(flat(10, 0.3), new T.MeshBasicMaterial({ map: dash, transparent: true, depthWrite: false })), 0, y - 1.2));
+      // v12: brighter than white, so the checkpoint lines glow.
+      CPS.slice(1, -1).forEach(y => onGround(new T.Mesh(flat(10, 0.3), new T.MeshBasicMaterial({ map: dash, color: new T.Color(1.6, 1.6, 1.6), transparent: true, depthWrite: false })), 0, y - 1.2));
       const check = canvasTex(160, 16, (g) => { for (let i = 0; i < 20; i++) for (let j = 0; j < 2; j++) { g.fillStyle = (i + j) % 2 ? '#111' : '#fff'; g.fillRect(i * 8, j * 8, 8, 8); } });
       check.magFilter = T.NearestFilter;
       onGround(new T.Mesh(flat(10, 1), new T.MeshBasicMaterial({ map: check })), 0, FIN);
@@ -168,8 +176,16 @@ window.K3D = { ready: false, failed: false, fail() { K3D.failed = true; const b 
     const bodies = new Map();
     const bodyG = new T.CapsuleGeometry(0.36, 0.5, 6, 16), eyeM = std('#ffffff', { roughness: 0.3 }), pupilM = std('#111111');
     const shadowG = new T.CircleGeometry(RAD, 24); shadowG.rotateX(-Math.PI / 2);
-    const shadowM = new T.MeshBasicMaterial({ color: '#000000', transparent: true, opacity: 0.32, depthWrite: false });
-    const meRing = new T.Mesh(new T.TorusGeometry(0.5, 0.05, 8, 32).rotateX(Math.PI / 2), new T.MeshBasicMaterial({ color: '#ffd166' }));
+    // v12: the round shadow fades out to its rim (an alpha map, full in the middle), a soft edge like the shadow maps'.
+    const softBlob = canvasTex(64, 64, (g, w, h) => {
+      const grad = g.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
+      grad.addColorStop(0, '#fff'); grad.addColorStop(0.45, '#fff'); grad.addColorStop(1, '#000');
+      g.fillStyle = grad; g.fillRect(0, 0, w, h);
+    });
+    softBlob.colorSpace = T.NoColorSpace;
+    const shadowM = new T.MeshBasicMaterial({ color: '#000000', alphaMap: softBlob, transparent: true, opacity: 0.4, depthWrite: false });
+    // v12: this phone's ring is brighter than white, so it glows.
+    const meRing = new T.Mesh(new T.TorusGeometry(0.5, 0.05, 8, 32).rotateX(Math.PI / 2), new T.MeshBasicMaterial({ color: new T.Color('#ffd166').multiplyScalar(2.2) }));
     scene.add(meRing);
     // A runner's body colour is its own material; the shapes, eyes and shadow are shared and stay.
     // v11 (#571): a person wears the 3D games' shared outfit, a figure from lib/asut3d-1 (its materials are the
@@ -298,17 +314,22 @@ window.K3D = { ready: false, failed: false, fail() { K3D.failed = true; const b 
     }
 
     // A slow phone runs short of pixels, not of shapes (Hiihto v7): watch the first seconds of a race
-    // and step the pixel ratio down, then the shadows off.
-    let tuneN = 0, tuneSum = 0, tuneStep = 0, prevNow = 0;
+    // and step the pixel ratio down, then the shadows off. v12: the glow goes first, as it costs the most of the
+    // nicer graphics, and the first stretch is not judged (it builds the shaders, Hiihto v15). As in Hiihto v9, slow is
+    // below 27 frames a second, so a phone held at 30 a second (battery saving) keeps its glow and sharpness, and a
+    // frame up to 500 ms counts, so a very slow phone is judged too.
+    let tuneN = 0, tuneSum = 0, tuneStep = 0, prevNow = 0, warm = false;
     function tune(now) {
       const dt = prevNow ? now - prevNow : 16; prevNow = now;
-      if (!race || race.phase !== 'run' || tuneStep > 3 || dt > 200) return;
+      if (!race || race.phase !== 'run' || tuneStep > 3 || dt > 500) return;
       tuneN++; tuneSum += dt;
       if (tuneN < 90) return;
-      const slow = tuneSum / tuneN > 24; tuneN = 0; tuneSum = 0;
+      const slow = tuneSum / tuneN > 37; tuneN = 0; tuneSum = 0;
+      if (!warm) { warm = true; return; }
       if (!slow) { tuneStep = 4; return; }
+      if (gfx && gfx.bloom()) { gfx.bloom(false); return; }
       if (ratio > 1) ratio = 1; else if (ratio > 0.75) ratio = 0.75; else { rd.shadowMap.enabled = false; sun.castShadow = false; tuneStep = 3; }
-      rd.setPixelRatio(ratio); lastW = 0; tuneStep++;
+      rd.setPixelRatio(ratio); tuneStep++;   // it sizes the buffer again itself
     }
 
     K3D.render = function (t, follow) {
@@ -321,7 +342,7 @@ window.K3D = { ready: false, failed: false, fail() { K3D.failed = true; const b 
       animate(t);
       drawRunners(t);
       rd.render(scene, cam);
-      tune(performance.now());
+      tune(K3D.now());
     };
     // Where a point of the course shows on the screen, in CSS pixels (null behind the camera).
     const v3 = new T.Vector3();
@@ -330,6 +351,10 @@ window.K3D = { ready: false, failed: false, fail() { K3D.failed = true; const b 
       if (v3.z > 1) return null;
       return { x: (v3.x + 1) / 2 * lastW, y: (1 - v3.y) / 2 * lastH };
     };
+    // The clock tune() measures frames by (a test swaps it for a slow phone's).
+    K3D.now = () => performance.now();
+    K3D.pixelRatio = () => rd.getPixelRatio();
+    K3D.shadow = () => shadowM;
     K3D.ready = true;
   }, () => { K3D.fail(); });
 })();

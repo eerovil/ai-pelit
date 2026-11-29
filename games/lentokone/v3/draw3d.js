@@ -1,5 +1,5 @@
 'use strict';
-// Lentokone v2 (#547; v1 #533): the world and the planes in 3D (three.js, the site's shared copy, #99). It only
+// Lentokone v3 (#591; v2 #547, v1 #533): the world and the planes in 3D (three.js, the site's shared copy, #99). It only
 // reads world.js's numbers. index.html imports three.js and calls init3d(THREE); a phone that cannot
 // draw 3D says so in the HUD.
 
@@ -47,10 +47,33 @@ function init3d(T) {
   scene.add(V3.planes.pieni, V3.planes.iso);
   V3.plane = V3.planes.pieni;
   V3.pax = paxGroup(); scene.add(V3.pax);
-  V3.shadow = new THREE.Mesh(new THREE.CircleGeometry(5, 20), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.25, depthWrite: false }));
+  // v3 (#591): the blob shadow gets a soft edge (a radial alpha map, as Seittisankari v7): the shared
+  // graphics' soft shadows only soften shadow maps, which this game does not use.
+  const cv = document.createElement('canvas'); cv.width = cv.height = 64;
+  const g2 = cv.getContext('2d'), grad = g2.createRadialGradient(32, 32, 0, 32, 32, 32);
+  grad.addColorStop(0, '#fff'); grad.addColorStop(0.45, '#fff'); grad.addColorStop(1, '#000');
+  g2.fillStyle = grad; g2.fillRect(0, 0, 64, 64);
+  const softBlob = new THREE.CanvasTexture(cv); softBlob.colorSpace = THREE.NoColorSpace;
+  V3.shadow = new THREE.Mesh(new THREE.CircleGeometry(5, 20), new THREE.MeshBasicMaterial({ color: 0x000000, alphaMap: softBlob, transparent: true, opacity: 0.25, depthWrite: false }));
   V3.shadow.rotation.x = -Math.PI / 2; scene.add(V3.shadow);
   V3.guide = new THREE.Group(); scene.add(V3.guide);
+  // v3 (#591): the 3D games' shared nicer graphics (lib/grafiikka-1). By day its sky, with clouds,
+  // takes over from the game's own dome, which is hidden; its horizon is the fog's colour, so the
+  // background follows the fog. The sky's glow points at the sun light, as the game draws no sun
+  // disc. At dusk the dome's sunset stays (the shared sky has no orange horizon), with the shared
+  // clouds drawn in it (setLook).
+  if (window.AiPelitGrafiikka) {
+    // ground 0.1: the land is seen from tens to hundreds of metres up, so its patches are about 11 m
+    // and 77 m across; the default 1 m cells would shimmer at that distance.
+    V3.gfx = AiPelitGrafiikka.setup(THREE, renderer, scene, { zenith: '#4f8fd8', ground: 0.1 });
+    V3.clouds = V3.gfx.cloudDome(7900); V3.sky.add(V3.clouds);
+  }
 }
+// v3 (#591): a light brighter than white glows with the shared graphics' bloom. Red is raised less:
+// the tone mapping turns a very bright red pale (×3 gave a pink, ×1.4 stays red, about #f6463f),
+// and the glide-path's red must read as red, glow or no glow.
+const GLOW = 3, GLOW_RED = 1.4;
+function lightColor(m, hex, glow) { m.color.set(hex); if (glow && V3.gfx) m.color.multiplyScalar(glow); }
 
 // Vertex colours are linear: fill them from THREE.Color('#hex').
 function merge(parts) {
@@ -100,8 +123,14 @@ function setLook(dusk) {
     paintSky('#4f8fd8', '#cfe2f4'); V3.scene.fog.color.set('#c4dbef'); V3.scene.fog.near = 1200; V3.scene.fog.far = 3800;
     V3.hemi.intensity = 1.6; V3.hemi.color.set('#cfe4ff'); V3.sun.intensity = 1.6; V3.sun.color.set('#fff2dc');
   }
-  for (const f of V3.fields) for (const l of f.userData.lights) l.material.color.set(dusk ? '#fff3b0' : '#c8c0a0');
-  for (const f of V3.fields) f.userData.approach.visible = dusk;
+  if (V3.gfx) {   // v3 (#591): the shared sky by day; the dome's sunset with the shared clouds at dusk
+    V3.scene.background = dusk ? null : new THREE.Color(V3.scene.fog.color);
+    V3.sky.material.visible = dusk; V3.clouds.visible = dusk;
+    V3.gfx.set({ clouds: dusk ? 0.6 : 1 });
+  }
+  // v3 (#591): at dusk the runway's lights glow.
+  for (const f of V3.fields) for (const l of f.userData.lights) lightColor(l.material, dusk ? '#fff3b0' : '#c8c0a0', dusk && GLOW);
+  for (const f of V3.fields) { f.userData.approach.visible = dusk; lightColor(f.userData.approach.material, '#fff6c0', GLOW); }
 }
 
 // ---- The land: one grid round the plane, rebuilt when it has flown 800 m ----
@@ -350,7 +379,7 @@ function render3d(p, route, dt, still, pax) {
   const wind = windOf(route, p.t);
   for (const g of V3.fields) {
     const f = FIELDS[g.userData.idx], lit = papi(p, f);
-    g.userData.papi.forEach((m, i) => m.material.color.set(!lit ? '#ffffff' : lit[i] ? '#ffffff' : '#ff2a2a'));
+    g.userData.papi.forEach((m, i) => !lit || lit[i] ? lightColor(m.material, '#ffffff', GLOW) : lightColor(m.material, '#ff2a2a', GLOW_RED));
     const ws = Math.hypot(wind.x, wind.z);
     g.userData.sock.rotation.y = Math.atan2(wind.x, wind.z) + f.hdg;
     g.userData.sock.rotation.x = (Math.PI / 2 - 0.15) * (1 - clamp(ws / 8, 0, 1)) * 0.9;
@@ -423,7 +452,8 @@ function paxCamera(p, cam) {
 }
 
 // A slow phone: measured over the first seconds of a flight, below 27 frames a second it draws fewer
-// pixels, half a step at a time down to one per screen pixel (Hiihto v7's `tune()`).
+// pixels, half a step at a time down to one per screen pixel (Hiihto v7's `tune()`). v3 (#591): the
+// glow goes first, as it costs most of the shared nicer graphics.
 function tune(ms) {
   if (!V3 || V3.tuned || ms > 500) return;
   V3.tt = (V3.tt || 0) + ms; V3.tn = (V3.tn || 0) + 1;
@@ -432,6 +462,7 @@ function tune(ms) {
   V3.tt = V3.tn = 0;
   if (V3.warm !== true) { V3.warm = true; return; }
   if (fps >= 27) V3.tuned = true;
+  else if (V3.gfx && V3.gfx.bloom()) V3.gfx.bloom(false);
   else if (pr > 1.01) { R.setPixelRatio(Math.max(1, pr - 0.5)); V3.w = 0; }
   else V3.tuned = true;
 }

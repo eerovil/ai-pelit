@@ -1,0 +1,14 @@
+{
+  "title": "Pomppulento",
+  "description": "Ammu hamsteripallo tykillä ja pompi trampoliineilla, jousilla, ilmapalloilla ja raketeilla niin pitkälle kuin pääset.",
+  "category": "vauhti",
+  "versions": [
+    {
+      "n": 1,
+      "date": "2026-11-29",
+      "note": "Ensimmäinen versio: tykki kahdella napautuksella, potkut lennossa, matkalla apureita ja hidasteita, ja kolikoilla viisi päivitystä kaupasta.",
+      "request": "Uusi peli joka on semmoinen missä laukaistaan jokin menemään ja se pomppii eteenpäin. Matkan varrella tulee kaikenlaisia juttuja jotka saattaa lähettää pidemmälle",
+      "issue": "eerovil/ai-pelit#585"
+    }
+  ]
+}
