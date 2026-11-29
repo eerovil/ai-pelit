@@ -17,7 +17,11 @@ function initScene(T){
     const stamp=new T.Mesh(new T.RingGeometry(.55,.59,40),new T.MeshBasicMaterial({color:'#fff2c0',side:T.DoubleSide,depthTest:false,fog:false}));
     stamp.rotation.x=-Math.PI/2;stamp.position.y=.065;stamp.renderOrder=51;heldDisc.add(stamp);
     const sky=makeSky(T);scene.add(sky);
-    scene3d={T,renderer,scene,camera,sun,sky,heldDisc,heldFace,heldRim,hole:-1,group:null,
+    // v6 (#586): the 3D games' shared nicer graphics. Its sky, with clouds, takes over from the old
+    // dome (same blue overhead, the fog colour at the treeline); the sky's glow follows the sun light.
+    const gfx=window.AiPelitGrafiikka?AiPelitGrafiikka.setup(T,renderer,scene,{zenith:'#5e9fd0'}):null;
+    if(gfx)sky.visible=false;
+    scene3d={T,renderer,scene,camera,sun,sky,gfx,heldDisc,heldFace,heldRim,hole:-1,group:null,
       position:new T.Vector3(),target:new T.Vector3(),moving:true,samples:0,elapsed:0,tuned:0,ghostKey:''};
     const observer=new ResizeObserver(()=>{const c=$('scene');renderer.setSize(c.clientWidth,c.clientHeight,false);camera.aspect=c.clientWidth/c.clientHeight;camera.updateProjectionMatrix();drag=aimDrag=null;askDraw();});observer.observe($('scene'));
     buildHole(round?round.hole:0);askDraw();
@@ -235,9 +239,13 @@ function drawScene(dt){
   }
   renderer.render(v.scene,camera);tune(dt);
 }
+// A slow phone gives up, one step per slow two seconds of flight: v6 (#586) the glow first, as it
+// costs most of the nicer graphics, then the sharp pixels, then the shadows. v6: slow is below 27
+// frames a second, as in Hiihto and Yöajo; v5's 40 also caught a fast phone held at 30 a second
+// (battery saving), which would lose the glow for nothing.
 function tune(dt){
   const v=scene3d;if(!dt||!round||round.phase!=='fly'||v.tuned>=2)return;
   v.samples++;v.elapsed+=dt;
-  if(v.elapsed>2){if(v.samples/v.elapsed<40){if(!v.tuned)v.renderer.setPixelRatio(1);else v.renderer.shadowMap.enabled=false;v.tuned++;}else v.tuned=2;v.elapsed=v.samples=0;}
+  if(v.elapsed>2){if(v.samples/v.elapsed<27){if(v.gfx&&v.gfx.bloom())v.gfx.bloom(false);else{if(!v.tuned)v.renderer.setPixelRatio(1);else v.renderer.shadowMap.enabled=false;v.tuned++;}}else v.tuned=2;v.elapsed=v.samples=0;}
 }
 
