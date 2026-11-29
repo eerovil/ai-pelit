@@ -10,7 +10,7 @@ from statistics import mean, pstdev
 
 import pytest
 
-from conftest import ROOT
+from conftest import FRAME_POLL, ROOT
 from test_rooms_lib import Relay
 
 URL = "games/pulkkamaki/v7/"
@@ -304,19 +304,23 @@ def test_a_pause_holds_the_others_where_they_are_and_they_go_on_from_there(site,
     # (taken in by its first frame after it), against the smallest of the spots stamped on the same clock: before
     # the host's pause, those heard before this phone's; after it, those heard from 0.5 s after this phone's pause.
     # Healthy: never below in 18 runs; with the held spots heard at once or when the pause ended (the bug), 0.16 to
-    # 0.24 s below in six, where the drawn lag had moved only -0.17 to 0.01 s. A run where the host sent nothing in
-    # the quarter second has no spot to check.
+    # 0.24 s below in six, where the drawn lag had moved only -0.17 to 0.01 s. A run where the host drew no frame in
+    # its pause (its clock never stood) or sent nothing in the quarter second has nothing to check: it is skipped,
+    # not passed, as a run that measured nothing.
     went, gone = min(t for t, _, _, p, _ in dr if p), max(t for t, _, _, p, _ in dr if p)
     back = min(t for t, *_ in dr if t > gone)  # the first frame after the pause
     hp, took = host.evaluate("window.__hp"), aino.evaluate("window.__took")
-    assert hp is not None, hp
+    if hp is None:
+        pytest.skip("the host drew no frame in its pause, so its run clock never stood")
     pre = [lag for t, lag, st in took if t < went - 0.1 and st <= hp + 1e-6]
     post = [lag for t, lag, st in took if t > gone + 0.5 and st > hp + 1e-6]
     assert pre and post, took
     low = {False: min(pre), True: min(post)}
     heard = [(round(t - gone, 2), st > hp + 1e-6, round(lag - low[st > hp + 1e-6], 3))
              for t, lag, st in took if went - 0.1 <= t <= back]
-    moved = min([m for *_, m in heard], default=0)
+    if not heard:
+        pytest.skip("the host sent no spot that was heard in the pause")
+    moved = min(m for *_, m in heard)
     assert moved > -0.08, (round(moved, 3), heard)
 
 
@@ -373,7 +377,7 @@ def test_a_friend_over_the_finish_line_is_drawn_slowing_down(site, browser):
     assert abs(sn - rest[0]) < 0.006, (on[-4:], rest)
     guess = max(0, sn - sq) / (tn - tq) * 0.25
     host.wait_for_function(f"(d => d > {sn - 0.001} && d < {sn + guess + 0.001})(recOf({gid}).tr.at(runClock()).s)",
-                           timeout=3000)
+                           timeout=3000, polling=FRAME_POLL)  # on a clock: a busy page can draw no frame for seconds
     assert not host.errors + guest.errors
 
 
