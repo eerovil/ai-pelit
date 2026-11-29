@@ -532,7 +532,10 @@ if (renderer) {
   // picture. v11 (#629): the shared graphics (grafiikka-2) step their own extras down first
   // (glow, clouds, sky), once a second. A stretch in which the library changed its step is a
   // warm-up (the shaders are built again, and the phone was judged on the dearer picture), so the
-  // game lowers its own pixels only once the library's step has held for a whole stretch.
+  // game lowers its own pixels only once the library's step has held for a whole stretch. It keeps
+  // measuring after a fast stretch (as Mölkky v7 does), so a phone that slows down later (heat,
+  // battery saving) still gets its steps; it is given real frame times (up to half a second, a
+  // longer gap is a hidden page), so a stretch on a slow phone is three real seconds.
   const tuning = { t: 0, n: 0, done: false, warm: false, tier: gfx ? gfx.tier() : 0 };
   function tune(dt) {
     if (tuning.done || game.mode !== 'ride') return;
@@ -543,7 +546,7 @@ if (renderer) {
       const tier = gfx ? gfx.tier() : 0;
       if (tier !== tuning.tier) { tuning.tier = tier; tuning.warm = true; }
       if (tuning.warm) { tuning.warm = false; return; }
-      if (fps >= 27) { tuning.done = true; return; }
+      if (fps >= 27) return;
       if (ratio > 1) { ratio = 1; renderer.setPixelRatio(ratio); resize(); }
       else if (ratio > 0.75) { ratio = 0.75; renderer.setPixelRatio(ratio); resize(); }
       else if (fps < 22 && renderer.shadowMap.enabled) {
@@ -560,6 +563,7 @@ if (renderer) {
   let last = performance.now();
   renderer.setAnimationLoop(now => {
     const dt = Math.min(0.05, (now - last) / 1000);
+    const last0 = last;
     last = now;
     if (innerWidth !== sizedW || innerHeight !== sizedH) resize();
     if (!world) return;
@@ -580,7 +584,10 @@ if (renderer) {
       }
     }
     for (const [id, t] of trains) if (!seen.has(id) && id !== 'me') t.visible = false;
-    tune(dt);
+    tune(Math.min(0.5, (now - last0) / 1000));
+    // v11 (#629): from the library's step 2 on its sky has no clouds (and from 3 no sky), so
+    // v9's own cheap puffs come back.
+    if (gfx) ownClouds.visible = gfx.tier() >= 2;
     // The shadow box follows the rider, centred a little ahead.
     sun.target.position.copy(camera.position).addScaledVector(F, 15);
     sun.target.position.y = 0;

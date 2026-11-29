@@ -130,5 +130,28 @@ def test_a_fast_phone_keeps_the_glow(page, fps):
     got = page.evaluate("""(fps) => { const T = VR3D.tuning; T.done = false; T.warm = false; T.t = T.n = 0; T.tier = 0; VR3D.setRatio(2);
         for (let i = 0; i < fps * 3 + 10; i++) VR3D.tune(1 / fps);
         return [VR3D.gfx.bloom(), VR3D.gfx.tier(), renderer.getPixelRatio(), renderer.shadowMap.enabled, T.done]; }""", fps)
-    assert got == [True, 0, 2, True, True], got
+    # It keeps measuring (not done), so a phone that slows down later still gets its steps.
+    assert got == [True, 0, 2, True, False], got
+    assert page.errors == []
+
+
+def test_a_phone_that_slows_down_later_still_gets_its_steps(page):
+    riding(page)
+    got = page.evaluate("""(() => { const T = VR3D.tuning; T.done = false; T.warm = false; T.t = T.n = 0; T.tier = 0; VR3D.setRatio(2);
+        for (let i = 0; i < 200; i++) VR3D.tune(1 / 60);
+        for (let i = 0; i < 31; i++) VR3D.tune(.1);
+        return renderer.getPixelRatio(); })()""")
+    assert got == 1
+    assert page.errors == []
+
+
+def test_the_games_own_clouds_come_back_when_the_library_drops_its_clouds(page):
+    riding(page)
+    page.wait_for_timeout(200)
+    assert page.evaluate("VR3D.ownClouds.visible") is False
+    page.evaluate("VR3D.gfx.tier(2)")
+    page.wait_for_function("VR3D.ownClouds.visible === true", timeout=5000)
+    page.evaluate("VR3D.gfx.tier(3)")
+    page.wait_for_timeout(200)
+    assert page.evaluate("VR3D.ownClouds.visible") is True
     assert page.errors == []
