@@ -28,10 +28,13 @@ STRAIGHT = """() => { const ph = window.physics; window.__run = false; window.wo
 # its skier at most 0.05 s a frame, so a 200 ms stall there moves them 0.3 m on a clock that went on 0.2 s.
 SAMPLE = """(i) => { window.__zs = []; window.__sp = []; const k = net.skiers[i], tr = k.tr; let top = -Infinity, n = 0;
   const push = tr.push, snap = tr.snap;
-  tr.push = (t, v, a) => { window.__sp.push([n, t, v.z]); top = Math.max(top, t); return push(t, v, a); };
+  // A push the track takes as a restart (a jump, a clock gone back) leaves it one spot: a new segment, like a snap.
+  tr.push = (t, v, a) => { const r = push(t, v, a); if (tr.size() === 1) { n++; top = t; } else top = Math.max(top, t);
+    window.__sp.push([n, t, v.z]); return r; };
   tr.snap = (t, v, a) => { window.__sp.push([++n, t, v.z]); top = t; return snap(t, v, a); };
   const d = window.draw;
-  window.draw = () => { if (window.__zs.length < 700) window.__zs.push([performance.now() / 1000, k.z, tr.time, top, n]); d(); }; }"""
+  window.draw = () => { const f = [performance.now() / 1000, k.z, tr.time, top, n]; window.__last = f;
+    if (window.__zs.length < 700) window.__zs.push(f); d(); }; }"""
 
 
 def phones(site, browser, names=("Testi A", "Testi B")):
@@ -113,8 +116,10 @@ def glides(page):
         return z0 is not None and z2 is not None and 4.5 < (z2 - z0) / (p2 - p0) < 7.5
     kept = [v for f0, f2, v in middle if fed(f0, f2)]
     shown = [(round(v, 2), fed(f0, f2)) for f0, f2, v in middle]
-    # At load 56 the track was past the newest spot for 42% of a third phone's frames (one run). With every page
-    # stopped for up to 0.2 s each 0.1-0.5 s, 45-52 of 575 were left: enough for the speed checks below.
+    # At load 56 the track was past the newest spot for 42% of a third phone's frames (one run of 200 frames, before
+    # the run was made 600). With the test's own pages stopped for up to 0.2 s each 0.1-0.5 s, far past any load
+    # seen, 45-52 of 575 were left; with stops of up to 0.1 s every check passed. A sender held under 15 frames a
+    # second the whole run gives no spots at 6 m/s to judge by, and fails here rather than passing on nothing.
     assert len(kept) > 40, (len(kept), len(middle), shown)
     assert min(kept) > 1.5, shown
     m, sd = mean(kept), pstdev(kept)
@@ -136,12 +141,15 @@ def ski_and_watch(host, run, watch, others):
         # carries the drawing on up to it, or a little past) failed on this host about one run in three, from
         # v13's own merge on.
         host.evaluate("""(me) => { const k = net.skiers[me]; window.__rule = []; window.__back = []; let heard = null;
-          AiPelitRooms.on('message', (m, from) => { if (m.t === 'p' && from === k.id) { heard = m.s[0]; window.__back.push([m.st - k.tr.time, performance.now() / 1000 - m.st]); } });
+          // The moment drawn as the spot arrives: the last frame's, gone on since then (tr.time is set only by a frame).
+          AiPelitRooms.on('message', (m, from) => { if (m.t === 'p' && from === k.id) { heard = m.s[0];
+            const now = performance.now() / 1000, f = window.__last;
+            if (f && f[2] !== null) window.__back.push([m.st - (f[2] + now - f[0]), now - m.st]); } });
           setInterval(() => { if (window.__zs.length && heard !== null) window.__rule.push([k.z, window.__zs[window.__zs.length - 1][1], heard]); }, 37); }""", me)
     z0 = run.evaluate("P.z")
     run.evaluate("window.__run = true")
     # #651: 600 frames (v13-v15: 200), so enough of them are left to judge on a loaded test machine.
-    watch.wait_for_function("window.__zs.length >= 600", timeout=60000)
+    watch.wait_for_function("window.__zs.length >= 600", timeout=120000)
     run.evaluate("window.__run = false")
     assert run.evaluate("P.z") > z0 + 8  # it really skied
     glides(watch)
@@ -215,10 +223,6 @@ def test_the_place_on_screen_goes_by_the_newest_spot_not_the_drawn_one(site, bro
     said, like the end does: a friend who has just passed you is ahead at once."""
     host, guest = phones(site, browser)
     me = index(guest)
-    # v14 (#570): the host stands a metre on, so the friend passes them a moment after setting off, while the
-    # drawing is still a moment back. v13's host stood at the start line, and a frame with the friend drawn
-    # exactly there but heard past it only came when the run started early in the friend's send cycle.
-    host.evaluate("P.z = 1")
     host.evaluate("""(i) => { window.__pl = []; const d = window.draw, k = net.skiers[i];
       window.draw = () => { const own = synced(meK()).z; window.__pl.push([k.z, k.zNew ?? k.z, own, livePlace(),
         standings()[0].id === k.id]); d(); };
@@ -226,8 +230,8 @@ def test_the_place_on_screen_goes_by_the_newest_spot_not_the_drawn_one(site, bro
       // it was, behind the spot just heard; with frames alone that moment lasts 50-80 ms, and a stall of a loaded
       // test machine (94 ms seen on main) could skip every frame in it.
       // #651: then the host stands 5 cm ahead of the spot just heard, so the next spot passes them while the drawing
-      // is still behind, every 0.1 s. Standing still at 1 m gave one chance a run, which a late spot on a loaded
-      // test machine (the drawing caught up with the newest spot and stopped there) could take away.
+      // is still behind, every 0.1 s. v14 (#570) stood the host still 1 m on, one chance a run, which a late spot on
+      // a loaded test machine (the drawing caught up with the newest spot and stopped there) could take away.
       AiPelitRooms.on('message', m => { if (m && m.t === 'p') { const kept = asDrawn(); window.draw(); putBack(kept);
         if (k.z < 6) P.z = k.z + 0.05; } }); }""", me)
     guest.evaluate("window.__run = true")
