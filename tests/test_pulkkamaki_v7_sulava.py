@@ -6,7 +6,7 @@ import json
 import math
 import shutil
 import time
-from statistics import mean, median, pstdev
+from statistics import mean, pstdev
 
 import pytest
 
@@ -227,6 +227,14 @@ DRAWN = """(id) => { window.__dr = []; const r = recOf(id), d = window.render3d;
     return d(...a); }; }"""
 
 
+# On a phone: each spot of sled `id` its track takes in (a newer stamp, or a start again), [moment, arrival less
+# stamp, stamp], both on the run clocks as the game gives them to the track.
+TOOK = """(id) => { window.__took = []; const tr = recOf(id).tr, p = tr.push, sn = tr.snap; let top = null;
+  const log = (t, a) => window.__took.push([performance.now() / 1000, a - t, t]);
+  tr.push = (t, v, a) => { if (top === null || t > top) { top = t; log(t, a); } return p(t, v, a); };
+  tr.snap = (t, v, a) => { top = t; log(t, a); return sn(t, v, a); }; }"""
+
+
 # The room's pause on one phone by hand, from `on` to `off` (ms on the machine's clock, which every page shares), to
 # set which phone hears it first; a pause on a busy test machine cannot wait for a message to reach a page.
 PAUSE = """([on, off]) => Object.defineProperty(AiPelitRooms, 'paused',
@@ -243,6 +251,7 @@ def test_a_pause_holds_the_others_where_they_are_and_they_go_on_from_there(site,
     names = ("Testi A", "Testi B", "Testi C") if first == "away" else ("Testi A", "Testi B")
     host, aino, *rest = phones(site, browser, names=names)
     hid = me_of(host)
+    aino.evaluate(TOOK, hid)
     # The host's own sled goes straight down at 8 m/s, by the run's clock, which stands still in the pause (as the
     # game's own sleds do: no frame steps them then); on the game's physics a tree could stop it short, and the
     # drawing would then ease away its guess of the sled going on.
@@ -253,8 +262,9 @@ def test_a_pause_holds_the_others_where_they_are_and_they_go_on_from_there(site,
     aino.wait_for_function(f"recOf({json.dumps(hid)}).sl.s > {aino.evaluate(f'recOf({json.dumps(hid)}).sl.s')} + 6",
                            timeout=10000)
     aino.evaluate(DRAWN, hid)
+    # The host's run clock as it stands in its pause: its spots stamped later are sent after the pause.
+    host.evaluate("() => { window.__hp = null; setInterval(() => { if (pz.at !== null) window.__hp = pz.at - pz.off; }, 5); }")
     aino.wait_for_timeout(500)
-    off0 = [p.evaluate("pz.off") for p in (host, aino)]  # how long each phone's run clock has stood, so far
     if first == "away":
         host.relay.drop(rest[0])
         aino.wait_for_function("AiPelitRooms.paused", timeout=10000)
@@ -281,26 +291,33 @@ def test_a_pause_holds_the_others_where_they_are_and_they_go_on_from_there(site,
     assert not errors, errors
     # After it the host's sled is drawn as far back in its own time as before: a spot heard in the pause with its
     # stamp ahead of the held clock tells the track the spots come sooner than they do, and for the next 2 s it
-    # draws the sled up to 0.25 s further on, past its newest spot on a guess. Read from the track (this phone's
-    # clock less the drawn moment), which a stall of the sending phone does not move: with the spots held, it moved
-    # -0.01 to 0.06 s; heard at once, 0.13; held but heard when the pause ended, 0.12 to 0.16. Only when the two
-    # phones' pauses are as long ("host", "guest"): one that stood longer really is further behind the other's clock.
+    # draws the sled up to 0.25 s further on, past its newest spot on a guess. Checked on the "host" and "guest"
+    # pauses, the two as long and a quarter of a second apart.
     if first == "away":
         return
+    # The drawn moment is this phone's clock less the track's offset (the smallest arrival less stamp it took in
+    # over the last 2 s, sulava-1) and its delay. A busy machine moves the rest of it: the delay follows how
+    # unevenly the spots come (six runs: the drawn lag moved -0.084 to 0.032 s across the pause and the delay -0.069
+    # to 0.039 s with it, so "the drawn lag moved by more than -0.08 s" failed 3 of 10 runs, #647), and the two
+    # phones' clocks after the pause and how fast the test's relay carries spots shift by tens of ms. So what is
+    # checked is what the pause handling sets: the arrival less stamp of each spot heard in this phone's pause
+    # (taken in by its first frame after it), against the smallest of the spots stamped on the same clock: before
+    # the host's pause, those heard before this phone's; after it, those heard from 0.5 s after this phone's pause.
+    # Healthy: never below in 18 runs; with the held spots heard at once or when the pause ended (the bug), 0.16 to
+    # 0.24 s below in six, where the drawn lag had moved only -0.17 to 0.01 s. A run where the host sent nothing in
+    # the quarter second has no spot to check.
     went, gone = min(t for t, _, _, p, _ in dr if p), max(t for t, _, _, p, _ in dr if p)
-    # The two clocks are two pages' (each its own performance.now()), so the value is their offset plus the lag:
-    # only how it changes counts. By time, not frames: a busy machine can draw no frame for half a second, so the
-    # last few frames before the pause, and those from 1 to 2.5 s after it, however few.
-    before = [b for t, _, _, p, b in dr if not p and went - 2 < t < went and b is not None][-10:]
-    after = [b for t, _, _, p, b in dr if not p and gone + 1 < t < gone + 2.5 and b is not None]
-    assert before and after, ([(round(t - went, 2), p) for t, _, _, p, _ in dr])
-    # Each phone's clock stands from its first frame in the pause to its first frame after it, so a phone that draws
-    # late then (a busy machine) stands for less or more than the 1.45 s: here the host drew no frame for 0.15 s
-    # into its pause, stood 0.087 s less, and the lag moved by -0.089 s, as the two clocks really moved apart. That
-    # difference is taken off; what is left was -0.04 to 0.04 s in six runs, against 0.13 for the spots heard at once.
-    fh, fg = [p.evaluate("pz.off") - o for p, o in zip((host, aino), off0)]
-    moved = median(after) - median(before) - (fh - fg)
-    assert moved > -0.08, (round(moved, 3), round(fh, 3), round(fg, 3), round(median(before), 3), [round(b, 3) for b in after])
+    back = min(t for t, *_ in dr if t > gone)  # the first frame after the pause
+    hp, took = host.evaluate("window.__hp"), aino.evaluate("window.__took")
+    assert hp is not None, hp
+    pre = [lag for t, lag, st in took if t < went - 0.1 and st <= hp + 1e-6]
+    post = [lag for t, lag, st in took if t > gone + 0.5 and st > hp + 1e-6]
+    assert pre and post, took
+    low = {False: min(pre), True: min(post)}
+    heard = [(round(t - gone, 2), st > hp + 1e-6, round(lag - low[st > hp + 1e-6], 3))
+             for t, lag, st in took if went - 0.1 <= t <= back]
+    moved = min([m for *_, m in heard], default=0)
+    assert moved > -0.08, (round(moved, 3), heard)
 
 
 def test_a_friends_fall_rolls_one_way_and_ends_upright_at_once(site, browser):
@@ -325,8 +342,13 @@ def test_a_friend_over_the_finish_line_is_drawn_slowing_down(site, browser):
     so the others draw it slowing down there and not stopping dead at the line."""
     host, guest = phones(site, browser)
     gid = json.dumps(me_of(guest))
-    host.evaluate(f"""() => {{ window.__fin = []; const r = recOf({gid});
-      AiPelitRooms.on('message', (m, from) => {{ if (m.t === 'p' && from === {gid} && r.sl.fin) window.__fin.push(r.sl.s); }}); }}""")
+    # Also each spot the host's track of them takes in, [stamp, s], for where it is drawn at the end.
+    host.evaluate(f"""() => {{ window.__fin = []; window.__on = []; const r = recOf({gid}), tr = r.tr;
+      AiPelitRooms.on('message', (m, from) => {{ if (m.t === 'p' && from === {gid} && r.sl.fin) window.__fin.push(r.sl.s); }});
+      const p = tr.push, sn = tr.snap;
+      tr.push = (t, v, a) => {{ const n = window.__on[window.__on.length - 1];
+        if (!n || t > n[0]) window.__on.push([t, v.s]); return p(t, v, a); }};
+      tr.snap = (t, v, a) => {{ window.__on = [[t, v.s]]; return sn(t, v, a); }}; }}""")
     guest.evaluate("""() => { window.advance = window.__adv;
       me.s = hill.len - 3; me.x = centreX(hill, me.s); me.y = groundAt(hill, me.s, me.x); me.v = 6; me.yaw = 0; }""")
     host.wait_for_function(f"recOf({gid}).sl.fin", timeout=5000)
@@ -340,7 +362,18 @@ def test_a_friend_over_the_finish_line_is_drawn_slowing_down(site, browser):
     rest = guest.evaluate("[me.s, me.v || 0]")
     seen = host.evaluate(f"[recOf({gid}).sl.s, recOf({gid}).sl.v || 0]")
     assert abs(seen[0] - rest[0]) < 0.02 and seen[1] == rest[1] == 0, (seen, rest)
-    host.wait_for_function(f"Math.abs(recOf({gid}).tr.at(runClock()).s - {rest[0]}) < 0.05", timeout=3000)
+    # The track's newest spot is the resting one (sent rounded to the centimetre), and it is drawn there, give or
+    # take the track's guess past its newest spot: 0.25 s on at the speed of its last two spots. That speed is the
+    # last centimetre or so over however long the guest's frames took between those two sends (it sends the rest at
+    # once, 0-0.1 s after the one before), so frame timing sets it, not the game: 0 to 5.5 cm on in twelve runs on a
+    # busy host, the two sends 0.015 to 0.1 s apart, against a fixed 5 cm that failed 1 run of 4 (#647). A sled
+    # drawn short of its rest still fails.
+    on = host.evaluate("window.__on")
+    (tq, sq), (tn, sn) = on[-2], on[-1]
+    assert abs(sn - rest[0]) < 0.006, (on[-4:], rest)
+    guess = max(0, sn - sq) / (tn - tq) * 0.25
+    host.wait_for_function(f"(d => d > {sn - 0.001} && d < {sn + guess + 0.001})(recOf({gid}).tr.at(runClock()).s)",
+                           timeout=3000)
     assert not host.errors + guest.errors
 
 
@@ -358,7 +391,11 @@ def test_a_fast_friend_glides_over_a_long_gap_and_is_not_drawn_at_once(site, bro
 # hand, going down at V m/s by the run clock, a spot each 1/30 s (stamps on a clock 100 s from the guest's). After
 # 0.6 s the link stalls for 1 s (the spots go on being made and wait), then the guest pauses and the waiting ones
 # land; 0.5 s on the pause ends and the spots come on as before for 0.5 s. Records each frame [moment, s drawn,
-# paused, s at the moment drawn].
+# paused, s at the moment drawn]. Each phase is timed from the moment the one before really began, and the pause
+# and the end also wait for frames drawn in them (4 and 6): a busy machine can hold the page for half a second, and
+# fixed timers then fired the pause and its end with no frame between them, so nothing was drawn paused (#647).
+# The end also waits for 0.4 s of frames with no gap over 0.1 s (at most 5 s): a page held 0.64 s just before the
+# end drew the sled on a guess meanwhile, and its last frames were still easing that away, at 58 m/s (#647).
 STALL = """([id, V]) => new Promise(done => {
   window.__pz = false;
   Object.defineProperty(AiPelitRooms, 'paused', { get: () => window.__pz, configurable: true });
@@ -366,15 +403,18 @@ STALL = """([id, V]) => new Promise(done => {
   rec.tr.reset();   // a clock of its own from here
   const hear = (c, s) => { sl.s = s; heardSpot(rec, c + off, rec.src || 'h'); };
   window.__st = []; const d = window.asDrawn;
-  window.asDrawn = () => { const k = d(); window.__st.push([performance.now() / 1000, sl.s, window.__pz,
-    rec.tr.time === null ? null : s0 + V * (rec.tr.time - off - t0)]); return k; };
-  let phase = 'on';
+  let phase = 'on', since = performance.now(), frames = 0, prev = since, calm = since;
+  const go = p => { phase = p; since = performance.now(); frames = 0; };
+  window.asDrawn = () => { const k = d(), now = performance.now(); window.__st.push([now / 1000, sl.s, window.__pz,
+    rec.tr.time === null ? null : s0 + V * (rec.tr.time - off - t0)]); frames++;
+    if (now - prev > 100) calm = now; prev = now; return k; };
   const tick = setInterval(() => { const c = runClock(), s = s0 + V * (c - t0);
-    if (phase === 'on') hear(c, s); else if (phase === 'stall') q.push([c, s]); }, 1000 / 30);
-  setTimeout(() => { phase = 'stall'; }, 600);
-  setTimeout(() => { phase = 'pause'; window.__pz = true; for (const [c, s] of q.splice(0)) hear(c, s); }, 1600);
-  setTimeout(() => { window.__pz = false; phase = 'on'; }, 2100);
-  setTimeout(() => { clearInterval(tick); done(); }, 2600); })"""
+    if (phase === 'on' || phase === 'after') hear(c, s); else if (phase === 'stall') q.push([c, s]); }, 1000 / 30);
+  setTimeout(() => { go('stall');
+    setTimeout(() => { go('pause'); window.__pz = true; for (const [c, s] of q.splice(0)) hear(c, s); }, 1000); }, 600);
+  const step = setInterval(() => { const long = performance.now() - since;
+    if (phase === 'pause' && long >= 500 && frames >= 4) { window.__pz = false; go('after'); }
+    else if (phase === 'after' && long >= 500 && frames >= 6 && (performance.now() - calm >= 400 || long > 5000)) { clearInterval(tick); clearInterval(step); done(); } }, 1000 / 30); })"""
 
 
 @pytest.mark.parametrize("ms", [False, True], ids=["chromium-clock", "whole-ms-clock"])
