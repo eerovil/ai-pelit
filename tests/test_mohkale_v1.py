@@ -134,7 +134,8 @@ def leave(page, to_ship=True):
 def to_station(page, sid):
     """Puts the miner at a station on the deck (walking there has its own test)."""
     page.evaluate("id => { ship.x = STATIONS.find(s => s.id === id).x; ship.vx = 0; }", sid)
-    page.wait_for_function("id => !document.getElementById('card').hidden && stationAt().id === id", arg=sid)
+    # The card follows on the next frame: wait for the card drawn for this station.
+    page.wait_for_function("id => !document.getElementById('card').hidden && shownAt && shownAt.id === id", arg=sid)
 
 
 def go_down(page):
