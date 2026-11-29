@@ -70,6 +70,8 @@ V3.gfx = window.AiPelitGrafiikka ? AiPelitGrafiikka.setup(THREE, renderer, scene
 - The sky is drawn only when `scene.background` is a `THREE.Color`; its horizon is the fog colour,
   so give the scene a fog and keep the background equal to it. A game that draws its own sky dome
   either hides it (Hiihto keeps its dome only for the sun disc) or adds `gfx.cloudDome(radius)`.
+  Lentokone v3 does both: the shared sky by day, and at dusk its own sunset dome with a cloud dome
+  in it and `scene.background = null` (the shared sky has no orange horizon).
 - The light changes reach Lambert, Phong, Standard and Toon materials; Basic materials (lamps,
   signs) get no rim light or grade, but the tone mapping still softens their colours a little
   (set `toneMapped: false` to keep one exact). Something brighter than white, for example a

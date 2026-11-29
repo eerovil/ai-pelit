@@ -140,6 +140,7 @@
      and with the loudest sounds quieter -->
 <!-- v7 (#355): aanet-5, where the sounds Eero found too loud are softer or swapped for softer ones -->
 <script src="../../../lib/aanet-5/aanet.js"></script>
+<script src="../../../lib/grafiikka-1/grafiikka.js"></script>
 <script type="module">
 import * as THREE from '../../../lib/three-r187/three.module.js';
 
@@ -317,6 +318,8 @@ function label(text, scale, color = '#cfefff') {
   s.scale.set(scale, scale * 96 / 512, 1);
   return s;
 }
+// v8 (#588): a lamp brighter than white glows with the shared nicer graphics (lib/grafiikka-1).
+const bright = (hex, k) => new THREE.Color(hex).multiplyScalar(k);
 const mat = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.8, ...o });
 
 // Sea floor: a displaced plane, coloured by depth.
@@ -370,7 +373,7 @@ const SPHERES = [], COLUMNS = [];
     st.add(leg);
     COLUMNS.push([x, z, 2.2, fy, 0]);
   }
-  const pool = new THREE.Mesh(new THREE.PlaneGeometry(9, 9), new THREE.MeshBasicMaterial({ color: 0xffe9a8 }));
+  const pool = new THREE.Mesh(new THREE.PlaneGeometry(9, 9), new THREE.MeshBasicMaterial({ color: bright(0xffe9a8, 1.6) }));
   pool.rotation.x = Math.PI / 2; pool.position.y = -1.3;
   st.add(pool);
   const rim = new THREE.Mesh(new THREE.BoxGeometry(11, 1, 11), mat(0x8a3b24, { metalness: 0.4 }));
@@ -493,7 +496,7 @@ const crystalGeo = new THREE.OctahedronGeometry(1, 0);
 const doorLights = [];
 for (const id in SITES) {
   const d = SITES[id].door;
-  const b = new THREE.Mesh(new THREE.SphereGeometry(0.6, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffd65a }));
+  const b = new THREE.Mesh(new THREE.SphereGeometry(0.6, 10, 8), new THREE.MeshBasicMaterial({ color: bright(0xffd65a, 2.2) }));
   b.position.set(d.x, d.y - 2, d.z);
   world.add(b);
   doorLights.push(b);
@@ -515,7 +518,7 @@ for (const id in SITES) {
     b.position.set(RX, RY + y, RZ); world.add(b);
   }
   SPHERES.push([RX - 8, RY + 6, RZ, 10], [RX + 8, RY + 6, RZ, 10], [RX, RY + 14, RZ, 8]);
-  const gate = new THREE.Mesh(new THREE.PlaneGeometry(5, 5), new THREE.MeshBasicMaterial({ color: 0x4fe0c8 }));
+  const gate = new THREE.Mesh(new THREE.PlaneGeometry(5, 5), new THREE.MeshBasicMaterial({ color: bright(0x4fe0c8, 1.8) }));
   gate.position.set(RX, RY + 3, RZ + 11.1); world.add(gate);
   const gl = new THREE.PointLight(0x4fe0c8, 60, 30, 1); gl.position.set(RX, RY + 5, RZ + 15); world.add(gl);
   for (let i = 0; i < 10; i++) {
@@ -579,7 +582,7 @@ const squid = { home: new THREE.Vector3(KX, KY + 20, KZ - 14), pos: new THREE.Ve
   const head = new THREE.Mesh(new THREE.SphereGeometry(2.2, 16, 12), body);
   head.scale.set(1, 1, 2.4); head.position.z = 3; squid.group.add(head);
   for (const sx of [-1, 1]) {
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.45, 10, 8), new THREE.MeshBasicMaterial({ color: 0xfff2a8 }));
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.45, 10, 8), new THREE.MeshBasicMaterial({ color: bright(0xfff2a8, 2.2) }));
     eye.position.set(sx * 1.7, 0.6, -1); squid.group.add(eye);
   }
   for (let i = 0; i < 8; i++) {
@@ -680,7 +683,7 @@ const mats = {
   X: mat(0xdddddd, { metalness: 0.8, emissive: 0x335566 }),
   K: crystalMat,
   A: new THREE.MeshStandardMaterial({ color: 0xe6f6ff, metalness: 0.9, roughness: 0.05, transparent: true, opacity: 0.7, side: THREE.DoubleSide }),
-  E: new THREE.MeshBasicMaterial({ color: 0xffd65a }),
+  E: new THREE.MeshBasicMaterial({ color: bright(0xffd65a, 1.8) }),
 };
 function cellAt(site, x, z) {
   const c = Math.floor(x / S), r = Math.floor(z / S);
@@ -1286,12 +1289,23 @@ const crewAt = at => (G.s.crew || []).filter(c => c.at === at).length;
 const storm = () => clamp(0.2 + crewAt('station') / 12 * 0.8, 0, 1);   // the storm grows as the rescue goes on
 const ice = new THREE.Scene();
 const iceSky = new THREE.Color(0xa9c2d6), iceStorm = new THREE.Color(0x6f8191);
+// v8: the colour overhead on the ice (clear, then greying with the storm) and under it (lighter
+// than the deep blue fog, where the daylight comes through the ice).
+const ICE_ZENITH = new THREE.Color(0x4f86c2), iceZenith = new THREE.Color(), SEA_ZENITH = new THREE.Color(0x2a8fbf), seaZenith = new THREE.Color();
 ice.background = iceSky.clone();
 ice.fog = new THREE.FogExp2(0xa9c2d6, 0.01);
 ice.add(new THREE.HemisphereLight(0xe6f2ff, 0x8aa0b0, 2.2));
 {
   const sun = new THREE.DirectionalLight(0xfff0d8, 1.4);
   sun.position.set(-60, 40, -80); ice.add(sun);
+  // v8 (#588): soft shadows on the ice only, from a small box that follows the walker (drawIce).
+  // The sea and the caves have no shadow-casting light, so they cost nothing extra.
+  renderer.shadowMap.enabled = true;
+  sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); sun.shadow.intensity = 0.55;   // the library softens the edge (radius 3)
+  Object.assign(sun.shadow.camera, { left: -24, right: 24, top: 24, bottom: -24, near: 1, far: 140 });
+  sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.04;
+  ice.add(sun.target);
+  ice.userData.sun = sun;
 }
 const ICE_ROCKS = [];   // [x, z, r]: things the walker cannot pass through
 function personMesh(color) {
@@ -1310,6 +1324,7 @@ function personMesh(color) {
 }
 {
   const ground = new THREE.Mesh(new THREE.CircleGeometry(420, 48).rotateX(-Math.PI / 2), mat(0xeef6fb, { roughness: 1 }));
+  ground.receiveShadow = true;
   ice.add(ground);
   const water = new THREE.Mesh(new THREE.CircleGeometry(3.4, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x0b2a3c }));
   water.position.y = 0.03; ice.add(water);
@@ -1319,7 +1334,7 @@ function personMesh(color) {
     const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 1.8), dark);
     pipe.position.set(0, 2.9, z); ice.add(pipe);
   }
-  const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.25, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffd65a, fog: false }));
+  const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.25, 10, 8), new THREE.MeshBasicMaterial({ color: bright(0xffd65a, 2.5), fog: false }));
   lamp.position.set(0, 3.9, -0.3); ice.add(lamp);
   const name = label('SISU', 3, '#ffd65a'); name.position.set(0, 5, 0); ice.add(name);
   ICE_ROCKS.push([0, 0, 1.6]);
@@ -1352,7 +1367,7 @@ function personMesh(color) {
     const log = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 1.6), mat(0x5a3a22));
     log.rotation.set(Math.PI / 2, i * 1.05, 0); log.position.set(FIRE.x, 0.15, FIRE.z); ice.add(log);
   }
-  const flame = new THREE.Mesh(new THREE.ConeGeometry(0.5, 1.2, 8), new THREE.MeshBasicMaterial({ color: 0xffa13a }));
+  const flame = new THREE.Mesh(new THREE.ConeGeometry(0.5, 1.2, 8), new THREE.MeshBasicMaterial({ color: bright(0xffa13a, 2.4) }));
   flame.position.set(FIRE.x, 0.8, FIRE.z); ice.add(flame);
   const glow = new THREE.PointLight(0xffa860, 60, 18, 1);
   glow.position.set(FIRE.x, 1.6, FIRE.z); ice.add(glow);
@@ -1367,7 +1382,7 @@ const crewMeshes = CREW.map(([n], i) => {
   // A red flare beside each one waiting on the ice, seen from afar.
   const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 2.6), dark);
   pole.position.set(0.7, 1.3, 0); g.add(pole);
-  const flare = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 6), new THREE.MeshBasicMaterial({ color: 0xff3a2a, fog: false }));
+  const flare = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 6), new THREE.MeshBasicMaterial({ color: bright(0xff3a2a, 2.6), fog: false }));
   flare.position.set(0.7, 2.7, 0); g.add(flare);
   g.userData.flare = [pole, flare];
   ice.add(g);
@@ -1541,6 +1556,11 @@ function drawIce(dt) {
   camera.lookAt(camLook);
   ice.fog.density = 0.008 + st * 0.022;
   ice.fog.color.copy(iceSky).lerp(iceStorm, st); ice.background.copy(ice.fog.color);
+  // v8: the sun's shadow box follows the walker, and the sky overhead greys as the storm grows.
+  const sun = ice.userData.sun;
+  sun.target.position.set(w.pos.x, 0, w.pos.z);
+  sun.position.set(w.pos.x - 60, 40, w.pos.z - 80);
+  if (gfx) gfx.set({ zenith: iceZenith.copy(ICE_ZENITH).lerp(iceStorm, st), clouds: 1 - st * 0.5 });
   for (let i = 0; i < SNOWI; i++) {
     const drift = [clock * (1 + st * 7), -clock * (2 + st * 3), clock * st * 2];
     for (let k = 0; k < 3; k++) {
@@ -1593,6 +1613,9 @@ function animateWorld(dt) {
   snowGeo.attributes.position.needsUpdate = true;
   fogC.copy(shallow).lerp(deep, clamp(-camera.position.y / 110, 0, 1));
   world.fog.color.copy(fogC); world.background.copy(fogC);
+  // v8: the daylight through the ice fades with depth, as the fog does: deep in the canyon the
+  // sky overhead is only a little lighter than the dark water round it.
+  if (gfx && gfxMode === 'sea') gfx.set({ zenith: seaZenith.copy(SEA_ZENITH).lerp(fogC, clamp(-camera.position.y / 90, 0, 1) * 0.92) });
 }
 function drawSub(dt) {
   const g = sub.group;
@@ -1768,23 +1791,68 @@ $('uusi').addEventListener('click', () => {
   newGame();
 });
 
+// ---- Nicer graphics (v8, #588) -----------------------------------------------------------------
+// lib/grafiikka-1 for all three scenes: on the ice a blue sky with clouds; under the ice and in the
+// caves no clouds, the sea's sky lighter overhead where the light comes through the ice.
+// Everything that should cast a shadow on the ice casts one; nothing else in the game does.
+ice.traverse(o => { if (o.isMesh && !o.material.isMeshBasicMaterial && !o.receiveShadow) o.castShadow = true; });
+const gfx = window.AiPelitGrafiikka ? AiPelitGrafiikka.setup(THREE, renderer, world, { clouds: 0, zenith: SEA_ZENITH }) : null;
+if (gfx) { gfx.add(inside); gfx.add(ice); }
+let gfxMode = '';
+function gfxFor(mode) {
+  if (!gfx || mode === gfxMode) return;
+  gfxMode = mode;
+  if (mode === 'sea') gfx.set({ clouds: 0 });   // its overhead colour follows the depth (animateWorld)
+  else if (mode === 'dive') gfx.set({ zenith: null, clouds: 0 });
+}
+// A slow phone first loses the glow, then sharpness, then (below 22 a second, on the ice, the only
+// place with shadows) the shadows on the ice. Measured only while playing, never in the menu, and
+// in each place on its own: the sea, the caves and the ice cost differently, so a place that runs
+// fast does not stop the next one from being measured. It never steps back up, so the picture
+// does not flicker between the two (as in Hiihto). A frame over half a second is a paused tab.
+const T = { place: '', tt: 0, tn: 0, warm: false, done: {} };
+function tune(ms) {
+  if (G.mode === 'menu' || G.paused || ms > 500) return;
+  const place = G.mode === 'ice' ? 'ice' : G.mode === 'dive' ? 'dive' : 'sea';
+  if (place !== T.place) { T.place = place; T.tt = T.tn = 0; T.warm = false; }   // a new place builds its shaders first
+  if (T.done[place]) return;
+  T.tt += ms; T.tn++;
+  if (T.tt < 2500) return;
+  const fps = 1000 * T.tn / T.tt, pr = renderer.getPixelRatio();
+  T.tt = T.tn = 0;
+  if (!T.warm) { T.warm = true; return; }   // the first stretch builds the shaders
+  if (fps >= 27) T.done[place] = true;
+  else if (gfx && gfx.bloom()) gfx.bloom(false);
+  else if (pr > 1.01) { renderer.setPixelRatio(Math.max(1, pr - 0.5)); resize(); }
+  else {
+    if (fps < 22 && place === 'ice' && renderer.shadowMap.enabled) {
+      renderer.shadowMap.enabled = false; ice.traverse(o => { if (o.material) o.material.needsUpdate = true; });
+    }
+    T.done[place] = true;
+  }
+}
+
 let last = performance.now();
 showMenu();
 renderer.setAnimationLoop(now => {
+  tune(now - last);
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
   clock += dt;
   if (G.mode !== 'menu' && !G.paused && !G.hold) step(dt);
   if (toastT > 0) { toastT -= dt; if (toastT <= 0) $('toast').classList.add('hidden'); }
   if (G.mode === 'ice') {
+    gfxMode = 'ice';
     drawIce(dt);
     camera.updateMatrixWorld();
     renderer.render(ice, camera);
   } else if (G.mode === 'dive') {
+    gfxFor('dive');
     drawDiver(dt);
     camera.updateMatrixWorld();   // the camera lives in the sea scene, so update it by hand here
     renderer.render(inside, camera);
   } else {
+    gfxFor('sea');
     if (G.mode === 'menu') drawMenu(dt); else drawSub(dt);
     animateWorld(dt);
     renderer.render(world, camera);
@@ -1796,7 +1864,7 @@ renderer.setAnimationLoop(now => {
 });
 
 // For tests and the curious: the game as it is.
-Object.assign(window, { G, input, sub, diver, squid, camera, SITES, DOCK, step, goal, act, currentAction, enterSite, leaveSite,
+Object.assign(window, { gfx, renderer, world, inside, ice, tune, tuneState: T, G, input, sub, diver, squid, camera, SITES, DOCK, step, goal, act, currentAction, enterSite, leaveSite,
   dock, newGame, continueGame, saveGame, loadSave, isWall, floorY, drawHud, SCHOOLS, KELP,
   HOLE, CAMP, FIRE, SEATS, walker, bear, surface, boardSisu, crewAt, storm, litCount, sfx, hurt });
 Object.defineProperty(window, 'items', { get: () => items });

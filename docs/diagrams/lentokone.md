@@ -54,7 +54,7 @@ flowchart TD
 
 ## Boxes
 
-- **Valitse lento, Lennä!**: the menu lists five routes (`ROUTES` in `games/lentokone/v2/world.js`);
+- **Valitse lento, Lennä!**: the menu lists five routes (`ROUTES` in `games/lentokone/v3/world.js`);
   a locked one says "🔒 Laskeudu ensin: <reitti>". The next opens after any landing on the one
   before that was flown from its runway, not a practice landing (`ai-pelit:lentokone:auki`), with each route's best stars in `ai-pelit:lentokone:tahdet`
   and best points in `ai-pelit:lentokone:ennatys-<N>`, the same for both planes. "✈ Iso kone" /
