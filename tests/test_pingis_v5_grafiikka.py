@@ -1,7 +1,8 @@
 """Pingis v4 (#594): the 3D games' nicer graphics — tone mapping, the shared sky with clouds over
 low walls, glowing lamps, soft shadows — and a slow phone gives up the glow first.
 v5 (#627): the graphics come from lib/grafiikka-2, which steps itself down on a slow phone; the
-game's own tune() and the library's steps only lower costs and never undo each other."""
+game's own tune() waits until the library has nothing left to drop, so the two never cut the
+picture twice for one slowness."""
 import pytest
 
 from test_pingis_v5 import go, open_game
@@ -51,57 +52,54 @@ def test_the_sky_shows_over_the_far_wall(site, context):
     assert top > 120, top   # the wall's top edge is well below the score box
 
 
-def tune_run(page, frame_ms, windows):
-    return page.evaluate("""([ms, n]) => { V3.tuned = false; V3.warm = false; V3.frames = V3.ms = 0;
-        V3.renderer.setPixelRatio(2); V3.renderer.shadowMap.enabled = true; V3.gfx.bloom(true); const out = [];
+def tune_run(page, frame_ms, windows, tier=3):
+    """tune() fed 2.5 s stretches of frame_ms frames with the library at the given step."""
+    return page.evaluate("""([ms, n, tier]) => { V3.tuned = false; V3.warm = false; V3.frames = V3.ms = 0;
+        V3.renderer.setPixelRatio(2); V3.renderer.shadowMap.enabled = true; V3.gfx.tier(0); V3.gfx.tier(tier); const out = [];
         const per = Math.ceil(2500 / ms);   // frames in one 2.5 s stretch
         for (let k = 0; k < n; k++) { for (let i = 0; i < per; i++) tune(ms);
-          out.push([V3.gfx.bloom(), V3.renderer.getPixelRatio(), V3.renderer.shadowMap.enabled]); }
-        return [out, V3.tuned]; }""", [frame_ms, windows])
+          out.push([V3.gfx.tier(), V3.renderer.getPixelRatio(), V3.renderer.shadowMap.enabled]); }
+        return [out, V3.tuned]; }""", [frame_ms, windows, tier])
 
 
-def test_a_slow_phone_turns_the_glow_off_before_the_pixel_ratio(site, context):
+def test_tune_waits_until_the_library_has_nothing_left_to_drop(site, context):
+    """v5 (#627): while the library still has a step to go, tune() cuts nothing and measures
+    nothing, so one slowness is not cut twice (the library's own steps come first)."""
     page = ready(site, context)
-    # 20 a second: the first stretch only warms up; then glow off, 1.5, 1, and at last the shadows.
-    got, tuned = tune_run(page, 50, 5)
-    assert got == [[True, 2, True], [False, 2, True], [False, 1.5, True], [False, 1, True], [False, 1, False]], got
-    assert tuned
-    # 25 a second: below 27, so the glow and the pixels go, but it keeps the shadows.
-    got, tuned = tune_run(page, 40, 5)
-    assert got[-1] == [False, 1, True] and tuned, got
+    for tier in (0, 1, 2):
+        got, tuned = tune_run(page, 50, 5, tier)
+        assert got[-1] == [tier, 2, True] and not tuned, (tier, got)
+        assert page.evaluate("V3.frames === 0 && V3.ms === 0 && V3.warm === false")
     assert page.errors == []
 
 
-def test_a_phone_held_at_30_keeps_everything(site, context):
+def test_at_the_last_step_a_slow_phone_loses_pixels_then_shadows(site, context):
+    page = ready(site, context)
+    # 20 a second: the first stretch only warms up; then 1.5, 1, and at last the shadows.
+    got, tuned = tune_run(page, 50, 4)
+    assert got == [[3, 2, True], [3, 1.5, True], [3, 1, True], [3, 1, False]], got
+    assert tuned
+    # 25 a second: below 27, so the pixels go, but it keeps the shadows.
+    got, tuned = tune_run(page, 40, 4)
+    assert got[-1] == [3, 1, True] and tuned, got
+    assert page.errors == []
+
+
+def test_a_phone_at_27_or_more_keeps_its_pixels_and_shadows(site, context):
     """A fast phone, or one whose screen battery saving holds at 30 a second."""
     page = ready(site, context)
     for ms in (16, 33.4):
         got, tuned = tune_run(page, ms, 3)
-        assert got[-1] == [True, 2, True] and tuned, (ms, got)
+        assert got[-1] == [3, 2, True] and tuned, (ms, got)
     assert page.errors == []
 
 
-def test_a_slow_phone_loses_the_glow_after_five_seconds(site, context):
-    """At 10 a second the glow goes after 2.5 s of warm-up and 2.5 s of measuring, not 18 s."""
+def test_the_glow_stays_off_once_the_library_stepped(site, context):
+    """tune() never turns the glow back on, and the library's step stays where it went."""
     page = ready(site, context)
-    got = page.evaluate("""(() => { V3.tuned = false; V3.warm = false; V3.frames = V3.ms = 0; V3.gfx.bloom(true);
-        const out = [];
-        for (let i = 1; i <= 50; i++) { tune(100); if (i === 49 || i === 50) out.push([i * 100, V3.gfx.bloom()]); }
-        return out; })()""")
-    assert got == [[4900, True], [5000, False]], got
-    assert page.errors == []
-
-
-def test_the_library_and_tune_do_not_undo_each_other(site, context):
-    """Once the library has stepped (the glow off), tune() goes straight to the pixel ratio and
-    never turns the glow back on; the library's step stays where it went."""
-    page = ready(site, context)
-    got = page.evaluate("""(() => { V3.renderer.setPixelRatio(2); V3.gfx.tier(1);
-        V3.tuned = false; V3.warm = false; V3.frames = V3.ms = 0; const out = [];
-        for (let k = 0; k < 3; k++) { for (let i = 0; i < 50; i++) tune(50);
-          out.push([V3.gfx.tier(), V3.gfx.bloom(), V3.renderer.getPixelRatio()]); }
-        return out; })()""")
-    assert got == [[1, False, 2], [1, False, 1.5], [1, False, 1]], got
+    got = page.evaluate("""(() => { V3.gfx.tier(1); V3.tuned = false; V3.warm = false; V3.frames = V3.ms = 0;
+        for (let i = 0; i < 200; i++) tune(50); return [V3.gfx.tier(), V3.gfx.bloom()]; })()""")
+    assert got == [1, False], got
     assert page.errors == []
 
 
