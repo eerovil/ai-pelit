@@ -66,14 +66,15 @@ new Promise((done) => {
       let s = t[0], n = 0;
       for (const x of t) { if (x - s >= 1000) { perSec.push(n); s = x; n = 0; } n++; }
       const cs = [...document.querySelectorAll('canvas')].map((c) => c.width + 'x' + c.height);
-      let bloom = null;
+      let bloom = null, tier = null;
       try {
         const g = window.__gfx;
         if (g && g.bloom) bloom = g.bloom();
+        if (g && g.tier) tier = g.tier();
       } catch (e) {}
       let pr = null;
       try { if (window.__renderer) pr = __renderer.getPixelRatio(); } catch (e) {}
-      done(JSON.stringify({ pr, frames: dt.length, dt, perSec, dpr: devicePixelRatio, canvases: cs, bloom,
+      done(JSON.stringify({ pr, tier, frames: dt.length, dt, perSec, dpr: devicePixelRatio, canvases: cs, bloom,
         inner: innerWidth + 'x' + innerHeight }));
     }
   }
@@ -89,20 +90,56 @@ def http(path, method="GET"):
 
 
 class Tab:
+    """One DevTools connection: a reader task hands replies to their callers and events to handlers."""
+
     def __init__(self, ws):
-        self.ws, self.n, self.pending = ws, 0, {}
+        self.ws, self.n, self.waiting, self.handlers = ws, 0, {}, {}
+        self.reader = asyncio.ensure_future(self.read())
+
+    async def read(self):
+        import websockets
+        try:
+            async for raw in self.ws:
+                msg = json.loads(raw)
+                if "id" in msg and msg["id"] in self.waiting:
+                    self.waiting.pop(msg["id"]).set_result(msg)
+                elif msg.get("method") in self.handlers:
+                    asyncio.ensure_future(self.handlers[msg["method"]](msg.get("params", {})))
+        except websockets.ConnectionClosed:
+            pass  # the tab was closed
 
     async def call(self, method, **params):
-        import websockets  # noqa: F401
         self.n += 1
-        my = self.n
-        await self.ws.send(json.dumps({"id": my, "method": method, "params": params}))
-        while True:
-            msg = json.loads(await self.ws.recv())
-            if msg.get("id") == my:
-                if "error" in msg:
-                    raise RuntimeError(f"{method}: {msg['error']}")
-                return msg.get("result", {})
+        fut = asyncio.get_running_loop().create_future()
+        self.waiting[self.n] = fut
+        await self.ws.send(json.dumps({"id": self.n, "method": method, "params": params}))
+        msg = await fut
+        if "error" in msg:
+            raise RuntimeError(f"{method}: {msg['error']}")
+        return msg.get("result", {})
+
+
+async def swap_files(tab, pairs):
+    """Serve each URL path ending in FROM with the local file TO (a library not yet published)."""
+    bodies = {}
+    for pair in pairs:
+        frm, to = pair.split("=", 1)
+        with open(to, "rb") as f:
+            bodies[frm] = base64.b64encode(f.read()).decode()
+
+    async def paused(ev):
+        url = ev["request"]["url"].split("?")[0]
+        for frm, body in bodies.items():
+            if url.endswith(frm):
+                await tab.call("Fetch.fulfillRequest", requestId=ev["requestId"], responseCode=200,
+                               responseHeaders=[{"name": "Content-Type", "value": "text/javascript"}], body=body)
+                return
+        await tab.call("Fetch.continueRequest", requestId=ev["requestId"])
+
+    tab.handlers["Fetch.requestPaused"] = paused
+    await tab.call("Network.enable")
+    await tab.call("Network.setBypassServiceWorker", bypass=True)
+    await tab.call("Fetch.enable", patterns=[{"urlPattern": "*" + frm + "*"} for frm in bodies])
 
 
 async def tap(tab, x, y):
@@ -119,8 +156,10 @@ async def measure(url, args):
     try:
         http(f"/json/activate/{tid}")
         async with websockets.connect(info["webSocketDebuggerUrl"], max_size=None) as ws:
-            tab = Tab(ws)
+            tab = Tab(ws)  # its reader ends with the connection
             await tab.call("Page.enable")
+            if args.swap:
+                await swap_files(tab, args.swap)
             await tab.call("Page.addScriptToEvaluateOnNewDocument", source=HOOK % json.dumps(args.gfx or {}))
             await tab.call("Page.navigate", url=url)
             await asyncio.sleep(args.load)
@@ -161,7 +200,7 @@ def summary(url, r):
     p95 = dt[int(len(dt) * 0.95)] if dt else 0
     return (f"{url}\n  fps median {med}, worst second {min(ps)}, frame p95 {p95:.0f} ms, "
             f"frames >50 ms {slow}/{r['frames']} ({100 * slow / max(1, r['frames']):.0f} %), "
-            f"dpr {r['dpr']}, view {r['inner']}, canvases {' '.join(r['canvases'])}, bloom {r['bloom']}, renderer ratio {r.get('pr')}"
+            f"dpr {r['dpr']}, view {r['inner']}, canvases {' '.join(r['canvases'])}, bloom {r['bloom']}, step {r.get('tier')}, renderer ratio {r.get('pr')}"
             + (f"\n  shot {r['shot']}" if r.get("shot") else ""))
 
 
@@ -175,6 +214,9 @@ def main():
     ap.add_argument("--tap", action="append", help="X,Y in CSS pixels; repeatable")
     ap.add_argument("--shot", help="directory for a screenshot after each measurement")
     ap.add_argument("--json", action="store_true", help="print the raw result too")
+    ap.add_argument("--swap", action="append",
+                    help="FROM=FILE: serve requests whose path ends in FROM with a local file, e.g. "
+                         "lib/grafiikka-1/grafiikka.js=public/lib/grafiikka-2/grafiikka.js; repeatable")
     ap.add_argument("--after", help="JavaScript to run in the page after the taps, before counting")
     ap.add_argument("--gfx", type=json.loads, help='JSON options forced on lib/grafiikka setup, e.g. {"bloom": false}; {"off": true} hides the library; noUpgrade, noToneMap skip those parts')
     args = ap.parse_args()
