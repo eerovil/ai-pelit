@@ -1,14 +1,14 @@
 'use strict';
-// Möhkäle: drawing. The rock is kept on a canvas of its own (CS px a cell) and only the cells that
-// change are drawn again; each frame copies the part on screen. Stars and Earth sit on #bg, drawn
-// only when the size or the day changes.
+// Möhkäle: drawing. The rock is kept on a canvas of its own (CS px a unit, VC px a voxel) and only
+// the voxels that change are drawn again; each frame copies the part on screen. Stars and Earth sit
+// on #bg, drawn only when the size or the day changes.
 
-const CS = 16;
+const CS = 16, VC = CS / RES;
 const rockCv = document.createElement('canvas');
 rockCv.width = GW * CS; rockCv.height = GH * CS;
 const rockCx = rockCv.getContext('2d');
 const miniCv = document.createElement('canvas');
-miniCv.width = GW; miniCv.height = GH;
+miniCv.width = NX; miniCv.height = NY;
 const miniCx = miniCv.getContext('2d');
 
 const cv = document.getElementById('c'), cx = cv.getContext('2d');
@@ -24,43 +24,36 @@ function shade(hex, f) {
   return 'rgb(' + c(16) + ',' + c(8) + ',' + c(0) + ')';
 }
 
+// One voxel: stone darker towards the centre with a little noise, ore in its own colours with a
+// glint now and then, a light rim where open space is above and a dark one below and at the sides.
 function paintCell(x, y) {
-  if (x < 0 || y < 0 || x >= GW || y >= GH) return;
-  const t = cell(x, y), px = x * CS, py = y * CS;
-  rockCx.clearRect(px, py, CS, CS);
+  if (x < 0 || y < 0 || x >= NX || y >= NY) return;
+  const t = cell(x, y), px = x * VC, py = y * VC;
+  rockCx.clearRect(px, py, VC, VC);
   miniCx.clearRect(x, y, 1, 1);
   if (!t) return;
   const stone = BLOCKS[1], h = hash(x, y);
-  // Darker towards the centre, a little noise per cell.
-  const dq = Math.hypot((x - ROCK_CX) / ROCK_RX, (y - ROCK_CY) / ROCK_RY);
-  const f = 0.72 + 0.28 * Math.min(1, dq) + (h - 0.5) * 0.12;
-  rockCx.fillStyle = shade(stone.color, f);
-  rockCx.fillRect(px, py, CS, CS);
-  if (t >= 2) {
-    // Ore shows as bright chunks in the stone.
-    const b = BLOCKS[t];
-    rockCx.fillStyle = b.dark;
-    rockCx.fillRect(px + 2, py + 2, CS - 4, CS - 4);
-    rockCx.fillStyle = b.color;
-    rockCx.fillRect(px + 3 + Math.floor(h * 4), py + 3, 5, 5);
-    rockCx.fillRect(px + 8, py + 8 - Math.floor(h * 3), 5, 4);
-    if (t === 6) { rockCx.fillStyle = '#e8ffff'; rockCx.fillRect(px + 6, py + 5, 2, 2); }
-  } else if (h > 0.7) {
-    rockCx.fillStyle = shade(stone.color, f * 0.8);
-    rockCx.fillRect(px + 3 + Math.floor(h * 8), py + 4 + Math.floor(h * 6), 3, 3);
-  }
-  // Edges: light where open space is above, dark where it is below or to the side.
-  rockCx.fillStyle = 'rgba(255,240,220,.28)';
-  if (!solid(x, y - 1)) rockCx.fillRect(px, py, CS, 3);
-  rockCx.fillStyle = 'rgba(0,0,0,.35)';
-  if (!solid(x, y + 1)) rockCx.fillRect(px, py + CS - 3, CS, 3);
-  if (!solid(x - 1, y)) rockCx.fillRect(px, py, 2, CS);
-  if (!solid(x + 1, y)) rockCx.fillRect(px + CS - 2, py, 2, CS);
+  const dq = Math.hypot((x / RES - ROCK_CX) / ROCK_RX, (y / RES - ROCK_CY) / ROCK_RY);
+  const f = 0.72 + 0.28 * Math.min(1, dq) + (h - 0.5) * 0.14 + (hash(x >> 2, y >> 2) - 0.5) * 0.08;
+  let col;
+  if (t >= 2) { const b = BLOCKS[t]; col = h > 0.85 ? '#ffffff' : h > 0.35 ? b.color : b.dark; if (h > 0.85 && t < 4) col = shade(b.color, 1.35); }
+  else col = shade(stone.color, f);
+  rockCx.fillStyle = col;
+  rockCx.fillRect(px, py, VC, VC);
+  if (!solid(x, y - 1)) { rockCx.fillStyle = 'rgba(255,240,220,.35)'; rockCx.fillRect(px, py, VC, 1); }
+  rockCx.fillStyle = 'rgba(0,0,0,.4)';
+  if (!solid(x, y + 1)) rockCx.fillRect(px, py + VC - 1, VC, 1);
+  if (!solid(x - 1, y)) rockCx.fillRect(px, py, 1, VC);
+  if (!solid(x + 1, y)) rockCx.fillRect(px + VC - 1, py, 1, VC);
   miniCx.fillStyle = t >= 2 ? BLOCKS[t].color : shade(stone.color, f * 1.1);
   miniCx.fillRect(x, y, 1, 1);
 }
 function paintAround(x, y) { for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) paintCell(x + dx, y + dy); }
-function paintRock() { for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) paintCell(x, y); }
+function paintRock() {
+  rockCx.clearRect(0, 0, rockCv.width, rockCv.height);
+  miniCx.clearRect(0, 0, NX, NY);
+  for (let y = 0; y < NY; y++) for (let x = 0; x < NX; x++) if (grid[y * NX + x]) paintCell(x, y);
+}
 
 function resize() {
   const r = cv.getBoundingClientRect();
@@ -81,15 +74,15 @@ function drawBg() {
     c.fillRect(x, y, s > 0.9 ? 2 : 1, s > 0.9 ? 2 : 1);
   }
   // Earth grows day by day in the lower left: the rock is on its way.
-  const day = G ? G.day : 1, R = 18 + day * 2.2;
-  const ex = 24 + R * 0.3, ey = VH - 30 - R * 0.2;
-  const g = c.createRadialGradient(ex - R * 0.3, ey - R * 0.3, R * 0.1, ex, ey, R);
+  const day = G ? G.day : 1, er = 18 + day * 2.2;
+  const ex = 24 + er * 0.3, ey = VH - 30 - er * 0.2;
+  const g = c.createRadialGradient(ex - er * 0.3, ey - er * 0.3, er * 0.1, ex, ey, er);
   g.addColorStop(0, '#6fb6ff'); g.addColorStop(1, '#174d8c');
   c.globalAlpha = 0.55;
-  c.fillStyle = g; c.beginPath(); c.arc(ex, ey, R, 0, 7); c.fill();
+  c.fillStyle = g; c.beginPath(); c.arc(ex, ey, er, 0, 7); c.fill();
   c.fillStyle = '#3f9b54';
-  c.beginPath(); c.ellipse(ex - R * 0.2, ey - R * 0.1, R * 0.35, R * 0.22, 0.5, 0, 7); c.fill();
-  c.beginPath(); c.ellipse(ex + R * 0.35, ey + R * 0.3, R * 0.2, R * 0.3, -0.3, 0, 7); c.fill();
+  c.beginPath(); c.ellipse(ex - er * 0.2, ey - er * 0.1, er * 0.35, er * 0.22, 0.5, 0, 7); c.fill();
+  c.beginPath(); c.ellipse(ex + er * 0.35, ey + er * 0.3, er * 0.2, er * 0.3, -0.3, 0, 7); c.fill();
   c.globalAlpha = 1;
 }
 
@@ -176,22 +169,15 @@ function drawMiner(d, now) {
   cx.restore();
 }
 
+// The strip being cut: outlined, and brighter as it gives way.
 function drawDig(d) {
   const g = d.dig;
   if (!g || g.x === null) return;
-  const x = sxOf(g.x), y = syOf(g.y);
-  cx.strokeStyle = 'rgba(255,255,255,.8)'; cx.lineWidth = 2;
-  cx.strokeRect(x + 1, y + 1, S - 2, S - 2);
-  // Cracks grow with the progress.
-  cx.strokeStyle = 'rgba(20,10,5,.85)'; cx.lineWidth = 1.5;
-  const n = Math.ceil(g.p * 5);
-  cx.beginPath();
-  for (let i = 0; i < n; i++) {
-    const a = i * 2.4 + 0.6, l = S * 0.5 * Math.min(1, g.p * 1.5);
-    cx.moveTo(x + S / 2, y + S / 2);
-    cx.lineTo(x + S / 2 + Math.cos(a) * l, y + S / 2 + Math.sin(a) * l);
-  }
-  cx.stroke();
+  const x = sxOf(g.x / RES), y = syOf(g.y / RES), w = (g.x1 - g.x + 1) / RES * S, h = (g.y1 - g.y + 1) / RES * S;
+  cx.fillStyle = 'rgba(255,230,180,' + (0.15 + 0.5 * g.p).toFixed(2) + ')';
+  cx.fillRect(x, y, w, h);
+  cx.strokeStyle = 'rgba(255,255,255,.7)'; cx.lineWidth = 1;
+  cx.strokeRect(x - 0.5, y - 0.5, w + 1, h + 1);
 }
 
 function drawDebris() {
@@ -203,7 +189,7 @@ function drawDebris() {
     cx.rotate(p.rot);
     for (const c of p.cells) {
       cx.fillStyle = c.t >= 2 ? BLOCKS[c.t].color : '#6f655b';
-      cx.fillRect((c.x + 0.5 - p.cx) * S - S / 2, (c.y + 0.5 - p.cy) * S - S / 2, S - 1, S - 1);
+      cx.fillRect(((c.x + 0.5) / RES - p.cx) * S - S / RES / 2, ((c.y + 0.5) / RES - p.cy) * S - S / RES / 2, S / RES + 0.5, S / RES + 0.5);
     }
     cx.restore();
   }
@@ -259,8 +245,10 @@ function drawHomeArrow(d) {
 function drawMini(d) {
   const w = GW, h = GH, x = VW - w - 10, y = MINI_TOP + (VH < 500 ? 0 : 36);
   cx.fillStyle = 'rgba(4,8,16,.6)'; cx.fillRect(x - 3, y - 3, w + 6, h + 6);
-  cx.drawImage(miniCv, x, y);
-  cx.fillStyle = '#fff'; cx.fillRect(x + d.x - 1, y + d.y - 2, 3, 3);
+  cx.imageSmoothingEnabled = true;
+  cx.drawImage(miniCv, x, y, w, h);
+  cx.imageSmoothingEnabled = false;
+  cx.fillStyle = '#fff'; cx.fillRect(x + Math.max(0, Math.min(w, d.x)) - 1, y + Math.max(0, Math.min(h, d.y)) - 2, 3, 3);
   cx.fillStyle = '#ff6a5a'; cx.fillRect(x + d.lx - 1.5, y + d.ly - 3, 3, 3);
 }
 

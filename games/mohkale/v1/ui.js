@@ -100,7 +100,7 @@ function updateHud() {
   const d = G && G.dive;
   if (!d) return;
   setText('day', 'Päivä ' + G.day + '/' + DAYS);
-  setText('bag', '🎒 ' + cargoCount(d) + '/' + bagCap());
+  setText('bag', '🎒 ' + Math.floor(cargoCount(d)) + '/' + bagCap());
   setText('mass', '🪨 ' + Math.ceil(shareLeft() * 100) + ' %');
   const share = d.air / airSecs();
   const w = Math.round(share * 100) + '%';
@@ -121,14 +121,16 @@ function handleEvents() {
   for (const ev of events) {
     if (ev.kind === 'cell') {
       paintAround(ev.x, ev.y);
-      if (ev.why === 'dig') { spark(ev.x + 0.5, ev.y + 0.5, BLOCKS[ev.t].color, 6); sound('osuma', { vol: 0.35, rate: 0.8 + Math.random() * 0.3 }, [140, 0.08]); }
+      if (ev.why === 'dig') spark((ev.x + 0.5) / RES, (ev.y + 0.5) / RES, BLOCKS[ev.t].color, 1);
+    } else if (ev.kind === 'dug') {
+      sound('osuma', { vol: 0.3, rate: 0.8 + Math.random() * 0.3 }, [140, 0.06]);
     } else if (ev.kind === 'piece') {
       for (const c of ev.cells) paintAround(c.x, c.y);
-      if (G.phase === 'dive') hint('Lohkare irtosi! −' + ev.n + ' kuutiota', 'good', 1.6);
+      if (G.phase === 'dive') hint('Lohkare irtosi!', 'good', 1.6);
     } else if (ev.kind === 'ore') {
       sound('naksu', { vol: 0.4 }, [660, 0.06]);
     } else if (ev.kind === 'full') {
-      hint('Laukku täynnä! Vie lasti laskeutujaan', 'warn', 2);
+      hint('Laukku täynnä – malmi menee hukkaan! Vie lasti laskeutujaan', 'warn', 2);
     } else if (ev.kind === 'boom') {
       spark(ev.x, ev.y, '#ffc36a', 18, 6);
       sound('rajahdys', { vol: 0.18 }, [70, 0.25]);
@@ -223,7 +225,7 @@ function showShop() {
     if (r.why === 'home') lines.push('Päivä ' + r.day + ': myit malmia ' + eur(r.sold) + ' (hinta ' + Math.round(r.price * 100) + ' %).');
     else if (r.why === 'out') lines.push('Happi loppui! Drooni toi sinut alukseen, mutta lasti menetettiin.');
     else lines.push('Putosit avaruuteen! Drooni toi sinut alukseen, mutta lasti menetettiin.');
-    if (r.night) lines.push('Aluksen tykit irrottivat yöllä ' + r.night + ' kuutiota.');
+    if (r.night) lines.push('Aluksen tykit murensivat yöllä ' + Math.max(1, Math.round(r.night / G.massStart * 100)) + ' % möhkäleestä.');
   }
   $('report').innerHTML = '';
   for (const t of lines) { const p = document.createElement('p'); p.textContent = t; $('report').appendChild(p); }
@@ -273,7 +275,8 @@ function showEnd() {
   $('end-best').textContent = record ? 'Uusi ennätys!' : best ? 'Ennätys: ' + best + ' p' : '';
   sound(res.won ? 'voitto' : 'tappio', { vol: 0.3 }, [res.won ? 660 : 200, 0.3]);
   show('end');
-  if (window.AiPelitScores) AiPelitScores.submit(res.score);
+  // The first score on a phone asks for a nickname: only once the result has been seen.
+  if (window.AiPelitScores && AiPelitScores.submit(res.score, true) === true) setTimeout(() => { if (!$('end').hidden) AiPelitScores.prompt(); }, 1500);
 }
 
 function newGame() {
@@ -289,6 +292,7 @@ onTap($('confirm-no'), showMenu);
 onTap($('resume'), () => {
   if (!restore(load('peli', null))) { store('peli', null); return showMenu(); }
   paintRock();
+  drawBg();
   if (G.phase === 'dive') enterDive(false); else showShop();
 });
 onTap($('go'), beginDive);

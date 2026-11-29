@@ -1,8 +1,12 @@
 'use strict';
 // Möhkäle (#605): the rules in plain numbers, no drawing. A voxel rock seen from the side, gravity
-// pulling down; one cell is one unit, y grows downwards. ui.js drives it, draw.js draws it.
+// pulling down; y grows downwards. Positions are in units (a tunnel is one unit wide); the rock is
+// made of small voxels, RES x RES to a unit. ui.js drives it, draw.js draws it.
 
-const GW = 96, GH = 84;            // the grid's columns and rows
+const GW = 96, GH = 84;            // the world's size in units
+const RES = 4;                       // voxels per unit, each way (the owner wants small blocks)
+const NX = GW * RES, NY = GH * RES;    // the voxel grid's columns and rows
+const VOX = RES * RES;                 // voxels in one unit of ore
 const ROCK_CX = 48, ROCK_CY = 46;  // the rock's centre
 const ROCK_RX = 40, ROCK_RY = 30;  // its half width and half height before the lumps
 const DAYS = 30;                   // it hits Earth on the night after day 30
@@ -11,10 +15,11 @@ const STEP = 1 / 120;              // the physics step, seconds
 const GRAV = 18;                   // cells / s²
 const WALK = 4.6;                  // walking speed, cells / s
 const JET = 32;                    // the jetpack's push at level 0, cells / s²
-const MW = 0.76, MH = 0.9;         // the miner's box: one cell is enough for a tunnel
+const MW = 0.76, MH = 0.9;         // the miner's box: one unit is enough for a tunnel
 const LANDER_W = 2.6, LANDER_H = 2.4;
 const LOST_BELOW = GH + 14;        // falling this far below the grid is falling into space
-const BLAST_NIGHT = 2.6, BLAST_DAY = 2.1; // a gun crater's radius, cells
+const SIDE_OUT = 14;               // and so is flying this far off its left or right side
+const BLAST_NIGHT = 2.6, BLAST_DAY = 2.1; // a gun crater's radius, units
 
 // Block types; 0 is empty. Harder blocks take longer, deeper ore is worth more.
 const BLOCKS = [
@@ -26,7 +31,7 @@ const BLOCKS = [
   { id: 'kulta', name: 'Kulta', hard: 3, value: 34, color: '#f4c84e', dark: '#a8811f' },
   { id: 'kide', name: 'Ydinkide', hard: 4.5, value: 60, color: '#72f3ff', dark: '#2b9fb0' },
 ];
-// Ore veins: how many, how deep (0 = the centre, 1 = the surface) and how big.
+// Ore veins: how many, how deep (0 = the centre, 1 = the surface) and how many unit steps long.
 const VEINS = [
   { type: 2, n: 90, q: [0.3, 0.97], size: [4, 9] },
   { type: 3, n: 65, q: [0.22, 0.8], size: [3, 7] },
@@ -61,39 +66,45 @@ function mulberry(seed) {
 
 // ---- The grid ----
 
-let grid = new Uint8Array(GW * GH);
-function cell(x, y) { return x < 0 || y < 0 || x >= GW || y >= GH ? 0 : grid[y * GW + x]; }
+// cell() and solid() take voxel coordinates.
+let grid = new Uint8Array(NX * NY);
+function cell(x, y) { return x < 0 || y < 0 || x >= NX || y >= NY ? 0 : grid[y * NX + x]; }
 function solid(x, y) { return cell(x, y) > 0; }
 
 function makeRock(seed) {
-  const r = mulberry(seed), g = new Uint8Array(GW * GH);
+  const r = mulberry(seed), g = new Uint8Array(NX * NY);
   const ph = [r() * 6.28, r() * 6.28, r() * 6.28, r() * 6.28];
   const edge = a => 1 + 0.07 * Math.sin(3 * a + ph[0]) + 0.05 * Math.sin(5 * a + ph[1]) +
     0.03 * Math.sin(9 * a + ph[2]) + 0.02 * Math.sin(14 * a + ph[3]);
+  // How deep a point (in units) is: 0 at the centre, 1 on the surface.
   const depth = (x, y) => {
-    const dx = (x + 0.5 - ROCK_CX) / ROCK_RX, dy = (y + 0.5 - ROCK_CY) / ROCK_RY;
+    const dx = (x - ROCK_CX) / ROCK_RX, dy = (y - ROCK_CY) / ROCK_RY;
     return Math.hypot(dx, dy) / edge(Math.atan2(dy, dx));
   };
-  for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) if (depth(x, y) <= 1) g[y * GW + x] = 1;
+  for (let y = 0; y < NY; y++) for (let x = 0; x < NX; x++) if (depth((x + 0.5) / RES, (y + 0.5) / RES) <= 1) g[y * NX + x] = 1;
+  const disc = (cx, cy, rad, t) => {
+    for (let y = Math.floor(cy - rad); y <= cy + rad; y++) for (let x = Math.floor(cx - rad); x <= cx + rad; x++)
+      if (x >= 0 && y >= 0 && x < NX && y < NY && Math.hypot(x + 0.5 - cx, y + 0.5 - cy) <= rad && (t === 0 || g[y * NX + x])) g[y * NX + x] = t;
+  };
   // A few old craters on the surface.
   for (let i = 0; i < 9; i++) {
     const a = r() * 6.28, cr = 2 + r() * 3.5;
     const ex = ROCK_CX + Math.cos(a) * ROCK_RX * edge(a), ey = ROCK_CY + Math.sin(a) * ROCK_RY * edge(a);
-    for (let y = Math.floor(ey - cr); y <= ey + cr; y++) for (let x = Math.floor(ex - cr); x <= ex + cr; x++)
-      if (x >= 0 && y >= 0 && x < GW && y < GH && Math.hypot(x + 0.5 - ex, y + 0.5 - ey) <= cr) g[y * GW + x] = 0;
+    disc(ex * RES, ey * RES, cr * RES, 0);
   }
   for (const v of VEINS) {
     for (let i = 0, tries = 0; i < v.n && tries < v.n * 40; tries++) {
       const x0 = Math.floor(r() * GW), y0 = Math.floor(r() * GH);
-      const q = depth(x0, y0);
-      if (!g[y0 * GW + x0] || q < v.q[0] || q > v.q[1]) continue;
+      const q = depth(x0 + 0.5, y0 + 0.5);
+      if (!g[(y0 * RES + 1) * NX + x0 * RES + 1] || q < v.q[0] || q > v.q[1]) continue;
       i++;
-      let x = x0, y = y0;
+      // A vein is a lumpy string of blobs, a unit or so each.
+      let x = x0 + 0.5, y = y0 + 0.5;
       const n = v.size[0] + Math.floor(r() * (v.size[1] - v.size[0] + 1));
       for (let k = 0; k < n; k++) {
-        if (x >= 0 && y >= 0 && x < GW && y < GH && g[y * GW + x]) g[y * GW + x] = v.type;
-        const d = Math.floor(r() * 4);
-        x += d === 0 ? 1 : d === 1 ? -1 : 0; y += d === 2 ? 1 : d === 3 ? -1 : 0;
+        disc(x * RES, y * RES, RES * (0.42 + r() * 0.3), v.type);
+        const a = r() * 6.28;
+        x += Math.cos(a) * 0.9; y += Math.sin(a) * 0.9;
       }
     }
   }
@@ -116,7 +127,10 @@ function newRun(seed) {
   grid = makeRock(seed);
   G = { v: 1, seed, day: 1, phase: 'shop', massStart: countMass(), mass: 0, money: 0, earned: 0,
     up: { tool: 0, air: 0, bag: 0, jet: 0, ref: 0, guns: 0 }, dive: null, report: null, result: null };
-  G.mass = G.massStart;
+  // The first landing's pad is cut before the rock is weighed: the player did not dig it.
+  landingSpot();
+  events.length = 0;
+  G.mass = G.massStart = countMass();
   debris = []; sparks = []; shells = [];
   return G;
 }
@@ -140,12 +154,14 @@ function buy(id) {
 function landingSpot() {
   for (let off = 0; off < GW / 2; off++) {
     for (const x of [ROCK_CX + off, ROCK_CX - 1 - off]) {
-      for (let y = 0; y < GH; y++) {
-        if (solid(x, y)) {
+      const vx = x * RES + RES / 2;
+      for (let y = 0; y < NY; y++) {
+        if (solid(vx, y)) {
           // The lander's thrusters blow its pad clear: nothing is left above the miner's column
           // within the lander's width, so the miner stands on the rock inside it.
-          for (let dx = -1; dx <= 1; dx++) for (let yy = Math.max(0, y - 4); yy < y; yy++) removeCell(x + dx, yy, 'pad');
-          return { x: x + 0.5, y };
+          const xa = Math.floor((x + 0.5 - LANDER_W / 2) * RES), xb = Math.ceil((x + 0.5 + LANDER_W / 2) * RES);
+          for (let xx = xa; xx < xb; xx++) for (let yy = Math.max(0, y - 4 * RES); yy < y; yy++) removeCell(xx, yy, 'pad');
+          return { x: x + 0.5, y: y / RES };
         }
       }
     }
@@ -161,8 +177,9 @@ function startDay() {
   debris = []; shells = [];
 }
 
-function cargoCount(d) { let n = 0; for (let i = 2; i < d.cargo.length; i++) n += d.cargo[i]; return n; }
-function cargoValue(cargo) { let v = 0; for (let i = 2; i < cargo.length; i++) v += cargo[i] * BLOCKS[i].value; return v; }
+// The cargo is kept in voxels; the bag and the prices count units of ore (VOX voxels).
+function cargoCount(d) { let n = 0; for (let i = 2; i < d.cargo.length; i++) n += d.cargo[i]; return n / VOX; }
+function cargoValue(cargo) { let v = 0; for (let i = 2; i < cargo.length; i++) v += cargo[i] * BLOCKS[i].value; return v / VOX; }
 function inLander(d) { return Math.abs(d.x - d.lx) < LANDER_W / 2 && d.y > d.ly - LANDER_H - 0.2 && d.y <= d.ly + 0.3; }
 
 // ---- Breaking blocks ----
@@ -170,17 +187,17 @@ function inLander(d) { return Math.abs(d.x - d.lx) < LANDER_W / 2 && d.y > d.ly 
 function removeCell(x, y, why) {
   const t = cell(x, y);
   if (!t) return 0;
-  grid[y * GW + x] = 0;
+  grid[y * NX + x] = 0;
   G.mass--;
   events.push({ kind: 'cell', x, y, t, why });
   return t;
 }
 
 // Cutting a small piece loose from the rock sends it drifting off: it counts as destroyed and its
-// ore is lost. Pieces are 4-connected; a big one (over LOOSE_MAX cells) stays where it is, so one
+// ore is lost. Pieces are 4-connected; a big one (over LOOSE_MAX voxels) stays where it is, so one
 // shaft through the rock does not throw half of it away.
-const LOOSE_MAX = 150;
-const _lab = new Int32Array(GW * GH);
+const LOOSE_MAX = 150 * VOX;
+const _lab = new Int32Array(NX * NY);
 function detach() {
   _lab.fill(0);
   const comps = [];
@@ -191,11 +208,11 @@ function detach() {
     _lab[i] = id; stack.push(i);
     while (stack.length) {
       const j = stack.pop(); cells.push(j);
-      const x = j % GW, y = (j - x) / GW;
+      const x = j % NX, y = (j - x) / NX;
       if (x > 0 && grid[j - 1] && !_lab[j - 1]) { _lab[j - 1] = id; stack.push(j - 1); }
-      if (x < GW - 1 && grid[j + 1] && !_lab[j + 1]) { _lab[j + 1] = id; stack.push(j + 1); }
-      if (y > 0 && grid[j - GW] && !_lab[j - GW]) { _lab[j - GW] = id; stack.push(j - GW); }
-      if (y < GH - 1 && grid[j + GW] && !_lab[j + GW]) { _lab[j + GW] = id; stack.push(j + GW); }
+      if (x < NX - 1 && grid[j + 1] && !_lab[j + 1]) { _lab[j + 1] = id; stack.push(j + 1); }
+      if (y > 0 && grid[j - NX] && !_lab[j - NX]) { _lab[j - NX] = id; stack.push(j - NX); }
+      if (y < NY - 1 && grid[j + NX] && !_lab[j + NX]) { _lab[j + NX] = id; stack.push(j + NX); }
     }
     comps.push(cells);
   }
@@ -208,8 +225,8 @@ function detach() {
     const piece = [];
     let sx = 0, sy = 0;
     for (const j of comps[k]) {
-      const x = j % GW, y = (j - x) / GW;
-      piece.push({ x, y, t: grid[j] }); sx += x + 0.5; sy += y + 0.5;
+      const x = j % NX, y = (j - x) / NX;
+      piece.push({ x, y, t: grid[j] }); sx += (x + 0.5) / RES; sy += (y + 0.5) / RES;
       grid[j] = 0; G.mass--; n++;
     }
     sx /= piece.length; sy /= piece.length;
@@ -224,17 +241,17 @@ function detach() {
 // A gun's shell bursts on the rock's surface: everything inside the radius goes, ore with it.
 function blast(cx, cy, rad, why) {
   let n = 0;
-  for (let y = Math.floor(cy - rad); y <= cy + rad; y++) for (let x = Math.floor(cx - rad); x <= cx + rad; x++)
-    if (solid(x, y) && Math.hypot(x + 0.5 - cx, y + 0.5 - cy) <= rad) { removeCell(x, y, why); n++; }
+  for (let y = Math.floor((cy - rad) * RES); y <= (cy + rad) * RES; y++) for (let x = Math.floor((cx - rad) * RES); x <= (cx + rad) * RES; x++)
+    if (solid(x, y) && Math.hypot((x + 0.5) / RES - cx, (y + 0.5) / RES - cy) <= rad) { removeCell(x, y, why); n++; }
   return n;
 }
 
 // Where a shell coming in at angle a (from the rock's centre outwards) first meets the rock.
 function surfaceAt(a) {
   const dx = Math.cos(a), dy = Math.sin(a);
-  for (let s = 70; s > 0; s -= 0.5) {
+  for (let s = 70; s > 0; s -= 0.25) {
     const x = ROCK_CX + dx * s, y = ROCK_CY + dy * s;
-    if (solid(Math.floor(x), Math.floor(y))) return { x, y };
+    if (solid(Math.floor(x * RES), Math.floor(y * RES))) return { x, y };
   }
   return null;
 }
@@ -244,53 +261,68 @@ function shellGap() { const n = UP.guns.shots[G.up.guns]; return n ? 70 / n : In
 // ---- One physics step of the dive ----
 
 function hits(px, py) {
-  const x0 = Math.floor(px - MW / 2), x1 = Math.floor(px + MW / 2 - 1e-6);
-  const y0 = Math.floor(py - MH), y1 = Math.floor(py - 1e-6);
+  const x0 = Math.floor((px - MW / 2) * RES), x1 = Math.floor((px + MW / 2) * RES - 1e-6);
+  const y0 = Math.floor((py - MH) * RES), y1 = Math.floor(py * RES - 1e-6);
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (solid(x, y)) return true;
   return false;
 }
 
-// The cell the miner digs: the way the stick points, down when it is still.
+// Which way the miner digs: the way the stick points, down when it is still.
 function digDir() {
   const ax = Math.abs(ctl.sx), ay = Math.abs(ctl.sy);
   if (ax < 0.4 && ay < 0.4) return 'down';
   if (ax >= ay) return ctl.sx > 0 ? 'right' : 'left';
   return ctl.sy > 0 ? 'down' : 'up';
 }
-function digTarget(d, dir) {
-  const cx = Math.floor(d.x);
+// The strip the tool cuts next: one voxel thick, as wide as a tunnel (one unit; two with the
+// plasma cutter), right in front of the miner the way it digs. null when nothing is in reach.
+const REACH = 3; // voxels past the miner's edge
+function digStrip(d, dir) {
+  const wide = G.up.tool >= 4 ? 2 : 1, out = [];
   if (dir === 'down' || dir === 'up') {
-    const y = dir === 'down' ? Math.floor(d.y + 0.05) : Math.floor(d.y - MH - 0.05);
-    // Straddling two cells, take the one under (over) more of the miner first.
-    const other = d.x - cx < 0.5 ? cx - 1 : cx + 1;
-    for (const x of [cx, other]) if (solid(x, y) && Math.abs(x + 0.5 - d.x) < 0.5 + MW / 2) return { x, y };
+    const xa = Math.round((d.x - wide / 2) * RES), xb = xa + wide * RES - 1;
+    const y0 = dir === 'down' ? Math.floor(d.y * RES + 1e-6) : Math.floor((d.y - MH) * RES - 1e-6);
+    for (let k = 0; k < REACH; k++) {
+      const y = dir === 'down' ? y0 + k : y0 - k;
+      for (let x = xa; x <= xb; x++) if (solid(x, y)) out.push(x, y);
+      if (out.length) return { cells: out, x0: xa, y0: y, x1: xb, y1: y, wide };
+    }
     return null;
   }
-  const x = dir === 'right' ? Math.floor(d.x + MW / 2 + 0.05) : Math.floor(d.x - MW / 2 - 0.05);
-  for (const y of [Math.floor(d.y - MH / 2), Math.floor(d.y - 0.05), Math.floor(d.y - MH + 0.05)]) if (solid(x, y)) return { x, y };
+  const ya = Math.round((d.y - wide) * RES), yb = Math.ceil(d.y * RES - 1e-6) - 1;
+  const x0 = dir === 'right' ? Math.floor((d.x + MW / 2) * RES + 1e-6) : Math.floor((d.x - MW / 2) * RES - 1e-6);
+  for (let k = 0; k < REACH; k++) {
+    const x = dir === 'right' ? x0 + k : x0 - k;
+    for (let y = ya; y <= yb; y++) if (solid(x, y)) out.push(x, y);
+    if (out.length) return { cells: out, x0: x, y0: ya, x1: x, y1: yb, wide };
+  }
   return null;
 }
 
+// A full strip of plain stone takes 1/RES of the time one unit took with the old blocks, so a tunnel
+// goes as fast as before; harder ore is slower, a half-empty strip quicker.
 function dig(d, dt) {
   if (!ctl.dig || d.stun > 0) { d.dig = null; return; }
   const dir = digDir();
   if (dir === 'left') d.face = -1; else if (dir === 'right') d.face = 1;
-  const tg = digTarget(d, dir);
-  if (!tg) { d.dig = { dir, x: null, y: null, p: 0 }; return; }
-  if (!d.dig || d.dig.x !== tg.x || d.dig.y !== tg.y) d.dig = { dir, x: tg.x, y: tg.y, p: 0 };
-  d.dig.dir = dir;
-  d.dig.p += toolPower() * dt / BLOCKS[cell(tg.x, tg.y)].hard;
+  const st = digStrip(d, dir);
+  if (!st) { d.dig = { dir, x: null, y: null, p: 0 }; return; }
+  if (!d.dig || d.dig.x !== st.x0 || d.dig.y !== st.y0 || d.dig.dir !== dir) d.dig = { dir, x: st.x0, y: st.y0, p: 0 };
+  Object.assign(d.dig, { x1: st.x1, y1: st.y1 });
+  let hard = 0;
+  for (let i = 0; i < st.cells.length; i += 2) hard += BLOCKS[cell(st.cells[i], st.cells[i + 1])].hard;
+  d.dig.p += dt * toolPower() * VOX * st.wide / hard;
   if (d.dig.p < 1) return;
-  const wide = G.up.tool >= 4 ? (dir === 'left' || dir === 'right' ? [[0, -1], [0, 1]] : [[-1, 0], [1, 0]]) : [];
-  for (const [ox, oy] of [[0, 0]].concat(wide)) {
-    const x = tg.x + ox, y = tg.y + oy, t = cell(x, y);
-    if (!t) continue;
-    removeCell(x, y, 'dig');
+  let ore = 0, full = false;
+  for (let i = 0; i < st.cells.length; i += 2) {
+    const t = removeCell(st.cells[i], st.cells[i + 1], 'dig');
     if (t >= 2) {
-      if (cargoCount(d) < bagCap()) { d.cargo[t]++; events.push({ kind: 'ore', t }); }
-      else events.push({ kind: 'full', t });
+      if (cargoCount(d) < bagCap()) { d.cargo[t]++; ore = ore || t; } else full = true;
     }
   }
+  events.push({ kind: 'dug', x: (st.x0 + st.x1 + 1) / 2 / RES, y: (st.y0 + st.y1 + 1) / 2 / RES, ore });
+  if (ore) events.push({ kind: 'ore', t: ore });
+  if (full) events.push({ kind: 'full' });
   d.dig = null;
 }
 
@@ -305,12 +337,14 @@ function moveMiner(d, dt) {
   let ay = GRAV;
   if (d.jet) ay -= JET * jetMult() * Math.min(1, (-sy - 0.3) / 0.5 + 0.4);
   d.vy = Math.max(-7.5 * jetMult(), Math.min(15, d.vy + ay * dt));
-  // Across: stop at a wall, or climb a one-cell step when walking.
+  // Across: stop at a wall, or step up a ledge of up to one unit when walking.
   let nx = d.x + d.vx * dt;
   if (hits(nx, d.y)) {
-    if (d.ground && !hits(nx, d.y - 1) && !hits(d.x, d.y - 1)) { d.y -= 1; d.x = nx; d.climb = 1; }
+    let up = 0;
+    if (d.ground) for (let k = 1; k <= RES && !up; k++) if (!hits(nx, d.y - k / RES) && !hits(d.x, d.y - k / RES)) up = k / RES;
+    if (up) { d.y -= up; d.x = nx; d.climb = (d.climb || 0) + up; }
     else {
-      nx = d.vx > 0 ? Math.floor(nx + MW / 2) - MW / 2 - 1e-4 : Math.floor(nx - MW / 2) + 1 + MW / 2 + 1e-4;
+      nx = d.vx > 0 ? Math.floor((nx + MW / 2) * RES) / RES - MW / 2 - 1e-4 : (Math.floor((nx - MW / 2) * RES) + 1) / RES + MW / 2 + 1e-4;
       if (!hits(nx, d.y)) d.x = nx;
       d.vx = 0;
     }
@@ -319,12 +353,12 @@ function moveMiner(d, dt) {
   let ny = d.y + d.vy * dt;
   d.ground = false;
   if (hits(d.x, ny)) {
-    if (d.vy > 0) { ny = Math.floor(ny); if (!hits(d.x, ny)) d.y = ny; d.ground = true; }
-    else { ny = Math.floor(ny - MH) + 1 + MH + 1e-4; if (!hits(d.x, ny)) d.y = ny; }
+    if (d.vy > 0) { ny = Math.floor(ny * RES) / RES; if (!hits(d.x, ny)) d.y = ny; d.ground = true; }
+    else { ny = (Math.floor((ny - MH) * RES) + 1) / RES + MH + 1e-4; if (!hits(d.x, ny)) d.y = ny; }
     d.vy = 0;
   } else d.y = ny;
   if (d.y < -24) { d.y = -24; d.vy = Math.max(0, d.vy); }
-  if (d.climb) d.climb = Math.max(0, d.climb - dt * 8);
+  if (d.climb) d.climb = Math.max(0, Math.min(1, d.climb) - dt * 8);
 }
 
 function shellStep(d, dt) {
@@ -371,7 +405,8 @@ function step(dt) {
   if (!inLander(d)) d.air = Math.max(0, d.air - dt);
   if (shareLeft() <= BREAK_AT) return 'broken';
   if (d.air <= 0) return 'out';
-  if (d.y > LOST_BELOW) return 'space';
+  // Below the rock, or far off either side of it, is space: the drone has to come.
+  if (d.y > LOST_BELOW || d.x < -SIDE_OUT || d.x > GW + SIDE_OUT) return 'space';
   return null;
 }
 
@@ -412,12 +447,29 @@ function finish(won) {
 
 // ---- Saves ----
 
-function encodeGrid() { let s = ''; for (let i = 0; i < grid.length; i++) s += grid[i]; return s; }
+// The grid saved as runs: a type digit, the run's length in base 36, a dot.
+function encodeGrid() {
+  const out = [];
+  for (let i = 0; i < grid.length;) {
+    const t = grid[i];
+    let j = i + 1;
+    while (j < grid.length && grid[j] === t) j++;
+    out.push(t + (j - i).toString(36));
+    i = j;
+  }
+  return out.join('.');
+}
 function decodeGrid(s) {
-  const g = new Uint8Array(GW * GH);
-  if (typeof s !== 'string' || s.length !== GW * GH) return null;
-  for (let i = 0; i < s.length; i++) { const v = s.charCodeAt(i) - 48; if (v < 0 || v >= BLOCKS.length) return null; g[i] = v; }
-  return g;
+  const g = new Uint8Array(NX * NY);
+  if (typeof s !== 'string') return null;
+  let i = 0;
+  for (const run of s.split('.')) {
+    const t = run.charCodeAt(0) - 48, n = parseInt(run.slice(1), 36);
+    if (!(t >= 0 && t < BLOCKS.length) || !(n > 0) || i + n > g.length) return null;
+    g.fill(t, i, i + n);
+    i += n;
+  }
+  return i === g.length ? g : null;
 }
 function snapshot() { return Object.assign({}, G, { grid: encodeGrid() }); }
 function restore(o) {
