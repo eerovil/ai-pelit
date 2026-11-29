@@ -5,6 +5,9 @@
 // A hill place (s, x, y) is world (centreX(s) + x, y, -s).
 
 let THREE = null, V3 = null, no3d = false, camView = 'fp';   // 'fp' through the eyes, 'back' behind
+// v8 (#596): lights are made brighter than white only when the shared graphics loaded: without
+// its tone mapping and glow they would just clip to white.
+const GLOW = window.AiPelitGrafiikka ? 1 : 0;
 
 function init3d(T) {
   THREE = T;
@@ -68,7 +71,7 @@ function skyDome() {
   const moonDisc = new THREE.Mesh(new THREE.CircleGeometry(16, 24), new THREE.MeshBasicMaterial({ color: 0xf6f1d8, fog: false, depthWrite: false }));
   moonDisc.position.set(-180, 170, -620); moonDisc.lookAt(0, 0, 0);
   // v8 (#596): brighter than white, so the shared graphics' glow lights round it.
-  moonDisc.material.color.multiplyScalar(2.2);
+  if (GLOW) moonDisc.material.color.multiplyScalar(2.2);
   m.add(moonDisc); m.userData.moon = moonDisc;
   return m;
 }
@@ -90,7 +93,7 @@ function santaSleigh() {
   box(1.2, 1.3, 1, -0.4, 1.0, 0, '#2a2030');
   for (let i = 0; i < 4; i++) { box(1.8, 0.8, 0.6, 4 + i * 2.6, 0.3 + (i % 2) * 0.3, (i % 2 ? 0.6 : -0.6), '#2c2226'); box(0.4, 0.8, 0.3, 4.9 + i * 2.6, 1.0 + (i % 2) * 0.3, (i % 2 ? 0.6 : -0.6), '#2c2226'); }
   const m = new THREE.Mesh(merge(parts), new THREE.MeshBasicMaterial({ vertexColors: true, fog: false }));
-  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.35, 8, 6), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff2a2a).multiplyScalar(3), fog: false }));   // v8: glows
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.35, 8, 6), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff2a2a).multiplyScalar(GLOW ? 3 : 1), fog: false }));   // v8: glows
   nose.position.set(13.1, 1.5, 0.6); m.add(nose);
   m.visible = false; m.scale.setScalar(1.6);
   return m;
@@ -296,7 +299,7 @@ function glowPoints(pts, colour, size) {
   g.setAttribute('color', new THREE.BufferAttribute(colorArray(n, colour), 3));
   // v8 (#596): the lamps' core is brighter than white, so the shared graphics' glow lights round it;
   // the soft halo round it keeps the old colours.
-  const core = g.clone(), col = core.attributes.color.array; for (let i = 0; i < col.length; i++) col[i] *= 1.8;
+  const core = g.clone(), col = core.attributes.color.array; if (GLOW) for (let i = 0; i < col.length; i++) col[i] *= 1.8;
   const grp = new THREE.Group();
   grp.add(new THREE.Points(core, new THREE.PointsMaterial({ vertexColors: true, size, fog: false })));
   grp.add(new THREE.Points(g, new THREE.PointsMaterial({ vertexColors: true, size: size * 3.2, transparent: true, opacity: 0.28, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })));
