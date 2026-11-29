@@ -366,8 +366,10 @@ def test_a_reload_mid_flight_goes_on_where_it_was(site, context):
     page.evaluate("step(2)")
     was = page.evaluate("({ x: B.x, y: B.y, vx: B.vx, kicks, seed, things: JSON.stringify(thingsIn(0, 300).map(t => [t.id, t.kind, t.x, t.y, t.w])) })")
     page.evaluate("saveFlight()")
+    # Stub the frame loop before the page's own scripts run, or a slow machine plays a frame
+    # between the reload and the stub and the ball has moved on.
+    page.add_init_script("window.requestAnimationFrame = () => 0")
     page.reload()
-    page.evaluate("requestAnimationFrame = () => 0")
     now = page.evaluate("({ phase, x: B.x, y: B.y, vx: B.vx, kicks, seed, things: JSON.stringify(thingsIn(0, 300).map(t => [t.id, t.kind, t.x, t.y, t.w])) })")
     assert now.pop("phase") == "fly"
     assert now == was
