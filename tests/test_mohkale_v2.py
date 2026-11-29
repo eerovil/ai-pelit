@@ -295,7 +295,10 @@ def test_the_dig_stick_sits_up_and_in_so_a_thumb_can_aim_down(site, context):
         # A walk thumb starts on the left 62 % (ui.js); Lähde stays right of it, so a walk never ends the day.
         # Even at its biggest while it pulses (scale 1.06), with room to spare, and its label whole.
         assert leave["x"] - 0.03 * leave["width"] >= 0.62 * w + 4, (w, h, leave)
-        assert page.evaluate("(b => b.scrollWidth <= b.clientWidth)(document.getElementById('leave'))")
+        # The label is whole, also in a font a fifth wider than this machine's (CI's and phones' differ).
+        fits = """(k => { const b = document.getElementById('leave'); b.style.fontSize = (18 * k) + 'px';
+          const ok = b.scrollWidth <= b.clientWidth && b.scrollHeight <= b.clientHeight; b.style.fontSize = ''; return ok; })"""
+        assert page.evaluate(fits, 1) and page.evaluate(fits, 1.2), (w, h)
         # A thumb slid a whole stick's reach straight down from the middle of ⛏ digs down.
         page.evaluate(TOUCH, ["#dig", "pointerdown", 2, cx, cy])
         page.evaluate(TOUCH, ["#dig", "pointermove", 2, cx, cy + room])

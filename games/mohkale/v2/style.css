@@ -49,7 +49,7 @@ body.on-ship #hint { top: auto; bottom: calc(28px + env(safe-area-inset-bottom))
   /* In the corner, and never as far left as the walk stick's side (the left 62 %, ui.js), even
      pulsing on a narrow phone: a walk thumb must not end the day. */
   right: calc(16px + env(safe-area-inset-right)); max-width: calc(38% - 28px - env(safe-area-inset-right));
-  padding: 10px 8px; white-space: nowrap;
+  padding: 8px; line-height: 1.15; /* a wide font wraps the label to two lines, never past the edge */
   bottom: calc(24% + 106px + env(safe-area-inset-bottom)); min-height: 54px; font-size: 18px; font-weight: 800;
   background: #d9632f; border: 2px solid #ffb187; animation: pulse .8s ease-in-out infinite alternate;
 }
