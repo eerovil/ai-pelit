@@ -3,7 +3,7 @@ with clouds, glow, soft shadows and the lawn's texture — and the glow is the f
 phone gives up, before the pixel ratio and the shadows."""
 import pytest
 
-from test_molkky_v6 import open_game
+from test_molkky_v7 import open_game
 
 
 def ready(site, context):
