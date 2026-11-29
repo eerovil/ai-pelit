@@ -298,6 +298,31 @@ def test_walking_into_a_wall_with_a_still_dig_thumb_digs_into_the_wall(site, con
     # The same to the left.
     st = page.evaluate(run, [LEFT_WALL, -1, 0, 0, 40, 600])
     assert st["look"] == 180 and st["n"] >= 8 and st["left"] == st["n"], st
+    # A plain wall where the frame leans against the voxel grid (round the rock), at many leans:
+    # still dug straight ahead (a helper check found a higher lift tipping it up).
+    lean = """([deg, h, gap]) => { const th = deg * Math.PI / 180, U = [Math.cos(th), Math.sin(th)], R = [-U[1], U[0]];
+      const d = G.dive, fx = ROCK_CX + U[0] * ROCK_RX * 0.6, fy = ROCK_CY + U[1] * ROCK_RY * 0.6;
+      const x0 = Math.floor((fx - 4) * RES), y0 = Math.floor((fy - 4) * RES);
+      for (let y = y0; y < y0 + 8 * RES; y++) for (let x = x0; x < x0 + 8 * RES; x++) {
+        const px = (x + 0.5) / RES - fx, py = (y + 0.5) / RES - fy, r = px * R[0] + py * R[1], u = px * U[0] + py * U[1];
+        if (Math.abs(r) < 3.5 && Math.abs(u) < 3.5) grid[y * NX + x] = u < 0 || r >= 0.75 && u < h ? 1 : 0;
+      }
+      // Right against the wall: the grid's stair-step ground can stop a longer walk short of it.
+      d.x = fx + R[0] * (0.75 - BR - gap); d.y = fy + R[1] * (0.75 - BR - gap); d.up = th; d.vx = d.vy = 0;
+      while (hits(d.x, d.y, U)) { d.x += U[0] / 64; d.y += U[1] / 64; } // the grid's ground is a staircase
+      d.ground = true; G.mass = countMass(); G.look = Math.PI / 2;
+      Object.assign(ctl, { sx: 1, sy: 0, dig: false, ax: 0, ay: 0 });
+      for (let i = 0; i < 10 && !d.wall; i++) { d.air = 30; step(STEP); }
+      const wall = d.wall; ctl.dig = true; step(STEP); const look = Math.round(G.look * 180 / Math.PI);
+      Object.assign(ctl, { sx: 0, dig: false }); return wall ? look : null; }"""
+    looks = {deg: page.evaluate(lean, [deg, 9, 0.02]) for deg in range(0, 360, 10)}
+    reached = {deg: a for deg, a in looks.items() if a is not None}
+    assert len(reached) == len(looks) and set(reached.values()) == {0}, looks
+    # A step a little too high to climb (a unit and a quarter), met where there is room to lift:
+    # ⛏ aims up and forward at its top edge, the part in the way of the walk's step up.
+    for deg in (0, 90, 180, 270):
+        look = page.evaluate(lean, [deg, 1.25, 0.1])
+        assert look is not None and -90 < look < 0, (deg, look)
     # Walking on open ground (a quarter second, inside the cleared patch): the look stays down.
     st = page.evaluate(run, [FLAT, 1, 0, 0, 15, 15])
     assert st["look"] == 90 and st["wall"] == 0 and st["walked"] > 0.5, st
@@ -306,20 +331,18 @@ def test_walking_into_a_wall_with_a_still_dig_thumb_digs_into_the_wall(site, con
     assert st["look"] == 0 and st["n"] >= 8 and st["right"] == st["n"], st
     st = page.evaluate(run, [OFF_PAD, 1, 0.5, -0.5, 40, 600])
     assert st["look"] == 0 and st["n"] >= 8 and st["right"] == st["n"], st
-    # A step a little too high to climb (a unit and a quarter): standing at its foot, ⛏ aims up and
-    # forward at its top edge, the part in the way of the walk's step up, and walking on with ⛏
-    # held gets the miner up and past it, as it does not without ⛏.
+    # Walking on into that step with ⛏ held gets the miner up and past it, as it does not
+    # without ⛏.
     high = OFF_PAD.replace("yy >= y || xx >= vx + 3", "yy >= y || (xx >= vx + 3 && yy >= y - 5)")
     past = """([ground, dig]) => { eval(ground)(); const d = G.dive; d.up = -Math.PI / 2; G.look = Math.PI / 2;
-      const x0 = d.x, looks = [];
+      const x0 = d.x;
       Object.assign(ctl, { sx: 1, sy: 0, dig: false, ax: 0, ay: 0 });
-      for (let i = 0; i < 360; i++) { d.air = 30; ctl.dig = dig && !!d.wall || ctl.dig; step(STEP);
-        if (ctl.dig && d.wall && d.ground) looks.push(Math.round(G.look * 180 / Math.PI)); }
-      Object.assign(ctl, { sx: 0, dig: false }); return { looks, walked: d.x - x0 }; }"""
+      for (let i = 0; i < 360; i++) { d.air = 30; ctl.dig = dig && !!d.wall || ctl.dig; step(STEP); }
+      Object.assign(ctl, { sx: 0, dig: false }); return { walked: d.x - x0 }; }"""
     st = page.evaluate(past, [high, False])
     assert st["walked"] < 0.5, st
     st = page.evaluate(past, [high, True])
-    assert st["walked"] > 1.2 and any(-90 < a < 0 for a in st["looks"]), st
+    assert st["walked"] > 1.2, st
     # A low wall, half a unit: on the ground the walk steps up it, so it is no wall; in the air
     # beside it, below its top, the walk cannot step up, so it is one, and ⛏ digs into its top. Walking on open ground above stays no wall, voxel steps and all.
     low = OFF_PAD.replace("yy >= y || xx >= vx + 3", "yy >= y || (xx >= vx + 3 && yy >= y - 2)")

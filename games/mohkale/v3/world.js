@@ -593,27 +593,38 @@ function moveMiner(d, dt) {
   // rock's ground is voxel steps, and a hop between them is no wall, but a higher ledge is.
   if (Math.abs(sx) >= 0.4) {
     const k = Math.sign(sx), wx = d.x + R[0] * k / RES, wy = d.y + R[1] * k / RES;
-    let open = false, best = null;
+    let open = false, best = null, bw = 0, w0 = 0, bc = null;
     for (let j = 0; j <= (d.ground ? RES : 1) && !open; j++) {
       if (j > 0 && hits(d.x + U[0] * j / RES, d.y + U[1] * j / RES, U)) break; // no room to lift
       const c = bodyAt(wx + U[0] * j / RES, wy + U[1] * j / RES, U), b = blockersAt(c[0], c[1]);
+      let w = 0;
+      for (const v of b) w += v[2];
       open = !b.length;
-      // The rock that blocks: the fewest voxels in the way at any lift the walk could take, the
-      // lowest lift on a tie, so a plain wall is dug straight ahead and a step a little too high at
-      // its top edge.
-      if (!best || b.length < best.length) best = b;
+      // The rock that blocks: the least in the way (by how deep it reaches in) at any lift the
+      // walk could take, the lowest lift on a tie. Below, a lift's rock counts as a step's top
+      // edge only when it is clearly under that lifted body's middle.
+      if (!j) { best = b; bw = w0 = w; bc = c; } else if (w < bw) { best = b; bw = w; bc = c; }
     }
     if (!open) {
       d.wall = k;
-      // Aim from the miner at those voxels' middle, weighted by how deep each reaches in (so a
+      // Aim at those voxels' middle, weighted by how deep each reaches in (so a
       // plain wall's edge voxels, barely touched, do not tip it), in the frame and the look's 15
       // degree steps, and always forward: at most 75 degrees off straight ahead. Under 20 degrees
       // off is straight ahead: on the round rock the frame leans a little against a plain wall,
       // and a tunnel into it stays level.
-      const c = bodyAt(d.x, d.y, U);
-      let mx = 0, my = 0;
-      for (const [x, y, w] of best) { mx += ((x + 0.5) / RES - c[0]) * w; my += ((y + 0.5) / RES - c[1]) * w; }
-      const fwd = mx * R[0] + my * R[1], down = -(mx * U[0] + my * U[1]);
+      // Measured from the tunnel's middle line, where digStrip cuts from. A lift's rock that is
+      // not clearly under that lifted body's middle is a wall the lift does not clear: straight
+      // ahead. (Where the frame leans against the voxel grid, a plain wall's lifts differ a
+      // little in what is in the way, and a higher one may win; a helper check found it tipping
+      // the aim up.)
+      const c = [d.x + U[0] * 0.5, d.y + U[1] * 0.5];
+      let mx = 0, my = 0, lu = 0;
+      for (const [x, y, w] of best) {
+        mx += ((x + 0.5) / RES - c[0]) * w; my += ((y + 0.5) / RES - c[1]) * w;
+        lu += (((x + 0.5) / RES - bc[0]) * U[0] + ((y + 0.5) / RES - bc[1]) * U[1]) * w;
+      }
+      const edge = bw === w0 || -lu / bw > BR / 3; // bw === w0: no lift
+      const fwd = mx * R[0] + my * R[1], down = edge ? -(mx * U[0] + my * U[1]) : 0;
       const a = Math.atan2(down, Math.max(Math.abs(fwd), 1e-9)), lim = 5 * AIM_STEP;
       const s = Math.abs(a) < Math.PI / 9 ? 0 : Math.round(Math.max(-lim, Math.min(lim, a)) / AIM_STEP) * AIM_STEP;
       d.wallLook = k > 0 ? s : Math.PI - s;
