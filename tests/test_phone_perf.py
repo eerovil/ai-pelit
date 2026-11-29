@@ -6,6 +6,7 @@ import json
 import os
 import subprocess
 import sys
+import threading
 import time
 import types
 from pathlib import Path
@@ -21,6 +22,24 @@ def load():
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
+
+
+def in_thread(fn):
+    """Run FN on a thread of its own: other test files leave an event loop running on this one,
+    and asyncio.run (which the script uses) refuses to start inside it."""
+    out = {}
+
+    def go():
+        try:
+            out["value"] = fn()
+        except BaseException as e:
+            out["error"] = e
+    t = threading.Thread(target=go)
+    t.start()
+    t.join(30)
+    if "error" in out:
+        raise out["error"]
+    return out.get("value")
 
 
 HOLD = f"""
@@ -91,7 +110,7 @@ def test_devtools_call_times_out():
         assert time.monotonic() - t < 2
         assert tab.waiting == {}
         tab.reader.cancel()
-    asyncio.run(go())
+    in_thread(lambda: asyncio.run(go()))
 
 
 def test_whole_run_stops_at_its_deadline(capsys):
@@ -102,7 +121,7 @@ def test_whole_run_stops_at_its_deadline(capsys):
     p.measure = stuck
     args = types.SimpleNamespace(urls=["u1", "u2"], json=False)
     t = time.monotonic()
-    assert p.run_urls(args, time.monotonic() + 0.5) == 124
+    assert in_thread(lambda: p.run_urls(args, time.monotonic() + 0.5)) == 124
     assert time.monotonic() - t < 3
     out = capsys.readouterr().out
     assert "u1\n  failed: timeout (whole run out of time)" in out
@@ -116,7 +135,7 @@ def test_broken_url_does_not_stop_the_rest(capsys):
         raise TimeoutError("Page.navigate: no answer in 30 s")
     p.measure = broken
     args = types.SimpleNamespace(urls=["u1", "u2"], json=False)
-    assert p.run_urls(args, time.monotonic() + 60) == 0
+    assert in_thread(lambda: p.run_urls(args, time.monotonic() + 60)) == 0
     out = capsys.readouterr().out
     assert "u1\n  failed: Page.navigate" in out and "u2\n  failed" in out
 
