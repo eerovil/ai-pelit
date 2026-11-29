@@ -1,4 +1,4 @@
-"""Kaaosrata v12 (#589): the 3D games' shared nicer graphics (lib/grafiikka-1). A slow phone turns the glow off
+"""Kaaosrata v12 (#589): the 3D games' shared nicer graphics, since v13 (#617) lib/grafiikka-2. A slow phone turns the glow off
 first, and only then draws fewer pixels (Eero's request). The game loads lib/three, so these tests are `alone`
 and run on the AgentDeck host."""
 from test_kaaosrata_v13_asut import go, open_game
@@ -56,4 +56,20 @@ def test_a_phone_held_at_30_frames_a_second_keeps_its_glow(site, context):
     # Long enough for the warm-up stretch and three judged stretches of 90 frames.
     page.wait_for_timeout(8000)
     assert page.evaluate("[K3D.gfx.bloom(), K3D.pixelRatio()]") == [True, pr0]
+    assert page.errors == []
+
+
+def test_v13_uses_grafiikka_2_which_steps_down_on_a_slow_phone(site, context):
+    """v12 on grafiikka-1 ran at 17 frames a second on a Redmi Note 5, 60 without it (#617). v13 takes
+    grafiikka-2, which drops to nothing added when the phone is that slow, and the race goes on."""
+    page = open_game(site, context)
+    go(page)
+    page.wait_for_function("K3D.gfx && K3D.gfx.bloom()", timeout=20000)
+    assert page.evaluate("AiPelitGrafiikka.version") == 2
+    assert page.evaluate("K3D.gfx.tier()") == 0
+    # Every frame 60 ms apart: a phone at 17 frames a second.
+    page.evaluate("(() => { let t = 0; K3D.gfx.now = () => (t += 60); })()")
+    page.wait_for_function("K3D.gfx.tier() === 3", timeout=20000)
+    assert page.evaluate("[K3D.gfx.bloom(), !!K3D.gfx.sky.parent]") == [False, False]
+    page.wait_for_timeout(500)
     assert page.errors == []
