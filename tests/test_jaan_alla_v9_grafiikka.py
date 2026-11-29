@@ -1,7 +1,8 @@
-"""Jään alla v8 (#588): the 3D games' nicer graphics (lib/grafiikka-1) in all three places —
-tone mapping and glow, a sky with clouds on the ice that greys with the storm, a cloudless sky
-under the ice and in the caves, glowing lamps, soft shadows on the ice — and a slow phone gives
-up the glow first."""
+"""Jään alla v8 (#588): the 3D games' nicer graphics in all three places — tone mapping and glow,
+a sky with clouds on the ice that greys with the storm, a cloudless sky under the ice and in the
+caves, glowing lamps, soft shadows on the ice. v9 (#622): lib/grafiikka-2, which steps its own
+glow, clouds and sky down on a slow phone; the game's own steps (sharpness, then the ice's
+shadows) wait until the library's step has held."""
 import pytest
 
 from test_jaan_alla_v9 import open_game
@@ -14,6 +15,8 @@ def ready(site, browser):
     page = open_game(site, browser)
     # open_game already skips a Chromium with no WebGL; with WebGL the graphics must be on.
     assert page.evaluate("!!window.AiPelitGrafiikka && !!window.gfx")
+    # The library judges real frames; stop its clock so this host's speed does not step it down.
+    page.evaluate("gfx.now = () => 0")
     return page
 
 
@@ -105,15 +108,52 @@ def test_the_lamps_are_brighter_than_white_so_they_glow(site, browser):
     assert page.errors == []
 
 
-def test_a_slow_phone_turns_the_glow_off_before_the_pixel_ratio(site, browser):
+def test_the_page_loads_lib_grafiikka_2(site, browser):
     page = ready(site, browser)
-    got = page.evaluate("""(() => { renderer.setPixelRatio(2); const out = [];
-        Object.assign(tuneState, { place: '', done: {} });
+    srcs = page.evaluate("[...document.scripts].map(s => s.getAttribute('src')).filter(Boolean)")
+    assert "../../../lib/grafiikka-2/grafiikka.js" in srcs and not any("grafiikka-1" in s for s in srcs), srcs
+    assert page.errors == []
+
+
+# The library has settled on its lowest step (3); the game then lowers the sharpness, stretch by
+# stretch, and never touches the glow itself.
+SETTLED = "gfx.tier(3); renderer.setPixelRatio(2); Object.assign(tuneState, { place: '', done: {}, tier: gfx.tier() });"
+
+
+def test_a_slow_phone_lowers_the_sharpness_once_the_library_has_settled(site, browser):
+    page = ready(site, browser)
+    got = page.evaluate("""(() => { %s const out = [];
         for (let w = 0; w < 30; w++) tune(100);   // the first stretch only warms up
         for (let k = 0; k < 3; k++) { for (let i = 0; i < 30; i++) tune(100);
-          out.push([gfx.bloom(), renderer.getPixelRatio(), renderer.shadowMap.enabled]); }
+          out.push([renderer.getPixelRatio(), renderer.shadowMap.enabled]); }
+        return out; })()""" % SETTLED)
+    assert got == [[1.5, True], [1, True], [1, True]], got
+    assert page.errors == []
+
+
+def test_the_game_leaves_the_glow_to_the_library(site, browser):
+    page = ready(site, browser)
+    got = page.evaluate("""(() => { gfx.tier(0); renderer.setPixelRatio(2);
+        Object.assign(tuneState, { place: '', done: {}, tier: gfx.tier() });
+        for (let i = 0; i < 30 * 4; i++) tune(100);
+        return [gfx.bloom(), gfx.tier()]; })()""")
+    assert got == [True, 0], got
+    assert page.errors == []
+
+
+def test_a_stretch_in_which_the_library_stepped_is_not_judged(site, browser):
+    page = ready(site, browser)
+    got = page.evaluate("""(() => { gfx.tier(0); renderer.setPixelRatio(2);
+        Object.assign(tuneState, { place: '', done: {}, tier: gfx.tier() });
+        const out = [];
+        for (let w = 0; w < 30; w++) tune(100);   // warm-up
+        for (let k = 0; k < 4; k++) {
+          for (let i = 0; i < 30; i++) { if (i === 10 && k < 2) gfx.tier(k + 2); tune(100); }
+          out.push(renderer.getPixelRatio());
+        }
         return out; })()""")
-    assert got == [[False, 2, True], [False, 1.5, True], [False, 1, True]], got
+    # The library stepped in each of the first two stretches; only then is the phone judged.
+    assert got == [2, 2, 1.5, 1], got
     assert page.errors == []
 
 
@@ -127,6 +167,7 @@ def test_the_menu_is_never_measured(site, browser):
 # Each place is measured on its own: a phone fast in the sea can still be slow on the ice, where the
 # shadows are; and only the ice's measurement turns the shadows off.
 SLOW = """(mode, fps) => { G.mode = mode; G.paused = false; const out = [];
+  Object.assign(tuneState, { tier: gfx.tier() });
   for (let w = 0; w < Math.ceil(2.6 * fps); w++) tune(1000 / fps);   // a new place's first stretch only warms up
   for (let k = 0; k < 3; k++) { for (let i = 0; i < Math.ceil(2.6 * fps); i++) tune(1000 / fps);
     out.push([gfx.bloom(), renderer.getPixelRatio(), renderer.shadowMap.enabled]); }
@@ -135,21 +176,19 @@ SLOW = """(mode, fps) => { G.mode = mode; G.paused = false; const out = [];
 
 def test_a_phone_fast_in_the_sea_is_still_measured_on_the_ice(site, browser):
     page = ready(site, browser)
-    page.evaluate("G.s.crew.forEach(c => { c.at = 'ice'; }); renderer.setPixelRatio(2);"
+    page.evaluate("G.s.crew.forEach(c => { c.at = 'ice'; }); gfx.tier(3); renderer.setPixelRatio(2);"
                   " Object.assign(tuneState, { place: '', done: {} })")
     sea = page.evaluate(f"({SLOW})('sub', 60)")
-    assert sea[-1] == [True, 2, True], sea
+    assert sea[-1] == [False, 2, True], sea
     page.evaluate("surface(); G.hold = true")
     ice = page.evaluate(f"({SLOW})('ice', 15)")
-    assert ice == [[False, 2, True], [False, 1.5, True], [False, 1, True]], ice
-    more = page.evaluate(f"({SLOW})('ice', 15)")
-    assert more[-1] == [False, 1, False], more
+    assert ice == [[False, 1.5, True], [False, 1, True], [False, 1, False]], ice
     assert page.errors == []
 
 
 def test_a_slow_sea_never_turns_the_ice_shadows_off(site, browser):
     page = ready(site, browser)
-    page.evaluate("renderer.setPixelRatio(1); Object.assign(tuneState, { place: '', done: {} })")
+    page.evaluate("gfx.tier(3); renderer.setPixelRatio(1); Object.assign(tuneState, { place: '', done: {} })")
     got = page.evaluate(f"({SLOW})('sub', 15)")
     assert got[-1] == [False, 1, True], got
     assert page.errors == []
@@ -170,6 +209,7 @@ def test_sideways_the_graphics_fill_the_screen(site, browser):
     if page.evaluate("window.noWebgl === true"):
         request_close()
         pytest.skip("this Chromium has no WebGL")
+    page.evaluate("gfx.now = () => 0")
     page.click("#uusi")
     page.evaluate("document.querySelectorAll('#card button').forEach(b => b.click()); G.hold = true")
     frames(page)
@@ -188,7 +228,7 @@ def test_without_the_library_the_game_still_plays(site, browser):
     from conftest import ROOT
     shutil.copytree(ROOT / "games" / "jaan-alla", site.games / "jaan-alla")
     site.build()
-    lib = site.root / "lib" / "grafiikka-1" / "grafiikka.js"
+    lib = site.root / "lib" / "grafiikka-2" / "grafiikka.js"
     lib.unlink()
     ctx = browser.new_context(viewport={"width": 360, "height": 740}, is_mobile=True, has_touch=True)
     try:

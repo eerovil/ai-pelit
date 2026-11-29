@@ -140,7 +140,8 @@
      and with the loudest sounds quieter -->
 <!-- v7 (#355): aanet-5, where the sounds Eero found too loud are softer or swapped for softer ones -->
 <script src="../../../lib/aanet-5/aanet.js"></script>
-<script src="../../../lib/grafiikka-1/grafiikka.js"></script>
+<!-- v9 (#622): lib/grafiikka-2, the same look, stepping itself down on a slow phone -->
+<script src="../../../lib/grafiikka-2/grafiikka.js"></script>
 <script type="module">
 import * as THREE from '../../../lib/three-r187/three.module.js';
 
@@ -320,7 +321,65 @@ function label(text, scale, color = '#cfefff') {
 }
 // v8 (#588): a lamp brighter than white glows with the shared nicer graphics (lib/grafiikka-1).
 const bright = (hex, k) => new THREE.Color(hex).multiplyScalar(k);
-const mat = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.8, ...o });
+// v9 (#622): a lamp lights only what is within its reach, yet three.js works out every light for
+// every pixel, near or not. On a Redmi Note 5 the sea's five lamps took the frame rate from 27 to
+// 11, and the ruins' lamps from 42 to 15. So a lamp stays where it is, on a layer the camera does
+// not see (the game still turns it on, off and away as before), and a few slot lights, always the
+// same number so no shader is built again, take the place of the lamps nearest the camera each
+// frame. A lamp lighting nothing in view (its reach outside the camera's view) is left out, and
+// one whose nearest lit spot is deep in the fog (85 % to 97 % fog) fades out first, so the picture
+// stays the same.
+const LAMP_LAYER = 1;
+function lamp(pl) { pl.layers.set(LAMP_LAYER); pl.userData.lamp = true; return pl; }
+function lightSlots(scene, n) {
+  const slots = [];
+  for (let i = 0; i < n; i++) {
+    const l = new THREE.PointLight(0xffffff, 0, 1, 1);
+    l.userData.slot = true; scene.add(l); slots.push(l);
+  }
+  const frustum = new THREE.Frustum(), pv = new THREE.Matrix4(), ball = new THREE.Sphere(), cam = new THREE.Vector3();
+  const found = [];
+  const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+  return {
+    slots, found,
+    // After camera.updateMatrixWorld(): which lamps light this frame, and how brightly.
+    update(camera) {
+      found.length = 0;
+      pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+      frustum.setFromProjectionMatrix(pv);
+      camera.getWorldPosition(cam);
+      const dens = scene.fog ? scene.fog.density : 0;
+      scene.traverseVisible(o => {
+        if (!o.userData.lamp || !(o.intensity > 0)) return;
+        o.getWorldPosition(ball.center);
+        ball.radius = o.distance || 1e9;
+        if (!frustum.intersectsSphere(ball)) return;
+        const gap = cam.distanceTo(ball.center) - ball.radius;
+        const w = dens ? 1 - smooth(1.38 / dens, 1.87 / dens, gap) : 1;
+        if (w > 0) found.push({ o, gap, w, x: ball.center.x, y: ball.center.y, z: ball.center.z });
+      });
+      found.sort((a, b) => a.gap - b.gap);
+      slots.forEach((l, i) => {
+        const f = found[i];
+        if (!f) { l.intensity = 0; return; }
+        l.position.set(f.x, f.y, f.z);
+        l.color.copy(f.o.color);
+        l.intensity = f.o.intensity * f.w;
+        l.distance = f.o.distance; l.decay = f.o.decay;
+      });
+    },
+  };
+}
+// v9 (#622): a matte surface (rough, not metal) is drawn with Lambert's cheaper shading, which
+// looks the same on it: on the Redmi Note 5 the ruins went from 15 to 32 frames a second with it.
+// Metal and glossy things (SISU, the helmets, the crystals, the icebergs) keep three.js's standard
+// one.
+function surfaceMat(o) {
+  if ((o.metalness || 0) > 0 || (o.roughness === undefined ? 1 : o.roughness) < 0.8) return new THREE.MeshStandardMaterial(o);
+  const { roughness, metalness, ...rest } = o;
+  return new THREE.MeshLambertMaterial(rest);
+}
+const mat = (color, o = {}) => surfaceMat({ color, roughness: 0.8, ...o });
 
 // Sea floor: a displaced plane, coloured by depth.
 {
@@ -336,7 +395,7 @@ const mat = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness
   }
   geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   geo.computeVertexNormals();
-  world.add(new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true })));
+  world.add(new THREE.Mesh(geo, surfaceMat({ vertexColors: true, roughness: 1, flatShading: true })));
 }
 // The ice overhead, lit from above, with cracks.
 {
@@ -353,7 +412,7 @@ const mat = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness
   }
   const tex = new THREE.CanvasTexture(cv);
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(14, 14); tex.colorSpace = THREE.SRGBColorSpace;
-  const ice = new THREE.Mesh(new THREE.PlaneGeometry(700, 720), new THREE.MeshStandardMaterial({ map: tex, emissive: 0x2f7fae, emissiveIntensity: 0.6, roughness: 1 }));
+  const ice = new THREE.Mesh(new THREE.PlaneGeometry(700, 720), surfaceMat({ map: tex, emissive: 0x2f7fae, emissiveIntensity: 0.6, roughness: 1 }));
   ice.rotation.x = Math.PI / 2;
   ice.position.set(0, -1.2, -110);
   world.add(ice);
@@ -380,7 +439,7 @@ const SPHERES = [], COLUMNS = [];
   rim.position.y = -1.6; st.add(rim);
   const ladder = new THREE.Mesh(new THREE.BoxGeometry(0.6, 9, 0.2), mat(0x999999));
   ladder.position.set(3.5, -6, -4.5); st.add(ladder);
-  const glow = new THREE.PointLight(0xffd98a, 40, 40, 1);
+  const glow = lamp(new THREE.PointLight(0xffd98a, 40, 40, 1));
   glow.position.set(0, -4, 0); st.add(glow);
   const netMat = new THREE.MeshBasicMaterial({ color: 0x9fd8e8, wireframe: true, transparent: true, opacity: 0.35 });
   for (const x of [-14, 14]) {
@@ -394,7 +453,7 @@ const SPHERES = [], COLUMNS = [];
 }
 
 // RV Nordlys, sunk on the floor south-west of the station.
-function rustyWindowMat() { return new THREE.MeshStandardMaterial({ color: 0x223, emissive: 0x6fb7c9, emissiveIntensity: 0.5 }); }
+function rustyWindowMat() { return surfaceMat({ color: 0x223, emissive: 0x6fb7c9, emissiveIntensity: 0.5 }); }
 {
   const w = new THREE.Group();
   const hullMat = mat(0x4a3830, { metalness: 0.4 }), deckMat = mat(0x3a3f45, { metalness: 0.4 });
@@ -433,7 +492,7 @@ function rustyWindowMat() { return new THREE.MeshStandardMaterial({ color: 0x223
   SPHERES.push([LX - 6, LY + 3, LZ, 4.5], [LX + 6, LY + 3, LZ, 4.5]);
 }
 // The iceberg hangs from the ice; the cave mouth faces the station.
-const icebergMat = new THREE.MeshStandardMaterial({ color: 0xbfe8ff, emissive: 0x1d5a80, emissiveIntensity: 0.5, roughness: 0.4, flatShading: true });
+const icebergMat = surfaceMat({ color: 0xbfe8ff, emissive: 0x1d5a80, emissiveIntensity: 0.5, roughness: 0.4, flatShading: true });
 function lump(x, y, z, r, m, seed) {
   const geo = new THREE.IcosahedronGeometry(r, 2), p = geo.attributes.position, rr = rng(seed);
   const bend = new Map();
@@ -456,16 +515,16 @@ function lump(x, y, z, r, m, seed) {
   lump(150, -30, -236, 16, icebergMat, 8);
   const mouth = new THREE.Mesh(new THREE.CircleGeometry(5, 20), new THREE.MeshBasicMaterial({ color: 0x041420 }));
   mouth.position.set(150, -31, -219.3); world.add(mouth);
-  const gl = new THREE.PointLight(0x5fd0ff, 60, 30, 1);
+  const gl = lamp(new THREE.PointLight(0x5fd0ff, 60, 30, 1));
   gl.position.set(150, -31, -214); world.add(gl);
   const name = label('JÄÄVUOREN LUOLA', 24);
   name.position.set(150, -22, -214); world.add(name);
 }
 // The crystal cave in a dark ridge, deep in the canyon.
-const crystalMat = new THREE.MeshStandardMaterial({ color: 0xb77bff, emissive: 0x7a35ff, emissiveIntensity: 1.1, roughness: 0.2, flatShading: true });
+const crystalMat = surfaceMat({ color: 0xb77bff, emissive: 0x7a35ff, emissiveIntensity: 1.1, roughness: 0.2, flatShading: true });
 const crystalGeo = new THREE.OctahedronGeometry(1, 0);
 {
-  const rock = new THREE.MeshStandardMaterial({ color: 0x22303a, roughness: 1, flatShading: true });
+  const rock = surfaceMat({ color: 0x22303a, roughness: 1, flatShading: true });
   const rr = rng(11);
   for (let i = 0; i < 9; i++) {
     const x = KX - 40 + i * 10, z = KZ - 16 - rr() * 8, r = 9 + rr() * 6;
@@ -473,7 +532,7 @@ const crystalGeo = new THREE.OctahedronGeometry(1, 0);
   }
   const mouth = new THREE.Mesh(new THREE.CircleGeometry(4.5, 20), new THREE.MeshBasicMaterial({ color: 0x0a0418 }));
   mouth.position.set(KX, KY + 6, KZ - 7.5); world.add(mouth);
-  const gl = new THREE.PointLight(0xa070ff, 70, 35, 1);
+  const gl = lamp(new THREE.PointLight(0xa070ff, 70, 35, 1));
   gl.position.set(KX, KY + 7, KZ - 2); world.add(gl);
   for (let i = 0; i < 14; i++) {
     const cr = new THREE.Mesh(crystalGeo, crystalMat);
@@ -506,7 +565,7 @@ for (const id in SITES) {
 {
   const hole = new THREE.Mesh(new THREE.CircleGeometry(5, 24), new THREE.MeshBasicMaterial({ color: 0xf2fbff }));
   hole.rotation.x = Math.PI / 2; hole.position.set(HOLE.x, -1.25, HOLE.z); world.add(hole);
-  const lt = new THREE.PointLight(0xffffff, 40, 40, 1);
+  const lt = lamp(new THREE.PointLight(0xffffff, 40, 40, 1));
   lt.position.set(HOLE.x, -4, HOLE.z); world.add(lt);
   const name = label('AVANTO · POHJOINEN RANTA', 20); name.position.set(HOLE.x, -8, HOLE.z); world.add(name);
 }
@@ -520,7 +579,7 @@ for (const id in SITES) {
   SPHERES.push([RX - 8, RY + 6, RZ, 10], [RX + 8, RY + 6, RZ, 10], [RX, RY + 14, RZ, 8]);
   const gate = new THREE.Mesh(new THREE.PlaneGeometry(5, 5), new THREE.MeshBasicMaterial({ color: bright(0x4fe0c8, 1.8) }));
   gate.position.set(RX, RY + 3, RZ + 11.1); world.add(gate);
-  const gl = new THREE.PointLight(0x4fe0c8, 60, 30, 1); gl.position.set(RX, RY + 5, RZ + 15); world.add(gl);
+  const gl = lamp(new THREE.PointLight(0x4fe0c8, 60, 30, 1)); gl.position.set(RX, RY + 5, RZ + 15); world.add(gl);
   for (let i = 0; i < 10; i++) {
     const a = -1.3 + i * 0.29, x = RX + Math.sin(a) * 26, z = RZ + Math.cos(a) * 26, h = 4 + rr() * 9;
     const col = new THREE.Mesh(new THREE.CylinderGeometry(1, 1.2, h, 8), stone);
@@ -532,7 +591,7 @@ for (const id in SITES) {
 // Rocks scattered on the floor.
 {
   const rr = rng(5), geo = new THREE.DodecahedronGeometry(1, 0);
-  const rocks = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ color: 0x31474f, roughness: 1, flatShading: true }), 90);
+  const rocks = new THREE.InstancedMesh(geo, surfaceMat({ color: 0x31474f, roughness: 1, flatShading: true }), 90);
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), s = new THREE.Vector3(), v = new THREE.Vector3();
   for (let i = 0; i < 90; i++) {
     const x = (rr() - 0.5) * 600, z = -110 + (rr() - 0.5) * 620, r = 0.8 + rr() * 2.5;
@@ -544,7 +603,7 @@ for (const id in SITES) {
 // The kelp forest: food for the picking.
 const KELP = { x: 60, z: -150, r: 26 };
 const kelpMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.6, 1, 0.12).translate(0, 0.5, 0),
-  new THREE.MeshStandardMaterial({ color: 0x5f8a2a, emissive: 0x1d3a08, roughness: 0.9 }), 150);
+  surfaceMat({ color: 0x5f8a2a, emissive: 0x1d3a08, roughness: 0.9 }), 150);
 const kelp = [];
 {
   const rr = rng(9);
@@ -558,7 +617,7 @@ const kelp = [];
 const SCHOOLS = [{ id: 'k1', x: 30, y: -22, z: 60 }, { id: 'k2', x: 75, y: -40, z: -120 }, { id: 'k3', x: -90, y: -35, z: -70 }];
 const FISH = 28;
 const fishMesh = new THREE.InstancedMesh(new THREE.ConeGeometry(0.22, 0.9, 5).rotateX(-Math.PI / 2),
-  new THREE.MeshStandardMaterial({ color: 0xc8d8e0, metalness: 0.6, roughness: 0.3 }), SCHOOLS.length * FISH);
+  surfaceMat({ color: 0xc8d8e0, metalness: 0.6, roughness: 0.3 }), SCHOOLS.length * FISH);
 world.add(fishMesh);
 // Marine snow drifting round the camera.
 const SNOW = 500, snowBase = new Float32Array(SNOW * 3), snowPos = new Float32Array(SNOW * 3);
@@ -598,7 +657,7 @@ const squid = { home: new THREE.Vector3(KX, KY + 20, KZ - 14), pos: new THREE.Ve
 
 // ---- SISU and the diver ---------------------------------------------------------------------
 const yellow = mat(0xe0a91f, { roughness: 0.55, metalness: 0.3 }), dark = mat(0x2a2f35, { metalness: 0.4 });
-const warm = new THREE.MeshStandardMaterial({ color: 0x332200, emissive: 0xffc860, emissiveIntensity: 1.4 });
+const warm = surfaceMat({ color: 0x332200, emissive: 0xffc860, emissiveIntensity: 1.4 });
 const sub = { pos: new THREE.Vector3(), vel: new THREE.Vector3(), yaw: 0, group: new THREE.Group(), prop: new THREE.Group() };
 {
   const g = sub.group;
@@ -643,7 +702,7 @@ const diver = { pos: new THREE.Vector3(), yaw: 0, group: new THREE.Group(), legs
   body.rotation.x = Math.PI / 2; g.add(body);
   const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.34, 14, 10), mat(0xb08a3a, { metalness: 0.7, roughness: 0.35 }));
   helmet.position.z = -0.75; g.add(helmet);
-  const glass = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 8), new THREE.MeshStandardMaterial({ color: 0x113, emissive: 0x5fd0ff, emissiveIntensity: 0.6 }));
+  const glass = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 8), surfaceMat({ color: 0x113, emissive: 0x5fd0ff, emissiveIntensity: 0.6 }));
   glass.position.set(0, 0, -1.02); g.add(glass);
   for (const x of [-0.14, 0.14]) {
     const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.7, 8), mat(0x9aa4ad, { metalness: 0.6 }));
@@ -679,10 +738,10 @@ const geos = {
 const mats = {
   R: mat(0x9aa4ad, { metalness: 0.8, roughness: 0.3, emissive: 0x202830 }),
   F: mat(0xe0702a, { emissive: 0x401800 }),
-  L: new THREE.MeshStandardMaterial({ color: 0x1c3, emissive: 0x3cff9a, emissiveIntensity: 1.2 }),
+  L: surfaceMat({ color: 0x1c3, emissive: 0x3cff9a, emissiveIntensity: 1.2 }),
   X: mat(0xdddddd, { metalness: 0.8, emissive: 0x335566 }),
   K: crystalMat,
-  A: new THREE.MeshStandardMaterial({ color: 0xe6f6ff, metalness: 0.9, roughness: 0.05, transparent: true, opacity: 0.7, side: THREE.DoubleSide }),
+  A: surfaceMat({ color: 0xe6f6ff, metalness: 0.9, roughness: 0.05, transparent: true, opacity: 0.7, side: THREE.DoubleSide }),
   E: new THREE.MeshBasicMaterial({ color: bright(0xffd65a, 1.8) }),
 };
 function cellAt(site, x, z) {
@@ -744,7 +803,7 @@ function buildRoom(site) {
       d = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.4, 1.2 + rr() * 1.4, 8), mat(0x6f7d70, { flatShading: true }));
       d.position.set(x, 0.6, z); d.rotation.set(rr() < 0.4 ? Math.PI / 2 : 0, rr() * 3, 0);
       if (rr() < 0.5) {
-        const rune = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.06, 0.5), new THREE.MeshStandardMaterial({ color: 0x113, emissive: 0x4fe0c8, emissiveIntensity: 0.9 }));
+        const rune = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.06, 0.5), surfaceMat({ color: 0x113, emissive: 0x4fe0c8, emissiveIntensity: 0.9 }));
         rune.position.set(c * S + S / 2, 0.04, r * S + S / 2); rune.rotation.y = rr(); room.add(rune);
       }
     } else if (site.theme === 'ice') {
@@ -776,7 +835,7 @@ function buildRoom(site) {
     else if (k === 'E') { me.position.set(x, 1.8, z); }
     else me.position.set(x, 1.3, z);
     if (k === 'K' || k === 'L' || k === 'X') {
-      const pl = new THREE.PointLight(k === 'K' ? 0xb07bff : 0x7fffd4, 14, 10, 1);
+      const pl = lamp(new THREE.PointLight(k === 'K' ? 0xb07bff : 0x7fffd4, 14, 10, 1));
       pl.position.set(x, 2, z); room.add(pl);
       me.userData.light = pl;
     }
@@ -790,13 +849,13 @@ function buildRoom(site) {
 // The ruins' own things: loose crystals, sockets, doors, murals and the Heart.
 const doorMeshes = {}, socketMeshes = {};
 function buildRuins(site) {
-  const stone = mat(0x7a8a7c, { flatShading: true }), glow = new THREE.MeshStandardMaterial({ color: 0x0a2a2a, emissive: 0x4fe0c8, emissiveIntensity: 0.7, transparent: true, opacity: 0.85 });
+  const stone = mat(0x7a8a7c, { flatShading: true }), glow = surfaceMat({ color: 0x0a2a2a, emissive: 0x4fe0c8, emissiveIntensity: 0.7, transparent: true, opacity: 0.85 });
   site.map.forEach((row, r) => [...row].forEach((k, c) => {
     const x = c * S + S / 2, z = r * S + S / 2, id = site.id + ':' + c + ',' + r;
     if (k === 'C' && !G.s.taken[id]) {
       const me = new THREE.Mesh(crystalGeo, crystalMat);
       me.scale.set(0.45, 0.8, 0.45); me.position.set(x, 1.3, z); room.add(me);
-      const pl = new THREE.PointLight(0xb07bff, 12, 9, 1); pl.position.set(x, 2, z); room.add(pl);
+      const pl = lamp(new THREE.PointLight(0xb07bff, 12, 9, 1)); pl.position.set(x, 2, z); room.add(pl);
       me.userData.light = pl;
       items.push({ id, k, c, r, x, z, mesh: me });
     } else if ('123'.includes(k)) {
@@ -804,7 +863,7 @@ function buildRuins(site) {
       ped.position.set(x, 0.5, z); room.add(ped);
       const lit = new THREE.Mesh(crystalGeo, crystalMat);
       lit.scale.set(0.45, 0.8, 0.45); lit.position.set(x, 1.6, z); room.add(lit);
-      const pl = new THREE.PointLight(0x4fe0c8, 30, 14, 1); pl.position.set(x, 2.4, z); room.add(pl);
+      const pl = lamp(new THREE.PointLight(0x4fe0c8, 30, 14, 1)); pl.position.set(x, 2.4, z); room.add(pl);
       socketMeshes[k] = [lit, pl];
       const on = !!G.s.lit[site.id + ':' + k];
       lit.visible = pl.visible = on;
@@ -815,13 +874,13 @@ function buildRuins(site) {
       doorMeshes[k] = door;
       door.visible = isWall(site, x, z);   // shown while shut
     } else if (k === 'M') {
-      const slab = new THREE.Mesh(new THREE.BoxGeometry(1.6, 2, 0.2), new THREE.MeshStandardMaterial({ color: 0x4a5a50, emissive: 0x1d6f60, emissiveIntensity: 0.6 }));
+      const slab = new THREE.Mesh(new THREE.BoxGeometry(1.6, 2, 0.2), surfaceMat({ color: 0x4a5a50, emissive: 0x1d6f60, emissiveIntensity: 0.6 }));
       slab.position.set(x, 1.4, z); room.add(slab);
       items.push({ id, k, c, r, x, z, mesh: slab, keep: true });
     } else if (k === 'H') {
-      const heart = new THREE.Mesh(new THREE.IcosahedronGeometry(0.9, 1), new THREE.MeshStandardMaterial({ color: 0x223, emissive: G.s.flags.heart ? 0xffb85a : 0x3a4a60, emissiveIntensity: 1.2, flatShading: true }));
+      const heart = new THREE.Mesh(new THREE.IcosahedronGeometry(0.9, 1), surfaceMat({ color: 0x223, emissive: G.s.flags.heart ? 0xffb85a : 0x3a4a60, emissiveIntensity: 1.2, flatShading: true }));
       heart.position.set(x, 1.8, z); room.add(heart);
-      const pl = new THREE.PointLight(0xffb85a, G.s.flags.heart ? 50 : 0, 20, 1); pl.position.set(x, 2.5, z); room.add(pl);
+      const pl = lamp(new THREE.PointLight(0xffb85a, G.s.flags.heart ? 50 : 0, 20, 1)); pl.position.set(x, 2.5, z); room.add(pl);
       heart.userData.light = pl;
       items.push({ id, k, c, r, x, z, mesh: heart, keep: true });
     }
@@ -1791,8 +1850,8 @@ $('uusi').addEventListener('click', () => {
   newGame();
 });
 
-// ---- Nicer graphics (v8, #588) -----------------------------------------------------------------
-// lib/grafiikka-1 for all three scenes: on the ice a blue sky with clouds; under the ice and in the
+// ---- Nicer graphics (v8, #588; lib/grafiikka-2 from v9, #622) --------------------------------
+// The shared nicer graphics for all three scenes: on the ice a blue sky with clouds; under the ice and in the
 // caves no clouds, the sea's sky lighter overhead where the light comes through the ice.
 // Everything that should cast a shadow on the ice casts one; nothing else in the game does.
 ice.traverse(o => { if (o.isMesh && !o.material.isMeshBasicMaterial && !o.receiveShadow) o.castShadow = true; });
@@ -1805,12 +1864,21 @@ function gfxFor(mode) {
   if (mode === 'sea') gfx.set({ clouds: 0 });   // its overhead colour follows the depth (animateWorld)
   else if (mode === 'dive') gfx.set({ zenith: null, clouds: 0 });
 }
-// A slow phone first loses the glow, then sharpness, then (below 22 a second, on the ice, the only
-// place with shadows) the shadows on the ice. Measured only while playing, never in the menu, and
-// in each place on its own: the sea, the caves and the ice cost differently, so a place that runs
-// fast does not stop the next one from being measured. It never steps back up, so the picture
-// does not flicker between the two (as in Hiihto). A frame over half a second is a paused tab.
-const T = { place: '', tt: 0, tn: 0, warm: false, done: {} };
+// v9 (#622): the lamps' slot lights (lightSlots): two in the sea, where no two lamps stand within
+// 110 m of each other, and CAVE_SLOTS in the caves (tests/test_jaan_alla_v9_valot.py counts the
+// most a cave ever shows at once).
+const CAVE_SLOTS = 4;
+const seaLamps = lightSlots(world, 2), caveLamps = lightSlots(inside, CAVE_SLOTS);
+// A slow phone: lib/grafiikka-2 steps its own glow, clouds and sky down, judging every second. The
+// game then lowers the sharpness, and last (below 22 a second, on the ice, the only place with
+// shadows) the shadows on the ice. Measured only while playing, never in the menu, and in each
+// place on its own: the sea, the caves and the ice cost differently, so a place that runs fast does
+// not stop the next one from being measured. A stretch in which the library changed its step is
+// not judged (its shaders were built again, and it judged the dearer picture), so the game steps
+// only once the library has settled and the phone is still slow. It never steps back up, so the
+// picture does not flicker between the two (as in Hiihto). A frame over half a second is a paused
+// tab.
+const T = { place: '', tt: 0, tn: 0, warm: false, done: {}, tier: gfx ? gfx.tier() : 0 };
 function tune(ms) {
   if (G.mode === 'menu' || G.paused || ms > 500) return;
   const place = G.mode === 'ice' ? 'ice' : G.mode === 'dive' ? 'dive' : 'sea';
@@ -1821,8 +1889,9 @@ function tune(ms) {
   const fps = 1000 * T.tn / T.tt, pr = renderer.getPixelRatio();
   T.tt = T.tn = 0;
   if (!T.warm) { T.warm = true; return; }   // the first stretch builds the shaders
+  const tier = gfx ? gfx.tier() : 0;
+  if (tier !== T.tier) { T.tier = tier; return; }   // the library stepped down meanwhile
   if (fps >= 27) T.done[place] = true;
-  else if (gfx && gfx.bloom()) gfx.bloom(false);
   else if (pr > 1.01) { renderer.setPixelRatio(Math.max(1, pr - 0.5)); resize(); }
   else {
     if (fps < 22 && place === 'ice' && renderer.shadowMap.enabled) {
@@ -1850,11 +1919,14 @@ renderer.setAnimationLoop(now => {
     gfxFor('dive');
     drawDiver(dt);
     camera.updateMatrixWorld();   // the camera lives in the sea scene, so update it by hand here
+    caveLamps.update(camera);
     renderer.render(inside, camera);
   } else {
     gfxFor('sea');
     if (G.mode === 'menu') drawMenu(dt); else drawSub(dt);
     animateWorld(dt);
+    camera.updateMatrixWorld();
+    seaLamps.update(camera);
     renderer.render(world, camera);
   }
   ambience();
@@ -1864,10 +1936,11 @@ renderer.setAnimationLoop(now => {
 });
 
 // For tests and the curious: the game as it is.
-Object.assign(window, { gfx, renderer, world, inside, ice, tune, tuneState: T, G, input, sub, diver, squid, camera, SITES, DOCK, step, goal, act, currentAction, enterSite, leaveSite,
+Object.assign(window, { seaLamps, caveLamps, CAVE_SLOTS, LAMP_LAYER, drawSub, drawDiver, socketMeshes, THREE, gfx, renderer, world, inside, ice, tune, tuneState: T, G, input, sub, diver, squid, camera, SITES, DOCK, step, goal, act, currentAction, enterSite, leaveSite,
   dock, newGame, continueGame, saveGame, loadSave, isWall, floorY, drawHud, SCHOOLS, KELP,
   HOLE, CAMP, FIRE, SEATS, walker, bear, surface, boardSisu, crewAt, storm, litCount, sfx, hurt });
 Object.defineProperty(window, 'items', { get: () => items });
+Object.defineProperty(window, 'room', { get: () => room });
 Object.defineProperty(window, 'loops', { get: () => loops });
 }
 </script>
