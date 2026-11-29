@@ -285,6 +285,8 @@ def test_the_dig_stick_sits_up_and_in_so_a_thumb_can_aim_down(site, context):
         assert cx <= 0.75 * w, (w, h, cx)
         # The leave button sits above ⛏, on the screen, and the two do not overlap.
         assert leave["y"] >= 0 and leave["y"] + leave["height"] <= box["y"], (w, h, leave, box)
+        # A walk thumb starts on the left 62 % (ui.js); Lähde stays right of it, so a walk never ends the day.
+        assert leave["x"] >= 0.62 * w, (w, h, leave)
         # A thumb slid a whole stick's reach straight down from the middle of ⛏ digs down.
         page.evaluate(TOUCH, ["#dig", "pointerdown", 2, cx, cy])
         page.evaluate(TOUCH, ["#dig", "pointermove", 2, cx, cy + room])
