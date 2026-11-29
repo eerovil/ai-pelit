@@ -1,4 +1,4 @@
-"""Lentokone v2 (#547; v1 #533): a 3D flight from one airfield's runway to another's. Take-off by touch,
+"""Lentokone v3 (#591; v2 #547, v1 #533): a 3D flight from one airfield's runway to another's. Take-off by touch,
 every route flown and landed by a scripted pilot, the landing judge, the stall, the approach retry,
 saves, turning the phone, the menus' fit, a phone with no 3D, and lazy play that never lands.
 v2's passenger jet: the plane choice, the passengers boarding and leaving, and every route flown in it.
@@ -9,7 +9,7 @@ import pytest
 
 from conftest import ROOT, turn
 
-URL = "games/lentokone/v2/"
+URL = "games/lentokone/v3/"
 # A finger on the play area: [type, pointer id, x, y].
 TOUCH = """([t, id, x, y]) => document.getElementById('c').dispatchEvent(new PointerEvent(t,
   { pointerId: id, clientX: x, clientY: y, bubbles: true, pointerType: 'touch' }))"""
