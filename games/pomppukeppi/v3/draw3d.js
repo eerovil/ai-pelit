@@ -20,7 +20,7 @@ function init3d(T) {
   const sun = new THREE.DirectionalLight(0xfff2d8, 1.5);
   sun.position.set(-4, 10, 6);
   scene.add(hemi, sun);
-  // v3 (#595): the 3D games' shared nicer graphics (lib/grafiikka-1): tone mapping, a sky with
+  // v3 (#595): the 3D games' shared nicer graphics (lib/grafiikka-2, which also steps itself down on a slow phone): tone mapping, a sky with
   // clouds over the fog-coloured horizon, rim light, colours, a grass texture and glow.
   const gfx = window.AiPelitGrafiikka ? AiPelitGrafiikka.setup(THREE, renderer, scene, { zenith: '#4f95d6' }) : null;
   V3 = { renderer, gfx, scene, camera, board: null, n: 0, tiles: null, tileCol: [], flash: null, hares: [], cash: null, qbox: null,

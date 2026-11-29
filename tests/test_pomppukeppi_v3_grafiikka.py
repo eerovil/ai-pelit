@@ -1,4 +1,4 @@
-"""Pomppukeppi v3 (#595): the 3D games' nicer graphics (lib/grafiikka-1) — tone mapping, the shared
+"""Pomppukeppi v3 (#595): the 3D games' nicer graphics (lib/grafiikka-2) — tone mapping, the shared
 sky over the fog colour, glow on my hare's ring, soft round shadows — and the glow is the first thing
 a slow phone gives up, before the pixel ratio."""
 import pytest
