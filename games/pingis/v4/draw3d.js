@@ -12,22 +12,31 @@ function init3d(T) {
   const gl = document.getElementById('g');
   const renderer = new THREE.WebGLRenderer({ canvas: gl, antialias: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  // v4 (#594): soft shadows from the sun; the table, the bats and the players cast them. The ball
+  // keeps its own dark disc, which shows where it will land.
+  renderer.shadowMap.enabled = true;
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color('#1c2a44');
-  scene.fog = new THREE.Fog(0x1c2a44, 9, 22);
-  const camera = new THREE.PerspectiveCamera(60, 1, 0.05, 60);
+  // v4: the court is open to the sky over low walls; the fog is the sky's horizon colour.
+  scene.background = new THREE.Color(HAZE);
+  scene.fog = new THREE.Fog(HAZE, 12, 40);
+  const camera = new THREE.PerspectiveCamera(60, 1, 0.05, 80);
   scene.add(new THREE.HemisphereLight(0xffffff, 0x3a3020, 1.5));
   const sun = new THREE.DirectionalLight(0xfff4e0, 1.4);
   sun.position.set(1.5, 6, 2);
+  sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); sun.shadow.intensity = 0.5;
+  Object.assign(sun.shadow.camera, { left: -4, right: 4, top: 5, bottom: -5, near: 1, far: 14 });
+  sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.02;
   scene.add(sun);
   V3 = { renderer, scene, camera, w: 0, h: 0, view: -1, t: 0, frames: 0, ms: 0, tuned: false, v: new THREE.Vector3(), ray: new THREE.Raycaster(), plane: null };
   V3.down = new THREE.Vector3(0, -1, 0);
   V3.plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.12);
   hall(scene);
-  scene.add(table());
+  const tbl = table();
+  tbl.traverse(o => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
+  scene.add(tbl);
   V3.bats = [batRig('#d8282f'), batRig('#2c5fd0')];
   V3.figs = [null, null];
-  for (const b of V3.bats) scene.add(b.g);
+  for (const b of V3.bats) { b.g.traverse(o => { if (o.isMesh) o.castShadow = true; }); scene.add(b.g); }
   const ballMat = new THREE.MeshLambertMaterial({ color: new THREE.Color('#ffa63d'), emissive: new THREE.Color('#5a3000') });
   V3.ball = new THREE.Mesh(new THREE.SphereGeometry(0.03, 16, 12), ballMat);
   V3.trail = [0, 1, 2, 3, 4].map(k => {
@@ -38,13 +47,20 @@ function init3d(T) {
   V3.shadow.rotation.x = -Math.PI / 2;
   scene.add(V3.ball, V3.shadow);
   V3.past = [];
+  // v4 (#594): the 3D games' nicer graphics (lib/grafiikka-1, #583): tone mapping, the sky with
+  // clouds, rim light, colours, the texture on the floor and the table, the lamps' glow, softer
+  // shadows. A slow phone turns the glow off first (tune()).
+  V3.gfx = window.AiPelitGrafiikka ? AiPelitGrafiikka.setup(THREE, renderer, scene, { zenith: '#3f78c8' }) : null;
 }
+const HAZE = '#b4c8de', WALL_H = 2.2;
 const lambert = hex => new THREE.MeshLambertMaterial({ color: new THREE.Color(hex) });
 
-// A floor of boards, dark walls with a light stripe, a few lamps.
+// A floor of boards, dark walls with a light stripe, a few lamps. v4 (#594): the walls are low,
+// so the sky shows over them, and the lamps on their posts glow.
 function hall(scene) {
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(30, 30), lambert('#a5683a'));
   floor.rotation.x = -Math.PI / 2; floor.position.y = FLOOR;
+  floor.receiveShadow = true;
   scene.add(floor);
   const lines = lambert('#8e5630');
   for (let k = -14; k <= 14; k += 0.6) {
@@ -53,16 +69,24 @@ function hall(scene) {
   }
   const wall = lambert('#2a3c63'), stripe = lambert('#e8c34a');
   for (const [x, z, ry] of [[0, -8, 0], [0, 8, Math.PI], [-6, 0, Math.PI / 2], [6, 0, -Math.PI / 2]]) {
-    const w = new THREE.Mesh(new THREE.PlaneGeometry(16, 6), wall);
-    w.position.set(x, FLOOR + 3, z); w.rotation.y = ry; scene.add(w);
+    const w = new THREE.Mesh(new THREE.PlaneGeometry(16, WALL_H), wall);
+    w.position.set(x, FLOOR + WALL_H / 2, z); w.rotation.y = ry; scene.add(w);
     const s = new THREE.Mesh(new THREE.PlaneGeometry(16, 0.18), stripe);
     s.position.set(x * 0.999, FLOOR + 1.2, z * 0.999); s.rotation.y = ry; scene.add(s);
+  }
+  // Lamps on posts behind each end, over the wall, brighter than white, so they glow.
+  const post = lambert('#30343c'), lamp = new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 2.8, 2.4) });
+  for (const x of [-2.6, 2.6]) for (const z of [-7.7, 7.7]) {
+    const p = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 3.6, 6), post);
+    p.position.set(x, FLOOR + 1.8, z); scene.add(p);
+    const l = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.16, 0.2), lamp);
+    l.position.set(x, FLOOR + 3.6, z * 0.98); scene.add(l);
   }
   // Low barriers round the court.
   const bar = lambert('#c8283a');
   for (const [x, z, w, d] of [[0, -4.2, 6, 0.04], [0, 4.2, 6, 0.04], [-3, 0, 0.04, 8.4], [3, 0, 0.04, 8.4]]) {
     const b = new THREE.Mesh(new THREE.BoxGeometry(w, 0.5, d), bar);
-    b.position.set(x, FLOOR + 0.25, z); scene.add(b);
+    b.position.set(x, FLOOR + 0.25, z); b.receiveShadow = true; scene.add(b);
   }
 }
 // The table: a blue top with white lines, the net on its posts, four legs.
@@ -126,6 +150,7 @@ function dressFig(side, o) {
     head.position.y = 1.6;
     g.add(body, legs, head);
   }
+  g.traverse(m => { if (m.isMesh) m.castShadow = true; });
   const f = { g, J, id, side };
   V3.figs[side] = f;
   V3.scene.add(g);
@@ -213,12 +238,22 @@ function unproject3d(px, py) {
   return hit ? { x: hit.x, z: hit.z } : null;
 }
 // A slow phone: fewer pixels, at most twice in the first seconds of play (Hiihto v7's tune()).
+// v4 (#594), as Hiihto v15: measured over 2.5 s stretches; the first stretch is skipped (it builds the shaders); a phone at 27 a
+// second or more keeps everything (27 is below a screen held at 30 for battery saving); else the
+// glow goes first, as it costs most of the nicer graphics, then the pixel ratio steps down, and at
+// ratio 1 a phone still under 22 loses the shadows too. Never back up, so nothing flickers.
 function tune(ms) {
   if (!V3 || V3.tuned || ms > 500) return;
   V3.frames++; V3.ms += ms;
-  if (V3.frames < 90) return;
-  const fps = 1000 / (V3.ms / V3.frames), pr = V3.renderer.getPixelRatio();
+  if (V3.ms < 2500) return;   // v4: windows of 2.5 s of play, not 90 frames (a slow phone is told sooner)
+  const fps = 1000 / (V3.ms / V3.frames), R = V3.renderer, pr = R.getPixelRatio();
   V3.frames = 0; V3.ms = 0;
-  if (fps < 40 && pr > 1) { V3.renderer.setPixelRatio(Math.max(1, pr - 0.5)); V3.w = 0; }
-  else V3.tuned = true;
+  if (V3.warm !== true) { V3.warm = true; return; }
+  if (fps >= 27) V3.tuned = true;
+  else if (V3.gfx && V3.gfx.bloom()) V3.gfx.bloom(false);
+  else if (pr > 1.01) { R.setPixelRatio(Math.max(1, pr - 0.5)); V3.w = 0; }
+  else {
+    if (fps < 22 && R.shadowMap.enabled) { R.shadowMap.enabled = false; V3.scene.traverse(o => { if (o.material) o.material.needsUpdate = true; }); }
+    V3.tuned = true;
+  }
 }

@@ -23,6 +23,13 @@
       "note": "Pelaajat pukeutuvat 3D-pelien yhteiseen asuun, jonka voi vaihtaa valikon 👕 Asu -napista; kaverihuoneessa kumpikin näkee toisen oman asun.",
       "request": "Pingis v3 (pingis): yhteinen 3D-asu\n\nYhteinen 3D-asu myös tähän peliin, samalla tavalla kuin Seittisankari v6:ssa ja Pulkkamäki v7:ssä (#568).\n\n- Pelaajan pelaaja pukeutuu samaan asuun, joka on valittu muissa 3D-peleissä (yksi valinta kaikille 3D-peleille, `ai-pelit:_asut:3d`).\n- Pelissä on 👕 Asu -nappi, josta asun voi vaihtaa; vaihto näkyy myös muissa 3D-peleissä.\n- Kaverihuoneessa muut näkevät kunkin pelaajan oman asun.\n- Käytä jaettua kirjastoa `public/lib/asut3d-1/` (ohje: docs/agents/3d-games.md, \"Outfits in a 3D game\").",
       "issue": "eerovil/ai-pelit#573"
+    },
+    {
+      "n": 4,
+      "date": "2026-11-29",
+      "note": "Hienompi 3D-grafiikka: sävytys, taivas pilvineen, reunavalo, varjot ja hehkuvat hallin valot.",
+      "request": "Pingis v4 (pingis): hienompi 3D-grafiikka\n\nOtetaan peliin Pingis 3D-pelien yhteinen hienompi grafiikka (`public/lib/grafiikka-1/`, #583): sävytys, liukuväritaivas pilvineen, reunavalo, värit, maanpinnan tekstuuri, hehku ja pehmeät varjot. Ei vinjettiä. Suorituskyky ei saa juuri kärsiä: hitaalla puhelimella hehku sammuu ensin.\n\nMallina Yöajo v20 ja Hiihto v15 (#584); ohje: `docs/agents/3d-games.md`, kohta \"Nicer graphics (lib/grafiikka-1)\". Jos peli piirtää oman taivaansa tai aurinkonsa, sovita se kirjaston taivaaseen kuten Hiihto teki.",
+      "issue": "eerovil/ai-pelit#594"
     }
   ]
 }
