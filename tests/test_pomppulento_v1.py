@@ -213,6 +213,32 @@ def test_a_balloon_lifts_then_pops_and_a_rocket_speeds_it_forward(site, context)
     assert page.evaluate("B.vx") > 35
 
 
+def test_a_held_helper_is_never_wasted(site, context):
+    """Found by the helper checks on #603: a second balloon is not used up while one is held,
+    a balloon caught just above the ground still lifts, and a spring never slows a fast ball."""
+    page = open_game(site, context)
+    flying(page, x=60, y=5, vx=10, vy=0)
+    put(page, "pallo", 60.2, 5)
+    put(page, "raketti", 60.4, 5)
+    page.evaluate("step(1 / 60)")
+    assert page.evaluate("holding && holding.kind") == "pallo"
+    assert page.evaluate("thingsNear(60.4).some(t => t.kind === 'raketti' && !used[t.id])")
+    # Caught while falling fast just above the ground: it touches down, then still rises.
+    page.evaluate("holding = null; B.x = 120; B.y = 1.9; B.vx = 8; B.vy = -10")
+    put(page, "pallo", 120.1, 1.9)
+    page.evaluate("step(1 / 60)")
+    assert page.evaluate("holding && holding.kind") == "pallo"
+    page.evaluate("step(1)")
+    assert page.evaluate("B.rolling") is False
+    assert page.evaluate("B.y") > 2
+    # Already above the top speed: a spring board keeps the speed.
+    page.evaluate("holding = null; B.x = 300; B.y = 0.6; B.vx = 80; B.vy = -3")
+    put(page, "jousi", 300.1, 0, 3)
+    page.evaluate("step(1 / 30)")
+    assert page.evaluate("phase") == "fly" and page.evaluate("B.vy") > 5
+    assert page.evaluate("B.vx") >= 78
+
+
 def test_mud_and_a_hay_bale_slow_it_but_never_end_the_launch_at_once(site, context):
     page = open_game(site, context)
     flying(page, x=60, y=1, vx=20, vy=-6)
