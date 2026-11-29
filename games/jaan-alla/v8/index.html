@@ -1291,7 +1291,7 @@ const ice = new THREE.Scene();
 const iceSky = new THREE.Color(0xa9c2d6), iceStorm = new THREE.Color(0x6f8191);
 // v8: the colour overhead on the ice (clear, then greying with the storm) and under it (lighter
 // than the deep blue fog, where the daylight comes through the ice).
-const ICE_ZENITH = new THREE.Color(0x4f86c2), iceZenith = new THREE.Color(), SEA_ZENITH = new THREE.Color(0x2a8fbf);
+const ICE_ZENITH = new THREE.Color(0x4f86c2), iceZenith = new THREE.Color(), SEA_ZENITH = new THREE.Color(0x2a8fbf), seaZenith = new THREE.Color();
 ice.background = iceSky.clone();
 ice.fog = new THREE.FogExp2(0xa9c2d6, 0.01);
 ice.add(new THREE.HemisphereLight(0xe6f2ff, 0x8aa0b0, 2.2));
@@ -1301,7 +1301,7 @@ ice.add(new THREE.HemisphereLight(0xe6f2ff, 0x8aa0b0, 2.2));
   // v8 (#588): soft shadows on the ice only, from a small box that follows the walker (drawIce).
   // The sea and the caves have no shadow-casting light, so they cost nothing extra.
   renderer.shadowMap.enabled = true;
-  sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); sun.shadow.intensity = 0.55; sun.shadow.radius = 2;
+  sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); sun.shadow.intensity = 0.55;   // the library softens the edge (radius 3)
   Object.assign(sun.shadow.camera, { left: -24, right: 24, top: 24, bottom: -24, near: 1, far: 140 });
   sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.04;
   ice.add(sun.target);
@@ -1613,6 +1613,9 @@ function animateWorld(dt) {
   snowGeo.attributes.position.needsUpdate = true;
   fogC.copy(shallow).lerp(deep, clamp(-camera.position.y / 110, 0, 1));
   world.fog.color.copy(fogC); world.background.copy(fogC);
+  // v8: the daylight through the ice fades with depth, as the fog does: deep in the canyon the
+  // sky overhead is only a little lighter than the dark water round it.
+  if (gfx && gfxMode === 'sea') gfx.set({ zenith: seaZenith.copy(SEA_ZENITH).lerp(fogC, clamp(-camera.position.y / 90, 0, 1) * 0.92) });
 }
 function drawSub(dt) {
   const g = sub.group;
@@ -1799,26 +1802,33 @@ let gfxMode = '';
 function gfxFor(mode) {
   if (!gfx || mode === gfxMode) return;
   gfxMode = mode;
-  if (mode === 'sea') gfx.set({ zenith: SEA_ZENITH, clouds: 0 });
+  if (mode === 'sea') gfx.set({ clouds: 0 });   // its overhead colour follows the depth (animateWorld)
   else if (mode === 'dive') gfx.set({ zenith: null, clouds: 0 });
 }
-// A slow phone first loses the glow, then sharpness, then (below 22 a second) the shadows on the ice.
-// Measured only while playing, never in the menu; it never steps back up, so the picture does not
-// flicker between the two (as in Hiihto).
-const T = { tt: 0, tn: 0, warm: false, done: false };
+// A slow phone first loses the glow, then sharpness, then (below 22 a second, on the ice, the only
+// place with shadows) the shadows on the ice. Measured only while playing, never in the menu, and
+// in each place on its own: the sea, the caves and the ice cost differently, so a place that runs
+// fast does not stop the next one from being measured. It never steps back up, so the picture
+// does not flicker between the two (as in Hiihto). A frame over half a second is a paused tab.
+const T = { place: '', tt: 0, tn: 0, warm: false, done: {} };
 function tune(ms) {
-  if (T.done || G.mode === 'menu' || G.paused || ms > 500) return;
+  if (G.mode === 'menu' || G.paused || ms > 500) return;
+  const place = G.mode === 'ice' ? 'ice' : G.mode === 'dive' ? 'dive' : 'sea';
+  if (place !== T.place) { T.place = place; T.tt = T.tn = 0; T.warm = false; }   // a new place builds its shaders first
+  if (T.done[place]) return;
   T.tt += ms; T.tn++;
   if (T.tt < 2500) return;
   const fps = 1000 * T.tn / T.tt, pr = renderer.getPixelRatio();
   T.tt = T.tn = 0;
   if (!T.warm) { T.warm = true; return; }   // the first stretch builds the shaders
-  if (fps >= 27) T.done = true;
+  if (fps >= 27) T.done[place] = true;
   else if (gfx && gfx.bloom()) gfx.bloom(false);
   else if (pr > 1.01) { renderer.setPixelRatio(Math.max(1, pr - 0.5)); resize(); }
   else {
-    if (fps < 22) { renderer.shadowMap.enabled = false; ice.traverse(o => { if (o.material) o.material.needsUpdate = true; }); }
-    T.done = true;
+    if (fps < 22 && place === 'ice' && renderer.shadowMap.enabled) {
+      renderer.shadowMap.enabled = false; ice.traverse(o => { if (o.material) o.material.needsUpdate = true; });
+    }
+    T.done[place] = true;
   }
 }
 
