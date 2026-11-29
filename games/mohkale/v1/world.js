@@ -169,9 +169,13 @@ function layPad() {
       while (y < NY && !solid(vx, y)) y++;
       if (y >= NY) continue;
       const xa = Math.floor((x + 0.5 - LANDER_W / 2) * RES), xb = Math.ceil((x + 0.5 + LANDER_W / 2) * RES);
+      // The pad sits on the highest rock under it, never sunk in a pit: rock beside a sunk pad
+      // would be a wall the miner cannot walk over. Stone fills any gap below it.
+      for (let xx = xa; xx < xb; xx++) { let top = 0; while (top < y && !solid(xx, top)) top++; y = Math.min(y, top); }
       for (let xx = xa; xx < xb; xx++) {
         for (let yy = Math.max(0, y - 4 * RES); yy < y; yy++) grid[yy * NX + xx] = 0;
         for (let yy = y; yy < Math.min(NY, y + RES); yy++) grid[yy * NX + xx] = PAD;
+        for (let yy = y + RES; yy < NY && !solid(xx, yy); yy++) grid[yy * NX + xx] = 1;
       }
       return { x: x + 0.5, y: y / RES };
     }

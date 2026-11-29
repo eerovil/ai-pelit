@@ -172,6 +172,8 @@ def test_a_new_game_lands_on_top_of_the_rock_on_day_one(site, context):
     # The lander's pad is not the player's work: day 1 starts with all of the rock.
     assert st["share"] == 1
     assert st["under"] and not st["above"] and st["home"]
+    # Lähde shows from the dive's first frame on.
+    page.wait_for_function("!document.getElementById('leave').hidden")
     assert page.locator("#hud").is_visible() and page.locator("#leave").is_visible()
     assert page.text_content("#day") == "Päivä 1/30"
     assert page.errors == []
