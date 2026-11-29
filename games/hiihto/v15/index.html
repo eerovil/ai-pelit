@@ -25,6 +25,8 @@
 <!-- v12 (#355): aanet-5, where the sounds Eero found too loud are softer or swapped for softer ones -->
 <script src="../../../lib/aanet-5/aanet.js"></script>
 <script src="../../../lib/sulava-1/sulava.js"></script>
+<!-- v15 (#583): the 3D games' nicer graphics (tone mapping, sky with clouds, rim light, colours, snow surface, glow, soft shadows) -->
+<script src="../../../lib/grafiikka-1/grafiikka.js"></script>
 <script>
 const c = document.getElementById('c'), x = c.getContext('2d');
 let W, H, DPR, SAFE_T = 0, SAFE_B = 0, SAFE_L = 0, SAFE_R = 0, LAND = false;
@@ -905,6 +907,14 @@ function init3d() {
   const sky = skyDome(), hills = farHills();
   scene.add(sky, hills);
   V3 = { renderer, scene, camera, hemi, sun, sky, hills, shared, world: null, course: null, rigs: new Map(), pool: [], w: 0, h: 0, v: new THREE.Vector3() };
+  // v15 (#583): the shared nicer graphics. Its sky, with clouds, takes over from the dome's colours
+  // (the dome stays for its sun disc); the haze at the horizon is the fog's colour (paintSky).
+  if (window.AiPelitGrafiikka) {
+    // The sky's glow round the dome's sun disc, not toward the light (which is behind the camera).
+    V3.gfx = AiPelitGrafiikka.setup(THREE, renderer, scene, { zenith: '#5e9ad8', sun: sky.userData.sun.position });
+    scene.background = new THREE.Color(scene.fog.color);
+    sky.material.visible = false;
+  }
 }
 
 // Colours given as vertex colours are linear in three.js: THREE.Color converts the sRGB hex.
@@ -943,6 +953,8 @@ function paintSky(grey) {
   for (let i = 0; i < p.count; i++) { t.copy(low).lerp(top, clamp(p.getY(i) / 350, 0, 1)); c.setXYZ(i, t.r, t.g, t.b); }
   c.needsUpdate = true;
   V3.sky.userData.sun.visible = !grey;
+  // v15 (#583): the shared sky overhead, and fewer, greyer clouds on a grey day.
+  if (V3.gfx) V3.gfx.set({ zenith: top, clouds: grey ? 0.5 : 1 });
 }
 function farHills() {
   const r = rng(77), parts = [];
@@ -1102,6 +1114,7 @@ function build3d() {
   // The day's weather: a blue sky and a low sun, or grey and flat.
   paintSky(wx.grey);
   V3.scene.fog.color.set(wx.grey ? '#d5dce4' : '#dee7f1');
+  if (V3.scene.background) V3.scene.background.copy(V3.scene.fog.color);
   V3.scene.fog.near = wx.snowing ? 25 : 40; V3.scene.fog.far = wx.snowing ? 210 : 300;
   V3.sun.intensity = wx.grey ? 1.0 : 2.0; V3.hemi.intensity = wx.grey ? 2.2 : 1.8;
 }
@@ -1406,7 +1419,8 @@ function render3d() {
 // draws fewer pixels, half a step at a time down to one per screen pixel, and if still below 22
 // it turns the shadows off. v9: v7 and v8 stepped down below 40, which also blurred a fast phone whose
 // screen is held at 30 a second (battery saving); 27 is below such a cap. Never back up, so the
-// picture does not flicker between the two.
+// picture does not flicker between the two. v15 (#583): the glow goes first, as it costs most of the
+// nicer graphics.
 function tune(ms) {
   if (!V3 || V3.tuned || mode !== 'race' || ms > 500) return;
   V3.tt = (V3.tt || 0) + ms; V3.tn = (V3.tn || 0) + 1;
@@ -1415,6 +1429,7 @@ function tune(ms) {
   V3.tt = V3.tn = 0;
   if (V3.warm !== true) { V3.warm = true; return; }   // the first stretch builds the shaders
   if (fps >= 27) V3.tuned = true;
+  else if (V3.gfx && V3.gfx.bloom()) V3.gfx.bloom(false);
   else if (pr > 1.01) { R.setPixelRatio(Math.max(1, pr - 0.5)); V3.w = 0; }
   else {
     if (fps < 22) { R.shadowMap.enabled = false; V3.scene.traverse(o => { if (o.material) o.material.needsUpdate = true; }); }

@@ -45,6 +45,41 @@ renderer.setAnimationLoop(() => renderer.render(scene, camera));
 - `tests/fixtures/three-demo.html` is a complete small example (a lit, spinning cube), and
   `tests/test_lib_three.py` shows how to check a 3D game draws (headless Chromium has WebGL).
 
+## Nicer graphics (lib/grafiikka-1)
+
+`public/lib/grafiikka-1/grafiikka.js` (#583) makes a 3D game look nicer at little cost. Eero
+chose what it does: Neutral tone mapping, a gradient sky with a sun glow and drifting clouds, rim
+light on edges, a slightly richer colour grade, a faint texture on surfaces that face up, glow
+round bright lights, and softer shadows. He dropped the vignette (darker corners). Yöajo v20 and
+Hiihto v15 were the first games to use it; each other 3D game takes it in its own next version.
+
+```html
+<script src="../../../lib/grafiikka-1/grafiikka.js"></script>
+```
+
+```js
+// after making renderer and scene; the game keeps calling renderer.render(scene, camera)
+V3.gfx = window.AiPelitGrafiikka ? AiPelitGrafiikka.setup(THREE, renderer, scene, { zenith: '#5e9ad8' }) : null;
+```
+
+- Options: `sky`, `zenith` (the colour overhead; null makes a deep blue from the fog colour, or
+  keeps the night's hue), `clouds` (0–1), `bloom`, `ground` (0 off, else the texture's scale per
+  metre), `softShadows`, `sun` (the direction of the sky's glow; by default toward the first
+  directional light, so a game whose drawn sun is elsewhere passes it, as Hiihto does).
+  `gfx.set({ zenith, clouds, sun })` changes the sky later (Hiihto's grey day).
+- The sky is drawn only when `scene.background` is a `THREE.Color`; its horizon is the fog colour,
+  so give the scene a fog and keep the background equal to it. A game that draws its own sky dome
+  either hides it (Hiihto keeps its dome only for the sun disc) or adds `gfx.cloudDome(radius)`.
+- The light changes reach Lambert, Phong, Standard and Toon materials; Basic materials (lamps,
+  signs, the HUD) stay as they are. Something brighter than white, for example a
+  `MeshBasicMaterial` with `color: new THREE.Color(3, 3, 3)`, glows.
+- A phone without float render targets gets no glow: in an 8-bit buffer it would clip the picture
+  at white before the tone mapping.
+- The glow is the one part with a real cost (an extra pass at a quarter of the size). In `tune()`,
+  turn it off before stepping the pixel ratio down: `else if (V3.gfx && V3.gfx.bloom())
+  V3.gfx.bloom(false);`. On this host's GPU both pilots kept about 60 fps with it on.
+- `tests/fixtures/grafiikka-demo.html` and `tests/test_lib_grafiikka.py` show and check every part.
+
 ## Outfits in a 3D game
 
 Every 3D game shares one outfit choice and one set (#568, Eero's choice); the newest
