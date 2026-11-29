@@ -6,6 +6,7 @@ side with gravity, 30 days of about a minute each (the owner's picks on the issu
 the approved spec: the left-thumb stick and the held ⛏ button, air, the lander and 🚀 Lähde, the
 drone that saves a lost miner but not the cargo, loose pieces drifting off, the shop, the guns,
 the win at 15 % and the loss after day 30, saves, turning the phone, and the high-score list."""
+import math
 import shutil
 
 import pytest
@@ -107,15 +108,41 @@ def new_game(page, seed=7):
     """Starts a run on a known rock through the menu's own button."""
     page.evaluate(f"() => {{ const nr = newRun; window.newRun = s => nr(s === undefined ? {seed} : s); }}")
     page.click("#new")
+    skip(page)
     page.wait_for_function("G.phase === 'dive' && !document.getElementById('dig').hidden")
 
 
-def leave(page):
-    """Taps 🚀 Lähde. The button pulses, so Playwright never finds it still: tap it where it is."""
+def skip(page):
+    """Taps the screen during a flight, which skips it."""
+    page.wait_for_function("!!flight")
+    page.evaluate(TOUCH, ["#c", "pointerdown", 9, 180, 300])
+    page.evaluate(TOUCH, ["#c", "pointerup", 9, 180, 300])
+
+
+def leave(page, to_ship=True):
+    """Taps 🚀 Lähde. The button pulses, so Playwright never finds it still: tap it where it is.
+    Then skips the flight home and waits for the ship."""
     page.wait_for_function("!document.getElementById('leave').hidden")
     box = page.locator("#leave").bounding_box()
     x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
     page.touchscreen.tap(x, y)
+    if to_ship:
+        skip(page)
+        page.wait_for_function("mode === 'ship' && !document.getElementById('ship').hidden")
+
+
+def to_station(page, sid):
+    """Puts the miner at a station on the deck (walking there has its own test)."""
+    page.evaluate("id => { ship.x = STATIONS.find(s => s.id === id).x; ship.vx = 0; }", sid)
+    page.wait_for_function("id => !document.getElementById('card').hidden && stationAt().id === id", arg=sid)
+
+
+def go_down(page):
+    """From the ship: the hatch's Laskeudu, the flight skipped, and the dive."""
+    to_station(page, "hatch")
+    page.click("#go")
+    skip(page)
+    page.wait_for_function("mode === 'dive' && G.phase === 'dive' && !document.getElementById('dig').hidden")
 
 
 # Puts the miner on plain stone a little right of the pad: rock below and to the right, air above.
@@ -252,11 +279,12 @@ def test_a_wobbling_thumb_keeps_the_dig_going(site, context):
       const hold = () => { d.x = x; d.y = y; d.vx = d.vy = 0; d.air = 30; };
       ctl.dig = true; ctl.ax = 0.7; ctl.ay = 0.7;
       for (let i = 0; i < 10; i++) { step(STEP); hold(); }
-      const p0 = d.dig.p;
+      const b0 = d.dig.bank;
       // The thumb slips one step of aim: the strip still overlaps, so the progress is kept.
       ctl.ax = 0.55; ctl.ay = 0.83; step(STEP);
-      return { p0, p1: d.dig.p, a: Math.round(d.dig.a * 180 / Math.PI) };
+      return { p0: b0, p1: d.dig.bank, a: Math.round(d.dig.a * 180 / Math.PI) };
     }""")
+    # The work earned so far is kept, and grows on.
     assert res["a"] == 60 and res["p1"] > res["p0"] > 0
 
 
@@ -331,10 +359,9 @@ def test_flying_off_from_the_lander_sells_the_cargo(site, context):
     new_game(page)
     page.evaluate("() => { G.dive.cargo[3] = 5 * VOX; }")
     leave(page)
-    page.wait_for_function("!document.getElementById('shop').hidden")
     st = page.evaluate("[G.report.sold, G.money, G.day, Math.round(BLOCKS[3].value * 5 * priceOf(1))]")
     assert st[0] == st[1] == st[3] > 0 and st[2] == 2
-    assert "myit malmia" in page.text_content("#report")
+    assert "myit malmia" in page.text_content("#report-lines")
     assert page.text_content("#shop-title") == "Päivä 2/30"
 
 
@@ -349,27 +376,31 @@ def test_running_out_of_air_loses_the_cargo_but_not_the_run(site, context):
       return { why, sold: G.report.sold, money: G.money, phase: G.phase };
     }""")
     assert st == {"why": "out", "sold": 0, "money": 0, "phase": "shop"}
-    assert "Happi loppui" in page.text_content("#report")
+    skip(page)
+    page.wait_for_function("mode === 'ship'")
+    assert "Happi loppui" in page.text_content("#report-lines")
 
 
-def test_falling_into_space_loses_the_cargo(site, context):
+def test_drifting_into_space_loses_the_cargo(site, context):
+    """Gravity pulls toward the centre, so a miner is lost only far out: LOST_R from it, any way."""
     page = open_game(site, context)
     new_game(page)
     frozen(page)
     st = page.evaluate("""() => {
-      const d = G.dive; d.cargo[5] = 3 * VOX; d.x = 2; d.y = GH + 2; d.ground = false; let why = null;
-      for (let i = 0; i < 2400 && !why; i++) why = step(STEP);
-      dayOver(why);
-      return { why, sold: G.report.sold };
+      const d = G.dive, out = [];
+      // Just inside LOST_R the miner is still on the day; just outside, on every side, it is lost.
+      for (const a of [0, 1.6, 3.1, 4.7]) {
+        const r = LOST_R - 1; d.x = ROCK_CX + Math.cos(a) * r; d.y = ROCK_CY + Math.sin(a) * r;
+        d.vx = d.vy = 0; d.ground = false; out.push(step(STEP));
+        d.x = ROCK_CX + Math.cos(a) * (LOST_R + 1); d.y = ROCK_CY + Math.sin(a) * (LOST_R + 1); out.push(step(STEP));
+      }
+      d.cargo[5] = 3 * VOX; dayOver('space');
+      return { out, sold: G.report.sold };
     }""")
-    assert st == {"why": "space", "sold": 0}
-    assert "avaruuteen" in page.text_content("#report")
-    # Flying far off the rock's side is space too.
-    page.click("#go")
-    page.wait_for_function("G.phase === 'dive'")
-    frozen(page)
-    why = page.evaluate("""() => { const d = G.dive; d.x = GW + SIDE_OUT + 0.5; d.y = 10; d.ground = false; return step(STEP); }""")
-    assert why == "space"
+    assert st["out"] == [None, "space"] * 4 and st["sold"] == 0
+    skip(page)
+    page.wait_for_function("mode === 'ship'")
+    assert "avaruuteen" in page.text_content("#report-lines")
 
 
 def test_the_air_runs_only_outside_the_lander(site, context):
@@ -432,30 +463,71 @@ def test_the_rock_hits_earth_after_day_30(site, context):
     page.evaluate("() => { AiPelitScores.submit = s => { window.sent = s; }; }")
     for day in range(1, 31):
         assert page.evaluate("G.day") == day
-        leave(page)
+        leave(page, to_ship=day < 30)
         if day < 30:
-            page.wait_for_function("!document.getElementById('shop').hidden")
-            page.click("#go")
-            page.wait_for_function("G.phase === 'dive' && !document.getElementById('leave').hidden")
+            go_down(page)
+    skip(page)
     page.wait_for_function("!document.getElementById('end').hidden")
     res = page.evaluate("[G.result, window.sent]")
     assert not res[0]["won"] and res[0]["day"] == 30 and res[1] == res[0]["score"] == 0
     assert page.text_content("#end-title") == "Möhkäle osui Maahan"
 
 
-def test_the_shop_sells_only_what_you_can_afford(site, context):
+def test_each_upgrade_is_bought_at_its_own_station(site, context):
+    """The owner's ask: the upgrades are bought at their own stations on the mothership."""
     page = open_game(site, context)
     new_game(page)
     page.evaluate("() => { G.dive.cargo[6] = 4 * VOX; }")
     leave(page)
-    page.wait_for_function("!document.getElementById('shop').hidden")
     money = page.evaluate("G.money")
-    btn = {u: page.locator(f'.up[data-id="{u}"]') for u in ["tool", "air", "bag", "jet", "ref", "guns"]}
-    assert btn["bag"].is_enabled() and not btn["ref"].is_enabled()
-    btn["bag"].click()
+    # The miner starts beside the hatch, and every upgrade has a station of its own.
+    assert page.evaluate("[stationAt() === null, STATIONS.map(s => s.id).sort().join()]") == [
+        True, "air,bag,guns,hatch,jet,ref,tool"]
+    # Walking left with the stick reaches the stations; the card shows the one stood at.
+    seen = page.evaluate("""() => new Promise(done => { const seen = []; ctl.sx = -1;
+      const t = setInterval(() => { const s = stationAt(); if (s && !seen.includes(s.id)) seen.push(s.id);
+        if (ship.x < 1) { clearInterval(t); ctl.sx = 0; done(seen); } }, 16); })""")
+    # Every upgrade's station passes by on the way, the nearest first.
+    assert seen == page.evaluate("STATIONS.filter(s => s.id !== 'hatch').map(s => s.id).reverse()"), seen
+    to_station(page, "ref")
+    assert page.locator("#buy").is_visible() and page.locator("#buy").is_disabled()
+    assert page.locator("#go").is_hidden()
+    to_station(page, "bag")
+    assert page.locator("#buy").is_enabled() and "Lastitila" in page.text_content("#card")
+    page.click("#buy")
     st = page.evaluate("[G.money, G.up.bag, bagCap(), UP.bag.price[1]]")
     assert st[0] == money - st[3] and st[1] == 1 and st[2] == 20
-    assert "Lastitila: taso 1" in page.text_content('.up[data-id="bag"]')
+    page.wait_for_function("document.querySelector('#card b').textContent.includes('taso 1')")
+    # The buy is saved at once.
+    assert page.evaluate("JSON.parse(localStorage.getItem('ai-pelit:mohkale:peli2')).up.bag") == 1
+    # Away from every station there is no card.
+    page.evaluate("() => { ship.x = (STATIONS[0].x + STATIONS[1].x) / 2; }")
+    page.wait_for_function("document.getElementById('card').hidden")
+    assert page.errors == []
+
+
+def test_the_flights_start_the_day_once_and_a_tap_skips_them(site, context):
+    """The owner's ask: an animation takes the miner from the ship to the rock and back."""
+    page = open_game(site, context)
+    new_game(page)
+    leave(page)
+    to_station(page, "hatch")
+    page.evaluate("() => { const sd = startDay; window.starts = 0; window.startDay = () => { starts++; sd(); }; }")
+    page.click("#go")
+    page.wait_for_function("!!flight && flight.kind === 'down'")
+    # The day began, and was saved, before the flight is drawn; more taps start nothing.
+    assert page.evaluate("[starts, G.phase, JSON.parse(localStorage.getItem('ai-pelit:mohkale:peli2')).phase]") == [1, "dive", "dive"]
+    page.evaluate("beginDive()")
+    # Left alone, the flight lands by itself in about two seconds.
+    page.wait_for_function("mode === 'dive' && !flight", timeout=4000)
+    assert page.evaluate("[starts, G.day, inLander(G.dive)]") == [1, 2, True]
+    # A tap mid-flight skips the rest, and the next dive is the same one.
+    leave(page, to_ship=False)
+    page.wait_for_function("!!flight && flight.kind === 'up'")
+    skip(page)
+    page.wait_for_function("mode === 'ship' && !flight")
+    assert page.evaluate("[starts, G.day]") == [1, 3]
+    assert page.errors == []
 
 
 def test_the_guns_fire_every_night_once_bought(site, context):
@@ -490,12 +562,11 @@ def test_a_reload_in_the_shop_keeps_the_money_and_the_rock(site, context):
     new_game(page)
     page.evaluate("() => { G.dive.cargo[5] = 6 * VOX; }")
     leave(page)
-    page.wait_for_function("!document.getElementById('shop').hidden")
     before = page.evaluate("[G.day, G.money, G.mass]")
     page.reload()
     page.wait_for_function("!document.getElementById('menu').hidden")
     page.click("#resume")
-    page.wait_for_function("!document.getElementById('shop').hidden")
+    page.wait_for_function("mode === 'ship' && !document.getElementById('ship').hidden")
     assert page.evaluate("[G.day, G.money, G.mass]") == before
     # A new game over a saved one asks first.
     page.evaluate("showMenu()")
@@ -544,19 +615,19 @@ def test_a_stale_tab_never_writes_over_the_newer_run(site, context):
     assert a.evaluate(key + ".writer") == writer
     # B comes home and sells; then A resumes in the shop and takes the run over.
     leave(b)
-    b.wait_for_function("!document.getElementById('shop').hidden")
     money = b.evaluate("G.money")
     assert money > 0
     a.click("#resume")
-    a.wait_for_function("!document.getElementById('shop').hidden")
+    a.wait_for_function("mode === 'ship'")
     assert a.evaluate("G.money") == money
     # B's stale shop: a buy does nothing to the save and B goes to the menu.
-    b.evaluate("() => { G.money = 99999; showShop(); }")
-    b.locator("#ups button:not([disabled])").first.click()
+    b.evaluate("() => { G.money = 99999; shownAt = undefined; }")
+    to_station(b, "bag")
+    b.click("#buy")
     b.wait_for_function("!document.getElementById('menu').hidden")
     st = a.evaluate(key)
     assert st["money"] == money and all(v == 0 for v in st["up"].values()) and st["writer"] == a.evaluate("TAB")
-    # And its Lähde does not start a day from the stale copy either.
+    # And its hatch does not start a day from the stale copy either.
     assert b.evaluate("G") is None
     assert a.errors == [] and b.errors == []
 
@@ -573,8 +644,10 @@ def test_everything_fits_on_the_screen(site, context, size):
     assert page.evaluate("document.getElementById('hud').getBoundingClientRect().top >= 40")
     page.evaluate("() => { G.dive.cargo[6] = 20 * VOX; }")
     leave(page)
-    page.wait_for_function("!document.getElementById('shop').hidden")
-    assert page.evaluate(inside, "#go, .up")
+    assert page.evaluate(inside, "#sign, #report")
+    for sid in ("tool", "hatch"):
+        to_station(page, sid)
+        assert page.evaluate(inside, "#sign, #card, #card button")
     assert page.errors == []
 
 
@@ -603,6 +676,152 @@ def test_pausing_stops_the_air_and_going_away_pauses(site, context):
     page.click("#continue")
     page.wait_for_function("!document.getElementById('dig').hidden")
     assert page.evaluate("JSON.parse(localStorage.getItem('ai-pelit:mohkale:peli2')).phase") == "dive"
+
+
+# A round rock of plain stone, radius 16 units, in place of the real one (and no pad).
+DISK = """() => { for (let vy = 0; vy < NY; vy++) for (let vx = 0; vx < NX; vx++)
+  grid[vy * NX + vx] = Math.hypot((vx + 0.5) / RES - ROCK_CX, (vy + 0.5) / RES - ROCK_CY) < 16 ? 1 : 0;
+  G.mass = countMass(); paintRock(); }"""
+
+
+def test_gravity_pulls_to_the_centre_and_the_miner_walks_all_the_way_round(site, context):
+    """The owner's words: gravity toward the asteroid's centre ("painovoima keskellepäin")."""
+    page = open_game(site, context)
+    new_game(page)
+    frozen(page)
+    page.evaluate(DISK)
+    res = page.evaluate("""() => {
+      const d = G.dive, rad = () => Math.atan2(d.y - ROCK_CY, d.x - ROCK_CX), dist = () => Math.hypot(d.x - ROCK_CX, d.y - ROCK_CY);
+      // On the underside the miner stands, head down on the screen: it does not fall off.
+      d.x = ROCK_CX; d.y = ROCK_CY + 16.05; d.vx = d.vy = 0; d.up = Math.PI / 2; d.ground = false;
+      ctl.sx = 0; ctl.sy = 0;
+      for (let i = 0; i < 240; i++) { d.air = 30; step(STEP); }
+      const under = { ground: d.ground, dist: dist(), up: d.up };
+      // From the top, walking right goes on round the whole rock and back to the top.
+      d.x = ROCK_CX; d.y = ROCK_CY - 16.05; d.vx = d.vy = 0; d.up = -Math.PI / 2;
+      for (let i = 0; i < 60; i++) step(STEP);
+      ctl.sx = 1;
+      let turned = 0, last = rad(), lo = 99, hi = 0, why = null, t = 0;
+      for (; t < 60 && turned < 2 * Math.PI && !why; t += STEP) {
+        d.air = 30; why = step(STEP);
+        let a = rad(); turned += wrapAngle(a - last); last = a;
+        lo = Math.min(lo, dist()); hi = Math.max(hi, dist());
+      }
+      ctl.sx = 0;
+      for (let i = 0; i < 60; i++) step(STEP);
+      return { under, turned, lo, hi, why, t, up: d.up, rad: rad() };
+    }""")
+    u = res["under"]
+    assert u["ground"] and 15.5 < u["dist"] < 16.6 and abs(u["up"] - 1.5708) < 0.15, u
+    assert res["why"] is None and res["turned"] >= 6.28, res
+    # It kept to the surface all the way, and about at walking speed (2πr / WALK is about 22 s).
+    assert 15.5 < res["lo"] and res["hi"] < 17.5 and res["t"] < 40, res
+    # Its up points away from the centre again, here as everywhere.
+    assert abs(math.remainder(res["up"] - res["rad"], math.tau)) < 0.15, res
+    assert page.errors == []
+
+
+def test_the_view_does_not_spin_at_the_very_centre(site, context):
+    page = open_game(site, context)
+    new_game(page)
+    frozen(page)
+    page.evaluate(DISK)
+    res = page.evaluate("""() => {
+      // A cave at the centre: inside STILL_R the frame holds still, outside it turns.
+      for (let vy = 0; vy < NY; vy++) for (let vx = 0; vx < NX; vx++)
+        if (Math.hypot((vx + 0.5) / RES - ROCK_CX, (vy + 0.5) / RES - ROCK_CY) < 6) grid[vy * NX + vx] = 0;
+      const d = G.dive, out = [];
+      for (const off of [0.2, 4]) {
+        d.up = 0.3;
+        for (let i = 0; i < 120; i++) { d.x = ROCK_CX + off; d.y = ROCK_CY + BR * Math.sin(d.up) * 0; d.vx = d.vy = 0; d.air = 30; step(STEP); }
+        out.push(d.up);
+      }
+      return out;
+    }""")
+    assert res[0] == pytest.approx(0.3, abs=1e-9)
+    # 4 units right of the centre the up turns to point right (angle 0).
+    assert abs(res[1]) < 0.1, res
+    assert page.errors == []
+
+
+def test_each_tool_digs_at_its_own_pace_and_feel(site, context):
+    """The owner's words: the tools should feel different ("eri työkalut saisi tuntua erilaiselta").
+    The pace is the work rule (power x width on stone, within 10 %), the feel is the profile."""
+    page = open_game(site, context)
+    new_game(page)
+    frozen(page)
+    page.evaluate(FLAT)
+    res = page.evaluate("""() => {
+      const d = G.dive, x = d.x, y = d.y, rc = removeCell, cut = [];
+      // Every voxel dug is put back after the step, so the tool always faces the same stone.
+      window.removeCell = (vx, vy, why) => { const t = rc(vx, vy, why); if (why === 'dig' && t) cut.push([vx, vy, t]); return t; };
+      const out = [];
+      for (let l = 0; l < TOOLS.length; l++) {
+        G.up.tool = l; d.dig = null; G.look = Math.PI / 2; ctl.dig = true; events.length = 0;
+        let n = 0, strikes = 0, steps = 0; const T = 7;
+        for (let t = 0; t < T - 1e-9; t += STEP) {
+          d.x = x; d.y = y; d.vx = d.vy = 0; d.air = 30; d.stun = 0; step(STEP); steps++;
+          n += cut.length; for (const [vx, vy, c] of cut) grid[vy * NX + vx] = c; cut.length = 0;
+          strikes += events.filter(e => e.kind === 'strike').length;
+          const dugs = events.filter(e => e.kind === 'dug').length; events.length = 0;
+          if (dugs) out.lastDugs = dugs;
+        }
+        ctl.dig = false;
+        out.push({ id: TOOLS[l].id, rate: (n + d.dig.bank) / T, want: UP.tool.power[l] * VOX * TOOLS[l].wide, strikes });
+        d.dig = null; step(STEP);
+      }
+      window.removeCell = rc;
+      return out;
+    }""")
+    for r in res:
+        assert r["rate"] == pytest.approx(r["want"], rel=0.1), r
+    # Each better tool digs faster than the one before it.
+    assert all(a["rate"] < b["rate"] for a, b in zip(res, res[1:])), res
+    # The pick and the hammer strike on a beat (the hammer slower); the others cut steadily.
+    assert [r["strikes"] for r in res][2:] == [0, 0, 0]
+    assert 20 <= res[0]["strikes"] <= 24 and 9 <= res[1]["strikes"] <= 10, res
+    assert page.errors == []
+
+
+def test_a_reload_during_a_flight_loses_nothing_and_repeats_nothing(site, context):
+    page = open_game(site, context)
+    new_game(page)
+    # The flight down, made long, and the page reloaded in the middle of it: the day is on.
+    page.evaluate("() => { G.dive.cargo[4] = 8 * VOX; }")
+    leave(page)
+    to_station(page, "hatch")
+    page.click("#go")
+    page.wait_for_function("!!flight")
+    page.evaluate("() => { flight.T = 60; }")
+    day, money = page.evaluate("[G.day, G.money]")
+    page.reload()
+    page.wait_for_function("!document.getElementById('menu').hidden")
+    page.click("#resume")
+    page.wait_for_function("mode === 'dive' && G.phase === 'dive'")
+    assert page.evaluate("[G.day, G.money, inLander(G.dive)]") == [day, money, True]
+    # The flight up: the money was paid once, before it, and a reload does not pay it again.
+    page.evaluate("() => { G.dive.cargo[4] = 8 * VOX; }")
+    leave(page, to_ship=False)
+    page.wait_for_function("!!flight && flight.kind === 'up'")
+    page.evaluate("() => { flight.T = 60; }")
+    paid = page.evaluate("G.money")
+    assert paid > money
+    page.reload()
+    page.wait_for_function("!document.getElementById('menu').hidden")
+    page.click("#resume")
+    page.wait_for_function("mode === 'ship'")
+    assert page.evaluate("[G.day, G.money]") == [day + 1, paid]
+    # The last day: the record and the score are in before the flight home is drawn.
+    go_down(page)
+    page.evaluate("""() => { G.day = DAYS; window.sent = []; AiPelitScores.submit = (s, later) => { sent.push(s); return true; }; }""")
+    leave(page, to_ship=False)
+    page.wait_for_function("!!flight && flight.kind === 'up'")
+    st = page.evaluate("[sent, G.result.score, localStorage.getItem('ai-pelit:mohkale:peli2'), JSON.parse(localStorage.getItem('ai-pelit:mohkale:ennatys'))]")
+    assert st[0] == [st[1]] and st[2] is None and st[3] == st[1] > 0, st
+    page.reload()
+    page.wait_for_function("!document.getElementById('menu').hidden")
+    assert page.locator("#resume").is_hidden()
+    assert page.errors == []
 
 
 def test_a_planned_run_can_win_but_lazy_play_cannot(site, context):

@@ -1,6 +1,7 @@
 'use strict';
 // Möhkäle (#605): the rules in plain numbers, no drawing. A voxel rock seen from the side, gravity
-// pulling down; y grows downwards. Positions are in units (a tunnel is one unit wide); the rock is
+// pulling toward its centre (the owner's ask), so the miner walks all the way round it; y grows
+// downwards. Positions are in units (a tunnel is one unit wide); the rock is
 // made of small voxels, RES x RES to a unit. ui.js drives it, draw.js draws it.
 
 const GW = 96, GH = 84;            // the world's size in units
@@ -12,13 +13,15 @@ const ROCK_RX = 40, ROCK_RY = 30;  // its half width and half height before the 
 const DAYS = 30;                   // it hits Earth on the night after day 30
 const BREAK_AT = 0.15;             // it breaks up once only this share of its mass is left
 const STEP = 1 / 120;              // the physics step, seconds
-const GRAV = 18;                   // cells / s²
+const GRAV = 18;                   // cells / s², toward the rock's centre
 const WALK = 4.6;                  // walking speed, cells / s
 const JET = 32;                    // the jetpack's push at level 0, cells / s²
-const MW = 0.76, MH = 0.9;         // the miner's box: one unit is enough for a tunnel
+const MW = 0.76, MH = 0.9;         // the miner's size when it is drawn and digs
+const BR = 0.42;                   // the miner's body: a circle this big, its centre BR above the feet,
+                                   // so one unit is enough for a tunnel at any angle
 const LANDER_W = 2.6, LANDER_H = 2.4;
-const LOST_BELOW = GH + 14;        // falling this far below the grid is falling into space
-const SIDE_OUT = 14;               // and so is flying this far off its left or right side
+const LOST_R = 62;                 // flying this far from the centre is being lost in space
+const STILL_R = 2;                 // within this of the centre the view does not turn
 const BLAST_NIGHT = 2.6, BLAST_DAY = 2.1; // a gun crater's radius, units
 
 // Block types; 0 is empty. Harder blocks take longer, deeper ore is worth more.
@@ -179,7 +182,7 @@ function layPad() {
 function startDay() {
   const l = G.pad;
   G.phase = 'dive'; G.report = null;
-  G.dive = { x: l.x, y: l.y, vx: 0, vy: 0, ground: true, face: 1, air: airSecs(), t: 0,
+  G.dive = { x: l.x, y: l.y, up: -Math.PI / 2, vx: 0, vy: 0, ground: true, face: 1, air: airSecs(), t: 0,
     cargo: [0, 0, 0, 0, 0, 0, 0], lx: l.x, ly: l.y, dig: null, stun: 0, shellIn: shellGap() * 0.6, warned: false };
   debris = []; shells = [];
 }
@@ -269,36 +272,80 @@ function shellGap() { const n = UP.guns.shots[G.up.guns]; return n ? 70 / n : In
 
 // ---- One physics step of the dive ----
 
-function hits(px, py) {
-  const x0 = Math.floor((px - MW / 2) * RES), x1 = Math.floor((px + MW / 2) * RES - 1e-6);
-  const y0 = Math.floor((py - MH) * RES), y1 = Math.floor(py * RES - 1e-6);
-  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (solid(x, y)) return true;
+// The miner's frame: d.up is the angle of the way that is up on the screen. The step turns it
+// toward the way out from the centre, smoothly and at a limited rate, the shorter way round; near
+// the centre it is held, so crossing the middle flips nothing. The view is drawn turned by exactly
+// d.up, and both thumbs are read against it, so what the player sees and what the thumbs mean agree.
+function upVec(d) { return [Math.cos(d.up), Math.sin(d.up)]; }
+function wrapAngle(a) { a = (a + Math.PI) % (2 * Math.PI); if (a < 0) a += 2 * Math.PI; return a - Math.PI; }
+function bodyAt(fx, fy, U) { return [fx + U[0] * BR, fy + U[1] * BR]; }
+// Does a body circle centred at (cx, cy) overlap a solid voxel?
+function hitsAt(cx, cy) {
+  const x0 = Math.floor((cx - BR) * RES), x1 = Math.floor((cx + BR) * RES);
+  const y0 = Math.floor((cy - BR) * RES), y1 = Math.floor((cy + BR) * RES), r2 = BR * BR - 1e-9;
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+    if (!solid(x, y)) continue;
+    const nx = Math.max(x / RES, Math.min((x + 1) / RES, cx)) - cx, ny = Math.max(y / RES, Math.min((y + 1) / RES, cy)) - cy;
+    if (nx * nx + ny * ny < r2) return true;
+  }
   return false;
+}
+function hits(fx, fy, U) { const c = bodyAt(fx, fy, U); return hitsAt(c[0], c[1]); }
+function turnFrame(d, dt) {
+  const c = bodyAt(d.x, d.y, upVec(d)), dist = Math.hypot(c[0] - ROCK_CX, c[1] - ROCK_CY);
+  if (dist < STILL_R) return;
+  let diff = wrapAngle(Math.atan2(c[1] - ROCK_CY, c[0] - ROCK_CX) - d.up);
+  if (diff <= -Math.PI + 1e-6) diff = Math.PI; // an exact half turn goes clockwise
+  const turn = Math.max(-8 * dt, Math.min(8 * dt, diff * (1 - Math.exp(-dt / 0.2 * 3))));
+  const was = d.up;
+  d.up = wrapAngle(d.up + turn);
+  // A turn that would push the body into the rock waits for room.
+  if (hits(d.x, d.y, upVec(d))) d.up = was;
 }
 
 // Which way the miner looks, and so digs: G.look, an angle in 15 degree steps so a straight tunnel
 // stays straight. Sliding the dig thumb turns it; a still thumb keeps it, also between presses and
 // days. Walking never changes it. (ux, uy) is its unit vector.
 const AIM_STEP = Math.PI / 12;
-function digDir() {
+// G.look is in the miner's frame (0 = the screen's right, 90 degrees = toward the centre), so a
+// look the player set stays the same while walking round the rock. digDir() gives it in the world
+// too (w, wx, wy).
+function digDir(d) {
   if (Math.hypot(ctl.ax, ctl.ay) >= 0.4) G.look = Math.round(Math.atan2(ctl.ay, ctl.ax) / AIM_STEP) * AIM_STEP;
   const a = G.look, r = v => Math.abs(v) < 1e-9 ? 0 : v;
-  return { a, ux: r(Math.cos(a)), uy: r(Math.sin(a)) };
+  const w = (d ? d.up : -Math.PI / 2) + Math.PI / 2 + a;
+  return { a, ux: r(Math.cos(a)), uy: r(Math.sin(a)), w, wx: r(Math.cos(w)), wy: r(Math.sin(w)) };
 }
 function faceOf(a) { const c = Math.cos(a); return Math.abs(c) < 1e-9 ? 0 : c > 0 ? 1 : -1; }
 
+// The tools feel different (the owner's ask), but all earn digging work by one rule: toolPower()
+// x VOX x wide hardness-voxels a second, the same rule the balance planner counts with. A profile
+// changes only the shape it cuts and when the earned work turns into removed voxels:
+//   beat  0 spends it every step; otherwise a strike every beat seconds spends all of it at once
+//   cut   'strip' (one voxel thick across the dig way, reach strips deep), 'chunk' (a round bite)
+//   wide  the strip's width in tunnels (the plasma cutter cuts two)
+const TOOLS = [
+  { id: 'hakku', beat: 0.3, cut: 'strip', reach: 3, wide: 1 },
+  { id: 'moukari', beat: 0.7, cut: 'chunk', reach: 3, wide: 1, r: 0.9 },
+  { id: 'pora', beat: 0, cut: 'strip', reach: 3, wide: 1 },
+  { id: 'laser', beat: 0, cut: 'strip', reach: 20, wide: 1 },
+  { id: 'plasma', beat: 0, cut: 'strip', reach: 3, wide: 2 },
+];
+function toolOf() { return TOOLS[Math.min(TOOLS.length - 1, G.up.tool)]; }
+
 // The strip the tool cuts next: one voxel thick across the dig way, as wide as a tunnel the miner
-// fits through at that angle (one unit straight; twice that with the plasma cutter), right in front
-// of the miner. Strip k holds the voxels whose centres lie k/RES to (k+1)/RES past the miner's
-// edge. null when nothing is in reach.
-const REACH = 3; // strips past the miner's edge
-function digStrip(d, dir) {
-  const { ux, uy } = dir, px = -uy, py = ux;
-  const w = (G.up.tool >= 4 ? 2 : 1) * Math.max(1, MW * Math.abs(uy) + MH * Math.abs(ux) + 0.1);
-  // The tunnel's middle line: one unit above the feet, a wider cut grows upwards.
-  const ox = d.x, oy = d.y - 0.5, sh = -(w - 1) / 2 * py;
+// fits through at that angle, right in front of the miner. Strip k holds the voxels whose centres
+// lie k/RES to (k+1)/RES past the miner's edge; the first one with rock in it is cut. null when
+// nothing is in reach. The pad is never in it.
+const REACH = 3; // strips past the miner's edge, for most tools
+function digStrip(d, dir, tool) {
+  tool = tool || TOOLS[0];
+  const { ux, uy, wx, wy } = dir, px = -wy, py = wx, reach = tool.reach;
+  const w = tool.wide * Math.max(1, MW * Math.abs(uy) + MH * Math.abs(ux) + 0.1);
+  // The tunnel's middle line: half a unit above the feet; a wider cut grows upwards.
+  const U = upVec(d), ox = d.x + U[0] * 0.5, oy = d.y + U[1] * 0.5, sh = -(w - 1) / 2 * ux;
   const edge = MW / 2 * Math.abs(ux) + (uy > 0 ? 0.5 : MH - 0.5) * Math.abs(uy);
-  const far = edge + REACH / RES + w;
+  const far = edge + reach / RES + w;
   const xa = Math.floor((ox - far) * RES), xb = Math.ceil((ox + far) * RES);
   const ya = Math.floor((oy - far) * RES), yb = Math.ceil((oy + far) * RES);
   const strips = [];
@@ -306,84 +353,135 @@ function digStrip(d, dir) {
     const c = cell(x, y);
     if (!c || c === PAD) continue;
     const cx = (x + 0.5) / RES - ox, cy = (y + 0.5) / RES - oy;
-    const t = cx * ux + cy * uy, p = cx * px + cy * py - sh;
+    const t = cx * wx + cy * wy, p = cx * px + cy * py - sh;
     if (p < -w / 2 || p >= w / 2) continue;
     const k = Math.floor((t - edge) * RES);
-    if (k < 0 || k >= REACH) continue;
+    if (k < 0 || k >= reach) continue;
     (strips[k] = strips[k] || []).push(x, y);
   }
-  for (let k = 0; k < REACH; k++) {
+  for (let k = 0; k < reach; k++) {
     const out = strips[k];
-    if (!out) continue;
-    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-    for (let i = 0; i < out.length; i += 2) {
-      x0 = Math.min(x0, out[i]); x1 = Math.max(x1, out[i]); y0 = Math.min(y0, out[i + 1]); y1 = Math.max(y1, out[i + 1]);
-    }
-    return { cells: out, x0, y0, x1, y1, wide: w };
+    if (out) return boxed(out, w, k);
   }
   return null;
 }
+function boxed(out, w, k) {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (let i = 0; i < out.length; i += 2) {
+    x0 = Math.min(x0, out[i]); x1 = Math.max(x1, out[i]); y0 = Math.min(y0, out[i + 1]); y1 = Math.max(y1, out[i + 1]);
+  }
+  return { cells: out, x0, y0, x1, y1, wide: w, k };
+}
+// The sledgehammer's bite: the rock within r of a point a little ahead of the body, nearest first.
+function digChunk(d, dir, tool) {
+  const U = upVec(d), b = bodyAt(d.x, d.y, U);
+  const qx = b[0] + dir.wx * (BR + tool.r - 0.25), qy = b[1] + dir.wy * (BR + tool.r - 0.25), out = [];
+  for (let y = Math.floor((qy - tool.r) * RES); y <= (qy + tool.r) * RES; y++) for (let x = Math.floor((qx - tool.r) * RES); x <= (qx + tool.r) * RES; x++) {
+    const c = cell(x, y);
+    if (!c || c === PAD || Math.hypot((x + 0.5) / RES - qx, (y + 0.5) / RES - qy) > tool.r) continue;
+    out.push([Math.hypot((x + 0.5) / RES - b[0], (y + 0.5) / RES - b[1]), x, y]);
+  }
+  if (!out.length) return null;
+  out.sort((p, q) => p[0] - q[0]);
+  const flat = [];
+  for (const o of out) flat.push(o[1], o[2]);
+  return boxed(flat, 1, 0);
+}
+function digTarget(d, dir, tool) { return tool.cut === 'chunk' ? digChunk(d, dir, tool) : digStrip(d, dir, tool); }
+function costOf(cells, n) { let h = 0; for (let i = 0; i < n * 2; i += 2) h += BLOCKS[cell(cells[i], cells[i + 1])].hard; return h; }
 
-// A full strip of plain stone takes 1/RES of the time one unit took with the old blocks, so a tunnel
-// goes as fast as before; harder ore is slower, a half-empty strip quicker.
+// Earns work while there is rock in reach, and spends it as the tool's profile says. d.dig keeps
+// the work (bank) while the thumb holds ⛏, also when it wobbles to a new target; p is how far the
+// next cut is, for drawing; beat counts up to the next strike.
 function dig(d, dt) {
   if (!ctl.dig || d.stun > 0) { d.dig = null; return; }
-  const dir = digDir();
-  const st = digStrip(d, dir);
-  if (!st) { d.dig = { a: dir.a, x: null, y: null, p: 0 }; return; }
-  // A thumb that wobbles keeps the progress as long as the new strip overlaps the old one.
-  const g = d.dig, same = g && g.x !== null && st.x0 <= g.x1 && st.x1 >= g.x && st.y0 <= g.y1 && st.y1 >= g.y;
-  d.dig = { a: dir.a, x: st.x0, y: st.y0, x1: st.x1, y1: st.y1, cells: st.cells, p: same ? g.p : 0 };
-  let hard = 0;
-  for (let i = 0; i < st.cells.length; i += 2) hard += BLOCKS[cell(st.cells[i], st.cells[i + 1])].hard;
-  d.dig.p += dt * toolPower() * VOX * st.wide / hard;
-  if (d.dig.p < 1) return;
-  let ore = 0, full = false;
-  for (let i = 0; i < st.cells.length; i += 2) {
-    const t = removeCell(st.cells[i], st.cells[i + 1], 'dig');
-    if (t >= 2) {
-      if (cargoCount(d) < bagCap()) { d.cargo[t]++; ore = ore || t; } else full = true;
-    }
+  const dir = digDir(d), tool = toolOf();
+  let st = digTarget(d, dir, tool);
+  const g = d.dig || { bank: 0, beat: 0 };
+  d.dig = { a: dir.a, w: dir.w, x: null, y: null, p: 0, bank: g.bank || 0, beat: g.beat || 0, tool: tool.id };
+  if (!st) return;
+  d.dig.bank += dt * toolPower() * VOX * st.wide;
+  if (tool.beat) {
+    d.dig.beat += dt;
+    if (d.dig.beat < tool.beat) { showCut(d.dig, st, tool); return; }
+    d.dig.beat -= tool.beat;
+    events.push({ kind: 'strike', tool: tool.id, x: (st.x0 + st.x1 + 1) / 2 / RES, y: (st.y0 + st.y1 + 1) / 2 / RES });
   }
-  events.push({ kind: 'dug', x: (st.x0 + st.x1 + 1) / 2 / RES, y: (st.y0 + st.y1 + 1) / 2 / RES, ore });
+  // Spend the work: whole strips while it pays for them; a chunk voxel by voxel, nearest first.
+  let ore = 0, full = false, cut = 0;
+  for (let round = 0; st && round < 12; round++) {
+    const n = tool.cut === 'chunk' ? Math.min(st.cells.length / 2, countPaid(st.cells, d.dig.bank)) : st.cells.length / 2;
+    if (!n) break;
+    const cost = costOf(st.cells, n);
+    if (cost > d.dig.bank) break;
+    d.dig.bank -= cost;
+    for (let i = 0; i < n * 2; i += 2) {
+      const t = removeCell(st.cells[i], st.cells[i + 1], 'dig');
+      cut++;
+      if (t >= 2) {
+        if (cargoCount(d) < bagCap()) { d.cargo[t]++; ore = ore || t; } else full = true;
+      }
+    }
+    events.push({ kind: 'dug', x: (st.x0 + st.x1 + 1) / 2 / RES, y: (st.y0 + st.y1 + 1) / 2 / RES, ore, tool: tool.id });
+    // The next target, after the cut: the hammer's bite is one per strike.
+    st = digTarget(d, dir, tool);
+    if (tool.cut === 'chunk') break;
+  }
   if (ore) events.push({ kind: 'ore', t: ore });
   if (full) events.push({ kind: 'full' });
-  d.dig = null;
+  // What is left is less than the next cut costs; with no rock in reach nothing is kept.
+  if (st) showCut(d.dig, st, tool);
+  else d.dig.bank = 0;
+}
+function countPaid(cells, bank) {
+  let h = 0, n = 0;
+  for (let i = 0; i < cells.length; i += 2) { h += BLOCKS[cell(cells[i], cells[i + 1])].hard; if (h > bank) break; n++; }
+  return n;
+}
+function showCut(g, st, tool) {
+  g.x = st.x0; g.y = st.y0; g.x1 = st.x1; g.y1 = st.y1; g.cells = st.cells;
+  const cost = tool.cut === 'chunk' ? BLOCKS[cell(st.cells[0], st.cells[1])].hard : costOf(st.cells, st.cells.length / 2);
+  g.p = Math.min(1, g.bank / cost);
 }
 
+// Moves the miner one step: gravity toward the centre (fading out within a unit of it), the left
+// stick's walk along the frame's right and the jetpack along its up, then the body circle against
+// the voxels. Walking into a ledge of up to one unit steps up it.
 function moveMiner(d, dt) {
+  turnFrame(d, dt);
   const stunned = d.stun > 0;
   const sx = stunned ? 0 : ctl.sx, sy = stunned ? 0 : ctl.sy;
-  const target = sx * WALK;
-  const acc = d.ground ? 34 : 14;
-  // The body faces the way the miner looks, not the way it walks (straight up or down keeps it).
+  const U = upVec(d), R = [-U[1], U[0]];
   if (faceOf(G.look)) d.face = faceOf(G.look);
-  d.vx += Math.max(-acc * dt, Math.min(acc * dt, target - d.vx));
+  const c = bodyAt(d.x, d.y, U), gx = ROCK_CX - c[0], gy = ROCK_CY - c[1], gd = Math.hypot(gx, gy);
+  if (gd > 1e-6) { const k = GRAV * Math.min(1, gd) / gd * dt; d.vx += gx * k; d.vy += gy * k; }
+  let vr = d.vx * R[0] + d.vy * R[1], vu = d.vx * U[0] + d.vy * U[1];
+  const acc = d.ground ? 34 : 14;
+  vr += Math.max(-acc * dt, Math.min(acc * dt, sx * WALK - vr));
   d.jet = sy < -0.3;
-  let ay = GRAV;
-  if (d.jet) ay -= JET * jetMult() * Math.min(1, (-sy - 0.3) / 0.5 + 0.4);
-  d.vy = Math.max(-7.5 * jetMult(), Math.min(15, d.vy + ay * dt));
-  // Across: stop at a wall, or step up a ledge of up to one unit when walking.
-  let nx = d.x + d.vx * dt;
-  if (hits(nx, d.y)) {
-    let up = 0;
-    if (d.ground) for (let k = 1; k <= RES && !up; k++) if (!hits(nx, d.y - k / RES) && !hits(d.x, d.y - k / RES)) up = k / RES;
-    if (up) { d.y -= up; d.x = nx; d.climb = (d.climb || 0) + up; }
-    else {
-      nx = d.vx > 0 ? Math.floor((nx + MW / 2) * RES) / RES - MW / 2 - 1e-4 : (Math.floor((nx - MW / 2) * RES) + 1) / RES + MW / 2 + 1e-4;
-      if (!hits(nx, d.y)) d.x = nx;
-      d.vx = 0;
+  if (d.jet) vu += JET * jetMult() * Math.min(1, (-sy - 0.3) / 0.5 + 0.4) * dt;
+  vu = Math.max(-15, Math.min(7.5 * jetMult(), vu));
+  d.vx = R[0] * vr + U[0] * vu; d.vy = R[1] * vr + U[1] * vu;
+  const nx = d.x + d.vx * dt, ny = d.y + d.vy * dt;
+  if (!hits(nx, ny, U)) { d.x = nx; d.y = ny; }
+  else {
+    let moved = false;
+    // A ledge: lift the step up along the frame, a voxel at a time, up to one unit.
+    if (d.ground && Math.abs(vr) > 0.3) for (let k = 1; k <= RES && !moved; k++) {
+      const lx = nx + U[0] * k / RES, ly = ny + U[1] * k / RES;
+      if (!hits(lx, ly, U) && !hits(d.x + U[0] * k / RES, d.y + U[1] * k / RES, U)) { d.x = lx; d.y = ly; d.climb = (d.climb || 0) + k / RES; moved = true; }
     }
-  } else d.x = nx;
-  // Up and down.
-  let ny = d.y + d.vy * dt;
-  d.ground = false;
-  if (hits(d.x, ny)) {
-    if (d.vy > 0) { ny = Math.floor(ny * RES) / RES; if (!hits(d.x, ny)) d.y = ny; d.ground = true; }
-    else { ny = (Math.floor((ny - MH) * RES) + 1) / RES + MH + 1e-4; if (!hits(d.x, ny)) d.y = ny; }
-    d.vy = 0;
-  } else d.y = ny;
-  if (d.y < -24) { d.y = -24; d.vy = Math.max(0, d.vy); }
+    if (!moved) {
+      // Slide: keep the part of the move that fits, along the frame's right or its up.
+      const ax = d.x + R[0] * vr * dt, ay = d.y + R[1] * vr * dt, bx = d.x + U[0] * vu * dt, by = d.y + U[1] * vu * dt;
+      if (Math.abs(vr) > 1e-6 && !hits(ax, ay, U)) { d.x = ax; d.y = ay; vu = 0; }
+      else if (Math.abs(vu) > 1e-6 && !hits(bx, by, U)) { d.x = bx; d.y = by; vr = 0; }
+      else { vr = 0; vu = 0; }
+      d.vx = R[0] * vr + U[0] * vu; d.vy = R[1] * vr + U[1] * vu;
+    }
+  }
+  // Standing: rock right under the feet, toward the centre.
+  d.ground = hits(d.x - U[0] * 0.06, d.y - U[1] * 0.06, U);
   if (d.climb) d.climb = Math.max(0, Math.min(1, d.climb) - dt * 8);
 }
 
@@ -401,11 +499,11 @@ function shellStep(d, dt) {
       s.done = true;
       blast(s.x, s.y, BLAST_DAY, 'gun');
       events.push({ kind: 'boom', x: s.x, y: s.y });
-      const dist = Math.hypot(d.x - s.x, d.y - MH / 2 - s.y);
+      const b = bodyAt(d.x, d.y, upVec(d)), dist = Math.hypot(b[0] - s.x, b[1] - s.y);
       if (dist < BLAST_DAY + 1.5) {
         // Too close: knocked back and dazed for a moment, never hurt.
-        const a = Math.atan2(d.y - MH / 2 - s.y, d.x - s.x);
-        d.vx += Math.cos(a) * 7; d.vy += Math.sin(a) * 7 - 3; d.stun = 0.8;
+        const a = Math.atan2(b[1] - s.y, b[0] - s.x), U = upVec(d);
+        d.vx += Math.cos(a) * 7 + U[0] * 3; d.vy += Math.sin(a) * 7 + U[1] * 3; d.stun = 0.8;
         events.push({ kind: 'dazed' });
       }
     }
@@ -425,14 +523,15 @@ function step(dt) {
   dig(d, dt);
   if (UP.guns.shots[G.up.guns]) shellStep(d, dt);
   if (G.mass !== before) detach();
-  for (const p of debris) { p.age += dt; p.vy += 1.2 * dt; p.ox += p.vx * dt; p.oy += p.vy * dt; p.rot += p.vr * dt; }
+  // Loose pieces drift straight out from the centre: there is no down out there.
+  for (const p of debris) { p.age += dt; p.ox += p.vx * dt; p.oy += p.vy * dt; p.rot += p.vr * dt; }
   debris = debris.filter(p => p.age < 5);
   // Air runs only outside the lander.
   if (!inLander(d)) d.air = Math.max(0, d.air - dt);
   if (shareLeft() <= BREAK_AT) return 'broken';
   if (d.air <= 0) return 'out';
-  // Below the rock, or far off either side of it, is space: the drone has to come.
-  if (d.y > LOST_BELOW || d.x < -SIDE_OUT || d.x > GW + SIDE_OUT) return 'space';
+  // Too far out from the rock is space: the drone has to come.
+  if (Math.hypot(d.x - ROCK_CX, d.y - ROCK_CY) > LOST_R) return 'space';
   return null;
 }
 
@@ -509,5 +608,6 @@ function restore(o) {
   G.mass = countMass();
   debris = []; sparks = []; shells = [];
   if (G.phase === 'dive' && !G.dive) startDay();
+  if (G.dive && typeof G.dive.up !== 'number') G.dive.up = -Math.PI / 2;
   return true;
 }

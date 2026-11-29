@@ -14,7 +14,7 @@ const miniCx = miniCv.getContext('2d');
 const cv = document.getElementById('c'), cx = cv.getContext('2d');
 const bgCv = document.getElementById('bg'), bgCx = bgCv.getContext('2d');
 let VW = 360, VH = 640, DPR = 1, S = 18;   // the view in CSS px, and px per cell
-const cam = { x: ROCK_CX, y: 20 };
+const cam = { x: ROCK_CX, y: 20, shake: 0 };
 
 function hash(x, y) { let h = (x * 374761393 + y * 668265263) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
 
@@ -94,7 +94,9 @@ function syOf(y) { return (y - cam.y) * S + VH / 2; }
 function moveCamera(dt, snap) {
   const d = G && G.dive;
   if (!d) return;
-  const tx = d.x, ty = d.y - 1;
+  // The camera looks a unit above the feet, along the miner's frame.
+  const U = upVec(d), tx = d.x + U[0], ty = d.y + U[1];
+  cam.shake = Math.max(0, cam.shake - dt);
   if (snap) { cam.x = tx; cam.y = ty; return; }
   const k = 1 - Math.exp(-dt * 6);
   cam.x += (tx - cam.x) * k; cam.y += (ty - cam.y) * k;
@@ -122,10 +124,19 @@ function drawLander(d) {
 }
 
 function drawMiner(d, now) {
-  const x = sxOf(d.x), y = syOf(d.y + (d.climb || 0)), u = S;
+  const U = upVec(d), cl = d.climb || 0;
+  let x = sxOf(d.x - U[0] * cl), y = syOf(d.y - U[1] * cl);
+  // The drill shakes the miner a little while it bites.
+  if (d.dig && d.dig.x !== null && d.dig.tool === 'pora') { x += (Math.random() - 0.5) * S * 0.06; y += (Math.random() - 0.5) * S * 0.06; }
+  drawFigure(x, y, d.up + Math.PI / 2, d, now);
+}
+// The miner drawn standing at screen point (x, y), turned by rot; d says what it does.
+function drawFigure(x, y, rot, d, now) {
+  const u = S;
   cx.save();
   cx.translate(x, y);
-  cx.scale(d.face, 1);
+  cx.rotate(rot);
+  cx.scale(d.face || 1, 1);
   if (d.stun > 0) cx.rotate(Math.sin(now * 30) * 0.15);
   // Jetpack and its flame.
   cx.fillStyle = '#7d8790'; cx.fillRect(-u * 0.42, -u * 0.78, u * 0.2, u * 0.42);
@@ -148,23 +159,28 @@ function drawMiner(d, now) {
   cx.fillStyle = '#243a52';
   cx.beginPath(); cx.ellipse(u * 0.08, -u * 0.7, u * 0.14, u * 0.11, 0, 0, 7); cx.fill();
   cx.fillStyle = 'rgba(160,220,255,.7)'; cx.fillRect(u * 0.06, -u * 0.76, u * 0.06, u * 0.04);
-  // The tool, swinging while digging, pointed the dig way.
+  // The tool, pointed the dig way and moving as its kind does: the pick chops at each strike, the
+  // sledgehammer swings far back and down, the cutters hold still.
   const a = d.dig && typeof d.dig.a === 'number' ? d.dig.a : null;
   let ang = 0.5;
-  if (a !== null) ang = Math.atan2(Math.sin(a), Math.cos(a) * d.face);
-  if (d.dig && d.dig.x !== null) ang += Math.sin(now * 26) * 0.35;
+  if (a !== null) ang = Math.atan2(Math.sin(a), Math.cos(a) * (d.face || 1));
+  if (d.dig && d.dig.x !== null) {
+    const t = toolOf();
+    if (t.beat) { const k = d.dig.beat / t.beat; ang -= (t.id === 'moukari' ? 1.6 : 0.7) * (k < 0.8 ? k / 0.8 : (1 - k) / 0.2); }
+    else if (t.id === 'pora') ang += Math.sin(now * 90) * 0.04;
+  }
   cx.save();
   cx.translate(u * 0.12, -u * 0.42);
   cx.rotate(ang);
   cx.fillStyle = '#7a5230'; cx.fillRect(0, -u * 0.04, u * 0.42, u * 0.08);
-  const tl = G.up.tool;
+  const tl = Math.min(4, G.up.tool);
   cx.fillStyle = tl >= 3 ? '#ff5d8f' : tl >= 2 ? '#c9d2d8' : '#9aa3aa';
-  if (tl === 1) cx.fillRect(u * 0.34, -u * 0.12, u * 0.16, u * 0.24);
+  if (tl === 1) cx.fillRect(u * 0.32, -u * 0.17, u * 0.22, u * 0.34);
   else if (tl >= 2) cx.fillRect(u * 0.36, -u * 0.06, u * 0.2, u * 0.12);
   else { cx.beginPath(); cx.moveTo(u * 0.36, -u * 0.18); cx.lineTo(u * 0.48, 0); cx.lineTo(u * 0.36, u * 0.18); cx.lineTo(u * 0.42, 0); cx.fill(); }
-  if (tl >= 3 && d.dig && d.dig.x !== null) {
-    cx.strokeStyle = tl >= 4 ? '#c8a2ff' : '#ff8fb1'; cx.lineWidth = 2;
-    cx.beginPath(); cx.moveTo(u * 0.56, 0); cx.lineTo(u * 0.9, 0); cx.stroke();
+  if (tl === 4 && d.dig && d.dig.x !== null) {
+    cx.fillStyle = 'rgba(200,162,255,' + (0.5 + Math.random() * 0.4).toFixed(2) + ')';
+    cx.beginPath(); cx.arc(u * 0.62, 0, u * (0.1 + Math.random() * 0.08), 0, 7); cx.fill();
   }
   cx.restore();
   cx.restore();
@@ -174,7 +190,18 @@ function drawMiner(d, now) {
 function drawDig(d) {
   const g = d.dig;
   if (!g || g.x === null) return;
-  cx.fillStyle = 'rgba(255,230,180,' + (0.25 + 0.6 * g.p).toFixed(2) + ')';
+  // The laser's beam from the tool to the rock it cuts.
+  if (g.tool === 'laser') {
+    const U = upVec(d), b0x = d.x + U[0] * 0.42 + Math.cos(g.w) * 0.6, b0y = d.y + U[1] * 0.42 + Math.sin(g.w) * 0.6;
+    const ex = (g.x + g.x1 + 1) / 2 / RES, ey = (g.y + g.y1 + 1) / 2 / RES;
+    cx.strokeStyle = 'rgba(255,70,110,.85)'; cx.lineWidth = Math.max(2, S * 0.12);
+    cx.beginPath(); cx.moveTo(sxOf(b0x), syOf(b0y)); cx.lineTo(sxOf(ex), syOf(ey)); cx.stroke();
+    cx.strokeStyle = 'rgba(255,220,230,.9)'; cx.lineWidth = 1;
+    cx.beginPath(); cx.moveTo(sxOf(b0x), syOf(b0y)); cx.lineTo(sxOf(ex), syOf(ey)); cx.stroke();
+  }
+  cx.fillStyle = g.tool === 'plasma' ? 'rgba(200,150,255,' + (0.35 + 0.5 * g.p).toFixed(2) + ')'
+    : g.tool === 'laser' ? 'rgba(255,90,120,' + (0.3 + 0.6 * g.p).toFixed(2) + ')'
+    : 'rgba(255,230,180,' + (0.25 + 0.6 * g.p).toFixed(2) + ')';
   const v = S / RES;
   if (g.cells) for (let i = 0; i < g.cells.length; i += 2) cx.fillRect(sxOf(g.cells[i] / RES), syOf(g.cells[i + 1] / RES), v + 0.5, v + 0.5);
   else cx.fillRect(sxOf(g.x / RES), syOf(g.y / RES), (g.x1 - g.x + 1) * v, (g.y1 - g.y + 1) * v);
@@ -229,8 +256,14 @@ function drawStick() {
 }
 
 // An arrow at the screen's edge pointing home when the lander is out of sight.
+function viewRot(d) { return -Math.PI / 2 - d.up; }
+// A world point on the turned screen.
+function onScreen(d, x, y) {
+  const r = viewRot(d), px = sxOf(x) - VW / 2, py = syOf(y) - VH / 2;
+  return [VW / 2 + px * Math.cos(r) - py * Math.sin(r), VH / 2 + px * Math.sin(r) + py * Math.cos(r)];
+}
 function drawHomeArrow(d) {
-  const lx = sxOf(d.lx), ly = syOf(d.ly - LANDER_H / 2), m = 40;
+  const [lx, ly] = onScreen(d, d.lx, d.ly - LANDER_H / 2), m = 40;
   if (lx > m && lx < VW - m && ly > 70 && ly < VH - m) return;
   const a = Math.atan2(ly - VH / 2, lx - VW / 2);
   const r = Math.min((VW / 2 - m) / Math.abs(Math.cos(a) || 1e-6), (VH / 2 - 80) / Math.abs(Math.sin(a) || 1e-6));
@@ -248,7 +281,11 @@ function drawMini(d) {
   cx.imageSmoothingEnabled = true;
   cx.drawImage(miniCv, x, y, w, h);
   cx.imageSmoothingEnabled = false;
-  cx.fillStyle = '#fff'; cx.fillRect(x + Math.max(0, Math.min(w, d.x)) - 1, y + Math.max(0, Math.min(h, d.y)) - 2, 3, 3);
+  // The map stays north up; the miner's dot has a tick toward its up.
+  const mx = x + Math.max(0, Math.min(w, d.x)), my = y + Math.max(0, Math.min(h, d.y)), U = upVec(d);
+  cx.strokeStyle = '#fff'; cx.lineWidth = 1;
+  cx.beginPath(); cx.moveTo(mx, my); cx.lineTo(mx + U[0] * 5, my + U[1] * 5); cx.stroke();
+  cx.fillStyle = '#fff'; cx.fillRect(mx - 1.5, my - 1.5, 3, 3);
   cx.fillStyle = '#ff6a5a'; cx.fillRect(x + d.lx - 1.5, y + d.ly - 3, 3, 3);
 }
 
@@ -258,15 +295,22 @@ function render(dt, now) {
   const d = G && G.dive;
   if (!d) return;
   cx.imageSmoothingEnabled = false;
-  // The part of the rock on screen.
-  const x0 = cam.x - VW / 2 / S, y0 = cam.y - VH / 2 / S;
-  cx.drawImage(rockCv, x0 * CS, y0 * CS, VW / S * CS, VH / S * CS, 0, 0, VW, VH);
+  // The world turned so the miner's up is up on the screen (and shaken by the sledgehammer).
+  cx.save();
+  const sh = cam.shake > 0 ? cam.shake * S * 0.8 : 0;
+  cx.translate(VW / 2 + (Math.random() - 0.5) * sh, VH / 2 + (Math.random() - 0.5) * sh);
+  cx.rotate(viewRot(d));
+  cx.translate(-VW / 2, -VH / 2);
+  // The part of the rock on screen: a square round the camera, big enough for any turn.
+  const half = Math.hypot(VW, VH) / 2 / S + 1, x0 = cam.x - half, y0 = cam.y - half;
+  cx.drawImage(rockCv, x0 * CS, y0 * CS, half * 2 * CS, half * 2 * CS, sxOf(x0), syOf(y0), half * 2 * S, half * 2 * S);
   drawDig(d);
   drawShells();
   drawLander(d);
   drawDebris();
   drawMiner(d, now);
   drawSparks(dt);
+  cx.restore();
   drawHomeArrow(d);
   drawMini(d);
   drawStick();

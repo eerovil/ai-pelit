@@ -20,6 +20,19 @@
 <p id="hint" aria-live="polite"></p>
 <button id="leave" hidden>🚀 Lähde</button>
 <button id="dig" hidden aria-label="Kaiva">⛏<i id="look"></i></button>
+<div id="ship" hidden>
+  <div id="sign">
+    <b id="shop-title"></b> <span id="money"></span>
+    <div class="bar"><i id="left-bar"></i></div>
+    <small id="left"></small>
+  </div>
+  <div id="report" class="card" hidden><div id="report-lines"></div><button id="report-ok">Selvä</button></div>
+  <div id="card" class="card" hidden>
+    <span class="i"></span><span class="t"><b></b><small></small></span>
+    <button id="buy" class="primary">Osta</button>
+    <button id="go" class="primary">Laskeudu ›</button>
+  </div>
+</div>
 <div id="overlay" class="overlay">
   <section class="panel" id="menu">
     <h1>MÖHKÄLE</h1>
@@ -34,17 +47,6 @@
     <p class="tip">Kesken oleva peli jää kesken.</p>
     <button id="confirm-yes" class="primary">Aloita alusta</button>
     <button id="confirm-no">Takaisin</button>
-  </section>
-  <section class="panel" id="shop" hidden>
-    <div class="head">
-      <h2 id="shop-title"></h2>
-      <div id="report"></div>
-      <p id="left"></p>
-      <div class="bar"><i id="left-bar"></i></div>
-      <p id="money"></p>
-      <button id="go" class="primary">Lähde kaivamaan ›</button>
-    </div>
-    <div id="ups"></div>
   </section>
   <section class="panel" id="pause-panel" hidden>
     <h2>Tauko</h2>
@@ -63,6 +65,7 @@
 <script src="../../../lib/aanet-5/aanet.js"></script>
 <script src="world.js"></script>
 <script src="draw.js"></script>
+<script src="ship.js"></script>
 <script src="ui.js"></script>
 <script src="../../../scores.js" data-game="mohkale" data-order="high" data-corner="top-right"></script>
 <script src="../../../back.js"></script>

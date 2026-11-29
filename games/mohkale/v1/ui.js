@@ -70,9 +70,10 @@ function stickFrom(e) {
   return { x: e.clientX - r.left, y: e.clientY - r.top };
 }
 cv.addEventListener('pointerdown', e => {
-  if (G && G.phase !== 'dive') return;
+  // The stick walks on the rock (left part of the screen) and on the ship's deck (anywhere).
+  if (!G || flight || !(mode === 'dive' || mode === 'ship')) return;
   const p = stickFrom(e);
-  if (stick.on || p.x > VW * 0.62) return;
+  if (stick.on || (mode === 'dive' && p.x > VW * 0.62)) return;
   stick.on = true; stick.id = e.pointerId; stick.ox = p.x; stick.oy = p.y;
   ctl.sx = 0; ctl.sy = 0;
   try { cv.setPointerCapture(e.pointerId); } catch (err) { /* old browsers */ }
@@ -165,7 +166,15 @@ function handleEvents() {
       paintAround(ev.x, ev.y);
       if (ev.why === 'dig') spark((ev.x + 0.5) / RES, (ev.y + 0.5) / RES, BLOCKS[ev.t].color, 1);
     } else if (ev.kind === 'dug') {
-      sound('osuma', { vol: 0.3, rate: 0.8 + Math.random() * 0.3 }, [140, 0.06]);
+      // Each tool sounds its own: the pick clicks, the hammer thuds, the drill hums, the laser
+      // zings and the plasma cutter hisses.
+      if (ev.tool === 'hakku') sound('naksu', { vol: 0.25, rate: 1.3 + Math.random() * 0.3 }, [900, 0.03]);
+      else if (ev.tool === 'moukari') { sound('kolari', { vol: 0.3, rate: 0.7 }, [70, 0.15]); spark(ev.x, ev.y, '#b9ab9c', 10, 4); }
+      else if (ev.tool === 'pora') tone(95 + Math.random() * 20, 0.09, 0.04);
+      else if (ev.tool === 'laser') tone(1400 + Math.random() * 300, 0.05, 0.02);
+      else tone(300 + Math.random() * 600, 0.05, 0.015);
+    } else if (ev.kind === 'strike') {
+      if (ev.tool === 'moukari') cam.shake = 0.22;
     } else if (ev.kind === 'piece') {
       for (const c of ev.cells) paintAround(c.x, c.y);
       if (G.phase === 'dive') hint('Lohkare irtosi!', 'good', 1.6);
@@ -183,46 +192,79 @@ function handleEvents() {
   events.length = 0;
 }
 
-// ---- The frame loop: it runs only during a dive ----
+// ---- The frame loop: it runs during a dive, on the ship and during a flight ----
+
+let mode = 'menu', flight = null;
+function looping() { return !!G && (flight || mode === 'ship' || (mode === 'dive' && G.phase === 'dive' && !paused)); }
 
 function frame(ts) {
   frameId = 0;
   const dt = lastTs ? Math.min(0.1, (ts - lastTs) / 1000) : 0;
   lastTs = ts;
-  if (!G || G.phase !== 'dive' || paused) return;
+  if (!G) return;
+  if (flight) flightTick(dt, ts / 1000);
+  else if (mode === 'ship') shipTick(dt, ts / 1000);
+  else if (mode === 'dive' && G.phase === 'dive' && !paused && !diveTick(dt, ts)) return;
+  if (!frameId && looping()) frameId = requestAnimationFrame(frame);
+}
+// One frame of the dive; false once the day is over.
+function diveTick(dt, ts) {
   acc += dt;
   let over = null;
   while (acc >= STEP && !over) { acc -= STEP; over = step(STEP); }
   handleEvents();
   const d = G.dive;
   if (!d.warned && d.air < airSecs() * 0.3) { d.warned = true; hint('Happi vähissä – palaa laskeutujaan!', 'warn', 3); sound('halytys', { vol: 0.25 }, [880, 0.2]); }
-  if (G.day === 1 && d.t < 7 && !hintUntil) hint('Vasen peukalo: kävele ja lennä ylös · pidä ⛏ pohjassa: kaiva · liu\'uta ⛏: käänny', 'tip', 7 - d.t);
+  if (G.day === 1 && d.t < 7 && !hintUntil) hint('Vasen peukalo: kävele ja lennä · ⛏: kaiva, liu\'uta: käänny', 'tip', 7 - d.t);
   moveCamera(dt);
   render(dt, ts / 1000);
   updateHud();
   showLook();
   hintTick();
   saveIn -= dt;
-  if (saveIn <= 0) { saveIn = 2; if (!saveRun() && G) { stillMine(); return; } }
-  if (over) { dayOver(over); return; }
-  frameId = requestAnimationFrame(frame);
+  if (saveIn <= 0) { saveIn = 2; if (!saveRun() && G) { stillMine(); return false; } }
+  if (over) { dayOver(over); return false; }
+  return true;
 }
-function run() { if (!frameId) { lastTs = 0; acc = 0; frameId = requestAnimationFrame(frame); } }
+function shipTick(dt, now) {
+  stepShip(dt);
+  showCard();
+  drawShip(now);
+  hintTick();
+}
+// A flight only draws: what it leads to was started and saved before it began.
+function flightTick(dt, now) {
+  flight.t += dt;
+  drawFlight(flight, now);
+  if (flight.t >= flight.T) { const f = flight; flight = null; f.done(); }
+}
+function startFlight(kind, done) {
+  show(null);
+  $('dig').hidden = $('hud').hidden = true;
+  flight = { kind, t: 0, T: FLIGHT_SECS, done };
+  mode = 'flight';
+  run();
+}
+function run() { if (!frameId && looping()) { lastTs = 0; acc = 0; frameId = requestAnimationFrame(frame); } }
 function stop() { if (frameId) cancelAnimationFrame(frameId); frameId = 0; }
+// A tap during a flight skips it.
+cv.addEventListener('pointerdown', () => { if (flight) flight.t = flight.T; }, true);
 
 // ---- Screens ----
 
-const panels = ['menu', 'shop', 'pause-panel', 'confirm', 'end'];
+const panels = ['menu', 'pause-panel', 'confirm', 'end'];
 function show(id) {
   for (const p of panels) $(p).hidden = p !== id;
-  $('overlay').hidden = !id;
-  const diving = !id && G && G.phase === 'dive';
+  $('overlay').hidden = !id || id === 'ship';
+  $('ship').hidden = id !== 'ship';
+  document.body.classList.toggle('on-ship', id === 'ship');
+  const diving = !id && G && G.phase === 'dive' && mode === 'dive';
   for (const b of ['dig', 'hud']) $(b).hidden = !diving;
   if (!diving) { $('leave').hidden = true; hudText.home = undefined; ctl.dig = false; aim.id = null; ctl.ax = ctl.ay = 0; stick.on = false; ctl.sx = ctl.sy = 0; digBtn.classList.remove('on'); }
 }
 
 function showMenu() {
-  stop(); paused = false;
+  stop(); paused = false; flight = null; mode = 'menu';
   const saved = load(SAVE, null), best = load('ennatys', 0);
   const ok = saved && saved.v === 1 && saved.day >= 1 && !!saved.pad;
   $('resume').hidden = !ok;
@@ -231,15 +273,18 @@ function showMenu() {
   show('menu');
 }
 
+// The one place a day starts: from the ship, once. It is saved before the flight down is drawn,
+// and the flight (or a tap skipping it) only shows the dive that already began.
 function beginDive() {
-  if (!stillMine()) return;
+  if (!G || G.phase !== 'shop' || flight || !stillMine()) return;
   startDay();
   saveRun();
-  enterDive(true);
   sound('nousu', { vol: 0.25 });
+  startFlight('down', () => enterDive(true));
 }
 function enterDive(snap) {
   hudText = {};
+  mode = 'dive';
   show(null);
   layout();
   showLook();
@@ -249,6 +294,8 @@ function enterDive(snap) {
   run();
 }
 
+// The one place a day ends. Everything it changes is committed before the flight home is drawn:
+// the ship's save, or for a finished run the record, the score and the cleared save.
 function dayOver(why) {
   stop();
   if (!stillMine()) return;
@@ -256,48 +303,84 @@ function dayOver(why) {
   handleEvents();
   paintRock();
   drawBg();
-  if (G.phase === 'end') return showEnd();
-  saveRun();
+  const ended = G.phase === 'end';
+  if (ended) commitEnd(); else saveRun();
   sound(why === 'home' ? 'onnistui' : 'kolari', { vol: why === 'home' ? 0.3 : 0.25 }, [why === 'home' ? 520 : 120, 0.2]);
-  showShop();
+  startFlight('up', () => ended ? showEnd() : showShip(true));
+}
+function commitEnd() {
+  const res = G.result, best = load('ennatys', 0);
+  res.best = best; res.record = res.score > best;
+  if (res.record) store('ennatys', res.score);
+  res.first = !!(window.AiPelitScores && AiPelitScores.submit(res.score, true) === true);
+  store(SAVE, null);
 }
 
 function eur(n) { return n.toLocaleString('fi-FI') + ' €'; }
 
-function showShop() {
-  const r = G.report;
-  const lines = [];
-  if (r) {
+// The ship between days: the sign, the day's report on arrival, and the card of the station the
+// miner stands at.
+function showShip(arrive) {
+  mode = 'ship';
+  shipEnter();
+  show('ship');
+  const r = G.report, lines = [];
+  if (arrive && r) {
     if (r.why === 'home') lines.push('Päivä ' + r.day + ': myit malmia ' + eur(r.sold) + ' (hinta ' + Math.round(r.price * 100) + ' %).');
     else if (r.why === 'out') lines.push('Happi loppui! Drooni toi sinut alukseen, mutta lasti menetettiin.');
-    else lines.push('Putosit avaruuteen! Drooni toi sinut alukseen, mutta lasti menetettiin.');
+    else lines.push('Eksyit avaruuteen! Drooni toi sinut alukseen, mutta lasti menetettiin.');
     if (r.night) lines.push('Aluksen tykit murensivat yöllä ' + Math.max(1, Math.round(r.night / G.massStart * 100)) + ' % möhkäleestä.');
   }
-  $('report').innerHTML = '';
-  for (const t of lines) { const p = document.createElement('p'); p.textContent = t; $('report').appendChild(p); }
+  $('report-lines').innerHTML = '';
+  for (const t of lines) { const p = document.createElement('p'); p.textContent = t; $('report-lines').appendChild(p); }
+  $('report').hidden = !lines.length;
+  showSign();
+  shownAt = undefined;
+  showCard();
+  if (G.day === 2 && arrive) hint('Kävele asemille ostamaan · luukusta laskeudut', 'tip', 4);
+  layout();
+  run();
+}
+function showSign() {
   $('shop-title').textContent = 'Päivä ' + G.day + '/' + DAYS;
   $('left').textContent = 'Möhkäleestä jäljellä ' + Math.ceil(shareLeft() * 100) + ' % · hajoaa ' + Math.round(BREAK_AT * 100) + ' %:ssa';
   $('left-bar').style.width = Math.min(100, Math.max(0, (shareLeft() - BREAK_AT) / (1 - BREAK_AT) * 100)) + '%';
-  $('money').textContent = '💰 ' + eur(G.money) + ' · tänään hinta ' + Math.round(priceOf(G.day) * 100) + ' %';
-  const box = $('ups');
-  box.innerHTML = '';
-  for (const u of UPGRADES) {
-    const lvl = G.up[u.id], next = priceNext(u.id);
-    const b = document.createElement('button');
-    b.className = 'up'; b.dataset.id = u.id;
-    const now = u.levels ? u.levels[lvl] : 'taso ' + lvl;
-    const nextName = next === null ? 'paras' : (u.levels ? u.levels[lvl + 1] : 'taso ' + (lvl + 1));
-    b.innerHTML = '<span class="i"></span><span class="t"><b></b><small></small></span><span class="p"></span>';
-    b.querySelector('.i').textContent = u.icon;
-    b.querySelector('b').textContent = u.name + ': ' + now;
-    b.querySelector('small').textContent = next === null ? 'Täysin päivitetty' : '→ ' + nextName + ' ' + upgradeGain(u, lvl + 1);
-    b.querySelector('.p').textContent = next === null ? '✓' : eur(next);
-    b.disabled = next === null || G.money < next;
-    onTap(b, () => { if (stillMine() && buy(u.id)) { sound('valinta', { vol: 0.3 }, [700, 0.06]); saveRun(); showShop(); } });
-    box.appendChild(b);
+  $('money').textContent = '💰 ' + eur(G.money) + ' · hinta tänään ' + Math.round(priceOf(G.day) * 100) + ' %';
+}
+let shownAt, shownKey;
+function showCard() {
+  const st = stationAt(), card = $('card');
+  const key = st ? st.id + ':' + (st.id === 'hatch' ? '' : G.up[st.id] + ':' + G.money) : '';
+  if (st === shownAt && key === shownKey) return;
+  shownAt = st; shownKey = key;
+  card.hidden = !st;
+  if (!st) return;
+  $('report').hidden = true;
+  const go = st.id === 'hatch';
+  $('go').hidden = !go; $('buy').hidden = go;
+  if (go) {
+    card.querySelector('.i').textContent = '🚀';
+    card.querySelector('b').textContent = 'Laskeutuja';
+    card.querySelector('small').textContent = 'Lennä möhkäleelle kaivamaan';
+    return;
   }
-  $('go').textContent = 'Lähde kaivamaan ›';
-  show('shop');
+  const u = UP[st.id], lvl = G.up[u.id], next = priceNext(u.id);
+  const now = u.levels ? u.levels[lvl] : 'taso ' + lvl;
+  card.querySelector('.i').textContent = u.icon;
+  card.querySelector('b').textContent = u.name + ': ' + now;
+  card.querySelector('small').textContent = next === null ? 'Täysin päivitetty'
+    : '→ ' + (u.levels ? u.levels[lvl + 1] : 'taso ' + (lvl + 1)) + ' ' + upgradeGain(u, lvl + 1);
+  $('buy').textContent = next === null ? '✓' : 'Osta ' + eur(next);
+  $('buy').disabled = next === null || G.money < next;
+}
+function buyHere() {
+  const st = stationAt();
+  if (!G || mode !== 'ship' || !st || st.id === 'hatch' || !stillMine()) return;
+  if (!buy(st.id)) return;
+  sound('valinta', { vol: 0.3 }, [700, 0.06]);
+  saveRun();
+  showSign();
+  showCard();
 }
 function upgradeGain(u, l) {
   if (u.id === 'air') return '(' + u.secs[l] + ' s)';
@@ -308,24 +391,24 @@ function upgradeGain(u, l) {
   return '';
 }
 
+// The end screen only shows the result: commitEnd() already stored it.
 function showEnd() {
-  const res = G.result, best = load('ennatys', 0);
-  store(SAVE, null);
-  const record = res.score > best;
-  if (record) store('ennatys', res.score);
+  mode = 'end';
+  const res = G.result;
   $('end-title').textContent = res.won ? 'Möhkäle hajosi! 🎉' : 'Möhkäle osui Maahan';
   $('end-text').textContent = res.won
     ? 'Tuhosit sen päivänä ' + res.day + '/' + DAYS + '. Maa on pelastettu.'
     : 'Tuhosit ' + Math.floor((1 - res.share) * 100) + ' % – ei aivan tarpeeksi.';
   $('end-score').textContent = res.score + ' p';
-  $('end-best').textContent = record ? 'Uusi ennätys!' : best ? 'Ennätys: ' + best + ' p' : '';
+  $('end-best').textContent = res.record ? 'Uusi ennätys!' : res.best ? 'Ennätys: ' + res.best + ' p' : '';
   sound(res.won ? 'voitto' : 'tappio', { vol: 0.3 }, [res.won ? 660 : 200, 0.3]);
   show('end');
   // The first score on a phone asks for a nickname: only once the result has been seen.
-  if (window.AiPelitScores && AiPelitScores.submit(res.score, true) === true) setTimeout(() => { if (!$('end').hidden) AiPelitScores.prompt(); }, 1500);
+  if (res.first && window.AiPelitScores) setTimeout(() => { if (!$('end').hidden) AiPelitScores.prompt(); }, 1500);
 }
 
 function newGame() {
+  stop(); flight = null;
   newRun();
   takeOver();
   paintRock();
@@ -341,9 +424,11 @@ onTap($('resume'), () => {
   takeOver();
   paintRock();
   drawBg();
-  if (G.phase === 'dive') enterDive(false); else showShop();
+  if (G.phase === 'dive') enterDive(false); else showShip(false);
 });
 onTap($('go'), beginDive);
+onTap($('buy'), buyHere);
+onTap($('report-ok'), () => { $('report').hidden = true; });
 onTap($('again'), newGame);
 onTap($('end-menu'), showMenu);
 onTap($('pause'), () => { if (G && G.phase === 'dive' && stillMine()) { paused = true; stop(); saveRun(); show('pause-panel'); } });
@@ -351,7 +436,7 @@ onTap($('continue'), () => { if (G && stillMine()) enterDive(false); });
 onTap($('to-menu'), () => { saveRun(); showMenu(); });
 
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden && G && G.phase === 'dive' && !paused) { paused = true; stop(); if (saveRun()) show('pause-panel'); else stillMine(); }
+  if (document.hidden && G && G.phase === 'dive' && mode === 'dive' && !paused) { paused = true; stop(); if (saveRun()) show('pause-panel'); else stillMine(); }
 });
 addEventListener('pagehide', saveRun);
 
@@ -359,7 +444,8 @@ function layout() {
   resize();
   const hud = $('hud').getBoundingClientRect();
   MINI_TOP = Math.round((hud.height ? hud.bottom : 52) + 8);
-  if (G && G.dive) { moveCamera(0, true); render(0, performance.now() / 1000); }
+  if (G && G.dive && mode === 'dive') { moveCamera(0, true); render(0, performance.now() / 1000); }
+  else if (mode === 'ship') drawShip(performance.now() / 1000);
 }
 new ResizeObserver(layout).observe(cv);
 layout();

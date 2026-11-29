@@ -32,6 +32,8 @@ button.primary { background: #d9632f; border-color: #ff9a64; font-weight: 700; }
   background: rgba(8, 14, 24, .84); border: 1px solid #3c5269; font-size: 15px; font-weight: 700; pointer-events: none;
 }
 #hint:empty { display: none; }
+/* On the ship the sign holds the top: the hint sits under the deck. */
+body.on-ship #hint { top: auto; bottom: calc(28px + env(safe-area-inset-bottom)); }
 #hint.warn { color: #ffb4a8; border-color: #ff6a5a; }
 #hint.good { color: #ffe08a; border-color: #ffd65a; }
 #dig, #leave { position: fixed; right: calc(16px + env(safe-area-inset-right)); touch-action: none; }
@@ -62,32 +64,32 @@ h2 { margin: 0; font-size: 26px; }
 .tip.small { font-size: 14px; opacity: .75; }
 #best, #end-best { color: #ffd65a; font-weight: 700; }
 #end-score { font-size: 40px; font-weight: 800; color: #ffd65a; }
-.head { display: flex; flex-direction: column; gap: 6px; }
-#report p { font-size: 14px; opacity: .9; }
-#left { font-size: 14px; }
+/* The ship: a sign at the top, and a card for the station the miner stands at. */
+#ship { position: fixed; left: 0; right: 0; top: calc(46px + env(safe-area-inset-top)); display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; padding: 0 10px; }
+#sign { width: min(390px, 100%); padding: 8px 12px; border-radius: 14px; background: rgba(15, 26, 40, .88); border: 1px solid #2f4459; text-align: center; display: flex; flex-direction: column; gap: 4px; }
+#shop-title { font-size: 18px; }
+#money { font-size: 15px; font-weight: 700; color: #ffd65a; }
+#left { font-size: 13px; opacity: .9; }
+.card { pointer-events: auto; width: min(390px, 100%); padding: 10px 12px; border-radius: 14px; background: #0f1a28; border: 1px solid #ffd65a; display: flex; align-items: center; gap: 10px; text-align: left; }
+#report { flex-direction: column; align-items: stretch; border-color: #3c5269; }
+#report p { margin: 0; font-size: 14px; opacity: .9; }
+#card .i { font-size: 26px; width: 32px; text-align: center; }
+#card .t { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+#card b { font-size: 15px; line-height: 1.2; }
+#card small { font-size: 13px; opacity: .8; line-height: 1.2; }
+#card button { flex: 0 0 auto; }
 .bar { height: 10px; border-radius: 5px; background: #1b2735; border: 1px solid #4b6178; overflow: hidden; }
 .bar i { display: block; height: 100%; background: #b89a7c; }
-#money { font-size: 16px; font-weight: 700; color: #ffd65a; }
-#ups { display: flex; flex-direction: column; gap: 5px; }
-.up { display: flex; align-items: center; gap: 8px; text-align: left; padding: 4px 10px; min-height: 46px; }
-.up .i { font-size: 22px; width: 28px; text-align: center; }
-.up .t { flex: 1; display: flex; flex-direction: column; min-width: 0; }
-.up b { font-size: 14px; line-height: 1.15; }
-.up small { font-size: 12px; opacity: .75; line-height: 1.15; }
-.up .p { font-weight: 800; color: #ffd65a; font-size: 14px; white-space: nowrap; }
-/* A short upright phone: tighter shop rows so all six fit with the button. */
+/* A short upright phone: tighter panels. */
 @media (orientation: portrait) and (max-height: 700px) {
   .panel { gap: 6px; padding: 12px; }
-  .up { min-height: 42px; }
-  #report p, #left { font-size: 13px; }
 }
 @media (orientation: landscape) and (max-height: 500px) {
   h1 { font-size: 26px; }
   .panel { padding: 12px; gap: 7px; }
-  /* Sideways the shop's report and button sit left of the upgrades. */
-  #shop:not([hidden]) { width: min(760px, 100%); flex-direction: row; align-items: center; gap: 14px; }
-  #shop .head { flex: 0 0 230px; }
-  #ups { flex: 1; display: grid; grid-template-columns: 1fr 1fr; }
+  /* Sideways the sign and the card sit side by side. */
+  #ship { flex-direction: row; align-items: flex-start; justify-content: center; }
+  #sign, .card { width: min(340px, 48%); }
   #dig { width: 80px; height: 80px; font-size: 34px; bottom: calc(16px + env(safe-area-inset-bottom)); }
   #leave { bottom: calc(108px + env(safe-area-inset-bottom)); }
 }
