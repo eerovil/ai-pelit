@@ -102,8 +102,8 @@
 <script src="../../../outfits.js" data-game="vuoristorata" data-share="3d"></script>
 <script src="../../../lib/asut3d-1/asut3d.js"></script>
 <!-- v10 (#598): the 3D games' nicer graphics (tone mapping, sky with clouds, rim light, colours,
-     grass surface, glow, soft shadows) -->
-<script src="../../../lib/grafiikka-1/grafiikka.js"></script>
+     grass surface, glow, soft shadows); v11 (#629): grafiikka-2, which steps itself down on a slow phone -->
+<script src="../../../lib/grafiikka-2/grafiikka.js"></script>
 </head>
 <body>
 <canvas id="c"></canvas>
@@ -527,21 +527,27 @@ if (renderer) {
   resize();
 
   // A cheap phone runs short of pixels: measure the first seconds of the ride and step down,
-  // three seconds a step. v10 (#598): the glow goes first, then the pixel ratio, then (under 22
-  // frames a second, as in Hiihto v15) the shadows; slow is under 27 frames a second (v9 said 41),
-  // so a phone held at 30 by battery saving keeps its picture, as in Hiihto, Yöajo and Frisbeegolf.
-  // Turning the glow off builds the shaders again, so the next stretch is a warm-up, not measured.
-  const tuning = { t: 0, n: 0, done: false, warm: false };
+  // three seconds a step: the pixel ratio, then (under 22 frames a second, as in Hiihto v15) the
+  // shadows; slow is under 27 frames a second, so a phone held at 30 by battery saving keeps its
+  // picture. v11 (#629): the shared graphics (grafiikka-2) step their own extras down first
+  // (glow, clouds, sky), once a second. A stretch in which the library changed its step is a
+  // warm-up (the shaders are built again, and the phone was judged on the dearer picture), so the
+  // game lowers its own pixels only once the library's step has held for a whole stretch. It keeps
+  // measuring after a fast stretch (as Mölkky v7 does), so a phone that slows down later (heat,
+  // battery saving) still gets its steps; it is given real frame times (up to half a second, a
+  // longer gap is a hidden page), so a stretch on a slow phone is three real seconds.
+  const tuning = { t: 0, n: 0, done: false, warm: false, tier: gfx ? gfx.tier() : 0 };
   function tune(dt) {
     if (tuning.done || game.mode !== 'ride') return;
     tuning.t += dt; tuning.n++;
     if (tuning.t > 3) {
       const fps = tuning.n / tuning.t;
       tuning.t = tuning.n = 0;
+      const tier = gfx ? gfx.tier() : 0;
+      if (tier !== tuning.tier) { tuning.tier = tier; tuning.warm = true; }
       if (tuning.warm) { tuning.warm = false; return; }
-      if (fps >= 27) { tuning.done = true; return; }
-      if (gfx && gfx.bloom()) { gfx.bloom(false); tuning.warm = true; }
-      else if (ratio > 1) { ratio = 1; renderer.setPixelRatio(ratio); resize(); }
+      if (fps >= 27) return;
+      if (ratio > 1) { ratio = 1; renderer.setPixelRatio(ratio); resize(); }
       else if (ratio > 0.75) { ratio = 0.75; renderer.setPixelRatio(ratio); resize(); }
       else if (fps < 22 && renderer.shadowMap.enabled) {
         renderer.shadowMap.enabled = false;
@@ -557,6 +563,7 @@ if (renderer) {
   let last = performance.now();
   renderer.setAnimationLoop(now => {
     const dt = Math.min(0.05, (now - last) / 1000);
+    const last0 = last;
     last = now;
     if (innerWidth !== sizedW || innerHeight !== sizedH) resize();
     if (!world) return;
@@ -577,7 +584,10 @@ if (renderer) {
       }
     }
     for (const [id, t] of trains) if (!seen.has(id) && id !== 'me') t.visible = false;
-    tune(dt);
+    tune(Math.min(0.5, (now - last0) / 1000));
+    // v11 (#629): from the library's step 2 on its sky has no clouds (and from 3 no sky), so
+    // v9's own cheap puffs come back.
+    if (gfx) ownClouds.visible = gfx.tier() >= 2;
     // The shadow box follows the rider, centred a little ahead.
     sun.target.position.copy(camera.position).addScaledVector(F, 15);
     sun.target.position.y = 0;

@@ -17,7 +17,7 @@ PUHELINKOPPI = "games/puhelinkoppi/v9/"
 SORMISKEITTI = "games/sormiskeitti/v10/"
 HIIHTO = "games/hiihto/v16/"
 PIANO = "games/piano/v11/"
-VUORISTORATA = "games/vuoristorata/v10/"
+VUORISTORATA = "games/vuoristorata/v11/"
 
 # Plays one Sormiskeitti round synchronously through the game's own step(), so the result does not
 # hang on frame timing. `push` is frames between pushes; `trick` adds a late ollie and a let-go at the top.

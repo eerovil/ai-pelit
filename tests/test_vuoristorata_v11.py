@@ -8,7 +8,7 @@ import pytest
 from conftest import ROOT, turn
 from test_rooms_lib import Relay
 
-URL = "games/vuoristorata/v10/"
+URL = "games/vuoristorata/v11/"
 KEY = "ai-pelit:vuoristorata:"
 
 
