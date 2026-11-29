@@ -383,7 +383,7 @@ def fits(page):
 
 
 def test_menus_fit_on_a_small_phone_and_sideways(site, context):
-    for size in ({"width": 360, "height": 640}, {"width": 740, "height": 360}):
+    for size in ({"width": 360, "height": 640}, {"width": 390, "height": 844}, {"width": 740, "height": 360}):
         page = open_game(site, context, saves={"kolikot": "500", "ennatys": "321"}, size=size)
         assert fits(page), size
         page.click("#toShop")
