@@ -7,7 +7,7 @@ import pytest
 from conftest import ROOT
 from test_rooms_lib import Relay
 
-URL = "games/pomppukeppi/v2/"
+URL = "games/pomppukeppi/v3/"
 TOUCH = """([t, id, x, y]) => document.getElementById('c').dispatchEvent(new PointerEvent(t,
   { pointerId: id, clientX: x, clientY: y, bubbles: true, pointerType: 'touch' }))"""
 # On the host: my hare wins erä after erä until the match is over.
@@ -132,8 +132,13 @@ def test_a_guest_holding_one_way_on_a_slow_link_is_never_snapped_back(hares, lag
     # Design review note (#482): the guest's own hops are matched to the host's hop by hop, so
     # holding one direction across many hops, with the host's word arriving late, keeps going.
     host, guest = room(hares)
+    # The computer's hare must stay in its corner from the first moment: still() comes only after
+    # both phones are in play, and a hop it made before that left the guest's stop square open (or
+    # blocked the way), so this test failed now and then on a busy host.
+    host.evaluate("cpuThink = () => {}")
     start([host, guest])
     still(host)
+    assert host.evaluate("world.hares.some(h => h.kind === 'cpu' && h.x === 0)")
     guest.wait_for_function("net.myOwn >= 0 && world.ph === 'play'")
     # Both ways late by `lag` ms on the guest's side; then count the snaps and watch x.
     guest.evaluate("""(lag) => {
