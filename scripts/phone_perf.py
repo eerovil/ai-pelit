@@ -13,11 +13,16 @@ graphics' glow is on. `--shot DIR` saves a screenshot after the measurement.
 
 A URL may be a local build: `adb reverse tcp:8000 tcp:8000` and
 `python3 -m http.server -d _site 8000` make http://localhost:8000/ on the phone this host.
+
+One run at a time per phone (#627): several Works measuring at once took turns in the one
+foreground tab (frames counted as 0, the library stepping down on a hidden page) and removed
+each other's DevTools forward. A run waits for a lock file in /tmp named after the serial.
 """
 
 import argparse
 import asyncio
 import base64
+import fcntl
 import json
 import os
 import subprocess
@@ -222,6 +227,12 @@ def main():
     ap.add_argument("--gfx", type=json.loads, help='JSON options forced on lib/grafiikka setup, e.g. {"bloom": false}; {"off": true} hides the library; noUpgrade, noToneMap skip those parts')
     args = ap.parse_args()
     adb = ["adb"] + (["-s", args.serial] if args.serial else [])
+    lock = open(f"/tmp/ai-pelit-phone-perf-{args.serial or 'default'}.lock", "w")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        print("another phone_perf run uses this phone; waiting for it", file=sys.stderr, flush=True)
+        fcntl.flock(lock, fcntl.LOCK_EX)
     subprocess.run(adb + ["shell", "input", "keyevent", "KEYCODE_WAKEUP"], check=False)
     subprocess.run(adb + ["shell", "am", "start", "-n", "com.android.chrome/com.google.android.apps.chrome.Main"],
                    check=False, capture_output=True)
