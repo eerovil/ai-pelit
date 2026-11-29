@@ -1418,6 +1418,8 @@ function render3d() {
   // v16 (#620): at its lowest step grafiikka-2 draws no sky, so the game's own dome comes back.
   if (V3.gfx) V3.sky.material.visible = V3.gfx.tier() >= 3;
   V3.renderer.render(V3.scene, cm);
+  // The library may step to 3 inside that render and drop its sky: draw that one frame again with the dome.
+  if (V3.gfx && V3.gfx.tier() >= 3 && !V3.sky.material.visible) { V3.sky.material.visible = true; V3.renderer.render(V3.scene, cm); }
   return true;
 }
 // A slow phone: measured over the first seconds of racing, below 27 frames a second it
@@ -1428,9 +1430,14 @@ function render3d() {
 // nicer graphics. v16 (#620): lib/grafiikka-2 steps its own extras down from the first seconds (below 27
 // a second straight to nothing added), so by the time this judges a race the glow is usually off and
 // this goes on to the pixels and shadows. Both only lower the cost and never step back up, so they do
-// not fight: when the library is at a lower step, bloom() is false and this skips the glow step.
+// not fight: when the library is at a lower step, bloom() is false and this skips the glow step. Each
+// library step starts this count again (as Jäälautta v5 does), so the frames that stalled while its new
+// shaders compiled do not count against the cheaper step.
 function tune(ms) {
-  if (!V3 || V3.tuned || mode !== 'race' || ms > 500) return;
+  if (!V3 || V3.tuned) return;
+  const tier = V3.gfx ? V3.gfx.tier() : 0;
+  if (tier !== V3.tier) { V3.tier = tier; V3.tt = V3.tn = 0; return; }
+  if (mode !== 'race' || ms > 500) return;
   V3.tt = (V3.tt || 0) + ms; V3.tn = (V3.tn || 0) + 1;
   if (V3.tt < 2500) return;
   const fps = 1000 * V3.tn / V3.tt, R = V3.renderer, pr = R.getPixelRatio();

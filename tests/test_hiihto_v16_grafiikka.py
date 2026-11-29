@@ -110,3 +110,19 @@ def test_the_sun_disc_is_drawn_after_the_librarys_sky(site, context):
     # The disc is 0xfff3c8 (pale yellow, blue well under red); the sky round it is blue-white.
     assert rgb[0] > 230 and rgb[2] < rgb[0] - 20, rgb
     assert page.errors == []
+
+
+def test_a_library_step_starts_the_games_count_again(site, context):
+    """The frames that stalled while the library's cheaper step compiled do not count against it: a step in the
+    middle of the game's 2.5 s stretch starts it again, so the pixels stay (#635 helper check)."""
+    page = ready(site, context)
+    got = page.evaluate("""(() => { const m = mode; mode = 'race'; V3.gfx.tier(0);
+        V3.tuned = false; V3.warm = true; V3.renderer.setPixelRatio(2); tune(16); V3.tt = V3.tn = 0;
+        for (let i = 0; i < 20; i++) tune(100);
+        V3.gfx.tier(1); for (let i = 0; i < 10; i++) tune(100);
+        const kept = V3.renderer.getPixelRatio();
+        for (let i = 0; i < 20; i++) tune(100);
+        mode = m; return [kept, V3.renderer.getPixelRatio()]; })()""")
+    # Still slow on the cheaper step: only then (after a whole stretch on it) do the pixels go.
+    assert got == [2, 1.5], got
+    assert page.errors == []
