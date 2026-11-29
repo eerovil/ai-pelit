@@ -23,6 +23,13 @@
       "note": "Hienompi 3D-grafiikka: liukuväritaivas pilvineen, pehmeämpi valo, reunavalo, maanpinnan pinta ja hehkuvat kiitotien valot.",
       "request": "Otetaan peliin Lentokone 3D-pelien yhteinen hienompi grafiikka (`public/lib/grafiikka-1/`, #583): sävytys, liukuväritaivas pilvineen, reunavalo, värit, maanpinnan tekstuuri, hehku ja pehmeät varjot. Ei vinjettiä. Suorituskyky ei saa juuri kärsiä: hitaalla puhelimella hehku sammuu ensin.",
       "issue": "eerovil/ai-pelit#591"
+    },
+    {
+      "n": 4,
+      "date": "2026-11-29",
+      "note": "Hienompi 3D-grafiikka ilman hidastumista: uusi yhteinen grafiikka kevenee itsestään, jos puhelin ei ehdi.",
+      "request": "Uusi versio: vaihda yhteinen 3D-grafiikka `lib/grafiikka-1` uuteen `lib/grafiikka-2`:een, joka ei hidasta peliä (#617). Grafiikka-1 hidasti keskitason puhelimia, ja grafiikka-2 kevenee itsestään, jos puhelin ei ehdi.",
+      "issue": "eerovil/ai-pelit#624"
     }
   ]
 }
