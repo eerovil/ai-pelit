@@ -513,6 +513,8 @@ function minerDone(why, told) {
   }
   else if (why !== 'home') { d.cargo = zeros(); H.pl[R.me].bag = d.cargo; }
   standInLander(d);
+  // Nothing steps this miner's rockets, ore bits and scanner ring any more: they go with it.
+  rockets = []; booms = []; orebits = []; orenames = []; scanRing = null;
   // Day one's controls tip goes with the controls.
   if (hintUntil && $('hint').className === 'tip') { $('hint').textContent = ''; hintUntil = 0; }
   if (NET.host) { const pl = H.pl[R.me]; if (!pl.done) { pl.done = why; stAll(); } }

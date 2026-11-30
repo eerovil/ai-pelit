@@ -271,7 +271,7 @@ function startDay() {
   G.dive = { x: l.x, y: l.y, up: l.up, vx: 0, vy: 0, ground: true, face: 1, air: airSecs(), t: 0,
     cargo: BLOCKS.map(() => 0), lx: l.x, ly: l.y, lup: l.up, dig: null, stun: 0, shellIn: shellGap() * 0.6, warned: false,
     wasOut: false };
-  debris = []; shells = []; rockets = []; booms = []; orebits = []; orenames = [];
+  debris = []; shells = []; rockets = []; booms = []; orebits = []; orenames = []; scanRing = null;
 }
 
 // The cargo is kept in voxels; the bag and the prices count units of ore (VOX voxels).
@@ -619,7 +619,7 @@ function toolDig(d, dt, tool) {
     d.dig.tough = st.tough; d.dig.bank = 0;
     return;
   }
-  if (!st) return;
+  if (!st) { d.dig.bank = 0; return; }
   d.dig.bank += dt * toolPower() * VOX * st.wide;
   if (beat) {
     d.dig.beat += dt;
@@ -686,9 +686,11 @@ function rocketBurst(d, cx0, cy0, flew) {
 }
 function rocketStep(d, dt) {
   for (const r of rockets) {
-    const n = Math.ceil(ROCKET_SPEED * dt * RES);
+    // Sub-steps of at most a voxel, ROCKET_SPEED units a second in all (a helper check: whole
+    // voxels a step made it 30).
+    const n = Math.ceil(ROCKET_SPEED * dt * RES), s = ROCKET_SPEED * dt / n;
     for (let i = 0; i < n && !r.done; i++) {
-      r.x += r.wx / RES; r.y += r.wy / RES; r.went += 1 / RES;
+      r.x += r.wx * s; r.y += r.wy * s; r.went += s;
       const c = cell(Math.floor(r.x * RES), Math.floor(r.y * RES));
       if (c && c !== PAD) { r.done = true; rocketBurst(d, r.x, r.y, r.went / ROCKET_SPEED); }
       else if (r.went > ROCKET_MAX) r.done = true;
