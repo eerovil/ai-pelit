@@ -33,11 +33,12 @@ window.L3D = { failed: false, ready: false, draw() {}, resize() {}, project() { 
     const gfx = window.AiPelitGrafiikka ? AiPelitGrafiikka.setup(T, rd, scene, { zenith: '#5e9ad8' }) : null;
     L3D.gfx = gfx;
     // v10 (#671): what lies on another surface is a layer of lib/grafiikka-3, drawn after it and pulled
-    // toward the camera in either depth mode: the land past the city 0, the streets 1 (5 cm above
-    // it), the heroes' blob shadows 2. Without the library, the offset it would give, by hand (v9 had
-    // none). The parks and the sidewalks are slabs 12–16 cm thick, merged with the buildings: their
-    // tops stand clear of the street, and reversed depth keeps them so.
-    const LAYER = { street: 1, shadow: 2 };
+    // toward the camera in either depth mode: the heroes' blob shadows, rank 1 on the streets and the
+    // roofs. Without the library, the offset it would give, by hand (v9 had none). The streets are
+    // not a layer: an offset on them would pull them over the parks' and sidewalks' tops (slabs 12–16
+    // cm thick, merged with the buildings) far away on a phone without reversed depth (helper check
+    // on #673). Instead the land past the city lies 30 cm under them, not v9's 5 cm.
+    const LAYER = { shadow: 1 };
     const layer = (m, rank) => {
       if (gfx) return gfx.layer(m, rank);
       m.traverse(o => { if (!o.material) return; o.renderOrder = Math.max(o.renderOrder, rank); Object.assign(o.material, { polygonOffset: true, polygonOffsetFactor: -rank, polygonOffsetUnits: -4 * rank }); });
@@ -97,10 +98,10 @@ window.L3D = { failed: false, ready: false, draw() {}, resize() {}, project() { 
 
     const city = new T.Group(); scene.add(city);
     const ground = new T.Mesh(new T.PlaneGeometry(SPAN, SPAN), new T.MeshStandardMaterial({ map: streetTex, roughness: 1 }));
-    ground.rotation.x = -Math.PI / 2; city.add(layer(ground, LAYER.street));
+    ground.rotation.x = -Math.PI / 2; city.add(ground);
     L3D.ground = ground;   // for the tests
     const far = new T.Mesh(new T.PlaneGeometry(6000, 6000), mat('#4f6a4a', { roughness: 1 }));   // land past the city
-    far.rotation.x = -Math.PI / 2; far.position.y = -0.05; city.add(far);
+    far.rotation.x = -Math.PI / 2; far.position.y = -0.3; city.add(far);
     L3D.far = far;         // for the tests
 
     // The buildings, merged into one mesh per chunk of 7 × 7 lots: 1700 buildings as separate

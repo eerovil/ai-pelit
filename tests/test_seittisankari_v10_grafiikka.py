@@ -43,7 +43,9 @@ def test_the_heroes_shadow_has_a_soft_edge(site, context):
 def test_a_slow_phone_turns_the_glow_off_before_drawing_fewer_pixels(site, context):
     page = open_game(site, context)
     go(page)
-    page.wait_for_function("L3D.ready && L3D.gfx && L3D.gfx.bloom()", timeout=20000)
+    page.wait_for_function("L3D.ready && L3D.gfx", timeout=20000)
+    pin_clock(page)
+    page.wait_for_function("L3D.gfx.bloom()", timeout=20000)
     pr0 = page.evaluate("L3D.pixelRatio()")
     # Every frame reported as 20 fps to the game and 40 fps to the library: a slow phone.
     # v9 (#628): the library turns the glow off itself; the game then draws fewer pixels.
@@ -75,7 +77,9 @@ def test_when_the_library_already_dropped_the_glow_the_game_lowers_pixels_next(s
     round on the glow, it draws fewer pixels, and the library's step stays where it was."""
     page = open_game(site, context)
     go(page)
-    page.wait_for_function("L3D.ready && L3D.gfx && L3D.gfx.bloom()", timeout=20000)
+    page.wait_for_function("L3D.ready && L3D.gfx", timeout=20000)
+    pin_clock(page)
+    page.wait_for_function("L3D.gfx.bloom()", timeout=20000)
     pr0 = page.evaluate("L3D.pixelRatio()")
     if pr0 <= 0.75:
         return
@@ -111,7 +115,9 @@ def test_a_phone_held_at_30_fps_keeps_its_glow_and_its_pixels(site, context):
     turned off, no pixels taken away."""
     page = open_game(site, context)
     go(page)
-    page.wait_for_function("L3D.ready && L3D.gfx && L3D.gfx.bloom()", timeout=20000)
+    page.wait_for_function("L3D.ready && L3D.gfx", timeout=20000)
+    pin_clock(page)
+    page.wait_for_function("L3D.gfx.bloom()", timeout=20000)
     pr0 = page.evaluate("L3D.pixelRatio()")
     page.evaluate("""(() => { const d = L3D.draw; L3D.draw = (s, dt) => d(s, 0.033);
       let t = 0; L3D.gfx.now = () => (t += 33); })()""")
@@ -146,10 +152,11 @@ LAYERS = """() => { const out = { own: [], ground: null, far: null, shadows: [] 
   return out; }"""
 
 
-def test_the_streets_and_the_shadows_are_layers_of_the_library_in_order(site, context):
-    """v10 (#671): the streets lie 5 cm above the land past the city, the heroes' blob shadows on the
-    streets and the roofs: each a layer of lib/grafiikka-3, rank above what it lies on, and no
-    material in the scene sets an offset of its own."""
+def test_the_shadows_are_layers_of_the_library_and_the_streets_stand_clear(site, context):
+    """v10 (#671): the heroes' blob shadows lie on the streets and the roofs: a layer of lib/grafiikka-3,
+    and no material in the scene sets an offset of its own. The streets lie on nothing: the land past
+    the city is 30 cm under them, and an offset on the streets would pull them over the parks' and
+    sidewalks' tops far away on a phone without reversed depth (helper check on #673)."""
     page = open_game(site, context)
     go(page)
     page.wait_for_function("L3D.ready && L3D.heroShadows().length > 0", timeout=20000)
@@ -157,8 +164,9 @@ def test_the_streets_and_the_shadows_are_layers_of_the_library_in_order(site, co
     got = page.evaluate(LAYERS)
     assert got["own"] == [], got["own"]
     assert got["far"] == [None, 0, False, 0, 0]
-    assert got["ground"] == [1, 1, True, -1, -4]
-    assert got["shadows"] == ["2:2:true:-2:-8"]
+    assert got["ground"] == [None, 0, False, 0, 0]
+    assert page.evaluate("L3D.far.position.y") == -0.3
+    assert got["shadows"] == ["1:1:true:-1:-4"]
     assert page.errors == []
 
 
@@ -171,11 +179,11 @@ def test_without_the_library_the_same_offsets_by_hand(site, context):
     page.wait_for_function("L3D.ready && !L3D.failed && L3D.heroShadows().length > 0", timeout=20000)
     assert page.evaluate("!window.AiPelitGrafiikka && !L3D.gfx")
     got = page.evaluate(LAYERS)
-    # Unmarked offsets: only the street and each hero's shadow, nothing else in the scene.
-    assert len(got["own"]) == 1 + page.evaluate("L3D.heroShadows().length"), got["own"]
+    # Unmarked offsets: only each hero's shadow, nothing else in the scene.
+    assert len(got["own"]) == page.evaluate("L3D.heroShadows().length"), got["own"]
     assert got["far"] == [None, 0, False, 0, 0]
-    assert got["ground"] == [None, 1, True, -1, -4]
-    assert got["shadows"] == [":2:true:-2:-8"]   # no library mark: null joins as nothing
+    assert got["ground"] == [None, 0, False, 0, 0]
+    assert got["shadows"] == [":1:true:-1:-4"]   # no library mark: null joins as nothing
     assert page.errors == []
 
 
