@@ -9,6 +9,23 @@
   var corner = (script.getAttribute('data-corner') || 'top-left').split('-');
   var vertical = corner[0] === 'bottom' ? 'bottom' : 'top';
   var horizontal = corner[1] === 'right' ? 'right' : 'left';
+  // Old browsers without dvh/svh/lvh (#686): Chrome before 108 drops `height:100dvh` as unknown,
+  // so about twenty games' canvases fell back to a 2:1 box in the top quarter of a Redmi Note 5
+  // (Chrome 101). There, rewrite those units in the page's own <style> elements to vh, which on
+  // such a browser is the screen's height, and tell the game its size changed. A browser that
+  // knows dvh is left alone.
+  try {
+    if (window.CSS && CSS.supports && !CSS.supports('height', '100dvh')) {
+      var unitFixed = false;
+      var styles = document.querySelectorAll('style');
+      for (var si = 0; si < styles.length; si++) {
+        var css = styles[si].textContent;
+        var vhCss = css.replace(/(\d*\.?\d+)(?:dvh|svh|lvh)\b/g, '$1vh');
+        if (vhCss !== css) { styles[si].textContent = vhCss; unitFixed = true; }
+      }
+      if (unitFixed) window.dispatchEvent(new Event('resize'));
+    }
+  } catch (e) {}
   // Both /games/<slug>/v<N>/ and /games/<slug>/v<N>/index.html.
   var match = location.pathname.match(/\/games\/([^/]+)\/v\d+\//);
   var slug = match ? match[1] : '';
