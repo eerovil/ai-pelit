@@ -58,6 +58,13 @@
       "note": "Hienompi 3D-grafiikka: yötaivas pilvineen, hehkuvat lyhdyt ja kuu, sävytys, reunavalo, lumen pinta ja pehmeä varjo pulkan alla.",
       "request": "Otetaan peliin Pulkkamäki 3D-pelien yhteinen hienompi grafiikka (`public/lib/grafiikka-1/`, #583): sävytys, liukuväritaivas pilvineen, reunavalo, värit, maanpinnan tekstuuri, hehku ja pehmeät varjot. Ei vinjettiä. Suorituskyky ei saa juuri kärsiä: hitaalla puhelimella hehku sammuu ensin.\n\nMallina Yöajo v20 ja Hiihto v15 (#584); ohje: `docs/agents/3d-games.md`, kohta \"Nicer graphics (lib/grafiikka-1)\". Jos peli piirtää oman taivaansa tai aurinkonsa, sovita se kirjaston taivaaseen kuten Hiihto teki.",
       "issue": "eerovil/ai-pelit#596"
+    },
+    {
+      "n": 9,
+      "date": "2026-11-30",
+      "note": "Mäen pinnat, polut ja varjot eivät enää välky toistensa läpi kaukana.",
+      "request": "Pulkkamäki v9 (pulkkamaki): z-fighting-korjaus (grafiikka-3). Pinnat, jotka on piirretty toistensa päälle (maa, tiet, viivat, varjot, merkinnät), eivät saa enää välkkyä toistensa läpi kaukana. Pelin muu toiminta pysyy ennallaan.",
+      "issue": "eerovil/ai-pelit#670"
     }
   ]
 }
