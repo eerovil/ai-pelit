@@ -32,6 +32,12 @@ const PAD_LINE = rgbOf('#c5ced6');
 // same in their own colours (obsidian with a glint), ore in its own colours with a glint now and
 // then. Written into out[0..2].
 function voxelColor(x, y, t, out) {
+  // v7: rock not yet seen is painted dark into the rock picture itself (a second layer over it
+  // halved the frame rate on a slow phone: measured).
+  if (!seen[y * NX + x]) {
+    const n = (hash(x >> 1, y >> 1) - 0.5) * 6;
+    out[0] = 34 + n; out[1] = 30 + n; out[2] = 28 + n; return;
+  }
   const h = hash(x, y), b = RGB[t];
   if (t === PAD) {
     const c = (x + (y >> 1)) % 6 === 0 ? b.d : y % RES === 0 ? PAD_LINE : b.c;
@@ -84,20 +90,24 @@ function paintRegion(x0, y0, x1, y1) {
   }
 }
 
-// The map's pixel for one unit: the best ore in it, the pad, or the stone most of it is.
-const _mini = new ImageData(1, 1);
+// The map's pixel for one unit: the best ore seen in it, the pad, or the stone most of it is.
+// v7: ore and layers not yet seen do not show (the map would give the dark away); a unit with
+// none of its rock seen is dark stone.
+const _mini = new ImageData(1, 1), UNSEEN_MINI = [52, 46, 42];
 function unitColor(ux, uy, out) {
-  let best = 0, rock = 0, pad = false, stone = 1;
+  let best = 0, rock = 0, pad = false, stone = 1, lit = 0;
   for (let y = uy * RES; y < (uy + 1) * RES; y++) for (let x = ux * RES; x < (ux + 1) * RES; x++) {
-    const t = grid[y * NX + x];
+    const i = y * NX + x, t = grid[i];
     if (!t) continue;
     rock++;
+    if (!seen[i]) continue;
+    lit++;
     if (t === PAD) pad = true;
     else if (isOre(t)) { if (BLOCKS[t].value > (best ? BLOCKS[best].value : 0)) best = t; }
     else stone = t;
   }
   if (rock < VOX / 3) { out[3] = 0; return; }
-  const c = pad ? [232, 238, 244] : best ? RGB[best].c : RGB[stone].c.map(v => v * (stone === 1 ? 1.05 : 1.2));
+  const c = pad ? [232, 238, 244] : best ? RGB[best].c : !lit ? UNSEEN_MINI : RGB[stone].c.map(v => v * (stone === 1 ? 1.05 : 1.2));
   out[0] = c[0]; out[1] = c[1]; out[2] = c[2]; out[3] = 255;
 }
 function paintMiniUnit(ux, uy) {
@@ -129,7 +139,26 @@ function paintCells(list) {
   for (let uy = Math.max(0, (y0 / RES) | 0); uy <= Math.min(GH - 1, (y1 / RES) | 0); uy++)
     for (let ux = Math.max(0, (x0 / RES) | 0); ux <= Math.min(GW - 1, (x1 / RES) | 0); ux++) paintMiniUnit(ux, uy);
 }
+// v7: the voxels the lamp or the scanner lit since the last frame, painted again in one box, with
+// their map units in one put. Done before the frame draws the rock picture: a put into a picture
+// the frame has already drawn from makes the browser finish that draw first (50 ms a frame on a
+// slow phone: measured).
+function fogFlush() {
+  if (!fogDirty) return;
+  const x0 = Math.max(0, fogDirty[0]), y0 = Math.max(0, fogDirty[1]), x1 = Math.min(NX - 1, fogDirty[2]), y1 = Math.min(NY - 1, fogDirty[3]);
+  fogDirty = null;
+  paintRegion(x0, y0, x1, y1);
+  const ux0 = (x0 / RES) | 0, uy0 = (y0 / RES) | 0, ux1 = (x1 / RES) | 0, uy1 = (y1 / RES) | 0;
+  const img = miniCx.createImageData(ux1 - ux0 + 1, uy1 - uy0 + 1), p = img.data, c = [0, 0, 0, 0];
+  for (let uy = uy0; uy <= uy1; uy++) for (let ux = ux0; ux <= ux1; ux++) {
+    unitColor(ux, uy, c);
+    const o = ((uy - uy0) * img.width + ux - ux0) * 4;
+    p[o] = c[0]; p[o + 1] = c[1]; p[o + 2] = c[2]; p[o + 3] = c[3];
+  }
+  miniCx.putImageData(img, ux0, uy0);
+}
 function paintRock() {
+  fogDirty = null; // all of it is painted now
   rockCx.clearRect(0, 0, rockCv.width, rockCv.height);
   paintRegion(0, 0, NX - 1, NY - 1);
   paintMini();
@@ -207,7 +236,7 @@ function drawMiner(d, now) {
   const U = upVec(d), cl = d.climb || 0;
   let x = sxOf(d.x - U[0] * cl), y = syOf(d.y - U[1] * cl);
   // The drill shakes the miner a little while it bites.
-  if (d.dig && d.dig.x !== null && d.dig.tool === 'pora') { x += (Math.random() - 0.5) * S * 0.06; y += (Math.random() - 0.5) * S * 0.06; }
+  if (d.dig && (d.dig.x !== null || d.dig.air) && d.dig.tool === 'pora') { x += (Math.random() - 0.5) * S * 0.06; y += (Math.random() - 0.5) * S * 0.06; }
   drawFigure(x, y, d.up + Math.PI / 2, d, now);
 }
 // The miner drawn standing at screen point (x, y), turned by rot; d says what it does.
@@ -244,7 +273,7 @@ function drawFigure(x, y, rot, d, now) {
   const a = d.dig && typeof d.dig.a === 'number' ? d.dig.a : null;
   let ang = 0.5;
   if (a !== null) ang = Math.atan2(Math.sin(a), Math.cos(a) * (d.face || 1));
-  if (d.dig && d.dig.x !== null) {
+  if (d.dig && (d.dig.x !== null || d.dig.air)) {
     const t = toolOf();
     if (t.beat) { const k = d.dig.beat / t.beat; ang -= (t.id === 'moukari' ? 1.6 : 0.7) * (k < 0.8 ? k / 0.8 : (1 - k) / 0.2); }
     else if (t.id === 'pora') ang += Math.sin(now * 90) * 0.04;
@@ -253,12 +282,13 @@ function drawFigure(x, y, rot, d, now) {
   cx.translate(u * 0.12, -u * 0.42);
   cx.rotate(ang);
   cx.fillStyle = '#7a5230'; cx.fillRect(0, -u * 0.04, u * 0.42, u * 0.08);
-  const tl = Math.min(4, d.tl !== undefined ? d.tl : G.up.tool); // d.tl: a friend's tool (v6)
-  cx.fillStyle = tl >= 3 ? '#ff5d8f' : tl >= 2 ? '#c9d2d8' : '#9aa3aa';
+  const tl = Math.min(5, d.tl !== undefined ? d.tl : G.up.tool); // d.tl: a friend's tool (v6)
+  cx.fillStyle = tl === 4 ? '#7d8f5a' : tl >= 3 ? '#ff5d8f' : tl >= 2 ? '#c9d2d8' : '#9aa3aa';
   if (tl === 1) cx.fillRect(u * 0.32, -u * 0.17, u * 0.22, u * 0.34);
   else if (tl >= 2) cx.fillRect(u * 0.36, -u * 0.06, u * 0.2, u * 0.12);
   else { cx.beginPath(); cx.moveTo(u * 0.36, -u * 0.18); cx.lineTo(u * 0.48, 0); cx.lineTo(u * 0.36, u * 0.18); cx.lineTo(u * 0.42, 0); cx.fill(); }
-  if (tl === 4 && d.dig && d.dig.x !== null) {
+  if (tl === 4) { cx.fillRect(u * 0.3, -u * 0.09, u * 0.34, u * 0.18); }
+  if (tl === 5 && d.dig && (d.dig.x !== null || d.dig.air)) {
     cx.fillStyle = 'rgba(200,162,255,' + (0.5 + Math.random() * 0.4).toFixed(2) + ')';
     cx.beginPath(); cx.arc(u * 0.62, 0, u * (0.1 + Math.random() * 0.08), 0, 7); cx.fill();
   }
@@ -268,10 +298,26 @@ function drawFigure(x, y, rot, d, now) {
 
 // The strip being cut: outlined, and brighter as it gives way.
 function drawDig(d) {
+  // v7: the scanner's ring, growing out from where it started.
+  if (scanRing) {
+    const k = scanRing.t / SCAN_GROW;
+    cx.strokeStyle = 'rgba(120,230,255,' + (0.5 * (1 - k)).toFixed(2) + ')'; cx.lineWidth = 2;
+    cx.beginPath(); cx.arc(sxOf(scanRing.x), syOf(scanRing.y), scanRing.r * S * k, 0, 7); cx.stroke();
+  }
   const g = d.dig;
+  if (g && g.air && TOOLS.find(t => t.id === g.tool).reach > 3) {
+    // A laser with nothing in reach: the beam its full length, fading out.
+    const U = upVec(d), b0x = d.x + U[0] * 0.42 + Math.cos(g.w) * 0.6, b0y = d.y + U[1] * 0.42 + Math.sin(g.w) * 0.6;
+    const L = TOOLS.find(t => t.id === g.tool).reach / RES, ex = b0x + Math.cos(g.w) * L, ey = b0y + Math.sin(g.w) * L;
+    const gr = cx.createLinearGradient(sxOf(b0x), syOf(b0y), sxOf(ex), syOf(ey));
+    const col = g.tool === 'plasma' ? '200,150,255' : '255,70,110';
+    gr.addColorStop(0, 'rgba(' + col + ',.85)'); gr.addColorStop(1, 'rgba(' + col + ',0)');
+    cx.strokeStyle = gr; cx.lineWidth = Math.max(2, S * (g.tool === 'plasma' ? 0.22 : 0.12));
+    cx.beginPath(); cx.moveTo(sxOf(b0x), syOf(b0y)); cx.lineTo(sxOf(ex), syOf(ey)); cx.stroke();
+  }
   if (!g || g.x === null) return;
   // The laser's beam from the tool to the rock it cuts.
-  if (g.tool === 'laser') {
+  if (TOOLS.find(t => t.id === g.tool).reach > 3) {
     const U = upVec(d), b0x = d.x + U[0] * 0.42 + Math.cos(g.w) * 0.6, b0y = d.y + U[1] * 0.42 + Math.sin(g.w) * 0.6;
     const ex = (g.x + g.x1 + 1) / 2 / RES, ey = (g.y + g.y1 + 1) / 2 / RES;
     cx.strokeStyle = 'rgba(255,70,110,.85)'; cx.lineWidth = Math.max(2, S * 0.12);
@@ -311,6 +357,26 @@ function drawSparks(dt) {
   }
   cx.globalAlpha = 1;
   sparks = sparks.filter(s => s.age < s.life);
+  drawOreNames(G && G.dive);
+}
+// v7: the ore just picked up, by name, stacked over the head, rising and fading: drawn last, over
+// the lander and the miner, upright on the screen.
+function drawOreNames(d) {
+  if (!d || !orenames.length) return;
+  const U = upVec(d);
+  const hx = sxOf(d.x + U[0] * 1.5), hy = syOf(d.y + U[1] * 1.5);
+  cx.font = '600 ' + Math.round(Math.max(12, S * 0.7)) + 'px system-ui, sans-serif';
+  cx.textAlign = 'center';
+  cx.save(); cx.translate(hx, hy); cx.rotate(-viewRot(d));
+  orenames.forEach((n, i) => {
+    const k = n.t / ORENAME_T, y = -(orenames.length - 1 - i) * Math.max(14, S * 0.8) - k * S * 0.8;
+    cx.globalAlpha = Math.min(1, (1 - k) * 2);
+    const txt = n.full ? BLOCKS[n.ore].name + ' – ei mahdu' : '+ ' + BLOCKS[n.ore].name;
+    cx.lineWidth = 3; cx.strokeStyle = 'rgba(0,0,0,.7)'; cx.strokeText(txt, 0, y);
+    cx.fillStyle = n.full ? '#a9b2ba' : BLOCKS[n.ore].color; cx.fillText(txt, 0, y);
+  });
+  cx.restore();
+  cx.globalAlpha = 1; cx.textAlign = 'left';
 }
 
 function drawShells() {
@@ -325,6 +391,42 @@ function drawShells() {
       cx.beginPath(); cx.arc(sxOf(s.x), syOf(s.y), S * (1 + k * 2.5), 0, 7); cx.fill();
     }
   }
+  // v7: the rockets in flight, a bright streak with a flame behind, and their bursts.
+  for (const r of rockets) {
+    const X = sxOf(r.x), Y = syOf(r.y), tx = sxOf(r.x - r.wx * 0.9) - X, ty = syOf(r.y - r.wy * 0.9) - Y;
+    cx.strokeStyle = 'rgba(255,170,60,.8)'; cx.lineWidth = Math.max(3, S * 0.3);
+    cx.beginPath(); cx.moveTo(X, Y); cx.lineTo(X + tx * (1.2 + Math.random()), Y + ty * (1.2 + Math.random())); cx.stroke();
+    cx.strokeStyle = '#e8eef4'; cx.lineWidth = Math.max(3, S * 0.35);
+    cx.beginPath(); cx.moveTo(X, Y); cx.lineTo(X + tx * 0.6, Y + ty * 0.6); cx.stroke();
+  }
+  for (const b of booms) {
+    const k = b.t / 0.6;
+    cx.fillStyle = 'rgba(255,170,70,' + (0.75 * (1 - k)).toFixed(2) + ')';
+    cx.beginPath(); cx.arc(sxOf(b.x), syOf(b.y), S * ROCKET_R * (0.7 + k * 0.8), 0, 7); cx.fill();
+  }
+  drawOreBits(G && G.dive);
+}
+// v7: each ore voxel picked up flies in a little arc into the backpack (on the miner's back, half a
+// unit up), or drifts off into space, fading, when the bag is full.
+function drawOreBits(d) {
+  if (!d || !orebits.length) return;
+  const U = upVec(d), R = [-U[1], U[0]], f = d.face || 1;
+  const px = d.x + U[0] * 0.5 - R[0] * f * 0.25, py = d.y + U[1] * 0.5 - R[1] * f * 0.25;
+  const v = Math.max(3, S / RES);
+  for (const b of orebits) {
+    let x = b.x, y = b.y, a = 1, sz = v;
+    if (b.full) a = Math.max(0, 1 - b.t / 1.6);
+    else {
+      const k = Math.max(0, Math.min(1, (b.t - b.wait) / 0.45)), e = k * k * (3 - 2 * k);
+      x = b.x + (px - b.x) * e + U[0] * Math.sin(k * Math.PI) * 0.6;
+      y = b.y + (py - b.y) * e + U[1] * Math.sin(k * Math.PI) * 0.6;
+      sz = v * (1 - 0.5 * k);
+    }
+    cx.globalAlpha = a;
+    cx.fillStyle = BLOCKS[b.ore].color;
+    cx.fillRect(sxOf(x) - sz / 2, syOf(y) - sz / 2, sz, sz);
+  }
+  cx.globalAlpha = 1;
 }
 
 function drawStick() {
@@ -349,7 +451,7 @@ function drawHomeArrow(d) {
   const r = Math.min((VW / 2 - m) / Math.abs(Math.cos(a) || 1e-6), (VH / 2 - 80) / Math.abs(Math.sin(a) || 1e-6));
   const x = VW / 2 + Math.cos(a) * r, y = VH / 2 + Math.sin(a) * r;
   cx.save(); cx.translate(x, y); cx.rotate(a);
-  cx.fillStyle = d.air < airSecs() * 0.3 ? '#ff6a5a' : '#ffd65a';
+  cx.fillStyle = d.air < 30 ? '#ff6a5a' : '#ffd65a';
   cx.beginPath(); cx.moveTo(16, 0); cx.lineTo(-8, -11); cx.lineTo(-3, 0); cx.lineTo(-8, 11); cx.fill();
   cx.restore();
   cx.font = '16px system-ui'; cx.textAlign = 'center'; cx.fillText('🚀', x - Math.cos(a) * 22, y - Math.sin(a) * 22 + 6);
@@ -372,6 +474,7 @@ function drawMini(d) {
 }
 
 function render(dt, now) {
+  fogFlush();
   cx.setTransform(DPR, 0, 0, DPR, 0, 0);
   cx.clearRect(0, 0, VW, VH);
   const d = G && G.dive;

@@ -17,7 +17,7 @@ from test_rooms_lib import Relay
 
 pytestmark = pytest.mark.games("mohkale")
 
-URL = "games/mohkale/v6/"
+URL = "games/mohkale/v7/"
 DIVING = "NET && NET.view === 'dive' && G && G.dive && !G.dive.done"
 # On a guest: cuts n ore voxels the way the pick does, the bag filled by the same rule.
 DIG_ORE = """n => {
@@ -213,7 +213,7 @@ def test_two_phones_dig_one_rock_and_share_the_days(phones):
         assert p.locator("#end-menu").inner_text() == "Takaisin huoneeseen"
         assert p.locator("#again").is_hidden()
         assert p.evaluate("sent") == []
-        assert p.evaluate("localStorage.getItem('ai-pelit:mohkale:peli2')") is None
+        assert p.evaluate("localStorage.getItem('ai-pelit:mohkale:peli3')") is None
         assert p.locator("#end-title").inner_text().startswith("Möhkäle hajosi")
         assert p.locator("#end-text").inner_text().startswith("Tuhositte sen päivänä 2/30")
     for p in (host, guest):
@@ -223,7 +223,10 @@ def test_two_phones_dig_one_rock_and_share_the_days(phones):
 def test_a_quiet_miner_is_brought_home_and_the_host_can_start_the_day_for_all(phones):
     host, guest = room(phones)
     gid = json.dumps(guest.evaluate("AiPelitRooms.me"))
-    # The guest's page goes quiet (its connection lost) while in the lander: its day ends at home.
+    # The guest's page goes quiet (its connection lost) while in the lander, after being out on the
+    # rock (v7) and with air left: its day ends at home.
+    guest.evaluate("() => { G.dive.wasOut = true; }")
+    host.wait_for_function(f"H.pl[{gid}].wasOut", timeout=5000)
     guest.evaluate("() => { window.run0 = run; stop(); window.run = () => {}; }")
     host.evaluate(f"H.pl[{gid}].heard = H.t - SILENT - 1")
     host.wait_for_function(f"H.pl[{gid}].done === 'home'", timeout=5000)
@@ -272,4 +275,53 @@ def test_a_slowed_host_holds_the_guests_to_its_day_clock(phones):
     host.evaluate("() => { clearInterval(slow); window.run = run0; frameId = 0; lastTs = 0; frameId = requestAnimationFrame(frame); }")
     t = guest.evaluate("G.dive.t")
     guest.wait_for_function(f"G.dive.t > {t} + 1", timeout=10000)
+    assert host.errors == [] and guest.errors == []
+
+
+def test_v7_a_quiet_miner_gets_home_only_after_going_out_and_with_air_left(phones):
+    """The design review (v7): one rule for a quiet, late or let-go miner. Home with the bag only
+    from inside the lander, after being out on the rock this day, with air left by the clock."""
+    host, guest = room(phones)
+    gid = guest.evaluate("AiPelitRooms.me")
+    res = host.evaluate("""id => {
+      const pl = H.pl[id], out = [];
+      for (const [inL, wasOut, air] of [[true, true, 30], [true, false, 30], [false, true, 30], [true, true, 10]]) {
+        // On a copy: the real player is not made quiet.
+        out.push(endedAs(Object.assign({}, pl, { inL, wasOut, lastAir: air, heard: H.t - 15 })));
+      }
+      return out;
+    }""", gid)
+    assert res == ["home", "out", "out", "out"]
+    # The guest's own pack says whether it went out, and its scanner level (its lamp on others' phones;
+    # the level is the host's to keep, as with every upgrade).
+    host.evaluate("id => { H.pl[id].up.scan = 2; stAll(); }", gid)
+    guest.wait_for_function("G.up.scan === 2", timeout=5000)
+    guest.evaluate("() => { G.dive.wasOut = true; }")
+    host.wait_for_function("id => H.pl[id].wasOut && H.pl[id].p[14] === 2", arg=gid, timeout=5000)
+    assert host.errors == [] and guest.errors == []
+
+
+def test_v7_a_reloaded_guest_keeps_what_it_had_seen(phones):
+    host, guest = room(phones)
+    lit = guest.evaluate("""() => { reveal(ROCK_CX, ROCK_CY, 3, 1); saveRoomFog();
+      return seen[Math.floor(ROCK_CY * RES) * NX + Math.floor(ROCK_CX * RES)]; }""")
+    assert lit == 1
+    guest.reload()
+    # Back in the round (a reload mid-day sits the day out and watches), the rock from the host.
+    guest.wait_for_function("NET && G && G.dive && NET.v >= 0 && seen.length === NX * NY && NET.view !== 'wait'", timeout=15000)
+    assert guest.evaluate("seen[Math.floor(ROCK_CY * RES) * NX + Math.floor(ROCK_CX * RES)]") == 1
+    # The saved dark belongs to its room: the same round and rock in another room starts dark.
+    other = guest.evaluate("""() => {
+      const k = 'ai-pelit:mohkale:huone-nakyma', o = JSON.parse(localStorage.getItem(k)), i = Math.floor(ROCK_CY * RES) * NX + Math.floor(ROCK_CX * RES);
+      const mine = o.room === AiPelitRooms.code;
+      localStorage.setItem(k, JSON.stringify(Object.assign({}, o, { room: 'MUU' + o.room })));
+      roomFog(G.seed, null);
+      const a = seen[i];
+      localStorage.setItem(k, JSON.stringify(o));
+      roomFog(G.seed, null);
+      return [mine, a, seen[i]];
+    }""")
+    assert other == [True, 0, 1]
+    # Rooms play Möhkäle, and never touch the run's own save.
+    assert guest.evaluate("[G.lvl, DAYS, localStorage.getItem('ai-pelit:mohkale:peli3')]") == [0, 30, None]
     assert host.errors == [] and guest.errors == []

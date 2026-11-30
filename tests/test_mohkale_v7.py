@@ -13,7 +13,7 @@ import pytest
 
 from conftest import ROOT, turn
 
-URL = "games/mohkale/v6/"
+URL = "games/mohkale/v7/"
 # A finger on an element: [selector, type, pointer id, x, y].
 TOUCH = """([sel, t, id, x, y]) => document.querySelector(sel).dispatchEvent(new PointerEvent(t,
   { pointerId: id, clientX: x, clientY: y, bubbles: true, pointerType: 'touch', isPrimary: id === 1 }))"""
@@ -149,10 +149,11 @@ def open_game(site, context, width=360, height=740):
     return page
 
 
-def new_game(page, seed=7):
-    """Starts a run on a known rock through the menu's own button."""
-    page.evaluate(f"() => {{ const nr = newRun; window.newRun = s => nr(s === undefined ? {seed} : s); }}")
+def new_game(page, seed=7, level=0):
+    """Starts a run on a known rock through the menu's own button and the list of rocks (v7)."""
+    page.evaluate(f"() => {{ const nr = newRun; window.newRun = (s, l) => nr(s === undefined ? {seed} : s, l); }}")
     page.click("#new")
+    page.locator("#lv-list button").nth(level).click()
     skip(page)
     page.wait_for_function("G.phase === 'dive' && !document.getElementById('dig').hidden")
 
@@ -166,7 +167,9 @@ def skip(page):
 
 def leave(page, to_ship=True):
     """Taps 🚀 Lähde. The button pulses, so Playwright never finds it still: tap it where it is.
-    Then skips the flight home and waits for the ship."""
+    Then skips the flight home and waits for the ship. (v7: Lähde shows once the miner has been
+    out on the rock this day; the walk out and back has its own test.)"""
+    page.evaluate("() => { G.dive.wasOut = true; }")
     page.wait_for_function("!document.getElementById('leave').hidden")
     box = page.locator("#leave").bounding_box()
     x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
@@ -201,7 +204,9 @@ OFF_PAD = """() => {
 # The same with flat ground only, no wall to the right.
 FLAT = OFF_PAD.replace(" || xx >= vx + 3", "")
 # Flat ground with a low ceiling: rock from two units above the feet up.
-CEILING = OFF_PAD.replace(" || xx >= vx + 3", " || yy < y - 2 * RES")
+# (v7: a wall at the far left ties the slab to the ground, else on a bigger world's rock it can float
+# free and fly off as a loose piece at the first cut.)
+CEILING = OFF_PAD.replace(" || xx >= vx + 3", " || yy < y - 2 * RES || xx < vx - 3 * RES")
 
 
 def frozen(page):
@@ -219,9 +224,9 @@ def test_a_new_game_lands_on_top_of_the_rock_on_day_one(site, context):
     # The lander's pad is not the player's work: day 1 starts with all of the rock.
     assert st["share"] == 1
     assert st["under"] and not st["above"] and st["home"]
-    # Lähde shows from the dive's first frame on.
-    page.wait_for_function("!document.getElementById('leave').hidden")
-    assert page.locator("#hud").is_visible() and page.locator("#leave").is_visible()
+    # v7: Lähde shows only once the miner has been out on the rock (the owner: no leaving at once).
+    page.wait_for_timeout(300)
+    assert page.locator("#hud").is_visible() and page.locator("#leave").is_hidden()
     assert page.text_content("#day") == "Päivä 1/30"
     assert page.errors == []
 
@@ -281,6 +286,7 @@ def test_walking_into_a_wall_with_a_still_dig_thumb_digs_into_the_wall(site, con
     run = """([ground, sx, ax, ay, walk, steps]) => {
       eval(ground)();
       G.dive.up = -Math.PI / 2;  // each case starts upright, whatever the last one turned
+      G.dive.wall = 0;  // and walks until its own wall (the last case's wall ended the walk at once)
       const d = G.dive, x0 = d.x, y0 = d.y, cut = [], keep = removeCell;
       G.look = Math.PI / 2;
       // Walk first (⛏ up), then press ⛏ and keep walking.
@@ -312,19 +318,26 @@ def test_walking_into_a_wall_with_a_still_dig_thumb_digs_into_the_wall(site, con
       // Right against the wall: the grid's stair-step ground can stop a longer walk short of it.
       d.x = fx + R[0] * (0.75 - BR - gap); d.y = fy + R[1] * (0.75 - BR - gap); d.up = th; d.vx = d.vy = 0;
       while (hits(d.x, d.y, U)) { d.x += U[0] / 64; d.y += U[1] / 64; } // the grid's ground is a staircase
-      d.ground = true; G.mass = countMass(); G.look = Math.PI / 2;
+      d.ground = true; d.wall = 0; G.mass = countMass(); G.look = Math.PI / 2;
       Object.assign(ctl, { sx: 1, sy: 0, dig: false, ax: 0, ay: 0 });
-      for (let i = 0; i < 10 && !d.wall; i++) { d.air = 30; step(STEP); }
+      for (let i = 0; i < 120 && !d.wall; i++) { d.air = 30; step(STEP); }
       const wall = d.wall; ctl.dig = true; step(STEP); const look = Math.round(G.look * 180 / Math.PI);
       Object.assign(ctl, { sx: 0, dig: false }); return wall ? look : null; }"""
     looks = {deg: page.evaluate(lean, [deg, 9, 0.02]) for deg in range(0, 360, 10)}
     reached = {deg: a for deg, a in looks.items() if a is not None}
     assert len(reached) == len(looks) and set(reached.values()) == {0}, looks
-    # A step a little too high to climb (a unit and a quarter), met where there is room to lift:
-    # ⛏ aims up and forward at its top edge, the part in the way of the walk's step up.
-    for deg in (0, 90, 180, 270):
-        look = page.evaluate(lean, [deg, 1.25, 0.1])
-        assert look is not None and -90 < look < 0, (deg, look)
+    # A step a little too high to climb (a unit and a quarter): walking on into it with ⛏ held digs
+    # its top edge and gets the miner past it, at every lean. (v1-v6 also pinned ⛏'s first aim from a
+    # standstill, up at the edge; v7's walk climbs a voxel's step from a standstill too, a fix for a
+    # miner that stood still at a low step neither walking nor digging, so that first aim is gone.)
+    lean_past = lean.replace("""const wall = d.wall; ctl.dig = true; step(STEP); const look = Math.round(G.look * 180 / Math.PI);
+      Object.assign(ctl, { sx: 0, dig: false }); return wall ? look : null; }""", """const r0 = d.x * R[0] + d.y * R[1]; ctl.dig = true;
+      for (let i = 0; i < 360; i++) { d.air = 30; step(STEP); }
+      Object.assign(ctl, { sx: 0, dig: false }); return d.x * R[0] + d.y * R[1] - r0; }""")
+    assert lean_past != lean
+    for deg in range(0, 360, 30):
+        walked = page.evaluate(lean_past, [deg, 1.25, 0.1])
+        assert walked > 1.5, (deg, walked)
     # Walking on open ground (a quarter second, inside the cleared patch): the look stays down.
     st = page.evaluate(run, [FLAT, 1, 0, 0, 15, 15])
     assert st["look"] == 90 and st["wall"] == 0 and st["walked"] > 0.5, st
@@ -640,7 +653,7 @@ def test_the_pick_digs_any_way_the_look_points(site, context):
     page.evaluate(FLAT)
     res = page.evaluate("""() => {
       const d = G.dive, out = {};
-      // Straight ways stay straight; a slant between them is kept, in 15 degree steps. A still
+      // Any angle is kept (v7, the owner: "Poista 15 asteen raja"; v1-v6 rounded it). A still
       // thumb keeps the last look. (No dive is passed, so the left stick's v4 aims, at a wall,
       // down or up, are left out here; the Autokaivu test plays those.)
       const aim = (ax, ay) => { ctl.ax = ax; ctl.ay = ay; const r = digDir(); return Math.round(r.a * 180 / Math.PI); };
@@ -660,7 +673,7 @@ def test_the_pick_digs_any_way_the_look_points(site, context):
       out.face = d.face;
       return out;
     }""")
-    assert res["angles"] == [0, 0, -90, -90, 45, 135, 0, 0]
+    assert res["angles"] == [0, 0, -90, -90, 45, 135, 6, 6]
     assert res["n"] >= 12 and res["side"] and res["slant"] >= 5 and res["face"] == 1, res
     assert page.errors == []
 
@@ -682,7 +695,7 @@ def test_a_wobbling_thumb_keeps_the_dig_going(site, context):
       return { p0: b0, p1: d.dig.bank, a: Math.round(d.dig.a * 180 / Math.PI) };
     }""")
     # The work earned so far is kept, and grows on.
-    assert res["a"] == 60 and res["p1"] > res["p0"] > 0
+    assert res["a"] == 56 and res["p1"] > res["p0"] > 0
 
 
 def test_the_pad_cannot_be_dug_and_the_lander_lands_on_it_every_day(site, context):
@@ -733,7 +746,8 @@ def test_the_rock_is_twice_as_wide_as_at_first(site, context):
     page = open_game(site, context)
     new_game(page)
     st = page.evaluate("[GW, GH, ROCK_RX, ROCK_RY, G.massStart, LOST_R]")
-    assert st[:4] == [192, 168, 80, 60], st
+    # v7: the world grew to fit the biggest of the new rocks; Möhkäle itself is the same size.
+    assert st[:4] == [256, 232, 80, 60], st
     assert st[4] > 4 * 40000 and st[5] > st[2] * 1.4, st
     assert page.errors == []
 
@@ -950,13 +964,14 @@ def test_drifting_into_space_loses_the_cargo(site, context):
     assert "avaruuteen" in page.text_content("#report-lines")
 
 
-def test_the_air_runs_only_outside_the_lander(site, context):
+def test_the_air_runs_inside_the_lander_too(site, context):
+    """v7 (the owner): the air runs in the lander as outside, a second a second."""
     page = open_game(site, context)
     new_game(page)
     frozen(page)
     a = page.evaluate("""() => { const d = G.dive, a0 = d.air; for (let i = 0; i < 120; i++) step(STEP);
       const inside = a0 - d.air; d.x += 5; const a1 = d.air; for (let i = 0; i < 120; i++) step(STEP); return [inside, a1 - d.air]; }""")
-    assert a[0] == 0 and a[1] == pytest.approx(1, abs=0.02)
+    assert a[0] == pytest.approx(1, abs=0.02) and a[1] == pytest.approx(1, abs=0.02)
 
 
 def test_a_small_piece_cut_loose_drifts_off_and_a_big_one_stays(site, context):
@@ -1029,7 +1044,7 @@ def test_each_upgrade_is_bought_at_its_own_station(site, context):
     money = page.evaluate("G.money")
     # The miner starts beside the hatch, and every upgrade has a station of its own.
     assert page.evaluate("[stationAt() === null, STATIONS.map(s => s.id).sort().join()]") == [
-        True, "air,bag,guns,hatch,jet,lander,ref,tool"]
+        True, "air,bag,guns,hatch,jet,lander,ref,scan,tool"]
     # Walking left with the stick reaches the stations; the card shows the one stood at.
     seen = page.evaluate("""() => new Promise(done => { const seen = []; ctl.sx = -1;
       const t = setInterval(() => { const s = stationAt(); if (s && !seen.includes(s.id)) seen.push(s.id);
@@ -1047,7 +1062,7 @@ def test_each_upgrade_is_bought_at_its_own_station(site, context):
     assert st[0] == money - st[3] and st[1] == 1 and st[2] == 20
     page.wait_for_function("document.querySelector('#card b').textContent.includes('taso 1')")
     # The buy is saved at once.
-    assert page.evaluate("JSON.parse(localStorage.getItem('ai-pelit:mohkale:peli2')).up.bag") == 1
+    assert page.evaluate("JSON.parse(localStorage.getItem('ai-pelit:mohkale:peli3')).up.bag") == 1
     # Away from every station there is no card.
     page.evaluate("() => { ship.x = (STATIONS[0].x + STATIONS[1].x) / 2; }")
     page.wait_for_function("document.getElementById('card').hidden")
@@ -1064,7 +1079,7 @@ def test_the_flights_start_the_day_once_and_a_tap_skips_them(site, context):
     page.click("#go")
     page.wait_for_function("!!flight && flight.kind === 'down'")
     # The day began, and was saved, before the flight is drawn; more taps start nothing.
-    assert page.evaluate("[starts, G.phase, JSON.parse(localStorage.getItem('ai-pelit:mohkale:peli2')).phase]") == [1, "dive", "dive"]
+    assert page.evaluate("[starts, G.phase, JSON.parse(localStorage.getItem('ai-pelit:mohkale:peli3')).phase]") == [1, "dive", "dive"]
     page.evaluate("beginDive()")
     # Left alone, the flight lands by itself in about two seconds.
     page.wait_for_function("mode === 'dive' && !flight", timeout=4000)
@@ -1085,7 +1100,7 @@ def test_the_ship_has_a_room_of_its_own_for_each_upgrade(site, context):
     leave(page)
     rooms = page.evaluate("ROOMS.map(r => [r.id, r.name, r.x0, r.w])")
     # The bridge in front, a room for each upgrade bar the lander's, and the hangar at the back.
-    assert [r[0] for r in rooms] == ["bridge", "tool", "air", "bag", "jet", "ref", "guns", "hangar"]
+    assert [r[0] for r in rooms] == ["bridge", "tool", "air", "bag", "scan", "jet", "ref", "guns", "hangar"]
     assert len({r[1] for r in rooms}) == len(rooms)
     # Every upgrade's station stands inside its own room; the lander's and the hatch in the hangar.
     inside = page.evaluate("""() => STATIONS.map(s => { const r = ROOMS.find(q => q.id === s.id) || ROOMS[ROOMS.length - 1];
@@ -1132,7 +1147,7 @@ def test_the_lander_upgrade_lands_on_other_sides(site, context):
         seen.append(page.evaluate("G.padAt"))
     assert seen == [1, 2, 3, 0, 1]
     assert "Oikea kylki" in page.text_content("#card")
-    assert page.evaluate("JSON.parse(localStorage.getItem('ai-pelit:mohkale:peli2')).padAt") == 1
+    assert page.evaluate("JSON.parse(localStorage.getItem('ai-pelit:mohkale:peli3')).padAt") == 1
     # Each pad: the day starts in the lander on it, turned to face out, and the miner stays put.
     for i in range(4):
         st = page.evaluate("""i => { G.padAt = i; G.pad = G.pads[i]; G.phase = 'shop'; startDay(); const d = G.dive, p = G.pad;
@@ -1185,9 +1200,10 @@ def test_a_reload_in_the_shop_keeps_the_money_and_the_rock(site, context):
     # A new game over a saved one asks first.
     page.evaluate("showMenu()")
     page.click("#new")
+    page.locator("#lv-list button").nth(0).click()
     assert page.locator("#confirm").is_visible()
     page.click("#confirm-no")
-    assert page.evaluate("JSON.parse(localStorage.getItem('ai-pelit:mohkale:peli2')).day") == 2
+    assert page.evaluate("JSON.parse(localStorage.getItem('ai-pelit:mohkale:peli3')).day") == 2
 
 
 def test_an_old_save_without_the_pad_is_not_offered(site, context):
@@ -1196,7 +1212,7 @@ def test_an_old_save_without_the_pad_is_not_offered(site, context):
     frozen(page)
     st = page.evaluate("""() => { const s = snapshot(); const noPad = Object.assign({}, s); delete noPad.pad; delete noPad.pads;
       const noLook = Object.assign({}, s); delete noLook.look;
-      localStorage.removeItem('ai-pelit:mohkale:peli2');
+      localStorage.removeItem('ai-pelit:mohkale:peli3');
       localStorage.setItem('ai-pelit:mohkale:peli', JSON.stringify(noPad));
       return [restore(noPad), restore(noLook), restore(s)]; }""")
     assert st == [False, False, True]
@@ -1220,7 +1236,7 @@ def test_a_stale_tab_never_writes_over_the_newer_run(site, context):
     b.click("#resume")
     b.wait_for_function("G.phase === 'dive' && !document.getElementById('dig').hidden")
     b.evaluate("() => { G.dive.cargo[5] = 6 * VOX; }")
-    key = "JSON.parse(localStorage.getItem('ai-pelit:mohkale:peli2'))"
+    key = "JSON.parse(localStorage.getItem('ai-pelit:mohkale:peli3'))"
     # A's Jatka from its stale pause: it stops and shows the menu, and the save is still B's.
     a.click("#continue")
     a.wait_for_function("!document.getElementById('menu').hidden")
@@ -1289,7 +1305,7 @@ def test_pausing_stops_the_air_and_going_away_pauses(site, context):
     assert page.evaluate("G.dive.air") == a
     page.click("#continue")
     page.wait_for_function("!document.getElementById('dig').hidden")
-    assert page.evaluate("JSON.parse(localStorage.getItem('ai-pelit:mohkale:peli2')).phase") == "dive"
+    assert page.evaluate("JSON.parse(localStorage.getItem('ai-pelit:mohkale:peli3')).phase") == "dive"
 
 
 # A round rock of plain stone, radius 16 units, in place of the real one (and no pad).
@@ -1372,27 +1388,35 @@ def test_each_tool_digs_at_its_own_pace_and_feel(site, context):
       const out = [];
       for (let l = 0; l < TOOLS.length; l++) {
         G.up.tool = l; d.dig = null; G.look = Math.PI / 2; ctl.dig = true; events.length = 0;
-        let n = 0, strikes = 0, steps = 0; const T = 7;
+        let n = 0, strikes = 0, booms = 0, steps = 0; const T = 7;
         for (let t = 0; t < T - 1e-9; t += STEP) {
           d.x = x; d.y = y; d.vx = d.vy = 0; d.air = 30; d.stun = 0; step(STEP); steps++;
           n += cut.length; for (const [vx, vy, c] of cut) grid[vy * NX + vx] = c; cut.length = 0;
-          strikes += events.filter(e => e.kind === 'strike').length;
+          strikes += events.filter(e => e.kind === 'strike' && e.tool === TOOLS[l].id).length;
+          booms += events.filter(e => e.kind === 'boom').length;
           const dugs = events.filter(e => e.kind === 'dug').length; events.length = 0;
           if (dugs) out.lastDugs = dugs;
         }
         ctl.dig = false;
-        out.push({ id: TOOLS[l].id, rate: (n + d.dig.bank) / T, want: UP.tool.power[l] * VOX * TOOLS[l].wide, strikes });
-        d.dig = null; step(STEP);
+        out.push({ id: TOOLS[l].id, rate: (n + (d.dig.bank || 0)) / T, want: UP.tool.power[l] * VOX * TOOLS[l].wide, strikes, booms });
+        d.dig = null; rockets = []; step(STEP);
       }
       window.removeCell = rc;
       return out;
     }""")
     for r in res:
+        # The rocket launcher (v7) waits at least ROCKET_GAP between rockets, so on a small burst
+        # it is slower than the work rule, never faster.
+        if r["id"] == "raketti":
+            assert r["rate"] <= r["want"] * 1.1, r
+            continue
         assert r["rate"] == pytest.approx(r["want"], rel=0.1), r
     # Each better tool digs faster than the one before it.
     assert all(a["rate"] < b["rate"] for a, b in zip(res, res[1:])), res
-    # The pick and the hammer strike on a beat (the hammer slower); the others cut steadily.
-    assert [r["strikes"] for r in res][2:] == [0, 0, 0]
+    # The pick and the hammer strike on a beat (the hammer slower); the others cut steadily, and
+    # the rocket launcher (v7) bursts its rockets on the rock, paced as the 2-wide cutters.
+    assert [r["strikes"] for r in res][2:] == [0, 0, 0, 0]
+    assert [r["booms"] > 0 for r in res] == [False, False, False, False, True, False], res
     assert 20 <= res[0]["strikes"] <= 24 and 9 <= res[1]["strikes"] <= 10, res
     assert page.errors == []
 
@@ -1430,7 +1454,7 @@ def test_a_reload_during_a_flight_loses_nothing_and_repeats_nothing(site, contex
     page.evaluate("""() => { G.day = DAYS; window.sent = []; AiPelitScores.submit = (s, later) => { sent.push(s); return true; }; }""")
     leave(page, to_ship=False)
     page.wait_for_function("!!flight && flight.kind === 'up'")
-    st = page.evaluate("[sent, G.result.score, localStorage.getItem('ai-pelit:mohkale:peli2'), JSON.parse(localStorage.getItem('ai-pelit:mohkale:ennatys'))]")
+    st = page.evaluate("[sent, G.result.score, localStorage.getItem('ai-pelit:mohkale:peli3'), JSON.parse(localStorage.getItem('ai-pelit:mohkale:ennatys'))]")
     assert st[0] == [st[1]] and st[2] is None and st[3] == st[1] > 0, st
     page.reload()
     page.wait_for_function("!document.getElementById('menu').hidden")
@@ -1452,4 +1476,272 @@ def test_a_planned_run_can_win_but_lazy_play_cannot(site, context):
         assert not lazy["won"] and lazy["score"] == 0 and lazy["share"] > 0.9, (seed, lazy)
     # A perfect run's score is the best one can reach: about 38 000 to 44 000 points on the bigger rock.
     assert 30000 < page.evaluate("planRun(1, 1).score") < 55000
+    assert page.errors == []
+
+
+# ---- v7 (#688): the owner's asks, pinned ----
+
+def test_v7_six_tools_in_the_owners_order(site, context):
+    """The owner's lineup: three plain tools, then a laser, the rocket launcher and the best laser."""
+    page = open_game(site, context)
+    st = page.evaluate("[UP.tool.levels, TOOLS.map(t => t.id), UP.tool.price]")
+    assert st[0] == ["Hakku", "Moukari", "Pora", "Laser", "Raketinheitin", "Plasmalaser"]
+    assert st[1] == ["hakku", "moukari", "pora", "laser", "raketti", "plasma"]
+    assert st[2] == sorted(st[2]) and len(st[2]) == 6
+
+
+def test_v7_the_laser_cuts_a_round_spot_far_off(site, context):
+    """The laser reaches 4 units, the plasma laser 8, and each cuts a round spot (the owner)."""
+    page = open_game(site, context)
+    new_game(page)
+    frozen(page)
+    page.evaluate(FLAT)
+    res = page.evaluate("""() => {
+      const d = G.dive, out = {};
+      for (const [l, gap] of [[3, 3], [5, 7], [3, 6]]) {
+        // Open space gap units deep under the feet, rock below it.
+        const fx = Math.floor(d.x * RES), fy = Math.round(d.y * RES);
+        for (let y = fy; y < fy + gap * RES; y++) for (let x = fx - 2 * RES; x < fx + 2 * RES; x++) grid[y * NX + x] = 0;
+        G.up.tool = l; G.look = Math.PI / 2;
+        const st = digTarget(d, digDir(d), TOOLS[l]);
+        out[l + ':' + gap] = st && st.cells ? { n: st.cells.length / 2, far: (st.y0 - fy) / RES } : null;
+      }
+      return out;
+    }""")
+    assert res["3:3"] and res["3:3"]["far"] >= 2.5, res
+    assert res["5:7"] and res["5:7"]["far"] >= 6.5 and res["5:7"]["n"] > res["3:3"]["n"], res
+    # Past the laser's reach nothing is cut.
+    assert res["3:6"] is None, res
+
+
+def test_v7_the_rocket_launcher_fires_rockets_that_burst_on_rock(site, context):
+    page = open_game(site, context)
+    new_game(page)
+    frozen(page)
+    page.evaluate(FLAT)
+    res = page.evaluate("""() => {
+      const d = G.dive, m0 = G.mass;
+      G.up.tool = 4; G.look = Math.PI / 2; ctl.dig = true; d.air = 99;
+      let fired = 0, booms = 0;
+      for (let i = 0; i < 60; i++) {
+        d.vx = d.vy = 0; events.length = 0; step(STEP);
+        fired += events.filter(e => e.kind === 'strike').length;
+        booms += events.filter(e => e.kind === 'boom').length;
+      }
+      ctl.dig = false;
+      return { fired, booms, dug: m0 - G.mass };
+    }""")
+    assert res["fired"] >= 2 and res["booms"] >= 1 and res["dug"] > 50, res
+    assert page.errors == []
+
+
+def test_v7_the_dig_thumb_aims_at_any_angle(site, context):
+    """The owner: "Poista 15 asteen raja"."""
+    page = open_game(site, context)
+    new_game(page)
+    frozen(page)
+    a = page.evaluate("() => { ctl.ax = Math.cos(0.3); ctl.ay = Math.sin(0.3); digDir(G.dive); ctl.ax = ctl.ay = 0; return G.look; }")
+    assert a == pytest.approx(0.3, abs=1e-6)
+
+
+def test_v7_a_voxel_or_two_in_the_way_goes_at_once(site, context):
+    """The owner: small cuts go "suhteessa nopeasti": a pick strike waits only its share of a strip."""
+    page = open_game(site, context)
+    new_game(page)
+    frozen(page)
+    page.evaluate(FLAT)
+    t = page.evaluate("""() => {
+      const d = G.dive, x = d.x, y = d.y;
+      G.up.tool = 0; G.look = Math.PI / 2; d.dig = null;
+      const st = digTarget(d, digDir(d), TOOLS[0]);
+      // All of the strip under the feet but one voxel goes; the pick then strikes that one.
+      for (let i = 2; i < st.cells.length; i += 2) grid[st.cells[i + 1] * NX + st.cells[i]] = 0;
+      const j = st.cells[1] * NX + st.cells[0];
+      ctl.dig = true;
+      let n = 0;
+      for (; n < 40 && grid[j]; n++) { d.x = x; d.y = y; d.vx = d.vy = 0; d.air = 99; step(STEP); }
+      ctl.dig = false;
+      return n * STEP;
+    }""")
+    assert t < 0.3 * 0.5, t
+
+
+def test_v7_the_air_runs_in_the_lander_too_and_lahde_waits_for_a_walk(site, context):
+    """The owner: "ilma kuluu vaikka olet landerin vieressä", and no leaving at once."""
+    page = open_game(site, context)
+    new_game(page)
+    frozen(page)
+    a = page.evaluate("""() => { const d = G.dive, a0 = d.air; for (let i = 0; i < 120; i++) step(STEP);
+      return [a0 - d.air, inLander(d), d.wasOut]; }""")
+    assert a[0] == pytest.approx(1, abs=0.02) and a[1] and not a[2]
+    page.evaluate("updateHud()")
+    assert page.locator("#leave").is_hidden()
+    page.evaluate("() => { const d = G.dive, x = d.x; d.x += 5; step(STEP); d.x = x; step(STEP); updateHud(); }")
+    assert page.evaluate("G.dive.wasOut") and page.locator("#leave").is_visible()
+
+
+def test_v7_low_air_breathes_red_and_beats(site, context):
+    """The owner: an effect from 30 s of air left."""
+    page = open_game(site, context)
+    new_game(page)
+    frozen(page)
+    op = page.evaluate("""() => { const v = document.getElementById('lowair'), d = G.dive, out = [];
+      d.air = 40; airEffect(d, 1000); out.push(+v.style.opacity);
+      d.air = 20; let hi = 0; for (let t = 0; t < 2000; t += 50) { airEffect(d, 2000 + t); hi = Math.max(hi, +v.style.opacity); } out.push(hi);
+      d.air = 3; hi = 0; for (let t = 0; t < 2000; t += 50) { airEffect(d, 5000 + t); hi = Math.max(hi, +v.style.opacity); } out.push(hi);
+      return out; }""")
+    assert op[0] == 0 and 0.1 < op[1] < op[2] <= 0.85, op
+
+
+def test_v7_each_rock_starts_from_scratch_with_its_own_size_and_days(site, context):
+    page = open_game(site, context)
+    page.click("#new")
+    names = page.locator("#lv-list button").all_inner_texts()
+    assert len(names) == 6 and "Möhkäle" in names[0] and "Pikkukivi" in names[1] and "Jättiläinen" in names[5]
+    page.click("#lv-back")
+    new_game(page, level=1)
+    st = page.evaluate("[G.lvl, DAYS, G.up.tool, G.money, ROCK_RX]")
+    assert st == [1, 12, 0, 0, 34]
+    page.evaluate("saveRun()")
+    assert page.evaluate("JSON.parse(localStorage.getItem('ai-pelit:mohkale:peli3')).lvl") == 1
+    page.reload()
+    page.wait_for_function("!document.getElementById('menu').hidden")
+    assert "Pikkukivi" in page.locator("#resume").inner_text() and "/12" in page.locator("#resume").inner_text()
+    page.click("#resume")
+    page.wait_for_function("G && G.phase === 'dive' && mode === 'dive'")
+    assert page.evaluate("[G.lvl, DAYS, ROCK_RX]") == [1, 12, 34]
+    assert page.errors == []
+
+
+def test_v7_each_rock_keeps_its_own_record_and_only_mohkale_sends_scores(site, context):
+    page = open_game(site, context)
+    new_game(page, level=2)
+    frozen(page)
+    res = page.evaluate("""() => { let sent = 0; window.AiPelitScores = { submit() { sent++; return false; }, prompt() {} };
+      G.result = { score: 1234 }; commitEnd();
+      return [sent, localStorage.getItem('ai-pelit:mohkale:ennatys'), localStorage.getItem('ai-pelit:mohkale:ennatys-2')]; }""")
+    assert res == [0, None, "1234"]
+
+
+def test_v7_the_rock_is_dark_until_the_lamp_lights_it(site, context):
+    """The owner: fog of war; the lamp sees less without upgrades, the scanner finds ore further."""
+    page = open_game(site, context)
+    new_game(page)
+    frozen(page)
+    st = page.evaluate("""() => {
+      const d = G.dive, U = upVec(d), at = (k) => { const x = Math.floor((d.x - U[0] * k) * RES), y = Math.floor((d.y - U[1] * k) * RES); return seen[y * NX + x]; };
+      // The lamp shines from half a unit above the feet: 1.9 units down is inside its 2.5, 3.5 not.
+      const before = [at(1.9), at(3.5), at(8)];
+      step(STEP);
+      const lit = [at(1.9), at(3.5), at(8)];
+      // The best scanner's lamp (4.5 units) lights 3.5 units down too.
+      G.up.scan = 3; step(STEP); const far = at(3.5); G.up.scan = 0;
+      // The map does not give the dark away: a deep unit shows dark stone, not its ore.
+      const c = [0, 0, 0, 0]; unitColor(Math.floor(ROCK_CX), Math.floor(ROCK_CY), c);
+      return { before, lit, far, mini: c.slice(0, 3), light: LIGHTS };
+    }""")
+    assert st["before"][1:] == [0, 0] and st["lit"] == [1, 0, 0] and st["far"] == 1, st
+    assert st["mini"] == [52, 46, 42], st
+    assert st["light"][0] < st["light"][-1]
+    # The scanner finds ore (only ore) round the miner, as its ring passes.
+    n = page.evaluate("""() => { G.up.scan = 3; scanT = 0; for (let i = 0; i < 60; i++) step(STEP);
+      let ore = 0, other = 0; for (let i = 0; i < seen.length; i++) if (seen[i] === 2) { if (isOre(grid[i])) ore++; else other++; }
+      return [ore, other]; }""")
+    assert n[0] > 0 and n[1] == 0, n
+    # The dark is saved with the run.
+    assert page.evaluate("decodeGrid(snapshot().seen, NX * NY, 3).every((v, i) => v === seen[i])")
+
+
+def test_v7_picked_ore_says_its_name_and_full_bag_says_it_does_not_fit(site, context):
+    page = open_game(site, context)
+    new_game(page)
+    frozen(page)
+    res = page.evaluate("""() => {
+      const d = G.dive, t = BLOCKS.findIndex((b, i) => i && isOre(i));
+      orenames = []; orebits = [];
+      oreBit(10, 10, t, false); oreBit(11, 10, t, false);
+      const a = orenames.map(n => [n.ore, n.full]), bits = orebits.length;
+      oreBit(12, 10, t, true);
+      return { t, a, bits, b: orenames.map(n => [n.ore, n.full]) };
+    }""")
+    assert res["a"] == [[res["t"], False]] and res["bits"] == 2
+    assert res["b"] == [[res["t"], False], [res["t"], True]]
+    # The names fade in ORENAME_T (1.3 s), the bits drifting off in 1.6 s.
+    page.evaluate("() => { for (let i = 0; i < Math.ceil(1.7 / STEP); i++) { G.dive.air = 30; step(STEP); } }")
+    assert page.evaluate("[orenames.length, orebits.length]") == [0, 0]
+
+
+def test_v7_only_a_big_piece_says_it_broke_off(site, context):
+    page = open_game(site, context)
+    new_game(page)
+    frozen(page)
+    page.evaluate("() => { hint('', ''); events.length = 0; events.push({ kind: 'piece', n: 5 * VOX, cells: [] }); handleEvents(); }")
+    assert page.locator("#hint").inner_text() == ""
+    page.evaluate("() => { events.push({ kind: 'piece', n: 20 * VOX, cells: [] }); handleEvents(); }")
+    assert page.locator("#hint").inner_text() == "Lohkare irtosi!"
+
+
+V6_SAVE = """() => {
+  // A v6 run: v6's 192 x 168 world, the rock's centre at 96, 92 (v7's minus 32, 32).
+  const s = snapshot(), g = decodeGrid(s.grid), ow = 192 * RES, k = 32 * RES, old = new Uint8Array(192 * RES * 168 * RES);
+  for (let y = 0; y < 168 * RES; y++) old.set(g.subarray((y + k) * NX + k, (y + k) * NX + k + ow), y * ow);
+  const o = JSON.parse(JSON.stringify(s));
+  o.grid = encodeGrid(old); delete o.seen; delete o.lvl; o.up.tool = 4; delete o.up.scan;
+  o.pads = s.pads.map(p => Object.assign({}, p, { x: p.x - 32, y: p.y - 32 }));
+  if (o.dive) { o.dive.x -= 32; o.dive.y -= 32; o.dive.lx -= 32; o.dive.ly -= 32; delete o.dive.wasOut; }
+  return { o, mass: G.mass, x: G.dive && G.dive.x };
+}"""
+
+
+def test_v7_a_v6_run_plays_from_memory_when_the_move_cannot_be_written(site, context):
+    page = open_game(site, context)
+    new_game(page)
+    frozen(page)
+    v6 = page.evaluate(V6_SAVE)
+    page.evaluate("""o => { localStorage.clear(); localStorage.setItem('ai-pelit:mohkale:peli2', JSON.stringify(o)); }""", v6["o"])
+    # Storage that reads but refuses every write (a full phone).
+    page.add_init_script("Storage.prototype.setItem = function () { throw new Error('QuotaExceededError'); };")
+    page.reload()
+    page.wait_for_function("!document.getElementById('menu').hidden")
+    assert page.locator("#resume").is_visible()
+    assert page.evaluate("[localStorage.getItem('ai-pelit:mohkale:peli3'), localStorage.getItem('ai-pelit:mohkale:peli2-siirretty')]") == [None, None]
+    page.click("#resume")
+    page.wait_for_function("G && G.phase === 'dive' && mode === 'dive'")
+    assert page.evaluate("[G.mass, G.up.tool]") == [v6["mass"], 5]
+    assert page.errors == []
+
+
+def test_v7_a_v6_run_goes_on_once_moved_to_the_bigger_world(site, context):
+    page = open_game(site, context)
+    new_game(page)
+    frozen(page)
+    v6 = page.evaluate(V6_SAVE)
+    page.evaluate("""o => { localStorage.clear(); localStorage.setItem('ai-pelit:mohkale:peli2', JSON.stringify(o)); }""", v6["o"])
+    page.reload()
+    page.wait_for_function("!document.getElementById('menu').hidden")
+    assert page.locator("#resume").is_visible()
+    assert page.evaluate("localStorage.getItem('ai-pelit:mohkale:peli2-siirretty')") == "true"
+    page.click("#resume")
+    page.wait_for_function("G && G.phase === 'dive' && mode === 'dive'")
+    st = page.evaluate("[G.mass, G.dive.x, G.up.tool, G.up.scan, G.lvl]")
+    assert st == [v6["mass"], pytest.approx(v6["x"]), 5, 0, 0]
+    # v6 kept no walk out, so the moved day in the lander waits for one before Lähde (the review).
+    frozen(page)
+    left = page.evaluate("""() => {
+      const d = G.dive, at = [d.x, d.y], before = [inLander(d), d.wasOut];
+      $('leave').click();
+      const stayed = G.phase === 'dive' && !d.done;
+      d.x = ROCK_CX; d.y = ROCK_CY; step(STEP);
+      d.x = at[0]; d.y = at[1]; d.vx = d.vy = 0;
+      return [before, stayed, d.wasOut, inLander(d)];
+    }""")
+    assert left == [[True, False], True, True, True]
+    page.evaluate("() => $('leave').click()")
+    page.wait_for_function("G.phase !== 'dive'")
+    # The old save stays as v6 left it, and a run finished here does not come back from it.
+    assert page.evaluate("JSON.parse(localStorage.getItem('ai-pelit:mohkale:peli2')).up.tool") == 4
+    page.evaluate("() => { stop(); store(SAVE, null); }")
+    page.reload()
+    page.wait_for_function("!document.getElementById('menu').hidden")
+    assert page.locator("#resume").is_hidden()
     assert page.errors == []

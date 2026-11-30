@@ -44,6 +44,13 @@
       "note": "Möhkälettä voi kaivaa kavereiden kanssa samassa huoneessa: kaikki kaivavat samaa möhkälettä yhtä aikaa, jokaisella on omat rahat ja työkalut, ja aluksen tykit ovat yhteiset.",
       "request": "Möhkäle multiplayer (Owner chose: co-op on one shared rock, everyone digs at once and sees each other; each player's own money and upgrades, the ship's guns shared and anyone can pay toward them; the days together: a day ends when every miner is home or out of air, the next starts when everyone pressed \"Laskeudu\".)",
       "issue": "eerovil/ai-pelit#688"
+    },
+    {
+      "n": 7,
+      "date": "2026-11-30",
+      "note": "Kuusi työkalua laserista raketinheittimeen, kuusi erilaista möhkälettä, pimeys jota lamppu ja skanneri valaisevat, ja malmi lentää reppuun nimensä kanssa.",
+      "request": "Möhkäle v7 prototyypistä (Eeron toiveet): työkalut 3 ja 4 lasereiksi ja raketinheitin; ekat kolme ei-laser-tyylisiä, sitten laser, raketinheitin ja paras laser; pienet kaivut suhteessa nopeasti; happi kuluu myös landerissa ja efekti kun 30 s jäljellä; poista 15 asteen raja; älä anna poistua heti kun on tullut asteroidille; anna kaivaa myös tyhjää; laserin aoe pyöreä; malmi lentää reppuun (täydestä leijailee pois) ja malmin nimi näkyy; lisää tasoja ilman ostoksia, eri kokoisia ja muotoisia asteroideja; \"lohkare irtosi\" vain isosta palasta; pimeys (fog of war) ja skanneri joka näyttää malmit kauempaa tasoittain; näkyvyyttä vähemmän ilman päivityksiä; malmia kuten ennen (noin 65 % malmista ostaa kaiken).",
+      "issue": "eerovil/ai-pelit#688"
     }
   ]
 }

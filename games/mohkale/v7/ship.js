@@ -9,7 +9,7 @@ const NEAR = 1.2;                  // standing this close to a station shows its
 // The rooms from front to back, in units; each upgrade's station stands in the middle of its room,
 // the lander's in the hangar beside the hatch.
 const ROOMS = [{ id: 'bridge', name: 'Komentosilta', w: 5.5, wall: '#16202c' }];
-const ROOM_LOOK = { tool: ['Paja', '#1f1e24'], air: ['Happihuone', '#14262a'], bag: ['Ruuma', '#221d17'],
+const ROOM_LOOK = { tool: ['Paja', '#1f1e24'], air: ['Happihuone', '#14262a'], bag: ['Ruuma', '#221d17'], scan: ['Tutkahuone', '#17202b'],
   jet: ['Konehuone', '#261a1a'], ref: ['Jalostamo', '#1a2419'], guns: ['Tykkikansi', '#1c1f26'] };
 for (const u of UPGRADES) if (ROOM_LOOK[u.id]) ROOMS.push({ id: u.id, name: ROOM_LOOK[u.id][0], w: 4.4, wall: ROOM_LOOK[u.id][1] });
 ROOMS.push({ id: 'hangar', name: 'Hangaari', w: 7.4, wall: '#1a222b' });

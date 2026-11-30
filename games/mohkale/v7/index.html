@@ -17,6 +17,7 @@
   <span id="mass"></span>
   <button id="pause" aria-label="Tauko">Ⅱ</button>
 </header>
+<div id="lowair" aria-hidden="true"></div>
 <p id="hint" aria-live="polite"></p>
 <button id="leave" hidden>🚀 Lähde</button>
 <button id="dig" hidden aria-label="Kaiva">⛏<i id="look"></i></button>
@@ -45,6 +46,12 @@
     <button id="resume" class="primary" hidden>Jatka</button>
     <button id="new">Uusi peli</button>
     <button id="multi">👥 Pelaa kavereiden kanssa</button>
+  </section>
+  <section class="panel" id="levels" hidden>
+    <h2>Valitse möhkäle</h2>
+    <p class="tip small">Jokainen alkaa alusta, ilman ostoksia.</p>
+    <div id="lv-list"></div>
+    <button id="lv-back">Takaisin</button>
   </section>
   <section class="panel" id="confirm" hidden>
     <h2>Uusi möhkäle?</h2>
