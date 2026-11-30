@@ -4,7 +4,7 @@ clouds at dusk, glowing runway lights. On a slow phone the library steps itself 
 game's own pixel-ratio step waits until the library has nothing left to drop."""
 import pytest
 
-from test_lentokone_v4 import go, open_game
+from test_lentokone_v5 import go, open_game
 
 
 def ready(site, context):
