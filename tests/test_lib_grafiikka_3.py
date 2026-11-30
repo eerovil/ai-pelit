@@ -354,10 +354,25 @@ def test_host_chromium_has_reversed_depth_and_draws_it_into_a_float_depth_buffer
     page.evaluate("gfx.bloom(false)")
     frames(page)
     assert page.evaluate("gfx.depthInfo().float") is True
-    for step in (1, 2, 3):
+    for step in (1, 2):
         page.evaluate(f"gfx.tier({step})")
         frames(page)
         assert page.evaluate("gfx.depthInfo().float") is True, step
+    # Step 3 is the slowest phone's: no picture and no copy pass, reversed depth straight to the screen.
+    page.evaluate("gfx.tier(3)")
+    frames(page)
+    assert page.evaluate("gfx.depthInfo()")["float"] is False
+    assert page.evaluate("gfx.depthInfo()")["reversed"] is True
+    assert page.errors == []
+
+
+def test_a_canvas_with_no_size_does_not_turn_the_float_path_off(site, context):
+    page = open_demo(site, context)
+    page.evaluate("gfx.bloom(false)")
+    page.evaluate("renderer.setSize(0, 0, false); renderer.render(scene, camera)")
+    page.evaluate("renderer.setSize(360, 640, false)")
+    frames(page)
+    assert page.evaluate("gfx.depthInfo().float") is True
     assert page.errors == []
 
 

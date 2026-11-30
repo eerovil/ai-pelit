@@ -96,8 +96,9 @@ V3.gfx = window.AiPelitGrafiikka ? AiPelitGrafiikka.setup(THREE, renderer, scene
   away fought at near 0.1 m; a phone's may be worse). So every 3D game:
   - makes its renderer with `reversedDepthBuffer: true`. Where the phone has `EXT_clip_control`,
     three.js turns reversed depth on and the library draws the scene into a picture with a 32-bit float
-    depth buffer at every step, then copies it to the screen. Without it (the Redmi Note 5's Chrome 101
-    has none) the game draws as before. `gfx.depthInfo()` tells `{ reversed, float, near, far }`.
+    depth buffer at steps 0-2, then copies it to the screen (step 3, the slowest phone's, skips that
+    copy). Without it (the Redmi Note 5's Chrome 101 has none) the game draws as before. A HUD scene
+    drawn after with `autoClear` off lands over everything, not depth-tested against the game scene. `gfx.depthInfo()` tells `{ reversed, float, near, far }`.
   - sets `camera.near` to at least 0.3 m, or as near as the camera needs and never under 0.15 m (the
     library warns once in the console below that), with the reason in a comment. Leave `far` alone:
     it hardly matters, and sun discs, hills and stars drawn without fog sit past the fog's end.

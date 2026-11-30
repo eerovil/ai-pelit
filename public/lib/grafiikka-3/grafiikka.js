@@ -29,7 +29,7 @@
 //   - the lights are looked up every 30 frames, not by walking the whole scene each frame;
 //   - quality steps, chosen by the library from the frames it draws (below).
 // Steps: 0 everything; 1 no glow; 2 also no clouds, ground or soft shadows; 3 nothing at all: no
-// sky, no tone mapping, and the materials compile to three.js's own shaders (on the Redmi even the
+// sky, no float depth picture, no tone mapping, and the materials compile to three.js's own shaders (on the Redmi even the
 // tone mapping and a plain gradient sky still cost Pallorata 7 of its 50 frames a second). The library measures the time between frames of its scene: after the first second (it
 // builds the shaders) it judges each further second (at least 4 frames, so a phone at 6 frames a
 // second is judged too). A median frame over 37 ms (under 27 a second) goes straight to step 3; one
@@ -322,7 +322,7 @@
       if (n === tier) return tier;
       tier = n;
       bloomOn = tier === 0 && bloomWanted && float;
-      if (!bloomOn && !deepOk) freeTargets();
+      if (!bloomOn && !deep()) freeTargets();
       const def = (m, name, on) => { if ((name in m.defines) !== on) { if (on) m.defines[name] = ''; else delete m.defines[name]; m.needsUpdate = true; } };
       def(skyMat, 'GFX_NO_CLOUDS', tier >= 2);
       // three.js builds the materials again itself when the tone mapping changes.
@@ -394,10 +394,13 @@
         #include <colorspace_fragment>
       }`, { tex: { value: null } }, true);
     // Reversed depth is on when the game asked for it and the phone has EXT_clip_control (three.js
-    // decides). It pays off only with a float depth buffer, which only a render target has; without a
-    // float colour target the picture would band, so such a phone draws as before.
+    // decides, and the sky and gfx.layer follow it). It pays off only with a float depth buffer, which
+    // only a render target has. A phone without a float colour target (the picture would band), and
+    // every phone at step 3, draws straight to the screen with reversed depth in its 24-bit buffer:
+    // about as sharp as normal depth there, no worse.
     const reversed = !!renderer.capabilities.reversedDepthBuffer;
     let deepOk = reversed && float, deepNow = false;
+    const deep = () => deepOk && tier < 3;
     let rtMain = null, rtA = null, rtB = null, busy = false, deepTarget = false;
     // The game's own smooth edges, kept in the glow's picture; only a phone fast enough for step 0 draws it.
     const msaa = (renderer.getContext().getContextAttributes() || {}).antialias ? 4 : 0;
@@ -406,12 +409,13 @@
     function freeTargets() { if (rtMain) { rtMain.dispose(); rtA.dispose(); rtB.dispose(); rtMain = rtA = rtB = null; } }
     function targets() {
       renderer.getDrawingBufferSize(size);
-      if (rtMain && rtMain.width === size.x && rtMain.height === size.y && deepTarget === deepOk) return;
+      if (rtMain && rtMain.width === size.x && rtMain.height === size.y && deepTarget === deep()) return;
       freeTargets();
-      deepTarget = deepOk;
+      deepTarget = deep();
+      checked = false;
       // The depth texture only names the depth buffer's format: with resolveDepthBuffer off three.js
       // makes a 32-bit float depth renderbuffer and never reads it back.
-      rtMain = new THREE.WebGLRenderTarget(size.x, size.y, deepOk
+      rtMain = new THREE.WebGLRenderTarget(size.x, size.y, deepTarget
         ? { type, samples: msaa, depthTexture: new THREE.DepthTexture(size.x, size.y, THREE.FloatType), resolveDepthBuffer: false }
         : { type, samples: msaa });
       const w = Math.max(1, size.x >> 2), h = Math.max(1, size.y >> 2);
@@ -420,10 +424,14 @@
     }
     const depth = { near: 0, far: 0 };
     function draw(material, target) { quad.material = material; renderer.setRenderTarget(target); orig.call(renderer, quadScene, quadCam); }
-    // Only a game scene drawn to the screen, clearing it, glows; anything drawn after it on top
-    // (a HUD scene with autoClear off) is drawn straight to the screen as before.
+    // Only a game scene drawn to the screen, clearing it, goes through the picture; anything drawn
+    // after it on top (a HUD scene with autoClear off) is drawn straight to the screen. When the
+    // picture is used, the screen has none of the game scene's depth, so such an overlay is drawn
+    // over everything, as a HUD should be; a game that needs a second pass depth-tested against the
+    // first draws both into one scene instead.
     let checked = false;
-    // Whether the float depth target works on this phone: checked once, the first time it is bound.
+    // Whether the float depth target works on this phone: checked each time a new one is made, the
+    // first time it is bound; a failure turns the float path off for the session.
     function deepWorks() {
       if (checked || !deepTarget) return true;
       checked = true;
@@ -443,7 +451,9 @@
           console.warn('grafiikka-3: camera.near ' + camera.near + ' < 0.15: far surfaces may flicker on phones without reversed depth');
         }
       }
-      if (!ours || !(bloomOn || deepOk)) { if (ours) deepNow = false; return orig.call(this, sc, camera); }
+      if (ours) this.getDrawingBufferSize(size);
+      // A hidden canvas (zero size) cannot be checked or drawn into: straight to the screen.
+      if (!ours || !(bloomOn || deep()) || !size.x || !size.y) { if (ours) deepNow = false; return orig.call(this, sc, camera); }
       busy = true;
       try {
         targets();
@@ -476,18 +486,21 @@
         if (on === undefined) return bloomOn;
         bloomWanted = !!on;
         bloomOn = bloomWanted && float && tier === 0;
-        if (!bloomOn && !deepOk) freeTargets();
+        if (!bloomOn && !deep()) freeTargets();
         return bloomOn;
       },
-      // A mesh (or every mesh in a group) lying on another surface: drawn after it (renderOrder at
+      // A mesh (or every object in a group) lying on another surface: drawn after it (renderOrder at
       // least rank) and pulled toward the camera by a depth offset growing with rank. The offset is
       // always given in normal-depth form, negative: three.js flips its sign itself when depth is
-      // reversed (three-r187 WebGLState.setPolygonOffset). The material is changed in place, so give
-      // a layer a material of its own; one already marked with another rank is copied first.
+      // reversed (three-r187 WebGLState.setPolygonOffset). WebGL offsets only triangles, so a
+      // THREE.Line or Points gets only the draw order: paint a line as a thin mesh. The material is
+      // changed in place, so the game keeps its own handle to it (a colour it sets later still
+      // shows): give a layer a material of its own, never the ground's. One already marked with
+      // another rank is copied first.
       layer(obj, rank) {
         rank = rank === undefined ? 1 : rank;
         obj.traverse(o => {
-          if (!o.isMesh) return;
+          if (!o.material) return;
           o.renderOrder = Math.max(o.renderOrder, rank);
           const one = (m) => {
             if (m.userData.gfxLayer !== undefined && m.userData.gfxLayer !== rank) m = m.clone();
