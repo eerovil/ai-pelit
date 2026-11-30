@@ -593,7 +593,15 @@ function showCut(g, st, tool) {
 function moveMiner(d, dt) {
   turnFrame(d, dt);
   const stunned = d.stun > 0;
-  const sx = stunned ? 0 : ctl.sx, sy = stunned ? 0 : ctl.sy;
+  const sy = stunned ? 0 : ctl.sy;
+  // d.down: the stick pulled mostly down (gravity's way), which Autokaivu and a still ⛏ dig. Its
+  // sideways part then neither walks nor finds a wall: a thumb a little off straight down digs
+  // straight down, not slanting (the owner, v4).
+  const down = sy >= 0.5 && sy > Math.abs(ctl.sx), sx = stunned || down ? 0 : ctl.sx;
+  // The stick aslant down: the walk climbs no steps, not even a voxel's (a dug slope is voxel
+  // steps), so a step is a wall and ⛏ or Autokaivu digs into it (the owner, v4: "ei kiipeä ylös
+  // rappusia").
+  const lift = sy >= 0.3 ? 0 : RES;
   const U = upVec(d), R = [-U[1], U[0]];
   if (faceOf(G.look)) d.face = faceOf(G.look);
   const c = bodyAt(d.x, d.y, U), gx = ROCK_CX - c[0], gy = ROCK_CY - c[1], gd = Math.hypot(gx, gy);
@@ -612,7 +620,7 @@ function moveMiner(d, dt) {
   else {
     let moved = false;
     // A ledge: lift the step up along the frame, a voxel at a time, up to one unit.
-    if (d.ground && Math.abs(vr) > 0.3) for (let k = 1; k <= RES && !moved; k++) {
+    if (d.ground && Math.abs(vr) > 0.3) for (let k = 1; k <= lift && !moved; k++) {
       const lx = nx + U[0] * k / RES, ly = ny + U[1] * k / RES;
       if (!hits(lx, ly, U) && !hits(d.x + U[0] * k / RES, d.y + U[1] * k / RES, U)) { d.x = lx; d.y = ly; d.climb = (d.climb || 0) + k / RES; moved = true; }
     }
@@ -634,7 +642,7 @@ function moveMiner(d, dt) {
   if (Math.abs(sx) >= 0.4) {
     const k = Math.sign(sx), wx = d.x + R[0] * k / RES, wy = d.y + R[1] * k / RES;
     let open = false, best = null, bw = 0, w0 = 0, bc = null;
-    for (let j = 0; j <= (d.ground ? RES : 1) && !open; j++) {
+    for (let j = 0; j <= (d.ground ? lift : Math.min(1, lift)) && !open; j++) {
       if (j > 0 && hits(d.x + U[0] * j / RES, d.y + U[1] * j / RES, U)) break; // no room to lift
       const c = bodyAt(wx + U[0] * j / RES, wy + U[1] * j / RES, U), b = blockersAt(c[0], c[1]);
       let w = 0;
@@ -670,8 +678,7 @@ function moveMiner(d, dt) {
       d.wallLook = k > 0 ? s : Math.PI - s;
     }
   }
-  // d.down: the stick pulled mostly down (gravity's way), which Autokaivu digs.
-  d.down = sy >= 0.5 && sy > Math.abs(sx);
+  d.down = down;
   // d.rise: the stick pushed mostly up (flying), which Autokaivu digs into the ceiling.
   d.rise = sy <= -0.5 && -sy > Math.abs(sx);
   // Standing: rock right under the feet, toward the centre.

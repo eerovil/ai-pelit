@@ -366,7 +366,8 @@ def test_walking_into_a_wall_with_a_still_dig_thumb_digs_into_the_wall(site, con
 def test_the_dig_stick_sits_up_and_in_so_a_thumb_can_aim_down(site, context):
     """The owner (v2): ⛏ was too low and too far right to slide the thumb down on it ("se on tosi
     hankala nyt saada osoittaa alaspäin"); it sits higher and nearer the middle, upright and sideways,
-    with a whole stick's slide of room below it. The leave button is never on ⛏: above it upright,
+    with a whole stick's slide of room below it. In v4 it is low again ("kaivuunappia voi nyt siirtää
+    alemmas"): the left stick aims down now. The leave button is never on ⛏: above it upright,
     in the corner beside it sideways, and always off the walk stick's side."""
     page = open_game(site, context)
     new_game(page)
@@ -379,8 +380,9 @@ def test_the_dig_stick_sits_up_and_in_so_a_thumb_can_aim_down(site, context):
         box, leave = page.locator("#dig").bounding_box(), page.locator("#leave").bounding_box()
         cx, cy = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
         room = page.evaluate("STICK_R")
-        # Room below for a full slide down past the stick's reach, and off the screen's right edge.
-        assert h - cy >= 2 * room, (w, h, cy)
+        # Low on the screen (the owner, v4: the left stick aims down now), still with room below
+        # for a full slide down, and off the screen's right edge.
+        assert cy >= (0.8 if h > w else 0.7) * h and h - cy >= room, (w, h, cy)
         assert w - (box["x"] + box["width"]) >= 0.18 * w, (w, h, box)
         assert cx <= 0.75 * w, (w, h, cx)
         # The leave button is on the screen and never on ⛏: above it upright, in the corner
@@ -461,6 +463,24 @@ def test_autokaivu_under_dig_lets_the_left_thumb_alone_dig(site, context):
     for sx in (0, 0.3):
         st = page.evaluate(run, [FLAT, sx, 1, 600])
         assert st["n"] >= 8 and st["down"] == st["n"] and st["look"] == 90, (sx, st)
+    # A thumb a little off straight down, also against a side wall, digs straight down and never
+    # walks sideways: the hole stays straight (the owner, v4).
+    for sx in (-0.45, 0.45):
+        drift = run.replace("return { n:", "return { x: +(d.x - x0).toFixed(3), wall: d.wall, n:").replace(
+            "const d = G.dive, cut", "const d = G.dive, x0 = d.x, cut")
+        st = page.evaluate(drift, [OFF_PAD, sx, 1, 600])
+        assert st["n"] >= 8 and st["down"] == st["n"] and st["look"] == 90 and abs(st["x"]) < 0.05 and st["wall"] == 0, (sx, st)
+    # The stick aslant down at a step half a unit high: no climbing, it digs into the step; level,
+    # the walk climbs it as before (the owner, v4).
+    step_up = """([ground, sy]) => { eval(ground)(); const d = G.dive; d.up = -Math.PI / 2; const vx = Math.floor(d.x * RES) + 3,
+      vy = Math.round(d.y * RES); for (let yy = vy - 2; yy < vy; yy++) for (let xx = vx; xx < vx + 4 * RES; xx++) grid[yy * NX + xx] = 1;
+      G.mass = countMass(); const y0 = d.y, m0 = G.mass; Object.assign(ctl, { sx: 0.8, sy, dig: false, ax: 0, ay: 0 });
+      for (let i = 0; i < 240; i++) { d.air = 30; step(STEP); } Object.assign(ctl, { sx: 0, sy: 0 });
+      return { up: +(y0 - d.y).toFixed(2), dug: m0 - G.mass }; }"""
+    st = page.evaluate(step_up, [FLAT, 0.5])
+    assert st["up"] < 0.1 and st["dug"] > 0, st
+    st = page.evaluate(step_up, [FLAT, 0])
+    assert st["up"] >= 0.45, st
     # Flying up under a ceiling digs it, straight above.
     st = page.evaluate(run, [CEILING, 0, -1, 600])
     assert st["n"] >= 8 and st["up"] == st["n"] and st["look"] == -90, st
