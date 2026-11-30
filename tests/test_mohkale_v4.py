@@ -200,6 +200,8 @@ OFF_PAD = """() => {
 }"""
 # The same with flat ground only, no wall to the right.
 FLAT = OFF_PAD.replace(" || xx >= vx + 3", "")
+# Flat ground with a low ceiling: rock from two units above the feet up.
+CEILING = OFF_PAD.replace(" || xx >= vx + 3", " || yy < y - 2 * RES")
 
 
 def frozen(page):
@@ -409,8 +411,9 @@ def test_the_dig_stick_sits_up_and_in_so_a_thumb_can_aim_down(site, context):
 def test_autokaivu_under_dig_lets_the_left_thumb_alone_dig(site, context):
     """The owner (v4): an auto-dig box right under ⛏ ("täppä siinä kaivamisnapin alla"), so the game
     plays with the left thumb alone ("voi pelata vain vasemmalla peukulla"). With it on, walking into
-    a wall digs the rock that blocks the walk (as ⛏ held does), and the stick pulled down digs down;
-    with it off, the left thumb never digs. The choice stays on the phone."""
+    a wall digs the rock that blocks the walk (as ⛏ held does), the stick pulled down digs down, and
+    (the owner, on the pull request) flying up into a ceiling digs it; with it off, the left thumb
+    never digs. The choice stays on the phone."""
     page = open_game(site, context)
     new_game(page)
     frozen(page)
@@ -439,7 +442,8 @@ def test_autokaivu_under_dig_lets_the_left_thumb_alone_dig(site, context):
       window.removeCell = keep;
       Object.assign(ctl, { sx: 0, sy: 0 });
       return { n: cut.length, right: cut.filter(([dx, dy]) => dx > 0.2).length,
-        down: cut.filter(([dx, dy]) => dy > -0.1 && Math.abs(dx) < 1).length, look: Math.round(G.look * 180 / Math.PI) }; }"""
+        down: cut.filter(([dx, dy]) => dy > -0.1 && Math.abs(dx) < 1).length,
+        up: cut.filter(([dx, dy]) => dy < -0.6 && Math.abs(dx) < 1).length, look: Math.round(G.look * 180 / Math.PI) }; }"""
     # Off (a new phone's choice): walking into the wall or pulling down digs nothing.
     assert page.evaluate("ctl.auto") is False
     assert page.evaluate(run, [OFF_PAD, 1, 0, 300])["n"] == 0
@@ -455,7 +459,10 @@ def test_autokaivu_under_dig_lets_the_left_thumb_alone_dig(site, context):
     for sx in (0, 0.3):
         st = page.evaluate(run, [FLAT, sx, 1, 600])
         assert st["n"] >= 8 and st["down"] == st["n"] and st["look"] == 90, (sx, st)
-    # Walking on open ground and flying dig nothing.
+    # Flying up under a ceiling digs it, straight above.
+    st = page.evaluate(run, [CEILING, 0, -1, 600])
+    assert st["n"] >= 8 and st["up"] == st["n"] and st["look"] == -90, st
+    # Walking on open ground and flying in the open dig nothing.
     assert page.evaluate(run, [FLAT, 1, 0, 30])["n"] == 0
     assert page.evaluate(run, [FLAT, 0, -1, 30])["n"] == 0
     # The real thumb on the left half: pulled down, it digs.

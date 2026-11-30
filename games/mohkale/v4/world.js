@@ -404,6 +404,7 @@ const AIM_STEP = Math.PI / 12;
 function digDir(d) {
   if (d && d.wall) G.look = d.wallLook;
   else if (d && d.down && !ctl.dig) G.look = Math.PI / 2; // Autokaivu, the stick pulled down
+  else if (d && d.rise && !ctl.dig) G.look = -Math.PI / 2; // Autokaivu, the stick pushed up: the ceiling
   else if (Math.hypot(ctl.ax, ctl.ay) >= 0.4) G.look = Math.round(Math.atan2(ctl.ay, ctl.ax) / AIM_STEP) * AIM_STEP;
   const a = G.look, r = v => Math.abs(v) < 1e-9 ? 0 : v;
   const w = (d ? d.up : -Math.PI / 2) + Math.PI / 2 + a;
@@ -494,8 +495,9 @@ function costOf(cells, n) { let h = 0; for (let i = 0; i < n * 2; i += 2) h += B
 // the work (bank) while the thumb holds ⛏, also when it wobbles to a new target; p is how far the
 // next cut is, for drawing; beat counts up to the next strike.
 // With Autokaivu on (v4) the left thumb alone digs: walking into a wall digs the rock that blocks
-// the walk, as ⛏ held does, and the stick pulled down digs straight down. ⛏ still digs as before.
-function digging(d) { return ctl.dig || (ctl.auto && !!(d.wall || d.down)); }
+// the walk, as ⛏ held does, the stick pulled down digs straight down, and pushed up (flying) it digs
+// the ceiling straight above, when there is rock in reach. ⛏ still digs as before.
+function digging(d) { return ctl.dig || (ctl.auto && !!(d.wall || d.down || d.rise)); }
 function dig(d, dt) {
   if (!digging(d) || d.stun > 0) { d.dig = null; return; }
   const dir = digDir(d), tool = toolOf();
@@ -637,6 +639,8 @@ function moveMiner(d, dt) {
   }
   // d.down: the stick pulled mostly down (gravity's way), which Autokaivu digs.
   d.down = sy >= 0.5 && sy > Math.abs(sx);
+  // d.rise: the stick pushed mostly up (flying), which Autokaivu digs into the ceiling.
+  d.rise = sy <= -0.5 && -sy > Math.abs(sx);
   // Standing: rock right under the feet, toward the centre.
   d.ground = hits(d.x - U[0] * 0.06, d.y - U[1] * 0.06, U);
   if (d.climb) d.climb = Math.max(0, Math.min(1, d.climb) - dt * 8);

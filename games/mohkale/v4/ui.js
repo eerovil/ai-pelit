@@ -229,7 +229,7 @@ function diveTick(dt, ts) {
   handleEvents();
   const d = G.dive;
   if (!d.warned && d.air < airSecs() * 0.3) { d.warned = true; hint('Happi vähissä – palaa laskeutujaan!', 'warn', 3); sound('halytys', { vol: 0.25 }, [880, 0.2]); }
-  if (G.day === 1 && d.t < 7 && !hintUntil) hint(ctl.auto ? 'Autokaivu: kävele seinää päin tai vedä tikkua alas, niin kaivat · ylös: lennä'
+  if (G.day === 1 && d.t < 7 && !hintUntil) hint(ctl.auto ? 'Autokaivu: kävele seinää päin, vedä alas tai lennä kattoon, niin kaivat'
     : 'Vasen peukalo: kävele ja lennä · ⛏: kaiva, liu\'uta: käänny', 'tip', 7 - d.t);
   moveCamera(dt);
   render(dt, ts / 1000);
