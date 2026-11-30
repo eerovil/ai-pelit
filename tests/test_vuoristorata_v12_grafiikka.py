@@ -2,7 +2,9 @@
 clouds in place of the game's own puffs, glow on the bolts, soft shadows on the grass. Since v11
 (#629) they come from lib/grafiikka-2, which steps its own extras down on a slow phone; the game
 lowers its pixel ratio and then its shadows only once the library's step has held for a whole
-measured stretch, so the two never step down on the same slow seconds."""
+measured stretch, so the two never step down on the same slow seconds.
+v12 (#672): lib/grafiikka-3, against z-fighting (#655): reversed depth into a float depth buffer, the
+camera's near distance 0.3 m, and a sign's board a layer over its post."""
 import pytest
 
 from test_vuoristorata_v12 import build, open_page
@@ -15,9 +17,9 @@ def page(site, browser):
     if p.evaluate("!!window.noWebgl || !VR3D.gfx"):
         ctx.close()
         pytest.skip("this Chromium has no WebGL")
-    # The library judges this host's own frames; a stopped clock keeps it at the full picture,
-    # and the tests below set its step themselves.
-    p.evaluate("VR3D.gfx.now = () => 0; VR3D.gfx.tier(0)")
+    # A steady 60 frames a second for the library's own judge (#655): on a loaded test host its first
+    # seconds can come out slow and step the library down. The tests below set its step themselves.
+    p.evaluate("(() => { let t = 0; VR3D.gfx.now = () => (t += 16); VR3D.gfx.tier(0); })()")
     yield p
     ctx.close()
 
@@ -70,9 +72,10 @@ def test_the_bolts_are_bright_enough_to_glow(page):
     assert page.errors == []
 
 
-def test_the_game_uses_grafiikka_2(page):
-    assert page.evaluate("[...document.scripts].some(s => s.src.endsWith('/lib/grafiikka-2/grafiikka.js'))")
-    assert not page.evaluate("[...document.scripts].some(s => s.src.includes('grafiikka-1'))")
+def test_the_game_uses_grafiikka_3(page):
+    assert page.evaluate("AiPelitGrafiikka.version") == 3
+    assert page.evaluate("[...document.scripts].some(s => s.src.endsWith('/lib/grafiikka-3/grafiikka.js'))")
+    assert not page.evaluate("[...document.scripts].some(s => /grafiikka-[12]/.test(s.src))")
 
 
 def test_a_slow_phone_waits_for_the_library_then_lowers_pixels_and_shadows(page):
@@ -154,4 +157,70 @@ def test_the_games_own_clouds_come_back_when_the_library_drops_its_clouds(page):
     page.evaluate("VR3D.gfx.tier(3)")
     page.wait_for_timeout(200)
     assert page.evaluate("VR3D.ownClouds.visible") is True
+    assert page.errors == []
+
+
+def test_reversed_depth_into_a_float_depth_buffer_and_a_near_distance_of_30_cm(page):
+    page.evaluate("renderer.render(scene, camera)")
+    assert page.evaluate("VR3D.gfx.depthInfo()") == {"reversed": True, "float": True, "near": 0.3, "far": 600}
+    assert page.errors == []
+
+
+def test_nothing_the_seat_shows_is_nearer_than_the_near_distance(page):
+    """The car's front, the lap bar and the rider's arms ride with the camera: every corner of them is
+    well past 0.3 m, so none is cut open."""
+    riding(page)
+    near = page.evaluate("""(() => { let d = Infinity; const v = new THREE_V();
+        camera.updateMatrixWorld(true);
+        camera.children[0].traverse(o => { if (!o.isMesh) return; const p = o.geometry.attributes.position;
+          for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld).applyMatrix4(camera.matrixWorldInverse);
+            d = Math.min(d, -v.z); } });
+        return d; })()""".replace("THREE_V", "camera.position.constructor"))
+    assert 0.6 < near < 1.5, near
+    assert page.errors == []
+
+
+# Every level's track: the rank each sign board got, and any material with an offset of its own (the
+# library marks each of its layers).
+LAYERS = """(lib) => { if (!lib) VR3D.gfx = null; const out = { own: [], boards: new Set(), n: 0 };
+  for (let n = 1; n <= 12; n++) { setLevel(n, true);
+    scene.traverse(o => { if (!o.isMesh) return; const m = o.material;
+      if (m.polygonOffset && (lib ? m.userData.gfxLayer === undefined : o.geometry.type !== 'CircleGeometry')) out.own.push(n + ':' + o.geometry.type);
+      if (o.geometry.type === 'CircleGeometry') { out.n++;
+        out.boards.add([lib ? m.userData.gfxLayer : '-', o.renderOrder, m.polygonOffset, m.polygonOffsetFactor, m.polygonOffsetUnits].join(':')); } }); }
+  return { own: out.own, boards: [...out.boards], n: out.n }; }"""
+
+
+def test_every_sign_board_is_a_layer_over_its_post(page):
+    """Over every level: each sign's round board (its face lies on the front of its post) is a layer of
+    lib/grafiikka-3 of rank 1, and no other material sets an offset of its own."""
+    got = page.evaluate(LAYERS, True)
+    assert got["n"] > 12, got
+    assert got["own"] == [], got
+    assert got["boards"] == ["1:1:true:-1:-4"], got
+    assert page.errors == []
+
+
+def test_without_the_library_the_same_offset_by_hand(page):
+    """A phone where the shared graphics did not load: the game gives each board the library's offset
+    and draw order itself."""
+    got = page.evaluate(LAYERS, False)
+    assert got["n"] > 12 and got["own"] == [], got
+    assert got["boards"] == ["-:1:true:-1:-4"], got
+    assert page.errors == []
+
+
+def test_a_sign_board_lies_on_the_front_of_its_post(page):
+    """Why the board is a layer: its face and the post's front are one plane (the post spans 0–10 cm
+    behind it), so without an offset they fought where they overlap."""
+    got = page.evaluate("""(() => { const g = scene.getObjectByName('rata'), out = [];
+        const kids = g.children, V = camera.position.constructor;
+        for (let i = 0; i < kids.length; i++) { const b = kids[i]; if (b.geometry.type !== 'CircleGeometry' || b.material.userData.gfxLayer === undefined) continue;
+          const post = kids.slice(i + 1).find(o => o.geometry.type === 'BoxGeometry' && o.geometry.parameters.height === 2);
+          if (!post) continue;
+          const n = new V(0, 0, 1).transformDirection(b.matrix), c = new V().setFromMatrixPosition(b.matrix);
+          const pc = new V().setFromMatrixPosition(post.matrix);
+          out.push(Math.abs(n.dot(pc.sub(c)) + 0.05)); }
+        return out; })()""")
+    assert got and max(got) < 1e-6, got
     assert page.errors == []

@@ -103,7 +103,8 @@
 <script src="../../../lib/asut3d-1/asut3d.js"></script>
 <!-- v10 (#598): the 3D games' nicer graphics (tone mapping, sky with clouds, rim light, colours,
      grass surface, glow, soft shadows); v11 (#629): grafiikka-2, which steps itself down on a slow phone -->
-<script src="../../../lib/grafiikka-2/grafiikka.js"></script>
+<!-- v12 (#672): lib/grafiikka-3, the same and sharp depth: no more flicker where a sign lies on its post -->
+<script src="../../../lib/grafiikka-3/grafiikka.js"></script>
 </head>
 <body>
 <canvas id="c"></canvas>
@@ -155,7 +156,9 @@ import * as THREE from '../../../lib/three-r187/three.module.js';
 const c = document.getElementById('c');
 let renderer;
 try {
-  renderer = new THREE.WebGLRenderer({ canvas: c, antialias: true });
+  // v12 (#672): reversed depth where the phone has it; lib/grafiikka-3 then draws into a float depth
+  // buffer, so far surfaces no longer flicker through each other.
+  renderer = new THREE.WebGLRenderer({ canvas: c, antialias: true, reversedDepthBuffer: true });
 } catch (e) {
   c.style.display = 'none';
   document.getElementById('ei').style.display = 'flex';
@@ -169,7 +172,10 @@ if (renderer) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(SKY);
   scene.fog = new THREE.Fog(SKY, 90, 330);
-  const camera = new THREE.PerspectiveCamera(70, 1, 0.1, 600);
+  // v12 (#672): near 0.3 m, not 0.1: three times the depth precision far away on a phone without
+  // reversed depth. The nearest thing the camera sees is the rider's own sleeves and lap bar, about
+  // 0.9 m ahead of the seat; friends' trains are hidden within 3.5 m.
+  const camera = new THREE.PerspectiveCamera(70, 1, 0.3, 600);
   scene.add(camera);
   scene.add(new THREE.HemisphereLight(0xffffff, 0x557744, 1.5));
   const sun = new THREE.DirectionalLight(0xfff2d8, 2.0);
@@ -224,6 +230,14 @@ if (renderer) {
   // deepens overhead, with its own drifting clouds, so v9's puffs go.
   const gfx = window.AiPelitGrafiikka ? AiPelitGrafiikka.setup(THREE, renderer, scene, { zenith: '#4f8fd6' }) : null;
   if (gfx) ownClouds.visible = false;
+  // v12 (#672): what lies on another surface is a layer of lib/grafiikka-3, drawn after it and
+  // pulled toward the camera in either depth mode: a sign's board on the face of its post (rank 1).
+  // Without the library, the offset it would give, by hand.
+  function layer(m, rank) {
+    if (gfx) return gfx.layer(m, rank);
+    m.traverse(o => { if (!o.material) return; o.renderOrder = Math.max(o.renderOrder, rank); Object.assign(o.material, { polygonOffset: true, polygonOffsetFactor: -rank, polygonOffsetUnits: -4 * rank }); });
+    return m;
+  }
 
   // ---- The level's track: rails, spine, ties, supports, station, finish gate, signs, pickups, trees ----
   let world = null;
@@ -341,7 +355,7 @@ if (renderer) {
       const board = new THREE.Mesh(new THREE.CircleGeometry(0.8, 28), new THREE.MeshBasicMaterial({ map: signTexture(z), fog: true }));
       board.matrixAutoUpdate = false;
       board.matrix.copy(frameMatrix(o, 2.1 * side, 1.6, 0, 1, 1, 1));
-      group.add(board);
+      group.add(layer(board, 1));   // v12: its face and the post's front lie in one plane
       if (z.min && z.max) {   // a loop with both: the blue one beside it
         const b2 = new THREE.Mesh(new THREE.CircleGeometry(0.8, 28), new THREE.MeshBasicMaterial({ map: signTexture({ min: z.min }) }));
         b2.matrixAutoUpdate = false; b2.matrix.copy(frameMatrix(o, 3.9 * side, 1.6, 0, 1, 1, 1)); group.add(b2);
