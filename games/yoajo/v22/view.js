@@ -4,10 +4,14 @@
 let THREE = null, V3 = null, no3d = false;
 
 function init3d() {
-  const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('g'), antialias: true, powerPreference: 'high-performance' });
+  // v22 (#655): reversed depth where the phone has it; lib/grafiikka-3 then draws into a float depth
+  // buffer, so the paint, the junctions' roads and the potholes no longer flicker through the road.
+  const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('g'), antialias: true, powerPreference: 'high-performance', reversedDepthBuffer: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(62, 1, 0.1, 900);
+  // v22 (#655): near 0.3 m, not 0.1: three times the depth precision far away on a phone without
+  // reversed depth. The camera rides 11 m behind and 4.6 m above the car, so nothing comes that close.
+  const camera = new THREE.PerspectiveCamera(62, 1, 0.3, 900);
   // Moonlight under clouds: just enough to tell the forest from the sky. The headlights do the rest.
   const moon = new THREE.HemisphereLight(0x3a4a66, 0x101216, 0.6);
   // The player's headlights: one spot for both, aimed further and narrower on high beams.
@@ -34,9 +38,21 @@ function init3d() {
   V3 = { renderer, scene, camera, moon, beam, other, glow, mats, geo, world: null, built: null, meshes: new Map(), w: 0, h: 0, carMesh: null, weather: null, signs: [], camMeshes: [] };
   // v20 (#583): the shared nicer graphics; the glow makes the head and tail lights shine.
   // v21 (#630): lib/grafiikka-2, which drops its own glow and the rest step by step on a slow phone.
+  // v22 (#655): lib/grafiikka-3, the same and sharp depth.
   V3.gfx = window.AiPelitGrafiikka ? AiPelitGrafiikka.setup(THREE, renderer, scene) : null;
   V3.carMesh = carMesh(0xb8c4d0, true);
   scene.add(V3.carMesh);
+}
+
+// v22 (#655): what lies on the road is a layer of lib/grafiikka-3, drawn after what it lies on and
+// pulled toward the camera in either depth mode, rank by rank: the ground 0, a junction road's
+// gravel 1 and asphalt 2, the paint 3, the potholes and a level crossing's planks 4, and the black ice 5. Without the library, the
+// offset it would give, by hand (v21 had -1/-1 on the junction roads only, and nothing elsewhere).
+const LAYER = { gravel: 1, asphalt: 2, paint: 3, hole: 4, ice: 5 };
+function layer(m, rank) {
+  if (V3 && V3.gfx) return V3.gfx.layer(m, rank);
+  m.traverse(o => { if (!o.material) return; o.renderOrder = Math.max(o.renderOrder, rank); Object.assign(o.material, { polygonOffset: true, polygonOffsetFactor: -rank, polygonOffsetUnits: -4 * rank }); });
+  return m;
 }
 
 // A soft round light: headlights, tail lights and beacons are drawn with it, always bright.
@@ -220,7 +236,7 @@ function iceMesh(x) {
     if (i) idx.push(2 * i - 2, 2 * i - 1, 2 * i, 2 * i - 1, 2 * i + 1, 2 * i);
   }
   const geom = new THREE.BufferGeometry(); geom.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3)); geom.setIndex(idx); geom.computeVertexNormals();
-  return new THREE.Mesh(geom, new THREE.MeshPhongMaterial({ color: 0x1a2430, specular: 0xd8ecff, shininess: 90, transparent: true, opacity: 0.85, side: THREE.DoubleSide }));
+  return layer(new THREE.Mesh(geom, new THREE.MeshPhongMaterial({ color: 0x1a2430, specular: 0xd8ecff, shininess: 90, transparent: true, opacity: 0.85, side: THREE.DoubleSide })), LAYER.ice);
 }
 // The officer at a police check: a dark uniform with a yellow vest, and a red baton light.
 function officerMesh() {
@@ -321,12 +337,13 @@ function buildWorld() {
   // hole within 1.25 m of the centre line, so those were not seen at all.
   const holeMat = new THREE.MeshLambertMaterial({ color: fallen ? 0x3a3e45 : 0x050506 });
   const rimMat = new THREE.MeshLambertMaterial({ color: fallen ? 0x9aa1aa : 0xb4b6ba, emissive: fallen ? 0x000000 : 0x1c1c1e });
+  // v22 (#655): both a layer above the paint (a hole breaks a line too).
   for (const h of road.holes) {
     const p = worldAt(h.s, h.lat, groundAt(h.s, h.lat, false) + 0.012);
     const rim = new THREE.Mesh(new THREE.RingGeometry(h.r, h.r + 0.22, 14).rotateX(-Math.PI / 2), rimMat);
-    rim.position.set(p[0], p[1] + 0.004, p[2]); w.add(rim);
+    rim.position.set(p[0], p[1] + 0.004, p[2]); w.add(layer(rim, LAYER.hole));
     const m = new THREE.Mesh(new THREE.CircleGeometry(h.r, 12).rotateX(-Math.PI / 2), holeMat);
-    m.position.set(...p); w.add(m);
+    m.position.set(...p); w.add(layer(m, LAYER.hole));
   }
   for (const b of road.bays) w.add(restStop(b, fallen));
   for (const J of road.junctions) w.add(junctionLamp(J));
@@ -344,28 +361,35 @@ function buildWorld() {
 
 // v14 (#440): the roads at a turn (risteys.js). A road from one end of a drawn line to the other:
 // asphalt, gravel shoulders, edge lines and a dashed yellow middle, left out where it lies on the
-// route itself.
+// route itself. v22 (#655): the gravel, the asphalt and the paint each a mesh and a layer of its own;
+// v21 drew them as one mesh 3 cm apart, which flickered through each other and the route's road.
 function armMesh(J, [x0, z0, x1, z1], snowy, wet, buried) {
-  const pos = [], col = [], C = hex => new THREE.Color(hex), len = Math.hypot(x1 - x0, z1 - z0);
+  const P = { gravel: { pos: [], col: [] }, asphalt: { pos: [], col: [] }, paint: { pos: [], col: [] } }, C = hex => new THREE.Color(hex), len = Math.hypot(x1 - x0, z1 - z0);
   const fx = (x1 - x0) / len, fz = (z1 - z0) / len, rx = -fz, rz = fx, y = J.y;
   const asphalt = C(snowy ? '#7c838d' : wet ? '#1b1c1f' : '#2c2d30'), gravel = C(snowy ? '#b9c2cc' : '#4a443b'), white = C('#e8e8e2'), yellow = C('#e7b723');
-  const quad = (a0, a1, l0, l1, up, c) => {
-    const P4 = [[a0, l0], [a0, l1], [a1, l0], [a1, l1]].map(([a, l]) => [x0 + fx * a + rx * l, y + up, z0 + fz * a + rz * l]);
+  const quad = (a0, a1, l0, l1, up, c, k) => {
+    const { pos, col } = P[k], P4 = [[a0, l0], [a0, l1], [a1, l0], [a1, l1]].map(([a, l]) => [x0 + fx * a + rx * l, y + up, z0 + fz * a + rz * l]);
     pos.push(...P4[0], ...P4[1], ...P4[2], ...P4[1], ...P4[3], ...P4[2]);   // facing up
     for (let k = 0; k < 6; k++) col.push(c.r, c.g, c.b);
   };
   for (let a = 0; a < len; a += 4) {
     const b = Math.min(len, a + 4), mx = x0 + fx * (a + 2), mz = z0 + fz * (a + 2);
     const onRoute = routeNear(mx, mz, null, 3.2);
-    quad(a, b, -EDGE - 1.1, EDGE + 1.1, -0.01, gravel);
-    quad(a, b, -EDGE, EDGE, 0.02, asphalt);
+    quad(a, b, -EDGE - 1.1, EDGE + 1.1, -0.01, gravel, 'gravel');
+    quad(a, b, -EDGE, EDGE, 0.02, asphalt, 'asphalt');
     if (onRoute || buried) continue;
-    if (!snowy) for (const l of [-EDGE + 0.1, EDGE - 0.1]) quad(a, b, l - 0.06, l + 0.06, 0.05, white);
-    if (!snowy && a % 12 < 4) quad(a, a + 3, -0.06, 0.06, 0.05, yellow);
+    if (!snowy) for (const l of [-EDGE + 0.1, EDGE - 0.1]) quad(a, b, l - 0.06, l + 0.06, 0.05, white, 'paint');
+    if (!snowy && a % 12 < 4) quad(a, a + 3, -0.06, 0.06, 0.05, yellow, 'paint');
   }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals();
-  return new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
+  const out = new THREE.Group();
+  for (const k of ['gravel', 'asphalt', 'paint']) {
+    if (!P[k].pos.length) continue;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(P[k].pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(P[k].col, 3)); g.computeVertexNormals();
+    out.add(layer(new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true })), LAYER[k]));
+  }
+  out.userData.arm = true;
+  return out;
 }
 // Whether a point is within d metres of the route's middle, away from route place s (null: anywhere
 // near a turn). Only near turns, where the route comes round.
@@ -408,7 +432,8 @@ function railMesh(x) {
   g.position.set(...p); g.rotation.y = -headingAt(x.s);
   const steel = new THREE.MeshLambertMaterial({ color: 0x9aa0a8, emissive: 0x15171a }), stone = lam(0x55524c), wood = lam(0x3a2a1c);
   for (const side of [-1, 1]) g.add(part(geo.box, stone, far - 4.6, 0.3, 3.2, side * (far + 4.6) / 2, -0.05, 0));
-  g.add(part(geo.box, lam(0x25262a), 9.4, 0.06, 2.6, 0, 0.04, 0));
+  // v22 (#655): the planks over the road, 3 cm above it and the paint: a layer above both.
+  g.add(layer(part(geo.box, lam(0x25262a), 9.4, 0.06, 2.6, 0, 0.04, 0), LAYER.hole));
   for (const z of [-0.72, 0.72]) g.add(part(geo.box, steel, far * 2, 0.12, 0.08, 0, 0.14, z));
   const n = Math.floor((far - 5) / 0.9) * 2, sl = new THREE.InstancedMesh(geo.box, wood, n), m = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(0.24, 0.1, 2.4);
   let i = 0;
@@ -550,7 +575,7 @@ function markings(snowy, buried) {
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals();
-  const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x111111 }));
+  const m = layer(new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x111111 })), LAYER.paint);
   m.userData.markings = true;
   return m;
 }
