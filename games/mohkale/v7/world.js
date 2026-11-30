@@ -1085,7 +1085,8 @@ function fromV6(o) {
   n.up = Object.assign({ scan: 0 }, o.up, { tool: o.up.tool >= 4 ? 5 : o.up.tool });
   if (n.dive) {
     n.dive.x += V6_SHIFT; n.dive.y += V6_SHIFT; n.dive.lx += V6_SHIFT; n.dive.ly += V6_SHIFT;
-    n.dive.dig = null; n.dive.wasOut = true;
+    // v6 kept no walk out: Lähde waits for one (a review).
+    n.dive.dig = null; n.dive.wasOut = false;
   }
   n.grid = encodeGrid(g);
   delete n.seen;

@@ -1693,6 +1693,24 @@ V6_SAVE = """() => {
 }"""
 
 
+def test_v7_a_v6_run_plays_from_memory_when_the_move_cannot_be_written(site, context):
+    page = open_game(site, context)
+    new_game(page)
+    frozen(page)
+    v6 = page.evaluate(V6_SAVE)
+    page.evaluate("""o => { localStorage.clear(); localStorage.setItem('ai-pelit:mohkale:peli2', JSON.stringify(o)); }""", v6["o"])
+    # Storage that reads but refuses every write (a full phone).
+    page.add_init_script("Storage.prototype.setItem = function () { throw new Error('QuotaExceededError'); };")
+    page.reload()
+    page.wait_for_function("!document.getElementById('menu').hidden")
+    assert page.locator("#resume").is_visible()
+    assert page.evaluate("[localStorage.getItem('ai-pelit:mohkale:peli3'), localStorage.getItem('ai-pelit:mohkale:peli2-siirretty')]") == [None, None]
+    page.click("#resume")
+    page.wait_for_function("G && G.phase === 'dive' && mode === 'dive'")
+    assert page.evaluate("[G.mass, G.up.tool]") == [v6["mass"], 5]
+    assert page.errors == []
+
+
 def test_v7_a_v6_run_goes_on_once_moved_to_the_bigger_world(site, context):
     page = open_game(site, context)
     new_game(page)
@@ -1707,6 +1725,19 @@ def test_v7_a_v6_run_goes_on_once_moved_to_the_bigger_world(site, context):
     page.wait_for_function("G && G.phase === 'dive' && mode === 'dive'")
     st = page.evaluate("[G.mass, G.dive.x, G.up.tool, G.up.scan, G.lvl]")
     assert st == [v6["mass"], pytest.approx(v6["x"]), 5, 0, 0]
+    # v6 kept no walk out, so the moved day in the lander waits for one before Lähde (the review).
+    frozen(page)
+    left = page.evaluate("""() => {
+      const d = G.dive, at = [d.x, d.y], before = [inLander(d), d.wasOut];
+      $('leave').click();
+      const stayed = G.phase === 'dive' && !d.done;
+      d.x = ROCK_CX; d.y = ROCK_CY; step(STEP);
+      d.x = at[0]; d.y = at[1]; d.vx = d.vy = 0;
+      return [before, stayed, d.wasOut, inLander(d)];
+    }""")
+    assert left == [[True, False], True, True, True]
+    page.evaluate("() => $('leave').click()")
+    page.wait_for_function("G.phase !== 'dive'")
     # The old save stays as v6 left it, and a run finished here does not come back from it.
     assert page.evaluate("JSON.parse(localStorage.getItem('ai-pelit:mohkale:peli2')).up.tool") == 4
     page.evaluate("() => { stop(); store(SAVE, null); }")

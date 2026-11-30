@@ -429,11 +429,11 @@ function roomFog(seed, had) {
   const add = a => { if (a && a.length === seen.length) for (let i = 0; i < a.length; i++) if (a[i] && grid[i] && !seen[i]) seen[i] = a[i]; };
   add(had);
   const o = load(FOG_KEY, null);
-  if (o && o.round === NET.round && o.seed === seed) add(decodeGrid(o.seen, NX * NY, 3));
+  if (o && o.room === R.code && o.round === NET.round && o.seed === seed) add(decodeGrid(o.seen, NX * NY, 3));
 }
 function saveRoomFog() {
   if (!NET || !G || NET.over) return;
-  store(FOG_KEY, { round: NET.round, seed: G.seed, day: G.day, seen: encodeGrid(seen) });
+  store(FOG_KEY, { room: R.code, round: NET.round, seed: G.seed, day: G.day, seen: encodeGrid(seen) });
 }
 addEventListener('pagehide', saveRoomFog);
 // The friends' lamps light this phone's dark too, each by its own scanner level.

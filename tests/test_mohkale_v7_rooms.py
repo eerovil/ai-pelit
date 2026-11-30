@@ -310,6 +310,18 @@ def test_v7_a_reloaded_guest_keeps_what_it_had_seen(phones):
     # Back in the round (a reload mid-day sits the day out and watches), the rock from the host.
     guest.wait_for_function("NET && G && G.dive && NET.v >= 0 && seen.length === NX * NY && NET.view !== 'wait'", timeout=15000)
     assert guest.evaluate("seen[Math.floor(ROCK_CY * RES) * NX + Math.floor(ROCK_CX * RES)]") == 1
+    # The saved dark belongs to its room: the same round and rock in another room starts dark.
+    other = guest.evaluate("""() => {
+      const k = 'ai-pelit:mohkale:huone-nakyma', o = JSON.parse(localStorage.getItem(k)), i = Math.floor(ROCK_CY * RES) * NX + Math.floor(ROCK_CX * RES);
+      const mine = o.room === AiPelitRooms.code;
+      localStorage.setItem(k, JSON.stringify(Object.assign({}, o, { room: 'MUU' + o.room })));
+      roomFog(G.seed, null);
+      const a = seen[i];
+      localStorage.setItem(k, JSON.stringify(o));
+      roomFog(G.seed, null);
+      return [mine, a, seen[i]];
+    }""")
+    assert other == [True, 0, 1]
     # Rooms play Möhkäle, and never touch the run's own save.
     assert guest.evaluate("[G.lvl, DAYS, localStorage.getItem('ai-pelit:mohkale:peli3')]") == [0, 30, None]
     assert host.errors == [] and guest.errors == []

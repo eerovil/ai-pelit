@@ -21,12 +21,16 @@ const SAVE = 'peli3';
 // once: 'peli2-siirretty' is written only after the copy is, and never removed, so a run finished
 // in v7 does not come back. 'peli2' itself is never written or removed (an older version reads it).
 const MOVED = 'peli2-siirretty';
+// The moved run when writing it failed: playable from memory this time, moved again next launch.
+let v6Run = null;
+function savedRun() { return load(SAVE, null) || v6Run; }
 (function takeV6Run() {
   if (load(MOVED, false) || load(SAVE, null)) { if (!load(MOVED, false)) store(MOVED, true); return; }
   const old = load('peli2', null);
   if (!old) return;
   const n = fromV6(old);
   if (n && store(SAVE, n)) store(MOVED, true);
+  else v6Run = n;
 })();
 // v7: the rock to play (the owner: more rocks), kept for the next new game.
 let level = LEVELS[load('taso', 0)] ? load('taso', 0) : 0;
@@ -330,7 +334,7 @@ function show(id) {
 function showMenu() {
   stop(); paused = false; flight = null; mode = 'menu';
   $('again').hidden = false; $('end-menu').textContent = 'Valikkoon';
-  const saved = load(SAVE, null), best = load('ennatys', 0);
+  const saved = savedRun(), best = load('ennatys', 0);
   const ok = saved && saved.v === 1 && saved.day >= 1 && Array.isArray(saved.pads);
   $('resume').hidden = !ok;
   if (ok) {
@@ -543,13 +547,15 @@ function showLevels() {
     t.appendChild(h); t.appendChild(document.createElement('br')); t.appendChild(sm);
     b.appendChild(t);
     if (i === level) b.classList.add('primary');
-    onTap(b, () => { level = i; store('taso', i); if (load(SAVE, null)) show('confirm'); else newGame(); });
+    onTap(b, () => { level = i; store('taso', i); if (savedRun()) show('confirm'); else newGame(); });
     list.appendChild(b);
   });
   show('levels');
 }
 onTap($('resume'), () => {
-  if (!restore(load(SAVE, null))) { store(SAVE, null); return showMenu(); }
+  const run = savedRun();
+  v6Run = null;
+  if (!restore(run)) { store(SAVE, null); return showMenu(); }
   takeOver();
   paintRock();
   drawBg();
