@@ -26,7 +26,7 @@
 <script src="../../../lib/aanet-5/aanet.js"></script>
 <script src="../../../lib/sulava-1/sulava.js"></script>
 <!-- v15 (#583): the 3D games' nicer graphics (tone mapping, sky with clouds, rim light, colours, snow surface, glow, soft shadows) -->
-<script src="../../../lib/grafiikka-2/grafiikka.js"></script>
+<script src="../../../lib/grafiikka-3/grafiikka.js"></script>
 <script>
 const c = document.getElementById('c'), x = c.getContext('2d');
 let W, H, DPR, SAFE_T = 0, SAFE_B = 0, SAFE_L = 0, SAFE_R = 0, LAND = false;
@@ -876,11 +876,15 @@ const CAM_BACK3 = 5.2, CAM_UP = 2.5, LOOK = 12;
 let cam = { lat: 0 };
 
 function init3d() {
-  const renderer = new THREE.WebGLRenderer({ canvas: gl, antialias: true, powerPreference: 'high-performance' });
+  // v17 (#655): reversed depth where the phone has it; lib/grafiikka-3 then draws into a float depth
+  // buffer, so the road and the lanes no longer flicker through the snow far away.
+  const renderer = new THREE.WebGLRenderer({ canvas: gl, antialias: true, powerPreference: 'high-performance', reversedDepthBuffer: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.shadowMap.enabled = true;
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(66, 1, 0.1, 900);
+  // v17 (#655): near 0.3 m, not 0.1: three times the depth precision far away on a phone without
+  // reversed depth. The camera rides 5 m behind and 2.5 m above the skier, so nothing comes that close.
+  const camera = new THREE.PerspectiveCamera(66, 1, 0.3, 900);
   // v9: brighter, whiter light, so the snow is as white as v6's (v7's came out grey).
   const hemi = new THREE.HemisphereLight(0xeef4ff, 0xc8d4e6, 1.8);
   const sun = new THREE.DirectionalLight(0xfffaf0, 2.0);
@@ -1002,6 +1006,34 @@ function sheet(z0, z1, cols, yo, paint) {
   g.setIndex(idx); g.computeVertexNormals();
   return g;
 }
+// v17 (#655 helper check): the height of a sheet() surface at (z, l), on its flat triangles, not on
+// the land's curve: the road is flat between columns up to 18 m apart, so a dash at the curve's height
+// could sit half a metre under it.
+function onSheet(z0, z1, cols, yo, z, l) {
+  const rows = Math.max(1, Math.round((z1 - z0) / SEG));
+  const r = clamp(Math.floor((z - z0) / (z1 - z0) * rows), 0, rows - 1);
+  let j = 0; while (j < cols.length - 2 && cols[j + 1] <= l) j++;
+  const za = z0 + (z1 - z0) * r / rows, zb = z0 + (z1 - z0) * (r + 1) / rows;
+  const y = (zz, ll) => heightAt(zz) + lifted(zz, ll) + yo;
+  const A = y(za, cols[j]), B = y(za, cols[j + 1]), C = y(zb, cols[j]), D = y(zb, cols[j + 1]);
+  const u = clamp((l - cols[j]) / (cols[j + 1] - cols[j]), 0, 1), v = clamp((z - za) / (zb - za), 0, 1);
+  // sheet() splits each cell into (A, B, C) and (B, D, C).
+  return u + v <= 1 ? A + u * (B - A) + v * (C - A) : D + (1 - u) * (C - D) + (1 - v) * (B - D);
+}
+// v17 (#655 review): a road marking from l0 to l1, hw either side of zc, bent to lie 2 cm over the
+// road's own surface: a vertex at each end and at every road column between, on both edges, so it
+// neither sinks under the road nor hovers over it where the road slopes.
+function roadMark(rd, zc, l0, l1, hw) {
+  const ls = [l0, ...COLS.filter(c => c > l0 && c < l1), l1], pos = [], idx = [];
+  for (const zz of [zc - hw, zc + hw]) for (const l of ls)
+    pos.push(centreAt(zz)[0] + l, onSheet(rd.z0, rd.z1, COLS, 0.03, zz, l) + 0.02, -zz);
+  const n = ls.length;
+  for (let j = 0; j < n - 1; j++) idx.push(j, j + 1, j + n, j + 1, j + n + 1, j + n);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx); g.computeVertexNormals();
+  return g;
+}
 // A sign with words on it, as a texture.
 function label(textStr, w, h, bg, fg) {
   const cv = document.createElement('canvas'), q = cv.getContext('2d');
@@ -1056,7 +1088,14 @@ function build3d() {
   V3.course = course;
   const wx = course.weather, world = new THREE.Group(), end = course.total * SEG, rd = course.road;
   const vc = o => new THREE.MeshLambertMaterial({ vertexColors: true, ...o });
-  const lay = o => vc({ polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2, ...o });
+  // v17 (#655): a surface lying on the land is a layer of lib/grafiikka-3: drawn after the land and
+  // pulled toward the camera in either depth mode. Without the library, the offset the library would
+  // give, by hand (v16's road had -3/-2 and its dashes none).
+  const layer = (m, rank) => {
+    if (V3.gfx) return V3.gfx.layer(m, rank);
+    m.renderOrder = rank; Object.assign(m.material, { polygonOffset: true, polygonOffsetFactor: -rank, polygonOffsetUnits: -4 * rank });
+    return m;
+  };
   // The land: groomed trail, untouched snow beside it.
   const snowC = wx.grey ? '#e4e9ef' : '#eef2f8', trailC = '#f7f9fc';
   // The grooves' floors a shade bluer than the packed snow, so they read from afar too.
@@ -1065,19 +1104,18 @@ function build3d() {
   // The trail's lanes, kept off the road: the skating lane's ridged snow, and the two classic tracks.
   const parts = rd ? [[-40, rd.z0], [rd.z1, end]] : [[-40, end]];
   for (const [a, b] of parts) {
-    const skate = new THREE.Mesh(sheet(a, b, [SKATE_L, TRAIL_R - 0.1], 0.01, r => (r >> 1) & 1 ? '#edf2f9' : '#e2e9f3'), lay());
+    const skate = layer(new THREE.Mesh(sheet(a, b, [SKATE_L, TRAIL_R - 0.1], 0.01, r => (r >> 1) & 1 ? '#edf2f9' : '#e2e9f3'), vc()), 1);
     skate.receiveShadow = true; world.add(skate);
 
   }
   if (rd) {
     // The icy road across the land, with its centre line and a sheen of ice.
-    const road = new THREE.Mesh(sheet(rd.z0, rd.z1, COLS, 0.03, r => r & 1 ? '#5c6572' : '#636d7b'), lay({ polygonOffsetFactor: -3 }));
+    const road = layer(new THREE.Mesh(sheet(rd.z0, rd.z1, COLS, 0.03, r => r & 1 ? '#5c6572' : '#636d7b'), vc()), 1);
     road.receiveShadow = true; world.add(road);
     const zc = rd.z0 + ROAD_W / 2, dash = new THREE.MeshLambertMaterial({ color: 0xf0d65a });
     for (let l = -40; l < 40; l += 3) {
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.18), dash);
-      m.position.set(...spot(zc, l, 0.05)); m.rotation.x = -Math.PI / 2; m.rotation.z = -Math.atan(centreAt(zc)[1]);
-      world.add(m);
+      const m = new THREE.Mesh(roadMark(rd, zc, l - 0.8, l + 0.8, 0.09), dash);
+      layer(m, 2); world.add(m);
     }
   }
   // Spruces (`spruce()`): those beside the trail (from the course, as in v6) cast shadows; a forest

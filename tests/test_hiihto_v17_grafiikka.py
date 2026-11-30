@@ -1,10 +1,11 @@
 """Hiihto v15 (#583): the 3D games' nicer graphics (lib/grafiikka-1) — tone mapping, the shared
 sky with clouds, glow, the snow's texture — a grey day greys the sky and thins the clouds, and the
 glow is the first thing a slow phone gives up. Since v16 (#620) the library is lib/grafiikka-2, which
-steps its own extras down on a slow phone; the game's own tuning then lowers only the pixels."""
+steps its own extras down on a slow phone; the game's own tuning then lowers only the pixels.
+Since v17 (#655) it is lib/grafiikka-3, against z-fighting: Eero saw "paljon z-fighting flickeriä"."""
 import pytest
 
-from test_hiihto_v16 import open_game
+from test_hiihto_v17 import open_game
 
 
 def ready(site, context):
@@ -12,6 +13,11 @@ def ready(site, context):
     page.wait_for_function("typeof V3 === 'object' && V3 && V3.scene")
     if page.evaluate("!V3.gfx"):
         pytest.skip("this Chromium has no WebGL")
+    # A steady 60 frames a second for the library's own judge (#655): on a loaded test host its first
+    # seconds came out slow, it stepped down to step 3, and the game's own sky dome came back
+    # (1 failure in 133 under host-tests.sh). A test of the steps sets its own clock after this.
+    page.evaluate("(() => { let t = 0; V3.gfx.now = () => (t += 16); V3.gfx.tier(0); })()")
+    page.wait_for_function("V3.sky.material.visible === false", timeout=5000)
     return page
 
 
@@ -57,11 +63,12 @@ def test_the_skys_glow_sits_round_the_sun_disc(site, context):
     assert page.errors == []
 
 
-def test_v16_uses_grafiikka_2_which_steps_down_on_a_slow_phone(site, context):
-    """v15 on grafiikka-1 slowed a Redmi Note 5 (#617); v16 takes grafiikka-2, which drops to nothing added
-    when the phone draws under 27 frames a second, and the game keeps running."""
+def test_the_library_steps_down_on_a_slow_phone(site, context):
+    """v15 on grafiikka-1 slowed a Redmi Note 5 (#617); v16 took grafiikka-2, which drops to nothing added
+    when the phone draws under 27 frames a second, and the game keeps running. v17 (#655) takes
+    grafiikka-3, which steps the same way."""
     page = ready(site, context)
-    assert page.evaluate("AiPelitGrafiikka.version") == 2
+    assert page.evaluate("AiPelitGrafiikka.version") == 3
     assert page.evaluate("V3.gfx.tier()") == 0
     # Every frame 60 ms apart: a phone at 17 frames a second.
     page.evaluate("(() => { let t = 0; V3.gfx.now = () => (t += 60); })()")
@@ -125,4 +132,74 @@ def test_a_library_step_starts_the_games_count_again(site, context):
         mode = m; return [kept, V3.renderer.getPixelRatio()]; })()""")
     # Still slow on the cheaper step: only then (after a whole stretch on it) do the pixels go.
     assert got == [2, 1.5], got
+    assert page.errors == []
+
+
+# ---- v17 (#655): sharp depth, so the road and the lanes do not flicker through the snow ----
+
+def course_with_road(page):
+    page.wait_for_function("V3 && V3.gfx && typeof build3d === 'function'")
+    # Level 3 crosses a road (v4).
+    return page.evaluate("""(() => { setStyle('perinteinen'); level = 3; newRace(); draw();
+        if (V3.course !== course) build3d(); V3.renderer.render(V3.scene, V3.camera); return !!course.road; })()""")
+
+
+def test_reversed_depth_into_a_float_depth_buffer_and_a_near_distance_of_30_cm(site, context):
+    page = ready(site, context)
+    page.evaluate("V3.renderer.render(V3.scene, V3.camera)")
+    assert page.evaluate("V3.gfx.depthInfo()") == {"reversed": True, "float": True, "near": 0.3, "far": 900}
+    assert page.errors == []
+
+
+def test_every_surface_on_the_land_is_a_layer_of_the_library(site, context):
+    """The skating lanes, the road and its centre dashes: drawn after what they lie on, with the library's
+    offset, and no material in the world sets its own offset."""
+    page = ready(site, context)
+    page.evaluate("V3.renderer.render(V3.scene, V3.camera)")
+    got = page.evaluate("""(() => { const out = { own: [], layers: {} };
+      V3.world.traverse(o => { if (!o.isMesh) return;
+        const m = o.material;
+        if (m.polygonOffset && m.userData.gfxLayer === undefined) out.own.push(o.type);
+        if (m.userData.gfxLayer !== undefined) { const k = m.userData.gfxLayer + ':' + o.renderOrder + ':' + m.polygonOffsetFactor; out.layers[k] = (out.layers[k] || 0) + 1; } });
+      return out; })()""")
+    assert got["own"] == [], got
+    assert any(k.startswith("1:1:-1") for k in got["layers"]), got
+    assert page.errors == []
+
+
+def test_the_road_and_its_dashes_are_layers_on_a_course_that_crosses_a_road(site, context):
+    page = ready(site, context)
+    if not course_with_road(page):
+        pytest.skip("no course with a road came up")
+    got = page.evaluate("""(() => { const r = []; V3.world.traverse(o => { if (o.isMesh && o.material.userData.gfxLayer) r.push(o.material.userData.gfxLayer); });
+      return [r.filter(x => x === 1).length, r.filter(x => x === 2).length]; })()""")
+    assert got[0] >= 2 and got[1] >= 20, got
+    assert page.errors == []
+
+
+def test_every_road_dash_lies_on_the_road_neither_under_nor_hovering(site, context):
+    """Helper check and review (#655): the road is flat between columns up to 18 m apart. Dashes at the
+    land's curved height lay up to 0.76 m under it; one flat dash lifted to its highest point hovered
+    over the road's low side. Each dash now bends with the road: every corner, column point and the
+    middle of each piece is 0-5 cm over the road."""
+    page = ready(site, context)
+    if not course_with_road(page):
+        pytest.skip("no course with a road came up")
+    got = page.evaluate("""(() => { const road = [], dashes = [];
+      V3.world.traverse(o => { if (!o.isMesh || !o.material.userData) return;
+        if (o.material.userData.gfxLayer === 2) dashes.push(o);
+        else if (o.material.userData.gfxLayer === 1 && o.geometry.index) road.push(o); });
+      V3.world.updateMatrixWorld(true);
+      const ray = new THREE.Raycaster(), down = new THREE.Vector3(0, -1, 0), gaps = [];
+      const gap = p => { ray.set(new THREE.Vector3(p.x, p.y + 50, p.z), down);
+        const hit = ray.intersectObjects(road, false)[0]; if (hit) gaps.push(p.y - hit.point.y); };
+      for (const d of dashes) {
+        const a = d.geometry.attributes.position, ix = d.geometry.index.array, v = k => new THREE.Vector3().fromBufferAttribute(a, k).applyMatrix4(d.matrixWorld);
+        for (let k = 0; k < a.count; k++) gap(v(k));
+        for (let t = 0; t < ix.length; t += 3) gap(v(ix[t]).add(v(ix[t + 1])).add(v(ix[t + 2])).divideScalar(3));
+      }
+      return [dashes.length, gaps.length, Math.min(...gaps), Math.max(...gaps)]; })()""")
+    n, hits, lowest, highest = got
+    assert n >= 20 and hits >= n * 6, got
+    assert 0 < lowest and highest < 0.05, got
     assert page.errors == []

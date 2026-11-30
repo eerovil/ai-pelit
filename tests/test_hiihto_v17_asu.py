@@ -4,10 +4,10 @@ a room each phone sees every skier in their own outfit."""
 import json
 
 from conftest import ROOT
-from test_hiihto_v16 import open_game
+from test_hiihto_v17 import open_game
 from test_rooms_lib import Relay
 
-URL = "games/hiihto/v16/"
+URL = "games/hiihto/v17/"
 SHARED = "ai-pelit:_asut:3d"
 
 # The rig drawing skier `obj` (P, or one of net.skiers), once the next frame has drawn it.
