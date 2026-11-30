@@ -138,3 +138,20 @@ def test_without_the_library_the_same_offsets_by_hand(site, context):
       return out; }""")
     assert got == {"hole": [1, True, -1, -4], "shadow": [2, True, -2, -8]}, got
     assert page.errors == []
+
+
+def test_a_hole_lies_between_the_tile_and_the_shadows(site, context):
+    """Helper check on #681: v3's hole top (0.09) was over the shadows (0.075), so a snowball's
+    shadow vanished crossing a hole. Now tile top < hole top < shadow."""
+    page = ready(site, context)
+    go(page)
+    got = page.evaluate("""() => { const w = newWorld(2, world.hares, 1); buildBoard(w); render3d(w, w.hares[0], 0.016);
+      const box = o => new THREE.Box3().setFromObject(o); let hole = null;
+      V3.board.traverse(o => { if (o.isMesh && o.geometry.type === 'CylinderGeometry') hole = o; });
+      V3.board.updateMatrixWorld(true);
+      return [-0.02 + 0.08, box(hole).max.y, V3.hares[0].shadow.position.y]; }""")
+    # A snowball's shadow is placed at the same height as a hare's (render3d).
+    tile, hole, hare = got
+    assert tile < hole < hare, got
+    assert hole - tile < 0.01, got
+    assert page.errors == []

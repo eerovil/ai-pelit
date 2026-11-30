@@ -73,7 +73,8 @@ function blob(opacity) {
 // v4 (#669): what lies on the tiles is a layer of lib/grafiikka-3, drawn after what it lies on and
 // pulled toward the camera in either depth mode, rank by rank: the tiles 0, a hole 1, and the soft
 // shadows of the hares and snowballs 2 (a snowball flies over a hole). Without the library, the
-// offset it would give, by hand (v3 had none).
+// offset it would give, by hand (v3 had none). A hole's top is now 0.065, 5 mm over the tile's top
+// (0.06) and under the shadows (0.075); v3's at 0.09 hid a shadow crossing a hole.
 const LAYER = { hole: 1, shadow: 2 };
 function layer(m, rank) {
   if (V3 && V3.gfx) return V3.gfx.layer(m, rank);
@@ -141,7 +142,7 @@ function buildBoard(w) {
   for (let k = 0; k < n * n; k++) {
     const x = k % n - half, z = ((k / n) | 0) - half;
     if (w.tiles[k] === ROCK) { const r = new THREE.Mesh(rock, rockM); r.position.set(x, 0.22, z); r.rotation.set(k, k * 2, 0); r.scale.y = 0.8; g.add(r); }
-    if (w.tiles[k] === HOLE) { const h = layer(new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 0.04, 20), holeM), LAYER.hole); h.position.set(x, 0.07, z); g.add(h); }
+    if (w.tiles[k] === HOLE) { const h = layer(new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 0.04, 20), holeM), LAYER.hole); h.position.set(x, 0.045, z); g.add(h); }
   }
   V3.scene.add(g);
   V3.board = g; V3.n = n; V3.boardN = w.board; V3.tiles = tiles; V3.tileCol = new Array(n * n).fill(null); V3.tileHex = new Array(n * n).fill(null); V3.flash = new Float32Array(n * n);
