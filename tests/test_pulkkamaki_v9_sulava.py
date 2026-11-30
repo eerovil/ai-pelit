@@ -46,10 +46,10 @@ def phones(site, browser, names=("Testi A", "Testi B")):
         ctx = browser.new_context(viewport={"width": 360, "height": 740}, is_mobile=True, has_touch=True,
                                   service_workers="block")
         # These tests time how friends' sleds are drawn between network messages, not the graphics: they run without
-        # lib/grafiikka-2, as v7 did (the game plays on without it). With it, three phones drawing on one test machine
+        # lib/grafiikka-3 (v8: -2), as v7 did (the game plays on without it). With it, three phones drawing on one test machine
         # drew fewer frames (the file took 57-76 s against v7's 38-56 s), and it stepped itself down mid-round,
         # rebuilding every shader, inside what these tests time. tests/test_pulkkamaki_v9_grafiikka.py tests the library.
-        ctx.route("**/lib/grafiikka-2/*", lambda route: route.fulfill(status=404, body=""))
+        ctx.route("**/lib/grafiikka-3/*", lambda route: route.fulfill(status=404, body=""))
         ctx.add_init_script(f"localStorage.setItem('ai-pelit:_pelaaja:nimi', {json.dumps(json.dumps(name))})")
         page = ctx.new_page()
         page.errors = []
