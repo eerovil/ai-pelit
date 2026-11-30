@@ -45,21 +45,23 @@ renderer.setAnimationLoop(() => renderer.render(scene, camera));
 - `tests/fixtures/three-demo.html` is a complete small example (a lit, spinning cube), and
   `tests/test_lib_three.py` shows how to check a 3D game draws (headless Chromium has WebGL).
 
-## Nicer graphics (lib/grafiikka-2)
+## Nicer graphics and sharp depth (lib/grafiikka-3)
 
-`public/lib/grafiikka-2/grafiikka.js` (#617) makes a 3D game look nicer without costing frames. Eero
+`public/lib/grafiikka-3/grafiikka.js` (#655) is `grafiikka-2` (#617) plus sharp depth (below). It makes a 3D game look nicer without costing frames. Eero
 chose the look for `grafiikka-1` (#583): Neutral tone mapping, a gradient sky with a sun glow and
 drifting clouds, rim light on edges, a slightly richer colour grade, a faint texture on surfaces that
 face up, glow round bright lights, and softer shadows; no vignette. On a Redmi Note 5 `grafiikka-1`
 took most 3D games to 12–24 frames a second, so Eero had it taken out of every game and redone so the
 frame rate does not suffer: each game on `grafiikka-1` moves to `grafiikka-2` in its next version
-(only the script path changes). A new 3D game or version uses `grafiikka-2`.
+(only the script path changes). A new 3D game or version uses `grafiikka-3`, and each game on
+`grafiikka-2` moves to it in its next version, with the depth steps below.
 
 ```html
-<script src="../../../lib/grafiikka-2/grafiikka.js"></script>
+<script src="../../../lib/grafiikka-3/grafiikka.js"></script>
 ```
 
 ```js
+// the renderer asks for reversed depth: new THREE.WebGLRenderer({ canvas, antialias: true, reversedDepthBuffer: true })
 // after making renderer and scene; the game keeps calling renderer.render(scene, camera)
 V3.gfx = window.AiPelitGrafiikka ? AiPelitGrafiikka.setup(THREE, renderer, scene, { zenith: '#5e9ad8' }) : null;
 ```
@@ -88,8 +90,27 @@ V3.gfx = window.AiPelitGrafiikka ? AiPelitGrafiikka.setup(THREE, renderer, scene
   targets gets no glow.
 - `softShadows` only softens shadow maps. A game with blob shadows gives the circle a soft edge
   itself: Seittisankari v7 uses a radial-gradient `alphaMap`.
-- `tests/fixtures/grafiikka-2-demo.html` and `tests/test_lib_grafiikka_2.py` show and check every part
-  and step. Kaaosrata v13 is the first game on it.
+- **Sharp depth (#655).** Eero saw a lot of z-fighting: a road, track or line on the ground flickering
+  through it far away. A phone's screen depth buffer is 24-bit, and the smallest gap it tells apart
+  grows with the distance squared over the camera's near distance (on this host's GPU a 2 mm gap 200 m
+  away fought at near 0.1 m; a phone's may be worse). So every 3D game:
+  - makes its renderer with `reversedDepthBuffer: true`. Where the phone has `EXT_clip_control`,
+    three.js turns reversed depth on and the library draws the scene into a picture with a 32-bit float
+    depth buffer at every step, step 3 too, then copies it to the screen. Without it (the Redmi Note 5's Chrome 101 has none) the game draws as before. A HUD scene
+    drawn after with `autoClear` off lands over everything, not depth-tested against the game scene. `gfx.depthInfo()` tells `{ reversed, float, near, far }`.
+  - sets `camera.near` to at least 0.3 m, or as near as the camera needs and never under 0.15 m (the
+    library warns once in the console below that), with the reason in a comment. Leave `far` alone:
+    it hardly matters, and sun discs, hills and stars drawn without fog sit past the fog's end.
+  - puts every mesh lying on another surface (road, track, line, blob shadow) through
+    `gfx.layer(mesh, rank)` instead of its own `polygonOffset`: drawn after its base, offset toward the
+    camera. The library gives the offset in normal-depth form; three.js flips it for reversed depth, so
+    never flip it yourself. A colour that could be in the ground's own vertex colours goes there instead:
+    no second surface, nothing to fight.
+  - Anything placed at the far end by hand (`gl_Position.z = w`) needs both depth modes: with reversed
+    depth the far end is 0 (`#ifdef USE_REVERSED_DEPTH_BUFFER`); the library's sky does this.
+- `tests/fixtures/grafiikka-3-demo.html` and `tests/test_lib_grafiikka_3.py` show and check every part
+  and step, and the depth in both modes (`?rev=0`, `?zf=`). Kaaosrata v13 was the first game on
+  `grafiikka-2`.
 
 ## Measuring on the phone
 
