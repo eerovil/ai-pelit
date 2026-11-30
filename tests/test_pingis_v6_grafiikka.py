@@ -5,7 +5,7 @@ game's own tune() waits until the library has nothing left to drop, so the two n
 picture twice for one slowness."""
 import pytest
 
-from test_pingis_v5 import go, open_game
+from test_pingis_v6 import go, open_game
 
 
 def ready(site, context, **kw):
