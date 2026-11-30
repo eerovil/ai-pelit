@@ -13,6 +13,11 @@ def ready(site, context):
     page.wait_for_function("typeof V3 === 'object' && V3 && V3.scene")
     if page.evaluate("!V3.gfx"):
         pytest.skip("this Chromium has no WebGL")
+    # A steady 60 frames a second for the library's own judge (#655): on a loaded test host its first
+    # seconds came out slow, it stepped down to step 3, and the game's own sky dome came back
+    # (1 failure in 133 under host-tests.sh). A test of the steps sets its own clock after this.
+    page.evaluate("(() => { let t = 0; V3.gfx.now = () => (t += 16); V3.gfx.tier(0); })()")
+    page.wait_for_function("V3.sky.material.visible === false", timeout=5000)
     return page
 
 
@@ -169,4 +174,29 @@ def test_the_road_and_its_dashes_are_layers_on_a_course_that_crosses_a_road(site
     got = page.evaluate("""(() => { const r = []; V3.world.traverse(o => { if (o.isMesh && o.material.userData.gfxLayer) r.push(o.material.userData.gfxLayer); });
       return [r.filter(x => x === 1).length, r.filter(x => x === 2).length]; })()""")
     assert got[0] >= 2 and got[1] >= 20, got
+    assert page.errors == []
+
+
+def test_every_road_dash_lies_on_top_of_the_road(site, context):
+    """Helper check (#655): the road is flat between columns up to 18 m apart, and the dashes were put
+    at the land's curved height, so those far out lay up to half a metre under the road."""
+    page = ready(site, context)
+    if not course_with_road(page):
+        pytest.skip("no course with a road came up")
+    got = page.evaluate("""(() => { const road = [], dashes = [];
+      V3.world.traverse(o => { if (!o.isMesh || !o.material.userData) return;
+        if (o.material.userData.gfxLayer === 2) dashes.push(o);
+        else if (o.material.userData.gfxLayer === 1 && o.geometry.index) road.push(o); });
+      V3.world.updateMatrixWorld(true);
+      const ray = new THREE.Raycaster(), down = new THREE.Vector3(0, -1, 0), worst = [];
+      for (const d of dashes) for (const end of [-0.8, 0, 0.8]) {
+        const p = new THREE.Vector3(end, 0, 0).applyMatrix4(d.matrixWorld);
+        ray.set(new THREE.Vector3(p.x, p.y + 50, p.z), down);
+        const hit = ray.intersectObjects(road, false)[0];
+        if (hit) worst.push(p.y - hit.point.y);
+      }
+      return [dashes.length, worst.length, Math.min(...worst)]; })()""")
+    n, hits, lowest = got
+    assert n >= 20 and hits >= n * 3 * 0.9, got
+    assert lowest > 0, got
     assert page.errors == []

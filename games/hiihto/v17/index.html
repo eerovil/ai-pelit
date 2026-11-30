@@ -1006,6 +1006,20 @@ function sheet(z0, z1, cols, yo, paint) {
   g.setIndex(idx); g.computeVertexNormals();
   return g;
 }
+// v17 (#655 helper check): the height of a sheet() surface at (z, l), on its flat triangles, not on
+// the land's curve: the road is flat between columns up to 18 m apart, so a dash at the curve's height
+// could sit half a metre under it.
+function onSheet(z0, z1, cols, yo, z, l) {
+  const rows = Math.max(1, Math.round((z1 - z0) / SEG));
+  const r = clamp(Math.floor((z - z0) / (z1 - z0) * rows), 0, rows - 1);
+  let j = 0; while (j < cols.length - 2 && cols[j + 1] <= l) j++;
+  const za = z0 + (z1 - z0) * r / rows, zb = z0 + (z1 - z0) * (r + 1) / rows;
+  const y = (zz, ll) => heightAt(zz) + lifted(zz, ll) + yo;
+  const A = y(za, cols[j]), B = y(za, cols[j + 1]), C = y(zb, cols[j]), D = y(zb, cols[j + 1]);
+  const u = clamp((l - cols[j]) / (cols[j + 1] - cols[j]), 0, 1), v = clamp((z - za) / (zb - za), 0, 1);
+  // sheet() splits each cell into (A, B, C) and (B, D, C).
+  return u + v <= 1 ? A + u * (B - A) + v * (C - A) : D + (1 - u) * (C - D) + (1 - v) * (B - D);
+}
 // A sign with words on it, as a texture.
 function label(textStr, w, h, bg, fg) {
   const cv = document.createElement('canvas'), q = cv.getContext('2d');
@@ -1061,7 +1075,8 @@ function build3d() {
   const wx = course.weather, world = new THREE.Group(), end = course.total * SEG, rd = course.road;
   const vc = o => new THREE.MeshLambertMaterial({ vertexColors: true, ...o });
   // v17 (#655): a surface lying on the land is a layer of lib/grafiikka-3: drawn after the land and
-  // pulled toward the camera in either depth mode. Without the library, the same offset by hand.
+  // pulled toward the camera in either depth mode. Without the library, the offset the library would
+  // give, by hand (v16's road had -3/-2 and its dashes none).
   const layer = (m, rank) => {
     if (V3.gfx) return V3.gfx.layer(m, rank);
     m.renderOrder = rank; Object.assign(m.material, { polygonOffset: true, polygonOffsetFactor: -rank, polygonOffsetUnits: -4 * rank });
@@ -1086,7 +1101,9 @@ function build3d() {
     const zc = rd.z0 + ROAD_W / 2, dash = new THREE.MeshLambertMaterial({ color: 0xf0d65a });
     for (let l = -40; l < 40; l += 3) {
       const m = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.18), dash);
-      m.position.set(...spot(zc, l, 0.05)); m.rotation.x = -Math.PI / 2; m.rotation.z = -Math.atan(centreAt(zc)[1]);
+      // The dash is flat and 1.6 m long, so it sits on the highest of its middle and ends.
+      const on = d => onSheet(rd.z0, rd.z1, COLS, 0.03, zc, l + d);
+      m.position.set(centreAt(zc)[0] + l, Math.max(on(-0.8), on(0), on(0.8)) + 0.02, -zc); m.rotation.x = -Math.PI / 2; m.rotation.z = -Math.atan(centreAt(zc)[1]);
       layer(m, 2); world.add(m);
     }
   }
