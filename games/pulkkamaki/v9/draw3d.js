@@ -17,13 +17,30 @@ function setGlow(on) {
   for (const [c, v7, k] of GLOWS) c.copy(v7).multiplyScalar(on ? k : 1);
 }
 
+// v9 (#670): what lies on the snow is a layer of lib/grafiikka-3, drawn after what it lies on and
+// pulled toward the camera in either depth mode, rank by rank: the snow 0, a jump's ramp 1 (its
+// foot is the snow itself), the runner tracks 2 (they climb the ramps too) and the sled's shadow 3.
+// Without the library, the offset it would give, by hand (v8 had -2/-2 on the tracks only).
+const LAYER = { kick: 1, track: 2, shadow: 3 };
+function layer(m, rank) {
+  if (V3 && V3.gfx) return V3.gfx.layer(m, rank);
+  m.traverse(o => { if (!o.material) return; o.renderOrder = Math.max(o.renderOrder, rank); Object.assign(o.material, { polygonOffset: true, polygonOffsetFactor: -rank, polygonOffsetUnits: -4 * rank }); });
+  return m;
+}
+
 function init3d(T) {
   THREE = T;
   const gl = document.getElementById('g');
-  const renderer = new THREE.WebGLRenderer({ canvas: gl, antialias: true, powerPreference: 'high-performance' });
+  // v9 (#670): reversed depth where the phone has it; lib/grafiikka-3 then draws into a float depth
+  // buffer, so the tracks and the sled's shadow no longer flicker through the snow far away.
+  const renderer = new THREE.WebGLRenderer({ canvas: gl, antialias: true, powerPreference: 'high-performance', reversedDepthBuffer: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(64, 1, 0.05, 900);
+  // v9 (#670): near 0.3 m, not 0.05: six times the depth precision far away on a phone without
+  // reversed depth. The chase camera stays 1.4 m over the snow. Through the rider's eyes the body
+  // (torso, arms, head) is hidden, and what stays in sight (legs, boots, the sled's nose) is 0.8 m or
+  // more ahead of the eyes in every pose; tests/test_pulkkamaki_v9_grafiikka.py measures it.
+  const camera = new THREE.PerspectiveCamera(64, 1, 0.3, 900);
   // An evening: blue light from the sky, a moon low ahead, the lights warm and bright.
   const hemi = new THREE.HemisphereLight(0xb4c8f0, 0x34406a, 1.9);
   const moon = new THREE.DirectionalLight(0xdfe8ff, 1.3);
@@ -31,14 +48,14 @@ function init3d(T) {
   scene.fog = new THREE.Fog(0x22325a, 50, 330);
   const sky = skyDome();
   scene.add(sky);
-  // v8 (#596): the 3D games' shared nicer graphics (lib/grafiikka-2, #617). Its sky, with a few clouds, takes over from the
+  // v8 (#596): the 3D games' shared nicer graphics (lib/grafiikka-2, #617; v9 #670: lib/grafiikka-3, the same and sharp depth). Its sky, with a few clouds, takes over from the
   // dome's gradient: the fog colour at the horizon, the dome's old night blue overhead, and its glow
   // round the moon disc. The dome keeps only its stars and the moon. The library draws its sky only
   // when the background is a colour, so the background is the fog colour.
   const gfx = window.AiPelitGrafiikka ? AiPelitGrafiikka.setup(THREE, renderer, scene,
     { zenith: '#0d1534', clouds: 0.4, sun: sky.userData.moon.position.clone().normalize() }) : null;
   if (gfx) { scene.background = scene.fog.color.clone(); sky.material.visible = false; }
-  V3 = { renderer, scene, camera, moon, sky, gfx, hill: null, world: null, rigs: new Map(), w: 0, h: 0, v: new THREE.Vector3(), cam: null, snow: null, santa: null, t: 0, view: camView };
+  V3 = { renderer, scene, camera, moon, sky, gfx, hill: null, world: null, rigs: new Map(), w: 0, h: 0, v: new THREE.Vector3(), v2: new THREE.Vector3(), cam: null, snow: null, santa: null, t: 0, view: camView };
   V3.snow = snowfall(); scene.add(V3.snow);
   V3.santa = santaSleigh(); scene.add(V3.santa);
 }
@@ -179,7 +196,7 @@ function grooveIndex(n) {
   }
   return idx;
 }
-const grooveMat = (op) => new THREE.MeshBasicMaterial({ color: 0x7a8ec0, transparent: true, opacity: op, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, side: THREE.DoubleSide });
+const grooveMat = (op) => new THREE.MeshBasicMaterial({ color: 0x7a8ec0, transparent: true, opacity: op, depthWrite: false, side: THREE.DoubleSide });
 
 // Earlier sledders' tracks: long, gently wandering lines down the whole track, none alike.
 function oldTracks(hill) {
@@ -202,7 +219,7 @@ function oldTracks(hill) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   g.setIndex(idx);
-  return new THREE.Mesh(g, grooveMat(0.32));
+  return layer(new THREE.Mesh(g, grooveMat(0.32)), LAYER.track);
 }
 
 // The track packed smooth, the banks rising beside it, deep snow beyond.
@@ -250,7 +267,7 @@ function trailFor(sl) {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(TRAIL_MAX * 12), 3));
     g.setIndex(grooveIndex(TRAIL_MAX)); g.setDrawRange(0, 0);
-    const m = new THREE.Mesh(g, grooveMat(0.6));
+    const m = layer(new THREE.Mesh(g, grooveMat(0.6)), LAYER.track);
     m.frustumCulled = false;
     tr = { mesh: m, n: 0, last: null, gap: false };
     V3.trails.set(sl.id, tr); V3.world.add(m);
@@ -296,7 +313,8 @@ function kickers(hill) {
   g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3));
   g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(col), 3));
   g.computeVertexNormals();
-  const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+  const m = layer(new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })), LAYER.kick);
+  m.userData.kickers = true;
   m.add(glowPoints(lights, i => ['#ff4848', '#ffd23a', '#48ff7a', '#4aa8ff'][i % 4], 0.5));
   return m;
 }
@@ -524,7 +542,7 @@ function makeRig(o) {
   // A soft dark shadow under the sled, on the snow, so the height of a jump shows. v8 (#596): its
   // edge fades out (the game has no shadow map; this is its soft shadow).
   const sh = new THREE.Mesh(new THREE.CircleGeometry(0.85, 20), new THREE.MeshBasicMaterial({ color: 0x0a1030, alphaMap: softShadowTex(), transparent: true, opacity: 0.35, depthWrite: false }));
-  sh.rotation.x = -Math.PI / 2; rig.userData.shadow = sh;
+  sh.rotation.x = -Math.PI / 2; rig.userData.shadow = layer(sh, LAYER.shadow);
   return rig;
 }
 // v8 (#596): a round fade, dark in the middle, for the sled's shadow; made once.
@@ -736,6 +754,9 @@ function screenOf(hill, s, x, y) {
   if (!V3 || !V3.w) return null;
   const v = V3.v.set(...hillPoint(hill, s, x, y));
   const d = V3.camera.position.distanceTo(v);
+  // v9 (#670): behind is judged in the camera's own space: with reversed depth a point behind the
+  // camera projects to a depth below 0, not above 1, and v8's test would draw its name mirrored.
+  if (V3.v2.copy(v).applyMatrix4(V3.camera.matrixWorldInverse).z > -V3.camera.near) return null;
   v.project(V3.camera);
-  return v.z > 1 ? null : { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H, d };
+  return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H, d };
 }
