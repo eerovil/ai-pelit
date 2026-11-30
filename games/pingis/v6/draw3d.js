@@ -10,7 +10,9 @@ let THREE = null, V3 = null, no3d = false;
 function init3d(T) {
   THREE = T;
   const gl = document.getElementById('g');
-  const renderer = new THREE.WebGLRenderer({ canvas: gl, antialias: true, powerPreference: 'high-performance' });
+  // v6 (#655): reversed depth where the phone has it; lib/grafiikka-3 then draws into a float depth
+  // buffer, so the floor's boards, the table's lines and the ball's shadow no longer flicker.
+  const renderer = new THREE.WebGLRenderer({ canvas: gl, antialias: true, powerPreference: 'high-performance', reversedDepthBuffer: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   // v4 (#594): soft shadows from the sun; the table, the bats and the players cast them. The ball
   // keeps its own dark disc, which shows where it will land.
@@ -19,7 +21,11 @@ function init3d(T) {
   // v4: the court is open to the sky over low walls; the fog is the sky's horizon colour.
   scene.background = new THREE.Color(HAZE);
   scene.fog = new THREE.Fog(HAZE, 12, 40);
-  const camera = new THREE.PerspectiveCamera(60, 1, 0.05, 80);
+  // v6 (#655): near 0.3 m, not 0.05: six times the depth precision far away on a phone without
+  // reversed depth. The camera stays 1.5 m or more behind the table's end, and the near bat at most
+  // 1.05 m behind it and 0.6 m up, so the bat is always over half a metre in front of the camera
+  // (the player behind the camera is not drawn).
+  const camera = new THREE.PerspectiveCamera(60, 1, 0.3, 80);
   scene.add(new THREE.HemisphereLight(0xffffff, 0x3a3020, 1.5));
   const sun = new THREE.DirectionalLight(0xfff4e0, 1.4);
   sun.position.set(1.5, 6, 2);
@@ -44,6 +50,7 @@ function init3d(T) {
     scene.add(m); return m;
   });
   V3.shadow = new THREE.Mesh(new THREE.CircleGeometry(0.03, 16), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.4, depthWrite: false }));
+  V3.shadow.userData.flat = 'shadow';
   V3.shadow.rotation.x = -Math.PI / 2;
   scene.add(V3.ball, V3.shadow);
   V3.past = [];
@@ -53,7 +60,21 @@ function init3d(T) {
   // v5 (#627): lib/grafiikka-2, the same look at a price a mid-range phone can pay. The library steps
   // itself down from its own frames (the glow first; under 27 a second everything it adds at once);
   // tune() below waits until it has nothing left to drop.
+  // v6 (#655): lib/grafiikka-3, the same and sharp depth. Everything lying on another surface is a
+  // layer of it (marked userData.flat while built, before the library is set up).
   V3.gfx = window.AiPelitGrafiikka ? AiPelitGrafiikka.setup(THREE, renderer, scene, { zenith: '#3f78c8' }) : null;
+  scene.traverse(o => { if (o.userData.flat) layer(o, LAYER[o.userData.flat]); });
+}
+// v6 (#655): what lies on another surface is a layer of lib/grafiikka-3, drawn after what it lies on
+// and pulled toward the camera in either depth mode, rank by rank: the floor's boards and the walls'
+// stripes 1 (on the floor and the walls), the table's white lines 1 (on the top), and the ball's
+// shadow 2 (on the top, its lines, the floor or its boards). Without the library, the offset it
+// would give, by hand (v5 had none: the boards lay 1 mm over the floor, the stripes 8 mm off the wall).
+const LAYER = { board: 1, stripe: 1, line: 1, shadow: 2 };
+function layer(m, rank) {
+  if (V3 && V3.gfx) return V3.gfx.layer(m, rank);
+  m.traverse(o => { if (!o.material) return; o.renderOrder = Math.max(o.renderOrder, rank); Object.assign(o.material, { polygonOffset: true, polygonOffsetFactor: -rank, polygonOffsetUnits: -4 * rank }); });
+  return m;
 }
 const HAZE = '#b4c8de', WALL_H = 2.2;
 const lambert = hex => new THREE.MeshLambertMaterial({ color: new THREE.Color(hex) });
@@ -68,14 +89,14 @@ function hall(scene) {
   const lines = lambert('#8e5630');
   for (let k = -14; k <= 14; k += 0.6) {
     const l = new THREE.Mesh(new THREE.PlaneGeometry(0.02, 30), lines);
-    l.rotation.x = -Math.PI / 2; l.position.set(k, FLOOR + 0.001, 0); scene.add(l);
+    l.rotation.x = -Math.PI / 2; l.position.set(k, FLOOR + 0.001, 0); l.userData.flat = 'board'; scene.add(l);
   }
   const wall = lambert('#2a3c63'), stripe = lambert('#e8c34a');
   for (const [x, z, ry] of [[0, -8, 0], [0, 8, Math.PI], [-6, 0, Math.PI / 2], [6, 0, -Math.PI / 2]]) {
     const w = new THREE.Mesh(new THREE.PlaneGeometry(16, WALL_H), wall);
     w.position.set(x, FLOOR + WALL_H / 2, z); w.rotation.y = ry; scene.add(w);
     const s = new THREE.Mesh(new THREE.PlaneGeometry(16, 0.18), stripe);
-    s.position.set(x * 0.999, FLOOR + 1.2, z * 0.999); s.rotation.y = ry; scene.add(s);
+    s.position.set(x * 0.999, FLOOR + 1.2, z * 0.999); s.rotation.y = ry; s.userData.flat = 'stripe'; scene.add(s);
   }
   // Lamps on posts behind each end, over the wall, brighter than white, so they glow.
   const post = lambert('#30343c'), lamp = new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 2.8, 2.4) });
@@ -94,10 +115,11 @@ function hall(scene) {
 }
 // The table: a blue top with white lines, the net on its posts, four legs.
 function table() {
-  const g = new THREE.Group(), white = lambert('#f4f4f0');
+  // v6 (#655): the lines have a white of their own, a layer; the net's tape keeps its plain white.
+  const g = new THREE.Group(), white = lambert('#f4f4f0'), paint = lambert('#f4f4f0');
   const top = new THREE.Mesh(new THREE.BoxGeometry(HW * 2, 0.03, HL * 2), lambert('#1f5aa8'));
   top.position.y = -0.015; g.add(top);
-  const line = (w, d, x, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, 0.002, d), white); m.position.set(x, 0.001, z); g.add(m); };
+  const line = (w, d, x, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, 0.002, d), paint); m.position.set(x, 0.001, z); m.userData.flat = 'line'; g.add(m); };
   line(0.02, HL * 2, -HW + 0.01, 0); line(0.02, HL * 2, HW - 0.01, 0);
   line(HW * 2, 0.02, 0, -HL + 0.01); line(HW * 2, 0.02, 0, HL - 0.01);
   line(0.006, HL * 2, 0, 0);
@@ -228,8 +250,11 @@ function render3d(st, dt) {
 }
 // Screen px of a world point (the tests put a finger on the bat and the ball with it).
 function project3d(x, y, z) {
-  const v = V3.v.set(x, y, z).project(V3.camera);
-  return { x: (v.x + 1) / 2 * V3.w, y: (1 - v.y) / 2 * V3.h, behind: v.z > 1 };
+  // v6 (#655): behind is judged in the camera's own space: with reversed depth a point behind the
+  // camera projects to a depth below 0, not above 1, and v5's test would have missed it.
+  const cam = V3.camera, behind = V3.v.set(x, y, z).applyMatrix4(cam.matrixWorldInverse).z > -cam.near;
+  const v = V3.v.set(x, y, z).project(cam);
+  return { x: (v.x + 1) / 2 * V3.w, y: (1 - v.y) / 2 * V3.h, behind };
 }
 // The table point (x, z) under a finger at screen px, on the plane a little over the table, or
 // null when the finger points above the horizon.
