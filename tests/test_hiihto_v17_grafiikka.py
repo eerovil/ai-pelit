@@ -4,7 +4,7 @@ glow is the first thing a slow phone gives up. Since v16 (#620) the library is l
 steps its own extras down on a slow phone; the game's own tuning then lowers only the pixels."""
 import pytest
 
-from test_hiihto_v16 import open_game
+from test_hiihto_v17 import open_game
 
 
 def ready(site, context):
