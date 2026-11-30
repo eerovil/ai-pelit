@@ -4,7 +4,7 @@ pixel ratio and the shadows. Since v7 (#619) lib/grafiikka-2, which also steps i
 phone; the game's own steps and the library's do not fight."""
 import pytest
 
-from test_frisbeegolf_v7 import open_game, swipe
+from test_frisbeegolf_v8 import open_game, swipe
 
 
 def ready(site, browser):
