@@ -17,7 +17,7 @@ from test_rooms_lib import Relay
 
 pytestmark = pytest.mark.games("mohkale")
 
-URL = "games/mohkale/v6/"
+URL = "games/mohkale/v7/"
 DIVING = "NET && NET.view === 'dive' && G && G.dive && !G.dive.done"
 # On a guest: cuts n ore voxels the way the pick does, the bag filled by the same rule.
 DIG_ORE = """n => {
