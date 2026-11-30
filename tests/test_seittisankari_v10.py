@@ -10,7 +10,7 @@ import pytest
 
 from conftest import ROOT, turn
 
-URL = "games/seittisankari/v9/"
+URL = "games/seittisankari/v10/"
 KEY = "ai-pelit:seittisankari:"
 TOUCH = """([t, id, x, y]) => document.getElementById('c').dispatchEvent(new PointerEvent(t,
   { pointerId: id, clientX: x, clientY: y, bubbles: true, pointerType: 'touch' }))"""
@@ -486,7 +486,9 @@ def test_sliding_the_held_seitti_turns_the_camera_and_keeps_the_web(site, contex
     # Eero on #561: with Seitti held, moving the finger turns the camera, a bit like Veto.
     page = open_game(site, context)
     go(page)
-    page.evaluate("() => { cam.yaw = 0; cam.pitch = 0.3; }")
+    # v10 (#671): the finger has just turned the camera (manualT 0), so the frames between the press
+    # and the first move do not ease the pitch toward the swing's own (a loaded host drew one there).
+    page.evaluate("() => { cam.yaw = 0; cam.pitch = 0.3; cam.manualT = 0; }")
     b = page.evaluate("buttons()")
     x, y = b["web"]["x"], b["web"]["y"]
     page.evaluate(TOUCH, ["pointerdown", 6, x, y])
@@ -555,8 +557,8 @@ def test_a_spot_saved_mid_pull_opens_as_a_fall_and_the_veto_hint_shows_once(site
     page.evaluate("""() => { const b = BX(1, 0), h = world.hero;
       Object.assign(h, { x: (b.x0 + b.x1) / 2, y: 0, z: b.z0 - 6, st: 'ground' });
       pullQ = aimPull(h, 0, -0.6); }""")
-    page.wait_for_function("world.hero.st === 'pull'")
-    page.evaluate("saveRound()")
+    # v10 (#671): saved in the very frame the pull is seen; a loaded host let it reach the wall in between.
+    page.wait_for_function("world.hero.st === 'pull' && (saveRound(), true)")
     assert page.evaluate(f"JSON.parse(localStorage.getItem('{KEY}kierros2')).h.st") == "air"
     page.evaluate("hint3T = 8.95")
     page.wait_for_function(f"localStorage.getItem('{KEY}ohje3') === '1'")
