@@ -1,7 +1,8 @@
 """Hiihto v15 (#583): the 3D games' nicer graphics (lib/grafiikka-1) — tone mapping, the shared
 sky with clouds, glow, the snow's texture — a grey day greys the sky and thins the clouds, and the
 glow is the first thing a slow phone gives up. Since v16 (#620) the library is lib/grafiikka-2, which
-steps its own extras down on a slow phone; the game's own tuning then lowers only the pixels."""
+steps its own extras down on a slow phone; the game's own tuning then lowers only the pixels.
+Since v17 (#655) it is lib/grafiikka-3, against z-fighting: Eero saw "paljon z-fighting flickeriä"."""
 import pytest
 
 from test_hiihto_v17 import open_game
@@ -57,11 +58,12 @@ def test_the_skys_glow_sits_round_the_sun_disc(site, context):
     assert page.errors == []
 
 
-def test_v16_uses_grafiikka_2_which_steps_down_on_a_slow_phone(site, context):
-    """v15 on grafiikka-1 slowed a Redmi Note 5 (#617); v16 takes grafiikka-2, which drops to nothing added
-    when the phone draws under 27 frames a second, and the game keeps running."""
+def test_the_library_steps_down_on_a_slow_phone(site, context):
+    """v15 on grafiikka-1 slowed a Redmi Note 5 (#617); v16 took grafiikka-2, which drops to nothing added
+    when the phone draws under 27 frames a second, and the game keeps running. v17 (#655) takes
+    grafiikka-3, which steps the same way."""
     page = ready(site, context)
-    assert page.evaluate("AiPelitGrafiikka.version") == 2
+    assert page.evaluate("AiPelitGrafiikka.version") == 3
     assert page.evaluate("V3.gfx.tier()") == 0
     # Every frame 60 ms apart: a phone at 17 frames a second.
     page.evaluate("(() => { let t = 0; V3.gfx.now = () => (t += 60); })()")
@@ -125,4 +127,46 @@ def test_a_library_step_starts_the_games_count_again(site, context):
         mode = m; return [kept, V3.renderer.getPixelRatio()]; })()""")
     # Still slow on the cheaper step: only then (after a whole stretch on it) do the pixels go.
     assert got == [2, 1.5], got
+    assert page.errors == []
+
+
+# ---- v17 (#655): sharp depth, so the road and the lanes do not flicker through the snow ----
+
+def course_with_road(page):
+    page.wait_for_function("V3 && V3.gfx && typeof build3d === 'function'")
+    # Level 3 crosses a road (v4).
+    return page.evaluate("""(() => { setStyle('perinteinen'); level = 3; newRace(); draw();
+        if (V3.course !== course) build3d(); V3.renderer.render(V3.scene, V3.camera); return !!course.road; })()""")
+
+
+def test_reversed_depth_into_a_float_depth_buffer_and_a_near_distance_of_30_cm(site, context):
+    page = ready(site, context)
+    page.evaluate("V3.renderer.render(V3.scene, V3.camera)")
+    assert page.evaluate("V3.gfx.depthInfo()") == {"reversed": True, "float": True, "near": 0.3, "far": 900}
+    assert page.errors == []
+
+
+def test_every_surface_on_the_land_is_a_layer_of_the_library(site, context):
+    """The skating lanes, the road and its centre dashes: drawn after what they lie on, with the library's
+    offset, and no material in the world sets its own offset."""
+    page = ready(site, context)
+    page.evaluate("V3.renderer.render(V3.scene, V3.camera)")
+    got = page.evaluate("""(() => { const out = { own: [], layers: {} };
+      V3.world.traverse(o => { if (!o.isMesh) return;
+        const m = o.material;
+        if (m.polygonOffset && m.userData.gfxLayer === undefined) out.own.push(o.type);
+        if (m.userData.gfxLayer !== undefined) { const k = m.userData.gfxLayer + ':' + o.renderOrder + ':' + m.polygonOffsetFactor; out.layers[k] = (out.layers[k] || 0) + 1; } });
+      return out; })()""")
+    assert got["own"] == [], got
+    assert any(k.startswith("1:1:-1") for k in got["layers"]), got
+    assert page.errors == []
+
+
+def test_the_road_and_its_dashes_are_layers_on_a_course_that_crosses_a_road(site, context):
+    page = ready(site, context)
+    if not course_with_road(page):
+        pytest.skip("no course with a road came up")
+    got = page.evaluate("""(() => { const r = []; V3.world.traverse(o => { if (o.isMesh && o.material.userData.gfxLayer) r.push(o.material.userData.gfxLayer); });
+      return [r.filter(x => x === 1).length, r.filter(x => x === 2).length]; })()""")
+    assert got[0] >= 2 and got[1] >= 20, got
     assert page.errors == []

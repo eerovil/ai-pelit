@@ -26,7 +26,7 @@
 <script src="../../../lib/aanet-5/aanet.js"></script>
 <script src="../../../lib/sulava-1/sulava.js"></script>
 <!-- v15 (#583): the 3D games' nicer graphics (tone mapping, sky with clouds, rim light, colours, snow surface, glow, soft shadows) -->
-<script src="../../../lib/grafiikka-2/grafiikka.js"></script>
+<script src="../../../lib/grafiikka-3/grafiikka.js"></script>
 <script>
 const c = document.getElementById('c'), x = c.getContext('2d');
 let W, H, DPR, SAFE_T = 0, SAFE_B = 0, SAFE_L = 0, SAFE_R = 0, LAND = false;
@@ -876,11 +876,15 @@ const CAM_BACK3 = 5.2, CAM_UP = 2.5, LOOK = 12;
 let cam = { lat: 0 };
 
 function init3d() {
-  const renderer = new THREE.WebGLRenderer({ canvas: gl, antialias: true, powerPreference: 'high-performance' });
+  // v17 (#655): reversed depth where the phone has it; lib/grafiikka-3 then draws into a float depth
+  // buffer, so the road and the lanes no longer flicker through the snow far away.
+  const renderer = new THREE.WebGLRenderer({ canvas: gl, antialias: true, powerPreference: 'high-performance', reversedDepthBuffer: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.shadowMap.enabled = true;
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(66, 1, 0.1, 900);
+  // v17 (#655): near 0.3 m, not 0.1: three times the depth precision far away on a phone without
+  // reversed depth. The camera rides 5 m behind and 2.5 m above the skier, so nothing comes that close.
+  const camera = new THREE.PerspectiveCamera(66, 1, 0.3, 900);
   // v9: brighter, whiter light, so the snow is as white as v6's (v7's came out grey).
   const hemi = new THREE.HemisphereLight(0xeef4ff, 0xc8d4e6, 1.8);
   const sun = new THREE.DirectionalLight(0xfffaf0, 2.0);
@@ -1056,7 +1060,13 @@ function build3d() {
   V3.course = course;
   const wx = course.weather, world = new THREE.Group(), end = course.total * SEG, rd = course.road;
   const vc = o => new THREE.MeshLambertMaterial({ vertexColors: true, ...o });
-  const lay = o => vc({ polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2, ...o });
+  // v17 (#655): a surface lying on the land is a layer of lib/grafiikka-3: drawn after the land and
+  // pulled toward the camera in either depth mode. Without the library, the same offset by hand.
+  const layer = (m, rank) => {
+    if (V3.gfx) return V3.gfx.layer(m, rank);
+    m.renderOrder = rank; Object.assign(m.material, { polygonOffset: true, polygonOffsetFactor: -rank, polygonOffsetUnits: -4 * rank });
+    return m;
+  };
   // The land: groomed trail, untouched snow beside it.
   const snowC = wx.grey ? '#e4e9ef' : '#eef2f8', trailC = '#f7f9fc';
   // The grooves' floors a shade bluer than the packed snow, so they read from afar too.
@@ -1065,19 +1075,19 @@ function build3d() {
   // The trail's lanes, kept off the road: the skating lane's ridged snow, and the two classic tracks.
   const parts = rd ? [[-40, rd.z0], [rd.z1, end]] : [[-40, end]];
   for (const [a, b] of parts) {
-    const skate = new THREE.Mesh(sheet(a, b, [SKATE_L, TRAIL_R - 0.1], 0.01, r => (r >> 1) & 1 ? '#edf2f9' : '#e2e9f3'), lay());
+    const skate = layer(new THREE.Mesh(sheet(a, b, [SKATE_L, TRAIL_R - 0.1], 0.01, r => (r >> 1) & 1 ? '#edf2f9' : '#e2e9f3'), vc()), 1);
     skate.receiveShadow = true; world.add(skate);
 
   }
   if (rd) {
     // The icy road across the land, with its centre line and a sheen of ice.
-    const road = new THREE.Mesh(sheet(rd.z0, rd.z1, COLS, 0.03, r => r & 1 ? '#5c6572' : '#636d7b'), lay({ polygonOffsetFactor: -3 }));
+    const road = layer(new THREE.Mesh(sheet(rd.z0, rd.z1, COLS, 0.03, r => r & 1 ? '#5c6572' : '#636d7b'), vc()), 1);
     road.receiveShadow = true; world.add(road);
     const zc = rd.z0 + ROAD_W / 2, dash = new THREE.MeshLambertMaterial({ color: 0xf0d65a });
     for (let l = -40; l < 40; l += 3) {
       const m = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.18), dash);
       m.position.set(...spot(zc, l, 0.05)); m.rotation.x = -Math.PI / 2; m.rotation.z = -Math.atan(centreAt(zc)[1]);
-      world.add(m);
+      layer(m, 2); world.add(m);
     }
   }
   // Spruces (`spruce()`): those beside the trail (from the course, as in v6) cast shadows; a forest
