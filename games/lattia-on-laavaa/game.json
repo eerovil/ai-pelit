@@ -44,6 +44,13 @@
       "note": "Hienompi 3D-grafiikka, joka ei hidasta peliä: kuva kevenee itsestään, jos puhelin ei ehdi.",
       "request": "Uusi versio: vaihda yhteinen 3D-grafiikka `lib/grafiikka-1` uuteen `lib/grafiikka-2`:een, joka ei hidasta peliä (#617). Grafiikka-1 hidasti keskitason puhelimia, ja grafiikka-2 kevenee itsestään, jos puhelin ei ehdi.",
       "issue": "eerovil/ai-pelit#623"
+    },
+    {
+      "n": 7,
+      "date": "2026-11-30",
+      "note": "Lattia, laava ja ohuet pinnat eivät enää välky toistensa läpi.",
+      "request": "Lattia on laavaa v7 (lattia-on-laavaa): z-fighting-korjaus (grafiikka-3). Pinnat, jotka on piirretty toistensa päälle (maa, tiet, viivat, varjot, merkinnät), eivät saa enää välkkyä toistensa läpi kaukana. Pelin muu toiminta pysyy ennallaan.",
+      "issue": "eerovil/ai-pelit#664"
     }
   ]
 }
