@@ -1020,6 +1020,20 @@ function onSheet(z0, z1, cols, yo, z, l) {
   // sheet() splits each cell into (A, B, C) and (B, D, C).
   return u + v <= 1 ? A + u * (B - A) + v * (C - A) : D + (1 - u) * (C - D) + (1 - v) * (B - D);
 }
+// v17 (#655 review): a road marking from l0 to l1, hw either side of zc, bent to lie 2 cm over the
+// road's own surface: a vertex at each end and at every road column between, on both edges, so it
+// neither sinks under the road nor hovers over it where the road slopes.
+function roadMark(rd, zc, l0, l1, hw) {
+  const ls = [l0, ...COLS.filter(c => c > l0 && c < l1), l1], pos = [], idx = [];
+  for (const zz of [zc - hw, zc + hw]) for (const l of ls)
+    pos.push(centreAt(zz)[0] + l, onSheet(rd.z0, rd.z1, COLS, 0.03, zz, l) + 0.02, -zz);
+  const n = ls.length;
+  for (let j = 0; j < n - 1; j++) idx.push(j, j + 1, j + n, j + 1, j + n + 1, j + n);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx); g.computeVertexNormals();
+  return g;
+}
 // A sign with words on it, as a texture.
 function label(textStr, w, h, bg, fg) {
   const cv = document.createElement('canvas'), q = cv.getContext('2d');
@@ -1100,10 +1114,7 @@ function build3d() {
     road.receiveShadow = true; world.add(road);
     const zc = rd.z0 + ROAD_W / 2, dash = new THREE.MeshLambertMaterial({ color: 0xf0d65a });
     for (let l = -40; l < 40; l += 3) {
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.18), dash);
-      // The dash is flat and 1.6 m long, so it sits on the highest of its middle and ends.
-      const on = d => onSheet(rd.z0, rd.z1, COLS, 0.03, zc, l + d);
-      m.position.set(centreAt(zc)[0] + l, Math.max(on(-0.8), on(0), on(0.8)) + 0.02, -zc); m.rotation.x = -Math.PI / 2; m.rotation.z = -Math.atan(centreAt(zc)[1]);
+      const m = new THREE.Mesh(roadMark(rd, zc, l - 0.8, l + 0.8, 0.09), dash);
       layer(m, 2); world.add(m);
     }
   }

@@ -177,9 +177,11 @@ def test_the_road_and_its_dashes_are_layers_on_a_course_that_crosses_a_road(site
     assert page.errors == []
 
 
-def test_every_road_dash_lies_on_top_of_the_road(site, context):
-    """Helper check (#655): the road is flat between columns up to 18 m apart, and the dashes were put
-    at the land's curved height, so those far out lay up to half a metre under the road."""
+def test_every_road_dash_lies_on_the_road_neither_under_nor_hovering(site, context):
+    """Helper check and review (#655): the road is flat between columns up to 18 m apart. Dashes at the
+    land's curved height lay up to 0.76 m under it; one flat dash lifted to its highest point hovered
+    over the road's low side. Each dash now bends with the road: every corner, column point and the
+    middle of each piece is 0-5 cm over the road."""
     page = ready(site, context)
     if not course_with_road(page):
         pytest.skip("no course with a road came up")
@@ -188,15 +190,16 @@ def test_every_road_dash_lies_on_top_of_the_road(site, context):
         if (o.material.userData.gfxLayer === 2) dashes.push(o);
         else if (o.material.userData.gfxLayer === 1 && o.geometry.index) road.push(o); });
       V3.world.updateMatrixWorld(true);
-      const ray = new THREE.Raycaster(), down = new THREE.Vector3(0, -1, 0), worst = [];
-      for (const d of dashes) for (const end of [-0.8, 0, 0.8]) {
-        const p = new THREE.Vector3(end, 0, 0).applyMatrix4(d.matrixWorld);
-        ray.set(new THREE.Vector3(p.x, p.y + 50, p.z), down);
-        const hit = ray.intersectObjects(road, false)[0];
-        if (hit) worst.push(p.y - hit.point.y);
+      const ray = new THREE.Raycaster(), down = new THREE.Vector3(0, -1, 0), gaps = [];
+      const gap = p => { ray.set(new THREE.Vector3(p.x, p.y + 50, p.z), down);
+        const hit = ray.intersectObjects(road, false)[0]; if (hit) gaps.push(p.y - hit.point.y); };
+      for (const d of dashes) {
+        const a = d.geometry.attributes.position, ix = d.geometry.index.array, v = k => new THREE.Vector3().fromBufferAttribute(a, k).applyMatrix4(d.matrixWorld);
+        for (let k = 0; k < a.count; k++) gap(v(k));
+        for (let t = 0; t < ix.length; t += 3) gap(v(ix[t]).add(v(ix[t + 1])).add(v(ix[t + 2])).divideScalar(3));
       }
-      return [dashes.length, worst.length, Math.min(...worst)]; })()""")
-    n, hits, lowest = got
-    assert n >= 20 and hits >= n * 3 * 0.9, got
-    assert lowest > 0, got
+      return [dashes.length, gaps.length, Math.min(...gaps), Math.max(...gaps)]; })()""")
+    n, hits, lowest, highest = got
+    assert n >= 20 and hits >= n * 6, got
+    assert 0 < lowest and highest < 0.05, got
     assert page.errors == []
