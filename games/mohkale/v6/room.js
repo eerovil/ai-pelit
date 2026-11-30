@@ -97,7 +97,6 @@ function dropCells(list) {
 
 R.on('start', st => {
   quitRoom(true);
-  if (st.over) return;
   NET = { host: st.host, round: st.round, names: {}, cols: {}, others: {}, v: 0, wait: [], view: 'wait',
     sendT: 0, heard: performance.now(), digN: 0, cut: [], base: zeros(), pend: [], q: 0, asked: {}, st: null,
     page: Math.random().toString(36).slice(2), dayStarted: 0, ready: false, buying: null, gap: false };
@@ -106,6 +105,8 @@ R.on('start', st => {
     NET.names[p.id] = p.name; NET.cols[p.id] = COLS[i % COLS.length];
     if (p.id !== R.me) NET.others[p.id] = { tr: AiPelitSulava.track({ keys: ['x', 'y', 'up'], angles: ['up'], jump: 6 }), p: null };
   });
+  // Back after the round ended: rooms.js sends its 'end' next, and that is all this phone hears.
+  if (st.over) { NET.over = true; return; }
   stop(); flight = null; G = null;
   show(null);
   hint('Odotetaan huoneen tekijää…', 'tip', 30);
@@ -140,7 +141,7 @@ function hostStart(players) {
 function newPlayer() {
   return { money: 0, earned: 0, up: { tool: 0, air: 0, bag: 0, jet: 0, ref: 0, guns: 0, lander: 0 }, padAt: 0,
     bag: zeros(), done: null, ready: false, lastDig: 0, lastReq: 0, lastAns: null, heard: 0, inL: true, joined: false,
-    released: false, rep: null, p: null };
+    released: false, quiet: false, rep: null, p: null };
 }
 function inRoundIds() { return Object.keys(H.pl).filter(id => !H.pl[id].released); }
 
@@ -151,7 +152,7 @@ function hostDay() {
   H.shellIn = shellGap() * 0.6;
   for (const id of Object.keys(H.pl)) {
     const pl = H.pl[id];
-    Object.assign(pl, { bag: zeros(), done: pl.released ? 'home' : null, ready: false, lastDig: 0, heard: H.t, inL: true, rep: null, p: null });
+    Object.assign(pl, { bag: zeros(), done: pl.released ? 'home' : null, quiet: false, ready: false, lastDig: 0, heard: H.t, inL: true, rep: null, p: null });
   }
   stAll();
 }
@@ -182,6 +183,7 @@ function hostMsg(m, from) {
     // reload mid-day loses that day's bag (the design review: no free way home).
     // A join sent again by the same page (its answer was slow) is no reload.
     if (pl.joined && pl.page !== m.page && H.phase === 'dive' && !pl.done) { pl.done = 'out'; pl.bag = zeros(); }
+    else if (!pl.joined && pl.quiet && H.phase === 'dive') { pl.done = null; pl.quiet = false; }
     pl.joined = true; pl.page = m.page; pl.heard = H.t;
     sendGrid(from); stTo(from); hostWait();
     return;
@@ -202,14 +204,14 @@ function hostMsg(m, from) {
     else stTo(from);
     return;
   }
-  if (pl.done) return;
+  if (pl.done && m.t !== 'dig') return;
   if (m.t === 'p' && Array.isArray(m.p)) { pl.p = m.p; pl.heard = H.t; pl.inL = !!m.p[9]; return; }
   if (m.t === 'dig' && m.n > pl.lastDig) {
     pl.lastDig = m.n;
     const cap = UP.bag.cap[pl.up.bag], e0 = events.length;
     for (const j of unpackCells(m.c)) {
       const x = j % NX, t = removeCell(x, (j - x) / NX, 'dig');
-      if (isOre(t) && bagCount(pl.bag) < cap) pl.bag[t]++;
+      if (isOre(t) && !pl.done && bagCount(pl.bag) < cap) pl.bag[t]++;
     }
     detachNear(e0);
     R.send({ t: 'ack', r: NET.round, day: H.day, n: m.n, bag: pl.bag }, from);
@@ -265,7 +267,7 @@ function hostStep(dt) {
   for (const id of inRoundIds()) {
     const pl = H.pl[id];
     if (pl.done || id === R.me) continue;
-    if (late || H.t - pl.heard > SILENT) { pl.done = pl.inL ? 'home' : 'out'; if (!pl.inL) pl.bag = zeros(); changed = true; }
+    if (late || H.t - pl.heard > SILENT) { pl.done = pl.inL ? 'home' : 'out'; pl.quiet = !late; if (!pl.inL) pl.bag = zeros(); changed = true; }
   }
   if (late && NET.view === 'dive' && G.dive && !G.dive.done) { G.dive.done = inLander(G.dive) ? 'home' : 'out'; minerDone(G.dive.done, true); }
   if (changed) stAll();
@@ -332,6 +334,7 @@ function hostFlush() {
 
 R.on('message', (m, from) => {
   if (!NET || !m || typeof m.t !== 'string') return;
+  if (NET.over) { if (m.t === 'end') roomEnd(m); return; }
   if (NET.host) return H && hostMsg(m, from);
   NET.heard = performance.now();
   if (m.t === 'part') { const whole = partOf(m); if (whole) guestMsg(whole); return; }
@@ -462,7 +465,7 @@ function minerDone(why, told) {
     flushDigs();
     if (why !== 'home') { NET.base = zeros(); NET.pend = []; d.cargo = zeros(); }
   }
-  else if (why !== 'home') { H.pl[R.me].bag = zeros(); }
+  else if (why !== 'home') { d.cargo = zeros(); H.pl[R.me].bag = d.cargo; }
   standInLander(d);
   // Day one's controls tip goes with the controls.
   if (hintUntil && $('hint').className === 'tip') { $('hint').textContent = ''; hintUntil = 0; }
@@ -554,7 +557,7 @@ function guestShells(dt) {
     s.t += dt;
     if (s.t >= s.fall && !s.done) {
       s.done = true;
-      if (s.host) blast(s.x, s.y, BLAST_DAY, 'gun');
+      if (s.host) { const e0 = events.length; blast(s.x, s.y, BLAST_DAY, 'gun'); detachNear(e0); }
       events.push({ kind: 'boom', x: s.x, y: s.y });
       if (NET.view !== 'dive' || d.done) continue;
       const b = bodyAt(d.x, d.y, upVec(d)), dist = Math.hypot(b[0] - s.x, b[1] - s.y);

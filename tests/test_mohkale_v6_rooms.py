@@ -189,10 +189,17 @@ def test_two_phones_dig_one_rock_and_share_the_days(phones):
     assert host.evaluate(BAG, gid) == 0
     assert guest.evaluate("NET.digN") == dug
 
-    # The rock breaks: one end on both phones, the room's own button, the solo save untouched.
-    for p in (host, guest):
-        p.evaluate("() => { window.sent = []; if (window.AiPelitScores) AiPelitScores.submit = s => sent.push(s); }")
-    host.evaluate("() => { G.mass = Math.floor(G.massStart * 0.1); }")
+    # The rock breaks while the guest is offline: back, it is shown the same end as the host.
+    # One end on both phones, the room's own button, the solo save untouched.
+    phones.relay.drop(guest)
+    host.evaluate("() => { window.sent = []; if (window.AiPelitScores) AiPelitScores.submit = s => sent.push(s); }")
+    # (The room holds the round for the offline phone: the step that would see the break is called.)
+    host.evaluate("() => { G.mass = Math.floor(G.massStart * 0.1); hostNight(true); }")
+    host.wait_for_function("NET && NET.view === 'end'", timeout=10000)
+    phones.relay.back(guest)
+    guest.evaluate("() => { window.sent = []; }")
+    guest.reload()
+    guest.evaluate("() => { window.sent = []; if (window.AiPelitScores) AiPelitScores.submit = s => sent.push(s); }")
     for p in (host, guest):
         p.wait_for_function("NET && NET.view === 'end' && !document.getElementById('end').hidden", timeout=10000)
         assert p.locator("#end-menu").inner_text() == "Takaisin huoneeseen"
@@ -208,11 +215,18 @@ def test_two_phones_dig_one_rock_and_share_the_days(phones):
 def test_a_quiet_miner_is_brought_home_and_the_host_can_start_the_day_for_all(phones):
     host, guest = room(phones)
     gid = json.dumps(guest.evaluate("AiPelitRooms.me"))
-    home(host)
     # The guest's page goes quiet (its connection lost) while in the lander: its day ends at home.
     guest.evaluate("() => { window.run0 = run; stop(); window.run = () => {}; }")
     host.evaluate(f"H.pl[{gid}].heard = H.t - SILENT - 1")
-    host.wait_for_function(f"H.pl[{gid}].done === 'home' && H.phase === 'shop'", timeout=5000)
+    host.wait_for_function(f"H.pl[{gid}].done === 'home'", timeout=5000)
+    # Its last cuts, heard after that, still leave the rock, but no ore is counted for them.
+    left = host.evaluate(f"""id => {{ const pl = H.pl[id], cells = [];
+      for (let j = 0; j < grid.length && cells.length < 6; j++) if (isOre(grid[j])) cells.push(j);
+      hostMsg({{ t: 'dig', r: NET.round, day: H.day, n: pl.lastDig + 1, c: packCells(cells) }}, id);
+      return [cells.filter(j => grid[j]).length, ({BAG})(id)]; }}""", json.loads(gid))
+    assert left == [0, 0]
+    home(host)
+    host.wait_for_function("H.phase === 'shop'", timeout=5000)
     guest.evaluate("() => { window.run = run0; run(); }")
     for p in (host, guest):
         p.wait_for_function("NET.view === 'ship' && !flight", timeout=10000)
