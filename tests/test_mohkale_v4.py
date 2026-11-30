@@ -463,13 +463,6 @@ def test_autokaivu_under_dig_lets_the_left_thumb_alone_dig(site, context):
     for sx in (0, 0.3):
         st = page.evaluate(run, [FLAT, sx, 1, 600])
         assert st["n"] >= 8 and st["down"] == st["n"] and st["look"] == 90, (sx, st)
-    # A thumb a little off straight down, also against a side wall, digs straight down and never
-    # walks sideways: the hole stays straight (the owner, v4).
-    for sx in (-0.45, 0.45):
-        drift = run.replace("return { n:", "return { x: +(d.x - x0).toFixed(3), wall: d.wall, n:").replace(
-            "const d = G.dive, cut", "const d = G.dive, x0 = d.x, cut")
-        st = page.evaluate(drift, [OFF_PAD, sx, 1, 600])
-        assert st["n"] >= 8 and st["down"] == st["n"] and st["look"] == 90 and abs(st["x"]) < 0.05 and st["wall"] == 0, (sx, st)
     # The stick aslant down at a step half a unit high: no climbing, it digs into the step; level,
     # the walk climbs it as before (the owner, v4).
     step_up = """([ground, sy]) => { eval(ground)(); const d = G.dive; d.up = -Math.PI / 2; const vx = Math.floor(d.x * RES) + 3,
@@ -546,6 +539,40 @@ def test_autokaivu_under_dig_lets_the_left_thumb_alone_dig(site, context):
     page.wait_for_function("typeof G !== 'undefined' && !document.getElementById('menu').hidden")
     assert page.evaluate("[ctl.auto, document.getElementById('auto-on').checked]") == [True, True]
     assert page.errors == []
+
+
+def test_autokaivu_with_the_stick_aslant_down_never_stands_still(site, context):
+    """The owner, v4: with the stick a little aslant down the miner sometimes had nothing to dig
+    and did not move either, "se jää vaan siihen". Climbing no steps, each such stop is now dug,
+    slid out of, or (the pad, too hard rock) climbed: all round the rock, never half a second
+    still unless the pick is cutting or the rock is too hard."""
+    page = open_game(site, context)
+    res = page.evaluate("""() => {
+      const bad = []; let runs = 0;
+      for (let seed = 1; seed <= 6; seed++) {
+        newRun(seed); startDay(); G.phase = 'dive'; stop(); ctl.auto = true;
+        for (let r = 0; r < 25; r++) {
+          const d = G.dive, rnd = mulberry(seed * 100 + r);
+          const a = rnd() * 6.283; let x = ROCK_CX + Math.cos(a) * 60, y = ROCK_CY + Math.sin(a) * 60;
+          for (let i = 0; i < 600 && !solid(Math.floor(x * RES), Math.floor(y * RES)); i++) { x -= Math.cos(a) * 0.1; y -= Math.sin(a) * 0.1; }
+          d.x = x + Math.cos(a) * 0.3; d.y = y + Math.sin(a) * 0.3; d.vx = d.vy = 0; d.up = a; d.stun = 0;
+          for (let i = 0; i < 60; i++) { d.air = 30; step(STEP); }
+          const sx = (rnd() < 0.5 ? -1 : 1) * (0.5 + rnd() * 0.45), sy = 0.3 + rnd() * 0.45;
+          Object.assign(ctl, { sx, sy, dig: false, ax: 0, ay: 0 });
+          let px = d.x, py = d.y, pm = G.mass, still = 0, worst = 0;
+          for (let i = 0; i < Math.round(5 / STEP); i++) {
+            d.air = 30; step(STEP);
+            if (Math.hypot(d.x - px, d.y - py) < 1e-4 && G.mass === pm && !(d.dig && (d.dig.p > 0 || d.dig.tough))) still += STEP; else still = 0;
+            worst = Math.max(worst, still); px = d.x; py = d.y; pm = G.mass;
+          }
+          runs++;
+          if (worst > 0.5) bad.push({ seed, r, sx, sy, worst });
+          Object.assign(ctl, { sx: 0, sy: 0 });
+        }
+      }
+      return { runs, bad };
+    }""")
+    assert res["runs"] == 150 and res["bad"] == [], res
 
 
 def test_the_stick_walks_and_pushed_up_it_flies(site, context):

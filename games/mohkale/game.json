@@ -27,7 +27,7 @@
     {
       "n": 4,
       "date": "2026-11-30",
-      "note": "Uusi Autokaivu-täppä ⛏:n alla: kun se on päällä, seinää päin käveleminen, tikun vetäminen alas ja lentäminen kattoon kaivaa, joten pelata voi pelkällä vasemmalla peukalolla; ⛏ ilman liu'utusta kaivaa samoin, eikä ylöspäin lentäminen enää jää jumiin. ⛏ on taas alempana, alaspäin kaivettu kuoppa pysyy suorana, eikä kaivaja kiipeä portaita, kun tikku osoittaa alaviistoon.",
+      "note": "Uusi Autokaivu-täppä ⛏:n alla: kun se on päällä, seinää päin käveleminen, tikun vetäminen alas ja lentäminen kattoon kaivaa, joten pelata voi pelkällä vasemmalla peukalolla; ⛏ ilman liu'utusta kaivaa samoin, eikä ylöspäin lentäminen enää jää jumiin. ⛏ on alempana, eikä kaivaja kaivaessaan kiipeä portaita, kun tikku osoittaa alaviistoon, vaan kaivaa ne.",
       "request": "Kontrollit tarvii vielä muutosta. Tehdään nyt ainakin niin että lisätään auto-dig. Se on täppä siinä kaivamisnapin alla. Sitten voi pelata vain vasemmalal peukulla",
       "issue": "eerovil/ai-pelit#605"
     }

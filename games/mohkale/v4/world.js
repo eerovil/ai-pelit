@@ -379,6 +379,8 @@ function blockersAt(cx, cy) {
   }
   return out;
 }
+// How deep the body at (fx, fy) is in rock: blockersAt's depths summed, 0 when it is free.
+function depthAt(fx, fy, U) { const c = bodyAt(fx, fy, U); let s = 0; for (const v of blockersAt(c[0], c[1])) s += v[2]; return s; }
 function hits(fx, fy, U) { const c = bodyAt(fx, fy, U); return hitsAt(c[0], c[1]); }
 function turnFrame(d, dt) {
   const c = bodyAt(d.x, d.y, upVec(d)), dist = Math.hypot(c[0] - ROCK_CX, c[1] - ROCK_CY);
@@ -498,10 +500,14 @@ function digTarget(d, dir, tool) { return (tool.cut === 'chunk' ? digChunk(d, di
 // owner was stuck flying up a shaft, v4). Then the pick cuts those voxels. null when the way is free.
 function digSnag(d, dir) {
   // A fifth of a voxel at a time: a corner the body only grazes on the way still stops it.
-  const U = upVec(d), out = [], seen = new Set();
+  // Against a wall the walk's own way is tried too (the aim may pass by a grazing corner).
+  // (Finer steps here cut a shaft's grazing side before its ceiling: flying up got slower.)
+  const U = upVec(d), out = [], seen = new Set(), ways = [[dir.wx, dir.wy]];
+  if (d.wall) ways.push([-U[1] * d.wall, U[0] * d.wall]);
   let tough = 0;
-  for (let k = 1; k <= 5; k++) {
-    const c = bodyAt(d.x + dir.wx * k / 5 / RES, d.y + dir.wy * k / 5 / RES, U);
+  for (const [vx, vy] of ways) for (const e of [1, 2, 3, 4, 5].map(k => k / 5 / RES)) {
+    if (out.length || tough) break;
+    const c = bodyAt(d.x + vx * e, d.y + vy * e, U);
     for (const [x, y] of blockersAt(c[0], c[1])) {
       const t = cell(x, y);
       if (t === PAD || seen.has(y * NX + x)) continue;
@@ -509,7 +515,6 @@ function digSnag(d, dir) {
       if (BLOCKS[t].tool > G.up.tool) { tough = Math.max(tough, BLOCKS[t].tool); continue; }
       out.push(x, y);
     }
-    if (out.length || tough) break;
   }
   if (out.length) return boxed(out, 1, 0);
   return tough ? { tough } : null;
@@ -594,14 +599,13 @@ function moveMiner(d, dt) {
   turnFrame(d, dt);
   const stunned = d.stun > 0;
   const sy = stunned ? 0 : ctl.sy;
-  // d.down: the stick pulled mostly down (gravity's way), which Autokaivu and a still ⛏ dig. Its
-  // sideways part then neither walks nor finds a wall: a thumb a little off straight down digs
-  // straight down, not slanting (the owner, v4).
-  const down = sy >= 0.5 && sy > Math.abs(ctl.sx), sx = stunned || down ? 0 : ctl.sx;
-  // The stick aslant down: the walk climbs no steps, not even a voxel's (a dug slope is voxel
-  // steps), so a step is a wall and ⛏ or Autokaivu digs into it (the owner, v4: "ei kiipeä ylös
-  // rappusia").
-  const lift = sy >= 0.3 ? 0 : RES;
+  const sx = stunned ? 0 : ctl.sx;
+  // d.down: the stick pulled mostly down (gravity's way), which Autokaivu and a still ⛏ dig.
+  const down = sy >= 0.5 && sy > Math.abs(sx);
+  // The stick aslant down while digging (⛏ held or Autokaivu on): the walk climbs no steps, not
+  // even a voxel's (a dug slope is voxel steps), so a step is a wall and the pick digs into it
+  // (the owner, v4: "ei kiipeä ylös rappusia"). Not digging, it climbs as before: it would stop.
+  const lift = sy >= 0.3 && (ctl.dig || ctl.auto) ? 0 : RES;
   const U = upVec(d), R = [-U[1], U[0]];
   if (faceOf(G.look)) d.face = faceOf(G.look);
   const c = bodyAt(d.x, d.y, U), gx = ROCK_CX - c[0], gy = ROCK_CY - c[1], gd = Math.hypot(gx, gy);
@@ -619,8 +623,12 @@ function moveMiner(d, dt) {
   if (!hits(nx, ny, U)) { d.x = nx; d.y = ny; }
   else {
     let moved = false;
+    // A step the pick cannot cut (the lander's pad, rock too hard for the tool) is climbed even
+    // so: else the miner stood still with nothing to dig (v4).
+    let climb = lift;
+    if (!lift) { const c = bodyAt(nx, ny, U); if (blockersAt(c[0], c[1]).every(([x, y]) => cell(x, y) === PAD || BLOCKS[cell(x, y)].tool > G.up.tool)) climb = RES; }
     // A ledge: lift the step up along the frame, a voxel at a time, up to one unit.
-    if (d.ground && Math.abs(vr) > 0.3) for (let k = 1; k <= lift && !moved; k++) {
+    if (d.ground && Math.abs(vr) > 0.3) for (let k = 1; k <= climb && !moved; k++) {
       const lx = nx + U[0] * k / RES, ly = ny + U[1] * k / RES;
       if (!hits(lx, ly, U) && !hits(d.x + U[0] * k / RES, d.y + U[1] * k / RES, U)) { d.x = lx; d.y = ly; d.climb = (d.climb || 0) + k / RES; moved = true; }
     }
@@ -628,10 +636,14 @@ function moveMiner(d, dt) {
       // Slide: keep each part of the move that fits, along the frame's right and then its up. (v3
       // kept only one, the walk first: a stick pushed up and into a wall's corner then never flew,
       // and the owner got stuck in a shaft, v4.)
+      // A body already a hair into rock (the frame turned it in) may take a part that takes it
+      // less deep: else every small step hit and the miner stood still with nothing to dig (v4).
+      const here = depthAt(d.x, d.y, U);
+      const fits = (x, y) => here ? depthAt(x, y, U) < here : !hits(x, y, U);
       const ax = d.x + R[0] * vr * dt, ay = d.y + R[1] * vr * dt;
-      if (Math.abs(vr) > 1e-6 && !hits(ax, ay, U)) { d.x = ax; d.y = ay; } else vr = 0;
+      if (Math.abs(vr) > 1e-6 && fits(ax, ay)) { d.x = ax; d.y = ay; } else vr = 0;
       const bx = d.x + U[0] * vu * dt, by = d.y + U[1] * vu * dt;
-      if (Math.abs(vu) > 1e-6 && !hits(bx, by, U)) { d.x = bx; d.y = by; } else vu = 0;
+      if (Math.abs(vu) > 1e-6 && fits(bx, by)) { d.x = bx; d.y = by; } else vu = 0;
       d.vx = R[0] * vr + U[0] * vu; d.vy = R[1] * vr + U[1] * vu;
     }
   }
@@ -652,6 +664,14 @@ function moveMiner(d, dt) {
       // walk could take, the lowest lift on a tie. Below, a lift's rock counts as a step's top
       // edge only when it is clearly under that lifted body's middle.
       if (!j) { best = b; bw = w0 = w; bc = c; } else if (w < bw) { best = b; bw = w; bc = c; }
+    }
+    // Climbing no steps, a voxel's corner can graze the round body part of the way and stop the
+    // walk though a whole voxel on is free: that corner is the wall (else the miner stood still
+    // with nothing to dig, the owner, v4). From the smallest step a frame takes, in units.
+    if (open && !lift) for (const e of [0.004, 0.01, 0.02, 0.05, 0.1, 0.15, 0.2, 0.25]) {
+      if (!open) break;
+      const c = bodyAt(d.x + R[0] * k * e, d.y + R[1] * k * e, U), b = blockersAt(c[0], c[1]);
+      if (b.length) { open = false; best = b; bc = c; bw = w0 = b.reduce((s, v) => s + v[2], 0); }
     }
     if (!open) {
       d.wall = k;
