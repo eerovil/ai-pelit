@@ -187,7 +187,7 @@ LAYERS = """(lib) => { if (!lib) VR3D.gfx = null; const out = { own: [], boards:
     scene.traverse(o => { if (!o.isMesh) return; const m = o.material;
       if (m.polygonOffset && (lib ? m.userData.gfxLayer === undefined : o.geometry.type !== 'CircleGeometry')) out.own.push(n + ':' + o.geometry.type);
       if (o.geometry.type === 'CircleGeometry') { out.n++;
-        out.boards.add([lib ? m.userData.gfxLayer : '-', o.renderOrder, m.polygonOffset, m.polygonOffsetFactor, m.polygonOffsetUnits].join(':')); } }); }
+        out.boards.add([m.userData.gfxLayer, o.renderOrder, m.polygonOffset, m.polygonOffsetFactor, m.polygonOffsetUnits].join(':')); } }); }
   return { own: out.own, boards: [...out.boards], n: out.n }; }"""
 
 
@@ -206,7 +206,8 @@ def test_without_the_library_the_same_offset_by_hand(page):
     and draw order itself."""
     got = page.evaluate(LAYERS, False)
     assert got["n"] > 12 and got["own"] == [], got
-    assert got["boards"] == ["-:1:true:-1:-4"], got
+    # No library mark: the game set the offset itself.
+    assert got["boards"] == [":1:true:-1:-4"], got
     assert page.errors == []
 
 

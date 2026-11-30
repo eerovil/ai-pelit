@@ -174,7 +174,8 @@ if (renderer) {
   scene.fog = new THREE.Fog(SKY, 90, 330);
   // v12 (#672): near 0.3 m, not 0.1: three times the depth precision far away on a phone without
   // reversed depth. The nearest thing the camera sees is the rider's own sleeves and lap bar, about
-  // 0.9 m ahead of the seat; friends' trains are hidden within 3.5 m.
+  // 0.9 m ahead of the seat; friends' trains are hidden within 3.5 m. A crash's flight may fall
+  // through the ground, as it did in v11 at 0.1 m: a second into the white-out, half white by then.
   const camera = new THREE.PerspectiveCamera(70, 1, 0.3, 600);
   scene.add(camera);
   scene.add(new THREE.HemisphereLight(0xffffff, 0x557744, 1.5));
@@ -234,7 +235,9 @@ if (renderer) {
   // pulled toward the camera in either depth mode: a sign's board on the face of its post (rank 1).
   // Without the library, the offset it would give, by hand.
   function layer(m, rank) {
-    if (gfx) return gfx.layer(m, rank);
+    // The library as the page holds it now (VR3D.gfx once set), so a test can take it away.
+    const lib = window.VR3D ? VR3D.gfx : gfx;
+    if (lib) return lib.layer(m, rank);
     m.traverse(o => { if (!o.material) return; o.renderOrder = Math.max(o.renderOrder, rank); Object.assign(o.material, { polygonOffset: true, polygonOffsetFactor: -rank, polygonOffsetUnits: -4 * rank }); });
     return m;
   }
