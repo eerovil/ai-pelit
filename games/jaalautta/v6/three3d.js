@@ -52,11 +52,12 @@ window.J3D = { ready: false, failed: false };
     J3D.syncLit = syncLit;
     Object.assign(J3D, { gfx, renderer: rd, scene, camera: cam });
     // v6 (#661): what lies on the ice is a layer of lib/grafiikka-3, drawn after the ice and pulled
-    // toward the camera in either depth mode: the holes and the cracks rank 1, the gull's glow and the
+    // toward the camera in either depth mode: the holes, the cracks and the rings whose tubes sink into
+    // the ice (the gull's ring, the player's own marker, the splash rings) rank 1, the gull's glow and the
     // falling block's shadow rank 2. Without the library, the same offset and draw order by hand.
     // (The cracks are lines: WebGL offsets only triangles, so they get the draw order alone, and lie
     // 2 cm above the ice as before.)
-    const LAYER = { hole: 1, crack: 1, glow: 2, shade: 2 };
+    const LAYER = { hole: 1, crack: 1, ring: 1, glow: 2, shade: 2 };
     function layer(o, rank) {
       if (J3D.gfx) return J3D.gfx.layer(o, rank);
       o.renderOrder = Math.max(o.renderOrder, rank);
@@ -142,7 +143,7 @@ window.J3D = { ready: false, failed: false };
         const k = r.come > 0 ? r.come / RING_COME : 0;
         if (r.come <= 0) {
           const pulse = 0.75 + Math.sin(clock * 6) * 0.25;
-          mesh(ringG, ringM, r.x, TOP + 0.08, r.y, RING_R);
+          layer(mesh(ringG, ringM, r.x, TOP + 0.08, r.y, RING_R), LAYER.ring);
           layer(mesh(glowG, glowM, r.x, ON, r.y, RING_R * 1.4), LAYER.glow); glowM.opacity = 0.3 * pulse;
           const q = mesh(ball, lampM, r.x, TOP + 0.5 + Math.sin(clock * 3) * 0.12, r.y, 0.22);
         }
@@ -186,7 +187,7 @@ window.J3D = { ready: false, failed: false };
     }
     const meM = new T.MeshBasicMaterial({ color: '#ffd84a', transparent: true, opacity: 0.9 });
     const meG = new T.TorusGeometry(1, 0.09, 6, 40); meG.rotateX(Math.PI / 2);
-    const meRing = new T.Mesh(meG, meM); scene.add(meRing);
+    const meRing = layer(new T.Mesh(meG, meM), LAYER.ring); scene.add(meRing);
     const splashM = new T.MeshBasicMaterial({ color: '#dff2ff', transparent: true, depthWrite: false });
     const cloudM = new T.MeshStandardMaterial({ color: '#5a6070', roughness: 1 });
     const iceM = new T.MeshStandardMaterial({ color: '#bfe6ff', roughness: 0.15, transparent: true, opacity: 0.85 });
@@ -220,7 +221,7 @@ window.J3D = { ready: false, failed: false };
         o.rotation.set(d * 9 + i, d * 7, 0);
       }
       // A splash ring where it broke through.
-      const rr = 0.4 + d * 2.2, o = mesh(ringG, splashM, x, TOP + 0.03, z, rr, 1, rr);
+      const rr = 0.4 + d * 2.2, o = layer(mesh(ringG, splashM, x, TOP + 0.03, z, rr, 1, rr), LAYER.ring);
       o.material = splashM; splashM.opacity = Math.max(0, 0.8 - d);
     }
     // Inside a floe part's outline, holes or not (onIce() in world.js counts an open hole as water).
@@ -249,7 +250,7 @@ window.J3D = { ready: false, failed: false };
           m.position.set(sl.outX, wl - 0.75 * R * LOOK + Math.sin(clock * 3 + sl.i) * 0.06, sl.outY);
           m.quaternion.setFromAxisAngle(up, -sl.face);
           for (let k = 0; k < 3; k++) {
-            const rr = ((tw * 1.5 + k * 0.6) % 2.5) + 0.3, o = mesh(ringG, splashM, sl.outX, wl + (wl === TOP ? 0.03 : 0.1), sl.outY, rr, 1, rr * 0.9);
+            const rr = ((tw * 1.5 + k * 0.6) % 2.5) + 0.3, o = layer(mesh(ringG, splashM, sl.outX, wl + (wl === TOP ? 0.03 : 0.1), sl.outY, rr, 1, rr * 0.9), LAYER.ring);
             o.material = splashM; splashM.opacity = Math.max(0, 0.7 - tw * 0.3);
           }
           continue;

@@ -184,12 +184,13 @@ def test_reversed_depth_into_a_float_depth_buffer_and_a_near_distance_of_half_a_
 # hole, the gull's ring with its glow, and a block falling on a seal with its shadow under it. Each
 # flat thing's [library rank, draw order, offset factor, offset units], and any material in the scene
 # with an offset of its own.
-FRAME = """() => { const w = world, p = w.parts[0], sl = w.seals[1];
+FRAME = """() => { const w = world, p = w.parts[0], sl = w.seals[1], sp = w.seals[2];
   w.warn = [{ p: 0, i: 3, t: 1 }];
   w.holes = [{ x: p.x - 3, y: p.y, r: 1, warn: 1, open: 0 }, { x: p.x + 3, y: p.y, r: 1, warn: 0, open: 5 }];
   w.ring = { x: p.x, y: p.y + 3, come: 0, open: 4 };
   Object.assign(sl, { out: CRUSH_DROP / 2, crushed: true, outX: p.x, outY: p.y - 3 });
-  J3D.render(w, 1, { x0: 0, y0: 0, x1: 360, y1: 740 }, null);
+  Object.assign(sp, { out: CRUSH_DROP + 0.3, crushed: true, outX: p.x + 1, outY: p.y + 1 });
+  J3D.render(w, 1, { x0: 0, y0: 0, x1: 360, y1: 740 }, w.seals[0]);
   const out = { own: [], kinds: {} };
   const add = (k, o) => { const m = o.material;
     (out.kinds[k] = out.kinds[k] || new Set()).add([m.userData.gfxLayer, o.renderOrder, m.polygonOffset && m.polygonOffsetFactor, m.polygonOffset && m.polygonOffsetUnits].join(':')); };
@@ -197,19 +198,20 @@ FRAME = """() => { const w = world, p = w.parts[0], sl = w.seals[1];
     if (m.polygonOffset && m.userData.gfxLayer === undefined) out.own.push(o.type);
     if (o.isLine) add('crack', o);
     else if (o.geometry.type === 'CylinderGeometry') add('hole', o);
+    else if (o.geometry.type === 'TorusGeometry' && o.visible) add({ ffcc33: 'ring', ffd84a: 'me', dff2ff: 'splash' }[m.color.getHexString()], o);
     else if (o.geometry.type === 'CircleGeometry') add(m.color.getHexString() === 'fff0a0' ? 'glow' : 'shade', o); });
   for (const k in out.kinds) out.kinds[k] = [...out.kinds[k]].sort();
   return out; }"""
 
 
 def test_everything_lying_on_the_ice_is_a_layer_of_the_library(site, context):
-    """The holes and cracks lie on the ice (rank 1), the ring's glow and the falling block's shadow
+    """The holes, cracks, the gull's ring, the player's marker and the splash rings lie on the ice (rank 1), the ring's glow and the falling block's shadow
     over them (rank 2); no material in the scene sets an offset of its own."""
     page = ready(site, context)
     go(page)
     got = page.evaluate(FRAME)
     assert got["own"] == [], got["own"]
-    want = {"crack": 1, "hole": 1, "glow": 2, "shade": 2}
+    want = {"crack": 1, "hole": 1, "ring": 1, "me": 1, "splash": 1, "glow": 2, "shade": 2}
     assert sorted(got["kinds"]) == sorted(want), got["kinds"]
     for k, rank in want.items():
         assert got["kinds"][k] == [f"{rank}:{rank}:{-rank}:{-4 * rank}"], (k, got["kinds"][k])
@@ -224,7 +226,7 @@ def test_without_the_library_the_same_offsets_by_hand(site, context):
     page.evaluate("""() => { J3D.gfx = null; J3D.scene.traverse(o => { const m = o.material;
       if (m && !Array.isArray(m)) { delete m.userData.gfxLayer; m.polygonOffset = false; } }); }""")
     got = page.evaluate(FRAME)
-    want = {"crack": 1, "hole": 1, "glow": 2, "shade": 2}
+    want = {"crack": 1, "hole": 1, "ring": 1, "me": 1, "splash": 1, "glow": 2, "shade": 2}
     for k, rank in want.items():
         assert got["kinds"][k] == [f":{rank}:{-rank}:{-4 * rank}"], (k, got["kinds"][k])
     assert page.errors == []
