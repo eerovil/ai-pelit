@@ -413,7 +413,7 @@ def test_autokaivu_under_dig_lets_the_left_thumb_alone_dig(site, context):
     plays with the left thumb alone ("voi pelata vain vasemmalla peukulla"). With it on, walking into
     a wall digs the rock that blocks the walk (as ⛏ held does), the stick pulled down digs down, and
     (the owner, on the pull request) flying up into a ceiling digs it; with it off, the left thumb
-    never digs. The choice stays on the phone."""
+    never digs. ⛏ pressed with a still thumb digs the same way (the owner). The choice stays on the phone."""
     page = open_game(site, context)
     new_game(page)
     frozen(page)
@@ -426,6 +426,8 @@ def test_autokaivu_under_dig_lets_the_left_thumb_alone_dig(site, context):
         assert box["y"] >= dig["y"] + dig["height"] and box["y"] + box["height"] <= h, (w, h, box, dig)
         assert box["x"] <= dig["x"] + dig["width"] / 2 <= box["x"] + box["width"], (w, h, box, dig)
         assert box["x"] + box["width"] <= w and box["height"] >= 32, (w, h, box)
+        # Right of the walk stick's side (the left 62 %), so a walk thumb never ticks it.
+        assert box["x"] >= 0.62 * w + 4, (w, h, box)
         apart = (leave["y"] + leave["height"] <= box["y"] or leave["y"] >= box["y"] + box["height"]
                  or leave["x"] >= box["x"] + box["width"] or leave["x"] + leave["width"] <= box["x"])
         assert apart, (w, h, leave, box)
@@ -483,6 +485,41 @@ def test_autokaivu_under_dig_lets_the_left_thumb_alone_dig(site, context):
     page.evaluate("() => { for (let i = 0; i < 10; i++) step(STEP); }")
     assert page.evaluate("Math.round(G.look * 180 / Math.PI)") == 180
     page.evaluate(TOUCH, ["#dig", "pointerup", 2, cx - 60, cy])
+    # A wobbling stick keeps the work earned so far (a helper check): a frame off the dig way loses nothing.
+    wob = """([ground]) => { eval(ground)(); G.dive.up = -Math.PI / 2; const d = G.dive;
+      Object.assign(ctl, { sx: 0, sy: 1, dig: false, ax: 0, ay: 0 }); step(STEP); step(STEP);
+      const b0 = d.dig && d.dig.bank; ctl.sy = 0.45; step(STEP); ctl.sy = 1; step(STEP);
+      const b1 = d.dig && d.dig.bank; ctl.sy = 0; for (let i = 0; i < 40; i++) step(STEP);
+      return [b0, b1, d.dig]; }"""
+    b0, b1, gone = page.evaluate(wob, [FLAT])
+    assert b0 > 0 and b1 > b0 and gone is None, (b0, b1, gone)
+    # Flying up a shaft in the real rock, the stick straight up or leaning into a side, never sticks
+    # (the owner, v4: "jää jumiin ... olin menossa ylöspäin ja ei mene"). At the rock's lean the cut
+    # shaft's side voxels graze the round body, and the stick's sideways part used to cancel the climb.
+    shaft = """sx => { const d = G.dive, vx = Math.floor((G.pad.x + 9) * RES); let y = 0; while (!solid(vx, y)) y++;
+      y += 4 * RES;
+      for (let yy = y - 4; yy < y; yy++) for (let xx = vx - 6; xx < vx + 6; xx++) grid[yy * NX + xx] = 0;
+      G.mass = countMass(); d.x = (vx + 0.5) / RES; d.y = y / RES; d.vx = d.vy = 0; d.up = -Math.PI / 2; d.ground = true;
+      for (let i = 0; i < 30; i++) step(STEP);
+      const y0 = d.y; Object.assign(ctl, { sx, sy: -1, dig: false, ax: 0, ay: 0 });
+      const at = []; for (let i = 0; i < Math.round(6 / STEP); i++) { d.air = 30; step(STEP); if (i % 60 === 59) at.push(y0 - d.y); }
+      Object.assign(ctl, { sx: 0, sy: 0 }); return at; }"""
+    for sx in (0, -0.3, 0.3, -0.6):
+        at = page.evaluate(shaft, sx)
+        assert at[-1] > 2.3 and all(b > a + 0.1 for a, b in zip(at[:4], at[1:5])), (sx, at)
+    # ⛏ held with a still thumb digs as Autokaivu does, the box on or off (the owner, v4): the
+    # stick pulled down digs down, pushed up under a ceiling digs the ceiling; a slid thumb aims.
+    page.evaluate("() => { autoBox.click(); }")
+    assert page.evaluate("ctl.auto") is False
+    press = run.replace("dig: false, ax: 0, ay: 0 }", "dig: true, ax: 0, ay: 0 }")
+    st = page.evaluate(press, [FLAT, 0, 1, 600])
+    assert st["n"] >= 8 and st["down"] == st["n"] and st["look"] == 90, st
+    st = page.evaluate(press, [CEILING, 0, -1, 600])
+    assert st["n"] >= 8 and st["up"] == st["n"] and st["look"] == -90, st
+    slid = run.replace("dig: false, ax: 0, ay: 0 }", "dig: true, ax: 1, ay: 0 }")
+    assert page.evaluate(slid, [FLAT, 0, 1, 30])["look"] == 0
+    page.evaluate("() => { ctl.dig = false; ctl.ax = 0; autoBox.click(); }")
+    assert page.evaluate("ctl.auto") is True
     # Kept for the next visit, and the box shows it.
     page.evaluate("saveRun()")
     page.reload()

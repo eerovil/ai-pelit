@@ -45,9 +45,10 @@ body.on-ship #hint { top: auto; bottom: calc(28px + env(safe-area-inset-bottom))
 }
 #look { position: absolute; left: 50%; top: 50%; width: 12px; height: 12px; margin: -6px; border-radius: 50%; background: #ffd27a; box-shadow: 0 0 0 2px rgba(0,0,0,.5); pointer-events: none; }
 /* Autokaivu: a box right under ⛏ (the owner's ask, v4), in the space a ⛏ thumb slides through
-   (a held ⛏ keeps its own thumb, so sliding over it never ticks it). */
+   (a held ⛏ keeps its own thumb, so sliding over it never ticks it). It starts right of the walk
+   stick's side (the left 62 %, ui.js), so a walk thumb never lands on it. */
 #auto {
-  position: fixed; right: calc(20% + env(safe-area-inset-right)); bottom: calc(24% - 46px + env(safe-area-inset-bottom));
+  position: fixed; left: calc(62% + 6px); bottom: calc(24% - 52px + env(safe-area-inset-bottom));
   width: 92px; display: flex; align-items: center; justify-content: center; gap: 5px; padding: 6px 0;
   font-size: 13px; color: #dbe6f0; background: rgba(4, 6, 13, .55); border-radius: 10px; touch-action: manipulation;
 }
