@@ -7,7 +7,7 @@ from io import BytesIO
 
 import pytest
 
-from test_lattia_on_laavaa_v6 import KEY, go, open_game
+from test_lattia_on_laavaa_v7 import KEY, go, open_game
 
 
 def ready(site, context, width=360, height=740):
