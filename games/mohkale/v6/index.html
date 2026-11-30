@@ -34,6 +34,7 @@
     <button id="where" aria-label="Vaihda laskeutumispaikka">⟳</button>
     <button id="go" class="primary">Laskeudu ›</button>
   </div>
+  <button id="force" hidden>Aloita päivä kaikille</button>
 </div>
 <div id="overlay" class="overlay">
   <section class="panel" id="menu">
@@ -43,6 +44,7 @@
     <p id="best"></p>
     <button id="resume" class="primary" hidden>Jatka</button>
     <button id="new">Uusi peli</button>
+    <button id="multi">👥 Pelaa kavereiden kanssa</button>
   </section>
   <section class="panel" id="confirm" hidden>
     <h2>Uusi möhkäle?</h2>
@@ -64,11 +66,14 @@
     <button id="end-menu">Valikkoon</button>
   </section>
 </div>
+<script src="../../../rooms.js" data-game="mohkale" data-min="2" data-max="4"></script>
+<script src="../../../lib/sulava-1/sulava.js"></script>
 <script src="../../../lib/aanet-5/aanet.js"></script>
 <script src="world.js"></script>
 <script src="draw.js"></script>
 <script src="ship.js"></script>
 <script src="ui.js"></script>
+<script src="room.js"></script>
 <script src="../../../scores.js" data-game="mohkale" data-order="high" data-corner="top-right"></script>
 <script src="../../../back.js"></script>
 </body>

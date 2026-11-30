@@ -18,12 +18,15 @@ function store(name, v) { try { if (v === null) localStorage.removeItem(KEY + na
 const SAVE = 'peli2';
 const TAB = Math.random().toString(36).slice(2) + Date.now().toString(36);
 let wroteSave = false;
+// v6: true while this phone plays a round in a live room (room.js); a room never saves the run.
+function inRoom() { return typeof NET !== 'undefined' && !!NET; }
 function isWriter() {
   const s = load(SAVE, null);
   // No save at all: ours if we never wrote one (or storage is blocked); else another tab ended it.
   return s ? s.writer === TAB : !wroteSave;
 }
 function saveRun() {
+  if (inRoom()) return false;
   if (!G || !(G.phase === 'dive' || G.phase === 'shop') || !isWriter()) return false;
   if (store(SAVE, snapshot())) wroteSave = true;
   return true;
@@ -31,7 +34,7 @@ function saveRun() {
 function takeOver() { G.writer = TAB; if (store(SAVE, snapshot())) wroteSave = true; }
 // Call before acting on the run: false (and the menu shown) when another tab has taken it over.
 function stillMine() {
-  if (isWriter()) return true;
+  if (inRoom() || isWriter()) return true;
   stop(); paused = false; G = null;
   showMenu();
   hint('Peli jatkui toisessa välilehdessä', 'warn', 3);
@@ -138,7 +141,10 @@ autoBox.addEventListener('change', () => {
 function onTap(btn, fn) {
   btn.addEventListener('click', e => { e.preventDefault(); fn(); });
 }
-onTap($('leave'), () => { if (G && G.phase === 'dive' && inLander(G.dive)) dayOver('home'); });
+onTap($('leave'), () => {
+  if (inRoom()) { if (G && G.dive && !G.dive.done && inLander(G.dive)) minerDone('home'); return; }
+  if (G && G.phase === 'dive' && inLander(G.dive)) dayOver('home');
+});
 
 // ---- Messages ----
 
@@ -164,7 +170,7 @@ function updateHud() {
   const share = d.air / airSecs();
   const w = Math.round(share * 100) + '%';
   if (hudText.air !== w) { hudText.air = w; $('air-bar').style.width = w; $('air').classList.toggle('low', share < 0.3); }
-  const home = inLander(d);
+  const home = inLander(d) && !d.done;
   if (hudText.home !== home) { hudText.home = home; $('leave').hidden = !home; }
 }
 
@@ -221,12 +227,13 @@ function handleEvents() {
 // ---- The frame loop: it runs during a dive, on the ship and during a flight ----
 
 let mode = 'menu', flight = null;
-function looping() { return !!G && (flight || mode === 'ship' || (mode === 'dive' && G.phase === 'dive' && !paused)); }
+function looping() { return inRoom() || !!G && (flight || mode === 'ship' || (mode === 'dive' && G.phase === 'dive' && !paused)); }
 
 function frame(ts) {
   frameId = 0;
   const dt = lastTs ? Math.min(0.1, (ts - lastTs) / 1000) : 0;
   lastTs = ts;
+  if (inRoom()) { roomFrame(dt, ts); if (!frameId && looping()) frameId = requestAnimationFrame(frame); return; }
   if (!G) return;
   if (flight) flightTick(dt, ts / 1000);
   else if (mode === 'ship') shipTick(dt, ts / 1000);
@@ -291,6 +298,7 @@ function show(id) {
 
 function showMenu() {
   stop(); paused = false; flight = null; mode = 'menu';
+  $('again').hidden = false; $('end-menu').textContent = 'Valikkoon';
   const saved = load(SAVE, null), best = load('ennatys', 0);
   const ok = saved && saved.v === 1 && saved.day >= 1 && Array.isArray(saved.pads);
   $('resume').hidden = !ok;
@@ -302,6 +310,7 @@ function showMenu() {
 // The one place a day starts: from the ship, once. It is saved before the flight down is drawn,
 // and the flight (or a tap skipping it) only shows the dive that already began.
 function beginDive() {
+  if (inRoom()) return roomReady();
   if (!G || G.phase !== 'shop' || flight || !stillMine()) return;
   startDay();
   saveRun();
@@ -376,7 +385,8 @@ function showSign() {
 let shownAt, shownKey;
 function showCard() {
   const st = stationAt(), card = $('card');
-  const key = st ? st.id + ':' + (st.id === 'hatch' ? G.padAt + ':' + G.up.lander : G.up[st.id] + ':' + G.money) : '';
+  const room = inRoom() ? [NET.ready, !!NET.buying, NET.st && NET.st.pot, NET.st && NET.st.you.ready].join() : '';
+  const key = st ? st.id + ':' + (st.id === 'hatch' ? G.padAt + ':' + G.up.lander : G.up[st.id] + ':' + G.money) + room : '';
   if (st === shownAt && key === shownKey) return;
   shownAt = st; shownKey = key;
   card.hidden = !st;
@@ -386,6 +396,11 @@ function showCard() {
   $('go').hidden = !go; $('buy').hidden = go;
   // With more than one pad open, the hatch also picks where to land.
   $('where').hidden = !go || padsOpen() < 2;
+  // v6: in a room the hatch says this phone is ready; the day starts when everyone is.
+  const ready = inRoom() && (NET.ready || (NET.st && NET.st.you.ready));
+  $('go').textContent = ready ? 'Valmis ✓' : 'Laskeudu ›';
+  $('go').disabled = !!ready;
+  if (ready) $('where').hidden = true;
   if (go) {
     card.querySelector('.i').textContent = '🚀';
     card.querySelector('b').textContent = 'Laskeutuja';
@@ -401,10 +416,19 @@ function showCard() {
     : '→ ' + (u.levels ? u.levels[lvl + 1] : 'taso ' + (lvl + 1)) + ' ' + upgradeGain(u, lvl + 1);
   $('buy').textContent = next === null ? '✓' : 'Osta ' + eur(next);
   $('buy').disabled = next === null || G.money < next;
+  // v6: the guns are shared in a room, and anyone pays toward their next level.
+  if (inRoom() && u.id === 'guns' && next !== null) {
+    const pot = NET.st ? NET.st.pot : 0, pay = Math.min(G.money, next - pot);
+    card.querySelector('small').textContent += ' · yhteinen: ' + eur(pot) + ' / ' + eur(next);
+    $('buy').textContent = 'Maksa ' + eur(Math.max(0, pay));
+    $('buy').disabled = pay <= 0;
+  }
+  if (inRoom() && NET.buying) $('buy').disabled = true;
 }
 function buyHere() {
   const st = stationAt();
   if (!G || mode !== 'ship' || !st || st.id === 'hatch' || !stillMine()) return;
+  if (inRoom()) return roomBuy(st.id);
   if (!buy(st.id)) return;
   sound('valinta', { vol: 0.3 }, [700, 0.06]);
   saveRun();
@@ -412,7 +436,7 @@ function buyHere() {
   showCard();
 }
 function changePad() {
-  if (!G || mode !== 'ship' || !stillMine() || padsOpen() < 2) return;
+  if (!G || mode !== 'ship' || !stillMine() || padsOpen() < 2 || inRoom() && NET.ready) return;
   const st = stationAt();
   if (!st || st.id !== 'hatch') return;
   nextPad();
@@ -471,13 +495,14 @@ onTap($('where'), changePad);
 onTap($('buy'), buyHere);
 onTap($('report-ok'), () => { $('report').hidden = true; });
 onTap($('again'), newGame);
-onTap($('end-menu'), showMenu);
+onTap($('end-menu'), () => { if (inRoom()) roomEndBack(); else showMenu(); });
 onTap($('pause'), () => { if (G && G.phase === 'dive' && stillMine()) { paused = true; stop(); saveRun(); show('pause-panel'); } });
 onTap($('continue'), () => { if (G && stillMine()) enterDive(false); });
 onTap($('to-menu'), () => { saveRun(); showMenu(); });
 
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden && G && G.phase === 'dive' && mode === 'dive' && !paused) { paused = true; stop(); if (saveRun()) show('pause-panel'); else stillMine(); }
+  // In a room the round goes on (room.js): the host ends a quiet miner's day.
+  if (document.hidden && !inRoom() && G && G.phase === 'dive' && mode === 'dive' && !paused) { paused = true; stop(); if (saveRun()) show('pause-panel'); else stillMine(); }
 });
 addEventListener('pagehide', saveRun);
 
