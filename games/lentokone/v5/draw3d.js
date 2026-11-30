@@ -32,8 +32,9 @@ function init3d(T) {
   const renderer = new THREE.WebGLRenderer({ canvas: gl, antialias: (window.devicePixelRatio || 1) < 1.5, powerPreference: 'high-performance', reversedDepthBuffer: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   const scene = new THREE.Scene();
-  // v5 (#665): near stays 0.4 m, above the 0.3 m the shared graphics ask for: the nearest thing the
-  // camera ever has is the small plane's wing, 0.41 m over the pilot's eye in the cockpit view.
+  // v5 (#665): near stays v4's 0.4 m, above the 0.3 m floor of #655's rollout: the nearest part the
+  // camera ever draws is a flap of the small plane, about 1.4 m from the pilot's eye in the cockpit
+  // view (the fuselage and the wing are hidden there), and the chase camera keeps 2 m over the land.
   const camera = new THREE.PerspectiveCamera(60, 1, 0.4, 9000);
   const hemi = new THREE.HemisphereLight(0xcfe4ff, 0x4a5a3a, 1.6);
   const sun = new THREE.DirectionalLight(0xfff2dc, 1.6);
