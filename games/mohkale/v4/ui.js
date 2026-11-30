@@ -122,6 +122,10 @@ function showLook() {
   lookDot.style.transform = 'translate(' + (Math.cos(G.look) * r).toFixed(1) + 'px,' + (Math.sin(G.look) * r).toFixed(1) + 'px)';
 }
 digBtn.addEventListener('contextmenu', e => e.preventDefault());
+// The Autokaivu box under ⛏ (v4): kept on the phone, for every run.
+const autoBox = $('auto-on');
+ctl.auto = autoBox.checked = load('autokaivu', false) === true;
+autoBox.addEventListener('change', () => { ctl.auto = autoBox.checked; store('autokaivu', ctl.auto); });
 
 // A button that leaves the round acts on the finger lifting inside it.
 function onTap(btn, fn) {
@@ -225,7 +229,8 @@ function diveTick(dt, ts) {
   handleEvents();
   const d = G.dive;
   if (!d.warned && d.air < airSecs() * 0.3) { d.warned = true; hint('Happi vähissä – palaa laskeutujaan!', 'warn', 3); sound('halytys', { vol: 0.25 }, [880, 0.2]); }
-  if (G.day === 1 && d.t < 7 && !hintUntil) hint('Vasen peukalo: kävele ja lennä · ⛏: kaiva, liu\'uta: käänny', 'tip', 7 - d.t);
+  if (G.day === 1 && d.t < 7 && !hintUntil) hint(ctl.auto ? 'Autokaivu: kävele seinää päin tai vedä tikkua alas, niin kaivat · ylös: lennä'
+    : 'Vasen peukalo: kävele ja lennä · ⛏: kaiva, liu\'uta: käänny', 'tip', 7 - d.t);
   moveCamera(dt);
   render(dt, ts / 1000);
   updateHud();
@@ -250,7 +255,7 @@ function flightTick(dt, now) {
 }
 function startFlight(kind, done) {
   show(null);
-  $('dig').hidden = $('hud').hidden = true;
+  $('dig').hidden = $('auto').hidden = $('hud').hidden = true;
   flight = { kind, t: 0, T: FLIGHT_SECS, done };
   mode = 'flight';
   run();
@@ -269,7 +274,7 @@ function show(id) {
   $('ship').hidden = id !== 'ship';
   document.body.classList.toggle('on-ship', id === 'ship');
   const diving = !id && G && G.phase === 'dive' && mode === 'dive';
-  for (const b of ['dig', 'hud']) $(b).hidden = !diving;
+  for (const b of ['dig', 'auto', 'hud']) $(b).hidden = !diving;
   if (!diving) { $('leave').hidden = true; hudText.home = undefined; ctl.dig = false; aim.id = null; ctl.ax = ctl.ay = 0; stick.on = false; ctl.sx = ctl.sy = 0; digBtn.classList.remove('on'); }
 }
 

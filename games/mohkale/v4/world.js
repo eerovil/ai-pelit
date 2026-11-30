@@ -155,8 +155,9 @@ function countMass() { let n = 0; for (let i = 0; i < grid.length; i++) if (grid
 // The whole run: everything a save needs. dive is the day in progress (null between days).
 let G = null;
 // What the thumbs do: the left stick (-1..1, up is negative sy) walks and flies; the thumb on the
-// dig button digs, and sliding it (ax, ay, the same scale) turns the way the miner looks.
-const ctl = { sx: 0, sy: 0, dig: false, ax: 0, ay: 0 };
+// dig button digs, and sliding it (ax, ay, the same scale) turns the way the miner looks. auto is
+// the Autokaivu box under ⛏ (the owner's ask, v4): with it on the left thumb alone digs, see dig().
+const ctl = { sx: 0, sy: 0, dig: false, ax: 0, ay: 0, auto: false };
 // Things that only draw (cleared and refilled by the game, never saved).
 let debris = [], sparks = [], shells = [], events = [];
 
@@ -402,6 +403,7 @@ const AIM_STEP = Math.PI / 12;
 // too (w, wx, wy).
 function digDir(d) {
   if (d && d.wall) G.look = d.wallLook;
+  else if (d && d.down && !ctl.dig) G.look = Math.PI / 2; // Autokaivu, the stick pulled down
   else if (Math.hypot(ctl.ax, ctl.ay) >= 0.4) G.look = Math.round(Math.atan2(ctl.ay, ctl.ax) / AIM_STEP) * AIM_STEP;
   const a = G.look, r = v => Math.abs(v) < 1e-9 ? 0 : v;
   const w = (d ? d.up : -Math.PI / 2) + Math.PI / 2 + a;
@@ -491,8 +493,11 @@ function costOf(cells, n) { let h = 0; for (let i = 0; i < n * 2; i += 2) h += B
 // Earns work while there is rock in reach, and spends it as the tool's profile says. d.dig keeps
 // the work (bank) while the thumb holds ⛏, also when it wobbles to a new target; p is how far the
 // next cut is, for drawing; beat counts up to the next strike.
+// With Autokaivu on (v4) the left thumb alone digs: walking into a wall digs the rock that blocks
+// the walk, as ⛏ held does, and the stick pulled down digs straight down. ⛏ still digs as before.
+function digging(d) { return ctl.dig || (ctl.auto && !!(d.wall || d.down)); }
 function dig(d, dt) {
-  if (!ctl.dig || d.stun > 0) { d.dig = null; return; }
+  if (!digging(d) || d.stun > 0) { d.dig = null; return; }
   const dir = digDir(d), tool = toolOf();
   let st = digTarget(d, dir, tool);
   const g = d.dig || { bank: 0, beat: 0 };
@@ -630,6 +635,8 @@ function moveMiner(d, dt) {
       d.wallLook = k > 0 ? s : Math.PI - s;
     }
   }
+  // d.down: the stick pulled mostly down (gravity's way), which Autokaivu digs.
+  d.down = sy >= 0.5 && sy > Math.abs(sx);
   // Standing: rock right under the feet, toward the centre.
   d.ground = hits(d.x - U[0] * 0.06, d.y - U[1] * 0.06, U);
   if (d.climb) d.climb = Math.max(0, Math.min(1, d.climb) - dt * 8);
