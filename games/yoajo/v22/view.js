@@ -229,11 +229,13 @@ function triangleMesh(b) {
   return g;
 }
 // Black ice: a dark, glossy patch across the road that the headlights catch.
+// v22 (#655): a point on the crown too, so it follows the crowned road 2 cm above it; v21's flat
+// sheet edge to edge lay up to 8 mm under the road's middle metre.
 function iceMesh(x) {
-  const pts = [], idx = [];
+  const pts = [], idx = [], lats = [-EDGE, 0, EDGE], n = lats.length;
   for (let s = x.s0, i = 0; s <= x.s1; s += 2, i++) {
-    for (const lat of [-EDGE, EDGE]) { const p = worldAt(s, lat, groundAt(s, lat, false) + 0.02); pts.push(...p); }
-    if (i) idx.push(2 * i - 2, 2 * i - 1, 2 * i, 2 * i - 1, 2 * i + 1, 2 * i);
+    for (const lat of lats) { const p = worldAt(s, lat, groundAt(s, lat, false) + 0.02); pts.push(...p); }
+    if (i) for (let j = 0; j < n - 1; j++) { const q = (i - 1) * n + j; idx.push(q, q + 1, q + n, q + 1, q + n + 1, q + n); }
   }
   const geom = new THREE.BufferGeometry(); geom.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3)); geom.setIndex(idx); geom.computeVertexNormals();
   return layer(new THREE.Mesh(geom, new THREE.MeshPhongMaterial({ color: 0x1a2430, specular: 0xd8ecff, shininess: 90, transparent: true, opacity: 0.85, side: THREE.DoubleSide })), LAYER.ice);
@@ -531,7 +533,9 @@ function groundMesh(snowy, wet) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3));
   g.setIndex(ix); g.computeVertexNormals();
-  return new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true }));
+  const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true }));
+  m.userData.ground = true;
+  return m;
 }
 // Painted lines: white edges, a yellow dashed middle (Finnish roads part the two directions in
 // yellow). Under snow only the edges show here and there; in a blizzard (buried) only the
@@ -1071,10 +1075,13 @@ function draw3d(now) {
 }
 
 // The screen point of a spot on the road, for the glare of oncoming high beams. null if behind.
+// v22 (#655): behind is judged in the camera's own space: with reversed depth a point behind the
+// camera projects to a depth below 0, not above 1, and v21's test would draw it mirrored.
 function screenOf(s, lat, up) {
   if (!V3) return null;
-  const v = new THREE.Vector3(...worldAt(s, lat, up)).project(V3.camera);
-  if (v.z > 1) return null;
+  const v = new THREE.Vector3(...worldAt(s, lat, up));
+  if (v.clone().applyMatrix4(V3.camera.matrixWorldInverse).z > -V3.camera.near) return null;
+  v.project(V3.camera);
   return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H };
 }
 

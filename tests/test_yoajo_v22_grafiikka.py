@@ -104,3 +104,33 @@ def test_without_the_library_the_same_offsets_by_hand(site, context):
       return r; }""")
     assert got == {"1": [True, -1, -4], "2": [True, -2, -8], "3": [True, -3, -12]}, got
     assert page.errors == []
+
+
+def test_the_black_ice_lies_on_the_road_across_its_whole_width(site, context):
+    """Every corner and triangle middle of every ice patch is 1–3 cm above the crowned road below it
+    (helper check on #658: v21's flat sheet lay up to 8 mm under the road's middle)."""
+    page = ready(site, context)
+    got = page.evaluate("""() => { const out = { n: 0, bad: [] }; maxLeg = LEGS.length;
+      for (let n = 1; n <= LEGS.length; n++) { newLeg(n); mode = 'menu'; buildWorld(); V3.world.updateMatrixWorld(true);
+        let ground = null; const ice = [];
+        V3.world.traverse(o => { if (o.userData.ground) ground = o; if (o.isMesh && o.material.userData.gfxLayer === 5) ice.push(o); });
+        const ray = new THREE.Raycaster(), down = new THREE.Vector3(0, -1, 0);
+        for (const m of ice) { const p = m.geometry.attributes.position, ix = m.geometry.index.array, pts = [];
+          for (let i = 0; i < p.count; i++) pts.push(new THREE.Vector3().fromBufferAttribute(p, i));
+          for (let t = 0; t < ix.length; t += 3) pts.push(pts[ix[t]].clone().add(pts[ix[t + 1]]).add(pts[ix[t + 2]]).divideScalar(3));
+          for (const q of pts) { ray.set(new THREE.Vector3(q.x, q.y + 1, q.z), down); const h = ray.intersectObject(ground)[0];
+            out.n++; const gap = h ? q.y - h.point.y : null; if (!(gap > 0.01 && gap < 0.03)) out.bad.push([n, gap]); } } }
+      return out; }""")
+    assert got["n"] > 100 and got["bad"] == [], got
+    assert page.errors == []
+
+
+def test_a_spot_behind_the_camera_has_no_screen_point(site, context):
+    """The oncoming high beams' glare: a road spot behind the camera is not drawn (helper check on #658:
+    with reversed depth v21's depth test let it through, mirrored)."""
+    page = ready(site, context)
+    got = page.evaluate("""() => { maxLeg = LEGS.length; newLeg(1); buildWorld(); mode = 'drive'; HOLD = true; things = [];
+      P.s = 600; P.lat = LANE; draw3d(performance.now()); V3.renderer.render(V3.scene, V3.camera); V3.camera.updateMatrixWorld(true);
+      return [V3.camera.reversedDepth === true || V3.camera._reversedDepth === true, !!screenOf(P.s + 40, -LANE, 0.6), screenOf(P.s - 20, -LANE, 0.6)]; }""")
+    assert got == [True, True, None], got
+    assert page.errors == []
