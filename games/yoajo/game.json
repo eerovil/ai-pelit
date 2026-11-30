@@ -149,6 +149,13 @@
       "note": "Hienompi grafiikka ei enää hidasta: hitaalla puhelimella se kevenee itsestään.",
       "request": "Uusi versio: vaihda yhteinen 3D-grafiikka `lib/grafiikka-1` uuteen `lib/grafiikka-2`:een, joka ei hidasta peliä (#617). Grafiikka-1 hidasti keskitason puhelimia, ja grafiikka-2 kevenee itsestään, jos puhelin ei ehdi.",
       "issue": "eerovil/ai-pelit#630"
+    },
+    {
+      "n": 22,
+      "date": "2026-11-30",
+      "note": "Tien viivat ja muut pinnat eivät enää välky toistensa läpi.",
+      "request": "3d peleissä paljon z-fighting flickeriä",
+      "issue": "eerovil/ai-pelit#655"
     }
   ]
 }

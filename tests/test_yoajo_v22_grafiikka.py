@@ -3,7 +3,7 @@ v21 (#630): lib/grafiikka-2, which steps itself down on a slow phone; the game's
 glow to the library and only draws fewer pixels."""
 import pytest
 
-from test_yoajo_v21 import open_game
+from test_yoajo_v22 import open_game
 
 
 def ready(site, context):
