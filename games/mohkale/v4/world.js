@@ -605,7 +605,9 @@ function moveMiner(d, dt) {
   // The stick aslant down while digging (⛏ held or Autokaivu on): the walk climbs no steps, not
   // even a voxel's (a dug slope is voxel steps), so a step is a wall and the pick digs into it
   // (the owner, v4: "ei kiipeä ylös rappusia"). Not digging, it climbs as before: it would stop.
-  const lift = sy >= 0.3 && (ctl.dig || ctl.auto) ? 0 : RES;
+  // Only where a blocked walk counts as a wall (|sx| ≥ 0.4), so the pick digs what it does not climb:
+  // a stick nearly straight down climbs as before (a helper check found it stalling there).
+  const lift = sy >= 0.3 && Math.abs(sx) >= 0.4 && (ctl.dig || ctl.auto) ? 0 : RES;
   const U = upVec(d), R = [-U[1], U[0]];
   if (faceOf(G.look)) d.face = faceOf(G.look);
   const c = bodyAt(d.x, d.y, U), gx = ROCK_CX - c[0], gy = ROCK_CY - c[1], gd = Math.hypot(gx, gy);
@@ -638,8 +640,7 @@ function moveMiner(d, dt) {
       // and the owner got stuck in a shaft, v4.)
       // A body already a hair into rock (the frame turned it in) may take a part that takes it
       // less deep: else every small step hit and the miner stood still with nothing to dig (v4).
-      const here = depthAt(d.x, d.y, U);
-      const fits = (x, y) => here ? depthAt(x, y, U) < here : !hits(x, y, U);
+      const fits = (x, y) => { const here = depthAt(d.x, d.y, U); return here ? depthAt(x, y, U) < here : !hits(x, y, U); };
       const ax = d.x + R[0] * vr * dt, ay = d.y + R[1] * vr * dt;
       if (Math.abs(vr) > 1e-6 && fits(ax, ay)) { d.x = ax; d.y = ay; } else vr = 0;
       const bx = d.x + U[0] * vu * dt, by = d.y + U[1] * vu * dt;
@@ -699,8 +700,9 @@ function moveMiner(d, dt) {
     }
   }
   d.down = down;
-  // d.rise: the stick pushed mostly up (flying), which Autokaivu digs into the ceiling.
-  d.rise = sy <= -0.5 && -sy > Math.abs(sx);
+  // d.rise: the stick pushed mostly up and the jetpack on, which Autokaivu digs into the ceiling
+  // (from the jetpack's own start, else a gentle climb stopped at a ceiling undug: a helper check).
+  d.rise = d.jet && -sy > Math.abs(sx);
   // Standing: rock right under the feet, toward the centre.
   d.ground = hits(d.x - U[0] * 0.06, d.y - U[1] * 0.06, U);
   if (d.climb) d.climb = Math.max(0, Math.min(1, d.climb) - dt * 8);

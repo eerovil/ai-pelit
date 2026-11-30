@@ -474,9 +474,17 @@ def test_autokaivu_under_dig_lets_the_left_thumb_alone_dig(site, context):
     assert st["up"] < 0.1 and st["dug"] > 0, st
     st = page.evaluate(step_up, [FLAT, 0])
     assert st["up"] >= 0.45, st
+    # Nearly straight down with a little sideways (a helper check): no wall to dig, so it climbs.
+    step_in = step_up.replace("sx: 0.8", "sx: 0.2")
+    for sy in (0.4, 0.45):
+        st = page.evaluate(step_in, [FLAT, sy])
+        assert st["up"] >= 0.45, (sy, st)
     # Flying up under a ceiling digs it, straight above.
     st = page.evaluate(run, [CEILING, 0, -1, 600])
     assert st["n"] >= 8 and st["up"] == st["n"] and st["look"] == -90, st
+    # A gentle climb (the jetpack on from -0.3) digs the ceiling too (a helper check).
+    st = page.evaluate(run, [CEILING, 0, -0.4, 600])  # slower: the gentle jet presses less often
+    assert st["n"] >= 4 and st["up"] == st["n"] and st["look"] == -90, st
     # Walking on open ground and flying in the open dig nothing.
     assert page.evaluate(run, [FLAT, 1, 0, 30])["n"] == 0
     assert page.evaluate(run, [FLAT, 0, -1, 30])["n"] == 0
