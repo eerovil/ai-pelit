@@ -67,7 +67,7 @@
 <!-- v4 (#355): aanet-5, where the sounds Eero found too loud are softer or swapped for softer ones -->
 <script src="../../../lib/aanet-5/aanet.js"></script>
 <script src="../../../lib/sulava-1/sulava.js"></script>
-<script src="../../../lib/grafiikka-2/grafiikka.js"></script>
+<script src="../../../lib/grafiikka-3/grafiikka.js"></script>
 <script>
 'use strict';
 const c = document.getElementById('c'), ctx = c.getContext('2d');
@@ -796,14 +796,19 @@ function pinTop(n) {
   });
 }
 function init3d() {
-  const renderer = new THREE.WebGLRenderer({ canvas: gl, antialias: true, powerPreference: 'high-performance' });
+  // v8 (#666): reversed depth where the phone has it; lib/grafiikka-3 then draws into a float depth
+  // buffer, so the rope, the lake and the landing ring no longer flicker through the lawn far away.
+  const renderer = new THREE.WebGLRenderer({ canvas: gl, antialias: true, powerPreference: 'high-performance', reversedDepthBuffer: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   const scene = new THREE.Scene();
   const SKY = 0xbfe0f5;
   scene.background = new THREE.Color(SKY);
   scene.fog = new THREE.Fog(SKY, 22, 70);
-  const camera = new THREE.PerspectiveCamera(36, 1, 0.05, 200);
+  // v8 (#666): near 0.3 m, not 0.05: six times the depth precision far away on a phone without
+  // reversed depth. The camera stands 0.9 m behind the line and 1.2 m up, and the hand lets the
+  // kalikka go 1.4 m from it, so nothing comes that close.
+  const camera = new THREE.PerspectiveCamera(36, 1, 0.3, 200);
   const hemi = new THREE.HemisphereLight(0xeaf6ff, 0x5b7a3a, 1.35);
   const sun = new THREE.DirectionalLight(0xfff1d6, 2.1);
   sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024);
@@ -904,9 +909,20 @@ function init3d() {
   // clouds (its horizon is the fog colour above), rim light, the colour grade, a faint texture on the
   // lawn, glow and softer shadows. v7 (#625): lib/grafiikka-2, the same look; on a slow phone it
   // steps itself down (glow, then clouds, lawn texture and soft shadows, then nothing added).
+  // v8 (#666): lib/grafiikka-3, the same look and sharp depth.
   const gfx = window.AiPelitGrafiikka ? AiPelitGrafiikka.setup(THREE, renderer, scene) : null;
-  V3 = { renderer, scene, camera, sun, gfx, pinMeshes, stick, ring, aimLine, ray: new THREE.Raycaster(), probe: camera.clone(), plane: new THREE.Plane(new THREE.Vector3(0, 1, 0), 0),
-    v: new THREE.Vector3(), q: new THREE.Quaternion(), axis: new THREE.Vector3(), up: new THREE.Vector3(0, 1, 0), look: new THREE.Vector3(), w: 0, h: 0 };
+  // v8 (#666): what lies on the lawn is a layer of lib/grafiikka-3, drawn after the lawn and pulled
+  // toward the camera in either depth mode: the rope, the lake, the landing ring and the aim line
+  // (a line gets only the draw order). Without the library, the offset it would give, by hand.
+  const layer = (m, rank) => {
+    if (gfx) return gfx.layer(m, rank);
+    m.renderOrder = Math.max(m.renderOrder, rank);
+    Object.assign(m.material, { polygonOffset: true, polygonOffsetFactor: -rank, polygonOffsetUnits: -4 * rank });
+    return m;
+  };
+  for (const m of [rope, lake, ring, aimLine]) layer(m, 1);
+  V3 = { renderer, scene, camera, sun, gfx, pinMeshes, stick, ring, aimLine, rope, lake, ray: new THREE.Raycaster(), probe: camera.clone(), plane: new THREE.Plane(new THREE.Vector3(0, 1, 0), 0),
+    v: new THREE.Vector3(), q: new THREE.Quaternion(), axis: new THREE.Vector3(), up: new THREE.Vector3(0, 1, 0), look: new THREE.Vector3(), bk: new THREE.Vector3(), w: 0, h: 0 };
   sizeGL();
   camSnap();
 }
@@ -955,9 +971,10 @@ function seesAll(g) {
   pr.position.set(g.x, g.z, -g.y); pr.lookAt(g.lx, g.lz, -g.ly); pr.updateMatrixWorld();
   const top = hudBottom() + 8, bot = wide ? H - 8 : pad.y - 30, l = (wide ? pad.x + 40 : 0) + 12, r = W - 12;
   for (const p of world.pins) for (const z of [0, PH]) {
-    V3.v.set(p.x, z, -p.y).project(pr);
+    if (behind(V3.v.set(p.x, z, -p.y), pr)) return false;
+    V3.v.project(pr);
     const sx = (V3.v.x + 1) / 2 * W, sy = (1 - V3.v.y) / 2 * H;
-    if (V3.v.z > 1 || sx < l || sx > r || sy < top || sy > bot) return false;
+    if (sx < l || sx > r || sy < top || sy > bot) return false;
   }
   return true;
 }
@@ -985,10 +1002,19 @@ function pinAt(sx, sy) {
   }
   return best;
 }
-// A world point to the screen.
+// v8 (#666): whether a world point is behind a camera (or nearer than its near plane), judged in the
+// camera's own space: with reversed depth a point behind the camera projects to a depth below 0, not
+// above 1, so v7's `z > 1` test would let it through, mirrored.
+function behind(v, camera) {
+  camera.updateMatrixWorld();
+  return V3.bk.copy(v).applyMatrix4(camera.matrixWorldInverse).z > -camera.near;
+}
+// A world point to the screen; the third number is 2 for a point behind the camera.
 function toScreen(wx, wy, wz) {
-  V3.v.set(wx, wz, -wy).project(V3.camera);
-  return [(V3.v.x + 1) / 2 * W, (1 - V3.v.y) / 2 * H, V3.v.z];
+  V3.v.set(wx, wz, -wy);
+  const back = behind(V3.v, V3.camera);
+  V3.v.project(V3.camera);
+  return [(V3.v.x + 1) / 2 * W, (1 - V3.v.y) / 2 * H, back ? 2 : V3.v.z];
 }
 // Another phone's aim glides (v5, #538); this phone's own, and the computer's on the host that moves
 // it, are drawn as they are.

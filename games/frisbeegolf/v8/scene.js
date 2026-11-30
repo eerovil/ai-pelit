@@ -1,6 +1,8 @@
 function initScene(T){
   try{
-    const renderer=new T.WebGLRenderer({canvas:$('scene'),antialias:true});
+    // v8 (#660): reversed depth where the phone has it; lib/grafiikka-3 then draws into a float depth
+    // buffer, so the pond, the pads and the disc's shadow no longer flicker through the grass far away.
+    const renderer=new T.WebGLRenderer({canvas:$('scene'),antialias:true,reversedDepthBuffer:true});
     renderer.setPixelRatio(Math.min(devicePixelRatio,1.6));renderer.shadowMap.enabled=true;
     renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.outputColorSpace=T.SRGBColorSpace;
     renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.08;
@@ -8,7 +10,10 @@ function initScene(T){
     scene.add(new T.HemisphereLight('#fff6dc','#3f6446',2.1));
     const sun=new T.DirectionalLight('#ffe9bd',2.8);sun.position.set(-25,45,-15);sun.castShadow=true;
     sun.shadow.mapSize.set(1024,1024);sun.shadow.camera.left=-35;sun.shadow.camera.right=35;sun.shadow.camera.top=35;sun.shadow.camera.bottom=-35;sun.shadow.bias=-.001;sun.shadow.normalBias=.03;scene.add(sun);scene.add(sun.target);
-    const camera=new T.PerspectiveCamera(55,1,.1,350);scene.add(camera);
+    // v8 (#660): near 0.3 m, not 0.1: three times the depth precision far away on a phone without
+    // reversed depth. A lie can be a few centimetres from a trunk (a tree hit, or a landing just
+    // outside a tree), so the eye is kept about 0.5 m from every trunk's bark (clearTrunks below).
+    const camera=new T.PerspectiveCamera(55,1,.3,350);scene.add(camera);
     // Camera-space held disc follows the pointer directly in the course view.
     const heldFace=new T.MeshBasicMaterial({color:'#f4ca72',depthTest:false,fog:false});
     const heldRim=new T.MeshBasicMaterial({color:'#aa782f',depthTest:false,fog:false});
@@ -26,6 +31,78 @@ function initScene(T){
     const observer=new ResizeObserver(()=>{const c=$('scene');renderer.setSize(c.clientWidth,c.clientHeight,false);camera.aspect=c.clientWidth/c.clientHeight;camera.updateProjectionMatrix();drag=aimDrag=null;askDraw();});observer.observe($('scene'));
     buildHole(round?round.hole:0);askDraw();
   }catch(e){$('error').hidden=false;}
+}
+// v8 (#660): what lies on the grass is a layer of lib/grafiikka-3, drawn after what it lies on and
+// pulled toward the camera in either depth mode, rank by rank: the grass 0, the tee pad, the basket's
+// pad and a pond's sandy shore 1, the pond's water 2 and its deep middle 3, the disc's shadow 4.
+// Without the library, the offset it would give, by hand (v7 had -2 on the shadow only).
+const LAYER={pad:1,shore:1,lake:2,deep:3,shadow:4};
+function layer(m,rank){
+  if(scene3d&&scene3d.gfx)return scene3d.gfx.layer(m,rank);
+  m.traverse(o=>{if(!o.material)return;o.renderOrder=Math.max(o.renderOrder,rank);
+    for(const x of Array.isArray(o.material)?o.material:[o.material])Object.assign(x,{polygonOffset:true,polygonOffsetFactor:-rank,polygonOffsetUnits:-4*rank});});
+  return m;
+}
+// v8 (#660): the eye is kept clear of the course's tree trunks, 0.5 m + r from a trunk's middle and
+// so 0.5 m from its bark (0.47 m wedged between two spruces 1.6 m apart): the near cut (0.3 m)
+// never opens a trunk, even at the screen's edge. Only below the trunk's top; v7 could stand the
+// eye 0.12 m from the bark. The basket counts as one too (its rings 0.45 m round the pole, its top
+// with the flag 2.05 m up): after a rattle the lie stays within 0.38 m of the pole, and the eye
+// stood 0.1 m over the top ring.
+function trunkPosts(h){
+  const [bx,bz]=h.basket,posts=[[bx,bz,.45,ground(h,bx,bz)+2.05]];
+  for(const [x,z,r,height,kind] of h.trees)posts.push([x,z,r,ground(h,x,z)+height*(kind==='birch'?.84:.5)]);
+  return posts;
+}
+function clearTrunks(h,eye){
+  const posts=trunkPosts(h);
+  // A few passes: two trees close together (Kuusikon reuna) can push the eye from one to the other.
+  for(let pass=0;pass<4;pass++)for(const [x,z,r,top] of posts){
+    if(eye.y>top+.3)continue;
+    const dx=eye.x-x,dz=eye.z-z,d=Math.hypot(dx,dz),min=r+.5;
+    if(d>=min)continue;
+    if(d<1e-6){eye.z=z-min;continue;}
+    eye.x=x+dx/d*min;eye.z=z+dz/d*min;
+  }
+  return eye;
+}
+// v8 (#660 review, Eero's choice): where the camera glides next. When the first trunk (or the basket)
+// on the straight way to `to` blocks it, a point beside that trunk, a sixth of a turn further round it
+// towards `to`: the glide goes round the trunk and gets there. The push alone sent a camera coming
+// head-on straight back every frame, and it never arrived.
+function steerRound(h,from,to){
+  const sx=to.x-from.x,sz=to.z-from.z,len2=sx*sx+sz*sz;
+  if(len2<1e-6)return to;
+  let best=null,bestT=Infinity;
+  for(const [x,z,r,top] of trunkPosts(h)){
+    if(from.y>top+.3&&to.y>top+.3)continue;
+    const t=Math.max(0,Math.min(1,((x-from.x)*sx+(z-from.z)*sz)/len2));
+    // Touching the kept-clear ring at either end (the thrower's eye is often right on it) does not block.
+    if(Math.hypot(from.x+sx*t-x,from.z+sz*t-z)>=r+.48||t>=bestT)continue;
+    best=[x,z,r];bestT=t;
+  }
+  if(!best)return to;
+  const [x,z,r]=best,a=Math.atan2(from.x-x,from.z-z),b=Math.atan2(to.x-x,to.z-z);
+  const turn=((b-a)%(2*Math.PI)+3*Math.PI)%(2*Math.PI)-Math.PI;
+  const at=a+(turn<0?-1:1)*Math.min(Math.abs(turn),Math.PI/3);
+  return to.clone().set(x+Math.sin(at)*(r+.6),to.y,z+Math.cos(at)*(r+.6));
+}
+// v8 (#660): an oval sheet that follows the grass `up` metres above it. v7 laid the pond flat at the
+// height of its middle, and on Lammen laita the bumps of the ground came up to 16 cm through it.
+function drape(T,h,cx,cz,rx,rz,up){
+  const geo=new T.RingGeometry(0,1,48,12);geo.rotateX(-Math.PI/2);const pos=geo.attributes.position;
+  for(let i=0;i<pos.count;i++){const x=cx+pos.getX(i)*rx,z=cz+pos.getZ(i)*rz;pos.setXYZ(i,x,ground(h,x,z)+up,z);}
+  geo.computeVertexNormals();return geo;
+}
+// v8 (#660): the lowest and highest ground under a footprint (a box or a round pad), so a pad can
+// stand on its lowest point and stick out of the highest; v7 stood it on its middle, and on Kallion
+// yli the slope came up to 8 cm through the tee pad and 6 cm through the basket's.
+function groundSpan(h,cx,cz,hx,hz,round){
+  let lo=Infinity,hi=-Infinity;
+  for(let i=-10;i<=10;i++)for(let j=-10;j<=10;j++){
+    const a=i/10,b=j/10;if(round&&a*a+b*b>1)continue;
+    const y=ground(h,cx+a*hx,cz+b*hz);lo=Math.min(lo,y);hi=Math.max(hi,y);}
+  return [lo,hi];
 }
 // A deterministic pseudo-random number, so the scenery is the same on every phone and reload.
 function noise(n){const x=Math.sin(n*127.1+311.7)*43758.5453;return x-Math.floor(x);}
@@ -78,7 +155,8 @@ function buildHole(index){
   geo.setAttribute('color',new T.Float32BufferAttribute(colours,3));geo.computeVertexNormals();
   v.terrain=add(geo,mat('#ffffff',{vertexColors:true}),0,0,0);v.terrain.castShadow=false;
   // The tee: a stone pad and a sign with the hole's number and par.
-  add(new T.BoxGeometry(2,.14,3),mat('#cfcab0'),0,ground(h,0,0)-.02,0);
+  // v8 (#660): 5 cm out of the highest ground under it and 9 cm into the lowest, as v7 on flat ground.
+  {const [lo,hi]=groundSpan(h,0,0,1,1.5,false);layer(add(new T.BoxGeometry(2,hi-lo+.14,3),mat('#cfcab0'),0,(lo+hi)/2-.02,0),LAYER.pad).userData.pad='tee';}
   const sign=document.createElement('canvas');sign.width=128;sign.height=96;const sc=sign.getContext('2d');
   sc.fillStyle='#24493b';sc.fillRect(0,0,128,96);sc.fillStyle='#f4ca72';sc.font='bold 54px system-ui,sans-serif';sc.textAlign='center';
   sc.fillText(String(index+1),64,58);sc.fillStyle='#f6f5df';sc.font='bold 20px system-ui,sans-serif';sc.fillText('PAR '+h.par,64,86);
@@ -145,13 +223,14 @@ function buildHole(index){
   }
   for(const w of h.water){
     // A sandy shore, a darker deep middle and a glossy surface read as a pond from any angle.
-    const y=ground(h,w.x,w.z);
-    const shore=add(new T.CircleGeometry(1,48),mat('#c9b98b'),w.x,y+.05,w.z);shore.rotation.x=-Math.PI/2;shore.scale.set(w.rx+1.2,w.rz+1.2,1);shore.castShadow=false;
-    const lake=add(new T.CircleGeometry(1,48),mat('#4c95a8',{metalness:.3,roughness:.15}),w.x,y+.08,w.z);lake.rotation.x=-Math.PI/2;lake.scale.set(w.rx,w.rz,1);lake.castShadow=false;
-    const deepWater=add(new T.CircleGeometry(1,40),mat('#2f6f86',{metalness:.3,roughness:.15,transparent:true,opacity:.7}),w.x,y+.09,w.z);deepWater.rotation.x=-Math.PI/2;deepWater.scale.set(w.rx*.6,w.rz*.6,1);deepWater.castShadow=false;
+    // v8 (#660): each follows the grass (drape) and is a layer above the one under it.
+    const shore=layer(add(drape(T,h,w.x,w.z,w.rx+1.2,w.rz+1.2,.03),mat('#c9b98b'),0,0,0),LAYER.shore);shore.castShadow=false;
+    const lake=layer(add(drape(T,h,w.x,w.z,w.rx,w.rz,.045),mat('#4c95a8',{metalness:.3,roughness:.15}),0,0,0),LAYER.lake);lake.castShadow=false;
+    const deepWater=layer(add(drape(T,h,w.x,w.z,w.rx*.6,w.rz*.6,.055),mat('#2f6f86',{metalness:.3,roughness:.15,transparent:true,opacity:.7}),0,0,0),LAYER.deep);deepWater.castShadow=false;
+    shore.userData.pond=lake.userData.pond=deepWater.userData.pond=true;
     const reeds=new T.InstancedMesh(new T.CylinderGeometry(.02,.03,1,4),mat('#7b8b45'),40);
     for(let i=0;i<40;i++){const a=noise(i+w.x)*Math.PI*2,x=w.x+Math.sin(a)*w.rx*(.93+noise(i)*.1),z=w.z+Math.cos(a)*w.rz*(.93+noise(i+1)*.1);
-      dummy.rotation.set((noise(i+2)-.5)*.3,0,(noise(i+3)-.5)*.3);dummy.position.set(x,y+.5,z);dummy.scale.set(1,.8+noise(i+4)*.6,1);dummy.updateMatrix();reeds.setMatrixAt(i,dummy.matrix);}
+      dummy.rotation.set((noise(i+2)-.5)*.3,0,(noise(i+3)-.5)*.3);dummy.position.set(x,ground(h,x,z)+.5,z);dummy.scale.set(1,.8+noise(i+4)*.6,1);dummy.updateMatrix();reeds.setMatrixAt(i,dummy.matrix);}
     group.add(reeds);
   }
   if(h.ob)for(const side of [-1,1])for(let z=-10;z<h.length+28;z+=8){
@@ -171,11 +250,14 @@ function buildHole(index){
     const bar=add(new T.CylinderGeometry(.008,.008,.23,4),metal,x*.34,.6,z*.34,basket);bar.rotation.z=x*.3;
   }
   add(new T.BoxGeometry(.6,.25,.015),yellow,.3,1.9,0,basket);
-  const pad=add(new T.CylinderGeometry(1.1,1.1,.06,24),mat('#9a9580'),0,.01,0,basket);pad.castShadow=false;
+  // v8 (#660): 4 cm out of the highest ground under it and 2 cm into the lowest, as v7 on flat ground.
+  const [plo,phi]=groundSpan(h,bx,bz,1.1,1.1,true);
+  const pad=layer(add(new T.CylinderGeometry(1.1,1.1,phi-plo+.06,24),mat('#9a9580'),0,(plo+phi)/2+.01-by,0,basket),LAYER.pad);pad.castShadow=false;pad.userData.pad='basket';
   v.basket=basket;
   v.disc=add(new T.CylinderGeometry(.13,.13,.025,24),mat('#f4ca72'),0,1,0);
   // A soft blob under the flying disc shows its height, also far from the sun's shadow area.
-  v.discShadow=new T.Mesh(new T.CircleGeometry(.2,20),new T.MeshBasicMaterial({color:'#12301f',transparent:true,opacity:.35,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2}));
+  // v8 (#660): a layer above the grass and the pond, no offset of its own.
+  v.discShadow=layer(new T.Mesh(new T.CircleGeometry(.2,20),new T.MeshBasicMaterial({color:'#12301f',transparent:true,opacity:.35,depthWrite:false})),LAYER.shadow);
   v.discShadow.rotation.x=-Math.PI/2;group.add(v.discShadow);
   v.position.set(0,4,-8);v.target.set(0,1,20);v.camera.position.copy(v.position);v.moving=true;
 }
@@ -201,11 +283,15 @@ function drawScene(dt){
     eye=new T.Vector3(p.lie[0],groundY+1.5,p.lie[1]);
     look=eye.clone().add(new T.Vector3(Math.sin(yaw)*Math.cos(pitch)*10,Math.sin(pitch)*10,Math.cos(yaw)*Math.cos(pitch)*10));
   }
+  if(!mapOpen){const shift=eye.clone();clearTrunks(h,eye);look.add(eye).sub(shift);}
   // Follow smoothly in flight and when returning to the thrower; aiming drags stay direct.
   const blend=drag?.type==='aim'||!dt?1:1-Math.exp(-dt*(disc?6:8));
-  v.position.lerp(eye,blend);v.target.lerp(look,blend);
+  v.position.lerp(blend<1&&!mapOpen?steerRound(h,v.position,eye):eye,blend);v.target.lerp(look,blend);
   v.moving=v.position.distanceTo(eye)>.015||v.target.distanceTo(look)>.015;
   if(!v.moving){v.position.copy(eye);v.target.copy(look);}
+  // v8 (#660 review, Eero's choice): the camera drawn is kept clear of the trunks too, on every frame
+  // of its glide; steerRound above takes it round a trunk in the way instead of through it.
+  if(!mapOpen)clearTrunks(h,v.position);
   camera.position.copy(v.position);camera.lookAt(v.target);camera.updateMatrixWorld();v.sky.position.copy(v.position);
   // v7 (#619): at its step 3 the library draws no sky, so the game's own dome comes back.
   v.sky.visible=!v.gfx||v.gfx.tier()>=3;
@@ -222,8 +308,10 @@ function drawScene(dt){
     const gy=ground(h,disc.x,disc.z),high=Math.max(0,disc.y-gy);v.discShadow.position.set(disc.x,gy+.07,disc.z);v.discShadow.scale.setScalar(1+high*.12);v.discShadow.material.opacity=.4/(1+high*.25);}
   // The sun's shadow area follows what the camera looks at, so the flight keeps its shadows.
   v.sun.position.set(v.target.x-25,v.target.y+45,v.target.z-15);v.sun.target.position.copy(v.target);
-  if(round){const b=new T.Vector3(h.basket[0],ground(h,...h.basket)+2.3,h.basket[1]).project(camera),rect=$('scene').getBoundingClientRect();
-    $('basketLabel').hidden=b.z>1||Math.abs(b.x)>.9||Math.abs(b.y)>.9||mapOpen;
+  // v8 (#660): behind is judged in the camera's own space: with reversed depth a point behind the
+  // camera projects to a depth below 0, not above 1, and v7's test would show the label mirrored.
+  if(round){const b=new T.Vector3(h.basket[0],ground(h,...h.basket)+2.3,h.basket[1]),behind=b.clone().applyMatrix4(camera.matrixWorldInverse).z>-camera.near,rect=$('scene').getBoundingClientRect();b.project(camera);
+    $('basketLabel').hidden=behind||Math.abs(b.x)>.9||Math.abs(b.y)>.9||mapOpen;
     $('basketLabel').style.left=(b.x+1)*rect.width/2+'px';$('basketLabel').style.top=(1-b.y)*rect.height/2+'px';
     $('basketLabel').textContent='Kori · '+Math.round(distance(p.lie,h.basket))+' m';}
   v.heldDisc.visible=!!(round?.phase==='aim'&&!mapOpen);
