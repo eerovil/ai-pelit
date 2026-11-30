@@ -2,10 +2,12 @@
 a sky with clouds on the ice that greys with the storm, a cloudless sky under the ice and in the
 caves, glowing lamps, soft shadows on the ice. v9 (#622): lib/grafiikka-2, which steps its own
 glow, clouds and sky down on a slow phone; the game's own steps (sharpness, then the ice's
-shadows) wait until the library's step has held."""
+shadows) wait until the library's step has held. v10 (#662): lib/grafiikka-3, against z-fighting (Eero saw
+"paljon z-fighting flickeriä" in the 3D games, #655): reversed depth into a float depth buffer, a
+near distance of 0.3 m (0.15 m in the caves), and every flat thing lying on another surface a layer."""
 import pytest
 
-from test_jaan_alla_v9 import open_game
+from test_jaan_alla_v10 import open_game
 
 U = "gfx.sky.material.uniforms"
 SKY = f"[{U}.uZen.value.getHexString('srgb'), {U}.uClouds.value]"
@@ -15,8 +17,9 @@ def ready(site, browser):
     page = open_game(site, browser)
     # open_game already skips a Chromium with no WebGL; with WebGL the graphics must be on.
     assert page.evaluate("!!window.AiPelitGrafiikka && !!window.gfx")
-    # The library judges real frames; stop its clock so this host's speed does not step it down.
-    page.evaluate("gfx.now = () => 0")
+    # A steady 60 frames a second for the library's own judge (#655): on a loaded test host its first
+    # seconds can come out slow and step the library down (Hiihto v17 saw it).
+    page.evaluate("(() => { let t = 0; gfx.now = () => (t += 16); gfx.tier(0); })()")
     return page
 
 
@@ -108,10 +111,12 @@ def test_the_lamps_are_brighter_than_white_so_they_glow(site, browser):
     assert page.errors == []
 
 
-def test_the_page_loads_lib_grafiikka_2(site, browser):
+def test_the_page_loads_lib_grafiikka_3(site, browser):
     page = ready(site, browser)
     srcs = page.evaluate("[...document.scripts].map(s => s.getAttribute('src')).filter(Boolean)")
-    assert "../../../lib/grafiikka-2/grafiikka.js" in srcs and not any("grafiikka-1" in s for s in srcs), srcs
+    assert "../../../lib/grafiikka-3/grafiikka.js" in srcs, srcs
+    assert not any("grafiikka-1" in s or "grafiikka-2" in s for s in srcs), srcs
+    assert page.evaluate("AiPelitGrafiikka.version") == 3
     assert page.errors == []
 
 
@@ -237,12 +242,12 @@ def test_sideways_the_graphics_fill_the_screen(site, browser):
     page = ctx.new_page()
     page.errors = []
     page.on("pageerror", lambda e: page.errors.append(str(e)))
-    page.goto(site.url + "games/jaan-alla/v9/")
+    page.goto(site.url + "games/jaan-alla/v10/")
     page.wait_for_function("window.drawn === true || window.noWebgl === true", timeout=20000)
     if page.evaluate("window.noWebgl === true"):
         request_close()
         pytest.skip("this Chromium has no WebGL")
-    page.evaluate("gfx.now = () => 0")
+    page.evaluate("(() => { let t = 0; gfx.now = () => (t += 16); gfx.tier(0); })()")
     page.click("#uusi")
     page.evaluate("document.querySelectorAll('#card button').forEach(b => b.click()); G.hold = true")
     frames(page)
@@ -261,14 +266,14 @@ def test_without_the_library_the_game_still_plays(site, browser):
     from conftest import ROOT
     shutil.copytree(ROOT / "games" / "jaan-alla", site.games / "jaan-alla")
     site.build()
-    lib = site.root / "lib" / "grafiikka-2" / "grafiikka.js"
+    lib = site.root / "lib" / "grafiikka-3" / "grafiikka.js"
     lib.unlink()
     ctx = browser.new_context(viewport={"width": 360, "height": 740}, is_mobile=True, has_touch=True)
     try:
         page = ctx.new_page()
         errors = []
         page.on("pageerror", lambda e: errors.append(str(e)))
-        page.goto(site.url + "games/jaan-alla/v9/")
+        page.goto(site.url + "games/jaan-alla/v10/")
         page.wait_for_function("window.drawn === true || window.noWebgl === true", timeout=20000)
         if page.evaluate("window.noWebgl === true"):
             pytest.skip("this Chromium has no WebGL")
@@ -276,8 +281,73 @@ def test_without_the_library_the_game_still_plays(site, browser):
         page.evaluate("document.querySelectorAll('#card button').forEach(b => b.click()); input.y = 1")
         page.wait_for_timeout(800)
         assert page.evaluate("window.gfx === null && G.mode === 'sub' && sub.vel.length() > 0.5")
-        page.evaluate("for (const m of ['sub', 'dive', 'ice']) { G.mode = m; for (let i = 0; i < 200; i++) tune(100); }")
+        page.evaluate("for (const m of ['sub', 'dive', 'ice']) { G.mode = m; for (let i = 0; i < 200; i++) tune(100); } G.mode = 'sub'")
         assert errors == []   # nothing to turn off, in any place, and no error
+        # v10 (#662): the flat things still get the library's offset and draw order, by hand.
+        got = page.evaluate(f"({LAYERS})()")
+        assert got["own"] == [] and got["missing"] == [], got
+        assert got["kinds"] == {"world": ["-:1:-1:-4"], "ice": ["-:1:-1:-4"]}, got
+        assert page.evaluate("camera.near") == 0.3
         assert errors == []
     finally:
         ctx.close()
+
+
+def test_reversed_depth_into_a_float_depth_buffer_and_the_near_distances(site, browser):
+    """0.3 m in the sea and on the ice; 0.15 m in the caves, where the camera comes 0.3 m under the
+    ceiling and about 0.4 m from a wall."""
+    page = ready(site, browser)
+    page.evaluate("G.mode = 'sub'; G.hold = true")
+    frames(page)
+    assert page.evaluate("gfx.depthInfo()") == {"reversed": True, "float": True, "near": 0.3, "far": 700}
+    # The lamps are picked with the camera's own depth mode (the valot tests then run reversed).
+    assert page.evaluate("camera.reversedDepth") is True
+    page.evaluate("enterSite('rauniot'); G.hold = true")
+    frames(page)
+    assert page.evaluate("gfx.depthInfo()") == {"reversed": True, "float": True, "near": 0.15, "far": 700}
+    page.evaluate("G.s.crew.forEach(c => { c.at = 'ice'; }); surface(); G.hold = true")
+    frames(page)
+    assert page.evaluate("gfx.depthInfo()") == {"reversed": True, "float": True, "near": 0.3, "far": 700}
+    page.evaluate("boardSisu(); G.hold = true")
+    frames(page)
+    assert page.evaluate("gfx.depthInfo()")["near"] == 0.3
+    assert page.errors == []
+
+
+# Every flat thing lying on another surface, in the sea, on the ice and in a cave with rune stones:
+# each plane or disc smaller than 100 m (the bases are the 700 m ice sheet and sea floor, the 420 m
+# ice field, and a cave's only planes, its floor and ceiling) and each rune stone (0.06 m thick). Per scene: the set of
+# [library rank, draw order, offset factor, offset units]; any of them that is not a layer; and any
+# material anywhere with an offset the library did not give.
+LAYERS = """() => {
+  const out = { own: [], missing: [], kinds: {} };
+  const flat = (name, o) => { const g = o.geometry, p = g.parameters || {};
+    if (g.type === 'PlaneGeometry') return name !== 'cave' && Math.max(p.width, p.height) < 100;
+    if (g.type === 'CircleGeometry') return p.radius < 100;
+    return g.type === 'BoxGeometry' && p.height === 0.06; };
+  const look = (name, scene) => scene.traverse(o => { if (!o.isMesh) return;
+    const m = o.material, tag = m.userData.gfxLayer === undefined ? '-' : m.userData.gfxLayer;
+    if (m.polygonOffset && m.userData.gfxLayer === undefined && window.gfx) out.own.push(name + ':' + o.geometry.type);
+    if (!flat(name, o)) return;
+    if (!m.polygonOffset) { out.missing.push(name + ':' + o.geometry.type); return; }
+    (out.kinds[name] = out.kinds[name] || new Set()).add([tag, o.renderOrder, m.polygonOffsetFactor, m.polygonOffsetUnits].join(':')); });
+  look('world', world); look('ice', ice);
+  if (window.room) look('cave', inside);
+  for (const k in out.kinds) out.kinds[k] = [...out.kinds[k]].sort();
+  return out; }"""
+
+
+def test_every_flat_thing_lying_on_a_surface_is_a_layer_of_the_library(site, browser):
+    """The opening in the ice, the station's moon pool, both cave mouths, the wreck's name and the
+    temple's door in the sea, the hole by SISU on the ice and a cave's rune stones are rank-1 layers
+    of lib/grafiikka-3, and no material sets an offset of its own."""
+    page = ready(site, browser)
+    page.evaluate("enterSite('rauniot'); G.hold = true")
+    frames(page)
+    got = page.evaluate(f"({LAYERS})()")
+    assert got["own"] == [] and got["missing"] == [], got
+    assert got["kinds"] == {"world": ["1:1:-1:-4"], "ice": ["1:1:-1:-4"], "cave": ["1:1:-1:-4"]}, got
+    counts = page.evaluate("""(() => { const n = s => { let k = 0; s.traverse(o => { if (o.isMesh && o.material.userData.gfxLayer === 1) k++; }); return k; };
+      return [n(world), n(ice), n(inside)]; })()""")
+    assert counts[0] == 6 and counts[1] == 1 and counts[2] > 0, counts
+    assert page.errors == []

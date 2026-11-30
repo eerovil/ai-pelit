@@ -2,7 +2,7 @@
 so a phone works out two or three lights per pixel instead of every lamp in the scene, and the
 picture stays the same."""
 
-from test_jaan_alla_v9 import open_game
+from test_jaan_alla_v10 import open_game
 
 # Walks the diver over every open cell of every cave, facing eight ways, with every socket and the
 # Heart lit (the most lamps a cave has), and returns per cave the most lamps that light anything in
