@@ -560,6 +560,16 @@ def test_the_day_one_controls_tip_follows_the_autokaivu_box(site, context):
     tap = lambda: page.touchscreen.tap(b["x"] + b["width"] / 2, b["y"] + b["height"] / 2)
     # The owner, v5: the box's word is "Autokaivuu".
     assert page.locator("#auto").inner_text().strip() == "Autokaivuu"
+    # The word and the tick fit inside the box with room, also with the phone's text a size up
+    # (a helper check: "Autokaivuu" ended flush with the box's edge).
+    fit = """() => { const box = document.getElementById('auto').getBoundingClientRect(), r = document.createRange();
+      r.selectNodeContents(document.getElementById('auto')); const t = r.getBoundingClientRect();
+      return [t.left - box.left, box.right - t.right]; }"""
+    for size in ("", "15px"):
+        page.evaluate(f"document.getElementById('auto').style.fontSize = '{size}'")
+        left, right = page.evaluate(fit)
+        assert left >= 3 and right >= 3, (size, left, right)
+    page.evaluate("document.getElementById('auto').style.fontSize = ''")
     tap()
     assert page.evaluate(text).startswith("Autokaivuu:"), page.evaluate(text)
     tap()
