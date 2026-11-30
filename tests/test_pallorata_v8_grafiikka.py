@@ -1,7 +1,9 @@
 """Pallorata v6 (#593): the 3D games' nicer graphics — tone mapping, the shared sky with clouds, glow
 and soft shadows, no vignette. v7 (#626): from lib/grafiikka-2, which steps itself down on a slow
 phone (glow first); the game's own steps (sharpness, then shadows) wait until the library holds a
-step, so the two do not both cut at once."""
+step, so the two do not both cut at once.
+v8 (#667, #655): lib/grafiikka-3, against z-fighting: the 2 cm strip where two rows of different
+colours overlap flickered far away."""
 import pytest
 
 from test_pallorata_v8 import open_game
@@ -18,8 +20,10 @@ for (const C of [window.WebGL2RenderingContext, window.WebGLRenderingContext]) {
 }
 """
 
-# The library's clock stands still, so it judges nothing: each test sets the step itself.
-FREEZE = "(() => { gfx.now = () => 0; gfx.tier(0); })()"
+# A steady 60 frames a second for the library's own judge (#655): on a loaded test host its first
+# seconds can come out slow and step it down. Each test sets the step itself; a test of the
+# library's steps sets its own clock after this.
+FREEZE = "(() => { let t = 0; gfx.now = () => (t += 16); gfx.tier(0); })()"
 
 # Starts a round and keeps the ball on the track.
 RUN = """(() => { start(); window.keep = setInterval(() => { ball.aimX = row(Math.floor(-ball.z / 2)).cx; }, 16); })()"""
@@ -47,8 +51,9 @@ def game(site, browser):
 def test_the_shared_graphics_are_on(game):
     page = game
     # v7 (#626): grafiikka-2, not grafiikka-1, which took a Redmi Note 5 to 14 frames a second.
-    assert page.evaluate("AiPelitGrafiikka.version") == 2
-    assert page.evaluate("[...document.scripts].some(s => s.src.includes('/lib/grafiikka-1/'))") is False
+    # v8 (#667): grafiikka-3, the same plus sharp depth.
+    assert page.evaluate("AiPelitGrafiikka.version") == 3
+    assert page.evaluate("[...document.scripts].some(s => /\\/lib\\/grafiikka-[12]\\//.test(s.src))") is False
     assert page.evaluate("gfx.tier()") == 0
     assert page.evaluate("renderer.toneMapping") == 7  # NeutralToneMapping
     assert page.evaluate("gfx.bloom()") is page.evaluate(FLOAT)
@@ -159,6 +164,59 @@ def test_a_phone_without_float_targets_plays_without_glow_and_tunes_the_rest(sit
         assert page.evaluate("round.phase") == "run"
         got = page.evaluate(SLOW + "([0])")
         assert got == [[0, 1.5, True, False]], got
+        assert page.errors == []
+    finally:
+        ctx.close()
+
+
+def test_reversed_depth_into_a_float_depth_buffer_and_a_near_distance_of_30_cm(game):
+    page = game
+    page.evaluate("renderer.render(scene, camera)")
+    assert page.evaluate("gfx.depthInfo()") == {"reversed": True, "float": True, "near": 0.3, "far": 200}
+    assert page.errors == []
+
+
+# Over a long run of track: each row top's material rank, draw order and offset by what it is, and
+# any material in the scene with an offset of its own (the library marks each of its layers).
+LAYERS = """(() => { start(); round.phase = 'menu'; row(700); const kinds = {}, own = [];
+  for (let i = 0; i < 600; i++) { const r = row(i); if (r.kind === 'boost') kinds.boost = 1; if (r.kind === 'ramp') kinds.ramp = 1; }
+  const seen = {};
+  for (let z = 0; z < 1200; z += 40) {
+    placeRows(z / 2 - 6, z / 2 + 45);
+    scene.traverse(o => { if (!o.isMesh || !o.visible) return; const m = o.material;
+      if (m.polygonOffset && m.userData.gfxLayer === undefined) own.push(o.type);
+      if (o.geometry.type !== 'BoxGeometry' || o.scale.y !== 0.3) return;
+      const k = m === rampMat ? 'ramp' : m === boostMat ? 'boost' : m.color.getHex() === 0xf4efe6 ? 'light' : 'dark';
+      (seen[k] = seen[k] || new Set()).add([m.userData.gfxLayer, o.renderOrder, m.polygonOffsetFactor, m.polygonOffsetUnits].join(':')); }); }
+  for (const k in seen) seen[k] = [...seen[k]];
+  return { kinds, seen, own }; })()"""
+
+
+def test_rows_overlapping_their_neighbours_are_layers_of_the_library_in_order(game):
+    """Each row is 2 cm longer than its step, so neighbours overlap on one level: the dark rows lie
+    over the light ones and a turbo strip over both, as layers of lib/grafiikka-3; no material sets
+    an offset of its own."""
+    page = game
+    got = page.evaluate(LAYERS)
+    assert got["own"] == [], got["own"]
+    assert got["seen"]["light"] == [":0:0:0"], got
+    assert got["seen"]["dark"] == ["1:1:-1:-4"], got
+    assert got["seen"]["boost"] == ["2:2:-2:-8"], got
+    assert got["seen"]["ramp"] == [":0:0:0"], got
+    assert page.errors == []
+
+
+def test_without_the_library_the_same_offsets_by_hand(site, browser):
+    """A phone where the shared graphics did not load: the game gives each layer the library's offset
+    and draw order itself."""
+    ctx, page = open_game(site, browser, init_script="Object.defineProperty(window, 'AiPelitGrafiikka', { get: () => undefined, set() {} })")
+    try:
+        assert page.evaluate("gfx") is None
+        got = page.evaluate("""(() => { start(); const r = {};
+          scene.traverse(o => { if (o.isMesh && o.visible && o.material.polygonOffset)
+            r[o.renderOrder] = [o.material.polygonOffsetFactor, o.material.polygonOffsetUnits]; });
+          return r; })()""")
+        assert got["1"] == [-1, -4], got
         assert page.errors == []
     finally:
         ctx.close()

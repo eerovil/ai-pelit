@@ -70,7 +70,10 @@
 <!-- v7 (#626): lib/grafiikka-2, the same look at a price a mid-range phone can pay: on a slow phone the
      library steps itself down (glow, then clouds, texture and soft shadows, then all it adds) within
      two to four seconds, and only after that does the game lower its own sharpness and shadows. -->
-<script src="../../../lib/grafiikka-2/grafiikka.js"></script>
+<!-- v8 (#667, #655): lib/grafiikka-3, sharp depth: reversed depth into a float depth buffer, the
+     camera's near distance 0.3 m, and the rows that overlap their neighbours drawn as layers, so the
+     overlap no longer flickers far away. -->
+<script src="../../../lib/grafiikka-3/grafiikka.js"></script>
 <script type="module">
 import * as THREE from '../../../lib/three-r187/three.module.js';
 
@@ -86,7 +89,7 @@ const $ = id => document.getElementById(id);
 const c = $('c');
 let renderer;
 try {
-  renderer = new THREE.WebGLRenderer({ canvas: c, antialias: true });
+  renderer = new THREE.WebGLRenderer({ canvas: c, antialias: true, reversedDepthBuffer: true });
 } catch (e) {
   c.style.display = 'none';
   $('menu').classList.add('hidden');
@@ -103,7 +106,9 @@ if (renderer) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(SKY);
   scene.fog = new THREE.Fog(SKY, 35, 85);
-  const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 200);
+  // v8 (#667): near 0.3 m, not 0.1, for depth precision far away. The camera rides 2.7 m above and
+  // 5.2 m behind the ball; nothing in the scene comes within a metre of it.
+  const camera = new THREE.PerspectiveCamera(60, 1, 0.3, 200);
 
   const hemi = new THREE.HemisphereLight(0xffffff, 0x6688aa, 1.3);
   scene.add(hemi);
@@ -154,6 +159,17 @@ if (renderer) {
   const turboTex = new THREE.CanvasTexture(turbo);
   turboTex.colorSpace = THREE.SRGBColorSpace;
   const boostMat = new THREE.MeshStandardMaterial({ map: turboTex, emissive: 0x0a6f88, emissiveIntensity: 0.6, roughness: 0.5 });
+  // v8 (#667): each row is 2 cm longer than its step, so neighbours overlap in a strip on the same
+  // level; with two colours there, it flickered far away. The darker rows lie over the lighter ones
+  // and a turbo strip over both: layers of the library (drawn after, pulled toward the camera).
+  // The pooled rows swap materials, so the material carries the rank and placeRows copies it to
+  // the mesh's draw order. Without the library, the same offset by hand.
+  function layerMat(m, rank) {
+    if (gfx) gfx.layer(new THREE.Mesh(boxGeo, m), rank);
+    else Object.assign(m, { polygonOffset: true, polygonOffsetFactor: -rank, polygonOffsetUnits: -4 * rank, userData: { gfxLayer: rank } });
+  }
+  layerMat(rowMats[1], 1);
+  layerMat(boostMat, 2);
   const rowPool = [];
   for (let i = 0; i < AHEAD + BEHIND + 2; i++) {
     const top = new THREE.Mesh(boxGeo, rowMats[0]);
@@ -279,6 +295,7 @@ if (renderer) {
       r.used = i;
       r.top.visible = r.base.visible = kind !== 'gap';
       r.top.material = kind === 'ramp' ? rampMat : kind === 'boost' ? boostMat : rowMats[Math.abs(i) % 2];
+      r.top.renderOrder = r.top.material.userData.gfxLayer || 0;
       if (kind === 'ramp') {
         // A board tilted up towards the run's direction, its top rising from 0 to H.
         const a = Math.atan2(H, ROW);
@@ -642,7 +659,7 @@ if (renderer) {
   });
 
   // For tests and the curious: the round as it is.
-  Object.assign(window, { ball, round, start, steer, row, camera, renderer, scene, gfx, tune, perf });
+  Object.assign(window, { ball, round, start, steer, row, camera, renderer, scene, gfx, tune, perf, placeRows, rampMat, boostMat });
   Object.defineProperty(window, 'roll', { get: () => roll });
   Object.defineProperty(window, 'stars', { get: () => stars });
   Object.defineProperty(window, 'blocks', { get: () => blocks });
