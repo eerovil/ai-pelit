@@ -1,7 +1,8 @@
 """Frisbeegolf v6 (#586): the 3D games' nicer graphics — tone mapping, the shared sky with clouds in
 place of the game's own dome, glow — and the glow is the first thing a slow phone gives up, before the
 pixel ratio and the shadows. Since v7 (#619) lib/grafiikka-2, which also steps itself down on a slow
-phone; the game's own steps and the library's do not fight."""
+phone; the game's own steps and the library's do not fight. v8 (#660): lib/grafiikka-3, against
+z-fighting: Eero saw "paljon z-fighting flickeriä" in the 3D games (#655)."""
 import pytest
 
 from test_frisbeegolf_v8 import open_game, swipe
@@ -78,12 +79,12 @@ def test_a_fast_phone_keeps_the_glow(site, browser, fps):
     ctx.close()
 
 
-def test_v7_uses_grafiikka_2_which_steps_down_on_a_slow_phone(site, browser):
+def test_v8_uses_grafiikka_3_which_steps_down_on_a_slow_phone(site, browser):
     """At 17 frames a second the library drops to nothing added by itself; it leaves the game's own
     pixel ratio and shadows alone, so the game's steps still have something to do."""
     ctx, p = ready(site, browser)
     p.click('#play')
-    assert p.evaluate("AiPelitGrafiikka.version") == 2
+    assert p.evaluate("AiPelitGrafiikka.version") == 3
     assert p.evaluate("scene3d.gfx.tier()") == 0
     pr = p.evaluate("scene3d.renderer.getPixelRatio()")
     got = p.evaluate("""(() => { let t = 0; scene3d.gfx.now = () => (t += 60);
@@ -154,5 +155,120 @@ def test_a_running_animation_on_a_slow_phone_still_steps_the_library_down(site, 
     p.click('#play')
     p.evaluate("drawScene(0)")
     assert p.evaluate(TICKS, [[60, True]] * 80) == 3
+    assert p.errors == []
+    ctx.close()
+
+
+def test_reversed_depth_into_a_float_depth_buffer_and_a_near_distance_of_15_cm(site, browser):
+    """15 cm, not #655's 30: after a tree hit the camera stands about 17 cm from the trunk's bark."""
+    ctx, p = ready(site, browser)
+    p.click('#play')
+    p.evaluate("drawScene(0)")
+    assert p.evaluate("scene3d.gfx.depthInfo()") == {"reversed": True, "float": True, "near": 0.15, "far": 350}
+    assert p.errors == []
+    ctx.close()
+
+
+def test_after_a_tree_hit_the_trunk_is_past_the_cameras_near_cut(site, browser):
+    """The next lie is 5 cm outside the tree's collision footprint; the trunk's bark at eye height stays
+    farther from the eye than the near distance, on every tree of every hole, so it is drawn."""
+    ctx, p = ready(site, browser)
+    got = p.evaluate("""() => { let least = Infinity;
+      for (const h of HOLES) for (const [x, z, r, height, kind] of h.trees) {
+        const birch = kind === 'birch', span = height * (birch ? .84 : .5);
+        if (span < 1.5) continue;
+        const bark = r * (1 - .25 * 1.5 / span);   // the trunk narrows from r at the foot to .75 r on top
+        least = Math.min(least, r + .1 + .05 - bark); }
+      return [least, scene3d.camera.near]; }""")
+    assert got[0] > got[1], got
+    ctx.close()
+
+
+# Every hole's flat things on the grass: which ranks each got, and any material with an offset of its
+# own (the library marks each of its layers).
+LAYERS = """() => { const out = { own: [], kinds: {} }, v = scene3d;
+  const add = (k, o) => { const m = o.material, s = [m.userData.gfxLayer, o.renderOrder, m.polygonOffsetFactor, m.polygonOffsetUnits].join(':');
+    (out.kinds[k] = out.kinds[k] || new Set()).add(s); };
+  for (let n = 0; n < HOLES.length; n++) { v.hole = -1; buildHole(n);
+    v.group.traverse(o => { if (!o.material) return;
+      for (const m of Array.isArray(o.material) ? o.material : [o.material])
+        if (m.polygonOffset && m.userData.gfxLayer === undefined) out.own.push(n + ':' + o.type);
+      if (o.userData.pad) add(o.userData.pad, o);
+      if (o.userData.pond) add('pond' + o.material.color.getHexString(), o);
+      if (o === v.discShadow) add('shadow', o);
+      if (o === v.terrain) add('grass', o); }); }
+  for (const k in out.kinds) out.kinds[k] = [...out.kinds[k]].sort();
+  return out; }"""
+
+
+def test_everything_lying_on_the_grass_is_a_layer_of_the_library_in_order(site, browser):
+    """Over every hole: the tee pad, the basket's pad, a pond's shore, water and deep middle and the
+    disc's shadow are layers of lib/grafiikka-3, each rank above what it lies on, and no material sets
+    an offset of its own (v7's shadow did)."""
+    ctx, p = ready(site, browser)
+    got = p.evaluate(LAYERS)
+    assert got["own"] == [], got["own"]
+    shore, lake, deep = (p.evaluate(f"new scene3d.T.Color('{c}').getHexString()") for c in ('#c9b98b', '#4c95a8', '#2f6f86'))
+    want = {"tee": 1, "basket": 1, "pond" + shore: 1, "pond" + lake: 2, "pond" + deep: 3, "shadow": 4}
+    assert got["kinds"].pop("grass") == [":0:0:0"], got["kinds"]
+    assert sorted(got["kinds"]) == sorted(want), got["kinds"]
+    for k, rank in want.items():
+        assert got["kinds"][k] == [f"{rank}:{rank}:{-rank}:{-4 * rank}"], (k, got["kinds"][k])
+    assert p.errors == []
+    ctx.close()
+
+
+def test_without_the_library_the_same_offsets_by_hand(site, browser):
+    """A phone where the shared graphics did not load: the game gives each layer the library's offset and
+    draw order itself."""
+    ctx, p = ready(site, browser)
+    got = p.evaluate("""() => { const v = scene3d, r = {}; v.gfx = null; v.hole = -1; buildHole(4);
+      v.group.traverse(o => { if (o.userData.pond || o === v.discShadow)
+        r[o.renderOrder] = [o.material.polygonOffset, o.material.polygonOffsetFactor, o.material.polygonOffsetUnits]; });
+      return r; }""")
+    assert got == {"1": [True, -1, -4], "2": [True, -2, -8], "3": [True, -3, -12], "4": [True, -4, -16]}, got
+    ctx.close()
+
+
+def test_the_ponds_lie_on_the_grass_and_the_pads_stick_out_of_it(site, browser):
+    """Every corner and triangle middle of a pond's shore, water and deep middle is 2-7 cm above the grass
+    drawn below it (v7's flat pond on Lammen laita had the grass up to 16 cm through it), each over the
+    one under it; and the tee and basket pads stand out of the grass under their whole top and reach
+    under it at their foot (on Kallion yli v7's sank up to 8 cm under the slope)."""
+    ctx, p = ready(site, browser)
+    got = p.evaluate("""() => { const v = scene3d, T = v.T, out = { n: 0, bad: [], pads: [] };
+      const ray = new T.Raycaster(), down = new T.Vector3(0, -1, 0);
+      const below = (q) => { ray.set(new T.Vector3(q.x, q.y + 5, q.z), down); const hit = ray.intersectObject(v.terrain)[0]; return hit ? hit.point.y : null; };
+      for (let n = 0; n < HOLES.length; n++) { v.hole = -1; buildHole(n); v.group.updateMatrixWorld(true);
+        v.group.traverse(o => {
+          if (o.userData.pond) { const p = o.geometry.attributes.position, ix = o.geometry.index.array, pts = [];
+            for (let i = 0; i < p.count; i++) pts.push(new T.Vector3().fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld));
+            for (let t = 0; t < ix.length; t += 3) pts.push(pts[ix[t]].clone().add(pts[ix[t + 1]]).add(pts[ix[t + 2]]).divideScalar(3));
+            for (const q of pts) { const g = below(q), gap = g === null ? null : q.y - g; out.n++;
+              if (!(gap > .02 && gap < .07)) out.bad.push([n, o.material.color.getHexString(), gap]); } }
+          if (o.userData.pad) { const box = new T.Box3().setFromObject(o); let top = Infinity, foot = -Infinity;
+            for (let i = 0; i <= 10; i++) for (let j = 0; j <= 10; j++) {
+              const x = box.min.x + (box.max.x - box.min.x) * i / 10, z = box.min.z + (box.max.z - box.min.z) * j / 10;
+              if (o.userData.pad === 'basket' && Math.hypot(x - (box.min.x + box.max.x) / 2, z - (box.min.z + box.max.z) / 2) > 1.1) continue;
+              const g = below(new T.Vector3(x, box.max.y, z)); top = Math.min(top, box.max.y - g); foot = Math.max(foot, box.min.y - g); }
+            out.pads.push([n, o.userData.pad, top, foot]); } }); }
+      return out; }""")
+    assert got["n"] > 1000 and got["bad"] == [], got["bad"][:20]
+    assert len(got["pads"]) == 18
+    for n, pad, top, foot in got["pads"]:
+        assert top > .03 and foot < 0, (n, pad, top, foot)
+    assert p.errors == []
+    ctx.close()
+
+
+def test_the_basket_label_is_hidden_when_the_basket_is_behind_the_camera(site, browser):
+    """With reversed depth a point behind the camera projects to a depth below 0: judged in the camera's
+    own space, the label is shown with the basket ahead and hidden with it behind."""
+    ctx, p = ready(site, browser)
+    p.click('#play')
+    got = p.evaluate("""() => { const out = []; for (const yaw of [0, Math.PI]) {
+        view.yaw = yaw; view.pitch = -5; drawScene(0); out.push(document.getElementById('basketLabel').hidden); }
+      return [scene3d.camera.reversedDepth === true || scene3d.renderer.capabilities.reversedDepthBuffer === true, out]; }""")
+    assert got == [True, [False, True]], got
     assert p.errors == []
     ctx.close()
