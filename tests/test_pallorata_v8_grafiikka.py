@@ -4,7 +4,7 @@ phone (glow first); the game's own steps (sharpness, then shadows) wait until th
 step, so the two do not both cut at once."""
 import pytest
 
-from test_pallorata_v7 import open_game
+from test_pallorata_v8 import open_game
 
 # Whether this GPU can draw into a float target; without one the library keeps the glow off.
 FLOAT = "['EXT_color_buffer_half_float', 'EXT_color_buffer_float'].some(e => renderer.extensions.has(e))"
