@@ -4,7 +4,7 @@ is the first thing a slow phone gives up."""
 import pytest
 
 from conftest import turn
-from test_pulkkamaki_v8 import go, open_game
+from test_pulkkamaki_v9 import go, open_game
 
 
 HOT = """(() => { const lamps = [];
