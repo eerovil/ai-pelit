@@ -301,7 +301,7 @@ if (renderer) {
       const { cx, w, kind } = row(i);
       r.used = i;
       r.top.visible = r.base.visible = kind !== 'gap';
-      r.top.material = kind === 'ramp' ? rampMat : kind === 'boost' ? (i % 2 ? boostMat2 : boostMat) : rowMats[Math.abs(i) % 2];
+      r.top.material = kind === 'ramp' ? rampMat : kind === 'boost' ? (row(i - 1).kind === 'boost' ? boostMat2 : boostMat) : rowMats[Math.abs(i) % 2];
       r.top.renderOrder = r.top.material.userData.gfxLayer || 0;
       if (kind === 'ramp') {
         // A board tilted up towards the run's direction, its top rising from 0 to H.

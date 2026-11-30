@@ -206,30 +206,33 @@ def test_rows_overlapping_their_neighbours_are_layers_of_the_library_in_order(ga
 
 
 def test_without_the_library_the_same_offsets_by_hand(site, browser):
-    """A phone where the shared graphics did not load: the game gives each layer the library's offset
-    and draw order itself."""
+    """A phone where the shared graphics did not load: the game gives each layer (dark rows, the ramp,
+    both turbo rows of a pair) the library's offset and draw order itself."""
     ctx, page = open_game(site, browser, init_script="Object.defineProperty(window, 'AiPelitGrafiikka', { get: () => undefined, set() {} })")
     try:
         assert page.evaluate("gfx") is None
-        got = page.evaluate("""(() => { start(); const r = {};
-          scene.traverse(o => { if (o.isMesh && o.visible && o.material.polygonOffset)
-            r[o.renderOrder] = [o.material.polygonOffsetFactor, o.material.polygonOffsetUnits]; });
+        got = page.evaluate("""(() => { start(); round.phase = 'menu'; row(1500); const r = {};
+          for (let z = 0; z < 3000; z += 40) { placeRows(z / 2 - 6, z / 2 + 45);
+            scene.traverse(o => { if (o.isMesh && o.visible && o.material.polygonOffset)
+              r[o.renderOrder] = [o.material.polygonOffsetFactor, o.material.polygonOffsetUnits]; }); }
           return r; })()""")
-        assert got["1"] == [-1, -4], got
+        assert got == {"1": [-1, -4], "2": [-2, -8], "3": [-3, -12], "4": [-4, -16]}, got
         assert page.errors == []
     finally:
         ctx.close()
 
 
 def test_two_turbo_rows_in_a_row_are_one_layer_over_the_other(game):
+    """The second row of a pair lies over the first, whether the pair starts on an even or an odd row."""
     page = game
-    got = page.evaluate("""(() => { start(); round.phase = 'menu'; row(900); const out = new Set();
-      for (let i = 1; i < 900; i++) if (row(i).kind === 'boost' && row(i - 1).kind === 'boost') {
+    got = page.evaluate("""(() => { start(); round.phase = 'menu'; row(3000); const out = {};
+      for (let i = 1; i < 3000; i++) if (row(i).kind === 'boost' && row(i - 1).kind === 'boost') {
         placeRows(i - 6, i + 45);
-        const ranks = []; scene.traverse(o => { if (o.isMesh && o.visible && (o.material === boostMat || o.material === boostMat2))
-          ranks.push([Math.round(-o.position.z / 2 - 0.5), o.renderOrder]); });
-        const a = ranks.find(r => r[0] === i - 1), b = ranks.find(r => r[0] === i);
-        out.add(a[1] !== b[1]); }
-      return [...out]; })()""")
-    assert got == [True], got
+        const ranks = {}; scene.traverse(o => { if (o.isMesh && o.visible && (o.material === boostMat || o.material === boostMat2))
+          ranks[Math.round(-o.position.z / 2 - 0.5)] = o.renderOrder; });
+        const k = (i - 1) % 2 ? 'odd' : 'even';
+        out[k] = out[k] || new Set(); out[k].add(ranks[i - 1] + '<' + ranks[i]); }
+      for (const k in out) out[k] = [...out[k]];
+      return out; })()""")
+    assert got == {"even": ["3<4"], "odd": ["3<4"]}, got
     assert page.errors == []
