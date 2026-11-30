@@ -188,22 +188,52 @@ def test_next_to_a_tree_the_eye_stays_clear_of_the_trunk(site, browser):
     ctx.close()
 
 
+# Glide the camera from `from` (x, z offsets from the lie, at eye height) back to the thrower at
+# 60 frames a second, as drawScene does after a landing; per glide: the least bark clearance on the way,
+# the frames it took, whether it stopped moving and how far it stopped from the thrower's eye.
+GLIDE = """(hole, lie, from, yaw) => { const v = scene3d, h = HOLES[hole];
+  round.hole = hole; drag = null; mapOpen = false; current().lie = lie; view.yaw = yaw; view.pitch = -5;
+  drawScene(0); const end = v.camera.position.clone(), posts = trunkPosts(h);
+  v.position.set(lie[0] + from[0], end.y, lie[1] + from[1]);
+  let least = Infinity, frames = 0;
+  for (; frames < 240 && (frames < 2 || v.moving); frames++) { drawScene(1 / 60); const e = v.camera.position;
+    for (const [x, z, r, top] of posts) if (e.y <= top + .3) least = Math.min(least, Math.hypot(e.x - x, e.z - z) - r); }
+  return [least, frames, v.moving, v.camera.position.distanceTo(end)]; }"""
+
+
 def test_the_cameras_glide_back_to_the_thrower_goes_round_a_trunk(site, browser):
     """The disc landed just past a tree and the chase camera is on the far side: on every frame of the
-    glide back (60 frames a second) the camera drawn stays clear of the trunk, and it still reaches
-    the thrower's eye (review of #676: v7 and the first fix glided through the trunk)."""
+    glide back (60 frames a second) the camera drawn stays clear of the trunk, and it reaches the
+    thrower's eye and stops, from every side, head-on too (reviews of #676: v7 and the first fix
+    glided through the trunk; the second pinned a head-on camera behind it for good, and a swipe
+    throw waits for the camera to stop)."""
     ctx, p = ready(site, browser)
     p.click('#play')
-    got = p.evaluate("""() => { const v = scene3d, h = HOLES[0], [x, z, r] = h.trees.find(t => t[0] === -6 && t[1] === 9);
-      round.hole = 0; drag = null; mapOpen = false; current().lie = [x + r + .1, z]; view.yaw = Math.PI / 2; view.pitch = -5;
-      drawScene(0); const end = v.camera.position.clone();
-      let least = Infinity, frames = 0;
-      for (const side of [[-6, 0], [0, -6], [6, .05]]) {
-        v.position.set(x + side[0], ground(h, x, z) + 1.5, z + side[1]);
-        for (let i = 0; i < 240 && (i < 2 || v.moving); i++) { drawScene(1 / 60); frames++;
-          const e = v.camera.position; least = Math.min(least, Math.hypot(e.x - x, e.z - z) - r); } }
-      return [least, frames, v.camera.position.distanceTo(end)]; }""")
-    assert got[0] >= .45 and got[1] > 60 and got[2] < .02, got
+    got = p.evaluate("""() => { const glide = %s, h = HOLES[0], [x, z, r] = h.trees.find(t => t[0] === -6 && t[1] === 9);
+      return [[-6.35, 0], [-.35, -6], [5.65, .05], [-.35, 6], [-12, 0]].map(f => glide(0, [x + r + .1, z], f, Math.PI / 2)); }""" % GLIDE)
+    for least, frames, moving, off in got:
+        assert least >= .45 and frames < 240 and not moving and off < .02, got
+    assert p.errors == []
+    ctx.close()
+
+
+def test_every_trunk_on_the_course_is_glided_round(site, browser):
+    """Every tree and basket on all nine holes: the disc lies 0.1 m outside it on 4 sides and the
+    camera comes back from 6 m straight across it (head-on) and a little to one side; every glide
+    stays clear of the bark and arrives within 4 s (240 frames)."""
+    ctx, p = ready(site, browser)
+    p.click('#play')
+    got = p.evaluate("""() => { const glide = %s, v = scene3d, draw = v.renderer.render; v.renderer.render = () => {};
+      const bad = []; let n = 0, slowest = 0, least = Infinity;
+      try { for (let hole = 0; hole < HOLES.length; hole++) for (const [x, z, r] of trunkPosts(HOLES[hole]))
+        for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2, s = Math.sin(a), c = Math.cos(a);
+          const lie = [x + s * (r + .1), z + c * (r + .1)];
+          for (const side of [0, .3]) { const from = [-s * (2 * r + 6.2) + c * side, -c * (2 * r + 6.2) - s * side];
+            const g = glide(hole, lie, from, a + Math.PI); n++; slowest = Math.max(slowest, g[1]); least = Math.min(least, g[0]);
+            if (g[0] < .45 || g[1] >= 240 || g[2] || g[3] > .02) bad.push([hole, x, z, k, side, ...g]); } } }
+      finally { v.renderer.render = draw; }
+      return [n, slowest, least, bad.slice(0, 8)]; }""" % GLIDE)
+    assert got[0] > 500 and got[3] == [], got
     assert p.errors == []
     ctx.close()
 

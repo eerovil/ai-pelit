@@ -49,9 +49,13 @@ function layer(m,rank){
 // eye 0.12 m from the bark. The basket counts as one too (its rings 0.45 m round the pole, its top
 // with the flag 2.05 m up): after a rattle the lie stays within 0.38 m of the pole, and the eye
 // stood 0.1 m over the top ring.
-function clearTrunks(h,eye){
+function trunkPosts(h){
   const [bx,bz]=h.basket,posts=[[bx,bz,.45,ground(h,bx,bz)+2.05]];
   for(const [x,z,r,height,kind] of h.trees)posts.push([x,z,r,ground(h,x,z)+height*(kind==='birch'?.84:.5)]);
+  return posts;
+}
+function clearTrunks(h,eye){
+  const posts=trunkPosts(h);
   // A few passes: two trees close together (Kuusikon reuna) can push the eye from one to the other.
   for(let pass=0;pass<4;pass++)for(const [x,z,r,top] of posts){
     if(eye.y>top+.3)continue;
@@ -61,6 +65,27 @@ function clearTrunks(h,eye){
     eye.x=x+dx/d*min;eye.z=z+dz/d*min;
   }
   return eye;
+}
+// v8 (#660 review, Eero's choice): where the camera glides next. When the first trunk (or the basket)
+// on the straight way to `to` blocks it, a point beside that trunk, a sixth of a turn further round it
+// towards `to`: the glide goes round the trunk and gets there. The push alone sent a camera coming
+// head-on straight back every frame, and it never arrived.
+function steerRound(h,from,to){
+  const sx=to.x-from.x,sz=to.z-from.z,len2=sx*sx+sz*sz;
+  if(len2<1e-6)return to;
+  let best=null,bestT=Infinity;
+  for(const [x,z,r,top] of trunkPosts(h)){
+    if(from.y>top+.3&&to.y>top+.3)continue;
+    const t=Math.max(0,Math.min(1,((x-from.x)*sx+(z-from.z)*sz)/len2));
+    // Touching the kept-clear ring at either end (the thrower's eye is often right on it) does not block.
+    if(Math.hypot(from.x+sx*t-x,from.z+sz*t-z)>=r+.48||t>=bestT)continue;
+    best=[x,z,r];bestT=t;
+  }
+  if(!best)return to;
+  const [x,z,r]=best,a=Math.atan2(from.x-x,from.z-z),b=Math.atan2(to.x-x,to.z-z);
+  const turn=((b-a)%(2*Math.PI)+3*Math.PI)%(2*Math.PI)-Math.PI;
+  const at=a+(turn<0?-1:1)*Math.min(Math.abs(turn),Math.PI/3);
+  return to.clone().set(x+Math.sin(at)*(r+.6),to.y,z+Math.cos(at)*(r+.6));
 }
 // v8 (#660): an oval sheet that follows the grass `up` metres above it. v7 laid the pond flat at the
 // height of its middle, and on Lammen laita the bumps of the ground came up to 16 cm through it.
@@ -261,11 +286,11 @@ function drawScene(dt){
   if(!mapOpen){const shift=eye.clone();clearTrunks(h,eye);look.add(eye).sub(shift);}
   // Follow smoothly in flight and when returning to the thrower; aiming drags stay direct.
   const blend=drag?.type==='aim'||!dt?1:1-Math.exp(-dt*(disc?6:8));
-  v.position.lerp(eye,blend);v.target.lerp(look,blend);
+  v.position.lerp(blend<1&&!mapOpen?steerRound(h,v.position,eye):eye,blend);v.target.lerp(look,blend);
   v.moving=v.position.distanceTo(eye)>.015||v.target.distanceTo(look)>.015;
   if(!v.moving){v.position.copy(eye);v.target.copy(look);}
   // v8 (#660 review, Eero's choice): the camera drawn is kept clear of the trunks too, on every frame
-  // of its glide, so after a landing just past a tree it slides round the trunk instead of through it.
+  // of its glide; steerRound above takes it round a trunk in the way instead of through it.
   if(!mapOpen)clearTrunks(h,v.position);
   camera.position.copy(v.position);camera.lookAt(v.target);camera.updateMatrixWorld();v.sky.position.copy(v.position);
   // v7 (#619): at its step 3 the library draws no sky, so the game's own dome comes back.
