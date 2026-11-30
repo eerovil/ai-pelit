@@ -13,7 +13,7 @@ import pytest
 
 from conftest import ROOT, turn
 
-URL = "games/mohkale/v5/"
+URL = "games/mohkale/v6/"
 # A finger on an element: [selector, type, pointer id, x, y].
 TOUCH = """([sel, t, id, x, y]) => document.querySelector(sel).dispatchEvent(new PointerEvent(t,
   { pointerId: id, clientX: x, clientY: y, bubbles: true, pointerType: 'touch', isPrimary: id === 1 }))"""

@@ -253,7 +253,7 @@ function drawFigure(x, y, rot, d, now) {
   cx.translate(u * 0.12, -u * 0.42);
   cx.rotate(ang);
   cx.fillStyle = '#7a5230'; cx.fillRect(0, -u * 0.04, u * 0.42, u * 0.08);
-  const tl = Math.min(4, G.up.tool);
+  const tl = Math.min(4, d.tl !== undefined ? d.tl : G.up.tool); // d.tl: a friend's tool (v6)
   cx.fillStyle = tl >= 3 ? '#ff5d8f' : tl >= 2 ? '#c9d2d8' : '#9aa3aa';
   if (tl === 1) cx.fillRect(u * 0.32, -u * 0.17, u * 0.22, u * 0.34);
   else if (tl >= 2) cx.fillRect(u * 0.36, -u * 0.06, u * 0.2, u * 0.12);
@@ -368,6 +368,7 @@ function drawMini(d) {
   cx.beginPath(); cx.moveTo(mx, my); cx.lineTo(mx + U[0] * 5, my + U[1] * 5); cx.stroke();
   cx.fillStyle = '#fff'; cx.fillRect(mx - 1.5, my - 1.5, 3, 3);
   cx.fillStyle = '#ff6a5a'; cx.fillRect(x + d.lx * m - 1.5, y + d.ly * m - 1.5, 3, 3);
+  if (typeof miniOthers === 'function') miniOthers(x, y, m);
 }
 
 function render(dt, now) {
@@ -389,10 +390,12 @@ function render(dt, now) {
   drawShells();
   drawLander(d);
   drawDebris();
-  drawMiner(d, now);
+  // v6: the friends in a room, and this miner only while its day goes on (done: in the ship's care).
+  if (typeof drawOthers === 'function') drawOthers(now);
+  if (!d.done) drawMiner(d, now);
   drawSparks(dt);
   cx.restore();
-  drawHomeArrow(d);
+  if (!d.done) drawHomeArrow(d);
   drawMini(d);
   drawStick();
 }

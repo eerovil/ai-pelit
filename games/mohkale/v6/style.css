@@ -114,3 +114,9 @@ h2 { margin: 0; font-size: 26px; }
   /* Sideways the deck's floor is low: the ship's hint is one small line under it, off the miner. */
   body.on-ship #hint { bottom: calc(6px + env(safe-area-inset-bottom)); padding: 4px 12px; font-size: 13px; white-space: nowrap; }
 }
+/* v6: a live room. No pause (the round goes on for everyone); the host's button that starts the
+   day without waiting for a phone that has not pressed Laskeudu. */
+body.in-room #pause { display: none; }
+#force { pointer-events: auto; font-size: 14px; padding: 8px 14px; }
+/* The room's voice chip sits at the right edge, 38 % down: the end card keeps clear of it. */
+body.in-room .overlay { padding-right: calc(64px + env(safe-area-inset-right)); padding-left: calc(64px + env(safe-area-inset-left)); }
