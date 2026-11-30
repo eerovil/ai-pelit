@@ -2,7 +2,7 @@
 first, and only then draws fewer pixels (Eero's request). v9 (#628): the graphics are lib/grafiikka-2,
 which steps itself down on a slow phone; the game's own step does not fight it. The game loads
 lib/three, so these tests are `alone` and run on the AgentDeck host."""
-from test_seittisankari_v9 import go, open_game
+from test_seittisankari_v10 import go, open_game
 
 
 def test_the_city_uses_the_shared_nicer_graphics(site, context):
