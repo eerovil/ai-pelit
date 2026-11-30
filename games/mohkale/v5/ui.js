@@ -124,7 +124,8 @@ function showLook() {
   lookDot.style.transform = 'translate(' + (Math.cos(G.look) * r).toFixed(1) + 'px,' + (Math.sin(G.look) * r).toFixed(1) + 'px)';
 }
 digBtn.addEventListener('contextmenu', e => e.preventDefault());
-// The Autokaivu box under ⛏ (v4): kept on the phone, for every run.
+// The Autokaivuu box under ⛏ (v4; the word "Autokaivuu" since v5, the owner): kept on the phone, for
+// every run, under v4's key.
 const autoBox = $('auto-on');
 ctl.auto = autoBox.checked = load('autokaivu', false) === true;
 autoBox.addEventListener('change', () => {
@@ -148,7 +149,7 @@ function hint(text, cls, secs) {
 }
 // Day one's first seven seconds: how the controls work, by the Autokaivu choice.
 function controlsHint(d) {
-  hint(ctl.auto ? 'Autokaivu: kävele seinää päin, vedä alas tai lennä kattoon, niin kaivat'
+  hint(ctl.auto ? 'Autokaivuu: kävele seinää päin, vedä alas tai lennä kattoon, niin kaivat'
     : 'Vasen peukalo: kävele ja lennä · ⛏: kaiva, liu\'uta: käänny', 'tip', 7 - d.t);
 }
 function hintTick() { if (hintUntil && performance.now() > hintUntil) { $('hint').textContent = ''; hintUntil = 0; } }
