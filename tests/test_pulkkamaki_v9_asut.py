@@ -2,8 +2,8 @@
 choice carries over, and the costume heads are the shared library's."""
 import json
 
-from test_pulkkamaki_v8 import go, open_game
-from test_pulkkamaki_v8_rooms import room, sledders, start  # noqa: F401  (sledders is a fixture)
+from test_pulkkamaki_v9 import go, open_game
+from test_pulkkamaki_v9_rooms import room, sledders, start  # noqa: F401  (sledders is a fixture)
 
 SHARED = "ai-pelit:_asut:3d"
 
