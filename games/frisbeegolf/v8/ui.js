@@ -56,11 +56,13 @@ function makeSwipeLaunch(){
   const v=scene3d;if(!v)return null;
   const rect=$('scene').getBoundingClientRect(),screen=heldDiscScreenPoint(rect),T=v.T;
   const forward=v.camera.getWorldDirection(new T.Vector3());
-  const pivot=new T.Vector3(current().lie[0],ground(HOLES[round.hole],...current().lie)+1.5,current().lie[1]);
-  const depth=Math.max(1,pivot.sub(v.camera.position).dot(forward));
+  // v8 (#660): the camera drawn may stand up to about a metre off the lie to keep clear of a trunk or the
+  // basket, so the throw starts from the thrower's own eye over the lie, as in v7, not from the camera.
+  const eye=new T.Vector3(current().lie[0],ground(HOLES[round.hole],...current().lie)+1.5,current().lie[1]);
+  const depth=1;
   const ray=new T.Raycaster();
   ray.setFromCamera(new T.Vector2(2*(screen.x-rect.left)/rect.width-1,1-2*(screen.y-rect.top)/rect.height),v.camera);
-  const origin=v.camera.position.clone().addScaledVector(ray.ray.direction,depth/ray.ray.direction.dot(forward));
+  const origin=eye.clone().addScaledVector(ray.ray.direction,depth/ray.ray.direction.dot(forward));
   const right=new T.Vector3(1,0,0).applyQuaternion(v.camera.quaternion),up=new T.Vector3(0,1,0).applyQuaternion(v.camera.quaternion);
   const metresPerPixel=2*depth*Math.tan(v.camera.fov*Math.PI/360)/rect.height;
   const putting=distance(current().lie,HOLES[round.hole].basket)<10;

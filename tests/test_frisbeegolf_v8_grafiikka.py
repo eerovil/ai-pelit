@@ -188,6 +188,56 @@ def test_next_to_a_tree_the_eye_stays_clear_of_the_trunk(site, browser):
     ctx.close()
 
 
+def test_the_cameras_glide_back_to_the_thrower_goes_round_a_trunk(site, browser):
+    """The disc landed just past a tree and the chase camera is on the far side: on every frame of the
+    glide back (60 frames a second) the camera drawn stays clear of the trunk, and it still reaches
+    the thrower's eye (review of #676: v7 and the first fix glided through the trunk)."""
+    ctx, p = ready(site, browser)
+    p.click('#play')
+    got = p.evaluate("""() => { const v = scene3d, h = HOLES[0], [x, z, r] = h.trees.find(t => t[0] === -6 && t[1] === 9);
+      round.hole = 0; drag = null; mapOpen = false; current().lie = [x + r + .1, z]; view.yaw = Math.PI / 2; view.pitch = -5;
+      drawScene(0); const end = v.camera.position.clone();
+      let least = Infinity, frames = 0;
+      for (const side of [[-6, 0], [0, -6], [6, .05]]) {
+        v.position.set(x + side[0], ground(h, x, z) + 1.5, z + side[1]);
+        for (let i = 0; i < 240 && (i < 2 || v.moving); i++) { drawScene(1 / 60); frames++;
+          const e = v.camera.position; least = Math.min(least, Math.hypot(e.x - x, e.z - z) - r); } }
+      return [least, frames, v.camera.position.distanceTo(end)]; }""")
+    assert got[0] >= .45 and got[1] > 60 and got[2] < .02, got
+    assert p.errors == []
+    ctx.close()
+
+
+def test_after_a_rattle_the_eye_stands_clear_of_the_basket(site, browser):
+    """A disc that rattles off the chains stays within 0.38 m of the pole (flight.js): the eye is kept
+    0.95 m from the pole, below the basket's top, on every hole and side (v7's stood 0.1 m over the
+    top ring, which the 0.3 m near cut would open); the next putt still throws from the lie."""
+    ctx, p = ready(site, browser)
+    p.click('#play')
+    got = p.evaluate("""() => { const bad = []; let n = 0;
+      for (let hole = 0; hole < HOLES.length; hole++) { round.hole = hole; const [bx, bz] = HOLES[hole].basket;
+        for (const gap of [0, .2, .37]) for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4;
+          current().lie = [bx + Math.sin(a) * gap, bz + Math.cos(a) * gap]; view.yaw = a; drawScene(0); n++;
+          const e = scene3d.camera.position, d = Math.hypot(e.x - bx, e.z - bz);
+          if (d < .95 - 1e-6) bad.push([hole, gap, k, d]); } }
+      return [n, bad.slice(0, 10)]; }""")
+    assert got == [216, []], got
+    # The swipe throw starts where it did in v7, with the camera standing over the lie, not where the
+    # camera was pushed to.
+    moved = p.evaluate("""() => { const v = scene3d, [bx, bz] = HOLES[round.hole].basket; let most = 0, pushed = 0;
+      drag = { type: 'swipe', x: 0, y: 0, cx: 0, cy: -40, vx: 0, vy: -1 };
+      for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4;
+        current().lie = [bx + Math.sin(a) * .2, bz + Math.cos(a) * .2]; view.yaw = a + Math.PI; drawScene(0);
+        const at = makeSwipeLaunch().origin, lie = current().lie, gy = ground(HOLES[round.hole], ...lie);
+        pushed = Math.max(pushed, Math.hypot(v.camera.position.x - lie[0], v.camera.position.z - lie[1]));
+        v.camera.position.set(lie[0], gy + 1.5, lie[1]); v.camera.updateMatrixWorld();
+        const own = makeSwipeLaunch().origin; most = Math.max(most, Math.hypot(at[0] - own[0], at[1] - own[1], at[2] - own[2])); }
+      drag = null; return [pushed, most]; }""")
+    assert moved[0] > .5 and moved[1] < 1e-6, moved
+    assert p.errors == []
+    ctx.close()
+
+
 # Every hole's flat things on the grass: which ranks each got, and any material with an offset of its
 # own (the library marks each of its layers).
 LAYERS = """() => { const out = { own: [], kinds: {} }, v = scene3d;

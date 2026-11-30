@@ -46,11 +46,15 @@ function layer(m,rank){
 // v8 (#660): the eye is kept clear of the course's tree trunks, 0.5 m + r from a trunk's middle and
 // so 0.5 m from its bark (0.47 m wedged between two spruces 1.6 m apart): the near cut (0.3 m)
 // never opens a trunk, even at the screen's edge. Only below the trunk's top; v7 could stand the
-// eye 0.12 m from the bark.
+// eye 0.12 m from the bark. The basket counts as one too (its rings 0.45 m round the pole, its top
+// with the flag 2.05 m up): after a rattle the lie stays within 0.38 m of the pole, and the eye
+// stood 0.1 m over the top ring.
 function clearTrunks(h,eye){
+  const [bx,bz]=h.basket,posts=[[bx,bz,.45,ground(h,bx,bz)+2.05]];
+  for(const [x,z,r,height,kind] of h.trees)posts.push([x,z,r,ground(h,x,z)+height*(kind==='birch'?.84:.5)]);
   // A few passes: two trees close together (Kuusikon reuna) can push the eye from one to the other.
-  for(let pass=0;pass<4;pass++)for(const [x,z,r,height,kind] of h.trees){
-    if(eye.y>ground(h,x,z)+height*(kind==='birch'?.84:.5)+.3)continue;
+  for(let pass=0;pass<4;pass++)for(const [x,z,r,top] of posts){
+    if(eye.y>top+.3)continue;
     const dx=eye.x-x,dz=eye.z-z,d=Math.hypot(dx,dz),min=r+.5;
     if(d>=min)continue;
     if(d<1e-6){eye.z=z-min;continue;}
@@ -260,6 +264,9 @@ function drawScene(dt){
   v.position.lerp(eye,blend);v.target.lerp(look,blend);
   v.moving=v.position.distanceTo(eye)>.015||v.target.distanceTo(look)>.015;
   if(!v.moving){v.position.copy(eye);v.target.copy(look);}
+  // v8 (#660 review, Eero's choice): the camera drawn is kept clear of the trunks too, on every frame
+  // of its glide, so after a landing just past a tree it slides round the trunk instead of through it.
+  if(!mapOpen)clearTrunks(h,v.position);
   camera.position.copy(v.position);camera.lookAt(v.target);camera.updateMatrixWorld();v.sky.position.copy(v.position);
   // v7 (#619): at its step 3 the library draws no sky, so the game's own dome comes back.
   v.sky.visible=!v.gfx||v.gfx.tier()>=3;
