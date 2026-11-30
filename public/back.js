@@ -9,6 +9,42 @@
   var corner = (script.getAttribute('data-corner') || 'top-left').split('-');
   var vertical = corner[0] === 'bottom' ? 'bottom' : 'top';
   var horizontal = corner[1] === 'right' ? 'right' : 'left';
+  // Old browsers without dvh/svh/lvh (#686): Chrome before 108 drops `height:100dvh` as unknown,
+  // so about twenty games' canvases fell back to a 2:1 box in the top quarter of a Redmi Note 5
+  // (Chrome 101). There, each such length in the page's own <style> elements becomes a share of
+  // --ai-pelit-vh, one hundredth of innerHeight: the height the page can see now. Plain vh would
+  // not do, as on those browsers it counts the URL bar's space too and the game's bottom buttons
+  // would sit under the bar. The game's own resize handler was added first and runs before this
+  // one, so it still saw the old height: when the variable changes, the game is told once more
+  // (and once after the styles are rewritten). A browser that knows dvh is left alone.
+  try {
+    if (window.CSS && CSS.supports && !CSS.supports('height', '100dvh')) {
+      var seenVh = '';
+      var setVh = function () {
+        var v = (window.innerHeight / 100) + 'px';
+        if (v === seenVh) return false;
+        seenVh = v;
+        document.documentElement.style.setProperty('--ai-pelit-vh', v);
+        return true;
+      };
+      // Only a number that stands alone: not part of a name such as `.box2dvh`.
+      var vhUnit = /(^|[^\w.-])(\d*\.?\d+)(?:dvh|svh|lvh)\b/gi;
+      var unitFixed = false;
+      var styles = document.querySelectorAll('style');
+      for (var si = 0; si < styles.length; si++) {
+        var css = styles[si].textContent;
+        var vhCss = css.replace(vhUnit, '$1calc($2 * var(--ai-pelit-vh, 1vh))');
+        if (vhCss !== css) { styles[si].textContent = vhCss; unitFixed = true; }
+      }
+      if (unitFixed) {
+        setVh();
+        window.addEventListener('resize', function () {
+          if (setVh()) window.dispatchEvent(new Event('resize'));
+        });
+        window.dispatchEvent(new Event('resize'));
+      }
+    }
+  } catch (e) {}
   // Both /games/<slug>/v<N>/ and /games/<slug>/v<N>/index.html.
   var match = location.pathname.match(/\/games\/([^/]+)\/v\d+\//);
   var slug = match ? match[1] : '';

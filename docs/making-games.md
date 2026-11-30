@@ -183,6 +183,12 @@ here in the same pull request (AGENTS.md says so), naming the version that taugh
   keeping the height from before full screen. Fill the screen with a fixed box (`position:fixed;
   top:0; bottom:0`) and compare its `getBoundingClientRect()` with the size you drew for every
   frame (`fitCheck()` in Yöajo v2's `ui.js`); listen to `fullscreenchange` too.
+- **Old phones do not know `dvh`** (#686, Moukarinheitto v16 on a Redmi Note 5 with Chrome 101):
+  Chrome before 108 drops `height:100dvh` as unknown, and the canvas shrank to a 2:1 box in the top
+  quarter of the screen. `back.js` now rewrites `dvh`, `svh` and `lvh` lengths in the page's own
+  `<style>` elements on such a browser to shares of `innerHeight` (plain `vh` there counts the URL
+  bar too) and fires a `resize`; a unit set from a script or a `.css` file is not covered, so a new
+  game still fills the screen with a fixed box.
 - **A prototype the phone never updates.** Yöajo v4's prototype (#181): `sw.js` served the played
   version folder from its cache, so Eero saw no edit and could not clear it on the phone. Serve a
   prototype with `scripts/serve_prototype.py` ([agents/local.md](agents/local.md)).
