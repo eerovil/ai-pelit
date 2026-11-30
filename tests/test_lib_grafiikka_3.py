@@ -1,5 +1,8 @@
-"""The 3D games' nicer graphics, version 2 (#617): public/lib/grafiikka-2/grafiikka.js, on a test-only
-game (tests/fixtures/grafiikka-2-demo.html). The same look Eero kept in grafiikka-1 (#583), at a price
+"""The 3D games' nicer graphics, version 3 (#655): public/lib/grafiikka-3/grafiikka.js, on a test-only
+game (tests/fixtures/grafiikka-3-demo.html). Version 3 is version 2 (#617) plus sharper depth: Eero saw
+"paljon z-fighting flickeriä" in the 3D games. The tests carried over from version 2 run with reversed
+depth on (the demo asks for it); the depth tests are at the end.
+Version 2: The same look Eero kept in grafiikka-1 (#583), at a price
 a mid-range phone can pay: Eero asked to take grafiikka-1 out of every game and redo it "niin ettei
 performance kärsi". On a slow phone the library steps itself down to nothing added at all."""
 
@@ -14,7 +17,7 @@ from conftest import make_game
 # Draws with three.js, so it runs alone (#116), as the 3D games' tests do.
 pytestmark = pytest.mark.alone
 
-DEMO = (Path(__file__).parent / "fixtures" / "grafiikka-2-demo.html").read_text()
+DEMO = (Path(__file__).parent / "fixtures" / "grafiikka-3-demo.html").read_text()
 
 
 def open_demo(site, context, query=""):
@@ -298,16 +301,16 @@ def test_the_sun_option_glows_without_a_directional_light(site, context):
 def test_each_step_compiles_its_own_shader_and_step_3_adds_nothing(site, context):
     page = open_demo(site, context)
     frames(page)
-    assert shader_has(page, "grafiikka-2:0", "gfxRim") and all(shader_has(page, "grafiikka-2:0", "gfxRim"))
-    assert all(shader_has(page, "grafiikka-2:0", "gfxNoise"))
+    assert shader_has(page, "grafiikka-3:0", "gfxRim") and all(shader_has(page, "grafiikka-3:0", "gfxRim"))
+    assert all(shader_has(page, "grafiikka-3:0", "gfxNoise"))
     page.evaluate("gfx.tier(2)")
     frames(page)
-    assert shader_has(page, "grafiikka-2:2", "gfxRim") and all(shader_has(page, "grafiikka-2:2", "gfxRim"))
-    assert not any(shader_has(page, "grafiikka-2:2", "gfxNoise"))
+    assert shader_has(page, "grafiikka-3:2", "gfxRim") and all(shader_has(page, "grafiikka-3:2", "gfxRim"))
+    assert not any(shader_has(page, "grafiikka-3:2", "gfxNoise"))
     assert page.evaluate("[gfx.sky.material.defines.GFX_NO_CLOUDS !== undefined, sun.shadow.radius]") == [True, 1]
     page.evaluate("gfx.tier(3)")
     frames(page)
-    assert shader_has(page, "grafiikka-2:3", "gfxRim") and not any(shader_has(page, "grafiikka-2:3", "gfxRim"))
+    assert shader_has(page, "grafiikka-3:3", "gfxRim") and not any(shader_has(page, "grafiikka-3:3", "gfxRim"))
     assert page.errors == []
 
 
@@ -323,3 +326,96 @@ def test_a_game_that_turns_the_glow_off_itself_keeps_it_off(site, context):
     frames(page)
     assert page.evaluate("gfx.bloom()") is False
     assert page.errors == []
+
+
+# ---- depth (#655) ----
+
+def colours_round_the_middle(page):
+    """(red, green) pixel counts in a box round the screen's middle, where the planes are 200 m away.
+    On this host's 24-bit depth a 1 cm gap there still held; 2 mm fought (measured)."""
+    frames(page)
+    img = shot(page)
+    cx, cy = img.width // 2, img.height // 2
+    red = green = 0
+    for x in range(cx - 120, cx + 120, 3):
+        for y in range(cy - 60, cy + 60, 3):
+            r, g, _ = img.getpixel((x, y))
+            if r > 150 and g < 100:
+                red += 1
+            elif g > 150 and r < 100:
+                green += 1
+    return red, green
+
+
+def test_host_chromium_has_reversed_depth_and_draws_it_into_a_float_depth_buffer(site, context):
+    page = open_demo(site, context)
+    info = page.evaluate("gfx.depthInfo()")
+    assert info == {"reversed": True, "float": True, "near": 0.1, "far": 300}
+    page.evaluate("gfx.bloom(false)")
+    frames(page)
+    assert page.evaluate("gfx.depthInfo().float") is True
+    for step in (1, 2, 3):
+        page.evaluate(f"gfx.tier({step})")
+        frames(page)
+        assert page.evaluate("gfx.depthInfo().float") is True, step
+    assert page.errors == []
+
+
+def test_without_reversed_depth_the_library_draws_as_grafiikka_2_did(site, context):
+    page = open_demo(site, context, "?rev=0&bloom=0")
+    frames(page)
+    assert page.evaluate("gfx.depthInfo()") == {"reversed": False, "float": False, "near": 0.1, "far": 300}
+    assert page.errors == []
+
+
+def test_two_planes_2_mm_apart_200_m_away_the_upper_one_wins_every_pixel(site, context):
+    page = open_demo(site, context, "?zf=0.002&bloom=0")
+    red, green = colours_round_the_middle(page)
+    assert green > 500 and red == 0, (red, green)
+
+
+def test_the_same_planes_flicker_on_normal_depth_the_bug_this_fixes(site, context):
+    """The same picture on a 24-bit depth buffer with the near distance at 0.1 m, as most games had."""
+    page = open_demo(site, context, "?zf=0.002&bloom=0&rev=0")
+    red, green = colours_round_the_middle(page)
+    assert red > (red + green) * 0.05, (red, green)
+
+
+@pytest.mark.parametrize("rev", ["1", "0"])
+def test_a_layer_2_mm_above_its_ground_shows_in_both_depth_modes(site, context, rev):
+    """gfx.layer gives the normal-depth (negative) offset; three.js flips it itself on reversed depth."""
+    page = open_demo(site, context, f"?zf=0.002&layer=1&bloom=0&near=0.3&rev={rev}")
+    red, green = colours_round_the_middle(page)
+    assert green > 500 and red == 0, (red, green)
+    assert page.evaluate("[green.renderOrder, green.material.polygonOffset, green.material.polygonOffsetFactor, green.material.userData.gfxLayer]") == [1, True, -1, 1]
+
+
+def test_a_layer_of_another_rank_gets_its_own_material(site, context):
+    page = open_demo(site, context)
+    assert page.evaluate("""() => {
+      const m = new THREE.MeshLambertMaterial(), a = new THREE.Mesh(new THREE.PlaneGeometry(), m), b = new THREE.Mesh(new THREE.PlaneGeometry(), m);
+      gfx.layer(a); gfx.layer(b, 2);
+      return [a.material === m, b.material !== m, a.renderOrder, b.renderOrder, b.material.polygonOffsetUnits];
+    }""") == [True, True, 1, 2, -8]
+
+
+@pytest.mark.parametrize("rev", ["1", "0"])
+def test_the_sky_stays_behind_the_ground_in_both_depth_modes(site, context, rev):
+    page = open_demo(site, context, f"?rev={rev}&bloom=0")
+    page.evaluate("gfx.set({ clouds: 0 }); camera.position.set(0, 2, 7); camera.lookAt(0, 0, -3)")
+    frames(page)
+    img = shot(page)
+    # Bottom of the screen looks at the green ground, not the sky's blue.
+    r, g, b = img.getpixel((img.width // 2, img.height - 40))
+    assert g > b and g > r, (r, g, b)
+    assert page.evaluate("!!scene.getObjectByName('grafiikka-sky')")
+
+
+def test_a_camera_nearer_than_15_cm_is_warned_about_once(site, context):
+    page = open_demo(site, context, "?near=0.05")
+    page.warns = []
+    page.on("console", lambda m: m.type == "warning" and page.warns.append(m.text))
+    page.reload()
+    page.wait_for_function("window.drawn === true")
+    frames(page, 5)
+    assert sum("camera.near 0.05" in w for w in page.warns) == 1, page.warns

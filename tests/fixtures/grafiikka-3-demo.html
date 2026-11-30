@@ -11,24 +11,27 @@
 </head>
 <body>
 <canvas id="c"></canvas>
-<!-- A test-only game (#617): the smallest whole use of lib/grafiikka-2. A sky-blue fog, a lit
+<!-- A test-only game (#617, #655): the smallest whole use of lib/grafiikka-3. A sky-blue fog, a lit
      ground, a box, a white ball bright enough to glow, and a sun with a shadow. ?ground=0 and
      ?bloom=0 switch those off; the quality steps run only with ?auto=1, so a slow test browser
-     does not step the look tests down. -->
-<script src="../../../lib/grafiikka-2/grafiikka.js"></script>
+     does not step the look tests down. ?rev=0 makes the renderer without reversed depth.
+     ?zf=<gap in m> adds the depth test (#655): a red plane and a green one that much above it, far
+     ahead under a camera 20 m up with ?near (default 0.1); ?layer=1 marks the green one with
+     gfx.layer. -->
+<script src="../../../lib/grafiikka-3/grafiikka.js"></script>
 <script type="module">
 import * as THREE from '../../../lib/three-r187/three.module.js';
 const q = new URLSearchParams(location.search);
 const c = document.getElementById('c');
 let renderer;
-try { renderer = new THREE.WebGLRenderer({ canvas: c, antialias: true }); } catch (e) { window.noWebgl = true; }
+try { renderer = new THREE.WebGLRenderer({ canvas: c, antialias: true, reversedDepthBuffer: q.get('rev') !== '0' }); } catch (e) { window.noWebgl = true; }
 if (renderer) {
   renderer.setPixelRatio(1);
   renderer.shadowMap.enabled = true;
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#bcd4e8');
   scene.fog = new THREE.Fog('#bcd4e8', 20, 120);
-  const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 300);
+  const camera = new THREE.PerspectiveCamera(60, 1, +(q.get('near') || 0.1), 300);
   camera.position.set(0, 2.2, 7);
   camera.lookAt(0, 1.2, 0);
   scene.add(new THREE.HemisphereLight(0xffffff, 0x667755, 1.4));
@@ -44,7 +47,19 @@ if (renderer) {
   ball.position.set(0.8, 1.6, 0);
   scene.add(ground, box, ball);
   window.gfx = AiPelitGrafiikka.setup(THREE, renderer, scene, { ground: q.get('ground') === '0' ? 0 : 1, bloom: q.get('bloom') !== '0', auto: q.get('auto') === '1' });
-  Object.assign(window, { THREE, renderer, scene, camera, sun, ball });
+  let red = null, green = null;
+  if (q.get('zf')) {
+    scene.remove(ground, box, ball);
+    // Cut into different triangles, and the upper one drawn first, as a game's ground and road are:
+    // two planes of the same triangles drawn in order would never fight.
+    const flat = (col, y, seg) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(400, 400, seg, seg), new THREE.MeshBasicMaterial({ color: col, fog: false, toneMapped: false })); m.rotation.x = -Math.PI / 2; m.position.set(0, y, -200); return m; };
+    red = flat('#ff0000', 0, 7); green = flat('#00ff00', +q.get('zf'), 1);
+    green.renderOrder = -1;
+    scene.add(red, green);
+    if (q.get('layer') === '1') gfx.layer(green);
+    camera.position.set(0, 20, 0); camera.lookAt(0, 0, -200);
+  }
+  Object.assign(window, { THREE, renderer, scene, camera, sun, ball, red, green });
   let n = 0;
   renderer.setAnimationLoop(() => {
     const w = c.clientWidth, h = c.clientHeight;

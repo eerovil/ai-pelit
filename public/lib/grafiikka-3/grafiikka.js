@@ -1,4 +1,12 @@
-// Nicer graphics for the 3D games, version 2 (#617): the look Eero picked for lib/grafiikka-1 (#583),
+// Nicer graphics for the 3D games, version 3 (#655): grafiikka-2 (#617) plus sharper depth, so two
+// surfaces close together (a road or a track on the ground) no longer flicker through each other.
+//   depth          - a game that makes its renderer with { reversedDepthBuffer: true } gets reversed
+//                    depth where the phone has EXT_clip_control; the scene is then drawn into a picture
+//                    with a 32-bit float depth buffer (the screen's own is 24-bit integers, which reversed
+//                    depth hardly helps) and copied to the screen. A phone without it draws as before.
+//   gfx.layer(m)   - a mesh lying on another surface is drawn after it and pulled toward the camera.
+// The rest is grafiikka-2 unchanged:
+// grafiikka-2 is the look Eero picked for lib/grafiikka-1 (#583),
 // at a price a mid-range phone can pay. On a Redmi Note 5 grafiikka-1 took most 3D games to 12-24
 // frames a second; every part cost (the glow most, then the sky and the noise added to every material).
 //   tone mapping   - a filmic curve (three.js "Neutral"), so bright parts do not burn out
@@ -31,8 +39,11 @@
 // It never steps back up in a session, so the picture does not flicker, and nothing is saved: each
 // launch starts at step 0 and finds its step again within about 2 s.
 //
-//   <script src="../../../lib/grafiikka-2/grafiikka.js"></script>
+//   <script src="../../../lib/grafiikka-3/grafiikka.js"></script>
+//   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, reversedDepthBuffer: true });
 //   const gfx = AiPelitGrafiikka.setup(THREE, renderer, scene, { zenith: '#5e9ad8' });
+//   gfx.layer(roadMesh);           // anything lying on the ground: a road, a track, a line, a blob shadow
+//   gfx.layer(markingMesh, 2);     // a layer on that layer
 //
 // Options (all optional): sky (true), zenith (a colour overhead; by default a deeper blue, or at
 // night the horizon's own hue darker), clouds (0..1, 1), bloom (true), ground (1, its size in world units per metre),
@@ -41,8 +52,11 @@
 // without one it stays off. gfx.bloom(on) switches the glow, gfx.bloom() tells whether it is on,
 // gfx.tier() tells the step and gfx.tier(n) sets it, gfx.set({ zenith, clouds, sun }) changes the
 // sky, gfx.cloudDome(radius) gives a cloud layer for a game that draws its own sky. gfx.now is the
-// clock the steps use (a test may replace it). A published folder never changes: a fix is
-// lib/grafiikka-3/.
+// clock the steps use (a test may replace it). gfx.layer(mesh, rank) marks a layer (above), and
+// gfx.depthInfo() tells { reversed, float, near, far } of the last frame drawn. A camera nearer
+// than 0.15 m gets one console warning: on a phone without reversed depth the near distance alone
+// sets how close two surfaces may be far away. A published folder never changes: a fix is
+// lib/grafiikka-4/.
 (function () {
   'use strict';
   if (window.AiPelitGrafiikka) return;
@@ -159,7 +173,7 @@
         #include <opaque_fragment>`);
     }
     // A material with its own onBeforeCompile keeps it and its own cache key.
-    function cacheKey() { return this.onBeforeCompile === upgrade ? 'grafiikka-2:' + tier : this.onBeforeCompile.toString(); }
+    function cacheKey() { return this.onBeforeCompile === upgrade ? 'grafiikka-3:' + tier : this.onBeforeCompile.toString(); }
     for (const M of [THREE.MeshLambertMaterial, THREE.MeshPhongMaterial, THREE.MeshStandardMaterial, THREE.MeshToonMaterial]) {
       M.prototype.onBeforeCompile = upgrade;
       M.prototype.customProgramCacheKey = cacheKey;
@@ -167,8 +181,14 @@
 
     // ---- sky and clouds ----
     // The sky sits at the far end of the depth range: drawn after the solid shapes, it fills only the
-    // pixels nothing else covers.
-    const skyVert = `varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_Position.z = gl_Position.w * 0.99999; }`;
+    // pixels nothing else covers. With reversed depth the far end is 0, not 1 (#655).
+    const skyVert = `varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); 
+      #ifdef USE_REVERSED_DEPTH_BUFFER
+        gl_Position.z = gl_Position.w * 0.00001;
+      #else
+        gl_Position.z = gl_Position.w * 0.99999;
+      #endif
+    }`;
     const domeVert = `varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
     const cloudGlsl = `
       uniform float uClouds; uniform float uTime; uniform vec3 uCloudCol; uniform sampler2D uNoise;
@@ -302,7 +322,7 @@
       if (n === tier) return tier;
       tier = n;
       bloomOn = tier === 0 && bloomWanted && float;
-      if (!bloomOn) freeTargets();
+      if (!bloomOn && !deepOk) freeTargets();
       const def = (m, name, on) => { if ((name in m.defines) !== on) { if (on) m.defines[name] = ''; else delete m.defines[name]; m.needsUpdate = true; } };
       def(skyMat, 'GFX_NO_CLOUDS', tier >= 2);
       // three.js builds the materials again itself when the tone mapping changes.
@@ -366,7 +386,19 @@
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`, { tex: { value: null }, glow: { value: null } }, true);
-    let rtMain = null, rtA = null, rtB = null, busy = false;
+    // A plain copy for the float-depth path when the glow is off: the same tone mapping as comp.
+    const copy = pass(`uniform sampler2D tex; varying vec2 vUv;
+      void main() {
+        gl_FragColor = vec4(texture2D(tex, vUv).rgb, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`, { tex: { value: null } }, true);
+    // Reversed depth is on when the game asked for it and the phone has EXT_clip_control (three.js
+    // decides). It pays off only with a float depth buffer, which only a render target has; without a
+    // float colour target the picture would band, so such a phone draws as before.
+    const reversed = !!renderer.capabilities.reversedDepthBuffer;
+    let deepOk = reversed && float, deepNow = false;
+    let rtMain = null, rtA = null, rtB = null, busy = false, deepTarget = false;
     // The game's own smooth edges, kept in the glow's picture; only a phone fast enough for step 0 draws it.
     const msaa = (renderer.getContext().getContextAttributes() || {}).antialias ? 4 : 0;
     const size = new THREE.Vector2();
@@ -374,24 +406,52 @@
     function freeTargets() { if (rtMain) { rtMain.dispose(); rtA.dispose(); rtB.dispose(); rtMain = rtA = rtB = null; } }
     function targets() {
       renderer.getDrawingBufferSize(size);
-      if (rtMain && rtMain.width === size.x && rtMain.height === size.y) return;
+      if (rtMain && rtMain.width === size.x && rtMain.height === size.y && deepTarget === deepOk) return;
       freeTargets();
-      rtMain = new THREE.WebGLRenderTarget(size.x, size.y, { type, samples: msaa });
+      deepTarget = deepOk;
+      // The depth texture only names the depth buffer's format: with resolveDepthBuffer off three.js
+      // makes a 32-bit float depth renderbuffer and never reads it back.
+      rtMain = new THREE.WebGLRenderTarget(size.x, size.y, deepOk
+        ? { type, samples: msaa, depthTexture: new THREE.DepthTexture(size.x, size.y, THREE.FloatType), resolveDepthBuffer: false }
+        : { type, samples: msaa });
       const w = Math.max(1, size.x >> 2), h = Math.max(1, size.y >> 2);
       rtA = new THREE.WebGLRenderTarget(w, h, { type, depthBuffer: false });
       rtB = new THREE.WebGLRenderTarget(w, h, { type, depthBuffer: false });
     }
+    const depth = { near: 0, far: 0 };
     function draw(material, target) { quad.material = material; renderer.setRenderTarget(target); orig.call(renderer, quadScene, quadCam); }
     // Only a game scene drawn to the screen, clearing it, glows; anything drawn after it on top
     // (a HUD scene with autoClear off) is drawn straight to the screen as before.
+    let checked = false;
+    // Whether the float depth target works on this phone: checked once, the first time it is bound.
+    function deepWorks() {
+      if (checked || !deepTarget) return true;
+      checked = true;
+      const gl = renderer.getContext();
+      if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE) return true;
+      deepOk = false;
+      return false;
+    }
+    let warned = false;
     renderer.render = function (sc, camera) {
       if (sc === scene && !busy && this.getRenderTarget() === null) judge();
-      if (!bloomOn || busy || !scenes.has(sc) || this.getRenderTarget() !== null || !this.autoClear || this.xr.isPresenting)
-        return orig.call(this, sc, camera);
+      const ours = !busy && scenes.has(sc) && this.getRenderTarget() === null && this.autoClear && !this.xr.isPresenting;
+      if (ours && camera) {
+        depth.near = camera.near; depth.far = camera.far;
+        if (!warned && camera.isPerspectiveCamera && camera.near < 0.15) {
+          warned = true;
+          console.warn('grafiikka-3: camera.near ' + camera.near + ' < 0.15: far surfaces may flicker on phones without reversed depth');
+        }
+      }
+      if (!ours || !(bloomOn || deepOk)) { if (ours) deepNow = false; return orig.call(this, sc, camera); }
       busy = true;
       try {
         targets();
-        this.setRenderTarget(rtMain); orig.call(this, sc, camera);
+        this.setRenderTarget(rtMain);
+        if (!deepWorks()) { this.setRenderTarget(null); freeTargets(); deepNow = false; busy = false; return this.render(sc, camera); }
+        deepNow = deepTarget;
+        orig.call(this, sc, camera);
+        if (!bloomOn) { copy.uniforms.tex.value = rtMain.texture; draw(copy, null); return; }
         bright.uniforms.tex.value = rtMain.texture; bright.uniforms.px.value.set(1.5 / size.x, 1.5 / size.y);
         draw(bright, rtA);
         for (let i = 1; i <= 2; i++) {
@@ -416,9 +476,30 @@
         if (on === undefined) return bloomOn;
         bloomWanted = !!on;
         bloomOn = bloomWanted && float && tier === 0;
-        if (!bloomOn) freeTargets();
+        if (!bloomOn && !deepOk) freeTargets();
         return bloomOn;
       },
+      // A mesh (or every mesh in a group) lying on another surface: drawn after it (renderOrder at
+      // least rank) and pulled toward the camera by a depth offset growing with rank. The offset is
+      // always given in normal-depth form, negative: three.js flips its sign itself when depth is
+      // reversed (three-r187 WebGLState.setPolygonOffset). The material is changed in place, so give
+      // a layer a material of its own; one already marked with another rank is copied first.
+      layer(obj, rank) {
+        rank = rank === undefined ? 1 : rank;
+        obj.traverse(o => {
+          if (!o.isMesh) return;
+          o.renderOrder = Math.max(o.renderOrder, rank);
+          const one = (m) => {
+            if (m.userData.gfxLayer !== undefined && m.userData.gfxLayer !== rank) m = m.clone();
+            m.userData.gfxLayer = rank;
+            m.polygonOffset = true; m.polygonOffsetFactor = -rank; m.polygonOffsetUnits = -4 * rank;
+            return m;
+          };
+          o.material = Array.isArray(o.material) ? o.material.map(one) : one(o.material);
+        });
+        return obj;
+      },
+      depthInfo() { return { reversed, float: deepNow, near: depth.near, far: depth.far }; },
       set(o) {
         if (o.zenith !== undefined) zenith = o.zenith == null ? null : new THREE.Color(o.zenith);
         if (o.clouds !== undefined) clouds = o.clouds;
@@ -428,5 +509,5 @@
     return api;
   }
 
-  window.AiPelitGrafiikka = { setup, version: 2 };
+  window.AiPelitGrafiikka = { setup, version: 3 };
 })();
