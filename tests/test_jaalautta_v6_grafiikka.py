@@ -226,7 +226,8 @@ def test_without_the_library_the_same_offsets_by_hand(site, context):
     page.evaluate("""() => { J3D.gfx = null; J3D.scene.traverse(o => { const m = o.material;
       if (m && !Array.isArray(m)) { delete m.userData.gfxLayer; m.polygonOffset = false; } }); }""")
     got = page.evaluate(FRAME)
-    want = {"crack": 1, "hole": 1, "ring": 1, "me": 1, "splash": 1, "glow": 2, "shade": 2}
+    # The player's marker is made (and layered) once, before the test can take the library away.
+    want = {"crack": 1, "hole": 1, "ring": 1, "splash": 1, "glow": 2, "shade": 2}
     for k, rank in want.items():
         assert got["kinds"][k] == [f":{rank}:{-rank}:{-4 * rank}"], (k, got["kinds"][k])
     assert page.errors == []
