@@ -245,9 +245,11 @@ def test_a_point_behind_the_camera_has_no_screen_point(site, context):
     got = page.evaluate("""() => { camSnap(); draw3d(); V3.renderer.render(V3.scene, V3.camera);
       const p = world.pins[0], ahead = toScreen(p.x, p.y, PH / 2);
       // Straight behind the camera, as far as the look point is ahead of it.
-      const back = toScreen(2 * cam.x - cam.lx, 2 * cam.y - cam.ly, 2 * cam.z - cam.lz);
+      const bx = 2 * cam.x - cam.lx, by = 2 * cam.y - cam.ly, bz = 2 * cam.z - cam.lz, back = toScreen(bx, by, bz);
+      // The raw projection v7 judged: below 0 with reversed depth, so its `z > 1` let the point through.
+      const raw = new THREE.Vector3(bx, bz, -by).project(V3.camera).z;
       const g = Object.assign({}, cam), sees = seesAll(g);
       const y = p.y; p.y = cam.y - 1; const seesBehind = seesAll(g); p.y = y;
-      return [ahead[2] > 0 && ahead[2] < 1, back[2] > 1, sees, seesBehind]; }""")
-    assert got == [True, True, True, False], got
+      return [ahead[2] > 0 && ahead[2] < 1, raw < 0, back[2] > 1, sees, seesBehind]; }""")
+    assert got == [True, True, True, True, False], got
     assert page.errors == []
