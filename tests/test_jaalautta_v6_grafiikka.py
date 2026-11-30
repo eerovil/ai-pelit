@@ -3,7 +3,7 @@ on what has its own light (not the sunlit ice), the ice's and sea's surface — 
 phone gives up."""
 import pytest
 
-from test_jaalautta_v5 import go, ice_brightness, open_game
+from test_jaalautta_v6 import go, ice_brightness, open_game
 
 
 def steady(page):
