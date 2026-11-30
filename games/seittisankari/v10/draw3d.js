@@ -8,14 +8,19 @@ window.L3D = { failed: false, ready: false, draw() {}, resize() {}, project() { 
   const glc = document.getElementById('g');
   (window.S3D_LIB || Promise.reject(new Error('no three'))).then(T => {
     let rd;
-    try { rd = new T.WebGLRenderer({ canvas: glc, antialias: true }); } catch (e) { L3D.failed = true; return; }
+    // v10 (#671): reversed depth where the phone has it; lib/grafiikka-3 then draws into a float
+    // depth buffer, so the streets, the land past the city and the shadows no longer flicker far away.
+    try { rd = new T.WebGLRenderer({ canvas: glc, antialias: true, reversedDepthBuffer: true }); } catch (e) { L3D.failed = true; return; }
     let pr = Math.min(devicePixelRatio || 1, 1.5);
     rd.setPixelRatio(pr);
     const SKY = new T.Color('#a9d6ff');
     const scene = new T.Scene();
     scene.background = SKY;
     scene.fog = new T.Fog(SKY, 140, 620);
-    const cam = new T.PerspectiveCamera(70, 1, 0.2, 800);
+    // v10 (#671): near 0.3 m, not 0.2: half again the depth precision far away on a phone without
+    // reversed depth. The camera rides 4.5–9 m behind the hero; only squeezed against a wall does it
+    // come nearer (place(): down to 0.1 m), and there it is inside the hero's head, cut off either way.
+    const cam = new T.PerspectiveCamera(70, 1, 0.3, 800);
     scene.add(new T.HemisphereLight('#eef6ff', '#6a6a72', 1.7));
     const sun = new T.DirectionalLight('#fff3dc', 1.6);
     sun.position.set(-120, 260, -80); scene.add(sun);
@@ -24,8 +29,21 @@ window.L3D = { failed: false, ready: false, draw() {}, resize() {}, project() { 
     // glow round the red roof lights. The game has no shadow maps, so its blob shadows got soft edges.
     // v9 (#628): lib/grafiikka-2, the same look; it measures its own frames and steps itself down
     // on a slow phone (glow first, then clouds and ground texture, then nothing added).
+    // v10 (#671): lib/grafiikka-3, the same and sharp depth.
     const gfx = window.AiPelitGrafiikka ? AiPelitGrafiikka.setup(T, rd, scene, { zenith: '#5e9ad8' }) : null;
     L3D.gfx = gfx;
+    // v10 (#671): what lies on another surface is a layer of lib/grafiikka-3, drawn after it and pulled
+    // toward the camera in either depth mode: the land past the city 0, the streets 1 (5 cm above
+    // it), the heroes' blob shadows 2. Without the library, the offset it would give, by hand (v9 had
+    // none). The parks and the sidewalks are slabs 12–16 cm thick, merged with the buildings: their
+    // tops stand clear of the street, and reversed depth keeps them so.
+    const LAYER = { street: 1, shadow: 2 };
+    const layer = (m, rank) => {
+      if (gfx) return gfx.layer(m, rank);
+      m.traverse(o => { if (!o.material) return; o.renderOrder = Math.max(o.renderOrder, rank); Object.assign(o.material, { polygonOffset: true, polygonOffsetFactor: -rank, polygonOffsetUnits: -4 * rank }); });
+      return m;
+    };
+    L3D.LAYER = LAYER;   // for the tests
 
     const box = new T.BoxGeometry(1, 1, 1), ball = new T.SphereGeometry(1, 16, 12), cyl = new T.CylinderGeometry(1, 1, 1, 14);
     const mats = new Map();
@@ -79,9 +97,11 @@ window.L3D = { failed: false, ready: false, draw() {}, resize() {}, project() { 
 
     const city = new T.Group(); scene.add(city);
     const ground = new T.Mesh(new T.PlaneGeometry(SPAN, SPAN), new T.MeshStandardMaterial({ map: streetTex, roughness: 1 }));
-    ground.rotation.x = -Math.PI / 2; city.add(ground);
+    ground.rotation.x = -Math.PI / 2; city.add(layer(ground, LAYER.street));
+    L3D.ground = ground;   // for the tests
     const far = new T.Mesh(new T.PlaneGeometry(6000, 6000), mat('#4f6a4a', { roughness: 1 }));   // land past the city
     far.rotation.x = -Math.PI / 2; far.position.y = -0.05; city.add(far);
+    L3D.far = far;         // for the tests
 
     // The buildings, merged into one mesh per chunk of 7 × 7 lots: 1700 buildings as separate
     // meshes would be thousands of draw calls a frame. Each chunk has five parts: four facade
@@ -169,7 +189,7 @@ window.L3D = { failed: false, ready: false, draw() {}, resize() {}, project() { 
     // (lib/asut3d-1, the same joints); without the library it stays the masked hero in its top colour.
     function heroBits(g) {
       const shadow = new T.Mesh(new T.CircleGeometry(0.5, 20), new T.MeshBasicMaterial({ color: '#000', alphaMap: softBlob, transparent: true, opacity: 0.3, depthWrite: false }));
-      shadow.rotation.x = -Math.PI / 2; scene.add(shadow);
+      shadow.rotation.x = -Math.PI / 2; scene.add(layer(shadow, LAYER.shadow));
       const web = new T.Line(new T.BufferGeometry().setFromPoints([new T.Vector3(), new T.Vector3()]), new T.LineBasicMaterial({ color: '#ffffff' }));
       web.frustumCulled = false; scene.add(web);
       scene.add(g);
@@ -492,9 +512,12 @@ window.L3D = { failed: false, ready: false, draw() {}, resize() {}, project() { 
     L3D.crookBeams = () => [...crookM.entries()].map(([id, m]) => [id, m.beam ? m.beam.visible : null, m.beam ? m.beam.material.opacity : 0, m.beam ? m.beam.getWorldPosition(new T.Vector3()).x : null, m.beam ? m.beam.getWorldPosition(new T.Vector3()).z : null]);
     L3D.heroShadows = () => [...heroes.values()].map(m => m.shadow);   // for the tests (v7)
     const pv = new T.Vector3();
+    // v10 (#671): in front of the camera is judged in the camera's own space: with reversed depth a
+    // point behind it projects to a depth below 0, which v9's test let through, mirrored.
     L3D.project = (x, y, z) => {
+      pv.set(x, y, z).applyMatrix4(cam.matrixWorldInverse);
+      if (pv.z > -cam.near || pv.z < -cam.far) return null;
       pv.set(x, y, z).project(cam);
-      if (pv.z > 1 || pv.z < -1) return null;
       return [(pv.x + 1) / 2 * glc.clientWidth, (1 - pv.y) / 2 * glc.clientHeight];
     };
     L3D.draw = (s, dt) => {
