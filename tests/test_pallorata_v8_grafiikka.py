@@ -178,31 +178,30 @@ def test_reversed_depth_into_a_float_depth_buffer_and_a_near_distance_of_30_cm(g
 
 # Over a long run of track: each row top's material rank, draw order and offset by what it is, and
 # any material in the scene with an offset of its own (the library marks each of its layers).
-LAYERS = """(() => { start(); round.phase = 'menu'; row(700); const kinds = {}, own = [];
-  for (let i = 0; i < 600; i++) { const r = row(i); if (r.kind === 'boost') kinds.boost = 1; if (r.kind === 'ramp') kinds.ramp = 1; }
-  const seen = {};
+LAYERS = """(() => { start(); round.phase = 'menu'; row(700); const own = [], seen = {};
   for (let z = 0; z < 1200; z += 40) {
     placeRows(z / 2 - 6, z / 2 + 45);
     scene.traverse(o => { if (!o.isMesh || !o.visible) return; const m = o.material;
       if (m.polygonOffset && m.userData.gfxLayer === undefined) own.push(o.type);
       if (o.geometry.type !== 'BoxGeometry' || o.scale.y !== 0.3) return;
-      const k = m === rampMat ? 'ramp' : m === boostMat ? 'boost' : m.color.getHex() === 0xf4efe6 ? 'light' : 'dark';
+      const k = m === rampMat ? 'ramp' : m === boostMat || m === boostMat2 ? 'boost' : m.color.getHex() === 0xf4efe6 ? 'light' : 'dark';
       (seen[k] = seen[k] || new Set()).add([m.userData.gfxLayer, o.renderOrder, m.polygonOffsetFactor, m.polygonOffsetUnits].join(':')); }); }
   for (const k in seen) seen[k] = [...seen[k]];
-  return { kinds, seen, own }; })()"""
+  return { seen, own }; })()"""
 
 
 def test_rows_overlapping_their_neighbours_are_layers_of_the_library_in_order(game):
     """Each row is 2 cm longer than its step, so neighbours overlap on one level: the dark rows lie
-    over the light ones and a turbo strip over both, as layers of lib/grafiikka-3; no material sets
-    an offset of its own."""
+    over the light ones, the ramp over the row it starts on, and the turbo strips (two in a row,
+    whose arrows do not line up) one over the other above all, as layers of lib/grafiikka-3; no
+    material sets an offset of its own."""
     page = game
     got = page.evaluate(LAYERS)
     assert got["own"] == [], got["own"]
     assert got["seen"]["light"] == [":0:0:0"], got
     assert got["seen"]["dark"] == ["1:1:-1:-4"], got
-    assert got["seen"]["boost"] == ["2:2:-2:-8"], got
-    assert got["seen"]["ramp"] == [":0:0:0"], got
+    assert sorted(got["seen"]["boost"]) == ["3:3:-3:-12", "4:4:-4:-16"], got
+    assert got["seen"]["ramp"] == ["2:2:-2:-8"], got
     assert page.errors == []
 
 
@@ -220,3 +219,17 @@ def test_without_the_library_the_same_offsets_by_hand(site, browser):
         assert page.errors == []
     finally:
         ctx.close()
+
+
+def test_two_turbo_rows_in_a_row_are_one_layer_over_the_other(game):
+    page = game
+    got = page.evaluate("""(() => { start(); round.phase = 'menu'; row(900); const out = new Set();
+      for (let i = 1; i < 900; i++) if (row(i).kind === 'boost' && row(i - 1).kind === 'boost') {
+        placeRows(i - 6, i + 45);
+        const ranks = []; scene.traverse(o => { if (o.isMesh && o.visible && (o.material === boostMat || o.material === boostMat2))
+          ranks.push([Math.round(-o.position.z / 2 - 0.5), o.renderOrder]); });
+        const a = ranks.find(r => r[0] === i - 1), b = ranks.find(r => r[0] === i);
+        out.add(a[1] !== b[1]); }
+      return [...out]; })()""")
+    assert got == [True], got
+    assert page.errors == []
