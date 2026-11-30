@@ -65,6 +65,13 @@
       "note": "Hienompi grafiikka ei enää hidasta peliä: kirjasto kevenee itsestään hitaalla puhelimella, ja meren, luolien ja jään piirtäminen on kevyempää ilman että ilme muuttuu.",
       "request": "Uusi versio: vaihda yhteinen 3D-grafiikka `lib/grafiikka-1` uuteen `lib/grafiikka-2`:een, joka ei hidasta peliä (#617). Grafiikka-1 hidasti keskitason puhelimia, ja grafiikka-2 kevenee itsestään, jos puhelin ei ehdi.\n\nRedmi Note 5:llä mitattuna (`scripts/phone_perf.py`, mediaani kuvaa sekunnissa): grafiikka-1:llä 6, grafiikka-2 vaihdettuna 12.\n\n- Vaihda versiossa `index.html`:n skriptipolku `../../../lib/grafiikka-2/grafiikka.js`. Ohjeet: `docs/agents/3d-games.md`, kohdat \"Nicer graphics (lib/grafiikka-2)\" ja \"Measuring on the phone\".\n- Jos peli kytkee hehkun pois tai laskee tarkkuutta itse hitaalla puhelimella, tarkista, ettei se riitele kirjaston omien portaiden kanssa.\n- Mittaa uusi versio puhelimella ennen ja jälkeen, ja laita luvut pull requestiin.\n\nHuom: Jään alla v8 pyörii Redmillä noin 12 kuvaa sekunnissa ilman kirjastoakin, eli hitaus on pelissä itsessään. Etsi mittaamalla, mikä sen piirtämisessä maksaa, ja kevennä sitä niin, että ilme säilyy.",
       "issue": "eerovil/ai-pelit#622"
+    },
+    {
+      "n": 10,
+      "date": "2026-11-30",
+      "note": "Toistensa päällä olevat pinnat, kuten avanto jäässä ja kyltit hylyn kyljessä, eivät enää välky toistensa läpi kaukana.",
+      "request": "Jään alla v10 (jaan-alla): z-fighting-korjaus (grafiikka-3). Pinnat, jotka on piirretty toistensa päälle (maa, tiet, viivat, varjot, merkinnät), eivät saa enää välkkyä toistensa läpi kaukana. Pelin muu toiminta pysyy ennallaan.",
+      "issue": "eerovil/ai-pelit#662"
     }
   ]
 }
