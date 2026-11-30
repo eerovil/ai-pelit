@@ -1,4 +1,4 @@
-"""Möhkäle v4 (#605; v1 moved here, with ⛏ moved up and in in v2, ⛏ digging what blocks the walk in v3, and the Autokaivu box in v4): a side-view voxel rock heading for Earth, dug apart one day at a time.
+"""Möhkäle v5 (#605; the box's word is "Autokaivuu" in v5; v1 moved here, with ⛏ moved up and in in v2, ⛏ digging what blocks the walk in v3, and the Autokaivu box in v4): a side-view voxel rock heading for Earth, dug apart one day at a time.
 The rock is made of small voxels, four to a unit each way (the owner's pick on the pull request).
 
 The owner's words, pinned: a 2D game where a voxel-like rock is destroyed (#605); seen from the
@@ -13,7 +13,7 @@ import pytest
 
 from conftest import ROOT, turn
 
-URL = "games/mohkale/v4/"
+URL = "games/mohkale/v5/"
 # A finger on an element: [selector, type, pointer id, x, y].
 TOUCH = """([sel, t, id, x, y]) => document.querySelector(sel).dispatchEvent(new PointerEvent(t,
   { pointerId: id, clientX: x, clientY: y, bubbles: true, pointerType: 'touch', isPrimary: id === 1 }))"""
@@ -558,8 +558,20 @@ def test_the_day_one_controls_tip_follows_the_autokaivu_box(site, context):
     page.wait_for_function(f"{text}.startsWith('Vasen peukalo')")
     b = page.locator("#auto").bounding_box()
     tap = lambda: page.touchscreen.tap(b["x"] + b["width"] / 2, b["y"] + b["height"] / 2)
+    # The owner, v5: the box's word is "Autokaivuu".
+    assert page.locator("#auto").inner_text().strip() == "Autokaivuu"
+    # The word and the tick fit inside the box with room, also with the phone's text a size up
+    # (a helper check: "Autokaivuu" ended flush with the box's edge).
+    fit = """() => { const box = document.getElementById('auto').getBoundingClientRect(), r = document.createRange();
+      r.selectNodeContents(document.getElementById('auto')); const t = r.getBoundingClientRect();
+      return [t.left - box.left, box.right - t.right]; }"""
+    for size in ("", "15px"):
+        page.evaluate(f"document.getElementById('auto').style.fontSize = '{size}'")
+        left, right = page.evaluate(fit)
+        assert left >= 3 and right >= 3, (size, left, right)
+    page.evaluate("document.getElementById('auto').style.fontSize = ''")
     tap()
-    assert page.evaluate(text).startswith("Autokaivu:"), page.evaluate(text)
+    assert page.evaluate(text).startswith("Autokaivuu:"), page.evaluate(text)
     tap()
     assert page.evaluate(text).startswith("Vasen peukalo"), page.evaluate(text)
     page.wait_for_function(f"{text} === ''", timeout=12000)

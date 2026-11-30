@@ -50,7 +50,8 @@ body.on-ship #hint { top: auto; bottom: calc(28px + env(safe-area-inset-bottom))
    stick's side (the left 62 %, ui.js), so a walk thumb never lands on it. */
 #auto {
   position: fixed; left: calc(62% + 6px); bottom: calc(14px + env(safe-area-inset-bottom));
-  width: 92px; display: flex; align-items: center; justify-content: center; gap: 5px; padding: 6px 0;
+  box-sizing: border-box; width: 110px; display: flex; align-items: center; justify-content: center; gap: 5px;
+  padding: 6px 6px; white-space: nowrap; /* v5: room for "Autokaivuu" and a larger phone font */
   font-size: 13px; color: #dbe6f0; background: rgba(4, 6, 13, .55); border-radius: 10px; touch-action: manipulation;
 }
 #auto input { width: 20px; height: 20px; margin: 0; accent-color: #d9632f; }
