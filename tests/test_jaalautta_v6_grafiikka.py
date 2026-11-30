@@ -13,6 +13,13 @@ def steady(page):
     page.evaluate("J3D.gfx.now = (() => { let t = 0; return () => (t += 16); })()")
 
 
+# The seals to the floe's other side, two frames before a reading of the ice at p.x - 2: a computer
+# seal walking over the spot darkened it by up to 44 levels, failing the test on v5 and v6 alike (#661).
+AWAY = """() => new Promise(done => { const p = world.parts[0];
+  world.seals.forEach((s, i) => { s.x = p.x + 2.5; s.y = p.y - 1.5 + i; s.vx = s.vy = 0; });
+  requestAnimationFrame(() => requestAnimationFrame(() => done())); })"""
+
+
 def ready(site, context, width=360, height=740):
     page = open_game(site, context, width, height)
     page.wait_for_function("J3D.ready || J3D.failed", timeout=15000)
@@ -53,6 +60,7 @@ def test_the_ice_stays_white_and_the_lantern_glows(site, context, size):
         J3D.scene.traverse(o => { if (o.isMesh && o.material.emissiveIntensity > 1) n++; }); done(n); })); })""")
     page.wait_for_timeout(300)
     mx, my = page.evaluate("() => { const p = world.parts[0]; return J3D.project(p.x - 2, 0.14, p.y); }")
+    page.evaluate(AWAY)
     assert ice_brightness(page, mx, my) > 170
     # The glow stays off the white ice, so a hole's dark water and a seal in it keep their
     # contrast: test_an_open_hole_and_a_seal_in_it_show_on_the_3d_ice pins that.
@@ -80,7 +88,7 @@ def test_a_slow_phone_turns_the_glow_off_before_the_pixel_ratio(site, context):
     assert page.errors == []
 
 
-def test_v5s_light_on_grafiikka_3_keeps_the_picture_bright_on_every_step_keeps_the_picture_bright_on_every_step(site, context):
+def test_v5s_light_on_grafiikka_3_keeps_the_picture_bright_on_every_step(site, context):
     """v5 (#621): lib/grafiikka-2 steps itself down on a slow phone, and each step sets the exposure back to
     its own. Steps 0-2 keep v4's dimmed lights and raised exposure (the lantern, rim light and grade as in v4);
     step 3 draws with three.js's own colours, where the exposure does nothing, so the lights get their own
@@ -94,6 +102,7 @@ def test_v5s_light_on_grafiikka_3_keeps_the_picture_bright_on_every_step_keeps_t
     dim = page.evaluate(sun)
     page.wait_for_timeout(300)
     mx, my = page.evaluate("() => { const p = world.parts[0]; return J3D.project(p.x - 2, 0.14, p.y); }")
+    page.evaluate(AWAY)
     before = ice_brightness(page, mx, my)
     # Every frame 60 ms apart: a phone at 17 frames a second; the library drops to nothing added.
     page.evaluate("(() => { let t = 0; J3D.gfx.now = () => (t += 60); })()")
@@ -102,6 +111,7 @@ def test_v5s_light_on_grafiikka_3_keeps_the_picture_bright_on_every_step_keeps_t
     assert page.evaluate("J3D.gfx.bloom()") is False
     assert page.evaluate("J3D.renderer.toneMappingExposure") == 1
     assert abs(page.evaluate(sun) * 0.6 - dim) < 1e-9
+    page.evaluate(AWAY)
     after = ice_brightness(page, mx, my)
     assert after > 170 and abs(after - before) < 40, (before, after)
     assert page.errors == []
