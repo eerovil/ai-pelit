@@ -3,7 +3,7 @@ soft shadows and the lawn's texture. v7 (#625): from lib/grafiikka-2, whose own 
 phone goes through first; only then does the game lower the pixel ratio and turn the shadows off."""
 import pytest
 
-from test_molkky_v7 import open_game
+from test_molkky_v8 import open_game
 
 
 def ready(site, context):
