@@ -478,7 +478,7 @@ const SPHERES = [], COLUMNS = [];
   }
   const pool = new THREE.Mesh(new THREE.PlaneGeometry(9, 9), new THREE.MeshBasicMaterial({ color: bright(0xffe9a8, 1.6) }));
   pool.rotation.x = Math.PI / 2; pool.position.y = -1.3;
-  st.add(layer(pool));   // v10: 10 cm under the ice
+  st.add(layer(pool));   // v10: 10 cm under the ice; hidden inside the rim box below, a layer all the same
   const rim = new THREE.Mesh(new THREE.BoxGeometry(11, 1, 11), mat(0x8a3b24, { metalness: 0.4 }));
   rim.position.y = -1.6; st.add(rim);
   const ladder = new THREE.Mesh(new THREE.BoxGeometry(0.6, 9, 0.2), mat(0x999999));
@@ -1912,7 +1912,7 @@ function gfxFor(mode) {
   else if (mode === 'dive') gfx.set({ zenith: null, clouds: 0 });
 }
 // v9 (#622): the lamps' slot lights (lightSlots): two in the sea, where no two lamps stand within
-// 110 m of each other, and CAVE_SLOTS in the caves (tests/test_jaan_alla_v9_valot.py counts the
+// 110 m of each other, and CAVE_SLOTS in the caves (tests/test_jaan_alla_v10_valot.py counts the
 // most a cave ever shows at once).
 const CAVE_SLOTS = 4;
 const seaLamps = lightSlots(world, 2), caveLamps = lightSlots(inside, CAVE_SLOTS);
