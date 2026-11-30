@@ -549,6 +549,23 @@ def test_autokaivu_under_dig_lets_the_left_thumb_alone_dig(site, context):
     assert page.errors == []
 
 
+def test_the_day_one_controls_tip_follows_the_autokaivu_box(site, context):
+    """A review: ticking or unticking Autokaivu while day one's controls tip shows switches the tip's
+    words at once, both ways, and the tip still ends on time."""
+    page = open_game(site, context)
+    new_game(page)
+    text = "document.getElementById('hint').textContent"
+    page.wait_for_function(f"{text}.startsWith('Vasen peukalo')")
+    b = page.locator("#auto").bounding_box()
+    tap = lambda: page.touchscreen.tap(b["x"] + b["width"] / 2, b["y"] + b["height"] / 2)
+    tap()
+    assert page.evaluate(text).startswith("Autokaivu:"), page.evaluate(text)
+    tap()
+    assert page.evaluate(text).startswith("Vasen peukalo"), page.evaluate(text)
+    page.wait_for_function(f"{text} === ''", timeout=12000)
+    assert page.errors == []
+
+
 def test_autokaivu_with_the_stick_aslant_down_never_stands_still(site, context):
     """The owner, v4: with the stick a little aslant down the miner sometimes had nothing to dig
     and did not move either, "se jää vaan siihen". Climbing no steps, each such stop is now dug,
@@ -612,7 +629,8 @@ def test_the_pick_digs_any_way_the_look_points(site, context):
     res = page.evaluate("""() => {
       const d = G.dive, out = {};
       // Straight ways stay straight; a slant between them is kept, in 15 degree steps. A still
-      // thumb keeps the last look, and the walking stick does not aim.
+      // thumb keeps the last look. (No dive is passed, so the left stick's v4 aims, at a wall,
+      // down or up, are left out here; the Autokaivu test plays those.)
       const aim = (ax, ay) => { ctl.ax = ax; ctl.ay = ay; const r = digDir(); return Math.round(r.a * 180 / Math.PI); };
       out.angles = [aim(0, 0), aim(1, 0), aim(0, -1), aim(0, 0), aim(0.7, 0.7), aim(-0.7, 0.7), aim(0.98, 0.1)];
       ctl.sx = -1; ctl.sy = 1; out.angles.push(aim(0, 0)); ctl.sx = ctl.sy = 0;
