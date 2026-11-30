@@ -155,8 +155,9 @@ function countMass() { let n = 0; for (let i = 0; i < grid.length; i++) if (grid
 // The whole run: everything a save needs. dive is the day in progress (null between days).
 let G = null;
 // What the thumbs do: the left stick (-1..1, up is negative sy) walks and flies; the thumb on the
-// dig button digs, and sliding it (ax, ay, the same scale) turns the way the miner looks.
-const ctl = { sx: 0, sy: 0, dig: false, ax: 0, ay: 0 };
+// dig button digs, and sliding it (ax, ay, the same scale) turns the way the miner looks. auto is
+// the Autokaivu box under ⛏ (the owner's ask, v4): with it on the left thumb alone digs, see dig().
+const ctl = { sx: 0, sy: 0, dig: false, ax: 0, ay: 0, auto: false };
 // Things that only draw (cleared and refilled by the game, never saved).
 let debris = [], sparks = [], shells = [], events = [];
 
@@ -378,6 +379,8 @@ function blockersAt(cx, cy) {
   }
   return out;
 }
+// How deep the body at (fx, fy) is in rock: blockersAt's depths summed, 0 when it is free.
+function depthAt(fx, fy, U) { const c = bodyAt(fx, fy, U); let s = 0; for (const v of blockersAt(c[0], c[1])) s += v[2]; return s; }
 function hits(fx, fy, U) { const c = bodyAt(fx, fy, U); return hitsAt(c[0], c[1]); }
 function turnFrame(d, dt) {
   const c = bodyAt(d.x, d.y, upVec(d)), dist = Math.hypot(c[0] - ROCK_CX, c[1] - ROCK_CY);
@@ -395,7 +398,9 @@ function turnFrame(d, dt) {
 // stays straight. Sliding the dig thumb turns it; a still thumb keeps it, also between presses and
 // days. Walking alone never changes it, but walking into a wall with ⛏ held turns it to the very
 // rock that blocks the walk (d.wallLook), whatever the thumb does (the owner's ask, v3; v2 turned a
-// still thumb straight sideways): the pick digs the way the miner wants to go. (ux, uy) is its unit vector.
+// still thumb straight sideways): the pick digs the way the miner wants to go. In v4 the left stick
+// also aims a still ⛏ thumb and Autokaivu: pulled down it turns the look down, pushed up (flying) up
+// (the owner: ⛏ pressed without sliding is the same as Autokaivu). (ux, uy) is its unit vector.
 const AIM_STEP = Math.PI / 12;
 // G.look is in the miner's frame (0 = the screen's right, 90 degrees = toward the centre), so a
 // look the player set stays the same while walking round the rock. digDir() gives it in the world
@@ -403,6 +408,10 @@ const AIM_STEP = Math.PI / 12;
 function digDir(d) {
   if (d && d.wall) G.look = d.wallLook;
   else if (Math.hypot(ctl.ax, ctl.ay) >= 0.4) G.look = Math.round(Math.atan2(ctl.ay, ctl.ax) / AIM_STEP) * AIM_STEP;
+  // The left stick aims as Autokaivu digs, also for ⛏ held with a still thumb (the owner, v4):
+  // pulled down, straight down; pushed up (flying), the ceiling straight above.
+  else if (d && d.down) G.look = Math.PI / 2;
+  else if (d && d.rise) G.look = -Math.PI / 2;
   const a = G.look, r = v => Math.abs(v) < 1e-9 ? 0 : v;
   const w = (d ? d.up : -Math.PI / 2) + Math.PI / 2 + a;
   return { a, ux: r(Math.cos(a)), uy: r(Math.sin(a)), w, wx: r(Math.cos(w)), wy: r(Math.sin(w)) };
@@ -485,14 +494,48 @@ function digChunk(d, dir, tool) {
   if (!flat.length) return tough ? { tough } : null;
   return boxed(flat, 1, 0);
 }
-function digTarget(d, dir, tool) { return tool.cut === 'chunk' ? digChunk(d, dir, tool) : digStrip(d, dir, tool); }
+function digTarget(d, dir, tool) { return (tool.cut === 'chunk' ? digChunk(d, dir, tool) : digStrip(d, dir, tool)) || digSnag(d, dir); }
+// Nothing left ahead, yet the body cannot move a voxel the dig way: a strip is cut by the voxels'
+// centres, so at a lean a shaft's side voxels still reach into the round body and stop it (the
+// owner was stuck flying up a shaft, v4). Then the pick cuts those voxels. null when the way is free.
+function digSnag(d, dir) {
+  // A fifth of a voxel at a time: a corner the body only grazes on the way still stops it.
+  // Against a wall the walk's own way is tried too (the aim may pass by a grazing corner).
+  // (Finer steps here cut a shaft's grazing side before its ceiling: flying up got slower.)
+  const U = upVec(d), out = [], seen = new Set(), ways = [[dir.wx, dir.wy]];
+  if (d.wall) ways.push([-U[1] * d.wall, U[0] * d.wall]);
+  let tough = 0;
+  for (const [vx, vy] of ways) for (const e of [1, 2, 3, 4, 5].map(k => k / 5 / RES)) {
+    if (out.length || tough) break;
+    const c = bodyAt(d.x + vx * e, d.y + vy * e, U);
+    for (const [x, y] of blockersAt(c[0], c[1])) {
+      const t = cell(x, y);
+      if (t === PAD || seen.has(y * NX + x)) continue;
+      seen.add(y * NX + x);
+      if (BLOCKS[t].tool > G.up.tool) { tough = Math.max(tough, BLOCKS[t].tool); continue; }
+      out.push(x, y);
+    }
+  }
+  if (out.length) return boxed(out, 1, 0);
+  return tough ? { tough } : null;
+}
 function costOf(cells, n) { let h = 0; for (let i = 0; i < n * 2; i += 2) h += BLOCKS[cell(cells[i], cells[i + 1])].hard; return h; }
 
 // Earns work while there is rock in reach, and spends it as the tool's profile says. d.dig keeps
 // the work (bank) while the thumb holds ⛏, also when it wobbles to a new target; p is how far the
 // next cut is, for drawing; beat counts up to the next strike.
+// With Autokaivu on (v4) the left thumb alone digs: walking into a wall digs the rock that blocks
+// the walk, as ⛏ held does, the stick pulled down digs straight down, and pushed up (flying) it digs
+// the ceiling straight above, when there is rock in reach. ⛏ still digs as before.
+function digging(d) { return ctl.dig || (ctl.auto && !!(d.wall || d.down || d.rise)); }
+// The left stick wobbles, and a cut strip opens a gap the walk steps into: the work earned so far
+// is kept for AUTO_GRACE seconds without the stick in a dig way, as a held ⛏ keeps it.
+const AUTO_GRACE = 0.3;
 function dig(d, dt) {
-  if (!ctl.dig || d.stun > 0) { d.dig = null; return; }
+  if (!digging(d) || d.stun > 0) {
+    if (d.dig && ctl.auto && !(d.stun > 0) && (d.dig.idle = (d.dig.idle || 0) + dt) < AUTO_GRACE) return;
+    d.dig = null; return;
+  }
   const dir = digDir(d), tool = toolOf();
   let st = digTarget(d, dir, tool);
   const g = d.dig || { bank: 0, beat: 0 };
@@ -555,7 +598,16 @@ function showCut(g, st, tool) {
 function moveMiner(d, dt) {
   turnFrame(d, dt);
   const stunned = d.stun > 0;
-  const sx = stunned ? 0 : ctl.sx, sy = stunned ? 0 : ctl.sy;
+  const sy = stunned ? 0 : ctl.sy;
+  const sx = stunned ? 0 : ctl.sx;
+  // d.down: the stick pulled mostly down (gravity's way), which Autokaivu and a still ⛏ dig.
+  const down = sy >= 0.5 && sy > Math.abs(sx);
+  // The stick aslant down while digging (⛏ held or Autokaivu on): the walk climbs no steps, not
+  // even a voxel's (a dug slope is voxel steps), so a step is a wall and the pick digs into it
+  // (the owner, v4: "ei kiipeä ylös rappusia"). Not digging, it climbs as before: it would stop.
+  // Only where a blocked walk counts as a wall (|sx| ≥ 0.4), so the pick digs what it does not climb:
+  // a stick nearly straight down climbs as before (a helper check found it stalling there).
+  const lift = sy >= 0.3 && Math.abs(sx) >= 0.4 && (ctl.dig || ctl.auto) ? 0 : RES;
   const U = upVec(d), R = [-U[1], U[0]];
   if (faceOf(G.look)) d.face = faceOf(G.look);
   const c = bodyAt(d.x, d.y, U), gx = ROCK_CX - c[0], gy = ROCK_CY - c[1], gd = Math.hypot(gx, gy);
@@ -573,17 +625,26 @@ function moveMiner(d, dt) {
   if (!hits(nx, ny, U)) { d.x = nx; d.y = ny; }
   else {
     let moved = false;
+    // A step the pick cannot cut (the lander's pad, rock too hard for the tool) is climbed even
+    // so: else the miner stood still with nothing to dig (v4).
+    let climb = lift;
+    if (!lift) { const c = bodyAt(nx, ny, U); if (blockersAt(c[0], c[1]).every(([x, y]) => cell(x, y) === PAD || BLOCKS[cell(x, y)].tool > G.up.tool)) climb = RES; }
     // A ledge: lift the step up along the frame, a voxel at a time, up to one unit.
-    if (d.ground && Math.abs(vr) > 0.3) for (let k = 1; k <= RES && !moved; k++) {
+    if (d.ground && Math.abs(vr) > 0.3) for (let k = 1; k <= climb && !moved; k++) {
       const lx = nx + U[0] * k / RES, ly = ny + U[1] * k / RES;
       if (!hits(lx, ly, U) && !hits(d.x + U[0] * k / RES, d.y + U[1] * k / RES, U)) { d.x = lx; d.y = ly; d.climb = (d.climb || 0) + k / RES; moved = true; }
     }
     if (!moved) {
-      // Slide: keep the part of the move that fits, along the frame's right or its up.
-      const ax = d.x + R[0] * vr * dt, ay = d.y + R[1] * vr * dt, bx = d.x + U[0] * vu * dt, by = d.y + U[1] * vu * dt;
-      if (Math.abs(vr) > 1e-6 && !hits(ax, ay, U)) { d.x = ax; d.y = ay; vu = 0; }
-      else if (Math.abs(vu) > 1e-6 && !hits(bx, by, U)) { d.x = bx; d.y = by; vr = 0; }
-      else { vr = 0; vu = 0; }
+      // Slide: keep each part of the move that fits, along the frame's right and then its up. (v3
+      // kept only one, the walk first: a stick pushed up and into a wall's corner then never flew,
+      // and the owner got stuck in a shaft, v4.)
+      // A body already a hair into rock (the frame turned it in) may take a part that takes it
+      // less deep: else every small step hit and the miner stood still with nothing to dig (v4).
+      const fits = (x, y) => { const here = depthAt(d.x, d.y, U); return here ? depthAt(x, y, U) < here : !hits(x, y, U); };
+      const ax = d.x + R[0] * vr * dt, ay = d.y + R[1] * vr * dt;
+      if (Math.abs(vr) > 1e-6 && fits(ax, ay)) { d.x = ax; d.y = ay; } else vr = 0;
+      const bx = d.x + U[0] * vu * dt, by = d.y + U[1] * vu * dt;
+      if (Math.abs(vu) > 1e-6 && fits(bx, by)) { d.x = bx; d.y = by; } else vu = 0;
       d.vx = R[0] * vr + U[0] * vu; d.vy = R[1] * vr + U[1] * vu;
     }
   }
@@ -594,7 +655,7 @@ function moveMiner(d, dt) {
   if (Math.abs(sx) >= 0.4) {
     const k = Math.sign(sx), wx = d.x + R[0] * k / RES, wy = d.y + R[1] * k / RES;
     let open = false, best = null, bw = 0, w0 = 0, bc = null;
-    for (let j = 0; j <= (d.ground ? RES : 1) && !open; j++) {
+    for (let j = 0; j <= (d.ground ? lift : Math.min(1, lift)) && !open; j++) {
       if (j > 0 && hits(d.x + U[0] * j / RES, d.y + U[1] * j / RES, U)) break; // no room to lift
       const c = bodyAt(wx + U[0] * j / RES, wy + U[1] * j / RES, U), b = blockersAt(c[0], c[1]);
       let w = 0;
@@ -604,6 +665,14 @@ function moveMiner(d, dt) {
       // walk could take, the lowest lift on a tie. Below, a lift's rock counts as a step's top
       // edge only when it is clearly under that lifted body's middle.
       if (!j) { best = b; bw = w0 = w; bc = c; } else if (w < bw) { best = b; bw = w; bc = c; }
+    }
+    // Climbing no steps, a voxel's corner can graze the round body part of the way and stop the
+    // walk though a whole voxel on is free: that corner is the wall (else the miner stood still
+    // with nothing to dig, the owner, v4). From the smallest step a frame takes, in units.
+    if (open && !lift) for (const e of [0.004, 0.01, 0.02, 0.05, 0.1, 0.15, 0.2, 0.25]) {
+      if (!open) break;
+      const c = bodyAt(d.x + R[0] * k * e, d.y + R[1] * k * e, U), b = blockersAt(c[0], c[1]);
+      if (b.length) { open = false; best = b; bc = c; bw = w0 = b.reduce((s, v) => s + v[2], 0); }
     }
     if (!open) {
       d.wall = k;
@@ -630,6 +699,10 @@ function moveMiner(d, dt) {
       d.wallLook = k > 0 ? s : Math.PI - s;
     }
   }
+  d.down = down;
+  // d.rise: the stick pushed mostly up and the jetpack on, which Autokaivu digs into the ceiling
+  // (from the jetpack's own start, else a gentle climb stopped at a ceiling undug: a helper check).
+  d.rise = d.jet && -sy > Math.abs(sx);
   // Standing: rock right under the feet, toward the centre.
   d.ground = hits(d.x - U[0] * 0.06, d.y - U[1] * 0.06, U);
   if (d.climb) d.climb = Math.max(0, Math.min(1, d.climb) - dt * 8);

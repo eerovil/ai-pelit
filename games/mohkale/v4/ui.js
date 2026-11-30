@@ -96,7 +96,9 @@ cv.addEventListener('pointerup', stickOff);
 cv.addEventListener('pointercancel', stickOff);
 
 // The dig button is also the look stick (the owner's ask): the thumb that holds it digs, and
-// sliding it turns the way the miner looks and digs. A still thumb keeps the look it had.
+// sliding it turns the way the miner looks and digs. A still thumb aims as Autokaivu does (v4):
+// at the wall the walk is stopped by, down with the left stick pulled down, up when flying up;
+// otherwise it keeps the look it had.
 const digBtn = $('dig'), lookDot = $('look');
 const aim = { id: null, ox: 0, oy: 0 };
 digBtn.addEventListener('pointerdown', e => {
@@ -122,6 +124,14 @@ function showLook() {
   lookDot.style.transform = 'translate(' + (Math.cos(G.look) * r).toFixed(1) + 'px,' + (Math.sin(G.look) * r).toFixed(1) + 'px)';
 }
 digBtn.addEventListener('contextmenu', e => e.preventDefault());
+// The Autokaivu box under ⛏ (v4): kept on the phone, for every run.
+const autoBox = $('auto-on');
+ctl.auto = autoBox.checked = load('autokaivu', false) === true;
+autoBox.addEventListener('change', () => {
+  ctl.auto = autoBox.checked; store('autokaivu', ctl.auto);
+  // The controls tip showing switches with the box (a review: it kept the other choice's words).
+  if (hintUntil && $('hint').className === 'tip' && G && G.dive) controlsHint(G.dive);
+});
 
 // A button that leaves the round acts on the finger lifting inside it.
 function onTap(btn, fn) {
@@ -135,6 +145,11 @@ function hint(text, cls, secs) {
   const h = $('hint');
   h.textContent = text; h.className = cls || '';
   hintUntil = performance.now() + (secs || 2.2) * 1000;
+}
+// Day one's first seven seconds: how the controls work, by the Autokaivu choice.
+function controlsHint(d) {
+  hint(ctl.auto ? 'Autokaivu: kävele seinää päin, vedä alas tai lennä kattoon, niin kaivat'
+    : 'Vasen peukalo: kävele ja lennä · ⛏: kaiva, liu\'uta: käänny', 'tip', 7 - d.t);
 }
 function hintTick() { if (hintUntil && performance.now() > hintUntil) { $('hint').textContent = ''; hintUntil = 0; } }
 
@@ -225,7 +240,7 @@ function diveTick(dt, ts) {
   handleEvents();
   const d = G.dive;
   if (!d.warned && d.air < airSecs() * 0.3) { d.warned = true; hint('Happi vähissä – palaa laskeutujaan!', 'warn', 3); sound('halytys', { vol: 0.25 }, [880, 0.2]); }
-  if (G.day === 1 && d.t < 7 && !hintUntil) hint('Vasen peukalo: kävele ja lennä · ⛏: kaiva, liu\'uta: käänny', 'tip', 7 - d.t);
+  if (G.day === 1 && d.t < 7 && !hintUntil) controlsHint(d);
   moveCamera(dt);
   render(dt, ts / 1000);
   updateHud();
@@ -250,7 +265,7 @@ function flightTick(dt, now) {
 }
 function startFlight(kind, done) {
   show(null);
-  $('dig').hidden = $('hud').hidden = true;
+  $('dig').hidden = $('auto').hidden = $('hud').hidden = true;
   flight = { kind, t: 0, T: FLIGHT_SECS, done };
   mode = 'flight';
   run();
@@ -269,7 +284,7 @@ function show(id) {
   $('ship').hidden = id !== 'ship';
   document.body.classList.toggle('on-ship', id === 'ship');
   const diving = !id && G && G.phase === 'dive' && mode === 'dive';
-  for (const b of ['dig', 'hud']) $(b).hidden = !diving;
+  for (const b of ['dig', 'auto', 'hud']) $(b).hidden = !diving;
   if (!diving) { $('leave').hidden = true; hudText.home = undefined; ctl.dig = false; aim.id = null; ctl.ax = ctl.ay = 0; stick.on = false; ctl.sx = ctl.sy = 0; digBtn.classList.remove('on'); }
 }
 

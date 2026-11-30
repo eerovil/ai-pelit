@@ -23,6 +23,13 @@
       "note": "Seinää päin kävellessä ⛏ kaivaa aina juuri sen kohdan seinästä, joka estää etenemisen, vaikka peukalo liikkuisi napilla.",
       "request": "Olisin halunnut niin että kun kävelen niin se kaivaa aina sen kohdan seinästä joka estää etenemisen (Owner chose: holding ⛏ while walking into a wall always digs exactly the rock that blocks the way, also diagonally, even if the thumb drifts on ⛏.)",
       "issue": "eerovil/ai-pelit#605"
+    },
+    {
+      "n": 4,
+      "date": "2026-11-30",
+      "note": "Uusi Autokaivu-täppä ⛏:n alla: kun se on päällä, seinää päin käveleminen, tikun vetäminen alas ja lentäminen kattoon kaivaa, joten pelata voi pelkällä vasemmalla peukalolla; ⛏ ilman liu'utusta kaivaa samoin, eikä ylöspäin lentäminen enää jää jumiin. ⛏ on alempana, eikä kaivaja kaivaessaan kiipeä portaita, kun tikku osoittaa alaviistoon, vaan kaivaa ne.",
+      "request": "Kontrollit tarvii vielä muutosta. Tehdään nyt ainakin niin että lisätään auto-dig. Se on täppä siinä kaivamisnapin alla. Sitten voi pelata vain vasemmalal peukulla",
+      "issue": "eerovil/ai-pelit#605"
     }
   ]
 }

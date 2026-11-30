@@ -1,4 +1,4 @@
-"""Möhkäle v3 (#605; v1 moved here, with ⛏ moved up and in in v2, and ⛏ digging what blocks the walk in v3): a side-view voxel rock heading for Earth, dug apart one day at a time.
+"""Möhkäle v4 (#605; v1 moved here, with ⛏ moved up and in in v2, ⛏ digging what blocks the walk in v3, and the Autokaivu box in v4): a side-view voxel rock heading for Earth, dug apart one day at a time.
 The rock is made of small voxels, four to a unit each way (the owner's pick on the pull request).
 
 The owner's words, pinned: a 2D game where a voxel-like rock is destroyed (#605); seen from the
@@ -13,7 +13,7 @@ import pytest
 
 from conftest import ROOT, turn
 
-URL = "games/mohkale/v3/"
+URL = "games/mohkale/v4/"
 # A finger on an element: [selector, type, pointer id, x, y].
 TOUCH = """([sel, t, id, x, y]) => document.querySelector(sel).dispatchEvent(new PointerEvent(t,
   { pointerId: id, clientX: x, clientY: y, bubbles: true, pointerType: 'touch', isPrimary: id === 1 }))"""
@@ -200,6 +200,8 @@ OFF_PAD = """() => {
 }"""
 # The same with flat ground only, no wall to the right.
 FLAT = OFF_PAD.replace(" || xx >= vx + 3", "")
+# Flat ground with a low ceiling: rock from two units above the feet up.
+CEILING = OFF_PAD.replace(" || xx >= vx + 3", " || yy < y - 2 * RES")
 
 
 def frozen(page):
@@ -364,7 +366,8 @@ def test_walking_into_a_wall_with_a_still_dig_thumb_digs_into_the_wall(site, con
 def test_the_dig_stick_sits_up_and_in_so_a_thumb_can_aim_down(site, context):
     """The owner (v2): ⛏ was too low and too far right to slide the thumb down on it ("se on tosi
     hankala nyt saada osoittaa alaspäin"); it sits higher and nearer the middle, upright and sideways,
-    with a whole stick's slide of room below it. The leave button is never on ⛏: above it upright,
+    with a whole stick's slide of room below it. In v4 it is low again ("kaivuunappia voi nyt siirtää
+    alemmas"): the left stick aims down now. The leave button is never on ⛏: above it upright,
     in the corner beside it sideways, and always off the walk stick's side."""
     page = open_game(site, context)
     new_game(page)
@@ -377,8 +380,9 @@ def test_the_dig_stick_sits_up_and_in_so_a_thumb_can_aim_down(site, context):
         box, leave = page.locator("#dig").bounding_box(), page.locator("#leave").bounding_box()
         cx, cy = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
         room = page.evaluate("STICK_R")
-        # Room below for a full slide down past the stick's reach, and off the screen's right edge.
-        assert h - cy >= 2 * room, (w, h, cy)
+        # Low on the screen (the owner, v4: the left stick aims down now), still with room below
+        # for a full slide down, and off the screen's right edge.
+        assert cy >= (0.8 if h > w else 0.7) * h and h - cy >= room, (w, h, cy)
         assert w - (box["x"] + box["width"]) >= 0.18 * w, (w, h, box)
         assert cx <= 0.75 * w, (w, h, cx)
         # The leave button is on the screen and never on ⛏: above it upright, in the corner
@@ -404,6 +408,196 @@ def test_the_dig_stick_sits_up_and_in_so_a_thumb_can_aim_down(site, context):
         assert page.evaluate("Math.round(G.look * 180 / Math.PI)") == 90
         page.evaluate(TOUCH, ["#dig", "pointerup", 2, cx, cy + room])
     assert page.errors == []
+
+
+def test_autokaivu_under_dig_lets_the_left_thumb_alone_dig(site, context):
+    """The owner (v4): an auto-dig box right under ⛏ ("täppä siinä kaivamisnapin alla"), so the game
+    plays with the left thumb alone ("voi pelata vain vasemmalla peukulla"). With it on, walking into
+    a wall digs the rock that blocks the walk (as ⛏ held does), the stick pulled down digs down, and
+    (the owner, on the pull request) flying up into a ceiling digs it; with it off, the left thumb
+    never digs. ⛏ pressed with a still thumb digs the same way (the owner). The choice stays on the phone."""
+    page = open_game(site, context)
+    new_game(page)
+    frozen(page)
+    # Under ⛏ at every size, on the screen and off Lähde.
+    for w, h in ((360, 740), (360, 640), (390, 844), (320, 568), (740, 360)):
+        turn(page, {"width": w, "height": h})
+        page.wait_for_function(f"innerWidth === {w} && innerHeight === {h}")
+        page.evaluate("document.getElementById('leave').hidden = false")
+        box, dig, leave = (page.locator(s).bounding_box() for s in ("#auto", "#dig", "#leave"))
+        assert box["y"] >= dig["y"] + dig["height"] and box["y"] + box["height"] <= h, (w, h, box, dig)
+        assert box["x"] <= dig["x"] + dig["width"] / 2 <= box["x"] + box["width"], (w, h, box, dig)
+        assert box["x"] + box["width"] <= w and box["height"] >= 32, (w, h, box)
+        # Right of the walk stick's side (the left 62 %), so a walk thumb never ticks it.
+        assert box["x"] >= 0.62 * w + 4, (w, h, box)
+        apart = (leave["y"] + leave["height"] <= box["y"] or leave["y"] >= box["y"] + box["height"]
+                 or leave["x"] >= box["x"] + box["width"] or leave["x"] + leave["width"] <= box["x"])
+        assert apart, (w, h, leave, box)
+        page.evaluate("document.getElementById('leave').hidden = true")
+    turn(page, {"width": 360, "height": 740})
+    page.wait_for_function("innerWidth === 360")
+    run = """([ground, sx, sy, steps]) => {
+      eval(ground)();
+      G.dive.up = -Math.PI / 2; G.look = 0;
+      const d = G.dive, cut = [], keep = removeCell;
+      window.removeCell = (x, y, why) => { if (why === 'dig') cut.push([(x + 0.5) / RES - d.x, (y + 0.5) / RES - d.y]); return keep(x, y, why); };
+      Object.assign(ctl, { sx, sy, dig: false, ax: 0, ay: 0 });
+      for (let i = 0; i < steps && cut.length < 8; i++) { d.air = 30; step(STEP); }
+      window.removeCell = keep;
+      Object.assign(ctl, { sx: 0, sy: 0 });
+      return { n: cut.length, right: cut.filter(([dx, dy]) => dx > 0.2).length,
+        down: cut.filter(([dx, dy]) => dy > -0.1 && Math.abs(dx) < 1).length,
+        up: cut.filter(([dx, dy]) => dy < -0.6 && Math.abs(dx) < 1).length, look: Math.round(G.look * 180 / Math.PI) }; }"""
+    # Off (a new phone's choice): walking into the wall or pulling down digs nothing.
+    assert page.evaluate("ctl.auto") is False
+    assert page.evaluate(run, [OFF_PAD, 1, 0, 300])["n"] == 0
+    assert page.evaluate(run, [FLAT, 0, 1, 300])["n"] == 0
+    # A tap on the box turns it on, and it is kept.
+    b = page.locator("#auto").bounding_box()
+    page.touchscreen.tap(b["x"] + b["width"] / 2, b["y"] + b["height"] / 2)
+    assert page.evaluate("[ctl.auto, localStorage.getItem('ai-pelit:mohkale:autokaivu')]") == [True, "true"]
+    # On: walking right into the wall digs the wall in front.
+    st = page.evaluate(run, [OFF_PAD, 1, 0, 600])
+    assert st["n"] >= 8 and st["right"] == st["n"] and st["look"] == 0, st
+    # The stick pulled down digs straight down, also a little off straight down.
+    for sx in (0, 0.3):
+        st = page.evaluate(run, [FLAT, sx, 1, 600])
+        assert st["n"] >= 8 and st["down"] == st["n"] and st["look"] == 90, (sx, st)
+    # The stick aslant down at a step half a unit high: no climbing, it digs into the step; level,
+    # the walk climbs it as before (the owner, v4).
+    step_up = """([ground, sy]) => { eval(ground)(); const d = G.dive; d.up = -Math.PI / 2; const vx = Math.floor(d.x * RES) + 3,
+      vy = Math.round(d.y * RES); for (let yy = vy - 2; yy < vy; yy++) for (let xx = vx; xx < vx + 4 * RES; xx++) grid[yy * NX + xx] = 1;
+      G.mass = countMass(); const y0 = d.y, m0 = G.mass; Object.assign(ctl, { sx: 0.8, sy, dig: false, ax: 0, ay: 0 });
+      for (let i = 0; i < 240; i++) { d.air = 30; step(STEP); } Object.assign(ctl, { sx: 0, sy: 0 });
+      return { up: +(y0 - d.y).toFixed(2), dug: m0 - G.mass }; }"""
+    st = page.evaluate(step_up, [FLAT, 0.5])
+    assert st["up"] < 0.1 and st["dug"] > 0, st
+    st = page.evaluate(step_up, [FLAT, 0])
+    assert st["up"] >= 0.45, st
+    # Nearly straight down with a little sideways (a helper check): no wall to dig, so it climbs.
+    step_in = step_up.replace("sx: 0.8", "sx: 0.2")
+    for sy in (0.4, 0.45):
+        st = page.evaluate(step_in, [FLAT, sy])
+        assert st["up"] >= 0.45, (sy, st)
+    # Flying up under a ceiling digs it, straight above.
+    st = page.evaluate(run, [CEILING, 0, -1, 600])
+    assert st["n"] >= 8 and st["up"] == st["n"] and st["look"] == -90, st
+    # A gentle climb (the jetpack on from -0.3) digs the ceiling too (a helper check).
+    st = page.evaluate(run, [CEILING, 0, -0.4, 600])  # slower: the gentle jet presses less often
+    assert st["n"] >= 4 and st["up"] == st["n"] and st["look"] == -90, st
+    # Walking on open ground and flying in the open dig nothing.
+    assert page.evaluate(run, [FLAT, 1, 0, 30])["n"] == 0
+    assert page.evaluate(run, [FLAT, 0, -1, 30])["n"] == 0
+    # The real thumb on the left half: pulled down, it digs.
+    page.evaluate(FLAT)
+    page.evaluate("() => { G.dive.up = -Math.PI / 2; }")
+    page.evaluate(TOUCH, ["#c", "pointerdown", 1, 80, 500])
+    page.evaluate(TOUCH, ["#c", "pointermove", 1, 80, 600])
+    n0 = page.evaluate("G.mass")
+    page.evaluate("() => { for (let i = 0; i < 120; i++) { G.dive.air = 30; step(STEP); } }")
+    assert page.evaluate("G.mass") < n0
+    page.evaluate(TOUCH, ["#c", "pointerup", 1, 80, 600])
+    # ⛏ still digs the way its thumb looks, with the box on.
+    page.evaluate("() => { G.look = 0; }")
+    d = page.locator("#dig").bounding_box()
+    cx, cy = d["x"] + d["width"] / 2, d["y"] + d["height"] / 2
+    page.evaluate(TOUCH, ["#dig", "pointerdown", 2, cx, cy])
+    page.evaluate(TOUCH, ["#dig", "pointermove", 2, cx - 60, cy])
+    page.evaluate("() => { for (let i = 0; i < 10; i++) step(STEP); }")
+    assert page.evaluate("Math.round(G.look * 180 / Math.PI)") == 180
+    page.evaluate(TOUCH, ["#dig", "pointerup", 2, cx - 60, cy])
+    # A wobbling stick keeps the work earned so far (a helper check): a frame off the dig way loses nothing.
+    wob = """([ground]) => { eval(ground)(); G.dive.up = -Math.PI / 2; const d = G.dive;
+      Object.assign(ctl, { sx: 0, sy: 1, dig: false, ax: 0, ay: 0 }); step(STEP); step(STEP);
+      const b0 = d.dig && d.dig.bank; ctl.sy = 0.45; step(STEP); ctl.sy = 1; step(STEP);
+      const b1 = d.dig && d.dig.bank; ctl.sy = 0; for (let i = 0; i < 40; i++) step(STEP);
+      return [b0, b1, d.dig]; }"""
+    b0, b1, gone = page.evaluate(wob, [FLAT])
+    assert b0 > 0 and b1 > b0 and gone is None, (b0, b1, gone)
+    # Flying up a shaft in the real rock, the stick straight up or leaning into a side, never sticks
+    # (the owner, v4: "jää jumiin ... olin menossa ylöspäin ja ei mene"). At the rock's lean the cut
+    # shaft's side voxels graze the round body, and the stick's sideways part used to cancel the climb.
+    shaft = """sx => { const d = G.dive, vx = Math.floor((G.pad.x + 9) * RES); let y = 0; while (!solid(vx, y)) y++;
+      y += 4 * RES;
+      for (let yy = y - 4; yy < y; yy++) for (let xx = vx - 6; xx < vx + 6; xx++) grid[yy * NX + xx] = 0;
+      G.mass = countMass(); d.x = (vx + 0.5) / RES; d.y = y / RES; d.vx = d.vy = 0; d.up = -Math.PI / 2; d.ground = true;
+      for (let i = 0; i < 30; i++) step(STEP);
+      const y0 = d.y; Object.assign(ctl, { sx, sy: -1, dig: false, ax: 0, ay: 0 });
+      const at = []; for (let i = 0; i < Math.round(6 / STEP); i++) { d.air = 30; step(STEP); if (i % 60 === 59) at.push(y0 - d.y); }
+      Object.assign(ctl, { sx: 0, sy: 0 }); return at; }"""
+    for sx in (0, -0.3, 0.3, -0.6):
+        at = page.evaluate(shaft, sx)
+        assert at[-1] > 2.3 and all(b > a + 0.1 for a, b in zip(at[:4], at[1:5])), (sx, at)
+    # ⛏ held with a still thumb digs as Autokaivu does, the box on or off (the owner, v4): the
+    # stick pulled down digs down, pushed up under a ceiling digs the ceiling; a slid thumb aims.
+    page.evaluate("() => { autoBox.click(); }")
+    assert page.evaluate("ctl.auto") is False
+    press = run.replace("dig: false, ax: 0, ay: 0 }", "dig: true, ax: 0, ay: 0 }")
+    st = page.evaluate(press, [FLAT, 0, 1, 600])
+    assert st["n"] >= 8 and st["down"] == st["n"] and st["look"] == 90, st
+    st = page.evaluate(press, [CEILING, 0, -1, 600])
+    assert st["n"] >= 8 and st["up"] == st["n"] and st["look"] == -90, st
+    slid = run.replace("dig: false, ax: 0, ay: 0 }", "dig: true, ax: 1, ay: 0 }")
+    assert page.evaluate(slid, [FLAT, 0, 1, 30])["look"] == 0
+    page.evaluate("() => { ctl.dig = false; ctl.ax = 0; autoBox.click(); }")
+    assert page.evaluate("ctl.auto") is True
+    # Kept for the next visit, and the box shows it.
+    page.evaluate("saveRun()")
+    page.reload()
+    page.wait_for_function("typeof G !== 'undefined' && !document.getElementById('menu').hidden")
+    assert page.evaluate("[ctl.auto, document.getElementById('auto-on').checked]") == [True, True]
+    assert page.errors == []
+
+
+def test_the_day_one_controls_tip_follows_the_autokaivu_box(site, context):
+    """A review: ticking or unticking Autokaivu while day one's controls tip shows switches the tip's
+    words at once, both ways, and the tip still ends on time."""
+    page = open_game(site, context)
+    new_game(page)
+    text = "document.getElementById('hint').textContent"
+    page.wait_for_function(f"{text}.startsWith('Vasen peukalo')")
+    b = page.locator("#auto").bounding_box()
+    tap = lambda: page.touchscreen.tap(b["x"] + b["width"] / 2, b["y"] + b["height"] / 2)
+    tap()
+    assert page.evaluate(text).startswith("Autokaivu:"), page.evaluate(text)
+    tap()
+    assert page.evaluate(text).startswith("Vasen peukalo"), page.evaluate(text)
+    page.wait_for_function(f"{text} === ''", timeout=12000)
+    assert page.errors == []
+
+
+def test_autokaivu_with_the_stick_aslant_down_never_stands_still(site, context):
+    """The owner, v4: with the stick a little aslant down the miner sometimes had nothing to dig
+    and did not move either, "se jää vaan siihen". Climbing no steps, each such stop is now dug,
+    slid out of, or (the pad, too hard rock) climbed: all round the rock, never half a second
+    still unless the pick is cutting or the rock is too hard."""
+    page = open_game(site, context)
+    res = page.evaluate("""() => {
+      const bad = []; let runs = 0;
+      for (let seed = 1; seed <= 6; seed++) {
+        newRun(seed); startDay(); G.phase = 'dive'; stop(); ctl.auto = true;
+        for (let r = 0; r < 25; r++) {
+          const d = G.dive, rnd = mulberry(seed * 100 + r);
+          const a = rnd() * 6.283; let x = ROCK_CX + Math.cos(a) * 60, y = ROCK_CY + Math.sin(a) * 60;
+          for (let i = 0; i < 600 && !solid(Math.floor(x * RES), Math.floor(y * RES)); i++) { x -= Math.cos(a) * 0.1; y -= Math.sin(a) * 0.1; }
+          d.x = x + Math.cos(a) * 0.3; d.y = y + Math.sin(a) * 0.3; d.vx = d.vy = 0; d.up = a; d.stun = 0;
+          for (let i = 0; i < 60; i++) { d.air = 30; step(STEP); }
+          const sx = (rnd() < 0.5 ? -1 : 1) * (0.5 + rnd() * 0.45), sy = 0.3 + rnd() * 0.45;
+          Object.assign(ctl, { sx, sy, dig: false, ax: 0, ay: 0 });
+          let px = d.x, py = d.y, pm = G.mass, still = 0, worst = 0;
+          for (let i = 0; i < Math.round(5 / STEP); i++) {
+            d.air = 30; step(STEP);
+            if (Math.hypot(d.x - px, d.y - py) < 1e-4 && G.mass === pm && !(d.dig && (d.dig.p > 0 || d.dig.tough))) still += STEP; else still = 0;
+            worst = Math.max(worst, still); px = d.x; py = d.y; pm = G.mass;
+          }
+          runs++;
+          if (worst > 0.5) bad.push({ seed, r, sx, sy, worst });
+          Object.assign(ctl, { sx: 0, sy: 0 });
+        }
+      }
+      return { runs, bad };
+    }""")
+    assert res["runs"] == 150 and res["bad"] == [], res
 
 
 def test_the_stick_walks_and_pushed_up_it_flies(site, context):
@@ -435,7 +629,8 @@ def test_the_pick_digs_any_way_the_look_points(site, context):
     res = page.evaluate("""() => {
       const d = G.dive, out = {};
       // Straight ways stay straight; a slant between them is kept, in 15 degree steps. A still
-      // thumb keeps the last look, and the walking stick does not aim.
+      // thumb keeps the last look. (No dive is passed, so the left stick's v4 aims, at a wall,
+      // down or up, are left out here; the Autokaivu test plays those.)
       const aim = (ax, ay) => { ctl.ax = ax; ctl.ay = ay; const r = digDir(); return Math.round(r.a * 180 / Math.PI); };
       out.angles = [aim(0, 0), aim(1, 0), aim(0, -1), aim(0, 0), aim(0.7, 0.7), aim(-0.7, 0.7), aim(0.98, 0.1)];
       ctl.sx = -1; ctl.sy = 1; out.angles.push(aim(0, 0)); ctl.sx = ctl.sy = 0;
