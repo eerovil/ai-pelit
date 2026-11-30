@@ -11,11 +11,27 @@ let frameId = 0, lastTs = 0, acc = 0, saveIn = 2, paused = false, hintUntil = 0,
 function load(name, def) { try { const v = localStorage.getItem(KEY + name); return v === null ? def : JSON.parse(v); } catch (e) { return def; } }
 function store(name, v) { try { if (v === null) localStorage.removeItem(KEY + name); else localStorage.setItem(KEY + name, JSON.stringify(v)); return true; } catch (e) { return false; /* full or blocked: play on */ } }
 
-// The saved run ('peli2'; the older 'peli' had no pad and no look, so it is not offered). Two tabs
+// The saved run ('peli3', v7; v6's 'peli2' is taken over once, below; the older 'peli' had no pad
+// and no look, so it is not offered). Two tabs
 // on one phone share it: the tab that last started or resumed the run is its writer (TAB, kept in
 // the save). A tab that is no longer the writer never writes over the newer run, buys, sells or
 // sends a score from its stale copy: it stops and shows the menu, whose Jatka loads the newest.
-const SAVE = 'peli2';
+const SAVE = 'peli3';
+// v7: a run v6 left unfinished goes on here, moved to v7's bigger world (fromV6). It is taken over
+// once: 'peli2-siirretty' is written only after the copy is, and never removed, so a run finished
+// in v7 does not come back. 'peli2' itself is never written or removed (an older version reads it).
+const MOVED = 'peli2-siirretty';
+(function takeV6Run() {
+  if (load(MOVED, false) || load(SAVE, null)) { if (!load(MOVED, false)) store(MOVED, true); return; }
+  const old = load('peli2', null);
+  if (!old) return;
+  const n = fromV6(old);
+  if (n && store(SAVE, n)) store(MOVED, true);
+})();
+// v7: the rock to play (the owner: more rocks), kept for the next new game.
+let level = LEVELS[load('taso', 0)] ? load('taso', 0) : 0;
+// Each rock has its own record; Möhkäle's stays under v1's key, and only it sends scores.
+function bestKey(l) { return l ? 'ennatys-' + l : 'ennatys'; }
 const TAB = Math.random().toString(36).slice(2) + Date.now().toString(36);
 let wroteSave = false;
 // v6: true while this phone plays a round in a live room (room.js); a room never saves the run.
@@ -142,8 +158,8 @@ function onTap(btn, fn) {
   btn.addEventListener('click', e => { e.preventDefault(); fn(); });
 }
 onTap($('leave'), () => {
-  if (inRoom()) { if (G && G.dive && !G.dive.done && inLander(G.dive)) minerDone('home'); return; }
-  if (G && G.phase === 'dive' && inLander(G.dive)) dayOver('home');
+  if (inRoom()) { if (G && G.dive && !G.dive.done && inLander(G.dive) && G.dive.wasOut) minerDone('home'); return; }
+  if (G && G.phase === 'dive' && inLander(G.dive) && G.dive.wasOut) dayOver('home');
 });
 
 // ---- Messages ----
@@ -158,6 +174,16 @@ function controlsHint(d) {
   hint(ctl.auto ? 'Autokaivuu: kävele seinää päin, vedä alas tai lennä kattoon, niin kaivat'
     : 'Vasen peukalo: kävele ja lennä · ⛏: kaiva, liu\'uta: käänny', 'tip', 7 - d.t);
 }
+// v7, low air (the owner: an effect from 30 s left): a red edge that breathes in and out,
+// stronger and faster as the air runs out, and a heartbeat under 10 s. Air runs in the lander too.
+let beatAt = 0;
+function airEffect(d, now) {
+  const air = d && !d.done ? d.air : 99, v = $('lowair');
+  if (air >= 30) { if (v.style.opacity !== '0') v.style.opacity = '0'; return; }
+  const k = 1 - air / 30, rate = 0.6 + 1.6 * k; // breaths a second
+  v.style.opacity = ((0.25 + 0.6 * k) * (0.55 + 0.45 * Math.sin(now / 1000 * rate * Math.PI * 2))).toFixed(3);
+  if (air < 10 && now > beatAt) { beatAt = now + 1000 * (0.4 + air / 20); tone(60, 0.08, 0.06); setTimeout(() => tone(55, 0.08, 0.04), 140); }
+}
 function hintTick() { if (hintUntil && performance.now() > hintUntil) { $('hint').textContent = ''; hintUntil = 0; } }
 
 function setText(id, text) { if (hudText[id] !== text) { hudText[id] = text; $(id).textContent = text; } }
@@ -169,8 +195,10 @@ function updateHud() {
   setText('mass', '🪨 ' + Math.ceil(shareLeft() * 100) + ' %');
   const share = d.air / airSecs();
   const w = Math.round(share * 100) + '%';
-  if (hudText.air !== w) { hudText.air = w; $('air-bar').style.width = w; $('air').classList.toggle('low', share < 0.3); }
-  const home = inLander(d) && !d.done;
+  if (hudText.air !== w) { hudText.air = w; $('air-bar').style.width = w; $('air').classList.toggle('low', d.air < 30); }
+  // Lähde only once the miner has been out on the rock this dive (the owner: no leaving at once;
+  // step() keeps d.wasOut).
+  const home = inLander(d) && !d.done && !!d.wasOut;
   if (hudText.home !== home) { hudText.home = home; $('leave').hidden = !home; }
 }
 
@@ -204,7 +232,8 @@ function handleEvents() {
     } else if (ev.kind === 'piece') {
       flush(); why = null;
       paintCells(ev.cells);
-      if (G.phase === 'dive') hint('Lohkare irtosi!', 'good', 1.6);
+      // Only a big piece is worth a word (the owner): 20 units, a few miners' size; crumbs go quietly.
+      if (G.phase === 'dive' && ev.n >= 20 * VOX) hint('Lohkare irtosi!', 'good', 1.6);
     } else if (ev.kind === 'ore') {
       sound('naksu', { vol: 0.4 }, [660, 0.06]);
     } else if (ev.kind === 'full') {
@@ -247,11 +276,12 @@ function diveTick(dt, ts) {
   while (acc >= STEP && !over) { acc -= STEP; over = step(STEP); }
   handleEvents();
   const d = G.dive;
-  if (!d.warned && d.air < airSecs() * 0.3) { d.warned = true; hint('Happi vähissä – palaa laskeutujaan!', 'warn', 3); sound('halytys', { vol: 0.25 }, [880, 0.2]); }
+  if (!d.warned && d.air < 30) { d.warned = true; hint('Happi vähissä – palaa laskeutujaan!', 'warn', 3); sound('halytys', { vol: 0.25 }, [880, 0.2]); }
   if (G.day === 1 && d.t < 7 && !hintUntil) controlsHint(d);
   moveCamera(dt);
   render(dt, ts / 1000);
   updateHud();
+  airEffect(d, ts);
   showLook();
   hintTick();
   saveIn -= dt;
@@ -285,9 +315,10 @@ cv.addEventListener('pointerdown', () => { if (flight) flight.t = flight.T; }, t
 
 // ---- Screens ----
 
-const panels = ['menu', 'pause-panel', 'confirm', 'end'];
+const panels = ['menu', 'levels', 'pause-panel', 'confirm', 'end'];
 function show(id) {
   for (const p of panels) $(p).hidden = p !== id;
+  if (id) $('lowair').style.opacity = '0';
   $('overlay').hidden = !id || id === 'ship';
   $('ship').hidden = id !== 'ship';
   document.body.classList.toggle('on-ship', id === 'ship');
@@ -302,7 +333,10 @@ function showMenu() {
   const saved = load(SAVE, null), best = load('ennatys', 0);
   const ok = saved && saved.v === 1 && saved.day >= 1 && Array.isArray(saved.pads);
   $('resume').hidden = !ok;
-  if (ok) $('resume').textContent = 'Jatka (päivä ' + saved.day + '/' + DAYS + ')';
+  if (ok) {
+    const L = LEVELS[saved.lvl] || LEVELS[0];
+    $('resume').textContent = 'Jatka (' + (saved.lvl ? L.name + ', ' : '') + 'päivä ' + saved.day + '/' + L.days + ')';
+  }
   $('best').textContent = best ? 'Ennätys: ' + best + ' p' : '';
   show('menu');
 }
@@ -344,10 +378,11 @@ function dayOver(why) {
   startFlight('up', () => ended ? showEnd() : showShip(true));
 }
 function commitEnd() {
-  const res = G.result, best = load('ennatys', 0);
+  const res = G.result, key = bestKey(G.lvl), best = load(key, 0);
   res.best = best; res.record = res.score > best;
-  if (res.record) store('ennatys', res.score);
-  res.first = !!(window.AiPelitScores && AiPelitScores.submit(res.score, true) === true);
+  if (res.record) store(key, res.score);
+  // The high-score list is Möhkäle's alone: the other rocks are smaller or bigger.
+  res.first = !G.lvl && !!(window.AiPelitScores && AiPelitScores.submit(res.score, true) === true);
   store(SAVE, null);
 }
 
@@ -450,8 +485,9 @@ function upgradeGain(u, l) {
   if (u.id === 'bag') return '(' + u.cap[l] + ' palaa)';
   if (u.id === 'ref') return '(+' + Math.round(u.bonus[l] * 100) + ' %)';
   if (u.id === 'guns') return '(' + u.shots[l] + ' laukausta/yö)';
+  if (u.id === 'scan') return '(lamppu ' + LIGHTS[l] + ' m, näyttää malmit ' + u.range[l] + ' m päähän)';
   if (u.id === 'jet') return '(×' + u.mult[l] + ')';
-  if (u.id === 'tool') return ['', '(kaivaa basalttia)', '(kaivaa graniittia ja platinaa)', '(kaivaa obsidiaania ja iridiumia)', '(leikkaa kaksi leveyttä)'][l];
+  if (u.id === 'tool') return ['', '(kaivaa basalttia)', '(kaivaa graniittia ja platinaa)', '(kaivaa obsidiaania ja iridiumia, 4 m)', '(raketit räjäyttävät kiveä)', '(8 m, kaksi leveyttä)'][l];
   return '';
 }
 
@@ -459,7 +495,8 @@ function upgradeGain(u, l) {
 function showEnd() {
   mode = 'end';
   const res = G.result;
-  $('end-title').textContent = res.won ? 'Möhkäle hajosi! 🎉' : 'Möhkäle osui Maahan';
+  const name = (LEVELS[G.lvl] || LEVELS[0]).name;
+  $('end-title').textContent = res.won ? name + ' hajosi! 🎉' : name + ' osui Maahan';
   $('end-text').textContent = res.won
     ? 'Tuhosit sen päivänä ' + res.day + '/' + DAYS + '. Maa on pelastettu.'
     : 'Tuhosit ' + Math.floor((1 - res.share) * 100) + ' % – ei aivan tarpeeksi.';
@@ -473,16 +510,44 @@ function showEnd() {
 
 function newGame() {
   stop(); flight = null;
-  newRun();
+  newRun(undefined, level);
   takeOver();
   paintRock();
   drawBg();
   beginDive();
 }
 
-onTap($('new'), () => { if (load(SAVE, null)) show('confirm'); else newGame(); });
+// v7: "Uusi peli" opens the list of rocks; each starts from scratch.
+onTap($('new'), showLevels);
+onTap($('lv-back'), showMenu);
 onTap($('confirm-yes'), newGame);
-onTap($('confirm-no'), showMenu);
+onTap($('confirm-no'), showLevels);
+// A little outline of a rock, from its size and shape alone, the biggest one 44 px wide.
+function levelThumb(L) {
+  const c = document.createElement('canvas'); c.width = 64; c.height = 48;
+  const k = c.getContext('2d'), m = 22 / 104;
+  k.fillStyle = '#8a7d70'; k.beginPath();
+  for (let i = 0; i <= 120; i++) { const a = i / 120 * Math.PI * 2, r = L.shape ? L.shape(a) : 1; k.lineTo(32 + Math.cos(a) * L.rx * r * m, 24 + Math.sin(a) * L.ry * r * m); }
+  k.fill();
+  return c;
+}
+function showLevels() {
+  const list = $('lv-list');
+  list.textContent = '';
+  LEVELS.forEach((L, i) => {
+    const b = document.createElement('button'), t = document.createElement('span'), best = load(bestKey(i), 0);
+    b.appendChild(levelThumb(L));
+    const h = document.createElement('b'), sm = document.createElement('small');
+    h.textContent = (i + 1) + '. ' + L.name;
+    sm.textContent = L.text + ' · ' + L.days + ' päivää' + (best ? ' · ennätys ' + best + ' p' : '');
+    t.appendChild(h); t.appendChild(document.createElement('br')); t.appendChild(sm);
+    b.appendChild(t);
+    if (i === level) b.classList.add('primary');
+    onTap(b, () => { level = i; store('taso', i); if (load(SAVE, null)) show('confirm'); else newGame(); });
+    list.appendChild(b);
+  });
+  show('levels');
+}
 onTap($('resume'), () => {
   if (!restore(load(SAVE, null))) { store(SAVE, null); return showMenu(); }
   takeOver();

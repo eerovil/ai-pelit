@@ -4,13 +4,32 @@
 // downwards. Positions are in units (a tunnel is one unit wide); the rock is
 // made of small voxels, RES x RES to a unit. ui.js drives it, draw.js draws it.
 
-const GW = 192, GH = 168;          // the world's size in units (twice as wide as at first, the owner's ask)
+const GW = 256, GH = 232;          // the world's size in units (v7: room for Jättiläinen, the biggest rock)
 const RES = 4;                       // voxels per unit, each way (the owner wants small blocks)
 const NX = GW * RES, NY = GH * RES;    // the voxel grid's columns and rows
 const VOX = RES * RES;                 // voxels in one unit of ore
-const ROCK_CX = 96, ROCK_CY = 92;  // the rock's centre
-const ROCK_RX = 80, ROCK_RY = 60;  // its half width and half height before the lumps
-const DAYS = 30;                   // it hits Earth on the night after day 30
+const ROCK_CX = 128, ROCK_CY = 124;  // the rock's centre (v6's was 96, 92: its saves move by 32, 32)
+// The rocks to choose from (v7, the owner: more levels, each from scratch with no upgrades; small,
+// big and odd shapes). rx, ry: the half width and height before the lumps; shape: a factor on the
+// edge by angle; core: half the length of the line gravity pulls toward (0: the centre point, a long
+// rock pulls toward its spine so its ends are not cliffs); days: the nights before it hits Earth.
+const LEVELS = [
+  { name: 'Möhkäle', text: 'Tuttu perunamöhkäle', rx: 80, ry: 60, days: 30 },
+  { name: 'Pikkukivi', text: 'Pieni ja nopea', rx: 34, ry: 28, days: 12 },
+  { name: 'Sikari', text: 'Pitkä ja kapea', rx: 100, ry: 24, core: 74, days: 20 },
+  { name: 'Maapähkinä', text: 'Kaksi kumpua ja kapea vyötärö', rx: 98, ry: 74, core: 50, days: 25,
+    shape: a => 0.4 + 0.6 * Math.cos(a) ** 4 + 0.25 * Math.sin(2 * a) ** 2 },
+  { name: 'Meritähti', text: 'Viisi sakaraa', rx: 66, ry: 66, days: 25, shape: a => 0.78 + 0.32 * Math.cos(5 * a + Math.PI / 2) },
+  { name: 'Jättiläinen', text: 'Kaksi kertaa isompi', rx: 104, ry: 86, days: 40 },
+];
+// The rock being played (setLevel() before the rock is made or loaded).
+let ROCK_RX = 80, ROCK_RY = 60, DAYS = 30, ROCK_CORE = 0, ROCK_SHAPE = () => 1;
+function setLevel(i) {
+  const L = LEVELS[i] || LEVELS[0];
+  ROCK_RX = L.rx; ROCK_RY = L.ry; DAYS = L.days; ROCK_CORE = L.core || 0; ROCK_SHAPE = L.shape || (() => 1);
+}
+// The point gravity pulls toward from (x, y): the nearest point of the rock's core line.
+function coreOf(x, y) { return [Math.max(ROCK_CX - ROCK_CORE, Math.min(ROCK_CX + ROCK_CORE, x)), ROCK_CY]; }
 const BREAK_AT = 0.15;             // it breaks up once only this share of its mass is left
 const STEP = 1 / 120;              // the physics step, seconds
 const GRAV = 18;                   // cells / s², toward the rock's centre
@@ -20,7 +39,7 @@ const MW = 0.76, MH = 0.9;         // the miner's size when it is drawn and digs
 const BR = 0.42;                   // the miner's body: a circle this big, its centre BR above the feet,
                                    // so one unit is enough for a tunnel at any angle
 const LANDER_W = 2.6, LANDER_H = 2.4;
-const LOST_R = 124;                // flying this far from the centre is being lost in space
+const LOST_R = 165;                // flying this far from the centre is being lost in space
 const STILL_R = 2;                 // within this of the centre the view does not turn
 const BLAST_NIGHT = 6, BLAST_DAY = 2.1; // a gun crater's radius, units
 
@@ -63,10 +82,13 @@ const VEINS = [
 
 // What the shop sells, level by level; level 0 is what a new run starts with.
 const UPGRADES = [
-  { id: 'tool', name: 'Työkalu', icon: '⛏', price: [0, 200, 650, 1700, 4000],
-    levels: ['Hakku', 'Moukari', 'Pora', 'Laserpora', 'Plasmaleikkuri'], power: [2.2, 3.2, 4.6, 6.6, 9] },
+  // v7 (the owner): three plain tools, then a laser, the rocket launcher and the best laser.
+  { id: 'tool', name: 'Työkalu', icon: '⛏', price: [0, 200, 650, 1700, 4000, 8000],
+    levels: ['Hakku', 'Moukari', 'Pora', 'Laser', 'Raketinheitin', 'Plasmalaser'], power: [2.2, 3.2, 4.6, 6.6, 9, 12] },
   { id: 'air', name: 'Happi', icon: '🫧', price: [0, 150, 400, 900, 1900], secs: [60, 75, 90, 110, 135] },
   { id: 'bag', name: 'Lastitila', icon: '🎒', price: [0, 120, 330, 750, 1500], cap: [12, 20, 30, 44, 64] },
+  // v7: the lamp lights LIGHTS[level] units round the miner; the scan finds ore range units away.
+  { id: 'scan', name: 'Skanneri', icon: '📡', price: [0, 250, 700, 1600], range: [0, 6, 10, 16] },
   { id: 'jet', name: 'Suihkureppu', icon: '🔥', price: [0, 160, 500, 1100], mult: [1, 1.3, 1.6, 2] },
   { id: 'ref', name: 'Jalostamo', icon: '⚗️', price: [0, 450, 1200, 2600], bonus: [0, 0.2, 0.4, 0.65] },
   { id: 'guns', name: 'Aluksen tykit', icon: '💥', price: [0, 200, 700, 2000, 5000, 10000], shots: [0, 8, 16, 26, 38, 52] },
@@ -101,8 +123,8 @@ function solid(x, y) { return cell(x, y) > 0; }
 function makeRock(seed) {
   const r = mulberry(seed), g = new Uint8Array(NX * NY);
   const ph = [r() * 6.28, r() * 6.28, r() * 6.28, r() * 6.28];
-  const edge = a => 1 + 0.07 * Math.sin(3 * a + ph[0]) + 0.05 * Math.sin(5 * a + ph[1]) +
-    0.03 * Math.sin(9 * a + ph[2]) + 0.02 * Math.sin(14 * a + ph[3]);
+  const edge = a => ROCK_SHAPE(a) * (1 + 0.07 * Math.sin(3 * a + ph[0]) + 0.05 * Math.sin(5 * a + ph[1]) +
+    0.03 * Math.sin(9 * a + ph[2]) + 0.02 * Math.sin(14 * a + ph[3]));
   // How deep a point (in units) is: 0 at the centre, 1 on the surface.
   const depth = (x, y) => {
     const dx = (x - ROCK_CX) / ROCK_RX, dy = (y - ROCK_CY) / ROCK_RY;
@@ -118,6 +140,11 @@ function makeRock(seed) {
     for (const l of LAYERS) if (w < l.q) { t = l.t; break; }
     g[y * NX + x] = t;
   }
+  // The veins as many per area as on Möhkäle (v7: a small rock has less ore, a big one more; the
+  // owner kept Möhkäle's amount, where about 65 % of the ore buys everything).
+  let filled = 0;
+  for (let i = 0; i < g.length; i++) if (g[i]) filled++;
+  const veinK = filled / (Math.PI * 80 * 60 * VOX);
   const disc = (cx, cy, rad, t) => {
     for (let y = Math.floor(cy - rad); y <= cy + rad; y++) for (let x = Math.floor(cx - rad); x <= cx + rad; x++)
       if (x >= 0 && y >= 0 && x < NX && y < NY && Math.hypot(x + 0.5 - cx, y + 0.5 - cy) <= rad && (t === 0 || g[y * NX + x])) g[y * NX + x] = t;
@@ -129,7 +156,7 @@ function makeRock(seed) {
     disc(ex * RES, ey * RES, cr * RES, 0);
   }
   for (const v of VEINS) {
-    for (let i = 0, tries = 0; i < v.n && tries < v.n * 40; tries++) {
+    for (let i = 0, tries = 0, vn = Math.round(v.n * veinK); i < vn && tries < vn * 80; tries++) {
       const x0 = Math.floor(r() * GW), y0 = Math.floor(r() * GH);
       const q = depth(x0 + 0.5, y0 + 0.5);
       if (!g[(y0 * RES + 1) * NX + x0 * RES + 1] || q < v.q[0] || q > v.q[1]) continue;
@@ -161,11 +188,14 @@ const ctl = { sx: 0, sy: 0, dig: false, ax: 0, ay: 0, auto: false };
 // Things that only draw (cleared and refilled by the game, never saved).
 let debris = [], sparks = [], shells = [], events = [];
 
-function newRun(seed) {
+// lvl: which of LEVELS (v7; a live room always plays the first).
+function newRun(seed, lvl) {
   seed = seed === undefined ? Math.floor(Math.random() * 2 ** 31) : seed;
+  lvl = LEVELS[lvl] ? lvl : 0;
+  setLevel(lvl);
   grid = makeRock(seed);
-  G = { v: 1, seed, day: 1, phase: 'shop', massStart: countMass(), mass: 0, money: 0, earned: 0, look: 0,
-    up: { tool: 0, air: 0, bag: 0, jet: 0, ref: 0, guns: 0, lander: 0 }, dive: null, report: null, result: null };
+  G = { v: 1, seed, lvl, day: 1, phase: 'shop', massStart: countMass(), mass: 0, money: 0, earned: 0, look: 0,
+    up: { tool: 0, air: 0, bag: 0, scan: 0, jet: 0, ref: 0, guns: 0, lander: 0 }, dive: null, report: null, result: null };
   // The landing pads, one on each side, are laid once, before the rock is weighed: the player did
   // not dig their places. Only the ones the lander upgrade opened can be landed on.
   G.pads = SIDES.map((_, i) => layPad(i));
@@ -173,6 +203,7 @@ function newRun(seed) {
   events.length = 0;
   G.mass = G.massStart = countMass();
   debris = []; sparks = []; shells = [];
+  fogInit();
   return G;
 }
 
@@ -238,8 +269,9 @@ function startDay() {
   const l = G.pad;
   G.phase = 'dive'; G.report = null;
   G.dive = { x: l.x, y: l.y, up: l.up, vx: 0, vy: 0, ground: true, face: 1, air: airSecs(), t: 0,
-    cargo: BLOCKS.map(() => 0), lx: l.x, ly: l.y, lup: l.up, dig: null, stun: 0, shellIn: shellGap() * 0.6, warned: false };
-  debris = []; shells = [];
+    cargo: BLOCKS.map(() => 0), lx: l.x, ly: l.y, lup: l.up, dig: null, stun: 0, shellIn: shellGap() * 0.6, warned: false,
+    wasOut: false };
+  debris = []; shells = []; rockets = []; booms = []; orebits = []; orenames = [];
 }
 
 // The cargo is kept in voxels; the bag and the prices count units of ore (VOX voxels).
@@ -260,6 +292,7 @@ function removeCell(x, y, why) {
   if (!t || t === PAD) return 0;
   grid[y * NX + x] = 0;
   G.mass--;
+  seen[y * NX + x] = 1; // gone rock is seen: the game repaints it itself
   events.push({ kind: 'cell', x, y, t, why });
   return t;
 }
@@ -317,7 +350,7 @@ function dropPiece(cells) {
   for (const j of cells) {
     const x = j % NX, y = (j - x) / NX;
     piece.push({ x, y, t: grid[j] }); sx += (x + 0.5) / RES; sy += (y + 0.5) / RES;
-    grid[j] = 0; G.mass--;
+    grid[j] = 0; G.mass--; seen[j] = 1;
   }
   sx /= piece.length; sy /= piece.length;
   const a = Math.atan2(sy - ROCK_CY, sx - ROCK_CX);
@@ -338,7 +371,7 @@ function blast(cx, cy, rad, why) {
 // Where a shell coming in at angle a (from the rock's centre outwards) first meets the rock.
 function surfaceAt(a) {
   const dx = Math.cos(a), dy = Math.sin(a);
-  for (let s = 140; s > 0; s -= 0.25) {
+  for (let s = 190; s > 0; s -= 0.25) {
     const x = ROCK_CX + dx * s, y = ROCK_CY + dy * s;
     if (solid(Math.floor(x * RES), Math.floor(y * RES))) return { x, y };
   }
@@ -383,9 +416,9 @@ function blockersAt(cx, cy) {
 function depthAt(fx, fy, U) { const c = bodyAt(fx, fy, U); let s = 0; for (const v of blockersAt(c[0], c[1])) s += v[2]; return s; }
 function hits(fx, fy, U) { const c = bodyAt(fx, fy, U); return hitsAt(c[0], c[1]); }
 function turnFrame(d, dt) {
-  const c = bodyAt(d.x, d.y, upVec(d)), dist = Math.hypot(c[0] - ROCK_CX, c[1] - ROCK_CY);
+  const c = bodyAt(d.x, d.y, upVec(d)), o = coreOf(c[0], c[1]), dist = Math.hypot(c[0] - o[0], c[1] - o[1]);
   if (dist < STILL_R) return;
-  let diff = wrapAngle(Math.atan2(c[1] - ROCK_CY, c[0] - ROCK_CX) - d.up);
+  let diff = wrapAngle(Math.atan2(c[1] - o[1], c[0] - o[0]) - d.up);
   if (diff <= -Math.PI + 1e-6) diff = Math.PI; // an exact half turn goes clockwise
   const turn = Math.max(-8 * dt, Math.min(8 * dt, diff * (1 - Math.exp(-dt / 0.2 * 3))));
   const was = d.up;
@@ -394,8 +427,8 @@ function turnFrame(d, dt) {
   if (hits(d.x, d.y, upVec(d))) d.up = was;
 }
 
-// Which way the miner looks, and so digs: G.look, an angle in 15 degree steps so a straight tunnel
-// stays straight. Sliding the dig thumb turns it; a still thumb keeps it, also between presses and
+// Which way the miner looks, and so digs: G.look, an angle. Sliding the dig thumb turns it to any
+// angle (v7, the owner: "Poista 15 asteen raja"; v1-v6 rounded it to 15 degree steps); a still thumb keeps it, also between presses and
 // days. Walking alone never changes it, but walking into a wall with ⛏ held turns it to the very
 // rock that blocks the walk (d.wallLook), whatever the thumb does (the owner's ask, v3; v2 turned a
 // still thumb straight sideways): the pick digs the way the miner wants to go. In v4 the left stick
@@ -407,7 +440,7 @@ const AIM_STEP = Math.PI / 12;
 // too (w, wx, wy).
 function digDir(d) {
   if (d && d.wall) G.look = d.wallLook;
-  else if (Math.hypot(ctl.ax, ctl.ay) >= 0.4) G.look = Math.round(Math.atan2(ctl.ay, ctl.ax) / AIM_STEP) * AIM_STEP;
+  else if (Math.hypot(ctl.ax, ctl.ay) >= 0.4) G.look = Math.atan2(ctl.ay, ctl.ax);
   // The left stick aims as Autokaivu digs, also for ⛏ held with a still thumb (the owner, v4):
   // pulled down, straight down; pushed up (flying), the ceiling straight above.
   else if (d && d.down) G.look = Math.PI / 2;
@@ -423,13 +456,17 @@ function faceOf(a) { const c = Math.cos(a); return Math.abs(c) < 1e-9 ? 0 : c > 
 // changes only the shape it cuts and when the earned work turns into removed voxels:
 //   beat  0 spends it every step; otherwise a strike every beat seconds spends all of it at once
 //   cut   'strip' (one voxel thick across the dig way, reach strips deep), 'chunk' (a round bite)
-//   wide  the strip's width in tunnels (the plasma cutter cuts two)
+//   wide  the strip's width in tunnels (the plasma laser cuts two)
+//   r     a laser's round spot, units (laserSpot); the hammer's bite
+// v7 (the owner's lineup): three plain tools, then a laser, the rocket launcher (fires rockets,
+// rocketStep) and the best laser, wide and long.
 const TOOLS = [
   { id: 'hakku', beat: 0.3, cut: 'strip', reach: 3, wide: 1 },
   { id: 'moukari', beat: 0.7, cut: 'chunk', reach: 3, wide: 1, r: 0.9 },
   { id: 'pora', beat: 0, cut: 'strip', reach: 3, wide: 1 },
-  { id: 'laser', beat: 0, cut: 'strip', reach: 20, wide: 1 },
-  { id: 'plasma', beat: 0, cut: 'strip', reach: 3, wide: 2 },
+  { id: 'laser', beat: 0, cut: 'strip', reach: 4 * RES, wide: 1, r: 0.5 },
+  { id: 'raketti', beat: 0, cut: 'rocket', reach: 3, wide: 2 },
+  { id: 'plasma', beat: 0, cut: 'strip', reach: 8 * RES, wide: 2, r: 1 },
 ];
 function toolOf() { return TOOLS[Math.min(TOOLS.length - 1, G.up.tool)]; }
 
@@ -494,7 +531,40 @@ function digChunk(d, dir, tool) {
   if (!flat.length) return tough ? { tough } : null;
   return boxed(flat, 1, 0);
 }
-function digTarget(d, dir, tool) { return (tool.cut === 'chunk' ? digChunk(d, dir, tool) : digStrip(d, dir, tool)) || digSnag(d, dir); }
+// A laser's cut (v7, the owner: a round spot): a circle as wide as the tunnel slides out along the
+// dig way until it touches rock, and the rock in it, a little further on, goes at once. The circle's
+// bottom stays at the feet, so a wide one does not dig the floor. Rock too hard stops the beam.
+function laserSpot(d, dir, tool) {
+  const U = upVec(d), R = tool.r, lvl = G.up.tool;
+  const ox = d.x + U[0] * R, oy = d.y + U[1] * R;
+  const near = (qx, qy, r) => {
+    const out = [];
+    for (let y = Math.floor((qy - r) * RES); y <= (qy + r) * RES; y++) for (let x = Math.floor((qx - r) * RES); x <= (qx + r) * RES; x++) {
+      const c = cell(x, y);
+      if (c && c !== PAD && Math.hypot((x + 0.5) / RES - qx, (y + 0.5) / RES - qy) < r) out.push(x, y, c);
+    }
+    return out;
+  };
+  const far = 0.4 + tool.reach / RES;
+  for (let t = 0.2; t <= far; t += 0.5 / RES) {
+    if (!near(ox + dir.wx * t, oy + dir.wy * t, R).length) continue;
+    let hit = near(ox + dir.wx * (t + R * 0.5), oy + dir.wy * (t + R * 0.5), R);
+    if (!hit.length) hit = near(ox + dir.wx * t, oy + dir.wy * t, R);
+    // Rock too hard stops the beam: nothing at or past the nearest such voxel along the dig way is
+    // cut (a thin hard layer hides what is behind it, as with the other tools).
+    const along = i => ((hit[i] + 0.5) / RES - ox) * dir.wx + ((hit[i + 1] + 0.5) / RES - oy) * dir.wy;
+    let tough = 0, stop = Infinity;
+    for (let i = 0; i < hit.length; i += 3) if (BLOCKS[hit[i + 2]].tool > lvl) { tough = Math.max(tough, BLOCKS[hit[i + 2]].tool); stop = Math.min(stop, along(i)); }
+    const out = [];
+    for (let i = 0; i < hit.length; i += 3) if (BLOCKS[hit[i + 2]].tool <= lvl && along(i) < stop - 0.5 / RES) out.push(hit[i], hit[i + 1]);
+    return out.length ? boxed(out, tool.wide, 0) : tough ? { tough } : null;
+  }
+  return null;
+}
+function digTarget(d, dir, tool) {
+  const st = tool.cut === 'chunk' ? digChunk(d, dir, tool) : tool.r ? laserSpot(d, dir, tool) : digStrip(d, dir, tool);
+  return st || digSnag(d, dir);
+}
 // Nothing left ahead, yet the body cannot move a voxel the dig way: a strip is cut by the voxels'
 // centres, so at a lean a shaft's side voxels still reach into the round body and stop it (the
 // owner was stuck flying up a shaft, v4). Then the pick cuts those voxels. null when the way is free.
@@ -531,14 +601,17 @@ function digging(d) { return ctl.dig || (ctl.auto && !!(d.wall || d.down || d.ri
 // The left stick wobbles, and a cut strip opens a gap the walk steps into: the work earned so far
 // is kept for AUTO_GRACE seconds without the stick in a dig way, as a held ⛏ keeps it.
 const AUTO_GRACE = 0.3;
-function dig(d, dt) {
+function toolDig(d, dt, tool) {
   if (!digging(d) || d.stun > 0) {
     if (d.dig && ctl.auto && !(d.stun > 0) && (d.dig.idle = (d.dig.idle || 0) + dt) < AUTO_GRACE) return;
     d.dig = null; return;
   }
-  const dir = digDir(d), tool = toolOf();
+  const dir = digDir(d);
   let st = digTarget(d, dir, tool);
   const g = d.dig || { bank: 0, beat: 0 };
+  // Quick small cuts (v7, the owner: "suhteessa nopeasti"): a pick or hammer strike waits only as
+  // long as its share of a full strip, so a voxel or two in the way goes at once.
+  const beat = tool.beat && st && st.cells ? tool.beat * Math.max(0.1, Math.min(1, st.cells.length / 2 / (st.wide * RES))) : tool.beat;
   d.dig = { a: dir.a, w: dir.w, x: null, y: null, p: 0, bank: g.bank || 0, beat: g.beat || 0, tool: tool.id };
   // Only rock too hard for the tool in reach: it clinks and earns nothing; said once a press.
   if (st && st.tough) {
@@ -548,10 +621,10 @@ function dig(d, dt) {
   }
   if (!st) return;
   d.dig.bank += dt * toolPower() * VOX * st.wide;
-  if (tool.beat) {
+  if (beat) {
     d.dig.beat += dt;
-    if (d.dig.beat < tool.beat) { showCut(d.dig, st, tool); return; }
-    d.dig.beat -= tool.beat;
+    if (d.dig.beat < beat) { showCut(d.dig, st, tool); return; }
+    d.dig.beat -= beat;
     events.push({ kind: 'strike', tool: tool.id, x: (st.x0 + st.x1 + 1) / 2 / RES, y: (st.y0 + st.y1 + 1) / 2 / RES });
   }
   // Spend the work: whole strips while it pays for them; a chunk voxel by voxel, nearest first.
@@ -566,7 +639,9 @@ function dig(d, dt) {
       const t = removeCell(st.cells[i], st.cells[i + 1], 'dig');
       cut++;
       if (isOre(t)) {
-        if (cargoCount(d) < bagCap()) { d.cargo[t]++; ore = ore || t; } else full = true;
+        const room = cargoCount(d) < bagCap();
+        oreBit(st.cells[i], st.cells[i + 1], t, !room);
+        if (room) { d.cargo[t]++; ore = ore || t; } else full = true;
       }
     }
     events.push({ kind: 'dug', x: (st.x0 + st.x1 + 1) / 2 / RES, y: (st.y0 + st.y1 + 1) / 2 / RES, ore, tool: tool.id });
@@ -580,6 +655,92 @@ function dig(d, dt) {
   // What is left is less than the next cut costs; with no rock in reach nothing is kept.
   if (st) showCut(d.dig, st, tool);
   else d.dig.bank = 0;
+}
+// Rockets (v7, the owner's rocket launcher): ⛏ held fires one every ROCKET_GAP seconds, straight
+// along the dig way at ROCKET_SPEED units a second; it bursts on the first rock it meets and takes
+// the rock within ROCKET_R (rock too hard for the tool stays, as with the other tools). The next
+// one waits as long as the cutters would take for the same rock (power x VOX x 2 wide a second).
+const ROCKET_GAP = 0.3, ROCKET_SPEED = 28, ROCKET_R = 1.5, ROCKET_MAX = 40;
+// In flight, and the bursts drawn for 0.6 s: neither is saved (a day resumed has none).
+let rockets = [], booms = [];
+function rocketBurst(d, cx0, cy0, flew) {
+  let ore = 0, full = false, work = 0;
+  for (let y = Math.floor((cy0 - ROCKET_R) * RES); y <= (cy0 + ROCKET_R) * RES; y++)
+    for (let x = Math.floor((cx0 - ROCKET_R) * RES); x <= (cx0 + ROCKET_R) * RES; x++) {
+      const c = cell(x, y);
+      if (!c || c === PAD || BLOCKS[c].tool > G.up.tool) continue;
+      if (Math.hypot((x + 0.5) / RES - cx0, (y + 0.5) / RES - cy0) > ROCKET_R) continue;
+      work += BLOCKS[c].hard;
+      const t = removeCell(x, y, 'dig');
+      if (isOre(t)) {
+        const room = cargoCount(d) < bagCap();
+        oreBit(x, y, t, !room);
+        if (room) { d.cargo[t]++; ore = ore || t; } else full = true;
+      }
+    }
+  events.push({ kind: 'boom', x: cx0, y: cy0 });
+  if (ore) events.push({ kind: 'ore', t: ore });
+  if (full) events.push({ kind: 'full' });
+  booms.push({ x: cx0, y: cy0, t: 0 });
+  d.rocketIn = Math.max(d.rocketIn || 0, work / (toolPower() * VOX * 2) - flew);
+}
+function rocketStep(d, dt) {
+  for (const r of rockets) {
+    const n = Math.ceil(ROCKET_SPEED * dt * RES);
+    for (let i = 0; i < n && !r.done; i++) {
+      r.x += r.wx / RES; r.y += r.wy / RES; r.went += 1 / RES;
+      const c = cell(Math.floor(r.x * RES), Math.floor(r.y * RES));
+      if (c && c !== PAD) { r.done = true; rocketBurst(d, r.x, r.y, r.went / ROCKET_SPEED); }
+      else if (r.went > ROCKET_MAX) r.done = true;
+    }
+  }
+  rockets = rockets.filter(r => !r.done);
+  for (const b of booms) b.t += dt;
+  booms = booms.filter(b => b.t < 0.6);
+}
+// Ore picked up (v7, the owner): each ore voxel the own miner digs flies into the backpack, or
+// drifts off into space when the bag is full, and the ore's name rises over the miner (the last
+// three, one line per ore and full-or-not). Drawn only; never saved or sent.
+const OREBITS_MAX = 240, ORENAME_T = 1.3;
+let orebits = [], orenames = [];
+function oreBit(x, y, t, full) {
+  if (orebits.length < OREBITS_MAX) {
+    const a = Math.random() * 7;
+    orebits.push({ x: (x + 0.5) / RES, y: (y + 0.5) / RES, t: 0, ore: t, full, vx: Math.cos(a) * 1.2, vy: Math.sin(a) * 1.2, wait: Math.random() * 0.15 });
+  }
+  const last = orenames.find(n => n.ore === t && n.full === full && n.t < 0.9);
+  if (last) last.t = Math.min(last.t, 0.3);
+  else orenames.push({ ore: t, full, t: 0 });
+}
+function oreBitStep(dt) {
+  for (const b of orebits) { b.t += dt; if (b.full) { b.x += b.vx * dt; b.y += b.vy * dt; } }
+  orebits = orebits.filter(b => b.t < (b.full ? 1.6 : 0.45 + b.wait));
+  for (const n of orenames) n.t += dt;
+  orenames = orenames.filter(n => n.t < ORENAME_T).slice(-3);
+}
+// The miner's tool, one step (both step() and a room's own step call it).
+function dig(d, dt) {
+  rocketStep(d, dt);
+  oreBitStep(dt);
+  const tool = toolOf();
+  if (tool.cut === 'rocket') {
+    d.rocketIn = Math.max(0, (d.rocketIn || 0) - dt);
+    if (!digging(d) || d.stun > 0) { d.dig = null; return; }
+    const dir = digDir(d), U = upVec(d);
+    d.dig = { a: dir.a, w: dir.w, x: null, y: null, p: 0, tool: tool.id };
+    if (d.rocketIn > 0) return;
+    d.rocketIn = ROCKET_GAP;
+    rockets.push({ x: d.x + U[0] * 0.5 + dir.wx * 0.6, y: d.y + U[1] * 0.5 + dir.wy * 0.6, wx: dir.wx, wy: dir.wy, went: 0 });
+    events.push({ kind: 'strike', tool: 'moukari', x: d.x, y: d.y });
+    return;
+  }
+  toolDig(d, dt, tool);
+  // Nothing in reach: the tool works in the air all the same (v7, the owner: "anna kaivaa myös
+  // tyhjää"): the pick and hammer swing, the drill shakes, the lasers shine their full length.
+  if (d.dig && d.dig.x === null && !d.dig.tough) {
+    d.dig.air = true;
+    if (tool.beat) { d.dig.beat = (d.dig.beat || 0) + dt; if (d.dig.beat >= tool.beat) d.dig.beat -= tool.beat; }
+  }
 }
 function countPaid(cells, bank) {
   let h = 0, n = 0;
@@ -610,7 +771,7 @@ function moveMiner(d, dt) {
   const lift = sy >= 0.3 && Math.abs(sx) >= 0.4 && (ctl.dig || ctl.auto) ? 0 : RES;
   const U = upVec(d), R = [-U[1], U[0]];
   if (faceOf(G.look)) d.face = faceOf(G.look);
-  const c = bodyAt(d.x, d.y, U), gx = ROCK_CX - c[0], gy = ROCK_CY - c[1], gd = Math.hypot(gx, gy);
+  const c = bodyAt(d.x, d.y, U), o = coreOf(c[0], c[1]), gx = o[0] - c[0], gy = o[1] - c[1], gd = Math.hypot(gx, gy);
   if (gd > 1e-6) { const k = GRAV * Math.min(1, gd) / gd * dt; d.vx += gx * k; d.vy += gy * k; }
   let vr = d.vx * R[0] + d.vy * R[1], vu = d.vx * U[0] + d.vy * U[1];
   const acc = d.ground ? 34 : 14;
@@ -630,7 +791,7 @@ function moveMiner(d, dt) {
     let climb = lift;
     if (!lift) { const c = bodyAt(nx, ny, U); if (blockersAt(c[0], c[1]).every(([x, y]) => cell(x, y) === PAD || BLOCKS[cell(x, y)].tool > G.up.tool)) climb = RES; }
     // A ledge: lift the step up along the frame, a voxel at a time, up to one unit.
-    if (d.ground && Math.abs(vr) > 0.3) for (let k = 1; k <= climb && !moved; k++) {
+    if (d.ground && (Math.abs(vr) > 0.3 || Math.abs(sx) >= 0.4 && vr * sx > 0)) for (let k = 1; k <= climb && !moved; k++) {
       const lx = nx + U[0] * k / RES, ly = ny + U[1] * k / RES;
       if (!hits(lx, ly, U) && !hits(d.x + U[0] * k / RES, d.y + U[1] * k / RES, U)) { d.x = lx; d.y = ly; d.climb = (d.climb || 0) + k / RES; moved = true; }
     }
@@ -669,7 +830,7 @@ function moveMiner(d, dt) {
     // Climbing no steps, a voxel's corner can graze the round body part of the way and stop the
     // walk though a whole voxel on is free: that corner is the wall (else the miner stood still
     // with nothing to dig, the owner, v4). From the smallest step a frame takes, in units.
-    if (open && !lift) for (const e of [0.004, 0.01, 0.02, 0.05, 0.1, 0.15, 0.2, 0.25]) {
+    if (open && (!lift || hits(d.x + U[0] / RES, d.y + U[1] / RES, U))) for (const e of [0.004, 0.01, 0.02, 0.05, 0.1, 0.15, 0.2, 0.25]) {
       if (!open) break;
       const c = bodyAt(d.x + R[0] * k * e, d.y + R[1] * k * e, U), b = blockersAt(c[0], c[1]);
       if (b.length) { open = false; best = b; bc = c; bw = w0 = b.reduce((s, v) => s + v[2], 0); }
@@ -734,6 +895,62 @@ function shellStep(d, dt) {
   shells = shells.filter(s => s.t < s.fall + 0.6);
 }
 
+// ---- Darkness (v7, the owner: fog of war) ----
+
+// The rock's inside is dark until the miner's lamp has lit it: seen[] holds 1 for a voxel seen, 2
+// for ore the Skanneri found, 0 for one not seen. At the start the sunlit skin, a unit and a half
+// deep, is seen. The lamp lights LIGHTS[scanner level] units round the miner (the owner: less to
+// see without upgrades); the scanner's ring finds ore range units away every SCAN_GAP seconds.
+const LIGHTS = [2.5, 3, 3.5, 4.5];
+const SCAN_GAP = 2, SCAN_GROW = 0.8; // s between scans; s the ring takes to reach its range
+let seen = new Uint8Array(NX * NY);
+// The voxels seen since draw.js last repainted ([x0, y0, x1, y1], or null), and the scanner's ring
+// (drawn only, never saved).
+let fogDirty = null, scanT = 0, scanRing = null;
+function fogInit() {
+  seen = new Uint8Array(NX * NY);
+  const dist = new Uint8Array(NX * NY).fill(255), q = [], skin = 1.5 * RES;
+  for (let i = 0; i < grid.length; i++) if (!grid[i]) { dist[i] = 0; q.push(i); }
+  for (let h = 0; h < q.length; h++) {
+    const i = q[h], x = i % NX, nd = dist[i] + 1;
+    if (nd > skin) continue;
+    for (const j of [x > 0 ? i - 1 : -1, x < NX - 1 ? i + 1 : -1, i - NX, i + NX]) if (j >= 0 && j < grid.length && dist[j] > nd) { dist[j] = nd; q.push(j); }
+  }
+  for (let i = 0; i < grid.length; i++) if (dist[i] <= skin) seen[i] = 1;
+  fogDirty = null; scanT = 0; scanRing = null;
+}
+// Lights a disc round (cx, cy), in units, as seen (mark 1) or scanned (2); only: which cell types
+// (the scanner's: ore). Only the box round the voxels newly seen is repainted (repainting the lamp's
+// whole square every frame cost 30 ms on a slow phone: measured).
+function reveal(cx, cy, r, mark, only) {
+  const x0 = Math.max(0, Math.floor((cx - r) * RES)), x1 = Math.min(NX - 1, Math.ceil((cx + r) * RES));
+  const y0 = Math.max(0, Math.floor((cy - r) * RES)), y1 = Math.min(NY - 1, Math.ceil((cy + r) * RES));
+  let bx0 = NX, by0 = NY, bx1 = -1, by1 = -1;
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+    const i = y * NX + x;
+    if (seen[i] || !grid[i] || only && !only(grid[i])) continue;
+    if (((x + 0.5) / RES - cx) ** 2 + ((y + 0.5) / RES - cy) ** 2 > r * r) continue;
+    seen[i] = mark;
+    if (x < bx0) bx0 = x; if (x > bx1) bx1 = x; if (y < by0) by0 = y; if (y > by1) by1 = y;
+  }
+  if (bx1 < 0) return;
+  const f = fogDirty;
+  fogDirty = f ? [Math.min(f[0], bx0 - 1), Math.min(f[1], by0 - 1), Math.max(f[2], bx1 + 1), Math.max(f[3], by1 + 1)] : [bx0 - 1, by0 - 1, bx1 + 1, by1 + 1];
+}
+// One step of the lamp and the scanner round the miner d.
+function lookAround(d, dt) {
+  const U = upVec(d), lvl = G.up.scan || 0, cx = d.x + U[0] * 0.5, cy = d.y + U[1] * 0.5;
+  reveal(cx, cy, LIGHTS[lvl], 1);
+  const range = UP.scan.range[lvl];
+  if (range && (scanT -= dt) <= 0) { scanT = SCAN_GAP; scanRing = { x: cx, y: cy, r: range, t: 0 }; }
+  // The ore shows as the ring passes it: a little each step, not all in one frame.
+  if (scanRing) {
+    scanRing.t += dt;
+    reveal(scanRing.x, scanRing.y, scanRing.r * Math.min(1, scanRing.t / SCAN_GROW), 2, isOre);
+    if (scanRing.t > SCAN_GROW) scanRing = null;
+  }
+}
+
 // One step of the day: the miner moves and digs, the air runs down, the ship's guns fire, loose
 // pieces drift off. Returns 'out' (air gone), 'space' (fell off), 'broken' (the rock broke up) or null.
 function step(dt) {
@@ -749,8 +966,10 @@ function step(dt) {
   // Loose pieces drift straight out from the centre: there is no down out there.
   for (const p of debris) { p.age += dt; p.ox += p.vx * dt; p.oy += p.vy * dt; p.rot += p.vr * dt; }
   debris = debris.filter(p => p.age < 5);
-  // Air runs only outside the lander.
-  if (!inLander(d)) d.air = Math.max(0, d.air - dt);
+  // Air runs in the lander too (v7, the owner: "ilma kuluu vaikka olet landerin vieressä").
+  d.air = Math.max(0, d.air - dt);
+  if (!inLander(d)) d.wasOut = true;
+  lookAround(d, dt);
   if (shareLeft() <= BREAK_AT) return 'broken';
   if (d.air <= 0) return 'out';
   // Too far out from the rock is space: the drone has to come.
@@ -796,44 +1015,77 @@ function finish(won) {
 // ---- Saves ----
 
 // The grid saved as runs: the type as one character ('0' + type), the run's length in base 36, a dot.
-function encodeGrid() {
-  const out = [];
-  for (let i = 0; i < grid.length;) {
-    const t = grid[i];
+// a: the rock (default) or v7's seen map, in runs of one value.
+function encodeGrid(a) {
+  const g = a || grid, out = [];
+  for (let i = 0; i < g.length;) {
+    const t = g[i];
     let j = i + 1;
-    while (j < grid.length && grid[j] === t) j++;
+    while (j < g.length && g[j] === t) j++;
     out.push(String.fromCharCode(48 + t) + (j - i).toString(36));
     i = j;
   }
   return out.join('.');
 }
-function decodeGrid(s) {
-  const g = new Uint8Array(NX * NY);
+// size: the voxels it must hold (v7's seen map and v6's smaller rock use it too); top: values below it.
+function decodeGrid(s, size, top) {
+  const g = new Uint8Array(size || NX * NY);
   if (typeof s !== 'string') return null;
   let i = 0;
   for (const run of s.split('.')) {
     const t = run.charCodeAt(0) - 48, n = parseInt(run.slice(1), 36);
-    if (!(t >= 0 && t < BLOCKS.length) || !(n > 0) || i + n > g.length) return null;
+    if (!(t >= 0 && t < (top || BLOCKS.length)) || !(n > 0) || i + n > g.length) return null;
     g.fill(t, i, i + n);
     i += n;
   }
   return i === g.length ? g : null;
 }
-function snapshot() { return Object.assign({}, G, { grid: encodeGrid() }); }
+function snapshot() { return Object.assign({}, G, { grid: encodeGrid(), seen: encodeGrid(seen) }); }
 function restore(o) {
-  if (!o || o.v !== 1 || !o.up || !(o.day >= 1 && o.day <= DAYS)) return false;
+  if (!o || o.v !== 1 || !o.up) return false;
+  setLevel(o.lvl);
+  if (!(o.day >= 1 && o.day <= DAYS)) return false;
   if (!Array.isArray(o.pads) || o.pads.length !== SIDES.length || !(o.padAt >= 0 && o.padAt < SIDES.length)) return false;
   if (!(typeof o.look === 'number')) return false;
   const g = decodeGrid(o.grid);
   if (!g || !['dive', 'shop'].includes(o.phase)) return false;
   grid = g;
   G = Object.assign({}, o);
-  delete G.grid;
+  delete G.grid; delete G.seen;
+  G.lvl = LEVELS[o.lvl] ? o.lvl : 0;
+  G.up = Object.assign({ scan: 0 }, o.up);
   G.pad = G.pads[G.padAt];
   G.mass = countMass();
   debris = []; sparks = []; shells = [];
+  // The darkness as it was; a save without one starts from the skin and the tunnels dug.
+  const sn = decodeGrid(o.seen, NX * NY, 3);
+  if (sn) seen = sn; else fogInit();
   if (G.phase === 'dive' && !G.dive) startDay();
   if (G.dive && typeof G.dive.up !== 'number') G.dive.up = G.pad.up;
   if (G.dive && typeof G.dive.lup !== 'number') G.dive.lup = G.pad.up;
   return true;
+}
+
+// A v6 run (saved under 'peli2', a 192 x 168 world with the rock's centre at 96, 92), as a v7 run:
+// the same rock moved by 32, 32 units to v7's centre, so nothing changes in play. v6's Plasmaleikkuri
+// (tool 4) is v7's Plasmalaser (5). null when it is not a run v6 could go on with.
+const V6_GW = 192, V6_GH = 168, V6_SHIFT = 32;
+function fromV6(o) {
+  if (!o || o.v !== 1 || !o.up || !Array.isArray(o.pads)) return null;
+  const old = decodeGrid(o.grid, V6_GW * RES * V6_GH * RES);
+  if (!old) return null;
+  const g = new Uint8Array(NX * NY), ow = V6_GW * RES, k = V6_SHIFT * RES;
+  for (let y = 0; y < V6_GH * RES; y++) g.set(old.subarray(y * ow, (y + 1) * ow), (y + k) * NX + k);
+  const mv = p => p && typeof p.x === 'number' ? Object.assign({}, p, { x: p.x + V6_SHIFT, y: p.y + V6_SHIFT }) : p;
+  const n = JSON.parse(JSON.stringify(o));
+  n.lvl = 0;
+  n.pads = o.pads.map(mv);
+  n.up = Object.assign({ scan: 0 }, o.up, { tool: o.up.tool >= 4 ? 5 : o.up.tool });
+  if (n.dive) {
+    n.dive.x += V6_SHIFT; n.dive.y += V6_SHIFT; n.dive.lx += V6_SHIFT; n.dive.ly += V6_SHIFT;
+    n.dive.dig = null; n.dive.wasOut = true;
+  }
+  n.grid = encodeGrid(g);
+  delete n.seen;
+  return n;
 }

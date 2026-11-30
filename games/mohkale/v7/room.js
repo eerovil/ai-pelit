@@ -141,8 +141,9 @@ function hostStart(players) {
   hostDay();
 }
 function newPlayer() {
-  return { money: 0, earned: 0, up: { tool: 0, air: 0, bag: 0, jet: 0, ref: 0, guns: 0, lander: 0 }, padAt: 0,
+  return { money: 0, earned: 0, up: { tool: 0, air: 0, bag: 0, scan: 0, jet: 0, ref: 0, guns: 0, lander: 0 }, padAt: 0,
     bag: zeros(), done: null, ready: false, lastDig: 0, lastReq: 0, lastAns: null, heard: 0, inL: true, joined: false,
+    wasOut: false, lastAir: 0,
     released: false, quiet: false, rep: null, p: null };
 }
 function inRoundIds() { return Object.keys(H.pl).filter(id => !H.pl[id].released); }
@@ -154,7 +155,8 @@ function hostDay() {
   H.shellIn = shellGap() * 0.6;
   for (const id of Object.keys(H.pl)) {
     const pl = H.pl[id];
-    Object.assign(pl, { bag: zeros(), done: pl.released ? 'home' : null, quiet: false, ready: false, lastDig: 0, heard: H.t, inL: true, rep: null, p: null });
+    Object.assign(pl, { bag: zeros(), done: pl.released ? 'home' : null, quiet: false, ready: false, lastDig: 0, heard: H.t, inL: true, rep: null, p: null,
+      wasOut: false, lastAir: UP.air.secs[pl.up.air] });
   }
   stAll();
 }
@@ -208,7 +210,7 @@ function hostMsg(m, from) {
     return;
   }
   if (pl.done && m.t !== 'dig') return;
-  if (m.t === 'p' && Array.isArray(m.p)) { pl.p = m.p; pl.heard = H.t; pl.inL = !!m.p[9]; return; }
+  if (m.t === 'p' && Array.isArray(m.p)) { pl.p = m.p; pl.heard = H.t; pl.inL = !!m.p[9]; pl.wasOut = !!m.p[13]; pl.lastAir = +m.p[10] || 0; return; }
   if (m.t === 'dig' && m.n > pl.lastDig) {
     pl.lastDig = m.n;
     const cap = UP.bag.cap[pl.up.bag], e0 = events.length;
@@ -250,6 +252,12 @@ function hostMaybeDay(force) {
 
 // One step of the shared day on the host, apart from its own miner: the day shells, loose pieces'
 // drift, the rock breaking, and the miners who went quiet or ran past the day's limit.
+// How a day ends for a miner the host stops hearing, one past the day's limit or one let go (v7, the
+// design review): home with the bag only from inside the lander, after being out on the rock, and
+// with air left by the clock (air runs in the lander too); else out, the bag lost.
+function endedAs(pl) {
+  return pl.inL && pl.wasOut && pl.lastAir - (H.t - pl.heard) > 0 ? 'home' : 'out';
+}
 function hostStep(dt) {
   if (H.phase !== 'dive') return;
   H.t += dt; H.dayT += dt;
@@ -270,9 +278,13 @@ function hostStep(dt) {
   for (const id of inRoundIds()) {
     const pl = H.pl[id];
     if (pl.done || id === R.me) continue;
-    if (late || H.t - pl.heard > SILENT) { pl.done = pl.inL ? 'home' : 'out'; pl.quiet = !late; if (!pl.inL) pl.bag = zeros(); changed = true; }
+    if (late || H.t - pl.heard > SILENT) { pl.done = endedAs(pl); pl.quiet = !late; if (pl.done !== 'home') pl.bag = zeros(); changed = true; }
   }
-  if (late && NET.view === 'dive' && G.dive && !G.dive.done) { G.dive.done = inLander(G.dive) ? 'home' : 'out'; minerDone(G.dive.done, true); }
+  if (late && NET.view === 'dive' && G.dive && !G.dive.done) {
+    const d = G.dive;
+    d.done = inLander(d) && d.wasOut && d.air > 0 ? 'home' : 'out';
+    minerDone(d.done, true);
+  }
   if (changed) stAll();
   if (shareLeft() <= BREAK_AT) return hostNight(true);
   if (inRoundIds().every(id => H.pl[id].done)) hostNight(false);
@@ -350,7 +362,7 @@ R.on('continue', ids => {
     const pl = H.pl[id];
     if (!pl) continue;
     pl.released = true;
-    if (H.phase === 'dive' && !pl.done) { pl.done = pl.inL ? 'home' : 'out'; if (!pl.inL) pl.bag = zeros(); }
+    if (H.phase === 'dive' && !pl.done) { pl.done = endedAs(pl); if (pl.done !== 'home') pl.bag = zeros(); }
   }
   stAll(); hostMaybeDay();
 });
@@ -364,10 +376,12 @@ function guestMsg(m) {
     // The whole rock: from its seed when untouched; this phone's own cuts not yet answered go.
     const g = m.g ? decodeGrid(m.g) : null;
     if (m.g && !g) return;
+    const had = G && G.seed === m.seed ? seen : null;
     if (!G || G.seed !== m.seed) newRun(m.seed);
     else if (!g) grid = makeRockOnly(m.seed);
     if (g) grid = g;
     G.mass = countMass();
+    roomFog(m.seed, had);
     NET.v = m.v; NET.gap = false; NET.cut = []; NET.pend = [];
     if (G.dive) G.dive.cargo = NET.base.slice();
     events.length = 0;
@@ -396,11 +410,41 @@ function guestMsg(m) {
 }
 // A rock with only its seed: what newRun() made, the pads laid.
 function makeRockOnly(seed) {
-  const keep = G, sh = shells, db = debris;
+  const keep = G, sh = shells, db = debris, sn = seen;
   newRun(seed);
   const g = grid;
-  G = keep; shells = sh; debris = db;
+  G = keep; shells = sh; debris = db; seen = sn;
   return g;
+}
+
+// ---- The dark in a room (v7) ----
+// Each phone keeps its own dark, lit by its own lamp and scanner and by its friends' lamps. A guest
+// that reloads mid-round gets the whole rock again; what it had seen comes back from 'huone-nakyma'
+// (this round and rock only; written every FOG_SAVE s and on leaving the page). The run's own save
+// is never touched in a room.
+const FOG_KEY = 'huone-nakyma', FOG_SAVE = 5;
+let fogSaveIn = FOG_SAVE;
+function roomFog(seed, had) {
+  fogInit();
+  const add = a => { if (a && a.length === seen.length) for (let i = 0; i < a.length; i++) if (a[i] && grid[i] && !seen[i]) seen[i] = a[i]; };
+  add(had);
+  const o = load(FOG_KEY, null);
+  if (o && o.round === NET.round && o.seed === seed) add(decodeGrid(o.seen, NX * NY, 3));
+}
+function saveRoomFog() {
+  if (!NET || !G || NET.over) return;
+  store(FOG_KEY, { round: NET.round, seed: G.seed, day: G.day, seen: encodeGrid(seen) });
+}
+addEventListener('pagehide', saveRoomFog);
+// The friends' lamps light this phone's dark too, each by its own scanner level.
+function friendLamps() {
+  for (const id of Object.keys(NET.others)) {
+    const o = NET.others[id], p = o.p;
+    if (!p || p[11]) continue;
+    const at = o.tr.at();
+    if (!at) continue;
+    reveal(at.x + Math.cos(at.up) * 0.5, at.y + Math.sin(at.up) * 0.5, LIGHTS[Math.min(LIGHTS.length - 1, p[14] | 0)], 1);
+  }
 }
 
 // The bag shown: what the host counted, and this phone's cuts it has not answered yet.
@@ -520,6 +564,7 @@ function roomFrame(dt, ts) {
         if (!G || !G.dive) break;
         guestShells(STEP);
       }
+      if (G && G.dive) friendLamps();
     } else acc = 0;
     if (NET.host && H) hostCollect();
     else if (NET.view === 'dive') takeCuts();
@@ -528,6 +573,8 @@ function roomFrame(dt, ts) {
       moveCamera(dt);
       render(dt, ts / 1000);
       updateHud();
+      airEffect(NET.view === 'dive' ? G.dive : null, ts);
+      if ((fogSaveIn -= dt) <= 0) { fogSaveIn = FOG_SAVE; saveRoomFog(); }
       if (NET.view === 'dive') { showLook(); if (G.day === 1 && G.dive.t < 7 && !hintUntil && !held) controlsHint(G.dive); }
       if (held) roomHint(R.paused ? 'Tauko – odotetaan kaveria' : 'Odotetaan huoneen tekijää…', 'warn');
       else if (NET.view === 'watch') roomHint('Odotetaan: ' + (waitNames().join(', ') || '…'), 'tip');
@@ -549,8 +596,11 @@ function ownStep(dt) {
   const before = G.mass, e0 = events.length;
   dig(d, dt);
   if (NET.host && G.mass !== before) detachNear(e0);
-  if (!inLander(d)) d.air = Math.max(0, d.air - dt);
-  if (!d.warned && d.air < airSecs() * 0.3) { d.warned = true; hint('Happi vähissä – palaa laskeutujaan!', 'warn', 3); sound('halytys', { vol: 0.25 }, [880, 0.2]); }
+  // Air runs in the lander too (v7, the owner), and Lähde waits for a walk out on the rock.
+  d.air = Math.max(0, d.air - dt);
+  if (!inLander(d)) d.wasOut = true;
+  lookAround(d, dt);
+  if (!d.warned && d.air < 30) { d.warned = true; hint('Happi vähissä – palaa laskeutujaan!', 'warn', 3); sound('halytys', { vol: 0.25 }, [880, 0.2]); }
   if (d.air <= 0) minerDone('out');
   else if (Math.hypot(d.x - ROCK_CX, d.y - ROCK_CY) > LOST_R) minerDone('space');
 }
@@ -593,7 +643,7 @@ function minerPack() {
   const d = G.dive;
   return [r2(AiPelitSulava.now()), r2(d.x), r2(d.y), r2(d.up), d.face || 1, d.jet ? 1 : 0,
     d.dig && typeof d.dig.a === 'number' ? r2(d.dig.a) : null, d.stun > 0 ? 1 : 0, G.up.tool, inLander(d) ? 1 : 0,
-    r2(d.air), d.done ? 1 : 0, G.padAt];
+    r2(d.air), d.done ? 1 : 0, G.padAt, d.wasOut ? 1 : 0, G.up.scan || 0];
 }
 function netSend(dt, held) {
   if ((NET.sendT -= dt) > 0) return;
@@ -607,7 +657,7 @@ function netSend(dt, held) {
     for (const id of Object.keys(H.pl)) {
       const pl = H.pl[id];
       if (id === R.me || !pl.p || pl.released) continue;
-      ps[id] = pl.done ? pl.p.slice(0, 11).concat([1, pl.p[12]]) : pl.p;
+      ps[id] = pl.done ? pl.p.slice(0, 11).concat([1], pl.p.slice(12)) : pl.p;
     }
     if (G && G.dive && H.phase === 'dive') ps[R.me] = minerPack();
     R.send({ t: 'f', r: NET.round, day: H.day, dt: r2(H.dayT), ps, w: NET.wait });
