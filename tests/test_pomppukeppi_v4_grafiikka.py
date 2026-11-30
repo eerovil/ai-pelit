@@ -4,7 +4,7 @@ a slow phone gives up, before the pixel ratio."""
 import pytest
 
 from conftest import turn
-from test_pomppukeppi_v3 import go, open_game
+from test_pomppukeppi_v4 import go, open_game
 
 
 def ready(site, context, **kw):
