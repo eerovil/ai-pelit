@@ -10,18 +10,23 @@ let THREE = null, V3 = null, no3d = false;
 function init3d(T) {
   THREE = T;
   const gl = document.getElementById('g');
-  const renderer = new THREE.WebGLRenderer({ canvas: gl, antialias: true, powerPreference: 'high-performance' });
+  // v4 (#669): reversed depth where the phone has it; lib/grafiikka-3 then draws into a float depth
+  // buffer, so the shadows and holes no longer flicker through the tiles they lie on.
+  const renderer = new THREE.WebGLRenderer({ canvas: gl, antialias: true, powerPreference: 'high-performance', reversedDepthBuffer: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#9fd6f2');
   scene.fog = new THREE.Fog(0x9fd6f2, 22, 60);
-  const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 120);
+  // v4 (#669): near 0.3 m, not 0.1: three times the depth precision far away on a phone without
+  // reversed depth. The camera stays several metres above the board (placeCamera), so nothing comes that close.
+  const camera = new THREE.PerspectiveCamera(38, 1, 0.3, 120);
   const hemi = new THREE.HemisphereLight(0xffffff, 0x5a7a3a, 1.6);
   const sun = new THREE.DirectionalLight(0xfff2d8, 1.5);
   sun.position.set(-4, 10, 6);
   scene.add(hemi, sun);
   // v3 (#595): the 3D games' shared nicer graphics (lib/grafiikka-2, which also steps itself down on a slow phone): tone mapping, a sky with
   // clouds over the fog-coloured horizon, rim light, colours, a grass texture and glow.
+  // v4 (#669): lib/grafiikka-3, the same and sharp depth.
   const gfx = window.AiPelitGrafiikka ? AiPelitGrafiikka.setup(THREE, renderer, scene, { zenith: '#4f95d6' }) : null;
   V3 = { renderer, gfx, scene, camera, board: null, n: 0, tiles: null, tileCol: [], flash: null, hares: [], cash: null, qbox: null,
     marker: null, arrow: null, w: 0, h: 0, t: 0, frames: 0, ms: 0, tuned: false, col: new THREE.Color(), v: new THREE.Vector3() };
@@ -37,7 +42,7 @@ function init3d(T) {
   const snow = new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x6a7a88 });
   V3.balls = [0, 1, 2].map(() => {
     const b = new THREE.Mesh(new THREE.SphereGeometry(0.21, 16, 12), snow);
-    const sh = new THREE.Mesh(new THREE.CircleGeometry(0.2, 14), blob(0.38));
+    const sh = layer(new THREE.Mesh(new THREE.CircleGeometry(0.2, 14), blob(0.38)), LAYER.shadow);
     sh.rotation.x = -Math.PI / 2; b.visible = sh.visible = false;
     scene.add(b, sh);
     return { b, sh };
@@ -64,6 +69,17 @@ function blob(opacity) {
     blobTex = new THREE.CanvasTexture(cv);
   }
   return new THREE.MeshBasicMaterial({ color: 0x000000, alphaMap: blobTex, transparent: true, opacity, depthWrite: false });
+}
+// v4 (#669): what lies on the tiles is a layer of lib/grafiikka-3, drawn after what it lies on and
+// pulled toward the camera in either depth mode, rank by rank: the tiles 0, a hole 1, and the soft
+// shadows of the hares and snowballs 2 (a snowball flies over a hole). Without the library, the
+// offset it would give, by hand (v3 had none). A hole's top is now 0.065, 5 mm over the tile's top
+// (0.06) and under the shadows (0.075); v3's at 0.09 hid a shadow crossing a hole.
+const LAYER = { hole: 1, shadow: 2 };
+function layer(m, rank) {
+  if (V3 && V3.gfx) return V3.gfx.layer(m, rank);
+  m.traverse(o => { if (!o.material) return; o.renderOrder = Math.max(o.renderOrder, rank); Object.assign(o.material, { polygonOffset: true, polygonOffsetFactor: -rank, polygonOffsetUnits: -4 * rank }); });
+  return m;
 }
 const lambert = hex => new THREE.MeshLambertMaterial({ color: new THREE.Color(hex) });
 
@@ -126,7 +142,7 @@ function buildBoard(w) {
   for (let k = 0; k < n * n; k++) {
     const x = k % n - half, z = ((k / n) | 0) - half;
     if (w.tiles[k] === ROCK) { const r = new THREE.Mesh(rock, rockM); r.position.set(x, 0.22, z); r.rotation.set(k, k * 2, 0); r.scale.y = 0.8; g.add(r); }
-    if (w.tiles[k] === HOLE) { const h = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 0.04, 20), holeM); h.position.set(x, 0.07, z); g.add(h); }
+    if (w.tiles[k] === HOLE) { const h = layer(new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 0.04, 20), holeM), LAYER.hole); h.position.set(x, 0.045, z); g.add(h); }
   }
   V3.scene.add(g);
   V3.board = g; V3.n = n; V3.boardN = w.board; V3.tiles = tiles; V3.tileCol = new Array(n * n).fill(null); V3.tileHex = new Array(n * n).fill(null); V3.flash = new Float32Array(n * n);
@@ -161,7 +177,7 @@ function hareRig(col) {
     add(new THREE.CylinderGeometry(0.02, 0.03, 0.26, 6), pink, 0, 0.17, 0.03, ear);
     ear.rotation.z = -s * 0.18; ears.push(ear);
   }
-  const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.38, 20), blob(0.45));
+  const shadow = layer(new THREE.Mesh(new THREE.CircleGeometry(0.38, 20), blob(0.45)), LAYER.shadow);
   shadow.rotation.x = -Math.PI / 2;
   g.scale.setScalar(1.3);   // read well on a small phone (a hare is about one square tall)
   V3.scene.add(g, shadow);
@@ -265,6 +281,8 @@ function render3d(w, me, dt) {
   R.render(V3.scene, V3.camera);
 }
 // Screen px of a board point (x, y, height): the names and pop-ups ui.js writes on the 2D canvas.
+// v4 (#669): no behind-the-camera test is needed, with reversed depth or not: the camera looks down
+// at the whole board from metres away, so every board point is in front of it.
 function project3d(x, y, z) {
   const half = (V3.n - 1) / 2, v = V3.v.set(x - half, z, y - half).project(V3.camera);
   return { x: (v.x + 1) / 2 * V3.w, y: (1 - v.y) / 2 * V3.h };
