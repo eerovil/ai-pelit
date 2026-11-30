@@ -141,7 +141,8 @@
 <!-- v7 (#355): aanet-5, where the sounds Eero found too loud are softer or swapped for softer ones -->
 <script src="../../../lib/aanet-5/aanet.js"></script>
 <!-- v9 (#622): lib/grafiikka-2, the same look, stepping itself down on a slow phone -->
-<script src="../../../lib/grafiikka-2/grafiikka.js"></script>
+<!-- v10 (#662): lib/grafiikka-3, the same and sharp depth: no more flicker where one surface lies on another -->
+<script src="../../../lib/grafiikka-3/grafiikka.js"></script>
 <script type="module">
 import * as THREE from '../../../lib/three-r187/three.module.js';
 
@@ -153,7 +154,10 @@ const lerp = (a, b, t) => a + (b - a) * t;
 const c = $('c');
 let renderer;
 try {
-  renderer = new THREE.WebGLRenderer({ canvas: c, antialias: true });
+  // v10 (#662): reversed depth where the phone has it; lib/grafiikka-3 then draws into a float depth
+  // buffer, so the opening in the ice, the wreck's name and the temple's door no longer flicker through
+  // what they lie on.
+  renderer = new THREE.WebGLRenderer({ canvas: c, antialias: true, reversedDepthBuffer: true });
 } catch (e) {
   c.style.display = 'none';
   $('ei').style.display = 'block';
@@ -290,7 +294,18 @@ const input = { x: 0, y: 0, up: false, down: false };
 // ---- Scenes -----------------------------------------------------------------------------------
 const world = new THREE.Scene();
 const inside = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(65, 1, 0.1, 700);
+// v10 (#662): near 0.3 m, not 0.1: three times the depth precision far away on a phone without
+// reversed depth. In the sea the camera rides 17 m behind SISU and keeps 0.6 m under the ice and
+// 1.5 m over the floor; on the ice it is 8 m behind the walker and 4.6 m up. In the caves it comes
+// 0.3 m under the ceiling and about 0.4 m from a wall, so there it is 0.15 m (nearFor), the least the
+// library allows; the caves' thick fog ends the view within some 40 m anyway.
+const camera = new THREE.PerspectiveCamera(65, 1, 0.3, 700);
+const NEAR = { sea: 0.3, ice: 0.3, dive: 0.15 };
+function nearFor(place) {
+  if (camera.near === NEAR[place]) return;
+  camera.near = NEAR[place];
+  camera.updateProjectionMatrix();
+}
 const camLight = new THREE.PointLight(0xd8eeff, 30, 30, 1);
 camera.add(camLight);
 world.add(camera);
@@ -353,7 +368,10 @@ function lightSlots(scene, n) {
     update(camera) {
       found.length = 0;
       pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
-      frustum.setFromProjectionMatrix(pv);
+      // v10 (#662): the camera's own depth mode: with reversed depth its matrix puts the near end at 1
+      // and the far end at 0, and a frustum read the normal way reaches past the real far end (no
+      // lamp lost, and the fog fades those far ones out, but it is the wrong box).
+      frustum.setFromProjectionMatrix(pv, camera.coordinateSystem, camera.reversedDepth);
       camera.getWorldPosition(cam);
       const dens = scene.fog ? scene.fog.density : 0;
       for (const o of LAMPS) {
@@ -387,6 +405,25 @@ function surfaceMat(o) {
   return new THREE.MeshLambertMaterial(rest);
 }
 const mat = (color, o = {}) => surfaceMat({ color, roughness: 0.8, ...o });
+
+// v10 (#662): a flat thing lying on another surface (the opening in the ice, the cave mouths, the
+// wreck's name, the temple's door, the hole by SISU on the ice, the rune stones on a cave floor) is a
+// layer of lib/grafiikka-3: drawn after what it lies on and pulled toward the camera in either depth
+// mode. Each lies on a plain surface, so all are rank 1. The world is built before the library is set
+// up (below), so until then the same offset is given by hand and the library marks those meshes once
+// it is there; without the library they keep the hand-made offset. v9 had no offsets at all.
+const LAYERED = [];
+let layerWith = null;
+function layer(m, rank = 1) {
+  if (layerWith) return layerWith(m, rank);
+  LAYERED.push([m, rank]);
+  m.traverse(o => {
+    if (!o.material) return;
+    o.renderOrder = Math.max(o.renderOrder, rank);
+    Object.assign(o.material, { polygonOffset: true, polygonOffsetFactor: -rank, polygonOffsetUnits: -4 * rank });
+  });
+  return m;
+}
 
 // Sea floor: a displaced plane, coloured by depth.
 {
@@ -441,7 +478,7 @@ const SPHERES = [], COLUMNS = [];
   }
   const pool = new THREE.Mesh(new THREE.PlaneGeometry(9, 9), new THREE.MeshBasicMaterial({ color: bright(0xffe9a8, 1.6) }));
   pool.rotation.x = Math.PI / 2; pool.position.y = -1.3;
-  st.add(pool);
+  st.add(layer(pool));   // v10: 10 cm under the ice; hidden inside the rim box below, a layer all the same
   const rim = new THREE.Mesh(new THREE.BoxGeometry(11, 1, 11), mat(0x8a3b24, { metalness: 0.4 }));
   rim.position.y = -1.6; st.add(rim);
   const ladder = new THREE.Mesh(new THREE.BoxGeometry(0.6, 9, 0.2), mat(0x999999));
@@ -480,7 +517,7 @@ function rustyWindowMat() { return surfaceMat({ color: 0x223, emissive: 0x6fb7c9
   crane.position.set(-18, 16, 3); crane.rotation.x = -0.6; w.add(crane);
   const name = new THREE.Mesh(new THREE.PlaneGeometry(14, 2.5), new THREE.MeshBasicMaterial({
     map: textTexture('RV NORDLYS', 512, 96, 'bold 70px system-ui, sans-serif', '#d9d2c4'), transparent: true }));
-  name.position.set(20, 7, 6.6); w.add(name);
+  name.position.set(20, 7, 6.6); w.add(layer(name));   // v10: 10 cm off the hull's side
   w.position.set(NX, NY - 1, NZ);
   w.rotation.x = 0.12;
   world.add(w);
@@ -521,7 +558,7 @@ function lump(x, y, z, r, m, seed) {
   lump(178, -24, -268, 28, icebergMat, 5); lump(150, -36, -250, 20, icebergMat, 6);
   lump(150, -30, -236, 16, icebergMat, 8);
   const mouth = new THREE.Mesh(new THREE.CircleGeometry(5, 20), new THREE.MeshBasicMaterial({ color: 0x041420 }));
-  mouth.position.set(150, -31, -219.3); world.add(mouth);
+  mouth.position.set(150, -31, -219.3); world.add(layer(mouth));
   const gl = lamp(new THREE.PointLight(0x5fd0ff, 60, 30, 1));
   gl.position.set(150, -31, -214); world.add(gl);
   const name = label('JÄÄVUOREN LUOLA', 24);
@@ -538,7 +575,7 @@ const crystalGeo = new THREE.OctahedronGeometry(1, 0);
     lump(x, floorY(x, z) + r * 0.5, z, r, rock, 20 + i);
   }
   const mouth = new THREE.Mesh(new THREE.CircleGeometry(4.5, 20), new THREE.MeshBasicMaterial({ color: 0x0a0418 }));
-  mouth.position.set(KX, KY + 6, KZ - 7.5); world.add(mouth);
+  mouth.position.set(KX, KY + 6, KZ - 7.5); world.add(layer(mouth));
   const gl = lamp(new THREE.PointLight(0xa070ff, 70, 35, 1));
   gl.position.set(KX, KY + 7, KZ - 2); world.add(gl);
   for (let i = 0; i < 14; i++) {
@@ -571,7 +608,7 @@ for (const id in SITES) {
 // The opening in the ice by the northern shore: daylight through the hole.
 {
   const hole = new THREE.Mesh(new THREE.CircleGeometry(5, 24), new THREE.MeshBasicMaterial({ color: 0xf2fbff }));
-  hole.rotation.x = Math.PI / 2; hole.position.set(HOLE.x, -1.25, HOLE.z); world.add(hole);
+  hole.rotation.x = Math.PI / 2; hole.position.set(HOLE.x, -1.25, HOLE.z); world.add(layer(hole));   // v10: 5 cm under the ice
   const lt = lamp(new THREE.PointLight(0xffffff, 40, 40, 1));
   lt.position.set(HOLE.x, -4, HOLE.z); world.add(lt);
   const name = label('AVANTO · POHJOINEN RANTA', 20); name.position.set(HOLE.x, -8, HOLE.z); world.add(name);
@@ -585,7 +622,7 @@ for (const id in SITES) {
   }
   SPHERES.push([RX - 8, RY + 6, RZ, 10], [RX + 8, RY + 6, RZ, 10], [RX, RY + 14, RZ, 8]);
   const gate = new THREE.Mesh(new THREE.PlaneGeometry(5, 5), new THREE.MeshBasicMaterial({ color: bright(0x4fe0c8, 1.8) }));
-  gate.position.set(RX, RY + 3, RZ + 11.1); world.add(gate);
+  gate.position.set(RX, RY + 3, RZ + 11.1); world.add(layer(gate));   // v10: 10 cm off the temple
   const gl = lamp(new THREE.PointLight(0x4fe0c8, 60, 30, 1)); gl.position.set(RX, RY + 5, RZ + 15); world.add(gl);
   for (let i = 0; i < 10; i++) {
     const a = -1.3 + i * 0.29, x = RX + Math.sin(a) * 26, z = RZ + Math.cos(a) * 26, h = 4 + rr() * 9;
@@ -811,7 +848,7 @@ function buildRoom(site) {
       d.position.set(x, 0.6, z); d.rotation.set(rr() < 0.4 ? Math.PI / 2 : 0, rr() * 3, 0);
       if (rr() < 0.5) {
         const rune = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.06, 0.5), surfaceMat({ color: 0x113, emissive: 0x4fe0c8, emissiveIntensity: 0.9 }));
-        rune.position.set(c * S + S / 2, 0.04, r * S + S / 2); rune.rotation.y = rr(); room.add(rune);
+        rune.position.set(c * S + S / 2, 0.04, r * S + S / 2); rune.rotation.y = rr(); room.add(layer(rune));   // v10: 1 cm over the floor
       }
     } else if (site.theme === 'ice') {
       d = new THREE.Mesh(new THREE.ConeGeometry(0.25 + rr() * 0.2, 0.8 + rr() * 1.2, 6), mat(0xe8f8ff, { roughness: 0.2, emissive: 0x204a66 }));
@@ -1393,7 +1430,7 @@ function personMesh(color) {
   ground.receiveShadow = true;
   ice.add(ground);
   const water = new THREE.Mesh(new THREE.CircleGeometry(3.4, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x0b2a3c }));
-  water.position.y = 0.03; ice.add(water);
+  water.position.y = 0.03; ice.add(layer(water));   // v10: 3 cm over the ice
   const tower = new THREE.Mesh(new THREE.BoxGeometry(1.5, 2.2, 3.4), yellow);
   tower.position.set(0, 1, 0); ice.add(tower);
   for (const z of [-0.3, 0.5]) {
@@ -1864,6 +1901,9 @@ $('uusi').addEventListener('click', () => {
 ice.traverse(o => { if (o.isMesh && !o.material.isMeshBasicMaterial && !o.receiveShadow) o.castShadow = true; });
 const gfx = window.AiPelitGrafiikka ? AiPelitGrafiikka.setup(THREE, renderer, world, { clouds: 0, zenith: SEA_ZENITH }) : null;
 if (gfx) { gfx.add(inside); gfx.add(ice); }
+// v10 (#662): what was built before the library was set up becomes its layers now, and later ones
+// (a cave's rune stones) at once.
+if (gfx) { layerWith = (m, rank) => gfx.layer(m, rank); for (const [m, rank] of LAYERED) gfx.layer(m, rank); }
 let gfxMode = '';
 function gfxFor(mode) {
   if (!gfx || mode === gfxMode) return;
@@ -1872,7 +1912,7 @@ function gfxFor(mode) {
   else if (mode === 'dive') gfx.set({ zenith: null, clouds: 0 });
 }
 // v9 (#622): the lamps' slot lights (lightSlots): two in the sea, where no two lamps stand within
-// 110 m of each other, and CAVE_SLOTS in the caves (tests/test_jaan_alla_v9_valot.py counts the
+// 110 m of each other, and CAVE_SLOTS in the caves (tests/test_jaan_alla_v10_valot.py counts the
 // most a cave ever shows at once).
 const CAVE_SLOTS = 4;
 const seaLamps = lightSlots(world, 2), caveLamps = lightSlots(inside, CAVE_SLOTS);
@@ -1923,17 +1963,20 @@ renderer.setAnimationLoop(now => {
   if (toastT > 0) { toastT -= dt; if (toastT <= 0) $('toast').classList.add('hidden'); }
   if (G.mode === 'ice') {
     gfxMode = 'ice';
+    nearFor('ice');
     drawIce(dt);
     camera.updateMatrixWorld();
     renderer.render(ice, camera);
   } else if (G.mode === 'dive') {
     gfxFor('dive');
+    nearFor('dive');
     drawDiver(dt);
     camera.updateMatrixWorld();   // the camera lives in the sea scene, so update it by hand here
     caveLamps.update(camera);
     renderer.render(inside, camera);
   } else {
     gfxFor('sea');
+    nearFor('sea');
     if (G.mode === 'menu') drawMenu(dt); else drawSub(dt);
     animateWorld(dt);
     camera.updateMatrixWorld();
@@ -1947,7 +1990,7 @@ renderer.setAnimationLoop(now => {
 });
 
 // For tests and the curious: the game as it is.
-Object.assign(window, { seaLamps, caveLamps, CAVE_SLOTS, LAMP_LAYER, drawSub, drawDiver, socketMeshes, THREE, gfx, renderer, world, inside, ice, tune, tuneState: T, G, input, sub, diver, squid, camera, SITES, DOCK, step, goal, act, currentAction, enterSite, leaveSite,
+Object.assign(window, { nearFor, layer, seaLamps, caveLamps, CAVE_SLOTS, LAMP_LAYER, drawSub, drawDiver, socketMeshes, THREE, gfx, renderer, world, inside, ice, tune, tuneState: T, G, input, sub, diver, squid, camera, SITES, DOCK, step, goal, act, currentAction, enterSite, leaveSite,
   dock, newGame, continueGame, saveGame, loadSave, isWall, floorY, drawHud, SCHOOLS, KELP,
   HOLE, CAMP, FIRE, SEATS, walker, bear, surface, boardSisu, crewAt, storm, litCount, sfx, hurt });
 Object.defineProperty(window, 'items', { get: () => items });
