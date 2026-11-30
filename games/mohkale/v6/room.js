@@ -25,6 +25,7 @@ const NET_GAP = 0.1;          // s between a phone's miner messages
 const SILENT = 15;            // host: a miner unheard this long (room not paused) is done for the day
 const DAY_SPARE = 45;         // host: the day's limit is the longest air time plus this
 const HOST_GONE = 2;          // guest: no word from the host this long (its page asleep): stand still
+const LEAD = 1;               // guest: its miner runs at most this many game seconds past the host's day clock
 const RESEND = 1.5;           // s before an unanswered 'done', 'ready', 'buy' or 'join' goes again
 const PART = 7000;            // a big message goes in parts this long (the room's cap is 64 000)
 const COLS = ['#4fa3ff', '#3fcf7f', '#ff8a5c', '#c88aff'];
@@ -99,7 +100,7 @@ R.on('start', st => {
   quitRoom(true);
   NET = { host: st.host, round: st.round, names: {}, cols: {}, others: {}, v: 0, wait: [], view: 'wait',
     sendT: 0, heard: performance.now(), digN: 0, cut: [], base: zeros(), pend: [], q: 0, asked: {}, st: null,
-    page: Math.random().toString(36).slice(2), dayStarted: 0, ready: false, buying: null, gap: false };
+    page: Math.random().toString(36).slice(2), dayStarted: 0, ready: false, buying: null, gap: false, hostDayT: 0 };
   document.body.classList.add('in-room');
   st.players.forEach((p, i) => {
     NET.names[p.id] = p.name; NET.cols[p.id] = COLS[i % COLS.length];
@@ -126,7 +127,8 @@ R.on('leave', () => quitRoom());
 R.on('menu', () => quitRoom());
 
 // A guest's message to the host carries the round and the day.
-function send(m) { m.r = NET.round; m.day = NET.st ? NET.st.day : 0; R.send(m); }
+// It also carries this page's id: the host drops what a page from before a reload sent late.
+function send(m) { m.r = NET.round; m.day = NET.st ? NET.st.day : 0; m.pg = NET.page; R.send(m); }
 
 // ---- The host's shared run ----
 
@@ -188,6 +190,7 @@ function hostMsg(m, from) {
     sendGrid(from); stTo(from); hostWait();
     return;
   }
+  if (m.pg !== pl.page) return;   // a page the host has since replaced (the review: no late dig from it)
   if (m.t === 'need') { sendGrid(from); return; }
   if (m.day !== H.day) return;
   if (m.t === 'buy') { hostBuy(from, m); return; }
@@ -336,7 +339,6 @@ R.on('message', (m, from) => {
   if (!NET || !m || typeof m.t !== 'string') return;
   if (NET.over) { if (m.t === 'end') roomEnd(m); return; }
   if (NET.host) return H && hostMsg(m, from);
-  NET.heard = performance.now();
   if (m.t === 'part') { const whole = partOf(m); if (whole) guestMsg(whole); return; }
   guestMsg(m);
 });
@@ -428,7 +430,7 @@ function applySt(m) {
   if (m.phase === 'dive') {
     const fresh = NET.dayStarted !== m.day;
     if (fresh) {
-      NET.dayStarted = m.day; NET.ready = false;
+      NET.dayStarted = m.day; NET.ready = false; NET.hostDayT = 0;
       for (const id of Object.keys(NET.others)) NET.others[id].p = null;
       G.padAt = Math.min(y.padAt, G.pads.length - 1); G.pad = G.pads[G.padAt];
       startDay();
@@ -501,7 +503,10 @@ function roomHint(text, cls) {
 
 function roomFrame(dt, ts) {
   const now = performance.now();
-  const hostAway = !NET.host && now - NET.heard > HOST_GONE * 1000;
+  // A guest waits for a host whose page is asleep, or so slowed (a phone in a pocket runs its
+  // frames at about once a second) that this miner got ahead of the host's day clock (the review).
+  const ahead = !NET.host && NET.view === 'dive' && G && G.dive && !G.dive.done && G.dive.t > NET.hostDayT + LEAD;
+  const hostAway = !NET.host && (now - NET.heard > HOST_GONE * 1000 || ahead);
   const held = R.paused || hostAway;
   if (flight) flightTick(dt, ts / 1000);
   else if (NET.view === 'ship') shipTick(dt, ts / 1000);
@@ -523,7 +528,7 @@ function roomFrame(dt, ts) {
       moveCamera(dt);
       render(dt, ts / 1000);
       updateHud();
-      if (NET.view === 'dive') { showLook(); if (G.day === 1 && G.dive.t < 7 && !hintUntil) controlsHint(G.dive); }
+      if (NET.view === 'dive') { showLook(); if (G.day === 1 && G.dive.t < 7 && !hintUntil && !held) controlsHint(G.dive); }
       if (held) roomHint(R.paused ? 'Tauko – odotetaan kaveria' : 'Odotetaan huoneen tekijää…', 'warn');
       else if (NET.view === 'watch') roomHint('Odotetaan: ' + (waitNames().join(', ') || '…'), 'tip');
       hintTick();
@@ -605,7 +610,7 @@ function netSend(dt, held) {
       ps[id] = pl.done ? pl.p.slice(0, 11).concat([1, pl.p[12]]) : pl.p;
     }
     if (G && G.dive && H.phase === 'dive') ps[R.me] = minerPack();
-    R.send({ t: 'f', r: NET.round, day: H.day, ps, w: NET.wait });
+    R.send({ t: 'f', r: NET.round, day: H.day, dt: r2(H.dayT), ps, w: NET.wait });
     for (const id of Object.keys(ps)) if (id !== R.me) takeSpot(id, ps[id]);
     return;
   }
@@ -628,6 +633,9 @@ function askAgain(k, make) {
   send(Object.assign({}, make()));
 }
 function takeF(m) {
+  // Only the host's own tick counts as hearing it, and its day clock bounds this phone's miner.
+  NET.heard = performance.now();
+  if (NET.st && m.day === NET.st.day && typeof m.dt === 'number') NET.hostDayT = m.dt;
   NET.wait = Array.isArray(m.w) ? m.w : [];
   if (!m.ps) return;
   for (const id of Object.keys(m.ps)) if (id !== R.me) takeSpot(id, m.ps[id]);

@@ -5,7 +5,8 @@ other on; each player's own money and upgrades, the ship's guns shared and paid 
 the days together (a day ends when every miner is home or out of air, the next starts once
 everyone pressed "Laskeudu"). The design review's notes: a reload mid-dive loses that day's bag,
 the guests stand still while the host's page sleeps, and a reloaded guest goes on with the host's
-dig numbers."""
+dig numbers. The code review's: a slowed host's page holds the guests to its day clock, and
+a dig sent late by a page from before a reload is dropped."""
 import json
 import shutil
 
@@ -114,13 +115,13 @@ def test_two_phones_dig_one_rock_and_share_the_days(phones):
     cap = host.evaluate("UP.bag.cap[0]") * 16
     host.evaluate(f"""id => {{ const pl = H.pl[id], cells = [];
       for (let j = 0; j < grid.length && cells.length < {cap}; j++) if (isOre(grid[j])) cells.push(j);
-      hostMsg({{ t: 'dig', r: NET.round, day: H.day, n: pl.lastDig + 1, c: packCells(cells) }}, id); }}""", gid)
+      hostMsg({{ t: 'dig', r: NET.round, day: H.day, n: pl.lastDig + 1, c: packCells(cells), pg: pl.page }}, id); }}""", gid)
     assert host.evaluate(BAG, gid) == cap
     # A dig message heard twice is counted once.
     n = host.evaluate(f"H.pl[{json.dumps(gid)}].lastDig")
     mass = host.evaluate("G.mass")
     host.evaluate(f"""id => {{ let j = 0; while (!grid[j] || grid[j] === PAD) j++;
-      hostMsg({{ t: 'dig', r: NET.round, day: H.day, n: {n}, c: packCells([j]) }}, id); }}""", gid)
+      hostMsg({{ t: 'dig', r: NET.round, day: H.day, n: {n}, c: packCells([j]), pg: H.pl[id].page }}, id); }}""", gid)
     assert host.evaluate("G.mass") == mass
 
     # The day goes on while anyone is out: the host home first watches and waits for the guest.
@@ -149,7 +150,7 @@ def test_two_phones_dig_one_rock_and_share_the_days(phones):
     guest.wait_for_function(f"NET.st.pot === {gun // 2} && G.money === 0 && !NET.buying")
     # The same buy heard again (its answer was lost) is paid once.
     q = host.evaluate(f"H.pl[{json.dumps(gid)}].lastReq")
-    host.evaluate(f"id => hostMsg({{ t: 'buy', r: NET.round, day: H.day, q: {q}, id: 'guns', lvl: 0 }}, id)", gid)
+    host.evaluate(f"id => hostMsg({{ t: 'buy', r: NET.round, day: H.day, q: {q}, id: 'guns', lvl: 0, pg: H.pl[id].page }}, id)", gid)
     assert host.evaluate("H.pot") == gun // 2
     host.evaluate("roomBuy('guns')")
     assert host.evaluate("[H.guns, H.pot, G.money]") == [1, 0, gun // 2]
@@ -182,12 +183,19 @@ def test_two_phones_dig_one_rock_and_share_the_days(phones):
     guest.evaluate(DIG_ORE, 4)
     host.wait_for_function(f"({BAG})({json.dumps(gid)}) === 4")
     dug = host.evaluate(f"H.pl[{json.dumps(gid)}].lastDig")
+    old_page = guest.evaluate("NET.page")
     guest.errors.clear()
     guest.reload()
     guest.wait_for_function("NET && NET.st && NET.st.day === 2 && NET.view === 'watch'", timeout=15000)
     assert host.evaluate(f"H.pl[{json.dumps(gid)}].done") == "out"
     assert host.evaluate(BAG, gid) == 0
     assert guest.evaluate("NET.digN") == dug
+    # A dig the old page sent, arriving after the new page's join, leaves the rock as it was.
+    left = host.evaluate(f"""([id, pg]) => {{ const pl = H.pl[id], cells = [];
+      for (let j = 0; j < grid.length && cells.length < 6; j++) if (isOre(grid[j])) cells.push(j);
+      hostMsg({{ t: 'dig', r: NET.round, day: H.day, n: pl.lastDig + 1, c: packCells(cells), pg }}, id);
+      return cells.filter(j => grid[j]).length; }}""", [gid, old_page])
+    assert left == 6
 
     # The rock breaks while the guest is offline: back, it is shown the same end as the host.
     # One end on both phones, the room's own button, the solo save untouched.
@@ -222,7 +230,7 @@ def test_a_quiet_miner_is_brought_home_and_the_host_can_start_the_day_for_all(ph
     # Its last cuts, heard after that, still leave the rock, but no ore is counted for them.
     left = host.evaluate(f"""id => {{ const pl = H.pl[id], cells = [];
       for (let j = 0; j < grid.length && cells.length < 6; j++) if (isOre(grid[j])) cells.push(j);
-      hostMsg({{ t: 'dig', r: NET.round, day: H.day, n: pl.lastDig + 1, c: packCells(cells) }}, id);
+      hostMsg({{ t: 'dig', r: NET.round, day: H.day, n: pl.lastDig + 1, c: packCells(cells), pg: pl.page }}, id);
       return [cells.filter(j => grid[j]).length, ({BAG})(id)]; }}""", json.loads(gid))
     assert left == [0, 0]
     home(host)
@@ -240,4 +248,28 @@ def test_a_quiet_miner_is_brought_home_and_the_host_can_start_the_day_for_all(ph
     for p in (host, guest):
         p.wait_for_function(DIVING + " && G.day === 2", timeout=10000)
     assert guest.locator("#force").is_hidden()
+    assert host.errors == [] and guest.errors == []
+
+
+def test_a_slowed_host_holds_the_guests_to_its_day_clock(phones):
+    host, guest = room(phones)
+    gid = guest.evaluate("AiPelitRooms.me")
+    # The host's phone in a pocket: one frame a second, so its day clock crawls but it still talks.
+    host.evaluate("""() => { window.run0 = run; stop(); window.run = () => {};
+      window.slow = setInterval(() => { frame(performance.now()); cancelAnimationFrame(frameId); frameId = 0; }, 1000); }""")
+    guest.wait_for_timeout(4000)
+    t0 = guest.evaluate("G.dive.t")
+    guest.wait_for_timeout(3000)
+    ahead = guest.evaluate("G.dive.t - NET.hostDayT")
+    assert ahead <= 1.1, ahead
+    # (The host's clock gains 0.1 s a frame, its longest step: three frames, under a second.)
+    assert guest.evaluate("G.dive.t") - t0 < 1.0
+    guest.wait_for_function("document.getElementById('hint').textContent.includes('Odotetaan huoneen tekijää')")
+    # Its digs still reach the host meanwhile.
+    guest.evaluate(DIG_ORE, 3)
+    host.wait_for_function(f"({BAG})({json.dumps(gid)}) === 3", timeout=10000)
+    # The host's phone wakes: the guest goes on.
+    host.evaluate("() => { clearInterval(slow); window.run = run0; frameId = 0; lastTs = 0; frameId = requestAnimationFrame(frame); }")
+    t = guest.evaluate("G.dive.t")
+    guest.wait_for_function(f"G.dive.t > {t} + 1", timeout=10000)
     assert host.errors == [] and guest.errors == []
