@@ -93,6 +93,13 @@
       "note": "Hienompi grafiikka ei enää hidasta: hitaalla puhelimella se kevenee itsestään, kunnes peli pyörii sujuvasti.",
       "request": "Uudet 3d versiot pelit, tee performance testejä adblla. Ainakin kaaosrata jumittaa",
       "issue": "eerovil/ai-pelit#617"
+    },
+    {
+      "n": 14,
+      "date": "2026-11-30",
+      "note": "Radan pinnat, viivat ja varjot eivät enää välky toistensa läpi kaukana.",
+      "request": "Kaaosrata v14 (kaaosrata): z-fighting-korjaus (grafiikka-3). Pinnat, jotka on piirretty toistensa päälle (maa, tiet, viivat, varjot, merkinnät), eivät saa enää välkkyä toistensa läpi kaukana. Pelin muu toiminta pysyy ennallaan.",
+      "issue": "eerovil/ai-pelit#663"
     }
   ]
 }
