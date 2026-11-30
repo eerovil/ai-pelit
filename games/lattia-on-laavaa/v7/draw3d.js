@@ -10,13 +10,17 @@ window.L3D = { failed: false, build() {}, draw() {}, resize() {}, project() { re
   L3D.build = w => { pending = w; };
   (window.L3D_LIB || Promise.reject(new Error('no three'))).then(T => {
     let rd;
-    try { rd = new T.WebGLRenderer({ canvas: glc, antialias: true }); } catch (e) { L3D.failed = true; return; }
+    // v7 (#664): reversed depth where the phone has it; lib/grafiikka-3 then draws into a float depth
+    // buffer, so the lava, the floors and the thin things on walls and furniture no longer flicker.
+    try { rd = new T.WebGLRenderer({ canvas: glc, antialias: true, reversedDepthBuffer: true }); } catch (e) { L3D.failed = true; return; }
     let pr = Math.min(devicePixelRatio || 1, 1.5);
     rd.setPixelRatio(pr);
     rd.shadowMap.enabled = true; rd.shadowMap.type = T.PCFShadowMap;   // v5: r187 has no PCFSoft; the shared graphics widen PCF's edge
     const scene = new T.Scene();
     scene.background = new T.Color('#1a0a06');
-    const cam = new T.PerspectiveCamera(60, 1, 0.2, 80);
+    // v7 (#664): near 0.3 m, not 0.2: sharper depth far away on a phone without reversed depth. The
+    // camera stays about 8 m or more from the kid it follows, so nothing comes that close.
+    const cam = new T.PerspectiveCamera(60, 1, 0.3, 80);
     const hemi = new T.HemisphereLight('#fff4e6', '#5a2a14', 1.6);
     scene.add(hemi);
     const sun = new T.DirectionalLight('#fff0dc', 1.9);
@@ -33,6 +37,26 @@ window.L3D = { failed: false, build() {}, draw() {}, resize() {}, project() { re
     // the room's own dim colour (skyFor()), as it did. A slow phone turns the glow off first.
     const gfx = window.AiPelitGrafiikka ? AiPelitGrafiikka.setup(T, rd, scene, { zenith: '#6f78c4', clouds: 0.8 }) : null;
     L3D.gfx = gfx;
+    // v7 (#664): a mesh lying on another surface is drawn after it and pulled toward the camera, rank
+    // above what it lies on: the floor 0, the upper floors' tops 1 (on their slabs), the lava and the
+    // sea 2 (over any floor they rise through); a thin thing on a wall or a piece 1, one on that 2.
+    // The library does it; without the library, the same by hand.
+    function layerOwn(m, rank) {
+      if (gfx) return gfx.layer(m, rank);
+      m.traverse(o => { if (!o.material) return; o.renderOrder = Math.max(o.renderOrder, rank);
+        Object.assign(o.material, { polygonOffset: true, polygonOffsetFactor: -rank, polygonOffsetUnits: -4 * rank }); });
+      return m;
+    }
+    // A layer's material is its own, never the one its base or anything else shares (mat() caches
+    // them by colour): one copy per material and rank.
+    const layered = new Map();
+    function layer(m, rank) {
+      m.traverse(o => { if (!o.material) return;
+        const key = o.material.uuid + ':' + rank;
+        if (!layered.has(key)) layered.set(key, o.material.clone());
+        o.material = layered.get(key); });
+      return layerOwn(m, rank);
+    }
 
     // ---- Shared shapes and materials ----
     const box = new T.BoxGeometry(1, 1, 1);
@@ -94,12 +118,12 @@ window.L3D = { failed: false, build() {}, draw() {}, resize() {}, project() { re
     const lavaK = () => !gfx ? 1 : gfx.bloom() ? 0.6 : 0.8;
     const lavaM = new T.MeshStandardMaterial({ color: '#3a0800', emissive: gfx ? '#ffffff' : '#ff5a10', emissiveMap: lavaTex, emissiveIntensity: 1.25 * lavaK(), map: lavaTex, roughness: 0.5, transparent: true });
     const lava = new T.Mesh(new T.PlaneGeometry(ROOM_W, ROOM_D), lavaM);
-    lava.rotation.x = -Math.PI / 2; lava.receiveShadow = true; scene.add(lava);
+    lava.rotation.x = -Math.PI / 2; lava.receiveShadow = true; scene.add(layerOwn(lava, 2));
     // Koko talo's lava sea once the house goes under (#526): wide, to the horizon.
     const seaTex = lavaTex.clone(); seaTex.needsUpdate = true; seaTex.repeat.set(11, 11);
     const seaM = lavaM.clone(); seaM.map = seaM.emissiveMap = seaTex; seaM.transparent = false;
     const sea = new T.Mesh(new T.PlaneGeometry(90, 90), seaM);
-    sea.rotation.x = -Math.PI / 2; sea.receiveShadow = true; sea.visible = false; scene.add(sea);
+    sea.rotation.x = -Math.PI / 2; sea.receiveShadow = true; sea.visible = false; scene.add(layerOwn(sea, 2));
     const SKY = new T.Color('#f2a27a');
     // On the roof stage the lava sea fades into the sky before its edge (#526, D10).
     const roofFog = new T.Fog(SKY, 18, 44);
@@ -132,24 +156,24 @@ window.L3D = { failed: false, build() {}, draw() {}, resize() {}, project() { re
       part(roomG, box, wallM, X0 - 0.1, H3 / 2, 0, 0.2, H3, ROOM_D + 0.2).castShadow = false;
       part(roomG, box, wallM, X1 + 0.1, H3 / 2, 0, 0.2, H3, ROOM_D + 0.2).castShadow = false;
       // Skirting, darker.
-      part(roomG, box, '#5a3a22', 0, 0.08, Z0 + 0.01, ROOM_W, 0.16, 0.04);
+      layer(part(roomG, box, '#5a3a22', 0, 0.08, Z0 + 0.01, ROOM_W, 0.16, 0.04), 1);
       // The window, where kids that fell sit and watch.
-      part(roomG, box, '#9fd4ff', 0, SILL_Y + 0.75, Z0 + 0.02, 4.2, 1.4, 0.02, { emissive: '#7fc4ff', emissiveIntensity: 0.6 });
-      for (const x of [-2.15, 0, 2.15]) part(roomG, box, '#f6f1e6', x, SILL_Y + 0.75, Z0 + 0.05, 0.1, 1.5, 0.06);
-      part(roomG, box, '#f6f1e6', 0, SILL_Y + 1.5, Z0 + 0.05, 4.4, 0.1, 0.06);
+      layer(part(roomG, box, '#9fd4ff', 0, SILL_Y + 0.75, Z0 + 0.02, 4.2, 1.4, 0.02, { emissive: '#7fc4ff', emissiveIntensity: 0.6 }), 1);
+      for (const x of [-2.15, 0, 2.15]) layer(part(roomG, box, '#f6f1e6', x, SILL_Y + 0.75, Z0 + 0.05, 0.1, 1.5, 0.06), 2);
+      layer(part(roomG, box, '#f6f1e6', 0, SILL_Y + 1.5, Z0 + 0.05, 4.4, 0.1, 0.06), 2);
       part(roomG, box, '#f6f1e6', 0, SILL_Y - 0.04, SILL_Z - 0.02, 4.6, 0.08, 0.44);
       // Something on the walls for each room.
       if (lv === 1) {
-        part(roomG, box, '#16181c', 4.0, 1.55, Z0 + 0.03, 1.7, 0.95, 0.05);   // the TV, beside the window
-        part(roomG, box, '#c49a6c', -4.6, 2.2, Z0 + 0.03, 1.2, 0.8, 0.04);
-        part(roomG, box, '#6aa3c9', -4.6, 2.2, Z0 + 0.06, 1.0, 0.6, 0.02);
+        layer(part(roomG, box, '#16181c', 4.0, 1.55, Z0 + 0.03, 1.7, 0.95, 0.05), 1);   // the TV, beside the window
+        layer(part(roomG, box, '#c49a6c', -4.6, 2.2, Z0 + 0.03, 1.2, 0.8, 0.04), 1);
+        layer(part(roomG, box, '#6aa3c9', -4.6, 2.2, Z0 + 0.06, 1.0, 0.6, 0.02), 2);
       } else if (lv === 2) {
-        part(roomG, box, '#ffcf5a', -4.0, 2.3, Z0 + 0.03, 1.0, 1.3, 0.03);
-        part(roomG, box, '#ff7aa8', 4.2, 2.2, Z0 + 0.03, 1.2, 0.9, 0.03);
-        part(roomG, ball, '#ffe066', 4.6, 2.8, Z0 + 0.05, 0.25, 0.25, 0.03);
+        layer(part(roomG, box, '#ffcf5a', -4.0, 2.3, Z0 + 0.03, 1.0, 1.3, 0.03), 1);
+        layer(part(roomG, box, '#ff7aa8', 4.2, 2.2, Z0 + 0.03, 1.2, 0.9, 0.03), 1);
+        layer(part(roomG, ball, '#ffe066', 4.6, 2.8, Z0 + 0.05, 0.25, 0.25, 0.03), 2);
       } else {
         for (const x of [-4.2, -1.6, 1.0]) part(roomG, box, '#e9e2d0', x, 2.55, Z0 + 0.25, 2.3, 0.8, 0.5);
-        part(roomG, box, '#2b2b2b', -1.6, 0.92, -4.6, 0.6, 0.04, 0.4);   // hob
+        layer(part(roomG, box, '#2b2b2b', -1.6, 0.92, -4.6, 0.6, 0.04, 0.4), 1);   // hob
       }
       // The ceiling lamp's glow.
       part(roomG, ball, '#fff2c8', 0, 3.0, -0.6, 0.35, 0.2, 0.35, { emissive: '#ffe2a0', emissiveIntensity: 1 });
@@ -160,9 +184,9 @@ window.L3D = { failed: false, build() {}, draw() {}, resize() {}, project() { re
     let floorG = null, doors = [], skyG = null, balloon = null, houseBg = null;
     const BALLOON = { x: 0, y: 8.4, z: Z0 - 2.4 };
     function window3d(par, y0) {
-      part(par, box, '#9fd4ff', 0, y0 + SILL_Y + 0.75, Z0 + 0.02, 4.2, 1.4, 0.02, { emissive: '#7fc4ff', emissiveIntensity: 0.6 });
-      for (const x of [-2.15, 0, 2.15]) part(par, box, '#f6f1e6', x, y0 + SILL_Y + 0.75, Z0 + 0.05, 0.1, 1.5, 0.06);
-      part(par, box, '#f6f1e6', 0, y0 + SILL_Y + 1.5, Z0 + 0.05, 4.4, 0.1, 0.06);
+      layer(part(par, box, '#9fd4ff', 0, y0 + SILL_Y + 0.75, Z0 + 0.02, 4.2, 1.4, 0.02, { emissive: '#7fc4ff', emissiveIntensity: 0.6 }), 1);
+      for (const x of [-2.15, 0, 2.15]) layer(part(par, box, '#f6f1e6', x, y0 + SILL_Y + 0.75, Z0 + 0.05, 0.1, 1.5, 0.06), 2);
+      layer(part(par, box, '#f6f1e6', 0, y0 + SILL_Y + 1.5, Z0 + 0.05, 4.4, 0.1, 0.06), 2);
       part(par, box, '#f6f1e6', 0, y0 + SILL_Y - 0.04, SILL_Z - 0.02, 4.6, 0.08, 0.44);
     }
     function buildHouse(R) {
@@ -178,15 +202,15 @@ window.L3D = { failed: false, build() {}, draw() {}, resize() {}, project() { re
         part(g, box, wm, 0, y0 + H / 2, Z0 - 0.1, ROOM_W + 0.4, H, 0.2).castShadow = false;
         part(g, box, wm, X0 - 0.1, y0 + H / 2, 0, 0.2, H, ROOM_D + 0.2).castShadow = false;
         part(g, box, wm, X1 + 0.1, y0 + H / 2, 0, 0.2, H, ROOM_D + 0.2).castShadow = false;
-        part(g, box, '#5a3a22', 0, y0 + 0.08, Z0 + 0.01, ROOM_W, 0.16, 0.04);
+        layer(part(g, box, '#5a3a22', 0, y0 + 0.08, Z0 + 0.01, ROOM_W, 0.16, 0.04), 1);
         window3d(g, y0);
       }
       // Downstairs: the TV and a picture; upstairs: posters and a star.
-      part(floorG[0], box, '#16181c', 4.0, 1.55, Z0 + 0.03, 1.7, 0.95, 0.05);
-      part(floorG[0], box, '#c49a6c', -4.0, 2.2, Z0 + 0.03, 1.2, 0.8, 0.04);
-      part(floorG[0], box, '#6aa3c9', -4.0, 2.2, Z0 + 0.06, 1.0, 0.6, 0.02);
-      part(floorG[1], box, '#ffcf5a', -4.0, FLOOR_H + 2.2, Z0 + 0.03, 1.0, 1.1, 0.03);
-      part(floorG[1], box, '#ff7aa8', 4.2, FLOOR_H + 2.2, Z0 + 0.03, 1.2, 0.9, 0.03);
+      layer(part(floorG[0], box, '#16181c', 4.0, 1.55, Z0 + 0.03, 1.7, 0.95, 0.05), 1);
+      layer(part(floorG[0], box, '#c49a6c', -4.0, 2.2, Z0 + 0.03, 1.2, 0.8, 0.04), 1);
+      layer(part(floorG[0], box, '#6aa3c9', -4.0, 2.2, Z0 + 0.06, 1.0, 0.6, 0.02), 2);
+      layer(part(floorG[1], box, '#ffcf5a', -4.0, FLOOR_H + 2.2, Z0 + 0.03, 1.0, 1.1, 0.03), 1);
+      layer(part(floorG[1], box, '#ff7aa8', 4.2, FLOOR_H + 2.2, Z0 + 0.03, 1.2, 0.9, 0.03), 1);
       const roofY = FLOOR_H * 2;
       for (const [x, z, w, d] of [[0, Z0 + 0.05, ROOM_W, 0.1], [0, Z1 - 0.05, ROOM_W, 0.1], [X0 + 0.05, 0, 0.1, ROOM_D], [X1 - 0.05, 0, 0.1, ROOM_D]]) {
         part(floorG[2], box, '#d8dde2', x, roofY + 0.9, z, w, 0.08, d);
@@ -203,23 +227,23 @@ window.L3D = { failed: false, build() {}, draw() {}, resize() {}, project() { re
         if (st.kind === 'step') {
           const g = floorG[st.floor];
           slab(g, '#9a6a3c', st.x, st.top, st.z, st.w, st.top - st.bot, st.d);
-          slab(g, '#c79a68', st.x, st.top + 0.005, st.z + st.d / 2 - 0.04, st.w, 0.03, 0.08);   // the nose
+          layer(slab(g, '#c79a68', st.x, st.top + 0.005, st.z + st.d / 2 - 0.04, st.w, 0.03, 0.08), 1);   // the nose
         } else if (st.kind === 'rail') {
           const mid = st.bot + FLOOR_H - SLAB;
           slab(floorG[st.floor], '#f3ede0', st.x, mid, st.z, st.w, mid - st.bot, st.d);
           slab(floorG[st.floor + 1], '#f3ede0', st.x, st.top, st.z, st.w, st.top - mid - SLAB, st.d);
-          slab(floorG[st.floor + 1], '#8a5a34', st.x, st.top + 0.04, st.z, st.w + 0.06, 0.08, st.d);
+          layer(slab(floorG[st.floor + 1], '#8a5a34', st.x, st.top + 0.04, st.z, st.w + 0.06, 0.08, st.d), 1);
         } else if (st.kind === 'guard') {
           slab(floorG[st.floor], '#f3ede0', st.x, st.top, st.z, st.w, st.top - st.bot, st.d);
-          slab(floorG[st.floor], '#8a5a34', st.x, st.top + 0.04, st.z, st.w + 0.06, 0.08, st.d + 0.06);
+          layer(slab(floorG[st.floor], '#8a5a34', st.x, st.top + 0.04, st.z, st.w + 0.06, 0.08, st.d + 0.06), 1);
         } else if (st.kind === 'door') {
           // Hinged on the wall side; swings out into the room when it opens.
           const left = st.stair === 0, piv = new T.Group(), hx = left ? st.x - st.w / 2 : st.x + st.w / 2;
           piv.position.set(hx, st.bot, st.z); floorG[st.floor].add(piv);
           const s = left ? 1 : -1, h = st.top - st.bot;
           part(piv, box, '#b5793f', s * st.w / 2, h / 2, 0, st.w, h, st.d);
-          part(piv, box, '#8e5c2c', s * st.w / 2, h * 0.72, st.d / 2 + 0.005, st.w - 0.25, h * 0.3, 0.01);
-          part(piv, box, '#8e5c2c', s * st.w / 2, h * 0.3, st.d / 2 + 0.005, st.w - 0.25, h * 0.38, 0.01);
+          layer(part(piv, box, '#8e5c2c', s * st.w / 2, h * 0.72, st.d / 2 + 0.005, st.w - 0.25, h * 0.3, 0.01), 1);
+          layer(part(piv, box, '#8e5c2c', s * st.w / 2, h * 0.3, st.d / 2 + 0.005, st.w - 0.25, h * 0.38, 0.01), 1);
           part(piv, ball, '#e6c24a', s * (st.w - 0.15), h * 0.48, st.d / 2 + 0.04, 0.05, 0.05, 0.05);
           doors.push({ piv, at: st.openAt, s: left ? -1 : 1 });
           // The frame.
@@ -229,7 +253,7 @@ window.L3D = { failed: false, build() {}, draw() {}, resize() {}, project() { re
           const g = floorG[st.floor], th = st.top - st.bot;
           part(g, box, mat('#e9e3d6', { roughness: 0.9 }), st.x, st.bot + th / 2 - 0.01, st.z, st.w, th - 0.02, st.d).castShadow = false;
           const top = new T.Mesh(new T.PlaneGeometry(st.w, st.d), woodM[st.floor]);
-          top.rotation.x = -Math.PI / 2; top.position.set(st.x, st.top, st.z); top.receiveShadow = true; g.add(top);
+          top.rotation.x = -Math.PI / 2; top.position.set(st.x, st.top, st.z); top.receiveShadow = true; g.add(layer(top, 1));
         }
       }
       // The sky stage: rooftops of other houses sticking out of the lava sea, far off.
@@ -273,16 +297,16 @@ window.L3D = { failed: false, build() {}, draw() {}, resize() {}, project() { re
       inner.position.y = p.bot || 0;
       switch (p.kind) {
         case 'chimney': slab(inner, c, 0, h, 0, w, h, d); slab(inner, '#6e2f26', 0, h + 0.08, 0, w + 0.12, 0.1, d + 0.12);
-          for (let y = 0.25; y < h; y += 0.25) slab(inner, '#8a3a2f', 0, y, d / 2 + 0.005, w, 0.03, 0.01); break;
+          for (let y = 0.25; y < h; y += 0.25) layer(slab(inner, '#8a3a2f', 0, y, d / 2 + 0.005, w, 0.03, 0.01), 1); break;
         case 'skylight': slab(inner, '#d8dde2', 0, h - 0.06, 0, w, h - 0.06, d);
           slab(inner, c, 0, h, 0, w - 0.12, 0.06, d - 0.12, { emissive: '#7fc4ff', emissiveIntensity: 0.4, roughness: 0.2 }); break;
-        case 'tank': part(inner, cyl, c, 0, h / 2, 0, w / 2, h, d / 2); part(inner, cyl, '#a9b0b7', 0, h - 0.02, 0, w / 2 - 0.04, 0.05, d / 2 - 0.04); break;
+        case 'tank': part(inner, cyl, c, 0, h / 2, 0, w / 2, h, d / 2); layer(part(inner, cyl, '#a9b0b7', 0, h - 0.02, 0, w / 2 - 0.04, 0.05, d / 2 - 0.04), 1); break;
         case 'pot': part(inner, cyl, c, 0, h * 0.35, 0, w / 2, h * 0.7, d / 2); part(inner, ball, '#4f9a4a', 0, h * 0.78, 0, w / 2, h * 0.3, d / 2); break;
         case 'planter': slab(inner, c, 0, h - 0.08, 0, w, h - 0.08, d);
           for (let i = 0; i < 3; i++) part(inner, ball, '#5aa84f', (i - 1) * w / 3, h - 0.06, 0, w / 7, 0.1, d / 3); break;
         case 'bench': slab(inner, c, 0, h, 0, w, 0.08, d); legs(inner, w, d, h, 0.08, '#4a4f55'); break;
         case 'vent': slab(inner, c, 0, h, 0, w, h, d);
-          for (let i = 0; i < 3; i++) slab(inner, '#5c6369', 0, h * (0.3 + i * 0.2), d / 2 + 0.005, w - 0.15, 0.04, 0.01); break;
+          for (let i = 0; i < 3; i++) layer(slab(inner, '#5c6369', 0, h * (0.3 + i * 0.2), d / 2 + 0.005, w - 0.15, 0.04, 0.01), 1); break;
         case 'sofa': slab(inner, c, 0, h - 0.18, 0, w, h - 0.18, d); slab(inner, '#4f97a5', 0, h, 0.03, w - 0.1, 0.18, d - 0.12);
           for (const s of [-1, 1]) slab(inner, c, s * (w / 2 - 0.12), h + 0.15, 0, 0.24, h + 0.15, d); break;
         case 'sofaback': slab(inner, c, 0, h, 0, w, h, d); break;
@@ -293,7 +317,7 @@ window.L3D = { failed: false, build() {}, draw() {}, resize() {}, project() { re
           slab(inner, c, 0, h, 0, w, 0.08, d); legs(inner, w, d, h, 0.08, p.kind === 'desk' ? '#c9b48c' : '#5e3b20'); break;
         case 'stool': case 'chair':
           slab(inner, c, 0, h, 0, w, 0.07, d); legs(inner, w, d, h, 0.07, '#6b4426'); break;
-        case 'pouf': part(inner, cyl, c, 0, h / 2, 0, w / 2, h, d / 2); part(inner, cyl, '#f0c070', 0, h - 0.01, 0, w / 2 - 0.05, 0.03, d / 2 - 0.05); break;
+        case 'pouf': part(inner, cyl, c, 0, h / 2, 0, w / 2, h, d / 2); layer(part(inner, cyl, '#f0c070', 0, h - 0.01, 0, w / 2 - 0.05, 0.03, d / 2 - 0.05), 1); break;
         case 'cushion': case 'dogbed': part(inner, ball, c, 0, h / 2, 0, w / 2, h / 2, d / 2);
           if (p.kind === 'dogbed') part(inner, ball, '#e8d2b0', 0, h * 0.8, 0, w / 2 - 0.15, h / 3, d / 2 - 0.15); break;
         case 'beanbag': part(inner, ball, c, 0, h / 2, 0, w / 2, h / 2, d / 2); break;
@@ -303,18 +327,18 @@ window.L3D = { failed: false, build() {}, draw() {}, resize() {}, project() { re
         case 'shelf': case 'wardrobe': case 'fridge': case 'cupboard':
           slab(inner, c, 0, h, 0, w, h, d);
           if (p.kind === 'shelf') for (let y = 0.4; y < h - 0.1; y += 0.45) {
-            slab(inner, '#5e3b20', 0, y + 0.03, 0, w + 0.02, 0.05, d + 0.02);
-            for (let i = 0; i < 4; i++) slab(inner, ['#c0392b', '#2e86c1', '#f1c40f', '#27ae60'][i], w / 2 + 0.005, y + 0.3, -d / 2 + 0.35 + i * 0.5, 0.02, 0.26, 0.12);
+            layer(slab(inner, '#5e3b20', 0, y + 0.03, 0, w + 0.02, 0.05, d + 0.02), 1);
+            for (let i = 0; i < 4; i++) layer(slab(inner, ['#c0392b', '#2e86c1', '#f1c40f', '#27ae60'][i], w / 2 + 0.005, y + 0.3, -d / 2 + 0.35 + i * 0.5, 0.02, 0.26, 0.12), 1);
           } else {
-            slab(inner, '#888', w / 2 + 0.01, h * 0.62, d * 0.15, 0.02, 0.3, 0.04);
-            slab(inner, '#cfcfcf', w / 2 + 0.005, h * 0.5, 0, 0.01, 0.02, d - 0.05);
+            layer(slab(inner, '#888', w / 2 + 0.01, h * 0.62, d * 0.15, 0.02, 0.3, 0.04), 2);
+            layer(slab(inner, '#cfcfcf', w / 2 + 0.005, h * 0.5, 0, 0.01, 0.02, d - 0.05), 1);
           }
           break;
         case 'counter': slab(inner, c, 0, h - 0.05, 0, w, h - 0.05, d); slab(inner, '#5a5f66', 0, h, 0, w + 0.04, 0.05, d + 0.04);
-          for (let i = 0; i < 3; i++) slab(inner, '#e0dccf', -w / 3 + i * w / 3, h * 0.5, d / 2 + 0.01, w / 3 - 0.06, h - 0.2, 0.02); break;
+          for (let i = 0; i < 3; i++) layer(slab(inner, '#e0dccf', -w / 3 + i * w / 3, h * 0.5, d / 2 + 0.01, w / 3 - 0.06, h - 0.2, 0.02), 1); break;
         case 'tvbench': case 'chest': case 'toybox': case 'basket':
           slab(inner, c, 0, h, 0, w, h, d);
-          slab(inner, p.kind === 'toybox' ? '#ffd23f' : '#3b2414', 0, h + 0.01, 0, w - 0.06, 0.02, d - 0.06); break;
+          layer(slab(inner, p.kind === 'toybox' ? '#ffd23f' : '#3b2414', 0, h + 0.01, 0, w - 0.06, 0.02, d - 0.06), 1); break;
         case 'blocks': {
           const cs = ['#e74c3c', '#3498db', '#2ecc71', '#f1c40f'];
           slab(inner, cs[p.i % 4], 0, h / 2, 0, w, h / 2, d); slab(inner, cs[(p.i + 1) % 4], 0, h, 0, w * 0.9, h / 2, d * 0.9); break;
@@ -332,7 +356,7 @@ window.L3D = { failed: false, build() {}, draw() {}, resize() {}, project() { re
     function floatModel(f) {
       const g = new T.Group(), c = FCOL[f.kind] || '#ccc';
       if (f.kind === 'fcushion') part(g, ball, c, 0, -0.1, 0, f.w / 2, 0.12, f.d / 2);
-      else if (f.kind === 'book') { slab(g, c, 0, 0, 0, f.w, 0.18, f.d); slab(g, '#fffbe8', 0.02, -0.03, 0, f.w - 0.04, 0.12, f.d + 0.01); }
+      else if (f.kind === 'book') { slab(g, c, 0, 0, 0, f.w, 0.18, f.d); layer(slab(g, '#fffbe8', 0.02, -0.03, 0, f.w - 0.04, 0.12, f.d + 0.01), 1); }
       else if (f.kind === 'duck') { part(g, ball, c, 0, -0.12, 0, f.w / 2, 0.2, f.d / 2); part(g, ball, c, f.w * 0.3, 0.1, 0, 0.16, 0.16, 0.16); part(g, ball, '#ff8a1a', f.w * 0.3 + 0.15, 0.08, 0, 0.08, 0.04, 0.06); }
       else if (f.kind === 'raft') {
         for (let i = 0; i < 5; i++) part(g, cyl, '#9a6a3c', 0, -0.12, (i - 2) * f.d / 5, 0.13, f.w, 0.13).rotation.z = Math.PI / 2;
@@ -342,12 +366,12 @@ window.L3D = { failed: false, build() {}, draw() {}, resize() {}, project() { re
         part(g, ball, '#ffd23f', 0, -0.02, 0, f.w / 2 - 0.15, 0.06, f.d / 2 - 0.15);
       } else if (f.kind === 'door') {
         slab(g, '#b5793f', 0, 0, 0, f.w, 0.12, f.d);
-        slab(g, '#8e5c2c', -f.w * 0.2, 0.005, 0, f.w * 0.45, 0.01, f.d - 0.2);
-        slab(g, '#8e5c2c', f.w * 0.27, 0.005, 0, f.w * 0.35, 0.01, f.d - 0.2);
+        layer(slab(g, '#8e5c2c', -f.w * 0.2, 0.005, 0, f.w * 0.45, 0.01, f.d - 0.2), 1);
+        layer(slab(g, '#8e5c2c', f.w * 0.27, 0.005, 0, f.w * 0.35, 0.01, f.d - 0.2), 1);
         part(g, ball, '#e6c24a', f.w / 2 - 0.15, 0.03, f.d / 2 - 0.12, 0.05, 0.05, 0.05);
       } else if (f.kind === 'bigcushion') { part(g, ball, '#6fb7e8', 0, -0.12, 0, f.w / 2, 0.16, f.d / 2); part(g, ball, '#ffffff', 0, 0.02, 0, 0.12, 0.03, 0.12); }
       else if (f.kind === 'log') { const l = part(g, cyl, '#7a5233', 0, -0.12, 0, f.d / 2, f.w, f.d / 2); l.rotation.z = Math.PI / 2;
-        for (const s of [-1, 1]) { const e = part(g, cyl, '#d9b27a', s * f.w / 2, -0.12, 0, f.d / 2 - 0.03, 0.02, f.d / 2 - 0.03); e.rotation.z = Math.PI / 2; } }
+        for (const s of [-1, 1]) { const e = layer(part(g, cyl, '#d9b27a', s * f.w / 2, -0.12, 0, f.d / 2 - 0.03, 0.02, f.d / 2 - 0.03), 1); e.rotation.z = Math.PI / 2; } }
       else slab(g, c, 0, 0, 0, f.w, 0.2, f.d);
       scene.add(g);
       return g;
@@ -610,15 +634,21 @@ window.L3D = { failed: false, build() {}, draw() {}, resize() {}, project() { re
       sun.target.position.set(look.x, look.y, look.z); sun.position.set(look.x - 5, look.y + 14, look.z + 8);
       rd.render(scene, cam);
     };
-    const v = new T.Vector3();
+    const v = new T.Vector3(), vc = new T.Vector3();
     // The outfit each kid is drawn in ('' its own colours), for the tests (v4, #572).
     L3D.kidOutfit = id => kids.has(id) ? kids.get(id).userData.outfit : null;
     L3D.kidGeos = id => { const g = kids.get(id), u = []; if (g) g.traverse(m => { if (m.isMesh) u.push(m.geometry.uuid); }); return u; };
     L3D.kidHead = id => { const g = kids.get(id); let n = 0; if (g) g.userData.body.children.forEach(c => { if (c.isGroup && c.scale.x < 0.2 && c.scale.x > 0.15) c.traverse(m => { if (m.isMesh) n++; }); }); return n; };
+    // The scene, the floats' models and three.js itself, for the depth tests (v7, #664).
+    Object.assign(L3D, { scene, floatModel, T, lava, sea, camera: cam });
     L3D.tilt = i => pieces[i] ? [pieces[i].userData.inner.rotation.x, pieces[i].userData.inner.rotation.z] : null;
     L3D.project = (x, y, z) => {
-      v.set(x, y, z).project(cam);
-      if (v.z > 1 || v.z < -1) return null;
+      // v7 (#664): behind the camera judged in the camera's own space: with reversed depth a point
+      // behind it projects below 0, inside v6's -1..1 test.
+      v.set(x, y, z);
+      const d = -vc.copy(v).applyMatrix4(cam.matrixWorldInverse).z;
+      if (d < cam.near || d > cam.far) return null;
+      v.project(cam);
       return [(v.x + 1) / 2 * (glc.clientWidth || innerWidth), (1 - v.y) / 2 * (glc.clientHeight || innerHeight)];
     };
   }).catch(() => { L3D.failed = true; });

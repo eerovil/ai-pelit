@@ -10,7 +10,9 @@ window.K3D = { ready: false, failed: false, fail() { K3D.failed = true; const b 
   const glc = document.getElementById('g');
   window.K3D_LIB.then(T => {
     let rd;
-    try { rd = new T.WebGLRenderer({ canvas: glc, antialias: true }); } catch (e) { K3D.fail(); return; }
+    // v14 (#663): reversed depth where the phone has it; lib/grafiikka-3 then draws into a float depth buffer, so the
+    // belts, the paint on the floor and the runners' shadows no longer flicker through the floor far up the course.
+    try { rd = new T.WebGLRenderer({ canvas: glc, antialias: true, reversedDepthBuffer: true }); } catch (e) { K3D.fail(); return; }
     let ratio = Math.min(window.devicePixelRatio || 1, 1.5);
     rd.setPixelRatio(ratio);
     // v12: PCFShadowMap, as three r187 has no PCFSoftShadowMap; the library's softShadows widen its edges.
@@ -19,6 +21,8 @@ window.K3D = { ready: false, failed: false, fail() { K3D.failed = true; const b 
     const scene = new T.Scene();
     scene.background = new T.Color(SKY);
     scene.fog = new T.Fog(SKY, 28, 75);
+    // v14 (#663): near stays 0.3 m (the least #655 allows without a reason): the camera rides 7 m behind and 5 m above
+    // the runner it follows, so nothing comes nearer than that.
     const cam = new T.PerspectiveCamera(70, 1, 0.3, 200);
     scene.add(new T.HemisphereLight('#f4ecff', '#3b2a6b', 1.6));
     const sun = new T.DirectionalLight('#fff1dc', 2.2);
@@ -32,6 +36,17 @@ window.K3D = { ready: false, failed: false, fail() { K3D.failed = true; const b 
     // down (to nothing added) within about two seconds, as grafiikka-1 took a Redmi Note 5 from 60 to 17 frames a second.
     const gfx = window.AiPelitGrafiikka ? AiPelitGrafiikka.setup(T, rd, scene, { zenith: '#12063a' }) : null;
     K3D.gfx = gfx;
+    // v14 (#663): what lies on the floor is a layer of lib/grafiikka-3, drawn after what it lies on and pulled toward
+    // the camera in either depth mode, rank by rank: the floor 0, a belt and a disc's cross 1, the section names, the
+    // checkpoint lines and the finish line 2, and a runner's round shadow 3 (it may lie on any of them). Without the
+    // library, the offset it would give, by hand (v13 had none: these lay 2-3 cm above the floor).
+    const LAYER = { belt: 1, cross: 1, paint: 2, shadow: 3 };
+    const layer = (m, rank) => {
+      if (gfx) return gfx.layer(m, rank);
+      m.traverse(o => { if (!o.material) return; o.renderOrder = Math.max(o.renderOrder, rank); Object.assign(o.material, { polygonOffset: true, polygonOffsetFactor: -rank, polygonOffsetUnits: -4 * rank }); });
+      return m;
+    };
+    K3D.LAYER = LAYER;
 
     // ---- Shared shapes and paint ----
     const box = new T.BoxGeometry(1, 1, 1), ball = new T.SphereGeometry(1, 20, 14);
@@ -75,7 +90,7 @@ window.K3D = { ready: false, failed: false, fail() { K3D.failed = true; const b 
         g.font = '900 ' + Math.round(ch * 0.8) + 'px system-ui,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
         g.fillStyle = color; g.fillText(text, cw / 2, ch / 2);
       });
-      return new T.Mesh(flat(w, d), new T.MeshBasicMaterial({ map: tx, transparent: true, depthWrite: false, fog: true }));
+      return layer(new T.Mesh(flat(w, d), new T.MeshBasicMaterial({ map: tx, transparent: true, depthWrite: false, fog: true })), LAYER.paint);
     }
     function clear() {
       // Free what the last course made on the graphics card; the shared shapes stay.
@@ -105,7 +120,7 @@ window.K3D = { ready: false, failed: false, fail() { K3D.failed = true; const b 
           g.beginPath(); g.moveTo(-16, 8); g.lineTo(0, -10); g.lineTo(16, 8); g.stroke();
         });
         tx.wrapS = tx.wrapT = T.RepeatWrapping; tx.repeat.set((b.x1 - b.x0) / 1.6, (b.y1 - b.y0) / 1.8);
-        const m = onGround(new T.Mesh(flat(b.x1 - b.x0, b.y1 - b.y0), new T.MeshStandardMaterial({ map: tx, roughness: 0.8 })), (b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, 0.02);
+        const m = onGround(layer(new T.Mesh(flat(b.x1 - b.x0, b.y1 - b.y0), new T.MeshStandardMaterial({ map: tx, roughness: 0.8 })), LAYER.belt), (b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, 0.02);
         m.receiveShadow = true;
         moving.belts.push({ b, tx });
       }
@@ -122,7 +137,7 @@ window.K3D = { ready: false, failed: false, fail() { K3D.failed = true; const b 
         const g = new T.Group(), top = std('#c3a6ff'), side = std('#6a4bb3');
         const body = new T.Mesh(cyl, [side, top, side]); body.scale.set(d.r, 0.8, d.r); body.position.y = -0.4;
         body.castShadow = body.receiveShadow = true; g.add(body);
-        for (let k = 0; k < 2; k++) { const s = new T.Mesh(box, std('#ffffff')); s.scale.set(d.r * 1.8, 0.04, 0.16); s.rotation.y = k * Math.PI / 2; s.position.y = 0.02; g.add(s); }
+        for (let k = 0; k < 2; k++) { const s = new T.Mesh(box, std('#ffffff')); s.scale.set(d.r * 1.8, 0.04, 0.16); s.rotation.y = k * Math.PI / 2; s.position.y = 0.02; g.add(layer(s, LAYER.cross)); }
         g.position.set(d.x, d.h || 0, -d.y); world.add(g); moving.discs.push({ d, g });
       }
       const red = std('#e63946'), white = std('#ffffff'), hubM = std('#9d0208');
@@ -159,10 +174,10 @@ window.K3D = { ready: false, failed: false, fail() { K3D.failed = true; const b 
       const dash = canvasTex(64, 8, (g) => { g.fillStyle = 'rgba(126,224,129,.95)'; g.fillRect(0, 0, 36, 8); });
       dash.wrapS = T.RepeatWrapping; dash.repeat.set(20, 1);
       // v12: brighter than white, so the checkpoint lines glow.
-      CPS.slice(1, -1).forEach(y => onGround(new T.Mesh(flat(10, 0.3), new T.MeshBasicMaterial({ map: dash, color: new T.Color(1.6, 1.6, 1.6), transparent: true, depthWrite: false })), 0, y - 1.2));
+      CPS.slice(1, -1).forEach(y => onGround(layer(new T.Mesh(flat(10, 0.3), new T.MeshBasicMaterial({ map: dash, color: new T.Color(1.6, 1.6, 1.6), transparent: true, depthWrite: false })), LAYER.paint), 0, y - 1.2));
       const check = canvasTex(160, 16, (g) => { for (let i = 0; i < 20; i++) for (let j = 0; j < 2; j++) { g.fillStyle = (i + j) % 2 ? '#111' : '#fff'; g.fillRect(i * 8, j * 8, 8, 8); } });
       check.magFilter = T.NearestFilter;
-      onGround(new T.Mesh(flat(10, 1), new T.MeshBasicMaterial({ map: check })), 0, FIN);
+      onGround(layer(new T.Mesh(flat(10, 1), new T.MeshBasicMaterial({ map: check })), LAYER.paint), 0, FIN);
       const fb = baseAt(0, FIN + 0.5), archM = std('#ffd166');
       for (const sx of [-5.2, 5.2]) { const m = new T.Mesh(box, archM); m.scale.set(0.35, 3.6, 0.35); m.position.set(sx, fb + 1.8, -FIN); m.castShadow = true; world.add(m); }
       const sign = new T.Mesh(new T.PlaneGeometry(10.8, 1.1), new T.MeshBasicMaterial({ map: canvasTex(512, 52, (g, w, h) => {
@@ -221,7 +236,7 @@ window.K3D = { ready: false, failed: false, fail() { K3D.failed = true; const b 
         fig.scale.setScalar(FIG); fig.rotation.y = Math.PI; // the figure faces +z, a runner -z
         fig.traverse(m => { if (m.isMesh) m.castShadow = true; });
         tilt.add(fig);
-        const sh = new T.Mesh(shadowG, shadowM);
+        const sh = layer(new T.Mesh(shadowG, shadowM), LAYER.shadow);
         scene.add(g, sh);
         o = { g, tilt, sh, eyes: [], mat: null, fig, key, head: 0, J: fig.userData.joints };
         bodies.set(r, o);
@@ -233,7 +248,7 @@ window.K3D = { ready: false, failed: false, fail() { K3D.failed = true; const b 
         const e = new T.Mesh(ball, eyeM); e.scale.set(0.11, 0.13, 0.08); e.position.set(ex, 0.86, -0.3); tilt.add(e);
         const p = new T.Mesh(ball, pupilM); p.scale.setScalar(0.055); p.position.set(ex, 0.86, -0.38); tilt.add(p); eyes.push(p);
       }
-      const sh = new T.Mesh(shadowG, shadowM);
+      const sh = layer(new T.Mesh(shadowG, shadowM), LAYER.shadow);
       scene.add(g, sh);
       o = { g, tilt, sh, eyes, mat, key, head: 0 };
       bodies.set(r, o);
@@ -346,16 +361,21 @@ window.K3D = { ready: false, failed: false, fail() { K3D.failed = true; const b 
       tune(K3D.now());
     };
     // Where a point of the course shows on the screen, in CSS pixels (null behind the camera).
+    // v14 (#663): behind is judged in the camera's own space: with reversed depth a point behind the camera projects
+    // to a depth below 0, not above 1, and v13's test would put its name tag mirrored on the screen.
     const v3 = new T.Vector3();
     K3D.project = function (x, z, y) {
-      v3.set(x, z, -y).project(cam);
-      if (v3.z > 1) return null;
+      v3.set(x, z, -y);
+      if (v3.clone().applyMatrix4(cam.matrixWorldInverse).z > -cam.near) return null;
+      v3.project(cam);
       return { x: (v3.x + 1) / 2 * lastW, y: (1 - v3.y) / 2 * lastH };
     };
     // The clock tune() measures frames by (a test swaps it for a slow phone's).
     K3D.now = () => performance.now();
     K3D.pixelRatio = () => rd.getPixelRatio();
     K3D.shadow = () => shadowM;
+    // v14 (#663): for the tests: the scene, the course's group (built again by build()) and the camera.
+    Object.assign(K3D, { scene, world, build, cam });
     K3D.ready = true;
   }, () => { K3D.fail(); });
 })();
