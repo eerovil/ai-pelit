@@ -11,9 +11,7 @@ flowchart TD
   A[Game makes renderer with reversedDepthBuffer: true] --> B{Phone has EXT_clip_control?}
   B -- Yes --> C[gfx draws scene into offscreen picture with float depth]
   B -- No --> D[Normal 24-bit depth on the screen]
-  C --> E{Graphics step 3?}
-  E -- Yes --> D
-  E -- No --> F[Near-perfect depth at every distance]
+  C --> F[Near-perfect depth at every distance and every step]
   D --> G[Precision from near distance: game's near at least 0.3 m]
   G --> H[Layered surfaces drawn with gfx.layer order and offset]
   F --> H
@@ -23,7 +21,7 @@ flowchart TD
     R2 --> R3[13 other 3D games: one Work each, next version takes grafiikka-3]
   end
   class A,G,H amber
-  class B,E violet
+  class B violet
   class C,F,I teal
   class D rose
   class R1,R2,R3 blue
@@ -41,7 +39,6 @@ flowchart TD
 
 - **Game makes renderer with reversedDepthBuffer: true**: a three.js r187 renderer option; it can only be set when the renderer is created, so each game's next version adds it.
 - **Phone has EXT_clip_control?**: three.js turns reversed depth on only when the browser has this WebGL extension; otherwise it quietly keeps normal depth.
-- **gfx draws scene into offscreen picture with float depth**: grafiikka-3 already draws into an offscreen picture for the glow at step 0; it gives that picture a 32-bit float depth buffer and uses it at steps 0–2. Reversed depth only helps with a float depth buffer, which the screen itself never has.
-- **Graphics step 3?**: the slowest step drops the offscreen picture and draws straight to the screen, so a slow phone does not pay for the full-screen copy (`setTier` in `public/lib/grafiikka-3/grafiikka.js`).
+- **gfx draws scene into offscreen picture with float depth**: grafiikka-3 already draws into an offscreen picture for the glow at step 0; it gives that picture a 32-bit float depth buffer and uses it at every step, step 3 too, so a phone that steps down keeps the fix. Reversed depth only helps with a float depth buffer, which the screen itself never has.
 - **Precision from near distance: game's near at least 0.3 m**: on a normal depth buffer the smallest gap it can tell apart grows with distance squared over the near distance; 0.05 m to 0.3 m is six times better.
 - **Layered surfaces drawn with gfx.layer order and offset**: a new helper; a road, track, line or blob shadow lying on the ground is drawn after it with a depth offset by its layer rank, instead of each game's own hand-tuned offsets.

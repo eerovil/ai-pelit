@@ -29,7 +29,7 @@
 //   - the lights are looked up every 30 frames, not by walking the whole scene each frame;
 //   - quality steps, chosen by the library from the frames it draws (below).
 // Steps: 0 everything; 1 no glow; 2 also no clouds, ground or soft shadows; 3 nothing at all: no
-// sky, no float depth picture, no tone mapping, and the materials compile to three.js's own shaders (on the Redmi even the
+// sky, no tone mapping (the float depth picture stays: depth is the fix, not an extra), and the materials compile to three.js's own shaders (on the Redmi even the
 // tone mapping and a plain gradient sky still cost Pallorata 7 of its 50 frames a second). The library measures the time between frames of its scene: after the first second (it
 // builds the shaders) it judges each further second (at least 4 frames, so a phone at 6 frames a
 // second is judged too). A median frame over 37 ms (under 27 a second) goes straight to step 3; one
@@ -395,12 +395,13 @@
       }`, { tex: { value: null } }, true);
     // Reversed depth is on when the game asked for it and the phone has EXT_clip_control (three.js
     // decides, and the sky and gfx.layer follow it). It pays off only with a float depth buffer, which
-    // only a render target has. A phone without a float colour target (the picture would band), and
-    // every phone at step 3, draws straight to the screen with reversed depth in its 24-bit buffer:
-    // about as sharp as normal depth there, no worse.
+    // only a render target has, so it is kept at every step, step 3 too (#655 D9: a phone that steps
+    // down must not get its flicker back). A phone without a float colour target (the picture would
+    // band) draws straight to the screen with reversed depth in its 24-bit buffer: about as sharp as
+    // normal depth there, no worse.
     const reversed = !!renderer.capabilities.reversedDepthBuffer;
     let deepOk = reversed && float, deepNow = false;
-    const deep = () => deepOk && tier < 3;
+    const deep = () => deepOk;
     let rtMain = null, rtA = null, rtB = null, busy = false, deepTarget = false;
     // The game's own smooth edges, kept in the glow's picture; only a phone fast enough for step 0 draws it.
     const msaa = (renderer.getContext().getContextAttributes() || {}).antialias ? 4 : 0;

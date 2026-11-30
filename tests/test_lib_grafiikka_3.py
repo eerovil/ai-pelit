@@ -354,14 +354,11 @@ def test_host_chromium_has_reversed_depth_and_draws_it_into_a_float_depth_buffer
     page.evaluate("gfx.bloom(false)")
     frames(page)
     assert page.evaluate("gfx.depthInfo().float") is True
-    for step in (1, 2):
+    # Step 3 too: the depth is the fix, so a phone that steps down keeps it (#655 D9).
+    for step in (1, 2, 3):
         page.evaluate(f"gfx.tier({step})")
         frames(page)
         assert page.evaluate("gfx.depthInfo().float") is True, step
-    # Step 3 is the slowest phone's: no picture and no copy pass, reversed depth straight to the screen.
-    page.evaluate("gfx.tier(3)")
-    frames(page)
-    assert page.evaluate("gfx.depthInfo()")["float"] is False
     assert page.evaluate("gfx.depthInfo()")["reversed"] is True
     assert page.errors == []
 
@@ -387,6 +384,18 @@ def test_two_planes_2_mm_apart_200_m_away_the_upper_one_wins_every_pixel(site, c
     page = open_demo(site, context, "?zf=0.002&bloom=0")
     red, green = colours_round_the_middle(page)
     assert green > 500 and red == 0, (red, green)
+
+
+@pytest.mark.parametrize("step", [1, 2, 3])
+def test_the_upper_plane_still_wins_every_pixel_at_each_lower_step(site, context, step):
+    """The picture a phone that stepped down sees. On this host's GPU reversed depth straight to the
+    screen also held at step 3 (checked with the old step-3 rule), so the float-depth check in
+    test_host_chromium_has_reversed_depth_and_draws_it_into_a_float_depth_buffer is what fails if
+    step 3 drops the float picture again; a phone's 24-bit screen buffer may not hold."""
+    page = open_demo(site, context, "?zf=0.002&bloom=0")
+    page.evaluate(f"gfx.tier({step})")
+    red, green = colours_round_the_middle(page)
+    assert green > 500 and red == 0, (step, red, green)
 
 
 def test_the_same_planes_flicker_on_normal_depth_the_bug_this_fixes(site, context):
