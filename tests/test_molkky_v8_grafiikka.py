@@ -1,9 +1,12 @@
 """Mölkky v6 (#592): the 3D games' nicer graphics — tone mapping, the shared sky with clouds, glow,
 soft shadows and the lawn's texture. v7 (#625): from lib/grafiikka-2, whose own quality steps a slow
-phone goes through first; only then does the game lower the pixel ratio and turn the shadows off."""
+phone goes through first; only then does the game lower the pixel ratio and turn the shadows off.
+v8 (#666): lib/grafiikka-3, against z-fighting (#655: Eero saw "paljon z-fighting flickeriä" in the 3D
+games): reversed depth into a float depth buffer, the near plane at 0.3 m, and what lies on the lawn
+as the library's layers."""
 import pytest
 
-from test_molkky_v7 import open_game
+from test_molkky_v8 import open_game
 
 
 def ready(site, context):
@@ -12,7 +15,8 @@ def ready(site, context):
     if page.evaluate("!V3.gfx"):
         pytest.skip("this Chromium has no WebGL")
     # This host's software GPU is slow enough for the library to step itself down; a clock that
-    # always says 60 frames a second keeps it at its top step, so each test sets the steps itself.
+    # always says 60 frames a second keeps it at its top step, so each test sets the steps itself
+    # (Hiihto v17 saw a loaded host step it down in the first seconds, #655).
     page.evaluate("(() => { let t = 0; V3.gfx.now = () => (t += 16); V3.gfx.tier(0); })()")
     return page
 
@@ -32,8 +36,9 @@ for (const C of [window.WebGL2RenderingContext, window.WebGLRenderingContext]) {
 
 def test_the_shared_graphics_are_on(site, context):
     page = ready(site, context)
-    assert page.evaluate("[...document.scripts].some(s => s.src.endsWith('/lib/grafiikka-2/grafiikka.js'))")
-    assert page.evaluate("[...document.scripts].some(s => s.src.includes('grafiikka-1'))") is False
+    assert page.evaluate("[...document.scripts].some(s => s.src.endsWith('/lib/grafiikka-3/grafiikka.js'))")
+    assert page.evaluate("[...document.scripts].some(s => /grafiikka-[12]\\//.test(s.src))") is False
+    assert page.evaluate("AiPelitGrafiikka.version") == 3
     assert page.evaluate("V3.renderer.toneMapping") == 7  # NeutralToneMapping
     assert page.evaluate("V3.gfx.bloom()") is page.evaluate(FLOAT)
     page.evaluate("V3.renderer.render(V3.scene, V3.camera)")
@@ -183,4 +188,68 @@ def test_a_phone_without_float_targets_plays_without_glow_and_tunes_the_rest(sit
         V3.renderer.setPixelRatio(2); for (let i = 0; i < 30; i++) tune(100);
         return [V3.gfx.bloom(), V3.renderer.getPixelRatio()]; })()""")
     assert got == [False, 1.5], got
+    assert page.errors == []
+
+
+def test_reversed_depth_into_a_float_depth_buffer_and_a_near_distance_of_30_cm(site, context):
+    page = ready(site, context)
+    page.evaluate("V3.renderer.render(V3.scene, V3.camera)")
+    assert page.evaluate("V3.gfx.depthInfo()") == {"reversed": True, "float": True, "near": 0.3, "far": 200}
+    assert page.evaluate("V3.camera.reversedDepth") is True
+    assert page.errors == []
+
+
+# Every drawn thing in the scene with a polygon offset or a layer rank: its name, the library's rank,
+# its draw order and its offsets.
+LAYERS = """() => { const name = new Map([[V3.rope, 'rope'], [V3.lake, 'lake'], [V3.ring, 'ring'], [V3.aimLine, 'aim']]);
+  const out = [];
+  V3.scene.traverse(o => { if (!o.material) return;
+    for (const m of [].concat(o.material)) if (m.polygonOffset || m.userData.gfxLayer !== undefined || (o.renderOrder && o !== (V3.gfx && V3.gfx.sky)))
+      out.push([name.get(o) || o.type, m.userData.gfxLayer === undefined ? null : m.userData.gfxLayer, o.renderOrder,
+        m.polygonOffset, m.polygonOffsetFactor, m.polygonOffsetUnits]); });
+  return out.sort(); }"""
+
+
+def test_everything_lying_on_the_lawn_is_a_layer_of_the_library(site, context):
+    """The throwing rope, the lake, the landing ring and the aim line lie on the lawn: each is a layer of
+    lib/grafiikka-3 one rank above it, and nothing else in the scene sets an offset of its own."""
+    page = ready(site, context)
+    page.click("#go")
+    got = page.evaluate(LAYERS)
+    assert got == sorted([[k, 1, 1, True, -1, -4] for k in ("rope", "lake", "ring", "aim")]), got
+    # Each layer has a material of its own, never the lawn's.
+    assert page.evaluate("[V3.rope, V3.lake, V3.ring, V3.aimLine].every(m => !V3.scene.children.some(o => o !== m && o.material === m.material))")
+    assert page.errors == []
+
+
+def test_without_the_library_the_same_offsets_by_hand(site, context):
+    """A phone where the shared graphics did not load: the game gives each layer the library's offset
+    and draw order itself."""
+    context.route("**/lib/grafiikka-3/grafiikka.js", lambda route: route.abort())
+    page = open_game(site, context)
+    page.wait_for_function("typeof V3 === 'object' && V3 && V3.scene")
+    assert page.evaluate("V3.gfx") is None
+    got = page.evaluate(LAYERS)
+    assert got == sorted([[k, None, 1, True, -1, -4] for k in ("rope", "lake", "ring", "aim")]), got
+    page.click("#go")
+    page.evaluate("V3.renderer.render(V3.scene, V3.camera)")
+    assert page.errors == []
+
+
+def test_a_point_behind_the_camera_has_no_screen_point(site, context):
+    """With reversed depth a point behind the camera projects to a depth below 0; v7's `z > 1` test let
+    it through, mirrored onto the middle of the screen. A pin's number there is not drawn, and a pin
+    behind the camera is not in sight."""
+    page = ready(site, context)
+    page.click("#go")
+    got = page.evaluate("""() => { camSnap(); draw3d(); V3.renderer.render(V3.scene, V3.camera);
+      const p = world.pins[0], ahead = toScreen(p.x, p.y, PH / 2);
+      // Straight behind the camera, as far as the look point is ahead of it.
+      const bx = 2 * cam.x - cam.lx, by = 2 * cam.y - cam.ly, bz = 2 * cam.z - cam.lz, back = toScreen(bx, by, bz);
+      // The raw projection v7 judged: below 0 with reversed depth, so its `z > 1` let the point through.
+      const raw = new THREE.Vector3(bx, bz, -by).project(V3.camera).z;
+      const g = Object.assign({}, cam), sees = seesAll(g);
+      const y = p.y; p.y = cam.y - 1; const seesBehind = seesAll(g); p.y = y;
+      return [ahead[2] > 0 && ahead[2] < 1, raw < 0, back[2] > 1, sees, seesBehind]; }""")
+    assert got == [True, True, True, True, False], got
     assert page.errors == []

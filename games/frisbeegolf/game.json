@@ -51,6 +51,13 @@
       "note": "Hienompi grafiikka ei enää hidasta: hitaalla puhelimella se kevenee itsestään, kunnes peli pyörii sujuvasti.",
       "request": "Uusi versio: vaihda yhteinen 3D-grafiikka `lib/grafiikka-1` uuteen `lib/grafiikka-2`:een, joka ei hidasta peliä (#617). Grafiikka-1 hidasti keskitason puhelimia, ja grafiikka-2 kevenee itsestään, jos puhelin ei ehdi.\n\nRedmi Note 5:llä mitattuna (`scripts/phone_perf.py`, mediaani kuvaa sekunnissa): grafiikka-1:llä 60, grafiikka-2 vaihdettuna 60.\n\n- Vaihda versiossa `index.html`:n skriptipolku `../../../lib/grafiikka-2/grafiikka.js`. Ohjeet: `docs/agents/3d-games.md`, kohdat \"Nicer graphics (lib/grafiikka-2)\" ja \"Measuring on the phone\".\n- Jos peli kytkee hehkun pois tai laskee tarkkuutta itse hitaalla puhelimella, tarkista, ettei se riitele kirjaston omien portaiden kanssa.\n- Mittaa uusi versio puhelimella ennen ja jälkeen, ja laita luvut pull requestiin.",
       "issue": "eerovil/ai-pelit#619"
+    },
+    {
+      "n": 8,
+      "date": "2026-11-30",
+      "note": "Lampi, korin alusta, tiiauspaikka ja kiekon varjo eivät enää välky nurmen läpi kaukana.",
+      "request": "Frisbeegolf v8 (frisbeegolf): z-fighting-korjaus (grafiikka-3). Pinnat, jotka on piirretty toistensa päälle (maa, tiet, viivat, varjot, merkinnät), eivät saa enää välkkyä toistensa läpi kaukana. Pelin muu toiminta pysyy ennallaan.",
+      "issue": "eerovil/ai-pelit#660"
     }
   ]
 }

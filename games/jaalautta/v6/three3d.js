@@ -8,12 +8,16 @@ window.J3D = { ready: false, failed: false };
   const glc = document.getElementById('g');
   window.J3D_LIB.then(T => {
     let rd;
-    try { rd = new T.WebGLRenderer({ canvas: glc, antialias: true }); } catch (e) { J3D.failed = true; return; }
+    // v6 (#661): reversed depth where the phone has it; lib/grafiikka-3 then draws into a float depth
+    // buffer, so the holes, the gull's glow and the block's shadow no longer flicker through the ice.
+    try { rd = new T.WebGLRenderer({ canvas: glc, antialias: true, reversedDepthBuffer: true }); } catch (e) { J3D.failed = true; return; }
     rd.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5));
     rd.shadowMap.enabled = true; rd.shadowMap.type = T.PCFSoftShadowMap;
     const scene = new T.Scene();
     scene.background = new T.Color('#0b2f55');
     scene.fog = new T.Fog('#0b2f55', 45, 110);
+    // v6 (#661): near stays 0.5 m (over the 0.3 m #655 asks for): the camera looks down from far above
+    // the floe (the whole floe in view), so nothing ever comes that close to it.
     const cam = new T.PerspectiveCamera(38, 1, 0.5, 300);
     scene.add(new T.HemisphereLight('#e4f4ff', '#123a66', 1.5));
     const sun = new T.DirectionalLight('#fff4e0', 2.4);
@@ -21,7 +25,8 @@ window.J3D = { ready: false, failed: false };
     sun.shadow.mapSize.set(1024, 1024); sun.shadow.bias = -0.0008;
     Object.assign(sun.shadow.camera, { left: -18, right: 18, top: 18, bottom: -18, near: 5, far: 80 });
     scene.add(sun, sun.target);
-    // v4 (#587): the shared nicer graphics (lib/grafiikka-1; v5 #621: lib/grafiikka-2). The steep look down (60 degrees, a
+    // v4 (#587): the shared nicer graphics (lib/grafiikka-1; v5 #621: lib/grafiikka-2; v6 #661:
+    // lib/grafiikka-3, the same and sharp depth). The steep look down (60 degrees, a
     // 38-degree view) never reaches the horizon, so the library's sky stays off: it would be a
     // full-screen pass every frame that nothing shows.
     const gfx = window.AiPelitGrafiikka ? AiPelitGrafiikka.setup(T, rd, scene, { sky: false }) : null;
@@ -46,6 +51,20 @@ window.J3D = { ready: false, failed: false };
     syncLit();
     J3D.syncLit = syncLit;
     Object.assign(J3D, { gfx, renderer: rd, scene, camera: cam });
+    // v6 (#661): what lies on the ice is a layer of lib/grafiikka-3, drawn after the ice and pulled
+    // toward the camera in either depth mode: the holes, the cracks and the rings whose tubes sink into
+    // the ice (the gull's ring, the player's own marker, the splash rings) rank 1, the gull's glow and the
+    // falling block's shadow rank 2. Without the library, the same offset and draw order by hand.
+    // (The cracks are lines: WebGL offsets only triangles, so they get the draw order alone, and lie
+    // 2 cm above the ice as before.)
+    const LAYER = { hole: 1, crack: 1, ring: 1, glow: 2, shade: 2 };
+    function layer(o, rank) {
+      if (J3D.gfx) return J3D.gfx.layer(o, rank);
+      o.renderOrder = Math.max(o.renderOrder, rank);
+      Object.assign(o.material, { polygonOffset: true, polygonOffsetFactor: -rank, polygonOffsetUnits: -4 * rank });
+      return o;
+    }
+    J3D.LAYER = LAYER;
 
     // ---- The sea: a gently moving faceted plane ----
     const SEA_Y = -0.35;
@@ -103,7 +122,7 @@ window.J3D = { ready: false, failed: false };
     const lampM = new T.MeshStandardMaterial({ color: '#ffd84a', emissive: '#ffb000', emissiveIntensity: 1.5 });
     const ball = new T.SphereGeometry(1, 16, 12);
     const box = new T.BoxGeometry(1, 1, 1);
-    function line(pts, m) { const g = new T.BufferGeometry().setFromPoints(pts.map(([x, y, z]) => new T.Vector3(x, y, z))); tmp.add(new T.Line(g, m)); }
+    function line(pts, m) { const g = new T.BufferGeometry().setFromPoints(pts.map(([x, y, z]) => new T.Vector3(x, y, z))); tmp.add(layer(new T.Line(g, m), LAYER.crack)); }
     function clearTmp() { for (const o of [...tmp.children]) { if (o.geometry && o.geometry !== holeG && o.geometry !== ringG && o.geometry !== glowG && o.geometry !== snowG && o.geometry !== ball && o.geometry !== box) o.geometry.dispose(); tmp.remove(o); } }
     function mesh(g, m, x, y, z, sx, sy, sz) { const o = new T.Mesh(g, m); o.position.set(x, y, z); o.scale.set(sx, sy === undefined ? sx : sy, sz === undefined ? sx : sz); tmp.add(o); return o; }
     function drawBits(w, clock) {
@@ -116,7 +135,7 @@ window.J3D = { ready: false, failed: false };
         line(pts, crackM[flash]);
       }
       for (const o of w.holes) {
-        if (o.open > 0) mesh(holeG, holeM, o.x, TOP - 0.02, o.y, o.r, 1, o.r);
+        if (o.open > 0) layer(mesh(holeG, holeM, o.x, TOP - 0.02, o.y, o.r, 1, o.r), LAYER.hole);
         else for (let k = 0; k < 5; k++) { const a = k * 1.3; line([[o.x, ON, o.y], [o.x + Math.cos(a) * o.r, ON, o.y + Math.sin(a) * o.r]], crackM[flash]); }
       }
       const r = w.ring;
@@ -124,8 +143,8 @@ window.J3D = { ready: false, failed: false };
         const k = r.come > 0 ? r.come / RING_COME : 0;
         if (r.come <= 0) {
           const pulse = 0.75 + Math.sin(clock * 6) * 0.25;
-          mesh(ringG, ringM, r.x, TOP + 0.08, r.y, RING_R);
-          const gl = mesh(glowG, glowM, r.x, ON, r.y, RING_R * 1.4); gl.material = glowM; glowM.opacity = 0.3 * pulse;
+          layer(mesh(ringG, ringM, r.x, TOP + 0.08, r.y, RING_R), LAYER.ring);
+          layer(mesh(glowG, glowM, r.x, ON, r.y, RING_R * 1.4), LAYER.glow); glowM.opacity = 0.3 * pulse;
           const q = mesh(ball, lampM, r.x, TOP + 0.5 + Math.sin(clock * 3) * 0.12, r.y, 0.22);
         }
         // The gull with its lantern, flying in from the side and hovering above the ring.
@@ -168,7 +187,7 @@ window.J3D = { ready: false, failed: false };
     }
     const meM = new T.MeshBasicMaterial({ color: '#ffd84a', transparent: true, opacity: 0.9 });
     const meG = new T.TorusGeometry(1, 0.09, 6, 40); meG.rotateX(Math.PI / 2);
-    const meRing = new T.Mesh(meG, meM); scene.add(meRing);
+    const meRing = layer(new T.Mesh(meG, meM), LAYER.ring); scene.add(meRing);
     const splashM = new T.MeshBasicMaterial({ color: '#dff2ff', transparent: true, depthWrite: false });
     const cloudM = new T.MeshStandardMaterial({ color: '#5a6070', roughness: 1 });
     const iceM = new T.MeshStandardMaterial({ color: '#bfe6ff', roughness: 0.15, transparent: true, opacity: 0.85 });
@@ -183,13 +202,13 @@ window.J3D = { ready: false, failed: false };
         const k = t / CRUSH_DROP, low = TOP + r * 0.4 + s / 2;
         mesh(box, iceM, x, h0 - (h0 - low) * k * k, z, s).rotation.y = sl.face;
         // Its shadow on the ice, darker and sharper as it comes down.
-        mesh(glowG, shadeM, x, ON, z, s * (1.3 - 0.4 * k)); shadeM.opacity = 0.15 + 0.35 * k;
+        layer(mesh(glowG, shadeM, x, ON, z, s * (1.3 - 0.4 * k)), LAYER.shade); shadeM.opacity = 0.15 + 0.35 * k;
         m.position.set(x, TOP, z); m.scale.set(r, r * (1 - 0.3 * k * k), r);
         return;
       }
       const k = Math.min(1, (t - CRUSH_DROP) / (CRUSH_T - CRUSH_DROP - 0.2)), e = k * k;
       // The hole it breaks, the block shuddering down into it, the seal flattened under it.
-      mesh(holeG, holeM, x, TOP - 0.02, z, r * 1.25, 1, r * 1.25);
+      layer(mesh(holeG, holeM, x, TOP - 0.02, z, r * 1.25, 1, r * 1.25), LAYER.hole);
       const shake = (1 - k) * Math.sin(t * 60) * 0.06;
       mesh(box, iceM, x + shake, TOP + r * 0.3 + s / 2 - e * (s + r * 1.5), z, s).rotation.y = sl.face;
       m.position.set(x, TOP - e * r * 1.4, z); m.scale.set(r * 1.3, r * 0.3, r * 1.3);
@@ -202,7 +221,7 @@ window.J3D = { ready: false, failed: false };
         o.rotation.set(d * 9 + i, d * 7, 0);
       }
       // A splash ring where it broke through.
-      const rr = 0.4 + d * 2.2, o = mesh(ringG, splashM, x, TOP + 0.03, z, rr, 1, rr);
+      const rr = 0.4 + d * 2.2, o = layer(mesh(ringG, splashM, x, TOP + 0.03, z, rr, 1, rr), LAYER.ring);
       o.material = splashM; splashM.opacity = Math.max(0, 0.8 - d);
     }
     // Inside a floe part's outline, holes or not (onIce() in world.js counts an open hole as water).
@@ -231,7 +250,7 @@ window.J3D = { ready: false, failed: false };
           m.position.set(sl.outX, wl - 0.75 * R * LOOK + Math.sin(clock * 3 + sl.i) * 0.06, sl.outY);
           m.quaternion.setFromAxisAngle(up, -sl.face);
           for (let k = 0; k < 3; k++) {
-            const rr = ((tw * 1.5 + k * 0.6) % 2.5) + 0.3, o = mesh(ringG, splashM, sl.outX, wl + (wl === TOP ? 0.03 : 0.1), sl.outY, rr, 1, rr * 0.9);
+            const rr = ((tw * 1.5 + k * 0.6) % 2.5) + 0.3, o = layer(mesh(ringG, splashM, sl.outX, wl + (wl === TOP ? 0.03 : 0.1), sl.outY, rr, 1, rr * 0.9), LAYER.ring);
             o.material = splashM; splashM.opacity = Math.max(0, 0.7 - tw * 0.3);
           }
           continue;
@@ -319,7 +338,9 @@ window.J3D = { ready: false, failed: false };
       if (gfx && gfx.tier() !== tier) { syncLit(); rd.render(scene, cam); }
       tune();
     };
-    // A world point (x, height, y) on the screen, in CSS pixels.
+    // A world point (x, height, y) on the screen, in CSS pixels. It reads x and y only, never the depth
+    // (v6 #661: with reversed depth a point behind the camera projects below 0, not past 1): the camera
+    // looks steeply down on the whole floe, and every point asked for (a seal, the ring) is in view.
     J3D.project = function (x, h, y) { v3.set(x, h, y).project(cam); return [(v3.x + 1) / 2 * lastW, (1 - v3.y) / 2 * lastH]; };
     J3D.show = on => { glc.style.display = on ? 'block' : 'none'; };
     J3D.ready = true;
