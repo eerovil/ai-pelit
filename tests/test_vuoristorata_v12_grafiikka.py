@@ -5,7 +5,7 @@ lowers its pixel ratio and then its shadows only once the library's step has hel
 measured stretch, so the two never step down on the same slow seconds."""
 import pytest
 
-from test_vuoristorata_v11 import build, open_page
+from test_vuoristorata_v12 import build, open_page
 
 
 @pytest.fixture
