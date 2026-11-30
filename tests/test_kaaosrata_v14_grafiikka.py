@@ -1,7 +1,7 @@
 """Kaaosrata v12 (#589): the 3D games' shared nicer graphics, since v13 (#617) lib/grafiikka-2. A slow phone turns the glow off
 first, and only then draws fewer pixels (Eero's request). The game loads lib/three, so these tests are `alone`
 and run on the AgentDeck host."""
-from test_kaaosrata_v13_asut import go, open_game
+from test_kaaosrata_v14_asut import go, open_game
 
 
 def test_the_course_uses_the_shared_nicer_graphics(site, context):
