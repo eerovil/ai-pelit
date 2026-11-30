@@ -1,7 +1,9 @@
 """Lentokone v4 (#624; v3 #591): the 3D games' nicer graphics, now lib/grafiikka-2 — tone mapping,
 the shared sky with clouds in place of the game's own dome by day, the dome's sunset with the shared
 clouds at dusk, glowing runway lights. On a slow phone the library steps itself down first; the
-game's own pixel-ratio step waits until the library has nothing left to drop."""
+game's own pixel-ratio step waits until the library has nothing left to drop.
+v5 (#665): lib/grafiikka-3, against z-fighting: Eero saw "paljon z-fighting flickeriä" in the 3D
+games (#655). The runway, its paint, the water and the plane's shadow are layers of the library."""
 import pytest
 
 from test_lentokone_v5 import go, open_game
@@ -11,9 +13,9 @@ def ready(site, context):
     page = open_game(site, context)
     if page.evaluate("!V3 || !V3.gfx"):
         pytest.skip("this Chromium has no WebGL")
-    # The library judges its own frame rate; a slow test host must not step it down mid-test.
-    # A clock that stays at 0 keeps it in its warm-up second.
-    page.evaluate("V3.gfx.now = () => 0; V3.gfx.tier(0)")
+    # The library judges its own frame rate; a slow test host must not step it down mid-test
+    # (#655): a steady 60 frames a second on its own clock. A test of the steps sets its own after this.
+    page.evaluate("(() => { let t = 0; V3.gfx.now = () => (t += 16); V3.gfx.tier(0); })()")
     return page
 
 
@@ -122,4 +124,58 @@ def test_the_red_glide_path_light_stays_red_and_the_blob_shadow_is_soft(site, co
     # Linear red at most 1.4 and the others tiny: tone mapped it stays a strong red.
     assert 1 < r <= 1.4 and gr < 0.05 and b < 0.05, got
     assert soft is True
+    assert page.errors == []
+
+
+def test_the_shared_graphics_are_grafiikka_3(site, context):
+    page = ready(site, context)
+    assert page.evaluate("AiPelitGrafiikka.version") == 3
+    assert page.errors == []
+
+
+def test_reversed_depth_into_a_float_depth_buffer_and_a_near_distance_of_40_cm(site, context):
+    page = ready(site, context)
+    go(page)
+    page.wait_for_timeout(300)
+    assert page.evaluate("V3.gfx.depthInfo()") == {"reversed": True, "float": True, "near": 0.4, "far": 9000}
+    assert page.errors == []
+
+
+# Every surface lying on another one: its rank, draw order and offset (the library marks each of its
+# layers), and any material in the scene with an offset of its own.
+LAYERS = """() => { const out = { own: [], kinds: {} };
+  const add = (k, o) => { const m = o.material, v = [m.userData.gfxLayer, o.renderOrder, m.polygonOffsetFactor, m.polygonOffsetUnits].join(':');
+    (out.kinds[k] = out.kinds[k] || new Set()).add(v); };
+  V3.scene.traverse(o => { if (o.isMesh && o.material.polygonOffset && o.material.userData.gfxLayer === undefined) out.own.push(o.type); });
+  add('water', V3.water); add('shadow', V3.shadow);
+  for (const g of V3.fields) { add('runway', g.userData.runway); add('paint', g.userData.marks); }
+  for (const k in out.kinds) out.kinds[k] = [...out.kinds[k]].sort();
+  return out; }"""
+
+
+def test_everything_lying_on_the_land_is_a_layer_of_the_library_in_order(site, context):
+    """The water and every runway lie on the land, the runway's paint on the runway, and the plane's
+    shadow on all of them: each a layer of lib/grafiikka-3, rank above what it lies on, and no
+    material sets an offset of its own."""
+    page = ready(site, context)
+    got = page.evaluate(LAYERS)
+    assert got["own"] == [], got["own"]
+    want = {"water": 1, "runway": 1, "paint": 2, "shadow": 3}
+    assert sorted(got["kinds"]) == sorted(want), got["kinds"]
+    for k, rank in want.items():
+        assert got["kinds"][k] == [f"{rank}:{rank}:{-rank}:{-4 * rank}"], (k, got["kinds"][k])
+    # The land itself is no layer, and the paint is a mesh apart from the runway (v4 merged them).
+    assert page.evaluate("[V3.land.renderOrder, V3.land.material.polygonOffset, V3.fields[0].userData.marks !== V3.fields[0].userData.runway]") == [0, False, True]
+    assert page.errors == []
+
+
+def test_without_the_library_the_same_offsets_by_hand(site, context):
+    """A phone where the shared graphics did not load: the game gives each layer the library's offset
+    and draw order itself."""
+    page = ready(site, context)
+    got = page.evaluate("""() => { V3.gfx = null; const g = airfield(FIELDS[0], 0), r = {};
+      for (const k of ['runway', 'marks']) { const o = g.userData[k];
+        r[k] = [o.renderOrder, o.material.polygonOffset, o.material.polygonOffsetFactor, o.material.polygonOffsetUnits]; }
+      return r; }""")
+    assert got == {"runway": [1, True, -1, -4], "marks": [2, True, -2, -8]}, got
     assert page.errors == []

@@ -1,5 +1,5 @@
 'use strict';
-// Lentokone v3 (#591; v2 #547, v1 #533): the world and the planes in 3D (three.js, the site's shared copy, #99). It only
+// Lentokone v5 (#665; v4 #624, v3 #591, v2 #547, v1 #533): the world and the planes in 3D (three.js, the site's shared copy, #99). It only
 // reads world.js's numbers. index.html imports three.js and calls init3d(THREE); a phone that cannot
 // draw 3D says so in the HUD.
 
@@ -27,9 +27,13 @@ function init3d(T) {
   const gl = document.getElementById('g');
   // Edge smoothing only on a coarse screen: a phone's dense one hardly shows the steps and is short of
   // pixels, and on this host's card it drew specks along the fogged horizon.
-  const renderer = new THREE.WebGLRenderer({ canvas: gl, antialias: (window.devicePixelRatio || 1) < 1.5, powerPreference: 'high-performance' });
+  // v5 (#665): reversed depth where the phone has it; lib/grafiikka-3 then draws into a float depth
+  // buffer, so the runway, its paint, the water and the shadow no longer flicker through the land.
+  const renderer = new THREE.WebGLRenderer({ canvas: gl, antialias: (window.devicePixelRatio || 1) < 1.5, powerPreference: 'high-performance', reversedDepthBuffer: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   const scene = new THREE.Scene();
+  // v5 (#665): near stays 0.4 m, above the 0.3 m the shared graphics ask for: the nearest thing the
+  // camera ever has is the small plane's wing, 0.41 m over the pilot's eye in the cockpit view.
   const camera = new THREE.PerspectiveCamera(60, 1, 0.4, 9000);
   const hemi = new THREE.HemisphereLight(0xcfe4ff, 0x4a5a3a, 1.6);
   const sun = new THREE.DirectionalLight(0xfff2dc, 1.6);
@@ -37,8 +41,21 @@ function init3d(T) {
   scene.fog = new THREE.Fog(0xb8d4ee, 1200, 3800);
   V3 = { renderer, scene, camera, hemi, sun, w: 0, h: 0, t: 0, cx: NaN, cz: NaN, cam: null, route: null, look: 'day', v: new THREE.Vector3() };
   V3.sky = skyDome(); scene.add(V3.sky);
+  // v3 (#591): the 3D games' shared nicer graphics; v4 (#624) on lib/grafiikka-2, which steps itself
+  // down on a slow phone (see tune()); v5 (#665) on lib/grafiikka-3, the same and sharp depth, set up
+  // before the world so the surfaces lying on the land can be its layers. By day its sky, with clouds,
+  // takes over from the game's own dome, which is hidden; its horizon is the fog's colour, so the
+  // background follows the fog. The sky's glow points at the sun light, as the game draws no sun
+  // disc. At dusk the dome's sunset stays (the shared sky has no orange horizon), with the shared
+  // clouds drawn in it (setLook).
+  if (window.AiPelitGrafiikka) {
+    // ground 0.1: the land is seen from tens to hundreds of metres up, so its patches are about 11 m
+    // and 77 m across; the default 1 m cells would shimmer at that distance.
+    V3.gfx = AiPelitGrafiikka.setup(THREE, renderer, scene, { zenith: '#4f8fd8', ground: 0.1 });
+    V3.clouds = V3.gfx.cloudDome(7900); V3.sky.add(V3.clouds);
+  }
   V3.water = new THREE.Mesh(new THREE.PlaneGeometry(14000, 14000), new THREE.MeshLambertMaterial({ color: 0x3f6f9a }));
-  V3.water.rotation.x = -Math.PI / 2; V3.water.position.y = WATER + 0.25; scene.add(V3.water);
+  V3.water.rotation.x = -Math.PI / 2; V3.water.position.y = WATER + 0.25; scene.add(layer(V3.water, LAYER.water));
   V3.land = landMesh(); scene.add(V3.land);
   V3.trees = treeMeshes(); scene.add(V3.trees.spruce, V3.trees.birch);
   V3.fields = FIELDS.map((f, i) => { const g = airfield(f, i); scene.add(g); return g; });
@@ -55,21 +72,21 @@ function init3d(T) {
   g2.fillStyle = grad; g2.fillRect(0, 0, 64, 64);
   const softBlob = new THREE.CanvasTexture(cv); softBlob.colorSpace = THREE.NoColorSpace;
   V3.shadow = new THREE.Mesh(new THREE.CircleGeometry(5, 20), new THREE.MeshBasicMaterial({ color: 0x000000, alphaMap: softBlob, transparent: true, opacity: 0.25, depthWrite: false }));
-  V3.shadow.rotation.x = -Math.PI / 2; scene.add(V3.shadow);
+  V3.shadow.rotation.x = -Math.PI / 2; scene.add(layer(V3.shadow, LAYER.shadow));
   V3.guide = new THREE.Group(); scene.add(V3.guide);
-  // v3 (#591): the 3D games' shared nicer graphics; v4 (#624) on lib/grafiikka-2, which steps itself
-  // down on a slow phone (see tune()). By day its sky, with clouds,
-  // takes over from the game's own dome, which is hidden; its horizon is the fog's colour, so the
-  // background follows the fog. The sky's glow points at the sun light, as the game draws no sun
-  // disc. At dusk the dome's sunset stays (the shared sky has no orange horizon), with the shared
-  // clouds drawn in it (setLook).
-  if (window.AiPelitGrafiikka) {
-    // ground 0.1: the land is seen from tens to hundreds of metres up, so its patches are about 11 m
-    // and 77 m across; the default 1 m cells would shimmer at that distance.
-    V3.gfx = AiPelitGrafiikka.setup(THREE, renderer, scene, { zenith: '#4f8fd8', ground: 0.1 });
-    V3.clouds = V3.gfx.cloudDome(7900); V3.sky.add(V3.clouds);
-  }
 }
+// v5 (#665): what lies on the land is a layer of lib/grafiikka-3, drawn after what it lies on and
+// pulled toward the camera in either depth mode, rank by rank: the land 0, the water and a runway 1,
+// the runway's paint 2 (v4 drew it 2 cm above the runway in the same mesh) and the plane's shadow 3.
+// The water's shore and the land under it stay as v4 drew them (the land deeper under water). Without
+// the library, the offset it would give, by hand (v4 had none).
+const LAYER = { water: 1, runway: 1, paint: 2, shadow: 3 };
+function layer(m, rank) {
+  if (V3 && V3.gfx) return V3.gfx.layer(m, rank);
+  m.traverse(o => { if (!o.material) return; o.renderOrder = Math.max(o.renderOrder, rank); Object.assign(o.material, { polygonOffset: true, polygonOffsetFactor: -rank, polygonOffsetUnits: -4 * rank }); });
+  return m;
+}
+
 // v3 (#591): a light brighter than white glows with the shared graphics' bloom. Red is raised less:
 // the tone mapping turns a very bright red pale (×3 gave a pink, ×1.4 stays red, about #f6463f),
 // and the glide-path's red must read as red, glow or no glow.
@@ -205,20 +222,22 @@ function placeTrees(cx, cz) {
 
 // ---- An airfield: the runway with its markings and lights, a hangar, a tower, the windsock ----
 function airfield(f, idx) {
-  const grp = new THREE.Group(), parts = [], len = f.len, wid = f.wid;
+  const grp = new THREE.Group(), parts = [], strip = [], paint = [], len = f.len, wid = f.wid;
   // In the runway's own frame: x across (right +), z along (-z from the threshold onwards).
-  box(parts, wid, 0.3, len, 0, 0.05, -len / 2, '#4a4c50');
-  for (let a = 60; a < len - 40; a += 50) box(parts, 0.9, 0.32, 24, 0, 0.06, -a - 12, '#f2f2f0');
-  for (const end of [0, len]) for (let k = -3; k <= 3; k++) if (k) box(parts, 1.6, 0.32, 26, k * (wid / 8), 0.06, end ? -len + 16 : -16, '#f2f2f0');
-  box(parts, 0.6, 0.32, len, -wid / 2 + 1, 0.06, -len / 2, '#e8e8e4'); box(parts, 0.6, 0.32, len, wid / 2 - 1, 0.06, -len / 2, '#e8e8e4');
+  // v5 (#665): the runway, its paint and the buildings each a mesh of its own: the runway and the
+  // paint are layers (LAYER), the buildings stand on the land.
+  box(strip, wid, 0.3, len, 0, 0.05, -len / 2, '#4a4c50');
+  for (let a = 60; a < len - 40; a += 50) box(paint, 0.9, 0.32, 24, 0, 0.06, -a - 12, '#f2f2f0');
+  for (const end of [0, len]) for (let k = -3; k <= 3; k++) if (k) box(paint, 1.6, 0.32, 26, k * (wid / 8), 0.06, end ? -len + 16 : -16, '#f2f2f0');
+  box(paint, 0.6, 0.32, len, -wid / 2 + 1, 0.06, -len / 2, '#e8e8e4'); box(paint, 0.6, 0.32, len, wid / 2 - 1, 0.06, -len / 2, '#e8e8e4');
   // Touchdown zone bars.
-  for (const a of [len < 700 ? 120 : 220]) for (const sx of [-1, 1]) box(parts, 4, 0.32, 40, sx * wid / 4, 0.06, -a, '#f2f2f0');
+  for (const a of [len < 700 ? 120 : 220]) for (const sx of [-1, 1]) box(paint, 4, 0.32, 40, sx * wid / 4, 0.06, -a, '#f2f2f0');
   // Hangar and tower beside the runway's start.
   const side = wid / 2 + 70;
   box(parts, 30, 10, 26, side + 10, 5, -len * 0.25, '#9aa2aa'); box(parts, 30.4, 1.2, 26.4, side + 10, 10.4, -len * 0.25, '#7a2a2a');
   box(parts, 5, 14, 5, side - 10, 7, -len * 0.45, '#d8d4c8'); box(parts, 7, 3.4, 7, side - 10, 15.6, -len * 0.45, '#3a6a8a');
-  const runway = new THREE.Mesh(merge(parts), lambert());
-  grp.add(runway);
+  const runway = layer(new THREE.Mesh(merge(strip), lambert()), LAYER.runway), marks = layer(new THREE.Mesh(merge(paint), lambert()), LAYER.paint);
+  grp.add(runway, marks, new THREE.Mesh(merge(parts), lambert()));
   // Edge lights, both sides every 60 m, and the threshold's green bar.
   const lights = [], lm = new THREE.MeshBasicMaterial({ color: 0xc8c0a0 });
   const lg = new THREE.BoxGeometry(0.8, 0.8, 0.8);
@@ -242,7 +261,7 @@ function airfield(f, idx) {
   sock.position.set(side - 30, 0, -120); grp.add(sock);
   grp.position.set(f.x, f.elev, f.z);
   grp.rotation.y = -f.hdg;
-  grp.userData = { lights: [edges, appr], approach: appr, papi: papiM, sock: arm, idx };
+  grp.userData = { lights: [edges, appr], approach: appr, papi: papiM, sock: arm, idx, runway, marks };
   return grp;
 }
 
