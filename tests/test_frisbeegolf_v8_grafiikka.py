@@ -159,28 +159,32 @@ def test_a_running_animation_on_a_slow_phone_still_steps_the_library_down(site, 
     ctx.close()
 
 
-def test_reversed_depth_into_a_float_depth_buffer_and_a_near_distance_of_15_cm(site, browser):
-    """15 cm, not #655's 30: after a tree hit the camera stands about 17 cm from the trunk's bark."""
+def test_reversed_depth_into_a_float_depth_buffer_and_a_near_distance_of_30_cm(site, browser):
     ctx, p = ready(site, browser)
     p.click('#play')
     p.evaluate("drawScene(0)")
-    assert p.evaluate("scene3d.gfx.depthInfo()") == {"reversed": True, "float": True, "near": 0.15, "far": 350}
+    assert p.evaluate("scene3d.gfx.depthInfo()") == {"reversed": True, "float": True, "near": 0.3, "far": 350}
     assert p.errors == []
     ctx.close()
 
 
-def test_after_a_tree_hit_the_trunk_is_past_the_cameras_near_cut(site, browser):
-    """The next lie is 5 cm outside the tree's collision footprint; the trunk's bark at eye height stays
-    farther from the eye than the near distance, on every tree of every hole, so it is drawn."""
+def test_next_to_a_tree_the_eye_stays_clear_of_the_trunk(site, browser):
+    """A lie at any side of any course tree, just outside its collision ring (r + 0.1) or after a tree hit
+    (r + 0.15): the eye stays at least 0.45 m from the bark (0.5 m, or 0.47 m wedged between the two
+    spruces 1.6 m apart on Kuusikon reuna), so the near cut (0.3 m) never opens a trunk, even at the
+    screen's edge, 43° off the middle (helper check on #676: v7's eye could stand 0.12 m from the bark)."""
     ctx, p = ready(site, browser)
-    got = p.evaluate("""() => { let least = Infinity;
-      for (const h of HOLES) for (const [x, z, r, height, kind] of h.trees) {
-        const birch = kind === 'birch', span = height * (birch ? .84 : .5);
-        if (span < 1.5) continue;
-        const bark = r * (1 - .25 * 1.5 / span);   // the trunk narrows from r at the foot to .75 r on top
-        least = Math.min(least, r + .1 + .05 - bark); }
-      return [least, scene3d.camera.near]; }""")
-    assert got[0] > got[1], got
+    p.click('#play')
+    got = p.evaluate("""() => { const bad = []; let n = 0;
+      for (let hole = 0; hole < HOLES.length; hole++) { round.hole = hole; const h = HOLES[hole];
+        for (const [x, z, r] of h.trees) { if (Math.abs(x) > 40) continue;
+          for (const gap of [.1, .15]) for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4;
+            current().lie = [x + Math.sin(a) * (r + gap), z + Math.cos(a) * (r + gap)]; view.yaw = a + Math.PI; drawScene(0); n++;
+            const e = scene3d.camera.position, d = Math.hypot(e.x - x, e.z - z);
+            if (d < r + .45) bad.push([hole, x, z, d - r]); } } }
+      return [n, bad.slice(0, 10), scene3d.camera.near]; }""")
+    assert got[0] > 500 and got[1] == [] and got[2] == 0.3, got
+    assert p.errors == []
     ctx.close()
 
 

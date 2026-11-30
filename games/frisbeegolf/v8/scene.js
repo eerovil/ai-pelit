@@ -10,11 +10,10 @@ function initScene(T){
     scene.add(new T.HemisphereLight('#fff6dc','#3f6446',2.1));
     const sun=new T.DirectionalLight('#ffe9bd',2.8);sun.position.set(-25,45,-15);sun.castShadow=true;
     sun.shadow.mapSize.set(1024,1024);sun.shadow.camera.left=-35;sun.shadow.camera.right=35;sun.shadow.camera.top=35;sun.shadow.camera.bottom=-35;sun.shadow.bias=-.001;sun.shadow.normalBias=.03;scene.add(sun);scene.add(sun.target);
-    // v8 (#660): near 0.15 m, not 0.1 (#655 asks for 0.3 unless the camera comes closer to something):
-    // after a disc hits a tree the thrower's eye stands 1.5 m up at the next lie, 5 cm outside the
-    // tree's collision footprint, and the trunk's bark is then only about 0.17 m from the camera.
-    // A nearer cut would show the inside of the tree; 0.15 is the library's floor.
-    const camera=new T.PerspectiveCamera(55,1,.15,350);scene.add(camera);
+    // v8 (#660): near 0.3 m, not 0.1: three times the depth precision far away on a phone without
+    // reversed depth. A lie can be a few centimetres from a trunk (a tree hit, or a landing just
+    // outside a tree), so the eye is kept about 0.5 m from every trunk's bark (clearTrunks below).
+    const camera=new T.PerspectiveCamera(55,1,.3,350);scene.add(camera);
     // Camera-space held disc follows the pointer directly in the course view.
     const heldFace=new T.MeshBasicMaterial({color:'#f4ca72',depthTest:false,fog:false});
     const heldRim=new T.MeshBasicMaterial({color:'#aa782f',depthTest:false,fog:false});
@@ -43,6 +42,21 @@ function layer(m,rank){
   m.traverse(o=>{if(!o.material)return;o.renderOrder=Math.max(o.renderOrder,rank);
     for(const x of Array.isArray(o.material)?o.material:[o.material])Object.assign(x,{polygonOffset:true,polygonOffsetFactor:-rank,polygonOffsetUnits:-4*rank});});
   return m;
+}
+// v8 (#660): the eye is kept clear of the course's tree trunks, 0.5 m + r from a trunk's middle and
+// so 0.5 m from its bark (0.47 m wedged between two spruces 1.6 m apart): the near cut (0.3 m)
+// never opens a trunk, even at the screen's edge. Only below the trunk's top; v7 could stand the
+// eye 0.12 m from the bark.
+function clearTrunks(h,eye){
+  // A few passes: two trees close together (Kuusikon reuna) can push the eye from one to the other.
+  for(let pass=0;pass<4;pass++)for(const [x,z,r,height,kind] of h.trees){
+    if(eye.y>ground(h,x,z)+height*(kind==='birch'?.84:.5)+.3)continue;
+    const dx=eye.x-x,dz=eye.z-z,d=Math.hypot(dx,dz),min=r+.5;
+    if(d>=min)continue;
+    if(d<1e-6){eye.z=z-min;continue;}
+    eye.x=x+dx/d*min;eye.z=z+dz/d*min;
+  }
+  return eye;
 }
 // v8 (#660): an oval sheet that follows the grass `up` metres above it. v7 laid the pond flat at the
 // height of its middle, and on Lammen laita the bumps of the ground came up to 16 cm through it.
@@ -240,6 +254,7 @@ function drawScene(dt){
     eye=new T.Vector3(p.lie[0],groundY+1.5,p.lie[1]);
     look=eye.clone().add(new T.Vector3(Math.sin(yaw)*Math.cos(pitch)*10,Math.sin(pitch)*10,Math.cos(yaw)*Math.cos(pitch)*10));
   }
+  if(!mapOpen){const shift=eye.clone();clearTrunks(h,eye);look.add(eye).sub(shift);}
   // Follow smoothly in flight and when returning to the thrower; aiming drags stay direct.
   const blend=drag?.type==='aim'||!dt?1:1-Math.exp(-dt*(disc?6:8));
   v.position.lerp(eye,blend);v.target.lerp(look,blend);
