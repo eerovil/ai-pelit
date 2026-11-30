@@ -2,7 +2,7 @@
 car wide smoothly with speed, the junction's drawn paving counts as road, and the turn pill and the
 crash screen name the turn's own safe speed (30 km/h left, 50 right, less in bad weather)."""
 
-from test_yoajo_v21 import open_game
+from test_yoajo_v22 import open_game
 
 # A human-like driver alone on leg n, held at `kmh` (0: the turn's own safe speed) from 140 m before
 # turn number k. It keeps its lane but does not know the bend's push: in the bend it waits `react` s

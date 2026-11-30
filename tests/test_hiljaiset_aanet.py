@@ -21,7 +21,7 @@ VERSIONS = [
     "games/orava/v6", "games/pallorata/v7", "games/pilkki/v6", "games/pituushyppy/v20",
     "games/puhelinkoppi/v9", "games/seivashyppy/v18", "games/skuutti/v5", "games/sormiskeitti/v10",
     "games/tikka/v8", "games/trampoliini/v11", "games/voimistelu/v13", "games/vuoristorata/v5",
-    "games/yoajo/v21", "games/last-signal/v16", "games/vauvan-syotto/v4",
+    "games/yoajo/v22", "games/last-signal/v16", "games/vauvan-syotto/v4",
 ]
 
 # The field events' newest versions, whose "📣 Kannusta" chime Eero found too loud (#355).
