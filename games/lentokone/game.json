@@ -30,6 +30,13 @@
       "note": "Hienompi 3D-grafiikka ilman hidastumista: uusi yhteinen grafiikka kevenee itsestään, jos puhelin ei ehdi.",
       "request": "Uusi versio: vaihda yhteinen 3D-grafiikka `lib/grafiikka-1` uuteen `lib/grafiikka-2`:een, joka ei hidasta peliä (#617). Grafiikka-1 hidasti keskitason puhelimia, ja grafiikka-2 kevenee itsestään, jos puhelin ei ehdi.",
       "issue": "eerovil/ai-pelit#624"
+    },
+    {
+      "n": 5,
+      "date": "2026-11-30",
+      "note": "Kiitotien merkinnät, vesi ja varjo eivät enää välky maan läpi kaukana.",
+      "request": "Lentokone v5 (lentokone): z-fighting-korjaus (grafiikka-3). Pinnat, jotka on piirretty toistensa päälle (maa, tiet, viivat, varjot, merkinnät), eivät saa enää välkkyä toistensa läpi kaukana. Pelin muu toiminta pysyy ennallaan.",
+      "issue": "eerovil/ai-pelit#665"
     }
   ]
 }
