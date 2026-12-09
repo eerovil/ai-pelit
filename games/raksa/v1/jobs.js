@@ -257,24 +257,63 @@ function roofLeaks(sheets, size, len) {
   if (top < len - 0.03) leaks.push({ s: (top + len) / 2, bad: Math.min(0.5, 0.2 + (len - top) * 2), why: 'harja' });
   return leaks;
 }
+// Each strip: pull it down until its lower edge is on the green, then swipe the screws in. Last,
+// water is poured on the roof, and the player sees at once whether it holds.
+const LAP_AIM = 0.145, LAP_TOL = 0.045, SCREWS = 6, HEAVY = 0.6;   // HEAVY: the strip moves less than the finger, so a few pixels do not decide
 function roofJob(def) {
-  const len = slopeLen(def), size = (len + (SHEETS - 1) * (LAP + 0.04) + 0.06) / SHEETS;
-  return {
-    kind: 'katto', pick: { slope: true }, len, size, sheets: [], s: len * 0.4, held: false, over: false, button: 'Naulaa kiinni', events: [], last: '', next: 0,
-    get hint() { return this.last || 'Vedä kaistale paikalleen. Mieti, mihin vesi valuu, ja jätä limitystä noin 12 cm.'; },
-    get meter() { return { label: `Kaistale ${Math.min(this.sheets.length + 1, SHEETS)}/${SHEETS}`, value: this.sheets.length / SHEETS }; },
-    down(p) { this.held = true; this.grab = this.s - p.s; this.last = ''; },
-    move(p) { if (this.held) this.s = clamp(p.s + this.grab, 0, this.len - 0.15); },
-    up() { this.held = false; },
-    step(dt) { if (this.next > 0 && (this.next -= dt) <= 0) this.over = true; },
-    press() {
-      if (this.sheets.length >= SHEETS) return;
-      this.sheets.push(Math.round(this.s * 1000) / 1000); this.held = false; this.events.push('naulaa');
-      if (this.sheets.length >= SHEETS) { this.button = null; this.next = 0.8; this.last = roofLeaks(this.sheets, size, len).length ? 'Katto on paikallaan' : 'Tiivis katto!'; } else this.s = len * 0.4;
+  const len = slopeLen(def), size = (len + (SHEETS - 1) * (LAP + 0.04) + 0.06) / SHEETS, wide = def.w + 0.2;
+  const job = {
+    kind: 'katto', pick: { slope: true }, len, size, sheets: [], phase: 'veto', s: 0, held: false, over: false, button: null, events: [], last: '', water: 0, misses: 0, driven: [],
+    screwX: Array.from({ length: SCREWS }, (_, i) => wide * ((i + 0.5) / SCREWS - 0.5)),
+    get hint() {
+      if (this.phase === 'vesi') return this.water < 1.5 ? 'Kaadetaan vettä katolle. Pitääkö se?' : this.leaks().length ? 'Vettä menee läpi punaisesta kohdasta!' : 'Tiivis! Ei pisaraakaan läpi.';
+      if (this.phase === 'ruuvi') return 'Pyyhkäise ruuvien yli, niin ne menevät kiinni';
+      return this.last || (this.sheets.length ? 'Vedä seuraava alemman päälle, reuna vihreälle' : 'Aloita alhaalta: vedä kaistale räystäälle');
     },
-    score() { return clamp(1 - roofLeaks(this.sheets, size, len).reduce((a, l) => a + l.bad, 0), 0, 1); },
-    info() { return { sheets: this.sheets.slice(), leaks: roofLeaks(this.sheets, size, len) }; },
+    get meter() {
+      const label = `Kaistale ${Math.min(this.sheets.length + (this.phase === 'veto' ? 1 : 0), SHEETS)}/${SHEETS}`;
+      if (this.phase === 'veto') return { label, value: clamp(0.5 - this.off() / 0.6, 0, 1), band: [0.5 - LAP_TOL / 0.6, 0.5 + LAP_TOL / 0.6] };
+      return { label, value: this.phase === 'vesi' ? 1 : this.driven.filter(Boolean).length / SCREWS };
+    },
+    want() { const n = this.sheets.length; return n ? this.sheets[n - 1] + size - LAP_AIM : 0; },
+    off() { return this.s - this.want(); },
+    fits() { return Math.abs(this.off()) <= LAP_TOL; },
+    leaks() { return roofLeaks(this.sheets, size, len); },
+    down(p) { this.held = true; this.p = p; this.from = this.s; this.at = p.s; this.last = ''; if (this.phase === 'ruuvi') this.swipe(p.x, p.x); },
+    move(p) {
+      if (!this.held) return;
+      if (this.phase === 'ruuvi') this.swipe(this.p.x, p.x);
+      else if (this.phase === 'veto' && this.at != null) {
+        const was = this.fits(); this.s = clamp(this.from + (p.s - this.at) * HEAVY, 0, len + 0.3);
+        if (this.fits() && !was) this.events.push('kohdalla');
+      }
+      this.p = p;
+    },
+    up() {
+      const pulled = this.held && this.phase === 'veto' && Math.abs(this.s - this.from) > 0.02; this.held = false; if (!pulled) return;
+      if (this.fits()) { this.s = this.want(); this.lay(); return; }
+      this.misses++; this.button = 'Kiinnitä silti';
+      this.last = !this.sheets.length ? 'Alin kaistale kuuluu räystäälle asti' : this.off() > 0 ? 'Limitys jää liian pieneksi, vedä alemmas' : 'Meni liikaa päällekkäin, nosta ylemmäs';
+    },
+    lay() { this.sheets.push(Math.round(this.s * 1000) / 1000); this.driven = this.screwX.map(() => false); this.phase = 'ruuvi'; this.button = null; this.last = ''; this.events.push('kaistale'); },
+    swipe(a, b) {
+      if (a > b) [a, b] = [b, a];
+      this.screwX.forEach((x, i) => { if (!this.driven[i] && x > a - 0.14 && x < b + 0.14) { this.driven[i] = true; this.events.push('ruuvi'); } });
+      if (!this.driven.every(Boolean)) return;
+      if (this.sheets.length >= SHEETS) { this.phase = 'vesi'; this.events.push('vesi'); } else this.hang();
+    },
+    hang() { this.phase = 'veto'; this.at = null; this.s = this.from = this.want() + 0.42; },   // a new finger takes the next strip
+    step(dt) {
+      if (this.phase !== 'vesi') return;
+      const was = this.water; this.water += dt;
+      if (was < 1.5 && this.water >= 1.5) this.events.push(this.leaks().length ? 'vuotaa' : 'tiivis');
+      if (this.water > 3.2) this.over = true;
+    },
+    press() { if (this.phase === 'veto' && this.button) this.lay(); },
+    score() { return clamp(1 - this.misses * 0.04 - this.leaks().reduce((a, l) => a + l.bad, 0), 0, 1); },
+    info() { return { sheets: this.sheets.slice(), leaks: this.leaks() }; },
   };
+  job.hang(); return job;
 }
 
 function makeJob(b) {

@@ -190,7 +190,7 @@ function drawMeter() {
   $('clock').hidden = j.timer == null; if (j.timer != null) $('clock').firstChild.style.transform = `scaleX(${Math.max(0, j.timer)})`;
   const btn = $('jobBtn'); if (btn.hidden === !!j.button) { btn.hidden = !j.button; layout(); } if (j.button) btn.textContent = j.button;
 }
-const JOB_SOUND = { sora: ['hiekka', {}], hyva: ['onnistui', { vol: 0.6 }], ok: ['naksu', {}], isku: ['puu', {}], pohja: ['puu', { rate: 0.8 }], kolhu: ['virhe', { vol: 0.5 }], naulaa: ['puu', {}] };
+const JOB_SOUND = { sora: ['hiekka', {}], hyva: ['onnistui', { vol: 0.6 }], ok: ['naksu', {}], isku: ['puu', {}], pohja: ['puu', { rate: 0.8 }], kolhu: ['virhe', { vol: 0.5 }], kohdalla: ['naksu', {}], kaistale: ['tomahdys', { vol: 0.6 }], ruuvi: ['naksu', { rate: 1.5 }], vesi: ['sade', { vol: 0.6 }], tiivis: ['onnistui', { vol: 0.7 }], vuotaa: ['virhe', { vol: 0.5 }] };
 function stepJob(dt) {
   const j = G.job; j.step(dt);
   for (const e of j.events.splice(0)) if (JOB_SOUND[e]) sound(...JOB_SOUND[e]);

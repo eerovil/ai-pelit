@@ -406,7 +406,15 @@ function buildProps(b, job) {
     const rail = box(P, def.w + 3, 0.07, 0.07, mat('hook', '#f0b429'), 0, top + def.rise + 2.0, 0);
     const marks = job.spots.slice(0, job.hand).map(x => { const m = new T3.Group(); for (const s of [-1, 1]) box(m, 0.09, 0.03, 0.22, mat('mark', '#e5322d'), 0, 0, s * (def.d / 2 - 0.02)); const up = box(m, 0.03, 0.75, 0.03, mat('mark', '#e5322d'), 0, 0.37, def.d / 2 + 0.06); up.castShadow = false; m.position.set(x, top + 0.008, 0); P.add(m); return m; });
     P.add(truss); W3.prop = { truss, rope, hook, rail, marks, n: 0 };
+  } else if (job.kind === 'katto') {
+    const loose = new T3.Group(), drops = Array.from({ length: 90 }, () => { const d = add(P, new T3.SphereGeometry(0.035, 8, 6), mat('drop', '#3f9be0'), 0, 0, 0, false); d.scale.z = 2; d.visible = false; return d; });
+    P.add(loose); W3.prop = { loose, drops, n: 0 };
   }
+}
+// Stands a thing on the front slope, `up` above the trusses.
+function slopePlace(def, o, x, s, up) {
+  const a = Math.atan2(def.rise, def.d / 2), p = roofAt(def, 1, x, s, 0, []);
+  o.position.set(x, p[1] + Math.cos(a) * up, p[2] + Math.sin(a) * up); o.rotation.x = a;
 }
 // Moves the tools to where the job is, each frame.
 function drawJob(b, job) {
@@ -441,12 +449,32 @@ function drawJob(b, job) {
     p.rope.visible = !fall && p.truss.visible; p.rope.scale.y = r; p.rope.position.set(job.hook + Math.sin(job.a) * r / 2, y0 - Math.cos(job.a) * r / 2, 0); p.rope.rotation.z = job.a;
     p.marks.forEach((m, i) => { m.visible = i === job.i; });
   } else if (job.kind === 'katto') {
-    if (p.n !== job.sheets.length) { p.n = job.sheets.length; drawRoof(b, job); }
-    if (p.loose) { W3.props.remove(p.loose); p.loose.geometry.dispose(); p.loose = null; }
-    if (job.sheets.length < SHEETS) {
-      const m = mat('loose', '#6fa0b8', { transparent: true, opacity: 0.78, side: T3.DoubleSide });
-      p.loose = roofSheet(W3.props, def, 1, job.s, Math.min(job.len + 0.35, job.s + job.size), job.held ? 0.2 : 0.14, 0.01, m, 0, W3.trussAt);
+    if (p.n !== job.sheets.length) {
+      p.n = job.sheets.length; drawRoof(b, job);
+      if (p.n) p.screws = job.screwX.map(x => {
+        const g = new T3.Group(), ring = add(g, new T3.TorusGeometry(0.075, 0.016, 8, 20), mat('mark', '#e5322d'), 0, 0.02, 0, false); ring.rotation.x = Math.PI / 2;
+        g.pin = add(g, new T3.CylinderGeometry(0.035, 0.035, 0.03, 14), STEEL(), 0, 0.1, 0); g.ring = ring;
+        slopePlace(def, g, x, job.sheets[p.n - 1] + 0.06, 0.12 + p.n * 0.006); W3.props.add(g); return g;
+      });
     }
+    (p.screws || []).forEach((g, i) => { const on = job.phase !== 'ruuvi' || job.driven[i]; g.ring.visible = !on; g.pin.position.y = Math.max(0, g.pin.position.y - (on ? 0.02 : 0)); });
+    const key = job.phase + job.s + job.held + job.sheets.length;
+    if (p.key !== key) {
+      p.key = key; clear(p.loose);
+      if (job.phase === 'veto') {
+        const up = 0.12 + job.sheets.length * 0.006 + (job.held ? 0.05 : 0.09), to = job.want(), fits = job.fits();
+        roofSheet(p.loose, def, 1, job.s, job.s + job.size, up, 0.01, roofMat(b), 0, W3.trussAt);
+        roofSheet(p.loose, def, 1, job.s, job.s + 0.025, up + 0.02, 0, mat('edge', '#fff7d6', { side: T3.DoubleSide }), 0, W3.trussAt);
+        roofSheet(p.loose, def, 1, to - LAP_TOL, to + LAP_TOL, up + 0.01, 0, mat(fits ? 'aimOn' : 'aim', fits ? '#5dff7a' : '#2fb04a', { transparent: true, opacity: fits ? 0.95 : 0.7, side: T3.DoubleSide }), 0, W3.trussAt);
+      } else if (job.phase === 'vesi') for (const l of job.leaks()) roofSheet(p.loose, def, 1, l.s - 0.05, l.s + 0.05, 0.17, 0, mat('mark', '#e5322d'), 0, W3.trussAt);
+    }
+    p.loose.visible = job.phase !== 'vesi' || job.water > 1.5;
+    // The water runs down; at a leak every other drop goes through.
+    const leaks = job.phase === 'vesi' ? job.leaks() : [];
+    p.drops.forEach((d, i) => {
+      const t = job.water * 1.1 - (i * 0.7549 % 1) * 1.9, s = job.len * (1 - t), x = ((i * 0.5698) % 1 - 0.5) * def.w;
+      d.visible = job.phase === 'vesi' && t > 0 && s > 0 && !(i % 2 && leaks.some(l => l.s > s)); if (d.visible) slopePlace(def, d, x, s, 0.15);
+    });
   }
 }
 // Where the camera stands for a stage's job, or the whole building (`stage` null).
@@ -487,7 +515,7 @@ function pickPoint(b, pick, px, py) {
   else if (pick.z != null) plane = new T3.Plane(new T3.Vector3(0, 0, 1), -pick.z);
   else plane = new T3.Plane().setFromCoplanarPoints(...[[0, 0], [1, 0], [0, 1]].map(([x, s]) => new T3.Vector3(...roofAt(def, 1, x, s, 0, []))));
   if (!W3.ray.ray.intersectPlane(plane, hit)) return null;
-  if (pick.slope) return { s: (1 - hit.z / (def.d / 2 + def.eave)) * slopeLen(def) };
+  if (pick.slope) return { x: hit.x, s: (1 - hit.z / (def.d / 2 + def.eave)) * slopeLen(def) };
   return { x: hit.x, y: hit.y, z: hit.z };
 }
 // Damage and weather move the building: lean, a heaved or sunk corner, a crooked frame.
