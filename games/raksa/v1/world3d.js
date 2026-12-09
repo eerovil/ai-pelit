@@ -142,10 +142,6 @@ function buildPlot(b, job) {
     geo.setAttribute('color', new T3.BufferAttribute(new Float32Array(nx * nz * 3), 3));
     W3.bed = add(W3.plot, geo, mat('bed'), 0, 0, 0, false);
     drawBed(job && job.kind === 'maa' ? job : null);
-    if (b.stages.maa.pick.oja) {
-      const pipe = add(W3.plot, new T3.CylinderGeometry(0.06, 0.06, d + 3, 10), mat('pipe', '#e0892f', { ground: true, side: T3.DoubleSide }), w / 2 + 0.25, -deep - 0.06, 0, false);
-      pipe.rotation.x = Math.PI / 2; W3.pipe = pipe;
-    }
   }
   if (!b.stages.maa || (job && job.kind === 'maa')) {       // stakes and a red string: dig here
     const stake = mat('stake', '#e9cf9a'), string = mat('string', '#e5322d'), x = w / 2 + 0.06, z = d / 2 + 0.06;
@@ -162,7 +158,7 @@ function buildPlot(b, job) {
   W3.faceArgs = null; paintFace(b); setCut(W3.cut == null ? null : W3.cut);
 }
 function paintFace(b) {
-  const frost = Math.round(W3.look.frost * 100) / 100, water = Math.round(W3.look.water * 50) / 50, args = frost + '|' + water + '|' + !!b.stages.maa;
+  const frost = Math.round(W3.look.frost * 100) / 100, water = Math.round(W3.look.water * 50) / 50, args = frost + '|' + water + '|' + !!b.stages.maa + '|' + W3.look.line + W3.look.names;
   if (!W3.face || args === W3.faceArgs) return;
   W3.faceArgs = args;
   const c = W3.face.material.map.image, g = c.getContext('2d'), k = 2048 / 24, def = BUILDINGS[b.id];
@@ -177,6 +173,12 @@ function paintFace(b) {
     g.fillStyle = '#a9a8a2'; g.fillRect(X(-w / 2), 0, w * k, Y(-deep));
     for (const [a, y, r, t] of soilDots) { g.fillStyle = t > 0.5 ? '#d5d3cb' : '#85837c'; g.beginPath(); g.arc(X(-w / 2) + a * w * k, y * Y(-deep), 1.5 + r * 3, 0, 7); g.fill(); }
   }
+  if (b.stages.maa && b.stages.maa.pick.oja) {    // the drain pipe's end, in gravel of its own
+    const x = X(def.w / 2 + 0.75), y = Y(-STAGES.maa.groups.sora.options[b.stages.maa.pick.sora].size - 0.1);
+    const disc = (r, c) => { g.fillStyle = c; g.beginPath(); g.arc(x, y, r * k, 0, 7); g.fill(); };
+    disc(0.21, '#a9a8a2'); disc(0.12, '#e8892b'); disc(0.085, '#3a2a1c');
+    if (W3.look.names) { g.fillStyle = '#fff'; g.font = 'bold 20px system-ui,sans-serif'; g.textAlign = 'center'; g.fillText('salaoja', x, y + 0.42 * k); }
+  }
   if (water > 0) {                                // meltwater standing under the building
     const top = Y(-0.06 - 0.5 * (1 - water)), grad = g.createLinearGradient(0, top, 0, Y(-1.3));
     grad.addColorStop(0, `rgba(52,120,190,${0.75 * water})`); grad.addColorStop(1, 'rgba(52,120,190,0)');
@@ -187,6 +189,10 @@ function paintFace(b) {
     grad.addColorStop(0, 'rgba(225,244,255,.85)'); grad.addColorStop(1, 'rgba(130,195,240,.55)');
     g.fillStyle = grad; g.fillRect(0, 0, 2048, y);
     g.strokeStyle = '#fff'; g.lineWidth = 3; g.setLineDash([12, 8]); g.beginPath(); g.moveTo(0, y); g.lineTo(2048, y); g.stroke(); g.setLineDash([]);
+  }
+  if (W3.look.line) {                             // how deep the frost goes, while the depth is chosen
+    const y = Y(-1.05); g.strokeStyle = g.fillStyle = '#dff3ff'; g.lineWidth = 4; g.setLineDash([16, 10]); g.beginPath(); g.moveTo(0, y); g.lineTo(2048, y); g.stroke(); g.setLineDash([]);
+    g.font = 'bold 22px system-ui,sans-serif'; g.textAlign = 'center'; g.fillText('roudan raja', X(0.9), y - 8);
   }
   W3.face.material.map.needsUpdate = true;
 }
@@ -234,12 +240,12 @@ function roofAt(def, side, x, s, sag, at) {
   return [x, y, side * run * (1 - k)];
 }
 // A sheet of the roof from s0 to s1, `up` above the trusses.
-function roofSheet(group, def, side, s0, s1, up, tilt, material, sag, at, snow) {
-  const n = 18, k = sag > 0 ? 9 : 3, over = def.w / 2 + 0.25, pos = [], idx = [], run = def.d / 2 + def.eave, len = slopeLen(def);
+function roofSheet(group, def, side, s0, s1, up, tilt, material, sag, at, snow, part = 1) {
+  const ribs = material === W3.mats.metal, n = ribs ? 96 : 18, k = sag > 0 ? 9 : 3, over = def.w / 2 + 0.25, pos = [], idx = [], run = def.d / 2 + def.eave, len = slopeLen(def);
   const ny = run / len, nz = side * (def.rise * run / (def.d / 2)) / len;
   for (let j = 0; j <= k; j++) for (let i = 0; i <= n; i++) {
-    const s = s0 + (s1 - s0) * j / k, x = -over + 2 * over * i / n, p = roofAt(def, side, x, s, sag, at);
-    const o = up + tilt * (1 - j / k);
+    const s = s0 + (s1 - s0) * j / k, x = -over + 2 * over * part * i / n, p = roofAt(def, side, x, s, sag, at);
+    const o = up + tilt * (1 - j / k) + (ribs && i % 8 === 4 ? 0.035 : 0);
     pos.push(p[0], p[1] + ny * o, p[2] + nz * o);
   }
   const row = n + 1;
@@ -272,7 +278,7 @@ function studSpots(def, step) {
 }
 // Draws everything that stands by now. `open` leaves all boards off, 'front' the front ones, so the
 // frame and the inside show.
-function buildHouse(b, job, open) {
+function buildHouse(b, job, open, peel) {
   clear(W3.base); clear(W3.house);
   const def = BUILDINGS[b.id], done = id => b.stages[id] && b.stages[id].q != null, doing = job ? job.kind : '';
   const look = W3.look, top = wallTop(def);
@@ -343,27 +349,28 @@ function buildHouse(b, job, open) {
   }
   bake(H);
   W3.trussAt = at; W3.roofMeshes = new T3.Group(); H.add(W3.roofMeshes);
-  drawRoof(b, job);
+  drawRoof(b, job, peel);
 }
 function roofMat(b) {
   const metal = picked(b, 'katto', 'kate').kind === 'pelti';
   return metal ? mat('metal', '#8699a3', { side: T3.DoubleSide }) : mat('felt', '#62696c', { side: T3.DoubleSide });
 }
-// The roofing: battens or underlay first, then the sheets in the order they were laid.
-function drawRoof(b, job) {
+// The roofing: battens or underlay first, then the sheets in the order they were laid. `peel` (a
+// choice being looked at) ends each layer before the one under it, so every layer shows.
+function drawRoof(b, job, peel) {
   const R = W3.roofMeshes; if (!R) return; clear(R);
   const st = b.stages.katto, doing = job && job.kind === 'katto'; if (!st || (st.q == null && !doing)) return;
   const def = BUILDINGS[b.id], len = slopeLen(def), sag = W3.look.sag, at = W3.trussAt, under = picked(b, 'katto', 'alus').v > 0;
   for (const side of [-1, 1]) {
-    if (under) roofSheet(R, def, side, 0, len, 0.062, 0, mat('under', '#4c8fb8', { side: T3.DoubleSide }), sag, at);
+    if (under) roofSheet(R, def, side, 0, len, 0.062, 0, mat('under', '#4c8fb8', { side: T3.DoubleSide }), sag, at, false, peel ? 0.8 : 1);
     for (let k = 0; k < 5; k++) { const s = len * (0.02 + 0.235 * k); roofSheet(R, def, side, s, s + 0.09, 0.078, 0, mat('batten', '#dcb57c', { side: T3.DoubleSide }), sag, at); }
   }
   const sheets = doing ? job.sheets : st.info.sheets, size = doing ? job.size : roofJob(def).size;
   sheets.forEach((s, i) => {
     // On top of what was laid before; its lower edge rises over the sheet below it.
-    for (const side of doing ? [1] : [-1, 1]) roofSheet(R, def, side, s, Math.min(len + 0.02, s + size), 0.092 + i * 0.006, 0.012, roofMat(b), sag, at);
+    for (const side of doing ? [1] : [-1, 1]) roofSheet(R, def, side, s, Math.min(len + 0.02, s + size), 0.092 + i * 0.006, 0.012, roofMat(b), sag, at, false, peel ? 0.5 : 1);
   });
-  if (!doing && Math.max(...sheets) + size >= len - 0.03) for (const side of [-1, 1]) roofSheet(R, def, side, len - 0.13, len + 0.015, 0.13, 0.01, mat('ridge', '#566268', { side: T3.DoubleSide }), sag, at);
+  if (!doing && !peel && Math.max(...sheets) + size >= len - 0.03) for (const side of [-1, 1]) roofSheet(R, def, side, len - 0.13, len + 0.015, 0.13, 0.01, mat('ridge', '#566268', { side: T3.DoubleSide }), sag, at);
   if (W3.look.snow > 0.02) for (const side of [-1, 1]) {
     const h = W3.look.snow * 0.34, m = mat('snow', '#ffffff', { emissive: '#8fa3b5', emissiveIntensity: 0.35, side: T3.DoubleSide });
     roofSheet(R, def, side, 0.01, len + 0.1 * W3.look.snow, 0.12 + h, 0, m, sag, at, true);
@@ -448,6 +455,10 @@ function aimCamera(b, kind) {
   if (kind === 'maa') W3.goal = { yaw: 0.0, pitch: 1.0, r: def.w / 2 + 0.75, x: 0, y: 0, z: 0.1 };
   else if (kind === 'nosturi') W3.goal = { yaw: 0.0, pitch: 0.3, r: def.w / 2 + 0.75, x: 0, y: wallTop(def) + def.rise * 0.9, z: 0 };
   else if (kind === 'katto') W3.goal = { yaw: 0.0, pitch: 0.75, r: def.w / 2 + 0.35, x: 0, y: wallTop(def) + def.rise * 0.45, z: def.d / 4 };
+  else if (kind === 'valitse-maa') W3.goal = { yaw: 0.3, pitch: 0.3, r: 1.75, x: def.w / 2 - 0.35, y: -0.2, z: def.d / 2 };
+  else if (kind === 'valitse-runko') W3.goal = { yaw: 0.55, pitch: 0.3, r: size + 0.05, x: 0, y: 1.25, z: 0 };
+  else if (kind === 'valitse-perustus') W3.goal = { yaw: 0.2, pitch: 0.16, r: def.w / 2 + 0.2, x: 0, y: -0.3, z: def.d / 4 };
+  else if (kind === 'valitse-katto') W3.goal = { yaw: 0.35, pitch: 0.62, r: size + 0.25, x: 0, y: wallTop(def) + 0.2, z: 0 };
   else if (kind === 'leikkaus') W3.goal = { yaw: 0.25, pitch: 0.1, r: size + 0.7, x: 0, y: 0.7, z: 0 };
   else W3.goal = { yaw: 0.6, pitch: 0.36, r: size + 0.75, x: 0, y: 1.2, z: 0 };
 }

@@ -67,12 +67,19 @@ function layout() {
 }
 // The building as it stands, in still weather.
 function calm() {
-  Object.assign(W3.look, { lean: 0, sag: 0, heave: 0, sink: 0, twist: 0, snow: 0, frost: 0, water: 0, damp: 0 });
+  Object.assign(W3.look, { lean: 0, sag: 0, heave: 0, sink: 0, twist: 0, snow: 0, frost: 0, water: 0, damp: 0, line: 0, names: 0 });
   setSeason(0, 0); W3.weather.lines.visible = W3.weather.flakes.visible = W3.weather.puddle.visible = false; W3.weather.drips.forEach(d => { d.visible = false; });
 }
 function redraw(open) {
   const b = G.b || G.demo;
   buildPlot(b, G.job); buildHouse(b, G.job, open); buildProps(b, G.job); poseHouse(b);
+}
+// The stage in hand as it would stand with the options picked now: nothing is paid yet.
+function preview() {
+  const id = stageId(), b = copyBuild(G.b);
+  b.stages[id] = { pick: { ...G.pick }, q: 1, own: 1 }; b.at++;
+  const info = goodInfo(b, id); if (info) b.stages[id].info = info;
+  buildPlot(b, null); buildHouse(b, null, true, true); clear(W3.props); poseHouse(b);
 }
 // A finished shed to look at behind the menu.
 function demoBuild() {
@@ -101,7 +108,8 @@ const SCREENS = {
   choose(p) {
     const id = stageId(), st = STAGES[id]; G.job = null;
     if (!G.pick || G.pickFor !== id) { G.pick = {}; G.pickFor = id; for (const g in st.groups) G.pick[g] = 0; }
-    setCut(null); redraw(); aimCamera(G.b);
+    const cut = id === 'maa' || id === 'perustus';
+    W3.look.line = id === 'perustus' ? 1 : 0; W3.look.names = id === 'maa' ? 1 : 0; setCut(cut ? defOf().d / 2 - 0.15 : null); preview(); aimCamera(G.b, 'valitse-' + id);
     if (G.done) el('p', '', G.done, p).style.cssText = 'font-weight:800;color:#3c7d46';
     el('h2', '', `${G.b.at + 1}. ${st.title}`, p); el('p', 'fact', st.fact, p);
     const go = document.createElement('button'), all = [], refresh = () => {
@@ -110,7 +118,7 @@ const SCREENS = {
     };
     for (const g in st.groups) {
       const box = el('div', 'group', null, p); el('span', '', st.groups[g].title, box); const row = el('div', 'opts', null, box);
-      st.groups[g].options.forEach((o, i) => { const e = button(row, '', o.name, () => { G.pick[g] = i; refresh(); wake(); }); el('small', '', o.cost ? euro(o.cost) : 'ilmainen', e); all.push({ e, g, i }); });
+      st.groups[g].options.forEach((o, i) => { const e = button(row, '', o.name, () => { G.pick[g] = i; refresh(); preview(); wake(); }); el('small', '', o.cost ? euro(o.cost) : 'ilmainen', e); all.push({ e, g, i }); });
     }
     go.className = 'big'; go.addEventListener('click', () => { if (payStage(G.b, G.pick)) { sound('naksu'); beginJob(); } }); p.appendChild(go); refresh();
   },
@@ -270,7 +278,8 @@ function release() { if (G.finger != null) { G.finger = null; if (G.job) G.job.u
     if (e.pointerId !== G.finger) return;
     if (G.screen === 'job') { const p = pickPoint(G.b, G.job.pick, e.clientX, e.clientY); if (p) G.job.move(p); }
     else if (G.screen !== 'year') {
-      W3.goal.yaw -= (e.clientX - G.px) * 0.009; W3.goal.pitch = clamp(W3.goal.pitch + (e.clientY - G.py) * 0.006, 0.08, 1.3); G.px = e.clientX; G.py = e.clientY;
+      W3.goal.yaw -= (e.clientX - G.px) * 0.009; if (W3.cut != null) W3.goal.yaw = clamp(W3.goal.yaw, -1.1, 1.1);   // the cut has no back
+      W3.goal.pitch = clamp(W3.goal.pitch + (e.clientY - G.py) * 0.006, 0.08, 1.3); G.px = e.clientX; G.py = e.clientY;
     }
     wake();
   });
