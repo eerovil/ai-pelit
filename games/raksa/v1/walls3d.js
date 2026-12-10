@@ -164,15 +164,15 @@ function drawFooting(b, pouring, peel) {
   const def = BUILDINGS[b.id], B = W3.base, f = footingOf(def, b.stages.perustus.pick), hw = def.w / 2, hd = def.d / 2, c = 0.125, y = -f.deep + FOOT / 2, block = mat('block', '#a3a39c');
   const only = peel && b.at === def.stages.indexOf('perustus') + 1, slab = peel && b.at === def.stages.indexOf('lattia') + 1, z1 = hd - c, x1 = hw - c, long = only ? hw * 0.95 : slab ? hw * 0.8 : def.w;   // the choice shows the sawn ends
   const bars = (x0, x9, z0, z9) => { for (let k = 0; k < f.bars; k++) {
-    const side = (k % 2 ? 1 : -1) * Math.min(0.13, f.wide * 0.3), up = y + (f.bars > 2 ? (k < 2 ? -0.08 : 0.08) : -0.05), r = 0.018;
-    if (z0 === z9) { const m = add(B, new T3.CylinderGeometry(r, r, x9 - x0, 8), mat('rebar', '#7a4630'), (x0 + x9) / 2, up, z0 + side); m.rotation.z = Math.PI / 2; } else { const m = add(B, new T3.CylinderGeometry(r, r, z9 - z0, 8), mat('rebar', '#7a4630'), x0 + side, up, (z0 + z9) / 2); m.rotation.x = Math.PI / 2; }
+    const side = (k % 2 ? 1 : -1) * Math.min(0.13, f.wide * 0.3), up = y + (f.bars > 2 ? (k < 2 ? -0.08 : 0.08) : -0.05), r = only ? 0.034 : 0.018;
+    if (z0 === z9) { const m = add(B, new T3.CylinderGeometry(r, r, x9 - x0, 8), mat('rebar', '#b4532a'), (x0 + x9) / 2, up, z0 + side); m.rotation.z = Math.PI / 2; } else { const m = add(B, new T3.CylinderGeometry(r, r, z9 - z0, 8), mat('rebar', '#b4532a'), x0 + side, up, (z0 + z9) / 2); m.rotation.x = Math.PI / 2; }
   } };
   box(B, def.w, FOOT, f.wide, CONCRETE(), 0, y, -z1); for (const s of [-1, 1]) box(B, f.wide, FOOT, def.d - 0.25, CONCRETE(), s * x1, y, 0);
   if (!pouring) {
     box(B, long, FOOT, f.wide, CONCRETE(), -(def.w - long) / 2, y, z1);
     const h = SILL + f.deep - FOOT, at = SILL - h / 2;
     box(B, def.w, h, 0.25, block, 0, at, -z1); for (const s of [-1, 1]) box(B, 0.25, h, def.d - 0.25, block, s * x1, at, 0); box(B, long, h, 0.25, block, -(def.w - long) / 2, at, z1);
-    if (only) { bars(-hw, -hw + long + 0.3, z1, z1); bars(x1, x1, 0, z1 + 0.2); }
+    if (only) { bars(-hw, -hw + long + 0.5, z1, z1); bars(x1, x1, 0, z1 + 0.5); }
   } else if (f.bars) bars(-1.3, 1.3, z1, z1);
 }
 // The frost boards lie buried round the house; just chosen, they lie on top to be seen.
@@ -205,6 +205,7 @@ function drawLive(H, b, mode) {
     label(L, 'ulkona', hw + 0.55, FLOOR + 0.5, hd, 0.11); label(L, 'sisällä', hw - 0.95, FLOOR + 0.5, hd, 0.11);
   }
   if (peeled && last === 'ulkovuori') { label(L, 'laudat', -hw + 0.3, FLOOR + 0.35, hd + 0.2, 0.15 * bigness(def)); if (b.stages.ulkovuori.pick.rako) label(L, 'rimat ja rako', -hw * 0.42, FLOOR + 0.35, hd + 0.2, 0.15 * bigness(def)); }
+  if (peeled && last === 'ylapohja') label(L, 'villaa ' + picked(b, 'ylapohja', 'villa').name, -hw * 0.45, top + picked(b, 'ylapohja', 'villa').size + 0.15, hd * 0.35, 0.15 * bigness(def));
   if (G.screen === 'choose' || G.screen === 'job') { W3.ice = W3.mould = W3.crack = null; return; }
   W3.ice = new T3.Group(); W3.mould = new T3.Group(); W3.crack = new T3.Group(); L.add(W3.ice, W3.mould, W3.crack);
   for (const s of [-1, 1]) for (let i = 0; i < 26; i++) { const a = roofAt(def, s, (rnd() - 0.5) * (def.w + 0.4), 0.02, 0, []), h = 0.12 + rnd() * 0.3, m = add(W3.ice, new T3.ConeGeometry(0.025 + h * 0.05, h, 7), mat('ice', '#d8f0fb', { emissive: '#7fb4d0', emissiveIntensity: 0.3 }), a[0], a[1] + 0.08 - h / 2, a[2], false); m.rotation.x = Math.PI; }

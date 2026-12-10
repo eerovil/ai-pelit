@@ -5,7 +5,7 @@
   "versions": [
     {
       "n": 1,
-      "date": "2026-12-09",
+      "date": "2026-12-10",
       "note": "Ensimmäinen versio: rakenna 3D-rakennus käsin perustuksista kattoon ja anna vuoden säiden testata se.",
       "request": "Semmonen peli, jossa rakennetaan taloa. Tai joku rakennus.",
       "issue": "eerovil/ai-pelit#691"
