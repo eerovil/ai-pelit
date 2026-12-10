@@ -32,7 +32,9 @@ window.raise = (id, picks, q, stop) => {
   while (b.at < (stop == null ? def.stages.length : stop)) {
     const s = def.stages[b.at], pick = {}; Object.keys(stageDef(def, s).groups).forEach((g, i) => { pick[g] = ((picks || {})[s] || [])[i] || 0; });
     if (!payStage(b, pick)) throw new Error('no money for ' + id + ' ' + s);
-    finishStage(b, typeof q === 'object' ? (q[s] == null ? 1 : q[s]) : q, goodInfo(b, s));
+    const mark = typeof q === 'object' ? (q[s] == null ? 1 : q[s]) : q, info = goodInfo(b, s);
+    if (s === 'katto' && mark < 0.9) info.leaks = [{ s: 1, x: 0, bad: 1 - mark, why: 'limitys' }];     // careless sheets leak
+    finishStage(b, mark, info);
   }
   return b;
 };
@@ -290,6 +292,52 @@ def test_a_repair_is_the_cheapest_one_that_holds(page):
       return [r.cost, r.holds, strengths(r.after).tuuli >= 1, b.stages.runko.pick.tolpat, all]; }""", SOUND["varasto"])
     assert got[0] <= 140 and got[1:4] == [True, True, 0]
     assert len(got[4]) > 20 and all(holds for _, _, holds in got[4]), got[4]
+
+
+@pytest.mark.parametrize("kate", [0, 1])
+def test_a_roof_leaks_in_the_rain_only_where_the_water_test_leaked(page, kate):
+    """Sheets put right after several tries are a tight roof; a seam that let water through is not (pull request #692)."""
+    got = page.evaluate("""([picks, kate]) => [0, 0.06, 0.16].map(off => {
+      const b = raise('varasto', picks, 1, 4); b.money = 1e4; payStage(b, { kate, alus: 0 }); const j = makeJob(b);
+      const pull = to => { const p = { x: 0, s: 0 }, d = (to - j.s) / HEAVY; j.down(p); j.move(j.metal ? { x: d, s: 0 } : { x: 0, s: d }); j.up(); };
+      for (let k = 0; k < SHEETS; k++) {
+        for (let i = 0; i < 5; i++) pull(j.want() + 0.3 + 0.1 * (i % 2));       // five poor tries, then the one that stays
+        pull(j.want() + off); if (j.phase === 'veto') j.press();
+        j.driven = j.driven.map(() => true); j.swipe({ x: 0, s: 0 }, { x: 0, s: 0 });
+      }
+      j.phase = 'vesi'; j.step(1.6); const tight = j.hint.startsWith('Tiivis');
+      finishStage(b, j.score(), j.info()); const wet = () => runYear(b).some(f => f.id === 'vuoto'), rain = wet(), q = b.stages.katto.q;
+      const r = rain ? repairOf(b, 'vuoto') : null, mended = r && repair(b, 'vuoto') && !wet();
+      return { off, q, tight, rain, mended, cost: r && r.cost }; })""", [SOUND["varasto"], kate])
+    assert got[0]["q"] < 0.7 and got[0]["tight"] and not got[0]["rain"], got
+    for leaky in got[1:]:
+        assert not leaky["tight"] and leaky["rain"] and leaky["mended"] and leaky["cost"] > 0, got
+
+
+def test_a_small_leak_under_good_marks_can_be_mended(page):
+    got = page.evaluate("""picks => [0, 1].map(alus => { const b = raise('varasto', { ...picks, katto: [0, alus] }, 1);
+      b.stages.katto.q = 0.95; b.stages.katto.info.leaks = [{ s: 1, bad: alus ? 0.5 : 0.05, why: 'limitys' }]; b.money = 1e4;
+      const rain = runYear(b).map(f => f.id), done = repair(b, 'vuoto'); return [rain, done, runYear(b).length, b.stages.katto.q]; })""", SOUND["varasto"])
+    assert got == [[["vuoto"], True, 0, 0.95]] * 2
+
+
+def test_drawing_again_and_again_keeps_the_memory_level(page):
+    """Every redraw frees what it replaces: the sawn face, the job's tools, the roof's screws (pull request #692)."""
+    got = page.evaluate("""picks => {
+      const made = { tex: new Set() }, seen = []; let live = 0;
+      const render = () => { W3.renderer.render(W3.scene, W3.camera); W3.scene.traverse(o => {
+        if (o.material && o.material.map) made.tex.add(o.material.map);
+        if (o.isInstancedMesh && !o.userData.counted) { o.userData.counted = 1; live++; o.addEventListener('dispose', () => live--); } }); };
+      const round = () => {
+        for (const id of ['maa', 'lattia', 'katto', 'seina', 'ylapohja']) {
+          at('talo', id, picks); render(); const pick = {}; Object.keys(stageDef(BUILDINGS.talo, id).groups).forEach((g, i) => { pick[g] = picks[id][i]; });
+          G.b.money = 1e6; payStage(G.b, pick); beginJob(); drawJob(G.b, G.job); render();
+          if (id === 'katto') for (let k = 0; k < 3; k++) { const j = G.job; j.s = j.want(); j.lay(); drawJob(G.b, j); render(); j.hang(); drawJob(G.b, j); render(); }
+        }
+        show('menu'); G.b = raise('talo', picks, 1); redraw(); render();
+        const m = W3.renderer.info.memory; seen.push([m.geometries, m.textures, live, made.tex.size]); };
+      for (let i = 0; i < 5; i++) round(); return seen; }""", SOUND["talo"])
+    assert got[1] == got[2] == got[3] == got[4], got
 
 
 def test_a_double_tap_buys_one_repair(page):

@@ -68,7 +68,7 @@ function beam(group, a, b, t, t2, material) {
 function clear(group) {
   for (const o of [...group.children]) {
     group.remove(o);
-    o.traverse(x => { if (x.geometry) x.geometry.dispose(); if (x.userData.own) x.material.dispose(); });
+    o.traverse(x => { if (x.geometry) x.geometry.dispose(); if (x.isInstancedMesh) x.dispose(); if (x.userData.own) x.material.dispose(); });
   }
 }
 // Welds a group's still meshes into one per material: a frame of sticks in a few draw calls.
@@ -150,10 +150,13 @@ function buildPlot(b, job) {
   }
   if (!dug) W3.bed = null;
   // The face of the cut: soil layers painted on a canvas, frost coming down in winter.
-  const c = document.createElement('canvas'); c.width = 2048; c.height = 256;
-  const tex = new T3.CanvasTexture(c); tex.colorSpace = T3.SRGBColorSpace;
-  const face = new T3.Mesh(new T3.PlaneGeometry(24, 3), new T3.MeshLambertMaterial({ map: tex }));
-  face.userData.own = true; face.position.y = -1.5; W3.plot.add(face); W3.face = face;
+  // One canvas for the whole game: the plot is drawn again at every choice.
+  if (!W3.faceMat) {
+    const c = document.createElement('canvas'); c.width = 2048; c.height = 256;
+    const tex = new T3.CanvasTexture(c); tex.colorSpace = T3.SRGBColorSpace; W3.faceMat = new T3.MeshLambertMaterial({ map: tex });
+  }
+  const face = new T3.Mesh(new T3.PlaneGeometry(24, 3), W3.faceMat);
+  face.position.y = -1.5; W3.plot.add(face); W3.face = face;
   const rock = add(W3.plot, new T3.PlaneGeometry(90, 24), mat('rock', '#5b524a'), 0, -12, -0.01, false); W3.rock = rock;
   W3.faceArgs = null; paintFace(b); setCut(W3.cut == null ? null : W3.cut);
 }
@@ -475,7 +478,7 @@ function drawJob(b, job) {
   } else if (job.kind === 'katto') {
     const stage = job.sheets.length + (job.phase === 'harjaruuvi' || job.phase === 'vesi' ? 'h' : '');
     if (p.n !== stage) {
-      const first = !p.n; p.n = stage; drawRoof(b, job); for (const g of p.screws || []) W3.props.remove(g); p.screws = [];
+      const first = !p.n; p.n = stage; drawRoof(b, job); for (const g of p.screws || []) { clear(g); W3.props.remove(g); } p.screws = [];
       const cap = job.phase === 'harjaruuvi', n = Math.min(SHEETS, job.sheets.length);
       if (!first && job.phase !== 'harja' && job.phase !== 'vesi') p.screws = (cap ? job.capScrews : job.screws).map(c => {
         const g = new T3.Group(), ring = add(g, new T3.TorusGeometry(0.075, 0.016, 8, 20), mat('mark', '#e5322d'), 0, 0.02, 0, false); ring.rotation.x = Math.PI / 2;

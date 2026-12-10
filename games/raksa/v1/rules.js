@@ -292,12 +292,14 @@ const YEAR = [
 ];
 const YEAR_TIME = YEAR.reduce((a, p) => a + p.time, 0);
 
+// How much water the roofing lets through: the leaks the water test showed, not how neatly it was laid.
+const roofLeak = b => ((b.stages.katto.info || {}).leaks || []).reduce((a, l) => a + l.bad, 0);
 // How well the building stands up to each thing: 1 or more holds. Only what this building has.
 function strengths(b) {
   const def = BUILDINGS[b.id], has = id => def.stages.includes(id), v = (s, g) => picked(b, s, g).v, q = s => b.stages[s].q;
   const ground = v('maa', 'sora') * 0.35 + v('maa', 'oja') * 0.3;
   const out = {
-    vuoto: 1 + 0.15 - Math.max(0, (1 - q('katto')) * 1.2 - v('katto', 'alus')),
+    vuoto: roofLeak(b) ? 1 + v('katto', 'alus') - roofLeak(b) : 2,
     hiki: picked(b, 'katto', 'kate').kind === 'pelti' && !b.stages.katto.pick.alus ? 0.6 : 2,
     tuuli: v('runko', 'tolpat') * v('runko', 'tuki') * (0.7 + 0.3 * q('runko')),
     vino: q('perustus') / 0.45,
@@ -324,11 +326,11 @@ const FAULTS = {
   tuuli: { phase: 'myrsky', star: 'luja', stage: 'runko', hand: true, upgrade: ['tuki', 'tolpat'],
     title: 'Runko kallistui', why: 'Tuuli työnsi seinät vinoon, koska runko ei ollut tarpeeksi jäykkä.' },
   routa: { phase: 'pakkanen', star: 'luja', stage: 'perustus', upgrade: ['syvyys'],
-    title: 'Routa nosti nurkkaa', why: 'Maa pilarin alla jäätyi ja laajeni. Pilarin pitää yltää roudan alle, tai maan pitää olla kuivaa soraa.' },
+    title: 'Routa nosti nurkkaa', why: 'Maa perustuksen alla jäätyi ja laajeni. Perustuksen pitää yltää roudan alle, tai maan pitää olla kuivaa soraa.' },
   vajoaa: { phase: 'kevat', star: 'luja', stage: 'perustus', upgrade: ['pilarit'],
     title: 'Nurkka vajosi', why: 'Liian paljon painoa liian harvalla pilarilla, ja pehmeä maa antoi periksi.' },
   vino: { phase: 'lumi', star: 'luja', stage: 'perustus', hand: true, upgrade: [],
-    title: 'Ovi jumittaa', why: 'Pilarit jäivät eri korkeuksille, joten runko vääntyi.' },
+    title: 'Ovi jumittaa', why: 'Perustuksen yläpinta jäi epätasaiseksi, joten runko vääntyi.' },
   lumi: { phase: 'lumi', star: 'luja', stage: 'ristikot', hand: true, upgrade: ['vali'],
     title: 'Katto notkahti', why: 'Lumi painoi enemmän kuin kattotuolit jaksoivat kantaa.' },
   kosteus: { phase: 'kevat', star: 'kuiva', stage: 'maa', upgrade: ['oja', 'sora'],
@@ -373,19 +375,19 @@ function repairOf(b, id) {
   const f = FAULTS[id], def = BUILDINGS[b.id], st = stageDef(def, f.stage), had = b.stages[f.stage];
   const parts = f.upgrade.reduce((all, g) => all.flatMap(way => st.groups[g].options.slice(had.pick[g]).map((o, i) => ({ ...way, [g]: had.pick[g] + i }))), [{}]);
   let best = null;
-  for (const again of f.hand && had.q < Q_FIXED ? [false, true] : [false]) for (const way of parts) {
+  for (const again of f.hand && (had.q < Q_FIXED || id === 'vuoto') ? [false, true] : [false]) for (const way of parts) {
     const after = copyBuild(b), s = after.stages[f.stage], did = again ? ['työ uusiksi'] : [];
     let cost = again ? Q_FIX * def.price : 0;
-    if (again) s.q = Q_FIXED;
+    if (again) s.q = Math.max(had.q, Q_FIXED);
     for (const g of f.upgrade) if (way[g] !== had.pick[g]) {
       const opts = st.groups[g].options; s.pick[g] = way[g];
       cost += Math.max(Q_FIX, Math.round((opts[way[g]].cost - opts[had.pick[g]].cost) * UPGRADE / 10) * 10) * def.price;
       did.push(st.groups[g].title.toLowerCase() + ': ' + opts[way[g]].name.toLowerCase());
     }
-    const holds = strengths(after)[id] >= 1;
-    if (best && (best.holds && !holds || best.holds === holds && best.cost <= cost)) continue;
     // New work and new parts stand where they should; on the roof only new work does.
     if (again || f.stage !== 'katto') { const info = goodInfo(after, f.stage); if (info) s.info = info; }
+    const holds = strengths(after)[id] >= 1;
+    if (best && (best.holds && !holds || best.holds === holds && best.cost <= cost)) continue;
     best = { cost, text: did.join(', '), after, holds };
   }
   return best;
