@@ -104,8 +104,10 @@ function boardJob(def, pick, rnd) {
       }
       const [c, r] = this.cellOf(p);
       if (this.fits(p, c, r)) this.place(p, c, r);
-      else if (p.z - p.h * CELL / 2 < z0 + rows * CELL - 0.08) { [p.x, p.z] = p.home; this.last = 'Ei mahdu siihen. Käännä levy napauttamalla tai kokeile toista kohtaa.'; this.events.push('kolhu'); }
-      else p.home = [p.x, p.z];
+      else {                                     // back to its own place, where the finger reaches it
+        if (p.z - p.h * CELL / 2 < z0 + rows * CELL - 0.08) { this.last = 'Ei mahdu siihen. Käännä levy napauttamalla tai kokeile toista kohtaa.'; this.events.push('kolhu'); }
+        [p.x, p.z] = p.home;
+      }
     },
     step(dt) { if (this.wait && (this.wait -= dt) <= 0) this.over = true; },
     press() { if (!this.wait) this.over = true; },

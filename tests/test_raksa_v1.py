@@ -414,6 +414,32 @@ def test_a_second_finger_does_not_take_over_the_job(page):
     assert got == [True, True, False]
 
 
+def test_a_finger_counts_at_its_own_moment(page):
+    """The same press and release score the same wherever the drawn frames fall (#404, pull request #692)."""
+    got = page.evaluate("""picks => {
+      const c = document.getElementById('g'), r = c.getBoundingClientRect(), raf = window.requestAnimationFrame; window.requestAnimationFrame = () => 0;
+      const go = (type, at) => { const e = new PointerEvent(type, { pointerId: 1, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, bubbles: true, cancelable: true }); Object.defineProperty(e, 'timeStamp', { value: at }); c.dispatchEvent(e); };
+      let t = performance.now() + 1000;
+      const play = (id, gap, read) => {           // pressed at 30 ms, let go at 730 ms, the last frame `gap` before that
+        at('varasto', id, picks); G.b.money = 1e6; const pick = {}; Object.keys(stageDef(BUILDINGS.varasto, id).groups).forEach((g, i) => { pick[g] = picks[id][i]; }); payStage(G.b, pick); beginJob();
+        t += 2000; frame(t); frame(t + 730 - gap - 700); go('pointerdown', t + 30);
+        for (let f = t + 730 - gap - 680; f <= t + 730 - gap + 0.01; f += 20) frame(f);
+        go('pointerup', t + 730); const out = read(G.job); frame(t + 735); return [out, G.last === t + 735, G.finger]; };
+      const out = [0, 7, 19, 49, 51, 99].map(gap => play('runko', gap, j => [j.lift, j.swing > 0]));
+      window.requestAnimationFrame = raf; raf(frame); return out; }""", SOUND["varasto"])
+    assert all(kept and finger is None and swings for (_, swings), kept, finger in got), got
+    lifts = [lift for (lift, _), _, _ in got]
+    assert max(lifts) - min(lifts) < 1e-6 and abs(lifts[0] - 0.7 * 0.95) < 1e-6, got
+
+
+def test_a_frost_board_dropped_far_away_comes_back(page):
+    """A board let go outside the picture could not be reached again (pull request #692)."""
+    got = page.evaluate("""picks => { const b = raise('talo', picks, 1, 2); payStage(b, { paksuus: 1, leveys: 0 }); const j = makeJob(b), p = j.pieces[0], home = p.home.slice(), out = [];
+      for (const far of [[0, 9], [8, 3], [-8, 3], [0, -9]]) { j.down({ x: p.x, z: p.z }); j.move({ x: far[0], z: far[1] }); j.up(); out.push(p.x === home[0] && p.z === home[1] && !p.at); }
+      return [out, work(j, true), j.over]; }""", SOUND["talo"])
+    assert got == [[True] * 4, 1, True]
+
+
 def test_leaving_the_plastic_out_needs_no_taping(page):
     page.evaluate("picks => { at('talo', 'hoyry', picks); }", SOUND["talo"])
     assert page.locator("#panel .big").inner_text().startswith("Jätä pois")

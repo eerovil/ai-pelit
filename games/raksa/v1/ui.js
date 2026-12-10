@@ -8,7 +8,7 @@ const store = (name, v) => { try { if (v == null) localStorage.removeItem(KEY + 
 const ORDER = [['varasto', 'Pihavarasto'], ['mokki', 'Kesämökki'], ['talo', 'Omakotitalo']];
 const ICONS = { sade: '🌧️', myrsky: '💨', pakkanen: '❄️', lumi: '🌨️', kevat: '🌱' };
 const euro = n => String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g, '\u00a0') + '\u00a0€';
-const G = { screen: 'menu', b: null, job: null, pick: null, t: 0, faults: [], told: 0, news: '', fixed: [], done: '', last: 0, awake: 0, finger: null, loops: {} };
+const G = { screen: 'menu', b: null, job: null, pick: null, t: 0, faults: [], told: 0, news: '', fixed: [], done: '', last: 0, drawn: 0, awake: 0, finger: null, loops: {} };
 const sound = (name, o) => { try { AiPelitAanet.play(name, o); } catch (e) { /* no sound, same game */ } };
 const defOf = () => BUILDINGS[G.b.id], stageId = () => defOf().stages[G.b.at];
 
@@ -267,11 +267,20 @@ function quiet() { for (const n in G.loops) loop(n, 0); }
 
 // --- The clock: a still picture is not drawn again -----------------------------------------------
 function wake() { G.awake = 3; }
+// A finger counts at its own moment, not at the last drawn frame (#404): the job runs on to the
+// event first, and the next frame takes only what is left. True when the job still takes the finger.
+function catchUp(e) {
+  if (G.screen !== 'job') return false;
+  let d = e.timeStamp - G.last;
+  if (d > 0 && d < 100) { G.last = e.timeStamp; for (; d > 0 && !G.job.over; d -= 50) G.job.step(Math.min(50, d) / 1000); }
+  return !G.job.over;
+}
 function frame(now) {
   requestAnimationFrame(frame);
-  const raw = (now - G.last) / 1000, dt = Math.min(0.05, Math.max(0, raw)); G.last = now;
+  const part = ms => Math.min(0.05, Math.max(0, ms) / 1000), raw = (now - G.drawn) / 1000, dt = part(now - G.drawn), left = part(now - G.last);
+  G.drawn = now; G.last = Math.max(G.last, now);
   if (document.hidden) return;
-  if (G.screen === 'job') { stepJob(dt); G.awake = Math.max(G.awake, 1); }
+  if (G.screen === 'job') { stepJob(left); G.awake = Math.max(G.awake, 1); }
   else if (G.screen === 'year') { G.t += dt; if (G.t >= YEAR_TIME) endYear(); else weatherAt(G.t, dt); G.awake = Math.max(G.awake, 1); }
   if (placeCamera(dt, G.jump)) G.awake = Math.max(G.awake, 2);
   G.jump = false;
@@ -280,27 +289,27 @@ function frame(now) {
 }
 
 // --- The finger ----------------------------------------------------------------------------------
-function release() { if (G.finger != null) { G.finger = null; if (G.job) G.job.up(); } }
+function release() { if (G.finger != null) { G.finger = null; if (G.job && !G.job.over) G.job.up(); } }
 {
   const c = $('g');
   c.addEventListener('pointerdown', e => {
     if (G.finger != null || !W3) return;
     e.preventDefault(); try { c.setPointerCapture(e.pointerId); } catch (x) { /* gone already */ }
-    if (G.screen === 'job') { const p = pickPoint(G.b, G.job.pick, e.clientX, e.clientY); if (!p) return; G.finger = e.pointerId; G.job.down(p); }
+    if (G.screen === 'job') { const p = pickPoint(G.b, G.job.pick, e.clientX, e.clientY); if (!p || !catchUp(e)) return; G.finger = e.pointerId; G.job.down(p); }
     else { G.finger = e.pointerId; G.px = e.clientX; G.py = e.clientY; }
     wake();
   });
   c.addEventListener('pointermove', e => {
     if (e.pointerId !== G.finger) return;
-    if (G.screen === 'job') { const p = pickPoint(G.b, G.job.pick, e.clientX, e.clientY); if (p) G.job.move(p); }
+    if (G.screen === 'job') { const p = pickPoint(G.b, G.job.pick, e.clientX, e.clientY); if (p && catchUp(e)) G.job.move(p); }
     else if (G.screen !== 'year') {
       W3.goal.yaw -= (e.clientX - G.px) * 0.009; if (W3.cut != null) W3.goal.yaw = clamp(W3.goal.yaw, -1.1, 1.1);   // the cut has no back
       W3.goal.pitch = clamp(W3.goal.pitch + (e.clientY - G.py) * 0.006, 0.08, 1.3); G.px = e.clientX; G.py = e.clientY;
     }
     wake();
   });
-  for (const n of ['pointerup', 'pointercancel']) c.addEventListener(n, e => { if (e.pointerId === G.finger) release(); });
-  $('jobBtn').addEventListener('pointerup', () => { if (G.job) G.job.press(); });
+  for (const n of ['pointerup', 'pointercancel']) c.addEventListener(n, e => { if (e.pointerId === G.finger) { catchUp(e); release(); } });
+  $('jobBtn').addEventListener('pointerup', e => { if (catchUp(e)) G.job.press(); });
   $('skip').addEventListener('click', () => { if (G.screen === 'year') endYear(); });
   $('menuBtn').addEventListener('click', () => {
     // A job left halfway is not paid for: the saved building is the one before it.
