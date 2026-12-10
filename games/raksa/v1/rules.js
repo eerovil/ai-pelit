@@ -193,7 +193,7 @@ const TALO = {
       ] },
     } },
   lattia: { title: 'Maanvarainen laatta', job: 'kerrokset',
-    fact: 'Laatta valetaan eristelevyjen päälle. Levyt pitävät kylmän ja maan kosteuden alhaalla, ja teräsverkko estää betonia halkeilemasta.',
+    fact: 'Laatta valetaan eristelevyjen päälle. Levyt pitävät kylmän ja maan kosteuden alhaalla, ja teräsverkko hillitsee betonin halkeilua.',
     layers: [
       { name: 'Eristelevyt', short: 'eriste', color: '#e9eef2', why: 'Ensin eristelevyt soran päälle: kylmä ja kosteus jäävät alle.' },
       { name: 'Teräsverkko', short: 'verkko', color: '#8c5a3c', why: 'Teräsverkko eristeen päälle, ennen betonia.' },
