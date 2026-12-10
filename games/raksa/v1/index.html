@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="fi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Raksa</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="g"></canvas>
+<div id="top" hidden>
+  <div id="money"></div>
+  <div id="steps"></div>
+</div>
+<button id="menuBtn" aria-label="Valikko" hidden>☰</button>
+<div id="job" hidden>
+  <p id="hint"></p>
+  <div id="meterRow"><span id="meterName"></span><div id="meter"><i id="band"></i><b id="bar"></b><u id="mark"></u></div></div>
+  <div id="clock"><b></b></div>
+</div>
+<button id="jobBtn" class="big" hidden></button>
+<div id="year" hidden><div id="phases"></div><div id="news"></div></div>
+<button id="skip" hidden>Ohita ⏩</button>
+<div id="panel" hidden></div>
+<div id="fail" hidden>Tämä puhelin ei saanut 3D-kuvaa auki. Kokeile sulkea muita välilehtiä ja avaa peli uudelleen.</div>
+<script src="../../../lib/aanet-5/aanet.js"></script>
+<script src="../../../lib/grafiikka-3/grafiikka.js"></script>
+<script src="rules.js"></script>
+<script src="jobs.js"></script>
+<script src="jobs2.js"></script>
+<script src="world3d.js"></script>
+<script src="walls3d.js"></script>
+<script src="props3d.js"></script>
+<script src="ui.js"></script>
+<script>
+// The import stands here, in the page itself, so the service worker stores three.js with the game.
+import('../../../lib/three-r187/three.module.js').then(m => { try { init3d(m); start(); } catch (e) { console.error(e); noPicture(); } }, noPicture);
+</script>
+<script src="../../../back.js"></script>
+</body>
+</html>
