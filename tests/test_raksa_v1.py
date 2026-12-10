@@ -332,6 +332,40 @@ def test_progress_is_saved_after_each_stage(page):
     assert page.evaluate("[stageId(), G.b.money]") == ["runko", money]
 
 
+def test_leaving_during_the_year_or_the_repairs_loses_nothing(page):
+    """The year can be watched again, a paid repair stays paid and done."""
+    page.evaluate("() => { G.b = raise('mokki', {}, 0.4); G.b.money = 9000; saveBuild(); show('year'); G.t = 9; }")
+    page.reload()
+    ready(page)
+    page.get_by_text("Jatka: Kesämökki").click()
+    assert page.evaluate("[G.screen, G.b.money]") == ["ready", 9000]
+    page.evaluate("() => { show('report'); document.querySelector('.fault button:not([disabled])').click(); }")
+    money, faults = page.evaluate("[G.b.money, runYear(G.b).length]")
+    assert money < 9000
+    page.reload()
+    ready(page)
+    page.get_by_text("Jatka: Kesämökki").click()
+    assert page.evaluate("[G.screen, G.b.money, runYear(G.b).length]") == ["ready", money, faults]
+
+
+@pytest.mark.parametrize("save", ["{oops", "{}", '{"id":"linna","at":2}', '{"id":"talo","at":4,"stages":{}}'])
+def test_a_broken_save_starts_from_the_menu(page, save):
+    page.evaluate("s => localStorage.setItem('ai-pelit:raksa:save', s)", save)
+    page.reload()
+    ready(page)
+    assert page.evaluate("[G.screen, G.b]") == ["menu", None]
+    page.locator(".place").first.click()
+    assert page.evaluate("[G.screen, stageId()]") == ["choose", "maa"]
+
+
+def test_a_second_finger_does_not_take_over_the_job(page):
+    page.evaluate("picks => { at('varasto', 'maa', picks); }", SOUND["varasto"])
+    page.locator("#panel .big").click()
+    got = page.evaluate("""() => { const c = document.getElementById('g'), r = c.getBoundingClientRect(), go = (t, id, x, y) => c.dispatchEvent(new PointerEvent(t, { pointerId: id, clientX: r.left + r.width * x, clientY: r.top + r.height * y, bubbles: true, cancelable: true }));
+      go('pointerdown', 1, 0.5, 0.5); const x = G.job.x; go('pointerdown', 2, 0.7, 0.5); go('pointermove', 2, 0.8, 0.5); const same = G.job.x === x && G.finger === 1; go('pointerup', 2, 0.8, 0.5); const held = G.job.held; go('pointerup', 1, 0.5, 0.5); return [same, held, G.job.held]; }""")
+    assert got == [True, True, False]
+
+
 def test_leaving_the_plastic_out_needs_no_taping(page):
     page.evaluate("picks => { at('talo', 'hoyry', picks); }", SOUND["talo"])
     assert page.locator("#panel .big").inner_text().startswith("Jätä pois")
@@ -341,7 +375,7 @@ def test_leaving_the_plastic_out_needs_no_taping(page):
 
 def test_small_and_sideways_screens(page):
     """The button that goes on is on the screen without scrolling, and a turn keeps the job."""
-    for w, h in ((360, 640), (740, 360)):
+    for w, h in ((360, 640), (390, 844), (740, 360)):
         turn(page, {"width": w, "height": h})
         for bid, stages in ORDER.items():
             for s in stages:
