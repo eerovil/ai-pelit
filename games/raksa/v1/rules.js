@@ -66,7 +66,7 @@ const STAGES = {
   },
   katto: {
     title: 'Vesikatto', job: 'katto',
-    fact: 'Vesi valuu alaspäin. Ylemmän palan pitää tulla alemman päälle. Pellin alapinta hikoilee, ja aluskate ottaa pisarat kiinni.',
+    fact: 'Huopa laitetaan vaakaan alhaalta ylös, jotta vesi valuu saumojen yli. Pelti tulee pystyyn räystäältä harjalle. Pellin alapinta hikoilee, ja aluskate ottaa pisarat kiinni.',
     groups: {
       kate: { title: 'Kate', options: [
         { name: 'Huopa', cost: 130, v: 0, kind: 'huopa' },

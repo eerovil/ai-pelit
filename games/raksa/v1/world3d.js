@@ -239,13 +239,21 @@ function roofAt(def, side, x, s, sag, at) {
   }
   return [x, y, side * run * (1 - k)];
 }
-// A sheet of the roof from s0 to s1, `up` above the trusses.
+// A sheet of the roof from s0 to s1, `up` above the trusses. `part` is how much of the roof's width
+// it takes from the left, or [x0, x1]; the metal has its ribs up the slope, one lying on the last
+// sheet's in the overlap.
 function roofSheet(group, def, side, s0, s1, up, tilt, material, sag, at, snow, part = 1) {
-  const ribs = material === W3.mats.metal, n = ribs ? 96 : 18, k = sag > 0 ? 9 : 3, over = def.w / 2 + 0.25, pos = [], idx = [], run = def.d / 2 + def.eave, len = slopeLen(def);
-  const ny = run / len, nz = side * (def.rise * run / (def.d / 2)) / len;
+  const ribs = material === W3.mats.metal, k = sag > 0 ? 9 : 3, over = def.w / 2 + 0.25, pos = [], idx = [], run = def.d / 2 + def.eave, len = slopeLen(def);
+  const [x0, x1] = part.length ? part : [-over, -over + 2 * over * part], xs = [];
+  if (ribs) {
+    const pitch = (x1 - x0 - LAP_AIM) / 4; xs.push([x0, 0]);
+    for (let i = 0; i < 5; i++) { const c = x0 + LAP_AIM / 2 + i * pitch; xs.push([c - 0.045, 0], [c - 0.02, 0.035], [c + 0.02, 0.035], [c + 0.045, 0]); }
+    xs.push([x1, 0]);
+  } else for (let i = 0; i <= 18; i++) xs.push([x0 + (x1 - x0) * i / 18, 0]);
+  const n = xs.length - 1, ny = run / len, nz = side * (def.rise * run / (def.d / 2)) / len;
   for (let j = 0; j <= k; j++) for (let i = 0; i <= n; i++) {
-    const s = s0 + (s1 - s0) * j / k, x = -over + 2 * over * part * i / n, p = roofAt(def, side, x, s, sag, at);
-    const o = up + tilt * (1 - j / k) + (ribs && i % 8 === 4 ? 0.035 : 0);
+    const s = s0 + (s1 - s0) * j / k, x = xs[i][0], p = roofAt(def, side, x, s, sag, at);
+    const o = up + tilt * (1 - j / k) + xs[i][1];
     pos.push(p[0], p[1] + ny * o, p[2] + nz * o);
   }
   const row = n + 1;
@@ -256,6 +264,11 @@ function roofSheet(group, def, side, s0, s1, up, tilt, material, sag, at, snow, 
   const geo = new T3.BufferGeometry();
   geo.setAttribute('position', new T3.Float32BufferAttribute(pos, 3)); geo.setIndex(idx); geo.computeVertexNormals();
   return add(group, geo, material, 0, 0, 0, !snow);
+}
+// One strip of the roofing: across the roof (felt), or up it (metal), from a to b on its own way.
+function roofStrip(group, def, side, metal, a, b, up, tilt, material, sag, at, part = 1) {
+  const len = slopeLen(def), edge = def.w / 2 + 0.25;
+  return metal ? roofSheet(group, def, side, 0, len + 0.01, up, 0, material, sag, at, false, [a - edge, b - edge]) : roofSheet(group, def, side, a, Math.min(b, len + 0.45), up, tilt, material, sag, at, false, part);
 }
 function trussGroup(def) {
   const g = new T3.Group(), run = def.d / 2 + def.eave, drop = def.rise * def.eave / (def.d / 2), t = 0.05;
@@ -360,17 +373,20 @@ function roofMat(b) {
 function drawRoof(b, job, peel) {
   const R = W3.roofMeshes; if (!R) return; clear(R);
   const st = b.stages.katto, doing = job && job.kind === 'katto'; if (!st || (st.q == null && !doing)) return;
-  const def = BUILDINGS[b.id], len = slopeLen(def), sag = W3.look.sag, at = W3.trussAt, under = picked(b, 'katto', 'alus').v > 0;
+  const def = BUILDINGS[b.id], len = slopeLen(def), sag = W3.look.sag, at = W3.trussAt, under = picked(b, 'katto', 'alus').v > 0, metal = picked(b, 'katto', 'kate').kind === 'pelti';
   for (const side of [-1, 1]) {
-    if (under) roofSheet(R, def, side, 0, len, 0.062, 0, mat('under', '#4c8fb8', { side: T3.DoubleSide }), sag, at, false, peel ? 0.8 : 1);
-    for (let k = 0; k < 5; k++) { const s = len * (0.02 + 0.235 * k); roofSheet(R, def, side, s, s + 0.09, 0.078, 0, mat('batten', '#dcb57c', { side: T3.DoubleSide }), sag, at); }
+    const wood = mat('batten', '#dcb57c', { side: T3.DoubleSide });      // felt lies on boards, metal on battens
+    if (metal) for (let k = 0; k < BATTENS; k++) roofSheet(R, def, side, battenAt(def, k), battenAt(def, k) + 0.09, 0.078, 0, wood, sag, at);
+    else for (let k = 0; k < 14; k++) roofSheet(R, def, side, len * k / 14, len * (k + 1) / 14 - 0.012, 0.062, 0, wood, sag, at);
+    if (under) roofSheet(R, def, side, 0, len, metal ? 0.062 : 0.078, 0, mat('under', '#4c8fb8', { side: T3.DoubleSide }), sag, at, false, peel ? 0.8 : 1);
   }
-  const sheets = doing ? job.sheets : st.info.sheets, size = doing ? job.size : roofJob(def).size;
+  const sheets = doing ? job.sheets : st.info.sheets, size = doing ? job.size : roofJob(def, st.pick).size;
   sheets.forEach((s, i) => {
-    // On top of what was laid before; its lower edge rises over the sheet below it.
-    for (const side of doing ? [1] : [-1, 1]) roofSheet(R, def, side, s, Math.min(len + 0.02, s + size), 0.092 + i * 0.006, 0.012, roofMat(b), sag, at, false, peel ? 0.5 : 1);
+    if (peel && metal && i > 1) return;
+    // On top of what was laid before; a felt strip's lower edge rises over the one below it.
+    for (const side of doing ? [1] : [-1, 1]) roofStrip(R, def, side, metal, s, metal ? s + size : Math.min(len + 0.02, s + size), 0.092 + i * 0.006, 0.012, roofMat(b), sag, at, peel ? 0.5 : 1);
   });
-  if (!doing && !peel && Math.max(...sheets) + size >= len - 0.03) for (const side of [-1, 1]) roofSheet(R, def, side, len - 0.13, len + 0.015, 0.13, 0.01, mat('ridge', '#566268', { side: T3.DoubleSide }), sag, at);
+  if (!doing && !peel && (metal || Math.max(...sheets) + size >= len - 0.03)) for (const side of [-1, 1]) roofSheet(R, def, side, len - 0.13, len + 0.015, 0.155, 0.01, mat('ridge', '#566268', { side: T3.DoubleSide }), sag, at);
   if (W3.look.snow > 0.02) for (const side of [-1, 1]) {
     const h = W3.look.snow * 0.34, m = mat('snow', '#ffffff', { emissive: '#8fa3b5', emissiveIntensity: 0.35, side: T3.DoubleSide });
     roofSheet(R, def, side, 0.01, len + 0.1 * W3.look.snow, 0.12 + h, 0, m, sag, at, true);
@@ -451,10 +467,12 @@ function drawJob(b, job) {
   } else if (job.kind === 'katto') {
     if (p.n !== job.sheets.length) {
       p.n = job.sheets.length; drawRoof(b, job);
-      if (p.n) p.screws = job.screwX.map(x => {
+      if (p.n) p.screws = job.screws.map(c => {
         const g = new T3.Group(), ring = add(g, new T3.TorusGeometry(0.075, 0.016, 8, 20), mat('mark', '#e5322d'), 0, 0.02, 0, false); ring.rotation.x = Math.PI / 2;
         g.pin = add(g, new T3.CylinderGeometry(0.035, 0.035, 0.03, 14), STEEL(), 0, 0.1, 0); g.ring = ring;
-        slopePlace(def, g, x, job.sheets[p.n - 1] + 0.06, 0.12 + p.n * 0.006); W3.props.add(g); return g;
+        const s = job.sheets[p.n - 1];
+        if (job.metal) slopePlace(def, g, s - job.edge + 0.17, c, 0.1 + p.n * 0.006); else slopePlace(def, g, c, s + 0.06, 0.12 + p.n * 0.006);
+         W3.props.add(g); return g;
       });
     }
     (p.screws || []).forEach((g, i) => { const on = job.phase !== 'ruuvi' || job.driven[i]; g.ring.visible = !on; g.pin.position.y = Math.max(0, g.pin.position.y - (on ? 0.02 : 0)); });
@@ -463,17 +481,17 @@ function drawJob(b, job) {
       p.key = key; clear(p.loose);
       if (job.phase === 'veto') {
         const up = 0.12 + job.sheets.length * 0.006 + (job.held ? 0.05 : 0.09), to = job.want(), fits = job.fits();
-        roofSheet(p.loose, def, 1, job.s, job.s + job.size, up, 0.01, roofMat(b), 0, W3.trussAt);
-        roofSheet(p.loose, def, 1, job.s, job.s + 0.025, up + 0.02, 0, mat('edge', '#fff7d6', { side: T3.DoubleSide }), 0, W3.trussAt);
-        roofSheet(p.loose, def, 1, to - LAP_TOL, to + LAP_TOL, up + 0.01, 0, mat(fits ? 'aimOn' : 'aim', fits ? '#5dff7a' : '#2fb04a', { transparent: true, opacity: fits ? 0.95 : 0.7, side: T3.DoubleSide }), 0, W3.trussAt);
-      } else if (job.phase === 'vesi') for (const l of job.leaks()) roofSheet(p.loose, def, 1, l.s - 0.05, l.s + 0.05, 0.17, 0, mat('mark', '#e5322d'), 0, W3.trussAt);
+        roofStrip(p.loose, def, 1, job.metal, job.s, job.s + job.size, up, 0.01, roofMat(b), 0, W3.trussAt);
+        roofStrip(p.loose, def, 1, job.metal, job.s, job.s + 0.025, up + 0.02, 0, mat('edge', '#fff7d6', { side: T3.DoubleSide }), 0, W3.trussAt);
+        roofStrip(p.loose, def, 1, job.metal, to - LAP_TOL, to + LAP_TOL, up + (job.metal ? 0.045 : 0.01), 0, mat(fits ? 'aimOn' : 'aim', fits ? '#5dff7a' : '#2fb04a', { transparent: true, opacity: fits ? 0.95 : 0.7, side: T3.DoubleSide }), 0, W3.trussAt);
+      } else if (job.phase === 'vesi') for (const l of job.leaks()) { const c = job.metal ? l.x + job.edge : l.s; roofStrip(p.loose, def, 1, job.metal, c - 0.05, c + 0.05, 0.17, 0, mat('mark', '#e5322d'), 0, W3.trussAt); }
     }
     p.loose.visible = job.phase !== 'vesi' || job.water > 1.5;
     // The water runs down; at a leak every other drop goes through.
     const leaks = job.phase === 'vesi' ? job.leaks() : [];
     p.drops.forEach((d, i) => {
-      const t = job.water * 1.1 - (i * 0.7549 % 1) * 1.9, s = job.len * (1 - t), x = ((i * 0.5698) % 1 - 0.5) * def.w;
-      d.visible = job.phase === 'vesi' && t > 0 && s > 0 && !(i % 2 && leaks.some(l => l.s > s)); if (d.visible) slopePlace(def, d, x, s, 0.15);
+      const t = job.water * 1.1 - (i * 0.7549 % 1) * 1.9, s = job.slope * (1 - t), x = ((i * 0.5698) % 1 - 0.5) * def.w;
+      d.visible = job.phase === 'vesi' && t > 0 && s > 0 && !(i % 2 && leaks.some(l => job.metal ? Math.abs(l.x - x) < 0.14 && s < job.slope * 0.6 : l.s > s)); if (d.visible) slopePlace(def, d, x, s, 0.15);
     });
   }
 }
@@ -562,7 +580,7 @@ function drawFx(b, t, dt, sky) {
   const leaks = sky.drip > 0 ? (sky.leaks.length ? sky.leaks : [{ s: 1 }]) : [];
   w.drips.forEach((m, i) => {
     const k = (t * 0.9 + i / w.drips.length * 3) % 1, l = leaks[i % (leaks.length || 1)]; m.visible = !!l; if (!l) return;
-    const x = ((i * 0.37) % 1 - 0.5) * (def.w - 0.5), a = roofAt(def, i % 2 ? 1 : -1, x, clamp(l.s, 0.35, slopeLen(def) - 0.05), 0, []);
+    const x = l.x != null ? clamp(l.x, 0.2 - def.w / 2, def.w / 2 - 0.2) : ((i * 0.37) % 1 - 0.5) * (def.w - 0.5), a = roofAt(def, i % 2 ? 1 : -1, x, clamp(l.s != null ? l.s : 0.4 + (i * 0.37) % 1, 0.35, slopeLen(def) - 0.05), 0, []);
     m.position.set(x, FLOOR + (a[1] - FLOOR) * (1 - k * k), a[2] * 0.9);
   });
   const wet = W3.look.water; w.puddle.visible = wet > 0.02; w.puddle.scale.set((def.w / 2 + 0.9) * wet + 0.01, (def.d / 2 + 0.9) * wet + 0.01, 1);
