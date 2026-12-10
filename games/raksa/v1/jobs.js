@@ -19,7 +19,7 @@ function groundJob(def, pick, rnd) {
   const at = (x, z, reach, fn) => {              // every cell near a point, with a soft edge
     const r = reach * big;
     for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
-      const cx = (i + 0.5) / nx * w - w / 2, cz = (j + 0.5) / nz * d - d / 2;
+      const cx = i / (nx - 1) * w - w / 2, cz = j / (nz - 1) * d - d / 2;   // where the drawn corner is
       const k = 1 - Math.hypot(cx - x, cz - z) / r;
       if (k > 0) fn(j * nx + i, Math.min(1, k * 2));
     }

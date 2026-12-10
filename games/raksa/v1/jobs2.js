@@ -237,7 +237,7 @@ function tapeJob(def, pick, rnd, b) {
 // --- The attic: blow the wool level before the bag is empty -----------------------------------------
 function blowJob(def, pick, rnd) {
   const nx = 26, nz = 20, w = def.w - 0.2, d = def.d - 0.2, h = new Float32Array(nx * nz), N = nx * nz, lump = Array.from({ length: N }, () => 0.8 + rnd() * 0.4);
-  const near = (x, z, fn) => { for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const k = 1 - Math.hypot((i + 0.5) / nx * w - w / 2 - x, (j + 0.5) / nz * d - d / 2 - z) / 1.0; if (k > 0) fn(j * nx + i, k * lump[j * nx + i]); } };
+  const near = (x, z, fn) => { for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const k = 1 - Math.hypot(i / (nx - 1) * w - w / 2 - x, j / (nz - 1) * d - d / 2 - z) / 1.0; if (k > 0) fn(j * nx + i, k * lump[j * nx + i]); } };
   return {
     kind: 'puhallus', pick: { y: wallTop(def) + 0.2 }, nx, nz, w, d, h, deep: optionOf(def, 'ylapohja', pick, 'villa').size, bag: 1, x: 0, z: 0, aim: [0, 0], flow: 0, held: false, wait: 0, over: false, button: null, events: [],
     get hint() { return this.wait ? (this.score() > 0.8 ? 'Tasaista ja lämmintä!' : 'Sininen kohta jäi ohueksi') : 'Puhalla villaa tasaisesti, kunnes joka kohta on keltainen. Säkki riittää juuri ja juuri.'; },

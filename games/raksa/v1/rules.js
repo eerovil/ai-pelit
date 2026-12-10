@@ -367,28 +367,28 @@ function starsOf(b) {
 }
 const starCount = st => Object.values(st).filter(Boolean).length;
 
-// The cheapest set of changes that mends a fault: first the hand work when it was poor, then
-// better parts, until it holds. { cost, text, after } with the building as it would be.
+// The cheapest set of changes that mends a fault: the hand work done again, better parts, or both.
+// Every way is tried. { cost, text, after, holds } with the building as it would be.
 function repairOf(b, id) {
-  const f = FAULTS[id], def = BUILDINGS[b.id], after = copyBuild(b), s = after.stages[f.stage], did = [];
-  let cost = 0;
-  const holds = () => strengths(after)[id] >= 1;
-  // `hand`: this fault comes from the stage's own hand work too.
-  if (f.hand && s.q < Q_FIXED && !holds()) {
-    const was = s.q; s.q = Q_FIXED;
-    if (holds() || was < 0.6) { cost += Q_FIX * def.price; did.push('työ uusiksi'); if (f.stage === 'katto') s.info = goodInfo(after, 'katto'); } else s.q = was;
-  }
-  for (const g of f.upgrade) {
-    const opts = stageDef(def, f.stage).groups[g].options;
-    const from = s.pick[g];
-    while (!holds() && s.pick[g] < opts.length - 1) s.pick[g]++;
-    if (s.pick[g] !== from) {
-      cost += Math.max(Q_FIX, Math.round((opts[s.pick[g]].cost - opts[from].cost) * UPGRADE / 10) * 10) * def.price;
-      did.push(stageDef(def, f.stage).groups[g].title.toLowerCase() + ': ' + opts[s.pick[g]].name.toLowerCase());
+  const f = FAULTS[id], def = BUILDINGS[b.id], st = stageDef(def, f.stage), had = b.stages[f.stage];
+  const parts = f.upgrade.reduce((all, g) => all.flatMap(way => st.groups[g].options.slice(had.pick[g]).map((o, i) => ({ ...way, [g]: had.pick[g] + i }))), [{}]);
+  let best = null;
+  for (const again of f.hand && had.q < Q_FIXED ? [false, true] : [false]) for (const way of parts) {
+    const after = copyBuild(b), s = after.stages[f.stage], did = again ? ['työ uusiksi'] : [];
+    let cost = again ? Q_FIX * def.price : 0;
+    if (again) s.q = Q_FIXED;
+    for (const g of f.upgrade) if (way[g] !== had.pick[g]) {
+      const opts = st.groups[g].options; s.pick[g] = way[g];
+      cost += Math.max(Q_FIX, Math.round((opts[way[g]].cost - opts[had.pick[g]].cost) * UPGRADE / 10) * 10) * def.price;
+      did.push(st.groups[g].title.toLowerCase() + ': ' + opts[way[g]].name.toLowerCase());
     }
+    const holds = strengths(after)[id] >= 1;
+    if (best && (best.holds && !holds || best.holds === holds && best.cost <= cost)) continue;
+    // New work and new parts stand where they should; on the roof only new work does.
+    if (again || f.stage !== 'katto') { const info = goodInfo(after, f.stage); if (info) s.info = info; }
+    best = { cost, text: did.join(', '), after, holds };
   }
-  if (f.stage !== 'katto') { const i = goodInfo(after, f.stage); if (i) s.info = i; }   // new parts stand where they should
-  return { cost, text: did.join(', '), after, holds: holds() };
+  return best;
 }
 function repair(b, id) {
   const r = repairOf(b, id);

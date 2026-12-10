@@ -88,7 +88,7 @@ window.work = (j, good) => {
     for (const s of j.seams.slice(0, good ? 99 : 2)) { line(s.map(([x, y]) => ({ x, y })), 60); j.up(); run(j, 0.1); } if (!j.over && !j.wait) j.press(); run(j, 4);
   } else if (j.kind === 'puhallus') {
     // Well: go for the thinnest spot, as the blue shows it, twice a second. Carelessly: two passes along the edges.
-    const pts = rows(j.w - 0.6, j.d - 0.6, 2), spot = () => { let m = 0; for (let i = 0; i < j.h.length; i++) if (j.h[i] < j.h[m]) m = i; return { x: ((m % j.nx) + 0.5) / j.nx * j.w - j.w / 2, z: (Math.floor(m / j.nx) + 0.5) / j.nz * j.d - j.d / 2 }; };
+    const pts = rows(j.w - 0.6, j.d - 0.6, 2), spot = () => { let m = 0; for (let i = 0; i < j.h.length; i++) if (j.h[i] < j.h[m]) m = i; return { x: (m % j.nx) / (j.nx - 1) * j.w - j.w / 2, z: Math.floor(m / j.nx) / (j.nz - 1) * j.d - j.d / 2 }; };
     if (good) { j.down(spot()); while (!j.over && guard++ < 90) { j.move(spot()); run(j, 0.5); } } else while (!j.over && guard++ < 60) line(pts, 60);
   } else if (j.kind === 'laudat') {
     while (!j.over && guard++ < 12) { const i = j.i; j.marksAt.forEach((x, k) => { if (!good && k > 1) return; j.down({ x: x + (good ? 0 : 0.08), y: j.y }); j.up(); run(j, 0.15); }); till(() => j.i > i, 9); }
@@ -273,6 +273,39 @@ def test_the_year_shows_the_damage_and_the_money_left_mends_it(page, bid):
     page.get_by_text("Jätä näin").or_(page.get_by_text("Valmis", exact=True)).click()
     screen(page, "end")
     assert page.locator(".stars > div").count() == 3
+
+
+def test_four_damages_in_one_season_are_all_named(page):
+    page.evaluate("""picks => { G.b = raise('talo', { ...picks, katto: [1, 0], routa: [0, 0], lattia: [0], seina: [0, 0] }, 1); show('year'); }""", SOUND["talo"])
+    frost, seen = page.evaluate("""() => { const seen = []; for (let t = 0; t < YEAR_TIME; t += 0.1) { G.t = t; weatherAt(t, 0.1);
+      for (const e of document.querySelectorAll('#news .bad')) if (!seen.includes(e.textContent)) seen.push(e.textContent); } G.t = 0;
+      return [G.faults.filter(f => FAULTS[f.id].phase === 'pakkanen').map(f => FAULTS[f.id].title), seen]; }""")
+    assert len(frost) == 4 and all(t in seen for t in frost)
+
+
+def test_a_repair_is_the_cheapest_one_that_holds(page):
+    """Better posts and slanted boards cost less than boarding the whole frame (pull request #692)."""
+    got = page.evaluate("""picks => { const b = raise('varasto', { ...picks, runko: [0, 0] }, { runko: 0.9 }), r = repairOf(b, 'tuuli');
+      const all = []; for (const id in BUILDINGS) for (const q of [0.3, 0.7, 1]) { const c = raise(id, {}, q); for (const f of runYear(c)) all.push([id, f.id, repairOf(c, f.id).holds]); }
+      return [r.cost, r.holds, strengths(r.after).tuuli >= 1, b.stages.runko.pick.tolpat, all]; }""", SOUND["varasto"])
+    assert got[0] <= 140 and got[1:4] == [True, True, 0]
+    assert len(got[4]) > 20 and all(holds for _, _, holds in got[4]), got[4]
+
+
+def test_a_double_tap_buys_one_repair(page):
+    page.evaluate("() => { G.b = raise('mokki', {}, 0.4); G.b.money = 1e6; show('report'); }")
+    left = page.evaluate("""() => { const tap = () => document.querySelector('.fault button').click(), n = G.b.money; tap(); const one = G.b.money; tap(); return [one < n, G.b.money === one]; }""")
+    assert left == [True, True]
+
+
+def test_a_building_under_way_is_not_lost_by_one_tap(page):
+    page.evaluate("picks => { store('stars', { varasto: 3, mokki: 3 }); G.b = raise('talo', picks, 1, 4); saveBuild(); show('menu'); }", SOUND["talo"])
+    shed = page.locator(".place").first
+    shed.click()
+    assert page.evaluate("[G.screen, G.b.id, load('save').id]") == ["menu", "talo", "talo"]
+    assert "Keskeneräinen omakotitalo häviää" in shed.inner_text()
+    shed.click()
+    assert page.evaluate("[G.screen, G.b.id]") == ["choose", "varasto"]
 
 
 def test_a_home_opens_up_to_show_its_layers(page):

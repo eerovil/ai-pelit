@@ -98,7 +98,11 @@ const SCREENS = {
     if (kept) button(p, 'big', kept.at >= defs(kept.id).length ? 'Jatka: ' + BUILDINGS[kept.id].title : `Jatka: ${BUILDINGS[kept.id].title}, ${stageDef(BUILDINGS[kept.id], defs(kept.id)[kept.at]).title.toLowerCase()}`, resume);
     const stars = load('stars', {});
     ORDER.forEach(([id, title], i) => {
-      const def = BUILDINGS[id], open = !i || stars[ORDER[i - 1][0]] != null, e = button(p, 'place', '', () => { G.b = newBuild(id); saveBuild(); show('choose'); });
+      const def = BUILDINGS[id], open = !i || stars[ORDER[i - 1][0]] != null, e = button(p, 'place', '', () => {
+        // There is one save: a building under way is not swept away by one tap.
+        if (kept && kept.at > 0 && !e.sure) { e.sure = true; e.lastChild.textContent = `Keskeneräinen ${BUILDINGS[kept.id].title.toLowerCase()} häviää. Aloita napauttamalla uudelleen.`; return; }
+        G.b = newBuild(id); G.done = ''; G.pick = null; saveBuild(); show('choose');
+      });
       el('b', '', title, e);
       if (open) el('span', '', stars[id] != null ? '★'.repeat(stars[id]) + '☆'.repeat(3 - stars[id]) : 'Budjetti ' + euro(def.budget), e);
       else { e.disabled = true; el('span', '', `🔒 Rakenna ensin ${['', 'pihavarasto', 'kesämökki'][i]}`, e); }
@@ -147,9 +151,11 @@ const SCREENS = {
       el('b', '', done ? `✔ Korjattu: ${f.title.toLowerCase()}` : f.title, box); if (done) { box.classList.add('fixed'); continue; }
       el('p', '', f.why, box);
       const r = repairOf(G.b, id), e = button(box, '', r.cost > G.b.money ? `Rahat eivät riitä: ${r.text} · ${euro(r.cost)}` : `Korjaa: ${r.text} · ${euro(r.cost)}`, () => {
-        if (!repair(G.b, id)) return;
+        // The list moves up after a repair, so a double tap must not buy the next one too.
+        if (performance.now() - (G.mended || -1e4) < 450 || !repair(G.b, id)) return;
+        G.mended = performance.now();
         const still = runYear(G.b).map(x => x.id); G.fixed = [...new Set([...G.fixed, ...left.map(x => x.id).filter(x => !still.includes(x))])];
-        saveBuild(); sound('puu'); sound('onnistui', { delay: 0.2, vol: 0.6 }); show('report');
+        saveBuild(); sound('puu'); sound('onnistui', { delay: 0.2, vol: 0.3 }); show('report');
       });
       e.disabled = r.cost > G.b.money || !r.holds;
     }
@@ -181,7 +187,7 @@ function beginJob() {
 function endJob() {
   const id = stageId(), q = G.job.score(), st = stageDef(defOf(), id);
   finishStage(G.b, q, G.job.info ? G.job.info() : null); G.job = null; saveBuild();
-  G.done = `✔ ${st.title}: käsityö ${Math.round(q * 100)} %`; sound(q > 0.75 ? 'onnistui' : 'naksu');
+  G.done = `✔ ${st.title}: käsityö ${Math.round(q * 100)} %`; if (q > 0.75) sound('onnistui', { vol: 0.3 }); else sound('naksu');
   show(G.b.at >= defOf().stages.length ? 'ready' : 'choose');
 }
 
@@ -195,7 +201,7 @@ function drawMeter() {
   $('clock').hidden = j.timer == null; if (j.timer != null) $('clock').firstChild.style.transform = `scaleX(${Math.max(0, j.timer)})`;
   const btn = $('jobBtn'); if (btn.hidden === !!j.button) { btn.hidden = !j.button; layout(); } if (j.button) btn.textContent = j.button;
 }
-const JOB_SOUND = { sora: ['hiekka', {}], hyva: ['onnistui', { vol: 0.6 }], ok: ['naksu', {}], isku: ['puu', {}], pohja: ['puu', { rate: 0.8 }], kolhu: ['virhe', { vol: 0.5 }], kohdalla: ['naksu', {}], kaistale: ['tomahdys', { vol: 0.6 }], ruuvi: ['naksu', { rate: 1.5 }], vesi: ['sade', { vol: 0.6 }], tiivis: ['onnistui', { vol: 0.7 }], vuotaa: ['virhe', { vol: 0.5 }], laahaus: ['hiekka', { vol: 0.35 }], puff: ['litsahdus', { vol: 0.5 }], leikkaa: ['rouske', { vol: 0.5 }], teippi: ['rouske', { vol: 0.3, rate: 1.6 }] };
+const JOB_SOUND = { sora: ['hiekka', {}], hyva: ['onnistui', { vol: 0.3 }], ok: ['naksu', {}], isku: ['puu', {}], pohja: ['puu', { rate: 0.8 }], kolhu: ['virhe', { vol: 0.5 }], kohdalla: ['naksu', {}], kaistale: ['tomahdys', { vol: 0.6 }], ruuvi: ['naksu', { rate: 1.5 }], vesi: ['sade', { vol: 0.6 }], tiivis: ['onnistui', { vol: 0.3 }], vuotaa: ['virhe', { vol: 0.5 }], laahaus: ['hiekka', { vol: 0.35 }], puff: ['litsahdus', { vol: 0.5 }], leikkaa: ['rouske', { vol: 0.5 }], teippi: ['rouske', { vol: 0.3, rate: 1.6 }] };
 function stepJob(dt) {
   const j = G.job; j.step(dt);
   for (const e of j.events.splice(0)) if (JOB_SOUND[e]) sound(...JOB_SOUND[e]);
@@ -242,7 +248,7 @@ function weatherAt(t, dt) {
   loop('sade', sky.rain * 0.35); loop('tuuli', i === 1 ? sky.wind * 0.45 : 0);
   [...$('phases').children].forEach((d, n) => { d.firstElementChild.style.transform = `scaleX(${n < i ? 1 : n === i ? k : 0})`; });
   // The damage is named when it is seen.
-  const here = G.faults.filter(f => FAULTS[f.id].phase === YEAR[i].id), seen = G.faults.filter(f => YEAR.findIndex(p => p.id === FAULTS[f.id].phase) < i).length + here.filter((f, n) => k > 0.55 + n * 0.15).length;
+  const here = G.faults.filter(f => FAULTS[f.id].phase === YEAR[i].id), seen = G.faults.filter(f => YEAR.findIndex(p => p.id === FAULTS[f.id].phase) < i).length + here.filter((f, n) => k > 0.55 + n * Math.min(0.15, 0.4 / here.length)).length;
   while (G.told < seen) { const f = FAULTS[G.faults[G.told++].id]; if (f.phase === YEAR[i].id) { el('span', 'bad', f.title, $('news')); sound(['tuuli', 'lumi', 'routa', 'routaeriste', 'halkeama'].includes(G.faults[G.told - 1].id) ? 'narina' : 'virhe', { vol: 0.7 }); } }
 }
 // A home with nothing wrong inside is shown whole.

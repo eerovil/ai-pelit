@@ -17,7 +17,7 @@ function init3d(T) {
   scene.background = new T.Color(SKY);
   scene.fog = new T.Fog(SKY, 22, 90);
   // near 0.3 m: the closest the camera comes to anything is the nail, 0.9 m away.
-  const camera = new T.PerspectiveCamera(42, 1, 0.3, 160);
+  const camera = new T.PerspectiveCamera(42, 1, 0.3);
   const hemi = new T.HemisphereLight(0xf4f8ff, 0x6b6a4c, 1.5);
   const sun = new T.DirectionalLight(0xfff0d4, 2.1);
   sun.position.set(6, 9, 7); sun.castShadow = true;
