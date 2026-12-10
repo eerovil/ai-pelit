@@ -422,8 +422,8 @@ def test_a_finger_counts_at_its_own_moment(page):
       let t = performance.now() + 1000;
       const play = (id, gap, read) => {           // pressed at 30 ms, let go at 730 ms, the last frame `gap` before that
         at('varasto', id, picks); G.b.money = 1e6; const pick = {}; Object.keys(stageDef(BUILDINGS.varasto, id).groups).forEach((g, i) => { pick[g] = picks[id][i]; }); payStage(G.b, pick); beginJob();
-        t += 2000; frame(t); frame(t + 730 - gap - 700); go('pointerdown', t + 30);
-        for (let f = t + 730 - gap - 680; f <= t + 730 - gap + 0.01; f += 20) frame(f);
+        t += 2000; frame(t); frame(t + 30); go('pointerdown', t + 30);
+        for (let f = t + 50; f < t + 730 - gap; f += 20) frame(f); frame(t + 730 - gap);
         go('pointerup', t + 730); const out = read(G.job); frame(t + 735); return [out, G.last === t + 735, G.finger]; };
       const out = [0, 7, 19, 49, 51, 99].map(gap => play('runko', gap, j => [j.lift, j.swing > 0]));
       window.requestAnimationFrame = raf; raf(frame); return out; }""", SOUND["varasto"])
