@@ -10,11 +10,14 @@ const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 function seeded(n) { let s = n >>> 0; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
 
 // --- The ground: dig the soil out, then rake the gravel level ------------------------------------
+const plotOf = def => ({ w: def.w + 2 * def.m, d: def.d + 2 * def.m });   // the dug hole
+const bigness = def => def.w / BUILDINGS.varasto.w;                       // a bigger plot gets bigger tools
 function groundJob(def, pick, rnd) {
-  const deep = STAGES.maa.groups.sora.options[pick.sora].size;
-  const nx = 26, nz = 20, w = def.w + 1, d = def.d + 1, cell = (w / nx) * (d / nz);
+  const deep = optionOf(def, 'maa', pick, 'sora').size, big = bigness(def);
+  const nx = 26, nz = 20, { w, d } = plotOf(def), cell = (w / nx) * (d / nz);
   const h = new Float32Array(nx * nz);           // the surface, 0 = the lawn
-  const at = (x, z, r, fn) => {                  // every cell near a point, with a soft edge
+  const at = (x, z, reach, fn) => {              // every cell near a point, with a soft edge
+    const r = reach * big;
     for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
       const cx = (i + 0.5) / nx * w - w / 2, cz = (j + 0.5) / nz * d - d / 2;
       const k = 1 - Math.hypot(cx - x, cz - z) / r;
@@ -23,7 +26,7 @@ function groundJob(def, pick, rnd) {
   };
   const job = {
     kind: 'maa', pick: { y: 0 }, phase: 'kaivu', nx, nz, w, d, h, deep, load: 0, x: 0, z: 0, held: false,
-    time: 20, over: false, button: null, moved: 0, events: [],
+    time: 20, over: false, button: null, moved: 0, events: [], big,
     get hint() {
       return this.phase === 'kaivu' ? 'Kaiva multa pois: vedä sormella' : this.phase === 'sora' ? 'Sora tulee…'
         : 'Haravoi sora tasaiseksi: kasat kuoppiin';
@@ -38,8 +41,8 @@ function groundJob(def, pick, rnd) {
     move(p) {
       if (!this.held) return;
       // A fast finger leaves no gaps: work along the way it went.
-      const n = Math.max(1, Math.ceil(Math.hypot(p.x - this.x, p.z - this.z) / 0.12)), x0 = this.x, z0 = this.z;
-      this.moved += Math.hypot(p.x - x0, p.z - z0);
+      const n = Math.max(1, Math.ceil(Math.hypot(p.x - this.x, p.z - this.z) / 0.12 / big)), x0 = this.x, z0 = this.z;
+      this.moved += Math.hypot(p.x - x0, p.z - z0) / big;
       for (let i = 1; i <= n; i++) { this.x = x0 + (p.x - x0) * i / n; this.z = z0 + (p.z - z0) * i / n; this.work(0.02); }
     },
     up() { this.held = false; this.dump(); },
@@ -68,7 +71,7 @@ function groundJob(def, pick, rnd) {
     tip() {
       const bump = Math.min(0.16, deep * 0.8), heap = new Float32Array(h.length);
       for (let n = 0; n < 5; n++) {
-        const x = (rnd() - 0.5) * (w - 0.8), z = (rnd() - 0.5) * (d - 0.8);
+        const x = (rnd() - 0.5) * (w - 0.8 * big), z = (rnd() - 0.5) * (d - 0.8 * big);
         at(x, z, 0.9 + rnd() * 0.4, (i, k) => { heap[i] += k * k; });
       }
       let mean = 0, top = 0;
@@ -89,7 +92,7 @@ function groundJob(def, pick, rnd) {
 
 // --- The foundations: hold to pour, let go at the line -------------------------------------------
 function pillarSpots(def, pick) {
-  const [nx, nz] = STAGES.perustus.groups.pilarit.options[pick.pilarit].n, out = [];
+  const [nx, nz] = optionOf(def, 'perustus', pick, 'pilarit').n, out = [];
   for (let j = nz - 1; j >= 0; j--) for (let i = 0; i < nx; i++) {
     out.push({ x: -def.w / 2 + 0.15 + (def.w - 0.3) * i / (nx - 1), z: -def.d / 2 + 0.15 + (def.d - 0.3) * j / (nz - 1) });
   }
@@ -190,15 +193,15 @@ function spacedSpots(len, step) {
   return out;
 }
 function craneJob(def, pick) {
-  const spots = spacedSpots(def.w, STAGES.ristikot.groups.vali.options[pick.vali].size), hand = Math.min(4, spots.length);
-  const side = def.w / 2 + 0.4;
+  const spots = spacedSpots(def.w, optionOf(def, 'ristikot', pick, 'vali').size), hand = Math.min(4, spots.length);
+  const reach = (spots[hand - 1] - spots[0]) / 2, cx = (spots[hand - 1] + spots[0]) / 2, left = cx - reach - 0.4, right = cx + reach + 0.4;
   return {
-    kind: 'nosturi', pick: { z: 0 }, spots, hand, placed: [], i: 0, hook: -side, aim: -side, v: 0, a: 0, av: 0, rope: 1.5, fall: 0, held: false, next: 0, over: false, button: null, events: [], last: '',
+    kind: 'nosturi', pick: { z: 0 }, spots, hand, cx, reach, placed: [], i: 0, hook: left, aim: left, v: 0, a: 0, av: 0, rope: 1.5, fall: 0, held: false, next: 0, over: false, button: null, events: [], last: '',
     get hint() { return this.last || 'Vedä kattotuoli merkin päälle. Odota, että heilunta laantuu, ja päästä irti.'; },
     get meter() { return { label: `Kattotuoli ${Math.min(this.i + 1, hand)}/${hand}`, value: this.i / hand }; },
     get x() { return this.hook + Math.sin(this.a) * this.rope; },
     down(p) { if (this.next <= 0 && !this.fall) { this.held = true; this.grab = this.aim - p.x; this.last = ''; } },
-    move(p) { if (this.held) this.aim = clamp(p.x + this.grab, -side, side); },
+    move(p) { if (this.held) this.aim = clamp(p.x + this.grab, left, right); },
     up() {
       if (!this.held) return;
       this.held = false;
@@ -210,7 +213,7 @@ function craneJob(def, pick) {
       if (this.over) return;
       if (this.next > 0) {
         if ((this.next -= dt) <= 0) {
-          this.i++; this.last = ''; this.hook = this.aim = clamp(spots[Math.min(this.i, hand - 1)] - 1.3, -side, side); this.v = this.a = this.av = 0;
+          this.i++; this.last = ''; this.hook = this.aim = clamp(spots[Math.min(this.i, hand - 1)] - 1.3, left, right); this.v = this.a = this.av = 0;
           if (this.i >= hand) {                  // the rest go up as straight as yours did
             for (let k = hand; k < spots.length; k++) this.placed.push(spots[k] + (this.placed[k % hand] - spots[k % hand]));
             this.over = true;
@@ -256,40 +259,55 @@ function roofLeaks(sheets, size, len) {
     else if (lap < LAP - 0.02) leaks.push({ s: hi.s, bad: (LAP - lap) * 2.2, why: 'limitys' });
   }
   const top = Math.max(...sheets) + size;
-  if (top < len - 0.03) leaks.push({ s: (top + len) / 2, bad: Math.min(0.5, 0.2 + (len - top) * 2), why: 'harja' });
+  if (top < len - 0.1) leaks.push({ s: (top + len) / 2, bad: Math.min(0.5, 0.2 + (len - top) * 2), why: 'harja' });
   return leaks;
 }
-// Each strip: pull it down until its lower edge is on the green, then swipe the screws in. Last,
-// water is poured on the roof, and the player sees at once whether it holds.
+// Each strip: pull it until its edge is on the green, then swipe the screws in. Then the ridge cap
+// is slid along the ridge and screwed down. Last, water is poured on the roof, and the player sees at
+// once whether it holds. A big roof needs more metal sheets: four by hand, and the neighbour goes on.
 const LAP_AIM = 0.145, LAP_TOL = 0.045, SCREWS = 6, HEAVY = 0.6;   // HEAVY: the strip moves less than the finger, so a few pixels do not decide
 const BATTENS = 5, battenAt = (def, k) => slopeLen(def) * (0.02 + 0.235 * k);
+const isMetal = (def, pick) => optionOf(def, 'katto', pick, 'kate').kind === 'pelti';
+function sheetSize(def, metal) {
+  const len = metal ? def.w + 0.5 : slopeLen(def), n = metal ? Math.max(SHEETS, Math.round(len / 1.1)) : SHEETS;
+  return { n, len, size: metal ? (len + (n - 1) * LAP_AIM) / n : (len + (n - 1) * (LAP + 0.04) + 0.06) / n };
+}
 function roofJob(def, pick) {
-  const metal = STAGES.katto.groups.kate.options[pick.kate].kind === 'pelti', edge = def.w / 2 + 0.25, wide = def.w + 0.2;
-  const len = metal ? edge * 2 : slopeLen(def), size = metal ? (len + (SHEETS - 1) * LAP_AIM) / SHEETS : (len + (SHEETS - 1) * (LAP + 0.04) + 0.06) / SHEETS;
+  const metal = isMetal(def, pick), edge = def.w / 2 + 0.25, { n, len, size } = sheetSize(def, metal);
+  // The part of the roof the camera shows: the sheets laid by hand, or the middle of a long strip.
+  const span = Math.min(2 * edge, 4.1), cx = metal ? span / 2 - edge : 0, wide = span - 0.3;
   const along = p => metal ? p.x + edge : p.s, across = p => metal ? p.s : p.x;
   const job = {
-    kind: 'katto', pick: { slope: true }, metal, edge, slope: slopeLen(def), len, size, sheets: [], phase: 'veto', s: 0, held: false, over: false, button: null, events: [], last: '', water: 0, misses: 0, driven: [],
+    kind: 'katto', pick: { slope: true }, metal, edge, cx, span, slope: slopeLen(def), len, size, sheets: [], phase: 'veto', s: 0, held: false, over: false, button: null, events: [], last: '', water: 0, misses: 0, driven: [], cap: 0,
     // across the strip; a metal sheet's screws go into the battens
     screws: metal ? Array.from({ length: BATTENS }, (_, k) => battenAt(def, k) + 0.045) : Array.from({ length: SCREWS }, (_, i) => wide * ((i + 0.5) / SCREWS - 0.5)),
+    capScrews: Array.from({ length: SCREWS }, (_, i) => cx + wide * ((i + 0.5) / SCREWS - 0.5)),
     get hint() {
       if (this.phase === 'vesi') return this.water < 1.5 ? 'Kaadetaan vettä katolle. Pitääkö se?' : this.leaks().length ? 'Vettä menee läpi punaisesta kohdasta!' : 'Tiivis! Ei pisaraakaan läpi.';
+      if (this.phase === 'harja') return metal ? 'Harjapelti vielä: työnnä se harjaa pitkin paikalleen' : 'Harjahuopa vielä: vedä se harjaa pitkin paikalleen';
+      if (this.phase === 'harjaruuvi') return 'Pyyhkäise harjan ruuvit kiinni';
       if (this.phase === 'ruuvi') return 'Pyyhkäise ruuvien yli, niin ne menevät kiinni';
       return this.last || (metal ? (this.sheets.length ? 'Vedä seuraava pelti edellisen päälle, reuna vihreälle' : 'Pelti tulee pystyyn. Vedä ensimmäinen katon vasempaan reunaan') : this.sheets.length ? 'Vedä seuraava alemman päälle, reuna vihreälle' : 'Aloita alhaalta: vedä kaistale räystäälle');
     },
     get meter() {
+      if (this.phase === 'harja') return { label: 'Harja', value: this.cap };
+      if (this.phase === 'harjaruuvi') return { label: 'Harja', value: this.driven.filter(Boolean).length / SCREWS };
       const label = `${metal ? 'Pelti' : 'Kaistale'} ${Math.min(this.sheets.length + (this.phase === 'veto' ? 1 : 0), SHEETS)}/${SHEETS}`;
       if (this.phase === 'veto') return { label, value: clamp(0.5 + (metal ? 1 : -1) * this.off() / 0.6, 0, 1), band: [0.5 - LAP_TOL / 0.6, 0.5 + LAP_TOL / 0.6] };
       return { label, value: this.phase === 'vesi' ? 1 : this.driven.filter(Boolean).length / this.screws.length };
     },
-    want() { const n = this.sheets.length; return n ? this.sheets[n - 1] + size - LAP_AIM : 0; },
+    want() { const k = this.sheets.length; return k ? this.sheets[k - 1] + size - LAP_AIM : 0; },
     off() { return this.s - this.want(); },
     fits() { return Math.abs(this.off()) <= LAP_TOL; },
     leaks() { return roofLeaks(this.sheets, size, len).map(l => metal ? { x: l.s - edge, bad: l.bad, why: l.why } : l); },
-    down(p) { this.held = true; this.p = p; this.from = this.s; this.at = along(p); this.last = ''; if (this.phase === 'ruuvi') this.swipe(across(p), across(p)); },
+    down(p) { this.held = true; this.p = p; this.from = this.s; this.at = along(p); this.last = ''; if (this.phase.endsWith('ruuvi')) this.swipe(p, p); },
     move(p) {
       if (!this.held) return;
-      if (this.phase === 'ruuvi') this.swipe(across(this.p), across(p));
-      else if (this.phase === 'veto' && this.at != null) {
+      if (this.phase.endsWith('ruuvi')) this.swipe(this.p, p);
+      else if (this.phase === 'harja') {         // it slides only the way it goes on, and stops at the end by itself
+        this.cap = clamp(this.cap + Math.max(0, p.x - this.p.x) / (span * 0.75), 0, 1);
+        if (this.cap >= 1) { this.phase = 'harjaruuvi'; this.driven = this.capScrews.map(() => false); this.held = false; this.events.push('kaistale'); }
+      } else if (this.phase === 'veto' && this.at != null) {
         const was = this.fits(); this.s = clamp(this.from + (along(p) - this.at) * HEAVY, 0, len + 0.3);
         if (this.fits() && !was) this.events.push('kohdalla');
       }
@@ -303,13 +321,21 @@ function roofJob(def, pick) {
       else this.last = !this.sheets.length ? 'Alin kaistale kuuluu räystäälle asti' : this.off() > 0 ? 'Limitys jää liian pieneksi, vedä alemmas' : 'Meni liikaa päällekkäin, nosta ylemmäs';
     },
     lay() { this.sheets.push(Math.round(this.s * 1000) / 1000); this.driven = this.screws.map(() => false); this.phase = 'ruuvi'; this.button = null; this.last = ''; this.events.push('kaistale'); },
-    swipe(a, b) {
-      if (a > b) [a, b] = [b, a];
-      this.screws.forEach((x, i) => { if (!this.driven[i] && x > a - 0.22 && x < b + 0.22) { this.driven[i] = true; this.events.push('ruuvi'); } });
+    swipe(p, to) {
+      const cap = this.phase === 'harjaruuvi', way = cap ? (q => q.x) : across; let a = way(p), z = way(to);
+      if (a > z) [a, z] = [z, a];
+      (cap ? this.capScrews : this.screws).forEach((x, i) => { if (!this.driven[i] && x > a - 0.22 && x < z + 0.22) { this.driven[i] = true; this.events.push('ruuvi'); } });
       if (!this.driven.every(Boolean)) return;
-      if (this.sheets.length >= SHEETS) { this.phase = 'vesi'; this.events.push('vesi'); } else this.hang();
+      this.held = false;
+      if (cap) { this.phase = 'vesi'; this.events.push('vesi'); } else if (this.sheets.length >= SHEETS) this.finish(); else this.hang();
     },
     hang() { this.phase = 'veto'; this.at = null; this.s = this.from = this.want() + 0.42; },   // a new finger takes the next strip
+    // The rest of a long roof, evenly up to its far edge; then the ridge.
+    finish() {
+      const a = this.sheets[SHEETS - 1], b = len - size;
+      for (let k = SHEETS; k < n; k++) this.sheets.push(Math.round((a + (b - a) * (k - SHEETS + 1) / (n - SHEETS)) * 1000) / 1000);
+      this.phase = 'harja';
+    },
     step(dt) {
       if (this.phase !== 'vesi') return;
       const was = this.water; this.water += dt;
@@ -323,18 +349,22 @@ function roofJob(def, pick) {
   job.hang(); return job;
 }
 
+// Plastic that is left out needs no taping.
+const needsJob = (def, id, pick) => id !== 'hoyry' || optionOf(def, id, pick, 'puoli').kind !== 'ei';
 function makeJob(b) {
   const id = BUILDINGS[b.id].stages[b.at], def = BUILDINGS[b.id], pick = b.stages[id].pick;
   const rnd = seeded(b.at * 977 + (b.seed || 1) * 131 + 7);
   for (let i = 0; i < 4; i++) rnd();
-  return { maa: groundJob, valu: pourJob, naulaus: nailJob, nosturi: craneJob, katto: roofJob }[STAGES[id].job](def, pick, rnd);
+  const kind = id === 'perustus' && isFooting(def, pick) ? 'antura' : stageDef(def, id).job;
+  return { maa: groundJob, valu: pourJob, naulaus: nailJob, nosturi: craneJob, katto: roofJob,
+    antura: footingJob, routa: boardJob, kerrokset: layerJob, villa: woolJob, teippi: tapeJob, puhallus: blowJob, laudat: claddingJob }[kind](def, pick, rnd, b);
 }
 
 // The same `info` a job gives, for work the repair crew did: everything in its place.
 function goodInfo(b, stage) {
   const def = BUILDINGS[b.id], pick = b.stages[stage].pick;
-  if (stage === 'perustus') return { fill: pillarSpots(def, pick).map(() => 1) };
-  if (stage === 'ristikot') return { at: spacedSpots(def.w, STAGES.ristikot.groups.vali.options[pick.vali].size) };
-  if (stage === 'katto') { const r = roofJob(def, pick), step = r.size - LAP_AIM; return { sheets: [0, 1, 2, 3].map(i => i * step), leaks: [] }; }
+  if (stage === 'perustus' && !isFooting(def, pick)) return { fill: pillarSpots(def, pick).map(() => 1) };
+  if (stage === 'ristikot') return { at: spacedSpots(def.w, optionOf(def, 'ristikot', pick, 'vali').size) };
+  if (stage === 'katto') { const { n, size, len } = sheetSize(def, isMetal(def, pick)), step = isMetal(def, pick) ? (len - size) / (n - 1) : size - LAP_AIM; return { sheets: Array.from({ length: n }, (_, i) => i * step), leaks: [] }; }
   return null;
 }
