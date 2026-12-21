@@ -17,6 +17,8 @@ the version that taught it, so you can read the code that fixed it.
 
 ## Controls that feel right
 
+- **Start with the simplest controls, and let Eero try them first.** Before you build a control
+  scheme, propose the simplest one that could work and give a small playable preview on the phone.
 - **Every control answers at once, and visibly.** Trampoliini v2: pressing bends the knees and
   holding keeps them bent, letting go is the jump; v1's plain jump button "was not satisfying".
   Show the press in the character, not only in the button.
