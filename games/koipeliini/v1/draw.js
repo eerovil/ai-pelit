@@ -62,9 +62,10 @@ function trail(w,h,ground,u,origin,s) {
   }
   for(let i=Math.floor(s.x*.4)-3;i<s.x*.4+w/u+3;i++){
     const x=(i-s.x*.4)*u*1.25;
-    if (Math.abs(x-origin)<.75*u) continue;
+    c.globalAlpha=Math.min(1,Math.max(0,(Math.abs(x-origin)/u-.64)*3));
     pine(x,ground-.17*u,u*(1.55+.86*Math.sin(i*15+2)),'#28615a');
     pine(x+.23*u,ground-.12*u,u*(1.12+.48*Math.sin(i*19)),'#194648');
+    c.globalAlpha=1;
   }
   box(0,ground-u*.16,w,h,'#527843');
   const start=origin-s.x*u;

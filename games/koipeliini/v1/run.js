@@ -51,9 +51,12 @@ function step(s, hips, knees) {
   const torque = Math.abs(s.lean)>1.2 ? 6*Math.sign(s.lean) : 3.6*Math.sin(s.lean) - 4*offset;
   s.spin += (torque - 2.5*s.spin)*dt;
   s.lean += s.spin*dt;
-  const end = pose(s);
+  judge(s, x, before.clearance, pose(s).clearance);
+}
+
+function judge(s, x, previousGap, gap) {
   const finish = s.x >= 20 ? (20-x)/(s.x-x) : Infinity;
-  const fall = end.clearance <= 0 ? before.clearance/(before.clearance-end.clearance) : Infinity;
+  const fall = gap <= 0 ? previousGap/(previousGap-gap) : Infinity;
   const fraction = Math.min(1, finish, fall);
   s.time += dt*fraction;
   s.x = x + (s.x-x)*fraction;
