@@ -27,12 +27,16 @@ function approach(value, target, rate) {
   return value + Math.max(-rate*dt, Math.min(rate*dt, target-value));
 }
 
-function step(s, hips, knees) {
+function step(s, foot) {
   if (s.mode !== 'run') return;
-  const before = pose(s);
-  const x = s.x;
-  s.swing = approach(s.swing, hips*.78, 3.6);
-  s.bend = approach(s.bend, knees > 0 ? 2.85 : knees < 0 ? .04 : .4, knees < 0 ? 8 : 5);
+
+  // The other boot bears the weight while this leg swings. On release
+  // finish reaching forward as the knee unfolds and takes the load.
+  if (foot) s.stance = -foot;
+  const before = pose(s), x = s.x;
+  const drive = foot || (s.lifted ? -s.stance : 0);
+  if (drive) s.swing = approach(s.swing, drive*.78, 3.6);
+  s.bend = approach(s.bend, foot ? 2.85 : .04, foot ? 5 : 8);
   const p = pose(s);
   // Roll around the planted boot, or the knee when kneeling.
   const onKnee = p.foot.ky > p.foot.y;
