@@ -1,0 +1,14 @@
+{
+  "title": "Koipeliini",
+  "description": "Nosta jalkaa painamalla ja astu päästämällä irti! Pysytkö pystyssä 20 metriä metsäpolulla?",
+  "category": "temput",
+  "versions": [
+    {
+      "n": 1,
+      "date": "2026-12-21",
+      "note": "Ohjaa jalkoja kahdella napilla ja paranna matka- ja aikaennätystäsi.",
+      "request": "Tee peli samalla ajatuksella kuin qwop",
+      "issue": "eerovil/ai-pelit#693"
+    }
+  ]
+}
