@@ -73,6 +73,8 @@
     skuutti: { order: 'high', score: function (s) { return s + ' p'; } },
     // Longest launch in metres; no levels.
     pomppulento: { order: 'high', score: function (s) { return s + ' m'; } },
+    // Most points in one flight; no levels.
+    yliaani: { order: 'high', score: function (s) { return s + ' p'; } },
     // Fastest Klondike win, separate lists for drawing one or three cards.
     pasianssi: { order: 'low', score: clock, lists: [['veto1', '1 kortti'], ['veto3', '3 korttia']] },
     // Most points in 10 rounds; no level. Named lists, the shelf's first: the harder throw (v7, #400)

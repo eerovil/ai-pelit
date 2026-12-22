@@ -1,0 +1,14 @@
+{
+  "title": "Yliääni",
+  "description": "Syöksy suihkukoneella läheltä esteitä, murra äänivalli ja räjäytä paineaallolla kaikki ympäriltäsi ennen kuin aika loppuu.",
+  "category": "vauhti",
+  "versions": [
+    {
+      "n": 1,
+      "date": "2026-12-22",
+      "note": "Ensimmäinen versio: yhden peukalon suihkukone, äänivalli, paineaalto, aikaa lisää rikkomalla ja neljä maisemaa.",
+      "request": "Arcade lentely peli 3d. 3rd person. Yksinpeli. Keksi joku hauska gameplay tähän",
+      "issue": "eerovil/ai-pelit#699"
+    }
+  ]
+}

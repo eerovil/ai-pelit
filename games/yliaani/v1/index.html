@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="fi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#1a2748">
+<title>Yliääni</title>
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:#1a2748;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;font-family:system-ui,sans-serif;color:#fff}
+  canvas{position:fixed;left:0;top:0;width:100%;height:100%;display:block;touch-action:none}
+  [hidden]{display:none!important}
+  #hud{position:fixed;inset:0;pointer-events:none;text-align:center;text-shadow:0 0 3px rgba(8,16,40,.9),0 2px 6px rgba(8,16,40,.7);font-variant-numeric:tabular-nums}
+  #aika{position:absolute;left:0;right:0;top:calc(env(safe-area-inset-top,0px) + 8px);font-size:44px;font-weight:900;line-height:1}
+  #aika.vahissa{color:#ff5a4a}
+  #pisteet{position:absolute;left:0;right:0;top:calc(env(safe-area-inset-top,0px) + 56px);font-size:19px;font-weight:800}
+  #ketju{color:#ffd23f}
+  #toast{position:absolute;left:0;right:0;top:calc(env(safe-area-inset-top,0px) + 88px);font-size:24px;font-weight:900;font-style:italic;opacity:0}
+  #toast.nyt{animation:toast .9s ease-out}
+  #toast.iso{top:22%;font-size:56px;color:#ffe14a}
+  @keyframes toast{0%{opacity:0;transform:scale(.6)}12%{opacity:1;transform:scale(1.12)}70%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(1)}}
+  #mittari{position:absolute;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 18px);width:220px;margin-left:-110px}
+  #nopeus{font-size:22px;font-weight:900}
+  #palkki{position:relative;height:12px;border-radius:6px;background:rgba(10,20,45,.55);overflow:hidden;margin-top:4px}
+  #tayte{height:100%;width:100%;transform-origin:left;background:#4ac6ff}
+  #tayte.yli{background:#ffd23f}
+  #raja{position:absolute;top:0;bottom:0;width:3px;background:#fff}
+  #valahdys{position:absolute;inset:0;background:#fff;opacity:0}
+  #valahdys.nyt{animation:valo .35s ease-out}
+  @keyframes valo{0%{opacity:.55}100%{opacity:0}}
+  .screen{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:space-between;gap:14px;text-align:center;box-sizing:border-box;
+    padding:calc(env(safe-area-inset-top,0px) + 64px) calc(env(safe-area-inset-right,0px) + 20px) calc(env(safe-area-inset-bottom,0px) + 34px) calc(env(safe-area-inset-left,0px) + 20px);
+    background:linear-gradient(rgba(18,28,60,.78),rgba(18,28,60,.12) 50%,rgba(18,28,60,.75))}
+  .screen>div{display:flex;flex-direction:column;align-items:center;gap:10px;max-width:330px}
+  h1{margin:0;font-size:50px;font-weight:900;font-style:italic;line-height:1.05;text-shadow:0 4px 0 #d2452d,0 7px 16px rgba(0,0,0,.45)}
+  .screen p{margin:0;font-size:16px;line-height:1.4;text-shadow:0 1px 3px rgba(0,0,0,.6)}
+  .screen p.enn{font-weight:800;color:#ffe14a;min-height:1.4em}
+  #tulos{font-size:46px;font-weight:900;line-height:1}
+  .screen button{font:800 23px system-ui,sans-serif;border:0;border-radius:18px;padding:16px 46px;color:#fff;background:#ff5a3c;box-shadow:0 5px 0 #b3341d;touch-action:manipulation}
+  .screen button:active{transform:translateY(3px);box-shadow:0 2px 0 #b3341d}
+  #tauko{justify-content:center;font-size:24px;font-weight:800}
+  @media (orientation:landscape) and (max-height:540px){
+    .screen{flex-direction:row;justify-content:space-evenly;padding-top:calc(env(safe-area-inset-top,0px) + 20px);padding-bottom:calc(env(safe-area-inset-bottom,0px) + 20px)}
+    #mittari{bottom:calc(env(safe-area-inset-bottom,0px) + 8px)}
+  }
+</style>
+</head>
+<body>
+<canvas id="g"></canvas>
+<div id="hud" hidden>
+  <div id="valahdys"></div>
+  <div id="aika">30</div>
+  <div id="pisteet"><span id="luku">0</span> <span id="ketju"></span></div>
+  <div id="toast"></div>
+  <div id="mittari"><div id="nopeus">0 km/h</div><div id="palkki"><div id="tayte"></div><div id="raja"></div></div></div>
+</div>
+<div id="menu" class="screen">
+  <div>
+    <h1>Yliääni</h1>
+    <p>Ohjaa vetämällä ja pidä kone mutkissa kurissa. Lennä matalalla ja livahda läheltä esteitä, niin vauhti kasvaa. Muurin yli noustaan, portin ali sukelletaan.</p>
+    <p>Kun äänivalli murtuu, paineaalto räjäyttää kaiken ympäriltäsi. Jokainen osuma antaa lisää aikaa!</p>
+  </div>
+  <div><p id="paras" class="enn"></p><button id="aloita">Lennä!</button></div>
+</div>
+<div id="loppu" class="screen" hidden>
+  <div>
+    <h1 style="font-size:38px">Aika loppui!</h1>
+    <div id="tulos"></div><p>pistettä</p>
+    <p id="ennatys" class="enn"></p>
+    <p id="tiedot"></p>
+  </div>
+  <div><button id="uudestaan">Uudestaan</button></div>
+</div>
+<div id="tauko" class="screen" hidden>Jatka koskettamalla</div>
+<div id="ei" class="screen" hidden><div><h1>Yliääni</h1><p>Tämä puhelin ei pysty piirtämään 3D-peliä.</p></div></div>
+<script src="../../../scores.js" data-game="yliaani" data-order="high" data-corner="top-right"></script>
+<script src="../../../lib/aanet-5/aanet.js"></script>
+<script src="../../../lib/grafiikka-3/grafiikka.js"></script>
+<script src="world.js"></script>
+<script>
+window.THREE_LIB = import('../../../lib/three-r187/three.module.js');
+</script>
+<script src="models.js"></script>
+<script src="draw3d.js"></script>
+<script src="ui.js"></script>
+<script src="../../../back.js"></script>
+</body>
+</html>
