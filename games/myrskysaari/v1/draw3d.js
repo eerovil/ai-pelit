@@ -1,0 +1,201 @@
+'use strict';
+// Myrskysaari v1: the island drawn in 3D on the WebGL canvas #g under the 2D canvas #c. It only
+// reads the world each frame. A phone that cannot draw WebGL gets G3D.failed and a Finnish note.
+window.G3D = { failed: false, eye: null, draw() {}, resize() {}, project() { return null; } };
+window.THREE_LIB.then(T => {
+  const el = document.getElementById('g');
+  let rd;
+  try { rd = new T.WebGLRenderer({ canvas: el, antialias: true, reversedDepthBuffer: true }); } catch (e) { G3D.failed = true; return; }
+  let pr = Math.min(devicePixelRatio || 1, 2);
+  rd.setPixelRatio(pr); rd.shadowMap.enabled = true; rd.shadowMap.type = T.PCFShadowMap;
+  const scene = new T.Scene(), cam = new T.PerspectiveCamera(70, 1, 0.3, 160);
+  scene.background = new T.Color('#a9defa'); scene.fog = new T.Fog('#a9defa', 45, 130);
+  scene.add(new T.HemisphereLight('#ffffff', '#7fa86a', 1.9));
+  const sun = new T.DirectionalLight('#fff2d8', 2.1); sun.castShadow = true;
+  sun.shadow.mapSize.set(1024, 1024); sun.shadow.bias = -0.0008;
+  Object.assign(sun.shadow.camera, { left: -20, right: 20, top: 20, bottom: -20, near: 1, far: 70 });
+  scene.add(sun, sun.target);
+  const gfx = window.AiPelitGrafiikka ? AiPelitGrafiikka.setup(T, rd, scene, { zenith: '#4c9be0', clouds: 1 }) : null;
+  const layer = (m, n) => gfx ? gfx.layer(m, n) : m;
+
+  // ---- The island (island.js) ----
+  const mat = (color, o) => new T.MeshLambertMaterial(Object.assign({ color }, o));
+  const add = (geo, m, x, y, z, par) => { const o = new T.Mesh(geo, m); o.position.set(x, y, z); (par || scene).add(o); return o; };
+  const M = new T.Matrix4(), Q = new T.Quaternion(), Q0 = new T.Quaternion(), V = new T.Vector3(), Sc = new T.Vector3(), C = new T.Color(), Z1 = new T.Vector3(0, 0, 1);
+  const tideAt = buildIsland(T, scene, layer), paintOf = col => COLORS[col % COLORS.length];
+
+  // ---- The storm: a purple wall, and a white ring where it stops next ----
+  const wallTex = (g => {
+    // Soft streaks, clear towards the top so the sky stays in view.
+    for (let x = 0; x < 64; x++) { g.fillStyle = `rgba(${140 + Math.round(40 * Math.sin(x / 64 * TAU * 2))},80,235,${0.62 + 0.25 * Math.sin(x / 64 * TAU) + 0.1 * Math.sin(x / 64 * TAU * 3)})`; g.fillRect(x, 0, 1, 64); }
+    const q = g.createLinearGradient(0, 0, 0, 64); q.addColorStop(0, 'rgba(0,0,0,0)'); q.addColorStop(1, '#000');
+    g.globalCompositeOperation = 'destination-in'; g.fillStyle = q; g.fillRect(0, 0, 64, 64);
+    const t = new T.CanvasTexture(g.canvas); t.colorSpace = T.SRGBColorSpace; return t;
+  })(Object.assign(document.createElement('canvas'), { width: 64, height: 64 }).getContext('2d'));
+  wallTex.wrapS = T.RepeatWrapping; wallTex.repeat.set(12, 1);
+  const storm = add(new T.CylinderGeometry(1, 1, 18, 56, 1, true), new T.MeshBasicMaterial({ map: wallTex, transparent: true, opacity: 0.75, side: T.DoubleSide, depthWrite: false, fog: false }), 0, 8, 0);
+  storm.renderOrder = 5;
+  const ring = layer(add(new T.RingGeometry(0.98, 1, 64), new T.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.8, depthWrite: false }), 0, 0.02, 0), 1);
+  ring.rotation.x = -Math.PI / 2;
+
+  // ---- Balls in the air, the drops of a hit and the paint it leaves ----
+  const N_BALL = 64, N_SPLAT = 90, N_DROP = 60;
+  const mk = (n, geo, m) => { const im = new T.InstancedMesh(geo, m, n); im.frustumCulled = false; for (let i = 0; i < n; i++) { im.setMatrixAt(i, M.makeScale(0, 0, 0)); im.setColorAt(i, C.set('#fff')); } scene.add(im); return im; };
+  const dot = new T.SphereGeometry(1, 8, 6), wet = new T.MeshPhongMaterial({ shininess: 90, specular: '#777777' });
+  // A splat lies flat along z: a blot and the drops round it.
+  const blot = fuse(T, [[0, 0, 1], [0.95, 0.3, 0.42], [-0.8, 0.65, 0.5], [-0.6, -0.85, 0.36], [0.5, -0.95, 0.46], [0.35, 1.15, 0.28], [1.4, -0.4, 0.2], [-1.4, -0.1, 0.24]].map(([x, y, r]) => ({ geo: new T.CircleGeometry(r, 9), at: [x, y, 0] })));
+  const balls = mk(N_BALL, dot, wet), drops = mk(N_DROP, dot, wet), splats = mk(N_SPLAT, blot, wet), flying = [];
+  let splatN = 0, dropN = 0;
+  function put(im, i, x, y, z, sx, sy, sz, col, q) { im.setMatrixAt(i, M.compose(V.set(x, y, z), q || Q0, Sc.set(sx, sy, sz))); if (col) im.setColorAt(i, C.set(col)); im.instanceMatrix.needsUpdate = true; if (col) im.instanceColor.needsUpdate = true; }
+  // Which way the surface at a hit looks: the ground, or the nearest side of a solid.
+  function faceAt(f) {
+    let best = Math.abs(f.y), n = [0, 1, 0];
+    for (const b of MAP) for (const [a, s, d] of [[0, b.w / 2, f.x - b.x], [2, b.d / 2, f.z - b.z], [1, b.h, f.y]]) {
+      if (Math.abs(f.x - b.x) > b.w / 2 + 0.05 || Math.abs(f.z - b.z) > b.d / 2 + 0.05 || f.y > b.h + 0.05) break;
+      const e = Math.abs(Math.abs(d) - s); if (e < best) { best = e; n = [0, 0, 0]; n[a] = Math.sign(d) || 1; }
+    }
+    return n;
+  }
+  function splash(f) {
+    const col = paintOf(f.col), n = faceAt(f), r = 0.13 + Math.random() * 0.07;
+    if (!f.who) { Q.setFromUnitVectors(Z1, V.set(...n)); put(splats, splatN++ % N_SPLAT, f.x + n[0] * 0.02, f.y + n[1] * 0.02, f.z + n[2] * 0.02, r, r, r, col, Q); }
+    for (let i = 0; i < 6; i++) flying[dropN++ % N_DROP] = { x: f.x, y: f.y, z: f.z, vx: n[0] * 2 + Math.random() * 4 - 2, vy: 1.5 + Math.random() * 2.5, vz: n[2] * 2 + Math.random() * 4 - 2, t: 0.45, col };
+  }
+
+  // ---- The players ----
+  const roundBox = softBox(T, 1, 1, 1, 0.24), toy = new T.MeshPhongMaterial({ vertexColors: true, shininess: 60, specular: '#444444' }), packs = {};
+  function model(k) {
+    const g = new T.Group(), o = window.AiPelitOutfits && k.o ? AiPelitOutfits.get(k.o) : null;
+    let j = null;
+    if (window.AiPelitAsut3d) { const f = AiPelitAsut3d.figure(T, o || AiPelitOutfits.get('haalari')); j = f.userData.joints; g.add(f); }
+    else add(new T.CapsuleGeometry(0.35, 1.1, 4, 10), mat(COLORS[k.col]), 0, 0.9, 0, g);
+    // The shared figure is made of boxes: here each gets round edges, and the head is a toy's.
+    if (j) {
+      g.traverse(m => { if (m.isMesh && m.geometry.type === 'BoxGeometry') m.geometry = roundBox; });
+      j.head.scale.setScalar(0.25); j.head.position.y = 1.64; j.handL.scale.setScalar(0.105); j.handR.scale.setScalar(0.105);
+    }
+    const col = paintOf(k.col), body = j ? j.body : g;
+    if (!packs[col]) packs[col] = {
+      pack: new T.Mesh(fuse(T, [
+        { geo: new T.CapsuleGeometry(0.105, 0.26, 4, 12), at: [-0.12, 1.16, -0.26], color: col }, { geo: new T.CapsuleGeometry(0.105, 0.26, 4, 12), at: [0.12, 1.16, -0.26], color: col },
+        { geo: softBox(T, 0.42, 0.1, 0.16, 0.04), at: [0, 1.16, -0.23], color: '#3a3550' }, { geo: new T.CylinderGeometry(0.04, 0.04, 0.09, 8), at: [-0.12, 1.42, -0.26], color: '#ffffff' }, { geo: new T.CylinderGeometry(0.04, 0.04, 0.09, 8), at: [0.12, 1.42, -0.26], color: '#ffffff' }]), toy),
+      gun: new T.Mesh(fuse(T, [
+        { geo: softBox(T, 0.13, 0.17, 0.46, 0.05), at: [0, 0, 0.1], color: col }, { geo: softBox(T, 0.145, 0.06, 0.34, 0.03), at: [0, -0.045, 0.1], color: '#ffffff' },
+        { geo: softBox(T, 0.08, 0.2, 0.1, 0.03), at: [0, -0.15, -0.04], rot: [0.25, 0, 0], color: '#3a3550' }, { geo: softBox(T, 0.09, 0.12, 0.2, 0.04), at: [0, -0.02, -0.2], color: '#3a3550' },
+        { geo: new T.CylinderGeometry(0.05, 0.05, 0.24, 12), at: [0, 0.02, 0.42], rot: [Math.PI / 2, 0, 0], color: '#ffffff' }, { geo: new T.CylinderGeometry(0.075, 0.075, 0.08, 12), at: [0, 0.02, 0.53], rot: [Math.PI / 2, 0, 0], color: '#ff9d2e' },
+        { geo: new T.SphereGeometry(0.1, 12, 9), at: [0, 0.17, 0.02], color: col }, { geo: new T.CylinderGeometry(0.06, 0.06, 0.05, 12), at: [0, 0.27, 0.02], color: '#ffffff' }]), toy) };
+    if (!(j && j.cape)) body.add(packs[col].pack.clone());
+    const gun = new T.Group(); gun.position.set(-0.34, 1.3, 0.42); gun.scale.setScalar(1.25); body.add(gun); gun.add(packs[col].gun.clone());
+    const flash = add(dot, new T.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.8 }), 0, 0.02, 0.62, gun); flash.visible = false;
+    const beam = add(new T.CylinderGeometry(0.9, 0.9, 30, 20, 1, true), new T.MeshBasicMaterial({ color: paintOf(k.col), transparent: true, opacity: 0, side: T.DoubleSide, depthWrite: false }), k.dx, 15, k.dz);
+    beam.visible = false;
+    g.traverse(m => { if (m.isMesh) m.castShadow = true; });
+    scene.add(g);
+    return { g, j, gun, flash, beam, o: k.o, outAt: -1, ph: 0, shots: k.shots, kick: 0 };
+  }
+  function drop(u) { scene.remove(u.g, u.beam); u.beam.geometry.dispose(); u.beam.material.dispose(); }
+  function pose(u, k, w, clock, dt, hide) {
+    const sp = Math.hypot(k.vx, k.vz);
+    let y = k.dy, spin = 0;
+    // Before the start everyone comes down from the sky.
+    if (w.ph === 'count' && w.rt < -0.6) y += (-0.6 - w.rt) ** 2 * 3;
+    if (k.out) {
+      if (u.outAt < 0) u.outAt = clock;
+      const t = clock - u.outAt;
+      y += t * t * 5; spin = t * 7;
+      u.beam.visible = t < 1.6; u.beam.position.set(k.dx, 15, k.dz); u.beam.material.opacity = 0.55 * Math.max(0, 1 - t / 1.6);
+      u.g.visible = t < 1.6;
+    } else { u.outAt = -1; u.beam.visible = false; u.g.visible = !hide; }
+    u.g.position.set(k.dx, y, k.dz); u.g.rotation.y = k.dyaw + Math.PI + spin;
+    // Each shot kicks the blaster back a little, with a puff of paint at its mouth.
+    if (k.shots !== u.shots) { u.shots = k.shots; u.kick = 1; }
+    u.kick = Math.max(0, u.kick - dt * 9);
+    u.gun.rotation.x = -k.dpitch - u.kick * 0.1; u.gun.position.z = 0.42 - u.kick * 0.07;
+    u.flash.visible = u.kick > 0.4; u.flash.scale.setScalar(0.06 + 0.07 * u.kick);
+    if (!u.j) return;
+    // Running back, the legs swing the other way.
+    const f = fwd(k.dyaw, 0), along = k.vx * f[0] + k.vz * f[2] < -0.5 ? -1 : 1;
+    u.ph += sp * dt * 2.3 * along;
+    const J = u.j, a = Math.min(1, sp / RUN), s = Math.sin(u.ph) * 0.8 * a, air = !k.out && k.dy > 0.05 && Math.abs(k.vy) > 1;
+    J.legL.rotation.x = air ? -0.7 : s; J.legR.rotation.x = air ? 0.3 : -s;
+    J.kneeL.rotation.x = air ? 0.9 : Math.max(0, Math.cos(u.ph)) * a * 0.9; J.kneeR.rotation.x = air ? 0.7 : Math.max(0, -Math.cos(u.ph)) * a * 0.9;
+    J.armR.rotation.x = -0.75 - k.dpitch; J.elbR.rotation.x = -0.75; J.armL.rotation.x = -1.05 - k.dpitch; J.elbL.rotation.x = -0.45; J.armL.rotation.z = -0.45;
+    J.body.position.y = air ? 0 : Math.abs(Math.cos(u.ph)) * 0.06 * a; J.body.rotation.x = 0.1 * a * along; J.head.rotation.x = -k.dpitch * 0.6;
+    if (k.out) J.armL.rotation.x = J.armR.rotation.x = -2.8;
+  }
+
+  let built = null, back = 4.6, people = new Map(), prev = 0;
+  function build(w) {
+    built = w;
+    for (const u of people.values()) drop(u);
+    people = new Map();
+    splatN = 0; flying.length = 0;
+  }
+  // A slow phone: the graphics library steps itself down first; then fewer pixels, no shadows,
+  // and last the coarsest picture.
+  let tT = 0, tN = 0, tuned = 0, warm = false;
+  function tune(dt) {
+    if (tuned || dt <= 0) return;
+    if (gfx && gfx.tier() < 3) { tT = tN = 0; warm = false; return; }
+    tT += dt; tN++;
+    if (tT < 2.5) return;
+    const fps = tN / tT; tT = tN = 0;
+    if (!warm) { warm = true; return; }
+    if (fps > 45) return;
+    // Sharp edges matter most to the look, so the coarsest picture is the last step.
+    if (pr > 1.25 || !rd.shadowMap.enabled) { pr = pr > 1.5 ? 1.5 : pr > 1.25 ? 1.25 : 1; tuned = pr === 1 ? 1 : 0; warm = false; rd.setPixelRatio(pr); G3D.resize(); return; }
+    sun.castShadow = false; rd.shadowMap.enabled = false; warm = false;
+    scene.traverse(o => { if (o.material) o.material.needsUpdate = true; });
+  }
+  G3D.resize = () => {
+    const w = el.clientWidth || innerWidth, h = el.clientHeight || innerHeight;
+    rd.setSize(w, h, false); cam.aspect = w / h; cam.fov = w > h ? 56 : 74; cam.updateProjectionMatrix();
+  };
+  // "Behind" is judged in the camera's own space: with reversed depth the projected z does not tell.
+  G3D.project = (x, y, z) => {
+    V.set(x, y, z).applyMatrix4(cam.matrixWorldInverse);
+    if (V.z > -cam.near) return null;
+    V.applyMatrix4(cam.projectionMatrix);
+    return Math.abs(V.x) > 1 ? null : [(V.x + 1) / 2 * el.clientWidth, (1 - V.y) / 2 * el.clientHeight];
+  };
+  G3D.resize();
+  G3D.draw = (w, k, clock) => {
+    if (built !== w) build(w);
+    const dt = Math.min(0.1, clock - prev); prev = clock;
+    if (k) tune(dt);
+    let near = false;
+    if (k) {
+      const v = camOf(k, k.dyaw, k.dpitch), far = Math.hypot(v.eye[0] - v.piv[0], v.eye[1] - v.piv[1], v.eye[2] - v.piv[2]);
+      // In at once when something is behind, back out gently; the sight's line stays the same.
+      back = far < back ? far : Math.min(far, back + dt * 5);
+      v.eye = v.piv.map((p, i) => p - v.f[i] * back);
+      cam.position.set(...v.eye); cam.lookAt(v.eye[0] + v.f[0], v.eye[1] + v.f[1], v.eye[2] + v.f[2]);
+      near = Math.hypot(v.eye[0] - k.dx, v.eye[2] - k.dz) < 0.9;
+      G3D.eye = v.eye;
+    } else { const a = clock * 0.08; cam.position.set(Math.sin(a) * 40, 17, Math.cos(a) * 40); cam.lookAt(0, 0, 0); G3D.eye = null; }
+    cam.updateMatrixWorld();
+    const fx = k ? k.dx : 0, fz = k ? k.dz : 0;
+    sun.position.set(fx - 14, 28, fz + 12); sun.target.position.set(fx, 0, fz);
+    for (const p of w.ps) {
+      let u = people.get(p.id);
+      if (u && u.o !== p.o) { drop(u); u = null; }
+      if (!u) people.set(p.id, u = model(p));
+      pose(u, p, w, clock, dt, p === k && near);
+    }
+    const st = stormAt(w, w.rt);
+    storm.visible = st.r > 0.05; storm.position.x = st.x; storm.position.z = st.z; storm.scale.set(Math.max(0.05, st.r), 1, Math.max(0.05, st.r));
+    wallTex.offset.x = clock * 0.05;
+    ring.visible = !!k && st.next.r > 0; ring.position.x = st.next.x; ring.position.z = st.next.z; ring.scale.setScalar(Math.max(0.01, st.next.r));
+    balls.count = Math.min(N_BALL, w.balls.length);   // only what is there is drawn
+    for (let i = 0; i < balls.count; i++) { const b = w.balls[i]; Q.setFromUnitVectors(Z1, V.set(...b.d).normalize()); put(balls, i, b.x, b.y, b.z, 0.12, 0.12, 0.3, paintOf(b.col), Q); }
+    for (const f of w.fx) splash(f);
+    splats.count = Math.min(N_SPLAT, splatN); drops.count = 0;
+    for (const p of flying) if (p && (p.t -= dt) > 0) {
+      p.vy -= 14 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
+      const s = 0.13 * p.t; put(drops, drops.count++, p.x, Math.max(0, p.y), p.z, s, s, s, p.col);
+    }
+    tideAt(clock);
+    w.fx.length = 0;
+    rd.render(scene, cam);
+  };
+}).catch(() => { G3D.failed = true; });

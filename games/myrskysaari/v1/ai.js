@@ -1,0 +1,75 @@
+'use strict';
+// Myrskysaari v1: the computer's players. Each looks round, fights the nearest opponent it can
+// see (a reaction time, a turning speed and a shaky hand), and keeps ahead of the storm.
+const SKILL = [   // `see` m: how far it notices an opponent
+  { see: 13, react: 1.2, turn: 2.2, spread: 0.2, burst: 0.6, rest: 2 },   // before the first win
+  { see: 16, react: 0.9, turn: 3, spread: 0.155, burst: 0.8, rest: 1.6 },     // 1-3 wins, and with friends
+  { see: 20, react: 0.6, turn: 4.5, spread: 0.12, burst: 1.1, rest: 1.3 },
+];
+function cpuBrain(level, seed) {
+  return { ...SKILL[clamp(level, 0, SKILL.length - 1)], r: rng(seed), t: 0, foe: '', seen: 0, gx: 0, gz: 0, goT: 0, side: 1, sideT: 0, stuck: 0, way: [0, 0], wayT: 0, phase: 0 };
+}
+// The way to run towards (dx, dz) with nothing solid in the first metres, nearest first.
+function wayRound(k, dx, dz, side) {
+  const a = Math.atan2(dx, dz);
+  for (const off of [0, 0.6, -0.6, 1.2, -1.2, 1.9, -1.9, 2.6]) {
+    const b = a + off * side, x = Math.sin(b), z = Math.cos(b);
+    const free = s => rayHit(k.x + z * s, k.y + 0.5, k.z - x * s, k.x + z * s + x * 2, k.y + 0.5, k.z - x * s + z * 2) === Infinity;
+    if (free(0.4) && free(-0.4) && Math.hypot(k.x + x * 2, k.z + z * 2) < ISLE_R + 0.5) return [x, z];
+  }
+  return [dx, dz];
+}
+// One step of thinking: sets the stick, the jump and where it looks; returns whom to fire at.
+function cpuThink(w, k, b, dt) {
+  k.jump = false; k.ix = k.iz = 0;
+  if (k.out || w.ph !== 'play') return null;
+  const eye = [k.x, k.y + 1.5, k.z], st = stormAt(w, w.rt);
+  b.t -= dt; b.sideT -= dt; b.goT -= dt; b.wayT -= dt; b.phase += dt;
+  if (b.t <= 0) {
+    b.t = 0.25 + b.r() * 0.2;
+    let best = null, bd = Infinity;
+    for (const o of w.ps) {
+      if (o === k || o.out) continue;
+      const d = Math.hypot(o.dx - k.x, o.dz - k.z), behind = Math.abs(wrap(Math.atan2(k.x - o.dx, k.z - o.dz) - k.yaw)) > 1.6;
+      // Not behind its back, unless near or the one that hit it.
+      if (d > (k.by === o.id ? RANGE - 4 : b.see) || (behind && d > 7 && k.by !== o.id)) continue;
+      const v = d - (o.id === b.foe ? 5 : 0) - (o.id === k.by ? 4 : 0);
+      if (v < bd && openSpot(eye, o)) { best = o; bd = v; }
+    }
+    const id = best ? best.id : '';
+    if (id !== b.foe) { b.foe = id; b.seen = 0; }
+  }
+  const foe = b.foe ? byId(w, b.foe) : null;
+  if (foe && !foe.out) b.seen += dt; else b.foe = '';
+  // Where to: out of the storm first, then the fight, then a stroll inside the next circle.
+  const n = st.next, far = Math.hypot(k.x - n.x, k.z - n.z) > Math.max(0.5, n.r * 0.8);
+  let mx, mz;
+  if (far && (st.closing || st.left < 7)) { mx = n.x - k.x; mz = n.z - k.z; }
+  else if (b.foe) {
+    if (b.sideT <= 0) { b.sideT = 0.5 + b.r() * 1.1; b.side = b.r() < 0.5 ? -1 : 1; if (b.r() < 0.18) k.jump = true; }
+    const dx = foe.dx - k.x, dz = foe.dz - k.z, d = Math.hypot(dx, dz) || 1, go = d > 15 ? 0.9 : d < 6 ? -0.7 : 0;
+    mx = dx / d * go + dz / d * b.side * 0.8; mz = dz / d * go - dx / d * b.side * 0.8;
+  } else {
+    if (b.goT <= 0 || Math.hypot(b.gx - k.x, b.gz - k.z) < 1.5) {
+      const a = b.r() * TAU, r = Math.sqrt(b.r()) * Math.min(n.r * 0.8, 20);
+      b.gx = n.x + Math.cos(a) * r; b.gz = n.z + Math.sin(a) * r; b.goT = 5 + b.r() * 4;
+    }
+    mx = b.gx - k.x; mz = b.gz - k.z;
+  }
+  const m = Math.hypot(mx, mz);
+  if (m > 0.3) {
+    // Not getting on (a corner): jump, and try round the other way for a while.
+    b.stuck = Math.hypot(k.vx, k.vz) < 1 ? b.stuck + dt : 0;
+    if (b.stuck > 0.5) { b.stuck = 0; b.side = -b.side; b.goT = 0; k.jump = true; }
+    if (b.wayT <= 0) { b.wayT = 0.12; b.way = wayRound(k, mx / m, mz / m, b.side); }
+    const sp = b.foe ? 0.75 : 0.9;
+    k.ix = b.way[0] * sp; k.iz = b.way[1] * sp;
+  }
+  // The look: at the opponent, with a hand that sways, or where it runs.
+  let yaw = k.yaw, pitch = 0;
+  if (b.foe) { const dx = foe.dx - k.x, dz = foe.dz - k.z; yaw = Math.atan2(-dx, -dz) + Math.sin(b.phase * 2.3) * b.spread; pitch = Math.atan2(foe.dy + 1.1 - eye[1], Math.hypot(dx, dz)); }
+  else if (m > 0.3) yaw = Math.atan2(-k.ix, -k.iz);
+  const dy = wrap(yaw - k.yaw);
+  k.yaw = wrap(k.yaw + clamp(dy, -b.turn * dt, b.turn * dt)); k.pitch += clamp(pitch - k.pitch, -2 * dt, 2 * dt);
+  return b.foe && b.seen > b.react && Math.abs(dy) < 0.15 && (b.seen - b.react) % (b.burst + b.rest) < b.burst ? foe : null;
+}

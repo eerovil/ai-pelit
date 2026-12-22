@@ -1,0 +1,14 @@
+{
+  "title": "Myrskysaari",
+  "description": "Pudota muut värikuulilla ja pakene lähestyvää myrskyä: viimeinen saarella voittaa, yksin tai kavereiden kanssa.",
+  "category": "kaverikaaos",
+  "versions": [
+    {
+      "n": 1,
+      "date": "2026-12-22",
+      "note": "Ensimmäinen versio: pieni saari, itsestään ampuva väriase, lähestyvä myrsky, tietokonepelaajat ja 2–8 pelaajan huoneet.",
+      "request": "Fortnite tyylinen peli",
+      "issue": "eerovil/ai-pelit#696"
+    }
+  ]
+}
