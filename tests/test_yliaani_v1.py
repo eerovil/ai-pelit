@@ -1,0 +1,212 @@
+"""Yliääni v1 (#699): an arcade jet that flies itself. One thumb steers, squeezing past obstacles gives
+speed, past the sound barrier the shock wave breaks what is beside the jet, and breaking gives time.
+
+The rules are tested on fresh games built in the page (world.js is plain functions), the rest by
+playing. Case numbers (Y1...) are the acceptance cases on the issue."""
+import shutil
+
+import pytest
+
+from conftest import ROOT, turn
+
+URL = "games/yliaani/v1/"
+KEY = "ai-pelit:yliaani:"
+# An empty course: only what a test puts there.
+EMPTY = "const empty = o => { const g = newGame(1); g.objs = []; g.made = 1e6; return Object.assign(g, o); };"
+FINGER = """([t, id, x, y]) => document.getElementById('g').dispatchEvent(new PointerEvent(t,
+  { pointerId: id, clientX: x, clientY: y, bubbles: true, pointerType: 'touch' }))"""
+
+
+def open_game(site, context, width=360, height=740, before=None):
+    if not (site.games / "yliaani").exists():
+        shutil.copytree(ROOT / "games" / "yliaani", site.games / "yliaani")
+        site.build()
+    page = context.new_page()
+    page.set_viewport_size({"width": width, "height": height})
+    page.errors = []
+    page.on("pageerror", lambda e: page.errors.append(str(e)))
+    if before:
+        page.add_init_script(before)
+    page.goto(site.url + URL)
+    page.wait_for_function("typeof mode !== 'undefined' && (G3D.ready || G3D.failed)")
+    return page
+
+
+def rules(page, body):
+    return page.evaluate("() => {" + EMPTY + body + "}")
+
+
+def start(page):
+    page.click("#aloita")
+    assert page.evaluate("mode") == "play"
+
+
+@pytest.fixture
+def page(site, context):
+    p = open_game(site, context)
+    yield p
+    assert p.errors == []
+
+
+def test_y1_the_clock_waits_for_the_start_and_an_idle_round_never_gets_loud(page):
+    page.wait_for_timeout(300)
+    assert page.evaluate("[mode, game.left > 29.9]") == ["menu", True]
+    start(page)
+    page.wait_for_function("game.s > 60 && game.left < 29.8")
+    got = rules(page, """return [1, 2, 3, 4, 5, 6].map(n => { const g = newGame(n); while (g.phase === 'fly' && g.t < 60) step(g, 1 / 60);
+      return [g.phase, g.booms, g.t, g.score]; });""")
+    assert all(p == "over" and booms == 0 and t < 40 and score < 1000 for p, booms, t, score in got), got
+
+
+def test_y2_one_finger_steers_and_a_second_one_changes_nothing(page):
+    start(page)
+    page.wait_for_timeout(300)   # back.js goes full screen on the tap; a resize measures the thumb again
+    page.evaluate(FINGER, ["pointerdown", 1, 180, 500])
+    page.evaluate(FINGER, ["pointermove", 1, 230, 440])
+    tx, ty = page.evaluate("[game.tx, game.ty]")
+    assert tx > 5 and ty > 12
+    page.evaluate(FINGER, ["pointerdown", 2, 100, 500])
+    page.evaluate(FINGER, ["pointermove", 2, 10, 700])
+    assert page.evaluate("[game.tx, game.ty]") == [tx, ty]
+    page.wait_for_function("game.x > 4")
+    page.evaluate(FINGER, ["pointermove", 1, -900, 3000])
+    assert page.evaluate("[game.tx, game.ty]") == page.evaluate("[-HALF, YMIN]")
+    # Turning back answers at once: nothing is saved up past the edge.
+    page.evaluate(FINGER, ["pointermove", 1, -880, 3000])
+    assert page.evaluate("game.tx > -HALF + 1")
+
+
+def test_y2_full_screen_after_the_first_tap_does_not_drop_the_thumb(page):
+    start(page)
+    page.evaluate(FINGER, ["pointerdown", 1, 180, 500])
+    page.evaluate("dispatchEvent(new Event('resize'))")
+    page.evaluate(FINGER, ["pointermove", 1, 190, 500])
+    before = page.evaluate("game.tx")
+    page.evaluate(FINGER, ["pointermove", 1, 240, 500])
+    assert page.evaluate("game.tx") > before + 5
+
+
+def test_y3_low_is_faster_but_not_enough_for_the_barrier(page):
+    low, high, mach = rules(page, """return [3, 24].map(y => { const g = empty({ y, ty: y }); for (let i = 0; i < 600; i++) step(g, 1 / 60); return g.v; }).concat(MACH);""")
+    assert high + 15 < low < mach
+
+
+@pytest.mark.parametrize("x,near", [(5.0, 1), (12.0, 0)])
+def test_y4_only_a_close_pass_gives_speed_and_points(page, x, near):
+    got = rules(page, f"""const g = empty({{ y: 4, ty: 4, v: 110 }}); g.objs = [solid('masto', 60, {x}, 1.4, 0, 30, 1.4)];
+      for (let i = 0; i < 60; i++) step(g, 1 / 60); return [g.nears, g.score, g.v, g.crashes];""")
+    assert got[0] == near and got[3] == 0 and (got[1] > 0) == bool(near)
+    assert (got[2] > 114) == bool(near), got
+
+
+@pytest.mark.parametrize("v,broken", [(110, 0), (140, 6)])
+def test_y5_the_shock_breaks_what_is_beside_the_jet_only_past_the_barrier(page, v, broken):
+    got = rules(page, f"""const g = empty({{ y: 4, ty: 4, v: {v}, sonic: {str(v > 122).lower()} }});
+      g.objs = [1, 2, 3].flatMap(i => [soft('paali', 60 + i * 20, 8), soft('paali', 60 + i * 20, -8)]);
+      for (let i = 0; i < 70; i++) step(g, 1 / 60); return g.smashed;""")
+    assert got == broken
+
+
+def test_y5_breaking_the_barrier_is_one_blast_ahead(page):
+    got = rules(page, """const g = empty({ y: 4, ty: 4, v: MACH + 1 }); g.objs = [soft('lato', 90, 25), soft('lato', 160, 0), soft('paali', 5, 50)];
+      step(g, 1 / 60); const a = [g.booms, g.smashed, g.sonic]; for (let i = 0; i < 20; i++) step(g, 1 / 60); return [a, g.booms, g.objs.filter(o => o.gone).length];""")
+    assert got == [[1, 1, True], 1, 1]
+
+
+def test_y6_a_smash_gives_time_and_less_of_it_later(page):
+    early, late = rules(page, """return [0, 20000].map(s => { const g = empty({ s, y: 1.6, ty: 1.6, left: 10 }); g.objs = [soft('paali', s + 0.5, 0)]; step(g, 1 / 60); return g.left - (10 - 1 / 60); });""")
+    assert early > 0.3 and 0 < late < early / 3
+
+
+def test_y7_a_crash_costs_speed_and_the_combo_once_and_the_round_goes_on(page):
+    got = rules(page, """const g = empty({ y: 4, ty: 4, v: 180, sonic: true, combo: 30, comboT: 1 }); g.objs = [solid('talo', 40, 0, 6, 0, 30, 5)];
+      let low = 999; for (let i = 0; i < 60; i++) { step(g, 1 / 60); low = Math.min(low, g.v); } return [g.crashes, low < 91, g.combo, g.sonic, g.phase, g.nears];""")
+    assert got == [1, True, 0, False, "fly", 0]
+
+
+# At 96 m/s a step of 1/60 s is 1.6 m; the clock has 1/120 s, so 0.8 m of flight, left.
+@pytest.mark.parametrize("at,phase,smashed", [(0.4, "fly", 1), (0.8, "fly", 1), (1.2, "over", 0)])
+def test_y8_a_smash_counts_up_to_the_very_end_of_the_clock(page, at, phase, smashed):
+    got = rules(page, f"""const g = empty({{ y: 1.6, ty: 1.6, v: 96, left: 1 / 120 }}); g.objs = [soft('paali', {at}, 0)]; step(g, 1 / 60); return [g.phase, g.smashed];""")
+    assert got == [phase, smashed]
+
+
+def test_y9_there_is_always_a_way_through(page):
+    worst = rules(page, """let worst = 99; for (let seed = 1; seed <= 30; seed++) { const g = newGame(seed); const all = [...g.objs];
+        while (g.made < 400) all.push(...chunk(g, g.made++));
+        const by = {}; for (const o of all) if (!o.soft) (by[Math.floor(o.s / CHUNK)] ||= []).push(o);
+        for (const row of Object.values(by)) { let best = 0; for (let x = -HALF; x <= HALF; x += 0.25) best = Math.max(best, Math.min(...row.map(o => faceGap(o, x, 4)))); worst = Math.min(worst, best); } }
+      return worst;""")
+    assert worst > 2.5   # the jet's radius is 1.2
+
+
+def test_a_careful_pilot_outlasts_a_shaky_one_and_every_round_ends(page):
+    fly = "([err, eye]) => [1, 2, 3].map(n => { const g = newGame(n); let i = 0; while (g.phase === 'fly' && g.t < 400) { if (i++ % 6 === 0) autopilot(g, 0.1, err, eye); step(g, 1 / 60); g.fx.length = 0; } return [g.t, g.score]; })"
+    good, shaky = page.evaluate(fly, [1, 130]), page.evaluate(fly, [4, 70])
+    assert max(t for t, _ in good) < 300
+    assert min(p for _, p in good) > 3 * max(p for _, p in shaky)
+
+
+def test_y10_the_record_is_kept_and_the_next_round_starts_clean(page):
+    start(page)
+    page.evaluate("Object.assign(game, { score: 1234, left: 0.01 })")
+    page.wait_for_function("mode === 'over'")
+    # toLocaleString puts a no-break space between the thousands.
+    assert page.inner_text("#tulos").replace("\u00a0", " ") == "1 234"
+    assert page.inner_text("#ennatys") == "Uusi ennätys!"
+    page.evaluate("document.querySelectorAll('body > div').forEach(d => { if (!d.id) d.remove(); })")  # the nickname box
+    page.wait_for_timeout(450)
+    page.evaluate("document.getElementById('uudestaan').click()")
+    assert page.evaluate("[mode, game.score, game.left > 29, game.crashes]") == ["play", 0, True, 0]
+    page.evaluate("Object.assign(game, { score: 50, left: 0.01 })")
+    page.wait_for_function("mode === 'over'")
+    assert page.evaluate(f"localStorage.getItem('{KEY}ennatys')") == "1234"
+    page.reload()
+    page.wait_for_function("G3D.ready")
+    assert "1" in page.inner_text("#paras") and "234" in page.inner_text("#paras")
+
+
+@pytest.mark.parametrize("w,h", [(360, 640), (360, 740), (740, 360)])
+def test_y11_everything_fits_and_turning_keeps_the_round(site, context, w, h):
+    page = open_game(site, context, w, h)
+    fits = """ids => ids.every(id => { const r = document.getElementById(id).getBoundingClientRect(); return r.width > 0 && r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; })"""
+    assert page.evaluate(fits, ["aloita", "menu"])
+    assert page.evaluate("[...document.querySelectorAll('#menu > div')].every(d => d.getBoundingClientRect().bottom <= innerHeight && d.getBoundingClientRect().top >= 0)")
+    start(page)
+    page.wait_for_function("game.s > 50")
+    assert page.evaluate(fits, ["aika", "pisteet", "mittari"])
+    s = page.evaluate("game.s")
+    turn(page, {"width": h, "height": w})
+    page.wait_for_function(f"mode === 'play' && game.s > {s} + 20 && G3D.rd.domElement.width / G3D.rd.domElement.height > 0")
+    ratio = page.evaluate("[G3D.rd.domElement.width / G3D.rd.domElement.height, innerWidth / innerHeight]")
+    assert abs(ratio[0] - ratio[1]) < 0.02
+    page.evaluate("game.left = 0.01")
+    page.wait_for_function("mode === 'over'")
+    assert page.evaluate(fits, ["uudestaan", "tulos", "tiedot"])
+    assert page.errors == []
+
+
+def test_y12_a_hidden_page_waits_for_a_tap(page):
+    start(page)
+    page.wait_for_function("game.s > 30")
+    page.evaluate("Object.defineProperty(document, 'hidden', { value: true, configurable: true }); document.dispatchEvent(new Event('visibilitychange'));")
+    s, left = page.evaluate("[game.s, game.left]")
+    page.wait_for_timeout(300)
+    assert page.evaluate("[game.s, game.left, mode]") == [s, left, "pause"]
+    page.click("#tauko")
+    page.wait_for_function(f"mode === 'play' && game.s > {s}")
+
+
+def test_y13_a_phone_without_3d_says_so(site, context):
+    page = open_game(site, context, before="HTMLCanvasElement.prototype.getContext = (get => function (t, ...a) { return /webgl/.test(t) ? null : get.call(this, t, ...a); })(HTMLCanvasElement.prototype.getContext);")
+    page.wait_for_function("!document.getElementById('ei').hidden")
+    assert "3D" in page.inner_text("#ei") and page.evaluate("document.getElementById('menu').hidden")
+    assert page.errors == []
+
+
+def test_every_landscape_draws_the_whole_way_round(page):
+    start(page)
+    assert page.evaluate("""() => { window.HOLD = true; const seen = new Set();
+      for (let z = 0; z < 5; z++) { const g = game = newGame(3); g.s = z * ZONE + 400; g.made = Math.floor(g.s / CHUNK); g.objs = []; build(g); G3D.reset(g);
+        for (let i = 0; i < 30; i++) { advance(g, 1 / 60); events(); G3D.draw(g, 1 / 60, i / 60); } seen.add(zoneAt(g.s)); }
+      return seen.size; }""") == 4
