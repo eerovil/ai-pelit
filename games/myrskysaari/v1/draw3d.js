@@ -165,7 +165,7 @@ window.THREE_LIB.then(T => {
     storm.visible = st.r > 0.05; storm.position.x = st.x; storm.position.z = st.z; storm.scale.set(Math.max(0.05, st.r), 1, Math.max(0.05, st.r));
     wallTex.offset.x = clock * 0.05;
     ring.visible = !!k && st.next.r > 0; ring.position.x = st.next.x; ring.position.z = st.next.z; ring.scale.setScalar(Math.max(0.01, st.next.r));
-    for (let i = 0; i < N_BALL; i++) { const b = w.balls[i]; if (b) put(balls, i, b.x, b.y, b.z, 0.1, b.col); else put(balls, i, 0, 0, 0, 0); }
+    for (let i = 0; i < N_BALL; i++) { const b = w.balls[i]; if (b) put(balls, i, b.x, b.y, b.z, 0.14, b.col); else put(balls, i, 0, 0, 0, 0); }
     for (const f of w.fx) if (!f.who) put(splats, splatN++ % N_SPLAT, f.x, f.y, f.z, 0.13 + Math.random() * 0.08, f.col);
     w.fx.length = 0;
     rd.render(scene, cam);
