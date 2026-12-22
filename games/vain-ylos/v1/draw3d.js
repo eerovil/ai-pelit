@@ -188,7 +188,7 @@ window.THREE_LIB.then(T => {
     man.visible = !menu && back > 1.1; blob.visible = !menu; ring.visible = !menu && !g.ground;
     const next = menu ? null : WORLD.route[g.step + 1];
     arrow.visible = !!next;
-    if (next) { const w = next.rest ? [[0, 0, -next.r + 1.5]] : walkOf(next.kind), [ax, az] = spin(next.a, w[0][0], w[0][2]), [bx, bz] = next.rest ? [ax, az] : spin(next.a, w[1][0], w[1][2]); arrow.position.set(next.x + (ax + bx) / 2, next.y + w[0][1] + 1.3 + Math.sin(clock * 4) * 0.15, next.z + (az + bz) / 2); arrow.rotation.y = clock * 2; arrow.scale.setScalar(Math.min(1, arrow.position.distanceTo(cam.position) / 8)); }
+    if (next) { const [ax, ay, az] = aimOf(next); arrow.position.set(ax, ay + 1.3 + Math.sin(clock * 4) * 0.15, az); arrow.rotation.y = clock * 2; arrow.scale.setScalar(Math.min(1, arrow.position.distanceTo(cam.position) / 8)); }
     if (!menu) {
       pose(g, v, dt, clock);
       const h = floorUnder(v), gap = Math.max(0, v.y - h);

@@ -129,23 +129,71 @@ def test_c3_a_late_press_after_the_edge_and_an_early_one_before_landing_still_ju
     assert got == [True, False, True]
 
 
-def test_c11_with_the_right_thumb_up_the_view_turns_after_the_runner(page):
+# Plays the whole climb on screen's own controls, step by step: the left thumb and Hyppy only.
+WHOLE = r"""
+  window.HOLD = true;
+  
+  let cur = -9, k = 1, go = false, sticks = [], jumps = [], f = 0, waits = 0;
+  for (; f < 60 * 300 && mode === 'play'; f++) {
+    const g = game, c = g.step >= 0 ? WORLD.route[g.step] : null, n = WORLD.route[g.step + 1]; if (!n) { tick(); continue; }
+    if (cur !== g.step) { cur = g.step; k = 1; go = !c || !!c.rest; }
+    if (n.m) placeThing(n, g.t);
+    const nw = pts(n), L = Math.hypot(nw[1][0] - nw[0][0], nw[1][2] - nw[0][2]), q = Math.min(0.5, L / 2) / L, T = [0, 1, 2].map(i => i === 1 ? nw[0][1] : nw[0][i] + (nw[1][i] - nw[0][i]) * q), on = c ? g.on === c.id && g.ground : g.ground;
+    let to = T, jump = false;
+    if (!go) {
+      const w = pts(c);
+      while (k < w.length - 1 && Math.hypot(g.x - w[k][0], g.z - w[k][2]) < 0.45 && Math.abs(g.y - w[k][1]) < 0.4) k++;
+      to = w[k]; const d = Math.hypot(g.x - to[0], g.z - to[2]);
+      if (k === w.length - 1 && d < 0.4 && Math.abs(g.y - to[1]) < 0.5) { to = null; if (c.bounce || (T[1] - g.y < 2 && Math.hypot(T[0] - g.x, T[2] - g.z) < 4.2)) go = true; } else if (to[1] > g.y + STEP_UP && d < 1.6) jump = !on || !g.held;
+    } else jump = on ? !g.held && Math.hypot(T[0] - g.x, T[2] - g.z) < (c && !c.rest ? 9 : c ? 2 : 3.2) : true;
+    // Like a person: a jump only once the view shows where to, standing still until then.
+    if (go && on && !(c && c.bounce)) { const e = Math.abs(wrap(Math.atan2(g.x - T[0], g.z - T[2]) - g.yaw)); if (e > 0.3 && Math.hypot(T[0] - g.x, T[2] - g.z) > 1.2) { to = null; jump = false; waits++; } else if (jump && g.vx * (T[0] - g.x) + g.vz * (T[2] - g.z) < 0) jump = false; }
+    let ix = 0, iz = 0; if (to) { ix = to[0] - g.x; iz = to[2] - g.z; const l = Math.hypot(ix, iz) || 1, m = Math.min(1, l / 0.6) / l; ix *= m; iz *= m; }
+    const cy = Math.cos(g.yaw), sn = Math.sin(g.yaw), sx = cy * ix - sn * iz, sy = sn * ix + cy * iz;
+    if (Math.hypot(sx, sy) > 0.5) sticks.push(Math.abs(Math.atan2(sx, -sy)));
+    if (jump && jumpPtr === null && go && on) { const a = aimOf(n), p = Math.abs(wrap(Math.atan2(g.x - a[0], g.z - a[2]) - g.yaw)); jumps.push([p, g.step, c ? c.kind : 'yard', Math.hypot(a[0] - g.x, a[2] - g.z)]); }
+    stick = { id: 1, x0: 80, y0: 500, x: 80 + sx * 50, y: 500 + sy * 50 }; jumpPtr = jump ? 3 : null;
+    tick();
+  }
+  const s = sticks.sort((a, b) => a - b), deg = q => +(s[Math.floor(s.length * q)] * 57.3).toFixed(0);
+  return { mode, step: game.step, t: +game.t.toFixed(0), falls: game.falls, stick: [deg(0.5), deg(0.75), deg(0.9), deg(0.99)], jumps: jumps.length, waits: waits / 60, off: jumps.filter(j => j[0] > 0.3).map(j => [j[1], j[2], +(j[0] * 57.3).toFixed(0), +j[3].toFixed(1)].join(' ')) };
+"""
+
+
+def test_c11_the_whole_climb_needs_no_turning_of_the_view(page):
     page.click("#alusta")
-    yaw = page.evaluate("game.yaw")
+    got = rules(page, WHOLE)
+    assert got["mode"] == "end" and got["falls"] <= 3, got
+    # The thumb mostly points up, and the next thing is ahead at nearly every jump (radians: 0.3).
+    assert got["stick"][0] < 15 and got["stick"][1] < 25, got
+    assert got["jumps"] > 100 and len(got["off"]) < got["jumps"] * 0.1, got
+    assert got["waits"] < 15, got
+
+
+def test_c11_only_a_looking_thumb_stops_the_view_a_thumb_on_hyppy_does_not(page):
+    page.click("#alusta")
+    page.evaluate("game.yaw = wrap(game.yaw + 1.5)")
+    b = page.evaluate("jumpBtn()")
     page.evaluate(FINGER, ["pointerdown", 1, 80, 500])
-    page.evaluate(FINGER, ["pointermove", 1, 140, 500])   # to the right
-    page.wait_for_function("y => wrap(game.yaw - y) < -0.8", arg=yaw)
-    # The right thumb down: the view is the thumb's alone.
     page.evaluate(FINGER, ["pointerdown", 2, 260, 300])
+    page.evaluate(FINGER, ["pointermove", 2, 262, 300])
     held = page.evaluate("[game.yaw, game.t]")
-    page.wait_for_function("t => game.t > t + 0.4", arg=held[1])
+    page.wait_for_function("t => game.t > t + 0.5", arg=held[1])
     assert page.evaluate("game.yaw") == held[0]
-    page.evaluate(FINGER, ["pointerup", 2, 260, 300])
-    page.wait_for_function("y => wrap(game.yaw - y) < -0.3", arg=held[0])
-    # In the air it keeps still, so a jump goes where it was aimed; and with no running it rests.
-    got = page.evaluate("""() => { window.HOLD = true; Object.assign(game, { y: 9, from: 9, ground: false, on: -1, air: 1, vy: 0 });
-      const y = game.yaw; for (let i = 0; i < 20; i++) tick(); return [game.ground, game.yaw === y]; }""")
-    assert got == [False, True]
+    page.evaluate(FINGER, ["pointerup", 2, 262, 300])
+    page.evaluate(FINGER, ["pointerdown", 3, b["x"], b["y"]])   # Hyppy stays down
+    page.wait_for_function("""() => { const [x, , z] = aimOf(WORLD.route[0]); return Math.abs(wrap(Math.atan2(game.x - x, game.z - z) - game.yaw)) < 0.1; }""")
+    # A thumb that slides from Hyppy looks.
+    page.evaluate(FINGER, ["pointermove", 3, b["x"] - 60, b["y"]])
+    assert page.evaluate("looking()")
+
+
+def test_c11_running_somewhere_else_for_a_while_turns_the_view_after_the_runner(page):
+    page.click("#alusta")
+    off = page.evaluate("""() => { window.HOLD = true; const a = game.yaw + Math.PI * 0.8, dx = -Math.sin(a), dz = -Math.cos(a), out = [];
+      for (let i = 0; i < 150; i++) { const cy = Math.cos(game.yaw), sn = Math.sin(game.yaw); stick = { id: 1, x0: 0, y0: 0, x: (cy * dx - sn * dz) * 50, y: (sn * dx + cy * dz) * 50 }; tick(); out.push(Math.abs(wrap(a - game.yaw))); }
+      return [out[25], out[149]]; }""")
+    assert off[0] > 2 and off[1] < 0.2
 
 
 def test_c12_a_pull_up_takes_its_time_and_a_held_thumb_does_not_run_off_the_far_edge(page):
@@ -279,6 +327,12 @@ def test_c10_moving_things_carry_and_bouncy_ones_throw(page):
       return [out, up];""")
     assert len(got[0]) >= 10 and all(got[0])
     assert len(got[1]) >= 5 and all(3.3 < h < 4.5 for h in got[1]), got[1]
+
+
+def test_c10_a_jump_off_a_bouncy_thing_one_climbed_onto_throws_too(page):
+    got = rules(page, """return ['trampoliini', 'sieni'].map(kind => { const o = WORLD.things.find(o => o.kind === kind && o.step >= 0), s = o.sol[0], g = at(o, o.x, o.y + s.top + 0.01, o.z);
+      run(g, 5); const stood = g.on === o.id && g.ground; run(g, 1, 0, 0, true); run(g, 1); return [stood, g.vy > JUMP_V + 2]; });""")
+    assert got == [[True, True], [True, True]]
 
 
 def test_p1_everything_fits_and_turning_the_phone_keeps_the_climb(page):

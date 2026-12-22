@@ -57,8 +57,9 @@ function windOf(g) {
 
 // ---- The fingers: the left half runs, the right half looks; Hyppy is on the right. While one
 // finger runs, a second one looks wherever it lands, on Hyppy too ----
-const STICK = 50, LOOK = 0.0062, FOLLOW = 1.5;   // FOLLOW: how fast the view turns after the runner, rad/s
+const STICK = 50, LOOK = 0.0062;
 let stick = null, look = null, jumpPtr = null;
+const looking = () => !!look && !look.still;
 function letGo() { stick = null; look = null; jumpPtr = null; }
 function jumpBtn() { const r = LAND ? 40 : 44; return { x: W - SAFE_R - r - 20, y: H - SAFE_B - r - (LAND ? 20 : 44), r }; }
 c.addEventListener('pointerdown', e => {
@@ -68,7 +69,8 @@ c.addEventListener('pointerdown', e => {
   const b = jumpBtn();
   if (jumpPtr === null && Math.hypot(e.clientX - b.x, e.clientY - b.y) < b.r + 12) jumpPtr = e.pointerId;
   else if (!stick && e.clientX < W / 2) { stick = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY }; return; }
-  if (!look) look = { id: e.pointerId, x: e.clientX, y: e.clientY };
+  // A thumb on Hyppy looks only once it has slid: a plain jump must not stop the view.
+  if (!look) look = { id: e.pointerId, x: e.clientX, y: e.clientY, still: jumpPtr === e.pointerId };
 });
 c.addEventListener('pointermove', e => {
   if (stick && e.pointerId === stick.id) {
@@ -77,6 +79,8 @@ c.addEventListener('pointermove', e => {
     if (d > M) { stick.x0 = stick.x - dx / d * M; stick.y0 = stick.y - dy / d * M; }
   } else if (look && e.pointerId === look.id) {
     const dx = e.clientX - look.x, dy = e.clientY - look.y;
+    if (look.still && Math.hypot(dx, dy) < 14) return;
+    look.still = false;
     look.x = e.clientX; look.y = e.clientY;
     if (mode !== 'play') return;
     game.yaw = wrap(game.yaw - dx * LOOK); game.pitch = clamp(game.pitch - dy * LOOK * 0.8, -1.2, 0.8);
@@ -97,7 +101,7 @@ function stickInput() {
 
 // ---- The climb ----
 const QUIPS = ['Hups!', 'No niin.', 'Painovoima toimii.', 'Maisemat vaihtui.', 'Ei se mitään!', 'Uusiksi vaan.', 'Alas on helppo tulla.', 'Pehmeä lasku.', 'Sattuuhan näitä.', 'Tuttu paikka!'];
-let acc = 0, last = null, note = null, asked = false, falling = false, playT = 0, follow = 0;
+let acc = 0, last = null, note = null, asked = false, falling = false, playT = 0, away = 0, rested = 9;
 const metres = v => Math.round(v) + ' m';
 const clockOf = t => { t = Math.floor(t); const h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, s = String(t % 60).padStart(2, '0'); return h ? h + ':' + String(m).padStart(2, '0') + ':' + s : m + ':' + s; };
 // The stretch a height belongs to.
@@ -107,13 +111,32 @@ function play(fresh) {
   mode = 'play'; last = null; acc = 0; note = null; playT = 0; falling = false;
   letGo(); hideAll(); keep();
 }
+// With the right thumb up the view turns by itself, so the whole climb needs only the left thumb and
+// Hyppy: to the next thing, and after the runner when one runs somewhere else for a while.
+function turnView(g) {
+  if (looking()) { rested = 0; return; }
+  rested += STEP;
+  const next = WORLD.route[g.step + 1], sp = Math.hypot(g.vx, g.vz), wait = stick ? 0.2 : 1.5;
+  if (rested < wait || (!g.ground && g.from - g.y > 3)) return;
+  let to = null, pitch = -0.15;
+  if (next) {
+    if (next.m) placeThing(next, g.t);
+    const [x, y, z] = aimOf(next), d = Math.hypot(x - g.x, z - g.z);
+    if (d > 1.2) { to = Math.atan2(g.x - x, g.z - z); pitch = clamp(Math.atan2(y - g.y - 1, d) * 0.6 - 0.25, -0.5, 0.45); }
+  }
+  if (sp > 2) {
+    const run = Math.atan2(-g.vx, -g.vz), off = to === null ? 9 : Math.abs(wrap(run - to));
+    if (!next) away = 1; else if (g.ground) away = clamp(away + (off > 1 && to !== null ? STEP : -STEP * 3), 0, 1.2);
+    if (away > 0.6) { to = run; pitch = -0.15; }
+  }
+  const k = Math.min(1, (rested - wait) * 3);
+  if (to !== null) g.yaw = wrap(g.yaw + clamp(wrap(to - g.yaw) * 4, -3, 3) * k * STEP);
+  g.pitch += (pitch - g.pitch) * Math.min(1, 2 * STEP) * k;
+}
 function tick() {
   const g = game, [sx, sy] = stickInput(), cy = Math.cos(g.yaw), sn = Math.sin(g.yaw), was = stretchAt(g.best);
   step(g, cy * sx + sn * sy, -sn * sx + cy * sy, jumpPtr !== null, STEP);
-  // With the right thumb up the view turns after the runner: the more sideways the run, the faster.
-  // Not in the air, so a jump goes where it was aimed, nor when running straight at the camera.
-  follow = look || !stick ? 0 : Math.min(1, follow + STEP * 3);
-  if (g.ground) g.yaw = wrap(g.yaw - follow * FOLLOW * STEP * (g.vx * cy - g.vz * sn) / RUN);
+  turnView(g);
   for (const f of g.fx) {
     if (f === 'jump') sfx('hyppy', 0.22);
     if (f === 'climb') sfx('askel', 0.35, 0.8);
@@ -216,7 +239,7 @@ function frame(now) {
   const g = game, menu = mode === 'menu' || !g;
   let v = null;
   // The picture is drawn between the two latest steps, so it is smooth on any screen.
-  if (!menu) { const k = last ? clamp(acc / STEP, 0, 1) : 1, o = last || g; v = { x: lerp(o.x, g.x, k), y: lerp(o.y, g.y, k), z: lerp(o.z, g.z, k), t: lerp(o.t, g.t, k), yaw: look ? g.yaw : o.yaw + wrap(g.yaw - o.yaw) * k, pitch: g.pitch }; if (g.climbT > CLIMB_T - STEP * 1.5) { v.x = g.x; v.y = g.y; v.z = g.z; } }
+  if (!menu) { const k = last ? clamp(acc / STEP, 0, 1) : 1, o = last || g; v = { x: lerp(o.x, g.x, k), y: lerp(o.y, g.y, k), z: lerp(o.z, g.z, k), t: lerp(o.t, g.t, k), yaw: looking() ? g.yaw : o.yaw + wrap(g.yaw - o.yaw) * k, pitch: g.pitch }; if (g.climbT > CLIMB_T - STEP * 1.5) { v.x = g.x; v.y = g.y; v.z = g.z; } }
   G3D.draw(g, v, t, menu, outfit);
   if (mode === 'play') drawHUD(g);
 }

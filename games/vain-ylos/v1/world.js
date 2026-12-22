@@ -105,6 +105,12 @@ function placeThing(o, t) {
   o.x = o.bx + (o.cos * s + o.sin * l) * k; o.y = o.by + u * k; o.z = o.bz + (-o.sin * s + o.cos * l) * k;
 }
 
+// Where on a thing one lands: the arrow stands over it and the view turns to it.
+function aimOf(o) {
+  const w = o.rest ? [[0, 0, -o.r + 1.5]] : walkOf(o.kind), a = w[0], b = w[1] || a, [x, z] = spin(o.a, (a[0] + b[0]) / 2, (a[2] + b[2]) / 2);
+  return [o.x + x, o.y + a[1], o.z + z];
+}
+
 // ---- The climb ----
 // One starts on the grass, looking at the first thing.
 function newGame() {
@@ -174,7 +180,7 @@ function step(g, ix, iz, jump, dt) {
   // A press a little before landing, or a little after the edge, still jumps. Letting go early cuts it.
   g.want = jump && !g.held ? BUFFER : Math.max(0, g.want - dt);
   if (!g.ground) g.air += dt;
-  if (g.want > 0 && g.air <= COYOTE && !g.climbT) { g.vy = JUMP_V; g.calm = 0; g.ground = false; g.on = -1; g.air = 1; g.want = 0; g.cut = true; g.fx.push('jump'); }
+  if (g.want > 0 && g.air <= COYOTE && !g.climbT) { const b = g.on >= 0 && WORLD.things[g.on].bounce; g.vy = b ? BOUNCE_V : JUMP_V; g.calm = 0; g.ground = false; g.on = -1; g.air = 1; g.want = 0; g.cut = !b; g.fx.push(b ? 'bounce' : 'jump'); }   // a bouncy thing throws a jumper too
   if (g.cut && !jump && g.vy > 0) { g.vy *= 0.55; g.cut = false; }
   if (g.vy <= 0) g.cut = false;
   g.held = jump;
