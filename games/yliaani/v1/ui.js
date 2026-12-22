@@ -80,11 +80,22 @@ function frame(now) {
 // One thumb: the jet moves as much as the finger does, wherever on the screen it is.
 const surface = document.documentElement;
 const reachPx = () => 44 / Math.min(300, Math.min(innerWidth, innerHeight) * 0.78);
-$('g').addEventListener('pointerdown', e => { if (mode === 'play' && (e.isPrimary || !drag)) drag = { id: e.pointerId, x: e.clientX, y: e.clientY }; });
+// A thumb swinging sideways also goes up and down, and that must not lift the jet. Only movement more
+// up or down than sideways counts, and a climb starts after SLACK pixels of it.
+const SLACK = 28;
+function rise(dx, dy) {
+  if (Math.abs(dy) <= Math.abs(dx)) { drag.up = Math.max(0, drag.up - Math.abs(dx) / 2); return 0; }
+  drag.up = Math.max(0, drag.up + dy);
+  if (dy < 0) return dy;
+  const over = Math.max(0, drag.up - SLACK); drag.up -= over;
+  return over;
+}
+$('g').addEventListener('pointerdown', e => { if (mode === 'play' && (e.isPrimary || !drag)) drag = { id: e.pointerId, x: e.clientX, y: e.clientY, up: 0 }; });
 surface.addEventListener('pointermove', e => {
   if (!drag || e.pointerId !== drag.id || mode !== 'play') return;
   if (drag.x === null) { drag.x = e.clientX; drag.y = e.clientY; }
-  steer(game, (e.clientX - drag.x) * reachPx(), (drag.y - e.clientY) * reachPx() * 0.7); drag.x = e.clientX; drag.y = e.clientY;
+  const dx = e.clientX - drag.x, dy = drag.y - e.clientY; drag.x = e.clientX; drag.y = e.clientY;
+  steer(game, dx * reachPx(), rise(dx, dy) * reachPx() * 0.7);
 });
 for (const t of ['pointerup', 'pointercancel']) surface.addEventListener(t, e => { if (drag && e.pointerId === drag.id) drag = null; });
 $('aloita').addEventListener('click', () => { if (G3D.ready) start(); });

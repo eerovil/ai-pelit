@@ -36,6 +36,14 @@ def rules(page, body):
     return page.evaluate("() => {" + EMPTY + body + "}")
 
 
+def start_still(page):
+    """Starts with back.js's full screen off: it comes some time after the tap, and its resize between
+    two moves of a test's finger makes the game measure the finger again (it failed that way)."""
+    page.evaluate("Element.prototype.requestFullscreen = () => Promise.resolve()")
+    start(page)
+    page.evaluate("window.HOLD = true")   # the bends push the jet too; here only the thumb moves it
+
+
 def start(page):
     page.click("#aloita")
     assert page.evaluate("mode") == "play"
@@ -48,19 +56,19 @@ def page(site, context):
     assert p.errors == []
 
 
-def test_y1_the_clock_waits_for_the_start_and_an_idle_round_never_gets_loud(page):
+def test_y1_the_clock_waits_for_the_start_and_an_idle_round_earns_next_to_nothing(page):
     page.wait_for_timeout(300)
     assert page.evaluate("[mode, game.left > 29.9]") == ["menu", True]
     start(page)
     page.wait_for_function("game.s > 60 && game.left < 29.8")
     got = rules(page, """return [1, 2, 3, 4, 5, 6].map(n => { const g = newGame(n); while (g.phase === 'fly' && g.t < 60) step(g, 1 / 60);
       return [g.phase, g.booms, g.t, g.score]; });""")
-    assert all(p == "over" and booms == 0 and t < 40 and score < 1000 for p, booms, t, score in got), got
+    # A bend may push an idle jet past something by luck, into one boom at most.
+    assert all(p == "over" and booms <= 1 and t < 40 and score < 1000 for p, booms, t, score in got), got
 
 
 def test_y2_one_finger_steers_and_a_second_one_changes_nothing(page):
-    start(page)
-    page.wait_for_timeout(300)   # back.js goes full screen on the tap; a resize measures the thumb again
+    start_still(page)
     page.evaluate(FINGER, ["pointerdown", 1, 180, 500])
     page.evaluate(FINGER, ["pointermove", 1, 230, 440])
     tx, ty = page.evaluate("[game.tx, game.ty]")
@@ -68,7 +76,8 @@ def test_y2_one_finger_steers_and_a_second_one_changes_nothing(page):
     page.evaluate(FINGER, ["pointerdown", 2, 100, 500])
     page.evaluate(FINGER, ["pointermove", 2, 10, 700])
     assert page.evaluate("[game.tx, game.ty]") == [tx, ty]
-    page.wait_for_function("game.x > 4")
+    page.evaluate("for (let i = 0; i < 20; i++) step(game, 1 / 60)")
+    assert page.evaluate("game.x") > 4
     page.evaluate(FINGER, ["pointermove", 1, -900, 3000])
     assert page.evaluate("[game.tx, game.ty]") == page.evaluate("[-HALF, YMIN]")
     # Turning back answers at once: nothing is saved up past the edge.
@@ -77,7 +86,7 @@ def test_y2_one_finger_steers_and_a_second_one_changes_nothing(page):
 
 
 def test_y2_full_screen_after_the_first_tap_does_not_drop_the_thumb(page):
-    start(page)
+    start_still(page)
     page.evaluate(FINGER, ["pointerdown", 1, 180, 500])
     page.evaluate("dispatchEvent(new Event('resize'))")
     page.evaluate(FINGER, ["pointermove", 1, 190, 500])
@@ -156,6 +165,28 @@ def test_flying_low_without_steering_does_not_beat_even_a_shaky_player(page):
     low, shaky = rules(page, """return [0, 1].map(steers => Array.from({ length: 41 }, (_, n) => n + 1).map(n => { const g = newGame(n); g.ty = 4; let i = 0;
       while (g.phase === 'fly' && g.t < 400) { if (steers && i++ % 6 === 0) autopilot(g, 0.1, 3, 90); step(g, 1 / 60); g.fx.length = 0; } return g.score; }).sort((a, b) => a - b)[20]);""")
     assert low * 3 < shaky, (low, shaky)
+
+
+@pytest.mark.parametrize("side", [1, -1])
+def test_a_bend_pushes_the_jet_out_and_the_thumb_can_hold_it(page, side):
+    # Eero, on the second draft: the bends push the jet out.
+    drift, fast, held = rules(page, f"""let s = 500; while (bend(s) * {side} < 0.004) s++;
+      const fly = (v, hold) => {{ const g = empty({{ s, y: 4, ty: 4, v }}); for (let i = 0; i < 45; i++) {{ step(g, 1 / 60); if (hold) steer(g, -g.tx, 0); }} return g.x * {-side}; }};
+      return [fly(100), fly(180), fly(100, true)];""")
+    assert drift > 1.5 and fast > drift and abs(held) < 0.5, (drift, fast, held)
+
+
+def test_a_thumb_swinging_sideways_does_not_lift_the_jet(page):
+    # Eero, on the second draft: it was too easy to raise the jet by accident.
+    start_still(page)
+    page.evaluate("game.ty = 4")
+    # The thumb turns round its joint, 230 px away at the lower right: up to 45 px up and down.
+    got = page.evaluate("""() => { const at = a => [340 - 230 * Math.sin(a), 700 - 230 * Math.cos(a)], el = document.getElementById('g');
+      const send = (t, x, y) => el.dispatchEvent(new PointerEvent(t, { pointerId: 1, clientX: x, clientY: y, bubbles: true, isPrimary: true }));
+      let a = 0.7, top = 0; send('pointerdown', ...at(a));
+      for (let i = 0; i <= 240; i++) { a = 0.35 + 0.35 * Math.cos(i / 240 * Math.PI * 8); send('pointermove', ...at(a)); top = Math.max(top, game.ty); }
+      const low = game.ty, [x, y] = at(a); for (let i = 1; i <= 30; i++) send('pointermove', x, y - i * 4); return [top, low, game.ty]; }""")
+    assert got[0] <= 4 and got[2] > got[1] + 8, got   # a real pull up still climbs
 
 
 def test_a_careful_pilot_outlasts_a_shaky_one_and_every_round_ends(page):

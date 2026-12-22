@@ -8,6 +8,7 @@ const T0 = 30, TMAX = 40;                        // the clock at the start, and 
 const CHUNK = 70, AHEAD = 480, BEHIND = 40;      // the course is made a chunk at a time
 const ZONE = 3500, ZONES = ['Pellot', 'Kaupunki', 'Talvikylä', 'Kanjoni'];
 const LEAD = 28;                                 // the shock breaks things this far ahead, where the player sees it
+const PUSH = 13;                                 // how hard a bend pushes outward: about 7 m/s in a sharp one
 const JET = 1.2, NEAR = 4.5;                     // the jet's own radius; how close a squeeze must be
 // What breaks: height, half width, points.
 const SOFT = {
@@ -99,6 +100,8 @@ function step(g, dt) {
   const s0 = g.s, x0 = g.x, y0 = g.y, ds = g.v * dt;
   g.t += dt; g.safe = Math.max(0, g.safe - dt);
   if (g.comboT > 0 && (g.comboT -= dt) <= 0) g.combo = 0;
+  // A bend pushes the jet toward its outer side, harder the faster it goes: the thumb holds it in.
+  g.tx = clamp(g.tx - bend(g.s) * PUSH * g.v * dt, -HALF, HALF);
   // The jet chases the finger's spot.
   g.vx = clamp((g.tx - g.x) * 9, -62, 62); g.vy = clamp((g.ty - g.y) * 8, -40, 40);
   g.x += g.vx * dt; g.y += g.vy * dt; g.s += ds;
