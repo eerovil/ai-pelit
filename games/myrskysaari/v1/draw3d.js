@@ -6,7 +6,7 @@ window.THREE_LIB.then(T => {
   const el = document.getElementById('g');
   let rd;
   try { rd = new T.WebGLRenderer({ canvas: el, antialias: true, reversedDepthBuffer: true }); } catch (e) { G3D.failed = true; return; }
-  let pr = Math.min(devicePixelRatio || 1, 1.5);
+  let pr = Math.min(devicePixelRatio || 1, 2);
   rd.setPixelRatio(pr); rd.shadowMap.enabled = true; rd.shadowMap.type = T.PCFShadowMap;
   const scene = new T.Scene(), cam = new T.PerspectiveCamera(70, 1, 0.3, 160);
   scene.background = new T.Color('#a9defa'); scene.fog = new T.Fog('#a9defa', 45, 130);
@@ -18,72 +18,80 @@ window.THREE_LIB.then(T => {
   const gfx = window.AiPelitGrafiikka ? AiPelitGrafiikka.setup(T, rd, scene, { zenith: '#4c9be0', clouds: 1 }) : null;
   const layer = (m, n) => gfx ? gfx.layer(m, n) : m;
 
-  // ---- The island ----
+  // ---- The island (island.js) ----
   const mat = (color, o) => new T.MeshLambertMaterial(Object.assign({ color }, o));
   const add = (geo, m, x, y, z, par) => { const o = new T.Mesh(geo, m); o.position.set(x, y, z); (par || scene).add(o); return o; };
-  const sea = add(new T.CircleGeometry(150, 40), mat('#2f9bd6'), 0, -0.9, 0); sea.rotation.x = -Math.PI / 2;
-  const grass = add(new T.CircleGeometry(29.5, 48), mat('#7ccb5e'), 0, 0, 0); grass.rotation.x = -Math.PI / 2; grass.receiveShadow = true;
-  const sand = add(new T.RingGeometry(29.5, 33, 48), mat('#f3dc9a'), 0, 0, 0); sand.rotation.x = -Math.PI / 2; sand.receiveShadow = true;
-  add(new T.CylinderGeometry(33, 38, 1.4, 48, 1, true), mat('#e6c983'), 0, -0.7, 0);
-  function tex(paint) {
-    const v = document.createElement('canvas'); v.width = v.height = 64; paint(v.getContext('2d'));
-    const t = new T.CanvasTexture(v); t.colorSpace = T.SRGBColorSpace; return t;
-  }
-  const ribs = tex(g => { g.fillStyle = '#fff'; g.fillRect(0, 0, 64, 64); g.fillStyle = '#c4c4d0'; for (let i = 0; i < 64; i += 8) g.fillRect(i, 3, 3, 58); });
-  const planks = tex(g => { g.fillStyle = '#fff'; g.fillRect(0, 0, 64, 64); g.strokeStyle = '#a89070'; g.lineWidth = 6; g.strokeRect(3, 3, 58, 58); g.beginPath(); g.moveTo(5, 5); g.lineTo(59, 59); g.stroke(); });
-  const bricks = tex(g => { g.fillStyle = '#fff'; g.fillRect(0, 0, 64, 64); g.fillStyle = '#d8c8c0'; for (let y = 0; y < 64; y += 16) { g.fillRect(0, y, 64, 2); for (let x = y % 32 ? 0 : 16; x < 64; x += 32) g.fillRect(x, y, 2, 16); } });
-  const box = new T.BoxGeometry(1, 1, 1), M = new T.Matrix4(), Q = new T.Quaternion(), V = new T.Vector3(), Sc = new T.Vector3(), C = new T.Color();
-  function many(list, geo, m, at, colors) {
-    const im = new T.InstancedMesh(geo, m, list.length);
-    list.forEach((b, i) => { const [x, y, z, sx, sy, sz] = at(b, i); im.setMatrixAt(i, M.compose(V.set(x, y, z), Q, Sc.set(sx, sy, sz))); if (colors) im.setColorAt(i, C.set(colors[i % colors.length])); });
-    im.castShadow = im.receiveShadow = true; im.frustumCulled = false; scene.add(im);
-  }
-  const of = kind => MAP.filter(b => b.kind === kind), whole = b => [b.x, b.h / 2, b.z, b.w, b.h, b.d];
-  many(of('container'), box, mat('#ffffff', { map: ribs }), whole, ['#ff7a59', '#3fa7ff']);
-  many(of('crate'), box, mat('#ffffff', { map: planks }), whole, ['#ffc55c', '#f2a65a']);
-  many(of('wall'), box, mat('#ffffff', { map: bricks }), whole, ['#f6e3cf', '#f1d6bd']);
-  many(of('low'), box, mat('#ffffff', { map: bricks }), whole, ['#c9b8e8', '#ffd1dc']);
-  many(of('rock'), new T.DodecahedronGeometry(0.62), mat('#9aa3b5', { flatShading: true }), b => [b.x, b.h * 0.42, b.z, b.w, b.h, b.d]);
-  many(of('tree'), new T.CylinderGeometry(0.22, 0.32, 1, 8), mat('#a0693d'), b => [b.x, 1.5, b.z, 1, 3, 1]);
-  many(of('tree'), new T.IcosahedronGeometry(1, 1), mat('#ffffff', { flatShading: true }), (b, i) => [b.x, 4.1, b.z, 1.7 + i % 3 * 0.2, 1.5, 1.7 + i % 3 * 0.2], ['#3faa4e', '#58bd4a', '#2f9a58']);
+  const M = new T.Matrix4(), Q = new T.Quaternion(), Q0 = new T.Quaternion(), V = new T.Vector3(), Sc = new T.Vector3(), C = new T.Color(), Z1 = new T.Vector3(0, 0, 1);
+  const tideAt = buildIsland(T, scene, layer), paintOf = col => COLORS[col % COLORS.length];
 
   // ---- The storm: a purple wall, and a white ring where it stops next ----
-  const wallTex = tex(g => {
+  const wallTex = (g => {
     // Soft streaks, clear towards the top so the sky stays in view.
     for (let x = 0; x < 64; x++) { g.fillStyle = `rgba(${140 + Math.round(40 * Math.sin(x / 64 * TAU * 2))},80,235,${0.62 + 0.25 * Math.sin(x / 64 * TAU) + 0.1 * Math.sin(x / 64 * TAU * 3)})`; g.fillRect(x, 0, 1, 64); }
     const q = g.createLinearGradient(0, 0, 0, 64); q.addColorStop(0, 'rgba(0,0,0,0)'); q.addColorStop(1, '#000');
     g.globalCompositeOperation = 'destination-in'; g.fillStyle = q; g.fillRect(0, 0, 64, 64);
-  });
+    const t = new T.CanvasTexture(g.canvas); t.colorSpace = T.SRGBColorSpace; return t;
+  })(Object.assign(document.createElement('canvas'), { width: 64, height: 64 }).getContext('2d'));
   wallTex.wrapS = T.RepeatWrapping; wallTex.repeat.set(12, 1);
   const storm = add(new T.CylinderGeometry(1, 1, 18, 56, 1, true), new T.MeshBasicMaterial({ map: wallTex, transparent: true, opacity: 0.75, side: T.DoubleSide, depthWrite: false, fog: false }), 0, 8, 0);
   storm.renderOrder = 5;
   const ring = layer(add(new T.RingGeometry(0.98, 1, 64), new T.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.8, depthWrite: false }), 0, 0.02, 0), 1);
   ring.rotation.x = -Math.PI / 2;
 
-  // ---- Balls in the air and the paint they leave ----
-  const N_BALL = 64, N_SPLAT = 90, dot = new T.SphereGeometry(1, 8, 6);
-  const mk = n => { const im = new T.InstancedMesh(dot, new T.MeshBasicMaterial({ color: '#ffffff' }), n); im.frustumCulled = false; for (let i = 0; i < n; i++) { im.setMatrixAt(i, M.makeScale(0, 0, 0)); im.setColorAt(i, C.set('#fff')); } scene.add(im); return im; };
-  const balls = mk(N_BALL), splats = mk(N_SPLAT);
-  let splatN = 0;
-  function put(im, i, x, y, z, s, col) { im.setMatrixAt(i, M.compose(V.set(x, y, z), Q, Sc.setScalar(s))); if (col) im.setColorAt(i, C.set(col)); im.instanceMatrix.needsUpdate = true; im.instanceColor.needsUpdate = true; }
+  // ---- Balls in the air, the drops of a hit and the paint it leaves ----
+  const N_BALL = 64, N_SPLAT = 90, N_DROP = 60;
+  const mk = (n, geo, m) => { const im = new T.InstancedMesh(geo, m, n); im.frustumCulled = false; for (let i = 0; i < n; i++) { im.setMatrixAt(i, M.makeScale(0, 0, 0)); im.setColorAt(i, C.set('#fff')); } scene.add(im); return im; };
+  const dot = new T.SphereGeometry(1, 8, 6), wet = new T.MeshPhongMaterial({ shininess: 90, specular: '#777777' });
+  // A splat lies flat along z: a blot and the drops round it.
+  const blot = fuse(T, [[0, 0, 1], [0.95, 0.3, 0.42], [-0.8, 0.65, 0.5], [-0.6, -0.85, 0.36], [0.5, -0.95, 0.46], [0.35, 1.15, 0.28], [1.4, -0.4, 0.2], [-1.4, -0.1, 0.24]].map(([x, y, r]) => ({ geo: new T.CircleGeometry(r, 9), at: [x, y, 0] })));
+  const balls = mk(N_BALL, dot, wet), drops = mk(N_DROP, dot, wet), splats = mk(N_SPLAT, blot, wet), flying = [];
+  let splatN = 0, dropN = 0;
+  function put(im, i, x, y, z, sx, sy, sz, col, q) { im.setMatrixAt(i, M.compose(V.set(x, y, z), q || Q0, Sc.set(sx, sy, sz))); if (col) im.setColorAt(i, C.set(col)); im.instanceMatrix.needsUpdate = true; if (col) im.instanceColor.needsUpdate = true; }
+  // Which way the surface at a hit looks: the ground, or the nearest side of a solid.
+  function faceAt(f) {
+    let best = Math.abs(f.y), n = [0, 1, 0];
+    for (const b of MAP) for (const [a, s, d] of [[0, b.w / 2, f.x - b.x], [2, b.d / 2, f.z - b.z], [1, b.h, f.y]]) {
+      if (Math.abs(f.x - b.x) > b.w / 2 + 0.05 || Math.abs(f.z - b.z) > b.d / 2 + 0.05 || f.y > b.h + 0.05) break;
+      const e = Math.abs(Math.abs(d) - s); if (e < best) { best = e; n = [0, 0, 0]; n[a] = Math.sign(d) || 1; }
+    }
+    return n;
+  }
+  function splash(f) {
+    const col = paintOf(f.col), n = faceAt(f), r = 0.13 + Math.random() * 0.07;
+    if (!f.who) { Q.setFromUnitVectors(Z1, V.set(...n)); put(splats, splatN++ % N_SPLAT, f.x + n[0] * 0.02, f.y + n[1] * 0.02, f.z + n[2] * 0.02, r, r, r, col, Q); }
+    for (let i = 0; i < 6; i++) flying[dropN++ % N_DROP] = { x: f.x, y: f.y, z: f.z, vx: n[0] * 2 + Math.random() * 4 - 2, vy: 1.5 + Math.random() * 2.5, vz: n[2] * 2 + Math.random() * 4 - 2, t: 0.45, col };
+  }
 
   // ---- The players ----
+  const roundBox = softBox(T, 1, 1, 1, 0.24), toy = new T.MeshPhongMaterial({ vertexColors: true, shininess: 60, specular: '#444444' }), packs = {};
   function model(k) {
     const g = new T.Group(), o = window.AiPelitOutfits && k.o ? AiPelitOutfits.get(k.o) : null;
     let j = null;
     if (window.AiPelitAsut3d) { const f = AiPelitAsut3d.figure(T, o || AiPelitOutfits.get('haalari')); j = f.userData.joints; g.add(f); }
     else add(new T.CapsuleGeometry(0.35, 1.1, 4, 10), mat(COLORS[k.col]), 0, 0.9, 0, g);
-    const gun = new T.Group(); gun.position.set(-0.34, 1.3, 0.42); gun.scale.setScalar(1.25); g.add(gun);
-    const paint = mat(COLORS[k.col % COLORS.length]), white = mat('#ffffff');
-    add(box, paint, 0, 0, 0.12, gun).scale.set(0.12, 0.16, 0.5);
-    add(box, white, 0, -0.14, 0, gun).scale.set(0.08, 0.16, 0.1);
-    add(new T.SphereGeometry(0.12, 10, 8), paint, 0, 0.15, 0, gun);
-    const nose = add(new T.CylinderGeometry(0.07, 0.05, 0.12, 10), white, 0, 0.02, 0.42, gun); nose.rotation.x = Math.PI / 2;
-    const beam = add(new T.CylinderGeometry(0.9, 0.9, 30, 20, 1, true), new T.MeshBasicMaterial({ color: COLORS[k.col % COLORS.length], transparent: true, opacity: 0, side: T.DoubleSide, depthWrite: false }), k.dx, 15, k.dz);
+    // The shared figure is made of boxes: here each gets round edges, and the head is a toy's.
+    if (j) {
+      g.traverse(m => { if (m.isMesh && m.geometry.type === 'BoxGeometry') m.geometry = roundBox; });
+      j.head.scale.setScalar(0.25); j.head.position.y = 1.64; j.handL.scale.setScalar(0.105); j.handR.scale.setScalar(0.105);
+    }
+    const col = paintOf(k.col), body = j ? j.body : g;
+    if (!packs[col]) packs[col] = {
+      pack: new T.Mesh(fuse(T, [
+        { geo: new T.CapsuleGeometry(0.105, 0.26, 4, 12), at: [-0.12, 1.16, -0.26], color: col }, { geo: new T.CapsuleGeometry(0.105, 0.26, 4, 12), at: [0.12, 1.16, -0.26], color: col },
+        { geo: softBox(T, 0.42, 0.1, 0.16, 0.04), at: [0, 1.16, -0.23], color: '#3a3550' }, { geo: new T.CylinderGeometry(0.04, 0.04, 0.09, 8), at: [-0.12, 1.42, -0.26], color: '#ffffff' }, { geo: new T.CylinderGeometry(0.04, 0.04, 0.09, 8), at: [0.12, 1.42, -0.26], color: '#ffffff' }]), toy),
+      gun: new T.Mesh(fuse(T, [
+        { geo: softBox(T, 0.13, 0.17, 0.46, 0.05), at: [0, 0, 0.1], color: col }, { geo: softBox(T, 0.145, 0.06, 0.34, 0.03), at: [0, -0.045, 0.1], color: '#ffffff' },
+        { geo: softBox(T, 0.08, 0.2, 0.1, 0.03), at: [0, -0.15, -0.04], rot: [0.25, 0, 0], color: '#3a3550' }, { geo: softBox(T, 0.09, 0.12, 0.2, 0.04), at: [0, -0.02, -0.2], color: '#3a3550' },
+        { geo: new T.CylinderGeometry(0.05, 0.05, 0.24, 12), at: [0, 0.02, 0.42], rot: [Math.PI / 2, 0, 0], color: '#ffffff' }, { geo: new T.CylinderGeometry(0.075, 0.075, 0.08, 12), at: [0, 0.02, 0.53], rot: [Math.PI / 2, 0, 0], color: '#ff9d2e' },
+        { geo: new T.SphereGeometry(0.1, 12, 9), at: [0, 0.17, 0.02], color: col }, { geo: new T.CylinderGeometry(0.06, 0.06, 0.05, 12), at: [0, 0.27, 0.02], color: '#ffffff' }]), toy) };
+    if (!(j && j.cape)) body.add(packs[col].pack.clone());
+    const gun = new T.Group(); gun.position.set(-0.34, 1.3, 0.42); gun.scale.setScalar(1.25); body.add(gun); gun.add(packs[col].gun.clone());
+    const flash = add(dot, new T.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.8 }), 0, 0.02, 0.62, gun); flash.visible = false;
+    const beam = add(new T.CylinderGeometry(0.9, 0.9, 30, 20, 1, true), new T.MeshBasicMaterial({ color: paintOf(k.col), transparent: true, opacity: 0, side: T.DoubleSide, depthWrite: false }), k.dx, 15, k.dz);
     beam.visible = false;
     g.traverse(m => { if (m.isMesh) m.castShadow = true; });
     scene.add(g);
-    return { g, j, gun, beam, o: k.o, outAt: -1, ph: 0 };
+    return { g, j, gun, flash, beam, o: k.o, outAt: -1, ph: 0, shots: k.shots, kick: 0 };
   }
   function drop(u) { scene.remove(u.g, u.beam); u.beam.geometry.dispose(); u.beam.material.dispose(); }
   function pose(u, k, w, clock, dt, hide) {
@@ -99,7 +107,11 @@ window.THREE_LIB.then(T => {
       u.g.visible = t < 1.6;
     } else { u.outAt = -1; u.beam.visible = false; u.g.visible = !hide; }
     u.g.position.set(k.dx, y, k.dz); u.g.rotation.y = k.dyaw + Math.PI + spin;
-    u.gun.rotation.x = -k.dpitch;
+    // Each shot kicks the blaster back a little, with a puff of paint at its mouth.
+    if (k.shots !== u.shots) { u.shots = k.shots; u.kick = 1; }
+    u.kick = Math.max(0, u.kick - dt * 9);
+    u.gun.rotation.x = -k.dpitch - u.kick * 0.1; u.gun.position.z = 0.42 - u.kick * 0.07;
+    u.flash.visible = u.kick > 0.4; u.flash.scale.setScalar(0.06 + 0.07 * u.kick);
     if (!u.j) return;
     // Running back, the legs swing the other way.
     const f = fwd(k.dyaw, 0), along = k.vx * f[0] + k.vz * f[2] < -0.5 ? -1 : 1;
@@ -108,6 +120,7 @@ window.THREE_LIB.then(T => {
     J.legL.rotation.x = air ? -0.7 : s; J.legR.rotation.x = air ? 0.3 : -s;
     J.kneeL.rotation.x = air ? 0.9 : Math.max(0, Math.cos(u.ph)) * a * 0.9; J.kneeR.rotation.x = air ? 0.7 : Math.max(0, -Math.cos(u.ph)) * a * 0.9;
     J.armR.rotation.x = -0.75 - k.dpitch; J.elbR.rotation.x = -0.75; J.armL.rotation.x = -1.05 - k.dpitch; J.elbL.rotation.x = -0.45; J.armL.rotation.z = -0.45;
+    J.body.position.y = air ? 0 : Math.abs(Math.cos(u.ph)) * 0.06 * a; J.body.rotation.x = 0.1 * a * along; J.head.rotation.x = -k.dpitch * 0.6;
     if (k.out) J.armL.rotation.x = J.armR.rotation.x = -2.8;
   }
 
@@ -116,20 +129,22 @@ window.THREE_LIB.then(T => {
     built = w;
     for (const u of people.values()) drop(u);
     people = new Map();
-    for (let i = 0; i < N_SPLAT; i++) put(splats, i, 0, 0, 0, 0);
+    splatN = 0; flying.length = 0;
   }
-  // A slow phone: the graphics library steps itself down first; then fewer pixels, then no shadows.
+  // A slow phone: the graphics library steps itself down first; then fewer pixels, no shadows,
+  // and last the coarsest picture.
   let tT = 0, tN = 0, tuned = 0, warm = false;
   function tune(dt) {
-    if (tuned >= 2 || dt <= 0) return;
+    if (tuned || dt <= 0) return;
     if (gfx && gfx.tier() < 3) { tT = tN = 0; warm = false; return; }
     tT += dt; tN++;
     if (tT < 2.5) return;
     const fps = tN / tT; tT = tN = 0;
     if (!warm) { warm = true; return; }
     if (fps > 45) return;
-    if (!tuned && pr > 1) { pr = 1; rd.setPixelRatio(pr); G3D.resize(); tuned = 1; return; }
-    sun.castShadow = false; rd.shadowMap.enabled = false; tuned = 2;
+    // Sharp edges matter most to the look, so the coarsest picture is the last step.
+    if (pr > 1.25 || !rd.shadowMap.enabled) { pr = pr > 1.5 ? 1.5 : pr > 1.25 ? 1.25 : 1; tuned = pr === 1 ? 1 : 0; warm = false; rd.setPixelRatio(pr); G3D.resize(); return; }
+    sun.castShadow = false; rd.shadowMap.enabled = false; warm = false;
     scene.traverse(o => { if (o.material) o.material.needsUpdate = true; });
   }
   G3D.resize = () => {
@@ -165,8 +180,15 @@ window.THREE_LIB.then(T => {
     storm.visible = st.r > 0.05; storm.position.x = st.x; storm.position.z = st.z; storm.scale.set(Math.max(0.05, st.r), 1, Math.max(0.05, st.r));
     wallTex.offset.x = clock * 0.05;
     ring.visible = !!k && st.next.r > 0; ring.position.x = st.next.x; ring.position.z = st.next.z; ring.scale.setScalar(Math.max(0.01, st.next.r));
-    for (let i = 0; i < N_BALL; i++) { const b = w.balls[i]; if (b) put(balls, i, b.x, b.y, b.z, 0.14, b.col); else put(balls, i, 0, 0, 0, 0); }
-    for (const f of w.fx) if (!f.who) put(splats, splatN++ % N_SPLAT, f.x, f.y, f.z, 0.13 + Math.random() * 0.08, f.col);
+    balls.count = Math.min(N_BALL, w.balls.length);   // only what is there is drawn
+    for (let i = 0; i < balls.count; i++) { const b = w.balls[i]; Q.setFromUnitVectors(Z1, V.set(...b.d).normalize()); put(balls, i, b.x, b.y, b.z, 0.12, 0.12, 0.3, paintOf(b.col), Q); }
+    for (const f of w.fx) splash(f);
+    splats.count = Math.min(N_SPLAT, splatN); drops.count = 0;
+    for (const p of flying) if (p && (p.t -= dt) > 0) {
+      p.vy -= 14 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
+      const s = 0.13 * p.t; put(drops, drops.count++, p.x, Math.max(0, p.y), p.z, s, s, s, p.col);
+    }
+    tideAt(clock);
     w.fx.length = 0;
     rd.render(scene, cam);
   };

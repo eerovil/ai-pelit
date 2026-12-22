@@ -89,6 +89,29 @@ def test_left_thumb_runs_right_thumb_looks_and_both_work_at_once(site, context):
     assert page.errors == []
 
 
+@pytest.mark.parametrize("spot", ["left", "jump"])
+def test_while_one_thumb_runs_the_other_looks_from_anywhere(site, context, spot):
+    page = open_game(site, context)
+    go(page)
+    page.evaluate(FACE)
+    b = page.evaluate("jumpBtn()")
+    x, y = (40, 250) if spot == "left" else (b["x"], b["y"])
+    page.evaluate(TOUCH, ["pointerdown", 1, 80, 500])
+    page.evaluate(TOUCH, ["pointermove", 1, 80, 440])
+    page.evaluate(TOUCH, ["pointerdown", 2, x, y])
+    before = page.evaluate("[me.yaw, stick.id, stick.x, stick.y]")
+    page.evaluate(TOUCH, ["pointermove", 2, x - 40, y])
+    after = page.evaluate("[me.yaw, stick.id, stick.x, stick.y]")
+    assert after[0] > before[0] + 0.1, "a drag to the left turns the view left"
+    assert after[1:] == before[1:], "the running thumb is left alone"
+    # With the running thumb up, the left half runs again.
+    page.evaluate(TOUCH, ["pointerup", 2, x - 40, y])
+    page.evaluate(TOUCH, ["pointerup", 1, 80, 440])
+    page.evaluate(TOUCH, ["pointerdown", 3, 40, 250])
+    assert page.evaluate("stick && stick.id === 3 && look === null")
+    assert page.errors == []
+
+
 def test_the_blaster_fires_by_itself_only_with_the_sight_on_an_open_opponent_in_range(site, context):
     page = open_game(site, context)
     r = page.evaluate("""() => {

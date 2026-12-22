@@ -108,7 +108,8 @@ function soloEnd() {
   result = { net: false, won, place: me.place, ko: me.ko, rec, rows: world.ps.slice().sort((a, b) => (a.place || 0) - (b.place || 0)).map(k => ({ name: k.name, col: k.col, place: k.place, ko: k.ko, me: k === me, cpu: k !== me })) };
 }
 
-// ---- The fingers: the left half runs, the right half looks; Hyppy is on the right ----
+// ---- The fingers: the left half runs, the right half looks; Hyppy is on the right. While one
+// finger runs, a second one looks wherever it lands, on the left half and on Hyppy too (#696) ----
 const STICK = 50, LOOK = 0.0062;
 let stick = null, look = null, jumpPtr = null;
 function letGo() { stick = null; look = null; jumpPtr = null; }
@@ -120,7 +121,7 @@ c.addEventListener('pointerdown', e => {
   try { c.setPointerCapture(e.pointerId); } catch (_) {}
   const b = jumpBtn();
   if (jumpPtr === null && Math.hypot(e.clientX - b.x, e.clientY - b.y) < b.r + 10) jumpPtr = e.pointerId;
-  else if (e.clientX < W / 2) { if (!stick) stick = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY }; return; }
+  else if (!stick && e.clientX < W / 2) { stick = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY }; return; }
   // A finger on Hyppy may also drag the view.
   if (!look) look = { id: e.pointerId, x: e.clientX, y: e.clientY };
 });
@@ -184,6 +185,7 @@ function text(t, x, y, size, col, align) {
   cx.fillStyle = 'rgba(20,10,50,.7)'; cx.fillText(t, x + 1.5, y + 1.5);
   cx.fillStyle = col || '#fff'; cx.fillText(t, x, y);
 }
+const pill = (x, y, w, h, fill, r) => { cx.beginPath(); cx.roundRect(x, y, w, h, r === undefined ? h / 2 : r); cx.fillStyle = fill; cx.fill(); };
 const disc = (x, y, r, fill) => { cx.beginPath(); cx.arc(x, y, r, 0, TAU); if (fill) { cx.fillStyle = fill; cx.fill(); } else cx.stroke(); };
 // Whom the camera follows: me; when I am out, first my own beam, then the one who got me or another.
 function viewed(w) {
@@ -213,9 +215,11 @@ function drawHUD(w) {
   }
   if (hurtT > 0) { cx.strokeStyle = 'rgba(255,60,90,' + hurtT * 2 + ')'; cx.lineWidth = 16; cx.strokeRect(0, 0, W, H); }
   drawMap(w, st, k);
-  text('🧍 ' + alive(w).length + '   🎯 ' + (me ? me.ko : 0), topX, SAFE_T + 22, 17);
-  if (w.ph === 'play') text(st.left <= 0 ? 'Myrsky on kaikkialla!' : (st.closing ? 'Myrsky lähestyy ' : 'Myrsky ') + Math.ceil(st.left) + ' s', topX, SAFE_T + 44, 14, st.closing ? '#f0b8ff' : '#fff');
-  w.feed.filter(f => w.rt - f.rt < 4).slice(-3).forEach((f, i) => text(f.by ? f.by + ' 🎯 ' + f.who : '🌀 ' + f.who, SAFE_L + 12, SAFE_T + 72 + i * 18, 13, '#fff', 'left'));
+  pill(topX - 62, SAFE_T + 8, 58, 28, 'rgba(30,16,66,.55)'); pill(topX + 4, SAFE_T + 8, 58, 28, 'rgba(30,16,66,.55)');
+  cx.fillStyle = '#fff'; disc(topX - 46, SAFE_T + 17, 4, '#fff'); cx.beginPath(); cx.roundRect(topX - 52, SAFE_T + 22, 12, 9, [6, 6, 2, 2]); cx.fill();
+  text(String(alive(w).length), topX - 21, SAFE_T + 22.5, 17); text('🎯', topX + 20, SAFE_T + 22.5, 14); text(String(me ? me.ko : 0), topX + 44, SAFE_T + 22.5, 17);
+  if (w.ph === 'play') { pill(topX - 80, SAFE_T + 41, 160, 22, st.closing ? 'rgba(150,50,230,.75)' : 'rgba(30,16,66,.4)'); text(st.left <= 0 ? 'Myrsky on kaikkialla!' : (st.closing ? 'Myrsky lähestyy ' : 'Myrsky ') + Math.ceil(st.left) + ' s', topX, SAFE_T + 52.5, 13, '#fff'); }
+  w.feed.filter(f => w.rt - f.rt < 4).slice(-3).forEach((f, i) => text(f.by ? f.by + ' 🎯 ' + f.who : '🌀 ' + f.who, SAFE_L + 12, SAFE_T + 80 + i * 18, 13, '#fff', 'left'));
   if (w.ph === 'count') { text(String(Math.max(1, Math.ceil(-w.rt))), midX, H * 0.3, 72); text('Viimeinen saarella voittaa', midX, H * 0.3 + 52, 17, '#ffe14a'); }
   else if (w.ph === 'play' && w.rt < 1) text('Nyt!', midX, H * 0.3, 54, '#ffe14a');
   if (net) for (const o of w.ps) {
@@ -236,13 +240,18 @@ function drawHUD(w) {
   if (me.reload > 0) { cx.strokeStyle = '#ffe14a'; cx.lineWidth = 4; cx.beginPath(); cx.arc(midX, midY, 17, -Math.PI / 2, -Math.PI / 2 + TAU * (1 - me.reload / RELOAD)); cx.stroke(); text('Ladataan', midX, midY + 32, 12, '#ffe14a'); }
   if (hitT > 0) { cx.strokeStyle = '#fff'; cx.lineWidth = 3; for (const [a, b] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) { cx.beginPath(); cx.moveTo(midX + a * 12, midY + b * 12); cx.lineTo(midX + a * 19, midY + b * 19); cx.stroke(); } }
   // Health and balls left, in the middle of the bottom.
-  const bw = LAND ? 170 : 132, bx = midX - bw / 2, by = H - SAFE_B - 24;
-  cx.fillStyle = 'rgba(20,10,50,.6)'; cx.fillRect(bx - 3, by - 3, bw + 6, 18);
-  cx.fillStyle = me.hp > 50 ? '#4fd46b' : me.hp > 25 ? '#ffb02e' : '#ff4d6d'; cx.fillRect(bx, by, bw * me.hp / HP, 12);
-  text(String(Math.ceil(me.hp)), midX, by + 6, 12);
-  text('● ' + me.mag + '/' + MAG, midX, by - 16, 13, me.mag < 4 ? '#ffb02e' : '#fff');
-  const b = jumpBtn();
-  disc(b.x, b.y, b.r, jumpPtr !== null ? 'rgba(255,225,74,.9)' : 'rgba(122,63,196,.7)'); cx.strokeStyle = 'rgba(255,255,255,.75)'; cx.lineWidth = 3; disc(b.x, b.y, b.r); text('Hyppy', b.x, b.y, 16);
+  const bw = LAND ? 180 : 150, bx = midX - bw / 2, by = H - SAFE_B - 32, full = clamp(me.hp / HP, 0, 1);
+  pill(bx - 4, by - 4, bw + 8, 26, 'rgba(30,16,66,.65)', 10);
+  cx.save(); cx.beginPath(); cx.roundRect(bx, by, bw, 18, 7); cx.clip();
+  cx.fillStyle = me.hp > 50 ? '#3ecf62' : me.hp > 25 ? '#ffa726' : '#ff4d6d'; cx.fillRect(bx, by, bw * full, 18);
+  cx.fillStyle = 'rgba(255,255,255,.28)'; cx.fillRect(bx, by, bw * full, 7); cx.restore();
+  text('♥ ' + Math.ceil(me.hp), midX, by + 9.5, 13);
+  for (let i = 0; i < MAG; i++) { const s = bw / MAG; pill(bx + i * s + 1.5, by - 18, s - 3, 9, i < me.mag ? me.mag < 4 ? '#ffb02e' : COLORS[me.col % COLORS.length] : 'rgba(30,16,66,.45)', 3); }
+  const b = jumpBtn(), on = jumpPtr !== null, g = cx.createLinearGradient(0, b.y - b.r, 0, b.y + b.r);
+  g.addColorStop(0, on ? '#ffe98a' : 'rgba(168,112,240,.9)'); g.addColorStop(1, on ? '#ffc21f' : 'rgba(98,48,180,.9)');
+  disc(b.x, b.y + 4, b.r, 'rgba(40,16,90,.45)'); disc(b.x, b.y, b.r, g); cx.strokeStyle = 'rgba(255,255,255,.85)'; cx.lineWidth = 3; disc(b.x, b.y, b.r);
+  cx.lineWidth = 6; cx.lineCap = cx.lineJoin = 'round'; cx.strokeStyle = '#fff'; cx.beginPath(); cx.moveTo(b.x - 13, b.y - 6); cx.lineTo(b.x, b.y - 19); cx.lineTo(b.x + 13, b.y - 6); cx.stroke(); cx.lineCap = 'butt';
+  text('Hyppy', b.x, b.y + 13, 14);
   if (stick) { const [ix, iy] = stickInput(); cx.strokeStyle = 'rgba(255,255,255,.45)'; disc(stick.x0, stick.y0, STICK); disc(stick.x0 + ix * STICK, stick.y0 + iy * STICK, 20, 'rgba(255,255,255,.55)'); }
   else if (tutorial && w.rt < 9) { text('Juokse', W * 0.2, H * 0.72, 17); text('vedä täältä', W * 0.2, H * 0.72 + 20, 13); }
   if (tutorial && w.rt < 9) { text('Katso', W * 0.74, H * 0.62, 17); text('vedä täältä', W * 0.74, H * 0.62 + 20, 13); text('Ase ampuu itse, kun tähtäin on vastustajassa', midX, LAND ? H * 0.77 : midY + 56, 13, '#ffe14a'); }
