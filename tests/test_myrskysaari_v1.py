@@ -197,6 +197,36 @@ def test_two_at_the_last_blow_still_leave_one_winner(site, context):
     assert r == ["over", "c0", 1, 2, 1, 0]
 
 
+def test_a_ball_in_the_air_takes_nothing_once_its_shooter_is_out(site, context):
+    page = open_game(site, context)
+    r = page.evaluate("""() => [false, true].map(shot => { const w = newWorld(""" + SIX + """, 5); w.ph = 'play';
+      w.ps.forEach((k, i) => Object.assign(k, { x: 24, dx: 24, z: -14 + i, dz: -14 + i }));
+      const put = (k, x, z) => Object.assign(k, { x, dx: x, z, dz: z, y: 0, dy: 0 });
+      put(w.ps[0], -10, 15); put(w.ps[2], -9.4, 7); w.ps[0].hp = 1;
+      const ball = (by, x, z) => ({ by, col: 0, x, y: 1, z, d: [0, 0, -1], t: 0, real: true });
+      // The first ball puts player 0 out; its own ball is on its way to player 2.
+      w.balls = shot ? [ball('c1', -10, 15.5), ball('c0', -9.4, 9)] : [ball('c0', -9.4, 9)];
+      for (let i = 0; i < 60; i++) stepBalls(w, STEP, (b, o) => hurt(w, o, DMG, byId(w, b.by)));
+      return [w.ps[0].out, w.ps[2].hp === 100 - DMG, w.ps[2].hp === 100]; })""")
+    assert r == [[False, True, False], [True, False, True]]
+
+
+def test_a_name_is_placed_only_for_someone_in_front_of_the_camera(site, context):
+    page = open_game(site, context)
+    go(page)
+    page.evaluate(FACE)
+    page.wait_for_function("G3D.eye && !G3D.failed")
+    page.wait_for_timeout(500)
+    for size in [(360, 740), (740, 360)]:
+        turn(page, {"width": size[0], "height": size[1]})
+        page.wait_for_timeout(300)
+        r = page.evaluate("""() => { const v = camOf(me, me.dyaw, me.dpitch), f = fwd(me.dyaw, me.dpitch);
+          const at = n => G3D.project(v.eye[0] + f[0] * n, v.eye[1] + f[1] * n, v.eye[2] + f[2] * n);
+          return [[5, 15, 30].map(n => { const p = at(n); return !!p && p[0] > 0 && p[0] < innerWidth && p[1] > 0 && p[1] < innerHeight; }),
+            [-1, -5, -15, -30].map(at)]; }""")
+        assert r == [[True] * 3, [None] * 4]
+
+
 @pytest.mark.parametrize("level,most", [(0, 4), (1, 5), (2, 8)])
 def test_whole_rounds_end_with_one_winner_and_standing_still_rarely_wins(site, context, level, most):
     page = open_game(site, context)

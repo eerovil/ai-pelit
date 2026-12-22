@@ -203,8 +203,9 @@ function stepBalls(w, dt, onHit) {
 
 // ---- Health: alone the phone, in a room only the host, one at a time and in order ----
 // The round is over the moment one is left, so whatever comes after in the same step takes nothing.
+// A shooter who is already out takes nothing either: a ball in the air, or a late word from a phone.
 function hurt(w, k, amount, by) {
-  if (w.ph !== 'play' || k.out) return false;
+  if (w.ph !== 'play' || k.out || (by && by.out)) return false;
   k.hp = Math.max(0, k.hp - amount); k.by = by ? by.id : '';
   if (k.hp > 0) return true;
   knockOut(w, k, w.rt, alive(w).length);

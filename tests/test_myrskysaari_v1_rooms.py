@@ -145,8 +145,12 @@ def test_bad_words_from_a_phone_do_nothing(phones):
       const same = hp() === a && k.x === x;
       // More hits than a blaster can fire: no more than a magazine and a little.
       me.hp = 1000; say({ hits: Array.from({ length: 200 }, (_, i) => [10 + i, me.id]) });
-      return [same, (1000 - me.hp) / DMG <= HIT_CAP]; }""", [guest.evaluate("AiPelitRooms.me")])
-    assert r == [True, True]
+      const some = 1000 - me.hp;
+      // Hits still coming from a player who is out: nothing, and no knock-out for it.
+      const rec = net.recs.get(g); rec.bud = HIT_CAP; me.hp = 5; hurt(world, k, 1e6, null);
+      say({ hits: [[1000, me.id]] });
+      return [some > 0, same, some / DMG <= HIT_CAP, k.out, rec.done === 1000, me.hp, me.out, k.ko]; }""", [guest.evaluate("AiPelitRooms.me")])
+    assert r == [True, True, True, True, True, 5, False, 0]
     assert host.errors == []
 
 

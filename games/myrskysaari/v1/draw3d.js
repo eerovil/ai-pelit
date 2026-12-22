@@ -151,7 +151,13 @@ window.THREE_LIB.then(T => {
     const w = el.clientWidth || innerWidth, h = el.clientHeight || innerHeight;
     rd.setSize(w, h, false); cam.aspect = w / h; cam.fov = w > h ? 56 : 74; cam.updateProjectionMatrix();
   };
-  G3D.project = (x, y, z) => { V.set(x, y, z).project(cam); return V.z > 1 || V.z < -1 || Math.abs(V.x) > 1 ? null : [(V.x + 1) / 2 * el.clientWidth, (1 - V.y) / 2 * el.clientHeight]; };
+  // "Behind" is judged in the camera's own space: with reversed depth the projected z does not tell.
+  G3D.project = (x, y, z) => {
+    V.set(x, y, z).applyMatrix4(cam.matrixWorldInverse);
+    if (V.z > -cam.near) return null;
+    V.applyMatrix4(cam.projectionMatrix);
+    return Math.abs(V.x) > 1 ? null : [(V.x + 1) / 2 * el.clientWidth, (1 - V.y) / 2 * el.clientHeight];
+  };
   G3D.resize();
   G3D.draw = (w, k, clock) => {
     if (built !== w) build(w);
