@@ -100,11 +100,15 @@ window.THREE_LIB.then(T => {
     man.traverse(m => { if (m.isMesh) m.castShadow = true; });
     scene.add(man);
   }
+  // Pulling oneself over an edge, 1 at its start: how much of the way up, and of the way in, is left.
+  const ease = q => { q = clamp(q, 0, 1); return q * q * (3 - 2 * q); };
+  const upLeft = k => k > 0 ? 1 - ease((1 - k - 0.12) / 0.6) : 0, inLeft = k => k > 0 ? 1 - ease((1 - k - 0.55) / 0.45) : 0;
   function pose(g, v, dt, clock) {
     const sp = Math.hypot(g.vx, g.vz), k = g.climbT / CLIMB_T;
     if (sp > 0.6 && !g.stun) face += wrap(Math.atan2(g.vx, g.vz) - face) * Math.min(1, dt * 14);
-    // Over the edge: first up, then in.
-    man.position.set(v.x + g.cdx * (k > 0 ? Math.min(1, k * 1.6) : 0), v.y + (k > 0 ? g.cdy * Math.max(0, k * 1.6 - 0.6) : 0), v.z + g.cdz * (k > 0 ? Math.min(1, k * 1.6) : 0));
+    if (k > 0) face += wrap(Math.atan2(-g.cdx, -g.cdz) - face) * Math.min(1, dt * 14);
+    const up = upLeft(k), into = inLeft(k);
+    man.position.set(v.x + g.cdx * into, v.y + g.cdy * up, v.z + g.cdz * into);
     man.rotation.y = face;
     if (!J) return;
     phase += sp * dt * 2.1;
@@ -112,7 +116,7 @@ window.THREE_LIB.then(T => {
     let L = [s, -s, Math.max(0, Math.cos(phase)) * a, Math.max(0, -Math.cos(phase)) * a], A = [-s * 0.9, s * 0.9, 0.12, -0.5 * a - 0.1], lean = 0.12 * a, dy = Math.abs(Math.cos(phase)) * 0.06 * a;
     if (air) { L = [-0.8, 0.35, 1, 0.7]; A = [-1.1, -0.7, 0.7, -0.4]; lean = 0.08; dy = 0; }
     if (drop) { L = [-0.5 + wave * 0.5, -0.5 - wave * 0.5, 0.9, 0.9]; A = [-2.6 + wave * 0.5, -2.6 - wave * 0.5, 0.5, -0.3]; lean = -0.15; }
-    if (k > 0) { L = [-1.1 * k, 0.2, 1.3 * k, 0.4]; A = [-2.7 * k, -2.7 * k, 0.1, -0.3]; lean = 0.3 * k; dy = 0; }
+    if (k > 0) { const m = 4 * up * (1 - up); L = [-1.3 * m - 0.3 * into, 0.2 * into, 1.5 * m, 0.4 * into]; A = [-2.7 * up - 0.3 * into, -2.7 * up - 0.3 * into, 0.1, -0.3]; lean = 0.35 * into * (1 - up) + 0.1 * m; dy = 0; }
     if (g.stun > 0) { L = [-1.45, -1.45, 0.15, 0.15]; A = [0.5, 0.5, 0.35, 0]; lean = -0.12; dy = -0.72 * Math.min(1, g.stun * 5); }
     J.legL.rotation.x = L[0]; J.legR.rotation.x = L[1]; J.kneeL.rotation.x = L[2]; J.kneeR.rotation.x = L[3];
     J.armL.rotation.x = A[0]; J.armR.rotation.x = A[1]; J.armL.rotation.z = -A[2]; J.armR.rotation.z = A[2]; J.elbL.rotation.x = J.elbR.rotation.x = A[3];
@@ -168,7 +172,7 @@ window.THREE_LIB.then(T => {
       const y = 11 + 9 * Math.sin(clock * 0.11), a = clock * 0.12;
       cam.position.set(Math.sin(a) * 27, y, Math.cos(a) * 27); cam.lookAt(0, y * 0.55 + 6, 0);
     } else {
-      const f = [-Math.sin(v.yaw) * Math.cos(v.pitch), Math.sin(v.pitch), -Math.cos(v.yaw) * Math.cos(v.pitch)], p = [v.x, v.y + 2, v.z];
+      const f = [-Math.sin(v.yaw) * Math.cos(v.pitch), Math.sin(v.pitch), -Math.cos(v.yaw) * Math.cos(v.pitch)], k = g.climbT / CLIMB_T, p = [v.x + g.cdx * inLeft(k), v.y + 2 + g.cdy * upLeft(k), v.z + g.cdz * inLeft(k)];
       gather(v.x, v.y, v.z);
       // In at once when something is behind, back out gently; the line of sight stays the same.
       const far = openWay(p, f.map(q => -q), 5.4); back = far < back ? far : Math.min(far, back + dt * 6);

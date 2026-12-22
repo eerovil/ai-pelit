@@ -13,7 +13,8 @@ const wrap = a => { while (a > Math.PI) a -= TAU; while (a < -Math.PI) a += TAU;
 const STEP = 1 / 60;
 const RUN = 6, ACC = 45, AIR_ACC = 20, GRAV = 20, JUMP_V = 8.2, FALL_V = 42;   // a jump about 1.7 m high
 const BODY_R = 0.32, BODY_H = 1.75, STEP_UP = 0.46, TOE = 0.14;                // TOE: how far past an edge one still stands
-const CLIMB = 1.15, CLIMB_REACH = 0.28, CLIMB_T = 0.3;
+const CLIMB = 1.15, CLIMB_REACH = 0.28, CLIMB_T = 0.75;
+const CALM_T = 1;             // this long after a pull-up one sets off gently and does not run over an edge
 const COYOTE = 0.13, BUFFER = 0.15, BOUNCE_V = 12.5;
 const FALL_M = 6, STUN = 0.8;       // a drop this long counts as a fall, and one sits a moment after it
 const WORLD_R = 115, REST_R = 16;
@@ -109,7 +110,7 @@ function placeThing(o, t) {
 function newGame() {
   const f = WORLD.route[0];
   return { t: 0, x: f.x - f.sin * 7, y: 0, z: f.z - f.cos * 7, vx: 0, vy: 0, vz: 0, yaw: wrap(f.a + Math.PI), pitch: -0.12, ground: true, on: -1, air: 0, want: 0, held: false, from: 0, stun: 0, best: 0, step: -1, falls: 0, worst: 0, won: 0,   // won: the time at the top
-    climbT: 0, cdx: 0, cdy: 0, cdz: 0, lost: 0, fx: [] };
+    climbT: 0, calm: 0, cdx: 0, cdy: 0, cdz: 0, lost: 0, fx: [] };
 }
 // The point of a solid nearest (x, z), in the thing's own space, and how far it is.
 function nearest(o, s, x, z) {
@@ -140,8 +141,8 @@ function climb(g, ix, iz) {
     if (!blocked(x, top, z, 0.12)) best = { top, o, x, z };
   }
   if (!best) return false;
-  g.cdx = g.x - best.x; g.cdy = g.y - best.top; g.cdz = g.z - best.z; g.climbT = CLIMB_T;
-  g.x = best.x; g.y = best.top; g.z = best.z; g.vx *= 0.3; g.vz *= 0.3;
+  g.cdx = g.x - best.x; g.cdy = g.y - best.top; g.cdz = g.z - best.z; g.climbT = CLIMB_T; g.calm = CALM_T;
+  g.x = best.x; g.y = best.top; g.z = best.z; g.vx = g.vz = 0;
   land(g, best.o, 0); g.fx.push('climb');
   return true;
 }
@@ -164,19 +165,22 @@ function step(g, ix, iz, jump, dt) {
   gather(g.x, g.y, g.z);
   for (const o of near) placeThing(o, g.t);
   if (g.stun > 0) { g.stun = Math.max(0, g.stun - dt); ix = iz = 0; jump = false; }
-  g.climbT = Math.max(0, g.climbT - dt);
+  // Pulling oneself up takes its time; then the legs start gently, whatever the thumb still says.
+  if (g.climbT > 0) { g.climbT = Math.max(0, g.climbT - dt); ix = iz = 0; } else g.calm = Math.max(0, g.calm - dt);
+  const run = RUN * (1 - 0.65 * g.calm / CALM_T);
   // Running: quick to answer on the ground, a little slower in the air.
-  const acc = (g.ground ? ACC : AIR_ACC) * dt, ax = ix * RUN - g.vx, az = iz * RUN - g.vz, al = Math.hypot(ax, az), k = al > acc ? acc / al : 1;
+  const acc = (g.ground ? ACC : AIR_ACC) * dt, ax = ix * run - g.vx, az = iz * run - g.vz, al = Math.hypot(ax, az), k = al > acc ? acc / al : 1;
   g.vx += ax * k; g.vz += az * k;
   // A press a little before landing, or a little after the edge, still jumps. Letting go early cuts it.
   g.want = jump && !g.held ? BUFFER : Math.max(0, g.want - dt);
   if (!g.ground) g.air += dt;
-  if (g.want > 0 && g.air <= COYOTE && g.climbT < CLIMB_T * 0.5) { g.vy = JUMP_V; g.ground = false; g.on = -1; g.air = 1; g.want = 0; g.cut = true; g.fx.push('jump'); }
+  if (g.want > 0 && g.air <= COYOTE && !g.climbT) { g.vy = JUMP_V; g.calm = 0; g.ground = false; g.on = -1; g.air = 1; g.want = 0; g.cut = true; g.fx.push('jump'); }
   if (g.cut && !jump && g.vy > 0) { g.vy *= 0.55; g.cut = false; }
   if (g.vy <= 0) g.cut = false;
   g.held = jump;
   // Sideways, then out of anything that stands in the way.
-  g.x += g.vx * dt; g.z += g.vz * dt;
+  const x0 = g.x, z0 = g.z; g.x += g.vx * dt; g.z += g.vz * dt;
+  if (g.calm > 0 && g.ground && g.y > 0 && !near.some(o => o.sol.some(s => Math.abs(o.y + s.top - g.y) <= STEP_UP && nearest(o, s, g.x, g.z).d < TOE))) { g.x = x0; g.z = z0; g.vx = g.vz = 0; }
   for (let turn = 0; turn < 2; turn++) for (const o of near) for (const s of o.sol) {
     if (o.y + s.top <= g.y + (g.ground ? STEP_UP : 0.1) || o.y + s.bot >= g.y + BODY_H) continue;
     const q = nearest(o, s, g.x, g.z);
@@ -195,7 +199,7 @@ function step(g, ix, iz, jump, dt) {
   let best = null, top = -Infinity;
   if (g.vy <= 0) for (const o of near) for (const s of o.sol) {
     const h = o.y + s.top;
-    if (h > top && h <= y0 + (g.ground ? STEP_UP : 0.1) && h >= g.y - (g.ground ? 0.3 : 0) && nearest(o, s, g.x, g.z).d < TOE) { best = o; top = h; }
+    if (h > top && h <= y0 + (g.ground ? STEP_UP : 0.1) && h >= g.y - (g.ground ? STEP_UP : 0) && nearest(o, s, g.x, g.z).d < TOE) { best = o; top = h; }
   } else for (const o of near) for (const s of o.sol) {
     const b = o.y + s.bot;
     if (b >= y0 + BODY_H - 0.05 && b < g.y + BODY_H && nearest(o, s, g.x, g.z).d < BODY_R * 0.7) { g.y = b - BODY_H; g.vy = 0; }

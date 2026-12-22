@@ -129,6 +129,45 @@ def test_c3_a_late_press_after_the_edge_and_an_early_one_before_landing_still_ju
     assert got == [True, False, True]
 
 
+def test_c11_with_the_right_thumb_up_the_view_turns_after_the_runner(page):
+    page.click("#alusta")
+    yaw = page.evaluate("game.yaw")
+    page.evaluate(FINGER, ["pointerdown", 1, 80, 500])
+    page.evaluate(FINGER, ["pointermove", 1, 140, 500])   # to the right
+    page.wait_for_function("y => wrap(game.yaw - y) < -0.8", arg=yaw)
+    # The right thumb down: the view is the thumb's alone.
+    page.evaluate(FINGER, ["pointerdown", 2, 260, 300])
+    held = page.evaluate("[game.yaw, game.t]")
+    page.wait_for_function("t => game.t > t + 0.4", arg=held[1])
+    assert page.evaluate("game.yaw") == held[0]
+    page.evaluate(FINGER, ["pointerup", 2, 260, 300])
+    page.wait_for_function("y => wrap(game.yaw - y) < -0.3", arg=held[0])
+    # In the air it keeps still, so a jump goes where it was aimed; and with no running it rests.
+    got = page.evaluate("""() => { window.HOLD = true; Object.assign(game, { y: 9, from: 9, ground: false, on: -1, air: 1, vy: 0 });
+      const y = game.yaw; for (let i = 0; i < 20; i++) tick(); return [game.ground, game.yaw === y]; }""")
+    assert got == [False, True]
+
+
+def test_c12_a_pull_up_takes_its_time_and_a_held_thumb_does_not_run_off_the_far_edge(page):
+    got = rules(page, """const o = WORLD.route[0], s = o.sol[0], top = o.y + s.top, [x, z] = spin(o.a, -s.w - 0.45, 0);   // over its narrow side
+      const [dx, dz] = spin(o.a, 1, 0), g = at(o, o.x + x, top - 0.8, o.z + z); let n = 0, spot = null, still = true;
+      while (g.on !== o.id && n++ < 30) step(g, dx, dz, false, STEP);
+      spot = [g.x, g.z]; let pull = 0; while (g.climbT > 0 && pull < 200) { step(g, dx, dz, false, STEP); pull++; still = still && g.x === spot[0] && g.z === spot[1]; }
+      const early = run(g, 6, dx, dz), slow = Math.hypot(early.vx, early.vz); run(g, 50, dx, dz); const held = g.on === o.id;
+      const j = Object.assign({}, g, { fx: [], held: false }); run(j, 3, dx, dz, true);   // a jump leaves at once
+      return [pull * STEP, still, slow < RUN * 0.5, held, j.vy > 5];""")
+    assert 0.6 < got[0] < 0.9
+    assert got[1:] == [True, True, True, True]
+
+
+def test_c3_running_down_a_stepped_roof_keeps_the_feet_on_it_so_a_jump_still_works(page):
+    got = rules(page, """const o = WORLD.route.find(o => o.kind === 'huussi'), w = pts(o), top = w[2], g = at(o, top[0], top[1] + 0.05, top[2]);
+      run(g, 5); let air = 0, n = 0;
+      while (g.y > w[5][1] + 0.01 && n++ < 90) { step(g, o.sin, o.cos, false, STEP); air += !g.ground; }
+      step(g, o.sin, o.cos, true, STEP); return [air, g.vy > 5];""")
+    assert got == [0, True]
+
+
 def test_c4_every_step_of_the_route_can_be_made_from_the_yard_to_the_top(page):
     bad = rules(page, """const R = WORLD.route, bad = []; const y = newGame(); let on = false;
       for (let f = 0; f < 300 && !on; f++) { const d = Math.hypot(R[0].x - y.x, R[0].z - y.z); step(y, R[0].sin, R[0].cos, d < 3.4, STEP); on = y.on === 0; }
