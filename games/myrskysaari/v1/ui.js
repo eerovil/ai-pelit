@@ -1,0 +1,285 @@
+'use strict';
+// Myrskysaari v1: the fingers, the menus, the saves, the sounds, the 2D layer over the 3D picture
+// and the main loop. Alone the phone runs the whole round; with friends net.js does.
+const c = document.getElementById('c'), cx = c.getContext('2d'), $ = id => document.getElementById(id);
+let W = 360, H = 640, DPR = 1, SAFE_T = 0, SAFE_B = 0, SAFE_L = 0, SAFE_R = 0, LAND = false;
+function resize() {
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  const r = c.getBoundingClientRect();
+  W = r.width || innerWidth; H = r.height || innerHeight;
+  c.width = Math.round(W * DPR); c.height = Math.round(H * DPR);
+  const cs = getComputedStyle($('safe'));
+  SAFE_T = parseFloat(cs.paddingTop) || 0; SAFE_B = parseFloat(cs.paddingBottom) || 0;
+  SAFE_L = parseFloat(cs.paddingLeft) || 0; SAFE_R = parseFloat(cs.paddingRight) || 0;
+  LAND = W > H;
+  document.body.classList.toggle('land', LAND);
+  G3D.resize();
+}
+let wasLand = null;
+function onResize() { resize(); if (LAND !== wasLand) { wasLand = LAND; letGo(); } }
+addEventListener('resize', onResize);
+if (window.visualViewport) visualViewport.addEventListener('resize', onResize);
+if (window.ResizeObserver) new ResizeObserver(onResize).observe(c);
+
+// ---- Saves (ai-pelit:myrskysaari:*) ----
+const KEY = 'ai-pelit:myrskysaari:';
+function load(k, d) { try { const v = localStorage.getItem(KEY + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }
+function save(k, v) { try { localStorage.setItem(KEY + k, JSON.stringify(v)); } catch (e) {} }
+let wins = Math.max(0, Math.floor(+load('voitot', 0)) || 0);
+let bestKo = Math.max(0, Math.floor(+load('paras-pudotukset', 0)) || 0);
+let tutorial = !load('osattu', false);
+const levelOf = n => n < 1 ? 0 : n < 4 ? 1 : 2;   // the computer's skill by rounds won alone
+
+// ---- The outfit: one choice for every 3D game; in a room its id goes to every phone ----
+let outfit = null;
+if (window.AiPelitAsut3d && window.AiPelitOutfits) outfit = AiPelitAsut3d.setup({ default: 'haalari', button: 'asu', change(o) { outfit = o; if (me) me.o = o.id; } });
+else $('asu').hidden = true;
+const outfitId = () => outfit ? outfit.id : '';
+const CPU_FITS = ['punainen', 'vihrea', 'liila', 'kurpitsa', 'musta', 'sankari', 'yosankari'];
+function addCpus(players) {
+  for (let b = 0; players.length < FILL_TO; b++) players.push({ id: 'cpu' + b, name: CPU_NAMES[b], kind: 'cpu', col: players.length, o: CPU_FITS[b] });
+  return players;
+}
+
+// ---- Sounds (aanet-5): only after the first tap, quiet ----
+const S = window.AiPelitAanet;
+if (S) S.load(['naksu', 'kupla', 'osuma', 'tomahdys', 'nousu', 'hyppy', 'gongi', 'valinta', 'voitto', 'tappio']);
+const sfx = (name, vol, rate) => { if (S) S.play(name, { vol, rate: rate || 1 }); };
+let seen = null, hurtT = 0, hitT = 0;
+// What changed since the last frame, on any phone.
+function soundsOf(w) {
+  if (!w) { seen = null; return; }
+  const st = stormAt(w, w.rt), now = { seed: w.seed, ph: w.ph, closing: st.closing, k: w.ps.map(k => ({ out: k.out, s: k.shots, j: k.jumps, hp: k.hp, rl: k.reload > 0 })) };
+  if (seen && seen.seed === w.seed) {
+    if (seen.ph === 'count' && w.ph === 'play') sfx('gongi', 0.25);
+    if (!seen.closing && st.closing) sfx('gongi', 0.2, 0.7);
+    now.k.forEach((s, i) => {
+      const o = seen.k[i], k = w.ps[i], mine = k === me, near = mine || !me ? 1 : clamp(1 - Math.hypot(k.dx - me.dx, k.dz - me.dz) / 35, 0, 1) * 0.6;
+      if (s.s > o.s && near > 0.05) sfx('kupla', 0.22 * near, 1.5 + Math.random() * 0.3);
+      if (s.out && !o.out) sfx('nousu', 0.3 * Math.max(near, 0.3));
+      if (mine && s.j > o.j) sfx('hyppy', 0.2);
+      if (mine && s.rl !== o.rl) sfx('naksu', 0.25, s.rl ? 0.8 : 1.2);
+      if (mine && s.hp < o.hp - 3) { hurtT = 0.35; sfx('tomahdys', 0.25, 1.3); }
+    });
+  }
+  seen = now;
+}
+
+// ---- The round ----
+let mode = 'menu', world = null, me = null, brains = [], result = null, acc = 0, endT = 0, sight = null;
+let net = null;   // the round with friends (net.js), null alone
+const FILL_TO = 6;
+function soloRound() {
+  world = newWorld(addCpus([{ id: 'me', name: 'Sinä', kind: 'me', col: 0, o: outfitId() }]), (Date.now() % 1e9) >>> 0);
+  me = world.ps[0];
+  brains = world.ps.map((k, i) => k.kind === 'cpu' ? cpuBrain(levelOf(wins), world.seed + i * 31) : null);
+  mode = 'play'; result = null; acc = 0; endT = 0; seen = null;
+  letGo(); hideAll();
+}
+// My own player for one step: the fingers, then the blaster if the sight is on someone.
+function driveMe(dt) {
+  const [sx, sy] = stickInput(), cy = Math.cos(me.yaw), sn = Math.sin(me.yaw);
+  me.ix = cy * sx + sn * sy; me.iz = -sn * sx + cy * sy; me.jump = jumpPtr !== null;
+  sight = null;
+  if (world.ph !== 'play' || me.out) return;
+  const v = camOf(me, me.yaw, me.pitch);
+  sight = inSight(world, me, v.eye, v.f);
+  blaster(world, me, sight, 0.012, dt);
+}
+function driveCpu(k, b, dt) { blaster(world, k, cpuThink(world, k, b, dt), b.spread, dt, b.r); }
+function soloStep(dt) {
+  const w = world;
+  driveMe(dt);
+  w.ps.forEach((k, i) => { if (brains[i] && !k.out) driveCpu(k, brains[i], dt); });
+  stepWorld(w, dt, w.ps);
+  if (w.ph === 'play') {
+    stepBalls(w, dt, (b, o) => { if (b.by === me.id) hitT = 0.15; hurt(w, o, DMG, byId(w, b.by)); });
+    stormHurt(w, dt);
+  }
+  if (me.out || w.ph === 'over') soloEnd();
+}
+function soloEnd() {
+  if (result) return;
+  const won = world.winner === me.id, rec = me.ko > bestKo;
+  if (won) save('voitot', ++wins);
+  if (rec) { bestKo = me.ko; save('paras-pudotukset', bestKo); }
+  if (tutorial) { tutorial = false; save('osattu', true); }
+  // Those still in when I went out have no place yet: they come first, as they are.
+  result = { net: false, won, place: me.place, ko: me.ko, rec, rows: world.ps.slice().sort((a, b) => (a.place || 0) - (b.place || 0)).map(k => ({ name: k.name, col: k.col, place: k.place, ko: k.ko, me: k === me, cpu: k !== me })) };
+}
+
+// ---- The fingers: the left half runs, the right half looks; Hyppy is on the right ----
+const STICK = 50, LOOK = 0.0062;
+let stick = null, look = null, jumpPtr = null;
+function letGo() { stick = null; look = null; jumpPtr = null; }
+function jumpBtn() { const r = LAND ? 38 : 42; return { x: W - SAFE_R - r - 20, y: H - SAFE_B - r - (LAND ? 20 : 44), r }; }
+const playing = () => (mode === 'play' || mode === 'netplay') && world && me && !me.out;
+c.addEventListener('pointerdown', e => {
+  if (!playing()) return;
+  e.preventDefault();
+  try { c.setPointerCapture(e.pointerId); } catch (_) {}
+  const b = jumpBtn();
+  if (jumpPtr === null && Math.hypot(e.clientX - b.x, e.clientY - b.y) < b.r + 10) jumpPtr = e.pointerId;
+  else if (e.clientX < W / 2) { if (!stick) stick = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY }; return; }
+  // A finger on Hyppy may also drag the view.
+  if (!look) look = { id: e.pointerId, x: e.clientX, y: e.clientY };
+});
+c.addEventListener('pointermove', e => {
+  if (stick && e.pointerId === stick.id) {
+    stick.x = e.clientX; stick.y = e.clientY;
+    const dx = stick.x - stick.x0, dy = stick.y - stick.y0, d = Math.hypot(dx, dy), M = STICK * 1.5;
+    if (d > M) { stick.x0 = stick.x - dx / d * M; stick.y0 = stick.y - dy / d * M; }
+  } else if (look && e.pointerId === look.id) {
+    const dx = e.clientX - look.x, dy = e.clientY - look.y;
+    look.x = e.clientX; look.y = e.clientY;
+    if (!playing()) return;
+    const s = LOOK * (sight ? 0.55 : 1);   // steadier while on an opponent
+    me.yaw = wrap(me.yaw - dx * s); me.pitch = clamp(me.pitch - dy * s * 0.8, -0.8, 0.7);
+  }
+});
+function lift(e) {
+  if (stick && e.pointerId === stick.id) stick = null;
+  if (look && e.pointerId === look.id) look = null;
+  if (e.pointerId === jumpPtr) jumpPtr = null;
+}
+c.addEventListener('pointerup', lift);
+c.addEventListener('pointercancel', lift);
+document.addEventListener('visibilitychange', () => { if (document.hidden) letGo(); });
+function stickInput() {
+  if (!stick) return [0, 0];
+  const dx = (stick.x - stick.x0) / STICK, dy = (stick.y - stick.y0) / STICK, m = Math.hypot(dx, dy);
+  return m < 0.15 ? [0, 0] : m > 1 ? [dx / m, dy / m] : [dx, dy];
+}
+
+// ---- Menus ----
+function hideAll() {
+  $('menu').hidden = $('end').hidden = true;
+  if (window.AiPelitOutfits && AiPelitOutfits.isOpen && AiPelitOutfits.isOpen()) AiPelitOutfits.close();
+}
+function showMenu() {
+  mode = 'menu'; world = null; me = null; result = null; sight = null;
+  hideAll(); $('menu').hidden = false;
+  $('best').textContent = wins || bestKo ? '🏆 Voittoja ' + wins + ' · eniten pudotuksia ' + bestKo : '';
+}
+const esc = s => String(s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
+const koText = n => n === 1 ? '1 pudotus' : n + ' pudotusta';
+function showEnd() {
+  const r = result;
+  mode = 'end'; hideAll(); letGo(); $('end').hidden = false;
+  $('endTitle').textContent = r.won ? 'Voitit!' : r.net ? (r.winnerName || 'Joku') + ' voitti' : 'Sijoitus ' + r.place + '.';
+  $('endNote').textContent = [r.net && !r.won && r.place ? 'Olit ' + r.place + '.' : '', koText(r.ko || 0) + (r.rec ? ' – uusi ennätys!' : ''), r.helped ? 'Tietokone pelasi välillä puolestasi' : ''].filter(Boolean).join(' · ');
+  $('again').textContent = r.net ? 'Takaisin huoneeseen' : 'Uusi kierros';
+  $('toMenu').hidden = r.net;
+  $('endList').innerHTML = r.rows.map(o => `<li${o.me ? ' class="me"' : ''}><span><i style="background:${COLORS[o.col % COLORS.length]}"></i>${o.place ? o.place + '. ' : ''}${esc(o.name)}${o.cpu || o.helped ? ' 🤖' : ''}</span><b>${o.place === 1 ? '🏆 ' : ''}${o.place ? '' : 'jäi peliin · '}🎯 ${o.ko}</b></li>`).join('');
+  sfx(r.won ? 'voitto' : 'tappio', 0.3);
+}
+$('go').addEventListener('click', () => { sfx('valinta', 0.3); soloRound(); });
+$('again').addEventListener('click', () => { sfx('valinta', 0.3); if (result && result.net) backRoom(); else soloRound(); });
+$('friends').addEventListener('click', () => { sfx('valinta', 0.3); if (window.AiPelitRooms) AiPelitRooms.open(); });
+$('toMenu').addEventListener('click', () => { sfx('valinta', 0.3); showMenu(); });
+
+// ---- The 2D layer ----
+function text(t, x, y, size, col, align) {
+  cx.font = '800 ' + size + 'px system-ui,sans-serif'; cx.textAlign = align || 'center'; cx.textBaseline = 'middle';
+  cx.fillStyle = 'rgba(20,10,50,.7)'; cx.fillText(t, x + 1.5, y + 1.5);
+  cx.fillStyle = col || '#fff'; cx.fillText(t, x, y);
+}
+const disc = (x, y, r, fill) => { cx.beginPath(); cx.arc(x, y, r, 0, TAU); if (fill) { cx.fillStyle = fill; cx.fill(); } else cx.stroke(); };
+// Whom the camera follows: me; when I am out, first my own beam, then the one who got me or another.
+function viewed(w) {
+  if (me && (!me.out || w.rt - me.outRt < 1.8 || w.ph === 'over')) return me;
+  return (me && w.ps.find(k => k.id === me.by && !k.out)) || w.ps.find(k => !k.out && k.kind !== 'cpu') || alive(w)[0] || me || w.ps[0];
+}
+function drawMap(w, st, k) {
+  const R = LAND ? 34 : 37, x = W - SAFE_R - R - 10, y = SAFE_T + R + 10, s = R / (ISLE_R + 2);
+  cx.save(); cx.beginPath(); cx.arc(x, y, R, 0, TAU); cx.clip();
+  disc(x, y, R, '#7a3fc4'); cx.beginPath(); cx.arc(x + st.x * s, y + st.z * s, Math.max(0, st.r) * s, 0, TAU); cx.clip();
+  disc(x, y, R, '#2f86c9'); disc(x, y, ISLE_R * s, '#6cbf5b');
+  cx.fillStyle = 'rgba(40,40,60,.55)';
+  for (const b of MAP) if (b.kind !== 'tree') cx.fillRect(x + (b.x - b.w / 2) * s, y + (b.z - b.d / 2) * s, Math.max(1.5, b.w * s), Math.max(1.5, b.d * s));
+  cx.restore();
+  cx.strokeStyle = '#fff'; cx.lineWidth = 1.5; disc(x + st.next.x * s, y + st.next.z * s, Math.max(1, st.next.r * s));
+  cx.lineWidth = 2; disc(x, y, R);
+  if (!k) return;
+  const px = x + k.dx * s, py = y + k.dz * s, f = fwd(k.dyaw, 0);
+  cx.fillStyle = '#ffe14a'; cx.strokeStyle = '#40206a'; cx.lineWidth = 1;
+  cx.beginPath(); cx.moveTo(px + f[0] * 7, py + f[2] * 7); cx.lineTo(px - f[2] * 4 - f[0] * 4, py + f[0] * 4 - f[2] * 4); cx.lineTo(px + f[2] * 4 - f[0] * 4, py - f[0] * 4 - f[2] * 4); cx.closePath(); cx.fill(); cx.stroke();
+}
+function drawHUD(w) {
+  const k = viewed(w), st = stormAt(w, w.rt), midX = W / 2, midY = H / 2, topX = LAND ? SAFE_L + 150 : midX - 12;
+  if (k && w.ph === 'play' && !k.out && Math.hypot(k.dx - st.x, k.dz - st.z) > st.r) {
+    cx.fillStyle = 'rgba(130,50,210,.28)'; cx.fillRect(0, 0, W, H);
+    text('Olet myrskyssä!', midX, midY - 96, 22, '#ffd8ff'); text('Juokse valkoiseen ympyrään', midX, midY - 72, 15);
+  }
+  if (hurtT > 0) { cx.strokeStyle = 'rgba(255,60,90,' + hurtT * 2 + ')'; cx.lineWidth = 16; cx.strokeRect(0, 0, W, H); }
+  drawMap(w, st, k);
+  text('🧍 ' + alive(w).length + '   🎯 ' + (me ? me.ko : 0), topX, SAFE_T + 22, 17);
+  if (w.ph === 'play') text(st.left <= 0 ? 'Myrsky on kaikkialla!' : (st.closing ? 'Myrsky lähestyy ' : 'Myrsky ') + Math.ceil(st.left) + ' s', topX, SAFE_T + 44, 14, st.closing ? '#f0b8ff' : '#fff');
+  w.feed.filter(f => w.rt - f.rt < 4).slice(-3).forEach((f, i) => text(f.by ? f.by + ' 🎯 ' + f.who : '🌀 ' + f.who, SAFE_L + 12, SAFE_T + 72 + i * 18, 13, '#fff', 'left'));
+  if (w.ph === 'count') { text(String(Math.max(1, Math.ceil(-w.rt))), midX, H * 0.3, 72); text('Viimeinen saarella voittaa', midX, H * 0.3 + 52, 17, '#ffe14a'); }
+  else if (w.ph === 'play' && w.rt < 1) text('Nyt!', midX, H * 0.3, 54, '#ffe14a');
+  if (net) for (const o of w.ps) {
+    if (o === k || o.out || !G3D.eye || Math.hypot(o.dx - k.dx, o.dz - k.dz) > RANGE || !openSpot(G3D.eye, o)) continue;
+    const p = G3D.project(o.dx, o.dy + 2.1, o.dz);
+    if (p) text(o.name, p[0], p[1], 12);
+  }
+  if (net && window.AiPelitRooms && AiPelitRooms.paused) text('Odotetaan kaveria…', midX, midY + 80, 18);
+  if (!me) return;
+  if (me.out) {
+    if (world.winner !== me.id) text('Pääsit pois! Sijoitus ' + me.place + '.', midX, H * 0.3, 22, '#ffe14a');
+    if (k !== me) text('Katsot: ' + k.name, midX, H * 0.3 + 28, 15);
+    return;
+  }
+  // The sight: what it is on decides the shooting, so it changes colour.
+  cx.strokeStyle = sight ? '#ff4d6d' : 'rgba(255,255,255,.9)'; cx.lineWidth = 2.5; disc(midX, midY, 9);
+  disc(midX, midY, 1.8, cx.strokeStyle);
+  if (me.reload > 0) { cx.strokeStyle = '#ffe14a'; cx.lineWidth = 4; cx.beginPath(); cx.arc(midX, midY, 17, -Math.PI / 2, -Math.PI / 2 + TAU * (1 - me.reload / RELOAD)); cx.stroke(); text('Ladataan', midX, midY + 32, 12, '#ffe14a'); }
+  if (hitT > 0) { cx.strokeStyle = '#fff'; cx.lineWidth = 3; for (const [a, b] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) { cx.beginPath(); cx.moveTo(midX + a * 12, midY + b * 12); cx.lineTo(midX + a * 19, midY + b * 19); cx.stroke(); } }
+  // Health and balls left, in the middle of the bottom.
+  const bw = LAND ? 170 : 132, bx = midX - bw / 2, by = H - SAFE_B - 24;
+  cx.fillStyle = 'rgba(20,10,50,.6)'; cx.fillRect(bx - 3, by - 3, bw + 6, 18);
+  cx.fillStyle = me.hp > 50 ? '#4fd46b' : me.hp > 25 ? '#ffb02e' : '#ff4d6d'; cx.fillRect(bx, by, bw * me.hp / HP, 12);
+  text(String(Math.ceil(me.hp)), midX, by + 6, 12);
+  text('● ' + me.mag + '/' + MAG, midX, by - 16, 13, me.mag < 4 ? '#ffb02e' : '#fff');
+  const b = jumpBtn();
+  disc(b.x, b.y, b.r, jumpPtr !== null ? 'rgba(255,225,74,.9)' : 'rgba(122,63,196,.7)'); cx.strokeStyle = 'rgba(255,255,255,.75)'; cx.lineWidth = 3; disc(b.x, b.y, b.r); text('Hyppy', b.x, b.y, 16);
+  if (stick) { const [ix, iy] = stickInput(); cx.strokeStyle = 'rgba(255,255,255,.45)'; disc(stick.x0, stick.y0, STICK); disc(stick.x0 + ix * STICK, stick.y0 + iy * STICK, 20, 'rgba(255,255,255,.55)'); }
+  else if (tutorial && w.rt < 9) { text('Juokse', W * 0.2, H * 0.72, 17); text('vedä täältä', W * 0.2, H * 0.72 + 20, 13); }
+  if (tutorial && w.rt < 9) { text('Katso', W * 0.74, H * 0.62, 17); text('vedä täältä', W * 0.74, H * 0.62 + 20, 13); text('Ase ampuu itse, kun tähtäin on vastustajassa', midX, LAND ? H * 0.77 : midY + 56, 13, '#ffe14a'); }
+}
+// Where each player is drawn: its own spot, or for another phone's player the smoothed one.
+function placeAll(w) {
+  for (const k of w.ps) {
+    const s = net ? drawnSpot(k) : null, on = !s && w.ph === 'play' && !k.out ? acc : 0;
+    k.dx = s ? s.x : k.x + k.vx * on; k.dy = s ? s.y : k.y; k.dz = s ? s.z : k.z + k.vz * on; k.dyaw = s ? s.f : k.yaw; k.dpitch = k.pitch;
+  }
+}
+const menuW = newWorld(addCpus([]), 7);
+function draw(clock) {
+  cx.setTransform(DPR, 0, 0, DPR, 0, 0); cx.clearRect(0, 0, W, H);
+  const w = world || menuW;
+  placeAll(w);
+  G3D.draw(w, world ? viewed(w) : null, clock);
+  if (G3D.failed) { cx.fillStyle = '#2b1650'; cx.fillRect(0, 0, W, H); text('Puhelimesi ei osaa piirtää 3D-kuvaa', W / 2, H * 0.2, 17, '#ffe14a'); }
+  if (mode === 'netwait') text('Odotetaan muita…', W / 2, H * 0.4, 20);
+  if (world && (mode === 'play' || mode === 'netplay')) drawHUD(world);
+}
+let last = 0, clock = 0;
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = last ? clamp((now - last) / 1000, 0, 0.1) : 1 / 60; last = now;
+  clock += dt; hurtT = Math.max(0, hurtT - dt); hitT = Math.max(0, hitT - dt);
+  if (net) netTick(dt);
+  else if (mode === 'play') {
+    acc += dt;
+    while (acc >= STEP) { acc -= STEP; soloStep(STEP); }
+    if (result && (endT += dt) > 2.2) showEnd();
+  }
+  const on = mode === 'play' || mode === 'netplay';
+  soundsOf(on ? world : null);
+  draw(clock);
+  document.body.classList.toggle('playing', on || mode === 'netwait');
+}
+onResize();
+if (window.AiPelitRooms && AiPelitRooms.inRoom) hideAll(); else showMenu();
+requestAnimationFrame(frame);

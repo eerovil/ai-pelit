@@ -1,0 +1,248 @@
+'use strict';
+// Myrskysaari v1: the round with friends, 2-8 phones in one room (design on #696).
+//
+// The host's phone runs the round: its clock `rt`, the computer's players, everyone's health, who is
+// out and who wins. Each phone moves its own player itself and sends its spot 15 times a second;
+// the host sends the whole room as often, and every phone draws the others through lib/sulava-1.
+//
+// Who drives a player: each has a hand-over count `own`. The host raises it on `continue` (the
+// computer takes over), `back` and `hello`, and takes only spots with the current count. `ep`
+// rises on `continue` alone: a phone that sees it rise starts again from the host's spot, with
+// the host's magazine, and forgets the hits it had not got through.
+//
+// Hits: a guest's phone sees what its own balls hit. It numbers each hit and sends the ones the
+// host has not yet confirmed in every spot; the host takes each number once and confirms the last
+// one in its snapshot, so a lost or repeated message changes nothing. The page has an id of its own
+// (`pid`), so a reloaded page starts numbering from 1 again. A phone cannot hit more often than
+// its blaster fires: a budget of one magazine that refills at the blaster's own average rate.
+// Friends' phones are trusted for the rest (where they are and what they hit).
+const RM = window.AiPelitRooms, SU = window.AiPelitSulava;
+const PID = Math.random().toString(36).slice(2, 8);
+const HIT_RATE = MAG / (MAG * FIRE_DT + RELOAD), HIT_CAP = MAG + 4;
+let lastEnd = null, hostSeq = 0;
+const r3 = n => Math.round(n * 1000) / 1000, num = v => Number.isFinite(+v) ? +v : 0;
+const stampNow = () => SU ? SU.now() : performance.now() / 1000;
+const outfitStr = v => typeof v === 'string' ? v.slice(0, 40) : '';
+
+const tracks = new Map();
+function trackOf(id) {
+  if (!tracks.has(id) && SU) tracks.set(id, SU.track({ keys: ['x', 'y', 'z', 'f'], angles: ['f'], jump: 4 }));
+  return tracks.get(id);
+}
+const pushSpot = k => { const t = trackOf(k.id); if (t) t.push(k.stamp, { x: k.x, y: k.y, z: k.z, f: k.yaw }); };
+function drawnSpot(k) { if (!world || runsHere(k) || k.out) return null; const t = trackOf(k.id); return t ? t.at() : null; }
+// Players this phone moves: its own; on the host also the computer's and those it took over.
+function runsHere(k) {
+  if (k === me) return !net.cpuMine;
+  if (!RM.isHost) return false;
+  const rec = net.recs.get(k.id);
+  return !!rec && (rec.kind === 'cpu' || rec.drive || rec.hand || rec.silent);
+}
+
+// ---- The host's snapshot ----
+function hostState() {
+  const w = world;
+  return { t: 's', round: net.round, seq: ++hostSeq, seed: w.seed, rt: r3(w.rt), ph: w.ph, ps: w.ps.map(k => {
+    const rec = net.recs.get(k.id);
+    return { id: k.id, n: k.name, c: k.col, w: rec.kind === 'cpu' ? 1 : rec.drive ? 2 : 0, own: k.own, ep: rec.ep, ack: [rec.pid, rec.done], s: r3(k.stamp), o: k.o,
+      p: [k.x, k.y, k.z, k.vx, k.vy, k.vz, k.yaw, k.pitch].map(r3), hp: r3(k.hp), ko: k.ko, out: k.out ? [r3(k.outRt), k.place] : 0, by: k.by, m: k.mag, rl: r3(k.reload), sh: k.shots, d: k.dir.map(r3), j: k.jumps };
+  }) };
+}
+function setSpot(k, p) { [k.x, k.y, k.z, k.vx, k.vy, k.vz, k.yaw, k.pitch] = p.map(num); }
+// Another phone's shot: a ball to look at only.
+function showShots(k, n, dir) {
+  if (n > k.shots && Array.isArray(dir) && world.ph === 'play' && !k.out) { k.dir = [num(dir[0]), num(dir[1]), num(dir[2])]; newBall(world, k, false); }
+  k.shots = Math.max(k.shots, Math.floor(num(n)));
+}
+
+function netStart(s) {
+  net = { round: s.round, lastSeq: -1, recs: new Map(), res: null, sendT: 0, h: -1, ep: -1, cpuMine: false, hits: [], hitN: 0 };
+  hideAll(); letGo(); tracks.clear();
+  world = null; me = null; brains = []; result = null; seen = null; acc = 0; sight = null;
+  mode = 'netwait';
+  if (!s.host || s.over) return;
+  const players = addCpus(s.players.slice(0, 8).map((p, i) => ({ id: p.id, name: p.name, kind: p.id === RM.me ? 'me' : 'net', col: i, o: p.id === RM.me ? outfitId() : '' })));
+  world = newWorld(players, (Date.now() % 1e9) >>> 0);
+  world.ps.forEach((k, i) => {
+    net.recs.set(k.id, { kind: k.kind, drive: false, hand: false, silent: false, helped: false, inT: performance.now(), ep: 0, pid: '', done: 0, s: -1, bud: HIT_CAP, budT: 0 });
+    brains[i] = k.kind === 'cpu' ? cpuBrain(1, world.seed + i * 31) : null;
+  });
+  me = byId(world, RM.me) || null;
+  mode = 'netplay';
+  RM.send(hostState());
+}
+
+// ---- A guest hears the host ----
+function guestState(m) {
+  if (net.res || !(m.seq > net.lastSeq) || !Array.isArray(m.ps)) return;   // an older snapshot, overtaken
+  net.lastSeq = m.seq;
+  if (!world || world.seed !== m.seed) {
+    world = newWorld(m.ps.map(a => ({ id: a.id, name: a.n, col: a.c, kind: a.w === 1 ? 'cpu' : 'net', o: outfitStr(a.o) })), m.seed);
+    world.rt = m.rt;
+    me = byId(world, RM.me) || null;
+  }
+  const w = world, d = m.rt - w.rt;
+  w.rt += Math.abs(d) > 0.3 ? d : d * 0.15;
+  if (m.ph !== 'count') w.ph = m.ph;
+  for (const a of m.ps) {
+    const k = byId(w, a.id);
+    if (!k) continue;
+    if (k !== me) k.o = outfitStr(a.o);
+    k.hp = a.hp; k.ko = a.ko; k.by = a.by; k.own = a.own; k.stamp = a.s;
+    if (k === me) {
+      net.cpuMine = a.w === 2;
+      if (a.ep !== net.ep) { net.ep = a.ep; net.hits = []; net.h = -1; }
+      if (a.ack[0] === PID) net.hits = net.hits.filter(h => h[0] > a.ack[1]);
+      if (net.cpuMine || net.h < 0) { setSpot(k, a.p); k.mag = a.m; k.reload = a.rl; }
+      if (!net.cpuMine) net.h = a.own;
+    }
+    if (k !== me || net.cpuMine) { setSpot(k, a.p); pushSpot(k); showShots(k, a.sh, a.d); k.jumps = a.j; }
+    if (a.out && !k.out) { knockOut(w, k, a.out[0], a.out[1]); const by = byId(w, a.by); w.feed.push({ rt: w.rt, by: by ? by.name : '', who: k.name }); }
+    k.shots = Math.max(k.shots, a.sh);
+  }
+  if (mode === 'netwait') mode = 'netplay';
+}
+
+// ---- The host hears a guest ----
+function hostSpot(m, from) {
+  const k = byId(world, from), rec = net.recs.get(from);
+  if (!k || !rec || rec.kind !== 'net' || rec.drive || m.h !== k.own || !Array.isArray(m.p) || m.p.length !== 8 || !m.p.every(Number.isFinite)) return;
+  const pid = outfitStr(m.pid);
+  if (pid !== rec.pid) { rec.pid = pid; rec.done = 0; rec.s = -1; }
+  rec.inT = performance.now(); rec.silent = false; rec.hand = false;
+  if (m.s > rec.s && !k.out) {
+    rec.s = num(m.s); k.stamp = rec.s;
+    setSpot(k, m.p);
+    const r = Math.hypot(k.x, k.z);
+    if (r > ISLE_R) { k.x *= ISLE_R / r; k.z *= ISLE_R / r; }
+    k.y = clamp(k.y, 0, 8);
+    pushSpot(k); showShots(k, m.sh, m.d);
+    k.jumps = num(m.j); k.o = outfitStr(m.o); k.mag = clamp(Math.floor(num(m.m)), 0, MAG); k.reload = clamp(num(m.rl), 0, RELOAD);
+  }
+  // While the room waits, hits wait too: the phone sends them again.
+  if (RM.paused || !Array.isArray(m.hits)) return;
+  for (const [n, id] of m.hits) {
+    if (!Number.isInteger(n) || n <= rec.done) continue;   // taken already
+    rec.done = n;
+    const o = byId(world, id);
+    if (!o || o === k || Math.hypot(o.x - k.x, o.z - k.z) > RANGE + 10) continue;
+    rec.bud = Math.min(HIT_CAP, rec.bud + (world.rt - rec.budT) * HIT_RATE); rec.budT = world.rt;
+    if (rec.bud < 1) continue;
+    rec.bud--;
+    hurt(world, o, DMG, k);
+  }
+}
+
+// ---- Each frame, in a room ----
+function netTick(dt) {
+  if (!net || net.res || !world) return;
+  if (RM.paused) { if (RM.isHost) for (const rec of net.recs.values()) rec.inT = performance.now(); return; }
+  acc += dt;
+  while (acc >= STEP) { acc -= STEP; if (RM.isHost) hostStep(STEP); else guestStep(STEP); }
+  if (RM.isHost && world.ph === 'over') { hostEnd(); return; }
+  if ((net.sendT -= dt) > 0) return;
+  net.sendT = 1 / 15;
+  if (RM.isHost) RM.send(hostState());
+  else if (me && net.h >= 0 && !net.cpuMine) RM.send({ t: 'p', round: net.round, h: net.h, pid: PID, s: r3(stampNow()), p: [me.x, me.y, me.z, me.vx, me.vy, me.vz, me.yaw, me.pitch].map(r3),
+    sh: me.shots, d: me.dir.map(r3), j: me.jumps, m: me.mag, rl: r3(me.reload), o: outfitId(), hits: net.hits.slice(0, 20) });
+}
+function hostStep(dt) {
+  const w = world, now = performance.now(), run = [];
+  if (me) driveMe(dt);
+  w.ps.forEach((k, i) => {
+    const rec = net.recs.get(k.id);
+    // A phone silent for a second of running round: its player stands still.
+    rec.silent = rec.kind === 'net' && !rec.drive && !rec.hand && now - rec.inT > 1000;
+    if (rec.silent) { k.ix = k.iz = 0; k.jump = false; }
+    if (!runsHere(k)) return;
+    run.push(k);
+    if (brains[i] && !k.out && (rec.kind === 'cpu' || rec.drive || rec.hand)) driveCpu(k, brains[i], dt);
+  });
+  stepWorld(w, dt, run);
+  for (const k of run) k.stamp = stampNow();
+  if (w.ph !== 'play') return;
+  // Only the computer's left: they finish it quickly, nobody waits long for the result.
+  const hard = w.ps.some(k => !k.out && net.recs.get(k.id).kind !== 'cpu' && !net.recs.get(k.id).drive) ? 1 : 4;
+  stepBalls(w, dt, (b, o) => { if (b.by === RM.me) hitT = 0.15; hurt(w, o, DMG * hard, byId(w, b.by)); });
+  stormHurt(w, dt, hard);
+}
+function guestStep(dt) {
+  const mine = me && net.h >= 0 && !net.cpuMine && !me.out;
+  if (mine) driveMe(dt);
+  stepWorld(world, dt, mine ? [me] : []);
+  if (world.ph === 'play') stepBalls(world, dt, (b, o) => { hitT = 0.15; net.hits.push([++net.hitN, o.id]); });
+}
+
+// ---- The end ----
+function hostEnd() {
+  const m = { t: 'end', round: net.round, win: world.winner, res: standings(world).map(k => { const rec = net.recs.get(k.id); return { id: k.id, n: k.name, c: k.col, p: k.place, ko: k.ko, b: rec.kind === 'cpu' ? 1 : 0, m: rec.helped ? 1 : 0 }; }) };
+  RM.send(hostState());
+  RM.deliver(m);
+  RM.endRound();
+  netEnd(m);
+}
+function netEnd(m) {
+  if (!net || net.res) return;
+  net.res = m.res; net.win = m.win;
+  if (RM.isHost) lastEnd = m;
+  const row = m.res.find(o => o.id === RM.me), top = m.res.find(o => o.id === m.win);
+  result = { net: true, won: m.win === RM.me, winnerName: top ? top.n : '', place: row ? row.p : 0, ko: row ? row.ko : 0, helped: !!(row && row.m),
+    rows: m.res.map(o => ({ name: o.id === RM.me ? 'Sinä' : o.n, col: o.c, place: o.p, ko: o.ko, me: o.id === RM.me, cpu: !!o.b, helped: !!o.m })) };
+  if (RM.once(net.round)) showEnd(); else backRoom();   // seen already: straight back to the room
+}
+function backRoom() {
+  if (!net || !net.res) return;
+  const won = net.win === RM.me, top = net.res.find(o => o.id === net.win), name = top ? top.n : 'Joku';
+  RM.note('🏆 ' + (won ? 'Sinä' : name));
+  toSolo();
+  RM.backToRoom(won ? 'Voitit kierroksen!' : name + ' voitti kierroksen', won ? 'win' : 'lose');
+}
+function toSolo() {
+  if (!net) return;
+  net = null; brains = []; tracks.clear(); letGo();
+  showMenu();
+}
+let asuEl = null;
+function roomControls() {
+  if (!RM.extra || !RM.inRoom || asuEl || !outfit) return;
+  asuEl = document.createElement('button'); asuEl.type = 'button'; asuEl.textContent = '👕 Asu';
+  asuEl.addEventListener('click', () => AiPelitOutfits.open());
+  RM.extra(asuEl);
+}
+if (RM) {
+  RM.on('start', netStart);
+  RM.on('message', (m, from) => {
+    if (!net || !m || m.round !== net.round) return;
+    if (RM.isHost) { if (m.t === 'p' && world && !net.res) hostSpot(m, from); }
+    else if (from !== RM.hostId && RM.hostId) return;
+    else if (m.t === 's') guestState(m);
+    else if (m.t === 'end') netEnd(m);
+  });
+  RM.on('hello', id => {
+    if (net && !net.res && world) {
+      const k = byId(world, id), rec = net.recs.get(id);
+      if (k && rec && rec.kind === 'net' && !rec.drive && !k.out) { rec.hand = true; k.own++; k.ix = k.iz = 0; k.jump = false; rec.inT = performance.now(); }
+      RM.send(hostState(), id);
+    } else if (lastEnd && lastEnd.round === RM.round) RM.send(lastEnd, id);
+  });
+  RM.on('continue', ids => {
+    if (!net || net.res || !world) return;
+    world.ps.forEach((k, i) => {
+      const rec = net.recs.get(k.id);
+      if (!ids.includes(k.id) || rec.kind !== 'net' || rec.drive) return;
+      rec.drive = rec.helped = true; rec.hand = false; rec.ep++; k.own++;
+      brains[i] = cpuBrain(1, world.seed + i * 31 + 7);
+    });
+  });
+  RM.on('back', id => {
+    const k = net && world && byId(world, id), rec = k && net.recs.get(id);
+    if (!rec || !rec.drive) return;
+    // The computer plays on until the phone's first spot with the new count.
+    rec.drive = false; rec.hand = true; rec.inT = performance.now(); k.own++;
+    RM.send(hostState(), id);
+  });
+  RM.on('lobby', toSolo);
+  RM.on('leave', toSolo);
+  RM.on('menu', () => { if (net) toSolo(); else showMenu(); });
+  RM.on('peers', roomControls);
+}
