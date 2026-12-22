@@ -20,8 +20,10 @@ const POST_IN = ['mylly', 'masto', 'kuusi', 'paasi'], WIDE_IN = ['siilo', 'talo'
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const rng = a => () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-// The valley's centre line and the ground's height along it.
-const centre = s => 70 * Math.sin(s / 720) + 28 * Math.sin(s / 290);
+// The valley's centre line, one bend after another, how sharply it bends (right is plus), and the
+// ground's height along it.
+const centre = s => 55 * Math.sin(s / 110) + 70 * Math.sin(s / 430) + 10 * Math.sin(s / 53);
+const bend = s => (centre(s + 20) - 2 * centre(s) + centre(s - 20)) / 400;
 const ground = s => 5 * Math.sin(s / 260) + 2 * Math.sin(s / 115);
 const zoneAt = s => Math.floor(Math.max(0, s) / ZONE) % ZONES.length;
 
@@ -36,10 +38,11 @@ function newGame(seed) {
 // ---- The course ----
 function soft(k, s, x) { return Object.assign({ k, s, x, gone: false, soft: true }, SOFT[k]); }
 function solid(k, s, x, w, y0, y1, d) { return { k, s, x, w, y0, y1, d, soft: false, hit: false, done: false }; }
-// Every chunk leaves a lane open at ground level, round g.lane, at least 10 m wide.
+// Every chunk leaves a lane open at ground level, round g.lane, at least 10 m wide. In a bend it pulls
+// to the inside, so the way through cuts the corner.
 function chunk(g, i) {
   const r = rng(g.seed * 7919 + i * 104729), s0 = i * CHUNK, z = zoneAt(s0), hard = clamp(s0 / 9000, 0, 1), out = [];
-  const lane = g.lane = clamp(g.lane + (r() - 0.5) * (14 + 10 * hard), -14, 14);
+  const lane = g.lane = clamp(g.lane + (r() - 0.5) * (10 + 8 * hard) + 0.7 * (14 * clamp(bend(s0 + 40) / 0.004, -1, 1) - g.lane), -14, 14);
   const small = SOFT_IN[z][0], big = () => SOFT_IN[z][1 + Math.floor(r() * 2)];
   const kind = i < 4 ? 'free' : ['posts', 'wide', 'bridge', 'free'][Math.floor(r() * (4 - 0.8 * hard))], at = s0 + 40;
   const gap = 9 - 2.5 * hard;                     // half the open lane

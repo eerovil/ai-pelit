@@ -140,6 +140,24 @@ def test_y9_there_is_always_a_way_through(page):
     assert worst > 2.5   # the jet's radius is 1.2
 
 
+def test_the_course_is_one_bend_after_another_and_the_way_through_cuts_them(page):
+    # Eero, trying the first draft: more bends ("Enemmän mutkia").
+    turns, inside = rules(page, """const way = s => Math.atan((centre(s + 1) - centre(s - 1)) / 2) * 180 / Math.PI; const ends = [];
+      for (let s = 10; s < 14000; s += 5) if ((way(s) - way(s - 5)) * (way(s + 5) - way(s)) <= 0) ends.push(way(s));
+      const big = ends.filter((w, i) => i && Math.abs(w - ends[i - 1]) > 30).length / 14;
+      let inside = 0, n = 0; for (let seed = 1; seed <= 10; seed++) { const g = newGame(seed); while (g.made < 200) { const s = g.made * CHUNK + 40; chunk(g, g.made++); if (Math.abs(bend(s)) > 0.003) { n++; inside += g.lane * bend(s) > 0; } } }
+      return [big, inside / n];""")
+    assert turns >= 2.5, turns      # bends of more than 30 degrees in a kilometre
+    assert inside > 0.75, inside
+
+
+def test_flying_low_without_steering_does_not_beat_even_a_shaky_player(page):
+    # The middle of 41 rounds: one round's score swings too much to compare.
+    low, shaky = rules(page, """return [0, 1].map(steers => Array.from({ length: 41 }, (_, n) => n + 1).map(n => { const g = newGame(n); g.ty = 4; let i = 0;
+      while (g.phase === 'fly' && g.t < 400) { if (steers && i++ % 6 === 0) autopilot(g, 0.1, 3, 90); step(g, 1 / 60); g.fx.length = 0; } return g.score; }).sort((a, b) => a - b)[20]);""")
+    assert low * 3 < shaky, (low, shaky)
+
+
 def test_a_careful_pilot_outlasts_a_shaky_one_and_every_round_ends(page):
     fly = "([err, eye]) => [1, 2, 3].map(n => { const g = newGame(n); let i = 0; while (g.phase === 'fly' && g.t < 400) { if (i++ % 6 === 0) autopilot(g, 0.1, err, eye); step(g, 1 / 60); g.fx.length = 0; } return [g.t, g.score]; })"
     good, shaky = page.evaluate(fly, [1, 130]), page.evaluate(fly, [4, 70])

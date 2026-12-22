@@ -122,6 +122,7 @@ window.THREE_LIB.then(T => {
   G3D.resize = () => { const w = el.clientWidth || innerWidth, h = el.clientHeight || innerHeight; rd.setSize(w, h, false); cam.aspect = w / h; };
 
   let zone = -1;
+  const turnAt = s => -Math.atan((centre(s + 4) - centre(s)) / 4);      // which way the valley points
   G3D.draw = (g, dt, clock) => {
     tune(dt);
     const b = blend(g.s), fast = clamp((g.v - 80) / 110, 0, 1), first = Math.floor((g.s - 30) / STEP_S);
@@ -135,7 +136,7 @@ window.THREE_LIB.then(T => {
     for (const o of g.objs) {
       if (o.s < g.s - 14 || o.gone) continue;
       const x = centre(o.s) + o.x, y = ground(o.s), z = g.s - o.s;
-      if (o.soft) { const i = put(o.k, x, y, z); if (o.k === 'auto') pools.auto.setColorAt(i, PAINT[Math.floor(hash(o.s) * PAINT.length)]); continue; }
+      if (o.soft) { const i = put(o.k, x, y, z, 1, 1, 1, Q.setFromEuler(E.set(0, turnAt(o.s), 0))); if (o.k === 'auto') pools.auto.setColorAt(i, PAINT[Math.floor(hash(o.s) * PAINT.length)]); continue; }
       put(o.k, x, y + o.y0 - (o.y0 ? 0 : 1), z, o.w * 2, o.y1 - o.y0 + (o.y0 ? 0 : 1), o.d * 2);
       if (o.k === 'mylly') put('lapa', x, y + o.y1, z + 1.6, 1, 1, 1, Q.setFromEuler(E.set(0, 0, clock * 1.6 + o.x)));
     }
@@ -154,8 +155,8 @@ window.THREE_LIB.then(T => {
     for (const k of ['pala', 'auto']) if (pools[k].instanceColor) pools[k].instanceColor.needsUpdate = true;
     for (const k in pools) pools[k].instanceMatrix.needsUpdate = true;
 
-    const cx = centre(g.s), gy = ground(g.s), yaw = -Math.atan((centre(g.s + 4) - cx) / 4);
-    roll += (clamp(-g.vx / 42, -1.15, 1.15) - roll) * Math.min(1, dt * 10);
+    const cx = centre(g.s), gy = ground(g.s), yaw = turnAt(g.s), lean = clamp(bend(g.s + 15) * 130, -0.7, 0.7);
+    roll += (clamp(-g.vx / 42 - lean, -1.25, 1.25) - roll) * Math.min(1, dt * 10);
     jet.position.set(cx + g.x, gy + g.y, 0);
     jet.rotation.set(clamp(g.vy / 90, -0.4, 0.4), yaw - g.vx / 260, roll + (g.safe > 0.6 ? Math.sin(clock * 40) * 0.4 : 0), 'YXZ');
     // Blinking while a crash is still shaking it.
@@ -166,10 +167,11 @@ window.THREE_LIB.then(T => {
     vapor.visible = reach.visible = g.sonic;
     vapor.material.opacity = 0.07 + 0.04 * Math.sin(clock * 53); vapor.scale.setScalar(0.92 + 0.08 * Math.sin(clock * 37));
     reach.position.set(centre(g.s + LEAD) + g.x, ground(g.s + LEAD) + g.y, -LEAD); reach.scale.setScalar(boomR(g.v) * (0.96 + 0.04 * Math.sin(clock * 30)));
-    for (const r of blast) { r.t += dt; r.visible = r.t > 0 && r.t < 0.6; const f = clamp(r.t / 0.6, 0, 1); r.scale.setScalar(2 + 46 * f); r.material.opacity = 0.85 * (1 - f); r.position.set(cx + g.x, gy + g.y, -6 - 60 * f); }
+    for (const r of blast) { r.t += dt; r.visible = r.t > 0 && r.t < 0.6; const f = clamp(r.t / 0.6, 0, 1); r.scale.setScalar(2 + 46 * f); r.material.opacity = 0.85 * (1 - f); r.position.set(centre(g.s + 6 + 60 * f) + g.x, gy + g.y, -6 - 60 * f); }
     const lift = 1 + g.y / 16; dark.position.set(cx + g.x, gy + 0.08, 0); dark.scale.set(1.0 * lift, 1.3 * lift, 1); dark.material.opacity = 0.34 / lift;
     lines.material.opacity = 0.05 + 0.35 * fast;
-    air.forEach((l, i) => { l.z += g.v * 1.2 * dt; if (l.z > 12) l.z -= 170; lines.setMatrixAt(i, M.compose(P.set(cx + g.x * 0.9 + Math.cos(l.a) * l.r, Math.max(gy + 0.6, gy + g.y + Math.sin(l.a) * l.r), l.z), Q0, Z.set(1, 1, 3 + 12 * fast))); });
+    Q.setFromEuler(E.set(0, yaw, 0));
+    air.forEach((l, i) => { l.z += g.v * 1.2 * dt; if (l.z > 12) l.z -= 170; lines.setMatrixAt(i, M.compose(P.set(centre(g.s - l.z) + g.x * 0.9 + Math.cos(l.a) * l.r, Math.max(gy + 0.6, gy + g.y + Math.sin(l.a) * l.r), l.z), Q, Z.set(1, 1, 3 + 12 * fast))); });
     lines.instanceMatrix.needsUpdate = true;
 
     // The camera hangs behind, a little late, and opens up with the speed.
@@ -179,7 +181,7 @@ window.THREE_LIB.then(T => {
     let py = camY + 3;
     for (const o of g.objs) if (o.k === 'kansi' && Math.abs(o.s - g.s) < 18 && g.y < o.y0) py = Math.min(py, o.y0 - 1.2);   // under a bridge with the jet
     cam.position.set(px + (Math.random() - 0.5) * wob, base + py + (Math.random() - 0.5) * wob, back);
-    cam.up.set(Math.sin(-roll * 0.12), Math.cos(roll * 0.12), 0);
+    cam.up.set(Math.sin(-roll * 0.2), Math.cos(roll * 0.2), 0);
     cam.lookAt(centre(g.s + 45) + camX, ground(g.s + 45) + camY * 0.92 + 1.6, -45);
     fov += ((cam.aspect < 1 ? 72 : 52) + 26 * fast - fov) * Math.min(1, dt * 4);
     cam.fov = fov; cam.updateProjectionMatrix();
