@@ -95,7 +95,7 @@ surface.addEventListener('pointermove', e => {
   if (!drag || e.pointerId !== drag.id || mode !== 'play') return;
   if (drag.x === null) { drag.x = e.clientX; drag.y = e.clientY; }
   const dx = e.clientX - drag.x, dy = drag.y - e.clientY; drag.x = e.clientX; drag.y = e.clientY;
-  steer(game, dx * reachPx(), rise(dx, dy) * reachPx() * 0.7);
+  steer(game, dx * reachPx(), rise(dx, dy) * reachPx() * 0.85);
 });
 for (const t of ['pointerup', 'pointercancel']) surface.addEventListener(t, e => { if (drag && e.pointerId === drag.id) drag = null; });
 $('aloita').addEventListener('click', () => { if (G3D.ready) start(); });

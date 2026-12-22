@@ -26,7 +26,7 @@ window.THREE_LIB.then(T => {
   const layer = (m, n) => gfx ? gfx.layer(m, n) : m;
   const M = new T.Matrix4(), Q = new T.Quaternion(), Q0 = new T.Quaternion(), E = new T.Euler(), P = new T.Vector3(), Z = new T.Vector3(), C = new T.Color(), C2 = new T.Color();
   const lit = new T.MeshLambertMaterial({ vertexColors: true }), shapes = makeShapes(T), pools = {};
-  for (const [k, n] of Object.entries({ paali: 120, lato: 40, torni: 40, auto: 120, lasi: 60, lumiukko: 120, iglu: 50, kaktus: 120, mylly: 40, masto: 40, kuusi: 150, paasi: 150, siilo: 24, talo: 150, jaa: 24, kansi: 8, pilari: 40, lapa: 40, tolppa: 60, pala: 320 })) {
+  for (const [k, n] of Object.entries({ paali: 120, lato: 40, torni: 40, auto: 120, lasi: 60, lumiukko: 120, iglu: 50, kaktus: 120, mylly: 40, masto: 40, kuusi: 150, paasi: 150, siilo: 24, talo: 150, jaa: 24, kansi: 8, muuri: 6, portti: 6, pilari: 40, lapa: 40, tolppa: 60, pala: 320 })) {
     const im = pools[k] = new T.InstancedMesh(shapes[k], lit, n); im.max = n; im.count = 0; im.frustumCulled = false; scene.add(im);
   }
   function put(k, x, y, z, sx = 1, sy = 1, sz = 1, q = Q0) { const im = pools[k]; if (im.count < im.max) im.setMatrixAt(im.count++, M.compose(P.set(x, y, z), q, Z.set(sx, sy, sz))); return im.count - 1; }
@@ -179,7 +179,7 @@ window.THREE_LIB.then(T => {
     shake = Math.max(0, shake - dt * 2.4);
     const back = 9.5 + 1.5 * fast, wob = shake * 0.7 + (g.sonic ? 0.05 : 0), px = centre(g.s - back) + camX, base = ground(g.s - back);
     let py = camY + 3;
-    for (const o of g.objs) if (o.k === 'kansi' && Math.abs(o.s - g.s) < 18 && g.y < o.y0) py = Math.min(py, o.y0 - 1.2);   // under a bridge with the jet
+    for (const o of g.objs) if (HANGS[o.k] && Math.abs(o.s - g.s) < 18 && g.y < o.y0) py = Math.min(py, o.y0 - 1.2);   // under a bridge or a gate with the jet
     cam.position.set(px + (Math.random() - 0.5) * wob, base + py + (Math.random() - 0.5) * wob, back);
     cam.up.set(Math.sin(-roll * 0.2), Math.cos(roll * 0.2), 0);
     cam.lookAt(centre(g.s + 45) + camX, ground(g.s + 45) + camY * 0.92 + 1.6, -45);

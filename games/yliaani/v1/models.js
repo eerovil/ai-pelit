@@ -23,6 +23,9 @@ function makeShapes(T) {
   const box = new T.BoxGeometry(1, 1, 1), ball = new T.SphereGeometry(1, 10, 7), cyl = new T.CylinderGeometry(1, 1, 1, 10);
   const cone = new T.ConeGeometry(1, 1, 8), dome = new T.SphereGeometry(1, 12, 5, 0, TAU, 0, Math.PI / 2), roof = new T.CylinderGeometry(1, 1, 1, 3), rock = new T.DodecahedronGeometry(1, 0);
   const b = (color, at, size, rot) => ({ geo: box, color, at, size, rot }), c = (geo, color, at, size, rot) => ({ geo, color, at, size, rot });
+  // An arrow head on the side the jet comes from, h high from y (downward when h is negative).
+  const ROW = Array.from({ length: 9 }, (_, i) => (i - 4) / 9);
+  const arrow = (x, y, h) => { const p = [[-0.032, 0], [0.032, 0], [0, h]]; if (h < 0) p.reverse(); return { geo: new T.ExtrudeGeometry(new T.Shape(p.map(q => new T.Vector2(...q))), { depth: 0.12, bevelEnabled: false }), color: '#ffd23f', at: [x, y, 0.5] }; };
   const S = {
     paali: [c(cyl, '#e9bf4b', [0, 1.2, 0], [1.2, 2.2, 1.2], [0, 0, Math.PI / 2]), c(cyl, '#c7962c', [0, 1.2, 0], [0.8, 2.26, 0.8], [0, 0, Math.PI / 2])],
     lato: [b('#c23b2e', [0, 2.2, 0], [7, 4.4, 8]), c(roof, '#5a4a48', [0, 4.9, 0], [4.2, 8.6, 2.6], [-Math.PI / 2, 0, 0]), b('#ffffff', [0, 1.6, 4.05], [2.6, 3.2, 0.1]), b('#c23b2e', [0, 1.6, 4.1], [2.1, 2.7, 0.1])],
@@ -41,6 +44,9 @@ function makeShapes(T) {
     talo: [b('#5d6b94', [0, 0.5, 0], [1, 1, 1]), ...Array.from({ length: 9 }, (_, i) => b(i % 3 ? '#ffd98a' : '#a9d4ff', [0, 0.1 + i * 0.1, 0], [i % 2 ? 0.8 : 0.9, 0.035, 1.02])), ...Array.from({ length: 9 }, (_, i) => b('#ffd98a', [0, 0.1 + i * 0.1, 0], [1.02, 0.035, 0.8])), b('#3d4870', [0, 0.995, 0], [1.05, 0.03, 1.05])],
     jaa: [c(rock, '#b9e2f7', [0, 0.36, 0], [0.55, 0.45, 0.55]), c(rock, '#e6f6ff', [0.06, 0.74, 0], [0.42, 0.3, 0.42], [0, 0.6, 0]), b('#a5d3ee', [0, 0.12, 0], [0.98, 0.26, 0.9])],
     kansi: [b('#aeb6c6', [0, 0.5, 0], [1, 1, 1]), b('#ffd23f', [0, 0.16, 0], [1.001, 0.16, 1.05]), b('#7c869b', [0, 1.1, 0.46], [1, 0.25, 0.06]), b('#7c869b', [0, 1.1, -0.46], [1, 0.25, 0.06])],
+    // The wall to fly over points up, the gate to duck under points down. The gate is a see-through frame.
+    muuri: [b('#33427a', [0, 0.5, 0], [1, 1, 1]), b('#ffd23f', [0, 0.95, 0], [1.002, 0.12, 1.15]), ...ROW.map(x => arrow(x, 0.2, 0.55))],
+    portti: [b('#ffd23f', [0, 0.03, 0], [1.002, 0.06, 1.15]), ...[0.36, 0.68, 0.98].map(y => b('#33427a', [0, y, 0], [1, 0.035, 1])), ...Array.from({ length: 10 }, (_, i) => b('#33427a', [-0.5 + i / 9, 0.5, 0], [0.012, 1, 0.8])), ...ROW.map(x => arrow(x, 0.3, -0.2))],
     pilari: [b('#8f99ad', [0, 0.5, 0], [1, 1, 1]), b('#ffd23f', [0, 0.12, 0], [1.06, 0.1, 1.06])],
     lapa: [0, 1, 2].map(i => b('#ffffff', [Math.sin(i * TAU / 3) * 4.4, Math.cos(i * TAU / 3) * 4.4, 0], [0.9, 8.8, 0.18], [0, 0, -i * TAU / 3])).concat(c(ball, '#e8364f', [0, 0, 0.2], [0.8, 0.8, 0.8])),
     tolppa: [b('#ffffff', [0, 0.55, 0], [0.22, 1.1, 0.22]), b('#ff5a3c', [0, 0.95, 0], [0.26, 0.25, 0.26])],

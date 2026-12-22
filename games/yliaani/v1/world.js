@@ -17,6 +17,7 @@ const SOFT = {
   iglu: { h: 3.2, r: 3.2, p: 30 }, kaktus: { h: 4.4, r: 1, p: 10 },
 };
 const SOFT_IN = [['paali', 'lato', 'torni'], ['auto', 'lasi', 'lasi'], ['lumiukko', 'iglu', 'lato'], ['kaktus', 'torni', 'auto']];
+const HANGS = { kansi: true, portti: true };     // these leave the ground free
 const POST_IN = ['mylly', 'masto', 'kuusi', 'paasi'], WIDE_IN = ['siilo', 'talo', 'jaa', 'paasi'];
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -39,15 +40,27 @@ function newGame(seed) {
 // ---- The course ----
 function soft(k, s, x) { return Object.assign({ k, s, x, gone: false, soft: true }, SOFT[k]); }
 function solid(k, s, x, w, y0, y1, d) { return { k, s, x, w, y0, y1, d, soft: false, hit: false, done: false }; }
+// Now and then the way goes over or under: a wall right across to fly over, and often a gate two chunks
+// later that is open only near the ground.
+const RISE = 7;
+function hurdle(seed, i) {
+  const n = Math.floor(i / RISE), r = rng(seed * 6151 + n * 92821), at = Math.floor(r() * 4), both = r() < 0.6;
+  return n < 1 ? '' : i % RISE === at ? 'over' : i % RISE === at + 2 && both ? 'under' : '';
+}
 // Every chunk leaves a lane open at ground level, round g.lane, at least 10 m wide. In a bend it pulls
 // to the inside, so the way through cuts the corner.
 function chunk(g, i) {
   const r = rng(g.seed * 7919 + i * 104729), s0 = i * CHUNK, z = zoneAt(s0), hard = clamp(s0 / 9000, 0, 1), out = [];
   const lane = g.lane = clamp(g.lane + (r() - 0.5) * (10 + 8 * hard) + 0.7 * (14 * clamp(bend(s0 + 40) / 0.004, -1, 1) - g.lane), -14, 14);
   const small = SOFT_IN[z][0], big = () => SOFT_IN[z][1 + Math.floor(r() * 2)];
-  const kind = i < 4 ? 'free' : ['posts', 'wide', 'bridge', 'free'][Math.floor(r() * (4 - 0.8 * hard))], at = s0 + 40;
+  let kind = i < 4 ? 'free' : ['posts', 'wide', 'bridge', 'free'][Math.floor(r() * (4 - 0.8 * hard))], at = s0 + 40;
   const gap = 9 - 2.5 * hard;                     // half the open lane
-  if (kind === 'posts') {
+  // No bridge right before or after a wall, so there is room to climb and to come down.
+  if (kind === 'bridge' && (hurdle(g.seed, i - 1) === 'over' || hurdle(g.seed, i + 1) === 'over')) kind = 'free';
+  kind = hurdle(g.seed, i) || kind;
+  if (kind === 'over') out.push(solid('muuri', at, 0, HALF + 14, 0, 6 + 2 * hard + r() * 2, 1.2));
+  else if (kind === 'under') out.push(solid('portti', at, 0, HALF + 14, 9 - 1.5 * hard, YMAX + 5, 1.2));
+  else if (kind === 'posts') {
     // Slim ones: one on each edge of the lane, so the way between them is the tempting one.
     for (const sd of [-1, 1]) {
       const x = lane + sd * (gap + 1.5 + r() * 2);
@@ -70,8 +83,8 @@ function chunk(g, i) {
   for (let k = 0; k < n; k++) out.push(soft(small, s0 + 4 + k * 8, sx + k * dx));
   for (let k = 0; k < 3; k++) out.push(soft(r() < 0.45 ? big() : small, s0 + r() * CHUNK, (r() < 0.5 ? -1 : 1) * (6 + r() * 22)));
   // Nothing breakable stands inside something solid.
-  return out.filter(o => !o.soft || !out.some(b => !b.soft && b.k !== 'kansi' && Math.abs(b.x - o.x) < b.w + o.r && Math.abs(b.s - o.s) < b.d + o.r)
-    && !(kind === 'bridge' && o.h > 7 && Math.abs(o.s - at) < 8));
+  return out.filter(o => !o.soft || !out.some(b => !b.soft && !HANGS[b.k] && Math.abs(b.x - o.x) < b.w + o.r && Math.abs(b.s - o.s) < b.d + o.r)
+    && !((kind === 'bridge' || kind === 'under') && o.h > 7 && Math.abs(o.s - at) < 8));
 }
 function build(g) {
   while (g.made * CHUNK < g.s + AHEAD) g.objs.push(...chunk(g, g.made++));
@@ -155,8 +168,8 @@ function steer(g, dx, dy) { g.tx = clamp(g.tx + dx, -HALF, HALF); g.ty = clamp(g
 // A pilot for the menu's backdrop and the tests: keeps to the open way and squeezes past.
 // `err` metres of shaky hand, `eye` metres it looks ahead.
 function autopilot(g, dt, err = 0, eye = 130) {
-  const next = g.objs.filter(o => !o.soft && o.k !== 'kansi' && o.s + o.d > g.s && o.s < g.s + eye).sort((a, b) => a.s - b.s);
-  const deck = g.objs.some(o => o.k === 'kansi' && o.s + o.d > g.s && o.s < g.s + eye);
+  const next = g.objs.filter(o => !o.soft && !HANGS[o.k] && o.k !== 'muuri' && o.s + o.d > g.s && o.s < g.s + eye).sort((a, b) => a.s - b.s);
+  const across = g.objs.filter(o => (HANGS[o.k] || o.k === 'muuri') && o.s + o.d > g.s && o.s < g.s + eye * 0.7).sort((a, b) => a.s - b.s)[0];
   const row = next.filter(o => o.s < next[0].s + 24);
   let bestX = clamp(g.x, -HALF, HALF), bestC = 1e9;
   for (let x = -HALF; x <= HALF; x += 1) {
@@ -166,5 +179,5 @@ function autopilot(g, dt, err = 0, eye = 130) {
     if (c < bestC) { bestC = c; bestX = x; }
   }
   const n = Math.sin(g.t * 1.7) + Math.sin(g.t * 2.9 + 1);
-  g.tx = clamp(bestX + err * n, -HALF, HALF); g.ty = clamp((deck ? 4 : 4.5) + err * 0.4 * n, YMIN, YMAX);
+  g.tx = clamp(bestX + err * n, -HALF, HALF); g.ty = clamp((!across ? 4.5 : HANGS[across.k] ? 4 : across.y1 + 2.6) + err * 0.4 * n, YMIN, YMAX);
 }

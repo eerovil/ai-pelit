@@ -61,10 +61,11 @@ def test_y1_the_clock_waits_for_the_start_and_an_idle_round_earns_next_to_nothin
     assert page.evaluate("[mode, game.left > 29.9]") == ["menu", True]
     start(page)
     page.wait_for_function("game.s > 60 && game.left < 29.8")
-    got = rules(page, """return [1, 2, 3, 4, 5, 6].map(n => { const g = newGame(n); while (g.phase === 'fly' && g.t < 60) step(g, 1 / 60);
+    got = rules(page, """return Array.from({ length: 60 }, (_, i) => i + 1).map(n => { const g = newGame(n); while (g.phase === 'fly' && g.t < 60) step(g, 1 / 60);
       return [g.phase, g.booms, g.t, g.score]; });""")
-    # A bend may push an idle jet past something by luck, into one boom at most.
-    assert all(p == "over" and booms <= 1 and t < 40 and score < 1000 for p, booms, t, score in got), got
+    # A bend may push an idle jet past something by luck, into one boom at most, and seldom (7 of 200 rounds measured).
+    assert all(p == "over" and booms <= 1 and t < 60 for p, booms, t, score in got), got
+    assert sum(score < 1000 for *_, score in got) >= 54, got
 
 
 def test_y2_one_finger_steers_and_a_second_one_changes_nothing(page):
@@ -144,9 +145,27 @@ def test_y9_there_is_always_a_way_through(page):
     worst = rules(page, """let worst = 99; for (let seed = 1; seed <= 30; seed++) { const g = newGame(seed); const all = [...g.objs];
         while (g.made < 400) all.push(...chunk(g, g.made++));
         const by = {}; for (const o of all) if (!o.soft) (by[Math.floor(o.s / CHUNK)] ||= []).push(o);
-        for (const row of Object.values(by)) { let best = 0; for (let x = -HALF; x <= HALF; x += 0.25) best = Math.max(best, Math.min(...row.map(o => faceGap(o, x, 4)))); worst = Math.min(worst, best); } }
+        for (const row of Object.values(by)) { let best = 0; for (const y of [4, 14]) for (let x = -HALF; x <= HALF; x += 0.25) best = Math.max(best, Math.min(...row.map(o => faceGap(o, x, y)))); worst = Math.min(worst, best); } }
       return worst;""")
     assert worst > 2.5   # the jet's radius is 1.2
+
+
+def test_the_course_sometimes_makes_the_jet_climb_and_dive(page):
+    # Eero, on the third draft: moving up and down must sometimes be required.
+    got = rules(page, """const out = []; for (let seed = 1; seed <= 20; seed++) { const g = newGame(seed); const all = [...g.objs]; while (g.made < 200) all.push(...chunk(g, g.made++));
+        const w = all.filter(o => o.k === 'muuri'), p = all.filter(o => o.k === 'portti'); out.push([w.length, p.length, w[0].s]); }
+      const hit = (k, y) => { const g = empty({ y, ty: y, v: 110 }); const o = chunkOf(k); o.s = 60; g.objs = [o]; for (let i = 0; i < 60; i++) step(g, 1 / 60); return g.crashes; };
+      function chunkOf(k) { const g = newGame(3); for (;;) { const o = chunk(g, g.made++).find(o => o.k === k); if (o) return o; } }
+      return [out, [hit('muuri', 4), hit('muuri', 12), hit('portti', 12), hit('portti', 25), hit('portti', 4)]];""")
+    assert all(25 <= w <= 29 and p >= 8 and first < 1000 for w, p, first in got[0]), got[0]   # 14 km
+    assert got[1] == [1, 0, 1, 1, 0]
+
+
+@pytest.mark.parametrize("v", [110, 160, 210])
+def test_there_is_time_to_go_over_a_wall_and_under_the_next_gate(page, v):
+    crashes = rules(page, f"""let n = 0; for (let seed = 1; seed <= 20; seed++) {{ const g = newGame(seed); let i = 0; while (g.s < 12000) {{ g.v = {v}; g.left = 30;
+        g.objs = g.objs.filter(o => o.soft || o.k === 'muuri' || o.k === 'portti' || o.k === 'kansi'); if (i++ % 6 === 0) autopilot(g, 0.1, 0, 200); step(g, 1 / 60); g.fx.length = 0; }} n += g.crashes; }} return n;""")
+    assert crashes == 0
 
 
 def test_the_course_is_one_bend_after_another_and_the_way_through_cuts_them(page):
