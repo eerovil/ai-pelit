@@ -1,5 +1,5 @@
 'use strict';
-// Vain ylös v1: the picture, on the WebGL canvas #g under the 2D canvas #c. It only reads the rules'
+// Vain ylös v2: the picture, on the WebGL canvas #g under the 2D canvas #c. It only reads the rules'
 // world. A phone that cannot draw WebGL gets G3D.failed and a Finnish note.
 window.G3D = { failed: false, ready: false, draw() {}, resize() {}, project() { return null; } };
 // softBox: a box with rounded edges. fuse: many shapes in one, each with its own colour.

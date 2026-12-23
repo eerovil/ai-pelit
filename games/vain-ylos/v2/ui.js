@@ -139,6 +139,7 @@ function steer(sx, sy) {
 function tick() {
   if (climbRoom.active() && game.won) {
     game.t += STEP;
+    game.climbT = Math.max(0, game.climbT - STEP);
     game.vx = game.vz = 0;
     return;
   }

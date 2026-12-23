@@ -1,5 +1,5 @@
 'use strict';
-// Vain ylös v1 (#701): the rules in plain numbers, with no drawing. One long fixed route of floating
+// Vain ylös v2 (#701, #704): the rules in plain numbers, with no drawing. One long fixed route of floating
 // Finnish odds and ends (tavarat.js) goes round and round upwards. Nothing hurts and nothing sends
 // one back: a player who misses falls until something is under. Six wide resting places, one under
 // each stretch, catch most of the falls.

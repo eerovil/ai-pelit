@@ -1,5 +1,5 @@
 'use strict';
-// Vain ylös v1: the things one climbs on, as plain data. world.js stands the player on the solid
+// Vain ylös v2: the things one climbs on, as plain data. world.js stands the player on the solid
 // parts and draw3d.js draws all of them, so what is seen and what holds are the same thing.
 // Metres, y 0 at the thing's bottom, +z the way the route goes over it. A part is
 // { g: shape, c: colour, p: middle, s: size, r: turn, solid: 'box' | 'round' }.
