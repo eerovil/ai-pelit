@@ -149,7 +149,7 @@ WHOLE = r"""
     // Like a person: a jump only once the view shows where to, standing still until then.
     if (go && on && !(c && c.bounce)) { const e = Math.abs(wrap(Math.atan2(g.x - T[0], g.z - T[2]) - g.yaw)); if (e > 0.3 && Math.hypot(T[0] - g.x, T[2] - g.z) > 1.2) { to = null; jump = false; waits++; } else if (jump && g.vx * (T[0] - g.x) + g.vz * (T[2] - g.z) < 0) jump = false; }
     let ix = 0, iz = 0; if (to) { ix = to[0] - g.x; iz = to[2] - g.z; const l = Math.hypot(ix, iz) || 1, m = Math.min(1, l / 0.6) / l; ix *= m; iz *= m; }
-    const cy = Math.cos(g.yaw), sn = Math.sin(g.yaw), sx = cy * ix - sn * iz, sy = sn * ix + cy * iz;
+    const cy = Math.cos(g.yaw + drift), sn = Math.sin(g.yaw + drift), sx = cy * ix - sn * iz, sy = sn * ix + cy * iz;
     if (Math.hypot(sx, sy) > 0.5) sticks.push(Math.abs(Math.atan2(sx, -sy)));
     if (jump && jumpPtr === null && go && on) { const a = aimOf(n), p = Math.abs(wrap(Math.atan2(g.x - a[0], g.z - a[2]) - g.yaw)); jumps.push([p, g.step, c ? c.kind : 'yard', Math.hypot(a[0] - g.x, a[2] - g.z)]); }
     stick = { id: 1, x0: 80, y0: 500, x: 80 + sx * 50, y: 500 + sy * 50 }; jumpPtr = jump ? 3 : null;
@@ -188,12 +188,29 @@ def test_c11_only_a_looking_thumb_stops_the_view_a_thumb_on_hyppy_does_not(page)
     assert page.evaluate("looking()")
 
 
-def test_c11_running_somewhere_else_for_a_while_turns_the_view_after_the_runner(page):
+def test_c11_running_somewhere_else_for_a_while_turns_the_view_but_not_the_runner(page):
     page.click("#alusta")
-    off = page.evaluate("""() => { window.HOLD = true; const a = game.yaw + Math.PI * 0.8, dx = -Math.sin(a), dz = -Math.cos(a), out = [];
-      for (let i = 0; i < 150; i++) { const cy = Math.cos(game.yaw), sn = Math.sin(game.yaw); stick = { id: 1, x0: 0, y0: 0, x: (cy * dx - sn * dz) * 50, y: (sn * dx + cy * dz) * 50 }; tick(); out.push(Math.abs(wrap(a - game.yaw))); }
-      return [out[25], out[149]]; }""")
-    assert off[0] > 2 and off[1] < 0.2
+    off = page.evaluate("""() => { window.HOLD = true; const a = game.yaw + Math.PI * 0.8, out = [];
+      stick = { id: 1, x0: 0, y0: 0, x: -Math.sin(a - game.yaw) * 50, y: -Math.cos(a - game.yaw) * 50 };   // held still all the time
+      for (let i = 0; i < 150; i++) { tick(); out.push([Math.abs(wrap(a - game.yaw)), Math.abs(wrap(a - Math.atan2(-game.vx, -game.vz)))]); }
+      return [out[25][0], out[149][0], Math.max(...out.slice(20).map(o => o[1]))]; }""")
+    assert off[0] > 2 and off[1] < 0.2 and off[2] < 0.01
+
+
+def test_c13_a_thumb_held_still_never_steers_to_the_next_thing_by_itself(page):
+    page.click("#alusta")
+    got = rules(page, """window.HOLD = true; const out = [], hold = (x, y) => { stick = { id: 1, x0: 0, y0: 0, x, y }; };
+      const heading = () => Math.atan2(-game.vx, -game.vz);
+      const set = () => { stick = null; tick(); Object.assign(game, { x: 13, y: 0, z: -8, from: 0, ground: true, on: -1, step: -1, vx: 0, vz: 0, stun: 0, calm: 0 }); const q = aimOf(WORLD.route[0]); game.yaw = wrap(Math.atan2(game.x - q[0], game.z - q[2]) + 0.8); rested = 9; };
+      set(); const from = game.yaw; hold(0, -50); for (let i = 0; i < 45; i++) tick();
+      out.push(Math.abs(wrap(game.yaw - from)), Math.abs(wrap(heading() - from)));   // the view turned, the runner did not
+      hold(3, -50); for (let i = 0; i < 3; i++) tick(); out.push(Math.abs(wrap(heading() - from)));   // a trembling thumb
+      stick = null; for (let i = 0; i < 12; i++) tick(); hold(0, -50); for (let i = 0; i < 6; i++) tick();   // up again: by the view
+      out.push(Math.abs(wrap(heading() - game.yaw)), Math.abs(wrap(heading() - from)));
+      set(); hold(0, -50); for (let i = 0; i < 40; i++) tick(); for (let q = 0; q <= 1; q += 0.1) { hold(Math.sin(q) * 50, -Math.cos(q) * 50); tick(); } hold(0, -50); for (let i = 0; i < 6; i++) tick();
+      out.push(Math.abs(drift)); return out;""")
+    assert got[0] > 0.4 and got[1] < 0.01 and got[2] < 0.1, got
+    assert got[3] < 0.15 and got[4] > 0.3 and got[5] < 0.2, got
 
 
 def test_c12_a_pull_up_takes_its_time_and_a_held_thumb_does_not_run_off_the_far_edge(page):

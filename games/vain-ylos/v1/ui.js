@@ -130,11 +130,22 @@ function turnView(g) {
     if (away > 0.6) { to = run; pitch = -0.15; }
   }
   const k = Math.min(1, (rested - wait) * 3);
-  if (to !== null) g.yaw = wrap(g.yaw + clamp(wrap(to - g.yaw) * 4, -3, 3) * k * STEP);
+  if (to !== null) { const d = clamp(wrap(to - g.yaw) * 4, -3, 3) * k * STEP; g.yaw = wrap(g.yaw + d); if (stick) drift = wrap(drift - d); }
   g.pitch += (pitch - g.pitch) * Math.min(1, 2 * STEP) * k;
 }
+// The view turns by itself, the runner never does: a thumb held still keeps its way over the ground.
+// `drift` is how far the thumb's "up" is from the view's; moving the thumb (past `thumb`, the angle
+// it was held at) or lifting it brings the two together again.
+let drift = 0, thumb = null;
+function steer(sx, sy) {
+  if (!sx && !sy) { drift = 0; thumb = null; return; }
+  const a = Math.atan2(sx, -sy), d = thumb === null ? 0 : wrap(a - thumb), over = Math.abs(d) - 0.14;
+  if (thumb === null) thumb = a;
+  if (over > 0) { thumb = wrap(a - Math.sign(d) * 0.14); drift -= drift * Math.min(1, over * 2.5); }
+}
 function tick() {
-  const g = game, [sx, sy] = stickInput(), cy = Math.cos(g.yaw), sn = Math.sin(g.yaw), was = stretchAt(g.best);
+  const g = game, [sx, sy] = stickInput(); steer(sx, sy);
+  const up = g.yaw + drift, cy = Math.cos(up), sn = Math.sin(up), was = stretchAt(g.best);
   step(g, cy * sx + sn * sy, -sn * sx + cy * sy, jumpPtr !== null, STEP);
   turnView(g);
   for (const f of g.fx) {
