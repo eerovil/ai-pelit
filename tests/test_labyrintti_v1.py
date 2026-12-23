@@ -230,13 +230,14 @@ def test_a10_a_reload_and_a_turn_of_the_phone_keep_the_round(site, context):
     page = open_game(site, context, taso=6)
     page.click("#aloita")
     before = page.evaluate("""() => { window.HOLD = true; const g = game, d = g.m.keys[1].c; g.x = midOf(d % g.m.n); g.z = midOf(Math.floor(d / g.m.n)); g.geese.forEach(o => { o.mode = 'calm'; o.t = 9; });
-      for (let i = 0; i < 5; i++) tick(); keep(); return [g.level, g.m.wall.join(''), g.keys.join(), g.held.join(), g.seen.join(''), g.x.toFixed(1), g.z.toFixed(1)]; }""")
+      for (let i = 0; i < 5; i++) tick(); keep(); return [g.level, g.m.wall.join(''), g.keys.join(), g.held.join(), g.x, g.z]; }""")
     assert before[2].split(",")[1] in "12"  # 2: its gate was right there, and opened
-    now = "(() => { const g = game; return [g.level, g.m.wall.join(''), g.keys.join(), g.held.join(), g.seen.join(''), g.x.toFixed(1), g.z.toFixed(1)]; })()"
+    now = "(() => { const g = game; return [g.level, g.m.wall.join(''), g.keys.join(), g.held.join(), g.x, g.z]; })()"
     page.reload()
     page.wait_for_function("window.G3D && G3D.ready")
     assert page.inner_text("#jatka") == "Jatka (taso 6)"
-    assert page.evaluate(now) == before
+    after = page.evaluate(now)
+    assert after[:4] == before[:4] and after[4:] == pytest.approx(before[4:], abs=0.02)  # saved to the centimetre
     page.click("#jatka")
     page.evaluate("window.HOLD = true")
     turn(page, {"width": 740, "height": 360})
@@ -245,7 +246,7 @@ def test_a10_a_reload_and_a_turn_of_the_phone_keep_the_round(site, context):
     assert page.errors == []
 
 
-@pytest.mark.parametrize("save", ["{", '{"level":3}', '{"level":2,"seed":1,"at":[1,1,0,0,0],"keys":[],"seen":"","doors":[],"geese":[]}', "[]", "7"])
+@pytest.mark.parametrize("save", ["{", '{"level":3}', '{"level":2,"seed":1,"at":[1,1,0,0,0],"keys":[],"doors":[],"geese":[]}', "[]", "7"])
 def test_a10_a_broken_save_starts_afresh(site, context, save):
     page = open_game(site, context)
     page.evaluate("s => { window.removeEventListener('pagehide', keep); game = null; localStorage.setItem('ai-pelit:labyrintti:kierros', s); }", save)
@@ -270,8 +271,6 @@ def test_a11_menu_play_and_end_fit_the_screen_with_no_clock(site, browser, size)
     page.evaluate("""() => { window.HOLD = true; window.texts = []; const f = cx.fillText.bind(cx); cx.fillText = (t, ...a) => { texts.push(t); f(t, ...a); }; }""")
     page.wait_for_function("texts.length > 0")
     assert not [t for t in page.evaluate("texts") if ":" in t and "Portti" not in t]
-    b = page.evaluate("mapBox()")
-    assert b["x"] >= size[0] / 2 and b["y"] + b["s"] < size[1] * 0.6
     page.click("#tauko")
     assert page.is_visible("#jatka") and fits("#menu")
     page.evaluate("game.nabs = 3; game.won = true; win()")
@@ -279,14 +278,16 @@ def test_a11_menu_play_and_end_fit_the_screen_with_no_clock(site, browser, size)
     ctx.close()
 
 
-def test_a11_a_tap_on_the_small_map_opens_the_big_one(page):
+def test_no_map_on_the_screen_only_balloons_and_the_flag_over_the_hedges(page):
+    """The owner: the map makes it too easy. What shows the way is high over the hedges instead."""
     page.click("#aloita")
-    b = page.evaluate("mapBox()")
-    page.evaluate(FINGER, ["pointerdown", 1, b["x"] + 40, b["y"] + 40])
-    page.evaluate(FINGER, ["pointerup", 1, b["x"] + 40, b["y"] + 40])
-    assert page.evaluate("big") is True
-    page.evaluate(FINGER, ["pointerdown", 2, 100, 600])
-    assert page.evaluate("[big, stick]") == [False, None]
+    page.evaluate("""() => { window.HOLD = true; window.boxes = []; const f = cx.roundRect.bind(cx); cx.roundRect = (x, y, w, h, r) => { boxes.push([w, h]); f(x, y, w, h, r); }; }""")
+    page.wait_for_function("boxes.length > 0")
+    assert page.evaluate("boxes.every(([w, h]) => w === 100 && h === 46)")  # only the level's sign
+    page.evaluate(FINGER, ["pointerdown", 1, 300, 110])
+    page.evaluate(FINGER, ["pointerup", 1, 300, 110])
+    page.wait_for_timeout(200)
+    assert page.evaluate("boxes.every(([w, h]) => w === 100 && h === 46)")
 
 
 def test_a12_a_phone_without_3d_gets_a_finnish_note(site, context):

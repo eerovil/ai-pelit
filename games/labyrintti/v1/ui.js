@@ -1,5 +1,5 @@
 'use strict';
-// Labyrintti v1: the fingers, the menus, the saves, the sounds, the 2D layer (map, keys, notes)
+// Labyrintti v1: the fingers, the menus, the saves, the sounds, the 2D layer (keys, notes)
 // over the 3D picture and the main loop.
 const c = document.getElementById('c'), cx = c.getContext('2d'), $ = id => document.getElementById(id);
 let W = 360, H = 640, DPR = 1, SAFE_T = 0, SAFE_B = 0, SAFE_L = 0, SAFE_R = 0, LAND = false, wasLand = null;
@@ -38,17 +38,15 @@ if (S) S.load(['ruoho', 'valinta', 'onnistui', 'voitto', 'narina', 'naksu', 'puu
 const sfx = (name, vol, rate) => { if (S) S.play(name, { vol, rate: rate || 1 }); };
 
 // ---- The fingers: the left half walks, the right half looks. A second finger looks wherever it
-// lands. With no looking thumb, the walking thumb pulled to a side also turns the view, so the
-// game plays with one thumb too ----
+// lands. Only the looking thumb turns the view ----
 const STICK = 50, LOOK = 0.0062;
-let stick = null, eye = null, big = false;
+let stick = null, eye = null;
 function letGo() { stick = null; eye = null; }
 c.addEventListener('pointerdown', e => {
   if (mode !== 'play') return;
   e.preventDefault();
   try { c.setPointerCapture(e.pointerId); } catch (_) {}
-  if (big) { big = false; return; }
-  const p = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, far: 0 };
+  const p = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY };
   if (!stick && e.clientX < W / 2) stick = p; else if (!eye) eye = p;
 });
 c.addEventListener('pointermove', e => {
@@ -58,18 +56,14 @@ c.addEventListener('pointermove', e => {
     if (d > M) { stick.x0 = stick.x - dx / d * M; stick.y0 = stick.y - dy / d * M; }
   } else if (eye && e.pointerId === eye.id) {
     const dx = e.clientX - eye.x, dy = e.clientY - eye.y;
-    eye.far = Math.max(eye.far, Math.hypot(e.clientX - eye.x0, e.clientY - eye.y0)); eye.x = e.clientX; eye.y = e.clientY;
+    eye.x = e.clientX; eye.y = e.clientY;
     if (mode !== 'play') return;
     game.yaw = wrap(game.yaw - dx * LOOK); game.pitch = clamp(game.pitch - dy * LOOK * 0.8, -1, 1);
   }
 });
 function lift(e) {
   if (stick && e.pointerId === stick.id) stick = null;
-  if (eye && e.pointerId === eye.id) {
-    const b = mapBox(); // a tap on the small map opens the big one
-    if (e.type === 'pointerup' && eye.far < 10 && eye.x > b.x - 8 && eye.x < b.x + b.s + 8 && eye.y > b.y - 8 && eye.y < b.y + b.s + 8) big = true;
-    eye = null;
-  }
+  if (eye && e.pointerId === eye.id) eye = null;
 }
 c.addEventListener('pointerup', lift);
 c.addEventListener('pointercancel', lift);
@@ -86,7 +80,7 @@ let acc = 0, last = null, note = null, stride = 0, tickT = 0;
 const tell = (text, small, t) => { note = { big: text, small: small || '', t: t || 2.6 }; };
 function play(fresh) {
   if (fresh || !game || game.won) { game = newGame(level, Math.floor(Math.random() * 4294967296)); if (NEWS[level]) tell('Taso ' + level, NEWS[level], 4); else tell('Taso ' + level, '', 2); } else note = null;
-  mode = 'play'; last = null; acc = 0; big = false; letGo(); hideAll(); keep();
+  mode = 'play'; last = null; acc = 0; letGo(); hideAll(); keep();
 }
 function tick() {
   const g = game, [sx, sy] = stickInput();
@@ -117,7 +111,7 @@ function win() {
   if (g.level + 1 > top_) { top_ = g.level + 1; save('taso', top_); }
   if (n > (apples[g.level] || 0)) { apples[g.level] = n; save('omenat', apples); }
   save('kierros', null); level = Math.min(g.level + 1, top_);
-  mode = 'end'; big = false; note = null; letGo(); hideAll(); $('end').hidden = false;
+  mode = 'end'; note = null; letGo(); hideAll(); $('end').hidden = false;
   $('endNote').textContent = 'Taso ' + g.level + ' läpäisty.';
   $('endApples').textContent = 'Omenat ' + n + ' / 3' + (n === 3 ? ' – kaikki!' : '');
   $('endGoose').textContent = !g.geese.length ? '' : g.nabs ? 'Hanhi sai sinut kiinni ' + (g.nabs === 1 ? 'kerran.' : g.nabs + ' kertaa.') : 'Hanhi ei saanut sinua kiinni!';
@@ -128,7 +122,7 @@ function win() {
 // ---- Menus ----
 function hideAll() { $('menu').hidden = $('end').hidden = true; }
 function showMenu() {
-  keep(); mode = 'menu'; big = false; letGo(); hideAll(); $('menu').hidden = false;
+  keep(); mode = 'menu'; letGo(); hideAll(); $('menu').hidden = false;
   const on = game && !game.won;
   $('jatka').hidden = !on; if (on) $('jatka').textContent = 'Jatka (taso ' + game.level + ')';
   $('taso').textContent = 'Taso ' + level;
@@ -157,29 +151,6 @@ function drawKey(x, y, s, col, faint) {
   }
   cx.lineCap = 'butt'; cx.globalAlpha = 1;
 }
-function mapBox() { const s = LAND ? 96 : 104; return { x: W - SAFE_R - s - 10, y: SAFE_T + 62, s }; }
-// The map shows only what has been seen.
-function drawMap(g, x, y, s) {
-  const m = g.m, n = m.n, k = s / n, at = v => (v - HEDGE / 2) / PITCH * k, px = q => x + (q % n + 0.5) * k, py = q => y + (Math.floor(q / n) + 0.5) * k;
-  box(x - 5, y - 5, s + 10, s + 10, 'rgba(14,40,28,.72)', 10);
-  cx.fillStyle = '#e9d9ae'; for (let q = 0; q < n * n; q++) if (g.seen[q]) cx.fillRect(x + q % n * k, y + Math.floor(q / n) * k, k + 0.4, k + 0.4);
-  cx.strokeStyle = '#2f7d3c'; cx.lineWidth = Math.max(1.5, k * 0.2); cx.lineCap = 'square'; cx.beginPath();
-  for (let q = 0; q < n * n; q++) if (g.seen[q]) for (const [dx, dz] of DIRS) if (m.wall[tile(m, 2 * (q % n) + 1 + dx, 2 * Math.floor(q / n) + 1 + dz)]) { cx.moveTo(px(q) + (dx - dz) * k / 2, py(q) + (dz - dx) * k / 2); cx.lineTo(px(q) + (dx + dz) * k / 2, py(q) + (dz + dx) * k / 2); }
-  cx.stroke(); cx.lineCap = 'butt';
-  m.doors.forEach((d, i) => {
-    if (d.kind === 'riser' || g.doors[i].open > 0.5 || !(g.seen[d.a] || g.seen[d.b])) return;
-    const up = d.i % 2 === 0, l = k * 0.42; cx.strokeStyle = COLOURS[d.colour]; cx.lineWidth = Math.max(3, k * 0.32); cx.beginPath();
-    const dx = x + at(d.x), dy = y + at(d.z); cx.moveTo(dx - (up ? 0 : l), dy - (up ? l : 0)); cx.lineTo(dx + (up ? 0 : l), dy + (up ? l : 0)); cx.stroke();
-  });
-  const dot = Math.max(2.4, k * 0.24);
-  m.doors.forEach(d => { if (d.lever && g.seen[d.lever.c]) { cx.fillStyle = COLOURS[3]; cx.fillRect(px(d.lever.c) - dot, py(d.lever.c) - dot, dot * 2, dot * 2); } });
-  m.keys.forEach((q, i) => { if (!g.keys[i] && g.seen[q.c]) disc(px(q.c), py(q.c), dot * 1.2, COLOURS[q.colour]); });
-  m.apples.forEach((q, i) => { if (!g.apples[i] && g.seen[q]) disc(px(q), py(q), dot * 0.8, '#d9403a'); });
-  if (g.seen[m.exit]) { const ex = px(m.exit), ey = py(m.exit); cx.fillStyle = '#fff'; cx.fillRect(ex - k * 0.2, ey - k * 0.4, Math.max(1, k * 0.1), k * 0.8); cx.fillStyle = '#e8483f'; cx.fillRect(ex - k * 0.1, ey - k * 0.4, k * 0.5, k * 0.38); }
-  const r = Math.max(4.5, k * 0.36);
-  cx.save(); cx.translate(x + at(g.x), y + at(g.z)); cx.rotate(-g.yaw); cx.beginPath(); cx.moveTo(0, -r * 1.25); cx.lineTo(r * 0.85, r * 0.8); cx.lineTo(0, r * 0.35); cx.lineTo(-r * 0.85, r * 0.8); cx.closePath();
-  cx.lineWidth = 2; cx.strokeStyle = '#fff'; cx.stroke(); cx.fillStyle = '#1b5fd0'; cx.fill(); cx.restore();
-}
 function drawHUD(g) {
   const mid = W / 2, y = SAFE_T + 8, wide = 100;
   box(mid - wide / 2, y, wide, 46, 'rgba(14,40,28,.55)', 14);
@@ -187,7 +158,6 @@ function drawHUD(g) {
   for (let i = 0; i < 3; i++) { const ax = mid - 24 + i * 24; cx.globalAlpha = g.apples[i] ? 1 : 0.3; disc(ax, y + 34, 6.5, g.apples[i] ? '#ff5a4e' : '#fff'); cx.fillStyle = '#5fc04f'; cx.fillRect(ax - 1, y + 24, 3, 5); cx.globalAlpha = 1; }
   // The keys: faint until picked, gone once used.
   g.m.keys.forEach((q, i) => { if (g.keys[i] < 2) drawKey(SAFE_L + 28, SAFE_T + 78 + i * 30, 17, COLOURS[q.colour], !g.keys[i]); });
-  const b = mapBox(); if (!big) drawMap(g, b.x, b.y, b.s);
   const left = shutsIn(g); if (left > 0) text('Portti sulkeutuu: ' + Math.ceil(left), mid, y + 66, 17, left < 4 ? '#ff9d7a' : '#e3c4ff');
   if (g.geese.some(o => o.mode === 'chase' || o.mode === 'alert')) { cx.strokeStyle = 'rgba(255,170,50,.8)'; cx.lineWidth = 8; cx.strokeRect(4, 4, W - 8, H - 8); }
   if (note) { cx.globalAlpha = clamp(note.t * 2, 0, 1); const ny = H * (LAND ? 0.36 : 0.32); text(note.big, mid, ny, note.big.length > 14 ? 24 : 32, '#ffe14a'); text(note.small, mid, ny + 28, 16); cx.globalAlpha = 1; }
@@ -197,7 +167,6 @@ function drawHUD(g) {
     if (!eye) { text('Katso', W * 0.76, H * 0.76, 18); text('vedä täältä', W * 0.76, H * 0.76 + 21, 13); }
     if (g.t > 1 && g.m.start !== cellOf(g.m, g.x, g.z)) { taught = true; save('osattu', true); }
   }
-  if (big) { const s = Math.min(W - SAFE_L - SAFE_R - 40, H - SAFE_T - SAFE_B - 110); drawMap(g, mid - s / 2, (H - s) / 2 + 12, s); text('Napauta, niin kartta sulkeutuu', mid, (H + s) / 2 + 34, 14); }
 }
 
 // ---- The main loop ----

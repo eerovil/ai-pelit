@@ -125,10 +125,9 @@ function newGame(level, seed) {
     level, seed, m, x: midOf(0), z: midOf(n - 1), vx: 0, vz: 0, yaw: Math.atan2(-first[0], -first[1]), pitch: 0, t: 0, stun: 0, nabs: 0, won: false, fx: [],
     keys: m.keys.map(() => 0), held: [],                       // 0 lies there, 1 carried, 2 used; held: in the order picked
     doors: m.doors.map(d => ({ open: 0, on: d.kind === 'riser', left: 0, done: false, armed: true })),
-    apples: m.apples.map(() => false), seen: new Uint8Array(n * n),
+    apples: m.apples.map(() => false),
     geese: m.geese.map(c => gooseAt(m, c)),
   };
-  look(g);
   return g;
 }
 const gooseAt = (m, c) => ({ x: midOf(c % m.n), z: midOf(Math.floor(c / m.n)), a: 0, mode: 'walk', t: 0, to: -1, goal: -1, home: m.zone[c] });
@@ -159,15 +158,6 @@ function pushOut(g, o, r) {
   }
 }
 const inDoor = (d, o, r) => { const x0 = tileFrom(d.i), z0 = tileFrom(d.j); return Math.hypot(o.x - clamp(o.x, x0, x0 + tileWide(d.i)), o.z - clamp(o.z, z0, z0 + tileWide(d.j))) < r; };
-// The map fills in with what one sees: the own cell and straight on until something is in the way.
-function look(g) {
-  const m = g.m, c = cellOf(m, g.x, g.z); g.seen[c] = 1;
-  for (const [dx, dz] of DIRS) for (let k = 1, x = c % m.n, z = Math.floor(c / m.n); k <= 4; k++) {
-    if (solid(g, tile(m, 2 * x + 1 + dx, 2 * z + 1 + dz))) break;
-    x += dx; z += dz; g.seen[z * m.n + x] = 1;
-  }
-}
-
 // One step of the round: mx, mz the way one walks (at most 1 long).
 function step(g, mx, mz) {
   if (g.won) return;
@@ -177,7 +167,7 @@ function step(g, mx, mz) {
   const ox = g.x, oz = g.z;
   g.x += g.vx * STEP; g.z += g.vz * STEP; pushOut(g, g, BODY);
   g.vx = (g.x - ox) / STEP; g.vz = (g.z - oz) / STEP;
-  const c = cellOf(m, g.x, g.z); look(g);
+  const c = cellOf(m, g.x, g.z);
   m.keys.forEach((q, i) => { if (!g.keys[i] && near(g, q.c, 0.95)) { g.keys[i] = 1; g.held.push(i); g.fx.push(['key', i]); } });
   m.apples.forEach((q, i) => { if (!g.apples[i] && near(g, q, 0.95)) { g.apples[i] = true; g.fx.push(['apple', i]); } });
   m.doors.forEach((d, i) => stepDoor(g, d, g.doors[i], c));
@@ -262,16 +252,15 @@ function stepGoose(g, o) {
 // ---- The save: the maze comes back from its seed. A change to makeMaze needs a new save key ----
 function packGame(g) {
   const r = v => Math.round(v * 100) / 100;
-  return { level: g.level, seed: g.seed, at: [g.x, g.z, g.yaw, g.pitch, g.t].map(r), keys: g.keys, held: g.held, apples: g.apples, seen: g.seen.join(''), nabs: g.nabs,
+  return { level: g.level, seed: g.seed, at: [g.x, g.z, g.yaw, g.pitch, g.t].map(r), keys: g.keys, held: g.held, apples: g.apples, nabs: g.nabs,
     doors: g.doors.map(d => [r(d.open), d.on, r(d.left), d.done]), geese: g.geese.map(o => [r(o.x), r(o.z), o.mode === 'calm' ? r(o.t) : 0]) };
 }
 function unpackGame(p) {
   try {
     if (!p || !(p.level >= 1) || p.at.some(v => typeof v !== 'number' || !isFinite(v))) return null;
     const g = newGame(p.level, p.seed);
-    if (p.seen.length !== g.seen.length || p.keys.length !== g.keys.length || p.doors.length !== g.doors.length || p.geese.length !== g.geese.length) return null;
+    if (p.keys.length !== g.keys.length || p.doors.length !== g.doors.length || p.geese.length !== g.geese.length) return null;
     [g.x, g.z, g.yaw, g.pitch, g.t] = p.at; g.keys = p.keys.slice(); g.held = p.held.slice(); g.apples = p.apples.slice(); g.nabs = p.nabs || 0;
-    g.seen = Uint8Array.from(p.seen, Number);
     p.doors.forEach(([open, on, left, done], i) => Object.assign(g.doors[i], { open, on, left, done, armed: false }));
     p.geese.forEach(([x, z, calm], i) => Object.assign(g.geese[i], { x, z }, calm ? { mode: 'calm', t: calm } : {}));
     return g;
