@@ -1,14 +1,14 @@
-"""Myrskysaari v3 (eerovil/eeron-omat-taskit#534): blasters to pick up, a higher jump, hills and
+"""Myrskysaari v4 (eerovil/eeron-omat-taskit#534): blasters to pick up, a higher jump, hills and
 ledges. The owner asked for all three; the numbers are ours."""
 import pytest
 
-from test_myrskysaari_v3 import FACE, SIX, open_game, go
-from test_myrskysaari_v3_rooms import QUIET, face, his, phones, rec, room  # noqa: F401
+from test_myrskysaari_v4 import FACE, SIX, open_game, go
+from test_myrskysaari_v4_rooms import QUIET, face, his, phones, rec, room  # noqa: F401
 
 # A fresh world in play, everyone but the first two out of the way.
-WORLD = """const w = newWorld(""" + SIX + """, 3); w.ph = 'play'; w.rt = 1; const [a, b] = w.ps;
+WORLD = """const w = newWorld(""" + SIX + """, 3); w.ph = 'play'; w.ps.forEach(k => { k.chute = false; }); w.rt = 1; const [a, b] = w.ps;
   w.ps.slice(2).forEach(k => knockOut(w, k, 0, 6)); w.items.forEach(o => { o.taken = true; });
-  const put = (k, x, z) => { k.x = k.dx = x; k.z = k.dz = z; k.y = k.dy = topAt(x, z); k.vx = k.vy = k.vz = 0; k.ground = true; };
+  const put = (k, x, z) => { k.x = k.dx = x; k.z = k.dz = z; k.y = k.dy = topAt(x, z); k.vx = k.vy = k.vz = 0; k.ground = true; k.chute = false; };
 """
 
 
@@ -101,8 +101,8 @@ def test_every_hill_is_run_up_and_down_on_the_ground(site, context):
     page = open_game(site, context)
     r = page.evaluate("() => { " + WORLD + """
       return HILLS.map(h => Array.from({ length: 24 }, (_, q) => { const t = q / 24 * TAU, X = Math.sin(t), Z = Math.cos(t);
-        // Only the ways with no box on them: off a box one falls.
-        for (let d = h.top; d < h.top + 9; d += 0.2) if (!roomAt(h.x + X * d, h.z + Z * d, 0.5)) return null;
+        // Only the ways with no box or pad on them: off a box one falls, a pad throws.
+        for (let d = h.top; d < h.top + 9; d += 0.2) if (!roomAt(h.x + X * d, h.z + Z * d, 0.5) || PADS.some(p => Math.hypot(h.x + X * d - p[0], h.z + Z * d - p[1]) < PAD_R + 0.3)) return null;
         put(a, h.x + X * h.top, h.z + Z * h.top); let off = 0, high = a.y;
         const run = s => { a.ix = X * s; a.iz = Z * s; for (let i = 0; i < 90; i++) { move(a, STEP); if (!a.ground) off++; } };
         const g = () => a.y - groundAt(a.x, a.z);
@@ -146,12 +146,12 @@ def test_starts_solids_and_blasters_stand_on_something_and_are_the_same_for_a_se
     r = page.evaluate("""() => { let bad = 0, high = 0;
       for (const s of MAP) for (const i of [-1, 1]) for (const j of [-1, 1]) if (groundAt(s.x + i * s.w / 2, s.z + j * s.d / 2) < s.y - 1e-9) bad++;
       for (let seed = 1; seed < 150; seed++) { const w = newWorld(""" + SIX + """, seed), v = newWorld(""" + SIX + """, seed);
-        if (JSON.stringify(w.items) !== JSON.stringify(v.items) || w.items.length !== 8 || w.items.filter(o => !o.at).length !== 6) bad++;
-        for (const k of w.ps) if (Math.abs(k.y - groundAt(k.x, k.z)) > 1e-9 || !roomAt(k.x, k.z, BODY_R)) bad++;
+        if (JSON.stringify(w.items) !== JSON.stringify(v.items) || w.items.length !== 13 || w.items.filter(o => !o.at).length !== 11) bad++;
+        for (const k of w.ps) if (k.y !== SKY || !k.chute || k.ground) bad++;
         for (const o of w.items) if (o.y === groundAt(o.x, o.z) && !roomAt(o.x, o.z, BODY_R)) bad++;
         w.items.forEach((o, i) => { if (Math.abs(o.y - topAt(o.x, o.z)) > 1e-9 || Math.hypot(o.x, o.z) > ISLE_R - 1) bad++; if (o.y > 1.5) high++;
-          if (o.at) { const c = w.circles[LATE[i - 6][1]]; if (Math.hypot(o.x - c.x, o.z - c.z) > c.r || !roomAt(o.x, o.z, 0.5)) bad++; }
-          for (const k of w.ps) if (Math.hypot(k.x - o.x, k.z - o.z) < 3 && !o.at) bad++; }); }
+          if (o.at) { const c = w.circles[LATE[i - 11][1]]; if (Math.hypot(o.x - c.x, o.z - c.z) > c.r || !roomAt(o.x, o.z, 0.5)) bad++; }
+        }); }
       return [bad, high / 149]; }""")
     assert r[0] == 0 and r[1] > 3, r
 
