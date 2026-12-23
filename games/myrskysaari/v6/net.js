@@ -1,5 +1,5 @@
 'use strict';
-// Myrskysaari v5: the round with friends, 2-8 phones in one room (design on #696).
+// Myrskysaari v6: the round with friends, 2-8 phones in one room (design on #696).
 //
 // The host's phone runs the round: its clock `rt`, the computer's players, everyone's health, who is
 // out and who wins. Each phone moves its own player itself and sends its spot 15 times a second;
