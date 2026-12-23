@@ -27,7 +27,7 @@ const WPN = [
   { name: 'Kolmikko', dmg: 8, mag: 18, dt: 0.3, n: 3, v: BALL_V, hit: HIT_R, size: 0.12, col: '#2ee6d6' },
   { name: 'Jättipallo', dmg: 34, mag: 9, dt: 0.6, n: 1, v: 34, hit: 0.85, size: 0.34, col: '#ff5a8a' },
 ];
-const FAN = 0.075;   // radians between the balls of a fan
+const FAN = 0.03;   // radians between the balls of a fan: all three hit up to about 16 m
 const COLORS = ['#ffd23f', '#ff5a5f', '#3fa7ff', '#4fd46b', '#c77dff', '#ff9f43', '#2ee6d6', '#ff7ac8'];
 const CPU_NAMES = ['Pate', 'Sohvi', 'Ukko', 'Helmi', 'Roope', 'Tyyne', 'Vili'];
 function rng(seed) {

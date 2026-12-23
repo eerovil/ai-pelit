@@ -21,7 +21,8 @@ SIM = """([lv, seed, idle]) => {
     w.ps.forEach((k, i) => { if (br[i] && !k.out) driveCpuIn(w, k, br[i]); });
     stepWorld(w, STEP, w.ps);
     if (w.ph !== 'play') continue;
-    stepBalls(w, STEP, (b, o) => hurt(w, o, DMG, byId(w, b.by)));
+    takeItems(w);
+    stepBalls(w, STEP, (b, o) => hurt(w, o, WPN[b.g].dmg, byId(w, b.by)));
     stormHurt(w, STEP); w.fx.length = 0;
   }
   return { rt: w.rt, win: w.winner, places: w.ps.map(k => k.place).sort(), kos: w.ps.reduce((n, k) => n + k.ko, 0) };

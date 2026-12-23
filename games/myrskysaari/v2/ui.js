@@ -225,7 +225,7 @@ function drawHUD(w) {
   if (w.ph === 'play') { pill(topX - 80, SAFE_T + 41, 160, 22, st.closing ? 'rgba(150,50,230,.75)' : 'rgba(30,16,66,.4)'); text(st.left <= 0 ? 'Myrsky on kaikkialla!' : (st.closing ? 'Myrsky lähestyy ' : 'Myrsky ') + Math.ceil(st.left) + ' s', topX, SAFE_T + 52.5, 13, '#fff'); }
   w.feed.filter(f => w.rt - f.rt < 4).slice(-3).forEach((f, i) => text(f.by ? f.by + ' 🎯 ' + f.who : '🌀 ' + f.who, SAFE_L + 12, SAFE_T + 80 + i * 18, 13, '#fff', 'left'));
   if (w.ph === 'count') { text(String(Math.max(1, Math.ceil(-w.rt))), midX, H * 0.3, 72); text('Viimeinen saarella voittaa', midX, H * 0.3 + 52, 17, '#ffe14a'); }
-  else if (w.ph === 'play' && w.rt < 1) text('Nyt!', midX, H * 0.3, 54, '#ffe14a');
+  else if (w.ph === 'play' && w.rt < 1 && !gotT) text('Nyt!', midX, H * 0.3, 54, '#ffe14a');
   if (net) for (const o of w.ps) {
     if (o === k || o.out || !G3D.eye || Math.hypot(o.dx - k.dx, o.dz - k.dz) > RANGE || !openSpot(G3D.eye, o)) continue;
     const p = G3D.project(o.dx, o.dy + 2.1, o.dz);
