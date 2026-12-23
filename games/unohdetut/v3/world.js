@@ -5,14 +5,6 @@ const clamp = (v, a, b) => v < a ? a : v > b ? b : v, TAU = Math.PI * 2;
 const mid = i => (i + 0.5) * CELL;
 const HERO = { r: 0.42, speed: 5, hit: 0.34, reach: 2.1, dodge: 0.3, dodgeV: 11, dodgeCd: 0.75, words: 3 };
 const hpAt = l => 100 + 15 * (l - 1), dmgAt = l => 20 + 4 * (l - 1), xpFor = l => 50 + 30 * (l - 1);
-const KIND = {
-  susi:  { hp: 50,  r: 0.5,  v: 4.3, see: 10, xp: 10, dmg: 12 },
-  halla: { hp: 36,  r: 0.45, v: 2.6, see: 12, xp: 12, dmg: 11 },
-  kanto: { hp: 140, r: 0.85, v: 1.9, see: 8,  xp: 25, dmg: 24, heavy: true },
-  hirvi: { hp: 720, r: 1.3,  v: 3.2, see: 17, xp: 100, dmg: 26, heavy: true, boss: true },
-};
-const LETTER = { w: 'susi', s: 'halla', k: 'kanto', B: 'hirvi' };
-
 function newHero(id) { return { id, path: Saga.fresh(), x: 0, z: 0, a: 0, hp: 100, maxHp: 100, damage: 20, gear: 0, lvl: 1, xp: 0, word: 0, swing: 0, combo: 0, comboT: 0, did: true, dodge: 0, dodgeCd: 0, dx: 0, dz: 1, hurt: 0, move: 0, wordT: 0 }; }
 function newGame() {
   const g = { q: 0, met: [], sword: false, fire: false, open: false, rest: null, heroes: [newHero('me')], area: null, foes: [], shots: [], drops: [], fx: [], t: 0, down: 0, seed: 7, hinted: false };
@@ -41,10 +33,13 @@ function enter(g, id, at) {
   g.foes = [];
   for (const l in LETTER) for (const [cx, cz] of cellsOf(id, l)) {
     if (l === 'B' && g.q > Q.HIRVI) continue;
-    g.foes.push(newFoe(LETTER[l], mid(cx), mid(cz)));
+    g.foes.push(newFoe(LETTER[l], mid(cx), mid(cz), AREAS[id].chapter));
   }
 }
-function newFoe(kind, x, z) { return { kind, x, z, x0: x, z0: z, a: 0, hp: KIND[kind].hp, st: 'idle', t: 0, dx: 0, dz: 1, hurt: 0, did: false, n: 0, awake: false, half: false }; }
+function newFoe(kind, x, z, chapter=1) {
+  const scale=1+(chapter-1)*.4;
+  const maxHp=Math.round(KIND[kind].hp*scale);
+  return { kind, chapter, maxHp, x, z, x0: x, z0: z, a: 0, hp:maxHp, st: 'idle', t: 0, dx: 0, dz: 1, hurt: 0, did: false, n: 0, awake: false, half: false }; }
 // Whether a circle fits here without touching a solid square.
 function fits(g, x, z, r) {
   for (let cz = Math.floor((z - r) / CELL); cz <= Math.floor((z + r) / CELL); cz++)
@@ -241,12 +236,12 @@ function pack(g) { const h = g.heroes[0]; return { v: SAVE_V, story: {chapter: g
 function unpack(s) {
   const num = (v, a, b) => Number.isInteger(v) && v >= a && v <= b;
   if (s?.story) {
-    if (s.story.chapter !== 1) return null;
+    if (!Chapters.get(s.story.chapter)) return null;
     s = {...s,q:s.story.step};
   }
-  if (!s || s.v !== SAVE_V || !num(s.q, 0, Q.LOPPU) || !num(s.lvl, 1, Number.MAX_SAFE_INTEGER) || !num(s.xp, 0, xpFor(s.lvl)-1) || !Array.isArray(s.met) || !s.rest || typeof s.rest.area !== 'string' || !Object.hasOwn(AREAS, s.rest.area) || !Number.isFinite(s.rest.x) || !Number.isFinite(s.rest.z)) return null;
+  if (!s || s.v !== SAVE_V || !num(s.q, 0, Chapters.get(s.story?.chapter??1).last) || !num(s.lvl, 1, Number.MAX_SAFE_INTEGER) || !num(s.xp, 0, xpFor(s.lvl)-1) || !Array.isArray(s.met) || !s.rest || typeof s.rest.area !== 'string' || !Chapters.area(s.rest.area) || !Number.isFinite(s.rest.x) || !Number.isFinite(s.rest.z)) return null;
   const g = newGame(), h = g.heroes[0];
-  Object.assign(g, { q: s.q, met: s.met.filter(m => m === 'martta' || m === 'onni'), sword: !!s.sword, fire: !!s.fire, open: !!s.open, rest: { area: s.rest.area, x: s.rest.x, z: s.rest.z } });
+  Object.assign(g, { chapter:s.story?.chapter??1, q: s.q, met: s.met.filter(m => m === 'martta' || m === 'onni'), sword: !!s.sword, fire: !!s.fire, open: !!s.open, rest: { area: s.rest.area, x: s.rest.x, z: s.rest.z } });
   h.lvl = s.lvl; h.xp = s.xp;
   h.maxHp = num(s.maxHp, 1, hpAt(h.lvl)) ? s.maxHp : hpAt(h.lvl);
   h.damage = num(s.damage, 1, dmgAt(h.lvl)) ? s.damage : dmgAt(h.lvl);

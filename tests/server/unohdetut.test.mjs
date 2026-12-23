@@ -306,12 +306,101 @@ test('v3 A5 travel needs two discovered fires and reset needs a fire',()=>{
     enter(p.g,id,{x:mid(x),z:mid(z)});
     w.step(.05);
     if(id==='korpi') {
-      choose(w,p,'travel1');
+      choose(w,p,'travel:'+Saga.fires(1)[1]);
       assert.equal(p.g.area,'korpi');
       choose(w,p,'reset');
       assert.equal(p.h.path.role,0);
     }
   }
-  choose(w,p,'travel0');
+  const before=pack(p.g);
+  choose(w,p,'travel:'+Saga.fires(1).find(id=>id.startsWith('korpi')));
+  assert.equal(join(w,'a',before).g.area,'korpi');
   assert.equal(p.g.area,'korpi');
+});
+
+test('v3 A5 one hundred chapters load on demand and share neither foes nor campfires',()=>{
+  let reads=0;
+  for(let n=2;n<=100;n++) Chapters.add(n,()=>{
+    reads++;
+    return {areas:{metsa:AREAS.metsa},last:8};
+  });
+  const {w,storage}=setup();
+  const first=join(w,'first');
+  assert.equal(reads,0);
+  const rest={area:'100:metsa',x:mid(9),z:mid(3)};
+  const later=join(w,'later',{...save(),story:{chapter:100,step:5},rest});
+  assert.equal(reads,1);
+  assert.equal(later.g.chapter,100);
+  assert.equal(new SharedWorld(storage).join('later',save()).g.chapter,100);
+  assert.ok(JSON.stringify(pack(later.g)).length<=JSON.stringify(pack(first.g)).length+16);
+  w.step(.01);
+  assert.equal(Object.keys(w.places).length,2);
+  assert.ok(w.places['100:metsa'].foes[0].maxHp>200);
+  assert.equal(reads,1);
+  const bytes=JSON.stringify(later.h.path).length;
+  for(let i=2;i<=100;i++) for(const id of Saga.fires(i)) Saga.visit(later.h.path,id,true);
+  assert.equal(JSON.stringify(later.h.path).length,bytes);
+  assert.ok(Saga.visit(later.h.path,'100:metsa/9/4'));
+  assert.equal(reads,99);
+});
+
+test('v3 migration and a lost action reply use the same persistent record',()=>{
+  const {w,data,storage}=setup();
+  const s={...save(),registered:true,rev:4};
+  data.set('reward:a',{stats:{lvl:4,xp:6,damage:32,maxHp:145,gear:0},won:true,rev:5});
+  const p=join(w,'a',s);
+  assert.equal(p.g.q,Q.ILPO);
+  choose(w,p,'role2');
+  const next=join(new SharedWorld(storage),'a',s);
+  assert.deepEqual([next.g.q,next.g.area,next.h.lvl,next.h.path.role],[Q.ILPO,'kyla',4,2]);
+  data.get('reward:a').stats.path.skills=[100,0,0];
+  assert.equal(join(w,'a',s),null);
+});
+
+test('v3 A3 action reply matches sequence, stale potion and quest claims cannot repeat',()=>{
+  const {w,storage}=setup();
+  const p=join(w,'a',{...pack(newGame()),q:Q.LOPPU,story:{chapter:1,step:Q.LOPPU},sword:true});
+  choose(w,p,'quest0');
+  const area=w.place('metsa');
+  for(let i=0;i<2;i++) {
+    const f=newFoe('susi',1,1);
+    area.credit(f,'a',p.g.q);
+    w.award(f,area);
+  }
+  const old=pack(p.g);
+  choose(w,p,'quest0');
+  assert.deepEqual(w.snapshot(p).result,{seq:2,ok:true});
+  const next=new SharedWorld(storage), a=join(next,'a',old);
+  assert.equal(a.h.path.quests[0],4);
+  choose(next,a,'quest0',old.rev);
+  assert.equal(a.g.rev,old.rev+1);
+  a.h.hp=10;
+  const before=pack(a.g);
+  choose(next,a,'drink');
+  const again=join(next,'a',before);
+  again.h.hp=10;
+  choose(next,again,'drink',before.rev);
+  assert.equal(again.h.path.potions,1);
+  assert.equal(again.h.hp,10);
+  assert.equal(again.g.q,Q.LOPPU);
+});
+
+test('v3 A1 A2 the bow and rune deal damage but only the fire word can melt the gate',()=>{
+  for (const role of [2,3]) {
+    const {w}=setup();
+    const p=join(w,'a',{...save(),q:Q.RISUT,open:false,rest:{area:'metsa',x:mid(10),z:mid(4)}});
+    const area=w.place('metsa');
+    choose(w,p,'role'+role);
+    const f=newFoe('kanto',p.h.x,p.h.z-2.5);
+    area.foes=[f];
+    w.command(p,{hit:true});
+    for(let i=0;i<25;i++) w.step(1/60);
+    assert.ok(f.hp<f.maxHp);
+    assert.equal(p.g.open,false);
+    area.foes=[]; // Clear the line of fire to the thicket.
+    w.command(p,{cast:true});
+    for(let i=0;i<25;i++) w.step(1/60);
+    assert.equal(p.g.open,true);
+    assert.equal(join(w,'a',save()).g.q,Q.HIRVI);
+  }
 });

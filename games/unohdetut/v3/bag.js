@@ -81,7 +81,7 @@ const Satchel=(()=>{
       const names=[b.quests[0]===4?'Kuuterä':'Metsän ase',b.quests[1]===4?'Huurreviitta':'Sudenviitta'];
       b.items.forEach((v,i)=>{
         const worn=i?b.coat:b.weapon;
-        button(gear,'wear'+i,v?(worn===v?'Riisu ':'Pue ')+names[i]+(i?' · +'+5*v+' elämää':' · +'+v+' vahinkoa'):(i?'Ei viittaa':'Ei lisäasetta'),!!v);
+        button(gear,'wear'+i,v?(worn===v?'Riisu ':i?'Pue ':'Ota käyttöön ')+names[i]+(i?' · +'+5*v+' elämää':' · +'+v+' vahinkoa'):(i?'Ei viittaa':'Ei lisäasetta'),!!v);
       });
       const health=group('Elämä '+Math.ceil(h.hp)+' / '+h.maxHp);
       button(health,'drink','Juo rohto · +40 % ('+b.potions+')',b.potions && h.hp<h.maxHp);
@@ -97,9 +97,9 @@ const Satchel=(()=>{
       const choices=group(fire?'Nuotion lämpö':'Astu nuotion viereen');
       button(choices,'reset','Palauta pisteet ja unohda luokka',fire && (b.role || b.stats.some(Boolean)));
       const routes=group('Matkusta tutulle nuotiolle');
-      b.fires.forEach((id,i)=>{
+      Saga.fires(game.chapter||1).filter(id=>Saga.visit(b,id)).forEach((id,i)=>{
         const [area,,z]=id.split('/');
-        button(i<3?routes:choices,'travel'+i,AREAS[area].name+' · '+(+z<AREAS[area].map.length/2?'pohjoinen':'etelä'),fire && fire!==id);
+        button(i<3?routes:choices,'travel:'+id,AREAS[area].name+' · '+(+z<AREAS[area].map.length/2?'pohjoinen':'etelä'),fire && fire!==id);
       });
     }
     panel.querySelector('footer').textContent=WorldLink.waiting?'Tallennetaan…':note;

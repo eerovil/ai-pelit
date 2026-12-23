@@ -1,6 +1,6 @@
 // One simulation per world. The private save key never appears in a snapshot.
-import '../games/unohdetut/v3/maps.js';
-import '../games/unohdetut/v3/story.js';
+import '../games/unohdetut/v3/chapter1.js';
+import '../games/unohdetut/v3/chapters.js';
 import '../games/unohdetut/v3/world.js';
 import '../games/unohdetut/v3/path.js';
 import '../games/unohdetut/v3/foes.js';
@@ -43,12 +43,14 @@ export class SharedWorld {
     if (!row && (save.rev || save.registered)) return null;
     if (row && (!Number.isSafeInteger(row.rev) || row.rev<(save.rev??0) ||
         typeof row.won!=='boolean' || !row.stats || (row.schema!==undefined && row.schema!==3))) return null;
+    if (row && (!Number.isSafeInteger(row.stats.lvl) || !Number.isSafeInteger(row.stats.xp) ||
+        !Number.isSafeInteger(row.stats.damage) || !Number.isSafeInteger(row.stats.maxHp))) return null;
     const current=row?.schema===3;
     const g=unpack(current ? row.stats : {...save,...row?.stats});
     if (!g) return null;
     const h=g.heroes[0];
     if (current) {
-      if (row.stats.rev!==row.rev || !Saga.valid(row.stats.path,h.lvl)) return null;
+      if (!row.stats.registered || !row.stats.story || row.stats.rev!==row.rev || !Saga.valid(row.stats.path,h.lvl)) return null;
       h.path=structuredClone(row.stats.path);
       Saga.derive(h);
       h.hp=h.maxHp;
@@ -74,7 +76,7 @@ export class SharedWorld {
     for (const {g} of this.players.values()) if (g.area===a.area && !g.down) return;
     // Keep dead enemies on their respawn timers. Only surviving original
     // spawns start fresh. Summoned wolves and old projectiles disappear.
-    a.foes=Array.from(a.spawns,f=>newFoe(f.kind,f.x0,f.z0));
+    a.foes=Array.from(a.spawns,f=>newFoe(f.kind,f.x0,f.z0,f.chapter));
     a.spawns=new Set(a.foes);
     a.shots=[];
   }
@@ -110,9 +112,9 @@ export class SharedWorld {
       if (!g || old.schema!==3 || (g.rev||0)!==old.rev) throw Error('Invalid fighter');
       const h=g.heroes[0];
       if (!p) h.path=structuredClone(old.stats.path);
-      gain(g,h,KIND[f.kind].xp);
-      Saga.loot(h,f.kind,area.area);
-      g.fx.push(['hint','Saalis repussa!']);
+      gain(g,h,KIND[f.kind].xp*f.chapter);
+      Saga.loot(h,f.kind,area.area,f.chapter);
+      if (!g.fx.some(e=>e[0]==='level')) g.fx.push(['hint','Saalis repussa!']);
       if (won && g.q===Q.HIRVI) this.win(p || {g,h});
       g.rev=old.rev+1;
       this.store(key,g,won || old.won);
@@ -132,7 +134,12 @@ export class SharedWorld {
       if (p.g.area!==from) {
         this.place(p.g.area);
         this.resetIfEmpty(this.place(from));
+        p.paused=false;
       }
+
+      p.seq=m.seq;
+      p.input={};
+      return;
     }
     if (m.talk && m.pause) {
       const s = spotNear(p.g,p.h);
@@ -187,7 +194,7 @@ export class SharedWorld {
     }
     for (const f of a.foes) {
       stepFoe(a,f,dt);
-      if (f.st==='idle' && f.hp===KIND[f.kind].hp) this.credit.delete(f);
+      if (f.st==='idle' && f.hp===f.maxHp) this.credit.delete(f);
     }
     const closed=a.shots.length ? people.filter(p=>!p.g.open) : [];
     stepShots(a,dt);
@@ -210,7 +217,7 @@ export class SharedWorld {
         return true;
       }
       if (f.kind==='hirvi') for (const {g} of people) g.waitingForBoss=false;
-      const fresh = newFoe(f.kind,f.x0,f.z0);
+      const fresh = newFoe(f.kind,f.x0,f.z0,f.chapter);
       a.foes.push(fresh);
       a.spawns.add(fresh);
       return false;
@@ -224,9 +231,9 @@ export class SharedWorld {
       const rest=g.rest;
       nearThings(g,h,dt);
       const fire=h.hp>0 && Saga.camp(g,h);
-      const found=fire && !h.path.fires.includes(fire);
+      const found=fire && !Saga.visit(h.path,fire);
       if (found || rest!==g.rest) this.change(p,()=>{
-        if (found) h.path.fires.push(fire);
+        if (found) Saga.visit(h.path,fire,true);
         return true;
       });
       if (g.area !== a.area) p.input = {};

@@ -15,7 +15,7 @@ const Saga = (() => {
     ['+3 riimuun','+0,3 m räjähdykseen','+8 tulen sanaan']
   ];
   const fresh = () => ({role:0,stats:[0,0,0],skills:[0,0,0],quests:[0,0],
-    potions:0,items:[0,0],weapon:0,coat:0,fires:[]});
+    potions:0,items:[0,0],weapon:0,coat:0,fires:'00'.repeat(100)});
   const left = (h,key) => h.lvl-1-h.path[key].reduce((a,b)=>a+b,0);
   function derive(h) {
     const b=h.path;
@@ -23,11 +23,11 @@ const Saga = (() => {
     h.maxHp=hpAt(h.lvl)+12*b.stats[1]+5*b.coat;
     h.hp=Math.min(h.hp,h.maxHp);
   }
-  function loot(h,kind,area) {
+  function loot(h,kind,area,chapter) {
     const b=h.path;
     b.potions++;
     const slot=['susi','kanto'].includes(kind)?1:0;
-    b.items[slot]=Math.max(b.items[slot],h.lvl+(kind==='hirvi'?4:0));
+    b.items[slot]=Math.max(b.items[slot],Math.max(h.lvl,chapter)+(kind==='hirvi'?4:0));
     if (area==='metsa') Saga.errands.forEach(({enemy},i)=>{
       if (kind===enemy && [1,2].includes(b.quests[i])) b.quests[i]++;
     });
@@ -35,6 +35,35 @@ const Saga = (() => {
   function camp(g,h) {
     const [x,z]=cellsOf(g.area,'F').find(([x,z])=>Math.hypot(mid(x)-h.x,mid(z)-h.z)<=2.4)||[];
     return x===undefined ? null : g.area+'/'+x+'/'+z;
+  }
+  // One byte per chapter, in map order. Keep chapter fire slots stable.
+  const routes=new Map();
+  function fires(n) {
+    if(!routes.has(n)) {
+      const chapter=Chapters.get(n);
+      if(!chapter) return [];
+      const list=[];
+      for(const local of Object.keys(chapter.areas)) {
+        const area=Chapters.id(n,local);
+        if((AREAS[area]?.chapter||1)!==n) continue;
+        for(const [x,z] of cellsOf(area,'F')) list.push(area+'/'+x+'/'+z);
+      }
+      if(list.length>8) throw Error('Assign another fire byte for this chapter');
+      routes.set(n,list);
+    }
+    return routes.get(n);
+  }
+  function visit(b,id,discover=false) {
+    const n=Chapters.area(id.split('/')[0])?.chapter||1;
+    const i=fires(n).indexOf(id);
+    if(i<0) return false;
+    const offset=(n-1)*2;
+    const mask=parseInt(b.fires.slice(offset,offset+2),16)||0;
+    if(discover) {
+      const field=(mask | (1<<i)).toString(16).padStart(2,'0');
+      b.fires=b.fires.padEnd(offset,'0').slice(0,offset)+field+b.fires.slice(offset+2);
+    }
+    return !!(mask & (1<<i));
   }
   function act(g,h,a) {
     const b=h.path;
@@ -56,9 +85,9 @@ const Saga = (() => {
       b[field]=b[field]===b.items[i]?0:b.items[i];
     } else if (/^quest[01]$/.test(a) && g.area==='kyla' && [0,3].includes(b.quests[i])) {
       if (++b.quests[i]===4) b.items[i]=Math.max(h.lvl+3,b.items[i]+1);
-    } else if (/^travel[0-9]+$/.test(a) && camp(g,h)) {
-      const dest=b.fires[Number(a.slice(6))];
-      if (!dest || dest===camp(g,h)) return false;
+    } else if (a.startsWith('travel:') && camp(g,h)) {
+      const dest=a.slice(7);
+      if (!visit(b,dest) || dest===camp(g,h)) return false;
       const [area,x,z]=dest.split('/');
       if (area!=='kyla' && !g.sword || area==='korpi' && !g.open) return false;
       g.rest=restAt({...g,area},+x,+z);
@@ -76,15 +105,8 @@ const Saga = (() => {
       left({lvl,path:b},'skills')>=0 && (!b.skills.some(Boolean) || b.role && b.skills[0]) &&
       ranks(b.items,2) && count(b.weapon) && b.weapon<=b.items[0] && count(b.coat) && b.coat<=b.items[1] &&
       count(b.potions) && ranks(b.quests,2) && b.quests.every(x=>x<=4) &&
-      Array.isArray(b.fires) && b.fires.every(id=>{
-        if(typeof id!=='string') return false;
-        const [area,x,z]=id.split('/');
-        return Object.hasOwn(AREAS,area) && AREAS[area].map[z]?.[x]==='F';
-      });
+      typeof b.fires==='string' && /^(?:[0-9a-f]{2}){100,}$/.test(b.fires);
   }
-  return {fresh,valid,left,derive,loot,camp,act,roles,trees,effects,errands:[
-    {enemy:'susi',name:'Martan kadonnut sävel',story:'Sudet ulvovat äitini kehtolaulua. Tuo sävel kotiin.',task:'Kaada kaksi sutta',end:'Äiti lauloi sen sinullekin. Muistatko?',reward:'Kuuterä'},
-    {enemy:'halla',name:'Lyylin kylmät jäljet',story:'Jäässä näkyy paljaita jalanjälkiä. Kuka pakeni hallaa?',task:'Kukista kaksi hallaa',end:'Jäljet päättyvät ovesi eteen. Olitko se sinä?',reward:'Huurreviitta'}
-  ]};
+  return {fires,visit,fresh,valid,left,derive,loot,camp,act,roles,trees,effects,errands:ERRANDS};
 })();
 if (typeof window==='undefined') globalThis.Saga=Saga;

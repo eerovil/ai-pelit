@@ -1,5 +1,5 @@
 'use strict';
-// Unohdetut v2 (#720): the world in 3D on the WebGL canvas #g, seen from high up. It only reads the
+// Unohdetut v3 (#721): the world in 3D on the WebGL canvas #g, seen from high up. It only reads the
 // game. Without WebGL, G3D.failed is set and ui.js says so in Finnish.
 window.G3D = { failed: false, ready: false, draw() {}, resize() {}, fx() {}, dress() {}, project() { return null; } };
 window.THREE_LIB.then(T => {
@@ -75,7 +75,7 @@ window.THREE_LIB.then(T => {
   function build(id) {
     if (place) { scene.remove(place); place.traverse(o => { if (o.userData.own) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); }); }
     place = new T.Group(); scene.add(place); fires = []; panes = {}; thicket = runeStone = null; here = id;
-    const L = LOOK[id], map = AREAS[id].map, nx = map[0].length, nz = map.length;
+    const L = LOOK[AREAS[id].theme||id], map = AREAS[id].map, nx = map[0].length, nz = map.length;
     scene.background.set(L.fog); scene.fog.color.set(L.fog); sky.color.set(L.sky); sky.groundColor.set(L.low); sky.intensity = L.h; sun.color.set(L.sun); sun.intensity = L.s;
     // The ground: its colours sit in the corners, so nothing lies on top of it to flicker.
     const K = 4, M2 = 4, geo = new T.PlaneGeometry((nx + M2 * 2) * CELL, (nz + M2 * 2) * CELL, (nx + M2 * 2) * K, (nz + M2 * 2) * K);
@@ -111,7 +111,7 @@ window.THREE_LIB.then(T => {
     for (let cz = 0; cz < nz; cz++) for (let cx = 0; cx < nx; cx++) {
       const l = letterAt(id, cx, cz); if (!'.wskB,'.includes(l)) continue;
       for (let i = 0; i < (l === ',' ? 1 : 3); i++) {
-        const r = hash(cx * 3 + i, cz * 5), r2 = hash(cz * 7 + i, cx * 2), k = l === ',' ? 'pebble' : DECOR[id][Math.floor(hash(cx + i * 11, cz + 3) * DECOR[id].length)];
+        const r = hash(cx * 3 + i, cz * 5), r2 = hash(cz * 7 + i, cx * 2), k = l === ',' ? 'pebble' : DECOR[AREAS[id].theme||id][Math.floor(hash(cx + i * 11, cz + 3) * DECOR[AREAS[id].theme||id].length)];
         if (r2 < 0.25) continue;
         (spots[k] = spots[k] || []).push([(cx + 0.1 + r * 0.8) * CELL, (cz + 0.1 + r2 * 0.8) * CELL, 0.7 + r * 0.6, r * 6]);
       }
@@ -206,6 +206,7 @@ window.THREE_LIB.then(T => {
     J.body.rotation.set(move * 0.1, 0, 0); J.body.position.y = Math.abs(Math.sin(t * 11)) * 0.05 * move;
     if (!h) return;
     if (h.swing > 0) {
+      if ((h.path || h).role>=2) { J.armR.rotation.x=-1.55; J.elbR.rotation.x=0; J.armL.rotation.x=-1.1; return; }
       const k = 1 - h.swing / HERO.hit, a = h.combo === 1 ? 1 - k : k;
       if (h.combo === 2) { J.armR.rotation.set(-2.9 + Math.min(1, k * 1.7) * 2.3, 0, 0); J.body.rotation.x = 0.35 * k; } else { J.armR.rotation.set(-1.45, 0, 1.1 - a * 2.4); J.body.rotation.y = 0.7 - a * 1.4; }
       J.elbR.rotation.x = -0.1;
@@ -309,7 +310,7 @@ window.THREE_LIB.then(T => {
     drawFriends(g.others,t);
     hero.position.set(h.x, 0, h.z); hero.rotation.y = h.a; pose(hero, t, h.swing > 0 ? 0 : h.move, h);
     hero.rotation.x = h.hp <= 0 ? -1.4 : 0; hero.visible = h.hp <= 0 || h.hurt <= 0 || Math.floor(t * 16) % 2 === 0; hero.blade=sword; dressGear(hero,h.path,g.sword);
-    arc.visible = h.swing > 0 && h.swing < HERO.hit - 0.06; if (arc.visible) { arc.position.set(h.x, 0.9, h.z); arc.rotation.y = h.a - Math.PI / 2 - 1.1; arc.material.opacity = 0.55 * h.swing / HERO.hit; }
+    arc.visible = h.path.role<2 && h.swing > 0 && h.swing < HERO.hit - 0.06; if (arc.visible) { arc.position.set(h.x, 0.9, h.z); arc.rotation.y = h.a - Math.PI / 2 - 1.1; arc.material.opacity = 0.55 * h.swing / HERO.hit; }
     for (const s of SPOTS) if (folk[s.id]) {
       const f = folk[s.id]; f.visible = s.area === g.area && spotThere(s, g.q);
       if (!f.visible) continue;

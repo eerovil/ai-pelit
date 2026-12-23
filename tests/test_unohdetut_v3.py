@@ -1,6 +1,6 @@
-"""Unohdetut v2 (#720): chapter 1 of the big role-playing game.
+"""Unohdetut v3 (#721): chapter 1 of the big role-playing game.
 
-The rules (world.js, foes.js, story.js are plain functions) are tested in the page on games of their
+The rules (world.js, foes.js, chapters.js are plain functions) are tested in the page on games of their
 own, the rest by playing with fingers. Case numbers (A1...) are the acceptance cases on the issue."""
 import json
 import shutil
@@ -434,5 +434,36 @@ def test_v3_choices_by_thumb(site, context):
         p.reload()
         p.click("#go")
         assert p.evaluate("game.heroes[0].path.role")==2
+        p.evaluate("window.HOLD=true; localStorage.removeItem(KEY+'maailma')")
         assert not p.errors
         p.close()
+
+
+def test_v3_one_choice_waits_for_its_own_reply(site, context):
+    p = open_game(site, context, save(), simulate=False)
+    p.evaluate("""() => {
+      window.sent=[];
+      window.WebSocket=class {
+        constructor(){ window.ws=this; this.readyState=1; queueMicrotask(()=>this.onopen()); }
+        send(text){ sent.push(JSON.parse(text)); }
+        close(){}
+      };
+      window.reply=(result,role=0)=>{
+        const hero=structuredClone(game.heroes[0]);
+        hero.path.role=role;
+        ws.onmessage({data:JSON.stringify({result,area:game.area,hero,
+          save:{...pack(game),rev:(game.rev||0)+1},down:0,foes:[],shots:[],drops:[],others:[],fx:[],t:1})});
+      };
+    }""")
+    p.tap('#go')
+    p.wait_for_function('window.sent.length===1')
+    assert p.evaluate('sent[0].v===3 && !sent[0].save.path')
+    p.evaluate('reply()')
+    p.tap('#bag')
+    p.tap('[data-act="role3"]')
+    p.evaluate("reply(); WorldLink.choose('role1')")
+    assert p.evaluate('sent.filter(m=>m.action).map(m=>[m.action,m.rev])') == [['role3', 1]]
+    p.evaluate('reply({seq:sent.find(m=>m.action).seq,ok:true},3)')
+    p.tap('[data-act="skill0"]')
+    assert p.evaluate('sent.filter(m=>m.action).length') == 2
+    assert not p.errors

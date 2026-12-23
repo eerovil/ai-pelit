@@ -1,4 +1,4 @@
-#bag{position:fixed;left:calc(12px + env(safe-area-inset-left));top:calc(64px + env(safe-area-inset-top));padding:10px 12px;font-size:15px;background:#131e32e0;border:1px solid #c1a161;color:#ffe7ab}
+#bag{position:fixed;left:calc(12px + env(safe-area-inset-left));top:calc(42px + env(safe-area-inset-top));padding:10px 12px;font-size:15px;background:#131e32e0;border:1px solid #c1a161;color:#ffe7ab}
 #bag.points{background:#90441e;color:white}
 #journal{position:fixed;inset:0;background:radial-gradient(ellipse at top,#233d49f7,#0c1222fa);padding:calc(64px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left));display:flex;flex-direction:column;gap:12px;align-items:center}
 #journal>*{width:100%;max-width:560px}

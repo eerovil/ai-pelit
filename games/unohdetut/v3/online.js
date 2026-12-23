@@ -120,9 +120,10 @@ const WorldLink = (() => {
     // Only the server can complete a conversation.
     const before={q:game.q,fire:game.fire,sword:game.sword};
     const {q,met,sword,fire,open,rest,rev}=s.save;
-    Object.assign(game,{q,met,sword,fire,open});
+    Object.assign(game,{chapter:s.save.story.chapter,q,met,sword,fire,open});
     Object.assign(game,{rest,rev,area:s.area,down:s.down,foes:s.foes,shots:s.shots,drops:s.drops,fx:s.fx,others:s.others});
     game.registered=!!s.save.registered;
+    if (change && mode==='bag') mode='play';
     if (change || s.down) { tracks.clear(); pending={}; letGo(); }
     const alive=new Set();
     function track(id,body) {
