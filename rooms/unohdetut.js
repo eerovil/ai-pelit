@@ -62,7 +62,19 @@ export class SharedWorld {
     this.players.set(key,p);
     return p;
   }
-  leave(key) { this.players.delete(key); }
+  leave(key) {
+    const p=this.players.get(key);
+    this.players.delete(key);
+    if (p) this.resetIfEmpty(this.place(p.g.area));
+  }
+  resetIfEmpty(a) {
+    for (const {g} of this.players.values()) if (g.area===a.area && !g.down) return;
+    // Keep dead enemies on their respawn timers. Only surviving original
+    // spawns start fresh. Summoned wolves and old projectiles disappear.
+    a.foes=Array.from(a.spawns,f=>newFoe(f.kind,f.x0,f.z0));
+    a.spawns=new Set(a.foes);
+    a.shots=[];
+  }
   win(p) {
     const at = SPOTS.find(s=>s.id==='ilpo');
     const g = p.g;
@@ -107,6 +119,7 @@ export class SharedWorld {
     p.paused = !!m.pause && (!!p.talk || (p.g.area==='kyla' && p.g.q>=Q.ILPO));
     const axis = x => Number.isFinite(x) ? clamp(x,-2,2) : 0;
     p.input = p.paused || p.g.down ? {} : {mx:axis(m.mx),mz:axis(m.mz),hit:!!m.hit,
+      tap:!!(m.hit || p.input.tap),
       dodge:p.g.sword && !!(m.dodge || p.input.dodge),cast:!!(m.cast || p.input.cast)};
     p.seq = m.seq;
   }
@@ -121,6 +134,7 @@ export class SharedWorld {
     for (const [a,people] of groups) this.advance(a,people,dt);
   }
   advance(a,people,dt) {
+    const standing=people.some(p=>!p.g.down);
     a.t += dt;
     a.heroes = [];
     a.fx = [];
@@ -137,7 +151,8 @@ export class SharedWorld {
         continue;
       }
       a.heroes.push(h);
-      stepHero(g,h,p.input,dt);
+      stepHero(g,h,p.input.tap ? {...p.input,hit:true} : p.input,dt);
+      p.input.tap=false;
       p.input.cast = p.input.dodge = false;
     }
     for (const f of a.foes) {
@@ -179,6 +194,7 @@ export class SharedWorld {
       if (h.hp<=0) { g.down=2.2; p.input={}; g.fx.push(['down']); }
     }
     a.drops = a.drops.filter(d=>d.t>0);
+    if (standing && !people.some(p=>p.g.area===a.area && !p.g.down)) this.resetIfEmpty(a);
   }
   snapshot(p) {
     const g = p.g, a = this.place(g.area);
@@ -300,7 +316,7 @@ export class WorldSession {
     ws.accept();
     if (this.sockets.size>=60) ws.close(4001,'full');
     else {
-      this.sockets.set(ws,{since:Date.now(),count:0});
+      this.sockets.set(ws,{since:Date.now()});
       ws.addEventListener('message',e=>this.guard(()=>this.message(ws,e.data)));
       ws.addEventListener('close',()=>this.drop(ws));
       ws.addEventListener('error',()=>this.drop(ws));
@@ -337,13 +353,17 @@ export class WorldSession {
   message(ws,text) {
     const s=this.sockets.get(ws);
     if (!s || this.check(1,s.p?0:1)) return;
-    if (Date.now()-s.since>=1000) { s.since=Date.now(); s.count=0; }
-    if (++s.count>16 || typeof text!=='string' || text.length>2048) return this.drop(ws,4003,'input');
+    // A mobile stall can deliver several seconds of input together.
+    const now=Date.now();
+    s.tokens=Math.min(60,(s.tokens??60)+Math.max(0,now-(s.active??now))*0.012);
+    if (s.tokens<1) return this.drop(ws,4009,'rate');
+    s.tokens--;
+    if (typeof text!=='string' || text.length>2048) return this.drop(ws,4003,'input');
     let m;
     try { m=JSON.parse(text); } catch {}
     if (!m || typeof m!=='object') return this.drop(ws,4003,'input');
     if (!Number.isSafeInteger(m.seq) || m.seq<1) return this.drop(ws,4003,'sequence');
-    s.active=Date.now();
+    s.active=now;
     if (!s.p) {
       if (m.v!==2) return this.drop(ws,4002,'version');
       if (typeof m.key!=='string' || !/^[a-f0-9]{32}$/.test(m.key)) return this.drop(ws,4003,'key');

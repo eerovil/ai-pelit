@@ -124,13 +124,14 @@ $('talk').addEventListener('pointerup', () => {
   if (mode !== 'talk' || performance.now() - lineT < 180) return;
   if (++lineAt < lines.length) { sfx('valinta', 0.15, 1.2); showLine(); return; }
   $('talk').hidden = true; mode = 'play';
-  const q = game.q, word = game.fire, sword = game.sword;
-  heard(game, talkTo); keep();
+  talkTo = null;
+});
+function storyChanged({q,fire:word,sword}) {
   if (game.sword && !sword) say('Sait miekan! Lyö, ja väistä punaista.', 5);
   if (game.fire && !word) { say('Uusi sana: TULI', 4); sfx('nousu', 0.3); }
   if (game.q !== q && game.q === Q.MIEKKA) say('Miekka… Ilpo lupasi minulle miekan!', 4);
   if (game.q !== q && game.q === Q.LOPPU) { song(); cards(THE_END); }
-});
+}
 function cards(list, then) {
   letGo(); mode = 'card'; lines = list; lineAt = 0; afterCard = then || null; lineT = performance.now();
   $('card').hidden = false; $('cardText').textContent = list[0];

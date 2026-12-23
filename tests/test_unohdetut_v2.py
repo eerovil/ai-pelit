@@ -53,10 +53,26 @@ function brain(g, o = {}) {
   if (want && s && s.x * CELL === p.x && s.z * CELL === p.z) return { mx: 0, mz: 0, talk: true };
   return Object.assign(toward(g, h, p.x, p.z), { cast: g.q === Q.RISUT && g.area === 'metsa' && far(p) < 7 });
 }
+function fight(g) {
+  const db=new Map(), world=new SharedWorld({get:k=>db.get(k),put:(k,v)=>db.set(k,v)});
+  const p=world.join('test',pack(g),'Testi','haalari');
+  const h=g.heroes[0];
+  h.id=p.key;
+  g.shared=true;
+  p.g=g; p.h=h;
+  const a=world.place(g.area);
+  Object.assign(a,{foes:g.foes,spawns:new Set(g.foes),shots:g.shots,seed:g.seed});
+  return input=>{
+    world.command(p,input);
+    world.step(1/60);
+    Object.assign(g,world.snapshot(p),{t:world.clock});
+  };
+}
 const bossFight = (lvl, seed, o) => {
   const g = newGame(); Object.assign(g, { q: Q.HIRVI, sword: true, fire: true, open: true, seed });
   const h = g.heroes[0]; h.lvl = lvl; h.hp = h.maxHp = hpAt(lvl); h.damage = dmgAt(lvl); h.word = 3; enter(g, 'korpi', { x: mid(11), z: mid(8) }); g.foes = g.foes.filter(f => f.kind === 'hirvi');
-  for (let i = 0; i < 60 * 240; i++) { step(g, [brain(g, o)], 1 / 60); if (g.q === Q.ILPO) return { won: true, s: Math.round(g.t), hp: g.hpEnd }; if (g.down > 0) return { won: false, s: Math.round(g.t), left: g.foes[0].hp }; g.fx = []; }
+  const advance=fight(g);
+  for (let i = 0; i < 60 * 240; i++) { advance(brain(g,o)); if (g.q === Q.ILPO) return { won: true, s: Math.round(g.t), hp: g.hpEnd }; if (g.down > 0) return { won: false, s: Math.round(g.t), left: g.foes[0].hp }; g.fx = []; }
   return { won: false, s: 240, left: (g.foes[0] || {}).hp };
 };
 """
@@ -81,6 +97,7 @@ def simulation(page):
     addEventListener('DOMContentLoaded',()=>{
       if (!location.pathname.includes('unohdetut')) return;
       const db={get:k=>JSON.parse(sessionStorage.getItem(k)),put:(k,v)=>sessionStorage.setItem(k,JSON.stringify(v))};
+      window.SharedWorld=SharedWorld;
       const world=window.sim=new SharedWorld(db);
       let p;
       WorldLink.start=()=>{
@@ -96,7 +113,10 @@ def simulation(page):
       };
       WorldLink.draw=()=>{};
       document.getElementById('talk').addEventListener('pointerup',()=>{
-        if (mode==='play' && p) world.command(p,{});
+        if (mode==='play' && p) {
+          world.command(p,{});
+          WorldLink.receive(structuredClone(world.snapshot(p)));
+        }
       });
       document.getElementById('c').addEventListener('pointerdown',()=>{
         if (mode==='talk' && p) world.command(p,{pause:true,talk:talkTo});
@@ -226,16 +246,16 @@ def test_a4_every_place_the_game_keeps_can_be_walked_away_from(page):
         n++;
         const o = unpack(JSON.parse(JSON.stringify(pack(g))));
         if (!o) { bad.push([what, 'the save does not open']); return; }
-        o.heroes[0].hp = 0; o.down = 1 / 60; o.foes = []; step(o, [{}], 1 / 60);
+        o.heroes[0].hp = 0; o.down = 1 / 60; o.foes = []; const advance=fight(o); advance({});
         const h = o.heroes[0], x = h.x, z = h.z;
         if (o.down > 0 || h.hp !== hpAt(h.lvl) || x !== g.rest.x || z !== g.rest.z) bad.push([what, 'did not wake where they rested']);
-        const ways = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([mx, mz]) => { Object.assign(h, { x, z }); o.foes = []; for (let i = 0; i < 12; i++) step(o, [{ mx, mz }], 1 / 60); return o.area !== g.area || Math.hypot(h.x - x, h.z - z) > 0.8; });
+        const ways = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([mx, mz]) => { Object.assign(h, { x, z }); o.foes = []; for (let i = 0; i < 12; i++) advance({mx,mz}); return o.area !== g.area || Math.hypot(h.x - x, h.z - z) > 0.8; });
         if (ways.length < 2) bad.push([what, 'cannot walk away']);
       };
       const fresh = (id, x, z) => { const g = newGame(); Object.assign(g, { q: Q.HIRVI, sword: true, fire: true, open: true }); enter(g, id, { x, z }); g.foes = []; return g; };
       for (const id in AREAS) {
-        for (const c of cellsOf(id, 'F')) { const g = fresh(id, mid(c[0]), mid(c[1])); step(g, [{}], 1 / 60); if (!g.fx.some(f => f[0] === 'rest')) bad.push([id, c, 'no rest']); check(g, [id, 'F', c]); }
-        for (const c of cellsOf(id, 'G')) { const g = fresh(id, mid(c[0]), mid(c[1])); step(g, [{}], 1 / 60); if (g.fx.some(f => f[0] === 'area')) check(g, [id, 'G', c]); }
+        for (const c of cellsOf(id, 'F')) { const g = fresh(id, mid(c[0]), mid(c[1])); fight(g)({}); if (!g.fx.some(f => f[0] === 'rest')) bad.push([id, c, 'no rest']); check(g, [id, 'F', c]); }
+        for (const c of cellsOf(id, 'G')) { const g = fresh(id, mid(c[0]), mid(c[1])); fight(g)({}); if (g.fx.some(f => f[0] === 'area')) check(g, [id, 'G', c]); }
       }
       check(newGame(), 'start');
       return { bad, n };""")
@@ -296,7 +316,7 @@ def test_a7_turning_the_phone_keeps_the_fight(site, context):
 def test_a9_falling_in_the_same_step_as_the_boss_is_a_win(page):
     got = rules(page, """const g = newGame(); Object.assign(g, { q: Q.HIRVI, sword: true, fire: true, open: true }); enter(g, 'korpi', { x: mid(11), z: mid(7) });
       const h = g.heroes[0], b = g.foes.find(f => f.kind === 'hirvi'); h.hp = 1; b.hp = 1; b.half = b.awake = true; b.x = h.x; b.z = h.z - 1.5; b.st = 'act'; b.move = 'charge'; b.t = 4; b.dx = 0; b.dz = 1;
-      g.shots = [{ mine: true, x: b.x, z: b.z, dx: 0, dz: 1, v: 12, t: 1, dmg: 40 }]; step(g, [{}], 1 / 60);
+      g.shots = [{ mine: true, owner:'test', step:g.q, x: b.x, z: b.z, dx: 0, dz: 1, v: 12, t: 1, dmg: 40 }]; fight(g)({});
       return [g.fx.map(f => f[0]).includes('ouch'), g.fx.map(f => f[0]).includes('name'), g.fx.map(f => f[0]).includes('down'), g.q === Q.ILPO, h.hp === hpAt(h.lvl)];""")
     assert got == [True, True, False, True, True]
 
@@ -365,3 +385,31 @@ def test_a5_only_one_tab_can_migrate_and_write(site, context):
     second.wait_for_function("document.getElementById('network').textContent.includes('toisessa')")
     assert second.evaluate("localStorage.getItem(KEY+'maailma')") == stored
     assert not first.errors and not second.errors
+
+
+def test_reconnect_during_smith_dialogue_never_grants_local_sword(site, context):
+    p = open_game(site, context, save(q=3, sword=False, fire=False, open=False,
+                                     rest=dict(area="kyla", x=11.25, z=28.75)), simulate=False)
+    p.evaluate("""() => {
+      window.sent=[];
+      window.WebSocket=class {
+        constructor(){ window.ws=this; this.readyState=1; queueMicrotask(()=>this.onopen()); }
+        send(text){ sent.push(JSON.parse(text)); }
+        close(){}
+      };
+      window.reply=()=>ws.onmessage({data:JSON.stringify({area:game.area,hero:game.heroes[0],
+        save:pack(game),down:0,foes:[],shots:[],drops:[],others:[],fx:[],t:1})});
+    }""")
+    p.click('#go')
+    p.wait_for_function('sent.length===1')
+    p.evaluate("reply(); startTalk('paja')")
+    p.wait_for_function("sent.some(m=>m.talk==='paja')")
+    p.evaluate("ws.onclose({code:1006})")
+    p.wait_for_function('sent.filter(m=>m.v===2).length===2')
+    assert p.evaluate("sent.at(-1).talk===null && mode==='play' && $('talk').hidden")
+    p.evaluate("""() => {
+      reply(); startTalk('paja');
+      for (let i=0;i<20;i++) { lineT=-1000; $('talk').dispatchEvent(new PointerEvent('pointerup')); }
+    }""")
+    assert p.evaluate("mode==='play' && !game.sword && game.q===Q.MIEKKA")
+    assert not p.errors

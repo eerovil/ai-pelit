@@ -120,7 +120,7 @@ function session() {
   server.update({...readings,at:Date.now(),requests:0,duration:0});
   function open(id,version=2) {
     const ws={close(code){ this.code=code; }};
-    server.sockets.set(ws,{since:Date.now(),count:0});
+    server.sockets.set(ws,{since:Date.now()});
     server.message(ws,JSON.stringify({key:id.toString(16).padStart(32,'0'),v:version,save:save(),seq:1}));
     return ws;
   }
@@ -139,8 +139,11 @@ test('A3 A7 A8 replace at capacity, stale input, old protocol, flood and release
   server.drop(clients[0]);
   assert.equal(server.sockets.get(replacement).p.input.hit,false);
   assert.equal(server.world.players.size,50);
-  for(let i=2;i<=18;i++) server.message(replacement,JSON.stringify({seq:i}));
-  assert.equal(replacement.code,4003);
+  for(let i=2;i<=21;i++) server.message(replacement,JSON.stringify({seq:i}));
+  assert.equal(replacement.code,undefined);
+  assert.equal(server.sockets.get(replacement).p.seq,21);
+  for(let i=22;i<=90;i++) server.message(replacement,JSON.stringify({seq:i}));
+  assert.equal(replacement.code,4009);
   assert.equal(open(51).code,undefined);
   server.sockets.get(clients[1]).active-=1800001;
   assert.equal(open(52).code,undefined);
@@ -200,4 +203,43 @@ test('A5 a fire word arriving after disconnect still gives its caster credit',()
   w.step(1/60);
   assert.equal(join(w,'a').g.q,7);
   assert.equal(b.g.q,6);
+});
+
+test('A8 scheduled reports keep a fight open across a late hourly update',()=>{
+  const {storage}=setup(), meter=new Budget(storage);
+  const start=Date.UTC(2026,11,24,1);
+  const report=t=>meter.update({...readings,at:t,requests:10,duration:1},t+8000);
+  for (const minute of [0,20,40]) assert.ok(report(start+minute*60000));
+  assert.equal(meter.check(start+3607000,0),'ok');
+  assert.ok(report(start+3600000));
+  assert.equal(meter.check(start+7200001,0),'unknown');
+});
+
+test('A6 reset only surviving spawns when the last standing hero falls or leaves',()=>{
+  for (const exit of ['leave','fall']) {
+    const {w}=setup(), a=join(w,'a'), b=join(w,'b');
+    const area=w.place('korpi'), boss=area.foes.find(f=>f.kind==='hirvi');
+    const count=area.foes.length;
+    area.foes.push(newFoe('susi',boss.x,boss.z));
+    Object.assign(boss,{hp:300,x:a.h.x,z:a.h.z,half:true});
+    area.credit(boss,a.key);
+    a.h.hp=0;
+    w.step(1/60);
+    assert.equal(boss.hp,300);
+    assert.ok(w.credit.get(boss).has(a.key));
+    if(exit==='fall') { b.h.hp=0; w.step(1/60); }
+    else w.leave(b.key);
+    const fresh=area.foes.find(f=>f.kind==='hirvi');
+    assert.equal(area.foes.length,count);
+    assert.deepEqual(fresh,newFoe('hirvi',boss.x0,boss.z0));
+    assert.equal(w.credit.has(fresh),false);
+  }
+});
+
+test('A10 a press and release between steps produces exactly one swing',()=>{
+  const {w}=setup(), p=join(w,'a');
+  w.command(p,{seq:1,hit:true});
+  w.command(p,{seq:2,hit:false});
+  for(let i=0;i<60;i++) w.step(1/60);
+  assert.equal(p.g.fx.filter(f=>f[0]==='swing').length,1);
 });

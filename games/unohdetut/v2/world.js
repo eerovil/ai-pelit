@@ -1,5 +1,5 @@
 'use strict';
-// Unohdetut v2 (#720): the rules. No drawing here: step(g, ins, dt) moves the world on and leaves
+// Unohdetut v2 (#720): the rules. SharedWorld advances the simulation and leaves
 // what happened in g.fx. One personal game per hero, sharing the enemies and shots in each place.
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v, TAU = Math.PI * 2;
 const mid = i => (i + 0.5) * CELL;
@@ -92,27 +92,6 @@ function goalSpot(g) {
   return null;
 }
 
-// ---- One step ----
-// ins: one { mx, mz, hit, dodge, cast } per hero; the last three are true for one step per tap.
-function step(g, ins, dt) {
-  g.t += dt;
-  if (g.down > 0) { g.down -= dt; if (g.down <= 0) wake(g); return; }
-  g.heroes.forEach((h, i) => stepHero(g, h, ins[i] || {}, dt));
-  for (const f of g.foes) stepFoe(g, f, dt);
-  stepShots(g, dt);
-  // The dead are cleared after everybody has moved: a boss that falls in the hero's last step fell.
-  for (const f of g.foes) if (f.hp <= 0) fell(g, f);
-  g.foes = g.foes.filter(f => f.hp > 0);
-  for (const h of g.heroes) nearThings(g, h, dt);
-  if (g.won) { g.won = false; for (const h of g.heroes) h.hp = h.maxHp; g.q = Q.ILPO; g.fx.push(['name']); return; }
-  if (g.heroes.every(h => h.hp <= 0)) { g.down = 2.2; g.fx.push(['down']); }
-}
-function wake(g) {
-  g.down = 0;
-  enter(g, g.rest.area, g.rest);
-  for (const h of g.heroes) { h.hp = h.maxHp; h.word = g.fire ? HERO.words : 0; }
-  g.fx.push(['wake']);
-}
 function stepHero(g, h, inp, dt) {
   for (const k of ['hurt', 'dodgeCd', 'comboT', 'wordT']) h[k] = Math.max(0, h[k] - dt);
   if (h.hp <= 0) return;
@@ -180,15 +159,6 @@ function hurtHero(g, h, dmg, dx, dz) {
   walk(g, h, dx * 0.7, dz * 0.7, HERO.r);
   g.fx.push(['ouch', h.x, h.z, dmg]);
   return true;
-}
-function fell(g, f) {
-  g.fx.push(['fell', f.x, f.z, f.kind]);
-  if (KIND[f.kind].boss) { g.won = true; g.shots = []; for (const o of g.foes) o.hp = Math.min(o.hp, 0); }
-  else if (rnd(g) < 0.45) g.drops.push({ x: f.x, z: f.z, t: 20 });
-  for (const h of g.heroes) {
-    if (h.hp <= 0 && !KIND[f.kind].boss) continue;
-    gain(g, h, KIND[f.kind].xp);
-  }
 }
 function gain(g, h, xp) {
     h.xp += xp;

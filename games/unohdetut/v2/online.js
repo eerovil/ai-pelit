@@ -32,6 +32,11 @@ const WorldLink = (() => {
     socket=null;
     ready=false;
     letGo();
+    if (mode==='talk') {
+      $('talk').hidden=true;
+      talkTo=null;
+      mode='play';
+    }
     tracks.clear();
     const permanent={
       4000:'Peli jatkuu toisessa ikkunassa.',
@@ -109,9 +114,10 @@ const WorldLink = (() => {
     const moving=stick || h.dodge>0;
     Object.assign(h,s.hero);
     if (!change && moving && gap<0.9 && !s.down && !s.fx.some(f=>['wake','ouch'].includes(f[0]))) Object.assign(h,previous);
-    // A reply already in flight cannot undo the dialogue just completed here.
+    // Only the server can complete a conversation.
+    const before={q:game.q,fire:game.fire,sword:game.sword};
     const {q,met,sword,fire,open,rest,rev}=s.save;
-    if (q>=game.q && (q>game.q || met.length>=game.met.length)) Object.assign(game,{q,met,sword,fire,open});
+    Object.assign(game,{q,met,sword,fire,open});
     Object.assign(game,{rest,rev,area:s.area,down:s.down,foes:s.foes,shots:s.shots,drops:s.drops,fx:s.fx,others:s.others});
     game.registered=!!s.save.registered;
     if (change || s.down) { tracks.clear(); pending={}; letGo(); }
@@ -127,7 +133,7 @@ const WorldLink = (() => {
     for (const f of game.foes) track([f.kind,f.x0,f.z0].join(),f);
     for (const id of tracks.keys()) if (!alive.has(id)) tracks.delete(id);
     if (!keep()) game.fx=[];
-    else if (game.fx.length) happened();
+    else { storyChanged(before); if (game.fx.length) happened(); }
   }
   function draw() {
     for (const tr of tracks.values()) Object.assign(tr.body,tr.at());
