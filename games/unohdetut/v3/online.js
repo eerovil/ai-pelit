@@ -1,7 +1,7 @@
 'use strict';
 // Only input changes go up. Enemy and player positions always come from the world.
 const WorldLink = (() => {
-  let unlock;
+  let unlock, waiting=0;
   let socket, retry, watchdog, attempts=0, seq=0, sent='', next=0, slow=false;
   let ready=false, pending={}, previousInput={}, tracks=new Map(), stopped=false;
   const notice = message => {
@@ -16,6 +16,7 @@ const WorldLink = (() => {
     clearTimeout(retry);
     const ws=socket;
     socket=null;
+    waiting=0;
     ws?.close();
     letGo();
     notice(message);
@@ -30,6 +31,7 @@ const WorldLink = (() => {
     if (socket!==ws) return;
     clearTimeout(watchdog);
     socket=null;
+    waiting=0;
     ready=false;
     letGo();
     if (mode==='talk') {
@@ -75,7 +77,7 @@ const WorldLink = (() => {
       let name='';
       try { name=localStorage.getItem('ai-pelit:_pelaaja:nimi'); } catch {}
       seq=0; sent=''; next=0; pending={}; previousInput={};
-      const greeting={v:2,key:game.key,name,outfit:AiPelitOutfits.current()?.id,save:pack(game)};
+      const greeting={v:3,key:game.key,name,outfit:AiPelitOutfits.current()?.id,save:pack(game)};
       send({},greeting);
     };
     ws.onmessage=e=>{
@@ -108,6 +110,7 @@ const WorldLink = (() => {
     pending={};
   }
   function receive(s) {
+    if (waiting && s.result?.seq===waiting) { waiting=0; if (!s.result.ok) say("Tilanne muuttui. Yritä uudelleen.",2); }
     const h=game.heroes[0], change=game.area!==s.area;
     const previous={x:h.x,z:h.z};
     const gap=Math.hypot(s.hero.x-h.x,s.hero.z-h.z);
@@ -176,5 +179,10 @@ const WorldLink = (() => {
   }
   addEventListener('blur',releaseControls);
   document.addEventListener('visibilitychange',()=>{ if (document.hidden) releaseControls(); });
-  return {start,tick,draw,receive,stop,get ready(){return ready;}};
+  function choose(action) {
+    if (!ready || waiting || socket.readyState!==1) return;
+    waiting=++seq;
+    socket.send(JSON.stringify({seq,action,rev:game.rev}));
+  }
+  return {start,tick,draw,receive,choose,stop,get waiting(){return waiting;},get ready(){return ready;}};
 })();

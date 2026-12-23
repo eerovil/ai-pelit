@@ -32,6 +32,7 @@ test('A1 A2 A5 shared boss credits each fighter once across disconnect and resta
   }
   assert.equal(c.g.q,6);
   assert.equal(c.h.xp,12);
+  assert.equal(c.h.path.potions,0);
   assert.equal(b.g.q,7);
   const restarted=new SharedWorld(storage);
   for (const id of ['a','b']) {
@@ -39,6 +40,7 @@ test('A1 A2 A5 shared boss credits each fighter once across disconnect and resta
     assert.deepEqual([p.g.q,p.h.lvl,p.h.xp,p.g.area],[7,4,2,'kyla']);
     const again=join(restarted,id,restarted.snapshot(p).save);
     assert.deepEqual([again.g.q,again.h.lvl,again.h.xp],[7,4,2]);
+    assert.equal(again.h.path.potions,1);
   }
 });
 
@@ -118,7 +120,7 @@ function session() {
   const {storage,data}=setup();
   const server=new WorldSession({storage:{kv:storage,transactionSync:f=>f()},abort(){ throw Error('abort'); }},x=>x);
   server.update({...readings,at:Date.now(),requests:0,duration:0});
-  function open(id,version=2) {
+  function open(id,version=3) {
     const ws={close(code){ this.code=code; }};
     server.sockets.set(ws,{since:Date.now()});
     server.message(ws,JSON.stringify({key:id.toString(16).padStart(32,'0'),v:version,save:save(),seq:1}));
@@ -130,6 +132,7 @@ function session() {
 test('A3 A7 A8 replace at capacity, stale input, old protocol, flood and release',()=>{
   const {server,open}=session();
   assert.equal(open(1,1).code,4002);
+  assert.equal(open(1,2).code,4002);
   const clients=Array.from({length:50},(_,i)=>open(i));
   assert.equal(server.world.players.size,50);
   assert.equal(open(51).code,4001);
@@ -242,4 +245,73 @@ test('A10 a press and release between steps produces exactly one swing',()=>{
   w.command(p,{seq:2,hit:false});
   for(let i=0;i<60;i++) w.step(1/60);
   assert.equal(p.g.fx.filter(f=>f[0]==='swing').length,1);
+});
+
+function choose(w,p,action,rev=p.g.rev) {
+  w.command(p,{action,rev,seq:(p.seq||0)+1});
+}
+test('v3 A1 A3 old levels, branches, duplicate spend and real attacks',()=>{
+  for (const role of [1,2,3]) {
+    const {w,storage}=setup(), p=join(w,'a',{...save(),lvl:4});
+    choose(w,p,'role'+role);
+    const stale=pack(p.g);
+    choose(w,p,'skill1');
+    assert.equal(p.g.rev,1);
+    choose(w,p,'skill0');
+    choose(w,p,'skill1');
+    choose(w,p,'skill2');
+    choose(w,p,'skill2');
+    for(let i=0;i<4;i++) choose(w,p,'stat0');
+    choose(w,p,'reset');
+    assert.equal(p.g.rev,7);
+    const next=new SharedWorld(storage), a=join(next,'a',stale);
+    choose(next,a,'stat1',stale.rev);
+    assert.deepEqual(a.h.path.stats,[3,0,0]);
+    assert.deepEqual(a.h.path.skills,[1,1,1]);
+    const f=newFoe('kanto',a.h.x,a.h.z+1);
+    a.g.foes=[f];
+    stepHero(a.g,a.h,{hit:true},.12);
+    if(role===1) assert.ok(f.hp<100);
+    else assert.equal(a.g.shots[0].type,role);
+  }
+});
+test('v3 A2 A4 errands give one reward each and only show worn items to peers',()=>{
+  const {w}=setup(), p=join(w,'a',pack(newGame())), b=join(w,'b',pack(newGame()));
+  for(const [i,kind] of ['susi','halla'].entries()) {
+    choose(w,p,'quest'+i);
+    for(let j=0;j<2;j++) {
+      const area=w.place('metsa'), f=newFoe(kind,1,1);
+      area.credit(f,'a',0);
+      w.award(f,area);
+    }
+    choose(w,p,'quest'+i);
+    const rev=p.g.rev;
+    choose(w,p,'quest'+i);
+    assert.equal(p.g.rev,rev);
+    choose(w,p,'wear'+i);
+  }
+  const other=w.snapshot(b).others[0];
+  assert.ok(other.weapon && other.coat && !other.path);
+  assert.equal(b.h.path.potions,0);
+  p.h.hp=1;
+  choose(w,p,'drink');
+  assert.ok(p.h.hp>1);
+  assert.equal(p.g.q,0);
+});
+test('v3 A5 travel needs two discovered fires and reset needs a fire',()=>{
+  const {w}=setup(), p=join(w,'a');
+  choose(w,p,'role2');
+  for(const id of ['korpi','metsa']) {
+    const [x,z]=cellsOf(id,'F')[0];
+    enter(p.g,id,{x:mid(x),z:mid(z)});
+    w.step(.05);
+    if(id==='korpi') {
+      choose(w,p,'travel1');
+      assert.equal(p.g.area,'korpi');
+      choose(w,p,'reset');
+      assert.equal(p.h.path.role,0);
+    }
+  }
+  choose(w,p,'travel0');
+  assert.equal(p.g.area,'korpi');
 });

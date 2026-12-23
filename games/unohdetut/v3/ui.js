@@ -182,7 +182,7 @@ function happened() {
     G3D.fx(f);
     if (k === 'hit') nums.push({ x, z, t: 0.8, s: String(a), c: soft ? '#b9c3d6' : '#ffffff' });
     else if (k === 'ouch') nums.push({ x, z, t: 0.8, s: '-' + a, c: '#ff6b6b' });
-    else if (k === 'level') { say('Taso ' + a + '! Olet vahvempi.', 3); keep(); }
+    else if (k === 'level') { say('Taso ' + a + '! Jaa pisteet repussa.', 3); keep(); }
     else if (k === 'rest') { say('Tulen ääressä on turvallista', 2.5); keep(); }
     else if (k === 'area') { letGo(); say(AREAS[game.area].name, 2.5); keep(); }
     else if (k === 'hint') say(x, 4);
@@ -240,7 +240,7 @@ function hud(dt) {
   if (stick) { cx.globalAlpha = 0.4; cx.fillStyle = '#fff'; cx.beginPath(); cx.arc(stick.x0, stick.y0, STICK * 1.25, 0, TAU); cx.fill(); cx.globalAlpha = 0.8; cx.beginPath(); cx.arc(stick.x, stick.y, 22, 0, TAU); cx.fill(); cx.globalAlpha = 1; }
   const s = spotNear(game, h);
   for (const b of buttons()) {
-    if (b.id === 'hit') { if (s && !foeClose()) round(b, '#c9962b', '', s.label); else if (game.sword) round(b, h.swing > 0 ? '#ff9a5a' : '#c9422b', '⚔️', 'Lyö'); }
+    if (b.id === 'hit') { if (s && !foeClose()) round(b, '#c9962b', '', s.label); else if (game.sword) round(b, h.swing > 0 ? '#ff9a5a' : '#c9422b', h.path.role===2?"🏹":h.path.role===3?"✧":"⚔️", h.path.role===2?"Ammu":h.path.role===3?"Riimu":"Lyö"); }
     else if (b.id === 'dodge') round(b, '#3e5f9e', '💨', 'Väistä', 1 - h.dodgeCd / HERO.dodgeCd);
     else round(b, h.word >= 1 ? '#d9762b' : '#5a5560', '🔥', String(Math.floor(h.word)), h.word >= HERO.words ? 1 : h.word % 1);
   }
@@ -268,6 +268,7 @@ function frame(now) {
     WorldLink.draw();
     if (G3D.ready) G3D.draw(game, d, now);
     hud(d);
+    Satchel.refresh();
   }
   requestAnimationFrame(frame);
 }

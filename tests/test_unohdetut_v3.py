@@ -54,6 +54,8 @@ function brain(g, o = {}) {
   return Object.assign(toward(g, h, p.x, p.z), { cast: g.q === Q.RISUT && g.area === 'metsa' && far(p) < 7 });
 }
 function fight(g) {
+  // A fresh in-memory world imports this scene as a new hero.
+  g.rev=0; g.registered=false;
   const db=new Map(), world=new SharedWorld({get:k=>db.get(k),put:(k,v)=>db.set(k,v)});
   const p=world.join('test',pack(g),'Testi','haalari');
   const h=g.heroes[0];
@@ -112,6 +114,7 @@ def simulation(page):
         game.t+=dt;
       };
       WorldLink.draw=()=>{};
+      WorldLink.choose=action=>{world.command(p,{action,rev:game.rev}); WorldLink.receive(structuredClone(world.snapshot(p)));};
       document.getElementById('talk').addEventListener('pointerup',()=>{
         if (mode==='play' && p) {
           world.command(p,{});
@@ -405,7 +408,7 @@ def test_reconnect_during_smith_dialogue_never_grants_local_sword(site, context)
     p.evaluate("reply(); startTalk('paja')")
     p.wait_for_function("sent.some(m=>m.talk==='paja')")
     p.evaluate("ws.onclose({code:1006})")
-    p.wait_for_function('sent.filter(m=>m.v===2).length===2')
+    p.wait_for_function('sent.filter(m=>m.v===3).length===2')
     assert p.evaluate("sent.at(-1).talk===null && mode==='play' && $('talk').hidden")
     p.evaluate("""() => {
       reply(); startTalk('paja');
@@ -413,3 +416,23 @@ def test_reconnect_during_smith_dialogue_never_grants_local_sword(site, context)
     }""")
     assert p.evaluate("mode==='play' && !game.sword && game.q===Q.MIEKKA")
     assert not p.errors
+
+
+def test_v3_choices_by_thumb(site, context):
+    for w, h in [(360, 640), (740, 360), (390, 844)]:
+        p = open_game(site, context, save(rest={"area": "kyla", "x": 11.25, "z": 28.75}),
+                      {"width": w, "height": h})
+        p.click("#go")
+        p.tap("#bag", timeout=2500)
+        for action in ["role2", "stat1", "skill0", "skill2", "tab1", "tab2", "quest0", "quest1", "tab3"]:
+            p.tap(f'[data-act="{action}"]')
+            assert p.evaluate("journal.scrollHeight<=journal.clientHeight")
+        turn(p, {"width": h, "height": w})
+        p.tap("#resume")
+        assert p.evaluate("game.heroes[0].path.skills")==[1, 0, 1]
+        assert p.evaluate("game.heroes[0].path.quests")==[1, 1]
+        p.reload()
+        p.click("#go")
+        assert p.evaluate("game.heroes[0].path.role")==2
+        assert not p.errors
+        p.close()
