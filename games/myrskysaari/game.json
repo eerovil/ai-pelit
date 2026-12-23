@@ -16,6 +16,13 @@
       "note": "Saarelta löytyy parempia aseita, hyppy on paljon korkeampi ja maastossa on mäkiä ja kallioita.",
       "request": "myrskysaari: power up aseita. Korkeampi hyppy. elevaatio eroja",
       "issue": "eerovil/eeron-omat-taskit#534"
+    },
+    {
+      "n": 3,
+      "date": "2026-12-23",
+      "note": "Pinkominen: työnnä juoksusormi pitkälle eteen, niin juokset hetken paljon kovempaa.",
+      "request": "Lisää sprint",
+      "issue": "eerovil/eeron-omat-taskit#534"
     }
   ]
 }

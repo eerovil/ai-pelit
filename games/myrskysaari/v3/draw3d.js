@@ -1,5 +1,5 @@
 'use strict';
-// Myrskysaari v2: the island drawn in 3D on the WebGL canvas #g under the 2D canvas #c. It only
+// Myrskysaari v3: the island drawn in 3D on the WebGL canvas #g under the 2D canvas #c. It only
 // reads the world each frame. A phone that cannot draw WebGL gets G3D.failed and a Finnish note.
 window.G3D = { failed: false, eye: null, draw() {}, resize() {}, project() { return null; } };
 window.THREE_LIB.then(T => {
@@ -154,11 +154,11 @@ window.THREE_LIB.then(T => {
     J.legL.rotation.x = air ? -0.7 : s; J.legR.rotation.x = air ? 0.3 : -s;
     J.kneeL.rotation.x = air ? 0.9 : Math.max(0, Math.cos(u.ph)) * a * 0.9; J.kneeR.rotation.x = air ? 0.7 : Math.max(0, -Math.cos(u.ph)) * a * 0.9;
     J.armR.rotation.x = -0.75 - k.dpitch; J.elbR.rotation.x = -0.75; J.armL.rotation.x = -1.05 - k.dpitch; J.elbL.rotation.x = -0.45; J.armL.rotation.z = -0.45;
-    J.body.position.y = air ? 0 : Math.abs(Math.cos(u.ph)) * 0.06 * a; J.body.rotation.x = 0.1 * a * along; J.head.rotation.x = -k.dpitch * 0.6;
+    J.body.position.y = air ? 0 : Math.abs(Math.cos(u.ph)) * 0.06 * a; J.body.rotation.x = (0.1 + 0.25 * clamp((sp - RUN) / (SPRINT - RUN), 0, 1)) * a * along; J.head.rotation.x = -k.dpitch * 0.6;
     if (k.out) J.armL.rotation.x = J.armR.rotation.x = -2.8;
   }
 
-  let built = null, back = 4.6, people = new Map(), items = [], prev = 0;
+  let built = null, back = 4.6, wide = 0, people = new Map(), items = [], prev = 0;
   function build(w) {
     built = w;
     for (const u of people.values()) drop(u);
@@ -185,7 +185,7 @@ window.THREE_LIB.then(T => {
   }
   G3D.resize = () => {
     const w = el.clientWidth || innerWidth, h = el.clientHeight || innerHeight;
-    rd.setSize(w, h, false); cam.aspect = w / h; cam.fov = w > h ? 56 : 74; cam.updateProjectionMatrix();
+    rd.setSize(w, h, false); cam.aspect = w / h; cam.fov = (w > h ? 56 : 74) + wide * 8; cam.updateProjectionMatrix();
   };
   // "Behind" is judged in the camera's own space: with reversed depth the projected z does not tell.
   G3D.project = (x, y, z) => {
@@ -206,6 +206,10 @@ window.THREE_LIB.then(T => {
       back = far < back ? far : Math.min(far, back + dt * 5);
       v.eye = v.piv.map((p, i) => p - v.f[i] * back);
       cam.position.set(...v.eye); cam.lookAt(v.eye[0] + v.f[0], v.eye[1] + v.f[1], v.eye[2] + v.f[2]);
+      // Sprinting opens the view a little.
+      const to = clamp((Math.hypot(k.vx, k.vz) - RUN) / (SPRINT - RUN), 0, 1), was = wide;
+      wide += clamp(to - wide, -4 * dt, 4 * dt);
+      if (wide !== was) { cam.fov += (wide - was) * 8; cam.updateProjectionMatrix(); }
       near = Math.hypot(v.eye[0] - k.dx, v.eye[2] - k.dz) < 0.9;
       G3D.eye = v.eye;
     } else { const a = clock * 0.08; cam.position.set(Math.sin(a) * 40, 17, Math.cos(a) * 40); cam.lookAt(0, 0, 0); G3D.eye = null; }

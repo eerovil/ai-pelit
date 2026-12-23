@@ -1,5 +1,5 @@
 'use strict';
-// Myrskysaari v2 (#696): the rules in plain numbers, with no drawing. A small island, a toy
+// Myrskysaari v3 (#696): the rules in plain numbers, with no drawing. A small island, a toy
 // blaster that fires by itself when the sight is on an opponent, and a storm that closes in; the
 // last player standing wins. v2 (eeron-omat-taskit#534): hills and ledges, a jump that reaches
 // them, and better blasters to pick up.
@@ -16,6 +16,9 @@ const wrap = a => { while (a > Math.PI) a -= TAU; while (a < -Math.PI) a += TAU;
 const STEP = 1 / 60, COUNT = 3;
 const ISLE_R = 32;                         // where the beach ends and nobody goes further
 const RUN = 5.6, ACC = 38, AIR_ACC = 14, GRAV = 20, JUMP_V = 10;   // a jump about 2.4 m high: onto a ledge or a container
+// Sprinting: a full breath lasts SPRINT_T s and comes back in REST_T s. Run right out, one catches
+// a third of it before sprinting again.
+const SPRINT = 8.6, SPRINT_T = 3, REST_T = 5;
 const BODY_R = 0.4, BODY_H = 1.8, STEP_UP = 0.35;
 const HP = 100, DMG = 8, MAG = 14, FIRE_DT = 0.17, RELOAD = 1.5;
 const BALL_V = 45, BALL_LIFE = 1, RANGE = 32, HIT_R = 0.5;
@@ -182,7 +185,7 @@ function newWorld(players, seed) {
     // Round the beach, evenly, looking at the middle.
     const a = (Math.floor(i * 8 / Math.max(1, n)) + turn) % 8 / 8 * TAU + TAU / 16, x = Math.sin(a) * 26, z = Math.cos(a) * 26, y = groundAt(x, z);
     return { id: p.id, name: p.name, col: p.col, kind: p.kind, o: p.o || '', x, y, z, vx: 0, vy: 0, vz: 0, yaw: a, pitch: -0.05, dx: x, dy: y, dz: z, dyaw: a, dpitch: 0,
-      ix: 0, iz: 0, jump: false, ground: true, jumps: 0, hp: HP, ko: 0, out: false, outRt: -1, place: 0, by: '',
+      ix: 0, iz: 0, jump: false, sprint: false, breath: 1, tired: false, ground: true, jumps: 0, hp: HP, ko: 0, out: false, outRt: -1, place: 0, by: '',
       wpn: 0, gn: 0, mag: MAG, fireT: 0, reload: 0, idle: 0, shots: 0, dir: [0, 0, -1], own: 0, stamp: 0 };
   });
   return w;
@@ -192,7 +195,10 @@ const byId = (w, id) => w.ps.find(k => k.id === id);
 const fwd = (yaw, pitch) => [-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)];
 
 function move(k, dt) {
-  const acc = (k.ground ? ACC : AIR_ACC) * dt, tx = k.ix * RUN, tz = k.iz * RUN, ex = tx - k.vx, ez = tz - k.vz, e = Math.hypot(ex, ez);
+  const fast = k.sprint && !k.tired && Math.hypot(k.ix, k.iz) > 0.85, top = fast ? SPRINT : RUN;
+  k.breath = clamp(k.breath + (fast ? -dt / SPRINT_T : dt / REST_T), 0, 1);
+  k.tired = k.breath <= 0 || (k.tired && k.breath < 1 / 3);
+  const acc = (k.ground ? ACC : AIR_ACC) * dt, tx = k.ix * top, tz = k.iz * top, ex = tx - k.vx, ez = tz - k.vz, e = Math.hypot(ex, ez);
   if (e <= acc) { k.vx = tx; k.vz = tz; } else { k.vx += ex / e * acc; k.vz += ez / e * acc; }
   if (k.jump && k.ground) { k.vy = JUMP_V; k.ground = false; k.jumps++; }
   k.vy -= GRAV * dt;
