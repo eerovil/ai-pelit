@@ -45,7 +45,7 @@ def phones(site, browser):
         c.close()
 
 
-def room(phone, n=2, land=True):
+def room(phone, n=2, land=True, rules=0, split=False):
     host = phone("Testi1")
     host.click("#friends")
     host.click("#aipr-create")
@@ -60,6 +60,10 @@ def room(phone, n=2, land=True):
         p.wait_for_function("AiPelitRooms.inRoom")
         pages.append(p)
     host.wait_for_function(f"AiPelitRooms.members.filter(p => p.on).length === {n}")
+    if rules:
+        host.click(f"#aipr-extra [data-m='{rules}']")
+    if split:
+        host.click("#aipr-extra [data-s='1']")
     host.click("#aipr-start")
     for p in pages:
         p.wait_for_function("mode === 'netplay' && me && world && world.ph === 'play'", timeout=20000)

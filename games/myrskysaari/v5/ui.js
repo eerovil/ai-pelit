@@ -28,6 +28,9 @@ function save(k, v) { try { localStorage.setItem(KEY + k, JSON.stringify(v)); } 
 let wins = Math.max(0, Math.floor(+load('voitot', 0)) || 0);
 let bestKo = Math.max(0, Math.floor(+load('paras-pudotukset', 0)) || 0);
 let tutorial = !load('osattu', false), sprinted = !!load('pinkottu', false);   // sprinted: knows how, no hint any more
+// The way to play (MODES); each keeps its own wins, the first one under v1's name.
+let rules = MODES[load('pelitapa', 0)] ? load('pelitapa', 0) : 0;
+const winKey = m => m ? 'voitot-' + m : 'voitot', winsOf = m => m ? Math.max(0, Math.floor(+load(winKey(m), 0)) || 0) : wins;
 const levelOf = n => n < 1 ? 0 : n < 4 ? 1 : 2;   // the computer's skill by rounds won alone
 
 // ---- The outfit: one choice for every 3D game; in a room its id goes to every phone ----
@@ -74,9 +77,11 @@ let mode = 'menu', world = null, me = null, brains = [], result = null, acc = 0,
 let net = null;   // the round with friends (net.js), null alone
 const FILL_TO = 8;
 function soloRound() {
-  world = newWorld(addCpus([{ id: 'me', name: 'Sinä', kind: 'me', col: 0, o: outfitId() }]), (Date.now() % 1e9) >>> 0);
+  const players = addCpus([{ id: 'me', name: 'Sinä', kind: 'me', col: 0, o: outfitId() }]);
+  if (MODES[rules].teams) teamUp(players, false);
+  world = newWorld(players, (Date.now() % 1e9) >>> 0, rules);
   me = world.ps[0];
-  brains = world.ps.map((k, i) => k.kind === 'cpu' ? cpuBrain(levelOf(wins), world.seed + i * 31) : null);
+  brains = world.ps.map((k, i) => k.kind === 'cpu' ? cpuBrain(levelOf(winsOf(rules)), world.seed + i * 31) : null);
   mode = 'play'; result = null; acc = 0; endT = 0; seen = null;
   gotT = 0; letGo(); hideAll();
 }
@@ -107,19 +112,21 @@ function soloStep(dt) {
   stepWorld(w, dt, w.ps);
   if (w.ph === 'play') {
     takeItems(w);
-    stepBalls(w, dt, (b, o) => { if (b.by === me.id) hitT = 0.15; hurt(w, o, WPN[b.g].dmg, byId(w, b.by)); });
-    stormHurt(w, dt);
+    const hard = me.out && !MODES[w.m].back ? 4 : 1;   // my team plays on without me: quickly
+    stepBalls(w, dt, (b, o) => { if (b.by === me.id) hitT = 0.15; hurt(w, o, WPN[b.g].dmg * hard, byId(w, b.by)); });
+    stormHurt(w, dt, hard);
+    modeStep(w, dt);
   }
-  if (me.out || w.ph === 'over') soloEnd();
+  if ((me.out && !w.m) || w.ph === 'over') soloEnd();
 }
 function soloEnd() {
   if (result) return;
-  const won = world.winner === me.id, rec = me.ko > bestKo;
-  if (won) save('voitot', ++wins);
+  const m = world.m, won = world.wt >= 0 ? me.tm === world.wt : world.winner === me.id, rec = !m && me.ko > bestKo;
+  if (won) { if (m) save(winKey(m), winsOf(m) + 1); else save('voitot', ++wins); }
   if (rec) { bestKo = me.ko; save('paras-pudotukset', bestKo); }
   if (tutorial) { tutorial = false; save('osattu', true); }
   // Those still in when I went out have no place yet: they come first, as they are.
-  result = { net: false, won, place: me.place, ko: me.ko, rec, rows: world.ps.slice().sort((a, b) => (a.place || 0) - (b.place || 0)).map(k => ({ name: k.name, col: k.col, place: k.place, ko: k.ko, me: k === me, cpu: k !== me })) };
+  result = { net: false, won, m, wt: world.wt, pt: [points(world, 0), points(world, 1)], winnerName: (byId(world, world.winner) || {}).name, place: me.place, ko: me.ko, rec, rows: world.ps.slice().sort((a, b) => (a.place || 0) - (b.place || 0) || b.ko - a.ko).map(k => ({ name: k.name, col: k.col, place: k.place, tm: k.tm, ct: Math.floor(k.ct), ko: k.ko, me: k === me, cpu: k !== me })) };
 }
 
 // ---- The fingers: the left half runs, the right half looks; Hyppy is on the right. While one
@@ -128,7 +135,7 @@ const STICK = 50, LOOK = 0.0062;
 let stick = null, look = null, jumpPtr = null;
 function letGo() { stick = null; look = null; jumpPtr = null; }
 function jumpBtn() { const r = LAND ? 38 : 42; return { x: W - SAFE_R - r - 20, y: H - SAFE_B - r - (LAND ? 20 : 44), r }; }
-const playing = () => (mode === 'play' || mode === 'netplay') && world && me && !me.out;
+const playing = () => (mode === 'play' || mode === 'netplay') && world && me && (!me.out || MODES[world.m].back);
 c.addEventListener('pointerdown', e => {
   if (!playing()) return;
   e.preventDefault();
@@ -181,18 +188,26 @@ function hideAll() {
 function showMenu() {
   mode = 'menu'; world = null; me = null; result = null; sight = null;
   hideAll(); $('menu').hidden = false;
-  $('best').textContent = wins || bestKo ? '🏆 Voittoja ' + wins + ' · eniten pudotuksia ' + bestKo : '';
+  $('modes').innerHTML = modeButtons(rules); $('how').textContent = HOW[rules];
+  const n = winsOf(rules);
+  $('best').textContent = n || (bestKo && !rules) ? '🏆 Voittoja ' + n + (rules ? '' : ' · eniten pudotuksia ' + bestKo) : '';
 }
+const HOW = ['Pudota muut värikuulilla, nappaa parempia aseita ja pysy poissa myrskystä. Viimeinen saarella voittaa!',
+  'Sinä ja kolme kaveria neljää vastaan. Omiin ei satu. Viimeinen joukkue saarella voittaa!',
+  'Pudonnut palaa laskuvarjolla. Joukkue, joka saa ensin 20 pudotusta, voittaa!',
+  'Nappaa kruunu ja pidä se! Pudonnut palaa laskuvarjolla. Ensin 40 sekuntia kruunu päässä voittaa.'];
+const modeButtons = on => MODES.map((m, i) => `<button type="button" data-m="${i}"${i === on ? ' class="on"' : ''}>${m.name}</button>`).join('');
+$('modes').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { save('pelitapa', rules = +b.dataset.m); sfx('valinta', 0.3); showMenu(); } });
 const esc = s => String(s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
 const koText = n => n === 1 ? '1 pudotus' : n + ' pudotusta';
 function showEnd() {
   const r = result;
   mode = 'end'; hideAll(); letGo(); $('end').hidden = false;
-  $('endTitle').textContent = r.won ? 'Voitit!' : r.net ? (r.winnerName || 'Joku') + ' voitti' : 'Sijoitus ' + r.place + '.';
-  $('endNote').textContent = [r.net && !r.won && r.place ? 'Olit ' + r.place + '.' : '', koText(r.ko || 0) + (r.rec ? ' – uusi ennätys!' : ''), r.helped ? 'Tietokone pelasi välillä puolestasi' : ''].filter(Boolean).join(' · ');
+  $('endTitle').textContent = r.wt >= 0 ? (r.won ? 'Joukkueesi voitti!' : TEAMS[r.wt].name + ' voittivat') : r.won ? 'Voitit!' : r.net || r.m ? (r.winnerName || 'Joku') + ' voitti' : 'Sijoitus ' + r.place + '.';
+  $('endNote').textContent = [r.m === 2 ? TEAMS[0].name + ' ' + r.pt[0] + ' – ' + r.pt[1] + ' ' + TEAMS[1].name : '', (r.net || r.m) && !r.won && r.place && !(r.wt >= 0) ? 'Olit ' + r.place + '.' : '', koText(r.ko || 0) + (r.rec ? ' – uusi ennätys!' : ''), r.helped ? 'Tietokone pelasi välillä puolestasi' : ''].filter(Boolean).join(' · ');
   $('again').textContent = r.net ? 'Takaisin huoneeseen' : 'Uusi kierros';
   $('toMenu').hidden = r.net;
-  $('endList').innerHTML = r.rows.map(o => `<li${o.me ? ' class="me"' : ''}><span><i style="background:${COLORS[o.col % COLORS.length]}"></i>${o.place ? o.place + '. ' : ''}${esc(o.name)}${o.cpu || o.helped ? ' 🤖' : ''}</span><b>${o.place === 1 ? '🏆 ' : ''}${o.place ? '' : 'jäi peliin · '}🎯 ${o.ko}</b></li>`).join('');
+  $('endList').innerHTML = r.rows.map(o => `<li${o.me ? ' class="me"' : ''}><span><i style="background:${COLORS[o.col % COLORS.length]}"></i>${o.place && !(r.wt >= 0) ? o.place + '. ' : ''}${esc(o.name)}${o.cpu || o.helped ? ' 🤖' : ''}</span><b>${o.place === 1 ? '🏆 ' : ''}${o.place ? '' : 'jäi peliin · '}${r.m === CROWN ? '👑 ' + o.ct + ' s · ' : ''}🎯 ${o.ko}</b></li>`).join('');
   sfx(r.won ? 'voitto' : 'tappio', 0.3);
 }
 $('go').addEventListener('click', () => { sfx('valinta', 0.3); soloRound(); });
@@ -210,8 +225,9 @@ const pill = (x, y, w, h, fill, r) => { cx.beginPath(); cx.roundRect(x, y, w, h,
 const disc = (x, y, r, fill) => { cx.beginPath(); cx.arc(x, y, r, 0, TAU); if (fill) { cx.fillStyle = fill; cx.fill(); } else cx.stroke(); };
 // Whom the camera follows: me; when I am out, first my own beam, then the one who got me or another.
 function viewed(w) {
-  if (me && (!me.out || w.rt - me.outRt < 1.8 || w.ph === 'over')) return me;
-  return (me && w.ps.find(k => k.id === me.by && !k.out)) || w.ps.find(k => !k.out && k.kind !== 'cpu') || alive(w)[0] || me || w.ps[0];
+  if (me && (!me.out || MODES[w.m].back || w.rt - me.outRt < 1.8 || w.ph === 'over')) return me;
+  const pals = me ? alive(w).filter(k => mates(k, me)) : [];   // my own team first, a friend before the computer
+  return pals.find(k => k.kind !== 'cpu') || pals[0] || (me && w.ps.find(k => k.id === me.by && !k.out)) || w.ps.find(k => !k.out && k.kind !== 'cpu') || alive(w)[0] || me || w.ps[0];
 }
 function drawMap(w, st, k) {
   const R = LAND ? 34 : 37, x = W - SAFE_R - R - 10, y = SAFE_T + R + 10, s = R / (ISLE_R + 2);
@@ -223,6 +239,8 @@ function drawMap(w, st, k) {
   for (const b of MAP) if (b.kind !== 'tree') cx.fillRect(x + (b.x - b.w / 2) * s, y + (b.z - b.d / 2) * s, Math.max(1.5, b.w * s), Math.max(1.5, b.d * s));
   for (const p of PADS) disc(x + p[0] * s, y + p[1] * s, 1.7, '#fff');
   for (const o of w.items) if (itemOn(w, o)) { disc(x + o.x * s, y + o.z * s, 3.2, '#40206a'); disc(x + o.x * s, y + o.z * s, 2.3, WPN[o.g].col); }
+  for (const o of w.ps) if (k && o !== k && !o.out && mates(o, k)) { disc(x + o.dx * s, y + o.dz * s, 3.6, '#fff'); disc(x + o.dx * s, y + o.dz * s, 2.6, COLORS[o.col]); }
+  if (w.crown) { const q = crownAt(w); disc(x + q.x * s, y + q.z * s, 5, '#40206a'); disc(x + q.x * s, y + q.z * s, 3.8, '#ffc21f'); }
   cx.restore();
   cx.strokeStyle = '#fff'; cx.lineWidth = 1.5; disc(x + st.next.x * s, y + st.next.z * s, Math.max(1, st.next.r * s));
   cx.lineWidth = 2; disc(x, y, R);
@@ -231,6 +249,25 @@ function drawMap(w, st, k) {
   cx.fillStyle = '#ffe14a'; cx.strokeStyle = '#40206a'; cx.lineWidth = 1;
   cx.beginPath(); cx.moveTo(px + f[0] * 7, py + f[2] * 7); cx.lineTo(px - f[2] * 4 - f[0] * 4, py + f[0] * 4 - f[2] * 4); cx.lineTo(px + f[2] * 4 - f[0] * 4, py - f[0] * 4 - f[2] * 4); cx.closePath(); cx.fill(); cx.stroke();
 }
+// Where the crown is drawn: on its holder's head, or where it lies.
+function crownAt(w) { const k = w.crown.by ? byId(w, w.crown.by) : null; return k ? { x: k.dx, y: k.dy + 1.95, z: k.dz, k } : { x: w.crown.x, y: w.crown.y + 0.7, z: w.crown.z, k: null }; }
+// The two pills on top: who are left and my knockouts, the two teams, or the crown's seconds.
+function drawScore(w, x, y) {
+  const M = MODES[w.m];
+  if (M.teams) {
+    [0, 1].forEach(t => { const px = x - 62 + t * 66; pill(px, y, 58, 28, COLORS[TEAMS[t].col]); if (me && me.tm === t) { cx.strokeStyle = '#fff'; cx.lineWidth = 2.5; cx.stroke(); } text(String(M.back ? points(w, t) : alive(w).filter(k => k.tm === t).length), px + 29, y + 14.5, 18); });
+    return;
+  }
+  pill(x - 62, y, 58, 28, 'rgba(30,16,66,.55)'); pill(x + 4, y, 58, 28, 'rgba(30,16,66,.55)');
+  if (w.crown) {
+    const top = Math.max(0, ...w.ps.filter(k => k !== me).map(k => k.ct));
+    text('👑', x - 46, y + 14.5, 14); text(String(Math.floor(me ? me.ct : 0)), x - 21, y + 14.5, 17, '#ffe14a'); text('muut', x + 21, y + 14.5, 11); text(String(Math.floor(top)), x + 47, y + 14.5, 17);
+    return;
+  }
+  cx.fillStyle = '#fff'; disc(x - 46, y + 9, 4, '#fff'); cx.beginPath(); cx.roundRect(x - 52, y + 14, 12, 9, [6, 6, 2, 2]); cx.fill();
+  text(String(alive(w).length), x - 21, y + 14.5, 17); text('🎯', x + 20, y + 14.5, 14); text(String(me ? me.ko : 0), x + 44, y + 14.5, 17);
+}
+const mmss = t => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
 function drawHUD(w) {
   const k = viewed(w), st = stormAt(w, w.rt), midX = W / 2, midY = H / 2, topX = LAND ? SAFE_L + 150 : midX - 12;
   if (k && w.ph === 'play' && !k.out && Math.hypot(k.dx - st.x, k.dz - st.z) > st.r) {
@@ -239,22 +276,33 @@ function drawHUD(w) {
   }
   if (hurtT > 0) { cx.strokeStyle = 'rgba(255,60,90,' + hurtT * 2 + ')'; cx.lineWidth = 16; cx.strokeRect(0, 0, W, H); }
   drawMap(w, st, k);
-  pill(topX - 62, SAFE_T + 8, 58, 28, 'rgba(30,16,66,.55)'); pill(topX + 4, SAFE_T + 8, 58, 28, 'rgba(30,16,66,.55)');
-  cx.fillStyle = '#fff'; disc(topX - 46, SAFE_T + 17, 4, '#fff'); cx.beginPath(); cx.roundRect(topX - 52, SAFE_T + 22, 12, 9, [6, 6, 2, 2]); cx.fill();
-  text(String(alive(w).length), topX - 21, SAFE_T + 22.5, 17); text('🎯', topX + 20, SAFE_T + 22.5, 14); text(String(me ? me.ko : 0), topX + 44, SAFE_T + 22.5, 17);
-  if (w.ph === 'play') { pill(topX - 80, SAFE_T + 41, 160, 22, st.closing ? 'rgba(150,50,230,.75)' : 'rgba(30,16,66,.4)'); text(st.left <= 0 ? 'Myrsky on kaikkialla!' : (st.closing ? 'Myrsky lähestyy ' : 'Myrsky ') + Math.ceil(st.left) + ' s', topX, SAFE_T + 52.5, 13, '#fff'); }
+  drawScore(w, topX, SAFE_T + 8);
+  if (w.ph === 'play') { pill(topX - 80, SAFE_T + 41, 160, 22, st.closing ? 'rgba(150,50,230,.75)' : 'rgba(30,16,66,.4)'); text(st.still ? (w.rt < END_T ? 'Aikaa ' + mmss(Math.ceil(END_T - w.rt)) : 'Seuraava pudotus voittaa!') : st.left <= 0 ? 'Myrsky on kaikkialla!' : (st.closing ? 'Myrsky lähestyy ' : 'Myrsky ') + Math.ceil(st.left) + ' s', topX, SAFE_T + 52.5, 13, '#fff'); }
   w.feed.filter(f => w.rt - f.rt < 4).slice(-3).forEach((f, i) => text(f.by ? f.by + ' 🎯 ' + f.who : '🌀 ' + f.who, SAFE_L + 12, SAFE_T + 80 + i * 18, 13, '#fff', 'left'));
-  if (w.ph === 'count') { text(String(Math.max(1, Math.ceil(-w.rt))), midX, H * 0.3, 72); text('Viimeinen saarella voittaa', midX, H * 0.3 + 52, 17, '#ffe14a'); }
+  if (w.ph === 'count') { text(String(Math.max(1, Math.ceil(-w.rt))), midX, H * 0.3, 72); text(MODES[w.m].goal, midX, H * 0.3 + 52, 17, '#ffe14a'); }
   else if (me && me.chute) { text('Valitse laskupaikka!', midX, H * 0.3, 24, '#ffe14a'); text('Ohjaa vasemmalla peukalolla', midX, H * 0.3 + 28, 15); }
+  // Teammates by name, however far or hidden.
+  for (const o of w.ps) {
+    if (o === k || o.out || !k || !mates(o, k) || !G3D.eye) continue;
+    const p = G3D.project(o.dx, o.dy + 2.1, o.dz);
+    if (p) { text('▼', p[0], p[1], 11, COLORS[o.col]); text(o.name, p[0], p[1] - 13, 12); }
+  }
+  if (w.crown && w.ph === 'play') {
+    const q = crownAt(w), p = q.k !== k && G3D.eye && G3D.project(q.x, q.y + 0.9, q.z);
+    if (p) text('👑', p[0], p[1], 20);
+    if (me && !me.out && !me.chute && w.crown.by === me.id) text('Kruunu on sinulla, pidä se!', midX, H * 0.2, 17, '#ffe14a');
+  }
   if (net) for (const o of w.ps) {
-    if (o === k || o.out || !G3D.eye || Math.hypot(o.dx - k.dx, o.dz - k.dz) > RANGE || !openSpot(G3D.eye, o)) continue;
+    if (o === k || o.out || mates(o, k) || !G3D.eye || Math.hypot(o.dx - k.dx, o.dz - k.dz) > RANGE || !openSpot(G3D.eye, o)) continue;
     const p = G3D.project(o.dx, o.dy + 2.1, o.dz);
     if (p) text(o.name, p[0], p[1], 12);
   }
   if (net && window.AiPelitRooms && AiPelitRooms.paused) text('Odotetaan kaveria…', midX, midY + 80, 18);
   if (!me) return;
   if (me.out) {
-    if (world.winner !== me.id) text('Pääsit pois! Sijoitus ' + me.place + '.', midX, H * 0.3, 22, '#ffe14a');
+    if (MODES[w.m].back) { text('Takaisin ' + Math.max(1, Math.ceil(BACK_T - w.rt + me.outRt)) + '…', midX, H * 0.3, 26, '#ffe14a'); return; }
+    if (me.tm >= 0) text('Putosit! Joukkueesi jatkaa.', midX, H * 0.3, 22, '#ffe14a');
+    else if (world.winner !== me.id) text('Pääsit pois! Sijoitus ' + me.place + '.', midX, H * 0.3, 22, '#ffe14a');
     if (k !== me) text('Katsot: ' + k.name, midX, H * 0.3 + 28, 15);
     return;
   }

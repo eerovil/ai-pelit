@@ -8,7 +8,7 @@ const SKILL = [   // `see` m: how far it notices an opponent
   { see: 20, react: 0.6, turn: 4.5, spread: 0.12, burst: 1.1, rest: 1.3 },
 ];
 function cpuBrain(level, seed) {
-  return { ...SKILL[clamp(level, 0, SKILL.length - 1)], r: rng(seed), t: 0, foe: '', seen: 0, gx: 0, gz: 0, goT: 0, side: 1, sideT: 0, stuck: 0, way: [0, 0], wayT: 0, land: null, phase: 0 };
+  return { ...SKILL[clamp(level, 0, SKILL.length - 1)], r: rng(seed), t: 0, foe: '', seen: 0, gx: 0, gz: 0, goT: 0, side: 1, sideT: 0, stuck: 0, way: [0, 0], wayT: 0, land: null, phase: 0, falls: 0, keen: seed % 5 < 3 };
 }
 // The way to run towards (dx, dz) with nothing solid in the first metres, nearest first.
 function wayRound(k, dx, dz, side) {
@@ -27,11 +27,11 @@ const CALM = 13;
 // the others are or are going, a little hurried or not.
 function glide(w, k, b, dt) {
   if (!b.land) {
-    const others = w.ps.filter(o => o !== k && !o.out).map(o => o.land || [o.x, o.z]);
+    const others = w.ps.filter(o => o !== k && !o.out).map(o => o.chute && o.land || [o.x, o.z]), n = stormAt(w, w.rt).next, c = k.falls ? n : { x: 0, z: 0, r: ISLE_R - 8 };
     let far = -1;
     for (let i = 0; i < 6; i++) {
-      const o = w.items[Math.floor(b.r() * w.items.length)], a = b.r() * TAU, r = Math.sqrt(b.r()) * (ISLE_R - 8);
-      const at = i % 2 && itemOn(w, o) ? [o.x, o.z] : [Math.cos(a) * r, Math.sin(a) * r];
+      const o = w.items[Math.floor(b.r() * w.items.length)], a = b.r() * TAU, r = Math.sqrt(b.r()) * (k.falls ? c.r * 0.8 : c.r);
+      const at = i % 2 && itemOn(w, o) && Math.hypot(o.x - c.x, o.z - c.z) < c.r + 8 * !k.falls ? [o.x, o.z] : [c.x + Math.cos(a) * r, c.z + Math.sin(a) * r];
       const d = Math.min(...others.map(q => Math.hypot(q[0] - at[0], q[1] - at[1])));
       if (d > far) { far = d; b.land = at; }
     }
@@ -47,18 +47,19 @@ function glide(w, k, b, dt) {
 function cpuThink(w, k, b, dt) {
   k.jump = k.sprint = false; k.ix = k.iz = 0;
   if (k.out || w.ph !== 'play') return null;
+  if (b.falls !== k.falls) { b.falls = k.falls; b.land = null; b.foe = ''; b.seen = b.goT = 0; }   // back again
   if (k.chute) return glide(w, k, b, dt);
-  const eye = [k.x, k.y + 1.5, k.z], st = stormAt(w, w.rt);
+  const eye = [k.x, k.y + 1.5, k.z], st = stormAt(w, w.rt), cr = w.crown, king = cr && cr.by ? byId(w, cr.by) : null;
   b.t -= dt; b.sideT -= dt; b.goT -= dt; b.wayT -= dt; b.phase += dt;
   if (b.t <= 0) {
     b.t = 0.25 + b.r() * 0.2;
     let best = null, bd = Infinity;
     for (const o of w.ps) {
-      if (o === k || o.out || o.chute || (w.rt < CALM && k.by !== o.id)) continue;
+      if (o === k || mates(o, k) || o.out || o.chute || (w.rt < CALM && k.by !== o.id)) continue;
       const d = Math.hypot(o.dx - k.x, o.dz - k.z), behind = Math.abs(wrap(Math.atan2(k.x - o.dx, k.z - o.dz) - k.yaw)) > 1.6;
       // Not behind its back, unless near or the one that hit it.
       if (d > (k.by === o.id ? RANGE - 4 : b.see) || (behind && d > 7 && k.by !== o.id)) continue;
-      const v = d - (o.id === b.foe ? 5 : 0) - (o.id === k.by ? 4 : 0);
+      const v = d - (o.id === b.foe ? 5 : 0) - (o.id === k.by ? 4 : 0) - (o === king ? 10 : 0);
       if (v < bd && openSpot(eye, o)) { best = o; bd = v; }
     }
     const id = best ? best.id : '';
@@ -67,10 +68,12 @@ function cpuThink(w, k, b, dt) {
   const foe = b.foe ? byId(w, b.foe) : null;
   if (foe && !foe.out) b.seen += dt; else b.foe = '';
   // Where to: out of the storm first, then the fight, then a stroll inside the next circle.
-  const n = st.next, far = Math.hypot(k.x - n.x, k.z - n.z) > Math.max(0.5, n.r * 0.8);
+  const n = st.next, far = Math.hypot(k.x - n.x, k.z - n.z) > (st.still ? n.r - 2 : Math.max(0.5, n.r * 0.8));
   let mx, mz;
   const flee = far && (st.closing || st.left < 7);
   if (flee) { mx = n.x - k.x; mz = n.z - k.z; }
+  else if (cr && !king && b.keen && Math.hypot(cr.x - k.x, cr.z - k.z) < (b.foe ? 12 : 99)) { mx = cr.x - k.x; mz = cr.z - k.z; }
+  else if (king && king !== k && b.keen && !b.foe) { mx = king.dx - k.x; mz = king.dz - k.z; }
   else if (b.foe) {
     if (b.sideT <= 0) { b.sideT = 0.5 + b.r() * 1.1; b.side = b.r() < 0.5 ? -1 : 1; if (b.r() < 0.18) k.jump = true; }
     const dx = foe.dx - k.x, dz = foe.dz - k.z, d = Math.hypot(dx, dz) || 1, go = d > 15 ? 0.9 : d < 6 ? -0.7 : 0;
