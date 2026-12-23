@@ -44,7 +44,7 @@ function bot(level, seed, geese) {
   for (const [i, d] of m.doors.entries()) if (d.kind !== 'riser') while (cellOf(m, g.x, g.z) !== d.b) {
     if (tries++ > 40 || (d.kind === 'lever' && tries > 20 && !geese)) return [level, seed, 'stuck at a ' + d.kind];
     aim = -1;
-    if (d.kind === 'key') { const k = m.keys.findIndex(q => q.colour === d.colour); if (!g.keys[k]) go(at && m.keys[k].c); aim = g.keys[k] ? i : -1; }
+    if (d.kind === 'key') { const k = m.keys.findIndex(q => q.colour === d.colour); if (!g.keys[k]) { go(m.keys[k].c); run(g, 1); } aim = g.keys[k] ? i : -1; }
     else { go(d.lever.c); run(g, 40, d.lever.dx * 0.5, d.lever.dz * 0.5); aim = i; }
     if (aim === i) { const n0 = g.t; go(d.b); if (!geese && cellOf(m, g.x, g.z) !== d.b) return [level, seed, 'too late', g.t - n0]; }
   }
