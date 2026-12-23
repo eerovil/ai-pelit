@@ -6,6 +6,9 @@ Moved here unchanged from `AGENTS.md` (#558), which keeps a short form and links
 
 ## Before you mark the pull request ready
 
+- For multi-move touch tests, wait for the full-screen resize in `back.js` to finish or disable it for the test. A resize between moves can change touch coordinates.
+- Give a test that asserts on simulated rounds enough seeds to hold reliably (9 rounds was too few, 41 held), and run long selections with `-v -rf` so a cut-off run still names the failing test.
+
 - `python3 -m pytest -q --changed-since origin/main`, `npm test` and `python3 scripts/build.py`
   pass. On a PR also `python3 scripts/check_immutable.py origin/main`, after fetching and merging
   `origin/main`, so it also sees a number another Work has taken since.

@@ -6,6 +6,9 @@ Moved here unchanged from `AGENTS.md` (#558), which keeps a short form and links
 
 ## 3D games (three.js)
 
+- While the view turns by itself, keep the runner's heading until the thumb moves. Otherwise a held thumb steers the game and makes it too easy.
+- Test camera and movement with real simultaneous touches (stick held plus jump held). A jump thumb counted as looking froze the camera unnoticed.
+
 A game that wants real 3D (a camera, lights, solid shapes) uses three.js from the site's shared
 folder (#99), not hand-made projection maths:
 
