@@ -111,27 +111,20 @@ function play(fresh) {
   mode = 'play'; last = null; acc = 0; note = null; playT = 0; falling = false;
   letGo(); hideAll(); keep();
 }
-// With the right thumb up the view turns by itself, so the whole climb needs only the left thumb and
-// Hyppy: to the next thing, and after the runner when one runs somewhere else for a while.
+// With the right thumb up the view comes round behind the way one runs, in the air too, and for no
+// other reason: never towards the next thing (the owner's word), and not while one stands.
+// Someone who only steps back a little keeps the view where it is.
 function turnView(g) {
   if (looking()) { rested = 0; return; }
   rested += STEP;
-  const next = WORLD.route[g.step + 1], sp = Math.hypot(g.vx, g.vz), wait = stick ? 0.2 : 1.5;
-  if (rested < wait || (!g.ground && g.from - g.y > 3)) return;
-  let to = null, pitch = -0.15;
-  if (next) {
-    if (next.m) placeThing(next, g.t);
-    const [x, y, z] = aimOf(next), d = Math.hypot(x - g.x, z - g.z);
-    if (d > 1.2) { to = Math.atan2(g.x - x, g.z - z); pitch = clamp(Math.atan2(y - g.y - 1, d) * 0.6 - 0.25, -0.5, 0.45); }
-  }
-  if (sp > 2) {
-    const run = Math.atan2(-g.vx, -g.vz), off = to === null ? 9 : Math.abs(wrap(run - to));
-    if (!next) away = 1; else if (g.ground) away = clamp(away + (off > 1 && to !== null ? STEP : -STEP * 3), 0, 1.2);
-    if (away > 0.6) { to = run; pitch = -0.15; }
-  }
-  const k = Math.min(1, (rested - wait) * 3);
-  if (to !== null) { const d = clamp(wrap(to - g.yaw) * 4, -3, 3) * k * STEP; g.yaw = wrap(g.yaw + d); if (stick) drift = wrap(drift - d); }
-  g.pitch += (pitch - g.pitch) * Math.min(1, 2 * STEP) * k;
+  const wait = stick ? 0.2 : 1.5;
+  if (rested < wait || Math.hypot(g.vx, g.vz) < 2 || (!g.ground && g.from - g.y > 3)) { away = 0; return; }
+  const off = wrap(Math.atan2(-g.vx, -g.vz) - g.yaw), k = Math.min(1, (rested - wait) * 3);
+  away = Math.abs(off) > 2 ? away + STEP : 0;
+  if (away > 0 && away < 0.5) return;
+  const d = clamp(off * 3, -2.5, 2.5) * k * STEP;
+  g.yaw = wrap(g.yaw + d); if (stick) drift = wrap(drift - d);
+  g.pitch += (-0.15 - g.pitch) * Math.min(1, 2 * STEP) * k;
 }
 // The view turns by itself, the runner never does: a thumb held still keeps its way over the ground.
 // `drift` is how far the thumb's "up" is from the view's; moving the thumb (past `thumb`, the angle
@@ -218,6 +211,16 @@ function drawHUD(g) {
   if (bestH > 1) { cx.fillStyle = '#ff7a5c'; cx.beginPath(); const b = at(Math.max(bestH, g.best)); cx.moveTo(x + 7, b); cx.lineTo(x + 16, b - 5); cx.lineTo(x + 16, b + 5); cx.fill(); }
   cx.strokeStyle = '#fff'; cx.lineWidth = 2; disc(x, at(g.y), 6, '#e8483f'); disc(x, at(g.y), 6);
   if (note) { const a = clamp(note.t * 2, 0, 1); cx.globalAlpha = a; text(note.big, mid, H * 0.25, note.big.length > 10 ? 32 : 38, '#ffe14a'); text(note.small, mid, H * 0.25 + 32, 17); cx.globalAlpha = 1; }
+  // The next thing is out of the picture: a mark on that edge says which way to turn.
+  const next = WORLD.route[g.step + 1];
+  if (next && G3D.ready) {
+    const [ax, ay, az] = aimOf(next), q = G3D.project(ax, ay + 1, az);
+    if (!q || q[0] < 0 || q[0] > W) {
+      const s = wrap(Math.atan2(g.x - ax, g.z - az) - g.yaw) > 0 ? -1 : 1, ex = s < 0 ? SAFE_L + 34 : W - SAFE_R - 12, ey = H * 0.42;
+      cx.beginPath(); cx.moveTo(ex + s * 4, ey); cx.lineTo(ex - s * 16, ey - 15); cx.lineTo(ex - s * 16, ey + 15); cx.closePath();
+      cx.lineWidth = 4; cx.strokeStyle = 'rgba(16,28,60,.65)'; cx.stroke(); cx.fillStyle = '#ffd23f'; cx.fill();
+    }
+  }
   const b = jumpBtn(), on = jumpPtr !== null;
   disc(b.x, b.y + 4, b.r, 'rgba(16,28,60,.4)'); disc(b.x, b.y, b.r, on ? '#ffd23f' : 'rgba(232,72,63,.9)'); cx.strokeStyle = 'rgba(255,255,255,.85)'; cx.lineWidth = 3; disc(b.x, b.y, b.r);
   cx.lineWidth = 6; cx.lineCap = 'round'; cx.lineJoin = 'round'; cx.strokeStyle = '#fff'; cx.beginPath(); cx.moveTo(b.x - 13, b.y - 6); cx.lineTo(b.x, b.y - 19); cx.lineTo(b.x + 13, b.y - 6); cx.stroke(); cx.lineCap = 'butt';
