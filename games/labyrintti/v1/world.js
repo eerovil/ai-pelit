@@ -187,8 +187,8 @@ function stepDoor(g, d, s, c) {
     const r = Math.hypot(g.x - d.lever.x, g.z - d.lever.z);
     if (r < 1.15 && s.armed) { s.armed = false; s.on = true; s.left = d.time; g.fx.push(['lever', d]); }
     if (r > 1.6) s.armed = true;
-    if (c === d.b) s.done = true;   // walked through: it stays open
-    else if (s.on && (s.left -= STEP) <= 0) { s.on = false; s.left = 0; g.fx.push(['shut', d]); }
+    if (c === d.b) s.done = s.on = true;   // walked through: it stays open, also when the time ended on the way
+    else if (s.on && (s.left = Math.max(0, s.left - STEP)) === 0 && !inDoor(d, g, BODY + 0.05)) { s.on = false; g.fx.push(['shut', d]); }
   }
   if (d.kind === 'riser') s.on = (g.t + d.phase) % 7 < 4.2;
   const want = s.on ? 1 : 0;

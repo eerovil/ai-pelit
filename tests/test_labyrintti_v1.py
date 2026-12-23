@@ -178,6 +178,19 @@ def test_a6_a_lever_opens_its_gate_for_a_while_and_works_again(page):
     assert got == [True, True, 0, True, True, 1]
 
 
+def test_a6_a_gate_walked_through_as_its_time_ends_stays_open(page):
+    got = rules(page, """const out = []; for (let left = 0; left < 1; left += 0.02) { const [g, d, s] = find('lever'); stand(g, d.a); Object.assign(s, { on: true, open: 1, left });
+      run(g, 90, ...way(g.m, d)); const through = cellOf(g.m, g.x, g.z) === d.b; stand(g, d.b); run(g, 240); out.push([through, s.open, s.on]); } return out;""")
+    assert got == [[True, 1, True]] * len(got) and len(got) >= 50
+
+
+def test_a6_the_gate_waits_for_someone_in_the_doorway_and_the_lever_works_if_they_turn_back(page):
+    got = rules(page, """const [g, d, s] = find('lever'), [dx, dz] = way(g.m, d), out = []; stand(g, d.a); Object.assign(s, { on: true, open: 1, left: 1 });
+      while (!inDoor(d, g, BODY)) step(g, dx, dz); s.left = 0.1; run(g, 60); out.push(cellOf(g.m, g.x, g.z) === d.a, s.open, kinds(g).includes('shut'));
+      stand(g, d.a); run(g, 120); out.push(s.open, kinds(g).includes('shut')); stand(g, d.lever.c); run(g, 60, d.lever.dx, d.lever.dz); out.push(s.on); return out;""")
+    assert got == [True, 1, False, 0, True, True]
+
+
 def test_a6_there_is_time_for_someone_slow_to_reach_the_gate(page):
     spare = rules(page, """const out = []; for (let l = 4; l <= 14; l++) for (let s = 1; s <= 30; s++) { const m = newGame(l, s).m;
       for (const d of m.doors) if (d.lever) { const w = spread(m, d.lever.c, e => !m.doorAt.has(e) || m.doorAt.get(e) === m.doors.indexOf(d)); out.push(d.time / (w.d[d.b] * PITCH / RUN)); } } return [out.length > 100, Math.min(...out)];""")
