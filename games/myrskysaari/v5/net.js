@@ -1,5 +1,5 @@
 'use strict';
-// Myrskysaari v4: the round with friends, 2-8 phones in one room (design on #696).
+// Myrskysaari v5: the round with friends, 2-8 phones in one room (design on #696).
 //
 // The host's phone runs the round: its clock `rt`, the computer's players, everyone's health, who is
 // out and who wins. Each phone moves its own player itself and sends its spot 15 times a second;
@@ -50,10 +50,10 @@ function runsHere(k) {
 // ---- The host's snapshot ----
 function hostState() {
   const w = world;
-  return { t: 's', round: net.round, seq: ++hostSeq, seed: w.seed, rt: r3(w.rt), ph: w.ph, it: w.items.reduce((n, o, i) => n | (o.taken ? 1 << i : 0), 0), ps: w.ps.map(k => {
+  return { t: 's', round: net.round, seq: ++hostSeq, seed: w.seed, rt: r3(w.rt), ph: w.ph, it: w.items.reduce((n, o, i) => n | (o.taken ? 1 << i : 0), 0), md: w.m, cr: w.crown ? [w.crown.by, r3(w.crown.x), r3(w.crown.y), r3(w.crown.z)] : 0, ps: w.ps.map(k => {
     const rec = net.recs.get(k.id);
     return { id: k.id, n: k.name, c: k.col, w: rec.kind === 'cpu' ? 1 : rec.drive ? 2 : 0, own: k.own, ch: k.chute ? 1 : 0, ep: rec.ep, ack: [rec.pid, rec.done], s: r3(k.stamp), o: k.o,
-      p: [k.x, k.y, k.z, k.vx, k.vy, k.vz, k.yaw, k.pitch].map(r3), hp: r3(k.hp), ko: k.ko, out: k.out ? [r3(k.outRt), k.place] : 0, by: k.by, m: k.mag, g: k.wpn, gn: k.gn, rl: r3(k.reload), sh: k.shots, d: k.dir.map(r3), j: k.jumps };
+      p: [k.x, k.y, k.z, k.vx, k.vy, k.vz, k.yaw, k.pitch].map(r3), hp: r3(k.hp), ko: k.ko, tm: k.tm, f: k.falls, ct: r3(k.ct), out: k.out ? [r3(k.outRt), k.place] : 0, by: k.by, m: k.mag, g: k.wpn, gn: k.gn, rl: r3(k.reload), sh: k.shots, d: k.dir.map(r3), j: k.jumps };
   }) };
 }
 function setSpot(k, p) { [k.x, k.y, k.z, k.vx, k.vy, k.vz, k.yaw, k.pitch] = p.map(num); }
@@ -70,7 +70,8 @@ function netStart(s) {
   mode = 'netwait';
   if (!s.host || s.over) return;
   const players = addCpus(s.players.slice(0, 8).map((p, i) => ({ id: p.id, name: p.name, kind: p.id === RM.me ? 'me' : 'net', col: i, o: p.id === RM.me ? outfitId() : '' })));
-  world = newWorld(players, (Date.now() % 1e9) >>> 0);
+  if (MODES[netRules].teams) teamUp(players, netSplit);
+  world = newWorld(players, (Date.now() % 1e9) >>> 0, netRules);
   world.ps.forEach((k, i) => {
     net.recs.set(k.id, { kind: k.kind, drive: false, hand: false, silent: false, helped: false, inT: performance.now(), ep: 0, pid: '', done: 0, s: -1, bud: HIT_CAP, budT: 0, pow: WPN.map(() => 0) });
     brains[i] = k.kind === 'cpu' ? cpuBrain(1, world.seed + i * 31) : null;
@@ -86,7 +87,7 @@ function guestState(m) {
   net.lastSeq = m.seq;
   const fresh = !world || world.seed !== m.seed;
   if (fresh) {
-    world = newWorld(m.ps.map(a => ({ id: a.id, name: a.n, col: a.c, kind: a.w === 1 ? 'cpu' : 'net', o: outfitStr(a.o) })), m.seed);
+    world = newWorld(m.ps.map(a => ({ id: a.id, name: a.n, col: a.c, kind: a.w === 1 ? 'cpu' : 'net', o: outfitStr(a.o), tm: a.tm })), m.seed, m.md);
     world.rt = m.rt;
     me = byId(world, RM.me) || null;
   }
@@ -98,12 +99,15 @@ function guestState(m) {
     const k = byId(w, a.id);
     if (!k) continue;
     if (k !== me) k.o = outfitStr(a.o);
+    // Back after a knockout, even one this phone never heard of: again from the host's spot.
+    const back = !a.out && (k.out || a.f > k.falls);
+    if (back) { revive(k); if (k === me) net.hits = []; }
     k.hp = a.hp; k.ko = a.ko; k.by = a.by; k.own = a.own; k.stamp = a.s;
     if (k === me) {
       net.cpuMine = a.w === 2;
       if (a.ep !== net.ep) { net.ep = a.ep; net.hits = []; net.h = -1; }
       if (a.ack[0] === PID) net.hits = net.hits.filter(h => h[0] > a.ack[1]);
-      if (net.cpuMine || net.h < 0) { setSpot(k, a.p); k.chute = !!a.ch; k.wpn = a.g; k.gn = a.gn; k.mag = a.m; k.reload = a.rl; }
+      if (net.cpuMine || net.h < 0 || back) { setSpot(k, a.p); k.chute = !!a.ch; k.wpn = a.g; k.gn = a.gn; k.mag = a.m; k.reload = a.rl; }
       else if (a.gn > k.gn) { k.gn = a.gn; equip(k, a.g); }
       if (!a.ch) k.chute = false;   // the host has landed me, or shut it: I drop, and shoot again
       if (!net.cpuMine) net.h = a.own;
@@ -117,8 +121,10 @@ function guestState(m) {
     // A phone that comes back sees everyone where they are, never first at the start: it would shoot there.
     if (fresh) { setSpot(k, a.p); k.dx = k.x; k.dy = k.y; k.dz = k.z; k.dyaw = k.yaw; k.dpitch = k.pitch; }
     if (a.out && !k.out) { knockOut(w, k, a.out[0], a.out[1]); const by = byId(w, a.by); w.feed.push({ rt: w.rt, by: by ? by.name : '', who: k.name }); }
+    k.falls = a.f; k.ct = a.ct;
     k.shots = Math.max(k.shots, a.sh);
   }
+  if (w.crown && Array.isArray(m.cr)) [w.crown.by, w.crown.x, w.crown.y, w.crown.z] = m.cr;
   if (mode === 'netwait') mode = 'netplay';
 }
 
@@ -175,7 +181,7 @@ function hostStep(dt) {
     const rec = net.recs.get(k.id);
     // A phone silent for a second of running round: its player stands still.
     rec.silent = rec.kind === 'net' && !rec.drive && !rec.hand && now - rec.inT > 1000;
-    if (w.rt > CHUTE_T) k.chute = false;
+    if (w.rt > k.up + CHUTE_T) k.chute = false;
     if (rec.silent) { k.ix = k.iz = 0; k.jump = false; }
     if (!runsHere(k)) return;
     run.push(k);
@@ -186,9 +192,10 @@ function hostStep(dt) {
   takeItems(w, (k, o) => { net.recs.get(k.id).pow[o.g] += WPN[o.g].mag * WPN[o.g].n; });
   if (w.ph !== 'play') return;
   // Only the computer's left: they finish it quickly, nobody waits long for the result.
-  const hard = w.ps.some(k => !k.out && net.recs.get(k.id).kind !== 'cpu' && !net.recs.get(k.id).drive) ? 1 : 4;
+  const hard = w.ps.some(k => !k.out && net.recs.get(k.id).kind !== 'cpu' && !net.recs.get(k.id).drive) || MODES[w.m].back ? 1 : 4;
   stepBalls(w, dt, (b, o) => { if (b.by === RM.me) hitT = 0.15; hurt(w, o, WPN[b.g].dmg * hard, byId(w, b.by)); });
   stormHurt(w, dt, hard);
+  modeStep(w, dt);
 }
 function guestStep(dt) {
   const mine = me && net.h >= 0 && !net.cpuMine && !me.out;
@@ -199,7 +206,7 @@ function guestStep(dt) {
 
 // ---- The end ----
 function hostEnd() {
-  const m = { t: 'end', round: net.round, win: world.winner, res: standings(world).map(k => { const rec = net.recs.get(k.id); return { id: k.id, n: k.name, c: k.col, p: k.place, ko: k.ko, b: rec.kind === 'cpu' ? 1 : 0, m: rec.helped ? 1 : 0 }; }) };
+  const m = { t: 'end', round: net.round, win: world.winner, md: world.m, wt: world.wt, pt: [points(world, 0), points(world, 1)], res: standings(world).map(k => { const rec = net.recs.get(k.id); return { id: k.id, n: k.name, c: k.col, p: k.place, tm: k.tm, ct: Math.floor(k.ct), ko: k.ko, b: rec.kind === 'cpu' ? 1 : 0, m: rec.helped ? 1 : 0 }; }) };
   RM.send(hostState());
   RM.deliver(m);
   RM.endRound();
@@ -207,31 +214,50 @@ function hostEnd() {
 }
 function netEnd(m) {
   if (!net || net.res) return;
-  net.res = m.res; net.win = m.win;
+  net.res = m.res; net.win = m.win; net.team = m.wt >= 0;
   if (RM.isHost) lastEnd = m;
   const row = m.res.find(o => o.id === RM.me), top = m.res.find(o => o.id === m.win);
-  result = { net: true, won: m.win === RM.me, winnerName: top ? top.n : '', place: row ? row.p : 0, ko: row ? row.ko : 0, helped: !!(row && row.m),
-    rows: m.res.map(o => ({ name: o.id === RM.me ? 'Sinä' : o.n, col: o.c, place: o.p, ko: o.ko, me: o.id === RM.me, cpu: !!o.b, helped: !!o.m })) };
+  net.won = m.wt >= 0 ? !!row && row.tm === m.wt : m.win === RM.me;
+  net.who = m.wt >= 0 ? TEAMS[m.wt].name : top ? top.n : 'Joku';
+  result = { net: true, won: net.won, m: m.md, wt: m.wt, pt: m.pt, winnerName: top ? top.n : '', place: row ? row.p : 0, ko: row ? row.ko : 0, helped: !!(row && row.m),
+    rows: m.res.map(o => ({ name: o.id === RM.me ? 'Sinä' : o.n, col: o.c, place: o.p, tm: o.tm, ct: o.ct, ko: o.ko, me: o.id === RM.me, cpu: !!o.b, helped: !!o.m })) };
   if (RM.once(net.round)) showEnd(); else backRoom();   // seen already: straight back to the room
 }
 function backRoom() {
   if (!net || !net.res) return;
-  const won = net.win === RM.me, top = net.res.find(o => o.id === net.win), name = top ? top.n : 'Joku';
-  RM.note('🏆 ' + (won ? 'Sinä' : name));
+  const { won, who, team } = net;
+  RM.note('🏆 ' + (won && !team ? 'Sinä' : who));
   toSolo();
-  RM.backToRoom(won ? 'Voitit kierroksen!' : name + ' voitti kierroksen', won ? 'win' : 'lose');
+  RM.backToRoom(won ? team ? 'Joukkueesi voitti kierroksen!' : 'Voitit kierroksen!' : who + (team ? ' voittivat kierroksen' : ' voitti kierroksen'), won ? 'win' : 'lose');
 }
 function toSolo() {
   if (!net) return;
   net = null; brains = []; tracks.clear(); letGo();
   showMenu();
 }
-let asuEl = null;
+// The room page: the host chooses the way to play, and how friends make teams.
+let roomEl = null, netRules = 0, netSplit = !!load('kaksi-joukkuetta', false);
 function roomControls() {
-  if (!RM.extra || !RM.inRoom || asuEl || !outfit) return;
-  asuEl = document.createElement('button'); asuEl.type = 'button'; asuEl.textContent = '👕 Asu';
-  asuEl.addEventListener('click', () => AiPelitOutfits.open());
-  RM.extra(asuEl);
+  if (!RM.extra || !RM.inRoom) return;
+  if (!roomEl) {
+    netRules = rules;
+    const box = document.createElement('div');
+    roomEl = document.createElement('div'); roomEl.className = 'modes'; box.appendChild(roomEl);
+    roomEl.addEventListener('click', e => {
+      const b = e.target.closest('button');
+      if (!b || !RM.isHost || net) return;
+      if (b.dataset.m) netRules = +b.dataset.m; else save('kaksi-joukkuetta', netSplit = b.dataset.s === '1');
+      roomControls();
+    });
+    if (outfit) {
+      const a = document.createElement('button'); a.type = 'button'; a.id = 'roomAsu'; a.textContent = '👕 Asu';
+      a.addEventListener('click', () => AiPelitOutfits.open()); box.appendChild(a);
+    }
+    RM.extra(box);
+  }
+  const html = RM.isHost ? modeButtons(netRules) + (MODES[netRules].teams ? [['0', 'Kaverit vastaan kone'], ['1', 'Kaksi joukkuetta']].map(([s, t]) => `<button type="button" data-s="${s}"${(s === '1') === netSplit ? ' class="on"' : ''}>${t}</button>`).join('') + '<p>Jos kavereita on yli neljä, heistä tehdään kaksi joukkuetta.</p>' : '')
+    : '<p>Huoneen tekijä valitsee pelitavan.</p>';
+  if (roomEl.innerHTML !== html) roomEl.innerHTML = html;
 }
 if (RM) {
   RM.on('start', netStart);

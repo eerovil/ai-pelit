@@ -30,6 +30,13 @@
       "note": "Kierros alkaa laskuvarjolla, ponnahdusalustat heittävät korkealle, ja saari on kaksi kertaa isompi: siellä on kylä, satama ja korkea mäki.",
       "request": "Nuo mitä ehdotit plus isompi saari",
       "issue": "eerovil/eeron-omat-taskit#534"
+    },
+    {
+      "n": 5,
+      "date": "2026-12-23",
+      "note": "Joukkueet ja kaksi uutta pelitapaa: joukkuetaistossa ja kruununryöstössä pääsee pudotuksen jälkeen takaisin laskuvarjolla.",
+      "request": "Teams. Dances and hats. And new game modes",
+      "issue": "eerovil/eeron-omat-taskit#534"
     }
   ]
 }

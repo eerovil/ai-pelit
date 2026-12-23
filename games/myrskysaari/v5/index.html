@@ -20,6 +20,10 @@
   .col{display:flex;flex-direction:column;gap:10px;align-items:stretch;width:100%;max-width:330px}
   button{font:700 17px system-ui,sans-serif;border:0;border-radius:14px;padding:13px 16px;color:#fff;background:rgba(43,22,80,.7);touch-action:manipulation}
   button.big{background:#ff5a8a;font-size:21px;padding:15px;box-shadow:0 4px 0 #b52b5c}
+  .modes{display:flex;flex-wrap:wrap;gap:6px}
+  .modes p{flex:1 1 100%;margin:0;font-size:13px;text-align:center}
+  .modes button,#aipr .modes button{flex:1 1 40%;margin:0;font-size:14px;padding:10px 4px;background:rgba(43,22,80,.7);box-shadow:none;border:2px solid transparent}
+  .modes button.on,#aipr .modes button.on{background:#7a3fc4;border-color:#ffe14a}
   #endList{list-style:none;margin:0;padding:0;max-height:44vh;overflow:auto;touch-action:pan-y;background:rgba(43,22,80,.55);border-radius:12px}
   #endList li{display:flex;justify-content:space-between;align-items:center;padding:6px 12px;font-size:16px}
   #endList li.me{background:rgba(255,225,74,.25);font-weight:700;border-radius:10px}
@@ -40,10 +44,11 @@
 <div id="menu" class="screen" hidden>
   <div class="head">
     <h1>Myrskysaari</h1>
-    <p class="sub">Pudota muut värikuulilla, nappaa parempia aseita ja pysy poissa myrskystä. Viimeinen saarella voittaa!</p>
+    <p class="sub" id="how"></p>
     <p id="best"></p>
   </div>
   <div class="col">
+    <div id="modes" class="modes"></div>
     <button id="go" class="big">Pelaa!</button>
     <button id="friends">👥 Pelaa kavereiden kanssa</button>
     <button id="asu">👕 Asu</button>
