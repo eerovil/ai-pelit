@@ -138,7 +138,7 @@ function soloEnd() {
   if (rec) { bestKo = me.ko; save('paras-pudotukset', bestKo); }
   if (tutorial) { tutorial = false; save('osattu', true); }
   // Those still in when I went out have no place yet: they come first, as they are.
-  result = { net: false, won: iWon, m, wt: world.wt, pt: [points(world, 0), points(world, 1)], winnerName: (byId(world, world.winner) || {}).name, place: me.place, ko: me.ko, rec, rows: world.ps.slice().sort((a, b) => (a.place || 0) - (b.place || 0) || b.ko - a.ko).map(k => ({ name: k.name, col: k.col, place: k.place, tm: k.tm, ct: Math.floor(k.ct), ko: k.ko, me: k === me, cpu: k !== me })) };
+  result = { net: false, early: world.ph !== 'over', won: iWon, m, wt: world.wt, pt: [points(world, 0), points(world, 1)], winnerName: (byId(world, world.winner) || {}).name, place: me.place, ko: me.ko, rec, rows: world.ps.slice().sort((a, b) => (a.place || 0) - (b.place || 0) || b.ko - a.ko).map(k => ({ name: k.name, col: k.col, place: k.place, tm: k.tm, ct: Math.floor(k.ct), ko: k.ko, me: k === me, cpu: k !== me })) };
 }
 
 // ---- The fingers: the left half runs, the right half looks; Hyppy is on the right. While one
@@ -236,7 +236,10 @@ $('closet').addEventListener('click', e => {
   Object.assign(closet.ps[0], looks()); sfx('valinta', 0.3); fillCloset();
 });
 // The one the camera shows dancing: me if I do, else the winner, else another of the team.
-function starOf(w) { const on = w.ps.filter(k => dances(w, k)); return on.find(k => k === me) || on.find(k => k.id === w.winner) || on[0] || null; }
+function starOf(w) {
+  if (w === world && result && result.early) return null;   // I was out before anyone won: the list comes as always
+  const on = w.ps.filter(k => dances(w, k)); return on.find(k => k === me) || on.find(k => k.id === w.winner) || on[0] || null;
+}
 const winText = r => r.wt >= 0 ? (r.won ? 'Joukkueesi voitti!' : TEAMS[r.wt].name + ' voittivat') : r.won ? 'Voitit!' : (r.winnerName || 'Joku') + ' voitti';
 function cheer() { if (!result.cheered) { result.cheered = true; sfx(result.won ? 'voitto' : 'tappio', 0.3); } }
 

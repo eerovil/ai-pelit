@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from test_myrskysaari_v6 import KEY, open_game
+from test_myrskysaari_v6 import KEY, TOUCH, open_game
 from test_myrskysaari_v6_rooms import phones, room  # noqa: F401
 
 WIN = "() => { brains = brains.map(() => null); if (MODES[world.m].back || MODES[world.m].teams) finish(world, MODES[world.m].teams ? me.tm : -1); else world.ps.slice(1).forEach(k => { k.chute = false; hurt(world, k, 1e9, null); }); }"
@@ -100,6 +100,70 @@ def test_every_dance_keeps_its_joints_finite_and_running_is_as_before_after_one(
     assert r == [[True, True]] * 4
 
 
+# What is really drawn, frame by frame: how far the dancer's front is from the camera (radians), the
+# crown's height over the dancer's feet, and whether the crown's beam shows.
+DRAWN = """async () => {
+  const T = await window.THREE_LIB, P = T.Object3D.prototype, up = P.updateMatrixWorld;
+  let scene = null, cam = null;
+  P.updateMatrixWorld = function (f) { if (this.isScene && this.children.length > 9) scene = this; if (this.isPerspectiveCamera && this.far === 220) cam = this; return up.call(this, f); };
+  const frame = () => new Promise(r => requestAnimationFrame(() => r()));
+  while (!scene || !cam) await frame();
+  P.updateMatrixWorld = up;
+  const beam = o => o.isGroup && o.children.some(m => m.geometry && m.geometry.parameters && m.geometry.parameters.height === 40), out = [];
+  for (let i = 0; i < 40; i++) {
+    await frame();
+    const crown = scene.children.find(beam), p = starOf(world), at = o => Math.hypot(o.position.x - p.dx, o.position.z - p.dz);
+    const g = scene.children.filter(o => o.isGroup && o !== crown && o.children.length > 1 && at(o) < 0.001)[0];
+    const d = Math.atan2(g.position.x - cam.position.x, g.position.z - cam.position.z) - (g.rotation.y - Math.PI);
+    out.push({ off: Math.abs(Math.atan2(Math.sin(d), Math.cos(d))), feet: g.position.y, crown: crown.position.y - g.position.y,
+      beam: crown.visible && crown.children.some(m => m.visible && m.geometry.parameters && m.geometry.parameters.height === 40) });
+  }
+  return out;
+}"""
+
+
+def test_the_crown_goes_up_and_down_with_its_dancing_holder(site, context):   # H4, D1
+    page = open_game(site, context)
+    start(page, 3)
+    page.evaluate("() => { brains = brains.map(() => null); world.crown.by = me.id; finish(world, -1); }")
+    page.wait_for_function("result && starOf(world) === me && world.crown.by === me.id")
+    seen = page.evaluate(DRAWN)
+    assert max(s["feet"] for s in seen) - min(s["feet"] for s in seen) > 0.2, "the dance jumps"
+    assert all(abs(s["crown"] - 1.95) < 0.01 for s in seen), seen
+    assert not any(s["beam"] for s in seen)
+
+
+@pytest.mark.parametrize("why", ["a finger looks around", "something stands in front"])
+def test_the_dancer_faces_the_camera(site, context, why):   # D1
+    page = open_game(site, context)
+    start(page)
+    if why == "something stands in front":
+        page.evaluate("() => { const hit = rayHit; rayHit = (...a) => Math.cos(Math.atan2(a[0] - a[3], a[2] - a[5]) - me.dyaw) > 0.9 ? 0.1 : hit(...a); }")
+    page.evaluate(WIN)
+    page.wait_for_function("result && starOf(world) === me")
+    page.wait_for_timeout(200)
+    if why == "a finger looks around":
+        was = page.evaluate("me.yaw")
+        for t, x in (("pointerdown", 330), ("pointermove", 240), ("pointermove", 150)):
+            page.evaluate(TOUCH, [t, 5, x, 300])
+            page.wait_for_timeout(50)
+        assert abs(page.evaluate("me.yaw") - was) > 0.5
+    assert max(s["off"] for s in page.evaluate(DRAWN)) < 0.35
+
+
+def test_out_before_anyone_won_the_list_comes_without_a_dance(site, context):   # D2
+    page = open_game(site, context)
+    start(page)
+    page.evaluate("() => { brains = brains.map(() => null); world.ps.slice(3).forEach(k => hurt(world, k, 1e9, null)); hurt(world, me, 1e9, null); }")
+    page.wait_for_function("result")
+    page.evaluate("hurt(world, world.ps[1], 1e9, null)")
+    page.wait_for_function("world.ph === 'over'")
+    assert page.evaluate("[mode, me.place, starOf(world)]") == ["play", 3, None]
+    page.wait_for_function("mode === 'end'", timeout=6000)
+    assert page.evaluate("endT") < 3
+    assert page.locator("#endTitle").inner_text() == "Sijoitus 3."
+
+
 @pytest.mark.parametrize("size", [(320, 568), (360, 640), (740, 360)])
 def test_the_page_fits_and_leaves_the_figure_in_sight(site, context, size):   # U1
     page = open_game(site, context, *size)
@@ -183,4 +247,24 @@ def test_the_page_of_hats_opens_over_the_room_and_a_round_closes_it(phones):  # 
     guest.evaluate("AiPelitRooms.leave ? AiPelitRooms.leave() : toSolo()")
     guest.wait_for_timeout(4500)
     assert guest.evaluate("[$('end').hidden, net, result]") == [True, None, None]
+    assert host.errors == guest.errors == []
+
+
+def test_the_host_closing_the_room_closes_the_guests_page_of_hats(phones):  # noqa: F811   # F3
+    host = phones("Testi1")
+    host.click("#friends")
+    host.click("#aipr-create")
+    host.wait_for_function("AiPelitRooms.isHost && AiPelitRooms.members.length === 1")
+    guest = phones("Testi2")
+    guest.click("#friends")
+    guest.fill("#aipr-codeIn", host.evaluate("AiPelitRooms.code"))
+    guest.click("#aipr-joinBtn")
+    guest.wait_for_function("AiPelitRooms.inRoom")
+    host.wait_for_function("AiPelitRooms.members.filter(p => p.on).length === 2")
+    guest.click("#roomCloset")
+    assert guest.locator("#aipr").is_hidden()
+    host.click("#aipr-back")
+    guest.wait_for_function("!AiPelitRooms.inRoom", timeout=15000)
+    guest.wait_for_function("$('closet').hidden && !closet")
+    assert "Huone suljettiin" in guest.locator("#aipr").inner_text() and guest.locator("#aipr").is_visible()
     assert host.errors == guest.errors == []

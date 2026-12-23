@@ -239,7 +239,7 @@ function backRoom() {
   RM.backToRoom(won ? team ? 'Joukkueesi voitti kierroksen!' : 'Voitit kierroksen!' : who + (team ? ' voittivat kierroksen' : ' voitti kierroksen'), won ? 'win' : 'lose');
 }
 function toSolo() {
-  if (!net) return;
+  if (!net) { if (closet) hideAll(); return; }   // the room closed under the page of hats: its message must show
   net = null; brains = []; tracks.clear(); letGo();
   showMenu();
 }

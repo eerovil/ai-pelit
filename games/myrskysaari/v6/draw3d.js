@@ -198,7 +198,8 @@ window.THREE_LIB.then(T => {
       if (!u.danceAt) u.danceAt = clock;
       const t = clock - u.danceAt, [up, turn] = dancePose(u.j, k.dance, t);
       u.chute.visible = false;
-      u.g.position.y = Math.max(topAt(k.dx, k.dz), k.dy - t * 12) + up; u.g.rotation.y += turn;
+      u.g.position.y = Math.max(topAt(k.dx, k.dz), k.dy - t * 12) + up;
+      u.g.rotation.y = (starOf ? starTurn : k.dyaw) + Math.PI + turn;   // towards the camera, wherever it had to go
       return;
     }
     if (u.danceAt) { u.danceAt = 0; dancePose(u.j, 0, 0); }
@@ -300,9 +301,10 @@ window.THREE_LIB.then(T => {
     springPads(w, dt);
     crown.visible = !!w.crown;
     if (w.crown) {
-      const q = crownAt(w), mine = !!k && q.k === k;
-      crown.position.set(q.x, q.y + (q.k ? 0 : Math.sin(clock * 2.2) * 0.1), q.z); crown.rotation.y = q.k ? q.k.dyaw : clock * 1.6; crown.scale.setScalar(q.k ? 1 : 1.8);
-      crownBeam.visible = !mine; crown.visible = !(mine && near);
+      const q = crownAt(w), mine = !!k && q.k === k, u = q.k && dances(w, q.k) ? people.get(q.k.id) : null;
+      if (u) q.y += u.g.position.y - q.k.dy;   // it goes up and down with the dancer
+      crown.position.set(q.x, q.y + (q.k ? 0 : Math.sin(clock * 2.2) * 0.1), q.z); crown.rotation.y = u ? u.g.rotation.y - Math.PI : q.k ? q.k.dyaw : clock * 1.6; crown.scale.setScalar(q.k ? 1 : 1.8);
+      crownBeam.visible = !mine && !star; crown.visible = !(mine && near);
     }
     spot.visible = !!k && k.chute && !k.out; if (spot.visible) spot.position.set(k.dx, topAt(k.dx, k.dz) + 0.12, k.dz);
     const st = stormAt(w, w.rt);
