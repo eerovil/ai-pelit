@@ -429,7 +429,9 @@ def close_room(pages):
 def test_room_summits_and_restart(site, browser):
     _, pages = room(site, browser, 2)
     h, g = pages
-    h.wait_for_function("climbRoom.friends()[0]?.fit === outfit.id")
+    g.evaluate("outfit = AiPelitOutfits.list().find(o => o.id !== outfit.id)")
+    h.wait_for_function("climbRoom.friends()[0]?.fit === " + json.dumps(g.evaluate("outfit.id")))
+    assert h.evaluate("climbRoom.friends()[0].fit !== outfit.id")
     assert h.evaluate("climbRoom.friends()[0].name") == "Aino"
     # Jump through a friend occupying the same point. Nobody is pushed or becomes a floor.
     x, z = h.evaluate("[game.x, game.z]")
@@ -455,9 +457,12 @@ def test_room_summits_and_restart(site, browser):
     h.evaluate("window.HOLD = false")
     g.wait_for_function("Math.abs(game.t - climbRoom.clock()) < 0.15")
     assert g.evaluate("game.on") == moving
+    h.wait_for_function("climbRoom.friends()[0]?.on === " + str(moving))
+    g.reload()
+    g.wait_for_function("mode === 'play' && game.on === " + str(moving))
     summit(g)
     h.wait_for_function("climbRoom.finished() === 1")
-    assert h.evaluate("mode === 'play' && !game.won")
+    assert h.evaluate("mode === 'play' && !game.won && climbRoom.celebrating()")
     g.reload()
     g.wait_for_function("mode === 'play' && game.won > 0")
     summit(h)

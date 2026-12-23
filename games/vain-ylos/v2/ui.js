@@ -215,7 +215,7 @@ function drawHUD(g) {
   for (const q of WORLD.rests) if (q.y) { pill(x - 8, at(q.y) - 1.5, 16, 3, '#ffffff'); }
   if (!climbRoom.active() && bestH > 1) { cx.fillStyle = '#ff7a5c'; cx.beginPath(); const b = at(Math.max(bestH, g.best)); cx.moveTo(x + 7, b); cx.lineTo(x + 16, b - 5); cx.lineTo(x + 16, b + 5); cx.fill(); }
   cx.strokeStyle = '#fff'; cx.lineWidth = 2; disc(x, at(g.y), 6, '#e8483f'); disc(x, at(g.y), 6);
-  if (note) { const a = clamp(note.t * 2, 0, 1); cx.globalAlpha = a; text(note.big, mid, H * 0.25, note.big.length > 10 ? 32 : 38, '#ffe14a'); text(note.small, mid, H * 0.25 + 32, 17); cx.globalAlpha = 1; }
+  if (note && !climbRoom.celebrating()) { const a = clamp(note.t * 2, 0, 1); cx.globalAlpha = a; text(note.big, mid, H * 0.25, note.big.length > 10 ? 32 : 38, '#ffe14a'); text(note.small, mid, H * 0.25 + 32, 17); cx.globalAlpha = 1; }
   // The next thing is out of the picture: a mark on that edge says which way to turn.
   const next = WORLD.route[g.step + 1];
   if (next && G3D.ready) {
@@ -234,7 +234,7 @@ function drawHUD(g) {
   if (!taught) {
     if (!stick) { text('Juokse', W * 0.24, H * 0.72, 18); text('vedä täältä', W * 0.24, H * 0.72 + 21, 13); }
     text('Katso', W * 0.76, H * 0.55, 18); text('vedä täältä', W * 0.76, H * 0.55 + 21, 13);
-    if (!note) { text('Kiipeä keltaisen nuolen luo', mid, H * 0.2, 16, '#ffe14a'); }
+    if (!note && !climbRoom.celebrating()) { text('Kiipeä keltaisen nuolen luo', mid, H * 0.2, 16, '#ffe14a'); }
     if (g.best > 2.5) { taught = true; if (!climbRoom.active()) save('osattu', true); }
   }
 }

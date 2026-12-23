@@ -5,6 +5,7 @@ const climbRoom = (() => {
   const R = AiPelitRooms;
   let round = null, solo, players, hostTime, received, elapsed, nextSend, news;
   const active = () => round !== null;
+  const celebrating = () => active() && news.length > 0;
   const clock = () => hostTime + (R.paused ? 0 : clamp(AiPelitSulava.now() - received, 0, 0.15));
   const present = () => [...players.values()].filter(p => !p.away);
   const finished = () => present().filter(p => p.done).length;
@@ -117,6 +118,9 @@ const climbRoom = (() => {
     if (!R.isHost) {
       // Correct platform phase without simulating a burst of missed jumps after a stall.
       // Carry a standing climber by the same displacement as in a normal physics step.
+      // Stop extrapolating at the same horizon as the platform clock. Gradual drift
+      // correction alone would let a rider run ahead during a host stall.
+      dt = Math.min(dt, Math.max(0, hostTime + 0.15 - game.t - acc));
       const error = clock() - game.t - dt;
       const shift = Math.abs(error) > 0.15 ? error : clamp(error, -dt * 0.2, dt * 0.2);
       if (Math.abs(shift) > 0.15) last = null;
@@ -161,8 +165,8 @@ const climbRoom = (() => {
       text(p.name, pt[0], pt[1], 14, '#97faff');
     }
     text('Perillä ' + finished() + '/' + present().length, W - SAFE_R - 12, SAFE_T + 28, 15, '#fff', 'right');
-    if (news.length) text('★ ' + news[0].name + ' perillä!', W / 2, SAFE_T + 72, 17, '#ffe14a');
+    if (celebrating()) text('★ ' + news[0].name + ' perillä!', W / 2, SAFE_T + 72, 17, '#ffe14a');
   }
   document.getElementById('multi').onclick = () => R.open();
-  return { active, advance, send, friends, hud, finished, clock };
+  return { active, advance, send, friends, hud, finished, clock, celebrating };
 })();
