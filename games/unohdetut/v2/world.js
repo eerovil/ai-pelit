@@ -1,6 +1,6 @@
 'use strict';
-// Unohdetut v1 (#717): the rules. No drawing here: step(g, ins, dt) moves the world on and leaves
-// what happened in g.fx. The heroes are a list, so friends fit in later; the story belongs to g.
+// Unohdetut v2 (#720): the rules. No drawing here: step(g, ins, dt) moves the world on and leaves
+// what happened in g.fx. One personal game per hero, sharing the enemies and shots in each place.
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v, TAU = Math.PI * 2;
 const mid = i => (i + 0.5) * CELL;
 const HERO = { r: 0.42, speed: 5, hit: 0.34, reach: 2.1, dodge: 0.3, dodgeV: 11, dodgeCd: 0.75, words: 3 };
@@ -13,7 +13,7 @@ const KIND = {
 };
 const LETTER = { w: 'susi', s: 'halla', k: 'kanto', B: 'hirvi' };
 
-function newHero(id) { return { id, x: 0, z: 0, a: 0, hp: 100, lvl: 1, xp: 0, word: 0, swing: 0, combo: 0, comboT: 0, did: true, dodge: 0, dodgeCd: 0, dx: 0, dz: 1, hurt: 0, move: 0, wordT: 0 }; }
+function newHero(id) { return { id, x: 0, z: 0, a: 0, hp: 100, maxHp: 100, damage: 20, gear: 0, lvl: 1, xp: 0, word: 0, swing: 0, combo: 0, comboT: 0, did: true, dodge: 0, dodgeCd: 0, dx: 0, dz: 1, hurt: 0, move: 0, wordT: 0 }; }
 function newGame() {
   const g = { q: 0, met: [], sword: false, fire: false, open: false, rest: null, heroes: [newHero('me')], area: null, foes: [], shots: [], drops: [], fx: [], t: 0, down: 0, seed: 7, hinted: false };
   enter(g, 'kyla', { x: mid(4), z: mid(11) });
@@ -104,13 +104,13 @@ function step(g, ins, dt) {
   for (const f of g.foes) if (f.hp <= 0) fell(g, f);
   g.foes = g.foes.filter(f => f.hp > 0);
   for (const h of g.heroes) nearThings(g, h, dt);
-  if (g.won) { g.won = false; for (const h of g.heroes) h.hp = hpAt(h.lvl); g.q = Q.ILPO; g.fx.push(['name']); return; }
+  if (g.won) { g.won = false; for (const h of g.heroes) h.hp = h.maxHp; g.q = Q.ILPO; g.fx.push(['name']); return; }
   if (g.heroes.every(h => h.hp <= 0)) { g.down = 2.2; g.fx.push(['down']); }
 }
 function wake(g) {
   g.down = 0;
   enter(g, g.rest.area, g.rest);
-  for (const h of g.heroes) { h.hp = hpAt(h.lvl); h.word = g.fire ? HERO.words : 0; }
+  for (const h of g.heroes) { h.hp = h.maxHp; h.word = g.fire ? HERO.words : 0; }
   g.fx.push(['wake']);
 }
 function stepHero(g, h, inp, dt) {
@@ -137,7 +137,7 @@ function stepHero(g, h, inp, dt) {
     h.word -= 1; h.wordT = 0.45;
     const f = nearFoe(g, h, 10);
     if (f) h.a = Math.atan2(f.x - h.x, f.z - h.z);
-    g.shots.push({ mine: true, x: h.x, z: h.z, dx: Math.sin(h.a), dz: Math.cos(h.a), v: 12, t: 0.85, dmg: 40 + 6 * (h.lvl - 1) });
+    g.shots.push({ mine: true, owner: h.id, x: h.x, z: h.z, dx: Math.sin(h.a), dz: Math.cos(h.a), v: 12, t: 0.85, dmg: 40 + 6 * (h.lvl - 1) });
     g.fx.push(['cast', h.x, h.z]);
   }
   const slow = h.swing > 0 ? 0.35 : 1;
@@ -159,11 +159,12 @@ function strike(g, h) {
     if (d - KIND[f.kind].r > HERO.reach) continue;
     const off = Math.abs(Math.atan2(Math.sin(Math.atan2(dx, dz) - h.a), Math.cos(Math.atan2(dx, dz) - h.a)));
     if (off > 1.25 && d > KIND[f.kind].r + 0.5) continue;
-    hurtFoe(g, f, dmgAt(h.lvl) * (last ? 1.6 : 1), dx / (d || 1), dz / (d || 1), last ? 1.1 : 0.5);
+    hurtFoe(g, f, h.damage * (last ? 1.6 : 1), dx / (d || 1), dz / (d || 1), last ? 1.1 : 0.5, h.id);
     if (g.fire) h.word = Math.min(HERO.words, h.word + 0.12);
   }
 }
-function hurtFoe(g, f, dmg, dx, dz, push) {
+function hurtFoe(g, f, dmg, dx, dz, push, owner) {
+  if (owner && g.credit) g.credit(f, owner);
   const k = KIND[f.kind];
   // The boss's bark is hard, and soft only while it is dazed from running into a tree.
   if (k.boss) { dmg *= f.st === 'stun' ? 1.8 : 0.12; if (f.st !== 'stun' && !g.hinted) { g.hinted = true; g.fx.push(['hint', 'Kuori on kova! Houkuttele hirvi päin puita.']); } }
@@ -185,20 +186,25 @@ function fell(g, f) {
   else if (rnd(g) < 0.45) g.drops.push({ x: f.x, z: f.z, t: 20 });
   for (const h of g.heroes) {
     if (h.hp <= 0 && !KIND[f.kind].boss) continue;
-    h.xp += KIND[f.kind].xp;
-    while (h.xp >= xpFor(h.lvl)) { h.xp -= xpFor(h.lvl); h.lvl++; h.hp = hpAt(h.lvl); g.fx.push(['level', h.x, h.z, h.lvl]); }
+    gain(g, h, KIND[f.kind].xp);
   }
+}
+function gain(g, h, xp) {
+    h.xp += xp;
+    while (h.xp >= xpFor(h.lvl)) { h.xp -= xpFor(h.lvl); h.lvl++; h.maxHp += 15; h.damage += 4; h.hp = h.maxHp; g.fx.push(['level', h.x, h.z, h.lvl]); }
 }
 function stepShots(g, dt) {
   for (const s of g.shots) {
     s.t -= dt; s.x += s.dx * s.v * dt; s.z += s.dz * s.v * dt;
-    const wall = solidAt(g, s.x, s.z);
+    const view = s.mine && g.personal && g.personal(s.owner);
+    const wall = solidAt(view || g, s.x, s.z);
     if (s.mine) {
       const near = g.foes.some(f => Math.hypot(f.x - s.x, f.z - s.z) < KIND[f.kind].r + 0.4);
       if (near || wall || s.t <= 0) {
         s.t = 0; g.fx.push(['blast', s.x, s.z]);
-        for (const f of g.foes) { const d = Math.hypot(f.x - s.x, f.z - s.z); if (d < KIND[f.kind].r + 1.9) hurtFoe(g, f, s.dmg, (f.x - s.x) / (d || 1), (f.z - s.z) / (d || 1), 0.8); }
-        if (!g.open && cellsOf(g.area, 'X').some(([cx, cz]) => Math.hypot(mid(cx) - s.x, mid(cz) - s.z) < 3.2)) { g.open = true; if (g.q === Q.RISUT) g.q = Q.HIRVI; g.fx.push(['burn']); }
+        for (const f of g.foes) { const d = Math.hypot(f.x - s.x, f.z - s.z); if (d < KIND[f.kind].r + 1.9) hurtFoe(g, f, s.dmg, (f.x - s.x) / (d || 1), (f.z - s.z) / (d || 1), 0.8, s.owner); }
+        const caster = g.personal ? g.personal(s.owner) : g;
+        if (caster && !caster.open && cellsOf(g.area, 'X').some(([cx, cz]) => Math.hypot(mid(cx) - s.x, mid(cz) - s.z) < 3.2)) { caster.open = true; if (caster.q === Q.RISUT) caster.q = Q.HIRVI; caster.fx.push(['burn']); }
       }
     } else {
       for (const h of g.heroes) if (s.t > 0 && Math.hypot(h.x - s.x, h.z - s.z) < 0.7 && h.dodge <= 0 && h.hp > 0) { hurtHero(g, h, s.dmg, s.dx, s.dz); s.t = 0; }
@@ -208,14 +214,14 @@ function stepShots(g, dt) {
   g.shots = g.shots.filter(s => s.t > 0);
 }
 function nearThings(g, h, dt) {
-  for (const d of g.drops) { d.t -= dt; if (d.t > 0 && h.hp > 0 && h.hp < hpAt(h.lvl) && Math.hypot(d.x - h.x, d.z - h.z) < 1.1) { d.t = 0; h.hp = Math.min(hpAt(h.lvl), h.hp + 25); g.fx.push(['heal', h.x, h.z]); } }
+  for (const d of g.drops) { if (!g.shared) d.t -= dt; if (d.t > 0 && h.hp > 0 && h.hp < h.maxHp && Math.hypot(d.x - h.x, d.z - h.z) < 1.1) { d.t = 0; h.hp = Math.min(h.maxHp, h.hp + 25); g.fx.push(['heal', h.x, h.z]); } }
   g.drops = g.drops.filter(d => d.t > 0);
   if (h.hp <= 0) return;
   for (const [cx, cz] of cellsOf(g.area, 'F')) {
     if (Math.hypot(mid(cx) - h.x, mid(cz) - h.z) > 2.4) continue;
     const r = restAt(g, cx, cz);
     if (g.rest.area !== r.area || g.rest.x !== r.x || g.rest.z !== r.z) { g.rest = r; g.fx.push(['rest', mid(cx), mid(cz)]); }
-    h.hp = Math.min(hpAt(h.lvl), h.hp + 40 * dt);
+    h.hp = Math.min(h.maxHp, h.hp + 40 * dt);
     if (g.fire) h.word = Math.min(HERO.words, h.word + dt);
   }
   if (letterAt(g.area, Math.floor(h.x / CELL), Math.floor(h.z / CELL)) === 'G') {
@@ -223,6 +229,7 @@ function nearThings(g, h, dt) {
     if (!to) return;
     if (!g.sword) { h.z += CELL * 0.6; g.fx.push(['hint', 'Metsään ei kannata mennä paljain käsin.']); return; }
     const m = AREAS[to].map, gate = cellsOf(to, 'G').filter(p => north ? p[1] === m.length - 1 : p[1] === 0)[0];
+    if (g.shared) g.heroes = [h];
     enter(g, to, { x: (gate[0] + 1) * CELL, z: mid(gate[1]) + (north ? -1 : 1) * CELL * 1.2 });
     g.rest = { area: to, x: h.x, z: h.z };
     g.fx.push(['area']);
@@ -231,16 +238,23 @@ function nearThings(g, h, dt) {
 
 // ---- What is kept (ui.js writes it) ----
 const SAVE_V = 1;
-function pack(g) { const h = g.heroes[0]; return { v: SAVE_V, q: g.q, met: g.met, sword: g.sword, fire: g.fire, open: g.open, rest: g.rest, lvl: h.lvl, xp: h.xp }; }
+function pack(g) { const h = g.heroes[0]; return { v: SAVE_V, rev: g.rev || 0, maxHp: h.maxHp, damage: h.damage, gear: h.gear, q: g.q, met: g.met, sword: g.sword, fire: g.fire, open: g.open, rest: g.rest, lvl: h.lvl, xp: h.xp }; }
 // The game a save holds, or null when it cannot be read as one.
 function unpack(s) {
   const num = (v, a, b) => Number.isInteger(v) && v >= a && v <= b;
-  if (!s || s.v !== SAVE_V || !num(s.q, 0, Q.LOPPU) || !num(s.lvl, 1, 99) || !num(s.xp, 0, 1e6) || !Array.isArray(s.met) || !s.rest || !AREAS[s.rest.area] || !Number.isFinite(s.rest.x) || !Number.isFinite(s.rest.z)) return null;
+  if (!s || s.v !== SAVE_V || !num(s.q, 0, Q.LOPPU) || !num(s.lvl, 1, 99) || !num(s.xp, 0, 1e6) || !Array.isArray(s.met) || !s.rest || typeof s.rest.area !== 'string' || !Object.hasOwn(AREAS, s.rest.area) || !Number.isFinite(s.rest.x) || !Number.isFinite(s.rest.z)) return null;
   const g = newGame(), h = g.heroes[0];
   Object.assign(g, { q: s.q, met: s.met.filter(m => m === 'martta' || m === 'onni'), sword: !!s.sword, fire: !!s.fire, open: !!s.open, rest: { area: s.rest.area, x: s.rest.x, z: s.rest.z } });
   h.lvl = s.lvl; h.xp = s.xp;
+  h.maxHp = num(s.maxHp, 1, 2000) ? s.maxHp : hpAt(h.lvl);
+  h.damage = num(s.damage, 1, 500) ? s.damage : dmgAt(h.lvl);
+  h.gear = num(s.gear, 0, 99) ? s.gear : 0;
+  g.rev = num(s.rev, 0, Number.MAX_SAFE_INTEGER) ? s.rev : 0;
   enter(g, g.rest.area, g.rest);
   if (solidAt(g, h.x, h.z)) return null;
-  h.hp = hpAt(h.lvl); h.word = g.fire ? HERO.words : 0;
+  h.hp = h.maxHp; h.word = g.fire ? HERO.words : 0;
   return g;
 }
+
+// The Worker imports these classic scripts as modules.
+if (typeof window === 'undefined') Object.assign(globalThis, { clamp, mid, HERO, KIND, newGame, enter, newFoe, walk, rnd, stepHero, stepShots, hurtHero, nearThings, pack, unpack, spotNear, gain });

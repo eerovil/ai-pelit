@@ -1,5 +1,5 @@
 'use strict';
-// Unohdetut v1 (#717): how the enemies think. Every attack is shown before it lands: `wind` is the
+// Unohdetut v2 (#720): how the enemies think. Every attack is shown before it lands: `wind` is the
 // warning (draw3d.js paints where it will hit), `act` the attack, `rest` the opening after it.
 function stepFoe(g, f, dt) {
   const k = KIND[f.kind];
@@ -85,3 +85,6 @@ function slam(g, f, r, dmg) {
   g.fx.push(['slam', f.x, f.z, r]);
   for (const h of g.heroes) { const dx = h.x - f.x, dz = h.z - f.z, d = Math.hypot(dx, dz); if (d < r + 0.2) hurtHero(g, h, Math.round(dmg), dx / (d || 1), dz / (d || 1)); }
 }
+
+// The Worker imports these classic scripts as modules.
+if (typeof window === 'undefined') Object.assign(globalThis, { stepFoe });
