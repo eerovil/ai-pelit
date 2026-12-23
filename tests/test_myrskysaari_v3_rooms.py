@@ -1,4 +1,4 @@
-"""Myrskysaari v2 with friends (#696): the host runs the round, each phone moves its own player.
+"""Myrskysaari v3 with friends (#696): the host runs the round, each phone moves its own player.
 
 What the design asks of the code: every phone ends on the same result, a hit counts once however
 many times it is sent, a reload keeps the health and the magazine, and a phone that is away stops
@@ -11,7 +11,7 @@ import pytest
 from conftest import ROOT
 from test_rooms_lib import Relay
 
-URL = "games/myrskysaari/v2/"
+URL = "games/myrskysaari/v3/"
 # On the host: the computer's players stand far away and think no more; me and the first guest face
 # each other 8 m apart in the open.
 QUIET = """() => { brains = brains.map(() => null); let n = 0;

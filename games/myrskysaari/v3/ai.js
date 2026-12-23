@@ -1,5 +1,5 @@
 'use strict';
-// Myrskysaari v2: the computer's players. Each looks round, fights the nearest opponent it can
+// Myrskysaari v3: the computer's players. Each looks round, fights the nearest opponent it can
 // see (a reaction time, a turning speed and a shaky hand), keeps ahead of the storm, and takes a
 // better blaster lying near when nobody is in sight.
 const SKILL = [   // `see` m: how far it notices an opponent

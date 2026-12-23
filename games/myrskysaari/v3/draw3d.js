@@ -1,5 +1,5 @@
 'use strict';
-// Myrskysaari v2: the island drawn in 3D on the WebGL canvas #g under the 2D canvas #c. It only
+// Myrskysaari v3: the island drawn in 3D on the WebGL canvas #g under the 2D canvas #c. It only
 // reads the world each frame. A phone that cannot draw WebGL gets G3D.failed and a Finnish note.
 window.G3D = { failed: false, eye: null, draw() {}, resize() {}, project() { return null; } };
 window.THREE_LIB.then(T => {

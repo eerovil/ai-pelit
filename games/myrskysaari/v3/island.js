@@ -1,5 +1,5 @@
 'use strict';
-// Myrskysaari v2: what the island looks like. Everything is built once from MAP and painted
+// Myrskysaari v3: what the island looks like. Everything is built once from MAP and painted
 // textures; shapes that share a material are fused into one mesh, so the phone draws a few big
 // things instead of hundreds. The rules never read anything here.
 //
