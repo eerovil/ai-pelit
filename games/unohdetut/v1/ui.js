@@ -1,0 +1,237 @@
+'use strict';
+// Unohdetut v1 (#717): the fingers, the words on the screen, the saves, the sounds and the loop.
+const c = document.getElementById('c'), cx = c.getContext('2d'), $ = id => document.getElementById(id);
+let W = 360, H = 640, DPR = 1, LAND = false, SAFE = { t: 0, b: 0, l: 0, r: 0 };
+function resize() {
+  const r = c.getBoundingClientRect(), cs = getComputedStyle($('safe')), n = k => parseFloat(cs[k]) || 0;
+  DPR = Math.min(devicePixelRatio || 1, 2); W = r.width || innerWidth; H = r.height || innerHeight;
+  c.width = Math.round(W * DPR); c.height = Math.round(H * DPR);
+  SAFE = { t: n('paddingTop'), b: n('paddingBottom'), l: n('paddingLeft'), r: n('paddingRight') };
+  if (LAND !== W > H) letGo();
+  LAND = W > H; document.body.classList.toggle('land', LAND);
+  G3D.resize();
+}
+addEventListener('resize', resize);
+if (window.visualViewport) visualViewport.addEventListener('resize', resize);
+if (window.ResizeObserver) new ResizeObserver(resize).observe(c);
+
+// ---- The save: one key. One that cannot be read is never thrown away without asking ----
+const KEY = 'ai-pelit:unohdetut:';
+let game = null, mode = 'menu', broken = false, sure = false;
+function readSave() {
+  broken = false;
+  let raw = null; try { raw = localStorage.getItem(KEY + 'tallennus'); } catch (e) {}
+  if (raw === null) return null;
+  let g = null; try { g = unpack(JSON.parse(raw)); } catch (e) {}
+  broken = !g; return g;
+}
+let kept = '';
+function keep() { const s = JSON.stringify(pack(game)); if (s === kept) return; kept = s; try { localStorage.setItem(KEY + 'tallennus', s); } catch (e) {} }
+
+// ---- Sounds: quiet, after the first tap ----
+const S = window.AiPelitAanet;
+if (S) S.load(['suhahdus', 'osuma', 'puu', 'tomahdys', 'jaa', 'karhu', 'nousu', 'valinta', 'onnistui', 'lumi', 'nams', 'kaiku', 'voitto', 'tappio', 'potku']);
+const sfx = (n, vol, rate) => { if (S) S.play(n, { vol, rate: rate || 1 }); };
+const SOUND = { swing: ['suhahdus', 0.16, 1.5], hit: ['osuma', 0.35], ouch: ['potku', 0.35, 0.8], dodge: ['suhahdus', 0.12, 0.9], cast: ['suhahdus', 0.25, 0.6], blast: ['tomahdys', 0.35, 1.2], slam: ['tomahdys', 0.45, 0.7], crash: ['puu', 0.5, 0.6], burn: ['jaa', 0.4], throw: ['jaa', 0.15, 1.6], level: ['nousu', 0.3], heal: ['nams', 0.3], rest: ['onnistui', 0.25], charge: ['karhu', 0.35, 0.7], rage: ['karhu', 0.45, 0.6], down: ['tappio', 0.25], fell: ['puu', 0.25, 1.2] };
+// The song over the ice: a few soft notes in five beats, as the old runes were sung.
+let songCtx = null;
+function song() {
+  try {
+    songCtx = songCtx || new (window.AudioContext || window.webkitAudioContext)();
+    const t0 = songCtx.currentTime + 0.1;
+    [440, 440, 523, 494, 440, 392, 440, 330].forEach((f, i) => {
+      const o = songCtx.createOscillator(), a = songCtx.createGain(), t = t0 + i * 0.52 + (i > 4 ? 0.3 : 0);
+      o.type = 'sine'; o.frequency.value = f; a.gain.setValueAtTime(0, t); a.gain.linearRampToValueAtTime(0.045, t + 0.12); a.gain.exponentialRampToValueAtTime(0.0005, t + 0.9);
+      o.connect(a); a.connect(songCtx.destination); o.start(t); o.stop(t + 1);
+    });
+  } catch (e) {}
+}
+
+// ---- Fingers: the left side moves, the buttons on the right act ----
+const STICK = 46;
+let stick = null, taps = { hit: 0, dodge: 0, cast: 0 }, held = null;
+function letGo() { stick = null; held = null; taps = { hit: 0, dodge: 0, cast: 0 }; }
+function buttons() {
+  const r = LAND ? 40 : 44, x = W - SAFE.r - r - 18, y = H - SAFE.b - r - (LAND ? 18 : 40);
+  const out = [{ id: 'hit', x, y, r }];
+  if (game && game.sword) out.push({ id: 'dodge', x: x - r - 40, y: y + 12, r: 30 });
+  if (game && game.fire) out.push({ id: 'cast', x: x - 6, y: y - r - 40, r: 30 });
+  return out;
+}
+c.addEventListener('pointerdown', e => {
+  if (mode !== 'play') return;
+  e.preventDefault(); try { c.setPointerCapture(e.pointerId); } catch (_) {}
+  const b = buttons().find(o => Math.hypot(e.clientX - o.x, e.clientY - o.y) < o.r + 9);
+  if (b) {
+    if (b.id === 'hit') { const s = game.down <= 0 && spotNear(game, game.heroes[0]); if (s && !foeClose()) { startTalk(s.id); return; } held = e.pointerId; }
+    taps[b.id] = 0.2; return;
+  }
+  if (!stick && e.clientX < W * 0.62) stick = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY };
+});
+c.addEventListener('pointermove', e => {
+  if (!stick || e.pointerId !== stick.id) return;
+  stick.x = e.clientX; stick.y = e.clientY;
+  const dx = stick.x - stick.x0, dy = stick.y - stick.y0, d = Math.hypot(dx, dy), M = STICK * 1.4;
+  if (d > M) { stick.x0 = stick.x - dx / d * M; stick.y0 = stick.y - dy / d * M; }
+});
+function lift(e) { if (stick && e.pointerId === stick.id) stick = null; if (e.pointerId === held) held = null; }
+c.addEventListener('pointerup', lift); c.addEventListener('pointercancel', lift);
+document.addEventListener('visibilitychange', () => { if (document.hidden) letGo(); });
+const foeClose = () => !!nearFoe(game, game.heroes[0], 5);
+// The taps wait up to 0.2 s, so one that comes a little early still counts. Holding goes on hitting.
+function input() {
+  let mx = 0, mz = 0;
+  if (stick) { mx = (stick.x - stick.x0) / STICK; mz = (stick.y - stick.y0) / STICK; if (Math.hypot(mx, mz) < 0.18) mx = mz = 0; }
+  return { mx, mz, hit: taps.hit > 0 || held !== null, dodge: taps.dodge > 0, cast: taps.cast > 0 };
+}
+
+// ---- Talking, and the cards that tell the story ----
+let lines = [], lineAt = 0, lineT = 0, talkTo = null, afterCard = null;
+function startTalk(id) {
+  letGo(); lines = talk(id, game); talkTo = id; lineAt = 0;
+  if (!lines.length) return;
+  mode = 'talk'; $('talk').hidden = false; sfx('valinta', 0.25); showLine();
+}
+function showLine() { $('who').textContent = NAMES[lines[lineAt][0]]; $('words').textContent = lines[lineAt][1]; lineT = performance.now(); }
+$('talk').addEventListener('pointerup', () => {
+  if (mode !== 'talk' || performance.now() - lineT < 180) return;
+  if (++lineAt < lines.length) { sfx('valinta', 0.15, 1.2); showLine(); return; }
+  $('talk').hidden = true; mode = 'play';
+  const q = game.q, word = game.fire, sword = game.sword;
+  heard(game, talkTo); keep();
+  if (game.sword && !sword) say('Sait miekan! Lyö, ja väistä punaista.', 5);
+  if (game.fire && !word) { say('Uusi sana: TULI', 4); sfx('nousu', 0.3); }
+  if (game.q !== q && game.q === Q.MIEKKA) say('Miekka… Ilpo lupasi minulle miekan!', 4);
+  if (game.q !== q && game.q === Q.LOPPU) { song(); cards(THE_END); }
+});
+function cards(list, then) {
+  letGo(); mode = 'card'; lines = list; lineAt = 0; afterCard = then || null; lineT = performance.now();
+  $('card').hidden = false; $('cardText').textContent = list[0];
+}
+$('card').addEventListener('pointerup', () => {
+  if (mode !== 'card' || performance.now() - lineT < 350) return;
+  lineT = performance.now();
+  if (++lineAt < lines.length) { $('cardText').textContent = lines[lineAt]; return; }
+  $('card').hidden = true; mode = 'play'; if (afterCard) afterCard();
+});
+
+// ---- The menu ----
+function showMenu() {
+  const g = readSave(); sure = false; mode = 'menu'; game = g || newGame(); kept = '';
+  $('menu').hidden = false; $('go').hidden = broken; $('go').textContent = g ? 'Jatka' : 'Aloita'; $('fresh').hidden = !g && !broken;
+  $('fresh').textContent = broken ? 'Aloita alusta' : 'Uusi peli';
+  $('note').textContent = broken ? 'Tallennettua peliä ei voitu lukea. Se säilyy puhelimessa, mutta seikkailu alkaa alusta.' : g ? 'Taso ' + g.heroes[0].lvl + ' · ' + GOAL[g.q] : '';
+}
+function begin(isNew) {
+  $('menu').hidden = true;
+  if (window.AiPelitOutfits && AiPelitOutfits.isOpen && AiPelitOutfits.isOpen()) AiPelitOutfits.close();
+  sfx('valinta', 0.3);
+  if (!isNew) { mode = 'play'; say(AREAS[game.area].name, 2.5); return; }
+  game = newGame(); song(); cards(INTRO, () => { keep(); say('Vedä peukalolla, niin kävelet', 5); });
+}
+$('go').addEventListener('click', () => { if (mode === 'menu') begin($('go').textContent === 'Aloita'); });
+$('fresh').addEventListener('click', () => {
+  if (mode !== 'menu') return;
+  if (broken) { try { localStorage.setItem(KEY + 'tallennus-vanha', localStorage.getItem(KEY + 'tallennus')); } catch (e) {} } else if (!sure) { sure = true; $('fresh').textContent = 'Varmasti? Vanha peli häviää'; return; }
+  begin(true);
+});
+if (window.AiPelitAsut3d && window.AiPelitOutfits) {
+  const o = AiPelitAsut3d.setup({ default: 'haalari', button: 'asu', change(n) { G3D.dress(n); } });
+  window.THREE_LIB.then(() => G3D.dress(o), () => {});
+} else $('asu').hidden = true;
+
+// ---- What happened, as sounds and numbers ----
+let msg = '', msgT = 0, nums = [], stepT = 0;
+function say(t, s) { msg = t; msgT = s; }
+function happened() {
+  for (const f of game.fx) {
+    const [k, x, z, a, soft] = f;
+    if (SOUND[k]) sfx(...SOUND[k]);
+    G3D.fx(f);
+    if (k === 'hit') nums.push({ x, z, t: 0.8, s: String(a), c: soft ? '#b9c3d6' : '#ffffff' });
+    else if (k === 'ouch') nums.push({ x, z, t: 0.8, s: '-' + a, c: '#ff6b6b' });
+    else if (k === 'level') { say('Taso ' + a + '! Olet vahvempi.', 3); keep(); }
+    else if (k === 'rest') { say('Tulen ääressä on turvallista', 2.5); keep(); }
+    else if (k === 'area') { letGo(); say(AREAS[game.area].name, 2.5); keep(); }
+    else if (k === 'hint') say(x, 4);
+    else if (k === 'burn') { say('Risukko suli! Tie korpeen on auki.', 4); keep(); }
+    else if (k === 'wake-foe' && a === 'hirvi') { say('Hiiden hirvi', 3); sfx('karhu', 0.4, 0.6); }
+    else if (k === 'down') say('Kaaduit. Palaat tulen ääreen.', 2.2);
+    else if (k === 'wake') { letGo(); keep(); }
+    else if (k === 'name') {
+      const at = SPOTS.find(s => s.id === 'ilpo');
+      sfx('voitto', 0.25);
+      game.rest = { area: 'kyla', x: at.x * CELL + 3, z: at.z * CELL + 2 }; keep();
+      cards(NAME_FOUND, () => { enter(game, 'kyla', game.rest); say('Hiljala', 2.5); });
+    }
+  }
+  game.fx = [];
+}
+
+// ---- The words and buttons over the picture ----
+function text(s, x, y, size, color, align, weight) {
+  cx.font = `${weight || 700} ${size}px system-ui,sans-serif`; cx.textAlign = align || 'left'; cx.textBaseline = 'middle';
+  cx.lineWidth = Math.max(3, size / 5); cx.lineJoin = 'round'; cx.strokeStyle = 'rgba(12,16,32,.75)'; cx.strokeText(s, x, y); cx.fillStyle = color; cx.fillText(s, x, y);
+}
+function bar(x, y, w, h, k, color) { cx.fillStyle = 'rgba(12,16,32,.7)'; cx.beginPath(); cx.roundRect(x - 2, y - 2, w + 4, h + 4, h / 2 + 2); cx.fill(); if (k > 0) { cx.fillStyle = color; cx.beginPath(); cx.roundRect(x, y, Math.max(h, w * clamp(k, 0, 1)), h, h / 2); cx.fill(); } }
+function round(b, fill, icon, label, k) {
+  cx.globalAlpha = 0.85; cx.fillStyle = fill; cx.beginPath(); cx.arc(b.x, b.y, b.r, 0, TAU); cx.fill(); cx.globalAlpha = 1;
+  if (k !== undefined && k < 1) { cx.strokeStyle = '#fff'; cx.lineWidth = 4; cx.beginPath(); cx.arc(b.x, b.y, b.r - 2, -TAU / 4, -TAU / 4 + TAU * k); cx.stroke(); }
+  if (icon) { cx.font = b.r * 0.72 + 'px system-ui'; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillStyle = '#fff'; cx.fillText(icon, b.x, b.y - (label ? 5 : 0)); }
+  if (label) text(label, b.x, b.y + (icon ? b.r * 0.58 : 0), icon ? 12 : 17, '#fff', 'center');
+}
+function hud(dt) {
+  cx.setTransform(DPR, 0, 0, DPR, 0, 0); cx.clearRect(0, 0, W, H);
+  if (G3D.failed) { text('Tämä puhelin ei osaa piirtää 3D:tä.', W / 2, H / 2, 17, '#fff', 'center'); return; }
+  if (mode === 'menu' || mode === 'card') return;
+  const h = game.heroes[0], top = SAFE.t + 16, bw = Math.min(210, W - SAFE.l - SAFE.r - 150), bx = W - SAFE.r - 16 - bw;
+  bar(bx, top, bw, 13, h.hp / hpAt(h.lvl), h.hp / hpAt(h.lvl) > 0.3 ? '#e2475a' : '#ff8a3c');
+  bar(bx, top + 21, bw, 5, h.xp / xpFor(h.lvl), '#ffd45a'); text('Taso ' + h.lvl, bx + bw, top + 40, 13, '#ffe9a8', 'right');
+  if (mode === 'talk') return;
+  const goal = goalSpot(game), y0 = LAND ? top + 6 : top + 64;
+  text('◆ ' + GOAL[game.q], LAND ? W / 2 - 40 : W / 2, y0, 15, '#fff', 'center', 600);
+  // The story's next place: an arrow at the edge of the picture, a drop over it when in view.
+  const boss = game.foes.find(f => KIND[f.kind].boss && f.awake), p = goal && !boss && G3D.project(goal.x, 2.7, goal.z);
+  if (p) {
+    const m = 34, lo = y0 + 30, x = clamp(p[0], m, W - m), y = clamp(p[1], lo, H - 190), out = Math.hypot(x - p[0], y - p[1]) > 4, a = out ? Math.atan2(p[1] - y, p[0] - x) : Math.PI / 2;
+    cx.save(); cx.translate(x, y + (out ? 0 : Math.sin(game.t * 4) * 4)); cx.rotate(a); cx.fillStyle = '#ffd45a'; cx.strokeStyle = 'rgba(12,16,32,.8)'; cx.lineWidth = 3; cx.beginPath(); cx.moveTo(13, 0); cx.lineTo(-8, -10); cx.lineTo(-3, 0); cx.lineTo(-8, 10); cx.closePath(); cx.stroke(); cx.fill(); cx.restore();
+  }
+  for (const f of game.foes) if (f.hp < KIND[f.kind].hp && !KIND[f.kind].boss) { const q = G3D.project(f.x, 2.2, f.z); if (q) bar(q[0] - 18, q[1], 36, 4, f.hp / KIND[f.kind].hp, '#ff7a5c'); }
+  if (boss) { const w = Math.min(300, W - 60), y = y0 + (LAND ? 40 : 44); text('Hiiden hirvi', W / 2, y - 16, 14, '#d8ffe9', 'center'); bar(W / 2 - w / 2, y, w, 9, boss.hp / KIND.hirvi.hp, boss.st === 'stun' ? '#ffd45a' : '#58c98f'); }
+  nums = nums.filter(n => (n.t -= dt) > 0);
+  for (const n of nums) { const q = G3D.project(n.x, 2 + (0.8 - n.t) * 1.6, n.z); if (q) { cx.globalAlpha = Math.min(1, n.t * 3); text(n.s, q[0], q[1], 17, n.c, 'center', 800); cx.globalAlpha = 1; } }
+  if (msgT > 0) { msgT -= dt; cx.globalAlpha = Math.min(1, msgT * 2); let s = 21; cx.font = `800 ${s}px system-ui,sans-serif`; while (s > 13 && cx.measureText(msg).width > W - 30) cx.font = `800 ${--s}px system-ui,sans-serif`; text(msg, W / 2, LAND ? H - SAFE.b - 26 : H * 0.3, s, '#ffe9a8', 'center', 800); cx.globalAlpha = 1; }
+  if (stick) { cx.globalAlpha = 0.4; cx.fillStyle = '#fff'; cx.beginPath(); cx.arc(stick.x0, stick.y0, STICK * 1.25, 0, TAU); cx.fill(); cx.globalAlpha = 0.8; cx.beginPath(); cx.arc(stick.x, stick.y, 22, 0, TAU); cx.fill(); cx.globalAlpha = 1; }
+  const s = spotNear(game, h);
+  for (const b of buttons()) {
+    if (b.id === 'hit') { if (s && !foeClose()) round(b, '#c9962b', '', s.label); else if (game.sword) round(b, h.swing > 0 ? '#ff9a5a' : '#c9422b', '⚔️', 'Lyö'); }
+    else if (b.id === 'dodge') round(b, '#3e5f9e', '💨', 'Väistä', 1 - h.dodgeCd / HERO.dodgeCd);
+    else round(b, h.word >= 1 ? '#d9762b' : '#5a5560', '🔥', String(Math.floor(h.word)), h.word >= HERO.words ? 1 : h.word % 1);
+  }
+}
+
+// ---- The loop: whole steps of 1/60 s ----
+const DT = 1 / 60;
+let last = 0, acc = 0;
+function tick(dt) {
+  if (mode !== 'play') return;
+  const inp = input();
+  step(game, [inp], dt);
+  for (const k in taps) taps[k] = Math.max(0, taps[k] - dt);
+  const h = game.heroes[0];
+  if (inp.hit && h.swing > HERO.hit - 0.02) taps.hit = 0;
+  if (h.dodge > HERO.dodge - 0.03) taps.dodge = 0;
+  if (h.wordT > 0.43) taps.cast = 0;
+  if (h.move > 0.3 && h.swing <= 0 && game.down <= 0 && (stepT -= dt * h.move) <= 0) { stepT = 0.32; sfx('lumi', 0.07, 0.9 + Math.random() * 0.2); }
+  if (game.fx.length) happened();
+}
+function frame(now) {
+  if (!window.HOLD) {
+    const d = Math.min(0.1, (now - last) / 1000 || 0); last = now; acc += d;
+    while (acc >= DT) { acc -= DT; tick(DT); }
+    if (G3D.ready) G3D.draw(game, d, now);
+    hud(d);
+  }
+  requestAnimationFrame(frame);
+}
+showMenu(); resize(); requestAnimationFrame(frame);

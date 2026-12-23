@@ -1,0 +1,88 @@
+'use strict';
+// Unohdetut v1 (#717): how the enemies think. Every attack is shown before it lands: `wind` is the
+// warning (draw3d.js paints where it will hit), `act` the attack, `rest` the opening after it.
+const warnOf = f => f.st === 'wind' ? f : null;
+function stepFoe(g, f, dt) {
+  const k = KIND[f.kind];
+  f.hurt = Math.max(0, f.hurt - dt); f.t -= dt;
+  if (f.hp <= 0) return;
+  let h = null, d = 1e9;
+  for (const o of g.heroes) { const e = Math.hypot(o.x - f.x, o.z - f.z); if (o.hp > 0 && e < d) { d = e; h = o; } }
+  if (!h) { f.st = 'idle'; f.awake = false; return; }
+  const ux = (h.x - f.x) / (d || 1), uz = (h.z - f.z) / (d || 1);
+  if (f.st === 'idle') {
+    if (d < k.see || f.awake) { f.awake = true; f.st = 'chase'; f.t = k.boss ? 0.8 : 0.3; g.fx.push(['wake-foe', f.x, f.z, f.kind]); }
+    return;
+  }
+  // Too far from home and from the hero: back to its place, well again.
+  if (!k.boss && d > k.see * 1.7 && f.st === 'chase') { f.awake = false; f.st = 'home'; }
+  if (f.st === 'home') {
+    const hx = f.x0 - f.x, hz = f.z0 - f.z, e = Math.hypot(hx, hz);
+    if (d < k.see * 0.8) { f.st = 'chase'; f.t = 0.2; } else if (e < 0.4 || f.t < -12) { f.x = f.x0; f.z = f.z0; f.hp = k.hp; f.st = 'idle'; } else { f.a = Math.atan2(hx, hz); walk(g, f, hx / e * k.v * dt, hz / e * k.v * dt, k.r * 0.8); }
+    return;
+  }
+  if (f.st === 'stun') { if (f.t <= 0) { f.st = 'chase'; f.t = 0.4; } return; }
+  if (f.st === 'rest') { if (f.t <= 0) { f.st = 'chase'; f.t = 0.2 + rnd(g) * 0.5; } return; }
+  FOE[f.kind](g, f, h, d, ux, uz, dt, k);
+}
+const wind = (f, t, ux, uz) => { f.st = 'wind'; f.t = f.t0 = t; f.dx = ux; f.dz = uz; f.a = Math.atan2(ux, uz); f.did = false; };
+const go = (g, f, dx, dz, v, dt) => { f.a = Math.atan2(dx, dz); return walk(g, f, dx * v * dt, dz * v * dt, KIND[f.kind].r * 0.8); };
+const busy = g => g.foes.filter(o => o.kind === 'susi' && (o.st === 'wind' || o.st === 'act')).length;
+const FOE = {
+  // Runs up, crouches, leaps. At most two leap at a time; the others circle.
+  susi(g, f, h, d, ux, uz, dt, k) {
+    if (f.st === 'chase') {
+      if (d < 3 && f.t <= 0 && busy(g) < 2) { wind(f, 0.5, ux, uz); return; }
+      if (d > 2.4) go(g, f, ux, uz, k.v, dt);
+      else { const s = f.x0 > f.z0 ? 1 : -1; walk(g, f, -uz * s * 2 * dt, ux * s * 2 * dt, k.r * 0.8); f.a = Math.atan2(ux, uz); }
+    } else if (f.st === 'wind') { if (f.t <= 0) { f.st = 'act'; f.t = 0.3; } }
+    else {
+      walk(g, f, f.dx * 11 * dt, f.dz * 11 * dt, k.r * 0.8);
+      if (!f.did && d < 1.1 && hurtHero(g, h, k.dmg, f.dx, f.dz)) f.did = true;
+      if (f.t <= 0) { f.st = 'rest'; f.t = 0.9; }
+    }
+  },
+  // Keeps its distance and throws a slow shard of ice.
+  halla(g, f, h, d, ux, uz, dt, k) {
+    if (f.st === 'chase') {
+      if (d < 7.5 && f.t <= 0) { wind(f, 0.6, ux, uz); return; }
+      if (d > 6.5) go(g, f, ux, uz, k.v, dt); else if (d < 4) { go(g, f, -ux, -uz, k.v, dt); f.a = Math.atan2(ux, uz); }
+    } else if (f.st === 'wind') {
+      f.a = Math.atan2(ux, uz);
+      if (f.t <= 0) { g.shots.push({ x: f.x + ux * 0.6, z: f.z + uz * 0.6, dx: ux, dz: uz, v: 6.5, t: 2, dmg: k.dmg }); g.fx.push(['throw', f.x, f.z]); f.st = 'rest'; f.t = 1.1; }
+    } else f.st = 'chase';
+  },
+  // Slow, and slams the ground all round itself.
+  kanto(g, f, h, d, ux, uz, dt, k) {
+    if (f.st === 'chase') { if (d < 2.4 && f.t <= 0) wind(f, 0.85, ux, uz); else if (d > 1.5) go(g, f, ux, uz, k.v, dt); }
+    else { if (f.t <= 0) { slam(g, f, SLAM, k.dmg); f.st = 'rest'; f.t = 1.3; } }
+  },
+  // The elk of Hiisi (Kalevala, poem 13): charges until something stops it. A tree leaves it dazed.
+  hirvi(g, f, h, d, ux, uz, dt, k) {
+    if (!f.half && f.hp < k.hp / 2) {
+      f.half = true; g.fx.push(['rage', f.x, f.z]);
+      for (const s of [-1, 1]) { const w = newFoe('susi', f.x, f.z); walk(g, w, s * 5, 2, 0.5); w.awake = true; w.st = 'chase'; w.t = 1; g.foes.push(w); }
+    }
+    const fast = f.half ? 0.78 : 1;
+    if (f.st === 'chase') {
+      if (f.t > 0) { if (d > 3) go(g, f, ux, uz, k.v, dt); return; }
+      f.n++; f.move = d < 4 && f.n % 2 ? 'stomp' : 'charge';
+      wind(f, (f.move === 'stomp' ? 0.8 : 1) * fast, ux, uz);
+    } else if (f.st === 'wind') {
+      // It keeps its eyes on the hero until just before it goes.
+      if (f.move === 'charge' && f.t > 0.35 * fast) { f.dx = ux; f.dz = uz; f.a = Math.atan2(ux, uz); }
+      if (f.t > 0) return;
+      if (f.move === 'stomp') { slam(g, f, STOMP, k.dmg * 0.8); f.st = 'rest'; f.t = 0.8 * fast; } else { f.st = 'act'; f.t = 4; g.fx.push(['charge', f.x, f.z]); }
+    } else {
+      const bx = f.x, bz = f.z, v = 14;
+      walk(g, f, f.dx * v * dt, f.dz * v * dt, k.r * 0.8);
+      if (!f.did && d < k.r + 0.7 && hurtHero(g, h, k.dmg, f.dx, f.dz)) { f.st = 'rest'; f.t = 0.7; return; }   // only a charge that was dodged ends in a tree
+      if (Math.hypot(f.x - bx, f.z - bz) < v * dt * 0.75) { f.st = 'stun'; f.t = 2.4; g.fx.push(['crash', f.x, f.z]); } else if (f.t <= 0) { f.st = 'rest'; f.t = 0.6; }
+    }
+  },
+};
+const SLAM = 2.7, STOMP = 4.2;
+function slam(g, f, r, dmg) {
+  g.fx.push(['slam', f.x, f.z, r]);
+  for (const h of g.heroes) { const dx = h.x - f.x, dz = h.z - f.z, d = Math.hypot(dx, dz); if (d < r + 0.2) hurtHero(g, h, Math.round(dmg), dx / (d || 1), dz / (d || 1)); }
+}

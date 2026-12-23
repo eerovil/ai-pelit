@@ -1,0 +1,14 @@
+{
+  "title": "Unohdetut",
+  "description": "Iso roolipeli suomalaisten tarujen maailmassa: joku laulaa ihmisiä pois maailmasta, ja vain sinä muistat heidät.",
+  "category": "seikkailu",
+  "versions": [
+    {
+      "n": 1,
+      "date": "2026-12-23",
+      "note": "Ensimmäinen luku: Hiljalan kylä, kuusimetsä ja Hiiden korpi, miekka, tulen sana ja Hiiden hirvi.",
+      "request": "Lähdetään rakentamaan isoa RPG peliä top down viewillä. Tee tästä EPIC",
+      "issue": "eerovil/ai-pelit#717"
+    }
+  ]
+}
