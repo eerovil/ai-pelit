@@ -55,6 +55,9 @@ const POSES = [
   { name: 'Kädet ylös', hip: [0, 0, 0], head: [0, 0, 0], ...both([0, 3], [0, 0], [0, 0.03], 0) },
 ];
 const NECK = [0, 0.53, 0], SHOULDER = [0.225, 0.42], HIPS = [0.095, -0.04], ELBOW = -0.28, KNEE = -0.4;
+// The hiders are small (Eero's choice, as in MECCHA CHAMELEON): the numbers above are a full-size person's, and this is
+// how much of it a hider is. About 86 cm: it squats under a table and stands on a chair.
+const SMALL = 0.5;
 // The points of a pose, written into pos and nor: feet on y = 0, the middle at x = z = 0.
 function setPose(p, pos, nor) {
   const hip = joint(null, 0, 0, 0, ...p.hip), M = { hip, head: joint(hip, ...NECK, ...p.head) };
@@ -72,8 +75,8 @@ function setPose(p, pos, nor) {
     }
   }
   const cx = p.walk ? 0 : (lo[0] + hi[0]) / 2, cz = p.walk ? 0 : (lo[2] + hi[2]) / 2;
-  for (let i = 0; i < pos.length; i += 3) { pos[i] -= cx; pos[i + 1] -= lo[1]; pos[i + 2] -= cz; }
-  return { w: hi[0] - lo[0], h: hi[1] - lo[1], d: hi[2] - lo[2] };
+  for (let i = 0; i < pos.length; i += 3) { pos[i] = (pos[i] - cx) * SMALL; pos[i + 1] = (pos[i + 1] - lo[1]) * SMALL; pos[i + 2] = (pos[i + 2] - cz) * SMALL; }
+  return { w: (hi[0] - lo[0]) * SMALL, h: (hi[1] - lo[1]) * SMALL, d: (hi[2] - lo[2]) * SMALL };
 }
 for (const p of POSES) { p.pos = new Float32Array(POINTS * 3); p.nor = new Float32Array(POINTS * 3); Object.assign(p, setPose(p, p.pos, p.nor)); }
 

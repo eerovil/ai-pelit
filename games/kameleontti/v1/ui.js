@@ -102,10 +102,10 @@ function showShot(s, mine) {
 }
 
 // ---- The paint in my hand ----
-const BRUSH = [0.04, 0.085, 0.16];
+const BRUSH = [0.04 * SMALL, 0.085 * SMALL, 0.16 * SMALL];
 let ink = '#e8b04a', lately = [], brush = 1, tool = 'sivellin', stroke = null, dot = null, masked = null, maskT = 0;
 function pickInk(hex) { ink = hex; lately = [hex, ...lately.filter(v => v !== hex)].slice(0, 6); sfx('valinta', 0.2, 1.3); }
-const bodyAt = (x, y) => { const r = G3D.ray(x, y); if (!r) return null; const wall = rayHouse(world.solids, r.o, r.d, 9); return hitBody(me, r.o, r.d, wall ? wall.t : 9, 0.028); };
+const bodyAt = (x, y) => { const r = G3D.ray(x, y); if (!r) return null; const wall = rayHouse(world.solids, r.o, r.d, 9); return hitBody(me, r.o, r.d, wall ? wall.t : 9, 0.028 * SMALL); };
 function paintAt(x, y) { const h = bodyAt(x, y); if (h) { dab(me, h.i, BRUSH[brush], ink); if (net) net.mine = true; } return !!h; }
 function paintLine(x0, y0, x1, y1) { const n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 8); for (let i = 1; i <= n; i++) paintAt(x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n); }
 function tapAt(x, y) {

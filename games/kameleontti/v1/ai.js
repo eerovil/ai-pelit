@@ -2,7 +2,7 @@
 // Kameleontti v1 (#713): the computer's players. They walk, hide, paint, look and shoot through the same
 // rules as people. A seeker does not know where anyone is: it grows suspicious of what it can see, faster
 // the worse the hider's colours match, the closer it is and the more it moves.
-const AI = { see: 2.2, prop: 0.65, move: 0.9, wrong: 26 };   // tuned with tests/test_kameleontti_v1.py's rounds
+const AI = { see: 2.8, prop: 0.65, move: 0.9, wrong: 26 };   // tuned with tests/test_kameleontti_v1.py's rounds
 function aiRound(w) {
   const r = rng(w.seed * 31 + w.round * 7 + 5), grid = newGrid(w.solids, 0.27), reach = flood(grid, START[0], START[1]), taken = [];
   const walk = i => grid[i] && reach[i] >= 0;
@@ -15,7 +15,7 @@ function aiRound(w) {
 // A place against a wall: { x, z, yaw, pose, out: the way from the wall }.
 function wallSpot(w, r, walk, taken) {
   for (let n = 0; n < 900; n++) {
-    const room = ROOMS[Math.floor(r() * ROOMS.length)].at, side = Math.floor(r() * 4), pose = [0, 1, 2, 3, 4, 5][Math.floor(r() * 6)], P = pose ? POSES[pose] : STAND, f = r();
+    const room = ROOMS[Math.floor(r() * ROOMS.length)].at, side = Math.floor(r() * 4), pose = [0, 1, 2, 3, 4, 5][Math.floor(r() * 6)], f = r();
     const out = [[0, 1], [1, 0], [0, -1], [-1, 0]][side], turn = pose === 5 ? 1 : 0, yaw = wrap(Math.atan2(out[0], out[1]) + turn * Math.PI / 2 + (pose === 4 ? Math.PI : 0));
     const b = sizeOf({ pose, prop: null, yaw }), off = WALL_T + 0.02;
     const x = side === 1 ? room[0] + off + b.w / 2 : side === 3 ? room[2] - off - b.w / 2 : room[0] + (room[2] - room[0]) * f, z = side === 0 ? room[1] + off + b.d / 2 : side === 2 ? room[3] - off - b.d / 2 : room[1] + (room[3] - room[1]) * f;

@@ -2,7 +2,7 @@
 turning into a thing of the house.
 
 What the owner chose is pinned here: both modes, the brush and the fill, a found hider becomes a
-seeker, a miss takes 5 seconds, a hider may move and repaint all through the hunt, and a hider wins
+seeker, a miss takes 5 seconds, the hiders are small (as in MECCHA CHAMELEON), a hider may move and repaint all through the hunt, and a hider wins
 only by never being found. The rules run on fresh worlds built in the page (house.js, body.js,
 world.js and ai.js are plain functions), the rest by playing. The game loads lib/three, so these
 tests are `alone` and run on the host."""
@@ -43,7 +43,7 @@ def open_game(site, context, width=360, height=740):
     page.errors = []
     page.on("pageerror", lambda e: page.errors.append(str(e)))
     page.goto(site.url + URL)
-    page.wait_for_function("typeof mode !== 'undefined' && mode === 'menu' && G3D.ray")
+    page.wait_for_function("typeof mode !== 'undefined' && mode === 'menu' && !!G3D.ray(10, 10)")
     return page
 
 
@@ -161,9 +161,12 @@ def test_paint_like_the_wall_behind_hides_better_than_white(site, context):
     rows = page.evaluate("""() => { const out = [];
       for (let seed = 1; seed < 40 && out.length < 8; seed++) {
         const w = newWorld(seed, 'maalaus', """ + FIVE + """, 0); aiRound(w);
-        const k = hiders(w)[0], s = wallSpot(w, rng(seed), i => w.ai.grid[i] && w.ai.reach[i] >= 0, []), o = [s.x + s.out[0] * 0.5, 1, s.z + s.out[1] * 0.5], c = seenColor(w.solids, o, [-s.out[0], 0, -s.out[1]]);
-        if (alike(c, '#ffffff') > 0.3) continue;   // on a pale wall white hides well too
+        const k = hiders(w)[0], s = wallSpot(w, rng(seed), i => w.ai.grid[i] && w.ai.reach[i] >= 0, []), eye = [s.x + s.out[0] * 2.5, EYE, s.z + s.out[1] * 2.5];
         Object.assign(k, { x: s.x, z: s.z, yaw: s.yaw, pose: s.pose });
+        // The commonest colour behind the body, seen from in front of it.
+        const n = {}; for (let i = 0; i < POINTS; i += 9) { const h = behind(w, k, eye, i); n[h] = (n[h] || 0) + 1; }
+        const c = Object.keys(n).sort((a, b) => n[b] - n[a])[0];
+        if (alike(c, '#ffffff') > 0.3) continue;   // on a pale wall white hides well too
         const white = camo(w, k); for (let g = 0; g < 6; g++) fillGroup(k, g, c); out.push([white, camo(w, k)]); }
       return out; }""")
     assert len(rows) == 8
@@ -191,6 +194,21 @@ def test_prop_hunt_has_no_paint_and_turns_me_into_the_thing_beside_me(site, cont
     page.evaluate(TOUCH, ["pointermove", 2, 90, 440])
     page.wait_for_function("Math.hypot(me.x - START[0], me.z - START[1]) > 0.5")
     page.evaluate(TOUCH, ["pointerup", 2, 90, 440])
+    assert page.errors == []
+
+
+# ---- The hiders are small (the owner's choice) ----
+def test_a_hider_is_half_a_seekers_size_in_every_pose_and_stands_up_full_size_when_found(site, context):
+    page = open_game(site, context)
+    go(page)
+    r = page.evaluate("""() => { const s = world.ks.find(k => k.first), top = p => Math.max(...p.pos.filter((_, i) => i % 3 === 1)), out = { seeker: sizeOf(s).h, box: sizeOf(me).h, drawn: POSES.map(top) };
+      // Squatting it has room under the kitchen table, in the middle between the legs.
+      const t = FURNITURE.find(p => p[0] === 'poyta'); out.table = fits(world, t[1], 0, t[2], sizeOf({ role: 'piilo', pose: 2, prop: null, yaw: 0 }));
+      found(world, me); out.after = sizeOf(me).h; out.fits = fits(world, me.x, me.y, me.z, sizeOf(me)); return out; }""")
+    assert r["seeker"] == r["after"] == 1.72 and r["fits"]
+    assert r["box"] == pytest.approx(0.86) and r["table"]
+    assert max(r["drawn"][:6]) <= 0.95      # only raised hands reach higher
+    assert max(r["drawn"]) <= 1.2
     assert page.errors == []
 
 
@@ -228,14 +246,14 @@ def test_a_found_hider_becomes_a_seeker_who_finds_others(site, context):
     hunt(page)
     page.evaluate("""() => { const s = world.ks.find(k => k.first), h = hiders(world).find(k => k !== me);
       Object.assign(me, { x: START[0], z: START[1], y: 0, yaw: 0, pose: 0 }); s.x = START[0]; s.z = START[1] + 1.6; s.cool = 0;
-      shoot(world, s, eyeOf(s), [0, -0.4, -Math.sqrt(1 - 0.16)]); }""")
+      shoot(world, s, eyeOf(s), [0, -0.6, -0.8]); }""")
     assert page.evaluate("[me.role, me.finds, me.freeze > 2]") == ["etsii", 0, True]
     frames(page)
     # Three seconds' start for the others, then the blaster works.
     push(page, "ammu")
     assert page.evaluate("me.finds + me.misses") == 0
     page.wait_for_function("me.freeze === 0", timeout=6000)
-    page.evaluate("""() => { const h = hiders(world)[0]; me.x = START[0]; me.z = START[1]; h.x = me.x; h.z = me.z - 1.5; h.y = 0; h.pose = 0; h.yaw = 0; view.yaw = 0; view.pitch = -0.35; }""")
+    page.evaluate("""() => { const h = hiders(world)[0]; me.x = START[0]; me.z = START[1]; h.x = me.x; h.z = me.z - 1.5; h.y = 0; h.pose = 0; h.yaw = 0; view.yaw = 0; view.pitch = -0.66; }""")
     push(page, "ammu")
     assert page.evaluate("[me.finds, hiders(world).length]") == [1, 2]
     page.evaluate("() => { for (const h of hiders(world)) found(world, h); }")
@@ -276,7 +294,7 @@ def test_who_wins(site, context):
       w = start(); for (const k of hiders(w)) found(w, k); tickClock(w, STEP); out.all = [w.won, won(w)];
       // The last hider hit in the last step: still found.
       w = start(); for (const k of w.ks.slice(2)) found(w, k); w.ks[0].z = START[1] + 1.5; w.ks[1].z = START[1]; w.t = STEP / 2;
-      out.hit = shoot(w, w.ks[0], eyeOf(w.ks[0]), [0, -0.4, -Math.sqrt(0.84)]).hit; tickClock(w, STEP); out.last = w.won;
+      out.hit = shoot(w, w.ks[0], eyeOf(w.ks[0]), [0, -0.6, -0.8]).hit; tickClock(w, STEP); out.last = w.won;
       // A miss that takes the last seconds ends the hunt, and no shot comes after it.
       w = start(); w.t = 3; const s = w.ks[0]; shoot(w, s, eyeOf(s), [0, 1, 0]); s.cool = 0; out.after = shoot(w, s, eyeOf(s), [0, -1, 0]); tickClock(w, STEP); out.miss = [w.won, w.t];
       return out; }""")

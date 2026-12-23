@@ -98,7 +98,7 @@ window.THREE_LIB.then(T => {
     if (sp > 0.02 || k.dy !== u.y || k.dyaw !== u.yaw) shade = true;
     u.x = k.dx; u.z = k.dz; u.y = k.dy; u.yaw = k.dyaw;
     u.g.position.set(k.dx, k.dy, k.dz); u.g.rotation.y = k.dyaw + (u.j ? Math.PI : 0);
-    u.ph += Math.min(sp, 6) * dt * 2.6;
+    u.ph += Math.min(sp, 6) * dt * (u.j ? 2.6 : 4.2);   // short legs step faster
     const s = Math.sin(u.ph) * on, c = Math.cos(u.ph) * on;
     if (u.j) {
       const J = u.j; u.kick = Math.max(0, u.kick - dt * 8);
@@ -194,10 +194,10 @@ window.THREE_LIB.then(T => {
     const k = view && view.k, first = k && k.role === 'etsii';
     if (first) { cam.position.set(k.dx, k.dy + EYE, k.dz); const f = aimOf(view.yaw, view.pitch); cam.lookAt(k.dx + f[0], k.dy + EYE + f[1], k.dz + f[2]); }
     else if (k) {
-      const f = aimOf(view.yaw, view.pitch), h = sizeOf(k).h, piv = [k.dx, k.dy + (view.near ? h * 0.5 : Math.max(0.6, h * 0.75)), k.dz], want = view.near ? clamp(h * 1.35, 1.6, LAND ? 2 : 2.3) : 2.8;
+      const f = aimOf(view.yaw, view.pitch), h = sizeOf(k).h, piv = [k.dx, k.dy + (view.near ? h * 0.5 : Math.max(0.5, h * 0.75)), k.dz], want = view.near ? clamp(h * 1.35, 1.6 * SMALL, (LAND ? 2 : 2.3) * SMALL) : 2.1;
       const b = f.map(v => -v), r = rayHouse(w.solids, piv, b, want + 0.3), far = r ? Math.max(0.35, r.t - 0.25) : want;
       back = far < back ? far : Math.min(far, back + dt * 5);
-      const e = at(piv, b, back); e[1] = Math.max(0.2, e[1]);
+      const e = at(piv, b, back); e[1] = Math.max(view.near ? 0.12 : 0.2, e[1]);
       cam.position.set(...e); cam.lookAt(...piv);
       if (view.near) { cam.setViewOffset(el.clientWidth, el.clientHeight, LAND ? el.clientWidth * 0.12 : 0, LAND ? 0 : el.clientHeight * 0.085, el.clientWidth, el.clientHeight); }
     } else { const a = 0.5 + Math.sin(clock * 0.1) * 0.7; cam.position.set(Math.sin(a) * 14, 14, Math.cos(a) * 14 + 1); cam.lookAt(0, -1.5, 0); }

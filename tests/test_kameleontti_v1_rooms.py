@@ -189,13 +189,13 @@ def test_a_found_guest_becomes_a_seeker_who_finds_the_rest_and_all_see_one_resul
     # The host finds the first guest.
     g1.evaluate("() => { me.x = START[0]; me.z = START[1]; me.pose = 0; }")
     host.wait_for_function(f"Math.hypot({his(g1)}.x - START[0], {his(g1)}.z - START[1]) < 0.1")
-    host.evaluate("() => { me.x = START[0]; me.z = START[1] + 1.6; view.yaw = 0; view.pitch = -0.4; fire(); }")
+    host.evaluate("() => { me.x = START[0]; me.z = START[1] + 1.6; view.yaw = 0; view.pitch = -0.63; fire(); }")
     assert host.evaluate(f"[me.finds, {his(g1)}.role]") == [1, "etsii"]
     g1.wait_for_function("me.role === 'etsii' && me.freeze === 0", timeout=8000)
     # That guest then finds the other one, with a shot of its own.
     g2.evaluate("() => { me.x = START[0]; me.z = START[1] - 1.6; me.pose = 0; }")
     g1.wait_for_function(f"Math.hypot({his(g2)}.x - START[0], {his(g2)}.z - START[1] + 1.6) < 0.1")
-    g1.evaluate("() => { me.x = START[0]; me.z = START[1]; view.yaw = 0; view.pitch = -0.4; }")
+    g1.evaluate("() => { me.x = START[0]; me.z = START[1]; view.yaw = 0; view.pitch = -0.63; }")
     host.wait_for_function(f"Math.hypot({his(g1)}.x - START[0], {his(g1)}.z - START[1]) < 0.1")
     g1.evaluate("() => { fire(); }")
     host.wait_for_function(f"{his(g1)}.finds === 1 && {his(g2)}.role === 'etsii'")

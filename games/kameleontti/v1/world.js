@@ -4,7 +4,7 @@
 // a paint blaster. A hit hider becomes a seeker (Eero's choice), a miss takes 5 seconds off the clock.
 const STEP = 1 / 60;
 const EYE = 1.6, WALK = 3, RUN = 3.5, SLOW = 1.4, GRAV = 13, JUMP = 4.7, STEP_UP = 0.26;
-const STAND = { w: 0.46, d: 0.46, h: 1.72 };
+const STAND = { w: 0.46, d: 0.46, h: 1.72 }, STAND_HIDER = { w: STAND.w * SMALL, d: STAND.d * SMALL, h: STAND.h * SMALL };
 const HIDE_T = { maalaus: 60, esine: 30 }, HUNT_T = 90, HUNT_EACH = 15, HUNT_MAX = 180;
 const MISS = 5, RELOAD = 0.6, FREEZE = 3, SPOTS = 5, NEAR = 2.5, SHOT_SLACK = 0.035;
 // Those who are to seek: whoever has done it longest ago, in the room's order. `done` remembers id -> turn.
@@ -32,7 +32,7 @@ const quarter = yaw => Math.round(yaw / (Math.PI / 2)) & 3;
 const snapYaw = yaw => wrap(Math.round(yaw / (Math.PI / 2)) * Math.PI / 2);
 // The upright box a player takes up; a pose or a thing stands square to the house, so its box fits it.
 function sizeOf(k, pose = k.pose, prop = k.prop, yaw = k.yaw) {
-  const s = prop ? KINDS[prop] : pose ? POSES[pose] : STAND;
+  const s = prop ? KINDS[prop] : pose ? POSES[pose] : k.role === 'etsii' ? STAND : STAND_HIDER;
   return quarter(yaw) & 1 ? { w: s.d, d: s.w, h: s.h } : s;
 }
 const inside = (s, x, y, z, b) => Math.abs(x - s.x) < (s.w + b.w) / 2 - 0.004 && Math.abs(z - s.z) < (s.d + b.d) / 2 - 0.004 && s.y < y + b.h - 0.004 && s.top > y + 0.03;
@@ -81,7 +81,7 @@ function takePose(w, k, pose) {
   if (k.role !== 'piilo' || w.mode !== 'maalaus' || !POSES[pose]) return false;
   const yaw = pose ? snapYaw(k.yaw) : k.yaw, b = sizeOf(k, pose, null, yaw);
   // Beside a wall a wide pose first shifts away from it, at most half its own size.
-  const by = [0, 0.1, 0.2, 0.35, 0.5, 0.7];
+  const by = [0, 0.05, 0.1, 0.18, 0.25, 0.35];
   for (const r of by) for (const [x, z] of r ? [[r, 0], [-r, 0], [0, r], [0, -r], [r, r], [-r, r], [r, -r], [-r, -r]] : [[0, 0]])
     if (fits(w, k.x + x, k.y, k.z + z, b) && !rayHouse(w.solids, [k.x, k.y + 0.3, k.z], r ? [x / Math.hypot(x, z), 0, z / Math.hypot(x, z)] : [0, 1, 0], r ? Math.hypot(x, z) : 0.01)) { k.x += x; k.z += z; k.pose = pose; k.yaw = yaw; return true; }
   return false;
