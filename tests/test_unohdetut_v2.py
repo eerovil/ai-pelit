@@ -85,7 +85,7 @@ def simulation(page):
       let p;
       WorldLink.start=()=>{
         p=window.player=world.join('test',pack(game),'Testi','haalari');
-        keep();
+        game.key='0'.repeat(32); keep();
         WorldLink.receive(structuredClone(world.snapshot(p)));
       };
       WorldLink.tick=(inp,dt)=>{
@@ -325,6 +325,7 @@ def test_a5_storage_failure_stops_before_join(site,context):
     p=open_game(site,context,save(),simulate=False)
     p.evaluate("() => {Storage.prototype.setItem=()=>{throw Error('full')}}")
     p.click('#go')
+    p.wait_for_function("document.getElementById('network').textContent.includes('Tallennus')")
     assert "tallennus" in p.inner_text("#network").lower()
     assert p.evaluate("!WorldLink.ready")
     assert not p.errors
@@ -341,6 +342,7 @@ def test_a3_idle_and_a7_update(site,context):
       };
     }""")
     p.click('#go')
+    p.wait_for_function('window.sent.length===1')
     p.evaluate("""() => {
       const state={area:game.area,hero:game.heroes[0],save:pack(game),down:0,foes:[],shots:[],drops:[],others:[],fx:[],t:1};
       ws.onmessage({data:JSON.stringify(state)});
@@ -350,3 +352,16 @@ def test_a3_idle_and_a7_update(site,context):
     p.evaluate("ws.onclose({code:4002})")
     assert "Päivitä" in p.inner_text('#network')
     assert not p.errors
+
+
+def test_a5_only_one_tab_can_migrate_and_write(site, context):
+    first = open_game(site, context, save(), simulate=False)
+    first.evaluate("() => {window.WebSocket=class {close(){}}}")
+    first.click("#go")
+    first.wait_for_function("game.key")
+    stored = first.evaluate("localStorage.getItem(KEY+'maailma')")
+    second = open_game(site, context, simulate=False)
+    second.click("#go")
+    second.wait_for_function("document.getElementById('network').textContent.includes('toisessa')")
+    assert second.evaluate("localStorage.getItem(KEY+'maailma')") == stored
+    assert not first.errors and not second.errors

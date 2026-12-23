@@ -150,7 +150,6 @@ window.THREE_LIB.then(T => {
   const friends = [];
   function drawFriends(others,t) {
     for (const f of friends) f.visible=false;
-    let i=0;
     for (const o of others || []) {
       const pt=G3D.project(o.x,1,o.z);
       if (!pt || pt[0]<-100 || pt[0]>vw+100 || pt[1]<-100 || pt[1]>vh+100) continue;

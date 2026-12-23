@@ -29,7 +29,12 @@ function readSave() {
     return null;
   }
   if (raw === null) return null;
-  let g = null; try { g = unpack(JSON.parse(raw)); } catch (e) {}
+  let g = null;
+  try {
+    const value=JSON.parse(raw);
+    g=unpack(value);
+    if (sourceSave!==null && (!g?.key || !Number.isSafeInteger(value.rev) || value.rev<0)) g=null;
+  } catch {}
   broken = !g; return g;
 }
 let kept = '', sourceSave = null;
@@ -98,7 +103,7 @@ c.addEventListener('pointermove', e => {
 });
 function lift(e) { if (stick && e.pointerId === stick.id) stick = null; if (e.pointerId === held) held = null; }
 c.addEventListener('pointerup', lift); c.addEventListener('pointercancel', lift);
-document.addEventListener('visibilitychange', () => { if (document.hidden) letGo(); });
+
 const foeClose = () => !!nearFoe(game, game.heroes[0], 5);
 // The taps wait up to 0.2 s, so one that comes a little early still counts. Holding goes on hitting.
 function input() {

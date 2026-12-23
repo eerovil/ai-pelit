@@ -1,6 +1,7 @@
 'use strict';
 // Only input changes go up. Enemy and player positions always come from the world.
 const WorldLink = (() => {
+  let unlock;
   let socket, retry, watchdog, attempts=0, seq=0, sent='', next=0, slow=false;
   let ready=false, pending={}, previousInput={}, tracks=new Map(), stopped=false;
   const notice = message => {
@@ -8,6 +9,7 @@ const WorldLink = (() => {
     $('network').textContent=message;
   };
   function stop(message) {
+    unlock?.();
     stopped=true;
     ready=false;
     clearTimeout(watchdog);
@@ -37,7 +39,7 @@ const WorldLink = (() => {
       4004:'Paikka vapautettiin toiselle pelaajalle. Avaa peli uudelleen jatkaaksesi.',
       4003:'Maailmaan ei päästy. Palaa pelilistaan ja yritä uudelleen.'
     };
-    if (permanent[code]) { stopped=true; notice(permanent[code]); return; }
+    if (permanent[code]) { stop(permanent[code]); return; }
     let delay=Math.min(30000,(1000+Math.random()*500)*2**Math.min(5,attempts++));
     if (code===4008) {
       const morning=(Math.floor(Date.now()/86400000)+1)*86400000;
@@ -51,6 +53,7 @@ const WorldLink = (() => {
   function connect() {
     clearTimeout(retry);
     if (stopped) return;
+    if (document.hidden) { retry=setTimeout(connect,1000); return; }
     let until;
     try { until=Number(localStorage.getItem(KEY+'tauko')); } catch {}
     if (until>Date.now() && until<=Date.now()+86400000) {
@@ -123,7 +126,8 @@ const WorldLink = (() => {
     for (const o of game.others) track(o.id,o);
     for (const f of game.foes) track([f.kind,f.x0,f.z0].join(),f);
     for (const id of tracks.keys()) if (!alive.has(id)) tracks.delete(id);
-    if (keep() && game.fx.length) happened();
+    if (!keep()) game.fx=[];
+    else if (game.fx.length) happened();
   }
   function draw() {
     for (const tr of tracks.values()) Object.assign(tr.body,tr.at());
@@ -140,8 +144,31 @@ const WorldLink = (() => {
     stepHero(view,game.heroes[0],inp,dt);
   }
   function start() {
+    // One writer for the entire session, including migration and restart.
+    // keep() also checks the menu's original value after acquiring this lock.
+    if (!navigator.locks) return stop('Päivitä selain, jotta peli voi tallentaa turvallisesti.');
+    navigator.locks.request(KEY+'maailma',{ifAvailable:true},lock=>{
+      if (!lock) return stop('Peli on auki toisessa ikkunassa. Sulje se ja avaa peli uudelleen.');
+      return new Promise(release=>{
+        unlock=release;
+        join();
+      });
+    }).catch(()=>stop('Tallennus ei ole käytettävissä.'));
+  }
+  function join() {
     if (!game.key) game.key=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
     if (keep()) connect();
   }
+  function releaseControls() {
+    letGo();
+    pending={};
+    if (ready) {
+      send({});
+      // A background tab may stop drawing before the next permitted send.
+      if (document.hidden) setTimeout(()=>{ if (document.hidden) send({}); },260);
+    }
+  }
+  addEventListener('blur',releaseControls);
+  document.addEventListener('visibilitychange',()=>{ if (document.hidden) releaseControls(); });
   return {start,tick,draw,receive,stop,get ready(){return ready;}};
 })();
