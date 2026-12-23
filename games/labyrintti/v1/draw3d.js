@@ -178,7 +178,7 @@ window.THREE_LIB.then(T => {
     const w = el.clientWidth || innerWidth, h = el.clientHeight || innerHeight;
     rd.setSize(w, h, false); cam.aspect = w / h; cam.fov = w > h ? 58 : 74; cam.updateProjectionMatrix();
   };
-  let prev = 0, bob = 0;
+  let prev = 0;
   // v: where the player is between two steps. menu: the camera goes round over the garden.
   G3D.draw = (g, v, clock, menu) => {
     const dt = clamp(clock - prev, 0, 0.1); prev = clock;
@@ -190,9 +190,9 @@ window.THREE_LIB.then(T => {
       sun.target.position.set(mid, 0, mid);
     } else {
       tune(dt);
-      bob += Math.hypot(g.vx, g.vz) * dt;
-      cam.position.set(v.x, EYE + Math.sin(bob * 3.7) * 0.025 * Math.min(1, Math.hypot(g.vx, g.vz) / 2), v.z);
-      cam.rotation.set(v.pitch, v.yaw, g.stun > 0 ? Math.sin(g.stun * 16) * 0.05 * g.stun : 0, 'YXZ');
+      // Only the looking thumb turns the view: no step bob, no sway. It made Eero feel sick (#709).
+      cam.position.set(v.x, EYE, v.z);
+      cam.rotation.set(v.pitch, v.yaw, 0, 'YXZ');
       sun.target.position.set(v.x - Math.sin(v.yaw) * 8, 0, v.z - Math.cos(v.yaw) * 8);
     }
     sun.position.copy(sun.target.position).add(new T.Vector3(-11, 27, 9));

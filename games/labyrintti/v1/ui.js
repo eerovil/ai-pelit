@@ -90,10 +90,8 @@ function play(fresh) {
 }
 function tick() {
   const g = game, [sx, sy] = stickInput();
-  if (stick && !eye) g.yaw = wrap(g.yaw - Math.sign(sx) * Math.max(0, Math.abs(sx) - 0.12) * 2.3 * STEP);
-  if (!eye) g.pitch += -g.pitch * Math.min(1, (stick ? 1.5 : 0) * STEP);   // eyes back to the level while walking
-  const side = eye ? sx : sx * 0.45, cy = Math.cos(g.yaw), sn = Math.sin(g.yaw);
-  step(g, cy * side + sn * sy, -sn * side + cy * sy);
+  const cy = Math.cos(g.yaw), sn = Math.sin(g.yaw);
+  step(g, cy * sx + sn * sy, -sn * sx + cy * sy);
   for (const [f, a] of g.fx) {
     if (f === 'key') { tell(NAMES[g.m.keys[a].colour] + ' avain!', 'Etsi samanvärinen portti'); sfx('onnistui', 0.3); }
     if (f === 'apple') { tell('Omena ' + g.apples.filter(Boolean).length + ' / 3', '', 1.6); sfx('rouske', 0.3); }
@@ -211,7 +209,7 @@ function frame(now) {
   if (G3D.failed) $('vika').hidden = false;
   if (mode === 'play' && G3D.ready && !window.HOLD) {
     acc += dt; saveT += dt;
-    while (acc >= STEP && mode === 'play') { acc -= STEP; last = { x: game.x, z: game.z, yaw: game.yaw }; tick(); }
+    while (acc >= STEP && mode === 'play') { acc -= STEP; last = { x: game.x, z: game.z }; tick(); }
     if (note && (note.t -= dt) <= 0) note = null;
     if (saveT > 1) keep();
   }
@@ -219,7 +217,7 @@ function frame(now) {
   cx.setTransform(DPR, 0, 0, DPR, 0, 0); cx.clearRect(0, 0, W, H);
   // The picture is drawn between the two latest steps, so it is smooth on any screen.
   const g = game || demo || (demo = newGame(4, 7)), k = last ? clamp(acc / STEP, 0, 1) : 1, o = last || g;
-  G3D.draw(g, { x: lerp(o.x, g.x, k), z: lerp(o.z, g.z, k), yaw: eye ? g.yaw : o.yaw + wrap(g.yaw - o.yaw) * k, pitch: g.pitch }, t, mode !== 'play');
+  G3D.draw(g, { x: lerp(o.x, g.x, k), z: lerp(o.z, g.z, k), yaw: g.yaw, pitch: g.pitch }, t, mode !== 'play');
   if (mode === 'play') drawHUD(g);
 }
 onResize(); showMenu();

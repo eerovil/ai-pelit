@@ -126,12 +126,26 @@ def test_a3_the_left_thumb_walks_and_the_right_one_looks_at_the_same_time(page):
     assert page.evaluate("[stick, eye]") == [None, None]
 
 
-def test_a3_one_thumb_is_enough_to_turn(page):
+def test_walking_and_a_shove_never_move_the_view_by_themselves(page):
+    """The owner felt sick when the camera moved along with the walking: only the right thumb turns it."""
     page.click("#aloita")
-    yaw = page.evaluate("game.yaw")
+    page.evaluate("""() => { window.HOLD = true; game.pitch = 0.3; window.seen = []; const d = G3D.draw;
+      G3D.draw = (g, v, t, menu) => { d(g, v, t, menu); const c = G3D.cam; seen.push([c.position.y, c.rotation.x, c.rotation.y, c.rotation.z].map(n => n.toFixed(5)).join()); }; }""")
+    for x, y in [(80, 440), (140, 500), (20, 500), (120, 540)]:  # ahead, right, left, back
+        page.evaluate(FINGER, ["pointerdown", 1, 80, 500])
+        page.evaluate(FINGER, ["pointermove", 1, x, y])
+        page.evaluate("async () => { for (let i = 0; i < 12; i++) { game.stun = 0.7; for (let k = 0; k < 3; k++) tick(); await new Promise(requestAnimationFrame); } }")
+        page.evaluate(FINGER, ["pointerup", 1, x, y])
+    seen = page.evaluate("seen")
+    assert len(seen) > 30 and len(set(seen)) == 1
+
+
+def test_a3_the_walking_thumb_steps_sideways(page):
+    page.click("#aloita")
     page.evaluate(FINGER, ["pointerdown", 1, 80, 500])
-    page.evaluate(FINGER, ["pointermove", 1, 125, 500])
-    page.wait_for_function("y => wrap(game.yaw - y) < -0.6", arg=yaw)
+    page.evaluate(FINGER, ["pointermove", 1, 140, 500])
+    got = page.evaluate("(() => { const [x, z] = stickInput(); return [x, z]; })()")
+    assert got[0] == 1 and abs(got[1]) < 0.01
 
 
 def test_a4_hedges_and_locked_gates_stop_the_player(page):
