@@ -48,11 +48,15 @@ def world_usage(answer: dict, now: datetime) -> dict:
         raise RuntimeError("Cloudflare usage unavailable")
     account = answer["data"]["viewer"]["accounts"][0]
     groups = account["durableObjectsInvocationsAdaptiveGroups"]
-    if len(groups) >= 100:
+    periodic = account["durableObjectsPeriodicGroups"]
+    if not groups or len(groups) >= 100 or len(periodic) != 1:
         raise RuntimeError("incomplete usage")
+    counts = [g["sum"]["requests"] for g in groups]
+    duration = periodic[0]["sum"]["duration"]
+    if any(type(n) not in (int, float) or not math.isfinite(n) or n < 0 for n in [*counts, duration]):
+        raise RuntimeError("invalid usage")
     requests = sum(g["sum"]["requests"] / (20 if g["dimensions"]["type"] == "hibernation" else 1)
                    for g in groups)
-    duration = sum(g["sum"]["duration"] for g in account["durableObjectsPeriodicGroups"])
     return {"at": int(now.timestamp()*1000), "requests": math.ceil(requests), "duration": math.ceil(duration)}
 
 

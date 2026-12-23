@@ -23,3 +23,28 @@ def test_the_month_is_every_group_in_and_out():
 def test_an_error_is_not_read_as_no_use():
     with pytest.raises(RuntimeError):
         turn_usage.month_bytes({"data": None, "errors": [{"message": "not authorized"}]})
+
+
+def test_world_usage_never_treats_missing_readings_as_zero():
+    now = turn_usage.datetime(2026, 12, 23, tzinfo=turn_usage.timezone.utc)
+    result = answer([])
+    account = result["data"]["viewer"]["accounts"][0]
+    groups = account["durableObjectsInvocationsAdaptiveGroups"] = [
+        {"dimensions": {"type": "fetch"}, "sum": {"requests": 3}},
+        {"dimensions": {"type": "hibernation"}, "sum": {"requests": 21}},
+    ]
+    periodic = account["durableObjectsPeriodicGroups"] = [{"sum": {"duration": 12.1}}]
+    assert turn_usage.world_usage(result, now) == {
+        "at": int(now.timestamp() * 1000), "requests": 5, "duration": 13,
+    }
+    groups[0]["sum"]["requests"] = None
+    with pytest.raises(RuntimeError):
+        turn_usage.world_usage(result, now)
+    groups.pop(0)
+    periodic.clear()
+    with pytest.raises(RuntimeError):
+        turn_usage.world_usage(result, now)
+    periodic.append({"sum": {"duration": 0}})
+    groups.clear()
+    with pytest.raises(RuntimeError):
+        turn_usage.world_usage(result, now)
