@@ -1,5 +1,5 @@
 'use strict';
-// Unohdetut v1 (#717): the fingers, the words on the screen, the saves, the sounds and the loop.
+// Unohdetut v2 (#720): the fingers, the words on the screen, the saves, the sounds and the loop.
 const c = document.getElementById('c'), cx = c.getContext('2d'), $ = id => document.getElementById(id);
 let W = 360, H = 640, DPR = 1, LAND = false, SAFE = { t: 0, b: 0, l: 0, r: 0 };
 function resize() {
@@ -26,7 +26,7 @@ function readSave() {
   broken = !g; return g;
 }
 let kept = '';
-function keep() { const s = JSON.stringify(pack(game)); if (s === kept) return; kept = s; try { localStorage.setItem(KEY + 'tallennus', s); } catch (e) {} }
+function keep() { const s = JSON.stringify({...pack(game), key:game.key}); if (s === kept) return; kept = s; try { localStorage.setItem(KEY + 'tallennus', s); } catch (e) {} }
 
 // ---- Sounds: quiet, after the first tap ----
 const S = window.AiPelitAanet;
@@ -126,8 +126,8 @@ function begin(isNew) {
   $('menu').hidden = true;
   if (window.AiPelitOutfits && AiPelitOutfits.isOpen && AiPelitOutfits.isOpen()) AiPelitOutfits.close();
   sfx('valinta', 0.3);
-  if (!isNew) { mode = 'play'; say(AREAS[game.area].name, 2.5); return; }
-  game = newGame(); song(); cards(INTRO, () => { keep(); say('Vedä peukalolla, niin kävelet', 5); });
+  if (!isNew) { mode = 'play'; WorldLink.start(); say(AREAS[game.area].name, 2.5); return; }
+  game = newGame(); song(); cards(INTRO, () => { WorldLink.start(); say('Vedä peukalolla, niin kävelet', 5); });
 }
 $('go').addEventListener('click', () => { if (mode === 'menu') begin($('go').textContent === 'Aloita'); });
 $('fresh').addEventListener('click', () => {
@@ -185,7 +185,7 @@ function hud(dt) {
   if (G3D.failed) { text('Tämä puhelin ei osaa piirtää 3D:tä.', W / 2, H / 2, 17, '#fff', 'center'); return; }
   if (mode === 'menu' || mode === 'card') return;
   const h = game.heroes[0], top = SAFE.t + 16, bw = Math.min(210, W - SAFE.l - SAFE.r - 150), bx = W - SAFE.r - 16 - bw;
-  bar(bx, top, bw, 13, h.hp / hpAt(h.lvl), h.hp / hpAt(h.lvl) > 0.3 ? '#e2475a' : '#ff8a3c');
+  bar(bx, top, bw, 13, h.hp / h.maxHp, h.hp / h.maxHp > 0.3 ? '#e2475a' : '#ff8a3c');
   bar(bx, top + 21, bw, 5, h.xp / xpFor(h.lvl), '#ffd45a'); text('Taso ' + h.lvl, bx + bw, top + 40, 13, '#ffe9a8', 'right');
   if (mode === 'talk') return;
   const goal = goalSpot(game), y0 = LAND ? top + 6 : top + 64;
@@ -195,6 +195,10 @@ function hud(dt) {
   if (p) {
     const m = 34, lo = y0 + 30, x = clamp(p[0], m, W - m), y = clamp(p[1], lo, H - 190), out = Math.hypot(x - p[0], y - p[1]) > 4, a = out ? Math.atan2(p[1] - y, p[0] - x) : Math.PI / 2;
     cx.save(); cx.translate(x, y + (out ? 0 : Math.sin(game.t * 4) * 4)); cx.rotate(a); cx.fillStyle = '#ffd45a'; cx.strokeStyle = 'rgba(12,16,32,.8)'; cx.lineWidth = 3; cx.beginPath(); cx.moveTo(13, 0); cx.lineTo(-8, -10); cx.lineTo(-3, 0); cx.lineTo(-8, 10); cx.closePath(); cx.stroke(); cx.fill(); cx.restore();
+  }
+  for (const o of game.others || []) {
+    const at = G3D.project(o.x,2.4,o.z);
+    if (at && Math.hypot(o.x-h.x,o.z-h.z)>0.5) text(o.name,at[0],at[1],13,'#b1ffed','center');
   }
   for (const f of game.foes) if (f.hp < KIND[f.kind].hp && !KIND[f.kind].boss) { const q = G3D.project(f.x, 2.2, f.z); if (q) bar(q[0] - 18, q[1], 36, 4, f.hp / KIND[f.kind].hp, '#ff7a5c'); }
   if (boss) { const w = Math.min(300, W - 60), y = y0 + (LAND ? 40 : 44); text('Hiiden hirvi', W / 2, y - 16, 14, '#d8ffe9', 'center'); bar(W / 2 - w / 2, y, w, 9, boss.hp / KIND.hirvi.hp, boss.st === 'stun' ? '#ffd45a' : '#58c98f'); }
@@ -216,7 +220,7 @@ let last = 0, acc = 0;
 function tick(dt) {
   if (mode !== 'play') return;
   const inp = input();
-  step(game, [inp], dt);
+  WorldLink.tick(inp,dt);
   for (const k in taps) taps[k] = Math.max(0, taps[k] - dt);
   const h = game.heroes[0];
   if (inp.hit && h.swing > HERO.hit - 0.02) taps.hit = 0;
@@ -229,6 +233,7 @@ function frame(now) {
   if (!window.HOLD) {
     const d = Math.min(0.1, (now - last) / 1000 || 0); last = now; acc += d;
     while (acc >= DT) { acc -= DT; tick(DT); }
+    WorldLink.draw();
     if (G3D.ready) G3D.draw(game, d, now);
     hud(d);
   }

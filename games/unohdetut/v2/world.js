@@ -143,7 +143,7 @@ function stepHero(g, h, inp, dt) {
   const slow = h.swing > 0 ? 0.35 : 1;
   if (h.swing > 0) {
     h.swing -= dt;
-    if (!h.did && h.swing <= HERO.hit - 0.1) { h.did = true; strike(g, h); }
+    if (!h.did && h.swing <= HERO.hit - 0.1) { h.did = true; if (!g.predict) strike(g, h); }
   } else if (m > 0.1) h.a = Math.atan2(mx, mz);
   walk(g, h, mx * HERO.speed * slow * dt, mz * HERO.speed * slow * dt, HERO.r);
 }
@@ -249,6 +249,7 @@ function unpack(s) {
   h.maxHp = num(s.maxHp, 1, 2000) ? s.maxHp : hpAt(h.lvl);
   h.damage = num(s.damage, 1, 500) ? s.damage : dmgAt(h.lvl);
   h.gear = num(s.gear, 0, 99) ? s.gear : 0;
+  if (typeof s.key === "string" && /^[a-f0-9]{32}$/.test(s.key)) g.key = s.key;
   g.rev = num(s.rev, 0, Number.MAX_SAFE_INTEGER) ? s.rev : 0;
   enter(g, g.rest.area, g.rest);
   if (solidAt(g, h.x, h.z)) return null;

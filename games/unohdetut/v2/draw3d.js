@@ -1,5 +1,5 @@
 'use strict';
-// Unohdetut v1 (#717): the world in 3D on the WebGL canvas #g, seen from high up. It only reads the
+// Unohdetut v2 (#720): the world in 3D on the WebGL canvas #g, seen from high up. It only reads the
 // game. Without WebGL, G3D.failed is set and ui.js says so in Finnish.
 window.G3D = { failed: false, ready: false, draw() {}, resize() {}, fx() {}, dress() {}, project() { return null; } };
 window.THREE_LIB.then(T => {
@@ -147,6 +147,30 @@ window.THREE_LIB.then(T => {
   for (const id in FOLK) { folk[id] = shade(make(FOLK[id])); folk[id].scale.setScalar(FOLK[id].s); folk[id].visible = false; scene.add(folk[id]); }
   const sword = new T.Mesh(join([[box, '#e8eef6', 0, 0.62, 0, 0.09, 1.05, 0.03], [box, '#c79a3e', 0, 0.1, 0, 0.34, 0.07, 0.09], [box, '#5a3b28', 0, -0.04, 0, 0.06, 0.24, 0.06]]), solid);
   sword.castShadow = true;
+  const friends = [];
+  function drawFriends(others,t) {
+    for (const f of friends) f.visible=false;
+    let i=0;
+    for (const o of others || []) {
+      const pt=G3D.project(o.x,1,o.z);
+      if (!pt || pt[0]<-100 || pt[0]>vw+100 || pt[1]<-100 || pt[1]>vh+100) continue;
+      let f=friends.find(body=>!body.visible && body.outfit===o.outfit);
+      if (!f) {
+        f=make(AiPelitOutfits.get(o.outfit));
+        f.outfit=o.outfit;
+        const blade=sword.clone();
+        f.userData.joints?.elbR.add(blade);
+        f.blade=blade;
+        scene.add(f);
+        friends.push(f);
+      }
+      f.visible=true;
+      f.blade.visible=o.sword;
+      f.position.set(o.x,0,o.z);
+      f.rotation.set(o.hp<=0?-1.4:0,o.a,0,'YXZ');
+      pose(f,t,o.move,o);
+    }
+  }
   let hero = null;
   G3D.dress = o => {
     if (hero) scene.remove(hero);
@@ -258,6 +282,7 @@ window.THREE_LIB.then(T => {
     cam.position.copy(eye); cam.lookAt(aim.x, 0, aim.z); cam.updateMatrixWorld();
     sun.target.position.set(Math.round(aim.x), 0, Math.round(aim.z)); sun.position.set(sun.target.position.x - 12, 24, sun.target.position.z + 9);
 
+    drawFriends(g.others,t);
     hero.position.set(h.x, 0, h.z); hero.rotation.y = h.a; pose(hero, t, h.swing > 0 ? 0 : h.move, h);
     hero.rotation.x = h.hp <= 0 ? -1.4 : 0; hero.visible = h.hp <= 0 || h.hurt <= 0 || Math.floor(t * 16) % 2 === 0; sword.visible = g.sword;
     arc.visible = h.swing > 0 && h.swing < HERO.hit - 0.06; if (arc.visible) { arc.position.set(h.x, 0.9, h.z); arc.rotation.y = h.a - Math.PI / 2 - 1.1; arc.material.opacity = 0.55 * h.swing / HERO.hit; }

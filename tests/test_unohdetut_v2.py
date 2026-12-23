@@ -1,4 +1,4 @@
-"""Unohdetut v1 (#717): chapter 1 of the big role-playing game.
+"""Unohdetut v2 (#720): chapter 1 of the big role-playing game.
 
 The rules (world.js, foes.js, story.js are plain functions) are tested in the page on games of their
 own, the rest by playing with fingers. Case numbers (A1...) are the acceptance cases on the issue."""
@@ -72,9 +72,44 @@ def build(site):
         site.build()
 
 
-def open_game(site, context, raw=None, size=None):
+# Use the Worker's actual simulation with a synchronous transport so a whole
+# chapter can run faster than wall time. The WebSocket tests use the real client.
+def simulation(page):
+    source = (ROOT / "rooms/unohdetut.js").read_text()
+    source = source[source.index("export class SharedWorld"):source.index("// Units are")].replace("export class", "class")
+    page.add_init_script(source + """
+    addEventListener('DOMContentLoaded',()=>{
+      if (!location.pathname.includes('unohdetut')) return;
+      const db=new Map(); db.put=db.set;
+      const world=window.sim=new SharedWorld(db);
+      let p;
+      WorldLink.start=()=>{
+        p=window.player=world.join('test',pack(game),'Testi','haalari');
+        keep();
+        WorldLink.receive(structuredClone(world.snapshot(p)));
+      };
+      WorldLink.tick=(inp,dt)=>{
+        world.command(p,inp);
+        world.step(dt);
+        WorldLink.receive(structuredClone(world.snapshot(p)));
+        game.t+=dt;
+      };
+      WorldLink.draw=()=>{};
+      document.getElementById('talk').addEventListener('pointerup',()=>{
+        if (mode==='play' && p) world.command(p,{});
+      });
+      document.getElementById('c').addEventListener('pointerdown',()=>{
+        if (mode==='talk' && p) world.command(p,{pause:true,talk:talkTo});
+      });
+    });
+    """)
+
+
+def open_game(site, context, raw=None, size=None, simulate=True):
     build(site)
     page = context.new_page()
+    if simulate:
+        simulation(page)
     if size:
         page.set_viewport_size(size)
     # back.js's full screen comes some time after the tap and its resize lifts the fingers.
@@ -175,7 +210,7 @@ def test_a3_the_whole_chapter_by_fingers_and_it_holds_after_a_reload(page):
 def test_a4_a_fall_costs_nothing_but_the_way_back(site, context):
     page = open_game(site, context, save())
     page.click("#go")
-    page.evaluate("""() => { window.HOLD = true; const h = game.heroes[0]; game.foes = game.foes.slice(1); const f = game.foes[0];
+    page.evaluate("""() => { window.HOLD = true; const h = player.h; const f = sim.places.korpi.foes[1];
       h.x = f.x; h.z = f.z + 1; h.hp = 1; for (let i = 0; i < 60 * 8 && !(game.down > 0); i++) tick(1 / 60); }""")
     assert page.evaluate("game.down > 0")
     page.evaluate("for (let i = 0; i < 150; i++) tick(1 / 60)")
@@ -245,7 +280,7 @@ def test_a7_turning_the_phone_keeps_the_fight(site, context):
     page = open_game(site, context, save(rest={"area": "korpi", "x": 28.75, "z": 21}))
     page.click("#go")
     page.wait_for_function("game.foes.some(f => f.kind === 'hirvi' && f.awake)")
-    page.evaluate("game.heroes[0].hp = 1e5; window.same = game; window.t0 = game.t")
+    page.evaluate("player.h.hp = 1e5; window.same = game; window.t0 = game.t")
     for size in ({"width": 740, "height": 360}, {"width": 360, "height": 640}):
         turn(page, size)
         page.wait_for_function("s => W === s.width && H === s.height && G3D.project(game.heroes[0].x, 1, game.heroes[0].z)", arg=size)
