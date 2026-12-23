@@ -1,5 +1,5 @@
 'use strict';
-// Myrskysaari v3: the fingers, the menus, the saves, the sounds, the 2D layer over the 3D picture
+// Myrskysaari v4: the fingers, the menus, the saves, the sounds, the 2D layer over the 3D picture
 // and the main loop. Alone the phone runs the whole round; with friends net.js does.
 const c = document.getElementById('c'), cx = c.getContext('2d'), $ = id => document.getElementById(id);
 let W = 360, H = 640, DPR = 1, SAFE_T = 0, SAFE_B = 0, SAFE_L = 0, SAFE_R = 0, LAND = false;
@@ -45,11 +45,12 @@ function addCpus(players) {
 const S = window.AiPelitAanet;
 if (S) S.load(['naksu', 'kupla', 'osuma', 'tomahdys', 'nousu', 'hyppy', 'gongi', 'valinta', 'voitto', 'tappio']);
 const sfx = (name, vol, rate) => { if (S) S.play(name, { vol, rate: rate || 1 }); };
+let landed = 0;   // s of the round when my parachute went
 let seen = null, hurtT = 0, hitT = 0, gotT = 0;   // gotT: the name of a blaster just picked up shows
 // What changed since the last frame, on any phone.
 function soundsOf(w) {
   if (!w) { seen = null; return; }
-  const st = stormAt(w, w.rt), now = { seed: w.seed, ph: w.ph, closing: st.closing, k: w.ps.map(k => ({ out: k.out, s: k.shots, j: k.jumps, hp: k.hp, rl: k.reload > 0, gn: k.gn })) };
+  const st = stormAt(w, w.rt), now = { seed: w.seed, ph: w.ph, closing: st.closing, k: w.ps.map(k => ({ out: k.out, s: k.shots, j: k.jumps, hp: k.hp, rl: k.reload > 0, gn: k.gn, th: k.thrown, ch: k.chute })) };
   if (seen && seen.seed === w.seed) {
     if (seen.ph === 'count' && w.ph === 'play') sfx('gongi', 0.25);
     if (!seen.closing && st.closing) sfx('gongi', 0.2, 0.7);
@@ -58,6 +59,8 @@ function soundsOf(w) {
       if (s.s > o.s && near > 0.05) sfx('kupla', 0.22 * near, 1.5 + Math.random() * 0.3);
       if (s.out && !o.out) sfx('nousu', 0.3 * Math.max(near, 0.3));
       if (mine && s.j > o.j) sfx('hyppy', 0.2);
+      if (mine && s.th > o.th) sfx('hyppy', 0.4, 0.6);
+      if (mine && o.ch && !s.ch) sfx('tomahdys', 0.2, 0.8);
       if (mine && s.rl !== o.rl) sfx('naksu', 0.25, s.rl ? 0.8 : 1.2);
       if (mine && s.gn > o.gn) { gotT = 2.2; sfx('valinta', 0.4, 1.3); }
       if (mine && s.hp < o.hp - 3) { hurtT = 0.35; sfx('tomahdys', 0.25, 1.3); }
@@ -69,7 +72,7 @@ function soundsOf(w) {
 // ---- The round ----
 let mode = 'menu', world = null, me = null, brains = [], result = null, acc = 0, endT = 0, sight = null;
 let net = null;   // the round with friends (net.js), null alone
-const FILL_TO = 6;
+const FILL_TO = 8;
 function soloRound() {
   world = newWorld(addCpus([{ id: 'me', name: 'Sinä', kind: 'me', col: 0, o: outfitId() }]), (Date.now() % 1e9) >>> 0);
   me = world.ps[0];
@@ -82,6 +85,12 @@ function driveMe(dt) {
   const [sx, sy] = stickInput(), cy = Math.cos(me.yaw), sn = Math.sin(me.yaw);
   me.ix = cy * sx + sn * sy; me.iz = -sn * sx + cy * sy; me.jump = jumpPtr !== null; me.sprint = false;
   sight = null;
+  if (me.chute) {
+    // Down over the island at first, level by the ground; a looking finger decides itself.
+    landed = world.rt;
+    if (!look) me.pitch += clamp(-0.06 - 0.6 * clamp((me.y - groundAt(me.x, me.z) - 3) / 20, 0, 1) - me.pitch, -dt, dt);
+    return;
+  }
   if (world.ph !== 'play' || me.out) return;
   const v = camOf(me, me.yaw, me.pitch);
   sight = inSight(world, me, v.eye, v.f);
@@ -212,6 +221,7 @@ function drawMap(w, st, k) {
   for (const h of HILLS) for (const q of [0.8, 0.55, 0.3]) disc(x + h.x * s, y + h.z * s, (h.top + (h.foot - h.top) * q) * s, 'rgba(255,240,170,.24)');
   cx.fillStyle = 'rgba(40,40,60,.55)';
   for (const b of MAP) if (b.kind !== 'tree') cx.fillRect(x + (b.x - b.w / 2) * s, y + (b.z - b.d / 2) * s, Math.max(1.5, b.w * s), Math.max(1.5, b.d * s));
+  for (const p of PADS) disc(x + p[0] * s, y + p[1] * s, 1.7, '#fff');
   for (const o of w.items) if (itemOn(w, o)) { disc(x + o.x * s, y + o.z * s, 3.2, '#40206a'); disc(x + o.x * s, y + o.z * s, 2.3, WPN[o.g].col); }
   cx.restore();
   cx.strokeStyle = '#fff'; cx.lineWidth = 1.5; disc(x + st.next.x * s, y + st.next.z * s, Math.max(1, st.next.r * s));
@@ -235,7 +245,7 @@ function drawHUD(w) {
   if (w.ph === 'play') { pill(topX - 80, SAFE_T + 41, 160, 22, st.closing ? 'rgba(150,50,230,.75)' : 'rgba(30,16,66,.4)'); text(st.left <= 0 ? 'Myrsky on kaikkialla!' : (st.closing ? 'Myrsky lähestyy ' : 'Myrsky ') + Math.ceil(st.left) + ' s', topX, SAFE_T + 52.5, 13, '#fff'); }
   w.feed.filter(f => w.rt - f.rt < 4).slice(-3).forEach((f, i) => text(f.by ? f.by + ' 🎯 ' + f.who : '🌀 ' + f.who, SAFE_L + 12, SAFE_T + 80 + i * 18, 13, '#fff', 'left'));
   if (w.ph === 'count') { text(String(Math.max(1, Math.ceil(-w.rt))), midX, H * 0.3, 72); text('Viimeinen saarella voittaa', midX, H * 0.3 + 52, 17, '#ffe14a'); }
-  else if (w.ph === 'play' && w.rt < 1 && !gotT) text('Nyt!', midX, H * 0.3, 54, '#ffe14a');
+  else if (me && me.chute) { text('Valitse laskupaikka!', midX, H * 0.3, 24, '#ffe14a'); text('Ohjaa vasemmalla peukalolla', midX, H * 0.3 + 28, 15); }
   if (net) for (const o of w.ps) {
     if (o === k || o.out || !G3D.eye || Math.hypot(o.dx - k.dx, o.dz - k.dz) > RANGE || !openSpot(G3D.eye, o)) continue;
     const p = G3D.project(o.dx, o.dy + 2.1, o.dz);
@@ -249,8 +259,10 @@ function drawHUD(w) {
     return;
   }
   // The sight: what it is on decides the shooting, so it changes colour.
+  if (!me.chute) {
   cx.strokeStyle = sight ? '#ff4d6d' : 'rgba(255,255,255,.9)'; cx.lineWidth = 2.5; disc(midX, midY, 9);
   disc(midX, midY, 1.8, cx.strokeStyle);
+  }
   if (me.reload > 0) { cx.strokeStyle = '#ffe14a'; cx.lineWidth = 4; cx.beginPath(); cx.arc(midX, midY, 17, -Math.PI / 2, -Math.PI / 2 + TAU * (1 - me.reload / RELOAD)); cx.stroke(); text('Ladataan', midX, midY + 32, 12, '#ffe14a'); }
   if (hitT > 0) { cx.strokeStyle = '#fff'; cx.lineWidth = 3; for (const [a, b] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) { cx.beginPath(); cx.moveTo(midX + a * 12, midY + b * 12); cx.lineTo(midX + a * 19, midY + b * 19); cx.stroke(); } }
   // Health and balls left, in the middle of the bottom.
@@ -270,10 +282,10 @@ function drawHUD(w) {
   g.addColorStop(0, on ? '#ffe98a' : 'rgba(168,112,240,.9)'); g.addColorStop(1, on ? '#ffc21f' : 'rgba(98,48,180,.9)');
   disc(b.x, b.y + 4, b.r, 'rgba(40,16,90,.45)'); disc(b.x, b.y, b.r, g); cx.strokeStyle = 'rgba(255,255,255,.85)'; cx.lineWidth = 3; disc(b.x, b.y, b.r);
   cx.lineWidth = 6; cx.lineCap = cx.lineJoin = 'round'; cx.strokeStyle = '#fff'; cx.beginPath(); cx.moveTo(b.x - 13, b.y - 6); cx.lineTo(b.x, b.y - 19); cx.lineTo(b.x + 13, b.y - 6); cx.stroke(); cx.lineCap = 'butt';
-  text('Hyppy', b.x, b.y + 13, 14);
-  if (stick) { const [ix, iy] = stickInput(); cx.strokeStyle = 'rgba(255,255,255,.45)'; disc(stick.x0, stick.y0, STICK); disc(stick.x0 + ix * STICK, stick.y0 + iy * STICK, 20, me.sprint && !me.tired ? '#ffe14a' : 'rgba(255,255,255,.55)'); breathRing(); }
-  else if (tutorial && w.rt < 9) { text('Juokse', W * 0.2, H * 0.72, 17); text('vedä täältä', W * 0.2, H * 0.72 + 20, 13); }
-  if (tutorial && w.rt < 9) { text('Katso', W * 0.74, H * 0.62, 17); text('vedä täältä', W * 0.74, H * 0.62 + 20, 13); text('Ase ampuu itse, kun tähtäin on vastustajassa', midX, LAND ? H * 0.77 : midY + 56, 13, '#ffe14a'); }
+  text(me.chute ? 'Syöksy' : 'Hyppy', b.x, b.y + 13, 14);
+  if (stick) { const [ix, iy] = stickInput(); cx.strokeStyle = 'rgba(255,255,255,.45)'; disc(stick.x0, stick.y0, STICK); disc(stick.x0 + ix * STICK, stick.y0 + iy * STICK, 20, me.sprint && !me.tired ? '#ffe14a' : 'rgba(255,255,255,.55)'); if (!me.chute) breathRing(); }
+  else if (tutorial && w.rt < landed + 9) { text(me.chute ? 'Ohjaa' : 'Juokse', W * 0.2, H * 0.72, 17); text('vedä täältä', W * 0.2, H * 0.72 + 20, 13); }
+  if (tutorial && !me.chute && w.rt < landed + 9) { text('Katso', W * 0.74, H * 0.62, 17); text('vedä täältä', W * 0.74, H * 0.62 + 20, 13); text('Ase ampuu itse, kun tähtäin on vastustajassa', midX, LAND ? H * 0.77 : midY + 56, 13, '#ffe14a'); }
 }
 // Round the stick: two arrows ahead where to push for a sprint, and the breath left.
 function breathRing() {
