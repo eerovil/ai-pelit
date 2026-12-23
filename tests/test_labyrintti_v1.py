@@ -29,6 +29,7 @@ function bot(level, seed, geese) {
   const isDoor = e => m.doorAt.has(e) && m.doors[m.doorAt.get(e)].kind !== 'riser';
   const go = to => {
     for (let f = 0; f < 400 * 60; f++) {
+      if (aim >= 0 && m.doors[aim].kind === 'key' && !g.doors[aim].on && !g.keys[m.keys.findIndex(q => q.colour === m.doors[aim].colour)]) return false; // robbed: back for the key
       if (g.won || Math.hypot(g.x - at(m, to)[0], g.z - at(m, to)[1]) < 0.3) return true;
       const c = cellOf(m, g.x, g.z), s = spread(m, c, e => !isDoor(e) || g.doors[m.doorAt.get(e)].open >= LOW || m.doorAt.get(e) === aim);
       if (s.d[to] < 0) return false;
@@ -202,6 +203,13 @@ def test_a8_the_goose_warns_first_then_takes_back_the_latest_key_and_calms_down(
       let n = 0; while (!g.nabs && n++ < 600) step(g, 0, 0);
       log.push(g.nabs, g.keys.join(), g.held.join(), o.mode, g.won); run(g, 60 * 12); log.push(g.nabs); return log;""")
     assert got == ["honk", "alert", True, 1, "0,1", "1", "calm", False, 1]
+
+
+def test_a8_the_same_key_goes_back_at_most_twice(page):
+    got = rules(page, GOOSE + """const log = []; for (let i = 0; i < 2; i++) { g.keys = [1, 0]; g.held = [0]; Object.assign(o, { mode: 'chase', t: 3 }); g.x = o.x; g.z = o.z; step(g, 0, 0); log.push(g.keys[0]); }
+      g = unpackGame(JSON.parse(JSON.stringify(packGame(g))));
+      const p = g.geese[0]; for (let i = 0; i < 2; i++) { g.keys = [1, 0]; g.held = [0]; Object.assign(p, { mode: 'chase', t: 3 }); g.x = p.x; g.z = p.z; step(g, 0, 0); log.push(g.keys[0], g.held.join(), g.nabs, p.mode); } return log;""")
+    assert got == [0, 0, 1, "0", 3, "calm", 1, "0", 4, "calm"]
 
 
 def test_a8_the_player_outruns_the_goose_and_the_first_levels_have_none(page):

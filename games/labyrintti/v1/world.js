@@ -123,7 +123,7 @@ function newGame(level, seed) {
   const m = makeMaze(level, seed), n = m.n, first = DIRS.find(([dx, dz]) => { const x = dx, z = n - 1 + dz; return x >= 0 && z >= 0 && x < n && z < n && !m.wall[edge(m, m.start, z * n + x)]; });
   const g = {
     level, seed, m, x: midOf(0), z: midOf(n - 1), vx: 0, vz: 0, yaw: Math.atan2(-first[0], -first[1]), pitch: 0, t: 0, stun: 0, nabs: 0, won: false, fx: [],
-    keys: m.keys.map(() => 0), held: [],                       // 0 lies there, 1 carried, 2 used; held: in the order picked
+    keys: m.keys.map(() => 0), taken: m.keys.map(() => 0), held: [],                       // 0 lies there, 1 carried, 2 used; held: in the order picked
     doors: m.doors.map(d => ({ open: 0, on: d.kind === 'riser', left: 0, done: false, armed: true })),
     apples: m.apples.map(() => false),
     geese: m.geese.map(c => gooseAt(m, c)),
@@ -222,7 +222,9 @@ function stepGoose(g, o) {
   }
   const v = o.mode === 'chase' ? L.chase : 1.5;
   if (o.mode === 'chase' && Math.hypot(g.x - o.x, g.z - o.z) < NAB) {
-    const k = g.held.pop(); if (k !== undefined) g.keys[k] = 0;
+    // The same key goes back at most twice: with a goose living on its way, nobody might ever get through.
+    let k = g.held[g.held.length - 1];
+    if (k !== undefined && g.taken[k] < 2) { g.held.pop(); g.keys[k] = 0; g.taken[k]++; } else k = undefined;
     g.stun = 1; g.nabs++; o.mode = 'calm'; o.t = 15; o.goal = -1; o.to = -1; g.fx.push(['nab', k]);
     return;
   }
@@ -252,7 +254,7 @@ function stepGoose(g, o) {
 // ---- The save: the maze comes back from its seed. A change to makeMaze needs a new save key ----
 function packGame(g) {
   const r = v => Math.round(v * 100) / 100;
-  return { level: g.level, seed: g.seed, at: [g.x, g.z, g.yaw, g.pitch, g.t].map(r), keys: g.keys, held: g.held, apples: g.apples, nabs: g.nabs,
+  return { level: g.level, seed: g.seed, at: [g.x, g.z, g.yaw, g.pitch, g.t].map(r), keys: g.keys, taken: g.taken, held: g.held, apples: g.apples, nabs: g.nabs,
     doors: g.doors.map(d => [r(d.open), d.on, r(d.left), d.done]), geese: g.geese.map(o => [r(o.x), r(o.z), o.mode === 'calm' ? r(o.t) : 0]) };
 }
 function unpackGame(p) {
@@ -260,7 +262,7 @@ function unpackGame(p) {
     if (!p || !(p.level >= 1) || p.at.some(v => typeof v !== 'number' || !isFinite(v))) return null;
     const g = newGame(p.level, p.seed);
     if (p.keys.length !== g.keys.length || p.doors.length !== g.doors.length || p.geese.length !== g.geese.length) return null;
-    [g.x, g.z, g.yaw, g.pitch, g.t] = p.at; g.keys = p.keys.slice(); g.held = p.held.slice(); g.apples = p.apples.slice(); g.nabs = p.nabs || 0;
+    [g.x, g.z, g.yaw, g.pitch, g.t] = p.at; g.keys = p.keys.slice(); g.taken = g.taken.map((_, i) => (p.taken || [])[i] || 0); g.held = p.held.slice(); g.apples = p.apples.slice(); g.nabs = p.nabs || 0;
     p.doors.forEach(([open, on, left, done], i) => Object.assign(g.doors[i], { open, on, left, done, armed: false }));
     p.geese.forEach(([x, z, calm], i) => Object.assign(g.geese[i], { x, z }, calm ? { mode: 'calm', t: calm } : {}));
     return g;
