@@ -117,13 +117,15 @@ window.THREE_LIB.then(T => {
       }
     }
     const m = new T.Matrix4(), qt = new T.Quaternion(), up = new T.Vector3(0, 1, 0);
-    for (const l in spots) {
-      const im = new T.InstancedMesh(GEO[l], solid, spots[l].length);
-      spots[l].forEach(([x, z, s, a], i) => im.setMatrixAt(i, m.compose(new T.Vector3(x, 0, z), qt.setFromAxisAngle(up, a), new T.Vector3(s, s, s))));
-      im.castShadow = im.receiveShadow = l !== 'n' && !DECOR.all.includes(l); im.frustumCulled = false; place.add(im);
+    // In bands from north to south, so only what is in view is drawn.
+    const bands = Object.entries(spots).flatMap(([l, all]) => Object.values(Object.groupBy ? Object.groupBy(all, o => Math.floor(o[1] / 14)) : { all }).map(part => [l, part]));
+    for (const [l, part] of bands) {
+      const im = new T.InstancedMesh(GEO[l], solid, part.length);
+      part.forEach(([x, z, s, a], i) => im.setMatrixAt(i, m.compose(new T.Vector3(x, 0, z), qt.setFromAxisAngle(up, a), new T.Vector3(s, s, s))));
+      im.castShadow = im.receiveShadow = l !== 'n' && !DECOR.all.includes(l); im.computeBoundingSphere(); place.add(im);
       if (l === 'X') thicket = im;
-      if (l === 'F') for (const [x, z] of spots.F) { const f = new T.Mesh(flame, fireMat); f.position.set(x, 0.1, z); place.add(f); fires.push(f); }
-      if (l === 'R') { runeStone = new T.Mesh(box, new T.MeshBasicMaterial({ color: '#ff9a3c', toneMapped: false })); const [x, z] = spots.R[0]; runeStone.position.set(x, 1.25, z + 0.33); runeStone.scale.set(0.12, 1.1, 0.06); const t = runeStone.clone(); t.position.set(0, 0.25, 0); t.scale.set(4.5, 0.12, 1); t.rotation.z = 0.5; runeStone.add(t); place.add(runeStone); }
+      if (l === 'F') for (const [x, z] of part) { const f = new T.Mesh(flame, fireMat); f.position.set(x, 0.1, z); place.add(f); fires.push(f); }
+      if (l === 'R') { runeStone = new T.Mesh(box, new T.MeshBasicMaterial({ color: '#ff9a3c', toneMapped: false })); const [x, z] = part[0]; runeStone.position.set(x, 1.25, z + 0.33); runeStone.scale.set(0.12, 1.1, 0.06); const t = runeStone.clone(); t.position.set(0, 0.25, 0); t.scale.set(4.5, 0.12, 1); t.rotation.z = 0.5; runeStone.add(t); place.add(runeStone); }
     }
     for (const h of AREAS[id].houses || []) {
       const o = new T.Mesh(house(h), solid), x = (h.x + 1.5) * CELL, z = (h.z + 1.5) * CELL; o.position.set(x, 0, z); o.castShadow = o.receiveShadow = true; o.userData.own = true; place.add(o);
@@ -236,8 +238,8 @@ window.THREE_LIB.then(T => {
     const d = now - lastT; lastT = now;
     if (d <= 0 || d > 250) return;
     seen++; if (d > 27) slow++;
-    if (seen < 90) return;
-    if (slow > 40) { if (pr > 1) { pr = Math.max(1, pr - 0.5); G3D.resize(); } else if (pr > 0.75) { pr = 0.75; G3D.resize(); } else if (rd.shadowMap.enabled) { rd.shadowMap.enabled = false; sun.castShadow = false; } }
+    if (seen < 45) return;
+    if (slow > 20) { if (pr > 1) { pr = 1; G3D.resize(); } else if (pr > 0.75) { pr = 0.75; G3D.resize(); } else if (rd.shadowMap.enabled) { rd.shadowMap.enabled = false; sun.castShadow = false; } }
     seen = slow = 0;
   }
   G3D.info = () => ({ pr, shadows: rd.shadowMap.enabled, calls: rd.info.render.calls, tris: rd.info.render.triangles, tier: gfx && gfx.tier() });
