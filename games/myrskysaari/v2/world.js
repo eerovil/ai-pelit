@@ -1,5 +1,5 @@
 'use strict';
-// Myrskysaari v1 (#696): the rules in plain numbers, with no drawing. A small island, one toy
+// Myrskysaari v2 (#696): the rules in plain numbers, with no drawing. A small island, one toy
 // blaster that fires by itself when the sight is on an opponent, and a storm that closes in; the
 // last player standing wins.
 //

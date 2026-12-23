@@ -1,4 +1,4 @@
-"""Myrskysaari v1 (#696): last one standing on a small island, a toy blaster that fires by itself, a
+"""Myrskysaari v2 (#696): last one standing on a small island, a toy blaster that fires by itself, a
 storm that closes in, and the computer's players.
 
 The rules are tested on fresh worlds built in the page (world.js and ai.js are plain functions), the
@@ -9,7 +9,7 @@ import pytest
 
 from conftest import ROOT, turn
 
-URL = "games/myrskysaari/v1/"
+URL = "games/myrskysaari/v2/"
 KEY = "ai-pelit:myrskysaari:"
 TOUCH = """([t, id, x, y]) => document.getElementById('c').dispatchEvent(new PointerEvent(t,
   { pointerId: id, clientX: x, clientY: y, bubbles: true, pointerType: 'touch' }))"""

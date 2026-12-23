@@ -1,5 +1,5 @@
 'use strict';
-// Myrskysaari v1: the computer's players. Each looks round, fights the nearest opponent it can
+// Myrskysaari v2: the computer's players. Each looks round, fights the nearest opponent it can
 // see (a reaction time, a turning speed and a shaky hand), and keeps ahead of the storm.
 const SKILL = [   // `see` m: how far it notices an opponent
   { see: 13, react: 1.2, turn: 2.2, spread: 0.2, burst: 0.6, rest: 2 },   // before the first win
