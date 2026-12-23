@@ -1,0 +1,246 @@
+'use strict';
+// Unohdetut v1 (#717): the rules. No drawing here: step(g, ins, dt) moves the world on and leaves
+// what happened in g.fx. The heroes are a list, so friends fit in later; the story belongs to g.
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v, TAU = Math.PI * 2;
+const mid = i => (i + 0.5) * CELL;
+const HERO = { r: 0.42, speed: 5, hit: 0.34, reach: 2.1, dodge: 0.3, dodgeV: 11, dodgeCd: 0.75, words: 3 };
+const hpAt = l => 100 + 15 * (l - 1), dmgAt = l => 20 + 4 * (l - 1), xpFor = l => 50 + 30 * (l - 1);
+const KIND = {
+  susi:  { hp: 50,  r: 0.5,  v: 4.3, see: 10, xp: 10, dmg: 12 },
+  halla: { hp: 36,  r: 0.45, v: 2.6, see: 12, xp: 12, dmg: 11 },
+  kanto: { hp: 140, r: 0.85, v: 1.9, see: 8,  xp: 25, dmg: 24, heavy: true },
+  hirvi: { hp: 720, r: 1.3,  v: 3.2, see: 17, xp: 100, dmg: 26, heavy: true, boss: true },
+};
+const LETTER = { w: 'susi', s: 'halla', k: 'kanto', B: 'hirvi' };
+
+function newHero(id) { return { id, x: 0, z: 0, a: 0, hp: 100, lvl: 1, xp: 0, word: 0, swing: 0, combo: 0, comboT: 0, did: true, dodge: 0, dodgeCd: 0, dx: 0, dz: 1, hurt: 0, move: 0, wordT: 0 }; }
+function newGame() {
+  const g = { q: 0, met: [], sword: false, fire: false, open: false, rest: null, heroes: [newHero('me')], area: null, foes: [], shots: [], drops: [], fx: [], t: 0, down: 0, seed: 7, hinted: false };
+  enter(g, 'kyla', { x: mid(4), z: mid(11) });
+  g.rest = { area: 'kyla', x: mid(4), z: mid(11) };
+  return g;
+}
+// The world's own dice, so a test can play the same fight again.
+function rnd(g) { g.seed = (g.seed * 16807) % 2147483647; return g.seed / 2147483647; }
+
+// ---- Places ----
+const letterAt = (id, cx, cz) => (AREAS[id].map[cz] || '')[cx] || '#';
+function solidCell(g, cx, cz) {
+  const l = letterAt(g.area, cx, cz);
+  return l === 'X' ? !g.open : SOLID.includes(l);
+}
+const solidAt = (g, x, z) => solidCell(g, Math.floor(x / CELL), Math.floor(z / CELL));
+function cellsOf(id, letter) {
+  const out = [];
+  AREAS[id].map.forEach((row, cz) => { for (let cx = 0; cx < row.length; cx++) if (row[cx] === letter) out.push([cx, cz]); });
+  return out;
+}
+function enter(g, id, at) {
+  g.area = id; g.shots = []; g.drops = []; g.down = 0;
+  for (const h of g.heroes) Object.assign(h, { x: at.x, z: at.z, swing: 0, dodge: 0, hurt: 0, did: true });
+  g.foes = [];
+  for (const l in LETTER) for (const [cx, cz] of cellsOf(id, l)) {
+    if (l === 'B' && g.q > Q.HIRVI) continue;
+    g.foes.push(newFoe(LETTER[l], mid(cx), mid(cz)));
+  }
+}
+function newFoe(kind, x, z) { return { kind, x, z, x0: x, z0: z, a: 0, hp: KIND[kind].hp, st: 'idle', t: 0, dx: 0, dz: 1, hurt: 0, did: false, n: 0, awake: false, half: false }; }
+// Whether a circle fits here without touching a solid square.
+function fits(g, x, z, r) {
+  for (let cz = Math.floor((z - r) / CELL); cz <= Math.floor((z + r) / CELL); cz++)
+    for (let cx = Math.floor((x - r) / CELL); cx <= Math.floor((x + r) / CELL); cx++)
+      if (solidCell(g, cx, cz) && Math.hypot(x - clamp(x, cx * CELL, (cx + 1) * CELL), z - clamp(z, cz * CELL, (cz + 1) * CELL)) < r) return false;
+  return true;
+}
+// Beside the fire, on the first side with room for the hero: a tree may stand right next to it.
+function restAt(g, cx, cz) {
+  const x = mid(cx), z = mid(cz), [dx, dz] = [[0, 1.5], [0, -1.5], [1.5, 0], [-1.5, 0]].find(([a, b]) => fits(g, x + a, z + b, HERO.r)) || [0, 0];
+  return { area: g.area, x: x + dx, z: z + dz };
+}
+// A circle moved out of the solid squares round it, one axis after the other.
+function walk(g, o, dx, dz, r) {
+  let bump = false;
+  const n = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 0.3));
+  for (let i = 0; i < n; i++) {
+    if (fits(g, o.x + dx / n, o.z, r)) o.x += dx / n; else if (dx) bump = true;
+    if (fits(g, o.x, o.z + dz / n, r)) o.z += dz / n; else if (dz) bump = true;
+  }
+  return bump;
+}
+
+// ---- What the hero can turn to right now ----
+function spotNear(g, h) {
+  let best = null, bd = 2.6;
+  for (const s of SPOTS) {
+    if (s.area !== g.area || !spotThere(s, g.q)) continue;
+    const d = Math.hypot((s.x) * CELL - h.x, (s.z) * CELL - h.z);
+    if (d < bd) { bd = d; best = s; }
+  }
+  return best;
+}
+// Where the story wants the player next, in this place: a person, a thing or the way out.
+function goalSpot(g) {
+  const want = { [Q.HERAA]: ['lyyli'], [Q.PAJA]: ['paja'], [Q.KYSY]: ['martta', 'onni'].filter(id => !g.met.includes(id)), [Q.MIEKKA]: ['paja'], [Q.RIIMU]: ['kivi'], [Q.ILPO]: ['ilpo'] }[g.q];
+  const gate = north => { const m = AREAS[g.area].map, c = cellsOf(g.area, 'G').filter(p => north ? p[1] === 0 : p[1] === m.length - 1)[0]; return c && { x: (c[0] + 1) * CELL, z: mid(c[1]) }; };
+  if (want) {
+    const s = SPOTS.find(o => o.id === want[0]);
+    if (s.area === g.area) return { x: s.x * CELL, z: s.z * CELL };
+    return gate(s.area !== 'kyla' && g.area === 'kyla');
+  }
+  if (g.q === Q.RISUT) return g.area === 'metsa' ? { x: 11 * CELL, z: mid(2) } : gate(g.area === 'kyla');
+  if (g.q === Q.HIRVI) { const b = g.foes.find(f => f.kind === 'hirvi'); return b && g.area === 'korpi' ? { x: b.x, z: b.z } : gate(true); }
+  return null;
+}
+
+// ---- One step ----
+// ins: one { mx, mz, hit, dodge, cast } per hero; the last three are true for one step per tap.
+function step(g, ins, dt) {
+  g.t += dt;
+  if (g.down > 0) { g.down -= dt; if (g.down <= 0) wake(g); return; }
+  g.heroes.forEach((h, i) => stepHero(g, h, ins[i] || {}, dt));
+  for (const f of g.foes) stepFoe(g, f, dt);
+  stepShots(g, dt);
+  // The dead are cleared after everybody has moved: a boss that falls in the hero's last step fell.
+  for (const f of g.foes) if (f.hp <= 0) fell(g, f);
+  g.foes = g.foes.filter(f => f.hp > 0);
+  for (const h of g.heroes) nearThings(g, h, dt);
+  if (g.won) { g.won = false; for (const h of g.heroes) h.hp = hpAt(h.lvl); g.q = Q.ILPO; g.fx.push(['name']); return; }
+  if (g.heroes.every(h => h.hp <= 0)) { g.down = 2.2; g.fx.push(['down']); }
+}
+function wake(g) {
+  g.down = 0;
+  enter(g, g.rest.area, g.rest);
+  for (const h of g.heroes) { h.hp = hpAt(h.lvl); h.word = g.fire ? HERO.words : 0; }
+  g.fx.push(['wake']);
+}
+function stepHero(g, h, inp, dt) {
+  for (const k of ['hurt', 'dodgeCd', 'comboT', 'wordT']) h[k] = Math.max(0, h[k] - dt);
+  if (h.hp <= 0) return;
+  if (g.fire && h.word < HERO.words) h.word = Math.min(HERO.words, h.word + dt / 8);
+  let mx = inp.mx || 0, mz = inp.mz || 0;
+  const m = Math.hypot(mx, mz); if (m > 1) { mx /= m; mz /= m; }
+  h.move = Math.min(1, m);
+  if (inp.dodge && h.dodgeCd <= 0) {
+    h.dodge = HERO.dodge; h.dodgeCd = HERO.dodgeCd; h.swing = 0; h.did = true;
+    if (m > 0.1) { h.dx = mx / Math.hypot(mx, mz); h.dz = mz / Math.hypot(mx, mz); } else { h.dx = Math.sin(h.a); h.dz = Math.cos(h.a); }
+    h.a = Math.atan2(h.dx, h.dz); g.fx.push(['dodge', h.x, h.z]);
+  }
+  if (h.dodge > 0) { h.dodge -= dt; walk(g, h, h.dx * HERO.dodgeV * dt, h.dz * HERO.dodgeV * dt, HERO.r); return; }
+  if (inp.hit && g.sword && h.swing <= 0.08) {
+    h.combo = h.comboT > 0 ? (h.combo + 1) % 3 : 0;
+    h.swing = HERO.hit; h.comboT = 0.75; h.did = false;
+    const f = nearFoe(g, h, 3.4);   // the blow turns towards an enemy near by
+    if (f) h.a = Math.atan2(f.x - h.x, f.z - h.z); else if (m > 0.1) h.a = Math.atan2(mx, mz);
+    g.fx.push(['swing', h.x, h.z]);
+  }
+  if (inp.cast && g.fire && h.word >= 1 && h.wordT <= 0) {
+    h.word -= 1; h.wordT = 0.45;
+    const f = nearFoe(g, h, 10);
+    if (f) h.a = Math.atan2(f.x - h.x, f.z - h.z);
+    g.shots.push({ mine: true, x: h.x, z: h.z, dx: Math.sin(h.a), dz: Math.cos(h.a), v: 12, t: 0.85, dmg: 40 + 6 * (h.lvl - 1) });
+    g.fx.push(['cast', h.x, h.z]);
+  }
+  const slow = h.swing > 0 ? 0.35 : 1;
+  if (h.swing > 0) {
+    h.swing -= dt;
+    if (!h.did && h.swing <= HERO.hit - 0.1) { h.did = true; strike(g, h); }
+  } else if (m > 0.1) h.a = Math.atan2(mx, mz);
+  walk(g, h, mx * HERO.speed * slow * dt, mz * HERO.speed * slow * dt, HERO.r);
+}
+function nearFoe(g, h, far) {
+  let best = null;
+  for (const f of g.foes) { const d = Math.hypot(f.x - h.x, f.z - h.z) - KIND[f.kind].r; if (d < far) { far = d; best = f; } }
+  return best;
+}
+function strike(g, h) {
+  const last = h.combo === 2;
+  for (const f of g.foes) {
+    const dx = f.x - h.x, dz = f.z - h.z, d = Math.hypot(dx, dz);
+    if (d - KIND[f.kind].r > HERO.reach) continue;
+    const off = Math.abs(Math.atan2(Math.sin(Math.atan2(dx, dz) - h.a), Math.cos(Math.atan2(dx, dz) - h.a)));
+    if (off > 1.25 && d > KIND[f.kind].r + 0.5) continue;
+    hurtFoe(g, f, dmgAt(h.lvl) * (last ? 1.6 : 1), dx / (d || 1), dz / (d || 1), last ? 1.1 : 0.5);
+    if (g.fire) h.word = Math.min(HERO.words, h.word + 0.12);
+  }
+}
+function hurtFoe(g, f, dmg, dx, dz, push) {
+  const k = KIND[f.kind];
+  // The boss's bark is hard, and soft only while it is dazed from running into a tree.
+  if (k.boss) { dmg *= f.st === 'stun' ? 1.8 : 0.12; if (f.st !== 'stun' && !g.hinted) { g.hinted = true; g.fx.push(['hint', 'Kuori on kova! Houkuttele hirvi päin puita.']); } }
+  dmg = Math.round(dmg);
+  f.hp -= dmg; f.hurt = 0.18; f.awake = true;
+  if (!k.heavy) { walk(g, f, dx * push, dz * push, k.r); if (f.st !== 'act') { f.st = 'rest'; f.t = Math.max(f.t, 0.3); } }
+  g.fx.push(['hit', f.x, f.z, dmg, k.boss && f.st !== 'stun']);
+}
+function hurtHero(g, h, dmg, dx, dz) {
+  if (h.hp <= 0 || h.dodge > 0 || h.hurt > 0) return false;
+  h.hp = Math.max(0, h.hp - dmg); h.hurt = 0.6;
+  walk(g, h, dx * 0.7, dz * 0.7, HERO.r);
+  g.fx.push(['ouch', h.x, h.z, dmg]);
+  return true;
+}
+function fell(g, f) {
+  g.fx.push(['fell', f.x, f.z, f.kind]);
+  if (KIND[f.kind].boss) { g.won = true; g.shots = []; for (const o of g.foes) o.hp = Math.min(o.hp, 0); }
+  else if (rnd(g) < 0.45) g.drops.push({ x: f.x, z: f.z, t: 20 });
+  for (const h of g.heroes) {
+    if (h.hp <= 0 && !KIND[f.kind].boss) continue;
+    h.xp += KIND[f.kind].xp;
+    while (h.xp >= xpFor(h.lvl)) { h.xp -= xpFor(h.lvl); h.lvl++; h.hp = hpAt(h.lvl); g.fx.push(['level', h.x, h.z, h.lvl]); }
+  }
+}
+function stepShots(g, dt) {
+  for (const s of g.shots) {
+    s.t -= dt; s.x += s.dx * s.v * dt; s.z += s.dz * s.v * dt;
+    const wall = solidAt(g, s.x, s.z);
+    if (s.mine) {
+      const near = g.foes.some(f => Math.hypot(f.x - s.x, f.z - s.z) < KIND[f.kind].r + 0.4);
+      if (near || wall || s.t <= 0) {
+        s.t = 0; g.fx.push(['blast', s.x, s.z]);
+        for (const f of g.foes) { const d = Math.hypot(f.x - s.x, f.z - s.z); if (d < KIND[f.kind].r + 1.9) hurtFoe(g, f, s.dmg, (f.x - s.x) / (d || 1), (f.z - s.z) / (d || 1), 0.8); }
+        if (!g.open && cellsOf(g.area, 'X').some(([cx, cz]) => Math.hypot(mid(cx) - s.x, mid(cz) - s.z) < 3.2)) { g.open = true; if (g.q === Q.RISUT) g.q = Q.HIRVI; g.fx.push(['burn']); }
+      }
+    } else {
+      for (const h of g.heroes) if (s.t > 0 && Math.hypot(h.x - s.x, h.z - s.z) < 0.7 && h.dodge <= 0 && h.hp > 0) { hurtHero(g, h, s.dmg, s.dx, s.dz); s.t = 0; }
+      if (wall) s.t = 0;
+    }
+  }
+  g.shots = g.shots.filter(s => s.t > 0);
+}
+function nearThings(g, h, dt) {
+  for (const d of g.drops) { d.t -= dt; if (d.t > 0 && h.hp > 0 && h.hp < hpAt(h.lvl) && Math.hypot(d.x - h.x, d.z - h.z) < 1.1) { d.t = 0; h.hp = Math.min(hpAt(h.lvl), h.hp + 25); g.fx.push(['heal', h.x, h.z]); } }
+  g.drops = g.drops.filter(d => d.t > 0);
+  if (h.hp <= 0) return;
+  for (const [cx, cz] of cellsOf(g.area, 'F')) {
+    if (Math.hypot(mid(cx) - h.x, mid(cz) - h.z) > 2.4) continue;
+    const r = restAt(g, cx, cz);
+    if (g.rest.area !== r.area || g.rest.x !== r.x || g.rest.z !== r.z) { g.rest = r; g.fx.push(['rest', mid(cx), mid(cz)]); }
+    h.hp = Math.min(hpAt(h.lvl), h.hp + 40 * dt);
+    if (g.fire) h.word = Math.min(HERO.words, h.word + dt);
+  }
+  if (letterAt(g.area, Math.floor(h.x / CELL), Math.floor(h.z / CELL)) === 'G') {
+    const A = AREAS[g.area], north = h.z < A.map.length * CELL / 2, to = north ? A.north : A.south;
+    if (!to) return;
+    if (!g.sword) { h.z += CELL * 0.6; g.fx.push(['hint', 'Metsään ei kannata mennä paljain käsin.']); return; }
+    const m = AREAS[to].map, gate = cellsOf(to, 'G').filter(p => north ? p[1] === m.length - 1 : p[1] === 0)[0];
+    enter(g, to, { x: (gate[0] + 1) * CELL, z: mid(gate[1]) + (north ? -1 : 1) * CELL * 1.2 });
+    g.rest = { area: to, x: h.x, z: h.z };
+    g.fx.push(['area']);
+  }
+}
+
+// ---- What is kept (ui.js writes it) ----
+const SAVE_V = 1;
+function pack(g) { const h = g.heroes[0]; return { v: SAVE_V, q: g.q, met: g.met, sword: g.sword, fire: g.fire, open: g.open, rest: g.rest, lvl: h.lvl, xp: h.xp }; }
+// The game a save holds, or null when it cannot be read as one.
+function unpack(s) {
+  const num = (v, a, b) => Number.isInteger(v) && v >= a && v <= b;
+  if (!s || s.v !== SAVE_V || !num(s.q, 0, Q.LOPPU) || !num(s.lvl, 1, 99) || !num(s.xp, 0, 1e6) || !Array.isArray(s.met) || !s.rest || !AREAS[s.rest.area] || !Number.isFinite(s.rest.x) || !Number.isFinite(s.rest.z)) return null;
+  const g = newGame(), h = g.heroes[0];
+  Object.assign(g, { q: s.q, met: s.met.filter(m => m === 'martta' || m === 'onni'), sword: !!s.sword, fire: !!s.fire, open: !!s.open, rest: { area: s.rest.area, x: s.rest.x, z: s.rest.z } });
+  h.lvl = s.lvl; h.xp = s.xp;
+  enter(g, g.rest.area, g.rest);
+  if (solidAt(g, h.x, h.z)) return null;
+  h.hp = hpAt(h.lvl); h.word = g.fire ? HERO.words : 0;
+  return g;
+}

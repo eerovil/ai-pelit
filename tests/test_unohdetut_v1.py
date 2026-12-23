@@ -1,0 +1,285 @@
+"""Unohdetut v1 (#717): chapter 1 of the big role-playing game.
+
+The rules (world.js, foes.js, story.js are plain functions) are tested in the page on games of their
+own, the rest by playing with fingers. Case numbers (A1...) are the acceptance cases on the issue."""
+import json
+import shutil
+
+import pytest
+
+from conftest import ROOT, turn
+
+pytestmark = pytest.mark.alone
+URL = "games/unohdetut/v1/"
+KEY = "ai-pelit:unohdetut:"
+FINGER = """([t, id, x, y]) => document.getElementById('c').dispatchEvent(new PointerEvent(t,
+  { pointerId: id, clientX: x, clientY: y, bubbles: true, pointerType: 'touch' }))"""
+# brain(g, o): what a careful player does this step: { mx, mz, hit, dodge, cast }. It answers a
+# warning o.react seconds after it shows; o.dodge false never dodges, o.still only stands and hits.
+TOOLS = r"""
+const reach = (g, from) => { const D = new Map([[from.join(), 0]]), q = [from]; while (q.length) { const [x, z] = q.shift(), d = D.get(x + ',' + z); for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const k = (x + a) + ',' + (z + b); if (!D.has(k) && !solidCell(g, x + a, z + b) && AREAS[g.area].map[z + b]) { D.set(k, d + 1); q.push([x + a, z + b]); } } } return D; };
+const cell = v => Math.floor(v / CELL);
+function toward(g, h, tx, tz) {
+  let c = [cell(tx), cell(tz)]; if (solidCell(g, ...c)) c = [c[0], c[1] + 1];
+  const D = reach(g, c), at = [cell(h.x), cell(h.z)], n = D.get(at.join());
+  let gx = tx, gz = tz;
+  if (n === undefined) { gx = mid(at[0]); gz = mid(at[1]); }
+  else if (n > 0) { const next = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([a, b]) => [at[0] + a, at[1] + b]).find(p => D.get(p.join()) === n - 1); gx = n === 1 ? tx : mid(next[0]); gz = n === 1 ? tz : mid(next[1]); if (n === 1 && solidCell(g, cell(tx), cell(tz))) { gx = mid(next[0]); gz = mid(next[1]); } }
+  const dx = gx - h.x, dz = gz - h.z, d = Math.hypot(dx, dz) || 1; return { mx: dx / d, mz: dz / d };
+}
+function brain(g, o = {}) {
+  const h = g.heroes[0], far = p => Math.hypot(p.x - h.x, p.z - h.z), react = o.react || 0.3;
+  const foes = g.foes.filter(f => f.awake && f.st !== 'home' && f.st !== 'idle' && far(f) < 20).sort((a, b) => far(a) - KIND[a.kind].r - far(b) + KIND[b.kind].r);
+  if (o.still) return { mx: 0, mz: 0, hit: true };
+  const side = (dx, dz, ox, oz) => { let s = ox * -dz + oz * dx >= 0 ? 1 : -1; if (solidAt(g, h.x - dz * s * 3, h.z + dx * s * 3)) s = -s; return { mx: -dz * s, mz: dx * s }; };
+  if (o.dodge !== false) for (const f of foes) {
+    if (f.st === 'act' && f.kind === 'hirvi' && far(f) < 9 && Math.abs((h.x - f.x) * -f.dz + (h.z - f.z) * f.dx) < 2.4 && (h.x - f.x) * f.dx + (h.z - f.z) * f.dz > 0) return Object.assign(side(f.dx, f.dz, h.x - f.x, h.z - f.z), { dodge: far(f) < 6 });
+    if (f.st !== 'wind' || f.t > f.t0 - react) continue;
+    const d = far(f), round = f.kind === 'kanto' ? SLAM : f.kind === 'hirvi' && f.move === 'stomp' ? STOMP : 0;
+    if (round) { if (d < round + 0.8) return { mx: (h.x - f.x) / d, mz: (h.z - f.z) / d, dodge: f.t < 0.45 }; }
+    else if (f.kind === 'susi' && d < 5) return Object.assign(side(f.dx, f.dz, h.x - f.x, h.z - f.z), { dodge: f.t < 0.25 });
+    else if (f.kind === 'hirvi') return f.t < 0.32 ? Object.assign(side(f.dx, f.dz, h.x - f.x, h.z - f.z), { dodge: d < 9 }) : { mx: 0, mz: 0 };
+  }
+  if (o.dodge !== false) for (const s of g.shots) if (!s.mine) { const ax = h.x - s.x, az = h.z - s.z, al = ax * s.dx + az * s.dz; if (al > 0 && al < 4 && Math.abs(ax * -s.dz + az * s.dx) < 1.2) return Object.assign(side(s.dx, s.dz, ax, az), { dodge: al < 2 }); }
+  const f = foes[0];
+  if (f) {
+    const d = far(f) - KIND[f.kind].r, boss = f.kind === 'hirvi';
+    if (boss && f.st !== 'stun' && o.dodge !== false) return d < 5 ? { mx: (h.x - f.x) / (d || 1), mz: (h.z - f.z) / (d || 1) } : { mx: 0, mz: 0 };
+    return Object.assign(d > 1.4 ? toward(g, h, f.x, f.z) : { mx: 0, mz: 0 }, { hit: d < 1.9, cast: g.fire && (boss ? f.st === 'stun' : d > 2 && d < 7) });
+  }
+  if (h.hp < hpAt(h.lvl) * 0.7) { const F = cellsOf(g.area, 'F').map(([x, z]) => ({ x: mid(x), z: mid(z) })).sort((a, b) => far(a) - far(b))[0]; if (F) return far(F) < 2.1 ? { mx: 0, mz: 0 } : toward(g, h, F.x, F.z); }
+  const p = goalSpot(g); if (!p) return { mx: 0, mz: 0 };
+  const s = spotNear(g, h), want = SPOTS.some(q => q.area === g.area && q.x * CELL === p.x && q.z * CELL === p.z);
+  if (want && s && s.x * CELL === p.x && s.z * CELL === p.z) return { mx: 0, mz: 0, talk: true };
+  return Object.assign(toward(g, h, p.x, p.z), { cast: g.q === Q.RISUT && g.area === 'metsa' && far(p) < 7 });
+}
+const bossFight = (lvl, seed, o) => {
+  const g = newGame(); Object.assign(g, { q: Q.HIRVI, sword: true, fire: true, open: true, seed });
+  const h = g.heroes[0]; h.lvl = lvl; h.hp = hpAt(lvl); h.word = 3; enter(g, 'korpi', { x: mid(11), z: mid(8) }); g.foes = g.foes.filter(f => f.kind === 'hirvi');
+  for (let i = 0; i < 60 * 240; i++) { step(g, [brain(g, o)], 1 / 60); if (g.q === Q.ILPO) return { won: true, s: Math.round(g.t), hp: g.hpEnd }; if (g.down > 0) return { won: false, s: Math.round(g.t), left: g.foes[0].hp }; g.fx = []; }
+  return { won: false, s: 240, left: (g.foes[0] || {}).hp };
+};
+"""
+
+
+def rules(page, body):
+    return page.evaluate("() => {" + TOOLS + body + "}")
+
+
+def build(site):
+    if not (site.games / "unohdetut").exists():
+        shutil.copytree(ROOT / "games" / "unohdetut", site.games / "unohdetut")
+        site.build()
+
+
+def open_game(site, context, raw=None, size=None):
+    build(site)
+    page = context.new_page()
+    if size:
+        page.set_viewport_size(size)
+    # back.js's full screen comes some time after the tap and its resize lifts the fingers.
+    page.add_init_script("Element.prototype.requestFullscreen = () => Promise.resolve()")
+    page.errors = []
+    page.on("pageerror", lambda e: page.errors.append(str(e)))
+    page.goto(site.url)
+    if raw is not None:
+        page.evaluate("([k, v]) => localStorage.setItem(k, v)", [KEY + "tallennus", raw])
+    page.goto(site.url + URL)
+    page.wait_for_function("window.G3D && G3D.ready")
+    return page
+
+
+@pytest.fixture
+def page(site, context):
+    p = open_game(site, context)
+    yield p
+    assert p.errors == []
+
+
+def save(**over):
+    return json.dumps({"v": 1, "q": 6, "met": ["martta", "onni"], "sword": True, "fire": True, "open": True,
+                       "rest": {"area": "korpi", "x": 23.75, "z": 46}, "lvl": 3, "xp": 12, **over})
+
+
+# Plays by fingers on the canvas and on the dialogues until done(game), the clock run by hand.
+PLAY = "async ([until, limit]) => {" + TOOLS + r"""
+  window.HOLD = true; const el = document.getElementById('c'), done = new Function('return ' + until);
+  const send = (t, id, x, y) => el.dispatchEvent(new PointerEvent(t, { pointerId: id, clientX: x, clientY: y, bubbles: true, pointerType: 'touch' }));
+  const up = id => { lineT = -1e4; document.getElementById(id).dispatchEvent(new PointerEvent('pointerup', { bubbles: true })); };
+  const tap = id => { const b = buttons().find(o => o.id === id); send('pointerdown', 2, b.x, b.y); send('pointerup', 2, b.x, b.y); };
+  const said = [], seen = new Set(); let falls = 0;
+  for (let i = 0; i < limit * 60; i++) {
+    if (done()) return { ok: true, falls, said, s: Math.round(i / 60), lvl: game.heroes[0].lvl, areas: [...seen] };
+    seen.add(game.area);
+    if (mode === 'talk') { said.push(document.getElementById('words').textContent); up('talk'); continue; }
+    if (mode === 'card') { said.push(document.getElementById('cardText').textContent); up('card'); continue; }
+    const b = brain(game), was = game.down;
+    if (b.mx || b.mz) { if (!stick) send('pointerdown', 1, 90, H - 180); send('pointermove', 1, stick.x0 + b.mx * STICK, stick.y0 + b.mz * STICK); } else if (stick) send('pointerup', 1, stick.x, stick.y);
+    if (b.talk || (b.hit && i % 6 === 0)) tap('hit'); if (b.dodge && game.heroes[0].dodgeCd <= 0) tap('dodge'); if (b.cast && i % 30 === 0) tap('cast');
+    if (mode === 'play') tick(1 / 60);
+    if (game.down > 0 && was <= 0) falls++;
+    if (i % 600 === 0) await new Promise(r => setTimeout(r));
+  }
+  return { ok: false, falls, said, q: game.q, area: game.area, x: game.heroes[0].x / CELL, z: game.heroes[0].z / CELL, hp: game.heroes[0].hp };
+}"""
+
+
+def start(page):
+    page.click("#go")
+    for _ in range(3):
+        page.wait_for_timeout(380)
+        page.click("#card")
+    page.wait_for_function("mode === 'play'")
+
+
+def test_a1_nobody_remembers_the_smith(site, context):
+    page = open_game(site, context, size={"width": 360, "height": 640})
+    start(page)
+    got = page.evaluate(PLAY, ["game.q === Q.MIEKKA && mode === 'play'", 120])
+    assert got["ok"], got
+    words = " ".join(got["said"])
+    assert "Ahjo on kylmä" in words and "Ei Hiljalassa ole koskaan ollut seppää" in words and "En tunne ketään Ilpoa" in words
+    assert page.errors == []
+
+
+def test_a2_one_thumb_walks_while_the_other_hits_and_dodges(site, context):
+    page = open_game(site, context, save(q=4, rest={"area": "kyla", "x": 26, "z": 28}))
+    page.click("#go")
+    x = page.evaluate("game.heroes[0].x")
+    page.evaluate(FINGER, ["pointerdown", 1, 90, 560])
+    page.evaluate(FINGER, ["pointermove", 1, 40, 560])
+    page.wait_for_function("x => game.heroes[0].x < x - 0.5", arg=x)
+    hit, dodge = page.evaluate("['hit', 'dodge'].map(id => { const b = buttons().find(o => o.id === id); return [b.x, b.y]; })")
+    page.evaluate(FINGER, ["pointerdown", 2, *hit])
+    page.wait_for_function("game.heroes[0].swing > 0 && game.heroes[0].move > 0.9")
+    page.evaluate(FINGER, ["pointerup", 2, *hit])
+    page.evaluate(FINGER, ["pointerdown", 3, *dodge])
+    page.wait_for_function("game.heroes[0].dodgeCd > 0 && game.heroes[0].move > 0.9 && !!stick")
+    assert page.errors == []
+
+
+def test_a3_the_whole_chapter_by_fingers_and_it_holds_after_a_reload(page):
+    start(page)
+    got = page.evaluate(PLAY, ["game.q === Q.LOPPU && mode === 'play'", 1500])
+    assert got["ok"], got
+    print("chapter:", {k: got[k] for k in ("s", "falls", "lvl")})
+    assert set(got["areas"]) == {"kyla", "metsa", "korpi"} and got["falls"] <= 3
+    assert any("Ilpo. " in w or "ääneen: Ilpo" in w for w in got["said"]) and "Luku 1 päättyy" in got["said"][-1]
+    page.reload()
+    page.wait_for_function("window.G3D && G3D.ready")
+    page.click("#go")
+    assert page.evaluate("[game.q === Q.LOPPU, game.area, SPOTS.filter(s => s.area === 'kyla' && spotThere(s, game.q)).map(s => s.id)]") == [
+        True, "kyla", ["lyyli", "martta", "ilpo", "ontupa"]]
+
+
+def test_a4_a_fall_costs_nothing_but_the_way_back(site, context):
+    page = open_game(site, context, save())
+    page.click("#go")
+    page.evaluate("""() => { window.HOLD = true; const h = game.heroes[0]; game.foes = game.foes.slice(1); const f = game.foes[0];
+      h.x = f.x; h.z = f.z + 1; h.hp = 1; for (let i = 0; i < 60 * 8 && !(game.down > 0); i++) tick(1 / 60); }""")
+    assert page.evaluate("game.down > 0")
+    page.evaluate("for (let i = 0; i < 150; i++) tick(1 / 60)")
+    got = page.evaluate("""[game.down, game.heroes[0].hp === hpAt(3), game.heroes[0].lvl, game.heroes[0].xp, game.q, game.area, game.heroes[0].x, game.heroes[0].z,
+      game.foes.length === [...AREAS.korpi.map.join('')].filter(l => LETTER[l]).length]""")
+    assert got == [0, True, 3, 12, 6, "korpi", 23.75, 46, True]
+    assert page.errors == []
+
+
+def test_a4_every_place_the_game_keeps_can_be_walked_away_from(page):
+    got = rules(page, """const bad = []; let n = 0;
+      const check = (g, what) => {
+        n++;
+        const o = unpack(JSON.parse(JSON.stringify(pack(g))));
+        if (!o) { bad.push([what, 'the save does not open']); return; }
+        o.heroes[0].hp = 0; o.down = 1 / 60; o.foes = []; step(o, [{}], 1 / 60);
+        const h = o.heroes[0], x = h.x, z = h.z;
+        if (o.down > 0 || h.hp !== hpAt(h.lvl) || x !== g.rest.x || z !== g.rest.z) bad.push([what, 'did not wake where they rested']);
+        const ways = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([mx, mz]) => { Object.assign(h, { x, z }); o.foes = []; for (let i = 0; i < 12; i++) step(o, [{ mx, mz }], 1 / 60); return o.area !== g.area || Math.hypot(h.x - x, h.z - z) > 0.8; });
+        if (ways.length < 2) bad.push([what, 'cannot walk away']);
+      };
+      const fresh = (id, x, z) => { const g = newGame(); Object.assign(g, { q: Q.HIRVI, sword: true, fire: true, open: true }); enter(g, id, { x, z }); g.foes = []; return g; };
+      for (const id in AREAS) {
+        for (const c of cellsOf(id, 'F')) { const g = fresh(id, mid(c[0]), mid(c[1])); step(g, [{}], 1 / 60); if (!g.fx.some(f => f[0] === 'rest')) bad.push([id, c, 'no rest']); check(g, [id, 'F', c]); }
+        for (const c of cellsOf(id, 'G')) { const g = fresh(id, mid(c[0]), mid(c[1])); step(g, [{}], 1 / 60); if (g.fx.some(f => f[0] === 'area')) check(g, [id, 'G', c]); }
+      }
+      check(newGame(), 'start');
+      return { bad, n };""")
+    assert got["bad"] == [] and got["n"] >= 10, got
+
+
+def test_a5_the_boss_asks_for_dodging(page):
+    got = rules(page, """return { dodge: [3, 4, 5].flatMap(l => [1, 2, 3, 4].map(s => bossFight(l, s * 77, {}))),
+      hit: [3, 4, 5].flatMap(l => [1, 2, 3].map(s => bossFight(l, s * 77, { dodge: false }))), still: [3, 4, 5].map(l => bossFight(l, 7, { still: true })) };""")
+    print(got)
+    assert not any(r["won"] for r in got["still"] + got["hit"]), got
+    assert all(r["won"] for r in got["dodge"]), got
+    assert all(20 <= r["s"] <= 150 for r in got["dodge"]), got
+
+
+@pytest.mark.parametrize("raw", ["{rikki", save(v=2), save(rest={"area": "kuu", "x": 1, "z": 1})], ids=["broken", "newer", "unknown place"])
+def test_a6_a_save_that_cannot_be_read_is_kept_until_the_player_starts_again(site, context, raw):
+    page = open_game(site, context, raw)
+    read = "k => localStorage.getItem(k)"
+    assert "ei voitu lukea" in page.inner_text("#note") and not page.is_visible("#go")
+    page.wait_for_timeout(300)
+    assert page.evaluate(read, KEY + "tallennus") == raw
+    page.click("#fresh")
+    for _ in range(3):
+        page.wait_for_timeout(380)
+        page.click("#card")
+    page.wait_for_function("mode === 'play'")
+    assert page.evaluate(read, KEY + "tallennus-vanha") == raw
+    assert json.loads(page.evaluate(read, KEY + "tallennus"))["q"] == 0
+    assert page.errors == []
+
+
+def test_a_new_game_over_a_save_asks_twice(site, context):
+    page = open_game(site, context, save())
+    page.click("#fresh")
+    assert page.evaluate("mode") == "menu" and "Varmasti" in page.inner_text("#fresh")
+    page.click("#fresh")
+    assert page.evaluate("[mode, game.q]") == ["card", 0]
+
+
+def test_a7_turning_the_phone_keeps_the_fight(site, context):
+    page = open_game(site, context, save(rest={"area": "korpi", "x": 28.75, "z": 21}))
+    page.click("#go")
+    page.wait_for_function("game.foes.some(f => f.kind === 'hirvi' && f.awake)")
+    page.evaluate("game.heroes[0].hp = 1e5; window.same = game; window.t0 = game.t")
+    for size in ({"width": 740, "height": 360}, {"width": 360, "height": 640}):
+        turn(page, size)
+        page.wait_for_function("s => W === s.width && H === s.height && G3D.project(game.heroes[0].x, 1, game.heroes[0].z)", arg=size)
+        page.wait_for_timeout(200)
+        assert page.evaluate("mode === 'play' && game === same && game.t > t0 && game.area === 'korpi'")
+        assert page.evaluate("buttons().length === 3 && buttons().every(b => b.x - b.r >= 0 && b.x + b.r <= W && b.y - b.r >= 0 && b.y + b.r <= H)")
+        x, y = page.evaluate("G3D.project(game.heroes[0].x, 1, game.heroes[0].z)")
+        assert 0 < x < size["width"] and 0 < y < size["height"]
+    assert page.errors == []
+
+
+def test_a9_falling_in_the_same_step_as_the_boss_is_a_win(page):
+    got = rules(page, """const g = newGame(); Object.assign(g, { q: Q.HIRVI, sword: true, fire: true, open: true }); enter(g, 'korpi', { x: mid(11), z: mid(7) });
+      const h = g.heroes[0], b = g.foes.find(f => f.kind === 'hirvi'); h.hp = 1; b.hp = 1; b.half = b.awake = true; b.x = h.x; b.z = h.z - 1.5; b.st = 'act'; b.move = 'charge'; b.t = 4; b.dx = 0; b.dz = 1;
+      g.shots = [{ mine: true, x: b.x, z: b.z, dx: 0, dz: 1, v: 12, t: 1, dmg: 40 }]; step(g, [{}], 1 / 60);
+      return [g.fx.map(f => f[0]).includes('ouch'), g.fx.map(f => f[0]).includes('name'), g.fx.map(f => f[0]).includes('down'), g.q === Q.ILPO, h.hp === hpAt(h.lvl)];""")
+    assert got == [True, True, False, True, True]
+
+
+def test_a10_every_place_and_enemy_can_be_reached_on_foot(page):
+    bad = rules(page, """const bad = [], g = newGame(); g.open = true;
+      for (const id in AREAS) { g.area = id; const D = reach(g, id === 'kyla' ? [4, 11] : cellsOf(id, 'G').slice(-1)[0]);
+        for (const s of SPOTS) if (s.area === id && !D.has([cell(s.x * CELL), cell(s.z * CELL)].join())) bad.push(s.id);
+        for (const l of 'wskBFG') for (const c of cellsOf(id, l)) if (!D.has(c.join())) bad.push([id, l, c]); }
+      g.open = false; g.area = 'metsa'; const D = reach(g, cellsOf('metsa', 'G').slice(-1)[0]);
+      if (cellsOf('metsa', 'G').filter(c => c[1] === 0).some(c => D.has(c.join()))) bad.push('the thicket can be walked round');
+      if (!D.has('2,21')) bad.push('the stone is behind the thicket');
+      return bad;""")
+    assert bad == []
+
+
+def test_the_picture_comes_back_after_the_phone_takes_the_graphics_away(page):
+    page.evaluate("""() => { const g = document.getElementById('g'); window.back = false; g.addEventListener('webglcontextrestored', () => { back = true; });
+      const x = g.getContext('webgl2').getExtension('WEBGL_lose_context'); x.loseContext(); setTimeout(() => x.restoreContext(), 300); }""")
+    page.wait_for_function("back")
+    page.wait_for_timeout(300)
+    assert page.evaluate("!document.getElementById('g').getContext('webgl2').isContextLost()")
