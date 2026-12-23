@@ -33,9 +33,12 @@ def test_world_usage_never_treats_missing_readings_as_zero():
         {"dimensions": {"type": "fetch"}, "sum": {"requests": 3}},
         {"dimensions": {"type": "hibernation"}, "sum": {"requests": 21}},
     ]
-    periodic = account["durableObjectsPeriodicGroups"] = [{"sum": {"duration": 12.1}}]
+    account["workersInvocationsAdaptive"] = [{"sum": {"requests": 123}}]
+    account["pagesFunctionsInvocationsAdaptiveGroups"] = [{"sum": {"requests": 12}}]
+    account["durableObjectsSqlStorageGroups"] = [{"max": {"storedBytes": 456}}]
+    periodic = account["durableObjectsPeriodicGroups"] = [{"sum": {"duration": 12.1, "rowsRead": 9, "rowsWritten": 5, "inboundWebsocketMsgCount": 20}}]
     assert turn_usage.world_usage(result, now) == {
-        "at": int(now.timestamp() * 1000), "requests": 5, "duration": 13,
+        "at": int(now.timestamp() * 1000), "requests": 6, "duration": 13, "workers": 135, "reads": 9, "writes": 5, "bytes": 456,
     }
     groups[0]["sum"]["requests"] = None
     with pytest.raises(RuntimeError):

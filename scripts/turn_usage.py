@@ -39,7 +39,10 @@ def month_bytes(answer: dict) -> int:
 
 WORLD_QUERY = """query($a: String!, $s: Date!) { viewer { accounts(filter: {accountTag: $a}) {
   durableObjectsInvocationsAdaptiveGroups(limit: 100, filter: {date: $s}) { dimensions { type } sum { requests } }
-  durableObjectsPeriodicGroups(limit: 1, filter: {date: $s}) { sum { duration } }
+  durableObjectsPeriodicGroups(limit: 1, filter: {date: $s}) { sum { duration rowsRead rowsWritten inboundWebsocketMsgCount } }
+pagesFunctionsInvocationsAdaptiveGroups(limit:1,filter:{date:$s}){sum{requests}}
+workersInvocationsAdaptive(limit:1,filter:{date:$s}){sum{requests}}
+durableObjectsSqlStorageGroups(limit:100,filter:{date:$s}){dimensions{namespaceId} max{storedBytes}}
 } } }"""
 
 
@@ -51,13 +54,22 @@ def world_usage(answer: dict, now: datetime) -> dict:
     periodic = account["durableObjectsPeriodicGroups"]
     if not groups or len(groups) >= 100 or len(periodic) != 1:
         raise RuntimeError("incomplete usage")
+    workers = account["workersInvocationsAdaptive"]
+    pages = account["pagesFunctionsInvocationsAdaptiveGroups"]
+    stored = account["durableObjectsSqlStorageGroups"]
+    if len(pages) != 1 or len(workers) != 1 or not 0 < len(stored) < 100:
+        raise RuntimeError("incomplete account usage")
+    totals = periodic[0]["sum"]
+    extra = {"workers": workers[0]["sum"]["requests"] + pages[0]["sum"]["requests"], "reads": totals["rowsRead"],
+             "writes": totals["rowsWritten"], "bytes": sum(g["max"]["storedBytes"] for g in stored)}
     counts = [g["sum"]["requests"] for g in groups]
     duration = periodic[0]["sum"]["duration"]
-    if any(type(n) not in (int, float) or not math.isfinite(n) or n < 0 for n in [*counts, duration]):
+    if any(type(n) not in (int, float) or not math.isfinite(n) or n < 0 for n in [*counts, duration, *extra.values(), totals["inboundWebsocketMsgCount"]]):
         raise RuntimeError("invalid usage")
     requests = sum(g["sum"]["requests"] / (20 if g["dimensions"]["type"] == "hibernation" else 1)
                    for g in groups)
-    return {"at": int(now.timestamp()*1000), "requests": math.ceil(requests), "duration": math.ceil(duration)}
+    requests += totals["inboundWebsocketMsgCount"] / 20
+    return {**extra, "at": int(now.timestamp()*1000), "requests": math.ceil(requests), "duration": math.ceil(duration)}
 
 
 def ask_cloudflare(month_start: str, query=QUERY) -> dict:

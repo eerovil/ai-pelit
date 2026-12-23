@@ -137,7 +137,7 @@ function stepHero(g, h, inp, dt) {
     h.word -= 1; h.wordT = 0.45;
     const f = nearFoe(g, h, 10);
     if (f) h.a = Math.atan2(f.x - h.x, f.z - h.z);
-    g.shots.push({ mine: true, owner: h.id, x: h.x, z: h.z, dx: Math.sin(h.a), dz: Math.cos(h.a), v: 12, t: 0.85, dmg: 40 + 6 * (h.lvl - 1) });
+    g.shots.push({ mine: true, owner: h.id, step:g.q, x: h.x, z: h.z, dx: Math.sin(h.a), dz: Math.cos(h.a), v: 12, t: 0.85, dmg: 40 + 6 * (h.lvl - 1) });
     g.fx.push(['cast', h.x, h.z]);
   }
   const slow = h.swing > 0 ? 0.35 : 1;
@@ -163,12 +163,13 @@ function strike(g, h) {
     if (g.fire) h.word = Math.min(HERO.words, h.word + 0.12);
   }
 }
-function hurtFoe(g, f, dmg, dx, dz, push, owner) {
-  if (owner && g.credit) g.credit(f, owner);
+function hurtFoe(g, f, dmg, dx, dz, push, owner, step) {
+  if (f.hp<=0) return;
   const k = KIND[f.kind];
   // The boss's bark is hard, and soft only while it is dazed from running into a tree.
   if (k.boss) { dmg *= f.st === 'stun' ? 1.8 : 0.12; if (f.st !== 'stun' && !g.hinted) { g.hinted = true; g.fx.push(['hint', 'Kuori on kova! Houkuttele hirvi päin puita.']); } }
   dmg = Math.round(dmg);
+  if (owner && g.credit && dmg>0) g.credit(f,owner,step);
   f.hp -= dmg; f.hurt = 0.18; f.awake = true;
   if (!k.heavy) { walk(g, f, dx * push, dz * push, k.r); if (f.st !== 'act') { f.st = 'rest'; f.t = Math.max(f.t, 0.3); } }
   g.fx.push(['hit', f.x, f.z, dmg, k.boss && f.st !== 'stun']);
@@ -202,7 +203,7 @@ function stepShots(g, dt) {
       const near = g.foes.some(f => Math.hypot(f.x - s.x, f.z - s.z) < KIND[f.kind].r + 0.4);
       if (near || wall || s.t <= 0) {
         s.t = 0; g.fx.push(['blast', s.x, s.z]);
-        for (const f of g.foes) { const d = Math.hypot(f.x - s.x, f.z - s.z); if (d < KIND[f.kind].r + 1.9) hurtFoe(g, f, s.dmg, (f.x - s.x) / (d || 1), (f.z - s.z) / (d || 1), 0.8, s.owner); }
+        for (const f of g.foes) { const d = Math.hypot(f.x - s.x, f.z - s.z); if (d < KIND[f.kind].r + 1.9) hurtFoe(g, f, s.dmg, (f.x - s.x) / (d || 1), (f.z - s.z) / (d || 1), 0.8, s.owner, s.step); }
         const caster = g.personal ? g.personal(s.owner) : g;
         if (caster && !caster.open && cellsOf(g.area, 'X').some(([cx, cz]) => Math.hypot(mid(cx) - s.x, mid(cz) - s.z) < 3.2)) { caster.open = true; if (caster.q === Q.RISUT) caster.q = Q.HIRVI; caster.fx.push(['burn']); }
       }

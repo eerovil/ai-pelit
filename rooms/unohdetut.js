@@ -21,10 +21,11 @@ export class SharedWorld {
       area.heroes = [];
       area.spawns = new Set(area.foes);
       area.waiting = [];
-      area.credit = (f, key) => {
+      area.credit = (f, key, step) => {
         if (!this.credit.has(f)) this.credit.set(f, new Map());
 
-        this.credit.get(f).set(key, this.players.get(key)?.g.q);
+        const hits=this.credit.get(f);
+        if (hits.get(key)!==Q.HIRVI) hits.set(key,step ?? this.players.get(key)?.g.q);
       };
       area.personal = key => {
         const g = this.players.get(key)?.g;
@@ -44,7 +45,7 @@ export class SharedWorld {
     const p = {key, g, h, name, outfit, id: ++this.serial, input:{}, paused:false};
     const reward = this.storage.get('reward:'+key);
     if (reward && (!Number.isSafeInteger(reward.rev) || reward.rev < g.rev ||
-        !reward.stats || !unpack({...save,...reward.stats}))) throw Error('Invalid reward');
+        !reward.stats || !unpack({...save,...reward.stats}))) return null;
     if (reward) {
       // Only the server advances experience. Keep any later dialogue on the phone.
       Object.assign(h, reward.stats);
@@ -53,7 +54,7 @@ export class SharedWorld {
       if (reward.won && g.q === Q.HIRVI) this.win(p);
     }
     if (!reward) {
-      if (g.rev || save.registered) throw Error('Missing reward');
+      if (g.rev || save.registered) return null;
       this.store(key,h,0,false);
     }
     g.registered=true;
@@ -95,15 +96,15 @@ export class SharedWorld {
   }
   command(p,m) {
     if (m.seq !== undefined && (!Number.isSafeInteger(m.seq) || m.seq<1 || m.seq<=(p.seq||0))) return;
-    if (m.talk) {
+    if (m.talk && m.pause) {
       const s = spotNear(p.g,p.h);
       if (s && s.id === m.talk && !p.g.down) p.talk = s.id;
     }
-    if (!m.pause && p.talk) {
+    if (!m.talk && p.talk) {
       heard(p.g,p.talk);
       p.talk = null;
     }
-    p.paused = !!m.pause && (!!p.talk || p.g.q>=Q.ILPO);
+    p.paused = !!m.pause && (!!p.talk || (p.g.area==='kyla' && p.g.q>=Q.ILPO));
     const axis = x => Number.isFinite(x) ? clamp(x,-2,2) : 0;
     p.input = p.paused || p.g.down ? {} : {mx:axis(m.mx),mz:axis(m.mz),hit:!!m.hit,
       dodge:p.g.sword && !!(m.dodge || p.input.dodge),cast:!!(m.cast || p.input.cast)};
@@ -145,14 +146,23 @@ export class SharedWorld {
     }
     stepShots(a,dt);
     for (const f of a.foes) if (f.hp <= 0) {
-      this.transaction(()=>this.award(f));
+      this.transaction(()=>this.award(f),this.credit.get(f)?.size || 0);
       a.fx.push(['fell',f.x,f.z,f.kind]);
       if (a.spawns.delete(f)) a.waiting.push({f,at:this.clock+25});
       if (f.kind!=='hirvi' && rnd(a)<0.45) a.drops.push({x:f.x,z:f.z,t:20});
     }
     a.foes = a.foes.filter(f=>f.hp>0);
     a.waiting = a.waiting.filter(({f,at})=>{
-      if (at>this.clock || people.some(({h})=>Math.hypot(h.x-f.x0,h.z-f.z0)<5)) return true;
+      if (at>this.clock) return true;
+      const nearby=people.filter(({h})=>Math.hypot(h.x-f.x0,h.z-f.z0)<5);
+      if (nearby.length) {
+        for (const {g} of nearby) if (f.kind==='hirvi' && !g.waitingForBoss) {
+          g.fx.push(['hint','Siirry kauemmas, jotta hirvi uskaltaa palata.']);
+          g.waitingForBoss=true;
+        }
+        return true;
+      }
+      if (f.kind==='hirvi') for (const {g} of people) g.waitingForBoss=false;
       const fresh = newFoe(f.kind,f.x0,f.z0);
       a.foes.push(fresh);
       a.spawns.add(fresh);
@@ -179,51 +189,80 @@ export class SharedWorld {
       others.push({id:o.id,name:o.name,outfit:o.outfit,x,z,a,move,swing,combo,dodge,hp,sword:o.g.sword});
     }
     return {t:this.clock,seq:p.seq,area:g.area,save:pack(g),down:g.down,hero:{...p.h,id:'me'},others,
-      foes:a.foes,shots:a.shots.map(({owner,...s})=>s),drops:a.drops,fx:g.fx.splice(0)};
+      foes:a.foes,shots:a.shots.map(({owner,step,...s})=>s),drops:a.drops,fx:g.fx.splice(0)};
   }
 }
 
 // Units are twentieths of a request. One active second costs 0.128 GB-s.
 // Charge the entire reservation even if the instance dies after the first frame.
 const DAY = 86400000;
+const limits = {units:2000000, ms:101562500, workers:100000, reads:5000000, writes:100000, bytes:5000000000};
+const resources = Object.keys(limits);
+const valid = n => Number.isSafeInteger(n) && n>=0;
 export class Budget {
   constructor(storage) {
-    this.db = storage;
-    this.day = storage.get('day');
-    this.left = this.until = 0;
+    this.db=storage;
+    this.day=storage.get('day');
+    this.initialized=storage.get('initialized');
+    this.free={};
   }
   update(sample,now) {
-    const date = Math.floor(now/DAY);
-    if (!sample || ![sample.at,sample.requests,sample.duration].every(n=>Number.isFinite(n) && n>=0)
-        || Math.floor(sample.at/DAY)!==date || sample.at>now || now-sample.at>3600000) return false;
+    const date=Math.floor(now/DAY);
+    if (!sample || !valid(sample.at) || Math.floor(sample.at/DAY)!==date ||
+        sample.at>now || now-sample.at>3600000) return false;
+    const used={...sample,units:sample.requests*20,ms:Math.ceil(sample.duration/0.000128)};
+    if (!resources.every(k=>valid(used[k]))) return false;
+    if (!this.day && this.initialized) return false;
     if (!this.day || this.day.date<date) {
-      this.day = {date,units:0,ms:0};
-      this.left = this.until = 0;
+      this.free={};
+      this.day={date,cap:{},at:0};
+      for (const k of resources) this.day[k]=0;
+      if (!this.initialized) this.db.put('initialized',this.initialized=true);
     }
-    const d = this.day;
-    if (d.date!==date || sample.at<d.at || ![d.units,d.ms].every(Number.isSafeInteger)) return false;
-    // The sample includes this world. Only add the remaining account allowance
-    // to blocks already consumed. Never enlarge a day's previously reduced cap.
-    d.at = sample.at;
-    d.maxUnits = Math.min(d.maxUnits ?? 1200000,d.units-this.left+Math.floor((80000-sample.requests)*20));
-    d.maxMs = Math.min(d.maxMs ?? 60937500,d.ms-Math.max(0,this.until-now)+Math.floor((10400-sample.duration)/0.000128));
+    const d=this.day;
+    if (d.date!==date || !valid(d.at) || sample.at<d.at || !resources.every(k=>valid(d[k]))) return false;
+    // Allow no more than the remaining estimate above already spent blocks.
+    // Count pending reservations against it even when the report is repeated.
+    for (const k of resources) {
+      const spent=d[k]-this.balance(k,now);
+      const cap=spent+Math.floor(limits[k]*0.8)-used[k];
+      d.cap[k]=Math.max(0,Math.min(d.cap[k]??limits[k]*0.6,cap));
+      if (d[k]>=d.cap[k]) d.closed=true;
+    }
+    d.at=sample.at;
+    d.writes+=4;
+    d.reads+=4;
+    d.workers++;
+    d.units+=20;
     this.db.put('day',d);
     return true;
   }
-  check(now,units) {
-    const d = this.day;
-    if (!d || d.date!==Math.floor(now/DAY) || now<d.at || now-d.at>3600000 ||
-        ![d.units,d.ms,d.maxUnits,d.maxMs,d.at].every(Number.isSafeInteger) || d.units<0 || d.ms<0) return 'unknown';
-    if (d.closed || d.units>d.maxUnits || d.ms>d.maxMs) return 'closed';
-    if (this.left<units || this.until<=now+1000) {
-      if (this.left<units) { d.units+=1000; this.left=1000; }
-      if (this.until<=now+1000) { d.ms+=60000; this.until=now+60000; }
-      if (d.units>d.maxUnits || d.ms>d.maxMs) d.closed=true;
-      this.db.put('day',d);
-      if (d.closed) return 'closed';
+  balance(k,now) {
+    return k==='ms'?Math.max(0,(this.free.ms||0)-now):this.free[k]||0;
+  }
+  check(now,units,rows=0) {
+    const d=this.day;
+    if (!d || d.date!==Math.floor(now/DAY) || !valid(d.at) || now<d.at || now-d.at>3600000 ||
+        !resources.every(k=>valid(d[k]) && valid(d.cap?.[k]))) return 'unknown';
+    if (d.closed) return 'closed';
+    // Reserve room for the KV row and its index. Overestimate the size of each save.
+    const cost={units,ms:1000,workers:units===20?1:0,reads:rows*2,writes:rows*2,bytes:rows*1024};
+    const block={units:1000,ms:60000,workers:50,reads:200,writes:200,bytes:102400};
+    let dirty=false;
+    for (const k of resources) {
+      if (this.balance(k,now)<cost[k]) {
+        const size=Math.max(block[k],cost[k]);
+        d[k]+=size;
+        this.free[k]=size+(k==='ms'?now:0);
+        dirty=true;
+      }
+      if (k!=='ms') this.free[k]=(this.free[k]||0)-cost[k];
     }
-    this.left-=units;
-    return d.units>=d.maxUnits*0.8 || d.ms>=d.maxMs*0.8 ? 'slow' : 'ok';
+    if (dirty) d.writes+=2;
+    if (resources.some(k=>d[k]>=d.cap[k])) d.closed=true;
+    if (dirty || d.closed) this.db.put('day',d);
+    if (d.closed) return 'closed';
+    return resources.some(k=>d[k]>=d.cap[k]*0.8)?'slow':'ok';
   }
 }
 
@@ -232,7 +271,10 @@ export class WorldSession {
     this.ctx=ctx;
     this.cleanName=cleanName;
     this.sockets=new Map();
-    this.world=new SharedWorld(ctx.storage.kv,fn=>ctx.storage.transactionSync(fn));
+    this.world=new SharedWorld(ctx.storage.kv,(fn,rows)=>{
+      if (this.check(0,rows)) throw Error('Award budget exhausted');
+      ctx.storage.transactionSync(fn);
+    });
     this.budget=new Budget(ctx.storage.kv);
   }
   update(sample) {
@@ -242,9 +284,9 @@ export class WorldSession {
       return ok;
     });
   }
-  check(units) {
+  check(units,rows=0) {
     const now=Date.now();
-    const status=this.budget.check(now,units);
+    const status=this.budget.check(now,units,rows);
     this.slow=status==='slow';
     if (status==='closed' || status==='unknown') {
       this.stop(status);
@@ -294,7 +336,7 @@ export class WorldSession {
   }
   message(ws,text) {
     const s=this.sockets.get(ws);
-    if (!s || this.check(1)) return;
+    if (!s || this.check(1,s.p?0:1)) return;
     if (Date.now()-s.since>=1000) { s.since=Date.now(); s.count=0; }
     if (++s.count>16 || typeof text!=='string' || text.length>2048) return this.drop(ws,4003,'input');
     let m;

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SharedWorld, Budget, WorldSession } from '../../rooms/unohdetut.js';
 
+const readings={workers:0,reads:0,writes:0,bytes:0};
 function setup() {
   const data = new Map();
   const storage = {
@@ -45,17 +46,17 @@ test('A4 A8 reservations survive crashes and shrink with measured account use',(
   const {storage,data}=setup(), now=Date.UTC(2026,11,24,1);
   const meter=new Budget(storage);
   assert.equal(meter.check(now,20),'unknown');
-  meter.update({at:now,requests:0,duration:0},now);
+  meter.update({...readings,at:now,requests:0,duration:0},now);
   assert.equal(meter.check(now,20),'ok');
   const first=data.get('day');
   const next=new Budget(storage);
   assert.equal(next.check(now+1,20),'ok');
   assert.ok(data.get('day').units>first.units && data.get('day').ms>first.ms);
-  next.update({at:now+2,requests:79999,duration:0},now+2);
+  next.update({...readings,at:now+2,requests:79999,duration:0},now+2);
   assert.equal(next.check(now+2,1),'closed');
   const midnight=Date.UTC(2026,11,25);
   assert.equal(next.check(midnight,20),'unknown');
-  next.update({at:midnight,requests:0,duration:0},midnight);
+  next.update({...readings,at:midnight,requests:0,duration:0},midnight);
   assert.equal(next.check(midnight,20),'ok');
   assert.equal(next.check(midnight+7200000,1),'unknown');
 });
@@ -116,7 +117,7 @@ test('A11 the chapter, step and level survive, empty places take no simulation w
 function session() {
   const {storage,data}=setup();
   const server=new WorldSession({storage:{kv:storage,transactionSync:f=>f()},abort(){ throw Error('abort'); }},x=>x);
-  server.update({at:Date.now(),requests:0,duration:0});
+  server.update({...readings,at:Date.now(),requests:0,duration:0});
   function open(id,version=2) {
     const ws={close(code){ this.code=code; }};
     server.sockets.set(ws,{since:Date.now(),count:0});
@@ -151,7 +152,7 @@ test('A4 running world closes on a reduced report, including silent players',()=
   const {server,open}=session();
   const a=open(1),b=open(2);
   server.message(a,'{"hit":true,"seq":2}');
-  server.update({at:Date.now(),requests:80000,duration:0});
+  server.update({...readings,at:Date.now(),requests:80000,duration:0});
   assert.equal(a.code,4008);
   assert.equal(b.code,4008);
   assert.equal(server.world.players.size,0);
@@ -163,7 +164,40 @@ test('A5 a known hero cannot restart from zero or carry forged upgrades',()=>{
   const current=w.snapshot(p).save;
   assert.equal(current.registered,true);
   assert.equal(join(w,'a',{...current,damage:1}).h.damage,p.h.damage);
-  assert.throws(()=>join(w,'a',{...current,rev:1}),/Invalid reward/);
+  assert.equal(join(w,'a',{...current,rev:1}),null);
   data.delete('reward:a');
-  assert.throws(()=>join(w,'a',current),/Missing reward/);
+  assert.equal(join(w,'a',current),null);
+});
+
+test('A4 A8 each resource closes the world and stale or missing counters fail closed',()=>{
+  const now=Date.UTC(2026,11,24,10);
+  const sample={...readings,requests:0,duration:0,at:now};
+  for (const [k,v] of Object.entries({workers:80000,requests:80000,duration:10400,reads:4000000,writes:80000,bytes:4000000000})) {
+    const {storage}=setup();
+    const meter=new Budget(storage);
+    assert.ok(meter.update({...sample,[k]:v},now));
+    assert.equal(meter.check(now,20),'closed',k);
+  }
+  const {storage,data}=setup();
+  const meter=new Budget(storage);
+  assert.equal(meter.update({...sample,bytes:null},now),false);
+  assert.ok(meter.update(sample,now));
+  assert.equal(meter.update({...sample,at:now-1},now),false);
+  assert.equal(meter.check(now+3600001,1),'unknown');
+  data.delete('day');
+  const cold=new Budget(storage);
+  assert.equal(cold.update(sample,now),false);
+  assert.equal(cold.check(now,1),'unknown');
+});
+
+test('A5 a fire word arriving after disconnect still gives its caster credit',()=>{
+  const {w}=setup();
+  const a=join(w,'a'), b=join(w,'b');
+  const area=w.places.korpi, f=area.foes.find(o=>o.kind==='hirvi');
+  f.hp=1;
+  area.shots.push({mine:true,owner:a.key,step:a.g.q,x:f.x,z:f.z,v:0,dx:0,dz:0,dmg:100,t:1});
+  w.leave(a.key);
+  w.step(1/60);
+  assert.equal(join(w,'a').g.q,7);
+  assert.equal(b.g.q,6);
 });

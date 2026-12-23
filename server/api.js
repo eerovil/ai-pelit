@@ -1075,7 +1075,9 @@ async function world(request, env, ctx) {
     if (request.headers.get('origin') !== url.origin) return fail(403,'same origin only');
   }
   if (!env.ROOMS) return fail(503,'no world');
-  const obj = env.ROOMS.get(env.ROOMS.idFromName('unohdetut-v2'));
+  // Branch previews share the namespace but must never join the live world.
+  const preview = url.hostname.endsWith('.ai-pelit.pages.dev');
+  const obj = env.ROOMS.get(env.ROOMS.idFromName(preview ? 'unohdetut-preview' : 'unohdetut-v2'));
   if (admin) {
     const sample = await readBody(request);
     if (!sample) return fail(400,'bad sample');
