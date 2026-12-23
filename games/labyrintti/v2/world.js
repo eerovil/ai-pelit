@@ -1,5 +1,5 @@
 'use strict';
-// Labyrintti v1: the rules as plain functions and numbers, no drawing. A maze is a grid of
+// Labyrintti v2: the rules as plain functions and numbers, no drawing. A maze is a grid of
 // cells with hedge lines between them, stored as tiles: even tile numbers are hedge lines (HEDGE
 // metres wide), odd ones are the paths (WAY metres wide). x grows right, z grows down on the map.
 const HEDGE = 0.9, WAY = 2.5, PITCH = HEDGE + WAY, TALL = 2.5, EYE = 1.55;
