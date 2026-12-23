@@ -115,6 +115,11 @@ function input() {
 // ---- Talking, and the cards that tell the story ----
 let lines = [], lineAt = 0, lineT = 0, talkTo = null, afterCard = null;
 function startTalk(id) {
+  if(id==='ilpo' && game.q===Q.LOPPU && !Chapters.get(2)) {
+    Chapters.load(2).catch(()=>say('Luku ei latautunut. Yritä uudelleen.',3));
+    say('Ladataan järveä… Puhu hetken päästä uudelleen.',3);
+    return;
+  }
   letGo(); lines = talk(id, game); talkTo = id; lineAt = 0;
   if (!lines.length) return;
   mode = 'talk'; $('talk').hidden = false; sfx('valinta', 0.25); showLine();
@@ -124,6 +129,7 @@ $('talk').addEventListener('pointerup', () => {
   if (mode !== 'talk' || performance.now() - lineT < 180) return;
   if (++lineAt < lines.length) { sfx('valinta', 0.15, 1.2); showLine(); return; }
   $('talk').hidden = true; mode = 'play';
+  WorldLink.finish(talkTo);
   talkTo = null;
 });
 function storyChanged({q,fire:word,sword}) {
@@ -135,7 +141,7 @@ function storyChanged({q,fire:word,sword}) {
     return;
   }
   if (game.q !== q && game.q === Q.MIEKKA) say('Miekka… Ilpo lupasi minulle miekan!', 4);
-  if (game.q !== q && game.q === Q.LOPPU) { song(); cards(THE_END); }
+  if (game.q !== q && game.q === Q.LOPPU) { Chapters.load(2).catch(()=>{}); song(); cards(THE_END); }
 }
 function cards(list, then) {
   letGo(); mode = 'card'; lines = list; lineAt = 0; afterCard = then || null; lineT = performance.now();
@@ -277,4 +283,23 @@ function frame(now) {
   }
   requestAnimationFrame(frame);
 }
-showMenu(); resize(); document.addEventListener("DOMContentLoaded",()=>requestAnimationFrame(frame));
+async function openStory() {
+  $('go').disabled=$('fresh').disabled=true;
+  let saved;
+  try {
+    saved=JSON.parse(localStorage.getItem(KEY+'maailma')??localStorage.getItem(KEY+'tallennus'));
+  } catch {} // readSave handles corrupt or unavailable storage.
+  const n=saved?.story?.chapter;
+  if(n>1 || (saved?.story?.step??saved?.q)===Q.LOPPU) {
+    try { await Chapters.load(n>1?n:2); }
+    catch {
+      $('note').textContent='Luku ei latautunut. Avaa peli uudelleen.';
+      return;
+    }
+  }
+  showMenu();
+  $('go').disabled=$('fresh').disabled=false;
+  resize();
+  requestAnimationFrame(frame);
+}
+openStory();

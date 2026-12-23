@@ -1,4 +1,4 @@
-"""Unohdetut v3 (#721): chapter 1 of the big role-playing game.
+"""Unohdetut v4 (#722): chapters 1 and 2 of the big role-playing game.
 
 The rules (world.js, foes.js, chapters.js are plain functions) are tested in the page on games of their
 own, the rest by playing with fingers. Case numbers (A1...) are the acceptance cases on the issue."""
@@ -117,7 +117,7 @@ def simulation(page):
       WorldLink.choose=action=>{world.command(p,{action,rev:game.rev}); WorldLink.receive(structuredClone(world.snapshot(p)));};
       document.getElementById('talk').addEventListener('pointerup',()=>{
         if (mode==='play' && p) {
-          world.command(p,{});
+          world.command(p,{finish:p.talk});
           WorldLink.receive(structuredClone(world.snapshot(p)));
         }
       });
@@ -268,7 +268,6 @@ def test_a4_every_place_the_game_keeps_can_be_walked_away_from(page):
 def test_a5_the_boss_asks_for_dodging(page):
     got = rules(page, """return { dodge: [3, 4, 5].flatMap(l => [1, 2, 3, 4].map(s => bossFight(l, s * 77, {}))),
       hit: [3, 4, 5].flatMap(l => [1, 2, 3].map(s => bossFight(l, s * 77, { dodge: false }))), still: [3, 4, 5].map(l => bossFight(l, 7, { still: true })) };""")
-    print(got)
     assert not any(r["won"] for r in got["still"] + got["hit"]), got
     assert all(r["won"] for r in got["dodge"]), got
     assert all(20 <= r["s"] <= 150 for r in got["dodge"]), got
@@ -503,3 +502,16 @@ def test_lake_by_fingers(site, context):
     page.click("#go")
     assert page.evaluate("[game.chapter,game.q,game.area]") == [2,3,"2:selka"]
     assert not page.errors
+
+
+def test_lake_file_only_at_crossing_and_failed_resume_preserves_save(site, context):
+    p = open_game(site, context)
+    assert p.evaluate("!Chapters.get(2)")
+    raw = save(story={"chapter":2,"step":1}, rest={"area":"2:sydan","x":17,"z":26})
+    p.evaluate("([key,value])=>localStorage.setItem(key,value)", [KEY+"tallennus",raw])
+    (site.root / URL / "chapter2.js").unlink()
+    p.reload()
+    p.wait_for_function("$('note').textContent.includes('ei latautunut')", timeout=4000)
+    assert p.is_disabled("#go") and p.is_disabled("#fresh")
+    assert p.evaluate("key=>localStorage.getItem(key)", KEY+"tallennus")==raw
+    assert not p.errors

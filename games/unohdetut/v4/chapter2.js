@@ -22,7 +22,7 @@ Chapters.add(2,()=>{
       '~~~~~~..~~~~~~',
       '~~~~~~~~~~~~~~',
     ]},
-    sydan:{name:'Vipusen sydän',theme:'korpi',north:'selka',south:'saari',lock:2,cave:true,map:[
+    sydan:{name:'Vipusen sydän',theme:'korpi',north:'selka',south:'saari',cave:true,map:[
       '######GG######',
       '#####.,,.#####',
       '####...R..####',
@@ -37,7 +37,7 @@ Chapters.add(2,()=>{
       '#####.,,.#####',
       '######GG######',
     ]},
-    selka:{name:'Mustanselkä',theme:'kyla',south:'sydan',map:[
+    selka:{requires:2,name:'Mustanselkä',theme:'kyla',south:'sydan',map:[
       '~~~~~~~~~~~~~~',
       '~~~..o....~~~~',
       '~~..........~~',
@@ -69,7 +69,7 @@ Chapters.add(2,()=>{
   ];
   const spots=[
     {id:'vene',area:'2:saari',x:7,z:15.5,label:'Kotiin'},
-    {id:'vipunen',area:'2:sydan',x:7.5,z:2.5,label:'Kuuntele',at:q=>!q},
+    {id:'vipunen',area:'2:sydan',x:7.5,z:2.5,label:'Kuule',at:q=>q!==1},
     {id:'kaiku',area:'2:sydan',x:7.5,z:2.5,label:'Kaiku',at:q=>q===1}
   ];
   const lines={
@@ -90,7 +90,7 @@ Chapters.add(2,()=>{
       'Sinä parsit sen itse. Punaisella langalla, sillä muuta ei ollut.',
       'Jään alta kuuluu Lyylin ääni. ”Älä tule Pohjolaan.”',
       'Luku 2 päättyy.'],
-    talk:id=>lines[id],
+    talk:(id,g)=>id==='vipunen' && g.q>=2 ? [lines.vipunen[3]] : lines[id],
     heard(g,id) {
       if(id==='vene') crossLake(g,{area:'kyla',x:17,z:18});
       if(id==='vipunen' && !g.q || id==='kaiku' && g.q===1) g.q++;

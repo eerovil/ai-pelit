@@ -229,7 +229,7 @@ function nearThings(g, h, dt) {
   if (letterAt(g.area, Math.floor(h.x / CELL), Math.floor(h.z / CELL)) === 'G') {
     const A = AREAS[g.area], north = h.z < A.map.length * CELL / 2, to = north ? A.north : A.south;
     if (!to) return;
-    if(north && A.lock>g.q) {
+    if(!Chapters.unlocked(g,to)) {
       h.z+=CELL*.6;
       g.fx.push(['hint','Jää sulkee tien. Kuuntele sydänkiveä.']);
       return;
@@ -263,6 +263,7 @@ function unpack(s) {
   if (typeof s.key === "string" && /^[a-f0-9]{32}$/.test(s.key)) g.key = s.key;
   g.registered = s.registered === true;
   g.rev = num(s.rev, 0, Number.MAX_SAFE_INTEGER) ? s.rev : 0;
+  if (!Chapters.unlocked(g,g.rest.area)) return null;
   enter(g, g.rest.area, g.rest);
   if (solidAt(g, h.x, h.z)) return null;
   h.hp = h.maxHp; h.word = g.fire ? HERO.words : 0;

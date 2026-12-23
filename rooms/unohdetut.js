@@ -38,7 +38,7 @@ export class SharedWorld {
     return this.places[id];
   }
 
-  join(key, save, name, outfit, client=4) {
+  join(key, save, name, outfit, client=4, admit=()=>true) {
     if (!unpack(save) || !Number.isSafeInteger(save.rev??0) || (save.rev??0)<0) return null;
     const row=this.storage.get('reward:'+key);
     if (!row && (save.rev || save.registered)) return null;
@@ -48,7 +48,7 @@ export class SharedWorld {
         !Number.isSafeInteger(row.stats.damage) || !Number.isSafeInteger(row.stats.maxHp))) return null;
     const current=row?.schema===3;
     const g=unpack(current ? row.stats : {...save,...row?.stats});
-    if (!g || client===3 && g.chapter>1 || !current && (g.chapter===2 || AREAS[g.area].chapter===2)) return null;
+    if (!g || !current && (g.chapter!==1 || AREAS[g.area].chapter)) return null;
     g.client=client;
     const h=g.heroes[0];
     if (current) {
@@ -57,6 +57,7 @@ export class SharedWorld {
       Saga.derive(h);
       h.hp=h.maxHp;
     }
+    if (!admit(g) || client===3 && g.chapter>1) return null;
     h.id=key;
     g.shared=g.registered=true;
     g.rev=row?.rev??0;
@@ -147,12 +148,17 @@ export class SharedWorld {
     }
     if (m.talk && m.pause) {
       const s = spotNear(p.g,p.h);
-      if (s && s.id === m.talk && !p.g.down) p.talk = s.id;
+      if (s && s.id === m.talk && !p.g.down && !p.talk) {
+        p.talk=s.id;
+        p.talkRev=p.g.rev;
+      }
     }
     if (!m.talk && p.talk) {
       const from=p.g.area;
       this.change(p,()=>{
         const before=JSON.stringify(pack(p.g));
+        if(p.g.client!==3 && (m.finish!==p.talk || p.talkRev!==p.g.rev ||
+          spotNear(p.g,p.h)?.id!==p.talk || p.g.down)) return false;
         heard(p.g,p.talk);
         return JSON.stringify(pack(p.g))!==before;
       });
@@ -162,7 +168,7 @@ export class SharedWorld {
       }
       p.talk = null;
     }
-    p.paused = !!m.pause && (!!p.talk || (p.g.area==='kyla' && p.g.q>=Q.ILPO));
+    p.paused = !!m.pause && (!!p.talk || (p.g.chapter===1 && p.g.area==='kyla' && p.g.q>=Q.ILPO));
     const axis = x => Number.isFinite(x) ? clamp(x,-2,2) : 0;
     p.input = p.paused || p.g.down ? {} : {mx:axis(m.mx),mz:axis(m.mz),hit:!!m.hit,
       tap:!!(m.hit || p.input.tap),
@@ -260,7 +266,7 @@ export class SharedWorld {
       const {role,weapon,coat}=o.h.path;
       others.push({role,weapon,coat,id:o.id,name:o.name,outfit:o.outfit,x,z,a,move,swing,combo,dodge,hp,sword:o.g.sword});
     }
-    return {result:p.result,t:this.clock,seq:p.seq,area:g.area,save:pack(g),down:g.down,hero:{...p.h,id:'me'},others,
+    return {result:p.result,t:this.clock,seq:p.seq,area:g.area,save:pack(g),down:g.down,hero:{...p.h,id:'me',path:{...p.h.path,quests:p.h.path.quests.slice(0,g.chapter===1?2:g.chapter*3)}},others,
       foes:a.foes,shots:a.shots.map(({owner,step,...s})=>s),drops:a.drops,fx:g.fx.splice(0)};
   }
 }
@@ -424,7 +430,12 @@ export class WorldSession {
       if (m.v!==3 && m.v!==4) return this.drop(ws,4002,'version');
       if (typeof m.key!=='string' || !/^[a-f0-9]{32}$/.test(m.key)) return this.drop(ws,4003,'key');
       if (!unpack(m.save)) return this.drop(ws,4003,'save');
-      if (!this.slow) {
+      const admit=g=>{
+        if(m.v===3 && g.chapter>1) {
+          this.drop(ws,4002,'version');
+          return false;
+        }
+
         for (const [other,o] of this.sockets) if (o.p?.key===m.key) this.drop(other,4000,'replaced');
         if (this.world.players.size>=50) {
           for (const [other,o] of this.sockets) if (o.p && s.active-o.active>1800000) {
@@ -432,10 +443,13 @@ export class WorldSession {
             break;
           }
         }
-      }
-      if (this.world.players.size>=50 || this.slow) return this.drop(ws,4001,'full');
+        if(this.world.players.size<50) return true;
+        this.drop(ws,4001,'full');
+        return false;
+      };
+      if(this.slow) return this.drop(ws,4001,'full');
       const outfit=typeof m.outfit==='string' && /^[a-z0-9_-]{1,48}$/i.test(m.outfit) ? m.outfit : 'haalari';
-      s.p=this.world.join(m.key,m.save,this.cleanName(m.name)||'Kulkija',outfit,m.v);
+      s.p=this.world.join(m.key,m.save,this.cleanName(m.name)||'Kulkija',outfit,m.v,admit);
       if (!s.p) return this.drop(ws,4003,'save');
     }
     this.world.command(s.p,m);

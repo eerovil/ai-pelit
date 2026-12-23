@@ -156,7 +156,7 @@ const SPOTS = [
 const spotThere = (s, q) => !s.at || s.at(q);
 // What is said, by who one turns to and the step. A pair is [speaker, words].
 function talk(id, g) {
-  if(AREAS[g.area].chapter) return Chapters.get(AREAS[g.area].chapter).talk(id);
+  if(AREAS[g.area].chapter) return Chapters.get(AREAS[g.area].chapter).talk(id,g);
   const q = villageStep(g), S = 'sina';
   if (id === 'lyyli') {
     if (q === Q.HERAA) return [
@@ -266,7 +266,7 @@ const THE_END = [
   'Sinä yönä laulu kuului taas. Se oli lähempänä.',
   'Aamulla Onnin rantatupa oli tyhjä. Kukaan ei muistanut Onnia.',
   'Paitsi sinä. Ja ehkä Lyyli, joka ei sano mitään.',
-  'Luku 2 · Hengittävä saari. Hae Ilpolta veneen hankaimet.',
+  'Luku 1 päättyy. Hae Ilpolta veneen hankaimet.',
 ];
 
 // The Worker imports these classic scripts as modules.
