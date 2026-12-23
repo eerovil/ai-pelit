@@ -43,7 +43,9 @@ export class SharedWorld {
     g.shared = true;
     const p = {key, g, h, name, outfit, id: ++this.serial, input:{}, paused:false};
     const reward = this.storage.get('reward:'+key);
-    if (reward && reward.rev > g.rev) {
+    if (reward && (!Number.isSafeInteger(reward.rev) || reward.rev < g.rev ||
+        !reward.stats || !unpack({...save,...reward.stats}))) throw Error('Invalid reward');
+    if (reward) {
       // Only the server advances experience. Keep any later dialogue on the phone.
       Object.assign(h, reward.stats);
       h.hp = h.maxHp;
@@ -51,9 +53,10 @@ export class SharedWorld {
       if (reward.won && g.q === Q.HIRVI) this.win(p);
     }
     if (!reward) {
-      if (g.rev) throw Error('Missing reward');
+      if (g.rev || save.registered) throw Error('Missing reward');
       this.store(key,h,0,false);
     }
+    g.registered=true;
     this.place(g.area);
     this.players.set(key,p);
     return p;
@@ -87,8 +90,8 @@ export class SharedWorld {
     }
   }
   store(key,h,rev,won) {
-    const {lvl,xp,maxHp,damage} = h;
-    this.storage.put('reward:'+key,{rev,won:!!won,stats:{lvl,xp,maxHp,damage}});
+    const {lvl,xp,maxHp,damage,gear} = h;
+    this.storage.put('reward:'+key,{rev,won:!!won,stats:{lvl,xp,maxHp,damage,gear}});
   }
   command(p,m) {
     if (m.seq !== undefined && (!Number.isSafeInteger(m.seq) || m.seq<1 || m.seq<=(p.seq||0))) return;
@@ -102,7 +105,8 @@ export class SharedWorld {
     }
     p.paused = !!m.pause && (!!p.talk || p.g.q>=Q.ILPO);
     const axis = x => Number.isFinite(x) ? clamp(x,-2,2) : 0;
-    p.input = {mx:axis(m.mx),mz:axis(m.mz),hit:!!m.hit,dodge:!!m.dodge,cast:!!m.cast};
+    p.input = p.paused || p.g.down ? {} : {mx:axis(m.mx),mz:axis(m.mz),hit:!!m.hit,
+      dodge:p.g.sword && !!(m.dodge || p.input.dodge),cast:!!(m.cast || p.input.cast)};
     p.seq = m.seq;
   }
   step(dt) {
@@ -191,7 +195,7 @@ export class Budget {
   update(sample,now) {
     const date = Math.floor(now/DAY);
     if (!sample || ![sample.at,sample.requests,sample.duration].every(n=>Number.isFinite(n) && n>=0)
-        || Math.floor(sample.at/DAY)!==date || sample.at>now || now-sample.at>5400000) return false;
+        || Math.floor(sample.at/DAY)!==date || sample.at>now || now-sample.at>3600000) return false;
     if (!this.day || this.day.date<date) {
       this.day = {date,units:0,ms:0};
       this.left = this.until = 0;
@@ -208,7 +212,7 @@ export class Budget {
   }
   check(now,units) {
     const d = this.day;
-    if (!d || d.date!==Math.floor(now/DAY) || now<d.at || now-d.at>5400000 ||
+    if (!d || d.date!==Math.floor(now/DAY) || now<d.at || now-d.at>3600000 ||
         ![d.units,d.ms,d.maxUnits,d.maxMs,d.at].every(Number.isSafeInteger) || d.units<0 || d.ms<0) return 'unknown';
     if (d.closed || d.units>d.maxUnits || d.ms>d.maxMs) return 'closed';
     if (this.left<units || this.until<=now+1000) {
@@ -232,7 +236,11 @@ export class WorldSession {
     this.budget=new Budget(ctx.storage.kv);
   }
   update(sample) {
-    return this.budget.update(sample,Date.now());
+    return this.guard(()=>{
+      const ok=this.budget.update(sample,Date.now());
+      if (ok && this.sockets.size) this.check(0);
+      return ok;
+    });
   }
   check(units) {
     const now=Date.now();
@@ -244,7 +252,7 @@ export class WorldSession {
     }
   }
   accept() {
-    const reason=this.check(20);
+    const reason=this.guard(()=>this.check(20));
     if (reason) return new Response(reason,{status:503});
     const [client,ws]=Object.values(new WebSocketPair());
     ws.accept();
@@ -263,7 +271,7 @@ export class WorldSession {
     return new Response(null,{status:101,webSocket:client});
   }
   guard(fn) {
-    try { fn(); }
+    try { return fn(); }
     catch (error) {
       console.error('World unavailable',error.name);
       this.stop('unknown');
@@ -292,10 +300,21 @@ export class WorldSession {
     let m;
     try { m=JSON.parse(text); } catch {}
     if (!m || typeof m!=='object') return this.drop(ws,4003,'input');
+    if (!Number.isSafeInteger(m.seq) || m.seq<1) return this.drop(ws,4003,'sequence');
+    s.active=Date.now();
     if (!s.p) {
       if (m.v!==2) return this.drop(ws,4002,'version');
       if (typeof m.key!=='string' || !/^[a-f0-9]{32}$/.test(m.key)) return this.drop(ws,4003,'key');
-      for (const [other,o] of this.sockets) if (o.p?.key===m.key) this.drop(other,4000,'replaced');
+      if (!unpack(m.save)) return this.drop(ws,4003,'save');
+      if (!this.slow) {
+        for (const [other,o] of this.sockets) if (o.p?.key===m.key) this.drop(other,4000,'replaced');
+        if (this.world.players.size>=50) {
+          for (const [other,o] of this.sockets) if (o.p && s.active-o.active>1800000) {
+            this.drop(other,4004,'idle');
+            break;
+          }
+        }
+      }
       if (this.world.players.size>=50 || this.slow) return this.drop(ws,4001,'full');
       const outfit=typeof m.outfit==='string' && /^[a-z0-9_-]{1,48}$/i.test(m.outfit) ? m.outfit : 'haalari';
       s.p=this.world.join(m.key,m.save,this.cleanName(m.name)||'Kulkija',outfit);

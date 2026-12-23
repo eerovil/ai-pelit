@@ -238,7 +238,7 @@ function nearThings(g, h, dt) {
 
 // ---- What is kept (ui.js writes it) ----
 const SAVE_V = 1;
-function pack(g) { const h = g.heroes[0]; return { v: SAVE_V, story: {chapter: g.chapter || 1, step:g.q}, rev: g.rev || 0, maxHp: h.maxHp, damage: h.damage, gear: h.gear, q: g.q, met: g.met, sword: g.sword, fire: g.fire, open: g.open, rest: g.rest, lvl: h.lvl, xp: h.xp }; }
+function pack(g) { const h = g.heroes[0]; return { v: SAVE_V, story: {chapter: g.chapter || 1, step:g.q}, rev: g.rev || 0, registered: !!g.registered, maxHp: h.maxHp, damage: h.damage, gear: h.gear, q: g.q, met: g.met, sword: g.sword, fire: g.fire, open: g.open, rest: g.rest, lvl: h.lvl, xp: h.xp }; }
 // The game a save holds, or null when it cannot be read as one.
 function unpack(s) {
   const num = (v, a, b) => Number.isInteger(v) && v >= a && v <= b;
@@ -254,6 +254,7 @@ function unpack(s) {
   h.damage = num(s.damage, 1, dmgAt(h.lvl)) ? s.damage : dmgAt(h.lvl);
   h.gear = num(s.gear, 0, 99) ? s.gear : 0;
   if (typeof s.key === "string" && /^[a-f0-9]{32}$/.test(s.key)) g.key = s.key;
+  g.registered = s.registered === true;
   g.rev = num(s.rev, 0, Number.MAX_SAFE_INTEGER) ? s.rev : 0;
   enter(g, g.rest.area, g.rest);
   if (solidAt(g, h.x, h.z)) return null;

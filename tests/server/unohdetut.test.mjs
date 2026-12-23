@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { SharedWorld, Budget } from '../../rooms/unohdetut.js';
+import { SharedWorld, Budget, WorldSession } from '../../rooms/unohdetut.js';
 
 function setup() {
   const data = new Map();
@@ -111,4 +111,59 @@ test('A11 the chapter, step and level survive, empty places take no simulation w
     assert.deepEqual(Object.keys(w.places).sort(),['extra99','korpi']);
     assert.equal(unpack(pack(high.g)).heroes[0].lvl,501);
   } finally { for(let i=0;i<100;i++) delete AREAS['extra'+i]; }
+});
+
+function session() {
+  const {storage,data}=setup();
+  const server=new WorldSession({storage:{kv:storage,transactionSync:f=>f()},abort(){ throw Error('abort'); }},x=>x);
+  server.update({at:Date.now(),requests:0,duration:0});
+  function open(id,version=2) {
+    const ws={close(code){ this.code=code; }};
+    server.sockets.set(ws,{since:Date.now(),count:0});
+    server.message(ws,JSON.stringify({key:id.toString(16).padStart(32,'0'),v:version,save:save(),seq:1}));
+    return ws;
+  }
+  return {server,open,data};
+}
+
+test('A3 A7 A8 replace at capacity, stale input, old protocol, flood and release',()=>{
+  const {server,open}=session();
+  assert.equal(open(1,1).code,4002);
+  const clients=Array.from({length:50},(_,i)=>open(i));
+  assert.equal(server.world.players.size,50);
+  assert.equal(open(51).code,4001);
+  const replacement=open(0);
+  assert.equal(clients[0].code,4000);
+  server.message(clients[0],'{"hit":true,"seq":3}');
+  server.drop(clients[0]);
+  assert.equal(server.sockets.get(replacement).p.input.hit,false);
+  assert.equal(server.world.players.size,50);
+  for(let i=2;i<=18;i++) server.message(replacement,JSON.stringify({seq:i}));
+  assert.equal(replacement.code,4003);
+  assert.equal(open(51).code,undefined);
+  server.sockets.get(clients[1]).active-=1800001;
+  assert.equal(open(52).code,undefined);
+  assert.equal(clients[1].code,4004);
+  assert.equal(server.world.players.size,50);
+});
+
+test('A4 running world closes on a reduced report, including silent players',()=>{
+  const {server,open}=session();
+  const a=open(1),b=open(2);
+  server.message(a,'{"hit":true,"seq":2}');
+  server.update({at:Date.now(),requests:80000,duration:0});
+  assert.equal(a.code,4008);
+  assert.equal(b.code,4008);
+  assert.equal(server.world.players.size,0);
+});
+
+test('A5 a known hero cannot restart from zero or carry forged upgrades',()=>{
+  const {w,data}=setup();
+  const p=join(w,'a');
+  const current=w.snapshot(p).save;
+  assert.equal(current.registered,true);
+  assert.equal(join(w,'a',{...current,damage:1}).h.damage,p.h.damage);
+  assert.throws(()=>join(w,'a',{...current,rev:1}),/Invalid reward/);
+  data.delete('reward:a');
+  assert.throws(()=>join(w,'a',current),/Missing reward/);
 });

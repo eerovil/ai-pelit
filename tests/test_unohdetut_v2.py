@@ -80,7 +80,7 @@ def simulation(page):
     page.add_init_script(source + """
     addEventListener('DOMContentLoaded',()=>{
       if (!location.pathname.includes('unohdetut')) return;
-      const db=new Map(); db.put=db.set;
+      const db={get:k=>JSON.parse(sessionStorage.getItem(k)),put:(k,v)=>sessionStorage.setItem(k,JSON.stringify(v))};
       const world=window.sim=new SharedWorld(db);
       let p;
       WorldLink.start=()=>{

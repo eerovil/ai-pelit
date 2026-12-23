@@ -2,7 +2,7 @@
 // Only input changes go up. Enemy and player positions always come from the world.
 const WorldLink = (() => {
   let socket, retry, watchdog, attempts=0, seq=0, sent='', next=0, slow=false;
-  let ready=false, pending={}, tracks=new Map(), stopped=false;
+  let ready=false, pending={}, previousInput={}, tracks=new Map(), stopped=false;
   const notice = message => {
     $('network').hidden=!message;
     $('network').textContent=message;
@@ -34,12 +34,14 @@ const WorldLink = (() => {
     const permanent={
       4000:'Peli jatkuu toisessa ikkunassa.',
       4002:'Päivitä peli palaamalla pelilistaan.',
+      4004:'Paikka vapautettiin toiselle pelaajalle. Avaa peli uudelleen jatkaaksesi.',
       4003:'Maailmaan ei päästy. Palaa pelilistaan ja yritä uudelleen.'
     };
     if (permanent[code]) { stopped=true; notice(permanent[code]); return; }
-    let delay=Math.min(30000,1000*2**Math.min(5,attempts++));
+    let delay=Math.min(30000,(1000+Math.random()*500)*2**Math.min(5,attempts++));
     if (code===4008) {
       const morning=(Math.floor(Date.now()/86400000)+1)*86400000;
+      try { localStorage.setItem(KEY+'tauko',String(morning)); } catch {}
       delay=morning-Date.now()+1000;
       notice('Päivän peliaika täyttyi. Maailma aukeaa klo '+new Date(morning).toLocaleTimeString('fi-FI',{hour:'2-digit',minute:'2-digit'})+'.');
     } else notice(code===4001?'Maailma on täynnä. Odotetaan paikkaa…':
@@ -49,6 +51,13 @@ const WorldLink = (() => {
   function connect() {
     clearTimeout(retry);
     if (stopped) return;
+    let until;
+    try { until=Number(localStorage.getItem(KEY+'tauko')); } catch {}
+    if (until>Date.now() && until<=Date.now()+86400000) {
+      notice('Päivän peliaika täyttyi. Maailma aukeaa klo '+new Date(until).toLocaleTimeString('fi-FI',{hour:'2-digit',minute:'2-digit'})+'.');
+      retry=setTimeout(connect,until-Date.now()+1000);
+      return;
+    }
     notice('Etsitään yhteistä maailmaa…');
     const ws=socket=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/api/unohdetut');
     arm(ws);
@@ -57,7 +66,7 @@ const WorldLink = (() => {
       if (ws!==socket) return;
       let name='';
       try { name=localStorage.getItem('ai-pelit:_pelaaja:nimi'); } catch {}
-      seq=0; sent=''; next=0; pending={};
+      seq=0; sent=''; next=0; pending={}; previousInput={};
       const greeting={v:2,key:game.key,name,outfit:AiPelitOutfits.current()?.id,save:pack(game)};
       send({},greeting);
     };
@@ -76,9 +85,13 @@ const WorldLink = (() => {
     const pause=mode!=='play';
     const m={mx:Math.round((inp.mx||0)*20)/20,mz:Math.round((inp.mz||0)*20)/20,
       hit:!!inp.hit,pause,talk:mode==='talk'?talkTo:null};
+    if (pause) pending={};
+    for (const action of ['hit','cast','dodge']) {
+      if (!pause && inp[action] && !previousInput[action]) pending[action]=true;
+    }
+    previousInput=inp;
+    if (pending.hit) m.hit=true;
     const key=JSON.stringify(m);
-    if (inp.dodge) pending.dodge=true;
-    if (inp.cast) pending.cast=true;
     if (!hello && !pending.dodge && !pending.cast && sent===key) return;
     if (!hello && performance.now()<next) return;
     sent=key;
@@ -97,7 +110,8 @@ const WorldLink = (() => {
     const {q,met,sword,fire,open,rest,rev}=s.save;
     if (q>=game.q && (q>game.q || met.length>=game.met.length)) Object.assign(game,{q,met,sword,fire,open});
     Object.assign(game,{rest,rev,area:s.area,down:s.down,foes:s.foes,shots:s.shots,drops:s.drops,fx:s.fx,others:s.others});
-    if (change) tracks.clear();
+    game.registered=!!s.save.registered;
+    if (change || s.down) { tracks.clear(); pending={}; letGo(); }
     const alive=new Set();
     function track(id,body) {
       alive.add(id);
