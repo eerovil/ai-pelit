@@ -148,6 +148,7 @@ the version that taught it, so you can read the code that fixed it.
 - Use the shared three.js and [agents/3d-games.md](agents/3d-games.md). Keep the game's rules in plain
   numbers and draw them with three.js, so tests can drive the game without WebGL.
 - A slow phone runs short of pixels, not shapes: step down the pixel ratio, then the shadows.
+- **A first-person view moves only when the player turns it.** Labyrintti's draft (#709) had a step bob, a sway on a hit and a walking thumb that turned the view, and Eero felt sick. No bob, sway or turning the player did not ask for.
 
 ## Build it so it can be tested
 
