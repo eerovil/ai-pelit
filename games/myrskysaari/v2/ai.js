@@ -1,6 +1,7 @@
 'use strict';
-// Myrskysaari v1: the computer's players. Each looks round, fights the nearest opponent it can
-// see (a reaction time, a turning speed and a shaky hand), and keeps ahead of the storm.
+// Myrskysaari v2: the computer's players. Each looks round, fights the nearest opponent it can
+// see (a reaction time, a turning speed and a shaky hand), keeps ahead of the storm, and takes a
+// better blaster lying near when nobody is in sight.
 const SKILL = [   // `see` m: how far it notices an opponent
   { see: 13, react: 1.2, turn: 2.2, spread: 0.2, burst: 0.6, rest: 2 },   // before the first win
   { see: 16, react: 0.9, turn: 3, spread: 0.155, burst: 0.8, rest: 1.6 },     // 1-3 wins, and with friends
@@ -11,10 +12,11 @@ function cpuBrain(level, seed) {
 }
 // The way to run towards (dx, dz) with nothing solid in the first metres, nearest first.
 function wayRound(k, dx, dz, side) {
-  const a = Math.atan2(dx, dz);
+  const a = Math.atan2(dx, dz), up = k.y > groundAt(k.x, k.z) + 0.5;   // up on something: look level, not down through it
   for (const off of [0, 0.6, -0.6, 1.2, -1.2, 1.9, -1.9, 2.6]) {
     const b = a + off * side, x = Math.sin(b), z = Math.cos(b);
-    const free = s => rayHit(k.x + z * s, k.y + 0.5, k.z - x * s, k.x + z * s + x * 2, k.y + 0.5, k.z - x * s + z * 2) === Infinity;
+    // Along the ground: a hill is no wall, only what stands on it is.
+    const free = s => { const X = k.x + z * s + x * 2, Z = k.z - x * s + z * 2; return rayHit(k.x + z * s, k.y + 0.5, k.z - x * s, X, (up ? k.y : groundAt(X, Z)) + 0.5, Z, true) === Infinity; };
     if (free(0.4) && free(-0.4) && Math.hypot(k.x + x * 2, k.z + z * 2) < ISLE_R + 0.5) return [x, z];
   }
   return [dx, dz];
@@ -50,9 +52,12 @@ function cpuThink(w, k, b, dt) {
     const dx = foe.dx - k.x, dz = foe.dz - k.z, d = Math.hypot(dx, dz) || 1, go = d > 15 ? 0.9 : d < 6 ? -0.7 : 0;
     mx = dx / d * go + dz / d * b.side * 0.8; mz = dz / d * go - dx / d * b.side * 0.8;
   } else {
-    if (b.goT <= 0 || Math.hypot(b.gx - k.x, b.gz - k.z) < 1.5) {
+    if (b.goT <= 0 || Math.hypot(b.gx - k.x, b.gz - k.z) < 0.9) {
       const a = b.r() * TAU, r = Math.sqrt(b.r()) * Math.min(n.r * 0.8, 20);
       b.gx = n.x + Math.cos(a) * r; b.gz = n.z + Math.sin(a) * r; b.goT = 5 + b.r() * 4;
+      // One on the ground (not up on a rock) near enough, inside the next circle.
+      const near = k.wpn ? [] : w.items.filter(o => itemOn(w, o) && o.y < groundAt(o.x, o.z) + 0.1 && Math.hypot(o.x - k.x, o.z - k.z) < 16 && Math.hypot(o.x - n.x, o.z - n.z) < Math.max(1, n.r));
+      if (near.length) { const o = near.reduce((p, q) => Math.hypot(p.x - k.x, p.z - k.z) < Math.hypot(q.x - k.x, q.z - k.z) ? p : q); b.gx = o.x; b.gz = o.z; }
     }
     mx = b.gx - k.x; mz = b.gz - k.z;
   }

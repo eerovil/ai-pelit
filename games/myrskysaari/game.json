@@ -9,6 +9,13 @@
       "note": "Ensimmäinen versio: pieni saari, itsestään ampuva väriase, lähestyvä myrsky, tietokonepelaajat ja 2–8 pelaajan huoneet.",
       "request": "Fortnite tyylinen peli",
       "issue": "eerovil/ai-pelit#696"
+    },
+    {
+      "n": 2,
+      "date": "2026-12-23",
+      "note": "Saarelta löytyy parempia aseita, hyppy on paljon korkeampi ja maastossa on mäkiä ja kallioita.",
+      "request": "myrskysaari: power up aseita. Korkeampi hyppy. elevaatio eroja",
+      "issue": "eerovil/eeron-omat-taskit#534"
     }
   ]
 }

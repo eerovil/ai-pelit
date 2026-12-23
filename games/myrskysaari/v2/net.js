@@ -1,5 +1,5 @@
 'use strict';
-// Myrskysaari v1: the round with friends, 2-8 phones in one room (design on #696).
+// Myrskysaari v2: the round with friends, 2-8 phones in one room (design on #696).
 //
 // The host's phone runs the round: its clock `rt`, the computer's players, everyone's health, who is
 // out and who wins. Each phone moves its own player itself and sends its spot 15 times a second;
@@ -15,6 +15,11 @@
 // one in its snapshot, so a lost or repeated message changes nothing. The page has an id of its own
 // (`pid`), so a reloaded page starts numbering from 1 again. A phone cannot hit more often than
 // its blaster fires: a budget of one magazine that refills at the blaster's own average rate.
+// Blasters to pick up: the host alone says who got one (takeItems) and its snapshot says which are
+// gone (`it`) and each player's blaster and pick-up count (`g`, `gn`). A phone starts the new
+// magazine when its count rises, and the host takes its word on blaster and balls only with the
+// newest count. A hit names its blaster; for a picked-up one the host allows as many hits as that
+// player's pick-ups held balls (`pow`).
 // Friends' phones are trusted for the rest (where they are and what they hit).
 const RM = window.AiPelitRooms, SU = window.AiPelitSulava;
 const PID = Math.random().toString(36).slice(2, 8);
@@ -42,10 +47,10 @@ function runsHere(k) {
 // ---- The host's snapshot ----
 function hostState() {
   const w = world;
-  return { t: 's', round: net.round, seq: ++hostSeq, seed: w.seed, rt: r3(w.rt), ph: w.ph, ps: w.ps.map(k => {
+  return { t: 's', round: net.round, seq: ++hostSeq, seed: w.seed, rt: r3(w.rt), ph: w.ph, it: w.items.reduce((n, o, i) => n | (o.taken ? 1 << i : 0), 0), ps: w.ps.map(k => {
     const rec = net.recs.get(k.id);
     return { id: k.id, n: k.name, c: k.col, w: rec.kind === 'cpu' ? 1 : rec.drive ? 2 : 0, own: k.own, ep: rec.ep, ack: [rec.pid, rec.done], s: r3(k.stamp), o: k.o,
-      p: [k.x, k.y, k.z, k.vx, k.vy, k.vz, k.yaw, k.pitch].map(r3), hp: r3(k.hp), ko: k.ko, out: k.out ? [r3(k.outRt), k.place] : 0, by: k.by, m: k.mag, rl: r3(k.reload), sh: k.shots, d: k.dir.map(r3), j: k.jumps };
+      p: [k.x, k.y, k.z, k.vx, k.vy, k.vz, k.yaw, k.pitch].map(r3), hp: r3(k.hp), ko: k.ko, out: k.out ? [r3(k.outRt), k.place] : 0, by: k.by, m: k.mag, g: k.wpn, gn: k.gn, rl: r3(k.reload), sh: k.shots, d: k.dir.map(r3), j: k.jumps };
   }) };
 }
 function setSpot(k, p) { [k.x, k.y, k.z, k.vx, k.vy, k.vz, k.yaw, k.pitch] = p.map(num); }
@@ -64,7 +69,7 @@ function netStart(s) {
   const players = addCpus(s.players.slice(0, 8).map((p, i) => ({ id: p.id, name: p.name, kind: p.id === RM.me ? 'me' : 'net', col: i, o: p.id === RM.me ? outfitId() : '' })));
   world = newWorld(players, (Date.now() % 1e9) >>> 0);
   world.ps.forEach((k, i) => {
-    net.recs.set(k.id, { kind: k.kind, drive: false, hand: false, silent: false, helped: false, inT: performance.now(), ep: 0, pid: '', done: 0, s: -1, bud: HIT_CAP, budT: 0 });
+    net.recs.set(k.id, { kind: k.kind, drive: false, hand: false, silent: false, helped: false, inT: performance.now(), ep: 0, pid: '', done: 0, s: -1, bud: HIT_CAP, budT: 0, pow: WPN.map(() => 0) });
     brains[i] = k.kind === 'cpu' ? cpuBrain(1, world.seed + i * 31) : null;
   });
   me = byId(world, RM.me) || null;
@@ -84,6 +89,7 @@ function guestState(m) {
   const w = world, d = m.rt - w.rt;
   w.rt += Math.abs(d) > 0.3 ? d : d * 0.15;
   if (m.ph !== 'count') w.ph = m.ph;
+  w.items.forEach((o, i) => { o.taken = !!(m.it >> i & 1); });
   for (const a of m.ps) {
     const k = byId(w, a.id);
     if (!k) continue;
@@ -93,10 +99,16 @@ function guestState(m) {
       net.cpuMine = a.w === 2;
       if (a.ep !== net.ep) { net.ep = a.ep; net.hits = []; net.h = -1; }
       if (a.ack[0] === PID) net.hits = net.hits.filter(h => h[0] > a.ack[1]);
-      if (net.cpuMine || net.h < 0) { setSpot(k, a.p); k.mag = a.m; k.reload = a.rl; }
+      if (net.cpuMine || net.h < 0) { setSpot(k, a.p); k.wpn = a.g; k.gn = a.gn; k.mag = a.m; k.reload = a.rl; }
+      else if (a.gn > k.gn) { k.gn = a.gn; equip(k, a.g); }
       if (!net.cpuMine) net.h = a.own;
     }
-    if (k !== me || net.cpuMine) { setSpot(k, a.p); pushSpot(k); showShots(k, a.sh, a.d); k.jumps = a.j; }
+    if (k !== me || net.cpuMine) {
+      setSpot(k, a.p); pushSpot(k);
+      // The shot that empties a blaster comes with the ordinary one already back: drawn first, as what it was.
+      if (a.gn > k.gn) k.wpn = a.g;
+      showShots(k, a.sh, a.d); k.wpn = a.g; k.gn = a.gn; k.jumps = a.j;
+    }
     if (a.out && !k.out) { knockOut(w, k, a.out[0], a.out[1]); const by = byId(w, a.by); w.feed.push({ rt: w.rt, by: by ? by.name : '', who: k.name }); }
     k.shots = Math.max(k.shots, a.sh);
   }
@@ -115,17 +127,20 @@ function hostSpot(m, from) {
     setSpot(k, m.p);
     const r = Math.hypot(k.x, k.z);
     if (r > ISLE_R) { k.x *= ISLE_R / r; k.z *= ISLE_R / r; }
-    k.y = clamp(k.y, 0, 8);
+    k.y = clamp(k.y, groundAt(k.x, k.z), 16);
     pushSpot(k); showShots(k, m.sh, m.d);
-    k.jumps = num(m.j); k.o = outfitStr(m.o); k.mag = clamp(Math.floor(num(m.m)), 0, MAG); k.reload = clamp(num(m.rl), 0, RELOAD);
+    k.jumps = num(m.j); k.o = outfitStr(m.o); 
+    // Its blaster can only run empty, never turn into another: that takes a pick-up.
+    if (m.gn === k.gn) { if (m.g === 0) k.wpn = 0; k.mag = clamp(Math.floor(num(m.m)), 0, WPN[k.wpn].mag); k.reload = clamp(num(m.rl), 0, RELOAD); }
   }
   // While the room waits, hits wait too: the phone sends them again.
   if (RM.paused || !Array.isArray(m.hits)) return;
-  for (const [n, id] of m.hits) {
+  for (const [n, id, g] of m.hits) {
     if (!Number.isInteger(n) || n <= rec.done) continue;   // taken already
     rec.done = n;
     const o = byId(world, id);
     if (!o || o === k || Math.hypot(o.x - k.x, o.z - k.z) > RANGE + 10) continue;
+    if (g) { if (rec.pow[g] >= 1) { rec.pow[g]--; hurt(world, o, WPN[g].dmg, k); } continue; }
     rec.bud = Math.min(HIT_CAP, rec.bud + (world.rt - rec.budT) * HIT_RATE); rec.budT = world.rt;
     if (rec.bud < 1) continue;
     rec.bud--;
@@ -144,7 +159,7 @@ function netTick(dt) {
   net.sendT = 1 / 15;
   if (RM.isHost) RM.send(hostState());
   else if (me && net.h >= 0 && !net.cpuMine) RM.send({ t: 'p', round: net.round, h: net.h, pid: PID, s: r3(stampNow()), p: [me.x, me.y, me.z, me.vx, me.vy, me.vz, me.yaw, me.pitch].map(r3),
-    sh: me.shots, d: me.dir.map(r3), j: me.jumps, m: me.mag, rl: r3(me.reload), o: outfitId(), hits: net.hits.slice(0, 20) });
+    sh: me.shots, d: me.dir.map(r3), j: me.jumps, m: me.mag, g: me.wpn, gn: me.gn, rl: r3(me.reload), o: outfitId(), hits: net.hits.slice(0, 20) });
 }
 function hostStep(dt) {
   const w = world, now = performance.now(), run = [];
@@ -160,17 +175,18 @@ function hostStep(dt) {
   });
   stepWorld(w, dt, run);
   for (const k of run) k.stamp = stampNow();
+  takeItems(w, (k, o) => { net.recs.get(k.id).pow[o.g] += WPN[o.g].mag * WPN[o.g].n; });
   if (w.ph !== 'play') return;
   // Only the computer's left: they finish it quickly, nobody waits long for the result.
   const hard = w.ps.some(k => !k.out && net.recs.get(k.id).kind !== 'cpu' && !net.recs.get(k.id).drive) ? 1 : 4;
-  stepBalls(w, dt, (b, o) => { if (b.by === RM.me) hitT = 0.15; hurt(w, o, DMG * hard, byId(w, b.by)); });
+  stepBalls(w, dt, (b, o) => { if (b.by === RM.me) hitT = 0.15; hurt(w, o, WPN[b.g].dmg * hard, byId(w, b.by)); });
   stormHurt(w, dt, hard);
 }
 function guestStep(dt) {
   const mine = me && net.h >= 0 && !net.cpuMine && !me.out;
   if (mine) driveMe(dt);
   stepWorld(world, dt, mine ? [me] : []);
-  if (world.ph === 'play') stepBalls(world, dt, (b, o) => { hitT = 0.15; net.hits.push([++net.hitN, o.id]); });
+  if (world.ph === 'play') stepBalls(world, dt, (b, o) => { hitT = 0.15; net.hits.push([++net.hitN, o.id, b.g]); });
 }
 
 // ---- The end ----

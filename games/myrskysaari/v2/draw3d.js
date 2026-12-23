@@ -1,5 +1,5 @@
 'use strict';
-// Myrskysaari v1: the island drawn in 3D on the WebGL canvas #g under the 2D canvas #c. It only
+// Myrskysaari v2: the island drawn in 3D on the WebGL canvas #g under the 2D canvas #c. It only
 // reads the world each frame. A phone that cannot draw WebGL gets G3D.failed and a Finnish note.
 window.G3D = { failed: false, eye: null, draw() {}, resize() {}, project() { return null; } };
 window.THREE_LIB.then(T => {
@@ -35,8 +35,17 @@ window.THREE_LIB.then(T => {
   wallTex.wrapS = T.RepeatWrapping; wallTex.repeat.set(12, 1);
   const storm = add(new T.CylinderGeometry(1, 1, 18, 56, 1, true), new T.MeshBasicMaterial({ map: wallTex, transparent: true, opacity: 0.75, side: T.DoubleSide, depthWrite: false, fog: false }), 0, 8, 0);
   storm.renderOrder = 5;
-  const ring = layer(add(new T.RingGeometry(0.98, 1, 64), new T.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.8, depthWrite: false }), 0, 0.02, 0), 1);
-  ring.rotation.x = -Math.PI / 2;
+  const RING = 180, ringGeo = new T.RingGeometry(0.98, 1, RING), ring = layer(add(ringGeo, new T.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.8, depthWrite: false, side: T.DoubleSide }), 0, 0, 0), 1);
+  ring.frustumCulled = false;
+  let ringOf = null;
+  // Laid along the ground, over the hills; again only when the next circle is another one.
+  function layRing(n) {
+    if (ringOf === n) return;
+    ringOf = n;
+    const p = ringGeo.attributes.position;
+    for (let i = 0; i < p.count; i++) { const a = i % (RING + 1) / RING * TAU, r = n.r * (i > RING ? 1 : 0.98), x = n.x + Math.cos(a) * r, z = n.z + Math.sin(a) * r; p.setXYZ(i, x, groundAt(x, z) + 0.07, z); }
+    p.needsUpdate = true;
+  }
 
   // ---- Balls in the air, the drops of a hit and the paint it leaves ----
   const N_BALL = 64, N_SPLAT = 90, N_DROP = 60;
@@ -49,21 +58,44 @@ window.THREE_LIB.then(T => {
   function put(im, i, x, y, z, sx, sy, sz, col, q) { im.setMatrixAt(i, M.compose(V.set(x, y, z), q || Q0, Sc.set(sx, sy, sz))); if (col) im.setColorAt(i, C.set(col)); im.instanceMatrix.needsUpdate = true; if (col) im.instanceColor.needsUpdate = true; }
   // Which way the surface at a hit looks: the ground, or the nearest side of a solid.
   function faceAt(f) {
-    let best = Math.abs(f.y), n = [0, 1, 0];
-    for (const b of MAP) for (const [a, s, d] of [[0, b.w / 2, f.x - b.x], [2, b.d / 2, f.z - b.z], [1, b.h, f.y]]) {
-      if (Math.abs(f.x - b.x) > b.w / 2 + 0.05 || Math.abs(f.z - b.z) > b.d / 2 + 0.05 || f.y > b.h + 0.05) break;
+    const e = 0.2, n0 = V.set(groundAt(f.x - e, f.z) - groundAt(f.x + e, f.z), 2 * e, groundAt(f.x, f.z - e) - groundAt(f.x, f.z + e)).normalize().toArray();
+    let best = Math.abs(f.y - groundAt(f.x, f.z)), n = n0;
+    for (const b of MAP) for (const [a, s, d] of [[0, b.w / 2, f.x - b.x], [2, b.d / 2, f.z - b.z], [1, b.top, f.y]]) {
+      if (Math.abs(f.x - b.x) > b.w / 2 + 0.05 || Math.abs(f.z - b.z) > b.d / 2 + 0.05 || f.y > b.top + 0.05 || f.y < b.y) break;
       const e = Math.abs(Math.abs(d) - s); if (e < best) { best = e; n = [0, 0, 0]; n[a] = Math.sign(d) || 1; }
     }
     return n;
   }
   function splash(f) {
-    const col = paintOf(f.col), n = faceAt(f), r = 0.13 + Math.random() * 0.07;
+    const col = paintOf(f.col), n = faceAt(f), r = (0.13 + Math.random() * 0.07) * (f.big > 1 ? 2.4 : 1);
     if (!f.who) { Q.setFromUnitVectors(Z1, V.set(...n)); put(splats, splatN++ % N_SPLAT, f.x + n[0] * 0.02, f.y + n[1] * 0.02, f.z + n[2] * 0.02, r, r, r, col, Q); }
     for (let i = 0; i < 6; i++) flying[dropN++ % N_DROP] = { x: f.x, y: f.y, z: f.z, vx: n[0] * 2 + Math.random() * 4 - 2, vy: 1.5 + Math.random() * 2.5, vz: n[2] * 2 + Math.random() * 4 - 2, t: 0.45, col };
   }
 
+  // ---- The better blasters: what each adds to the toy, so it is told apart from afar ----
+  const pipe = (r, l, x, y, z, color, ry) => ({ geo: new T.CylinderGeometry(r, r, l, 12), at: [x, y, z], rot: [Math.PI / 2, 0, ry || 0], color });
+  const toyMat = new T.MeshPhongMaterial({ vertexColors: true, shininess: 60, specular: '#444444' });
+  const extras = [null,
+    [pipe(0.042, 0.5, -0.075, 0.05, 0.5, WPN[1].col), pipe(0.042, 0.5, 0.075, 0.05, 0.5, WPN[1].col), { geo: new T.CylinderGeometry(0.15, 0.15, 0.13, 16), at: [0, -0.16, 0.16], rot: [Math.PI / 2, 0, 0], color: WPN[1].col }],
+    [-1, 0, 1].flatMap(s => [pipe(0.05, 0.42, s * 0.12, 0.03, 0.46, '#ffffff', -s * 0.3), pipe(0.072, 0.09, s * 0.19, 0.03, 0.68, WPN[2].col, -s * 0.3)]),
+    [pipe(0.15, 0.5, 0, 0.05, 0.44, WPN[3].col), pipe(0.19, 0.1, 0, 0.05, 0.7, '#ffffff'), { geo: new T.SphereGeometry(0.17, 14, 10), at: [0, 0.27, 0], color: WPN[3].col }],
+  ].map(p => p && fuse(T, p));
+  // Lying on the island: the toy turns in a bubble over a ring, with a light that shows over walls.
+  const body0 = fuse(T, [{ geo: softBox(T, 0.13, 0.17, 0.46, 0.05), at: [0, 0, 0.1], color: '#f4f0ff' }, { geo: softBox(T, 0.08, 0.2, 0.1, 0.03), at: [0, -0.15, -0.04], rot: [0.25, 0, 0], color: '#3a3550' }, { geo: softBox(T, 0.09, 0.12, 0.2, 0.04), at: [0, -0.02, -0.2], color: '#3a3550' }]);
+  const shine = (col, opacity, o) => new T.MeshBasicMaterial(Object.assign({ color: col, transparent: true, opacity, depthWrite: false }, o));
+  const looks = WPN.map((g, i) => i && { bubble: shine(g.col, 0.26), ray: shine(g.col, 0.2, { side: T.DoubleSide }), ring: shine(g.col, 0.85, { side: T.DoubleSide }) });
+  const bubbleGeo = new T.SphereGeometry(0.72, 20, 14), rayGeo = new T.CylinderGeometry(0.1, 0.34, 9, 14, 1, true), hoopGeo = new T.TorusGeometry(0.75, 0.045, 6, 28).rotateX(Math.PI / 2);
+  function itemModel(o) {
+    const g = new T.Group(), L = looks[o.g], gun = new T.Group();
+    gun.scale.setScalar(1.35); gun.rotation.x = -0.25; add(body0, toyMat, 0, 0, -0.15, gun); add(extras[o.g], toyMat, 0, 0, -0.15, gun);
+    const turn = new T.Group(); turn.add(gun); g.add(turn);
+    add(bubbleGeo, L.bubble, 0, 0, 0, turn); add(rayGeo, L.ray, 0, 4.2, 0, g).renderOrder = 4; add(hoopGeo, L.ring, 0, -0.85, 0, g);
+    g.position.set(o.x, o.y + 0.95, o.z); scene.add(g);
+    return { g, turn };
+  }
+
   // ---- The players ----
-  const roundBox = softBox(T, 1, 1, 1, 0.24), toy = new T.MeshPhongMaterial({ vertexColors: true, shininess: 60, specular: '#444444' }), packs = {};
+  const roundBox = softBox(T, 1, 1, 1, 0.24), toy = toyMat, packs = {};
   function model(k) {
     const g = new T.Group(), o = window.AiPelitOutfits && k.o ? AiPelitOutfits.get(k.o) : null;
     let j = null;
@@ -86,12 +118,13 @@ window.THREE_LIB.then(T => {
         { geo: new T.SphereGeometry(0.1, 12, 9), at: [0, 0.17, 0.02], color: col }, { geo: new T.CylinderGeometry(0.06, 0.06, 0.05, 12), at: [0, 0.27, 0.02], color: '#ffffff' }]), toy) };
     if (!(j && j.cape)) body.add(packs[col].pack.clone());
     const gun = new T.Group(); gun.position.set(-0.34, 1.3, 0.42); gun.scale.setScalar(1.25); body.add(gun); gun.add(packs[col].gun.clone());
+    const more = extras.map(x => { if (!x) return null; const m = add(x, toy, 0, 0, 0, gun); m.visible = false; return m; });
     const flash = add(dot, new T.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.8 }), 0, 0.02, 0.62, gun); flash.visible = false;
     const beam = add(new T.CylinderGeometry(0.9, 0.9, 30, 20, 1, true), new T.MeshBasicMaterial({ color: paintOf(k.col), transparent: true, opacity: 0, side: T.DoubleSide, depthWrite: false }), k.dx, 15, k.dz);
     beam.visible = false;
     g.traverse(m => { if (m.isMesh) m.castShadow = true; });
     scene.add(g);
-    return { g, j, gun, flash, beam, o: k.o, outAt: -1, ph: 0, shots: k.shots, kick: 0 };
+    return { g, j, gun, more, flash, beam, o: k.o, outAt: -1, ph: 0, shots: k.shots, kick: 0 };
   }
   function drop(u) { scene.remove(u.g, u.beam); u.beam.geometry.dispose(); u.beam.material.dispose(); }
   function pose(u, k, w, clock, dt, hide) {
@@ -109,6 +142,7 @@ window.THREE_LIB.then(T => {
     u.g.position.set(k.dx, y, k.dz); u.g.rotation.y = k.dyaw + Math.PI + spin;
     // Each shot kicks the blaster back a little, with a puff of paint at its mouth.
     if (k.shots !== u.shots) { u.shots = k.shots; u.kick = 1; }
+    u.more.forEach((m, i) => { if (m) m.visible = k.wpn === i; });
     u.kick = Math.max(0, u.kick - dt * 9);
     u.gun.rotation.x = -k.dpitch - u.kick * 0.1; u.gun.position.z = 0.42 - u.kick * 0.07;
     u.flash.visible = u.kick > 0.4; u.flash.scale.setScalar(0.06 + 0.07 * u.kick);
@@ -116,7 +150,7 @@ window.THREE_LIB.then(T => {
     // Running back, the legs swing the other way.
     const f = fwd(k.dyaw, 0), along = k.vx * f[0] + k.vz * f[2] < -0.5 ? -1 : 1;
     u.ph += sp * dt * 2.3 * along;
-    const J = u.j, a = Math.min(1, sp / RUN), s = Math.sin(u.ph) * 0.8 * a, air = !k.out && k.dy > 0.05 && Math.abs(k.vy) > 1;
+    const J = u.j, a = Math.min(1, sp / RUN), s = Math.sin(u.ph) * 0.8 * a, air = !k.out && k.dy > groundAt(k.dx, k.dz) + 0.05 && Math.abs(k.vy) > 1;
     J.legL.rotation.x = air ? -0.7 : s; J.legR.rotation.x = air ? 0.3 : -s;
     J.kneeL.rotation.x = air ? 0.9 : Math.max(0, Math.cos(u.ph)) * a * 0.9; J.kneeR.rotation.x = air ? 0.7 : Math.max(0, -Math.cos(u.ph)) * a * 0.9;
     J.armR.rotation.x = -0.75 - k.dpitch; J.elbR.rotation.x = -0.75; J.armL.rotation.x = -1.05 - k.dpitch; J.elbL.rotation.x = -0.45; J.armL.rotation.z = -0.45;
@@ -124,11 +158,13 @@ window.THREE_LIB.then(T => {
     if (k.out) J.armL.rotation.x = J.armR.rotation.x = -2.8;
   }
 
-  let built = null, back = 4.6, people = new Map(), prev = 0;
+  let built = null, back = 4.6, people = new Map(), items = [], prev = 0;
   function build(w) {
     built = w;
     for (const u of people.values()) drop(u);
     people = new Map();
+    for (const u of items) scene.remove(u.g);
+    items = w.items.map(itemModel);
     splatN = 0; flying.length = 0;
   }
   // A slow phone: the graphics library steps itself down first; then fewer pixels, no shadows,
@@ -175,7 +211,8 @@ window.THREE_LIB.then(T => {
     } else { const a = clock * 0.08; cam.position.set(Math.sin(a) * 40, 17, Math.cos(a) * 40); cam.lookAt(0, 0, 0); G3D.eye = null; }
     cam.updateMatrixWorld();
     const fx = k ? k.dx : 0, fz = k ? k.dz : 0;
-    sun.position.set(fx - 14, 28, fz + 12); sun.target.position.set(fx, 0, fz);
+    const fy = k ? groundAt(fx, fz) : 0;
+    sun.position.set(fx - 14, fy + 28, fz + 12); sun.target.position.set(fx, fy, fz);
     for (const p of w.ps) {
       let u = people.get(p.id);
       if (u && u.o !== p.o) { drop(u); u = null; }
@@ -185,14 +222,15 @@ window.THREE_LIB.then(T => {
     const st = stormAt(w, w.rt);
     storm.visible = st.r > 0.05; storm.position.x = st.x; storm.position.z = st.z; storm.scale.set(Math.max(0.05, st.r), 1, Math.max(0.05, st.r));
     wallTex.offset.x = clock * 0.05;
-    ring.visible = !!k && st.next.r > 0; ring.position.x = st.next.x; ring.position.z = st.next.z; ring.scale.setScalar(Math.max(0.01, st.next.r));
+    ring.visible = !!k && st.next.r > 0; if (ring.visible) layRing(st.next);
+    items.forEach((u, i) => { u.g.visible = itemOn(w, w.items[i]); u.turn.rotation.y = clock * 1.6 + i; u.turn.position.y = Math.sin(clock * 2.2 + i) * 0.12; });
     balls.count = Math.min(N_BALL, w.balls.length);   // only what is there is drawn
-    for (let i = 0; i < balls.count; i++) { const b = w.balls[i]; Q.setFromUnitVectors(Z1, V.set(...b.d).normalize()); put(balls, i, b.x, b.y, b.z, 0.12, 0.12, 0.3, paintOf(b.col), Q); }
+    for (let i = 0; i < balls.count; i++) { const b = w.balls[i]; Q.setFromUnitVectors(Z1, V.set(...b.d).normalize()); put(balls, i, b.x, b.y, b.z, WPN[b.g].size, WPN[b.g].size, Math.max(0.3, WPN[b.g].size), paintOf(b.col), Q); }
     for (const f of w.fx) splash(f);
     splats.count = Math.min(N_SPLAT, splatN); drops.count = 0;
     for (const p of flying) if (p && (p.t -= dt) > 0) {
       p.vy -= 14 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
-      const s = 0.13 * p.t; put(drops, drops.count++, p.x, Math.max(0, p.y), p.z, s, s, s, p.col);
+      const s = 0.13 * p.t; put(drops, drops.count++, p.x, Math.max(groundAt(p.x, p.z), p.y), p.z, s, s, s, p.col);
     }
     tideAt(clock);
     w.fx.length = 0;
