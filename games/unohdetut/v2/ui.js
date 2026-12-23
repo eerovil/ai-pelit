@@ -15,18 +15,40 @@ addEventListener('resize', resize);
 if (window.visualViewport) visualViewport.addEventListener('resize', resize);
 if (window.ResizeObserver) new ResizeObserver(resize).observe(c);
 
-// ---- The save: one key. One that cannot be read is never thrown away without asking ----
+// Prefer the online save after migration. An old cached tab can still write the v1 key.
 const KEY = 'ai-pelit:unohdetut:';
 let game = null, mode = 'menu', broken = false, sure = false;
 function readSave() {
   broken = false;
-  let raw = null; try { raw = localStorage.getItem(KEY + 'tallennus'); } catch (e) {}
+  let raw;
+  try {
+    sourceSave = localStorage.getItem(KEY + 'maailma');
+    raw = sourceSave ?? localStorage.getItem(KEY + 'tallennus');
+  } catch {
+    WorldLink.stop('Puhelimen tallennus ei ole käytettävissä.');
+    return null;
+  }
   if (raw === null) return null;
   let g = null; try { g = unpack(JSON.parse(raw)); } catch (e) {}
   broken = !g; return g;
 }
-let kept = '';
-function keep() { const s = JSON.stringify({...pack(game), key:game.key}); if (s === kept) return; kept = s; try { localStorage.setItem(KEY + 'tallennus', s); } catch (e) {} }
+let kept = '', sourceSave = null;
+function keep() {
+  const s = JSON.stringify({...pack(game), key:game.key});
+  if (s === kept) return true;
+  try {
+    if (localStorage.getItem(KEY+'maailma') !== sourceSave) {
+      WorldLink.stop('Peli jatkuu toisessa ikkunassa. Avaa peli uudelleen.');
+      return false;
+    }
+    localStorage.setItem(KEY+'maailma',s);
+    sourceSave = kept = s;
+    return true;
+  } catch {
+    WorldLink.stop('Tallennus epäonnistui. Tarkista puhelimen vapaa tila ja avaa peli uudelleen.');
+    return false;
+  }
+}
 
 // ---- Sounds: quiet, after the first tap ----
 const S = window.AiPelitAanet;
@@ -132,7 +154,11 @@ function begin(isNew) {
 $('go').addEventListener('click', () => { if (mode === 'menu') begin($('go').textContent === 'Aloita'); });
 $('fresh').addEventListener('click', () => {
   if (mode !== 'menu') return;
-  if (broken) { try { localStorage.setItem(KEY + 'tallennus-vanha', localStorage.getItem(KEY + 'tallennus')); } catch (e) {} } else if (!sure) { sure = true; $('fresh').textContent = 'Varmasti? Vanha peli häviää'; return; }
+  if (broken) {
+    try {
+      localStorage.setItem(KEY + 'tallennus-vanha', sourceSave ?? localStorage.getItem(KEY + 'tallennus'));
+    } catch { WorldLink.stop('Tallennus epäonnistui. Tarkista puhelimen vapaa tila.'); return; }
+  } else if (!sure) { sure = true; $('fresh').textContent = 'Varmasti? Vanha peli häviää'; return; }
   begin(true);
 });
 if (window.AiPelitAsut3d && window.AiPelitOutfits) {

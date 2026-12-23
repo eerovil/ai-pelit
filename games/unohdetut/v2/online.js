@@ -7,6 +7,17 @@ const WorldLink = (() => {
     $('network').hidden=!message;
     $('network').textContent=message;
   };
+  function stop(message) {
+    stopped=true;
+    ready=false;
+    clearTimeout(watchdog);
+    clearTimeout(retry);
+    const ws=socket;
+    socket=null;
+    ws?.close();
+    letGo();
+    notice(message);
+  }
   function arm(ws) {
     clearTimeout(watchdog);
     watchdog=setTimeout(()=>{
@@ -98,8 +109,7 @@ const WorldLink = (() => {
     for (const o of game.others) track(o.id,o);
     for (const f of game.foes) track([f.kind,f.x0,f.z0].join(),f);
     for (const id of tracks.keys()) if (!alive.has(id)) tracks.delete(id);
-    if (game.fx.length) happened();
-    keep();
+    if (keep() && game.fx.length) happened();
   }
   function draw() {
     for (const tr of tracks.values()) Object.assign(tr.body,tr.at());
@@ -117,8 +127,7 @@ const WorldLink = (() => {
   }
   function start() {
     if (!game.key) game.key=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
-    keep();
-    connect();
+    if (keep()) connect();
   }
-  return {start,tick,draw,receive,get ready(){return ready;}};
+  return {start,tick,draw,receive,stop,get ready(){return ready;}};
 })();

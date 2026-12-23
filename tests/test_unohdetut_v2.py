@@ -264,7 +264,8 @@ def test_a6_a_save_that_cannot_be_read_is_kept_until_the_player_starts_again(sit
         page.click("#card")
     page.wait_for_function("mode === 'play'")
     assert page.evaluate(read, KEY + "tallennus-vanha") == raw
-    assert json.loads(page.evaluate(read, KEY + "tallennus"))["q"] == 0
+    assert page.evaluate(read, KEY + "tallennus") == raw
+    assert json.loads(page.evaluate(read, KEY + "maailma"))["q"] == 0
     assert page.errors == []
 
 
@@ -318,3 +319,34 @@ def test_the_picture_comes_back_after_the_phone_takes_the_graphics_away(page):
     page.wait_for_function("back")
     page.wait_for_timeout(300)
     assert page.evaluate("!document.getElementById('g').getContext('webgl2').isContextLost()")
+
+
+def test_a5_storage_failure_stops_before_join(site,context):
+    p=open_game(site,context,save(),simulate=False)
+    p.evaluate("() => {Storage.prototype.setItem=()=>{throw Error('full')}}")
+    p.click('#go')
+    assert "tallennus" in p.inner_text("#network").lower()
+    assert p.evaluate("!WorldLink.ready")
+    assert not p.errors
+
+
+def test_a3_idle_and_a7_update(site,context):
+    p=open_game(site,context,save(),simulate=False)
+    p.evaluate("""() => {
+      window.sent=[];
+      window.WebSocket=class {
+        constructor(){ window.ws=this; this.readyState=1; queueMicrotask(()=>this.onopen()); }
+        send(text){ sent.push(JSON.parse(text)); }
+        close(){}
+      };
+    }""")
+    p.click('#go')
+    p.evaluate("""() => {
+      const state={area:game.area,hero:game.heroes[0],save:pack(game),down:0,foes:[],shots:[],drops:[],others:[],fx:[],t:1};
+      ws.onmessage({data:JSON.stringify(state)});
+      for(let i=0;i<600;i++) tick(1/60);
+    }""")
+    assert p.evaluate("sent.length")==1
+    p.evaluate("ws.onclose({code:4002})")
+    assert "Päivitä" in p.inner_text('#network')
+    assert not p.errors
