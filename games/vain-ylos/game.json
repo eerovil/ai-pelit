@@ -9,6 +9,13 @@
       "note": "Ensimmäinen versio: kuusi maisemaa mökkipihalta avaruuteen, oikeat putoamiset ja lepopaikat, jotka ottavat niistä useimmat vastaan.",
       "request": "Semmonen peli niinkuin \"only up\"",
       "issue": "eerovil/ai-pelit#701"
+    },
+    {
+      "n": 2,
+      "date": "2026-12-23",
+      "note": "Kiipeä kavereiden kanssa omaan tahtiin mökkipihalta taivassaunalle.",
+      "request": "Sitte multiplayer",
+      "issue": "eerovil/ai-pelit#704"
     }
   ]
 }

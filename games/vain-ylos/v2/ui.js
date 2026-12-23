@@ -1,5 +1,5 @@
 'use strict';
-// Vain ylös v1: the fingers, the menus, the saves, the sounds, the 2D layer over the 3D picture and
+// Vain ylös v2: the fingers, the menus, the saves, the sounds, the 2D layer over the 3D picture and
 // the main loop.
 const c = document.getElementById('c'), cx = c.getContext('2d'), $ = id => document.getElementById(id);
 let W = 360, H = 640, DPR = 1, SAFE_T = 0, SAFE_B = 0, SAFE_L = 0, SAFE_R = 0, LAND = false;
@@ -31,7 +31,7 @@ let taught = !!load('osattu', false);
 let game = unpackGame(load('kiipeily', null)), mode = 'menu', saveT = 0;
 // The climb goes to the save every second, at once when a fall begins, and when the page is left.
 function keep() {
-  if (!game) return;
+  if (!game || climbRoom.active()) return;
   save('kiipeily', packGame(game)); saveT = 0;
   if (game.best > bestH + 0.05) { bestH = game.best; save('paras-korkeus', Math.round(bestH * 100) / 100); }
 }
@@ -137,6 +137,12 @@ function steer(sx, sy) {
   if (over > 0) { thumb = wrap(a - Math.sign(d) * 0.14); drift -= drift * Math.min(1, over * 2.5); }
 }
 function tick() {
+  if (climbRoom.active() && game.won) {
+    game.t += STEP;
+    game.climbT = Math.max(0, game.climbT - STEP);
+    game.vx = game.vz = 0;
+    return;
+  }
   const g = game, [sx, sy] = stickInput(); steer(sx, sy);
   const up = g.yaw + drift, cy = Math.cos(up), sn = Math.sin(up), was = stretchAt(g.best);
   step(g, cy * sx + sn * sy, -sn * sx + cy * sy, jumpPtr !== null, STEP);
@@ -156,7 +162,7 @@ function tick() {
   const f = !g.ground && g.from - g.y > 3;
   if (f && !falling) { if (g.from - floorUnder(g) > 12) sfx('putoaminen', 0.2); keep(); }
   falling = f;
-  if (g.won && !g.told) { g.told = true; win(); }
+  if (g.won && !g.told && !climbRoom.active()) { g.told = true; win(); }
 }
 function win() {
   const t = game.won, rec = !bestT || t < bestT;
@@ -173,8 +179,8 @@ function hideAll() {
   if (window.AiPelitOutfits && AiPelitOutfits.isOpen && AiPelitOutfits.isOpen()) AiPelitOutfits.close();
 }
 const started = () => !!game && (game.t > 1 || game.best > 0);
-function showMenu() {
-  if (game) keep();
+function showMenu(persist = true) {
+  if (persist && game) keep();
   mode = 'menu'; asked = false; letGo(); hush(); hideAll(); $('menu').hidden = false;
   $('jatka').hidden = !started();
   if (started()) $('jatka').textContent = 'Jatka (' + metres(game.y) + ')';
@@ -208,9 +214,9 @@ function drawHUD(g) {
   const x = SAFE_L + 14, y0 = SAFE_T + (LAND ? 64 : 92), h = LAND ? H - SAFE_T - SAFE_B - 84 : Math.min(300, H * 0.4), at = v => y0 + h * (1 - clamp(v / TOP, 0, 1));
   pill(x - 4, y0, 8, h, 'rgba(16,28,60,.45)'); pill(x - 4, at(g.y), 8, y0 + h - at(g.y), '#ffd23f');
   for (const q of WORLD.rests) if (q.y) { pill(x - 8, at(q.y) - 1.5, 16, 3, '#ffffff'); }
-  if (bestH > 1) { cx.fillStyle = '#ff7a5c'; cx.beginPath(); const b = at(Math.max(bestH, g.best)); cx.moveTo(x + 7, b); cx.lineTo(x + 16, b - 5); cx.lineTo(x + 16, b + 5); cx.fill(); }
+  if (!climbRoom.active() && bestH > 1) { cx.fillStyle = '#ff7a5c'; cx.beginPath(); const b = at(Math.max(bestH, g.best)); cx.moveTo(x + 7, b); cx.lineTo(x + 16, b - 5); cx.lineTo(x + 16, b + 5); cx.fill(); }
   cx.strokeStyle = '#fff'; cx.lineWidth = 2; disc(x, at(g.y), 6, '#e8483f'); disc(x, at(g.y), 6);
-  if (note) { const a = clamp(note.t * 2, 0, 1); cx.globalAlpha = a; text(note.big, mid, H * 0.25, note.big.length > 10 ? 32 : 38, '#ffe14a'); text(note.small, mid, H * 0.25 + 32, 17); cx.globalAlpha = 1; }
+  if (note && !climbRoom.celebrating()) { const a = clamp(note.t * 2, 0, 1); cx.globalAlpha = a; text(note.big, mid, H * 0.25, note.big.length > 10 ? 32 : 38, '#ffe14a'); text(note.small, mid, H * 0.25 + 32, 17); cx.globalAlpha = 1; }
   // The next thing is out of the picture: a mark on that edge says which way to turn.
   const next = WORLD.route[g.step + 1];
   if (next && G3D.ready) {
@@ -229,8 +235,8 @@ function drawHUD(g) {
   if (!taught) {
     if (!stick) { text('Juokse', W * 0.24, H * 0.72, 18); text('vedä täältä', W * 0.24, H * 0.72 + 21, 13); }
     text('Katso', W * 0.76, H * 0.55, 18); text('vedä täältä', W * 0.76, H * 0.55 + 21, 13);
-    if (!note) { text('Kiipeä keltaisen nuolen luo', mid, H * 0.2, 16, '#ffe14a'); }
-    if (g.best > 2.5) { taught = true; save('osattu', true); }
+    if (!note && !climbRoom.celebrating()) { text('Kiipeä keltaisen nuolen luo', mid, H * 0.2, 16, '#ffe14a'); }
+    if (g.best > 2.5) { taught = true; if (!climbRoom.active()) save('osattu', true); }
   }
 }
 
@@ -242,20 +248,22 @@ function frame(now) {
   const t = now / 1000, dt = clamp(t - prevT, 0, 0.1); prevT = t;
   if (G3D.failed) $('vika').hidden = false;
   if (mode === 'play' && G3D.ready && !window.HOLD) {
-    acc += dt; saveT += dt;
+    const delta = climbRoom.advance(dt);
+    acc += delta; if (!climbRoom.active()) saveT += delta;
     while (acc >= STEP && mode === 'play') { acc -= STEP; last = { x: game.x, y: game.y, z: game.z, t: game.t, yaw: game.yaw }; tick(); }
-    if (note && (note.t -= dt) <= 0) note = null;
+    if (note && (note.t -= delta) <= 0) note = null;
     if (saveT > 1) keep();
+    climbRoom.send();
   }
   windOf(game);
-  $('tauko').hidden = mode !== 'play';
+  $('tauko').hidden = climbRoom.active() || mode !== 'play';
   cx.setTransform(DPR, 0, 0, DPR, 0, 0); cx.clearRect(0, 0, W, H);
   const g = game, menu = mode === 'menu' || !g;
   let v = null;
   // The picture is drawn between the two latest steps, so it is smooth on any screen.
   if (!menu) { const k = last ? clamp(acc / STEP, 0, 1) : 1, o = last || g; v = { x: lerp(o.x, g.x, k), y: lerp(o.y, g.y, k), z: lerp(o.z, g.z, k), t: lerp(o.t, g.t, k), yaw: looking() ? g.yaw : o.yaw + wrap(g.yaw - o.yaw) * k, pitch: g.pitch }; if (g.climbT > CLIMB_T - STEP * 1.5) { v.x = g.x; v.y = g.y; v.z = g.z; } }
   G3D.draw(g, v, t, menu, outfit);
-  if (mode === 'play') drawHUD(g);
+  if (mode === 'play') { drawHUD(g); climbRoom.hud(g); }
 }
 onResize(); showMenu();
 requestAnimationFrame(frame);

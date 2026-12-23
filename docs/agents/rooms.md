@@ -12,6 +12,9 @@ Moved here unchanged from `AGENTS.md` (#558), which keeps a short form and links
   after a reload, sends a typed code from another game or a newer version to the room's own (a room on an older one says so instead, #346), and pauses
   the round while a phone in it is away (with "Jatka ilman heitä" on the host). The game keeps the
   game: the phone that made the room (the host) runs the round and the others draw it.
+  - For games that stream positions live, add `data-resume-stream` to the `rooms.js` tag. A guest
+    whose greeting missed the offline host repeats it when the host returns. The host resends the
+    pause list after reconnecting. Games without the attribute keep their existing behavior.
   - The room page (#388): making or joining a room moves the phone onto `public/huone/`, which
     keeps the room's WebSocket and the voice calls (`rooms.js` with `data-shell`) and plays the
     game in a frame under a slim room bar (code, players); the page draws the 🎤 chip over the frame, where it sits in the game alone, so a finger on it stays through a game switch (#394). The game's `rooms.js` talks through

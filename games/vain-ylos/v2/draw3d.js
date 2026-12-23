@@ -1,5 +1,5 @@
 'use strict';
-// Vain ylös v1: the picture, on the WebGL canvas #g under the 2D canvas #c. It only reads the rules'
+// Vain ylös v2: the picture, on the WebGL canvas #g under the 2D canvas #c. It only reads the rules'
 // world. A phone that cannot draw WebGL gets G3D.failed and a Finnish note.
 window.G3D = { failed: false, ready: false, draw() {}, resize() {}, project() { return null; } };
 // softBox: a box with rounded edges. fuse: many shapes in one, each with its own colour.
@@ -88,10 +88,11 @@ window.THREE_LIB.then(T => {
 
   // ---- The climber ----
   const roundBox = softBox(T, 1, 1, 1, 0.24);
-  let man = null, J = null, worn = null, phase = 0, face = 0;
+  let local;
+  const others = [];
   function dress(o) {
-    if (man) scene.remove(man);
-    worn = o; man = new T.Group(); J = null;
+    const man = new T.Group();
+    let J = null;
     if (window.AiPelitAsut3d && o) {
       const f = AiPelitAsut3d.figure(T, o); J = f.userData.joints; man.add(f);
       f.traverse(m => { if (m.isMesh && m.geometry.type === 'BoxGeometry') m.geometry = roundBox; });
@@ -99,19 +100,22 @@ window.THREE_LIB.then(T => {
     } else { const m = new T.Mesh(new T.CapsuleGeometry(0.32, 1.1, 4, 10), new T.MeshLambertMaterial({ color: '#e8483f' })); m.position.y = 0.88; man.add(m); }
     man.traverse(m => { if (m.isMesh) m.castShadow = true; });
     scene.add(man);
+    return { man, J, worn: o, phase: 0, face: 0 };
   }
   // Pulling oneself over an edge, 1 at its start: how much of the way up, and of the way in, is left.
   const ease = q => { q = clamp(q, 0, 1); return q * q * (3 - 2 * q); };
   const upLeft = k => k > 0 ? 1 - ease((1 - k - 0.12) / 0.6) : 0, inLeft = k => k > 0 ? 1 - ease((1 - k - 0.55) / 0.45) : 0;
-  function pose(g, v, dt, clock) {
+  function pose(rig, g, v, dt, clock) {
+    const { man, J } = rig;
+    let { face, phase } = rig;
     const sp = Math.hypot(g.vx, g.vz), k = g.climbT / CLIMB_T;
     if (sp > 0.6 && !g.stun) face += wrap(Math.atan2(g.vx, g.vz) - face) * Math.min(1, dt * 14);
     if (k > 0) face += wrap(Math.atan2(-g.cdx, -g.cdz) - face) * Math.min(1, dt * 14);
     const up = upLeft(k), into = inLeft(k);
     man.position.set(v.x + g.cdx * into, v.y + g.cdy * up, v.z + g.cdz * into);
-    man.rotation.y = face;
+    rig.face = man.rotation.y = g.face ?? face;
     if (!J) return;
-    phase += sp * dt * 2.1;
+    rig.phase = phase += sp * dt * 2.1;
     const a = Math.min(1, sp / RUN), s = Math.sin(phase) * 0.85 * a, air = !g.ground && k <= 0, drop = air && g.vy < -13, wave = Math.sin(clock * 17);
     let L = [s, -s, Math.max(0, Math.cos(phase)) * a, Math.max(0, -Math.cos(phase)) * a], A = [-s * 0.9, s * 0.9, 0.12, -0.5 * a - 0.1], lean = 0.12 * a, dy = Math.abs(Math.cos(phase)) * 0.06 * a;
     if (air) { L = [-0.8, 0.35, 1, 0.7]; A = [-1.1, -0.7, 0.7, -0.4]; lean = 0.08; dy = 0; }
@@ -164,9 +168,13 @@ window.THREE_LIB.then(T => {
   // v: where the player is between two steps, and the time there. menu: the camera goes round the tower.
   G3D.draw = (g, v, clock, menu, fit) => {
     const dt = clamp(clock - prev, 0, 0.1); prev = clock;
-    if (!man || worn !== fit) dress(fit);
+    if (!local || local.worn !== fit) {
+      if (local) scene.remove(local.man);
+      local = dress(fit);
+    }
+    const man = local.man;
     if (!menu) tune(dt);
-    if (g && seen !== g) { seen = g; face = g.yaw + Math.PI; back = 5; }   // a new climb starts with its back to us
+    if (g && seen !== g) { seen = g; local.face = g.yaw + Math.PI; back = 5; }   // a new climb starts with its back to us
     for (const o of WORLD.things) if (o.m) { placeThing(o, menu ? clock : v.t); meshes[o.id].position.set(o.x, o.y, o.z); }
     if (menu) {
       const y = 11 + 9 * Math.sin(clock * 0.11), a = clock * 0.12;
@@ -190,11 +198,23 @@ window.THREE_LIB.then(T => {
     arrow.visible = !!next;
     if (next) { const [ax, ay, az] = aimOf(next); arrow.position.set(ax, ay + 1.3 + Math.sin(clock * 4) * 0.15, az); arrow.rotation.y = clock * 2; arrow.scale.setScalar(Math.min(1, arrow.position.distanceTo(cam.position) / 8)); }
     if (!menu) {
-      pose(g, v, dt, clock);
+      pose(local, g, v, dt, clock);
+      G3D.face = local.face;
       const h = floorUnder(v), gap = Math.max(0, v.y - h);
       blob.position.set(v.x, h + 0.02, v.z); ring.position.set(v.x, h + 0.025, v.z);
       blob.material.opacity = 0.42 * Math.max(0.35, 1 - gap / 12); ring.scale.setScalar(1 + Math.min(1.6, gap * 0.1));
     }
+    others.forEach(r => { r.man.visible = false; });
+    climbRoom.friends().forEach((p, i) => {
+      const o = AiPelitOutfits.get(p.fit);
+      let r = others[i];
+      if (!r || r.worn !== o) {
+        if (r) scene.remove(r.man);
+        r = others[i] = dress(o);
+      }
+      pose(r, p, p, dt, clock);
+      r.man.visible = r.man.position.distanceTo(man.position) > 0.6 && r.man.position.distanceTo(c) > 1.5;
+    });
     rd.render(scene, cam);
   };
   G3D.cam = cam; G3D.info = () => rd.info.render; G3D.ready = true;

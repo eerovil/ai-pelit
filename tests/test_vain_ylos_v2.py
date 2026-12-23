@@ -1,4 +1,4 @@
-"""Vain ylös v1 (#701): climb floating Finnish odds and ends from a cottage yard to space.
+"""Vain ylös v2 (#701, #704): climb floating Finnish odds and ends from a cottage yard to space.
 
 The rules (world.js is plain functions) are tested in the page on climbs of their own, the rest by
 playing. Case numbers (C1...) are the acceptance cases on the issue."""
@@ -10,7 +10,7 @@ import pytest
 from conftest import ROOT, turn
 
 pytestmark = pytest.mark.alone
-URL = "games/vain-ylos/v1/"
+URL = "games/vain-ylos/v2/"
 KEY = "ai-pelit:vain-ylos:"
 FINGER = """([t, id, x, y]) => document.getElementById('c').dispatchEvent(new PointerEvent(t,
   { pointerId: id, clientX: x, clientY: y, bubbles: true, pointerType: 'touch' }))"""
@@ -45,7 +45,7 @@ function hop(c, n, t0) {
 """
 
 
-def open_game(site, context, width=360, height=740, saved=None):
+def open_game(site, context, width=360, height=740, saved=None, relay=None):
     if not (site.games / "vain-ylos").exists():
         shutil.copytree(ROOT / "games" / "vain-ylos", site.games / "vain-ylos")
         site.build()
@@ -57,6 +57,8 @@ def open_game(site, context, width=360, height=740, saved=None):
     page.add_init_script("Element.prototype.requestFullscreen = () => Promise.resolve()")
     if saved:
         page.add_init_script("if (!sessionStorage.x) { sessionStorage.x = 1; for (const [k, v] of Object.entries(%s)) localStorage.setItem('%s' + k, v); }" % (json.dumps(saved), KEY))
+    if relay:
+        relay.attach(page)
     page.goto(site.url + URL)
     page.wait_for_function("typeof mode !== 'undefined' && (G3D.ready || G3D.failed)")
     return page
@@ -389,3 +391,143 @@ def test_f1_a_broken_save_starts_in_the_yard(site, context, bad):
     p.click("#alusta")
     p.wait_for_function("game.t > 0.1")
     assert p.evaluate("game.y") == 0 and p.errors == []
+
+
+def room(site, browser, count):
+    from test_rooms_lib import Relay, make_room, join
+    relay = Relay()
+    def phone(name, path):
+        ctx = browser.new_context(is_mobile=True, has_touch=True)
+        ctx.add_init_script("localStorage.setItem('ai-pelit:_pelaaja:nimi', JSON.stringify('%s'))" % name)
+        p = open_game(site, ctx, saved={"paras-korkeus": "88"}, relay=relay)
+        assert p.locator("#multi").count()
+        p.set_default_timeout(6000)
+        p.evaluate("game = newGame(); game.t = 32; keep(); showMenu()")
+        return p
+    host, code = make_room(phone)
+    pages = [host] + [join(phone, n, code) for n in ['Aino', 'Ilona', 'Heikki', 'Otto'][:count-1]]
+    host.wait_for_function(f"AiPelitRooms.members.length === {count}")
+    host.click("#aipr-start")
+    for p in pages:
+        p.wait_for_function("mode === 'play' && game.t > 0")
+        assert p.evaluate("game.y === 0 && game.t < 32 && $('tauko').hidden")
+    return relay, pages
+
+
+def summit(p):
+    p.evaluate("() => {" + BOT + "game = onThing(WORLD.route.length - 1, game.t)}")
+
+
+def close_room(pages):
+    for p in pages:
+        assert stored(p)["t"] == 32 and stored(p, "paras-korkeus") == 88
+        assert stored(p, 'paras-aika') is None
+        assert not p.errors
+        p.context.close()
+
+
+def test_room_summits_and_restart(site, browser):
+    _, pages = room(site, browser, 2)
+    h, g = pages
+    g.evaluate("outfit = AiPelitOutfits.list().find(o => o.id !== outfit.id)")
+    h.wait_for_function("climbRoom.friends()[0]?.fit === " + json.dumps(g.evaluate("outfit.id")))
+    assert h.evaluate("climbRoom.friends()[0].fit !== outfit.id")
+    assert h.evaluate("climbRoom.friends()[0].name") == "Aino"
+    # Jump through a friend occupying the same point. Nobody is pushed or becomes a floor.
+    x, z = h.evaluate("[game.x, game.z]")
+    g.evaluate("([x,z]) => Object.assign(game,{x,z})", [x,z])
+    button = g.evaluate("[jumpBtn().x, jumpBtn().y]")
+    g.evaluate(FINGER, ["pointerdown", 7, *button])
+    g.wait_for_function("game.y > 0")
+    g.evaluate(FINGER, ["pointerup", 7, *button])
+    g.wait_for_function("game.ground && game.y === 0")
+    assert h.evaluate("[game.x, game.z]") == [x,z]
+    moving = g.evaluate("WORLD.route.find(o => o.m).step")
+    put(g, moving)
+    g.evaluate("window.HOLD = true")
+    t = h.evaluate("game.t")
+    h.wait_for_function(f"game.t > {t} + 1")
+    g.evaluate("window.HOLD = false")
+    g.wait_for_function("Math.abs(game.t - climbRoom.clock()) < 0.15")
+    assert g.evaluate("game.on") == moving
+    h.evaluate("window.HOLD = true")
+    g.evaluate("window.stallStart = AiPelitSulava.now()")
+    g.wait_for_function("AiPelitSulava.now() - window.stallStart > 0.6")
+    assert abs(g.evaluate("game.t") - h.evaluate("game.t")) < 0.25
+    h.evaluate("window.HOLD = false")
+    g.wait_for_function("Math.abs(game.t - climbRoom.clock()) < 0.15")
+    assert g.evaluate("game.on") == moving
+    h.wait_for_function("climbRoom.friends()[0]?.on === " + str(moving))
+    g.reload()
+    g.wait_for_function("mode === 'play' && game.on === " + str(moving))
+    # Fly into the summit rim from just below it. Landing and grabbing happen in one step.
+    assert g.evaluate("""() => {
+      const o = WORLD.route.at(-1);
+      Object.assign(game, { x: o.x, z: o.z - o.r - 0.45, y: TOP - 0.8,
+          vx: 0, vy: 0, vz: 4, ground: false, on: -1, air: 1 });
+      tick();
+      return game.won > 0 && game.climbT === CLIMB_T;
+    }""")
+    h.wait_for_function("climbRoom.finished() === 1")
+    g.wait_for_function("game.t > game.won + CLIMB_T + STEP")
+    assert g.evaluate("mode === 'play' && game.climbT === 0 && game.y === TOP")
+    h.wait_for_function("climbRoom.friends()[0]?.climbT === 0")
+    assert h.evaluate("mode === 'play' && !game.won && climbRoom.celebrating()")
+    g.reload()
+    g.wait_for_function("mode === 'play' && game.won > 0")
+    summit(h)
+    for p in pages:
+        p.wait_for_selector("#aipr-result:has-text('Kaikki perillä')")
+    h.click("#aipr-start")
+    for p in pages:
+        p.wait_for_function("mode === 'play' && game.t > 0 && !game.won && !game.y && !climbRoom.finished()")
+    h.evaluate("AiPelitRooms.stopRound()")
+    for p in pages:
+        p.wait_for_selector("#aipr-result:has-text('lopet')")
+    close_room(pages)
+
+
+def test_room_away(site, browser):
+    relay, pages = room(site, browser, 3)
+    h, g, away = pages
+    relay.drop(away)
+    h.wait_for_function("AiPelitRooms.paused")
+    t = h.evaluate("game.t")
+    g.wait_for_function("AiPelitRooms.paused")
+    assert h.evaluate("game.t") == t
+    h.click("#aipr-goOn")
+    summit(h)
+    summit(g)
+    h.wait_for_selector("#aipr-result:has-text('Kaikki perillä')")
+    relay.back(away)
+    away.wait_for_selector("#aipr-result:has-text('Kaikki perillä')")
+    close_room(pages)
+
+
+def test_room_host_reload(site, browser):
+    for count in (4, 5):
+        _, pages = room(site, browser, count)
+        pages[0].wait_for_function(f"climbRoom.friends().length === {count-1}")
+        pages[0].reload()
+        for p in pages:
+            p.wait_for_selector("#aipr-start", state='attached')
+            p.wait_for_function("mode === 'menu' && AiPelitRooms.inRoom")
+        close_room(pages)
+
+
+def test_room_guest_reconnects_before_host(site, browser):
+    relay, pages = room(site, browser, 2)
+    h, g = pages
+    relay.drop(h)
+    g.wait_for_function("AiPelitRooms.paused")
+    relay.drop(g)
+    g.wait_for_function("!AiPelitRooms.connected")
+    relay.back(g)
+    g.wait_for_function("AiPelitRooms.connected && AiPelitRooms.paused")
+    relay.back(h)
+    h.wait_for_function("!AiPelitRooms.paused")
+    summit(h)
+    g.wait_for_function("climbRoom.finished() === 1")
+    summit(g)
+    h.wait_for_selector("#aipr-result:has-text('Kaikki perillä')")
+    close_room(pages)

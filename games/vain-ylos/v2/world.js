@@ -1,5 +1,5 @@
 'use strict';
-// Vain ylös v1 (#701): the rules in plain numbers, with no drawing. One long fixed route of floating
+// Vain ylös v2 (#701, #704): the rules in plain numbers, with no drawing. One long fixed route of floating
 // Finnish odds and ends (tavarat.js) goes round and round upwards. Nothing hurts and nothing sends
 // one back: a player who misses falls until something is under. Six wide resting places, one under
 // each stretch, catch most of the falls.
@@ -164,10 +164,13 @@ function land(g, o, speed) {
   if (o && o.rest === STRETCHES.length && !g.won) { g.won = g.t; g.fx.push('won'); }
 }
 // One step. (ix, iz): the way to run, length at most 1. `jump`: the button is down.
-function step(g, ix, iz, jump, dt) {
-  const t0 = g.t; g.t += dt;
+function movePlatform(g, time) {
+  const t0 = g.t; g.t = time;
   const on = g.on >= 0 ? WORLD.things[g.on] : null;
   if (on && on.m) { placeThing(on, t0); const x = on.x, y = on.y, z = on.z; placeThing(on, g.t); g.x += on.x - x; g.y += on.y - y; g.z += on.z - z; }
+}
+function step(g, ix, iz, jump, dt) {
+  movePlatform(g, g.t + dt);
   gather(g.x, g.y, g.z);
   for (const o of near) placeThing(o, g.t);
   if (g.stun > 0) { g.stun = Math.max(0, g.stun - dt); ix = iz = 0; jump = false; }
