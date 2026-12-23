@@ -1,8 +1,8 @@
 'use strict';
 // Vain ylös v1 (#701): the rules in plain numbers, with no drawing. One long fixed route of floating
-// Finnish odds and ends (tavarat.js) goes up in one straight line, so the view never has to turn.
-// Nothing hurts: a player who misses falls until something is under. A long piece of land under each
-// stretch catches most of the falls; past its sides one falls to the ground and wakes up in the yard.
+// Finnish odds and ends (tavarat.js) goes round and round upwards. Nothing hurts and nothing sends
+// one back: a player who misses falls until something is under. Six wide resting places, one under
+// each stretch, catch most of the falls.
 //
 // Space: x to the right, z towards the viewer, y up, metres. The player's yaw 0 looks along -z and
 // grows to the left; a thing's `a` turns its own +z, the way the route goes, like rotation.y.
@@ -14,11 +14,10 @@ const STEP = 1 / 60;
 const RUN = 6, ACC = 45, AIR_ACC = 20, GRAV = 20, JUMP_V = 8.2, FALL_V = 42;   // a jump about 1.7 m high
 const BODY_R = 0.32, BODY_H = 1.75, STEP_UP = 0.46, TOE = 0.14;                // TOE: how far past an edge one still stands
 const CLIMB = 1.15, CLIMB_REACH = 0.28, CLIMB_T = 0.75;
-const PITCH = -0.12;          // how the view looks a little down when left alone
 const CALM_T = 1;             // this long after a pull-up one sets off gently and does not run over an edge
 const COYOTE = 0.13, BUFFER = 0.15, BOUNCE_V = 12.5;
 const FALL_M = 6, STUN = 0.8;       // a drop this long counts as a fall, and one sits a moment after it
-const WORLD_R = 115, REST_R = 9, LAND_W = 20;   // WORLD_R: how far to the sides one can run, and how far from the yard a fall to the ground still leaves one where it ended
+const WORLD_R = 115, REST_R = 16;
 function rng(seed) {
   let a = (seed >>> 0) || 1;
   return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
@@ -46,55 +45,56 @@ function walkOf(kind) {
 }
 const spin = (a, x, z) => [x * Math.cos(a) + z * Math.sin(a), -x * Math.sin(a) + z * Math.cos(a)];
 function solidsOf(parts) { return parts.filter(p => p.solid).map(p => ({ x: p.p[0], z: p.p[2], bot: p.p[1] - p.s[1] / 2, top: p.p[1] + p.s[1] / 2, r: p.solid === 'round' ? p.s[0] : 0, w: p.s[0] / 2, d: p.s[2] / 2 })); }
-// The land under a stretch: `r` m of it before its middle point, the rest of it on under the stretch.
-const landParts = (s, long) => [{ g: 'box', c: s.top, p: [0, -0.6, long / 2 - REST_R], s: [LAND_W, 1.2, long], solid: 'box' }];
-const goalParts = r => [{ g: 'disc', c: GOAL.top, p: [0, -0.6, 0], s: [r, 1.2, r], solid: 'round' }];
+const restParts = (s, r) => [{ g: 'disc', c: s.top, p: [0, -0.6, 0], s: [r, 1.2, r], solid: 'round' }];
 
 const WORLD = (() => {
-  const things = [], rests = [], LEAD = 4;   // LEAD: from a land's middle point to where its stretch begins
+  const things = [], rests = [], R = 8.8;
   const add = (kind, x, y, z, a, o) => {
     const parts = o && o.parts || KINDS[kind].parts, sol = solidsOf(parts), m = o && o.m;
     const reach = Math.max(...sol.map(s => Math.hypot(s.x, s.z) + (s.r || Math.hypot(s.w, s.d)))) + (m ? Math.max(m[0], m[2]) : 0);
     const up = m ? m[1] : 0, t = Object.assign({ id: things.length, kind, x, y, z, bx: x, by: y, bz: z, a, sol, reach, cos: Math.cos(a), sin: Math.sin(a), bounce: !!(KINDS[kind] && KINDS[kind].bounce), lo: y + Math.min(...sol.map(s => s.bot)) - up, hi: y + Math.max(...sol.map(s => s.top)) + up, step: -1 }, o);
     things.push(t); return t;
   };
-  let n = 0;
-  // One stretch from (0, y, z) on, always the same way (-z), only a little from side to side.
-  // put: really add the things. Says where it ends.
-  const lay = (i, y, z, put) => {
-    const st = STRETCHES[i], rand = rng(701 + i), pick = q => q[0] + (q[1] - q[0]) * rand();
-    let px = 0, pz = z - LEAD;
-    for (const item of st.list) {
-      const [kind, o] = Array.isArray(item) ? item : [item, {}], walk = walkOf(kind), e = walk[0], l = walk[walk.length - 1];
-      const g = o.g || pick(st.gap), h = Math.PI + clamp(px * 0.15 + pick([-0.4, 0.4]), -0.5, 0.5), a = Math.PI + pick([-0.1, 0.1]);
-      px += Math.sin(h) * g; pz += Math.cos(h) * g; y += o.r || pick(st.rise);
-      const [ex, ez] = spin(a, e[0], e[2]), [lx, lz] = spin(a, l[0], l[2]), x = px - ex, q = pz - ez, by = y - e[1];
-      if (put) add(kind, x, by, q, a, { step: n++, m: o.m });
-      px = x + lx; pz = q + lz; y = by + l[1];
-    }
-    return [y + st.rise[0], pz - st.gap[0]];
-  };
-  rests.push({ x: 0, y: 0, z: 0, name: STRETCHES[0].name });
-  let y = 0, z = 0;
-  STRETCHES.forEach((st, i) => {
+  let cx = 0, cz = 0, y = 0, n = 0;
+  rests.push({ x: 0, y: 0, z: 0, r: WORLD_R, name: STRETCHES[0].name, s: STRETCHES[0] });
+  for (const [i, st] of STRETCHES.entries()) {
     st.from = n; st.y = y;
-    const [top, edge] = lay(i, y, z, true), next = STRETCHES[i + 1] || GOAL, goal = next === GOAL, r = goal ? 9 : REST_R;
-    y = top; z = edge - r;
-    const long = goal ? 0 : edge - lay(i + 1, y, z, false)[1];
-    add('lepo', 0, y, z, Math.PI, { parts: goal ? goalParts(r) : landParts(next, long), step: n++, rest: i + 1, r, long });
-    rests.push({ x: 0, y, z, name: next.name });
-  });
+    const way = i % 2 ? -1 : 1, goal = i === STRETCHES.length - 1, r = goal ? 9 : REST_R, y0 = y;
+    // One go round the middle from the angle b; put: really add the things. Says where the next resting place is.
+    const lay = (b, put) => {
+      const rand = rng(701 + i), pick = q => q[0] + (q[1] - q[0]) * rand();
+      let px = cx + Math.sin(b) * R * 0.8, pz = cz + Math.cos(b) * R * 0.8; y = y0;
+      // Round the middle, pulled back to the circle; the last two things leave it outwards.
+      const course = out => {
+        const rx = px - cx, rz = pz - cz, l = Math.hypot(rx, rz) || 1, ux = rx / l, uz = rz / l, k = out ? 1.3 : clamp((R - l) * 0.28, -0.8, 0.8);
+        return Math.atan2(way * uz + ux * k, -way * ux + uz * k);
+      };
+      st.list.forEach((item, j) => {
+        const [kind, o] = Array.isArray(item) ? item : [item, {}], out = j >= st.list.length - 2;
+        const g = o.g || pick(st.gap), rise = o.r || pick(st.rise), h = course(out), walk = walkOf(kind);
+        px += Math.sin(h) * g; pz += Math.cos(h) * g; y += rise;
+        const a = course(out), e = walk[0], l = walk[walk.length - 1], [ex, ez] = spin(a, e[0], e[2]), [lx, lz] = spin(a, l[0], l[2]);
+        const x = px - ex, z = pz - ez, by = y - e[1];
+        if (put) add(kind, x, by, z, a, { step: n++, m: o.m });
+        px = x + lx; pz = z + lz; y = by + l[1];
+      });
+      const h = course(true), g = st.gap[0] + r;
+      y += st.rise[0];
+      return [px + Math.sin(h) * g, pz + Math.cos(h) * g, h];
+    };
+    // A stretch looks the same from every angle, so turn it to send the next resting place where it
+    // is wanted: the middles go round a triangle and the tower stays over the yard.
+    const [tx, tz] = lay(0, false), [nx, nz, h] = lay(i * TAU / 3 + 0.5 - Math.atan2(tx - cx, tz - cz), true), next = goal ? GOAL : STRETCHES[i + 1];
+    cx = nx; cz = nz;
+    add('lepo', cx, y, cz, h, { parts: restParts(next, r), step: n++, rest: i + 1, r });
+    rests.push({ x: cx, y, z: cz, r, name: next.name, s: next });
+  }
   const route = things.slice();
   // What only stands about: the yard, and a few things and a flag on each resting place.
-  add('mokki', -9, 0, 4, 0.5); add('sauna', 14, 0, 9, 1.9); add('lippu', 4, 0, 3, 0.4);
-  for (let i = 0; i < 46; i++) add('kuusi', (i % 2 ? 1 : -1) * (14 + i * 37 % 50), 0, 45 - i * 4, i);
+  add('mokki', 0, 0, 0, 0.5); add('sauna', -16, 0, 9, 1.9); add('lippu', 3, 0, 5, 0.4);
+  for (let i = 0; i < 46; i++) { const b = i * 2.4, r = 24 + (i * 37 % 60); add('kuusi', Math.sin(b) * r, 0, Math.cos(b) * r, i); }
   const some = [null, ['heina', 'kurpitsa', 'paali'], ['kuusi', 'kuusi', 'kanto'], ['roskis', 'penkki', 'penkki'], ['pulla', 'sokeri', 'sokeri'], ['jakkara', 'kiuas', 'saavi']];
-  rests.forEach((q, i) => {
-    if (!i) return;
-    if (!some[i]) { add('sauna', q.x, q.y, q.z, 0); return; }
-    add('lippu', 4, q.y, q.z + 3, i);
-    some[i].forEach((k, j) => add(k, j % 2 ? 7.5 : -7.5, q.y, q.z + 2 - j * 7, j * 2.1 + i));
-  });
+  rests.forEach((q, i) => { if (!i) return; if (some[i]) { add('lippu', q.x, q.y, q.z, i); some[i].forEach((k, j) => { const b = j * 2.1 + i; add(k, q.x + Math.sin(b) * 3, q.y, q.z + Math.cos(b) * 3, b); }); } else add('sauna', q.x, q.y, q.z, Math.atan2(route[route.length - 2].x - q.x, route[route.length - 2].z - q.z)); });
   return { things, route, rests, top: rests[rests.length - 1].y };
 })();
 const TOP = WORLD.top;
@@ -115,7 +115,7 @@ function aimOf(o) {
 // One starts on the grass, looking at the first thing.
 function newGame() {
   const f = WORLD.route[0];
-  return { t: 0, x: f.x, y: 0, z: f.z + 7, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: PITCH, ground: true, on: -1, air: 0, want: 0, held: false, from: 0, stun: 0, best: 0, step: -1, falls: 0, worst: 0, won: 0,   // won: the time at the top
+  return { t: 0, x: f.x - f.sin * 7, y: 0, z: f.z - f.cos * 7, vx: 0, vy: 0, vz: 0, yaw: wrap(f.a + Math.PI), pitch: -0.12, ground: true, on: -1, air: 0, want: 0, held: false, from: 0, stun: 0, best: 0, step: -1, falls: 0, worst: 0, won: 0,   // won: the time at the top
     climbT: 0, calm: 0, cdx: 0, cdy: 0, cdz: 0, lost: 0, fx: [] };
 }
 // The point of a solid nearest (x, z), in the thing's own space, and how far it is.
@@ -159,8 +159,6 @@ function land(g, o, speed) {
   else { if (!g.ground) g.fx.push('land'); g.ground = true; g.air = 0; g.on = o ? o.id : -1; }
   if (drop > FALL_M) { g.falls++; g.lost = drop; g.worst = Math.max(g.worst, drop); g.stun = g.ground ? STUN : 0; g.fx.push('fall'); }
   g.from = g.y;
-  // The ground far from the yard has no way up: one wakes up at the start.
-  if (!o && g.z < -WORLD_R) { const n = newGame(); g.x = n.x; g.z = n.z; g.yaw = n.yaw; g.vx = g.vz = 0; g.fx.push('home'); }
   if (o && o.step >= 0) g.step = o.step; else if (!o) g.step = -1;
   g.best = Math.max(g.best, g.y);
   if (o && o.rest === STRETCHES.length && !g.won) { g.won = g.t; g.fx.push('won'); }
@@ -200,7 +198,7 @@ function step(g, ix, iz, jump, dt) {
     g.x += nx * out; g.z += nz * out;
     const v = g.vx * nx + g.vz * nz; if (v < 0) { g.vx -= v * nx; g.vz -= v * nz; }
   }
-  g.x = clamp(g.x, -WORLD_R, WORLD_R); g.z = Math.min(g.z, WORLD_R);
+  const far = Math.hypot(g.x, g.z); if (far > WORLD_R) { g.x *= WORLD_R / far; g.z *= WORLD_R / far; }
   // Up and down: the highest top the feet pass or can step onto holds them.
   if (!g.ground) g.vy = Math.max(-FALL_V, g.vy - GRAV * dt);
   const y0 = g.y; g.y += g.vy * dt;

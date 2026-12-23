@@ -54,14 +54,9 @@ window.THREE_LIB.then(T => {
   const GEO = { box: new T.BoxGeometry(1, 1, 1), ball: new T.SphereGeometry(1, 12, 8), cyl: new T.CylinderGeometry(1, 1, 1, 18), cone: new T.ConeGeometry(1, 1, 12), disc: new T.CylinderGeometry(1, 0.94, 1, 44) };
   const shapeOf = parts => fuse(T, parts.filter(p => p.g !== 'none').map(p => p.g === 'soft'
     ? { geo: softBox(T, ...p.s, Math.min(0.14, Math.min(...p.s) * 0.3)), color: p.c, at: p.p, rot: p.r } : { geo: GEO[p.g], color: p.c, at: p.p, rot: p.r, size: p.s }));
-  // The land under a stretch, and the round one at the top, with earth hanging under it.
+  // A resting place: a piece of land with its earth hanging under it.
   function landOf(o) {
     const s = STRETCHES[o.rest] || GOAL, r = o.r, moon = s === GOAL, deco = [];
-    if (!moon) {
-      const w = LAND_W, l = o.long, z = l / 2 - r;
-      for (let i = 0; i < 26; i++) { const q = 0.7 + i % 4 * 0.4; deco.push({ geo: GEO.cyl, color: s.side, at: [((i * 7 % 17) / 16 - 0.5) * (w - 4), 0.005, 2 - r + (l - 4) * i / 25], size: [q, 0.02, q] }); }
-      return fuse(T, [{ geo: GEO.box, color: s.top, at: [0, -0.2, z], size: [w, 0.4, l] }, { geo: GEO.box, color: s.side, at: [0, -0.8, z], size: [w - 0.4, 0.8, l - 0.4] }, { geo: GEO.box, color: s.side, at: [0, -1.7, z], size: [w * 0.7, 1, l * 0.9] }, ...deco]);
-    }
     for (let i = 0; i < 9; i++) { const b = i * 2.4 + o.rest, q = r * (0.35 + 0.55 * ((i * 7 % 9) / 9)); deco.push({ geo: GEO.cyl, color: moon ? '#bcc1d0' : s.top, at: [Math.sin(b) * q, 0.005, Math.cos(b) * q], size: [0.6 + i % 3 * 0.35, moon ? 0.03 : 0.02, 0.6 + i % 3 * 0.35] }); }
     return fuse(T, [{ geo: GEO.cyl, color: s.top, at: [0, -0.2, 0], size: [r, 0.4, r] }, { geo: GEO.disc, color: s.side, at: [0, -0.8, 0], size: [r * 0.985, 0.8, r * 0.985] },
       { geo: GEO.cone, color: s.side, at: [0, -3.4, 0], rot: [Math.PI, 0, 0], size: [r * 0.9, 4.4, r * 0.9] }, ...deco]);
@@ -73,14 +68,14 @@ window.THREE_LIB.then(T => {
   });
   // ---- The ground, the lake, the paths and what is far away ----
   const flat = (r, col, x, z, rank) => { const m = add(new T.CircleGeometry(r, 48), new T.MeshLambertMaterial({ color: col }), x, 0, z); m.rotation.x = -Math.PI / 2; m.receiveShadow = true; return rank ? layer(m, rank) : m; };
-  const grass = flat(520, '#78c462', 0, 0); flat(17, '#d9c58c', 42, -30, 1); flat(15.5, '#4aa8de', 42, -30, 2); flat(10, '#a9d47c', 0, 4, 1);
+  flat(520, '#78c462', 0, 0); flat(17, '#d9c58c', 42, -30, 1); flat(15.5, '#4aa8de', 42, -30, 2); flat(10, '#a9d47c', 0, 0, 1);
   const hill = [], far = rng(9);
   for (let i = 0; i < 26; i++) { const b = i / 26 * TAU, r = 150 + far() * 60, s = 18 + far() * 22; hill.push({ geo: GEO.ball, color: ['#5fae58', '#4f9d5c', '#6cb862'][i % 3], at: [Math.sin(b) * r, -s * 0.35, Math.cos(b) * r], size: [s * 1.7, s, s * 1.7] }); }
-  const hills = add(fuse(T, hill), paint, 0, 0, 0);
-  // Clouds on both sides of the way where the coffee table ends, and stars over them.
+  add(fuse(T, hill), paint, 0, 0, 0);
+  // Clouds round the tower where the coffee table ends, and stars over them.
   const puff = [];
-  for (let i = 0; i < 30; i++) { const b = i * 2.4, r = 38 + far() * 70, y = 112 + far() * 28; for (let j = 0; j < 4; j++) { const s = 3 + far() * 4; puff.push({ geo: GEO.ball, color: j % 2 ? '#ffffff' : '#f3f1ff', at: [(i % 2 ? 1 : -1) * (20 + r * 0.6) + (j - 1.5) * 4.5, y + far() * 1.5, Math.cos(b) * r + far() * 5], size: [s * 1.25, s * 0.55, s] }); } }
-  const clouds = add(fuse(T, puff), new T.MeshLambertMaterial({ vertexColors: true }), 0, 0, WORLD.rests[5].z + 20);
+  for (let i = 0; i < 30; i++) { const b = i * 2.4, r = 38 + far() * 70, y = 112 + far() * 28; for (let j = 0; j < 4; j++) { const s = 3 + far() * 4; puff.push({ geo: GEO.ball, color: j % 2 ? '#ffffff' : '#f3f1ff', at: [Math.sin(b) * r + (j - 1.5) * 4.5, y + far() * 1.5, Math.cos(b) * r + far() * 5], size: [s * 1.25, s * 0.55, s] }); } }
+  const clouds = add(fuse(T, puff), new T.MeshLambertMaterial({ vertexColors: true }), 0, 0, 0);
   const dots = []; for (let i = 0; i < 700; i++) { const b = far() * TAU, e = far() * 2 - 0.9, q = Math.sqrt(Math.max(0, 1 - e * e)); dots.push(Math.sin(b) * q * 480, e * 480, Math.cos(b) * q * 480); }
   const starGeo = new T.BufferGeometry(); starGeo.setAttribute('position', new T.Float32BufferAttribute(dots, 3));
   const stars = new T.Points(starGeo, new T.PointsMaterial({ color: '#ffffff', size: 2.4, sizeAttenuation: false, transparent: true, opacity: 0, fog: false, depthWrite: false }));
@@ -166,7 +161,7 @@ window.THREE_LIB.then(T => {
   }
   let back = 5, prev = 0, skyY = -99, seen = null;
   G3D.resize();
-  // v: where the player is between two steps, and the time there. menu: the camera goes round the first things.
+  // v: where the player is between two steps, and the time there. menu: the camera goes round the tower.
   G3D.draw = (g, v, clock, menu, fit) => {
     const dt = clamp(clock - prev, 0, 0.1); prev = clock;
     if (!man || worn !== fit) dress(fit);
@@ -174,8 +169,8 @@ window.THREE_LIB.then(T => {
     if (g && seen !== g) { seen = g; face = g.yaw + Math.PI; back = 5; }   // a new climb starts with its back to us
     for (const o of WORLD.things) if (o.m) { placeThing(o, menu ? clock : v.t); meshes[o.id].position.set(o.x, o.y, o.z); }
     if (menu) {
-      const y = 17 + 6 * Math.sin(clock * 0.11), a = clock * 0.12;
-      cam.position.set(Math.sin(a) * 25, y, Math.cos(a) * 25 - 18); cam.lookAt(0, y * 0.4 + 2, -18);
+      const y = 11 + 9 * Math.sin(clock * 0.11), a = clock * 0.12;
+      cam.position.set(Math.sin(a) * 27, y, Math.cos(a) * 27); cam.lookAt(0, y * 0.55 + 6, 0);
     } else {
       const f = [-Math.sin(v.yaw) * Math.cos(v.pitch), Math.sin(v.pitch), -Math.cos(v.yaw) * Math.cos(v.pitch)], k = g.climbT / CLIMB_T, p = [v.x + g.cdx * inLeft(k), v.y + 2 + g.cdy * upLeft(k), v.z + g.cdz * inLeft(k)];
       gather(v.x, v.y, v.z);
@@ -186,8 +181,8 @@ window.THREE_LIB.then(T => {
     cam.updateMatrixWorld();
     const c = cam.position;
     if (Math.abs(c.y - skyY) > 0.4) { skyY = c.y; skyAt(Math.max(0, c.y)); }
-    stars.position.copy(c); grass.position.z = hills.position.z = Math.min(0, c.z);   // far away, wherever one is
-    WORLD.things.forEach((o, i) => { meshes[i].visible = Math.hypot(o.y - c.y, o.z - c.z) < see + o.reach && (o.step >= 0 || Math.abs(o.y - c.y) < 130); });
+    stars.position.copy(c);
+    WORLD.things.forEach((o, i) => { meshes[i].visible = Math.abs(o.y - c.y) < see && (o.step >= 0 || Math.abs(o.y - c.y) < 130); });
     clouds.visible = c.y > 20;
     const fy = menu ? 8 : v.y; sun.position.set((menu ? 0 : v.x) - 13, fy + 30, (menu ? 0 : v.z) + 11); sun.target.position.set(menu ? 0 : v.x, fy, menu ? 0 : v.z);
     man.visible = !menu && back > 1.1; blob.visible = !menu; ring.visible = !menu && !g.ground;

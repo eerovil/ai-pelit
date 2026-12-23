@@ -111,24 +111,27 @@ function play(fresh) {
   mode = 'play'; last = null; acc = 0; note = null; playT = 0; falling = false;
   letGo(); hideAll(); keep();
 }
-// The way up is always straight ahead (yaw 0), so the view stands still on it. It turns by itself only
-// for a player who runs back for a while or has fallen past the thing to climb next, and then back.
+// With the right thumb up the view turns by itself, so the whole climb needs only the left thumb and
+// Hyppy: to the next thing, and after the runner when one runs somewhere else for a while.
 function turnView(g) {
   if (looking()) { rested = 0; return; }
   rested += STEP;
-  const next = WORLD.route[g.step + 1], runs = Math.hypot(g.vx, g.vz) > 2, wait = stick ? 0.2 : 1.5;
+  const next = WORLD.route[g.step + 1], sp = Math.hypot(g.vx, g.vz), wait = stick ? 0.2 : 1.5;
   if (rested < wait || (!g.ground && g.from - g.y > 3)) return;
-  const behind = next && g.ground && next.z > g.z + 3;
-  if (!runs && !behind) return;
-  let to = behind ? Math.atan2(g.x - next.x, g.z - next.z) : 0;
-  if (runs) {
-    const run = Math.atan2(-g.vx, -g.vz);
-    if (g.ground) away = clamp(away + (Math.abs(wrap(run - to)) > 1.2 ? STEP : -STEP * 3), 0, 1.2);
-    if (away > 0.6) to = run;
+  let to = null, pitch = -0.15;
+  if (next) {
+    if (next.m) placeThing(next, g.t);
+    const [x, y, z] = aimOf(next), d = Math.hypot(x - g.x, z - g.z);
+    if (d > 1.2) { to = Math.atan2(g.x - x, g.z - z); pitch = clamp(Math.atan2(y - g.y - 1, d) * 0.6 - 0.25, -0.5, 0.45); }
+  }
+  if (sp > 2) {
+    const run = Math.atan2(-g.vx, -g.vz), off = to === null ? 9 : Math.abs(wrap(run - to));
+    if (!next) away = 1; else if (g.ground) away = clamp(away + (off > 1 && to !== null ? STEP : -STEP * 3), 0, 1.2);
+    if (away > 0.6) { to = run; pitch = -0.15; }
   }
   const k = Math.min(1, (rested - wait) * 3);
-  g.yaw = wrap(g.yaw + clamp(wrap(to - g.yaw) * 4, -3, 3) * k * STEP);
-  g.pitch += (PITCH - g.pitch) * Math.min(1, 2 * STEP) * k;
+  if (to !== null) g.yaw = wrap(g.yaw + clamp(wrap(to - g.yaw) * 4, -3, 3) * k * STEP);
+  g.pitch += (pitch - g.pitch) * Math.min(1, 2 * STEP) * k;
 }
 function tick() {
   const g = game, [sx, sy] = stickInput(), cy = Math.cos(g.yaw), sn = Math.sin(g.yaw), was = stretchAt(g.best);
@@ -140,7 +143,6 @@ function tick() {
     if (f === 'land') sfx('askel', 0.4, 0.75);
     if (f === 'bounce') sfx('boing', 0.3);
     if (f === 'fall') { sfx('tomahdys', 0.35); note = { big: '−' + metres(g.lost), small: QUIPS[Math.floor(Math.random() * QUIPS.length)], t: 2.6 }; keep(); }
-    if (f === 'home') { last = null; if (note) note.small = 'Heräät mökkipihalta'; keep(); }
   }
   g.fx.length = 0;
   if (g.ground) { strideL += Math.hypot(g.vx, g.vz) * STEP; if (strideL > 2.1) { strideL = 0; sfx('askel', 0.16, 0.95 + Math.random() * 0.15); } }
