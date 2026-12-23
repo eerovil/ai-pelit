@@ -45,11 +45,11 @@ function addCpus(players) {
 const S = window.AiPelitAanet;
 if (S) S.load(['naksu', 'kupla', 'osuma', 'tomahdys', 'nousu', 'hyppy', 'gongi', 'valinta', 'voitto', 'tappio']);
 const sfx = (name, vol, rate) => { if (S) S.play(name, { vol, rate: rate || 1 }); };
-let seen = null, hurtT = 0, hitT = 0;
+let seen = null, hurtT = 0, hitT = 0, gotT = 0;   // gotT: the name of a blaster just picked up shows
 // What changed since the last frame, on any phone.
 function soundsOf(w) {
   if (!w) { seen = null; return; }
-  const st = stormAt(w, w.rt), now = { seed: w.seed, ph: w.ph, closing: st.closing, k: w.ps.map(k => ({ out: k.out, s: k.shots, j: k.jumps, hp: k.hp, rl: k.reload > 0 })) };
+  const st = stormAt(w, w.rt), now = { seed: w.seed, ph: w.ph, closing: st.closing, k: w.ps.map(k => ({ out: k.out, s: k.shots, j: k.jumps, hp: k.hp, rl: k.reload > 0, gn: k.gn })) };
   if (seen && seen.seed === w.seed) {
     if (seen.ph === 'count' && w.ph === 'play') sfx('gongi', 0.25);
     if (!seen.closing && st.closing) sfx('gongi', 0.2, 0.7);
@@ -59,6 +59,7 @@ function soundsOf(w) {
       if (s.out && !o.out) sfx('nousu', 0.3 * Math.max(near, 0.3));
       if (mine && s.j > o.j) sfx('hyppy', 0.2);
       if (mine && s.rl !== o.rl) sfx('naksu', 0.25, s.rl ? 0.8 : 1.2);
+      if (mine && s.gn > o.gn) { gotT = 2.2; sfx('valinta', 0.4, 1.3); }
       if (mine && s.hp < o.hp - 3) { hurtT = 0.35; sfx('tomahdys', 0.25, 1.3); }
     });
   }
@@ -74,7 +75,7 @@ function soloRound() {
   me = world.ps[0];
   brains = world.ps.map((k, i) => k.kind === 'cpu' ? cpuBrain(levelOf(wins), world.seed + i * 31) : null);
   mode = 'play'; result = null; acc = 0; endT = 0; seen = null;
-  letGo(); hideAll();
+  gotT = 0; letGo(); hideAll();
 }
 // My own player for one step: the fingers, then the blaster if the sight is on someone.
 function driveMe(dt) {
@@ -93,7 +94,8 @@ function soloStep(dt) {
   w.ps.forEach((k, i) => { if (brains[i] && !k.out) driveCpu(k, brains[i], dt); });
   stepWorld(w, dt, w.ps);
   if (w.ph === 'play') {
-    stepBalls(w, dt, (b, o) => { if (b.by === me.id) hitT = 0.15; hurt(w, o, DMG, byId(w, b.by)); });
+    takeItems(w);
+    stepBalls(w, dt, (b, o) => { if (b.by === me.id) hitT = 0.15; hurt(w, o, WPN[b.g].dmg, byId(w, b.by)); });
     stormHurt(w, dt);
   }
   if (me.out || w.ph === 'over') soloEnd();
@@ -197,8 +199,10 @@ function drawMap(w, st, k) {
   cx.save(); cx.beginPath(); cx.arc(x, y, R, 0, TAU); cx.clip();
   disc(x, y, R, '#7a3fc4'); cx.beginPath(); cx.arc(x + st.x * s, y + st.z * s, Math.max(0, st.r) * s, 0, TAU); cx.clip();
   disc(x, y, R, '#2f86c9'); disc(x, y, ISLE_R * s, '#6cbf5b');
+  for (const h of HILLS) for (const q of [0.8, 0.55, 0.3]) disc(x + h.x * s, y + h.z * s, (h.top + (h.foot - h.top) * q) * s, 'rgba(255,240,170,.24)');
   cx.fillStyle = 'rgba(40,40,60,.55)';
   for (const b of MAP) if (b.kind !== 'tree') cx.fillRect(x + (b.x - b.w / 2) * s, y + (b.z - b.d / 2) * s, Math.max(1.5, b.w * s), Math.max(1.5, b.d * s));
+  for (const o of w.items) if (itemOn(w, o)) { disc(x + o.x * s, y + o.z * s, 3.2, '#40206a'); disc(x + o.x * s, y + o.z * s, 2.3, WPN[o.g].col); }
   cx.restore();
   cx.strokeStyle = '#fff'; cx.lineWidth = 1.5; disc(x + st.next.x * s, y + st.next.z * s, Math.max(1, st.next.r * s));
   cx.lineWidth = 2; disc(x, y, R);
@@ -246,7 +250,12 @@ function drawHUD(w) {
   cx.fillStyle = me.hp > 50 ? '#3ecf62' : me.hp > 25 ? '#ffa726' : '#ff4d6d'; cx.fillRect(bx, by, bw * full, 18);
   cx.fillStyle = 'rgba(255,255,255,.28)'; cx.fillRect(bx, by, bw * full, 7); cx.restore();
   text('♥ ' + Math.ceil(me.hp), midX, by + 9.5, 13);
-  for (let i = 0; i < MAG; i++) { const s = bw / MAG; pill(bx + i * s + 1.5, by - 18, s - 3, 9, i < me.mag ? me.mag < 4 ? '#ffb02e' : COLORS[me.col % COLORS.length] : 'rgba(30,16,66,.45)', 3); }
+  if (gotT > 0) { text(me.wpn ? WPN[me.wpn].name + '!' : '', midX, H * 0.3, 32, WPN[me.wpn].col); }
+  if (me.wpn) {
+    const g = WPN[me.wpn];
+    pill(bx, by - 18, bw, 9, 'rgba(30,16,66,.55)', 4); pill(bx, by - 18, bw * me.mag / g.mag, 9, g.col, 4);
+    text(g.name + ' ' + me.mag, midX, by - 30, 14, g.col);
+  } else for (let i = 0; i < MAG; i++) { const s = bw / MAG; pill(bx + i * s + 1.5, by - 18, s - 3, 9, i < me.mag ? me.mag < 4 ? '#ffb02e' : COLORS[me.col % COLORS.length] : 'rgba(30,16,66,.45)', 3); }
   const b = jumpBtn(), on = jumpPtr !== null, g = cx.createLinearGradient(0, b.y - b.r, 0, b.y + b.r);
   g.addColorStop(0, on ? '#ffe98a' : 'rgba(168,112,240,.9)'); g.addColorStop(1, on ? '#ffc21f' : 'rgba(98,48,180,.9)');
   disc(b.x, b.y + 4, b.r, 'rgba(40,16,90,.45)'); disc(b.x, b.y, b.r, g); cx.strokeStyle = 'rgba(255,255,255,.85)'; cx.lineWidth = 3; disc(b.x, b.y, b.r);
@@ -277,7 +286,7 @@ let last = 0, clock = 0;
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = last ? clamp((now - last) / 1000, 0, 0.1) : 1 / 60; last = now;
-  clock += dt; hurtT = Math.max(0, hurtT - dt); hitT = Math.max(0, hitT - dt);
+  clock += dt; hurtT = Math.max(0, hurtT - dt); hitT = Math.max(0, hitT - dt); gotT = Math.max(0, gotT - dt);
   if (net) netTick(dt);
   else if (mode === 'play') {
     acc += dt;

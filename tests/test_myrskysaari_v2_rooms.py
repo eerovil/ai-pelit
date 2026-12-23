@@ -75,10 +75,10 @@ def rec(page):
 
 def face(host, guest):
     host.evaluate(QUIET)
-    host.evaluate("() => Object.assign(me, { x: -9.4, z: 7, y: 0, yaw: Math.PI / 2, vx: 0, vz: 0 })")
-    guest.evaluate("() => Object.assign(me, { x: -10, z: 15, y: 0, yaw: 2, pitch: -0.06, vx: 0, vz: 0 })")
-    host.wait_for_function(f"Math.abs({his(guest)}.z - 15) < 0.5")
-    guest.wait_for_function("Math.abs(byId(world, AiPelitRooms.hostId).dz - 7) < 0.3")
+    host.evaluate("() => Object.assign(me, { x: 0.6, z: 16, y: 0, yaw: Math.PI / 2, vx: 0, vz: 0 })")
+    guest.evaluate("() => Object.assign(me, { x: 0, z: 24, y: 0, yaw: 2, pitch: -0.06, vx: 0, vz: 0 })")
+    host.wait_for_function(f"Math.abs({his(guest)}.z - 24) < 0.5")
+    guest.wait_for_function("Math.abs(byId(world, AiPelitRooms.hostId).dz - 16) < 0.3")
 
 
 def test_friends_fill_up_with_the_computer_and_all_end_on_one_result(phones):
@@ -165,7 +165,7 @@ def test_a_reload_keeps_the_health_the_place_and_the_magazine(phones):
     guest.wait_for_function("mode === 'netplay' && me && net.h >= 0", timeout=20000)
     hp, mag = guest.evaluate("[me.hp, me.mag]")
     assert abs(hp - 70) < 0.01 and mag == 3
-    assert guest.evaluate("Math.hypot(me.x + 10, me.z - 15) < 1")
+    assert guest.evaluate("Math.hypot(me.x, me.z - 24) < 1")
     # Its new page's hits count from one again.
     host.wait_for_function(f"!{rec(guest)}.hand")
     host.evaluate("() => { me.hp = 100; }")

@@ -28,9 +28,9 @@ SIM = """([lv, seed, idle]) => {
 }"""
 # The computer's players stop, and one of them stands 8 m in front of me in the open.
 FACE = """() => { brains = brains.map(() => null); world.ps.forEach(k => { k.ix = k.iz = k.vx = k.vz = 0; });
-  Object.assign(me, { x: -10, z: 15, y: 0, yaw: 0, pitch: -0.06, mag: MAG, reload: 0 });
+  Object.assign(me, { x: 0, z: 24, y: 0, yaw: 0, pitch: -0.06, mag: MAG, reload: 0 });
   world.ps.slice(2).forEach((k, i) => { k.x = 24; k.z = -14 + i; k.y = 0; });
-  Object.assign(world.ps[1], { x: -9.4, z: 7, y: 0, hp: 100 }); }"""
+  Object.assign(world.ps[1], { x: 0.6, z: 16, y: 0, hp: 100 }); }"""
 
 
 def open_game(site, context, width=360, height=740):
@@ -73,7 +73,7 @@ def test_left_thumb_runs_right_thumb_looks_and_both_work_at_once(site, context):
     page.evaluate(TOUCH, ["pointerdown", 1, 80, 500])
     page.evaluate(TOUCH, ["pointermove", 1, 80, 440])
     page.evaluate(TOUCH, ["pointerdown", 2, 300, 400])
-    page.wait_for_function("me.x < -10.8")
+    page.wait_for_function("me.x < -0.8")
     page.evaluate(TOUCH, ["pointermove", 2, 340, 400])
     yaw = page.evaluate("me.yaw")
     assert yaw < 1.5, "a drag to the right turns the view right"
@@ -119,8 +119,8 @@ def test_the_blaster_fires_by_itself_only_with_the_sight_on_an_open_opponent_in_
       const [a, b] = w.ps; w.ps.slice(2).forEach(k => knockOut(w, k, 0, 6));
       const put = (k, x, z) => { k.x = k.dx = x; k.z = k.dz = z; k.y = k.dy = 0; };
       const on = (yaw, x, z) => { put(b, x, z); const v = camOf(a, yaw, -0.06); a.dyaw = yaw; const o = inSight(w, a, v.eye, v.f); return !!o; };
-      put(a, -10, 15);
-      const out = { on: on(0, -9.4, 7), off: on(0.5, -9.4, 7), behind: on(Math.PI, -9.4, 7) };
+      put(a, 0, 24);
+      const out = { on: on(0, 0.6, 16), off: on(0.5, 0.6, 16), behind: on(Math.PI, 0.6, 16) };
       put(a, 0, 30); out.far = on(0, 0.6, 30 - RANGE - 1);
       put(a, 14, -4); out.wall = on(0, 12, -16);   // the hut's walls are between
       return out;
@@ -202,10 +202,10 @@ def test_a_ball_in_the_air_takes_nothing_once_its_shooter_is_out(site, context):
     r = page.evaluate("""() => [false, true].map(shot => { const w = newWorld(""" + SIX + """, 5); w.ph = 'play';
       w.ps.forEach((k, i) => Object.assign(k, { x: 24, dx: 24, z: -14 + i, dz: -14 + i }));
       const put = (k, x, z) => Object.assign(k, { x, dx: x, z, dz: z, y: 0, dy: 0 });
-      put(w.ps[0], -10, 15); put(w.ps[2], -9.4, 7); w.ps[0].hp = 1;
+      put(w.ps[0], 0, 24); put(w.ps[2], 0.6, 16); w.ps[0].hp = 1;
       const ball = (by, x, z) => ({ by, col: 0, x, y: 1, z, d: [0, 0, -1], t: 0, real: true });
       // The first ball puts player 0 out; its own ball is on its way to player 2.
-      w.balls = shot ? [ball('c1', -10, 15.5), ball('c0', -9.4, 9)] : [ball('c0', -9.4, 9)];
+      w.balls = shot ? [ball('c1', 0, 24.5), ball('c0', 0.6, 18)] : [ball('c0', 0.6, 18)];
       for (let i = 0; i < 60; i++) stepBalls(w, STEP, (b, o) => hurt(w, o, DMG, byId(w, b.by)));
       return [w.ps[0].out, w.ps[2].hp === 100 - DMG, w.ps[2].hp === 100]; })""")
     assert r == [[False, True, False], [True, False, True]]
