@@ -23,7 +23,7 @@ function wayRound(k, dx, dz, side) {
 }
 // One step of thinking: sets the stick, the jump and where it looks; returns whom to fire at.
 function cpuThink(w, k, b, dt) {
-  k.jump = false; k.ix = k.iz = 0;
+  k.jump = k.sprint = false; k.ix = k.iz = 0;
   if (k.out || w.ph !== 'play') return null;
   const eye = [k.x, k.y + 1.5, k.z], st = stormAt(w, w.rt);
   b.t -= dt; b.sideT -= dt; b.goT -= dt; b.wayT -= dt; b.phase += dt;
@@ -46,7 +46,8 @@ function cpuThink(w, k, b, dt) {
   // Where to: out of the storm first, then the fight, then a stroll inside the next circle.
   const n = st.next, far = Math.hypot(k.x - n.x, k.z - n.z) > Math.max(0.5, n.r * 0.8);
   let mx, mz;
-  if (far && (st.closing || st.left < 7)) { mx = n.x - k.x; mz = n.z - k.z; }
+  const flee = far && (st.closing || st.left < 7);
+  if (flee) { mx = n.x - k.x; mz = n.z - k.z; }
   else if (b.foe) {
     if (b.sideT <= 0) { b.sideT = 0.5 + b.r() * 1.1; b.side = b.r() < 0.5 ? -1 : 1; if (b.r() < 0.18) k.jump = true; }
     const dx = foe.dx - k.x, dz = foe.dz - k.z, d = Math.hypot(dx, dz) || 1, go = d > 15 ? 0.9 : d < 6 ? -0.7 : 0;
@@ -68,6 +69,7 @@ function cpuThink(w, k, b, dt) {
     if (b.stuck > 0.5) { b.stuck = 0; b.side = -b.side; b.goT = 0; k.jump = true; }
     if (b.wayT <= 0) { b.wayT = 0.12; b.way = wayRound(k, mx / m, mz / m, b.side); }
     const sp = b.foe ? 0.75 : 0.9;
+    k.sprint = flee && !b.foe;
     k.ix = b.way[0] * sp; k.iz = b.way[1] * sp;
   }
   // The look: at the opponent, with a hand that sways, or where it runs.

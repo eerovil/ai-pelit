@@ -27,7 +27,7 @@ function load(k, d) { try { const v = localStorage.getItem(KEY + k); return v ==
 function save(k, v) { try { localStorage.setItem(KEY + k, JSON.stringify(v)); } catch (e) {} }
 let wins = Math.max(0, Math.floor(+load('voitot', 0)) || 0);
 let bestKo = Math.max(0, Math.floor(+load('paras-pudotukset', 0)) || 0);
-let tutorial = !load('osattu', false);
+let tutorial = !load('osattu', false), sprinted = !!load('pinkottu', false);   // sprinted: knows how, no hint any more
 const levelOf = n => n < 1 ? 0 : n < 4 ? 1 : 2;   // the computer's skill by rounds won alone
 
 // ---- The outfit: one choice for every 3D game; in a room its id goes to every phone ----
@@ -80,11 +80,14 @@ function soloRound() {
 // My own player for one step: the fingers, then the blaster if the sight is on someone.
 function driveMe(dt) {
   const [sx, sy] = stickInput(), cy = Math.cos(me.yaw), sn = Math.sin(me.yaw);
-  me.ix = cy * sx + sn * sy; me.iz = -sn * sx + cy * sy; me.jump = jumpPtr !== null;
+  me.ix = cy * sx + sn * sy; me.iz = -sn * sx + cy * sy; me.jump = jumpPtr !== null; me.sprint = false;
   sight = null;
   if (world.ph !== 'play' || me.out) return;
   const v = camOf(me, me.yaw, me.pitch);
   sight = inSight(world, me, v.eye, v.f);
+  // Shooting takes the hands: on an opponent one only runs, unless the blaster is being filled.
+  me.sprint = pushedFar() && !(sight && me.reload <= 0);
+  if (me.sprint && !sprinted && me.breath < 0.7) { sprinted = true; save('pinkottu', true); }
   blaster(world, me, sight, 0.012, dt);
 }
 function driveCpu(k, b, dt) { blaster(world, k, cpuThink(world, k, b, dt), b.spread, dt, b.r); }
@@ -152,6 +155,13 @@ function stickInput() {
   if (!stick) return [0, 0];
   const dx = (stick.x - stick.x0) / STICK, dy = (stick.y - stick.y0) / STICK, m = Math.hypot(dx, dy);
   return m < 0.15 ? [0, 0] : m > 1 ? [dx / m, dy / m] : [dx, dy];
+}
+
+// The finger well past the stick's edge, forward: sprint.
+function pushedFar() {
+  if (!stick) return false;
+  const dx = stick.x - stick.x0, dy = stick.y - stick.y0, d = Math.hypot(dx, dy);
+  return d > STICK * 1.25 && -dy > d * 0.7;
 }
 
 // ---- Menus ----
@@ -261,9 +271,21 @@ function drawHUD(w) {
   disc(b.x, b.y + 4, b.r, 'rgba(40,16,90,.45)'); disc(b.x, b.y, b.r, g); cx.strokeStyle = 'rgba(255,255,255,.85)'; cx.lineWidth = 3; disc(b.x, b.y, b.r);
   cx.lineWidth = 6; cx.lineCap = cx.lineJoin = 'round'; cx.strokeStyle = '#fff'; cx.beginPath(); cx.moveTo(b.x - 13, b.y - 6); cx.lineTo(b.x, b.y - 19); cx.lineTo(b.x + 13, b.y - 6); cx.stroke(); cx.lineCap = 'butt';
   text('Hyppy', b.x, b.y + 13, 14);
-  if (stick) { const [ix, iy] = stickInput(); cx.strokeStyle = 'rgba(255,255,255,.45)'; disc(stick.x0, stick.y0, STICK); disc(stick.x0 + ix * STICK, stick.y0 + iy * STICK, 20, 'rgba(255,255,255,.55)'); }
+  if (stick) { const [ix, iy] = stickInput(); cx.strokeStyle = 'rgba(255,255,255,.45)'; disc(stick.x0, stick.y0, STICK); disc(stick.x0 + ix * STICK, stick.y0 + iy * STICK, 20, me.sprint && !me.tired ? '#ffe14a' : 'rgba(255,255,255,.55)'); breathRing(); }
   else if (tutorial && w.rt < 9) { text('Juokse', W * 0.2, H * 0.72, 17); text('vedä täältä', W * 0.2, H * 0.72 + 20, 13); }
   if (tutorial && w.rt < 9) { text('Katso', W * 0.74, H * 0.62, 17); text('vedä täältä', W * 0.74, H * 0.62 + 20, 13); text('Ase ampuu itse, kun tähtäin on vastustajassa', midX, LAND ? H * 0.77 : midY + 56, 13, '#ffe14a'); }
+}
+// Round the stick: two arrows ahead where to push for a sprint, and the breath left.
+function breathRing() {
+  const x = stick.x0, y = stick.y0, R = STICK * 1.4, col = me.tired ? '#ff7a6b' : '#ffe14a';
+  cx.lineCap = cx.lineJoin = 'round'; cx.lineWidth = 4; cx.strokeStyle = me.tired ? 'rgba(255,255,255,.3)' : col;
+  for (const d of [12, 22]) { cx.beginPath(); cx.moveTo(x - 11, y - R - d + 8); cx.lineTo(x, y - R - d); cx.lineTo(x + 11, y - R - d + 8); cx.stroke(); }
+  if (me.breath < 1) {
+    cx.lineWidth = 6; cx.strokeStyle = 'rgba(30,16,66,.5)'; cx.beginPath(); cx.arc(x, y, R, 0, TAU); cx.stroke();
+    cx.strokeStyle = col; cx.beginPath(); cx.arc(x, y, R, -Math.PI / 2, -Math.PI / 2 + TAU * me.breath); cx.stroke();
+  }
+  cx.lineCap = 'butt';
+  if (!sprinted) text('Työnnä pitkälle: pinko!', Math.max(x, 100), y + R + 22 < H - 60 ? y + R + 22 : y - R - 40, 15, '#ffe14a');   // below, or above when the stick is low
 }
 // Where each player is drawn: its own spot, or for another phone's player the smoothed one.
 function placeAll(w) {
