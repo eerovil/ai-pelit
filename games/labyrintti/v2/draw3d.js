@@ -1,5 +1,5 @@
 'use strict';
-// Labyrintti v1: the picture, on the WebGL canvas #g under the 2D canvas #c. It only reads the
+// Labyrintti v2: the picture, on the WebGL canvas #g under the 2D canvas #c. It only reads the
 // round. A phone that cannot draw WebGL gets G3D.failed and a Finnish note.
 window.G3D = { failed: false, ready: false, draw() {}, resize() {} };
 
