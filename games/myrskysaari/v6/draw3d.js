@@ -129,16 +129,26 @@ window.THREE_LIB.then(T => {
 
   // ---- The players ----
   const roundBox = softBox(T, 1, 1, 1, 0.24), toy = toyMat, packs = {};
+  const hatGeo = {}, glow = new T.MeshBasicMaterial({ vertexColors: true });
+  function hatModel(n, o) {
+    const h = new T.Group(), p = hatGeo[n] || (hatGeo[n] = (q => ({ still: q.still.length && fuse(T, q.still), spin: q.spin && fuse(T, q.spin), m: q.glow ? glow : toyMat }))(hatParts(T, n)));
+    if (p.still) add(p.still, p.m, 0, 0, 0, h);
+    if (p.spin) h.userData.spin = add(p.spin, p.m, 0, 0, 0, h);
+    h.scale.setScalar(headSize(o));
+    return h;
+  }
   function model(k) {
-    const g = new T.Group(), o = window.AiPelitOutfits && k.o ? AiPelitOutfits.get(k.o) : null;
+    const g = new T.Group(), all = window.AiPelitOutfits, was = all && (all.get(k.o || 'haalari') || all.get('haalari')), o = was && k.hat ? underHat(was) : was;
     let j = null;
-    if (window.AiPelitAsut3d) { const f = AiPelitAsut3d.figure(T, o || AiPelitOutfits.get('haalari')); j = f.userData.joints; g.add(f); }
+    if (window.AiPelitAsut3d) { const f = AiPelitAsut3d.figure(T, o); j = f.userData.joints; g.add(f); }
     else add(new T.CapsuleGeometry(0.35, 1.1, 4, 10), mat(COLORS[k.col]), 0, 0.9, 0, g);
     // The shared figure is made of boxes: here each gets round edges, and the head is a toy's.
     if (j) {
       g.traverse(m => { if (m.isMesh && m.geometry.type === 'BoxGeometry') m.geometry = roundBox; });
       j.head.scale.setScalar(0.25); j.head.position.y = 1.64; j.handL.scale.setScalar(0.105); j.handR.scale.setScalar(0.105);
     }
+    const hat = j && k.hat ? hatModel(k.hat, o) : null;
+    if (hat) j.head.add(hat);
     const col = paintOf(k.col), body = j ? j.body : g;
     if (!packs[col]) packs[col] = {
       pack: new T.Mesh(fuse(T, [
@@ -158,7 +168,7 @@ window.THREE_LIB.then(T => {
     const chute = add(canopy(col), silk, 0, 0, 0, g);
     g.traverse(m => { if (m.isMesh) m.castShadow = true; });
     scene.add(g);
-    return { g, j, gun, more, flash, beam, chute, o: k.o, outAt: -1, ph: 0, shots: k.shots, kick: 0 };
+    return { g, j, gun, more, flash, beam, chute, hat, o: k.o, hatN: k.hat, outAt: -1, ph: 0, shots: k.shots, kick: 0 };
   }
   function drop(u) { scene.remove(u.g, u.beam); u.beam.geometry.dispose(); u.beam.material.dispose(); }
   function pose(u, k, w, clock, dt, hide) {
@@ -179,7 +189,19 @@ window.THREE_LIB.then(T => {
     u.kick = Math.max(0, u.kick - dt * 9);
     u.gun.rotation.x = -k.dpitch - u.kick * 0.1; u.gun.position.z = 0.42 - u.kick * 0.07;
     u.flash.visible = u.kick > 0.4; u.flash.scale.setScalar(0.06 + 0.07 * u.kick);
+    if (u.hat) { u.hat.visible = !(w.crown && w.crown.by === k.id); if (u.hat.userData.spin) u.hat.userData.spin.rotation.y = clock * 7; }
+    const dancing = dances(w, k);
+    u.gun.visible = !dancing;
     if (!u.j) return;
+    if (dancing) {
+      // Down to the ground first, if the round ended in the air.
+      if (!u.danceAt) u.danceAt = clock;
+      const t = clock - u.danceAt, [up, turn] = dancePose(u.j, k.dance, t);
+      u.chute.visible = false;
+      u.g.position.y = Math.max(topAt(k.dx, k.dz), k.dy - t * 12) + up; u.g.rotation.y += turn;
+      return;
+    }
+    if (u.danceAt) { u.danceAt = 0; dancePose(u.j, 0, 0); }
     // Running back, the legs swing the other way.
     const f = fwd(k.dyaw, 0), along = k.vx * f[0] + k.vz * f[2] < -0.5 ? -1 : 1;
     u.ph += sp * dt * 2.3 * along;
@@ -229,7 +251,24 @@ window.THREE_LIB.then(T => {
     return Math.abs(V.x) > 1 ? null : [(V.x + 1) / 2 * el.clientWidth, (1 - V.y) / 2 * el.clientHeight];
   };
   G3D.resize();
-  G3D.draw = (w, k, clock) => {
+  // The dancer from the front: the first way round, from straight ahead on, with nothing between.
+  let starOf = null, starTurn = 0;
+  function lookAtStar(p, clock, shift) {
+    const y = topAt(p.dx, p.dz);
+    if (starOf !== p) {
+      starOf = p;
+      const free = a => Math.min(1, rayHit(p.dx, y + 1.2, p.dz, p.dx - Math.sin(a) * 5, y + 1.9, p.dz - Math.cos(a) * 5));
+      starTurn = [0, 0.7, -0.7, 1.4, -1.4, 2.1, -2.1, Math.PI].map(a => p.dyaw + a).reduce((best, a) => free(a) > free(best) ? a : best);
+    }
+    const a = starTurn + Math.sin(clock * 0.6) * 0.25, t = rayHit(p.dx, y + 1.2, p.dz, p.dx - Math.sin(a) * 5, y + 1.9, p.dz - Math.cos(a) * 5), l = t <= 1 ? Math.max(1.2, 5 * t - 0.4) : 5;
+    cam.position.set(p.dx - Math.sin(a) * l, y + 1.2 + 0.14 * l, p.dz - Math.cos(a) * l); cam.lookAt(p.dx, y + 1.1, p.dz);
+    const W = el.clientWidth || innerWidth, H = el.clientHeight || innerHeight;
+    if (shift) cam.setViewOffset(W, H, shift[0] * W, shift[1] * H, W, H);
+  }
+  // `star`: the one who dances, seen from the front instead of k's own view; `shift` moves the picture aside.
+  G3D.draw = (w, k, clock, star, shift) => {
+    if (cam.view && cam.view.enabled) cam.clearViewOffset();
+    if (star) k = null; else starOf = null;
     if (built !== w) build(w);
     const dt = Math.min(0.1, clock - prev); prev = clock;
     if (k) tune(dt);
@@ -246,14 +285,15 @@ window.THREE_LIB.then(T => {
       if (wide !== was) { cam.fov += (wide - was) * 8; cam.updateProjectionMatrix(); }
       near = Math.hypot(v.eye[0] - k.dx, v.eye[2] - k.dz) < 0.9;
       G3D.eye = v.eye;
-    } else { const a = clock * 0.08; cam.position.set(Math.sin(a) * 54, 24, Math.cos(a) * 54); cam.lookAt(0, 0, 0); G3D.eye = null; }
+    } else if (star) { lookAtStar(star, clock, shift); G3D.eye = null; }
+    else { const a = clock * 0.08; cam.position.set(Math.sin(a) * 54, 24, Math.cos(a) * 54); cam.lookAt(0, 0, 0); G3D.eye = null; }
     cam.updateMatrixWorld();
-    const fx = k ? k.dx : 0, fz = k ? k.dz : 0;
-    const fy = k ? groundAt(fx, fz) : 0;
+    const at = k || star, fx = at ? at.dx : 0, fz = at ? at.dz : 0;
+    const fy = at ? groundAt(fx, fz) : 0;
     sun.position.set(fx - 14, fy + 28, fz + 12); sun.target.position.set(fx, fy, fz);
     for (const p of w.ps) {
       let u = people.get(p.id);
-      if (u && u.o !== p.o) { drop(u); u = null; }
+      if (u && (u.o !== p.o || u.hatN !== p.hat)) { drop(u); u = null; }
       if (!u) people.set(p.id, u = model(p));
       pose(u, p, w, clock, dt, p === k && near);
     }

@@ -31,6 +31,8 @@ let lastEnd = null, hostSeq = 0;
 const r3 = n => Math.round(n * 1000) / 1000, num = v => Number.isFinite(+v) ? +v : 0;
 const stampNow = () => SU ? SU.now() : performance.now() / 1000;
 const outfitStr = v => typeof v === 'string' ? v.slice(0, 40) : '';
+// What a phone says of its player's looks: the outfit `o`, and the hat and the dance in `e`.
+function setLooks(k, a) { k.o = outfitStr(a.o); const e = Array.isArray(a.e) ? a.e : []; k.hat = pickOf(HATS, e[0]); k.dance = pickOf(DANCES, e[1]); }
 
 const tracks = new Map();
 function trackOf(id) {
@@ -52,7 +54,7 @@ function hostState() {
   const w = world;
   return { t: 's', round: net.round, seq: ++hostSeq, seed: w.seed, rt: r3(w.rt), ph: w.ph, it: w.items.reduce((n, o, i) => n | (o.taken ? 1 << i : 0), 0), md: w.m, cr: w.crown ? [w.crown.by, r3(w.crown.x), r3(w.crown.y), r3(w.crown.z)] : 0, ps: w.ps.map(k => {
     const rec = net.recs.get(k.id);
-    return { id: k.id, n: k.name, c: k.col, w: rec.kind === 'cpu' ? 1 : rec.drive ? 2 : 0, own: k.own, ch: k.chute ? 1 : 0, ep: rec.ep, ack: [rec.pid, rec.done], s: r3(k.stamp), o: k.o,
+    return { id: k.id, n: k.name, c: k.col, w: rec.kind === 'cpu' ? 1 : rec.drive ? 2 : 0, own: k.own, ch: k.chute ? 1 : 0, ep: rec.ep, ack: [rec.pid, rec.done], s: r3(k.stamp), o: k.o, e: [k.hat, k.dance],
       p: [k.x, k.y, k.z, k.vx, k.vy, k.vz, k.yaw, k.pitch].map(r3), hp: r3(k.hp), ko: k.ko, tm: k.tm, f: k.falls, ct: r3(k.ct), out: k.out ? [r3(k.outRt), k.place] : 0, by: k.by, m: k.mag, g: k.wpn, gn: k.gn, rl: r3(k.reload), sh: k.shots, d: k.dir.map(r3), j: k.jumps };
   }) };
 }
@@ -69,7 +71,7 @@ function netStart(s) {
   world = null; me = null; brains = []; result = null; seen = null; acc = 0; sight = null;
   mode = 'netwait';
   if (!s.host || s.over) return;
-  const players = addCpus(s.players.slice(0, 8).map((p, i) => ({ id: p.id, name: p.name, kind: p.id === RM.me ? 'me' : 'net', col: i, o: p.id === RM.me ? outfitId() : '' })));
+  const players = addCpus(s.players.slice(0, 8).map((p, i) => ({ id: p.id, name: p.name, kind: p.id === RM.me ? 'me' : 'net', col: i, ...(p.id === RM.me ? looks() : { o: '' }) })));
   if (MODES[netRules].teams) teamUp(players, netSplit);
   world = newWorld(players, (Date.now() % 1e9) >>> 0, netRules);
   world.ps.forEach((k, i) => {
@@ -87,9 +89,10 @@ function guestState(m) {
   net.lastSeq = m.seq;
   const fresh = !world || world.seed !== m.seed;
   if (fresh) {
-    world = newWorld(m.ps.map(a => ({ id: a.id, name: a.n, col: a.c, kind: a.w === 1 ? 'cpu' : 'net', o: outfitStr(a.o), tm: a.tm })), m.seed, m.md);
+    world = newWorld(m.ps.map(a => ({ id: a.id, name: a.n, col: a.c, kind: a.w === 1 ? 'cpu' : 'net', tm: a.tm })), m.seed, m.md);
     world.rt = m.rt;
     me = byId(world, RM.me) || null;
+    if (me) Object.assign(me, looks());   // the host may not know them yet
   }
   const w = world, d = m.rt - w.rt;
   w.rt += Math.abs(d) > 0.3 ? d : d * 0.15;
@@ -98,7 +101,7 @@ function guestState(m) {
   for (const a of m.ps) {
     const k = byId(w, a.id);
     if (!k) continue;
-    if (k !== me) k.o = outfitStr(a.o);
+    if (k !== me) setLooks(k, a);
     // Back after a knockout, even one this phone never heard of: again from the host's spot.
     const back = !a.out && (k.out || a.f > k.falls);
     if (back) { revive(k); if (k === me) net.hits = []; }
@@ -142,7 +145,7 @@ function hostSpot(m, from) {
     if (r > ISLE_R) { k.x *= ISLE_R / r; k.z *= ISLE_R / r; }
     k.y = clamp(k.y, groundAt(k.x, k.z), SKY + 1); if (m.ch !== 1) k.chute = false;
     pushSpot(k); showShots(k, m.sh, m.d);
-    k.jumps = num(m.j); k.o = outfitStr(m.o); 
+    k.jumps = num(m.j); setLooks(k, m);
     // Its blaster can only run empty, never turn into another: that takes a pick-up.
     if (m.gn === k.gn) { if (m.g === 0) k.wpn = 0; k.mag = clamp(Math.floor(num(m.m)), 0, WPN[k.wpn].mag); k.reload = clamp(num(m.rl), 0, RELOAD); }
   }
@@ -172,7 +175,7 @@ function netTick(dt) {
   net.sendT = 1 / 15;
   if (RM.isHost) RM.send(hostState());
   else if (me && net.h >= 0 && !net.cpuMine) RM.send({ t: 'p', round: net.round, h: net.h, ch: me.chute ? 1 : 0, pid: PID, s: r3(stampNow()), p: [me.x, me.y, me.z, me.vx, me.vy, me.vz, me.yaw, me.pitch].map(r3),
-    sh: me.shots, d: me.dir.map(r3), j: me.jumps, m: me.mag, g: me.wpn, gn: me.gn, rl: r3(me.reload), o: outfitId(), hits: net.hits.slice(0, 20) });
+    sh: me.shots, d: me.dir.map(r3), j: me.jumps, m: me.mag, g: me.wpn, gn: me.gn, rl: r3(me.reload), o: outfitId(), e: [hat, dance], hits: net.hits.slice(0, 20) });
 }
 function hostStep(dt) {
   const w = world, now = performance.now(), run = [];
@@ -221,7 +224,12 @@ function netEnd(m) {
   net.who = m.wt >= 0 ? TEAMS[m.wt].name : top ? top.n : 'Joku';
   result = { net: true, won: net.won, m: m.md, wt: m.wt, pt: m.pt, winnerName: top ? top.n : '', place: row ? row.p : 0, ko: row ? row.ko : 0, helped: !!(row && row.m),
     rows: m.res.map(o => ({ name: o.id === RM.me ? 'Sinä' : o.n, col: o.c, place: o.p, tm: o.tm, ct: o.ct, ko: o.ko, me: o.id === RM.me, cpu: !!o.b, helped: !!o.m })) };
-  if (RM.once(net.round)) showEnd(); else backRoom();   // seen already: straight back to the room
+  if (!RM.once(net.round)) { backRoom(); return; }   // seen already: straight back to the room
+  if (net.won) won('voitot-kaverit');
+  // The winner dances first (frame); a phone that never saw the round has nobody to show.
+  if (world) { world.winner = m.win; world.wt = m.wt; world.ph = 'over'; }
+  endT = 0;
+  if (!world || !starOf(world)) showEnd();
 }
 function backRoom() {
   if (!net || !net.res) return;
@@ -253,6 +261,8 @@ function roomControls() {
       const a = document.createElement('button'); a.type = 'button'; a.id = 'roomAsu'; a.textContent = '👕 Asu';
       a.addEventListener('click', () => AiPelitOutfits.open()); box.appendChild(a);
     }
+    const c = document.createElement('button'); c.type = 'button'; c.id = 'roomCloset'; c.textContent = '🎩 Hatut ja tanssit';
+    c.addEventListener('click', openCloset); box.appendChild(c);
     RM.extra(box);
   }
   const html = RM.isHost ? modeButtons(netRules) + (MODES[netRules].teams ? [['0', 'Kaverit vastaan kone'], ['1', 'Kaksi joukkuetta']].map(([s, t]) => `<button type="button" data-s="${s}"${(s === '1') === netSplit ? ' class="on"' : ''}>${t}</button>`).join('') + '<p>Jos kavereita on yli neljä, heistä tehdään kaksi joukkuetta.</p>' : '')
