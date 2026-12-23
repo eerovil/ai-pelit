@@ -250,3 +250,20 @@ def test_k10_the_thumbs_run_look_jump_and_open_on_each_screen(site, context, siz
 def test_messages_on_screen_are_words(page):
     """An event's name is a string, and strings have a method called big."""
     assert rules(page, "play(enter(newGame(3), 2)); window.HOLD = true; note = null; press(null, true); return [game.vy > 0, note]") == [True, None]
+
+
+def test_k8_no_jump_or_slow_walk_falls_between_the_stairs_and_the_grass(page):
+    got = rules(page, """const fell = []; const go = (name, z, y, iz, jump) => { const g = at(4, { z, y, vz: jump ? -RUN : 0 }); g.guard = null;
+        for (let i = 0; i < 1500 && !g.dead && !g.won; i++) step(g, 0, iz, jump, false, STEP); if (!g.won) fell.push(name); };
+      go('jump', -80.44, 2, -1, true); go('slow walk', -76, 0.4, -0.2, false);
+      for (let i = 0; i <= 400; i++) { const z = -76.1 - i * 0.02; go('jump ' + z.toFixed(2), z, 0.4 * (1 + clamp(Math.floor((-76.025 - z) / 0.9), 0, 8)), -1, true); }
+      return fell;""")
+    assert got == []
+
+
+def test_the_first_pipe_room_says_what_to_do_beside_the_clue(page):
+    got = rules(page, """play(enter(newGame(3), 1)); window.HOLD = true; const f = P.forks, out = [];
+      for (let i = 0; i < 5; i++) press(null); out.push(note.big.includes(f[0].clue.t), note.small === P.goal);
+      Object.assign(game, { x: 0, z: f[1].z0 - 1 }); for (let i = 0; i < 5; i++) press(null); out.push(note.big.includes(f[1].clue.t), note.small);
+      return out;""")
+    assert got == [True, True, True, "Lukee seinässä"]

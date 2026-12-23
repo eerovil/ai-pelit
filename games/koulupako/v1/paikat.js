@@ -162,7 +162,7 @@ function loppu(P, rand, { box, deco, sign }) {
   for (const [s, z] of [[-1, -26.5], [1, -33], [-1, -64], [1, -70]]) box(s * 1.15, z, 2.9, 0.8, 0, 2.6, '#4f8fc0');
   for (let i = 0; i < 9; i++) box(0, -76.5 - i * 0.9, 5.6, 0.95, -0.4, 0.4 * (i + 1), '#a8adb8');   // the stairs, up to 3.6
   for (let i = 0; i < 9; i++) deco('box', '#ffffff', 0, 3.96, -4 - i * 8.4, 0.5, 0.06, 2.2);
-  box(0, -114.6, 90, 60, 0, 3.6, '#74c15c');
+  box(0, -114.3875, 90, 60.425, 0, 3.6, '#74c15c');   // starts where the last stair ends: no gap to land in
   for (const s of [-1, 1]) box(s * 14, -84.2, 22.2, 0.6, 3.6, 12, '#b8553f'); box(0, -84.2, 6, 0.6, 7.6, 12, '#b8553f');
   sign('KOULU', 0, 9.6, -84.55, 5, 1.5, Math.PI, '#fff8dc', '#b8553f');
   for (let i = 0; i < 4; i++) for (const s of [-1, 1]) deco('box', '#cfeaf7', s * (6 + i * 4.6), 8, -84.55, 2.2, 2.4, 0.1);

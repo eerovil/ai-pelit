@@ -139,7 +139,7 @@ function tick() {
   if (g.place !== was || (wasDead && !g.dead)) { last = null; drift = 0; thumb = null; if (g.place !== was) keep(); else tell(PLACES[g.place], 'Uusi yritys!', 1.6); }
   else turnView(g);
   for (const f of g.fx.splice(0)) {
-    if (typeof f === 'object') { if (f.big) tell(f.big, f.small); else tell('”' + f.clue + '”', 'Lukee seinässä', 3.4); continue; }
+    if (typeof f === 'object') { if (f.big) tell(f.big, f.small); else tell('”' + f.clue + '”', game.fork ? 'Lukee seinässä' : P.goal, 3.4); continue; }
     if (FX[f]) sfx(...FX[f]);
     if (f === 'next') { sfx('onnistui', 0.3); tell(g.place + 1 + '. ' + PLACES[g.place], P.goal, 3.2); }
     if (f === 'seen') tell('Vartija näki sinut!', 'Juokse ja piiloudu!', 1.8);
