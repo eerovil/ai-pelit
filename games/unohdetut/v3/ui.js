@@ -1,5 +1,5 @@
 'use strict';
-// Unohdetut v2 (#720): the fingers, the words on the screen, the saves, the sounds and the loop.
+// Unohdetut v3 (#721): the fingers, the words on the screen, the saves, the sounds and the loop.
 const c = document.getElementById('c'), cx = c.getContext('2d'), $ = id => document.getElementById(id);
 let W = 360, H = 640, DPR = 1, LAND = false, SAFE = { t: 0, b: 0, l: 0, r: 0 };
 function resize() {
@@ -182,7 +182,7 @@ function happened() {
     G3D.fx(f);
     if (k === 'hit') nums.push({ x, z, t: 0.8, s: String(a), c: soft ? '#b9c3d6' : '#ffffff' });
     else if (k === 'ouch') nums.push({ x, z, t: 0.8, s: '-' + a, c: '#ff6b6b' });
-    else if (k === 'level') { say('Taso ' + a + '! Olet vahvempi.', 3); keep(); }
+    else if (k === 'level') { say('Taso ' + a + '! Jaa pisteet repussa.', 3); keep(); }
     else if (k === 'rest') { say('Tulen ääressä on turvallista', 2.5); keep(); }
     else if (k === 'area') { letGo(); say(AREAS[game.area].name, 2.5); keep(); }
     else if (k === 'hint') say(x, 4);
@@ -219,8 +219,8 @@ function hud(dt) {
   const h = game.heroes[0], top = SAFE.t + 16, bw = Math.min(210, W - SAFE.l - SAFE.r - 150), bx = W - SAFE.r - 16 - bw;
   bar(bx, top, bw, 13, h.hp / h.maxHp, h.hp / h.maxHp > 0.3 ? '#e2475a' : '#ff8a3c');
   bar(bx, top + 21, bw, 5, h.xp / xpFor(h.lvl), '#ffd45a'); text('Taso ' + h.lvl, bx + bw, top + 40, 13, '#ffe9a8', 'right');
-  if (mode === 'talk') return;
-  const goal = goalSpot(game), y0 = LAND ? top + 6 : top + 64;
+  if (mode === 'talk' || mode === 'bag') return;
+  const goal = goalSpot(game), y0 = LAND ? top + 6 : top + 86;
   text('◆ ' + GOAL[game.q], LAND ? W / 2 - 40 : W / 2, y0, 15, '#fff', 'center', 600);
   // The story's next place: an arrow at the edge of the picture, a drop over it when in view.
   const boss = game.foes.find(f => KIND[f.kind].boss && f.awake), p = goal && !boss && G3D.project(goal.x, 2.7, goal.z);
@@ -232,15 +232,15 @@ function hud(dt) {
     const at = G3D.project(o.x,2.4,o.z);
     if (at && Math.hypot(o.x-h.x,o.z-h.z)>0.5) text(o.name,at[0],at[1],13,'#b1ffed','center');
   }
-  for (const f of game.foes) if (f.hp < KIND[f.kind].hp && !KIND[f.kind].boss) { const q = G3D.project(f.x, 2.2, f.z); if (q) bar(q[0] - 18, q[1], 36, 4, f.hp / KIND[f.kind].hp, '#ff7a5c'); }
-  if (boss) { const w = Math.min(300, W - 60), y = y0 + (LAND ? 40 : 44); text('Hiiden hirvi', W / 2, y - 16, 14, '#d8ffe9', 'center'); bar(W / 2 - w / 2, y, w, 9, boss.hp / KIND.hirvi.hp, boss.st === 'stun' ? '#ffd45a' : '#58c98f'); }
+  for (const f of game.foes) if (f.hp < f.maxHp && !KIND[f.kind].boss) { const q = G3D.project(f.x, 2.2, f.z); if (q) bar(q[0] - 18, q[1], 36, 4, f.hp / f.maxHp, '#ff7a5c'); }
+  if (boss) { const w = Math.min(300, W - 60), y = y0 + (LAND ? 40 : 44); text('Hiiden hirvi', W / 2, y - 16, 14, '#d8ffe9', 'center'); bar(W / 2 - w / 2, y, w, 9, boss.hp / boss.maxHp, boss.st === 'stun' ? '#ffd45a' : '#58c98f'); }
   nums = nums.filter(n => (n.t -= dt) > 0);
   for (const n of nums) { const q = G3D.project(n.x, 2 + (0.8 - n.t) * 1.6, n.z); if (q) { cx.globalAlpha = Math.min(1, n.t * 3); text(n.s, q[0], q[1], 17, n.c, 'center', 800); cx.globalAlpha = 1; } }
   if (msgT > 0) { msgT -= dt; cx.globalAlpha = Math.min(1, msgT * 2); let s = 21; cx.font = `800 ${s}px system-ui,sans-serif`; while (s > 13 && cx.measureText(msg).width > W - 30) cx.font = `800 ${--s}px system-ui,sans-serif`; text(msg, W / 2, LAND ? H - SAFE.b - 26 : H * 0.3, s, '#ffe9a8', 'center', 800); cx.globalAlpha = 1; }
   if (stick) { cx.globalAlpha = 0.4; cx.fillStyle = '#fff'; cx.beginPath(); cx.arc(stick.x0, stick.y0, STICK * 1.25, 0, TAU); cx.fill(); cx.globalAlpha = 0.8; cx.beginPath(); cx.arc(stick.x, stick.y, 22, 0, TAU); cx.fill(); cx.globalAlpha = 1; }
   const s = spotNear(game, h);
   for (const b of buttons()) {
-    if (b.id === 'hit') { if (s && !foeClose()) round(b, '#c9962b', '', s.label); else if (game.sword) round(b, h.swing > 0 ? '#ff9a5a' : '#c9422b', '⚔️', 'Lyö'); }
+    if (b.id === 'hit') { if (s && !foeClose()) round(b, '#c9962b', '', s.label); else if (game.sword) round(b, h.swing > 0 ? '#ff9a5a' : '#c9422b', h.path.role===2?"🏹":h.path.role===3?"✧":"⚔️", h.path.role===2?"Ammu":h.path.role===3?"Riimu":"Lyö"); }
     else if (b.id === 'dodge') round(b, '#3e5f9e', '💨', 'Väistä', 1 - h.dodgeCd / HERO.dodgeCd);
     else round(b, h.word >= 1 ? '#d9762b' : '#5a5560', '🔥', String(Math.floor(h.word)), h.word >= HERO.words ? 1 : h.word % 1);
   }
@@ -268,7 +268,8 @@ function frame(now) {
     WorldLink.draw();
     if (G3D.ready) G3D.draw(game, d, now);
     hud(d);
+    Satchel.refresh();
   }
   requestAnimationFrame(frame);
 }
-showMenu(); resize(); requestAnimationFrame(frame);
+showMenu(); resize(); document.addEventListener("DOMContentLoaded",()=>requestAnimationFrame(frame));

@@ -33,6 +33,7 @@
   body.land #talk div{min-height:92px}
   #network{background:#10182be6;text-align:center;justify-content:center;font-size:19px;line-height:1.55}
 </style>
+<link rel="stylesheet" href="bag.css">
 </head>
 <body>
 <canvas id="g" style="pointer-events:none"></canvas>
@@ -48,15 +49,18 @@
   </div>
 </div>
 <div id="card" class="screen" hidden><p id="cardText"></p><p class="tap">Napauta ▸</p></div>
+<button id="bag" hidden>Reppu</button>
+<section id="journal" hidden><header><strong id="rank"></strong><button id="resume">Takaisin</button></header><nav></nav><main></main><footer></footer></section>
 <div id="network" class="screen" role="status" hidden></div>
 <script src="../../../lib/sulava-1/sulava.js"></script>
 <script src="../../../outfits.js" data-game="unohdetut" data-share="3d"></script>
 <script src="../../../lib/asut3d-1/asut3d.js"></script>
 <script src="../../../lib/aanet-5/aanet.js"></script>
 <script src="../../../lib/grafiikka-3/grafiikka.js"></script>
-<script src="maps.js"></script>
-<script src="story.js"></script>
+<script src="chapter1.js"></script>
+<script src="chapters.js"></script>
 <script src="world.js"></script>
+<script src="path.js"></script>
 <script src="foes.js"></script>
 <script>
 window.THREE_LIB = import('../../../lib/three-r187/three.module.js');
@@ -64,6 +68,7 @@ window.THREE_LIB = import('../../../lib/three-r187/three.module.js');
 <script src="draw3d.js"></script>
 <script src="online.js"></script>
 <script src="ui.js"></script>
+<script src="bag.js"></script>
 <script src="../../../back.js"></script>
 </body>
 </html>

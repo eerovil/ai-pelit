@@ -1,6 +1,6 @@
-"""Unohdetut v2 (#720): chapter 1 of the big role-playing game.
+"""Unohdetut v3 (#721): chapter 1 of the big role-playing game.
 
-The rules (world.js, foes.js, story.js are plain functions) are tested in the page on games of their
+The rules (world.js, foes.js, chapters.js are plain functions) are tested in the page on games of their
 own, the rest by playing with fingers. Case numbers (A1...) are the acceptance cases on the issue."""
 import json
 import shutil
@@ -10,7 +10,7 @@ import pytest
 from conftest import ROOT, turn
 
 pytestmark = pytest.mark.alone
-URL = "games/unohdetut/v2/"
+URL = "games/unohdetut/v3/"
 KEY = "ai-pelit:unohdetut:"
 FINGER = """([t, id, x, y]) => document.getElementById('c').dispatchEvent(new PointerEvent(t,
   { pointerId: id, clientX: x, clientY: y, bubbles: true, pointerType: 'touch' }))"""
@@ -54,6 +54,8 @@ function brain(g, o = {}) {
   return Object.assign(toward(g, h, p.x, p.z), { cast: g.q === Q.RISUT && g.area === 'metsa' && far(p) < 7 });
 }
 function fight(g) {
+  // A fresh in-memory world imports this scene as a new hero.
+  g.rev=0; g.registered=false;
   const db=new Map(), world=new SharedWorld({get:k=>db.get(k),put:(k,v)=>db.set(k,v)});
   const p=world.join('test',pack(g),'Testi','haalari');
   const h=g.heroes[0];
@@ -112,6 +114,7 @@ def simulation(page):
         game.t+=dt;
       };
       WorldLink.draw=()=>{};
+      WorldLink.choose=action=>{world.command(p,{action,rev:game.rev}); WorldLink.receive(structuredClone(world.snapshot(p)));};
       document.getElementById('talk').addEventListener('pointerup',()=>{
         if (mode==='play' && p) {
           world.command(p,{});
@@ -405,11 +408,83 @@ def test_reconnect_during_smith_dialogue_never_grants_local_sword(site, context)
     p.evaluate("reply(); startTalk('paja')")
     p.wait_for_function("sent.some(m=>m.talk==='paja')")
     p.evaluate("ws.onclose({code:1006})")
-    p.wait_for_function('sent.filter(m=>m.v===2).length===2')
+    p.wait_for_function('sent.filter(m=>m.v===3).length===2')
     assert p.evaluate("sent.at(-1).talk===null && mode==='play' && $('talk').hidden")
     p.evaluate("""() => {
       reply(); startTalk('paja');
       for (let i=0;i<20;i++) { lineT=-1000; $('talk').dispatchEvent(new PointerEvent('pointerup')); }
     }""")
     assert p.evaluate("mode==='play' && !game.sword && game.q===Q.MIEKKA")
+    assert not p.errors
+
+
+def test_v3_choices_by_thumb(site, context):
+    for w, h in [(360, 640), (740, 360), (390, 844)]:
+        p = open_game(site, context, save(rest={"area": "kyla", "x": 11.25, "z": 28.75}),
+                      {"width": w, "height": h})
+        p.click("#go")
+        p.tap("#bag", timeout=2500)
+        for action in ["role2", "stat1", "skill0", "skill2", "tab1", "tab2", "quest0", "quest1", "tab3"]:
+            p.tap(f'[data-act="{action}"]')
+            assert p.evaluate("journal.scrollHeight<=journal.clientHeight")
+        turn(p, {"width": h, "height": w})
+        p.tap("#resume")
+        assert p.evaluate("game.heroes[0].path.skills")==[1, 0, 1]
+        assert p.evaluate("game.heroes[0].path.quests")==[1, 1]
+        p.reload()
+        p.click("#go")
+        assert p.evaluate("game.heroes[0].path.role")==2
+        p.evaluate("window.HOLD=true; localStorage.removeItem(KEY+'maailma')")
+        assert not p.errors
+        p.close()
+
+
+def test_v3_bag_tracks_damage_and_healing_without_replacing_drink(site, context):
+    p = open_game(site, context, save())
+    p.click("#go")
+    p.tap("#bag")
+    p.tap('[data-act="tab1"]')
+    assert p.evaluate("""() => {
+      const h=game.heroes[0], rev=game.rev;
+      const drink=()=>document.querySelector('[data-act="drink"]');
+      h.hp=90;
+      Satchel.refresh();
+      const button=drink();
+      return [20, 42.5].every(hp=>{
+        h.hp=hp;
+        Satchel.refresh();
+        return game.rev===rev && drink()===button &&
+          button.previousElementSibling.textContent==='Elämä '+Math.ceil(hp)+' / '+h.maxHp;
+      });
+    }""")
+    p.close()
+
+
+def test_v3_one_choice_waits_for_its_own_reply(site, context):
+    p = open_game(site, context, save(), simulate=False)
+    p.evaluate("""() => {
+      window.sent=[];
+      window.WebSocket=class {
+        constructor(){ window.ws=this; this.readyState=1; queueMicrotask(()=>this.onopen()); }
+        send(text){ sent.push(JSON.parse(text)); }
+        close(){}
+      };
+      window.reply=(result,role=0)=>{
+        const hero=structuredClone(game.heroes[0]);
+        hero.path.role=role;
+        ws.onmessage({data:JSON.stringify({result,area:game.area,hero,
+          save:{...pack(game),rev:(game.rev||0)+1},down:0,foes:[],shots:[],drops:[],others:[],fx:[],t:1})});
+      };
+    }""")
+    p.tap('#go')
+    p.wait_for_function('window.sent.length===1')
+    assert p.evaluate('sent[0].v===3 && !sent[0].save.path')
+    p.evaluate('reply()')
+    p.tap('#bag')
+    p.tap('[data-act="role3"]')
+    p.evaluate("reply(); WorldLink.choose('role1')")
+    assert p.evaluate('sent.filter(m=>m.action).map(m=>[m.action,m.rev])') == [['role3', 1]]
+    p.evaluate('reply({seq:sent.find(m=>m.action).seq,ok:true},3)')
+    p.tap('[data-act="skill0"]')
+    assert p.evaluate('sent.filter(m=>m.action).length') == 2
     assert not p.errors

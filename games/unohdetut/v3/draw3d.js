@@ -1,5 +1,5 @@
 'use strict';
-// Unohdetut v2 (#720): the world in 3D on the WebGL canvas #g, seen from high up. It only reads the
+// Unohdetut v3 (#721): the world in 3D on the WebGL canvas #g, seen from high up. It only reads the
 // game. Without WebGL, G3D.failed is set and ui.js says so in Finnish.
 window.G3D = { failed: false, ready: false, draw() {}, resize() {}, fx() {}, dress() {}, project() { return null; } };
 window.THREE_LIB.then(T => {
@@ -75,7 +75,7 @@ window.THREE_LIB.then(T => {
   function build(id) {
     if (place) { scene.remove(place); place.traverse(o => { if (o.userData.own) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); }); }
     place = new T.Group(); scene.add(place); fires = []; panes = {}; thicket = runeStone = null; here = id;
-    const L = LOOK[id], map = AREAS[id].map, nx = map[0].length, nz = map.length;
+    const L = LOOK[AREAS[id].theme||id], map = AREAS[id].map, nx = map[0].length, nz = map.length;
     scene.background.set(L.fog); scene.fog.color.set(L.fog); sky.color.set(L.sky); sky.groundColor.set(L.low); sky.intensity = L.h; sun.color.set(L.sun); sun.intensity = L.s;
     // The ground: its colours sit in the corners, so nothing lies on top of it to flicker.
     const K = 4, M2 = 4, geo = new T.PlaneGeometry((nx + M2 * 2) * CELL, (nz + M2 * 2) * CELL, (nx + M2 * 2) * K, (nz + M2 * 2) * K);
@@ -111,7 +111,7 @@ window.THREE_LIB.then(T => {
     for (let cz = 0; cz < nz; cz++) for (let cx = 0; cx < nx; cx++) {
       const l = letterAt(id, cx, cz); if (!'.wskB,'.includes(l)) continue;
       for (let i = 0; i < (l === ',' ? 1 : 3); i++) {
-        const r = hash(cx * 3 + i, cz * 5), r2 = hash(cz * 7 + i, cx * 2), k = l === ',' ? 'pebble' : DECOR[id][Math.floor(hash(cx + i * 11, cz + 3) * DECOR[id].length)];
+        const r = hash(cx * 3 + i, cz * 5), r2 = hash(cz * 7 + i, cx * 2), k = l === ',' ? 'pebble' : DECOR[AREAS[id].theme||id][Math.floor(hash(cx + i * 11, cz + 3) * DECOR[AREAS[id].theme||id].length)];
         if (r2 < 0.25) continue;
         (spots[k] = spots[k] || []).push([(cx + 0.1 + r * 0.8) * CELL, (cz + 0.1 + r2 * 0.8) * CELL, 0.7 + r * 0.6, r * 6]);
       }
@@ -147,6 +147,28 @@ window.THREE_LIB.then(T => {
   for (const id in FOLK) { folk[id] = shade(make(FOLK[id])); folk[id].scale.setScalar(FOLK[id].s); folk[id].visible = false; scene.add(folk[id]); }
   const sword = new T.Mesh(join([[box, '#e8eef6', 0, 0.62, 0, 0.09, 1.05, 0.03], [box, '#c79a3e', 0, 0.1, 0, 0.34, 0.07, 0.09], [box, '#5a3b28', 0, -0.04, 0, 0.06, 0.24, 0.06]]), solid);
   sword.castShadow = true;
+  const bow=join([[rod,'#ebac55',0,.32,.12,.05,.79,.05,.34],
+    [rod,'#ebac55',0,-.32,.12,.05,.79,.05,-.34],[rod,'#ffffe5',0,0,.25,.012,1.35,.012]]);
+  const staff=join([[rod,'#845aa4',0,.27,0,.064,1.55,.064],[ball,'#8efffb',0,1.1,0,.19]]);
+  const mantle=join([[box,'#168686',0,1.22,-.23,.86,.27,.54],
+    [box,'#125368',0,.85,-.37,.78,.76,.12,.19],[box,'#edc467',0,.48,-.44,.78,.08,.13]]);
+  const gem=join([[ball,'#ffb425',0,.14,0,.17]]);
+  function dressGear(f,b,armed) {
+    const blade=f.blade;
+    if(!f.coat) {
+      f.coat=new T.Mesh(mantle,solid);
+      f.add(f.coat);
+      f.gem=new T.Mesh(gem,solid);
+      blade.add(f.gem);
+    }
+    f.coat.visible=!!b.coat;
+    f.gem.visible=!!b.weapon;
+    blade.visible=armed;
+    blade.geometry=b.role===2?bow:b.role===3?staff:steel;
+    blade.rotation.x=b.role>=2?0:Math.PI/2;
+    blade.position.set(0,-.3,.05);
+  }
+  const steel=sword.geometry;
   const friends = [];
   function drawFriends(others,t) {
     for (const f of friends) f.visible=false;
@@ -164,7 +186,7 @@ window.THREE_LIB.then(T => {
         friends.push(f);
       }
       f.visible=true;
-      f.blade.visible=o.sword;
+      dressGear(f,o,o.sword);
       f.position.set(o.x,0,o.z);
       f.rotation.set(o.hp<=0?-1.4:0,o.a,0,'YXZ');
       pose(f,t,o.move,o);
@@ -184,6 +206,7 @@ window.THREE_LIB.then(T => {
     J.body.rotation.set(move * 0.1, 0, 0); J.body.position.y = Math.abs(Math.sin(t * 11)) * 0.05 * move;
     if (!h) return;
     if (h.swing > 0) {
+      if ((h.path || h).role>=2) { J.armR.rotation.x=-1.55; J.elbR.rotation.x=0; J.armL.rotation.x=-1.1; return; }
       const k = 1 - h.swing / HERO.hit, a = h.combo === 1 ? 1 - k : k;
       if (h.combo === 2) { J.armR.rotation.set(-2.9 + Math.min(1, k * 1.7) * 2.3, 0, 0); J.body.rotation.x = 0.35 * k; } else { J.armR.rotation.set(-1.45, 0, 1.1 - a * 2.4); J.body.rotation.y = 0.7 - a * 1.4; }
       J.elbR.rotation.x = -0.1;
@@ -228,6 +251,9 @@ window.THREE_LIB.then(T => {
   const flat = (geo, color, op) => layer(new T.Mesh(geo, new T.MeshBasicMaterial({ color, transparent: true, opacity: op, depthWrite: false })), 2);
   const disc = new T.CircleGeometry(1, 32).rotateX(-Math.PI / 2), lane = new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).translate(0, 0, 0.5);
   const discs = pool(4, () => flat(disc, '#ff4b3e', 0.35)), fills = pool(4, () => flat(disc, '#ff4b3e', 0.35)), lanes = pool(4, () => flat(lane, '#ff4b3e', 0.35));
+  const arrows=pool(24,()=>new T.Mesh(join([[box,'#ffcf74',0,0,0,.08,.08,1.1],
+    [cone,'#edfaff',0,0,.6,.15,.32,.15,Math.PI/2]]),fireMat));
+  const runes=pool(24,()=>new T.Mesh(ball,new T.MeshBasicMaterial({color:'#69eeff'})));
   const shards = pool(8, () => new T.Mesh(join([[cone, '#bdeaff', 0, 0, 0, 0.2, 0.9, 0.2, Math.PI / 2]]), fireMat)), flames = pool(4, () => new T.Mesh(ball, new T.MeshBasicMaterial({ color: '#ff9a3c', toneMapped: false })));
   const berries = pool(8, () => new T.Mesh(join([[ball, '#d8263b', -0.14, 0.2, 0, 0.17], [ball, '#e8364b', 0.14, 0.2, 0.05, 0.17], [ball, '#c81f33', 0, 0.4, 0, 0.17], [box, '#4c8a4a', 0.05, 0.6, 0, 0.28, 0.05, 0.16]]), solid));
   const N = 90, bits = new T.InstancedMesh(ball, new T.MeshBasicMaterial({ toneMapped: false }), N), bit = Array.from({ length: N }, () => ({ t: 0 }));
@@ -283,8 +309,8 @@ window.THREE_LIB.then(T => {
 
     drawFriends(g.others,t);
     hero.position.set(h.x, 0, h.z); hero.rotation.y = h.a; pose(hero, t, h.swing > 0 ? 0 : h.move, h);
-    hero.rotation.x = h.hp <= 0 ? -1.4 : 0; hero.visible = h.hp <= 0 || h.hurt <= 0 || Math.floor(t * 16) % 2 === 0; sword.visible = g.sword;
-    arc.visible = h.swing > 0 && h.swing < HERO.hit - 0.06; if (arc.visible) { arc.position.set(h.x, 0.9, h.z); arc.rotation.y = h.a - Math.PI / 2 - 1.1; arc.material.opacity = 0.55 * h.swing / HERO.hit; }
+    hero.rotation.x = h.hp <= 0 ? -1.4 : 0; hero.visible = h.hp <= 0 || h.hurt <= 0 || Math.floor(t * 16) % 2 === 0; hero.blade=sword; dressGear(hero,h.path,g.sword);
+    arc.visible = h.path.role<2 && h.swing > 0 && h.swing < HERO.hit - 0.06; if (arc.visible) { arc.position.set(h.x, 0.9, h.z); arc.rotation.y = h.a - Math.PI / 2 - 1.1; arc.material.opacity = 0.55 * h.swing / HERO.hit; }
     for (const s of SPOTS) if (folk[s.id]) {
       const f = folk[s.id]; f.visible = s.area === g.area && spotThere(s, g.q);
       if (!f.visible) continue;
@@ -305,9 +331,11 @@ window.THREE_LIB.then(T => {
       if (r && di < 4) { discs[di].visible = fills[di].visible = true; discs[di].position.set(f.x, 0.08, f.z); fills[di].position.set(f.x, 0.09, f.z); discs[di].scale.setScalar(r); fills[di++].scale.setScalar(Math.max(0.01, r * w)); }
       else if (f.kind !== 'halla' && li < 4) { const o = lanes[li++], big = f.kind === 'hirvi'; o.visible = true; o.position.set(f.x, 0.08, f.z); o.rotation.y = Math.atan2(f.dx, f.dz); o.scale.set(big ? 2.8 : 1.1, 1, big ? 26 : 3.8); o.material.opacity = 0.18 + 0.3 * w; }
     }
+    let ai=0,ri=0;
+    for(const pool of [arrows,runes]) for(const o of pool) o.visible=false;
     shards.forEach(o => { o.visible = false; }); flames.forEach(o => { o.visible = false; });
     let si = 0, fi = 0, light = null;
-    for (const s of g.shots) { const o = s.mine ? flames[fi++] : shards[si++]; if (!o) continue; o.visible = true; o.position.set(s.x, 0.95, s.z); o.rotation.y = Math.atan2(s.dx, s.dz); if (s.mine) { o.scale.setScalar(0.32 + Math.sin(t * 40) * 0.05); light = s; } }
+    for (const s of g.shots) { const o = s.type===2?arrows[ai++]:s.type===3?runes[ri++]:s.mine ? flames[fi++] : shards[si++]; if (!o) continue; o.visible = true; o.position.set(s.x, 0.95, s.z); o.rotation.y = Math.atan2(s.dx, s.dz); if(s.type===3) o.scale.setScalar(.23); else if (!s.type && s.mine) { o.scale.setScalar(0.32 + Math.sin(t * 40) * 0.05); light = s; } }
     berries.forEach((o, i) => { const d = g.drops[i]; o.visible = !!d && (d.t > 4 || Math.floor(t * 8) % 2 === 0); if (d) o.position.set(d.x, Math.abs(Math.sin(t * 3)) * 0.15, d.z); });
     fires.forEach((o, i) => { const w = 1 + Math.sin(t * 13 + i) * 0.12; o.scale.set(w, 1.15 + Math.sin(t * 17 + i * 2) * 0.18, w); o.rotation.y = t * 2; });
     // One lamp, for the fire nearest to the hero.
