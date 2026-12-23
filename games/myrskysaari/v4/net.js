@@ -105,6 +105,7 @@ function guestState(m) {
       if (a.ack[0] === PID) net.hits = net.hits.filter(h => h[0] > a.ack[1]);
       if (net.cpuMine || net.h < 0) { setSpot(k, a.p); k.chute = !!a.ch; k.wpn = a.g; k.gn = a.gn; k.mag = a.m; k.reload = a.rl; }
       else if (a.gn > k.gn) { k.gn = a.gn; equip(k, a.g); }
+      if (!a.ch) k.chute = false;   // the host has landed me, or shut it: I drop, and shoot again
       if (!net.cpuMine) net.h = a.own;
     }
     if (k !== me || net.cpuMine) {

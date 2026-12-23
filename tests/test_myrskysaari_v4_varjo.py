@@ -4,7 +4,7 @@ import pytest
 
 from test_myrskysaari_v4 import SIM, SIX, TOUCH, go, open_game
 from test_myrskysaari_v4_aseet import WORLD
-from test_myrskysaari_v4_rooms import QUIET, his, phones, room  # noqa: F401
+from test_myrskysaari_v4_rooms import QUIET, his, phones, rec, room  # noqa: F401
 
 EIGHT = SIX.replace("5]", "5, 6, 7]")
 
@@ -175,4 +175,44 @@ def test_a_phone_silent_in_the_air_comes_down_and_its_player_goes_on_after_a_rel
     assert a[1] is (a[0] > 8) or a[2]
     guest.wait_for_function("!me.chute && me.ground", timeout=12000)
     host.wait_for_function(f"!{g}.chute && {g}.y < 8")
+    assert host.errors == guest.errors == []
+
+
+def test_a_phone_quiet_in_the_air_and_back_without_a_reload_drops_and_plays_on(phones):  # noqa: F811
+    host, guest = room(phones, land=False)
+    host.evaluate(QUIET)
+    g = his(guest)
+    host.wait_for_function("world.rt > 0.5")
+    # A hidden page: its round stands still, the connection stays.
+    y = guest.evaluate("() => { window.TICK = netTick; netTick = () => {}; return me.y; }")
+    host.wait_for_function(f"!{g}.chute && {g}.ground", timeout=15000)
+    assert y > 20
+    guest.evaluate("() => { netTick = TICK; }")
+    # Still high up, but with no parachute on either phone; then down much faster than a glide.
+    guest.wait_for_function("!me.chute", timeout=1000)
+    guest.wait_for_function("me.ground", timeout=4000)
+    host.wait_for_function(f"{g}.y < 8 && !{g}.chute")
+    n = guest.evaluate("me.shots")
+    host.evaluate("() => Object.assign(me, { x: 0.6, z: 16, y: 0, vx: 0, vy: 0, vz: 0, chute: false })")
+    guest.evaluate("() => Object.assign(me, { x: 0, z: 24, y: 0, yaw: 0, pitch: -0.06, vx: 0, vy: 0, vz: 0 })")
+    guest.wait_for_function(f"me.shots > {n}", timeout=5000)
+    assert host.errors == guest.errors == []
+
+
+def test_the_computer_takes_over_in_the_air_lands_the_player_and_gives_it_back(phones):  # noqa: F811
+    host, guest = room(phones, land=False)
+    g, r = his(guest), rec(guest)
+    host.evaluate("() => { world.ps.forEach(k => { k.hp = 1e5; }); }")
+    host.wait_for_function("world.rt > 0.3")
+    phones.relay.drop(guest)
+    host.wait_for_function("AiPelitRooms.paused && AiPelitRooms.waiting.length === 1", timeout=10000)
+    # The silent player fell a little before the room stopped; put it back up, still gliding.
+    host.evaluate(f"() => Object.assign({g}, {{ y: 30, dy: 30, chute: true, ground: false }})")
+    host.click("#aipr-goOn")
+    host.wait_for_function(f"{r}.drive && !AiPelitRooms.paused")
+    assert host.evaluate(f"[{g}.chute, {g}.y > 20]") == [True, True]
+    host.wait_for_function(f"{r}.drive && !{g}.chute && {g}.ground", timeout=12000)
+    phones.relay.back(guest)
+    host.wait_for_function(f"!{r}.drive && !{r}.hand", timeout=20000)
+    guest.wait_for_function("net.h >= 0 && !net.cpuMine && !me.chute && me.y < 12")
     assert host.errors == guest.errors == []
