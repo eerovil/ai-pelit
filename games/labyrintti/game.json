@@ -9,6 +9,13 @@
       "note": "Ensimmäinen versio: joka kierroksella uusi labyrintti, avaimia, vipuja, liikkuvia pensaita ja hanhi.",
       "request": "3d labyrintti",
       "issue": "eerovil/ai-pelit#709"
+    },
+    {
+      "n": 2,
+      "date": "2026-12-23",
+      "note": "Katse kääntyy sivulle lähes kaksi kertaa herkemmin, joten kulmissa on helpompi kääntyä.",
+      "request": "Ehkä pitää olla enemmän kamera sensitivity että on helpompi kääntyä",
+      "issue": "eerovil/ai-pelit#709"
     }
   ]
 }
