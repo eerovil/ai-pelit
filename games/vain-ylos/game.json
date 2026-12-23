@@ -1,0 +1,14 @@
+{
+  "title": "Vain ylös",
+  "description": "Kiipeä mökkipihalta avaruuteen leijuvien tavaroiden päällä. Jos putoat, putoat oikeasti.",
+  "category": "seikkailu",
+  "versions": [
+    {
+      "n": 1,
+      "date": "2026-12-23",
+      "note": "Ensimmäinen versio: kuusi maisemaa mökkipihalta avaruuteen, oikeat putoamiset ja lepopaikat, jotka ottavat niistä useimmat vastaan.",
+      "request": "Semmonen peli niinkuin \"only up\"",
+      "issue": "eerovil/ai-pelit#701"
+    }
+  ]
+}
