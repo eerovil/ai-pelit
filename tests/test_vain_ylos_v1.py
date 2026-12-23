@@ -214,9 +214,13 @@ def test_c13_a_thumb_held_still_keeps_the_runners_way_while_the_view_comes_round
       out.push(Math.abs(wrap(heading() - way))); ticks(90);
       out.push(Math.abs(wrap(heading() - way)), Math.abs(wrap(game.yaw - way)));   // the same way, seen from behind
       hold(-0.84); ticks(3); out.push(Math.abs(wrap(heading() - way)));            // a trembling thumb
-      for (let a = 0.8; a >= 0; a -= 0.1) { hold(-a); tick(); } ticks(6); out.push(Math.abs(wrap(heading() - way)), Math.abs(drift)); return out;""")   # up again: straight on
+      for (let a = 0.8; a >= 0; a -= 0.1) { hold(-a); tick(); } ticks(6); out.push(Math.abs(wrap(heading() - way)), Math.abs(drift));   // up again: straight on
+      // Held till the view has come round, then lifted and put back on the same spot: by the view as it is now.
+      stick = null; tick(); Object.assign(game, { x: 13, z: -8 }); hold(-0.9); ticks(90); out.push(Math.abs(drift));
+      stick = null; tick(); out.push(Math.abs(drift)); const now = wrap(game.yaw - 0.9); hold(-0.9); ticks(12); out.push(Math.abs(wrap(heading() - now))); return out;""")
     assert got[0] < 0.02 and got[1] < 0.02 and got[2] < 0.1 and got[3] < 0.1, got
     assert got[4] < 0.3 and got[5] < 0.2, got
+    assert got[6] > 0.7 and got[7] == 0 and got[8] < 0.05, got
 
 
 def test_c12_a_pull_up_takes_its_time_and_a_held_thumb_does_not_run_off_the_far_edge(page):

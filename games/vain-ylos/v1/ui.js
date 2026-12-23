@@ -101,14 +101,14 @@ function stickInput() {
 
 // ---- The climb ----
 const QUIPS = ['Hups!', 'No niin.', 'Painovoima toimii.', 'Maisemat vaihtui.', 'Ei se mitään!', 'Uusiksi vaan.', 'Alas on helppo tulla.', 'Pehmeä lasku.', 'Sattuuhan näitä.', 'Tuttu paikka!'];
-let acc = 0, last = null, note = null, asked = false, falling = false, playT = 0, away = 0, rested = 9;
+let acc = 0, last = null, note = null, asked = false, falling = false, away = 0, rested = 9;
 const metres = v => Math.round(v) + ' m';
 const clockOf = t => { t = Math.floor(t); const h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, s = String(t % 60).padStart(2, '0'); return h ? h + ':' + String(m).padStart(2, '0') + ':' + s : m + ':' + s; };
 // The stretch a height belongs to.
 const stretchAt = y => { let i = 0; while (i < WORLD.rests.length - 1 && y > WORLD.rests[i + 1].y - 0.5) i++; return i; };
 function play(fresh) {
   if (fresh || !game) game = newGame();
-  mode = 'play'; last = null; acc = 0; note = null; playT = 0; falling = false;
+  mode = 'play'; last = null; acc = 0; note = null; falling = false;
   letGo(); hideAll(); keep();
 }
 // With the right thumb up the view comes round behind the way one runs, in the air too, and for no
@@ -242,7 +242,7 @@ function frame(now) {
   const t = now / 1000, dt = clamp(t - prevT, 0, 0.1); prevT = t;
   if (G3D.failed) $('vika').hidden = false;
   if (mode === 'play' && G3D.ready && !window.HOLD) {
-    acc += dt; playT += dt; saveT += dt;
+    acc += dt; saveT += dt;
     while (acc >= STEP && mode === 'play') { acc -= STEP; last = { x: game.x, y: game.y, z: game.z, t: game.t, yaw: game.yaw }; tick(); }
     if (note && (note.t -= dt) <= 0) note = null;
     if (saveT > 1) keep();

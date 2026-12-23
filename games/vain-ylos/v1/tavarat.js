@@ -18,7 +18,7 @@ const log = (col, end, x, y, z, r, len) => [{ g: 'none', c: col, p: [x, y + r, z
 const wheels = (r, xs, zs, w) => xs.flatMap(x => zs.flatMap(z => [c('#23252e', x, r, z, r, w || 0.35, SIDE), c('#c9ced8', x, r, z, r * 0.5, (w || 0.35) + 0.04, SIDE)]));
 const each = (n, f) => Array.from({ length: n }, (_, i) => f(i)).flat();
 // A gable roof one can climb, in shingle rows; the ridge runs across the route.
-const roof = (col, y, w, d, n, rise) => each(n, i => { const k = d / 2 * (1 - i / n); return [B(i % 2 ? col : col + '', 0, y + i * rise, 0, w, rise, k * 2)]; });
+const roof = (col, y, w, d, n, rise) => each(n, i => { const k = d / 2 * (1 - i / n); return [B(col, 0, y + i * rise, 0, w, rise, k * 2)]; });
 const roofWalk = (y, d, n, rise) => [...each(n, i => [[0, y + (i + 1) * rise, -d / 2 * (1 - i / n)]]), ...each(n, i => [[0, y + (n - i) * rise, d / 2 * (1 - (n - 1 - i) / n)]])];
 
 return {

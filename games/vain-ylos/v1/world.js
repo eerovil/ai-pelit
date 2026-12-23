@@ -105,7 +105,7 @@ function placeThing(o, t) {
   o.x = o.bx + (o.cos * s + o.sin * l) * k; o.y = o.by + u * k; o.z = o.bz + (-o.sin * s + o.cos * l) * k;
 }
 
-// Where on a thing one lands: the arrow stands over it and the view turns to it.
+// Where on a thing one lands: the arrow stands over it, and the mark on the screen's edge points to it.
 function aimOf(o) {
   const w = o.rest ? [[0, 0, -o.r + 1.5]] : walkOf(o.kind), a = w[0], b = w[1] || a, [x, z] = spin(o.a, (a[0] + b[0]) / 2, (a[2] + b[2]) / 2);
   return [o.x + x, o.y + a[1], o.z + z];
