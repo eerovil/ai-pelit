@@ -1,6 +1,7 @@
 // One simulation per world. The private save key never appears in a snapshot.
 import '../games/unohdetut/v4/chapter1.js';
 import '../games/unohdetut/v4/chapters.js';
+import '../games/unohdetut/v4/chapter2.js';
 import '../games/unohdetut/v4/world.js';
 import '../games/unohdetut/v4/path.js';
 import '../games/unohdetut/v4/foes.js';
@@ -37,7 +38,7 @@ export class SharedWorld {
     return this.places[id];
   }
 
-  join(key, save, name, outfit) {
+  join(key, save, name, outfit, client=4) {
     if (!unpack(save) || !Number.isSafeInteger(save.rev??0) || (save.rev??0)<0) return null;
     const row=this.storage.get('reward:'+key);
     if (!row && (save.rev || save.registered)) return null;
@@ -47,11 +48,12 @@ export class SharedWorld {
         !Number.isSafeInteger(row.stats.damage) || !Number.isSafeInteger(row.stats.maxHp))) return null;
     const current=row?.schema===3;
     const g=unpack(current ? row.stats : {...save,...row?.stats});
-    if (!g) return null;
+    if (!g || client===3 && g.chapter>1 || !current && (g.chapter===2 || AREAS[g.area].chapter===2)) return null;
+    g.client=client;
     const h=g.heroes[0];
     if (current) {
       if (!row.stats.registered || !row.stats.story || row.stats.rev!==row.rev || !Saga.valid(row.stats.path,h.lvl)) return null;
-      h.path=structuredClone(row.stats.path);
+      h.path=Saga.restore(row.stats.path);
       Saga.derive(h);
       h.hp=h.maxHp;
     }
@@ -111,11 +113,13 @@ export class SharedWorld {
       const g=p?.g || unpack(old.stats);
       if (!g || old.schema!==3 || (g.rev||0)!==old.rev) throw Error('Invalid fighter');
       const h=g.heroes[0];
-      if (!p) h.path=structuredClone(old.stats.path);
+      if (!p) h.path=Saga.restore(old.stats.path);
       gain(g,h,KIND[f.kind].xp*f.chapter);
       Saga.loot(h,f.kind,area.area,f.chapter);
       if (!g.fx.some(e=>e[0]==='level')) g.fx.push(['hint','Saalis repussa!']);
-      if (won && g.q===Q.HIRVI) this.win(p || {g,h});
+      const story=Chapters.get(g.chapter||1);
+      if(story.boss===f.kind && q===story.last-1 && g.q===q) g.q++;
+      if (won && g.q===Q.HIRVI && !(g.chapter>1)) this.win(p || {g,h});
       g.rev=old.rev+1;
       this.store(key,g,won || old.won);
     }
@@ -146,11 +150,16 @@ export class SharedWorld {
       if (s && s.id === m.talk && !p.g.down) p.talk = s.id;
     }
     if (!m.talk && p.talk) {
+      const from=p.g.area;
       this.change(p,()=>{
         const before=JSON.stringify(pack(p.g));
         heard(p.g,p.talk);
         return JSON.stringify(pack(p.g))!==before;
       });
+      if(from!==p.g.area) {
+        this.place(p.g.area);
+        this.resetIfEmpty(this.place(from));
+      }
       p.talk = null;
     }
     p.paused = !!m.pause && (!!p.talk || (p.g.area==='kyla' && p.g.q>=Q.ILPO));
@@ -210,13 +219,13 @@ export class SharedWorld {
       if (at>this.clock) return true;
       const nearby=people.filter(({h})=>Math.hypot(h.x-f.x0,h.z-f.z0)<5);
       if (nearby.length) {
-        for (const {g} of nearby) if (f.kind==='hirvi' && !g.waitingForBoss) {
-          g.fx.push(['hint','Siirry kauemmas, jotta hirvi uskaltaa palata.']);
+        for (const {g} of nearby) if (KIND[f.kind].boss && !g.waitingForBoss) {
+          g.fx.push(['hint','Siirry kauemmas, jotta vastustaja palaa.']);
           g.waitingForBoss=true;
         }
         return true;
       }
-      if (f.kind==='hirvi') for (const {g} of people) g.waitingForBoss=false;
+      if (KIND[f.kind].boss) for (const {g} of people) g.waitingForBoss=false;
       const fresh = newFoe(f.kind,f.x0,f.z0,f.chapter);
       a.foes.push(fresh);
       a.spawns.add(fresh);
@@ -412,7 +421,7 @@ export class WorldSession {
     if (!Number.isSafeInteger(m.seq) || m.seq<1) return this.drop(ws,4003,'sequence');
     s.active=now;
     if (!s.p) {
-      if (m.v!==3) return this.drop(ws,4002,'version');
+      if (m.v!==3 && m.v!==4) return this.drop(ws,4002,'version');
       if (typeof m.key!=='string' || !/^[a-f0-9]{32}$/.test(m.key)) return this.drop(ws,4003,'key');
       if (!unpack(m.save)) return this.drop(ws,4003,'save');
       if (!this.slow) {
@@ -426,7 +435,7 @@ export class WorldSession {
       }
       if (this.world.players.size>=50 || this.slow) return this.drop(ws,4001,'full');
       const outfit=typeof m.outfit==='string' && /^[a-z0-9_-]{1,48}$/i.test(m.outfit) ? m.outfit : 'haalari';
-      s.p=this.world.join(m.key,m.save,this.cleanName(m.name)||'Kulkija',outfit);
+      s.p=this.world.join(m.key,m.save,this.cleanName(m.name)||'Kulkija',outfit,m.v);
       if (!s.p) return this.drop(ws,4003,'save');
     }
     this.world.command(s.p,m);

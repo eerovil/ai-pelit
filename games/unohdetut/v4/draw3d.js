@@ -42,6 +42,7 @@ window.THREE_LIB.then(T => {
   }
   const box = new T.BoxGeometry(1, 1, 1), ball = new T.IcosahedronGeometry(1, 1), cone = new T.ConeGeometry(1, 1, 7), rod = new T.CylinderGeometry(1, 1, 1, 7);
   const GEO = {
+    rib:join([[ball,'#763f49',0,.3,0,1.7,1.2,1.7],[cone,'#f4cb9b',0,1,0,.7,2,.7]]),
     '#': join([[rod, '#5b4334', 0, 0.35, 0, 0.16, 0.8, 0.16], [cone, '#2c5a4a', 0, 1.35, 0, 1.15, 1.7, 1.15], [cone, '#34685a', 0, 2.3, 0, 0.88, 1.5, 0.88], [cone, '#3b7365', 0, 3.15, 0, 0.6, 1.3, 0.6], [cone, '#f3f8ff', 0, 3.45, 0, 0.42, 0.8, 0.42], [cone, '#e6eefb', 0.12, 2.56, 0.1, 0.62, 1, 0.62]]),
     b: join([[rod, '#e9e6df', 0, 1.6, 0, 0.13, 3.2, 0.13], [box, '#3a3a3a', 0, 1.1, 0.1, 0.16, 0.08, 0.1], [box, '#3a3a3a', 0, 1.9, 0.1, 0.14, 0.07, 0.1], [rod, '#cfc9c0', 0.4, 2.5, 0, 0.05, 1.2, 0.05, 0, 0, -0.8], [rod, '#cfc9c0', -0.35, 2.9, 0.1, 0.04, 1, 0.04, 0.2, 0, 0.8], [rod, '#cfc9c0', 0.1, 3.4, -0.2, 0.04, 0.9, 0.04, -0.5, 0, 0]]),
     o: join([[ball, '#7d8694', 0, 0.45, 0, 1, 0.75, 0.9], [ball, '#eef3fa', -0.05, 0.88, 0, 0.75, 0.35, 0.68]]),
@@ -75,12 +76,33 @@ window.THREE_LIB.then(T => {
   function build(id) {
     if (place) { scene.remove(place); place.traverse(o => { if (o.userData.own) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); }); }
     place = new T.Group(); scene.add(place); fires = []; panes = {}; thicket = runeStone = null; here = id;
+    const area=AREAS[id];
+    function landmark(parts,x,z) {
+      const o=new T.Mesh(join(parts),solid);
+      o.userData.own=true;
+      o.position.set(x,0,z);
+      place.add(o);
+    }
+    if(area.face) {
+      // The island itself sleeps. The dark gap between the teeth is the exit.
+      landmark([[ball,'#68796e',0,.1,-1,7,3.8,4.4],
+        [ball,'#1d222d',0,.2,2,3.1,1.9,1.3],
+        [ball,'#a89879',0,2.45,1.85,1.15,.88,1.34],
+        ...[-1,1].flatMap(s=>[
+          [ball,'#3a463a',s*2.7,3,.54,1.64,.52,.7],
+          [ball,'#202834',s*2.7,2.55,1.11,1.13,.14,.29],
+          [box,'#fff2cd',s*2,1.12,3,.68,.95,.6],
+          ...[0,1,2].map(j=>[cone,'#b1b8aa',s*(3+j),.4,3-j,.93,4.1,.94,-2])])
+      ],7*CELL,-2.1);
+      landmark([[ball,'#704328',0,.24,0,2.3,.52,.85],[ball,'#ca965a',0,.52,0,2,.29,.68],
+        ...[-1,1].map(s=>[box,'#ffe2ae',s*.65,.83,0,.13,.14,3,0,s*.4])],7*CELL,15.7*CELL);
+    }
     const L = LOOK[AREAS[id].theme||id], map = AREAS[id].map, nx = map[0].length, nz = map.length;
     scene.background.set(L.fog); scene.fog.color.set(L.fog); sky.color.set(L.sky); sky.groundColor.set(L.low); sky.intensity = L.h; sun.color.set(L.sun); sun.intensity = L.s;
     // The ground: its colours sit in the corners, so nothing lies on top of it to flicker.
     const K = 4, M2 = 4, geo = new T.PlaneGeometry((nx + M2 * 2) * CELL, (nz + M2 * 2) * CELL, (nx + M2 * 2) * K, (nz + M2 * 2) * K);
     geo.rotateX(-Math.PI / 2); geo.translate(nx * CELL / 2, 0, nz * CELL / 2);
-    const p = geo.attributes.position, col = new Float32Array(p.count * 3), C = new T.Color(), snow = new T.Color(L.snow), path = new T.Color(L.path), ice = new T.Color('#6fa3c7'), moss = new T.Color('#4f6354');
+    const p = geo.attributes.position, col = new Float32Array(p.count * 3), C = new T.Color(), snow = new T.Color(area.cave?'#b1786e':area.chapter?'#96cacc':L.snow), path = new T.Color(area.cave?'#fbad7c':L.path), ice = new T.Color(area.chapter?'#175678':'#6fa3c7'), moss = new T.Color('#4f6354');
     const kind = (x, z) => letterAt(id, Math.floor(x / CELL), Math.floor(z / CELL));
     for (let i = 0; i < p.count; i++) {
       const x = p.getX(i), z = p.getZ(i); let a = 0, b = 0, t = 0;
@@ -98,6 +120,11 @@ window.THREE_LIB.then(T => {
     const spots = {};
     for (let cz = -2; cz < nz + 3; cz++) for (let cx = -3; cx < nx + 3; cx++) {
       const l = letterAt(id, cx, cz);
+      if (area.cave && l==='#') {
+        if ([1,-1].some(d=>letterAt(id,cx+d,cz)!=='#' || letterAt(id,cx,cz+d)!=='#'))
+          (spots.rib ||= []).push([mid(cx),mid(cz),1,0]);
+        continue;
+      }
       if (!GEO[l]) continue;
       const open = (x, z) => !'#'.includes(letterAt(id, x, z));
       let near = false; for (let a = -3; a <= 3; a++) for (let b = -3; b <= 3; b++) near = near || open(cx + a, cz + b);
@@ -215,7 +242,30 @@ window.THREE_LIB.then(T => {
   }
 
   // ---- Enemies: a body and legs each ----
+  const eyes = [-1,1].flatMap(s=>[
+    [ball,'#ffe78e',s*.24,.85,.48,.13],[ball,'#182633',s*.24,.85,.59,.06]
+  ]);
   const BODY = {
+    rapu:join([[ball,'#aa4036',0,.52,0,.68,.38,.53],...eyes,
+      ...[-1,1].flatMap(s=>[[ball,'#f77b47',s*.7,.6,.54,.24,.31,.38],
+        ...[-.4,0,.4].map(z=>[rod,'#722c37',s*.6,.22,z,.07,.68,.07,0,0,s*.9])])]),
+    usva:join([[ball,'#508db8',0,.7,0,.54,.55,.5],...eyes,
+      ...[-1,0,1].map(s=>[cone,'#acf0ed',s*.31,1.3,0,.23,1,.23,0,0,-s*.3])]),
+    uppo:join([[rod,'#49394a',0,.9,0,.64,1.8,.64],[rod,'#83ba85',0,1.7,0,.7,.25,.7],
+      ...eyes.map(([shape,c,x,y,z,r])=>[shape,c,x,y+.35,z+.17,r]),
+      ...[-1,1].map(s=>[rod,'#62454c',s*.85,.9,0,.19,1.4,.19,0,0,s*.45])]),
+    turso:join([[ball,'#18415a',0,1.65,0,1.35,1.6,1.17],
+      [ball,'#238480',0,2.4,-.23,1.24,1.14,1.32],
+      ...[-1,1].flatMap(s=>[[ball,'#f9b851',s*.54,2.16,1,.35,.27,.25],
+        [ball,'#161c32',s*.54,2.16,1.2,.09,.22,.07]]),
+      ...Array.from({length:8},(_,i)=>{
+        const a=i*Math.PI/4;
+        return Array.from({length:6},(_,j)=>{
+          const r=.8+.24*j, bend=a+.035*j*j;
+          return [ball,j%2?'#247879':'#24616e',Math.cos(bend)*r,.47+.14*Math.cos(j)+.03*j*j,Math.sin(bend)*r,.48-.05*j];
+        });
+      }).flat()]),
+
     susi: join([[box, '#5f6b7d', 0, 0.62, -0.05, 0.42, 0.42, 1.05], [box, '#79869a', 0, 0.78, 0.25, 0.5, 0.45, 0.5], [box, '#6b778a', 0, 0.98, 0.68, 0.34, 0.32, 0.4], [box, '#3b4352', 0, 0.9, 0.95, 0.18, 0.16, 0.26], [cone, '#4a5464', -0.12, 1.24, 0.6, 0.08, 0.22, 0.08], [cone, '#4a5464', 0.12, 1.24, 0.6, 0.08, 0.22, 0.08], [box, '#9fe8ff', -0.1, 1.04, 0.89, 0.07, 0.06, 0.04], [box, '#9fe8ff', 0.1, 1.04, 0.89, 0.07, 0.06, 0.04], [cone, '#5f6b7d', 0, 0.75, -0.8, 0.13, 0.7, 0.13, -1.9]]),
     halla: join([[cone, '#bfe6fb', 0, 0.75, 0, 0.42, 1.2, 0.42, Math.PI], [ball, '#e8f8ff', 0, 1.45, 0, 0.32], [box, '#1c3b57', -0.11, 1.48, 0.28, 0.07, 0.11, 0.06], [box, '#1c3b57', 0.11, 1.48, 0.28, 0.07, 0.11, 0.06], [cone, '#8fd0f2', 0, 1.9, 0, 0.13, 0.5, 0.13], [cone, '#8fd0f2', 0.22, 1.8, 0, 0.1, 0.4, 0.1, 0, 0, -0.5], [cone, '#8fd0f2', -0.22, 1.8, 0, 0.1, 0.4, 0.1, 0, 0, 0.5]]),
     kanto: join([[rod, '#6a5040', 0, 0.95, 0, 0.72, 1.4, 0.65], [rod, '#c9a877', 0, 1.67, 0, 0.62, 0.06, 0.56], [ball, '#5f7d4c', -0.4, 1.5, 0.3, 0.3, 0.2, 0.3], [box, '#ffcf5a', -0.24, 1.2, 0.62, 0.15, 0.13, 0.08], [box, '#ffcf5a', 0.24, 1.2, 0.62, 0.15, 0.13, 0.08], [box, '#2b1f18', 0, 0.85, 0.63, 0.5, 0.12, 0.08], [rod, '#5a4234', -0.85, 0.9, 0.15, 0.18, 1.1, 0.18, 0.3, 0, -0.4], [rod, '#5a4234', 0.85, 0.9, 0.15, 0.18, 1.1, 0.18, 0.3, 0, 0.4]]),
@@ -236,13 +286,13 @@ window.THREE_LIB.then(T => {
   }
   function drawBeast(f, t) {
     const b = beast(f), u = b.userData, gone = Math.hypot(f.x - u.x, f.z - u.z);
-    u.walk += Math.min(1, gone) * (f.kind === 'hirvi' ? 1.6 : 4); u.x = f.x; u.z = f.z;
+    u.walk += Math.min(1, gone) * (KIND[f.kind].boss ? 1.6 : 4); u.x = f.x; u.z = f.z;
     b.position.set(f.x, f.kind === 'halla' ? 0.25 + Math.sin(t * 3 + f.x0) * 0.12 : 0, f.z);
     b.rotation.set(0, f.a, 0);
     const mat = f.hurt > 0 ? hot : solid; u.body.material = mat;
     const w = f.st === 'wind' ? 1 - Math.max(0, f.t) / f.t0 : 0;
-    u.body.rotation.x = f.st === 'stun' ? 0.25 + Math.sin(t * 9) * 0.05 : f.kind === 'susi' ? w * 0.25 - (f.st === 'act' ? 0.3 : 0) : f.kind === 'kanto' ? -w * 0.35 : w * 0.2;
-    u.body.position.y = f.kind === 'susi' ? -w * 0.15 : f.kind === 'kanto' ? Math.abs(Math.sin(u.walk)) * 0.08 : 0;
+    u.body.rotation.x = f.st === 'stun' ? 0.25 + Math.sin(t * 9) * 0.05 : f.kind === 'susi' ? w * 0.25 - (f.st === 'act' ? 0.3 : 0) : (KIND[f.kind].ai||f.kind) === 'kanto' ? -w * 0.35 : w * 0.2;
+    u.body.position.y = f.kind === 'susi' ? -w * 0.15 : (KIND[f.kind].ai||f.kind) === 'kanto' ? Math.abs(Math.sin(u.walk)) * 0.08 : 0;
     u.legs.forEach((l, i) => { l.material = mat; l.rotation.x = Math.sin(u.walk + (i === 0 || i === 3 ? 0 : Math.PI)) * 0.55 * (f.st === 'chase' || f.st === 'act' || f.st === 'home' ? 1 : 0.1); });
   }
 
@@ -312,14 +362,14 @@ window.THREE_LIB.then(T => {
     hero.rotation.x = h.hp <= 0 ? -1.4 : 0; hero.visible = h.hp <= 0 || h.hurt <= 0 || Math.floor(t * 16) % 2 === 0; hero.blade=sword; dressGear(hero,h.path,g.sword);
     arc.visible = h.path.role<2 && h.swing > 0 && h.swing < HERO.hit - 0.06; if (arc.visible) { arc.position.set(h.x, 0.9, h.z); arc.rotation.y = h.a - Math.PI / 2 - 1.1; arc.material.opacity = 0.55 * h.swing / HERO.hit; }
     for (const s of SPOTS) if (folk[s.id]) {
-      const f = folk[s.id]; f.visible = s.area === g.area && spotThere(s, g.q);
+      const f = folk[s.id]; f.visible = s.area === g.area && spotThere(s, villageStep(g));
       if (!f.visible) continue;
       f.position.set(s.x * CELL, 0, s.z * CELL); const d = Math.hypot(h.x - f.position.x, h.z - f.position.z);
       f.rotation.y = d < 5 ? Math.atan2(h.x - f.position.x, h.z - f.position.z) : 0; pose(f, t + s.x, 0); f.userData.joints && (f.userData.joints.body.position.y = Math.sin(t * 2 + s.x) * 0.015);
     }
-    if (panes.paja) { panes.paja.color.set(g.q >= Q.ILPO ? '#ff8a2a' : '#27303f'); panes.onni.color.set(g.q >= Q.LOPPU ? '#27303f' : '#ffc766'); }
+    if (panes.paja) { panes.paja.color.set(villageStep(g) >= Q.ILPO ? '#ff8a2a' : '#27303f'); panes.onni.color.set(villageStep(g) >= Q.LOPPU ? '#27303f' : '#ffc766'); }
     if (thicket) thicket.visible = !g.open;
-    if (runeStone) runeStone.material.color.set(g.fire ? '#8a6a55' : Math.sin(t * 3) > 0 ? '#ffb45a' : '#ff9a3c');
+    if (runeStone) runeStone.material.color.set(AREAS[g.area].cave ? '#ffca76' : g.fire ? '#8a6a55' : Math.sin(t * 3) > 0 ? '#ffb45a' : '#ff9a3c');
 
     for (const f of g.foes) drawBeast(f, t);
     for (const [f, b] of beasts) if (!g.foes.includes(f)) { scene.remove(b); beasts.delete(f); }
@@ -327,9 +377,9 @@ window.THREE_LIB.then(T => {
     let di = 0, li = 0;
     for (const f of g.foes) {
       if (f.st !== 'wind') continue;
-      const w = clamp(1 - f.t / f.t0, 0, 1), r = f.kind === 'kanto' ? SLAM : f.move === 'stomp' && f.kind === 'hirvi' ? STOMP : 0;
+      const w = clamp(1 - f.t / f.t0, 0, 1), r = (KIND[f.kind].ai||f.kind) === 'kanto' ? SLAM : f.move === 'stomp' && KIND[f.kind].boss ? STOMP : 0;
       if (r && di < 4) { discs[di].visible = fills[di].visible = true; discs[di].position.set(f.x, 0.08, f.z); fills[di].position.set(f.x, 0.09, f.z); discs[di].scale.setScalar(r); fills[di++].scale.setScalar(Math.max(0.01, r * w)); }
-      else if (f.kind !== 'halla' && li < 4) { const o = lanes[li++], big = f.kind === 'hirvi'; o.visible = true; o.position.set(f.x, 0.08, f.z); o.rotation.y = Math.atan2(f.dx, f.dz); o.scale.set(big ? 2.8 : 1.1, 1, big ? 26 : 3.8); o.material.opacity = 0.18 + 0.3 * w; }
+      else if ((KIND[f.kind].ai||f.kind) !== 'halla' && li < 4) { const o = lanes[li++], big = KIND[f.kind].boss; o.visible = true; o.position.set(f.x, 0.08, f.z); o.rotation.y = Math.atan2(f.dx, f.dz); o.scale.set(big ? 2.8 : 1.1, 1, big ? 26 : 3.8); o.material.opacity = 0.18 + 0.3 * w; }
     }
     let ai=0,ri=0;
     for(const pool of [arrows,runes]) for(const o of pool) o.visible=false;

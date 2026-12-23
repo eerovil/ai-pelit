@@ -135,9 +135,9 @@ const GOAL = [
   'Polta jäinen risukko pohjoisessa',
   'Etsi Hiiden hirvi korvesta',
   'Puhu Ilpolle pajalla',
-  'Luku 1 on valmis',
+  'Hae hankaimet Ilpolta',
 ];
-const NAMES = { sina: 'Sinä', lyyli: 'Lyyli', martta: 'Martta', onni: 'Onni', ilpo: 'Seppä Ilpo', kivi: 'Riimukivi', '': '' };
+const NAMES = { vipunen:'Antero Vipunen', sina: 'Sinä', lyyli: 'Lyyli', martta: 'Martta', onni: 'Onni', ilpo: 'Seppä Ilpo', kivi: 'Riimukivi', '': '' };
 const INTRO = [
   'Talvi oli pitkä. Joka yö jään yli kuului hiljainen laulu.',
   'Ja joka laulun jälkeen kylässä oli yksi vähemmän. Kukaan ei huomannut mitään.',
@@ -156,7 +156,8 @@ const SPOTS = [
 const spotThere = (s, q) => !s.at || s.at(q);
 // What is said, by who one turns to and the step. A pair is [speaker, words].
 function talk(id, g) {
-  const q = g.q, S = 'sina';
+  if(AREAS[g.area].chapter) return Chapters.get(AREAS[g.area].chapter).talk(id);
+  const q = villageStep(g), S = 'sina';
   if (id === 'lyyli') {
     if (q === Q.HERAA) return [
       [S, 'Huomenta, Lyyli. Kuulitko sinäkin yöllä laulun?'],
@@ -201,7 +202,10 @@ function talk(id, g) {
       [S, 'Se, joka laulaa, vie ihmisiltä nimen. Minä otan selvää, kuka se on.'],
       ['ilpo', 'Pidä miekka. Taon sinulle vielä paremman.'],
     ];
-    return [['ilpo', 'Onni? Ei sano mitään. Mutta tein hankaimet veneeseen, enkä muista kenelle…']];
+    return [['ilpo','Nämä hankaimet sopivat rantatuvan veneeseen. Kenen lie?'],
+      [S,'Onnin. Katso, airojen jäljet alkavat keskeltä jäätä.'],
+      ['ilpo','Souda niiden perässä. Kun näet saaren, joka hengittää, etsi suu.'],
+      ['','Kiinnität hankaimet. Jää väistyy jokaisella vedolla.']];
   }
   if (id === 'paja') {
     if (q === Q.PAJA) return [
@@ -230,7 +234,20 @@ function talk(id, g) {
   return [];
 }
 // The story moves on once the words have been read to the end.
+function villageStep(g) { return g.chapter>1 ? Q.LOPPU : g.q; }
+function crossLake(g,rest) {
+  g.rest=rest;
+  enter(g,rest.area,rest);
+  g.fx.push(['area']);
+}
 function heard(g, id) {
+  if(AREAS[g.area].chapter) return Chapters.get(AREAS[g.area].chapter).heard(g,id);
+  if(id==='ilpo' && villageStep(g)===Q.LOPPU && g.client!==3) {
+    if(!(g.chapter>1)) { g.chapter=2; g.q=0; }
+    crossLake(g,{...Chapters.get(2).start});
+    return;
+  }
+  if(g.chapter>1) return;
   if (id === 'lyyli' && g.q === Q.HERAA) g.q = Q.PAJA;
   else if (id === 'paja' && g.q === Q.PAJA) g.q = Q.KYSY;
   else if ((id === 'martta' || id === 'onni') && g.q === Q.KYSY) {
@@ -249,11 +266,11 @@ const THE_END = [
   'Sinä yönä laulu kuului taas. Se oli lähempänä.',
   'Aamulla Onnin rantatupa oli tyhjä. Kukaan ei muistanut Onnia.',
   'Paitsi sinä. Ja ehkä Lyyli, joka ei sano mitään.',
-  'Luku 1 päättyy. Tarina jatkuu järvelle pelin tulevassa versiossa.',
+  'Luku 2 · Hengittävä saari. Hae Ilpolta veneen hankaimet.',
 ];
 
 // The Worker imports these classic scripts as modules.
-if (typeof window === 'undefined') Object.assign(globalThis, { Q, SPOTS, spotThere, heard });
+if (typeof window === 'undefined') Object.assign(globalThis, { Q, SPOTS, spotThere, heard, villageStep, crossLake });
 
 
 const KIND = {

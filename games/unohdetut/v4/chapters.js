@@ -14,6 +14,7 @@ const Chapters=(()=>{
         AREAS[id(n,local)]={...area,chapter:n,theme:area.theme||local,
           north:link(area.north),south:link(area.south)};
       }
+      Object.assign(KIND,chapter.enemies);
       loaded.set(n,chapter);
     }
     return loaded.get(n);

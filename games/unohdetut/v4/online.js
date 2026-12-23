@@ -77,7 +77,7 @@ const WorldLink = (() => {
       let name='';
       try { name=localStorage.getItem('ai-pelit:_pelaaja:nimi'); } catch {}
       seq=0; sent=''; next=0; pending={}; previousInput={};
-      const greeting={v:3,key:game.key,name,outfit:AiPelitOutfits.current()?.id,save:pack(game)};
+      const greeting={v:4,key:game.key,name,outfit:AiPelitOutfits.current()?.id,save:pack(game)};
       send({},greeting);
     };
     ws.onmessage=e=>{
@@ -118,6 +118,7 @@ const WorldLink = (() => {
     Object.assign(h,s.hero);
     if (!change && moving && gap<0.9 && !s.down && !s.fx.some(f=>['wake','ouch'].includes(f[0]))) Object.assign(h,previous);
     // Only the server can complete a conversation.
+    Chapters.get(s.save.story.chapter);
     const before={q:game.q,fire:game.fire,sword:game.sword};
     const {q,met,sword,fire,open,rest,rev}=s.save;
     Object.assign(game,{chapter:s.save.story.chapter,q,met,sword,fire,open});
