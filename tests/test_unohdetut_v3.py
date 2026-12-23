@@ -439,6 +439,27 @@ def test_v3_choices_by_thumb(site, context):
         p.close()
 
 
+def test_v3_bag_tracks_damage_and_healing_without_replacing_drink(site, context):
+    p = open_game(site, context, save())
+    p.click("#go")
+    p.tap("#bag")
+    p.tap('[data-act="tab1"]')
+    assert p.evaluate("""() => {
+      const h=game.heroes[0], rev=game.rev;
+      const drink=()=>document.querySelector('[data-act="drink"]');
+      h.hp=90;
+      Satchel.refresh();
+      const button=drink();
+      return [20, 42.5].every(hp=>{
+        h.hp=hp;
+        Satchel.refresh();
+        return game.rev===rev && drink()===button &&
+          button.previousElementSibling.textContent==='Elämä '+Math.ceil(hp)+' / '+h.maxHp;
+      });
+    }""")
+    p.close()
+
+
 def test_v3_one_choice_waits_for_its_own_reply(site, context):
     p = open_game(site, context, save(), simulate=False)
     p.evaluate("""() => {

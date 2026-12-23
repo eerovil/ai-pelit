@@ -1,6 +1,6 @@
 'use strict';
 const Satchel=(()=>{
-  let tab=0, last='';
+  let tab=0, last='', life=null;
   const panel=$('journal'), main=panel.querySelector('main');
   function close() {
     panel.hidden=true;
@@ -29,8 +29,13 @@ const Satchel=(()=>{
     if(panel.hidden) return;
     const fire=Saga.camp(game,h);
     const key=[tab,game.rev,game.area,fire,WorldLink.waiting,h.hp<h.maxHp].join();
-    if(last===key) return;
+    const hpText=tab===1?'Elämä '+Math.ceil(h.hp)+' / '+h.maxHp:'';
+    if(last===key) {
+      if(life && life.textContent!==hpText) life.textContent=hpText;
+      return;
+    }
     last=key;
+    life=null;
     $('rank').textContent=Saga.roles[b.role]+' · Taso '+h.lvl;
     function button(parent,act,text,enabled=true) {
       const el=document.createElement('button');
@@ -83,7 +88,8 @@ const Satchel=(()=>{
         const worn=i?b.coat:b.weapon;
         button(gear,'wear'+i,v?(worn===v?'Riisu ':i?'Pue ':'Ota käyttöön ')+names[i]+(i?' · +'+5*v+' elämää':' · +'+v+' vahinkoa'):(i?'Ei viittaa':'Ei lisäasetta'),!!v);
       });
-      const health=group('Elämä '+Math.ceil(h.hp)+' / '+h.maxHp);
+      const health=group(hpText);
+      life=health.firstChild;
       button(health,'drink','Juo rohto · +40 % ('+b.potions+')',b.potions && h.hp<h.maxHp);
     } else if(tab===2) {
       Saga.errands.forEach((e,i)=>{
