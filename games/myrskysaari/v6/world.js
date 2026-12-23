@@ -1,10 +1,11 @@
 'use strict';
-// Myrskysaari v5 (#696): the rules in plain numbers, with no drawing. A small island, a toy
+// Myrskysaari v6 (#696): the rules in plain numbers, with no drawing. A small island, a toy
 // blaster that fires by itself when the sight is on an opponent, and a storm that closes in; the
 // last player standing wins. v2 (eeron-omat-taskit#534): hills and ledges, a jump that reaches
 // them, and better blasters to pick up. v4: a bigger island with a village and a harbour, pads that
 // throw one up, and a start by parachute.
 // v5: teams, and rounds where one comes back: Team battle and Crown hunt.
+// v6: hats earned by winning and a dance for the winner (hats.js); they change nothing in the rules.
 //
 // Space: x to the right, z towards the viewer, y up, metres; yaw 0 looks along -z and grows to the
 // left (as in three.js), pitch grows up. Time: `rt`, seconds, negative during the countdown. The
@@ -221,7 +222,7 @@ function newWorld(players, seed, m) {
     const tm = MODES[w.m].teams && p.tm >= 0 ? p.tm : -1;
     return { id: p.id, name: p.name, col: tm < 0 ? p.col : TEAMS[tm].col, tm, falls: 0, ct: 0, up: 0, kind: p.kind, o: p.o || '', x, y, z, vx: 0, vy: 0, vz: 0, yaw: a, pitch: -0.6, dx: x, dy: y, dz: z, dyaw: a, dpitch: -0.6,
       ix: 0, iz: 0, jump: false, sprint: false, breath: 1, tired: false, chute: true, ground: false, thrown: 0, jumps: 0, hp: HP, ko: 0, out: false, outRt: -1, place: 0, by: '',
-      wpn: 0, gn: 0, mag: MAG, fireT: 0, reload: 0, idle: 0, shots: 0, dir: [0, 0, -1], own: 0, stamp: 0 };
+      hat: p.hat || 0, dance: p.dance || 0, wpn: 0, gn: 0, mag: MAG, fireT: 0, reload: 0, idle: 0, shots: 0, dir: [0, 0, -1], own: 0, stamp: 0 };
   });
   if (w.m === CROWN) { w.crown = { by: '', x: 0, y: 0, z: 0, t: 0 }; layCrown(w, ...openPlace(w.circles[1], rng(seed ^ 0xc0))); }
   return w;
@@ -436,6 +437,8 @@ function stepWorld(w, dt, run) {
   if (w.ph !== 'play') return;
   for (const k of run) if (!k.out) move(k, dt);
 }
+// Who dances when the round is over: the winner, or everyone of the winning team still here.
+const dances = (w, k) => w.ph === 'over' && !k.out && (w.wt >= 0 ? k.tm === w.wt : k.id === w.winner);
 const standings = w => w.ps.slice().sort((a, b) => (a.place || 99) - (b.place || 99) || b.ko - a.ko);
 
 // ---- The camera: over the right shoulder, pulled in by what is behind ----

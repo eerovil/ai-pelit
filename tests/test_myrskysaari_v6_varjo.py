@@ -1,10 +1,10 @@
-"""Myrskysaari v5 (eerovil/eeron-omat-taskit#534): the start by parachute, the bounce pads and the
+"""Myrskysaari v6 (eerovil/eeron-omat-taskit#534): the start by parachute, the bounce pads and the
 bigger island."""
 import pytest
 
-from test_myrskysaari_v5 import SIM, SIX, TOUCH, go, open_game
-from test_myrskysaari_v5_aseet import WORLD
-from test_myrskysaari_v5_rooms import QUIET, his, phones, rec, room  # noqa: F401
+from test_myrskysaari_v6 import SIM, SIX, TOUCH, go, open_game
+from test_myrskysaari_v6_aseet import WORLD
+from test_myrskysaari_v6_rooms import QUIET, his, phones, rec, room  # noqa: F401
 
 EIGHT = SIX.replace("5]", "5, 6, 7]")
 
