@@ -1,4 +1,4 @@
-"""Unohdetut v1 (#717): chapter 1 of the big role-playing game.
+"""Unohdetut v2 (#720): chapter 1 of the big role-playing game.
 
 The rules (world.js, foes.js, story.js are plain functions) are tested in the page on games of their
 own, the rest by playing with fingers. Case numbers (A1...) are the acceptance cases on the issue."""
@@ -10,7 +10,7 @@ import pytest
 from conftest import ROOT, turn
 
 pytestmark = pytest.mark.alone
-URL = "games/unohdetut/v1/"
+URL = "games/unohdetut/v2/"
 KEY = "ai-pelit:unohdetut:"
 FINGER = """([t, id, x, y]) => document.getElementById('c').dispatchEvent(new PointerEvent(t,
   { pointerId: id, clientX: x, clientY: y, bubbles: true, pointerType: 'touch' }))"""
@@ -53,10 +53,26 @@ function brain(g, o = {}) {
   if (want && s && s.x * CELL === p.x && s.z * CELL === p.z) return { mx: 0, mz: 0, talk: true };
   return Object.assign(toward(g, h, p.x, p.z), { cast: g.q === Q.RISUT && g.area === 'metsa' && far(p) < 7 });
 }
+function fight(g) {
+  const db=new Map(), world=new SharedWorld({get:k=>db.get(k),put:(k,v)=>db.set(k,v)});
+  const p=world.join('test',pack(g),'Testi','haalari');
+  const h=g.heroes[0];
+  h.id=p.key;
+  g.shared=true;
+  p.g=g; p.h=h;
+  const a=world.place(g.area);
+  Object.assign(a,{foes:g.foes,spawns:new Set(g.foes),shots:g.shots,seed:g.seed});
+  return input=>{
+    world.command(p,input);
+    world.step(1/60);
+    Object.assign(g,world.snapshot(p),{t:world.clock});
+  };
+}
 const bossFight = (lvl, seed, o) => {
   const g = newGame(); Object.assign(g, { q: Q.HIRVI, sword: true, fire: true, open: true, seed });
-  const h = g.heroes[0]; h.lvl = lvl; h.hp = hpAt(lvl); h.word = 3; enter(g, 'korpi', { x: mid(11), z: mid(8) }); g.foes = g.foes.filter(f => f.kind === 'hirvi');
-  for (let i = 0; i < 60 * 240; i++) { step(g, [brain(g, o)], 1 / 60); if (g.q === Q.ILPO) return { won: true, s: Math.round(g.t), hp: g.hpEnd }; if (g.down > 0) return { won: false, s: Math.round(g.t), left: g.foes[0].hp }; g.fx = []; }
+  const h = g.heroes[0]; h.lvl = lvl; h.hp = h.maxHp = hpAt(lvl); h.damage = dmgAt(lvl); h.word = 3; enter(g, 'korpi', { x: mid(11), z: mid(8) }); g.foes = g.foes.filter(f => f.kind === 'hirvi');
+  const advance=fight(g);
+  for (let i = 0; i < 60 * 240; i++) { advance(brain(g,o)); if (g.q === Q.ILPO) return { won: true, s: Math.round(g.t), hp: g.hpEnd }; if (g.down > 0) return { won: false, s: Math.round(g.t), left: g.foes[0].hp }; g.fx = []; }
   return { won: false, s: 240, left: (g.foes[0] || {}).hp };
 };
 """
@@ -72,9 +88,48 @@ def build(site):
         site.build()
 
 
-def open_game(site, context, raw=None, size=None):
+# Use the Worker's actual simulation with a synchronous transport so a whole
+# chapter can run faster than wall time. The WebSocket tests use the real client.
+def simulation(page):
+    source = (ROOT / "rooms/unohdetut.js").read_text()
+    source = source[source.index("export class SharedWorld"):source.index("// Units are")].replace("export class", "class")
+    page.add_init_script(source + """
+    addEventListener('DOMContentLoaded',()=>{
+      if (!location.pathname.includes('unohdetut')) return;
+      const db={get:k=>JSON.parse(sessionStorage.getItem(k)),put:(k,v)=>sessionStorage.setItem(k,JSON.stringify(v))};
+      window.SharedWorld=SharedWorld;
+      const world=window.sim=new SharedWorld(db);
+      let p;
+      WorldLink.start=()=>{
+        p=window.player=world.join('test',pack(game),'Testi','haalari');
+        game.key='0'.repeat(32); keep();
+        WorldLink.receive(structuredClone(world.snapshot(p)));
+      };
+      WorldLink.tick=(inp,dt)=>{
+        world.command(p,inp);
+        world.step(dt);
+        WorldLink.receive(structuredClone(world.snapshot(p)));
+        game.t+=dt;
+      };
+      WorldLink.draw=()=>{};
+      document.getElementById('talk').addEventListener('pointerup',()=>{
+        if (mode==='play' && p) {
+          world.command(p,{});
+          WorldLink.receive(structuredClone(world.snapshot(p)));
+        }
+      });
+      document.getElementById('c').addEventListener('pointerdown',()=>{
+        if (mode==='talk' && p) world.command(p,{pause:true,talk:talkTo});
+      });
+    });
+    """)
+
+
+def open_game(site, context, raw=None, size=None, simulate=True):
     build(site)
     page = context.new_page()
+    if simulate:
+        simulation(page)
     if size:
         page.set_viewport_size(size)
     # back.js's full screen comes some time after the tap and its resize lifts the fingers.
@@ -175,7 +230,7 @@ def test_a3_the_whole_chapter_by_fingers_and_it_holds_after_a_reload(page):
 def test_a4_a_fall_costs_nothing_but_the_way_back(site, context):
     page = open_game(site, context, save())
     page.click("#go")
-    page.evaluate("""() => { window.HOLD = true; const h = game.heroes[0]; game.foes = game.foes.slice(1); const f = game.foes[0];
+    page.evaluate("""() => { window.HOLD = true; const h = player.h; const f = sim.places.korpi.foes[1];
       h.x = f.x; h.z = f.z + 1; h.hp = 1; for (let i = 0; i < 60 * 8 && !(game.down > 0); i++) tick(1 / 60); }""")
     assert page.evaluate("game.down > 0")
     page.evaluate("for (let i = 0; i < 150; i++) tick(1 / 60)")
@@ -191,16 +246,16 @@ def test_a4_every_place_the_game_keeps_can_be_walked_away_from(page):
         n++;
         const o = unpack(JSON.parse(JSON.stringify(pack(g))));
         if (!o) { bad.push([what, 'the save does not open']); return; }
-        o.heroes[0].hp = 0; o.down = 1 / 60; o.foes = []; step(o, [{}], 1 / 60);
+        o.heroes[0].hp = 0; o.down = 1 / 60; o.foes = []; const advance=fight(o); advance({});
         const h = o.heroes[0], x = h.x, z = h.z;
         if (o.down > 0 || h.hp !== hpAt(h.lvl) || x !== g.rest.x || z !== g.rest.z) bad.push([what, 'did not wake where they rested']);
-        const ways = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([mx, mz]) => { Object.assign(h, { x, z }); o.foes = []; for (let i = 0; i < 12; i++) step(o, [{ mx, mz }], 1 / 60); return o.area !== g.area || Math.hypot(h.x - x, h.z - z) > 0.8; });
+        const ways = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([mx, mz]) => { Object.assign(h, { x, z }); o.foes = []; for (let i = 0; i < 12; i++) advance({mx,mz}); return o.area !== g.area || Math.hypot(h.x - x, h.z - z) > 0.8; });
         if (ways.length < 2) bad.push([what, 'cannot walk away']);
       };
       const fresh = (id, x, z) => { const g = newGame(); Object.assign(g, { q: Q.HIRVI, sword: true, fire: true, open: true }); enter(g, id, { x, z }); g.foes = []; return g; };
       for (const id in AREAS) {
-        for (const c of cellsOf(id, 'F')) { const g = fresh(id, mid(c[0]), mid(c[1])); step(g, [{}], 1 / 60); if (!g.fx.some(f => f[0] === 'rest')) bad.push([id, c, 'no rest']); check(g, [id, 'F', c]); }
-        for (const c of cellsOf(id, 'G')) { const g = fresh(id, mid(c[0]), mid(c[1])); step(g, [{}], 1 / 60); if (g.fx.some(f => f[0] === 'area')) check(g, [id, 'G', c]); }
+        for (const c of cellsOf(id, 'F')) { const g = fresh(id, mid(c[0]), mid(c[1])); fight(g)({}); if (!g.fx.some(f => f[0] === 'rest')) bad.push([id, c, 'no rest']); check(g, [id, 'F', c]); }
+        for (const c of cellsOf(id, 'G')) { const g = fresh(id, mid(c[0]), mid(c[1])); fight(g)({}); if (g.fx.some(f => f[0] === 'area')) check(g, [id, 'G', c]); }
       }
       check(newGame(), 'start');
       return { bad, n };""")
@@ -229,7 +284,8 @@ def test_a6_a_save_that_cannot_be_read_is_kept_until_the_player_starts_again(sit
         page.click("#card")
     page.wait_for_function("mode === 'play'")
     assert page.evaluate(read, KEY + "tallennus-vanha") == raw
-    assert json.loads(page.evaluate(read, KEY + "tallennus"))["q"] == 0
+    assert page.evaluate(read, KEY + "tallennus") == raw
+    assert json.loads(page.evaluate(read, KEY + "maailma"))["q"] == 0
     assert page.errors == []
 
 
@@ -245,7 +301,7 @@ def test_a7_turning_the_phone_keeps_the_fight(site, context):
     page = open_game(site, context, save(rest={"area": "korpi", "x": 28.75, "z": 21}))
     page.click("#go")
     page.wait_for_function("game.foes.some(f => f.kind === 'hirvi' && f.awake)")
-    page.evaluate("game.heroes[0].hp = 1e5; window.same = game; window.t0 = game.t")
+    page.evaluate("player.h.hp = 1e5; window.same = game; window.t0 = game.t")
     for size in ({"width": 740, "height": 360}, {"width": 360, "height": 640}):
         turn(page, size)
         page.wait_for_function("s => W === s.width && H === s.height && G3D.project(game.heroes[0].x, 1, game.heroes[0].z)", arg=size)
@@ -260,7 +316,7 @@ def test_a7_turning_the_phone_keeps_the_fight(site, context):
 def test_a9_falling_in_the_same_step_as_the_boss_is_a_win(page):
     got = rules(page, """const g = newGame(); Object.assign(g, { q: Q.HIRVI, sword: true, fire: true, open: true }); enter(g, 'korpi', { x: mid(11), z: mid(7) });
       const h = g.heroes[0], b = g.foes.find(f => f.kind === 'hirvi'); h.hp = 1; b.hp = 1; b.half = b.awake = true; b.x = h.x; b.z = h.z - 1.5; b.st = 'act'; b.move = 'charge'; b.t = 4; b.dx = 0; b.dz = 1;
-      g.shots = [{ mine: true, x: b.x, z: b.z, dx: 0, dz: 1, v: 12, t: 1, dmg: 40 }]; step(g, [{}], 1 / 60);
+      g.shots = [{ mine: true, owner:'test', step:g.q, x: b.x, z: b.z, dx: 0, dz: 1, v: 12, t: 1, dmg: 40 }]; fight(g)({});
       return [g.fx.map(f => f[0]).includes('ouch'), g.fx.map(f => f[0]).includes('name'), g.fx.map(f => f[0]).includes('down'), g.q === Q.ILPO, h.hp === hpAt(h.lvl)];""")
     assert got == [True, True, False, True, True]
 
@@ -283,3 +339,77 @@ def test_the_picture_comes_back_after_the_phone_takes_the_graphics_away(page):
     page.wait_for_function("back")
     page.wait_for_timeout(300)
     assert page.evaluate("!document.getElementById('g').getContext('webgl2').isContextLost()")
+
+
+def test_a5_storage_failure_stops_before_join(site,context):
+    p=open_game(site,context,save(),simulate=False)
+    p.evaluate("() => {Storage.prototype.setItem=()=>{throw Error('full')}}")
+    p.click('#go')
+    p.wait_for_function("document.getElementById('network').textContent.includes('Tallennus')")
+    assert "tallennus" in p.inner_text("#network").lower()
+    assert p.evaluate("!WorldLink.ready")
+    assert not p.errors
+
+
+def test_a3_idle_and_a7_update(site,context):
+    p=open_game(site,context,save(),simulate=False)
+    p.evaluate("""() => {
+      window.sent=[];
+      window.WebSocket=class {
+        constructor(){ window.ws=this; this.readyState=1; queueMicrotask(()=>this.onopen()); }
+        send(text){ sent.push(JSON.parse(text)); }
+        close(){}
+      };
+    }""")
+    p.click('#go')
+    p.wait_for_function('window.sent.length===1')
+    p.evaluate("""() => {
+      const state={area:game.area,hero:game.heroes[0],save:pack(game),down:0,foes:[],shots:[],drops:[],others:[],fx:[],t:1};
+      ws.onmessage({data:JSON.stringify(state)});
+      for(let i=0;i<600;i++) tick(1/60);
+    }""")
+    assert p.evaluate("sent.length")==1
+    p.evaluate("ws.onclose({code:4002})")
+    assert "Päivitä" in p.inner_text('#network')
+    assert not p.errors
+
+
+def test_a5_only_one_tab_can_migrate_and_write(site, context):
+    first = open_game(site, context, save(), simulate=False)
+    first.evaluate("() => {window.WebSocket=class {close(){}}}")
+    first.click("#go")
+    first.wait_for_function("game.key")
+    stored = first.evaluate("localStorage.getItem(KEY+'maailma')")
+    second = open_game(site, context, simulate=False)
+    second.click("#go")
+    second.wait_for_function("document.getElementById('network').textContent.includes('toisessa')")
+    assert second.evaluate("localStorage.getItem(KEY+'maailma')") == stored
+    assert not first.errors and not second.errors
+
+
+def test_reconnect_during_smith_dialogue_never_grants_local_sword(site, context):
+    p = open_game(site, context, save(q=3, sword=False, fire=False, open=False,
+                                     rest=dict(area="kyla", x=11.25, z=28.75)), simulate=False)
+    p.evaluate("""() => {
+      window.sent=[];
+      window.WebSocket=class {
+        constructor(){ window.ws=this; this.readyState=1; queueMicrotask(()=>this.onopen()); }
+        send(text){ sent.push(JSON.parse(text)); }
+        close(){}
+      };
+      window.reply=()=>ws.onmessage({data:JSON.stringify({area:game.area,hero:game.heroes[0],
+        save:pack(game),down:0,foes:[],shots:[],drops:[],others:[],fx:[],t:1})});
+    }""")
+    p.click('#go')
+    p.wait_for_function('sent.length===1')
+    p.evaluate("reply(); startTalk('paja')")
+    p.wait_for_function("sent.some(m=>m.talk==='paja')")
+    p.evaluate("ws.onclose({code:1006})")
+    p.wait_for_function('sent.filter(m=>m.v===2).length===2')
+    assert p.evaluate("sent.at(-1).talk===null && mode==='play' && $('talk').hidden")
+    p.evaluate("""() => {
+      reply(); startTalk('paja');
+      for (let i=0;i<20;i++) { lineT=-1000; $('talk').dispatchEvent(new PointerEvent('pointerup')); }
+    }""")
+    assert p.evaluate("mode==='play' && !game.sword && game.q===Q.MIEKKA")
+    assert not p.errors

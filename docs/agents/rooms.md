@@ -63,8 +63,10 @@ Moved here unchanged from `AGENTS.md` (#558), which keeps a short form and links
     arrives for 3 s) is made again by itself, at most once per 10 s per pair (#386). Each phone has "🎤 Puhe" on the room screen and a
     🔊/🔇 mute beside each name. In every room, public ones too, until a friends list exists
     (Eero's choice). The relay is free up to 1000 GB a month and Cloudflare has no cap, so the site
-    hands out relay credentials only under 800 GB this month (Eero's choice), as the host's hourly
+    hands out relay credentials only under 800 GB this month (Eero's choice), as the host's
     `ai-pelit-turn.timer` (`scripts/turn_usage.py`) last told it, within three days.
+    It runs every 20 minutes and also reports account usage for Unohdetut. The world closes
+    after one hour without a valid report and at UTC midnight until a new reading arrives.
   - The nickname is the phone's one name (`ai-pelit:_pelaaja:nimi`, as on the high-score lists).
   - The game must still play alone with no room. Tests: `tests/test_rooms_lib.py` has a `Relay`
     that plays the room in Playwright.

@@ -1,3 +1,4 @@
+import { WorldSession } from './unohdetut.js';
 // Live game rooms (#27): one Durable Object per 4-letter room code, holding the phones of one
 // game together over WebSockets. Phones reach it through the site's own address:
 // pelit.vilpponen.fi/api/rooms/<CODE>?key=<key>&name=<name>[&host=1] (server/api.js forwards it).
@@ -96,6 +97,15 @@ export class Room {
 
   async fetch(request) {
     const url = new URL(request.url);
+    if (url.pathname === '/api/unohdetut' || url.pathname === '/api/admin/world-usage') {
+      if (request.method === 'POST' && url.pathname === '/api/admin/world-usage') {
+        const sample = await request.json();
+        this.world ??= new WorldSession(this.ctx, cleanName);
+        return Response.json({ok:this.world.update(sample)});
+      }
+      this.world ??= new WorldSession(this.ctx, cleanName);
+      return this.world.accept();
+    }
     if (url.pathname === '/lobby') return this.lobby(request, url);
     if (request.headers.get('upgrade') !== 'websocket') return new Response('websocket only', { status: 426 });
     const code = (url.pathname.split('/').pop() || '').toUpperCase();

@@ -1064,7 +1064,43 @@ async function turnUsage(env, body) {
   return json({ ok: true });
 }
 
+// The same binding as rooms, but no four-letter room code can name this object.
+async function world(request, env, ctx) {
+  const url = new URL(request.url);
+  const admin = url.pathname === '/api/admin/world-usage';
+  if (admin) {
+    if (request.method !== 'POST' || !isAdmin(request,env)) return fail(403,'admin key needed');
+  } else {
+    if (request.method !== 'GET' || request.headers.get('upgrade') !== 'websocket') return fail(426,'websocket only');
+    if (request.headers.get('origin') !== url.origin) return fail(403,'same origin only');
+  }
+  if (!env.ROOMS) return fail(503,'no world');
+  // Branch previews share the namespace but must never join the live world.
+  const preview = url.hostname.endsWith('.ai-pelit.pages.dev');
+  const obj = env.ROOMS.get(env.ROOMS.idFromName(preview ? 'unohdetut-preview' : 'unohdetut-v2'));
+  if (admin) {
+    const sample = await readBody(request);
+    if (!sample) return fail(400,'bad sample');
+    return obj.fetch(new Request(url.origin+url.pathname,{method:'POST',body:JSON.stringify(sample)}));
+  }
+  const day = Math.floor(Date.now()/86400000);
+  const cache = globalThis.caches?.default;
+  const key = new Request(url.origin+'/api/unohdetut/closed/'+day);
+  let reason = (await cache?.match(key)) ? 'closed' : '';
+  if (!reason) {
+    const result = await obj.fetch(request);
+    if (result.status !== 503) return result;
+    reason = await result.text();
+    if (reason==='closed' && cache) ctx.waitUntil(cache.put(key,new Response('closed',{headers:{'Cache-Control':'public, max-age=86400'}})));
+  }
+  const pair = new WebSocketPair();
+  pair[1].accept();
+  pair[1].close(reason==='closed'?4008:4005,reason);
+  return new Response(null,{status:101,webSocket:pair[0]});
+}
+
 export async function handle(request, env, ctx) {
+  if (['/api/unohdetut','/api/admin/world-usage'].includes(new URL(request.url).pathname)) return world(request,env,ctx);
   if (/^\/api\/voice\/ice\/?$/.test(new URL(request.url).pathname)) return iceServers(request, env);
   if (/^\/api\/rooms\/?$/.test(new URL(request.url).pathname)) return publicRooms(request, env);
   const rooms = new URL(request.url).pathname.match(/^\/api\/rooms\/([^/]*)$/);

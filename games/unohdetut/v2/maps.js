@@ -1,5 +1,5 @@
 'use strict';
-// Unohdetut v1 (#717): the places, drawn by hand as letters. One letter is a square of CELL metres;
+// Unohdetut v2 (#720): the places, drawn by hand as letters. One letter is a square of CELL metres;
 // the first row is north, and the camera looks north from above.
 //   . snow   , path   ~ ice water   # spruce   b birch   o boulder   n snowbank   f fence   H house
 //   F campfire   R rune stone   X frozen thicket that only fire opens   G way to another place
@@ -119,3 +119,6 @@ const AREAS = {
   },
 };
 const SOLID = '#bon~fHX';
+
+// The Worker imports these classic scripts as modules.
+if (typeof window === 'undefined') Object.assign(globalThis, { AREAS, CELL, SOLID });

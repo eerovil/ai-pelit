@@ -1,0 +1,406 @@
+// One simulation per world. The private save key never appears in a snapshot.
+import '../games/unohdetut/v2/maps.js';
+import '../games/unohdetut/v2/story.js';
+import '../games/unohdetut/v2/world.js';
+import '../games/unohdetut/v2/foes.js';
+
+export class SharedWorld {
+  constructor(storage, transaction=fn=>fn()) {
+    this.transaction=transaction;
+    this.storage = storage;
+    this.players = new Map();
+    this.places = Object.create(null);
+    this.credit = new WeakMap();
+    this.clock = 0;
+    this.serial = 0;
+  }
+  place(id) {
+    if (!this.places[id]) {
+      const area = newGame();
+      enter(area, id, {x:0,z:0});
+      area.heroes = [];
+      area.spawns = new Set(area.foes);
+      area.waiting = [];
+      area.credit = (f, key, step) => {
+        if (!this.credit.has(f)) this.credit.set(f, new Map());
+
+        const hits=this.credit.get(f);
+        if (hits.get(key)!==Q.HIRVI) hits.set(key,step ?? this.players.get(key)?.g.q);
+      };
+      area.personal = key => {
+        const g = this.players.get(key)?.g;
+        return g?.area === id ? g : null;
+      };
+      this.places[id] = area;
+    }
+    return this.places[id];
+  }
+
+  join(key, save, name, outfit) {
+    const g = unpack(save);
+    if (!g) return null;
+    const h = g.heroes[0];
+    h.id = key;
+    g.shared = true;
+    const p = {key, g, h, name, outfit, id: ++this.serial, input:{}, paused:false};
+    const reward = this.storage.get('reward:'+key);
+    if (reward && (!Number.isSafeInteger(reward.rev) || reward.rev < g.rev ||
+        !reward.stats || !unpack({...save,...reward.stats}))) return null;
+    if (reward) {
+      // Only the server advances experience. Keep any later dialogue on the phone.
+      Object.assign(h, reward.stats);
+      h.hp = h.maxHp;
+      g.rev = reward.rev;
+      if (reward.won && g.q === Q.HIRVI) this.win(p);
+    }
+    if (!reward) {
+      if (g.rev || save.registered) return null;
+      this.store(key,h,0,false);
+    }
+    g.registered=true;
+    this.place(g.area);
+    this.players.set(key,p);
+    return p;
+  }
+  leave(key) {
+    const p=this.players.get(key);
+    this.players.delete(key);
+    if (p) this.resetIfEmpty(this.place(p.g.area));
+  }
+  resetIfEmpty(a) {
+    for (const {g} of this.players.values()) if (g.area===a.area && !g.down) return;
+    // Keep dead enemies on their respawn timers. Only surviving original
+    // spawns start fresh. Summoned wolves and old projectiles disappear.
+    a.foes=Array.from(a.spawns,f=>newFoe(f.kind,f.x0,f.z0));
+    a.spawns=new Set(a.foes);
+    a.shots=[];
+  }
+  win(p) {
+    const at = SPOTS.find(s=>s.id==='ilpo');
+    const g = p.g;
+    g.q = Q.ILPO;
+    g.rest = {area:'kyla', x:at.x*CELL+3, z:at.z*CELL+2};
+    enter(g,'kyla',g.rest);
+    p.h.hp = p.h.maxHp;
+    p.input = {};
+    p.paused = true;
+    g.fx.push(['name']);
+  }
+  award(f) {
+    for (const [key,q] of this.credit.get(f) || []) {
+      const p = this.players.get(key);
+      const old = this.storage.get('reward:'+key);
+      const won = f.kind === 'hirvi' && q === Q.HIRVI;
+      if (!old) throw Error('Missing fighter');
+      const h = p?.h || {...old.stats};
+      gain(p?.g || {fx:[]}, h, KIND[f.kind].xp);
+      const rev = (old?.rev || 0)+1;
+      this.store(key,h,rev,won || old?.won);
+      if (p) {
+        p.g.rev = rev;
+        if (won && p.g.q === Q.HIRVI) this.win(p);
+      }
+    }
+  }
+  store(key,h,rev,won) {
+    const {lvl,xp,maxHp,damage,gear} = h;
+    this.storage.put('reward:'+key,{rev,won:!!won,stats:{lvl,xp,maxHp,damage,gear}});
+  }
+  command(p,m) {
+    if (m.seq !== undefined && (!Number.isSafeInteger(m.seq) || m.seq<1 || m.seq<=(p.seq||0))) return;
+    if (m.talk && m.pause) {
+      const s = spotNear(p.g,p.h);
+      if (s && s.id === m.talk && !p.g.down) p.talk = s.id;
+    }
+    if (!m.talk && p.talk) {
+      heard(p.g,p.talk);
+      p.talk = null;
+    }
+    p.paused = !!m.pause && (!!p.talk || (p.g.area==='kyla' && p.g.q>=Q.ILPO));
+    const axis = x => Number.isFinite(x) ? clamp(x,-2,2) : 0;
+    p.input = p.paused || p.g.down ? {} : {mx:axis(m.mx),mz:axis(m.mz),hit:!!m.hit,
+      tap:!!(m.hit || p.input.tap),
+      dodge:p.g.sword && !!(m.dodge || p.input.dodge),cast:!!(m.cast || p.input.cast)};
+    p.seq = m.seq;
+  }
+  step(dt) {
+    this.clock += dt;
+    const groups = new Map();
+    for (const p of this.players.values()) {
+      const a = this.place(p.g.area);
+      if (!groups.has(a)) groups.set(a,[]);
+      groups.get(a).push(p);
+    }
+    for (const [a,people] of groups) this.advance(a,people,dt);
+  }
+  advance(a,people,dt) {
+    const standing=people.some(p=>!p.g.down);
+    a.t += dt;
+    a.heroes = [];
+    a.fx = [];
+    for (const p of people) {
+      const {g,h} = p;
+      Object.assign(g,{foes:a.foes,shots:a.shots,drops:a.drops,credit:a.credit});
+      if (p.paused) continue;
+      if (g.down > 0) {
+        g.down = Math.max(0,g.down-dt);
+        if (!g.down) {
+          Object.assign(h,{x:g.rest.x,z:g.rest.z,hp:h.maxHp,word:g.fire?3:0,swing:0,dodge:0});
+          g.fx.push(['wake']);
+        }
+        continue;
+      }
+      a.heroes.push(h);
+      stepHero(g,h,p.input.tap ? {...p.input,hit:true} : p.input,dt);
+      p.input.tap=false;
+      p.input.cast = p.input.dodge = false;
+    }
+    for (const f of a.foes) {
+      stepFoe(a,f,dt);
+      if (f.st==='idle' && f.hp===KIND[f.kind].hp) this.credit.delete(f);
+    }
+    stepShots(a,dt);
+    for (const f of a.foes) if (f.hp <= 0) {
+      this.transaction(()=>this.award(f),this.credit.get(f)?.size || 0);
+      a.fx.push(['fell',f.x,f.z,f.kind]);
+      if (a.spawns.delete(f)) a.waiting.push({f,at:this.clock+25});
+      if (f.kind!=='hirvi' && rnd(a)<0.45) a.drops.push({x:f.x,z:f.z,t:20});
+    }
+    a.foes = a.foes.filter(f=>f.hp>0);
+    a.waiting = a.waiting.filter(({f,at})=>{
+      if (at>this.clock) return true;
+      const nearby=people.filter(({h})=>Math.hypot(h.x-f.x0,h.z-f.z0)<5);
+      if (nearby.length) {
+        for (const {g} of nearby) if (f.kind==='hirvi' && !g.waitingForBoss) {
+          g.fx.push(['hint','Siirry kauemmas, jotta hirvi uskaltaa palata.']);
+          g.waitingForBoss=true;
+        }
+        return true;
+      }
+      if (f.kind==='hirvi') for (const {g} of people) g.waitingForBoss=false;
+      const fresh = newFoe(f.kind,f.x0,f.z0);
+      a.foes.push(fresh);
+      a.spawns.add(fresh);
+      return false;
+    });
+    a.drops = a.drops.filter(d=>(d.t-=dt)>0);
+    for (const p of people) {
+      const {g,h} = p;
+      g.fx.push(...a.fx);
+      if (p.paused || g.down) continue;
+      g.drops = a.drops;
+      nearThings(g,h,dt);
+      if (g.area !== a.area) p.input = {};
+      if (h.hp<=0) { g.down=2.2; p.input={}; g.fx.push(['down']); }
+    }
+    a.drops = a.drops.filter(d=>d.t>0);
+    if (standing && !people.some(p=>p.g.area===a.area && !p.g.down)) this.resetIfEmpty(a);
+  }
+  snapshot(p) {
+    const g = p.g, a = this.place(g.area);
+    const others = [];
+    for (const o of this.players.values()) {
+      if (o===p || o.g.area!==g.area) continue;
+      const {x,z,a,move,swing,combo,dodge,hp} = o.h;
+      others.push({id:o.id,name:o.name,outfit:o.outfit,x,z,a,move,swing,combo,dodge,hp,sword:o.g.sword});
+    }
+    return {t:this.clock,seq:p.seq,area:g.area,save:pack(g),down:g.down,hero:{...p.h,id:'me'},others,
+      foes:a.foes,shots:a.shots.map(({owner,step,...s})=>s),drops:a.drops,fx:g.fx.splice(0)};
+  }
+}
+
+// Units are twentieths of a request. One active second costs 0.128 GB-s.
+// Charge the entire reservation even if the instance dies after the first frame.
+const DAY = 86400000;
+const limits = {units:2000000, ms:101562500, workers:100000, reads:5000000, writes:100000, bytes:5000000000};
+const resources = Object.keys(limits);
+const valid = n => Number.isSafeInteger(n) && n>=0;
+export class Budget {
+  constructor(storage) {
+    this.db=storage;
+    this.day=storage.get('day');
+    this.initialized=storage.get('initialized');
+    this.free={};
+  }
+  update(sample,now) {
+    const date=Math.floor(now/DAY);
+    if (!sample || !valid(sample.at) || Math.floor(sample.at/DAY)!==date ||
+        sample.at>now || now-sample.at>3600000) return false;
+    const used={...sample,units:sample.requests*20,ms:Math.ceil(sample.duration/0.000128)};
+    if (!resources.every(k=>valid(used[k]))) return false;
+    if (!this.day && this.initialized) return false;
+    if (!this.day || this.day.date<date) {
+      this.free={};
+      this.day={date,cap:{},at:0};
+      for (const k of resources) this.day[k]=0;
+      if (!this.initialized) this.db.put('initialized',this.initialized=true);
+    }
+    const d=this.day;
+    if (d.date!==date || !valid(d.at) || sample.at<d.at || !resources.every(k=>valid(d[k]))) return false;
+    // Allow no more than the remaining estimate above already spent blocks.
+    // Count pending reservations against it even when the report is repeated.
+    for (const k of resources) {
+      const spent=d[k]-this.balance(k,now);
+      const cap=spent+Math.floor(limits[k]*0.8)-used[k];
+      d.cap[k]=Math.max(0,Math.min(d.cap[k]??limits[k]*0.6,cap));
+      if (d[k]>=d.cap[k]) d.closed=true;
+    }
+    d.at=sample.at;
+    d.writes+=4;
+    d.reads+=4;
+    d.workers++;
+    d.units+=20;
+    this.db.put('day',d);
+    return true;
+  }
+  balance(k,now) {
+    return k==='ms'?Math.max(0,(this.free.ms||0)-now):this.free[k]||0;
+  }
+  check(now,units,rows=0) {
+    const d=this.day;
+    if (!d || d.date!==Math.floor(now/DAY) || !valid(d.at) || now<d.at || now-d.at>3600000 ||
+        !resources.every(k=>valid(d[k]) && valid(d.cap?.[k]))) return 'unknown';
+    if (d.closed) return 'closed';
+    // Reserve room for the KV row and its index. Overestimate the size of each save.
+    const cost={units,ms:1000,workers:units===20?1:0,reads:rows*2,writes:rows*2,bytes:rows*1024};
+    const block={units:1000,ms:60000,workers:50,reads:200,writes:200,bytes:102400};
+    let dirty=false;
+    for (const k of resources) {
+      if (this.balance(k,now)<cost[k]) {
+        const size=Math.max(block[k],cost[k]);
+        d[k]+=size;
+        this.free[k]=size+(k==='ms'?now:0);
+        dirty=true;
+      }
+      if (k!=='ms') this.free[k]=(this.free[k]||0)-cost[k];
+    }
+    if (dirty) d.writes+=2;
+    if (resources.some(k=>d[k]>=d.cap[k])) d.closed=true;
+    if (dirty || d.closed) this.db.put('day',d);
+    if (d.closed) return 'closed';
+    return resources.some(k=>d[k]>=d.cap[k]*0.8)?'slow':'ok';
+  }
+}
+
+export class WorldSession {
+  constructor(ctx,cleanName) {
+    this.ctx=ctx;
+    this.cleanName=cleanName;
+    this.sockets=new Map();
+    this.world=new SharedWorld(ctx.storage.kv,(fn,rows)=>{
+      if (this.check(0,rows)) throw Error('Award budget exhausted');
+      ctx.storage.transactionSync(fn);
+    });
+    this.budget=new Budget(ctx.storage.kv);
+  }
+  update(sample) {
+    return this.guard(()=>{
+      const ok=this.budget.update(sample,Date.now());
+      if (ok && this.sockets.size) this.check(0);
+      return ok;
+    });
+  }
+  check(units,rows=0) {
+    const now=Date.now();
+    const status=this.budget.check(now,units,rows);
+    this.slow=status==='slow';
+    if (status==='closed' || status==='unknown') {
+      this.stop(status);
+      return status;
+    }
+  }
+  accept() {
+    const reason=this.guard(()=>this.check(20));
+    if (reason) return new Response(reason,{status:503});
+    const [client,ws]=Object.values(new WebSocketPair());
+    ws.accept();
+    if (this.sockets.size>=60) ws.close(4001,'full');
+    else {
+      this.sockets.set(ws,{since:Date.now()});
+      ws.addEventListener('message',e=>this.guard(()=>this.message(ws,e.data)));
+      ws.addEventListener('close',()=>this.drop(ws));
+      ws.addEventListener('error',()=>this.drop(ws));
+      if (!this.timer) {
+        this.last=Date.now();
+        this.next=0;
+        this.timer=setInterval(()=>this.guard(()=>this.tick()),50);
+      }
+    }
+    return new Response(null,{status:101,webSocket:client});
+  }
+  guard(fn) {
+    try { return fn(); }
+    catch (error) {
+      console.error('World unavailable',error.name);
+      this.stop('unknown');
+      this.ctx.abort('World storage or simulation failure');
+    }
+  }
+  drop(ws,code=1000,reason='') {
+    const s=this.sockets.get(ws);
+    if (!s) return;
+    this.sockets.delete(ws);
+    if (s.p) this.world.leave(s.p.key);
+    try { ws.close(code,reason); } catch {}
+    if (!this.sockets.size) {
+      clearInterval(this.timer);
+      this.timer=null;
+    }
+  }
+  stop(reason) {
+    for (const ws of this.sockets.keys()) this.drop(ws,reason==='closed'?4008:4005,reason);
+  }
+  message(ws,text) {
+    const s=this.sockets.get(ws);
+    if (!s || this.check(1,s.p?0:1)) return;
+    // A mobile stall can deliver several seconds of input together.
+    const now=Date.now();
+    s.tokens=Math.min(60,(s.tokens??60)+Math.max(0,now-(s.active??now))*0.012);
+    if (s.tokens<1) return this.drop(ws,4009,'rate');
+    s.tokens--;
+    if (typeof text!=='string' || text.length>2048) return this.drop(ws,4003,'input');
+    let m;
+    try { m=JSON.parse(text); } catch {}
+    if (!m || typeof m!=='object') return this.drop(ws,4003,'input');
+    if (!Number.isSafeInteger(m.seq) || m.seq<1) return this.drop(ws,4003,'sequence');
+    s.active=now;
+    if (!s.p) {
+      if (m.v!==2) return this.drop(ws,4002,'version');
+      if (typeof m.key!=='string' || !/^[a-f0-9]{32}$/.test(m.key)) return this.drop(ws,4003,'key');
+      if (!unpack(m.save)) return this.drop(ws,4003,'save');
+      if (!this.slow) {
+        for (const [other,o] of this.sockets) if (o.p?.key===m.key) this.drop(other,4000,'replaced');
+        if (this.world.players.size>=50) {
+          for (const [other,o] of this.sockets) if (o.p && s.active-o.active>1800000) {
+            this.drop(other,4004,'idle');
+            break;
+          }
+        }
+      }
+      if (this.world.players.size>=50 || this.slow) return this.drop(ws,4001,'full');
+      const outfit=typeof m.outfit==='string' && /^[a-z0-9_-]{1,48}$/i.test(m.outfit) ? m.outfit : 'haalari';
+      s.p=this.world.join(m.key,m.save,this.cleanName(m.name)||'Kulkija',outfit);
+      if (!s.p) return this.drop(ws,4003,'save');
+    }
+    this.world.command(s.p,m);
+  }
+  tick() {
+    if (this.check(0)) return;
+    const now=Date.now();
+    const dt=Math.min(0.15,(now-this.last)/1000);
+    this.last=now;
+    const n=Math.ceil(dt*60);
+    for(let i=0;i<n;i++) this.world.step(dt/n);
+    if(now<this.next) return;
+    this.next=now+100;
+    for (const [ws,s] of this.sockets) {
+      if (!s.p) {
+        if (now-s.since>10000) this.drop(ws,4003,'timeout');
+        continue;
+      }
+      const state=this.world.snapshot(s.p);
+      state.slow=this.slow;
+      try { ws.send(JSON.stringify(state)); } catch { this.drop(ws); }
+    }
+  }
+}

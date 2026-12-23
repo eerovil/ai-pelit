@@ -1,5 +1,5 @@
 'use strict';
-// Unohdetut v1 (#717): the story of chapter 1 as data. g.q is the step the story is at:
+// Unohdetut v2 (#720): the story of chapter 1 as data. g.q is the step the story is at:
 const Q = { HERAA: 0, PAJA: 1, KYSY: 2, MIEKKA: 3, RIIMU: 4, RISUT: 5, HIRVI: 6, ILPO: 7, LOPPU: 8 };
 const GOAL = [
   'Juttele Lyylille',
@@ -126,3 +126,6 @@ const THE_END = [
   'Paitsi sinä. Ja ehkä Lyyli, joka ei sano mitään.',
   'Luku 1 päättyy. Tarina jatkuu järvelle pelin tulevassa versiossa.',
 ];
+
+// The Worker imports these classic scripts as modules.
+if (typeof window === 'undefined') Object.assign(globalThis, { Q, SPOTS, spotThere, heard });
