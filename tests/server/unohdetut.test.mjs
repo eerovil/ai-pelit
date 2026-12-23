@@ -59,3 +59,56 @@ test('A4 A8 reservations survive crashes and shrink with measured account use',(
   assert.equal(next.check(midnight,20),'ok');
   assert.equal(next.check(midnight+7200000,1),'unknown');
 });
+
+test('A6 a fall, conversation and a second objective do not pause another hero',()=>{
+  const {w}=setup();
+  const a=join(w,'a'), b=join(w,'b');
+  a.h.hp=0;
+  b.input={mx:1};
+  const x=b.h.x;
+  w.step(1/60);
+  assert.ok(a.g.down>0 && b.h.x>x);
+  assert.equal(b.g.down,0);
+  w.command(b,{pause:true,talk:'lyyli',seq:1});
+  assert.equal(b.paused,false);
+  for(let i=0;i<140;i++) w.step(1/60);
+  assert.equal(a.h.hp,a.h.maxHp);
+  assert.equal(a.g.down,0);
+  assert.equal(a.h.x,a.g.rest.x);
+  const c=join(w,'c',{...save('kyla'),rest:{area:'kyla',x:11.25,z:28.75},q:0,sword:false,fire:false});
+  assert.equal(c.g.q,0);
+  assert.equal(a.g.q,6);
+});
+
+test('A5 failed second award rolls back the first',()=>{
+  const {storage,data}=setup();
+  const w=new SharedWorld(storage,fn=>{
+    const before=structuredClone(data);
+    try { fn(); } catch(e) { data.clear(); for(const [k,v] of before) data.set(k,v); throw e; }
+  });
+  const a=join(w,'a'), b=join(w,'b');
+  const g=w.places.korpi, f=g.foes.find(o=>o.kind==='hirvi');
+  g.credit(f,a.key); g.credit(f,b.key);
+  const put=storage.put;
+  storage.put=(k,v)=>{ if(k==='reward:b') throw Error('disk'); put(k,v); };
+  f.hp=0;
+  assert.throws(()=>w.step(1/60),/disk/);
+  assert.equal(data.get('reward:a').rev,0);
+  assert.equal(data.get('reward:b').rev,0);
+});
+
+test('A11 the chapter, step and level survive, empty places take no simulation work',()=>{
+  const {w}=setup();
+  for(let i=0;i<100;i++) AREAS['extra'+i]=AREAS.kyla;
+  try {
+    const a=join(w,'a',save());
+    assert.deepEqual(pack(a.g).story,{chapter:1,step:6});
+    const high=join(w,'high',{...save(),lvl:501});
+    assert.equal(high.h.lvl,501);
+    const b=join(w,'b',{...save(),rest:{area:'extra99',x:11.25,z:28.75}});
+    assert.equal(b.g.area,'extra99');
+    w.step(1/60);
+    assert.deepEqual(Object.keys(w.places).sort(),['extra99','korpi']);
+    assert.equal(unpack(pack(high.g)).heroes[0].lvl,501);
+  } finally { for(let i=0;i<100;i++) delete AREAS['extra'+i]; }
+});

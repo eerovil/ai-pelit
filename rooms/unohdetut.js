@@ -5,14 +5,17 @@ import '../games/unohdetut/v2/world.js';
 import '../games/unohdetut/v2/foes.js';
 
 export class SharedWorld {
-  constructor(storage) {
+  constructor(storage, transaction=fn=>fn()) {
+    this.transaction=transaction;
     this.storage = storage;
     this.players = new Map();
-    this.places = {};
+    this.places = Object.create(null);
     this.credit = new WeakMap();
     this.clock = 0;
     this.serial = 0;
-    for (const id of Object.keys(AREAS)) {
+  }
+  place(id) {
+    if (!this.places[id]) {
       const area = newGame();
       enter(area, id, {x:0,z:0});
       area.heroes = [];
@@ -20,8 +23,7 @@ export class SharedWorld {
       area.waiting = [];
       area.credit = (f, key) => {
         if (!this.credit.has(f)) this.credit.set(f, new Map());
-        const p = this.players.get(key);
-        if (p && !p.recorded) { this.store(key,p.h,p.g.rev || 0,p.g.q >= Q.ILPO); p.recorded = true; }
+
         this.credit.get(f).set(key, this.players.get(key)?.g.q);
       };
       area.personal = key => {
@@ -30,6 +32,7 @@ export class SharedWorld {
       };
       this.places[id] = area;
     }
+    return this.places[id];
   }
 
   join(key, save, name, outfit) {
@@ -47,6 +50,11 @@ export class SharedWorld {
       g.rev = reward.rev;
       if (reward.won && g.q === Q.HIRVI) this.win(p);
     }
+    if (!reward) {
+      if (g.rev) throw Error('Missing reward');
+      this.store(key,h,0,false);
+    }
+    this.place(g.area);
     this.players.set(key,p);
     return p;
   }
@@ -67,7 +75,7 @@ export class SharedWorld {
       const p = this.players.get(key);
       const old = this.storage.get('reward:'+key);
       const won = f.kind === 'hirvi' && q === Q.HIRVI;
-      if (!p && !old) continue;
+      if (!old) throw Error('Missing fighter');
       const h = p?.h || {...old.stats};
       gain(p?.g || {fx:[]}, h, KIND[f.kind].xp);
       const rev = (old?.rev || 0)+1;
@@ -83,6 +91,7 @@ export class SharedWorld {
     this.storage.put('reward:'+key,{rev,won:!!won,stats:{lvl,xp,maxHp,damage}});
   }
   command(p,m) {
+    if (m.seq !== undefined && (!Number.isSafeInteger(m.seq) || m.seq<1 || m.seq<=(p.seq||0))) return;
     if (m.talk) {
       const s = spotNear(p.g,p.h);
       if (s && s.id === m.talk && !p.g.down) p.talk = s.id;
@@ -91,7 +100,7 @@ export class SharedWorld {
       heard(p.g,p.talk);
       p.talk = null;
     }
-    p.paused = !!m.pause;
+    p.paused = !!m.pause && (!!p.talk || p.g.q>=Q.ILPO);
     const axis = x => Number.isFinite(x) ? clamp(x,-2,2) : 0;
     p.input = {mx:axis(m.mx),mz:axis(m.mz),hit:!!m.hit,dodge:!!m.dodge,cast:!!m.cast};
     p.seq = m.seq;
@@ -100,7 +109,7 @@ export class SharedWorld {
     this.clock += dt;
     const groups = new Map();
     for (const p of this.players.values()) {
-      const a = this.places[p.g.area];
+      const a = this.place(p.g.area);
       if (!groups.has(a)) groups.set(a,[]);
       groups.get(a).push(p);
     }
@@ -126,10 +135,13 @@ export class SharedWorld {
       stepHero(g,h,p.input,dt);
       p.input.cast = p.input.dodge = false;
     }
-    for (const f of a.foes) stepFoe(a,f,dt);
+    for (const f of a.foes) {
+      stepFoe(a,f,dt);
+      if (f.st==='idle' && f.hp===KIND[f.kind].hp) this.credit.delete(f);
+    }
     stepShots(a,dt);
     for (const f of a.foes) if (f.hp <= 0) {
-      this.award(f);
+      this.transaction(()=>this.award(f));
       a.fx.push(['fell',f.x,f.z,f.kind]);
       if (a.spawns.delete(f)) a.waiting.push({f,at:this.clock+25});
       if (f.kind!=='hirvi' && rnd(a)<0.45) a.drops.push({x:f.x,z:f.z,t:20});
@@ -155,7 +167,7 @@ export class SharedWorld {
     a.drops = a.drops.filter(d=>d.t>0);
   }
   snapshot(p) {
-    const g = p.g, a = this.places[g.area];
+    const g = p.g, a = this.place(g.area);
     const others = [];
     for (const o of this.players.values()) {
       if (o===p || o.g.area!==g.area) continue;
@@ -216,7 +228,7 @@ export class WorldSession {
     this.ctx=ctx;
     this.cleanName=cleanName;
     this.sockets=new Map();
-    this.world=new SharedWorld(ctx.storage.kv);
+    this.world=new SharedWorld(ctx.storage.kv,fn=>ctx.storage.transactionSync(fn));
     this.budget=new Budget(ctx.storage.kv);
   }
   update(sample) {

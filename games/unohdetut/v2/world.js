@@ -238,16 +238,20 @@ function nearThings(g, h, dt) {
 
 // ---- What is kept (ui.js writes it) ----
 const SAVE_V = 1;
-function pack(g) { const h = g.heroes[0]; return { v: SAVE_V, rev: g.rev || 0, maxHp: h.maxHp, damage: h.damage, gear: h.gear, q: g.q, met: g.met, sword: g.sword, fire: g.fire, open: g.open, rest: g.rest, lvl: h.lvl, xp: h.xp }; }
+function pack(g) { const h = g.heroes[0]; return { v: SAVE_V, story: {chapter: g.chapter || 1, step:g.q}, rev: g.rev || 0, maxHp: h.maxHp, damage: h.damage, gear: h.gear, q: g.q, met: g.met, sword: g.sword, fire: g.fire, open: g.open, rest: g.rest, lvl: h.lvl, xp: h.xp }; }
 // The game a save holds, or null when it cannot be read as one.
 function unpack(s) {
   const num = (v, a, b) => Number.isInteger(v) && v >= a && v <= b;
-  if (!s || s.v !== SAVE_V || !num(s.q, 0, Q.LOPPU) || !num(s.lvl, 1, 99) || !num(s.xp, 0, 1e6) || !Array.isArray(s.met) || !s.rest || typeof s.rest.area !== 'string' || !Object.hasOwn(AREAS, s.rest.area) || !Number.isFinite(s.rest.x) || !Number.isFinite(s.rest.z)) return null;
+  if (s?.story) {
+    if (s.story.chapter !== 1) return null;
+    s = {...s,q:s.story.step};
+  }
+  if (!s || s.v !== SAVE_V || !num(s.q, 0, Q.LOPPU) || !num(s.lvl, 1, Number.MAX_SAFE_INTEGER) || !num(s.xp, 0, xpFor(s.lvl)-1) || !Array.isArray(s.met) || !s.rest || typeof s.rest.area !== 'string' || !Object.hasOwn(AREAS, s.rest.area) || !Number.isFinite(s.rest.x) || !Number.isFinite(s.rest.z)) return null;
   const g = newGame(), h = g.heroes[0];
   Object.assign(g, { q: s.q, met: s.met.filter(m => m === 'martta' || m === 'onni'), sword: !!s.sword, fire: !!s.fire, open: !!s.open, rest: { area: s.rest.area, x: s.rest.x, z: s.rest.z } });
   h.lvl = s.lvl; h.xp = s.xp;
-  h.maxHp = num(s.maxHp, 1, 2000) ? s.maxHp : hpAt(h.lvl);
-  h.damage = num(s.damage, 1, 500) ? s.damage : dmgAt(h.lvl);
+  h.maxHp = num(s.maxHp, 1, hpAt(h.lvl)) ? s.maxHp : hpAt(h.lvl);
+  h.damage = num(s.damage, 1, dmgAt(h.lvl)) ? s.damage : dmgAt(h.lvl);
   h.gear = num(s.gear, 0, 99) ? s.gear : 0;
   if (typeof s.key === "string" && /^[a-f0-9]{32}$/.test(s.key)) g.key = s.key;
   g.rev = num(s.rev, 0, Number.MAX_SAFE_INTEGER) ? s.rev : 0;

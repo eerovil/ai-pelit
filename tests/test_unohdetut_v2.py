@@ -55,7 +55,7 @@ function brain(g, o = {}) {
 }
 const bossFight = (lvl, seed, o) => {
   const g = newGame(); Object.assign(g, { q: Q.HIRVI, sword: true, fire: true, open: true, seed });
-  const h = g.heroes[0]; h.lvl = lvl; h.hp = hpAt(lvl); h.word = 3; enter(g, 'korpi', { x: mid(11), z: mid(8) }); g.foes = g.foes.filter(f => f.kind === 'hirvi');
+  const h = g.heroes[0]; h.lvl = lvl; h.hp = h.maxHp = hpAt(lvl); h.damage = dmgAt(lvl); h.word = 3; enter(g, 'korpi', { x: mid(11), z: mid(8) }); g.foes = g.foes.filter(f => f.kind === 'hirvi');
   for (let i = 0; i < 60 * 240; i++) { step(g, [brain(g, o)], 1 / 60); if (g.q === Q.ILPO) return { won: true, s: Math.round(g.t), hp: g.hpEnd }; if (g.down > 0) return { won: false, s: Math.round(g.t), left: g.foes[0].hp }; g.fx = []; }
   return { won: false, s: 240, left: (g.foes[0] || {}).hp };
 };
