@@ -28,7 +28,7 @@ SIM = """([lv, seed, idle]) => {
   return { rt: w.rt, win: w.winner, places: w.ps.map(k => k.place).sort(), kos: w.ps.reduce((n, k) => n + k.ko, 0) };
 }"""
 # The computer's players stop, and one of them stands 8 m in front of me in the open.
-FACE = """() => { brains = brains.map(() => null); world.ps.forEach(k => { k.ix = k.iz = k.vx = k.vz = 0; });
+FACE = """() => { brains = brains.map(() => null); world.ps.forEach(k => { k.ix = k.iz = k.vx = k.vz = 0; k.chute = false; });
   Object.assign(me, { x: 0, z: 24, y: 0, yaw: 0, pitch: -0.06, mag: MAG, reload: 0 });
   world.ps.slice(2).forEach((k, i) => { k.x = 24; k.z = -14 + i; k.y = 0; });
   Object.assign(world.ps[1], { x: 0.6, z: 16, y: 0, hp: 100 }); }"""
@@ -53,10 +53,10 @@ def go(page):
     page.wait_for_function("mode === 'play' && world.ph === 'play'", timeout=8000)
 
 
-def test_a_round_alone_is_me_and_five_computer_players_and_nothing_to_build(site, context):
+def test_a_round_alone_is_me_and_seven_computer_players_and_nothing_to_build(site, context):
     page = open_game(site, context)
     page.click("#go")
-    assert page.evaluate("[world.ps.length, world.ps.filter(k => k.kind === 'cpu').length, me.hp]") == [6, 5, 100]
+    assert page.evaluate("[world.ps.length, world.ps.filter(k => k.kind === 'cpu').length, me.hp]") == [8, 7, 100]
     # Nobody moves or shoots during the countdown.
     at = page.evaluate("world.ps.map(k => [k.x, k.z, k.shots])")
     page.wait_for_function("world.rt > -1")
@@ -116,7 +116,7 @@ def test_while_one_thumb_runs_the_other_looks_from_anywhere(site, context, spot)
 def test_the_blaster_fires_by_itself_only_with_the_sight_on_an_open_opponent_in_range(site, context):
     page = open_game(site, context)
     r = page.evaluate("""() => {
-      const w = newWorld(""" + SIX + """, 3); w.ph = 'play'; w.rt = 1;
+      const w = newWorld(""" + SIX + """, 3); w.ph = 'play'; w.ps.forEach(k => { k.chute = false; }); w.rt = 1;
       const [a, b] = w.ps; w.ps.slice(2).forEach(k => knockOut(w, k, 0, 6));
       const put = (k, x, z) => { k.x = k.dx = x; k.z = k.dz = z; k.y = k.dy = 0; };
       const on = (yaw, x, z) => { put(b, x, z); const v = camOf(a, yaw, -0.06); a.dyaw = yaw; const o = inSight(w, a, v.eye, v.f); return !!o; };
@@ -150,7 +150,7 @@ def test_the_blaster_fires_by_itself_only_with_the_sight_on_an_open_opponent_in_
 def test_a_ball_stops_at_a_wall_and_a_low_wall_leaves_a_head_open(site, context):
     page = open_game(site, context)
     r = page.evaluate("""() => {
-      const hits = (ax, az, dir, y) => { const w = newWorld(""" + SIX + """, 3); w.ph = 'play'; const [a, b] = w.ps;
+      const hits = (ax, az, dir, y) => { const w = newWorld(""" + SIX + """, 3); w.ph = 'play'; w.ps.forEach(k => { k.chute = false; }); const [a, b] = w.ps;
         w.ps.slice(2).forEach(k => knockOut(w, k, 0, 6)); b.dx = 0; b.dz = 14.5; b.dy = 0;
         w.balls.push({ by: a.id, col: '', x: ax, y, z: az, d: dir, t: 0, real: true }); let n = 0;
         for (let i = 0; i < 60; i++) stepBalls(w, STEP, () => n++); return n; };
@@ -159,12 +159,12 @@ def test_a_ball_stops_at_a_wall_and_a_low_wall_leaves_a_head_open(site, context)
     assert r == [0, 1, 1]
 
 
-def test_every_start_is_clear_of_the_solids_and_apart(site, context):
+def test_everyone_starts_in_the_air_over_the_island_and_apart(site, context):
     page = open_game(site, context)
     r = page.evaluate("""() => { let near = 99, blocked = 0;
       for (let seed = 1; seed < 40; seed++) for (const n of [6, 8]) {
         const w = newWorld(Array.from({ length: n }, (_, i) => ({ id: 'p' + i, name: '', kind: 'cpu', col: i })), seed);
-        w.ps.forEach((a, i) => { for (const b of MAP) if (Math.hypot(a.x - clamp(a.x, b.x - b.w / 2, b.x + b.w / 2), a.z - clamp(a.z, b.z - b.d / 2, b.z + b.d / 2)) < BODY_R) blocked++;
+        w.ps.forEach((a, i) => { if (!a.chute || a.y < Math.max(HILL_TOP, ...MAP.map(b => b.top)) + 20 || Math.hypot(a.x, a.z) > ISLE_R) blocked++;
           w.ps.slice(i + 1).forEach(b => { near = Math.min(near, Math.hypot(a.x - b.x, a.z - b.z)); }); });
       } return [near, blocked]; }""")
     assert r[0] > 15 and r[1] == 0
@@ -190,7 +190,7 @@ def test_the_storm_is_the_same_everywhere_nested_and_ends_the_round_within_two_m
 
 def test_two_at_the_last_blow_still_leave_one_winner(site, context):
     page = open_game(site, context)
-    r = page.evaluate("""() => { const w = newWorld(""" + SIX + """, 3); w.ph = 'play'; w.rt = 100;
+    r = page.evaluate("""() => { const w = newWorld(""" + SIX + """, 3); w.ph = 'play'; w.ps.forEach(k => { k.chute = false; }); w.rt = 100;
       const [a, b] = w.ps; w.ps.slice(2).forEach((k, i) => knockOut(w, k, 5, 6 - i));
       a.hp = 1; b.hp = 2;
       hurt(w, b, DMG, a); stormHurt(w, 1); hurt(w, a, DMG, b);
@@ -200,7 +200,7 @@ def test_two_at_the_last_blow_still_leave_one_winner(site, context):
 
 def test_a_ball_in_the_air_takes_nothing_once_its_shooter_is_out(site, context):
     page = open_game(site, context)
-    r = page.evaluate("""() => [false, true].map(shot => { const w = newWorld(""" + SIX + """, 5); w.ph = 'play';
+    r = page.evaluate("""() => [false, true].map(shot => { const w = newWorld(""" + SIX + """, 5); w.ph = 'play'; w.ps.forEach(k => { k.chute = false; });
       w.ps.forEach((k, i) => Object.assign(k, { x: 24, dx: 24, z: -14 + i, dz: -14 + i }));
       const put = (k, x, z) => Object.assign(k, { x, dx: x, z, dz: z, y: 0, dy: 0 });
       put(w.ps[0], 0, 24); put(w.ps[2], 0.6, 16); w.ps[0].hp = 1;
@@ -245,10 +245,10 @@ def test_out_is_a_beam_to_the_sky_then_the_place_and_a_new_round(site, context):
     go(page)
     page.evaluate(FACE)
     page.evaluate("() => { me.yaw = 2; hurt(world, me, 500, world.ps[1]); }")
-    assert page.evaluate("[me.out, me.place, world.ps[1].ko]") == [True, 6, 1]
+    assert page.evaluate("[me.out, me.place, world.ps[1].ko]") == [True, 8, 1]
     page.wait_for_function("mode === 'end'", timeout=6000)
-    assert page.locator("#endTitle").inner_text() == "Sijoitus 6."
-    assert page.locator("#endList li").count() == 6
+    assert page.locator("#endTitle").inner_text() == "Sijoitus 8."
+    assert page.locator("#endList li").count() == 8
     assert page.evaluate(f"localStorage.getItem('{KEY}voitot')") is None
     page.click("#again")
     page.wait_for_function("mode === 'play' && !me.out && world.rt < 0")
@@ -263,11 +263,11 @@ def test_a_win_is_saved_once_and_makes_the_computer_better(site, context):
     page.evaluate("() => { world.ps.slice(1).forEach(k => hurt(world, k, 500, me)); }")
     page.wait_for_function("mode === 'end'", timeout=6000)
     assert page.locator("#endTitle").inner_text() == "Voitit!"
-    assert page.evaluate(f"[localStorage.getItem('{KEY}voitot'), localStorage.getItem('{KEY}paras-pudotukset')]") == ["1", "5"]
+    assert page.evaluate(f"[localStorage.getItem('{KEY}voitot'), localStorage.getItem('{KEY}paras-pudotukset')]") == ["1", "7"]
     page.click("#toMenu")
     assert "Voittoja 1" in page.locator("#best").inner_text()
     page.reload()
-    page.wait_for_function("typeof wins !== 'undefined' && wins === 1 && bestKo === 5")
+    page.wait_for_function("typeof wins !== 'undefined' && wins === 1 && bestKo === 7")
 
 
 @pytest.mark.parametrize("size", [(360, 640), (360, 740), (740, 360)])

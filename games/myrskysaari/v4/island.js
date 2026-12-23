@@ -47,38 +47,38 @@ function buildIsland(T, scene, layer) {
   const grey = (a, b) => { const v = Math.round(a + R() * (b - a)); return `rgb(${v},${v},${v})`; };
 
   // ---- The ground: one painted picture of grass, worn paths, shade under the trees and the beach ----
-  const G = 33, ground = tex(1024, (g, S) => {
+  const G = ISLE_R + 1, ground = tex(1536, (g, S) => {
     const s = S / (2 * G), at = v => (v + G) * s;
     const blob = (x, z, r, c, a) => { const q = g.createRadialGradient(at(x), at(z), 0, at(x), at(z), r * s); q.addColorStop(0, c); q.addColorStop(1, c.slice(0, 7) + '00'); g.globalAlpha = a; g.fillStyle = q; g.fillRect(at(x - r), at(z - r), 2 * r * s, 2 * r * s); g.globalAlpha = 1; };
     g.fillStyle = '#d9b877'; g.fillRect(0, 0, S, S);
     const shore = (r, c) => { g.beginPath(); for (let i = 0; i <= 120; i++) { const a = i / 120 * TAU, q = r + Math.sin(a * 5 + 1) * 0.45 + Math.sin(a * 11) * 0.25; g.lineTo(at(Math.cos(a) * q), at(Math.sin(a) * q)); } g.fillStyle = c; g.fill(); };
-    shore(32, '#f6dfa0'); shore(28.8, '#d8cf7c'); shore(28.4, '#63b244');
+    shore(ISLE_R, '#f6dfa0'); shore(ISLE_R - 3.2, '#d8cf7c'); shore(ISLE_R - 3.6, '#63b244');
     g.save(); g.clip();
-    for (let i = 0; i < 260; i++) { const a = R() * TAU, r = Math.sqrt(R()) * 29; blob(Math.cos(a) * r, Math.sin(a) * r, 1.5 + R() * 4, ['#8ed14f', '#4b9e3f', '#a6d95b', '#3f9148'][i % 4], 0.35); }
+    for (let i = 0; i < 520; i++) { const a = R() * TAU, r = Math.sqrt(R()) * (ISLE_R - 3); blob(Math.cos(a) * r, Math.sin(a) * r, 1.5 + R() * 4, ['#8ed14f', '#4b9e3f', '#a6d95b', '#3f9148'][i % 4], 0.35); }
     g.lineCap = g.lineJoin = 'round';
     for (const [w, c] of [[2.6, 'rgba(196,164,98,.45)'], [1.8, 'rgba(217,186,120,.8)'], [0.8, 'rgba(232,206,146,.6)']]) {
       g.strokeStyle = c; g.lineWidth = w * s;
-      for (const p of [[14, -8, 9, -4.6, 0.6, -5.6], [-14, 8, -8, 4.8, -0.4, 5.6], [0.6, -5.6, 0.7, 0, -0.4, 5.6], [-0.4, 5.6, 6, 12, 14, 26], [0.6, -5.6, -6, -14, -13, -26]]) { g.beginPath(); g.moveTo(at(p[0]), at(p[1])); g.quadraticCurveTo(at(p[2]), at(p[3]), at(p[4]), at(p[5])); g.stroke(); }
+      for (const p of [[14, -8, 9, -4.6, 0.6, -5.6], [-14, 8, -8, 4.8, -0.4, 5.6], [0.6, -5.6, 0.7, 0, -0.4, 5.6], [-0.4, 5.6, 6, 12, 14, 26], [0.6, -5.6, -6, -14, -13, -26], [14, 26, 12, 31, 4, 32], [14, -8, 22, -6, 32.5, -3], [32.5, -3, 33, 2, 31.5, 7], [-14, 8, -24, 14, -30, 18], [-13, -26, -24, -20, -31, -12]]) { g.beginPath(); g.moveTo(at(p[0]), at(p[1])); g.quadraticCurveTo(at(p[2]), at(p[3]), at(p[4]), at(p[5])); g.stroke(); }
     }
     g.restore();
     // A soft dark foot under everything that stands: it sits on the ground instead of floating.
     for (const b of MAP) { const t = b.kind === 'tree'; blob(b.x, b.z, t ? 2.6 : 1, '#1d5a35', t ? 0.4 : 0); if (!t) { g.fillStyle = 'rgba(40,60,40,.16)'; for (const q of [0.45, 0.25, 0.1]) g.fillRect(at(b.x - b.w / 2 - q), at(b.z - b.d / 2 - q), (b.w + 2 * q) * s, (b.d + 2 * q) * s); } }
-    for (let i = 0; i < 9000; i++) { g.fillStyle = i % 2 ? 'rgba(255,255,200,.10)' : 'rgba(10,50,20,.10)'; g.fillRect(R() * S, R() * S, 2, 2); }
+    for (let i = 0; i < 18000; i++) { g.fillStyle = i % 2 ? 'rgba(255,255,200,.10)' : 'rgba(10,50,20,.10)'; g.fillRect(R() * S, R() * S, 2, 2); }
   });
   // Rings close enough to follow the hills; steep sides show dry earth, tops are a little lighter.
-  const turf = new T.RingGeometry(0, G, 176, 64), tp = turf.attributes.position, tc = [], earth = new T.Color('#c9a26a'), hue = new T.Color();
+  const turf = new T.RingGeometry(0, G, 200, 88), tp = turf.attributes.position, tc = [], earth = new T.Color('#c9a26a'), hue = new T.Color();
   for (let i = 0; i < tp.count; i++) {
     const x = tp.getX(i), z = -tp.getY(i), y = groundAt(x, z), steep = Math.hypot(groundAt(x + 0.3, z) - groundAt(x - 0.3, z), groundAt(x, z + 0.3) - groundAt(x, z - 0.3)) / 0.6;
     tp.setZ(i, y); hue.set('#ffffff').lerp(earth, clamp(steep * 0.75, 0, 0.6)).multiplyScalar(1 + y * 0.035); tc.push(hue.r, hue.g, hue.b);
   }
   turf.setAttribute('color', new T.Float32BufferAttribute(tc, 3)); turf.computeVertexNormals();
   const land = add(turf, lit({ map: ground })); land.rotation.x = -Math.PI / 2; land.castShadow = false;
-  add(new T.CylinderGeometry(G, 37, 1.3, 64, 1, true).translate(0, -0.65, 0), new T.MeshLambertMaterial({ color: '#dcbc7c' }), false);
+  add(new T.CylinderGeometry(G, G + 4, 1.3, 64, 1, true).translate(0, -0.65, 0), new T.MeshLambertMaterial({ color: '#dcbc7c' }), false);
 
   // ---- The sea: light by the shore, with slow glints and a line of foam ----
   const waves = tex(256, (g, S) => { g.fillStyle = '#e4e4e4'; g.fillRect(0, 0, S, S); g.lineWidth = 3; for (let i = 0; i < 46; i++) { const x = R() * S, y = R() * S, w = 14 + R() * 26; g.strokeStyle = i % 3 ? 'rgba(255,255,255,.8)' : 'rgba(170,190,205,.6)'; for (const o of [-S, 0, S]) { g.beginPath(); g.moveTo(x + o, y); g.quadraticCurveTo(x + o + w / 2, y - 7, x + o + w, y); g.stroke(); } } }, true);
-  const seaGeo = new T.RingGeometry(30, 160, 64, 12), sp = seaGeo.attributes.position, sc = [], C = new T.Color(), C2 = new T.Color('#1f86cf');
-  for (let i = 0; i < sp.count; i++) { C.set('#6fe3dc').lerp(C2, clamp((Math.hypot(sp.getX(i), sp.getY(i)) - 34) / 20, 0, 1)); sc.push(C.r, C.g, C.b); seaGeo.attributes.uv.setXY(i, sp.getX(i) / 9, sp.getY(i) / 9); }
+  const seaGeo = new T.RingGeometry(ISLE_R - 2, 200, 64, 12), sp = seaGeo.attributes.position, sc = [], C = new T.Color(), C2 = new T.Color('#1f86cf');
+  for (let i = 0; i < sp.count; i++) { C.set('#6fe3dc').lerp(C2, clamp((Math.hypot(sp.getX(i), sp.getY(i)) - G - 1) / 20, 0, 1)); sc.push(C.r, C.g, C.b); seaGeo.attributes.uv.setXY(i, sp.getX(i) / 9, sp.getY(i) / 9); }
   seaGeo.setAttribute('color', new T.Float32BufferAttribute(sc, 3));
   const sea = add(seaGeo, lit({ map: waves }), false); sea.rotation.x = -Math.PI / 2; sea.position.y = -0.7;
   const foam = layer(add(new T.RingGeometry(0.975, 1, 72), new T.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.6, depthWrite: false }), false), 1); foam.rotation.x = -Math.PI / 2; foam.position.y = -0.69;
@@ -95,11 +95,11 @@ function buildIsland(T, scene, layer) {
   const boxy = (b, r, color, tile) => ({ geo: softBox(T, b.w, b.h, b.d, r), at: [b.x, b.h / 2, b.z], color, tile, base: b.y });
   const deeper = (C, x, y) => C.multiplyScalar(0.72 + 0.28 * clamp(y / 0.9, 0, 1));   // darker by the ground
   const steel = ['#ff6b4a', '#2f9bf0'], trim = [], frame = (b, i) => {
-    for (const x of [-1, 1]) for (const z of [-1, 1]) trim.push(...on(b, { geo: softBox(T, 0.2, b.h + 0.04, 0.2, 0.04), at: [b.x + x * (b.w / 2 - 0.06), b.h / 2, b.z + z * (b.d / 2 - 0.06)], color: ['#c8432a', '#1c6fbe'][i] }));
-    for (const y of [0.09, b.h - 0.07]) { for (const s of [-1, 1]) { trim.push(...on(b, { geo: softBox(T, b.w, 0.18, 0.16, 0.04), at: [b.x, y, b.z + s * (b.d / 2 - 0.05)], color: ['#c8432a', '#1c6fbe'][i] }, { geo: softBox(T, 0.16, 0.18, b.d, 0.04), at: [b.x + s * (b.w / 2 - 0.05), y, b.z], color: ['#c8432a', '#1c6fbe'][i] })); } }
+    for (const x of [-1, 1]) for (const z of [-1, 1]) trim.push(...on(b, { geo: softBox(T, 0.2, b.h + 0.04, 0.2, 0.04), at: [b.x + x * (b.w / 2 - 0.06), b.h / 2, b.z + z * (b.d / 2 - 0.06)], color: ['#c8432a', '#1c6fbe'][i % 2] }));
+    for (const y of [0.09, b.h - 0.07]) { for (const s of [-1, 1]) { trim.push(...on(b, { geo: softBox(T, b.w, 0.18, 0.16, 0.04), at: [b.x, y, b.z + s * (b.d / 2 - 0.05)], color: ['#c8432a', '#1c6fbe'][i % 2] }, { geo: softBox(T, 0.16, 0.18, b.d, 0.04), at: [b.x + s * (b.w / 2 - 0.05), y, b.z], color: ['#c8432a', '#1c6fbe'][i % 2] })); } }
   };
   of('container').forEach(frame);
-  add(fuse(T, of('container').map((b, i) => Object.assign(boxy(b, 0.04, steel[i], 1.3), { paint: deeper }))), lit({ map: ribs }));
+  add(fuse(T, of('container').map((b, i) => Object.assign(boxy(b, 0.04, steel[i % 2], 1.3), { paint: deeper }))), lit({ map: ribs }));
   add(fuse(T, of('crate').map((b, i) => Object.assign(boxy(b, 0.05, ['#e8ab58', '#d9924a'][i % 2]), { paint: deeper }))), lit({ map: wood }));
   for (const b of of('crate')) for (const x of [-1, 1]) for (const z of [-1, 1]) { trim.push(...on(b, { geo: softBox(T, 0.17, b.h + 0.03, 0.17, 0.03), at: [b.x + x * 0.55, b.h / 2, b.z + z * 0.55], color: '#a8672f' })); if (x === z) for (const y of [0.1, b.h - 0.08]) trim.push(...on(b, { geo: softBox(T, 1.24, 0.16, 0.12, 0.03), at: [b.x, y, b.z + z * 0.57], color: '#b87436' }, { geo: softBox(T, 0.12, 0.16, 1.24, 0.03), at: [b.x + x * 0.57, y, b.z], color: '#b87436' })); }
   add(fuse(T, of('wall').concat(of('low')).map(b => Object.assign(boxy(b, 0.06, b.kind === 'wall' ? '#ffe2bd' : ['#d9c7f2', '#ffc9b5'][Math.abs(b.x) > 12 ? 1 : 0], 1.8), { paint: deeper }))), lit({ map: brick }));
@@ -122,12 +122,12 @@ function buildIsland(T, scene, layer) {
   function bumpy(detail, k) { const g = new T.IcosahedronGeometry(1, detail), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), q = 1 + (lump(x, y, z) - 1) * k; p.setXYZ(i, x * q, y * q, z * q); } g.computeVertexNormals(); return g; }
   const stone = bumpy(2, 1), moss = new T.Color('#79b84e'), mossy = (C, x, y, z, n) => { C.multiplyScalar(0.8 + 0.2 * clamp(y, 0, 1)); if (n.y > 0.72) C.lerp(moss, 0.75); };
   add(fuse(T, of('rock').map((b, i) => ({ geo: stone, at: [b.x, b.h * 0.38, b.z], rot: [0, i * 1.7, 0], size: [b.w * 0.58, b.h * 0.6, b.d * 0.58], color: ['#a7adbb', '#b5aea6'][i % 2], paint: mossy, base: b.y }))
-    .concat([[44, -20, 5], [-52, 14, 6], [-30, -46, 4], [26, 50, 5], [60, 30, 8]].map(([x, z, s], i) => ({ geo: stone, at: [x, -0.6, z], rot: [0, i, 0], size: [s, s * 0.55, s * 0.8], color: '#a59f9a', paint: mossy })))), lit());
+    .concat([[59, -27, 5], [-68, 18, 6], [-38, -58, 4], [32, 62, 5], [76, 38, 8]].map(([x, z, s], i) => ({ geo: stone, at: [x, -0.6, z], rot: [0, i, 0], size: [s, s * 0.55, s * 0.8], color: '#a59f9a', paint: mossy })))), lit());
 
   // ---- Trees: a round leafy crown, light above and dark below; palms by the beach ----
   const leaf = bumpy(2, 0.7), bark = [], crown = [];
   of('tree').forEach((b, i) => {
-    if (Math.hypot(b.x, b.z) > 24) {
+    if (Math.hypot(b.x, b.z) > ISLE_R - 6) {
       const lean = Math.atan2(b.x, b.z);
       for (let s = 0; s < 6; s++) { const o = s * s * 0.035; bark.push({ base: b.y, geo: new T.CylinderGeometry(0.17 - s * 0.012, 0.23 - s * 0.012, 0.86, 9), at: [b.x + Math.sin(lean) * o, 0.4 + s * 0.78, b.z + Math.cos(lean) * o], rot: [Math.cos(lean) * s * 0.07, 0, -Math.sin(lean) * s * 0.07], color: s % 2 ? '#b98a55' : '#a87a48' }); }
       const X = b.x + Math.sin(lean) * 1.1, Z = b.z + Math.cos(lean) * 1.1;
@@ -147,17 +147,17 @@ function buildIsland(T, scene, layer) {
   add(fuse(T, bark), lit()); add(fuse(T, crown), lit({ side: T.DoubleSide }));
 
   // ---- Grass and flowers where nothing stands ----
-  const free = (x, z) => Math.hypot(x, z) < 27.8 && MAP.every(b => Math.abs(x - b.x) > b.w / 2 + 0.2 || Math.abs(z - b.z) > b.d / 2 + 0.2);
+  const free = (x, z) => Math.hypot(x, z) < ISLE_R - 4.2 && !padAt(x, z) && MAP.every(b => Math.abs(x - b.x) > b.w / 2 + 0.2 || Math.abs(z - b.z) > b.d / 2 + 0.2);
   const tufts = [], blade = new T.BufferGeometry();
   blade.setAttribute('position', new T.Float32BufferAttribute([-0.05, 0, 0, 0.05, 0, 0, 0.02, 1, 0], 3)); blade.setAttribute('normal', new T.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0], 3));
   const tips = (C, x, y) => C.multiplyScalar(0.5 + y * 1.1);
-  for (let i = 0; i < 520; i++) {
-    const a = R() * TAU, r = Math.sqrt(R()) * 28, x = Math.cos(a) * r, z = Math.sin(a) * r;
+  for (let i = 0; i < 900; i++) {
+    const a = R() * TAU, r = Math.sqrt(R()) * (ISLE_R - 4), x = Math.cos(a) * r, z = Math.sin(a) * r;
     if (!free(x, z)) continue;
     const base = groundAt(x, z);
     for (let k = 0; k < 5; k++) tufts.push({ base, geo: blade, at: [x + (R() - 0.5) * 0.35, 0, z + (R() - 0.5) * 0.35], rot: [(R() - 0.5) * 0.7, R() * TAU, (R() - 0.5) * 0.7], size: [1.2, 0.2 + R() * 0.22, 1], color: ['#6fbf45', '#86cf4e', '#57ad45'][k % 3], paint: tips });
     if (i % 5 === 0) tufts.push({ base, geo: new T.OctahedronGeometry(0.075), at: [x, 0.3, z], size: [1.2, 0.6, 1.2], color: ['#ffffff', '#ffd94a', '#ff8ac0', '#b58cff'][i / 5 % 4] });
   }
   add(fuse(T, tufts), new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide }), false);
-  return clock => { waves.offset.set(clock * 0.012, clock * 0.02); foam.scale.setScalar(37 + Math.sin(clock * 0.9) * 0.35); };
+  return clock => { waves.offset.set(clock * 0.012, clock * 0.02); foam.scale.setScalar(ISLE_R + 5 + Math.sin(clock * 0.9) * 0.35); };
 }

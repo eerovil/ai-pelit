@@ -8,8 +8,8 @@ window.THREE_LIB.then(T => {
   try { rd = new T.WebGLRenderer({ canvas: el, antialias: true, reversedDepthBuffer: true }); } catch (e) { G3D.failed = true; return; }
   let pr = Math.min(devicePixelRatio || 1, 2);
   rd.setPixelRatio(pr); rd.shadowMap.enabled = true; rd.shadowMap.type = T.PCFShadowMap;
-  const scene = new T.Scene(), cam = new T.PerspectiveCamera(70, 1, 0.3, 160);
-  scene.background = new T.Color('#a9defa'); scene.fog = new T.Fog('#a9defa', 45, 130);
+  const scene = new T.Scene(), cam = new T.PerspectiveCamera(70, 1, 0.3, 220);
+  scene.background = new T.Color('#a9defa'); scene.fog = new T.Fog('#a9defa', 60, 185);
   scene.add(new T.HemisphereLight('#ffffff', '#7fa86a', 1.9));
   const sun = new T.DirectionalLight('#fff2d8', 2.1); sun.castShadow = true;
   sun.shadow.mapSize.set(1024, 1024); sun.shadow.bias = -0.0008;
@@ -94,6 +94,32 @@ window.THREE_LIB.then(T => {
     return { g, turn };
   }
 
+  // ---- The pads: a striped cushion in a ring, that springs up when it throws someone ----
+  const padGeo = fuse(T, [{ geo: new T.TorusGeometry(PAD_R, 0.13, 8, 32).rotateX(Math.PI / 2), at: [0, 0.12, 0], color: '#5b2fb0' },
+    ...[[1.02, '#ff5a8a'], [0.72, '#ffffff'], [0.42, '#ff5a8a']].map(([r, color], i) => ({ geo: new T.CylinderGeometry(r, r, 0.06, 28), at: [0, 0.15 + i * 0.03, 0], color }))]);
+  const pads = PADS.map(([x, z]) => ({ x, z, t: 0, m: add(padGeo, toyMat, x, groundAt(x, z), z) }));
+  function springPads(w, dt) {
+    for (const p of pads) {
+      if (w.ps.some(k => !k.out && k.vy > PAD_V * 0.8 && Math.hypot(k.dx - p.x, k.dz - p.z) < 2)) p.t = 1;
+      p.t = Math.max(0, p.t - dt * 2.5); p.m.scale.y = 1 + Math.abs(Math.sin(p.t * 14)) * 2.2 * p.t;
+    }
+  }
+  // ---- The parachute: a striped canopy and its lines; under mine a ring where it comes down ----
+  const canopies = {}, white = new T.Color('#ffffff');
+  function canopy(col) {
+    if (canopies[col]) return canopies[col];
+    const tint = new T.Color(col), up = new T.Vector3(0, 1, 0);
+    const parts = [{ geo: new T.SphereGeometry(1.5, 24, 7, 0, TAU, 0, Math.PI * 0.42), at: [0, 3.7, 0], size: [1, 0.75, 1], paint: (C, x, y, z) => C.copy(Math.floor((Math.atan2(z, x) / TAU + 1) * 8) % 2 ? white : tint) }];
+    for (const x of [-1, 1]) for (const z of [-1, 1]) {
+      const a = new T.Vector3(x * 0.25, 1.75, 0), b = new T.Vector3(x * 1.02, 4.0, z * 1.02), d = b.clone().sub(a), l = d.length();
+      const e = new T.Euler().setFromQuaternion(new T.Quaternion().setFromUnitVectors(up, d.normalize()));
+      parts.push({ geo: new T.CylinderGeometry(0.018, 0.018, l, 5), at: a.add(b).multiplyScalar(0.5).toArray(), rot: [e.x, e.y, e.z], color: '#fff6e0' });
+    }
+    return canopies[col] = fuse(T, parts);
+  }
+  const silk = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide });
+  const spot = layer(add(new T.RingGeometry(0.8, 1.05, 32).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: '#ffe14a', transparent: true, opacity: 0.9, depthWrite: false }), 0, 0, 0), 2);
+
   // ---- The players ----
   const roundBox = softBox(T, 1, 1, 1, 0.24), toy = toyMat, packs = {};
   function model(k) {
@@ -122,16 +148,16 @@ window.THREE_LIB.then(T => {
     const flash = add(dot, new T.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.8 }), 0, 0.02, 0.62, gun); flash.visible = false;
     const beam = add(new T.CylinderGeometry(0.9, 0.9, 30, 20, 1, true), new T.MeshBasicMaterial({ color: paintOf(k.col), transparent: true, opacity: 0, side: T.DoubleSide, depthWrite: false }), k.dx, 15, k.dz);
     beam.visible = false;
+    const chute = add(canopy(col), silk, 0, 0, 0, g);
     g.traverse(m => { if (m.isMesh) m.castShadow = true; });
     scene.add(g);
-    return { g, j, gun, more, flash, beam, o: k.o, outAt: -1, ph: 0, shots: k.shots, kick: 0 };
+    return { g, j, gun, more, flash, beam, chute, o: k.o, outAt: -1, ph: 0, shots: k.shots, kick: 0 };
   }
   function drop(u) { scene.remove(u.g, u.beam); u.beam.geometry.dispose(); u.beam.material.dispose(); }
   function pose(u, k, w, clock, dt, hide) {
     const sp = Math.hypot(k.vx, k.vz);
     let y = k.dy, spin = 0;
-    // Before the start everyone comes down from the sky.
-    if (w.ph === 'count' && w.rt < -0.6) y += (-0.6 - w.rt) ** 2 * 3;
+    u.chute.visible = k.chute && !k.out; u.chute.rotation.z = Math.sin(clock * 1.7 + k.col) * 0.05;
     if (k.out) {
       if (u.outAt < 0) u.outAt = clock;
       const t = clock - u.outAt;
@@ -155,7 +181,8 @@ window.THREE_LIB.then(T => {
     J.kneeL.rotation.x = air ? 0.9 : Math.max(0, Math.cos(u.ph)) * a * 0.9; J.kneeR.rotation.x = air ? 0.7 : Math.max(0, -Math.cos(u.ph)) * a * 0.9;
     J.armR.rotation.x = -0.75 - k.dpitch; J.elbR.rotation.x = -0.75; J.armL.rotation.x = -1.05 - k.dpitch; J.elbL.rotation.x = -0.45; J.armL.rotation.z = -0.45;
     J.body.position.y = air ? 0 : Math.abs(Math.cos(u.ph)) * 0.06 * a; J.body.rotation.x = (0.1 + 0.25 * clamp((sp - RUN) / (SPRINT - RUN), 0, 1)) * a * along; J.head.rotation.x = -k.dpitch * 0.6;
-    if (k.out) J.armL.rotation.x = J.armR.rotation.x = -2.8;
+    if (k.out || k.chute) J.armL.rotation.x = J.armR.rotation.x = -2.8;
+    if (k.chute) { J.legL.rotation.x = -0.25 + Math.sin(clock * 2 + k.col) * 0.12; J.legR.rotation.x = -0.1 - Math.sin(clock * 2 + k.col) * 0.12; J.kneeL.rotation.x = J.kneeR.rotation.x = 0.35; }
   }
 
   let built = null, back = 4.6, wide = 0, people = new Map(), items = [], prev = 0;
@@ -212,7 +239,7 @@ window.THREE_LIB.then(T => {
       if (wide !== was) { cam.fov += (wide - was) * 8; cam.updateProjectionMatrix(); }
       near = Math.hypot(v.eye[0] - k.dx, v.eye[2] - k.dz) < 0.9;
       G3D.eye = v.eye;
-    } else { const a = clock * 0.08; cam.position.set(Math.sin(a) * 40, 17, Math.cos(a) * 40); cam.lookAt(0, 0, 0); G3D.eye = null; }
+    } else { const a = clock * 0.08; cam.position.set(Math.sin(a) * 54, 24, Math.cos(a) * 54); cam.lookAt(0, 0, 0); G3D.eye = null; }
     cam.updateMatrixWorld();
     const fx = k ? k.dx : 0, fz = k ? k.dz : 0;
     const fy = k ? groundAt(fx, fz) : 0;
@@ -223,6 +250,8 @@ window.THREE_LIB.then(T => {
       if (!u) people.set(p.id, u = model(p));
       pose(u, p, w, clock, dt, p === k && near);
     }
+    springPads(w, dt);
+    spot.visible = !!k && k.chute && !k.out; if (spot.visible) spot.position.set(k.dx, topAt(k.dx, k.dz) + 0.12, k.dz);
     const st = stormAt(w, w.rt);
     storm.visible = st.r > 0.05; storm.position.x = st.x; storm.position.z = st.z; storm.scale.set(Math.max(0.05, st.r), 1, Math.max(0.05, st.r));
     wallTex.offset.x = clock * 0.05;

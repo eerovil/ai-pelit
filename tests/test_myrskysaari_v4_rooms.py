@@ -14,8 +14,10 @@ from test_rooms_lib import Relay
 URL = "games/myrskysaari/v4/"
 # On the host: the computer's players stand far away and think no more; me and the first guest face
 # each other 8 m apart in the open.
+# Down from the parachute at once.
+LAND = "() => { me.chute = false; me.y = groundAt(me.x, me.z); }"
 QUIET = """() => { brains = brains.map(() => null); let n = 0;
-  world.ps.forEach(k => { if (k.kind === 'cpu') Object.assign(k, { x: 24, z: -14 + n++ * 1.5, y: 0, ix: 0, iz: 0, vx: 0, vz: 0 }); }); }"""
+  world.ps.forEach(k => { if (k.kind === 'cpu') Object.assign(k, { x: 24, z: -14 + n++ * 1.5, y: 0, chute: false, ix: 0, iz: 0, vx: 0, vz: 0 }); }); }"""
 
 
 @pytest.fixture
@@ -43,7 +45,7 @@ def phones(site, browser):
         c.close()
 
 
-def room(phone, n=2):
+def room(phone, n=2, land=True):
     host = phone("Testi1")
     host.click("#friends")
     host.click("#aipr-create")
@@ -61,6 +63,10 @@ def room(phone, n=2):
     host.click("#aipr-start")
     for p in pages:
         p.wait_for_function("mode === 'netplay' && me && world && world.ph === 'play'", timeout=20000)
+    if land:
+        for p in pages:
+            p.evaluate(LAND)
+        host.wait_for_function("world.ps.every(k => k.kind === 'cpu' || !k.chute)")
     return pages
 
 
@@ -84,7 +90,7 @@ def face(host, guest):
 def test_friends_fill_up_with_the_computer_and_all_end_on_one_result(phones):
     host, g1, g2 = pages = room(phones, 3)
     for p in pages:
-        assert p.evaluate("[world.ps.length, world.ps.filter(k => k.kind === 'cpu').length]") == [6, 3]
+        assert p.evaluate("[world.ps.length, world.ps.filter(k => k.kind === 'cpu').length]") == [8, 5]
     assert len({json.dumps(p.evaluate("[world.seed, world.circles]")) for p in pages}) == 1
     host.evaluate(QUIET)
     # A guest's run shows on the host and on the other guest.
@@ -102,7 +108,7 @@ def test_friends_fill_up_with_the_computer_and_all_end_on_one_result(phones):
     assert g1.locator("#endTitle").inner_text() == "Testi3 voitti"
     rows = [p.evaluate("result.rows.map(r => [r.place, r.ko, r.col])") for p in pages]
     assert rows[0] == rows[1] == rows[2]
-    assert [r[0] for r in rows[0]] == [1, 2, 3, 4, 5, 6]
+    assert [r[0] for r in rows[0]] == [1, 2, 3, 4, 5, 6, 7, 8]
     assert host.evaluate("localStorage.getItem('ai-pelit:myrskysaari:voitot')") is None
     for p in pages:
         p.click("#again")

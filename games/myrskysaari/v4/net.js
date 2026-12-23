@@ -20,10 +20,13 @@
 // magazine when its count rises, and the host takes its word on blaster and balls only with the
 // newest count. A hit names its blaster; for a picked-up one the host allows as many hits as that
 // player's pick-ups held balls (`pow`).
+// The parachute (`ch`) goes only from open to gone, and the host closes it itself CHUTE_T s into the
+// round, so a phone cannot stay out of the balls' reach with it.
 // Friends' phones are trusted for the rest (where they are and what they hit).
 const RM = window.AiPelitRooms, SU = window.AiPelitSulava;
 const PID = Math.random().toString(36).slice(2, 8);
 const HIT_RATE = MAG / (MAG * FIRE_DT + RELOAD), HIT_CAP = MAG + 4;
+const CHUTE_T = 15;
 let lastEnd = null, hostSeq = 0;
 const r3 = n => Math.round(n * 1000) / 1000, num = v => Number.isFinite(+v) ? +v : 0;
 const stampNow = () => SU ? SU.now() : performance.now() / 1000;
@@ -49,7 +52,7 @@ function hostState() {
   const w = world;
   return { t: 's', round: net.round, seq: ++hostSeq, seed: w.seed, rt: r3(w.rt), ph: w.ph, it: w.items.reduce((n, o, i) => n | (o.taken ? 1 << i : 0), 0), ps: w.ps.map(k => {
     const rec = net.recs.get(k.id);
-    return { id: k.id, n: k.name, c: k.col, w: rec.kind === 'cpu' ? 1 : rec.drive ? 2 : 0, own: k.own, ep: rec.ep, ack: [rec.pid, rec.done], s: r3(k.stamp), o: k.o,
+    return { id: k.id, n: k.name, c: k.col, w: rec.kind === 'cpu' ? 1 : rec.drive ? 2 : 0, own: k.own, ch: k.chute ? 1 : 0, ep: rec.ep, ack: [rec.pid, rec.done], s: r3(k.stamp), o: k.o,
       p: [k.x, k.y, k.z, k.vx, k.vy, k.vz, k.yaw, k.pitch].map(r3), hp: r3(k.hp), ko: k.ko, out: k.out ? [r3(k.outRt), k.place] : 0, by: k.by, m: k.mag, g: k.wpn, gn: k.gn, rl: r3(k.reload), sh: k.shots, d: k.dir.map(r3), j: k.jumps };
   }) };
 }
@@ -81,7 +84,8 @@ function netStart(s) {
 function guestState(m) {
   if (net.res || !(m.seq > net.lastSeq) || !Array.isArray(m.ps)) return;   // an older snapshot, overtaken
   net.lastSeq = m.seq;
-  if (!world || world.seed !== m.seed) {
+  const fresh = !world || world.seed !== m.seed;
+  if (fresh) {
     world = newWorld(m.ps.map(a => ({ id: a.id, name: a.n, col: a.c, kind: a.w === 1 ? 'cpu' : 'net', o: outfitStr(a.o) })), m.seed);
     world.rt = m.rt;
     me = byId(world, RM.me) || null;
@@ -99,16 +103,18 @@ function guestState(m) {
       net.cpuMine = a.w === 2;
       if (a.ep !== net.ep) { net.ep = a.ep; net.hits = []; net.h = -1; }
       if (a.ack[0] === PID) net.hits = net.hits.filter(h => h[0] > a.ack[1]);
-      if (net.cpuMine || net.h < 0) { setSpot(k, a.p); k.wpn = a.g; k.gn = a.gn; k.mag = a.m; k.reload = a.rl; }
+      if (net.cpuMine || net.h < 0) { setSpot(k, a.p); k.chute = !!a.ch; k.wpn = a.g; k.gn = a.gn; k.mag = a.m; k.reload = a.rl; }
       else if (a.gn > k.gn) { k.gn = a.gn; equip(k, a.g); }
       if (!net.cpuMine) net.h = a.own;
     }
     if (k !== me || net.cpuMine) {
-      setSpot(k, a.p); pushSpot(k);
+      setSpot(k, a.p); k.chute = !!a.ch; pushSpot(k);
       // The shot that empties a blaster comes with the ordinary one already back: drawn first, as what it was.
       if (a.gn > k.gn) k.wpn = a.g;
       showShots(k, a.sh, a.d); k.wpn = a.g; k.gn = a.gn; k.jumps = a.j;
     }
+    // A phone that comes back sees everyone where they are, never first at the start: it would shoot there.
+    if (fresh) { setSpot(k, a.p); k.dx = k.x; k.dy = k.y; k.dz = k.z; k.dyaw = k.yaw; k.dpitch = k.pitch; }
     if (a.out && !k.out) { knockOut(w, k, a.out[0], a.out[1]); const by = byId(w, a.by); w.feed.push({ rt: w.rt, by: by ? by.name : '', who: k.name }); }
     k.shots = Math.max(k.shots, a.sh);
   }
@@ -127,7 +133,7 @@ function hostSpot(m, from) {
     setSpot(k, m.p);
     const r = Math.hypot(k.x, k.z);
     if (r > ISLE_R) { k.x *= ISLE_R / r; k.z *= ISLE_R / r; }
-    k.y = clamp(k.y, groundAt(k.x, k.z), 16);
+    k.y = clamp(k.y, groundAt(k.x, k.z), SKY + 1); if (m.ch !== 1) k.chute = false;
     pushSpot(k); showShots(k, m.sh, m.d);
     k.jumps = num(m.j); k.o = outfitStr(m.o); 
     // Its blaster can only run empty, never turn into another: that takes a pick-up.
@@ -158,7 +164,7 @@ function netTick(dt) {
   if ((net.sendT -= dt) > 0) return;
   net.sendT = 1 / 15;
   if (RM.isHost) RM.send(hostState());
-  else if (me && net.h >= 0 && !net.cpuMine) RM.send({ t: 'p', round: net.round, h: net.h, pid: PID, s: r3(stampNow()), p: [me.x, me.y, me.z, me.vx, me.vy, me.vz, me.yaw, me.pitch].map(r3),
+  else if (me && net.h >= 0 && !net.cpuMine) RM.send({ t: 'p', round: net.round, h: net.h, ch: me.chute ? 1 : 0, pid: PID, s: r3(stampNow()), p: [me.x, me.y, me.z, me.vx, me.vy, me.vz, me.yaw, me.pitch].map(r3),
     sh: me.shots, d: me.dir.map(r3), j: me.jumps, m: me.mag, g: me.wpn, gn: me.gn, rl: r3(me.reload), o: outfitId(), hits: net.hits.slice(0, 20) });
 }
 function hostStep(dt) {
@@ -168,6 +174,7 @@ function hostStep(dt) {
     const rec = net.recs.get(k.id);
     // A phone silent for a second of running round: its player stands still.
     rec.silent = rec.kind === 'net' && !rec.drive && !rec.hand && now - rec.inT > 1000;
+    if (w.rt > CHUTE_T) k.chute = false;
     if (rec.silent) { k.ix = k.iz = 0; k.jump = false; }
     if (!runsHere(k)) return;
     run.push(k);

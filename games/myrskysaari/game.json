@@ -23,6 +23,13 @@
       "note": "Pinkominen: työnnä juoksusormi pitkälle eteen, niin juokset hetken paljon kovempaa.",
       "request": "Lisää sprint",
       "issue": "eerovil/eeron-omat-taskit#534"
+    },
+    {
+      "n": 4,
+      "date": "2026-12-23",
+      "note": "Kierros alkaa laskuvarjolla, ponnahdusalustat heittävät korkealle, ja saari on kaksi kertaa isompi: siellä on kylä, satama ja korkea mäki.",
+      "request": "Nuo mitä ehdotit plus isompi saari",
+      "issue": "eerovil/eeron-omat-taskit#534"
     }
   ]
 }

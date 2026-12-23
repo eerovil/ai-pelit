@@ -2,7 +2,8 @@
 // Myrskysaari v4 (#696): the rules in plain numbers, with no drawing. A small island, a toy
 // blaster that fires by itself when the sight is on an opponent, and a storm that closes in; the
 // last player standing wins. v2 (eeron-omat-taskit#534): hills and ledges, a jump that reaches
-// them, and better blasters to pick up.
+// them, and better blasters to pick up. v4: a bigger island with a village and a harbour, pads that
+// throw one up, and a start by parachute.
 //
 // Space: x to the right, z towards the viewer, y up, metres; yaw 0 looks along -z and grows to the
 // left (as in three.js), pitch grows up. Time: `rt`, seconds, negative during the countdown. The
@@ -14,11 +15,15 @@ const TAU = Math.PI * 2;
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const wrap = a => { while (a > Math.PI) a -= TAU; while (a < -Math.PI) a += TAU; return a; };
 const STEP = 1 / 60, COUNT = 3;
-const ISLE_R = 32;                         // where the beach ends and nobody goes further
+const ISLE_R = 46;                         // where the beach ends and nobody goes further
 const RUN = 5.6, ACC = 38, AIR_ACC = 14, GRAV = 20, JUMP_V = 10;   // a jump about 2.4 m high: onto a ledge or a container
 // Sprinting: a full breath lasts SPRINT_T s and comes back in REST_T s. Run right out, one catches
 // a third of it before sprinting again.
 const SPRINT = 8.6, SPRINT_T = 3, REST_T = 5;
+// The start: everyone hangs SKY m up in a ring, then glides down at FALL m/s (DIVE with the jump
+// button held) and steers at GLIDE. In the parachute nobody shoots and no ball hurts.
+const SKY = 36, RING = 22, FALL = 5.5, DIVE = 13, GLIDE = 11, GLIDE_ACC = 22;
+const PAD_V = 17, PAD_R = 1.1;             // a pad throws one about 7 m up
 const BODY_R = 0.4, BODY_H = 1.8, STEP_UP = 0.35;
 const HP = 100, DMG = 8, MAG = 14, FIRE_DT = 0.17, RELOAD = 1.5;
 const BALL_V = 45, BALL_LIFE = 1, RANGE = 32, HIT_R = 0.5;
@@ -43,6 +48,8 @@ const HILLS = [   // flat to `top` metres from the middle, down to 0 at `foot`
   { x: -14, z: 11, h: 3, top: 5.4, foot: 11.5 },    // a hut stands on this one
   { x: 16, z: 15, h: 5, top: 2.6, foot: 11 },
   { x: -9, z: -18, h: 3.6, top: 2.6, foot: 9 },
+  { x: 2, z: -32, h: 7, top: 3, foot: 12 },         // the highest: with a pad, or run up
+  { x: -33, z: 9, h: 4, top: 4, foot: 10.5 },
 ];
 const HILL_TOP = Math.max(...HILLS.map(h => h.h));
 function groundAt(x, z) {
@@ -65,9 +72,8 @@ const MAP = (() => {
   // The middle: two containers and the crates that lead up onto them.
   add('container', -2.6, 0, 2.6, 7, 2.4); add('container', 4, -2.2, 6, 2.6, 2.4);
   add('crate', -4.7, 2.4, 1.2, 1.2, 1.2); add('crate', 4.6, -0.2, 1.2, 1.2, 1.2); add('crate', 1.6, 4.4, 1.2, 1.2, 1.2);
-  // Two ruined huts with no roof: walls with two doorways each.
-  for (const s of [-1, 1]) {
-    const x = 14 * s, z = -11 * s;
+  // Ruined huts with no roof: walls with two doorways each. The last three are the village.
+  for (const [x, z] of [[-14, 11], [14, -11], [36, -10], [36, 5], [29, -3]]) {
     add('wall', x, z - 3, 7, 0.4, 2.7); add('wall', x - 2.3, z + 3, 2.4, 0.4, 2.7); add('wall', x + 2.3, z + 3, 2.4, 0.4, 2.7);
     add('wall', x - 3.3, z, 0.4, 5.6, 2.7); add('wall', x + 3.3, z + 1.6, 0.4, 2.4, 2.7); add('wall', x + 3.3, z - 2.2, 0.4, 1.2, 2.7);
     add('crate', x - 1.8, z - 1.6, 1.2, 1.2, 1.2);
@@ -75,12 +81,19 @@ const MAP = (() => {
   // Rock ledges, one jump up and then another.
   add('ledge', -12, -3, 5, 4, 2); add('ledge', -15.9, -3.5, 2.8, 3, 3.9);
   add('ledge', 8.5, 3.5, 4.5, 3.5, 2); add('ledge', 12, 3.75, 2.5, 2.5, 3.9);
+  // Round the outside: the harbour's containers in the south, and more ledges.
+  add('container', -5, 36, 6, 2.6, 2.4); add('container', 3.5, 37, 2.6, 7, 2.4); add('container', 9.5, 34, 6, 2.6, 2.4);
+  for (const [x, z] of [[-1, 35], [6, 31.5], [1.4, 38.5], [33, -16.5], [31, 9.5]]) add('crate', x, z, 1.2, 1.2, 1.2);
+  add('ledge', -34, -16, 5, 4, 2); add('ledge', -37.9, -16.5, 2.8, 3, 3.9); add('ledge', 29, 25, 4.5, 3.5, 2); add('ledge', 32.5, 25.25, 2.5, 2.5, 3.9);
   // Low walls to take cover behind: a head still shows over them.
-  for (const [x, z, w, d] of [[-13, 3, 4, 0.5], [13, -1, 4, 0.5], [0, 13, 5, 0.5], [0, -13, 5, 0.5], [-9, -9, 0.5, 4], [9, 9, 0.5, 4], [-20, -4, 0.5, 4], [20, 4, 0.5, 4]]) add('low', x, z, w, d, 1.15);
-  for (const [x, z, s] of [[-7, 18, 2.6], [8, -19, 2.4], [22, 12, 2.2], [-23, -12, 2.4], [-10, -19, 1.8], [17, 17, 1.8]]) add('rock', x, z, s, s, s * 0.7);
-  for (const [x, z] of [[-6, 8], [7, -8], [-18, -2], [18, 0], [4, 20], [-4, -21], [-24, 4], [25, -3], [10, 14], [-11, -14], [-15, 19], [20, -18], [2, 27], [-2, -28], [27, 8], [-28, -5]]) add('tree', x, z, 0.6, 0.6, 5);
+  for (const [x, z, w, d] of [[-13, 3, 4, 0.5], [13, -1, 4, 0.5], [0, 13, 5, 0.5], [0, -13, 5, 0.5], [-9, -9, 0.5, 4], [9, 9, 0.5, 4], [-20, -4, 0.5, 4], [20, 4, 0.5, 4], [-24, 27, 4, 0.5], [26, -26, 4, 0.5], [-14, 34, 0.5, 4], [18, -33, 0.5, 4], [-30, -6, 4, 0.5], [21, 30, 0.5, 4]]) add('low', x, z, w, d, 1.15);
+  for (const [x, z, s] of [[-7, 18, 2.6], [8, -19, 2.4], [22, 12, 2.2], [-23, -12, 2.4], [-10, -19, 1.8], [17, 17, 1.8], [-22, -29, 2.6], [15, 38, 2.2], [39, -18, 2.2], [-41, -4, 2.4], [-30, 28, 2.4], [38, 15, 2]]) add('rock', x, z, s, s, s * 0.7);
+  for (const [x, z] of [[-6, 8], [7, -8], [-18, -2], [18, 0], [4, 20], [-4, -21], [-24, 4], [25, -3], [10, 14], [-11, -14], [-15, 19], [20, -18], [2, 27], [-2, -28], [27, 8], [-28, -5], [-20, 24], [-27, -22], [-16, -34], [14, -26], [30, -22], [24, 22], [-36, 21], [-9, 29], [42, -3], [41, 11], [36, -25], [27, 34], [16, -40], [-14, -40], [-34, -26], [-42, 3], [-35, 27], [-17, 39], [10, 42]]) add('tree', x, z, 0.6, 0.6, 5);
   return out;
 })();
+// The pads that throw one up, on flat open ground.
+const PADS = [[3, -18], [-7, -6], [5, 8], [-26, -1], [29, 14.5], [30, 2.5], [-19, -23], [-1.5, 31], [24, -13], [-20, 30], [15, -28]];
+const padAt = (x, z) => PADS.some(p => Math.hypot(x - p[0], z - p[1]) < PAD_R);
 // Where a segment first goes under the ground: its share 0..1, or Infinity.
 function groundHit(ax, ay, az, dx, dy, dz) {
   const by = ay + dy, low = Math.min(ay, by);
@@ -117,7 +130,7 @@ function rayHit(ax, ay, az, bx, by, bz, bare) {
 const clear = (a, b) => rayHit(a[0], a[1], a[2], b[0], b[1], b[2]) === Infinity;
 
 // ---- The storm: four times it waits, then closes to the next circle inside the last ----
-const STORM = [{ hold: 14, shrink: 15, r: 20, dmg: 4 }, { hold: 10, shrink: 13, r: 10, dmg: 6 }, { hold: 9, shrink: 11, r: 4.5, dmg: 9 }, { hold: 8, shrink: 12, r: 0, dmg: 14 }];
+const STORM = [{ hold: 24, shrink: 18, r: 28, dmg: 4 }, { hold: 10, shrink: 15, r: 14, dmg: 6 }, { hold: 9, shrink: 12, r: 5.5, dmg: 9 }, { hold: 8, shrink: 13, r: 0, dmg: 14 }];
 const STORM_R0 = ISLE_R + 4;
 function stormCircles(seed) {
   const r = rng(seed ^ 0x5707), out = [{ x: 0, z: 0, r: STORM_R0 }];
@@ -143,17 +156,17 @@ function stormAt(w, rt) {
   return { x: e.x, z: e.z, r: -1, next: e, closing: true, left: 0, dmg: STORM[STORM.length - 1].dmg };
 }
 
-// ---- Blasters to pick up: six from the start, mostly high up, and two later inside the storm's
+// ---- Blasters to pick up: eleven from the start, mostly high up, and two later inside the storm's
 // next circles. Where, which and when come from the seed, so every phone has the same ones; who got
 // one is decided only by the phone that runs the round (takeItems). ----
-const SPOTS = [[-14, 11], [16, 14.4], [-7.8, -17], [-15.9, -3.5], [12, 3.75], [4, -2.2], [-2.6, -1.5], [14, -11], [0, 9.5], [1, -21]];
-const LATE = [[24, 2], [46, 3]];   // s of the round, and the circle it lands in
+const SPOTS = [[-14, 11], [16, 14.4], [-7.8, -17], [-15.9, -3.5], [12, 3.75], [4, -2.2], [-2.6, -1.5], [14, -11], [0, 9.5], [1, -21], [2, -32], [-33, 9], [36, -10], [36, 5], [3.5, 37], [-37.9, -16.5], [32.5, 25.25], [-24, -37]];
+const LATE = [[38, 2], [64, 3]];   // s of the round, and the circle it lands in
 function topAt(x, z) { return MAP.reduce((y, s) => Math.abs(x - s.x) < s.w / 2 && Math.abs(z - s.z) < s.d / 2 ? Math.max(y, s.top) : y, groundAt(x, z)); }
 const roomAt = (x, z, r) => MAP.every(s => Math.hypot(x - clamp(x, s.x - s.w / 2, s.x + s.w / 2), z - clamp(z, s.z - s.d / 2, s.z + s.d / 2)) > r);
 function newItems(seed, circles) {
   const r = rng(seed ^ 0x17e3), spots = SPOTS.slice(), first = Math.floor(r() * 3), out = [];
   const put = (x, z, at) => out.push({ x, z, y: topAt(x, z), g: 1 + (first + out.length) % 3, at, taken: false });
-  while (out.length < 6) put(...spots.splice(Math.floor(r() * spots.length), 1)[0], 0);
+  while (out.length < 11) put(...spots.splice(Math.floor(r() * spots.length), 1)[0], 0);
   for (const [at, i] of LATE) {
     const c = circles[i];
     let x = c.x, z = c.z;
@@ -182,10 +195,10 @@ function newWorld(players, seed) {
   w.items = newItems(seed, w.circles);
   const turn = Math.floor(rng(seed ^ 0x51)() * 8), n = players.length;
   w.ps = players.map((p, i) => {
-    // Round the beach, evenly, looking at the middle.
-    const a = (Math.floor(i * 8 / Math.max(1, n)) + turn) % 8 / 8 * TAU + TAU / 16, x = Math.sin(a) * 26, z = Math.cos(a) * 26, y = groundAt(x, z);
-    return { id: p.id, name: p.name, col: p.col, kind: p.kind, o: p.o || '', x, y, z, vx: 0, vy: 0, vz: 0, yaw: a, pitch: -0.05, dx: x, dy: y, dz: z, dyaw: a, dpitch: 0,
-      ix: 0, iz: 0, jump: false, sprint: false, breath: 1, tired: false, ground: true, jumps: 0, hp: HP, ko: 0, out: false, outRt: -1, place: 0, by: '',
+    // In a ring high over the middle, evenly, looking out over the island.
+    const a = wrap((Math.floor(i * 8 / Math.max(1, n)) + turn) % 8 / 8 * TAU + TAU / 16), x = -Math.sin(a) * RING, z = -Math.cos(a) * RING, y = SKY;
+    return { id: p.id, name: p.name, col: p.col, kind: p.kind, o: p.o || '', x, y, z, vx: 0, vy: 0, vz: 0, yaw: a, pitch: -0.6, dx: x, dy: y, dz: z, dyaw: a, dpitch: -0.6,
+      ix: 0, iz: 0, jump: false, sprint: false, breath: 1, tired: false, chute: true, ground: false, thrown: 0, jumps: 0, hp: HP, ko: 0, out: false, outRt: -1, place: 0, by: '',
       wpn: 0, gn: 0, mag: MAG, fireT: 0, reload: 0, idle: 0, shots: 0, dir: [0, 0, -1], own: 0, stamp: 0 };
   });
   return w;
@@ -195,13 +208,14 @@ const byId = (w, id) => w.ps.find(k => k.id === id);
 const fwd = (yaw, pitch) => [-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)];
 
 function move(k, dt) {
-  const fast = k.sprint && !k.tired && Math.hypot(k.ix, k.iz) > 0.85, top = fast ? SPRINT : RUN;
+  const air = k.chute, fast = !air && k.sprint && !k.tired && Math.hypot(k.ix, k.iz) > 0.85, top = air ? GLIDE : fast ? SPRINT : RUN;
   k.breath = clamp(k.breath + (fast ? -dt / SPRINT_T : dt / REST_T), 0, 1);
   k.tired = k.breath <= 0 || (k.tired && k.breath < 1 / 3);
-  const acc = (k.ground ? ACC : AIR_ACC) * dt, tx = k.ix * top, tz = k.iz * top, ex = tx - k.vx, ez = tz - k.vz, e = Math.hypot(ex, ez);
+  const acc = (air ? GLIDE_ACC : k.ground ? ACC : AIR_ACC) * dt, tx = k.ix * top, tz = k.iz * top, ex = tx - k.vx, ez = tz - k.vz, e = Math.hypot(ex, ez);
   if (e <= acc) { k.vx = tx; k.vz = tz; } else { k.vx += ex / e * acc; k.vz += ez / e * acc; }
-  if (k.jump && k.ground) { k.vy = JUMP_V; k.ground = false; k.jumps++; }
-  k.vy -= GRAV * dt;
+  if (k.ground && padAt(k.x, k.z) && k.y < groundAt(k.x, k.z) + 0.1) { k.vy = PAD_V; k.ground = false; k.thrown++; }
+  else if (k.jump && k.ground) { k.vy = JUMP_V; k.ground = false; k.jumps++; }
+  if (air) k.vy = k.jump ? -DIVE : -FALL; else k.vy -= GRAV * dt;
   k.x += k.vx * dt; k.z += k.vz * dt;
   // Out of the sides of what is too tall to step on (twice: a corner between two boxes).
   for (let n = 0; n < 2; n++) for (const s of MAP) {
@@ -218,7 +232,7 @@ function move(k, dt) {
   let floor = groundAt(k.x, k.z);
   for (const s of MAP) if (k.y >= s.top - STEP_UP && Math.abs(k.x - s.x) < s.w / 2 + 0.2 && Math.abs(k.z - s.z) < s.d / 2 + 0.2) floor = Math.max(floor, s.top);
   k.y += k.vy * dt;
-  if (k.y <= floor || (k.ground && k.vy <= 0 && k.y < floor + STEP_UP)) { k.y = floor; k.vy = 0; k.ground = true; } else k.ground = false;
+  if (k.y <= floor || (k.ground && k.vy <= 0 && k.y < floor + STEP_UP)) { k.y = floor; k.vy = 0; k.ground = true; k.chute = false; } else k.ground = false;
   k.dx = k.x; k.dy = k.y; k.dz = k.z; k.dyaw = k.yaw; k.dpitch = k.pitch;
 }
 
@@ -238,7 +252,7 @@ function inSight(w, k, eye, f, wide) {
   let best = null, bp = Infinity;
   const m = muzzle(k);
   for (const o of w.ps) {
-    if (o === k || o.out || Math.hypot(o.dx - k.dx, o.dz - k.dz) > RANGE) continue;
+    if (o === k || o.out || o.chute || Math.hypot(o.dx - k.dx, o.dz - k.dz) > RANGE) continue;
     let perp = Infinity;
     for (const h of [0.4, 0.95, 1.5]) {
       const v = [o.dx - eye[0], o.dy + h - eye[1], o.dz - eye[2]], al = v[0] * f[0] + v[1] * f[1] + v[2] * f[2];
@@ -255,7 +269,7 @@ function blaster(w, k, o, spread, dt, rnd) {
   if (k.reload > 0) { k.reload -= dt; if (k.reload <= 0) { k.reload = 0; k.mag = MAG; } return null; }
   if (!o) { k.idle += dt; if (k.idle > 1.2 && !k.wpn && k.mag < MAG) k.reload = RELOAD; return null; }
   k.idle = 0;
-  if (k.fireT > 0 || w.ph !== 'play' || k.out) return null;
+  if (k.fireT > 0 || w.ph !== 'play' || k.out || k.chute) return null;
   const m = muzzle(k), p = openSpot(m, o);
   if (!p) return null;
   // Aimed at where a steady runner will be when the ball gets there: turning dodges it.
@@ -290,7 +304,7 @@ function stepBalls(w, dt, onHit) {
     let t = rayHit(ax, ay, az, bx, by, bz), who = null;
     const ux = bx - ax, uz = bz - az, L = ux * ux + uz * uz || 1e-9;
     for (const o of w.ps) {
-      if (o.out || o.id === b.by) continue;
+      if (o.out || o.chute || o.id === b.by) continue;
       const s = clamp(((o.dx - ax) * ux + (o.dz - az) * uz) / L, 0, 1), y = ay + (by - ay) * s;
       if (s < t && Math.hypot(ax + ux * s - o.dx, az + uz * s - o.dz) < g.hit && y > o.dy - 0.05 - (g.hit - HIT_R) && y < o.dy + BODY_H + 0.1 + (g.hit - HIT_R)) { t = s; who = o; }
     }
@@ -309,7 +323,7 @@ function stepBalls(w, dt, onHit) {
 // The round is over the moment one is left, so whatever comes after in the same step takes nothing.
 // A shooter who is already out takes nothing either: a ball in the air, or a late word from a phone.
 function hurt(w, k, amount, by) {
-  if (w.ph !== 'play' || k.out || (by && by.out)) return false;
+  if (w.ph !== 'play' || k.out || (by && (by.out || k.chute || by.chute))) return false;
   k.hp = Math.max(0, k.hp - amount); k.by = by ? by.id : '';
   if (k.hp > 0) return true;
   knockOut(w, k, w.rt, alive(w).length);
