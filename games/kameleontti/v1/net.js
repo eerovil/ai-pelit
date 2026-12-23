@@ -70,7 +70,7 @@ function guestState(m) {
     if (k !== me) { k.fit = shortText(a.o); k.role = role; const x = k.x, z = k.z; spot(); k.moving = fresh ? 0 : Math.hypot(k.x - x, k.z - z) * 15; pushSpot(k); continue; }
     net.cpuMine = a.w === 2;
     if (a.ep !== net.ep) { net.ep = a.ep; net.shots = []; net.h = -1; }
-    if (a.ack[0] === PID) { net.shots = net.shots.filter(s => s[0] > a.ack[1]); net.picAck = a.ack[2]; }
+    if (a.ack[0] === PID) { net.shots = net.shots.filter(s => s[0] > a.ack[1]); net.picAck = Math.max(net.picAck, a.ack[2]); }
     if (net.cpuMine || net.h < 0) { k.role = role; spot(); pushSpot(k); view.yaw = k.look; }
     else if (role !== k.role) { spot(); k.role = role; k.cool = 0; }   // found: I stand where the host stood me up
     net.h = net.cpuMine ? -1 : a.own;

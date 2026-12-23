@@ -6,9 +6,11 @@ seeker, a miss takes 5 seconds, the hiders are small (as in MECCHA CHAMELEON), a
 only by never being found. The rules run on fresh worlds built in the page (house.js, body.js,
 world.js and ai.js are plain functions), the rest by playing. The game loads lib/three, so these
 tests are `alone` and run on the host."""
+import io
 import shutil
 
 import pytest
+from PIL import Image
 
 from conftest import ROOT, turn
 
@@ -133,6 +135,43 @@ def test_a_tap_on_the_wall_picks_its_colour_and_the_brush_paints_where_the_finge
     assert page.errors == []
 
 
+def test_a_striped_wall_gives_the_stripe_under_the_finger_and_the_brush_leaves_the_far_side_clean(site, context):
+    page = open_game(site, context)
+    go(page)
+    # My back to the nursery's striped wallpaper.
+    page.evaluate(AT_WALL.replace("world.ai.grid[i] &&", "cellAt(i)[0] < -3.5 && cellAt(i)[1] < -0.5 && world.ai.grid[i] &&"))
+    push(page, "maalaa")
+    page.wait_for_timeout(700)
+    # The brush, at its biggest, on an arm: the far side of the arm is within its reach and stays white.
+    page.evaluate("() => pickInk('#123456')")
+    push(page, "koko2")
+    x, y = body_spot(page, 2)
+    i = page.evaluate("([x, y]) => bodyAt(x, y).i", [x, y])
+    tap(page, x, y)
+    near, far, wrong = page.evaluate("""i => { const { pos, nor } = POSES[me.pose], d = (a, j) => a[i * 3] * a[j * 3] + a[i * 3 + 1] * a[j * 3 + 1] + a[i * 3 + 2] * a[j * 3 + 2];
+      let near = 0, far = 0, wrong = 0;
+      for (let j = 0; j < POINTS; j++) {
+        const ink = me.pal[me.col[j]] !== '#ffffff', back = d(nor, j) < 0, l = Math.hypot(...[0, 1, 2].map(c => pos[i * 3 + c] - pos[j * 3 + c]));
+        if (ink && !back) near++; if (back && l < BRUSH[2]) far++; if (ink && back) wrong++;
+      }
+      return [near, far, wrong]; }""", i)
+    assert near > 0 and far > 0 and wrong == 0
+    # Along the wall each tap gives the colour that is drawn there: the blue stripe or the cream one.
+    shot = Image.open(io.BytesIO(page.screenshot(scale="css"))).convert("RGB")
+    spots = page.evaluate("""() => { const out = [], pat = ROOMS[0].wall; for (let y = 120; y < H; y += 24) for (let x = 16; x < W - 8; x += 8) {
+      if (buttons().some(b => over(b, x, y)) || [-4, 0, 4].some(a => bodyAt(x + a, y))) continue;
+      const seen = a => { const r = G3D.ray(x + a, y), h = rayHouse(world.solids, r.o, r.d, 40); return h && h.s.pat === pat && h.s.kind === 'wall' ? colorAt(h.s, h.ax, at(r.o, r.d, h.t)) : null; };
+      if (seen(0) && seen(-4) === seen(0) && seen(4) === seen(0)) out.push([x, y, seen(0)]); } return ['#8ccbe8', '#f6f1dc'].map(c => out.filter(s => s[2] === c)).flatMap(l => l.filter((_, i) => i % Math.ceil(l.length / 6) === 0)); }""")
+    got = set()
+    for x, y, _ in spots:
+        r, g, b = shot.getpixel((x, y))
+        tap(page, x, y)
+        assert page.evaluate("ink") == ("#8ccbe8" if b > r else "#f6f1dc"), (x, y, r, b)
+        got.add(page.evaluate("ink"))
+    assert got == {"#8ccbe8", "#f6f1dc"}
+    assert page.errors == []
+
+
 def test_the_fill_paints_one_whole_part_with_a_tap_and_the_body_turns_round(site, context):
     page = open_game(site, context)
     go(page)
@@ -253,6 +292,12 @@ def test_a_found_hider_becomes_a_seeker_who_finds_others(site, context):
     push(page, "ammu")
     assert page.evaluate("me.finds + me.misses") == 0
     page.wait_for_function("me.freeze === 0", timeout=6000)
+    # I walk as a seeker too.
+    page.evaluate("() => { me.x = START[0]; me.z = START[1]; }")
+    page.evaluate(TOUCH, ["pointerdown", 2, 90, 500])
+    page.evaluate(TOUCH, ["pointermove", 2, 90, 440])
+    page.wait_for_function("Math.hypot(me.x - START[0], me.z - START[1]) > 0.5")
+    page.evaluate(TOUCH, ["pointerup", 2, 90, 440])
     page.evaluate("""() => { const h = hiders(world)[0]; me.x = START[0]; me.z = START[1]; h.x = me.x; h.z = me.z - 1.5; h.y = 0; h.pose = 0; h.yaw = 0; view.yaw = 0; view.pitch = -0.66; }""")
     push(page, "ammu")
     assert page.evaluate("[me.finds, hiders(world).length]") == [1, 2]
@@ -278,6 +323,38 @@ def test_a_miss_takes_five_seconds_and_nobody_shoots_before_the_hunt(site, conte
     r = page.evaluate("""([x, y]) => { const c = document.getElementById('c'), t = world.t, tap = () => ['pointerdown', 'pointerup'].forEach(n => c.dispatchEvent(new PointerEvent(n, { pointerId: 3, clientX: x, clientY: y, bubbles: true })));
       tap(); tap(); return [t - world.t, me.misses, world.shots.length]; }""", [x, y])
     assert r == [pytest.approx(5), 1, 1]
+    assert page.errors == []
+
+
+@pytest.mark.parametrize("kind", ["maalaus", "esine"])
+def test_a_whole_round_as_the_seeker_alone_is_won_by_finding_everyone(site, context, kind):
+    page = open_game(site, context)
+    page.click("#m-" + kind)
+    page.click("#r-etsii")
+    page.click("#go")
+    page.wait_for_function("mode === 'play' && world.time > 0.1")
+    # The computer players hide by themselves; the hunt starts by the clock or when all are hidden.
+    assert page.evaluate("[me.role, me.first, hiders(world).length]") == ["etsii", True, 4]
+    page.evaluate("() => { world.t = Math.min(world.t, 20); }")
+    page.wait_for_function("world.phase === 'hunt'", timeout=30000)
+    page.evaluate(QUIET)
+    for n in range(1, 5):
+        # I go where one hider can be hit from, look at it, and shoot with the button.
+        assert page.evaluate("""() => { const h = hiders(world)[0], b = sizeOf(h);
+          for (let i = 0; i < GW * GH; i++) { const [x, z] = cellAt(i); if (!world.ai.grid[i] || !(world.ai.reach[i] >= 0) || Math.hypot(x - h.x, z - h.z) > 2.5) continue;
+            const o = [x, EYE, z];
+            for (const y of [0.3, 0.5, 0.7]) { const v = [h.x - x, h.y + b.h * y - EYE, h.z - z], l = Math.hypot(...v), d = v.map(c => c / l), wall = rayHouse(world.solids, o, d, 40);
+              if (!rayPlayer(h, o, d, wall ? wall.t : 40)) continue;
+              me.x = x; me.z = z; me.y = 0; view.yaw = Math.atan2(-d[0], -d[2]); view.pitch = Math.asin(d[1]); return true; } }
+          return false; }""")
+        page.wait_for_function("me.cool === 0")
+        push(page, "ammu")
+        page.wait_for_function(f"me.finds === {n}", timeout=3000)
+    page.wait_for_function("mode === 'end'", timeout=5000)
+    assert page.locator("#endTitle").inner_text() == "Voitit!"
+    assert page.evaluate("[me.misses, localStorage.getItem('%svoitot-etsija')]" % KEY) == [0, "1"]
+    page.click("#toMenu")
+    page.wait_for_function("mode === 'menu'")
     assert page.errors == []
 
 

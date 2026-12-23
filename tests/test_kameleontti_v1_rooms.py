@@ -153,6 +153,44 @@ def test_a_phone_is_ready_only_when_its_last_paint_has_come_through(phones):
     assert host.errors == guest.errors == []
 
 
+def test_a_phone_that_loads_again_can_say_ready_without_painting_again(phones):
+    host, guest = room(phones)
+    paint(guest, "#123456")
+    sees(host, guest, "#123456")
+    guest.reload()
+    playing([guest])
+    guest.wait_for_function("me.pal.includes('#123456')", timeout=8000)
+    guest.wait_for_timeout(500)   # the host's next words come after the picture
+    x, y = guest.evaluate("(b => [b.x + b.w / 2, b.y + b.h / 2])(buttons().find(b => b.id === 'valmis'))")
+    guest.touchscreen.tap(x, y)
+    assert guest.evaluate("me.ready")
+    host.wait_for_function(f"{his(guest)}.ready || world.phase === 'hunt'", timeout=5000)
+    # A later stroke still goes to the host.
+    paint(guest, "#00ff00", 4)
+    sees(host, guest, "#00ff00")
+    assert host.errors == guest.errors == []
+
+
+def test_a_phone_that_loads_again_while_the_host_is_away_joins_the_round_when_the_host_is_back(phones):
+    host, guest = room(phones)
+    paint(guest, "#123456")
+    sees(host, guest, "#123456")
+    seed = host.evaluate("world.seed")
+    phones.relay.drop(host)
+    guest.wait_for_function("!AiPelitRooms.members.find(p => p.id !== AiPelitRooms.me).on", timeout=10000)
+    guest.reload()
+    guest.wait_for_function("typeof mode !== 'undefined' && AiPelitRooms.inRoom", timeout=10000)
+    guest.wait_for_timeout(1500)
+    assert guest.evaluate("mode") != "netplay"   # nobody to hear the round from yet
+    phones.relay.back(host)
+    playing([guest])
+    assert guest.evaluate("world.seed") == seed
+    guest.wait_for_function("me.pal.includes('#123456')", timeout=8000)
+    guest.evaluate("() => { me.x = 2; me.z = 1; }")
+    host.wait_for_function(f"!AiPelitRooms.paused && Math.hypot({his(guest)}.x - 2, {his(guest)}.z - 1) < 0.1", timeout=10000)
+    assert host.errors == guest.errors == []
+
+
 def test_prop_hunt_things_show_on_every_phone_and_nobody_can_paint(phones):
     host, g1, g2 = room(phones, 3, "esine")
     assert g1.evaluate("[world.mode, buttons().some(b => b.id === 'maalaa')]") == ["esine", False]
