@@ -164,10 +164,13 @@ function land(g, o, speed) {
   if (o && o.rest === STRETCHES.length && !g.won) { g.won = g.t; g.fx.push('won'); }
 }
 // One step. (ix, iz): the way to run, length at most 1. `jump`: the button is down.
-function step(g, ix, iz, jump, dt) {
-  const t0 = g.t; g.t += dt;
+function movePlatform(g, time) {
+  const t0 = g.t; g.t = time;
   const on = g.on >= 0 ? WORLD.things[g.on] : null;
   if (on && on.m) { placeThing(on, t0); const x = on.x, y = on.y, z = on.z; placeThing(on, g.t); g.x += on.x - x; g.y += on.y - y; g.z += on.z - z; }
+}
+function step(g, ix, iz, jump, dt) {
+  movePlatform(g, g.t + dt);
   gather(g.x, g.y, g.z);
   for (const o of near) placeThing(o, g.t);
   if (g.stun > 0) { g.stun = Math.max(0, g.stun - dt); ix = iz = 0; jump = false; }

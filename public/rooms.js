@@ -248,7 +248,12 @@
     // Until the host answers, a guest does not know whether it is in the round, so it hears none
     // of the game's messages: a phone that is not in the round never sees the round's messages.
     if (m.t === '_rtc') return onRtc(m);
-    if (m.t === 'you') { net.me = m.id; voiceAgain(); if (net.host) net.hostId = m.id; else { net.listening = false; sendRaw({ t: 'hello' }); } return; }
+    if (m.t === 'you') {
+      net.me = m.id; voiceAgain();
+      if (net.host) { net.hostId = m.id; if (resumeStream) lastPz = ''; }
+      else { net.listening = false; sendRaw({ t: 'hello' }); }
+      return;
+    }
     if (m.t === 'peers') return onPeers(m);
     if (net.host) {
       if (m.t === 'hello') return onHello(m.from);
@@ -319,7 +324,11 @@
     ssave(ISANTA, { code: net.code, at: Date.now(), pub: net.pub });
     moveRoom(game.slug, v.n);
   }
+  // Opt in for games that need a live state stream after both phones reconnect.
+  // A hello sent while the host was away had no recipient at the relay.
+  var resumeStream = script.hasAttribute('data-resume-stream');
   function onPeers(m) {
+    var missedHello = resumeStream && !net.host && net.joined && !net.listening && !hostOn();
     // A second peers message before the page has gone must not step back twice (#68).
     if (moving) return;
     net.members = Array.isArray(m.members) ? m.members : [];
@@ -359,6 +368,7 @@
       forgetAway(net.code);
       return leave('Huone suljettiin.');
     }
+    if (missedHello && hostOn()) sendRaw({ t: 'hello' });
     fire('peers', net.members.slice());
     update();
   }
