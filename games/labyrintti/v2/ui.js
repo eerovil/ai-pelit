@@ -1,5 +1,5 @@
 'use strict';
-// Labyrintti v1: the fingers, the menus, the saves, the sounds, the 2D layer (keys, notes)
+// Labyrintti v2: the fingers, the menus, the saves, the sounds, the 2D layer (keys, notes)
 // over the 3D picture and the main loop.
 const c = document.getElementById('c'), cx = c.getContext('2d'), $ = id => document.getElementById(id);
 let W = 360, H = 640, DPR = 1, SAFE_T = 0, SAFE_B = 0, SAFE_L = 0, SAFE_R = 0, LAND = false, wasLand = null;
@@ -39,7 +39,7 @@ const sfx = (name, vol, rate) => { if (S) S.play(name, { vol, rate: rate || 1 })
 
 // ---- The fingers: the left half walks, the right half looks. A second finger looks wherever it
 // lands. Only the looking thumb turns the view ----
-const STICK = 50, LOOK = 0.0062;
+const STICK = 50, LOOK = 0.012, TILT = 0.005;   // radians a pixel: sideways a quarter turn is a third of a phone's width
 let stick = null, eye = null;
 function letGo() { stick = null; eye = null; }
 c.addEventListener('pointerdown', e => {
@@ -58,7 +58,7 @@ c.addEventListener('pointermove', e => {
     const dx = e.clientX - eye.x, dy = e.clientY - eye.y;
     eye.x = e.clientX; eye.y = e.clientY;
     if (mode !== 'play') return;
-    game.yaw = wrap(game.yaw - dx * LOOK); game.pitch = clamp(game.pitch - dy * LOOK * 0.8, -1, 1);
+    game.yaw = wrap(game.yaw - dx * LOOK); game.pitch = clamp(game.pitch - dy * TILT, -1, 1);
   }
 });
 function lift(e) {

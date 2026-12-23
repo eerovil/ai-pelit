@@ -1,4 +1,4 @@
-"""Labyrintti v1 (#709): walk through a sunny hedge maze, find the keys, get out.
+"""Labyrintti v2 (#709): walk through a sunny hedge maze, find the keys, get out.
 
 The rules (world.js is plain functions) are tested in the page on rounds of their own, the rest by
 playing with fingers. Case numbers (A1...) are the acceptance cases on the issue."""
@@ -10,7 +10,7 @@ import pytest
 from conftest import ROOT, turn
 
 pytestmark = pytest.mark.alone
-URL = "games/labyrintti/v1/"
+URL = "games/labyrintti/v2/"
 KEY = "ai-pelit:labyrintti:"
 FINGER = """([t, id, x, y]) => document.getElementById('c').dispatchEvent(new PointerEvent(t,
   { pointerId: id, clientX: x, clientY: y, bubbles: true, pointerType: 'touch' }))"""
@@ -120,7 +120,7 @@ def test_a3_the_left_thumb_walks_and_the_right_one_looks_at_the_same_time(page):
     page.evaluate(FINGER, ["pointerdown", 2, 280, 400])
     page.evaluate(FINGER, ["pointermove", 2, 200, 380])
     got = page.evaluate("[wrap(game.yaw), game.pitch, !!stick, stickInput()[1]]")
-    assert abs(page.evaluate("([p, q]) => wrap(p - q)", [got[0], a["yaw"]]) - 80 * 0.0062) < 0.01
+    assert abs(page.evaluate("([p, q]) => wrap(p - q)", [got[0], a["yaw"]]) - 80 * 0.012) < 0.01   # v2: a quarter turn in one short swipe, about 130 px
     assert got[1] > 0.05 and got[2] and got[3] == -1
     page.evaluate(FINGER, ["pointerup", 1, 80, 440])
     page.evaluate(FINGER, ["pointerup", 2, 200, 380])
