@@ -1,4 +1,4 @@
-"""Myrskysaari v4 with friends (#696): the host runs the round, each phone moves its own player.
+"""Myrskysaari v5 with friends (#696): the host runs the round, each phone moves its own player.
 
 What the design asks of the code: every phone ends on the same result, a hit counts once however
 many times it is sent, a reload keeps the health and the magazine, and a phone that is away stops
@@ -11,7 +11,7 @@ import pytest
 from conftest import ROOT
 from test_rooms_lib import Relay
 
-URL = "games/myrskysaari/v4/"
+URL = "games/myrskysaari/v5/"
 # On the host: the computer's players stand far away and think no more; me and the first guest face
 # each other 8 m apart in the open.
 # Down from the parachute at once.
@@ -45,7 +45,7 @@ def phones(site, browser):
         c.close()
 
 
-def room(phone, n=2, land=True):
+def room(phone, n=2, land=True, rules=0, split=False):
     host = phone("Testi1")
     host.click("#friends")
     host.click("#aipr-create")
@@ -60,6 +60,10 @@ def room(phone, n=2, land=True):
         p.wait_for_function("AiPelitRooms.inRoom")
         pages.append(p)
     host.wait_for_function(f"AiPelitRooms.members.filter(p => p.on).length === {n}")
+    if rules:
+        host.click(f"#aipr-extra [data-m='{rules}']")
+    if split:
+        host.click("#aipr-extra [data-s='1']")
     host.click("#aipr-start")
     for p in pages:
         p.wait_for_function("mode === 'netplay' && me && world && world.ph === 'play'", timeout=20000)

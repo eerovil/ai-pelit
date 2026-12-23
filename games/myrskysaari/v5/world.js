@@ -1,9 +1,10 @@
 'use strict';
-// Myrskysaari v4 (#696): the rules in plain numbers, with no drawing. A small island, a toy
+// Myrskysaari v5 (#696): the rules in plain numbers, with no drawing. A small island, a toy
 // blaster that fires by itself when the sight is on an opponent, and a storm that closes in; the
 // last player standing wins. v2 (eeron-omat-taskit#534): hills and ledges, a jump that reaches
 // them, and better blasters to pick up. v4: a bigger island with a village and a harbour, pads that
 // throw one up, and a start by parachute.
+// v5: teams, and rounds where one comes back: Team battle and Crown hunt.
 //
 // Space: x to the right, z towards the viewer, y up, metres; yaw 0 looks along -z and grows to the
 // left (as in three.js), pitch grows up. Time: `rt`, seconds, negative during the countdown. The
@@ -38,6 +39,24 @@ const WPN = [
 const FAN = 0.03;   // radians between the balls of a fan: all three hit up to about 16 m
 const COLORS = ['#ffd23f', '#ff5a5f', '#3fa7ff', '#4fd46b', '#c77dff', '#ff9f43', '#2ee6d6', '#ff7ac8'];
 const CPU_NAMES = ['Pate', 'Sohvi', 'Ukko', 'Helmi', 'Roope', 'Tyyne', 'Vili'];
+// The ways to play. `teams`: two of them; `back`: one comes back by parachute after a knockout, and
+// the storm stops at its first circle.
+const MODES = [
+  { name: 'Viimeinen saarella', goal: 'Viimeinen saarella voittaa', teams: false, back: false },
+  { name: 'Joukkueet', goal: 'Viimeinen joukkue saarella voittaa', teams: true, back: false },
+  { name: 'Joukkuetaisto', goal: 'Ensin 20 pudotusta voittaa', teams: true, back: true },
+  { name: 'Kruununryöstö', goal: 'Pidä kruunua 40 sekuntia', teams: false, back: true },
+];
+const TEAMS = [{ name: 'Siniset', col: 2 }, { name: 'Punaiset', col: 1 }], CROWN = 3;
+const BACK_T = 3, BACK_Y = 22, POINTS = 20, HOLD_T = 40, END_T = 180, LAST_T = 240, ITEM_BACK = 20;
+const mates = (a, b) => a.tm >= 0 && a.tm === b.tm;
+// Friends (listed first) on one side, or `split` in turn; the computer's players even the teams out.
+// More than four friends do not leave the computer a fair side, so they are split too.
+function teamUp(players, split) {
+  const n = [0, 0], friends = players.filter(p => p.kind !== 'cpu').length;
+  players.forEach((p, i) => { p.tm = p.kind === 'cpu' ? (n[0] < n[1] ? 0 : n[1] < n[0] ? 1 : i % 2) : split || friends > 4 ? i % 2 : 0; n[p.tm]++; });
+  return players;
+}
 function rng(seed) {
   let a = (seed >>> 0) || 1;
   return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
@@ -145,6 +164,7 @@ function stormCircles(seed) {
 // { x, z, r } now, `next` circle, `closing`, `left` s of this wait or closing, `dmg` a second outside.
 function stormAt(w, rt) {
   let t = Math.max(0, rt);
+  if (MODES[w.m].back && t >= STORM[0].hold + STORM[0].shrink) { const c = w.circles[1]; return { x: c.x, z: c.z, r: c.r, next: c, closing: false, still: true, left: 0, dmg: STORM[0].dmg }; }
   for (let i = 0; i < STORM.length; i++) {
     const p = STORM[i], a = w.circles[i], b = w.circles[i + 1];
     if (t < p.hold) return { x: a.x, z: a.z, r: a.r, next: b, closing: false, left: p.hold - t, dmg: p.dmg };
@@ -184,23 +204,26 @@ function takeItems(w, onTake) {
     if (!itemOn(w, o)) continue;
     const k = w.ps.find(p => !p.out && Math.hypot(p.x - o.x, p.z - o.z) < 1.1 && Math.abs(p.y - o.y) < 1.3);
     if (!k) continue;
-    o.taken = true; k.gn++; equip(k, o.g);
+    o.taken = true; o.gone = w.rt; k.gn++; equip(k, o.g);
     if (onTake) onTake(k, o);
   }
 }
 
 // ---- A round ----
-function newWorld(players, seed) {
-  const w = { seed, rt: -COUNT, ph: 'count', winner: null, circles: stormCircles(seed), balls: [], fx: [], feed: [] };
+function newWorld(players, seed, m) {
+  const w = { seed, m: MODES[m] ? m : 0, wt: -1, crown: null, rt: -COUNT, ph: 'count', winner: null, circles: stormCircles(seed), balls: [], fx: [], feed: [] };
   w.items = newItems(seed, w.circles);
   const turn = Math.floor(rng(seed ^ 0x51)() * 8), n = players.length;
+  const order = players.map((p, i) => i).sort((a, b) => (players[a].tm || 0) - (players[b].tm || 0) || a - b);   // a team side by side
   w.ps = players.map((p, i) => {
     // In a ring high over the middle, evenly, looking out over the island.
-    const a = wrap((Math.floor(i * 8 / Math.max(1, n)) + turn) % 8 / 8 * TAU + TAU / 16), x = -Math.sin(a) * RING, z = -Math.cos(a) * RING, y = SKY;
-    return { id: p.id, name: p.name, col: p.col, kind: p.kind, o: p.o || '', x, y, z, vx: 0, vy: 0, vz: 0, yaw: a, pitch: -0.6, dx: x, dy: y, dz: z, dyaw: a, dpitch: -0.6,
+    const a = wrap((Math.floor(order.indexOf(i) * 8 / Math.max(1, n)) + turn) % 8 / 8 * TAU + TAU / 16), x = -Math.sin(a) * RING, z = -Math.cos(a) * RING, y = SKY;
+    const tm = MODES[w.m].teams && p.tm >= 0 ? p.tm : -1;
+    return { id: p.id, name: p.name, col: tm < 0 ? p.col : TEAMS[tm].col, tm, falls: 0, ct: 0, up: 0, kind: p.kind, o: p.o || '', x, y, z, vx: 0, vy: 0, vz: 0, yaw: a, pitch: -0.6, dx: x, dy: y, dz: z, dyaw: a, dpitch: -0.6,
       ix: 0, iz: 0, jump: false, sprint: false, breath: 1, tired: false, chute: true, ground: false, thrown: 0, jumps: 0, hp: HP, ko: 0, out: false, outRt: -1, place: 0, by: '',
       wpn: 0, gn: 0, mag: MAG, fireT: 0, reload: 0, idle: 0, shots: 0, dir: [0, 0, -1], own: 0, stamp: 0 };
   });
+  if (w.m === CROWN) { w.crown = { by: '', x: 0, y: 0, z: 0, t: 0 }; layCrown(w, ...openPlace(w.circles[1], rng(seed ^ 0xc0))); }
   return w;
 }
 const alive = w => w.ps.filter(k => !k.out);
@@ -252,7 +275,7 @@ function inSight(w, k, eye, f, wide) {
   let best = null, bp = Infinity;
   const m = muzzle(k);
   for (const o of w.ps) {
-    if (o === k || o.out || o.chute || Math.hypot(o.dx - k.dx, o.dz - k.dz) > RANGE) continue;
+    if (o === k || mates(o, k) || o.out || o.chute || Math.hypot(o.dx - k.dx, o.dz - k.dz) > RANGE) continue;
     let perp = Infinity;
     for (const h of [0.4, 0.95, 1.5]) {
       const v = [o.dx - eye[0], o.dy + h - eye[1], o.dz - eye[2]], al = v[0] * f[0] + v[1] * f[1] + v[2] * f[2];
@@ -292,7 +315,7 @@ function newBall(w, k, real) {
   const m = muzzle(k), n = WPN[k.wpn].n;
   for (let i = 0; i < n; i++) {
     const a = (i - (n - 1) / 2) * FAN, c = Math.cos(a), s = Math.sin(a), [x, y, z] = k.dir;
-    w.balls.push({ by: k.id, col: k.col, g: k.wpn, x: m[0], y: m[1], z: m[2], d: [x * c + z * s, y, z * c - x * s], t: 0, real });
+    w.balls.push({ by: k.id, tm: k.tm, col: k.col, g: k.wpn, x: m[0], y: m[1], z: m[2], d: [x * c + z * s, y, z * c - x * s], t: 0, real });
   }
   return w.balls[w.balls.length - 1];
 }
@@ -304,7 +327,7 @@ function stepBalls(w, dt, onHit) {
     let t = rayHit(ax, ay, az, bx, by, bz), who = null;
     const ux = bx - ax, uz = bz - az, L = ux * ux + uz * uz || 1e-9;
     for (const o of w.ps) {
-      if (o.out || o.chute || o.id === b.by) continue;
+      if (o.out || o.chute || o.id === b.by || mates(o, b)) continue;   // a ball flies through a teammate
       const s = clamp(((o.dx - ax) * ux + (o.dz - az) * uz) / L, 0, 1), y = ay + (by - ay) * s;
       if (s < t && Math.hypot(ax + ux * s - o.dx, az + uz * s - o.dz) < g.hit && y > o.dy - 0.05 - (g.hit - HIT_R) && y < o.dy + BODY_H + 0.1 + (g.hit - HIT_R)) { t = s; who = o; }
     }
@@ -323,18 +346,21 @@ function stepBalls(w, dt, onHit) {
 // The round is over the moment one is left, so whatever comes after in the same step takes nothing.
 // A shooter who is already out takes nothing either: a ball in the air, or a late word from a phone.
 function hurt(w, k, amount, by) {
-  if (w.ph !== 'play' || k.out || (by && (by.out || k.chute || by.chute))) return false;
+  if (w.ph !== 'play' || k.out || (by && (by.out || k.chute || by.chute || mates(by, k)))) return false;
   k.hp = Math.max(0, k.hp - amount); k.by = by ? by.id : '';
   if (k.hp > 0) return true;
   knockOut(w, k, w.rt, alive(w).length);
   if (by) by.ko++;
   w.feed.push({ rt: w.rt, by: by ? by.name : '', who: k.name });
-  const left = alive(w);
-  if (left.length === 1) { left[0].place = 1; w.winner = left[0].id; w.ph = 'over'; }
+  const left = alive(w), M = MODES[w.m];
+  if (M.back) { if (M.teams) for (const t of [0, 1]) if (points(w, t) >= POINTS) finish(w, t); }
+  else if (M.teams) { if (left.every(o => o.tm === left[0].tm)) finish(w, left[0].tm); }
+  else if (left.length === 1) { left[0].place = 1; w.winner = left[0].id; w.ph = 'over'; }
   return true;
 }
 function knockOut(w, k, rt, place) {
-  k.out = true; k.outRt = rt; k.hp = 0; k.place = place;
+  k.out = true; k.outRt = rt; k.hp = 0; k.place = MODES[w.m].teams || MODES[w.m].back ? 0 : place; k.falls++;
+  if (w.crown && w.crown.by === k.id) layCrown(w, k.x, k.z);
   w.balls = w.balls.filter(b => b.by !== k.id);
 }
 function stormHurt(w, dt, times) {
@@ -342,6 +368,65 @@ function stormHurt(w, dt, times) {
   // The weakest first, so of two that would go in one step the one with more left wins.
   const outside = w.ps.filter(k => !k.out && Math.hypot(k.x - s.x, k.z - s.z) > s.r).sort((a, b) => a.hp - b.hp || a.ko - b.ko);
   for (const k of outside) hurt(w, k, s.dmg * dt * (times || 1), null);
+}
+
+// ---- Teams, coming back and the crown: like health, alone the phone, in a room only the host ----
+// Points of a team: how often the others were knocked out, by whomever or the storm.
+const points = (w, t) => w.ps.reduce((n, k) => n + (k.tm >= 0 && k.tm !== t ? k.falls : 0), 0);
+function finish(w, team) {
+  const best = w.ps.slice().sort((a, b) => (team < 0 ? b.ct - a.ct : (b.tm === team) - (a.tm === team)) || b.ko - a.ko || a.falls - b.falls);
+  best.forEach((k, i) => { k.place = team < 0 ? i + 1 : k.tm === team ? 1 : 2; });
+  w.wt = team; w.winner = best[0].id; w.ph = 'over';
+}
+// Open ground inside a circle, not on its edge.
+function openPlace(c, r) {
+  let x = 0, z = 0;
+  for (let n = 0; n < 60; n++) {
+    const a = r() * TAU, d = Math.sqrt(r()) * c.r * 0.7; x = c.x + Math.cos(a) * d; z = c.z + Math.sin(a) * d;
+    if (Math.hypot(x, z) < ISLE_R - 5 && roomAt(x, z, 0.9)) break;
+  }
+  return [x, z];
+}
+function layCrown(w, x, z) {
+  const s = stormAt(w, w.rt);
+  if (Math.hypot(x - s.x, z - s.z) > s.r - 1) [x, z] = openPlace(s.next, Math.random);
+  Object.assign(w.crown, { by: '', x, z, y: topAt(x, z), t: 0 });
+}
+// Back under a parachute, inside the storm's circle, where the nearest opponent is farthest.
+function bringBack(w, k) {
+  const c = stormAt(w, w.rt).next, foes = w.ps.filter(o => o !== k && !o.out && !mates(o, k));
+  let at = null, far = -1;
+  for (let i = 0; i < 8; i++) {
+    const p = openPlace(c, Math.random), d = Math.min(99, ...foes.map(o => Math.hypot(o.x - p[0], o.z - p[1])));
+    if (d > far) { far = d; at = p; }
+  }
+  revive(k);
+  Object.assign(k, { x: at[0], y: BACK_Y, z: at[1], vx: 0, vy: 0, vz: 0, yaw: Math.atan2(at[0] - c.x, at[1] - c.z), pitch: -0.6, chute: true, ground: false, up: w.rt });
+  k.own++;   // net.js: what its phone sent before it knew counts no more
+}
+function revive(k) { Object.assign(k, { out: false, outRt: -1, place: 0, hp: HP, by: '', breath: 1, tired: false, land: null }); equip(k, 0); }
+function modeStep(w, dt) {
+  const M = MODES[w.m], c = w.crown;
+  if (w.ph !== 'play' || !M.back) return;
+  for (const k of w.ps) if (k.out && w.rt - k.outRt >= BACK_T) bringBack(w, k);
+  for (const o of w.items) if (o.taken && w.rt - o.gone >= ITEM_BACK) o.taken = false;
+  if (c && c.by) {
+    const k = byId(w, c.by);
+    k.ct += dt;
+    if (k.ct >= HOLD_T) return finish(w, -1);
+  } else if (c) {
+    const s = stormAt(w, w.rt), d = k => Math.hypot(k.x - c.x, k.z - c.z);
+    const k = w.ps.filter(o => !o.out && !o.chute && d(o) < 1.2 && Math.abs(o.y - c.y) < 1.5).sort((a, b) => d(a) - d(b))[0];
+    c.t += dt;
+    if (k) c.by = k.id;
+    // Out in the storm, or where nobody gets to it: to a new place.
+    else if (d(s) > s.r || c.t > 15) layCrown(w, ...openPlace(s.next, Math.random));
+  }
+  if (w.rt < END_T) return;
+  if (!M.teams) return finish(w, -1);
+  // Level at the end: the next knockout decides, and at LAST_T the health left.
+  const lead = points(w, 0) - points(w, 1) || (w.rt < LAST_T ? 0 : w.ps.reduce((n, k) => n + (k.tm ? -k.hp : k.hp), 0) || 1);
+  if (lead) finish(w, lead > 0 ? 0 : 1);
 }
 // The clock, then the players this phone moves.
 function stepWorld(w, dt, run) {
@@ -351,7 +436,7 @@ function stepWorld(w, dt, run) {
   if (w.ph !== 'play') return;
   for (const k of run) if (!k.out) move(k, dt);
 }
-const standings = w => w.ps.slice().sort((a, b) => (a.place || 99) - (b.place || 99));
+const standings = w => w.ps.slice().sort((a, b) => (a.place || 99) - (b.place || 99) || b.ko - a.ko);
 
 // ---- The camera: over the right shoulder, pulled in by what is behind ----
 function camOf(k, yaw, pitch) {

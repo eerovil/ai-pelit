@@ -1,5 +1,5 @@
 'use strict';
-// Myrskysaari v4: the island drawn in 3D on the WebGL canvas #g under the 2D canvas #c. It only
+// Myrskysaari v5: the island drawn in 3D on the WebGL canvas #g under the 2D canvas #c. It only
 // reads the world each frame. A phone that cannot draw WebGL gets G3D.failed and a Finnish note.
 window.G3D = { failed: false, eye: null, draw() {}, resize() {}, project() { return null; } };
 window.THREE_LIB.then(T => {
@@ -93,6 +93,13 @@ window.THREE_LIB.then(T => {
     g.position.set(o.x, o.y + 0.95, o.z); scene.add(g);
     return { g, turn };
   }
+
+  // ---- The crown, on the ground or on a head, under a beam that shows over the hills ----
+  const crown = new T.Group(), gold = '#ffc21f';
+  add(fuse(T, [{ geo: new T.CylinderGeometry(0.25, 0.22, 0.14, 20), at: [0, 0, 0], color: gold },
+    ...[0, 1, 2, 3, 4, 5].flatMap(i => { const a = i / 6 * TAU, x = Math.sin(a) * 0.21, z = Math.cos(a) * 0.21; return [{ geo: new T.ConeGeometry(0.075, 0.2, 8), at: [x, 0.15, z], color: gold }, { geo: new T.SphereGeometry(0.04, 8, 6), at: [x, 0.26, z], color: '#ff5a8a' }]; })]), toyMat, 0, 0, 0, crown);
+  const crownBeam = add(new T.CylinderGeometry(0.35, 0.35, 40, 14, 1, true), shine(gold, 0.35, { side: T.DoubleSide }), 0, 20, 0, crown);
+  scene.add(crown);
 
   // ---- The pads: a striped cushion in a ring, that springs up when it throws someone ----
   const padGeo = fuse(T, [{ geo: new T.TorusGeometry(PAD_R, 0.13, 8, 32).rotateX(Math.PI / 2), at: [0, 0.12, 0], color: '#5b2fb0' },
@@ -251,6 +258,12 @@ window.THREE_LIB.then(T => {
       pose(u, p, w, clock, dt, p === k && near);
     }
     springPads(w, dt);
+    crown.visible = !!w.crown;
+    if (w.crown) {
+      const q = crownAt(w), mine = !!k && q.k === k;
+      crown.position.set(q.x, q.y + (q.k ? 0 : Math.sin(clock * 2.2) * 0.1), q.z); crown.rotation.y = q.k ? q.k.dyaw : clock * 1.6; crown.scale.setScalar(q.k ? 1 : 1.8);
+      crownBeam.visible = !mine; crown.visible = !(mine && near);
+    }
     spot.visible = !!k && k.chute && !k.out; if (spot.visible) spot.position.set(k.dx, topAt(k.dx, k.dz) + 0.12, k.dz);
     const st = stormAt(w, w.rt);
     storm.visible = st.r > 0.05; storm.position.x = st.x; storm.position.z = st.z; storm.scale.set(Math.max(0.05, st.r), 1, Math.max(0.05, st.r));
