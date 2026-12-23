@@ -1,7 +1,6 @@
 'use strict';
 // Unohdetut v1 (#717): how the enemies think. Every attack is shown before it lands: `wind` is the
 // warning (draw3d.js paints where it will hit), `act` the attack, `rest` the opening after it.
-const warnOf = f => f.st === 'wind' ? f : null;
 function stepFoe(g, f, dt) {
   const k = KIND[f.kind];
   f.hurt = Math.max(0, f.hurt - dt); f.t -= dt;

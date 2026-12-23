@@ -185,6 +185,28 @@ def test_a4_a_fall_costs_nothing_but_the_way_back(site, context):
     assert page.errors == []
 
 
+def test_a4_every_place_the_game_keeps_can_be_walked_away_from(page):
+    got = rules(page, """const bad = []; let n = 0;
+      const check = (g, what) => {
+        n++;
+        const o = unpack(JSON.parse(JSON.stringify(pack(g))));
+        if (!o) { bad.push([what, 'the save does not open']); return; }
+        o.heroes[0].hp = 0; o.down = 1 / 60; o.foes = []; step(o, [{}], 1 / 60);
+        const h = o.heroes[0], x = h.x, z = h.z;
+        if (o.down > 0 || h.hp !== hpAt(h.lvl) || x !== g.rest.x || z !== g.rest.z) bad.push([what, 'did not wake where they rested']);
+        const ways = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([mx, mz]) => { Object.assign(h, { x, z }); o.foes = []; for (let i = 0; i < 12; i++) step(o, [{ mx, mz }], 1 / 60); return o.area !== g.area || Math.hypot(h.x - x, h.z - z) > 0.8; });
+        if (ways.length < 2) bad.push([what, 'cannot walk away']);
+      };
+      const fresh = (id, x, z) => { const g = newGame(); Object.assign(g, { q: Q.HIRVI, sword: true, fire: true, open: true }); enter(g, id, { x, z }); g.foes = []; return g; };
+      for (const id in AREAS) {
+        for (const c of cellsOf(id, 'F')) { const g = fresh(id, mid(c[0]), mid(c[1])); step(g, [{}], 1 / 60); if (!g.fx.some(f => f[0] === 'rest')) bad.push([id, c, 'no rest']); check(g, [id, 'F', c]); }
+        for (const c of cellsOf(id, 'G')) { const g = fresh(id, mid(c[0]), mid(c[1])); step(g, [{}], 1 / 60); if (g.fx.some(f => f[0] === 'area')) check(g, [id, 'G', c]); }
+      }
+      check(newGame(), 'start');
+      return { bad, n };""")
+    assert got["bad"] == [] and got["n"] >= 10, got
+
+
 def test_a5_the_boss_asks_for_dodging(page):
     got = rules(page, """return { dodge: [3, 4, 5].flatMap(l => [1, 2, 3, 4].map(s => bossFight(l, s * 77, {}))),
       hit: [3, 4, 5].flatMap(l => [1, 2, 3].map(s => bossFight(l, s * 77, { dodge: false }))), still: [3, 4, 5].map(l => bossFight(l, 7, { still: true })) };""")

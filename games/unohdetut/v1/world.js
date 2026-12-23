@@ -45,19 +45,25 @@ function enter(g, id, at) {
   }
 }
 function newFoe(kind, x, z) { return { kind, x, z, x0: x, z0: z, a: 0, hp: KIND[kind].hp, st: 'idle', t: 0, dx: 0, dz: 1, hurt: 0, did: false, n: 0, awake: false, half: false }; }
+// Whether a circle fits here without touching a solid square.
+function fits(g, x, z, r) {
+  for (let cz = Math.floor((z - r) / CELL); cz <= Math.floor((z + r) / CELL); cz++)
+    for (let cx = Math.floor((x - r) / CELL); cx <= Math.floor((x + r) / CELL); cx++)
+      if (solidCell(g, cx, cz) && Math.hypot(x - clamp(x, cx * CELL, (cx + 1) * CELL), z - clamp(z, cz * CELL, (cz + 1) * CELL)) < r) return false;
+  return true;
+}
+// Beside the fire, on the first side with room for the hero: a tree may stand right next to it.
+function restAt(g, cx, cz) {
+  const x = mid(cx), z = mid(cz), [dx, dz] = [[0, 1.5], [0, -1.5], [1.5, 0], [-1.5, 0]].find(([a, b]) => fits(g, x + a, z + b, HERO.r)) || [0, 0];
+  return { area: g.area, x: x + dx, z: z + dz };
+}
 // A circle moved out of the solid squares round it, one axis after the other.
 function walk(g, o, dx, dz, r) {
   let bump = false;
-  const free = (x, z) => {
-    for (let cz = Math.floor((z - r) / CELL); cz <= Math.floor((z + r) / CELL); cz++)
-      for (let cx = Math.floor((x - r) / CELL); cx <= Math.floor((x + r) / CELL); cx++)
-        if (solidCell(g, cx, cz) && Math.hypot(x - clamp(x, cx * CELL, (cx + 1) * CELL), z - clamp(z, cz * CELL, (cz + 1) * CELL)) < r) return false;
-    return true;
-  };
   const n = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 0.3));
   for (let i = 0; i < n; i++) {
-    if (free(o.x + dx / n, o.z)) o.x += dx / n; else if (dx) bump = true;
-    if (free(o.x, o.z + dz / n)) o.z += dz / n; else if (dz) bump = true;
+    if (fits(g, o.x + dx / n, o.z, r)) o.x += dx / n; else if (dx) bump = true;
+    if (fits(g, o.x, o.z + dz / n, r)) o.z += dz / n; else if (dz) bump = true;
   }
   return bump;
 }
@@ -163,7 +169,7 @@ function hurtFoe(g, f, dmg, dx, dz, push) {
   if (k.boss) { dmg *= f.st === 'stun' ? 1.8 : 0.12; if (f.st !== 'stun' && !g.hinted) { g.hinted = true; g.fx.push(['hint', 'Kuori on kova! Houkuttele hirvi päin puita.']); } }
   dmg = Math.round(dmg);
   f.hp -= dmg; f.hurt = 0.18; f.awake = true;
-  if (!k.heavy) { walk(g, f, dx * push, dz * push, k.r); if (f.st !== 'act') { f.st = 'rest'; f.t = Math.max(f.st === 'rest' ? f.t : 0, 0.3); } }
+  if (!k.heavy) { walk(g, f, dx * push, dz * push, k.r); if (f.st !== 'act') { f.st = 'rest'; f.t = Math.max(f.t, 0.3); } }
   g.fx.push(['hit', f.x, f.z, dmg, k.boss && f.st !== 'stun']);
 }
 function hurtHero(g, h, dmg, dx, dz) {
@@ -207,7 +213,7 @@ function nearThings(g, h, dt) {
   if (h.hp <= 0) return;
   for (const [cx, cz] of cellsOf(g.area, 'F')) {
     if (Math.hypot(mid(cx) - h.x, mid(cz) - h.z) > 2.4) continue;
-    const r = { area: g.area, x: mid(cx), z: mid(cz) + 1.5 };
+    const r = restAt(g, cx, cz);
     if (g.rest.area !== r.area || g.rest.x !== r.x || g.rest.z !== r.z) { g.rest = r; g.fx.push(['rest', mid(cx), mid(cz)]); }
     h.hp = Math.min(hpAt(h.lvl), h.hp + 40 * dt);
     if (g.fire) h.word = Math.min(HERO.words, h.word + dt);

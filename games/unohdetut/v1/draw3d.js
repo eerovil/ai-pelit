@@ -1,7 +1,7 @@
 'use strict';
 // Unohdetut v1 (#717): the world in 3D on the WebGL canvas #g, seen from high up. It only reads the
 // game. Without WebGL, G3D.failed is set and ui.js says so in Finnish.
-window.G3D = { failed: false, ready: false, draw() {}, resize() {}, place() {}, fx() {}, dress() {}, project() { return null; } };
+window.G3D = { failed: false, ready: false, draw() {}, resize() {}, fx() {}, dress() {}, project() { return null; } };
 window.THREE_LIB.then(T => {
   const el = document.getElementById('g');
   let rd;
