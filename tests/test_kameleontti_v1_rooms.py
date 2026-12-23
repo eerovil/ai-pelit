@@ -1,0 +1,286 @@
+"""Kameleontti v1 with friends (#713): the host runs the round, each phone moves and paints its own player.
+
+What the design asks of the code: the same paint and the same things on every phone, also after a
+reload; a guest's miss costs five seconds once however many times it is sent; a found guest seeks;
+the seeker's turn goes round by who has done it least lately; every phone ends on one result; and a
+phone that is away stops the round, is played by the computer and gets its player back."""
+import json
+import shutil
+
+import pytest
+
+from conftest import ROOT
+from test_rooms_lib import Relay
+
+URL = "games/kameleontti/v1/"
+QUIET = "() => { window.aiStep = () => ({ mx: 0, mz: 0 }); }"
+
+
+@pytest.fixture
+def phones(site, browser):
+    shutil.copytree(ROOT / "games" / "kameleontti", site.games / "kameleontti")
+    site.build()
+    relay = Relay()
+    contexts = []
+
+    def phone(name):
+        ctx = browser.new_context(viewport={"width": 360, "height": 740}, is_mobile=True, has_touch=True)
+        contexts.append(ctx)
+        ctx.add_init_script("localStorage.setItem('ai-pelit:_pelaaja:nimi'," + json.dumps(json.dumps(name)) + ")")
+        p = ctx.new_page()
+        p.errors = []
+        p.on("pageerror", lambda e: p.errors.append(str(e)))
+        relay.attach(p)
+        p.goto(site.url + URL)
+        p.wait_for_function("typeof mode !== 'undefined'")
+        return p
+
+    phone.relay = relay
+    yield phone
+    for c in contexts:
+        c.close()
+
+
+def playing(pages):
+    for p in pages:
+        p.wait_for_function("mode === 'netplay' && me && world && world.phase === 'hide' && (AiPelitRooms.isHost || net.h >= 0)", timeout=20000)
+
+
+def room(phone, n=2, kind="maalaus", seeker=0):
+    """n phones in one round; pages[seeker] seeks first."""
+    host = phone("Testi1")
+    host.evaluate(QUIET)
+    host.evaluate(f"pickMode = '{kind}'")
+    host.click("#friends")
+    host.click("#aipr-create")
+    host.wait_for_function("AiPelitRooms.isHost && AiPelitRooms.members.length === 1")
+    code = host.evaluate("AiPelitRooms.code")
+    pages = [host]
+    for i in range(1, n):
+        p = phone("Testi" + str(i + 1))
+        p.click("#friends")
+        p.fill("#aipr-codeIn", code)
+        p.click("#aipr-joinBtn")
+        p.wait_for_function("AiPelitRooms.inRoom")
+        pages.append(p)
+    host.wait_for_function(f"AiPelitRooms.members.filter(p => p.on).length === {n}")
+    ids = [p.evaluate("AiPelitRooms.me") for p in pages]
+    if seeker is not None:   # the others have just had their turn
+        host.evaluate("ids => ids.forEach(id => seekTurn.set(id, 1))", [i for i in ids if i != ids[seeker]])
+    host.click("#aipr-start")
+    playing(pages)
+    return pages
+
+
+def his(page):
+    """The page's own player, as an expression for any page."""
+    return f"byId(world, {json.dumps(page.evaluate('AiPelitRooms.me'))})"
+
+
+def rec(page):
+    return f"net.recs.get({json.dumps(page.evaluate('AiPelitRooms.me'))})"
+
+
+def hunt(pages):
+    pages[0].evaluate("() => { for (const k of hiders(world)) k.ready = true; for (const k of world.ks) if (k.cpu) { k.x = -HX + 1; k.z = -HZ + 1; } }")
+    pages[0].evaluate("() => { const f = hostSpot; window.hostSpot = (m, id) => { f(m, id); if (world.phase === 'hide') byId(world, id).ready = true; }; }")
+    for p in pages:
+        p.wait_for_function("world.phase === 'hunt'", timeout=10000)
+
+
+INK = "k => { const c = {}; for (const i of k.col) { const h = k.pal[i]; c[h] = (c[h] || 0) + 1; } return c; }"
+
+
+def paint(page, colour, group=1):
+    page.evaluate("([g, c]) => { fillGroup(me, g, c); if (net) net.mine = true; }", [group, colour])
+
+
+def sees(page, other, colour, timeout=8000):
+    page.wait_for_function(f"(k => k.pal.includes('{colour}') && Array.from(k.col).some(i => k.pal[i] === '{colour}'))({his(other)})", timeout=timeout)
+
+
+def test_two_phones_fill_up_with_the_computer_and_more_phones_with_themselves(phones):
+    host, guest = room(phones)
+    for p in (host, guest):
+        assert p.evaluate("[world.ks.length, world.ks.filter(k => k.cpu).length, world.ks.filter(k => k.first).length]") == [5, 3, 1]
+    assert len({json.dumps(p.evaluate("[world.seed, world.mode, world.house.props]")) for p in (host, guest)}) == 1
+    assert host.errors == guest.errors == []
+
+
+def test_eight_phones_have_two_seekers_and_no_computer(phones):
+    pages = room(phones, 8, seeker=None)
+    for p in pages:
+        assert p.evaluate("[world.ks.length, world.ks.filter(k => k.cpu).length, world.ks.filter(k => k.first).length]") == [8, 0, 2]
+        assert p.errors == []
+
+
+def test_paint_and_pose_look_the_same_on_every_phone_also_after_a_reload(phones):
+    pages = host, g1, g2 = room(phones, 3)
+    paint(g1, "#123456")
+    paint(g1, "#abcdef", 0)
+    g1.evaluate("() => { me.x = 2; me.z = 1; takePose(world, me, 1); }")
+    for p in (host, g2):
+        sees(p, g1, "#123456")
+        p.wait_for_function(f"{his(g1)}.pose === 1")
+    want = g1.evaluate(f"({INK})(me)")
+    for p in (host, g2):
+        assert p.evaluate(f"({INK})({his(g1)})") == want
+    # A phone that loads again gets the others' paint, and its own.
+    for p in (g2, g1):
+        k = his(g1)
+        p.reload()
+        playing([p])
+        p.wait_for_function(f"{k}.pal.includes('#123456')", timeout=8000)
+        assert p.evaluate(f"({INK})({k})") == want
+    # And goes on painting from there, in the hunt too.
+    hunt(pages)
+    paint(g1, "#00ff00", 4)
+    for p in (host, g2):
+        sees(p, g1, "#00ff00")
+    assert host.errors == g1.errors == g2.errors == []
+
+
+def test_a_phone_is_ready_only_when_its_last_paint_has_come_through(phones):
+    host, guest = room(phones)
+    host.evaluate("() => { window.keep = hostPicture; window.hostPicture = () => {}; }")
+    paint(guest, "#123456")
+    guest.evaluate("() => { me.ready = true; }")
+    host.wait_for_timeout(700)
+    assert not host.evaluate(f"{his(guest)}.ready")
+    host.evaluate("() => { window.hostPicture = window.keep; }")
+    host.wait_for_function(f"{his(guest)}.ready || world.phase === 'hunt'")
+    sees(host, guest, "#123456")
+    assert host.errors == guest.errors == []
+
+
+def test_prop_hunt_things_show_on_every_phone_and_nobody_can_paint(phones):
+    host, g1, g2 = room(phones, 3, "esine")
+    assert g1.evaluate("[world.mode, buttons().some(b => b.id === 'maalaa')]") == ["esine", False]
+    kind = g1.evaluate("() => { me.x = START[0]; me.z = START[1] - 1; become(world, me, 'tuoli') || become(world, me, HIDE_KINDS[0]); return me.prop; }")
+    assert kind
+    for p in (host, g2):
+        p.wait_for_function(f"{his(g1)}.prop === '{kind}'")
+    g1.reload()
+    playing([g1])
+    assert g1.evaluate("me.prop") == kind
+    assert host.errors == g1.errors == g2.errors == []
+
+
+def test_a_guests_miss_costs_five_seconds_once_and_a_repeated_message_nothing(phones):
+    pages = host, guest = room(phones, seeker=1)
+    # Before the hunt a shot does nothing.
+    guest.evaluate("() => { fire(); }")
+    hunt(pages)
+    host.evaluate("() => { window.spots = []; const h = hostSpot; window.hostSpot = (m, f) => { if (m.shots.length) spots.push([m, f]); h(m, f); h(m, f); }; }")
+    assert host.evaluate(f"{his(guest)}.misses") == 0
+    end = host.evaluate("world.time + world.t")
+    guest.evaluate("() => { view.pitch = 0.8; fire(); }")
+    host.wait_for_function("world.shotN === 1")
+    guest.wait_for_function("net.shots.length === 0 && world.shots.length === 1")
+    host.evaluate("() => spots.forEach(([m, f]) => hostSpot(m, f))")
+    assert host.evaluate(f"[spots.length > 0, world.shotN, {his(guest)}.misses]") == [True, 1, 1]
+    assert abs(end - host.evaluate("world.time + world.t") - 5) < 0.01
+    assert host.errors == guest.errors == []
+
+
+def test_a_found_guest_becomes_a_seeker_who_finds_the_rest_and_all_see_one_result(phones):
+    pages = host, g1, g2 = room(phones, 3)
+    hunt(pages)
+    # The host finds the first guest.
+    g1.evaluate("() => { me.x = START[0]; me.z = START[1]; me.pose = 0; }")
+    host.wait_for_function(f"Math.hypot({his(g1)}.x - START[0], {his(g1)}.z - START[1]) < 0.1")
+    host.evaluate("() => { me.x = START[0]; me.z = START[1] + 1.6; view.yaw = 0; view.pitch = -0.4; fire(); }")
+    assert host.evaluate(f"[me.finds, {his(g1)}.role]") == [1, "etsii"]
+    g1.wait_for_function("me.role === 'etsii' && me.freeze === 0", timeout=8000)
+    # That guest then finds the other one, with a shot of its own.
+    g2.evaluate("() => { me.x = START[0]; me.z = START[1] - 1.6; me.pose = 0; }")
+    g1.wait_for_function(f"Math.hypot({his(g2)}.x - START[0], {his(g2)}.z - START[1] + 1.6) < 0.1")
+    g1.evaluate("() => { me.x = START[0]; me.z = START[1]; view.yaw = 0; view.pitch = -0.4; }")
+    host.wait_for_function(f"Math.hypot({his(g1)}.x - START[0], {his(g1)}.z - START[1]) < 0.1")
+    g1.evaluate("() => { fire(); }")
+    host.wait_for_function(f"{his(g1)}.finds === 1 && {his(g2)}.role === 'etsii'")
+    g2.wait_for_function("me.role === 'etsii'")
+    host.evaluate("() => { for (const h of hiders(world)) found(world, h); }")
+    for p in pages:
+        p.wait_for_function("mode === 'end'", timeout=10000)
+    rows = [p.evaluate("result.rows") for p in pages]
+    assert rows[0] == rows[1] == rows[2]
+    assert [p.evaluate("result.won") for p in pages] == [True, False, False]
+    assert [r["f"] for r in rows[0] if not r["b"]].count(1) == 2
+    for p in pages:
+        p.click("#again")
+        p.wait_for_function("AiPelitRooms.inRoom && !net")
+        assert p.errors == []
+
+
+def test_the_seekers_turn_goes_round(phones):
+    pages = room(phones, 3, seeker=None)
+    seen = []
+    for i in range(3):
+        seen += pages[0].evaluate("world.ks.filter(k => k.first).map(k => k.id)")
+        pages[0].evaluate("() => { for (const h of hiders(world)) found(world, h); world.phase = 'hunt'; }")
+        for p in pages:
+            p.wait_for_function("mode === 'end'", timeout=10000)
+            p.click("#again")
+            p.wait_for_function("AiPelitRooms.inRoom && !net")
+        if i < 2:
+            pages[0].click("#aipr-start")
+            playing(pages)
+    assert sorted(seen) == sorted(p.evaluate("AiPelitRooms.me") for p in pages)
+
+
+def test_away_waits_then_the_hider_stays_put_and_gets_its_player_back(phones):
+    pages = host, guest = room(phones)
+    paint(guest, "#123456")
+    sees(host, guest, "#123456")
+    guest.evaluate("() => { me.x = 2; me.z = 1; }")
+    k, r = his(guest), rec(guest)
+    host.wait_for_function(f"Math.hypot({k}.x - 2, {k}.z - 1) < 0.1")
+    hunt(pages)
+    phones.relay.drop(guest)
+    host.wait_for_function("AiPelitRooms.paused && AiPelitRooms.waiting.length === 1", timeout=10000)
+    t = host.evaluate("world.t")
+    host.wait_for_timeout(500)
+    assert host.evaluate("world.t") == t
+    host.click("#aipr-goOn")
+    host.wait_for_function(f"{r}.drive && !AiPelitRooms.paused && world.t < {t} - 0.4")
+    assert host.evaluate(f"[Math.hypot({k}.x - 2, {k}.z - 1) < 0.1, {k}.role, {k}.pal.includes('#123456')]") == [True, "piilo", True]
+    phones.relay.back(guest)
+    host.wait_for_function(f"!{r}.drive && !{r}.hand", timeout=20000)
+    guest.wait_for_function("net.h >= 0 && !net.cpuMine && mode === 'netplay'")
+    guest.evaluate("() => { me.x = 1; me.z = 1; }")
+    host.wait_for_function(f"Math.hypot({k}.x - 1, {k}.z - 1) < 0.3")
+    assert host.errors == guest.errors == []
+
+
+def test_a_seeker_who_is_away_is_played_by_the_computer(phones):
+    pages = host, guest = room(phones, seeker=1)
+    hunt(pages)
+    k, r = his(guest), rec(guest)
+    host.evaluate("() => { window.asked = {}; window.aiStep = (w, k) => { asked[k.id] = 1; return { mx: 0, mz: 0 }; }; }")
+    phones.relay.drop(guest)
+    host.wait_for_function("AiPelitRooms.paused", timeout=10000)
+    host.click("#aipr-goOn")
+    host.wait_for_function(f"{r}.drive && asked[{k}.id]")
+    # The round ends while it is away: the result waits for it.
+    host.evaluate("() => { world.t = 0.05; }")
+    host.wait_for_function("mode === 'end' && result.won")
+    phones.relay.back(guest)
+    guest.wait_for_function("mode === 'end' && !result.won", timeout=20000)
+    assert host.errors == guest.errors == []
+
+
+def test_bad_words_from_a_phone_do_nothing(phones):
+    host, guest = room(phones, seeker=1)
+    hunt([host, guest])
+    r = host.evaluate("""g => { const k = byId(world, g), rec = net.recs.get(g), n = world.shotN, x = k.x;
+      const say = o => hostSpot(Object.assign({ t: 'p', h: k.own, pid: rec.pid, s: 1e9, p: [k.x, k.y, k.z, 0, 0, 0], r: 1, shots: [] }, o), g);
+      say({ h: k.own - 1, shots: [[rec.done + 1, eyeOf(k), [0, 1, 0]]] }); say({ p: [NaN, 0, 0, 0, 0, 0] }); say({ p: 'x' });
+      say({ shots: [[rec.done + 5, eyeOf(k), [0, 1, 0]], 'x', [rec.done + 1, null, [0, 1, 0]]] });
+      hostPicture({ t: 'pic', h: k.own, pid: rec.pid, v: 99, pal: 'zz', col: {} }, g);
+      const same = world.shotN === n && k.x === x;
+      // More shots than a blaster can fire: only a few count.
+      world.t = 1000; const d = rec.done; say({ shots: Array.from({ length: 50 }, (_, i) => [d + 1 + i, eyeOf(k), [0, 1, 0]]) });
+      return [same, world.shotN - n <= 3]; }""", guest.evaluate("AiPelitRooms.me"))
+    assert r == [True, True]
+    assert host.errors == []
