@@ -1,0 +1,14 @@
+{
+  "title": "Koulupako",
+  "description": "Pakene koulusta: vessan luukusta putkiin, laavaluolan yli ja avaimella ulos, ennen kuin vartija nappaa.",
+  "category": "seikkailu",
+  "versions": [
+    {
+      "n": 1,
+      "date": "2026-12-23",
+      "note": "Ensimmäinen versio: koulu, putket, laavaluola, avainvarasto ja loppukiri ulos.",
+      "request": "Peli jossa ollaan alussa koulussa. Vessassa on luukku josta pääsee putkeen. Siellä potää valita oikea putki, muuten vartija nappaa. Sitten se vie maan alle. Potää hyppiä ettei putoa laavaan. Pitää löytää avain että saa oven auki. Jne. Tämä 3d",
+      "issue": "eerovil/ai-pelit#708"
+    }
+  ]
+}
