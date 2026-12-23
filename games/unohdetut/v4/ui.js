@@ -302,4 +302,5 @@ async function openStory() {
   resize();
   requestAnimationFrame(frame);
 }
-openStory();
+// The first frame needs Satchel from the following script, even on a cold load.
+document.addEventListener('DOMContentLoaded',openStory);
