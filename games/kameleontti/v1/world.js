@@ -7,15 +7,21 @@ const EYE = 1.6, WALK = 3, RUN = 3.5, SLOW = 1.4, GRAV = 13, JUMP = 4.7, STEP_UP
 const STAND = { w: 0.46, d: 0.46, h: 1.72 };
 const HIDE_T = { maalaus: 60, esine: 30 }, HUNT_T = 90, HUNT_EACH = 15, HUNT_MAX = 180;
 const MISS = 5, RELOAD = 0.6, FREEZE = 3, SPOTS = 5, NEAR = 2.5, SHOT_SLACK = 0.035;
+// Those who are to seek: whoever has done it longest ago, in the room's order. `done` remembers id -> turn.
+function pickSeekers(ids, n, done) {
+  const turn = Math.max(0, ...done.values()) + 1, out = ids.slice().sort((a, b) => (done.get(a) || 0) - (done.get(b) || 0)).slice(0, n);
+  for (const id of out) done.set(id, turn);
+  return out;
+}
 const seekersOf = n => n >= 6 ? 2 : 1;
 
 // who: [{ id, name, cpu, fit }]; round picks whose turn it is to seek; seekers: a list of ids instead.
 function newWorld(seed, mode, who, round, seekers) {
   const house = newHouse(seed), n = who.length, s = seekersOf(n);
-  const w = { seed, mode, round, house, solids: house.solids, phase: 'hide', t: HIDE_T[mode], time: 0, ks: [], shots: [], shotN: 0, won: null };
+  const w = { seed, mode, round, house, solids: house.solids, phase: 'hide', t: HIDE_T[mode], time: 0, ks: [], shots: [], shotN: 0, won: null, huntAt: 0 };
   who.forEach((p, i) => {
     const seek = seekers ? seekers.includes(p.id) : Array.from({ length: s }, (_, j) => (round * s + j) % n).includes(i), a = i / n * TAU;
-    const k = { id: p.id, name: p.name, cpu: !!p.cpu, fit: p.fit, role: seek ? 'etsii' : 'piilo', first: seek, x: START[0] + Math.sin(a) * 0.6, y: 0, z: START[1] + Math.cos(a) * 0.6, vy: 0, yaw: wrap(a + Math.PI), look: 0, pitch: 0, pose: 0, prop: null, ready: false, freeze: 0, cool: 0, moving: 0, foundAt: null, finds: 0, misses: 0 };
+    const k = { id: p.id, name: p.name, cpu: !!p.cpu, fit: p.fit, role: seek ? 'etsii' : 'piilo', first: seek, x: START[0] + Math.sin(a) * 0.6, y: 0, z: START[1] + Math.cos(a) * 0.6, vy: 0, yaw: wrap(a + Math.PI), look: 0, pitch: 0, pose: 0, prop: null, ready: false, freeze: 0, cool: 0, moving: 0, ux: 0, uz: 0, foundAt: null, finds: 0, misses: 0 };
     clearPaint(k); w.ks.push(k);
   });
   return w;
@@ -67,7 +73,7 @@ function movePlayer(w, k, inp, dt) {
   if (k.vy > 0) for (const s of w.solids) if (s.y >= k.y + b.h - 0.01 && s.y < y + b.h && Math.abs(k.x - s.x) < (s.w + b.w) / 2 && Math.abs(k.z - s.z) < (s.d + b.d) / 2) { y = s.y - b.h; k.vy = 0; }
   if (y <= floor) { y = floor; k.vy = 0; }
   k.y = y;
-  k.moving = Math.hypot(k.x - ox, k.z - oz) / dt;
+  k.ux = (k.x - ox) / dt; k.uz = (k.z - oz) / dt; k.moving = Math.hypot(k.ux, k.uz);
 }
 
 // ---- What a hider can do ----
@@ -107,7 +113,7 @@ function rayPlayer(k, o, d, len) {
 }
 // k shoots from o along d. Returns the shot, or null when k may not shoot now.
 function shoot(w, k, o, d) {
-  if (w.phase !== 'hunt' || k.role !== 'etsii' || k.freeze > 0 || k.cool > 0.05) return null;
+  if (w.phase !== 'hunt' || w.t <= 0 || k.role !== 'etsii' || k.freeze > 0 || k.cool > 0.05) return null;
   const wall = rayHouse(w.solids, o, d, 40);
   let t = wall ? wall.t : 40, hit = null, spared = false;
   for (const h of w.ks) {
@@ -141,7 +147,7 @@ function tickClock(w, dt) {
   if (w.phase === 'over') return;
   if (w.phase === 'hunt' && !hiders(w).length) { w.phase = 'over'; w.won = 'etsii'; w.t = Math.max(0, w.t); return; }
   w.t -= dt;
-  if (w.phase === 'hide') { if (w.t <= 0 || hiders(w).every(k => k.ready)) { w.phase = 'hunt'; w.t = Math.min(HUNT_MAX, HUNT_T + HUNT_EACH * hiders(w).length); w.hunt = w.t; } }
+  if (w.phase === 'hide') { if (w.t <= 0 || hiders(w).every(k => k.ready)) { w.phase = 'hunt'; w.t = Math.min(HUNT_MAX, HUNT_T + HUNT_EACH * hiders(w).length); w.hunt = w.t; w.huntAt = w.time; } }
   else if (w.t <= 0) { w.t = 0; w.phase = 'over'; w.won = 'piilo'; }
 }
 
@@ -168,4 +174,11 @@ function camo(w, k) {
     if (b.vis > 0.1) { sum += b.blend * b.vis; n += b.vis; }
   }
   return n ? sum / n : 1;
+}
+
+// ---- The end: a hider wins by never being found, the first seekers by finding everyone ----
+const wonOf = (w, k) => k.first ? w.won === 'etsii' : k.foundAt === null;
+function resultOf(w) {
+  const rank = k => k.first ? 1 : k.foundAt === null ? 0 : 2;
+  return w.ks.slice().sort((a, b) => rank(a) - rank(b) || (b.foundAt || 0) - (a.foundAt || 0)).map(k => ({ id: k.id, n: k.name, b: k.cpu ? 1 : 0, w: wonOf(w, k) ? 1 : 0, s: k.first ? 1 : 0, at: k.foundAt === null ? -1 : Math.round(k.foundAt - w.huntAt), f: k.finds }));
 }

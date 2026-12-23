@@ -1,0 +1,14 @@
+{
+  "title": "Kameleontti",
+  "description": "Piilosta 3D-talossa: maalaa itsesi seinän väriseksi tai muutu huonekaluksi",
+  "category": "kaverikaaos",
+  "versions": [
+    {
+      "n": 1,
+      "date": "2026-12-23",
+      "note": "Ensimmäinen versio: Maalaus ja Prop hunt, yksin tai 2–8 kaverin kanssa.",
+      "request": "Semmonen peli kuten mecha chameleon. Myös prop hunt moodi jossa ei maalausta",
+      "issue": "eerovil/ai-pelit#713"
+    }
+  ]
+}
