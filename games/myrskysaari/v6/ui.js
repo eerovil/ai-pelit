@@ -1,5 +1,5 @@
 'use strict';
-// Myrskysaari v5: the fingers, the menus, the saves, the sounds, the 2D layer over the 3D picture
+// Myrskysaari v6: the fingers, the menus, the saves, the sounds, the 2D layer over the 3D picture
 // and the main loop. Alone the phone runs the whole round; with friends net.js does.
 const c = document.getElementById('c'), cx = c.getContext('2d'), $ = id => document.getElementById(id);
 let W = 360, H = 640, DPR = 1, SAFE_T = 0, SAFE_B = 0, SAFE_L = 0, SAFE_R = 0, LAND = false;
@@ -31,16 +31,28 @@ let tutorial = !load('osattu', false), sprinted = !!load('pinkottu', false);   /
 // The way to play (MODES); each keeps its own wins, the first one under v1's name.
 let rules = MODES[load('pelitapa', 0)] ? load('pelitapa', 0) : 0;
 const winKey = m => m ? 'voitot-' + m : 'voitot', winsOf = m => m ? Math.max(0, Math.floor(+load(winKey(m), 0)) || 0) : wins;
+// Every round won on this phone, whichever way and with whom: the hats are earned by these.
+const winsAll = () => MODES.reduce((n, m, i) => n + winsOf(i), Math.max(0, Math.floor(+load('voitot-kaverit', 0)) || 0));
+let hat = pickOf(HATS, load('hattu', 0)), dance = pickOf(DANCES, load('tanssi', 0)), newHat = 0;
+if (HATS[hat].need > winsAll()) hat = 0;
+// One more win under `key`; a hat it earns is named at the end, and goes on until one has picked for oneself.
+function won(key) {
+  const had = winsAll();
+  if (key === 'voitot') save(key, ++wins); else save(key, Math.max(0, Math.floor(+load(key, 0)) || 0) + 1);
+  newHat = Math.max(0, HATS.findIndex(h => h.need > had && h.need <= winsAll()));
+  if (newHat && load('hattu', null) === null) hat = newHat;
+}
+if (load('hattu', null) === null) hat = HATS.reduce((n, h, i) => h.need && h.need <= winsAll() ? i : n, 0);
 const levelOf = n => n < 1 ? 0 : n < 4 ? 1 : 2;   // the computer's skill by rounds won alone
 
 // ---- The outfit: one choice for every 3D game; in a room its id goes to every phone ----
 let outfit = null;
-if (window.AiPelitAsut3d && window.AiPelitOutfits) outfit = AiPelitAsut3d.setup({ default: 'haalari', button: 'asu', change(o) { outfit = o; if (me) me.o = o.id; } });
+if (window.AiPelitAsut3d && window.AiPelitOutfits) outfit = AiPelitAsut3d.setup({ default: 'haalari', button: 'asu', change(o) { outfit = o; if (me) me.o = o.id; if (closet) closet.ps[0].o = o.id; } });
 else $('asu').hidden = true;
-const outfitId = () => outfit ? outfit.id : '';
-const CPU_FITS = ['punainen', 'vihrea', 'liila', 'kurpitsa', 'musta', 'sankari', 'yosankari'];
+const outfitId = () => outfit ? outfit.id : '', looks = () => ({ o: outfitId(), hat, dance });
+const CPU_FITS = ['punainen', 'vihrea', 'liila', 'kurpitsa', 'musta', 'sankari', 'yosankari'], CPU_HATS = [2, 0, 7, 0, 5, 0, 0];
 function addCpus(players) {
-  for (let b = 0; players.length < FILL_TO; b++) players.push({ id: 'cpu' + b, name: CPU_NAMES[b], kind: 'cpu', col: players.length, o: CPU_FITS[b] });
+  for (let b = 0; players.length < FILL_TO; b++) players.push({ id: 'cpu' + b, name: CPU_NAMES[b], kind: 'cpu', col: players.length, o: CPU_FITS[b], hat: CPU_HATS[b], dance: b % DANCES.length });
   return players;
 }
 
@@ -75,9 +87,9 @@ function soundsOf(w) {
 // ---- The round ----
 let mode = 'menu', world = null, me = null, brains = [], result = null, acc = 0, endT = 0, sight = null;
 let net = null;   // the round with friends (net.js), null alone
-const FILL_TO = 8;
+const FILL_TO = 8, DANCE_T = 3.4;   // s: how long the winner dances before the list
 function soloRound() {
-  const players = addCpus([{ id: 'me', name: 'Sinä', kind: 'me', col: 0, o: outfitId() }]);
+  const players = addCpus([{ id: 'me', name: 'Sinä', kind: 'me', col: 0, ...looks() }]);
   if (MODES[rules].teams) teamUp(players, false);
   world = newWorld(players, (Date.now() % 1e9) >>> 0, rules);
   me = world.ps[0];
@@ -121,12 +133,12 @@ function soloStep(dt) {
 }
 function soloEnd() {
   if (result) return;
-  const m = world.m, won = world.wt >= 0 ? me.tm === world.wt : world.winner === me.id, rec = !m && me.ko > bestKo;
-  if (won) { if (m) save(winKey(m), winsOf(m) + 1); else save('voitot', ++wins); }
+  const m = world.m, iWon = world.wt >= 0 ? me.tm === world.wt : world.winner === me.id, rec = !m && me.ko > bestKo;
+  if (iWon) won(winKey(m));
   if (rec) { bestKo = me.ko; save('paras-pudotukset', bestKo); }
   if (tutorial) { tutorial = false; save('osattu', true); }
   // Those still in when I went out have no place yet: they come first, as they are.
-  result = { net: false, won, m, wt: world.wt, pt: [points(world, 0), points(world, 1)], winnerName: (byId(world, world.winner) || {}).name, place: me.place, ko: me.ko, rec, rows: world.ps.slice().sort((a, b) => (a.place || 0) - (b.place || 0) || b.ko - a.ko).map(k => ({ name: k.name, col: k.col, place: k.place, tm: k.tm, ct: Math.floor(k.ct), ko: k.ko, me: k === me, cpu: k !== me })) };
+  result = { net: false, early: world.ph !== 'over', won: iWon, m, wt: world.wt, pt: [points(world, 0), points(world, 1)], winnerName: (byId(world, world.winner) || {}).name, place: me.place, ko: me.ko, rec, rows: world.ps.slice().sort((a, b) => (a.place || 0) - (b.place || 0) || b.ko - a.ko).map(k => ({ name: k.name, col: k.col, place: k.place, tm: k.tm, ct: Math.floor(k.ct), ko: k.ko, me: k === me, cpu: k !== me })) };
 }
 
 // ---- The fingers: the left half runs, the right half looks; Hyppy is on the right. While one
@@ -182,7 +194,7 @@ function pushedFar() {
 
 // ---- Menus ----
 function hideAll() {
-  $('menu').hidden = $('end').hidden = true;
+  $('menu').hidden = $('end').hidden = $('closet').hidden = true; closet = null; document.body.classList.remove('closet');
   if (window.AiPelitOutfits && AiPelitOutfits.isOpen && AiPelitOutfits.isOpen()) AiPelitOutfits.close();
 }
 function showMenu() {
@@ -200,19 +212,52 @@ const modeButtons = on => MODES.map((m, i) => `<button type="button" data-m="${i
 $('modes').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { save('pelitapa', rules = +b.dataset.m); sfx('valinta', 0.3); showMenu(); } });
 const esc = s => String(s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
 const koText = n => n === 1 ? '1 pudotus' : n + ' pudotusta';
+// ---- Hats and dances: my own figure dances while one picks, from the menu or over the room page ----
+let closet = null;   // a world of my own figure alone, while the page is open
+function openCloset() {
+  if (net) return;
+  sfx('valinta', 0.3); hideAll(); $('closet').hidden = false; document.body.classList.add('closet');
+  closet = newWorld([{ id: 'me', name: '', kind: 'me', col: 0, ...looks() }], 7);
+  Object.assign(closet, { ph: 'over', winner: 'me' });
+  Object.assign(closet.ps[0], { x: 0, z: 24, y: topAt(0, 24), yaw: Math.PI, chute: false });
+  fillCloset();
+}
+function fillCloset() {
+  const n = winsAll(), next = HATS.find(h => h.need > n), row = (list, on, k) => list.map((o, i) => { const shut = o.need > n; return `<button type="button" data-${k}="${i}"${i === on ? ' class="on"' : ''}${shut ? ' disabled' : ''}>${shut ? '🔒' : o.icon} ${o.name}${shut ? `<small>${koWins(o.need)}</small>` : ''}</button>`; }).join('');
+  $('closetNote').textContent = '🏆 ' + koWins(n) + (next ? ' · seuraava hattu: ' + next.need : ' · kaikki hatut auki!');
+  $('hats').innerHTML = row(HATS, hat, 'h'); $('dances').innerHTML = row(DANCES, dance, 'd');
+}
+const koWins = n => n === 1 ? '1 voitto' : n + ' voittoa';
+$('closet').addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if (!b || !closet) return;
+  if (b.id === 'closetDone') { sfx('valinta', 0.3); if (window.AiPelitRooms && AiPelitRooms.inRoom) hideAll(); else showMenu(); return; }
+  if (b.dataset.h) save('hattu', hat = +b.dataset.h); else save('tanssi', dance = +b.dataset.d);
+  Object.assign(closet.ps[0], looks()); sfx('valinta', 0.3); fillCloset();
+});
+// The one the camera shows dancing: me if I do, else the winner, else another of the team.
+function starOf(w) {
+  if (w === world && result && result.early) return null;   // I was out before anyone won: the list comes as always
+  const on = w.ps.filter(k => dances(w, k)); return on.find(k => k === me) || on.find(k => k.id === w.winner) || on[0] || null;
+}
+const winText = r => r.wt >= 0 ? (r.won ? 'Joukkueesi voitti!' : TEAMS[r.wt].name + ' voittivat') : r.won ? 'Voitit!' : (r.winnerName || 'Joku') + ' voitti';
+function cheer() { if (!result.cheered) { result.cheered = true; sfx(result.won ? 'voitto' : 'tappio', 0.3); } }
+
 function showEnd() {
   const r = result;
   mode = 'end'; hideAll(); letGo(); $('end').hidden = false;
-  $('endTitle').textContent = r.wt >= 0 ? (r.won ? 'Joukkueesi voitti!' : TEAMS[r.wt].name + ' voittivat') : r.won ? 'Voitit!' : r.net || r.m ? (r.winnerName || 'Joku') + ' voitti' : 'Sijoitus ' + r.place + '.';
+  $('endTitle').textContent = r.won || r.net || r.m ? winText(r) : 'Sijoitus ' + r.place + '.';
+  $('endHat').textContent = newHat ? '🎩 Uusi hattu: ' + HATS[newHat].name + '!' : ''; newHat = 0;
   $('endNote').textContent = [r.m === 2 ? TEAMS[0].name + ' ' + r.pt[0] + ' – ' + r.pt[1] + ' ' + TEAMS[1].name : '', (r.net || r.m) && !r.won && r.place && !(r.wt >= 0) ? 'Olit ' + r.place + '.' : '', koText(r.ko || 0) + (r.rec ? ' – uusi ennätys!' : ''), r.helped ? 'Tietokone pelasi välillä puolestasi' : ''].filter(Boolean).join(' · ');
   $('again').textContent = r.net ? 'Takaisin huoneeseen' : 'Uusi kierros';
   $('toMenu').hidden = r.net;
   $('endList').innerHTML = r.rows.map(o => `<li${o.me ? ' class="me"' : ''}><span><i style="background:${COLORS[o.col % COLORS.length]}"></i>${o.place && !(r.wt >= 0) ? o.place + '. ' : ''}${esc(o.name)}${o.cpu || o.helped ? ' 🤖' : ''}</span><b>${o.place === 1 ? '🏆 ' : ''}${o.place ? '' : 'jäi peliin · '}${r.m === CROWN ? '👑 ' + o.ct + ' s · ' : ''}🎯 ${o.ko}</b></li>`).join('');
-  sfx(r.won ? 'voitto' : 'tappio', 0.3);
+  cheer();
 }
 $('go').addEventListener('click', () => { sfx('valinta', 0.3); soloRound(); });
 $('again').addEventListener('click', () => { sfx('valinta', 0.3); if (result && result.net) backRoom(); else soloRound(); });
 $('friends').addEventListener('click', () => { sfx('valinta', 0.3); if (window.AiPelitRooms) AiPelitRooms.open(); });
+$('toCloset').addEventListener('click', openCloset);
 $('toMenu').addEventListener('click', () => { sfx('valinta', 0.3); showMenu(); });
 
 // ---- The 2D layer ----
@@ -357,23 +402,27 @@ function placeAll(w) {
 const menuW = newWorld(addCpus([]), 7);
 function draw(clock) {
   cx.setTransform(DPR, 0, 0, DPR, 0, 0); cx.clearRect(0, 0, W, H);
-  const w = world || menuW;
+  const w = closet || world || menuW, star = starOf(w);
   placeAll(w);
-  G3D.draw(w, world ? viewed(w) : null, clock);
+  G3D.draw(w, world && !closet ? viewed(w) : null, clock, star, closet ? LAND ? [0.22, 0] : [0, 0.16] : null);
   if (G3D.failed) { cx.fillStyle = '#2b1650'; cx.fillRect(0, 0, W, H); text('Puhelimesi ei osaa piirtää 3D-kuvaa', W / 2, H * 0.2, 17, '#ffe14a'); }
   if (mode === 'netwait') text('Odotetaan muita…', W / 2, H * 0.4, 20);
-  if (world && (mode === 'play' || mode === 'netplay')) drawHUD(world);
+  if (!world || (mode !== 'play' && mode !== 'netplay')) return;
+  if (!star) drawHUD(world); else if (result) { cheer(); text(winText(result), W / 2, SAFE_T + H * 0.14, 34, '#ffe14a'); }
 }
 let last = 0, clock = 0;
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = last ? clamp((now - last) / 1000, 0, 0.1) : 1 / 60; last = now;
   clock += dt; hurtT = Math.max(0, hurtT - dt); hitT = Math.max(0, hitT - dt); gotT = Math.max(0, gotT - dt);
-  if (net) netTick(dt);
+  if (net) {
+    netTick(dt);
+    if (net.res && mode === 'netplay' && (endT += dt) > DANCE_T) showEnd();
+  }
   else if (mode === 'play') {
     acc += dt;
     while (acc >= STEP) { acc -= STEP; soloStep(STEP); }
-    if (result && (endT += dt) > 2.2) showEnd();
+    if (result && (endT += dt) > (starOf(world) ? DANCE_T : 2.2)) showEnd();
   }
   const on = mode === 'play' || mode === 'netplay';
   soundsOf(on ? world : null);
