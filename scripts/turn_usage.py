@@ -16,6 +16,7 @@ Run by scripts/systemd/ai-pelit-turn.timer (from origin/main).
 
 import argparse
 import json
+import math
 import os
 import sys
 import urllib.request
@@ -36,8 +37,27 @@ def month_bytes(answer: dict) -> int:
     return sum(int(g["sum"]["egressBytes"] or 0) + int(g["sum"]["ingressBytes"] or 0) for g in groups)
 
 
-def ask_cloudflare(month_start: str) -> dict:
-    body = {"query": QUERY, "variables": {"a": os.environ["CLOUDFLARE_ACCOUNT_ID"].strip('"'), "s": month_start}}
+WORLD_QUERY = """query($a: String!, $s: Date!) { viewer { accounts(filter: {accountTag: $a}) {
+  durableObjectsInvocationsAdaptiveGroups(limit: 100, filter: {date: $s}) { dimensions { type } sum { requests } }
+  durableObjectsPeriodicGroups(limit: 1, filter: {date: $s}) { sum { duration } }
+} } }"""
+
+
+def world_usage(answer: dict, now: datetime) -> dict:
+    if answer.get("errors"):
+        raise RuntimeError("Cloudflare usage unavailable")
+    account = answer["data"]["viewer"]["accounts"][0]
+    groups = account["durableObjectsInvocationsAdaptiveGroups"]
+    if len(groups) >= 100:
+        raise RuntimeError("incomplete usage")
+    requests = sum(g["sum"]["requests"] / (20 if g["dimensions"]["type"] == "hibernation" else 1)
+                   for g in groups)
+    duration = sum(g["sum"]["duration"] for g in account["durableObjectsPeriodicGroups"])
+    return {"at": int(now.timestamp()*1000), "requests": math.ceil(requests), "duration": math.ceil(duration)}
+
+
+def ask_cloudflare(month_start: str, query=QUERY) -> dict:
+    body = {"query": query, "variables": {"a": os.environ["CLOUDFLARE_ACCOUNT_ID"].strip('"'), "s": month_start}}
     req = urllib.request.Request("https://api.cloudflare.com/client/v4/graphql", data=json.dumps(body).encode(), headers={
         "Authorization": f"Bearer {os.environ['CLOUDFLARE_API_TOKEN'].strip(chr(34))}",
         "Content-Type": "application/json",
@@ -58,14 +78,23 @@ def main() -> int:
     month = now.strftime("%Y-%m")
     used = month_bytes(ask_cloudflare(f"{month}-01"))
     print(f"{month}: {used / 1e9:.3f} GB")
-    if args.dry_run:
-        return 0
-    req = urllib.request.Request(args.site + "api/admin/turn-usage", method="POST",
-                                 data=json.dumps({"month": month, "bytes": used}).encode(), headers={
+    if not args.dry_run:
+        send(args.site, "turn-usage", {"month": month, "bytes": used})
+    sample = world_usage(ask_cloudflare(now.date().isoformat(), WORLD_QUERY), now)
+    print("World account usage", sample)
+    if not args.dry_run:
+        send(args.site, "world-usage", sample)
+    return 0
+
+
+def send(site, route, payload):
+    req = urllib.request.Request(site + "api/admin/" + route, method="POST",
+                                 data=json.dumps(payload).encode(), headers={
         "x-admin-key": KEY_FILE.read_text().strip(), "content-type": "application/json", "user-agent": "ai-pelit-turn",
     })
     with urllib.request.urlopen(req, timeout=30) as res:
-        print(f"{args.site}: {json.load(res)}")
+        if not json.load(res).get("ok"):
+            raise RuntimeError(route + " rejected")
     return 0
 
 

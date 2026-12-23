@@ -166,3 +166,148 @@ export class SharedWorld {
       foes:a.foes,shots:a.shots.map(({owner,...s})=>s),drops:a.drops,fx:g.fx.splice(0)};
   }
 }
+
+// Units are twentieths of a request. One active second costs 0.128 GB-s.
+// Charge the entire reservation even if the instance dies after the first frame.
+const DAY = 86400000;
+export class Budget {
+  constructor(storage) {
+    this.db = storage;
+    this.day = storage.get('day');
+    this.left = this.until = 0;
+  }
+  update(sample,now) {
+    const date = Math.floor(now/DAY);
+    if (!sample || ![sample.at,sample.requests,sample.duration].every(n=>Number.isFinite(n) && n>=0)
+        || Math.floor(sample.at/DAY)!==date || sample.at>now || now-sample.at>5400000) return false;
+    if (!this.day || this.day.date<date) {
+      this.day = {date,units:0,ms:0};
+      this.left = this.until = 0;
+    }
+    const d = this.day;
+    if (d.date!==date || sample.at<d.at || ![d.units,d.ms].every(Number.isSafeInteger)) return false;
+    // The sample includes this world. Only add the remaining account allowance
+    // to blocks already consumed. Never enlarge a day's previously reduced cap.
+    d.at = sample.at;
+    d.maxUnits = Math.min(d.maxUnits ?? 1200000,d.units-this.left+Math.floor((80000-sample.requests)*20));
+    d.maxMs = Math.min(d.maxMs ?? 60937500,d.ms-Math.max(0,this.until-now)+Math.floor((10400-sample.duration)/0.000128));
+    this.db.put('day',d);
+    return true;
+  }
+  check(now,units) {
+    const d = this.day;
+    if (!d || d.date!==Math.floor(now/DAY) || now<d.at || now-d.at>5400000 ||
+        ![d.units,d.ms,d.maxUnits,d.maxMs,d.at].every(Number.isSafeInteger) || d.units<0 || d.ms<0) return 'unknown';
+    if (d.closed || d.units>d.maxUnits || d.ms>d.maxMs) return 'closed';
+    if (this.left<units || this.until<=now+1000) {
+      if (this.left<units) { d.units+=1000; this.left=1000; }
+      if (this.until<=now+1000) { d.ms+=60000; this.until=now+60000; }
+      if (d.units>d.maxUnits || d.ms>d.maxMs) d.closed=true;
+      this.db.put('day',d);
+      if (d.closed) return 'closed';
+    }
+    this.left-=units;
+    return d.units>=d.maxUnits*0.8 || d.ms>=d.maxMs*0.8 ? 'slow' : 'ok';
+  }
+}
+
+export class WorldSession {
+  constructor(ctx,cleanName) {
+    this.ctx=ctx;
+    this.cleanName=cleanName;
+    this.sockets=new Map();
+    this.world=new SharedWorld(ctx.storage.kv);
+    this.budget=new Budget(ctx.storage.kv);
+  }
+  update(sample) {
+    return this.budget.update(sample,Date.now());
+  }
+  check(units) {
+    const now=Date.now();
+    const status=this.budget.check(now,units);
+    this.slow=status==='slow';
+    if (status==='closed' || status==='unknown') {
+      this.stop(status);
+      return status;
+    }
+  }
+  accept() {
+    const reason=this.check(20);
+    if (reason) return new Response(reason,{status:503});
+    const [client,ws]=Object.values(new WebSocketPair());
+    ws.accept();
+    if (this.sockets.size>=60) ws.close(4001,'full');
+    else {
+      this.sockets.set(ws,{since:Date.now(),count:0});
+      ws.addEventListener('message',e=>this.guard(()=>this.message(ws,e.data)));
+      ws.addEventListener('close',()=>this.drop(ws));
+      ws.addEventListener('error',()=>this.drop(ws));
+      if (!this.timer) {
+        this.last=Date.now();
+        this.next=0;
+        this.timer=setInterval(()=>this.guard(()=>this.tick()),50);
+      }
+    }
+    return new Response(null,{status:101,webSocket:client});
+  }
+  guard(fn) {
+    try { fn(); }
+    catch (error) {
+      console.error('World unavailable',error.name);
+      this.stop('unknown');
+      this.ctx.abort('World storage or simulation failure');
+    }
+  }
+  drop(ws,code=1000,reason='') {
+    const s=this.sockets.get(ws);
+    if (!s) return;
+    this.sockets.delete(ws);
+    if (s.p) this.world.leave(s.p.key);
+    try { ws.close(code,reason); } catch {}
+    if (!this.sockets.size) {
+      clearInterval(this.timer);
+      this.timer=null;
+    }
+  }
+  stop(reason) {
+    for (const ws of this.sockets.keys()) this.drop(ws,reason==='closed'?4008:4005,reason);
+  }
+  message(ws,text) {
+    const s=this.sockets.get(ws);
+    if (!s || this.check(1)) return;
+    if (Date.now()-s.since>=1000) { s.since=Date.now(); s.count=0; }
+    if (++s.count>16 || typeof text!=='string' || text.length>2048) return this.drop(ws,4003,'input');
+    let m;
+    try { m=JSON.parse(text); } catch {}
+    if (!m || typeof m!=='object') return this.drop(ws,4003,'input');
+    if (!s.p) {
+      if (m.v!==2) return this.drop(ws,4002,'version');
+      if (typeof m.key!=='string' || !/^[a-f0-9]{32}$/.test(m.key)) return this.drop(ws,4003,'key');
+      for (const [other,o] of this.sockets) if (o.p?.key===m.key) this.drop(other,4000,'replaced');
+      if (this.world.players.size>=50 || this.slow) return this.drop(ws,4001,'full');
+      const outfit=typeof m.outfit==='string' && /^[a-z0-9_-]{1,48}$/i.test(m.outfit) ? m.outfit : 'haalari';
+      s.p=this.world.join(m.key,m.save,this.cleanName(m.name)||'Kulkija',outfit);
+      if (!s.p) return this.drop(ws,4003,'save');
+    }
+    this.world.command(s.p,m);
+  }
+  tick() {
+    if (this.check(0)) return;
+    const now=Date.now();
+    const dt=Math.min(0.15,(now-this.last)/1000);
+    this.last=now;
+    const n=Math.ceil(dt*60);
+    for(let i=0;i<n;i++) this.world.step(dt/n);
+    if(now<this.next) return;
+    this.next=now+100;
+    for (const [ws,s] of this.sockets) {
+      if (!s.p) {
+        if (now-s.since>10000) this.drop(ws,4003,'timeout');
+        continue;
+      }
+      const state=this.world.snapshot(s.p);
+      state.slow=this.slow;
+      try { ws.send(JSON.stringify(state)); } catch { this.drop(ws); }
+    }
+  }
+}

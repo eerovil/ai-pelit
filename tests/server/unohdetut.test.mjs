@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { SharedWorld } from '../../rooms/unohdetut.js';
+import { SharedWorld, Budget } from '../../rooms/unohdetut.js';
 
 function setup() {
   const data = new Map();
@@ -39,4 +39,23 @@ test('A1 A2 A5 shared boss credits each fighter once across disconnect and resta
     const again=join(restarted,id,restarted.snapshot(p).save);
     assert.deepEqual([again.g.q,again.h.lvl,again.h.xp],[7,4,2]);
   }
+});
+
+test('A4 A8 reservations survive crashes and shrink with measured account use',()=>{
+  const {storage,data}=setup(), now=Date.UTC(2026,11,24,1);
+  const meter=new Budget(storage);
+  assert.equal(meter.check(now,20),'unknown');
+  meter.update({at:now,requests:0,duration:0},now);
+  assert.equal(meter.check(now,20),'ok');
+  const first=data.get('day');
+  const next=new Budget(storage);
+  assert.equal(next.check(now+1,20),'ok');
+  assert.ok(data.get('day').units>first.units && data.get('day').ms>first.ms);
+  next.update({at:now+2,requests:79999,duration:0},now+2);
+  assert.equal(next.check(now+2,1),'closed');
+  const midnight=Date.UTC(2026,11,25);
+  assert.equal(next.check(midnight,20),'unknown');
+  next.update({at:midnight,requests:0,duration:0},midnight);
+  assert.equal(next.check(midnight,20),'ok');
+  assert.equal(next.check(midnight+7200000,1),'unknown');
 });
