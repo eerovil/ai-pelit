@@ -51,3 +51,34 @@ def test_world_usage_never_treats_missing_readings_as_zero():
     groups.clear()
     with pytest.raises(RuntimeError):
         turn_usage.world_usage(result, now)
+
+
+def test_empty_utc_day_needs_recent_meters_and_keeps_stored_bytes(monkeypatch):
+    from copy import deepcopy
+    now = turn_usage.datetime(2026, 12, 24, tzinfo=turn_usage.timezone.utc)
+    recent = answer([])
+    a = recent["data"]["viewer"]["accounts"][0]
+    a.clear()
+    a.update(durableObjectsInvocationsAdaptiveGroups=[{"dimensions":{"type":"fetch"}, "sum":{"requests":8}}],
+             durableObjectsPeriodicGroups=[{"sum":dict(duration=1, rowsRead=2, rowsWritten=3, inboundWebsocketMsgCount=4)}],
+             workersInvocationsAdaptive=[{"sum":{"requests":1}}],
+             pagesFunctionsInvocationsAdaptiveGroups=[{"sum":{"requests":2}}],
+             durableObjectsSqlStorageGroups=[{"max":{"storedBytes":456}}])
+    today = deepcopy(recent)
+    daily = today["data"]["viewer"]["accounts"][0]
+    daily.update({k:[] for k in a})
+    def query(day, q):
+        if day == "2026-12-24":
+            return deepcopy(today)
+        assert day == "2026-12-21" and q.count("date_geq:") == 5
+        return recent
+    monkeypatch.setattr(turn_usage, "ask_cloudflare", query)
+    assert turn_usage.daily_sample(now) == dict(at=int(now.timestamp()*1000), requests=0, workers=0,
+                                                duration=0, reads=0, writes=0, bytes=456)
+    recent["errors"] = ["denied"]
+    with pytest.raises(RuntimeError):
+        turn_usage.daily_sample(now)
+    recent["errors"] = None
+    daily["durableObjectsPeriodicGroups"] = a["durableObjectsPeriodicGroups"]
+    with pytest.raises(RuntimeError):
+        turn_usage.daily_sample(now)

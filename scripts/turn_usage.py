@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tells the site how much the voice relay was used this month (#322), every hour on the AgentDeck host.
+"""Tells the site how much the voice relay was used this month (#322), and daily world use every 20 minutes.
 
     python3 scripts/turn_usage.py              # ask Cloudflare, write it to the site
     python3 scripts/turn_usage.py --dry-run    # print it, change nothing
@@ -20,7 +20,7 @@ import math
 import os
 import sys
 import urllib.request
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 SITE = "https://pelit.vilpponen.fi/"
@@ -72,6 +72,34 @@ def world_usage(answer: dict, now: datetime) -> dict:
     return {**extra, "at": int(now.timestamp()*1000), "requests": math.ceil(requests), "duration": math.ceil(duration)}
 
 
+def daily_sample(now: datetime) -> dict:
+    answer = ask_cloudflare(now.date().isoformat(), WORLD_QUERY)
+    if answer.get("errors"):
+        raise RuntimeError("Cloudflare usage unavailable")
+    account = answer["data"]["viewer"]["accounts"][0]
+    # At midnight a successful query can have no rows. Require a working
+    # aggregate for the same meters before accepting explicit empty arrays.
+    calls = account["durableObjectsInvocationsAdaptiveGroups"]
+    usage = account["durableObjectsPeriodicGroups"]
+    if (calls == []) != (usage == []):
+        raise RuntimeError("partial object usage")
+    storage = "durableObjectsSqlStorageGroups"
+    if [] in account.values():
+        start = (now.date() - timedelta(days=3)).isoformat()
+        recent = ask_cloudflare(start, WORLD_QUERY.replace("date:", "date_geq:"))
+        world_usage(recent, now)
+        if calls == []:
+            calls.append({"dimensions": {"type": "fetch"}, "sum": {"requests": 0}})
+            usage.append({"sum": dict(duration=0, rowsRead=0, rowsWritten=0, inboundWebsocketMsgCount=0)})
+        for key in ("workersInvocationsAdaptive", "pagesFunctionsInvocationsAdaptiveGroups"):
+            if account[key] == []:
+                account[key] = [{"sum": {"requests": 0}}]
+        if account[storage] == []:
+            # Retained bytes do not reset at midnight.
+            account[storage] = recent["data"]["viewer"]["accounts"][0][storage]
+    return world_usage(answer, now)
+
+
 def ask_cloudflare(month_start: str, query=QUERY) -> dict:
     body = {"query": query, "variables": {"a": os.environ["CLOUDFLARE_ACCOUNT_ID"].strip('"'), "s": month_start}}
     req = urllib.request.Request("https://api.cloudflare.com/client/v4/graphql", data=json.dumps(body).encode(), headers={
@@ -96,7 +124,7 @@ def main() -> int:
     print(f"{month}: {used / 1e9:.3f} GB")
     if not args.dry_run:
         send(args.site, "turn-usage", {"month": month, "bytes": used})
-    sample = world_usage(ask_cloudflare(now.date().isoformat(), WORLD_QUERY), now)
+    sample = daily_sample(datetime.now(timezone.utc))
     print("World account usage", sample)
     if not args.dry_run:
         send(args.site, "world-usage", sample)
