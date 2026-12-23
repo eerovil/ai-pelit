@@ -256,6 +256,11 @@ function blaster(w, k, o, spread, dt, rnd) {
   const g = WPN[k.wpn], t = Math.hypot(p[0] - m[0], p[1] - m[1], p[2] - m[2]) / g.v, R = rnd || Math.random;
   // The same for one in the air: a jump lasts a second now, and the balls would pass under it.
   if (Math.abs(o.vy) > 0.5) p[1] = Math.max(groundAt(o.dx, o.dz) + 0.9, p[1] + o.vy * t - GRAV * t * t / 2);
+  // And for one on a slope, whose feet follow the ground; never into the hill between.
+  else if (o.dy < groundAt(o.dx, o.dz) + 0.1) {
+    const x = p[0] + o.vx * t, z = p[2] + o.vz * t, y = p[1] + groundAt(x, z) - groundAt(o.dx, o.dz);
+    p[1] = clear(m, [x, y, z]) ? y : Math.max(y, p[1]);
+  }
   const d = [p[0] + o.vx * t - m[0], p[1] - m[1], p[2] + o.vz * t - m[2]], n = Math.hypot(d[0], d[1], d[2]) || 1;
   for (let i = 0; i < 3; i++) d[i] = d[i] / n + (R() + R() - 1) * spread;
   k.fireT = g.dt; k.shots++; k.dir = d;

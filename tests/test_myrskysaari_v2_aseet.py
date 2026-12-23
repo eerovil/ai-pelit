@@ -114,13 +114,31 @@ def test_every_hill_is_run_up_and_down_on_the_ground(site, context):
 def test_a_hill_hides_and_from_its_top_the_sight_is_open(site, context):
     page = open_game(site, context)
     r = page.evaluate("() => { " + WORLD + """
-      const see = (ax, az, bx, bz) => { put(a, ax, az); put(b, bx, bz); return !!openSpot([a.x, a.y + 1.5, a.z], b); };
+      const see = (ax, az, bx, bz) => { put(a, ax, az); put(b, bx, bz);
+        a.mag = 14; a.fireT = a.reload = 0; const shot = !!blaster(w, a, b, 0, STEP, () => 0.5); w.balls.length = 0; return [!!openSpot([a.x, a.y + 1.5, a.z], b), shot]; };
       const ball = (x, z, dx) => { put(b, 16, 25); w.balls.push({ by: a.id, col: 0, g: 0, x, y: 1.2, z, d: [dx, 0, 1], t: 0, real: true }); let n = 0; w.fx.length = 0; for (let i = 0; i < 60; i++) stepBalls(w, STEP, () => n++); return [n, w.fx.length]; };
       // Across the big hill, 5 m high; then both on its top; the camera never under the ground.
       let under = 0;
       for (const h of HILLS) for (let i = 0; i < 48; i++) for (const p of [-0.8, 0, 0.7]) { const t = i / 48 * TAU; for (const q of [0.3, 0.6, 0.9]) { put(a, h.x + Math.sin(t) * h.foot * q, h.z + Math.cos(t) * h.foot * q); const v = camOf(a, i * 1.7, p); if (v.eye[1] < groundAt(v.eye[0], v.eye[2])) under++; } }
       return [see(16, 5, 16, 25), see(14.5, 14, 14.5, 16.4), ball(16, 5, 0), under]; }""")
-    assert r == [False, True, [0, 1], 0]
+    assert r == [[False, False], [True, True], [0, 1], 0]
+
+
+def test_a_runner_going_up_or_down_a_hill_is_hit(site, context):
+    page = open_game(site, context)
+    r = page.evaluate("() => [1, -1].map(way => [0, 3].map(g => { " + WORLD + """
+      let hits = 0, n = 0;
+      for (const h of HILLS) for (let q = 0; q < 24; q++) for (const D of [8, 12, 15]) {
+        const t = q / 24 * TAU, X = Math.sin(t), Z = Math.cos(t), mid = (h.top + h.foot) / 2, ax = h.x + X * (mid + D), az = h.z + Z * (mid + D);
+        if (Math.hypot(ax, az) > ISLE_R - 1 || !roomAt(ax, az, 0.5)) continue;
+        let free = true; for (let d = h.top; d < h.foot; d += 0.2) if (!roomAt(h.x + X * d, h.z + Z * d, 0.5)) free = false;
+        if (!free) continue;
+        put(a, ax, az); put(b, h.x + X * mid, h.z + Z * mid); b.ix = X * way; b.iz = Z * way; b.vx = b.ix * RUN; b.vz = b.iz * RUN;
+        a.wpn = 0; a.mag = 14; a.fireT = a.reload = 0; if (g) equip(a, g);
+        if (!blaster(w, a, b, 0, STEP, () => 0.5)) continue;
+        n++; let hit = 0; for (let i = 0; i < 60; i++) { move(b, STEP); stepBalls(w, STEP, () => { hit = 1; }); } hits += hit; w.balls.length = 0; }
+      return [hits / n, n]; }))""")
+    assert all(rate > 0.8 and n >= 10 for way in r for rate, n in way), r
 
 
 def test_starts_solids_and_blasters_stand_on_something_and_are_the_same_for_a_seed(site, context):
@@ -129,7 +147,8 @@ def test_starts_solids_and_blasters_stand_on_something_and_are_the_same_for_a_se
       for (const s of MAP) for (const i of [-1, 1]) for (const j of [-1, 1]) if (groundAt(s.x + i * s.w / 2, s.z + j * s.d / 2) < s.y - 1e-9) bad++;
       for (let seed = 1; seed < 150; seed++) { const w = newWorld(""" + SIX + """, seed), v = newWorld(""" + SIX + """, seed);
         if (JSON.stringify(w.items) !== JSON.stringify(v.items) || w.items.length !== 8 || w.items.filter(o => !o.at).length !== 6) bad++;
-        for (const k of w.ps) if (Math.abs(k.y - groundAt(k.x, k.z)) > 1e-9) bad++;
+        for (const k of w.ps) if (Math.abs(k.y - groundAt(k.x, k.z)) > 1e-9 || !roomAt(k.x, k.z, BODY_R)) bad++;
+        for (const o of w.items) if (o.y === groundAt(o.x, o.z) && !roomAt(o.x, o.z, BODY_R)) bad++;
         w.items.forEach((o, i) => { if (Math.abs(o.y - topAt(o.x, o.z)) > 1e-9 || Math.hypot(o.x, o.z) > ISLE_R - 1) bad++; if (o.y > 1.5) high++;
           if (o.at) { const c = w.circles[LATE[i - 6][1]]; if (Math.hypot(o.x - c.x, o.z - c.z) > c.r || !roomAt(o.x, o.z, 0.5)) bad++; }
           for (const k of w.ps) if (Math.hypot(k.x - o.x, k.z - o.z) < 3 && !o.at) bad++; }); }
@@ -167,6 +186,16 @@ def test_a_guest_gets_a_blaster_once_and_everyone_sees_it_gone(phones):  # noqa:
     assert n >= 1 and host.evaluate("1e5 - me.hp") >= 34 * min(n, 2)
     for p in (host, guest, other):
         assert p.errors == []
+
+
+def test_the_last_ball_of_a_blaster_looks_right_to_the_others(phones):  # noqa: F811
+    host, guest = room(phones)
+    host.evaluate(QUIET)
+    r = guest.evaluate("""([id]) => { const k = byId(world, id), say = o => { const a = { id, n: k.name, c: k.col, w: 0, o: '', p: [k.x, k.y, k.z, 0, 0, 0, 0, 0], ko: 0, hp: 100, by: '', own: k.own, s: 0, ep: 0, ack: ['', 0], m: 1, rl: 0, j: 0, d: [0, 0, 1], out: null, ...o };
+        world.balls.length = 0; world.ph = 'play'; guestState({ round: net.round, seq: net.lastSeq + 1, seed: world.seed, rt: world.rt, ph: 'play', it: 0, ps: [a] }); return world.balls.map(b => b.g); };
+      const n = k.gn, s = k.shots; k.wpn = 3;
+      return [say({ g: 0, gn: n, sh: s + 1 }), say({ g: 2, gn: n + 1, sh: s + 2 }), k.wpn]; }""", [host.evaluate("AiPelitRooms.me")])
+    assert r == [[3], [2, 2, 2], 2]
 
 
 def test_a_reload_keeps_the_picked_up_blaster_and_its_balls(phones):  # noqa: F811

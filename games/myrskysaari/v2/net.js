@@ -103,7 +103,12 @@ function guestState(m) {
       else if (a.gn > k.gn) { k.gn = a.gn; equip(k, a.g); }
       if (!net.cpuMine) net.h = a.own;
     }
-    if (k !== me || net.cpuMine) { setSpot(k, a.p); pushSpot(k); k.wpn = a.g; k.gn = a.gn; showShots(k, a.sh, a.d); k.jumps = a.j; }
+    if (k !== me || net.cpuMine) {
+      setSpot(k, a.p); pushSpot(k);
+      // The shot that empties a blaster comes with the ordinary one already back: drawn first, as what it was.
+      if (a.gn > k.gn) k.wpn = a.g;
+      showShots(k, a.sh, a.d); k.wpn = a.g; k.gn = a.gn; k.jumps = a.j;
+    }
     if (a.out && !k.out) { knockOut(w, k, a.out[0], a.out[1]); const by = byId(w, a.by); w.feed.push({ rt: w.rt, by: by ? by.name : '', who: k.name }); }
     k.shots = Math.max(k.shots, a.sh);
   }
