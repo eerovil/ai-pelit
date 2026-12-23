@@ -1,5 +1,5 @@
 'use strict';
-// Myrskysaari v4 (#696): the rules in plain numbers, with no drawing. A small island, a toy
+// Myrskysaari v5 (#696): the rules in plain numbers, with no drawing. A small island, a toy
 // blaster that fires by itself when the sight is on an opponent, and a storm that closes in; the
 // last player standing wins. v2 (eeron-omat-taskit#534): hills and ledges, a jump that reaches
 // them, and better blasters to pick up. v4: a bigger island with a village and a harbour, pads that
