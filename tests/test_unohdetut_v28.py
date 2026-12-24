@@ -2571,3 +2571,34 @@ def test_moon_idle_and_slow_link(site,context):
       return [game.chapter,n,roll,h.swing>0];
     }""")==[10,0,True,True]
     assert not p.errors
+
+
+@pytest.mark.parametrize('cue', ['word', 'bar'])
+def test_moon_dodge_on_delayed_cue(site,context,cue):
+    p=open_game(site,context,save(q=8,lvl=31,rest={"area":"kyla","x":17,"z":17}),simulate=False)
+    delayed_world(p,100)  # 50 ms each way, snapshots every 100 ms
+    p.click('#go')
+    p.wait_for_function('!!window.player')
+    p.evaluate(MOON_START.split('for(let i=0;i<30;i++) WorldLink.tick')[0]+"""
+      sim.change(player,()=>{
+        Object.assign(player.g,{chapter:10,q:Chapters.get(10).bossStep});
+        Object.assign(player.h,{x:mid(51),z:mid(-460)});
+        player.g.ground=new Set(Land.around(player.h));
+        return true;
+      });
+    }""")
+    result=p.evaluate("""cue=>{
+      let frame=0,roll=null;
+      // React to the phone's displayed cue, never to the server's timer.
+      text=s=>{if(cue==='word' && s==='VÄISTÄ!') roll??=frame+15};
+      bar=(x,y,w,h,k,color)=>{if(cue==='bar' && color==='#ff9348' && k>=1) roll??=frame};
+      for(;frame<300;frame++){
+        hud(1/60);
+        WorldLink.tick({dodge:frame===roll},1/60);
+        network();
+        if(player.h.gleam || roll!==null && frame>roll+30) break;
+      }
+      return {roll,caught:!!player.h.gleam};
+    }""",cue)
+    assert result['roll'] is not None and result['caught'],result
+    assert not p.errors

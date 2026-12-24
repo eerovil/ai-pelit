@@ -436,9 +436,10 @@ function hud(dt) {
   const highBar = !LAND && boss?.kind === 'louhi';
   if (boss) {
     const w = Math.min(300, W - 60), y = highBar ? top + 104 : y0 + (LAND ? (boss.kind==='nielu'?56:40) : 68);
+    // Leave time for the snapshot to arrive and the roll to reach the world.
     if(boss.kind==='nielu' && boss.st==='wind')
-      bar(W/2-w/2,y+15,w,6,1-boss.t/boss.t0,'#ff9348');
-    const breath=boss.st==='wind'?(boss.t<.32?'VÄISTÄ!':LAND?'Väistä kun palkki täyttyy':'Nielu · väistä palkin täyttyessä'):
+      bar(W/2-w/2,y+15,w,6,Math.min(1,(boss.t0-boss.t)/(boss.t0-.2)),'#ff9348');
+    const breath=boss.st==='wind'?(boss.t<.5?'VÄISTÄ!':LAND?'Väistä kun palkki täyttyy':'Nielu · väistä palkin täyttyessä'):
       boss.st==='rest' && h.gleam?'Valo tarttui · lyö!':'Nielu · odota imaisua';
     if (!highBar) text(boss.kind==='nielu'?breath:KIND[boss.kind].name||'Hiiden hirvi', W / 2, y - 16, 14, '#d8ffe9', 'center');
     bar(W / 2 - w / 2, y, w, 9, boss.hp / boss.maxHp, boss.st === 'stun' ? '#ffd45a' : '#58c98f');
