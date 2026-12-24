@@ -456,7 +456,7 @@ function land(b, low) {
   mode = 'land'; landT = 0; hold = false; arm = armT = 0; armK = 1;
   if (fall) { snd('tomahdys', { vol: 1 }) || noise(0.35, 0.18, 300); }
   else {
-    snd('tomahdys', { vol: 0.8, rate: 1.15 }) || noise(0.12, 0.2, 200);
+    window.AiPelitTausta?.effect() || snd('tomahdys', { vol: 0.8, rate: 1.15 }) || noise(0.12, 0.2, 200);
     if (stuck) snd('onnistui', { vol: 0.3, delay: 0.15 });
   }
 }
@@ -846,6 +846,7 @@ requestAnimationFrame(frame);
 </script>
 <script src="../../../scores.js" data-game="voimistelu" data-order="high" data-corner="bottom-right"></script>
 <script>if (window.AiPelitScores) AiPelitScores.format(s => fmt(s, 3));</script>
+<script src="../../../lib/musiikki-3/soitin.js" data-theme="urheilu" data-effect="voimistelu"></script>
 <script src="../../../back.js"></script>
 </body>
 </html>

@@ -411,7 +411,8 @@ function enter(a, res) {
   const d = a.d || { x: 1.5, y: ENTRY_Y, a: res.halves * Math.PI, w: 0, k: 0 };
   a.d = Object.assign({}, d, { vy: -3, vx: 0.3 });
   splash(a, d.x, res.splash);
-  A.play('loiskis', { vol: Math.min(1, 0.35 + res.splash * 0.25) * (a.mine ? 1 : 0.6), rate: 1.25 - Math.min(0.5, res.splash * 0.15) }) || tone(180, 0.3, 'triangle', 0.05, 60);
+  const sound = { vol: Math.min(1, 0.35 + res.splash * 0.25) * (a.mine ? 1 : 0.6), rate: 1.25 - Math.min(0.5, res.splash * 0.15) };
+  (a.mine && window.AiPelitTausta?.effect(sound)) || A.play('loiskis', sound) || tone(180, 0.3, 'triangle', 0.05, 60);
   if (a.mine) {
     if (isNet()) K.send({ t: 'end', r: res, a: [r3(d.x), r3(d.y), r3(d.a), r3(d.w), r2(d.k)] });
     if (res.why) A.play('virhe', { vol: 0.4, delay: 0.3 }) || tone(160, 0.3, 'sawtooth', 0.05, 70);
@@ -843,6 +844,7 @@ showMenu();
 requestAnimationFrame(frame);
 </script>
 <script src="../../../scores.js" data-game="uimahyppy" data-order="high" data-corner="top-right"></script>
+<script src="../../../lib/musiikki-3/soitin.js" data-theme="urheilu" data-effect="uimahyppy"></script>
 <script src="../../../back.js"></script>
 </body>
 </html>

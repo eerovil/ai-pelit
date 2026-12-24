@@ -365,7 +365,7 @@ function letGoPole() {
 function plantNow(px, v) {
   const a = th;
   a.phase = 'pole'; a.t = 0; a.tau = 0; a.px = px; a.x = px; a.v = v; a.vrel = v; a.sw = 0;
-  if (a.mine) S.play('seivas', { vol: 0.9 }) || tone(140, 0.12, 'triangle', 0.08, 90);
+  if (a.mine) window.AiPelitTausta?.effect() || S.play('seivas', { vol: 0.9 }) || tone(140, 0.12, 'triangle', 0.08, 90);
 }
 // Let go: the four numbers decide the vault; the flight shows it, the same on every phone.
 function vaultNow(px, v, sw, tr) {
@@ -1006,6 +1006,7 @@ showMenu();
 requestAnimationFrame(frame);
 </script>
 <script src="../../../scores.js" data-game="seivashyppy" data-order="high" data-corner="top-right"></script>
+<script src="../../../lib/musiikki-3/soitin.js" data-theme="urheilu" data-effect="seivashyppy"></script>
 <script src="../../../back.js"></script>
 </body>
 </html>

@@ -346,7 +346,7 @@ function landed() {
     a.leads = K.comp && K.standings()[0] && a.mark > K.bestOf(K.standings()[0]);
     // v7: every jumper lands in the sand with a sound, a friend's quieter; the crowd claps a new
     // lead or the player's own record.
-    const sand = S.play('hiekka', { vol: a.mine ? 1 : 0.5 });
+    const sand = (a.mine && window.AiPelitTausta?.effect()) || S.play('hiekka', { vol: a.mine ? 1 : 0.5 });
     if (a.mine) {
       a.record = K.record(a.mark);
       if (sand) S.play('onnistui', { delay: 0.2, vol: 0.3 });
@@ -923,6 +923,7 @@ showMenu();
 requestAnimationFrame(frame);
 </script>
 <script src="../../../scores.js" data-game="pituushyppy" data-order="high" data-corner="top-right"></script>
+<script src="../../../lib/musiikki-3/soitin.js" data-theme="urheilu" data-effect="pituushyppy"></script>
 <script src="../../../back.js"></script>
 </body>
 </html>

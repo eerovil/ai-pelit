@@ -391,7 +391,7 @@ function throwNow(ang, v, dir) {
 }
 function landed() {
   th.phase = 'land'; th.t = 0;
-  S.play('tomahdys', { vol: th.mine ? 0.9 : 0.45 });
+  (th.mine && window.AiPelitTausta?.effect()) || S.play('tomahdys', { vol: th.mine ? 0.9 : 0.45 });
   if (th.mark >= 0) {
     th.leads = K.comp && K.standings()[0] && th.mark > K.bestOf(K.standings()[0]);
     if (th.mine) {
@@ -896,6 +896,7 @@ showMenu();
 requestAnimationFrame(frame);
 </script>
 <script src="../../../scores.js" data-game="saappaanheitto" data-order="high" data-corner="top-right"></script>
+<script src="../../../lib/musiikki-3/soitin.js" data-theme="urheilu" data-effect="saappaanheitto"></script>
 <script src="../../../back.js"></script>
 </body>
 </html>

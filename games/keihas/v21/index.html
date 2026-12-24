@@ -343,7 +343,7 @@ function throwNow(relX, vrun, ang) {
   a.jav = javelin(relX, vrun, ang, lv());
   const f = flight(relX, vrun, ang, lv());
   a.mark = f.mark; a.why = f.why;
-  if (a.mine) S.play('suhahdus', { vol: 0.8 }) || tone(520, 0.18, 'sawtooth', 0.06, 160);
+  if (a.mine) window.AiPelitTausta?.effect() || S.play('suhahdus', { vol: 0.8 }) || tone(520, 0.18, 'sawtooth', 0.06, 160);
 }
 function landed() {
   th.phase = 'land'; th.t = 0;
@@ -924,6 +924,7 @@ showMenu();
 requestAnimationFrame(frame);
 </script>
 <script src="../../../scores.js" data-game="keihas" data-order="high" data-corner="top-right"></script>
+<script src="../../../lib/musiikki-3/soitin.js" data-theme="urheilu" data-effect="keihas"></script>
 <script src="../../../back.js"></script>
 </body>
 </html>

@@ -406,7 +406,7 @@ function takeOff(d, v) {
   const a = th;
   a.phase = 'air'; a.t = 0; a.x = -d;
   a.f = flight(d, v, a.bar);
-  if (a.mine && !AU.play('ponnistus')) tone(300, 0.12, 'triangle', 0.06, 620);
+  if (a.mine && !window.AiPelitTausta?.effect() && !AU.play('ponnistus')) tone(300, 0.12, 'triangle', 0.06, 620);
   if (a.mine) AU.play('suhahdus', { vol: 0.35, delay: 0.05 });
 }
 function airTap() {
@@ -1059,6 +1059,7 @@ showMenu();
 requestAnimationFrame(frame);
 </script>
 <script src="../../../scores.js" data-game="korkeushyppy" data-order="high" data-corner="top-right"></script>
+<script src="../../../lib/musiikki-3/soitin.js" data-theme="urheilu" data-effect="korkeushyppy"></script>
 <script src="../../../back.js"></script>
 </body>
 </html>

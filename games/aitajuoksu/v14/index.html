@@ -272,7 +272,7 @@ function move(r, dt, clock) {
     const hx = HURDLES[i];
     if (!(r.down >> i & 1) && x0 < hx && r.x >= hx && r.y < CLEAR) {
       r.down |= 1 << i; r.v *= HIT_KEEP; r.stum = STUMBLE; r.hits++;
-      if (r === me) { S.play('rima', { vol: 0.8 }) || tone(160, 0.18, 'sawtooth', 0.09, 70); texts.push({ s: 'Kolaus!', t: 0 }); }
+      if (r === me) { window.AiPelitTausta?.effect() || S.play('rima', { vol: 0.8 }) || tone(160, 0.18, 'sawtooth', 0.09, 70); texts.push({ s: 'Kolaus!', t: 0 }); }
     }
   }
   r.ph += r.v * dt * 1.5;
@@ -934,6 +934,7 @@ addEventListener('load', () => pickBoard(dist, hurdles)); // scores.js loads aft
 requestAnimationFrame(frame);
 </script>
 <script src="../../../scores.js" data-game="aitajuoksu" data-order="low" data-corner="top-right"></script>
+<script src="../../../lib/musiikki-3/soitin.js" data-theme="urheilu" data-effect="aitajuoksu"></script>
 <script src="../../../back.js"></script>
 </body>
 </html>

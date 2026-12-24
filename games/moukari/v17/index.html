@@ -426,7 +426,7 @@ function throwNow(ang, v) {
 function landed() {
   th.phase = 'land'; th.t = 0;
   // v4: every hammer lands with a thud, a friend's quieter (one stopped by the cage too).
-  S.play('tomahdys', { vol: th.mine ? 1 : 0.5 });
+  (th.mine && window.AiPelitTausta?.effect()) || S.play('tomahdys', { vol: th.mine ? 1 : 0.5 });
   if (th.mark >= 0) {
     th.leads = K.comp && K.standings()[0] && th.mark > K.bestOf(K.standings()[0]);
     if (th.mine) {
@@ -955,6 +955,7 @@ showMenu();
 requestAnimationFrame(frame);
 </script>
 <script src="../../../scores.js" data-game="moukari" data-order="high" data-corner="top-right"></script>
+<script src="../../../lib/musiikki-3/soitin.js" data-theme="urheilu" data-effect="moukari"></script>
 <script src="../../../back.js"></script>
 </body>
 </html>
