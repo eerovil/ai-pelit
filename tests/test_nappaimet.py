@@ -60,7 +60,7 @@ CASES = {
     "koulupako": ([click("#alusta")], "mode === 'play'", [RIGHT, UP, ("Space", "jumpPtr !== null", "jumpPtr === null"),
         ("KeyE", "usePtr !== null", "usePtr === null", "nearUse = () => ({ id: 'ulko', label: 'Ovi' })")]),
     "labyrintti": ([click("#aloita")], "mode === 'play'", [RIGHT, UP]),
-    "last-signal": ([click("#uusi"), "if (!G.paused) throw 0; document.querySelector('#panel button').click()"], "G.mode === 'sub' && !G.paused", [
+    "last-signal": ([click("#uusi"), "if (!G.paused) throw 0; document.querySelector('#panel button').click()"], "G.mode === 'sub' && !G.paused && (r => document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))(document.querySelector('#stick').getBoundingClientRect())?.closest('#stick')", [
         ("KeyD", "input.x > 0.9", "input.x === 0"), ("ArrowUp", "input.y < -0.9", "input.y === 0"), ("KeyQ", "G.pingCd > 0", None)]),
     "lattia-on-laavaa": ([GO], "mode === 'play' && world.ph === 'play'", [
         RIGHT, UP, ("Space", "jumpPtr !== null", "jumpPtr === null"), ("KeyE", "shoveFlash > 0 || me.cd > 0", None)]),
@@ -93,7 +93,8 @@ CASES = {
         ("Space", "squat", "!squat"), ("KeyD", "held === -1", "held === 0"), ("KeyA", "held !== 0", "held === 0"), ("KeyW", "twistHeld", "!twistHeld")]),
     "uimahyppy": ([GO], "th && th.mine && th.phase === 'ready'", [("KeyA", "twistHeld", "!twistHeld"), ("Space", "ptr !== null", "ptr === null")]),
     "unohdetut": ([GO, "document.querySelector('#network').style.visibility = 'hidden'", "if (mode !== 'play') { document.querySelector('#card').dispatchEvent(new Event('pointerup')); throw 0; }"], "mode === 'play'", [
-        RIGHT, UP, ("Space", "hitPress > 0", None), ("ShiftLeft", "taps.dodge > 0", None, "game.sword = true"), ("KeyE", "taps.cast > 0", None, "game.fire = true")]),
+        RIGHT, UP, ("Space", "hitPress > 0", None, "spotNear = () => null"), ("ShiftLeft", "taps.dodge > 0", None, "game.sword = true"), ("KeyE", "taps.cast > 0", None, "game.fire = true"),
+        ("Space", "mode === 'card'", "document.querySelector('#cardText').textContent === 'b'", "cards(['a', 'b']); lineT -= 1000")]),
     "vain-ylos": ([click("#alusta")], "mode === 'play'", [RIGHT, UP, ("Space", "jumpPtr !== null", "jumpPtr === null")]),
     "voimistelu": (["newRoutine()"], "mode === 'bar'", [("Space", "hold", "!hold"), ("KeyW", "mode === 'air'", None)]),
     "vuoristorata": ([click("#aja")], "!document.querySelector('#ohjaimet').classList.contains('hidden')", [
@@ -183,7 +184,7 @@ def test_the_mouse_turns_the_view_and_a_menu_gets_the_pointer_back(slug, site, b
 
     def turns():
         was = page.evaluate(yaw)
-        page.mouse.move(700 if page.evaluate("window.side = !window.side") else 640, 300, steps=4)   # no button held
+        page.mouse.move(page.evaluate("window.mouseX = (window.mouseX || 640) + 60"), 300, steps=4)   # no button held
         page.wait_for_function(f"was => Math.abs({yaw} - was) > 0.1", arg=was, timeout=5000, polling=16)
 
     turns()
@@ -287,6 +288,16 @@ def test_typing_shortcuts_and_page_buttons_keep_their_keys(play):
         page.keyboard.press("Tab")
     page.keyboard.press("Space")        # reached with Tab: Space is the button's
     assert page.evaluate("[clicks, log.length]") == [2, 0]
+
+
+def test_a_direction_held_while_a_menu_closes_takes_hold(play):
+    page = play()
+    page.evaluate("document.body.insertAdjacentHTML('beforeend', '<div id=valikko style=\"position:fixed;inset:0;z-index:9\"></div>')")
+    page.keyboard.down("d")
+    assert page.evaluate("now.size") == 0
+    page.evaluate("document.querySelector('#valikko').remove()")
+    page.keyboard.down("d")             # the keyboard repeats a held key
+    assert page.evaluate("stick()") == [1, 0]
 
 
 def test_the_mouse_is_a_finger_beside_the_keys(play):

@@ -173,7 +173,11 @@
       hint: 'Välilyönti pohjassa: kyykkyyn · A D: voltti taakse tai eteen · W: kierre',
     },
     uimahyppy: { keys: { Space: MIDDLE, Left: '#pad [data-act=kierre]', Right: '#pad [data-act=voltti]' }, hint: 'Välilyönti: ponnista · A: kierre · D: voltti' },
-    unohdetut: { sticks: stick, keys: { Space: id('hit'), Shift: id('dodge'), KeyE: id('cast') }, hint: 'WASD: liiku · Välilyönti: lyö · Vaihto: väistä · E: loitsu' },
+    unohdetut: {
+      sticks: stick,
+      keys: { Space: { pick: function () { return mode === 'talk' ? '#talk' : mode === 'card' ? '#card' : id('hit'); } }, Shift: id('dodge'), KeyE: id('cast') },
+      hint: 'WASD: liiku · Välilyönti: lyö ja jatka juttua · Vaihto: väistä · E: loitsu',
+    },
     'vain-ylos': jump,
     voimistelu: {
       keys: { Space: MIDDLE, Up: { at: MIDDLE, swipe: [0, -80] }, Left: { at: MIDDLE, swipe: [-80, 0] }, Right: { at: MIDDLE, swipe: [80, 0] } },
@@ -268,6 +272,7 @@
     if (e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey || !used(e.code) || typing(e.target)) return;
     if (tabbed && (e.code === 'Space' || e.code === 'Enter') && e.target.closest && e.target.closest('button, a')) return;
     e.preventDefault();   // no page scrolling, and no press of the button the mouse last clicked
+    if (e.repeat && held[e.code]) steer();   // held down while a menu still lay over the stick
     if (e.repeat || held[e.code]) return;
     press(e.code);
     steer();
