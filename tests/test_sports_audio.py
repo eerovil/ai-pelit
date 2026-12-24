@@ -127,7 +127,7 @@ def check_special_contacts(page, slug):
     # Check event routing independently of readiness and the old fallback library.
     action, expected = {
         "jalkapallo": ("""
-          state='play'; owner={vx:5,vy:0}; tick(.25);tick(.25);
+          state='play'; owner={vx:0,vy:0}; ball={vx:5,vy:0}; tick(.25);tick(.25);
           owner=null; tick(1); cheer();
         """, ["dribble","net"]),
         "lentopallo": ("""
@@ -140,8 +140,8 @@ def check_special_contacts(page, slug):
         "pesis": ("""
           eventSound('koppi');eventSound('kiinni');state='play';
           runners=[{i:0,run:true,at:0}];hearEvents();
-          runners[0]={i:0,run:false,at:1};hearEvents();hearEvents();
-        """, ["glove","glove","base"]),
+          runners[0]={i:0,run:false,at:1};hearEvents();hearEvents();eventSound('juoksu');
+        """, ["glove","glove","base","base"]),
         "kiekkoammunta": ("""
           start('skeet');call();call();
           const disc=round.discs[0];resolveDisc(disc,true);resolveDisc(disc,true);advance();

@@ -277,6 +277,23 @@ def room(site, browser):
         ctx.close()
 
 
+def test_guest_hears_dribbling_from_the_hosts_ball_speed(room):
+    host, [guest] = room("Eero", "Aino")
+    snap = host.evaluate("""() => {
+      state='play'; owner=players[0]; owner.vx=5; owner.vy=0;
+      stepBall(1/60,true);
+      return snapshot();
+    }""")
+    assert snap["o"] == 0 and snap["b"][3:] == [5, 0]
+    assert guest.evaluate("""s => {
+      const cues=[];
+      AiPelitTausta.effect=k=>{cues.push(k);return true};
+      applySnapshot(s);
+      for(let i=0;i<30;i++) tick(1/60);
+      return cues.filter(k=>k==='dribble').length;
+    }""", snap) == 1
+
+
 def test_a_guest_hears_the_hosts_save_tackle_and_post(room):
     host, [guest] = room("Eero", "Aino")
     guest.evaluate(SPY)

@@ -613,10 +613,12 @@ function update(dt) {
 }
 let carrier, touchDistance = 0;
 function tick(dt) {
-  const moving = state === 'play' && owner && Math.hypot(owner.vx, owner.vy) > 0.5;
+  // The held ball follows its owner. Only its velocity reaches guests.
+  const speed = state === 'play' && owner ? Math.hypot(ball.vx, ball.vy) : 0;
+  const moving = speed > 0.5;
   if (!moving || carrier !== owner) touchDistance = 0;
   carrier = moving ? owner : null;
-  if (carrier && (touchDistance += dt * Math.hypot(owner.vx, owner.vy)) >= 2.4) {
+  if (carrier && (touchDistance += dt * speed) >= 2.4) {
     touchDistance = 0;
     window.AiPelitTausta?.effect('dribble', { vol: 0.5, rate: 1.15 });
   }

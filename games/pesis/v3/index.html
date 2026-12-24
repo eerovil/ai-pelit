@@ -130,7 +130,11 @@ function eventSound(k) {
   else if (k === 'koppi' || k === 'kiinni') window.AiPelitTausta?.effect('glove', { rate: 0.82 }) || S.play('osuma', { vol: 0.26 }) || tone(330, 0.06, 'triangle', 0.06);
   else if (k === 'heitto') S.play('suhahdus', { vol: 0.25, rate: 1.3 });
   else if (k === 'palo') S.play('pilli', { vol: 0.7 }) || tone(2000, 0.2, 'sine', 0.05);
-  else if (k === 'juoksu') S.play('onnistui', { vol: 0.3 }) || tone(880, 0.15, 'sine', 0.04);
+  else if (k === 'juoksu') {
+    // At home the runner has already left the lineup on every phone.
+    window.AiPelitTausta?.effect('base');
+    S.play('onnistui', { vol: 0.3 }) || tone(880, 0.15, 'sine', 0.04);
+  }
   else if (k === 'laiton') S.play('naksu', { vol: 0.5 }) || tone(200, 0.05, 'square', 0.03);
   else if (k === 'vaihto') S.play('pilli2', { vol: 0.7 }) || tone(1900, 0.4, 'sine', 0.05);
 }
