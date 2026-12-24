@@ -79,7 +79,7 @@ Short forms; the full text and the reasons are in [docs/agents/rules.md](docs/ag
 
 The site is Cloudflare Pages; `/api/` is Pages Functions (`functions/api/[[path]].js` →
 `server/api.js`) over a D1 database (`migrations/`). Shared scripts under `public/` (`back.js`,
-`scores.js`, `rooms.js`, `kaverit.js`, `outfits.js`) serve every published version: change them
+`scores.js`, `rooms.js`, `kaverit.js`, `nappaimet.js`, `outfits.js`) serve every published version: change them
 only in ways all of those keep working with. Read the file before you use or change its part:
 
 - When a game or change uses one of these, [docs/agents/online-extras.md](docs/agents/online-extras.md): high scores (`scores.js`), play
