@@ -204,7 +204,7 @@ test('W4 warn once per approach to either forest exit until armed',()=>{
 
 test('F1 F2 M1 five detours before the thicket, durable per hero, no map-only travel',()=>{
   const {join,w,save}=setup();
-  let p=join('scout');
+  let p=join('scout',undefined,8);
   const g={...p.g,ground:null,open:false};
   const queue=[[4,11,0]], seen=new Map();
   for(const [x,z,d] of queue) {
@@ -227,8 +227,8 @@ test('F1 F2 M1 five detours before the thicket, durable per hero, no map-only tr
   assert.ok(p.h.path.potions>=3);
   const old=p.h.path.potions;
   w.leave(p.key);
-  p=join('scout');
-  const other=join('friend'), loot=sites.find(s=>s.kind==='loot');
+  p=join('scout',undefined,8);
+  const other=join('friend',undefined,8), loot=sites.find(s=>s.kind==='loot');
   for(const o of [p,other]) at(o,mid(loot.x),mid(loot.z));
   run(w,3);
   assert.equal(p.h.path.potions,old);
@@ -246,8 +246,14 @@ test('E1 shared pack only at occupied sites',()=>{
   run(w,60*91);
   assert.ok(!w.place('maa').foes.some(f=>f.pack));
   for(const p of [a,b]) at(p,mid(site.x),mid(site.z));
+  for(const p of [a,b]) p.h.hp=1e6;
+  run(w,1799);
+  assert.ok(!w.place('maa').foes.some(f=>f.pack));
   run(w,1);
   const wolves=p=>w.snapshot(p).foes.filter(f=>f.pack);
   assert.equal(wolves(a).length,2);
   assert.deepEqual(wolves(a),wolves(b));
+  for(const p of [a,b]) at(p,mid(8),mid(7));
+  run(w,1);
+  assert.ok(!w.place('maa').foes.some(f=>f.pack));
 });
