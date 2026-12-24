@@ -9,7 +9,7 @@ import pytest
 
 from yleisurheilu_glide import pair, steady
 
-URL = "games/makihyppy/v14/"
+URL = "games/makihyppy/v15/"
 
 # On the phone watching: each frame the friend's jumper is drawn (inside drawFrame(), where the glide has been
 # swapped in), its time, x, y, phase and the snow's height under it, and when each message arrived.
@@ -28,7 +28,7 @@ LATE = """(late) => { const send = AiPelitRooms.send.bind(AiPelitRooms); let on 
 
 @pytest.mark.parametrize("late", [0, 0.35])
 def test_a_friends_jump_glides_and_lands_where_the_glide_ends(site, browser, late):
-    athlete, watcher = pair(site, browser, "makihyppy/v14")
+    athlete, watcher = pair(site, browser, "makihyppy/v15")
     watcher.evaluate(PATH)
     if late:
         athlete.evaluate(LATE, late)
