@@ -578,6 +578,7 @@ if (renderer) {
     ac?.resume?.();
   }
   function sound(kind, loud = 1) {
+    if (kind === 'star' && window.AiPelitTausta?.effect(0.7 * loud)) return;
     if (S?.play(SOUNDS[kind], { vol: (kind === 'land' ? 0.8 : kind === 'boost' ? 0.6 : 0.7) * loud })) return;
     if (!ac || kind === 'land') return;
     const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime;
@@ -666,12 +667,13 @@ if (renderer) {
   });
 
   // For tests and the curious: the round as it is.
-  Object.assign(window, { ball, round, start, steer, row, camera, renderer, scene, gfx, tune, perf, placeRows, rampMat, boostMat, boostMat2 });
+  Object.assign(window, { ball, round, sound, start, steer, row, camera, renderer, scene, gfx, tune, perf, placeRows, rampMat, boostMat, boostMat2 });
   Object.defineProperty(window, 'roll', { get: () => roll });
   Object.defineProperty(window, 'stars', { get: () => stars });
   Object.defineProperty(window, 'blocks', { get: () => blocks });
 }
 </script>
+<script src="../../../lib/musiikki-7/soitin.js" data-theme="loikka" data-effect="pallorata"></script>
 <script src="../../../back.js"></script>
 </body>
 </html>

@@ -978,7 +978,7 @@ function unlock() { if (!ac) { try { ac = new (window.AudioContext || window.web
 const play = (name, o) => !!(S && S.play(name, o));
 function sound(k, q) {
   if (k === 'click') play('naksu', { vol: 0.5 });
-  else if (k === 'fire') play('rajahdys', { vol: 0.25 + 0.2 * (q || 0) });
+  else if (k === 'fire') window.AiPelitTausta?.effect(0.5 + 0.4 * (q || 0)) || play('rajahdys', { vol: 0.25 + 0.2 * (q || 0) });
   else if (k === 'bump') play('tomahdys', { vol: 0.25 + 0.5 * (q || 0) });
   else if (k === 'tramp') play('jousi', { vol: 0.7 });
   else if (k === 'spring') play('boing', { vol: 0.6 });
@@ -1029,6 +1029,7 @@ addEventListener('pageshow', back);
 if (!resumeFlight()) setPhase('menu');
 </script>
 <script src="../../../scores.js" data-game="pomppulento" data-order="high" data-corner="top-right"></script>
+<script src="../../../lib/musiikki-7/soitin.js" data-theme="loikka" data-effect="pomppulento"></script>
 <script src="../../../back.js"></script>
 </body>
 </html>

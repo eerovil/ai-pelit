@@ -97,6 +97,7 @@ def test_after_a_reload_a_push_and_a_landing_still_sound(tramp_site, browser):
     page.click("#go")
     page.wait_for_function(f"{NAMES!r}.every(AiPelitAanet.ready)", timeout=10000)
     page.wait_for_function("AiPelitAanet.play('onnistui', { vol: 0 })", timeout=5000)
+    page.evaluate("delete window.AiPelitTausta")  # Exercise the original recording fallback.
     page.evaluate("heard.splice(0); step = () => {}; sound('boing', 9); "
                   "phase = 'mat'; J.vin = 9; J.pumpT = CONTACT / 2; takeoff()")
     assert [n for n, ok, _ in page.evaluate("heard") if ok] == ["boing", "suhahdus"]

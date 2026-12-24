@@ -67,7 +67,7 @@ function soundsOf(w) {
     now.forEach((s, i) => {
       const o = seen.hares[i], h = w.hares[i], mine = h === me;
       if (!o) return;
-      if (s.hop > o.hop && mine && w.ph === 'play') sfx('jousi', { vol: 0.1, rate: h.fast > 0 ? 1.3 : 0.95 + Math.random() * 0.1 });
+      if (s.hop > o.hop && mine && w.ph === 'play') window.AiPelitTausta?.effect(0.32, h.fast > 0 ? 1.3 : 1) || sfx('jousi', { vol: 0.1, rate: h.fast > 0 ? 1.3 : 0.95 + Math.random() * 0.1 });
       if (s.bump > o.bump && mine) sfx('boing', { vol: 0.12, rate: 0.8 });
       if (s.cash > o.cash) {
         sfx('kello', { vol: mine ? 0.3 : 0.12 }, 880);

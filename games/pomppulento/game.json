@@ -16,6 +16,13 @@
       "note": "Neljä aluetta matkan varrelle, uusia juttuja (lisätykki, lintu, puhallin, lammikko), tehtävät, kaksi uutta päivitystä ja ostettavat hahmot.",
       "request": "Tähän lisää kontenttia",
       "issue": "eerovil/ai-pelit#585"
+    },
+    {
+      "n": 3,
+      "date": "2026-12-24",
+      "note": "Peli sai hiljaisen taustamusiikin ja oman äänen tykin laukaukselle.",
+      "request": "Lisää yhteinen hiljainen taustamusiikki, erillinen muistava musiikkikytkin ja pelikohtainen äänitehoste. Säilytä vanhat äänet varalla.",
+      "issue": "eerovil/ai-pelit#746"
     }
   ]
 }

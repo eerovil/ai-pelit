@@ -95,6 +95,7 @@ def test_each_event_plays_its_sound(game):
     page.evaluate("clearInterval(holdBoost)")
     assert "nousu" in played(page)
     # A star right at the ball.
+    page.evaluate("delete window.AiPelitTausta")  # Exercise the original recording fallback.
     page.evaluate(STAR_AT_BALL)
     page.wait_for_function("round.stars > 0", timeout=5000)
     page.evaluate("clearInterval(holdStar)")
@@ -176,6 +177,7 @@ def test_a_second_round_rolls_and_sounds_again(game):
     page.wait_for_function("roll.playing() && roll.vol > 0.3 && roll !== last", timeout=3000)
     # A star and a turbo in the same frame both sound.
     page.evaluate("ball.boost = 0")
+    page.evaluate("delete window.AiPelitTausta")  # Exercise the original recording fallback.
     page.evaluate(STAR_AT_BALL)
     page.evaluate(BOOST_AT_BALL)
     page.wait_for_function("round.stars > 0 && ball.boost > 0", timeout=5000)

@@ -136,6 +136,7 @@ function steer(sx, sy) {
   if (thumb === null) thumb = a;
   if (over > 0) { thumb = wrap(a - Math.sign(d) * 0.14); drift -= drift * Math.min(1, over * 2.5); }
 }
+function jumpSound() { window.AiPelitTausta?.effect(0.55) || sfx('hyppy', 0.22); }
 function tick() {
   if (climbRoom.active() && game.won) {
     game.t += STEP;
@@ -148,7 +149,7 @@ function tick() {
   step(g, cy * sx + sn * sy, -sn * sx + cy * sy, jumpPtr !== null, STEP);
   turnView(g);
   for (const f of g.fx) {
-    if (f === 'jump') sfx('hyppy', 0.22);
+    if (f === 'jump') jumpSound();
     if (f === 'climb') sfx('askel', 0.35, 0.8);
     if (f === 'land') sfx('askel', 0.4, 0.75);
     if (f === 'bounce') sfx('boing', 0.3);

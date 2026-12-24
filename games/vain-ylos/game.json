@@ -16,6 +16,13 @@
       "note": "Kiipeä kavereiden kanssa omaan tahtiin mökkipihalta taivassaunalle.",
       "request": "Sitte multiplayer",
       "issue": "eerovil/ai-pelit#704"
+    },
+    {
+      "n": 3,
+      "date": "2026-12-24",
+      "note": "Peli sai hiljaisen taustamusiikin ja oman äänen ponnistukselle.",
+      "request": "Lisää yhteinen hiljainen taustamusiikki, erillinen muistava musiikkikytkin ja pelikohtainen äänitehoste. Säilytä vanhat äänet varalla.",
+      "issue": "eerovil/ai-pelit#746"
     }
   ]
 }

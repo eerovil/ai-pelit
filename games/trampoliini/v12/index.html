@@ -658,6 +658,7 @@ function sound(k, v) {
   let ok;
   if (k === 'boing') {
     const fast = (v || 3) >= BOING_V;
+    if (window.AiPelitTausta?.effect(Math.min(1, 0.45 + (v || 3) * 0.05), fast ? 0.9 : 1.15)) return;
     ok = S.play(fast ? 'boing' : 'jousi', { vol: Math.min(1, 0.45 + (v || 3) * 0.05), rate: fast ? 1.1 - Math.min(0.25, ((v || 3) - BOING_V) * 0.04) : 0.9 + (v || 3) * 0.03 });
   } else if (k === 'thump') ok = S.play('tomahdys', { vol: 0.5, rate: 1.2 });
   // v8 (#298): a well-timed push is a soft whoosh up, not v7's arcade power-up, which rang
@@ -693,6 +694,7 @@ showMenu();
 requestAnimationFrame(frame);
 </script>
 <script src="../../../scores.js" data-game="trampoliini" data-order="high" data-corner="top-right"></script>
+<script src="../../../lib/musiikki-7/soitin.js" data-theme="loikka" data-effect="trampoliini"></script>
 <script src="../../../back.js"></script>
 </body>
 </html>

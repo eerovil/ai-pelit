@@ -49,6 +49,7 @@ def test_the_countdown_blips_and_a_jump_lands_with_a_thud(site, context):
     page = open_game(site, context)
     running(page)
     assert heard(page).count("valinta") >= 3
+    page.evaluate("delete window.AiPelitTausta")  # Exercise the original recording fallback.
     put(page, x=0, y=2)
     page.evaluate("press()")
     page.wait_for_function("me.z > 0.5", timeout=1000)

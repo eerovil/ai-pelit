@@ -65,7 +65,7 @@ function soundsOf(w) {
     if (seen.ph === 'count' && w.ph === 'play') sfx('gongi', { vol: 0.25 }, 520);
     now.forEach((s, i) => {
       const o = seen.k[i], mine = w.kids[i] === me, v = mine ? 1 : 0.4;
-      if (s.out && !o.out) sfx('kupla', { vol: 0.4 * v, rate: 0.7 }, 180);
+      if (s.out && !o.out) window.AiPelitTausta?.effect(v, 1, !mine) || sfx('kupla', { vol: 0.4 * v, rate: 0.7 }, 180);
       if (!s.out && s.j > o.j && mine) sfx('hyppy', { vol: 0.25 }, 600);
       if (!s.out && s.g && !o.g && mine) sfx('puu', { vol: 0.2 }, 240);
       if (s.sh > o.sh && mine) sfx('suhahdus', { vol: 0.3 });

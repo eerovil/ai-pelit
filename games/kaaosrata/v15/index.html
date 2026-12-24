@@ -265,6 +265,7 @@ function newRace(mode, round, runners) {
 }
 
 const local = r => r.kind === 'me' || r.kind === 'cpu';
+function jumpSound() { window.AiPelitTausta?.effect(0.7) || S.play('hyppy', { vol: 0.6 }) || tone(380, 0.09, 'triangle', 0.05, 700); }
 function jump(r) { if (race && race.phase === 'run') r.jq = 0.15; }
 function knock(r, kx, ky, vz, stun) {
   r.vx = kx; r.vy = ky; r.vz = Math.max(r.vz, vz); r.stun = stun; r.cd = 0.4; r.knocks++;
@@ -304,7 +305,7 @@ function move(r, dt, t) {
   r.vx += (ix * sp - r.vx) * k; r.vy += (iy * sp - r.vy) * k;
   if (r.jq > 0 && r.coyote > 0 && r.stun <= 0 && race.phase === 'run') {
     r.vz = JUMP_V; r.jq = 0; r.coyote = 0;
-    if (r === me) S.play('hyppy', { vol: 0.6 }) || tone(380, 0.09, 'triangle', 0.05, 700);
+    if (r === me) jumpSound();
   }
   r.x += r.vx * dt; r.y += r.vy * dt;
   settle(r, t);
@@ -1099,6 +1100,7 @@ requestAnimationFrame(frame);
 </script>
 <script src="../../../scores.js" data-game="kaaosrata" data-order="low" data-corner="top-right"></script>
 <script>AiPelitScores.board(boardId(),course.name);</script>
+<script src="../../../lib/musiikki-7/soitin.js" data-theme="loikka" data-effect="kaaosrata"></script>
 <script src="../../../back.js"></script>
 </body>
 </html>

@@ -28,6 +28,7 @@ function save(k, v) { try { if (v === null) localStorage.removeItem(KEY + k); el
 // ---- Sounds (aanet-5, quiet: #337, #355) ----
 const S = window.AiPelitAanet;
 if (S) S.load(['suhahdus', 'tomahdys', 'pop', 'valinta', 'voitto', 'tappio']);
+function swingSound() { window.AiPelitTausta?.effect(0.65) || sfx('suhahdus', { vol: 0.25, rate: 1.3 }); }
 const sfx = (name, opts) => S && S.play(name, opts);
 
 // ---- The outfit (v6, #568): one choice for every 3D game, the teal hero suit by default ----
@@ -462,7 +463,7 @@ function tick(dt) {
     saveRound(); sfx('valinta', { vol: 0.35, rate: 1.2 }); hint4T = 0;
     if (w.story && STORY[w.story.ch].steps[w.story.step].cut) { w.cutQ = true; w.cutT = 1.5; }
   }
-  if (h.st === 'swing' && st0 !== 'swing') sfx('suhahdus', { vol: 0.25, rate: 1.3 });
+  if (h.st === 'swing' && st0 !== 'swing') swingSound();
   if (st0 === 'pull' && h.st === 'wall') sfx('tomahdys', { vol: 0.12, rate: 1.3 });
   if ((h.lands || 0) > lands0) sfx('tomahdys', { vol: 0.15 });
   if (h.jumped) { h.jumped = false; sfx('pop', { vol: 0.2 }); }
