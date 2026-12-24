@@ -79,6 +79,13 @@
       "note": "Ponnistus lasketaan nyt täsmälleen sillä hetkellä, kun sormi liikkuu, eikä edellisen piirretyn kuvan kohdalta.",
       "request": "Fair timing should be build for all games like this",
       "issue": "eerovil/ai-pelit#404"
+    },
+    {
+      "n": 12,
+      "date": "2026-12-24",
+      "note": "Peli sai hiljaisen taustamusiikin ja oman äänen trampoliinin joustolle.",
+      "request": "Lisää yhteinen hiljainen taustamusiikki, erillinen muistava musiikkikytkin ja pelikohtainen äänitehoste. Säilytä vanhat äänet varalla.",
+      "issue": "eerovil/ai-pelit#746"
     }
   ]
 }
