@@ -52,3 +52,35 @@ def test_action_variants_and_mix(site, context, slug):
     assert page.evaluate('song.next.next.gain.value') == 0
     page.reload()
     assert not page.evaluate('AiPelitTausta.enabled')
+
+
+def test_pillar_intercepts_only_live_arrows(site, context):
+    page = opened(site, context, 'areena/v11')
+    page.tap('#go')
+    assert page.evaluate("""() => {
+      const cues = [];
+      AiPelitTausta.effect = name => cues.push(name);
+      state = 'fight';
+      arrows = [0, 1].map(life => ({...PILLARS[0], vx:0, vy:0, life, from:me}));
+      step(0.01);
+      step(0.01);
+      return [arrows.length, cues.filter(name => name === 'block').length];
+    }""") == [0, 1]
+
+
+def test_rocket_contacts_and_first_build_only(site, context):
+    page = opened(site, context, 'raketti/v9')
+    assert page.evaluate("""() => {
+      const cues = [];
+      AiPelitTausta.effect = name => cues.push(name);
+      ship = Object.assign(freshFlight('asema'), stationAt(0));
+      contact(ship);
+      contact(ship);
+      ship.vx += 50;
+      contact(ship);
+      for (const id of ['paneeli', 'paneeli', 'asunto', 'asunto']) {
+        ship = freshFlight(id);
+        endFlight('OK', true);
+      }
+      return cues;
+    }""") == ['dock', 'crash', 'part', 'clear', 'clear', 'part', 'clear', 'clear']
