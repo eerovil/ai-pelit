@@ -60,7 +60,7 @@ function fight(g) {
   const p=world.join('test',pack(g),'Testi','haalari');
   const h=g.heroes[0];
   h.id=p.key;
-  g.shared=true;
+  g.shared=true; g.registered=p.g.registered;
   p.g=g; p.h=h;
   const a=world.place(g.area);
   Object.assign(a,{foes:g.foes,spawns:new Set(g.foes),shots:g.shots,seed:g.seed});
