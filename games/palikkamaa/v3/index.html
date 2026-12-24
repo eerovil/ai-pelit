@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="fi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Palikkamaa</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="g"></canvas>
+<div id="tint"></div>
+<div id="hud" hidden>
+  <div id="info"><span id="clock"></span><button id="pause" aria-label="Tauko"><i></i></button></div>
+  <p id="goal"></p>
+  <div id="toast"></div>
+  <div id="stick"><i></i></div>
+  <img id="hand" alt="">
+  <div id="right"><button id="fly">🕊️</button><button id="up">⤒</button><button id="downB">⤓</button></div>
+  <div id="bars"><canvas id="hp" width="90" height="9"></canvas><canvas id="air" width="90" height="9"></canvas><canvas id="food" width="90" height="9"></canvas></div>
+  <div id="hot"></div>
+</div>
+<div id="bag" class="sheet" hidden>
+  <div class="tabs"><button id="tabBag">🎒 Reppu</button><button id="tabCraft">🔨 Valmista</button><button id="closeBag">✕</button></div>
+  <p id="bagNote"></p>
+  <div id="slots"></div>
+  <div id="recipes"></div>
+</div>
+<div id="menu" class="screen">
+  <div class="head"><h1>Palikkamaa</h1><p id="sub">Kaiva, rakenna ja selviä yöstä omalla palikkasaarellasi.</p></div>
+  <div class="col">
+    <button id="goSurvive" class="big">🌲 Selviydy</button><button id="newSurvive" class="small">Uusi maailma</button>
+    <button id="goFree" class="big blue">🏗️ Rakenna vapaasti</button><button id="newFree" class="small">Uusi maailma</button>
+    <div class="together"><button id="multi">👥 Pelaa kavereiden kanssa</button><button id="wear">👕 Asu</button></div>
+    <p id="how">Vasen peukalo kävelee, oikea kääntää katsetta. Pidä sormea palikalla: kaivat. Napauta: asetat palikan, lyöt tai avaat.</p>
+  </div>
+</div>
+<div id="stop" class="screen" hidden><div class="head"><h2 id="stopTitle">Tauko</h2><p id="stopNote"></p></div><div class="col"><button id="resume" class="big">Jatka</button><button id="toMenu">Tallenna ja valikkoon</button></div></div>
+<div id="saveError" hidden>Tallennus epäonnistui. Tarkista puhelimen tila.</div>
+<div id="wait" hidden><p>Luodaan maailmaa…</p></div>
+<script src="../../../lib/aanet-5/aanet.js"></script>
+<script src="../../../lib/grafiikka-3/grafiikka.js"></script>
+<script src="../../../rooms.js" data-game="palikkamaa" data-min="2" data-max="5" data-voice-corner="left" data-resume-stream></script>
+<script src="../../../lib/sulava-1/sulava.js"></script>
+<script src="../../../outfits.js" data-game="palikkamaa" data-share="3d"></script>
+<script src="../../../lib/asut3d-1/asut3d.js"></script>
+<script src="blocks.js"></script>
+<script src="world.js"></script>
+<script src="play.js"></script>
+<script>
+window.THREE_LIB = import('../../../lib/three-r187/three.module.js');
+</script>
+<script src="draw3d.js"></script>
+<script src="friends.js"></script>
+<script src="ui.js"></script>
+<script src="../../../lib/tausta-1/soitin.js"></script>
+<script>
+window.AiPelitTausta?.select(['../musiikki-10/village', 0.2967], {
+  puu: [['../tehosteet-3/aitajuoksu', 1.063], ['../tehosteet-4/molkky', 1.0231], ['../tehosteet-9/raksa', 1.5313]],
+  osuma: [['../tehosteet-2/kivi', 0.9253], ['../tehosteet-3/kuula', 0.5668], ['../tehosteet-3/seivashyppy', 0.5705]],
+  ruoho: [['../tehosteet-3/saappaanheitto', 0.9006], ['../aanet-5/askel2', 0.3982]],
+  hiekka: [['../tehosteet-3/pituushyppy', 1.2819], ['../tehosteet-2/suksi', 0.8749]],
+  naksu: [['../tehosteet-10/bag', 1.0246], ['../tehosteet-9/shakki', 1.1577]],
+  night: [['../aanet-5/tuuli', 0.0771]],
+});
+</script>
+<script src="../../../back.js"></script>
+</body>
+</html>

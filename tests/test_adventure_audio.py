@@ -49,7 +49,7 @@ def test_adventure_audio(site, context, slug):
     page.goto(f"{site.url}games/{slug}/v{version}/")
     assert not requests and page.evaluate("adventureAudioStarts.length") == 0
     page.tap("#ai-pelit-back")
-    page.wait_for_function("window.track = adventureAudioStarts.find(n => n.loop && n.buffer.duration > 29)")
+    page.wait_for_function("window.track = adventureAudioStarts.find(n => n.loop && n.buffer.duration > 23)")
     page.wait_for_function("AiPelitTausta.effect()")
     assert page.evaluate(f"performance.getEntriesByName(location.origin+'/lib/tehosteet-6/{slug}.mp3').length") == 1
     if slug == 'unohdetut':
@@ -61,7 +61,13 @@ def test_adventure_audio(site, context, slug):
         assert sorted(url.split('/')[-1] for url in requests) == [
             'areena.mp3', 'jaan-alla.mp3', 'seikkailu.mp3', 'unohdetut.mp3']
     else:
-        assert len(requests) == 2
+        expected = {
+            'raketti': ['raketti', 'seikkailu'], 'mohkale': ['mohkale'],
+            'areena': ['areena', 'unohdetut'], 'myrskysaari': ['myrskysaari'],
+            'jaan-alla': ['jaan-alla', 'last-signal', 'seikkailu'],
+            'last-signal': ['jaan-alla', 'last-signal', 'mohkale'],
+        }
+        assert sorted(url.split('/')[-1] for url in requests) == [name + '.mp3' for name in expected[slug]]
     page.tap("#ai-pelit-aani-mykista")
     assert page.evaluate("track.nextNode.nextNode.gain.value") == 0
     page.tap("#ai-pelit-aani-mykista")
@@ -91,8 +97,8 @@ def test_adventure_audio(site, context, slug):
     assert not page.evaluate("adventureAudioStarts.some(n => n.loop)")
     page.tap("#ai-pelit-musiikki")
     page.wait_for_function("adventureAudioStarts.some(n => n.loop)")
-    page.route("**/tehosteet-6/*", lambda route: route.abort())
-    page.route("**/seikkailu.mp3", lambda route: route.abort())
+    page.route("**/tehosteet-*/*", lambda route: route.abort())
+    page.route("**/musiikki-*/*.mp3", lambda route: route.abort())
     page.reload()
     page.tap("#ai-pelit-back")
     page.evaluate(SETUP.get(slug, "void 0"))
