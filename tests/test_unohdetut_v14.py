@@ -1582,3 +1582,29 @@ def test_joint_transitions_and_release(page):
     assert .1 < min(report["staff"]) and max(report["staff"]) <= .48, report
     own, friend = report["interrupted"]
     assert .1 < own <= .48 and .1 < friend <= .65, report
+
+
+@pytest.mark.parametrize("width,height", [(360, 740), (740, 360)])
+def test_ui09_vipunen_ice_crossing(site, context, width, height):
+    p = open_game(site, context, save(),
+                  {"width": width, "height": height})
+    p.evaluate("()=>Chapters.load(2)")
+    p.tap("#go")
+    p.wait_for_function("window.player && mode==='play' && Chapters.get(2) && G3D.project(player.h.x,0,player.h.z)")
+    p.evaluate("""()=>{
+      const origin=game.heroes[0],h={...origin},g={...game,chapter:2,q:0,heroes:[h],ground:null};
+      const project=G3D.project;
+      G3D.project=(x,y,z)=>project(origin.x+x-h.x,y,origin.z+z-h.z);
+      try {
+        for(let i=300;i<460;i++) for(const offset of [-.6,-.3,0,.3,.6]) {
+          h.x=mid(i/10); h.z=mid(-7-(i/10-29)*.5+offset);
+          const way=Land.guide(g,goalSpot(g)),pin=storyArrow(g,SAFE.t+52,null,1/60);
+          const dx=way.x-h.x,dz=way.z-h.z;
+          if(dx-.5*dz<=0 || pin.drop || Math.cos(pin.a)-.5*Math.sin(pin.a)<=0)
+            throw Error('backwards at '+[i,offset]);
+          for(let j=1;j<=50;j++)
+            if(!fits(g,h.x+dx*j/50,h.z+dz*j/50,HERO.r)) throw Error('bank at '+[i,offset]);
+        }
+      } finally { G3D.project=project; }
+    }""")
+    assert not p.errors
