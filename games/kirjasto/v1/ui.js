@@ -98,7 +98,7 @@ function events() {
     if (f === 'syo') { bites = 5; eat(true); }
     if (f === 'tyhja') { tell(b, ['Vain villakoira.', 'Täällä on vanha kirjanmerkki.', 'Ei täällä.', 'Vain hiljaisuutta.'][g.tried.length % 4]); sfx('naksu', 0.3); }
     if (f === 'karkasi') { tell('Hamsteri livahti!', 'Vihje: ' + PLACES[g.place].clue, 5); sfx('pop', 0.35, 1.4); }
-    if (f === 'loytyi') { tell(D.icon + ' Löytyi!', 'Vie löytö: ' + who.name); sfx('onnistui', 0.35); }
+    if (f === 'loytyi') { tell(D.icon + ' Löytyi!', 'Vie löytö: ' + who.name); sfx('onnistui', 0.3); }
     if (f === 'kiitos') { sfx('onnistui', 0.3, 1.1); talk([[who.name, LOST[D.owner][1]]], () => announce(clock(g), 'Lounasaika! ' + D.dish)); }
     if (f === 'vaihe') {
       if (g.phase === 'kokous') { announce(clock(g), 'Kaikki kokoukseen!'); sfx('kello', 0.25); }
