@@ -3,7 +3,7 @@
 
 const plain = s => s.replace(/[.,!?]+$/, '');
 // Words that keep their capital letter when they start a sentence tile.
-const CAPITAL = new Set(['I', 'Leo', 'Anna', 'Tom', 'Mia', 'English', 'Finnish', 'Swedish', 'Monday', 'Saturdays']);
+const CAPITAL = new Set(['I', 'Leo', 'Anna', 'Tom', 'Mia', 'English', 'Finnish', 'Swedish', 'Monday', 'Sunday', 'Saturdays']);
 function tilesOf(sentence) {
   return sentence.split(' ').map((w, i) => { const t = plain(w); return i || CAPITAL.has(t) ? t : t[0].toLowerCase() + t.slice(1); });
 }

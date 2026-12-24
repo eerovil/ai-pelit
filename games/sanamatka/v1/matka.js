@@ -104,5 +104,5 @@ function others(g, t, rnd = Math.random) {
 }
 // Letters to pick from: the word's own and three that are not in it.
 function lettersOf(word, rnd = Math.random) {
-  return shuffle([...word, ...shuffle([...'abcdefghiklmnoprstuvwy'].filter(c => !word.includes(c)), rnd).slice(0, 3)], rnd);
+  return shuffle([...word, ...shuffle([...'abcdefghiklmnoprstuvwy'].filter(c => !word.toLowerCase().includes(c)), rnd).slice(0, 3)], rnd);
 }

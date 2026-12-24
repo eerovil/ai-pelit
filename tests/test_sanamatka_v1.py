@@ -222,6 +222,60 @@ def test_both_word_orders_are_right(site, context):
     assert page.locator(".tahdet").inner_text() == "★★★"
 
 
+ORDERS = [
+    (1, "Anna is my name."), (2, "Sunday is tomorrow."), (3, "Please, can I have an apple?"), (3, "Can I please have an apple?"),
+    (4, "She is now running."), (6, "She has eaten already."), (6, "I have not yet done it."), (7, "Usually he surfs on Saturdays."),
+    (7, "When I called, what were you doing?"), (7, "Before you left, had you eaten?"), (9, "The city has twice been destroyed."),
+]
+
+
+def test_other_right_word_orders_are_right_too(site, context):
+    """E2: each of these is laid tile by tile, and none of them is a miss."""
+    page = open_game(site, context, matka={"grade": 1, "g": {}})
+    for grade, text in ORDERS:
+        order = page.evaluate("""([g, text]) => { for (const [s, st] of STOPS[g].entries()) for (const [i, x] of st.sentences.entries()) {
+          const n = x.texts.indexOf(text); if (n < 0) continue;
+          startRound(g, s); round.tasks = [{ k: 'l', s, i }]; round.at = 0; round.total = 1; nextTask(); return x.orders[n]; } }""", [grade, text])
+        assert order, text
+        for word in order:
+            page.locator(".laatta:enabled").get_by_text(word, exact=True).first.tap()
+        assert page.locator(".lause").inner_text() == text
+        page.locator("#loppu").wait_for()
+        assert page.evaluate("round === null || round.wrong === 0"), text
+        assert page.locator(".tahdet").inner_text() == "★★★", text
+
+
+# Topics of the plan's table that a review found missing, and the words that carry them.
+TOPICS = {2: "morning evening night", 3: "notebook schoolbag classroom", 5: "restaurant menu waiter"}
+
+
+def test_the_plans_topics_are_in_their_grades(site, context):
+    """E2."""
+    page = open_game(site, context)
+    for grade, words in TOPICS.items():
+        have = page.evaluate("g => STOPS[g].flatMap(s => s.words.map(w => w.en))", grade)
+        assert set(words.split()) <= set(have), grade
+
+
+def test_words_fit_the_sentence_they_are_asked_in(site, context):
+    """E2: no 'Where is the scissors?', and no language where a country belongs."""
+    page = open_game(site, context)
+    asked = page.evaluate("Object.values(STOPS).flat().flatMap(s => s.words.map(w => s.ask.replace('#', w.en)))")
+    many = "scissors socks trousers gloves boots stairs ducks rabbits flowers children women men mice feet teeth".split()
+    assert [a for a in asked if " is " in a and any(w in a.split("?")[0].split() for w in many)] == []
+    assert [a for a in asked if "from" in a and a.split()[-1].strip(".") in ("Finnish", "Swedish", "German", "French")] == []
+
+
+def test_a_capital_and_its_small_letter_are_never_both_offered(site, context):
+    """E2: 'March' never comes with a wrong 'm'."""
+    page = open_game(site, context)
+    bad = page.evaluate("""() => { const bad = new Set();
+      for (const w of Object.values(STOPS).flat().flatMap(s => s.words).filter(w => /^[A-Z]/.test(w.spell)))
+        for (let n = 0; n < 200; n++) { const l = lettersOf(w.spell); if (l.includes(w.spell[0].toLowerCase()) && !w.spell.includes(w.spell[0].toLowerCase())) bad.add(w.en); }
+      return [...bad]; }""")
+    assert bad == []
+
+
 @pytest.mark.parametrize("script", ["", THROWS, "Object.defineProperty(window, 'speechSynthesis', { value: undefined });"])
 def test_without_a_voice_the_text_is_there(site, context, script):
     """E8."""
