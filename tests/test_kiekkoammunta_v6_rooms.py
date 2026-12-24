@@ -144,6 +144,7 @@ def test_host_chooses_skeet_and_a_watcher_sees_the_same_discs(phones):
     for p in pages:
         assert p.evaluate('round.mode') == 'skeet'
     assert host.evaluate("load('huonelaji',null)") == 'skeet'
+    guest.evaluate("window.cues=[]; AiPelitTausta.effect=k=>{cues.push(k);return true}")
     # A phone not on turn cannot launch, while the one on turn does at the same moment.
     guest.mouse.move(180, 500)
     guest.mouse.down()
@@ -153,6 +154,8 @@ def test_host_chooses_skeet_and_a_watcher_sees_the_same_discs(phones):
     host.mouse.down()
     guest.wait_for_function("round.phase==='flight'", polling=50)
     assert guest.evaluate('round.discs.map(d=>[d.kind,d.slot])') == host.evaluate('round.discs.map(d=>[d.kind,d.slot])')
+    guest.evaluate("play({k:'fly',seq:match.seq,discs:round.discs})")
+    assert guest.evaluate('cues') == ['launcher']
     host.evaluate('step(.3);drag(30,-10);lastAim=0;drag(1,0)')
     # The watcher's sight glides there (watchTick() is its frame; this page's rAF is off) and stops
     # where the shooter's stopped, from the one more aim sent once the finger stops.

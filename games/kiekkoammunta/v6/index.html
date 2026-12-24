@@ -623,10 +623,9 @@
             Number.isInteger(s.slot) && s.slot >= offset && s.slot < offset + targets);
       }
       function sound(name, vol = 0.2, rate = 1) {
-        if (name === 'lasi' && window.AiPelitTausta?.effect()) {
-          // A second, softer spray of shards from the existing glass recording.
-          window.AiPelitAanet?.play(name, { vol, rate: round?.results.filter(Boolean).length % 2 ? 0.9 : 1.25, delay: 0.04 });
-          return;
+        if (name === 'lasi') {
+          const pitch = round?.results.filter(Boolean).length % 2 ? 0.9 : 1.18;
+          if (window.AiPelitTausta?.effect('default', { rate: pitch })) return;
         }
         if (window.AiPelitAanet && AiPelitAanet.play(name, { vol, rate }))
           return;

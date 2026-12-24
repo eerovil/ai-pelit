@@ -18,6 +18,7 @@ let roomMode = load("huonelaji", "trap") === "skeet" ? "skeet" : "trap",
 // waiting for the drawn moment to reach them (`held`), and when the last aim came (`aimHeard`).
 let aimTrack = null,
   trackSeq = 0,
+  launchedSlot = -1,
   held = [],
   aimHeard = -9,
   aimNow = null,
@@ -86,6 +87,7 @@ function dropTrack() {
   aimTrack = null;
   aimNow = null;
   trackSeq = 0;
+  launchedSlot = -1;
   held = [];
   clearTimeout(flushTimer);
   flushTimer = 0;
@@ -153,6 +155,8 @@ function nextTurn() {
 function view() {
   const own = mine(),
     wasWatching = !round || round.watch;
+  if (!own && round?.watch && round.seq === match.seq && round.index < match.index)
+    window.AiPelitTausta?.effect("reload");
   round = {
     mode: match.mode,
     index: match.index,
@@ -205,6 +209,7 @@ function hear(m) {
     aimTrack = AiPelitSulava.track({ keys: ["yaw", "pitch"] });
     aimNow = null;
     trackSeq = m.seq;
+    launchedSlot = -1;
   }
   if (m.aim && Number.isFinite(m.aim.yaw) && Number.isFinite(m.aim.pitch)) {
     const aim = { yaw: m.aim.yaw, pitch: m.aim.pitch };
@@ -224,7 +229,11 @@ function play(m) {
       return;
     syncView(true);
     if (!round || !round.watch) return;
-    if (round.phase === "ready") window.AiPelitTausta?.effect("launcher");
+    const slot = m.discs[0]?.slot;
+    if (Number.isInteger(slot) && slot > launchedSlot) {
+      launchedSlot = slot;
+      window.AiPelitTausta?.effect("launcher");
+    }
     round.phase = "flight";
     round.discs = m.discs.map((d) => ({ ...d }));
     round.message = "";

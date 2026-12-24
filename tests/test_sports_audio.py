@@ -40,11 +40,14 @@ def test_sports_audio(site, context, slug):
         return start.apply(this, args);
       };
     }""")
+    requests = []
+    page.on("request", lambda r: requests.append(r.url) if r.url.endswith(".mp3") else None)
     page.goto(f"{site.url}games/{slug}/v{version}/")
     assert page.evaluate("started.length") == 0
     page.tap("#ai-pelit-back")
     page.wait_for_function("window.track = started.find(n => n.loop && n.buffer.duration > 29)")
     page.wait_for_function("AiPelitTausta.effect()")
+    assert len(requests) == len(set(requests)), requests
     assert page.evaluate(f"performance.getEntriesByName(location.origin+'/lib/tehosteet-4/{slug}.mp3').length") == 1
     assert page.evaluate("""() => {
       const a = track.buffer.getChannelData(0);
@@ -142,11 +145,19 @@ def check_special_contacts(page, slug):
         "kiekkoammunta": ("""
           start('skeet');call();call();
           const disc=round.discs[0];resolveDisc(disc,true);resolveDisc(disc,true);advance();
-        """, ["launcher","default","reload"]),
+          call();call();
+          if(round.discs.length!==2) throw Error('Expected double');
+          for(const d of round.discs) {resolveDisc(d,true);resolveDisc(d,true);}
+        """, ["launcher","default","reload","launcher","default","default"]),
         "frisbeegolf": ("""
           landingSound('tree');landingSound('rock');landingSound('rattle');landingSound('basket');
         """, ["brush","chains","chains"]),
-        "minigolf": ("sound('puu');sound('osuma');sound('naksu')", ["default","bank","cup"]),
+        "minigolf": ("""
+          sound('puu');sound('osuma');sound('naksu');
+          const snap={hole:0,phase:'roll',players:[]};
+          hearState(null,snap,3);
+          for(const n of [3,5,undefined,4,5]) hearState(snap,snap,n);
+        """, ["default","bank","cup","bank"]),
         "molkky": ("""
           const e={hit:5,fall:3,land:0};sounds(e);sounds(e);settleSound(e);settleSound({});
         """, ["default","fall","settle"]),

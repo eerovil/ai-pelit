@@ -112,7 +112,8 @@ function updateHUD() {
 }
 // A touch hides the notice on this phone only; the host's timer still ends it for the room.
 function hideNotice() { if(round&&round.notice){hiddenNotice=round.notice;$('notice').textContent='';} }
-function sendState(to) { if(online&&R.isHost&&round) R.send({t:'state',round:roomRound,state:round,aim:aim},to); }
+var banks=0; // Room-only, never part of a saved round.
+function sendState(to) { if(online&&R.isHost&&round) R.send({t:'state',round:roomRound,state:round,aim:aim,banks:banks},to); }
 function finishRecord() {
   if(!round||round.phase!=='end') return;
   if(online&&!R.once(roomRound)) return;
@@ -225,14 +226,18 @@ function step(dt) {
     if(round.phase==='roll') {
       round.shotTime+=FIXED_DT;
       var b=round.players[round.turn].ball,e=golfStep(b,HOLES[round.hole],FIXED_DT,round.time);
-      if(e&&round.time-lastNoise>.08) { if(e==='wall') sound('osuma',.16); if(e==='sand')sound('hiekka',.16);lastNoise=round.time; }
+      if(e&&round.time-lastNoise>.08) { if(e==='wall') { banks++; sound('osuma',.16); } if(e==='sand')sound('hiekka',.16);lastNoise=round.time; }
       if(round.shotTime>25) b.vx=b.vy=0;
       if(!b.vx&&!b.vy) {settle();break;}
     }
   }
 }
 // The host's own events play its sounds; a guest hears them from the state it is sent.
-function hearState(was,now) {
+function hearState(was,now,count) {
+  if(Number.isInteger(count)&&count>banks) {
+    banks=count;
+    if(was&&was.hole===now.hole) sound('osuma',.16);
+  }
   if(!was||was.hole!==now.hole) return;
   if(was.phase==='aim'&&now.phase==='roll') sound('puu');
   var a=was.players[was.turn],b=now.players[was.turn];
@@ -249,7 +254,7 @@ function receive(m,from) {
     }
   } else if(from===roomHost&&(m.t==='state'||m.t==='result')&&m.state) {
     var ownAim=dragging&&mine()?aim:null;
-    var was=round;round=clone(m.state);hearState(was,round); aim=ownAim&&mine()&&round.phase==='aim'?ownAim:m.aim||null; accumulator=0; heardAim(aim);
+    var was=round;round=clone(m.state);hearState(was,round,m.banks); aim=ownAim&&mine()&&round.phase==='aim'?ownAim:m.aim||null; accumulator=0; heardAim(aim);
     if(round.phase!=='aim'||!mine())dragging=null;
     if(round.phase==='end') {finishRecord();showCard();}
     else if(round.phase==='hole') showCard(); else showPlay();
@@ -258,7 +263,7 @@ function receive(m,from) {
 if(R) {
   R.turns(id=>!!(round&&online&&round.phase==='aim'&&round.players[round.turn].id===id));
   R.on('start',function(s) {
-    R.extra(null);online=true;roomRound=s.round;roomHost=R.hostId;round=null;aim=dragging=aimTrack=null;accumulator=0; stopSound();
+    R.extra(null);online=true;banks=0;roomRound=s.round;roomHost=R.hostId;round=null;aim=dragging=aimTrack=null;accumulator=0; stopSound();
     if(R.isHost) { round=fresh(s.players,roomRotation(s.players));keepNextStarter(round);showPlay();sendState(); }
     else { $('menu').style.display='none';$('card').style.display='none';$('notice').textContent='Odotetaan rataa…'; }
 
