@@ -1,4 +1,4 @@
-"""Unohdetut v16 (#786): chapters 1 and 2 of the big role-playing game.
+"""Unohdetut Pohjola (#723): chapters 1–3 of the big role-playing game.
 
 The rules (world.js, foes.js, chapters.js are plain functions) are tested in the page on games of their
 own, the rest by playing with fingers. Case numbers (A1...) are the acceptance cases on the issue."""
@@ -1660,3 +1660,49 @@ def test_v16_bag_ice_and_staff(page):
     heard = page.evaluate("heard")
     assert {'rune','slide','wind','ketju'} <= set(heard)
     assert heard.count('bag') == 2
+
+
+def test_pohjola_hohde_and_turn_mid_dive(site, context, tmp_path):
+    p = open_game(site, context, save(q=8, lvl=10, rest={"area":"kyla","x":17,"z":17}))
+    p.click("#go")
+    p.evaluate("""async () => {
+      window.HOLD=true;
+      await Promise.all([Chapters.load(2),Chapters.load(3)]);
+      sim.change(player,()=>Object.assign(player.g,{chapter:3,q:1}));
+      window.moveNorth=(x,z)=>{
+        Object.assign(player.h,{x:mid(x),z:mid(z)});
+        player.g.generation++;
+        WorldLink.tick({},.01);
+      };
+      window.paintNorth=()=>{
+        G3D.draw(game,.1,performance.now());
+        hud(.01);
+      };
+      moveNorth(51,-86);
+      paintNorth();
+    }""")
+    p.tap('#points')
+    p.tap('[data-act=glow]',timeout=2500)
+    p.tap('#resume')
+    p.evaluate("""() => {
+      WorldLink.tick({cast:true,spell:1},.01);
+      paintNorth();
+    }""")
+    assert p.evaluate("game.q===2 && game.lights.length===1")
+    p.evaluate("""() => {
+      moveNorth(51,-95);
+      WorldLink.tick({},.81);
+      WorldLink.tick({cast:true,spell:2},.01);
+      for(let i=0;i<6;i++) paintNorth();
+    }""")
+    assert p.evaluate("game.foes.some(f=>f.move==='dive' && f.st==='wind')")
+    p.screenshot(path=tmp_path / 'dive.png')
+    turn(p, {"width": 740,"height": 360})
+    p.evaluate("resize(); paintNorth()")
+    p.screenshot(path=tmp_path / 'sideways.png')
+    p.evaluate("""() => {
+      for(let i=0;i<92;i++) WorldLink.tick({},1/60);
+      paintNorth();
+    }""")
+    assert p.evaluate("game.foes.some(f=>f.kind==='louhi' && f.st==='stun' && f.t>2)")
+    assert not p.errors

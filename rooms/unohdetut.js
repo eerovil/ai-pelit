@@ -315,6 +315,16 @@ export class SharedWorld {
     p.seq = m.seq;
   }
   step(dt) {
+    // Split at the locked impact. An input coming off cooldown after
+    // this instant must not affect it, even in a long frame.
+    for(const f of this.places.maa?.foes||[]) {
+      if(f.kind==='louhi' && f.st==='wind' && f.t>1e-9 && f.t<dt-1e-9) {
+        const first=f.t;
+        this.step(first);
+        this.step(dt-first);
+        return;
+      }
+    }
     this.clock += dt;
     const groups = new Map();
     for (const p of this.players.values()) {
@@ -475,7 +485,9 @@ export class SharedWorld {
     }
     for (const f of a.foes) {
       f.slow=Math.max(0,(f.slow||0)-dt);
-      stepFoe(a,f,f.slow?dt*.5:dt);
+      if(a.lights.length) flinch(a,f);
+      stepFoe(a,f,f.slow && f.kind!=='louhi'?dt*.5:dt);
+      if(a.lights.length) flinch(a,f);
       if (f.st==='idle' && f.hp===f.maxHp) this.credit.delete(f);
     }
     a.lights=a.lights.filter(l=>l.end>this.clock);

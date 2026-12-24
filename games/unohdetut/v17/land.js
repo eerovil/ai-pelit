@@ -168,7 +168,13 @@ const Land=(()=>{
     g.area='maa';
     g.foes=[];
   }
+  // A shared creature and its projectiles stay on the side where it spawned.
+  function boundary(x,z) {
+    const id=region(Math.floor(x/CELL),Math.floor(z/CELL));
+    return chapter(id)<3 ? 0 : id==='3:maki'?id:chapter(id);
+  }
   function blocked(g,c,x,z) {
+    if(g.boundary!==undefined && boundary(mid(x),mid(z))!==g.boundary) return true;
     if(c==='?' || g.ground && !g.ground.has(block(x,z))) return true;
     if(index.has(block(x,z)) && !Chapters.unlocked(g,region(x,z)) && (g.client || g.session)) return true;
     if(c==='L') return !(g.chapter>=2);
@@ -250,6 +256,6 @@ const Land=(()=>{
     return null;
   }
   Object.defineProperty(AREAS,'maa',{value:{name:'Pohjan polut',theme:'kyla',map:[]}});
-  return {sites,paths,size,register,fires,chapter,needed,origins,outside,point,region,here,around,block,get,tile,trim,cells,local,enterWorld,blocked,permits,guide,target,cache};
+  return {boundary,sites,paths,size,register,fires,chapter,needed,origins,outside,point,region,here,around,block,get,tile,trim,cells,local,enterWorld,blocked,permits,guide,target,cache};
 })();
 if(typeof window==='undefined') globalThis.Land=Land;

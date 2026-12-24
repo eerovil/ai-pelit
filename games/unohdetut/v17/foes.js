@@ -1,13 +1,31 @@
 'use strict';
 // Unohdetut v3 (#721): how the enemies think. Every attack is shown before it lands: `wind` is the
 // warning (draw3d.js paints where it will hit), `act` the attack, `rest` the opening after it.
+function lit(l,f,time) {
+  return l.start<=time && time<l.end && Math.hypot(l.x-f.x,l.z-f.z)<=3 && Land.permits(l.access,f);
+}
+function flinch(g,f) {
+  if(KIND[f.kind].boss || f.hp<=0) return;
+  for(const l of g.lights) {
+    if(l.seen.has(f) || !lit(l,f,g.t)) continue;
+    l.seen.add(f);
+    if(f.st==='chase' || f.st==='idle') {
+      f.st='rest'; f.t=.35; f.awake=true;
+    }
+  }
+}
 function stepFoe(g, f, dt) {
   const base=KIND[f.kind];
   const k=f.chapter>1 || f.giant ? {...base,hp:f.maxHp,dmg:Math.round(base.dmg*(1+.25*(f.chapter-1)))} : base;
   f.hurt = Math.max(0, f.hurt - dt); f.t -= dt;
   if (f.hp <= 0) return;
+  const queen=f.kind==='louhi';
   let h = null, d = 1e9;
-  for (const o of g.heroes) { const e = Math.hypot(o.x - f.x, o.z - f.z); if (o.hp > 0 && e < d && Land.permits(g.personal?.(o.id),f)) { d = e; h = o; } }
+  for (const o of g.heroes) { const e = Math.hypot(o.x - f.x, o.z - f.z); if (o.hp > 0 && e < d && (!queen || Chapters.get(3).court(o)) && Land.permits(g.personal?.(o.id),f)) { d = e; h = o; } }
+  if (!h && queen && f.awake) {
+    Object.assign(f,{x:f.x0,z:f.z0,hp:f.maxHp,move:null,half:false,fan:null});
+    g.shots=g.shots.filter(s=>!s.court);
+  }
   if (!h) { f.st = 'idle'; f.awake = false; return; }
   const ux = (h.x - f.x) / (d || 1), uz = (h.z - f.z) / (d || 1);
   if (f.st === 'idle') {
@@ -48,14 +66,45 @@ const FOE = {
       if (d < 7.5 && f.t <= 0) { wind(f, 0.6, ux, uz); return; }
       if (d > 6.5) go(g, f, ux, uz, k.v, dt); else if (d < 4) { go(g, f, -ux, -uz, k.v, dt); f.a = Math.atan2(ux, uz); }
     } else if (f.st === 'wind') {
+      if(f.kind==='kehraaja') { ux=f.dx; uz=f.dz; }
       f.a = Math.atan2(ux, uz);
-      if (f.t <= 0) { g.shots.push({ x: f.x + ux * 0.6, z: f.z + uz * 0.6, dx: ux, dz: uz, v: 6.5, t: 2, dmg: k.dmg }); g.fx.push(['throw', f.x, f.z]); f.st = 'rest'; f.t = 1.1; }
+      if (f.t <= 0) { g.shots.push({ boundary:g.area==='maa'?Land.boundary(f.x0,f.z0):undefined, x: f.x + ux * 0.6, z: f.z + uz * 0.6, dx: ux, dz: uz, v: 6.5, t: 2, dmg: k.dmg }); g.fx.push(['throw', f.x, f.z]); f.st = 'rest'; f.t = 1.1; }
     } else f.st = 'chase';
   },
   // Slow, and slams the ground all round itself.
   kanto(g, f, h, d, ux, uz, dt, k) {
     if (f.st === 'chase') { if (d < 2.4 && f.t <= 0) wind(f, 0.85, ux, uz); else if (d > 1.5) go(g, f, ux, uz, k.v, dt); }
     else { if (f.t <= 0) { slam(g, f, SLAM, k.dmg); f.st = 'rest'; f.t = 1.3; } }
+  },
+  louhi(g,f,h,d,ux,uz,dt,k) {
+    if(f.t>1e-9) return;
+    if(f.st==='chase') {
+      if(!f.half && f.hp<k.hp/2) {
+        f.half=true;
+        g.fx.push(['rage',f.x,f.z]);
+      }
+      f.move=f.half && f.move==='dive'?'fan':'dive';
+      wind(f,f.move==='fan'?1.1:1.5,ux,uz);
+      f.landing=f.move==='dive'?Chapters.get(3).landing(h):null;
+      f.fan=f.landing?null:[-.52,0,.52].map(a=>({dx:Math.sin(f.a+a),dz:Math.cos(f.a+a)}));
+      return;
+    }
+    if(f.move==='fan') {
+      for(const ray of f.fan) g.shots.push({...ray,x:f.x,z:f.z,v:8,t:1.6,dmg:k.dmg,
+        boundary:Land.boundary(f.x,f.z),court:true});
+      g.fx.push(['throw',f.x,f.z]);
+      f.st='rest'; f.t+=.7;
+      return;
+    }
+    Object.assign(f,f.landing);
+    let pinned=false;
+    for(const light of g.lights) if(lit(light,f,g.t+Math.min(0,f.t))) {
+      pinned=true;
+      g.credit(f,light.owner,light.access.q,light.access.chapter);
+    }
+    if(pinned) g.fx.push(['crash',f.x,f.z]);
+    else slam(g,f,SLAM,k.dmg);
+    f.st='stun'; f.t+=pinned?3:1;
   },
   // The elk of Hiisi (Kalevala, poem 13): charges until something stops it. A tree leaves it dazed.
   hirvi(g, f, h, d, ux, uz, dt, k) {
@@ -88,4 +137,4 @@ function slam(g, f, r, dmg) {
 }
 
 // The Worker imports these classic scripts as modules.
-if (typeof window === 'undefined') Object.assign(globalThis, { stepFoe });
+if (typeof window === 'undefined') Object.assign(globalThis, { stepFoe, flinch });

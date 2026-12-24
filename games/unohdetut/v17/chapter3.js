@@ -63,7 +63,7 @@ Chapters.add(3,()=>{
     yosiipi:{...KIND.susi,name:'Yösiipi',ai:'susi'},
     valkosiipi:{...KIND.susi,name:'Valkoinen Yösiipi',ai:'susi',hp:100,dmg:17},
     kehraaja:{...KIND.halla,name:'Kuurankehrääjä',ai:'halla'},
-    louhi:{...KIND.hirvi,name:'Louhi',hint:'Valaise varjo Hohteella tai väistä sivulle!'}
+    louhi:{...KIND.hirvi,see:13,name:'Louhi',hint:'Valaise varjo Hohteella tai väistä sivulle!'}
   };
   const errands=[
     {type:'find',giver:{name:'Salli',area:'3:niemi',x:12.5,z:4.5},
@@ -105,6 +105,8 @@ Chapters.add(3,()=>{
   const crack={x:mid(51),z:mid(-86)};
   return {areas,spots,errands,enemies,letters:{y:'yosiipi',V:'valkosiipi',j:'kehraaja',P:'louhi'},
     last:3,boss:'louhi',crack,
+    court:o=>o.x>=mid(42) && o.x<=mid(61) && o.z>=mid(-101) && o.z<=mid(-93),
+    landing:h=>({x:clamp(h.x,mid(46),mid(57)),z:clamp(h.z,mid(-100),mid(-94))}),
     goals:['Seuraa punaista lankaa','Valaise Kuunsirpin halkeama','Kukista Louhi','Luku 3 on valmis'],
     crossing:['Jäässä kannat liikkumatonta lasta.','Jäljet vievät pohjoiseen. Takaisin tulee kaksi paria.'],
     get end(){return memory.map(([who,line])=>who?NAMES[who]+': '+line:line);},

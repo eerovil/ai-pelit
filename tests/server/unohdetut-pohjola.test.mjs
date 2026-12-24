@@ -117,3 +117,108 @@ test('P2 learn, select, spend once, personal unlock at cast only and reload',()=
   Saga.reset(next.h);
   assert.ok(Saga.hasGlow(next.g));
 });
+
+function court() {
+  const s=setup(),p=s.join('fighter');
+  at(p,51,-97);
+  const a=s.w.place('maa');
+  s.w.step(.01);
+  const f=a.foes.find(o=>o.kind==='louhi');
+  assert.equal(f.st,'chase');
+  s.w.step(.8);
+  assert.equal(f.move,'dive');
+  return {...s,p,f,a};
+}
+test('P4 lock, one impact, remaining recovery, alternating fan, safe bank and reset',()=>{
+  const {p,f,a,w}=court();
+  const landing={...f.landing};
+  f.hp=f.maxHp*.49;
+  at(p,54,-97);
+  w.step(1.6);
+  assert.equal(f.x,landing.x);
+  assert.equal(p.h.hp,p.h.maxHp);
+  assert.equal(f.st,'stun');
+  assert.ok(Math.abs(f.t-.9)<1e-8);
+  w.step(1);
+  w.step(.5);
+  assert.equal(f.move,'fan');
+  assert.equal(f.fan.length,3);
+  assert.deepEqual(w.snapshot(p).foes.find(o=>o.kind==='louhi').fan,f.fan);
+  w.step(1.09);
+  w.step(.01);
+  assert.equal(a.shots.length,3);
+  at(p,50,-105);
+  w.step(.02);
+  assert.equal(a.shots.length,0);
+  assert.equal(f.st,'idle');
+  assert.equal(f.hp,f.maxHp);
+});
+test('P4 pin at the boundary, simultaneous and disconnected helpers, no credit for misses',()=>{
+  const {w,p,a,f,join,rows}=court();
+  const helpers=['a','b','miss','watch'].map(key=>join(key));
+  for(const h of helpers) {
+    at(h,51,-97);
+    h.h.x+=h.key==='miss'?3.01:3;
+    command(w,h,{action:'glow'});
+    if(h.key!=='watch') command(w,h,{cast:true,spell:1});
+  }
+  w.step(.01);
+  w.leave('a');
+  const late=join('late');
+  at(late,51,-97);
+  assert.equal(w.snapshot(late).lights.length,3);
+  w.step(1.49);
+  assert.equal(f.st,'stun');
+  assert.equal(f.t,3);
+  assert.equal(p.h.hp,p.h.maxHp);
+  a.credit(f,p.key);
+  f.hp=0;
+  w.step(.01);
+  for(const key of ['fighter','a','b','miss','watch','late']) {
+    const stats=rows.get('reward:'+key).stats;
+    assert.equal(stats.story.step,['fighter','a','b'].includes(key)?3:2,key);
+  }
+  assert.equal(join('a').g.q,3);
+  at(p,50,-105);
+  assert.equal(spotNear(p.g,p.h).id,'muisto');
+  assert.ok(north.end.join(' ').includes('Lyyli kuoli'));
+});
+for(const timing of ['tie','expired','late']) test('P4 light timing '+timing,()=>{
+  const {p,w,f,a}=court();
+  command(w,p,{action:'glow'});
+  w.step(1.4);
+  if(timing==='expired') {
+    w.light(a,p,p.h.x,p.h.z);
+    const l=a.lights[0];
+    l.end=w.clock+f.t;
+    l.start=l.end-3;
+  } else {
+    p.h.wordT=timing==='late'?.11:f.t;
+    command(w,p,{cast:true,spell:1});
+  }
+  w.step(.15);
+  assert.equal(p.h.hp===p.h.maxHp,timing==='tie');
+  assert.ok(Math.abs(f.t-(timing==='tie'?2.95:.95))<1e-8);
+});
+test('P2 a committed attack consumes light exposure, and a life flinches only once',()=>{
+  const {w,join}=setup(),p=join('caster');
+  at(p,11,-10);
+  command(w,p,{action:'glow'});
+  command(w,p,{cast:true,spell:1});
+  w.step(.01);
+  const a=w.place('maa');
+  const f=a.foes.find(o=>o.x0===p.h.x && o.z0===p.h.z);
+  assert.equal(f.st,'rest');
+  const other=newFoe('susi',p.h.x,p.h.z);
+  Object.assign(other,{st:'wind',t:.3});
+  flinch(a,other);
+  assert.equal(other.st,'wind');
+  for(const o of [f,other]) {
+    o.st='chase';
+    flinch(a,o);
+    assert.equal(o.st,'chase');
+  }
+  const boss=newFoe('hirvi',p.h.x,p.h.z);
+  flinch(a,boss);
+  assert.equal(boss.st,'idle');
+});

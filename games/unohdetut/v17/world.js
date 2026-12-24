@@ -62,6 +62,8 @@ function restAt(g, cx, cz) {
 }
 // A circle moved out of the solid squares round it, one axis after the other.
 function walk(g, o, dx, dz, r) {
+  if(g.area==='maa' && o.kind && o.x0!==undefined)
+    g={area:g.area,boundary:Land.boundary(o.x0,o.z0),open:g.open};
   let bump = false;
   const n = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 0.3));
   for (let i = 0; i < n; i++) {
@@ -281,6 +283,8 @@ function stepShots(g, dt) {
     }
     s.t -= dt; s.x += s.dx * s.v * dt; s.z += s.dz * s.v * dt;
     const wall = solidAt(owner || g, s.x, s.z);
+    if(!s.mine && s.boundary!==undefined && (wall || Land.boundary(s.x,s.z)!==s.boundary ||
+        s.court && !Chapters.get(3).court(s))) { s.t=0; continue; }
     if (s.mine) {
       const near = g.foes.some(f => Math.hypot(f.x - s.x, f.z - s.z) < KIND[f.kind].r + 0.4);
       if (near || wall || s.t <= 0) {
