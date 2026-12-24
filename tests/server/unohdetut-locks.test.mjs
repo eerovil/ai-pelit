@@ -403,3 +403,148 @@ test('M4 two lethal swings on the same step both earn the spark',()=>{
   for(let i=0;i<20;i++) w.step(.02);
   assert.deepEqual(party.map(p=>p.g.q),[33,33]);
 });
+
+const lake=Chapters.get(11);
+function skate(w,join,key='a',first=1,mill=1) {
+  const p=cross(w,join,key,first,mill);
+  w.change(p,()=>p.g.q=moon.last);
+  at(p,51,-470);
+  command(w,p,{mz:-1});
+  for(let i=0;i<24;i++) w.step(.025);
+  command(w,p,{});
+  assert.deepEqual([p.g.chapter,p.g.q],[11,0]);
+  return p;
+}
+
+test('F1 F2 F4 cross from both mill endings and every river, keep the old hero and finish jobs',()=>{
+  for(const first of [1,2,3]) for(const mill of [1,2]) {
+    const {w,join}=setup(34),p=skate(w,join,'a',first,mill);
+    const saved=pack(p.g),path=structuredClone(p.h.path);
+    w.leave('a');
+    assert.equal(w.join('a',saved,'','',21,()=>true,true,true,10),null);
+    const r=join('a');
+    assert.equal(r.g.rest.area,'11:selka');
+    assert.deepEqual([r.g.chapter,r.g.q,r.g.first,r.g.mill,r.h.path.witnesses],[11,0,first,mill,7]);
+    assert.deepEqual(r.h.path.skills,path.skills);
+    assert.deepEqual(r.h.path.bag,path.bag);
+    assert.equal(r.h.path.iron,path.iron);
+    Chapters.get(9); // Load the village before teleporting back from a distant fire.
+    help(w,r,3);
+    help(w,r,4);
+    assert.equal(r.h.path.witnesses,7);
+    assert.match(lake.talk(lake.spots[2].id,r.g)[0][1],/^Aune/);
+    const lines=lake.talk(lake.spots.at(-1).id,r.g).flat().join(' ');
+    assert.ok(lines.includes(['','päästit','kysymyksen','valitsi'][first]));
+    assert.ok(lines.includes(mill===1?'valvomaan':'Sampo jäi'));
+    w.change(r,()=>r.g.q=lake.last);
+    for(const e of Saga.tasks(11)) {
+      for(let i=0;i<4;i++) {
+        const j=Saga.job(e,r.h.path,r.h.lvl);
+        if(j.q===4) break;
+        at(r,25+Math.floor(j.target.x),-524+Math.floor(j.target.z));
+        if(j.doing && e.type==='tracks') w.step(.01);
+        else command(w,r,{action:j.action});
+      }
+      assert.equal(r.h.path.quests[e.index],4);
+    }
+    at(r,51,-471);
+    command(w,r,{mz:1});
+    for(let i=0;i<20;i++) w.step(.025);
+    assert.equal(Land.here(r.g),'10:pirtti');
+    w.leave('a');
+    assert.equal(join('a').g.q,lake.last);
+  }
+});
+
+test('F3 F4 play through alone with each weapon, then two skaters in one world',()=>{
+  for(const kinds of [[1],[2],[3],[1,2]]) {
+    const {w,join}=setup(34);
+    const party=kinds.map((kind,i)=>{
+      const p=skate(w,join,'hero'+i);
+      Saga.add(p.h.path,{slot:0,kind,power:Saga.growth(11).gear,rare:0,chapter:11});
+      command(w,p,{action:'use0'});
+      assert.equal(Saga.kind(p.h.path),kind);
+      return p;
+    });
+    let helped=0;
+    for(let i=0;i<420*20 && party.some(p=>p.g.q!==lake.last);i++) {
+      for(const p of party) {
+        const {g,h}=p,s=lake.steps[g.q];
+        if(!s) continue;
+        g.serverTime=w.clock;
+        const to=lake.target(g),dx=to.x-h.x,dz=to.z-h.z,d=Math.hypot(dx,dz)||1;
+        if(!s.action && d<1.6) {
+          command(w,p,{pause:true,talk:s.id});
+          command(w,p,{opening:p.opening,finish:s.id});
+          continue;
+        }
+        const act=w.clock%8>5.6 && d<2.5;
+        const move=d>2 || !s.action || act;
+        command(w,p,{mx:move?dx/d:0,mz:move?dz/d:0,blocks:Land.around(h),
+          dodge:act && s.action==='r',roll:i+1,tap:act && s.action==='h' && i%4===0,press:i+1});
+      }
+      w.step(.05);
+      if(party.every(p=>p.h.tow)) helped++;
+    }
+    for(const p of party) assert.equal(p.g.q,lake.last,JSON.stringify([kinds,p.g.q,p.h.x,p.h.z]));
+    if(kinds.length>1) assert.ok(helped>100);
+    assert.ok(w.clock>=245);
+    console.log('Lake',kinds,w.clock,helped/20);
+  }
+});
+
+test('F4 late join, two moving skaters widen a pass and both keep credit after reconnect',()=>{
+  for(const order of [['a','b'],['b','a']]) {
+    const {w,join}=setup(34);
+    const a=skate(w,join,order[0]);
+    w.change(a,()=>a.g.q=1);
+    const goal=lake.aim(lake.steps[1],1);
+    Object.assign(a.h,goal);
+    command(w,a,{blocks:Land.around(a.h)});
+    w.clock=13;
+    for(let i=0;i<60;i++) w.step(.05);
+    assert.equal(a.g.q,1);
+    const b=skate(w,join,order[1]);
+    w.change(b,()=>b.g.q=1);
+    const next=lake.aim(lake.steps[1],3);
+    w.clock=29;
+    for(const [p,offset] of [[a,5],[b,9]]) {
+      Object.assign(p.h,{x:next.x-offset,z:next.z});
+      command(w,p,{mx:1,blocks:Land.around(p.h)});
+    }
+    for(let i=0;i<8;i++) w.step(.05);
+    assert.ok(a.h.tow && b.h.tow);
+    for(let i=0;i<3;i++) w.step(.05);
+    assert.deepEqual([a.g.q,b.g.q],[2,2]);
+    a.h.hp=0;
+    for(let i=0;i<50;i++) w.step(.05);
+    assert.ok(a.h.hp>0 && !a.h.tow && !a.glide);
+    for(const p of [a,b]) {
+      w.leave(p.key);
+      assert.equal(join(p.key).g.q,2);
+    }
+  }
+});
+
+test('F4 a missing or stale row, or interruption during a shared save, pays nobody',()=>{
+  for(const failure of ['missing','stale','second write']) {
+    const {w,rows,join}=setup(34),party=[skate(w,join),skate(w,join,'b')];
+    for(const p of party) w.change(p,()=>p.g.q=1);
+    if(failure==='missing') rows.delete('reward:b');
+    if(failure==='stale') rows.get('reward:b').rev++;
+    const before=structuredClone(rows);
+    let writes=0;
+    w.storage.put=(key,row)=>{
+      if(++writes===2) throw Error('interrupted');
+      rows.set(key,row);
+    };
+    w.transaction=(fn,count)=>{
+      assert.equal(count,2);
+      try { return fn(); }
+      catch(e) { rows.clear(); for(const [k,v] of before) rows.set(k,v); throw e; }
+    };
+    assert.throws(()=>w.together(party,p=>lake.finish(p,6)),failure==='second write'?/interrupted/:/Stale/);
+    assert.equal(writes,failure==='second write'?2:0);
+    assert.deepEqual(rows,before);
+  }
+});

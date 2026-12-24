@@ -65,6 +65,17 @@ function brain(g, o = {}) {
   }
   if (h.hp < hpAt(h.lvl) * 0.7) { const F = cellsOf(g.area, 'F').map(([x, z]) => ({ x: mid(x), z: mid(z) })).sort((a, b) => far(a) - far(b))[0]; if (F) return far(F) < 2.1 ? { mx: 0, mz: 0 } : toward(g, h, F.x, F.z); }
   const p = goalSpot(g); if (!p) return { mx: 0, mz: 0 };
+  if(g.chapter===11 && Land.here(g)==='11:selka') {
+    const s=Chapters.get(11).steps[g.q],d=far(p);
+    if(!s?.action && d<1.6) return {talk:true};
+    const age=(g.lakeTime??g.serverTime)%8;
+    const run={mx:(p.x-h.x)/(d||1),mz:(p.z-h.z)/(d||1)};
+    if(!s?.action || d>2.3) return run;
+    if(age<5.55 || h.caught===Math.floor((g.lakeTime??g.serverTime)/8)) return {};
+    if(s.action==='r') return {...run,dodge:true};
+    if(s.action==='h') return {...run,hit:h.swing<=0 && !h.draw};
+    return run;
+  }
   if(g.chapter===10 && far(p)<1.75) {
     const action=Chapters.get(10).steps[g.q]?.action;
     if(action==='roll') return {dodge:true};
@@ -723,9 +734,9 @@ def delayed_world(p, delay):
     p.evaluate("""delay => {
     """ + source + """
       window.HOLD=true;
-      const rows=new Map(), world=window.sim=new SharedWorld({get:k=>rows.get(k),put:(k,v)=>rows.set(k,structuredClone(v))});
+      const rows=new Map(), world=window.sim=new SharedWorld({get:k=>rows.get(k),put:(k,v)=>{writes++; rows.set(k,structuredClone(v))}});
       let frame=0, up=[], down=[];
-      window.messages=0;
+      window.messages=window.writes=0;
       performance.now=()=>frame*1000/60;
       const lag=()=>delay<0 ? [1,9,3,7][Math.floor(frame/6)%4] : Math.round(delay*.03);
       window.WebSocket=class {
@@ -2253,7 +2264,7 @@ def test_salt_crossing_to_gold(site, context, width, height):
     assert not p.errors
 
 
-@pytest.mark.parametrize("chapter,ceiling", [(6, None), (7, 6), (8, 7), (9, 8), (10, 9)])
+@pytest.mark.parametrize("chapter,ceiling", [(6, None), (7, 6), (8, 7), (9, 8), (10, 9), (11, 10)])
 def test_save_never_sent_to_older_worker(site,context,chapter,ceiling):
     p=open_game(site,context,save(q=2,lvl=19,story={"chapter":chapter,"step":2,"first":1,"seen":1,**({"mill":1} if chapter>=9 else {})}),
                 simulate=False)
@@ -2268,7 +2279,7 @@ def test_save_never_sent_to_older_worker(site,context,chapter,ceiling):
     p.tap('#go')
     p.wait_for_function('sent.length===1')
     p.evaluate("through=>ws.onmessage({data:JSON.stringify({version:21,sampo:true,through})})",ceiling)
-    assert p.evaluate("[reason,sent]")==[4002,[{"v":21,"probe":True,"seq":1,"sampo":True,"through":10}]]
+    assert p.evaluate("[reason,sent]")==[4002,[{"v":21,"probe":True,"seq":1,"sampo":True,"through":11}]]
     assert not p.errors
 
 @pytest.mark.parametrize("width,height", [(360,740),(740,360)])
@@ -2601,4 +2612,59 @@ def test_moon_dodge_on_delayed_cue(site,context,cue):
       return {roll,caught:!!player.h.gleam};
     }""",cue)
     assert result['roll'] is not None and result['caught'],result
+    assert not p.errors
+
+
+LAKE_START = MOON_START.replace('9,10]', '9,10,11]').replace(
+    'chapter:9,q:5','chapter:10,q:34').replace('mid(-414)','mid(-470)')
+
+
+def test_lake_by_touch(site,context):
+    p=open_game(site,context,save(q=8,lvl=34,rest={"area":"kyla","x":17,"z":17}),
+                size={"width":360,"height":740})
+    start(p)
+    p.evaluate(LAKE_START)
+    got=p.evaluate(PLAY,["game.chapter===11 && game.q===Chapters.get(11).last",540])
+    assert got["ok"] and not got["falls"],str(got)
+    assert got["s"]>=245
+    assert all(word in ' '.join(got['said']) for word in ('Siviä','Paula','Hauki','lohi','Siika','kipinä'))
+    assert not p.errors
+
+
+def test_lake_delay_and_idle(site,context):
+    p=open_game(site,context,save(q=8,lvl=34,rest={"area":"kyla","x":17,"z":17}),simulate=False)
+    delayed_world(p,200)
+    p.click('#go')
+    p.wait_for_function('!!window.player')
+    p.evaluate(LAKE_START.split('for(let i=0;i<30;i++) WorldLink.tick')[0]+"""
+      for(let i=0;i<60;i++) {WorldLink.tick({mz:-1},1/60);network()}
+    }""")
+    got=p.evaluate("""()=>{
+      const h=game.heroes[0],lake=Chapters.get(11);
+      function idle(){for(let i=0;i<120;i++){WorldLink.tick({},1/60);network()}}
+      idle();
+      const before=messages;
+      idle();
+      const n=messages-before;
+      let first,min=100,jump=0,f=lake.course(game.lakeTime);
+      for(let i=0;i<300;i++){
+        const z=h.z;
+        WorldLink.tick({mz:-1},1/60); network();
+        if(!i) first=z-h.z;
+        min=Math.min(min,z-h.z);
+        const next=lake.course(game.lakeTime);
+        jump=Math.max(jump,Math.hypot(f.x-next.x,f.z-next.z));
+        f=next;
+      }
+      return {first,min,jump,n};
+    }""")
+    assert got['first']>.1 and got['min']>=0 and got['jump']<.25 and not got['n'],got
+    # Return to the inlet, then play the same timed opportunities over the link.
+    play=PLAY.replace("if (mode === 'play') tick(1 / 60);","if (mode === 'play') tick(1 / 60); network();").replace(
+        "up('talk'); continue;", "up('talk');network(); continue;")
+    p.evaluate("messages=writes=0")
+    got=p.evaluate(play,["game.q===38",540])
+    messages,writes=p.evaluate("[messages,writes]")
+    assert messages*60<=205*got['s'] and writes*60<=12.1*got['s'],(messages,writes,got['s'])
+    assert got['ok'] and not got['falls'],str(got)
     assert not p.errors

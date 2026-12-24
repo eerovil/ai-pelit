@@ -1020,7 +1020,9 @@ window.THREE_LIB.then(T => {
     if(h.move>.6) show(blades,h.x,.13,h.z,h.a);
     if(h.tow) for(const o of [h,...g.others||[]]) if(o.tow) light(o.x,.84,o.z,56);
     if(Math.hypot(f.x-h.x,f.z-h.z)<30) {
-      const rise=clamp((Math.abs(f.age-4)-1.2)*.82,0,1);
+      // Flatten the silhouette where it would hide the local skater.
+      const clear=clamp((Math.hypot(f.x-h.x,f.z-h.z)-3.4)/2,0,1);
+      const rise=clamp((Math.abs(f.age-4)-1.2)*.82,0,1)*clear;
       const leap=Math.sin(Math.max(0,rise)*Math.PI*.79);
       const a=f.heading, y=.19+leap*1.32;
       show(pike,f.x,y,f.z,a);
@@ -1031,10 +1033,10 @@ window.THREE_LIB.then(T => {
       show(wake,f.x,.24,f.z,a);
       show(tail,f.x-3.46*Math.sin(a),y,f.z-3.46*Math.cos(a),a+.52*Math.sin(10*t));
       if(g.q>=story.bossStep && g.q<=36) {
-        show(salmon,f.x,2.35+leap,f.z,a+.49);
-        salmon.scale.setScalar(.54);
+        show(salmon,f.x+1.6*Math.cos(a),.31+clear*(2+leap),f.z-1.6*Math.sin(a),a+.24);
+        salmon.scale.set(.54,.07+.47*clear,.54);
       }
-      if(g.q<=36) light(f.x,y+1.07,f.z,115);
+      if(g.q<=36) light(f.x,y+.32+clear*.75,f.z,75+40*clear);
     }
     if(!goal) return;
     if(!s.action) {
