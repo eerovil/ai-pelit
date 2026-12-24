@@ -108,6 +108,10 @@
   var jump = { sticks: stick, keys: { Space: function () { return jumpBtn(); } }, hint: 'WASD: liiku · Välilyönti: hyppää' + mouse, look: { on: inPlay, mine: lookFinger } };
   var GAMES = {
     areena: { sticks: stick, keys: { Space: id('sword'), KeyE: id('bow'), Shift: id('dash') }, hint: 'WASD: liiku · Välilyönti: miekka · E: jousi · Vaihto: väistö' },
+    crossi: {
+      keys: { Left: '#taakse', Right: '#eteen', Up: '#kaasu', Down: '#jarru', Space: '#kaasu', KeyP: { at: '#tauko, #jatka', click: true } },
+      hint: 'W tai välilyönti: kaasu · S: jarru · A D: nojaa · P: tauko',
+    },
     hiihto: {
       keys: { Space: [0.5, 0.55], ArrowLeft: ski(-1), ArrowRight: ski(1), KeyA: track(-60), KeyD: track(60), KeyV: function () { return skating() ? null : vButton(); } },
       hint: 'Välilyönti: potku · ← →: latu tai luistelupotku · A D: vaihda latua · V: tyyli',

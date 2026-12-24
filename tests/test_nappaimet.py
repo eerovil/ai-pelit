@@ -40,6 +40,9 @@ CASES = {
     "areena": ([GO], "state === 'fight'", [
         ("KeyD", "pad.id !== null && pad.x > pad.ox + 40", "pad.id === null"), ("Space", "held.sword != null", "held.sword == null"),
         ("KeyE", "held.bow != null", "held.bow == null"), ("ShiftLeft", "held.dash != null", "held.dash == null")]),
+    "crossi": ([click("#radat button")], "mode === 'ajo'", [
+        ("KeyW", "on.kaasu", "!on.kaasu"), ("ArrowDown", "on.jarru", "!on.jarru"), ("KeyA", "on.taakse", "!on.taakse"),
+        ("ArrowRight", "on.eteen", "!on.eteen"), ("Space", "on.kaasu", "!on.kaasu"), ("KeyP", "mode === 'tauko'", None)]),
     "hiihto": (["chooseWax(0)"], "mode === 'race'", [
         ("Space", "[...touches.values()].some(t => !t.swiped)", "touches.size === 0"),
         ("KeyD", "(window.lane0 ??= P.lane, P.lane === 2)", None), ("ArrowLeft", "P.lane === 1", None),
