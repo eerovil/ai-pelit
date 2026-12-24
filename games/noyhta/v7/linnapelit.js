@@ -59,7 +59,7 @@ const darkHall = {
     for (let i = 0; i < DARK.need; i++) at(180 + (i - (DARK.need - 1) / 2) * 28, Math.max(view.T, 0) + 24, () => drawCandle(i < P.got)); if (!P.go && !G.act) at(180 + Math.sin(G.t * 2.4) * 50, 360, drawFinger);
   },
   *start(P, n, m) { n.x = view.L - 60; m.x = view.L - 130; m.dir = 1; n.y = m.y = DARK.floor; yield par(walk(n, 110, 200), walk(m, 250, 280)); m.dir = -1; snd('puu', 0.6, 0.6); G.shake = 0.2; n.mood = m.mood = 'pelko'; yield to(P, { dark: 1 }, 0.35); hide(P); snd('kaiku', 0.3); yield 0.5; n.look = [0.3, -1]; babble(620, 5, 0.4); yield* say(n, 0.4, 'pelko'); },
-  press(P, n, x, y) { if (G.act) return; P.go = P.hold = true; P.tx = x; P.ty = y - DARK.lift; }, drag(P, n, x, y) { if (P.go) { P.tx = x; P.ty = y - DARK.lift; } }, release(P) { P.hold = false; },
+  press(P, n, x, y) { if (G.act) return; P.go = P.hold = true; P.tx = x; P.ty = y - DARK.lift; }, drag(P, n, x, y) { if (P.go) { P.hold = true; P.tx = x; P.ty = y - DARK.lift; } }, release(P) { P.hold = false; },
   tick(P, n, m, dt) {
     if (!P.go || P.done || G.act) return; n.x = 110; m.x = 250; n.y = m.y = DARK.floor; const dx = clamp(P.tx, 20, 340) - P.x, dy = clamp(P.ty, 60, 300) - P.y, d = Math.hypot(dx, dy), k = d ? Math.min(1, DARK.follow * dt / d) : 0; P.x += dx * k; P.y += dy * k; n.look = [clamp((P.x - n.x) / 90, -1, 1), -1]; n.mood = 'pelko'; n.armL = n.armR = 0.7; m.mood = 'pelko';
     if (P.gone) { P.gone.y -= 260 * dt; if ((P.lost -= dt) > 0) return; P.gone = null; if (P.got === DARK.need) { P.done = true; playGag('valo'); return; } hide(P); return; }

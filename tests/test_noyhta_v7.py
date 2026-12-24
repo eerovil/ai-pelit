@@ -1025,6 +1025,29 @@ def test_the_wrong_eyes_play_their_gag_and_the_search_goes_on(game, who, nook): 
     assert page.evaluate("G.P.who.filter(Boolean).length") == 3  # one pair of wrong eyes less than at first
 
 
+@pytest.mark.parametrize("moves", [False, True])
+@pytest.mark.parametrize("who", ["silmat", "luuranko"])
+def test_a_finger_kept_down_through_a_joke_still_finds_the_ghost(game, who, moves):  # F2
+    page = game(save={"nyt": 33, "auki": 33, "gagit": {}})
+    open_scene(page, 33)
+    f = Finger(page)
+    f.send("touchStart", 180, 358)
+    page.evaluate("w => { G.P.who = [w, null, null, null, null, null]; return 1 }", who)
+    f.send("touchMove", 60, 174)
+    page.evaluate("adv(1.2)")
+    assert page.evaluate("[!!G.act, G.P.missed]") == [True, 1]
+    if moves:  # the finger may also wander during the joke
+        f.send("touchMove", 66, 180)
+        page.wait_for_function("Math.abs(G.P.tx - 66) < 1")  # a move arrives with the browser's next frame
+    page.evaluate("settle()")
+    assert page.evaluate("[G.act, G.P.missed]") == [None, 1]
+    x, y = page.evaluate("NOOKS[G.P.who.indexOf('haamu')]")
+    f.send("touchMove", x, y + 58)
+    page.wait_for_function("([x, y]) => Math.hypot(G.P.tx - x, G.P.ty - y) < 1", arg=[x, y])
+    page.evaluate("adv(.8)")
+    assert page.evaluate("G.P.got") == 1
+
+
 def test_a_light_that_only_passes_by_or_is_let_go_finds_nobody(game):  # F2
     page = game(save={"nyt": 33, "auki": 33, "gagit": {}})
     open_scene(page, 33)
