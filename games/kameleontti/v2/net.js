@@ -219,7 +219,7 @@ if (RM) {
     if (!rec || !rec.drive) return;
     rec.drive = false; rec.hand = true; k.own++; RM.send(hostState(), id);   // the computer plays on until the phone's first spot
   });
-  RM.on('lobby', toSolo); RM.on('leave', toSolo);
+  RM.on('lobby', toSolo); RM.on('leave', () => { extraEl = null; toSolo(); });   // the next room's buttons show the picks of then
   RM.on('menu', () => { if (net) toSolo(); else showMenu(); });
   RM.on('peers', roomControls);
 }

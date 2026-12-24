@@ -271,6 +271,27 @@ def test_the_host_picks_the_map_in_the_room_and_every_phone_plays_it_also_after_
     assert host.errors == guest.errors == []
 
 
+def test_a_new_room_shows_what_the_host_picked_in_the_menu_after_leaving_the_last_one(phones):
+    host = phones("Testi1")
+    lit = "[...document.querySelectorAll('#aipr-extra [aria-pressed=true]')].map(b => b.textContent.split(' ').slice(1).join(' '))"
+
+    def make():
+        host.click("#friends")
+        host.click("#aipr-create")
+        host.wait_for_function("AiPelitRooms.isHost && AiPelitRooms.members.length === 1")
+        return host.evaluate(lit)
+
+    assert make() == ["Maalaus", "Satunnainen"]
+    host.click("#aipr-back")
+    host.wait_for_function("!AiPelitRooms.inRoom")
+    if host.locator("#aipr-back").is_visible():
+        host.click("#aipr-back")
+    host.click("#k-koulu")
+    host.click("#m-esine")
+    assert make() == ["Prop hunt", "Koulu"]
+    assert host.errors == []
+
+
 def test_the_seekers_turn_goes_round(phones):
     pages = room(phones, 3, seeker=None)
     seen = []
