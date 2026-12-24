@@ -105,7 +105,14 @@ import('../../../lib/three-r187/three.module.js').then(m => {
 }, () => { no3d = true; wake(); });
 </script>
 <script src="../../../scores.js" data-game="lentokone" data-order="high" data-corner="top-right"></script>
-<script src="../../../lib/musiikki-5/soitin.js" data-theme="vauhti" data-effect="lentokone"></script>
+<script src="../../../lib/tausta-1/soitin.js"></script>
+<script>
+window.AiPelitTausta?.select(['../musiikki-5/vauhti', .374], {
+  default: [['../tehosteet-5/lentokone', 0.62]],
+  gear: [['../tehosteet-3/seivashyppy', .48], ['../tehosteet-3/moukari', .55]],
+  flaps: [['../tehosteet-3/aitajuoksu', .95], ['../tehosteet-2/kivi', .78]],
+});
+</script>
 <script src="../../../back.js"></script>
 </body>
 </html>

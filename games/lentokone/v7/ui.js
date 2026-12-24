@@ -59,10 +59,10 @@ function sounds(dt) {
   if (!engine) return;
   // The jet: a deeper engine and more rushing air.
   const big = p.kind === 'iso';
-  engine.set(big ? { vol: 0.07 + p.thr * 0.12, rate: 0.35 + p.thr * 0.4 } : { vol: 0.08 + p.thr * 0.14, rate: 0.55 + p.thr * 0.7 });
+  engine.set(big ? { vol: 0.03 + p.thr * 0.045, rate: 0.35 + p.thr * 0.4 } : { vol: 0.035 + p.thr * 0.045, rate: 0.55 + p.thr * 0.7 });
   const v = clamp(p.v / (big ? 90 : 60), 0, 1);
-  windL.set({ vol: (p.ground ? v * 0.05 : 0.03 + v * 0.12) + (big ? p.thr * 0.06 : 0), rate: 0.8 + v * 0.4 });
-  wheels.set({ vol: p.ground && p.v > 1 ? 0.04 + v * 0.16 : 0, rate: 0.7 + v * 0.6 });
+  windL.set({ vol: (p.ground ? v * 0.05 : 0.02 + v * 0.065) + (big ? p.thr * 0.025 : 0), rate: 0.8 + v * 0.4 });
+  wheels.set({ vol: p.ground && p.v > 1 ? 0.02 + v * 0.08 : 0, rate: 0.7 + v * 0.6 });
   stallT -= dt;
   if (p.stall && stallT <= 0) { sfx('halytys', { vol: 0.12 }, 900); stallT = 1.1; }
 }
@@ -170,8 +170,8 @@ function setBoard(n) { n = n || rN; if (window.AiPelitScores) AiPelitScores.boar
 const stick = { id: null, x0: 0, y0: 0, x: 0, y: 0, R: 60 };
 const thrHold = { id: null, y: 0, t0: 0 };
 const BTNS = [
-  { id: 'gear', label: () => p.gear ? 'Telineet ⬇' : 'Telineet ⬆', act: () => { if (!p.ground) { p.gear = !p.gear; sfx('metalli', { vol: 0.15, rate: 1.4 }, 300); } } },
-  { id: 'flaps', label: () => 'Laipat ' + p.flaps, act: () => { p.flaps = (p.flaps + 1) % 3; sfx('naksu', { vol: 0.3 }, 600); } },
+  { id: 'gear', label: () => p.gear ? 'Telineet ⬇' : 'Telineet ⬆', act: () => { if (!p.ground) { p.gear = !p.gear; window.AiPelitTausta?.effect('gear', { rate: p.gear ? .82 : 1.12 }) || sfx('metalli', { vol: 0.15, rate: 1.4 }, 300); } } },
+  { id: 'flaps', label: () => 'Laipat ' + p.flaps, act: () => { p.flaps = (p.flaps + 1) % 3; window.AiPelitTausta?.effect('flaps', { vol: .65 }) || sfx('naksu', { vol: 0.3 }, 600); } },
   { id: 'brake', label: () => 'Jarru', hold: true, show: () => p.ground },
   { id: 'pause', label: () => '⏸', act: () => pause() },
 ];

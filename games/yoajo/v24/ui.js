@@ -166,7 +166,10 @@ function flashSound() {
   if (!window.AiPelitTausta?.effect() && !S.play('kamera', { vol: 0.9 })) tone(2400, 0.12, 'sine', 0.07, 1200);
   S.play('virhe', { vol: 0.5, delay: 0.35 });
 }
-function bumpSound() { S.play('tomahdys', { vol: 0.9, rate: 0.9 + Math.random() * 0.2 }) || noise(0.18, 0.5, 220); }
+function bumpSound() {
+  const rate = 0.9 + Math.random() * 0.2;
+  window.AiPelitTausta?.effect('bump', { rate }) || S.play('tomahdys', { vol: 0.9, rate }) || noise(0.18, 0.5, 220);
+}
 // The tyres screech first, then the crash and the glass. Falling asleep ends in the ditch the
 // same way; a walker who had to jump aside and a burst tyre are no crash, only the screech.
 function crashSound(why) {
@@ -186,13 +189,13 @@ function sirenSound() { for (let i = 0; i < 6; i++) setTimeout(() => tone(i % 2 
 function bellSound() { S.play('kello', { vol: 0.25 }) || tone(1250, 0.1, 'triangle', 0.03); }
 function honkSound() { S.play('torvi', { vol: 0.45, delay: 0.15 }) || tone(420, 0.35, 'square', 0.04); }
 // A truck going by, close to the car: louder the faster they pass each other. No beep without it.
-function truckSound(rel) { S.play('suhahdus', { vol: clamp(0.35 + rel / 50, 0.35, 0.9), rate: 0.7 }); }
+function truckSound(rel) { window.AiPelitTausta?.effect('pass', { rate: .7, vol: clamp(.55 + rel / 60, .55, 1) }) || S.play('suhahdus', { vol: clamp(0.35 + rel / 50, 0.35, 0.9), rate: 0.7 }); }
 function legDoneSound() { S.play('voitto', { vol: 0.8 }) || [523, 659, 784].forEach((f, i) => setTimeout(() => tone(f, 0.18, 'sine', 0.06), i * 120)); }
 // The engine follows the speed and the gas; the rain (also the snow legs, as the issue asked) is
 // on while the leg goes on, paused too, and stops when it ends.
 function engineSound() {
   const drive = mode === 'drive' && P;
-  if (engine) engine.set(drive ? { vol: 0.25 + 0.15 * input.gas, rate: 0.6 + P.v / 30 } : { vol: 0 });
+  if (engine) engine.set(drive ? { vol: 0.045 + 0.045 * input.gas, rate: 0.6 + P.v / 30 } : { vol: 0 });
   if (rain) {
     const wet = P && leg && leg.weather !== 'kuiva' && leg.weather !== 'pakkanen', snow = wet && leg.weather !== 'sade';
     rain.set(wet && (mode === 'drive' || mode === 'pause') ? { vol: snow ? 0.25 : 0.45, rate: snow ? 0.8 : 1 } : { vol: 0 });

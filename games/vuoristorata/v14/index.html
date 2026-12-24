@@ -623,7 +623,14 @@ if (renderer) {
 </script>
 <script src="../../../scores.js" data-game="vuoristorata" data-order="low" data-corner="top-right"></script>
 <script>if (window.AiPelitScores) { AiPelitScores.format(fmtTime); AiPelitScores.board('taso-' + game.level, 'Taso ' + game.level); }</script>
-<script src="../../../lib/musiikki-5/soitin.js" data-theme="vauhti" data-effect="vuoristorata"></script>
+<script src="../../../lib/tausta-1/soitin.js"></script>
+<script>
+window.AiPelitTausta?.select(['../musiikki-5/vauhti', .374], {
+  default: [['../tehosteet-5/vuoristorata', 0.78]],
+  joint: [['../tehosteet-3/aitajuoksu', .49], ['../tehosteet-3/seivashyppy', .25]],
+  curve: [['../tehosteet-2/hyppyri', 1.65], ['../tehosteet-2/suksi', .78]],
+});
+</script>
 <script src="../../../back.js"></script>
 </body>
 </html>

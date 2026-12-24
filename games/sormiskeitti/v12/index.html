@@ -103,6 +103,7 @@ function tap() {
   const at = s + v * part();
   if (at < L) {
     v += (VMAX - v) * PUSH;
+    window.AiPelitTausta?.effect('push', { rate: .85 + .3 * v / VMAX });
     kicks.push({ x: s, t: 0 });
   } else if (!ollie) {
     const th = theta(at);
@@ -120,7 +121,7 @@ addEventListener('keydown', e => { if (e.code === 'Space') { catchUp(e); tap(); 
 function finish(win, landed) {
   st = 'end'; endT = performance.now();
   // Back on the lip from the air the wheels clack down, then the tune for the round.
-  if (landed) sfx('lasku');
+  if (landed) window.AiPelitTausta?.effect('land') || sfx('lasku');
   sfx(win ? 'voitto' : 'tappio', { vol: 0.7, delay: landed ? 0.15 : 0 });
   save('best', best);
   // The online list keeps each player's highest ollie, in whole cm.
@@ -138,7 +139,7 @@ function finish(win, landed) {
 function step() {
   if (wheels) {
     const sp = st === 'roll' ? Math.min(1, Math.abs(v) / VMAX) : 0;
-    wheels.set({ vol: sp > 0.02 ? 0.15 + 0.45 * sp : 0, rate: 0.7 + 0.6 * sp });
+    wheels.set({ vol: sp > 0.02 ? 0.03 + 0.09 * sp : 0, rate: 0.7 + 0.6 * sp });
   }
   kicks.forEach(k => k.t++); kicks = kicks.filter(k => k.t < 30);
   if (msgT > 0) msgT--;
@@ -150,6 +151,7 @@ function step() {
     s += v;
     if (s < 0) { s = 0; v = 0; }
     if (s >= L + R * Math.PI / 2) {
+      window.AiPelitTausta?.effect('lip');
       // Launch straight up from the lip
       launchV = Math.max(0, v); airF = 0;
       st = 'air'; ay = LIP_Y; avy = launchV * (ollie || 1); spin = 0;
@@ -344,7 +346,15 @@ requestAnimationFrame(loop);
 </script>
 <script src="../../../scores.js" data-game="sormiskeitti" data-order="high" data-corner="bottom-right"></script>
 <script>if (window.AiPelitScores) AiPelitScores.format(s => `${s} cm`);</script>
-<script src="../../../lib/musiikki-5/soitin.js" data-theme="vauhti" data-effect="sormiskeitti"></script>
+<script src="../../../lib/tausta-1/soitin.js"></script>
+<script>
+window.AiPelitTausta?.select(['../musiikki-5/vauhti', .374], {
+  default: [['../tehosteet-5/sormiskeitti', 1.45]],
+  push: [['../tehosteet-3/korkeushyppy', .68], ['../tehosteet-3/kuula', .35]],
+  lip: [['../tehosteet-2/suksi', .75], ['../tehosteet-2/hyppyri', 1.6]],
+  land: [['../tehosteet-5/skuutti', 1.4], ['../tehosteet-2/pulkka', .78]],
+});
+</script>
 <script src="../../../back.js" data-corner="bottom-left"></script>
 </body>
 </html>

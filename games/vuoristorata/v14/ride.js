@@ -606,6 +606,7 @@ function noise(len) {
 // The rumble and the chain are the library's loops, turned up or down while riding. Until a
 // recorded sound plays, v1's own sawtooth hum and square-wave clacks stand in for it.
 let clackT = 0, rumble = null, chainL = null, lastPiece = -1, braking = false;
+let jointS;
 function sound(car) {
   if (!ac) return;
   if (!hum) {
@@ -618,8 +619,8 @@ function sound(car) {
   const t = ac.currentTime, v = Math.abs(car.v), riding = game.mode === 'ride';
   const p = at(game.track, car.s), o = p.a, onLift = riding && o.kind === 'lift';
   const real = !!rumble && rumble.playing();
-  rumble?.set({ vol: riding ? Math.min(0.7, 0.1 + v * 0.025) : 0, rate: clamp(0.6 + v / 25, 0.6, 2.2) });
-  chainL?.set({ vol: onLift ? 0.6 : 0 });
+  rumble?.set({ vol: riding ? Math.min(.11, .025 + v * .0035) : 0, rate: clamp(0.6 + v / 25, 0.6, 2.2) });
+  chainL?.set({ vol: onLift ? .21 : 0 });
   hum.o.frequency.setTargetAtTime(40 + v * 4, t, 0.1);
   hum.g.gain.setTargetAtTime(riding && !real ? Math.min(0.05, v * 0.002) : 0, t, 0.1);
   hum.wg.gain.setTargetAtTime(riding && car.warn > 0.3 ? 0.015 * car.warn : 0, t, 0.05);
@@ -627,6 +628,12 @@ function sound(car) {
   // Screams once as the car goes over into a drop.
   const piece = o.piece ?? -1;
   if (riding && piece !== lastPiece && o.kind === 'drop' && car.v > 0) sfx('kirkuna', 0.6);
+  if (riding && jointS != null && car.s > jointS && car.s - jointS < 8) {
+    if (Math.floor(car.s / 12) !== Math.floor(jointS / 12))
+      window.AiPelitTausta?.effect('joint', { rate: .8 + Math.min(.5, v / 60) });
+    if (piece !== lastPiece && o.kind === 'curve') window.AiPelitTausta?.effect('curve');
+  }
+  jointS = riding ? car.s : null;
   lastPiece = piece;
   // The brakes hiss once each time the button goes down at speed.
   const b = riding && car.brake && v > 2;
@@ -634,6 +641,7 @@ function sound(car) {
   braking = b;
 }
 function quiet() {
+  jointS = null;
   if (hum && ac) { hum.g.gain.setTargetAtTime(0, ac.currentTime, 0.05); hum.wg.gain.setTargetAtTime(0, ac.currentTime, 0.05); }
   // The loops end with the ride (a crash, the finish, the menu); sound() makes new ones when it rolls on.
   rumble?.stop(); chainL?.stop(); rumble = chainL = null;

@@ -580,9 +580,9 @@ function tone(f0, f1, dur, type = 'sine', vol = 0.2, delay = 0) {
 }
 const play = (name, o) => !!(S && S.play(name, o));
 function sound(k, q) {
-  if (k === 'pump') play('suhahdus', { vol: 0.2 + 0.2 * (q || 0), rate: 0.8 + 0.3 * (q || 0) }) || tone(120, 220 + 200 * (q || 0), 0.14, 'sine', 0.22);
-  else if (k === 'launch') play('suhahdus', { vol: 0.7 }) || tone(300, 700, 0.12, 'triangle', 0.1);
-  else if (k === 'swish') play('suhahdus', { vol: 0.45, rate: 1.35 }) || tone(900, 300, 0.12, 'triangle', 0.12);
+  if (k === 'pump') window.AiPelitTausta?.effect('pump', { vol: .5 + .5 * q, rate: .8 + .3 * q }) || play('suhahdus', { vol: 0.2 + 0.2 * (q || 0), rate: 0.8 + 0.3 * (q || 0) }) || tone(120, 220 + 200 * (q || 0), 0.14, 'sine', 0.22);
+  else if (k === 'launch') window.AiPelitTausta?.effect('lip') || play('suhahdus', { vol: 0.7 }) || tone(300, 700, 0.12, 'triangle', 0.1);
+  else if (k === 'swish') window.AiPelitTausta?.effect('swish', { rate: 1.35 }) || play('suhahdus', { vol: 0.45, rate: 1.35 }) || tone(900, 300, 0.12, 'triangle', 0.12);
   else if (k === 'land') window.AiPelitTausta?.effect() || play('lasku', { vol: 0.9 }) || tone(160, 60, 0.1, 'square', 0.12);
   else if (k === 'trick') play('onnistui', { vol: 0.3, delay: 0.08 }) || [660, 880].forEach((f, i) => tone(f, f, 0.1, 'triangle', 0.15, i * 0.07));
   else if (k === 'crash') play('rima', { vol: 0.9 }) || tone(180, 50, 0.4, 'square', 0.12);
@@ -596,7 +596,7 @@ function wheelSound() {
   const on = phase === 'ride' && P && P.v;
   if (!wheels) { if (!on || !S) return; wheels = S.loop('rullaus', { vol: 0 }); }
   const v = on ? Math.min(1, Math.abs(P.v) / VMAX) : 0;
-  wheels.set({ vol: on ? 0.15 + 0.6 * v : 0, rate: 0.7 + 0.6 * v });
+  wheels.set({ vol: on ? 0.03 + 0.09 * v : 0, rate: 0.7 + 0.6 * v });
 }
 
 // ---- Loop: fixed 1/60 s steps, and only during a run ----
@@ -628,7 +628,15 @@ addEventListener('pageshow', back);
 showMenu();
 </script>
 <script src="../../../scores.js" data-game="skuutti" data-order="high" data-corner="top-right"></script>
-<script src="../../../lib/musiikki-5/soitin.js" data-theme="vauhti" data-effect="skuutti"></script>
+<script src="../../../lib/tausta-1/soitin.js"></script>
+<script>
+window.AiPelitTausta?.select(['../musiikki-5/vauhti', .374], {
+  default: [['../tehosteet-5/skuutti', 1.35]],
+  pump: [['../tehosteet-3/keihas', 1.2], ['../tehosteet-7/seittisankari', 1.35]],
+  lip: [['../tehosteet-3/seivashyppy', .48], ['../tehosteet-3/moukari', .55]],
+  swish: [['../tehosteet-2/hyppyri', 1.6], ['../tehosteet-2/suksi', .74]],
+});
+</script>
 <script src="../../../back.js"></script>
 </body>
 </html>

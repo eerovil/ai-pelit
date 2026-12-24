@@ -346,6 +346,7 @@ function step(dt) {
   if (cloudIn > 0) { cloudIn -= dt; whiteout = Math.min(CLOUD, whiteout + dt * CLOUD * 4); } else whiteout = Math.max(0, whiteout - dt * 0.5); shake = Math.max(0, shake - dt * 3);
 }
 
+let gravelCar, nextCrunch;
 const PULL = 2.5;
 const CLOUD = 0.5;
 function drive(dt) {
@@ -363,6 +364,12 @@ function drive(dt) {
   // v19 (#451): a junction's drawn paving is road (onJunction() in risteys.js), not gravel.
   const junction = typeof onJunction === 'function' && onJunction(P.s, P.lat);
   const top = 130 / KMH, offRoad = Math.abs(P.lat) > EDGE + 0.2 && !inBay(P.s, P.lat) && !junction;
+  if (!offRoad || P.v < 2) gravelCar = null;
+  else if (gravelCar !== P || P.s >= nextCrunch) {
+    gravelCar = P;
+    nextCrunch = P.s + 9;
+    window.AiPelitTausta?.effect('gravel', { rate: .75 + P.v / 70 });
+  }
   // v15: an empty tank (lappi.js) gives no pull.
   const brake = clamp(+input.brake || 0, 0, 1), gas = P.dry ? 0 : clamp(+input.gas || 0, 0, 1);
   P.gas = gas;
@@ -554,6 +561,8 @@ function meet(t, dt) {
   // Passing: a walker needs room, a vehicle ahead gives points once overtaken.
   if (!t.passed && P.s > t.s && t.v >= 0 && (t.kind !== 'hirvi' && t.kind !== 'poro')) {
     t.passed = true;
+    if (!t.truck && ['auto', 'takaa', 'traktori', 'aura'].includes(t.kind) && dl < 5)
+      window.AiPelitTausta?.effect('pass');
     if (t.kind === 'kavelija') {
       const room = dl - (t.wid + P.wid) / 2;
       if (P.v > 11 && room < 1) { tally.lahelta++; score(-40, 'Liian läheltä jalankulkijaa'); }

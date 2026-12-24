@@ -46,8 +46,11 @@ function events() {
   let smashes = 0;
   for (const e of game.fx) {
     G3D.event(game, e);
-    if (e.t === 'smash' && smashes++ < 2) play(SMASH[e.o.k], { vol: 0.45, rate: 0.9 + Math.random() * 0.3 });
-    if (e.t === 'near') { if (clock - said > 1.6) toast('Läheltä!'); play('suhahdus', { vol: 0.5, rate: 1.2 }); }
+    if (e.t === 'smash' && smashes++ < 2) {
+      play(SMASH[e.o.k], { vol: 0.26, rate: 0.9 + Math.random() * 0.3 });
+      window.AiPelitTausta?.effect('debris', { delay: .055, rate: e.o.k === 'lasi' ? 1.35 : .9 });
+    }
+    if (e.t === 'near') { if (clock - said > 1.6) toast('Läheltä!'); window.AiPelitTausta?.effect('near', { rate: 1.2 }) || play('suhahdus', { vol: 0.5, rate: 1.2 }); }
     if (e.t === 'boom') { slow = 0.35; toast('PAMAUS!', true); flash('valahdys'); window.AiPelitTausta?.effect() || play('rajahdys', { vol: 0.6, rate: 0.8 }); if (navigator.vibrate) navigator.vibrate(60); }
     if (e.t === 'crash') { toast('Kolahti!'); play('kolari', { vol: 0.5 }); if (navigator.vibrate) navigator.vibrate(120); }
     if (e.t === 'zone') { toast(e.name); play('nousu', { vol: 0.3 }); }
@@ -59,7 +62,7 @@ function tick(dt) {
   if (mode === 'play') {
     const d = slow > 0 ? dt * 0.35 : dt; slow = Math.max(0, slow - dt);
     advance(game, d); events(); hud();
-    if (engine) { engine.set({ rate: 0.8 + game.v / 130, vol: 0.12 + game.v / 1400 }); wind.set({ rate: 0.8 + game.v / 200, vol: clamp((game.v - 60) / 400, 0, 0.35) }); }
+    if (engine) { engine.set({ rate: 0.8 + game.v / 130, vol: 0.035 + game.v / 4000 }); wind.set({ rate: 0.8 + game.v / 200, vol: clamp((game.v - 60) / 850, 0, 0.12) }); }
     if (game.phase === 'over') over();
   } else if (mode === 'menu') {
     // Behind the menu the jet flies by itself, on a clock that never runs out.

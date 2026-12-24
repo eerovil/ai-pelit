@@ -59,6 +59,12 @@ def test_speed_audio(site, context, game, clip, old, event):
     page.tap("#ai-pelit-back")
     page.wait_for_function("clips.some(c => c.loop && c.buffer.duration > 29)")
     assert requests.count(theme) == requests.count(cue) == 1
+    assert page.evaluate("""() => {
+        const m = clips.find(c => c.loop && c.buffer.duration > 29);
+        const a = m.buffer.getChannelData(0);
+        const rms = Math.sqrt(a.reduce((sum, x) => sum + x*x, 0) / a.length);
+        return Math.abs(20 * Math.log10(rms * m.output.gain.value * m.output.output.gain.value) + 36) < .5;
+    }""")
     page.tap("#ai-pelit-musiikki")
     assert page.get_attribute("#ai-pelit-musiikki", "aria-pressed") == "false"
     page.reload()
@@ -121,7 +127,7 @@ def test_speed_audio(site, context, game, clip, old, event):
         page.route(url, lambda route: route.abort())
     for missing_player in (False, True):
         if missing_player:
-            page.route(site.url + "lib/musiikki-5/soitin.js", lambda route: route.abort())
+            page.route(site.url + "lib/tausta-1/soitin.js", lambda route: route.abort())
         page.reload()
         assert page.evaluate("!!window.AiPelitTausta") is not missing_player
         page.tap("#ai-pelit-back")
@@ -140,3 +146,54 @@ def test_speed_audio(site, context, game, clip, old, event):
           return heard;
         }""", old)
         assert errors == []
+
+
+@pytest.mark.alone
+@pytest.mark.parametrize("game,action,expected", [
+    ("kaahari/v9", """
+        soloRace(); race.phase = 'run'; me.v = 90; me.lat = 0;
+        const rival = race.karts[1];
+        rival.lat = 0; rival.prog = T.L + 2; me.prog = T.L - 13; engineSound();
+        me.prog = T.L + 3; engineSound(); engineSound();
+        me.drift = 1; me.lat = T.hw + 10;
+        engineSound(); engineSound();
+    """, ["pass", "gravel", "slide"]),
+    ("lentokone/v7", """
+        const gear = BTNS.find(b => b.id === 'gear');
+        p.ground = true; gear.act(); p.ground = false; gear.act(); gear.act();
+        p.events.push('touch'); events(); events();
+    """, ["gear", "gear", "default"]),
+    ("skuutti/v7", "sound('pump', 1); sound('launch'); sound('land')", ["pump", "lip", "default"]),
+    ("sormiskeitti/v12", """
+        st = 'roll'; tap(); s = L + R * Math.PI / 2 - 1; v = 12; step(); step();
+        avy = -20; step();
+    """, ["push", "lip", "land"]),
+    ("vuoristorata/v14", """
+        unlockAudio(); game.mode = 'ride';
+        const car = {...newCar(), v:10, s:11}; sound(car);
+        car.s = 13; sound(car);
+        const bend = game.track.S.find(o => o.kind === 'curve').s;
+        car.s = bend - .01; sound(car);
+        car.s = bend + .01;
+        sound(car); sound(car);
+    """, ["joint", "curve"]),
+    ("yliaani/v3", """
+        const save = G3D.event; G3D.event = () => {};
+        game.fx.push({t:'near'}, {t:'smash', o:{k:'lasi'}}); events(); events(); G3D.event = save;
+    """, ["near", "debris"]),
+    ("yoajo/v24", """
+        newLeg(1); P.lat = 4; drive(.01); drive(.01);
+        const t = {kind:'auto', v:8, s:P.s-1, lat:1, len:4, wid:1.8};
+        meet(t,.01); meet(t,.01);
+    """, ["gravel", "pass"]),
+])
+def test_action_edges(site, context, game, action, expected):
+    site.build(ROOT / 'games')
+    page = context.new_page()
+    page.goto(site.url + 'games/' + game + '/')
+    assert page.evaluate("""() => {
+        const calls = [];
+        AiPelitTausta.effect = (key = 'default') => { calls.push(key); return true; };
+        """ + action + """
+        return calls;
+    }""") == expected

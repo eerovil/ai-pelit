@@ -45,7 +45,15 @@ import('../../../lib/three-r187/three.module.js').then(m => {
 }, () => { no3d = true; });
 </script>
 <script src="../../../scores.js" data-game="yoajo" data-order="high" data-corner="top-right"></script>
-<script src="../../../lib/musiikki-5/soitin.js" data-theme="vauhti" data-effect="yoajo"></script>
+<script src="../../../lib/tausta-1/soitin.js"></script>
+<script>
+window.AiPelitTausta?.select(['../musiikki-5/vauhti', .374], {
+  default: [['../tehosteet-5/yoajo', 1.35]],
+  gravel: [['../tehosteet-2/suksi', .8], ['../tehosteet-3/pituushyppy', 1.25]],
+  pass: [['../tehosteet-3/keihas', 1.2], ['../tehosteet-7/seittisankari', 1.35]],
+  bump: [['../tehosteet-3/kuula', .55], ['../tehosteet-2/pulkka', .8]],
+});
+</script>
 <script src="../../../back.js"></script>
 </body>
 </html>

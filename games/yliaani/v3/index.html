@@ -82,7 +82,14 @@ window.THREE_LIB = import('../../../lib/three-r187/three.module.js');
 <script src="models.js"></script>
 <script src="draw3d.js"></script>
 <script src="ui.js"></script>
-<script src="../../../lib/musiikki-5/soitin.js" data-theme="vauhti" data-effect="yliaani"></script>
+<script src="../../../lib/tausta-1/soitin.js"></script>
+<script>
+window.AiPelitTausta?.select(['../musiikki-5/vauhti', .374], {
+  default: [['../tehosteet-5/yliaani', 0.6]],
+  near: [['../tehosteet-3/keihas', 1.2], ['../tehosteet-7/seittisankari', 1.35]],
+  debris: [['../tehosteet-2/railo', .75], ['../tehosteet-3/moukari', .4]],
+});
+</script>
 <script src="../../../back.js"></script>
 </body>
 </html>
