@@ -1,0 +1,553 @@
+"""Kameleontti v2 (#713): hide by painting yourself like the wall behind you, or in Prop hunt by
+turning into a thing of the house.
+
+What the owner chose is pinned here: both modes, the brush and the fill, a found hider becomes a
+seeker, a miss takes 5 seconds, the hiders are small (as in MECCHA CHAMELEON), a hider may move and repaint all through the hunt, and a hider wins
+only by never being found. v2 has three more maps, the owner's pick: a school, a supermarket and a farm yard.
+A test that names no map plays at home. The rules run on fresh worlds built in the page (house.js, body.js,
+world.js and ai.js are plain functions), the rest by playing. The game loads lib/three, so these
+tests are `alone` and run on the host."""
+import io
+import shutil
+
+import pytest
+from PIL import Image
+
+from conftest import ROOT, turn
+
+URL = "games/kameleontti/v3/"
+KEY = "ai-pelit:kameleontti:"
+TOUCH = """([t, id, x, y]) => document.getElementById('c').dispatchEvent(new PointerEvent(t,
+  { pointerId: id, clientX: x, clientY: y, bubbles: true, pointerType: 'touch' }))"""
+PLACES = ["koti", "koulu", "kauppa", "maatila"]
+# Everybody but me stands still from now on.
+QUIET = "() => { window.aiStep = () => ({ mx: 0, mz: 0 }); }"
+# I stand with my back to a wall in the open, the camera in front of me.
+AT_WALL = """() => { const s = wallSpot(world, rng(5), i => world.ai.grid[i] && world.ai.reach[i] >= 0, []);
+  Object.assign(me, { x: s.x, z: s.z, y: 0, yaw: s.yaw, pose: 0 }); view.yaw = Math.atan2(s.out[0], s.out[1]); view.pitch = -0.15; }"""
+FIVE = "[0, 1, 2, 3, 4].map(i => ({ id: 'c' + i, name: 'c' + i, cpu: true, fit: '' }))"
+# A whole round of five computer players: how long, who won, how many were never found.
+SIM = """([mode, seeds, white, map]) => seeds.map(seed => {
+  const w = newWorld(seed, mode, """ + FIVE + """, seed, null, map); let n = 0;
+  while (w.phase !== 'over' && n++ < 60 * 260) {
+    for (const k of w.ks) { const a = aiStep(w, k, STEP); movePlayer(w, k, a, STEP); if (a.fire) shoot(w, k, eyeOf(k), aimOf(k.look, k.pitch)); }
+    if (white && w.phase === 'hide') for (const k of hiders(w)) clearPaint(k);
+    tickClock(w, STEP);
+  }
+  return { phase: w.phase, won: w.won, kept: hiders(w).length, found: w.ks.filter(k => k.foundAt !== null).map(k => k.foundAt - w.huntAt) };
+})"""
+
+
+def open_game(site, context, width=360, height=740):
+    if not (site.games / "kameleontti").exists():
+        shutil.copytree(ROOT / "games" / "kameleontti", site.games / "kameleontti")
+        site.build()
+    page = context.new_page()
+    page.set_viewport_size({"width": width, "height": height})
+    page.errors = []
+    page.on("pageerror", lambda e: page.errors.append(str(e)))
+    page.goto(site.url + URL)
+    page.wait_for_function("typeof mode !== 'undefined' && mode === 'menu' && !!G3D.ray(10, 10)")
+    return page
+
+
+def go(page, kind="maalaus", role="piilo", place="koti"):
+    page.click("#k-" + place)
+    page.click("#m-" + kind)
+    page.click("#r-" + role)
+    page.click("#go")
+    page.wait_for_function("mode === 'play' && world.time > 0.1")
+    page.evaluate(QUIET)
+
+
+def tap(page, x, y, pid=1):
+    page.evaluate(TOUCH, ["pointerdown", pid, x, y])
+    page.evaluate(TOUCH, ["pointerup", pid, x, y])
+
+
+def push(page, name, pid=1):
+    """Taps a button drawn on the canvas."""
+    x, y = page.evaluate("id => { const b = buttons().find(b => b.id === id); return b.r ? [b.cx, b.cy] : [b.x + b.w / 2, b.y + b.h / 2]; }", name)
+    tap(page, x, y, pid)
+
+
+def names(page):
+    return page.evaluate("buttons().map(b => b.id)")
+
+
+def frames(page, n=3):
+    page.evaluate("n => new Promise(r => { const f = () => n-- ? requestAnimationFrame(f) : r(); f(); })", n)
+
+
+def hunt(page):
+    """Everyone says they are hidden: the seekers come."""
+    page.evaluate("() => { for (const k of hiders(world)) k.ready = true; }")
+    page.wait_for_function("world.phase === 'hunt'")
+    frames(page)
+
+
+def painted(page):
+    return page.evaluate("Array.from(me.col).reduce((n, c, i) => { if (me.pal[c] !== '#ffffff') n[groupOf(i)]++; return n; }, [0, 0, 0, 0, 0, 0])")
+
+
+def paint_view(page):
+    page.evaluate(AT_WALL)
+    push(page, "maalaa")
+    page.wait_for_timeout(700)   # the camera glides out from the wall
+    assert page.evaluate("painting")
+
+
+def body_spot(page, group):
+    """A place on the screen where that part of my body shows."""
+    return page.evaluate("""g => { for (let y = 60; y < H - 60; y += 6) for (let x = 20; x < W - 20; x += 6) {
+      if (buttons().some(b => over(b, x, y))) continue; const h = bodyAt(x, y); if (h && groupOf(h.i) === g && [[-5, 0], [5, 0], [0, 5]].every(([a, b]) => { const q = bodyAt(x + a, y + b); return q && groupOf(q.i) === g; })) return [x, y]; } return null; }""", group)
+
+
+def wall_spot(page):
+    return page.evaluate("""() => { for (let y = 110; y < H; y += 9) for (let x = 24; x < W; x += 9) if (!buttons().some(b => over(b, x, y)) && !bodyAt(x, y)) return [x, y]; }""")
+
+
+# ---- Painting: the brush and the fill (the owner's choice) ----
+def test_a_tap_on_the_wall_picks_its_colour_and_the_brush_paints_where_the_finger_goes(site, context):
+    page = open_game(site, context)
+    go(page)
+    paint_view(page)
+    assert painted(page) == [0] * 6
+    x, y = wall_spot(page)
+    want = page.evaluate("([x, y]) => { const r = G3D.ray(x, y); return seenColor(world.solids, r.o, r.d); }", [x, y])
+    tap(page, x, y)
+    assert page.evaluate("[ink, lately[0]]") == [want, want]
+    assert painted(page) == [0] * 6
+    x, y = body_spot(page, 1)
+    push(page, "koko0")
+    tap(page, x, y)
+    small = painted(page)
+    assert 0 < small[1] < 120 and sum(small) == small[1]
+    push(page, "koko2")
+    tap(page, x, y)
+    big = painted(page)
+    assert big[1] > small[1] * 3
+    # A stroke goes on painting under the finger.
+    page.evaluate(TOUCH, ["pointerdown", 4, x, y])
+    for i in range(1, 9):
+        page.evaluate(TOUCH, ["pointermove", 4, x, y + i * 12])
+    page.evaluate(TOUCH, ["pointerup", 4, x, y + 96])
+    assert painted(page)[1] > big[1] * 1.5
+    push(page, "sulje")
+    assert not page.evaluate("painting")
+    assert page.errors == []
+
+
+def test_a_striped_wall_gives_the_stripe_under_the_finger_and_the_brush_leaves_the_far_side_clean(site, context):
+    page = open_game(site, context)
+    go(page)
+    # My back to the nursery's striped wallpaper.
+    page.evaluate(AT_WALL.replace("world.ai.grid[i] &&", "cellAt(i)[0] < -3.5 && cellAt(i)[1] < -0.5 && world.ai.grid[i] &&"))
+    push(page, "maalaa")
+    page.wait_for_timeout(700)
+    # The brush, at its biggest, on an arm: the far side of the arm is within its reach and stays white.
+    page.evaluate("() => pickInk('#123456')")
+    push(page, "koko2")
+    x, y = body_spot(page, 2)
+    i = page.evaluate("([x, y]) => bodyAt(x, y).i", [x, y])
+    tap(page, x, y)
+    near, far, wrong = page.evaluate("""i => { const { pos, nor } = POSES[me.pose], d = (a, j) => a[i * 3] * a[j * 3] + a[i * 3 + 1] * a[j * 3 + 1] + a[i * 3 + 2] * a[j * 3 + 2];
+      let near = 0, far = 0, wrong = 0;
+      for (let j = 0; j < POINTS; j++) {
+        const ink = me.pal[me.col[j]] !== '#ffffff', back = d(nor, j) < 0, l = Math.hypot(...[0, 1, 2].map(c => pos[i * 3 + c] - pos[j * 3 + c]));
+        if (ink && !back) near++; if (back && l < BRUSH[2]) far++; if (ink && back) wrong++;
+      }
+      return [near, far, wrong]; }""", i)
+    assert near > 0 and far > 0 and wrong == 0
+    # Along the wall each tap gives the colour that is drawn there: the blue stripe or the cream one.
+    shot = Image.open(io.BytesIO(page.screenshot(scale="css"))).convert("RGB")
+    spots = page.evaluate("""() => { const out = [], pat = MAPS.koti.rooms[0].wall; for (let y = 120; y < H; y += 24) for (let x = 16; x < W - 8; x += 8) {
+      if (buttons().some(b => over(b, x, y)) || [-4, 0, 4].some(a => bodyAt(x + a, y))) continue;
+      const seen = a => { const r = G3D.ray(x + a, y), h = rayHouse(world.solids, r.o, r.d, 40); return h && h.s.pat === pat && h.s.kind === 'wall' ? colorAt(h.s, h.ax, at(r.o, r.d, h.t)) : null; };
+      if (seen(0) && seen(-4) === seen(0) && seen(4) === seen(0)) out.push([x, y, seen(0)]); } return ['#8ccbe8', '#f6f1dc'].map(c => out.filter(s => s[2] === c)).flatMap(l => l.filter((_, i) => i % Math.ceil(l.length / 6) === 0)); }""")
+    got = set()
+    for x, y, _ in spots:
+        r, g, b = shot.getpixel((x, y))
+        tap(page, x, y)
+        assert page.evaluate("ink") == ("#8ccbe8" if b > r else "#f6f1dc"), (x, y, r, b)
+        got.add(page.evaluate("ink"))
+    assert got == {"#8ccbe8", "#f6f1dc"}
+    assert page.errors == []
+
+
+def test_the_fill_paints_one_whole_part_with_a_tap_and_the_body_turns_round(site, context):
+    page = open_game(site, context)
+    go(page)
+    paint_view(page)
+    whole = page.evaluate("() => { const n = [0, 0, 0, 0, 0, 0]; for (let i = 0; i < POINTS; i++) n[groupOf(i)]++; return n; }")
+    tap(page, *wall_spot(page))
+    push(page, "täyttö")
+    done = [0] * 6
+    for g in (1, 2, 5, 0):
+        tap(page, *body_spot(page, g))
+        done[g] = whole[g]
+        assert painted(page) == done
+    yaw = page.evaluate("me.yaw")
+    push(page, "käänny")
+    assert abs(page.evaluate("y => Math.abs(wrap(me.yaw - y))", yaw) - 3.1416) < 0.01
+    # The back is painted by the brush after the turn.
+    push(page, "sivellin")
+    frames(page)
+    tap(page, *body_spot(page, 3))
+    assert painted(page)[3] > 0
+    assert page.errors == []
+
+
+def test_paint_like_the_wall_behind_hides_better_than_white(site, context):
+    page = open_game(site, context)
+    rows = page.evaluate("""() => { const out = [];
+      for (let seed = 1; seed < 40 && out.length < 8; seed++) {
+        const w = newWorld(seed, 'maalaus', """ + FIVE + """, 0); aiRound(w);
+        const k = hiders(w)[0], s = wallSpot(w, rng(seed), i => w.ai.grid[i] && w.ai.reach[i] >= 0, []), eye = [s.x + s.out[0] * 2.5, EYE, s.z + s.out[1] * 2.5];
+        Object.assign(k, { x: s.x, z: s.z, yaw: s.yaw, pose: s.pose });
+        // The commonest colour behind the body, seen from in front of it.
+        const n = {}; for (let i = 0; i < POINTS; i += 9) { const h = behind(w, k, eye, i); n[h] = (n[h] || 0) + 1; }
+        const c = Object.keys(n).sort((a, b) => n[b] - n[a])[0];
+        if (alike(c, '#ffffff') > 0.3) continue;   // on a pale wall white hides well too
+        const white = camo(w, k); for (let g = 0; g < 6; g++) fillGroup(k, g, c); out.push([white, camo(w, k)]); }
+      return out; }""")
+    assert len(rows) == 8
+    # One colour alone: a body in front of two different things gains less, none may lose.
+    assert all(after > white for white, after in rows), rows
+    assert sum(after - white for white, after in rows) / 8 > 0.3, rows
+
+
+# ---- Prop hunt: no painting ----
+def test_prop_hunt_has_no_paint_and_turns_me_into_the_thing_beside_me(site, context):
+    page = open_game(site, context)
+    go(page, "esine")
+    page.evaluate("() => { world.house.props = world.house.props.filter(p => Math.hypot(p[1] - me.x, p[2] - me.z) > NEAR); }")
+    assert sorted(names(page)) == ["hyppy", "muutu", "valmis"]
+    push(page, "muutu")
+    assert page.evaluate("me.prop") is None and page.evaluate("note") == "Mene esineen viereen"
+    kind = page.evaluate("""() => { const p = world.house.props.find(p => p[0] === 'tuoli') || world.house.props.find(p => KINDS[p[0]].hide);
+      for (let i = 0; i < GW * GH; i++) { const [x, z] = cellAt(i); if (world.ai.reach[i] >= 0 && world.ai.grid[i] && Math.hypot(x - p[1], z - p[2]) < 1.2) { me.x = x; me.z = z; break; } } return nearThing(world, me)[0]; }""")
+    push(page, "muutu")
+    assert page.evaluate("me.prop") == kind
+    # As a thing I still walk, and change again.
+    x, z = page.evaluate("[me.x, me.z]")
+    page.evaluate("() => { me.prop = world.map.kinds.find(k => k !== me.prop && KINDS[k].w < 0.6); me.x = START[0]; me.z = START[1]; }")
+    page.evaluate(TOUCH, ["pointerdown", 2, 90, 500])
+    page.evaluate(TOUCH, ["pointermove", 2, 90, 440])
+    page.wait_for_function("Math.hypot(me.x - START[0], me.z - START[1]) > 0.5")
+    page.evaluate(TOUCH, ["pointerup", 2, 90, 440])
+    assert page.errors == []
+
+
+# ---- The hiders are small (the owner's choice) ----
+def test_a_hider_is_half_a_seekers_size_in_every_pose_and_stands_up_full_size_when_found(site, context):
+    page = open_game(site, context)
+    go(page)
+    r = page.evaluate("""() => { const s = world.ks.find(k => k.first), top = p => Math.max(...p.pos.filter((_, i) => i % 3 === 1)), out = { seeker: sizeOf(s).h, box: sizeOf(me).h, drawn: POSES.map(top) };
+      // Squatting it has room under the kitchen table, in the middle between the legs.
+      const t = MAPS.koti.furniture.find(p => p[0] === 'poyta'); out.table = fits(world, t[1], 0, t[2], sizeOf({ role: 'piilo', pose: 2, prop: null, yaw: 0 }));
+      found(world, me); out.after = sizeOf(me).h; out.fits = fits(world, me.x, me.y, me.z, sizeOf(me)); return out; }""")
+    assert r["seeker"] == r["after"] == 1.72 and r["fits"]
+    assert r["box"] == pytest.approx(0.86) and r["table"]
+    assert max(r["drawn"][:6]) <= 0.95      # only raised hands reach higher
+    assert max(r["drawn"]) <= 1.2
+    assert page.errors == []
+
+
+# ---- The hunt ----
+@pytest.mark.parametrize("kind", ["maalaus", "esine"])
+def test_a_hider_may_move_and_change_all_through_the_hunt(site, context, kind):
+    page = open_game(site, context)
+    go(page, kind)
+    page.evaluate("() => { world.ks.filter(k => k !== me).forEach((k, i) => { k.x = -HX + 1 + i * 0.6; k.z = -HZ + 1; }); }")
+    hunt(page)
+    x, z = page.evaluate("[me.x, me.z]")
+    page.evaluate(TOUCH, ["pointerdown", 2, 90, 500])
+    page.evaluate(TOUCH, ["pointermove", 2, 90, 440])
+    page.wait_for_function(f"Math.hypot(me.x - {x}, me.z - {z}) > 0.4")
+    page.evaluate(TOUCH, ["pointerup", 2, 90, 440])
+    if kind == "maalaus":
+        push(page, "asento")
+        assert page.evaluate("me.pose") > 0
+        page.evaluate("() => { me.pose = 0; }")
+        paint_view(page)
+        push(page, "täyttö")
+        page.evaluate("() => pickInk('#336699')")
+        tap(page, *body_spot(page, 1))
+        assert painted(page)[1] > 0
+    else:
+        assert "maalaa" not in names(page)
+        assert page.evaluate("become(world, me, 'tuoli') || become(world, me, world.map.kinds[0])")
+    assert page.evaluate("[world.phase, me.role]") == ["hunt", "piilo"]
+    assert page.errors == []
+
+
+def test_a_found_hider_becomes_a_seeker_who_finds_others(site, context):
+    page = open_game(site, context)
+    go(page)
+    hunt(page)
+    page.evaluate("""() => { const s = world.ks.find(k => k.first), h = hiders(world).find(k => k !== me);
+      Object.assign(me, { x: START[0], z: START[1], y: 0, yaw: 0, pose: 0 }); s.x = START[0]; s.z = START[1] + 1.6; s.cool = 0;
+      shoot(world, s, eyeOf(s), [0, -0.6, -0.8]); }""")
+    assert page.evaluate("[me.role, me.finds, me.freeze > 2]") == ["etsii", 0, True]
+    frames(page)
+    # Three seconds' start for the others, then the blaster works.
+    push(page, "ammu")
+    assert page.evaluate("me.finds + me.misses") == 0
+    page.wait_for_function("me.freeze === 0", timeout=6000)
+    # I walk as a seeker too.
+    page.evaluate("() => { me.x = START[0]; me.z = START[1]; }")
+    page.evaluate(TOUCH, ["pointerdown", 2, 90, 500])
+    page.evaluate(TOUCH, ["pointermove", 2, 90, 440])
+    page.wait_for_function("Math.hypot(me.x - START[0], me.z - START[1]) > 0.5")
+    page.evaluate(TOUCH, ["pointerup", 2, 90, 440])
+    page.evaluate("""() => { const h = hiders(world)[0]; me.x = START[0]; me.z = START[1]; h.x = me.x; h.z = me.z - 1.5; h.y = 0; h.pose = 0; h.yaw = 0; view.yaw = 0; view.pitch = -0.66; }""")
+    push(page, "ammu")
+    assert page.evaluate("[me.finds, hiders(world).length]") == [1, 2]
+    page.evaluate("() => { for (const h of hiders(world)) found(world, h); }")
+    page.wait_for_function("mode === 'end'", timeout=5000)
+    # Found: I lost, and the list still says how many I then found.
+    assert page.locator("#endTitle").inner_text() != "Voitit!"
+    assert page.evaluate("(r => [r.w, r.f, r.at >= 0])(result.rows.find(r => r.id === 'me'))") == [0, 1, True]
+    assert page.evaluate("localStorage.getItem('%svoitot-piilo')" % KEY) is None
+    assert page.errors == []
+
+
+def test_a_miss_takes_five_seconds_and_nobody_shoots_before_the_hunt(site, context):
+    page = open_game(site, context)
+    go(page, "maalaus", "etsii")
+    assert names(page) == []
+    assert page.evaluate("[fire(), world.shots.length, world.phase]")[1:] == [0, "hide"]
+    page.evaluate("() => { hiders(world).forEach((k, i) => { k.x = -HX + 1 + i * 0.6; k.z = -HZ + 1; k.pose = 0; }); }")
+    hunt(page)
+    page.evaluate("() => { view.pitch = -1.0; }")
+    x, y = page.evaluate("(b => [b.cx, b.cy])(buttons().find(b => b.id === 'ammu'))")
+    # Two taps faster than the blaster loads: one shot.
+    r = page.evaluate("""([x, y]) => { const c = document.getElementById('c'), t = world.t, tap = () => ['pointerdown', 'pointerup'].forEach(n => c.dispatchEvent(new PointerEvent(n, { pointerId: 3, clientX: x, clientY: y, bubbles: true })));
+      tap(); tap(); return [t - world.t, me.misses, world.shots.length]; }""", [x, y])
+    assert r == [pytest.approx(5), 1, 1]
+    assert page.errors == []
+
+
+@pytest.mark.parametrize("kind", ["maalaus", "esine"])
+def test_a_whole_round_as_the_seeker_alone_is_won_by_finding_everyone(site, context, kind):
+    page = open_game(site, context)
+    page.click("#m-" + kind)
+    page.click("#r-etsii")
+    page.click("#k-koti")
+    page.click("#go")
+    page.wait_for_function("mode === 'play' && world.time > 0.1")
+    # The computer players hide by themselves; the hunt starts by the clock or when all are hidden.
+    assert page.evaluate("[me.role, me.first, hiders(world).length]") == ["etsii", True, 4]
+    page.evaluate("() => { world.t = Math.min(world.t, 20); }")
+    page.wait_for_function("world.phase === 'hunt'", timeout=30000)
+    page.evaluate(QUIET)
+    for n in range(1, 5):
+        # I go where one hider can be hit from, look at it, and shoot with the button.
+        assert page.evaluate("""() => { const h = hiders(world)[0], b = sizeOf(h);
+          for (let i = 0; i < GW * GH; i++) { const [x, z] = cellAt(i); if (!world.ai.grid[i] || !(world.ai.reach[i] >= 0) || Math.hypot(x - h.x, z - h.z) > 2.5) continue;
+            const o = [x, EYE, z];
+            for (const y of [0.3, 0.5, 0.7]) { const v = [h.x - x, h.y + b.h * y - EYE, h.z - z], l = Math.hypot(...v), d = v.map(c => c / l), wall = rayHouse(world.solids, o, d, 40);
+              if (!rayPlayer(h, o, d, wall ? wall.t : 40)) continue;
+              me.x = x; me.z = z; me.y = 0; view.yaw = Math.atan2(-d[0], -d[2]); view.pitch = Math.asin(d[1]); return true; } }
+          return false; }""")
+        page.wait_for_function("me.cool === 0")
+        push(page, "ammu")
+        page.wait_for_function(f"me.finds === {n}", timeout=3000)
+    page.wait_for_function("mode === 'end'", timeout=5000)
+    assert page.locator("#endTitle").inner_text() == "Voitit!"
+    assert page.evaluate("[me.misses, localStorage.getItem('%svoitot-etsija')]" % KEY) == [0, "1"]
+    page.click("#toMenu")
+    page.wait_for_function("mode === 'menu'")
+    assert page.errors == []
+
+
+def test_who_wins(site, context):
+    page = open_game(site, context)
+    r = page.evaluate("""() => {
+      const start = () => { const w = newWorld(3, 'maalaus', """ + FIVE + """, 0, ['c0']); for (const k of hiders(w)) k.ready = true; tickClock(w, STEP);
+        w.ks.forEach((k, i) => { k.x = START[0]; k.z = START[1] - i * 0.0; k.y = 0; }); return w; };
+      const won = w => w.ks.map(k => wonOf(w, k) ? 1 : 0);
+      const out = {};
+      // Time runs out: those never found win, a found one does not, nor do the seekers.
+      let w = start(); out.t0 = w.t; found(w, w.ks[1]); w.t = STEP / 2; tickClock(w, STEP); out.time = [w.won, won(w)];
+      // Everyone found: the first seeker alone wins.
+      w = start(); for (const k of hiders(w)) found(w, k); tickClock(w, STEP); out.all = [w.won, won(w)];
+      // The last hider hit in the last step: still found.
+      w = start(); for (const k of w.ks.slice(2)) found(w, k); w.ks[0].z = START[1] + 1.5; w.ks[1].z = START[1]; w.t = STEP / 2;
+      out.hit = shoot(w, w.ks[0], eyeOf(w.ks[0]), [0, -0.6, -0.8]).hit; tickClock(w, STEP); out.last = w.won;
+      // A miss that takes the last seconds ends the hunt, and no shot comes after it.
+      w = start(); w.t = 3; const s = w.ks[0]; shoot(w, s, eyeOf(s), [0, 1, 0]); s.cool = 0; out.after = shoot(w, s, eyeOf(s), [0, -1, 0]); tickClock(w, STEP); out.miss = [w.won, w.t];
+      return out; }""")
+    assert r == {"t0": 90 + 15 * 4, "time": ["piilo", [0, 0, 1, 1, 1]], "all": ["etsii", [1, 0, 0, 0, 0]],
+                 "hit": "c1", "last": "etsii", "after": None, "miss": ["piilo", 0]}
+
+
+# ---- The computer's players ----
+@pytest.mark.parametrize("place", PLACES)
+@pytest.mark.parametrize("kind", ["maalaus", "esine"])
+def test_every_computer_hider_can_be_reached_and_hit(site, context, kind, place):
+    page = open_game(site, context)
+    bad = page.evaluate("""([kind, map]) => { const bad = [];
+      for (let seed = 1; seed <= 12; seed++) {
+        const w = newWorld(seed * 71, kind, """ + FIVE + """, 0, null, map); let n = 0;
+        while (w.phase === 'hide' && n++ < 60 * 70) { for (const k of w.ks) movePlayer(w, k, aiStep(w, k, STEP), STEP); tickClock(w, STEP); }
+        for (const h of hiders(w)) { let ok = false;
+          for (let i = 0; i < GW * GH && !ok; i++) { const [x, z] = cellAt(i), d = Math.hypot(x - h.x, z - h.z); if (!w.ai.grid[i] || w.ai.reach[i] < 0 || d > 3.5) continue;
+            const e = [x, EYE, z], y = h.y + sizeOf(h).h / 2, v = [h.x - x, y - EYE, h.z - z], l = Math.hypot(...v), dir = v.map(c => c / l), wall = rayHouse(w.solids, e, dir, 40), hit = rayPlayer(h, e, dir, 40);
+            ok = !!hit && (!wall || hit.t < wall.t); }
+          if (!ok) bad.push([seed, h.id, h.pose, h.prop]); } }
+      return bad; }""", [kind, place])
+    assert bad == []
+
+
+@pytest.mark.parametrize("place", PLACES)
+def test_paint_decides_how_soon_the_computer_finds(site, context, place):
+    page = open_game(site, context)
+    seeds = list(range(1, 9))
+    paint = page.evaluate(SIM, ["maalaus", seeds, False, place])
+    white = page.evaluate(SIM, ["maalaus", seeds, True, place])
+    assert all(r["phase"] == "over" for r in paint + white)
+    kept, bare = (sum(r["kept"] for r in rs) for rs in (paint, white))
+    assert bare <= 3 and kept >= bare + 6      # of 32 hiders
+    # The computer finds somebody too: a painted hider is not safe for sure.
+    assert sum(len(r["found"]) for r in paint) >= 5
+
+
+@pytest.mark.parametrize("place", PLACES)
+def test_prop_hunt_can_be_won_by_both_sides(site, context, place):
+    page = open_game(site, context)
+    rows = page.evaluate(SIM, ["esine", list(range(1, 11)), False, place])
+    assert all(r["phase"] == "over" for r in rows)
+    kept = sum(r["kept"] for r in rows)
+    assert 6 <= kept <= 34      # of 40 hiders
+
+
+# ---- The maps (the owner's pick: a school, a supermarket and a farm yard beside the home) ----
+def test_there_are_four_maps_with_their_own_things(site, context):
+    page = open_game(site, context)
+    assert page.evaluate("Object.values(MAPS).map(m => m.name)") == ["Koti", "Koulu", "Kauppa", "Maatila"]
+    kinds = page.evaluate("Object.values(MAPS).map(m => m.kinds)")
+    for i, mine in enumerate(kinds):
+        others = {k for j, l in enumerate(kinds) if j != i for k in l}
+        assert len(mine) >= 7 and len(set(mine) - others) >= 4, mine
+    walls = page.evaluate("Object.values(MAPS).map(m => [...new Set(m.rooms.map(r => JSON.stringify(r.wall)))])")
+    assert all(len(w) >= 3 for w in walls)
+    assert page.evaluate("[mapOf('x').id, mapOf(undefined).id, mapOf('toString').id, mapOf(null).id]") == ["koti"] * 4
+
+
+@pytest.mark.parametrize("place", PLACES)
+def test_every_room_can_be_walked_to_by_two_ways_and_nothing_stands_in_the_way(site, context, place):
+    page = open_game(site, context)
+    bad = page.evaluate("""id => { const bad = [], m = MAPS[id], inside = (r, x, z) => x > r.at[0] && x < r.at[2] && z > r.at[1] && z < r.at[3];
+      for (const p of m.furniture) { const K = KINDS[p[0]], w = p[3] & 1 ? K.d : K.w, d = p[3] & 1 ? K.w : K.d;
+        const r = m.rooms.find(r => inside(r, p[1], p[2]));
+        if (!r || p[1] - w / 2 < r.at[0] + 0.09 || p[1] + w / 2 > r.at[2] - 0.09 || p[2] - d / 2 < r.at[1] + 0.09 || p[2] + d / 2 > r.at[3] - 0.09) bad.push('wall ' + p);
+        if (!K.flat && m.furniture.some(q => q !== p && !KINDS[q[0]].flat && overlaps([q], p[1], p[2], w, d, -0.005))) bad.push('overlap ' + p); }
+      for (let seed = 1; seed <= 20; seed++) {
+        const w = newWorld(seed, 'esine', """ + FIVE + """, 0, null, id), free = newGrid(w.solids, 0.27), far = flood(free, ...START);
+        if (!free[cellOf(...START)]) bad.push(seed + ' start'); if (!allOpen(m, w.solids)) bad.push(seed + ' shut off');
+        for (const r of m.rooms) if (far.filter((f, i) => f >= 0 && inside(r, ...cellAt(i))).length < 25) bad.push(seed + ' ' + r.name);
+        // With any one doorway blocked every room can still be reached.
+        for (const d of m.doors) { const shut = free.map((f, i) => { const c = cellAt(i), x = Math.abs(c[0] - d[0]), z = Math.abs(c[1] - d[1]); return f && ((d[2] === 'x' ? z : x) > 0.35 || (d[2] === 'x' ? x : z) > d[3] / 2) ? 1 : 0; }), f2 = flood(shut, ...START);
+          for (const r of m.rooms) if (f2.filter((f, i) => f >= 0 && inside(r, ...cellAt(i))).length < 15) bad.push(seed + ' one way ' + r.name + ' ' + d); }
+      } return bad; }""", place)
+    assert bad == []
+
+
+def test_nobody_starts_with_their_nose_against_a_wall(site, context):
+    page = open_game(site, context)
+    near = page.evaluate("""() => { const out = []; for (const id in MAPS) for (let seed = 1; seed <= 12; seed++) {
+      const w = newWorld(seed, 'esine', """ + FIVE + """, seed, null, id);
+      for (const k of w.ks) { const h = rayHouse(w.solids, [k.x, 0.6, k.z], aimOf(k.yaw, 0), 40); if (!h || h.t < 3 || k.look !== k.yaw) out.push([id, seed, k.id, h && h.t]); } } return out; }""")
+    assert near == []
+
+
+def test_nobody_gets_over_the_edge_of_a_map(site, context):
+    page = open_game(site, context)
+    assert page.evaluate("""() => { const out = []; for (const id in MAPS) for (const [mx, mz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) for (let s = 0; s < 6; s++) {
+      const w = newWorld(s + 1, 'esine', """ + FIVE + """, 0, null, id), k = w.ks.find(k => k.role === 'piilo'); k.x = mx ? mx * (HX - 0.6) : s * 2.6 - 6.5; k.z = mz ? mz * (HZ - 0.6) : s * 2 - 5; k.y = 3; k.yaw = 0;
+      for (let i = 0; i < 240; i++) movePlayer(w, k, { mx, mz, jump: true }, STEP);
+      if (Math.abs(k.x) > HX || Math.abs(k.z) > HZ || k.y < -0.01) out.push([id, mx, mz, k.x, k.y, k.z]); } return out; }""") == []
+
+
+def test_a_random_map_is_never_the_same_twice_in_a_row(site, context):
+    page = open_game(site, context)
+    assert page.evaluate("pickMap") == "satunnainen"      # a first-time player needs to pick nothing
+    ids = page.evaluate("Array.from({ length: 60 }, nextMap)")
+    assert set(ids) == set(PLACES) and all(a != b for a, b in zip(ids, ids[1:]))
+    page.reload()
+    page.wait_for_function("typeof mode !== 'undefined' && mode === 'menu'")
+    assert page.evaluate("lastMap") == ids[-1]
+    page.click("#go")
+    page.wait_for_function("mode === 'play'")
+    assert page.evaluate("world.map.id") in set(PLACES) - {ids[-1]}
+
+
+def test_a_picked_map_is_played_shown_behind_the_menu_and_remembered(site, context):
+    page = open_game(site, context)
+    for place in PLACES[1:]:
+        page.click("#k-" + place)
+        assert page.evaluate("menuW.map.id") == place
+    go(page, "esine", place="kauppa")
+    assert page.evaluate("world.map.id") == "kauppa"
+    # I turn only into this map's things.
+    assert page.evaluate("[world.map.kinds.includes(me.prop) || me.prop === null || me.prop === '', world.house.props.some(p => p[0] === 'sohva')]") == [True, False]
+    hunt(page)
+    page.evaluate("() => { world.t = 0.05; }")
+    page.wait_for_function("mode === 'end'", timeout=5000)
+    page.click("#again")
+    page.wait_for_function("mode === 'play' && world.map.id === 'kauppa'")
+    page.reload()
+    page.wait_for_function("typeof mode !== 'undefined' && mode === 'menu'")
+    assert page.evaluate("[pickMap, menuW.map.id]") == ["kauppa", "kauppa"]
+    assert page.locator("#k-kauppa.on").count() == 1
+    assert page.errors == []
+
+
+def test_the_first_versions_saves_still_hold(site, context):
+    context.add_init_script("""if (!localStorage.getItem('%stila')) for (const [k, v] of [['tila', '"esine"'], ['voitot-piilo', '3'], ['voitot-etsija', '2']]) localStorage.setItem('%s' + k, v)""" % (KEY, KEY))
+    page = open_game(site, context)
+    assert page.evaluate("[pickMode, wins.piilo, wins.etsii, pickMap]") == ["esine", 3, 2, "satunnainen"]
+
+
+# ---- The screen, the saves ----
+def test_a_win_is_saved_and_the_menu_remembers_what_i_played(site, context):
+    page = open_game(site, context)
+    go(page, "esine")
+    hunt(page)
+    page.evaluate("() => { world.t = 0.05; }")
+    page.wait_for_function("mode === 'end'", timeout=5000)
+    assert page.locator("#endTitle").inner_text() == "Voitit!"
+    assert page.evaluate("localStorage.getItem('%svoitot-piilo')" % KEY) == "1"
+    page.click("#again")
+    page.wait_for_function("mode === 'play' && world.mode === 'esine' && me.role === 'piilo'")
+    page.reload()
+    page.wait_for_function("typeof mode !== 'undefined' && mode === 'menu'")
+    assert page.evaluate("[pickMode, pickRole, wins.piilo]") == ["esine", "piilo", 1]
+    assert page.errors == []
+
+
+@pytest.mark.parametrize("width,height", [(360, 640), (360, 740), (740, 360)])
+def test_everything_fits_the_screen_and_a_turn_keeps_the_round(site, context, width, height):
+    page = open_game(site, context, width, height)
+    for sel in ("#go", "#friends", "#asu", "#m-esine", "#r-etsii", "#k-satunnainen", "#k-koti", "#k-maatila"):
+        b = page.locator(sel).bounding_box()
+        assert b["x"] >= 0 and b["y"] >= 0 and b["x"] + b["width"] <= width and b["y"] + b["height"] <= height, sel
+    go(page)
+    fit = """() => { const chip = { x: 0, y: 0, w: 64, h: 34 }, bs = buttons().map(b => b.r ? { id: b.id, x: b.cx - b.r, y: b.cy - b.r, w: b.r * 2, h: b.r * 2, r: b.r, cx: b.cx, cy: b.cy } : b), bad = [];
+      const meet = (a, b) => a.r && b.r ? Math.hypot(a.cx - b.cx, a.cy - b.cy) < a.r + b.r : a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+      bs.forEach((b, i) => { if (b.x < 0 || b.y < 0 || b.x + b.w > W || b.y + b.h > H) bad.push(b.id + ' off'); if (meet(b, chip)) bad.push(b.id + ' chip'); for (const o of bs.slice(i + 1)) if (meet(b, o)) bad.push(b.id + ' ' + o.id); });
+      return bad; }"""
+    assert page.evaluate(fit) == []
+    paint_view(page)
+    assert page.evaluate(fit) == []
+    page.evaluate("() => { fillGroup(me, 1, '#336699'); }")
+    seed = page.evaluate("world.seed")
+    turn(page, {"width": height, "height": width})
+    frames(page)
+    assert page.evaluate("[world.seed, painting, W, H, me.pal.includes('#336699')]") == [seed, True, height, width, True]
+    assert page.evaluate(fit) == []
+    # The body still shows beside the tools, and can be painted.
+    assert body_spot(page, 1) and body_spot(page, 0)
+    assert page.errors == []

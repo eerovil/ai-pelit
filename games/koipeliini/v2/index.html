@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="fi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Koipeliini</title>
+<style>
+*{box-sizing:border-box;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+body{margin:0;background:#112e35;color:#fff8df;font:600 15px system-ui,sans-serif}
+main{position:fixed;inset:0;display:flex;flex-direction:column}
+#view{flex:1;min-height:0;position:relative}
+canvas{width:100%;height:100%;display:block}
+header{position:absolute;top:calc(10px + env(safe-area-inset-top));left:calc(88px + env(safe-area-inset-left));right:calc(10px + env(safe-area-inset-right));display:flex;justify-content:center;gap:12px;background:#102e36ed;padding:8px 5px;border-radius:16px;font-variant-numeric:tabular-nums;align-items:center}
+#meters{font-size:19px;color:#ffdf80}
+#clock{min-width:65px;text-align:right}
+#intro,#result{position:absolute;top:calc(65px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);text-align:center;width:max-content;max-width:96%;color:#123740}
+h1,h2{margin:0;letter-spacing:-1px;font-size:clamp(28px,5vh,42px);font-weight:950;font-style:italic;line-height:1.13}
+#records{font-size:14px;margin-top:5px}
+#result{color:#fff8df;background:#102e36f7;padding:15px 20px;border-radius:20px;box-shadow:0 6px 0 #09283250}
+#result p{margin:6px 0 12px}
+button{color:#102d32;border:0;border-radius:16px;font:800 17px system-ui;background:#fff2cd;padding:0 8px;box-shadow:inset 0 -5px #07232638}
+#retry{background:#ffdf80;padding:12px 30px}
+#pad{padding:10px max(10px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left));display:flex;gap:14px;justify-content:space-between}
+section{flex:1;max-width:320px}
+section button{width:100%;height:clamp(78px,14vh,130px);font-size:clamp(18px,4.7vw,23px)}
+section button.next{outline:3px solid white;outline-offset:2px}
+section button small{display:block;font:700 14px system-ui;margin-top:3px}
+#blue{background:#78dcfc}
+#red{background:#ff966f}
+button.held{box-shadow:inset 0 0 0 4px white, inset 0 5px #1235;transform:translateY(2px);filter:saturate(1.7)}
+#warning{position:absolute;top:calc(53px + env(safe-area-inset-top));right:8px;color:white;background:#862f19;border-radius:10px;padding:2px 6px;font-size:12px;z-index:1}
+#hint{background:#1d4347;text-align:center;padding:8px 5px;font-size:14px;color:#fff4cd}
+[hidden]{display:none!important}
+@media (orientation:landscape) and (max-height:520px){
+ #pad{position:absolute;bottom:0;width:100%;pointer-events:none}
+ section{max-width:23vw;pointer-events:auto;background:#112e35ef;border-radius:18px;padding:7px}
+ section button{height:clamp(72px,23vh,100px);font-size:16px}
+ #hint{position:absolute;bottom:max(7px,env(safe-area-inset-bottom));width:49%;left:25.5%;border-radius:16px;font-size:12px}
+ header{left:50%;right:auto;width:220px;transform:translateX(-50%)}
+ #intro,#result{top:calc(58px + env(safe-area-inset-top))}
+ #intro h1{font-size:24px}
+ #result{max-width:48%}
+}
+</style>
+</head>
+<body>
+<main>
+<div id="view">
+<canvas></canvas>
+<header><span id="meters"></span><span id="clock"></span></header>
+<div id="intro"><h1>Koipeliini</h1><div id="records"></div></div>
+<div id="result" hidden><h2></h2><p></p><button id="retry">Uudestaan</button></div>
+</div>
+<div id="warning" hidden>Ei tallennusta</div>
+<div id="hint"></div>
+<div id="pad">
+<section><button id="blue">Sininen jalka<small></small></button></section>
+<section><button id="red">Oranssi jalka<small></small></button></section>
+</div>
+</main>
+<script src="run.js"></script>
+<script src="draw.js"></script>
+<script src="play.js"></script>
+<script src="../../../lib/musiikki-8/soitin.js" data-theme="piilo" data-effect="koipeliini"></script>
+<script src="../../../back.js"></script>
+</body>
+</html>

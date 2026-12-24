@@ -9,6 +9,13 @@
       "note": "Ohjaa jalkoja kahdella napilla ja paranna matka- ja aikaennätystäsi.",
       "request": "Tee peli samalla ajatuksella kuin qwop",
       "issue": "eerovil/ai-pelit#693"
+    },
+    {
+      "n": 2,
+      "date": "2026-12-24",
+      "note": "Hiljainen taustamusiikki ja uusi ääni kaatumiseen.",
+      "request": "Yhteinen piiloleikkimusiikki, musiikkikytkin ja pelikohtainen äänitehoste (#736, erä 8).",
+      "issue": "eerovil/ai-pelit#747"
     }
   ]
 }

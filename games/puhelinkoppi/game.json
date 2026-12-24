@@ -51,6 +51,13 @@
       "note": "Peli piirtää ruudun vain, kun jokin liikkuu, joten se kuluttaa vähemmän akkua eikä kuumenna puhelinta.",
       "request": "Pelin pitäisi kuluttaa vähemmän akkua ja kuumentaa puhelinta vähemmän.\n\nTestipuhelimella (Huawei) Puhelinkopin valikko vei 46 % suorittimesta, kun kotinäyttö vie noin 31 %. AgentDeckin koneen selaimessa pääsäie oli napautuksen jälkeen varattu 33 % ajasta ja ruutuja tuli noin 44 sekunnissa, vaikka ruutu ei muuttunut. Ei ole varmaa, aloittiko se napautus kierroksen.\n\nSelvitä ensin mittaamalla, onko piirto raskasta ja missä tilassa. Poista turha piirto niin, että peli näyttää ja toimii samalla tavalla. Älä piirrä joka ruutua, jos ruutu ei muutu. Katso #382 ja docs/making-games.md, kohta \"A still game must not draw every frame\".\n\nMittaa testipuhelimella ennen ja jälkeen.",
       "issue": "eerovil/ai-pelit#415"
+    },
+    {
+      "n": 10,
+      "date": "2026-12-24",
+      "note": "Hiljainen taustamusiikki ja uusi ääni heittoon.",
+      "request": "Yhteinen piiloleikkimusiikki, musiikkikytkin ja pelikohtainen äänitehoste (#736, erä 8).",
+      "issue": "eerovil/ai-pelit#747"
     }
   ]
 }
