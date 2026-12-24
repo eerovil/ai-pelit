@@ -168,11 +168,17 @@ def test_a_snowball_flies_to_the_leader_and_stuns_it_on_the_hit(site, context):
 def test_a_snowball_in_flight_is_drawn_in_3d_and_gone_at_a_new_era(site, context):
     page = open_game(site, context)
     go(page)
-    page.evaluate("() => { world.hares[1].pts = 5; world.balls.push({ id: 99, to: 1, sx: 0, sy: 0, t: 0.3 }); }")
+    # Keep the ball in flight while the screenshot is taken. Advance the era explicitly below.
+    page.evaluate("""() => {
+      cancelAnimationFrame(raf);
+      world.hares[1].pts = 5;
+      world.balls.push({ id: 99, to: 1, sx: 0, sy: 0, t: BALL_T / 2 });
+      draw(0);
+    }""")
     page.wait_for_function("V3.balls[0].b.visible && V3.balls[0].b.position.y > 1")
     assert page.evaluate("V3.balls[1].b.visible") is False
     page.screenshot(path="/var/tmp/ppk2-ball.png")
-    page.evaluate("() => { world.balls[0].t = BALL_T / 2; world.t = ERA_T; me.pts = 30; step(world, 0.01); }")
+    page.evaluate("() => { world.t = ERA_T; me.pts = 30; step(world, 0.01); }")
     assert page.evaluate("[world.balls.length, world.hares[1].stun]") == [0, 0]
     assert page.errors == []
 
