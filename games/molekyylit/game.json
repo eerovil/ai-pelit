@@ -1,0 +1,14 @@
+{
+  "title": "Molekyylit",
+  "description": "Katso, mitä molekyylit tekevät, kun vesi jäätyy, haihtuu tai kiehuu ja kun liekki palaa.",
+  "category": "rauhalliset",
+  "versions": [
+    {
+      "n": 1,
+      "date": "2026-12-24",
+      "note": "Ensimmäinen versio: jäätyminen, haihtuminen, kiehuminen, tiivistyminen, palaminen ja liukeneminen molekyylitasolla.",
+      "request": "Tehdään fysiikka visuaalisaatio jossa näytetään miten molekyylitasolla näyttää erilaiset tapahtumat, niin että kymmenvuotias voi sen ymmärtää. Esim. Haihtuminen, jäätyminen. Palaminen.",
+      "issue": "eerovil/ai-pelit#836"
+    }
+  ]
+}
