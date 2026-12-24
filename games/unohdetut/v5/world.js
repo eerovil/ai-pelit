@@ -120,7 +120,7 @@ function stepHero(g, h, inp, dt) {
     h.word -= 1; h.wordT = 0.45;
     const f = nearFoe(g, h, 10);
     if (f) h.a = Math.atan2(f.x - h.x, f.z - h.z);
-    g.shots.push({ mine: true, owner: h.id, step:g.q, x: h.x, z: h.z, dx: Math.sin(h.a), dz: Math.cos(h.a), v: 12, t: 0.85, dmg: 40 + 6 * (h.lvl - 1) + 5*h.path.stats[2] + (h.path.role===3 ? 8*h.path.skills[2] : 0) });
+    g.shots.push({ mine: true, owner: h.id, step:g.q, x: h.x, z: h.z, dx: Math.sin(h.a), dz: Math.cos(h.a), v: 12, t: 0.85, dmg: 40 + 6 * (h.lvl - 1) + (h.path.charm||0) + 5*h.path.stats[2] + (h.path.role===3 ? 8*h.path.skills[2] : 0) });
     g.fx.push(['cast', h.x, h.z]);
   }
   const slow = h.swing > 0 ? 0.35 : 1;

@@ -77,7 +77,7 @@ const WorldLink = (() => {
       let name='';
       try { name=localStorage.getItem('ai-pelit:_pelaaja:nimi'); } catch {}
       seq=0; sent=''; next=0; pending={}; previousInput={};
-      const greeting={v:4,key:game.key,name,outfit:AiPelitOutfits.current()?.id,save:pack(game)};
+      const greeting={v:5,key:game.key,name,outfit:AiPelitOutfits.current()?.id,save:pack(game)};
       send({},greeting);
     };
     let latest;
@@ -194,10 +194,11 @@ const WorldLink = (() => {
   }
   addEventListener('blur',releaseControls);
   document.addEventListener('visibilitychange',()=>{ if (document.hidden) releaseControls(); });
-  function choose(action) {
+  function choose(action,rev=game.rev) {
+    if (rev!==game.rev) return say("Tilanne muuttui. Yritä uudelleen.",2);
     if (!ready || waiting || socket.readyState!==1) return;
     waiting=++seq;
-    socket.send(JSON.stringify({seq,action,rev:game.rev}));
+    socket.send(JSON.stringify({seq,action,rev}));
   }
   return {start,tick,draw,receive,choose,stop,finish:id=>{if(ready) pending.finish=id;},get waiting(){return waiting;},get ready(){return ready;}};
 })();

@@ -490,6 +490,8 @@ test('lake A5 legacy quests, class gear, one claim and discovered fires both way
     const old=join(w,'a',finish1());
     choose(w,old,'role'+role);
     const path=data.get('reward:a').stats.path;
+    data.get('reward:a').schema=3;
+    delete path.bag;
     path.quests=[4,2];
     path.items=[3,0];
     path.weapon=3;
@@ -579,4 +581,143 @@ test('lake A4 reading the ending protects a winner from surviving crabs',()=>{
   assert.equal(p.g.down,0);
   w.command(p,{pause:false});
   assert.equal(p.paused,false);
+});
+
+test('B3 migrate worn and best separately, retain legacy actions',()=>{
+  for(const v of [3,4]){
+    const {w,data,storage}=setup();
+    join(w,'a');
+    const path=data.get('reward:a').stats.path;
+    data.get('reward:a').schema=3;
+    delete path.bag;
+    Object.assign(path,{role:1,skills:[1,0,0],stats:[0,1,0],weapon:2,coat:3,items:[6,5],potions:9});
+    if(v===3) path.quests=[4,2];
+    else { path.quests[0]=4; path.quests[4]=2; }
+    const next=new SharedWorld(storage), p=next.join('a',save(),'A','haalari',v);
+    assert.deepEqual(p.h.path.bag.map(x=>x.power),[2,6,3,5]);
+    choose(next,p,'wear0');
+    const b=join(new SharedWorld(storage),'a').h.path;
+    assert.equal(b.weapon,6);
+    assert.deepEqual(b.bag.map(x=>x.name),['Vanha ase','Vanha ase','Vanha viitta','Vanha viitta']);
+    assert.ok(b.bag.every(x=>x.rare<2));
+    assert.equal(b.coat,3);
+    assert.equal(b.potions,9);
+    assert.equal(b.quests[v===3?1:4],2);
+    assert.deepEqual(b.skills,path.skills);
+    assert.deepEqual(b.stats,path.stats);
+    assert.equal(b.bag.length,4);
+  }
+});
+
+test('B1 B2 B4 full bag and stale actions after lost replies',()=>{
+  const {w,storage}=setup(), p=join(w,'a',{...pack(newGame()),lvl:3}), b=p.h.path;
+  for(let i=0;i<24;i++) Saga.loot(p.h,i?'susi':'halla','metsa',1);
+  choose(w,p,'use0');
+  assert.equal(b.weapon,3);
+  const old=p.g.rev;
+  w.change(p,()=>{ Saga.loot(p.h,'halla','metsa',2); return true; });
+  b.quests[0]=3;
+  choose(w,p,'quest0');
+  const next=new SharedWorld(storage), a=join(next,'a'), bag=a.h.path;
+  assert.equal(bag.bag.length,24);
+  assert.equal(next.snapshot(a).hero.path.pending,2);
+  choose(next,a,'off0',old);
+  assert.equal(bag.weapon,3);
+  const rev=a.g.rev;
+  choose(next,a,'swap');
+  assert.equal(bag.bag[1].power,4);
+  assert.equal(bag.weapon,3);
+  choose(next,a,'swap',rev);
+  assert.equal(next.snapshot(a).hero.path.pending,2);
+  choose(next,a,'swap');
+  assert.equal(bag.bag[2].name,'Kuuterä');
+  choose(next,a,'off0');
+  assert.equal(bag.weapon,0);
+  a.h.hp=1;
+  const before=a.g.rev;
+  choose(next,a,'drink');
+  const again=new SharedWorld(storage), r=join(again,'a');
+  r.h.hp=1;
+  choose(again,r,'drink',before);
+  assert.equal(r.h.path.potions,24);
+  assert.equal(r.h.path.weapon,0);
+  assert.equal(Saga.find(3,'halla',100).power,199);
+});
+
+test('B4 rotate waiting finds through restarts, including an offline award',()=>{
+  const {w,data,storage}=setup(), p=join(w,'a');
+  for(let i=0;i<27;i++) w.change(p,()=>{
+    Saga.loot(p.h,i===25?'kanto':'halla','metsa',1);
+    return true;
+  });
+  assert.equal(p.h.path.pending,3);
+  const a=w.place('metsa'), f=newFoe('susi',1,1);
+  a.credit(f,'a',0);
+  w.leave('a');
+  w.award(f,a);
+  const next=new SharedWorld(storage), r=join(next,'a');
+  const b=r.h.path;
+  assert.equal(b.pending,4);
+  const sizes=[...data.values()].map(row=>Buffer.byteLength(JSON.stringify(row)));
+  assert.ok(Math.max(...sizes)<8192);
+  assert.equal(data.size,4);
+  for(const slot of [2,0,1,0]) {
+    choose(next,r,'next');
+    assert.equal(b.offer.slot,slot);
+    assert.equal(b.pending,4);
+  }
+  assert.ok(!('cursor' in next.snapshot(r).hero.path));
+  assert.ok(!('path' in pack(r.g)));
+  const old=structuredClone(data.get('reward:a'));
+  data.delete('waiting:a:'+b.cursor);
+  assert.throws(()=>choose(next,r,'next'),/Missing find/);
+  assert.deepEqual(data.get('reward:a'),old);
+  delete data.get('reward:a').stats.path.bag;
+  assert.equal(join(new SharedWorld(storage),'a'),null);
+});
+
+test('B1 B2 v5 session accepts a charm and cloak without healing on equip',()=>{
+  const {server,open}=session(), ws=open(7,5);
+  const p=server.sockets.get(ws).p, w=server.world;
+  for(const k of ['kanto','susi']) w.change(p,()=>{Saga.loot(p.h,k,'metsa',1); return true;});
+  const hp=p.h.hp;
+  choose(w,p,'use1');
+  assert.equal(p.h.maxHp,hp+15);
+  assert.equal(p.h.hp,hp);
+  choose(w,p,'drink');
+  assert.equal(p.h.hp,hp+15);
+  choose(w,p,'off1');
+  assert.equal(p.h.hp,hp);
+  choose(w,p,'use0');
+  stepHero(p.g,p.h,{cast:true},.01);
+  assert.equal(p.g.shots[0].dmg,55);
+});
+
+test('B4 jump to each upgrade past 60 weak finds after reconnect',()=>{
+  const {w,storage}=setup(), p=join(w,'a',{...pack(newGame()),lvl:3});
+  const drop=(kind,n)=>w.change(p,()=>{ Saga.loot(p.h,kind,'metsa',n); return true; });
+  for(let i=0;i<84;i++) drop('halla',1);
+  p.h.path.quests[0]=3;
+  choose(w,p,'quest0');
+  drop('susi',2);
+  drop('kanto',2);
+  drop('halla',1);
+  const world=new SharedWorld(storage), r=join(world,'a'), b=r.h.path;
+  const view=()=>world.snapshot(r).hero.path;
+  assert.equal(b.pending,64);
+  assert.deepEqual(view().upgrades,[6,4,4]);
+  assert.ok(!('shortcuts' in view()));
+  const rev=r.g.rev;
+  for(const slot of [0,2,1,0]) {
+    choose(world,r,'best'+slot);
+    assert.equal(b.offer.slot,slot);
+    assert.equal(b.offer.power,b.best[slot]);
+  }
+  assert.equal(b.offer.name,'Kuuterä');
+  choose(world,r,'best1',rev);
+  assert.equal(b.offer.name,'Kuuterä');
+  choose(world,r,'swap');
+  assert.equal(b.bag[0].name,'Kuuterä');
+  assert.equal(b.pending,64);
+  assert.deepEqual(view().upgrades,[0,4,4]);
 });

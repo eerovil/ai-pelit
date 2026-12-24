@@ -1,4 +1,4 @@
-"""Unohdetut v4 (#722): chapters 1 and 2 of the big role-playing game.
+"""Unohdetut v5 (#728): chapters 1 and 2 of the big role-playing game.
 
 The rules (world.js, foes.js, chapters.js are plain functions) are tested in the page on games of their
 own, the rest by playing with fingers. Case numbers (A1...) are the acceptance cases on the issue."""
@@ -10,7 +10,7 @@ import pytest
 from conftest import ROOT, turn
 
 pytestmark = pytest.mark.alone
-URL = "games/unohdetut/v4/"
+URL = "games/unohdetut/v5/"
 KEY = "ai-pelit:unohdetut:"
 FINGER = """([t, id, x, y]) => document.getElementById('c').dispatchEvent(new PointerEvent(t,
   { pointerId: id, clientX: x, clientY: y, bubbles: true, pointerType: 'touch' }))"""
@@ -60,7 +60,7 @@ function fight(g) {
   const p=world.join('test',pack(g),'Testi','haalari');
   const h=g.heroes[0];
   h.id=p.key;
-  g.shared=true;
+  g.shared=true; g.registered=p.g.registered;
   p.g=g; p.h=h;
   const a=world.place(g.area);
   Object.assign(a,{foes:g.foes,spawns:new Set(g.foes),shots:g.shots,seed:g.seed});
@@ -98,7 +98,7 @@ def simulation(page):
     page.add_init_script(source + """
     addEventListener('DOMContentLoaded',()=>{
       if (!location.pathname.includes('unohdetut')) return;
-      const db={get:k=>JSON.parse(sessionStorage.getItem(k)),put:(k,v)=>sessionStorage.setItem(k,JSON.stringify(v))};
+      const db={get:k=>JSON.parse(sessionStorage.getItem(k))??undefined,put:(k,v)=>sessionStorage.setItem(k,JSON.stringify(v))};
       window.SharedWorld=SharedWorld;
       const world=window.sim=new SharedWorld(db);
       let p;
@@ -407,7 +407,7 @@ def test_reconnect_during_smith_dialogue_never_grants_local_sword(site, context)
     p.evaluate("reply(); startTalk('paja')")
     p.wait_for_function("sent.some(m=>m.talk==='paja')")
     p.evaluate("ws.onclose({code:1006})")
-    p.wait_for_function('sent.filter(m=>m.v===4).length===2')
+    p.wait_for_function('sent.filter(m=>m.v===5).length===2')
     assert p.evaluate("sent.at(-1).talk===null && mode==='play' && $('talk').hidden")
     p.evaluate("""() => {
       reply(); startTalk('paja');
@@ -422,8 +422,13 @@ def test_v3_choices_by_thumb(site, context):
         p = open_game(site, context, save(rest={"area": "kyla", "x": 11.25, "z": 28.75}),
                       {"width": w, "height": h})
         p.click("#go")
-        p.tap("#bag", timeout=2500)
-        for action in ["role2", "stat1", "skill0", "skill2", "tab1", "tab2", "quest0", "quest1", "tab3"]:
+        assert "Taidot" in p.evaluate("() => {game.fx.push(['level',0,0,3]); happened(); return msg}")
+        p.tap("#points", timeout=2500)
+        for action in ["role2", "stat1", "stat0", "skill0", "skill2", "quest0", "quest1"]:
+            if action=="quest0":
+                p.tap("#resume")
+                assert p.is_hidden("#points")
+                p.tap("#tasks")
             p.tap(f'[data-act="{action}"]')
             assert p.evaluate("journal.scrollHeight<=journal.clientHeight")
         turn(p, {"width": h, "height": w})
@@ -442,7 +447,7 @@ def test_v3_bag_tracks_damage_and_healing_without_replacing_drink(site, context)
     p = open_game(site, context, save())
     p.click("#go")
     p.tap("#bag")
-    p.tap('[data-act="tab1"]')
+    p.tap('[data-act="potion"]')
     assert p.evaluate("""() => {
       const h=game.heroes[0], rev=game.rev;
       const drink=()=>document.querySelector('[data-act="drink"]');
@@ -477,9 +482,9 @@ def test_v3_one_choice_waits_for_its_own_reply(site, context):
     }""")
     p.tap('#go')
     p.wait_for_function('window.sent.length===1')
-    assert p.evaluate('sent[0].v===4 && !sent[0].save.path')
+    assert p.evaluate('sent[0].v===5 && !sent[0].save.path')
     p.evaluate('reply()')
-    p.tap('#bag')
+    p.tap('#points')
     p.tap('[data-act="role3"]')
     p.evaluate("reply(); WorldLink.choose('role1')")
     assert p.evaluate('sent.filter(m=>m.action).map(m=>[m.action,m.rev])') == [['role3', 1]]
@@ -529,8 +534,7 @@ def test_lake_swipe_all_fires(site, context, width, height):
       for (const id of [...Saga.fires(1), ...Saga.fires(2)]) Saga.visit(player.h.path,id,true);
       WorldLink.receive(structuredClone(sim.snapshot(player)));
     }""")
-    p.tap("#bag", timeout=2500)
-    p.tap('[data-act="tab3"]')
+    p.tap("#camp", timeout=2500)
     fires = p.locator('[data-act^="travel:"]')
     assert fires.count() == 8
     box = p.locator("#journal main").bounding_box()
@@ -551,4 +555,66 @@ def test_lake_swipe_all_fires(site, context, width, height):
     pos = button.bounding_box()
     p.touchscreen.tap(pos["x"]+20, pos["y"]+20)
     assert p.evaluate("game.area") == destination
+    assert not p.errors
+
+
+@pytest.mark.parametrize("width,height", [(360,640), (360,740), (740,360)])
+def test_b1_b2_equipment(site, context, width, height):
+    p = open_game(site, context, save(rest={"area":"kyla","x":11.25,"z":28.75}),
+                  {"width":width, "height":height})
+    p.tap("#go")
+    p.evaluate("""() => {
+      for(const kind of ['halla','hirvi','susi','kanto'])
+        sim.change(player,()=>{ Saga.loot(player.h,kind,'metsa',1); return true; });
+      WorldLink.receive(structuredClone(sim.snapshot(player)));
+      WorldLink.choose('use0');
+    }""")
+    p.tap("#bag",timeout=3000)
+    assert p.locator(".slots button").count()==3
+    assert "Uusi" in p.inner_text('[data-act="item1"]')
+    assert "Harvinainen" in p.inner_text('[data-act="item1"]')
+    assert p.evaluate("journal.scrollWidth<=journal.clientWidth && journal.scrollHeight<=journal.clientHeight")
+    p.tap('[data-act="item1"]')
+    assert "↑ +4" in p.inner_text(".detail")
+    p.tap('[data-act="use1"]')
+    p.tap('[data-act="item0"]')
+    assert "↓ −4" in p.inner_text(".detail")
+    p.tap('[data-act="back"]')
+    p.tap('[data-act="item1"]')
+    p.tap('[data-act="off1"]')
+    p.tap('[data-act="potion"]')
+    assert "täynnä" in p.inner_text('[data-act="drink"]')
+    p.evaluate("player.h.hp=1; WorldLink.receive(structuredClone(sim.snapshot(player)))")
+    p.tap('[data-act="drink"]')
+    p.tap("#resume")
+    p.tap("#quick")
+    p.reload()
+    p.tap("#go")
+    assert p.evaluate("[player.h.path.weapon,player.h.path.potions,player.h.path.bag.length]")==[0,2,4]
+    assert not p.errors
+    p.close()
+
+
+def test_b4_full_inventory(site, context):
+    p = open_game(site,context,save(rest={"area":"kyla","x":11.25,"z":28.75}),
+                  {"width":740,"height":360})
+    p.tap("#go")
+    p.evaluate("""() => {
+      for(let i=0;i<26;i++) sim.change(player,()=>{
+        Saga.loot(player.h,i===25?'hirvi':'susi','metsa',1);
+        return true;
+      });
+      WorldLink.receive(structuredClone(sim.snapshot(player)));
+      WorldLink.choose('use0');
+    }""")
+    p.tap('#bag')
+    p.tap('[data-act=offer]')
+    p.tap('[data-act=best0]')
+    assert 'Metsän terä' in p.inner_text('.detail')
+    assert 'Sudenviitta' in p.inner_text('[data-act=swap]')
+    p.tap('[data-act=swap]')
+    assert p.evaluate("player.h.path.bag.slice(0,2).map(x=>x.slot)")==[1,0]
+    p.tap('[data-act=offer]')
+    p.tap('[data-act=next]')
+    assert p.evaluate('game.heroes[0].path.offer.slot')==1
     assert not p.errors
