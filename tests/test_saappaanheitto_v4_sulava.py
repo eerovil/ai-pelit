@@ -75,6 +75,18 @@ def swing(site, browser, plan, dur, abort=0, jumps=()):
     athlete's running angle at the swing's start and release, the watcher's page)."""
     athlete, watcher = pair(site, browser, PATH)
     watcher.evaluate(SAMPLE, ["th", "a"])
+    # A slow frame can span more than half a turn. Save the spectator's continuous
+    # angle alongside the angle actually drawn so we can count those laps too.
+    watcher.evaluate("""() => {
+      const draw = window.drawFrame;
+      window.__angles = [];
+      window.drawFrame = function (...args) {
+        const n = window.__xs.length, angle = K.glide()?.a;
+        const result = draw.apply(this, args);
+        if (window.__xs.length > n) window.__angles.push(angle);
+        return result;
+      };
+    }""")
     athlete.evaluate(DRIVE, [plan, dur, abort, list(jumps)])
     watcher.wait_for_function("th && th.phase === 'fly'", timeout=20000)
     watcher.wait_for_timeout(200)
@@ -125,7 +137,14 @@ def test_a_friends_swing_glides_and_lets_go_where_the_glide_ends(site, browser, 
 ])
 def test_a_turn_back_or_a_jump_is_drawn_as_far_as_it_went(site, browser, plan, dur, jumps):
     xs, _, w0, w1, watcher = swing(site, browser, plan, dur, jumps=jumps)
-    run = unwrapped([f for f in xs if f[2] in ("ready", "spin")])
+    run = []
+    for (t, drawn, phase), angle in zip(xs, watcher.evaluate("n => window.__angles.slice(0, n)", len(xs)), strict=True):
+        if phase in ("ready", "spin"):
+            if angle is None:
+                assert phase == "ready"
+                angle = drawn
+            assert abs(wrap(angle - drawn)) < 1e-6
+            run.append((t, angle, phase))
     went = run[-1][1] - run[0][1]
     assert abs(went - (w1 - w0)) < 0.7, (went, w1 - w0)
     sp = [abs(b - a) / (t1 - t0) for (t0, a, _), (t1, b, _) in zip(run, run[1:]) if t1 > t0]
