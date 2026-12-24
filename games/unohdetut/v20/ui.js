@@ -205,6 +205,7 @@ $('talk').addEventListener('pointerup', () => {
   talkTo = null;
 });
 function showFerry() {
+  $('gain').hidden=$('caption').hidden=true;
   const panel=$('routes'),token=game.ferry,rev=game.rev;
   const key=[token,rev,game.generation].join();
   if(!panel.hidden && panel.dataset.key===key) return;

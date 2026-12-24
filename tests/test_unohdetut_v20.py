@@ -1951,6 +1951,11 @@ def river_walk(p, tmp_path):
     assert p.evaluate("game.q") == 3
     assert '1/8' in p.inner_text('#routes')
     assert p.is_disabled('#routes button:nth-of-type(3)')
+    for button in p.locator('#routes button:enabled').all()[:3]:
+        assert button.evaluate('''b=>{
+          const r=b.getBoundingClientRect();
+          return document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)===b;
+        }''')
     p.screenshot(path=tmp_path / 'ferry-wide.png')
     turn(p, {"width":360,"height":640})
     p.evaluate("resize();paintRiver()")
