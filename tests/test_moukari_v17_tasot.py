@@ -14,7 +14,7 @@
 from test_hiljaiset_aanet import real  # noqa: F401
 from yleisurheilu_glide import pair
 
-URL = "games/moukari/v16"
+URL = "games/moukari/v17"
 
 # One whole throw on this phone, run with the game's own step(), press() and release(). plan has a Vauhtia tap
 # for each lap's low point 1..LAPS-1: a number is seconds from the lap's window centre (the low point moved by
@@ -181,7 +181,7 @@ def test_each_level_draws_its_own_hammer(real, context):
 
 
 def test_a_friends_phone_measures_the_throw_at_the_thrower_level(site, browser):
-    athlete, watcher = pair(site, browser, "moukari/v16")
+    athlete, watcher = pair(site, browser, "moukari/v17")
     athlete.wait_for_function("th && th.mine && th.phase === 'ready'", timeout=15000)
     # The thrower spins at a steady speed and lets go straight down the sector, on the super level.
     athlete.evaluate("""() => { th.lv = pick = 'super'; const st = window.step; window.__run = true;

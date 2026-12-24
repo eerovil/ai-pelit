@@ -12,7 +12,7 @@
 from test_hiljaiset_aanet import real  # noqa: F401
 from yleisurheilu_glide import pair
 
-URL = "games/saappaanheitto/v3"
+URL = "games/saappaanheitto/v4"
 
 
 def opened(real, context):
@@ -129,7 +129,7 @@ def test_each_level_draws_its_own_boot(real, context):
 
 
 def test_a_friends_phone_measures_the_throw_at_the_thrower_level(site, browser):
-    athlete, watcher = pair(site, browser, "saappaanheitto/v3")
+    athlete, watcher = pair(site, browser, "saappaanheitto/v4")
     athlete.wait_for_function("th && th.mine && th.phase === 'ready'", timeout=15000)
     athlete.evaluate("""() => { th.lv = pick = 'super';
       th.phase = 'spin'; th.t = 0; th.turn = 10; setA(wrapA((BEST + 90 + 3) * DEG)); th.v = 30; letGo(); }""")
