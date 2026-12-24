@@ -465,4 +465,24 @@
     keys.async = true;
     (document.head || document.documentElement).appendChild(keys);
   }
+  // Game progress on the player's other devices (#758): the game says it is open for as long as its
+  // page is, so the shelf in another tab never puts another device's save under it.
+  if (slug && navigator.locks) {
+    var letGo = null, inUse = 0;
+    var hold = function () {
+      var turn = ++inUse;
+      navigator.locks.request('ai-pelit:peli:' + slug, { mode: 'shared' }, function () {
+        return new Promise(function (done) { if (turn === inUse) letGo = done; else done(); });
+      }).catch(function () {});
+    };
+    window.addEventListener('pagehide', function () { inUse++; if (letGo) letGo(); letGo = null; });
+    window.addEventListener('pageshow', function (e) { if (e.persisted) hold(); });
+    hold();
+  }
+  if (slug && version && !window.AiPelitSiirto) {
+    var saves = document.createElement('script');
+    saves.src = shelf + 'siirto.js';
+    saves.async = true;
+    (document.head || document.documentElement).appendChild(saves);
+  }
 })();
