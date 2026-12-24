@@ -41,6 +41,9 @@ const Chapters=(()=>{
       {label:'Anna Otavalle',end:'Otava kietoo viltin lasten ympärille. Vahti juoksee lämpimikseen.'}]},
     errands:['Yksi viltti'],
     land:{sola:[40,-328,24,16],holvi:[40,-348,24,20],sali:[40,-362,24,14]}});
+  atlas.set(9,{name:'Viisi avainta',entry:[51,-363],names:{piha:'Varjokylä',pesä:'Raudan pesä'},
+    fires:['9:piha/17/4','9:piha/17/29'],file:'chapter9.js',errands:[],
+    land:{piha:[34,-398,36,36],pesä:[40,-414,24,16]}});
   const factories=new Map();
   function prune(active) {
     for(const [n,c] of loaded) {
@@ -94,7 +97,18 @@ const Chapters=(()=>{
   function validMill({chapter,step,mill}) {
     return chapter>8 || chapter===8 && step===4 ? mill===1 || mill===2 : mill===undefined;
   }
-  const halls=['6:kari','7:paja','8:sali'];
-  return {validMill,halls,atlas,loaded,prune,get,load,area,id,unlocked,add:(n,factory)=>factories.set(n,factory)};
+  const halls=['6:kari','7:paja','8:sali','9:pesä'];
+  // Validate later saves without loading the old land and its dialogue.
+  function validKeys({chapter,step},b) {
+    if(chapter<9) return !b?.branches && b?.witnesses===undefined;
+    const q=chapter===9?step:5, v=b?.branches?.[9];
+    if(!Number.isInteger(q) || q<0 || q>5 || !Array.isArray(v) || v.length!==5 ||
+       !Array.from(v).every(s=>Number.isInteger(s) && s>=0 && s<=7)) return false;
+    const done=v.reduce((m,s,i)=>s===7?m|1<<i:m,0), m=b.witnesses;
+    if(!q && v.some(Boolean) || (q>=2)!==(v.filter(s=>s===7).length>=3)) return false;
+    return q<5?m===undefined:Number.isInteger(m) && m>0 && m<=31 &&
+      (m&done)===m && v.filter((_,i)=>m&1<<i).length>=3;
+  }
+  return {validKeys,validMill,halls,atlas,loaded,prune,get,load,area,id,unlocked,add:(n,factory)=>factories.set(n,factory)};
 })();
 if (typeof window==='undefined') globalThis.Chapters=Chapters;

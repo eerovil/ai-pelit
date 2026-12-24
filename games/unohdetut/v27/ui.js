@@ -198,6 +198,29 @@ $('talk').addEventListener('pointerup', () => {
   if (mode !== 'talk' || performance.now() - lineT < 75) return;
   if(lineAt>=lines.length) return;
   if (++lineAt < lines.length) { cue('page',.4,'valinta'); showLine(); return; }
+  const prompt=Chapters.loaded.get(9)?.prompt(talkTo);
+  if(prompt?.options) {
+    const panel=$('routes');
+    $('speech').hidden=true;
+    panel.hidden=false;
+    panel.replaceChildren(prompt.text);
+    prompt.options.forEach((text,i)=>{
+      const b=document.createElement('button');
+      b.textContent=text;
+      let pressed=false;
+      b.onpointerdown=()=>{pressed=true;};
+      b.onpointercancel=()=>{pressed=false;};
+      b.onclick=e=>{
+        if(e.detail && !pressed || mode!=='talk' || talkTo!==prompt.id) return;
+        $('talk').hidden=true; mode='play';
+        WorldLink.finish(talkTo+':'+i);
+        if(i!==prompt.right) say('Ei onnistunut. Kokeile uudelleen.',3);
+        talkTo=null;
+      };
+      panel.append(b);
+    });
+    return;
+  }
   if(talkTo==='lautta' || talkTo==='sampo' && !game.mill) return showFerry();
   $('talk').hidden = true; mode = 'play';
   sfx('naksu',.1);
@@ -340,7 +363,7 @@ function happened() {
       const h=game.heroes[0],n=Land.chapter(Land.here(game));
       const next=Saga.tasks(n).map(e=>Saga.job(e,h.path,h.lvl)).find(j=>
         !j.round && j.q!==4 && Saga.reachable(game,j.target));
-      say(next?'Tehtävät · '+next.text+' · '+AREAS[next.target.area].name:!game.sword?'Palaa pajalle Hiljalassa.':n===2?'Metsästä rapuja saarella.':'Metsästä susia metsässä.',5);
+      say(n===9?Chapters.get(9).caption(game):next?'Tehtävät · '+next.text+' · '+AREAS[next.target.area].name:!game.sword?'Palaa pajalle Hiljalassa.':n===2?'Metsästä rapuja saarella.':'Metsästä susia metsässä.',5);
     }
     else if (k === 'name') {
       sfx('voitto', 0.25);

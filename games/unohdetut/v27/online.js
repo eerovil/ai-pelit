@@ -96,7 +96,7 @@ const WorldLink = (() => {
     arm(ws);
     ws.onclose=e=>offline(ws,e.code);
     ws.onopen=()=>{
-      if(updatingUntil || game.chapter>=5 || game.chapter===4 && game.q===4) ws.send(JSON.stringify({v:21,seq:1,probe:true,...(game.chapter>=5?{through:8}:{}),...(game.chapter>=4?{sampo:true}:{})}));
+      if(updatingUntil || game.chapter>=5 || game.chapter===4 && game.q===4) ws.send(JSON.stringify({v:21,seq:1,probe:true,...(game.chapter>=5?{through:9}:{}),...(game.chapter>=4?{sampo:true}:{})}));
       else join();
     };
     function join() {
@@ -104,7 +104,7 @@ const WorldLink = (() => {
       let name='';
       try { name=localStorage.getItem('ai-pelit:_pelaaja:nimi'); } catch {}
       seq=0; sent=''; next=0; pending={}; previousInput={};
-      const greeting={v:21,tuonela:true,through:8,sampo:true,key:game.key,name,outfit:AiPelitOutfits.current()?.id,save:pack(game)};
+      const greeting={v:21,tuonela:true,through:9,sampo:true,key:game.key,name,outfit:AiPelitOutfits.current()?.id,save:pack(game)};
       send({},greeting);
     };
     soundscape.reset();
@@ -115,7 +115,7 @@ const WorldLink = (() => {
       arm(ws);
       const state=JSON.parse(e.data);
       if(state.version===21) {
-        if(game.chapter>=6 && state.through!==8 || game.chapter===5 && game.q===3 && !state.through || game.chapter>=4 && !state.sampo) { ws.close(4002); return; }
+        if(game.chapter>=6 && state.through!==9 || game.chapter===5 && game.q===3 && !state.through || game.chapter>=4 && !state.sampo) { ws.close(4002); return; }
         updatingUntil=0;
         join();
         return;
@@ -126,7 +126,7 @@ const WorldLink = (() => {
         return;
       }
       if(state.save.story.chapter===4 && state.save.q===4 && !state.sampo) { ws.close(4002); return; }
-      if(state.save.story.chapter>=6 && state.through!==8) { ws.close(4002); return; }
+      if(state.save.story.chapter>=6 && state.through!==9) { ws.close(4002); return; }
       if(state.save.story.chapter===5 && state.save.q===3 && !state.through) { ws.close(4002); return; }
       if(latest && latest.generation===state.generation) {
         state.fx=latest.fx.concat(state.fx);
@@ -147,12 +147,17 @@ const WorldLink = (() => {
         }
         if(socket!==ws || latest!==state) return;
       }
+      if(!Chapters.validKeys(state.save.story,state.hero.path)) {
+        ws.close(4002);
+        return;
+      }
       latest=null;
       ready=true; attempts=0; slow=state.slow;
       notice('');
       receive(state,arrival);
     };
   }
+  let opening;
   function send(inp,hello) {
     const ws=socket;
     if (!ws || (!ready && !hello) || ws.readyState!==1) return;
@@ -176,6 +181,11 @@ const WorldLink = (() => {
     stamps.set(++seq, pendingAt ?? game.t);
     for (const id of [pending.roll,pending.spell,pending.press]) if (id) sentAt.set(id,seq);
     pendingAt=null;
+    if(m.talk) opening??=seq;
+    else {
+      if(m.finish && game.chapter>=9) m.opening=opening;
+      opening=undefined;
+    }
     ws.send(JSON.stringify({...hello,...m,...pending,seq,generation}));
     pending={};
   }
@@ -201,7 +211,7 @@ const WorldLink = (() => {
     stamps.clear(); sentAt.clear();
     cues.clear(); confirmed.clear();
     previousInput={}; pending={}; previousHeld=false; activePress=null;
-    generation=0;
+    opening=undefined; generation=0;
     frames=[];
     localShots=[];
     pendingAt=correction=null;

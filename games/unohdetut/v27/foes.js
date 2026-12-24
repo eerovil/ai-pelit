@@ -85,6 +85,22 @@ const FOE = {
     if (f.st === 'chase') { if (d < 2.4 && f.t <= 0) wind(f, 0.85, ux, uz); else if (d > 1.5) go(g, f, ux, uz, k.v, dt); }
     else { if (f.t <= 0) { slam(g, f, SLAM, k.dmg); f.st = 'rest'; f.t = 1.3; } }
   },
+  salpa(g,f,h,d,ux,uz,dt,k) {
+    if(f.n<3 && f.hp<=Math.ceil(f.maxHp*(3-f.n)/4)) {
+      const [x,z]=[[-4,-2],[4,-2],[0,3]][f.n++];
+      Object.assign(f,{x:f.x0+x*CELL,z:f.z0+z*CELL,st:'chase',t:.5});
+      return;
+    }
+    if(f.t>1e-9) return;
+    if(f.st==='chase') return wind(f,.85,ux,uz);
+    for(const angle of [-.32,0,.32]) {
+      const a=f.a+angle;
+      g.shots.push({boundary:Land.boundary(f.x,f.z),x:f.x,z:f.z,dx:Math.sin(a),dz:Math.cos(a),
+        v:9,t:2.8,chapter:f.chapter,kind:f.kind,dmg:k.dmg});
+    }
+    g.fx.push(['throw',f.x,f.z]);
+    f.st='rest'; f.t=1.35;
+  },
   stamp(g,f,h,d,ux,uz,dt,k) {
     if(f.t>1e-9) return;
     const inside=o=>o.hp>0 && Land.boundary(o.x,o.z)===Land.boundary(f.x0,f.z0) && Land.permits(g.personal?.(o.id),f);

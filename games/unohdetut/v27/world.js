@@ -84,7 +84,7 @@ function spotNear(g, h) {
   let best = null, bd = 2.6;
   const n=AREAS[g.area].chapter;
   for (const s of Chapters.get(n||1).spots) {
-    if (s.area !== g.area || !spotThere(s, n ? g.chapter>n ? Chapters.get(n).last : g.q : villageStep(g))) continue;
+    if (s.area !== g.area || s.active && !s.active(g) || !spotThere(s, n ? g.chapter>n ? Chapters.get(n).last : g.q : villageStep(g))) continue;
     const d = Math.hypot((s.x) * CELL - h.x, (s.z) * CELL - h.z);
     if (d < bd) { bd = d; best = s; }
   }
@@ -232,6 +232,13 @@ function strike(g, h) {
 function hurtFoe(g, f, dmg, dx, dz, push, owner, step, cue, chapter, hunts) {
   if (f.hp<=0) return;
   const k = KIND[f.kind];
+  if(f.kind==='salpa') {
+    const h=(g.personal?.(owner)||g).heroes.find(o=>o.id===owner);
+    if(!h || Math.hypot(h.x-f.x,h.z-f.z)>4) return;
+    // A volley of simultaneous hits cannot skip a perch.
+    dmg=Math.min(dmg,f.hp-Math.ceil(f.maxHp*(3-f.n)/4));
+    if(dmg<=0) return;
+  }
   // The boss's bark is hard, and soft only while it is dazed from running into a tree.
   if (k.boss && !k.exposed) { dmg *= f.st === 'stun' ? 1.8 : 0.12; if (f.st !== 'stun' && !g.hinted) { g.hinted = true; g.fx.push(['hint', k.hint || 'Kuori on kova! Houkuttele hirvi päin puita.']); } }
   dmg = Math.round(dmg);
