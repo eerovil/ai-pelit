@@ -93,7 +93,7 @@ function plantAll(w, r) {
     else if (p < 0.162 && wood > 0.45) b[at(x, h + 1, z)] = B.BERRY;
   }
 }
-// Dry open ground nearest the middle, with trees not far.
+// Dry, open, rather flat ground near the middle, with trees not far.
 function findSpawn(w) {
   const trees = (x, z) => { let n = 0; for (let Z = z - 14; Z <= z + 14; Z++) for (let X = x - 14; X <= x + 14; X++) if (isTrunk(w.b[at(X, w.hs[X + Z * WX] + 2, Z)])) n++; return n; };
   let best = null, score = Infinity;
@@ -102,7 +102,8 @@ function findSpawn(w) {
     if (d >= score || h > 30 || w.b[at(x, h, z)] !== B.GRASS) continue;
     let open = true;
     for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) for (let y = 1; y < 4; y++) if (BLOCK[w.b[at(x + dx, h + y, z + dz)]].solid) open = false;
-    if (open && trees(x, z) >= 5) { best = { x: x + 0.5, y: h + 1, z: z + 0.5 }; score = d; }
+    let steep = 0; for (let dz = -6; dz <= 6; dz += 3) for (let dx = -6; dx <= 6; dx += 3) steep = Math.max(steep, Math.abs(w.hs[x + dx + (z + dz) * WX] - h));
+    if (open && d + steep * 5 < score && trees(x, z) >= 5) { best = { x: x + 0.5, y: h + 1, z: z + 0.5 }; score = d + steep * 5; }
   }
   if (!best) { let i = 0; for (let k = 0; k < LAYER; k++) if (w.hs[k] > w.hs[i]) i = k; best = { x: i % WX + 0.5, y: w.hs[i] + 1, z: Math.floor(i / WX) + 0.5 }; }
   return best;

@@ -12,7 +12,7 @@ function show(name) {
 }
 function menuTexts() {
   for (const [mode, go, fresh, title] of [['selviytyminen', 'goSurvive', 'newSurvive', '🌲 Selviydy'], ['vapaa', 'goFree', 'newFree', '🏗️ Rakenna vapaasti']]) {
-    const s = saved(mode); $(go).textContent = s && !s.broken ? title + (mode === 'vapaa' ? ' – jatka' : ` – päivä ${s.day}`) : title;
+    const s = saved(mode); $(go).textContent = s && !s.broken ? (mode === 'vapaa' ? '🏗️ Jatka rakentamista' : `${title} – päivä ${s.day}`) : title;
     $(fresh).hidden = !s; $(fresh).classList.remove('sure'); $(fresh).textContent = s && s.broken ? 'Vanhaa maailmaa ei voitu lukea. Tee uusi' : 'Uusi maailma';
   }
 }

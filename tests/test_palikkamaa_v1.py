@@ -1,0 +1,327 @@
+"""Palikkamaa v1 (#755): a block world to dig, build and survive in.
+
+The acceptance list on the issue (A1-A13) is pinned here, one or more tests each. Fingers are real
+touches sent through the browser; the rules run on worlds built in the page (blocks.js, world.js and
+play.js are plain functions). The game loads lib/three, so these tests are `alone`."""
+import shutil
+
+import pytest
+
+from conftest import ROOT, turn
+
+URL = "games/palikkamaa/v1/"
+KEY = "ai-pelit:palikkamaa:"
+# A flat grass field on stone at height 20, me in the middle looking along it (-z), nobody else about.
+FIELD = """() => { window.lurk = window.herd = () => {}; G.mobs = []; const w = G.w;
+  for (let y = 1; y < WY; y++) for (let z = 50; z < 110; z++) for (let x = 50; x < 110; x++) w.b[at(x, y, z)] = y < 20 ? B.STONE : y === 20 ? B.GRASS : 0;
+  lightAll(w); if (V3.ready) V3.reset(); Object.assign(G.p, { x: 80.5, y: 21, z: 80.5, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, fell: 0 }); }"""
+# Steps the rules by hand, without the page's own loop.
+RUN = "s => { for (let i = 0; i < s * 60 && !G.dead; i++) step(1 / 60); }"
+
+
+def open_page(site, context, width=360, height=740):
+    if not (site.games / "palikkamaa").exists():
+        shutil.copytree(ROOT / "games" / "palikkamaa", site.games / "palikkamaa")
+        site.build()
+    page = context.new_page()
+    page.set_viewport_size({"width": width, "height": height})
+    page.errors = []
+    page.on("pageerror", lambda e: page.errors.append(str(e)))
+    page.goto(site.url + URL)
+    page.wait_for_function("window.V3 && V3.ready")
+    page.cdp = context.new_cdp_session(page)
+    return page
+
+
+def begin(page, button="#goSurvive", field=True):
+    page.click(button)
+    page.wait_for_function("screenNow === 'play'")
+    if field:
+        page.evaluate(FIELD)
+
+
+def touch(page, kind, *points):
+    page.cdp.send("Input.dispatchTouchEvent", {"type": kind, "touchPoints": [{"x": x, "y": y, "id": i} for i, x, y in points]})
+
+
+def tap(page, x, y):
+    touch(page, "touchStart", (1, x, y))
+    touch(page, "touchEnd")
+
+
+def rules(page, mode="selviytyminen", seed=5):
+    """A world for the rules alone: the page's loop stays off, and what the game says is kept."""
+    page.evaluate("([m, s]) => { newGame(m, s); window.heardAll = []; G.on = (k, d) => heardAll.push([k, d]); }", [mode, seed])
+    page.evaluate(FIELD)
+
+
+def test_two_thumbs_walk_and_look_and_a_block_is_climbed(site, context):  # A1
+    page = open_page(site, context)
+    begin(page)
+    page.evaluate("for (let x = 70; x < 90; x++) for (let z = 60; z < 78; z++) setBlock(G.w, x, 21, z, B.STONE)")
+    touch(page, "touchStart", (1, 84, 560))
+    touch(page, "touchMove", (1, 84, 505))
+    page.wait_for_function("G.p.z < 76.5 && G.p.y > 21.9")  # walked forward and up the step, no jump button
+    yaw = page.evaluate("G.p.yaw")
+    touch(page, "touchStart", (1, 84, 505), (2, 260, 300))
+    z = page.evaluate("G.p.z")
+    for x in range(250, 180, -10):
+        touch(page, "touchMove", (1, 84, 505), (2, x, 300))
+    page.wait_for_function("z => G.p.z < z - 0.5", arg=z)
+    assert page.evaluate("G.p.yaw") > yaw + 0.3
+    touch(page, "touchEnd")
+    page.wait_for_function("input.mx === 0 && input.my === 0")
+    assert page.errors == []
+
+
+def test_hold_digs_and_letting_go_early_leaves_the_block(site, context):  # A2
+    page = open_page(site, context)
+    begin(page)
+    page.evaluate("setBlock(G.w, 80, 22, 78, B.LOG)")
+    touch(page, "touchStart", (1, 180, 370))
+    page.wait_for_function("G.dig && G.dig.t > 0.3")
+    assert page.evaluate("[G.dig.x, G.dig.y, G.dig.z]") == [80, 22, 78]
+    touch(page, "touchEnd")
+    page.wait_for_function("!G.dig")
+    assert page.evaluate("[blockAt(G.w, 80, 22, 78), count(B.LOG)]") == page.evaluate("[B.LOG, 0]")
+    touch(page, "touchStart", (1, 180, 370))
+    page.wait_for_function("blockAt(G.w, 80, 22, 78) === 0")
+    touch(page, "touchEnd")
+    assert page.evaluate("count(B.LOG)") == 1
+    assert page.errors == []
+
+
+def test_tap_places_the_chosen_block_never_inside_me(site, context):  # A3
+    page = open_page(site, context)
+    begin(page)
+    page.evaluate("give(B.PLANK, 5); setBlock(G.w, 80, 22, 77, B.STONE)")
+    tap(page, 180, 370)
+    page.wait_for_function("blockAt(G.w, 80, 22, 78) === B.PLANK")
+    assert page.evaluate("count(B.PLANK)") == 4
+    page.evaluate("G.p.pitch = -1.5")  # straight down: the place is where I stand
+    page.wait_for_timeout(100)
+    tap(page, 180, 370)
+    page.wait_for_timeout(200)
+    assert page.evaluate("[count(B.PLANK), blockAt(G.w, 80, 21, 80)]") == [4, 0]
+
+
+def test_a_drag_only_looks(site, context):  # A4
+    page = open_page(site, context)
+    begin(page)
+    page.evaluate("give(B.PLANK, 5); setBlock(G.w, 80, 22, 78, B.LEAF)")
+    touch(page, "touchStart", (1, 180, 370))
+    for x in [*range(180, 300, 10), *range(300, 175, -10)]:  # back to where it began, for long
+        touch(page, "touchMove", (1, x, 370))
+        page.wait_for_timeout(25)
+    page.wait_for_timeout(300)
+    assert page.evaluate("G.dig") is None
+    touch(page, "touchEnd")
+    page.wait_for_timeout(100)
+    assert page.evaluate("[count(B.PLANK), blockAt(G.w, 80, 22, 78)]") == page.evaluate("[5, B.LEAF]")
+
+
+def test_from_nothing_to_a_diamond_pickaxe_on_many_islands(site, context):  # A5
+    page = open_page(site, context)
+    out = page.evaluate("""() => [1, 22, 333, 4444, 55555, 666666, 7777777, 88888888].map(seed => {
+      newGame('selviytyminen', seed); const w = G.w, s = w.spawn;
+      // Dig the nearest ones of a kind by the game's own rules, then craft by them.
+      const dig = (ids, n, item, or) => { const has = () => count(item) + (or ? count(or) : 0); const all = []; w.b.forEach((id, i) => { if (ids.includes(id)) { const x = i % WX, y = Math.floor(i / LAYER), z = Math.floor(i / WX) % WZ; all.push([dist2(x - s.x, z - s.z), x, y, z]); } });
+        all.sort((a, b) => a[0] - b[0]); let far = 0; for (const [d, x, y, z] of all) { if (has() >= n) break; breakBlock(x, y, z); far = d; } return has() >= n ? Math.round(far) : -1; };
+      const make = out => { const rc = RECIPES.find(r => r.out === out && !lacks(r)); return !!rc && craft(rc); }, ok = [], far = [];
+      const put = id => { const x = Math.floor(s.x), y = Math.floor(s.y), z = Math.floor(s.z) + 2; for (let Y = y; Y < y + 3; Y++) if (!blockAt(w, x + (id === B.OVEN), Y, z)) { setBlock(w, x + (id === B.OVEN), Y, z, id); take(id, 1); return true; } return false; };
+      far.push(dig([B.LOG, B.BIRCH], 8, B.LOG, B.BIRCH)); for (let i = 0; i < 8; i++) ok.push(make(B.PLANK));
+      ok.push(make(I.STICK), make(I.STICK), make(I.STICK), make(B.TABLE), put(B.TABLE), make(toolId('hakku', 1)));
+      far.push(dig([B.STONE], 11, B.COBBLE)); ok.push(make(toolId('hakku', 2))); far.push(dig([B.COAL_ORE], 4, I.COAL)); far.push(dig([B.IRON_ORE], 4, B.IRON_ORE)); ok.push(make(B.OVEN), put(B.OVEN), make(I.IRON), make(I.IRON), make(toolId('hakku', 3)));
+      far.push(dig([B.DIAMOND_ORE], 3, I.DIAMOND)); ok.push(make(toolId('hakku', 4))); return { ok: ok.every(Boolean), far, sheep: G.mobs.filter(m => m.kind === 'lammas').length };
+    })""")
+    for island in out:
+        assert island["ok"], out
+        assert island["far"][0] <= 25 and 0 <= min(island["far"]) and max(island["far"]) <= 60, out
+        assert island["sheep"] >= 3, out
+
+
+def test_the_wrong_tool_breaks_it_for_nothing_and_names_the_right_one(site, context):  # A6
+    page = open_page(site, context)
+    rules(page)
+    out = page.evaluate("""() => { setBlock(G.w, 80, 21, 70, B.STONE); breakBlock(80, 21, 70); give(toolId('hakku', 1), 1); G.bag[G.bag.findIndex(Boolean)].left = 9;
+      setBlock(G.w, 80, 21, 70, B.IRON_ORE); breakBlock(80, 21, 70); setBlock(G.w, 80, 21, 70, B.STONE); breakBlock(80, 21, 70);
+      return [heardAll.filter(h => h[0] === 'msg').map(h => h[1]), count(B.COBBLE), count(B.IRON_ORE), blockAt(G.w, 80, 21, 70)]; }""")
+    assert out == [["Tähän tarvitaan hakku", "Tähän tarvitaan kivihakku"], 1, 0, 0]
+
+
+def test_monsters_come_in_the_dark_not_by_torches_and_burn_by_day(site, context):  # A7
+    page = open_page(site, context)
+    page.evaluate("() => { window.realLurk = lurk; }")
+    rules(page)
+    out = page.evaluate("""() => { const tries = () => { G.mobs = []; for (let i = 0; i < 400; i++) realLurk(); return G.mobs.length; };
+      G.time = 0.3; const day = tries(); G.time = 0.8; const dark = tries();
+      for (let x = 50; x < 110; x += 6) for (let z = 50; z < 110; z += 6) setBlock(G.w, x, 21, z, B.TORCH); const lit = tries();
+      G.time = 0.3; G.mobs = []; addMob('morko', 80.5, 21, 65.5); for (let i = 0; i < 240; i++) step(1 / 60);
+      return { day, dark, lit, burnt: G.mobs.length }; }""")
+    assert out["day"] == 0 and out["dark"] >= 3 and out["lit"] == 0 and out["burnt"] == 0
+    # A roofed cave is dark by day.
+    assert page.evaluate("""() => { newGame('selviytyminen', 5); G.time = 0.3; const w = G.w; for (let y = 1; y < WY; y++) for (let z = 40; z < 120; z++) for (let x = 40; x < 120; x++) w.b[at(x, y, z)] = y > 9 && y < 13 ? 0 : y < 30 ? B.STONE : 0;
+      lightAll(w); Object.assign(G.p, { x: 80.5, y: 10, z: 80.5 }); G.mobs = []; for (let i = 0; i < 400; i++) realLurk(); return G.mobs.length; }""") >= 3
+
+
+def test_a_monster_hurts_but_stepping_back_saves(site, context):  # A7
+    page = open_page(site, context)
+    rules(page)
+    assert page.evaluate("G.time = 0.8; addMob('morko', 80.5, 21, 77.5); (" + RUN + ")(6); G.p.hp") < 20
+    # It has raised its arms: out of its reach before the blow, no harm.
+    assert page.evaluate("""() => { G.p.hp = 20; G.mobs = []; const m = addMob('morko', 80.5, 21, 79.2); m.act = 0; let n = 0; while (!(m.wind > 0) && n++ < 200) step(1 / 60);
+      G.p.z = 84.5; for (let i = 0; i < 30; i++) step(1 / 60); return [n < 200, G.p.hp]; }""") == [True, 20]
+
+
+def test_bed(site, context):  # A8
+    page = open_page(site, context)
+    rules(page)
+    out = page.evaluate("""() => { const o = []; setBlock(G.w, 82, 21, 80, B.BED); const h = { x: 82, y: 21, z: 80, id: B.BED }, last = () => heardAll[heardAll.length - 1];
+      G.time = 0.3; useBlock(h); o.push(G.time, G.day, last()[1]); G.time = 0.8; addMob('morko', 85.5, 21, 80.5); useBlock(h); o.push(G.time, G.day, last()[1]);
+      G.mobs = []; useBlock(h); o.push(G.time, G.day, last()[0], G.bed.join()); return o; }""")
+    assert out[0:2] == [0.3, 1] and "heräät" in out[2]
+    assert out[3:5] == [0.8, 1] and "liian lähellä" in out[5]
+    assert out[6:] == [0.02, 2, "morning", "82,21,80"]
+
+
+def test_death_leaves_the_goods_and_keeps_the_tools(site, context):  # A9
+    page = open_page(site, context)
+    begin(page)
+    page.evaluate("""() => { setBlock(G.w, 90, 21, 90, B.BED); G.bed = [90, 21, 90]; give(B.PLANK, 7); give(I.COAL, 3); give(toolId('hakku', 2), 1); hurt(20, 'Testi'); }""")
+    page.wait_for_selector("#stop:not([hidden])")
+    assert "Testi" in page.inner_text("#stopNote")
+    page.click("#resume")
+    page.wait_for_function("screenNow === 'play' && !G.dead && G.p.hp === 20")
+    assert page.evaluate("[Math.floor(G.p.x), Math.floor(G.p.z), count(B.PLANK), count(I.COAL), count(toolId('hakku', 2)), G.graves.length]") == [90, 90, 0, 0, 1, 1]
+    page.evaluate("Object.assign(G.p, { x: 80.5, y: 21, z: 80.5 })")
+    page.wait_for_function("!G.graves.length")
+    assert page.evaluate("[count(B.PLANK), count(I.COAL)]") == [7, 3]
+    # Without a bed: the start.
+    assert page.evaluate("G.bed = null; hurt(20, 'Testi'); wakeUp(); dist2(G.p.x - G.w.spawn.x, G.p.z - G.w.spawn.z)") < 0.1
+
+
+def test_reload_and_turning_keep_the_world(site, context):  # A10
+    page = open_page(site, context)
+    begin(page, field=False)
+    look = """() => JSON.stringify([G.w.seed, G.day, blockAt(G.w, 80, 45, 80), blockAt(G.w, 81, 45, 80), G.bag.filter(Boolean), G.sel, Math.round(G.time * 50), Math.round(G.p.x), Math.round(G.p.z)])"""
+    page.evaluate("window.lurk = window.herd = () => {}; G.mobs = []; setBlock(G.w, 80, 45, 80, B.WOOL_RED); setBlock(G.w, 81, 45, 80, B.TORCH); give(B.GLASS, 12); give(toolId('kirves', 3), 1); G.sel = 2; G.time = 0.31; G.day = 4")
+    turn(page, {"width": 740, "height": 360})
+    page.wait_for_function("document.body.classList.contains('land') && cam.w === 740")
+    before = page.evaluate(look)
+    page.click("#pause")
+    page.reload()
+    page.wait_for_function("window.V3 && V3.ready")
+    assert "päivä 4" in page.inner_text("#goSurvive")
+    page.click("#goSurvive")
+    page.wait_for_function("screenNow === 'play'")
+    assert page.evaluate(look) == before
+    # The island is the same one down to its light, and a saved one matches the changed one.
+    assert page.evaluate("""() => { const w = G.w, v = makeWorld(w.seed); unpackEdits(v, packEdits(w)); return v.b.every((x, i) => x === w.b[i]) && v.light.every((x, i) => x === w.light[i]); }""")
+
+
+def test_light_after_changes_equals_light_made_afresh(site, context):
+    page = open_page(site, context)
+    assert page.evaluate("""() => { const w = makeWorld(9), r = rng(4), s = w.spawn, ids = [0, 0, 0, B.STONE, B.TORCH, B.GLASS, B.LEAF, B.WATER];
+      for (let i = 0; i < 160; i++) setBlock(w, Math.floor(s.x - 8 + r() * 16), Math.floor(s.y - 9 + r() * 14), Math.floor(s.z - 8 + r() * 16), ids[Math.floor(r() * ids.length)]);
+      const was = w.light.slice(); lightAll(w); let bad = 0; w.light.forEach((v, i) => { if (v !== was[i]) bad++; }); return bad; }""") == 0
+
+
+def test_free_building(site, context):  # A11
+    page = open_page(site, context)
+    begin(page, "#goFree")
+    page.click("#openBag")
+    assert page.is_hidden("#tabCraft")
+    assert page.evaluate("PALETTE.length") == page.locator("#slots .slot").count() - 6 >= 30
+    page.click("#slots .slot[aria-label='Lasi']")
+    page.click("#closeBag")
+    assert page.evaluate("held().id === B.GLASS")
+    page.evaluate("setBlock(G.w, 80, 22, 77, B.STONE)")
+    tap(page, 180, 370)
+    page.wait_for_function("blockAt(G.w, 80, 22, 78) === B.GLASS")
+    assert page.evaluate("held().id === B.GLASS && held().n") == 1  # never runs out
+    page.click("#fly")
+    box = page.locator("#up").bounding_box()
+    touch(page, "touchStart", (1, box["x"] + 30, box["y"] + 30))
+    page.wait_for_function("G.p.y > 25")
+    touch(page, "touchEnd")
+    page.wait_for_function("Math.abs(G.p.vy) < 0.05")
+    assert page.evaluate("hurt(20, 'x'); G.time = 0.8; for (let i = 0; i < 600; i++) step(1 / 60); [G.p.hp, G.mobs.length, G.p.y > 25]") == [20, 0, True]
+    page.click("#pause")
+    page.click("#toMenu")
+    assert page.evaluate(f"[!!localStorage['{KEY}vapaa'], !!localStorage['{KEY}selviytyminen']]") == [True, False]
+
+
+def test_a_broken_save_is_told_and_kept_until_the_player_says_so(site, context):  # A12
+    page = open_page(site, context)
+    for bad in ("{oops", '{"v":1,"gen":1,"seed":5,"p":{"x":null},"edits":"","bag":[]}'):
+        page.evaluate("([k, v]) => localStorage.setItem(k, v)", [KEY + "selviytyminen", bad])
+        page.reload()
+        page.wait_for_function("window.V3 && V3.ready")
+        page.click("#goSurvive")
+        page.wait_for_function("screenNow === 'menu' && document.getElementById('sub').textContent.includes('ei voitu lukea')")
+        assert page.evaluate(f"localStorage['{KEY}selviytyminen']") == bad
+    page.click("#newSurvive")  # asks once more first
+    assert "Varmasti" in page.inner_text("#newSurvive")
+    assert page.evaluate(f"localStorage['{KEY}selviytyminen']") == bad
+    page.click("#newSurvive")
+    page.wait_for_function("screenNow === 'play'")
+    assert page.evaluate("saved('selviytyminen').seed === G.w.seed")
+
+
+def test_a_full_phone_is_told_and_the_old_save_stays(site, context):  # A12
+    page = open_page(site, context)
+    begin(page)
+    page.click("#pause")
+    old = page.evaluate(f"localStorage['{KEY}selviytyminen']")
+    page.evaluate("() => { Storage.prototype.setItem = () => { throw new DOMException('full', 'QuotaExceededError'); }; }")
+    page.click("#resume")
+    page.click("#pause")
+    assert "täynnä" in page.inner_text("#stopNote")
+    assert page.evaluate(f"localStorage['{KEY}selviytyminen']") == old
+
+
+@pytest.mark.parametrize("size", [(360, 640), (360, 740), (740, 360)])
+def test_everything_fits(site, context, size):  # A13
+    page = open_page(site, context, *size)
+    fits = """ids => ids.filter(id => { const r = document.querySelector(id).getBoundingClientRect(); if (!r.width) return true;
+      const t = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2), e = document.querySelector(id);
+      return r.left < 0 || r.top < 0 || r.right > innerWidth + 0.5 || r.bottom > innerHeight + 0.5 || !(e.contains(t)); })"""
+    # Both saves there: the fullest menu.
+    begin(page, "#goFree")
+    page.click("#fly")
+    page.wait_for_selector("#downB:not([hidden])")
+    assert page.evaluate(fits, ["#pause", "#fly", "#up", "#downB", "#openBag"]) == []
+    page.click("#pause")
+    page.click("#toMenu")
+    begin(page)
+    assert page.evaluate(fits, ["#pause", "#up", "#openBag"]) == []
+    page.click("#openBag")
+    assert page.evaluate(fits, ["#tabBag", "#tabCraft", "#closeBag", "#slots .slot:last-child"]) == []
+    page.click("#tabCraft")
+    assert page.evaluate(fits, ["#recipes .rc"]) == []
+    page.click("#closeBag")
+    page.click("#pause")
+    assert page.evaluate(fits, ["#resume", "#toMenu"]) == []
+    page.click("#toMenu")
+    assert page.evaluate(fits, ["#goSurvive", "#newSurvive", "#goFree", "#newFree"]) == []
+    # The way back to the shelf is not under anything.
+    assert page.evaluate("""() => { const h = document.querySelector('#menu h1').getBoundingClientRect(); return h.top >= 40 && h.bottom < innerHeight; }""")
+    assert page.errors == []
+
+
+def test_crafting_with_the_bag_open(site, context):
+    page = open_page(site, context)
+    begin(page)
+    page.evaluate("give(B.LOG, 3); G.sel = 0")
+    page.click("#openBag")
+    t = page.evaluate("G.time")
+    page.click("#tabCraft")
+    page.click(f"#recipes .rc.yes")
+    assert page.evaluate("[count(B.LOG), count(B.PLANK)]") == [2, 4]
+    page.click("#tabBag")
+    page.wait_for_timeout(200)
+    assert page.evaluate("G.time") == t  # the world stands still
+    n = page.evaluate("G.bag.findIndex(s => s && s.id === B.PLANK)")
+    page.click("#slots .slot[aria-label='Lankku']")
+    page.locator("#slots .slot").nth(3).click()
+    assert page.evaluate("G.bag[9].id === B.PLANK") and n != 9
