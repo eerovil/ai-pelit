@@ -217,7 +217,7 @@ Chapters.add(4,()=>{
     accents:{laituri:['surf',.12,.73],ruoko:['birds',.08,.64],suvanto:['kupla',.10,.52]},
     last:4,boss:'velka',bossStep:2,choir,validEnding,selection,court,shadow,footprint,voices,endings,
     goals:['Puhu Tuonen tyttärelle','Vastaa Mustalaiturin kutsuun',
-      'Velan varjo · suositus taso '+Saga.growth(4).level,'Palaa Tuonen tyttären luo','Ensimmäinen tarina on päättynyt'],
+      'Velan varjo · suositus taso '+Saga.growth(4).level,'Palaa Tuonen tyttären luo','Kulje pohjoiseen Akanrantaan'],
     talk:(id,g)=>id==='lautta'?ferry:g.chapter===4 && !g.q?teaching:teaching.slice(-2),
     heard(g,id) {
       if(g.chapter===4 && !g.q && id==='tytti') g.q=1;
@@ -227,7 +227,7 @@ Chapters.add(4,()=>{
       if(g.q===1) return footprint;
       if(g.q===2) return g.foes.find(f=>f.kind==='velka')||{x:mid(51),z:mid(-150)};
       if(g.q===3) return {x:mid(51),z:mid(-160)};
-      return null;
+      return Land.millExit();
     }
   };
 });
