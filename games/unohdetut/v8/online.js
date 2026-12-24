@@ -80,7 +80,7 @@ const WorldLink = (() => {
       let name='';
       try { name=localStorage.getItem('ai-pelit:_pelaaja:nimi'); } catch {}
       seq=0; sent=''; next=0; pending={}; previousInput={};
-      const greeting={v:7,key:game.key,name,outfit:AiPelitOutfits.current()?.id,save:pack(game)};
+      const greeting={v:8,key:game.key,name,outfit:AiPelitOutfits.current()?.id,save:pack(game)};
       send({},greeting);
     };
     let latest;
@@ -286,6 +286,7 @@ const WorldLink = (() => {
     const before={q:game.q,fire:game.fire,sword:game.sword};
     const {q,met,sword,fire,open,rest,rev}=s.save;
     Object.assign(game,{chapter:s.save.story.chapter,q,met,sword,fire,open});
+    game.population=s.population;
     Object.assign(game,{rest,rev,area:s.area,down:s.down,foes:s.foes,shots:s.shots,drops:s.drops,fx:s.fx,others:s.others});
     game.foes=s.foes.filter(f=>KIND[f.kind]);
     aim=game.foes.map(f=>({...f}));

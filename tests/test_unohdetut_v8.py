@@ -1,4 +1,4 @@
-"""Unohdetut v7 (#730): chapters 1 and 2 of the big role-playing game.
+"""Unohdetut v8 (#731): chapters 1 and 2 of the big role-playing game.
 
 The rules (world.js, foes.js, chapters.js are plain functions) are tested in the page on games of their
 own, the rest by playing with fingers. Case numbers (A1...) are the acceptance cases on the issue."""
@@ -10,7 +10,7 @@ import pytest
 from conftest import ROOT, turn
 
 pytestmark = pytest.mark.alone
-URL = "games/unohdetut/v7/"
+URL = "games/unohdetut/v8/"
 KEY = "ai-pelit:unohdetut:"
 FINGER = """([t, id, x, y]) => document.getElementById('c').dispatchEvent(new PointerEvent(t,
   { pointerId: id, clientX: x, clientY: y, bubbles: true, pointerType: 'touch' }))"""
@@ -108,7 +108,7 @@ def simulation(page):
       const world=window.sim=new SharedWorld(db);
       let p;
       WorldLink.start=()=>{
-        p=window.player=world.join('test',pack(game),'Testi','haalari',7);
+        p=window.player=world.join('test',pack(game),'Testi','haalari',8);
         game.key='0'.repeat(32); keep();
         WorldLink.receive({...structuredClone(world.snapshot(p)),age:undefined});
       };
@@ -412,7 +412,7 @@ def test_reconnect_during_smith_dialogue_never_grants_local_sword(site, context)
     p.evaluate("reply(); startTalk('paja')")
     p.wait_for_function("sent.some(m=>m.talk==='paja')")
     p.evaluate("ws.onclose({code:1006})")
-    p.wait_for_function('sent.filter(m=>m.v===7).length===2')
+    p.wait_for_function('sent.filter(m=>m.v===8).length===2')
     assert p.evaluate("sent.at(-1).talk===null && mode==='play' && $('talk').hidden")
     p.evaluate("""() => {
       reply(); startTalk('paja');
@@ -487,7 +487,7 @@ def test_v3_one_choice_waits_for_its_own_reply(site, context):
     }""")
     p.tap('#go')
     p.wait_for_function('window.sent.length===1')
-    assert p.evaluate('sent[0].v===7 && !sent[0].save.path')
+    assert p.evaluate('sent[0].v===8 && !sent[0].save.path')
     p.evaluate('reply()')
     p.tap('#points')
     p.tap('[data-act="role3"]')
@@ -528,7 +528,7 @@ def test_lake_file_only_at_crossing_and_failed_resume_preserves_save(site, conte
 
 
 @pytest.mark.parametrize("width,height", [(360, 640), (740, 360)])
-def test_lake_swipe_all_fires(site, context, width, height):
+def test_m1_m2_map_all_fires(site, context, width, height):
     p = open_game(site, context, save(q=8, rest={"area":"kyla","x":11.25,"z":28.75}),
                   {"width":width, "height":height})
     p.tap("#go")
@@ -540,25 +540,47 @@ def test_lake_swipe_all_fires(site, context, width, height):
       WorldLink.receive(structuredClone(sim.snapshot(player)));
     }""")
     p.tap("#camp", timeout=2500)
-    fires = p.locator('[data-act^="travel:"]')
-    assert fires.count() == 8
-    box = p.locator("#journal main").bounding_box()
-    top = box["y"] + 12
-    bottom = min(height, box["y"] + box["height"]) - 12
-    cdp = context.new_cdp_session(p)
-    for i in range(11):
-        point = {"x": width//2, "y": bottom - (bottom-top)*i/10}
-        cdp.send("Input.dispatchTouchEvent", {"type":"touchMove" if i else "touchStart", "touchPoints":[point]})
-    cdp.send("Input.dispatchTouchEvent", {"type":"touchEnd", "touchPoints":[]})
-    p.wait_for_function("""() => {
-      const main=document.querySelector('#journal main'), box=main.getBoundingClientRect();
-      return main.scrollTop>0 && box.bottom<=innerHeight &&
-        [...main.querySelectorAll('button')].every(b=>b.getBoundingClientRect().bottom<=box.bottom+1);
-    }""", timeout=2500)
+    p.tap('[data-act="atlas"]', timeout=2000)
+    assert p.locator('[data-act^="travel:"]').count() == 8
+    assert p.locator('.you').count() == 1
+    assert p.locator('.goal').count() == 1
+    assert p.locator('#atlas[aria-label="Kartta"] svg').count()==1
+    assert not p.inner_text("#atlas").strip()
+    assert p.evaluate("""() => {
+      const boxes=[...document.querySelectorAll('.sheet .pin')].map(e=>e.getBoundingClientRect());
+      return boxes.every((a,i)=>boxes.slice(i+1).every(b=>
+        a.right<=b.left || b.right<=a.left || a.bottom<=b.top || b.bottom<=a.top));
+    }""")
+    assert "Martan" not in p.inner_text("#journal")
+    p.locator('.errands').first.tap(timeout=3000)
+    assert "Martan" in p.inner_text("#journal")
+    pane=p.locator('.mapPane')
+    box=pane.bounding_box()
+    before=pane.evaluate('el=>el.scrollTop')
+    pane.evaluate("el=>el.addEventListener('scrollend',()=>window.panDone=true,{once:true})")
+    cdp=context.new_cdp_session(p)
+    for i in range(9):
+        point={"x":width//2,"y":box['y']+16+i*(box['height']-32)/8}
+        cdp.send('Input.dispatchTouchEvent', {"type":"touchMove" if i else "touchStart","touchPoints":[point]})
+    cdp.send('Input.dispatchTouchEvent', {"type":"touchEnd","touchPoints":[]})
+    p.wait_for_function("y=>window.panDone && document.querySelector('.mapPane').scrollTop<y",arg=before,timeout=2000)
+    p.tap("#resume")
+    p.evaluate("""() => {
+      for(let n=3;n<=102;n++) {
+        Land.register(n,{name:'Maa '+n,land:{koti:[100*n,0,10,10]}});
+        Chapters.add(n,()=>{throw Error('map loaded a chapter')});
+      }
+      window.beforeMap=[...Land.cache.keys()].join();
+    }""")
+    p.tap("#atlas",timeout=2000)
+    p.tap('[data-act="zoom"]')
+    assert p.locator('.region').count()==102
+    p.tap('[data-act="region102"]')
+    assert p.evaluate("[...Land.cache.keys()].join()===beforeMap && Chapters.loaded.size===2")
+    p.tap('[data-act="home"]')
     destination = "metsa" if width == 360 else "2:selka"
     button = p.locator(f'[data-act^="travel:{destination}/"]').last
-    pos = button.bounding_box()
-    p.touchscreen.tap(pos["x"]+20, pos["y"]+20)
+    button.tap(timeout=3000)
     assert p.evaluate("Land.here(game)") == destination
     assert not p.errors
 
@@ -1045,4 +1067,22 @@ def test_w5_skip_hidden_route_during_boss_fight(site,context):
       return [hidden,searches];
     }""")
     assert calls==[0,1]
+    assert not p.errors
+
+
+@pytest.mark.parametrize("width,height", [(360, 640), (740, 360)])
+def test_m1_region_story_and_home(site, context, width, height):
+    p = open_game(site, context, save(q=6, rest={"area":"kyla","x":11.25,"z":28.75}),
+                  {"width":width, "height":height})
+    p.tap("#go")
+    p.tap("#atlas", timeout=3000)
+    for act, pin in [("goal", ".goal"), ("home", ".you")]:
+        p.tap('[data-act="zoom"]')
+        p.tap(f'[data-act="{act}"]')
+        assert p.evaluate("""pin=>{
+          const pane=document.querySelector('.mapPane').getBoundingClientRect();
+          const marker=document.querySelector('.sheet '+pin).getBoundingClientRect();
+          return marker.top>=pane.top && marker.bottom<=pane.bottom &&
+                 marker.left>=pane.left && marker.right<=pane.right;
+        }""", pin)
     assert not p.errors

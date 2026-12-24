@@ -1,0 +1,374 @@
+"""Desktop keys (#752): public/nappaimet.js turns key presses into fingers on each game's own touch
+controls. Every game in its list is played here with real key presses in its newest version, so a
+new version that moves a control fails its own case; the rest tests the script itself on a small
+page. Run one game's case with `-k <slug>`."""
+import re
+import shutil
+
+import pytest
+
+from conftest import ROOT, game_page, make_game, wait_for_worker
+
+SIZE = {"width": 1280, "height": 720}
+SLUGS = re.findall(r"^    '?([a-z][a-z-]*)'?: (?:\{|jump,)", (ROOT / "public" / "nappaimet.js").read_text(encoding="utf-8")
+                   .split("var GAMES = {")[1].split("\n  };")[0], re.M)
+OWN_KEYS = {"aitajuoksu", "eukonkanto", "keihas", "korkeushyppy", "kuula", "moukari", "pituushyppy", "seivashyppy",
+            "makihyppy", "sormiskeitti", "kaaosrata", "jaan-alla"}
+
+
+def newest(slug):
+    return max((ROOT / "games" / slug).glob("v*"), key=lambda d: int(d.name[1:]))
+
+
+def click(selector):
+    return f"document.querySelector({selector!r}).click()"
+
+
+GO = click("#go")
+RIGHT = ("KeyD", "stick && stick.x > stick.x0 + 40", "!stick")
+UP = ("ArrowUp", "stick && stick.y < stick.y0 - 40", "!stick")
+
+
+def held(k):
+    return f"Object.values(held).includes('{k}')", f"!Object.values(held).includes('{k}')"
+
+
+# Each game: what starts a round, what tells that it runs, and for each key what is true while it is
+# down and what is true once it is up again (None: the press did something that stays), and what is
+# set up before the press, if the key needs it.
+CASES = {
+    "areena": ([GO], "state === 'fight'", [
+        ("KeyD", "pad.id !== null && pad.x > pad.ox + 40", "pad.id === null"), ("Space", "held.sword != null", "held.sword == null"),
+        ("KeyE", "held.bow != null", "held.bow == null"), ("ShiftLeft", "held.dash != null", "held.dash == null")]),
+    "hiihto": (["chooseWax(0)"], "mode === 'race'", [
+        ("Space", "[...touches.values()].some(t => !t.swiped)", "touches.size === 0"),
+        ("KeyD", "(window.lane0 ??= P.lane, P.lane === 2)", None), ("ArrowLeft", "P.lane === 1", None),
+        ("KeyV", "P.vMode", None)]),
+    "jaalautta": ([GO], "mode === 'play' && world.ph === 'play'", [RIGHT, UP, ("Space", "lungeFlash > 0 || me.want > 0 || me.lunges > 0", None)]),
+    "jalkapallo": ([GO], "state === 'play' || state === 'kickoff'", [
+        ("KeyD", "stick.id !== null && stick.dx > 40", "stick.id === null"), ("Space", *held("shoot")), ("KeyE", *held("pass"))]),
+    "kaahari": ([GO], "race && race.phase === 'run'", [
+        ("KeyA", "input.left", "!input.left"), ("ArrowRight", "input.right", "!input.right"), ("Space", "input.drift", "!input.drift"),
+        ("KeyE", "[...fingers.values()].includes('item')", "fingers.size === 0")]),
+    "kameleontti": ([click("#m-maalaus"), click("#r-piilo"), GO], "mode === 'play' && world.phase === 'hide'", [
+        RIGHT, UP, ("Space", "held === 'hyppy'", "held !== 'hyppy'"), ("KeyR", "(window.pose0 ??= 0, me.pose !== 0)", None),
+        ("KeyE", "painting", None), ("Enter", "!painting", None)]),
+    "kirkkis": ([click("#modes button[data-mode=kirkkis]"), click("#hide")], "phase === 'count' || phase === 'seek'", [
+        ("KeyD", "joy && joy.x > joy.ox + 50", "!joy"), ("KeyW", "joy && joy.y < joy.oy - 50", "!joy")]),
+    "koipeliini": ([], "runner.mode === 'ready'", [
+        ("KeyA", "[...fingers.values()].includes('blue')", "fingers.size === 0"), ("KeyD", "[...fingers.values()].includes('red')", "fingers.size === 0")]),
+    "koulupako": ([click("#alusta")], "mode === 'play'", [RIGHT, UP, ("Space", "jumpPtr !== null", "jumpPtr === null"),
+        ("KeyE", "usePtr !== null", "usePtr === null", "nearUse = () => ({ id: 'ulko', label: 'Ovi' })")]),
+    "labyrintti": ([click("#aloita")], "mode === 'play'", [RIGHT, UP]),
+    "last-signal": ([click("#uusi"), "if (!G.paused) throw 0; document.querySelector('#panel button').click()"], "G.mode === 'sub' && !G.paused && (r => document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))(document.querySelector('#stick').getBoundingClientRect())?.closest('#stick')", [
+        ("KeyD", "input.x > 0.9", "input.x === 0"), ("ArrowUp", "input.y < -0.9", "input.y === 0"), ("KeyQ", "G.pingCd > 0", None)]),
+    "lattia-on-laavaa": ([GO], "mode === 'play' && world.ph === 'play'", [
+        RIGHT, UP, ("Space", "jumpPtr !== null", "jumpPtr === null"), ("KeyE", "shoveFlash > 0 || me.cd > 0", None)]),
+    "lentokone": (["beginFlight()"], "mode === 'fly'", [
+        ("KeyD", "stick.id !== null && p.sx > 0.9", "stick.id === null"), ("KeyR", "thrHold.id !== null && p.thr > 0.5", "thrHold.id === null"),
+        ("KeyF", "p.thr < 0.2", "thrHold.id === null"), ("KeyV", "BTNS[1].down != null", "p.flaps > 0")]),
+    "lentopallo": ([GO], "state === 'serve' || state === 'play'", [
+        ("KeyA", *held("left")), ("ArrowRight", *held("right")), ("Space", *held("jump")), ("KeyW", *held("jump"))]),
+    "mohkale": ([click("#new"), click("#lv-list button"), "flight.t = flight.T"], "mode === 'dive' && !flight", [
+        ("KeyD", "ctl.sx > 0.9", "ctl.sx === 0"), ("KeyS", "ctl.sy > 0.9", "ctl.sy === 0"), ("Space", "ctl.dig", "!ctl.dig")]),
+    "myrskysaari": ([GO], "playing()", [RIGHT, UP, ("Space", "jumpPtr !== null", "jumpPtr === null")]),
+    "orava": ([GO], "S && S.mode", [
+        ("KeyD", "input.right", "!input.right"), ("ArrowUp", "input.up", "!input.up"), ("Space", "document.querySelector('#jump').classList.contains('on')", "!document.querySelector('#jump').classList.contains('on')")]),
+    "pallorata": ([click("#aloita")], "round.phase === 'run'", [("KeyD", "ball.aimX > 0.5", None)]),
+    "pesis": ([GO], "players.length === 18", [
+        ("Space", "pressed.bat > 0", None, "mode = () => 'bat'"),
+        ("KeyA", "pressed.foot1 > 0", None, "mode = () => 'run'"), ("KeyD", "pressed.foot2 > 0", None),
+        ("Digit2", "pressed.throw2 > 0", None, "mode = () => 'throw'"), ("Digit4", "pressed.throw4 > 0", None)]),
+    "piano": ([GO, "lives = 99"], "state === 'play'", [
+        (k, f"Object.values(down).includes({i})", f"!Object.values(down).includes({i})") for i, k in enumerate(["KeyD", "KeyF", "KeyJ", "Digit4"])]),
+    "pomppukeppi": ([GO], "mode === 'play'", [RIGHT, UP]),
+    "pomppulento": ([GO], "phase === 'aim'", [("Space", "phase === 'power'", None)]),
+    "pulkkamaki": ([GO], "mode === 'run'", [
+        ("KeyD", "steerFinger !== null && steerOf(pointers.get(steerFinger)) > 0.95", "pointers.size === 0"), ("Space", "pointers.size === 1", "pointers.size === 0")]),
+    "raketti": (["begin(freshFlight('kiertorata'))"], "ship.phase === 'flight'", [("KeyD", "stick.on && stick.power > 0.9 && stick.angle > 1.5", "!stick.on")]),
+    "seittisankari": ([click("#free")], "playing()", [
+        RIGHT, UP, ("Space", "webPtr !== null", "webPtr === null"), ("KeyE", "jumpFlash > 0 || jumpQ", None), ("KeyQ", "pullPtr !== null", "pullPtr === null")]),
+    "skuutti": ([GO], "phase === 'ride'", [("Space", "crouch", "!crouch")]),
+    "trampoliini": ([GO], "phase === 'air' || phase === 'mat'", [
+        ("Space", "squat", "!squat"), ("KeyD", "held === -1", "held === 0"), ("KeyA", "held !== 0", "held === 0"), ("KeyW", "twistHeld", "!twistHeld")]),
+    "uimahyppy": ([GO], "th && th.mine && th.phase === 'ready'", [("KeyA", "twistHeld", "!twistHeld"), ("Space", "ptr !== null", "ptr === null")]),
+    "unohdetut": ([GO, "document.querySelector('#network').style.visibility = 'hidden'", "if (mode !== 'play') { document.querySelector('#card').dispatchEvent(new Event('pointerup')); throw 0; }"], "mode === 'play'", [
+        RIGHT, UP, ("Space", "hitPress > 0", None, "spotNear = () => null"), ("ShiftLeft", "taps.dodge > 0", None, "game.sword = true"), ("KeyE", "taps.cast > 0", None, "game.fire = true"),
+        ("Space", "mode === 'card'", "document.querySelector('#cardText').textContent === 'b'", "cards(['a', 'b']); lineT -= 1000")]),
+    "vain-ylos": ([click("#alusta")], "mode === 'play'", [RIGHT, UP, ("Space", "jumpPtr !== null", "jumpPtr === null")]),
+    "voimistelu": (["newRoutine()"], "mode === 'bar'", [("Space", "hold", "!hold"), ("KeyW", "mode === 'air'", None)]),
+    "vuoristorata": ([click("#aja")], "!document.querySelector('#ohjaimet').classList.contains('hidden')", [
+        ("Space", "held.boost.size", "!held.boost.size"), ("ArrowDown", "held.brake.size", "!held.brake.size")]),
+    "yliaani": (["if (!G3D.ready) throw 0; " + click("#aloita")], "mode === 'play'", [("KeyD", "game.tx > 1", "!drag"), ("KeyW", "drag && drag.up > 0", "!drag")]),
+    "yoajo": (["act({ id: 'aja' })"], "mode === 'drive'", [
+        ("KeyW", "input.gas > 0.9", "input.gas === 0"), ("ArrowDown", "input.brake > 0.9", "input.brake === 0"), ("KeyA", "input.steer < -0.9", "input.steer === 0")]),
+}
+
+
+def is_3d(slug):
+    return "lib/three" in (newest(slug) / "index.html").read_text(encoding="utf-8")
+
+
+def case(slug):
+    return pytest.param(slug, marks=[pytest.mark.games(slug)] + ([pytest.mark.alone] if is_3d(slug) else []))
+
+
+def test_every_game_in_the_list_has_a_case_and_none_has_keys_of_its_own():
+    assert sorted(CASES) == sorted(SLUGS)
+    assert not OWN_KEYS & set(SLUGS)
+
+
+@pytest.mark.parametrize("slug", [case(s) for s in CASES])
+def test_keys_work_the_games_controls(slug, site, browser):
+    shutil.copytree(ROOT / "games" / slug, site.games / slug)
+    site.build()
+    ctx = browser.new_context(viewport=SIZE, service_workers="block")
+    page = ctx.new_page()
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    begin, runs, keys = CASES[slug]
+    page.goto(f"{site.url}games/{slug}/{newest(slug).name}/index.html")
+    page.wait_for_function("window.AiPelitKeys && document.readyState === 'complete'", polling=50)
+    for js in begin:
+        page.wait_for_function("js => { try { (0, eval)(js); return true; } catch (e) { return false; } }", arg=js, timeout=15000, polling=100)
+    page.wait_for_function(f"() => !!({runs})", timeout=20000, polling=50)
+    for key, down, up, *before in keys:
+        for js in before:
+            page.evaluate("js => { (0, eval)(js); return new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))); }", js)
+        page.keyboard.down(key)
+        page.wait_for_function(f"() => !!({down})", timeout=5000, polling=16)
+        page.keyboard.up(key)
+        if up:
+            page.wait_for_function(f"() => !!({up})", timeout=5000, polling=16)
+    assert errors == []
+    ctx.close()
+
+
+# ---- The mouse turns the camera ----
+# Where each game keeps its view, and what opens and closes something that needs the pointer.
+VIEWS = {
+    "kameleontti": ("view.yaw", "painting = true", "painting = false"),
+    "koulupako": ("game.yaw", "mode = 'menu'; document.querySelector('#menu').hidden = false", "document.querySelector('#menu').hidden = true; mode = 'play'"),
+    "labyrintti": ("game.yaw", "document.querySelector('#menu').hidden = false", "document.querySelector('#menu').hidden = true"),
+    "myrskysaari": ("me.yaw", "document.querySelector('#menu').hidden = false", "document.querySelector('#menu').hidden = true"),
+    "seittisankari": ("cam.yaw", "document.querySelector('#menu').hidden = false", "document.querySelector('#menu').hidden = true"),
+    "vain-ylos": ("game.yaw", "document.querySelector('#menu').hidden = false", "document.querySelector('#menu').hidden = true"),
+}
+LOCKED = "!!document.pointerLockElement"
+
+
+def test_every_game_with_mouse_look_has_a_case():
+    text = (ROOT / "public" / "nappaimet.js").read_text(encoding="utf-8").split("var GAMES = {")[1].split("\n  };")[0]
+    parts = re.split(r"^    '?([a-z][a-z-]*)'?: ", text, flags=re.M)
+    assert sorted(VIEWS) == sorted(s for s, body in zip(parts[1::2], parts[2::2]) if "look: " in body or body.startswith("jump,"))
+
+
+@pytest.mark.parametrize("slug", [case(s) for s in VIEWS])
+def test_the_mouse_turns_the_view_and_a_menu_gets_the_pointer_back(slug, site, browser):
+    shutil.copytree(ROOT / "games" / slug, site.games / slug)
+    site.build()
+    ctx = browser.new_context(viewport=SIZE, service_workers="block")
+    page = ctx.new_page()
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    begin, runs, _ = CASES[slug]
+    yaw, menu, back = VIEWS[slug]
+    page.goto(f"{site.url}games/{slug}/{newest(slug).name}/index.html")
+    page.wait_for_function("window.AiPelitKeys && document.readyState === 'complete'", polling=50)
+    for js in begin:
+        page.wait_for_function("js => { try { (0, eval)(js); return true; } catch (e) { return false; } }", arg=js, timeout=15000, polling=100)
+    page.wait_for_function(f"() => !!({runs})", timeout=20000, polling=50)
+    page.mouse.move(640, 300)
+    page.mouse.click(640, 300)
+    page.wait_for_function(LOCKED, timeout=5000, polling=16)
+
+    def turns():
+        was = page.evaluate(yaw)
+        # Sent by hand: under a pointer lock older test browsers (149) report a driven mouse as not moving.
+        page.evaluate("for (let i = 0; i < 4; i++) document.dispatchEvent(new MouseEvent('mousemove', { movementX: 15 }))")
+        page.wait_for_function(f"was => Math.abs({yaw} - was) > 0.1", arg=was, timeout=5000, polling=16)
+
+    turns()
+    page.keyboard.down("KeyW")      # running and looking at once
+    turns()
+    page.keyboard.up("KeyW")
+    page.evaluate("letGo()" if slug != "seittisankari" else "lookPtr = null")   # the game forgets its fingers
+    turns()
+    page.evaluate(menu)
+    page.wait_for_function(f"!({LOCKED})", timeout=5000, polling=16)
+    page.evaluate(back)
+    page.wait_for_function(LOCKED, timeout=5000, polling=16)
+    turns()
+    assert errors == []
+    ctx.close()
+
+
+# ---- The script itself, on a small page that stands in for Areena ----
+PAGE = game_page("Areena", """<canvas id="c" style="position:fixed;inset:0;width:100%;height:100%"></canvas><input id="nimi">
+<button id="nappi" style="position:fixed;right:10px;top:10px">Nappi</button>""", """
+  var log = [], full = 0, clicks = 0, now = new Map();
+  Element.prototype.requestFullscreen = () => { full++; return Promise.resolve(); };
+  document.querySelector('#nappi').onclick = () => clicks++;
+  const c = document.getElementById('c');
+  const buttons = () => [{ k: 'sword', x: innerWidth - 80, y: innerHeight - 80, r: 40 }];
+  for (const t of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel']) c.addEventListener(t, e => {
+    if (t === 'pointerdown') { c.setPointerCapture(e.pointerId); now.set(e.pointerId, { x0: e.clientX, y0: e.clientY }); }
+    const p = now.get(e.pointerId); if (p) { p.x = e.clientX; p.y = e.clientY; }
+    if (t === 'pointerup' || t === 'pointercancel') now.delete(e.pointerId);
+    log.push(t);
+  });
+  const stick = () => { const p = [...now.values()].find(p => p.x0 < innerWidth / 2); return p && [Math.sign(Math.round(p.x - p.x0)), Math.sign(Math.round(p.y - p.y0))]; };
+  const sword = () => [...now.values()].some(p => p.x0 > innerWidth / 2);
+""")
+
+
+@pytest.fixture
+def play(site, browser):
+    make_game(site.games, "areena", [PAGE])
+    site.build()
+    contexts = []
+
+    def open_page(**options):
+        ctx = browser.new_context(**{"viewport": SIZE, "service_workers": "block", **options})
+        contexts.append(ctx)
+        page = ctx.new_page()
+        page.goto(f"{site.url}games/areena/v1/index.html")
+        page.wait_for_function("window.AiPelitKeys")
+        return page
+
+    yield open_page
+    for ctx in contexts:
+        ctx.close()
+
+
+def test_stick_and_button_together_each_let_go_by_its_own_key(play):
+    page = play()
+    page.keyboard.down("d")
+    assert page.evaluate("stick()") == [1, 0]
+    page.keyboard.down("w")
+    assert page.evaluate("stick()") == [1, -1]
+    page.keyboard.down("Space")
+    assert page.evaluate("[stick(), sword()]") == [[1, -1], True]
+    page.keyboard.up("d")
+    assert page.evaluate("[stick(), sword()]") == [[0, -1], True]
+    page.keyboard.up("w")
+    assert page.evaluate("[stick() || null, sword()]") == [None, True]
+    page.keyboard.up("Space")
+    assert page.evaluate("[now.size, full]") == [0, 0]   # and a key never fills the screen
+
+
+@pytest.mark.parametrize("event", ["window.dispatchEvent(new Event('blur'))", "window.dispatchEvent(new Event('resize'))",
+    "Object.defineProperty(document, 'hidden', { value: true }); document.dispatchEvent(new Event('visibilitychange'))"])
+def test_everything_is_let_go_when_the_page_loses_the_keys(play, event):
+    page = play()
+    page.keyboard.down("d")
+    page.keyboard.down("Space")
+    assert page.evaluate("now.size") == 2
+    page.evaluate(event)
+    assert page.evaluate("[now.size, log.includes('pointerup')]") == [0, False]   # cancelled: no button acts
+    page.keyboard.up("d")
+    page.keyboard.up("Space")
+    page.keyboard.down("a")
+    assert page.evaluate("stick()") == [-1, 0]
+
+
+def test_typing_shortcuts_and_page_buttons_keep_their_keys(play):
+    page = play()
+    page.focus("#nimi")
+    page.keyboard.type("wasd wasd")
+    assert page.evaluate("[document.querySelector('#nimi').value, log.length]") == ["wasd wasd", 0]
+    page.evaluate("document.activeElement.blur()")
+    page.keyboard.press("Control+d")
+    assert page.evaluate("log.length") == 0
+    page.mouse.click(SIZE["width"] - 30, 20)
+    assert page.evaluate("clicks") == 1
+    page.keyboard.press("Space")        # the mouse clicked it: Space is the game's
+    assert page.evaluate("[clicks, log.includes('pointerdown')]") == [1, True]
+    page.evaluate("document.activeElement.blur(); log = []")
+    while page.evaluate("document.activeElement.id") != "nappi":
+        page.keyboard.press("Tab")
+    page.keyboard.press("Space")        # reached with Tab: Space is the button's
+    assert page.evaluate("[clicks, log.length]") == [2, 0]
+
+
+def test_a_direction_held_while_a_menu_closes_takes_hold(play):
+    page = play()
+    page.evaluate("document.body.insertAdjacentHTML('beforeend', '<div id=valikko style=\"position:fixed;inset:0;z-index:9\"></div>')")
+    page.keyboard.down("d")
+    assert page.evaluate("now.size") == 0
+    page.evaluate("document.querySelector('#valikko').remove()")
+    page.keyboard.down("d")             # the keyboard repeats a held key
+    assert page.evaluate("stick()") == [1, 0]
+
+
+def test_the_mouse_is_a_finger_beside_the_keys(play):
+    page = play()
+    page.keyboard.down("w")
+    page.mouse.move(900, 300)
+    page.mouse.down()
+    page.mouse.move(980, 300)
+    assert page.evaluate("[now.size, stick()]") == [2, [0, -1]]
+    page.mouse.up()
+    assert page.evaluate("[now.size, stick()]") == [1, [0, -1]]
+
+
+def test_the_hint_is_for_computers_only_and_takes_no_click(play):
+    page = play()
+    hint = page.locator("#ai-pelit-keys")
+    assert "WASD" in hint.text_content()
+    assert hint.evaluate("el => getComputedStyle(el).pointerEvents") == "none"
+    hint.wait_for(state="detached", timeout=12000)
+    phone = play(viewport={"width": 360, "height": 740}, is_mobile=True, has_touch=True)
+    phone.touchscreen.tap(100, 400)
+    assert phone.evaluate("[document.querySelector('#ai-pelit-keys'), log.includes('pointerdown'), full > 0]") == [None, True, True]
+
+
+def test_a_game_outside_the_list_gets_no_keys(site, context):
+    make_game(site.games, "shakki", [PAGE])
+    site.build()
+    page = context.new_page()
+    page.goto(f"{site.url}games/shakki/v1/index.html")
+    page.wait_for_function("window.AiPelitKeys")
+    page.keyboard.press("d")
+    page.keyboard.press("Space")
+    assert page.evaluate("log.length") == 0
+
+
+def test_in_a_room_the_keys_work_after_a_click_outside_the_games_frame(site, play, browser):
+    page = play()
+    page.goto(site.url + "404.html")
+    page.set_content("<input id=out><iframe id=f style='width:900px;height:500px'></iframe><script>window.AiPelitRoomShell = {}</script>")
+    page.evaluate("document.querySelector('#f').src = '/games/areena/v1/index.html'")
+    frame = next(f for f in page.frames if f != page.main_frame)
+    frame.wait_for_function("window.AiPelitKeys && window.log")
+    page.mouse.click(1000, 650)
+    page.keyboard.down("d")
+    assert frame.evaluate("stick()") == [1, 0]
+    page.keyboard.up("d")
+    assert frame.evaluate("now.size") == 0
+    page.keyboard.down("d")
+    assert frame.evaluate("now.size") == 1
+    page.evaluate("window.dispatchEvent(new Event('blur'))")    # another window: the key-up never comes
+    assert frame.evaluate("now.size") == 0
+    page.keyboard.up("d")
+    log = frame.evaluate("log.filter(t => t === 'pointerdown').length")
+    page.click("#out")
+    page.keyboard.type("d")
+    assert frame.evaluate("log.filter(t => t === 'pointerdown').length") == log
+
+
+def test_the_keys_work_offline(site, browser):
+    make_game(site.games, "areena", [PAGE])
+    site.build()
+    ctx = browser.new_context(viewport=SIZE)
+    page = ctx.new_page()
+    page.goto(site.url)
+    wait_for_worker(page)
+    page.goto(f"{site.url}games/areena/v1/index.html")
+    page.wait_for_function("window.AiPelitKeys")
+    ctx.set_offline(True)
+    page.reload()
+    page.wait_for_function("window.AiPelitKeys")
+    page.keyboard.down("d")
+    assert page.evaluate("stick()") == [1, 0]
+    ctx.close()

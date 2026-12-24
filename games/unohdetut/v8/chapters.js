@@ -6,8 +6,12 @@ const Chapters=(()=>{
   // The atlas is shared by the Worker and phone. Future entries describe
   // rectangles of source cells, including their irregular water/rock masks.
   const atlas=new Map([
-    [1,{land:{kyla:[0,0],metsa:[-2,-35],korpi:[-3,-69]}}],
-    [2,{file:'chapter2.js',land:{saari:[42,-31],selka:[42,-56]}}]
+    [1,{name:'Hiljalan maat',names:{kyla:'Hiljala',metsa:'Kuusimetsä',korpi:'Hiiden korpi'},
+      fires:['kyla/8/7','metsa/9/4','metsa/8/32','korpi/9/13','korpi/9/32'],
+      errands:['Martan kadonnut sävel','Lyylin kylmät jäljet'],land:{kyla:[0,0],metsa:[-2,-35],korpi:[-3,-69]}}],
+    [2,{name:'Vipusen järvi',names:{saari:'Nukkuva saari',sydan:'Vipusen sydän',selka:'Mustanselkä'},
+      fires:['2:saari/5/13','2:sydan/5/4','2:selka/5/12'],
+      errands:['Katkennut siima','Laulun nuotta','Pohjan puut'],file:'chapter2.js',land:{saari:[42,-31],selka:[42,-56]}}]
   ]);
   const factories=new Map();
   function prune(active) {
