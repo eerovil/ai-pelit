@@ -163,7 +163,10 @@ function touchDirty(w, x, y, z) {
 function setBlock(w, x, y, z, id) {
   if (!inside(x, y, z)) return false;
   const i = at(x, y, z), old = w.b[i]; if (old === id) return false;
-  w.b[i] = id; w.touched.add(i); if (id) w.tops[x + z * WX] = Math.max(w.tops[x + z * WX], y);
+  w.b[i] = id; w.touched.add(i); if (w.changes) {
+    w.changes.add(i);
+    for (const a of party.actors.values()) if (a.dig?.i === i) a.dig = null;
+  } if (id) w.tops[x + z * WX] = Math.max(w.tops[x + z * WX], y);
   touchDirty(w, x, y, z);
   if (DIM[old] !== DIM[id] || GLOW[old] !== GLOW[id]) relight(w, x, y, z);
   if (!id) for (const [dx, dy, dz] of [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, 1, 0]]) if (blockAt(w, x + dx, y + dy, z + dz) === B.WATER) { w.flow.push([x, y, z, 1]); break; }
