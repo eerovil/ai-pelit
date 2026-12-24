@@ -13,7 +13,7 @@ from conftest import ROOT
 from test_rooms_lib import Relay
 from yleisurheilu_asut import DECEMBER
 
-URL = "games/eukonkanto/v3/"
+URL = "games/eukonkanto/v4/"
 SHARED = "ai-pelit:_asut:yleisurheilu"
 KEY = "ai-pelit:eukonkanto:"
 # Records what the game sends to the high-score list instead of sending it.
@@ -330,7 +330,7 @@ from test_hiljaiset_aanet import opens_and_plays_with_the_quiet_library, real  #
 
 
 def test_it_opens_and_plays_with_the_quiet_library(real, context):
-    opens_and_plays_with_the_quiet_library(real, context, "games/eukonkanto/v3")
+    opens_and_plays_with_the_quiet_library(real, context, "games/eukonkanto/v4")
 
 
 # ---------- With friends ----------

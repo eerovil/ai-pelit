@@ -13,17 +13,17 @@ pytestmark = pytest.mark.games(
 GAMES = [
     ("games/moukari/v18", "ArrowLeft", "press"),
     ("games/seivashyppy/v20", "ArrowLeft", "press"),
-    ("games/pituushyppy/v22", "ArrowLeft", "press"),
+    ("games/pituushyppy/v23", "ArrowLeft", "press"),
     ("games/kuula/v16", "ArrowLeft", "press"),
     ("games/korkeushyppy/v19", "ArrowLeft", "press"),
-    ("games/keihas/v22", "ArrowLeft", "press"),
+    ("games/keihas/v23", "ArrowLeft", "press"),
     ("games/makihyppy/v16", " ", "action"),
 ]
 LETTING_GO = [
     ("games/seivashyppy/v20", "holdPtr", "letGo"),
-    ("games/pituushyppy/v22", "aimPtr", "release"),
+    ("games/pituushyppy/v23", "aimPtr", "release"),
     ("games/kuula/v16", "aimPtr", "release"),
-    ("games/keihas/v22", "aimPtr", "release"),
+    ("games/keihas/v23", "aimPtr", "release"),
 ]
 
 
