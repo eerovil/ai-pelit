@@ -65,7 +65,11 @@ function drawWorld(canvas, side, S, trail) {
       c.strokeStyle = '#79f4ff'; c.lineWidth = 2; c.globalAlpha = 1 - age / 1.1;
       c.beginPath(); c.arc(m.x, m.y, 18, 0, 7); c.stroke(); c.globalAlpha = 1;
     }
-    if (m.z > 0) { c.fillStyle = '#000'; c.globalAlpha = 0.35 * m.z; c.beginPath(); c.arc(m.x + 3 * m.z, m.y + 5 * m.z, 11, 0, 7); c.fill(); c.globalAlpha = 1; }   // nearer the viewer: its shadow falls on the rest
+    if (m.z > 0) {                       // nearer the viewer: those behind dim, and it has a rim and a shadow
+      c.globalAlpha = 0.5 * m.z; c.fillStyle = '#0a1730'; c.beginPath(); c.arc(m.x, m.y, 21, 0, 7); c.fill();
+      c.fillStyle = '#000'; c.beginPath(); c.arc(m.x + 6 * m.z, m.y + 9 * m.z, 13, 0, 7); c.fill();
+      c.globalAlpha = m.z; c.strokeStyle = '#fff'; c.lineWidth = 2; c.beginPath(); c.arc(m.x, m.y, 15, 0, 7); c.stroke(); c.globalAlpha = 1;
+    }
     drawMolecule(c, m.k, m.x, m.y, m.a, (m.k === 'w' ? WATER : 1) * (1 + 0.25 * m.z));
     if (m.kind.q) {
       c.strokeStyle = m.k === 'na' ? '#fff' : '#0d3a18'; c.lineWidth = 2; c.beginPath(); c.moveTo(m.x - 4, m.y); c.lineTo(m.x + 4, m.y);

@@ -60,6 +60,7 @@ function stepScene(S, ctl, dt) {
     S.excess = S.T >= 100 ? Math.max(0, net) : 0;
     every(S, 'paikka', 0.28, dt, () => { S.spot = S.spot > W / 2 ? rnd(80, 150) : rnd(210, 280); });
   } else S.T = ctl;
+  S.cold = S.T < 0 ? (S.cold || 0) + dt : 0;                   // how long it has been freezing
   if (S.id === 'tiivistyy') every(S, 'ilma', 6, dt, () => {      // damp air drifts past
     const m = particle('w', 4, rnd(20, W - 20)); m.vx = rnd(0.3, 0.6); m.near = 0; m.s = 'g'; S.mols.push(m);
   });

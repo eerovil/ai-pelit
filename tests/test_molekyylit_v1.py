@@ -93,6 +93,10 @@ def test_nobody_stays_shut_in_the_ice(game):
     """Owner: in the flat model a molecule could not get out from inside the crystal. It now slips
     out in front of the others and joins the ice, or the water, where there is room."""
     left = 0
+    pick(game, "haihtuu")                # in liquid water the neighbours give way by themselves
+    knob(game, 10)
+    assert game.evaluate("() => { let n = 0; for (let i = 0; i < 1200; i++) { step(1 / 60); n = Math.max(n, S.mols.filter(m => m.z > 0).length); } return n; }") <= 1
+    game.locator("#listaan").tap()
     for _ in range(4):
         pick(game, "jaa")
         knob(game, -15)
