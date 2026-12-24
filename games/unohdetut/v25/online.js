@@ -96,7 +96,7 @@ const WorldLink = (() => {
     arm(ws);
     ws.onclose=e=>offline(ws,e.code);
     ws.onopen=()=>{
-      if(updatingUntil || game.chapter>=5 || game.chapter===4 && game.q===4) ws.send(JSON.stringify({v:21,seq:1,probe:true,...(game.chapter>=5?{through:7}:{}),...(game.chapter>=4?{sampo:true}:{})}));
+      if(updatingUntil || game.chapter>=5 || game.chapter===4 && game.q===4) ws.send(JSON.stringify({v:21,seq:1,probe:true,...(game.chapter>=5?{through:8}:{}),...(game.chapter>=4?{sampo:true}:{})}));
       else join();
     };
     function join() {
@@ -104,7 +104,7 @@ const WorldLink = (() => {
       let name='';
       try { name=localStorage.getItem('ai-pelit:_pelaaja:nimi'); } catch {}
       seq=0; sent=''; next=0; pending={}; previousInput={};
-      const greeting={v:21,tuonela:true,through:7,sampo:true,key:game.key,name,outfit:AiPelitOutfits.current()?.id,save:pack(game)};
+      const greeting={v:21,tuonela:true,through:8,sampo:true,key:game.key,name,outfit:AiPelitOutfits.current()?.id,save:pack(game)};
       send({},greeting);
     };
     soundscape.reset();
@@ -115,7 +115,7 @@ const WorldLink = (() => {
       arm(ws);
       const state=JSON.parse(e.data);
       if(state.version===21) {
-        if(game.chapter>=6 && state.through!==7 || game.chapter===5 && game.q===3 && !state.through || game.chapter>=4 && !state.sampo) { ws.close(4002); return; }
+        if(game.chapter>=6 && state.through!==8 || game.chapter===5 && game.q===3 && !state.through || game.chapter>=4 && !state.sampo) { ws.close(4002); return; }
         updatingUntil=0;
         join();
         return;
@@ -126,7 +126,7 @@ const WorldLink = (() => {
         return;
       }
       if(state.save.story.chapter===4 && state.save.q===4 && !state.sampo) { ws.close(4002); return; }
-      if(state.save.story.chapter>=6 && state.through!==7) { ws.close(4002); return; }
+      if(state.save.story.chapter>=6 && state.through!==8) { ws.close(4002); return; }
       if(state.save.story.chapter===5 && state.save.q===3 && !state.through) { ws.close(4002); return; }
       if(latest && latest.generation===state.generation) {
         state.fx=latest.fx.concat(state.fx);
@@ -350,7 +350,7 @@ const WorldLink = (() => {
     const before={chapter:game.chapter,q:game.q,fire:game.fire,sword:game.sword};
     const {q,met,sword,fire,open,rest,rev}=s.save;
     Object.assign(game,{chapter:s.save.story.chapter,q,met,sword,fire,open});
-    Object.assign(game,{through:s.through,sampo:s.sampo,first:s.save.story.first,seen:s.save.story.seen,ferry:s.ferry,call:s.call,
+    Object.assign(game,{through:s.through,sampo:s.sampo,mill:s.save.story.mill,first:s.save.story.first,seen:s.save.story.seen,ferry:s.ferry,call:s.call,
       waves:s.waves||[],serverTime:s.t,received:performance.now()});
     if(game.seek!==undefined && s.hero.path.quests[game.seek]===4) delete game.seek;
     game.population=s.population;
@@ -394,9 +394,9 @@ const WorldLink = (() => {
       soundscape.snapshot(s,arrival,reply && s.result.ok && actionName);
       Satchel.confirm(game.heroes[0].lvl,reply && actionName,s.result?.ok);
       storyChanged(before);
-      if(reply && s.result.ok && s.result.ending && actionName?.startsWith('ending:') && actionName.endsWith(':'+s.result.ending))
+      if(reply && s.result.ok && !s.result.chapter && s.result.ending && actionName?.startsWith('ending:') && actionName.endsWith(':'+s.result.ending))
         cards(Chapters.get(4).endings[s.result.ending-1].lines);
-      if(mode==='talk' && talkTo==='lautta' && lineAt>=lines.length) showFerry();
+      if(mode==='talk' && (talkTo==='lautta' || talkTo==='sampo' && !game.mill) && lineAt>=lines.length) showFerry();
       if (game.fx.length) happened();
     }
   }

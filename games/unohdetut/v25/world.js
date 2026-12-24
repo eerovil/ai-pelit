@@ -371,7 +371,7 @@ function nearThings(g, h, dt) {
 
 // ---- What is kept (ui.js writes it) ----
 const SAVE_V = 1;
-function pack(g) { const h = g.heroes[0]; return { v: SAVE_V, story: {chapter: g.chapter || 1, step:g.q,...(g.chapter>=4?{first:g.first,seen:g.seen}:{})}, rev: g.rev || 0, registered: !!g.registered, maxHp: h.maxHp, damage: h.damage, gear: h.gear, q: g.q, met: g.met, sword: g.sword, fire: g.fire, open: g.open, rest: g.rest, lvl: h.lvl, xp: h.xp }; }
+function pack(g) { const h = g.heroes[0]; return { v: SAVE_V, story: {chapter: g.chapter || 1, step:g.q,...(g.mill?{mill:g.mill}:{}),...(g.chapter>=4?{first:g.first,seen:g.seen}:{})}, rev: g.rev || 0, registered: !!g.registered, maxHp: h.maxHp, damage: h.damage, gear: h.gear, q: g.q, met: g.met, sword: g.sword, fire: g.fire, open: g.open, rest: g.rest, lvl: h.lvl, xp: h.xp }; }
 // The game a save holds, or null when it cannot be read as one.
 function unpack(s) {
   const num = (v, a, b) => Number.isInteger(v) && v >= a && v <= b;
@@ -380,13 +380,14 @@ function unpack(s) {
       (s.rev!==undefined && !num(s.rev,0,Number.MAX_SAFE_INTEGER)) ||
       (s.story!==undefined && (!s.story || !num(s.story.chapter,1,100)))) return null;
   if (s.story) {
-    if (!Chapters.get(s.story.chapter)) return null;
+    if (!Chapters.validMill(s.story) || !Chapters.get(s.story.chapter)) return null;
     s = {...s,q:s.story.step};
   }
   if (!s || s.v !== SAVE_V || !num(s.q, 0, Chapters.get(s.story?.chapter??1).last) || !num(s.lvl, 1, Number.MAX_SAFE_INTEGER) || !num(s.xp, 0, xpFor(s.lvl)-1) || !Array.isArray(s.met) || !s.rest || typeof s.rest.area !== 'string' || s.rest.area==='maa' || !Chapters.area(s.rest.area) || !Number.isFinite(s.rest.x) || !Number.isFinite(s.rest.z)) return null;
   const g = newGame(), h = g.heroes[0];
   Object.assign(g, { chapter:s.story?.chapter??1, q: s.q, met: s.met.filter(m => m === 'martta' || m === 'onni'), sword: !!s.sword, fire: !!s.fire, open: !!s.open, rest: { area: s.rest.area, x: s.rest.x, z: s.rest.z } });
   if(g.chapter>=4) {
+    if(s.story.mill) g.mill=s.story.mill;
     Object.assign(g,{first:s.story.first,seen:s.story.seen});
     if(g.chapter>4 && !s.path) {
       // The phone stores just the choice bits. The world validates the choir.

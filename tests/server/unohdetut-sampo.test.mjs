@@ -525,3 +525,186 @@ for(const verdict of [0,1]) test('G4 binding buckle verdict '+verdict,()=>{
   delete row.stats.path.verdicts;
   assert.equal(w.validRow(row),false);
 });
+
+for(const first of [1,2,3]) test('L1 north lane, old client and return after choice '+first,()=>{
+  const {w,join,rows}=setup(),p=join('p',7);
+  const north=()=>{
+    at(p,51,-312);
+    command(w,p,{mz:-1});
+    for(let i=0;i<24;i++) w.step(.025);
+  };
+  north();
+  assert.equal(p.g.chapter,7);
+  w.change(p,()=>{
+    const b=p.h.path;
+    if(first===3) b.quests.fill(4,0,12);
+    b.iron=8; b.skills[0]=1;
+    return Object.assign(p.g,{q:3,first,seen:1<<(first-1)});
+  });
+  at(p,48,-182);
+  command(w,p,{action:'job:12:0:0'});
+  assert.equal(p.h.path.quests[12],1);
+  const old=rows.get('reward:p').stats;
+  p.g.through=7;
+  north();
+  assert.equal(p.g.chapter,7);
+  p.g.through=8;
+  north();
+  assert.equal(p.g.chapter,8);
+  assert.equal(w.join('p',old,'','',21,()=>true,true,true,7),null);
+  const r=join('p');
+  assert.deepEqual([r.g.chapter,r.g.first,r.g.q],[8,first,0]);
+  for(const key of ['iron','skills','jobs','quests','worn','bag'])
+    assert.deepEqual(r.h.path[key],old.path[key]);
+  at(r,51,-313);
+  command(w,r,{mz:1});
+  for(let i=0;i<24;i++) w.step(.025);
+  assert.equal(Land.here(r.g),'7:paja');
+  assert.equal(r.g.chapter,8);
+});
+
+test('L1 clues, defeat, lost victory reply and replay',()=>{
+  const {w,join}=setup();
+  let p=join('p',8,0);
+  function talk(id,x,z,step) {
+    at(p,x,z);
+    command(w,p,{pause:true,talk:id});
+    command(w,p,{finish:id});
+    assert.equal(p.g.q,step);
+  }
+  talk('lovi',51,-344,0);
+  talk('jalki',46,-321,1);
+  assert.ok(solidAt(p.g,mid(51),mid(-349)));
+  talk('lovi',51,-344,2);
+  assert.ok(!solidAt(p.g,mid(51),mid(-349)));
+  const a=w.place('maa'),f=newFoe('ahneus',mid(51),mid(-357),8);
+  a.credit(f,p.key);
+  w.award(f,a);
+  w.leave(p.key);
+  p=join('p');
+  const xp=p.h.xp;
+  talk('sampo',50,-345,3);
+  assert.equal(p.h.xp,xp);
+});
+
+test('L2 all three weapons need movement against the blade',()=>{
+  const results=[];
+  for(const kind of [1,2,3]) for(const moving of [false,true]) {
+    const {w,join}=setup(25),p=join('fighter',8),h=p.h,b=h.path;
+    at(p,51,-356);
+    for(let slot=0;slot<3;slot++) {
+      Saga.add(b,{slot,...(slot?{}:{kind}),power:Saga.growth(8).gear,rare:1,chapter:8});
+      command(w,p,{action:'use'+slot});
+    }
+    assert.equal(Saga.kind(b),kind);
+    h.hp=h.maxHp;
+    w.step(.01);
+    const f=w.place('maa').foes.find(o=>o.kind==='ahneus');
+    let i=0;
+    for(;i<3600 && f.hp>0 && h.hp>0;i++) {
+      const dodge=moving && !h.dodgeCd && f.st==='wind' && f.t<.22 && f.casts[0].side*(h.x-f.x)>=0;
+      const attack=i%36===0 && !dodge || kind!==2 && i%36===18;
+      const dx=f.x-h.x,dz=f.z-h.z,d=Math.hypot(dx,dz);
+      const chase=moving && d>1.8;
+      const side=moving && f.casts?.[0].side;
+      command(w,p,{dodge,roll:i+1,angle:-side*Math.PI/2,
+        mx:side && side*dx>=-.6?-side:chase?dx/d:0,mz:chase?dz/d:0,tap:attack,hit:kind===2,press:kind===2?1+Math.floor(i/36):i+1});
+      w.step(1/60);
+      assert.notEqual(f.st,'stun');
+    }
+    results.push({kind,moving,seconds:+(i/60).toFixed(2),hp:h.hp,left:f.hp});
+  }
+  console.log(results);
+  assert.ok(results.every(r=>r.moving?r.left<=0 && r.hp>0:r.hp<=0));
+});
+
+for(const verdict of [0,1]) test('L4 binding shelter verdict '+verdict,()=>{
+  const {w,join,rows}=setup(22),p=join('judge',8),b=p.h.path;
+  const e=Saga.tasks(8)[0];
+  const act=(action,ok)=>{
+    command(w,p,{action});
+    assert.equal(p.result.ok,ok,action);
+  };
+  for(let i=0;i<=3;i++) {
+    const j=Saga.job(e,b,22),t=j.target;
+    at(p,40+Math.floor(t.x),-348+Math.floor(t.z));
+    if(i<3) act(j.action,true);
+    else {
+      act(j.action,false);
+      act('quest21',false);
+      act(j.action+':2',false);
+      if(verdict) {
+        w.change(p,()=>{
+          for(let i=0;i<25;i++) Saga.add(b,{slot:1,rare:2,power:i+1,chapter:8});
+          return true;
+        });
+        assert.ok(b.offer);
+        act(j.action+':1',false);
+        assert.equal(b.verdicts?.[21],undefined);
+        act('decline',true);
+      }
+      act(j.action+':'+verdict,true);
+      act(j.action+':'+(1-verdict),false);
+    }
+  }
+  w.leave(p.key);
+  const r=join('judge'),path=r.h.path;
+  assert.equal(path.verdicts[21],verdict);
+  assert.equal(path.quests[21],4);
+  assert.equal(path.jobs[21],undefined);
+  assert.deepEqual([...path.bag,path.offer].filter(o=>o?.name===e.reward).map(o=>o.slot),[2]);
+  const row=rows.get('reward:judge');
+  delete row.stats.path.verdicts;
+  assert.equal(w.validRow(row),false);
+});
+
+test('L2 one blade, opposite sides and private credit',()=>{
+  const {w,join}=setup(25),a=join('a',8),b=join('b',8);
+  at(a,52,-356); at(b,50,-356);
+  for(let i=0;i<36;i++) w.step(.025);
+  const arena=w.place('maa'),f=arena.foes.find(o=>o.kind==='ahneus');
+  const side=p=>w.snapshot(p).foes.find(o=>o.kind==='ahneus').casts[0].side;
+  for(const [hit,safe,dir] of [[a,b,1],[b,a,-1]]) {
+    assert.equal(side(a),dir);
+    assert.equal(side(b),dir);
+    const hp=hit.h.hp,other=safe.h.hp;
+    while(f.t>.02501) w.step(.025);
+    assert.equal(hit.h.hp,hp);
+    w.step(f.t);
+    assert.ok(hit.h.hp<hp);
+    assert.equal(safe.h.hp,other);
+    for(let i=0;i<60 && !f.casts;i++) w.step(.025);
+  }
+  arena.credit(f,a.key);
+  w.award(f,arena);
+  assert.deepEqual([a.g.q,b.g.q],[3,2]);
+});
+
+for(const n of [1,2]) test('L3 mill choice survives lost reply and keeps forge '+n,()=>{
+  const {w,join,rows}=setup(25),p=join('p',8,3),other=join('peer',8,3);
+  at(p,50,-345);
+  const choose=i=>{
+    command(w,p,{pause:true,talk:'sampo'});
+    command(w,p,{action:'ending:'+p.ferry+':'+i});
+    return p.result.ok;
+  };
+  assert.equal(choose(3),false);
+  assert.ok(choose(n));
+  assert.equal(choose(3-n),false);
+  assert.equal(other.g.mill,undefined);
+  w.leave('p');
+  const r=join('p'),b=r.h.path;
+  assert.deepEqual([r.g.mill,r.g.q],[n,4]);
+  at(r,6,6);
+  w.change(r,()=>{
+    b.iron=9;
+    Saga.add(b,{slot:0,kind:1,power:Saga.cap(8)-2,rare:0,chapter:8});
+    return Saga.act(r.g,r.h,'use0');
+  });
+  command(w,r,{action:'forge0'});
+  assert.ok(r.result.ok);
+  assert.equal(b.iron,6);
+  const row=rows.get('reward:p');
+  delete row.stats.story.mill;
+  assert.equal(w.validRow(row),false);
+});

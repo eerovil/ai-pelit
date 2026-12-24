@@ -42,7 +42,7 @@ Chapters.add(7,()=>{
       '##########.,,.##########'
     ]},
     paja:{name:'Neidon ahjo',theme:'gold',requires:2,map:[
-      '########################',
+      '##########.,,.##########',
       '######............######',
       '####................####',
       '###..................###',
@@ -110,13 +110,14 @@ Chapters.add(7,()=>{
   ];
   return {areas,enemies,errands,spots,end,last:3,boss:'neito',letters:{D:'vahti',H:'kilina',U:'kupari',B:'neito'},
     accents:{portti:['birds',.1,.9],tori:['rattle',.07,.75],paja:['blade',.07,.65]},
-    goals:['Tutki portin saranaa','Kuuntele torin muottia','Kultaneito · taso '+Saga.growth(7).level+' · pois kehästä!','Kohti Kivimäkeä'],
+    goals:['Tutki portin saranaa','Kuuntele torin muottia','Kultaneito · taso '+Saga.growth(7).level+' · pois kehästä!','Seuraa Ilpon jälkiä ahjon läpi'],
     talk:(id,g)=>id==='hammas'?gate:id==='kansi'?end.map(line=>['',line]):
       g.chapter===7 && !g.q?[['meri','Katso ensin portin saranaa.']]:mould,
     heard(g,id) {
       if(g.chapter===7 && g.q<2 && spots[g.q].id===id) g.q++;
     },
     target(g) {
+      if(g.q===3) return Land.entry(8);
       if(g.q===2) return g.foes.find(f=>f.kind==='neito')||{x:mid(51),z:mid(-307)};
       const s=spots[g.q===3?2:g.q];
       return Land.point({area:s.area,x:CELL*s.x,z:CELL*s.z});
