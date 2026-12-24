@@ -334,7 +334,7 @@ test('P3 personal finds, bell and white hunt pay once with a full bag, after vic
   w.step(.01);
   assert.equal(b.quests[7],3);
   for(let i=0;i<3;i++) choose(oar);
-  while(b.bag.length<24) b.bag.push({slot:0,kind:1,power:1,chapter:1,rare:0});
+  while(b.bag.length<24) Saga.add(b,{slot:0,kind:1,power:1,chapter:1,rare:0});
   for(const e of [bird,oar,bell]) {
     choose(e);
     const rev=p.g.rev;
@@ -342,8 +342,10 @@ test('P3 personal finds, bell and white hunt pay once with a full bag, after vic
     assert.equal(p.result.ok,false);
     assert.equal(p.g.rev,rev);
   }
-  assert.equal(b.pending,3);
-  assert.deepEqual([b.offer,rows.get('waiting:quest:0'),rows.get('waiting:quest:1')].map(e=>e.kind),[3,1,2]);
+  assert.equal(b.bag.length,24);
+  assert.equal(b.iron,3);
+  assert.equal(rows.has('waiting:quest:0'),false);
+  assert.deepEqual(b.bag.filter(x=>x.quest).map(e=>e.kind).sort(),[1,2,3]);
   w.leave('quest');
   assert.deepEqual(north.rescues(join('quest').h.path),['aatos','helmi','otso']);
 });

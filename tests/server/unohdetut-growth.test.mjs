@@ -121,7 +121,7 @@ for(const e of [...Saga.tasks(1),...Saga.tasks(2)]) test('Q1 '+e.name,()=>{
     assert.equal(p.h.path.potions,pots+(round?1:0));
     assert.equal(p.h.xp,xp+ready.reward);
     assert.equal(p.h.path.bag.filter(x=>x.name===e.reward).length,1);
-    assert.equal(data.get('reward:a').schema,17);
+    assert.equal(data.get('reward:a').schema,21);
   }
 });
 
@@ -133,7 +133,7 @@ test('Q2 the round at impact matters, even during disconnect or overflow',()=>{
     a.credit(pre,p.key);
     move(p,e.giver);
     assert.ok(choose(p,'job:0:0:0'));
-    for(let i=0;i<24;i++)w.change(p,()=>{Saga.loot(p.h,'halla','metsa',1);return true});
+    for(let i=0;i<24;i++)w.change(p,()=>{Saga.add(p.h.path,{slot:1,rare:0,power:1,chapter:1});return true});
   }
   a.credit(pre,'b');
   w.award(pre,a);
@@ -147,7 +147,7 @@ test('Q2 the round at impact matters, even during disconnect or overflow',()=>{
   kill(w,'susi',1,['a','b']);
   move(p,e.giver);
   const rev=p.g.rev,put=storage.put;
-  storage.put=(k,v)=>{if(k.startsWith('waiting:'))throw Error('disk');put(k,v)};
+  storage.put=(k,v)=>{if(k.startsWith('reward:'))throw Error('disk');put(k,v)};
   assert.throws(()=>choose(p,'job:0:0:3'),/disk/);
   w.leave('a'); storage.put=put;
   const r=join();

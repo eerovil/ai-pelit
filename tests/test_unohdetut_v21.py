@@ -108,7 +108,7 @@ def simulation(page):
       const world=window.sim=new SharedWorld(db);
       let p;
       WorldLink.start=()=>{
-        p=window.player=world.join('test',pack(game),'Testi','haalari',19);
+        p=window.player=world.join('test',pack(game),'Testi','haalari',21);
         game.key='0'.repeat(32); keep();
         WorldLink.receive({...structuredClone(world.snapshot(p)),age:undefined});
       };
@@ -400,7 +400,7 @@ def test_a3_idle_and_a7_update(site,context):
     }""")
     assert 'Maailmaa päivitetään' in p.inner_text('#network')
     p.evaluate('retryWorld()')
-    assert p.evaluate('sent.at(-1)')=={'v':19,'seq':1,'probe':True}
+    assert p.evaluate('sent.at(-1)')=={'v':21,'seq':1,'probe':True}
     p.evaluate('advanceTime();ws.onclose({code:4002})')
     assert "Päivitä" in p.inner_text('#network')
     assert not p.errors
@@ -439,7 +439,7 @@ def test_reconnect_during_smith_dialogue_never_grants_local_sword(site, context)
     assert p.is_hidden('#ai-pelit-back')
     p.evaluate("ws.onclose({code:1006})")
     assert p.is_visible('#ai-pelit-back')
-    p.wait_for_function('sent.filter(m=>m.v===19).length===2')
+    p.wait_for_function('sent.filter(m=>m.v===21).length===2')
     assert p.evaluate("sent.at(-1).talk===null && mode==='play' && $('talk').hidden")
     p.evaluate("""() => {
       reply(); startTalk('paja');
@@ -529,7 +529,7 @@ def test_v3_one_choice_waits_for_its_own_reply(site, context):
     }""")
     p.tap('#go')
     p.wait_for_function('window.sent.length===1')
-    assert p.evaluate('sent[0].v===19 && !sent[0].save.path')
+    assert p.evaluate('sent[0].v===21 && !sent[0].save.path')
     p.evaluate('reply()')
     p.tap('#points')
     p.tap('[data-act="stat0"]')
@@ -638,7 +638,8 @@ def test_b1_b2_equipment(site, context, width, height):
     p.tap("#go")
     p.evaluate("""() => {
       for(const kind of ['halla','hirvi','susi','kanto'])
-        sim.change(player,()=>{ Saga.loot(player.h,kind,'metsa',1); return true; });
+        sim.change(player,()=>{ Saga.add(player.h.path,{slot:kind==='susi'?1:kind==='kanto'?2:0,
+          chapter:1,rare:kind==='hirvi'?2:0,power:kind==='hirvi'?7:3}); Saga.potion(player.h.path); return true; });
       WorldLink.receive(structuredClone(sim.snapshot(player)));
       WorldLink.choose('use0');
     }""")
@@ -648,10 +649,10 @@ def test_b1_b2_equipment(site, context, width, height):
     assert "Harvinainen" in p.inner_text('[data-act="item1"]')
     assert p.evaluate("journal.scrollWidth<=journal.clientWidth && journal.scrollHeight<=journal.clientHeight")
     p.tap('[data-act="item1"]')
-    assert "↑ +4" in p.inner_text(".detail")
+    assert "Miekka" in p.inner_text(".detail") and "→" in p.inner_text(".detail")
     p.tap('[data-act="use1"]')
     p.tap('[data-act="item0"]')
-    assert "↓ −4" in p.inner_text(".detail")
+    assert "→ Miekka" in p.inner_text(".detail")
     p.tap('[data-act="back"]')
     p.tap('[data-act="item1"]')
     p.tap('[data-act="off1"]')
@@ -674,22 +675,17 @@ def test_b4_full_inventory(site, context):
     p.tap("#go")
     p.evaluate("""() => {
       for(let i=0;i<26;i++) sim.change(player,()=>{
-        Saga.loot(player.h,i===25?'hirvi':'susi','metsa',1);
+        Saga.add(player.h.path,{slot:i===25?0:1,rare:i===25?2:0,power:1,chapter:1});
         return true;
       });
       WorldLink.receive(structuredClone(sim.snapshot(player)));
       WorldLink.choose('use0');
     }""")
     p.tap('#bag')
-    p.tap('[data-act=offer]')
-    p.tap('[data-act=best0]')
-    assert 'Metsän terä' in p.inner_text('.detail')
-    assert 'Sudenviitta' in p.inner_text('[data-act=swap]')
-    p.tap('[data-act=swap]')
-    assert p.evaluate("player.h.path.bag.slice(0,2).map(x=>x.slot)")==[1,0]
-    p.tap('[data-act=offer]')
-    p.tap('[data-act=next]')
-    assert p.evaluate('game.heroes[0].path.offer.slot')==1
+    assert p.evaluate("player.h.path.iron")==2
+    assert p.evaluate("player.h.path.bag.length")==24
+    assert p.evaluate("player.h.path.bag[0].rare")==2
+    assert not p.locator('[data-act=offer]').count()
     assert not p.errors
 
 
@@ -1471,7 +1467,8 @@ def test_ui04_delayed_inspection_and_changed_item(site, context):
     p.wait_for_function('!!window.player')
     got = p.evaluate("""()=>{
       const advance=()=>{ for(let i=0;i<36;i++) network(); Satchel.refresh(); };
-      const loot=kind=>sim.change(player,()=>{Saga.loot(player.h,kind,'metsa',1);return true});
+      const loot=kind=>sim.change(player,()=>{Saga.add(player.h.path,{slot:kind==='susi'?1:kind==='kanto'?2:0,
+          chapter:1,rare:kind==='hirvi'?2:0,power:kind==='hirvi'?7:3}); Saga.potion(player.h.path);return true});
       const act=k=>document.querySelector('[data-act="'+k+'"]');
       loot('halla');loot('susi'); advance();
       const sent=[], send=ws.send.bind(ws);
@@ -1538,8 +1535,8 @@ def test_joint_transitions_and_release(page):
       };
       G3D.dress(null);
       const g=newGame(), frames=[], releases=[], spells=[];
-      const archer=sim.join('archer',pack(g),'Testi A','haalari',19);
-      const observer=sim.join('observer',pack(g),'Testi B','haalari',19);
+      const archer=sim.join('archer',pack(g),'Testi A','haalari',21);
+      const observer=sim.join('observer',pack(g),'Testi B','haalari',21);
       const h=g.heroes[0];
       archer.h=h;
       archer.g.sword=true;
@@ -2044,3 +2041,53 @@ def test_tuonela_ferry_needs_a_separate_tap(site, context, width, height, tmp_pa
             p.evaluate("localStorage.removeItem(KEY+'maailma')")
             p.close()
     assert not failures
+
+
+@pytest.mark.parametrize("width,height", [(360,740), (740,360)])
+def test_loot_trial_and_forge(site, context, tmp_path, width, height):
+    p = open_game(site, context, save(lvl=11, rest={"area":"kyla","x":11.25,"z":28.75}),
+                  {"width":width,"height":height})
+    p.tap("#go")
+    p.wait_for_function("!!window.player")
+    p.evaluate("""() => {
+      const {g,h}=player,b=h.path;
+      sim.change(player,()=>{
+        b.skills[0]=10;
+        Saga.add(b,{slot:0,kind:1,power:12,chapter:2,rare:1});
+        Saga.add(b,{slot:0,kind:2,power:16,chapter:3,rare:2},()=>0);
+        Saga.add(b,{slot:1,power:4,chapter:1,rare:1});
+        Saga.add(b,{slot:2,power:3,chapter:1,rare:0});
+        Saga.add(b,{slot:2,power:1,chapter:1,rare:0});
+        b.iron=6;
+        Saga.act(g,h,'use0');
+        return Saga.act(g,h,'use2');
+      });
+      WorldLink.receive(structuredClone(sim.snapshot(player)));
+    }""")
+    p.wait_for_selector("#treasure:not([hidden])", timeout=4000)
+    assert '90 / ladattu 254' in p.inner_text('#treasure')
+    p.screenshot(path=tmp_path/f"card{width}.png")
+    p.tap("#treasure button:first-of-type")
+    assert p.evaluate("player.h.path.skills[3]")==10
+    p.tap("#bag")
+    p.screenshot(path=tmp_path/f"bag{width}.png")
+    p.tap('[data-act=return]')
+    assert p.evaluate("player.h.damage")==102
+    p.tap('[data-act=item1]')
+    p.tap('[data-act=try1]')
+    p.tap('[data-act=return]')
+    p.tap('[data-act=melt]')
+    assert p.evaluate('player.h.path.iron')==7
+    p.tap('#resume')
+    p.evaluate("""() => {
+      const [x,z]=Land.origins.kyla;
+      Object.assign(player.h,{x:(x+6.6)*CELL,z:(z+6.5)*CELL});
+      player.g.ground=new Set(Land.around(player.h));
+      WorldLink.receive(structuredClone(sim.snapshot(player)));
+    }""")
+    p.tap('#bag')
+    p.wait_for_selector('[data-act=forge2]',timeout=3000)
+    p.screenshot(path=tmp_path/f"forge{width}.png")
+    p.tap('[data-act=forge2]')
+    assert p.evaluate('[player.h.path.iron,player.h.path.coat]')==[4,5]
+    assert not p.errors
