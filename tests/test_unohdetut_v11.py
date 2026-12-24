@@ -1375,7 +1375,32 @@ def test_joint_transitions_and_release(page):
       frames.slice(1).forEach((row,i)=>row.forEach((rig,k)=>rig.forEach((q,j)=>{
         max=Math.max(max,q.angleTo(frames[i][k][j]));
       })));
-      return {max,breath,pull,dip,light,fall,releases,spells};
+      // The staff cancels the arm rotation. Measure it in world space at
+      // 60 Hz while the friend receives a new snapshot only every 100 ms.
+      h.path.basic=3;
+      run(20);
+      let tick=frames.length;
+      const staffTurns=interrupt=>{
+        const rotation=f=>f.blade.getWorldQuaternion(f.blade.quaternion.clone());
+        const prev=figures.map(rotation), peak=[0,0];
+        for(let i=0;i<42;i++){
+          stepHero(g,h,{hit:i===0,dodge:interrupt && i===7,mx:interrupt && i===7?1:0},1/60);
+          if(i===7 && (interrupt ? !h.dodge : !h.swing)) throw Error("Expected staff attack or dodge");
+          if(i%6===0){
+            const friend=sim.snapshot(observer).others.find(o=>o.id===archer.id);
+            g.others=[{...friend,x:friend.x+2}];
+          }
+          G3D.draw(g,1/60,tick++*1000/60);
+          figures.forEach((f,k)=>{
+            const q=rotation(f);
+            peak[k]=Math.max(peak[k],q.angleTo(prev[k]));
+            prev[k]=q;
+          });
+        }
+        return peak;
+      };
+      return {max,breath,pull,dip,light,fall,releases,spells,
+              staff:staffTurns(false),interrupted:staffTurns(true)};
     }""")
     assert report["max"] <= .48
     assert abs(report["breath"]) > .001 and report["dip"] > .5
@@ -1383,3 +1408,6 @@ def test_joint_transitions_and_release(page):
     assert report["releases"] == [[False, False]] * 5
     assert report["light"] and max(report["fall"]) < -1.2
     assert len(set(map(str, report["spells"]))) == 5
+    assert .1 < min(report["staff"]) and max(report["staff"]) <= .48, report
+    own, friend = report["interrupted"]
+    assert .1 < own <= .48 and .1 < friend <= .65, report

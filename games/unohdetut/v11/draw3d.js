@@ -366,7 +366,7 @@ window.THREE_LIB.then(T => {
     const J=f.userData.joints;
     if(!J) return;
     if(!h) { J.elbL.rotation.x=J.elbR.rotation.x=-.3; return; }
-    const m=f.motion??={x:h.x,z:h.z,phase:0,speed:0,fall:0,hit:0,hp:h.hp};
+    const m=f.motion??={x:h.x,z:h.z,phase:0,speed:0,thrust:0,fall:0,hit:0,hp:h.hp};
     const distance=Math.hypot(h.x-m.x,h.z-m.z);
     const mix=1-Math.exp(-22*dt);
     m.x=h.x; m.z=h.z;
@@ -387,6 +387,8 @@ window.THREE_LIB.then(T => {
     const kick=h.swing>0 && !h.draw?1-ease(age/.21):0;
     const cast=h.wordT>0?ease((.45-h.wordT)/.105)*ease(h.wordT/.23):0;
     const thrust=kind===3?Math.max(attack,cast):0;
+    // The staff cancels arm rotation, so smooth its own tilt between snapshots.
+    m.thrust+=clamp(thrust-m.thrust,-20*dt,20*dt);
     let pitch=.14*run+.022*breath, yaw=-.13*stride, tilt=0;
     let right=.62*stride, left=-.65*stride, rz=.12, lz=-.12;
     let elbow=-.42-.35*run, free=-.35-.35*run, brace=0;
@@ -447,7 +449,7 @@ window.THREE_LIB.then(T => {
     p.y+=(.018*breath+.068*run*Math.abs(Math.sin(m.phase))-.07*brace+
       .24*leap*leap-.11*leap-.12*hit+.25*fall-p.y)*mix;
     p.z=-.66*Math.sin(J.body.rotation.x)*(1-fall);
-    ranged(f,kind,h,pull,kick,thrust,age);
+    ranged(f,kind,h,pull,kick,m.thrust,age);
     if(kind===2 && f.blade.geometry.userData.loaded && !cast && !hit) drawHand(f,J,dt);
     else {
       turn(J.armL,left-.54*leap,0,lz-.82*fall-.5*hit);
