@@ -133,7 +133,15 @@ window.S3D_LIB = import('../../../lib/three-r187/three.module.js');
 <script src="ui.js"></script>
 <script src="story.js"></script>
 <script src="net.js"></script>
-<script src="../../../lib/musiikki-7/soitin.js" data-theme="loikka" data-effect="seittisankari"></script>
+<script src="../../../lib/tausta-1/soitin.js"></script>
+<script>
+window.AiPelitTausta?.select(['../musiikki-7/loikka', 0.65], {
+  default: [['../tehosteet-7/seittisankari', 1.4]],
+  anchor: [['../aanet-5/naksu', 0.54], ['../tehosteet-8/orava', 1.25]],
+  strain: [['../tehosteet-7/pomppukeppi', 1.25], ['../tehosteet-7/trampoliini', 0.75]],
+  arc: [['../tehosteet-8/puhelinkoppi', 0.9], ['../tehosteet-7/seittisankari', 1]],
+});
+</script>
 <script src="../../../back.js"></script>
 </body>
 </html>

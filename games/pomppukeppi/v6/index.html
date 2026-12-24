@@ -88,7 +88,14 @@ import('../../../lib/three-r187/three.module.js').then(m => {
 }, () => { no3d = true; wake(); });
 </script>
 <script src="../../../scores.js" data-game="pomppukeppi" data-order="high" data-corner="bottom-right"></script>
-<script src="../../../lib/musiikki-7/soitin.js" data-theme="loikka" data-effect="pomppukeppi"></script>
+<script src="../../../lib/tausta-1/soitin.js"></script>
+<script>
+window.AiPelitTausta?.select(['../musiikki-7/loikka', 0.65], {
+  default: [['../tehosteet-7/pomppukeppi', 1.2]],
+  compress: [['../tehosteet-7/trampoliini', 0.46], ['../aanet-5/askel2', 0.21]],
+  capture: [['../aanet-5/pop', 0.39], ['../aanet-5/naksu', 0.55]],
+});
+</script>
 <script src="../../../back.js"></script>
 </body>
 </html>

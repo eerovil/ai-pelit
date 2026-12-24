@@ -28,7 +28,22 @@ function save(k, v) { try { if (v === null) localStorage.removeItem(KEY + k); el
 // ---- Sounds (aanet-5, quiet: #337, #355) ----
 const S = window.AiPelitAanet;
 if (S) S.load(['suhahdus', 'tomahdys', 'pop', 'valinta', 'voitto', 'tappio']);
-function swingSound() { window.AiPelitTausta?.effect(0.65) || sfx('suhahdus', { vol: 0.25, rate: 1.3 }); }
+function swingSound() { window.AiPelitTausta?.effect('default') || sfx('suhahdus', { vol: 0.25, rate: 1.3 }); }
+// One creak when slack is taken up, one rush through the bottom of the arc.
+const webSounds = new WeakMap();
+function webAudio(h, before) {
+  if (h.st !== before && (h.st === 'pull' || h.st === 'swing'))
+    window.AiPelitTausta?.effect('anchor', { rate: h.st === 'pull' ? 1.25 : 1 });
+  if (h.st !== 'swing' || !h.anchor) { webSounds.delete(h); return; }
+  if (before !== 'swing') swingSound();
+  const a = h.anchor, stretch = Math.hypot(h.x - a.x, h.y - a.y, h.z - a.z) - h.rope;
+  const last = before === 'swing' && webSounds.get(h);
+  const taut = stretch > 0.12 || (stretch > 0 && last?.taut);
+  if (taut && !last?.taut) window.AiPelitTausta?.effect('strain', { rate: 0.8 + Math.min(0.5, stretch) });
+  if (taut && last?.vy < 0 && h.vy >= 0)
+    window.AiPelitTausta?.effect('arc', { vol: Math.min(1, Math.hypot(h.vx, h.vz) / 14) });
+  webSounds.set(h, { taut, vy: h.vy });
+}
 const sfx = (name, opts) => S && S.play(name, opts);
 
 // ---- The outfit (v6, #568): one choice for every 3D game, the teal hero suit by default ----
@@ -463,7 +478,7 @@ function tick(dt) {
     saveRound(); sfx('valinta', { vol: 0.35, rate: 1.2 }); hint4T = 0;
     if (w.story && STORY[w.story.ch].steps[w.story.step].cut) { w.cutQ = true; w.cutT = 1.5; }
   }
-  if (h.st === 'swing' && st0 !== 'swing') swingSound();
+  webAudio(h, st0);
   if (st0 === 'pull' && h.st === 'wall') sfx('tomahdys', { vol: 0.12, rate: 1.3 });
   if ((h.lands || 0) > lands0) sfx('tomahdys', { vol: 0.15 });
   if (h.jumped) { h.jumped = false; sfx('pop', { vol: 0.2 }); }

@@ -74,7 +74,7 @@ def test_rolling_sounds_with_the_speed_and_stops_in_the_air(game):
     page.wait_for_timeout(300)
     assert page.evaluate("roll") is None  # the menu's ball rolls silently
     start(page)
-    page.wait_for_function("roll.playing() && roll.vol > 0.3", timeout=3000)
+    page.wait_for_function("roll.playing() && 0.055 < roll.vol && roll.vol <= 0.13", timeout=3000)
     slow = page.evaluate("roll.rate")
     page.evaluate("ball.boost = 3")
     page.wait_for_function(f"roll.rate > {slow + 0.2}", timeout=3000)
@@ -166,7 +166,7 @@ def test_v2_saves_are_read_as_they_are(game):
 def test_a_second_round_rolls_and_sounds_again(game):
     page = game
     start(page)
-    page.wait_for_function("roll.vol > 0.3", timeout=3000)
+    page.wait_for_function("0.055 < roll.vol && roll.vol <= 0.13", timeout=3000)
     page.evaluate("window.last = roll; clearInterval(keep); ball.aimX = 50")
     page.wait_for_function("round.phase === 'over'", timeout=5000)
     page.wait_for_function("roll === null && !last.playing()", timeout=1000)
@@ -174,7 +174,7 @@ def test_a_second_round_rolls_and_sounds_again(game):
     page.click("#uudestaan")
     page.wait_for_function("round.phase === 'run'", timeout=2000)
     page.evaluate("window.keep = setInterval(() => { ball.aimX = row(Math.floor(-ball.z / 2)).cx; }, 16)")
-    page.wait_for_function("roll.playing() && roll.vol > 0.3 && roll !== last", timeout=3000)
+    page.wait_for_function("roll.playing() && 0.055 < roll.vol && roll.vol <= 0.13 && roll !== last", timeout=3000)
     # A star and a turbo in the same frame both sound.
     page.evaluate("ball.boost = 0")
     page.evaluate("delete window.AiPelitTausta")  # Exercise the original recording fallback.

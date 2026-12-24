@@ -89,7 +89,17 @@ window.L3D_LIB = import('../../../lib/three-r187/three.module.js');
 <script src="ui.js"></script>
 <script src="net.js"></script>
 <script src="../../../scores.js" data-game="lattia-on-laavaa" data-order="high" data-corner="bottom-right"></script>
-<script src="../../../lib/musiikki-7/soitin.js" data-theme="loikka" data-effect="lattia-on-laavaa"></script>
+<script src="../../../lib/tausta-1/soitin.js"></script>
+<script>
+window.AiPelitTausta?.select(['../musiikki-7/loikka', 0.65], {
+  default: [['../tehosteet-7/lattia-on-laavaa', 0.65]],
+  jump: [['../tehosteet-7/kaaosrata', 0.95], ['../tehosteet-7/vain-ylos', 0.95]],
+  soft: [['../aanet-5/ruoho', 0.38], ['../tehosteet-8/koipeliini', 1.4]],
+  hard: [['../tehosteet-7/pomppukeppi', 1.25], ['../aanet-5/askel2', 0.33]],
+  raft: [['../aanet-5/loiskis', 0.52]],
+  rise: [['../tehosteet-7/lattia-on-laavaa', 0.36]],
+});
+</script>
 <script src="../../../back.js"></script>
 </body>
 </html>

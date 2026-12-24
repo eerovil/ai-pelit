@@ -261,6 +261,7 @@ function step(dt) {
     if (endT <= 0) showMenu();
   }
 }
+let heardFlips = 0, heardTwists = 0;
 function air(dt) {
   J.vy -= G * dt; J.x += J.vx * dt; J.y += J.vy * dt;
   // Tucked, the flip spins fast; stretched out it slows, and the jumper spots the landing:
@@ -277,6 +278,9 @@ function air(dt) {
   if (twistHeld && J.twists > 0) J.twists = Math.max(J.twists, Math.floor(J.twist * 2) / 2 + 0.5);
   if (J.twist < J.twists) J.twist = Math.min(J.twists, J.twist + TWIST * dt);
   if (T.net && Math.abs(J.x) > T.half - 0.25) { J.x = Math.sign(J.x) * (T.half - 0.25); J.vx = -J.vx * 0.4; }
+  const flips = Math.floor(Math.abs(J.rot) / (2 * Math.PI) + 0.5), twists = Math.floor(J.twist * 2);
+  if (flips > heardFlips) { heardFlips = flips; window.AiPelitTausta?.effect('flip'); }
+  if (twists > heardTwists) { heardTwists = twists; window.AiPelitTausta?.effect('twist'); }
   if (!J.off && Math.abs(J.x) > T.half + 0.15) J.off = true;
   if (J.vy < 0 && !J.off && J.y <= COMH) land();
   else if (J.off && J.y <= COMH - T.frame) { lastLand = { crash: 'ohi' }; crash('Putosit trampoliinilta!'); }
@@ -325,6 +329,8 @@ function score(trick, clean) {
   if (tasks.every(k => k.done)) clearLevel();
 }
 function mat(dt) {
+  if (J.matT < CONTACT / 2 && J.matT + dt >= CONTACT / 2)
+    window.AiPelitTausta?.effect('bed', { vol: dip(), rate: 1.2 - dip() * 0.6 });
   J.matT += dt;
   J.x += J.vx * dt * 0.3;
   J.y = COMH - dip() * Math.sin(Math.PI * Math.min(1, J.matT / CONTACT)) * (1 + 0.3 * bend);
@@ -358,6 +364,7 @@ function takeoff() {
   }
   if (J.queuedTwist || twistHeld) J.twists = 0.5;   // 🌀 still held from the last jump twists on
   J.queued = 0; J.queuedTwist = false;
+  heardFlips = heardTwists = 0;
   phase = 'air';
 }
 function crash(why) {
@@ -650,7 +657,7 @@ function beep(k, v) {
 }
 // v7 (#231): recorded sounds from the shared library (#205); each falls back to the old beep
 // while its file is not there yet (the first open offline).
-const S = AiPelitAanet;
+const S = window.AiPelitAanet || { load() {}, play() { return false; } };
 S.load(['tomahdys', 'jousi', 'boing', 'suhahdus', 'onnistui', 'voitto', 'tappio']);
 // Below this landing speed (m/s) the mat creaks like a spring, above it the jumper boings.
 const BOING_V = 7;
@@ -658,7 +665,7 @@ function sound(k, v) {
   let ok;
   if (k === 'boing') {
     const fast = (v || 3) >= BOING_V;
-    if (window.AiPelitTausta?.effect(Math.min(1, 0.45 + (v || 3) * 0.05), fast ? 0.9 : 1.15)) return;
+    if (window.AiPelitTausta?.effect('default', { vol: Math.min(1, 0.55 + (v || 3) * 0.05), rate: fast ? 0.9 : 1.15 })) return;
     ok = S.play(fast ? 'boing' : 'jousi', { vol: Math.min(1, 0.45 + (v || 3) * 0.05), rate: fast ? 1.1 - Math.min(0.25, ((v || 3) - BOING_V) * 0.04) : 0.9 + (v || 3) * 0.03 });
   } else if (k === 'thump') ok = S.play('tomahdys', { vol: 0.5, rate: 1.2 });
   // v8 (#298): a well-timed push is a soft whoosh up, not v7's arcade power-up, which rang
@@ -694,7 +701,15 @@ showMenu();
 requestAnimationFrame(frame);
 </script>
 <script src="../../../scores.js" data-game="trampoliini" data-order="high" data-corner="top-right"></script>
-<script src="../../../lib/musiikki-7/soitin.js" data-theme="loikka" data-effect="trampoliini"></script>
+<script src="../../../lib/tausta-1/soitin.js"></script>
+<script>
+window.AiPelitTausta?.select(['../musiikki-7/loikka', 0.65], {
+  default: [['../tehosteet-7/trampoliini', 1]],
+  bed: [['../tehosteet-7/pomppukeppi', 1.25], ['../aanet-5/askel2', 0.33]],
+  flip: [['../tehosteet-8/puhelinkoppi', 1], ['../tehosteet-7/seittisankari', 1.25]],
+  twist: [['../tehosteet-7/kaaosrata', 0.68], ['../tehosteet-7/vain-ylos', 0.68]],
+});
+</script>
 <script src="../../../back.js"></script>
 </body>
 </html>

@@ -174,7 +174,7 @@ function netTick(dt) {
       const lands0 = h.lands || 0, st0 = h.st;
       stepHero(h, input(), STEP);
       stepCam(h, STEP);
-      if (h.st === 'swing' && st0 !== 'swing') swingSound();
+      webAudio(h, st0);
       if ((h.lands || 0) > lands0) sfx('tomahdys', { vol: 0.15 });
       if (h.jumped) { h.jumped = false; sfx('pop', { vol: 0.2 }); }
       me.x = h.x; me.y = h.y; me.z = h.z; me.f = h.yaw; me.st = h.st; me.a = h.anchor; me.stamp = stampNow();

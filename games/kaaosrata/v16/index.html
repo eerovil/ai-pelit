@@ -234,7 +234,7 @@ function runner(id, name, color, kind, bot, skill) {
     tr: AiPelitSulava.track({ keys: ['x', 'y', 'z', 'fall'], jump: 3 }), ts: null, hd: null, src: '', lf: 0,
     ai: { skill: skill || 0.7, k: 0, tx: null, stuck: 0, wander: 0, wx: 0, bar: 0 } };
 }
-let race = null, me = null, texts = [], beep = 0, swing = [];
+let race = null, me = null, texts = [], beep = 0, swing = new Map();
 
 // ---------- The outfit (v11, #571) ----------
 // One choice for every 3D game; the menu's "👕 Asu" button changes it there too. The people (this phone's runner
@@ -260,12 +260,12 @@ function newRace(mode, round, runners) {
   runners.forEach((r, i) => { r.x = -3.6 + (i % 4) * 2.4; r.y = i < 4 ? 0 : -2; r.best = r.y; r.z = baseAt(r.x, r.y); r.gx = undefined; });
   me = runners.find(r => r.kind === 'me') || null;
   camY = me ? me.y : 0;
-  texts = []; beep = 0; swing = [];
+  texts = []; beep = 0; swing.clear();
   menu.classList.add('hidden');
 }
 
 const local = r => r.kind === 'me' || r.kind === 'cpu';
-function jumpSound() { window.AiPelitTausta?.effect(0.7) || S.play('hyppy', { vol: 0.6 }) || tone(380, 0.09, 'triangle', 0.05, 700); }
+function jumpSound() { window.AiPelitTausta?.effect('default') || S.play('hyppy', { vol: 0.6 }) || tone(380, 0.09, 'triangle', 0.05, 700); }
 function jump(r) { if (race && race.phase === 'run') r.jq = 0.15; }
 function knock(r, kx, ky, vz, stun) {
   r.vx = kx; r.vy = ky; r.vz = Math.max(r.vz, vz); r.stun = stun; r.cd = 0.4; r.knocks++;
@@ -325,7 +325,7 @@ function move(r, dt, t) {
   // grace at an edge, when a late jump still makes it.
   if (!groundAt(r.x, r.y, t, r.z) && r.z < lowestNear(r.x, r.y, t) - 0.15) {
     r.fall = 0.001; r.vz = Math.min(r.vz, 0); r.falls = (r.falls || 0) + 1;
-    if (r === me) { S.play('putoaminen', { vol: 0.7 }) || tone(500, 0.6, 'sine', 0.07, 80); }
+    if (r === me) { swing.clear(); S.play('putoaminen', { vol: 0.7 }) || tone(500, 0.6, 'sine', 0.07, 80); }
     return;
   }
   hits(r, t);
@@ -353,6 +353,7 @@ function hits(r, t) {
     if (hub < 0.55 + RAD) { const n = hub || 1; r.x = s.x + dx / n * (0.55 + RAD); r.y = s.y + dy / n * (0.55 + RAD); }
     const along = Math.max(-s.len, Math.min(s.len, dx * ux + dy * uy));
     const qx = s.x + ux * along, qy = s.y + uy * along, d = Math.hypot(r.x - qx, r.y - qy);
+    if (r === me) obstacleAudio(s, Math.max(d - RAD - 0.2, r.z - s.base - BAR_H), 1.15);
     if (d < RAD + 0.2 && r.z - s.base < BAR_H && r.cd <= 0) {
       // Swept the way the bar moves, faster further out.
       let tx = -s.w * (qy - s.y), ty = s.w * (qx - s.x), tl = Math.hypot(tx, ty);
@@ -361,11 +362,12 @@ function hits(r, t) {
       knock(r, tx / tl * sp, ty / tl * sp, 3, 0.6);
     }
   }
-  for (const p of PUSHERS) if (r.z - p.base < 2.5) for (let k = 0; k < 2; k++) {
+  for (const p of PUSHERS) for (let k = 0; k < 2; k++) {
     const bx = blockX(p, t, k);
     const cx = Math.max(bx - BLOCK_HW, Math.min(bx + BLOCK_HW, r.x)), cy = Math.max(p.y - BLOCK_HD, Math.min(p.y + BLOCK_HD, r.y));
     let nx = r.x - cx, ny = r.y - cy, d = Math.hypot(nx, ny);
-    if (d >= RAD) continue;
+    if (r === me) obstacleAudio(PUSHERS.indexOf(p) * 2 + k, Math.max(d - RAD, r.z - p.base - 2.5), 0.85, true);
+    if (r.z - p.base >= 2.5 || d >= RAD) continue;
     if (d < 1e-6) { nx = r.x < bx ? -1 : 1; ny = 0; d = 0; r.x = bx + nx * (BLOCK_HW + RAD); }
     else { nx /= d; ny /= d; r.x += nx * (RAD - d); r.y += ny * (RAD - d); }
     // A wall moving into you pushes you along with it.
@@ -384,6 +386,7 @@ function hits(r, t) {
   }
   for (const h of HAMMERS) {
     const hx = hamX(h, t), dx = r.x - hx, dy = r.y - h.y, d = Math.hypot(dx, dy) || 1;
+    if (r === me) obstacleAudio(h, Math.max(d - HAM_R - RAD, r.z - h.base - 1.6), 0.95);
     if (d < HAM_R + RAD && r.z - h.base < 1.6 && r.cd <= 0) {
       const dir = Math.cos(h.w * t + h.ph) * h.w >= 0 ? 1 : -1;
       knock(r, dir * 8 + dx / d * 3, dy / d * 3, 3.5, 0.7);
@@ -672,21 +675,26 @@ function tick(dt) {
     r.ph += Math.hypot(r.vx, r.vy) * dt * 2.2;
   }
   if (race.phase === 'run') { const kept = asDrawn(); bumps(); putBack(kept); for (const r of race.runners) if (local(r) && r.fin === null) settle(r, t); }
-  if (race.phase === 'run') whoosh(t);
   if (race.mode === 'solo') { if (race.phase === 'run' && over()) finish(standings()); }
   else if (R.isHost) hostTick(dt);
   else guestTick(dt);
 }
 
-// A swinging ball whooshes past the middle of the bridge when the player is near it.
-function whoosh(t) {
-  HAMMERS.forEach((h, i) => {
-    const side = hamX(h, t) > 0, was = swing[i];
-    swing[i] = side;
-    if (was === undefined || was === side || !me || me.fall > 0 || me.fin !== null) return;
-    const d = Math.abs(me.y - h.y);
-    if (d < 7) S.play('suhahdus', { vol: 0.75 * (1 - d / 7), rate: 0.9 + 0.1 * h.w });
-  });
+// Remember one close approach until separation. Contact during immunity
+// still rules out a near miss, even though it doesn't knock the runner down.
+function obstacleAudio(key, gap, rate, wall = false) {
+  const contact = swing.get(key);
+  if (gap <= 0) {
+    if (!contact && (wall || me.cd <= 0))
+      window.AiPelitTausta?.effect(wall ? 'wall' : 'hit', { rate, vol: wall ? 0.8 : 0.55 });
+    swing.set(key, true);
+  } else if (gap < 0.9) {
+    if (contact === undefined) swing.set(key, false);
+  } else if (contact !== undefined) {
+    swing.delete(key);
+    if (!contact) window.AiPelitTausta?.effect('passBy', { rate, vol: 0.8 }) ||
+      S.play('suhahdus', { vol: 0.5, rate });
+  }
 }
 
 function drawNewGround(t) {
@@ -1100,7 +1108,15 @@ requestAnimationFrame(frame);
 </script>
 <script src="../../../scores.js" data-game="kaaosrata" data-order="low" data-corner="top-right"></script>
 <script>AiPelitScores.board(boardId(),course.name);</script>
-<script src="../../../lib/musiikki-7/soitin.js" data-theme="loikka" data-effect="kaaosrata"></script>
+<script src="../../../lib/tausta-1/soitin.js"></script>
+<script>
+window.AiPelitTausta?.select(['../musiikki-7/loikka', 0.65], {
+  default: [['../tehosteet-7/kaaosrata', 1]],
+  passBy: [['../tehosteet-8/puhelinkoppi', 1], ['../tehosteet-7/seittisankari', 1.25]],
+  wall: [['../aanet-5/puu', 0.3], ['../tehosteet-8/orava', 1.4]],
+  hit: [['../tehosteet-7/pomppukeppi', 1.25], ['../aanet-5/askel2', 0.33]],
+});
+</script>
 <script src="../../../back.js"></script>
 </body>
 </html>

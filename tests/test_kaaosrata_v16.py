@@ -95,10 +95,10 @@ def test_a_swinging_ball_whooshes_past_only_near_the_player(site, context):
     # still, so only these calls swing it.
     page.evaluate("race.phase = 'wait'")
     put(page, x=0, y=60, cp=1)
-    page.evaluate("swing = [true, swing[1], swing[2]]; whoosh(0)")
+    page.evaluate("delete window.AiPelitTausta; hits(me, 0); hits(me, 1)")
     assert heard(page) == []
     put(page, x=0, y=114, cp=4)
-    page.evaluate("swing = [true, swing[1], swing[2]]; whoosh(0)")
+    page.evaluate("delete window.AiPelitTausta; hits(me, 0); hits(me, 1)")
     assert heard(page) == ["suhahdus"]
     assert page.errors == []
 
@@ -142,7 +142,7 @@ def test_only_this_phones_runner_sounds_and_a_new_race_starts_quiet(site, contex
     assert heard(page) == []
     # A new race forgets where the balls were: no whoosh before the player is anywhere near.
     page.evaluate("soloRace(); heard.splice(0)")
-    assert page.evaluate("swing.length") == 0
+    assert page.evaluate("swing.size") == 0
     page.wait_for_function("race.phase === 'run'", timeout=6000)
     assert "suhahdus" not in heard(page)
     assert page.errors == []

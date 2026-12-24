@@ -50,9 +50,12 @@ const sfx = (name, vol, rate) => { if (S) S.play(name, { vol, rate: rate || 1 })
 let wind = null, strideL = 0;
 function hush() { if (wind) { wind.stop(); wind = null; } }
 function windOf(g) {
-  const k = g && mode === 'play' && !g.ground ? clamp((-g.vy - 12) / 28, 0, 1) : 0;
+  const active = g && mode === 'play' && !g.won;
+  const height = active ? clamp(g.y / TOP, 0, 1) : 0;
+  const fall = active && !g.ground ? clamp((-g.vy - 12) / 28, 0, 1) : 0;
+  const k = Math.max(0.32 * height, fall);
   if (k > 0 && !wind && S) wind = S.loop('tuuli', { vol: 0 });
-  if (wind) { if (k > 0) wind.set({ vol: 0.35 * k, rate: 0.8 + 0.5 * k }); else hush(); }
+  if (wind) { if (k > 0) wind.set({ vol: 0.24 * k, rate: 0.75 + 0.25 * height + 0.5 * fall }); else hush(); }
 }
 
 // ---- The fingers: the left half runs, the right half looks; Hyppy is on the right. While one
@@ -136,7 +139,13 @@ function steer(sx, sy) {
   if (thumb === null) thumb = a;
   if (over > 0) { thumb = wrap(a - Math.sign(d) * 0.14); drift -= drift * Math.min(1, over * 2.5); }
 }
-function jumpSound() { window.AiPelitTausta?.effect(0.55) || sfx('hyppy', 0.22); }
+function footSound(g, vol, rate) {
+  const kind = WORLD.things[g.on]?.kind;
+  const surface = !kind || /heina|paali|sieni|pilvi/.test(kind) ? 'ground' :
+    /halot|laituri|penkki|vene|huussi|aita|lato|kanto|tukki|tukit|kanootti/.test(kind) ? 'wood' : 'hard';
+  window.AiPelitTausta?.effect(surface, { vol: vol * 2.4, rate }) || sfx('askel', vol, rate);
+}
+function jumpSound() { window.AiPelitTausta?.effect('default') || sfx('hyppy', 0.22); }
 function tick() {
   if (climbRoom.active() && game.won) {
     game.t += STEP;
@@ -150,13 +159,13 @@ function tick() {
   turnView(g);
   for (const f of g.fx) {
     if (f === 'jump') jumpSound();
-    if (f === 'climb') sfx('askel', 0.35, 0.8);
-    if (f === 'land') sfx('askel', 0.4, 0.75);
+    if (f === 'climb') footSound(g, 0.35, 0.8);
+    if (f === 'land') footSound(g, 0.4, 0.75);
     if (f === 'bounce') sfx('boing', 0.3);
     if (f === 'fall') { sfx('tomahdys', 0.35); note = { big: '−' + metres(g.lost), small: QUIPS[Math.floor(Math.random() * QUIPS.length)], t: 2.6 }; keep(); }
   }
   g.fx.length = 0;
-  if (g.ground) { strideL += Math.hypot(g.vx, g.vz) * STEP; if (strideL > 2.1) { strideL = 0; sfx('askel', 0.16, 0.95 + Math.random() * 0.15); } }
+  if (g.ground) { strideL += Math.hypot(g.vx, g.vz) * STEP; if (strideL > 2.1) { strideL = 0; footSound(g, 0.16, 0.95 + Math.random() * 0.15); } }
   const now = stretchAt(g.best);
   if (now > was && !g.won) { note = { big: WORLD.rests[now].name, small: 'Lepopaikka ' + metres(WORLD.rests[now].y), t: 3 }; sfx('onnistui', 0.3); keep(); }
   // A long drop is saved as soon as it begins, so leaving does not undo it.

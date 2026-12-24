@@ -63,16 +63,26 @@ function soundsOf(w) {
   const now = w.kids.map(k => ({ out: k.out, g: k.ground, j: k.jumps || 0, sh: k.shoves, st: k.stun > 0 }));
   if (seen && seen.n === w.kids.length && seen.seed === w.seed) {
     if (seen.ph === 'count' && w.ph === 'play') sfx('gongi', { vol: 0.25 }, 520);
+    if (w.ph === 'play' && me && !me.out && w.rt > seen.rt &&
+        Math.floor(w.rt / 4) > Math.floor(seen.rt / 4) && lavaAt(w.rt, w) > lavaAt(seen.rt, w)) {
+      const clearance = Math.max(0, me.y - lavaAt(w.rt, w));
+      window.AiPelitTausta?.effect('rise', { vol: 1 / (1 + clearance), rate: 0.8 });
+    }
     now.forEach((s, i) => {
       const o = seen.k[i], mine = w.kids[i] === me, v = mine ? 1 : 0.4;
-      if (s.out && !o.out) window.AiPelitTausta?.effect(v, 1, !mine) || sfx('kupla', { vol: 0.4 * v, rate: 0.7 }, 180);
-      if (!s.out && s.j > o.j && mine) sfx('hyppy', { vol: 0.25 }, 600);
-      if (!s.out && s.g && !o.g && mine) sfx('puu', { vol: 0.2 }, 240);
+      if (s.out && !o.out) window.AiPelitTausta?.effect('default', { vol: v, family: mine ? 'local' : 'others' }) || sfx('kupla', { vol: 0.4 * v, rate: 0.7 }, 180);
+      if (!s.out && s.j > o.j && mine) window.AiPelitTausta?.effect('jump') || sfx('hyppy', { vol: 0.25 }, 600);
+      if (!s.out && s.g && !o.g && mine) {
+        const id = me.gpId || '';
+        const kind = id.startsWith('p') && w.pieces?.[Number(id.slice(1))]?.kind;
+        const cue = id.startsWith('f') ? 'raft' : /sofa|armchair|pouf|bed|cushion/.test(kind) ? 'soft' : 'hard';
+        window.AiPelitTausta?.effect(cue) || sfx('puu', { vol: 0.2 }, 240);
+      }
       if (s.sh > o.sh && mine) sfx('suhahdus', { vol: 0.3 });
       if (s.st && !o.st) sfx('osuma', { vol: 0.35 * v, rate: 0.9 + Math.random() * 0.2 }, 300);
     });
   }
-  seen = { n: w.kids.length, seed: w.seed, ph: w.ph, k: now };
+  seen = { rt: w.rt, n: w.kids.length, seed: w.seed, ph: w.ph, k: now };
 }
 
 // ---- The round ----

@@ -57,6 +57,11 @@ function soundsOf(w) {
   // Snowballs (#492): where each is now, so one gone as its target is stunned (it hit) bursts into a puff of snow there.
   const balls = new Map(w.balls.map(b => [b.id, Object.assign(ballPos(w, b), { to: b.to })]));
   if (seen && seen.era === w.era) {
+    // Guest prediction moves the hare only. Tiles are confirmed by the host.
+    if (me && seen.me === me && seen.owner === net?.myOwn && seen.ph === 'play' && w.ph === 'play' &&
+        seen.tiles && seen.tiles.length === w.tiles?.length &&
+        w.tiles.some((tile, i) => tile === me.i && seen.tiles[i] !== me.i))
+      window.AiPelitTausta?.effect('capture');
     for (const [id, b] of balls) if (!seen.balls.has(id)) sfx('suhahdus', { vol: 0.1, rate: 1.3 });
     for (const [id, b] of seen.balls) if (!balls.has(id) && w.hares[b.to] && w.hares[b.to].stun > 0) {
       puffs.push({ x: b.x, y: b.y, z: b.z, t: 0 });
@@ -67,7 +72,10 @@ function soundsOf(w) {
     now.forEach((s, i) => {
       const o = seen.hares[i], h = w.hares[i], mine = h === me;
       if (!o) return;
-      if (s.hop > o.hop && mine && w.ph === 'play') window.AiPelitTausta?.effect(0.32, h.fast > 0 ? 1.3 : 1) || sfx('jousi', { vol: 0.1, rate: h.fast > 0 ? 1.3 : 0.95 + Math.random() * 0.1 });
+      if (mine && w.ph === 'play' && seen.me === me && seen.owner === net?.myOwn &&
+          s.hop === o.hop && seen.progress < 0.82 && h.p >= 0.82)
+        window.AiPelitTausta?.effect('compress', { rate: h.fast > 0 ? 1.2 : 0.85 });
+      if (s.hop > o.hop && mine && w.ph === 'play') window.AiPelitTausta?.effect('default', { rate: h.fast > 0 ? 1.3 : 1 }) || sfx('jousi', { vol: 0.1, rate: h.fast > 0 ? 1.3 : 0.95 + Math.random() * 0.1 });
       if (s.bump > o.bump && mine) sfx('boing', { vol: 0.12, rate: 0.8 });
       if (s.cash > o.cash) {
         sfx('kello', { vol: mine ? 0.3 : 0.12 }, 880);
@@ -77,7 +85,7 @@ function soundsOf(w) {
       if (s.stun && !o.stun) sfx('osuma', { vol: mine ? 0.4 : 0.15 }, 220);
     });
   }
-  seen = { ph: w.ph, era: w.era, hares: now, balls };
+  seen = { me, owner: net?.myOwn, tiles: w.tiles?.slice(), progress: me?.p, ph: w.ph, era: w.era, hares: now, balls };
 }
 const POWER_NAMES = { jousi: 'Pikajousi!', lumi: 'Lumipallo!' };
 

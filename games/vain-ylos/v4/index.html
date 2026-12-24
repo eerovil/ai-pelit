@@ -71,7 +71,15 @@ window.THREE_LIB = import('../../../lib/three-r187/three.module.js');
 <script src="../../../lib/sulava-1/sulava.js"></script>
 <script src="room.js"></script>
 <script src="ui.js"></script>
-<script src="../../../lib/musiikki-7/soitin.js" data-theme="loikka" data-effect="vain-ylos"></script>
+<script src="../../../lib/tausta-1/soitin.js"></script>
+<script>
+window.AiPelitTausta?.select(['../musiikki-7/loikka', 0.65], {
+  default: [['../tehosteet-7/vain-ylos', 0.95]],
+  wood: [['../aanet-5/puu', 0.3], ['../tehosteet-8/orava', 1.4]],
+  ground: [['../aanet-5/ruoho', 0.38], ['../tehosteet-8/koipeliini', 1.4]],
+  hard: [['../tehosteet-7/pomppukeppi', 1.25], ['../aanet-5/askel2', 0.33]],
+});
+</script>
 <script src="../../../back.js"></script>
 </body>
 </html>

@@ -385,10 +385,12 @@ if (renderer) {
         ball.vy = ball.v * H / ROW + 3;
         sound('jump');
       } else if (!solid) {
+        if (r.kind !== 'gap') window.AiPelitTausta?.effect('edge', { rate: 0.78 });
         ball.air = true;
         ball.vy = 0;
       } else {
         ball.y = R + ground;
+        if (!ball.ramp && r.kind === 'ramp') window.AiPelitTausta?.effect('ramp');
         if (r.kind === 'boost') {
           if (ball.boost < 2.8) sound('boost');
           ball.boost = 3;
@@ -402,6 +404,7 @@ if (renderer) {
       ball.y += ball.vy * dt;
       if (solid && ball.vy <= 0 && ball.y <= R + ground && was >= R + ground - 0.05) {
         // A jump's landing thuds, louder the faster it comes down.
+        if (r.w / 2 - Math.abs(ball.x - r.cx) < R) window.AiPelitTausta?.effect('edge', { rate: 1.35 });
         if (ball.vy < -3) sound('land', Math.min(1, -ball.vy / 9));
         Object.assign(ball, { y: R + ground, vy: 0, air: false, ramp: r.kind === 'ramp' });
       } else if (ball.y < R - 0.3) {
@@ -569,7 +572,9 @@ if (renderer) {
     if (!roll) return;
     if (round.phase !== 'run') { roll.stop(); roll = null; return; }
     const k = Math.min(1, ball.v / 23);
-    roll.set({ vol: ball.air ? 0 : 0.25 + k * 0.35, rate: 0.7 + k * 0.8 });
+    const kind = !ball.air && row(Math.floor(-ball.z / ROW)).kind;
+    const pitch = kind === 'boost' ? 1.35 : kind === 'ramp' ? 0.76 : 1;
+    roll.set({ vol: ball.air ? 0 : 0.055 + k * 0.075, rate: (0.7 + k * 0.8) * pitch });
   }
   let ac = null;
   function unlockAudio() {
@@ -578,7 +583,8 @@ if (renderer) {
     ac?.resume?.();
   }
   function sound(kind, loud = 1) {
-    if (kind === 'star' && window.AiPelitTausta?.effect(0.7 * loud)) return;
+    const cue = { star: 'default', bump: 'block', land: 'land' }[kind];
+    if (cue && window.AiPelitTausta?.effect(cue, { vol: loud })) return;
     if (S?.play(SOUNDS[kind], { vol: (kind === 'land' ? 0.8 : kind === 'boost' ? 0.6 : 0.7) * loud })) return;
     if (!ac || kind === 'land') return;
     const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime;
@@ -673,7 +679,16 @@ if (renderer) {
   Object.defineProperty(window, 'blocks', { get: () => blocks });
 }
 </script>
-<script src="../../../lib/musiikki-7/soitin.js" data-theme="loikka" data-effect="pallorata"></script>
+<script src="../../../lib/tausta-1/soitin.js"></script>
+<script>
+window.AiPelitTausta?.select(['../musiikki-7/loikka', 0.65], {
+  default: [['../tehosteet-7/pallorata', 0.67]],
+  edge: [['../tehosteet-8/puhelinkoppi', 1], ['../tehosteet-7/seittisankari', 1.25]],
+  block: [['../aanet-5/puu', 0.3], ['../tehosteet-8/orava', 1.4]],
+  land: [['../tehosteet-7/pomppukeppi', 1.25], ['../aanet-5/askel2', 0.33]],
+  ramp: [['../tehosteet-7/trampoliini', 0.85], ['../tehosteet-7/pomppukeppi', 1.35]],
+});
+</script>
 <script src="../../../back.js"></script>
 </body>
 </html>

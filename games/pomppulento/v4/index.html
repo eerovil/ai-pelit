@@ -449,20 +449,20 @@ function hitGround() {
   if (runSt) { runSt.bounces++; if (tr) runSt.tramps++; }
   if (tr) {
     b.vy = Math.max(fall * 0.9, 14 + 0.8 * lv.kumi); b.vx = Math.max(b.vx, 8);
-    tr.bent = 0.35; sound('tramp'); return;
+    tr.bent = 0.35; sound('tramp', Math.min(1, fall / 25)); return;
   }
   if (js) {
     b.vx = Math.max(b.vx, Math.min(VCAP, b.vx + 11)); b.vy = Math.max(fall * 0.6, 8);
-    js.bent = 0.35; puff(b.x, 0.3, 8, '#ffe066'); sound('spring'); return;
+    js.bent = 0.35; puff(b.x, 0.3, 8, '#ffe066'); sound('spring', Math.min(1, fall / 25)); return;
   }
   if (wet) {
     // A flat, fast hit skips on the water like a stone; anything else splashes and stops short.
-    if (b.vx > 8 && b.vx > 2.2 * fall) { b.vy = Math.max(fall * 0.7, 4.5); b.vx *= 0.93; puff(b.x, 0.2, 8, '#bde0fe'); sound('skip'); return; }
+    if (b.vx > 8 && b.vx > 2.2 * fall) { b.vy = Math.max(fall * 0.7, 4.5); b.vx *= 0.93; puff(b.x, 0.2, 8, '#bde0fe'); sound('skip', Math.min(1, fall / 25)); return; }
     b.vx *= Math.min(0.75, 0.3 * tough()); b.vy = fall * 0.15;
-    puff(b.x, 0.3, 14, '#8ecae6'); sound('splash');
+    puff(b.x, 0.3, 14, '#8ecae6'); sound('splash', Math.min(1, fall / 25));
   } else if (mud) {
     b.vx *= Math.min(0.75, 0.4 * tough()); b.vy = fall * 0.25;
-    puff(b.x, 0.2, 10, '#7a5230'); sound('mud');
+    puff(b.x, 0.2, 10, '#7a5230'); sound('mud', Math.min(1, fall / 25));
   } else {
     b.vy = fall * bounce(); b.vx *= skid();
     if (fall > 4) { puff(b.x, 0.1, 4, '#cfe8b0'); sound('bump', Math.min(1, fall / 25)); }
@@ -976,9 +976,12 @@ S && S.load(['rajahdys', 'tomahdys', 'jousi', 'boing', 'loiskis', 'pop', 'suhahd
 let ac = null;
 function unlock() { if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} } if (ac && ac.state === 'suspended') ac.resume(); }
 const play = (name, o) => !!(S && S.play(name, o));
-function sound(k, q) {
+function sound(k, q = 0.5) {
+  const terrain = k === 'bump' ? ['grass', 'sand', 'street', 'cloud'][curArea] : k;
+  if (['bump', 'tramp', 'spring', 'mud', 'skip', 'splash'].includes(k) &&
+      window.AiPelitTausta?.effect(terrain, { vol: 0.65 + 0.35 * q, rate: 1.15 - 0.25 * q })) return;
   if (k === 'click') play('naksu', { vol: 0.5 });
-  else if (k === 'fire') window.AiPelitTausta?.effect(0.5 + 0.4 * (q || 0)) || play('rajahdys', { vol: 0.25 + 0.2 * (q || 0) });
+  else if (k === 'fire') window.AiPelitTausta?.effect('default', { vol: 0.5 + 0.4 * (q || 0) }) || play('rajahdys', { vol: 0.25 + 0.2 * (q || 0) });
   else if (k === 'bump') play('tomahdys', { vol: 0.25 + 0.5 * (q || 0) });
   else if (k === 'tramp') play('jousi', { vol: 0.7 });
   else if (k === 'spring') play('boing', { vol: 0.6 });
@@ -1029,7 +1032,21 @@ addEventListener('pageshow', back);
 if (!resumeFlight()) setPhase('menu');
 </script>
 <script src="../../../scores.js" data-game="pomppulento" data-order="high" data-corner="top-right"></script>
-<script src="../../../lib/musiikki-7/soitin.js" data-theme="loikka" data-effect="pomppulento"></script>
+<script src="../../../lib/tausta-1/soitin.js"></script>
+<script>
+window.AiPelitTausta?.select(['../musiikki-7/loikka', 0.65], {
+  default: [['../tehosteet-7/pomppulento', 0.94]],
+  grass: [['../aanet-5/ruoho', 0.38], ['../tehosteet-8/koipeliini', 1.4]],
+  sand: [['../aanet-5/askel2', 0.35], ['../tehosteet-8/koulupako', 1.55]],
+  street: [['../aanet-5/puu', 0.3], ['../tehosteet-8/orava', 1.4]],
+  cloud: [['../tehosteet-8/puhelinkoppi', 1], ['../tehosteet-7/seittisankari', 1.25]],
+  tramp: [['../tehosteet-7/trampoliini', 0.85], ['../tehosteet-7/pomppukeppi', 1.35]],
+  spring: [['../tehosteet-7/pomppukeppi', 1.25], ['../aanet-5/askel2', 0.33]],
+  mud: [['../tehosteet-7/lattia-on-laavaa', 0.76]],
+  skip: [['../tehosteet-8/eukonkanto', 2.4]],
+  splash: [['../tehosteet-8/eukonkanto', 3]],
+});
+</script>
 <script src="../../../back.js"></script>
 </body>
 </html>
