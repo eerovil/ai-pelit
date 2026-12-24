@@ -10,6 +10,8 @@ NAMES = "['onnistui', 'suhahdus', 'puu', 'virhe', 'voitto']"
 
 # Every AiPelitAanet.play() call, with whether it played, in window.heard.
 SPY = """() => {
+  // Exercise the original recordings as fallback. test_sports_audio covers the generated cues.
+  window.AiPelitTausta.effect = () => false;
   window.heard = [];
   const real = AiPelitAanet.play;
   AiPelitAanet.play = (name, o) => { const ok = real(name, o); heard.push([name, ok]); return ok; };
