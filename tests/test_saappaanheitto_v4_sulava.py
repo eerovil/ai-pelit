@@ -12,6 +12,15 @@ from yleisurheilu_glide import SAMPLE, even, pair
 PATH = "saappaanheitto/v4"
 URL = "games/saappaanheitto/v4/"
 
+
+@pytest.fixture(autouse=True)
+def close_match(browser):
+    # Chromium lasts for this file. Stop both phones drawing and playing audio between swings.
+    yield
+    for context in browser.contexts:
+        context.close()
+
+
 # The phone on turn swings the boot round from the moment it hangs, with no thumb, at `plan`'s speeds ([from s, rad/s],
 # negative over the top, clockwise, dir -1), and lets go after `dur` s (short of the arm slipping, 14 laps). Each of
 # `jumps` ([at s, rad]) turns the boot at once, as a thumb jumping over a quarter lap does. With `abort`, it first
