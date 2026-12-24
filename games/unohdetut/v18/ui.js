@@ -260,7 +260,13 @@ function happened() {
   for (const f of game.fx) {
     const [k, x, z, a, soft] = f;
     const key=k==='hit' ? f[5]?.life ?? k : ['fell','wake-foe'].includes(k) ? k+a : k;
-    if (!heard.has(key)) { eventSound(f); heard.add(key); }
+    if (!heard.has(key)) {
+      // Keep each foe's voice, but play the shared impact only once per update.
+      if (k==='hit' && heard.has(k)) soundscape.combat(f);
+      else eventSound(f);
+      heard.add(key);
+      heard.add(k);
+    }
     G3D.fx(f);
     if (k === 'hit') nums.push({ x, z, t: 0.8, s: String(a), c: soft ? '#b9c3d6' : '#ffffff' });
     else if (k === 'ouch') nums.push({ x, z, t: 0.8, s: '-' + a, c: '#ff6b6b' });

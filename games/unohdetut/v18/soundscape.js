@@ -53,7 +53,7 @@ const soundscape = (() => {
     if (changed) {
       sfx('gongi',.12);
       window.AiPelitTausta?.mark('region');
-    }
+    } else if (action && action.startsWith('travel:')) sfx('kaiku',.24);
     if (h.lvl>old.level) {
       sfx('nousu',.17);
       window.AiPelitTausta?.mark('level');
@@ -82,7 +82,8 @@ const soundscape = (() => {
     if (changed || s.down) return;
     for (const f of game.foes) {
       const before=prior.get(f.life);
-      if (!before || before.st===f.st || Math.hypot(f.x-h.x,f.z-h.z)>14) continue;
+      const range=KIND[f.kind]?.boss ? 34 : 14;
+      if (!before || before.st===f.st || Math.hypot(f.x-h.x,f.z-h.z)>range) continue;
       if (f.st==='wind') voice(f.kind,'wind');
       if (f.st==='act' && ['susi','rapu'].includes(f.kind)) voice(f.kind,'attack');
     }

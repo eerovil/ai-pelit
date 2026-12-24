@@ -1771,3 +1771,32 @@ def test_v18_mark_mute_and_effect_limit(page):
       for(let i=0;i<6;i++) player.cue('staff',.15);
       return [mark.output.gain.value,played.length,played.filter(n=>n.output.gain.value>0).length];
     }""") == [0,6,4]
+
+
+def test_v18_pack_travel_and_distant_warning(page):
+    start(page)
+    result = page.evaluate("""() => {
+      const heard=[], h=game.heroes[0], s={hero:h};
+      AiPelitTausta.cue=name=>{heard.push(name); return true;};
+      AiPelitTausta.mark=name=>heard.push(name);
+      S.play=name=>heard.push(name);
+      soundscape.reset();
+      game.foes=[1,2,3].map(i=>({kind:'susi',life:'f'+i,x:h.x+i,z:h.z,st:'chase',hp:30}));
+      soundscape.snapshot(s,'metsa');
+      game.fx=game.foes.map(f=>['hit',f.x,f.z,10,false,{life:f.life}]);
+      happened();
+      const pack=heard.splice(0);
+      soundscape.snapshot(s,'metsa','travel:metsa/8/32');
+      const trip=heard.splice(0);
+      soundscape.snapshot(s,'korpi','travel:korpi/9/13');
+      const crossing=heard.splice(0);
+      const boss={kind:'hirvi',life:'boss',x:h.x+15,z:h.z,st:'chase',hp:720};
+      game.foes=[boss];
+      soundscape.snapshot(s,'korpi');
+      boss.st='wind';
+      soundscape.snapshot(s,'korpi');
+      soundscape.snapshot(s,'korpi');
+      return {hits:pack.filter(n=>n==='osuma').length, calls:pack.filter(n=>n==='snarl').length,
+        trip,crossing,warning:heard};
+    }""")
+    assert result == dict(hits=1, calls=3, trip=['kaiku'], crossing=['gongi','region'], warning=['roar'])
