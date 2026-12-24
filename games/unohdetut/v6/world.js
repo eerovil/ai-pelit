@@ -108,7 +108,12 @@ function stepHero(g, h, inp, dt) {
     if (m > 0.1) { h.dx = mx / Math.hypot(mx, mz); h.dz = mz / Math.hypot(mx, mz); } else { h.dx = Math.sin(h.a); h.dz = Math.cos(h.a); }
     h.a = Math.atan2(h.dx, h.dz); g.fx.push(['dodge', h.x, h.z]);
   }
-  if (h.dodge > 0) { h.dodge -= dt; walk(g, h, h.dx * HERO.dodgeV * dt, h.dz * HERO.dodgeV * dt, HERO.r); return; }
+  if (h.dodge > 0) {
+    const distance = HERO.dodgeV * Math.min(dt,h.dodge);
+    h.dodge = h.dodge-dt < 1e-9 ? 0 : h.dodge-dt;
+    walk(g,h,h.dx*distance,h.dz*distance,HERO.r);
+    return;
+  }
   if (inp.hit && g.sword && h.swing <= 0.08) {
     h.combo = h.comboT > 0 ? (h.combo + 1) % 3 : 0;
     h.swing = HERO.hit; h.comboT = 0.75; h.did = false;
@@ -126,7 +131,7 @@ function stepHero(g, h, inp, dt) {
   const slow = h.swing > 0 ? 0.35 : 1;
   if (h.swing > 0) {
     h.swing -= dt;
-    if (!h.did && h.swing <= HERO.hit - 0.1) { h.did = true; if (!g.predict) strike(g, h); }
+    if (!h.did && h.swing <= HERO.hit - 0.1) { h.did = true; if (!g.predict || h.path.role>=2) strike(g, h); }
   } else if (m > 0.1) h.a = Math.atan2(mx, mz);
   walk(g, h, mx * HERO.speed * slow * dt, mz * HERO.speed * slow * dt, HERO.r);
 }
@@ -189,7 +194,7 @@ function stepShots(g, dt) {
         if (solidAt(g.personal?.(s.owner)||g,s.x,s.z)) { s.t=0; break; }
         const target=g.foes.find(f=>f.hp>0 && Math.hypot(f.x-s.x,f.z-s.z)<KIND[f.kind].r+.25);
         if (!target) continue;
-        for(const f of g.foes) if(f===target || (s.radius && Math.hypot(f.x-s.x,f.z-s.z)<KIND[f.kind].r+s.radius))
+        if (!g.predict) for(const f of g.foes) if(f===target || (s.radius && Math.hypot(f.x-s.x,f.z-s.z)<KIND[f.kind].r+s.radius))
           hurtFoe(g,f,s.dmg,s.dx,s.dz,.2,s.owner,s.step);
         s.t=0;
         break;
@@ -203,7 +208,9 @@ function stepShots(g, dt) {
     if (s.mine) {
       const near = g.foes.some(f => Math.hypot(f.x - s.x, f.z - s.z) < KIND[f.kind].r + 0.4);
       if (near || wall || s.t <= 0) {
-        s.t = 0; g.fx.push(['blast', s.x, s.z]);
+        s.t = 0;
+        if (g.predict) continue;
+        g.fx.push(['blast', s.x, s.z]);
         for (const f of g.foes) { const d = Math.hypot(f.x - s.x, f.z - s.z); if (d < KIND[f.kind].r + 1.9) hurtFoe(g, f, s.dmg, (f.x - s.x) / (d || 1), (f.z - s.z) / (d || 1), 0.8, s.owner, s.step); }
         const caster = g.personal ? g.personal(s.owner) : g;
         if (caster && !caster.open && cellsOf(g.area, 'X').some(([cx, cz]) => Math.hypot(mid(cx) - s.x, mid(cz) - s.z) < 3.2)) { caster.open = true; if (caster.q === Q.RISUT) caster.q = Q.HIRVI; caster.fx.push(['burn']); }

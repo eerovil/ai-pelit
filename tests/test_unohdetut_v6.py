@@ -1,4 +1,4 @@
-"""Unohdetut v5 (#728): chapters 1 and 2 of the big role-playing game.
+"""Unohdetut v6 (#732): chapters 1 and 2 of the big role-playing game.
 
 The rules (world.js, foes.js, chapters.js are plain functions) are tested in the page on games of their
 own, the rest by playing with fingers. Case numbers (A1...) are the acceptance cases on the issue."""
@@ -407,7 +407,7 @@ def test_reconnect_during_smith_dialogue_never_grants_local_sword(site, context)
     p.evaluate("reply(); startTalk('paja')")
     p.wait_for_function("sent.some(m=>m.talk==='paja')")
     p.evaluate("ws.onclose({code:1006})")
-    p.wait_for_function('sent.filter(m=>m.v===5).length===2')
+    p.wait_for_function('sent.filter(m=>m.v===6).length===2')
     assert p.evaluate("sent.at(-1).talk===null && mode==='play' && $('talk').hidden")
     p.evaluate("""() => {
       reply(); startTalk('paja');
@@ -482,7 +482,7 @@ def test_v3_one_choice_waits_for_its_own_reply(site, context):
     }""")
     p.tap('#go')
     p.wait_for_function('window.sent.length===1')
-    assert p.evaluate('sent[0].v===5 && !sent[0].save.path')
+    assert p.evaluate('sent[0].v===6 && !sent[0].save.path')
     p.evaluate('reply()')
     p.tap('#points')
     p.tap('[data-act="role3"]')
@@ -617,4 +617,84 @@ def test_b4_full_inventory(site, context):
     p.tap('[data-act=offer]')
     p.tap('[data-act=next]')
     assert p.evaluate('game.heroes[0].path.offer.slot')==1
+    assert not p.errors
+
+
+def delayed_world(p, delay):
+    source = (ROOT / 'rooms/unohdetut.js').read_text()
+    source = source[source.index('export class SharedWorld'):source.index('// Units are')].replace('export class', 'class')
+    p.evaluate("""delay => {
+    """ + source + """
+      window.HOLD=true;
+      const rows=new Map(), world=window.sim=new SharedWorld({get:k=>rows.get(k),put:(k,v)=>rows.set(k,v)});
+      let frame=0, up=[], down=[];
+      window.messages=0;
+      performance.now=()=>frame*1000/60;
+      const lag=()=>delay<0 ? [1,9,3,7][Math.floor(frame/6)%4] : Math.round(delay*.03);
+      window.WebSocket=class {
+        constructor(){ window.ws=this; this.readyState=1; queueMicrotask(()=>this.onopen()); }
+        send(text){
+          messages++;
+          const m=JSON.parse(text);
+          if(m.key) window.player=world.join(m.key,m.save,'Testi','haalari',m.v);
+          up.push([frame+lag(),m]);
+        }
+        close(){}
+      };
+      window.network=()=>{
+        WorldLink.draw();
+        while(up.length && up[0][0]<=frame) world.command(player,up.shift()[1]);
+        world.step(1/60);
+        if(frame%6===0) down.push([frame+lag(),JSON.stringify(world.snapshot(player))]);
+        while(down.length && down[0][0]<=frame) ws.onmessage({data:down.shift()[1]});
+        frame++;
+      };
+    }""", delay)
+
+
+@pytest.mark.parametrize('delay', [0,80,200,-1])
+def test_local_moves_through_old_snapshots(site,context,delay):
+    p=open_game(site,context,save(q=4,rest=dict(area='kyla',x=26,z=28)),simulate=False)
+    delayed_world(p,delay)
+    p.click('#go')
+    p.wait_for_function('!!window.player')
+    result=p.evaluate("""()=>{
+      const h=game.heroes[0], events=[], trace=[];
+      G3D.fx=f=>events.push(f[0]);
+      Object.assign(player.h,{x:mid(7),z:mid(14),a:Math.PI/2});
+      for(let i=0;i<30;i++) network();
+      const x=h.x;
+      for(let i=0;i<120;i++){
+        WorldLink.tick({dodge:i===0,hit:i===50||i===70,mz:i>=50&&i<90?-.5:0},1/60);
+        if(game.fx.length) happened();
+        trace.push([h.x-x,h.dodge,h.swing,events.slice()]);
+        network();
+      }
+      return {trace,events,server:player.h.x-x};
+    }""")
+    trace=result['trace']
+    assert trace[0][1]>0 and trace[0][3]==['dodge']
+    assert trace[50][2]>0 and trace[50][3]==['dodge','swing']
+    assert result['events']==['dodge','swing','swing']
+    assert all(b[0]>=a[0]-1e-6 for a,b in zip(trace,trace[1:49]))
+    assert trace[49][0]==pytest.approx(result['server'],abs=.01)
+    assert result['server']==pytest.approx(3.3,abs=.01)
+    for k,n in [(1,1),(2,2)]:
+        assert sum(b[k]>a[k] for a,b in zip([[0,0,0]]+trace,trace))==n
+    assert not p.errors
+
+
+def test_delayed_first_chapter(site,context):
+    p=open_game(site,context,simulate=False)
+    delayed_world(p,200)
+    p.click('#go')
+    p.evaluate("""()=>{
+      while(mode==='card'){ lineT=-1e4; $('card').dispatchEvent(new PointerEvent('pointerup')); }
+    }""")
+    p.wait_for_function('!!window.player')
+    play=PLAY.replace('if (done())','network(); if (!WorldLink.ready) continue; if (done())').replace(
+        "up('talk'); continue;", "up('talk'); for(let n=0;n<15;n++){ if(mode==='play') tick(1/60); network(); } continue;")
+    got=p.evaluate(play, ["game.q === Q.LOPPU && mode === 'play'",1500])
+    assert got["ok"], {**got,'said':got['said'][-3:]}
+    print('200 ms chapter',got['s'],got['falls'])
     assert not p.errors

@@ -161,6 +161,7 @@ export class SharedWorld {
   }
   command(p,m) {
     if (m.seq !== undefined && (!Number.isSafeInteger(m.seq) || m.seq<1 || m.seq<=(p.seq||0))) return;
+    p.inputStart=this.clock;
     if (m.action) {
       const from=p.g.area;
       const ok=!p.g.down && !p.talk && m.rev===p.g.rev &&
@@ -297,8 +298,8 @@ export class SharedWorld {
       const {role,weapon,coat}=o.h.path;
       others.push({role,weapon,coat,id:o.id,name:o.name,outfit:o.outfit,x,z,a,move,swing,combo,dodge,hp,sword:o.g.sword});
     }
-    return {result:p.result,t:this.clock,seq:p.seq,area:g.area,save:pack(g),down:g.down,hero:{...p.h,id:'me',path:Saga.view(p.h.path,g.chapter||1)},others,
-      foes:a.foes,shots:a.shots.map(({owner,step,...s})=>s),drops:a.drops,fx:g.fx.splice(0)};
+    return {age:g.client===6 ? this.clock-p.inputStart : undefined,result:p.result,t:this.clock,seq:p.seq,area:g.area,save:pack(g),down:g.down,hero:{...p.h,id:'me',path:Saga.view(p.h.path,g.chapter||1)},others,
+      foes:a.foes,shots:a.shots.filter(s=>g.client!==6 || s.owner!==p.key).map(({owner,step,...s})=>s),drops:a.drops,fx:g.fx.splice(0)};
   }
 }
 
@@ -458,7 +459,7 @@ export class WorldSession {
     if (!Number.isSafeInteger(m.seq) || m.seq<1) return this.drop(ws,4003,'sequence');
     s.active=now;
     if (!s.p) {
-      if (m.v!==3 && m.v!==4 && m.v!==5) return this.drop(ws,4002,'version');
+      if (m.v!==3 && m.v!==4 && m.v!==5 && m.v!==6) return this.drop(ws,4002,'version');
       if (typeof m.key!=='string' || !/^[a-f0-9]{32}$/.test(m.key)) return this.drop(ws,4003,'key');
       if (!unpack(m.save)) return this.drop(ws,4003,'save');
       const admit=g=>{

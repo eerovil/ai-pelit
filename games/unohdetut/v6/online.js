@@ -40,6 +40,7 @@ const WorldLink = (() => {
       mode='play';
     }
     tracks.clear();
+    resetPrediction();
     const permanent={
       4000:'Peli jatkuu toisessa ikkunassa.',
       4002:'Päivitä peli palaamalla pelilistaan.',
@@ -77,7 +78,7 @@ const WorldLink = (() => {
       let name='';
       try { name=localStorage.getItem('ai-pelit:_pelaaja:nimi'); } catch {}
       seq=0; sent=''; next=0; pending={}; previousInput={};
-      const greeting={v:5,key:game.key,name,outfit:AiPelitOutfits.current()?.id,save:pack(game)};
+      const greeting={v:6,key:game.key,name,outfit:AiPelitOutfits.current()?.id,save:pack(game)};
       send({},greeting);
     };
     let latest;
@@ -108,9 +109,9 @@ const WorldLink = (() => {
     const pause=mode!=='play';
     const m={mx:Math.round((inp.mx||0)*20)/20,mz:Math.round((inp.mz||0)*20)/20,
       hit:!!inp.hit,pause,talk:mode==='talk'?talkTo:null};
-    if (pause) pending={};
+    if (pause) { pending={}; pendingAt=null; }
     for (const action of ['hit','cast','dodge']) {
-      if (!pause && inp[action] && !previousInput[action]) pending[action]=true;
+      if (!pause && inp[action] && !previousInput[action]) { pending[action]=true; pendingAt ??= game.t; }
     }
     previousInput=inp;
     if (pending.finish) m.finish=pending.finish;
@@ -120,22 +121,87 @@ const WorldLink = (() => {
     if (!hello && performance.now()<next) return;
     sent=key;
     next=performance.now()+(slow?250:100);
-    ws.send(JSON.stringify({...hello,...m,...pending,seq:++seq}));
+    stamps.set(++seq, pendingAt ?? game.t);
+    pendingAt=null;
+    ws.send(JSON.stringify({...hello,...m,...pending,seq}));
     pending={};
+  }
+  // The world clock and phone clock have unrelated origins. Anchor the
+  // snapshot to the local start of the command it has been running.
+  const stamps=new Map();
+  let frames=[], localShots=[], pendingAt=null, correction=null, synced=false;
+  function resetPrediction() {
+    stamps.clear();
+    frames=[];
+    localShots=[];
+    pendingAt=correction=null;
+    synced=false;
+  }
+  function reconcile(s,reset) {
+    const h=game.heroes[0], at=stamps.get(s.seq);
+    if (reset || !synced || !Number.isFinite(s.age)) {
+      Object.assign(h,s.hero);
+      if (reset) resetPrediction();
+      synced=true;
+      return;
+    }
+    for (const id of stamps.keys()) if (id<s.seq) stamps.delete(id);
+    const target={...s.hero};
+    const view={...game,predict:true,shots:[],fx:[]};
+    // A long stall can outlive the history. In that case settle towards
+    // the actual snapshot until a fresh input gives us a new anchor.
+    const from=Math.min(at+s.age,stamps.get(s.seq+1)??Infinity,pendingAt??Infinity);
+    if (frames.length && from>=frames[0].t-.001) {
+      for (const f of frames) if (f.t>=from-.001) stepHero(view,target,f.inp,f.dt);
+    }
+    // Never rewind an animation, even if the server missed the press.
+    // Reconcile resources and position separately from its local clock.
+    const pose={};
+    for (const k of ['x','z','a','move','dodge','dx','dz','swing','combo','comboT','did']) pose[k]=h[k];
+    Object.assign(h,target,pose);
+    // Compare landing points, not two samples partway through the same
+    // dodge. Packet jitter changes its apparent phase, never its length.
+    const landing=body=>{
+      const end={x:body.x,z:body.z};
+      if (body.dodge>0) walk(game,end,body.dx*body.dodge*HERO.dodgeV,body.dz*body.dodge*HERO.dodgeV,HERO.r);
+      return end;
+    };
+    const a=landing(h), b=landing(target);
+    correction={x:b.x-a.x,z:b.z-a.z};
+    if (s.fx.some(f=>f[0]==='ouch') || Math.hypot(correction.x,correction.z)>4) {
+      h.x=target.x; h.z=target.z;
+      correction=null;
+    }
+  }
+  function predict(inp,dt) {
+    const h=game.heroes[0];
+    frames.push({t:game.t,inp,dt});
+    if (frames.length>120) frames.shift();
+    const view={...game,predict:true,shots:localShots};
+    stepHero(view,h,inp,dt);
+    stepShots(view,dt);
+    localShots=view.shots;
+    game.shots=game.shots.filter(s=>!s.local);
+    for (const shot of localShots) { shot.local=true; game.shots.push(shot); }
+    if (correction && h.dodge<=0) {
+      const k=1-Math.exp(-dt*15);
+      walk(game,h,correction.x*k,correction.z*k,HERO.r);
+      correction.x*=1-k; correction.z*=1-k;
+    }
   }
   function receive(s) {
     if (waiting && s.result?.seq===waiting) { waiting=0; if (!s.result.ok) say("Tilanne muuttui. Yritä uudelleen.",2); }
     const h=game.heroes[0], change=game.area!==s.area;
-    const previous={x:h.x,z:h.z};
-    const gap=Math.hypot(s.hero.x-h.x,s.hero.z-h.z);
-    const moving=stick || h.dodge>0;
-    Object.assign(h,s.hero);
-    if (!change && moving && gap<0.9 && !s.down && !s.fx.some(f=>['wake','ouch'].includes(f[0]))) Object.assign(h,previous);
     // Only the server can complete a conversation.
     const before={q:game.q,fire:game.fire,sword:game.sword};
     const {q,met,sword,fire,open,rest,rev}=s.save;
     Object.assign(game,{chapter:s.save.story.chapter,q,met,sword,fire,open});
     Object.assign(game,{rest,rev,area:s.area,down:s.down,foes:s.foes,shots:s.shots,drops:s.drops,fx:s.fx,others:s.others});
+    reconcile(s,change || s.down || s.fx.some(f=>f[0]==='wake'));
+    if (Number.isFinite(s.age)) {
+      game.fx=game.fx.filter(f=>!['dodge','swing','cast'].includes(f[0]));
+      game.shots.push(...localShots);
+    }
     game.registered=!!s.save.registered;
     if (change && mode==='bag') mode='play';
     if (change || s.down) { tracks.clear(); pending={}; letGo(); }
@@ -160,12 +226,8 @@ const WorldLink = (() => {
   function tick(inp,dt) {
     if (!ready) return;
     send(inp);
+    if (!game.down) predict(inp,dt);
     game.t+=dt;
-    if (game.down) return;
-    // Predict only the local figure. Neither a shot nor a strike can hurt a
-    // remote enemy here. The next snapshot resolves hits, recoil and gates.
-    const view={...game,predict:true,shots:[],fx:[]};
-    stepHero(view,game.heroes[0],inp,dt);
   }
   function start() {
     // One writer for the entire session, including migration and restart.
@@ -198,6 +260,7 @@ const WorldLink = (() => {
     if (rev!==game.rev) return say("Tilanne muuttui. Yritä uudelleen.",2);
     if (!ready || waiting || socket.readyState!==1) return;
     waiting=++seq;
+    stamps.set(seq,game.t);
     socket.send(JSON.stringify({seq,action,rev}));
   }
   return {start,tick,draw,receive,choose,stop,finish:id=>{if(ready) pending.finish=id;},get waiting(){return waiting;},get ready(){return ready;}};
