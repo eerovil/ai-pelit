@@ -117,7 +117,9 @@ def summary(log: str) -> list[str]:
 
 def result(commit: str) -> int:
     def api(path: str) -> str:
-        return subprocess.run(["gh", "api", f"repos/{REPO}/{path}"], check=True, stdout=subprocess.PIPE, text=True).stdout
+        # AgentDeck's gh reuses answers for minutes: ask for a new one, or a finished run reads as running.
+        return subprocess.run(["gh", "api", f"repos/{REPO}/{path}"], env={**os.environ, "AGENTDECK_GH_FRESH": "1"},
+                              check=True, stdout=subprocess.PIPE, text=True).stdout
 
     runs = json.loads(api(f"actions/runs?head_sha={commit}"))["workflow_runs"]
     if not runs:

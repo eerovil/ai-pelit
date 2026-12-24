@@ -1,5 +1,6 @@
 """scripts/github_tests.py, which runs picked 2D test files on GitHub's machines (#837)."""
 
+import json
 import subprocess
 import sys
 
@@ -89,3 +90,20 @@ def test_the_result_names_the_failures_and_the_count():
     assert github_tests.summary(log) == [
         "FAILED tests/test_a.py::test_y - AssertionError: assert 1 < 0",
         "======== 1 failed, 388 passed in 398.23s (0:06:38) ========"]
+
+
+def test_a_red_run_is_read_afresh_and_exits_red(monkeypatch, capsys):
+    """AgentDeck's gh answered "in progress" from its cache after the run had finished."""
+    answers = {"actions/runs?head_sha=abc": {"workflow_runs": [
+                   {"id": 5, "html_url": "https://x/5", "status": "completed", "conclusion": "failure"}]},
+               "actions/runs/5/jobs": {"jobs": [{"id": 9, "name": "tests (0)", "status": "completed", "conclusion": "failure"}]},
+               "actions/jobs/9/logs": "2026-12-24T14:53:51.8Z FAILED tests/test_a.py::test_y - assert 1 < 0\n"}
+
+    def gh(args, env, **_):
+        assert env["AGENTDECK_GH_FRESH"] == "1"
+        answer = answers[args[2].removeprefix("repos/eerovil/ai-pelit/")]
+        return subprocess.CompletedProcess(args, 0, answer if isinstance(answer, str) else json.dumps(answer))
+
+    monkeypatch.setattr(github_tests.subprocess, "run", gh)
+    assert github_tests.result("abc") == 1
+    assert "  FAILED tests/test_a.py::test_y" in capsys.readouterr().out
