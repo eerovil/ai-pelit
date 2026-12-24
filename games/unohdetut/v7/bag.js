@@ -54,7 +54,7 @@ const Satchel=(()=>{
     }
     if(panel.hidden) return;
     const rev=game.rev;
-    const key=[tab,selected,rev,game.area,fire,WorldLink.waiting,h.hp<h.maxHp,AiPelitOutfits.current()?.id].join();
+    const key=[tab,selected,rev,Land.here(game),fire,WorldLink.waiting,h.hp<h.maxHp,AiPelitOutfits.current()?.id].join();
     const hpText='Elämä '+Math.ceil(h.hp)+' / '+h.maxHp;
     if(last===key) {
       if(life) label(life,hpText);
@@ -196,13 +196,13 @@ const Satchel=(()=>{
         button(card,'back','Takaisin reppuun',true,()=>{selected=null;});
       }
     } else if(tab===2) {
-      const n=AREAS[game.area].chapter||1;
+      const n=AREAS[Land.here(game)].chapter||1;
       Saga.tasks(n).forEach(e=>{
         const i=e.index;
         const q=b.quests[i], ready=q===3;
         const box=group(e.name+' — '+(q===4?e.end:e.story));
-        button(box,'quest'+i,q===4?'Valmis · '+e.reward:ready?'Lunasta · '+e.reward:q?e.task+' · '+(q-1)+'/2':(n===1 && game.area!=='kyla'?'Käy Hiljalassa':'Ota tehtävä · '+e.reward),
-          (n>1 || game.area==='kyla') && (!q || ready));
+        button(box,'quest'+i,q===4?'Valmis · '+e.reward:ready?'Lunasta · '+e.reward:q?e.task+' · '+(q-1)+'/2':(n===1 && Land.here(game)!=='kyla'?'Käy Hiljalassa':'Ota tehtävä · '+e.reward),
+          (n>1 || Land.here(game)==='kyla') && (!q || ready));
       });
       note=n>1?'Ota ja lunasta tehtävät järvellä.':'Ota ja lunasta tehtävät Hiljalassa. Etsi saalis Kuusimetsästä.';
     } else {

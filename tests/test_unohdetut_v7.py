@@ -1,4 +1,4 @@
-"""Unohdetut v6 (#732): chapters 1 and 2 of the big role-playing game.
+"""Unohdetut v7 (#730): chapters 1 and 2 of the big role-playing game.
 
 The rules (world.js, foes.js, chapters.js are plain functions) are tested in the page on games of their
 own, the rest by playing with fingers. Case numbers (A1...) are the acceptance cases on the issue."""
@@ -10,17 +10,22 @@ import pytest
 from conftest import ROOT, turn
 
 pytestmark = pytest.mark.alone
-URL = "games/unohdetut/v6/"
+URL = "games/unohdetut/v7/"
 KEY = "ai-pelit:unohdetut:"
 FINGER = """([t, id, x, y]) => document.getElementById('c').dispatchEvent(new PointerEvent(t,
   { pointerId: id, clientX: x, clientY: y, bubbles: true, pointerType: 'touch' }))"""
 # brain(g, o): what a careful player does this step: { mx, mz, hit, dodge, cast }. It answers a
 # warning o.react seconds after it shows; o.dodge false never dodges, o.still only stands and hits.
 TOOLS = r"""
-const reach = (g, from) => { const D = new Map([[from.join(), 0]]), q = [from]; while (q.length) { const [x, z] = q.shift(), d = D.get(x + ',' + z); for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const k = (x + a) + ',' + (z + b); if (!D.has(k) && !solidCell(g, x + a, z + b) && AREAS[g.area].map[z + b]) { D.set(k, d + 1); q.push([x + a, z + b]); } } } return D; };
+const routes=new Map();
+const reach = (g, from) => {
+ g={...g,ground:null};
+ const key=[g.area,g.chapter,g.q,g.sword,g.open,...from].join();
+ if(routes.has(key)) return routes.get(key);
+  const D = new Map([[from.join(), 0]]), q = [from]; while (q.length) { const [x, z] = q.shift(), d = D.get(x + ',' + z); for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const k = (x + a) + ',' + (z + b); if (!D.has(k) && !solidCell(g, x + a, z + b) && (g.area==='maa'||AREAS[g.area].map[z+b])) { D.set(k, d + 1); q.push([x + a, z + b]); } } } if(routes.size>64) routes.clear(); routes.set(key,D); return D; };
 const cell = v => Math.floor(v / CELL);
 function toward(g, h, tx, tz) {
-  let c = [cell(tx), cell(tz)]; if (solidCell(g, ...c)) c = [c[0], c[1] + 1];
+  let c = [cell(tx), cell(tz)]; if (solidCell({...g,ground:null}, ...c)) c = [c[0], c[1] + 1];
   const D = reach(g, c), at = [cell(h.x), cell(h.z)], n = D.get(at.join());
   let gx = tx, gz = tz;
   if (n === undefined) { gx = mid(at[0]); gz = mid(at[1]); }
@@ -49,9 +54,9 @@ function brain(g, o = {}) {
   }
   if (h.hp < hpAt(h.lvl) * 0.7) { const F = cellsOf(g.area, 'F').map(([x, z]) => ({ x: mid(x), z: mid(z) })).sort((a, b) => far(a) - far(b))[0]; if (F) return far(F) < 2.1 ? { mx: 0, mz: 0 } : toward(g, h, F.x, F.z); }
   const p = goalSpot(g); if (!p) return { mx: 0, mz: 0 };
-  const s = spotNear(g, h), want = Chapters.get(AREAS[g.area].chapter||1).spots.some(q => q.area === g.area && q.x * CELL === p.x && q.z * CELL === p.z);
+  const s = spotNear(g,h), want = !!s;
   if (want && s && s.x * CELL === p.x && s.z * CELL === p.z) return { mx: 0, mz: 0, talk: true };
-  return Object.assign(toward(g, h, p.x, p.z), { cast: g.q === Q.RISUT && g.area === 'metsa' && far(p) < 7 });
+  return Object.assign(toward(g, h, p.x, p.z), { cast: g.q === Q.RISUT && Land.here(g) === 'metsa' && far(p) < 7 });
 }
 function fight(g) {
   // A fresh in-memory world imports this scene as a new hero.
@@ -103,26 +108,26 @@ def simulation(page):
       const world=window.sim=new SharedWorld(db);
       let p;
       WorldLink.start=()=>{
-        p=window.player=world.join('test',pack(game),'Testi','haalari');
+        p=window.player=world.join('test',pack(game),'Testi','haalari',7);
         game.key='0'.repeat(32); keep();
-        WorldLink.receive(structuredClone(world.snapshot(p)));
+        WorldLink.receive({...structuredClone(world.snapshot(p)),age:undefined});
       };
       WorldLink.tick=(inp,dt)=>{
-        world.command(p,inp);
+        world.command(p,{...inp,blocks:Land.around(p.h),tap:inp.hit,generation:p.g.generation});
         world.step(dt);
-        WorldLink.receive(structuredClone(world.snapshot(p)));
+        WorldLink.receive({...structuredClone(world.snapshot(p)),age:undefined});
         game.t+=dt;
       };
       WorldLink.draw=()=>{};
-      WorldLink.choose=action=>{world.command(p,{action,rev:game.rev}); WorldLink.receive(structuredClone(world.snapshot(p)));};
+      WorldLink.choose=action=>{world.command(p,{generation:p.g.generation,action,rev:game.rev}); WorldLink.receive({...structuredClone(world.snapshot(p)),age:undefined});};
       document.getElementById('talk').addEventListener('pointerup',()=>{
         if (mode==='play' && p) {
-          world.command(p,{finish:p.talk});
-          WorldLink.receive(structuredClone(world.snapshot(p)));
+          world.command(p,{generation:p.g.generation,finish:p.talk});
+          WorldLink.receive({...structuredClone(world.snapshot(p)),age:undefined});
         }
       });
       document.getElementById('c').addEventListener('pointerdown',()=>{
-        if (mode==='talk' && p) world.command(p,{pause:true,talk:talkTo});
+        if (mode==='talk' && p) world.command(p,{generation:p.g.generation,pause:true,talk:talkTo});
       });
     });
     """)
@@ -168,7 +173,7 @@ PLAY = "async ([until, limit]) => {" + TOOLS + r"""
   const said = [], seen = new Set(); let falls = 0;
   for (let i = 0; i < limit * 60; i++) {
     if (done()) return { ok: true, falls, said, s: Math.round(i / 60), lvl: game.heroes[0].lvl, areas: [...seen] };
-    seen.add(game.area);
+    seen.add(Land.here(game));
     if (mode === 'talk') { said.push(document.getElementById('words').textContent); up('talk'); continue; }
     if (mode === 'card') { said.push(document.getElementById('cardText').textContent); up('card'); continue; }
     const b = brain(game), was = game.down;
@@ -178,7 +183,7 @@ PLAY = "async ([until, limit]) => {" + TOOLS + r"""
     if (game.down > 0 && was <= 0) falls++;
     if (i % 600 === 0) await new Promise(r => setTimeout(r));
   }
-  return { ok: false, falls, said, q: game.q, area: game.area, x: game.heroes[0].x / CELL, z: game.heroes[0].z / CELL, hp: game.heroes[0].hp };
+  return { ok: false, goal:goalSpot(game),mode,falls, said, q: game.q, area: game.area, x: game.heroes[0].x / CELL, z: game.heroes[0].z / CELL, hp: game.heroes[0].hp };
 }"""
 
 
@@ -194,7 +199,7 @@ def test_a1_nobody_remembers_the_smith(site, context):
     page = open_game(site, context, size={"width": 360, "height": 640})
     start(page)
     got = page.evaluate(PLAY, ["game.q === Q.MIEKKA && mode === 'play'", 120])
-    assert got["ok"], got
+    assert got["ok"], str(got)
     words = " ".join(got["said"])
     assert "Ahjo on kylmä" in words and "Ei Hiljalassa ole koskaan ollut seppää" in words and "En tunne ketään Ilpoa" in words
     assert page.errors == []
@@ -219,27 +224,27 @@ def test_a2_one_thumb_walks_while_the_other_hits_and_dodges(site, context):
 def test_a3_the_whole_chapter_by_fingers_and_it_holds_after_a_reload(page):
     start(page)
     got = page.evaluate(PLAY, ["game.q === Q.LOPPU && mode === 'play'", 1500])
-    assert got["ok"], got
+    assert got["ok"], str(got)
     print("chapter:", {k: got[k] for k in ("s", "falls", "lvl")})
     assert set(got["areas"]) == {"kyla", "metsa", "korpi"} and got["falls"] <= 3
     assert any("Ilpo. " in w or "ääneen: Ilpo" in w for w in got["said"]) and "Luku 1 päättyy" in got["said"][-1]
     page.reload()
     page.wait_for_function("window.G3D && G3D.ready")
     page.click("#go")
-    assert page.evaluate("[game.q === Q.LOPPU, game.area, SPOTS.filter(s => s.area === 'kyla' && spotThere(s, game.q)).map(s => s.id)]") == [
+    assert page.evaluate("[game.q === Q.LOPPU, Land.here(game), SPOTS.filter(s => s.area === 'kyla' && spotThere(s, game.q)).map(s => s.id)]") == [
         True, "kyla", ["lyyli", "martta", "ilpo", "ontupa"]]
 
 
 def test_a4_a_fall_costs_nothing_but_the_way_back(site, context):
     page = open_game(site, context, save())
     page.click("#go")
-    page.evaluate("""() => { window.HOLD = true; const h = player.h; const f = sim.places.korpi.foes[1];
+    page.evaluate("""() => { window.HOLD = true; const h = player.h; sim.step(.01); const f = sim.places.maa.foes.find(f=>f.kind==='susi');
       h.x = f.x; h.z = f.z + 1; h.hp = 1; for (let i = 0; i < 60 * 8 && !(game.down > 0); i++) tick(1 / 60); }""")
     assert page.evaluate("game.down > 0")
     page.evaluate("for (let i = 0; i < 150; i++) tick(1 / 60)")
-    got = page.evaluate("""[game.down, game.heroes[0].hp === hpAt(3), game.heroes[0].lvl, game.heroes[0].xp, game.q, game.area, game.heroes[0].x, game.heroes[0].z,
-      game.foes.length === [...AREAS.korpi.map.join('')].filter(l => LETTER[l]).length]""")
-    assert got == [0, True, 3, 12, 6, "korpi", 23.75, 46, True]
+    got = page.evaluate("""[game.down, game.heroes[0].hp === hpAt(3), game.heroes[0].lvl, game.heroes[0].xp, game.q, Land.here(game), game.heroes[0].x, game.heroes[0].z,
+      game.foes.every(f=>Math.hypot(f.x-player.h.x,f.z-player.h.z)<34) && game.foes.length>0]""")
+    assert got == [0, True, 3, 12, 6, "korpi", 16.25, -126.5, True]
     assert page.errors == []
 
 
@@ -308,7 +313,7 @@ def test_a7_turning_the_phone_keeps_the_fight(site, context):
         turn(page, size)
         page.wait_for_function("s => W === s.width && H === s.height && G3D.project(game.heroes[0].x, 1, game.heroes[0].z)", arg=size)
         page.wait_for_timeout(200)
-        assert page.evaluate("mode === 'play' && game === same && game.t > t0 && game.area === 'korpi'")
+        assert page.evaluate("mode === 'play' && game === same && game.t > t0 && Land.here(game) === 'korpi'")
         assert page.evaluate("buttons().length === 3 && buttons().every(b => b.x - b.r >= 0 && b.x + b.r <= W && b.y - b.r >= 0 && b.y + b.r <= H)")
         x, y = page.evaluate("G3D.project(game.heroes[0].x, 1, game.heroes[0].z)")
         assert 0 < x < size["width"] and 0 < y < size["height"]
@@ -407,7 +412,7 @@ def test_reconnect_during_smith_dialogue_never_grants_local_sword(site, context)
     p.evaluate("reply(); startTalk('paja')")
     p.wait_for_function("sent.some(m=>m.talk==='paja')")
     p.evaluate("ws.onclose({code:1006})")
-    p.wait_for_function('sent.filter(m=>m.v===6).length===2')
+    p.wait_for_function('sent.filter(m=>m.v===7).length===2')
     assert p.evaluate("sent.at(-1).talk===null && mode==='play' && $('talk').hidden")
     p.evaluate("""() => {
       reply(); startTalk('paja');
@@ -482,7 +487,7 @@ def test_v3_one_choice_waits_for_its_own_reply(site, context):
     }""")
     p.tap('#go')
     p.wait_for_function('window.sent.length===1')
-    assert p.evaluate('sent[0].v===6 && !sent[0].save.path')
+    assert p.evaluate('sent[0].v===7 && !sent[0].save.path')
     p.evaluate('reply()')
     p.tap('#points')
     p.tap('[data-act="role3"]')
@@ -498,14 +503,14 @@ def test_lake_by_fingers(site, context):
     page = open_game(site, context, save(q=8, lvl=4, rest={"area":"kyla","x":17,"z":17}))
     page.click("#go")
     got = page.evaluate(PLAY, ["game.chapter===2 && game.q===3 && mode==='play'", 300])
-    assert got["ok"], got
-    assert got["areas"] == ["kyla", "2:saari", "2:sydan", "2:selka"]
+    assert got["ok"], str(got)
+    assert got["areas"] == ["kyla", "metsa", "2:saari", "2:sydan", "2:selka"]
     assert any("lainatulla" in line for line in got["said"])
     assert any("KAIKU!" in line for line in got["said"])
     print("lake seconds, falls, level", got["s"], got["falls"], got["lvl"])
     page.reload()
     page.click("#go")
-    assert page.evaluate("[game.chapter,game.q,game.area]") == [2,3,"2:selka"]
+    assert page.evaluate("[game.chapter,game.q,Land.here(game)]") == [2,3,"2:selka"]
     assert not page.errors
 
 
@@ -554,7 +559,7 @@ def test_lake_swipe_all_fires(site, context, width, height):
     button = p.locator(f'[data-act^="travel:{destination}/"]').last
     pos = button.bounding_box()
     p.touchscreen.tap(pos["x"]+20, pos["y"]+20)
-    assert p.evaluate("game.area") == destination
+    assert p.evaluate("Land.here(game)") == destination
     assert not p.errors
 
 
@@ -672,7 +677,7 @@ def test_local_moves_through_old_snapshots(site,context,delay):
       }
       return {trace,events,server:player.h.x-x};
     }""")
-    trace=result['trace']
+    trace=result["trace"]
     assert trace[0][1]>0 and trace[0][3]==['dodge']
     assert trace[50][2]>0 and trace[50][3]==['dodge','swing']
     assert result['events']==['dodge','swing','swing']
@@ -882,4 +887,162 @@ def test_dialogue_then_reconnect_with_actions_in_flight(site,context):
     }""")
     assert p.evaluate("WorldLink.ready && events.join()==='swing,dodge' && !player.input.dodge && !player.input.hit")
     assert p.evaluate("game.heroes[0].dodge===0 && game.heroes[0].swing<=0")
+    assert not p.errors
+
+
+def test_w3_retry_neighbour_without_leaving_ground(site,context):
+    p=open_game(site,context,save(),simulate=False)
+    delayed_world(p,0)
+    p.evaluate('''()=>{const load=Chapters.load; Chapters.load=n=>{Chapters.load=load;return Promise.reject(Error())}}''')
+    p.click('#go')
+    p.wait_for_function('!!window.player')
+    p.evaluate("""()=>{
+      Object.assign(player.h,{x:36*CELL-.6,z:mid(-24)});
+      for(let i=0;i<12;i++) network();
+    }""")
+    p.wait_for_function("msg.includes('uudelleen')",timeout=2500)
+    assert p.evaluate("""()=>{
+      const h=game.heroes[0];
+      // Isolate readiness from the personal story barrier.
+      const copy={...game,chapter:2};
+      walk(copy,h,1,0,HERO.r);
+      return h.x<36*CELL && !game.ground.has('3:-2');
+    }""")
+    p.evaluate("()=>{game.t+=3; for(let i=0;i<7;i++) network();}")
+    p.wait_for_function('!!Chapters.get(2)')
+    assert p.evaluate("""()=>{
+      for(let i=0;i<7;i++) network();
+      const h=game.heroes[0];
+      walk({...game,chapter:2},h,1,0,HERO.r);
+      return game.ground.has('3:-2') && h.x>36*CELL;
+    }""")
+    assert not p.errors
+
+
+@pytest.mark.parametrize('delay',[0,80,200])
+def test_w6_repeated_edge_crossings(site,context,delay):
+    p=open_game(site,context,save(),simulate=False)
+    delayed_world(p,delay)
+    p.click('#go')
+    p.wait_for_function('!!window.player')
+    got=p.evaluate("""()=>{
+      const h=game.heroes[0],events=[],crossings=[];
+      G3D.fx=f=>events.push(f[0]);
+      Object.assign(player.h,{x:29,z:mid(14)});
+      for(let i=0;i<30;i++) network();
+      for(let n=0;n<8;n++){
+        const sign=n%2?-1:1;
+        let old=h.x;
+        for(let i=0;i<96;i++){
+          WorldLink.tick({mx:i===0?sign:0,dodge:i===0,hit:i===42},1/60);
+          if(game.fx.length) happened();
+          if((i===0&&!h.dodge)||(i===42&&!h.swing)) throw Error('late start');
+          network();
+          if(sign*(h.x-old)<-1e-5) throw Error('pullback '+[i,h.x,old]);
+          old=h.x;
+        }
+        crossings.push(h.x>30);
+      }
+      return {events,crossings};
+    }""")
+    assert got==dict(events=['dodge','swing']*8,crossings=[True,False]*4)
+    assert not p.errors
+
+
+def test_w7_blade_frames_and_delayed_hit(site,context):
+    p=open_game(site,context,save(),dict(width=360,height=740),simulate=False)
+    delayed_world(p,200)
+    p.click('#go')
+    p.wait_for_function('!!window.player')
+    got=p.evaluate("""()=>{
+      const h=game.heroes[0],events=[],frames=[];
+      const fx=G3D.fx;
+      G3D.fx=f=>{events.push(f[0]);fx(f)};
+      Object.assign(player.h,{x:29,z:mid(14)});
+      for(let i=0;i<30;i++) network();
+      for(let i=0;i<70;i++){
+        WorldLink.tick({hit:i<33},1/60);
+        if(game.fx.length) happened();
+        network();
+        G3D.draw(game,1/60,i*1000/60);
+        frames.push({...G3D.motion(),combo:h.combo});
+      }
+      const miss=events.slice();
+      const hits=[91,92].map(id=>['hit',30,35,20,false,{id,life:'f'+id,cue:1}]);
+      for(let i=0;i<2;i++) WorldLink.receive({...structuredClone(sim.snapshot(player)),fx:hits});
+      return {events,miss,frames};
+    }""")
+    assert got['miss']==['swing']*3
+    assert got['events']==got['miss']+['hit','hit']
+    frames=got['frames']
+    assert {f['combo'] for f in frames if 2<=f['points']<=6}=={0,1,2}
+    assert frames[-1]['points']==0
+    for a,b in zip(frames,frames[1:]):
+        assert a['blocks']==9
+        for key,bound in [('arm',1.2),('body',.42)]:
+            assert max(abs(u-v) for u,v in zip(a[key],b[key]))<bound
+    assert not p.errors
+
+
+def test_w5_distant_chapters_do_not_build_on_the_phone(site,context):
+    p=open_game(site,context,save(),simulate=False)
+    delayed_world(p,0)
+    p.click('#go')
+    p.wait_for_function('!!window.player')
+    p.evaluate("()=>{for(let i=0;i<8;i++)network()}")
+    got=p.evaluate("""async()=>{
+      await Chapters.load(2);
+      let reads=0;
+      const h=game.heroes[0];
+      function draw(){
+        G3D.draw(game,1/60,500);
+        const {blocks,geometries}=G3D.motion();
+        return [blocks,geometries,Chapters.loaded.size,reads];
+      }
+      const home=draw();
+      for(let n=3;n<=100;n++) {
+        Land.register(n,{land:{bank:[n*48,0,12,12]}});
+        Chapters.add(n,()=>{
+          reads++;
+          return {areas:{bank:{theme:'kyla',map:Array(12).fill('....,.......')}},last:3};
+        });
+      }
+      const expanded=draw(),samples=[];
+      for(const n of [100,4,50,82,11,69,93,3]) {
+        game.generation++;
+        h.x=mid(n*48+3); h.z=mid(3);
+        Chapters.prune(new Set([n,100]));
+        Chapters.get(n);
+        samples.push(draw());
+      }
+      return {home,expanded,samples};
+    }""")
+    assert got['home']==got['expanded']
+    assert got['home'][0]==9 and got['home'][3]==0
+    assert got['samples'][-1][-1]==8
+    for blocks,geometries,loaded,_ in got['samples']:
+        assert blocks==9 and loaded<=4
+        assert geometries<=got['home'][1]+10
+    assert not p.errors
+
+
+def test_w5_skip_hidden_route_during_boss_fight(site,context):
+    p=open_game(site,context,save(),simulate=False)
+    delayed_world(p,0)
+    p.click('#go')
+    p.wait_for_function('!!window.player')
+    calls=p.evaluate("""()=>{
+      for(let i=0;i<8;i++) network();
+      const boss=newFoe('hirvi',mid(8),mid(-65),1);
+      game.foes=[boss];
+      let searches=0;
+      Land.guide=()=>{searches++;return null;};
+      boss.awake=true;
+      for(let i=0;i<5;i++){boss.x+=CELL;hud(1/60);}
+      const hidden=searches;
+      boss.awake=false;
+      hud(1/60);
+      return [hidden,searches];
+    }""")
+    assert calls==[0,1]
     assert not p.errors
