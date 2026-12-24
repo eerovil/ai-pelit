@@ -1,6 +1,6 @@
 // The loop, the touches, the way from scene to scene, and the menu.
 'use strict';
-const SCENES = [sofa, room, table, fridge, pantry, hole];
+const SCENES = [sofa, room, table, fridge, pantry, hole, yard, sling, stop, ride, bakery, roof];
 const $ = id => document.getElementById(id);
 const canvas = $('kuva'), back = $('tausta'), ctx = canvas.getContext('2d'), bctx = back.getContext('2d');
 const gagKey = (sc, id) => sc.id + ':' + id;
@@ -20,7 +20,7 @@ function setScene(i) {
 }
 function goScene(i) {
   setScene(i); G.mode = 'peli'; G.iris = 0;
-  G.M.show = i !== 3; G.M.x = view.R + 400; // off the stage until a scene brings it in
+  G.M.show = G.sc !== fridge; G.M.x = view.R + 400; // off the stage until a scene brings it in
   G.act = script((function* () { const open = tw(0.5, k => { G.iris = k; }); yield open; yield* G.sc.start(G.P, G.N, G.M); rest(G.N); G.N.y = FLOOR; })());
 }
 function playGag(id) {
@@ -29,12 +29,17 @@ function playGag(id) {
   save.gagit[gagKey(sc, id)] = 1; writeSave();
   G.act = script((function* () {
     const over = yield* sc.gag[id].call(sc, G.P, G.N, G.M);
-    if (!over) { const f = G.N.fat; rest(G.N); G.N.fat = f; return; }
-    save.nyt = i < 5 ? i + 1 : 0; save.auki = Math.max(save.auki, Math.min(i + 1, 5)); writeSave(); // earned: saved at once
+    if (!over) { const f = G.N.fat; rest(G.N); G.N.fat = f; if (sc.pal) yield* home(G.M, sc.pal); return; }
+    save.nyt = i < LAST ? i + 1 : 0; save.auki = Math.max(save.auki, Math.min(i + 1, LAST)); writeSave(); // earned: saved at once
     yield tw(0.55, k => { G.iris = 1 - k; });
     yield 0.25;
-    if (i < 5) G.next = i + 1; else G.next = 'loppu';
+    if (i < LAST) G.next = i + 1; else G.next = 'loppu';
   })());
+}
+function* home(m, x) { // the friend goes back to its place
+  Object.assign(m, { y: FLOOR, rot: 0, sx: 1, sy: 1, arm: 0, hold: null, talk: 0, mouth: 0, mood: 'virne' });
+  if (Math.abs(m.x - x) > 1) yield walk(m, x, 260);
+  m.dir = -1;
 }
 let pokes = 0;
 function* poke(n) {
@@ -106,7 +111,7 @@ canvas.addEventListener('pointerdown', e => {
   finger = e.pointerId; try { canvas.setPointerCapture(finger); } catch (err) { /* the touch is already over */ }
   press(...stagePoint(e));
 });
-canvas.addEventListener('pointermove', e => { if (e.pointerId === finger && G.sc.drag) { G.idle = 0; G.sc.drag(G.P, G.N, stagePoint(e)[0]); } });
+canvas.addEventListener('pointermove', e => { if (e.pointerId === finger && G.sc.drag) { G.idle = 0; G.sc.drag(G.P, G.N, ...stagePoint(e)); } });
 for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) canvas.addEventListener(t, e => { if (e.pointerId === finger) { finger = null; if (G.sc.release) G.sc.release(G.P); } });
 
 // ---- Menu and end
@@ -123,7 +128,7 @@ function showMenu() {
 }
 function play(i) { wakeVoice(); $('valikko').hidden = $('loppu').hidden = true; $('valikkoon').hidden = false; save.nyt = i; writeSave(); goScene(i); }
 function showEnd() {
-  setScene(5); G.mode = 'loppu'; G.iris = 1; G.N.x = 130; G.M.show = true; G.M.x = 232; G.N.mood = 'ilo'; G.M.mood = 'ilo'; G.P.eyes = false;
+  setScene(LAST); G.mode = 'loppu'; G.iris = 1; G.N.x = 130; G.M.show = true; G.M.x = 232; G.N.mood = 'ilo'; G.M.mood = 'ilo'; G.P.giant = null; G.P.piece = { x: -999, y: 0, s: 1, rot: 0 }; Object.assign(G.P.gull, { x: 192, y: FLOOR - 98, mood: 'ilo' });
   const n = allFound(), all = allGags();
   $('tulos').textContent = n < all ? `Hassutuksia löytyi ${n}/${all}. Loput löytyvät, kun napautat eri järjestyksessä.` : `Löysit kaikki ${all} hassutusta!`;
   $('loppu').hidden = false; $('valikkoon').hidden = true;

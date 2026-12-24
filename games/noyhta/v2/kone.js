@@ -84,14 +84,16 @@ function babble(pitch, n, up = 0) {
 
 // ---- Save: how far the player is and which gags they have found.
 const KEY = 'ai-pelit:noyhta:tallenne';
+const LAST = 11, SEEN = 'kolo:juusto'; // the last scene; the joke that ended version 1
 const save = { nyt: 0, auki: 0, gagit: {} };
 function loadSave() {
   try {
     const d = JSON.parse(localStorage.getItem(KEY));
     if (!d || typeof d !== 'object') return;
-    const n = v => (Number.isInteger(v) ? clamp(v, 0, 5) : 0);
+    const n = v => (Number.isInteger(v) ? clamp(v, 0, LAST) : 0);
     save.auki = n(d.auki); save.nyt = Math.min(n(d.nyt), save.auki);
     if (d.gagit && typeof d.gagit === 'object') for (const k in d.gagit) if (d.gagit[k] === 1) save.gagit[k] = 1;
+    if (save.gagit[SEEN] && save.auki < 6) { save.auki = 6; if (!save.nyt) save.nyt = 6; } // saw the old ending: on to the yard
   } catch (e) { /* a broken or missing save is a new game */ }
 }
 function writeSave() { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch (e) { /* full or blocked */ } }
