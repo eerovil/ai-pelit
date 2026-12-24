@@ -83,6 +83,21 @@ const FOE = {
     if (f.st === 'chase') { if (d < 2.4 && f.t <= 0) wind(f, 0.85, ux, uz); else if (d > 1.5) go(g, f, ux, uz, k.v, dt); }
     else { if (f.t <= 0) { slam(g, f, SLAM, k.dmg); f.st = 'rest'; f.t = 1.3; } }
   },
+  stamp(g,f,h,d,ux,uz,dt,k) {
+    if(f.t>1e-9) return;
+    const inside=o=>o.hp>0 && Land.boundary(o.x,o.z)===Land.boundary(f.x0,f.z0) && Land.permits(g.personal?.(o.id),f);
+    if(f.st==='chase') {
+      wind(f,f.hp<k.hp/2?.9:1.2,ux,uz);
+      f.casts=g.heroes.filter(inside).map(({x,z})=>({x,z}));
+      return;
+    }
+    for(const {x,z} of f.casts) g.fx.push(['slam',x,z,k.radius]);
+    for(const hero of g.heroes) if(inside(hero) && f.casts.some(({x,z})=>Math.hypot(hero.x-x,hero.z-z)<k.radius)) {
+      hurtHero(g,hero,k.dmg,0,0,f);
+    }
+    f.casts=null;
+    f.st='rest'; f.t+=.55;
+  },
   velka(...args) { Chapters.get(4).shadow(...args); },
   louhi(g,f,h,d,ux,uz,dt,k) {
     if(f.t>1e-9) return;

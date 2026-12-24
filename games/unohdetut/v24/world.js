@@ -233,14 +233,14 @@ function hurtFoe(g, f, dmg, dx, dz, push, owner, step, cue, chapter, hunts) {
   if (f.hp<=0) return;
   const k = KIND[f.kind];
   // The boss's bark is hard, and soft only while it is dazed from running into a tree.
-  if (k.boss) { dmg *= f.st === 'stun' ? 1.8 : 0.12; if (f.st !== 'stun' && !g.hinted) { g.hinted = true; g.fx.push(['hint', k.hint || 'Kuori on kova! Houkuttele hirvi päin puita.']); } }
+  if (k.boss && !k.exposed) { dmg *= f.st === 'stun' ? 1.8 : 0.12; if (f.st !== 'stun' && !g.hinted) { g.hinted = true; g.fx.push(['hint', k.hint || 'Kuori on kova! Houkuttele hirvi päin puita.']); } }
   dmg = Math.round(dmg);
   if (owner && g.credit && dmg>0) g.credit(f,owner,step,chapter??g.chapter,hunts);
   const contact=[f.x,f.z];
   f.hp -= dmg; f.hurt = 0.18; f.awake = true;
   if (!k.heavy) { walk(g, f, dx * push, dz * push, k.r); if (f.st !== 'act') { f.st = 'rest'; f.t = Math.max(f.t, 0.3); } }
   if(dmg>0) {
-    const event=['hit',...contact,dmg,k.boss && f.st!=='stun'];
+    const event=['hit',...contact,dmg,k.boss && !k.exposed && f.st!=='stun'];
     if(g.impact) event.push(g.impact(f,cue));
     g.fx.push(event);
   }

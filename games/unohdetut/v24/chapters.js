@@ -29,6 +29,12 @@ const Chapters=(()=>{
     fires:['6:salmi/14/5','6:luoto/8/3'],file:'chapter6.js',
     errands:['Sadepaita','Verkon silmät','Hylkeen laulu'],
     land:{salmi:[40,-228,24,16],luoto:[40,-248,24,20],kari:[40,-262,24,14]}});
+  atlas.set(7,{name:'Kultamylly',entry:[51,-263],names:{portti:'Vaskiveräjä',tori:'Kultakaupunki',paja:'Neidon ahjo'},
+    fires:['7:portti/14/5','7:tori/8/3'],file:'chapter7.js',
+    decisions:{18:[{label:'Anna Ailille',end:'Annoit soljen Ailille. Hän peitti ruostetahran hihallaan.'},
+        {label:'Anna Otsolle',end:'Annoit soljen Otsolle. Hän näytti, miten naulan kanta lukitsee sen.'}]},
+    errands:['Kaksi omistajaa','Yövartija','Kolmas lyönti'],
+    land:{portti:[40,-278,24,16],tori:[40,-298,24,20],paja:[40,-312,24,14]}});
   const factories=new Map();
   function prune(active) {
     for(const [n,c] of loaded) {
