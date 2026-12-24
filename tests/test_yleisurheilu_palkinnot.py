@@ -12,7 +12,7 @@ import pytest
 from conftest import ROOT
 
 EVENTS = ["korkeushyppy/v18", "pituushyppy/v21", "seivashyppy/v19", "keihas/v21", "kuula/v15",
-          "moukari/v17", "makihyppy/v14", "saappaanheitto/v4", "uimahyppy/v2"]
+          "moukari/v17", "makihyppy/v15", "saappaanheitto/v4", "uimahyppy/v2"]
 
 pytestmark = pytest.mark.games(*sorted({e.split("/")[0] for e in EVENTS}))
 

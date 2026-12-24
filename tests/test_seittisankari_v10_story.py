@@ -42,13 +42,13 @@ def chapter_list(page):
 def test_the_menu_has_tarina_and_the_chapter_list_opens_one_chapter_at_a_time(site, context):
     page = open_game(site, context)
     assert page.locator("#story").inner_text() == "📖 Tarina · Luku 1/8"
-    page.click("#story")
+    page.tap("#story")
     rows = chapter_list(page)
     assert len(rows) == 8
     assert rows[0] == ["1. Ensimmäinen ilta", False]
     assert all(d for _, d in rows[1:]) and rows[7][0] == "🔒 8. Huipulla"
     page.evaluate(f"localStorage.setItem('{KEY}tarina', JSON.stringify({{done: 3, best: {{0: 61.5, 1: 90, 2: 75}}}}))")
-    page.click("#chBack"); page.click("#story")
+    page.tap("#chBack"); page.tap("#story")
     rows = chapter_list(page)
     assert [d for _, d in rows] == [False] * 4 + [True] * 4
     assert rows[0][0] == "1. Ensimmäinen ilta ✔ 1:01,5"
@@ -85,8 +85,8 @@ def test_every_chapter_runs_its_missions_in_order_and_no_early_chapter_has_a_lim
 
 def test_a_chapter_opens_with_its_cutscene_plays_to_the_end_and_unlocks_the_next(site, context):
     page = open_game(site, context)
-    page.click("#story")
-    page.click("#chList button >> nth=0")
+    page.tap("#story")
+    page.tap("#chList button >> nth=0")
     assert page.locator("#cut").is_visible()
     assert page.locator("#cutTitle").inner_text() == "Luku 1 · Ensimmäinen ilta"
     # A look over the city, Kallio on a roof, then the first mission's roof with its radio line.
@@ -96,10 +96,10 @@ def test_a_chapter_opens_with_its_cutscene_plays_to_the_end_and_unlocks_the_next
     t0 = page.evaluate("[world.t, world.gt]")
     page.wait_for_timeout(300)
     assert page.evaluate("mode === 'cut' && [world.t, world.gt]") == t0
-    page.click("#cut")                                     # tap: the city shot ends early
+    page.tap("#cut")                                     # tap: the city shot ends early
     assert page.locator("#cutWho").inner_text() == "Komisario Kallio"
     assert page.locator("#cutText").inner_text() == "Hei, sinä siellä seinällä! Olen komisario Kallio."
-    page.click("#cut"); page.click("#cut")
+    page.tap("#cut"); page.tap("#cut")
     assert page.evaluate("cut.shots[cut.i].k") == "target"
     assert page.locator("#cutText").inner_text() == "Kiipeä tuon matalan talon katolle."
     assert page.locator("#cutTap").inner_text() == "Aloita ▶"
@@ -107,7 +107,7 @@ def test_a_chapter_opens_with_its_cutscene_plays_to_the_end_and_unlocks_the_next
     cam = page.evaluate("L3D.camAt()")
     flag = page.evaluate("[world.flag.x, world.flag.y, world.flag.z]")
     assert 10 < sum((a - b) ** 2 for a, b in zip(cam, flag)) ** 0.5 < 30
-    page.click("#cut")
+    page.tap("#cut")
     page.wait_for_function("mode === 'play' && world.kind === 'katto'")
     assert page.locator("#cut").is_hidden()
     # The radio line plays over the round, which goes on under it.
@@ -125,13 +125,13 @@ def test_a_chapter_opens_with_its_cutscene_plays_to_the_end_and_unlocks_the_next
     page.wait_for_function("mode === 'cut'", timeout=6000)
     assert page.locator("#cutTitle").inner_text() == "Luku 1 valmis!"
     assert page.evaluate("cut.shots.map(s => s.k)") == ["roof"]
-    page.click("#cutSkip")
+    page.tap("#cutSkip")
     assert page.locator("#endTitle").inner_text() == "Luku 1 valmis!"
     assert "uusi ennätys" in page.locator("#endNote").inner_text()
     assert page.locator("#next").inner_text() == "Luku 2: Kattovarkaat ▶"
-    page.click("#next")
+    page.tap("#next")
     assert page.locator("#cutTitle").inner_text() == "Luku 2 · Kattovarkaat"
-    page.click("#cutSkip")
+    page.tap("#cutSkip")
     page.wait_for_function("mode === 'play' && world.kind === 'rosvot' && world.crooks.length === 3")
     # A mission with a cutscene of its own: first a moment of play (the "done" text), then the
     # scene, Kallio on the roof and the leaping robbers, then on with the play.
@@ -142,7 +142,7 @@ def test_a_chapter_opens_with_its_cutscene_plays_to_the_end_and_unlocks_the_next
     assert page.evaluate("cut.shots.map(s => s.k)") == ["roof", "target"]
     assert page.locator("#cutTitle").is_hidden()
     assert page.locator("#cutText").inner_text() == "Nuo rosvot ovat nopeampia."
-    page.click("#cutSkip")
+    page.tap("#cutSkip")
     page.wait_for_function("mode === 'play' && world.kind === 'pakenevat' && !world.cutQ")
     assert page.errors == []
 
@@ -150,16 +150,16 @@ def test_a_chapter_opens_with_its_cutscene_plays_to_the_end_and_unlocks_the_next
 def test_the_last_chapters_closing_scene_shows_varjo_webbed_and_no_helicopter(site, context):
     page = open_game(site, context)
     page.evaluate(f"localStorage.setItem('{KEY}tarina', JSON.stringify({{done: 7, best: {{}}}}))")
-    page.click("#story")
-    page.click("#chList button >> nth=7")
-    page.click("#cutSkip")
+    page.tap("#story")
+    page.tap("#chList button >> nth=7")
+    page.tap("#cutSkip")
     page.evaluate("world.story.step = 1; startMission(world)")
     page.evaluate(FINISH + "(world)")
     page.wait_for_function("mode === 'cut'", timeout=6000)
     r = page.evaluate("[cut.shots.map(s => s.k), cutView(0).actors.map(a => [a.id, !!a.caught])]")
     assert r[0] == ["varjo", "roof"]
     assert ["varjo", True] in r[1] and not any(a == "kopteri" for a, _ in r[1])
-    page.click("#cutSkip")
+    page.tap("#cutSkip")
     assert page.locator("#endTitle").inner_text() == "Kaupunki on turvassa!"
     assert page.locator("#next").is_hidden()
     assert page.errors == []
@@ -257,9 +257,9 @@ def test_a_mission_out_of_time_fails_and_starts_again_but_done_wins_the_same_ste
 def test_out_of_time_shows_a_card_to_try_again(site, context):
     page = open_game(site, context)
     page.evaluate(f"localStorage.setItem('{KEY}tarina', JSON.stringify({{done: 5, best: {{}}}}))")
-    page.click("#story")
-    page.click("#chList button >> nth=4")
-    page.click("#cutSkip")
+    page.tap("#story")
+    page.tap("#chList button >> nth=4")
+    page.tap("#cutSkip")
     page.wait_for_function("mode === 'play' && world.kind === 'pelasta'")
     assert page.evaluate("world.lim") == 90
     page.evaluate("world.gt = world.lim - 0.05")
@@ -267,7 +267,7 @@ def test_out_of_time_shows_a_card_to_try_again(site, context):
     assert page.locator("#cardTitle").inner_text() == "Liian myöhään!"
     assert "verkkoon" in page.locator("#cardLines").inner_text()
     assert page.locator("#cardGo").inner_text() == "Yritä uudelleen"
-    page.click("#cardGo")
+    page.tap("#cardGo")
     page.wait_for_function("mode === 'play' && world.kind === 'pelasta' && !world.fail && world.gt < 1")
     assert page.errors == []
 
@@ -278,29 +278,29 @@ def test_leaving_mid_chapter_keeps_its_step_and_clock_and_never_touches_the_free
       localStorage.setItem('{KEY}tehtavat', '7');
       localStorage.setItem('{KEY}kierros2', JSON.stringify({{h: {{x: 10, y: 0, z: 10, yaw: 0, st: 'air'}}, g: 5, gt: 3}}))""")
     before = page.evaluate(f"['tehtavat', 'kierros2', 'tehtava4'].map(k => localStorage.getItem('{KEY}' + k))")
-    page.click("#story")
-    page.click("#chList button >> nth=3")
-    page.click("#cutSkip")
+    page.tap("#story")
+    page.tap("#chList button >> nth=3")
+    page.tap("#cutSkip")
     page.wait_for_function("mode === 'play' && world.kind === 'torni'")
     page.evaluate(FINISH + "(world)")
     page.wait_for_function("mode === 'cut' && world.story.step === 1 && world.kind === 'putoava'", timeout=4000)
-    page.click("#cutSkip")
+    page.tap("#cutSkip")
     page.wait_for_function("mode === 'play'")
     # (Far enough from the hanging person that he does not let go.)
     pos = page.evaluate("world.gt = 12.5; [Math.round(world.hero.x), Math.round(world.hero.z)]")
-    page.click("#quit")
+    page.tap("#quit")
     page.reload()
     page.wait_for_function("mode === 'menu'")
-    page.click("#story")
+    page.tap("#story")
     assert chapter_list(page)[3][0] == "4. Viesti tornissa · jatka"
-    page.click("#chList button >> nth=3")
+    page.tap("#chList button >> nth=3")
     page.wait_for_function("mode === 'play'")     # straight on, no cutscene
     r = page.evaluate("[world.story.ch, world.story.step, world.kind, world.gt, world.crooks.length, Math.round(world.hero.x), Math.round(world.hero.z)]")
     assert r[:3] == [3, 1, "putoava"] and abs(r[3] - 12.5) < 0.5 and r[4] == 1 and r[5:] == pos
     after = page.evaluate(f"['tehtavat', 'kierros2', 'tehtava4'].map(k => localStorage.getItem('{KEY}' + k))")
     assert after == before
     # The free city still opens its own round and count.
-    page.click("#quit"); page.click("#free")
+    page.tap("#quit"); page.tap("#free")
     page.wait_for_function("mode === 'play' && world && !world.story")
     assert page.evaluate("world.done") == 7 and page.evaluate("world.goal") == 5
     assert page.errors == []
@@ -309,14 +309,14 @@ def test_leaving_mid_chapter_keeps_its_step_and_clock_and_never_touches_the_free
 @pytest.mark.parametrize("size", [(360, 640), (740, 360)])
 def test_the_chapter_list_and_cutscenes_fit_upright_and_sideways(site, context, size):
     page = open_game(site, context, *size)
-    page.click("#story")
+    page.tap("#story")
     for sel in ["#chList button >> nth=0", "#chList button >> nth=7", "#chBack"]:
         b = page.locator(sel).bounding_box()
         assert b["y"] >= 0 and b["y"] + b["height"] <= size[1] and b["x"] + b["width"] <= size[0], sel
-    page.click("#chList button >> nth=0")
+    page.tap("#chList button >> nth=0")
     b = page.locator("#cutTitle").bounding_box()
     assert b["y"] >= 0 and b["x"] >= 0 and b["x"] + b["width"] <= size[0]
-    page.click("#cut")
+    page.tap("#cut")
     for sel in ["#cutSkip", "#cutLine", "#cutTap"]:
         b = page.locator(sel).bounding_box()
         assert b["y"] >= 0 and b["y"] + b["height"] <= size[1] and b["x"] >= 0 and b["x"] + b["width"] <= size[0], sel
@@ -324,7 +324,7 @@ def test_the_chapter_list_and_cutscenes_fit_upright_and_sideways(site, context, 
     a, b = page.locator("#cutSkip").bounding_box(), page.locator("#cutLine").bounding_box()
     assert a["y"] + a["height"] < b["y"]
     # Out of time: the card to try again fits too.
-    page.click("#cutSkip")
+    page.tap("#cutSkip")
     page.evaluate("world.story.ch = 4; world.lim = 90; world.gt = 89.99; world.kind = 'pelasta'; world.crooks = [newCleaner(world.hero, rng(1))]")
     page.wait_for_function("mode === 'card'")
     for sel in ["#cardTitle", "#cardLines", "#cardGo", "#cardAlt"]:
@@ -492,27 +492,27 @@ def test_three_bombs_and_the_money_bag_are_roofs_in_a_row_under_one_clock(site, 
 def test_a_row_of_roofs_and_other_chapters_keep_their_place_when_leaving(site, context):
     page = open_game(site, context)
     page.evaluate(f"localStorage.setItem('{KEY}tarina', JSON.stringify({{done: 7, best: {{0: 50}}}}))")
-    page.click("#story")
-    page.click("#chList button >> nth=6")
-    page.click("#cutSkip")
+    page.tap("#story")
+    page.tap("#chList button >> nth=6")
+    page.tap("#cutSkip")
     page.wait_for_function("mode === 'play' && world.kind === 'pommit'")
     # One bomb defused, then away.
     g = page.evaluate("""(() => { const w = world, t = roofTop(CITY[w.goal]); w.hero.x = t.x; w.hero.y = t.y; w.hero.z = t.z; w.hero.st = 'ground';
       const g0 = w.goal; stepRound(w, STEP, rng(1)); return [g0, w.goal, w.seq]; })()""")
     assert g[2] == 1 and g[1] != g[0]
-    page.click("#quit")
+    page.tap("#quit")
     # Another chapter started in between does not lose chapter 7.
-    page.click("#story")
-    page.click("#chList button >> nth=2")
-    page.click("#cutSkip")
+    page.tap("#story")
+    page.tap("#chList button >> nth=2")
+    page.tap("#cutSkip")
     page.wait_for_function("mode === 'play'")
-    page.click("#quit")
+    page.tap("#quit")
     page.reload()
     page.wait_for_function("mode === 'menu'")
-    page.click("#story")
+    page.tap("#story")
     rows = [t for t, _ in chapter_list(page)]
     assert rows[6].endswith("· jatka") and rows[2].endswith("· jatka")
-    page.click("#chList button >> nth=6")
+    page.tap("#chList button >> nth=6")
     page.wait_for_function("mode === 'play'")
     r = page.evaluate("[world.kind, world.seq, world.goal, world.used]")
     assert r[0] == "pommit" and r[1] == 1 and r[2] == g[1] and r[3] == [g[0]]

@@ -3,7 +3,7 @@
 on aanet-5, whose chime is softer, at 0.08 (Eero found it too loud at 0.25).
 
 games/pituushyppy/v21, games/keihas/v21, games/kuula/v15, games/moukari/v17, games/korkeushyppy/v18,
-games/seivashyppy/v19, games/makihyppy/v14, games/saappaanheitto/v4, games/uimahyppy/v2.
+games/seivashyppy/v19, games/makihyppy/v15, games/saappaanheitto/v4, games/uimahyppy/v2.
 """
 
 import json
@@ -13,7 +13,7 @@ import pytest
 from conftest import ROOT
 from test_yleisurheilu_vuorot import MARK, on_turn, room
 
-EVENTS = ["pituushyppy/v21", "keihas/v21", "kuula/v15", "moukari/v17", "korkeushyppy/v18", "seivashyppy/v19", "makihyppy/v14", "saappaanheitto/v4", "uimahyppy/v2"]
+EVENTS = ["pituushyppy/v21", "keihas/v21", "kuula/v15", "moukari/v17", "korkeushyppy/v18", "seivashyppy/v19", "makihyppy/v15", "saappaanheitto/v4", "uimahyppy/v2"]
 pytestmark = pytest.mark.games(*sorted({e.split("/")[0] for e in EVENTS}))
 
 
