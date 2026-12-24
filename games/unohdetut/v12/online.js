@@ -1,7 +1,7 @@
 'use strict';
 // Only input changes go up. Enemy and player positions always come from the world.
 const WorldLink = (() => {
-  let unlock, waiting=0;
+  let unlock, waiting=0, deadline=0, actionName;
   let socket, retry, watchdog, attempts=0, seq=0, sent='', next=0, slow=false;
   let ready=false, pending={}, previousInput={}, tracks=new Map(), stopped=false;
   const notice = message => {
@@ -26,7 +26,7 @@ const WorldLink = (() => {
     clearTimeout(watchdog);
     watchdog=setTimeout(()=>{
       if (socket===ws) { ws.close(); offline(ws,0); }
-    },12000);
+    },waiting?Math.max(0,deadline-performance.now()):12000);
   }
   function offline(ws,code) {
     if (socket!==ws) return;
@@ -60,6 +60,16 @@ const WorldLink = (() => {
       code===4005?'Maailma on tauolla. Yritetään pian uudelleen…':'Yhteys katkesi. Etsitään maailmaa…');
     retry=setTimeout(connect,delay);
   }
+  // The phone only receives the visible bag, never the private overflow rows.
+  function displayable(s) {
+    const b=s.hero?.path;
+    return Number.isSafeInteger(s.save?.rev) && s.save.rev>=(game.rev??0) &&
+      Number.isSafeInteger(s.hero?.lvl) && s.hero.lvl>0 && s.save.story &&
+      [s.fx,s.foes,s.shots,s.others,b?.quests,b?.bag,b?.worn,b?.skills,b?.stats].every(Array.isArray) &&
+      b.worn.length===3 && b.stats.length===3 && b.skills.length===Saga.tree.length &&
+      b.bag.every(Saga.piece) && b.worn.every((i,slot)=>i===-1 || b.bag[i]?.slot===slot) &&
+      typeof b.fires==='string' && (!b.pending || (Saga.piece(b.offer) && Array.isArray(b.upgrades)));
+  }
   function connect() {
     clearTimeout(retry);
     if (stopped) return;
@@ -88,6 +98,11 @@ const WorldLink = (() => {
       if (ws!==socket) return;
       arm(ws);
       const state=JSON.parse(e.data);
+      if(!displayable(state)) {
+        latest=null; ready=false; letGo();
+        notice('Pelitiedot puuttuvat. Odotetaan maailmaa…');
+        return;
+      }
       if(latest && latest.generation===state.generation) {
         state.fx=latest.fx.concat(state.fx);
         state.result??=latest.result;
@@ -128,7 +143,7 @@ const WorldLink = (() => {
     const key=JSON.stringify(m);
     if (!hello && !pending.tap && !pending.dodge && !pending.cast && sent===key) return;
     // Do not batch a bow release with the next press.
-    const edge=pending.tap || pause || m.cancel || (previousHeld && !m.hit);
+    const edge=pending.finish || pending.tap || pause || m.cancel || (previousHeld && !m.hit);
     if (!hello && !edge && performance.now()<next) return;
     previousHeld=m.hit;
     sent=key;
@@ -290,7 +305,8 @@ const WorldLink = (() => {
       if(impacts.size>256) impacts.delete(impacts.values().next().value);
       return true;
     });
-    if (waiting && s.result?.seq===waiting) { waiting=0; if (!s.result.ok) say("Tilanne muuttui. Yritä uudelleen.",2); }
+    const reply=waiting && s.result?.seq===waiting;
+    if(reply) { waiting=0; arm(socket); }
     const previous=Land.here(game);
     if(s.area==='maa') game.client=7;
     const change=game.area!==s.area || (s.generation??0)!==generation;
@@ -316,6 +332,9 @@ const WorldLink = (() => {
       settleEffects(s);
     }
     game.registered=!!s.save.registered;
+    if ((change || s.down) && mode==='talk') {
+      $('talk').hidden=true; talkTo=null; mode='play';
+    }
     if (change && mode==='bag') mode='play';
     if (change) sent='';
     if (change || s.down) { tracks.clear(); pending={}; letGo(); }
@@ -331,7 +350,11 @@ const WorldLink = (() => {
     for (const f of game.foes) track(f.life??[f.kind,f.x0,f.z0].join(),f);
     for (const id of tracks.keys()) if (!alive.has(id)) tracks.delete(id);
     if (!keep()) game.fx=[];
-    else { storyChanged(before); if (game.fx.length) happened(); }
+    else {
+      Satchel.confirm(game.heroes[0].lvl,reply && actionName,s.result?.ok);
+      storyChanged(before);
+      if (game.fx.length) happened();
+    }
   }
   function draw() {
     for (const tr of tracks.values()) Object.assign(tr.body,tr.at());
@@ -347,6 +370,7 @@ const WorldLink = (() => {
   function start() {
     // One writer for the entire session, including migration and restart.
     // keep() also checks the menu's original value after acquiring this lock.
+    notice('Etsitään yhteistä maailmaa…');
     if (!navigator.locks) return stop('Päivitä selain, jotta peli voi tallentaa turvallisesti.');
     navigator.locks.request(KEY+'maailma',{ifAvailable:true},lock=>{
       if (!lock) return stop('Peli on auki toisessa ikkunassa. Sulje se ja avaa peli uudelleen.');
@@ -376,8 +400,11 @@ const WorldLink = (() => {
     if (rev!==game.rev) return say("Tilanne muuttui. Yritä uudelleen.",2);
     if (!ready || waiting || socket.readyState!==1) return;
     waiting=++seq;
+    deadline=performance.now()+12000;
+    actionName=action;
+    arm(socket);
     stamps.set(seq,game.t);
     socket.send(JSON.stringify({seq,action,rev,generation}));
   }
-  return {start,tick,draw,receive,choose,stop,finish:id=>{if(ready) pending.finish=id;},get waiting(){return waiting;},get ready(){return ready;}};
+  return {start,tick,draw,receive,choose,stop,talking:()=>send({}),finish:id=>{if(ready) { pending.finish=id; send({}); }},get waiting(){return waiting;},get ready(){return ready;}};
 })();

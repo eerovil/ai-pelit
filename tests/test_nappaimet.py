@@ -98,7 +98,8 @@ CASES = {
     "trampoliini": ([GO], "phase === 'air' || phase === 'mat'", [
         ("Space", "squat", "!squat"), ("KeyD", "held === -1", "held === 0"), ("KeyA", "held !== 0", "held === 0"), ("KeyW", "twistHeld", "!twistHeld")]),
     "uimahyppy": ([GO], "th && th.mine && th.phase === 'ready'", [("KeyA", "twistHeld", "!twistHeld"), ("Space", "ptr !== null", "ptr === null")]),
-    "unohdetut": ([GO, "document.querySelector('#network').style.visibility = 'hidden'", "if (mode !== 'play') { document.querySelector('#card').dispatchEvent(new Event('pointerup')); throw 0; }"], "mode === 'play'", [
+    # Exercise the key bindings in play. A socket without a world snapshot stays on Connecting.
+    "unohdetut": (["WorldLink.start = () => {}", GO], "mode === 'play'", [
         RIGHT, UP, ("Space", "hitPress > 0", None, "spotNear = () => null"), ("ShiftLeft", "taps.dodge > 0", None, "game.sword = true"), ("KeyE", "taps.cast > 0", None, "game.fire = true"),
         ("Space", "mode === 'card'", "document.querySelector('#cardText').textContent === 'b'", "cards(['a', 'b']); lineT -= 1000")]),
     "vain-ylos": ([click("#alusta")], "mode === 'play'", [RIGHT, UP, ("Space", "jumpPtr !== null", "jumpPtr === null")]),
@@ -131,9 +132,6 @@ def start(slug, site, browser):
     page = ctx.new_page()
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
-    if slug == "unohdetut":
-        # The static server refuses sockets. A disconnect releases every key mid-gesture.
-        page.route_web_socket("**/api/unohdetut", lambda ws: None)
     begin, runs, _ = CASES[slug]
     page.goto(f"{site.url}games/{slug}/{newest(slug).name}/index.html")
     page.wait_for_function("window.AiPelitKeys && document.readyState === 'complete'", polling=50)

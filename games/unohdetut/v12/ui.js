@@ -87,7 +87,7 @@ function buttons() {
   return out;
 }
 c.addEventListener('pointerdown', e => {
-  if (mode !== 'play') return;
+  if (mode !== 'play' || game.down || !$('network').hidden) return;
   e.preventDefault(); try { c.setPointerCapture(e.pointerId); } catch (_) {}
   const b = buttons().find(o => Math.hypot(e.clientX - o.x, e.clientY - o.y) < o.r + 9);
   if (b) {
@@ -127,11 +127,11 @@ function startTalk(id) {
   }
   letGo(); lines = talk(id, game); talkTo = id; lineAt = 0;
   if (!lines.length) return;
-  mode = 'talk'; $('talk').hidden = false; sfx('valinta', 0.25); showLine();
+  mode = 'talk'; WorldLink.talking(); $('talk').hidden = false; sfx('valinta', 0.25); showLine();
 }
 function showLine() { $('who').textContent = NAMES[lines[lineAt][0]]; $('words').textContent = lines[lineAt][1]; lineT = performance.now(); }
 $('talk').addEventListener('pointerup', () => {
-  if (mode !== 'talk' || performance.now() - lineT < 180) return;
+  if (mode !== 'talk' || performance.now() - lineT < 75) return;
   if (++lineAt < lines.length) { sfx('valinta', 0.15, 1.2); showLine(); return; }
   $('talk').hidden = true; mode = 'play';
   WorldLink.finish(talkTo);
@@ -171,7 +171,7 @@ function begin(isNew) {
   if (window.AiPelitOutfits && AiPelitOutfits.isOpen && AiPelitOutfits.isOpen()) AiPelitOutfits.close();
   sfx('valinta', 0.3);
   if (!isNew) { mode = 'play'; WorldLink.start(); say(AREAS[Land.here(game)].name, 2.5); return; }
-  game = newGame(); song(); cards(INTRO, () => { WorldLink.start(); say('Vedä peukalolla, niin kävelet', 5); });
+  game = newGame(); song(); mode='play'; Satchel.intro(); WorldLink.start();
 }
 $('go').addEventListener('click', () => { if (mode === 'menu') begin($('go').textContent === 'Aloita'); });
 $('fresh').addEventListener('click', () => {
@@ -194,11 +194,11 @@ function say(t, s) { msg = t; msgT = s; }
 function happened() {
   for (const f of game.fx) {
     const [k, x, z, a, soft] = f;
-    if (SOUND[k] && !(k === 'swing' && window.AiPelitTausta?.effect())) sfx(...SOUND[k]);
+    if (SOUND[k]) sfx(...SOUND[k]);
     G3D.fx(f);
     if (k === 'hit') nums.push({ x, z, t: 0.8, s: String(a), c: soft ? '#b9c3d6' : '#ffffff' });
     else if (k === 'ouch') nums.push({ x, z, t: 0.8, s: '-' + a, c: '#ff6b6b' });
-    else if (k === 'level') { say('Taso ' + a + '! Jaa pisteet: Taidot.', 3); keep(); }
+    else if (k === 'level') keep();
     else if (k === 'rest') { say('Tulen ääressä on turvallista', 2.5); keep(); }
     else if (k === 'area') { letGo(); say(AREAS[Land.here(game)].name, 2.5); keep(); }
     else if (k === 'hint') say(x, 4);
@@ -254,7 +254,7 @@ function hud(dt) {
   cx.setTransform(DPR, 0, 0, DPR, 0, 0); cx.clearRect(0, 0, W, H);
   if (G3D.failed) { text('Tämä puhelin ei osaa piirtää 3D:tä.', W / 2, H / 2, 17, '#fff', 'center'); return; }
   if (mode === 'menu' || mode === 'card') return;
-  const h = game.heroes[0], top = SAFE.t + 16, bw = Math.min(210, W - SAFE.l - SAFE.r - 150), bx = W - SAFE.r - 16 - bw;
+  const h = game.heroes[0], top = SAFE.t + 16, bw = Math.min(190, W - SAFE.l - SAFE.r - 246), bx = SAFE.l + 80;
   bar(bx, top, bw, 13, h.hp / h.maxHp, h.hp / h.maxHp > 0.3 ? '#e2475a' : '#ff8a3c');
   bar(bx, top + 21, bw, 5, h.xp / xpFor(h.lvl), '#ffd45a'); text('Taso ' + h.lvl, bx + bw, top + 40, 13, '#ffe9a8', 'right');
   if (mode === 'talk' || mode === 'bag') return;
@@ -295,7 +295,7 @@ function hud(dt) {
 const DT = 1 / 60;
 let last = 0, acc = 0;
 function tick(dt) {
-  if (mode !== 'play') return;
+  if (mode !== 'play' || !$('network').hidden) return;
   const inp = input();
   const prior=game.heroes[0].swingId;
   WorldLink.tick(inp,dt);
@@ -316,7 +316,7 @@ function frame(now) {
     WorldLink.draw();
     if (G3D.ready) G3D.draw(game, d, now);
     hud(d);
-    Satchel.refresh();
+    Satchel.refresh(d);
   }
   requestAnimationFrame(frame);
 }
