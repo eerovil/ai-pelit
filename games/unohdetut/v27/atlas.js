@@ -120,6 +120,17 @@ function drawAtlas(main,button,g,fire,focus,zoom) {
       node(label,'count',mapCount(g.population?.[id])).dataset.count=id;
     }
     if(n>(g.chapter||1) || !visible(n,c) || !Chapters.loaded.has(n)) continue;
+    if(n===9 && g.q) Chapters.get(n).paths.forEach((p,i)=>{
+      const t=Chapters.get(n).next(g,i),s=t||p.targets[0];
+      const [u,v]=Land.origins[s.area];
+      const hint=p.name+' · '+(t?p.stake+' · '+p.iron+' rautaa':'Valmis');
+      const el=button(sheet,'thread'+i,t?'!':'✓',true,()=>{
+        main.parentElement.querySelector('footer').textContent=hint;
+      });
+      el.className='pin errands';
+      el.setAttribute('aria-label',hint);
+      place(el,u+s.x-.5,v+s.z-.5);
+    });
     for(const e of Saga.tasks(n)) {
       const j=Saga.job(e,b,h.lvl);
       if(j.q===4) continue;

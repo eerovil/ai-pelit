@@ -42,7 +42,7 @@ Chapters.add(8,()=>{
       '##########.,,.##########'
     ]},
     sali:{name:'Sammon sali',theme:'lid',requires:2,map:[
-      '########################',
+      '##########.,,.##########',
       '######............######',
       '####................####',
       '###..................###',
@@ -108,7 +108,7 @@ Chapters.add(8,()=>{
   return {areas,enemies,errands,spots,endings,last:4,bossStep:2,boss:'ahneus',letters:{D:'varjo8',U:'kipina8',B:'ahneus'},
     accents:{sola:['slide',.1,.8],holvi:['rattle',.09,.6],sali:['blade',.07,.6]},
     goals:['Tutki jäätyneitä jälkiä','Kuuntele kiven lovea','Sammon nälkä · taso '+Saga.growth(8).level+' · vaihda puolta!',
-      'Palaa Louhen luo kirjokannelle','Sampo · päätös'],
+      'Palaa Louhen luo kirjokannelle','Koputus · pohjoiseen salin läpi'],
     talk(id,g) {
       if(id==='jalki') return trail;
       if(id==='sampo') return (g.mill?endings[g.mill-1].lines:decision).map(line=>['',line]);
@@ -118,6 +118,7 @@ Chapters.add(8,()=>{
       if(g.chapter===8 && g.q<2 && spots[g.q].id===id) g.q++;
     },
     target(g) {
+      if(g.q===4) return Land.entry(9);
       if(g.q===2) return g.foes.find(f=>f.kind==='ahneus')||{x:mid(51),z:mid(-357)};
       const s=spots[Math.min(2,g.q)];
       return Land.point({area:s.area,x:CELL*s.x,z:CELL*s.z});

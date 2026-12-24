@@ -1,17 +1,18 @@
 // One simulation per world. The private save key never appears in a snapshot.
-import '../games/unohdetut/v26/chapter1.js';
-import '../games/unohdetut/v26/chapters.js';
-import '../games/unohdetut/v26/chapter2.js';
-import '../games/unohdetut/v26/chapter3.js';
-import '../games/unohdetut/v26/chapter4.js';
-import '../games/unohdetut/v26/chapter5.js';
-import '../games/unohdetut/v26/chapter6.js';
-import '../games/unohdetut/v26/chapter7.js';
-import '../games/unohdetut/v26/chapter8.js';
-import '../games/unohdetut/v26/world.js';
-import "../games/unohdetut/v26/land.js";
-import '../games/unohdetut/v26/path.js';
-import '../games/unohdetut/v26/foes.js';
+import '../games/unohdetut/v27/chapter1.js';
+import '../games/unohdetut/v27/chapters.js';
+import '../games/unohdetut/v27/chapter2.js';
+import '../games/unohdetut/v27/chapter3.js';
+import '../games/unohdetut/v27/chapter4.js';
+import '../games/unohdetut/v27/chapter5.js';
+import '../games/unohdetut/v27/chapter6.js';
+import '../games/unohdetut/v27/chapter7.js';
+import '../games/unohdetut/v27/chapter8.js';
+import '../games/unohdetut/v27/chapter9.js';
+import '../games/unohdetut/v27/world.js';
+import "../games/unohdetut/v27/land.js";
+import '../games/unohdetut/v27/path.js';
+import '../games/unohdetut/v27/foes.js';
 
 export class SharedWorld {
   constructor(storage, transaction=fn=>fn()) {
@@ -60,6 +61,7 @@ export class SharedWorld {
     return [3,5,8,10,17,21].includes(row?.schema) && !!s?.path &&
       (row.schema>=10)===(s.path.role===undefined) &&
       (row.schema===21 ? Number.isSafeInteger(s.path.serial) : (row.schema===17)===(s.path.jobs!==undefined)) && s?.registered && s.story && Chapters.validMill(s.story) &&
+      Chapters.validKeys(s.story,s.path) &&
       (s.story.chapter<4 || (s.path.quests?.length===300 &&
         Chapters.get(4).validEnding({chapter:s.story.chapter,q:s.story.step,first:s.story.first,seen:s.story.seen,heroes:[s]}))) &&
       Number.isSafeInteger(row.rev) && row.rev>=0 && s.rev===row.rev &&
@@ -201,6 +203,7 @@ export class SharedWorld {
       if (!p) { h.path=Saga.restore(old.stats.path); Saga.derive(h); }
       gain(g,h,Saga.experience(f,h.lvl));
       const found=Saga.loot(h,f.kind,area.area==='maa'?Land.region(Math.floor(f.x0/CELL),Math.floor(f.z0/CELL)):area.area,f.chapter,hunts,f.giant);
+      if(f.chapter===9) Chapters.get(9).victory(g,f,hunts);
       if (found && !g.fx.some(e=>e[0]==='level')) g.fx.push(['hint',h.path.offer?'Reppu täynnä – valitse saalis':'Saalis repussa!']);
       const story=Chapters.get(g.chapter||1);
       if(chapter===g.chapter && f.chapter===chapter && story.boss===f.kind && q===this.bossStep(chapter) && g.q===q) {
@@ -313,7 +316,7 @@ export class SharedWorld {
     if (m.talk && m.pause) {
       const s = spotNear(p.g,p.h);
       if (s && (s.id!=='vene4' || p.river) && s.id === m.talk && !p.g.down && !p.talk) {
-        p.talk=s.id;
+        p.talk=s.id; p.opening=m.seq;
         if(s.id==='lautta' || s.id==='sampo' && !p.g.mill) p.ferry=++this.serial;
         p.talkRev=p.g.rev;
       }
@@ -322,12 +325,16 @@ export class SharedWorld {
       const from=p.g.area;
       this.change(p,()=>{
         const before=JSON.stringify(pack(p.g));
-        if(p.g.client!==3 && (m.finish!==p.talk || p.talkRev!==p.g.rev ||
+        const story=Chapters.get(Land.chapter(Land.here(p.g)));
+        const correct=story.answer
+          ? Number.isSafeInteger(p.opening) && p.opening===m.opening && p.h.hp>0 && story.answer(p.talk,m.finish)
+          : m.finish===p.talk;
+        if(p.g.client!==3 && (!correct || p.talkRev!==p.g.rev ||
           spotNear(p.g,p.h)?.id!==p.talk || p.g.down)) return false;
         const first=p.g.chapter||1;
-        heard(p.g,p.talk);
+        const changed=heard(p.g,p.talk);
         if(p.g.chapter>first) gain(p.g,p.h,Math.round(Saga.growth(p.g.chapter).xp*.38));
-        return JSON.stringify(pack(p.g))!==before;
+        return story.answer ? !!changed : JSON.stringify(pack(p.g))!==before;
       });
       if(from!==p.g.area) {
         this.place(p.g.area);
@@ -601,6 +608,7 @@ export class SharedWorld {
         p.inputStart=this.clock-dt;
       }
       p.origin=null;
+      if(p.task && (p.paused || g.down || Land.here(g)!=='9:piha')) p.task=null;
       if (p.paused) continue;
       if (g.down > 0) {
         g.down = Math.max(0,g.down-dt);
@@ -628,9 +636,12 @@ export class SharedWorld {
       if(g.area==='maa' && Land.crossing(g,Math.floor(h.x/CELL),Math.floor(h.z/CELL))) {
         this.change(p,()=>{
           g.chapter++; g.q=0;
+          Chapters.get(g.chapter).init?.(h.path);
           return true;
         });
       }
+      if(g.chapter>=9 && Land.here(g)==='9:piha')
+        this.change(p,()=>Chapters.get(9).play(p,dt,g.fx.slice(start)));
       const cast=g.fx.slice(start).find(e=>e[0]==='cast');
       if(cast && h.action===-3) p.answer={generation:g.generation,start:this.clock-dt,end:this.clock-dt+.6};
       if(cast && h.action===-2) this.light(a,p,cast[1],cast[2]);
