@@ -709,7 +709,7 @@ function drawDial(cx, cy, ang) {
   x.lineWidth = 12; x.lineCap = 'butt';
   x.strokeStyle = 'rgba(255,255,255,.55)'; x.beginPath(); x.arc(cx, cy, r, rad(AIM_MAX), 0); x.stroke();
   x.strokeStyle = '#7ee081'; x.beginPath(); x.arc(cx, cy, r, rad(GREEN[1]), rad(GREEN[0])); x.stroke();
-  const ok = ang >= GREEN[0] && ang <= GREEN[1];
+  const ok = aimCue(ang).green;
   x.strokeStyle = ok ? '#7ee081' : '#ffd166'; x.lineWidth = 4; x.lineCap = 'round';
   x.beginPath(); x.moveTo(cx, cy); x.lineTo(cx + Math.cos(rad(ang)) * (r + 10), cy + Math.sin(rad(ang)) * (r + 10)); x.stroke();
   x.font = '900 18px system-ui'; x.textAlign = 'left'; x.lineWidth = 4; x.strokeStyle = 'rgba(0,0,0,.55)';
@@ -719,6 +719,13 @@ function drawDial(cx, cy, ang) {
 
 const KIND = { good: ['Hyvä alastulo!', '#7ee081'], early: ['Liian aikaisin: jalat putosivat', '#ffd166'],
   late: ['Liian myöhään: kädet hiekkaan', '#ffd166'], none: ['Jalat jäivät alas', '#ffd166'] };
+function aimCue(angle) {
+  const [lo, hi] = GREEN;
+  if (angle < lo) return { hint: 'Pidä…', pad: 'Pidä…', color: '#fff' };
+  if (angle <= hi) return { hint: 'Päästä irti nyt!', pad: 'Irti nyt!', green: true, color: '#7ee081' };
+  return { hint: 'Päästä irti!', pad: 'Päästä irti!', color: '#ffd166' };
+}
+
 function drawHud() {
   const W = SW, top = hudTop;
   const comp = K.comp;
@@ -754,7 +761,10 @@ function drawHud() {
   } else if (th.mine && (th.phase === 'run' || th.phase === 'aim')) {
     // v2: says when to start holding, and when to let go.
     const z = zones(th.v);
-    if (th.phase === 'aim') small(th.ang >= GREEN[0] && th.ang <= GREEN[1] ? 'Päästä irti nyt!' : th.ang < GREEN[0] ? 'Pidä…' : 'Päästä irti!', th.ang >= GREEN[0] ? '#7ee081' : '#fff');
+    if (th.phase === 'aim') {
+      const cue = aimCue(th.ang);
+      small(cue.hint, cue.color);
+    }
     else if (th.x >= z.y0 - 0.5) small('Pidä Hyppää pohjassa!', '#ffd166');
   } else if (th.phase === 'fly' && th.mine && th.q === undefined) {
     small('Napauta: jalat eteen!', '#fff');
@@ -842,7 +852,7 @@ function drawControls() {
     x.fillStyle = air ? (b.k === 3 ? '#7ee081' : '#2c4a75') : !on ? '#22385a' : flash[b.k] > 0 || held ? '#ffe08a' : b.k === 3 ? '#ffb703' : glow ? '#4f7fc4' : '#2c4a75';
     rr(b.x, b.y, b.w, b.h, 18); x.fill();
     x.fillStyle = air ? (b.k === 3 ? '#123b14' : '#fff') : !on ? '#6f86a6' : b.k === 3 ? '#2a1a05' : '#fff'; x.textAlign = 'center';
-    const label = b.k === 1 ? 'Vasen' : b.k === 2 ? 'Oikea' : air ? 'Jalat eteen!' : held ? 'Päästä irti!' : 'Hyppää';
+    const label = b.k === 1 ? 'Vasen' : b.k === 2 ? 'Oikea' : air ? 'Jalat eteen!' : held ? aimCue(th.ang).pad : 'Hyppää';
     if (b.k === 3 && b.w > b.h * 2) {
       // The wide jump bar: icon and word on one line.
       x.font = '900 22px system-ui'; x.fillText((air ? '🦵 ' : '⤴ ') + label, b.x + b.w / 2, b.y + b.h / 2 + 8);

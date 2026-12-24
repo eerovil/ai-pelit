@@ -687,7 +687,14 @@ function drawHud() {
   x.fillText('Hyppy ' + Math.min(comp.round, ROUNDS) + '/' + ROUNDS + (land && th && th.hgt ? ' · ' + heightName(th.hgt) : ''), 20, top + 24);
   if (!land && th && th.hgt) { x.font = '800 14px system-ui'; x.fillStyle = '#8ee3ff'; x.fillText(heightName(th.hgt), W - 20 - x.measureText(heightName(th.hgt)).width, top + 51); x.fillStyle = '#fff'; }
   x.textAlign = 'right'; x.font = '700 14px system-ui';
-  if (me) x.fillText(me.marks.length ? 'Yht. ' + fmtP(K.F.total(me)) + ' · ' + K.placeOf(me) + '.' : 'Ei hyppyä vielä', W - 20, top + 24);
+  if (me) {
+    // The judges show the points before the meet records them. Rank waits for that result.
+    const pending = th && th.mine && th.phase === 'water' && th.res && me.marks[comp.round - 1] == null;
+    const total = pending ? K.F.total({ marks: [...me.marks, th.res.pts] }) : K.F.total(me);
+    const label = pending ? 'Yht. ' + fmtP(total) : me.marks.length
+      ? 'Yht. ' + fmtP(total) + ' · ' + K.placeOf(me) + '.' : 'Ei hyppyä vielä';
+    x.fillText(label, W - 20, top + 24);
+  }
   const t = th && diver(th.id);
   if (th && th.mine && th.phase === 'bounce') {
     // The bounce's height: green once it is high.
