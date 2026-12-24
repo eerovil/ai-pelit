@@ -1,0 +1,14 @@
+{
+  "title": "Lahjarinki",
+  "description": "Huuda kaverille lahjatoiveet ja pakkaa kuulemasi lelut! 2–8 tontulle tai yksin muistipelinä.",
+  "category": "kaverikaaos",
+  "versions": [
+    {
+      "n": 1,
+      "date": "2026-12-24",
+      "note": "Tontut pakkaavat yhdessä kymmenen talon lahjat.",
+      "request": "A new Christmas game for a group to play together, each on their own phone in one room. Make it so family of all ages can join in tonight or during the holidays.\n\n**Chosen by the owner** (deck chat, 2026-12-24, speech recognition). He asked what new games to come up with, as he has spare Codex quota during his holiday. The voice helper suggested a Christmas game for a group and polishing the old games. He answered: \"Siis totta kai vaikka molemmat ideat voidaan laittaa niin tulemaan, että ei mitään. Laita vaan niistä verkit.\"\n\n**Assumed, change freely**\n- He gave no game idea, so the choice is yours. Come up with several ideas, compare them briefly on the issue, pick the one that is most fun together and build it. Do not stop to ask him to choose.\n- 2 to 8 players through the shared `rooms.js`, rounds of a few minutes, rules a grandparent or a child gets without reading. Playing together matters more than looks or length.\n- Something to do when playing alone, such as computer players, so he can try it by himself.\n- Christmas is now: a small finished first version soon beats a big one after the holidays. More can follow as v2.\n- Fitting sounds and music from the start, enough of them and loud enough to hear. He said today that the last sound rollout added too few sounds and that music could hardly be heard. #786 has the measurements.\n\n**Not a repeat of** Pukin reki (#738), a one-phone Christmas puzzle. He dropped its first idea, finding hidden elves, as too easy.\n\n**Done when** a group can open it from the shelf, join a room, play a full round and start another, and the final reply tells the owner in plain Finnish what the game is and how to start it.",
+      "issue": "eerovil/ai-pelit#787"
+    }
+  ]
+}
