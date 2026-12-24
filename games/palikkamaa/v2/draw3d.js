@@ -73,6 +73,8 @@ window.THREE_LIB.then(T => {
   let pr = Math.min(devicePixelRatio || 1, 2); rd.setPixelRatio(pr);
   // near: the eye comes 0.3 m from a wall, and a corner of the picture sees nearer than its middle.
   const scene = new T.Scene(), camera = new T.PerspectiveCamera(75, 1, 0.15, 400); camera.rotation.order = 'YXZ';
+  scene.add(new T.HemisphereLight(0xfffaff, 0xffdaba, 2.3));
+  const figureLight = new T.DirectionalLight(0xfff3dd, 1.4); figureLight.position.set(4,8,3); scene.add(figureLight);
   scene.background = new T.Color('#bfe0f5'); scene.fog = new T.Fog('#bfe0f5', 30, 64);
   const gfx = window.AiPelitGrafiikka ? AiPelitGrafiikka.setup(T, rd, scene, { zenith: '#4f97dc', bloom: false, ground: 0, softShadows: false, clouds: 0.5 }) : null;
 
@@ -107,9 +109,13 @@ window.THREE_LIB.then(T => {
     });
   }
   const flat = s => dist2(secs[s].x - G.p.x, secs[s].z - G.p.z);
-  function reset() {
+  V3.release = () => {
     for (const e of secs) for (const m of e.m) if (m) { land.remove(m); m.geometry.dispose(); }
-    secs = []; made = G.w; G.w.dirty.clear();
+    secs = []; made = null;
+  };
+  function reset() {
+    V3.release();
+    made = G.w; G.w.dirty.clear();
     for (let s = 0; s < SX * SX * SY; s++) secs.push({ x: s % SX * 16 + 8, z: Math.floor(s / SX) % SX * 16 + 8, y: Math.floor(s / SX / SX) * 16 + 8, built: false, m: [null, null, null] });
   }
   // Changed cubes first, then the nearest missing one, for as long as this frame has time.
@@ -156,9 +162,9 @@ window.THREE_LIB.then(T => {
     }
   }
   const CRUMB = {}; function crumb(id) { if (!CRUMB[id]) { const p = tilePixels(TILES[BLOCK[id].tiles[1]]), out = []; for (const i of [70, 119, 200]) if (p[i * 4 + 3]) out.push('#' + [0, 1, 2].map(k => p[i * 4 + k].toString(16).padStart(2, '0')).join('')); CRUMB[id] = out.length ? out : ['#888888']; } return CRUMB[id]; }
-  function drawMoving(now) {
-    nBox = 0; for (const m of G.mobs) if (dist2(m.x - G.p.x, m.z - G.p.z) < V3.view) drawMob(m);
-    for (const s of G.shots) { lightHere(s.x, s.y, s.z); stand(s.x, s.y, s.z, now / 90); part('#96989d', 0.22, 0.22, 0.22, 0, -0.11, 0); }
+  function drawMoving(now, view) {
+    nBox = 0; for (const m of view.mobs) if (dist2(m.x - G.p.x, m.z - G.p.z) < V3.view) drawMob(m);
+    for (const s of view.shots) { lightHere(s.x, s.y, s.z); stand(s.x, s.y, s.z, now / 90); part('#96989d', 0.22, 0.22, 0.22, 0, -0.11, 0); }
     for (const g of G.graves) { lightHere(g.x, g.y + 0.5, g.z); stand(g.x, g.y, g.z, 0.4); part('#9c5a2c', 0.6, 0.62, 0.42, 0, 0.31, 0); part('#c98245', 0.44, 0.26, 0.1, 0, 0.26, 0.25); part('#7a4522', 0.62, 0.16, 0.46, 0, 0.6, 0); tint.setRGB(1.3, 1.3, 1.3); part('#ffd84a', 0.08, 30, 0.08, 0, 16, 0); }
     G.bits.forEach((b, i) => { lightHere(b.x, b.y, b.z); stand(b.x, b.y, b.z, i); const c = crumb(b.id); part(c[i % c.length], 0.1, 0.1, 0.1, 0, 0, 0); });
     boxes.count = nBox; boxes.instanceMatrix.needsUpdate = true; boxes.instanceColor.needsUpdate = true;
@@ -176,8 +182,8 @@ window.THREE_LIB.then(T => {
   const starG = new T.BufferGeometry(); starG.setAttribute('position', new T.Float32BufferAttribute(sp, 3));
   const stars = new T.Points(starG, new T.PointsMaterial({ color: '#ffffff', size: 2, sizeAttenuation: false, transparent: true, depthWrite: false, fog: false, toneMapped: false })); stars.renderOrder = 1; stars.frustumCulled = false; scene.add(stars);
   const DAYC = colour('#bfe0f5'), DUSK = colour('#f0a878'), NIGHT = colour('#0c1330'), ZDAY = colour('#4f97dc'), ZNIGHT = colour('#050a1e'), DEEP = colour('#1c4f8c'), zen = new T.Color(); let zenAt = '';
-  function sky() {
-    const p = G.p, d = daylight(), k = (d - 0.16) / 0.84, warm = k * (1 - k) * 4 * 0.75, a = (G.time - 0.02) / 0.66 * Math.PI;
+  function sky(p) {
+    const d = daylight(), k = (d - 0.16) / 0.84, warm = k * (1 - k) * 4 * 0.75, a = (G.time - 0.02) / 0.66 * Math.PI;
     scene.fog.color.copy(NIGHT).lerp(DAYC, k).lerp(DUSK, warm); U.uSun.value.setRGB(d + warm * 0.1, d, d + (1 - k) * 0.09);
     let far = V3.view; if (p.under) { scene.fog.color.copy(DEEP).multiplyScalar(0.25 + 0.75 * d); far = 18; }
     U.uFar.value = far; U.uNear.value = p.under ? 1 : far * 0.55; scene.fog.near = U.uNear.value; scene.fog.far = far; scene.background.copy(scene.fog.color);
@@ -201,8 +207,8 @@ window.THREE_LIB.then(T => {
   };
   V3.draw = (now, ms = 5) => {
     if (made !== G.w) reset();
-    work(ms); const p = G.p, d = G.dig; camera.position.set(p.x, p.y + 1.6, p.z); camera.rotation.set(p.pitch, p.yaw, 0);
-    sky(); drawMoving(now);
+    work(ms); const view = guestFrame(), p = view.p, d = G.dig; camera.position.set(p.x, p.y + 1.6, p.z); camera.rotation.set(p.pitch, p.yaw, 0);
+    sky(p); drawMoving(now, view); drawFriends(T,scene);
     for (const e of secs) { const on = dist2(e.x - p.x, e.z - p.z) < U.uFar.value + 12; for (const m of e.m) if (m) m.visible = on; }
     crack.visible = frame.visible = !!d; if (d) { crack.position.set(d.x + 0.5, d.y + 0.5, d.z + 0.5); frame.position.copy(crack.position); crack.visible = d.t > 0.05; crack.material.map = crackTex[Math.min(3, Math.floor(d.t / d.need * 4)) || 0]; }
     rd.render(scene, camera); tune(now);

@@ -2,16 +2,20 @@
 // Palikkamaa (#755): the rules. One G is one game going on; step(dt) moves it. It draws nothing and
 // touches no page, so a test can play it by hand. ui.js fills `input`, draw3d.js reads G.
 const SLOTS = 36, HOT = 6, STACK = 99, REACH = 5, DAY = 600, HP = 20, FOOD = 20, AIR = 10;
-const input = { mx: 0, my: 0, jump: false, down: false, aim: null };   // aim: the ray under a finger held down to dig
+let input = { mx: 0, my: 0, jump: false, down: false, aim: null };   // aim: the ray under a finger held down to dig
 let G = null;
 const say = (kind, data) => { if (G.on) G.on(kind, data); };   // sounds, messages and flashes, for ui.js
 
-function newGame(mode, seed) {
-  const w = makeWorld(seed), s = w.spawn;
-  G = { mode, w, p: { x: s.x, y: s.y, z: s.z, vx: 0, vy: 0, vz: 0, hw: 0.3, h: 1.75, yaw: 0, pitch: -0.15, hp: HP, food: FOOD, air: AIR, ground: false, fell: 0, tired: 0, heal: 0, hurt: 0, wait: 0 },
+function character(mode, w) {
+  const s = w.spawn;
+  const state = { mode, w, p: { x: s.x, y: s.y, z: s.z, vx: 0, vy: 0, vz: 0, hw: 0.3, h: 1.75, yaw: 0, pitch: -0.15, hp: HP, food: FOOD, air: AIR, ground: false, fell: 0, tired: 0, heal: 0, hurt: 0, wait: 0 },
     bag: Array(SLOTS).fill(null), sel: 0, time: 0.04, day: 1, mobs: [], shots: [], bits: [], dig: null, bed: null, graves: [], done: {}, dead: false, clock: 0, spawnIn: 2, herdIn: 0, flowIn: 0, swing: 0, on: null };
-  if (mode === 'vapaa') [B.PLANK, B.BRICK, B.GLASS, B.WOOL_RED, B.TORCH, B.DOOR].forEach((id, i) => { G.bag[i] = { id, n: 1 }; });
-  else herd(14);
+  if (mode === 'vapaa') [B.PLANK, B.BRICK, B.GLASS, B.WOOL_RED, B.TORCH, B.DOOR].forEach((id, i) => { state.bag[i] = { id, n: 1 }; });
+  return state;
+}
+function newGame(mode, seed) {
+  G = character(mode, makeWorld(seed));
+  if (!free()) herd(14);
   return G;
 }
 const free = () => G.mode === 'vapaa';
@@ -20,14 +24,14 @@ const free = () => G.mode === 'vapaa';
 const room = id => ITEM[id].tool ? 1 : STACK;
 const count = id => G.bag.reduce((n, s) => n + (s && s.id === id ? s.n : 0), 0);
 function fits(id, n) { return G.bag.reduce((k, s) => k + (!s ? room(id) : s.id === id ? room(id) - s.n : 0), 0) >= n; }
-function give(id, n) {
+function give(id, n, left) {
   if (free()) return true;
   const ok = fits(id, n), order = [...G.bag.keys()];
   if (ITEM[id].tool) order.push(...order.splice(0, HOT));   // tools work from anywhere, so they leave the hot places free
   for (const same of [true, false]) for (const i of order) {
     const s = G.bag[i]; if (!n || (same ? !s || s.id !== id : s)) continue;
     const k = Math.min(n, room(id) - (s ? s.n : 0)); if (k <= 0) continue;
-    if (s) s.n += k; else { G.bag[i] = { id, n: k }; if (ITEM[id].tool) G.bag[i].left = USES[ITEM[id].tier]; } n -= k;
+    if (s) s.n += k; else { G.bag[i] = { id, n: k }; if (ITEM[id].tool) G.bag[i].left = left || USES[ITEM[id].tier]; } n -= k;
   }
   say('bag'); return ok;
 }
@@ -78,7 +82,7 @@ function lightAt(x, y, z) { x = Math.floor(x); y = Math.floor(y); z = Math.floor
 function bright(x, y, z) { const l = lightAt(x, y, z); return Math.max(l.sky * daylight(), l.lamp); }
 
 // ---- The player ----
-const eye = () => ({ x: G.p.x, y: G.p.y + 1.6, z: G.p.z });
+const eye = (p = G.p) => ({ x: p.x, y: p.y + 1.6, z: p.z });
 const wet = (o, up) => blockAt(G.w, Math.floor(o.x), Math.floor(o.y + up), Math.floor(o.z)) === B.WATER;
 // Can a body step up onto the block that stopped it on its way (dx, dz)?
 function climbable(o, dx, dz) {
@@ -118,7 +122,7 @@ function hurt(n, why) {
 }
 // The goods stay where you fell; tools come along, so getting back is never hopeless.
 function die(why) {
-  const p = G.p, left = G.bag.filter(s => s && !ITEM[s.id].tool); G.dead = true; G.why = why; G.dig = null;
+  const p = G.p, left = G.bag.filter(s => s && !ITEM[s.id].tool); G.dead = true; G.rest = false; G.why = why; G.dig = null;
   G.bag = G.bag.map(s => s && ITEM[s.id].tool ? s : null);
   if (left.length) { let y = Math.max(1, Math.floor(p.y)); while (y > 1 && !stands(G.w, Math.floor(p.x), y - 1, Math.floor(p.z)) && !wet({ x: p.x, y: y - 1, z: p.z }, 0.5)) y--; G.graves.push({ x: Math.floor(p.x) + 0.5, y, z: Math.floor(p.z) + 0.5, items: left }); }
   say('bag'); say('dead');
@@ -131,13 +135,14 @@ function wakeUp() {
     if (stands(G.w, b[0] + dx, b[1] - 1, b[2] + dz) && !bumps(G.w, s.x + dx, b[1], s.z + dz, p.hw, p.h)) { s = { x: s.x + dx, y: b[1], z: s.z + dz }; break; }
   Object.assign(p, { x: s.x, y: s.y, z: s.z, vx: 0, vy: 0, vz: 0, hp: HP, food: Math.max(12, p.food), air: AIR, fell: 0, hurt: 0 });
   while (p.y < WY && bumps(G.w, p.x, p.y, p.z, p.hw, p.h)) p.y++;   // built over meanwhile
-  G.mobs = G.mobs.filter(m => !m.bad); G.shots = []; G.spawnIn = 12; G.dead = false;
+  if (!G.party) { G.mobs = G.mobs.filter(m => !m.bad); G.shots = []; G.spawnIn = 12; }
+  G.dead = false; G.warp = (G.warp || 0) + 1;
 }
 function pickGraves() {
   const p = G.p;
   G.graves = G.graves.filter(g => {
     if (dist2(g.x - p.x, g.z - p.z) > 1.5 || Math.abs(g.y - p.y) > 2) return true;
-    g.items = g.items.filter(s => { let n = s.n; while (n && fits(s.id, 1)) { give(s.id, 1); n--; } s.n = n; return n; });
+    g.items = g.items.filter(s => { let n = s.n; while (n && fits(s.id, 1)) { give(s.id, 1, s.left); n--; } s.n = n; return n; });
     if (!g.items.length) { say('msg', 'Sait tavarasi takaisin!'); say('sound', ['onnistui', 0.3]); } return g.items.length;
   });
 }
@@ -180,7 +185,7 @@ function placeBlock(h, id) {
   say('sound', [b.sound, 0.45, 1.1]); G.swing = 0.24; return true;
 }
 // Somebody stands in the cell.
-function blocked(x, y, z, tall) { return [G.p, ...G.mobs].some(o => o.x + o.hw > x && o.x - o.hw < x + 1 && o.z + o.hw > z && o.z - o.hw < z + 1 && o.y + o.h > y && o.y < y + tall - 0.001); }
+function blocked(x, y, z, tall) { return [...(G.party ? living().map(a => a.p) : [G.p]), ...G.mobs].some(o => o.x + o.hw > x && o.x - o.hw < x + 1 && o.z + o.hw > z && o.z - o.hw < z + 1 && o.y + o.h > y && o.y < y + tall - 0.001); }
 // A tap: hit a creature, use a thing, eat, or place the chosen block.
 function tapAt(d) {
   if (G.dead) return;
@@ -205,9 +210,11 @@ function useBlock(h) {
 }
 function sleep(h) {
   G.bed = [h.x, h.y, h.z];
+  if (G.party && free() && night()) return restTogether();
   if (free()) { G.time = night() ? 0.02 : 0.72; return say('msg', night() ? 'Yö tuli' : 'Huomenta!'); }
   if (!night()) return say('msg', 'Yöllä voit nukkua tässä. Tästä myös heräät, jos käy huonosti.');
   if (G.mobs.some(m => m.bad && dist2(m.x - G.p.x, m.z - G.p.z) < 8 && Math.abs(m.y - G.p.y) < 4)) return say('msg', 'Et voi nukkua: mörkö on liian lähellä!');
+  if (G.party) return restTogether();
   G.time = 0.02; G.day++; G.p.hp = Math.min(HP, G.p.hp + 8); G.p.food = Math.max(2, G.p.food - 3); G.mobs = G.mobs.filter(m => !m.bad); G.shots = []; mark('uni'); say('morning');
 }
 
@@ -218,7 +225,7 @@ const MOBS = {
   peikko: { hp: 9, hw: 0.35, h: 1.3, speed: 2.1, bad: true, throws: true, drop: () => [[B.COBBLE, 2]] },   // throws stones
 };
 function addMob(kind, x, y, z) {
-  const k = MOBS[kind], m = { kind, x, y, z, vx: 0, vy: 0, vz: 0, hw: k.hw, h: k.h, hp: k.hp, bad: !!k.bad, yaw: Math.random() * 6.28, think: 0, go: 0, hit: 0, act: 1, walk: 0, scared: 0, turn: 0 };
+  const k = MOBS[kind], m = { serial: G.w.serial = (G.w.serial || 0)+1, kind, x, y, z, vx: 0, vy: 0, vz: 0, hw: k.hw, h: k.h, hp: k.hp, bad: !!k.bad, yaw: Math.random() * 6.28, think: 0, go: 0, hit: 0, act: 1, walk: 0, scared: 0, turn: 0 };
   G.mobs.push(m); return m;
 }
 // Animals on grass around the player; the first ones near enough to find.
@@ -237,12 +244,13 @@ function lurk() {
   for (let y = y0; y > y0 - 8; y--) {
     if (!inside(x, y, z) || y < 2 || !BLOCK[blockAt(G.w, x, y - 1, z)].opaque || bumps(G.w, x + 0.5, y, z + 0.5, 0.35, 1.8) || blockAt(G.w, x, y, z) === B.WATER) continue;
     if (bright(x, y, z) > 4) return;
+    if (G.party && living().some(a => dist2(x+.5-a.p.x,z+.5-a.p.z) < 12)) return;
     return addMob(G.day > 1 && Math.random() < 0.35 ? 'peikko' : 'morko', x + 0.5, y, z + 0.5);
   }
 }
-function mobAt(d) {
-  const o = eye(), h = castRay(G.w, o, d, REACH, true); let best = null, near = h ? h.t + 0.3 : 4.2;
-  for (const m of G.mobs) {
+function mobAt(d, o = eye(), mobs = G.mobs) {
+  const h = castRay(G.w, o, d, REACH, true); let best = null, near = h ? h.t + 0.3 : 4.2;
+  for (const m of mobs) {
     let a = 0, b = Math.min(near, 4.2); const g = 0.22;   // a finger is wider than a leg
     for (const [p, v, lo, hi] of [[o.x, d.x, m.x - m.hw - g, m.x + m.hw + g], [o.y, d.y, m.y - g, m.y + m.h + g], [o.z, d.z, m.z - m.hw - g, m.z + m.hw + g]]) {
       if (Math.abs(v) < 1e-9) { if (p < lo || p > hi) b = -1; continue; }
@@ -289,14 +297,17 @@ function mobStep(m, dt) {
 }
 function throwStone(m) {
   const p = G.p, o = { x: m.x, y: m.y + 1.2, z: m.z }, dx = p.x - o.x, dz = p.z - o.z, l = dist2(dx, dz) || 1, t = l / 11, off = () => (Math.random() - 0.5) * 1.1;
-  G.shots.push({ ...o, vx: (dx + off()) / t, vy: (p.y + 1 - o.y) / t + 6 * t, vz: (dz + off()) / t, life: 3 }); say('sound', ['suhahdus', 0.25]);
+  G.shots.push({ serial: G.w.serial = (G.w.serial || 0)+1, ...o, vx: (dx + off()) / t, vy: (p.y + 1 - o.y) / t + 6 * t, vz: (dz + off()) / t, life: 3 }); say('sound', ['suhahdus', 0.25]);
 }
 function shotStep(s, dt) {
   // Small steps, so a stone never passes through a wall or a player; the wall comes first.
   for (let i = 0; i < 4; i++) {
-    const h = dt / 4, p = G.p; s.vy -= 12 * h; s.x += s.vx * h; s.y += s.vy * h; s.z += s.vz * h;
+    const h = dt / 4; s.vy -= 12 * h; s.x += s.vx * h; s.y += s.vy * h; s.z += s.vz * h;
     if (bumps(G.w, s.x, s.y, s.z, 0.05, 0.1)) { puff(s.x, s.y, s.z, B.COBBLE, 4); s.life = 0; return; }
-    if (!G.dead && Math.abs(s.x - p.x) < 0.45 && Math.abs(s.z - p.z) < 0.45 && s.y > p.y && s.y < p.y + 1.8) { s.life = 0; hurt(2, 'Peikon kivi osui'); return; }
+    for (const victim of G.party ? living() : [G]) {
+      const p = victim.p;
+      if (!victim.dead && Math.abs(s.x - p.x) < 0.45 && Math.abs(s.z - p.z) < 0.45 && s.y > p.y && s.y < p.y + 1.8) { s.life = 0; if (G.party) asPlayer(victim, () => hurt(2, 'Peikon kivi osui')); else hurt(2, 'Peikon kivi osui'); return; }
+    }
   }
   s.life -= dt;
 }
@@ -305,15 +316,22 @@ function puff(x, y, z, id, n = 9) { for (let i = 0; i < n && G.bits.length < 80;
 
 // ---- One step of the game ----
 function step(dt) {
-  if (G.dead) return;
+  if (G.dead && !G.party) return;
   const was = night(); G.time += dt / DAY; if (G.time >= 1) { G.time -= 1; G.day++; }
-  if (!was && night() && !free()) say('night');
-  G.p.hurt = Math.max(0, G.p.hurt - dt);
-  movePlayer(dt); if (G.dead) return;
-  digStep(dt);
+  if (!was && night() && !free()) {
+    if (G.party) for (const a of living()) a.on('night');
+    else say('night');
+  }
+  if (G.party) moveParty(dt);
+  else {
+    G.p.hurt = Math.max(0, G.p.hurt - dt);
+    movePlayer(dt); if (G.dead) return;
+    digStep(dt);
+  }
   G.flowIn -= dt; if (G.flowIn <= 0) { G.flowIn = 0.2; if (G.w.flow.length) flowStep(G.w); }
   for (const b of G.bits) { b.life -= dt; b.vy -= 14 * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt; } G.bits = G.bits.filter(b => b.life > 0);
   if (free()) return;
+  if (G.party) return creaturesTogether(dt);
   for (const m of [...G.mobs]) { mobStep(m, dt); if (G.dead) return; }
   for (const s of G.shots) { shotStep(s, dt); if (G.dead) return; } G.shots = G.shots.filter(s => s.life > 0);
   G.mobs = G.mobs.filter(m => m.hp > 0 && dist2(m.x - G.p.x, m.z - G.p.z) < (m.bad ? 44 : 64));
@@ -326,16 +344,16 @@ function step(dt) {
 const KEY = 'ai-pelit:palikkamaa:';
 function saved(mode) { const t = localStorage.getItem(KEY + mode); if (!t) return null; try { const s = JSON.parse(t); if (s.gen !== GEN || !Number.isInteger(s.seed) || !s.p) throw 0; return s; } catch (e) { return { broken: true }; } }
 // False when the phone has no room left (the old save is still there then).
-function saveGame() {
+function saveGame(key = G.mode, graves = G.graves) {
   const p = G.p, r = v => Math.round(v * 100) / 100;
   try {
-    localStorage.setItem(KEY + G.mode, JSON.stringify({ v: 1, gen: GEN, seed: G.w.seed, edits: packEdits(G.w), p: { x: r(p.x), y: Math.ceil(p.y * 1000) / 1000, z: r(p.z), yaw: r(p.yaw), pitch: r(p.pitch), hp: p.hp, food: p.food, air: r(p.air) },
-      bag: G.bag, sel: G.sel, time: G.time, day: G.day, bed: G.bed, graves: G.graves, done: G.done, dead: G.dead, fly: !!G.fly })); return true;
+    localStorage.setItem(KEY + key, JSON.stringify({ v: 1, ...(G.party ? {mode:G.mode,flow:G.w.flow} : {}), gen: GEN, seed: G.w.seed, edits: packEdits(G.w), p: { x: r(p.x), y: Math.ceil(p.y * 1000) / 1000, z: r(p.z), yaw: r(p.yaw), pitch: r(p.pitch), hp: p.hp, food: p.food, air: r(p.air) },
+      bag: G.bag, sel: G.sel, time: G.time, day: G.day, bed: G.bed, graves, done: G.done, dead: G.dead, fly: !!G.fly })); return true;
   } catch (e) { return false; }
 }
 // Throws when the save makes no sense; the save itself is not touched.
-function loadGame(mode) {
-  const s = saved(mode); if (!s || s.broken) throw new Error('save');
+function loadGame(mode, key = mode) {
+  const s = saved(key); if (!s || s.broken) throw new Error('save');
   newGame(mode, s.seed); unpackEdits(G.w, s.edits);
   if (![s.p.x, s.p.y, s.p.z, s.p.hp, s.time].every(Number.isFinite) || !Array.isArray(s.bag)) throw new Error('save');
   Object.assign(G.p, s.p); G.bag = Array.from({ length: SLOTS }, (_, i) => s.bag[i] && ITEM[s.bag[i].id] ? s.bag[i] : null);
