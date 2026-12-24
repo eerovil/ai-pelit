@@ -557,3 +557,26 @@ test('lake A1 A2 six occupied places, snapshots and bounded saves',()=>{
   w.step(.01);
   assert.equal(w.place('2:selka').t,idle);
 });
+
+test('lake A4 reading the ending protects a winner from surviving crabs',()=>{
+  const {w}=setup(), p=lake(w,'a');
+  through(w,p);
+  const area=w.place('2:selka'), boss=area.foes[0];
+  Object.assign(p.h,{x:boss.x,z:boss.z+1});
+  w.command(p,{pause:true});
+  assert.equal(p.paused,false);
+  Object.assign(boss,{hp:1,awake:true,st:'chase',t:1});
+  w.step(1/60);
+  w.command(p,{hit:true});
+  for(let i=0;i<9;i++) w.step(1/60);
+  assert.equal(p.g.q,3);
+  assert.deepEqual(area.foes.map(f=>f.kind),['rapu','rapu']);
+  const hp=p.h.hp;
+  w.command(p,{pause:true});
+  for(let i=0;i<1200;i++) w.step(1/60);
+  assert.ok(p.paused);
+  assert.equal(p.h.hp,hp);
+  assert.equal(p.g.down,0);
+  w.command(p,{pause:false});
+  assert.equal(p.paused,false);
+});

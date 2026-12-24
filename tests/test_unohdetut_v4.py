@@ -515,3 +515,40 @@ def test_lake_file_only_at_crossing_and_failed_resume_preserves_save(site, conte
     assert p.is_disabled("#go") and p.is_disabled("#fresh")
     assert p.evaluate("key=>localStorage.getItem(key)", KEY+"tallennus")==raw
     assert not p.errors
+
+
+@pytest.mark.parametrize("width,height", [(360, 640), (740, 360)])
+def test_lake_swipe_all_fires(site, context, width, height):
+    p = open_game(site, context, save(q=8, rest={"area":"kyla","x":11.25,"z":28.75}),
+                  {"width":width, "height":height})
+    p.tap("#go")
+    p.evaluate("""() => {
+      Object.assign(player.g,{chapter:2,q:2});
+      const [[x,z]]=cellsOf("kyla","F");
+      Object.assign(player.h,{x:mid(x),z:mid(z)});
+      for (const id of [...Saga.fires(1), ...Saga.fires(2)]) Saga.visit(player.h.path,id,true);
+      WorldLink.receive(structuredClone(sim.snapshot(player)));
+    }""")
+    p.tap("#bag", timeout=2500)
+    p.tap('[data-act="tab3"]')
+    fires = p.locator('[data-act^="travel:"]')
+    assert fires.count() == 8
+    box = p.locator("#journal main").bounding_box()
+    top = box["y"] + 12
+    bottom = min(height, box["y"] + box["height"]) - 12
+    cdp = context.new_cdp_session(p)
+    for i in range(11):
+        point = {"x": width//2, "y": bottom - (bottom-top)*i/10}
+        cdp.send("Input.dispatchTouchEvent", {"type":"touchMove" if i else "touchStart", "touchPoints":[point]})
+    cdp.send("Input.dispatchTouchEvent", {"type":"touchEnd", "touchPoints":[]})
+    p.wait_for_function("""() => {
+      const main=document.querySelector('#journal main'), box=main.getBoundingClientRect();
+      return main.scrollTop>0 && box.bottom<=innerHeight &&
+        [...main.querySelectorAll('button')].every(b=>b.getBoundingClientRect().bottom<=box.bottom+1);
+    }""", timeout=2500)
+    destination = "metsa" if width == 360 else "2:selka"
+    button = p.locator(f'[data-act^="travel:{destination}/"]').last
+    pos = button.bounding_box()
+    p.touchscreen.tap(pos["x"]+20, pos["y"]+20)
+    assert p.evaluate("game.area") == destination
+    assert not p.errors

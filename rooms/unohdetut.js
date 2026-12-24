@@ -168,7 +168,8 @@ export class SharedWorld {
       }
       p.talk = null;
     }
-    p.paused = !!m.pause && (!!p.talk || (p.g.chapter===1 && p.g.area==='kyla' && p.g.q>=Q.ILPO));
+    p.paused = !!m.pause && (!!p.talk || (p.g.chapter===1 && p.g.area==='kyla' && p.g.q>=Q.ILPO) ||
+      (AREAS[p.g.area].requires>0 && p.g.q===Chapters.get(p.g.chapter).last));
     const axis = x => Number.isFinite(x) ? clamp(x,-2,2) : 0;
     p.input = p.paused || p.g.down ? {} : {mx:axis(m.mx),mz:axis(m.mz),hit:!!m.hit,
       tap:!!(m.hit || p.input.tap),
