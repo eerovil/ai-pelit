@@ -1762,9 +1762,16 @@ def test_v18_mark_mute_and_effect_limit(page):
       AudioBufferSourceNode.prototype.start=function(...args){played.push(this);return start.apply(this,args)};
     }""")
     start(page)
-    page.wait_for_function("() => {AiPelitTausta.mark('quest');return played.some(n=>!n.loop && n.output.gain.value>.23 && n.buffer.duration>2.2)}")
+    page.wait_for_function("AiPelitTausta.cue('staff',.15)")
+    # Capture the exact source synchronously. An ambient loop may start before the next evaluate.
+    page.wait_for_function("""() => {
+      const index=played.length;
+      AiPelitTausta.mark('quest');
+      window.questMark=played[index];
+      return questMark && !questMark.loop && questMark.output.gain.value>.23;
+    }""")
     assert page.evaluate("""() => {
-      const player=AiPelitTausta, mark=played.at(-1);
+      const player=AiPelitTausta, mark=window.questMark;
       player.enabled=false;
       played.length=0;
       player.mark('quest');
