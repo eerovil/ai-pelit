@@ -722,7 +722,7 @@ function tone(f, d, vol = 0.08) {
   g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
   o.connect(g).connect(ac.destination); o.start(t); o.stop(t + d);
 }
-function clack() { S.play('puu', { vol: 0.7, rate: 0.75 + Math.random() * 0.1 }) || tone(320, 0.08); }
+function clack() { window.AiPelitTausta?.effect() || S.play('puu', { vol: 0.7, rate: 0.75 + Math.random() * 0.1 }) || tone(320, 0.08); }
 const rumble = S.loop('rullaus', { vol: 0 });
 function sound() {
   let v = 0;
@@ -983,6 +983,7 @@ R.on('peers', roomNote);
 showMenu();
 requestAnimationFrame(loop);
 </script>
+<script src="../../../lib/musiikki-1/soitin.js" data-theme="talvi" data-effect="../tehosteet-2/kivi"></script>
 <script src="../../../back.js"></script>
 </body>
 </html>

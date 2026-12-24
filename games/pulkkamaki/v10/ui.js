@@ -104,7 +104,7 @@ function sounds(dt) {
 }
 function onMyEvent(e, pts) {
   if (e === 'jump') sfx('hyppy', { vol: 0.25 });
-  else if (e === 'land') sfx('lumi', { vol: 0.5 });
+  else if (e === 'land') window.AiPelitTausta?.effect() || sfx('lumi', { vol: 0.5 });
   else if (e === 'trick') { sfx('lasku', { vol: 0.45 }); sfx('onnistui', { vol: 0.3, delay: 0.05 }, 880); }
   else if (e === 'fall') sfx('tomahdys', { vol: 0.6 }, 140);
   else if (e === 'wall') sfx('tomahdys', { vol: 0.3, rate: 1.4 }, 200);

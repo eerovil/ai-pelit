@@ -63,7 +63,7 @@ function soundsOf(w) {
   const st = { ph: w.ph, era: w.era, warn: w.warn.length, seals: now };
   if (seen && seen.era === w.era) {
     if (seen.ph === 'count' && w.ph === 'play') sfx('gongi', { vol: 0.25 }, 520);
-    if (w.warn.length > seen.warn) sfx('jaa', { vol: 0.35 });
+    if (w.warn.length > seen.warn) window.AiPelitTausta?.effect() || sfx('jaa', { vol: 0.35 });
     now.forEach((s, i) => {
       const o = seen.seals[i], mine = w.seals[i] === me;
       if (!o) return;

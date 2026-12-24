@@ -529,7 +529,7 @@ function takeOff() {
   Object.assign(a, launch(a.spring.up));
   a.pos = a.spring.pos;
   if (a.tau !== undefined) S.play('ponnistus', { vol: 0.8 }) || tone(340, 0.16, 'triangle', 0.06, 700);
-  S.play('suhahdus', { vol: 0.4, delay: 0.05 });
+  window.AiPelitTausta?.effect() || S.play('suhahdus', { vol: 0.4, delay: 0.05 });
 }
 function springLate() {
   const a = th, sp = springOf(-a.ft), extra = sp.up - a.spring.up, ang = -TABLE_ANG * Math.PI / 180;
@@ -1285,6 +1285,7 @@ showMenu();
 requestAnimationFrame(frame);
 </script>
 <script src="../../../scores.js" data-game="makihyppy" data-order="high" data-corner="top-right"></script>
+<script src="../../../lib/musiikki-1/soitin.js" data-theme="talvi" data-effect="../tehosteet-2/hyppyri"></script>
 <script src="../../../back.js"></script>
 </body>
 </html>

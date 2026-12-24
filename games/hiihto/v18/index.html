@@ -857,7 +857,7 @@ function noise(d, f, vol) {
   s.buffer = buf; s.connect(fl); fl.connect(g); g.connect(ac.destination); s.start();
 }
 // A kick or a push in the snow; a slipping kick sounds lower.
-function swish() { SFX.play('lumi', { vol: 0.55, rate: (P.slipT > 0 ? 0.75 : 1) + Math.random() * 0.12 }) || noise(0.14, P.slipT > 0 ? 900 : 2400, 0.25); }
+function swish() { window.AiPelitTausta?.effect() || SFX.play('lumi', { vol: 0.55, rate: (P.slipT > 0 ? 0.75 : 1) + Math.random() * 0.12 }) || noise(0.14, P.slipT > 0 ? 900 : 2400, 0.25); }
 function thud() { SFX.play('tomahdys', { vol: 0.9 }) || (noise(0.3, 180, 0.6), beep(90, 0.25, 'sine', 0.2)); }
 
 // ---- Drawing: the world in 3D (v7, #103) ----
@@ -1897,6 +1897,7 @@ requestAnimationFrame(frame);
 </script>
 <script src="../../../scores.js" data-game="hiihto" data-order="low" data-corner="bottom-right"></script>
 <script>if (window.AiPelitScores) { AiPelitScores.format(fmtTime); setBoard(); }</script>
+<script src="../../../lib/musiikki-1/soitin.js" data-theme="talvi" data-effect="../tehosteet-2/suksi"></script>
 <script src="../../../back.js"></script>
 </body>
 </html>
