@@ -22,15 +22,16 @@ function start(mode, fresh) {
   G = null; show('wait');   // the world before this one must not pass for the new one
   // Two frames, so the words are on the screen before the phone gets busy.
   requestAnimationFrame(() => setTimeout(() => {
+    if (party || rooms.inRoom) return;
     try { if (s && !fresh) loadGame(mode); else newGame(mode, Math.floor(Math.random() * 2147483647)); }
     catch (e) { G = null; show('menu'); $('sub').textContent = 'Tallennettua maailmaa ei voitu lukea. Sitä ei ole poistettu.'; return; }
     G.on = heard; saveIn = 10; if (V3.ready) V3.reset(); wake();
   }, 30));
 }
-function openWorld() { show('play'); save(); }
+function openWorld() { show('play'); if (G.dead) heard('dead'); save(); }
 // "Uusi maailma" wipes the old one, so it asks once more on the same button.
 function fresh(mode, b) { if (!b.classList.contains('sure')) { menuTexts(); b.classList.add('sure'); b.textContent = 'Vanha maailma häviää. Varmasti?'; } else start(mode, true); }
-function save() { if (!G || screenNow === 'wait' || screenNow === 'menu') return; const ok = saveGame(); if (!ok && !storeFull) toast('Puhelimen muisti on täynnä: maailma ei tallennu'); storeFull = !ok; saveIn = 10; }
+function save() { if (!G || screenNow === 'wait' || screenNow === 'menu') return; const ok = party ? saveParty() : saveGame(); if (!ok && !storeFull) toast('Puhelimen muisti on täynnä: maailma ei tallennu'); storeFull = !ok; $('saveError').hidden = !party || ok; saveIn = 10; }
 
 // ---- What the game says ----
 const queue = [];
@@ -39,8 +40,8 @@ function heard(kind, d) {
   else if (kind === 'bag') dirtyHud = true; else if (kind === 'craft') openBag('craft'); else if (kind === 'hurt') dirtyHud = true;
   else if (kind === 'goal') { sound('onnistui', 0.3); $('goal').classList.add('won'); setTimeout(() => { $('goal').classList.remove('won'); dirtyHud = true; }, 1200); }
   else if (kind === 'night') toast('Yö tulee. Möröt liikkuvat pimeässä!');
-  else if (kind === 'morning') { $('tint').classList.add('black'); setTimeout(() => $('tint').classList.remove('black'), 700); toast('Huomenta! Päivä ' + G.day); sound('nousu', 0.2); save(); }
-  else if (kind === 'dead') { save(); show('dead'); $('stopTitle').textContent = 'Voi ei!'; $('stopNote').textContent = G.why + '.' + (G.graves.length ? ' Tavarasi jäivät reppuun sinne, missä kaaduit. Keltainen valo näyttää paikan.' : ''); $('resume').textContent = 'Herää'; }
+  else if (kind === 'morning') { $('tint').classList.add('black'); setTimeout(() => $('tint').classList.remove('black'), 700); toast('Huomenta! Päivä ' + G.day); sound('nousu', 0.2); if (!party) save(); }
+  else if (kind === 'dead') { if (party) party.checkpoint = true; else save(); show('dead'); $('stopTitle').textContent = 'Voi ei!'; $('stopNote').textContent = G.why + '.' + (G.graves.length ? ' Tavarasi jäivät reppuun sinne, missä kaaduit. Keltainen valo näyttää paikan.' : ''); $('resume').textContent = 'Herää'; }
 }
 function toast(text, id) {
   const box = $('toast'), old = [...box.children].find(e => e.dataset.k === (id ? 'i' + id : text));
@@ -79,7 +80,7 @@ const mobNear = () => G.mobs.some(m => dist2(m.x - G.p.x, m.z - G.p.z) < 5);
 $('hot').addEventListener('pointerdown', e => {
   const b = e.target.closest('button'); if (!b || screenNow !== 'play') return; e.preventDefault();
   if (b.id === 'openBag') return;   // opens on lifting, below
-  const i = +b.dataset.i, s = G.bag[i]; if (i === G.sel && s && ITEM[s.id].food) eat(); G.sel = i; dirtyHud = true; if (s) toast(ITEM[s.id].name);
+  const i = +b.dataset.i, s = G.bag[i]; if (requestAction('select', i)) return; if (i === G.sel && s && ITEM[s.id].food) eat(); G.sel = i; dirtyHud = true; if (s) toast(ITEM[s.id].name);
 });
 $('hot').addEventListener('click', e => { if (e.target.closest('#openBag') && screenNow === 'play') openBag('bag'); });
 
@@ -92,7 +93,7 @@ function drawBag(sort) {
   if (!craftTab) {
     const s = picked !== null && G.bag[picked];
     note.append(free() ? 'Napauta alarivin paikkaa ja valitse siihen palikka.' : s ? ITEM[s.id].name + (s.left ? ` (kestää vielä ${s.left} kertaa)` : '') : 'Napauta tavaraa ja sitten uutta paikkaa. Alin rivi näkyy pelissä.');
-    if (s && !free()) { const b = document.createElement('button'); b.textContent = '🗑️ Heitä pois'; b.onclick = () => { G.bag[picked] = null; picked = null; drawBag(); }; note.append(b); }
+    if (s && !free()) { const b = document.createElement('button'); b.textContent = '🗑️ Heitä pois'; b.onclick = () => { if (requestAction('discard', picked)) { picked = null; return; } G.bag[picked] = null; picked = null; drawBag(); }; note.append(b); }
     const add = (e, i, id) => { e.onclick = () => tapSlot(i, id); box.append(e); };
     if (free()) for (const id of PALETTE) add(slotOf({ id, n: 1 }), null, id); else for (let i = HOT; i < SLOTS; i++) add(slotOf(G.bag[i], i === picked), i);
     const gap = document.createElement('div'); gap.className = 'gap'; box.append(gap); for (let i = 0; i < HOT; i++) add(slotOf(G.bag[i], free() ? i === G.sel : i === picked), i);
@@ -106,13 +107,13 @@ function drawBag(sort) {
     const why = lacks(rc), b = document.createElement('button'), g = new Image(), t = document.createElement('span'), m = document.createElement('em'); b.className = 'rc ' + (why ? 'no' : 'yes'); b.dataset.out = rc.out; g.src = icon(rc.out);
     t.append(ITEM[rc.out].name + (rc.n > 1 ? ' × ' + rc.n : '')); if (why) { const w = document.createElement('small'); w.textContent = why; t.append(w); }
     for (const [id, n] of rc.need) { const q = document.createElement('span'), i = new Image(); i.src = icon(id); i.alt = ITEM[id].name; q.append(i, Math.min(count(id), 99) + '/' + n); if (count(id) < n) q.className = 'miss'; m.append(q); }
-    b.append(g, t, m); b.onclick = () => { if (craft(rc)) drawBag(); else sound('naksu', 0.2, 0.6); }; list.append(b);
+    b.append(g, t, m); b.onclick = () => { if (requestAction('craft', RECIPES.indexOf(rc))) return; if (craft(rc)) drawBag(); else sound('naksu', 0.2, 0.6); }; list.append(b);
   }
   list.scrollTop = sort ? 0 : y;
 }
 function tapSlot(i, id) {
-  if (free()) { if (id) { G.bag[G.sel] = { id, n: 1 }; } else G.sel = i; return drawBag(); }
-  if (picked === null) picked = G.bag[i] ? i : null; else { if (picked !== i) swapSlots(picked, i); picked = null; } drawBag();
+  if (free()) { if (requestAction(id ? 'palette' : 'select', id || i)) return; if (id) { G.bag[G.sel] = { id, n: 1 }; } else G.sel = i; return drawBag(); }
+  if (picked === null) picked = G.bag[i] ? i : null; else { if (picked !== i && !requestAction('swap', picked, i)) swapSlots(picked, i); picked = null; } drawBag();
 }
 $('tabBag').onclick = () => { bagTab = 'bag'; drawBag(); }; $('tabCraft').onclick = () => { bagTab = 'craft'; picked = null; drawBag(true); };
 $('closeBag').onclick = () => { show('play'); save(); };
@@ -121,7 +122,7 @@ $('closeBag').onclick = () => { show('play'); save(); };
 const STICK = 48, SLOP = 10, HOLD = 230, fingers = new Map(); let stickAt = null;
 const home = () => cam.w > cam.h ? { x: 96, y: cam.h - 92 } : { x: 84, y: cam.h - 186 };
 const inStick = (x, y) => cam.w > cam.h ? x < cam.w * 0.36 && y > cam.h * 0.36 : x < cam.w * 0.46 && y > cam.h * 0.56;
-function letGo() { fingers.clear(); Object.assign(input, { mx: 0, my: 0, jump: false, down: false, aim: null }); stickAt = null; if (cam.w > 1) placeStick(); }
+function letGo() { $('up').classList.remove('on'); $('downB').classList.remove('on'); fingers.clear(); Object.assign(input, { mx: 0, my: 0, jump: false, down: false, aim: null }); stickAt = null; if (cam.w > 1) placeStick(); }
 function placeStick() { const s = stickAt || home(), e = $('stick'); e.style.left = s.x + 'px'; e.style.top = s.y + 'px'; e.style.opacity = stickAt ? 1 : 0.6; e.firstChild.style.transform = `translate(${input.mx * STICK}px,${input.my * STICK}px)`; }
 function spot(e) { const r = $('g').getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
 const field = $('g');
@@ -147,7 +148,7 @@ function lift(e, off) {
   if (f.walk) { input.mx = input.my = 0; stickAt = null; placeStick(); }
   if (f.dig) input.aim = null;
   // A short still touch is a tap, on the walking side as well.
-  if (!off && screenNow === 'play' && !f.dig && f.far < SLOP && performance.now() - f.at < (f.walk ? 200 : 350)) tapAt(rayAt(f.x, f.y));
+  if (!off && screenNow === 'play' && !f.dig && f.far < SLOP && performance.now() - f.at < (f.walk ? 200 : 350)) { const d = rayAt(f.x, f.y); if (!requestAction('tap', d)) tapAt(d); }
 }
 field.addEventListener('pointerup', e => lift(e)); field.addEventListener('pointercancel', e => lift(e, true));
 // A finger that stays still starts to dig, and then digs where it is.
@@ -156,14 +157,14 @@ for (const [id, k] of [['up', 'jump'], ['downB', 'down']]) {
   $(id).addEventListener('pointerdown', e => { e.preventDefault(); if (screenNow === 'play') { input[k] = true; $(id).classList.add('on'); } });
   for (const n of ['pointerup', 'pointercancel', 'pointerleave']) $(id).addEventListener(n, () => { input[k] = false; $(id).classList.remove('on'); });
 }
-$('fly').onclick = () => { G.fly = !G.fly; dirtyHud = true; toast(G.fly ? 'Lennät: ⤒ ylös, ⤓ alas' : 'Kävelet'); };
+$('fly').onclick = () => { if (requestAction('fly')) return; G.fly = !G.fly; dirtyHud = true; toast(G.fly ? 'Lennät: ⤒ ylös, ⤓ alas' : 'Kävelet'); };
 
 // ---- Buttons ----
 $('goSurvive').onclick = () => start('selviytyminen'); $('goFree').onclick = () => start('vapaa');
 $('newSurvive').onclick = e => fresh('selviytyminen', e.target); $('newFree').onclick = e => fresh('vapaa', e.target);
-function pause() { if (screenNow !== 'play' && screenNow !== 'bag') return; show('stop'); $('stopTitle').textContent = 'Tauko'; $('stopNote').textContent = 'Maailma on tallessa tässä puhelimessa.'; $('resume').textContent = 'Jatka'; save(); if (storeFull) $('stopNote').textContent = 'Puhelimen muisti on täynnä: maailma ei tallentunut.'; }
+function pause() { if (screenNow !== 'play' && screenNow !== 'bag') return; show('stop'); $('stopTitle').textContent = 'Tauko'; $('stopNote').textContent = party ? 'Peli jatkuu taustalla. Poistu huoneesta Pelit-valikosta.' : 'Maailma on tallessa tässä puhelimessa.'; $('resume').textContent = 'Jatka'; save(); if (storeFull) $('stopNote').textContent = 'Puhelimen muisti on täynnä: maailma ei tallentunut.'; }
 $('pause').onclick = pause;
-$('resume').onclick = () => { if (screenNow === 'dead') { wakeUp(); show('play'); save(); } else show('play'); };
+$('resume').onclick = () => { if (screenNow === 'dead') { if (requestAction('wake')) return; wakeUp(); show('play'); save(); } else show('play'); };
 $('toMenu').onclick = () => { if (screenNow === 'dead') wakeUp(); save(); show('menu'); $('sub').textContent = 'Kaiva, rakenna ja selviä yöstä omalla palikkasaarellasi.'; };
 document.addEventListener('visibilitychange', () => { if (document.hidden) { save(); pause(); } }); addEventListener('pagehide', save);
 
@@ -172,18 +173,21 @@ let before = 0, spare = 0, running = false;
 function wake() { if (!running) { running = true; before = performance.now(); requestAnimationFrame(loop); } }
 function loop(now) {
   fit();
+  if (party && V3.failed && !party.failed) failParty(party);
+  if (party && !party.host && !G && !rooms.paused && (party.retry -= (now-before)/1000) <= 0) refresh();
+  if (party?.failed) { running = false; return; }
   if (screenNow === 'wait' && G) {
     if (V3.failed) { show('menu'); $('sub').textContent = 'Tämä puhelin ei osaa piirtää 3D-pelejä.'; }
     else if (V3.ready) { V3.draw(now, 30); if (!V3.pending()) openWorld(); }
-  } else if (screenNow === 'play') {
-    readFingers(now); spare = Math.min(0.1, spare + (now - before) / 1000);
-    while (spare >= 1 / 60 && screenNow === 'play') { step(1 / 60); spare -= 1 / 60; }
+  } else if (screenNow === 'play' || (party && G)) {
+    if (screenNow === 'play') readFingers(now); spare = Math.min(0.1, spare + (now - before) / 1000);
+    while (G && spare >= 1 / 60 && (party || screenNow === 'play')) { if (party) partyStep(1 / 60); else step(1 / 60); spare -= 1 / 60; }
     saveIn -= (now - before) / 1000; if (saveIn <= 0) save();
     for (const e of [...$('toast').children]) if (now - e.t > 2200) e.remove();
-    hud(); V3.draw(now);
+    if (G) { hud(); V3.draw(now); }
   }
   before = now;
-  if (screenNow === 'play' || screenNow === 'wait') requestAnimationFrame(loop); else { if (G && screenNow !== 'menu') hud(); running = false; }
+  if (party || screenNow === 'play' || screenNow === 'wait') requestAnimationFrame(loop); else { if (G && screenNow !== 'menu') hud(); running = false; }
 }
 let sizeWas = '';
 function fit() {
@@ -193,3 +197,5 @@ function fit() {
 new ResizeObserver(() => { fit(); if (G && V3.ready && screenNow !== 'wait' && screenNow !== 'play') V3.draw(performance.now()); }).observe($('g'));
 const goOn = show; show = name => { goOn(name); if (name === 'play' || name === 'wait') wake(); };
 fit(); show('menu');
+
+setupFriends();
