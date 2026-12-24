@@ -219,7 +219,7 @@ def test_movement_events(site, context):
 def test_noyhta_keeps_effects_with_music_disabled(site, context):
     site.build(ROOT / "games")
     page = context.new_page()
-    page.goto(site.url + "games/noyhta/v6/")
+    page.goto(site.url + "games/noyhta/v7/")
     page.tap("#ai-pelit-back")
     page.tap("#ai-pelit-musiikki")
     page.wait_for_function("SOUNDS.length === 47 && SOUNDS.every(AiPelitAanet.ready)", timeout=8000)
