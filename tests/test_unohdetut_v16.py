@@ -221,14 +221,27 @@ def test_a2_one_thumb_walks_while_the_other_hits_and_dodges(site, context):
 def test_a3_the_whole_chapter_by_fingers_and_it_holds_after_a_reload(page):
     page.evaluate('''() => {
       window.sounds = new Set();
+      window.themes = [];
       const audio=AiPelitTausta, scene=audio.scene, play=S.play;
-      audio.scene=(theme,bed)=>{ sounds.add(theme); sounds.add(bed); scene(theme,bed); };
+      audio.scene=(theme,bed)=>{
+        if (themes.at(-1)?.[0] !== theme) themes.push([theme, game.t]);
+        sounds.add(theme); sounds.add(bed); scene(theme,bed);
+      };
       S.play=(name,opts)=>{ sounds.add(name); return play(name,opts); };
     }''')
     start(page)
     got = page.evaluate(PLAY, ["game.q === Q.LOPPU && mode === 'play'", 1500])
     assert got["ok"], str(got)
     assert {'village','trail','fight','boss','forest','pop','lumi','kello'} <= set(page.evaluate('[...sounds]'))
+    themes = page.evaluate('themes')
+    print("themes:", themes)
+    returns = [(before, end - start) for (before, start), (after, end) in zip(themes, themes[1:])
+               if before in ('fight', 'boss') and after == 'trail']
+    # Other foes may still be fighting when the boss falls.
+    order = [name for name, t in themes]
+    for battle in ('fight', 'boss'):
+        assert 'trail' in order[order.index(battle) + 1:], themes
+    assert all(duration >= 4 for name, duration in returns), returns
     print("chapter:", {k: got[k] for k in ("s", "falls", "lvl")})
     assert set(got["areas"]) == {"kyla", "metsa", "korpi"} and got["falls"] <= 3
     assert any("Ilpo. " in w or "ääneen: Ilpo" in w for w in got["said"]) and "Luku 1 päättyy" in got["said"][-1]

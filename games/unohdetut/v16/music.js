@@ -15,6 +15,7 @@
     fire:.35, forest:.14, water:.17, wind:.055, cave:.065};
   let theme='trail', ambience;
   const loops = new Map(), fading = new Set();
+  const positions = new Map();
   const key = 'ai-pelit:_aani:musiikki';
   let enabled = true, ctx, previous, localOnly = false;
   const buffers = new Map(), pending = new Set();
@@ -31,15 +32,16 @@
     update();
   }
 
-  function play(buffer, volume, loop) {
+  function play(buffer, volume, loop, from=0) {
     const source = ctx.createBufferSource(), gain = ctx.createGain();
     source.buffer = buffer;
     source.loop = loop;
     gain.gain.value = volume;
     source.connect(gain);
     gain.connect(ctx.destination);
-    source.start();
-    return { source, gain };
+    const at = ctx.currentTime - from;
+    source.start(0, from);
+    return { source, gain, at };
   }
 
   function update() {
@@ -56,6 +58,7 @@
       const current = name === theme || name === ambience;
       const muted = !visible || (!enabled && !node.ambient);
       if (muted || !current) {
+        if (!node.ambient) positions.set(name, (ctx.currentTime - node.at) % node.source.buffer.duration);
         const gain = node.gain.gain;
         gain.cancelScheduledValues(0);
         if (muted) gain.value = 0;
@@ -72,7 +75,7 @@
     for (const name of [enabled && theme, ambience]) {
       if (!buffers.has(name) || loops.has(name)) continue;
       try {
-        const node = play(buffers.get(name), 0, true);
+        const node = play(buffers.get(name), 0, true, positions.get(name));
         node.ambient = name === ambience;
         node.gain.gain.setTargetAtTime(volumes[name], ctx.currentTime, .18);
         loops.set(name, node);

@@ -99,6 +99,7 @@ function eventSound([k,x,z,a,armour]) {
 }
 
 let otherFoot=false, listenIn=0;
+let calm=0, battle='fight';
 function terrainSound(h,step) {
   const area=Land.here(game), x=Math.floor(h.x/CELL), z=Math.floor(h.z/CELL);
   const tile=(u,v)=>game.area==='maa'?Land.tile(u,v):letterAt(game.area,u,v);
@@ -118,6 +119,10 @@ function terrainSound(h,step) {
     theme=kind.boss?'boss':'fight';
     if (kind.boss) break;
   }
+  // Keep the score going across short gaps between nearby enemies.
+  if (theme==='fight' || theme==='boss') { battle=theme; calm=6; }
+  else if (theme==='village') calm=0;
+  else if (calm>0) theme=battle;
   const bank=[tile(x+1,z),tile(x-1,z),tile(x,z+1),tile(x,z-1)].includes('~');
   const bed=Saga.camp(game,h)?'fire':cave?'cave':ice?'wind':bank?'water':'forest';
   window.AiPelitTausta?.scene(theme,bed);
@@ -358,6 +363,7 @@ function tick(dt) {
   if (h.wordT > 0.43) taps.cast = 0;
   const step=h.move>.3 && h.swing<=0 && game.down<=0 && (stepT-=dt*h.move)<=0;
   if (step) stepT=.32;
+  calm-=dt;
   if (step || (listenIn-=dt)<=0) { terrainSound(h,step); listenIn=.15; }
   if (game.fx.length) happened();
 }
