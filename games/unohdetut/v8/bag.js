@@ -22,10 +22,11 @@ const Satchel=(()=>{
     letGo();
     if(mode==='bag') mode='play';
   }
-  for(const [i,id] of ['points','bag','tasks','camp'].entries()) $(id).onclick=()=>{
+  let focus;
+  for(const [i,id] of ['points','bag','tasks','camp','atlas'].entries()) $(id).onclick=()=>{
     if(mode!=='play' || game.down) return;
     letGo();
-    tab=i;
+    tab=i; focus=Land.chapter(Land.here(game));
     selected=null;
     main.scrollTop=scroll=0;
     mode='bag';
@@ -54,7 +55,10 @@ const Satchel=(()=>{
     }
     if(panel.hidden) return;
     const rev=game.rev;
-    const key=[tab,selected,rev,Land.here(game),fire,WorldLink.waiting,h.hp<h.maxHp,AiPelitOutfits.current()?.id].join();
+    const map=tab===4;
+    if(map && last) for(const node of main.querySelectorAll('[data-count]'))
+      node.textContent=game.population?' · '+(game.population[node.dataset.count]||0):'';
+    const key=[tab,focus,selected,rev,Land.here(game),fire,WorldLink.waiting,h.hp<h.maxHp,AiPelitOutfits.current()?.id].join();
     const hpText='Elämä '+Math.ceil(h.hp)+' / '+h.maxHp;
     if(last===key) {
       if(life) label(life,hpText);
@@ -204,15 +208,16 @@ const Satchel=(()=>{
         button(box,'quest'+i,q===4?'Valmis · '+e.reward:ready?'Lunasta · '+e.reward:q?e.task+' · '+(q-1)+'/2':(n===1 && Land.here(game)!=='kyla'?'Käy Hiljalassa':'Ota tehtävä · '+e.reward),
           (n>1 || Land.here(game)==='kyla') && (!q || ready));
       });
+      if(b.finds?.includes('oak')) group(b.finds.includes('song')?'Aava · Sävel palasi. Sait juoman.':'Aava · Etsi riimukivi metsän länsilaidalta.');
+      if(b.finds?.includes('verse')) group('Riimu · Ensin katosi äidin ääni.');
       note=n>1?'Ota ja lunasta tehtävät järvellä.':'Ota ja lunasta tehtävät Hiljalassa. Etsi saalis Kuusimetsästä.';
+    } else if(map) {
+      $('rank').textContent='Kartta';
+      note=drawAtlas(main,button,game,fire,focus,n=>{focus=n;});
     } else {
       const choices=group(fire?'Nuotion lämpö':'Astu nuotion viereen');
       button(choices,'reset',(b.role || b.stats.some(Boolean))?'Palauta pisteet ja unohda luokka':'Ei palautettavia pisteitä',fire && (b.role || b.stats.some(Boolean)));
-      const routes=group('Matkusta tutulle nuotiolle');
-      [...Saga.fires(1),...(game.chapter>1?Saga.fires(game.chapter):[])].filter(id=>Saga.visit(b,id)).forEach((id,i)=>{
-        const [area,,z]=id.split('/');
-        button(i<3?routes:choices,'travel:'+id,AREAS[area].name+' · '+(+z<AREAS[area].map.length/2?'pohjoinen':'etelä')+(fire===id?' · Olet tässä':''),fire && fire!==id);
-      });
+      button(choices,'atlas','Kartta · matkusta nuotiolle',true,()=>{tab=4;});
     }
     panel.querySelector('footer').textContent=WorldLink.waiting?'Tallennetaan…':note;
   }

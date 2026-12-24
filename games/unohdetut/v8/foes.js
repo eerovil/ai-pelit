@@ -3,7 +3,7 @@
 // warning (draw3d.js paints where it will hit), `act` the attack, `rest` the opening after it.
 function stepFoe(g, f, dt) {
   const base=KIND[f.kind];
-  const k=f.chapter>1 ? {...base,hp:f.maxHp,dmg:Math.round(base.dmg*(1+.25*(f.chapter-1)))} : base;
+  const k=f.chapter>1 || f.giant ? {...base,hp:f.maxHp,dmg:Math.round(base.dmg*(1+.25*(f.chapter-1)))} : base;
   f.hurt = Math.max(0, f.hurt - dt); f.t -= dt;
   if (f.hp <= 0) return;
   let h = null, d = 1e9;
