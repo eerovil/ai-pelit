@@ -3,6 +3,7 @@
   "description": "Hassu, sanaton seikkailu: äkäinen villakoira jahtaa pullaa ja hiiri vie sen aina nenän edestä. Napauta kaikkea ja keksi oikea järjestys.",
   "category": "seikkailu",
   "versions": [
-    {"n": 1, "date": "2026-12-24", "note": "Ensimmäinen versio: kuusi hassua kohtausta sohvan alta hiirenkoloon.", "request": "Semmonen peli niinkun CHUCHEL", "issue": "eerovil/ai-pelit#754"}
+    {"n": 1, "date": "2026-12-24", "note": "Ensimmäinen versio: kuusi hassua kohtausta sohvan alta hiirenkoloon.", "request": "Semmonen peli niinkun CHUCHEL", "issue": "eerovil/ai-pelit#754"},
+    {"n": 2, "date": "2026-12-24", "note": "Kuusi uutta kohtausta: Nöyhtä ja hiiri lähtevät yhdessä ulos uuden pullan perään, ja lokki vie sen aina.", "request": "Tähän lisää jatkoa", "issue": "eerovil/ai-pelit#754"}
   ]
 }
