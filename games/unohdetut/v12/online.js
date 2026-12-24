@@ -1,7 +1,7 @@
 'use strict';
 // Only input changes go up. Enemy and player positions always come from the world.
 const WorldLink = (() => {
-  let unlock, waiting=0;
+  let unlock, waiting=0, deadline=0, actionName;
   let socket, retry, watchdog, attempts=0, seq=0, sent='', next=0, slow=false;
   let ready=false, pending={}, previousInput={}, tracks=new Map(), stopped=false;
   const notice = message => {
@@ -26,7 +26,7 @@ const WorldLink = (() => {
     clearTimeout(watchdog);
     watchdog=setTimeout(()=>{
       if (socket===ws) { ws.close(); offline(ws,0); }
-    },12000);
+    },waiting?Math.max(0,deadline-performance.now()):12000);
   }
   function offline(ws,code) {
     if (socket!==ws) return;
@@ -128,7 +128,7 @@ const WorldLink = (() => {
     const key=JSON.stringify(m);
     if (!hello && !pending.tap && !pending.dodge && !pending.cast && sent===key) return;
     // Do not batch a bow release with the next press.
-    const edge=pending.tap || pause || m.cancel || (previousHeld && !m.hit);
+    const edge=pending.finish || pending.tap || pause || m.cancel || (previousHeld && !m.hit);
     if (!hello && !edge && performance.now()<next) return;
     previousHeld=m.hit;
     sent=key;
@@ -290,7 +290,8 @@ const WorldLink = (() => {
       if(impacts.size>256) impacts.delete(impacts.values().next().value);
       return true;
     });
-    if (waiting && s.result?.seq===waiting) { waiting=0; if (!s.result.ok) say("Tilanne muuttui. Yritä uudelleen.",2); }
+    const reply=waiting && s.result?.seq===waiting;
+    if(reply) { waiting=0; arm(socket); }
     const previous=Land.here(game);
     if(s.area==='maa') game.client=7;
     const change=game.area!==s.area || (s.generation??0)!==generation;
@@ -331,7 +332,11 @@ const WorldLink = (() => {
     for (const f of game.foes) track(f.life??[f.kind,f.x0,f.z0].join(),f);
     for (const id of tracks.keys()) if (!alive.has(id)) tracks.delete(id);
     if (!keep()) game.fx=[];
-    else { storyChanged(before); if (game.fx.length) happened(); }
+    else {
+      Satchel.confirm(game.heroes[0].lvl,reply && actionName,s.result?.ok);
+      storyChanged(before);
+      if (game.fx.length) happened();
+    }
   }
   function draw() {
     for (const tr of tracks.values()) Object.assign(tr.body,tr.at());
@@ -376,8 +381,11 @@ const WorldLink = (() => {
     if (rev!==game.rev) return say("Tilanne muuttui. Yritä uudelleen.",2);
     if (!ready || waiting || socket.readyState!==1) return;
     waiting=++seq;
+    deadline=performance.now()+12000;
+    actionName=action;
+    arm(socket);
     stamps.set(seq,game.t);
     socket.send(JSON.stringify({seq,action,rev,generation}));
   }
-  return {start,tick,draw,receive,choose,stop,finish:id=>{if(ready) pending.finish=id;},get waiting(){return waiting;},get ready(){return ready;}};
+  return {start,tick,draw,receive,choose,stop,talking:()=>send({}),finish:id=>{if(ready) { pending.finish=id; send({}); }},get waiting(){return waiting;},get ready(){return ready;}};
 })();
