@@ -136,6 +136,7 @@ function advance(now) {
   const improved = runner.best > record;
   if (improved) record = runner.best;
   if (runner.mode !== 'run') {
+    if (runner.mode === 'fell') window.AiPelitTausta?.effect();
     if (runner.mode === 'won' && (!fastest || runner.time < fastest)) {
       fastest = runner.time;
     }

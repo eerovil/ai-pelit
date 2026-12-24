@@ -316,7 +316,7 @@ function move(r, dt, clock) {
     left -= t;
     if (ev === 'fall') { r.ph += (r.x - x0) * 1.5; drop(r); return; } // she fell here, before anything later
     if (ev === 'land') { r.y = 0; r.vy = 0; r.s += LAND_SLIP; }
-    else if (ev === 'in') { if (r === me) S.play('loiskis', { vol: 0.6 }) || tone(200, 0.2, 'sine', 0.05, 90); }
+    else if (ev === 'in') { if (r === me) window.AiPelitTausta?.effect() || S.play('loiskis', { vol: 0.6 }) || tone(200, 0.2, 'sine', 0.05, 90); }
     else if (ev && ev.startsWith('log')) {
       const i = +ev.slice(3);
       if (r.y < CLEAR) { // the height as it crosses the log, not at the end of the step
@@ -952,6 +952,7 @@ showMenu();
 requestAnimationFrame(frame);
 </script>
 <script src="../../../scores.js" data-game="eukonkanto" data-order="low" data-corner="top-right"></script>
+<script src="../../../lib/musiikki-8/soitin.js" data-theme="piilo" data-effect="eukonkanto"></script>
 <script src="../../../back.js"></script>
 </body>
 </html>

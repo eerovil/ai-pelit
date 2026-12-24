@@ -86,6 +86,13 @@
       "note": "Kavereiden hahmot liikkuvat sulavasti, eivät nyi.",
       "request": "Moninpelikoodia voisi katsoa, saisiko sulavammaksi liikettä",
       "issue": "eerovil/ai-pelit#480"
+    },
+    {
+      "n": 13,
+      "date": "2026-12-24",
+      "note": "Hiljainen taustamusiikki ja uusi ääni löytämiseen.",
+      "request": "Yhteinen piiloleikkimusiikki, musiikkikytkin ja pelikohtainen äänitehoste (#736, erä 8).",
+      "issue": "eerovil/ai-pelit#747"
     }
   ]
 }

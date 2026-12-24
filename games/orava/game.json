@@ -44,6 +44,13 @@
       "note": "Kovimmat äänet on vaihdettu pehmeämpiin tai hiljennetty.",
       "request": "Osa äänistä on häiritseviä edelleen. Esim cheer",
       "issue": "eerovil/ai-pelit#355"
+    },
+    {
+      "n": 7,
+      "date": "2026-12-24",
+      "note": "Hiljainen taustamusiikki ja uusi ääni pähkinän rouskaisuun.",
+      "request": "Yhteinen piiloleikkimusiikki, musiikkikytkin ja pelikohtainen äänitehoste (#736, erä 8).",
+      "issue": "eerovil/ai-pelit#747"
     }
   ]
 }

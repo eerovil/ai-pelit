@@ -25,6 +25,8 @@ def start(site, browser, silent=False, nolib=False):
     if nolib:
         ctx.route("**/aanet.js", lambda route: route.abort())
     page = ctx.new_page()
+    # Exercise the original recordings when the generated cue cannot load.
+    page.route("**/tehosteet-8/*", lambda route: route.abort())
     page.errors = []
     page.on("pageerror", lambda e: page.errors.append(str(e)))
     page.goto(site.url + URL)

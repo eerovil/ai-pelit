@@ -23,6 +23,8 @@ def open_game(site, browser):
     # A nickname, so the first catch does not open the scores panel's name question.
     ctx.add_init_script("localStorage.setItem('ai-pelit:_pelaaja:nimi', JSON.stringify('Testi'))")
     page = ctx.new_page()
+    # Exercise the original recordings when the generated cue cannot load.
+    page.route("**/tehosteet-8/*", lambda route: route.abort())
     page.errors = []
     page.on("pageerror", lambda e: page.errors.append(str(e)))
     page.goto(site.url + URL)

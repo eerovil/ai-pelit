@@ -16,6 +16,13 @@
       "note": "Kolme uutta kenttää: koulu, ruokakauppa ja maatila. Kentän voi valita tai antaa arpoa.",
       "request": "Tähän lisää kenttiä",
       "issue": "eerovil/ai-pelit#713"
+    },
+    {
+      "n": 3,
+      "date": "2026-12-24",
+      "note": "Hiljainen taustamusiikki ja uusi ääni muodonmuutokseen.",
+      "request": "Yhteinen piiloleikkimusiikki, musiikkikytkin ja pelikohtainen äänitehoste (#736, erä 8).",
+      "issue": "eerovil/ai-pelit#747"
     }
   ]
 }

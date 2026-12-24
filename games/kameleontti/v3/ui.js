@@ -153,7 +153,7 @@ function press(id) {
   else if (id === 'sulje') { painting = false; letGo(); }
   else if (id === 'asento') { if (nextPose(world, me)) sfx('naksu', 0.25); else { sfx('virhe', 0.2); say('Tähän ei mahdu', 1.2); } }
   else if (id === 'käänny') { me.yaw = wrap(me.yaw + Math.PI); sfx('naksu', 0.25, 1.2); }
-  else if (id === 'muutu') { const n = nearThing(world, me); if (n && become(world, me)) { sfx('pop', 0.35); say('Olet nyt ' + KINDS[me.prop].name, 1.6); } else { sfx('virhe', 0.2); say(n ? 'Tähän ei mahdu' : 'Mene esineen viereen', 1.4); } }
+  else if (id === 'muutu') { const n = nearThing(world, me); if (n && become(world, me)) { window.AiPelitTausta?.effect() || sfx('pop', 0.35); say('Olet nyt ' + KINDS[me.prop].name, 1.6); } else { sfx('virhe', 0.2); say(n ? 'Tähän ei mahdu' : 'Mene esineen viereen', 1.4); } }
   else if (id === 'valmis') { me.ready = !me.ready; sfx('valinta', 0.3); }
   else if (id === 'sivellin' || id === 'täyttö') tool = id;
   else if (id.startsWith('koko')) { brush = +id[4]; tool = 'sivellin'; }

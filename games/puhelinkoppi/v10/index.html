@@ -519,7 +519,7 @@ function noiseBurst(dur, freq, vol) {
 const S = window.AiPelitAanet || { load() {}, play() { return false; } };
 S.load(['suhahdus', 'osuma', 'tomahdys', 'lasi', 'voitto', 'tappio']);
 function sound(k) {
-  if (k === 'whoosh') S.play('suhahdus', { vol: 0.8 }) || noiseBurst(0.25, 900, 0.5);
+  if (k === 'whoosh') window.AiPelitTausta?.effect() || S.play('suhahdus', { vol: 0.8 }) || noiseBurst(0.25, 900, 0.5);
   else if (k === 'catch') S.play('osuma', { vol: 0.9 }) || (tone(160, 90, 0.12, 'sine', 0.4), noiseBurst(0.05, 2500, 0.3));
   else if (k === 'win') S.play('voitto', { vol: 0.7, delay: 0.12 }) || [523, 659, 784, 1047].forEach((f, i) => tone(f, f, 0.18, 'triangle', 0.18, 0.12 + i * 0.09));
   else if (k === 'fail') S.play('tappio', { vol: 0.7, delay: 0.1 }) || tone(300, 150, 0.35, 'sawtooth', 0.1, 0.1);
@@ -554,6 +554,7 @@ c.addEventListener('contextrestored', ask);
 </script>
 <script src="../../../scores.js" data-game="puhelinkoppi" data-order="high" data-corner="bottom-right"></script>
 <script>if (window.AiPelitScores) AiPelitScores.format(s => `taso ${s}`);</script>
+<script src="../../../lib/musiikki-8/soitin.js" data-theme="piilo" data-effect="puhelinkoppi"></script>
 <script src="../../../back.js"></script>
 </body>
 </html>

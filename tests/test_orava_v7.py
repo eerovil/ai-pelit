@@ -31,6 +31,8 @@ def open_game(site, context, level=None):
     shutil.copytree(ROOT / "games" / "orava", site.games / "orava")
     site.build()
     page = context.new_page()
+    # Exercise the original recordings when the generated cue cannot load.
+    page.route("**/tehosteet-8/*", lambda route: route.abort())
     page.errors = []
     page.on("pageerror", lambda e: page.errors.append(str(e)))
     if level:

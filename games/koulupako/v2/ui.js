@@ -140,7 +140,7 @@ function tick() {
   else turnView(g);
   for (const f of g.fx.splice(0)) {
     if (typeof f === 'object') { if (f.big) tell(f.big, f.small); else tell('”' + f.clue + '”', game.fork ? 'Lukee seinässä' : P.goal, 3.4); continue; }
-    if (FX[f]) sfx(...FX[f]);
+    if (FX[f] && !(f === 'jump' && window.AiPelitTausta?.effect())) sfx(...FX[f]);
     if (f === 'next') { sfx('onnistui', 0.3); tell(g.place + 1 + '. ' + PLACES[g.place], P.goal, 3.2); }
     if (f === 'seen') tell('Vartija näki sinut!', 'Juokse ja piiloudu!', 1.8);
     if (f === 'lost') tell('Pääsit pakoon!', '', 1.6);
