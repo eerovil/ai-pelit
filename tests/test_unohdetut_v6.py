@@ -1,4 +1,4 @@
-"""Unohdetut v5 (#728): chapters 1 and 2 of the big role-playing game.
+"""Unohdetut v6 (#732): chapters 1 and 2 of the big role-playing game.
 
 The rules (world.js, foes.js, chapters.js are plain functions) are tested in the page on games of their
 own, the rest by playing with fingers. Case numbers (A1...) are the acceptance cases on the issue."""
@@ -10,7 +10,7 @@ import pytest
 from conftest import ROOT, turn
 
 pytestmark = pytest.mark.alone
-URL = "games/unohdetut/v5/"
+URL = "games/unohdetut/v6/"
 KEY = "ai-pelit:unohdetut:"
 FINGER = """([t, id, x, y]) => document.getElementById('c').dispatchEvent(new PointerEvent(t,
   { pointerId: id, clientX: x, clientY: y, bubbles: true, pointerType: 'touch' }))"""
@@ -407,7 +407,7 @@ def test_reconnect_during_smith_dialogue_never_grants_local_sword(site, context)
     p.evaluate("reply(); startTalk('paja')")
     p.wait_for_function("sent.some(m=>m.talk==='paja')")
     p.evaluate("ws.onclose({code:1006})")
-    p.wait_for_function('sent.filter(m=>m.v===5).length===2')
+    p.wait_for_function('sent.filter(m=>m.v===6).length===2')
     assert p.evaluate("sent.at(-1).talk===null && mode==='play' && $('talk').hidden")
     p.evaluate("""() => {
       reply(); startTalk('paja');
@@ -482,7 +482,7 @@ def test_v3_one_choice_waits_for_its_own_reply(site, context):
     }""")
     p.tap('#go')
     p.wait_for_function('window.sent.length===1')
-    assert p.evaluate('sent[0].v===5 && !sent[0].save.path')
+    assert p.evaluate('sent[0].v===6 && !sent[0].save.path')
     p.evaluate('reply()')
     p.tap('#points')
     p.tap('[data-act="role3"]')
@@ -617,4 +617,269 @@ def test_b4_full_inventory(site, context):
     p.tap('[data-act=offer]')
     p.tap('[data-act=next]')
     assert p.evaluate('game.heroes[0].path.offer.slot')==1
+    assert not p.errors
+
+
+def delayed_world(p, delay):
+    source = (ROOT / 'rooms/unohdetut.js').read_text()
+    source = source[source.index('export class SharedWorld'):source.index('// Units are')].replace('export class', 'class')
+    p.evaluate("""delay => {
+    """ + source + """
+      window.HOLD=true;
+      const rows=new Map(), world=window.sim=new SharedWorld({get:k=>rows.get(k),put:(k,v)=>rows.set(k,v)});
+      let frame=0, up=[], down=[];
+      window.messages=0;
+      performance.now=()=>frame*1000/60;
+      const lag=()=>delay<0 ? [1,9,3,7][Math.floor(frame/6)%4] : Math.round(delay*.03);
+      window.WebSocket=class {
+        constructor(){ up=[]; down=[]; window.ws=this; this.readyState=1; queueMicrotask(()=>this.onopen()); }
+        send(text){
+          messages++;
+          const m=JSON.parse(text);
+          if(m.key) window.player=world.join(m.key,m.save,'Testi','haalari',m.v);
+          up.push([frame+lag(),m]);
+        }
+        close(){}
+      };
+      window.network=()=>{
+        WorldLink.draw();
+        while(up.length && up[0][0]<=frame) world.command(player,up.shift()[1]);
+        world.step(1/60);
+        if(frame%6===0) down.push([frame+lag(),JSON.stringify(world.snapshot(player))]);
+        while(down.length && down[0][0]<=frame) ws.onmessage({data:down.shift()[1]});
+        frame++;
+      };
+    }""", delay)
+
+
+@pytest.mark.parametrize('delay', [0,80,200,-1])
+def test_local_moves_through_old_snapshots(site,context,delay):
+    p=open_game(site,context,save(q=4,rest=dict(area='kyla',x=26,z=28)),simulate=False)
+    delayed_world(p,delay)
+    p.click('#go')
+    p.wait_for_function('!!window.player')
+    result=p.evaluate("""()=>{
+      const h=game.heroes[0], events=[], trace=[];
+      G3D.fx=f=>events.push(f[0]);
+      Object.assign(player.h,{x:mid(7),z:mid(14),a:Math.PI/2});
+      for(let i=0;i<30;i++) network();
+      const x=h.x;
+      for(let i=0;i<120;i++){
+        WorldLink.tick({dodge:i===0,hit:i===50||i===70,mz:i>=50&&i<90?-.5:0},1/60);
+        if(game.fx.length) happened();
+        trace.push([h.x-x,h.dodge,h.swing,events.slice()]);
+        network();
+      }
+      return {trace,events,server:player.h.x-x};
+    }""")
+    trace=result['trace']
+    assert trace[0][1]>0 and trace[0][3]==['dodge']
+    assert trace[50][2]>0 and trace[50][3]==['dodge','swing']
+    assert result['events']==['dodge','swing','swing']
+    assert all(b[0]>=a[0]-1e-6 for a,b in zip(trace,trace[1:49]))
+    assert trace[49][0]==pytest.approx(result['server'],abs=.01)
+    assert result['server']==pytest.approx(3.3,abs=.01)
+    for k,n in [(1,1),(2,2)]:
+        assert sum(b[k]>a[k] for a,b in zip([[0,0,0]]+trace,trace))==n
+    assert not p.errors
+
+
+def test_delayed_first_chapter(site,context):
+    p=open_game(site,context,simulate=False)
+    delayed_world(p,200)
+    p.click('#go')
+    p.evaluate("""()=>{
+      while(mode==='card'){ lineT=-1e4; $('card').dispatchEvent(new PointerEvent('pointerup')); }
+    }""")
+    p.wait_for_function('!!window.player')
+    play=PLAY.replace('if (done())','network(); if (!WorldLink.ready) continue; if (done())').replace(
+        "up('talk'); continue;", "up('talk'); for(let n=0;n<15;n++){ if(mode==='play') tick(1/60); network(); } continue;")
+    got=p.evaluate(play, ["game.q === Q.LOPPU && mode === 'play'",1500])
+    assert got["ok"], {**got,'said':got['said'][-3:]}
+    print('200 ms chapter',got['s'],got['falls'])
+    assert not p.errors
+
+
+def test_local_shots_and_obstacles(site,context):
+    p=open_game(site,context,save(q=4,rest=dict(area='kyla',x=26,z=28)),simulate=False)
+    delayed_world(p,200)
+    p.click('#go')
+    p.wait_for_function('!!window.player')
+    got=p.evaluate("""()=>{
+      const h=game.heroes[0], events=[];
+      G3D.fx=f=>events.push(f[0]);
+      Object.assign(player.h,{x:mid(7),z:mid(14),a:Math.PI/2});
+      player.h.path.role=2;
+      for(let i=0;i<30;i++) network();
+      const launches=[],blocked=[];
+      let last=0;
+      for(let i=0;i<250;i++){
+        WorldLink.tick({cast:i===0,hit:i===0 || i===70,dodge:i===140 || i===200},1/60);
+        if(game.fx.length) happened();
+        if(game.shots.length>last) launches.push(i);
+        last=game.shots.length;
+        network();
+        if(i===50) player.h.path.role=3;
+        if(i===115 || i===175){
+          // A house, then the spruce border.
+          Object.assign(player.h,{x:mid(i===115?6:1),z:mid(10),a:-Math.PI/2});
+          Object.assign(h,{x:player.h.x,z:player.h.z,a:player.h.a});
+        }
+        if(i===170||i===245) blocked.push([h.x,player.h.x]);
+      }
+      return {events,launches,blocked};
+    }""")
+    assert got['events']==['swing','cast','blast','swing','dodge','dodge'],got
+    assert len(got['launches'])==3 and got['launches'][0]==0,got
+    for (x,server),wall in zip(got['blocked'],[15,2.5]):
+        assert wall+.42<=x<wall+.7 and x==pytest.approx(server,abs=.05),got
+    assert not p.errors
+
+
+def test_refused_spell_and_fall(site,context):
+    p=open_game(site,context,save(q=4,rest=dict(area='kyla',x=26,z=28)),simulate=False)
+    delayed_world(p,200)
+    p.click('#go')
+    p.wait_for_function('!!window.player')
+    got=p.evaluate("""()=>{
+      const events=[];
+      G3D.fx=f=>events.push(f[0]);
+      for(let i=0;i<30;i++) network();
+      player.h.word=0;
+      const trace=[];
+      for(let i=0;i<200;i++){
+        if(i===30) player.h.hp=0;
+        WorldLink.tick({cast:i===0,hit:i===31},1/60);
+        if(game.fx.length) happened();
+        network();
+        trace.push([game.shots.length,game.heroes[0].swing,game.down]);
+      }
+      return {events,trace};
+    }""")
+    assert got['trace'][0][0]==1 and got['trace'][20][0]==0
+    assert got['events'].count('cast')==1 and 'blast' not in got['events']
+    assert got['events'].count('swing')==1 and 'wake' in got['events']
+    assert all(t[1]<=0 for t in got['trace'][50:])
+    assert not p.errors
+
+
+def test_turn_before_send_and_hold_through_combo(site,context):
+    p=open_game(site,context,save(q=4,rest=dict(area='kyla',x=26,z=28)),simulate=False)
+    delayed_world(p,200)
+    p.click('#go')
+    p.wait_for_function('!!window.player')
+    got=p.evaluate("""()=>{
+      const h=game.heroes[0], events=[], remote=[];
+      G3D.fx=f=>events.push(f[0]);
+      Object.assign(player.h,{x:mid(7),z:mid(14)});
+      for(let i=0;i<30;i++) network();
+      const steps=[];
+      for(let i=0;i<130;i++){
+        WorldLink.tick({mx:i<2?1:0,mz:i>=2&&i<30?-.5:0,dodge:i===1,hit:i>=36&&i<94},1/60);
+        if(game.fx.length) happened();
+        steps.push(h.x);
+        network();
+        if(player.h.dodge>0) remote.push(player.h.dx);
+      }
+      return {events,remote,steps};
+    }""")
+    assert len(got['remote'])>=17 and min(got['remote'])>.99
+    assert got['events']==['dodge']+['swing']*4,got['events']
+    assert all(b>=a-1e-6 for a,b in zip(got['steps'],got['steps'][1:20]))
+    assert not p.errors
+
+
+@pytest.mark.parametrize('delay',[0,200,-1])
+def test_buffered_actions(site,context,delay):
+    p=open_game(site,context,save(q=4,rest=dict(area='kyla',x=26,z=28)),simulate=False)
+    delayed_world(p,delay)
+    p.click('#go')
+    p.wait_for_function('!!window.player')
+    results=p.evaluate("""()=>{
+      const h=game.heroes[0], log=[], result=[];
+      const snapshot=sim.snapshot.bind(sim);
+      sim.snapshot=p=>{
+        const s=snapshot(p);
+        log.push(...s.fx.map(f=>f[0]));
+        return s;
+      };
+      for(let i=0;i<30;i++) network();
+      for(const [key,interval,count] of [['dodge',44,2],['dodge',41,2],['dodge',34,2],
+        ['hit',10,8],['hit',12,8],['hit',14,8],['cast',21,2],['hold',900,1]]){
+        const events=[], x=mid(7), z=mid(14);
+        Object.assign(player.h,{x,z,a:Math.PI/2,word:3});
+        Object.assign(h,{x,z,a:Math.PI/2,word:3});
+        for(let i=0;i<90;i++){ tick(1/60);network(); }
+        G3D.fx=f=>events.push(f[0]);
+        log.length=0;
+        const action=key==='hold'?'hit':key, cue=action==='hit'?'swing':action;
+        let starts=0,back=0;
+        const step=sim.step.bind(sim);
+        let steps=0;
+        if(key==='hold') sim.step=()=>{
+          if(++steps%3) return;
+          const n=steps%6 ? 4 : 3;
+          for(let j=0;j<n;j++) step(.05/n);
+        };
+        for(let i=0;i<interval*count+65;i++){
+          if(i<interval*count && i%interval===0){
+            const b=buttons().find(o=>o.id===action);
+            $('c').dispatchEvent(new PointerEvent('pointerdown',{pointerId:2,clientX:b.x,clientY:b.y}));
+          }
+          if(key==='hold'?i===900:i%interval===4) lift({pointerId:2});
+          const before=h.x, timer=cue==='cast'?'wordT':cue, t=h[timer];
+          tick(1/60); network();
+          if(h[timer]>t) starts++;
+          back=Math.max(back,before-h.x);
+        }
+        result.push([key,interval,starts,events.filter(k=>k===cue).length,log.filter(k=>k===cue).length,
+          Math.round(back*1000),Math.round((player.h.x-x)*1000)]);
+      }
+      return result;
+    }""")
+    print(delay,results)
+    for key,interval,starts,events,world,back,distance in results:
+        assert events==world, (key,interval,results)
+        assert starts==events
+        if key=='dodge':
+            assert starts==2 and back==0 and distance==6600
+        elif key=='cast':
+            assert events==2
+        elif key=='hold':
+            assert events==58
+        else:
+            assert events==(6 if interval==10 else 7)
+    assert not p.errors
+
+
+def test_dialogue_then_reconnect_with_actions_in_flight(site,context):
+    p=open_game(site,context,save(q=4,rest=dict(area='kyla',x=13.5,z=28.5)),simulate=False)
+    delayed_world(p,200)
+    p.click('#go')
+    p.wait_for_function('!!window.player')
+    p.evaluate("""()=>{
+      for(let i=0;i<30;i++) network();
+      window.events=[];
+      G3D.fx=f=>events.push(f[0]);
+      WorldLink.tick({hit:true},1/60);
+      happened();
+      startTalk('lyyli');
+      for(let i=0;i<30;i++) network();
+    }""")
+    assert p.evaluate("mode==='talk' && player.paused && events.join()==='swing'")
+    p.evaluate("""()=>{
+      lineT=-10000; $('talk').dispatchEvent(new PointerEvent('pointerup'));
+      for(let i=0;i<45;i++){tick(1/60);network();}
+      WorldLink.tick({dodge:true},1/60);
+      happened();
+      window.old=ws;
+      sim.leave(player.key);
+      ws.onclose({code:1006});
+    }""")
+    p.wait_for_function('ws!==old')
+    p.evaluate("""()=>{
+      for(let i=0;i<90;i++){tick(1/60);network();}
+    }""")
+    assert p.evaluate("WorldLink.ready && events.join()==='swing,dodge' && !player.input.dodge && !player.input.hit")
+    assert p.evaluate("game.heroes[0].dodge===0 && game.heroes[0].swing<=0")
     assert not p.errors

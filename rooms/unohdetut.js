@@ -1,10 +1,10 @@
 // One simulation per world. The private save key never appears in a snapshot.
-import '../games/unohdetut/v5/chapter1.js';
-import '../games/unohdetut/v5/chapters.js';
-import '../games/unohdetut/v5/chapter2.js';
-import '../games/unohdetut/v5/world.js';
-import '../games/unohdetut/v5/path.js';
-import '../games/unohdetut/v5/foes.js';
+import '../games/unohdetut/v6/chapter1.js';
+import '../games/unohdetut/v6/chapters.js';
+import '../games/unohdetut/v6/chapter2.js';
+import '../games/unohdetut/v6/world.js';
+import '../games/unohdetut/v6/path.js';
+import '../games/unohdetut/v6/foes.js';
 
 export class SharedWorld {
   constructor(storage, transaction=fn=>fn()) {
@@ -161,6 +161,7 @@ export class SharedWorld {
   }
   command(p,m) {
     if (m.seq !== undefined && (!Number.isSafeInteger(m.seq) || m.seq<1 || m.seq<=(p.seq||0))) return;
+
     if (m.action) {
       const from=p.g.area;
       const ok=!p.g.down && !p.talk && m.rev===p.g.rev &&
@@ -201,9 +202,22 @@ export class SharedWorld {
     p.paused = !!m.pause && (!!p.talk || (p.g.chapter===1 && p.g.area==='kyla' && p.g.q>=Q.ILPO) ||
       (AREAS[p.g.area].requires>0 && p.g.q===Chapters.get(p.g.chapter).last));
     const axis = x => Number.isFinite(x) ? clamp(x,-2,2) : 0;
-    p.input = p.paused || p.g.down ? {} : {mx:axis(m.mx),mz:axis(m.mz),hit:!!m.hit,
-      tap:!!(m.hit || p.input.tap),
-      dodge:p.g.sword && !!(m.dodge || p.input.dodge),cast:!!(m.cast || p.input.cast)};
+    const prior=p.input, buffered=p.g.client===6;
+    const stale=buffered && (m.generation??0)!==(p.g.generation||0);
+    if (stale || p.paused || p.g.down || (buffered && m.pause)) p.input={};
+    else if (buffered) {
+      // A steering update or release must not discard an unconsumed tap.
+      // Deadlines use world time and never extend on a held button.
+      const input=p.input={...prior,mx:axis(m.mx),mz:axis(m.mz),hit:!!m.hit};
+      for (const [key,id] of [['tap','press'],['dodge','roll'],['cast','spell']]) {
+        if (!m[key] || (key==='dodge' && !p.g.sword)) continue;
+        if (key==='cast' && (!p.g.fire || p.h.word<1-.2/8)) continue;
+        input[key]=this.clock+.2;
+        input[id]=Number.isSafeInteger(m[id]) && m[id]>0 ? m[id] : undefined;
+        if (key==='dodge') input.angle=Number.isFinite(m.angle)?m.angle:undefined;
+      }
+    } else p.input={mx:axis(m.mx),mz:axis(m.mz),hit:!!m.hit,
+      tap:!!(m.hit || prior.tap),dodge:p.g.sword && !!(m.dodge || prior.dodge),cast:!!(m.cast || prior.cast)};
     p.seq = m.seq;
   }
   step(dt) {
@@ -224,19 +238,28 @@ export class SharedWorld {
     for (const p of people) {
       const {g,h} = p;
       Object.assign(g,{foes:a.foes,shots:a.shots,drops:a.drops,credit:a.credit});
+      if (g.client===6 && p.resolved!==p.seq) {
+        p.resolved=p.seq;
+        p.inputStart=this.clock-dt;
+      }
       if (p.paused) continue;
       if (g.down > 0) {
         g.down = Math.max(0,g.down-dt);
         if (!g.down) {
           Object.assign(h,{x:g.rest.x,z:g.rest.z,hp:h.maxHp,word:g.fire?3:0,swing:0,dodge:0});
+          if (g.client===6) g.generation=(g.generation||0)+1;
           g.fx.push(['wake']);
         }
         continue;
       }
       a.heroes.push(h);
-      stepHero(g,h,p.input.tap ? {...p.input,hit:true} : p.input,dt);
-      p.input.tap=false;
-      p.input.cast = p.input.dodge = false;
+      const input=p.input, start=g.fx.length;
+      stepHero(g,h,input.tap ? {...input,hit:true} : input,dt);
+      for (const [key,kind] of [['tap','swing'],['dodge','dodge'],['cast','cast']]) {
+        if (!input[key]) continue;
+        if (g.client!==6 || this.clock>=input[key]-1e-9 ||
+            g.fx.slice(start).some(f=>f[0]===kind)) input[key]=false;
+      }
     }
     for (const f of a.foes) {
       stepFoe(a,f,dt);
@@ -297,8 +320,18 @@ export class SharedWorld {
       const {role,weapon,coat}=o.h.path;
       others.push({role,weapon,coat,id:o.id,name:o.name,outfit:o.outfit,x,z,a,move,swing,combo,dodge,hp,sword:o.g.sword});
     }
-    return {result:p.result,t:this.clock,seq:p.seq,area:g.area,save:pack(g),down:g.down,hero:{...p.h,id:'me',path:Saga.view(p.h.path,g.chapter||1)},others,
-      foes:a.foes,shots:a.shots.map(({owner,step,...s})=>s),drops:a.drops,fx:g.fx.splice(0)};
+    const timing={seq:p.seq};
+    if (g.client===6) {
+      timing.generation=g.generation||0;
+      timing.seq=p.resolved;
+      timing.age=this.clock-(p.inputStart??this.clock);
+      if (p.input.dodge) timing.waitingRoll=p.input.roll;
+      if (p.input.cast) timing.waitingSpell=p.input.spell;
+      if (p.input.tap) timing.waitingHit=p.input.press;
+    }
+    return {...timing,result:p.result,t:this.clock,area:g.area,save:pack(g),down:g.down,
+      hero:{...p.h,id:'me',path:Saga.view(p.h.path,g.chapter||1)},others,
+      foes:a.foes,shots:a.shots.map(({owner,step,cue,...s})=>g.client===6 && owner===p.key ? {...s,cue} : s),drops:a.drops,fx:g.fx.splice(0)};
   }
 }
 
@@ -458,7 +491,7 @@ export class WorldSession {
     if (!Number.isSafeInteger(m.seq) || m.seq<1) return this.drop(ws,4003,'sequence');
     s.active=now;
     if (!s.p) {
-      if (m.v!==3 && m.v!==4 && m.v!==5) return this.drop(ws,4002,'version');
+      if (m.v!==3 && m.v!==4 && m.v!==5 && m.v!==6) return this.drop(ws,4002,'version');
       if (typeof m.key!=='string' || !/^[a-f0-9]{32}$/.test(m.key)) return this.drop(ws,4003,'key');
       if (!unpack(m.save)) return this.drop(ws,4003,'save');
       const admit=g=>{

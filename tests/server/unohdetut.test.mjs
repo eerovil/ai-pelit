@@ -721,3 +721,81 @@ test('B4 jump to each upgrade past 60 weak finds after reconnect',()=>{
   assert.equal(b.pending,64);
   assert.deepEqual(view().upgrades,[0,4,4]);
 });
+
+test('P2 P4 P5 v6 acknowledges the simulated batch, retains v5 gear and shares only public shots',()=>{
+  const {server,open}=session(), w=server.world;
+  const old=open(7,5), p=server.sockets.get(old).p;
+  w.change(p,()=>{Saga.loot(p.h,'kanto','metsa',1); return true;});
+  const save5=w.snapshot(p);
+  const a=server.sockets.get(open(7,6)).p, b=server.sockets.get(open(8,6)).p;
+  assert.deepEqual(w.snapshot(a).hero.path,save5.hero.path);
+  assert.deepEqual(w.snapshot(a).save,save5.save);
+  w.step(.01);
+  w.command(a,{seq:2,dodge:true,angle:Math.PI/2,roll:2});
+  w.command(a,{seq:3});
+  assert.equal(w.snapshot(a).seq,1);
+  const x=a.h.x;
+  w.step(.013);
+  const first=w.snapshot(a);
+  assert.equal(first.seq,3);
+  assert.ok(Math.abs(first.age-.013)<1e-8);
+  assert.ok(w.snapshot(b).others[0].dodge>0);
+  for(let i=0;i<18;i++) w.step(.016);
+  assert.ok(Math.abs(a.h.x-x-3.3)<1e-8);
+  for(const hero of [a,b]) w.command(hero,{seq:4,cast:true,spell:4,tap:true,press:5});
+  w.step(.01);
+  for(const hero of [a,b]) {
+    const s=w.snapshot(hero);
+    assert.ok(s.others[0].swing>0);
+    assert.equal(s.shots.filter(o=>o.cue===4).length,1);
+    assert.equal(s.shots.filter(o=>o.cue===undefined && o.mine).length,1);
+    assert.ok(s.shots.every(o=>!('owner' in o)));
+  }
+});
+
+test('P4 a later dodge does not undo a hit and both v6 fighters defeat the same boss',()=>{
+  const {server,open}=session(), w=server.world;
+  const [a,b]=[1,2].map(n=>server.sockets.get(open(n,6)).p);
+  const area=w.places.korpi;
+  area.shots.push({x:a.h.x,z:a.h.z,v:0,dx:0,dz:0,dmg:10,t:1});
+  w.step(.01);
+  w.command(a,{seq:2,dodge:true,roll:1});
+  for(let i=0;i<21;i++) w.step(1/60);
+  assert.equal(a.h.hp,a.h.maxHp-10);
+  assert.equal(w.snapshot(a).fx.filter(f=>f[0]==='ouch').length,1);
+  const boss=area.foes.find(f=>f.kind==='hirvi');
+  boss.st='stun'; boss.t=5; boss.hp=90;
+  for(const p of [a,b]){
+    Object.assign(p.h,{x:boss.x,z:boss.z+1});
+    w.command(p,{seq:3,tap:true,press:2});
+  }
+  for(let i=0;i<9;i++) w.step(1/60);
+  for(const p of [a,b]) assert.equal(w.snapshot(p).save.q,7);
+});
+
+test('v6 buffers actions through release, replaces direction and clears on expiry or pause',()=>{
+  const {server,open}=session(), w=server.world;
+  const p=server.sockets.get(open(7,6)).p;
+  const advance=n=>{ for(let i=0;i<n;i++) w.step(.01); return w.snapshot(p); };
+  Object.assign(p.h,{swing:.17,did:true,wordT:.1});
+  w.command(p,{seq:2,tap:true,press:1,cast:true,spell:2});
+  w.command(p,{seq:3});
+  const waiting=advance(1);
+  assert.deepEqual([waiting.waitingHit,waiting.waitingSpell],[1,2]);
+  const starts=advance(12).fx.filter(f=>['swing','cast'].includes(f[0]));
+  assert.deepEqual(starts.map(f=>f[3]).sort(),['1.1',2]);
+  p.h.dodgeCd=.08;
+  w.command(p,{seq:4,dodge:true,roll:3,angle:0});
+  w.command(p,{seq:5,dodge:true,roll:4,angle:Math.PI/2});
+  w.command(p,{seq:6,mz:1});
+  assert.equal(advance(1).waitingRoll,4);
+  assert.deepEqual(advance(10).fx.filter(f=>f[0]==='dodge').map(f=>f[3]),[4]);
+  assert.equal(p.h.dx,1);
+  w.command(p,{seq:7,dodge:true,roll:5});
+  assert.equal(advance(19).waitingRoll,5);
+  assert.equal(advance(1).waitingRoll,undefined);
+  w.command(p,{seq:8,dodge:true,roll:6});
+  w.command(p,{seq:9,pause:true});
+  assert.equal(advance(1).waitingRoll,undefined);
+  assert.ok(!advance(60).fx.some(f=>f[0]==='dodge'));
+});
