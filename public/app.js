@@ -239,9 +239,10 @@
       picker = el('div', { class: 'board-picker' }, buttons);
     } else if (scores.games[slug].boards) {
       // Any course, not just the ones this phone has reached: ‹ Taso N ›, or type the number.
-      var input = el('input', { class: 'board', type: 'number', min: '1', max: '999', inputmode: 'numeric', value: '1', 'aria-label': 'Rata' });
+      var last = scores.games[slug].boardLast || 999;
+      var input = el('input', { class: 'board', type: 'number', min: '1', max: String(last), inputmode: 'numeric', value: '1', 'aria-label': 'Rata' });
       var go = function (n) {
-        course = Math.min(999, Math.max(1, Math.floor(n) || 1));
+        course = Math.min(last, Math.max(1, Math.floor(n) || 1));
         input.value = String(course);
         fill();
       };

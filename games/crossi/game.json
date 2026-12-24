@@ -1,0 +1,14 @@
+{
+  "title": "Crossi",
+  "description": "Aja crossipyörällä mäkien, tukkien, ojien ja silmukoiden yli nuotiolle, kerää makkarat ja pidä pyörä pystyssä.",
+  "category": "vauhti",
+  "versions": [
+    {
+      "n": 1,
+      "date": "2026-12-24",
+      "note": "Ensimmäinen versio: 12 rataa mökkitieltä Kuninkaan kiville.",
+      "request": "elasto mania tai trials tyylinen peli",
+      "issue": "eerovil/ai-pelit#756"
+    }
+  ]
+}
