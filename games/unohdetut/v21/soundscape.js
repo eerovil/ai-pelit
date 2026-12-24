@@ -69,10 +69,11 @@ const soundscape = (() => {
       window.AiPelitTausta?.mark('quest');
     } else {
       const was=old.bag;
-      if (b.bag.length+b.pending>was.bag.length+was.pending) {
-        const rarity=Math.max(0,...b.bag.slice(was.bag.length).map(x=>x.rare));
+      // Rare finds and pending offers have their own light and sound in the bag.
+      const added=b.bag.filter(x=>x.id>was.serial);
+      if (added.length && added.every(x=>x.rare<2) && !b.offer) {
         sfx('kello',.17,1.45);
-        if (rarity) cue('staff',.2,'lasi',.8+rarity*.25);
+        if (added.some(x=>x.rare===1)) cue('staff',.2,'lasi',1.05);
       }
       if (b.potions>was.potions) sfx('kupla',.2);
       if (b.quests.some((q,i)=>q>0 && q!==was.quests[i]) ||

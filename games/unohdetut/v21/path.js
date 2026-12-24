@@ -11,7 +11,7 @@ const Saga = (() => {
   const training=()=>({basic:1,gift:0,bonus:0,cycle:0,legacy:0,notice:false,refund:false,
     special:-1,skills:tree.map(()=>0),stats:[0,0,0]});
   const fresh = () => ({...training(),quests:Array(300).fill(0),
-    bag:[],worn:[-1,-1,-1],pending:0,cursor:0,shortcuts:[null,null,null],best:[0,0,0],charm:0,potions:0,items:[0,0],weapon:0,coat:0,fires:'00'.repeat(100)});
+    serial:0,iron:0,misses:0,dry:0,bag:[],worn:[-1,-1,-1],pending:0,cursor:0,shortcuts:[null,null,null],best:[0,0,0],charm:0,potions:0,items:[0,0],weapon:0,coat:0,fires:'00'.repeat(100)});
   const left = (h,key) =>Math.min(h.lvl-1,key==='skills'?99:Infinity)-h.path[key].reduce((a,b)=>a+b,0);
   const kind=b=>b.bag?.[b.worn?.[0]]?.kind || b.basic || b.kind || 1;
   const power=b=>b.weapon || (b.basic===b.gift?b.bonus:0);
@@ -51,73 +51,126 @@ const Saga = (() => {
     return taper(n,lvl,growth(n).xp*rate);
   }
   const fields=['weapon','coat','charm'];
-  function find(level,kind,chapter) {
-    const foe=KIND[kind];
-    const slot=foe.charm || kind==='kanto' || kind==='uppo'?2:
-      foe.coat || kind==='susi'?1:0;
-    const power=(chapter===1?Math.min(level,6):growth(chapter).gear)+(foe.boss?4:0);
-    return {slot,power,chapter,rare:foe.boss?2:power>=4?1:0};
-  }
-  function add(b,item) {
-    if(item.slot===0) {
-      item.kind??=1;
-      if(!item.name) {
-        item.kind+=b.cycle;
-        b.cycle=(b.cycle+1)%3;
-      }
-    }
-    if(b.bag.length<24) b.bag.push({...item,new:true});
-    else if(!b.pending) {
-      b.offer=item;
-      b.pending=1;
-    } else {
-      // The world flushes this new row in the same commit as the award.
-      // Keep the first maximum on ties so common drops cannot hide a
-      // quest upgrade. The visible offer needs no private row pointer.
-      if(item.power>b.best[item.slot]) b.shortcuts[item.slot]=b.pending-1;
-      b.append=item;
-      b.pending++;
-    }
-    b.best[item.slot]=Math.max(b.best[item.slot],item.power);
-    sync(b);
-  }
+  const effects=['','Kolmas isku osuu ympäri','Kolmas isku antaa lisäiskun',
+    'Nuoli kimpoaa toiseen viholliseen','Nuoli jakautuu kahteen sirpaleeseen',
+    'Riimu hidastaa vihollisia','Tuli leviää laajemmalle',
+    'Väistö antaa suojan','Lähihyökkääjä saa vastaiskun',
+    'Väistö parantaa 5 elämää','Väistö palautuu nopeammin'];
+  const group=x=>x.slot?x.slot+3:x.kind;
+  const effect=(b,s)=>b.bag?.[b.worn?.[s]]?.fx;
+  const iron=x=>[1,2,5][x.rare];
+  const portable=(b,i)=>!b.worn.includes(i) && (!b.trial || b.bag[i].id!==b.trial.old);
+  const spare=(b,i)=>portable(b,i) && b.bag[i].rare<2 && !b.bag[i].quest;
+  const duplicate=(b,i)=>spare(b,i) && !b.bag[i].rare &&
+    b.bag.some(x=>group(x)===group(b.bag[i]) && x.power>b.bag[i].power);
+  const forge=g=>near(g,{area:'kyla',x:6.6,z:6.5});
+  const cap=n=>growth(n).gear+6;
   function sync(b) {
     fields.forEach((key,i)=>{
       b[key]=b.bag[b.worn[i]]?.power||0;
-      if(i<2) b.items[i]=Math.max(0,...b.bag.map(x=>x.slot===i?x.power:0));
+      b.best[i]=Math.max(i===0?b.bonus:0,...b.bag.map(x=>x.slot===i?x.power:0));
+      if(i<2) b.items[i]=b.best[i];
     });
   }
   function weakest(b) {
-    return b.bag.reduce((best,x,i)=>!b.worn.includes(i) &&
+    return b.bag.reduce((best,x,i)=>spare(b,i) &&
       (best<0 || x.power<b.bag[best].power)?i:best,-1);
   }
+  function add(b,item,random=Math.random) {
+    if(b.offer) return false;
+    const x={...item,id:++b.serial,new:true};
+    if(!x.slot) x.kind??=1;
+    if(x.rare===2) x.fx=2*group(x)-(random()<.5?1:0);
+    b.dry=x.rare===2?0:b.dry+1;
+    if(b.bag.length<24) b.bag.push(x);
+    else {
+      const i=weakest(b);
+      if(!x.quest && x.rare<2 && (i<0 || x.power<=b.bag[i].power)) {
+        b.iron+=iron(x);
+        return false;
+      }
+      if(i<0) b.offer=x;
+      else {
+        b.iron+=iron(b.bag[i]);
+        b.bag[i]=x;
+      }
+    }
+    sync(b);
+    return true;
+  }
+  function roll(h,n,guaranteed,random=Math.random) {
+    const b=h.path;
+    if(b.offer) return false;
+    if(!guaranteed) {
+      if(b.misses<9 && random()>=.1+.03*b.misses) { b.misses++; return false; }
+      b.misses=0;
+    }
+    const r=random(), rare=b.dry>=11 || r<.06?2:r<.36?1:0;
+    const slot=random()<.5?0:random()<.5?1:2;
+    const ref=growth(n), progress=clamp(h.lvl-ref.level+3,0,4);
+    const power=Math.max(1,ref.gear-3+progress+Math.floor(random()*3))+[0,2,5][rare];
+    const x={slot,power,chapter:n,rare};
+    if(!slot) x.kind=rare===2?(kind(b)-1+(random()<.5?0:1+Math.floor(random()*2)))%3+1:1+Math.floor(random()*3);
+    return add(b,x,random);
+  }
   function view(b,n) {
-    const {cursor,best,append,rotate,shortcuts,...rest}=b;
-    if(b.pending) rest.upgrades=shortcuts.map((id,s)=>id===null ||
-      b.offer.slot===s && b.offer.power===best[s] ||
-      b.bag.some(x=>x.slot===s && x.power===best[s])?0:best[s]);
+    const {cursor,best,shortcuts,cleanup,...rest}=b;
     return {...rest,quests:b.quests.slice(0,n===1?2:n*3)};
   }
-  function equipment(b,a) {
-    if(/^best[012]$/.test(a)) {
-      const slot=Number(a[4]);
-      if(b.shortcuts[slot]===null) return false;
-      b.rotate={slot};
-    } else if(a==='swap' || a==='next') {
-      if(!b.offer || (a==='next' && b.pending<2)) return false;
-      if(a==='swap') {
-        const i=weakest(b), old=b.bag[i];
-        b.bag[i]={...b.offer,new:true};
-        b.offer=old;
+  const multiplier=(k,charged)=>k===2?(charged?2.4:.85):k===3?1.95:charged?1.6:1;
+  function hits(h) {
+    return [false,true].map(c=>Math.round(h.damage*multiplier(kind(h.path),c)));
+  }
+  function trial(b,i) {
+    const a=3*(kind(b)-1), z=3*(b.bag[i].kind-1);
+    b.trial={old:b.bag[b.worn[0]]?.id??0,skills:[...b.skills],special:b.special};
+    for(let j=0;j<3;j++) {
+      const u=a+j,v=z+j;
+      [b.skills[u],b.skills[v]]=[b.skills[v],b.skills[u]];
+      if(b.special===u) b.special=v;
+      else if(b.special===v) b.special=u;
+    }
+    b.worn[0]=i;
+    b.bag[i].new=false;
+    sync(b);
+  }
+  function preview(h,x) {
+    const path={...h.path,skills:[...h.path.skills],bag:[...h.path.bag],worn:[...h.path.worn],items:[...h.path.items],best:[]};
+    const copy={...h,path};
+    path.bag.push({...x});
+    trial(path,path.bag.length-1);
+    derive(copy);
+    return hits(copy);
+  }
+  function equipment(b,a,g,danger) {
+    if(a==='keep' || a==='return') {
+      if(!b.trial || danger) return false;
+      if(a==='return') {
+        b.worn[0]=b.bag.findIndex(x=>x.id===b.trial.old);
+        b.skills=b.trial.skills;
+        b.special=b.trial.special;
       }
-      b.rotate=b.pending>1;
+      delete b.trial;
+    } else if(a==='melt') {
+      if(!b.bag.some((_,i)=>duplicate(b,i))) return false;
+      const worn=b.worn.map(i=>b.bag[i]);
+      b.bag=b.bag.filter((x,i)=>{
+        if(!duplicate(b,i)) return true;
+        b.iron+=iron(x);
+        return false;
+      });
+      b.worn=worn.map(x=>b.bag.indexOf(x));
+      if(b.offer) { b.bag.push(b.offer); delete b.offer; }
+    } else if(a==='decline') {
+      if(!b.offer || danger) return false;
+      b.iron+=iron(b.offer);
+      delete b.offer;
     } else {
-      const match=/^(use|off|seen|wear)(\d{1,2})$/.exec(a);
+      const match=/^(use|off|seen|wear|try|forge|exchange)(\d{1,2})$/.exec(a);
       if(!match) return false;
       let [,op,index]=match;
       let i=Number(index);
       if(op==='wear') {
-        // Cached v3/v4 clients toggle the best piece of a kind.
         if(i>1 || !b.items[i]) return false;
         op=b[fields[i]]===b.items[i]?'off':'use';
         i=op==='off'?b.worn[i]:b.bag.findIndex(x=>x.slot===i && x.power===b.items[i]);
@@ -125,20 +178,35 @@ const Saga = (() => {
       const item=b.bag[i];
       if(!item) return false;
       const worn=b.worn[item.slot]===i;
-      if(op==='seen'?!item.new:(op==='off')!==worn) return false;
-      item.new=false;
-      if(op==='off' && item.slot===0) b.basic=1;
-      if(op!=='seen') b.worn[item.slot]=worn?-1:i;
+      if(op==='try') {
+        if(danger || b.refund || worn || item.slot) return false;
+        trial(b,i);
+      } else if(op==='exchange') {
+        if(danger || !b.offer || !portable(b,i)) return false;
+        b.iron+=iron(item);
+        b.bag[i]=b.offer;
+        delete b.offer;
+      } else if(op==='forge') {
+        if(!worn || danger || !forge(g) || b.iron<3 || item.power>=cap(g.chapter||1)) return false;
+        b.iron-=3;
+        item.power++;
+      } else {
+        if(op==='seen'?!item.new:(op==='off')!==worn) return false;
+        item.new=false;
+        if(op==='off' && item.slot===0) b.basic=1;
+        if(op!=='seen') b.worn[item.slot]=worn?-1:i;
+      }
     }
     sync(b);
     return true;
   }
-  function loot(h,kind,area,chapter,credit=[],giant=false) {
-    const b=h.path;
-    b.potions++;
-    const item=find(h.lvl,kind,chapter);
-    if(giant) { item.power+=5; item.rare=2; }
-    add(b,item);
+  function potion(b,n=1) {
+    if(b.potions<9) b.potions=Math.min(9,b.potions+n);
+  }
+  function loot(h,kind,area,chapter,credit=[],giant=false,random=Math.random) {
+    const b=h.path, guaranteed=giant || KIND[kind].boss;
+    if(guaranteed || random()<.15) potion(b);
+    const found=roll(h,chapter,guaranteed,random);
     if (area==='metsa' || chapter>1) tasks(chapter).forEach(e=>{
       const i=e.index;
       if(!b.jobs?.[i]) {
@@ -151,6 +219,7 @@ const Saga = (() => {
         if(!j.round) b.quests[i]=b.jobs[i][1];
       }
     });
+    return found;
   }
   function restore(path) {
     const b=structuredClone(path);
@@ -232,8 +301,9 @@ const Saga = (() => {
       const {i,n,round,q}=j;
       b.jobs??={};
       if(q===3) {
+        if(b.offer) return false;
         gain(g,h,j.reward);
-        if(round) b.potions++;
+        if(round) { potion(b); roll(h,n,true); }
         else {
           b.quests[i]=4;
           prize(b,e,n,h.lvl);
@@ -253,7 +323,7 @@ const Saga = (() => {
   }
   function prize(b,e,n,lvl) {
     const slot=e.slot;
-    add(b,{slot,...(e.kind?{kind:e.kind}:{}),power:Math.max(lvl+3*n,b.best[slot]+1),chapter:n,name:e.reward,rare:2});
+    add(b,{slot,quest:true,...(e.kind?{kind:e.kind}:{}),power:Math.max(lvl+3*n,b.best[slot]+1),chapter:n,name:e.reward,rare:2});
   }
   function hunts(b) {
     return Object.entries(b.jobs||{}).filter(([,v])=>v[1]===1 || v[1]===2)
@@ -323,8 +393,10 @@ const Saga = (() => {
   function act(g,h,a,danger=false) {
     const b=h.path;
     if (typeof a!=='string') return false;
+    if(b.trial && /^(basic|stat|skill|select|answer|glow|fire|reset|use|off|wear|try|forge)/.test(a)) return false;
     const i=Number(a.match(/[0-9]+$/)?.[0]);
-    if (a==='notice' && b.notice) b.notice=false;
+    if(a==='renewed' && b.renewed) delete b.renewed;
+    else if (a==='notice' && b.notice) b.notice=false;
     else if (/^basic[123]$/.test(a) && g.sword) {
       b.worn[0]=-1;
       b.basic=i;
@@ -349,6 +421,7 @@ const Saga = (() => {
       const task=tasks(n).find(e=>e.index===i);
       if(!task || n===1 && Land.here(g)!=='kyla') return false;
       if(b.jobs?.[i] || g.jobs && task.giver && !b.quests[i]) return false;
+      if(b.offer && b.quests[i]===3) return false;
       if (++b.quests[i]===4) {
         gain(g,h,job(task,b,h.lvl).reward);
         prize(b,task,n,h.lvl);
@@ -362,7 +435,7 @@ const Saga = (() => {
       g.rest=restAt({...g,area},+x,+z);
       enter(g,area,g.rest);
       g.fx.push(['area']);
-    } else if(!equipment(b,a)) return false;
+    } else if(!equipment(b,a,g,danger)) return false;
     derive(h);
     return true;
   }
@@ -371,6 +444,12 @@ const Saga = (() => {
       Number.isSafeInteger(x.power) && x.power>0 && Number.isSafeInteger(x.chapter) &&
       x.chapter>0 && Number.isInteger(x.rare) && x.rare>=0 && x.rare<=2 &&
       (x.name===undefined || typeof x.name==='string' && x.name.length<=64);
+  }
+  function validGear(b) {
+    const all=b.offer?[...b.bag,b.offer]:b.bag;
+    return new Set(all.map(x=>x.id)).size===all.length && all.every(x=>
+      Number.isSafeInteger(x.id) && x.id>0 && x.id<=b.serial &&
+      (x.rare===2 ? [2*group(x)-1,2*group(x)].includes(x.fx) : x.fx===undefined));
   }
   function valid(b,lvl) {
     const count=x=>Number.isSafeInteger(x) && x>=0;
@@ -383,7 +462,12 @@ const Saga = (() => {
       count(b.pending) && count(b.cursor) && b.cursor<Math.max(1,b.pending-1) &&
       Array.isArray(b.shortcuts) && b.shortcuts.length===3 &&
       b.shortcuts.every(id=>id===null || count(id) && id<b.pending-1) &&
-      !b.append && !b.rotate && (b.pending?b.bag.length===24 && piece(b.offer) &&
+      !b.append && !b.rotate && (b.serial!==undefined?
+        count(b.serial) && count(b.iron) && count(b.dry) && count(b.misses) && !b.pending &&
+        (!b.offer || b.bag.length===24 && piece(b.offer)) && validGear(b) && count(b.cleanup??0) &&
+        (!b.trial || !b.refund && ranks(b.trial.skills,12) && b.worn[0]>=0 &&
+          (!b.trial.old || b.bag.some(x=>x.slot===0 && x.id===b.trial.old))) :
+        b.pending?b.bag.length===24 && piece(b.offer) &&
         b.offer.power<=b.best[b.offer.slot]:b.offer===undefined))) return false;
     if(!b || !ranks(b.stats,3) || left({lvl,path:b},'stats')<0) return false;
     if(b.role!==undefined) {
@@ -400,6 +484,6 @@ const Saga = (() => {
       count(b.potions) && (ranks(b.quests,2)||ranks(b.quests,300)) && b.quests.every(x=>x<=4) && validJobs(b) &&
       typeof b.fires==='string' && /^(?:[0-9a-f]{2}){100,}$/.test(b.fires);
   }
-  return {hasAnswer,hasGlow,job,reachable,near,local,advanceJob,hunts,growth,taper,experience,piece,find,weakest,view,restore,tasks,fires,visit,fresh,valid,left,derive,loot,camp,act,reset,weapons,tree,kind,power,learn,usable,unlocked,errands:ERRANDS};
+  return {hasAnswer,hasGlow,job,reachable,near,local,advanceJob,hunts,growth,taper,experience,piece,add,roll,potion,hits,multiplier,preview,effects,effect,iron,forge,cap,duplicate,portable,weakest,view,restore,tasks,fires,visit,fresh,valid,left,derive,loot,camp,act,reset,weapons,tree,kind,power,learn,usable,unlocked,errands:ERRANDS};
 })();
 if (typeof window==='undefined') globalThis.Saga=Saga;

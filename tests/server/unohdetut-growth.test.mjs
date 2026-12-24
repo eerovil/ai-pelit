@@ -121,7 +121,7 @@ for(const e of [...Saga.tasks(1),...Saga.tasks(2)]) test('Q1 '+e.name,()=>{
     assert.equal(p.h.path.potions,pots+(round?1:0));
     assert.equal(p.h.xp,xp+ready.reward);
     assert.equal(p.h.path.bag.filter(x=>x.name===e.reward).length,1);
-    assert.equal(data.get('reward:a').schema,17);
+    assert.equal(data.get('reward:a').schema,21);
   }
 });
 
@@ -133,7 +133,7 @@ test('Q2 the round at impact matters, even during disconnect or overflow',()=>{
     a.credit(pre,p.key);
     move(p,e.giver);
     assert.ok(choose(p,'job:0:0:0'));
-    for(let i=0;i<24;i++)w.change(p,()=>{Saga.loot(p.h,'halla','metsa',1);return true});
+    for(let i=0;i<24;i++)w.change(p,()=>{Saga.add(p.h.path,{slot:1,rare:0,power:1,chapter:1});return true});
   }
   a.credit(pre,'b');
   w.award(pre,a);
@@ -147,7 +147,7 @@ test('Q2 the round at impact matters, even during disconnect or overflow',()=>{
   kill(w,'susi',1,['a','b']);
   move(p,e.giver);
   const rev=p.g.rev,put=storage.put;
-  storage.put=(k,v)=>{if(k.startsWith('waiting:'))throw Error('disk');put(k,v)};
+  storage.put=(k,v)=>{if(k.startsWith('reward:'))throw Error('disk');put(k,v)};
   assert.throws(()=>choose(p,'job:0:0:3'),/disk/);
   w.leave('a'); storage.put=put;
   const r=join();
@@ -217,4 +217,116 @@ test('G3 weapon and survival ranges with lean, balanced and specialised builds',
   assert.ok(results.flat().every(hits=>hits>=1 && hits<=6));
   assert.ok(loss.every(n=>n>=8 && n<=24));
   assert.ok(pace.every(n=>n>=95 && n<=160));
+});
+
+test('L4 melting a newly unworn sword admits the pending bow exactly once across reconnect',()=>{
+  const {w,hero,choose,join}=fixture(), p=hero(), b=p.h.path;
+  w.change(p,()=>{
+    Saga.add(b,{slot:0,kind:1,power:3,chapter:1,rare:0});
+    for(let i=1;i<24;i++) Saga.add(b,{slot:0,kind:1,power:4+i,chapter:1,rare:2});
+    return Saga.act(p.g,p.h,'use0');
+  });
+  w.change(p,()=>Saga.add(b,{slot:0,kind:2,power:16,chapter:2,rare:2}));
+  const bow=b.offer, sword=b.bag[5];
+  assert.ok(choose(p,'use5'));
+  const rev=p.g.rev;
+  assert.ok(choose(p,'melt'));
+  assert.equal(choose(p,'melt',rev),false);
+  w.leave('a');
+  const saved=join().h.path;
+  assert.equal(saved.offer,undefined);
+  assert.equal(saved.iron,1);
+  assert.equal(saved.bag.length,24);
+  assert.deepEqual(saved.bag[saved.worn[0]],sword);
+  assert.deepEqual(saved.bag.filter(x=>x.id===bow.id),[bow]);
+});
+
+test('L1 L4 thirty-six repeat hand-ins keep the named prize and recycle ordinary gear',t=>{
+  const {w,hero,move,choose}=fixture(), p=hero(), b=p.h.path;
+  const e=Saga.tasks(1).find(e=>e.repeat);
+  move(p,e.giver);
+  t.mock.method(Math,'random',()=>.9);
+  for(let round=0;round<=36;round++) {
+    w.change(p,()=>{
+      b.jobs={[e.index]:[round,3]};
+      b.quests[e.index]=round?4:3;
+      return true;
+    });
+    assert.ok(choose(p,Saga.job(e,b,p.h.lvl).action));
+  }
+  assert.equal(b.serial,37);
+  assert.equal(b.offer,undefined);
+  assert.equal(b.iron,13);
+  assert.equal(b.potions,9);
+  assert.deepEqual(b.bag.filter(x=>x.quest).map(x=>x.name),[e.reward]);
+  assert.equal(b.bag.filter(x=>x.rare===2).length,4);
+});
+
+test('L2 mixed staff trial survives a level and reconnect, including gift and basic returns',()=>{
+  for(const gift of [0,2]) {
+    const {w,hero,move,choose,join}=fixture(), p=hero(), b=p.h.path;
+    w.change(p,()=>{
+      p.h.lvl=11;
+      b.basic=gift||1; b.gift=gift; b.bonus=gift?8:0;
+      b.skills.splice(gift?3:0,3,3,1,1);
+      b.skills.splice(6,3,2,1,1);
+      b.skills[9]=1; b.special=gift?5:2;
+      Saga.add(b,{slot:0,kind:3,power:16,chapter:2,rare:2});
+      Saga.derive(p.h);
+      return true;
+    });
+    move(p,Saga.tasks(1)[0].giver);
+    const before=structuredClone(b), hits=Saga.preview(p.h,b.bag[0]);
+    assert.ok(choose(p,'try0'));
+    assert.equal(b.special,8);
+    assert.deepEqual(Saga.hits(p.h),hits);
+    assert.deepEqual(b.skills.slice(6,10),[3,1,1,1]);
+    w.change(p,()=>{gain(p.g,p.h,xpFor(11));return true});
+    w.leave('a');
+    const r=join(), saved=r.h.path;
+    move(r,Saga.tasks(1)[0].giver);
+    assert.equal(choose(r,'reset'),false);
+    assert.ok(choose(r,'return'));
+    assert.equal(r.h.lvl,12);
+    for(const k of ['basic','gift','bonus','skills','special','worn']) assert.deepEqual(saved[k],before[k]);
+    assert.equal(Saga.power(saved),before.bonus);
+    r.h.hurt=.5;
+    assert.ok(choose(r,'reset'));
+    assert.equal(saved.refund,true);
+    r.h.hurt=0;
+    assert.equal(choose(r,'try0'),false);
+  }
+});
+
+test('L4 offline giant preserves pending offer and streaks until one exchange or decline',()=>{
+  for(const action of ['exchange0','decline']) {
+    const {w,hero,move,choose,join}=fixture(), p=hero(), b=p.h.path;
+    const e=Saga.tasks(1)[0];
+    w.change(p,()=>{
+      for(let i=0;i<25;i++) Saga.add(b,{slot:0,kind:1,power:i+1,chapter:1,rare:2});
+      b.misses=6; b.dry=4; b.potions=8;
+      b.jobs={0:[0,1]}; b.quests[0]=1;
+      return true;
+    });
+    const a=w.place('metsa'),f=newFoe(e.enemy,0,0);
+    f.giant=true;
+    a.credit(f,p.key);
+    w.leave('a');
+    w.award(f,a);
+    const r=join(),saved=r.h.path;
+    assert.ok(r.h.xp>p.h.xp);
+    assert.deepEqual([saved.potions,saved.misses,saved.dry,saved.serial,saved.quests[0]],[9,6,4,25,2]);
+    assert.deepEqual(saved.offer,b.offer);
+    move(r,e.giver);
+    w.change(r,()=>{saved.jobs[0][1]=saved.quests[0]=3;return true});
+    const rev=r.g.rev;
+    assert.equal(choose(r,'job:0:0:3'),false);
+    assert.equal(r.g.rev,rev);
+    assert.ok(choose(r,action));
+    assert.equal(choose(r,action,rev),false);
+    assert.equal(saved.iron,5);
+    assert.equal(saved.offer,undefined);
+    assert.ok(choose(r,'job:0:0:3'));
+    assert.equal(saved.serial,26);
+  }
 });
