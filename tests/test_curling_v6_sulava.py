@@ -6,6 +6,7 @@ thrower drags) the same way (v4 drew each spot as it came, 10 and 8 times a seco
 import json
 import pytest
 import shutil
+from datetime import datetime, timedelta, timezone
 from statistics import mean, median, pstdev
 
 from conftest import ROOT
@@ -42,7 +43,16 @@ DRAG = """() => { drag.id = 99; const t0 = performance.now(), u = window.guestUp
     aimShown = true; } u(dt); }; }"""
 
 
-def phones(site, browser, names=("Eero", "Aino")):
+@pytest.fixture(autouse=True)
+def close_phones(browser):
+    # The module shares one browser. Don't keep up to 33 phones rendering
+    # earlier matches while measuring the next one's frame timing.
+    yield
+    for context in browser.contexts:
+        context.close()
+
+
+def phones(site, browser, names=("Eero", "Aino"), *, clock=False):
     """Phones in a room; teams go by the order they joined (Eero and the third phone yellow, Aino red), and the
     hammer is the yellows', so Aino throws first."""
     shutil.copytree(ROOT / "games" / "curling", site.games / "curling", dirs_exist_ok=True)
@@ -53,6 +63,8 @@ def phones(site, browser, names=("Eero", "Aino")):
                                   service_workers="block")
         ctx.add_init_script(f"localStorage.setItem('ai-pelit:_pelaaja:nimi', {json.dumps(json.dumps(name))})")
         page = ctx.new_page()
+        if clock:
+            page.clock.install()
         page.errors = []
         page.on("pageerror", lambda e, page=page: page.errors.append(str(e)))
         relay.attach(page)
@@ -248,7 +260,41 @@ DRAG_STEPS = """() => { drag.id = 99; aim.x = -1.5; const u = window.guestUpdate
   window.guestUpdate = dt => { if (drag.id === 99) { aim.x += 0.6 * dt; aim.w = 0.5; aimShown = true; } u(dt); }; }"""
 
 
-def pause_both(first, then, watcher):
+def pause_phones(site, browser, ms):
+    # Keep Chromium's native sub-millisecond clock in its cases. For the whole-ms
+    # cases step both phones together so runner stalls cannot stretch the 250 ms
+    # between pause notices beyond the track's extrapolation limit.
+    pages = phones(site, browser, clock=ms)
+    if ms:
+        start = datetime.now(timezone.utc) + timedelta(seconds=1)
+        for p in pages:
+            p.clock.pause_at(start)
+            p.evaluate(WHOLE_MS)
+    for p in pages:
+        p.evaluate(PAUSE)
+
+    def advance(duration):
+        if not ms:
+            pages[0].wait_for_timeout(duration)
+            return
+        for elapsed in range(0, duration, 16):
+            for p in pages:
+                p.clock.run_for(min(16, duration - elapsed))
+
+    def until(page, condition):
+        if not ms:
+            page.wait_for_function(condition, timeout=10000)
+            return
+        for _ in range(10000 // 16):
+            advance(16)
+            if page.evaluate(condition):
+                return
+        pytest.fail(condition)
+
+    return pages[0], pages[1], advance, until
+
+
+def pause_both(first, then, watcher, advance):
     """The room pauses and goes on, each heard by the two phones a quarter of a second apart, `first` first both
     times (as when its link is the quicker). The watcher marks when its own pause starts and ends."""
     def stop(p):
@@ -258,9 +304,9 @@ def pause_both(first, then, watcher):
         p.evaluate("window.__goAt = performance.now() / 1000; window.__pz = false")
     for n, step in enumerate((stop, go)):
         step(first)
-        watcher.wait_for_timeout(250)
+        advance(250)
         step(then)
-        watcher.wait_for_timeout(1200)
+        advance(1200)
     return watcher.evaluate("[window.__xs, window.__pzAt, window.__goAt]")
 
 
@@ -290,19 +336,14 @@ def test_a_paused_room_holds_a_sliding_stone_where_a_guest_draws_it(site, browse
     last spot (0.25 s at most) and pulled back when the slide goes on. When the guest hears the pause first, the
     host's last spots come in its pause; when the host goes on first, its first spots after do: either way they
     wait, and go on the track as the guest goes on, with no jump. Also on a clock of whole milliseconds."""
-    host, aino = phones(site, browser)
-    for p in (host, aino):
-        p.evaluate(PAUSE)
-    if ms:
-        for p in (host, aino):
-            p.evaluate(WHOLE_MS)
+    host, aino, advance, until = pause_phones(site, browser, ms)
     host.evaluate(JITTER)
     aino.evaluate(SAMPLE, STONE)
     host.evaluate("doThrow({ x: 0.4, w: 0.75, spin: 1 })")
-    aino.wait_for_function("window.__xs.length >= 40", timeout=10000)
+    until(aino, "window.__xs.length >= 40")
     xs = aino.evaluate("window.__xs")
     fast = max(((c - a) ** 2 + (d - b) ** 2) ** 0.5 / (t2 - t1) for (t1, a, b, _), (t2, c, d, _) in zip(xs[10:], xs[11:]) if t2 > t1)
-    xs, pz_at, go_at = pause_both(*((aino, host) if first == "watcher" else (host, aino)), aino)
+    xs, pz_at, go_at = pause_both(*((aino, host) if first == "watcher" else (host, aino)), aino, advance)
     assert host.evaluate("phase") == "slide"
     stands_then_goes_on(xs, pz_at, go_at, max(fast, 1))
     errors = [e for p in (host, aino) for e in p.errors]
@@ -314,17 +355,12 @@ def test_a_paused_room_holds_a_friends_aim_where_the_host_draws_it(site, browser
     """Aino drags the broom; the room pauses and goes on. The host's drawing of her aim stands through its pause
     and goes on from there. When the host hears the pause first, her last aims come in its pause; when she goes on
     first, her first ones after do: they wait, and go on the track as the host goes on."""
-    host, aino = phones(site, browser)
-    for p in (host, aino):
-        p.evaluate(PAUSE)
-    if ms:
-        for p in (host, aino):
-            p.evaluate(WHOLE_MS)
+    host, aino, advance, until = pause_phones(site, browser, ms)
     aino.evaluate(JITTER)
     host.evaluate(SAMPLE, AIM)
     aino.evaluate(DRAG_STEPS)
-    host.wait_for_function("window.__xs.length >= 40 && aimTr.size() > 5", timeout=10000)
-    xs, pz_at, go_at = pause_both(*((host, aino) if first == "watcher" else (aino, host)), host)
+    until(host, "window.__xs.length >= 40 && aimTr.size() > 5")
+    xs, pz_at, go_at = pause_both(*((host, aino) if first == "watcher" else (aino, host)), host, advance)
     aino.evaluate("drag.id = null")
     stands_then_goes_on(xs, pz_at, go_at, 0.6)
     errors = [e for p in (host, aino) for e in p.errors]
