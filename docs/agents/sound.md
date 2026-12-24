@@ -107,3 +107,13 @@ Crossi's kartti × .45 × .14 is −34.6 at full throttle, wood −33.1 to −32
 Kirkkis forest × .115 is −45.1, spotting about −33. Marjakori swaps
 are −33.4 and −33.5, falls about −32. Exact clip bytes and sources are in
 the original version folders.
+
+### Adding a chapter to Unohdetut (#794)
+
+Give each Land region a quiet local accent in soundscape.js and each new foe a call
+and pitch. Check idle, wake, windup, attack, impact and fall against the actual foe
+states, including projectiles and bosses. Keep existing terrain beds and theme gains.
+Register short local recordings in music.js, musical marks under the music switch.
+Use confirmed personal progress for rewards and seed silently on reconnect. Check
+the new routes by ear, including overlapping attacks, with music on and off.
+Measure the additional cold download and keep provenance and sizes in SOURCE.
