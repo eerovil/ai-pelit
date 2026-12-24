@@ -6,7 +6,7 @@ v5 (#665): lib/grafiikka-3, against z-fighting: Eero saw "paljon z-fighting flic
 games (#655). The runway, its paint, the water and the plane's shadow are layers of the library."""
 import pytest
 
-from test_lentokone_v5 import go, open_game
+from test_lentokone_v6 import go, open_game
 
 
 def ready(site, context):
