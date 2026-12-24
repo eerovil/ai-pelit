@@ -40,6 +40,7 @@ const WorldLink = (() => {
       talkTo=null;
       mode='play';
     }
+    impacts.clear();
     tracks.clear();
     resetPrediction();
     const permanent={
@@ -87,6 +88,10 @@ const WorldLink = (() => {
       if (ws!==socket) return;
       arm(ws);
       const state=JSON.parse(e.data);
+      if(latest && latest.generation===state.generation) {
+        state.fx=latest.fx.concat(state.fx);
+        state.result??=latest.result;
+      }
       latest=state;
       const n=state.save.story.chapter;
       if(!Chapters.get(n)) {
@@ -99,6 +104,7 @@ const WorldLink = (() => {
         }
         if(socket!==ws || latest!==state) return;
       }
+      latest=null;
       ready=true; attempts=0; slow=state.slow;
       notice('');
       receive(state);
@@ -260,7 +266,15 @@ const WorldLink = (() => {
       say('Maasto ei latautunut. Yritetään uudelleen…',3);
     }).finally(()=>{loadingLand=false;});
   }
+  const impacts=new Set();
   function receive(s) {
+    s.fx=s.fx.filter(([kind,,,,,impact])=>{
+      if(kind!=='hit' || !impact) return true;
+      if(impacts.has(impact.id)) return false;
+      impacts.add(impact.id);
+      if(impacts.size>256) impacts.delete(impacts.values().next().value);
+      return true;
+    });
     if (waiting && s.result?.seq===waiting) { waiting=0; if (!s.result.ok) say("Tilanne muuttui. Yritä uudelleen.",2); }
     const previous=Land.here(game);
     if(s.area==='maa') game.client=7;

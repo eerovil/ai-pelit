@@ -183,20 +183,25 @@ function strike(g, h) {
     if (!Land.permits(g,f) || d - KIND[f.kind].r > HERO.reach + .4*skills[1]) continue;
     const off = Math.abs(Math.atan2(Math.sin(Math.atan2(dx, dz) - h.a), Math.cos(Math.atan2(dx, dz) - h.a)));
     if (off > 1.25 && d > KIND[f.kind].r + 0.5) continue;
-    hurtFoe(g, f, h.damage * (last ? 1.6 : 1), dx / (d || 1), dz / (d || 1), last ? 1.1 : 0.5, h.id);
+    hurtFoe(g, f, h.damage * (last ? 1.6 : 1), dx / (d || 1), dz / (d || 1), last ? 1.1 : 0.5, h.id,g.q,h.swingId);
     if (g.fire) h.word = Math.min(HERO.words, h.word + 0.12);
   }
 }
-function hurtFoe(g, f, dmg, dx, dz, push, owner, step) {
+function hurtFoe(g, f, dmg, dx, dz, push, owner, step, cue) {
   if (f.hp<=0) return;
   const k = KIND[f.kind];
   // The boss's bark is hard, and soft only while it is dazed from running into a tree.
   if (k.boss) { dmg *= f.st === 'stun' ? 1.8 : 0.12; if (f.st !== 'stun' && !g.hinted) { g.hinted = true; g.fx.push(['hint', k.hint || 'Kuori on kova! Houkuttele hirvi päin puita.']); } }
   dmg = Math.round(dmg);
   if (owner && g.credit && dmg>0) g.credit(f,owner,step);
+  const contact=[f.x,f.z];
   f.hp -= dmg; f.hurt = 0.18; f.awake = true;
   if (!k.heavy) { walk(g, f, dx * push, dz * push, k.r); if (f.st !== 'act') { f.st = 'rest'; f.t = Math.max(f.t, 0.3); } }
-  g.fx.push(['hit', f.x, f.z, dmg, k.boss && f.st !== 'stun']);
+  if(dmg>0) {
+    const event=['hit',...contact,dmg,k.boss && f.st!=='stun'];
+    if(g.impact) event.push(g.impact(f,cue));
+    g.fx.push(event);
+  }
 }
 function hurtHero(g, h, dmg, dx, dz) {
   if (h.hp <= 0 || h.dodge > 0 || h.hurt > 0) return false;
@@ -224,7 +229,7 @@ function stepShots(g, dt) {
         const target=g.foes.find(f=>f.hp>0 && Land.permits(owner,f) && Math.hypot(f.x-s.x,f.z-s.z)<KIND[f.kind].r+.25);
         if (!target) continue;
         if (!g.predict) for(const f of g.foes) if(f===target || (Land.permits(owner,f) && s.radius && Math.hypot(f.x-s.x,f.z-s.z)<KIND[f.kind].r+s.radius))
-          hurtFoe(g,f,s.dmg,s.dx,s.dz,.2,s.owner,s.step);
+          hurtFoe(g,f,s.dmg,s.dx,s.dz,.2,s.owner,s.step,s.cue);
         s.t=0;
         break;
       }
@@ -240,7 +245,7 @@ function stepShots(g, dt) {
         s.t = 0;
         if (g.predict) continue;
         g.fx.push(['blast', s.x, s.z]);
-        for (const f of g.foes) { const d = Math.hypot(f.x - s.x, f.z - s.z); if (Land.permits(owner,f) && d < KIND[f.kind].r + 1.9) hurtFoe(g, f, s.dmg, (f.x - s.x) / (d || 1), (f.z - s.z) / (d || 1), 0.8, s.owner, s.step); }
+        for (const f of g.foes) { const d = Math.hypot(f.x - s.x, f.z - s.z); if (Land.permits(owner,f) && d < KIND[f.kind].r + 1.9) hurtFoe(g, f, s.dmg, (f.x - s.x) / (d || 1), (f.z - s.z) / (d || 1), 0.8, s.owner, s.step,s.cue); }
         const caster = g.personal ? g.personal(s.owner) : g;
         if (caster && !caster.open && cellsOf(g.area, 'X').some(([cx, cz]) => Math.hypot(mid(cx) - s.x, mid(cz) - s.z) < 3.2)) { caster.open = true; if (caster.q === Q.RISUT) caster.q = Q.HIRVI; caster.fx.push(['burn',s.x,s.z]); }
       }

@@ -98,7 +98,7 @@ window.THREE_LIB.then(T => {
     fires=[];
     for(const c of chunks.values()) {
       fires.push(...c.fires);
-      if(c.thicket) c.thicket.visible=!g.open;
+      for(const [l,obj] of c.thicket) obj.visible=l==='X'?!g.open:l==='L'?!(g.chapter>=2):g.chapter===2 && g.q<2;
       if(c.runeStone) c.runeStone.material.color.set(outdoor?(g.fire?'#8a6a55':'#ffb45a'):'#ffca76');
       if(c.panes.paja) c.panes.paja.color.set(villageStep(g)>=Q.ILPO?'#ff8a2a':'#27303f');
       if(c.panes.onni) c.panes.onni.color.set(villageStep(g)>=Q.LOPPU?'#27303f':'#ffc766');
@@ -110,7 +110,7 @@ window.THREE_LIB.then(T => {
   }
   G3D.prepare=g=>scenery(g,g.heroes[0]);
   function build(id,block) {
-    place=new T.Group(); scene.add(place); fires=[]; panes={}; thicket=runeStone=null; here=id;
+    place=new T.Group(); scene.add(place); fires=[]; panes={}; thicket=[]; runeStone=null; here=id;
     const area=AREAS[id],x0=block?.x0||0,z0=block?.z0||0;
     const contains=(x,z)=>!block || Land.block(x,z)===block.key;
     function landmark(parts,x,z) {
@@ -140,9 +140,9 @@ window.THREE_LIB.then(T => {
     const p = geo.attributes.position, col = new Float32Array(p.count * 3), C = new T.Color(), snow = new T.Color(area.cave?'#b1786e':area.chapter?'#96cacc':L.snow), path = new T.Color(area.cave?'#fbad7c':L.path), ice = new T.Color(area.chapter?'#175678':'#6fa3c7'), moss = new T.Color('#4f6354');
     const kind = (x, z) => letterAt(id, Math.floor(x / CELL), Math.floor(z / CELL));
     for (let i = 0; i < p.count; i++) {
-      const x = p.getX(i), z = p.getZ(i); let a = 0, b = 0, t = 0;
+      const x = p.getX(i), z = p.getZ(i); let a = 0, b = 0, t = 0, frozen=0;
       const wx = Math.sin(z * 1.9) * 0.35 + Math.sin(z * 4.3 + x) * 0.2, wz = Math.sin(x * 1.7) * 0.35 + Math.sin(x * 3.9 + z) * 0.2;
-      for (const [sx, sz] of [[0.3, 0.3], [-0.3, 0.3], [0.3, -0.3], [-0.3, -0.3]]) { const ox = sx + wx, oz = sz + wz, k = kind(x + ox, z + oz); if (k === ',' || k === 'G' || k === 'X') a++; else if (k === '~') b++; else if (k === '#') t++; }
+      for (const [sx, sz] of [[0.3, 0.3], [-0.3, 0.3], [0.3, -0.3], [-0.3, -0.3]]) { const ox = sx + wx, oz = sz + wz, k = kind(x + ox, z + oz); if (k === ',' || k === 'G' || k === 'X') a++; else if (k === '~') b++; else if (k === '#') t++; else if ('=LK'.includes(k)) frozen++; }
       const l=kind(x,z);
       if(block) {
         const zone=Land.region(Math.floor(x/CELL),Math.floor(z/CELL));
@@ -151,7 +151,10 @@ window.THREE_LIB.then(T => {
       }
       const n = hash(Math.round(x * 3), Math.round(z * 3));
       C.copy(snow).lerp(path, a / 4 * (0.65 + n * 0.35)).lerp(ice, b / 4).lerp(moss, t / 4 * 0.45).multiplyScalar(0.93 + n * 0.09);
-      if('=LK'.includes(l)) C.set(l==='='?'#68bbd5':'#e7d2a4').multiplyScalar(.86+n*.22);
+      if(frozen) {
+        const frost=Math.pow(.5+.5*Math.sin(x*2+Math.sin(z*1.6)+z*3),9);
+        C.lerp(ice.set('#75b7c8').lerp(snow,.09+n*.14+frost*.24),frozen/4);
+      }
       if(l==='?') C.copy(ice);
       col.set([C.r, C.g, C.b], i * 3);
       if (!b && !a) p.setY(i, (n - 0.5) * 0.16);
@@ -166,6 +169,10 @@ window.THREE_LIB.then(T => {
       if (area.cave && l==='#') {
         if ([1,-1].some(d=>letterAt(id,cx+d,cz)!=='#' || letterAt(id,cx,cz+d)!=='#'))
           (spots.rib ||= []).push([mid(cx),mid(cz),1,0]);
+        continue;
+      }
+      if ('LK'.includes(l)) {
+        (spots[l] ||= []).push([mid(cx),mid(cz),1,0]);
         continue;
       }
       if (!GEO[l]) continue;
@@ -190,10 +197,10 @@ window.THREE_LIB.then(T => {
     // In bands from north to south, so only what is in view is drawn.
     const bands = Object.entries(spots).flatMap(([l, all]) => Object.values(Object.groupBy ? Object.groupBy(all, o => Math.floor(o[1] / 14)) : { all }).map(part => [l, part]));
     for (const [l, part] of bands) {
-      const im = new T.InstancedMesh(GEO[l], solid, part.length);
+      const im = new T.InstancedMesh(GEO['LK'.includes(l)?'X':l], solid, part.length);
       part.forEach(([x, z, s, a], i) => im.setMatrixAt(i, m.compose(new T.Vector3(x, 0, z), qt.setFromAxisAngle(up, a), new T.Vector3(s, s, s))));
       im.castShadow = im.receiveShadow = l !== 'n' && !DECOR.all.includes(l); im.computeBoundingSphere(); place.add(im);
-      if (l === 'X') thicket = im;
+      if ('XLK'.includes(l)) thicket.push([l,im]);
       if (l === 'F') for (const [x, z] of part) { const f = new T.Mesh(flame, fireMat); f.position.set(x, 0.1, z); place.add(f); fires.push(f); }
       if (l === 'R') { runeStone = new T.Mesh(box, new T.MeshBasicMaterial({ color: '#ff9a3c', toneMapped: false })); const [x, z] = part[0]; runeStone.position.set(x, 1.25, z + 0.33); runeStone.scale.set(0.12, 1.1, 0.06); const t = runeStone.clone(); t.position.set(0, 0.25, 0); t.scale.set(4.5, 0.12, 1); t.rotation.z = 0.5; runeStone.add(t); place.add(runeStone); }
     }
@@ -280,7 +287,7 @@ window.THREE_LIB.then(T => {
       if ((h.path || h).role>=2) { J.armR.rotation.x=-1.55; J.elbR.rotation.x=0; J.armL.rotation.x=-1.1; return; }
       const age=HERO.hit-h.swing;
       const ease=x=>{ x=clamp(x,0,1); return x*x*(3-2*x); };
-      const lift=ease(age/.066)*(1-ease((age-.165)/.092));
+      const lift=ease(age/.08)*(1-ease((age-.165)/.092));
       const cut=ease((age-.043)/.125),over=h.combo===2;
       const sweep=(h.combo===1?-1:1)*(2*cut-1);
       const blend=(a,b)=>a+(b-a)*lift;

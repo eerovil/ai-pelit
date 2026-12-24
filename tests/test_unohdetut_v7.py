@@ -888,3 +888,97 @@ def test_dialogue_then_reconnect_with_actions_in_flight(site,context):
     assert p.evaluate("WorldLink.ready && events.join()==='swing,dodge' && !player.input.dodge && !player.input.hit")
     assert p.evaluate("game.heroes[0].dodge===0 && game.heroes[0].swing<=0")
     assert not p.errors
+
+
+def test_w3_retry_neighbour_without_leaving_ground(site,context):
+    p=open_game(site,context,save(),simulate=False)
+    delayed_world(p,0)
+    p.evaluate('''()=>{const load=Chapters.load; Chapters.load=n=>{Chapters.load=load;return Promise.reject(Error())}}''')
+    p.click('#go')
+    p.wait_for_function('!!window.player')
+    p.evaluate("""()=>{
+      Object.assign(player.h,{x:36*CELL-.6,z:mid(-24)});
+      for(let i=0;i<12;i++) network();
+    }""")
+    p.wait_for_function("msg.includes('uudelleen')",timeout=2500)
+    assert p.evaluate("""()=>{
+      const h=game.heroes[0];
+      // Isolate readiness from the personal story barrier.
+      const copy={...game,chapter:2};
+      walk(copy,h,1,0,HERO.r);
+      return h.x<36*CELL && !game.ground.has('3:-2');
+    }""")
+    p.evaluate("()=>{game.t+=3; for(let i=0;i<7;i++) network();}")
+    p.wait_for_function('!!Chapters.get(2)')
+    assert p.evaluate("""()=>{
+      for(let i=0;i<7;i++) network();
+      const h=game.heroes[0];
+      walk({...game,chapter:2},h,1,0,HERO.r);
+      return game.ground.has('3:-2') && h.x>36*CELL;
+    }""")
+    assert not p.errors
+
+
+@pytest.mark.parametrize('delay',[0,80,200])
+def test_w6_repeated_edge_crossings(site,context,delay):
+    p=open_game(site,context,save(),simulate=False)
+    delayed_world(p,delay)
+    p.click('#go')
+    p.wait_for_function('!!window.player')
+    got=p.evaluate("""()=>{
+      const h=game.heroes[0],events=[],crossings=[];
+      G3D.fx=f=>events.push(f[0]);
+      Object.assign(player.h,{x:29,z:mid(14)});
+      for(let i=0;i<30;i++) network();
+      for(let n=0;n<8;n++){
+        const sign=n%2?-1:1;
+        let old=h.x;
+        for(let i=0;i<96;i++){
+          WorldLink.tick({mx:i===0?sign:0,dodge:i===0,hit:i===42},1/60);
+          if(game.fx.length) happened();
+          if((i===0&&!h.dodge)||(i===42&&!h.swing)) throw Error('late start');
+          network();
+          if(sign*(h.x-old)<-1e-5) throw Error('pullback '+[i,h.x,old]);
+          old=h.x;
+        }
+        crossings.push(h.x>30);
+      }
+      return {events,crossings};
+    }""")
+    assert got==dict(events=['dodge','swing']*8,crossings=[True,False]*4)
+    assert not p.errors
+
+
+def test_w7_blade_frames_and_delayed_hit(site,context):
+    p=open_game(site,context,save(),dict(width=360,height=740),simulate=False)
+    delayed_world(p,200)
+    p.click('#go')
+    p.wait_for_function('!!window.player')
+    got=p.evaluate("""()=>{
+      const h=game.heroes[0],events=[],frames=[];
+      const fx=G3D.fx;
+      G3D.fx=f=>{events.push(f[0]);fx(f)};
+      Object.assign(player.h,{x:29,z:mid(14)});
+      for(let i=0;i<30;i++) network();
+      for(let i=0;i<70;i++){
+        WorldLink.tick({hit:i<33},1/60);
+        if(game.fx.length) happened();
+        network();
+        G3D.draw(game,1/60,i*1000/60);
+        frames.push({...G3D.motion(),combo:h.combo});
+      }
+      const miss=events.slice();
+      const hits=[91,92].map(id=>['hit',30,35,20,false,{id,life:'f'+id,cue:1}]);
+      for(let i=0;i<2;i++) WorldLink.receive({...structuredClone(sim.snapshot(player)),fx:hits});
+      return {events,miss,frames};
+    }""")
+    assert got['miss']==['swing']*3
+    assert got['events']==got['miss']+['hit','hit']
+    frames=got['frames']
+    assert {f['combo'] for f in frames if 2<=f['points']<=6}=={0,1,2}
+    assert frames[-1]['points']==0
+    for a,b in zip(frames,frames[1:]):
+        assert a['blocks']==9
+        for key,bound in [('arm',1.2),('body',.42)]:
+            assert max(abs(u-v) for u,v in zip(a[key],b[key]))<bound
+    assert not p.errors

@@ -24,6 +24,8 @@ export class SharedWorld {
       area.heroes = [];
       area.spawns = new Set(area.foes);
       area.waiting = [];
+      area.life=f=>f.life??=('f'+(++this.serial));
+      area.impact=(f,cue)=>({id:++this.serial,life:area.life(f),cue});
       area.credit = (f, key, step) => {
         if (!this.credit.has(f)) this.credit.set(f, new Map());
 
@@ -283,7 +285,7 @@ export class SharedWorld {
     a.fx = [];
     for (const p of people) {
       const {g,h} = p;
-      Object.assign(g,{foes:a.foes,shots:a.shots,drops:a.drops,credit:a.credit});
+      Object.assign(g,{foes:a.foes,shots:a.shots,drops:a.drops,credit:a.credit,impact:g.client===7?a.impact:null});
       if (g.client>=6 && p.resolved!==p.seq) {
         p.resolved=p.seq;
         p.inputStart=this.clock-dt;
@@ -370,6 +372,7 @@ export class SharedWorld {
       const {role,weapon,coat}=o.h.path;
       others.push({role,weapon,coat,id:o.id,name:o.name,outfit:o.outfit,x,z,a,move,swing,combo,dodge,hp,sword:o.g.sword});
     }
+    if(g.client===7) for(const f of a.foes) a.life(f);
     const timing={seq:p.seq};
     if (g.client>=6) {
       timing.generation=g.generation||0;

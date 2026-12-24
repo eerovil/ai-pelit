@@ -172,6 +172,42 @@ const Land=(()=>{
     if(id==='2:selka') return g.chapter>2 || g.chapter===2 && g.q>=2;
     return true;
   }
+  // The destination may be behind a wood or across the bay. Cache the
+  // walking directions until a quest, an obstacle or the target changes.
+  let routeKey,steps;
+  function guide(g,goal) {
+    if(!goal || g.area!=='maa') return goal;
+    const h=g.heroes[0],x=Math.floor(h.x/CELL),z=Math.floor(h.z/CELL);
+    const tx=Math.floor(goal.x/CELL),tz=Math.floor(goal.z/CELL);
+    if(Math.hypot(tx-x,tz-z)<3) return goal;
+    const tag=[g.chapter,g.q,g.open,tx,tz,!!AREAS['2:saari']].join();
+    if(tag!==routeKey) {
+      routeKey=tag;
+      const view={...g,ground:null},queue=[[tx,tz]];
+      steps=new Map([[tx+','+tz,null]]);
+      for(let i=0;i<queue.length && i<4096;i++) {
+        const [u,v]=queue[i];
+        for(const [a,b] of [[u-1,v],[u+1,v],[u,v-1],[u,v+1]]) {
+          const key=a+','+b;
+          if(steps.has(key)) continue;
+          const c=tile(a,b);
+          if(c==='G' || blocked(view,c,a,b)) continue;
+          steps.set(key,queue[i]);
+          queue.push([a,b]);
+        }
+      }
+      trim(new Set(around(h)));
+    }
+    const next=steps.get(x+','+z);
+    if(!next) return goal;
+    let [a,b]=next;
+    for(let i=0;i<4;i++) {
+      const p=steps.get(a+','+b);
+      if(!p || p[0]!==x && p[1]!==z) break;
+      [a,b]=p;
+    }
+    return {x:mid(a),z:mid(b)};
+  }
   function target(g) {
     const h=g.heroes[0];
     if(g.chapter>=2) {
@@ -184,6 +220,6 @@ const Land=(()=>{
     return null;
   }
   Object.defineProperty(AREAS,'maa',{value:{name:'Pohjan polut',theme:'kyla',map:[]}});
-  return {size,register,fires,chapter,needed,origins,outside,point,region,here,around,block,get,tile,trim,cells,local,enterWorld,blocked,permits,target,cache};
+  return {size,register,fires,chapter,needed,origins,outside,point,region,here,around,block,get,tile,trim,cells,local,enterWorld,blocked,permits,guide,target,cache};
 })();
 if(typeof window==='undefined') globalThis.Land=Land;
