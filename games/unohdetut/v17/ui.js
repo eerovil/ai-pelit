@@ -190,11 +190,13 @@ $('talk').addEventListener('pointerup', () => {
   WorldLink.finish(talkTo);
   talkTo = null;
 });
-function storyChanged({q,fire:word,sword}) {
+function storyChanged({chapter:previous,q,fire:word,sword}) {
   if (game.sword && !sword) sfx('metalli',.2);
   if (game.sword && !sword) say('Sait miekan! Lyö, ja väistä punaista.', 5);
   if (game.fire && !word) { say('Uusi sana: TULI', 4); sfx('nousu', 0.3); }
   if(game.chapter>1) {
+    if(previous===2 && game.chapter===3) return cards(Chapters.get(2).end);
+    if(game.chapter===3 && q===1 && game.q===2) say(Chapters.get(3).crossing.join(' '),7);
     const chapter=Chapters.get(game.chapter);
     if(game.q!==q && game.q===chapter.last) { cards(chapter.end); }
     return;
@@ -258,7 +260,7 @@ function happened() {
     else if (k === 'area') { letGo(); say(AREAS[Land.here(game)].name, 2.5); keep(); }
     else if (k === 'hint') say(x, 4);
     else if (k === 'burn') { say('Risukko suli! Tie korpeen on auki.', 4); keep(); }
-    else if (k === 'wake-foe' && KIND[a].boss) { say(KIND[a].name||'Hiiden hirvi', 3); sfx('karhu', 0.4, 0.6); }
+    else if (k === 'wake-foe' && KIND[a]?.boss) { say(a==='louhi'?'Sammuta se! Se kuulee valon.':KIND[a].name||'Hiiden hirvi', 3); sfx('karhu', 0.4, 0.6); }
     else if (k === 'down') say('Kaaduit. Palaat tulen ääreen.', 2.2);
     else if (k === 'wake') { letGo(); keep(); }
     else if (k === 'name') {
@@ -340,7 +342,7 @@ function hud(dt) {
     else if (b.id === 'dodge') round(b, '#3e5f9e', '💨', 'Väistä', 1 - h.dodgeCd / HERO.dodgeCd);
     else {
       const row=Saga.tree[h.path.special], ok=!row || Saga.usable(h.path);
-      round(b, ok && h.word>=1?'#d9762b':'#5a5560',row?.[3]||'🔥',
+      round(b, ok && h.word>=1?'#d9762b':'#5a5560',h.path.special===-2?'☀':row?.[3]||'🔥',
         ok?String(Math.floor(h.word)):Saga.weapons[row[2]],h.word>=HERO.words?1:h.word%1);
     }
   }

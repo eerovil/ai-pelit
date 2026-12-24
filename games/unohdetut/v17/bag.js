@@ -187,6 +187,7 @@ const Satchel=(()=>{
       button(attributes,'reset',b.refund?'Palautus taistelun jälkeen':'Palauta pisteet ilmaiseksi',
         !b.refund && (b.stats.some(Boolean)||b.skills.some(Boolean)));
       if(b.notice) button(attributes,'notice','Ase määrää taistelutavan. Pisteet palautettu ✓');
+      if(Saga.hasGlow(game)) button(attributes,'glow',(b.special===-2?'✓ ':'')+'☀ Hohde',b.special!==-2);
       if(game.fire) button(attributes,'fire',(b.special===-1?'✓ ':'')+'🔥 Tulen sana',b.special!==-1);
       const tree=group('Taidot · '+skills+(h.lvl>100?' · Varalla '+(h.lvl-100):''));
       const glyphs=[

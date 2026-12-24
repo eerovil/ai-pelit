@@ -120,7 +120,7 @@ function session() {
   const {storage,data}=setup();
   const server=new WorldSession({storage:{kv:storage,transactionSync:f=>f()},abort(){ throw Error('abort'); }},x=>x);
   server.update({...readings,at:Date.now(),requests:0,duration:0});
-  function open(id,version=10) {
+  function open(id,version=12) {
     const ws={close(code){ this.code=code; }};
     server.sockets.set(ws,{since:Date.now()});
     server.message(ws,JSON.stringify({key:id.toString(16).padStart(32,'0'),v:version,save:save(),seq:1}));
@@ -132,7 +132,7 @@ function session() {
 test('A3 A7 A8 replace at capacity, stale input, old protocol, flood and release',()=>{
   const {server,open}=session();
   assert.equal(open(1,1).code,4002);
-  for(let v=2;v<10;v++) assert.equal(open(1,v).code,4002);
+  for(let v=2;v<12;v++) assert.equal(open(1,v).code,4002);
   const clients=Array.from({length:50},(_,i)=>open(i));
   assert.equal(server.world.players.size,50);
   assert.equal(open(51).code,4001);
@@ -343,7 +343,7 @@ test('v3 A5 one hundred chapters load on demand and share neither foes nor campf
   for(let i=2;i<=100;i++) for(const id of Saga.fires(i)) Saga.visit(later.h.path,id,true);
   assert.equal(JSON.stringify(later.h.path).length,bytes);
   assert.ok(Saga.visit(later.h.path,'100:metsa/9/4'));
-  assert.equal(reads,98);
+  assert.equal(reads,97);
 });
 
 test('v3 migration and a lost action reply use the same persistent record',()=>{
@@ -453,7 +453,7 @@ test('lake A1 A4 the seal is personal and offline contributors keep victory',()=
   assert.equal(area.foes.length,0);
   for(const id of ['a','b']) {
     const next=join(new SharedWorld(storage),id,finish1());
-    assert.deepEqual(pack(next.g).story,{chapter:2,step:3});
+    assert.deepEqual(pack(next.g).story,{chapter:3,step:0});
     assert.equal(next.h.path.potions,1);
   }
 });
@@ -571,7 +571,7 @@ test('lake A4 reading the ending protects a winner from surviving crabs',()=>{
   w.step(1/60);
   w.command(p,{hit:true});
   for(let i=0;i<9;i++) w.step(1/60);
-  assert.equal(p.g.q,3);
+  assert.deepEqual(pack(p.g).story,{chapter:3,step:0});
   assert.deepEqual(area.foes.map(f=>f.kind),['rapu','rapu']);
   const hp=p.h.hp;
   w.command(p,{pause:true});

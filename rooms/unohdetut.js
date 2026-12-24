@@ -25,6 +25,7 @@ export class SharedWorld {
       area.heroes = [];
       area.spawns = new Set(area.foes);
       area.waiting = [];
+      area.lights=[];
       area.life=f=>f.life??=('f'+(++this.serial));
       area.impact=(f,cue)=>({id:++this.serial,life:area.life(f),cue});
       area.credit = (f, key, step, chapter) => {
@@ -65,7 +66,7 @@ export class SharedWorld {
     const current=row?.schema!==undefined;
     const g=unpack(current ? row.stats : {...save,...row?.stats});
     if (!g || !current && (g.chapter!==1 || AREAS[g.area].chapter)) return null;
-    g.exploring=client===8 || client===10;
+    g.exploring=client===8 || client===10 || client===12;
     if(g.exploring) client=7; // v8 uses the continuous-land movement protocol.
     g.client=client;
     if(client===7) {
@@ -86,6 +87,7 @@ export class SharedWorld {
     g.rev=row?.rev??0;
     const p={key,g,h,name,outfit,id:++this.serial,input:{},paused:false};
     g.session=p.id;
+    const continued=current && this.continueStory(g);
     if(current && row.schema!==10) {
       const b=h.path;
       const best=b.best[0];
@@ -95,6 +97,7 @@ export class SharedWorld {
       }
       this.change(p,()=>true,row.schema);
     }
+    else if(continued) this.change(p,()=>true);
     if (!current) {
       if (row?.won && g.q===Q.HIRVI) this.win(p);
       this.store(key,g,!!row?.won);
@@ -118,6 +121,7 @@ export class SharedWorld {
     a.foes=a.area==='maa'?[]:Array.from(a.spawns,f=>newFoe(f.kind,f.x0,f.z0,f.chapter));
     a.spawns=new Set(a.foes);
     a.timers?.clear();
+    a.lights=[];
     a.shots=[];
     a.drops=[];
   }
@@ -149,6 +153,12 @@ export class SharedWorld {
     },1);
     return true;
   }
+  continueStory(g) {
+    if(g.chapter!==2 || g.q!==Chapters.get(2).last) return false;
+    g.chapter=3;
+    g.q=0;
+    return true;
+  }
   award(f,area) {
     for (const [key,{q,chapter}] of this.credit.get(f) || []) {
       const p = this.players.get(key);
@@ -163,7 +173,10 @@ export class SharedWorld {
       Saga.loot(h,f.kind,area.area==='maa'?Land.region(Math.floor(f.x0/CELL),Math.floor(f.z0/CELL)):area.area,f.chapter);
       if (!g.fx.some(e=>e[0]==='level')) g.fx.push(['hint','Saalis repussa!']);
       const story=Chapters.get(g.chapter||1);
-      if(chapter===g.chapter && f.chapter===chapter && story.boss===f.kind && q===story.last-1 && g.q===q) g.q++;
+      if(chapter===g.chapter && f.chapter===chapter && story.boss===f.kind && q===story.last-1 && g.q===q) {
+        g.q++;
+        this.continueStory(g);
+      }
       if (won && g.q===Q.HIRVI && !(g.chapter>1)) this.win(p || {g,h});
       g.rev=old.rev+1;
       this.store(key,g,won || old.won);
@@ -262,6 +275,7 @@ export class SharedWorld {
     const region=Land.here(p.g);
     p.paused = !!m.pause && (!!p.talk || (p.g.chapter===1 && region==='kyla' && p.g.q>=Q.ILPO) ||
       (p.g.client===7 && p.g.chapter===1 && region==='korpi' && p.g.q===Q.ILPO) ||
+      (region==='2:selka' && p.g.chapter===3 && !p.g.q) ||
       (AREAS[region].requires>0 && p.g.q===Chapters.get(p.g.chapter).last));
     const axis = x => Number.isFinite(x) ? clamp(x,-2,2) : 0;
     const prior=p.input, buffered=p.g.client>=6;
@@ -274,11 +288,15 @@ export class SharedWorld {
       for(const queued of input.queue || []) if(!m.hit || queued.press!==m.press) queued.hit=false;
       for (const [key,id] of [['tap','press'],['dodge','roll'],['cast','spell']]) {
         if (!m[key] || (key==='dodge' && !p.g.sword)) continue;
-        if (key==='cast' && (!(p.g.fire || Saga.usable(p.h.path)) || p.h.word<1-.2/8)) continue;
+        if(key==='cast' && p.h.path.special===-2 && (!Number.isSafeInteger(m.spell) || m.spell<=0)) continue;
         if(Number.isSafeInteger(m[id])) {
           const seen=p.seenInputs??={};
           if(m[id]<=(seen[id]||0)) continue;
           seen[id]=m[id];
+        }
+        if(key==='cast') {
+          if(!(p.g.fire || Saga.hasGlow(p.g) || Saga.usable(p.h.path)) || p.h.word<1-.2/8) continue;
+          input.selection=p.h.path.special;
         }
         if(key==='tap') {
           if(input.tap) {
@@ -375,6 +393,7 @@ export class SharedWorld {
     Chapters.prune(pinned);
     const home=f=>Land.block(f.x0/CELL,f.z0/CELL);
     const keep=f=>active.has(home(f)) || active.has(Land.block(f.x/CELL,f.z/CELL));
+    a.lights=a.lights.filter(l=>active.has(Land.block(l.x/CELL,l.z/CELL)));
     a.foes=a.foes.filter(keep);
     a.spawns=new Set([...a.spawns].filter(keep));
     const present=new Set([...a.spawns,...a.waiting.map(w=>w.f)].map(f=>f.x0+','+f.z0));
@@ -387,10 +406,19 @@ export class SharedWorld {
     this.encounters(a,people,dt);
     Land.trim(active);
   }
+  light(a,p,x,z) {
+    const {g,key}=p;
+    const {area,chapter,q,sword,open}=g;
+    const access={area,chapter,q,sword,open,session:p.id};
+    a.lights.push({id:++this.serial,x,z,start:this.clock,end:this.clock+3,owner:key,access,seen:new WeakSet()});
+    const story=Chapters.get(3);
+    if(chapter===3 && q===1 && area==='maa' && Math.hypot(x-story.crack.x,z-story.crack.z)<=1.45)
+      this.change(p,()=>{ g.q=2; return true; });
+  }
   advance(a,people,dt) {
     const standing=people.some(p=>!p.g.down);
     if(a.area==='maa') this.activate(a,people,dt);
-    a.t += dt;
+    a.t=this.clock;
     a.heroes = [];
     a.fx = [];
     for (const p of people) {
@@ -418,8 +446,11 @@ export class SharedWorld {
         input.tap=input.hit=false;
         if(input.queue?.length) Object.assign(input,input.queue.shift());
       }
+      if(input.cast && input.selection!==undefined && input.selection!==h.path.special) input.cast=false;
       const fired=a.shots.length;
       stepHero(g,h,input.tap ? {...input,holding:input.hit,hit:true} : input,dt);
+      const cast=g.fx.slice(start).find(e=>e[0]==='cast');
+      if(cast && h.action===-2) this.light(a,p,cast[1],cast[2]);
       // Only the start interrupts attacks. Later presses can arrive before the roll ends.
       const rolled=g.fx.slice(start).some(f=>f[0]==='dodge');
       if(rolled) { input.hit=false; input.queue=[]; }
@@ -447,6 +478,7 @@ export class SharedWorld {
       stepFoe(a,f,f.slow?dt*.5:dt);
       if (f.st==='idle' && f.hp===f.maxHp) this.credit.delete(f);
     }
+    a.lights=a.lights.filter(l=>l.end>this.clock);
     const closed=a.shots.length ? people.filter(p=>!p.g.open) : [];
     stepShots(a,dt);
     for(const p of closed) if(p.g.open) this.change(p,()=>true);
@@ -527,6 +559,7 @@ export class SharedWorld {
     }
     return {...timing,result:p.result,t:this.clock,area:g.area,save:pack(g),down:g.down,
       hero:{...p.h,id:'me',path:Saga.view(p.h.path,g.chapter||1)},others,
+      lights:a.lights.filter(nearby).map(({id,x,z,start,end})=>({id,x,z,start,end})),
       foes:a.foes.filter(nearby),shots:a.shots.filter(nearby).map(({owner,step,cue,access,pierced,...s})=>g.client>=6 && owner===p.key ? {...s,cue} : {...s,shot:access && cue && access.session+"."+cue}),drops:a.drops.filter(nearby),fx:g.fx.splice(0)};
   }
 }
@@ -691,7 +724,7 @@ export class WorldSession {
     if (!Number.isSafeInteger(m.seq) || m.seq<1) return this.drop(ws,4003,'sequence');
     s.active=now;
     if (!s.p) {
-      if (m.v!==10) return this.drop(ws,4002,'version');
+      if (m.v!==12) return this.drop(ws,4002,'version');
       if (typeof m.key!=='string' || !/^[a-f0-9]{32}$/.test(m.key)) return this.drop(ws,4003,'key');
       if (!unpack(m.save)) return this.drop(ws,4003,'save');
       const admit=g=>{

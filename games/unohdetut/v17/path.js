@@ -16,6 +16,7 @@ const Saga = (() => {
   const kind=b=>b.bag?.[b.worn?.[0]]?.kind || b.basic || b.kind || 1;
   const power=b=>b.weapon || (b.basic===b.gift?b.bonus:0);
   const unlocked=(b,i)=>!!tree[i]?.[3] && b.skills[i]>0;
+  const hasGlow=g=>g.chapter>3 || g.chapter===3 && g.q>=1;
   const usable=b=>unlocked(b,b.special) && (!tree[b.special][2] || tree[b.special][2]===kind(b));
   const learn=(b,i)=>!b.refund && b.skills[i]<10 && (!(i%3) || b.skills[i-1]>0);
   function derive(h) {
@@ -192,7 +193,7 @@ const Saga = (() => {
     const b=h.path;
     b.skills.fill(0);
     b.stats.fill(0);
-    b.special=-1;
+    if(b.special!==-2) b.special=-1;
     b.refund=false;
     h.shield=0;
     derive(h);
@@ -210,6 +211,7 @@ const Saga = (() => {
     } else if (/^stat[012]$/.test(a) && !b.refund && left(h,'stats')>0) b.stats[i]++;
     else if (/^skill([0-9]|1[01])$/.test(a) && left(h,'skills')>0 && learn(b,i)) b.skills[i]++;
     else if (/^select[0-9]{1,2}$/.test(a) && unlocked(b,i)) b.special=i;
+    else if (a==='glow' && hasGlow(g)) b.special=-2;
     else if (a==='fire' && g.fire) b.special=-1;
     else if (a==='reset' && !b.refund && (b.stats.some(Boolean)||b.skills.some(Boolean))) {
       if(danger) b.refund=true;
@@ -265,12 +267,12 @@ const Saga = (() => {
       ![1,2,3].includes(b.basic) || ![0,2,3].includes(b.gift) || !count(b.bonus) || b.bonus>b.best[0] ||
       !count(b.cycle) || b.cycle>2 || !count(b.legacy) || b.legacy>Math.max(0,b.pending-1) ||
       typeof b.refund!=='boolean' || typeof b.notice!=='boolean' ||
-      (b.special!==-1 && (!count(b.special) || !unlocked(b,b.special))) ||
+      (b.special!==-2 && b.special!==-1 && (!count(b.special) || !unlocked(b,b.special))) ||
       [...b.bag,b.offer].some(x=>x?.slot===0 && ![1,2,3].includes(x.kind))) return false;
     return       ranks(b.items,2) && count(b.weapon) && b.weapon<=b.items[0] && count(b.coat) && b.coat<=b.items[1] &&
       count(b.potions) && (ranks(b.quests,2)||ranks(b.quests,300)) && b.quests.every(x=>x<=4) &&
       typeof b.fires==='string' && /^(?:[0-9a-f]{2}){100,}$/.test(b.fires);
   }
-  return {piece,find,weakest,view,restore,tasks,fires,visit,fresh,valid,left,derive,loot,camp,act,reset,weapons,tree,kind,power,learn,usable,unlocked,errands:ERRANDS};
+  return {hasGlow,piece,find,weakest,view,restore,tasks,fires,visit,fresh,valid,left,derive,loot,camp,act,reset,weapons,tree,kind,power,learn,usable,unlocked,errands:ERRANDS};
 })();
 if (typeof window==='undefined') globalThis.Saga=Saga;

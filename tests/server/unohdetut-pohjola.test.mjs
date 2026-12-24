@@ -44,3 +44,76 @@ test('P1 P2 both approaches and arms, personal crossing, fires and all story and
     assert.ok(fits({area:'maa',client:7,chapter:3,q:2,sword:true},p.x,p.z,HERO.r));
   }
 });
+
+function setup() {
+  const rows=new Map();
+  const w=new SharedWorld({get:key=>structuredClone(rows.get(key)),put:(key,v)=>rows.set(key,structuredClone(v))});
+  const save={...pack(newGame()),sword:true,open:true,fire:true};
+  function join(key,chapter=3,step=2) {
+    if(!rows.has('reward:'+key)) {
+      const p=w.join(key,save,key,'',12);
+      w.change(p,()=>Object.assign(p.g,{chapter,q:step}));
+      w.leave(key);
+    }
+    return w.join(key,save,key,'',12);
+  }
+  return {w,rows,join};
+}
+function at(p,x,z) {
+  Object.assign(p.h,{x:mid(x),z:mid(z)});
+  p.g.ground=new Set(Land.around(p.h));
+}
+function command(w,p,body) {
+  w.command(p,{seq:(p.seq||0)+1,generation:p.g.generation,rev:p.g.rev,...body});
+}
+test('P1 finished lake advances once on restore, including at a distant fire',()=>{
+  const {w,rows,join}=setup();
+  const p=join('lake',2,3);
+  assert.equal(p.g.chapter,3);
+  assert.equal(p.g.q,0);
+  assert.equal(p.g.rest.area,'kyla');
+  assert.deepEqual(rows.get('reward:lake').stats.story,{chapter:3,step:0});
+  w.leave('lake');
+  assert.equal(join('lake').g.rev,p.g.rev);
+  assert.equal(join('unfinished',2,2).g.chapter,2);
+});
+test('P2 learn, select, spend once, personal unlock at cast only and reload',()=>{
+  const {w,join}=setup(),p=join('p',3,0),b=join('b',3,1);
+  at(p,52,-68);
+  command(w,p,{action:'glow'});
+  assert.equal(p.result.ok,false);
+  command(w,p,{talk:'salli',pause:true});
+  command(w,p,{finish:'salli'});
+  assert.equal(p.g.q,1);
+  assert.equal(p.h.path.special,-1);
+  command(w,p,{action:'glow'});
+  assert.equal(p.h.path.special,-2);
+  at(p,51,-85);
+  at(b,51,-86);
+  command(w,p,{cast:true,spell:1});
+  w.step(.01);
+  assert.equal(p.h.word,2);
+  assert.equal(w.snapshot(p).lights[0].z,mid(-85));
+  assert.deepEqual(Object.keys(w.snapshot(b).lights[0]).sort(),['end','id','start','x','z']);
+  at(p,51,-86);
+  command(w,p,{cast:true,spell:1});
+  w.step(.5);
+  assert.equal(p.g.q,1);
+  assert.equal(w.snapshot(p).lights.length,1);
+  p.h.word=0;
+  command(w,p,{cast:true,spell:2});
+  w.step(.01);
+  assert.equal(p.g.q,1);
+  p.h.word=2;
+  command(w,p,{cast:true,spell:3});
+  w.step(.01);
+  assert.equal(p.g.q,2);
+  assert.equal(b.g.q,1);
+  assert.ok(!Land.permits(b.g,{x:mid(51),z:mid(-88)}));
+  w.leave('p');
+  const next=join('p');
+  assert.equal(next.g.q,2);
+  assert.equal(next.h.path.special,-2);
+  Saga.reset(next.h);
+  assert.ok(Saga.hasGlow(next.g));
+});

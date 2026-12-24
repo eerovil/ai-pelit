@@ -117,7 +117,7 @@ function goalSpot(g) {
 function stepHero(g, h, inp, dt) {
   for (const k of ['hurt', 'dodgeCd', 'comboT', 'wordT']) h[k] = Math.max(0, h[k] - dt);
   if (h.hp <= 0) return;
-  if ((g.fire || Saga.usable(h.path)) && h.word < HERO.words) h.word = Math.min(HERO.words, h.word + dt / 8);
+  if ((g.fire || Saga.hasGlow(g) || Saga.usable(h.path)) && h.word < HERO.words) h.word = Math.min(HERO.words, h.word + dt / 8);
   let mx = inp.mx || 0, mz = inp.mz || 0;
   const m = Math.hypot(mx, mz); if (m > 1) { mx /= m; mz /= m; }
   h.move = Math.min(1, m);
@@ -165,7 +165,7 @@ function stepHero(g, h, inp, dt) {
     }
   }
   const action=b.special;
-  if (inp.cast && (action===-1?g.fire:Saga.usable(b)) && h.word >= 1 && h.wordT <= 0) {
+  if (inp.cast && (action===-2?Saga.hasGlow(g):action===-1?g.fire:Saga.usable(b)) && h.word >= 1 && h.wordT <= 0) {
     h.action=action; h.word -= 1; h.wordT = 0.45;
     const f = nearFoe(g, h, 10);
     if (f) h.a = Math.atan2(f.x - h.x, f.z - h.z);
@@ -181,7 +181,7 @@ function stepHero(g, h, inp, dt) {
       g.shots.push({mine:true,cue:inp.spell,type:action===5?2:3,owner:h.id,step:g.q,x:h.x,z:h.z,
         dx:Math.sin(h.a),dz:Math.cos(h.a),v:15,t:.8,dmg:h.damage*(1+.15*rank),
         ...(action===5?{pierced:new Set()}:{radius:2,ice:1+.3*rank})});
-    } else g.shots.push({ mine: true, cue:inp.spell, owner: h.id, step:g.q, x: h.x, z: h.z, dx: Math.sin(h.a), dz: Math.cos(h.a), v: 12, t: 0.85, dmg: 40 + 6 * (h.lvl - 1) + (h.path.charm||0) + 5*h.path.stats[2] + 8*b.skills[7] });
+    } else if(action===-1) g.shots.push({ mine: true, cue:inp.spell, owner: h.id, step:g.q, x: h.x, z: h.z, dx: Math.sin(h.a), dz: Math.cos(h.a), v: 12, t: 0.85, dmg: 40 + 6 * (h.lvl - 1) + (h.path.charm||0) + 5*h.path.stats[2] + 8*b.skills[7] });
     g.fx.push(['cast', h.x, h.z, inp.spell]);
   }
   const slow = h.swing > 0 ? 0.35 : 1;
@@ -308,7 +308,7 @@ function nearThings(g, h, dt) {
     const r = g.area==='maa'?Land.local(g,cx,cz):restAt(g,cx,cz);
     if (g.rest.area !== r.area || g.rest.x !== r.x || g.rest.z !== r.z) { g.rest = r; g.fx.push(['rest', mid(cx), mid(cz)]); }
     h.hp = Math.min(h.maxHp, h.hp + 40 * dt);
-    if (g.fire || Saga.usable(h.path)) h.word = Math.min(HERO.words, h.word + dt);
+    if (g.fire || Saga.hasGlow(g) || Saga.usable(h.path)) h.word = Math.min(HERO.words, h.word + dt);
   }
   const edge = g.area==='maa' && !g.sword && (h.z<.5*CELL || h.x>19.5*CELL);
   if(edge && !g.edge) g.fx.push(['hint','Metsään ei kannata mennä paljain käsin.']);

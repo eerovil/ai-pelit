@@ -428,7 +428,7 @@ def test_reconnect_during_smith_dialogue_never_grants_local_sword(site, context)
     assert p.is_hidden('#ai-pelit-back')
     p.evaluate("ws.onclose({code:1006})")
     assert p.is_visible('#ai-pelit-back')
-    p.wait_for_function('sent.filter(m=>m.v===10).length===2')
+    p.wait_for_function('sent.filter(m=>m.v===12).length===2')
     assert p.evaluate("sent.at(-1).talk===null && mode==='play' && $('talk').hidden")
     p.evaluate("""() => {
       reply(); startTalk('paja');
@@ -509,7 +509,7 @@ def test_v3_one_choice_waits_for_its_own_reply(site, context):
     }""")
     p.tap('#go')
     p.wait_for_function('window.sent.length===1')
-    assert p.evaluate('sent[0].v===10 && !sent[0].save.path')
+    assert p.evaluate('sent[0].v===12 && !sent[0].save.path')
     p.evaluate('reply()')
     p.tap('#points')
     p.tap('[data-act="stat0"]')
@@ -525,7 +525,8 @@ def test_v3_one_choice_waits_for_its_own_reply(site, context):
 def test_lake_by_fingers(site, context):
     page = open_game(site, context, save(q=8, lvl=4, rest={"area":"kyla","x":17,"z":17}))
     page.click("#go")
-    got = page.evaluate(PLAY, ["game.chapter===2 && game.q===3 && mode==='play'", 300])
+    page.evaluate("Chapters.load(3)")
+    got = page.evaluate(PLAY, ["game.chapter===3 && game.q===0 && mode==='play'", 300])
     assert got["ok"], str(got)
     assert got["areas"] == ["kyla", "metsa", "2:saari", "2:sydan", "2:selka"]
     assert any("lainatulla" in line for line in got["said"])
@@ -533,7 +534,7 @@ def test_lake_by_fingers(site, context):
     print("lake seconds, falls, level", got["s"], got["falls"], got["lvl"])
     page.reload()
     page.click("#go")
-    assert page.evaluate("[game.chapter,game.q,Land.here(game)]") == [2,3,"2:selka"]
+    assert page.evaluate("[game.chapter,game.q,Land.here(game)]") == [3,0,"2:selka"]
     assert not page.errors
 
 
@@ -591,7 +592,7 @@ def test_m1_m2_map_all_fires(site, context, width, height):
     assert p.is_visible("[data-act=atlas]")
     p.tap("#resume")
     p.evaluate("""() => {
-      for(let n=3;n<=102;n++) {
+      for(let n=4;n<=102;n++) {
         Land.register(n,{name:'Maa '+n,land:{koti:[100*n,0,10,10]}});
         Chapters.add(n,()=>{throw Error('map loaded a chapter')});
       }
