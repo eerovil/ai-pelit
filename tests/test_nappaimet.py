@@ -99,7 +99,7 @@ CASES = {
     "voimistelu": (["newRoutine()"], "mode === 'bar'", [("Space", "hold", "!hold"), ("KeyW", "mode === 'air'", None)]),
     "vuoristorata": ([click("#aja")], "!document.querySelector('#ohjaimet').classList.contains('hidden')", [
         ("Space", "held.boost.size", "!held.boost.size"), ("ArrowDown", "held.brake.size", "!held.brake.size")]),
-    "yliaani": ([click("#aloita")], "mode === 'play'", [("KeyD", "game.tx > 1", "!drag"), ("KeyW", "drag && drag.up > 0", "!drag")]),
+    "yliaani": (["if (!G3D.ready) throw 0; " + click("#aloita")], "mode === 'play'", [("KeyD", "game.tx > 1", "!drag"), ("KeyW", "drag && drag.up > 0", "!drag")]),
     "yoajo": (["act({ id: 'aja' })"], "mode === 'drive'", [
         ("KeyW", "input.gas > 0.9", "input.gas === 0"), ("ArrowDown", "input.brake > 0.9", "input.brake === 0"), ("KeyA", "input.steer < -0.9", "input.steer === 0")]),
 }
@@ -184,7 +184,8 @@ def test_the_mouse_turns_the_view_and_a_menu_gets_the_pointer_back(slug, site, b
 
     def turns():
         was = page.evaluate(yaw)
-        page.mouse.move(page.evaluate("window.mouseX = (window.mouseX || 640) + 60"), 300, steps=4)   # no button held
+        # Sent by hand: under a pointer lock older test browsers (149) report a driven mouse as not moving.
+        page.evaluate("for (let i = 0; i < 4; i++) document.dispatchEvent(new MouseEvent('mousemove', { movementX: 15 }))")
         page.wait_for_function(f"was => Math.abs({yaw} - was) > 0.1", arg=was, timeout=5000, polling=16)
 
     turns()
@@ -345,9 +346,15 @@ def test_in_a_room_the_keys_work_after_a_click_outside_the_games_frame(site, pla
     assert frame.evaluate("stick()") == [1, 0]
     page.keyboard.up("d")
     assert frame.evaluate("now.size") == 0
+    page.keyboard.down("d")
+    assert frame.evaluate("now.size") == 1
+    page.evaluate("window.dispatchEvent(new Event('blur'))")    # another window: the key-up never comes
+    assert frame.evaluate("now.size") == 0
+    page.keyboard.up("d")
+    log = frame.evaluate("log.filter(t => t === 'pointerdown').length")
     page.click("#out")
     page.keyboard.type("d")
-    assert frame.evaluate("log.filter(t => t === 'pointerdown').length") == 1
+    assert frame.evaluate("log.filter(t => t === 'pointerdown').length") == log
 
 
 def test_the_keys_work_offline(site, browser):

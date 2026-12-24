@@ -282,13 +282,13 @@
   // that page, so they are heard there too, as long as this frame is there.
   var pages = [window];
   try { if (window.parent !== window && window.parent.AiPelitRoomShell) pages.push(window.parent); } catch (e) {}
-  function listen(how) { pages.forEach(function (w) { w[how]('keydown', onDown); w[how]('keyup', onUp); }); }
+  function listen(how) { pages.forEach(function (w) { w[how]('keydown', onDown); w[how]('keyup', onUp); w[how]('blur', letAllGo); }); }
   listen('addEventListener');
   window.addEventListener('pageshow', function () { listen('addEventListener'); });
   window.addEventListener('pagehide', function () { listen('removeEventListener'); });
   // The browser tells nothing of a key let go elsewhere, and a turned or resized window moves the
   // controls from under the fingers.
-  ['blur', 'pagehide', 'resize'].forEach(function (type) { window.addEventListener(type, letAllGo); });
+  ['pagehide', 'resize'].forEach(function (type) { window.addEventListener(type, letAllGo); });
   document.addEventListener('visibilitychange', function () { if (document.hidden) letAllGo(); });
   window.addEventListener('pointerdown', function (e) { if (e.isTrusted) tabbed = false; }, true);
 
