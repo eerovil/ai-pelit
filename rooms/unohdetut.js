@@ -61,6 +61,8 @@ export class SharedWorld {
     if(client===7) {
       Chapters.get(2);
       Land.enterWorld(g);
+      if(!fits(g,g.heroes[0].x,g.heroes[0].z,HERO.r)) return null;
+      g.ground=new Set();
     }
     const h=g.heroes[0];
     if (current) {
@@ -90,14 +92,21 @@ export class SharedWorld {
     for (const {g} of this.players.values()) if (g.area===a.area && !g.down) return;
     // Keep dead enemies on their respawn timers. Only surviving original
     // spawns start fresh. Summoned wolves and old projectiles disappear.
-    a.foes=Array.from(a.spawns,f=>newFoe(f.kind,f.x0,f.z0,f.chapter));
+    a.foes=a.area==='maa'?[]:Array.from(a.spawns,f=>newFoe(f.kind,f.x0,f.z0,f.chapter));
     a.spawns=new Set(a.foes);
     a.shots=[];
+    a.drops=[];
   }
   win(p) {
     const at = SPOTS.find(s=>s.id==='ilpo');
     const g = p.g;
     g.q = Q.ILPO;
+    if(g.client===7) {
+      p.h.hp=p.h.maxHp;
+      p.input={};
+      g.fx.push(['name']);
+      return;
+    }
     g.rest = {area:'kyla', x:at.x*CELL+3, z:at.z*CELL+2};
     enter(g,'kyla',g.rest);
     p.h.hp = p.h.maxHp;
@@ -167,6 +176,14 @@ export class SharedWorld {
   command(p,m) {
     if (m.seq !== undefined && (!Number.isSafeInteger(m.seq) || m.seq<1 || m.seq<=(p.seq||0))) return;
 
+    if(p.g.client===7 && (m.generation??0)!==(p.g.generation||0)) {
+      if(m.action) p.result={seq:m.seq,ok:false};
+      return;
+    }
+    if(p.g.client===7 && p.g.area==='maa' && Array.isArray(m.blocks) && m.blocks.length<=9) {
+      const allowed=new Set(Land.around(p.h,2));
+      p.g.ground=new Set(m.blocks.filter(key=>allowed.has(key) && !Land.get(key).missing));
+    }
     if (m.action) {
       const from=p.g.area;
       const ok=!p.g.down && !p.talk && m.rev===p.g.rev &&
@@ -237,6 +254,14 @@ export class SharedWorld {
   }
   activate(a,people) {
     const active=new Set(people.flatMap(p=>Land.around(p.h)));
+    const pinned=new Set([...this.players.values()].map(p=>p.g.chapter));
+    for(const key of active) for(const n of Land.needed(key)) {
+      pinned.add(n);
+      Chapters.get(n);
+    }
+    for(const f of a.foes) pinned.add(f.chapter);
+    for(const w of a.waiting) pinned.add(w.f.chapter);
+    Chapters.prune(pinned);
     const home=f=>Land.block(f.x0/CELL,f.z0/CELL);
     const keep=f=>active.has(home(f)) || active.has(Land.block(f.x/CELL,f.z/CELL));
     a.foes=a.foes.filter(keep);
@@ -268,6 +293,7 @@ export class SharedWorld {
         g.down = Math.max(0,g.down-dt);
         if (!g.down) {
           Object.assign(h,{...(g.area==='maa'?Land.point(g.rest):{x:g.rest.x,z:g.rest.z}),hp:h.maxHp,word:g.fire?3:0,swing:0,dodge:0});
+          if(g.client===7) g.ground=new Set();
           if (g.client>=6) g.generation=(g.generation||0)+1;
           g.fx.push(['wake']);
         }
@@ -307,6 +333,7 @@ export class SharedWorld {
         return true;
       }
       if (KIND[f.kind].boss) for (const {g} of people) g.waitingForBoss=false;
+      if(a.area==='maa' && !people.some(p=>Land.around(p.h).includes(Land.block(f.x0/CELL,f.z0/CELL)))) return false;
       const fresh = newFoe(f.kind,f.x0,f.z0,f.chapter);
       a.foes.push(fresh);
       a.spawns.add(fresh);

@@ -202,10 +202,8 @@ function happened() {
     else if (k === 'down') say('Kaaduit. Palaat tulen ääreen.', 2.2);
     else if (k === 'wake') { letGo(); keep(); }
     else if (k === 'name') {
-      const at = SPOTS.find(s => s.id === 'ilpo');
       sfx('voitto', 0.25);
-      game.rest = { area: 'kyla', x: at.x * CELL + 3, z: at.z * CELL + 2 }; keep();
-      cards(NAME_FOUND, () => { enter(game, 'kyla', game.rest); say('Hiljala', 2.5); });
+      cards(NAME_FOUND, () => say('Palaa Hiljalaan Ilpon luo.', 3));
     }
   }
   game.fx = [];

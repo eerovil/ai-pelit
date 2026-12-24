@@ -3,7 +3,21 @@
 // register a factory, so looking up 100:metsa never builds chapters 2 through 99.
 const Chapters=(()=>{
   const loaded=new Map([[1,{areas:{...AREAS},last:Q.LOPPU,spots:SPOTS,talk,heard,goals:GOAL,errands:ERRANDS,enemies:KIND}]]);
+  // The atlas is shared by the Worker and phone. Future entries describe
+  // rectangles of source cells, including their irregular water/rock masks.
+  const atlas=new Map([
+    [1,{land:{kyla:[0,0],metsa:[-2,-35],korpi:[-3,-69]}}],
+    [2,{file:'chapter2.js',land:{saari:[42,-31],selka:[42,-56]}}]
+  ]);
   const factories=new Map();
+  function prune(active) {
+    for(const [n,c] of loaded) {
+      if(n<=2 || active.has(n)) continue;
+      for(const local in c.areas) delete AREAS[id(n,local)];
+      for(const key in c.enemies) if(KIND[key]===c.enemies[key]) delete KIND[key];
+      loaded.delete(n);
+    }
+  }
   const id=(n,local)=>n===1?local:n+':'+local;
   function get(n) {
     if (!loaded.has(n) && factories.has(n)) {
@@ -35,16 +49,16 @@ const Chapters=(()=>{
   const pending=new Map();
   function load(n) {
     if(get(n)) return Promise.resolve();
-    if(n!==2) return Promise.reject(Error('Unknown chapter'));
+    if(!atlas.get(n)?.file) return Promise.reject(Error('Unknown chapter'));
     if(!pending.has(n)) pending.set(n,new Promise((resolve,reject)=>{
       const script=document.createElement('script');
       script.onload=()=>get(n)?resolve():reject(Error('Missing chapter'));
       script.onerror=reject;
-      script.src='chapter2.js';
+      script.src=atlas.get(n).file;
       document.head.append(script);
     }).finally(()=>pending.delete(n)));
     return pending.get(n);
   }
-  return {get,load,area,id,unlocked,add:(n,factory)=>factories.set(n,factory)};
+  return {atlas,loaded,prune,get,load,area,id,unlocked,add:(n,factory)=>factories.set(n,factory)};
 })();
 if (typeof window==='undefined') globalThis.Chapters=Chapters;

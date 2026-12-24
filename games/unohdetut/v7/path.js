@@ -132,7 +132,7 @@ const Saga = (() => {
   }
   function camp(g,h) {
     if(g.area==='maa') {
-      const fire=Land.cells('F').find(([x,z])=>Math.hypot(mid(x)-h.x,mid(z)-h.z)<=2.4);
+      const fire=Land.fires(g,h).find(([x,z])=>Math.hypot(mid(x)-h.x,mid(z)-h.z)<=2.4);
       return fire?fire.slice(2).join('/'):null;
     }
     const [x,z]=cellsOf(g.area,'F').find(([x,z])=>Math.hypot(mid(x)-h.x,mid(z)-h.z)<=2.4)||[];

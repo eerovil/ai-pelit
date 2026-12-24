@@ -34,6 +34,7 @@ function enter(g, id, at) {
   g.area = id; g.shots = []; g.drops = []; g.down = 0;
   for (const h of g.heroes) Object.assign(h, { x: at.x, z: at.z, swing: 0, dodge: 0, hurt: 0, did: true });
   g.foes = [];
+  if(g.client===7) g.ground=new Set();
   if(g.client===7 && Land.outside(id)) { Land.enterWorld(g); return; }
   if(id==='maa') return;
   const letters=AREAS[id].chapter ? Chapters.get(AREAS[id].chapter).letters || LETTER : LETTER;
@@ -163,7 +164,7 @@ function stepHero(g, h, inp, dt) {
 }
 function nearFoe(g, h, far) {
   let best = null;
-  for (const f of g.foes) { const d = Math.hypot(f.x - h.x, f.z - h.z) - KIND[f.kind].r; if (d < far) { far = d; best = f; } }
+  for (const f of g.foes) { const d = Math.hypot(f.x - h.x, f.z - h.z) - KIND[f.kind].r; if (d < far && Land.permits(g,f)) { far = d; best = f; } }
   return best;
 }
 function strike(g, h) {
@@ -179,7 +180,7 @@ function strike(g, h) {
   const last = h.combo === 2;
   for (const f of g.foes) {
     const dx = f.x - h.x, dz = f.z - h.z, d = Math.hypot(dx, dz);
-    if (d - KIND[f.kind].r > HERO.reach + .4*skills[1]) continue;
+    if (!Land.permits(g,f) || d - KIND[f.kind].r > HERO.reach + .4*skills[1]) continue;
     const off = Math.abs(Math.atan2(Math.sin(Math.atan2(dx, dz) - h.a), Math.cos(Math.atan2(dx, dz) - h.a)));
     if (off > 1.25 && d > KIND[f.kind].r + 0.5) continue;
     hurtFoe(g, f, h.damage * (last ? 1.6 : 1), dx / (d || 1), dz / (d || 1), last ? 1.1 : 0.5, h.id);
@@ -201,7 +202,7 @@ function hurtHero(g, h, dmg, dx, dz) {
   if (h.hp <= 0 || h.dodge > 0 || h.hurt > 0) return false;
   if (h.path.role===1) dmg=Math.max(1,dmg-2*h.path.skills[2]);
   h.hp = Math.max(0, h.hp - dmg); h.hurt = 0.6;
-  walk(g, h, dx * 0.7, dz * 0.7, HERO.r);
+  walk(g.personal?.(h.id)||g, h, dx * 0.7, dz * 0.7, HERO.r);
   g.fx.push(['ouch', h.x, h.z, dmg]);
   return true;
 }
@@ -211,6 +212,8 @@ function gain(g, h, xp) {
 }
 function stepShots(g, dt) {
   for (const s of g.shots) {
+    const owner=s.mine && g.personal?.(s.owner);
+    if(g.area==='maa' && s.mine && g.personal && !owner) { s.t=0; continue; }
     if (s.type) {
       const distance=Math.min(dt,s.t)*s.v;
       const n=Math.ceil(distance/.3);
@@ -218,9 +221,9 @@ function stepShots(g, dt) {
         s.x+=s.dx*distance/n;
         s.z+=s.dz*distance/n;
         if (solidAt(g.personal?.(s.owner)||g,s.x,s.z)) { s.t=0; break; }
-        const target=g.foes.find(f=>f.hp>0 && Math.hypot(f.x-s.x,f.z-s.z)<KIND[f.kind].r+.25);
+        const target=g.foes.find(f=>f.hp>0 && Land.permits(owner,f) && Math.hypot(f.x-s.x,f.z-s.z)<KIND[f.kind].r+.25);
         if (!target) continue;
-        if (!g.predict) for(const f of g.foes) if(f===target || (s.radius && Math.hypot(f.x-s.x,f.z-s.z)<KIND[f.kind].r+s.radius))
+        if (!g.predict) for(const f of g.foes) if(f===target || (Land.permits(owner,f) && s.radius && Math.hypot(f.x-s.x,f.z-s.z)<KIND[f.kind].r+s.radius))
           hurtFoe(g,f,s.dmg,s.dx,s.dz,.2,s.owner,s.step);
         s.t=0;
         break;
@@ -237,12 +240,12 @@ function stepShots(g, dt) {
         s.t = 0;
         if (g.predict) continue;
         g.fx.push(['blast', s.x, s.z]);
-        for (const f of g.foes) { const d = Math.hypot(f.x - s.x, f.z - s.z); if (d < KIND[f.kind].r + 1.9) hurtFoe(g, f, s.dmg, (f.x - s.x) / (d || 1), (f.z - s.z) / (d || 1), 0.8, s.owner, s.step); }
+        for (const f of g.foes) { const d = Math.hypot(f.x - s.x, f.z - s.z); if (Land.permits(owner,f) && d < KIND[f.kind].r + 1.9) hurtFoe(g, f, s.dmg, (f.x - s.x) / (d || 1), (f.z - s.z) / (d || 1), 0.8, s.owner, s.step); }
         const caster = g.personal ? g.personal(s.owner) : g;
         if (caster && !caster.open && cellsOf(g.area, 'X').some(([cx, cz]) => Math.hypot(mid(cx) - s.x, mid(cz) - s.z) < 3.2)) { caster.open = true; if (caster.q === Q.RISUT) caster.q = Q.HIRVI; caster.fx.push(['burn',s.x,s.z]); }
       }
     } else {
-      for (const h of g.heroes) if (s.t > 0 && Math.hypot(h.x - s.x, h.z - s.z) < 0.7 && h.dodge <= 0 && h.hp > 0) { hurtHero(g, h, s.dmg, s.dx, s.dz); s.t = 0; }
+      for (const h of g.heroes) if (s.t > 0 && Land.permits(g.personal?.(h.id),s) && Math.hypot(h.x - s.x, h.z - s.z) < 0.7 && h.dodge <= 0 && h.hp > 0) { hurtHero(g, h, s.dmg, s.dx, s.dz); s.t = 0; }
       if (wall) s.t = 0;
     }
   }
@@ -252,7 +255,7 @@ function nearThings(g, h, dt) {
   for (const d of g.drops) { if (!g.shared) d.t -= dt; if (d.t > 0 && h.hp > 0 && h.hp < h.maxHp && Math.hypot(d.x - h.x, d.z - h.z) < 1.1) { d.t = 0; h.hp = Math.min(h.maxHp, h.hp + 25); g.fx.push(['heal', h.x, h.z]); } }
   g.drops = g.drops.filter(d => d.t > 0);
   if (h.hp <= 0) return;
-  for (const [cx, cz] of cellsOf(g.area, 'F')) {
+  for (const [cx, cz] of g.area==='maa'?Land.fires(g,h):cellsOf(g.area, 'F')) {
     if (Math.hypot(mid(cx) - h.x, mid(cz) - h.z) > 2.4) continue;
     const r = g.area==='maa'?Land.local(g,cx,cz):restAt(g,cx,cz);
     if (g.rest.area !== r.area || g.rest.x !== r.x || g.rest.z !== r.z) { g.rest = r; g.fx.push(['rest', mid(cx), mid(cz)]); }

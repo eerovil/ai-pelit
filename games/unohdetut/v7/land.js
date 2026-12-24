@@ -2,12 +2,38 @@
 // Coordinates on the old maps remain the durable addresses of fires and rests.
 // Outdoors the actors, projectiles, terrain and camera all use metres from Hiljala.
 const Land=(()=>{
-  const size=12, origins={kyla:[0,0],metsa:[-2,-35],korpi:[-3,-69],
-    '2:saari':[42,-31],'2:selka':[42,-56]};
+  const size=12, origins={}, index=new Map();
+  function register(n,entry) {
+    Chapters.atlas.set(n,entry);
+    for(const [local,[x,z,w,h]] of Object.entries(entry.land)) {
+      const area=Chapters.id(n,local);
+      origins[area]=[x,z];
+      if(n<=2) continue; // The founding regions also own the connecting ribbons below.
+      if(!(w>0 && h>0)) throw Error('Missing land bounds');
+      for(let i=Math.floor(x/size);i<=Math.floor((x+w-1)/size);i++)
+        for(let j=Math.floor(z/size);j<=Math.floor((z+h-1)/size);j++) {
+          const key=i+':'+j;
+          if(!index.has(key)) index.set(key,[]);
+          index.get(key).push({x,z,w,h,n,area});
+        }
+    }
+  }
+  for(const [n,c] of Chapters.atlas) register(n,c);
   const outside=id=>Object.hasOwn(origins,id);
   const point=({area,x,z})=>({x:x+origins[area][0]*CELL,z:z+origins[area][1]*CELL});
-  const region=(x,z)=>x>=36 ? z<-35?'2:selka':'2:saari':
-    z<-33?'korpi':z<0 || x>19 || x<0?'metsa':'kyla';
+  function region(x,z) {
+    const plot=index.get(block(x,z))?.find(p=>x>=p.x && z>=p.z && x<p.x+p.w && z<p.z+p.h);
+    if(plot) return plot.area;
+    if(x>=36) return z<-35?'2:selka':'2:saari';
+    return z<-33?'korpi':z<0 || x>19 || x<0?'metsa':'kyla';
+  }
+  const chapter=id=>id.includes(':')?Number(id.split(':')[0]):1;
+  function needed(key) {
+    const list=new Set([1]);
+    if(Number(key.split(':')[0])>=3) list.add(2);
+    for(const p of index.get(key)||[]) list.add(p.n);
+    return list;
+  }
   const here=g=>g.area==='maa'?region(Math.floor(g.heroes[0].x/CELL),Math.floor(g.heroes[0].z/CELL)):g.area;
   const block=(x,z)=>Math.floor(x/size)+':'+Math.floor(z/size);
   const around=(h,r=1)=>{
@@ -60,6 +86,8 @@ const Land=(()=>{
   }
   for(const x of [8,9,29,30]) for(let z=-36;z<=-31;z++) mark(x,z,z===-33?'X':',');
   for(let z=-26;z<-17;z++) for(const x of [-21,-20,-14]) mark(x,z,'o');
+  // Break the long straight charge down the centre of the bog.
+  mark(8,-59,'#');
   const cache=new Map();
   function make(key) {
     const [i,j]=key.split(':').map(Number),x0=i*size,z0=j*size;
@@ -73,7 +101,7 @@ const Land=(()=>{
         let c=raw || (x>=34 || x>=22 && z>=-5 || x<0 && z<-37?'~':'#');
         if(c==='G' && id!=='2:saari' && id!=='2:selka') c=',';
         if(edit && '#~.,oX'.includes(c)) c=edit;
-        if(x>=36 && !a) c='?';
+        if(!a) c='?';
         if((x===36 || z===-36 && x>=36) && '.,='.includes(c)) c=x===36?'L':'K';
         const kind=(a?.chapter?Chapters.get(a.chapter).letters:LETTER)?.[c];
         if(kind) spawns.push({kind,x:mid(x),z:mid(z),chapter:a.chapter||1});
@@ -84,7 +112,7 @@ const Land=(()=>{
     return {key,x0,z0,rows,spawns,missing:rows.some(r=>r.includes('?'))};
   }
   function get(key) {
-    if(cache.get(key)?.missing && AREAS['2:saari']) cache.delete(key);
+    if(cache.get(key)?.missing && [...needed(key)].every(n=>Chapters.loaded.has(n))) cache.delete(key);
     if(!cache.has(key)) cache.set(key,make(key));
     return cache.get(key);
   }
@@ -101,14 +129,23 @@ const Land=(()=>{
     if(markers.has(key)) return markers.get(key);
     if(c==='X') return [[8,-33],[9,-33],[29,-33],[30,-33]];
     const out=[];
-    for(const [id,[u,v]] of Object.entries(origins)) if(AREAS[id])
+    for(const id of Object.keys(AREAS)) if(outside(id) && chapter(id)<=2) {
+      const [u,v]=origins[id];
       for(const [x,z] of cellsOf(id,c)) out.push([x+u,z+v,id,x,z]);
+    }
     markers.set(key,out);
     return out;
   }
   function local(g,x,z) {
     const area=region(x,z),[u,v]=origins[area];
     return restAt({...g,area},x-u,z-v);
+  }
+  function fires(g,h) {
+    const out=cells('F');
+    const id=here(g);
+    if(chapter(id)<=2) return out;
+    const [u,v]=origins[id];
+    return cellsOf(id,'F').map(([x,z])=>[x+u,z+v,id,x,z]);
   }
   function enterWorld(g) {
     if(!outside(g.area)) return;
@@ -118,11 +155,22 @@ const Land=(()=>{
     g.foes=[];
   }
   function blocked(g,c,x,z) {
-    if(c==='?') return true;
+    if(c==='?' || g.ground && !g.ground.has(block(x,z))) return true;
+    if(index.has(block(x,z)) && !Chapters.unlocked(g,region(x,z)) && g.client) return true;
     if(c==='L') return !(g.chapter>=2);
     if(c==='K') return !(g.chapter>2 || g.chapter===2 && g.q>=2);
     if(!g.sword && g.heroes?.length===1 && g.client && region(x,z)!=='kyla') return true;
     return c==='X'?!g.open:SOLID.includes(c);
+  }
+  function permits(g,o) {
+    if(g?.area!=='maa') return true;
+    const id=region(Math.floor(o.x/CELL),Math.floor(o.z/CELL));
+    if(id==='kyla') return true;
+    if(!g.sword) return false;
+    if(id==='korpi') return g.open;
+    if(id==='2:saari') return g.chapter>=2;
+    if(id==='2:selka') return g.chapter>2 || g.chapter===2 && g.q>=2;
+    return true;
   }
   function target(g) {
     const h=g.heroes[0];
@@ -136,6 +184,6 @@ const Land=(()=>{
     return null;
   }
   Object.defineProperty(AREAS,'maa',{value:{name:'Pohjan polut',theme:'kyla',map:[]}});
-  return {size,origins,outside,point,region,here,around,block,get,tile,trim,cells,local,enterWorld,blocked,target,cache};
+  return {size,register,fires,chapter,needed,origins,outside,point,region,here,around,block,get,tile,trim,cells,local,enterWorld,blocked,permits,target,cache};
 })();
 if(typeof window==='undefined') globalThis.Land=Land;

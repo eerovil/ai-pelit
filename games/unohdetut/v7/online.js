@@ -110,6 +110,7 @@ const WorldLink = (() => {
     const pause=mode!=='play';
     const m={mx:inp.mx||0,mz:inp.mz||0,
       hit:!!inp.hit && (inp.holding??true) && inp.press===activePress,pause,talk:mode==='talk'?talkTo:null};
+    if(game.area==='maa') m.blocks=[...(game.ground||[])];
     if (pause) { pending={}; pendingAt=null; }
     previousInput=inp;
     if (m.hit) m.press=inp.press;
@@ -157,7 +158,7 @@ const WorldLink = (() => {
     const h=game.heroes[0], at=stamps.get(s.seq);
     if (reset || !synced || !Number.isFinite(s.age)) {
       Object.assign(h,s.hero);
-      if (reset) resetPrediction();
+      if (reset) { resetPrediction(); stamps.set(seq,game.t); }
       synced=true;
       return;
     }
@@ -243,6 +244,22 @@ const WorldLink = (() => {
     for (const [id,n] of sentAt) if (n<=s.seq && id!==s.waitingSpell) sentAt.delete(id);
     for (const [id,t] of cues) if (game.t-t>12) { cues.delete(id); confirmed.delete(id); }
   }
+  let retryLand=0, loadingLand=false;
+  function preload() {
+    const wanted=new Set([game.chapter]);
+    for(const key of Land.around(game.heroes[0])) for(const n of Land.needed(key)) wanted.add(n);
+    Chapters.prune(wanted);
+    const missing=[...wanted].filter(n=>!Chapters.get(n));
+    if(!missing.length || loadingLand || game.t<retryLand) return;
+    loadingLand=true;
+    const connection=socket;
+    say('Ladataan lähimaastoa…',2);
+    Promise.all(missing.map(Chapters.load)).catch(()=>{
+      if(connection!==socket || game.area!=='maa') return;
+      retryLand=game.t+2;
+      say('Maasto ei latautunut. Yritetään uudelleen…',3);
+    }).finally(()=>{loadingLand=false;});
+  }
   function receive(s) {
     if (waiting && s.result?.seq===waiting) { waiting=0; if (!s.result.ok) say("Tilanne muuttui. Yritä uudelleen.",2); }
     const previous=Land.here(game);
@@ -253,10 +270,16 @@ const WorldLink = (() => {
     const {q,met,sword,fire,open,rest,rev}=s.save;
     Object.assign(game,{chapter:s.save.story.chapter,q,met,sword,fire,open});
     Object.assign(game,{rest,rev,area:s.area,down:s.down,foes:s.foes,shots:s.shots,drops:s.drops,fx:s.fx,others:s.others});
-    aim=s.foes.map(f=>({...f}));
+    game.foes=s.foes.filter(f=>KIND[f.kind]);
+    aim=game.foes.map(f=>({...f}));
     const reset=change || s.down || s.fx.some(f=>f[0]==='wake');
     if (reset) game.fx=game.fx.filter(([k,,,id])=>!['dodge','swing','cast'].includes(k) || !cues.has(id));
     reconcile(s,reset);
+    game.generation=s.generation;
+    if(game.area==='maa') {
+      G3D.prepare(game);
+      preload();
+    }
     if(!change && Land.here(game)!==previous) say(AREAS[Land.here(game)].name,2);
     if (Number.isFinite(s.age)) {
       generation=s.generation??0;
@@ -275,7 +298,7 @@ const WorldLink = (() => {
       tr.body=body;
     }
     for (const o of game.others) track(o.id,o);
-    for (const f of game.foes) track([f.kind,f.x0,f.z0].join(),f);
+    for (const f of game.foes) track(f.life??[f.kind,f.x0,f.z0].join(),f);
     for (const id of tracks.keys()) if (!alive.has(id)) tracks.delete(id);
     if (!keep()) game.fx=[];
     else { storyChanged(before); if (game.fx.length) happened(); }
@@ -324,7 +347,7 @@ const WorldLink = (() => {
     if (!ready || waiting || socket.readyState!==1) return;
     waiting=++seq;
     stamps.set(seq,game.t);
-    socket.send(JSON.stringify({seq,action,rev}));
+    socket.send(JSON.stringify({seq,action,rev,generation}));
   }
   return {start,tick,draw,receive,choose,stop,finish:id=>{if(ready) pending.finish=id;},get waiting(){return waiting;},get ready(){return ready;}};
 })();

@@ -85,7 +85,7 @@ window.THREE_LIB.then(T => {
   function scenery(g,h) {
     const outdoor=g.area==='maa', keys=outdoor?Land.around(h):[g.area];
     if(outdoor) Land.trim(new Set(keys));
-    for(const [key,c] of chunks) if(!keys.includes(key) || c.block?.missing && AREAS['2:saari']) {
+    for(const [key,c] of chunks) if(!keys.includes(key) || c.block?.missing && !Land.get(key).missing) {
       dispose(c.place);
       chunks.delete(key);
     }
@@ -94,6 +94,7 @@ window.THREE_LIB.then(T => {
       build(g.area,block);
       chunks.set(key,{block,place,fires,thicket,panes,runeStone});
     }
+    if(outdoor && g.client===7) g.ground=new Set(keys.filter(k=>!chunks.get(k).block.missing));
     fires=[];
     for(const c of chunks.values()) {
       fires.push(...c.fires);
@@ -107,6 +108,7 @@ window.THREE_LIB.then(T => {
     sky.color.lerp(new T.Color(L.sky),.05); sky.groundColor.lerp(new T.Color(L.low),.05);
     sky.intensity+=(L.h-sky.intensity)*.05; sun.color.lerp(new T.Color(L.sun),.05); sun.intensity+=(L.s-sun.intensity)*.05;
   }
+  G3D.prepare=g=>scenery(g,g.heroes[0]);
   function build(id,block) {
     place=new T.Group(); scene.add(place); fires=[]; panes={}; thicket=runeStone=null; here=id;
     const area=AREAS[id],x0=block?.x0||0,z0=block?.z0||0;
@@ -144,7 +146,7 @@ window.THREE_LIB.then(T => {
       const l=kind(x,z);
       if(block) {
         const zone=Land.region(Math.floor(x/CELL),Math.floor(z/CELL));
-        snow.set(zone.startsWith('2:')?'#96cacc':LOOK[zone].snow);
+        snow.set(zone.includes(':')?'#96cacc':LOOK[zone].snow);
         ice.set('#174667');
       }
       const n = hash(Math.round(x * 3), Math.round(z * 3));
@@ -424,7 +426,7 @@ window.THREE_LIB.then(T => {
     const half = Math.tan(cam.fov * Math.PI / 360), dist = Math.max(20, Math.min(30, 12.5 / (2 * half * cam.aspect)));
     const map = AREAS[g.area].map, wide = dist * half * cam.aspect, wx = (map[0]?.length||0) * CELL, m = CELL;
     const tx = g.area==='maa'?h.x:wide * 2 > wx - m * 2 ? wx / 2 : clamp(h.x, wide + m * 0.5, wx - wide - m * 0.5), tz = g.area==='maa'?h.z-.6:clamp(h.z - 0.6, 4, map.length * CELL - 4);
-    const k = aim.area === g.area ? 1 - Math.exp(-7 * dt) : 1; aim.area = g.area; aim.x += (tx - aim.x) * k; aim.z += (tz - aim.z) * k;
+    const k = aim.area === g.area && aim.generation===g.generation ? 1 - Math.exp(-7 * dt) : 1; aim.area = g.area; aim.generation=g.generation; aim.x += (tx - aim.x) * k; aim.z += (tz - aim.z) * k;
     shake = Math.max(0, shake - dt); const sh = shake * 0.5;
     eye.set(aim.x + (Math.random() - 0.5) * sh, dist * 0.86, aim.z + dist * 0.51 + (Math.random() - 0.5) * sh);
     cam.position.copy(eye); cam.lookAt(aim.x, 0, aim.z); cam.updateMatrixWorld();
