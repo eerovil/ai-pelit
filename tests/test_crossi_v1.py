@@ -222,6 +222,40 @@ def test_the_time_goes_to_the_course_s_own_list(game):
     assert text[0].endswith(" s") and text[1] == 2
 
 
+def test_a_resumed_run_s_time_goes_to_its_course_s_list(game):
+    kept = {"n": 1, "check": 1, "steps": 4800, "crashes": 0, "got": [True] * 9}
+    page = game(store={"kesken": json.dumps(kept)}, block="**/api/**")
+    page.reload()
+    page.wait_for_function("window.AiPelitScores && mode === 'tauko'")
+    freeze(page)
+    page.locator("#jatka").tap()
+    assert page.evaluate(FINISH.replace("start(n); ", ""), [1, 0, 25])["t"] == 25
+    queue = page.evaluate("Object.keys(JSON.parse(localStorage.getItem('ai-pelit:_tulokset:jono')))")
+    assert queue == ["crossi|rata-2"]
+
+
+@pytest.mark.parametrize("taso, board", [("0", "rata-1"), ("4", "rata-5"), ("12", "rata-12")])
+def test_the_menu_s_list_is_the_next_course_s(game, taso, board):
+    page = game(store={"taso": taso}, block="**/api/**")
+    with page.expect_request(lambda r: "/api/scores?" in r.url) as asked:
+        page.locator("#ai-pelit-tulokset-nappi").tap()
+    assert f"board={board}&" in asked.value.url
+
+
+def test_back_on_the_menu_the_list_is_the_next_course_s_again(game):
+    page = game(store={"taso": "4"}, block="**/api/**")
+    page.evaluate("() => { start(1); show('tauko'); }")
+    page.locator("#lopeta").tap()
+    with page.expect_request(lambda r: "/api/scores?" in r.url) as asked:
+        page.locator("#ai-pelit-tulokset-nappi").tap()
+    assert "board=rata-5&" in asked.value.url
+
+
+def test_times_have_a_decimal_comma(game):
+    page = game()
+    assert page.evaluate("[9.5, 59.5, 60, 65.2, 754.03].map(clock)") == ["9,50 s", "59,50 s", "1.00,00 s", "1.05,20 s", "12.34,03 s"]
+
+
 def test_courses_open_one_past_the_next(game):
     page = game()
     assert page.locator("#radat button:enabled").count() == 2

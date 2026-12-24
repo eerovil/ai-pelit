@@ -5,7 +5,7 @@ const KEY = 'ai-pelit:crossi:', MISS = 5, BACK_AFTER = 1.1, STEPS = 480;
 const load = (k, d) => { try { const v = JSON.parse(localStorage.getItem(KEY + k)); return v === null ? d : v; } catch (e) { return d; } };
 const save = (k, v) => { try { v === null ? localStorage.removeItem(KEY + k) : localStorage.setItem(KEY + k, JSON.stringify(v)); } catch (e) { /* plays on without saving */ } };
 const num = (v, lo, hi) => (Number.isFinite(v) && v >= lo && v <= hi ? v : null);
-const clock = t => (t < 60 ? t.toFixed(2) : Math.floor(t / 60) + '.' + (t % 60).toFixed(2).padStart(5, '0')).replace('.', t < 60 ? ',' : '.') + ' s';
+const clock = t => (t < 60 ? t.toFixed(2) : Math.floor(t / 60) + '.' + (t % 60).toFixed(2).padStart(5, '0')).replace(/\.(\d\d)$/, ',$1') + ' s';
 
 // ---- Saves: 'taso' = courses finished up to the furthest, 'ajat' = per course { t, stars } ----
 let done = num(Math.floor(load('taso', 0)), 0, COURSES.length) || 0;
@@ -31,7 +31,12 @@ function start(n, from) {
   S.kept = S.got.slice();
   place(); show('ajo');
   $('vinkki').textContent = course.hint;
-  if (window.AiPelitScores) AiPelitScores.board('rata-' + (n + 1), course.name);
+}
+// The shared list: the course being ridden, or on the menu the next one. scores.js loads after the
+// first screen is up, so index.html calls this once more then.
+function chooseList() {
+  const n = mode === 'valikko' ? Math.min(done, COURSES.length - 1) : S.course.n;
+  if (window.AiPelitScores) AiPelitScores.board('rata-' + (n + 1), COURSES[n].name);
 }
 function keep() { save('kesken', { n: S.course.n, check: S.check, steps: S.steps, crashes: S.crashes, got: S.got }); }
 function again() { S.got = S.kept.slice(); place(); }
@@ -133,7 +138,7 @@ function show(m) {
   if (m === 'valikko') menu();
   if (m === 'tauko') $('taukonimi').textContent = S.course.name;
   if (m === 'tulos') result();
-  hum(); ask();
+  hum(); ask(); chooseList();
 }
 const starText = s => s.map(v => (v ? '★' : '☆')).join('');
 function menu() {
@@ -180,7 +185,7 @@ let hud = '';
 function frame(now) {
   raf = 0;
   if (fit() && S) aim(S.bike, true);
-  if (!S) S = { course: buildCourse(0), bike: makeBike(0, 0.72), got: [], check: 0, time: 0, lean: 0, dust: [], down: 0, demo: true }, aim(S.bike, true);
+  if (!S) S = { course: buildCourse(0), bike: makeBike(0, 0.72), got: [], check: 0, time: 0, lean: 0, dust: [], down: 0 }, aim(S.bike, true);
   if (mode === 'ajo') {
     // A slow frame plays on at most a tenth of a second, so nothing jumps.
     if (last) { const dt = Math.min(0.1, (now - last) / 1000); run(dt); for (let i = 0; i < Math.max(1, Math.round(dt * 60)); i++) aim(S.bike); }
