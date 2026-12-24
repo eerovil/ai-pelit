@@ -47,6 +47,14 @@ HOSTCLOCK = """() => { if (window.__hostClock) return; window.__hostClock = true
     at = null; }; }"""
 
 
+@pytest.fixture(autouse=True)
+def close_match(browser):
+    # The browser lives for the module. Stop this match's network, animation and audio before the next.
+    yield
+    for context in browser.contexts:
+        context.close()
+
+
 def phones(site, browser, names=("Testi A", "Testi B")):
     """Phones in a room, the match on. Room order puts the 1st and 3rd phone in team 0 (with two phones there,
     each steers its own player: 0 and 1), the 2nd in team 1."""

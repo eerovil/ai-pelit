@@ -5,6 +5,8 @@ and the score use the newest spot heard; only the drawing lags."""
 import json
 from statistics import mean, pstdev
 
+import pytest
+
 from conftest import ROOT
 from test_rooms_lib import Relay
 
@@ -26,6 +28,14 @@ SAMPLE = """(i) => { window.__xs = []; window.__got = [];
   AiPelitRooms.on('message', () => window.__got.push(performance.now() / 1000));
   const d = window.draw;
   window.draw = () => { if (window.__xs.length < 300) window.__xs.push([performance.now() / 1000, players[i].x]); d(); }; }"""
+
+
+@pytest.fixture(autouse=True)
+def close_match(browser):
+    # The browser lives for the module. Stop this match's network, animation and audio before the next.
+    yield
+    for context in browser.contexts:
+        context.close()
 
 
 def phones(site, browser, names=("Testi A", "Testi B")):
@@ -92,10 +102,15 @@ def run_and_watch(host, run, watch, others):
     run.wait_for_function("state === 'serve' && mine.x !== 0")
     run.evaluate("mine.x = mine.side * 0.5")
     watch.wait_for_function(f"Math.abs(players[{me}].x) < 0.6 && players[{me}].tr.size() > 3", timeout=5000)
+    # The rules see the new x before the delayed drawing does. A jump to the starting
+    # position must finish on both screens before timing the run away from the net.
+    observers = [watch] if run is host or watch is host else [watch, host]
+    for page in observers:
+        page.evaluate(SAMPLE, me)
+    for page in observers:
+        page.wait_for_function("window.__xs.length && Math.abs(Math.abs(__xs.at(-1)[1]) - 0.5) < 0.01")
+        page.evaluate("window.__xs.length = window.__got.length = 0")
     run.evaluate(JITTER)
-    watch.evaluate(SAMPLE, me)
-    if run is not host and watch is not host:
-        host.evaluate(SAMPLE, me)  # the host's drawn spots, for its check below
     if run is not host:
         # Between frames the host keeps the friend's newest spot (ahead of where it last drew them, as they run
         # on): its rules play the ball against it.

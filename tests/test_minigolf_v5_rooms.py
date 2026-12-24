@@ -45,11 +45,18 @@ def test_every_player_can_putt_and_reload(golf_phones,n):
     pages[-1].evaluate("R.send({t:'shot',round:roomRound,seq:round.seq,a:0,p:1})")
     # Every phone shows who plays, in the ball's colour, clear of the course.
     for p in pages:
-        assert p.locator('#who span').count()==n
-        assert p.locator('#who .on').inner_text()=='Testi1'
-        box=p.locator('#who').bounding_box();assert box['y']+box['height']<=p.evaluate('P(0,0)[1]-.12*scale')+1
-        for row in p.locator('#who span').all():
-            b=row.bounding_box();assert b['x']>=0 and b['x']+b['width']<=360
+        # A state message replaces all rows. Measure the same rendered list in one browser call.
+        active, bottom, limit, rows = p.evaluate("""() => {
+          const who = document.querySelector('#who');
+          return [who.querySelector('.on').innerText, who.getBoundingClientRect().bottom,
+                  P(0,0)[1]-.12*scale, Array.from(who.querySelectorAll('span'), row => {
+                    const {left, right} = row.getBoundingClientRect();
+                    return [left, right];
+                  })];
+        }""")
+        assert active == 'Testi1' and len(rows) == n
+        assert 0 < bottom <= limit + 1
+        assert all(0 <= left < right <= 360 for left, right in rows), rows
     pages[1].evaluate("window.heard=[];const s=sound;sound=(n,v)=>{heard.push(n);s(n,v)}")
     for i,p in enumerate(pages):
         p.wait_for_function(f'round.turn==={i}')
