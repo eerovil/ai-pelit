@@ -89,6 +89,32 @@ def test_water_freezes_into_a_taller_open_pattern_and_melts(game):  # M2
     assert game.evaluate("iced(S)") < 0.3 and "nestettä" in text(game)
 
 
+def test_nobody_stays_shut_in_the_ice(game):
+    """Owner: in the flat model a molecule could not get out from inside the crystal. It now slips
+    out in front of the others and joins the ice, or the water, where there is room."""
+    left = 0
+    for _ in range(4):
+        pick(game, "jaa")
+        knob(game, -15)
+        # Shut in: in the slice, hardly held, and with neighbours on every side.
+        longest, end, back, lost = game.evaluate("""() => {
+          const n = S.mols.length, out = new Set(), back = new Set(); let longest = 0, end = 0;
+          for (let i = 0; i < 1800; i++) { step(1 / 60);
+            for (const m of S.mols) { if (m.z === 1) out.add(m); if (m.z === 0 && out.has(m)) back.add(m); }
+            if (i % 30) continue;
+            end = 0;
+            for (const m of S.mols) {
+              const at = S.mols.filter(o => o !== m && Math.hypot(o.x - m.x, o.y - m.y) < 1.4 * L).map(o => Math.atan2(o.y - m.y, o.x - m.x)).sort((a, b) => a - b);
+              const gap = Math.max(...at.map((a, j) => (j + 1 < at.length ? at[j + 1] : at[0] + 2 * Math.PI) - a));
+              m.shut = m.held < 0.9 && m.z < 0.4 && at.length > 3 && gap < 2 ? (m.shut || 0) + 0.5 : 0;
+              longest = Math.max(longest, m.shut); end += m.shut > 0; } }
+          return [longest, end, back.size, n - S.mols.length - S.gone]; }""")
+        assert longest < 8 and back > 3 and lost == 0, (longest, end, back, lost)
+        left += end
+        game.locator("#listaan").tap()
+    assert left <= 4
+
+
 def test_colder_moves_slower(game):  # M2
     pick(game, "jaa")
     speeds, trips = [], []

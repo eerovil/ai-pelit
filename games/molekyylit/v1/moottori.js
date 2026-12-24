@@ -9,6 +9,12 @@
 //   4. springs, which keep the atoms of one molecule together.
 // Heat is random knocks (a Langevin bath). Lengths inside are in hydrogen bonds (L units on the
 // screen), energy in the strength of one bond, so a temperature of 0.2 is a fifth of a bond.
+//
+// The picture is one thin slice of the water, and a sheet has no way out for a molecule that others
+// close in: in the real thing it slips past them in the third direction. So a particle has a depth z.
+// One that ice closes in (CROWD frozen neighbours) while it hardly holds anybody is squeezed out
+// towards the viewer (z 1). There it holds nobody, is pushed up by the weight of the water and away
+// from the crowd below, and sinks back into the slice where there is room.
 const W = 360, L = 25, EDGE = 14;
 const RATE = 8, SUB = 0.02;          // engine time per second, and its step
 const FAR = 2, SKIN = 0.45;          // reach of the forces, and the margin of the neighbour list
@@ -25,9 +31,10 @@ const KIND = {
 };
 const FAINT = 0.13, CHARGE = 0.7, SCREEN = 0.7, HOLD = 1.1;
 const WIDTH = 0.12, AIM = 0.35, SPIN = 0.06;
+const CROWD = 4, LOOSE = 1, ROOM = 3, SLIDE = 0.5, RISE = 0.3;
 
 function particle(k, x, y, a = rnd(0, 6.28)) {
-  return { k, kind: KIND[k], x, y, a, vx: 0, vy: 0, w: 0, fx: 0, fy: 0, tq: 0, hb: 0, n: 0, held: 0, near: 9, s: 'l', group: null };
+  return { k, kind: KIND[k], x, y, z: 0, up: false, a, vx: 0, vy: 0, w: 0, fx: 0, fy: 0, tq: 0, hb: 0, n: 0, held: 0, near: 9, s: 'l', group: null };
 }
 
 const nearestArm = d => d - ARM * Math.round(d / ARM);
@@ -48,16 +55,23 @@ function neighbours(S) {
 function forces(S) {
   const M = S.mols, slip = (SKIN * L / 2) ** 2;
   if (S.listed !== M.length || M.some(m => (m.x - m.x0) ** 2 + (m.y - m.y0) ** 2 > slip || m.x0 === undefined)) neighbours(S);
-  for (const m of M) { m.fx = m.fy = m.tq = m.hb = m.n = 0; }
+  for (const m of M) { m.fx = m.fy = m.tq = m.hb = m.n = m.under = m.cage = 0; }
   const list = S.list; S.bond.fill(0);
   for (let e = 0; e < list.length; e += 2) {
     const p = list[e], q = list[e + 1], dx = (q.x - p.x) / L, dy = (q.y - p.y) / L, rr = dx * dx + dy * dy;
     if (rr > FAR * FAR) continue;
     const r = Math.sqrt(rr) || 0.01, ux = dx / r, uy = dy / r, P = p.kind, Q = q.kind, s = (P.size + Q.size) / 2;
-    if (r < 1.5) { p.n++; q.n++; }
+    const deep = Math.abs(p.z - q.z);
+    if (deep > 0.02) {                   // one is in front of the other
+      const push = SLIDE * deep * (1 - r / FAR);
+      if (p.z > q.z) { p.fx -= push * ux; p.fy -= push * uy; if (r < 1.3) p.under++; } else { q.fx += push * ux; q.fy += push * uy; if (r < 1.3) q.under++; }
+    }
+    const meet = (1 - deep) ** 2;        // how much of the forces is left between them
+    if (r < 1.5) { p.n++; q.n++; p.cage += q.s === 'i'; q.cage += p.s === 'i'; }
     const c = s / Math.max(r, s * 0.8), c6 = c ** 6, pulls = P.pull * Q.pull;
     let f = pulls || c6 > 0.5 ? 24 * FAINT * (2 * c6 * c6 - c6) / Math.max(r, s * 0.8) : 0;      // + pushes them apart
     if (P.q * Q.q) f += P.q * Q.q * CHARGE * Math.exp((1 - r) / SCREEN) * (1 / r + 1 / SCREEN) / r;
+    f *= meet;
     if (P.water || Q.water) {
       const both = P.water && Q.water, rest = both ? 1 : s + 0.24, d = r - rest;
       if (d < 3 * WIDTH && d > -3 * WIDTH) {
@@ -66,7 +80,7 @@ function forces(S) {
         // degrees from the molecule's own direction, as the sprite is drawn.
         const ap = P.water ? (both ? nearestArm(p.a + ARM / 2 - th) : ionArm(Q, th - p.a) * -1) : 0;
         const aq = Q.water ? (both ? nearestArm(q.a + ARM / 2 - th - Math.PI) : ionArm(P, th + Math.PI - q.a) * -1) : 0;
-        const E = (both ? 1 : HOLD) * Math.exp(-d * d / (2 * WIDTH * WIDTH) - (ap * ap + aq * aq) / (2 * AIM * AIM));
+        const E = (1 - p.z) * (1 - q.z) * (both ? 1 : HOLD) * Math.exp(-d * d / (2 * WIDTH * WIDTH) - (ap * ap + aq * aq) / (2 * AIM * AIM));
         const tp = -E * ap / (AIM * AIM), tq = -E * aq / (AIM * AIM), side = (tp + tq) / r;
         S.bond[e / 2] = E;
         f -= E * d / (WIDTH * WIDTH);
@@ -97,7 +111,9 @@ function move(S) {
     else if (S.glass && m.x > right - L) m.fx += S.glass;            // water clings to glass
     if (m.kind.q && m.y < 60) m.fy += (60 - m.y) / L;                // salt does not evaporate
     m.vx = clamp((m.vx + m.fx * SUB) * keep + kick * gauss(), -4, 4);
-    m.vy = clamp((m.vy + (m.fy + (m.near < 1.2 ? 0.1 : 1) * S.g) * SUB) * keep + kick * gauss(), -4, 4);
+    m.vy = clamp((m.vy + (m.fy + (m.near < 1.2 ? 0.1 : 1) * S.g - RISE * m.z) * SUB) * keep + kick * gauss(), -4, 4);
+    if (m.z > 0) { m.vx *= 1 - m.z * SUB; m.vy *= 1 - m.z * SUB; }
+    m.z = clamp(m.z + (m.up ? SUB : -SUB) / 3, 0, 1);
     m.x += m.vx * SUB * L; m.y += m.vy * SUB * L;
     if (m.kind.water) {
       m.w = clamp((m.w + m.tq / SPIN * SUB) * keep + kick / Math.sqrt(SPIN) * gauss(), -15, 15);
@@ -117,7 +133,10 @@ function run(S, dt) {
 function read(S) {
   for (const m of S.mols) {
     m.held += (m.hb - m.held) * 0.008; m.near += (m.n - m.near) * 0.02;
-    if (m.kind.water) m.s = m.near < 0.6 ? 'g' : m.held > 1.95 ? 'i' : 'l';
+    if (!m.kind.water) continue;
+    if (m.up) m.up = m.z < 1 || m.under >= ROOM;
+    else m.up = m.z === 0 && m.cage >= CROWD && m.held < LOOSE;
+    m.s = m.near < 0.6 ? 'g' : m.held > 1.95 ? 'i' : 'l';
   }
 }
 const count = (S, s) => S.mols.reduce((n, m) => n + (m.s === s), 0);

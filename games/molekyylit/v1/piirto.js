@@ -57,7 +57,7 @@ function drawWorld(canvas, side, S, trail) {
   }
   // While atoms change places the rest fade back, and return as gently.
   const busy = S.react ? Math.max(0, ...S.react.map(r => Math.min(1, r.t / 0.3, (REACT - r.t) / 0.3))) : 0;
-  const mols = S.react ? [...S.mols].sort((p, q) => LAYER[p.k] - LAYER[q.k]) : S.mols;
+  const mols = S.react ? [...S.mols].sort((p, q) => LAYER[p.k] - LAYER[q.k]) : [...S.mols].sort((p, q) => p.z - q.z);
   for (const m of mols) {
     if (busy) c.globalAlpha = m.loose ? 1 : 1 - 0.45 * busy;
     const age = S.t - m.launch;
@@ -65,7 +65,8 @@ function drawWorld(canvas, side, S, trail) {
       c.strokeStyle = '#79f4ff'; c.lineWidth = 2; c.globalAlpha = 1 - age / 1.1;
       c.beginPath(); c.arc(m.x, m.y, 18, 0, 7); c.stroke(); c.globalAlpha = 1;
     }
-    drawMolecule(c, m.k, m.x, m.y, m.a, m.k === 'w' ? WATER : 1);
+    if (m.z > 0) { c.fillStyle = '#000'; c.globalAlpha = 0.35 * m.z; c.beginPath(); c.arc(m.x + 3 * m.z, m.y + 5 * m.z, 11, 0, 7); c.fill(); c.globalAlpha = 1; }   // nearer the viewer: its shadow falls on the rest
+    drawMolecule(c, m.k, m.x, m.y, m.a, (m.k === 'w' ? WATER : 1) * (1 + 0.25 * m.z));
     if (m.kind.q) {
       c.strokeStyle = m.k === 'na' ? '#fff' : '#0d3a18'; c.lineWidth = 2; c.beginPath(); c.moveTo(m.x - 4, m.y); c.lineTo(m.x + 4, m.y);
       if (m.k === 'na') { c.moveTo(m.x, m.y - 4); c.lineTo(m.x, m.y + 4); }
@@ -83,7 +84,7 @@ function drawWorld(canvas, side, S, trail) {
 // in a bubble or in the middle of ice's hexagon, the dark shows through: nothing is there. The lines
 // are the hydrogen bonds holding right now; in ice they stay, in water they come and go.
 function drawTogether(c, S) {
-  const wet = m => m.n > 0 || S.glass && m.x > S.right - 1.2 * L;
+  const wet = m => m.n > 0 && m.z < 0.5 || S.glass && m.x > S.right - 1.2 * L;
   c.fillStyle = '#164680'; c.beginPath();
   for (const m of S.mols) if (wet(m)) { c.moveTo(m.x, m.y); c.arc(m.x, m.y, 18.5, 0, 7); }
   c.fill();
