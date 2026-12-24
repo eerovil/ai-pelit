@@ -88,7 +88,7 @@ const Satchel=(()=>{
     else close();
   };
   let shownItem,lastPreview,inspected=false;
-  const identity=x=>JSON.stringify([x.name,x.kind,x.chapter,x.power,x.slot,x.rare]);
+  const identity=x=>JSON.stringify([x.id,x.name,x.kind,x.chapter,x.power,x.slot,x.rare]);
   function danger(h) {
     return h.hp<=0 || h.hurt>0 || h.swing>0 ||
       game.foes.some(f=>f.hp>0 && !['idle','home'].includes(f.st) && Math.hypot(f.x-h.x,f.z-h.z)<KIND[f.kind].see*1.7) ||
@@ -97,12 +97,72 @@ const Satchel=(()=>{
   function label(el,str) {
     if(el.textContent!==str) el.textContent=str;
   }
+  const treasure=$('treasure');
+  let displayed, sounded=0;
+  function compare(h,x) {
+    const b=h.path;
+    if(x.slot) {
+      const current=x.slot===1?h.maxHp:40+6*(h.lvl-1)+b.charm+5*b.stats[2]+8*b.skills[7];
+      const next=current+value(x)-(x.slot===1?5*b.coat:b.charm);
+      return (x.slot===1?'Elämä ':'Tulen sana ')+current+' → '+next;
+    }
+    function damage(k,[tap,hold]) {
+      return k===2?'Jousi '+tap+' / ladattu '+hold:
+        Saga.weapons[k]+' '+tap+(k===1?' / kolmas '+hold:'');
+    }
+    return damage(Saga.kind(b),Saga.hits(h))+' → '+damage(x.kind,Saga.preview(h,x));
+  }
+  function showFind(h,playing) {
+    const b=h.path, offer=b.offer;
+    const i=b.bag.findIndex(x=>x.rare===2 && x.new);
+    const x=offer || b.bag[i];
+    const safe=playing && !b.danger && !danger(h) && !WorldLink.waiting;
+    treasure.hidden=!safe || !x || !!b.trial || !!b.refund || !!offer && displayed==='skip'+x.id;
+    if(!playing) return;
+    if(b.renewed && safe) {
+      say('Reppu uudistui. Vanhat varusteet on poistettu.',4);
+      WorldLink.choose('renewed');
+      return;
+    }
+    if(!x) return;
+    if(x.id>sounded) {
+      sounded=x.id;
+      sfx('kello',.19,1.35);
+      const beam=document.createElement('div');
+      beam.className='lootLight';
+      treasure.before(beam);
+      beam.animate([{opacity:0},{opacity:1,offset:.2},{opacity:0}],1500).onfinish=()=>beam.remove();
+    }
+    const rev=game.rev;
+    if(treasure.hidden || displayed===x.id+':'+rev) return;
+    displayed=x.id+':'+rev;
+    treasure.replaceChildren();
+    picture(treasure,image(x));
+    const make=(tag,text,click)=>{
+      const el=document.createElement(tag);
+      el.textContent=text;
+      if(click) el.onclick=()=>{ if(rev===game.rev && !treasure.hidden) click(); };
+      treasure.append(el);
+    };
+    make('strong',offer?'Reppu täynnä · saalis tauolla':'Harvinainen · '+name(x));
+    make('span',Saga.effects[x.fx]||name(x));
+    make('small',compare(h,x)+(x.kind===2?' · Alle 3 m puolet':''));
+    make('button',offer?'Valitse':x.slot?'Pue':'Kokeile',()=>{
+      if(offer) { $('bag').click(); main.querySelector('[data-act=offer]')?.click(); }
+      else WorldLink.choose((x.slot?'use':'try')+i,rev);
+    });
+    make('button','Myöhemmin',()=>{
+      if(offer) { displayed='skip'+x.id; treasure.hidden=true; }
+      else WorldLink.choose('seen'+i,rev);
+    });
+  }
   function refresh(dt=0) {
     const h=game.heroes[0], b=h.path, fire=Saga.camp(game,h);
     if (!panel.hidden && (game.down || mode!=='bag' || !$('network').hidden || tab===3 && !fire)) close();
     const stats=Saga.left(h,'stats'), skills=Saga.left(h,'skills');
     const playing=mode==='play' && !game.down && $('network').hidden;
-    const free=playing && (announce || caption<INTRO.length) && !document.hidden && $('ai-pelit-back')?.ariaExpanded!=='true' && !danger(h);
+    showFind(h,playing);
+    const free=treasure.hidden && playing && (announce || caption<INTRO.length) && !document.hidden && $('ai-pelit-back')?.ariaExpanded!=='true' && !danger(h);
     const points=b.refund?0:stats+skills, story=Chapters.get(game.chapter||1);
     const nearby=Saga.local(game).map(e=>Saga.job(e,b,h.lvl)).find(j=>
       j.q!==4 && !(j.doing && j.hunt) && Saga.near(game,j.target));
@@ -122,7 +182,7 @@ const Satchel=(()=>{
       $('quick').disabled=!!WorldLink.waiting;
       label($('quick'),'Juo ×'+b.potions);
       label($('points').querySelector('b'),String(points || (b.notice?'!':'')));
-      label($('bag').querySelector('b'),String(b.bag.filter(x=>x.new).length || (b.pending?'!':'')));
+      label($('bag').querySelector('b'),b.offer?'Tauko':b.trial?'Koe':String(b.bag.filter(x=>x.new).length || ''));
       if(goal!==task || !stick || Math.hypot(stick.x-stick.x0,stick.y-stick.y0)<3) fade=0;
       goal=task;
       label($('tasks').querySelector('span'),task);
@@ -138,7 +198,7 @@ const Satchel=(()=>{
         label(node,game.population?mapCount(game.population[node.dataset.count]):'');
       main.querySelector('.you')?.follow(h);
     }
-    const key=[tab,focus,selected,skill,feedback,task,game.chapter,game.q,game.generation,h.lvl,rev,Land.here(game),fire,WorldLink.waiting,h.hp<h.maxHp,AiPelitOutfits.current()?.id].join();
+    const key=[b.danger,Saga.forge(game),tab,focus,selected,skill,feedback,task,game.chapter,game.q,game.generation,h.lvl,rev,Land.here(game),fire,WorldLink.waiting,h.hp<h.maxHp,AiPelitOutfits.current()?.id].join();
     const hpText='Elämä '+Math.ceil(h.hp)+' / '+h.maxHp;
     if(last===key) {
       if(life) label(life,hpText);
@@ -159,14 +219,14 @@ const Satchel=(()=>{
       const el=document.createElement('button');
       el.dataset.act=act;
       el.textContent=text;
-      el.disabled=!enabled || (!!WorldLink.waiting && act!=='back');
+      el.disabled=!enabled || (b.trial && /^(learn|stat|select|answer|glow|fire|reset)/.test(act)) || (!!WorldLink.waiting && act!=='back');
       el.onclick=()=>{
         if(!el.isConnected || panel.hidden || mode!=='bag' || !$('network').hidden || game.down) return;
         if(rev!==game.rev || generation!==game.generation) { refresh(); return; }
         if(click) { sfx('naksu',.14); click(); }
         else {
           WorldLink.choose(act,rev);
-          if(act!=='next' && !act.startsWith('best')) selected=null;
+          selected=null;
         }
         refresh();
         if(tab===1) main.scrollTop=selected===null?scroll:0;
@@ -236,7 +296,8 @@ const Satchel=(()=>{
         lastPreview=i+1;
       }
       note=growth || 'Valitse taito nähdäksesi vaikutuksen.';
-      if(b.special>=0 && !Saga.usable(b)) note=Saga.tree[b.special][0]+' vaatii aseen: '+Saga.weapons[Saga.tree[b.special][2]];
+      if(b.trial) note='Päätä asekokeilu repussa ennen muutoksia.';
+      else if(b.special>=0 && !Saga.usable(b)) note=Saga.tree[b.special][0]+' vaatii aseen: '+Saga.weapons[Saga.tree[b.special][2]];
     } else if(tab===1) {
       function inspect(i) {
         scroll=main.scrollTop;
@@ -262,7 +323,12 @@ const Satchel=(()=>{
         if(x.new) el.insertAdjacentHTML('beforeend','<b>Uusi</b>');
       }
       if(selected===null) {
-        const equipped=group('Käytössä');
+        const equipped=group((Saga.forge(game)?'Ilpon paja':'Käytössä')+' · Rautaa '+b.iron);
+        if(b.trial) {
+          button(equipped,'return','Palaa vanhaan',!b.danger).className='primary';
+          button(equipped,'keep','Pidä uusi ase',!b.danger);
+        }
+        if(b.offer) button(equipped,'offer','Saalis tauolla · Valitse löytö ›',true,()=>inspect('offer')).className='primary';
         const slots=document.createElement('div');
         slots.className='slots';
         equipped.append(slots);
@@ -289,8 +355,17 @@ const Satchel=(()=>{
         vitals.textContent='Rohto ×'+b.potions+'   ·   '+hpText;
         vial.append(vitals);
         picture(vial,3);
-        if(b.pending) button(equipped,'offer','Reppu täynnä · Katso löytöjä ('+b.pending+') ›',true,()=>inspect('offer')).className='primary';
-        if(game.sword) {
+        const scrap=b.bag.filter((_,i)=>Saga.duplicate(b,i)).length;
+        if(scrap) button(equipped,'melt','Sulata heikommat · +'+scrap+' rautaa');
+        if(Saga.forge(game)) {
+          const limit=Saga.cap(game.chapter||1);
+          for(const i of b.worn) if(i>=0) {
+            const x=b.bag[i], full=x.power>=limit;
+            button(equipped,'forge'+i,name(x)+' +'+x.power+(full?' · Täysi':' → +'+(x.power+1)+' · 3 rautaa'),
+              !full && b.iron>=3 && !b.trial && !b.danger);
+          }
+        }
+        if(game.sword && !b.trial) {
           const basics=group('Perusaseet');
           basics.className='forge';
           for(const k of [1,2,3]) picture(button(basics,'basic'+k,Saga.weapons[k]+' +'+(k===b.gift?b.bonus:0),
@@ -304,7 +379,7 @@ const Satchel=(()=>{
           .sort((i,j)=>b.bag[j].power-b.bag[i].power || j-i).forEach(i=>tile(grid,i));
         stash.className='stash';
         for(let i=b.bag.length;i<24;i++) grid.insertAdjacentHTML('beforeend','<div class="vacant"></div>');
-        if(!inspected && b.bag.length) note='Napauta löytöä vertaillaksesi.';
+        if(b.bag.length) note=Saga.forge(game)?'Voima enintään +'+Saga.cap(game.chapter||1):'Vahvista varusteita Ilpon pajalla.';
         if(!b.bag.length) note='Löydät varusteita taisteluista ja tehtävistä.';
       } else {
         const offer=selected==='offer', potion=selected==='potion';
@@ -325,19 +400,25 @@ const Satchel=(()=>{
           const why=!b.potions?'Ei rohtoja':h.hp>=h.maxHp?'Elämä täynnä':'';
           button(card,'drink',why||'Juo',!why).className='primary';
         } else {
-          const i=b.worn[x.slot], worn=b.bag[i] || (x.slot===0 && game.sword?{slot:0,kind:b.basic,power:Saga.power(b)}:null);
-          const delta=value(x)-(worn?value(worn):0);
+          const i=b.worn[x.slot];
           line(rarity[x.rare]+' · '+effect(x),'r'+x.rare);
-          line((delta>0?'↑ +'+delta:delta<0?'↓ −'+(-delta):'Sama teho')+' · '+(worn?name(worn)+' +'+value(worn):'Tyhjä paikka'),delta>0?'up':delta<0?'down':'');
+          if(x.fx) line(Saga.effects[x.fx],'up');
+          if(selected!==i && !b.trial) {
+            line(compare(h,x));
+            if(x.kind===2) line('Alle 3 m: puolet vahingosta.');
+          }
           if(offer) {
-            const out=b.bag[Saga.weakest(b)];
-            line('Siirtyy odottamaan: '+name(out)+' ('+effect(out)+')');
-            button(card,'swap','Vaihda · '+name(out)).className='primary';
-            b.upgrades.forEach((power,slot)=>{
-              if(power) button(card,'best'+slot,'Näytä parempi: '+types[slot]+' +'+value({slot,power}));
+            line('Uutta saalista ei tule ennen valintaa.');
+            button(card,'decline','Sulata löytö · +'+Saga.iron(x)+' rautaa',!b.danger);
+            b.bag.forEach((y,j)=>{
+              if(Saga.portable(b,j)) button(card,'exchange'+j,'Ota ja sulata '+name(y)+' +'+y.power+' · +'+Saga.iron(y)+' rautaa',!b.danger);
             });
-            if(b.pending>1) button(card,'next','Seuraava löytö ('+b.pending+')');
-          } else button(card,(selected===i?'off':'use')+selected,selected===i?'Riisu':'Käytä').className='primary';
+          } else if(b.trial) line('Päätä kokeilu repussa.');
+          else {
+            if(!x.slot && selected!==i) button(card,'try'+selected,'Kokeile',!b.danger && !b.refund).className='primary';
+            button(card,(selected===i?'off':'use')+selected,selected===i?'Riisu':x.slot?'Käytä':'Käytä siirtämättä taitoja');
+          }
+
         }
 
       }
@@ -353,7 +434,7 @@ const Satchel=(()=>{
         details.append(summary,j.round?j.verb:j.q>=3?e.end:e.story);
         box.prepend(details);
         const reward=document.createElement('span');
-        reward.textContent='Palkinto · '+(j.round?'Juoma':e.reward)+' + '+j.reward+' KP';
+        reward.textContent='Palkinto · '+(j.round?'Varuste ja rohto':e.reward)+' + '+j.reward+' KP';
         if(!j.round) picture(reward,e.slot);
         box.append(reward);
         const local=j.legacy?n>1 || Land.here(game)==='kyla':Saga.near(game,j.target);

@@ -133,7 +133,9 @@ function stepHero(g, h, inp, dt) {
   const m = Math.hypot(mx, mz); if (m > 1) { mx /= m; mz /= m; }
   h.move = Math.min(1, m);
   if (inp.dodge && h.dodgeCd <= 0) {
-    h.dodge = HERO.dodge; h.dodgeCd = HERO.dodgeCd / (1 + .1*h.path.skills[10]); h.draw=0; h.swing = 0; h.did = true;
+    h.dodge = HERO.dodge; h.dodgeCd = HERO.dodgeCd / (1 + .1*h.path.skills[10]+(Saga.effect(h.path,2)===10?.4:0)); h.draw=0; h.swing = 0; h.did = true;
+    if(Saga.effect(h.path,1)===7) h.shield=Math.max(h.shield||0,8);
+    if(Saga.effect(h.path,2)===9) h.hp=Math.min(h.maxHp,h.hp+5);
     if (Number.isFinite(inp.angle)) { h.dx=Math.sin(inp.angle); h.dz=Math.cos(inp.angle); }
     else if (m > 0.1) { h.dx = mx / Math.hypot(mx, mz); h.dz = mz / Math.hypot(mx, mz); } else { h.dx = Math.sin(h.a); h.dz = Math.cos(h.a); }
     h.a = Math.atan2(h.dx, h.dz); g.fx.push(['dodge', h.x, h.z, inp.roll]);
@@ -150,7 +152,7 @@ function stepHero(g, h, inp, dt) {
   h.recovery=Math.max(0,(h.recovery||0)-dt);
   if(inp.cancel) h.draw=0;
   if (inp.hit && g.sword && !h.draw && h.recovery<1e-9 && h.swing <= 0.08+1e-9) {
-    h.attack={kind,damage:h.damage,reach:b.skills[1],range:b.skills[4]};
+    h.attack={kind,fx:Saga.effect(b,0),damage:h.damage,reach:b.skills[1],range:b.skills[4]};
     h.draw=kind===2?.26:0;
     h.recovery=kind===3?.48:kind===2?.26:0;
     h.combo = kind===1 && h.comboT > 0 ? (h.combo + 1) % 3 : 0;
@@ -208,12 +210,12 @@ function nearFoe(g, h, far) {
   return best;
 }
 function strike(g, h) {
-  const {kind,damage,reach,range,full}=h.attack;
+  const {kind,damage,reach,range,full,fx}=h.attack;
   if (kind>=2) {
     const bow=kind===2, v=bow?17:12;
     g.shots.push({mine:true,cue:h.swingId,type:kind,owner:h.id,step:g.q,x:h.x,z:h.z,
       dx:Math.sin(h.a),dz:Math.cos(h.a),v,t:(bow?9+.5*range:7)/v,
-      radius:bow?0:1,dmg:damage*(bow?(full?2.4:.85):1.95),distance:0});
+      fx,ice:fx===5?2:0,radius:bow?0:fx===6?2.5:1,dmg:damage*Saga.multiplier(kind,full),distance:0});
     return;
   }
   const last = h.combo === 2;
@@ -221,8 +223,9 @@ function strike(g, h) {
     const dx = f.x - h.x, dz = f.z - h.z, d = Math.hypot(dx, dz);
     if (!Land.permits(g,f) || d - KIND[f.kind].r > HERO.reach + .15*reach) continue;
     const off = Math.abs(Math.atan2(Math.sin(Math.atan2(dx, dz) - h.a), Math.cos(Math.atan2(dx, dz) - h.a)));
-    if (off > 1.25 && d > KIND[f.kind].r + 0.5) continue;
-    hurtFoe(g, f, damage * (last ? 1.6 : 1), dx / (d || 1), dz / (d || 1), last ? 1.1 : 0.5, h.id,g.q,h.swingId);
+    if (!(last && fx===1) && off > 1.25 && d > KIND[f.kind].r + 0.5) continue;
+    hurtFoe(g, f, damage * Saga.multiplier(kind,last), dx / (d || 1), dz / (d || 1), last ? 1.1 : 0.5, h.id,g.q,h.swingId);
+    if(last && fx===2) hurtFoe(g,f,damage*.6,0,0,0,h.id,g.q,h.swingId);
     if (g.fire) h.word = Math.min(HERO.words, h.word + 0.12);
   }
 }
@@ -249,6 +252,8 @@ function hurtHero(g, h, dmg, dx, dz, source) {
     dmg=Math.round(dmg*(1+gap*(KIND[source.kind]?.boss?.8:.05)));
   }
   dmg=Math.max(1,dmg-2*h.path.skills[9]);
+  if(Saga.effect(h.path,1)===8 && source?.hp>0 && g.foes.includes(source))
+    hurtFoe(g,source,Math.ceil(h.damage*.5),0,0,0,h.id,g.personal?.(h.id)?.q);
   const blocked=Math.min(h.shield||0,dmg);
   h.shield=(h.shield||0)-blocked;
   dmg-=blocked;
@@ -283,6 +288,15 @@ function stepShots(g, dt) {
         }
         const target=g.foes.find(f=>f.hp>0 && Land.permits(owner,f) && Math.hypot(f.x-s.x,f.z-s.z)<KIND[f.kind].r+.25);
         if (!target) continue;
+        if(!g.predict && (s.fx===3 || s.fx===4)) {
+          let left=s.fx===3?1:2;
+          for(const f of g.foes) {
+            if(f===target || f.hp<=0 || !Land.permits(owner,f) ||
+              Math.hypot(f.x-s.x,f.z-s.z)>(s.fx===3?5:3)) continue;
+            hurtFoe(g,f,s.dmg*(s.fx===3?.7:.45),0,0,0,s.owner,s.step,s.cue,owner?.chapter,owner?.hunts);
+            if(!--left) break;
+          }
+        }
         if (!g.predict) for(const f of g.foes) if(f===target || (Land.permits(owner,f) && s.radius && Math.hypot(f.x-s.x,f.z-s.z)<KIND[f.kind].r+s.radius))
         {
           if(s.ice) f.slow=Math.max(f.slow||0,s.ice);
