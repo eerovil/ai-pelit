@@ -94,7 +94,7 @@ def test_friends_see_each_others_outfits_and_the_name_colours_stay(phone):
     host, guest = pages
     hid, gid = host.evaluate("RM.me"), guest.evaluate("RM.me")
     for p in pages:
-        p.wait_for_function(f"(() => {{ const l = L3D.looks(); return l['{hid}'] === 'vampyyri' && l['{gid}'] === 'harry'; }})()",
+        p.wait_for_function(f"L3D.ready && (() => {{ const l = L3D.looks(); return l['{hid}'] === 'vampyyri' && l['{gid}'] === 'harry'; }})()",
                             timeout=10000)
     # The colours by the names are the room's own, whatever anyone wears.
     cols = host.evaluate("net.players.map(p => p.col)")
