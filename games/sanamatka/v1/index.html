@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="fi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Sanamatka</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="tausta" aria-hidden="true"></div>
+<main id="luokat" class="ruutu" hidden></main>
+<main id="kartta" class="ruutu" hidden></main>
+<main id="kierros" class="ruutu" hidden>
+  <header><div id="palkki"><i></i></div><button id="pois" aria-label="Takaisin kartalle">🗺️</button></header>
+  <section id="kehote"></section>
+  <section id="kentta"></section>
+</main>
+<main id="loppu" class="ruutu" hidden></main>
+<div id="paneeli" hidden></div>
+<div id="viesti" role="status" hidden></div>
+<script src="../../../lib/aanet-5/aanet.js"></script>
+<script src="sisalto1.js"></script>
+<script src="sisalto2.js"></script>
+<script src="kieli.js"></script>
+<script src="matka.js"></script>
+<script src="tehtavat.js"></script>
+<script src="kartta.js"></script>
+<script src="../../../back.js"></script>
+</body>
+</html>
