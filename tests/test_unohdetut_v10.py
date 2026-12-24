@@ -62,7 +62,7 @@ function fight(g) {
   // A fresh in-memory world imports this scene as a new hero.
   g.rev=0; g.registered=false;
   const db=new Map(), world=new SharedWorld({get:k=>db.get(k),put:(k,v)=>db.set(k,v)});
-  const p=world.join('test',pack(g),'Testi','haalari');
+  const p=world.join('test',pack(newGame()),'Testi','haalari');
   const h=g.heroes[0];
   h.id=p.key;
   g.shared=true; g.registered=p.g.registered;
@@ -1173,3 +1173,70 @@ def test_g1_story_bends(site, context, width, height):
     }""")
     assert all(arrows > 300 and drops for arrows, drops, behind in samples), samples
     assert not p.errors
+
+
+def test_w2_weapon_and_mixed_build_balance(page):
+    page.evaluate("Chapters.load(2).then(()=>true)")
+    # Vary approach direction and distance with the same seeds for every build.
+    # Durable synthetic packs give all three enemies time to strike back.
+    rows = rules(page, """
+Chapters.get(2);
+function run(n,kind,seed,build,group=false) {
+  const g=newGame(),h=g.heroes[0];
+  Object.assign(g,{chapter:n,q:n===1?6:2,sword:true,open:true,fire:true,seed});
+  enter(g,n===1?'korpi':'2:selka',{x:mid(n===1?7:2),z:mid(4)});
+  g.foes=g.foes.filter(f=>KIND[f.kind].boss);
+  if(group) g.foes=[-1,0,1].map(i=>newFoe(n===1?'susi':'rapu',h.x+5,h.z+i*1.5,n));
+  if(group) for(const f of g.foes) f.hp=f.maxHp=310;
+  const boss=g.foes[0];
+  if(!group) { h.x=boss.x+[0,-7.5,7.5,0,0,-5,5,-5,5][1+(seed/77-1)%8]*(seed>616?.8:1); h.z=boss.z+[0,0,0,-5,7.5,-5,-5,5,5][1+(seed/77-1)%8]*(seed>616?.8:1); }
+  h.lvl=n===1?4:7;
+  h.path.best[0]=4;
+  h.path.bag.push({slot:0,kind,power:4,rare:1,chapter:n});
+  Saga.act(g,h,'use0');
+  if(build) {
+    const points=h.lvl-1, start=[0,0,3,6][kind];
+    const ranks=build===1?Array(points).fill(start):
+      kind===1?[9,10,11,...Array(points-3).fill(start)]:
+      kind===2?[6,7,...Array(points-2).fill(start)]:[9,10,...Array(points-2).fill(6)];
+    for(const i of ranks) Saga.act(g,h,'skill'+i);
+    if(kind===1 && build===2) Saga.act(g,h,'select11');
+  }
+  h.hp=h.maxHp; h.word=3;
+  const advance=fight(g);
+  let damage=0;
+  for(let i=0;i<7200;i++){
+    const a=brain(g,{react:group?1:.3}), hp=h.hp;
+    const d=Math.hypot(boss.x-h.x,boss.z-h.z);
+    if(!group && boss.st==="act" && (h.x-boss.x)*boss.dx+(h.z-boss.z)*boss.dz<0) Object.assign(a,toward(g,h,boss.x,boss.z));
+    if(!group && boss.st==='stun') {
+      const close=d<(kind===1?3.1:kind===2?9:7);
+      Object.assign(a,{hit:close,cast:d<9},close?{mx:0,mz:0}:toward(g,h,boss.x,boss.z));
+    }
+    if(group) { a.hit=true; a.cast=true; }
+    if(h.path.special===11) { if(h.shield) Saga.act(g,h,"fire"); else a.cast=true; }
+    advance(a);
+    damage+=Math.max(0,hp-h.hp);
+    if((group?!g.foes.length:boss.hp<=0)||g.down) return [!g.down,g.t,damage];
+    g.fx=[];
+  }
+  return [false,120,damage];
+}
+const result=[];
+for(const group of [false,true]) for(const n of [1,2]) for(const kind of [1,2,3]) for(const build of [0,1,2]) {
+  const rows=Array.from({length:16},(_,i)=>77*(i+1)).map(seed=>run(n,kind,seed,build,group));
+  const mean=k=>+(rows.reduce((s,r)=>s+r[k],0)/rows.length).toFixed(2);
+  result.push([+group,n,kind,build,mean(0),mean(1),mean(2)]);
+}
+return result;
+""")
+    times = {}
+    for group, chapter, weapon, build, wins, seconds, damage in rows:
+        assert wins == 1, rows
+        times[group, chapter, weapon, build] = seconds, damage
+    for chapter in (1, 2):
+        boss = [times[0, chapter, w, 0][0] for w in (1, 2, 3)]
+        assert max(boss) <= min(boss) * 4 / 3, rows
+    for weapon in (1, 2, 3):
+        assert any(times[g, n, weapon, 2][i] < times[g, n, weapon, 1][i]
+                   for g in (0, 1) for n in (1, 2) for i in (0, 1)), rows

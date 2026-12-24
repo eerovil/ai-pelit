@@ -128,7 +128,7 @@ const WorldLink = (() => {
     const key=JSON.stringify(m);
     if (!hello && !pending.tap && !pending.dodge && !pending.cast && sent===key) return;
     // Do not batch a bow release with the next press.
-    const edge=pending.tap || m.cancel || (previousHeld && !m.hit);
+    const edge=pending.tap || pause || m.cancel || (previousHeld && !m.hit);
     if (!hello && !edge && performance.now()<next) return;
     previousHeld=m.hit;
     sent=key;
@@ -160,7 +160,7 @@ const WorldLink = (() => {
   function resetPrediction() {
     stamps.clear(); sentAt.clear();
     cues.clear(); confirmed.clear();
-    previousInput={}; pending={};
+    previousInput={}; pending={}; previousHeld=false; activePress=null;
     generation=0;
     frames=[];
     localShots=[];
@@ -192,6 +192,10 @@ const WorldLink = (() => {
     // its local clock and landing point until the world settles it.
     if (s.waitingRoll) pose.dodgeCd=h.dodgeCd;
     if (s.waitingSpell) Object.assign(pose,{word:h.word,wordT:h.wordT});
+    if(s.lastHit?.press===h.press && !s.lastHit.accepted) {
+      for(const k of ['swing','combo','comboT','did','press','repeat','swingId','attack','draw','recovery']) pose[k]=s.hero[k];
+      activePress=null;
+    }
     Object.assign(h,target,pose);
     // Compare landing points, not two samples partway through the same
     // dodge. Packet jitter changes its apparent phase, never its length.
@@ -252,9 +256,9 @@ const WorldLink = (() => {
       if (!confirmed.has(o.cue)) {
         const id=typeof o.cue==='string'?Number(o.cue.split('.')[0]):o.cue;
         return s.waitingHit===id || s.waitingSpell===id || sentAt.get(id)>s.seq ||
-          (typeof o.cue==='string' && id===activePress && previousHeld);
+          (typeof o.cue==='string' && id===activePress && previousHeld && s.hero.press===id);
       }
-      return flying.has(o.cue) || (o.type && s.hero.swingId===o.cue && !s.hero.did);
+      return flying.has(o.cue) || (o.type && s.hero.swingId===o.cue && (!s.hero.did || s.hero.draw));
     });
     game.shots=game.shots.filter(shot=>!cues.has(shot.cue));
     game.shots.push(...localShots);

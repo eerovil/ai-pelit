@@ -76,8 +76,9 @@ function song() {
 
 // ---- Fingers: the left side moves, the buttons on the right act ----
 const STICK = 46;
+const strikes=[];
 let cancelled=false, hitPress=0, stick = null, taps = { hit: 0, dodge: 0, cast: 0 }, held = null;
-function letGo() { if(held!==null) cancelled=true; stick = null; held = null; taps = { hit: 0, dodge: 0, cast: 0 }; }
+function letGo() { strikes.length=0; if(held!==null) cancelled=true; stick = null; held = null; taps = { hit: 0, dodge: 0, cast: 0 }; }
 function buttons() {
   const r = LAND ? 40 : 44, x = W - SAFE.r - r - 18, y = H - SAFE.b - r - (LAND ? 18 : 40);
   const out = [{ id: 'hit', x, y, r }];
@@ -90,7 +91,7 @@ c.addEventListener('pointerdown', e => {
   e.preventDefault(); try { c.setPointerCapture(e.pointerId); } catch (_) {}
   const b = buttons().find(o => Math.hypot(e.clientX - o.x, e.clientY - o.y) < o.r + 9);
   if (b) {
-    if (b.id === 'hit') { const s = game.down <= 0 && spotNear(game, game.heroes[0]); if (s && !foeClose()) { startTalk(s.id); return; } held = e.pointerId; hitPress++; }
+    if (b.id === 'hit') { const s = game.down <= 0 && spotNear(game, game.heroes[0]); if (s && !foeClose()) { startTalk(s.id); return; } held = e.pointerId; hitPress++; strikes.push({id:hitPress,time:.2}); }
     taps[b.id] = 0.2; return;
   }
   if (!stick && e.clientX < W * 0.62) stick = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY };
@@ -103,7 +104,7 @@ c.addEventListener('pointermove', e => {
 });
 function lift(e) { if (stick && e.pointerId === stick.id) stick = null; if (e.pointerId === held) {
     held = null;
-    if(e.type==='pointercancel') { cancelled=true; taps.hit=0; }
+    if(e.type==='pointercancel') { cancelled=true; strikes.length=0; taps.hit=0; }
   } }
 c.addEventListener('pointerup', lift); c.addEventListener('pointercancel', lift);
 
@@ -113,7 +114,7 @@ function input() {
   let mx = 0, mz = 0;
   if (stick) { mx = (stick.x - stick.x0) / STICK; mz = (stick.y - stick.y0) / STICK; if (Math.hypot(mx, mz) < 0.18) mx = mz = 0; }
   const cancel=cancelled; cancelled=false;
-  return { mx, mz, cancel, hitPress, holding:held!==null, hit: taps.hit > 0 || held !== null, dodge: taps.dodge > 0, cast: taps.cast > 0 };
+  return { mx, mz, cancel, hitPress:strikes[0]?.id??hitPress, holding:held!==null && (!strikes.length || strikes[0].id===hitPress), hit: !!strikes.length || held !== null, dodge: taps.dodge > 0, cast: taps.cast > 0 };
 }
 
 // ---- Talking, and the cards that tell the story ----
@@ -291,11 +292,14 @@ let last = 0, acc = 0;
 function tick(dt) {
   if (mode !== 'play') return;
   const inp = input();
+  const prior=game.heroes[0].swingId;
   WorldLink.tick(inp,dt);
   for (const k in taps) taps[k] = Math.max(0, taps[k] - dt);
   const h = game.heroes[0];
-  if (inp.hit && h.swing > HERO.hit - 0.02) taps.hit = 0;
-  if (h.dodge > HERO.dodge - 0.03) { taps.dodge=taps.hit=0; held=null; }
+  for(const press of strikes) press.time-=dt;
+  if(strikes.length && h.swingId!==prior) strikes.shift();
+  while(strikes.length && strikes[0].time<=0) strikes.shift();
+  if (h.dodge > HERO.dodge - 0.03) { strikes.length=0; taps.dodge=taps.hit=0; held=null; }
   if (h.wordT > 0.43) taps.cast = 0;
   if (h.move > 0.3 && h.swing <= 0 && game.down <= 0 && (stepT -= dt * h.move) <= 0) { stepT = 0.32; sfx('lumi', 0.07, 0.9 + Math.random() * 0.2); }
   if (game.fx.length) happened();

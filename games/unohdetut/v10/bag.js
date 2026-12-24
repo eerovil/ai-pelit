@@ -4,7 +4,12 @@ const Satchel=(()=>{
   const panel=$('journal'), main=panel.querySelector('main');
   const types=['Ase','Viitta','Talismaani'], rarity=['Tavallinen','Erikoinen','Harvinainen'];
   const names=[['Metsän terä','Sudenviitta','Kantokoru'],['Järven terä','Aaltoviitta','Saarikoru']];
-  const name=x=>x.slot===0?(x.name?x.name+" · ":"")+Saga.weapons[x.kind]:x.name || names[x.chapter-1]?.[x.slot] || types[x.slot]+' · Luku '+x.chapter;
+  function name(x) {
+    const title=x.name || names[x.chapter-1]?.[x.slot];
+    if(x.slot!==0) return title || types[x.slot]+' · Luku '+x.chapter;
+    const prefix=x.name || (x.kind===1 && title);
+    return (prefix?prefix+' · ':'')+Saga.weapons[x.kind];
+  }
   const value=x=>x.power*(x.slot===1?5:1);
   const effect=x=>'+'+value(x)+[' vahinkoa',' elämää',' tulen sanaan'][x.slot];
   const art=[
@@ -20,7 +25,7 @@ const Satchel=(()=>{
     panel.hidden=true;
     last='';
     letGo();
-    if(mode==='bag') mode='play';
+    if(mode==='bag') { mode='play'; refresh(); }
   }
   let focus;
   for(const [i,id] of ['points','bag','tasks','camp','atlas'].entries()) $(id).onclick=()=>{
@@ -122,14 +127,15 @@ const Satchel=(()=>{
       }
       function tile(parent,i,slot) {
         const x=b.bag[i];
-        if(!x) return button(parent,'empty'+slot,types[slot]+'\nTyhjä',false);
+        if(!x) return button(parent,'empty'+slot,slot===0 && game.sword
+          ? Saga.weapons[b.basic]+'\n+'+Saga.power(b) : types[slot]+'\nTyhjä',false);
         const el=button(parent,'item'+i,'+'+value(x),true,()=>inspect(i));
         el.className='tile r'+x.rare;
         el.setAttribute('aria-label',name(x)+' '+effect(x));
         if(x.kind>=2) el.prepend(x.kind===2?'🏹':'✧');
         else picture(el,x.slot);
         const sub=document.createElement('small');
-        sub.textContent=x.kind?Saga.weapons[x.kind]:slot===undefined?rarity[x.rare]:types[slot];
+        sub.textContent=(x.kind?Saga.weapons[x.kind]+'\n':'')+(slot===undefined?rarity[x.rare]:x.kind?'Käytössä':types[slot]);
         el.append(sub);
         if(x.new) el.insertAdjacentHTML('beforeend','<b>Uusi</b>');
       }

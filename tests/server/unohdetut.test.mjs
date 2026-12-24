@@ -799,3 +799,200 @@ test('v6 buffers actions through release, replaces direction and clears on expir
   assert.equal(advance(1).waitingRoll,undefined);
   assert.ok(!advance(60).fx.some(f=>f[0]==='dodge'));
 });
+
+test('W3 free mixing and both budgets at levels 10, 30, 100 and above',()=>{
+  for(const lvl of [10,30,100,150]) {
+    const g=newGame(),h=g.heroes[0], b=h.path;
+    h.lvl=lvl;
+    const act=a=>Saga.act(g,h,a);
+    assert.equal(act('basic2'),false);
+    assert.equal(act('skill1'),false);
+    assert.equal(act('skill12'),false);
+    assert.equal(act('select8'),false);
+    const budget=Math.min(99,lvl-1);
+    for(let i=0;i<budget;i++) {
+      assert.equal(act('skill'+Math.floor(i/10)),true);
+      if(i%10===9) assert.equal(act('skill'+Math.floor(i/10)),false);
+    }
+    assert.equal(act('skill9'),false);
+    assert.equal(Saga.left(h,'skills'),0);
+    for(let i=1;i<lvl;i++) assert.ok(act('stat1'));
+    assert.equal(act('stat0'),false);
+    assert.ok(Saga.valid(b,lvl));
+    for(let i=0;i<3;i++) {
+      h.word=.25; h.hp=20; h.wordT=.2;
+      assert.ok(act('reset'));
+      assert.deepEqual([h.hp,h.word,h.wordT,Saga.left(h,'skills'),Saga.left(h,'stats')],[20,.25,.2,budget,lvl-1]);
+      for(const j of [3,6,7,8,9,10]) assert.ok(act('skill'+j));
+      assert.ok(act('select8'));
+      assert.ok(Saga.usable(b));
+    }
+  }
+});
+
+test('W3 synthetic chapters and repeated hunts advance only ordinary weapon awards',()=>{
+  const h=newGame().heroes[0], b=h.path;
+  let awards=0;
+  for(let n=1;n<=100;n++) for(const foe of ['susi','kanto','hirvi','hirvi']) {
+    Saga.loot(h,foe,'korpi',n);
+    const item=b.append||b.offer||b.bag.at(-1);
+    if(!item.slot) assert.equal(item.kind,1+awards++%3);
+    assert.equal(b.cycle,awards%3);
+    delete b.append;
+  }
+  assert.equal(awards,200);
+  assert.equal(b.bag.length,24);
+  assert.equal(b.pending,376);
+});
+
+test('W5 convert once, preserve possessions and verify a queued maximum before granting it',()=>{
+  for(const schema of [3,5,8]) for(const role of [0,1,2,3]) {
+    const {w,storage}=setup(), key='reward:a';
+    join(w,'a');
+    const old=storage.get(key), b=old.stats.path;
+    old.schema=schema;
+    Object.assign(b,{role,stats:[1,0,1],skills:[role?1:0,0,0],weapon:4,items:[6,0]});
+    if(schema===3) {
+      delete b.bag;
+      b.quests=[2,1];
+    } else {
+      const weapon={slot:0,power:4,chapter:1,rare:1};
+      b.bag=Array.from({length:24},(_,i)=>({...weapon,power:i===1?6:4}));
+      b.best=[8,0,0]; b.worn=[0,-1,-1]; b.pending=2;
+      b.shortcuts=[0,null,null]; b.offer={...weapon};
+      storage.put(key,old);
+      assert.equal(join(w,'a'),null);
+      storage.put('waiting:a:0',{...weapon,power:7});
+      assert.equal(join(w,'a'),null);
+      assert.deepEqual(storage.get(key),old);
+      storage.put('waiting:a:0',{...weapon,power:8});
+    }
+    storage.put(key,old);
+    const next=new SharedWorld(storage);
+    for(let attempt=0;attempt<3;attempt++) {
+      const p=join(next,'a'), h=p.h;
+      assert.deepEqual([p.g.rev,h.lvl,h.xp,p.g.q,h.path.notice],[1,3,12,6,true]);
+      assert.equal(Saga.kind(h.path),role||1);
+      assert.equal(Saga.power(h.path),role>=2?(schema===3?6:8):4);
+      assert.equal(Saga.left(h,'skills'),2);
+      assert.equal(Saga.left(h,'stats'),2);
+      assert.ok(h.path.bag.every(x=>x.kind===1));
+      assert.equal(h.path.bag.length,schema===3?2:24);
+      assert.equal(storage.get(key).schema,10);
+    }
+    const p=next.players.get('a');
+    choose(next,p,'notice');
+    if(schema!==3) {
+      choose(next,p,'best0');
+      assert.deepEqual([p.h.path.offer.power,p.h.path.offer.kind],[8,1]);
+      assert.equal(storage.get('waiting:a:0').kind,1);
+    }
+    assert.equal(join(next,'a').h.path.notice,false);
+  }
+});
+
+test('W4 a queued refund survives a disconnect and uses the newly earned level once',()=>{
+  const {w,storage}=setup();
+  let p=join(w,'a');
+  choose(w,p,'skill0'); choose(w,p,'stat1');
+  p.h.hurt=.5;
+  choose(w,p,'reset');
+  const pending=p.g.rev;
+  assert.ok(p.h.path.refund);
+  for(const action of ['stat0','skill0','reset']) choose(w,p,action);
+  assert.equal(p.g.rev,pending);
+  const a=w.places.korpi, boss=a.foes.find(f=>f.kind==='hirvi');
+  a.credit(boss,'a',6,1);
+  w.leave('a');
+  w.award(boss,a);
+  assert.ok(storage.get('reward:a').stats.path.refund);
+  p=join(w,'a');
+  assert.equal(p.h.lvl,4);
+  p.h.hp=42; p.paused=true;
+  w.step(.01);
+  assert.deepEqual([p.h.hp,Saga.left(p.h,'skills'),Saga.left(p.h,'stats'),p.h.path.refund],[42,3,3,false]);
+  const rev=p.g.rev;
+  w.step(.01);
+  assert.equal(p.g.rev,rev);
+  choose(w,p,'skill3');
+  for(const action of ['skill0','reset','basic3']) choose(w,p,action,pending);
+  assert.equal(p.g.rev,rev+1);
+  assert.equal(p.h.path.skills[3],1);
+});
+
+test('W1 bow taps, release at full draw, duplicate presses, swap and interruptions',()=>{
+  const {w}=setup();
+  const p=w.join('archer',{...save(),rest:newGame().rest},'Testi','haalari',10);
+  const a=w.places.maa;
+  let seq=0;
+  const send=input=>w.command(p,{seq:++seq,blocks:Land.around(p.h),...input});
+  const step=n=>{for(let i=0;i<n;i++) w.step(.01);};
+  send({action:'basic2',rev:0});
+  send({tap:true,press:1,hit:true});
+  send({hit:false});
+  send({tap:true,press:1});
+  step(1);
+  assert.equal(p.h.draw,0);
+  assert.equal(a.shots.length,1);
+  const arrow=a.shots[0];
+  assert.equal(arrow.dmg,.85*p.h.damage);
+  send({action:'basic3',rev:p.g.rev});
+  step(1);
+  assert.equal(arrow.type,2);
+  assert.equal(Saga.kind(p.h.path),3);
+  send({action:'basic2',rev:p.g.rev});
+  step(30);
+  send({tap:true,press:2,hit:true});
+  step(25);
+  assert.ok(p.h.draw>0);
+  send({hit:false});
+  step(1);
+  assert.equal(a.shots.find(s=>s.cue==='2.1').dmg,2.4*p.h.damage);
+  step(30);
+  let press=2;
+  for(const stop of [{pause:true},{cancel:true},{dodge:true,roll:123},{action:'basic2',rev:p.g.rev}]) {
+    send({tap:true,press:++press,hit:true});
+    step(2);
+    assert.ok(p.h.draw>0);
+    send(stop);
+    step(60);
+    assert.equal(p.h.draw,0);
+    assert.ok(!a.shots.some(s=>s.cue===press+'.1'));
+  }
+  assert.deepEqual(w.snapshot(p).fx.filter(f=>f[0]==='swing').map(f=>f[3]),['1.1','2.1','3.1','4.1','5.1','6.1']);
+});
+
+test('W3 all specials work before fire, incompatible weapons cannot cast, piercing hits once',()=>{
+  for(const skill of [2,5,8,11]) {
+    const g=newGame(),h=g.heroes[0];
+    h.lvl=4; g.sword=true;
+    const act=a=>Saga.act(g,h,a);
+    for(let i=skill-2;i<=skill;i++) assert.ok(act('skill'+i));
+    assert.ok(act('select'+skill));
+    if(skill===5) {
+      h.word=2;
+      stepHero(g,h,{cast:true},.01);
+      assert.equal(h.word,2);
+      assert.ok(act('basic2'));
+    }
+    h.word=0;
+    for(let i=0;i<810;i++) stepHero(g,h,{},.01);
+    assert.ok(h.word>=1);
+    g.foes=[1,2].map(()=>newFoe('susi',h.x,h.z-1));
+    for(const f of g.foes) f.hp=f.maxHp=200;
+    stepHero(g,h,{cast:true,spell:1},.01);
+    assert.ok(h.word<1 && h.wordT>0);
+    for(let i=0;i<12;i++) stepShots(g,.01);
+    if(skill===11) assert.ok(h.shield);
+    else for(const f of g.foes) {
+      assert.ok(f.hp<200);
+      if(skill===5) assert.equal(f.hp,200-Math.round(h.damage*1.15));
+      if(skill===8) assert.ok(f.slow>0);
+    }
+    const charge=h.word;
+    assert.ok(act('reset'));
+    assert.equal(h.shield,0);
+    assert.equal(h.word,charge);
+    assert.equal(h.path.special,-1);
+  }
+});

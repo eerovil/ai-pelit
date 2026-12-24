@@ -32,7 +32,7 @@ function cellsOf(id, letter) {
 function enter(g, id, at) {
   if (g.client>=6) g.generation=(g.generation||0)+1;
   g.area = id; g.shots = []; g.drops = []; g.down = 0;
-  for (const h of g.heroes) Object.assign(h, { x: at.x, z: at.z, swing: 0, dodge: 0, hurt: 0, did: true });
+  for (const h of g.heroes) Object.assign(h, { x: at.x, z: at.z, swing: 0, draw: 0, dodge: 0, hurt: 0, did: true });
   g.foes = [];
   if(g.client===7) g.ground=new Set();
   if(g.client===7 && Land.outside(id)) { Land.enterWorld(g); return; }
@@ -166,7 +166,7 @@ function stepHero(g, h, inp, dt) {
   }
   const action=b.special;
   if (inp.cast && (action===-1?g.fire:Saga.usable(b)) && h.word >= 1 && h.wordT <= 0) {
-    h.word -= 1; h.wordT = 0.45;
+    h.action=action; h.word -= 1; h.wordT = 0.45;
     const f = nearFoe(g, h, 10);
     if (f) h.a = Math.atan2(f.x - h.x, f.z - h.z);
     const rank=b.skills[action];
@@ -202,7 +202,7 @@ function strike(g, h) {
     const bow=kind===2, v=bow?17:12;
     g.shots.push({mine:true,cue:h.swingId,type:kind,owner:h.id,step:g.q,x:h.x,z:h.z,
       dx:Math.sin(h.a),dz:Math.cos(h.a),v,t:(bow?9+.5*range:7)/v,
-      radius:bow?0:1,dmg:damage*(bow?(full?2.15:.85):1.95),distance:0});
+      radius:bow?0:1,dmg:damage*(bow?(full?2.4:.85):1.95),distance:0});
     return;
   }
   const last = h.combo === 2;
@@ -344,7 +344,11 @@ function pack(g) { const h = g.heroes[0]; return { v: SAVE_V, story: {chapter: g
 // The game a save holds, or null when it cannot be read as one.
 function unpack(s) {
   const num = (v, a, b) => Number.isInteger(v) && v >= a && v <= b;
-  if (s?.story) {
+  if(!s || ['sword','fire','open'].some(k=>typeof s[k]!=='boolean') ||
+      (s.registered!==undefined && typeof s.registered!=='boolean') ||
+      (s.rev!==undefined && !num(s.rev,0,Number.MAX_SAFE_INTEGER)) ||
+      (s.story!==undefined && (!s.story || !num(s.story.chapter,1,100)))) return null;
+  if (s.story) {
     if (!Chapters.get(s.story.chapter)) return null;
     s = {...s,q:s.story.step};
   }
