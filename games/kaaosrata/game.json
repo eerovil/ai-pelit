@@ -100,6 +100,13 @@
       "note": "Radan pinnat, viivat ja varjot eivät enää välky toistensa läpi kaukana.",
       "request": "Kaaosrata v14 (kaaosrata): z-fighting-korjaus (grafiikka-3). Pinnat, jotka on piirretty toistensa päälle (maa, tiet, viivat, varjot, merkinnät), eivät saa enää välkkyä toistensa läpi kaukana. Pelin muu toiminta pysyy ennallaan.",
       "issue": "eerovil/ai-pelit#663"
+    },
+    {
+      "n": 15,
+      "date": "2026-12-24",
+      "note": "Peli sai hiljaisen taustamusiikin ja oman äänen hypylle.",
+      "request": "Lisää yhteinen hiljainen taustamusiikki, erillinen muistava musiikkikytkin ja pelikohtainen äänitehoste. Säilytä vanhat äänet varalla.",
+      "issue": "eerovil/ai-pelit#746"
     }
   ]
 }

@@ -51,6 +51,13 @@
       "note": "Lattia, laava ja ohuet pinnat eivät enää välky toistensa läpi.",
       "request": "Lattia on laavaa v7 (lattia-on-laavaa): z-fighting-korjaus (grafiikka-3). Pinnat, jotka on piirretty toistensa päälle (maa, tiet, viivat, varjot, merkinnät), eivät saa enää välkkyä toistensa läpi kaukana. Pelin muu toiminta pysyy ennallaan.",
       "issue": "eerovil/ai-pelit#664"
+    },
+    {
+      "n": 8,
+      "date": "2026-12-24",
+      "note": "Peli sai hiljaisen taustamusiikin ja oman äänen laavaan putoamiselle.",
+      "request": "Lisää yhteinen hiljainen taustamusiikki, erillinen muistava musiikkikytkin ja pelikohtainen äänitehoste. Säilytä vanhat äänet varalla.",
+      "issue": "eerovil/ai-pelit#746"
     }
   ]
 }
