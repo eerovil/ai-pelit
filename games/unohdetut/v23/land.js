@@ -190,12 +190,17 @@ const Land=(()=>{
   // A shared creature and its projectiles stay on the side where it spawned.
   function boundary(x,z) {
     const id=region(Math.floor(x/CELL),Math.floor(z/CELL));
-    return chapter(id)<3 ? 0 : id==='3:maki' || id==='4:laituri' || id==='5:mylly'?id:chapter(id);
+    return chapter(id)<3 ? 0 : id==='3:maki' || id==='4:laituri' || id==='5:mylly' || id==='6:kari'?id:chapter(id);
   }
-  const millExit=()=>({x:mid(51),z:mid(origins['5:ranta'][1]+Chapters.atlas.get(5).land.ranta[3]-1)});
+  function entry(n) {
+    const [x,z]=Chapters.atlas.get(n).entry;
+    return {x:mid(x),z:mid(z)};
+  }
   function crossing(g,x,z) {
-    if(g.chapter!==4 || g.q!==4 || !g.first || !g.sampo || !g.client) return false;
-    const edge=millExit();
+    const n=g.chapter+1;
+    if(!g.client || !g.first || !g.sampo || n>(g.through||5) || !Chapters.atlas.get(n)?.entry ||
+       g.q!==Chapters.get(g.chapter)?.last) return false;
+    const edge=entry(n);
     return mid(z)===edge.z && (mid(x)===edge.x || mid(x)===edge.x+CELL);
   }
   function blocked(g,c,x,z) {
@@ -234,7 +239,13 @@ const Land=(()=>{
       const from=chapter(region(x,z)),to=chapter(region(Math.floor(goal.x/CELL),Math.floor(goal.z/CELL)));
       if(from<=3 && to>=5) goal={x:mid(52),z:mid(-106)};
       // A route to older errands may already point at the far bank in Tuonela.
-      if(from>=5 && to<=4) goal=millExit();
+      if(from>=5 && to<=4) goal=entry(5);
+    }
+    // Stop guidance at the nearest unloaded stretch of the island chain.
+    for(let n=5;n<g.chapter;n++) if(!Chapters.loaded.has(n)) {
+      const from=chapter(region(x,z)),to=chapter(region(Math.floor(goal.x/CELL),Math.floor(goal.z/CELL)));
+      if(from<n && to>n) goal={...entry(n),z:entry(n).z+CELL};
+      if(from>n && to<=n) goal=entry(n+1);
     }
     const tx=Math.floor(goal.x/CELL),tz=Math.floor(goal.z/CELL);
     if(Math.hypot(tx-x,tz-z)<3) return goal;
@@ -293,6 +304,6 @@ const Land=(()=>{
     return null;
   }
   Object.defineProperty(AREAS,'maa',{value:{name:'Pohjan polut',theme:'kyla',map:[]}});
-  return {millExit,crossing,boundary,sites,paths,size,register,fires,chapter,needed,origins,outside,point,region,here,around,block,get,tile,trim,cells,local,enterWorld,blocked,permits,guide,target,cache};
+  return {entry,crossing,boundary,sites,paths,size,register,fires,chapter,needed,origins,outside,point,region,here,around,block,get,tile,trim,cells,local,enterWorld,blocked,permits,guide,target,cache};
 })();
 if(typeof window==='undefined') globalThis.Land=Land;

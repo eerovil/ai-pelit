@@ -10,7 +10,7 @@ import pytest
 from conftest import ROOT, turn
 
 pytestmark = pytest.mark.alone
-URL = "games/unohdetut/v22/"
+URL = "games/unohdetut/v23/"
 KEY = "ai-pelit:unohdetut:"
 FINGER = """([t, id, x, y]) => document.getElementById('c').dispatchEvent(new PointerEvent(t,
   { pointerId: id, clientX: x, clientY: y, bubbles: true, pointerType: 'touch' }))"""
@@ -1752,6 +1752,7 @@ def test_g2_turso_recommendation_and_recovery(site, context, width, height):
 
 def test_v18_places_and_foes(page):
     start(page)
+    page.evaluate("Promise.all([3,4,5,6].map(Chapters.load)).then(()=>true)")
     result = page.evaluate("""() => {
       const events=[], h=game.heroes[0], s={hero:h};
       AiPelitTausta.cue=(name,volume,rate)=>{events.push([name,rate]); return true;};
@@ -1761,7 +1762,20 @@ def test_v18_places_and_foes(page):
       performance.now=()=>now;
       game.foes=[];
       soundscape.reset();
-      for(const area of ['kyla','metsa','korpi','2:saari','2:sydan','2:selka']) {
+      const areas=['kyla','metsa','korpi','2:saari','2:sydan','2:selka'];
+      const kinds=['susi','halla','kanto','hirvi','rapu','usva','uppo','turso'];
+      for(const n of [6,5,4,3]) {
+        const c=Chapters.get(n);
+        for(const local of Object.keys(c.areas)) {
+          if(!c.accents?.[local]) throw Error('Missing accent: '+local);
+          areas.push(n+':'+local);
+        }
+        for(const [kind,enemy] of Object.entries(c.enemies)) {
+          if(!enemy.call) throw Error('Missing call: '+kind);
+          kinds.push(kind);
+        }
+      }
+      for(const area of areas) {
         soundscape.snapshot(s,area);
         soundscape.outdoors(area,h);
         now+=1300;
@@ -1769,22 +1783,24 @@ def test_v18_places_and_foes(page):
       }
       const places=events.splice(0).map(e=>e[0]);
       const foes=[];
-      for(const kind of ['susi','halla','kanto','hirvi','rapu','usva','uppo','turso']) {
+      for(const kind of kinds) {
         const f={kind,life:kind,st:'idle',hp:5,x:h.x,z:h.z};
         game.foes=[f];
-        soundscape.snapshot(s,'2:selka');
+        soundscape.snapshot(s,areas.at(-1));
         f.st='wind';
-        soundscape.snapshot(s,'2:selka');
-        soundscape.snapshot(s,'2:selka');
+        soundscape.snapshot(s,areas.at(-1));
+        soundscape.snapshot(s,areas.at(-1));
         eventSound(['fell',h.x,h.z,kind]);
         foes.push(events.splice(0));
       }
-      return {places,foes};
+      return {places,foes,kinds,areas};
     }""")
-    assert result['places'].count('region') == 5
+    assert result['places'].count('region') == len(result['areas']) - 1
+    assert len([x for x in result['places'] if x not in ('gongi', 'region')]) == len(result['areas'])
     assert {'metalli', 'birds', 'crow', 'surf', 'kupla', 'crack'} <= set(result['places'])
     assert all(len(pair) == 2 and pair[0] != pair[1] for pair in result['foes'])
-    assert len({tuple(pair[0]) for pair in result['foes']}) == 8
+    assert len({tuple(pair[0]) for pair in result['foes']}) == len(result['kinds'])
+    assert result['foes'][result['kinds'].index('harka')][0][0] == 'roar'
 
 
 def test_v18_confirmed_rewards_and_low_health(page):
@@ -2165,4 +2181,53 @@ def test_sampo_walk(site, context, tmp_path, width, height):
     }""")
     text = p.evaluate("talkMill('siru')")
     assert all(word in text for word in ('Ilpo','merisuolaa','meidän viljamme'))
+    assert not p.errors
+
+
+@pytest.mark.parametrize("width,height", [(360,740),(740,360)])
+def test_salt_crossing_to_gold(site, context, width, height):
+    """S2/S4/S6 Walk from the old mill through the whole chapter by touch."""
+    p = open_game(site, context, save(q=8, lvl=19, rest={"area":"kyla","x":17,"z":17}),
+                  size={"width":width,"height":height})
+    p.tap('#go')
+    p.evaluate("""async()=>{
+      window.HOLD=true;
+      await Promise.all([2,3,4,5,6].map(Chapters.load));
+      sim.change(player,()=>{
+        Object.assign(player.g,{chapter:5,q:3,first:1,seen:1});
+        Object.assign(player.h,{x:mid(51),z:mid(-212)});
+        for(let slot=0;slot<3;slot++){
+          Saga.add(player.h.path,{slot,...(slot?{}:{kind:1}),chapter:6,power:Saga.growth(6).gear,rare:0});
+          Saga.act(player.g,player.h,'use'+slot);
+        }
+        player.h.hp=player.h.maxHp;
+        return true;
+      });
+      WorldLink.tick({},.01);
+    }""")
+    got=p.evaluate(PLAY,["game.chapter===6 && game.q===3",90])
+    assert got["ok"], got
+    assert set(got["areas"]) >= {"6:salmi","6:luoto","6:kari"}
+    assert all(word in " ".join(got["said"]) for word in ("juomavesi","makeaa","Väistä"))
+    assert p.evaluate("mode")== "card"
+    assert all(word in p.evaluate("Chapters.get(6).end.join(' ')") for word in
+               ("Aunen kylän","Ilpo","kultaa"))
+    assert not p.errors
+
+
+def test_salt_save_never_sent_to_flour_worker(site,context):
+    p=open_game(site,context,save(q=2,lvl=19,story={"chapter":6,"step":2,"first":1,"seen":1}),
+                simulate=False)
+    p.evaluate("""()=>{
+      window.sent=[];
+      window.WebSocket=class {
+        constructor(){ window.ws=this; this.readyState=1; queueMicrotask(()=>this.onopen()); }
+        send(text){ sent.push(JSON.parse(text)); }
+        close(code){ window.reason=code; }
+      };
+    }""")
+    p.tap('#go')
+    p.wait_for_function('sent.length===1')
+    p.evaluate("ws.onmessage({data:JSON.stringify({version:21,sampo:true})})")
+    assert p.evaluate("[reason,sent]")==[4002,[{"v":21,"probe":True,"seq":1,"sampo":True,"through":6}]]
     assert not p.errors

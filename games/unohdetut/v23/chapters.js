@@ -21,10 +21,14 @@ const Chapters=(()=>{
   fires:['4:laituri/10/7','4:suvanto/9/21'],file:'chapter4.js',
   errands:['Ruokopilli','Väärä varjo','Koiran kello'],
   land:{laituri:[40,-120,24,14],ruoko:[40,-138,24,18],suvanto:[40,-162,24,24]}});
-  atlas.set(5,{name:'Sammon siru',names:{ranta:'Akanranta',kyla:'Lyhdekylä',mylly:'Kivimylly'},
+  atlas.set(5,{name:'Sammon siru',entry:[51,-163],names:{ranta:'Akanranta',kyla:'Lyhdekylä',mylly:'Kivimylly'},
     fires:['5:ranta/13/4','5:kyla/8/2'],file:'chapter5.js',
     errands:['Viimeinen leipä','Tyhjä säkki','Mustakylki'],
     land:{ranta:[40,-178,24,16],kyla:[40,-198,24,20],mylly:[40,-212,24,14]}});
+  atlas.set(6,{name:'Suolamylly',entry:[51,-213],names:{salmi:'Suolasalmi',luoto:'Janoluoto',kari:'Härkäkari'},
+    fires:['6:salmi/14/5','6:luoto/8/3'],file:'chapter6.js',
+    errands:['Sadepaita','Verkon silmät','Hylkeen laulu'],
+    land:{salmi:[40,-228,24,16],luoto:[40,-248,24,20],kari:[40,-262,24,14]}});
   const factories=new Map();
   function prune(active) {
     for(const [n,c] of loaded) {
