@@ -51,10 +51,12 @@ Moved here unchanged from `AGENTS.md` (#558), which keeps a short form and links
    installed app may turn, so a new version also plays at 740 × 360 — menus and end screens fit
    without scrolling, buttons sit where thumbs rest, and turning the phone mid-round keeps the
    round.
-5. **Saves stay on the phone, and survive new versions.** Save only to `localStorage`, under keys
+5. **Saves are in `localStorage`, and survive new versions.** Save only to `localStorage`, under keys
    `ai-pelit:<slug>:<name>` (keys starting `ai-pelit:_` belong to the shared scripts). All versions of a game share those keys: a new version must read
    the previous version's saved data (or migrate it in place) and never rename, reset or clear
-   it. Never touch another game's keys.
+   it. Never touch another game's keys. On phones the admin has joined into one player,
+   `public/siirto.js` copies these keys between them (#758): a game does nothing for it, but see
+   "Saves on several phones" in [online-extras.md](online-extras.md) for what it asks of the keys.
 6. **game.json** — `title`, one-line `description`, `category` (or a `group` that gives one), and per version `n` (rising, never reused),
    `date` (YYYY-MM-DD, the merge day), `note` (one Finnish sentence: what changed), `request`
    (the issue text) and `issue` (`eerovil/ai-pelit#<n>`). An older entry may still carry
