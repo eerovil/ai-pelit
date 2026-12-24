@@ -190,7 +190,7 @@ const Land=(()=>{
   // A shared creature and its projectiles stay on the side where it spawned.
   function boundary(x,z) {
     const id=region(Math.floor(x/CELL),Math.floor(z/CELL));
-    return chapter(id)<3 ? 0 : id==='3:maki'?id:chapter(id);
+    return chapter(id)<3 ? 0 : id==='3:maki' || id==='4:laituri'?id:chapter(id);
   }
   function blocked(g,c,x,z) {
     if(g.boundary!==undefined && boundary(mid(x),mid(z))!==g.boundary) return true;

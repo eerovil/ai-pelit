@@ -3,6 +3,7 @@ import '../games/unohdetut/v20/chapter1.js';
 import '../games/unohdetut/v20/chapters.js';
 import '../games/unohdetut/v20/chapter2.js';
 import '../games/unohdetut/v20/chapter3.js';
+import '../games/unohdetut/v20/chapter4.js';
 import '../games/unohdetut/v20/world.js';
 import "../games/unohdetut/v20/land.js";
 import '../games/unohdetut/v20/path.js';
