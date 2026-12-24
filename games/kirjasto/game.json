@@ -1,0 +1,14 @@
+{
+  "title": "Kirjastoapulainen",
+  "description": "Hyllytä kirjat, etsi kadonnut sukka, käy lounaalla ja lähde kotiin, kun työpäivä on tehty.",
+  "category": "rauhalliset",
+  "versions": [
+    {
+      "n": 1,
+      "date": "2026-12-24",
+      "note": "Ensimmäinen versio: viisi työpäivää kirjastossa, ja joka päivä jotain on hukassa.",
+      "request": "Peli, jossa ollaan kirjasto-apulainen. Siellä saattaa tapahtua esimerkiksi, no siellä pitää hyllyttää kirjoja oikeille paikoille, sitten siellä voi tapahtua vaikka jotain, että. Jonkun sukka on hävinnyt. Sitten siellä voisi olla semmonen kokous, jossa kerrotaan, että se on hävinny ja se pitää nyt löytää. Sitten se työntekijä käy aina välillä lounaalla. Ja sitten se työpäivän päätteeksi lähtee kotiin.",
+      "issue": "eerovil/ai-pelit#796"
+    }
+  ]
+}
