@@ -1,7 +1,11 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.10"
+# dependencies = ["websockets"]
+# ///
 """Measure a game's frame rate in Chrome on an Android phone over adb (#617).
 
-    python3 scripts/phone_perf.py [-s SERIAL] [--seconds 20] [--tap X,Y ...] URL [URL ...]
+    uv run --script scripts/phone_perf.py [-s SERIAL] [--seconds 20] [--tap X,Y ...] URL [URL ...]
 
 It forwards Chrome's DevTools socket to this host, opens each URL in a new tab of its own
 (the phone owner's tabs are left alone), taps the given points (CSS pixels; default the
@@ -19,6 +23,10 @@ never cuts another's connection. Every DevTools and adb call has a time limit, a
 whole run once it has the lock (`--timeout`), so a stuck run ends and frees the phone. Tabs
 and the forward a killed run left are listed in files next to the lock, and the next run closes
 them; the phone owner's own tabs are never touched.
+
+`uv run --script` brings the one package this needs (websockets). The exit code is 0 only when
+every URL was measured: 1 when one failed, 2 when websockets is missing, 3 when the phone stayed
+busy, 4 when an earlier tab would not close, 124 on a timeout.
 
 A URL may be a local build: `adb reverse tcp:8000 tcp:8000` and
 `python3 -m http.server -d _site 8000` make http://localhost:8000/ on the phone this host.
@@ -375,6 +383,10 @@ def main():
                          "seconds and taps, plus 60)")
     ap.add_argument("--gfx", type=json.loads, help='JSON options forced on lib/grafiikka setup, e.g. {"bloom": false}; {"off": true} hides the library; noUpgrade, noToneMap skip those parts')
     args = ap.parse_args()
+    if not have_websockets():  # said before the phone is touched
+        print("the Python package websockets is missing; run this as: uv run --script scripts/phone_perf.py ...",
+              file=sys.stderr)
+        return 2
     if not args.serial:
         args.serial = serial_of_only_phone()
     adb = ["adb", "-s", args.serial]
@@ -388,6 +400,14 @@ def main():
         return run_locked(adb, args)
     finally:
         lock.close()
+
+
+def have_websockets():
+    try:
+        import websockets  # noqa: F401
+    except ImportError:
+        return False
+    return True
 
 
 def serial_of_only_phone():
@@ -459,7 +479,8 @@ def run_locked(adb, args):
 
 
 def run_urls(args, deadline):
-    """Measure each URL in turn; 124 once the whole run passes DEADLINE (time.monotonic())."""
+    """Measure each URL in turn; 1 if any failed, 124 once the whole run passes DEADLINE (time.monotonic())."""
+    failed = False
     for url in args.urls:
         if LEDGER and ledger_read():  # an earlier URL's tab would not close: its game may still draw
             print(f"{url}\n  not measured: an earlier tab would not close; the next run tries again", flush=True)
@@ -475,11 +496,12 @@ def run_urls(args, deadline):
                 print(f"{url}\n  failed: timeout (whole run out of time)", flush=True)
                 return 124
             print(f"{url}\n  failed: {e}", flush=True)
+            failed = True
             continue
         print(summary(url, r), flush=True)
         if args.json:
             print(json.dumps({"url": url, **{k: v for k, v in r.items() if k != "dt"}}))
-    return 0
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":

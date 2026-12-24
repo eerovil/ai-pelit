@@ -146,7 +146,7 @@ def test_broken_url_does_not_stop_the_rest(capsys):
         raise TimeoutError("Page.navigate: no answer in 30 s")
     p.measure = broken
     args = types.SimpleNamespace(urls=["u1", "u2"], json=False)
-    assert in_thread(lambda: p.run_urls(args, time.monotonic() + 60)) == 0
+    assert in_thread(lambda: p.run_urls(args, time.monotonic() + 60)) == 1
     out = capsys.readouterr().out
     assert "u1\n  failed: Page.navigate" in out and "u2\n  failed" in out
 
@@ -314,3 +314,35 @@ def test_a_tab_that_would_not_close_stops_the_next_url(tmp_path, capsys):
     assert done == ["u1"]
     assert "u2\n  not measured" in capsys.readouterr().out
     assert p.ledger_read() == ["tab-u1"]
+
+
+def test_a_failed_url_fails_the_run_but_the_rest_are_measured(tmp_path, capsys):
+    p = load()
+    p.LEDGER = str(tmp_path / "x.tabs")
+
+    async def measure(url, args):
+        if url == "bad":
+            raise RuntimeError("page broke")
+        return {"dt": [16], "perSec": [60], "frames": 1, "dpr": 1, "inner": "1x1", "canvases": [], "bloom": None}
+    p.measure = measure
+
+    def run(*urls):
+        args = types.SimpleNamespace(urls=list(urls), json=False)
+        return in_thread(lambda: p.run_urls(args, time.monotonic() + 60))
+    assert run("bad", "good") == 1
+    out = capsys.readouterr().out
+    assert "bad\n  failed: page broke" in out and "good\n  fps median 60" in out
+    assert run("good") == 0
+
+
+def test_missing_websockets_stops_before_the_phone_is_touched(monkeypatch, capsys):
+    p = load()
+    monkeypatch.setitem(sys.modules, "websockets", None)  # makes the import fail
+    monkeypatch.setattr(sys, "argv", ["phone_perf.py", "u"])
+
+    def touched(*a, **kw):
+        raise AssertionError("touched the phone")
+    monkeypatch.setattr(p.subprocess, "run", touched)
+    p.take_lock = touched
+    assert p.main() == 2
+    assert "uv run --script" in capsys.readouterr().err
