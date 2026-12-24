@@ -56,7 +56,7 @@ def test_hide_audio(site, context, slug):
     page.wait_for_function("window.track = hideAudioStarts.find(n => n.loop && n.buffer.duration > 29)")
     page.wait_for_function("AiPelitTausta.effect()")
     assert page.evaluate(f"performance.getEntriesByName(location.origin+'/lib/tehosteet-8/{slug}.mp3').length") == 1
-    expected = {"kirkkis": 5, "koipeliini": 3, "kameleontti": 4, "koulupako": 3, "labyrintti": 3, "eukonkanto": 3}
+    expected = {"kirkkis": 5, "koipeliini": 3, "kameleontti": 4, "koulupako": 3, "labyrintti": 3, "eukonkanto": 3, "puhelinkoppi": 3}
     assert len(requests) == len(set(requests)) == expected.get(slug, 2)
     page.tap("#ai-pelit-aani-mykista")
     assert page.evaluate("track.nextNode.nextNode.gain.value") == 0
@@ -117,21 +117,28 @@ def test_cue_decode_failure_does_not_block_music_and_retries_on_tap(site, contex
     page.route("**/tehosteet-8/*", lambda route: route.fulfill(body="invalid MP3"))
     page.add_init_script("""{
       const start = AudioBufferSourceNode.prototype.start;
-      window.loops = 0;
+      window.loops = [];
+      window.stops = [];
+      const stop = AudioBufferSourceNode.prototype.stop;
+      AudioBufferSourceNode.prototype.stop = function (...args) {
+        if (this.loop) stops.push(this);
+        return stop.apply(this, args);
+      };
       AudioBufferSourceNode.prototype.start = function (...args) {
-        if (this.loop) loops++;
+        if (this.loop) loops.push(this);
         return start.apply(this, args);
       };
     }""")
     page.goto(site.url + "games/koipeliini/v3/")
     page.tap("#ai-pelit-back")
-    page.wait_for_function("loops === 1")
+    page.wait_for_function("loops.length === 1")
     assert not page.evaluate("AiPelitTausta.effect()")
     page.unroute("**/tehosteet-8/*")
     page.tap("#ai-pelit-musiikki")
     page.wait_for_function("AiPelitTausta.effect()")
+    assert page.evaluate("loops.length === 1 && stops.length === 1 && stops[0] === loops[0]")
     page.tap("#ai-pelit-musiikki")
-    assert page.evaluate("loops") == 1
+    assert page.evaluate("loops.length === 2 && stops.length === 1 && loops[1] !== loops[0]")
 
 
 def test_movement_mixes():
