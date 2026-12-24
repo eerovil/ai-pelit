@@ -60,6 +60,12 @@ function brain(g, o = {}) {
   }
   if (h.hp < hpAt(h.lvl) * 0.7) { const F = cellsOf(g.area, 'F').map(([x, z]) => ({ x: mid(x), z: mid(z) })).sort((a, b) => far(a) - far(b))[0]; if (F) return far(F) < 2.1 ? { mx: 0, mz: 0 } : toward(g, h, F.x, F.z); }
   const p = goalSpot(g); if (!p) return { mx: 0, mz: 0 };
+  if(g.chapter===9 && far(p)<1.8) {
+    const action=Chapters.get(9).objective(g)?.action;
+    if(action==='brace') return {};
+    if(action==='roll') return {dodge:true};
+    if(action==='ring' || action==='double') return {hit:true};
+  }
   const s = spotNear(g,h), want = !!s;
   if (want && s && s.x * CELL === p.x && s.z * CELL === p.z) return { mx: 0, mz: 0, talk: true };
   return Object.assign(toward(g, h, p.x, p.z), { cast: g.q === Q.RISUT && Land.here(g) === 'metsa' && far(p) < 7 });
@@ -2438,6 +2444,12 @@ def test_locks_by_touch(site,context):
     assert got["s"]>=152
     assert all(word in " ".join(got["said"]) for word in
                ("Päivätär","siimansa","vasarallaan","kellon","Kehto","Kuun talo"))
+    # Both remaining activities use the same controls after the crack.
+    for i in [3,4]:
+        p.tap('#tasks')
+        p.tap(f'[data-act=thread{i}]')
+        extra=p.evaluate(PLAY,[f'game.heroes[0].path.branches[9][{i}]===7',180])
+        assert extra['ok'] and not extra['falls'],extra
     assert not p.errors
 
 

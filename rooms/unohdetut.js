@@ -203,6 +203,7 @@ export class SharedWorld {
       if (!p) { h.path=Saga.restore(old.stats.path); Saga.derive(h); }
       gain(g,h,Saga.experience(f,h.lvl));
       const found=Saga.loot(h,f.kind,area.area==='maa'?Land.region(Math.floor(f.x0/CELL),Math.floor(f.z0/CELL)):area.area,f.chapter,hunts,f.giant);
+      if(f.chapter===9) Chapters.get(9).victory(g,f,hunts);
       if (found && !g.fx.some(e=>e[0]==='level')) g.fx.push(['hint',h.path.offer?'Reppu täynnä – valitse saalis':'Saalis repussa!']);
       const story=Chapters.get(g.chapter||1);
       if(chapter===g.chapter && f.chapter===chapter && story.boss===f.kind && q===this.bossStep(chapter) && g.q===q) {
@@ -607,6 +608,7 @@ export class SharedWorld {
         p.inputStart=this.clock-dt;
       }
       p.origin=null;
+      if(p.task && (p.paused || g.down || Land.here(g)!=='9:piha')) p.task=null;
       if (p.paused) continue;
       if (g.down > 0) {
         g.down = Math.max(0,g.down-dt);
@@ -638,6 +640,8 @@ export class SharedWorld {
           return true;
         });
       }
+      if(g.chapter>=9 && Land.here(g)==='9:piha')
+        this.change(p,()=>Chapters.get(9).play(p,dt,g.fx.slice(start)));
       const cast=g.fx.slice(start).find(e=>e[0]==='cast');
       if(cast && h.action===-3) p.answer={generation:g.generation,start:this.clock-dt,end:this.clock-dt+.6};
       if(cast && h.action===-2) this.light(a,p,cast[1],cast[2]);

@@ -50,6 +50,55 @@ function start(w,p,s) {
   assert.equal(p.talk,s.id);
 }
 function visit(w,p,s) {
+  if(s.action) {
+    const [x,z]=Land.origins[s.area];
+    at(p,x+Math.floor(s.x),z+Math.floor(s.z));
+    command(w,p,{pause:true,talk:s.id});
+    assert.ok(!p.talk);
+    command(w,p,{finish:s.id,opening:p.opening});
+    assert.equal(story.group.stage(p.g,s.i),s.j);
+    command(w,p,{});
+    const step=n=>{for(let i=0;i<n;i++) w.step(.025);};
+    const pending=()=>assert.equal(story.group.stage(p.g,s.i),s.j,s.id);
+    // Keep unrelated patrols out of these isolated movement checks.
+    const a=w.place('maa');
+    if(s.action==='hunt') {
+      step(1);
+      const f=a.foes.find(f=>f.kind==='halla' && f.chapter===9);
+      assert.ok(f);
+      a.credit(f,p.key,1,9,[]);
+      w.award(f,a);
+      pending();
+      a.credit(f,p.key);
+      w.award(f,a);
+    } else {
+      const activate=w.activate;
+      w.activate=()=>{};
+      a.foes=[];a.spawns.clear();a.shots=[];
+      Object.assign(p.h,{swing:-.01,dodge:0,hurt:0,dodgeCd:0,recovery:0});
+      step(2);
+      pending();
+      if(s.action==='brace') {
+        step(45);
+        command(w,p,{mx:1});step(1);
+        command(w,p,{});step(45);pending();step(36);
+      } else if(s.action==='roll') {
+        command(w,p,{dodge:true,roll:p.seq+1});step(1);
+      } else if(s.action==='listen') {
+        command(w,p,{mz:-1});step(14);
+      } else {
+        const ring=()=>{command(w,p,{tap:true,press:p.seq+1});step(1);};
+        ring();
+        if(s.action==='double') {
+          step(85);ring();pending();step(16);ring();
+        }
+      }
+      w.activate=activate;
+    }
+    assert.equal(story.group.stage(p.g,s.i),s.j+1,s.id);
+    command(w,p,{});
+    return;
+  }
   start(w,p,s);
   const rev=p.g.rev;
   command(w,p,{opening:p.opening,finish:s.options?s.id+':'+s.right:s.id});
@@ -145,6 +194,23 @@ function arena(w,join,key='a') {
   return p;
 }
 
+test('K2 the frost hunt counts both contributors, including one who reconnects, and no bystander',()=>{
+  const {w,join}=setup(28);
+  const a=enter(w,join),b=enter(w,join,'b'),c=enter(w,join,'c');
+  for(const p of [a,b,c]) {
+    w.change(p,()=>p.h.path.branches[9][3]=3);
+    at(p,63,-379);
+  }
+  w.step(.01);
+  const area=w.place('maa'),f=area.foes.find(f=>f.kind==='halla' && f.chapter===9);
+  area.credit(f,a.key);
+  area.credit(f,b.key,1,9,Saga.hunts(b.h.path));
+  w.leave(b.key);
+  f.hp=0;
+  w.step(.01);
+  assert.deepEqual([a,join('b'),c].map(p=>story.group.stage(p.g,3)),[4,4,3]);
+});
+
 test('K4 pursuit wins with sword, bow and rune, camping fails',()=>{
   const results=[];
   for(const kind of [1,2,3]) for(const moving of [false,true]) {
@@ -169,7 +235,7 @@ test('K4 pursuit wins with sword, bow and rune, camping fails',()=>{
     }
     results.push({kind,moving,seconds:+(i/60).toFixed(2),hp:h.hp,left:f.hp,step:p.g.q});
   }
-  console.log(results);
+
   for(const r of results) assert.equal(r.step,r.moving?4:3);
 });
 

@@ -180,6 +180,7 @@ window.THREE_LIB.then(T => {
       ];
       Chapters.get(9).paths.forEach((p,i)=>{
         for(const s of p.targets.slice(1,-1)) {
+          if(s.action==='listen') continue;
           const x=s.x+33.5,z=s.z-398.5;
           if(contains(x,z)) landmark(clues[i],mid(x),mid(z));
         }
@@ -1038,16 +1039,19 @@ window.THREE_LIB.then(T => {
     });
     if(region==='9:piha' && g.chapter>=9) {
       const story=Chapters.get(9);
-      const near=story.paths.map((p,i)=>({s:p.targets[0],i})).sort((a,b)=>
+      const near=story.paths.map((p,i)=>({s:p.targets[0],i}));
+      near.push({s:story.paths[4].targets[2],i:4});
+      near.sort((a,b)=>
         Math.hypot(a.s.x+34-h.x/CELL,a.s.z-398-h.z/CELL)-Math.hypot(b.s.x+34-h.x/CELL,b.s.z-398-h.z/CELL));
       helpers.forEach(({actor,mark},j)=>{
         const {s,i}=near[j];
         actor.position.set((s.x+34)*CELL,0,(s.z-398)*CELL);
         actor.visible=actor.position.distanceTo(hero.position)<20;
         if(!actor.visible) return;
-        actor.rotation.y=Math.atan2(h.x-actor.position.x,h.z-actor.position.z);
+        const guard=s.action==='listen';
+        actor.rotation.y=guard?0:Math.atan2(h.x-actor.position.x,h.z-actor.position.z);
         pose(actor,t+i,0);
-        mark.visible=!!g.q && !story.group.complete(g,i);
+        mark.visible=guard?s.active(g):!!g.q && !story.group.complete(g,i);
         mark.position.copy(actor.position); mark.position.y=2.6+.1*Math.sin(t*3);
         mark.rotation.y=t*2;
       });

@@ -329,8 +329,10 @@ const Saga = (() => {
     add(b,{slot,quest:true,...(e.kind?{kind:e.kind}:{}),power:Math.max(lvl+3*n,b.best[slot]+1),chapter:n,name:e.reward,rare:2});
   }
   function hunts(b) {
-    return Object.entries(b.jobs||{}).filter(([,v])=>v[1]===1 || v[1]===2)
+    const jobs=Object.entries(b.jobs||{}).filter(([,v])=>v[1]===1 || v[1]===2)
       .map(([i,v])=>i+':'+v[0]);
+    if(b.branches?.[9]?.[3]===3) jobs.push('9:vilja');
+    return jobs;
   }
   const decisions=Object.assign({},...Array.from(Chapters.atlas.values(),c=>c.decisions));
   function validJobs(b) {
