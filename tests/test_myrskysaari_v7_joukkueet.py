@@ -4,8 +4,8 @@ import json
 
 import pytest
 
-from test_myrskysaari_v6 import open_game
-from test_myrskysaari_v6_rooms import face, his, phones, rec, room  # noqa: F401
+from test_myrskysaari_v7 import open_game
+from test_myrskysaari_v7_rooms import face, his, phones, rec, room  # noqa: F401
 
 # A fresh world of eight in play, one me and three with me against four in the team modes.
 # `step` runs a moment of the rules; nobody moves by itself.

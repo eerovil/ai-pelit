@@ -9,7 +9,7 @@ import pytest
 
 from conftest import ROOT, turn
 
-URL = "games/myrskysaari/v6/"
+URL = "games/myrskysaari/v7/"
 KEY = "ai-pelit:myrskysaari:"
 TOUCH = """([t, id, x, y]) => document.getElementById('c').dispatchEvent(new PointerEvent(t,
   { pointerId: id, clientX: x, clientY: y, bubbles: true, pointerType: 'touch' }))"""

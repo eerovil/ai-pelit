@@ -14,8 +14,8 @@ import pytest
 from conftest import ROOT, Site, wait_for_worker
 
 VERSIONS = [
-    "games/aitajuoksu/v14", "games/areena/v9", "games/curling/v6", "games/hiihto/v18",
-    "games/jaan-alla/v10", "games/jalkapallo/v5", "games/kaahari/v7", "games/kaaosrata/v8",
+    "games/aitajuoksu/v14", "games/areena/v10", "games/curling/v6", "games/hiihto/v18",
+    "games/jaan-alla/v11", "games/jalkapallo/v5", "games/kaahari/v7", "games/kaaosrata/v8",
     "games/keihas/v21", "games/kirkkis/v11", "games/korkeushyppy/v18", "games/kuula/v15",
     "games/lentopallo/v8", "games/makihyppy/v15", "games/molkky/v8", "games/moukari/v17",
     "games/orava/v6", "games/pallorata/v9", "games/pilkki/v6", "games/pituushyppy/v21",

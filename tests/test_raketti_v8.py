@@ -10,7 +10,7 @@ import pytest
 
 from conftest import ROOT, turn
 
-URL = 'games/raketti/v7/'
+URL = 'games/raketti/v8/'
 TRIP_IDS = ['kiertorata', 'asema', 'kuu-kierto', 'kuuhun', 'kotiin', 'kivi', 'paneeli', 'tankki', 'tehdas', 'mars',
             'asunto', 'kasvihuone', 'marstehdas', 'marsista']
 

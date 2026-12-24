@@ -11,7 +11,7 @@ import pytest
 from conftest import ROOT
 from test_rooms_lib import Relay
 
-URL = "games/myrskysaari/v6/"
+URL = "games/myrskysaari/v7/"
 # On the host: the computer's players stand far away and think no more; me and the first guest face
 # each other 8 m apart in the open.
 # Down from the parachute at once.
