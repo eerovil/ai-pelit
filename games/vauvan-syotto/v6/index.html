@@ -224,7 +224,6 @@ function bite(byPlane) {
   tummy++; streak++; baby.fed++;
   addMood(byPlane ? 15 : 8);
   setAct('chew', 0.75);
-  window.AiPelitTausta?.effect('bite', { vol: 0.62 });
   sfx.nam();
   yum(byPlane ? 'Nam nam!' : ['Nam!', 'Mmm!', 'Nami!'][baby.fed % 3], '#3f9b4a');
   if (streak % 4 === 0) gainPower();
@@ -685,7 +684,6 @@ requestAnimationFrame(frame);
 window.AiPelitTausta?.select(['../musiikki-9/rauha', 0.745], {
   default: [['../tehosteet-9/vauvan-syotto', 1.68]],
   scoop: [['../tehosteet-9/marjakori', 1.9], ['../tehosteet-8/kameleontti', 0.68]],
-  bite: [['../tehosteet-8/orava', 1.4], ['../tehosteet-8/kirkkis', 1.45]],
 });
 </script>
 <script src="../../../back.js"></script>

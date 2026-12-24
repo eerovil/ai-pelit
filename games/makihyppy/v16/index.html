@@ -623,9 +623,9 @@ function landed() {
 }
 function landSound(a) {
   const loud = a.mine ? 1 : 0.6;
-  window.AiPelitTausta?.effect(a.res.landing, { vol: loud });
-  if (a.res.landing === 'fall') { S.play('tomahdys', { vol: loud }); return; }
-  const hit = S.play('lumi', { vol: loud }) | S.play('tomahdys', { vol: 0.5 * loud });
+  const cue = window.AiPelitTausta?.effect(a.res.landing, { vol: loud });
+  if (a.res.landing === 'fall') { if (!cue) S.play('tomahdys', { vol: loud }); return; }
+  const hit = cue || (S.play('lumi', { vol: loud }) | S.play('tomahdys', { vol: 0.5 * loud }));
   const big = a.res.d >= K_POINT || a.longest || a.leads;
   if (hit) { if (big) S.play('onnistui', { delay: 0.25, vol: 0.3 * loud }); }
   else { tone(120, 0.12, 'sawtooth', 0.05, 60); if (big) { setTimeout(() => tone(880, 0.12, 'sine', 0.07), 160); setTimeout(() => tone(1175, 0.2, 'sine', 0.07), 280); } }

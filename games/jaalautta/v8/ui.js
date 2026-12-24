@@ -57,13 +57,14 @@ function beep(f, d, vol) {
 const sfx = (name, opts, f) => (S && S.play(name, opts)) || (f && beep(f, 0.12, 0.04));
 // What changed since the last frame, on any phone (the host's world or a guest's copy of it).
 let seen = null;
+let crackIndex = 0;
 function soundsOf(w) {
   if (!w) { seen = null; return; }
   const now = w.seals.map(s => ({ out: !!s.out, l: s.lunges, hit: s.hit, got: s.got, stun: s.stun > 0, cr: !!s.crushed, tee: s.teeter > 0, sv: s.saved || 0 }));
   const st = { ph: w.ph, era: w.era, warn: w.warn.map(edge => edge.p + ':' + edge.i), seals: now };
   if (seen && seen.era === w.era) {
     if (seen.ph === 'count' && w.ph === 'play') sfx('gongi', { vol: 0.25 }, 520);
-    if (st.warn.some(key => !seen.warn.includes(key))) window.AiPelitTausta?.effect() || sfx('jaa', { vol: 0.35 });
+    if (st.warn.some(key => !seen.warn.includes(key))) window.AiPelitTausta?.effect(undefined, { rate: [1, 0.94, 1.06][crackIndex++ % 3] }) || sfx('jaa', { vol: 0.35 });
     now.forEach((s, i) => {
       const o = seen.seals[i], mine = w.seals[i] === me;
       if (!o) return;

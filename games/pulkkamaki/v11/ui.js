@@ -106,9 +106,10 @@ function sounds(dt) {
     slide.set({ vol: me.air || me.fin ? 0 : v * (0.19 + Math.abs(me.steer || 0) * 0.08), rate: 0.7 + v * 0.5 });
   }
 }
+let landingIndex = 0;
 function onMyEvent(e, pts) {
   if (e === 'jump') sfx('hyppy', { vol: 0.25 });
-  else if (e === 'land') window.AiPelitTausta?.effect() || sfx('lumi', { vol: 0.5 });
+  else if (e === 'land') window.AiPelitTausta?.effect(undefined, { rate: [1, 0.94, 1.06][landingIndex++ % 3] }) || sfx('lumi', { vol: 0.5 });
   else if (e === 'trick') { sfx('lasku', { vol: 0.45 }); sfx('onnistui', { vol: 0.3, delay: 0.05 }, 880); }
   else if (e === 'fall') sfx('tomahdys', { vol: 0.6 }, 140);
   else if (e === 'wall') window.AiPelitTausta?.effect('bump') || sfx('tomahdys', { vol: 0.3, rate: 1.4 }, 200);

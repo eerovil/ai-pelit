@@ -57,3 +57,58 @@ def test_curling_guest_hears_only_new_events(site, context):
       send(7,'slide',1,2);
       return cues;
     }""") == ["release", "hit", "settle"]
+
+
+@pytest.mark.alone
+def test_landing_quality_replaces_thumps_unless_unavailable(site, context):
+    site.build(ROOT / "games")
+    page = context.new_page()
+    page.goto(site.url + "games/makihyppy/v16/")
+    assert page.evaluate("""() => {
+      const heard = [];
+      S.play = key => { heard.push(key); return true };
+      for (const ready of [true, false]) {
+        AiPelitTausta.effect = key => { if (ready) heard.push(key); return ready };
+        for (const landing of ['tele', 'fall'])
+          landSound({mine:true, longest:true, res:{landing}});
+      }
+      return heard;
+    }""") == ["tele", "onnistui", "fall", "lumi", "tomahdys", "onnistui", "tomahdys"]
+
+
+def test_eating_has_one_sound(site, context):
+    site.build(ROOT / "games")
+    page = context.new_page()
+    page.goto(site.url + "games/vauvan-syotto/v6/")
+    assert page.evaluate("""() => {
+      newLevel();
+      const heard = [];
+      sfx.nam = () => heard.push('nam');
+      AiPelitTausta.effect = key => heard.push(key);
+      bite(true);
+      return heard;
+    }""") == ["nam"]
+
+
+@pytest.mark.alone
+def test_repeated_winter_cues_vary_without_random_draws(site, context):
+    site.build(ROOT / "games")
+    page = context.new_page()
+    for game, action in [
+        ("curling/v7", "clack(); clack()"),
+        ("jaalautta/v8", "soundsOf(null); for (const i of [1,2,3]) soundsOf({seals:[],warn:[{p:0,i}]})"),
+        ("pulkkamaki/v11", "onMyEvent('land'); onMyEvent('land')"),
+        ("pilkki/v9", "phase='drill'; drill=0; turnAuger(3.15); turnAuger(3.15)"),
+        ("hiihto/v19", "P.slipT=0; swish(); swish(); P.slipT=1; swish()"),
+    ]:
+        page.goto(site.url + "games/" + game + "/")
+        rates = page.evaluate("""() => {
+          const heard = [], random = Math.random;
+          AiPelitTausta.effect = (key, opts) => { if (!key) heard.push(opts?.rate); return true };
+          Math.random = () => { throw Error('game random draw') };
+          try { """ + action + """ } finally { Math.random = random }
+          return heard;
+        }""")
+        assert len(set(rates[:2])) == 2, (game, rates)
+        if game.startswith("hiihto"):
+            assert rates[2] < min(rates[:2])
