@@ -60,3 +60,13 @@ adds a persistent music switch to the master volume menu. Call
 `window.AiPelitTausta?.effect()` at the event and keep the existing sound as fallback
 when it returns false or the script is missing. New audio needs new versioned folders.
 Reuse the existing theme URL across games so the phone caches the recording once.
+
+### Check the mix at the speaker gain (#786)
+
+Measure decoded RMS after applying the player's track gain at default master volume.
+In Unohdetut v14 the adventure track at 0.22 reached −46.8 dBFS against a normal
+hit at −30.6. The owner could barely hear music. In v15 the same recording at
+0.76 reaches −36.0, and the three new tracks at 0.30 reach −35.9. Compare each
+loop with the game's frequent effects on a phone. A fixed multiplier gives very
+different results for different recordings. Keep ambience below the music and
+check the music switch during a transition.
