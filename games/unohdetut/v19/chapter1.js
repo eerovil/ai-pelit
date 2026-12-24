@@ -137,7 +137,7 @@ const GOAL = [
   'Puhu Ilpolle pajalla',
   'Hae hankaimet Ilpolta',
 ];
-const NAMES = { vipunen:'Antero Vipunen', sina: 'Sinä', lyyli: 'Lyyli', martta: 'Martta', onni: 'Onni', ilpo: 'Seppä Ilpo', kivi: 'Riimukivi', '': '' };
+const NAMES = { salli:'Salli', louhi:'Louhi', tytti:'Tuonen tytti', vipunen:'Antero Vipunen', sina: 'Sinä', lyyli: 'Lyyli', martta: 'Martta', onni: 'Onni', ilpo: 'Seppä Ilpo', kivi: 'Riimukivi', '': '' };
 const INTRO = [
   'Talvi oli pitkä. Joka yö jään yli kuului hiljainen laulu.',
   'Ja joka laulun jälkeen kylässä oli yksi vähemmän. Kukaan ei huomannut mitään.',
@@ -293,4 +293,4 @@ const ERRANDS = [
       targets:[{area:'metsa',x:10.5,z:30.5,label:'Seuraa jälkiä metsän reunalle'},{area:'kyla',x:5.5,z:6.2,label:'Seuraa jälkiä pajalle'}],
       enemy:'halla',name:'Lyylin kylmät jäljet',story:'Jäässä näkyy paljaita jalanjälkiä. Kuka pakeni hallaa?',task:'Kukista kaksi hallaa',end:'Jäljet ovat sinun kokoisesi.',reward:'Huurreviitta'}
   ];
-if (typeof window==='undefined') Object.assign(globalThis,{KIND,LETTER,ERRANDS,talk,GOAL});
+if (typeof window==='undefined') Object.assign(globalThis,{KIND,LETTER,ERRANDS,talk,GOAL,NAMES});

@@ -98,6 +98,7 @@ Chapters.add(2,()=>{
     talk:(id,g)=>id==='vipunen' && g.q>=2 ? [lines.vipunen[3]] : lines[id],
     heard(g,id) {
       if(id==='vene') crossLake(g,{area:'kyla',x:17,z:18});
+      if(g.chapter!==2) return;
       if(id==='vipunen' && !g.q || id==='kaiku' && g.q===1) g.q++;
     },
     target(g) {

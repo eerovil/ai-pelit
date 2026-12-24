@@ -11,7 +11,11 @@ const Chapters=(()=>{
       errands:['Martan kadonnut sävel','Lyylin kylmät jäljet'],land:{kyla:[0,0],metsa:[-2,-35],korpi:[-3,-69]}}],
     [2,{name:'Vipusen järvi',names:{saari:'Nukkuva saari',sydan:'Vipusen sydän',selka:'Mustanselkä'},
       fires:['2:saari/5/13','2:sydan/5/4','2:selka/5/12'],
-      errands:['Katkennut siima','Laulun nuotta','Pohjan puut'],file:'chapter2.js',land:{saari:[42,-31],selka:[42,-56]}}]
+      errands:['Katkennut siima','Laulun nuotta','Pohjan puut'],file:'chapter2.js',land:{saari:[42,-31],selka:[42,-56]}}],
+    [3,{name:'Pohjola',names:{niemi:'Neulaniemi',sirppi:'Kuunsirppi',maki:'Kivimäki'},
+      fires:['3:niemi/10/4','3:maki/11/16'],file:'chapter3.js',
+      errands:['Vene vailla soutajaa','Äänetön kello','Valkoinen sulka'],
+      land:{niemi:[40,-72,24,15],sirppi:[37,-87,30,15],maki:[40,-106,24,19]}}]
   ]);
   const factories=new Map();
   function prune(active) {

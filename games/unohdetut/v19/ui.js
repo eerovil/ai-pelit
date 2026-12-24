@@ -199,11 +199,13 @@ $('talk').addEventListener('pointerup', () => {
   WorldLink.finish(talkTo);
   talkTo = null;
 });
-function storyChanged({q,fire:word,sword}) {
+function storyChanged({chapter:previous,q,fire:word,sword}) {
   if (game.sword && !sword) sfx('metalli',.2);
   if (game.sword && !sword) say('Sait miekan! Lyö, ja väistä punaista.', 5);
   if (game.fire && !word) { say('Uusi sana: TULI', 4); sfx('nousu', 0.3); }
   if(game.chapter>1) {
+    if(previous===2 && game.chapter===3) return cards(Chapters.get(2).end);
+    if(game.chapter===3 && q===1 && game.q===2) cards(Chapters.get(3).crossing);
     const chapter=Chapters.get(game.chapter);
     if(game.q!==q && game.q===chapter.last) { cards(chapter.end); }
     return;
@@ -275,7 +277,7 @@ function happened() {
     else if (k === 'area') { letGo(); say(AREAS[Land.here(game)].name, 2.5); keep(); }
     else if (k === 'hint') say(x, 4);
     else if (k === 'burn') { say('Risukko suli! Tie korpeen on auki.', 4); keep(); }
-    else if (k === 'wake-foe' && KIND[a].boss) { say(KIND[a].name||'Hiiden hirvi', 3); }
+    else if (k === 'wake-foe' && KIND[a]?.boss) { say(a==='louhi'?'Sammuta se! Se kuulee valon.':KIND[a].name||'Hiiden hirvi', 3); }
     else if (k === 'down') say('Kaaduit. Palaat tulen ääreen.', 2.2);
     else if (k === 'wake') {
       letGo(); keep();
@@ -352,10 +354,15 @@ function hud(dt) {
     if (at && Math.hypot(o.x-h.x,o.z-h.z)>0.5) text(o.name,at[0],at[1],13,'#b1ffed','center');
   }
   for (const f of game.foes) if (f.hp < f.maxHp && !KIND[f.kind].boss) { const q = G3D.project(f.x, 2.2, f.z); if (q) bar(q[0] - 18, q[1], 36, 4, f.hp / f.maxHp, '#ff7a5c'); }
-  if (boss) { const w = Math.min(300, W - 60), y = y0 + (LAND ? 40 : 68); text(KIND[boss.kind].name||'Hiiden hirvi', W / 2, y - 16, 14, '#d8ffe9', 'center'); bar(W / 2 - w / 2, y, w, 9, boss.hp / boss.maxHp, boss.st === 'stun' ? '#ffd45a' : '#58c98f'); }
+  const highBar = !LAND && boss?.kind === 'louhi';
+  if (boss) {
+    const w = Math.min(300, W - 60), y = highBar ? top + 104 : y0 + (LAND ? 40 : 68);
+    if (!highBar) text(KIND[boss.kind].name||'Hiiden hirvi', W / 2, y - 16, 14, '#d8ffe9', 'center');
+    bar(W / 2 - w / 2, y, w, 9, boss.hp / boss.maxHp, boss.st === 'stun' ? '#ffd45a' : '#58c98f');
+  }
   nums = nums.filter(n => (n.t -= dt) > 0);
   for (const n of nums) { const q = G3D.project(n.x, 2 + (0.8 - n.t) * 1.6, n.z); if (q) { cx.globalAlpha = Math.min(1, n.t * 3); text(n.s, q[0], q[1], 17, n.c, 'center', 800); cx.globalAlpha = 1; } }
-  if (msgT > 0) { msgT -= dt; cx.globalAlpha = Math.min(1, msgT * 2); let s = 21; cx.font = `800 ${s}px system-ui,sans-serif`; while (s > 13 && cx.measureText(msg).width > W - 30) cx.font = `800 ${--s}px system-ui,sans-serif`; text(msg, W / 2, LAND ? H - SAFE.b - 26 : H * 0.3, s, '#ffe9a8', 'center', 800); cx.globalAlpha = 1; }
+  if (msgT > 0) { msgT -= dt; cx.globalAlpha = Math.min(1, msgT * 2); let s = 21; cx.font = `800 ${s}px system-ui,sans-serif`; while (s > 13 && cx.measureText(msg).width > W - 30) cx.font = `800 ${--s}px system-ui,sans-serif`; text(msg, W / 2, LAND ? H - SAFE.b - 26 : H * (highBar ? 0.65 : 0.3), s, '#ffe9a8', 'center', 800); cx.globalAlpha = 1; }
   if (stick) { cx.globalAlpha = 0.4; cx.fillStyle = '#fff'; cx.beginPath(); cx.arc(stick.x0, stick.y0, STICK * 1.25, 0, TAU); cx.fill(); cx.globalAlpha = 0.8; cx.beginPath(); cx.arc(stick.x, stick.y, 22, 0, TAU); cx.fill(); cx.globalAlpha = 1; }
   const s = spotNear(game, h);
   for (const b of buttons()) {
@@ -363,7 +370,7 @@ function hud(dt) {
     else if (b.id === 'dodge') round(b, '#3e5f9e', '💨', 'Väistä', 1 - h.dodgeCd / HERO.dodgeCd);
     else {
       const row=Saga.tree[h.path.special], ok=!row || Saga.usable(h.path);
-      round(b, ok && h.word>=1?'#d9762b':'#5a5560',row?.[3]||'🔥',
+      round(b, ok && h.word>=1?'#d9762b':'#5a5560',h.path.special===-2?'☀':row?.[3]||'🔥',
         ok?String(Math.floor(h.word)):Saga.weapons[row[2]],h.word>=HERO.words?1:h.word%1);
     }
   }

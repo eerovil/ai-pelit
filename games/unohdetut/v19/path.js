@@ -16,6 +16,7 @@ const Saga = (() => {
   const kind=b=>b.bag?.[b.worn?.[0]]?.kind || b.basic || b.kind || 1;
   const power=b=>b.weapon || (b.basic===b.gift?b.bonus:0);
   const unlocked=(b,i)=>!!tree[i]?.[3] && b.skills[i]>0;
+  const hasGlow=g=>g.chapter>3 || g.chapter===3 && g.q>=1;
   const usable=b=>unlocked(b,b.special) && (!tree[b.special][2] || tree[b.special][2]===kind(b));
   const learn=(b,i)=>!b.refund && b.skills[i]<10 && (!(i%3) || b.skills[i-1]>0);
   function derive(h) {
@@ -58,7 +59,7 @@ const Saga = (() => {
   }
   function add(b,item) {
     if(item.slot===0) {
-      item.kind=1;
+      item.kind??=1;
       if(!item.name) {
         item.kind+=b.cycle;
         b.cycle=(b.cycle+1)%3;
@@ -145,8 +146,8 @@ const Saga = (() => {
       }
       const j=job(e,b,h.lvl);
       if(j.doing && j.hunt && j.enemy===kind && credit.includes(i+':'+j.round)) {
-        b.jobs[i][1]++;
-        if(!j.round) b.quests[i]++;
+        b.jobs[i][1]=e.single?3:j.q+1;
+        if(!j.round) b.quests[i]=b.jobs[i][1];
       }
     });
   }
@@ -216,15 +217,16 @@ const Saga = (() => {
   function local(g) {
     return tasks(Land.chapter(Land.here(g)));
   }
-  function advanceJob(g,h,action) {
+  function advanceJob(g,h,action,cast=false) {
     if(!g.jobs || h.hp<=0) return false;
     const b=h.path;
     if(action===null && !b.jobs) return false;
     for(const e of local(g)) {
-      if(action===null && e.type!=='tracks') continue;
+      if(action===null && !cast && e.type!=='tracks') continue;
       const j=job(e,b,h.lvl);
       if(j.legacy || j.q===4 || !near(g,j.target)) continue;
-      const automatic=j.doing && e.type==='tracks';
+      if(!!j.target.glow!==cast) continue;
+      const automatic=cast || j.doing && e.type==='tracks';
       if(j.doing && j.hunt || action!==(automatic?null:j.action)) continue;
       const {i,n,round,q}=j;
       b.jobs??={};
@@ -250,7 +252,7 @@ const Saga = (() => {
   }
   function prize(b,e,n,lvl) {
     const slot=e.slot;
-    add(b,{slot,power:Math.max(lvl+3*n,b.best[slot]+1),chapter:n,name:e.reward,rare:2});
+    add(b,{slot,...(e.kind?{kind:e.kind}:{}),power:Math.max(lvl+3*n,b.best[slot]+1),chapter:n,name:e.reward,rare:2});
   }
   function hunts(b) {
     return Object.entries(b.jobs||{}).filter(([,v])=>v[1]===1 || v[1]===2)
@@ -311,7 +313,7 @@ const Saga = (() => {
     const b=h.path;
     b.skills.fill(0);
     b.stats.fill(0);
-    b.special=-1;
+    if(b.special!==-2) b.special=-1;
     b.refund=false;
     h.shield=0;
     derive(h);
@@ -329,6 +331,7 @@ const Saga = (() => {
     } else if (/^stat[012]$/.test(a) && !b.refund && left(h,'stats')>0) b.stats[i]++;
     else if (/^skill([0-9]|1[01])$/.test(a) && left(h,'skills')>0 && learn(b,i)) b.skills[i]++;
     else if (/^select[0-9]{1,2}$/.test(a) && unlocked(b,i)) b.special=i;
+    else if (a==='glow' && hasGlow(g)) b.special=-2;
     else if (a==='fire' && g.fire) b.special=-1;
     else if (a==='reset' && !b.refund && (b.stats.some(Boolean)||b.skills.some(Boolean))) {
       if(danger) b.refund=true;
@@ -389,12 +392,12 @@ const Saga = (() => {
       ![1,2,3].includes(b.basic) || ![0,2,3].includes(b.gift) || !count(b.bonus) || b.bonus>b.best[0] ||
       !count(b.cycle) || b.cycle>2 || !count(b.legacy) || b.legacy>Math.max(0,b.pending-1) ||
       typeof b.refund!=='boolean' || typeof b.notice!=='boolean' ||
-      (b.special!==-1 && (!count(b.special) || !unlocked(b,b.special))) ||
+      (b.special!==-2 && b.special!==-1 && (!count(b.special) || !unlocked(b,b.special))) ||
       [...b.bag,b.offer].some(x=>x?.slot===0 && ![1,2,3].includes(x.kind))) return false;
     return       ranks(b.items,2) && count(b.weapon) && b.weapon<=b.items[0] && count(b.coat) && b.coat<=b.items[1] &&
       count(b.potions) && (ranks(b.quests,2)||ranks(b.quests,300)) && b.quests.every(x=>x<=4) && validJobs(b) &&
       typeof b.fires==='string' && /^(?:[0-9a-f]{2}){100,}$/.test(b.fires);
   }
-  return {job,reachable,near,local,advanceJob,hunts,growth,taper,experience,piece,find,weakest,view,restore,tasks,fires,visit,fresh,valid,left,derive,loot,camp,act,reset,weapons,tree,kind,power,learn,usable,unlocked,errands:ERRANDS};
+  return {hasGlow,job,reachable,near,local,advanceJob,hunts,growth,taper,experience,piece,find,weakest,view,restore,tasks,fires,visit,fresh,valid,left,derive,loot,camp,act,reset,weapons,tree,kind,power,learn,usable,unlocked,errands:ERRANDS};
 })();
 if (typeof window==='undefined') globalThis.Saga=Saga;

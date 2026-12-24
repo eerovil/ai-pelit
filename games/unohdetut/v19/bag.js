@@ -193,6 +193,7 @@ const Satchel=(()=>{
       button(attributes,'reset',b.refund?'Palautus taistelun jälkeen':'Palauta pisteet ilmaiseksi',
         !b.refund && (b.stats.some(Boolean)||b.skills.some(Boolean)));
       if(b.notice) button(attributes,'notice','Ase määrää taistelutavan. Pisteet palautettu ✓');
+      if(Saga.hasGlow(game)) button(attributes,'glow',(b.special===-2?'✓ ':'')+'☀ Hohde',b.special!==-2);
       if(game.fire) button(attributes,'fire',(b.special===-1?'✓ ':'')+'🔥 Tulen sana',b.special!==-1);
       const tree=group('Taidot · '+skills+(h.lvl>100?' · Varalla '+(h.lvl-100):''));
       const glyphs=[
@@ -353,9 +354,13 @@ const Satchel=(()=>{
         if(!j.round) picture(reward,e.slot);
         box.append(reward);
         const local=j.legacy?n>1 || Land.here(game)==='kyla':Saga.near(game,j.target);
+        if(j.target?.glow) {
+          box.append(Saga.hasGlow(game)?'Valitse Hohde ja lausu se kellon kuvalla.':'Opi Hohde Sallilta Neulaniemessä.');
+          return;
+        }
         const step=j.doing && !j.hunt && e.type!=='tracks';
         const progress='●'.repeat(j.q-1>0?j.q-1:0)+'○'.repeat(Math.max(0,3-j.q));
-        const label=j.q===4?'✓ Valmis':j.doing && !step?progress+'  '+(j.q-1)+'/2':
+        const label=j.q===4?'✓ Valmis':j.doing && e.single?j.text:j.doing && !step?progress+'  '+(j.q-1)+'/2':
           !local?j.legacy?'Käy Hiljalassa':'Etsi kartalta':step?j.text:j.q===3?'Lunasta':j.round?j.verb:'Ota tehtävä';
         button(box,j.action,label,local && (!j.q || j.q===3 || step)).className='primary';
       });
