@@ -97,7 +97,7 @@ const FOE = {
     }
     if(f.move==='fan') {
       for(const ray of f.fan) g.shots.push({...ray,x:f.x,z:f.z,v:8,t:1.6,dmg:k.dmg,
-        boundary:Land.boundary(f.x,f.z),court:true});
+        chapter:f.chapter,kind:f.kind,boundary:Land.boundary(f.x,f.z),court:true});
       g.fx.push(['throw',f.x,f.z]);
       f.st='rest'; f.t+=.7;
       return;

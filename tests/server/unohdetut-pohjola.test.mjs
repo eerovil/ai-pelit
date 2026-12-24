@@ -48,14 +48,14 @@ test('P1 P2 both approaches and arms, personal crossing, fires and all story and
 function setup() {
   const rows=new Map();
   const w=new SharedWorld({get:key=>structuredClone(rows.get(key)),put:(key,v)=>rows.set(key,structuredClone(v))});
-  const save={...pack(newGame()),sword:true,open:true,fire:true};
+  const save={...pack(newGame()),lvl:Saga.growth(3).level,sword:true,open:true,fire:true};
   function join(key,chapter=3,step=2) {
     if(!rows.has('reward:'+key)) {
-      const p=w.join(key,save,key,'',12);
+      const p=w.join(key,save,key,'',19);
       w.change(p,()=>Object.assign(p.g,{chapter,q:step}));
       w.leave(key);
     }
-    return w.join(key,save,key,'',12);
+    return w.join(key,save,key,'',19);
   }
   return {w,rows,join};
 }

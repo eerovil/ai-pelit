@@ -448,6 +448,8 @@ export class SharedWorld {
     const {area,chapter,q,sword,open}=g;
     const access={area,chapter,q,sword,open,session:p.id};
     a.lights.push({id:++this.serial,x,z,start:this.clock,end:this.clock+3,owner:key,access,seen:new WeakSet()});
+    if(area==='maa' && Land.here(g)==='3:sirppi' && p.h.path.jobs)
+      this.change(p,()=>Saga.advanceJob(g,p.h,null,true));
     const story=Chapters.get(3);
     if(chapter===3 && q===1 && area==='maa' && Math.hypot(x-story.crack.x,z-story.crack.z)<=1.45)
       this.change(p,()=>{ g.q=2; return true; });
@@ -764,6 +766,11 @@ export class WorldSession {
     s.active=now;
     if (!s.p) {
       if (m.v!==19) return this.drop(ws,4002,'version');
+      if(m.probe===true && !s.probed) {
+        s.probed=true;
+        ws.send(JSON.stringify({version:19}));
+        return;
+      }
       if (typeof m.key!=='string' || !/^[a-f0-9]{32}$/.test(m.key)) return this.drop(ws,4003,'key');
       if (!unpack(m.save)) return this.drop(ws,4003,'save');
       const admit=(g,refresh)=>{

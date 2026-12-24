@@ -76,7 +76,7 @@ Chapters.add(3,()=>{
         {area:'3:sirppi',x:5.5,z:8.5,label:'Lausu Hohde',glow:true}],
       enemy:'kehraaja',slot:0,kind:2,name:'Äänetön kello',story:'Varjo heiluu. Kello ei. Salli opettaa Hohteen.',
       task:'Valaise kellon kuva',end:'Helmi! Sinähän soitit aamun.',reward:'Kajonkaari'},
-    {type:'hunt',rescue:'otso',giver:{name:'Metsästäjä',area:'3:sirppi',x:21.5,z:13.5},
+    {type:'hunt',single:true,rescue:'otso',giver:{name:'Metsästäjä',area:'3:sirppi',x:21.5,z:13.5},
       targets:[{area:'3:sirppi',x:26.5,z:7.5,label:'Valkoinen Yösiipi'}],
       enemy:'valkosiipi',slot:0,kind:3,name:'Valkoinen sulka',story:'Lintu matkii poikani vihellystä.',
       task:'Kukista valkoinen Yösiipi',end:'Otso vastaa metsästä.',reward:'Yösauva'}

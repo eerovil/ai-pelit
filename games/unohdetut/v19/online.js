@@ -2,6 +2,7 @@
 // Only input changes go up. Enemy and player positions always come from the world.
 const WorldLink = (() => {
   let unlock, waiting=0, deadline=0, actionName;
+  let updatingUntil=0;
   let socket, retry, watchdog, attempts=0, seq=0, sent='', next=0, slow=false;
   let ready=false, pending={}, previousInput={}, tracks=new Map(), stopped=false;
   const notice = message => {
@@ -49,6 +50,14 @@ const WorldLink = (() => {
       4004:'Paikka vapautettiin toiselle pelaajalle. Avaa peli uudelleen jatkaaksesi.',
       4003:'Maailmaan ei päästy. Palaa pelilistaan ja yritä uudelleen.'
     };
+    if(code===4002) {
+      updatingUntil ||= Date.now()+15*60000;
+      if(Date.now()<updatingUntil) {
+        notice('Maailmaa päivitetään. Yritetään pian uudelleen…');
+        retry=setTimeout(connect,Math.min(20000,updatingUntil-Date.now()));
+        return;
+      }
+    }
     if (permanent[code]) { stop(permanent[code]); return; }
     let delay=Math.min(30000,(1000+Math.random()*500)*2**Math.min(5,attempts++));
     if (code===4008) {
@@ -81,11 +90,16 @@ const WorldLink = (() => {
       retry=setTimeout(connect,until-Date.now()+1000);
       return;
     }
-    notice('Etsitään yhteistä maailmaa…');
+    if(updatingUntil && Date.now()>=updatingUntil) return stop('Päivitä peli palaamalla pelilistaan.');
+    if(!updatingUntil) notice('Etsitään yhteistä maailmaa…');
     const ws=socket=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/api/unohdetut');
     arm(ws);
     ws.onclose=e=>offline(ws,e.code);
     ws.onopen=()=>{
+      if(updatingUntil) ws.send(JSON.stringify({v:19,seq:1,probe:true}));
+      else join();
+    };
+    function join() {
       if (ws!==socket) return;
       let name='';
       try { name=localStorage.getItem('ai-pelit:_pelaaja:nimi'); } catch {}
@@ -98,6 +112,11 @@ const WorldLink = (() => {
       if (ws!==socket) return;
       arm(ws);
       const state=JSON.parse(e.data);
+      if(updatingUntil && state.version===19) {
+        updatingUntil=0;
+        join();
+        return;
+      }
       if(!displayable(state)) {
         latest=null; ready=false; letGo();
         notice('Pelitiedot puuttuvat. Odotetaan maailmaa…');
@@ -383,7 +402,8 @@ const WorldLink = (() => {
   function start() {
     // One writer for the entire session, including migration and restart.
     // keep() also checks the menu's original value after acquiring this lock.
-    notice('Etsitään yhteistä maailmaa…');
+    if(updatingUntil && Date.now()>=updatingUntil) return stop('Päivitä peli palaamalla pelilistaan.');
+    if(!updatingUntil) notice('Etsitään yhteistä maailmaa…');
     if (!navigator.locks) return stop('Päivitä selain, jotta peli voi tallentaa turvallisesti.');
     navigator.locks.request(KEY+'maailma',{ifAvailable:true},lock=>{
       if (!lock) return stop('Peli on auki toisessa ikkunassa. Sulje se ja avaa peli uudelleen.');

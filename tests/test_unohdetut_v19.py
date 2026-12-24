@@ -390,7 +390,18 @@ def test_a3_idle_and_a7_update(site,context):
       for(let i=0;i<600;i++) tick(1/60);
     }""")
     assert p.evaluate("sent.length")==1
-    p.evaluate("ws.onclose({code:4002})")
+    p.evaluate("""() => {
+      const original=Date.now();
+      Date.now=()=>original;
+      const timer=window.setTimeout;
+      window.setTimeout=(fn,ms,...a)=>ms===20000?(window.retryWorld=fn):timer(fn,ms,...a);
+      ws.onclose({code:4002});
+      window.advanceTime=()=>Date.now=()=>original+900001;
+    }""")
+    assert 'Maailmaa päivitetään' in p.inner_text('#network')
+    p.evaluate('retryWorld()')
+    assert p.evaluate('sent.at(-1)')=={'v':19,'seq':1,'probe':True}
+    p.evaluate('advanceTime();ws.onclose({code:4002})')
     assert "Päivitä" in p.inner_text('#network')
     assert not p.errors
 
@@ -1527,8 +1538,8 @@ def test_joint_transitions_and_release(page):
       };
       G3D.dress(null);
       const g=newGame(), frames=[], releases=[], spells=[];
-      const archer=sim.join('archer',pack(g),'Testi A','haalari',12);
-      const observer=sim.join('observer',pack(g),'Testi B','haalari',12);
+      const archer=sim.join('archer',pack(g),'Testi A','haalari',19);
+      const observer=sim.join('observer',pack(g),'Testi B','haalari',19);
       const h=g.heroes[0];
       archer.h=h;
       archer.g.sword=true;

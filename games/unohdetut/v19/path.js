@@ -59,7 +59,7 @@ const Saga = (() => {
   }
   function add(b,item) {
     if(item.slot===0) {
-      item.kind=1;
+      item.kind??=1;
       if(!item.name) {
         item.kind+=b.cycle;
         b.cycle=(b.cycle+1)%3;
@@ -146,8 +146,8 @@ const Saga = (() => {
       }
       const j=job(e,b,h.lvl);
       if(j.doing && j.hunt && j.enemy===kind && credit.includes(i+':'+j.round)) {
-        b.jobs[i][1]++;
-        if(!j.round) b.quests[i]++;
+        b.jobs[i][1]=e.single?3:j.q+1;
+        if(!j.round) b.quests[i]=b.jobs[i][1];
       }
     });
   }
@@ -217,15 +217,16 @@ const Saga = (() => {
   function local(g) {
     return tasks(Land.chapter(Land.here(g)));
   }
-  function advanceJob(g,h,action) {
+  function advanceJob(g,h,action,cast=false) {
     if(!g.jobs || h.hp<=0) return false;
     const b=h.path;
     if(action===null && !b.jobs) return false;
     for(const e of local(g)) {
-      if(action===null && e.type!=='tracks') continue;
+      if(action===null && !cast && e.type!=='tracks') continue;
       const j=job(e,b,h.lvl);
       if(j.legacy || j.q===4 || !near(g,j.target)) continue;
-      const automatic=j.doing && e.type==='tracks';
+      if(!!j.target.glow!==cast) continue;
+      const automatic=cast || j.doing && e.type==='tracks';
       if(j.doing && j.hunt || action!==(automatic?null:j.action)) continue;
       const {i,n,round,q}=j;
       b.jobs??={};
@@ -251,7 +252,7 @@ const Saga = (() => {
   }
   function prize(b,e,n,lvl) {
     const slot=e.slot;
-    add(b,{slot,power:Math.max(lvl+3*n,b.best[slot]+1),chapter:n,name:e.reward,rare:2});
+    add(b,{slot,...(e.kind?{kind:e.kind}:{}),power:Math.max(lvl+3*n,b.best[slot]+1),chapter:n,name:e.reward,rare:2});
   }
   function hunts(b) {
     return Object.entries(b.jobs||{}).filter(([,v])=>v[1]===1 || v[1]===2)
