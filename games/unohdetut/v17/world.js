@@ -82,7 +82,7 @@ function spotNear(g, h) {
   let best = null, bd = 2.6;
   const n=AREAS[g.area].chapter;
   for (const s of Chapters.get(n||1).spots) {
-    if (s.area !== g.area || !spotThere(s, n ? g.q : villageStep(g))) continue;
+    if (s.area !== g.area || !spotThere(s, n ? g.chapter>n ? Chapters.get(n).last : g.q : villageStep(g))) continue;
     const d = Math.hypot((s.x) * CELL - h.x, (s.z) * CELL - h.z);
     if (d < bd) { bd = d; best = s; }
   }

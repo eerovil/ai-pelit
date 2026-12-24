@@ -1047,7 +1047,7 @@ def test_w5_distant_chapters_do_not_build_on_the_phone(site,context):
         return [blocks,geometries,Chapters.loaded.size,reads];
       }
       const home=draw();
-      for(let n=3;n<=100;n++) {
+      for(let n=4;n<=100;n++) {
         Land.register(n,{land:{bank:[n*48,0,12,12]}});
         Chapters.add(n,()=>{
           reads++;
@@ -1055,7 +1055,7 @@ def test_w5_distant_chapters_do_not_build_on_the_phone(site,context):
         });
       }
       const expanded=draw(),samples=[];
-      for(const n of [100,4,50,82,11,69,93,3]) {
+      for(const n of [100,4,50,82,11,69,93,5]) {
         game.generation++;
         h.x=mid(n*48+3); h.z=mid(3);
         Chapters.prune(new Set([n,100]));

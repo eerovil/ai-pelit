@@ -116,9 +116,9 @@ test('W5 100 populated plots retain only nearby terrain, identities and chapter 
     console.log(label,{us:Math.round(us),bytes:Math.max(...bytes),blocks:Land.cache.size,foes:w.places.maa.foes.length});
     return [Land.cache.size,w.places.maa.foes.length,Math.max(...bytes)];
   }
-  const before=measure('two gathered');
+  const before=measure('three gathered');
   let reads=0;
-  for(let n=3;n<=100;n++) {
+  for(let n=4;n<=100;n++) {
     Land.register(n,{land:{isle:[n*48,0,12,12]}});
     Chapters.add(n,()=>{
       reads++;
@@ -137,7 +137,7 @@ test('W5 100 populated plots retain only nearby terrain, identities and chapter 
   const spread=measure('100 spread');
   assert.ok(spread[0]<=8*9 && spread[1]===8);
   assert.equal(reads,8);
-  for(let n=3;n<=100;n++) {
+  for(let n=4;n<=100;n++) {
     for(const p of people) at(p,mid(n*48+3),mid(3));
     run(w,2);
     assert.ok(Chapters.loaded.size<=5);

@@ -319,7 +319,7 @@ test('v3 A5 travel needs two discovered fires and reset keeps equipment',()=>{
 
 test('v3 A5 one hundred chapters load on demand and share neither foes nor campfires',()=>{
   let reads=0;
-  for(let n=3;n<=100;n++) Chapters.add(n,()=>{
+  for(let n=4;n<=100;n++) Chapters.add(n,()=>{
     reads++;
     return {areas:{metsa:AREAS.metsa},last:8};
   });
