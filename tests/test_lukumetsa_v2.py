@@ -365,9 +365,14 @@ def test_a_long_division_writes_each_subtraction_under_the_number(game, sum_, ro
     page.evaluate("Peli.auto = false")
     assert not any(written(page))  # nothing is given away before the first digit
     where = page.locator(".sarakkeet").bounding_box()
-    page.get_by_role("button", name=str((page.evaluate("Peli.scene.steps[0].x") + 1) % 10), exact=True).tap()
+    wrong = page.get_by_role("button", name=str((page.evaluate("Peli.scene.steps[0].x") + 1) % 10), exact=True)
+    wrong.tap()
     assert page.evaluate("Peli.scene.tries") == 1 and not any(written(page))  # nor after a wrong one
     for n, s in enumerate(page.evaluate("Peli.scene.steps")):
+        if sum_[0] == 656 and n == 0:
+            wrong.tap()  # a second wrong digit: the game writes the right one and its rows
+            assert page.evaluate("Peli.scene.at") == 1 and written(page)[:2] == ["−4", " 25"]
+            continue
         page.get_by_role("button", name=str(s["x"]), exact=True).tap()
         if sum_[0] == 1008 and n == 0:
             assert written(page)[:3] == ["− 7", "  30", ""]
