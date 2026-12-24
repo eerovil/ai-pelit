@@ -22,6 +22,44 @@ EVENTS = {
     "vain-ylos": ("jumpSound()", "hyppy"),
     "pallorata": ("sound('star')", "valinta"),
 }
+CONTRASTS = {
+    "kaaosrata": ("""
+        me = {cd:0};
+        for (const gap of [2,.3,.2,2,2,-.1,-.2,.1,2]) obstacleAudio(1,gap,1);
+    """, ["passBy", "hit"]),
+    "lattia-on-laavaa": ("""
+        me = {y:1, jumps:0}; const w = {kids:[me],ph:'play',rt:27,pieces:[{kind:'sofa'}]};
+        soundsOf(null); soundsOf(w); me.jumps++; soundsOf(w);
+        me.ground=true; me.gpId='p0'; soundsOf(w); me.ground=false; soundsOf(w);
+        me.ground=true; me.gpId='f1'; soundsOf(w); w.rt++; soundsOf(w); soundsOf(w);
+    """, ["jump", "soft", "raft", "rise"]),
+    "pomppukeppi": ("""
+        me = {i:0,p:.7,hopN:1}; const w={hares:[me],ph:'play',era:1,tiles:[1,1,1],balls:[]};
+        soundsOf(null); soundsOf(w); me.p=.9; soundsOf(w);
+        me.hopN++; me.p=0; soundsOf(w); soundsOf(w);
+        w.tiles.fill(0); soundsOf(w); soundsOf(w); w.tiles.fill(-1); soundsOf(w);
+        w.era++; w.tiles.fill(0); soundsOf(w);
+    """, ["compress", "default", "capture"]),
+    "pallorata": ("sound('bump'); sound('land');", ["block", "land"]),
+    "pomppulento": ("""
+        for (curArea=0;curArea<4;curArea++) sound('bump',.6);
+        curArea=0; for (const k of ['skip','mud','splash','spring','tramp']) sound(k,.7);
+    """, ["grass", "sand", "street", "cloud", "skip", "mud", "splash", "spring", "tramp"]),
+    "seittisankari": ("""
+        const h={x:0,y:1,z:0,vx:4,vy:-2,vz:3,st:'swing',rope:4,anchor:{x:0,y:4,z:0}};
+        webAudio(h,'air'); h.y=-1; webAudio(h,'swing'); h.vy=1; webAudio(h,'swing');
+        webAudio(h,'swing'); h.st='pull'; webAudio(h,'swing');
+    """, ["anchor", "default", "strain", "arc", "anchor"]),
+    "trampoliini": ("""
+        stand(0); mat(CONTACT*.6); mat(CONTACT*.1);
+        J.y=10; J.rot=-3.2; J.twist=.55; air(.001); air(.001);
+    """, ["bed", "flip", "twist"]),
+    "vain-ylos": ("""
+        for (const k of ['unknown','halot','grilli'])
+          footSound({on:WORLD.things.findIndex(o=>o.kind===k)},.3,1);
+    """, ["ground", "wood", "hard"]),
+}
+
 pytestmark = pytest.mark.games(*EVENTS)
 
 
@@ -54,7 +92,8 @@ def test_bounce_audio(site, context, slug):
     page.wait_for_function("window.track = bounceAudioStarts.find(n => n.loop && n.buffer.duration > 29)")
     page.wait_for_function("AiPelitTausta.effect()")
     assert page.evaluate(f"performance.getEntriesByName(location.origin+'/lib/tehosteet-7/{slug}.mp3').length") == 1
-    assert len(requests) == 2
+    assert len(requests) == len(set(requests)) >= 2
+    assert page.evaluate("track.nextNode.gain.value") == pytest.approx(0.65)
     page.tap("#ai-pelit-aani-mykista")
     assert page.evaluate("track.nextNode.nextNode.gain.value") == 0
     page.tap("#ai-pelit-aani-mykista")
@@ -85,6 +124,14 @@ def test_bounce_audio(site, context, slug):
               me.out = other.out = true; soundsOf(w);
               return bounceAudioStarts.map(n => n.nextNode.gain.value).sort();
             }""".replace("ORDER", order)) == pytest.approx([.26, .65])
+    action, expected = CONTRASTS[slug]
+    assert page.evaluate(f"""() => {{
+      const saved = AiPelitTausta.effect, events = [];
+      AiPelitTausta.effect = name => {{ events.push(name); return true; }};
+      {action}
+      AiPelitTausta.effect = saved;
+      return events;
+    }}""") == expected
     page.reload()
     assert not page.evaluate("AiPelitTausta.enabled")
     page.tap("#ai-pelit-back")
@@ -108,3 +155,12 @@ def test_bounce_audio(site, context, slug):
       {event};
       return heardOld;
     }}""") == [old, old]
+
+
+def test_each_game_uses_one_balanced_theme_and_rotates_recordings():
+    for slug in EVENTS:
+        html = next((ROOT / "games" / slug).glob("v*/index.html")).read_text()
+        assert html.count("/tausta-1/soitin.js") == 1, slug
+        assert html.index("/tausta-1/soitin.js") < html.index("Tausta?.select(") < html.index("/back.js")
+        assert "['../musiikki-7/loikka', 0.65]" in html
+        assert any(line.count("['../") >= 2 for line in html.splitlines()), slug
