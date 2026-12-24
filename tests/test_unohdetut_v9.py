@@ -1113,3 +1113,56 @@ def test_m4_illustrated_map(site, context, width, height):
         }""")
         assert colors > 25, (action, colors)
     assert not p.errors
+
+
+@pytest.mark.parametrize("width,height", [(360, 740), (740, 360)])
+def test_g1_story_bends(site, context, width, height):
+    p = open_game(site, context, save(q=6, rest={"area":"kyla","x":11.25,"z":28.75}),
+                  {"width":width, "height":height})
+    p.tap("#go")
+    p.wait_for_function("window.player && mode==='play' && G3D.project(player.h.x,0,player.h.z)")
+    samples = p.evaluate("""()=>{
+      const origin=game.heroes[0],lo=SAFE.t+(LAND?52:132),counts=[];
+      const project=G3D.project;
+      for(const q of [Q.RISUT,Q.ILPO]) {
+        const h={...origin},g={...game,heroes:[h],ground:null,q,open:q===Q.ILPO,foes:[]};
+        let arrows=0,drops=0,behind=0;
+        // Hold the real camera fixed and translate the sampled cell to the hero.
+        G3D.project=(x,y,z)=>project(origin.x+x-h.x,y,origin.z+z-h.z);
+        try {
+          for(let x=-34;x<44;x+=2) for(let z=-46;z<14;z+=2) {
+            if(!Land.region(x,z)||solidCell(g,x,z)||Land.tile(x,z)==='?') continue;
+            h.x=mid(x);h.z=mid(z);
+            const goal=goalSpot(g),way=Land.guide(g,goal),pin=storyArrow(g,lo,null,1/60);
+            if(!pin || !(pin.x>0 && pin.x<W && pin.y>0 && pin.y<H)) throw Error('missing arrow');
+            if(!G3D.project(way.x,2.7,way.z)) behind++;
+            if(pin.drop) {
+              const pt=G3D.project(goal.x,2.7,goal.z);
+              if(!pt || Math.abs(pt[0]-pin.x)>.01 || Math.abs(pt[1]-pin.y)>4.01) throw Error('false goal');
+              drops++;
+            } else {
+              const a=G3D.project(h.x,0,h.z),b=G3D.project(way.x,0,way.z);
+              if(b && Math.cos(pin.a-Math.atan2(b[1]-a[1],b[0]-a[0]))<.999) throw Error('wrong bearing');
+              if(!b && Math.sin(pin.a)<=0) throw Error('behind camera');
+              const turn=storyArrow(g,lo,{...pin,a:pin.a-1},1/60);
+              if(!(turn.a>pin.a-1 && turn.a<pin.a)) throw Error('abrupt turn');
+              arrows++;
+            }
+          }
+        } finally { G3D.project=project; }
+        counts.push([arrows,drops,behind]);
+      }
+      if(storyArrow({...game,chapter:2,q:3},lo,null,1/60)) throw Error('completed story');
+      // A route that extends behind the camera, regardless of which blocks are loaded.
+      const guide=Land.guide;
+      try {
+        const far={x:origin.x,z:origin.z+100};
+        Land.guide=()=>far;
+        const pin=storyArrow(game,lo,null,1/60);
+        if(project(far.x,2.7,far.z) || pin.drop || Math.sin(pin.a)<.99 ||
+           pin.y<=project(origin.x,0,origin.z)[1] || pin.y>=H) throw Error('lost southward arrow');
+      } finally { Land.guide=guide; }
+      return counts;
+    }""")
+    assert all(arrows > 300 and drops for arrows, drops, behind in samples), samples
+    assert not p.errors
