@@ -536,23 +536,26 @@ function showPick() {
   nf.textContent = '🛡️ Ei häviötä: ' + (noFail ? 'päällä' : 'pois');
   nf.classList.toggle('on', noFail); nf.setAttribute('aria-pressed', noFail);
 }
-document.getElementById('nofail').addEventListener('click', () => { noFail = !noFail; save('eihaviota', noFail); showPick(); });
+document.getElementById('nofail').addEventListener('click', () => { window.AiPelitTausta?.effect(); noFail = !noFail; save('eihaviota', noFail); showPick(); });
 function showMenu(result) {
   document.getElementById('result').textContent = result || '';
   document.getElementById('stats').textContent = 'Ennätys ' + best + ' pistettä · paras taso ' + topLevel;
   pick = lastPick();
   showPick();
   menu.classList.remove('hidden');
+  window.AiPelitTausta?.allowMusic(true);
 }
 document.getElementById('prev').addEventListener('click', () => { pick = Math.max(1, pick - 1); showPick(); });
 document.getElementById('next').addEventListener('click', () => { pick = Math.min(topLevel, pick + 1); showPick(); });
 document.getElementById('go').addEventListener('click', () => {
+  window.AiPelitTausta?.allowMusic(false);
   unlock(); menu.classList.add('hidden'); newGame(pick, noFail);
 });
 showMenu();
 requestAnimationFrame(loop);
 </script>
 <script src="../../../scores.js" data-game="piano" data-order="high" data-corner="top-right"></script>
+<script src="../../../lib/musiikki-9/soitin.js" data-theme="rauha" data-effect="piano"></script>
 <script src="../../../back.js"></script>
 </body>
 </html>

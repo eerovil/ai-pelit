@@ -94,7 +94,11 @@ function play(m, quiet) {
   derived = playGame(game.moves);
   anim = { from: m.from, to: m.to, t0: performance.now(), dur: 170 };
   selected = -1; drag = null; resignArmed = 0; why = null; clearTimeout(whyTimer); inspect = -1; showWhy();
-  if (!quiet) { sound(cap ? 'osuma' : 'puu', 0.3); if (/[+#]$/.test(text)) sound('naksu', 0.2); }
+  if (!quiet) {
+    if (cap) sound('osuma', 0.3);
+    else if (!window.AiPelitTausta?.effect()) sound('puu', 0.3);
+    if (/[+#]$/.test(text)) sound('naksu', 0.2);
+  }
   var st = gameStatus(derived);
   if (st.over) result = st;
   return text;
