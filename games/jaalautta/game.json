@@ -44,6 +44,13 @@
       "note": "Päällekkäin piirretyt pinnat (lautat, vesi, varjot ja merkinnät) eivät enää välky toistensa läpi.",
       "request": "Jäälautta v6 (jaalautta): z-fighting-korjaus (grafiikka-3). Pinnat, jotka on piirretty toistensa päälle (maa, tiet, viivat, varjot, merkinnät), eivät saa enää välkkyä toistensa läpi kaukana. Pelin muu toiminta pysyy ennallaan.",
       "issue": "eerovil/ai-pelit#661"
+    },
+    {
+      "n": 7,
+      "date": "2026-12-24",
+      "note": "Mukana on nyt hiljainen talvimusiikki ja uusi jään räsähdys.",
+      "request": "Part of #736: sound-batch-2\n\n[Owner decisions and approved rollout](https://github.com/eerovil/ai-pelit/issues/736#issuecomment-8020048305). Owning Work eerovil/ai-pelit#736.\n\nChosen: one tailored generated effect per game, eight shared instrumental themes across the full rollout, music quietly after a tap, persistent music switch independent of effects, documented assets, no crowd or loud sounds. Piano only gets music in its menu. Leave its playable notes alone. The owner wants to listen before each release. Build a private phone trial first. Ask the owner in chat and wait for explicit listening approval for this group before pushing public assets or opening the release PR. Previous approvals cover other groups only.\n\nAssumed group (Winter): hiihto jaalautta makihyppy pulkkamaki curling. Update each listed game to its next version after checking main and overlapping Works. Reuse the exact talvi.mp3 URL from Pilkkiminen v8. Pick an appropriate existing event per game and generate one effect with Sound. Follow docs/agents/sound.md and the Pilkkiminen pilot (#739). Reuse published recordings by URL. Extend playback in new versioned folders as needed. Keep fallback audio, offline play, saves, master mute and room voice intact. Measure MP3 size, volume, loop seams and quota before/after. Verify each game's event, menu switch, reload, hidden page and failed audio, and listen through the loop. Complete normal game PR and live checks after approval.\n\nDoubled estimate for the whole plan 2,000–4,000 changed code lines. This batch's assumed share is 360 lines excluding tests, documentation and unchanged copies. Message the owning Work if this share is exceeded. One PR and review for this batch. The previous release supplies the shared audio code to build on.",
+      "issue": "eerovil/ai-pelit#740"
     }
   ]
 }

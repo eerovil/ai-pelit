@@ -30,6 +30,7 @@ def open_game(site, context, width=360, height=740):
 
 
 def go(page):
+    # A mouse click activates desktop pointer lock and redirects later input to the canvas.
     page.tap("#free")
     page.wait_for_function("mode === 'play' && world && world.hero")
 
