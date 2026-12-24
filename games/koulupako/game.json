@@ -23,6 +23,13 @@
       "note": "Kuulet nyt putket, huoneiden huminan, takaa-ajon ja musiikin selvemmin.",
       "request": "Reilusti lisää ääniä ja kuuluva musiikki kuten Unohdetut v16:ssa. Pidä pelin kulku ja tallennukset ennallaan.",
       "issue": "eerovil/ai-pelit#798"
+    },
+    {
+      "n": 4,
+      "date": "2026-12-24",
+      "note": "Putkistossa kello jättää vihjeen näkyviin myös vaakatasossa.",
+      "request": "Koulupako v4 landscape timer obscures the wind sign in the pipes after the hatch. Keep the clue readable with the timer.",
+      "issue": "eerovil/ai-pelit#853"
     }
   ]
 }
