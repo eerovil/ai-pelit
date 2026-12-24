@@ -96,7 +96,7 @@ const WorldLink = (() => {
     arm(ws);
     ws.onclose=e=>offline(ws,e.code);
     ws.onopen=()=>{
-      if(updatingUntil || game.chapter>=5 || game.chapter===4 && game.q===4) ws.send(JSON.stringify({v:21,seq:1,probe:true,...(game.chapter>=4?{sampo:true}:{})}));
+      if(updatingUntil || game.chapter>=5 || game.chapter===4 && game.q===4) ws.send(JSON.stringify({v:21,seq:1,probe:true,...(game.chapter>=5?{through:6}:{}),...(game.chapter>=4?{sampo:true}:{})}));
       else join();
     };
     function join() {
@@ -104,7 +104,7 @@ const WorldLink = (() => {
       let name='';
       try { name=localStorage.getItem('ai-pelit:_pelaaja:nimi'); } catch {}
       seq=0; sent=''; next=0; pending={}; previousInput={};
-      const greeting={v:21,tuonela:true,sampo:true,key:game.key,name,outfit:AiPelitOutfits.current()?.id,save:pack(game)};
+      const greeting={v:21,tuonela:true,through:6,sampo:true,key:game.key,name,outfit:AiPelitOutfits.current()?.id,save:pack(game)};
       send({},greeting);
     };
     soundscape.reset();
@@ -115,7 +115,7 @@ const WorldLink = (() => {
       arm(ws);
       const state=JSON.parse(e.data);
       if(state.version===21) {
-        if(game.chapter>=4 && !state.sampo) { ws.close(4002); return; }
+        if((game.chapter>=6 || game.chapter===5 && game.q===3) && !state.through || game.chapter>=4 && !state.sampo) { ws.close(4002); return; }
         updatingUntil=0;
         join();
         return;
@@ -126,6 +126,7 @@ const WorldLink = (() => {
         return;
       }
       if(state.save.story.chapter===4 && state.save.q===4 && !state.sampo) { ws.close(4002); return; }
+      if(state.save.story.chapter===5 && state.save.q===3 && !state.through) { ws.close(4002); return; }
       if(latest && latest.generation===state.generation) {
         state.fx=latest.fx.concat(state.fx);
         state.result??=latest.result;
@@ -134,7 +135,7 @@ const WorldLink = (() => {
       const n=state.save.story.chapter;
       const arrival=state.area==='maa'
         ? Land.region(Math.floor(state.hero.x/CELL),Math.floor(state.hero.z/CELL)) : state.area;
-      const needed=[...new Set([n,Land.chapter(arrival)])].filter(k=>!Chapters.get(k));
+      const needed=[...new Set([n,Land.chapter(arrival),Land.chapter(state.save.rest?.area||arrival)])].filter(k=>!Chapters.get(k));
       if(needed.length) {
         ready=false;
         notice('Ladataan lukua…');
@@ -313,12 +314,14 @@ const WorldLink = (() => {
   function preload() {
     const wanted=new Set([game.chapter]);
     // The route from the old forest fires to Pohjola crosses the lake.
+    if(game.rest?.area) wanted.add(Land.chapter(game.rest.area));
     if(game.seek!==undefined) wanted.add(1+Math.floor(game.seek/3));
     if(game.chapter>=3 && Land.chapter(Land.here(game))===1) wanted.add(2);
     for(const key of Land.around(game.heroes[0])) for(const n of Land.needed(key)) wanted.add(n);
     Chapters.prune(wanted);
     const missing=[...wanted].filter(n=>!Chapters.get(n));
     if(!missing.length || loadingLand || game.t<retryLand) return;
+    retryLand=0;
     loadingLand=true;
     const connection=socket;
     say('Ladataan lähimaastoa…',2);
@@ -346,7 +349,7 @@ const WorldLink = (() => {
     const before={chapter:game.chapter,q:game.q,fire:game.fire,sword:game.sword};
     const {q,met,sword,fire,open,rest,rev}=s.save;
     Object.assign(game,{chapter:s.save.story.chapter,q,met,sword,fire,open});
-    Object.assign(game,{sampo:s.sampo,first:s.save.story.first,seen:s.save.story.seen,ferry:s.ferry,call:s.call,
+    Object.assign(game,{through:s.through,sampo:s.sampo,first:s.save.story.first,seen:s.save.story.seen,ferry:s.ferry,call:s.call,
       waves:s.waves||[],serverTime:s.t,received:performance.now()});
     if(game.seek!==undefined && s.hero.path.quests[game.seek]===4) delete game.seek;
     game.population=s.population;
@@ -402,6 +405,10 @@ const WorldLink = (() => {
   }
   function tick(inp,dt) {
     if (!ready) return;
+    if(retryLand && game.t>=retryLand && game.area==='maa') {
+      retryLand=0;
+      preload();
+    }
     inp=game.down ? {} : controls(inp);
     if (!game.down) predict(inp,dt);
     send(inp);
