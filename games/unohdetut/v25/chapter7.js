@@ -119,7 +119,7 @@ Chapters.add(7,()=>{
     target(g) {
       if(g.q===3) return Land.entry(8);
       if(g.q===2) return g.foes.find(f=>f.kind==='neito')||{x:mid(51),z:mid(-307)};
-      const s=spots[g.q===3?2:g.q];
+      const s=spots[g.q];
       return Land.point({area:s.area,x:CELL*s.x,z:CELL*s.z});
     }
   };

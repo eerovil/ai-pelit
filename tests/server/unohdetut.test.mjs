@@ -328,7 +328,7 @@ test('v3 A5 one hundred chapters load on demand and share neither foes nor campf
   const first=join(w,'first');
   assert.equal(reads,0);
   const rest={area:'100:metsa',x:mid(9),z:mid(3)};
-  const stats={...save(),story:{chapter:100,step:5,first:1,seen:1},rest,registered:true,rev:1,
+  const stats={...save(),story:{chapter:100,step:5,first:1,seen:1,mill:1},rest,registered:true,rev:1,
     path:{...Saga.fresh(),role:0,skills:[0,0,0]},damage:28,maxHp:130};
   storage.put('reward:later',{schema:3,won:true,rev:1,stats});
   const later=join(w,'later',save());

@@ -281,7 +281,7 @@ export class SharedWorld {
           if(s.story.chapter!==8 || s.story.step!==3 || ending>2) return;
           Object.assign(g,{mill:ending,q:4,rev:g.rev+1});
           this.store(p.key,g,old.won);
-          p.result={seq:m.seq,ok:true,ending,chapter:8};
+          p.result={seq:m.seq,ok:true,mill:ending};
           return;
         }
         const patch=Chapters.get(4).selection({...s.story,q:s.story.step,heroes:[s]},ending);
@@ -496,7 +496,7 @@ export class SharedWorld {
   light(a,p,x,z) {
     const {g,key}=p;
     const {area,chapter,q,sword,open}=g;
-    const access={area,chapter,q,sword,open,session:p.id};
+    const access={area,origin:Land.here(g),chapter,q,sword,open,session:p.id};
     a.lights.push({id:++this.serial,x,z,start:this.clock,end:this.clock+3,owner:key,access,seen:new WeakSet()});
     if(area==='maa' && ['3:sirppi','4:ruoko'].includes(Land.here(g)) && p.h.path.jobs)
       this.change(p,()=>Saga.advanceJob(g,p.h,null,true));
@@ -639,7 +639,7 @@ export class SharedWorld {
       // the permissions it had at launch. Never send these flags to peers.
       if(g.client===7) for(let i=fired;i<a.shots.length;i++) {
         const {area,chapter,q,open,sword,generation}=g;
-        a.shots[i].access={area,chapter,q,open,sword,generation,hunts:Saga.hunts(h.path),session:p.id};
+        a.shots[i].access={area,origin:Land.here(g),chapter,q,open,sword,generation,hunts:Saga.hunts(h.path),session:p.id};
       }
       for (const [key,kind] of [['tap','swing'],['dodge','dodge'],['cast','cast']]) {
         if (!input[key]) continue;

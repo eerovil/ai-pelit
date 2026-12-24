@@ -160,6 +160,21 @@ window.THREE_LIB.then(T => {
       };
       landmark(shapes[kind],mid(x),mid(z));
     }
+    if(block && AREAS['8:sali']) {
+      const brass='#edb650',ice='#a4e6ed',slate='#35314e';
+      if(contains(51,-357)) {
+        const ring=Array.from({length:36},(_,i)=>{
+          const a=i*Math.PI/18;
+          return [box,i%3?brass:ice,3.8*Math.sin(a),.035,3.8*Math.cos(a),.47,.05,i%3?.14:.74,0,a];
+        });
+        landmark([...ring,[box,brass,0,.03,2,.07,.04,24]],mid(51),mid(-357));
+      }
+      if(contains(50,-345)) landmark([
+        [rod,slate,0,.35,0,1.1,.7,1.1],[rod,brass,0,.73,0,1.14,.12,1.14],
+        [ball,ice,0,.8,0,.94,.33,.94],[ball,brass,0,1.15,0,.23,.23,.23],
+        ...[-1,1].map(s=>[box,brass,0,.97,0,.09,.08,2,0,s*.78])
+      ],mid(50),mid(-345));
+    }
     if(block && AREAS['3:niemi']) {
       const gold='#ffd574', silver='#b6eeff', red='#ff304c', stone='#35314e';
       const at=(x,z,parts)=>{ if(contains(x,z)) landmark(parts,mid(x),mid(z)); };
@@ -983,15 +998,17 @@ window.THREE_LIB.then(T => {
       if (f.st !== 'wind') continue;
       if(f.casts) {
         if(f.casts[0]?.side) {
-          const {x,z,side}=f.casts[0];
-          const span=12*CELL;
+          const {x,side}=f.casts[0];
+          if(Land.here(g)!=='8:sali') continue;
+          const [,top,width,height]=Chapters.atlas.get(8).land.sali;
+          const span=width*CELL/2;
           for(const o of [danger,blade]) {
             o.visible=true;
             o.rotation.y=side*Math.PI/2;
-            o.position.set(x,o===blade?.14:.08,z);
-            o.scale.set(18*CELL,1,span);
+            o.position.set(x,o===blade?.14:.08,(top+height/2)*CELL);
+            o.scale.set(height*CELL,1,span);
           }
-          blade.position.x+=side*span*f.t/f.t0;
+          blade.position.x+=side*8*f.t/f.t0;
           blade.scale.z=.22;
           continue;
         }

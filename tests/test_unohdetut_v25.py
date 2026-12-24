@@ -2363,6 +2363,6 @@ def test_lid_choice(site, context, width, height):
                ("särjin","sormuksen","tynnyreistä","Vilja","Kultakaupungissa","pajalle"))
     n=1 if width==360 else 2
     p.locator("#routes button").nth(n-1).tap()
-    assert p.evaluate("[game.q,game.mill,player.g.mill]")==[4,n,n]
+    assert p.evaluate("[game.q,game.mill,player.g.mill,mode]")==[4,n,n,"card"]
     assert p.evaluate("talk('sampo',game).at(-1)[1].includes('koputus')")
     assert not p.errors

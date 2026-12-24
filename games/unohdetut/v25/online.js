@@ -73,7 +73,7 @@ const WorldLink = (() => {
   function displayable(s) {
     const b=s.hero?.path;
     return Number.isSafeInteger(s.save?.rev) && s.save.rev>=(game.rev??0) &&
-      Number.isSafeInteger(s.hero?.lvl) && s.hero.lvl>0 && s.save.story &&
+      Number.isSafeInteger(s.hero?.lvl) && s.hero.lvl>0 && s.save.story && Chapters.validMill(s.save.story) &&
       [s.fx,s.foes,s.shots,s.others,b?.quests,b?.bag,b?.worn,b?.skills,b?.stats].every(Array.isArray) &&
       b.worn.length===3 && b.stats.length===3 && b.skills.length===Saga.tree.length &&
       b.bag.every(Saga.piece) && b.worn.every((i,slot)=>i===-1 || b.bag[i]?.slot===slot) &&
@@ -348,7 +348,7 @@ const WorldLink = (() => {
     const change=game.area!==s.area || (s.generation??0)!==generation;
     // Only the server can complete a conversation.
     const before={chapter:game.chapter,q:game.q,fire:game.fire,sword:game.sword};
-    const {q,met,sword,fire,open,rest,rev}=s.save;
+    const {story:{step:q},met,sword,fire,open,rest,rev}=s.save;
     Object.assign(game,{chapter:s.save.story.chapter,q,met,sword,fire,open});
     Object.assign(game,{through:s.through,sampo:s.sampo,mill:s.save.story.mill,first:s.save.story.first,seen:s.save.story.seen,ferry:s.ferry,call:s.call,
       waves:s.waves||[],serverTime:s.t,received:performance.now()});
@@ -394,7 +394,7 @@ const WorldLink = (() => {
       soundscape.snapshot(s,arrival,reply && s.result.ok && actionName);
       Satchel.confirm(game.heroes[0].lvl,reply && actionName,s.result?.ok);
       storyChanged(before);
-      if(reply && s.result.ok && !s.result.chapter && s.result.ending && actionName?.startsWith('ending:') && actionName.endsWith(':'+s.result.ending))
+      if(reply && s.result.ok && s.result.ending && actionName?.startsWith('ending:') && actionName.endsWith(':'+s.result.ending))
         cards(Chapters.get(4).endings[s.result.ending-1].lines);
       if(mode==='talk' && (talkTo==='lautta' || talkTo==='sampo' && !game.mill) && lineAt>=lines.length) showFerry();
       if (game.fx.length) happened();

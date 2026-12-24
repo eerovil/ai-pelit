@@ -81,13 +81,13 @@ Chapters.add(8,()=>{
     ['','Ahjon alta alkaa käytävä. Jään sisällä kulkevat paljaat jalanjäljet.'],
     ['meri','Tuossa on Kivimäen juuri. Kuuntele. Kaksi nopeaa iskua, yksi hidas.'],
     ['sina','Ilpon tahti. Sama kuin kultaisen torin alla.'],
-    ['','Kivessä on vasaran lovi. Sen pohjalla kiiltää punainen kalanlanka.']
+    ['','Kivessä on vasaran lovi. Sen kylkeen on raaputettu Aunen punainen kala.']
   ];
   const confession=[
     ['louhi','Taasko tulit lyömään minua? Kokeile ensin, sopiiko seppäsi vasara loveen.'],
     ['','Se sopii. Ilpo vetää vasaran syliinsä.'],
     ['ilpo','Minä särjin Sammon. Tahdoin irrottaa kultamyllyn. Silloin voisin takoa neidolle lämpimän sydämen.'],
-    ['louhi','Kirjokansi palautti lainan. Ilman sitä rauta jauhoi Aunen jyvät, imi suolan tynnyreistä ja vei Merin sormuksen.'],
+    ['louhi','Kirjokansi palautti lainan. Muistatko raudan jauhojen alla? Ilman kantta sirut veivät kylien jyvät, suolan Aunen tynnyreistä ja Merin sormuksen.'],
     ['ilpo','Minun lämpöni minä annoin itse.'],
     ['louhi','Ja kun se loppuu? Seuraavaksi mylly veisi lämmön joka tuvasta. Siksi piilotin kannen.'],
     ['','Kultaneito: Minultakin olisi voinut kysyä. Pysäytä terä, niin minä nostan kannen.'],
@@ -96,7 +96,7 @@ Chapters.add(8,()=>{
   const decision=[
     'Kultaneito laskee kirjokannen paikalleen. Hän ottaa Ilpon kädet omiinsa.',
     '”Tämän annan takaisin.” Ensimmäinen pisara putoaa Ilpon kämmeneltä.',
-    'Ilpo: Palaan pajalle. Aloitan Aunen hampaasta.',
+    'Ilpo: Palaan pajalle. Korjaan ensin kylien tyhjät siilot.',
     'Vilja leikkaa poikansa kanssa yhden lyhteen. Meri suolaa saaliin. Kultakaupungissa avataan ovet.',
     'Louhi: Kansi maksaa taas velan. Mutta jonkun on aina vahdittava, ettei sitä nosteta.'
   ];

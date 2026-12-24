@@ -104,10 +104,10 @@ const FOE = {
       for(const hero of g.heroes) if(inside(hero) && warned.get(f).has(hero) &&
           (hero.x>=f.x?1:-1)===f.side) hurtHero(g,hero,k.dmg,0,0,f);
     } else {
-    for(const {x,z} of f.casts) g.fx.push(['slam',x,z,k.radius]);
-    for(const hero of g.heroes) if(inside(hero) && f.casts.some(({x,z})=>Math.hypot(hero.x-x,hero.z-z)<k.radius)) {
-      hurtHero(g,hero,k.dmg,0,0,f);
-    }
+      for(const {x,z} of f.casts) g.fx.push(['slam',x,z,k.radius]);
+      for(const hero of g.heroes) if(inside(hero) && f.casts.some(({x,z})=>Math.hypot(hero.x-x,hero.z-z)<k.radius)) {
+        hurtHero(g,hero,k.dmg,0,0,f);
+      }
     }
     f.casts=null;
     f.st='rest'; f.t+=.55;

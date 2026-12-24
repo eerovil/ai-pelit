@@ -689,9 +689,19 @@ for(const n of [1,2]) test('L3 mill choice survives lost reply and keeps forge '
     return p.result.ok;
   };
   assert.equal(choose(3),false);
+  command(w,p,{pause:true,talk:"sampo"});
+  const stale=p.ferry;
+  w.change(p,()=>++p.h.path.iron);
+  command(w,p,{action:"ending:"+stale+":"+n});
+  assert.equal(p.result.ok,false);
+  assert.equal(p.g.q,3);
   assert.ok(choose(n));
   assert.equal(choose(3-n),false);
   assert.equal(other.g.mill,undefined);
+  at(other,50,-345);
+  const peer=w.snapshot(other);
+  assert.equal(peer.others.length,1);
+  assert.equal(JSON.stringify(peer).includes('"mill"'),false);
   w.leave('p');
   const r=join('p'),b=r.h.path;
   assert.deepEqual([r.g.mill,r.g.q],[n,4]);
@@ -707,4 +717,25 @@ for(const n of [1,2]) test('L3 mill choice survives lost reply and keeps forge '
   const row=rows.get('reward:p');
   delete row.stats.story.mill;
   assert.equal(w.validRow(row),false);
+});
+
+test('L2 late arrival misses this sweep, leaving clears the next warning',()=>{
+  const {w,join}=setup(25),a=join('a',8),b=join('b',8);
+  at(a,51,-356); at(b,51,-347);
+  for(let i=0;i<36;i++) w.step(.025);
+  const arena=w.place('maa'),f=arena.foes.find(o=>o.kind==='ahneus');
+  assert.equal(f.casts[0].side,1);
+  assert.equal(Land.permits(b.g,f),false);
+  at(b,51,-356);
+  const hp=b.h.hp;
+  f.slow=3;
+  while(f.t>.02501) w.step(.025);
+  w.step(.04);
+  assert.ok(a.h.hp<hp);
+  assert.equal(b.h.hp,hp);
+  for(let i=0;i<110 && !f.casts;i++) w.step(.025);
+  assert.equal(f.casts[0].side,-1);
+  at(a,51,-347); at(b,51,-347);
+  w.step(.025);
+  assert.ok(!arena.foes.includes(f));
 });
