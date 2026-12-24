@@ -1,13 +1,13 @@
 // One simulation per world. The private save key never appears in a snapshot.
-import '../games/unohdetut/v21/chapter1.js';
-import '../games/unohdetut/v21/chapters.js';
-import '../games/unohdetut/v21/chapter2.js';
-import '../games/unohdetut/v21/chapter3.js';
-import '../games/unohdetut/v21/chapter4.js';
-import '../games/unohdetut/v21/world.js';
-import "../games/unohdetut/v21/land.js";
-import '../games/unohdetut/v21/path.js';
-import '../games/unohdetut/v21/foes.js';
+import '../games/unohdetut/v22/chapter1.js';
+import '../games/unohdetut/v22/chapters.js';
+import '../games/unohdetut/v22/chapter2.js';
+import '../games/unohdetut/v22/chapter3.js';
+import '../games/unohdetut/v22/chapter4.js';
+import '../games/unohdetut/v22/world.js';
+import "../games/unohdetut/v22/land.js";
+import '../games/unohdetut/v22/path.js';
+import '../games/unohdetut/v22/foes.js';
 
 export class SharedWorld {
   constructor(storage, transaction=fn=>fn()) {
