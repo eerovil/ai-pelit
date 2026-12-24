@@ -1320,7 +1320,13 @@ def test_joint_transitions_and_release(page):
         return f;
       };
       G3D.dress(null);
-      const g=newGame(), h=g.heroes[0], frames=[], releases=[], spells=[];
+      const g=newGame(), frames=[], releases=[], spells=[];
+      const archer=sim.join('archer',pack(g),'Testi A','haalari',10);
+      const observer=sim.join('observer',pack(g),'Testi B','haalari',10);
+      const h=g.heroes[0];
+      archer.h=h;
+      archer.g.sword=true;
+      observer.h.x=h.x; observer.h.z=h.z;
       g.sword=g.fire=true;
       g.foes=[];
       h.a=Math.PI/2;
@@ -1330,9 +1336,8 @@ def test_joint_transitions_and_release(page):
         for(let i=0;i<n;i++){
           g.shots=[];
           stepHero(g,h,input,1/60);
-          const {x,z,a,hp,swing,draw,move,dodge,combo,wordT,action}=h;
-          g.others=[{id:'friend',outfit:'haalari',kind:h.path.basic,x:x+2,z,a,hp,
-                     swing,draw,move,dodge,combo,wordT,action,sword:true}];
+          const friend=sim.snapshot(observer).others.find(o=>o.id===archer.id);
+          g.others=[{...friend,x:friend.x+2}];
           G3D.draw(g,1/60,frames.length*1000/60);
           const row=figures.map(f=>Object.values(f.userData.joints).map(j=>j.quaternion.clone()));
           frames.push(row);
