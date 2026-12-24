@@ -72,7 +72,7 @@ const Satchel=(()=>{
         if(click) click();
         else {
           WorldLink.choose(act,rev);
-          if(act!=='next') selected=null;
+          if(act!=='next' && !act.startsWith('best')) selected=null;
         }
         refresh();
         if(tab===1) main.scrollTop=selected===null?scroll:0;
@@ -187,6 +187,9 @@ const Satchel=(()=>{
             const out=b.bag[Saga.weakest(b)];
             line('Siirtyy odottamaan: '+name(out)+' ('+effect(out)+')');
             button(card,'swap','Vaihda · '+name(out)).className='primary';
+            b.upgrades.forEach((power,slot)=>{
+              if(power) button(card,'best'+slot,'Näytä parempi: '+types[slot]+' +'+value({slot,power}));
+            });
             if(b.pending>1) button(card,'next','Seuraava löytö ('+b.pending+')');
           } else button(card,(selected===i?'off':'use')+selected,selected===i?'Riisu':'Käytä').className='primary';
         }

@@ -422,6 +422,7 @@ def test_v3_choices_by_thumb(site, context):
         p = open_game(site, context, save(rest={"area": "kyla", "x": 11.25, "z": 28.75}),
                       {"width": w, "height": h})
         p.click("#go")
+        assert "Taidot" in p.evaluate("() => {game.fx.push(['level',0,0,3]); happened(); return msg}")
         p.tap("#points", timeout=2500)
         for action in ["role2", "stat1", "stat0", "skill0", "skill2", "quest0", "quest1"]:
             if action=="quest0":
@@ -608,7 +609,7 @@ def test_b4_full_inventory(site, context):
     }""")
     p.tap('#bag')
     p.tap('[data-act=offer]')
-    p.tap('[data-act=next]')
+    p.tap('[data-act=best0]')
     assert 'Metsän terä' in p.inner_text('.detail')
     assert 'Sudenviitta' in p.inner_text('[data-act=swap]')
     p.tap('[data-act=swap]')

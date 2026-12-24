@@ -15,7 +15,7 @@ const Saga = (() => {
     ['+3 riimuun','+0,3 m räjähdykseen','+8 tulen sanaan']
   ];
   const fresh = () => ({role:0,stats:[0,0,0],skills:[0,0,0],quests:Array(300).fill(0),
-    bag:[],worn:[-1,-1,-1],pending:0,cursor:0,best:[0,0,0],charm:0,potions:0,items:[0,0],weapon:0,coat:0,fires:'00'.repeat(100)});
+    bag:[],worn:[-1,-1,-1],pending:0,cursor:0,shortcuts:[null,null,null],best:[0,0,0],charm:0,potions:0,items:[0,0],weapon:0,coat:0,fires:'00'.repeat(100)});
   const left = (h,key) => h.lvl-1-h.path[key].reduce((a,b)=>a+b,0);
   function derive(h) {
     const b=h.path;
@@ -38,6 +38,9 @@ const Saga = (() => {
       b.pending=1;
     } else {
       // The world flushes this new row in the same commit as the award.
+      // Keep the first maximum on ties so common drops cannot hide a
+      // quest upgrade. The visible offer needs no private row pointer.
+      if(item.power>b.best[item.slot]) b.shortcuts[item.slot]=b.pending-1;
       b.append=item;
       b.pending++;
     }
@@ -55,11 +58,18 @@ const Saga = (() => {
       (best<0 || x.power<b.bag[best].power)?i:best,-1);
   }
   function view(b,n) {
-    const {cursor,best,append,rotate,...rest}=b;
+    const {cursor,best,append,rotate,shortcuts,...rest}=b;
+    if(b.pending) rest.upgrades=shortcuts.map((id,s)=>id===null ||
+      b.offer.slot===s && b.offer.power===best[s] ||
+      b.bag.some(x=>x.slot===s && x.power===best[s])?0:best[s]);
     return {...rest,quests:b.quests.slice(0,n===1?2:n*3)};
   }
   function equipment(b,a) {
-    if(a==='swap' || a==='next') {
+    if(/^best[012]$/.test(a)) {
+      const slot=Number(a[4]);
+      if(b.shortcuts[slot]===null) return false;
+      b.rotate={slot};
+    } else if(a==='swap' || a==='next') {
       if(!b.offer || (a==='next' && b.pending<2)) return false;
       if(a==='swap') {
         const i=weakest(b), old=b.bag[i];
@@ -104,18 +114,14 @@ const Saga = (() => {
       b.worn=[-1,-1,-1];
       b.pending=b.cursor=0;
       b.best=[...b.items,0];
+      b.shortcuts=[null,null,null];
       b.charm=0;
       b.items.forEach((best,slot)=>{
         const worn=b[fields[slot]];
         if(worn) b.worn[slot]=b.bag.length;
         for(const power of new Set([worn,best])) if(power) {
-          const item={slot,power,chapter:1,rare:power>=4?1:0};
-          if(power===best) for(const n of [1,2]) {
-            if(n===2 && !b.quests.slice(3,6).includes(4)) continue;
-            for(const task of tasks(n)) if(task.slot===slot && b.quests[task.index]===4)
-              Object.assign(item,{name:task.reward,chapter:n,rare:2});
-          }
-          b.bag.push(item);
+          // Legacy saves record power but cannot prove which reward survived.
+          b.bag.push({slot,power,chapter:1,rare:power>=4?1:0,name:slot?'Vanha viitta':'Vanha ase'});
         }
       });
     }
@@ -206,6 +212,8 @@ const Saga = (() => {
         (b.bag[i]?.power||0)===b[fields[s]]) &&
       ranks(b.best,3) && b.bag.every(x=>x.power<=b.best[x.slot]) &&
       count(b.pending) && count(b.cursor) && b.cursor<Math.max(1,b.pending-1) &&
+      Array.isArray(b.shortcuts) && b.shortcuts.length===3 &&
+      b.shortcuts.every(id=>id===null || count(id) && id<b.pending-1) &&
       !b.append && !b.rotate && (b.pending?b.bag.length===24 && piece(b.offer) &&
         b.offer.power<=b.best[b.offer.slot]:b.offer===undefined))) return false;
     return b && count(b.role) && b.role<=3 && (!b.role || lvl>=2) &&

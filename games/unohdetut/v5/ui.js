@@ -193,7 +193,7 @@ function happened() {
     G3D.fx(f);
     if (k === 'hit') nums.push({ x, z, t: 0.8, s: String(a), c: soft ? '#b9c3d6' : '#ffffff' });
     else if (k === 'ouch') nums.push({ x, z, t: 0.8, s: '-' + a, c: '#ff6b6b' });
-    else if (k === 'level') { say('Taso ' + a + '! Jaa pisteet repussa.', 3); keep(); }
+    else if (k === 'level') { say('Taso ' + a + '! Jaa pisteet: Taidot.', 3); keep(); }
     else if (k === 'rest') { say('Tulen ääressä on turvallista', 2.5); keep(); }
     else if (k === 'area') { letGo(); say(AREAS[game.area].name, 2.5); keep(); }
     else if (k === 'hint') say(x, 4);

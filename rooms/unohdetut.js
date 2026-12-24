@@ -141,11 +141,18 @@ export class SharedWorld {
       delete path.append;
     }
     if(path.rotate) {
-      const id=slot(path.cursor), next=this.storage.get(id);
+      const target=path.rotate.slot;
+      const index=target===undefined?path.cursor:path.shortcuts[target];
+      const id=slot(index), next=this.storage.get(id);
       if(!Saga.piece(next) || next.power>path.best[next.slot]) throw Error('Missing find');
-      this.storage.put(id,path.offer);
+      if(target!==undefined && (next.slot!==target || next.power!==path.best[target])) throw Error('Invalid shortcut');
+      if(path.shortcuts[next.slot]===index) path.shortcuts[next.slot]=null;
+      const out=path.offer;
+      if(out.power===path.best[out.slot] && (out.name || path.shortcuts[out.slot]===null))
+        path.shortcuts[out.slot]=index;
+      this.storage.put(id,out);
       path.offer=next;
-      path.cursor=(path.cursor+1)%(path.pending-1);
+      if(target===undefined) path.cursor=(path.cursor+1)%(path.pending-1);
     }
     delete path.rotate;
     const stats={...pack(g),path};
