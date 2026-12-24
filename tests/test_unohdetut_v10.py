@@ -1,4 +1,4 @@
-"""Unohdetut v9 (#731): chapters 1 and 2 of the big role-playing game.
+"""Unohdetut v10 (#751): chapters 1 and 2 of the big role-playing game.
 
 The rules (world.js, foes.js, chapters.js are plain functions) are tested in the page on games of their
 own, the rest by playing with fingers. Case numbers (A1...) are the acceptance cases on the issue."""
@@ -10,7 +10,7 @@ import pytest
 from conftest import ROOT, turn
 
 pytestmark = pytest.mark.alone
-URL = "games/unohdetut/v9/"
+URL = "games/unohdetut/v10/"
 KEY = "ai-pelit:unohdetut:"
 FINGER = """([t, id, x, y]) => document.getElementById('c').dispatchEvent(new PointerEvent(t,
   { pointerId: id, clientX: x, clientY: y, bubbles: true, pointerType: 'touch' }))"""
