@@ -57,71 +57,23 @@ function keep() {
 
 // ---- Sounds: quiet, after the first tap ----
 const S = window.AiPelitAanet;
-if (S) S.load(['suhahdus','osuma','puu','tomahdys','jaa','karhu','nousu','valinta','onnistui',
-  'lumi','nams','kaiku','voitto','tappio','potku','askel','askel2','hiekka','ruoho','metalli',
-  'ketju','naksu','kupla','kello','gongi','virhe','loiskis','narina','lasi','jousi','seivas',
-  'ponnistus','lyonti','lasku','verkko','pop']);
-const sfx = (n, vol, rate=1) => S?.play(n, { vol, rate: rate * (.94 + Math.random()*.12) });
-const cue = (name, vol, fallback, rate=1) =>
-  window.AiPelitTausta?.cue(name,vol,rate*(.95+Math.random()*.1)) || sfx(fallback,.18);
-const SOUND = {
-  hit:['osuma',.35], ouch:['potku',.35,.8], dodge:['suhahdus',.16,.9],
-  cast:['suhahdus',.25,.6], blast:['tomahdys',.35,1.2], slam:['tomahdys',.4,.7],
-  crash:['puu',.45,.6], burn:['jaa',.35], throw:['jaa',.16,1.6], level:['nousu',.3],
-  heal:['nams',.26], rest:['onnistui',.25], charge:['karhu',.35,.7], rage:['karhu',.4,.6],
-  down:['tappio',.25], fell:['puu',.25,1.2], wake:['kaiku',.18], area:['gongi',.13]
-};
-function eventSound([k,x,z,a,armour]) {
-  const b=game.heroes[0].path;
-  if (k==='swing') {
-    if (Saga.kind(b)===2) return sfx('jousi',.1,.7);
-    if (Saga.kind(b)===3) return cue('rune',.55,'kaiku');
-    return window.AiPelitTausta?.effect() || sfx('suhahdus',.16,1.5);
-  }
-  if (k==='wake-foe') {
-    if (KIND[a]?.boss) return; // Boss call accompanies the name.
-    if (a==='susi') return sfx('karhu',.28,1.4);
-    if (a==='halla') return cue('crack',.38,'jaa');
-    return sfx('narina',.22,.75);
-  }
-  if (k==='hit' && armour) return sfx('metalli',.24,.7);
-  if (k==='fell' && a==='halla') return sfx('lasi',.16,.82);
-  if (k==='fell' && a==='susi') return sfx('lyonti',.24,.65);
-  if (k==='cast' && Saga.usable(b)) {
-    if (b.special===5) return cue('arrow',.5,'suhahdus');
-    if (b.special===2) return sfx('verkko',.24,.8);
-    return sfx('kaiku',.28,1.25);
-  }
-  if (k==='slam') cue('drum',.45,'lasku',.75);
-  if (k==='crash') cue('crack',.42,'jaa',.8);
-  if (k==='burn') sfx('loiskis',.16,.75);
-  if (SOUND[k]) sfx(...SOUND[k]);
+if (S) S.load(['suhahdus', 'osuma', 'puu', 'tomahdys', 'jaa', 'karhu', 'nousu', 'valinta', 'onnistui', 'lumi', 'nams', 'kaiku', 'voitto', 'tappio', 'potku']);
+const sfx = (n, vol, rate) => { if (S) S.play(n, { vol, rate: rate || 1 }); };
+const SOUND = { swing: ['suhahdus', 0.16, 1.5], hit: ['osuma', 0.35], ouch: ['potku', 0.35, 0.8], dodge: ['suhahdus', 0.12, 0.9], cast: ['suhahdus', 0.25, 0.6], blast: ['tomahdys', 0.35, 1.2], slam: ['tomahdys', 0.45, 0.7], crash: ['puu', 0.5, 0.6], burn: ['jaa', 0.4], throw: ['jaa', 0.15, 1.6], level: ['nousu', 0.3], heal: ['nams', 0.3], rest: ['onnistui', 0.25], charge: ['karhu', 0.35, 0.7], rage: ['karhu', 0.45, 0.6], down: ['tappio', 0.25], fell: ['puu', 0.25, 1.2] };
+// The song over the ice: a few soft notes in five beats, as the old runes were sung.
+let songCtx = null;
+function song() {
+  try {
+    songCtx = songCtx || new (window.AudioContext || window.webkitAudioContext)();
+    const t0 = songCtx.currentTime + 0.1;
+    [440, 440, 523, 494, 440, 392, 440, 330].forEach((f, i) => {
+      const o = songCtx.createOscillator(), a = songCtx.createGain(), t = t0 + i * 0.52 + (i > 4 ? 0.3 : 0);
+      o.type = 'sine'; o.frequency.value = f; a.gain.setValueAtTime(0, t); a.gain.linearRampToValueAtTime(0.045, t + 0.12); a.gain.exponentialRampToValueAtTime(0.0005, t + 0.9);
+      o.connect(a); a.connect(songCtx.destination); o.start(t); o.stop(t + 1);
+    });
+  } catch (e) {}
 }
 
-let otherFoot=false, listenIn=0;
-function terrainSound(h,step) {
-  const area=Land.here(game), x=Math.floor(h.x/CELL), z=Math.floor(h.z/CELL);
-  const tile=(u,v)=>game.area==='maa'?Land.tile(u,v):letterAt(game.area,u,v);
-  const ground=tile(x,z), ice='=LK'.includes(ground), cave=AREAS[area]?.cave;
-  if (step) {
-    otherFoot=!otherFoot;
-    if (ice) cue('slide',.27,'jaa',otherFoot?1.2:1);
-    else if (cave) sfx(otherFoot?'askel':'askel2',.14,.85);
-    else if (ground===',') sfx(otherFoot?'hiekka':'ruoho',.13,1.2);
-    else sfx('lumi',.14,otherFoot?1.08:.94);
-  }
-  let theme=area==='kyla'?'village':'trail';
-  for (const f of game.foes) {
-    const kind=KIND[f.kind];
-    if (!kind || f.hp<=0 || ['idle','home'].includes(f.st) ||
-        Math.hypot(f.x-h.x,f.z-h.z)>kind.see*1.7) continue;
-    theme=kind.boss?'boss':'fight';
-    if (kind.boss) break;
-  }
-  const bank=[tile(x+1,z),tile(x-1,z),tile(x,z+1),tile(x,z-1)].includes('~');
-  const bed=Saga.camp(game,h)?'fire':cave?'cave':ice?'wind':bank?'water':'forest';
-  window.AiPelitTausta?.scene(theme,bed);
-}
 // ---- Fingers: the left side moves, the buttons on the right act ----
 const STICK = 46;
 const strikes=[];
@@ -175,27 +127,26 @@ function startTalk(id) {
   }
   letGo(); lines = talk(id, game); talkTo = id; lineAt = 0;
   if (!lines.length) return;
-  mode = 'talk'; WorldLink.talking(); $('talk').hidden = false; sfx('pop',.15,.85); showLine();
+  mode = 'talk'; WorldLink.talking(); $('talk').hidden = false; sfx('valinta', 0.25); showLine();
 }
 function showLine() { $('who').textContent = NAMES[lines[lineAt][0]]; $('words').textContent = lines[lineAt][1]; lineT = performance.now(); }
 $('talk').addEventListener('pointerup', () => {
   if (mode !== 'talk' || performance.now() - lineT < 75) return;
-  if (++lineAt < lines.length) { cue('page',.4,'valinta'); showLine(); return; }
+  if (++lineAt < lines.length) { sfx('valinta', 0.15, 1.2); showLine(); return; }
   $('talk').hidden = true; mode = 'play';
   WorldLink.finish(talkTo);
   talkTo = null;
 });
 function storyChanged({q,fire:word,sword}) {
-  if (game.sword && !sword) sfx('metalli',.2);
   if (game.sword && !sword) say('Sait miekan! Lyö, ja väistä punaista.', 5);
   if (game.fire && !word) { say('Uusi sana: TULI', 4); sfx('nousu', 0.3); }
   if(game.chapter>1) {
     const chapter=Chapters.get(game.chapter);
-    if(game.q!==q && game.q===chapter.last) { cards(chapter.end); }
+    if(game.q!==q && game.q===chapter.last) { song(); cards(chapter.end); }
     return;
   }
   if (game.q !== q && game.q === Q.MIEKKA) say('Miekka… Ilpo lupasi minulle miekan!', 4);
-  if (game.q !== q && game.q === Q.LOPPU) { Chapters.load(2).catch(()=>{}); cards(THE_END); }
+  if (game.q !== q && game.q === Q.LOPPU) { Chapters.load(2).catch(()=>{}); song(); cards(THE_END); }
 }
 function cards(list, then) {
   letGo(); mode = 'card'; lines = list; lineAt = 0; afterCard = then || null; lineT = performance.now();
@@ -220,7 +171,7 @@ function begin(isNew) {
   if (window.AiPelitOutfits && AiPelitOutfits.isOpen && AiPelitOutfits.isOpen()) AiPelitOutfits.close();
   sfx('valinta', 0.3);
   if (!isNew) { mode = 'play'; WorldLink.start(); say(AREAS[Land.here(game)].name, 2.5); return; }
-  game = newGame(); mode='play'; Satchel.intro(); WorldLink.start();
+  game = newGame(); song(); mode='play'; Satchel.intro(); WorldLink.start();
 }
 $('go').addEventListener('click', () => { if (mode === 'menu') begin($('go').textContent === 'Aloita'); });
 $('fresh').addEventListener('click', () => {
@@ -241,10 +192,9 @@ if (window.AiPelitAsut3d && window.AiPelitOutfits) {
 let msg = '', msgT = 0, nums = [], stepT = 0;
 function say(t, s) { msg = t; msgT = s; }
 function happened() {
-  const heard=new Set();
   for (const f of game.fx) {
     const [k, x, z, a, soft] = f;
-    if (!heard.has(k)) { eventSound(f); heard.add(k); }
+    if (SOUND[k] && !(k === 'swing' && window.AiPelitTausta?.effect())) sfx(...SOUND[k]);
     G3D.fx(f);
     if (k === 'hit') nums.push({ x, z, t: 0.8, s: String(a), c: soft ? '#b9c3d6' : '#ffffff' });
     else if (k === 'ouch') nums.push({ x, z, t: 0.8, s: '-' + a, c: '#ff6b6b' });
@@ -356,9 +306,7 @@ function tick(dt) {
   while(strikes.length && strikes[0].time<=0) strikes.shift();
   if (h.dodge > HERO.dodge - 0.03) { strikes.length=0; taps.dodge=taps.hit=0; held=null; }
   if (h.wordT > 0.43) taps.cast = 0;
-  const step=h.move>.3 && h.swing<=0 && game.down<=0 && (stepT-=dt*h.move)<=0;
-  if (step) stepT=.32;
-  if (step || (listenIn-=dt)<=0) { terrainSound(h,step); listenIn=.15; }
+  if (h.move > 0.3 && h.swing <= 0 && game.down <= 0 && (stepT -= dt * h.move) <= 0) { stepT = 0.32; sfx('lumi', 0.07, 0.9 + Math.random() * 0.2); }
   if (game.fx.length) happened();
 }
 function frame(now) {

@@ -25,7 +25,6 @@ const Satchel=(()=>{
     el.insertAdjacentHTML('afterbegin','<svg aria-hidden="true" viewBox="0 0 56 56">'+art[slot]+'</svg>');
   }
   function close() {
-    if (!panel.hidden) cue('bag',.44,'naksu',.75);
     panel.hidden=true;
     last='';
     letGo();
@@ -44,12 +43,6 @@ const Satchel=(()=>{
     level=next;
     if(!action) return;
     if(ok && action.startsWith('seen')) { inspected=true; return; }
-    if (!ok) sfx('virhe',.14);
-    else if (/^(use|basic|off|wear)/.test(action)) sfx('ketju',.19,1.3);
-    else if (/^(skill|stat)/.test(action)) sfx('nousu',.22,1.3);
-    else if (action==='drink') sfx('kupla',.24,.7);
-    else if (action.startsWith('travel')) sfx('kaiku',.24);
-    else sfx('onnistui',.2);
     feedback=!ok?'Tilanne muuttui. Yritä uudelleen.':/^(use|basic)/.test(action)?'Varustettu':
       /^(skill|stat)/.test(action)?'Piste jaettu':action.startsWith('quest')?'Tehtävä päivitetty':'Valmis';
     until=performance.now()+2000;
@@ -67,9 +60,6 @@ const Satchel=(()=>{
     selected=null;
     main.replaceChildren();
     main.scrollTop=scroll=0;
-    if (i===1) cue('bag',.6,'naksu');
-    else if (i===4 || i===2) cue('page',.6,'valinta');
-    else sfx(i===3?'ponnistus':'seivas',.16);
     mode='bag';
     panel.hidden=false;
     refresh();
@@ -156,7 +146,7 @@ const Satchel=(()=>{
       el.onclick=()=>{
         if(!el.isConnected || panel.hidden || mode!=='bag' || !$('network').hidden || game.down) return;
         if(rev!==game.rev || generation!==game.generation) { refresh(); return; }
-        if(click) { sfx('naksu',.14); click(); }
+        if(click) click();
         else {
           WorldLink.choose(act,rev);
           if(act!=='next' && !act.startsWith('best')) selected=null;
