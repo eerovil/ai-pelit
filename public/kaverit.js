@@ -111,12 +111,21 @@
 
   // ---- The state, and who hears about it ----
   var state = null, listeners = [];
-  function take(r) {
+  // `sent`: the nickname the server had from this phone when the question left.
+  function take(r, sent) {
     if (!r.ok || !r.body || !Array.isArray(r.body.friends)) return state;
     state = r.body;
     // The server's word on this phone's nickname, the one place it is read for friends: rejected
     // later by the admin, or forgotten (sent again on the next request).
     var n = name();
+    // The admin joined this phone to another player (#757): it takes that player's nickname, unless
+    // it changed its own while the answer was on its way.
+    if (n && state.me && state.me.name !== n && sent === n && load(K + 'lahetetty', '') === n) {
+      n = state.me.name;
+      save(K + 'nimi', n); save(K + 'lahetetty', n);
+    }
+    // The friend id of the player this phone is, for rooms.js: a joined phone's is not its own hash.
+    save(K + 'pid', { id: playerId(), pid: state.pid });
     if (n && state.me && state.me.name === n) save(K + 'tila', state.me.status);
     else if (n && !state.me && load(K + 'lahetetty', '') === n) save(K + 'lahetetty', '');
     var had = load(ON, false);
@@ -129,7 +138,8 @@
   }
   function refresh() {
     if (!window.fetch) return Promise.resolve(state);
-    return call('GET', 'friends?player=' + playerId()).then(take);
+    var sent = load(K + 'lahetetty', '');
+    return call('GET', 'friends?player=' + playerId()).then(function (r) { return take(r, sent); });
   }
   function status(pid) {
     if (!state || !pid) return '';
@@ -146,11 +156,11 @@
   function ping() {
     clearTimeout(pingTimer);
     if (!load(ON, false) || !load(K + 'id', '') || document.visibilityState === 'hidden' || !window.fetch) return;
-    var body = { player: playerId() };
+    var body = { player: playerId() }, sent = load(K + 'lahetetty', '');
     if (here) { body.game = here[1]; body.version = +here[2]; }
     call('POST', 'presence', body).then(function (r) {
       if (r.status === 404) save(K + 'lahetetty', ''); // the server does not know this phone
-      take(r);
+      take(r, sent);
     });
     pingTimer = setTimeout(ping, PING_MS);
   }

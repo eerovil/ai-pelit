@@ -207,6 +207,16 @@
     });
   }
 
+  // The server's word on this phone's nickname, asked while it was `name`. Another name there means
+  // the admin joined this phone to another player (#757): the phone takes that nickname, unless it
+  // changed its own while the answer was on its way. True when something changed.
+  function takeName(p, name) {
+    if (!p || !p.name || load(K + 'nimi', '') !== name || load(K + 'lahetetty', '') !== name) return false;
+    if (p.name === name && p.status === load(K + 'tila', '')) return false;
+    save(K + 'nimi', p.name); save(K + 'lahetetty', p.name); save(K + 'tila', p.status);
+    return true;
+  }
+
   var again = false; // a flush was asked for while one was running: run once more after it
   function flush() {
     if (sending) { again = true; return Promise.resolve(); }
@@ -391,9 +401,7 @@
       var name = load(K + 'nimi', '');
       if (!name || load(K + 'lahetetty', '') !== name) return;
       fetch(API + 'players/' + playerId()).then(function (r) { return r.ok ? r.json() : null; }).then(function (p) {
-        if (!p || p.name !== name || p.status === load(K + 'tila', '')) return;
-        save(K + 'tila', p.status);
-        if (panel && !nameRow.querySelector('input')) showName(false);
+        if (takeName(p, name) && panel && !nameRow.querySelector('input')) showName(false);
       }).catch(function () {});
     }
 
@@ -443,11 +451,11 @@
     me: function () {
       var name = load(K + 'nimi', '');
       if (!name) return Promise.resolve({ name: '', status: '' });
-      var mine = function () { return { name: name, status: load(K + 'tila', 'pending') }; };
+      var mine = function () { return { name: load(K + 'nimi', ''), status: load(K + 'tila', 'pending') }; };
       return flush().then(function () {
         if (load(K + 'lahetetty', '') !== name) return mine();
         return fetch(API + 'players/' + playerId()).then(function (r) { return r.ok ? r.json() : null; }).then(function (p) {
-          if (p && p.name === name) save(K + 'tila', p.status);
+          takeName(p, name);
           return mine();
         });
       }).catch(mine);

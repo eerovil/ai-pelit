@@ -24,6 +24,12 @@ high-score lists (#25), then play counts (#26).
   spaces, #380): the server keeps such names off `/yllapito/` and out of the spam limits, and
   deletes them, with their scores and friends, a day after they were made (`isTestName()` in
   `server/api.js`).
+- **Several phones, one player (#757).** On `/yllapito/` the admin joins two players ("Yhdistä",
+  then "Tähän"): both phones then have one nickname and the better score of the two on every list.
+  A joined phone keeps its own id; the `devices` table says which player it means, and
+  `server/api.js` reads every id a phone sends through it (`mainPlayer()`, `mainPid()`), so a new
+  route that takes a player id must too, and a new table that holds one must be moved in
+  `adminJoin()`. What a game saves on the phone (levels, progress) stays that phone's own.
 - **Play counts.** `back.js` sends `POST /api/plays` once each time a version opens, and the
   shelf shows each game's all-time total from `GET /api/plays` (#26). Anonymous: only game,
   version, day and a number are kept. A game needs nothing to be counted.

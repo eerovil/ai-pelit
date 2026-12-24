@@ -101,6 +101,10 @@
     if (!/^[a-f0-9]{32}$/.test(id)) { id = hex(16); save(PLAYER, id); }
     if (fidFor === id) return;
     fidFor = id;
+    // The server's own word (kaverit.js keeps it): a phone the admin joined to another player goes
+    // by that player's friend id (#757).
+    var told = load('ai-pelit:_pelaaja:pid', null);
+    if (told && told.id === id && /^[a-f0-9]{32}$/.test(told.pid)) { myFid = told.pid; return; }
     var wait = fidWait = crypto.subtle.digest('SHA-256', new TextEncoder().encode(id)).then(function (h) {
       myFid = Array.prototype.map.call(new Uint8Array(h).slice(0, 16), function (b) { return (b < 16 ? '0' : '') + b.toString(16); }).join('');
     }).catch(function () { fidFor = ''; }).then(function () { if (fidWait === wait) fidWait = null; });
