@@ -43,8 +43,10 @@ const Saga = (() => {
   }
   function experience(f,lvl) {
     const k=KIND[f.kind], n=f.chapter;
-    const rate=k.boss?.1:k.heavy?.04:k.xp>10?.025:.02;
-    return taper(n,lvl,n===1?k.xp:growth(n).xp*rate);
+    const rate=k.boss?.1:k.heavy?.015:k.xp>10?.011:.008;
+    // Keep the first two levels quick, then pay the local chapter rate.
+    if(n===1 && !k.boss && lvl<5) return lvl<3?k.xp:Math.round(growth(1).xp*(k.heavy?.04:k.xp>10?.025:.02));
+    return taper(n,lvl,growth(n).xp*rate);
   }
   const fields=['weapon','coat','charm'];
   function find(level,kind,chapter) {
@@ -129,12 +131,23 @@ const Saga = (() => {
     sync(b);
     return true;
   }
-  function loot(h,kind,area,chapter) {
+  function loot(h,kind,area,chapter,credit=[],giant=false) {
     const b=h.path;
     b.potions++;
-    add(b,find(h.lvl,kind,chapter));
-    if (area==='metsa' || chapter>1) tasks(chapter).forEach(({enemy,index:i})=>{
-      if (kind===enemy && [1,2].includes(b.quests[i])) b.quests[i]++;
+    const item=find(h.lvl,kind,chapter);
+    if(giant) { item.power+=5; item.rare=2; }
+    add(b,item);
+    if (area==='metsa' || chapter>1) tasks(chapter).forEach(e=>{
+      const i=e.index;
+      if(!b.jobs?.[i]) {
+        if(kind===e.enemy && [1,2].includes(b.quests[i])) b.quests[i]++;
+        return;
+      }
+      const j=job(e,b,h.lvl);
+      if(j.doing && j.hunt && j.enemy===kind && credit.includes(i+':'+j.round)) {
+        b.jobs[i][1]++;
+        if(!j.round) b.quests[i]++;
+      }
     });
   }
   function restore(path) {
@@ -171,7 +184,91 @@ const Saga = (() => {
     return b;
   }
   function tasks(n) {
-    return (Chapters.get(n).errands||[]).map((e,i)=>({...e,index:(n-1)*3+i,slot:e.slot??i}));
+    return (Chapters.get(n)?.errands||[]).map((e,i)=>({...e,index:(n-1)*3+i,slot:e.slot??i}));
+  }
+  // Legacy stages stay in quests. A pair marks a personal job [round, phase].
+  // Round zero is the unique item. Phase 0 offers a repeat, 3 is ready.
+  function job(e,b,lvl) {
+    const i=e.index,n=1+Math.floor(i/3),old=b.quests[i]||0;
+    const [round,q]=b.jobs?.[i] || (old===4 && e.repeat?[1,0]:[0,old]);
+    const legacy=!e.giver || (!b.jobs?.[i] && old>0 && old<4);
+    const enemy=round?e.repeat[(round-1)%e.repeat.length]:e.enemy;
+    const hunt=legacy || e.type==='hunt';
+    const doing=q===1 || q===2;
+    const spot=round && e.targets.length>1?1+(round-1)%(e.targets.length-1):0;
+    const target=legacy?null:doing?e.targets[hunt?spot:q-1]:e.giver;
+    const xp=Math.round(growth(n).xp*(round?.03:.075));
+    const reward=round?taper(n,lvl,xp):xp;
+    const names={susi:'sutta',halla:'hallaa',usva:'usvaa',rapu:'rapua'};
+    const verb=round?'Kaada kaksi '+(names[enemy]||enemy):hunt?e.task:target?.label;
+    const text=legacy?e.task:q===3?'Palaa: '+e.giver.name:doing?verb:e.giver.name;
+    return {i,n,q,round,enemy,legacy,hunt,doing,target,reward,text,verb,
+      action:legacy?'quest'+i:['job',i,round,q].join(':')};
+  }
+  function reachable(g,t) {
+    return !!t && (t.area==='kyla' || g.sword && (t.area!=='korpi' || g.open)) && Chapters.unlocked(g,t.area);
+  }
+  function near(g,t) {
+    if(!reachable(g,t) || Land.here(g)!==t.area) return false;
+    const [x,z]=g.area==='maa'?Land.origins[t.area]:[0,0],h=g.heroes[0];
+    return Math.hypot((t.x+x)*CELL-h.x,(t.z+z)*CELL-h.z)<3;
+  }
+  function local(g) {
+    return tasks(Land.chapter(Land.here(g)));
+  }
+  function advanceJob(g,h,action) {
+    if(!g.jobs || h.hp<=0) return false;
+    const b=h.path;
+    if(action===null && !b.jobs) return false;
+    for(const e of local(g)) {
+      if(action===null && e.type!=='tracks') continue;
+      const j=job(e,b,h.lvl);
+      if(j.legacy || j.q===4 || !near(g,j.target)) continue;
+      const automatic=j.doing && e.type==='tracks';
+      if(j.doing && j.hunt || action!==(automatic?null:j.action)) continue;
+      const {i,n,round,q}=j;
+      b.jobs??={};
+      if(q===3) {
+        gain(g,h,j.reward);
+        if(round) b.potions++;
+        else {
+          b.quests[i]=4;
+          prize(b,e,n,h.lvl);
+        }
+        if(e.repeat) b.jobs[i]=[round+1,0];
+        else delete b.jobs[i];
+        g.fx.push(['hint',e.end+' +'+j.reward+' KP']);
+      } else {
+        const next=q===1 && e.type==='deliver'?3:q+1;
+        b.jobs[i]=[round,next];
+        if(!round) b.quests[i]=next;
+        g.fx.push(['hint',job(e,b,h.lvl).text]);
+      }
+      return true;
+    }
+    return false;
+  }
+  function prize(b,e,n,lvl) {
+    const slot=e.slot;
+    add(b,{slot,power:Math.max(lvl+3*n,b.best[slot]+1),chapter:n,name:e.reward,rare:2});
+  }
+  function hunts(b) {
+    return Object.entries(b.jobs||{}).filter(([,v])=>v[1]===1 || v[1]===2)
+      .map(([i,v])=>i+':'+v[0]);
+  }
+  function validJobs(b) {
+    if(b.jobs===undefined) return true;
+    if(!b.jobs || typeof b.jobs!=='object' || Array.isArray(b.jobs)) return false;
+    return Object.entries(b.jobs).every(([key,v])=>{
+      const i=Number(key);
+      if(!Number.isInteger(i) || String(i)!==key || i<0 || i>=300 || i===2 ||
+         !Array.isArray(v) || v.length!==2) return false;
+      const [r,q]=v;
+      const e=tasks(1+Math.floor(i/3))[i%3];
+      if(!e?.giver || r && !e.repeat?.length || q===2 && e.type==='deliver') return false;
+      return Number.isSafeInteger(r) && r>=0 && Number.isInteger(q) && q<=3 &&
+        (r?q>=0 && b.quests[i]===4:q>=1 && b.quests[i]===q);
+    });
   }
   function camp(g,h) {
     if(g.area==='maa') {
@@ -240,12 +337,17 @@ const Saga = (() => {
       b.potions--;
       h.hp=Math.min(h.maxHp,h.hp+Math.ceil(h.maxHp*.4));
       g.fx.push(['heal',h.x,h.z]);
+    } else if(a.startsWith('job:')) {
+      if(!advanceJob(g,h,a)) return false;
     } else if (/^quest[0-9]{1,3}$/.test(a) && [0,3].includes(b.quests[i])) {
       const n=AREAS[Land.here(g)].chapter||1;
       const task=tasks(n).find(e=>e.index===i);
       if(!task || n===1 && Land.here(g)!=='kyla') return false;
-      const slot=task.slot;
-      if (++b.quests[i]===4) add(b,{slot,power:Math.max(h.lvl+3*n,b.best[slot]+1),chapter:n,name:task.reward,rare:2});
+      if(b.jobs?.[i] || g.jobs && task.giver && !b.quests[i]) return false;
+      if (++b.quests[i]===4) {
+        gain(g,h,job(task,b,h.lvl).reward);
+        prize(b,task,n,h.lvl);
+      }
     } else if (a.startsWith('travel:') && camp(g,h)) {
       const dest=a.slice(7);
       if (!visit(b,dest) || dest===camp(g,h)) return false;
@@ -290,9 +392,9 @@ const Saga = (() => {
       (b.special!==-1 && (!count(b.special) || !unlocked(b,b.special))) ||
       [...b.bag,b.offer].some(x=>x?.slot===0 && ![1,2,3].includes(x.kind))) return false;
     return       ranks(b.items,2) && count(b.weapon) && b.weapon<=b.items[0] && count(b.coat) && b.coat<=b.items[1] &&
-      count(b.potions) && (ranks(b.quests,2)||ranks(b.quests,300)) && b.quests.every(x=>x<=4) &&
+      count(b.potions) && (ranks(b.quests,2)||ranks(b.quests,300)) && b.quests.every(x=>x<=4) && validJobs(b) &&
       typeof b.fires==='string' && /^(?:[0-9a-f]{2}){100,}$/.test(b.fires);
   }
-  return {growth,taper,experience,piece,find,weakest,view,restore,tasks,fires,visit,fresh,valid,left,derive,loot,camp,act,reset,weapons,tree,kind,power,learn,usable,unlocked,errands:ERRANDS};
+  return {job,reachable,near,local,advanceJob,hunts,growth,taper,experience,piece,find,weakest,view,restore,tasks,fires,visit,fresh,valid,left,derive,loot,camp,act,reset,weapons,tree,kind,power,learn,usable,unlocked,errands:ERRANDS};
 })();
 if (typeof window==='undefined') globalThis.Saga=Saga;

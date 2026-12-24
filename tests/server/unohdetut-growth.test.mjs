@@ -17,7 +17,7 @@ test('G3 local gear keeps fights meaningful through chapter 100',()=>{
       const hits=Math.ceil(f.hp/h.damage);
       assert.ok(hits>=2 && hits<=5,hits);
     }
-    assert.ok(Saga.experience(f,level+5)<Saga.experience(f,level));
+    assert.equal(Saga.experience(f,level+5),Math.max(1,Math.round(xp*.008/8)));
     if(n>1) assert.ok(xp/Saga.experience(f,level)>=40);
   }
 });
@@ -32,8 +32,158 @@ test('G1 G2 Q1 the lake detour earns levels and points with four kinds of jobs',
   const f=newFoe('rapu',0,0,2);
   for(let i=0;i<20;i++) gain(g,h,Saga.experience(f,h.lvl));
   assert.equal(h.lvl,5);
-  for(let i=0;i<73;i++) gain(g,h,Saga.experience(f,h.lvl));
+  for(let i=0;i<165;i++) gain(g,h,Saga.experience(f,h.lvl));
   assert.equal(h.lvl,7);
   assert.equal(Saga.left(h,'stats'),6);
   assert.equal(g.fx.filter(e=>e[0]==='level').length,2);
+});
+
+function fixture() {
+  const data=new Map(),storage={
+    get:key=>structuredClone(data.get(key)),
+    put:(key,value)=>data.set(key,structuredClone(value))
+  };
+  const w=new SharedWorld(storage);
+  function join(key='a',client=17) {
+    return w.join(key,pack(newGame()),'Testi','',client);
+  }
+  function hero(key) {
+    const p=join(key);
+    Object.assign(p.g,{chapter:2,q:2,sword:true,open:true,fire:true});
+    p.h.lvl=5;
+    Saga.derive(p.h);
+    w.change(p,()=>true);
+    return p;
+  }
+  function move({g,h},t) {
+    g.area=Land.origins[t.area]?'maa':t.area;
+    const [x,z]=Land.origins[t.area]||[0,0];
+    h.x=(x+t.x)*CELL; h.z=(z+t.z)*CELL;
+    g.ground=new Set(Land.around(h));
+    assert.equal(Land.here(g),t.area);
+    assert.ok(Saga.near(g,t));
+  }
+  function choose(p,action,rev=p.g.rev) {
+    w.command(p,{action,rev,seq:(p.seq||0)+1,generation:p.g.generation});
+    return p.result.ok;
+  }
+  return {data,w,join,hero,move,choose,storage};
+}
+function kill(w,kind,n,keys) {
+  const a=w.place(n===1?'metsa':'2:sydan'),f=newFoe(kind,0,0,n);
+  for(const key of keys)a.credit(f,key);
+  w.award(f,a);
+}
+for(const e of [...Saga.tasks(1),...Saga.tasks(2)]) test('Q1 '+e.name,()=>{
+  const {w,hero,move,choose,join,data}=fixture();
+  let p=hero();
+  const current=()=>Saga.job(e,p.h.path,p.h.lvl);
+  for(let round=0;round<(e.repeat?3:1);round++) {
+    const offer=current();
+    assert.equal(offer.round,round);
+    move(p,e.giver);
+    assert.equal(choose(p,'quest'+e.index),false);
+    assert.ok(choose(p,offer.action));
+    assert.equal(choose(p,offer.action),false);
+    w.leave('a');
+    assert.equal(join('a',10),null);
+    p=join();
+    const first=current();
+    if(first.hunt) {
+      assert.equal(first.enemy,round?e.repeat[round-1]:e.enemy);
+      for(let i=1;i<=2;i++) {
+        kill(w,first.enemy,first.n,['a']);
+        assert.equal(current().q,i+1);
+      }
+    } else {
+      if(e.targets.length>1) {
+        move(p,e.targets[1]);
+        assert.equal(choose(p,first.action),false);
+        assert.equal(Saga.advanceJob(p.g,p.h,null),false);
+      }
+      for(const t of e.targets) {
+        move(p,t);
+        if(e.type==='tracks') w.explore(p);
+        else assert.ok(choose(p,current().action));
+      }
+    }
+    const ready=current();
+    assert.equal(ready.q,3);
+    move(p,e.targets[0]);
+    assert.equal(choose(p,ready.action),false);
+    move(p,e.giver);
+    const rev=p.g.rev,xp=p.h.xp,pots=p.h.path.potions;
+    assert.ok(choose(p,ready.action));
+    w.leave('a');
+    p=join();
+    assert.equal(choose(p,ready.action,rev),false);
+    assert.equal(choose(p,ready.action),false);
+    assert.equal(p.h.path.potions,pots+(round?1:0));
+    assert.equal(p.h.xp,xp+ready.reward);
+    assert.equal(p.h.path.bag.filter(x=>x.name===e.reward).length,1);
+    assert.equal(data.get('reward:a').schema,17);
+  }
+});
+
+test('Q2 the round at impact matters, even during disconnect or overflow',()=>{
+  const {w,hero,move,choose,join,storage}=fixture(),e=Saga.tasks(1)[0];
+  const a=w.place('metsa'),pre=newFoe('susi',0,0);
+  const players=['a','b'].map(hero);
+  for(const p of players) {
+    a.credit(pre,p.key);
+    move(p,e.giver);
+    assert.ok(choose(p,'job:0:0:0'));
+    for(let i=0;i<24;i++)w.change(p,()=>{Saga.loot(p.h,'halla','metsa',1);return true});
+  }
+  a.credit(pre,'b');
+  w.award(pre,a);
+  assert.deepEqual(players.map(p=>p.h.path.quests[0]),[1,2]);
+  const f=newFoe('susi',0,0);
+  a.credit(f,'a'); a.credit(f,'b'); a.credit(f,'a');
+  w.leave('b'); w.award(f,a);
+  const [p]=players,b=join('b');
+  assert.equal(p.h.xp,b.h.xp);
+  assert.deepEqual([p,b].map(p=>p.h.path.quests[0]),[2,3]);
+  kill(w,'susi',1,['a','b']);
+  move(p,e.giver);
+  const rev=p.g.rev,put=storage.put;
+  storage.put=(k,v)=>{if(k.startsWith('waiting:'))throw Error('disk');put(k,v)};
+  assert.throws(()=>choose(p,'job:0:0:3'),/disk/);
+  w.leave('a'); storage.put=put;
+  const r=join();
+  assert.equal(r.g.rev,rev);
+  move(r,e.giver);
+  assert.ok(choose(r,'job:0:0:3'));
+  assert.ok(choose(r,'job:0:1:0'));
+  Saga.loot(r.h,'halla','metsa',1,['0:0']);
+  assert.deepEqual(r.h.path.jobs[0],[1,1]);
+});
+
+test('S1 legacy jobs keep their kill and return rules on both phones',()=>{
+  for(let q=0;q<5;q++) for(const client of [10,17]) {
+    const {w,hero,move,choose,join}=fixture(),old=hero();
+    w.change(old,()=>{old.h.path.quests[1]=q;return true});
+    w.leave('a');
+    const p=join('a',client);
+    move(p,Saga.tasks(1)[1].giver);
+    if(q===0 || q===4) {
+      assert.equal(choose(p,'quest1'),q===0 && client===10);
+      continue;
+    }
+    for(let i=q;i<3;i++) kill(w,'halla',1,['a']);
+    assert.ok(choose(p,'quest1'));
+    assert.equal(choose(p,'quest1'),false);
+    assert.equal(p.h.path.quests[1],4);
+  }
+});
+test('S1 missing and impossible job states never replace a registered hero',()=>{
+  for(const jobs of [undefined,null,{'2':[0,1]},{'1':[1,1]},{'4':[0,2]},{'1':[0,99]}]) {
+    const {data,w,hero,join}=fixture();
+    hero(); w.leave('a');
+    const row=data.get('reward:a');
+    row.schema=17; row.stats.path.jobs=jobs;
+    const before=structuredClone(row);
+    assert.equal(join(),null);
+    assert.deepEqual(row,before);
+  }
 });

@@ -70,7 +70,7 @@ Chapters.add(2,()=>{
       targets:[{area:'2:sydan',x:7.5,z:2.5,label:'Vie lanka Vipuselle'}],
       enemy:'usva',slot:1,name:'Laulun nuotta',story:'Vie lanka Vipuselle. Kuka kutoi nuotan?',task:'Hajota kaksi usvaa',end:'Verkko on punottu mustista hiuksista. Se tuoksuu savulta.',reward:'Usvaviitta'},
     {type:'hunt',giver:{name:'Lautturi',area:'2:saari',x:8.5,z:5.5},repeat:['usva','rapu'],
-      targets:[{area:'2:sydan',x:3.5,z:6.5,label:'Vipusen sydän'}],enemy:'uppo',slot:0,name:'Pohjan puut',story:'Uppotukit kolkuttavat jään alla. Kolme lyöntiä ja tauko.',task:'Kaada kaksi uppotukkia',end:'Vastaat samalla rytmillä. Kaukana pohjoisessa joku koputtaa takaisin.',reward:'Kaikuase'}
+      targets:[{area:'2:sydan',x:3.5,z:6.5,label:'Vipusen sydän'},{area:'2:saari',x:9.5,z:4.5,label:'Usvaranta'},{area:'2:saari',x:5.5,z:10.5,label:'Rapuranta'}],enemy:'uppo',slot:0,name:'Pohjan puut',story:'Uppotukit kolkuttavat jään alla. Kolme lyöntiä ja tauko.',task:'Kaada kaksi uppotukkia',end:'Vastaat samalla rytmillä. Kaukana pohjoisessa joku koputtaa takaisin.',reward:'Kaikuase'}
   ];
   const spots=[
     {id:'vene',area:'2:saari',x:7,z:15.5,label:'Kotiin'},
@@ -90,7 +90,7 @@ Chapters.add(2,()=>{
   };
   return {areas,spots,enemies,letters:{r:'rapu',a:'usva',u:'uppo',T:'turso'},errands,
     start:{area:'2:saari',x:mid(7),z:mid(13)},last:3,boss:'turso',
-    goals:['Kulje Vipusen suusta sydämeen','Sano Kaiku sydänkivelle','Kukista Iku-Turso','Luku 2 on valmis'],
+    goals:['Kulje Vipusen suusta sydämeen','Sano Kaiku sydänkivelle','Iku-Turso · suositus taso '+Saga.growth(2).level,'Luku 2 on valmis'],
     end:['Iku-Turso vajoaa. Sen lonkerosta irtoaa pieni kinnas.',
       'Sinä parsit sen itse. Punaisella langalla, sillä muuta ei ollut.',
       'Jään alta kuuluu Lyylin ääni. ”Älä tule Pohjolaan.”',

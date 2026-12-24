@@ -260,7 +260,13 @@ function happened() {
     else if (k === 'burn') { say('Risukko suli! Tie korpeen on auki.', 4); keep(); }
     else if (k === 'wake-foe' && KIND[a].boss) { say(KIND[a].name||'Hiiden hirvi', 3); sfx('karhu', 0.4, 0.6); }
     else if (k === 'down') say('Kaaduit. Palaat tulen ääreen.', 2.2);
-    else if (k === 'wake') { letGo(); keep(); }
+    else if (k === 'wake') {
+      letGo(); keep();
+      const h=game.heroes[0],n=Land.chapter(Land.here(game));
+      const next=Saga.tasks(n).map(e=>Saga.job(e,h.path,h.lvl)).find(j=>
+        !j.round && j.q!==4 && Saga.reachable(game,j.target));
+      say(next?'Tehtävät · '+next.text+' · '+AREAS[next.target.area].name:!game.sword?'Palaa pajalle Hiljalassa.':n===2?'Metsästä rapuja saarella.':'Metsästä susia metsässä.',5);
+    }
     else if (k === 'name') {
       sfx('voitto', 0.25);
       cards(NAME_FOUND, () => say('Palaa Hiljalaan Ilpon luo.', 3));
