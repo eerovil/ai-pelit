@@ -11,19 +11,19 @@ pytestmark = pytest.mark.games(
 
 # Each with the key that makes the judged action, and the function that judges it.
 GAMES = [
-    ("games/moukari/v17", "ArrowLeft", "press"),
-    ("games/seivashyppy/v19", "ArrowLeft", "press"),
-    ("games/pituushyppy/v21", "ArrowLeft", "press"),
-    ("games/kuula/v15", "ArrowLeft", "press"),
-    ("games/korkeushyppy/v18", "ArrowLeft", "press"),
-    ("games/keihas/v21", "ArrowLeft", "press"),
+    ("games/moukari/v18", "ArrowLeft", "press"),
+    ("games/seivashyppy/v20", "ArrowLeft", "press"),
+    ("games/pituushyppy/v22", "ArrowLeft", "press"),
+    ("games/kuula/v16", "ArrowLeft", "press"),
+    ("games/korkeushyppy/v19", "ArrowLeft", "press"),
+    ("games/keihas/v22", "ArrowLeft", "press"),
     ("games/makihyppy/v16", " ", "action"),
 ]
 LETTING_GO = [
-    ("games/seivashyppy/v19", "holdPtr", "letGo"),
-    ("games/pituushyppy/v21", "aimPtr", "release"),
-    ("games/kuula/v15", "aimPtr", "release"),
-    ("games/keihas/v21", "aimPtr", "release"),
+    ("games/seivashyppy/v20", "holdPtr", "letGo"),
+    ("games/pituushyppy/v22", "aimPtr", "release"),
+    ("games/kuula/v16", "aimPtr", "release"),
+    ("games/keihas/v22", "aimPtr", "release"),
 ]
 
 
@@ -287,7 +287,7 @@ def test_trampoliini_the_push_counts_the_time_since_the_last_step(real, context)
 
 
 def test_sormiskeitti_the_tap_reads_the_board_at_its_own_moment(real, context):
-    page = opened(real, context, "games/sormiskeitti/v11", "typeof catchUp === 'function'")
+    page = opened(real, context, "games/sormiskeitti/v12", "typeof catchUp === 'function'")
     got = page.evaluate(
         """() => {
           requestAnimationFrame = () => 0;
@@ -314,7 +314,7 @@ def test_sormiskeitti_the_tap_reads_the_board_at_its_own_moment(real, context):
 
 
 def test_sormiskeitti_a_new_run_starts_clean_with_time_left_in_the_step(real, context):
-    page = opened(real, context, "games/sormiskeitti/v11", "typeof catchUp === 'function'")
+    page = opened(real, context, "games/sormiskeitti/v12", "typeof catchUp === 'function'")
     got = page.evaluate(
         """() => {
           requestAnimationFrame = () => 0;

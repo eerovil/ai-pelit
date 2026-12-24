@@ -1,9 +1,23 @@
 """Helpers for the field events' glide tests (#480, lib/yleisurheilu-12 with lib/sulava-1): two phones in a meet,
 the athlete on turn driven at an even speed over a jittery network, and what the phone watching draws."""
 
+from datetime import datetime, timedelta, timezone
 from statistics import mean, pstdev
+from unittest.mock import patch
 
+import pytest
+
+from test_rooms_lib import Relay
 from test_yleisurheilu_vuorot import room
+
+
+@pytest.fixture(autouse=True)
+def close_athletics_pages(browser):
+    # Chromium lasts for this file. Stop old phones drawing and playing audio between cases.
+    yield
+    for context in browser.contexts:
+        context.close()
+
 
 # A phone network: each message leaves 0-90 ms late, in order, as on a busy mobile connection.
 JITTER = """() => { const send = AiPelitRooms.send.bind(AiPelitRooms); let free = 0, seed = 3;
@@ -31,6 +45,42 @@ def pair(site, browser, path):
     watcher = next(p for p in pages if p is not athlete)
     athlete.evaluate(JITTER)
     return athlete, watcher
+
+
+def timed_pair(site, browser, path):
+    """Like the ski jump, synchronize during the standings, before the first spot.
+    Otherwise a busy test host can stall just the athlete and the 50 ms frame
+    cap changes the speed the test drives. Keep the network jitter in pair().
+    """
+    attach = Relay.attach
+
+    def timed_phone(relay, page):
+        page.clock.install()
+        attach(relay, page)
+
+    with patch.object(Relay, "attach", timed_phone):
+        phones = pair(site, browser, path)
+    start = datetime.now(timezone.utc) + timedelta(seconds=2)
+    for phone in phones:
+        phone.clock.pause_at(start)
+    return phones
+
+
+def watch_until(athlete, watcher, phase, timeout):
+    """Run every frame on both phones through the transition and 200 ms beyond."""
+    def advance(ms):
+        athlete.clock.run_for(ms)
+        watcher.clock.run_for(ms)
+
+    for _ in range(timeout // 16):
+        advance(16)
+        if watcher.evaluate("phase => th && th.phase === phase", phase):
+            break
+    else:
+        pytest.fail(f"Watcher did not reach {phase} in {timeout} ms")
+    for _ in range(12):
+        advance(16)
+    advance(8)
 
 
 def steady(got, t):

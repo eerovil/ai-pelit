@@ -6,10 +6,11 @@ import pytest
 
 from test_hiljaiset_aanet import real  # noqa: F401
 from yleisurheilu_glide import pair
+from yleisurheilu_glide import close_athletics_pages  # noqa: F401
 
 pytestmark = pytest.mark.games("kuula", "moukari", "saappaanheitto")
 
-GAMES = ["kuula/v15", "moukari/v17", "saappaanheitto/v4"]
+GAMES = ["kuula/v16", "moukari/v18", "saappaanheitto/v5"]
 
 
 @pytest.mark.parametrize("path", GAMES)
