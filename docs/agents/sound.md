@@ -70,3 +70,13 @@ hit at −30.6. The owner could barely hear music. In v16 the same recording at
 loop with the game's frequent effects on a phone. A fixed multiplier gives very
 different results for different recordings. Keep ambience below the music and
 check the music switch during a transition.
+
+### Adding a chapter to Unohdetut (#794)
+
+Give each Land region a quiet local accent in soundscape.js and each new foe a call
+and pitch. Check idle, wake, windup, attack, impact and fall against the actual foe
+states, including projectiles and bosses. Keep existing terrain beds and theme gains.
+Register short local recordings in music.js, musical marks under the music switch.
+Use confirmed personal progress for rewards and seed silently on reconnect. Check
+the new routes by ear, including overlapping attacks, with music on and off.
+Measure the additional cold download and keep provenance and sizes in SOURCE.

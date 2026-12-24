@@ -1,4 +1,4 @@
-"""Unohdetut v17 (#750): chapters 1 and 2 of the big role-playing game.
+"""Unohdetut v18 (#794): chapters 1 and 2 of the big role-playing game.
 
 The rules (world.js, foes.js, chapters.js are plain functions) are tested in the page on games of their
 own, the rest by playing with fingers. Case numbers (A1...) are the acceptance cases on the issue."""
@@ -1294,7 +1294,7 @@ def test_w1_bow_release_and_repeats(site, context, delay):
       for(let i=0;i<30;i++) network();
       const launched=new Map(), starts=new Set();
       window.releases=0;
-      AiPelitTausta.cue=name=>{ if(name==='bow') releases++; return true; };
+      AiPelitTausta.cue=name=>{ if(['bow','string'].includes(name)) releases++; return true; };
       for(let i=0;i<170;i++){
         const held=i<16 || (i>=80 && i<132);
         WorldLink.tick({hit:held || i===45,holding:held},1/60);
@@ -1689,3 +1689,85 @@ def test_g2_turso_recommendation_and_recovery(site, context, width, height):
     p.tap('[data-act="job:3:0:0"]')
     assert "Tutki siimanpää" in p.locator("body").inner_text()
     assert not p.errors
+
+
+def test_v18_places_and_foes(page):
+    start(page)
+    result = page.evaluate("""() => {
+      const events=[], h=game.heroes[0], s={hero:h};
+      AiPelitTausta.cue=(name,volume,rate)=>{events.push([name,rate]); return true;};
+      S.play=name=>events.push([name]);
+      AiPelitTausta.mark=name=>events.push([name]);
+      let now=0;
+      performance.now=()=>now;
+      game.foes=[];
+      soundscape.reset();
+      for(const area of ['kyla','metsa','korpi','2:saari','2:sydan','2:selka']) {
+        soundscape.snapshot(s,area);
+        soundscape.outdoors(area,h);
+        now+=1300;
+        soundscape.outdoors(area,h);
+      }
+      const places=events.splice(0).map(e=>e[0]);
+      const foes=[];
+      for(const kind of ['susi','halla','kanto','hirvi','rapu','usva','uppo','turso']) {
+        const f={kind,life:kind,st:'idle',hp:5,x:h.x,z:h.z};
+        game.foes=[f];
+        soundscape.snapshot(s,'2:selka');
+        f.st='wind';
+        soundscape.snapshot(s,'2:selka');
+        soundscape.snapshot(s,'2:selka');
+        eventSound(['fell',h.x,h.z,kind]);
+        foes.push(events.splice(0));
+      }
+      return {places,foes};
+    }""")
+    assert result['places'].count('region') == 5
+    assert {'metalli', 'birds', 'crow', 'surf', 'kupla', 'crack'} <= set(result['places'])
+    assert all(len(pair) == 2 and pair[0] != pair[1] for pair in result['foes'])
+    assert len({tuple(pair[0]) for pair in result['foes']}) == 8
+
+
+def test_v18_confirmed_rewards_and_low_health(page):
+    start(page)
+    assert page.evaluate("""() => {
+      const heard=[], h=game.heroes[0], b=h.path;
+      AiPelitTausta.cue=name=>{heard.push(name); return true;};
+      AiPelitTausta.mark=name=>heard.push(name);
+      S.play=name=>heard.push(name);
+      soundscape.reset();
+      function tick(hp,phase,level=1,action=false) {
+        h.path={...b,jobs:{0:[1,phase]}};
+        soundscape.snapshot({hero:{maxHp:100,hp,lvl:level}},'kyla',action);
+      }
+      tick(100,0);
+      tick(25,1);
+      tick(20,1);
+      tick(40,3);
+      tick(24,3);
+      Satchel.confirm(1,'job:0:1:3',false);
+      tick(100,0,2,'job:0:1:3');
+      tick(100,0,2);
+      soundscape.reset();
+      tick(100,0,2);
+      return heard;
+    }""") == ['drum','page','page','drum','virhe','nousu','level','onnistui','quest']
+
+
+def test_v18_mark_mute_and_effect_limit(page):
+    page.evaluate("""() => {
+      window.played=[];
+      const start=AudioBufferSourceNode.prototype.start, connect=AudioNode.prototype.connect;
+      AudioNode.prototype.connect=function(node,...rest){this.output=node;return connect.call(this,node,...rest)};
+      AudioBufferSourceNode.prototype.start=function(...args){played.push(this);return start.apply(this,args)};
+    }""")
+    start(page)
+    page.wait_for_function("() => {AiPelitTausta.mark('quest');return played.some(n=>!n.loop && n.output.gain.value>.23 && n.buffer.duration>2.2)}")
+    assert page.evaluate("""() => {
+      const player=AiPelitTausta, mark=played.at(-1);
+      player.enabled=false;
+      played.length=0;
+      player.mark('quest');
+      for(let i=0;i<6;i++) player.cue('staff',.15);
+      return [mark.output.gain.value,played.length,played.filter(n=>n.output.gain.value>0).length];
+    }""") == [0,6,4]
