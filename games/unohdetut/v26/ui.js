@@ -333,7 +333,7 @@ function happened() {
     else if (k === 'area') { letGo(); say(AREAS[Land.here(game)].name, 2.5); keep(); }
     else if (k === 'hint') say(x, 4);
     else if (k === 'burn') { say('Risukko suli! Tie korpeen on auki.', 4); keep(); }
-    else if (k === 'wake-foe' && KIND[a]?.boss) { say(a==='louhi'?'Sammuta se! Se kuulee valon.':KIND[a].name||'Hiiden hirvi', 3); }
+    else if (k === 'wake-foe' && KIND[a]?.boss) { say(a==='louhi'?KIND[a].hint:KIND[a].name||'Hiiden hirvi', 3); }
     else if (k === 'down') say('Kaaduit. Palaat tulen ääreen.', 2.2);
     else if (k === 'wake') {
       letGo(); keep();

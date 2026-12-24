@@ -98,17 +98,15 @@ Chapters.add(6,()=>{
     ['meri','Sinua kuori kantaa. Väistä, niin härkä rikkoo sen. Lyö silloin!']
   ];
   const end=[
-    'Härkä vajoaa. Myllyn kivi pysähtyy. Meri nostaa kannen.',
-    'Meri: Suola palaa! Mylly imi suolan Aunen kylän jokaisesta kalatynnyristä.',
-    'Vene nytkähtää. Meri kaataa kalat mereen ennen kuin liemi väkevöityy.',
-    'Ilpo on jo irrottanut toisen sirun. Hän sovittaa sitä ensimmäiseen.',
-    'Meri: Odota. Sormus lähti sormestani.',
+    'Härkä vajoaa. Meri päästää kalat vapaiksi.',
+    'Meri: Suola palaa Aunen kylän tynnyreihin!',
+    'Ilpo sovittaa siruja yhteen. Sormus irtoaa Merin sormesta.',
     'Ilpo: Kuulitko kilahduksen? Kolmas mylly jauhaa kultaa. Vielä kerran!',
     'Hän painaa sirut vastakkain. Rannalla kilahtaa kultahammas.'
   ];
   return {areas,enemies,errands,spots,end,last:3,boss:'harka',letters:{D:'riutta',H:'huuto',U:'ulappa',B:'harka'},
     accents:{salmi:['surf',.12,.86],luoto:['birds',.08,.78],kari:['crack',.09,.62]},
-    goals:['Tutki juuttunutta venettä','Vie tynnyri Janoluodolle','Suolahärkä · suositus taso '+Saga.growth(6).level,'Kultamyllyn jäljillä'],
+    goals:['Tutki juuttunutta venettä','Vie tynnyri Janoluodolle','Suolahärkä · suositus taso '+Saga.growth(6).level,'Kulje Härkäkarilta pohjoiseen'],
     talk:(id,g)=>id==='paatti'?boat:id==='kulta'?end.map(line=>['',line]):
       g.chapter===6 && !g.q?[['meri','Vene on salmessa. Hae sieltä tynnyri.']]:fish,
     heard(g,id) {
@@ -116,7 +114,8 @@ Chapters.add(6,()=>{
     },
     target(g) {
       if(g.q===2) return g.foes.find(f=>f.kind==='harka')||{x:mid(51),z:mid(-257)};
-      const s=spots[g.q===3?2:g.q];
+      if(g.q===3) return Land.entry(7);
+      const s=spots[g.q];
       return Land.point({area:s.area,x:CELL*s.x,z:CELL*s.z});
     }
   };
