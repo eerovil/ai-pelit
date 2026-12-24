@@ -33,6 +33,8 @@ window.THREE_LIB.then(T => {
     korpi: { fog: '#4a5470', sky: '#c3cbe6', low: '#6a7690', sun: '#dfe0ff', s: 1.5, h: 1.45, snow: '#a9b6c6', path: '#6b6660' },
   };
 
+  const terrainLooks={3:LOOK.pohjola,4:LOOK.tuonela,5:LOOK.sampo,6:LOOK.salt,7:LOOK.gold,8:LOOK.lid};
+
   // ---- Shapes joined into one with their colours baked in: one draw call for a tree or a wolf ----
   const lam = o => new T.MeshLambertMaterial(Object.assign({ vertexColors: true }, o)), solid = lam();
   function join(parts) {
@@ -229,29 +231,53 @@ window.THREE_LIB.then(T => {
     const K = 3, M2 = block?0:4, geo = new T.PlaneGeometry((nx + M2 * 2) * CELL, (nz + M2 * 2) * CELL, (nx + M2 * 2) * K, (nz + M2 * 2) * K);
     geo.rotateX(-Math.PI / 2); geo.translate((x0+nx/2)*CELL,0,(z0+nz/2)*CELL);
     const p = geo.attributes.position, col = new Float32Array(p.count * 3), C = new T.Color(), snow = new T.Color(area.cave?'#b1786e':area.chapter?'#96cacc':L.snow), path = new T.Color(area.cave?'#fbad7c':L.path), ice = new T.Color(area.chapter?'#175678':'#6fa3c7'), moss = new T.Color('#4f6354');
-    const kind = (x, z) => letterAt(id, Math.floor(x / CELL), Math.floor(z / CELL));
+    // Four jittered samples per vertex reach at most one tile outside the block.
+    // Read each tile once and parse its region's colours once, including at seams.
+    const stride=nx+3, tiles=[], zones=[], palettes=new Map();
+    const stripe=new T.Color('#57427b'), frostBlue=new T.Color('#75b7c8');
+    if(block) for(let j=z0-1;j<=z0+nz+1;j++) for(let i=x0-1;i<=x0+nx+1;i++) {
+      tiles.push(letterAt(id,i,j));
+      const zone=Land.region(i,j);
+      if(!palettes.has(zone)) {
+        const chapter=Land.chapter(zone);
+        const look=terrainLooks[chapter];
+        palettes.set(zone,{
+          flat:zone==='3:maki', dead:chapter===4,
+          snow:new T.Color(look?.snow || (zone.includes(':')?'#96cacc':LOOK[zone].snow)),
+          path:new T.Color(look?.path || L.path),
+          ice:new T.Color(chapter===6?'#08728a':chapter===4?'#291d4b':chapter===3?'#0c1735':'#174667')
+        });
+      }
+      zones.push(palettes.get(zone));
+    }
+    const index=(x,z)=>(Math.floor(z/CELL)-z0+1)*stride+Math.floor(x/CELL)-x0+1;
+    const kind = (x, z) => block?tiles[index(x,z)]:letterAt(id, Math.floor(x / CELL), Math.floor(z / CELL));
     for (let i = 0; i < p.count; i++) {
       const x = p.getX(i), z = p.getZ(i); let a = 0, b = 0, t = 0, frozen=0;
       const wx = Math.sin(z * 1.9) * 0.35 + Math.sin(z * 4.3 + x) * 0.2, wz = Math.sin(x * 1.7) * 0.35 + Math.sin(x * 3.9 + z) * 0.2;
-      for (const [sx, sz] of [[0.3, 0.3], [-0.3, 0.3], [0.3, -0.3], [-0.3, -0.3]]) { const ox = sx + wx, oz = sz + wz, k = kind(x + ox, z + oz); if (k === ',' || k === 'G' || k === 'X') a++; else if (k === '~') b++; else if (k === '#') t++; else if ('=LK'.includes(k)) frozen++; }
-      const l=kind(x,z);
-      if(block) {
-        const zone=Land.region(Math.floor(x/CELL),Math.floor(z/CELL));
-        const north=zone.startsWith('3:'),dead=zone.startsWith('4:');
-        path.set(zone.startsWith('8:')?LOOK.lid.path:zone.startsWith('7:')?LOOK.gold.path:zone.startsWith('6:')?LOOK.salt.path:zone.startsWith('5:')?LOOK.sampo.path:dead?LOOK.tuonela.path:north?LOOK.pohjola.path:L.path);
-        snow.set(zone.startsWith('8:')?LOOK.lid.snow:zone.startsWith('7:')?LOOK.gold.snow:zone.startsWith('6:')?LOOK.salt.snow:zone.startsWith('5:')?LOOK.sampo.snow:dead?LOOK.tuonela.snow:north?LOOK.pohjola.snow:zone.includes(':')?'#96cacc':LOOK[zone].snow);
+      for(let j=0;j<4;j++) {
+        const k=kind(x+(wx+(j&1?-.3:.3)),z+(wz+(j&2?-.3:.3)));
+        if(k===',' || k==='G' || k==='X') a++;
+        else if(k==='~') b++;
+        else if(k==='#') t++;
+        else if('=LK'.includes(k)) frozen++;
+      }
+      const l=kind(x,z), palette=block && zones[index(x,z)];
+      if(palette) {
+        path.copy(palette.path);
+        snow.copy(palette.snow);
         // Thin indigo streaks break up the black water at the ferry.
-        ice.set(zone.startsWith('6:')?'#08728a':dead?(Math.sin(4*z+Math.sin(2*x))>.75?'#57427b':'#291d4b'):north?'#0c1735':'#174667');
+        ice.copy(palette.dead && Math.sin(4*z+Math.sin(2*x))>.75?stripe:palette.ice);
       }
       const n = hash(Math.round(x * 3), Math.round(z * 3));
       C.copy(snow).lerp(path, a / 4 * (0.65 + n * 0.35)).lerp(ice, b / 4).lerp(moss, t / 4 * 0.45).multiplyScalar(0.93 + n * 0.09);
       if(frozen) {
         const frost=Math.pow(.5+.5*Math.sin(x*2+Math.sin(z*1.6)+z*3),9);
-        C.lerp(ice.set('#75b7c8').lerp(snow,.09+n*.14+frost*.24),frozen/4);
+        C.lerp(ice.copy(frostBlue).lerp(snow,.09+n*.14+frost*.24),frozen/4);
       }
       if(l==='?') C.copy(ice);
-      col.set([C.r, C.g, C.b], i * 3);
-      if(block && Land.region(Math.floor(x/CELL),Math.floor(z/CELL))==='3:maki') continue;
+      C.toArray(col, i * 3);
+      if(palette?.flat) continue;
       if (!b && !a) p.setY(i, (n - 0.5) * 0.16);
     }
     geo.setAttribute('color', new T.BufferAttribute(col, 3)); geo.computeVertexNormals();

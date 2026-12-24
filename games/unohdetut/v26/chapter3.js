@@ -89,7 +89,7 @@ Chapters.add(3,()=>{
   const teaching=[
     ['sina','Tuo on minun solmuni. Kuka toi langan?'],
     ['salli','Sinä. Viime talvena. Kannoit lasta.'],
-    ['sina','En ole käynyt täällä.'],
+    ['salli','Auta kyläläisiä. Heidän äänensä kantavat Tuonelaan asti.'],
     ['salli','Sano HOHDE. Jää muistaa.'],
     ['','Valitse Taidoista Hohde. Valaise Kuunsirpin halkeama.']
   ];
@@ -110,7 +110,7 @@ Chapters.add(3,()=>{
     rescues:b=>Saga.tasks(3).filter(e=>b.quests[e.index]===4).map(e=>e.rescue),
     court:o=>o.x>=mid(42) && o.x<=mid(61) && o.z>=mid(-101) && o.z<=mid(-93),
     landing:h=>({x:h.x,z:h.z}),
-    goals:['Seuraa punaista lankaa','Valaise Kuunsirpin halkeama','Louhi · suositus taso '+Saga.growth(3).level,'Vene odottaa mustalla purolla'],
+    goals:['Seuraa punaista lankaa','Taidot → Hohde · valaise halkeama','Louhi · suositus taso '+Saga.growth(3).level,'Vene odottaa mustalla purolla'],
     crossing:['Jäässä kannat liikkumatonta lasta.','Jäljet vievät pohjoiseen. Takaisin tulee kaksi paria.'],
     get end(){return memory.map(([who,line])=>who?NAMES[who]+': '+line:line);},
     talk:(id,g)=>id==='vene4'?[['','Vene irtoaa rannasta. Musta virta vie kohti Tuonelaa.']]:id==='muisto'?memory:g.chapter===3 && g.q===0?teaching:teaching.slice(-2),

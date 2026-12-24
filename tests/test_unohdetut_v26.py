@@ -10,7 +10,7 @@ import pytest
 from conftest import ROOT, turn
 
 pytestmark = pytest.mark.alone
-URL = "games/unohdetut/v25/"
+URL = "games/unohdetut/v26/"
 KEY = "ai-pelit:unohdetut:"
 FINGER = """([t, id, x, y]) => document.getElementById('c').dispatchEvent(new PointerEvent(t,
   { pointerId: id, clientX: x, clientY: y, bubbles: true, pointerType: 'touch' }))"""
@@ -1707,6 +1707,7 @@ def test_pohjola_hohde_and_turn_mid_dive(site, context, tmp_path):
       moveNorth(51,-86);
       paintNorth();
     }""")
+    assert "Taidot → Hohde" in p.inner_text("#tasks")
     p.tap('#points')
     p.tap('[data-act=glow]',timeout=2500)
     p.tap('#resume',timeout=1500)
@@ -1933,6 +1934,7 @@ def river_walk(p, tmp_path):
       paintRiver();
     }""")
     assert p.evaluate("[game.chapter,game.q]") == [4,1]
+    assert "Taidot → Vastaa" in p.inner_text("#tasks")
     p.tap('#points')
     p.tap('[data-act=answer]',timeout=2500)
     p.tap('#resume',timeout=2000)
@@ -1941,6 +1943,7 @@ def river_walk(p, tmp_path):
       for(let i=0;i<10;i++)paintRiver();
     }""")
     p.screenshot(path=tmp_path / 'call.png')
+    assert "rengas" in p.inner_text("#tasks")
     p.evaluate("""() => {
       WorldLink.tick({cast:true,spell:1},.02);
       for(let i=0;i<30;i++)WorldLink.tick({},1/60);
@@ -2224,6 +2227,10 @@ def test_salt_crossing_to_gold(site, context, width, height):
     assert p.evaluate("mode")== "card"
     assert all(word in p.evaluate("Chapters.get(6).end.join(' ')") for word in
                ("Aunen kylän","Ilpo","kultaa"))
+    p.evaluate("async()=>{await Chapters.load(7)}")
+    assert p.evaluate("goalSpot(game)") == p.evaluate("Land.entry(7)")
+    got=p.evaluate(PLAY,["game.chapter===7",30])
+    assert got["ok"], got
     assert not p.errors
 
 
