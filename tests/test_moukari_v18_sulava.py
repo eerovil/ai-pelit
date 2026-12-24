@@ -2,7 +2,7 @@
 lib/yleisurheilu-12's K.glide()) between the spots their phone sends, instead of jumping to each spot as it comes
 (v14); the release is heard when the glide has reached it, so the hammer leaves where the glide ends."""
 
-from yleisurheilu_glide import SAMPLE, even, pair
+from yleisurheilu_glide import SAMPLE, even, timed_pair, watch_until
 
 PATH = "moukari/v18"
 URL = "games/moukari/v18/"
@@ -24,11 +24,10 @@ DRIVE = """() => { const st = window.step; window.__run = true;
 
 
 def test_a_friends_spin_glides_and_lets_go_where_the_glide_ends(site, browser):
-    athlete, watcher = pair(site, browser, PATH)
+    athlete, watcher = timed_pair(site, browser, PATH)
     watcher.evaluate(SAMPLE, ["th", "a"])
     athlete.evaluate(DRIVE)
-    watcher.wait_for_function("th && th.phase === 'fly'", timeout=20000)
-    watcher.wait_for_timeout(200)
+    watch_until(athlete, watcher, "fly", 20000)
     xs, got = watcher.evaluate("[window.__xs, window.__got]")
     even(xs, got, ("spin",), 8)
     # The last drawn spin frame is next to the release angle: no hop round onto it.

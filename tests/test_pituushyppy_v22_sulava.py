@@ -3,7 +3,7 @@ lib/yleisurheilu-12's K.glide()) between the spots their phone sends, instead of
 and carrying it on at its speed (v19); the take-off is heard when the glide has reached it, so the jumper leaves
 the board where the glide ends."""
 
-from yleisurheilu_glide import SAMPLE, even, pair
+from yleisurheilu_glide import SAMPLE, even, pair, timed_pair, watch_until
 from yleisurheilu_glide import close_athletics_pages  # noqa: F401
 
 PATH = "pituushyppy/v22"
@@ -21,11 +21,10 @@ DRIVE = """() => { const st = window.step; window.__run = true;
 
 
 def test_a_friends_run_up_glides_and_takes_off_where_the_glide_ends(site, browser):
-    athlete, watcher = pair(site, browser, PATH)
+    athlete, watcher = timed_pair(site, browser, PATH)
     watcher.evaluate(SAMPLE, ["th", "x"])
     athlete.evaluate(DRIVE)
-    watcher.wait_for_function("th && th.phase === 'fly'", timeout=15000)
-    watcher.wait_for_timeout(200)
+    watch_until(athlete, watcher, "fly", 15000)
     xs, got = watcher.evaluate("[window.__xs, window.__got]")
     even(xs, got, ("run", "ready"), 9)
     # The last drawn run-up frame is next to the take-off spot: no hop forward onto the board.

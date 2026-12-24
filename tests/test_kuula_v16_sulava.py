@@ -3,7 +3,7 @@
 and running on from it (v12); the put is heard when the glide has reached it, so the putter pushes and puts where
 the glide ends."""
 
-from yleisurheilu_glide import SAMPLE, even, pair
+from yleisurheilu_glide import SAMPLE, even, timed_pair, watch_until
 
 PATH = "kuula/v16"
 URL = "games/kuula/v16/"
@@ -21,11 +21,10 @@ DRIVE = """() => { const st = window.step; window.__run = true;
 
 
 def test_a_friends_spin_glides_and_puts_where_the_glide_ends(site, browser):
-    athlete, watcher = pair(site, browser, PATH)
+    athlete, watcher = timed_pair(site, browser, PATH)
     watcher.evaluate(SAMPLE, ["th", "t"])
     athlete.evaluate(DRIVE)
-    watcher.wait_for_function("th && th.phase === 'fly'", timeout=20000)
-    watcher.wait_for_timeout(200)
+    watch_until(athlete, watcher, "fly", 20000)
     ts, got = watcher.evaluate("[window.__xs, window.__got]")
     even(ts, got, ("move",), 1)
     # The last drawn moment across the circle is where the put starts: no hop of the hips at the push or the put.

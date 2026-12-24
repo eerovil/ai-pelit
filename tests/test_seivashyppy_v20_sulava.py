@@ -3,7 +3,7 @@ lib/yleisurheilu-12's K.glide()) between the spots their phone sends, instead of
 and carrying it on at its speed (v17); the plant is heard when the glide has reached it, so the pole goes down
 where the glide ends."""
 
-from yleisurheilu_glide import SAMPLE, even, pair
+from yleisurheilu_glide import SAMPLE, even, timed_pair, watch_until
 
 PATH = "seivashyppy/v20"
 URL = "games/seivashyppy/v20/"
@@ -20,11 +20,10 @@ DRIVE = """() => { const st = window.step; window.__run = true;
 
 
 def test_a_friends_run_up_glides_and_plants_where_the_glide_ends(site, browser):
-    athlete, watcher = pair(site, browser, PATH)
+    athlete, watcher = timed_pair(site, browser, PATH)
     watcher.evaluate(SAMPLE, ["th", "x"])
     athlete.evaluate(DRIVE)
-    watcher.wait_for_function("th && th.phase === 'pole'", timeout=15000)
-    watcher.wait_for_timeout(200)
+    watch_until(athlete, watcher, "pole", 15000)
     xs, got = watcher.evaluate("[window.__xs, window.__got]")
     even(xs, got, ("run", "ready"), 9)
     # The last drawn run-up frame is next to the plant: no hop forward onto the box.

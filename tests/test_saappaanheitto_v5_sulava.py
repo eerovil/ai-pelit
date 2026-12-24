@@ -7,7 +7,7 @@ import math
 
 import pytest
 
-from yleisurheilu_glide import even, pair
+from yleisurheilu_glide import even, timed_pair, watch_until
 from yleisurheilu_glide import close_athletics_pages  # noqa: F401
 
 PATH = "saappaanheitto/v5"
@@ -82,11 +82,10 @@ SAMPLE = """() => {
 def swing(site, browser, plan, dur, abort=0, jumps=()):
     """A friend's swing as `plan` drives it: (the frames the watching phone drew, when its messages came, the
     athlete's running angle at the swing's start and release, the watcher's page)."""
-    athlete, watcher = pair(site, browser, PATH)
+    athlete, watcher = timed_pair(site, browser, PATH)
     watcher.evaluate(SAMPLE)
     athlete.evaluate(DRIVE, [plan, dur, abort, list(jumps)])
-    watcher.wait_for_function("th && th.phase === 'fly'", timeout=20000)
-    watcher.wait_for_timeout(200)
+    watch_until(athlete, watcher, "fly", 20000)
     xs, got = watcher.evaluate("[window.__xs, window.__got]")
     w0, w1 = athlete.evaluate("[window.__w0, window.__w1]")
     assert not athlete.errors and not watcher.errors, athlete.errors + watcher.errors
