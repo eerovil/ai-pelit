@@ -1707,6 +1707,7 @@ def test_pohjola_hohde_and_turn_mid_dive(site, context, tmp_path):
       moveNorth(51,-86);
       paintNorth();
     }""")
+    assert "Taidot → Hohde" in p.inner_text("#tasks")
     p.tap('#points')
     p.tap('[data-act=glow]',timeout=2500)
     p.tap('#resume',timeout=1500)
@@ -1933,6 +1934,7 @@ def river_walk(p, tmp_path):
       paintRiver();
     }""")
     assert p.evaluate("[game.chapter,game.q]") == [4,1]
+    assert "Taidot → Vastaa" in p.inner_text("#tasks")
     p.tap('#points')
     p.tap('[data-act=answer]',timeout=2500)
     p.tap('#resume',timeout=2000)
@@ -1941,6 +1943,7 @@ def river_walk(p, tmp_path):
       for(let i=0;i<10;i++)paintRiver();
     }""")
     p.screenshot(path=tmp_path / 'call.png')
+    assert "rengas" in p.inner_text("#tasks")
     p.evaluate("""() => {
       WorldLink.tick({cast:true,spell:1},.02);
       for(let i=0;i<30;i++)WorldLink.tick({},1/60);
