@@ -1346,21 +1346,107 @@ def test_ui02_gains_wait_for_safety(page):
     assert not page.is_visible('#gain')
 
 
-def test_ui06_phone_panels(site,context):
-    for w,h in [(360,640),(360,740),(740,360)]:
-        p=open_game(site,context,save(rest=dict(area='kyla',x=21.25,z=18.75)),dict(width=w,height=h))
-        p.tap('#go')
-        for k in ['points','bag','tasks','camp','atlas']:
-            p.tap('#'+k,timeout=3000)
-            assert p.evaluate("""() => [...journal.querySelectorAll('button')].every(b=>
-              b.offsetWidth>=44 && b.offsetHeight>=44) && journal.scrollWidth<=journal.clientWidth"""),k
-            if k=='points':
-                assert p.locator('.branch button').count()==12
-            if k=='bag':
-                assert p.locator('.grid .vacant').count()==24
-            if k=='tasks':
-                assert 'Palkinto' in p.inner_text('#journal')
-                assert p.evaluate('journal.innerText.includes(Chapters.get(game.chapter).goals[game.q])')
-            p.tap('#resume')
-        assert not p.errors
-        p.close()
+@pytest.mark.parametrize("w,h", [(360,640),(360,740),(740,360)])
+def test_ui06_phone_panels(site,context,w,h):
+    p=open_game(site,context,save(rest=dict(area='kyla',x=21.25,z=18.75)),dict(width=w,height=h))
+    p.tap('#go')
+    for k in ['points','bag','tasks','camp','atlas']:
+        p.tap('#'+k,timeout=3000)
+        assert p.evaluate("""() => [...journal.querySelectorAll('button')].every(b=>
+          b.offsetWidth>=44 && b.offsetHeight>=44) && journal.scrollWidth<=journal.clientWidth"""),k
+        if k=='points':
+            assert p.locator('.branch button').count()==12
+        if k=='bag':
+            assert p.locator('.grid .vacant').count()==24
+        if k=='tasks':
+            assert 'Palkinto' in p.inner_text('#journal')
+            assert p.evaluate('journal.innerText.includes(Chapters.get(game.chapter).goals[game.q])')
+        p.tap('#resume')
+    assert not p.errors
+    p.close()
+
+
+def test_ui01_fast_talk_then_open_bag(site, context):
+    p = open_game(site, context, simulate=False)
+    delayed_world(p, 200)
+    p.tap('#go')
+    p.wait_for_function('!!window.player')
+    got = p.evaluate("""()=>{
+      Object.assign(player.h,Land.point({area:'kyla',x:13.5,z:28.5}));
+      for(let i=0;i<30;i++) network();
+      const log=[], send=ws.send.bind(ws);
+      ws.send=txt=>{log.push(JSON.parse(txt));send(txt)};
+      startTalk('lyyli');
+      const count=lines.length;
+      for(let i=0;i<count;i++){
+        if(mode!=='talk' || $('words').textContent!==lines[i][1]) throw Error('lost line');
+        lineT-=80;
+        $('talk').dispatchEvent(new PointerEvent('pointerup'));
+      }
+      Satchel.refresh(); $('bag').click();
+      dispatchEvent(new Event('blur'));
+      const before=game.q;
+      for(let i=0;i<40;i++) network();
+      return [log[0].talk,log.filter(m=>m.finish).map(m=>m.finish),before,game.q,mode];
+    }""")
+    assert got == ['lyyli', ['lyyli'], 0, 1, 'bag']
+    assert not p.errors
+
+
+def test_ui04_delayed_inspection_and_changed_item(site, context):
+    p = open_game(site, context, save(), simulate=False)
+    delayed_world(p, 200)
+    p.tap('#go')
+    p.wait_for_function('!!window.player')
+    got = p.evaluate("""()=>{
+      const advance=()=>{ for(let i=0;i<36;i++) network(); Satchel.refresh(); };
+      const loot=kind=>sim.change(player,()=>{Saga.loot(player.h,kind,'metsa',1);return true});
+      const act=k=>document.querySelector('[data-act="'+k+'"]');
+      loot('halla');loot('susi'); advance();
+      const sent=[], send=ws.send.bind(ws);
+      ws.send=txt=>{const m=JSON.parse(txt);if(m.action)sent.push(m.action);send(txt)};
+      $('bag').click(); act('item0').click();
+      const locked=act('use0').disabled;
+      act('use0').click(); advance();
+      act('use0').click(); $('resume').click(); $('bag').click(); advance();
+      const equipped=player.h.path.worn[0];
+      act('item1').click(); advance();
+      const old=act('use1');
+      sim.change(player,()=>{player.h.path.bag[1].power--;return true});
+      advance(); old.click();
+      return [locked,sent,equipped,!!act('item1'),!!act('use1')];
+    }""")
+    assert got == [True, ['seen0','use0','seen1'], 0, True, False]
+    assert not p.errors
+
+
+def test_ui04_snapshots_without_result_do_not_extend_action_deadline(site, context):
+    p = open_game(site, context, save(), simulate=False)
+    delayed_world(p, 0)
+    p.tap('#go')
+    p.wait_for_function('!!window.player')
+    p.evaluate("""()=>{
+      for(let i=0;i<15;i++) network();
+      Satchel.refresh();
+      const receive=ws.onmessage;
+      ws.onmessage=e=>{
+        const state=JSON.parse(e.data);
+        delete state.result;
+        receive({data:JSON.stringify(state)});
+      };
+      window.old=ws;
+      $('points').click();
+      document.querySelector('[data-act=stat0]').click();
+      for(let i=0;i<735;i++) network();
+      sim.leave(player.key);
+    }""")
+    p.wait_for_function('!WorldLink.ready', timeout=2000)
+    assert p.evaluate("Satchel.refresh(); mode==='play' && !WorldLink.waiting")
+    p.wait_for_function('ws!==old')
+    assert p.evaluate("""()=>{
+      for(let i=0;i<30;i++) network();
+      Satchel.refresh();
+      return WorldLink.ready && game.heroes[0].path.stats[0]===1 &&
+        player.h.path.stats[0]===1 && mode==='play' && msg!=='Piste jaettu';
+    }""")
+    assert not p.errors

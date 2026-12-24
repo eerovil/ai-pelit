@@ -87,7 +87,7 @@ function buttons() {
   return out;
 }
 c.addEventListener('pointerdown', e => {
-  if (mode !== 'play' || !$('network').hidden) return;
+  if (mode !== 'play' || game.down || !$('network').hidden) return;
   e.preventDefault(); try { c.setPointerCapture(e.pointerId); } catch (_) {}
   const b = buttons().find(o => Math.hypot(e.clientX - o.x, e.clientY - o.y) < o.r + 9);
   if (b) {

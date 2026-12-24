@@ -1,6 +1,6 @@
 'use strict';
 const Satchel=(()=>{
-  let tab, last='', life, selected=null, scroll=0;
+  let tab, last='', life, vitals, selected=null, scroll=0;
   const panel=$('journal'), main=panel.querySelector('main');
   const types=['Ase','Viitta','Talismaani'], rarity=['Tavallinen','Erikoinen','Harvinainen'];
   const names=[['Metsän terä','Sudenviitta','Kantokoru'],['Järven terä','Aaltoviitta','Saarikoru']];
@@ -16,8 +16,8 @@ const Satchel=(()=>{
     '<path fill="#d9f9ff" d="M17 37 40 7l10-2-2 11-27 25z"/><path fill="#71adce" d="M20 39 50 5l-2 11-27 25z"/><path stroke="#f7c56a" stroke-width="5" d="m8 30 20 18M6 50l12-12"/><circle fill="#fc8045" cx="18" cy="38" r="4"/>',
     '<path fill="#49d5cb" d="M14 13Q28 -5 42 13L51 48Q28 57 5 48z"/><path fill="#197786" d="M13 14Q28 26 43 14L37 48 19 50z"/><path stroke="#ffdc89" stroke-width="3" fill="none" d="M6 46Q28 55 50 46M14 14Q28 26 42 14"/><circle cx="28" cy="19" r="5" fill="#ffb448"/>',
     '<path fill="none" stroke="#ffd277" stroke-width="3" d="M8 5Q28 42 48 5"/><path fill="#d5a0ff" stroke="#ffcd75" stroke-width="3" d="M28 20 42 34 28 51 14 34z"/><path fill="#8860be" d="M28 23 39 34 28 48z"/>',
-    '<path fill="#e0b379" d="M20 3h16v13H20z"/><path fill="#b0e8ff" d="M18 10h20v7h-3v6a16 16 0 1 1-14 0v-6h-3z"/><circle fill="#e64b68" cx="28" cy="37" r="13"/><path stroke="white" stroke-width="3" d="M21 37h14m-7-7v14"/>'
-    ,'<path stroke="#f4c778" stroke-width="4" fill="none" d="M7 6Q49 8 50 49"/><path stroke="#efffff" stroke-width="2" fill="none" d="M7 6L50 49M7 49L45 11M36 11H45V20"/>',
+    '<path fill="#e0b379" d="M20 3h16v13H20z"/><path fill="#b0e8ff" d="M18 10h20v7h-3v6a16 16 0 1 1-14 0v-6h-3z"/><circle fill="#e64b68" cx="28" cy="37" r="13"/><path stroke="white" stroke-width="3" d="M21 37h14m-7-7v14"/>',
+    '<path stroke="#f4c778" stroke-width="4" fill="none" d="M7 6Q49 8 50 49"/><path stroke="#efffff" stroke-width="2" fill="none" d="M7 6L50 49M7 49L45 11M36 11H45V20"/>',
     '<path stroke="#ffcc72" stroke-width="5" d="M8 49L38 19"/><path fill="#94efff" stroke="#799cee" stroke-width="3" d="M25 14L47 4L43 27L30 26Z"/>'
   ];
   const image=x=>x.kind>=2?x.kind+2:x.slot;
@@ -42,11 +42,11 @@ const Satchel=(()=>{
     }
     level=next;
     if(!action) return;
-    if(ok && action.startsWith('seen')) return;
+    if(ok && action.startsWith('seen')) { inspected=true; return; }
     feedback=!ok?'Tilanne muuttui. Yritä uudelleen.':/^(use|basic)/.test(action)?'Varustettu':
       /^(skill|stat)/.test(action)?'Piste jaettu':action.startsWith('quest')?'Tehtävä päivitetty':'Valmis';
     until=performance.now()+2000;
-    if(panel.hidden) say(feedback,2);
+    if(panel.hidden || mode!=='bag') say(feedback,2);
     else panel.querySelector('footer').animate([{opacity:.3},{opacity:1}],400);
     last='';
   }
@@ -54,7 +54,7 @@ const Satchel=(()=>{
   for(const [i,id] of ['points','bag','tasks','camp','atlas'].entries()) $(id).onclick=()=>{
     if(mode!=='play' || game.down || !$('network').hidden) return;
     if(!i) announce=false;
-    fromFire=false; skill=null;
+    fromFire=false; skill=null; lastPreview=0;
     letGo();
     tab=i; focus=Land.chapter(Land.here(game));
     selected=null;
@@ -63,14 +63,18 @@ const Satchel=(()=>{
     panel.hidden=false;
     refresh();
   };
-  $('quick').onclick=()=>{ if(mode==='play' && !$('quick').hidden && $('network').hidden) WorldLink.choose('drink'); };
+  $('quick').onclick=()=>{
+    const h=game.heroes[0];
+    if(mode==='play' && !game.down && h.path.potions && h.hp<h.maxHp && !$('quick').hidden && $('network').hidden)
+      WorldLink.choose('drink');
+  };
   $('resume').onclick=()=>{
     if(selected!==null) { selected=null; refresh(); main.scrollTop=scroll; }
     else if(tab===4 && fromFire && Saga.camp(game,game.heroes[0])) { tab=3; refresh(); }
     else close();
   };
-  let shownItem;
-  const identity=x=>[x.name,x.kind,x.chapter,x.power,x.slot,x.rare].join();
+  let shownItem,lastPreview,inspected=false;
+  const identity=x=>JSON.stringify([x.name,x.kind,x.chapter,x.power,x.slot,x.rare]);
   function danger(h) {
     return h.hp<=0 || h.hurt>0 || h.swing>0 ||
       game.foes.some(f=>f.hp>0 && !['idle','home'].includes(f.st) && Math.hypot(f.x-h.x,f.z-h.z)<KIND[f.kind].see*1.7) ||
@@ -84,7 +88,7 @@ const Satchel=(()=>{
     if (!panel.hidden && (game.down || mode!=='bag' || !$('network').hidden || tab===3 && !fire)) close();
     const stats=Saga.left(h,'stats'), skills=Saga.left(h,'skills');
     const playing=mode==='play' && !game.down && $('network').hidden;
-    const free=playing && !document.hidden && $('ai-pelit-back')?.ariaExpanded!=='true' && !danger(h);
+    const free=playing && (announce || caption<INTRO.length) && !document.hidden && $('ai-pelit-back')?.ariaExpanded!=='true' && !danger(h);
     const points=b.refund?0:stats+skills, task=Chapters.get(game.chapter||1).goals[game.q];
     $('gain').hidden=!free || !announce || msgT>0;
     $('caption').hidden=!free || announce || msgT>0 || caption>=INTRO.length;
@@ -101,31 +105,37 @@ const Satchel=(()=>{
       label($('quick'),'Juo ×'+b.potions);
       label($('points').querySelector('b'),String(points || (b.notice?'!':'')));
       label($('bag').querySelector('b'),String(b.bag.filter(x=>x.new).length || (b.pending?'!':'')));
-      if(goal!==task || !stick) fade=0;
+      if(goal!==task || !stick || Math.hypot(stick.x-stick.x0,stick.y-stick.y0)<3) fade=0;
       goal=task;
       label($('tasks').querySelector('span'),task);
       $('tasks').classList.toggle('slim',(fade+=dt)>.6 || !$('gain').hidden || (fire && !$('quick').hidden));
     }
     if(panel.hidden) return;
     if(performance.now()>until) feedback='';
-    const rev=game.rev;
+    const rev=game.rev, generation=game.generation;
     if((selected==='offer' && !b.offer) || (typeof selected==='number' && (!b.bag[selected] || shownItem!==identity(b.bag[selected])))) selected=null;
     const map=tab===4;
-    if(map && last) for(const node of main.querySelectorAll('[data-count]'))
-      node.textContent=game.population?mapCount(game.population[node.dataset.count]):'';
-    const key=[tab,focus,selected,skill,feedback,goal,game.chapter,game.q,game.generation,h.lvl,rev,Land.here(game),fire,WorldLink.waiting,h.hp<h.maxHp,AiPelitOutfits.current()?.id].join();
+    if(map && last) {
+      for(const node of main.querySelectorAll('[data-count]'))
+        label(node,game.population?mapCount(game.population[node.dataset.count]):'');
+      main.querySelector('.you')?.follow(h);
+    }
+    const key=[tab,focus,selected,skill,feedback,task,game.chapter,game.q,game.generation,h.lvl,rev,Land.here(game),fire,WorldLink.waiting,h.hp<h.maxHp,AiPelitOutfits.current()?.id].join();
     const hpText='Elämä '+Math.ceil(h.hp)+' / '+h.maxHp;
     if(last===key) {
       if(life) label(life,hpText);
+      if(vitals) label(vitals,'Rohto ×'+b.potions+'   ·   '+hpText);
       return;
     }
+    const pane=main.querySelector('.mapPane');
+    const pan=pane && [pane.scrollLeft,pane.scrollTop];
     const top=main.scrollTop, active=document.activeElement?.dataset.act;
     const nested=selected!==null || (map && fromFire && fire);
     $('resume').dataset.act=nested?'back':'close';
     $('resume').ariaLabel=nested?'Takaisin':'Sulje';
     label($('resume'),nested?'‹':'✕');
     last=key;
-    life=null;
+    vitals=life=null;
     $('rank').textContent=['Taidot','Reppu','Tehtävät','Nuotio'][tab]+' · Taso '+h.lvl;
     function button(parent,act,text,enabled=true,click) {
       const el=document.createElement('button');
@@ -133,7 +143,8 @@ const Satchel=(()=>{
       el.textContent=text;
       el.disabled=!enabled || (!!WorldLink.waiting && act!=='back');
       el.onclick=()=>{
-        if(!el.isConnected || panel.hidden || mode!=='bag' || !$('network').hidden || rev!==game.rev) return;
+        if(!el.isConnected || panel.hidden || mode!=='bag' || !$('network').hidden || game.down) return;
+        if(rev!==game.rev || generation!==game.generation) { refresh(); return; }
         if(click) click();
         else {
           WorldLink.choose(act,rev);
@@ -167,16 +178,30 @@ const Satchel=(()=>{
       if(b.notice) button(attributes,'notice','Ase määrää taistelutavan. Pisteet palautettu ✓');
       if(game.fire) button(attributes,'fire',(b.special===-1?'✓ ':'')+'🔥 Tulen sana',b.special!==-1);
       const tree=group('Taidot · '+skills+(h.lvl>100?' · Varalla '+(h.lvl-100):''));
-      const glyphs=['⚔','↔','🌀','◎','➤','➶','✦','🔥','❄','♥','↝','🛡'];
+      const glyphs=[
+        'M4 20L19 5M4 13L11 20M10 14L16 4L21 3L20 8L10 14Z',
+        'M2 12H22M7 7L2 12L7 17M17 7L22 12L17 17',
+        'M12 12a3 3 0 1 1-3 3a6 6 0 1 1 6 3a9 9 0 1 1 6-7',
+        'M4 12a8 8 0 1 1 16 0a8 8 0 1 1-16 0M12 1V9M12 15V23M1 12H9M15 12H23',
+        'M2 7L9 12L2 17M10 7L17 12L10 17M21 5V19',
+        'M3 21L21 3M14 3H21V10M6 22L22 6M2 18L18 2',
+        'M12 1Q13 11 22 12Q13 13 12 23Q11 13 2 12Q11 11 12 1Z',
+        'M10 2Q25 13 17 20Q12 24 6 20Q2 17 6 8L9 13Q13 9 10 2Z',
+        'M12 2V22M3 7L21 17M3 17L21 7M8 4L12 8L16 4M8 20L12 16L16 20',
+        'M12 21C-8 8 8 0 12 8C16 0 32 8 12 21Z',
+        'M2 18Q9 18 10 11Q12 5 21 6M16 2L21 6L17 11M5 22L9 21',
+        'M12 2L21 6Q21 17 12 22Q3 17 3 6ZM8 12L11 15L16 9'
+      ];
       let branch;
-      Saga.tree.forEach(([title,effect,weapon,icon],i)=>{
+      Saga.tree.forEach(([title],i)=>{
         if(i%3===0) {
           branch=document.createElement('div');
           branch.className='branch'; tree.append(branch);
         }
         const rank=b.skills[i], locked=i%3 && !b.skills[i-1];
         const node=button(branch,'skill'+i,title,true,()=>{skill=i;});
-        node.insertAdjacentHTML('afterbegin','<b>'+(b.special===i?'✓ ':locked?'🔒 ':'')+(icon||glyphs[i])+' '+rank+'</b>');
+        const symbol='<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+(glyphs[i]||glyphs[6])+'"/></svg>';
+        node.insertAdjacentHTML('afterbegin','<b>'+symbol+(b.special===i?'✓ ':locked?'⊘ ':'')+rank+'</b>');
         node.setAttribute('aria-pressed',skill===i);
       });
       if(skill!==null) {
@@ -187,20 +212,26 @@ const Satchel=(()=>{
         learn.className='primary';
         if(Saga.unlocked(b,i)) button(tree,'select'+i,(b.special===i?'✓ ':'Valitse ')+title+
           (weapon && weapon!==Saga.kind(b)?' · Vaatii: '+Saga.weapons[weapon]:''),b.special!==i);
-        if(!active?.startsWith('stat')) queueMicrotask(()=>learn.scrollIntoView({block:'nearest'}));
+        if(lastPreview!==i+1) queueMicrotask(()=>tree.lastElementChild.scrollIntoView({block:'nearest'}));
+        lastPreview=i+1;
       }
       note=growth || 'Valitse taito nähdäksesi vaikutuksen.';
+      if(b.special>=0 && !Saga.usable(b)) note=Saga.tree[b.special][0]+' vaatii aseen: '+Saga.weapons[Saga.tree[b.special][2]];
     } else if(tab===1) {
       function inspect(i) {
         scroll=main.scrollTop;
         selected=i;
-        if(b.bag[i]) shownItem=identity(b.bag[i]);
+        if(b.bag[i]) { shownItem=identity(b.bag[i]); if(!b.bag[i].new) inspected=true; }
         if(b.bag[i]?.new) WorldLink.choose('seen'+i,rev);
       }
       function tile(parent,i,slot) {
         const x=b.bag[i];
-        if(!x) return button(parent,'empty'+slot,slot===0 && game.sword
-          ? Saga.weapons[b.basic]+'\n+'+Saga.power(b) : types[slot]+'\nTyhjä',false);
+        if(!x) {
+          const basic=slot===0 && game.sword;
+          const empty=button(parent,'empty'+slot,basic?Saga.weapons[b.basic]+' +'+Saga.power(b):types[slot]+'\nTyhjä',false);
+          if(basic) picture(empty,image({slot,kind:b.basic}));
+          return;
+        }
         const el=button(parent,'item'+i,'+'+value(x),true,()=>inspect(i));
         el.className='tile r'+x.rare;
         el.setAttribute('aria-label',name(x)+' '+effect(x));
@@ -233,7 +264,10 @@ const Satchel=(()=>{
           ctx.fill();
         }
         b.worn.forEach((i,s)=>tile(slots,i,s));
-        const vial=button(equipped,'potion','Rohto ×'+b.potions+'   ·   '+hpText,true,()=>inspect('potion'));
+        const vial=button(equipped,'potion','',true,()=>inspect('potion'));
+        vitals=document.createElement('span');
+        vitals.textContent='Rohto ×'+b.potions+'   ·   '+hpText;
+        vial.append(vitals);
         picture(vial,3);
         if(b.pending) button(equipped,'offer','Reppu täynnä · Katso löytöjä ('+b.pending+') ›',true,()=>inspect('offer')).className='primary';
         if(game.sword) {
@@ -250,6 +284,7 @@ const Satchel=(()=>{
           .sort((i,j)=>b.bag[j].power-b.bag[i].power || j-i).forEach(i=>tile(grid,i));
         stash.className='stash';
         for(let i=b.bag.length;i<24;i++) grid.insertAdjacentHTML('beforeend','<div class="vacant"></div>');
+        if(!inspected && b.bag.length) note='Napauta löytöä vertaillaksesi.';
         if(!b.bag.length) note='Löydät varusteita taisteluista ja tehtävistä.';
       } else {
         const offer=selected==='offer', potion=selected==='potion';
@@ -292,7 +327,11 @@ const Satchel=(()=>{
       Saga.tasks(n).forEach(e=>{
         const i=e.index;
         const q=b.quests[i], ready=q===3;
-        const box=group(e.name+' · '+e.task);
+        const box=group(e.task);
+        const details=document.createElement('details'), summary=document.createElement('summary');
+        summary.textContent=e.name;
+        details.append(summary,q===4?e.end:e.story);
+        box.prepend(details);
         const reward=document.createElement('span');
         reward.textContent='Palkinto · '+e.reward;
         picture(reward,e.slot); box.append(reward);
@@ -309,6 +348,11 @@ const Satchel=(()=>{
       const choices=group(fire?'Nuotion lämpö':'Astu nuotion viereen');
       button(choices,'atlas','Kartta · matkusta nuotiolle',true,()=>{fromFire=true;tab=4;});
     }
+    if(pan && map && pane.dataset.region===String(focus)) {
+      const current=main.querySelector('.mapPane');
+      current.scrollTo(...pan);
+    }
+    if(map) main.querySelector('.mapPane').dataset.region=focus;
     main.scrollTop=top;
     if(active) Array.from(main.querySelectorAll('button')).find(el=>el.dataset.act===active)?.focus({preventScroll:true});
     panel.querySelector('footer').textContent=WorldLink.waiting?'Tallennetaan…':feedback||note;

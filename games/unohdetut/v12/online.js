@@ -60,6 +60,16 @@ const WorldLink = (() => {
       code===4005?'Maailma on tauolla. Yritetään pian uudelleen…':'Yhteys katkesi. Etsitään maailmaa…');
     retry=setTimeout(connect,delay);
   }
+  // The phone only receives the visible bag, never the private overflow rows.
+  function displayable(s) {
+    const b=s.hero?.path;
+    return Number.isSafeInteger(s.save?.rev) && s.save.rev>=(game.rev??0) &&
+      Number.isSafeInteger(s.hero?.lvl) && s.hero.lvl>0 && s.save.story &&
+      [s.fx,s.foes,s.shots,s.others,b?.quests,b?.bag,b?.worn,b?.skills,b?.stats].every(Array.isArray) &&
+      b.worn.length===3 && b.stats.length===3 && b.skills.length===Saga.tree.length &&
+      b.bag.every(Saga.piece) && b.worn.every((i,slot)=>i===-1 || b.bag[i]?.slot===slot) &&
+      typeof b.fires==='string' && (!b.pending || (Saga.piece(b.offer) && Array.isArray(b.upgrades)));
+  }
   function connect() {
     clearTimeout(retry);
     if (stopped) return;
@@ -88,6 +98,11 @@ const WorldLink = (() => {
       if (ws!==socket) return;
       arm(ws);
       const state=JSON.parse(e.data);
+      if(!displayable(state)) {
+        latest=null; ready=false; letGo();
+        notice('Pelitiedot puuttuvat. Odotetaan maailmaa…');
+        return;
+      }
       if(latest && latest.generation===state.generation) {
         state.fx=latest.fx.concat(state.fx);
         state.result??=latest.result;
@@ -317,6 +332,9 @@ const WorldLink = (() => {
       settleEffects(s);
     }
     game.registered=!!s.save.registered;
+    if ((change || s.down) && mode==='talk') {
+      $('talk').hidden=true; talkTo=null; mode='play';
+    }
     if (change && mode==='bag') mode='play';
     if (change) sent='';
     if (change || s.down) { tracks.clear(); pending={}; letGo(); }
@@ -352,6 +370,7 @@ const WorldLink = (() => {
   function start() {
     // One writer for the entire session, including migration and restart.
     // keep() also checks the menu's original value after acquiring this lock.
+    notice('Etsitään yhteistä maailmaa…');
     if (!navigator.locks) return stop('Päivitä selain, jotta peli voi tallentaa turvallisesti.');
     navigator.locks.request(KEY+'maailma',{ifAvailable:true},lock=>{
       if (!lock) return stop('Peli on auki toisessa ikkunassa. Sulje se ja avaa peli uudelleen.');
