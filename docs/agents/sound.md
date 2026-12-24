@@ -41,11 +41,17 @@ cheer plays the chime at 0.08 (Pituushyppy v14). A new sound is about as soft as
 
 ## Generated effects and instrumental themes (#736)
 
-The owner approved a staged rollout with a private listening trial before each release.
+The [owner's rollout decision](https://github.com/eerovil/ai-pelit/issues/736#issuecomment-8022270467)
+allows up to three groups at a time. Before pushing assets, the agent for each group
+listens to each effect and a full decoded music loop, checks the loop seam and
+volume, and records file sizes. Check available quota before and after generation.
+Do not ask the owner to listen or approve each release. Run the required tests and
+submit the pull request for review. The Work Controller handles the merge.
+
 Use Sound for original effects and instrumental tracks. Record the source, generation date
 and edits in each folder's `SOURCE`. These files have no automatic CC0 grant. Keep them
-separate from downloaded effects. No crowd or loud sounds. Level the final MP3s and listen
-through a decoded loop before the phone trial. Keep effects under 60 kB. A shared theme
+separate from downloaded effects. No crowd or loud sounds. Level the final MP3s.
+Keep effects under 60 kB. A shared theme
 may be larger (the 30-second mono winter track is 241 kB at 64 kb/s).
 
 Pilkkiminen v8 loads `lib/musiikki-1/soitin.js` before `back.js`, with `data-theme="talvi"`
