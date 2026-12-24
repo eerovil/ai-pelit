@@ -106,14 +106,15 @@ def test_a_page_hidden_and_shown_again_says_it_left_and_is_back(site, context):
     site.build()
     fake = playing_on(context)
     page = context.new_page()
-    page.goto(f"{site.url}games/pomppu/v1/")
+    # Wait until the fake has received each beacon before changing visibility again.
+    with page.expect_response("**/api/playing"):
+        page.goto(f"{site.url}games/pomppu/v1/")
     page.wait_for_selector("#ai-pelit-back")
-    page.wait_for_timeout(200)
 
     def show(state):
-        page.evaluate("s => { Object.defineProperty(document, 'visibilityState', { value: s, configurable: true });"
-                      " document.dispatchEvent(new Event('visibilitychange')); }", state)
-        page.wait_for_timeout(200)
+        with page.expect_response("**/api/playing"):
+            page.evaluate("s => { Object.defineProperty(document, 'visibilityState', { value: s, configurable: true });"
+                          " document.dispatchEvent(new Event('visibilitychange')); }", state)
 
     show("hidden")
     show("visible")

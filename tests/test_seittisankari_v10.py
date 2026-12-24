@@ -30,7 +30,8 @@ def open_game(site, context, width=360, height=740):
 
 
 def go(page):
-    page.click("#free")
+    # A mouse click activates desktop pointer lock and redirects later input to the canvas.
+    page.tap("#free")
     page.wait_for_function("mode === 'play' && world && world.hero")
 
 
@@ -153,7 +154,7 @@ def test_the_hero_is_where_it_was_after_a_reload_and_the_hints_show_once(site, c
     page.wait_for_function("hintT > 0 && hintT < 16")
     page.evaluate("() => { const h = world.hero; h.x = 300; h.z = -250; h.y = 0; h.st = 'ground'; hintT = 15.9; }")
     page.wait_for_function(f"localStorage.getItem('{KEY}ohje') === '1'")
-    page.click("#quit")
+    page.tap("#quit")
     saved = page.evaluate(f"JSON.parse(localStorage.getItem('{KEY}kierros2')).h")
     assert abs(saved["x"] - 300) < 3 and abs(saved["z"] + 250) < 3
     page.reload()
@@ -275,7 +276,7 @@ def test_the_marked_roof_and_the_count_survive_a_reload_and_v1s_save_still_opens
     page.evaluate("world.done = 5; save('tehtavat', 5); startMission(world)")
     g = page.evaluate("world.goal")
     page.evaluate("world.gt = 42")
-    page.click("#quit")
+    page.tap("#quit")
     # A cached v1 opened in between writes its own {h} under `kierros`: v2's round stays.
     page.evaluate(f"localStorage.setItem('{KEY}kierros', JSON.stringify({{ h: {{ x: -400, y: 0, z: 400, yaw: 0, st: 'air' }} }}))")
     page.reload()
@@ -798,7 +799,7 @@ def test_a_robber_mission_left_open_starts_again_and_each_hint_shows_once(site, 
     page.wait_for_function("__said.some(t => /^Pysäytä karkuriauto! \\d+ m$/.test(t))")
     page.evaluate("hint4T = 6.95")
     page.wait_for_function(f"JSON.parse(localStorage.getItem('{KEY}ohje4') || '{{}}').auto === 1")
-    page.click("#quit")
+    page.tap("#quit")
     assert page.evaluate(f"JSON.parse(localStorage.getItem('{KEY}tehtava4')).k") == "auto"
     page.reload()
     page.wait_for_function("mode === 'menu'")
@@ -807,7 +808,7 @@ def test_a_robber_mission_left_open_starts_again_and_each_hint_shows_once(site, 
     page.wait_for_timeout(300)
     assert not page.evaluate("__said.includes('Karkuriauto pakenee kaduilla!')")
     # A saved kind that is not this mission's turn starts the clock from 0.
-    page.click("#quit")
+    page.tap("#quit")
     page.evaluate(f"localStorage.setItem('{KEY}tehtava4', JSON.stringify({{ k: 'heli', gt: 30 }}))")
     page.reload()
     page.wait_for_function("mode === 'menu'")
@@ -858,7 +859,7 @@ def test_v3s_marked_roof_is_kept_whatever_turn_its_count_falls_on(site, context,
     assert page.evaluate("[world.kind, world.got.kind]") == [["katto", "rosvot", "auto", "torni", "heli"][(count + 1) % 5], kind]
     # A v4 crook mission saves no roof, so a reload starts its crooks again.
     if page.evaluate("isCrook(world.kind)"):
-        page.click("#quit")
+        page.tap("#quit")
         assert page.evaluate(f"JSON.parse(localStorage.getItem('{KEY}kierros2')).g") == -1
         go(page)
         assert page.evaluate("[isCrook(world.kind), world.crooks.length > 0]") == [True, True]
