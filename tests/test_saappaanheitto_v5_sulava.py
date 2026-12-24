@@ -57,17 +57,17 @@ def wrap(d):
     return (d + math.pi) % (2 * math.pi) - math.pi
 
 
-def unwrapped(xs):
-    """The drawn angles made continuous over the ±π seam, so a speed reads the same across it."""
-    out, prev, acc = [], None, 0.0
-    for t, a, ph in xs:
-        if prev is not None:
-            acc += wrap(a - prev)
-        else:
-            acc = a
-        prev = a
-        out.append((t, acc, ph))
-    return out
+def continuous_frames(xs, watcher):
+    """Read the lap from the glide and verify the actual drawing agrees on every frame."""
+    run = []
+    for (t, drawn, phase), angle in zip(xs, watcher.evaluate("n => window.__angles.slice(0, n)", len(xs)), strict=True):
+        if phase in ("ready", "spin"):
+            if angle is None:
+                assert phase == "ready"
+                angle = drawn
+            assert abs(wrap(angle - drawn)) < 1e-6
+            run.append((t, angle, phase))
+    return run
 
 
 # A slow frame can span more than half a turn. Sample both angles in the
@@ -113,11 +113,12 @@ def ends_at_release(xs, watcher):
 @pytest.mark.parametrize("w, dur, abort", [(12, 2.5, 0), (40, 2.0, 0), (12, 2.5, 0.2)])
 def test_a_friends_swing_glides_and_lets_go_where_the_glide_ends(site, browser, w, dur, abort):
     xs, got, _, _, watcher = swing(site, browser, [[0, -w]], dur, abort)
-    even(unwrapped(xs), got, ("spin",), -w)
+    run = continuous_frames(xs, watcher)
+    even(run, got, ("spin",), -w)
     # Every drawn spin frame, to the last before the boot leaves, turns the boot the swing's way from the frame
     # drawn just before it (even() leaves the last 0.2 s out).
-    back = [(round(t, 2), round(wrap(b - a), 2)) for (_, a, p0), (t, b, p1) in zip(xs, xs[1:])
-            if p0 == p1 == "spin" and wrap(b - a) > 0.02]
+    back = [(round(t, 2), round(b - a, 2)) for (_, a, p0), (t, b, p1) in zip(run, run[1:])
+            if p0 == p1 == "spin" and b - a > 0.02]
     assert not back, back
     if abort:
         # The early lift snaps the boot back to hanging on the first frame it is heard: no glide back round to it.
@@ -141,14 +142,7 @@ def test_a_friends_swing_glides_and_lets_go_where_the_glide_ends(site, browser, 
 ])
 def test_a_turn_back_or_a_jump_is_drawn_as_far_as_it_went(site, browser, plan, dur, jumps):
     xs, _, w0, w1, watcher = swing(site, browser, plan, dur, jumps=jumps)
-    run = []
-    for (t, drawn, phase), angle in zip(xs, watcher.evaluate("n => window.__angles.slice(0, n)", len(xs)), strict=True):
-        if phase in ("ready", "spin"):
-            if angle is None:
-                assert phase == "ready"
-                angle = drawn
-            assert abs(wrap(angle - drawn)) < 1e-6
-            run.append((t, angle, phase))
+    run = continuous_frames(xs, watcher)
     went = run[-1][1] - run[0][1]
     assert abs(went - (w1 - w0)) < 0.7, (went, w1 - w0)
     sp = [abs(b - a) / (t1 - t0) for (t0, a, _), (t1, b, _) in zip(run, run[1:]) if t1 > t0]
