@@ -43,7 +43,7 @@ def test_quiet_audio(site, context, slug):
     page.wait_for_function("window.track = quietStarts.find(n => n.loop && n.buffer.duration > 29)")
     page.wait_for_function("AiPelitTausta.effect()")
     assert page.evaluate(f"performance.getEntriesByName(location.origin+'/lib/tehosteet-9/{slug}.mp3').length") == 1
-    expected = {"marjakori": 3, "vauvan-syotto": 3, "pasianssi": 3, "shakki": 3}
+    expected = {"marjakori": 3, "raksa": 3, "vauvan-syotto": 3, "pasianssi": 3, "shakki": 3}
     assert len(requests) == len(set(requests)) == expected.get(slug, 2)
     if slug == "piano":
         page.evaluate("document.getElementById('go').click()")
