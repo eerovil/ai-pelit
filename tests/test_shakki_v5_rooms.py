@@ -6,7 +6,7 @@ import pytest
 
 from conftest import ROOT
 from test_rooms_lib import Relay
-from test_shakki_v4 import tap
+from test_shakki_v5 import tap
 
 
 @pytest.fixture

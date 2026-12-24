@@ -5,7 +5,7 @@ v6 (#661): lib/grafiikka-3, against z-fighting (#655): reversed depth into a flo
 surface lying on the ice a layer of the library."""
 import pytest
 
-from test_jaalautta_v7 import go, ice_brightness, open_game
+from test_jaalautta_v8 import go, ice_brightness, open_game
 
 
 def steady(page):

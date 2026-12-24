@@ -2,7 +2,7 @@
 
 import pytest
 
-from test_shakki_v4 import open_game
+from test_shakki_v5 import open_game
 
 
 def risk(page, fen, frm, to):
@@ -81,7 +81,7 @@ def test_bishop_for_knight_is_even(site, context):
 
 
 def test_practice_counts_nothing_and_undoes_without_limit(site, context):
-    from test_shakki_v4 import set_moves, tap
+    from test_shakki_v5 import set_moves, tap
     page = open_game(site, context)
     page.click("#colors button[data-c='b']")
     page.click("#practice")
@@ -149,7 +149,7 @@ def test_en_passant_and_king_counts(site, context):
 
 
 def test_practice_refused_capture_still_says_why(site, context):
-    from test_shakki_v4 import set_moves, tap
+    from test_shakki_v5 import set_moves, tap
     page = open_game(site, context)
     page.click("#colors button[data-c='b']")
     page.click("#practice")
@@ -162,7 +162,7 @@ def test_practice_refused_capture_still_says_why(site, context):
 
 
 def test_ended_practice_game_can_be_undone_after_a_reload(site, context):
-    from test_shakki_v4 import set_moves, tap
+    from test_shakki_v5 import set_moves, tap
     page = open_game(site, context)
     page.click("#colors button[data-c='b']")
     page.click("#practice")
@@ -196,7 +196,7 @@ def test_promotion_moves_count_as_one_square(site, context):
 
 
 def test_practice_never_replaces_an_unfinished_game(site, context):
-    from test_shakki_v4 import set_moves
+    from test_shakki_v5 import set_moves
     page = open_game(site, context)
     page.click("#colors button[data-c='w']")
     page.click("#play")

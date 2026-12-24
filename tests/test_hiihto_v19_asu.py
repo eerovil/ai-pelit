@@ -4,7 +4,7 @@ a room each phone sees every skier in their own outfit."""
 import json
 
 from conftest import ROOT
-from test_hiihto_v18 import open_game
+from test_hiihto_v19 import open_game
 from test_rooms_lib import Relay
 
 URL = "games/hiihto/v19/"
