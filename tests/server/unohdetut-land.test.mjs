@@ -147,7 +147,7 @@ test('W5 100 populated plots retain only nearby terrain, identities and chapter 
   }
 });
 
-test('W2 a crossing cast keeps its own damage credit after disconnect',()=>{
+for(const alone of [false,true]) test('W2 a crossing cast keeps its own damage credit after disconnect, alone='+alone,()=>{
   const {w,join}=setup(),a=join('caster'),b=join('nearby');
   at(a,29,-23); at(b,32,-23);
   run(w,1);
@@ -158,8 +158,11 @@ test('W2 a crossing cast keeps its own damage credit after disconnect',()=>{
   run(w,1);
   assert.equal(w.snapshot(b).shots.length,1);
   assert.ok(!JSON.stringify(w.snapshot(b)).includes('caster'));
+  if(alone) w.leave(b.key);
   w.leave(a.key);
+  assert.ok(w.draining());
   run(w,20);
+  assert.ok(!w.draining());
   assert.equal(join('caster').h.xp,10);
   assert.equal(b.h.xp,0);
 });

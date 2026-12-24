@@ -142,6 +142,13 @@
       "note": "Kolme keihästä, joista valitaan ennen joka heittoa: helppo aloittelijan keihäs, tavallinen ja paljon vaikeampi kultainen superkeihäs, jolla osuma lentää pisimmälle mutta huti jää lyhyeksi.",
       "request": "Kehitellään joihinkin yleisurheilupeleihin \"hard mode\" jolla voi saada pidemmälle heiton. Prototyyppi\n\nEeron valinnat (#581): kaikkiin heittolajeihin kolme tasoa: aloittelija, tavallinen ja paljon vaikeampi super. Tason voi valita tai vaihtaa ennen joka heittoa, ei uusia mekaniikkoja. Aloittelijalla on helppo heittää suht hyvä heitto; superilla pitää osua tosi hyvin, muuten heitto on huonompi kuin aloittelijan. Välineen ulkonäkö on eri tasoilla erilainen. Tuloslista pysyy ennallaan.",
       "issue": "eerovil/ai-pelit#581"
+    },
+    {
+      "n": 21,
+      "date": "2026-12-24",
+      "note": "Uutena hiljainen taustamusiikki ja keihään suhaus – musiikin voi sammuttaa Pelit-valikosta.",
+      "request": "Jep. Mielestäni kaikkiin peleihin voisi lisätä näitä ääniä ja myös musiikit",
+      "issue": "eerovil/ai-pelit#741"
     }
   ]
 }

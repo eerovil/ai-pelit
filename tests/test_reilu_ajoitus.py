@@ -11,19 +11,19 @@ pytestmark = pytest.mark.games(
 
 # Each with the key that makes the judged action, and the function that judges it.
 GAMES = [
-    ("games/moukari/v16", "ArrowLeft", "press"),
-    ("games/seivashyppy/v18", "ArrowLeft", "press"),
-    ("games/pituushyppy/v20", "ArrowLeft", "press"),
-    ("games/kuula/v14", "ArrowLeft", "press"),
-    ("games/korkeushyppy/v17", "ArrowLeft", "press"),
-    ("games/keihas/v20", "ArrowLeft", "press"),
+    ("games/moukari/v17", "ArrowLeft", "press"),
+    ("games/seivashyppy/v19", "ArrowLeft", "press"),
+    ("games/pituushyppy/v21", "ArrowLeft", "press"),
+    ("games/kuula/v15", "ArrowLeft", "press"),
+    ("games/korkeushyppy/v18", "ArrowLeft", "press"),
+    ("games/keihas/v21", "ArrowLeft", "press"),
     ("games/makihyppy/v15", " ", "action"),
 ]
 LETTING_GO = [
-    ("games/seivashyppy/v18", "holdPtr", "letGo"),
-    ("games/pituushyppy/v20", "aimPtr", "release"),
-    ("games/kuula/v14", "aimPtr", "release"),
-    ("games/keihas/v20", "aimPtr", "release"),
+    ("games/seivashyppy/v19", "holdPtr", "letGo"),
+    ("games/pituushyppy/v21", "aimPtr", "release"),
+    ("games/kuula/v15", "aimPtr", "release"),
+    ("games/keihas/v21", "aimPtr", "release"),
 ]
 
 
@@ -199,7 +199,7 @@ def test_makihyppy_a_short_hold_steers_until_the_finger_lifts(real, context):
 
 
 def test_trampoliini_a_short_press_lasts_until_the_finger_lifts(real, context):
-    page = opened(real, context, "games/trampoliini/v11", "typeof catchUp === 'function'")
+    page = opened(real, context, "games/trampoliini/v12", "typeof catchUp === 'function'")
     page.evaluate("startGo()")
     page.wait_for_function("J && (phase === 'air' || phase === 'mat')")
     got = page.evaluate(
@@ -257,7 +257,7 @@ def test_piano_two_fingers_at_once_are_both_judged_and_the_time_counts_once(real
 
 
 def test_trampoliini_the_push_counts_the_time_since_the_last_step(real, context):
-    page = opened(real, context, "games/trampoliini/v11", "typeof catchUp === 'function'")
+    page = opened(real, context, "games/trampoliini/v12", "typeof catchUp === 'function'")
     page.evaluate("startGo()")
     page.wait_for_function("J && (phase === 'air' || phase === 'mat')")
     got = page.evaluate(
