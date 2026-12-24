@@ -41,9 +41,11 @@ BOT = """(opts) => {
   return { mode, t: P.t, par: course.par, falls, passes, stars: result && result.stars };
 }"""
 
-# Every AiPelitAanet.play() call, with whether it played, in window.heard.
+# Every recorded sound and generated ski stroke, with whether it played, in window.heard.
 SPY = """() => {
   window.heard = [];
+  const effect = AiPelitTausta.effect;
+  AiPelitTausta.effect = () => { const ok = effect(); heard.push(['suksi', ok]); return ok; };
   const real = AiPelitAanet.play;
   AiPelitAanet.play = (name, o) => { const ok = real(name, o); heard.push([name, ok]); return ok; };
 }"""
@@ -87,6 +89,7 @@ def sound_on(page):
     assert page.evaluate("mode") == "wax"
     page.wait_for_function(f"{SOUNDS}.every(AiPelitAanet.ready)", timeout=10000)
     page.wait_for_function("AiPelitAanet.play('valinta', { vol: 0 })", timeout=5000)
+    page.wait_for_function("AiPelitTausta.effect()")
     page.evaluate("heard.splice(0)")
 
 
@@ -104,8 +107,8 @@ def test_a_race_over_the_road_sounds_from_the_wax_to_the_tune(site, context):
     got = played(page)
     # The wax, the start, kicks in the snow; at the road the bindings click open, steps on the
     # asphalt, knocks of snow out of the bindings and a click as they close; the tune (#337: no crowd).
-    assert got[:3] == ["valinta", "valinta", "lumi"], got[:5]
-    road = [n for n in got if n != "lumi"][2:]
+    assert got[:3] == ["valinta", "valinta", "suksi"], got[:5]
+    road = [n for n in got if n != "suksi"][2:]
     assert road[:2] == ["naksu", "askel"] and road[-4:] == ["puu", "puu", "naksu", "voitto"], road
     assert page.errors == []
 
@@ -163,7 +166,7 @@ def test_skating_pushes_crunch_a_slip_on_the_road_thuds_and_a_restart_silences_t
     sound_on(page)
     page.evaluate("setStyle('luistelu'); level = 3; newRace(); chooseWax(bestWax(course.weather.T)); mode = 'race'; npcs = []; heard.splice(0)")
     page.evaluate("down(7, 40, H / 2 + 40); up(7); down(7, W - 40, H / 2 + 40); up(7)")
-    assert played(page) == ["lumi", "lumi"]
+    assert played(page) == ["suksi", "suksi"]
     # On the road's ice two quick steps: the second comes before the beat and slips.
     page.evaluate("P.road = 'walk'; P.z = course.road.z0; P.lastKick = P.t - 1; heard.splice(0); roadFx(roadTap(P)); roadFx(roadTap(P))")
     assert played(page) == ["askel", "tomahdys"]

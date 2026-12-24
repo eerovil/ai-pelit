@@ -50,25 +50,31 @@ def test_winter_audio(site, context, game, clip, old, event):
     page.reload()
     requests.clear()
     page.tap("#ai-pelit-back")
-    page.wait_for_function("AiPelitTausta.effect()")
+    # Capture the cue synchronously before another source (e.g. Hiihto wind) starts.
+    page.wait_for_function("""() => {
+      if (!AiPelitTausta.effect()) return false;
+      window.cueBuffer = clips.at(-1).buffer;
+      return true;
+    }""")
     assert not page.evaluate("AiPelitTausta.enabled")
     assert theme not in requests
     assert page.evaluate("""() => {
-        const sample = clips.at(-1).buffer;
         clips.length = 0;
         """ + event + """;
-        return clips.filter(c => c.buffer === sample).length;
+        const matches = clips.filter(c => c.buffer === cueBuffer);
+        window.cueNode = matches[0];
+        return matches.length;
     }""") == 1
     page.tap("#ai-pelit-musiikki")
     page.wait_for_function("clips.some(c => c.loop && c.buffer.duration > 29)")
     page.tap("#ai-pelit-aani-mykista")
     assert page.evaluate("""() => {
-      const master = clips[0].output.output;
+      const master = cueNode.output.output;
       const music = clips.find(c => c.loop && c.buffer.duration > 29);
       return master === music.output.output && master.gain.value === 0;
     }""")
     page.tap("#ai-pelit-aani-mykista")
-    assert page.evaluate("clips[0].output.output.gain.value > 0")
+    assert page.evaluate("cueNode.output.output.gain.value > 0")
     page.evaluate("""() => {
       window.musicCtx = clips.find(c => c.loop && c.buffer.duration > 29).context;
       Object.defineProperty(document, 'hidden', {value: true, configurable: true});
