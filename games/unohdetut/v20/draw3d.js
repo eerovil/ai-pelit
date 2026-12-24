@@ -22,6 +22,7 @@ window.THREE_LIB.then(T => {
   const gfx = window.AiPelitGrafiikka ? AiPelitGrafiikka.setup(T, rd, scene, { sky: false, clouds: 0 }) : null;
   const layer = (m, n) => gfx ? gfx.layer(m, n) : m;
   const LOOK = {
+    tuonela:{fog:'#201336',sky:'#dcf5ff',low:'#996899',sun:'#ffe2ae',s:1.55,h:1.4,snow:'#508187',path:'#c09a79'},
     pohjola:{fog:'#151638',sky:'#b6caff',low:'#9276ac',sun:'#d3eaff',s:1.55,h:1.45,snow:'#60749b',path:'#b1919e'},
     kyla: { fog: '#c3d0e2', sky: '#f4f7ff', low: '#aab6cc', sun: '#ffe9cf', s: 1.9, h: 1.7, snow: '#dfe8f4', path: '#a08a6e' },
     metsa: { fog: '#8fa6c2', sky: '#d6e4fb', low: '#8297b2', sun: '#eef2ff', s: 1.7, h: 1.6, snow: '#d3dfed', path: '#8b8676' },
@@ -62,6 +63,11 @@ window.THREE_LIB.then(T => {
     sapling: join([[cone, '#3c7a63', 0, 0.35, 0, 0.3, 0.6, 0.3], [cone, '#4a8a72', 0, 0.65, 0, 0.2, 0.45, 0.2], [cone, '#f3f8ff', 0, 0.82, 0, 0.1, 0.2, 0.1]]),
     shroom: join([[rod, '#d9d3c4', 0, 0.12, 0, 0.05, 0.25, 0.05], [ball, '#49d6c0', 0, 0.27, 0, 0.17, 0.1, 0.17], [rod, '#d9d3c4', 0.22, 0.08, 0.08, 0.03, 0.16, 0.03], [ball, '#6ff0d8', 0.22, 0.18, 0.08, 0.1, 0.07, 0.1]]),
   });
+  GEO.reeds=join(Array.from({length:9},(_,i)=>[rod,i%2?'#e7b958':'#629568',Math.sin(i)*.56,.54,Math.cos(i)*.51,.045,1.2+.49*Math.sin(i*3),.045,0,0,.28*Math.sin(i)]));
+  GEO.hull=join([[box,'#915639',0,.15,0,1.45,.29,3.8],
+    ...[-1,1].flatMap(d=>[[box,'#5e3934',d*.79,.42,0,.16,.68,4,0,0,-.2*d],
+      [box,'#d59959',0,.49,d*1.1,1.66,.14,.42]])]);
+  GEO.bridge=join(Array.from({length:5},(_,i)=>[box,i%2?'#b88359':'#a57552',0,.045,i*.5-1,2.52,.11,.44]));
   const DECOR = { kyla: ['lump', 'tuft', 'lump', 'pebble'], metsa: ['tuft', 'lump', 'twig', 'sapling', 'lump'], korpi: ['twig', 'shroom', 'lump', 'tuft', 'lump', 'pebble'] };
   DECOR.all = Object.values(DECOR).flat();
   const house = h => join([
@@ -100,7 +106,7 @@ window.THREE_LIB.then(T => {
     fires=[];
     for(const c of chunks.values()) {
       fires.push(...c.fires);
-      for(const [l,obj] of c.thicket) obj.visible=l==='X'?!g.open:l==='J'?!Chapters.unlocked(g,'3:maki'):l==='L'?!(g.chapter>=2):g.chapter===2 && g.q<2;
+      for(const [l,obj] of c.thicket) obj.visible=l==='X'?!g.open:l==='bridge'?Chapters.unlocked(g,'4:ruoko'):l==='J'?!Chapters.unlocked(g,'3:maki'):l==='L'?!(g.chapter>=2):g.chapter===2 && g.q<2;
       if(c.runeStone) c.runeStone.material.color.set(outdoor?(g.fire?'#8a6a55':'#ffb45a'):'#ffca76');
       if(c.panes.paja) c.panes.paja.color.set(villageStep(g)>=Q.ILPO?'#ff8a2a':'#27303f');
       if(c.panes.onni) c.panes.onni.color.set(villageStep(g)>=Q.LOPPU?'#27303f':'#ffc766');
@@ -198,10 +204,11 @@ window.THREE_LIB.then(T => {
       const l=kind(x,z);
       if(block) {
         const zone=Land.region(Math.floor(x/CELL),Math.floor(z/CELL));
-        const north=zone.startsWith('3:');
-        path.set(north?LOOK.pohjola.path:L.path);
-        snow.set(north?LOOK.pohjola.snow:zone.includes(':')?'#96cacc':LOOK[zone].snow);
-        ice.set(north?'#0c1735':'#174667');
+        const north=zone.startsWith('3:'),dead=zone.startsWith('4:');
+        path.set(dead?LOOK.tuonela.path:north?LOOK.pohjola.path:L.path);
+        snow.set(dead?LOOK.tuonela.snow:north?LOOK.pohjola.snow:zone.includes(':')?'#96cacc':LOOK[zone].snow);
+        // Thin indigo streaks break up the black water at the ferry.
+        ice.set(dead?(Math.sin(4*z+Math.sin(2*x))>.75?'#57427b':'#291d4b'):north?'#0c1735':'#174667');
       }
       const n = hash(Math.round(x * 3), Math.round(z * 3));
       C.copy(snow).lerp(path, a / 4 * (0.65 + n * 0.35)).lerp(ice, b / 4).lerp(moss, t / 4 * 0.45).multiplyScalar(0.93 + n * 0.09);
@@ -226,6 +233,13 @@ window.THREE_LIB.then(T => {
           (spots.rib ||= []).push([mid(cx),mid(cz),1,0]);
         continue;
       }
+      if(block && ((cx===52 && cz===-106) || (cx===62 && cz===-128)))
+        (spots.hull ||= []).push([mid(cx),mid(cz),1,cz===-106?0:.45]);
+      if(block && cz<=-121 && cz>=-162 && l==='=' && Land.chapter(Land.region(cx,cz))===4)
+        (spots.bridge ||= []).push([mid(cx),mid(cz),1,0]);
+      if(block && cz>=-162 && cz<=-107 && l==='~' && Land.chapter(Land.region(cx,cz))===4 &&
+          hash(cx,cz)>(cz>=-138 && cz< -120?.56:.88))
+        (spots.reeds ||= []).push([mid(cx),mid(cz),1,hash(cx,cz)]);
       if (block && cz===-88 && l==='=' && Land.region(cx,cz)==='3:maki')
         (spots.J ||= []).push([mid(cx),mid(cz),1,0]);
       if ('LK'.includes(l)) {
@@ -244,7 +258,7 @@ window.THREE_LIB.then(T => {
     // Small things on open ground, only to look at: grass through the snow, stones, twigs, lumps of snow.
     for (let cz = z0; cz < z0+nz; cz++) for (let cx = x0; cx < x0+nx; cx++) {
       const l = letterAt(id, cx, cz); if (!'.wskB,'.includes(l)) continue;
-      if(block && Land.region(cx,cz)==='3:maki') continue;
+      if(block && (Land.region(cx,cz)==='3:maki' || Land.chapter(Land.region(cx,cz))===4)) continue;
       for (let i = 0; i < (l === ',' ? 1 : 3); i++) {
         const r = hash(cx * 3 + i, cz * 5), r2 = hash(cz * 7 + i, cx * 2), k = l === ',' ? 'pebble' : DECOR[AREAS[id].theme||id][Math.floor(hash(cx + i * 11, cz + 3) * DECOR[AREAS[id].theme||id].length)];
         if (r2 < 0.25 || block && Land.chapter(Land.region(cx,cz))===3 && i>0) continue;
@@ -258,7 +272,7 @@ window.THREE_LIB.then(T => {
       const im = new T.InstancedMesh(GEO[l==='J'?'o':'LK'.includes(l)?'X':l], solid, part.length);
       part.forEach(([x, z, s, a], i) => im.setMatrixAt(i, m.compose(new T.Vector3(x, 0, z), qt.setFromAxisAngle(up, a), new T.Vector3(s, s, s))));
       im.castShadow = im.receiveShadow = l !== 'n' && !DECOR.all.includes(l); im.computeBoundingSphere(); place.add(im);
-      if ('XLKJ'.includes(l)) thicket.push([l,im]);
+      if (l==='bridge' || 'XLKJ'.includes(l)) thicket.push([l,im]);
       if (l === 'F') for (const [x, z] of part) { const f = new T.Mesh(flame, fireMat); f.position.set(x, 0.1, z); place.add(f); fires.push(f); }
       if (l === 'R') { runeStone = new T.Mesh(box, new T.MeshBasicMaterial({ color: '#ff9a3c', toneMapped: false })); const [x, z] = part[0]; runeStone.position.set(x, 1.25, z + 0.33); runeStone.scale.set(0.12, 1.1, 0.06); const t = runeStone.clone(); t.position.set(0, 0.25, 0); t.scale.set(4.5, 0.12, 1); t.rotation.z = 0.5; runeStone.add(t); place.add(runeStone); }
     }
@@ -272,6 +286,8 @@ window.THREE_LIB.then(T => {
 
   // ---- People: the shared figure, with a sword for the hero ----
   const FOLK = {
+    tytti:{top:'#44ccd2',bottom:'#2d2149',skin:'#fde7d5',hair:'#251836',s:1.1},
+    lautta:{top:'#44ccd2',bottom:'#2d2149',skin:'#fde7d5',hair:'#251836',s:1.1},
     salli:{top:'#bc2943',bottom:'#493652',skin:'#e3ae88',hair:'#eeeeff',s:1},
     lyyli: { top: '#d9536b', bottom: '#59405c', skin: '#f3cfae', hair: '#e8c270', s: 0.68 },
     martta: { top: '#4f7a5a', bottom: '#6b4b3a', skin: '#edc4a0', hair: '#b9b4ae', s: 0.92 },
@@ -281,7 +297,7 @@ window.THREE_LIB.then(T => {
   const shade = o => { o.traverse(c => { if (c.isMesh) c.castShadow = true; }); return o; };
   const make = o => window.AiPelitAsut3d ? AiPelitAsut3d.figure(T, o) : new T.Group();
   // Three visible jobs per region. Reuse actors and gold markers on chapter changes.
-  const helpers=Object.values(FOLK).slice(1).map(style=>{
+  const helpers=Object.values(FOLK).slice(-3).map(style=>{
     const actor=shade(make(style));
     const mark=new T.Mesh(new T.OctahedronGeometry(.23),new T.MeshBasicMaterial({color:0xffd24b}));
     scene.add(actor,mark);
@@ -552,6 +568,11 @@ window.THREE_LIB.then(T => {
   }
   BODY.kehraaja=join([[cone,'#544281',0,.84,0,.65,1.67,.65],[ball,'#c7ffff',0,1.57,0,.33],
     ...[-1,1].map(d=>[cone,'#73deff',d*.52,1,0,.18,1.7,.18,0,0,-d*.55])]);
+  BODY.suohukka=BODY.kellohukka=BODY.susi;
+  BODY.virvatuli=BODY.kehraaja;
+  BODY.velka=join([[cone,'#231636',0,.92,0,1,2.35,1],[ball,'#19192c',0,1.84,0,.62],
+    ...[-1,1].flatMap(d=>[[ball,'#ffb854',d*.25,1.86,.55,.09],
+      ...Array.from({length:6},(_,i)=>[cone,i%2?'#23686d':'#1f163c',d*(.66+i*.23),1.48+i*.13,-i*.18,.36,2.25-i*.12,.34,0,0,-d*.48])])]);
   const LEG = { susi: join([[box, '#4a5464', 0, -0.25, 0, 0.13, 0.5, 0.15]]), hirvi: join([[rod, '#4a382c', 0, -0.75, 0, 0.17, 1.6, 0.17], [box, '#2b1f18', 0, -1.5, 0.05, 0.34, 0.2, 0.4]]) };
   const LEGS = { susi: [[-0.15, 0.5, 0.35], [0.15, 0.5, 0.35], [-0.15, 0.5, -0.4], [0.15, 0.5, -0.4]], hirvi: [[-0.45, 1.6, 0.8], [0.45, 1.6, 0.8], [-0.45, 1.6, -1], [0.45, 1.6, -1]] };
   const beasts = new Map();
@@ -561,7 +582,9 @@ window.THREE_LIB.then(T => {
     let b = beasts.get(id);
     if (b) return b;
     b = new T.Group(); b.userData.body = new T.Mesh(BODY[f.kind], solid); b.userData.body.castShadow = true; b.add(b.userData.body);
-    b.userData.legs = (LEGS[f.kind] || []).map(([x, y, z]) => { const l = new T.Mesh(LEG[f.kind], solid); l.position.set(x, y, z); l.castShadow = true; b.add(l); return l; });
+    if(f.kind==='kellohukka') b.userData.body.add(new T.Mesh(join([[ball,'#ffcf49',0,.61,.66,.23]]),fireMat));
+    const gait=KIND[f.kind].ai==='susi'?'susi':f.kind;
+    b.userData.legs = (LEGS[gait] || []).map(([x, y, z]) => { const l = new T.Mesh(LEG[gait], solid); l.position.set(x, y, z); l.castShadow = true; b.add(l); return l; });
     if(wings[f.kind]) b.userData.wings=wings[f.kind].map(geo=>{
       const wing=new T.Mesh(geo,solid);
       wing.position.y=.84;
@@ -574,7 +597,7 @@ window.THREE_LIB.then(T => {
   function drawBeast(f, t, dt) {
     const b = beast(f), u = b.userData, gone = Math.hypot(f.x - u.x, f.z - u.z);
     u.walk += Math.min(1, gone) * (KIND[f.kind].boss ? 1.6 : 4); u.x = f.x; u.z = f.z;
-    b.scale.setScalar(f.kind==='louhi'?2.35:f.kind==='valkosiipi'||f.giant?1.45:1);
+    b.scale.setScalar(f.kind==='velka'?1.6:f.kind==='louhi'?2.35:f.kind==='valkosiipi'||f.giant?1.45:1);
     b.position.set(f.x, f.kind === 'halla' ? 0.25 + Math.sin(t * 3 + f.x0) * 0.12 : 0, f.z);
     b.rotation.set(0, f.a, 0);
     b.visible=true;
@@ -615,6 +638,56 @@ window.THREE_LIB.then(T => {
   const disc = new T.CircleGeometry(1, 32).rotateX(-Math.PI / 2), lane = new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).translate(0, 0, 0.5);
   const discs = pool(4, () => flat(disc, '#ff4b3e', 0.35)), fills = pool(4, () => flat(disc, '#ff4b3e', 0.35)), lanes = pool(4, () => flat(lane, '#ff4b3e', 0.35));
   const lightEdge=new T.RingGeometry(2.84,3,48).rotateX(-Math.PI/2);
+  const swan=new T.Mesh(join([
+    [ball,'#fff7e2',0,.47,0,.78,.55,1.34],
+    ...[-1,1].flatMap(d=>Array.from({length:5},(_,i)=>
+      [ball,i%2?'#cfdefe':'#fffcf0',.58*d,.65+i*.07,-.2-i*.16,.28,.3,.86,.27])),
+    ...Array.from({length:9},(_,i)=>[ball,'#fffaf1',0,.72+i*.163,.85+Math.cos(i*.63)*.17,.23,.29,.23]),
+    [ball,'white',0,2.1,1.12,.32,.3,.48],
+    ...[-1,1].map(d=>[ball,'#13162e',.27*d,2.16,1.25,.06]),
+    [cone,'#ed9f39',0,2,1.68,.17,.65,.18,Math.PI/2]
+  ]),solid);
+  scene.add(swan);
+  const traces=pool(1,()=>new T.Mesh(join([-1,1].flatMap(d=>[
+    [ball,'white',d*.26,.11,d*.21,.19,.04,.39],
+    [ball,'white',d*.26,.11,d*.21+.46,.17,.04,.15]
+  ])),fireMat));
+  const ripples=pool(5,()=>flat(lightEdge,'white',1));
+  const wake=pool(1,()=>flat(lane,'#1c1027',.85))[0];
+  function river(g,h,now,region) {
+    const time=g.serverTime+Math.min(.25,(now-g.received)/1000);
+    swan.visible=region==='4:suvanto';
+    if(swan.visible) {
+      const free=g.chapter>4 || g.chapter===4 && g.q>=3;
+      swan.position.set(mid(free?53:60),.1*Math.sin(now*.002),mid(free?-160:-150));
+      swan.rotation.y=-1+.23*Math.sin(now*.001);
+    }
+    const foot=traces[0];
+    foot.visible=region==='4:laituri' && g.chapter===4 && g.q===1;
+    if(foot.visible) foot.position.set(mid(51),0,mid(-118));
+    wake.visible=false;
+    for(const o of ripples) o.visible=false;
+    let n=0;
+    function rim(at,r,color) {
+      const o=ripples[n++];
+      if(!o || !(r>0)) return;
+      o.visible=true;
+      o.position.set(at.x,.15,at.z);
+      o.scale.setScalar(r/3);
+      o.material.color.set(color);
+    }
+    if(g.call) {
+      rim(g.call,.7,'#250d42');
+      rim(g.call,.6+Math.max(0,g.call.at-time)*2.1,'#ffec92');
+    }
+    if(h.action===-3 && h.wordT>0) rim(h,.7+h.wordT,'#65ffed');
+    for(const w of g.waves||[]) {
+      const r=(time-w.start)*w.speed;
+      if(r>w.radius) continue;
+      rim(w,r+.22,'#25103d');
+      rim(w,r,'#ffe792');
+    }
+  }
   const halos=[];
   const stripes=join(Array.from({length:9},(_,i)=>{
     const z=(i-4)*.6;
@@ -727,9 +800,10 @@ window.THREE_LIB.then(T => {
         mark.position.set((target.x+u)*CELL,(j.doing?.65:2.5)+.1*Math.sin(t*3),(target.z+v)*CELL);
       }
     });
-    folk.salli.visible=false;
-    for (const s of [...SPOTS,...Chapters.loaded.get(3)?.spots||[]]) if (folk[s.id]) {
-      const f = folk[s.id]; f.visible = (s.area === g.area || g.area==='maa') && spotThere(s, villageStep(g));
+    river(g,h,now,region);
+    folk.tytti.visible=folk.lautta.visible=folk.salli.visible=false;
+    for (const s of [...SPOTS,...Chapters.loaded.get(3)?.spots||[],...Chapters.loaded.get(4)?.spots||[]]) if (folk[s.id]) {
+      const f = folk[s.id]; f.visible = (s.area === g.area || g.area==='maa') && spotThere(s, s.id==='lautta' && g.chapter<=4?g.q:villageStep(g));
       if (!f.visible) continue;
       const [u,v]=g.area==='maa'?Land.origins[s.area]:[0,0];
       f.position.set((s.x+u)*CELL,0,(s.z+v)*CELL); const d = Math.hypot(h.x - f.position.x, h.z - f.position.z);
@@ -749,6 +823,13 @@ window.THREE_LIB.then(T => {
     let di = 0, li = 0;
     for (const f of g.foes) {
       if (f.st !== 'wind') continue;
+      if(f.kind==='velka' && f.move==='wake') {
+        wake.visible=true;
+        wake.position.set(f.x,.14,f.z);
+        wake.rotation.y=Math.atan2(f.dx,f.dz);
+        wake.scale.set(3.2,1,13.3);
+        continue;
+      }
       if(f.kind==='louhi' && f.landing) {
         const {x,z}=f.landing;
         const mark=marks[0];
@@ -777,7 +858,7 @@ window.THREE_LIB.then(T => {
         }
         continue;
       }
-      const w = clamp(1 - f.t / f.t0, 0, 1), r = (KIND[f.kind].ai||f.kind) === 'kanto' ? SLAM : f.move === 'stomp' && KIND[f.kind].boss ? STOMP : 0;
+      const w = clamp(1 - f.t / f.t0, 0, 1), r = f.kind==='velka'?14:(KIND[f.kind].ai||f.kind) === 'kanto' ? SLAM : f.move === 'stomp' && KIND[f.kind].boss ? STOMP : 0;
       if (r && di < 4) { discs[di].visible = fills[di].visible = true; discs[di].position.set(f.x, 0.08, f.z); fills[di].position.set(f.x, 0.09, f.z); discs[di].scale.setScalar(r); fills[di++].scale.setScalar(Math.max(0.01, r * w)); }
       else if ((KIND[f.kind].ai||f.kind) !== 'halla' && li < 4) { const o = lanes[li++], big = KIND[f.kind].boss; o.visible = true; o.position.set(f.x, 0.08, f.z); o.rotation.y = Math.atan2(f.dx, f.dz); o.scale.set(big ? 2.8 : 1.1, 1, big ? 26 : 3.8); o.material.opacity = 0.18 + 0.3 * w; }
     }

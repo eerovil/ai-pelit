@@ -17,6 +17,10 @@ const Chapters=(()=>{
       errands:['Vene vailla soutajaa','Äänetön kello','Valkoinen sulka'],
       land:{niemi:[40,-72,24,15],sirppi:[37,-87,30,15],maki:[40,-106,24,19]}}]
   ]);
+  atlas.set(4,{name:'Tuonela',names:{laituri:'Mustalaituri',ruoko:'Ruokosaaret',suvanto:'Joutsenen suvanto'},
+  fires:['4:laituri/10/7','4:suvanto/9/21'],file:'chapter4.js',
+  errands:['Ruokopilli','Väärä varjo','Koiran kello'],
+  land:{laituri:[40,-120,24,14],ruoko:[40,-138,24,18],suvanto:[40,-162,24,24]}});
   const factories=new Map();
   function prune(active) {
     for(const [n,c] of loaded) {
