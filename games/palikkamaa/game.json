@@ -1,0 +1,14 @@
+{
+  "title": "Palikkamaa",
+  "description": "Kaiva, rakenna ja selviä yöstä omalla 3D-palikkasaarellasi, tai rakenna vapaasti.",
+  "category": "seikkailu",
+  "versions": [
+    {
+      "n": 1,
+      "date": "2026-12-24",
+      "note": "Ensimmäinen versio: selviytyminen ja vapaa rakentelu omassa palikkamaailmassa.",
+      "request": "minecraft tyylinen peli",
+      "issue": "eerovil/ai-pelit#755"
+    }
+  ]
+}

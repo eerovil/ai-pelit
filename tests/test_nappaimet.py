@@ -77,6 +77,9 @@ CASES = {
     "myrskysaari": ([GO], "playing()", [RIGHT, UP, ("Space", "jumpPtr !== null", "jumpPtr === null")]),
     "orava": ([GO], "S && S.mode", [
         ("KeyD", "input.right", "!input.right"), ("ArrowUp", "input.up", "!input.up"), ("Space", "document.querySelector('#jump').classList.contains('on')", "!document.querySelector('#jump').classList.contains('on')")]),
+    "palikkamaa": ([click("#goSurvive")], "screenNow === 'play'", [
+        ("KeyD", "input.mx > 0.9", "input.mx === 0"), ("ArrowUp", "input.my < -0.9", "input.my === 0"), ("Space", "input.jump", "!input.jump"),
+        ("KeyC", "input.down", "!input.down", "G.mode = 'vapaa'; G.fly = true")]),
     "pallorata": ([click("#aloita")], "round.phase === 'run'", [("KeyD", "ball.aimX > 0.5", None)]),
     "pesis": ([GO], "players.length === 18", [
         ("Space", "pressed.bat > 0", None, "mode = () => 'bat'"),
@@ -198,6 +201,29 @@ def test_a_click_steers_at_the_helm_walks_inside_and_acts_on_a_dive(slug, site, 
     page.wait_for_function(f"() => G.mode === 'dive' && {acts}", timeout=20000, polling=50)
     page.mouse.click(640, 300)
     assert page.evaluate("[G.mode, did]") == ["dive", 1]
+    assert errors == []
+    page.context.close()
+
+
+@pytest.mark.parametrize("slug", [case("palikkamaa")])
+def test_a_click_in_the_block_world_is_a_finger_not_a_jump(slug, site, browser):
+    page, errors = start(slug, site, browser)
+    page.evaluate("() => { window.taps = 0; const was = tapAt; tapAt = r => { taps++; was(r); }; }")
+    page.keyboard.down("KeyW")
+    page.wait_for_function("input.my < -0.9", timeout=5000, polling=16)
+    page.mouse.click(640, 300)
+    assert page.evaluate("[taps, input.jump]") == [1, False]
+    yaw = page.evaluate("G.p.yaw")
+    page.mouse.down()
+    page.mouse.move(760, 300, steps=4)
+    assert page.evaluate("G.p.yaw") != yaw
+    assert page.evaluate("[input.jump, input.my]") == [False, -1]
+    page.mouse.up()
+    page.mouse.down()
+    page.wait_for_function("input.aim", timeout=5000, polling=16)
+    assert not page.evaluate("input.jump")
+    page.mouse.up()
+    page.keyboard.up("KeyW")
     assert errors == []
     page.context.close()
 

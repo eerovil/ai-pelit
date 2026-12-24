@@ -11,6 +11,9 @@
 //   GET  /api/admin/players    (X-Admin-Key)                 -> {players}
 //   POST /api/admin/players    (X-Admin-Key) {id, name, status} -> {name, status}
 //   POST /api/admin/players/join (X-Admin-Key) {id, name, into, intoName} -> {ok}, two phones, one player (#757)
+//   POST /api/saves/read       {player}                      -> {group, saves: {<slug>: {rev, version, played}}}, or {group: null} when not joined (#758)
+//   POST /api/saves/read       {player, game}                -> {group, save: {rev, version, played, log, data} | null}
+//   POST /api/saves            {player, game, version, rev, bases, data, played?} -> {rev}, or 409 when it builds on an older save
 //   POST /api/plays            {game, version}               -> {ok}
 //   GET  /api/plays                                          -> {games: {<slug>: total}}
 //   POST /api/playing          {id, game} | {id, gone: true} -> {ok}, a game page still open (#325)
@@ -105,7 +108,7 @@ const NAME_MAX = 16;
 export const NEW_PER_DAY = 5;
 export const PENDING_MAX = 30;
 export const TEST_KEEP = 864e5; // a test name lives a day, ms
-// Test players deleted per request: one batch of eleven statements, each binding at most 2 × 40
+// Test players deleted per request: one batch of twelve statements, each binding at most 2 × 40
 // values (D1 allows 100 per statement), so a request stays well inside D1's query limits.
 const TEST_CLEAN_MAX = 40;
 const BODY_MAX = 12000; // room for 5000 characters of feedback (#184, #351), emoji and all
@@ -120,9 +123,9 @@ function json(body, status = 200) {
 
 const fail = (status, error) => json({ error }, status);
 
-async function readBody(request) {
+async function readBody(request, most = BODY_MAX) {
   const text = await request.text();
-  if (text.length > BODY_MAX) return null;
+  if (text.length > most) return null;
   try {
     const body = JSON.parse(text);
     return body && typeof body === 'object' && !Array.isArray(body) ? body : null;
@@ -203,6 +206,7 @@ export async function cleanTestPlayers(env) {
     [`DELETE FROM friends WHERE a IN (${of}) OR b IN (${of})`, [...ids, ...ids]],
     [`DELETE FROM friend_requests WHERE sender IN (${of}) OR receiver IN (${of})`, [...ids, ...pids]],
     [`DELETE FROM invites WHERE sender IN (${of}) OR receiver IN (${of})`, [...ids, ...ids]],
+    [`DELETE FROM saves WHERE player IN (${of})`, ids],
     [`DELETE FROM devices WHERE player IN (${of})`, ids],
     [`DELETE FROM players WHERE id IN (${of})`, ids],
   ].map(([sql, args]) => env.DB.prepare(sql).bind(...args)));
@@ -961,6 +965,9 @@ async function adminJoin(env, body) {
     ['UPDATE push_subs SET player = ? WHERE player = ?', [into, id]],
     ['UPDATE friend_sends SET player = ? WHERE player = ?', [into, id]],
     ['DELETE FROM presence WHERE player = ?', [id]],
+    // Game progress (#758): the one that stays keeps its own, and gets the games it had none of.
+    ['UPDATE OR IGNORE saves SET player = ? WHERE player = ?', [into, id]],
+    ['DELETE FROM saves WHERE player = ?', [id]],
     [`INSERT INTO friends (a, b, at) SELECT MIN(?, x), MAX(?, x), at FROM (${friendsOf}) WHERE x != ?
       ON CONFLICT (a, b) DO NOTHING`, [into, into, id, id, id, into]],
     ['DELETE FROM friends WHERE a = ? OR b = ?', [id, id]],
@@ -979,6 +986,82 @@ async function adminJoin(env, body) {
   return json({ ok: true });
 }
 
+// Game progress on every phone of one player (#758), public/siirto.js. Only for phones the admin
+// has joined: any other reads {group: null}, its sends get 403, and nothing of it is kept. The phone's own id is looked up in
+// `devices` by the statement that reads or writes, so a join at the same moment is wholly before or
+// wholly after it.
+export const SAVE_MAX = 200e3; // bytes of one game's save
+const SAVE_BODY_MAX = 1e6; // the same as JSON inside JSON, with its quotes escaped
+const SAVE_LOG = 50; // revisions remembered per game
+const REV = /^[a-z0-9]{16}$/;
+// The player a joined phone (?1) belongs to: no row for a phone that is not joined.
+const JOINED = 'SELECT DISTINCT player FROM devices WHERE id = ?1 OR player = ?1';
+
+// A save's keys as the phone sends them, or null. Keys that end in a room's code stay on the phone.
+function saveData(data) {
+  if (!Array.isArray(data) || !data.length || data.length > 500) return null;
+  const seen = new Set();
+  for (const e of data) {
+    if (!Array.isArray(e) || e.length !== 2 || typeof e[0] !== 'string' || typeof e[1] !== 'string') return null;
+    if (!e[0] || e[0].length > 100 || /:[A-Z]{4}$/.test(e[0]) || seen.has(e[0])) return null;
+    seen.add(e[0]);
+  }
+  const text = JSON.stringify(data);
+  return new TextEncoder().encode(text).length <= SAVE_MAX ? text : null;
+}
+
+async function readSaves(env, body) {
+  const id = String(body.player || '');
+  if (!ID.test(id)) return fail(400, 'bad player');
+  const one = body.game !== undefined;
+  const game = one ? String(body.game) : null;
+  if (one && !SLUG.test(game)) return fail(400, 'bad game');
+  const { results } = await env.DB.prepare(
+    `SELECT m.player AS main, s.game, s.rev, s.version, s.played${one ? ', s.log, s.data' : ''}
+     FROM (${JOINED}) m LEFT JOIN saves s ON s.player = m.player AND (?2 IS NULL OR s.game = ?2)`
+  ).bind(id, game).all();
+  if (!results.length) return json({ group: null }); // not joined: nothing is shared
+  // The shared player's public id: a phone sees from it that it was joined to another player.
+  const group = await pidOf(results[0].main);
+  const rows = results.filter((r) => r.game);
+  const head = (r) => ({ rev: r.rev, version: r.version, played: r.played });
+  if (one) {
+    const r = rows[0];
+    return json({ group, save: r ? { ...head(r), log: JSON.parse(r.log), data: JSON.parse(r.data) } : null });
+  }
+  return json({ group, saves: Object.fromEntries(rows.map((r) => [r.game, head(r)])) });
+}
+
+// Keeps a save only when it was made from the one here now: `bases` are the revisions the phone
+// built on, the last it knows to be shared and its own sends it has had no answer to.
+// The same send again is the same row again.
+async function writeSave(env, url, body) {
+  const id = String(body.player || ''), game = String(body.game || ''), version = Number(body.version);
+  const rev = String(body.rev || ''), bases = body.bases, played = body.played ?? null;
+  if (!ID.test(id)) return fail(400, 'bad player');
+  if (!SLUG.test(game)) return fail(400, 'bad game');
+  if (!Number.isInteger(version) || version < 1 || version > 999) return fail(400, 'bad version');
+  if (!REV.test(rev) || !Array.isArray(bases) || bases.length > SAVE_LOG || !bases.every((b) => typeof b === 'string' && REV.test(b))) return fail(400, 'bad rev');
+  if (played !== null && !(Number.isSafeInteger(played) && played > 0)) return fail(400, 'bad time');
+  const data = saveData(body.data);
+  if (!data) return fail(400, 'bad save');
+  const known = await knownVersions(env, url);
+  if (!known) return fail(503, 'no catalog');
+  if (known !== 'any' && !(known.get(game) && known.get(game).has(version))) return fail(404, 'no such version');
+  const { meta } = await env.DB.prepare(
+    `INSERT INTO saves (player, game, rev, log, data, version, played, at)
+     SELECT m.player, ?2, ?3, json_array(?3), ?4, ?5, ?6, ?7 FROM (${JOINED}) m WHERE true
+     ON CONFLICT (player, game) DO UPDATE SET rev = excluded.rev, data = excluded.data, version = excluded.version,
+       played = excluded.played, at = excluded.at,
+       log = CASE WHEN json_array_length(saves.log) >= ${SAVE_LOG} THEN json_insert(json_remove(saves.log, '$[0]'), '$[#]', excluded.rev)
+         ELSE json_insert(saves.log, '$[#]', excluded.rev) END
+     WHERE saves.version <= excluded.version AND saves.rev IN (SELECT value FROM json_each(?8))`
+  ).bind(id, game, rev, data, version, played, now(), JSON.stringify([...bases, rev])).run();
+  if (meta.changes) return json({ rev });
+  const joined = await env.DB.prepare(JOINED).bind(id).first();
+  return joined ? fail(409, 'another save') : fail(403, 'not joined');
+}
+
 async function route(request, env, jobs) {
   const url = new URL(request.url);
   const path = url.pathname.replace(/\/+$/, '');
@@ -994,6 +1077,15 @@ async function route(request, env, jobs) {
   if (path === '/api/scores' && method === 'POST') {
     const body = await readPlayerBody(request, env);
     return body ? addScore(env, body) : fail(400, 'bad body');
+  }
+  // Read with the phone's own id: these two look up its player themselves.
+  if (path === '/api/saves/read' && method === 'POST') {
+    const body = await readBody(request);
+    return body ? readSaves(env, body) : fail(400, 'bad body');
+  }
+  if (path === '/api/saves' && method === 'POST') {
+    const body = await readBody(request, SAVE_BODY_MAX);
+    return body ? writeSave(env, url, body) : fail(400, 'bad body');
   }
   if (path === '/api/plays' && method === 'GET') return playTotals(env);
   if (path === '/api/plays' && method === 'POST') {
