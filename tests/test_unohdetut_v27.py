@@ -126,15 +126,19 @@ def simulation(page):
       };
       WorldLink.draw=()=>{};
       WorldLink.choose=action=>{world.command(p,{seq:(p.seq||0)+1,generation:p.g.generation,action,rev:game.rev}); WorldLink.receive({...structuredClone(world.snapshot(p)),age:undefined});};
+      WorldLink.finish=finish=>{
+        world.command(p,{generation:p.g.generation,opening:p.opening,finish});
+        WorldLink.receive({...structuredClone(world.snapshot(p)),age:undefined});
+      };
       document.getElementById('talk').addEventListener('pointerup',()=>{
-        if (mode==='play' && p) {
+        if (mode==='play' && p && p.talk) {
           world.command(p,{generation:p.g.generation,finish:p.talk});
           WorldLink.receive({...structuredClone(world.snapshot(p)),age:undefined});
         }
       });
       document.getElementById('c').addEventListener('pointerdown',()=>{
         if (mode==='talk' && p) {
-          world.command(p,{generation:p.g.generation,pause:true,talk:talkTo});
+          world.command(p,{seq:(p.seq||0)+1,generation:p.g.generation,pause:true,talk:talkTo});
           if(talkTo==='sampo') WorldLink.receive({...structuredClone(world.snapshot(p)),age:undefined});
         }
       });
@@ -183,6 +187,10 @@ PLAY = "async ([until, limit]) => {" + TOOLS + r"""
   for (let i = 0; i < limit * 60; i++) {
     if (done()) return { ok: true, falls, said, s: Math.round(i / 60), lvl: game.heroes[0].lvl, areas: [...seen] };
     seen.add(Land.here(game));
+    if(mode==='talk' && !$('routes').hidden && talkTo?.startsWith('key')) {
+      $('routes').children[Chapters.get(9).prompt(talkTo).right].click();
+      continue;
+    }
     if (mode === 'talk') { said.push(document.getElementById('words').textContent); up('talk'); continue; }
     if (mode === 'card') { said.push(document.getElementById('cardText').textContent); up('card'); continue; }
     const b = brain(game), was = game.down;
@@ -2234,9 +2242,9 @@ def test_salt_crossing_to_gold(site, context, width, height):
     assert not p.errors
 
 
-@pytest.mark.parametrize("chapter,ceiling", [(6, None), (7, 6), (8, 7)])
+@pytest.mark.parametrize("chapter,ceiling", [(6, None), (7, 6), (8, 7), (9, 8)])
 def test_save_never_sent_to_older_worker(site,context,chapter,ceiling):
-    p=open_game(site,context,save(q=2,lvl=19,story={"chapter":chapter,"step":2,"first":1,"seen":1}),
+    p=open_game(site,context,save(q=2,lvl=19,story={"chapter":chapter,"step":2,"first":1,"seen":1,**({"mill":1} if chapter==9 else {})}),
                 simulate=False)
     p.evaluate("""()=>{
       window.sent=[];
@@ -2249,7 +2257,7 @@ def test_save_never_sent_to_older_worker(site,context,chapter,ceiling):
     p.tap('#go')
     p.wait_for_function('sent.length===1')
     p.evaluate("through=>ws.onmessage({data:JSON.stringify({version:21,sampo:true,through})})",ceiling)
-    assert p.evaluate("[reason,sent]")==[4002,[{"v":21,"probe":True,"seq":1,"sampo":True,"through":8}]]
+    assert p.evaluate("[reason,sent]")==[4002,[{"v":21,"probe":True,"seq":1,"sampo":True,"through":9}]]
     assert not p.errors
 
 @pytest.mark.parametrize("width,height", [(360,740),(740,360)])
@@ -2407,4 +2415,33 @@ def test_lid_choice(site, context, width, height):
     p.locator("#routes button").nth(n-1).tap()
     assert p.evaluate("[game.q,game.mill,player.g.mill,mode]")==[4,n,n,"card"]
     assert p.evaluate("talk('sampo',game).at(-1)[1].includes('koputus')")
+    assert not p.errors
+
+LOCK_START = """async()=>{
+  window.HOLD=true;
+  await Promise.all([2,3,4,5,6,7,8,9].map(Chapters.load));
+  sim.change(player,()=>{
+    Object.assign(player.g,{chapter:8,q:4,first:1,seen:1,mill:1});
+    Object.assign(player.h,{x:mid(51),z:mid(-362)});
+    for(let slot=0;slot<3;slot++){
+      Saga.add(player.h.path,{slot,...(slot?{}:{kind:1}),chapter:9,power:Saga.growth(9).gear,rare:0});
+      Saga.act(player.g,player.h,'use'+slot);
+    }
+    player.h.hp=player.h.maxHp;
+    return true;
+  });
+  for(let i=0;i<30;i++) WorldLink.tick({mz:-1},.025);
+}"""
+
+
+def test_locks_by_touch(site,context):
+    p=open_game(site,context,save(q=8,lvl=28,rest={"area":"kyla","x":17,"z":17}),
+                size={"width":360,"height":740})
+    start(p)
+    p.evaluate(LOCK_START)
+    got=p.evaluate(PLAY,["game.chapter===9 && game.q===5",360])
+    assert got["ok"] and not got["falls"],got
+    assert got["s"]>=152
+    assert all(word in " ".join(got["said"]) for word in
+               ("Päivätär","siimansa","vasarallaan","kellon","Kehto","Kuun talo"))
     assert not p.errors

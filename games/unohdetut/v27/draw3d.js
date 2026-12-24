@@ -22,6 +22,7 @@ window.THREE_LIB.then(T => {
   const gfx = window.AiPelitGrafiikka ? AiPelitGrafiikka.setup(T, rd, scene, { sky: false, clouds: 0 }) : null;
   const layer = (m, n) => gfx ? gfx.layer(m, n) : m;
   const LOOK = {
+    dusk:{fog:'#463456',sky:'#ffb58e',low:'#432c64',sun:'#ffdfa7',s:1.55,h:1.35,snow:'#376675',path:'#da9167'},
     lid:{fog:'#594877',sky:'#cab8ec',low:'#443070',sun:'#ffdfa7',s:1.55,h:1.35,snow:'#47618a',path:'#63c6c5'},
     gold:{fog:'#867355',sky:'#ffedaf',low:'#544568',sun:'#ffe2a0',s:1.55,h:1.35,snow:'#54856a',path:'#e5b34d'},
     salt:{fog:'#59b0bb',sky:'#edffff',low:'#617e9a',sun:'#ffe2ae',s:1.55,h:1.35,snow:'#b1e3df',path:'#f1ba6d'},
@@ -33,7 +34,7 @@ window.THREE_LIB.then(T => {
     korpi: { fog: '#4a5470', sky: '#c3cbe6', low: '#6a7690', sun: '#dfe0ff', s: 1.5, h: 1.45, snow: '#a9b6c6', path: '#6b6660' },
   };
 
-  const terrainLooks={3:LOOK.pohjola,4:LOOK.tuonela,5:LOOK.sampo,6:LOOK.salt,7:LOOK.gold,8:LOOK.lid};
+  const terrainLooks={3:LOOK.pohjola,4:LOOK.tuonela,5:LOOK.sampo,6:LOOK.salt,7:LOOK.gold,8:LOOK.lid,9:LOOK.dusk};
 
   // ---- Shapes joined into one with their colours baked in: one draw call for a tree or a wolf ----
   const lam = o => new T.MeshLambertMaterial(Object.assign({ vertexColors: true }, o)), solid = lam();
@@ -161,6 +162,17 @@ window.THREE_LIB.then(T => {
         light:[[cone,'#58eeff',0,1,0,.62,3,.62],[ball,'#fffcd4',0,3,0,.66,.66,.66]]
       };
       landmark(shapes[kind],mid(x),mid(z));
+    }
+    if(block && AREAS['9:piha']) {
+      const gold='#ffc456',rock='#282439';
+      for(const [x,z] of [[51,-366],[52,-396],[52,-411]]) if(contains(x,z)) {
+        const parts=[-1,1].map(d=>[box,rock,d*1.1,1.4,-1.2,2,3.8,1.8,0,0,-d*.05]);
+        for(let i=0;i<16;i++) {
+          const a=i*Math.PI/8;
+          parts.push([box,gold,1.42*Math.sin(a),1.7+1.42*Math.cos(a),-.19,.18,.48,.16,0,0,-a]);
+        }
+        landmark(parts,mid(x),mid(z));
+      }
     }
     if(block && AREAS['8:sali']) {
       const brass='#edb650',ice='#a4e6ed',slate='#35314e';
@@ -682,7 +694,7 @@ window.THREE_LIB.then(T => {
   };
   // The wings pivot about their shoulders independently of the breast.
   const wings={};
-  for(const [kind,coat,tip] of [['louhi','#624070','#ffc76c'],['yosiipi','#273056','#9ab0ff'],['valkosiipi','#fffbe7','#68e9ff']]) {
+  for(const [kind,coat,tip] of [['salpa','#30354d','#ffac38'],['louhi','#624070','#ffc76c'],['yosiipi','#273056','#9ab0ff'],['valkosiipi','#fffbe7','#68e9ff']]) {
     BODY[kind]=join([[ball,coat,0,.7,0,.45,.48,.69],[ball,coat,0,1,.47,.36],
       [cone,'#ffc450',0,.95,.87,.19,.53,.19,1.82],
       ...[-1,1].flatMap(d=>[[ball,tip,d*.23,1.09,.73,.079],
@@ -762,7 +774,7 @@ window.THREE_LIB.then(T => {
   function drawBeast(f, t, dt) {
     const b = beast(f), u = b.userData, gone = Math.hypot(f.x - u.x, f.z - u.z);
     u.walk += Math.min(1, gone) * (KIND[f.kind].boss ? 1.6 : 4); u.x = f.x; u.z = f.z;
-    b.scale.setScalar(f.kind==='velka'?1.6:f.kind==='louhi'?2.35:f.kind==='valkosiipi'||f.giant?1.45:1);
+    b.scale.setScalar(f.kind==='velka'?1.6:f.kind==='salpa'?2:f.kind==='louhi'?2.35:f.kind==='valkosiipi'||f.giant?1.45:1);
     b.position.set(f.x, f.kind === 'halla' ? 0.25 + Math.sin(t * 3 + f.x0) * 0.12 : 0, f.z);
     b.rotation.set(0, f.a, 0);
     b.visible=true;
@@ -997,6 +1009,22 @@ window.THREE_LIB.then(T => {
         mark.position.set((target.x+u)*CELL,(j.doing?.65:2.5)+.1*Math.sin(t*3),(target.z+v)*CELL);
       }
     });
+    if(region==='9:piha' && g.chapter>=9) {
+      const story=Chapters.get(9);
+      const near=story.paths.map((p,i)=>({s:p.targets[0],i})).sort((a,b)=>
+        Math.hypot(a.s.x+34-h.x/CELL,a.s.z-398-h.z/CELL)-Math.hypot(b.s.x+34-h.x/CELL,b.s.z-398-h.z/CELL));
+      helpers.forEach(({actor,mark},j)=>{
+        const {s,i}=near[j];
+        actor.position.set((s.x+34)*CELL,0,(s.z-398)*CELL);
+        actor.visible=actor.position.distanceTo(hero.position)<20;
+        if(!actor.visible) return;
+        actor.rotation.y=Math.atan2(h.x-actor.position.x,h.z-actor.position.z);
+        pose(actor,t+i,0);
+        mark.visible=!!g.q && !story.group.complete(g,i);
+        mark.position.copy(actor.position); mark.position.y=2.6+.1*Math.sin(t*3);
+        mark.rotation.y=t*2;
+      });
+    }
     river(g,h,now,region);
     harvest(g,region,t);
     folk.tytti.visible=folk.lautta.visible=folk.salli.visible=false;
@@ -1076,8 +1104,9 @@ window.THREE_LIB.then(T => {
         }
         continue;
       }
-      if(f.kind==='kehraaja' || f.kind==='louhi') {
-        for(const ray of f.fan||[f]) {
+      if(f.kind==='kehraaja' || f.kind==='louhi' || f.kind==='salpa') {
+        const rays=f.kind==='salpa'?[-.32,0,.32].map(a=>({dx:Math.sin(f.a+a),dz:Math.cos(f.a+a)})):f.fan||[f];
+        for(const ray of rays) {
           if(li>=lanes.length) lanes.push(...pool(1,()=>flat(lane,'#ff4b3e',.4)));
           const o=lanes[li++];
           o.visible=true;

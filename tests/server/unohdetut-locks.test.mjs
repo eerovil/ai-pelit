@@ -1,0 +1,208 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {SharedWorld} from '../../rooms/unohdetut.js';
+
+Chapters.get(2);
+Chapters.get(3); Chapters.get(4); Chapters.get(5);
+function setup(level=16) {
+  const rows=new Map();
+  const w=new SharedWorld({get:key=>structuredClone(rows.get(key)),put:(key,v)=>rows.set(key,structuredClone(v))});
+  const save={...pack(newGame()),lvl:level,maxHp:hpAt(level),damage:dmgAt(level),sword:true,open:true,fire:true};
+  function join(key,chapter=5,step=2) {
+    if(!rows.has('reward:'+key)) {
+      const p=w.join(key,save,key,'',21);
+      w.change(p,()=>Object.assign(p.g,{chapter,q:step,first:1,seen:1}));
+      w.leave(key);
+    }
+    return w.join(key,save,key,'',21);
+  }
+  return {w,rows,join};
+}
+function at(p,x,z) {
+  Object.assign(p.h,{x:mid(x),z:mid(z)});
+  p.g.ground=new Set(Land.around(p.h));
+}
+function command(w,p,body) {
+  w.command(p,{seq:(p.seq||0)+1,generation:p.g.generation,rev:p.g.rev,...body});
+}
+const story=Chapters.get(9);
+function enter(w,join,key='a',first=1,mill=1) {
+  const p=join(key,8,3);
+  w.change(p,()=>{
+    if(first===3) p.h.path.quests.fill(4,0,12);
+    Object.assign(p.g,{q:4,mill,first,seen:1<<(first-1)});
+    return true;
+  });
+  at(p,51,-362);
+  command(w,p,{mz:-1});
+  for(let i=0;i<24;i++) w.step(.025);
+  assert.deepEqual([p.g.chapter,p.g.q],[9,0]);
+  command(w,p,{});
+  visit(w,p,story.prompt('koputus'));
+  assert.equal(p.g.q,1);
+  return p;
+}
+function start(w,p,s) {
+  const [x,z]=Land.origins[s.area];
+  at(p,x+Math.floor(s.x),z+Math.floor(s.z));
+  assert.ok(fits(p.g,p.h.x,p.h.z,HERO.r),s.id);
+  command(w,p,{pause:true,talk:s.id});
+  assert.equal(p.talk,s.id);
+}
+function visit(w,p,s) {
+  start(w,p,s);
+  const rev=p.g.rev;
+  command(w,p,{opening:p.opening,finish:s.options?s.id+':'+s.right:s.id});
+  assert.equal(p.g.rev,rev+1,s.id);
+}
+function help(w,p,i) {
+  const before=p.h.path.iron;
+  for(let j=story.group.stage(p.g,i);j<7;j++) visit(w,p,story.paths[i].targets[j]);
+  assert.equal(p.h.path.iron,before+story.paths[i].iron);
+}
+for(let a=0;a<3;a++) for(let b=a+1;b<4;b++) for(let c=b+1;c<5;c++)
+  test('K1 K2 K3 independent keys '+[c,a,b],()=>{
+    const {w,rows,join}=setup(28),first=b%3+1,mill=1+c%2;
+    const p=enter(w,join,'a',first,mill);
+    const old=structuredClone(p.h.path.quests);
+    visit(w,p,story.next(p.g,b));
+    help(w,p,c); help(w,p,a);
+    assert.equal(Chapters.unlocked(p.g,'9:pesä'),false);
+    at(p,52,-396);
+    command(w,p,{pause:true,talk:'lukko'});
+    assert.ok(!p.talk);
+    const stale=pack(p.g);
+    help(w,p,b);
+    assert.equal(p.g.q,2);
+    w.leave('a');
+    assert.equal(w.join('a',stale,'','',21,()=>true,true,true,8),null);
+    const r=w.join('a',stale,'','',21);
+    assert.deepEqual([r.g.q,r.g.first,r.g.mill],[2,first,mill]);
+    visit(w,r,story.prompt('lukko'));
+    assert.equal(r.g.q,3);
+    const rest=[0,1,2,3,4].filter(i=>![a,b,c].includes(i));
+    for(const i of rest.slice(0,a)) help(w,r,i);
+    assert.equal(r.g.q,3);
+    w.change(r,()=>++r.g.q);
+    const scene=story.talk('rako',r.g);
+    assert.equal(scene.length,story.talk('rako',r.g).filter(([,t])=>!story.paths.some(p=>p.echo===t)).length+3+a);
+    visit(w,r,story.prompt('rako'));
+    for(const i of rest.slice(a)) help(w,r,i);
+    w.leave('a');
+    const end=join('a');
+    assert.equal(end.g.q,5);
+    assert.equal(story.group.count(end.g),5);
+    assert.deepEqual(story.talk('rako',end.g),scene);
+    assert.deepEqual(end.h.path.quests,old);
+    const row=rows.get('reward:a');
+    assert.ok(w.validRow(row));
+    row.stats.path.branches[9][0]=8;
+    assert.ok(!w.validRow(row));
+    delete row.stats.path.branches;
+    assert.equal(join('a'),null);
+  });
+
+test('K3 personal openings expire on departure, death, stale revision, replay and replacement',()=>{
+  const {w,join}=setup(28),p=enter(w,join),r=enter(w,join,'b');
+  const s=story.next(p.g,0);
+  start(w,p,s);
+  const opening=p.opening;
+  at(p,51,-366);
+  command(w,p,{opening,finish:s.id});
+  start(w,p,s);
+  command(w,p,{opening,finish:s.id});
+  start(w,p,s);
+  p.h.hp=0;
+  command(w,p,{opening:p.opening,finish:s.id});
+  p.h.hp=p.h.maxHp;
+  start(w,p,s);
+  w.change(p,()=>++p.h.path.iron);
+  command(w,p,{opening:p.opening,finish:s.id});
+  start(w,p,s);
+  start(w,r,s);
+  for(const hero of [p,r]) {
+    command(w,hero,{opening:hero.opening,finish:s.id});
+    assert.equal(story.group.stage(hero.g,0),1);
+  }
+  start(w,p,story.next(p.g,0));
+  const resumed=join('a');
+  command(w,p,{opening:p.opening,finish:p.talk});
+  assert.equal(story.group.stage(resumed.g,0),1);
+  visit(w,resumed,story.next(resumed.g,0));
+  const choice=story.next(resumed.g,0);
+  start(w,resumed,choice);
+  command(w,resumed,{opening:resumed.opening,finish:choice.id+':'+(1-choice.right)});
+  assert.equal(story.group.stage(resumed.g,0),2);
+});
+
+function arena(w,join,key='a') {
+  const p=enter(w,join,key);
+  w.change(p,()=>{
+    p.h.path.branches[9]=[7,7,7,0,0];
+    return p.g.q=3;
+  });
+  at(p,51,-406);
+  return p;
+}
+
+test('K4 pursuit wins with sword, bow and rune, camping fails',()=>{
+  const results=[];
+  for(const kind of [1,2,3]) for(const moving of [false,true]) {
+    const {w,join}=setup(28),p=arena(w,join),h=p.h,b=h.path;
+    for(let slot=0;slot<3;slot++) {
+      Saga.add(b,{slot,...(slot?{}:{kind}),power:Saga.growth(9).gear,rare:0,chapter:9});
+      command(w,p,{action:'use'+slot});
+    }
+    assert.equal(Saga.kind(b),kind);
+    h.hp=h.maxHp;
+    w.step(.01);
+    const f=w.place('maa').foes.find(o=>o.kind==='salpa');
+    let i=0;
+    for(;i<5400 && f.hp>0 && h.hp>0;i++) {
+      const dodge=moving && !h.dodgeCd && f.st==='wind' && f.t<.22;
+      const attack=i%36===0 && !dodge || kind!==2 && i%36===18;
+      const dx=f.x-h.x,dz=f.z-h.z,d=Math.hypot(dx,dz);
+      const chase=moving && d>1.8;
+      command(w,p,{dodge,roll:i+1,angle:f.a+Math.PI/2,
+        mx:chase?dx/d:0,mz:chase?dz/d:0,tap:attack && d<3,hit:kind===2 && d<3,press:kind===2?1+Math.floor(i/36):i+1});
+      w.step(1/60);
+    }
+    results.push({kind,moving,seconds:+(i/60).toFixed(2),hp:h.hp,left:f.hp,step:p.g.q});
+  }
+  console.log(results);
+  for(const r of results) assert.equal(r.step,r.moving?4:3);
+});
+
+for(const fail of [false,true]) test('K3 offline key holder and full bag share victory atomically, disk error '+fail,()=>{
+  const {w,rows,join}=setup(28);
+  const a=arena(w,join),b=arena(w,join,'b'),c=arena(w,join,'c');
+  at(a,51,-406); at(b,51,-406);
+  w.step(.01);
+  const hall=w.place('maa'),bird=hall.foes.find(f=>f.kind==='salpa');
+  hall.credit(bird,'a');
+  hall.credit(bird,'b');
+  w.change(b,()=>{
+    b.h.path.branches[9][3]=7;
+    for(let i=0;i<25;i++) Saga.add(b.h.path,{slot:1,rare:2,power:i+1,chapter:9});
+    return true;
+  });
+  const offer=structuredClone(b.h.path.offer);
+  assert.ok(offer);
+  w.leave('b');
+  bird.hp=0;
+  if(fail) {
+    w.transaction=fn=>{
+      const before=structuredClone(rows);
+      try { return fn(); }
+      catch(e) { rows.clear(); for(const [k,v] of before) rows.set(k,v); throw e; }
+    };
+    const put=w.storage.put;
+    w.storage.put=(k,v)=>{ if(k==='reward:b') throw Error('disk'); put(k,v); };
+    assert.throws(()=>w.step(.01),/disk/);
+  } else w.step(.01);
+  for(const key of ['a','b']) assert.equal(rows.get('reward:'+key).stats.story.step,fail?3:4);
+  assert.equal(c.g.q,3);
+  const path=rows.get('reward:b').stats.path;
+  assert.deepEqual(path.offer,offer);
+  assert.deepEqual(path.branches[9],[7,7,7,7,0]);
+});

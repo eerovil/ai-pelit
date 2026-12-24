@@ -495,6 +495,29 @@ const Saga = (() => {
       count(b.potions) && (ranks(b.quests,2)||ranks(b.quests,300)) && b.quests.every(x=>x<=4) && validJobs(b) &&
       typeof b.fires==='string' && /^(?:[0-9a-f]{2}){100,}$/.test(b.fires);
   }
-  return {hasAnswer,hasGlow,job,reachable,near,local,advanceJob,hunts,growth,taper,experience,piece,add,roll,potion,hits,multiplier,preview,effects,effect,iron,forge,cap,duplicate,portable,weakest,view,restore,tasks,fires,visit,fresh,valid,left,derive,loot,camp,act,reset,weapons,tree,kind,power,learn,usable,unlocked,errands:ERRANDS};
+  // Branches are independent. A completed branch can never pay twice, even
+  // after the threshold opens the main route or a later chapter starts.
+  function branches(n,paths,need,openStep) {
+    const stage=(g,i)=>g.heroes[0].path.branches?.[n]?.[i]||0;
+    const complete=(g,i)=>stage(g,i)===paths[i].steps.length;
+    const count=g=>paths.filter((_,i)=>complete(g,i)).length;
+    function advance(g,i,step) {
+      if(g.chapter<n || stage(g,i)!==step || complete(g,i)) return false;
+      const h=g.heroes[0], b=h.path;
+      b.branches??={};
+      b.branches[n]??=paths.map(()=>0);
+      b.branches[n][i]++;
+      if(complete(g,i)) {
+        const e=paths[i];
+        b.iron+=e.iron;
+        gain(g,h,Math.round(growth(n).xp*.18));
+        g.fx.push(['hint',e.name+' · avain ja '+e.iron+' rautaa']);
+        if(g.chapter===n && g.q===openStep && count(g)>=need) g.q++;
+      }
+      return true;
+    }
+    return {stage,complete,count,advance};
+  }
+  return {branches,hasAnswer,hasGlow,job,reachable,near,local,advanceJob,hunts,growth,taper,experience,piece,add,roll,potion,hits,multiplier,preview,effects,effect,iron,forge,cap,duplicate,portable,weakest,view,restore,tasks,fires,visit,fresh,valid,left,derive,loot,camp,act,reset,weapons,tree,kind,power,learn,usable,unlocked,errands:ERRANDS};
 })();
 if (typeof window==='undefined') globalThis.Saga=Saga;

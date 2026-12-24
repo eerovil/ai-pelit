@@ -41,6 +41,9 @@ const Chapters=(()=>{
       {label:'Anna Otavalle',end:'Otava kietoo viltin lasten ympärille. Vahti juoksee lämpimikseen.'}]},
     errands:['Yksi viltti'],
     land:{sola:[40,-328,24,16],holvi:[40,-348,24,20],sali:[40,-362,24,14]}});
+  atlas.set(9,{name:'Viisi avainta',entry:[51,-363],names:{piha:'Varjokylä',pesä:'Raudan pesä'},
+    fires:['9:piha/17/4','9:piha/17/29'],file:'chapter9.js',errands:[],
+    land:{piha:[34,-398,36,36],pesä:[40,-414,24,16]}});
   const factories=new Map();
   function prune(active) {
     for(const [n,c] of loaded) {
@@ -94,7 +97,7 @@ const Chapters=(()=>{
   function validMill({chapter,step,mill}) {
     return chapter>8 || chapter===8 && step===4 ? mill===1 || mill===2 : mill===undefined;
   }
-  const halls=['6:kari','7:paja','8:sali'];
+  const halls=['6:kari','7:paja','8:sali','9:pesä'];
   return {validMill,halls,atlas,loaded,prune,get,load,area,id,unlocked,add:(n,factory)=>factories.set(n,factory)};
 })();
 if (typeof window==='undefined') globalThis.Chapters=Chapters;

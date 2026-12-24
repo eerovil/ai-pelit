@@ -8,6 +8,7 @@ import '../games/unohdetut/v27/chapter5.js';
 import '../games/unohdetut/v27/chapter6.js';
 import '../games/unohdetut/v27/chapter7.js';
 import '../games/unohdetut/v27/chapter8.js';
+import '../games/unohdetut/v27/chapter9.js';
 import '../games/unohdetut/v27/world.js';
 import "../games/unohdetut/v27/land.js";
 import '../games/unohdetut/v27/path.js';
@@ -60,6 +61,7 @@ export class SharedWorld {
     return [3,5,8,10,17,21].includes(row?.schema) && !!s?.path &&
       (row.schema>=10)===(s.path.role===undefined) &&
       (row.schema===21 ? Number.isSafeInteger(s.path.serial) : (row.schema===17)===(s.path.jobs!==undefined)) && s?.registered && s.story && Chapters.validMill(s.story) &&
+      (s.story.chapter<9 ? !s.path.branches && s.path.witnesses===undefined : Chapters.get(9).valid(s.path,s.story.chapter===9?s.story.step:5)) &&
       (s.story.chapter<4 || (s.path.quests?.length===300 &&
         Chapters.get(4).validEnding({chapter:s.story.chapter,q:s.story.step,first:s.story.first,seen:s.story.seen,heroes:[s]}))) &&
       Number.isSafeInteger(row.rev) && row.rev>=0 && s.rev===row.rev &&
@@ -313,7 +315,7 @@ export class SharedWorld {
     if (m.talk && m.pause) {
       const s = spotNear(p.g,p.h);
       if (s && (s.id!=='vene4' || p.river) && s.id === m.talk && !p.g.down && !p.talk) {
-        p.talk=s.id;
+        p.talk=s.id; p.opening=m.seq;
         if(s.id==='lautta' || s.id==='sampo' && !p.g.mill) p.ferry=++this.serial;
         p.talkRev=p.g.rev;
       }
@@ -322,12 +324,16 @@ export class SharedWorld {
       const from=p.g.area;
       this.change(p,()=>{
         const before=JSON.stringify(pack(p.g));
-        if(p.g.client!==3 && (m.finish!==p.talk || p.talkRev!==p.g.rev ||
+        const story=Chapters.get(Land.chapter(Land.here(p.g)));
+        const correct=story.answer
+          ? Number.isSafeInteger(p.opening) && p.opening===m.opening && p.h.hp>0 && story.answer(p.talk,m.finish)
+          : m.finish===p.talk;
+        if(p.g.client!==3 && (!correct || p.talkRev!==p.g.rev ||
           spotNear(p.g,p.h)?.id!==p.talk || p.g.down)) return false;
         const first=p.g.chapter||1;
-        heard(p.g,p.talk);
+        const changed=heard(p.g,p.talk);
         if(p.g.chapter>first) gain(p.g,p.h,Math.round(Saga.growth(p.g.chapter).xp*.38));
-        return JSON.stringify(pack(p.g))!==before;
+        return story.answer ? !!changed : JSON.stringify(pack(p.g))!==before;
       });
       if(from!==p.g.area) {
         this.place(p.g.area);
@@ -628,6 +634,7 @@ export class SharedWorld {
       if(g.area==='maa' && Land.crossing(g,Math.floor(h.x/CELL),Math.floor(h.z/CELL))) {
         this.change(p,()=>{
           g.chapter++; g.q=0;
+          Chapters.get(g.chapter).init?.(h.path);
           return true;
         });
       }
