@@ -12,7 +12,9 @@ function save(key,v) { try { localStorage.setItem('ai-pelit:minigolf:'+key,JSON.
 function clone(x) { return JSON.parse(JSON.stringify(x)); }
 function total(p) { return p.scores.reduce((n,x)=>n+(x||0),0); }
 function relative(n) { return n===0?'par':n>0?'+'+n:String(n).replace('-','−'); }
-function sound(name,vol) { if(S) S.play(name,{vol:vol===undefined?.25:vol}); }
+function sound(name,vol) {
+  if (name === 'puu' && window.AiPelitTausta?.effect()) return;
+  if(S) S.play(name,{vol:vol===undefined?.25:vol}); }
 if(S) S.load(['puu','osuma','hiekka','loiskis','naksu','onnistui','rullaus']);
 function stopSound() { if(rollingSound) rollingSound.stop(); rollingSound=null; }
 // The aim of the player on turn, as another phone hears it (#537): 10 times a second at uneven gaps,

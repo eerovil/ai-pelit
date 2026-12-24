@@ -828,7 +828,7 @@ const S = window.AiPelitAanet || { load() {}, play() { return false; } };
 S.load(['onnistui', 'suhahdus', 'puu', 'virhe', 'voitto']);
 function sound(k) {
   if (k === 'whoosh') S.play('suhahdus', { vol: 0.5, rate: 1.2 }) || tone(700, 300, 0.18, 'sine', 0.05);
-  else if (k === 'thunk') S.play('puu', { rate: 0.95 + Math.random() * 0.1 }) || (tone(180, 70, 0.07, 'square', 0.12), tone(1200, 600, 0.03, 'triangle', 0.05));
+  else if (k === 'thunk') window.AiPelitTausta?.effect() || S.play('puu', { rate: 0.95 + Math.random() * 0.1 }) || (tone(180, 70, 0.07, 'square', 0.12), tone(1200, 600, 0.03, 'triangle', 0.05));
   else if (k === 'miss') S.play('puu', { vol: 0.25, rate: 0.8 }) || tone(140, 90, 0.12, 'sine', 0.1);
   else if (k === 'bust') S.play('virhe', { vol: 0.7, delay: 0.1 }) || tone(300, 110, 0.4, 'sawtooth', 0.1, 0.1);
   else if (k === 'cheer') S.play('onnistui', { vol: 0.3 }) || [784, 1047].forEach((f, i) => tone(f, f, 0.12, 'sine', 0.04, i * 0.08));
@@ -848,6 +848,7 @@ addEventListener('load', pickBoard);   // scores.js loads after this script
 requestAnimationFrame(frame);
 </script>
 <script src="../../../scores.js" data-game="tikka" data-order="high" data-corner="top-right"></script>
+<script src="../../../lib/musiikki-4/soitin.js" data-theme="kentta" data-effect="tikka"></script>
 <script src="../../../back.js"></script>
 </body>
 </html>

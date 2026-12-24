@@ -73,7 +73,7 @@
 const c = document.getElementById('c'), ctx = c.getContext('2d');
 const menu = document.getElementById('menu');
 const R = window.AiPelitRooms;
-const S = window.AiPelitAanet;
+const S = window.AiPelitAanet || { load() {}, play() { return false; } };
 S.load(['onnistui', 'puu', 'suhahdus', 'ruoho', 'voitto', 'tappio', 'valinta', 'virhe']);
 
 // Saves: shared by every version of this game.
@@ -436,7 +436,10 @@ function fly(dt) {
 }
 function sounds(ev) {
   if (ev.land > heard.land) S.play('ruoho', { vol: 0.7, rate: 0.8 }) || tone(140, 0.08);
-  if (ev.hit > heard.hit) S.play('puu', { vol: Math.min(1, 0.4 + (ev.hit - heard.hit) * 0.15), rate: 0.95 + Math.random() * 0.2 }) || tone(420, 0.06);
+  if (ev.hit > heard.hit) {
+    const vol = Math.min(1, 0.4 + (ev.hit - heard.hit) * 0.15);
+    window.AiPelitTausta?.effect(vol) || S.play('puu', { vol, rate: 0.95 + Math.random() * 0.2 }) || tone(420, 0.06);
+  }
   if (ev.fall > heard.fall) S.play('puu', { vol: 0.35, rate: 0.7, delay: 0.02 }) || tone(260, 0.05);
   heard = { ...ev };
 }
@@ -1246,6 +1249,7 @@ resize();
 showMenu();
 requestAnimationFrame(loop);
 </script>
+<script src="../../../lib/musiikki-4/soitin.js" data-theme="kentta" data-effect="molkky"></script>
 <script src="../../../back.js"></script>
 </body>
 </html>

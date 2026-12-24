@@ -13,7 +13,9 @@ let flight=null, mapOpen=false, scene3d=null, lastFrame=0, frame=0, askName=fals
 let chained=false, gfxClock=0;
 function load(k,d){try{const v=localStorage.getItem(KEY+k);return v===null?d:JSON.parse(v);}catch(e){return d;}}
 function save(k,v){try{localStorage.setItem(KEY+k,JSON.stringify(v));}catch(e){}}
-function sound(name,vol=.25){window.AiPelitAanet?.play(name,{vol});}
+function sound(name,vol=.25){
+  if (name === 'suhahdus' && window.AiPelitTausta?.effect()) return;
+  window.AiPelitAanet?.play(name,{vol});}
 window.AiPelitAanet?.load(['suhahdus','puu','loiskis','metalli','onnistui','virhe']);
 function relative(n){return n===0?'E':n>0?'+'+n:'−'+Math.abs(n);}
 function current(){return round.players[round.turn];}

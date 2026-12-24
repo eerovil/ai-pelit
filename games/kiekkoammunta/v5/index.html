@@ -623,6 +623,7 @@
             Number.isInteger(s.slot) && s.slot >= offset && s.slot < offset + targets);
       }
       function sound(name, vol = 0.2, rate = 1) {
+        if (name === 'lasi' && window.AiPelitTausta?.effect()) return;
         if (window.AiPelitAanet && AiPelitAanet.play(name, { vol, rate }))
           return;
         try {
@@ -1320,6 +1321,7 @@
       showMenu();
       fit();
     </script>
+    <script src="../../../lib/musiikki-4/soitin.js" data-theme="kentta" data-effect="kiekkoammunta"></script>
     <script src="../../../back.js"></script>
   </body>
 </html>

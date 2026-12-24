@@ -71,7 +71,7 @@ function evSound(ev, b) {
   if (ev === 'bounce0' || ev === 'bounce1') sfx('naksu', { vol: 0.3, rate: 1.1 + Math.random() * 0.1 }, 1400);
   else if (ev === 'net') sfx('verkko', { vol: 0.25 }, 200);
 }
-const hitSound = kind => sfx('puu', { vol: kind === 'smash' ? 0.42 : 0.32, rate: kind === 'smash' ? 1.25 : 1.05 + Math.random() * 0.1 }, 900);
+const hitSound = kind => window.AiPelitTausta?.effect(kind === 'smash' ? 1 : 0.75) || sfx('puu', { vol: kind === 'smash' ? 0.42 : 0.32, rate: kind === 'smash' ? 1.25 : 1.05 + Math.random() * 0.1 }, 900);
 
 // ---- The game on this phone ----
 let mode = 'menu', game = null, view = 0, bats = null, brains = [null, null], acc = 0, rnd = rng(Date.now() >>> 0);
