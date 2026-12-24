@@ -127,6 +127,19 @@ def test_a1_playing_the_first_book_with_a_thumb_and_the_button(page):
     page.wait_for_function("document.getElementById('viesti').textContent.includes('Oikea paikka')")
 
 
+def test_a11_a_mouse_presses_the_button_twice_in_a_row(page):
+    start(page)
+    def click():
+        r = page.locator("#toimi").bounding_box()
+        page.mouse.click(r["x"] + r["width"] / 2, r["y"] + r["height"] / 2)
+    screen(page, "window.HOLD = true; goto(game, a => a && a.k === 'ota'); settle();")
+    click()
+    assert page.evaluate("[held(game).length, actPtr]") == [3, None]
+    screen(page, "goto(game, a => a && a.k === 'hylly' && a.i === active(game).genre); settle();")
+    click()
+    assert page.evaluate("game.books.filter(b => b.at === 'hylly').length") == 1
+
+
 def test_a2_the_meeting_tells_what_is_lost_and_only_then_it_is_searched(page):
     start(page)
     assert screen(page, "const r = bot(game, 'kokous'); game.fx = []; return r;") is None
@@ -189,6 +202,7 @@ def test_a5_a6_the_walk_home_ends_the_day_and_opens_the_next(page):
     assert page.inner_text("#endTahdet") == "⭐⭐⭐" and "Kotona" in page.inner_text("#end h1")
     assert page.evaluate(f"[localStorage.getItem('{KEY}paiva'), localStorage.getItem('{KEY}tahdet'), localStorage.getItem('{KEY}kesken')]") == ["2", '{"1":3}', "null"]
     page.tap("#valikko")
+    assert page.evaluate("[game, last]") == [None, None]   # the menu's helper stands inside, not at the home door
     assert page.evaluate("[...document.querySelectorAll('#paivat button')].map(b => b.disabled)") == [False, False, True, True, True]
     page.tap("#aloita")
     assert page.evaluate("game.day") == 1
@@ -246,8 +260,10 @@ def test_a9_every_random_day_can_be_walked_through(page, day):
 
 def test_a10_a_reload_goes_on_from_the_same_spot(site, page):
     start(page, day=0)
-    screen(page, "bot(game, 'etsi'); game.fx = []; keep();")
+    # HOLD stops the once-a-second save: only leaving the page can save this.
+    screen(page, "window.HOLD = true; bot(game, 'etsi'); game.fx = []; jump(7, 14.25);")
     want = page.evaluate("[game.phase, game.place, game.x.toFixed(2), game.books.map(b => b.at).join()]")
+    assert want[0] == "etsi" and want[2] == "7.00"
     page.goto(site.url + URL)
     page.wait_for_function("G3D.ready")
     assert "maanantai" in page.inner_text("#jatka")
@@ -255,10 +271,18 @@ def test_a10_a_reload_goes_on_from_the_same_spot(site, page):
     assert page.evaluate("[game.phase, game.place, game.x.toFixed(2), game.books.map(b => b.at).join()]") == want
 
 
+def test_a10_hiding_the_page_saves_the_day(page):
+    start(page)
+    saved = screen(page, f"""window.HOLD = true; bot(game, 'etsi'); game.fx = []; jump(7, 14.25); const read = () => JSON.parse(localStorage.getItem('{KEY}kesken'));
+      const before = read().phase; Object.defineProperty(document, 'hidden', {{ value: true, configurable: true }}); document.dispatchEvent(new Event('visibilitychange'));
+      return [before, read().phase, read().z];""")
+    assert saved == ["aamu", "etsi", 14.25]
+
+
 @pytest.mark.parametrize("phase", ["kokous", "lounas"])
 def test_a10_a_reload_at_the_table_sits_down_again(site, page, phase):
     start(page)
-    screen(page, f"bot(game, '{phase}'); game.fx = []; goto(game, a => a && a.k === 'istu'); settle(); act(game); events(); keep();")
+    screen(page, f"bot(game, '{phase}'); game.fx = []; goto(game, a => a && a.k === 'istu'); settle(); act(game); events();")
     page.goto(site.url + URL)
     page.wait_for_function("G3D.ready")
     page.tap("#jatka")

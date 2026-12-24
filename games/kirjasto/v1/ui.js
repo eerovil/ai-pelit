@@ -64,6 +64,8 @@ $('toimi').addEventListener('pointerdown', e => {
   act(game); events();
 });
 for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) $('toimi').addEventListener(t, () => { actPtr = null; $('toimi').classList.remove('alas'); });
+// A mouse is not captured by the button: when the press hides it, the release lands elsewhere.
+for (const t of ['pointerup', 'pointercancel']) addEventListener(t, e => { if (e.pointerId === actPtr) { actPtr = null; $('toimi').classList.remove('alas'); } });
 
 // ---- The round ----
 let acc = 0, last = null, note = 0, stride = 0, foot = 0, banner = 0, row = null, lines = null, bites = 0;
@@ -171,7 +173,7 @@ $('syo').addEventListener('click', () => {
 // ---- Menus ----
 function hideAll() { show('menu', false); show('end', false); }
 function showMenu() {
-  closePanels(); keep(); if (game && game.phase === 'valmis') game = null; mode = 'menu'; letGo(); hideAll(); show('menu', true); hud();
+  closePanels(); keep(); if (game && game.phase === 'valmis') game = last = null; mode = 'menu'; letGo(); hideAll(); show('menu', true); hud();
   const on = !!game && game.phase !== 'valmis';
   show('jatka', on); if (on) $('jatka').textContent = 'Jatka: ' + DAYS[game.day].name.toLowerCase() + ' ' + clock(game);
   const box = $('paivat'); box.textContent = '';
