@@ -435,7 +435,7 @@ function hud(dt) {
   for (const f of game.foes) if (f.hp < f.maxHp && !KIND[f.kind].boss) { const q = G3D.project(f.x, 2.2, f.z); if (q) bar(q[0] - 18, q[1], 36, 4, f.hp / f.maxHp, '#ff7a5c'); }
   const highBar = !LAND && boss?.kind === 'louhi';
   if (boss) {
-    const w = Math.min(300, W - 60), y = highBar ? top + 104 : y0 + (LAND ? 40 : 68);
+    const w = Math.min(300, W - 60), y = highBar ? top + 104 : y0 + (LAND ? (boss.kind==='nielu'?56:40) : 68);
     if(boss.kind==='nielu' && boss.st==='wind')
       bar(W/2-w/2,y+15,w,6,1-boss.t/boss.t0,'#ff9348');
     const breath=boss.st==='wind'?(boss.t<.32?'VÄISTÄ!':'Nielu · väistä palkin täyttyessä'):
