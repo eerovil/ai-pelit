@@ -1,4 +1,4 @@
-"""Unohdetut v9 (#731): chapters 1 and 2 of the big role-playing game.
+"""Unohdetut v10 (#751): chapters 1 and 2 of the big role-playing game.
 
 The rules (world.js, foes.js, chapters.js are plain functions) are tested in the page on games of their
 own, the rest by playing with fingers. Case numbers (A1...) are the acceptance cases on the issue."""
@@ -10,7 +10,7 @@ import pytest
 from conftest import ROOT, turn
 
 pytestmark = pytest.mark.alone
-URL = "games/unohdetut/v9/"
+URL = "games/unohdetut/v10/"
 KEY = "ai-pelit:unohdetut:"
 FINGER = """([t, id, x, y]) => document.getElementById('c').dispatchEvent(new PointerEvent(t,
   { pointerId: id, clientX: x, clientY: y, bubbles: true, pointerType: 'touch' }))"""
@@ -62,7 +62,7 @@ function fight(g) {
   // A fresh in-memory world imports this scene as a new hero.
   g.rev=0; g.registered=false;
   const db=new Map(), world=new SharedWorld({get:k=>db.get(k),put:(k,v)=>db.set(k,v)});
-  const p=world.join('test',pack(g),'Testi','haalari');
+  const p=world.join('test',pack(newGame()),'Testi','haalari');
   const h=g.heroes[0];
   h.id=p.key;
   g.shared=true; g.registered=p.g.registered;
@@ -108,18 +108,18 @@ def simulation(page):
       const world=window.sim=new SharedWorld(db);
       let p;
       WorldLink.start=()=>{
-        p=window.player=world.join('test',pack(game),'Testi','haalari',8);
+        p=window.player=world.join('test',pack(game),'Testi','haalari',10);
         game.key='0'.repeat(32); keep();
         WorldLink.receive({...structuredClone(world.snapshot(p)),age:undefined});
       };
       WorldLink.tick=(inp,dt)=>{
-        world.command(p,{...inp,blocks:Land.around(p.h),tap:inp.hit,generation:p.g.generation});
+        world.command(p,{...inp,blocks:Land.around(p.h),tap:inp.hit,press:inp.hitPress,hit:inp.hit && inp.holding,generation:p.g.generation});
         world.step(dt);
         WorldLink.receive({...structuredClone(world.snapshot(p)),age:undefined});
         game.t+=dt;
       };
       WorldLink.draw=()=>{};
-      WorldLink.choose=action=>{world.command(p,{generation:p.g.generation,action,rev:game.rev}); WorldLink.receive({...structuredClone(world.snapshot(p)),age:undefined});};
+      WorldLink.choose=action=>{world.command(p,{seq:(p.seq||0)+1,generation:p.g.generation,action,rev:game.rev}); WorldLink.receive({...structuredClone(world.snapshot(p)),age:undefined});};
       document.getElementById('talk').addEventListener('pointerup',()=>{
         if (mode==='play' && p) {
           world.command(p,{generation:p.g.generation,finish:p.talk});
@@ -412,7 +412,7 @@ def test_reconnect_during_smith_dialogue_never_grants_local_sword(site, context)
     p.evaluate("reply(); startTalk('paja')")
     p.wait_for_function("sent.some(m=>m.talk==='paja')")
     p.evaluate("ws.onclose({code:1006})")
-    p.wait_for_function('sent.filter(m=>m.v===8).length===2')
+    p.wait_for_function('sent.filter(m=>m.v===10).length===2')
     assert p.evaluate("sent.at(-1).talk===null && mode==='play' && $('talk').hidden")
     p.evaluate("""() => {
       reply(); startTalk('paja');
@@ -429,20 +429,23 @@ def test_v3_choices_by_thumb(site, context):
         p.click("#go")
         assert "Taidot" in p.evaluate("() => {game.fx.push(['level',0,0,3]); happened(); return msg}")
         p.tap("#points", timeout=2500)
-        for action in ["role2", "stat1", "stat0", "skill0", "skill2", "quest0", "quest1"]:
+        for action in ["stat1", "stat0", "skill0", "skill6", "quest0", "quest1"]:
             if action=="quest0":
                 p.tap("#resume")
-                assert p.is_hidden("#points")
+                p.tap("#bag")
+                p.tap("[data-act=basic2]")
+                p.tap("#resume")
+                assert p.is_visible("#points")
                 p.tap("#tasks")
             p.tap(f'[data-act="{action}"]')
             assert p.evaluate("journal.scrollHeight<=journal.clientHeight")
         turn(p, {"width": h, "height": w})
         p.tap("#resume")
-        assert p.evaluate("game.heroes[0].path.skills")==[1, 0, 1]
+        assert p.evaluate("game.heroes[0].path.skills")==[1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0]
         assert p.evaluate("game.heroes[0].path.quests")==[1, 1]
         p.reload()
         p.click("#go")
-        assert p.evaluate("game.heroes[0].path.role")==2
+        assert p.evaluate("game.heroes[0].path.basic")==2
         p.evaluate("window.HOLD=true; localStorage.removeItem(KEY+'maailma')")
         assert not p.errors
         p.close()
@@ -480,19 +483,19 @@ def test_v3_one_choice_waits_for_its_own_reply(site, context):
       };
       window.reply=(result,role=0)=>{
         const hero=structuredClone(game.heroes[0]);
-        hero.path.role=role;
+        hero.path.basic=role;
         ws.onmessage({data:JSON.stringify({result,area:game.area,hero,
           save:{...pack(game),rev:(game.rev||0)+1},down:0,foes:[],shots:[],drops:[],others:[],fx:[],t:1})});
       };
     }""")
     p.tap('#go')
     p.wait_for_function('window.sent.length===1')
-    assert p.evaluate('sent[0].v===8 && !sent[0].save.path')
+    assert p.evaluate('sent[0].v===10 && !sent[0].save.path')
     p.evaluate('reply()')
     p.tap('#points')
-    p.tap('[data-act="role3"]')
-    p.evaluate("reply(); WorldLink.choose('role1')")
-    assert p.evaluate('sent.filter(m=>m.action).map(m=>[m.action,m.rev])') == [['role3', 1]]
+    p.tap('[data-act="stat0"]')
+    p.evaluate("reply(); WorldLink.choose('stat1')")
+    assert p.evaluate('sent.filter(m=>m.action).map(m=>[m.action,m.rev])') == [['stat0', 1]]
     p.evaluate('reply({seq:sent.find(m=>m.action).seq,ok:true},3)')
     p.tap('[data-act="skill0"]')
     assert p.evaluate('sent.filter(m=>m.action).length') == 2
@@ -736,7 +739,7 @@ def test_local_shots_and_obstacles(site,context):
       const h=game.heroes[0], events=[];
       G3D.fx=f=>events.push(f[0]);
       Object.assign(player.h,{x:mid(7),z:mid(14),a:Math.PI/2});
-      player.h.path.role=2;
+      player.h.path.basic=2;
       for(let i=0;i<30;i++) network();
       const launches=[],blocked=[];
       let last=0;
@@ -746,7 +749,7 @@ def test_local_shots_and_obstacles(site,context):
         if(game.shots.length>last) launches.push(i);
         last=game.shots.length;
         network();
-        if(i===50) player.h.path.role=3;
+        if(i===50) player.h.path.basic=3;
         if(i===115 || i===175){
           // A house, then the spruce border.
           Object.assign(player.h,{x:mid(i===115?6:1),z:mid(10),a:-Math.PI/2});
@@ -1169,4 +1172,139 @@ def test_g1_story_bends(site, context, width, height):
       return counts;
     }""")
     assert all(arrows > 300 and drops for arrows, drops, behind in samples), samples
+    assert not p.errors
+
+
+def test_w2_weapon_and_mixed_build_balance(page):
+    page.evaluate("Chapters.load(2).then(()=>true)")
+    # Vary approach direction and distance with the same seeds for every build.
+    # Durable synthetic packs give all three enemies time to strike back.
+    rows = rules(page, """
+Chapters.get(2);
+function run(n,kind,seed,build,group=false) {
+  const g=newGame(),h=g.heroes[0];
+  Object.assign(g,{chapter:n,q:n===1?6:2,sword:true,open:true,fire:true,seed});
+  enter(g,n===1?'korpi':'2:selka',{x:mid(n===1?7:2),z:mid(4)});
+  g.foes=g.foes.filter(f=>KIND[f.kind].boss);
+  if(group) g.foes=[-1,0,1].map(i=>newFoe(n===1?'susi':'rapu',h.x+5,h.z+i*1.5,n));
+  if(group) for(const f of g.foes) f.hp=f.maxHp=310;
+  const boss=g.foes[0];
+  if(!group) { h.x=boss.x+[0,-7.5,7.5,0,0,-5,5,-5,5][1+(seed/77-1)%8]*(seed>616?.8:1); h.z=boss.z+[0,0,0,-5,7.5,-5,-5,5,5][1+(seed/77-1)%8]*(seed>616?.8:1); }
+  h.lvl=n===1?4:7;
+  h.path.best[0]=4;
+  h.path.bag.push({slot:0,kind,power:4,rare:1,chapter:n});
+  Saga.act(g,h,'use0');
+  if(build) {
+    const points=h.lvl-1, start=[0,0,3,6][kind];
+    const ranks=build===1?Array(points).fill(start):
+      kind===1?[9,10,11,...Array(points-3).fill(start)]:
+      kind===2?[6,7,...Array(points-2).fill(start)]:[9,10,...Array(points-2).fill(6)];
+    for(const i of ranks) Saga.act(g,h,'skill'+i);
+    if(kind===1 && build===2) Saga.act(g,h,'select11');
+  }
+  h.hp=h.maxHp; h.word=3;
+  const advance=fight(g);
+  let damage=0;
+  for(let i=0;i<7200;i++){
+    const a=brain(g,{react:group?1:.3}), hp=h.hp;
+    const d=Math.hypot(boss.x-h.x,boss.z-h.z);
+    if(!group && boss.st==="act" && (h.x-boss.x)*boss.dx+(h.z-boss.z)*boss.dz<0) Object.assign(a,toward(g,h,boss.x,boss.z));
+    if(!group && boss.st==='stun') {
+      const close=d<(kind===1?3.1:kind===2?9:7);
+      Object.assign(a,{hit:close,cast:d<9},close?{mx:0,mz:0}:toward(g,h,boss.x,boss.z));
+    }
+    if(group) { a.hit=true; a.cast=true; }
+    if(h.path.special===11) { if(h.shield) Saga.act(g,h,"fire"); else a.cast=true; }
+    advance(a);
+    damage+=Math.max(0,hp-h.hp);
+    if((group?!g.foes.length:boss.hp<=0)||g.down) return [!g.down,g.t,damage];
+    g.fx=[];
+  }
+  return [false,120,damage];
+}
+const result=[];
+for(const group of [false,true]) for(const n of [1,2]) for(const kind of [1,2,3]) for(const build of [0,1,2]) {
+  const rows=Array.from({length:16},(_,i)=>77*(i+1)).map(seed=>run(n,kind,seed,build,group));
+  const mean=k=>+(rows.reduce((s,r)=>s+r[k],0)/rows.length).toFixed(2);
+  result.push([+group,n,kind,build,mean(0),mean(1),mean(2)]);
+}
+return result;
+""")
+    times = {}
+    for group, chapter, weapon, build, wins, seconds, damage in rows:
+        assert wins == 1, rows
+        times[group, chapter, weapon, build] = seconds, damage
+    for chapter in (1, 2):
+        boss = [times[0, chapter, w, 0][0] for w in (1, 2, 3)]
+        assert max(boss) <= min(boss) * 4 / 3, rows
+    for weapon in (1, 2, 3):
+        assert any(times[g, n, weapon, 2][i] < times[g, n, weapon, 1][i]
+                   for g in (0, 1) for n in (1, 2) for i in (0, 1)), rows
+
+
+@pytest.mark.parametrize('delay', [0, 80, 200])
+def test_w1_bow_release_and_repeats(site, context, delay):
+    p = open_game(site, context, save(q=4, rest=dict(area='kyla', x=26, z=28)), simulate=False)
+    delayed_world(p, delay)
+    p.click('#go')
+    p.wait_for_function('!!window.player')
+    result = p.evaluate("""()=>{
+      player.h.path.basic=2;
+      for(let i=0;i<30;i++) network();
+      const launched=new Map(), starts=new Set();
+      for(let i=0;i<170;i++){
+        const held=i<16 || (i>=80 && i<132);
+        WorldLink.tick({hit:held || i===45,holding:held},1/60);
+        network();
+        if(game.heroes[0].swingId) starts.add(game.heroes[0].swingId);
+        for(const s of sim.places.maa.shots) if(s.mine) launched.set(s.cue,s.dmg/player.h.damage);
+      }
+      return [[...starts],[...launched.keys()],[...launched.values()],player.h.draw,game.heroes[0].draw];
+    }""")
+    local, server, damage, world_draw, local_draw = result
+    assert local == server == ['1.1', '2.1', '3.1', '3.2']
+    assert damage == pytest.approx([2.4, .85, 2.4, 2.4])
+    assert world_draw == local_draw == 0
+    assert not p.errors
+
+
+@pytest.mark.parametrize('delay', [0, 80, 200, -1])
+def test_w1_walk_dodge_then_attack(site, context, delay):
+    p = open_game(site, context, save(q=4, rest=dict(area='kyla', x=26, z=28)), simulate=False)
+    delayed_world(p, delay)
+    p.click('#go')
+    p.wait_for_function('!!window.player')
+    rows = p.evaluate("""()=>{
+      const press=id=>{
+        const b=buttons().find(o=>o.id===id);
+        $('c').dispatchEvent(new PointerEvent('pointerdown',{pointerId:2,clientX:b.x,clientY:b.y}));
+      };
+      const rows=[], h=game.heroes[0];
+      for(let i=0;i<30;i++) network();
+      for(const hold of [false,true]) {
+        // A walk update just before dodge delays its send. The attack goes immediately.
+        const local=new Set(), server=new Set();
+        const prior=h.swingId, old=player.h.swingId;
+        let rolled=false;
+        for(let i=0;i<96;i++){
+          if(i===0) stick={x0:0,y0:0,x:hold?-STICK:STICK,y:0};
+          if(i===1) { press('dodge'); lift({pointerId:2}); }
+          if(i===13) {
+            if(!h.dodge) throw Error('expected a local dodge');
+            press('hit');
+          }
+          if(i===(hold?47:14)) lift({pointerId:2});
+          if(i===24) stick=null;
+          tick(1/60);
+          network();
+          rolled ||= player.h.dodge>0;
+          if(h.swingId && h.swingId!==prior) local.add(h.swingId);
+          if(player.h.swingId && player.h.swingId!==old) server.add(player.h.swingId);
+        }
+        rows.push([rolled,[...local],[...server]]);
+      }
+      return rows;
+    }""")
+    for count, (rolled, local, server) in enumerate(rows, 1):
+        assert rolled and len(local) == count and server == local, rows
     assert not p.errors

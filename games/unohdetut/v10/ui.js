@@ -76,13 +76,14 @@ function song() {
 
 // ---- Fingers: the left side moves, the buttons on the right act ----
 const STICK = 46;
-let hitPress=0, stick = null, taps = { hit: 0, dodge: 0, cast: 0 }, held = null;
-function letGo() { stick = null; held = null; taps = { hit: 0, dodge: 0, cast: 0 }; }
+const strikes=[];
+let cancelled=false, hitPress=0, stick = null, taps = { hit: 0, dodge: 0, cast: 0 }, held = null;
+function letGo() { strikes.length=0; if(held!==null) cancelled=true; stick = null; held = null; taps = { hit: 0, dodge: 0, cast: 0 }; }
 function buttons() {
-  const r = LAND ? 40 : 44, x = W - SAFE.r - r - 18, y = H - SAFE.b - r - (LAND ? 18 : 40);
+  const r = LAND ? 40 : 68, x = W - SAFE.r - r - 18, y = H - SAFE.b - r - (LAND ? 18 : 40);
   const out = [{ id: 'hit', x, y, r }];
   if (game && game.sword) out.push({ id: 'dodge', x: x - r - 40, y: y + 12, r: 30 });
-  if (game && game.fire) out.push({ id: 'cast', x: x - 6, y: y - r - 40, r: 30 });
+  if (game && (game.fire || game.heroes[0].path.special>=0)) out.push({ id: 'cast', x: x - 6, y: y - r - 40, r: 30 });
   return out;
 }
 c.addEventListener('pointerdown', e => {
@@ -90,7 +91,7 @@ c.addEventListener('pointerdown', e => {
   e.preventDefault(); try { c.setPointerCapture(e.pointerId); } catch (_) {}
   const b = buttons().find(o => Math.hypot(e.clientX - o.x, e.clientY - o.y) < o.r + 9);
   if (b) {
-    if (b.id === 'hit') { const s = game.down <= 0 && spotNear(game, game.heroes[0]); if (s && !foeClose()) { startTalk(s.id); return; } held = e.pointerId; hitPress++; }
+    if (b.id === 'hit') { const s = game.down <= 0 && spotNear(game, game.heroes[0]); if (s && !foeClose()) { startTalk(s.id); return; } held = e.pointerId; hitPress++; strikes.push({id:hitPress,time:.2}); }
     taps[b.id] = 0.2; return;
   }
   if (!stick && e.clientX < W * 0.62) stick = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY };
@@ -101,7 +102,10 @@ c.addEventListener('pointermove', e => {
   const dx = stick.x - stick.x0, dy = stick.y - stick.y0, d = Math.hypot(dx, dy), M = STICK * 1.4;
   if (d > M) { stick.x0 = stick.x - dx / d * M; stick.y0 = stick.y - dy / d * M; }
 });
-function lift(e) { if (stick && e.pointerId === stick.id) stick = null; if (e.pointerId === held) held = null; }
+function lift(e) { if (stick && e.pointerId === stick.id) stick = null; if (e.pointerId === held) {
+    held = null;
+    if(e.type==='pointercancel') { cancelled=true; strikes.length=0; taps.hit=0; }
+  } }
 c.addEventListener('pointerup', lift); c.addEventListener('pointercancel', lift);
 
 const foeClose = () => !!nearFoe(game, game.heroes[0], 5);
@@ -109,7 +113,8 @@ const foeClose = () => !!nearFoe(game, game.heroes[0], 5);
 function input() {
   let mx = 0, mz = 0;
   if (stick) { mx = (stick.x - stick.x0) / STICK; mz = (stick.y - stick.y0) / STICK; if (Math.hypot(mx, mz) < 0.18) mx = mz = 0; }
-  return { mx, mz, hitPress, holding:held!==null, hit: taps.hit > 0 || held !== null, dodge: taps.dodge > 0, cast: taps.cast > 0 };
+  const cancel=cancelled; cancelled=false;
+  return { mx, mz, cancel, hitPress:strikes[0]?.id??hitPress, holding:held!==null && (!strikes.length || strikes[0].id===hitPress), hit: !!strikes.length || held !== null, dodge: taps.dodge > 0, cast: taps.cast > 0 };
 }
 
 // ---- Talking, and the cards that tell the story ----
@@ -259,21 +264,30 @@ function hud(dt) {
     const {x,y,a}=lastStoryArrow;
     cx.save(); cx.translate(x,y); cx.rotate(a); cx.fillStyle = '#ffd45a'; cx.strokeStyle = 'rgba(12,16,32,.8)'; cx.lineWidth = 3; cx.beginPath(); cx.moveTo(13, 0); cx.lineTo(-8, -10); cx.lineTo(-3, 0); cx.lineTo(-8, 10); cx.closePath(); cx.stroke(); cx.fill(); cx.restore();
   }
+  for (const o of [h,...game.others || []]) {
+    const effect=o.shield?'Kilpi '+Math.ceil(o.shield):o.wordT>0?Saga.tree[o.action]?.[0]:null;
+    const at=effect && G3D.project(o.x,2.9,o.z);
+    if(at) text(effect,at[0],at[1],13,'#b1ffed','center');
+  }
   for (const o of game.others || []) {
     const at = G3D.project(o.x,2.4,o.z);
     if (at && Math.hypot(o.x-h.x,o.z-h.z)>0.5) text(o.name,at[0],at[1],13,'#b1ffed','center');
   }
   for (const f of game.foes) if (f.hp < f.maxHp && !KIND[f.kind].boss) { const q = G3D.project(f.x, 2.2, f.z); if (q) bar(q[0] - 18, q[1], 36, 4, f.hp / f.maxHp, '#ff7a5c'); }
-  if (boss) { const w = Math.min(300, W - 60), y = y0 + (LAND ? 40 : 44); text(KIND[boss.kind].name||'Hiiden hirvi', W / 2, y - 16, 14, '#d8ffe9', 'center'); bar(W / 2 - w / 2, y, w, 9, boss.hp / boss.maxHp, boss.st === 'stun' ? '#ffd45a' : '#58c98f'); }
+  if (boss) { const w = Math.min(300, W - 60), y = y0 + (LAND ? 40 : 68); text(KIND[boss.kind].name||'Hiiden hirvi', W / 2, y - 16, 14, '#d8ffe9', 'center'); bar(W / 2 - w / 2, y, w, 9, boss.hp / boss.maxHp, boss.st === 'stun' ? '#ffd45a' : '#58c98f'); }
   nums = nums.filter(n => (n.t -= dt) > 0);
   for (const n of nums) { const q = G3D.project(n.x, 2 + (0.8 - n.t) * 1.6, n.z); if (q) { cx.globalAlpha = Math.min(1, n.t * 3); text(n.s, q[0], q[1], 17, n.c, 'center', 800); cx.globalAlpha = 1; } }
   if (msgT > 0) { msgT -= dt; cx.globalAlpha = Math.min(1, msgT * 2); let s = 21; cx.font = `800 ${s}px system-ui,sans-serif`; while (s > 13 && cx.measureText(msg).width > W - 30) cx.font = `800 ${--s}px system-ui,sans-serif`; text(msg, W / 2, LAND ? H - SAFE.b - 26 : H * 0.3, s, '#ffe9a8', 'center', 800); cx.globalAlpha = 1; }
   if (stick) { cx.globalAlpha = 0.4; cx.fillStyle = '#fff'; cx.beginPath(); cx.arc(stick.x0, stick.y0, STICK * 1.25, 0, TAU); cx.fill(); cx.globalAlpha = 0.8; cx.beginPath(); cx.arc(stick.x, stick.y, 22, 0, TAU); cx.fill(); cx.globalAlpha = 1; }
   const s = spotNear(game, h);
   for (const b of buttons()) {
-    if (b.id === 'hit') { if (s && !foeClose()) round(b, '#c9962b', '', s.label); else if (game.sword) round(b, h.swing > 0 ? '#ff9a5a' : '#c9422b', h.path.role===2?"🏹":h.path.role===3?"✧":"⚔️", h.path.role===2?"Ammu":h.path.role===3?"Riimu":"Lyö"); }
+    if (b.id === 'hit') { if (s && !foeClose()) round(b, '#c9962b', '', s.label); else if (game.sword) round(b, h.swing > 0 ? '#ff9a5a' : '#c9422b', Saga.kind(h.path)===2?"🏹":Saga.kind(h.path)===3?"✧":"⚔️", Saga.kind(h.path)===2?"Ammu":Saga.kind(h.path)===3?"Riimu":"Lyö", h.draw?1-h.draw/.26:undefined); }
     else if (b.id === 'dodge') round(b, '#3e5f9e', '💨', 'Väistä', 1 - h.dodgeCd / HERO.dodgeCd);
-    else round(b, h.word >= 1 ? '#d9762b' : '#5a5560', '🔥', String(Math.floor(h.word)), h.word >= HERO.words ? 1 : h.word % 1);
+    else {
+      const row=Saga.tree[h.path.special], ok=!row || Saga.usable(h.path);
+      round(b, ok && h.word>=1?'#d9762b':'#5a5560',row?.[3]||'🔥',
+        ok?String(Math.floor(h.word)):Saga.weapons[row[2]],h.word>=HERO.words?1:h.word%1);
+    }
   }
 }
 
@@ -283,11 +297,14 @@ let last = 0, acc = 0;
 function tick(dt) {
   if (mode !== 'play') return;
   const inp = input();
+  const prior=game.heroes[0].swingId;
   WorldLink.tick(inp,dt);
   for (const k in taps) taps[k] = Math.max(0, taps[k] - dt);
   const h = game.heroes[0];
-  if (inp.hit && h.swing > HERO.hit - 0.02) taps.hit = 0;
-  if (h.dodge > HERO.dodge - 0.03) taps.dodge = 0;
+  for(const press of strikes) press.time-=dt;
+  if(strikes.length && h.swingId!==prior) strikes.shift();
+  while(strikes.length && strikes[0].time<=0) strikes.shift();
+  if (h.dodge > HERO.dodge - 0.03) { strikes.length=0; taps.dodge=taps.hit=0; held=null; }
   if (h.wordT > 0.43) taps.cast = 0;
   if (h.move > 0.3 && h.swing <= 0 && game.down <= 0 && (stepT -= dt * h.move) <= 0) { stepT = 0.32; sfx('lumi', 0.07, 0.9 + Math.random() * 0.2); }
   if (game.fx.length) happened();

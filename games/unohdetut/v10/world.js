@@ -32,7 +32,7 @@ function cellsOf(id, letter) {
 function enter(g, id, at) {
   if (g.client>=6) g.generation=(g.generation||0)+1;
   g.area = id; g.shots = []; g.drops = []; g.down = 0;
-  for (const h of g.heroes) Object.assign(h, { x: at.x, z: at.z, swing: 0, dodge: 0, hurt: 0, did: true });
+  for (const h of g.heroes) Object.assign(h, { x: at.x, z: at.z, swing: 0, draw: 0, dodge: 0, hurt: 0, did: true });
   g.foes = [];
   if(g.client===7) g.ground=new Set();
   if(g.client===7 && Land.outside(id)) { Land.enterWorld(g); return; }
@@ -117,12 +117,12 @@ function goalSpot(g) {
 function stepHero(g, h, inp, dt) {
   for (const k of ['hurt', 'dodgeCd', 'comboT', 'wordT']) h[k] = Math.max(0, h[k] - dt);
   if (h.hp <= 0) return;
-  if (g.fire && h.word < HERO.words) h.word = Math.min(HERO.words, h.word + dt / 8);
+  if ((g.fire || Saga.usable(h.path)) && h.word < HERO.words) h.word = Math.min(HERO.words, h.word + dt / 8);
   let mx = inp.mx || 0, mz = inp.mz || 0;
   const m = Math.hypot(mx, mz); if (m > 1) { mx /= m; mz /= m; }
   h.move = Math.min(1, m);
   if (inp.dodge && h.dodgeCd <= 0) {
-    h.dodge = HERO.dodge; h.dodgeCd = HERO.dodgeCd / (1 + (h.path.role===2 ? .1*h.path.skills[2] : 0)); h.swing = 0; h.did = true;
+    h.dodge = HERO.dodge; h.dodgeCd = HERO.dodgeCd / (1 + .1*h.path.skills[10]); h.draw=0; h.swing = 0; h.did = true;
     if (Number.isFinite(inp.angle)) { h.dx=Math.sin(inp.angle); h.dz=Math.cos(inp.angle); }
     else if (m > 0.1) { h.dx = mx / Math.hypot(mx, mz); h.dz = mz / Math.hypot(mx, mz); } else { h.dx = Math.sin(h.a); h.dz = Math.cos(h.a); }
     h.a = Math.atan2(h.dx, h.dz); g.fx.push(['dodge', h.x, h.z, inp.roll]);
@@ -135,12 +135,18 @@ function stepHero(g, h, inp, dt) {
     if (rest>1e-9) walk(g,h,mx*HERO.speed*rest,mz*HERO.speed*rest,HERO.r);
     return;
   }
-  if (inp.hit && g.sword && h.swing <= 0.08) {
-    h.combo = h.comboT > 0 ? (h.combo + 1) % 3 : 0;
+  const b=h.path, kind=Saga.kind(b);
+  h.recovery=Math.max(0,(h.recovery||0)-dt);
+  if(inp.cancel) h.draw=0;
+  if (inp.hit && g.sword && !h.draw && h.recovery<1e-9 && h.swing <= 0.08+1e-9) {
+    h.attack={kind,damage:h.damage,reach:b.skills[1],range:b.skills[4]};
+    h.draw=kind===2?.26:0;
+    h.recovery=kind===3?.48:kind===2?.26:0;
+    h.combo = kind===1 && h.comboT > 0 ? (h.combo + 1) % 3 : 0;
     // Carry fractional step time across uninterrupted held swings.
     const repeat=inp.press && h.press===inp.press && h.swing>0;
-    h.swing = HERO.hit - (repeat ? .08-h.swing : 0); h.comboT = 0.75; h.did = false;
-    const f = nearFoe(g, h, h.path.role>=2 ? 8 : 3.4);   // the blow turns towards an enemy near by
+    h.swing = HERO.hit - (repeat ? .08-h.swing : 0); h.comboT = kind===1?.75:0; h.did = kind===2;
+    const f = nearFoe(g, h, kind===2?9+.5*b.skills[4]:kind===3?7:3.4+.15*b.skills[1]);   // the blow turns towards an enemy near by
     if (f) h.a = Math.atan2(f.x - h.x, f.z - h.z); else if (m > 0.1) h.a = Math.atan2(mx, mz);
     if (inp.press) {
       h.repeat=h.press===inp.press ? h.repeat+1 : 1;
@@ -149,17 +155,39 @@ function stepHero(g, h, inp, dt) {
     }
     g.fx.push(['swing', h.x, h.z, h.swingId]);
   }
-  if (inp.cast && g.fire && h.word >= 1 && h.wordT <= 0) {
-    h.word -= 1; h.wordT = 0.45;
+  if(h.draw) {
+    h.draw=Math.max(0,h.draw-dt);
+    if(h.draw<1e-9 || !(inp.holding??inp.hit) || (inp.press && inp.press!==h.press)) {
+      h.attack.full=h.draw<1e-9;
+      h.draw=0;
+      h.recovery=.26;
+      strike(g,h);
+    }
+  }
+  const action=b.special;
+  if (inp.cast && (action===-1?g.fire:Saga.usable(b)) && h.word >= 1 && h.wordT <= 0) {
+    h.action=action; h.word -= 1; h.wordT = 0.45;
     const f = nearFoe(g, h, 10);
     if (f) h.a = Math.atan2(f.x - h.x, f.z - h.z);
-    g.shots.push({ mine: true, cue:inp.spell, owner: h.id, step:g.q, x: h.x, z: h.z, dx: Math.sin(h.a), dz: Math.cos(h.a), v: 12, t: 0.85, dmg: 40 + 6 * (h.lvl - 1) + (h.path.charm||0) + 5*h.path.stats[2] + (h.path.role===3 ? 8*h.path.skills[2] : 0) });
+    const rank=b.skills[action];
+    if(action===11) h.shield=20+10*rank;
+    else if(action===2) {
+      if(!g.predict) for(const foe of g.foes) {
+        const dx=foe.x-h.x, dz=foe.z-h.z, d=Math.hypot(dx,dz)||1;
+        if(Land.permits(g,foe) && d<3+KIND[foe.kind].r)
+          hurtFoe(g,foe,h.damage*(1+.2*rank),dx/d,dz/d,.6,h.id,g.q,inp.spell);
+      }
+    } else if(action===5 || action===8) {
+      g.shots.push({mine:true,cue:inp.spell,type:action===5?2:3,owner:h.id,step:g.q,x:h.x,z:h.z,
+        dx:Math.sin(h.a),dz:Math.cos(h.a),v:15,t:.8,dmg:h.damage*(1+.15*rank),
+        ...(action===5?{pierced:new Set()}:{radius:2,ice:1+.3*rank})});
+    } else g.shots.push({ mine: true, cue:inp.spell, owner: h.id, step:g.q, x: h.x, z: h.z, dx: Math.sin(h.a), dz: Math.cos(h.a), v: 12, t: 0.85, dmg: 40 + 6 * (h.lvl - 1) + (h.path.charm||0) + 5*h.path.stats[2] + 8*b.skills[7] });
     g.fx.push(['cast', h.x, h.z, inp.spell]);
   }
   const slow = h.swing > 0 ? 0.35 : 1;
   if (h.swing > 0) {
-    h.swing -= dt;
-    if (!h.did && h.swing <= HERO.hit - 0.1) { h.did = true; if (!g.predict || h.path.role>=2) strike(g, h); }
+    if(!h.draw) h.swing -= dt;
+    if (!h.did && h.swing <= HERO.hit - 0.1) { h.did = true; if (!g.predict || h.attack.kind>=2) strike(g, h); }
   } else if (m > 0.1) h.a = Math.atan2(mx, mz);
   walk(g, h, mx * HERO.speed * slow * dt, mz * HERO.speed * slow * dt, HERO.r);
 }
@@ -169,22 +197,21 @@ function nearFoe(g, h, far) {
   return best;
 }
 function strike(g, h) {
-  const {role,skills,stats}=h.path;
-  if (role>=2) {
-    const bow=role===2;
-    const v=bow?17:12;
-    g.shots.push({mine:true,cue:h.swingId,type:role,owner:h.id,step:g.q,x:h.x,z:h.z,
-      dx:Math.sin(h.a),dz:Math.cos(h.a),v,t:(bow?9+skills[1]:7)/v,
-      radius:bow?0:1+.3*skills[1],dmg:bow?h.damage:.75*h.damage+3*stats[2]});
+  const {kind,damage,reach,range,full}=h.attack;
+  if (kind>=2) {
+    const bow=kind===2, v=bow?17:12;
+    g.shots.push({mine:true,cue:h.swingId,type:kind,owner:h.id,step:g.q,x:h.x,z:h.z,
+      dx:Math.sin(h.a),dz:Math.cos(h.a),v,t:(bow?9+.5*range:7)/v,
+      radius:bow?0:1,dmg:damage*(bow?(full?2.4:.85):1.95),distance:0});
     return;
   }
   const last = h.combo === 2;
   for (const f of g.foes) {
     const dx = f.x - h.x, dz = f.z - h.z, d = Math.hypot(dx, dz);
-    if (!Land.permits(g,f) || d - KIND[f.kind].r > HERO.reach + .4*skills[1]) continue;
+    if (!Land.permits(g,f) || d - KIND[f.kind].r > HERO.reach + .15*reach) continue;
     const off = Math.abs(Math.atan2(Math.sin(Math.atan2(dx, dz) - h.a), Math.cos(Math.atan2(dx, dz) - h.a)));
     if (off > 1.25 && d > KIND[f.kind].r + 0.5) continue;
-    hurtFoe(g, f, h.damage * (last ? 1.6 : 1), dx / (d || 1), dz / (d || 1), last ? 1.1 : 0.5, h.id,g.q,h.swingId);
+    hurtFoe(g, f, damage * (last ? 1.6 : 1), dx / (d || 1), dz / (d || 1), last ? 1.1 : 0.5, h.id,g.q,h.swingId);
     if (g.fire) h.word = Math.min(HERO.words, h.word + 0.12);
   }
 }
@@ -206,7 +233,10 @@ function hurtFoe(g, f, dmg, dx, dz, push, owner, step, cue, chapter) {
 }
 function hurtHero(g, h, dmg, dx, dz) {
   if (h.hp <= 0 || h.dodge > 0 || h.hurt > 0) return false;
-  if (h.path.role===1) dmg=Math.max(1,dmg-2*h.path.skills[2]);
+  dmg=Math.max(1,dmg-2*h.path.skills[9]);
+  const blocked=Math.min(h.shield||0,dmg);
+  h.shield=(h.shield||0)-blocked;
+  dmg-=blocked;
   h.hp = Math.max(0, h.hp - dmg); h.hurt = 0.6;
   walk(g.personal?.(h.id)||g, h, dx * 0.7, dz * 0.7, HERO.r);
   g.fx.push(['ouch', h.x, h.z, dmg]);
@@ -227,10 +257,22 @@ function stepShots(g, dt) {
         s.x+=s.dx*distance/n;
         s.z+=s.dz*distance/n;
         if (solidAt(owner||g,s.x,s.z)) { s.t=0; break; }
+        if(s.distance!==undefined) s.distance+=distance/n;
+        if(s.pierced) {
+          for(const f of g.foes) if(f.hp>0 && !s.pierced.has(f) && Land.permits(owner,f) &&
+              Math.hypot(f.x-s.x,f.z-s.z)<KIND[f.kind].r+.25) {
+            s.pierced.add(f);
+            if(!g.predict) hurtFoe(g,f,s.dmg,s.dx,s.dz,.2,s.owner,s.step,s.cue,owner?.chapter);
+          }
+          continue;
+        }
         const target=g.foes.find(f=>f.hp>0 && Land.permits(owner,f) && Math.hypot(f.x-s.x,f.z-s.z)<KIND[f.kind].r+.25);
         if (!target) continue;
         if (!g.predict) for(const f of g.foes) if(f===target || (Land.permits(owner,f) && s.radius && Math.hypot(f.x-s.x,f.z-s.z)<KIND[f.kind].r+s.radius))
-          hurtFoe(g,f,s.dmg,s.dx,s.dz,.2,s.owner,s.step,s.cue,owner?.chapter);
+        {
+          if(s.ice) f.slow=Math.max(f.slow||0,s.ice);
+          hurtFoe(g,f,s.type===2 && s.distance<3?s.dmg*.5:s.dmg,s.dx,s.dz,.2,s.owner,s.step,s.cue,owner?.chapter);
+        }
         s.t=0;
         break;
       }
@@ -266,7 +308,7 @@ function nearThings(g, h, dt) {
     const r = g.area==='maa'?Land.local(g,cx,cz):restAt(g,cx,cz);
     if (g.rest.area !== r.area || g.rest.x !== r.x || g.rest.z !== r.z) { g.rest = r; g.fx.push(['rest', mid(cx), mid(cz)]); }
     h.hp = Math.min(h.maxHp, h.hp + 40 * dt);
-    if (g.fire) h.word = Math.min(HERO.words, h.word + dt);
+    if (g.fire || Saga.usable(h.path)) h.word = Math.min(HERO.words, h.word + dt);
   }
   const edge = g.area==='maa' && !g.sword && (h.z<.5*CELL || h.x>19.5*CELL);
   if(edge && !g.edge) g.fx.push(['hint','Metsään ei kannata mennä paljain käsin.']);
@@ -302,7 +344,11 @@ function pack(g) { const h = g.heroes[0]; return { v: SAVE_V, story: {chapter: g
 // The game a save holds, or null when it cannot be read as one.
 function unpack(s) {
   const num = (v, a, b) => Number.isInteger(v) && v >= a && v <= b;
-  if (s?.story) {
+  if(!s || ['sword','fire','open'].some(k=>typeof s[k]!=='boolean') ||
+      (s.registered!==undefined && typeof s.registered!=='boolean') ||
+      (s.rev!==undefined && !num(s.rev,0,Number.MAX_SAFE_INTEGER)) ||
+      (s.story!==undefined && (!s.story || !num(s.story.chapter,1,100)))) return null;
+  if (s.story) {
     if (!Chapters.get(s.story.chapter)) return null;
     s = {...s,q:s.story.step};
   }
