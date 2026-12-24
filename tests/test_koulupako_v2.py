@@ -87,6 +87,7 @@ let why = '';
 """
 
 
+# Use taps for phone menus. A trusted mouse click starts desktop pointer lock (#752).
 def open_game(site, context, width=360, height=740, saved=None):
     if not (site.games / "koulupako").exists():
         shutil.copytree(ROOT / "games" / "koulupako", site.games / "koulupako")
@@ -134,7 +135,7 @@ def test_k1_one_hatch_among_three_stalls_leads_to_the_pipes(page):
       const other = P.uses.find(q => q.id === 'koppi' + P.taken); g.x = 8.3; g.z = other.z; run(g, 2); run(g, 2, 0, 0, false, true); const taken = !g.opened[other.id];
       return [[...seen].sort(), one, closed, 'koppi' + P.hatch, taken];""")
     assert got[:2] == [[0, 1, 2], True] and got[2] == got[3] and got[4]
-    page.click("#alusta")
+    page.tap("#alusta")
     assert rules(page, "return playTo(1, 20).place") == 1
 
 
@@ -182,24 +183,24 @@ def test_k8_standing_still_in_the_last_run_is_caught(page):
 
 def test_k9_a_reload_goes_on_in_the_same_place_with_the_same_time_and_pipes(site, context):
     page = open_game(site, context)
-    page.click("#alusta")
+    page.tap("#alusta")
     before = rules(page, "playTo(1, 30); keep(); return [game.t, P.forks.map(f => f.right)]")
     page.reload()
     page.wait_for_function("G3D.ready")
     assert page.inner_text("#jatka") == "Jatka: Putket"
-    page.click("#jatka")
+    page.tap("#jatka")
     after = page.evaluate("[game.t, P.forks.map(f => f.right), game.place]")
     assert after[0] == pytest.approx(before[0], abs=0.5) and after[1:] == [before[1], 1]
     # Practice of a reached place never touches the game under way.
-    page.click("#tauko")
-    page.click("#paikat button:nth-child(1)")
+    page.tap("#tauko")
+    page.tap("#paikat button:nth-child(1)")
     page.wait_for_function("game.t > 0.2")
     assert page.evaluate("game.place") == 0 and stored(page, "pako")["place"] == 1
-    page.click("#tauko")
+    page.tap("#tauko")
     assert page.inner_text("#jatka") == "Jatka: Putket"
-    page.click("#alusta")
+    page.tap("#alusta")
     assert page.is_visible("#menu")   # asks before the old game is dropped
-    page.click("#alusta")
+    page.tap("#alusta")
     assert page.evaluate("[mode, game.place]") == ["play", 0]
     assert page.errors == []
 
@@ -207,9 +208,9 @@ def test_k9_a_reload_goes_on_in_the_same_place_with_the_same_time_and_pipes(site
 @pytest.mark.parametrize("saved", ["null", "{}", "[1]", '{"seed":"x","t":-1}', "{broken", '{"seed":3,"t":5,"caught":0,"max":99,"place":99}'])
 def test_k9_a_broken_save_does_not_stop_the_game(site, context, saved):
     page = open_game(site, context, saved={"pako": saved, "paras-aika": saved, "pisimmalla": saved})
-    page.click("#alusta")
+    page.tap("#alusta")
     if page.is_visible("#menu"):
-        page.click("#alusta")
+        page.tap("#alusta")
     page.wait_for_function("game.t > 0.1")
     assert page.errors == []
 
@@ -218,7 +219,7 @@ def test_k9_a_broken_save_does_not_stop_the_game(site, context, saved):
 def test_k10_the_thumbs_run_look_jump_and_open_on_each_screen(site, context, size):
     page = open_game(site, context, *size)
     w, h = size
-    page.click("#alusta")
+    page.tap("#alusta")
     page.evaluate(FINGER, ["pointerdown", 1, 80, h - 140])
     page.evaluate(FINGER, ["pointermove", 1, 80, h - 200])
     page.wait_for_function("Math.hypot(game.vx, game.vz) > 5")

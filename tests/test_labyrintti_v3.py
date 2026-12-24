@@ -64,6 +64,7 @@ def build(site):
         site.build()
 
 
+# Use taps for phone menus. A trusted mouse click starts desktop pointer lock (#752).
 def open_game(site, context, **saves):
     build(site)
     page = context.new_page()
@@ -98,17 +99,17 @@ def test_a1_no_gate_can_be_walked_around(page):
 
 
 def test_a2_a_new_maze_every_round_and_bigger_on_each_level(page):
-    page.click("#aloita")
+    page.tap("#aloita")
     first = page.evaluate("game.m.wall.join('')")
-    page.click("#tauko")
-    page.click("#aloita")
+    page.tap("#tauko")
+    page.tap("#aloita")
     assert page.evaluate("game.m.wall.join('')") != first
     sizes = page.evaluate("[...Array(20).keys()].map(i => levelOf(i + 1).size)")
     assert sizes == sorted(sizes) and sizes[0] == 5 and sizes[8] == 13
 
 
 def test_a3_the_left_thumb_walks_and_the_right_one_looks_at_the_same_time(page):
-    page.click("#aloita")
+    page.tap("#aloita")
     a = page.evaluate("({ x: game.x, z: game.z, yaw: game.yaw })")
     page.evaluate(FINGER, ["pointerdown", 1, 80, 500])
     page.evaluate(FINGER, ["pointermove", 1, 80, 440])
@@ -129,7 +130,7 @@ def test_a3_the_left_thumb_walks_and_the_right_one_looks_at_the_same_time(page):
 
 def test_walking_and_a_shove_never_move_the_view_by_themselves(page):
     """The owner felt sick when the camera moved along with the walking: only the right thumb turns it."""
-    page.click("#aloita")
+    page.tap("#aloita")
     page.evaluate("""() => { window.HOLD = true; game.pitch = 0.3; window.seen = []; const d = G3D.draw;
       G3D.draw = (g, v, t, menu) => { d(g, v, t, menu); const c = G3D.cam; seen.push([c.position.y, c.rotation.x, c.rotation.y, c.rotation.z].map(n => n.toFixed(5)).join()); }; }""")
     for x, y in [(80, 440), (140, 500), (20, 500), (120, 540)]:  # ahead, right, left, back
@@ -142,7 +143,7 @@ def test_walking_and_a_shove_never_move_the_view_by_themselves(page):
 
 
 def test_a3_the_walking_thumb_steps_sideways(page):
-    page.click("#aloita")
+    page.tap("#aloita")
     page.evaluate(FINGER, ["pointerdown", 1, 80, 500])
     page.evaluate(FINGER, ["pointermove", 1, 140, 500])
     got = page.evaluate("(() => { const [x, z] = stickInput(); return [x, z]; })()")
@@ -238,18 +239,18 @@ def test_a8_the_goose_never_walks_through_a_hedge(page):
 
 
 def test_a9_the_exit_opens_the_next_level_and_saves_it_at_once(page):
-    page.click("#aloita")
+    page.tap("#aloita")
     page.evaluate("game.apples = [true, false, true]; game.x = midOf(game.m.exit % game.m.n); game.z = midOf(Math.floor(game.m.exit / game.m.n))")
     page.wait_for_selector("#end:not([hidden])")
     assert page.evaluate(f"[localStorage['{KEY}taso'], localStorage['{KEY}omenat'], localStorage['{KEY}kierros']]") == ["2", '{"1":2}', "null"]
     assert "Omenat 2 / 3" in page.inner_text("#endApples")
-    page.click("#seuraava")
+    page.tap("#seuraava")
     assert page.evaluate("[mode, game.level, game.won]") == ["play", 2, False]
 
 
 def test_a10_a_reload_and_a_turn_of_the_phone_keep_the_round(site, context):
     page = open_game(site, context, taso=6)
-    page.click("#aloita")
+    page.tap("#aloita")
     before = page.evaluate("""() => { window.HOLD = true; const g = game, d = g.m.keys[1].c; g.x = midOf(d % g.m.n); g.z = midOf(Math.floor(d / g.m.n)); g.geese.forEach(o => { o.mode = 'calm'; o.t = 9; });
       for (let i = 0; i < 5; i++) tick(); keep(); return [g.level, g.m.wall.join(''), g.keys.join(), g.held.join(), g.x, g.z]; }""")
     assert before[2].split(",")[1] in "12"  # 2: its gate was right there, and opened
@@ -259,7 +260,7 @@ def test_a10_a_reload_and_a_turn_of_the_phone_keep_the_round(site, context):
     assert page.inner_text("#jatka") == "Jatka (taso 6)"
     after = page.evaluate(now)
     assert after[:4] == before[:4] and after[4:] == pytest.approx(before[4:], abs=0.02)  # saved to the centimetre
-    page.click("#jatka")
+    page.tap("#jatka")
     page.evaluate("window.HOLD = true")
     turn(page, {"width": 740, "height": 360})
     page.wait_for_function("LAND")
@@ -274,7 +275,7 @@ def test_a10_a_broken_save_starts_afresh(site, context, save):
     page.reload()
     page.wait_for_function("window.G3D && G3D.ready")
     assert not page.is_visible("#jatka")
-    page.click("#aloita")
+    page.tap("#aloita")
     assert page.evaluate("mode") == "play" and page.errors == []
 
 
@@ -288,11 +289,11 @@ def test_a11_menu_play_and_end_fit_the_screen_with_no_clock(site, browser, size)
           const apart = all.every((a, i) => all.every((b, j) => i === j || a.right <= b.left + 1 || b.right <= a.left + 1 || a.bottom <= b.top + 1 || b.bottom <= a.top + 1));
           return apart && all.every(r => r.top >= 0 && r.left >= 0 && r.bottom <= innerHeight && r.right <= innerWidth); }""", sel)
 
-    page.click("#aloita")
+    page.tap("#aloita")
     page.evaluate("""() => { window.HOLD = true; window.texts = []; const f = cx.fillText.bind(cx); cx.fillText = (t, ...a) => { texts.push(t); f(t, ...a); }; }""")
     page.wait_for_function("texts.length > 0")
     assert not [t for t in page.evaluate("texts") if ":" in t and "Portti" not in t]
-    page.click("#tauko")
+    page.tap("#tauko")
     assert page.is_visible("#jatka") and fits("#menu")
     page.evaluate("game.nabs = 3; game.won = true; win()")
     assert fits("#end")
@@ -301,7 +302,7 @@ def test_a11_menu_play_and_end_fit_the_screen_with_no_clock(site, browser, size)
 
 def test_no_map_on_the_screen_only_balloons_and_the_flag_over_the_hedges(page):
     """The owner: the map makes it too easy. What shows the way is high over the hedges instead."""
-    page.click("#aloita")
+    page.tap("#aloita")
     page.evaluate("""() => { window.HOLD = true; window.boxes = []; const f = cx.roundRect.bind(cx); cx.roundRect = (x, y, w, h, r) => { boxes.push([w, h]); f(x, y, w, h, r); }; }""")
     page.wait_for_function("boxes.length > 0")
     assert page.evaluate("boxes.every(([w, h]) => w === 100 && h === 46)")  # only the level's sign
@@ -327,5 +328,5 @@ def test_the_whole_way_from_the_shelf_and_back(site, context):
     page.wait_for_selector("text=Labyrintti")
     page.goto(site.url + URL)
     page.wait_for_function("window.G3D && G3D.ready")
-    page.click("#aloita")
+    page.tap("#aloita")
     page.wait_for_function("mode === 'play' && G3D.info().triangles > 1000")
