@@ -1026,7 +1026,6 @@ window.THREE_LIB.then(T => {
     if(school) for(const mesh of Object.values(school)) mesh.visible=false;
     if(region==='10:pirtti' && (g.chapter>10 || g.q===34)) light(mid(51),1,mid(-470),90);
     if(region!=='11:selka' && !(region==='10:pirtti' && g.q===34)) return;
-    if(region==='11:selka' && (g.chapter!==11 || g.q===Chapters.get(11).last)) return;
     if(!school) {
       const part=(geo,mat=solid)=>pool(1,()=>new T.Mesh(geo,mat))[0];
       const plain=new T.MeshBasicMaterial({vertexColors:true});
@@ -1048,7 +1047,7 @@ window.THREE_LIB.then(T => {
     }
     if(region!=='11:selka') return;
     const story=Chapters.get(11),f=story.course(g.lakeTime??g.serverTime??0);
-    const s=story.steps[g.q],goal=story.target(g);
+    const s=g.chapter===11 && story.steps[g.q];
     const {pike,salmon,tail,opening,wake,blades,buoy,net,hook}=school;
     const show=(m,x,y,z,a=0)=>{
       m.visible=true;
@@ -1070,13 +1069,14 @@ window.THREE_LIB.then(T => {
       opening.scale.set(.55+.55*rise,.04+.96*rise,1);
       show(wake,f.x,.24,f.z,a);
       show(tail,f.x-3.46*Math.sin(a),y,f.z-3.46*Math.cos(a),a+.52*Math.sin(10*t));
-      if(g.q>=story.bossStep && g.q<=36) {
+      if(s && g.q>=story.bossStep && g.q<=36) {
         show(salmon,f.x+1.6*Math.cos(a),.31+clear*(2+leap),f.z-1.6*Math.sin(a),a+.24);
         salmon.scale.set(.54,.07+.47*clear,.54);
       }
-      if(g.q<=36) light(f.x,y+.32+clear*.75,f.z,75+40*clear);
+      if(s && g.q<=36) light(f.x,y+.32+clear*.75,f.z,75+40*clear);
     }
-    if(!goal) return;
+    if(!s) return;
+    const goal=story.target(g);
     if(!s.action) {
       if(!g.q || g.q===36) light(goal.x,1,goal.z,100);
       else if(s!==story.spots.at(-1)) {
@@ -1239,6 +1239,7 @@ window.THREE_LIB.then(T => {
     trail.material.opacity=.85*clamp((.26-age)/.09,0,1);
   }
   G3D.motion=()=>({points:samples.length,arm:hero.userData.joints.armR.rotation.toArray().slice(0,3),
+    lake:Object.keys(school||{}).filter(key=>school[key].visible),
     body:hero.userData.joints.body.rotation.toArray().slice(0,3),blocks:chunks.size,geometries:rd.info.memory.geometries});
   const rings = pool(4, () => flat(new T.RingGeometry(0.82, 1, 36).rotateX(-Math.PI / 2), '#ffffff', 0.7));
   let nextBit = 0, shake = 0;

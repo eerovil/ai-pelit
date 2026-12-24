@@ -378,7 +378,7 @@ const WorldLink = (() => {
       waves:s.waves||[],serverTime:s.t,received:performance.now()});
     // Advance continuously between snapshots. Ease packet jitter rather than
     // jumping back on each arrival. A new connection can have a new epoch.
-    if(game.chapter===11 && (change || !synced || game.lakeTime===undefined ||
+    if(game.chapter>=11 && (change || !synced || game.lakeTime===undefined ||
         Math.abs(game.lakeTime-s.t)>1 || s.age===undefined)) game.lakeTime=s.t;
     if(game.seek!==undefined && s.hero.path.quests[game.seek]===4) delete game.seek;
     game.population=s.population;
@@ -429,7 +429,7 @@ const WorldLink = (() => {
     }
   }
   function advanceLake(dt) {
-    if(game.chapter===11 && game.lakeTime<game.serverTime+1) {
+    if(game.chapter>=11 && game.lakeTime<game.serverTime+1) {
       const expected=game.serverTime+(performance.now()-game.received)/1000;
       game.lakeTime+=dt*(1+clamp((expected-game.lakeTime)*3,-.15,.15));
     }
@@ -437,7 +437,7 @@ const WorldLink = (() => {
   let lastDraw;
   function draw() {
     for (const tr of tracks.values()) Object.assign(tr.body,tr.at());
-    if (ready && game.chapter===11) {
+    if (ready && game.chapter>=11) {
       // Menus stop local input ticks, but the shared chase continues.
       const now=performance.now();
       if(mode!=='play' && lastDraw!==undefined) advanceLake(clamp((now-lastDraw)/1000,0,.1));

@@ -2790,3 +2790,20 @@ def test_morning_over_link(site,context):
     print('Morning',got['s'],sent,stored)
     assert choice==1 and sent*60<=205*got['s'] and stored*60<=12.1*got['s']
     assert not p.errors
+
+
+@pytest.mark.parametrize('chapter',[11,12])
+def test_lake_after_chase(site,context,chapter):
+    p=open_game(site,context,save(q=8,lvl=34,rest={"area":"kyla","x":17,"z":17}),
+                size={"width":360,"height":740})
+    start(p)
+    p.evaluate(DAWN_START)
+    visible=p.evaluate("""chapter=>{
+      const lake=Chapters.get(11),fish=lake.course(2);
+      Object.assign(game,{chapter,q:chapter===11?lake.last:3,lakeTime:2});
+      Object.assign(game.heroes[0],{x:fish.x,z:fish.z+6,move:1});
+      G3D.draw(game,1/60,2000);
+      return G3D.motion().lake;
+    }""",chapter)
+    assert sorted(visible)==['blades','opening','pike','tail','wake']
+    assert not p.errors
