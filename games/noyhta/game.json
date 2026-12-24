@@ -11,6 +11,7 @@
       "note": "Leikkisä musiikki säestää tuttuja ääniä.",
       "request": "Reilusti lisää ääniä ja kuuluva musiikki kuten Unohdetut v16:ssa. Säilytä kaikki 32 tehostetta.",
       "issue": "eerovil/ai-pelit#798"
-    }
+    },
+    {"n": 4, "date": "2026-12-24", "note": "Kolmas luku, Meri: kuusi uutta kohtausta rannalta valaan vatsaan, ja mustekala vie pullan.", "request": "Tästä vois tehdä vielä lisää. Vaikka 3 \"chapteria\" lisää. Voitko tehdä autonomisesti yksi kerrallaan", "issue": "eerovil/ai-pelit#754"}
   ]
 }

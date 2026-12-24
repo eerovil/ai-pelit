@@ -1,6 +1,7 @@
 // The loop, the touches, the way from scene to scene, and the menu.
 'use strict';
-const SCENES = [sofa, room, table, fridge, pantry, hole, yard, sling, stop, ride, bakery, roof];
+const SCENES = [sofa, room, table, fridge, pantry, hole, yard, sling, stop, ride, bakery, roof, beach, fishing, wreck, dive, belly, island];
+const CHAPTERS = ['Koti', 'Ulkona', 'Meri'], PART = 6; // six scenes in each
 const $ = id => document.getElementById(id);
 const canvas = $('kuva'), back = $('tausta'), ctx = canvas.getContext('2d'), bctx = back.getContext('2d');
 const gagKey = (sc, id) => sc.id + ':' + id;
@@ -21,7 +22,7 @@ function setScene(i) {
 function goScene(i) {
   setScene(i); G.mode = 'peli'; G.iris = 0;
   G.M.show = G.sc !== fridge; G.M.x = view.R + 400; // off the stage until a scene brings it in
-  G.act = script((function* () { const open = tw(0.5, k => { G.iris = k; }); yield open; yield* G.sc.start(G.P, G.N, G.M); rest(G.N); G.N.y = FLOOR; })());
+  G.act = script((function* () { const opens = G.sc.start(G.P, G.N, G.M), first = opens.next(); yield tw(0.5, k => { G.iris = k; }); if (!first.done) yield first.value; yield* opens; /* the cast is in its place before the circle opens */ rest(G.N); })());
 }
 function playGag(id) {
   const sc = G.sc, i = G.i;
@@ -37,7 +38,7 @@ function playGag(id) {
   })());
 }
 function* home(m, x) { // the friend goes back to its place
-  Object.assign(m, { y: FLOOR, rot: 0, sx: 1, sy: 1, arm: 0, hold: null, talk: 0, mouth: 0, mood: 'virne' });
+  Object.assign(m, { y: ground(), rot: 0, sx: 1, sy: 1, arm: 0, hold: null, talk: 0, mouth: 0, mood: 'virne' });
   if (Math.abs(m.x - x) > 1) yield walk(m, x, 260);
   m.dir = -1;
 }
@@ -115,12 +116,18 @@ canvas.addEventListener('pointermove', e => { if (e.pointerId === finger && G.sc
 for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) canvas.addEventListener(t, e => { if (e.pointerId === finger) { finger = null; if (G.sc.release) G.sc.release(G.P); } });
 
 // ---- Menu and end
+let chapter = 0;
 function showMenu() {
   setScene(save.nyt); G.mode = 'valikko'; G.iris = 1; G.N.x = 120; G.M.show = true; G.M.x = 262; G.M.hold = bun(1); G.M.arm = 0.8;
   if (G.sc === pantry) G.M.y = FLOOR;
   $('valikko').hidden = false; $('loppu').hidden = true; $('valikkoon').hidden = true;
   $('pelaa').textContent = save.nyt ? 'Jatka' : 'Pelaa';
-  $('kohtaukset').replaceChildren(...SCENES.map((sc, i) => {
+  showChapter(Math.floor(save.nyt / PART));
+}
+function showChapter(c) {
+  chapter = c; $('lukunimi').textContent = `${c + 1}. ${CHAPTERS[c]}`; $('edellinen').disabled = c === 0; $('seuraava').disabled = c === CHAPTERS.length - 1;
+  $('kohtaukset').replaceChildren(...SCENES.slice(c * PART, (c + 1) * PART).map((sc, k) => {
+    const i = c * PART + k;
     const b = document.createElement('button'), s = document.createElement('small'), total = Object.keys(sc.gag).length;
     b.type = 'button'; b.disabled = i > save.auki; b.className = i === save.nyt ? 'nyt' : ''; b.append(b.disabled ? '🔒' : String(i + 1)); s.textContent = b.disabled ? '' : `${found(sc)}/${total}`; b.append(s);
     b.setAttribute('aria-label', b.disabled ? `Kohtaus ${i + 1}, lukossa` : `Kohtaus ${i + 1}, hassutuksia ${found(sc)}/${total}`); b.onclick = () => play(i); return b;
@@ -128,11 +135,13 @@ function showMenu() {
 }
 function play(i) { wakeVoice(); $('valikko').hidden = $('loppu').hidden = true; $('valikkoon').hidden = false; save.nyt = i; writeSave(); goScene(i); }
 function showEnd() {
-  setScene(LAST); G.mode = 'loppu'; G.iris = 1; G.N.x = 130; G.M.show = true; G.M.x = 232; G.N.mood = 'ilo'; G.M.mood = 'ilo'; G.P.giant = null; G.P.piece = { x: -999, y: 0, s: 1, rot: 0 }; Object.assign(G.P.gull, { x: 192, y: FLOOR - 98, mood: 'ilo' });
+  setScene(LAST); G.mode = 'loppu'; G.iris = 1; G.N.x = 130; G.M.show = true; G.M.x = 232; G.N.mood = 'ilo'; G.M.mood = 'ilo'; G.sc.finale(G.P, G.N, G.M);
   const n = allFound(), all = allGags();
   $('tulos').textContent = n < all ? `Hassutuksia löytyi ${n}/${all}. Loput löytyvät, kun napautat eri järjestyksessä.` : `Löysit kaikki ${all} hassutusta!`;
   $('loppu').hidden = false; $('valikkoon').hidden = true;
 }
+$('edellinen').onclick = () => showChapter(chapter - 1);
+$('seuraava').onclick = () => showChapter(chapter + 1);
 $('pelaa').onclick = () => play(save.nyt);
 $('uudestaan').onclick = () => play(0);
 $('loppuun').onclick = $('valikkoon').onclick = showMenu;
