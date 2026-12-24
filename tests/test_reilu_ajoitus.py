@@ -287,7 +287,7 @@ def test_trampoliini_the_push_counts_the_time_since_the_last_step(real, context)
 
 
 def test_sormiskeitti_the_tap_reads_the_board_at_its_own_moment(real, context):
-    page = opened(real, context, "games/sormiskeitti/v10", "typeof catchUp === 'function'")
+    page = opened(real, context, "games/sormiskeitti/v11", "typeof catchUp === 'function'")
     got = page.evaluate(
         """() => {
           requestAnimationFrame = () => 0;
@@ -314,7 +314,7 @@ def test_sormiskeitti_the_tap_reads_the_board_at_its_own_moment(real, context):
 
 
 def test_sormiskeitti_a_new_run_starts_clean_with_time_left_in_the_step(real, context):
-    page = opened(real, context, "games/sormiskeitti/v10", "typeof catchUp === 'function'")
+    page = opened(real, context, "games/sormiskeitti/v11", "typeof catchUp === 'function'")
     got = page.evaluate(
         """() => {
           requestAnimationFrame = () => 0;
