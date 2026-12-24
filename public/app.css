@@ -106,3 +106,11 @@ p { margin: 0 0 6px; }
 .shelf-row h2 { margin: 0; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .shelf-row .button.play { width: 40px; height: 40px; font-size: 15px; }
 .no-hits { padding: 12px 4px; }
+/* Two devices both played on (#758): the player picks the save that goes on (siirto.js). */
+.save-ask { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; overflow: auto; padding: 16px; background: rgba(10, 12, 20, .8); }
+.save-ask > div { width: 100%; max-width: 380px; margin: auto; background: var(--card); border-radius: 16px; padding: 18px; }
+.save-ask button { display: block; width: 100%; min-height: 48px; margin-top: 10px; font: 700 16px/1.3 system-ui, sans-serif; }
+.save-ask button small { display: block; font-weight: 400; font-size: 14px; }
+.save-ask button:disabled { opacity: .5; }
+.save-ask .save-error { color: #ff9d9d; margin: 10px 0 0; }
+.save-ask .save-error:empty { display: none; }
