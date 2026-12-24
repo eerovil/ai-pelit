@@ -490,6 +490,7 @@ test('lake A5 legacy quests, class gear, one claim and discovered fires both way
     const old=join(w,'a',finish1());
     choose(w,old,'role'+role);
     const path=data.get('reward:a').stats.path;
+    data.get('reward:a').schema=3;
     delete path.bag;
     path.quests=[4,2];
     path.items=[3,0];
@@ -587,6 +588,7 @@ test('B3 migrate worn and best separately, retain legacy actions',()=>{
     const {w,data,storage}=setup();
     join(w,'a');
     const path=data.get('reward:a').stats.path;
+    data.get('reward:a').schema=3;
     delete path.bag;
     Object.assign(path,{role:1,skills:[1,0,0],stats:[0,1,0],weapon:2,coat:3,items:[6,5],potions:9});
     if(v===3) path.quests=[4,2];
@@ -611,7 +613,7 @@ test('B1 B2 B4 full bag and stale actions after lost replies',()=>{
   choose(w,p,'use0');
   assert.equal(b.weapon,3);
   const old=p.g.rev;
-  Saga.loot(p.h,'halla','metsa',2);
+  w.change(p,()=>{ Saga.loot(p.h,'halla','metsa',2); return true; });
   b.quests[0]=3;
   choose(w,p,'quest0');
   const next=new SharedWorld(storage), a=join(next,'a'), bag=a.h.path;
@@ -624,7 +626,7 @@ test('B1 B2 B4 full bag and stale actions after lost replies',()=>{
   assert.equal(bag.bag[1].power,4);
   assert.equal(bag.weapon,3);
   choose(next,a,'swap',rev);
-  assert.equal(next.snapshot(a).hero.path.pending,1);
+  assert.equal(next.snapshot(a).hero.path.pending,2);
   choose(next,a,'swap');
   assert.equal(bag.bag[2].name,'Kuuterä');
   choose(next,a,'off0');

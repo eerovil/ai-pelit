@@ -98,7 +98,7 @@ def simulation(page):
     page.add_init_script(source + """
     addEventListener('DOMContentLoaded',()=>{
       if (!location.pathname.includes('unohdetut')) return;
-      const db={get:k=>JSON.parse(sessionStorage.getItem(k)),put:(k,v)=>sessionStorage.setItem(k,JSON.stringify(v))};
+      const db={get:k=>JSON.parse(sessionStorage.getItem(k))??undefined,put:(k,v)=>sessionStorage.setItem(k,JSON.stringify(v))};
       window.SharedWorld=SharedWorld;
       const world=window.sim=new SharedWorld(db);
       let p;
@@ -552,3 +552,40 @@ def test_lake_swipe_all_fires(site, context, width, height):
     p.touchscreen.tap(pos["x"]+20, pos["y"]+20)
     assert p.evaluate("game.area") == destination
     assert not p.errors
+
+
+@pytest.mark.parametrize("width,height", [(360,640), (360,740), (740,360)])
+def test_b1_b2_equipment(site, context, width, height):
+    p = open_game(site, context, save(rest={"area":"kyla","x":11.25,"z":28.75}),
+                  {"width":width, "height":height})
+    p.tap("#go")
+    p.evaluate("""() => {
+      for(const kind of ['halla','hirvi','susi','kanto'])
+        sim.change(player,()=>{ Saga.loot(player.h,kind,'metsa',1); return true; });
+      WorldLink.receive(structuredClone(sim.snapshot(player)));
+      WorldLink.choose('use0');
+    }""")
+    p.tap("#bag",timeout=3000)
+    assert p.locator(".slots button").count()==3
+    assert "Uusi" in p.inner_text('[data-act="item1"]')
+    assert "Harvinainen" in p.inner_text('[data-act="item1"]')
+    assert p.evaluate("journal.scrollWidth<=journal.clientWidth && journal.scrollHeight<=journal.clientHeight")
+    p.tap('[data-act="item1"]')
+    assert "↑ +4" in p.inner_text(".detail")
+    p.tap('[data-act="use1"]')
+    p.tap('[data-act="item0"]')
+    assert "↓ −4" in p.inner_text(".detail")
+    p.tap('[data-act="back"]')
+    p.tap('[data-act="item1"]')
+    p.tap('[data-act="off1"]')
+    p.tap('[data-act="potion"]')
+    assert "täynnä" in p.inner_text('[data-act="drink"]')
+    p.evaluate("player.h.hp=1; WorldLink.receive(structuredClone(sim.snapshot(player)))")
+    p.tap('[data-act="drink"]')
+    p.tap("#resume")
+    p.tap("#quick")
+    p.reload()
+    p.tap("#go")
+    assert p.evaluate("[player.h.path.weapon,player.h.path.potions,player.h.path.bag.length]")==[0,2,4]
+    assert not p.errors
+    p.close()

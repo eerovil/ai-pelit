@@ -15,7 +15,7 @@ const Saga = (() => {
     ['+3 riimuun','+0,3 m räjähdykseen','+8 tulen sanaan']
   ];
   const fresh = () => ({role:0,stats:[0,0,0],skills:[0,0,0],quests:Array(300).fill(0),
-    bag:[],worn:[-1,-1,-1],queue:[],charm:0,potions:0,items:[0,0],weapon:0,coat:0,fires:'00'.repeat(100)});
+    bag:[],worn:[-1,-1,-1],pending:0,cursor:0,best:[0,0,0],charm:0,potions:0,items:[0,0],weapon:0,coat:0,fires:'00'.repeat(100)});
   const left = (h,key) => h.lvl-1-h.path[key].reduce((a,b)=>a+b,0);
   function derive(h) {
     const b=h.path;
@@ -33,13 +33,15 @@ const Saga = (() => {
   }
   function add(b,item) {
     if(b.bag.length<24) b.bag.push({...item,new:true});
-    else {
-      // Stack identical waiting finds. Only the first is sent to the phone.
-      const same=b.queue.find(x=>x.slot===item.slot && x.power===item.power &&
-        x.chapter===item.chapter && x.name===item.name && x.rare===item.rare);
-      if(same) same.count++;
-      else b.queue.push({...item,count:1});
+    else if(!b.pending) {
+      b.offer=item;
+      b.pending=1;
+    } else {
+      // The world flushes this new row in the same commit as the award.
+      b.append=item;
+      b.pending++;
     }
+    b.best[item.slot]=Math.max(b.best[item.slot],item.power);
     sync(b);
   }
   function sync(b) {
@@ -53,19 +55,18 @@ const Saga = (() => {
       (best<0 || x.power<b.bag[best].power)?i:best,-1);
   }
   function view(b,n) {
-    const {queue,...rest}=b;
-    return {...rest,quests:b.quests.slice(0,n===1?2:n*3),
-      offer:queue[0],pending:queue.reduce((sum,x)=>sum+x.count,0)};
+    const {cursor,best,append,rotate,...rest}=b;
+    return {...rest,quests:b.quests.slice(0,n===1?2:n*3)};
   }
   function equipment(b,a) {
-    if(a==='swap' || a==='skip') {
-      if(!b.queue.length) return false;
-      const offer=b.queue[0];
+    if(a==='swap' || a==='next') {
+      if(!b.offer || (a==='next' && b.pending<2)) return false;
       if(a==='swap') {
-        const {count,...item}=offer;
-        b.bag[weakest(b)]={...item,new:true};
+        const i=weakest(b), old=b.bag[i];
+        b.bag[i]={...b.offer,new:true};
+        b.offer=old;
       }
-      if(!--offer.count) b.queue.shift();
+      b.rotate=b.pending>1;
     } else {
       const match=/^(use|off|seen|wear)(\d{1,2})$/.exec(a);
       if(!match) return false;
@@ -101,7 +102,8 @@ const Saga = (() => {
     if(!b.bag) {
       b.bag=[];
       b.worn=[-1,-1,-1];
-      b.queue=[];
+      b.pending=b.cursor=0;
+      b.best=[...b.items,0];
       b.charm=0;
       b.items.forEach((best,slot)=>{
         const worn=b[fields[slot]];
@@ -175,7 +177,7 @@ const Saga = (() => {
       const task=tasks(n).find(e=>e.index===i);
       if(!task || n===1 && g.area!=='kyla') return false;
       const slot=task.slot;
-      if (++b.quests[i]===4) add(b,{slot,power:Math.max(h.lvl+3*n,(b.items[slot]||0)+1),chapter:n,name:task.reward,rare:2});
+      if (++b.quests[i]===4) add(b,{slot,power:Math.max(h.lvl+3*n,b.best[slot]+1),chapter:n,name:task.reward,rare:2});
     } else if (a.startsWith('travel:') && camp(g,h)) {
       const dest=a.slice(7);
       if (!visit(b,dest) || dest===camp(g,h)) return false;
@@ -189,17 +191,23 @@ const Saga = (() => {
     derive(h);
     return true;
   }
+  function piece(x) {
+    return !!x && Number.isInteger(x.slot) && x.slot>=0 && x.slot<3 &&
+      Number.isSafeInteger(x.power) && x.power>0 && Number.isSafeInteger(x.chapter) &&
+      x.chapter>0 && Number.isInteger(x.rare) && x.rare>=0 && x.rare<=2 &&
+      (x.name===undefined || typeof x.name==='string' && x.name.length<=64);
+  }
   function valid(b,lvl) {
     const count=x=>Number.isSafeInteger(x) && x>=0;
     const ranks=(v,n)=>Array.isArray(v) && v.length===n && v.every(count);
-    const piece=x=>x && count(x.slot) && x.slot<3 && count(x.power) && x.power>0 &&
-      count(x.chapter) && x.chapter>0 && count(x.rare) && x.rare<=2;
     if(b && b.bag!==undefined && !(Array.isArray(b.bag) && b.bag.length<=24 &&
       b.bag.every(piece) && Array.isArray(b.worn) && b.worn.length===3 &&
       b.worn.every((i,s)=>Number.isInteger(i) && (i===-1 || b.bag[i]?.slot===s) &&
         (b.bag[i]?.power||0)===b[fields[s]]) &&
-      Array.isArray(b.queue) && (!b.queue.length || b.bag.length===24) &&
-      b.queue.every(x=>piece(x) && count(x.count) && x.count>0))) return false;
+      ranks(b.best,3) && b.bag.every(x=>x.power<=b.best[x.slot]) &&
+      count(b.pending) && count(b.cursor) && b.cursor<Math.max(1,b.pending-1) &&
+      !b.append && !b.rotate && (b.pending?b.bag.length===24 && piece(b.offer) &&
+        b.offer.power<=b.best[b.offer.slot]:b.offer===undefined))) return false;
     return b && count(b.role) && b.role<=3 && (!b.role || lvl>=2) &&
       ranks(b.stats,3) && ranks(b.skills,3) && left({lvl,path:b},'stats')>=0 &&
       left({lvl,path:b},'skills')>=0 && (!b.skills.some(Boolean) || b.role && b.skills[0]) &&
@@ -207,6 +215,6 @@ const Saga = (() => {
       count(b.potions) && (ranks(b.quests,2)||ranks(b.quests,300)) && b.quests.every(x=>x<=4) &&
       typeof b.fires==='string' && /^(?:[0-9a-f]{2}){100,}$/.test(b.fires);
   }
-  return {find,weakest,view,restore,tasks,fires,visit,fresh,valid,left,derive,loot,camp,act,roles,trees,effects,errands:ERRANDS};
+  return {piece,find,weakest,view,restore,tasks,fires,visit,fresh,valid,left,derive,loot,camp,act,roles,trees,effects,errands:ERRANDS};
 })();
 if (typeof window==='undefined') globalThis.Saga=Saga;
