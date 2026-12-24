@@ -555,15 +555,34 @@ window.THREE_LIB.then(T => {
   }
   const steel=sword.geometry;
   const friends = [];
-  function drawFriends(others,t,dt) {
+  // On small phones draw each rigid part of a companion in one pass.
+  // Keep the outfit colours, joint hierarchy, double-sided cloth and glowing details.
+  const outfits=new Map();
+  function batchOutfit(f) {
+    const cache=outfits.get(f.outfit)||new Map();
+    outfits.set(f.outfit,cache);
+    for(const [name,joint] of Object.entries(f.userData.joints)) {
+      if(!joint.isGroup) continue;
+      const parts=joint.children.filter(m=>m.isMesh && m.material.isMeshStandardMaterial && m.material.side===T.FrontSide);
+      if(!parts.length) continue;
+      if(!cache.has(name)) cache.set(name,join(parts.map(m=>[
+        m.geometry.type==='SphereGeometry'?ball:m.geometry,m.material.color,
+        ...m.position.toArray(),...m.scale.toArray(),m.rotation.x,m.rotation.y,m.rotation.z
+      ])));
+      joint.remove(...parts);
+      joint.add(new T.Mesh(cache.get(name),solid));
+    }
+  }
+  function drawFriends(others,t,dt,compact) {
     for (const f of friends) f.visible=false;
     for (const o of others || []) {
       const pt=G3D.project(o.x,1,o.z);
       if (!pt || pt[0]<-100 || pt[0]>vw+100 || pt[1]<-100 || pt[1]>vh+100) continue;
-      let f=friends.find(body=>!body.visible && body.outfit===o.outfit && body.player===o.id);
+      let f=friends.find(body=>!body.visible && body.outfit===o.outfit && body.player===o.id && body.compact===compact);
       if (!f) {
         f=make(AiPelitOutfits.get(o.outfit));
-        f.outfit=o.outfit; f.player=o.id;
+        f.outfit=o.outfit; f.player=o.id; f.compact=compact;
+        if(compact) batchOutfit(f);
         const blade=sword.clone(false);
         f.userData.joints?.elbR.add(blade);
         f.blade=blade;
@@ -1005,6 +1024,7 @@ window.THREE_LIB.then(T => {
     if(school) for(const mesh of Object.values(school)) mesh.visible=false;
     if(region==='10:pirtti' && (g.chapter>10 || g.q===34)) light(mid(51),1,mid(-470),90);
     if(region!=='11:selka' && !(region==='10:pirtti' && g.q===34)) return;
+    if(region==='11:selka' && (g.chapter!==11 || g.q===Chapters.get(11).last)) return;
     if(!school) {
       const part=(geo,mat=solid)=>pool(1,()=>new T.Mesh(geo,mat))[0];
       const plain=new T.MeshBasicMaterial({vertexColors:true});
@@ -1025,7 +1045,6 @@ window.THREE_LIB.then(T => {
       };
     }
     if(region!=='11:selka') return;
-    if(g.chapter!==11 || g.q===Chapters.get(11).last) return;
     const story=Chapters.get(11),f=story.course(g.lakeTime??g.serverTime??0);
     const s=story.steps[g.q],goal=story.target(g);
     const {pike,salmon,tail,opening,wake,blades,buoy,net,hook}=school;
@@ -1272,7 +1291,7 @@ window.THREE_LIB.then(T => {
     cam.position.copy(eye); cam.lookAt(aim.x, 0, aim.z); cam.updateMatrixWorld();
     sun.target.position.set(Math.round(aim.x), 0, Math.round(aim.z)); sun.position.set(sun.target.position.x - 12, 24, sun.target.position.z + 9);
 
-    drawFriends(g.others,t,dt);
+    drawFriends(g.others,t,dt,pr<=.75 && Land.here(g)==='12:aamu');
     hero.position.set(h.x, 0, h.z); hero.rotation.y = h.a;
     hero.blade=sword; dressGear(hero,h.path,g.sword);
     pose(hero,t,h.move,h,dt);

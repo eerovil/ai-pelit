@@ -65,6 +65,16 @@ function brain(g, o = {}) {
   }
   if (h.hp < hpAt(h.lvl) * 0.7) { const F = cellsOf(g.area, 'F').map(([x, z]) => ({ x: mid(x), z: mid(z) })).sort((a, b) => far(a) - far(b))[0]; if (F) return far(F) < 2.1 ? { mx: 0, mz: 0 } : toward(g, h, F.x, F.z); }
   const p = goalSpot(g); if (!p) return { mx: 0, mz: 0 };
+  if(g.chapter===12 && Land.here(g)==='12:aamu') {
+    const s=Chapters.get(12).steps[g.q],d=far(p);
+    const run={mx:(p.x-h.x)/(d||1),mz:(p.z-h.z)/(d||1)};
+    if(d>1.65) return run;
+    if(s.action==='talk'||s.action==='choose') return {talk:true};
+    if(s.action==='hush') return {};
+    if(s.action==='hit') return {hit:true};
+    if(s.action==='roll') return {...run,dodge:true};
+    return run;
+  }
   if(g.chapter===11 && Land.here(g)==='11:selka') {
     const s=Chapters.get(11).steps[g.q],d=far(p);
     if(!s?.action && d<1.6) return {talk:true};
@@ -161,7 +171,7 @@ def simulation(page):
       document.getElementById('c').addEventListener('pointerdown',()=>{
         if (mode==='talk' && p) {
           world.command(p,{seq:(p.seq||0)+1,generation:p.g.generation,pause:true,talk:talkTo});
-          if(talkTo==='sampo') WorldLink.receive({...structuredClone(world.snapshot(p)),age:undefined});
+          if(talkTo==='sampo'||talkTo==='aamu') WorldLink.receive({...structuredClone(world.snapshot(p)),age:undefined});
         }
       });
     });
@@ -2264,7 +2274,7 @@ def test_salt_crossing_to_gold(site, context, width, height):
     assert not p.errors
 
 
-@pytest.mark.parametrize("chapter,ceiling", [(6, None), (7, 6), (8, 7), (9, 8), (10, 9), (11, 10)])
+@pytest.mark.parametrize("chapter,ceiling", [(6, None), (7, 6), (8, 7), (9, 8), (10, 9), (11, 10), (12, 11)])
 def test_save_never_sent_to_older_worker(site,context,chapter,ceiling):
     p=open_game(site,context,save(q=2,lvl=19,story={"chapter":chapter,"step":2,"first":1,"seen":1,**({"mill":1} if chapter>=9 else {})}),
                 simulate=False)
@@ -2279,7 +2289,7 @@ def test_save_never_sent_to_older_worker(site,context,chapter,ceiling):
     p.tap('#go')
     p.wait_for_function('sent.length===1')
     p.evaluate("through=>ws.onmessage({data:JSON.stringify({version:21,sampo:true,through})})",ceiling)
-    assert p.evaluate("[reason,sent]")==[4002,[{"v":21,"probe":True,"seq":1,"sampo":True,"through":11}]]
+    assert p.evaluate("[reason,sent]")==[4002,[{"v":21,"probe":True,"seq":1,"sampo":True,"through":12}]]
     assert not p.errors
 
 @pytest.mark.parametrize("width,height", [(360,740),(740,360)])
@@ -2714,4 +2724,63 @@ def test_lake_local_shot_aims_at_fish(site,context,kind):
       }
     }""",kind)
     assert isinstance(aim,(int,float)) and aim>.999,aim
+    assert not p.errors
+
+
+DAWN_START = LAKE_START.replace('10,11]', '10,11,12]').replace(
+    'chapter:10,q:34','chapter:11,q:38').replace('mid(-470)','mid(-524)')
+DAWN_CHOICE = "game.chapter===12 && mode==='talk' && !$('routes').hidden && !!game.ferry"
+
+
+@pytest.mark.parametrize('choice',[1,2])
+def test_morning_by_touch(site,context,choice):
+    p=open_game(site,context,save(q=8,lvl=37,rest={'area':'kyla','x':17,'z':17}),
+                size={'width':360,'height':740})
+    start(p)
+    p.evaluate(DAWN_START)
+    got=p.evaluate(PLAY,[DAWN_CHOICE,510])
+    assert got['ok'] and not got['falls'] and got['s']>=245,got
+    assert all(word in ' '.join(got['said']) for word in ('Paula','Louhi','Lyyli','Kuutar','Päivätär','vilja'))
+    p.locator('#routes button').nth(choice-1).tap()
+    assert p.evaluate('[mode,game.q,game.sun,player.g.sun]')==['card',18,choice,choice]
+    assert not p.errors
+
+
+def test_morning_over_link(site,context):
+    p=open_game(site,context,save(q=8,lvl=37,rest={'area':'kyla','x':17,'z':17}),simulate=False)
+    delayed_world(p,200)
+    p.click('#go')
+    p.wait_for_function('!!window.player')
+    p.evaluate(DAWN_START.split('for(let i=0;i<30;i++) WorldLink.tick')[0]+"""
+      for(let i=0;i<60;i++) {WorldLink.tick({mz:-1},1/60);network()}
+      for(let i=0;i<90;i++) {WorldLink.tick({},1/60);network()}
+    }""")
+    movement=p.evaluate("""()=>{
+      const h=game.heroes[0],before=messages;
+      for(let i=0;i<120;i++){WorldLink.tick({},1/60);network()}
+      const idle=messages-before,delta=[];
+      for(let i=0;i<90;i++){
+        const x=h.x;
+        WorldLink.tick({mx:1},1/60); network();
+        delta.push(h.x-x);
+      }
+      return [idle,delta[0],Math.min(...delta)];
+    }""")
+    assert movement[0]==0 and movement[1]>0 and movement[2]>=0,movement
+    play=PLAY.replace("if (mode === 'play') tick(1 / 60);","if (mode === 'play') tick(1 / 60); network();").replace(
+        "up('talk'); continue;", "up('talk');network(); continue;")
+    p.evaluate("messages=writes=0")
+    got=p.evaluate(play,[DAWN_CHOICE,510])
+    assert got['ok'] and not got['falls'],got
+    assert p.evaluate("""()=>{
+      for(let i=0;i<30;i++) network();
+      const atPrompt=messages;
+      for(let i=0;i<120;i++) {WorldLink.tick({},1/60);network()}
+      return messages===atPrompt && mode==='talk';
+    }""")
+    p.locator('#routes button').first.tap()
+    p.evaluate("()=>{for(let i=0;i<60;i++)network()}")
+    sent,stored,choice=p.evaluate('[messages,writes,game.sun]')
+    print('Morning',got['s'],sent,stored)
+    assert choice==1 and sent*60<=205*got['s'] and stored*60<=12.1*got['s']
     assert not p.errors

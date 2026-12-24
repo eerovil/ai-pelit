@@ -722,7 +722,7 @@ export class SharedWorld {
       if(p.paused || !p.origin || !['10:tie','10:pirtti'].includes(Land.here(p.g))) {
         p.still=0;
         delete p.h.paired;
-        if(p.paused && p.h.flame) p.h.flame=Math.round(15+.85*p.oil);
+        if(p.paused && p.h.flame && Number.isFinite(p.oil)) p.h.flame=Math.round(15+.85*p.oil);
         if(!p.paused) {
           delete p.h.flame;
           delete p.h.gleam;
@@ -746,7 +746,7 @@ export class SharedWorld {
     if(a.waves.length || a.shots.some(s=>!s.mine) || people.some(p=>p.g.chapter>=4))
       this.contacts(a,people,dt);
     const skaters=people.filter(p=>p.origin && p.g.chapter===11 && Land.here(p.g)==='11:selka');
-    const weavers=people.filter(p=>p.origin && p.g.chapter===12 && Land.here(p.g)==='12:aamu');
+    const weavers=people.filter(p=>p.origin && !p.menu && p.g.chapter===12 && Land.here(p.g)==='12:aamu');
     if(skaters.length || weavers.length) a.contactShot=s=>{
       const p=this.players.get(s.owner);
       if(!p || p.id!==s.access?.session || s.access.generation!==p.g.generation || p.g.q!==s.step) return false;
@@ -760,7 +760,7 @@ export class SharedWorld {
       const lake=Chapters.get(11);
       this.together(lake.play(skaters,this.clock,dt),p=>lake.finish(p,this.clock));
     }
-    const valley=people.filter(p=>p.origin && p.h.hp>0 && p.g.chapter>=12 && Land.here(p.g)==='12:aamu');
+    const valley=people.filter(p=>p.origin && !p.menu && p.h.hp>0 && p.g.chapter>=12 && Land.here(p.g)==='12:aamu');
     for(const p of people) if(p.g.chapter===12 && !valley.includes(p)) {
       p.quiet=0;
       delete p.h.turns;
