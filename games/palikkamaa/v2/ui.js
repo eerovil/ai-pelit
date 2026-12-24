@@ -31,7 +31,7 @@ function start(mode, fresh) {
 function openWorld() { show('play'); if (G.dead) heard('dead'); save(); }
 // "Uusi maailma" wipes the old one, so it asks once more on the same button.
 function fresh(mode, b) { if (!b.classList.contains('sure')) { menuTexts(); b.classList.add('sure'); b.textContent = 'Vanha maailma häviää. Varmasti?'; } else start(mode, true); }
-function save() { if (!G || screenNow === 'wait' || screenNow === 'menu') return; const ok = party ? saveParty() : saveGame(); if (!ok && !storeFull) toast('Puhelimen muisti on täynnä: maailma ei tallennu'); storeFull = !ok; saveIn = 10; }
+function save() { if (!G || screenNow === 'wait' || screenNow === 'menu') return; const ok = party ? saveParty() : saveGame(); if (!ok && !storeFull) toast('Puhelimen muisti on täynnä: maailma ei tallennu'); storeFull = !ok; $('saveError').hidden = !party || ok; saveIn = 10; }
 
 // ---- What the game says ----
 const queue = [];
@@ -122,7 +122,7 @@ $('closeBag').onclick = () => { show('play'); save(); };
 const STICK = 48, SLOP = 10, HOLD = 230, fingers = new Map(); let stickAt = null;
 const home = () => cam.w > cam.h ? { x: 96, y: cam.h - 92 } : { x: 84, y: cam.h - 186 };
 const inStick = (x, y) => cam.w > cam.h ? x < cam.w * 0.36 && y > cam.h * 0.36 : x < cam.w * 0.46 && y > cam.h * 0.56;
-function letGo() { fingers.clear(); Object.assign(input, { mx: 0, my: 0, jump: false, down: false, aim: null }); stickAt = null; if (cam.w > 1) placeStick(); }
+function letGo() { $('up').classList.remove('on'); $('downB').classList.remove('on'); fingers.clear(); Object.assign(input, { mx: 0, my: 0, jump: false, down: false, aim: null }); stickAt = null; if (cam.w > 1) placeStick(); }
 function placeStick() { const s = stickAt || home(), e = $('stick'); e.style.left = s.x + 'px'; e.style.top = s.y + 'px'; e.style.opacity = stickAt ? 1 : 0.6; e.firstChild.style.transform = `translate(${input.mx * STICK}px,${input.my * STICK}px)`; }
 function spot(e) { const r = $('g').getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
 const field = $('g');
@@ -173,17 +173,18 @@ let before = 0, spare = 0, running = false;
 function wake() { if (!running) { running = true; before = performance.now(); requestAnimationFrame(loop); } }
 function loop(now) {
   fit();
-  if (party && V3.failed) failParty(party);
+  if (party && V3.failed && !party.failed) failParty(party);
   if (party && !party.host && !G && (party.retry -= (now-before)/1000) <= 0) refresh();
+  if (party?.failed) { running = false; return; }
   if (screenNow === 'wait' && G) {
     if (V3.failed) { show('menu'); $('sub').textContent = 'Tämä puhelin ei osaa piirtää 3D-pelejä.'; }
     else if (V3.ready) { V3.draw(now, 30); if (!V3.pending()) openWorld(); }
   } else if (screenNow === 'play' || (party && G)) {
     if (screenNow === 'play') readFingers(now); spare = Math.min(0.1, spare + (now - before) / 1000);
-    while (spare >= 1 / 60 && (party || screenNow === 'play')) { if (party) partyStep(1 / 60); else step(1 / 60); spare -= 1 / 60; }
+    while (G && spare >= 1 / 60 && (party || screenNow === 'play')) { if (party) partyStep(1 / 60); else step(1 / 60); spare -= 1 / 60; }
     saveIn -= (now - before) / 1000; if (saveIn <= 0) save();
     for (const e of [...$('toast').children]) if (now - e.t > 2200) e.remove();
-    hud(); V3.draw(now);
+    if (G) { hud(); V3.draw(now); }
   }
   before = now;
   if (party || screenNow === 'play' || screenNow === 'wait') requestAnimationFrame(loop); else { if (G && screenNow !== 'menu') hud(); running = false; }

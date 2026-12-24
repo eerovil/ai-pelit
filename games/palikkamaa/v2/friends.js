@@ -21,6 +21,7 @@ function setupFriends() {
   });
   rooms.on('start', s => {
     finishParty();
+    rooms.note('');
     G = null;
     show('wait');
     $('toMenu').hidden = true;
@@ -35,7 +36,7 @@ function setupFriends() {
   });
   rooms.on('hello', id => {
     const a = party?.actors.get(id);
-    if (a) synchronize(a);
+    if (a && party.ready) synchronize(a);
   });
   rooms.on('continue', ids => {
     for (const id of ids) {
@@ -57,6 +58,9 @@ function finishParty() {
   if (r.host && r.ready && !saveParty()) rooms.note('Tallennus epäonnistui. Edellinen tallennus säilyi.');
   r.unlock?.();
   party = G = null;
+  V3.release?.();
+  storeFull = false;
+  $('saveError').hidden = true;
   clearFriends();
   $('toMenu').hidden = false;
   $('toast').replaceChildren();
@@ -97,7 +101,7 @@ async function ownIsland(r) {
           for (const k of ['time','day','graves','mobs','shots','bits']) {
             Object.defineProperty(a, k, { get: () => island[k], set: v => { island[k] = v; } });
           }
-          const [dx,dz] = [[0,-1],[-1,-1],[1,-1],[1,0]][[...r.actors.values()].filter(v => v !== G).length];
+          const [dx,dz] = [[0,-3],[-1,-3],[1,-3],[2,-3]][[...r.actors.values()].filter(v => v !== G).length];
           if (inside(Math.floor(a.p.x+dx),1,Math.floor(a.p.z+dz)) && stands(a.w,Math.floor(a.p.x+dx),a.p.y-1,Math.floor(a.p.z+dz))) {
             a.p.x += dx; a.p.z += dz; a.p.yaw = Math.PI;
           }
@@ -123,12 +127,16 @@ function validateIsland(s, mode) {
   const slot = v => v && Number.isInteger(v.id) && ITEM[v.id] && Number.isInteger(v.n) && v.n > 0 && v.n <= room(v.id)
     && (!ITEM[v.id].tool || (Number.isInteger(v.left) && v.left > 0 && v.left <= USES[ITEM[v.id].tier]));
   if (!s || s.v !== 1 || s.mode !== mode || s.gen !== GEN || !Number.isInteger(s.seed) || typeof s.edits !== 'string'
-      || !point(s.p) || ![s.p.hp,s.p.food,s.p.air,s.p.yaw,s.p.pitch,s.time].every(Number.isFinite)
+      || s.seed < 0 || s.seed >= 2147483647 || !point(s.p) || ![s.p.hp,s.p.food,s.p.air,s.p.yaw,s.p.pitch,s.time].every(Number.isFinite)
+      || !Number.isInteger(s.p.hp) || s.p.hp < 0 || s.p.hp > HP || (s.p.hp === 0) !== s.dead
+      || !Number.isInteger(s.p.food) || s.p.food < 0 || s.p.food > FOOD || s.p.air < 0 || s.p.air > AIR
+      || (mode !== 'vapaa' && s.fly) || (mode === 'vapaa' && s.dead)
       || s.time < 0 || s.time >= 1 || !Number.isInteger(s.day) || s.day < 1 || !validIndex(s.sel, HOT)
       || !Array.isArray(s.bag) || s.bag.length !== SLOTS || !s.bag.every(v => v === null || slot(v))
       || !Array.isArray(s.graves) || !s.graves.every(g => point(g) && Array.isArray(g.items) && g.items.every(slot))
       || (s.bed !== null && !(Array.isArray(s.bed) && s.bed.length === 3 && s.bed.every(Number.isInteger) && inside(...s.bed)))
-      || !Array.isArray(s.flow) || !s.flow.every(f => Array.isArray(f) && f.length === 4 && f.every(Number.isInteger))
+      || !Array.isArray(s.flow) || !s.flow.every(f => Array.isArray(f) && f.length === 4 && f.every(Number.isInteger)
+        && f[0]>=-1 && f[0]<=WX && f[1]>=0 && f[1]<WY && f[2]>=-1 && f[2]<=WZ && f[3]>=1 && f[3]<=4)
       || typeof s.dead !== 'boolean' || typeof s.fly !== 'boolean' || !s.done || typeof s.done !== 'object') throw Error('save');
 }
 function saveParty() {
@@ -195,7 +203,8 @@ function creaturesTogether(dt) {
   if (!players.length) return;
   const distance = (m,a) => dist2(m.x-a.p.x,m.z-a.p.z);
   for (const m of [...G.mobs]) {
-    const target = players.filter(a => !a.dead).sort((a,b) => distance(m,a)-distance(m,b))[0];
+    const targets = players.filter(a => !a.dead).sort((a,b) => distance(m,a)-distance(m,b));
+    const target = m.bad && targets.find(a => Math.abs(a.p.y-m.y) < 12 && distance(m,a)<20 && asPlayer(a,()=>sees(m))) || targets[0];
     if (target) asPlayer(target, () => mobStep(m,dt));
   }
   for (const s of G.shots) shotStep(s,dt);
@@ -221,7 +230,7 @@ function targetOf(d) {
 }
 function requestAction(op, x, y) {
   if (!party) return false;
-  if (rooms.paused || !party.ready) return true;
+  if (rooms.paused || party.frozen || !party.ready) return true;
   if (op === 'tap') y = targetOf(x);
   if (party.host) return false;
   if (party.actions.length < 24) party.actions.push({ op,x,y,n: ++party.moves });
@@ -252,7 +261,7 @@ function sendInput() {
 function receiveControls(m,a) {
   if (!a || a.away || a === G) return;
   if (m.t === 'refresh') { synchronize(a); return; }
-  if (m.t !== 'controls' || rooms.paused || m.gen !== a.gen || !Number.isSafeInteger(m.seq) || m.seq <= a.lastSeq) return;
+  if (m.t !== 'controls' || rooms.paused || party.frozen || m.gen !== a.gen || !Number.isSafeInteger(m.seq) || m.seq <= a.lastSeq) return;
   const c = m.input;
   if (!c || ![c.mx,c.my,m.yaw,m.pitch].every(Number.isFinite) || Math.abs(m.yaw) > 1e5 || !Array.isArray(m.actions)) return;
   a.lastSeq = m.seq;
@@ -295,7 +304,7 @@ function sendIsland(a, players, delta) {
     chunk:str.slice(i*size,(i+1)*size) },a.id);
 }
 function refresh() {
-  party.ready = false;
+  party.ready = false; party.waiting = true;
   party.parts = null;
   party.retry = 2;
   show('wait');
@@ -307,11 +316,13 @@ function receiveIsland(m) {
   if (!Number.isSafeInteger(m.gen) || m.gen < r.gen || !Number.isSafeInteger(m.seq) ||
       !validIndex(m.i,m.count) || !Number.isInteger(m.count) || m.count > 512 || typeof m.chunk !== 'string') return;
   if (m.gen > r.gen) {
-    r.gen = m.gen; r.received = 0; r.parts = null; r.actions = []; r.moves = 0;
+    r.ready = false; letGo();
+    r.waiting = false; r.gen = m.gen; r.received = 0; r.parts = null; r.actions = []; r.moves = 0;
   }
-  if (m.seq <= r.received) return;
+  if (r.waiting || m.seq <= r.received) return;
   if (m.seq !== r.received+1) return refresh();
-  if (!r.parts) r.parts = [];
+  if (!r.parts) { r.parts = []; r.count = m.count; }
+  if (r.count !== m.count) return refresh();
   if (m.i < r.parts.length) return;
   if (m.i !== r.parts.length) return refresh();
   r.parts.push(m.chunk);
@@ -323,6 +334,7 @@ function receiveIsland(m) {
       if (d.gen !== GEN || !Number.isInteger(d.seed) || !['selviytyminen','vapaa'].includes(d.mode)) throw Error('world');
       const w = makeWorld(d.seed);
       unpackEdits(w,d.edits);
+      if (packEdits(w) !== d.edits) throw Error('blocks');
       G = character(d.mode,w);
       G.on = heard;
       clearFriends();
@@ -406,7 +418,7 @@ function trackFriends(players, stamp) {
     let f = friends.get(p.id);
     if (!f || f.outfit !== p.outfit) {
       if (f) clearFriends([...friends.keys()].filter(k => k !== p.id));
-      f = { name:player.name, outfit:p.outfit, track:AiPelitSulava.track({keys:['x','y','z','yaw'],jump:3}) };
+      f = { name:player.name, outfit:p.outfit, track:AiPelitSulava.track({keys:['x','z','y','yaw'],angles:['yaw'],jump:3}) };
       friends.set(p.id,f);
     }
     if (f.warp !== p.warp) f.track.snap(stamp,p);
@@ -424,7 +436,7 @@ function drawFriends(T, scene) {
       ctx.fillStyle = '#fff'; ctx.font = 'bold 42px system-ui'; ctx.textAlign = 'center';
       ctx.fillText(f.name,192,50,360);
       f.label = new T.Sprite(new T.SpriteMaterial({map:new T.CanvasTexture(tag),transparent:true}));
-      f.label.scale.set(1.7,.32,1); f.label.position.y = 2.2;
+      f.label.scale.set(1.15,.216,1); f.label.position.y = 2.2;
       f.body.add(f.label); scene.add(f.body);
     }
     if (rooms.paused) continue;

@@ -373,7 +373,7 @@ def test_shared_island(site, browser):
         p = ctx.new_page()
         pages.append(p)
         p.errors = []
-        p.on("pageerror", lambda e: p.errors.append(str(e)))
+        p.on("pageerror", lambda e: p.errors.append(e.stack or str(e)))
         relay.attach(p)
         p.goto(site.url + URL)
         assert p.locator("#multi").count()
@@ -381,10 +381,115 @@ def test_shared_island(site, browser):
 
     host, code = make_room(phone)
     guest = join(phone, "Sini", code)
+    host.evaluate("for(const mode of ['vapaa','selviytyminen']) localStorage[KEY+mode]='solo'")
     host.click("#aipr-start")
     for page in pages:
         page.wait_for_function("screenNow==='play' && friends.size === 1")
     assert host.evaluate("G.mode") == guest.evaluate("G.mode") == "selviytyminen"
+    # Two players, one host clock. A friend in the line of sight is never an attack target.
+    host.evaluate(FIELD)
+    assert host.evaluate("""() => {
+      const a = living().find(v => v !== G);
+      Object.assign(a.p,{x:80.5,y:21,z:78.5});
+      const d = {x:0,y:-.25,z:-.96824584};
+      tapAt(d);
+      const m = addMob('morko',80.5,21,78.5);
+      G.time = .8; tapAt(d); const damage = m.hp < MOBS.morko.hp;
+      m.act = 0; m.turn = 0; m.wind = .01;
+      step(1/60);
+      const hit = a.p.hp;
+      G.mobs = [];
+      const bed = x => ({x,y:21,z:79,id:B.BED});
+      setBlock(G.w,79,21,79,B.BED); setBlock(G.w,81,21,79,B.BED);
+      useBlock(bed(79));
+      const waited = night() && G.rest && G.day === 1;
+      setBlock(G.w,79,21,79,0); checkSleep();
+      const cancelled = !G.rest;
+      setBlock(G.w,79,21,79,B.BED); useBlock(bed(79));
+      asPlayer(a,()=>useBlock(bed(81)));
+      return [damage,hit,G.p.hp,waited,cancelled,G.day,a.p.food,G.p.food,night()];
+    }""") == [True, 17, 20, True, True, 2, 17, 17, False]
+    guest.wait_for_function("G.day === 2 && G.p.food === 17")
+    host.click("#openBag")
+    before = host.evaluate("G.time")
+    host.wait_for_function(f"G.time > {before}")
+    host.click("#closeBag")
+    # Competing digs on the same tick, plus a replay of a confirmed craft.
+    assert host.evaluate("""() => {
+      const a = living().find(v => v !== G);
+      Object.assign(a.p,{x:80.5,y:21,z:80.5});
+      setBlock(G.w,80,22,78,B.LOG);
+      for (const v of [G,a]) {
+        v.controls.aim = {x:0,y:0,z:-1}; v.p.wait=0;
+        asPlayer(v,()=>digStep(.01)); v.dig.t=v.dig.need;
+      }
+      step(1/60);
+      neutral(G); neutral(a);
+      const logs = count(B.LOG) + asPlayer(a,()=>count(B.LOG));
+      asPlayer(a,()=>give(B.LOG,2));
+      const action = {op:'craft',x:RECIPES.findIndex(r=>r.out===B.PLANK),n:1};
+      const msg = {t:'controls',gen:a.gen,seq:a.lastSeq+1,yaw:0,pitch:0,input,actions:[action]};
+      receiveControls(msg,a); msg.seq++; receiveControls(msg,a);
+      return [logs,asPlayer(a,()=>count(B.PLANK))];
+    }""") == [1, 4]
+    relay.drop(guest)
+    host.wait_for_function("rooms.paused")
+    assert host.evaluate("() => {let t=G.time; partyStep(.1); return G.time===t}")
+    host.click("#aipr-goOn")
+    host.wait_for_function("!rooms.paused && living().length===1")
+    assert host.evaluate("""() => {
+      G.time=.8; useBlock({x:79,y:21,z:79,id:B.BED});
+      return !night() && G.day===3;
+    }""")
+    relay.back(guest)
+    guest.wait_for_function("!rooms.paused && screenNow==='play' && count(B.PLANK)===4")
+    # Over the relay limit even before adding the players. The new page has no previous terrain.
+    host.evaluate("""() => { for(let i=0;i<30000;i++) G.w.touched.add(i);
+      setBlock(G.w,81,45,80,B.GLASS); save(); }""")
+    guest.reload()
+    guest.wait_for_function("screenNow==='play' && G.w.touched.size>=30000 && blockAt(G.w,81,45,80)===B.GLASS")
+    assert guest.evaluate("Object.keys(localStorage).filter(k=>k.startsWith(KEY))") == []
+    host.wait_for_function("living().length===2")
+    assert host.evaluate("() => {const t=party.time; spare=0; before=performance.now()-10000; const raf=window.requestAnimationFrame; window.requestAnimationFrame=()=>{}; try { loop(performance.now()); return party.time-t <= .101 && [...friends.values()][0].track.at()!==null; } finally {window.requestAnimationFrame=raf;} }")
+    assert host.evaluate("""() => {
+      const a = living().find(v=>v!==G);
+      asPlayer(a,()=>{ give(toolId('hakku',1),1,7); die('test'); });
+      return a.dead && !G.dead && a.bag.filter(Boolean).length===1;
+    }""")
+    guest.wait_for_function("screenNow==='dead'")
+    guest.click("#resume")
+    guest.wait_for_function("screenNow==='play' && G.bag.some(s=>s?.left===7)")
+    host.evaluate("save(); save()")
+    seed = host.evaluate("G.w.seed")
+    host.evaluate("rooms.stopRound()")
+    guest.wait_for_function("!party")
+    host.click("#aipr-start")
+    host.wait_for_function("screenNow==='play' && living().length===2")
+    assert host.evaluate("G.w.seed") == seed
+    assert host.evaluate("blockAt(G.w,81,45,80)===B.GLASS")
+    assert host.evaluate("G.bag.filter(s=>s?.left===7).length + G.graves.flatMap(g=>g.items).filter(s=>s.left===7).length") == 1
+    host.reload()
+    guest.wait_for_function("!party && screenNow==='menu'")
+    host.wait_for_function("rooms.isHost && rooms.members.length===2")
+    for name in ("Kari", "Aino", "Saku"):
+        join(phone, name, code)
+    host.wait_for_function("rooms.members.length===5")
+    host.select_option("#islandMode", "vapaa")
+    host.click("#aipr-start")
+    for page in pages:
+        page.wait_for_function("screenNow==='play' && free() && friends.size===4")
+    guest.click("#fly")
+    guest.wait_for_selector("#downB")
+    guest.locator("#up").dispatch_event("pointerdown")
+    host.wait_for_function("living().some(a=>a !== G && a.p.vy>1)")
+    guest.locator("#up").dispatch_event("pointerup")
+    host.evaluate("rooms.stopRound()")
+    assert host.evaluate("Object.keys(localStorage).filter(k=>k.startsWith(KEY+'huone:')).length") == 2
+    assert host.evaluate("['vapaa','selviytyminen'].every(mode=>localStorage[KEY+mode]==='solo')")
+    host.evaluate("localStorage[KEY+'huone:vapaa:'+rooms.code]='broken'")
+    host.click("#aipr-start")
+    host.wait_for_function("!party && document.body.innerText.includes('ei voitu avata')")
+    assert host.evaluate("localStorage[KEY+'huone:vapaa:'+rooms.code]") == "broken"
     for page in pages:
         page.context.close()
         assert not page.errors

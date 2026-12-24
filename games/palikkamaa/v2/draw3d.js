@@ -73,6 +73,8 @@ window.THREE_LIB.then(T => {
   let pr = Math.min(devicePixelRatio || 1, 2); rd.setPixelRatio(pr);
   // near: the eye comes 0.3 m from a wall, and a corner of the picture sees nearer than its middle.
   const scene = new T.Scene(), camera = new T.PerspectiveCamera(75, 1, 0.15, 400); camera.rotation.order = 'YXZ';
+  scene.add(new T.HemisphereLight(0xfffaff, 0xffdaba, 2.3));
+  const figureLight = new T.DirectionalLight(0xfff3dd, 1.4); figureLight.position.set(4,8,3); scene.add(figureLight);
   scene.background = new T.Color('#bfe0f5'); scene.fog = new T.Fog('#bfe0f5', 30, 64);
   const gfx = window.AiPelitGrafiikka ? AiPelitGrafiikka.setup(T, rd, scene, { zenith: '#4f97dc', bloom: false, ground: 0, softShadows: false, clouds: 0.5 }) : null;
 
@@ -107,9 +109,13 @@ window.THREE_LIB.then(T => {
     });
   }
   const flat = s => dist2(secs[s].x - G.p.x, secs[s].z - G.p.z);
-  function reset() {
+  V3.release = () => {
     for (const e of secs) for (const m of e.m) if (m) { land.remove(m); m.geometry.dispose(); }
-    secs = []; made = G.w; G.w.dirty.clear();
+    secs = []; made = null;
+  };
+  function reset() {
+    V3.release();
+    made = G.w; G.w.dirty.clear();
     for (let s = 0; s < SX * SX * SY; s++) secs.push({ x: s % SX * 16 + 8, z: Math.floor(s / SX) % SX * 16 + 8, y: Math.floor(s / SX / SX) * 16 + 8, built: false, m: [null, null, null] });
   }
   // Changed cubes first, then the nearest missing one, for as long as this frame has time.
