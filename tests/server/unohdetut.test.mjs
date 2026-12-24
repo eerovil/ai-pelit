@@ -1,0 +1,801 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { SharedWorld, Budget, WorldSession } from '../../rooms/unohdetut.js';
+
+const readings={workers:0,reads:0,writes:0,bytes:0};
+function setup() {
+  const data = new Map();
+  const storage = {
+    get: k => structuredClone(data.get(k)),
+    put: (k,v) => data.set(k,structuredClone(v)),
+  };
+  return {data, storage, w:new SharedWorld(storage)};
+}
+const save = (area='korpi') => ({v:1, q:6, sword:true, fire:true, open:true, met:[], lvl:3, xp:12, rest:{area,x:23.75,z:46}});
+function join(w,id,s=save()) {
+  return w.join(id,s,'Testi','haalari');
+}
+
+test('A1 A2 A5 shared boss credits each fighter once across disconnect and restart', () => {
+  const {w,storage}=setup();
+  const a=join(w,'a'), b=join(w,'b'), c=join(w,'c');
+  const g=w.places.korpi, boss=g.foes.find(f=>f.kind==='hirvi');
+  boss.st='stun'; boss.t=5; boss.hp=90;
+  for (const p of [a,b]) {
+    Object.assign(p.h,{x:boss.x,z:boss.z+1});
+    p.input={hit:true};
+    for(let i=0;i<9;i++) w.step(1/60);
+    if(p===a) {
+      assert.ok(boss.hp>0 && boss.hp<90);
+      w.leave('a');
+    }
+  }
+  assert.equal(c.g.q,6);
+  assert.equal(c.h.xp,12);
+  assert.equal(c.h.path.potions,0);
+  assert.equal(b.g.q,7);
+  const restarted=new SharedWorld(storage);
+  for (const id of ['a','b']) {
+    const p=join(restarted,id);
+    assert.deepEqual([p.g.q,p.h.lvl,p.h.xp,p.g.area],[7,4,2,'kyla']);
+    const again=join(restarted,id,restarted.snapshot(p).save);
+    assert.deepEqual([again.g.q,again.h.lvl,again.h.xp],[7,4,2]);
+    assert.equal(again.h.path.potions,1);
+  }
+});
+
+test('A4 A8 reservations survive crashes and shrink with measured account use',()=>{
+  const {storage,data}=setup(), now=Date.UTC(2026,11,24,1);
+  const meter=new Budget(storage);
+  assert.equal(meter.check(now,20),'unknown');
+  meter.update({...readings,at:now,requests:0,duration:0},now);
+  assert.equal(meter.check(now,20),'ok');
+  const first=data.get('day');
+  const next=new Budget(storage);
+  assert.equal(next.check(now+1,20),'ok');
+  assert.ok(data.get('day').units>first.units && data.get('day').ms>first.ms);
+  next.update({...readings,at:now+2,requests:79999,duration:0},now+2);
+  assert.equal(next.check(now+2,1),'closed');
+  const midnight=Date.UTC(2026,11,25);
+  assert.equal(next.check(midnight,20),'unknown');
+  next.update({...readings,at:midnight,requests:0,duration:0},midnight);
+  assert.equal(next.check(midnight,20),'ok');
+  assert.equal(next.check(midnight+7200000,1),'unknown');
+});
+
+test('A6 a fall, conversation and a second objective do not pause another hero',()=>{
+  const {w}=setup();
+  const a=join(w,'a'), b=join(w,'b');
+  a.h.hp=0;
+  b.input={mx:1};
+  const x=b.h.x;
+  w.step(1/60);
+  assert.ok(a.g.down>0 && b.h.x>x);
+  assert.equal(b.g.down,0);
+  w.command(b,{pause:true,talk:'lyyli',seq:1});
+  assert.equal(b.paused,false);
+  for(let i=0;i<140;i++) w.step(1/60);
+  assert.equal(a.h.hp,a.h.maxHp);
+  assert.equal(a.g.down,0);
+  assert.equal(a.h.x,a.g.rest.x);
+  const c=join(w,'c',{...save('kyla'),rest:{area:'kyla',x:11.25,z:28.75},q:0,sword:false,fire:false});
+  assert.equal(c.g.q,0);
+  assert.equal(a.g.q,6);
+});
+
+test('A5 failed second award rolls back the first',()=>{
+  const {storage,data}=setup();
+  const w=new SharedWorld(storage,fn=>{
+    const before=structuredClone(data);
+    try { fn(); } catch(e) { data.clear(); for(const [k,v] of before) data.set(k,v); throw e; }
+  });
+  const a=join(w,'a'), b=join(w,'b');
+  const g=w.places.korpi, f=g.foes.find(o=>o.kind==='hirvi');
+  g.credit(f,a.key); g.credit(f,b.key);
+  const put=storage.put;
+  storage.put=(k,v)=>{ if(k==='reward:b') throw Error('disk'); put(k,v); };
+  f.hp=0;
+  assert.throws(()=>w.step(1/60),/disk/);
+  assert.equal(data.get('reward:a').rev,0);
+  assert.equal(data.get('reward:b').rev,0);
+});
+
+test('A11 the chapter, step and level survive, empty places take no simulation work',()=>{
+  const {w}=setup();
+  for(let i=0;i<100;i++) AREAS['extra'+i]=AREAS.kyla;
+  try {
+    const a=join(w,'a',save());
+    assert.deepEqual(pack(a.g).story,{chapter:1,step:6});
+    const high=join(w,'high',{...save(),lvl:501});
+    assert.equal(high.h.lvl,501);
+    const b=join(w,'b',{...save(),rest:{area:'extra99',x:11.25,z:28.75}});
+    assert.equal(b.g.area,'extra99');
+    w.step(1/60);
+    assert.deepEqual(Object.keys(w.places).sort(),['extra99','korpi']);
+    assert.equal(unpack(pack(high.g)).heroes[0].lvl,501);
+  } finally { for(let i=0;i<100;i++) delete AREAS['extra'+i]; }
+});
+
+function session() {
+  const {storage,data}=setup();
+  const server=new WorldSession({storage:{kv:storage,transactionSync:f=>f()},abort(){ throw Error('abort'); }},x=>x);
+  server.update({...readings,at:Date.now(),requests:0,duration:0});
+  function open(id,version=3) {
+    const ws={close(code){ this.code=code; }};
+    server.sockets.set(ws,{since:Date.now()});
+    server.message(ws,JSON.stringify({key:id.toString(16).padStart(32,'0'),v:version,save:save(),seq:1}));
+    return ws;
+  }
+  return {server,open,data};
+}
+
+test('A3 A7 A8 replace at capacity, stale input, old protocol, flood and release',()=>{
+  const {server,open}=session();
+  assert.equal(open(1,1).code,4002);
+  assert.equal(open(1,2).code,4002);
+  const clients=Array.from({length:50},(_,i)=>open(i));
+  assert.equal(server.world.players.size,50);
+  assert.equal(open(51).code,4001);
+  const replacement=open(0);
+  assert.equal(clients[0].code,4000);
+  server.message(clients[0],'{"hit":true,"seq":3}');
+  server.drop(clients[0]);
+  assert.equal(server.sockets.get(replacement).p.input.hit,false);
+  assert.equal(server.world.players.size,50);
+  for(let i=2;i<=21;i++) server.message(replacement,JSON.stringify({seq:i}));
+  assert.equal(replacement.code,undefined);
+  assert.equal(server.sockets.get(replacement).p.seq,21);
+  for(let i=22;i<=90;i++) server.message(replacement,JSON.stringify({seq:i}));
+  assert.equal(replacement.code,4009);
+  assert.equal(open(51).code,undefined);
+  server.sockets.get(clients[1]).active-=1800001;
+  assert.equal(open(52).code,undefined);
+  assert.equal(clients[1].code,4004);
+  assert.equal(server.world.players.size,50);
+});
+
+test('A4 running world closes on a reduced report, including silent players',()=>{
+  const {server,open}=session();
+  const a=open(1),b=open(2);
+  server.message(a,'{"hit":true,"seq":2}');
+  server.update({...readings,at:Date.now(),requests:80000,duration:0});
+  assert.equal(a.code,4008);
+  assert.equal(b.code,4008);
+  assert.equal(server.world.players.size,0);
+});
+
+test('A5 a known hero cannot restart from zero or carry forged upgrades',()=>{
+  const {w,data}=setup();
+  const p=join(w,'a');
+  const current=w.snapshot(p).save;
+  assert.equal(current.registered,true);
+  assert.equal(join(w,'a',{...current,damage:1}).h.damage,p.h.damage);
+  assert.equal(join(w,'a',{...current,rev:1}),null);
+  data.delete('reward:a');
+  assert.equal(join(w,'a',current),null);
+});
+
+test('A4 A8 each resource closes the world and stale or missing counters fail closed',()=>{
+  const now=Date.UTC(2026,11,24,10);
+  const sample={...readings,requests:0,duration:0,at:now};
+  for (const [k,v] of Object.entries({workers:80000,requests:80000,duration:10400,reads:4000000,writes:80000,bytes:4000000000})) {
+    const {storage}=setup();
+    const meter=new Budget(storage);
+    assert.ok(meter.update({...sample,[k]:v},now));
+    assert.equal(meter.check(now,20),'closed',k);
+  }
+  const {storage,data}=setup();
+  const meter=new Budget(storage);
+  assert.equal(meter.update({...sample,bytes:null},now),false);
+  assert.ok(meter.update(sample,now));
+  assert.equal(meter.update({...sample,at:now-1},now),false);
+  assert.equal(meter.check(now+3600001,1),'unknown');
+  data.delete('day');
+  const cold=new Budget(storage);
+  assert.equal(cold.update(sample,now),false);
+  assert.equal(cold.check(now,1),'unknown');
+});
+
+test('A5 a fire word arriving after disconnect still gives its caster credit',()=>{
+  const {w}=setup();
+  const a=join(w,'a'), b=join(w,'b');
+  const area=w.places.korpi, f=area.foes.find(o=>o.kind==='hirvi');
+  f.hp=1;
+  area.shots.push({mine:true,owner:a.key,step:a.g.q,x:f.x,z:f.z,v:0,dx:0,dz:0,dmg:100,t:1});
+  w.leave(a.key);
+  w.step(1/60);
+  assert.equal(join(w,'a').g.q,7);
+  assert.equal(b.g.q,6);
+});
+
+test('A8 scheduled reports keep a fight open across a late hourly update',()=>{
+  const {storage}=setup(), meter=new Budget(storage);
+  const start=Date.UTC(2026,11,24,1);
+  const report=t=>meter.update({...readings,at:t,requests:10,duration:1},t+8000);
+  for (const minute of [0,20,40]) assert.ok(report(start+minute*60000));
+  assert.equal(meter.check(start+3607000,0),'ok');
+  assert.ok(report(start+3600000));
+  assert.equal(meter.check(start+7200001,0),'unknown');
+});
+
+test('A6 reset only surviving spawns when the last standing hero falls or leaves',()=>{
+  for (const exit of ['leave','fall']) {
+    const {w}=setup(), a=join(w,'a'), b=join(w,'b');
+    const area=w.place('korpi'), boss=area.foes.find(f=>f.kind==='hirvi');
+    const count=area.foes.length;
+    area.foes.push(newFoe('susi',boss.x,boss.z));
+    Object.assign(boss,{hp:300,x:a.h.x,z:a.h.z,half:true});
+    area.credit(boss,a.key);
+    a.h.hp=0;
+    w.step(1/60);
+    assert.equal(boss.hp,300);
+    assert.ok(w.credit.get(boss).has(a.key));
+    if(exit==='fall') { b.h.hp=0; w.step(1/60); }
+    else w.leave(b.key);
+    const fresh=area.foes.find(f=>f.kind==='hirvi');
+    assert.equal(area.foes.length,count);
+    assert.deepEqual(fresh,newFoe('hirvi',boss.x0,boss.z0));
+    assert.equal(w.credit.has(fresh),false);
+  }
+});
+
+test('A10 a press and release between steps produces exactly one swing',()=>{
+  const {w}=setup(), p=join(w,'a');
+  w.command(p,{seq:1,hit:true});
+  w.command(p,{seq:2,hit:false});
+  for(let i=0;i<60;i++) w.step(1/60);
+  assert.equal(p.g.fx.filter(f=>f[0]==='swing').length,1);
+});
+
+function choose(w,p,action,rev=p.g.rev) {
+  w.command(p,{action,rev,seq:(p.seq||0)+1});
+}
+test('v3 A1 A3 old levels, branches, duplicate spend and real attacks',()=>{
+  for (const role of [1,2,3]) {
+    const {w,storage}=setup(), p=join(w,'a',{...save(),lvl:4});
+    choose(w,p,'role'+role);
+    const stale=pack(p.g);
+    choose(w,p,'skill1');
+    assert.equal(p.g.rev,1);
+    choose(w,p,'skill0');
+    choose(w,p,'skill1');
+    choose(w,p,'skill2');
+    choose(w,p,'skill2');
+    for(let i=0;i<4;i++) choose(w,p,'stat0');
+    choose(w,p,'reset');
+    assert.equal(p.g.rev,7);
+    const next=new SharedWorld(storage), a=join(next,'a',stale);
+    choose(next,a,'stat1',stale.rev);
+    assert.deepEqual(a.h.path.stats,[3,0,0]);
+    assert.deepEqual(a.h.path.skills,[1,1,1]);
+    const f=newFoe('kanto',a.h.x,a.h.z+1);
+    a.g.foes=[f];
+    stepHero(a.g,a.h,{hit:true},.12);
+    if(role===1) assert.ok(f.hp<100);
+    else assert.equal(a.g.shots[0].type,role);
+  }
+});
+test('v3 A2 A4 errands give one reward each and only show worn items to peers',()=>{
+  const {w}=setup(), p=join(w,'a',pack(newGame())), b=join(w,'b',pack(newGame()));
+  for(const [i,kind] of ['susi','halla'].entries()) {
+    choose(w,p,'quest'+i);
+    for(let j=0;j<2;j++) {
+      const area=w.place('metsa'), f=newFoe(kind,1,1);
+      area.credit(f,'a',0);
+      w.award(f,area);
+    }
+    choose(w,p,'quest'+i);
+    const rev=p.g.rev;
+    choose(w,p,'quest'+i);
+    assert.equal(p.g.rev,rev);
+    choose(w,p,'wear'+i);
+  }
+  const other=w.snapshot(b).others[0];
+  assert.ok(other.weapon && other.coat && !other.path);
+  assert.equal(b.h.path.potions,0);
+  p.h.hp=1;
+  choose(w,p,'drink');
+  assert.ok(p.h.hp>1);
+  assert.equal(p.g.q,0);
+});
+test('v3 A5 travel needs two discovered fires and reset needs a fire',()=>{
+  const {w}=setup(), p=join(w,'a');
+  choose(w,p,'role2');
+  for(const id of ['korpi','metsa']) {
+    const [x,z]=cellsOf(id,'F')[0];
+    enter(p.g,id,{x:mid(x),z:mid(z)});
+    w.step(.05);
+    if(id==='korpi') {
+      choose(w,p,'travel:'+Saga.fires(1)[1]);
+      assert.equal(p.g.area,'korpi');
+      choose(w,p,'reset');
+      assert.equal(p.h.path.role,0);
+    }
+  }
+  const before=pack(p.g);
+  choose(w,p,'travel:'+Saga.fires(1).find(id=>id.startsWith('korpi')));
+  assert.equal(join(w,'a',before).g.area,'korpi');
+  assert.equal(p.g.area,'korpi');
+});
+
+test('v3 A5 one hundred chapters load on demand and share neither foes nor campfires',()=>{
+  let reads=0;
+  for(let n=3;n<=100;n++) Chapters.add(n,()=>{
+    reads++;
+    return {areas:{metsa:AREAS.metsa},last:8};
+  });
+  const {w,storage}=setup();
+  const first=join(w,'first');
+  assert.equal(reads,0);
+  const rest={area:'100:metsa',x:mid(9),z:mid(3)};
+  const stats={...save(),story:{chapter:100,step:5},rest,registered:true,rev:1,
+    path:Saga.fresh(),damage:28,maxHp:130};
+  storage.put('reward:later',{schema:3,won:true,rev:1,stats});
+  const later=join(w,'later',save());
+  assert.equal(reads,1);
+  assert.equal(later.g.chapter,100);
+  assert.equal(new SharedWorld(storage).join('later',save()).g.chapter,100);
+  assert.ok(JSON.stringify(pack(later.g)).length<=JSON.stringify(pack(first.g)).length+16);
+  w.step(.01);
+  assert.equal(Object.keys(w.places).length,2);
+  assert.ok(w.places['100:metsa'].foes[0].maxHp>200);
+  assert.equal(reads,1);
+  const bytes=JSON.stringify(later.h.path).length;
+  for(let i=2;i<=100;i++) for(const id of Saga.fires(i)) Saga.visit(later.h.path,id,true);
+  assert.equal(JSON.stringify(later.h.path).length,bytes);
+  assert.ok(Saga.visit(later.h.path,'100:metsa/9/4'));
+  assert.equal(reads,98);
+});
+
+test('v3 migration and a lost action reply use the same persistent record',()=>{
+  const {w,data,storage}=setup();
+  const s={...save(),registered:true,rev:4};
+  data.set('reward:a',{stats:{lvl:4,xp:6,damage:32,maxHp:145,gear:0},won:true,rev:5});
+  const p=join(w,'a',s);
+  assert.equal(p.g.q,Q.ILPO);
+  choose(w,p,'role2');
+  const next=join(new SharedWorld(storage),'a',s);
+  assert.deepEqual([next.g.q,next.g.area,next.h.lvl,next.h.path.role],[Q.ILPO,'kyla',4,2]);
+  data.get('reward:a').stats.path.skills=[100,0,0];
+  assert.equal(join(w,'a',s),null);
+});
+
+test('v3 A3 action reply matches sequence, stale potion and quest claims cannot repeat',()=>{
+  const {w,storage}=setup();
+  const p=join(w,'a',{...pack(newGame()),q:Q.LOPPU,story:{chapter:1,step:Q.LOPPU},sword:true});
+  choose(w,p,'quest0');
+  const area=w.place('metsa');
+  for(let i=0;i<2;i++) {
+    const f=newFoe('susi',1,1);
+    area.credit(f,'a',p.g.q);
+    w.award(f,area);
+  }
+  const old=pack(p.g);
+  choose(w,p,'quest0');
+  assert.deepEqual(w.snapshot(p).result,{seq:2,ok:true});
+  const next=new SharedWorld(storage), a=join(next,'a',old);
+  assert.equal(a.h.path.quests[0],4);
+  choose(next,a,'quest0',old.rev);
+  assert.equal(a.g.rev,old.rev+1);
+  a.h.hp=10;
+  const before=pack(a.g);
+  choose(next,a,'drink');
+  const again=join(next,'a',before);
+  again.h.hp=10;
+  choose(next,again,'drink',before.rev);
+  assert.equal(again.h.path.potions,1);
+  assert.equal(again.h.hp,10);
+  assert.equal(again.g.q,Q.LOPPU);
+});
+
+test('v3 A1 A2 the bow and rune deal damage but only the fire word can melt the gate',()=>{
+  for (const role of [2,3]) {
+    const {w}=setup();
+    const p=join(w,'a',{...save(),q:Q.RISUT,open:false,rest:{area:'metsa',x:mid(10),z:mid(4)}});
+    const area=w.place('metsa');
+    choose(w,p,'role'+role);
+    const f=newFoe('kanto',p.h.x,p.h.z-2.5);
+    area.foes=[f];
+    w.command(p,{hit:true});
+    for(let i=0;i<25;i++) w.step(1/60);
+    assert.ok(f.hp<f.maxHp);
+    assert.equal(p.g.open,false);
+    area.foes=[]; // Clear the line of fire to the thicket.
+    w.command(p,{cast:true});
+    for(let i=0;i<25;i++) w.step(1/60);
+    assert.equal(p.g.open,true);
+    assert.equal(join(w,'a',save()).g.q,Q.HIRVI);
+  }
+});
+
+const finish1=()=>({...save(),q:8,rest:{area:'kyla',x:17,z:17}});
+function speak(w,p,id) {
+  w.command(p,{talk:id,pause:true,seq:(p.seq||0)+1});
+  assert.equal(p.talk,id);
+  w.command(p,{finish:id,seq:p.seq+1});
+}
+function lake(w,id) {
+  const p=join(w,id,finish1());
+  speak(w,p,'ilpo');
+  assert.equal(p.g.area,'2:saari');
+  return p;
+}
+function through(w,p) {
+  const gate=()=>{Object.assign(p.h,{x:17,z:1}); w.step(.01);};
+  gate();
+  assert.equal(p.g.area,'2:sydan');
+  gate();
+  assert.equal(p.g.area,'2:sydan');
+  Object.assign(p.h,{x:18.75,z:6.25});
+  speak(w,p,'vipunen');
+  assert.equal(p.g.q,1);
+  speak(w,p,'kaiku');
+  gate();
+  assert.equal(p.g.area,'2:selka');
+}
+
+test('lake A1 A4 the seal is personal and offline contributors keep victory',()=>{
+  const {w,storage}=setup();
+  const a=lake(w,'a'), b=lake(w,'b');
+  assert.equal(w.snapshot(a).others[0].id,b.id);
+  through(w,a);
+  through(w,b);
+  const area=w.place('2:selka'), boss=area.foes[0];
+  Object.assign(boss,{st:'stun',t:5,hp:90,half:true});
+  for(const p of [a,b]) {
+    Object.assign(p.h,{x:boss.x,z:boss.z+1});
+    w.command(p,{hit:true});
+    for(let i=0;i<9;i++) w.step(1/60);
+    if(p===a) {
+      assert.ok(boss.hp>0 && boss.hp<90);
+      w.leave('a');
+    }
+  }
+  assert.equal(area.foes.length,0);
+  for(const id of ['a','b']) {
+    const next=join(new SharedWorld(storage),id,finish1());
+    assert.deepEqual(pack(next.g).story,{chapter:2,step:3});
+    assert.equal(next.h.path.potions,1);
+  }
+});
+
+test('lake A3 cached client, interrupted dialogue and forged imports',()=>{
+  const {server,open,data}=session();
+  const w=server.world;
+  const old=w.join('old',finish1(),'','',3);
+  speak(w,old,'ilpo');
+  assert.equal(old.g.chapter,1);
+  const key='1'.padStart(32,'0');
+  const p=join(w,key,finish1());
+  w.command(p,{talk:'ilpo',pause:true});
+  w.command(p,{});
+  assert.equal(p.g.chapter,1);
+  speak(w,p,'ilpo');
+  const forged={...pack(p.g),registered:false,rev:0};
+  assert.equal(join(w,'fake',forged),null);
+  Object.assign(p.h,{x:17,z:38});
+  speak(w,p,'vene');
+  assert.equal(p.g.area,'kyla');
+  w.leave(key);
+  const ws=open(1,4);
+  const before=structuredClone(data.get('reward:'+key));
+  assert.equal(open(1,3).code,4002);
+  assert.ok(server.sockets.has(ws));
+  assert.deepEqual(data.get('reward:'+key),before);
+});
+
+test('lake A5 legacy quests, class gear, one claim and discovered fires both ways',()=>{
+  for(const role of [1,2,3]) {
+    const {w,storage,data}=setup();
+    const old=join(w,'a',finish1());
+    choose(w,old,'role'+role);
+    const path=data.get('reward:a').stats.path;
+    data.get('reward:a').schema=3;
+    delete path.bag;
+    path.quests=[4,2];
+    path.items=[3,0];
+    path.weapon=3;
+    const village=Saga.fires(1)[0];
+    Saga.visit(path,village,true);
+    const next=new SharedWorld(storage), p=lake(next,'a');
+    assert.deepEqual(p.h.path.quests.slice(0,2),[4,2]);
+    assert.equal(p.h.path.weapon,3);
+    const area=next.place(p.g.area);
+    for(const e of Saga.tasks(2)) {
+      const action='quest'+e.index;
+      choose(next,p,action);
+      for(const f of [1,2].map(()=>newFoe(e.enemy,1,1,2))) {
+        area.credit(f,'a',0);
+        next.award(f,area);
+      }
+      choose(next,p,action);
+      assert.equal(p.h.path.quests[e.index],4);
+      const rev=p.g.rev;
+      choose(next,p,action);
+      assert.equal(p.g.rev,rev);
+    }
+    choose(next,p,'wear0');
+    choose(next,p,'wear1');
+    assert.ok(p.h.path.weapon>3 && p.h.path.coat>0);
+    Object.assign(p.h,{x:mid(5),z:mid(13)});
+    next.step(.01);
+    const back=Saga.camp(p.g,p.h);
+    choose(next,p,'travel:'+village);
+    assert.equal(p.g.area,'kyla');
+    choose(next,p,'travel:'+back);
+    assert.equal(p.g.area,'2:saari');
+    assert.deepEqual(join(new SharedWorld(storage),'a').h.path,p.h.path);
+  }
+});
+
+test('lake A1 A2 six occupied places, snapshots and bounded saves',()=>{
+  const counts={reads:0,writes:0};
+  const {storage,w,data}=setup();
+  for(const [method,field] of [['get','reads'],['put','writes']]) {
+    const run=storage[method];
+    storage[method]=(...args)=>{counts[field]++;return run(...args);};
+  }
+  for(const [area,x,z] of [['kyla',17,17],['metsa',23.75,11.25],['korpi',23.75,46],
+    ['2:saari',18,33],['2:sydan',17,26],['2:selka',17,30]]) {
+    const stats={...finish1(),registered:true,rev:1,damage:28,maxHp:130,path:Saga.fresh(),
+      story:{chapter:2,step:2},rest:{area,x,z}};
+    storage.put('reward:'+area,{schema:3,won:true,rev:1,stats});
+    assert.ok(join(w,area),area);
+  }
+  counts.reads=counts.writes=0;
+  let bytes=0;
+  const start=performance.now();
+  for(let i=0;i<1200;i++) {
+    for(let sub=0;sub<3;sub++) w.step(1/60);
+    if(i%2===0) for(const p of w.players.values()) bytes+=JSON.stringify(w.snapshot(p)).length;
+  }
+  const elapsed=performance.now()-start;
+  const row=Math.max(...Array.from(data.values(),r=>JSON.stringify(r).length));
+  console.log({msPer50ms:elapsed/1200,bytes,counts,row});
+  assert.equal(Object.keys(w.places).length,6);
+  assert.ok(row<4096);
+  w.leave('2:selka');
+  const idle=w.place('2:selka').t;
+  w.step(.01);
+  assert.equal(w.place('2:selka').t,idle);
+});
+
+test('lake A4 reading the ending protects a winner from surviving crabs',()=>{
+  const {w}=setup(), p=lake(w,'a');
+  through(w,p);
+  const area=w.place('2:selka'), boss=area.foes[0];
+  Object.assign(p.h,{x:boss.x,z:boss.z+1});
+  w.command(p,{pause:true});
+  assert.equal(p.paused,false);
+  Object.assign(boss,{hp:1,awake:true,st:'chase',t:1});
+  w.step(1/60);
+  w.command(p,{hit:true});
+  for(let i=0;i<9;i++) w.step(1/60);
+  assert.equal(p.g.q,3);
+  assert.deepEqual(area.foes.map(f=>f.kind),['rapu','rapu']);
+  const hp=p.h.hp;
+  w.command(p,{pause:true});
+  for(let i=0;i<1200;i++) w.step(1/60);
+  assert.ok(p.paused);
+  assert.equal(p.h.hp,hp);
+  assert.equal(p.g.down,0);
+  w.command(p,{pause:false});
+  assert.equal(p.paused,false);
+});
+
+test('B3 migrate worn and best separately, retain legacy actions',()=>{
+  for(const v of [3,4]){
+    const {w,data,storage}=setup();
+    join(w,'a');
+    const path=data.get('reward:a').stats.path;
+    data.get('reward:a').schema=3;
+    delete path.bag;
+    Object.assign(path,{role:1,skills:[1,0,0],stats:[0,1,0],weapon:2,coat:3,items:[6,5],potions:9});
+    if(v===3) path.quests=[4,2];
+    else { path.quests[0]=4; path.quests[4]=2; }
+    const next=new SharedWorld(storage), p=next.join('a',save(),'A','haalari',v);
+    assert.deepEqual(p.h.path.bag.map(x=>x.power),[2,6,3,5]);
+    choose(next,p,'wear0');
+    const b=join(new SharedWorld(storage),'a').h.path;
+    assert.equal(b.weapon,6);
+    assert.deepEqual(b.bag.map(x=>x.name),['Vanha ase','Vanha ase','Vanha viitta','Vanha viitta']);
+    assert.ok(b.bag.every(x=>x.rare<2));
+    assert.equal(b.coat,3);
+    assert.equal(b.potions,9);
+    assert.equal(b.quests[v===3?1:4],2);
+    assert.deepEqual(b.skills,path.skills);
+    assert.deepEqual(b.stats,path.stats);
+    assert.equal(b.bag.length,4);
+  }
+});
+
+test('B1 B2 B4 full bag and stale actions after lost replies',()=>{
+  const {w,storage}=setup(), p=join(w,'a',{...pack(newGame()),lvl:3}), b=p.h.path;
+  for(let i=0;i<24;i++) Saga.loot(p.h,i?'susi':'halla','metsa',1);
+  choose(w,p,'use0');
+  assert.equal(b.weapon,3);
+  const old=p.g.rev;
+  w.change(p,()=>{ Saga.loot(p.h,'halla','metsa',2); return true; });
+  b.quests[0]=3;
+  choose(w,p,'quest0');
+  const next=new SharedWorld(storage), a=join(next,'a'), bag=a.h.path;
+  assert.equal(bag.bag.length,24);
+  assert.equal(next.snapshot(a).hero.path.pending,2);
+  choose(next,a,'off0',old);
+  assert.equal(bag.weapon,3);
+  const rev=a.g.rev;
+  choose(next,a,'swap');
+  assert.equal(bag.bag[1].power,4);
+  assert.equal(bag.weapon,3);
+  choose(next,a,'swap',rev);
+  assert.equal(next.snapshot(a).hero.path.pending,2);
+  choose(next,a,'swap');
+  assert.equal(bag.bag[2].name,'Kuuterä');
+  choose(next,a,'off0');
+  assert.equal(bag.weapon,0);
+  a.h.hp=1;
+  const before=a.g.rev;
+  choose(next,a,'drink');
+  const again=new SharedWorld(storage), r=join(again,'a');
+  r.h.hp=1;
+  choose(again,r,'drink',before);
+  assert.equal(r.h.path.potions,24);
+  assert.equal(r.h.path.weapon,0);
+  assert.equal(Saga.find(3,'halla',100).power,199);
+});
+
+test('B4 rotate waiting finds through restarts, including an offline award',()=>{
+  const {w,data,storage}=setup(), p=join(w,'a');
+  for(let i=0;i<27;i++) w.change(p,()=>{
+    Saga.loot(p.h,i===25?'kanto':'halla','metsa',1);
+    return true;
+  });
+  assert.equal(p.h.path.pending,3);
+  const a=w.place('metsa'), f=newFoe('susi',1,1);
+  a.credit(f,'a',0);
+  w.leave('a');
+  w.award(f,a);
+  const next=new SharedWorld(storage), r=join(next,'a');
+  const b=r.h.path;
+  assert.equal(b.pending,4);
+  const sizes=[...data.values()].map(row=>Buffer.byteLength(JSON.stringify(row)));
+  assert.ok(Math.max(...sizes)<8192);
+  assert.equal(data.size,4);
+  for(const slot of [2,0,1,0]) {
+    choose(next,r,'next');
+    assert.equal(b.offer.slot,slot);
+    assert.equal(b.pending,4);
+  }
+  assert.ok(!('cursor' in next.snapshot(r).hero.path));
+  assert.ok(!('path' in pack(r.g)));
+  const old=structuredClone(data.get('reward:a'));
+  data.delete('waiting:a:'+b.cursor);
+  assert.throws(()=>choose(next,r,'next'),/Missing find/);
+  assert.deepEqual(data.get('reward:a'),old);
+  delete data.get('reward:a').stats.path.bag;
+  assert.equal(join(new SharedWorld(storage),'a'),null);
+});
+
+test('B1 B2 v5 session accepts a charm and cloak without healing on equip',()=>{
+  const {server,open}=session(), ws=open(7,5);
+  const p=server.sockets.get(ws).p, w=server.world;
+  for(const k of ['kanto','susi']) w.change(p,()=>{Saga.loot(p.h,k,'metsa',1); return true;});
+  const hp=p.h.hp;
+  choose(w,p,'use1');
+  assert.equal(p.h.maxHp,hp+15);
+  assert.equal(p.h.hp,hp);
+  choose(w,p,'drink');
+  assert.equal(p.h.hp,hp+15);
+  choose(w,p,'off1');
+  assert.equal(p.h.hp,hp);
+  choose(w,p,'use0');
+  stepHero(p.g,p.h,{cast:true},.01);
+  assert.equal(p.g.shots[0].dmg,55);
+});
+
+test('B4 jump to each upgrade past 60 weak finds after reconnect',()=>{
+  const {w,storage}=setup(), p=join(w,'a',{...pack(newGame()),lvl:3});
+  const drop=(kind,n)=>w.change(p,()=>{ Saga.loot(p.h,kind,'metsa',n); return true; });
+  for(let i=0;i<84;i++) drop('halla',1);
+  p.h.path.quests[0]=3;
+  choose(w,p,'quest0');
+  drop('susi',2);
+  drop('kanto',2);
+  drop('halla',1);
+  const world=new SharedWorld(storage), r=join(world,'a'), b=r.h.path;
+  const view=()=>world.snapshot(r).hero.path;
+  assert.equal(b.pending,64);
+  assert.deepEqual(view().upgrades,[6,4,4]);
+  assert.ok(!('shortcuts' in view()));
+  const rev=r.g.rev;
+  for(const slot of [0,2,1,0]) {
+    choose(world,r,'best'+slot);
+    assert.equal(b.offer.slot,slot);
+    assert.equal(b.offer.power,b.best[slot]);
+  }
+  assert.equal(b.offer.name,'Kuuterä');
+  choose(world,r,'best1',rev);
+  assert.equal(b.offer.name,'Kuuterä');
+  choose(world,r,'swap');
+  assert.equal(b.bag[0].name,'Kuuterä');
+  assert.equal(b.pending,64);
+  assert.deepEqual(view().upgrades,[0,4,4]);
+});
+
+test('P2 P4 P5 v6 acknowledges the simulated batch, retains v5 gear and shares only public shots',()=>{
+  const {server,open}=session(), w=server.world;
+  const old=open(7,5), p=server.sockets.get(old).p;
+  w.change(p,()=>{Saga.loot(p.h,'kanto','metsa',1); return true;});
+  const save5=w.snapshot(p);
+  const a=server.sockets.get(open(7,6)).p, b=server.sockets.get(open(8,6)).p;
+  assert.deepEqual(w.snapshot(a).hero.path,save5.hero.path);
+  assert.deepEqual(w.snapshot(a).save,save5.save);
+  w.step(.01);
+  w.command(a,{seq:2,dodge:true,angle:Math.PI/2,roll:2});
+  w.command(a,{seq:3});
+  assert.equal(w.snapshot(a).seq,1);
+  const x=a.h.x;
+  w.step(.013);
+  const first=w.snapshot(a);
+  assert.equal(first.seq,3);
+  assert.ok(Math.abs(first.age-.013)<1e-8);
+  assert.ok(w.snapshot(b).others[0].dodge>0);
+  for(let i=0;i<18;i++) w.step(.016);
+  assert.ok(Math.abs(a.h.x-x-3.3)<1e-8);
+  for(const hero of [a,b]) w.command(hero,{seq:4,cast:true,spell:4,tap:true,press:5});
+  w.step(.01);
+  for(const hero of [a,b]) {
+    const s=w.snapshot(hero);
+    assert.ok(s.others[0].swing>0);
+    assert.equal(s.shots.filter(o=>o.cue===4).length,1);
+    assert.equal(s.shots.filter(o=>o.cue===undefined && o.mine).length,1);
+    assert.ok(s.shots.every(o=>!('owner' in o)));
+  }
+});
+
+test('P4 a later dodge does not undo a hit and both v6 fighters defeat the same boss',()=>{
+  const {server,open}=session(), w=server.world;
+  const [a,b]=[1,2].map(n=>server.sockets.get(open(n,6)).p);
+  const area=w.places.korpi;
+  area.shots.push({x:a.h.x,z:a.h.z,v:0,dx:0,dz:0,dmg:10,t:1});
+  w.step(.01);
+  w.command(a,{seq:2,dodge:true,roll:1});
+  for(let i=0;i<21;i++) w.step(1/60);
+  assert.equal(a.h.hp,a.h.maxHp-10);
+  assert.equal(w.snapshot(a).fx.filter(f=>f[0]==='ouch').length,1);
+  const boss=area.foes.find(f=>f.kind==='hirvi');
+  boss.st='stun'; boss.t=5; boss.hp=90;
+  for(const p of [a,b]){
+    Object.assign(p.h,{x:boss.x,z:boss.z+1});
+    w.command(p,{seq:3,tap:true,press:2});
+  }
+  for(let i=0;i<9;i++) w.step(1/60);
+  for(const p of [a,b]) assert.equal(w.snapshot(p).save.q,7);
+});
+
+test('v6 buffers actions through release, replaces direction and clears on expiry or pause',()=>{
+  const {server,open}=session(), w=server.world;
+  const p=server.sockets.get(open(7,6)).p;
+  const advance=n=>{ for(let i=0;i<n;i++) w.step(.01); return w.snapshot(p); };
+  Object.assign(p.h,{swing:.17,did:true,wordT:.1});
+  w.command(p,{seq:2,tap:true,press:1,cast:true,spell:2});
+  w.command(p,{seq:3});
+  const waiting=advance(1);
+  assert.deepEqual([waiting.waitingHit,waiting.waitingSpell],[1,2]);
+  const starts=advance(12).fx.filter(f=>['swing','cast'].includes(f[0]));
+  assert.deepEqual(starts.map(f=>f[3]).sort(),['1.1',2]);
+  p.h.dodgeCd=.08;
+  w.command(p,{seq:4,dodge:true,roll:3,angle:0});
+  w.command(p,{seq:5,dodge:true,roll:4,angle:Math.PI/2});
+  w.command(p,{seq:6,mz:1});
+  assert.equal(advance(1).waitingRoll,4);
+  assert.deepEqual(advance(10).fx.filter(f=>f[0]==='dodge').map(f=>f[3]),[4]);
+  assert.equal(p.h.dx,1);
+  w.command(p,{seq:7,dodge:true,roll:5});
+  assert.equal(advance(19).waitingRoll,5);
+  assert.equal(advance(1).waitingRoll,undefined);
+  w.command(p,{seq:8,dodge:true,roll:6});
+  w.command(p,{seq:9,pause:true});
+  assert.equal(advance(1).waitingRoll,undefined);
+  assert.ok(!advance(60).fx.some(f=>f[0]==='dodge'));
+});

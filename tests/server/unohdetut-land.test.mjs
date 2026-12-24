@@ -1,0 +1,316 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {SharedWorld} from '../../rooms/unohdetut.js';
+
+function setup() {
+  const data=new Map();
+  const storage={get:k=>structuredClone(data.get(k)),put:(k,v)=>data.set(k,structuredClone(v))};
+  const w=new SharedWorld(storage);
+  const save={...pack(newGame()),sword:true,open:true,fire:true,q:6,story:{chapter:1,step:6}};
+  const join=(id,rest=save.rest,v=7)=>w.join(id,{...save,rest},'Testi','haalari',v);
+  return {data,w,join,save};
+}
+function at(p,x,z) {
+  Object.assign(p.h,{x,z});
+  p.g.ground=new Set(Land.around(p.h));
+}
+function run(w,count) { for(let i=0;i<count;i++) w.step(1/60); }
+
+test('W1 W4 routes, alternate passes, returns and all durable anchors',()=>{
+  const {join}=setup();
+  const p=join('walk');
+  function flood(chapter,q,avoid=[]) {
+    const g={...p.g,ground:null,chapter,q,open:chapter>1||q>=6};
+    const todo=[[4,11]],seen=new Set();
+    for(const [x,z] of todo){
+      const key=x+','+z;
+      if(seen.has(key)||avoid.includes(key)||!fits(g,mid(x),mid(z),HERO.r)) continue;
+      seen.add(key);
+      if(Land.tile(x,z)!=='G') todo.push([x+1,z],[x-1,z],[x,z+1],[x,z-1]);
+    }
+    return seen;
+  }
+  const early=flood(1,4),bog=flood(1,6),lake=flood(2,0),all=flood(2,2);
+  assert.ok(early.size>all.size/2 && all.size>2600);
+  assert.ok(!early.has('6,-37') && bog.has('6,-37') && !bog.has('47,-18'));
+  assert.ok(lake.has('47,-18') && !lake.has('47,-44') && all.has('47,-44'));
+  for(const gates of [['8,-33','9,-33','36,-25','36,-24'],['29,-33','30,-33','36,-12','36,-11','36,-10','36,-9']]) {
+    const way=flood(2,2,gates);
+    for(const dest of ['6,-37','47,-18','-19,-19','25,-56']) assert.ok(way.has(dest),dest);
+  }
+  for(const b of Land.cache.values()) for(const f of b.spawns)
+    assert.ok(all.has([Math.floor(f.x/CELL),Math.floor(f.z/CELL)].join()),f.kind);
+  for(const [x,z,id,u,v] of Land.cells('F')) {
+    assert.ok(all.has([x,z].join()));
+    const local=restAt({area:id,open:true},u,v);
+    const pt=Land.point(local);
+    assert.ok(fits({...p.g,ground:null,chapter:2,q:2},pt.x,pt.z,HERO.r),id);
+    assert.equal(Land.region(x,z),id);
+    assert.ok(Saga.fires(Land.chapter(id)).includes([id,u,v].join('/')));
+  }
+  for(const area of ['kyla','metsa','korpi']) for(const [x,z] of cellsOf(area,'G').filter((_,i)=>!(i%2))) {
+    const rest={area,x:(x+1)*CELL,z:mid(z)+(z?-3:3)};
+    const legacy=join(area+z,rest,6);
+    const modern=join(area+z,rest);
+    assert.equal(modern.g.area,'maa');
+    assert.deepEqual(pack(modern.g).rest,legacy.g.rest);
+    assert.deepEqual(join(area+z,rest,6).g.rest,rest);
+  }
+});
+test('W2 W7 adjacent phones share one pursuit, one kill and two durable awards',()=>{
+  const {w,join,data}=setup(),a=join('a'),b=join('b');
+  at(a,29.8,-23); at(b,30.2,-23);
+  run(w,1);
+  const place=w.places.maa;
+  const wolf=place.foes.find(f=>f.x0===mid(11)&&f.z0===mid(-10));
+  assert.ok(wolf);
+  Object.assign(wolf,{x:29.95,z:-23,st:'chase',hp:38,t:1});
+  assert.equal(w.snapshot(a).others.length,1);
+  assert.equal(w.snapshot(b).others.length,1);
+  for(const p of [a,b]) w.command(p,{tap:true,press:1});
+  run(w,6);
+  assert.equal(wolf.hp,38);
+  run(w,2);
+  assert.equal(place.waiting.filter(o=>o.f===wolf).length,1);
+  for(const p of [a,b]){
+    const s=w.snapshot(p);
+    assert.equal(s.hero.xp,10);
+    assert.equal(s.fx.filter(e=>e[0]==='hit'&&e[5].life===wolf.life).length,1);
+    assert.equal(w.snapshot(p).fx.length,0);
+    assert.equal(data.get('reward:'+p.key).stats.xp,10);
+  }
+  w.leave('b');
+  assert.equal(join('b').h.xp,10);
+  assert.equal(w.snapshot(a).others.length,0);
+  run(w,3);
+  assert.equal(a.h.xp,10);
+});
+test('W3 sweeping a missing square blocks held motion, dodge and pushes until ready',()=>{
+  const {w,join}=setup(),p=join('edge');
+  at(p,29,mid(14));
+  w.command(p,{seq:1,blocks:['0:1'],mx:1,dodge:true});
+  run(w,50);
+  assert.ok(p.h.x<=30-HERO.r && p.h.x>29);
+  hurtHero(w.places.maa,p.h,1,1,0);
+  assert.ok(p.h.x<=30-HERO.r);
+  w.command(p,{seq:2,mx:-1}); run(w,10);
+  assert.ok(p.h.x<29);
+  w.command(p,{seq:3,mx:1,blocks:Land.around(p.h)}); run(w,30);
+  assert.ok(p.h.x>30);
+  const prev=p.g.generation||0;
+  enter(p.g,'kyla',p.g.rest);
+  w.command(p,{seq:4,generation:prev,blocks:Land.around(p.h),action:'stat0',rev:p.g.rev});
+  assert.equal(p.result.ok,false);
+  assert.equal(p.g.ground.size,0);
+});
+
+test('W5 100 populated plots retain only nearby terrain, identities and chapter data',()=>{
+  const {w,join}=setup();
+  const people=Array.from({length:8},(_,i)=>join('p'+i));
+  function measure(label) {
+    run(w,20);
+    const start=performance.now();
+    run(w,120);
+    const us=(performance.now()-start)*1000/120;
+    const bytes=people.map(p=>JSON.stringify(w.snapshot(p)).length);
+    console.log(label,{us:Math.round(us),bytes:Math.max(...bytes),blocks:Land.cache.size,foes:w.places.maa.foes.length});
+    return [Land.cache.size,w.places.maa.foes.length,Math.max(...bytes)];
+  }
+  const before=measure('two gathered');
+  let reads=0;
+  for(let n=3;n<=100;n++) {
+    Land.register(n,{land:{isle:[n*48,0,12,12]}});
+    Chapters.add(n,()=>{
+      reads++;
+      return {areas:{isle:{map:['..F...w.....',...Array(11).fill('............')]}},letters:{w:'susi'},last:8};
+    });
+  }
+  const after=measure('100 gathered');
+  assert.deepEqual(after.slice(0,2),before.slice(0,2));
+  assert.ok(Math.abs(after[2]-before[2])<16); // timestamp digits
+  assert.equal(reads,0);
+  for(let i=0;i<8;i++) {
+    const p=people[i];
+    p.g.chapter=100;
+    at(p,mid((100-i)*48+3),mid(3));
+  }
+  const spread=measure('100 spread');
+  assert.ok(spread[0]<=8*9 && spread[1]===8);
+  assert.equal(reads,8);
+  for(let n=3;n<=100;n++) {
+    for(const p of people) at(p,mid(n*48+3),mid(3));
+    run(w,2);
+    assert.ok(Chapters.loaded.size<=5);
+    assert.ok(Land.cache.size<=9);
+    assert.equal(Land.here(people[0].g),n+':isle');
+    assert.equal(w.places.maa.foes.length,1);
+  }
+});
+
+test('W2 a crossing cast keeps its own damage credit after disconnect',()=>{
+  const {w,join}=setup(),a=join('caster'),b=join('nearby');
+  at(a,29,-23); at(b,32,-23);
+  run(w,1);
+  const place=w.places.maa;
+  const wolf=place.foes.find(f=>f.x0===mid(11)&&f.z0===mid(-10));
+  Object.assign(wolf,{x:32,z:-23,st:'rest',hp:1,t:2});
+  w.command(a,{cast:true,spell:4});
+  run(w,1);
+  assert.equal(w.snapshot(b).shots.length,1);
+  assert.ok(!JSON.stringify(w.snapshot(b)).includes('caster'));
+  w.leave(a.key);
+  run(w,20);
+  assert.equal(join('caster').h.xp,10);
+  assert.equal(b.h.xp,0);
+});
+
+test('W4 victory cards pause the winner while summoned wolves are still alive',()=>{
+  const {w,join}=setup(),p=join('winner');
+  at(p,mid(8),mid(-65));
+  run(w,1);
+  const a=w.places.maa,boss=a.foes.find(f=>f.kind==='hirvi');
+  at(p,boss.x,boss.z+1);
+  Object.assign(boss,{hp:1,st:'chase',t:1,awake:true});
+  run(w,1);
+  w.command(p,{tap:true,press:1});
+  run(w,8);
+  assert.equal(p.g.q,Q.ILPO);
+  assert.ok(a.foes.some(f=>f.kind==='susi' && !a.spawns.has(f) && f.hp>0));
+  w.command(p,{pause:true});
+  run(w,20*60);
+  assert.equal(p.h.hp,p.h.maxHp);
+  assert.equal(p.g.down,0);
+  assert.equal(Land.here(p.g),'korpi');
+  w.command(p,{pause:false});
+  assert.equal(p.paused,false);
+});
+
+test('W4 warn once per approach to either forest exit until armed',()=>{
+  const {w}=setup(),p=w.join('new',pack(newGame()),'Testi','haalari',7);
+  function visit(x,z,mx=0,mz=0){
+    at(p,x,z);
+    w.command(p,{mx,mz});
+    run(w,180);
+    return w.snapshot(p).fx.filter(([k,s])=>k==='hint' && s==='Metsään ei kannata mennä paljain käsin.').length;
+  }
+  assert.equal(visit(mid(8),mid(1),0,-1),1);
+  assert.equal(visit(mid(8),mid(1),0,-1),1);
+  assert.equal(visit(mid(18),mid(12),1),1);
+  assert.equal(visit(mid(4),mid(14),0,1),0);
+  assert.equal(visit(mid(1),mid(12),-1),0);
+  p.g.sword=true;
+  assert.equal(visit(mid(8),mid(1),0,-1),0);
+});
+
+test('F1 F2 M1 five detours before the thicket, durable per hero, no map-only travel',()=>{
+  const {join,w,save}=setup();
+  let p=join('scout',undefined,8);
+  const g={...p.g,ground:null,open:false};
+  const queue=[[4,11,0]], seen=new Map();
+  for(const [x,z,d] of queue) {
+    if(seen.has(x+','+z)||!fits(g,mid(x),mid(z),HERO.r)) continue;
+    seen.set(x+','+z,d);
+    for(const [i,j] of [[1,0],[-1,0],[0,1],[0,-1]]) queue.push([x+i,z+j,d+1]);
+  }
+  const sites=Land.sites.filter(s=>s.kind!=='pack' && s.x<36);
+  assert.ok(new Set(sites.map(s=>s.kind)).size>=5);
+  let seconds=0;
+  for(const s of sites) {
+    seconds+=2*seen.get(s.x+','+s.z)*CELL/HERO.speed;
+    at(p,mid(s.x),mid(s.z));
+    run(w,1);
+    assert.ok(p.h.path.finds.includes(s.id));
+    if(s.enemies) assert.ok(w.snapshot(p).foes.some(f=>f.x0===p.h.x && f.z0===p.h.z));
+  }
+  assert.ok(seconds<600);
+  assert.equal(p.g.q,save.q);
+  assert.ok(p.h.path.potions>=3);
+  const old=p.h.path.potions;
+  w.leave(p.key);
+  p=join('scout',undefined,8);
+  const other=join('friend',undefined,8), loot=sites.find(s=>s.kind==='loot');
+  for(const o of [p,other]) at(o,mid(loot.x),mid(loot.z));
+  run(w,3);
+  assert.equal(p.h.path.potions,old);
+  assert.equal(other.h.path.potions,2);
+  assert.equal(w.snapshot(p).population.metsa,2);
+  assert.equal(Saga.act(p.g,p.h,'travel:kyla/8/7'),false);
+  at(p,mid(8),mid(7));
+  assert.equal(Saga.act(p.g,p.h,'travel:metsa/9/4'),false);
+  for(const [n,c] of Chapters.atlas) if(n<=2) assert.deepEqual(c.fires,Saga.fires(n));
+});
+
+test('E1 shared pack only at occupied sites',()=>{
+  const {join,w}=setup(), a=join('a'),b=join('b');
+  const site=Land.sites.find(s=>s.kind==='pack');
+  run(w,60*91);
+  assert.ok(!w.place('maa').foes.some(f=>f.pack));
+  for(const p of [a,b]) at(p,mid(site.x),mid(site.z));
+  for(const p of [a,b]) p.h.hp=1e6;
+  run(w,1799);
+  assert.ok(!w.place('maa').foes.some(f=>f.pack));
+  run(w,1);
+  const wolves=p=>w.snapshot(p).foes.filter(f=>f.pack);
+  assert.equal(wolves(a).length,2);
+  assert.deepEqual(wolves(a),wolves(b));
+  for(const p of [a,b]) at(p,mid(8),mid(7));
+  run(w,1);
+  assert.ok(!w.place('maa').foes.some(f=>f.pack));
+});
+
+test('E1 wandering between the oak and the ruin brings wolves to the walker',()=>{
+  const {join,w}=setup(),p=join('walker',undefined,8);
+  p.h.hp=1e6;
+  const paths=[[[-8,-8]]], seen=new Set();
+  for(const path of paths) {
+    const [x,z]=path.at(-1);
+    if(x===28 && z===-23) {
+      // Walk the shortest open route out and back at five metres per second.
+      at(p,mid(-8),mid(-8));
+      for(const [i,j] of path.slice(1).concat(path.slice(0,-1).reverse()).slice(0,60)) {
+        const {x,z}=p.h;
+        for(let tick=1;tick<=30;tick++) {
+          at(p,x+(mid(i)-x)*tick/30,z+(mid(j)-z)*tick/30);
+          run(w,1);
+        }
+      }
+      const wolves=w.snapshot(p).foes.filter(f=>f.pack);
+      assert.equal(wolves.length,2);
+      for(const f of wolves) {
+        assert.ok(fits(p.g,f.x,f.z,KIND.susi.r));
+        assert.ok(Math.hypot(f.x-p.h.x,f.z-p.h.z)<KIND.susi.see);
+      }
+      return;
+    }
+    for(const next of [[x+1,z],[x-1,z],[x,z+1],[x,z-1]]) {
+      if(seen.has(next.join()) || Land.region(...next)!=='metsa') continue;
+      seen.add(next.join());
+      if(fits({...p.g,ground:null},...next.map(v=>mid(v)),HERO.r)) paths.push([...path,next]);
+    }
+  }
+  assert.fail('forest route missing');
+});
+
+for(const retreat of [true,false]) test('E1 '+(retreat?'backing away keeps the fight':'long fight still gives a full break'),()=>{
+  const {join,w}=setup(),p=join('fighter',undefined,8);
+  p.h.hp=1e6;
+  at(p,mid(16),mid(-8));
+  run(w,1800);
+  const wolves=()=>w.place('maa').foes.filter(f=>f.pack);
+  assert.equal(wolves().length,2);
+  if(retreat) {
+    const wolf=wolves()[0];
+    wolf.hp--;
+    at(p,mid(20),mid(-8));
+    run(w,1);
+    assert.ok(wolves().includes(wolf));
+    return;
+  }
+  run(w,1860);
+  for(const f of wolves()) f.hp=0;
+  run(w,1);
+  run(w,1799);
+  assert.equal(wolves().length,0);
+  run(w,1);
+  assert.equal(wolves().length,2);
+});

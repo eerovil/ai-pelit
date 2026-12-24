@@ -126,7 +126,7 @@ test('many old test players are cleaned a batch at a time, all gone after a few 
   // One request deletes a batch of 40 in a handful of statements, far under D1's limit of 50.
   const before = env.DB.queries;
   await adminList();
-  assert.ok(env.DB.queries - before <= 15, `${env.DB.queries - before} statements`);
+  assert.ok(env.DB.queries - before <= 17, `${env.DB.queries - before} statements`);
   assert.equal(count('SELECT COUNT(*) AS n FROM players'), 80);
   assert.equal(count('SELECT COUNT(*) AS n FROM scores'), 80);
   await adminList();

@@ -239,9 +239,10 @@
       picker = el('div', { class: 'board-picker' }, buttons);
     } else if (scores.games[slug].boards) {
       // Any course, not just the ones this phone has reached: ‹ Taso N ›, or type the number.
-      var input = el('input', { class: 'board', type: 'number', min: '1', max: '999', inputmode: 'numeric', value: '1', 'aria-label': 'Rata' });
+      var last = scores.games[slug].boardLast || 999;
+      var input = el('input', { class: 'board', type: 'number', min: '1', max: String(last), inputmode: 'numeric', value: '1', 'aria-label': 'Rata' });
       var go = function (n) {
-        course = Math.min(999, Math.max(1, Math.floor(n) || 1));
+        course = Math.min(last, Math.max(1, Math.floor(n) || 1));
         input.value = String(course);
         fill();
       };
@@ -486,6 +487,8 @@
         el('div', {}, [el('h1', { text: game.title }), el('p', { text: game.description }), metaLine(game)]),
       ]),
       el('a', { class: 'button big', href: playUrl(game.slug, v.n), text: 'Pelaa uusinta (v' + v.n + ')' }),
+      window.AiPelitSiirto && window.AiPelitSiirto.tooBig(game.slug)
+        ? el('p', { class: 'muted save-big', text: 'Tämän pelin tallennus on liian iso siirtyäkseen toiselle laitteellesi. Se pysyy tällä laitteella.' }) : null,
       scoreSection(game.slug),
       feedbackSection(game),
       el('h2', { text: 'Versiohistoria' }),
@@ -740,12 +743,20 @@
     render();
     window.scrollTo(0, 0);
   }
+  // Before a game opens, its save from the player's other device (public/siirto.js, #758): at most
+  // a moment, and only on a phone the admin has joined to another. A newer tap or another page
+  // cancels the wait.
+  var siirto = window.AiPelitSiirto || null;
+  if (siirto) siirto.shelf(function () { return catalog; }, setStatus);
+  function dropOpening() { if (siirto) siirto.cancel(); }
+  window.addEventListener('popstate', dropOpening);
   // The whole page, so the header's "AI-pelit" link goes up the same way.
   document.addEventListener('click', function (e) {
     var a = e.target.closest && e.target.closest('a[href]');
     if (!a || e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
     var href = a.getAttribute('href');
     var game = href.match(/^games\/([a-z0-9-]+)\/v\d+\/(\?huone=[A-Z]{4})?$/);
+    dropOpening();
     if (href === '#/' || a.hasAttribute('data-up')) {
       // Up: back to the page below when this one was opened from it, else in this page's place.
       e.preventDefault();
@@ -756,13 +767,18 @@
       goDown(href);
     } else if (game) {
       e.preventDefault();
-      var url = new URL(href, location.href);
-      // A game opened from the shelf gets its own page between them, so back
-      // from it goes there.
-      if (location.hash !== '#/' + game[1]) goDown('#/' + game[1]);
-      // back.js reads this and steps back here from the chip instead of opening the page anew.
-      try { sessionStorage.setItem('ai-pelit:_ylos', url.pathname); } catch (err) {}
-      location.assign(url.href);
+      var open = function () {
+        var url = new URL(href, location.href);
+        // A game opened from the shelf gets its own page between them, so back
+        // from it goes there.
+        if (location.hash !== '#/' + game[1]) goDown('#/' + game[1]);
+        // back.js reads this and steps back here from the chip instead of opening the page anew.
+        try { sessionStorage.setItem('ai-pelit:_ylos', url.pathname); } catch (err) {}
+        location.assign(url.href);
+      };
+      // A room's game goes on from the room, not from a save.
+      if (siirto && !game[2] && siirto.joined()) siirto.beforePlay(gameOf(game[1]), open);
+      else open();
     }
   });
   // A room code typed in game A that belongs to game B (rooms.js) steps back here to A's page and
@@ -816,4 +832,5 @@
   }
 
   if (!catalogReady) catalogReady = loadCatalog();
+  if (siirto) catalogReady.then(siirto.sync);
 })();

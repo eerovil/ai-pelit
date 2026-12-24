@@ -81,6 +81,25 @@ the version that taught it, so you can read the code that fixed it.
   With fixed physics steps, run the whole steps and add the rest when judging (Trampoliini v11).
   Run the whole gap, in bounded steps, before the clock moves on, and test a gap near the bound.
 
+### Keys on a computer (#752)
+
+`public/nappaimet.js`, loaded by `back.js`, plays the touch controls with a keyboard: WASD or the
+arrows push the game's stick, Space and a few more keys press its buttons. A mouse click on the
+play area does what Space does (Eero's choice), such as hit or jump; on a drawn button it presses
+that button, and where Space has no button of its own the mouse is one more finger. The games write no key handling of their own. In a 3D game where the right thumb looks
+around (`look` in its line), a click gives the game the mouse and moving it turns the camera; the
+pointer comes back for every menu, and after Esc (Eero's choice).
+
+- A new game with a stick, or with two things done at once, gets a line in `GAMES` there and a case
+  in `tests/test_nappaimet.py`. A game played with one finger needs nothing: the mouse is enough.
+- A new version that moves, renames or adds a control: keep its line right, and run
+  `python3 -m pytest -q tests/test_nappaimet.py -k <slug>`.
+- The line reads the game's own layout (`buttons()`, `jumpBtn()`), so keep those at the top level of
+  a classic script; nothing inside a `type="module"` script can be reached. An on-page button is
+  named by its selector.
+- With `look`, `on` must be false whenever the player needs the pointer, also for buttons drawn on the
+  canvas (Kameleontti's paint box); a visible page menu over the game is noticed by itself.
+
 ## Difficulty
 
 - **Every level can be beaten.** Sormiskeitti v2: level 8 could not be passed. Write a test that

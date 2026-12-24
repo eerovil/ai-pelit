@@ -1,0 +1,21 @@
+{
+  "title": "Palikkamaa",
+  "description": "Kaiva, rakenna ja selviä yöstä omalla 3D-palikkasaarellasi, tai rakenna vapaasti.",
+  "category": "seikkailu",
+  "versions": [
+    {
+      "n": 1,
+      "date": "2026-12-24",
+      "note": "Ensimmäinen versio: selviytyminen ja vapaa rakentelu omassa palikkamaailmassa.",
+      "request": "minecraft tyylinen peli",
+      "issue": "eerovil/ai-pelit#755"
+    },
+    {
+      "n": 2,
+      "date": "2026-12-24",
+      "note": "Selviydy tai rakenna yhdessä 2–5 pelaajan kesken huoneen tekijän puhelimeen tallentuvassa maailmassa.",
+      "request": "Omistajan pyyntö 24.12.2026 (chat, #755): \"follow up sitten multiplayer tähän\".\n\nPalikkamaa v2: samaa palikkamaailmaa pelataan kavereiden kanssa. Tämä alkaa vasta, kun v1 (#755, PR #763) on julkaistu.\n\n**Omistajan valitsemaa:** Palikkamaahan tulee moninpeli, omana jatkotyönään v1:n jälkeen. Muuta moninpelistä hän ei ole vielä valinnut.\n\n**Agentin oletuksia (saa muuttaa):**\n- Pelataan sivuston omilla huoneilla (`rooms.js`), 2–5 pelaajaa. Huoneen tekijän puhelin pitää maailmaa ja hirviöitä, ja muut liittyvät siihen.\n- Maailma tallentuu huoneen tekijän puhelimeen, omana tallennuksenaan. V1:n yksinpelimaailmat säilyvät koskematta.\n- Muut pelaajat näkyvät hahmoina nimineen ja liikkuvat sulavasti (`lib/sulava-*`).\n- Yksinpeli toimii edelleen ilman verkkoa.\n\n**Kysy omistajalta ennen rakentamista:**\n1. Onko kaveripelissä selviytyminen, vapaa rakentelu vai molemmat? Suositus: molemmat, koska v1:ssä on jo kumpikin.\n2. Jatkuuko sama yhteinen maailma seuraavalla kerralla? Suositus: kyllä, huoneen tekijän puhelimesta. Silloin sitä voi jatkaa vain, kun hän on mukana.\n3. Voivatko pelaajat satuttaa toisiaan? Suositus: eivät.\n4. Miten yö nukutaan yli: riittääkö yksi, vai pitääkö kaikkien olla sängyssä? Suositus: kaikkien paikalla olevien.\n\n**Tiedoksi tekijälle:**\n- V1:n tallennus on siemenluku ja muutetut palikat (`packEdits` ja `unpackEdits`, `world.js`), joten liittyjälle ei tarvitse lähettää koko maailmaa. Huoneen viesti saa olla enintään 64 000 merkkiä (`rooms/worker.js`). Mittaa, mahtuuko paljon rakennettu maailma siihen, tai lähetä se osissa.\n- Kaksi pelaajaa voi kaivaa tai asettaa saman palikan yhtä aikaa: huoneen tekijän puhelin ratkaisee.\n- V1 pysähtyy valikossa ja repussa. Päätä, mitä kaveripelissä pysähtyy.\n- Lue ensin `docs/agents/rooms.md` ja kirjoita issueen `**Design:**`-kommentti.\n- Koko on arvaus, ei mitattu: noin 1 400 muutettua riviä ilman testejä (jo tuplattu). Kerro hinta omistajalle ennen rakentamista.\n\n- V1:n testi `test_free_building` kaatuu joskus (kerran 24.12.2026, kolme uusintaa yksin meni läpi). Syy: kun lento kytketään päälle, ylös-nappi siirtyy 76 px ylemmäs vasta seuraavassa kuvassa ja alas-nappi tulee sen paikalle. Testi ehtii joskus painaa vanhaa paikkaa. Korjaa v2:ssa: pidä ylös-nappi paikallaan ja lisää alas-nappi muualle, ja odota testissä, että alas-nappi näkyy, ennen kuin luet ylös-napin paikan.",
+      "issue": "eerovil/ai-pelit#764"
+    }
+  ]
+}

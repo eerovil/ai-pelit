@@ -37,6 +37,13 @@
       "note": "Joukkueet ja kaksi uutta pelitapaa: joukkuetaistossa ja kruununryöstössä pääsee pudotuksen jälkeen takaisin laskuvarjolla.",
       "request": "Teams. Dances and hats. And new game modes",
       "issue": "eerovil/eeron-omat-taskit#534"
+    },
+    {
+      "n": 6,
+      "date": "2026-12-23",
+      "note": "Voittaja tanssii kierroksen lopuksi, ja voitoilla ansaitsee kahdeksan hattua. Hatun ja tanssin valitset uudelta sivulta.",
+      "request": "Teams. Dances and hats. And new game modes",
+      "issue": "eerovil/eeron-omat-taskit#534"
     }
   ]
 }

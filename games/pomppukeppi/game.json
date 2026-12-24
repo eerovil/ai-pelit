@@ -30,6 +30,13 @@
       "note": "Ruutujen päällä olevat varjot ja kolot eivät enää välky kaukana.",
       "request": "Pomppukeppi v4 (pomppukeppi): z-fighting-korjaus (grafiikka-3). Pinnat, jotka on piirretty toistensa päälle (maa, tiet, viivat, varjot, merkinnät), eivät saa enää välkkyä toistensa läpi kaukana. Pelin muu toiminta pysyy ennallaan.",
       "issue": "eerovil/ai-pelit#669"
+    },
+    {
+      "n": 5,
+      "date": "2026-12-24",
+      "note": "Peli sai hiljaisen taustamusiikin ja oman äänen pomppukepin ponnistukselle.",
+      "request": "Lisää yhteinen hiljainen taustamusiikki, erillinen muistava musiikkikytkin ja pelikohtainen äänitehoste. Säilytä vanhat äänet varalla.",
+      "issue": "eerovil/ai-pelit#746"
     }
   ]
 }

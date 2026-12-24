@@ -17,7 +17,7 @@ GAMES = [
     ("games/kuula/v14", "ArrowLeft", "press"),
     ("games/korkeushyppy/v17", "ArrowLeft", "press"),
     ("games/keihas/v20", "ArrowLeft", "press"),
-    ("games/makihyppy/v14", " ", "action"),
+    ("games/makihyppy/v15", " ", "action"),
 ]
 LETTING_GO = [
     ("games/seivashyppy/v18", "holdPtr", "letGo"),
@@ -169,7 +169,7 @@ def test_piano_a_long_frame_is_run_through_whole(real, context):
 
 
 def test_makihyppy_a_short_hold_steers_until_the_finger_lifts(real, context):
-    page = opened(real, context, "games/makihyppy/v14", "typeof catchUp === 'function'")
+    page = opened(real, context, "games/makihyppy/v15", "typeof catchUp === 'function'")
     got = page.evaluate(
         """() => {
           requestAnimationFrame = () => 0;
@@ -199,7 +199,7 @@ def test_makihyppy_a_short_hold_steers_until_the_finger_lifts(real, context):
 
 
 def test_trampoliini_a_short_press_lasts_until_the_finger_lifts(real, context):
-    page = opened(real, context, "games/trampoliini/v11", "typeof catchUp === 'function'")
+    page = opened(real, context, "games/trampoliini/v12", "typeof catchUp === 'function'")
     page.evaluate("startGo()")
     page.wait_for_function("J && (phase === 'air' || phase === 'mat')")
     got = page.evaluate(
@@ -257,7 +257,7 @@ def test_piano_two_fingers_at_once_are_both_judged_and_the_time_counts_once(real
 
 
 def test_trampoliini_the_push_counts_the_time_since_the_last_step(real, context):
-    page = opened(real, context, "games/trampoliini/v11", "typeof catchUp === 'function'")
+    page = opened(real, context, "games/trampoliini/v12", "typeof catchUp === 'function'")
     page.evaluate("startGo()")
     page.wait_for_function("J && (phase === 'air' || phase === 'mat')")
     got = page.evaluate(

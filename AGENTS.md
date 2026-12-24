@@ -59,8 +59,8 @@ Short forms; the full text and the reasons are in [docs/agents/rules.md](docs/ag
    with a fixed box, not `100dvh` (#181); safe-area insets; `touch-action: none` on the play
    area; sound through Web Audio only after the first tap. It also plays sideways at 740 × 360
    (#95), and turning the phone mid-round keeps the round.
-5. **Saves stay on the phone, and survive new versions.** Only `localStorage`, keys
-   `ai-pelit:<slug>:<name>` (`ai-pelit:_…` belongs to the shared scripts). A new version reads the
+5. **Saves are in `localStorage`, and survive new versions.** Keys `ai-pelit:<slug>:<name>`
+   (`ai-pelit:_…` belongs to the shared scripts); `siirto.js` moves them between joined phones (#758). A new version reads the
    old version's saves and never renames, resets or clears them. Never touch another game's keys.
 6. **game.json** — `title`, one-line `description`, `category` (or `group`), and per version `n`
    (rising, never reused), `date` (YYYY-MM-DD, the merge day), `note` (one Finnish sentence),
@@ -79,7 +79,7 @@ Short forms; the full text and the reasons are in [docs/agents/rules.md](docs/ag
 
 The site is Cloudflare Pages; `/api/` is Pages Functions (`functions/api/[[path]].js` →
 `server/api.js`) over a D1 database (`migrations/`). Shared scripts under `public/` (`back.js`,
-`scores.js`, `rooms.js`, `kaverit.js`, `outfits.js`) serve every published version: change them
+`scores.js`, `rooms.js`, `kaverit.js`, `nappaimet.js`, `outfits.js`, `siirto.js`) serve every published version: change them
 only in ways all of those keep working with. Read the file before you use or change its part:
 
 - When a game or change uses one of these, [docs/agents/online-extras.md](docs/agents/online-extras.md): high scores (`scores.js`), play
@@ -103,8 +103,9 @@ and sharp depth (`lib/grafiikka-3`) every 3D game's next version takes, and meas
 
 ## Sound effects
 
-Recorded sounds come from the newest `public/lib/aanet-<N>/` and are played by name; only CC0,
-no crowd noise, nothing loud (#337). Connect nothing to `ctx.destination` before `back.js` has
+Recorded sounds come from the newest `public/lib/aanet-<N>/` and are played by name.
+Downloads must be CC0. Owner-approved generated effects and instrumental themes follow #736.
+No crowd noise, nothing loud (#337). Connect nothing to `ctx.destination` before `back.js` has
 run. Read [docs/agents/sound.md](docs/agents/sound.md) first.
 
 ## Before you mark the pull request ready
@@ -112,17 +113,18 @@ run. Read [docs/agents/sound.md](docs/agents/sound.md) first.
 The short list; every step, and what to do when one fails, is in
 [docs/agents/pull-requests.md](docs/agents/pull-requests.md).
 
-- `python3 -m pytest -q --changed-since origin/main`, `npm test` and `python3 scripts/build.py`
-  pass, and `python3 scripts/check_immutable.py origin/main` after fetching and merging
-  `origin/main`. The full browser suite never runs, not in CI and not by you (#65). A game's
+- You pick the tests that show your change works and breaks nothing near it, and run them here
+  (eerovil/agentdeck#6204): named test files, never the full suite or the whole `--changed-since`
+  selection. GitHub CI runs no browser tests, so yours are the only ones before the merge. A game's
   tests are `tests/test_<slug>_v<N>.py`, or carry `@pytest.mark.games("<slug>")`.
+- `npm test`, `python3 scripts/build.py` and, after fetching and merging `origin/main`,
+  `python3 scripts/check_immutable.py origin/main` pass.
 - Queue anything long with `agentdeck job submit`; run only a single test file directly. Never
   put an edit and a test run in one Bash call; run the test alone with
   `AGENTDECK_HEAVY_SLOT_HELD=1`. Leave the checkout alone while a job uses it.
-- Prove each head you mark ready: `~/agentdeck/.venv/bin/agentdeck job submit --verification
-  --session-token <token> --cwd <checkout> -- scripts/host-tests.sh`. It runs only the `alone`
-  (3D) tests; run a 2D game's own tests separately. The deck merges only when that job and the
-  pull request's CI are green on the same head.
+- Name the test command and its result when you report Ready: the deck trusts that. The deck merges
+  when the review has passed and the pull request's CI (`npm test`, the version check and the
+  build, about a minute) is green on that head.
 - Merge `origin/main` (never rebase pushed commits) right before ready and after each review
   pass: `main` moves often, another Work may take the same version number, and GitHub runs no CI
   on a pull request that conflicts.

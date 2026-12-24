@@ -15,7 +15,7 @@ ADMIN_KEY = "avain"
 # The newest version of each game played here: the high-score library working in the game as it is.
 PUHELINKOPPI = "games/puhelinkoppi/v9/"
 SORMISKEITTI = "games/sormiskeitti/v10/"
-HIIHTO = "games/hiihto/v17/"
+HIIHTO = "games/hiihto/v18/"
 PIANO = "games/piano/v11/"
 VUORISTORATA = "games/vuoristorata/v12/"
 
@@ -662,6 +662,22 @@ def test_jaalautta_s_level_is_one_floe_open_before_its_first_save(site, context)
     assert page.evaluate(level) == 4
     assert page.evaluate("AiPelitScores.games.jaalautta.levelText(1)") == "1 lautta auki"
     assert page.evaluate("AiPelitScores.games.jaalautta.score(2)") == "2 voittoa"
+
+
+def test_the_shelf_asks_for_a_game_s_own_lists_and_stops_at_the_last(site, context, fake):
+    """Crossi's courses are 'rata-1' to 'rata-12' (#756): 'taso-1' is refused, and so is a 13th."""
+    site.build(ROOT / "games")
+    a = "a" * 32
+    fake.players = {a: {"name": "Aino", "status": "approved"}}
+    fake.scores = {("crossi", "rata-1", a): {"score": 16.06, "version": 1}, ("crossi", "rata-12", a): {"score": 61.5, "version": 1}}
+    page = context.new_page()
+    page.goto(site.url + "#/crossi")
+    page.wait_for_selector(".score-list .tulos:has-text('16,06 s')")
+    page.fill(".score-list .board", "40")
+    page.dispatch_event(".score-list .board", "change")
+    page.wait_for_selector(".score-list .tulos:has-text('61,50 s')")
+    page.click(".score-list .board-next")
+    assert page.locator(".score-list .board").input_value() == "12"
 
 
 def test_pomppukeppi_s_level_is_one_board_open_before_its_first_save(site, context):

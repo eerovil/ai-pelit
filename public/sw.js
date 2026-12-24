@@ -24,6 +24,8 @@ var SHELL = [
   'rooms.js',
   'outfits.js',
   'kaverit.js',
+  'nappaimet.js',
+  'siirto.js',
   'catalog.json',
   'manifest.webmanifest',
   'icons/icon-192.png',

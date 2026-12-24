@@ -1,9 +1,10 @@
-# Tells the site the voice relay's use this month, for its cap (#322): scripts/turn_usage.py.
+# Tells the site the monthly voice and daily world usage, for its cap (#322): scripts/turn_usage.py.
 # Installed on the AgentDeck host (1.11.2026, #322) with
 #   cp scripts/systemd/ai-pelit-turn.* ~/.config/systemd/user/
 #   systemctl --user daemon-reload && systemctl --user enable --now ai-pelit-turn.timer
+# After one hour without a report Unohdetut closes. Voice expires after three days.
 [Unit]
-Description=AI-pelit: write the voice relay's monthly use to the site
+Description=AI-pelit: write voice and Unohdetut usage to the site
 After=network-online.target
 
 [Service]

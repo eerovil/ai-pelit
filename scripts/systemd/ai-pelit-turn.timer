@@ -1,10 +1,10 @@
-# Every hour (#322); the site stops handing out relay credentials when the last check is three
-# days old, so a host that is off turns the relay off rather than letting it run unwatched.
+# Voice expires after three days. Unohdetut closes after one hour without a
+# report. Leave time for a delayed run or a missed update.
 [Unit]
-Description=AI-pelit: check the voice relay's monthly use every hour
+Description=AI-pelit: check voice and shared world usage every 20 minutes
 
 [Timer]
-OnCalendar=hourly
+OnCalendar=*-*-* *:00,20,40:00
 Persistent=true
 
 [Install]

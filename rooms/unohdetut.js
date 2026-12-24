@@ -1,0 +1,678 @@
+// One simulation per world. The private save key never appears in a snapshot.
+import '../games/unohdetut/v9/chapter1.js';
+import '../games/unohdetut/v9/chapters.js';
+import '../games/unohdetut/v9/chapter2.js';
+import '../games/unohdetut/v9/world.js';
+import "../games/unohdetut/v9/land.js";
+import '../games/unohdetut/v9/path.js';
+import '../games/unohdetut/v9/foes.js';
+
+export class SharedWorld {
+  constructor(storage, transaction=fn=>fn()) {
+    this.transaction=transaction;
+    this.storage = storage;
+    this.players = new Map();
+    this.places = Object.create(null);
+    this.credit = new WeakMap();
+    this.clock = 0;
+    this.serial = 0;
+  }
+  place(id) {
+    if (!this.places[id]) {
+      const area = newGame();
+      enter(area, id, {x:0,z:0});
+      area.heroes = [];
+      area.spawns = new Set(area.foes);
+      area.waiting = [];
+      area.life=f=>f.life??=('f'+(++this.serial));
+      area.impact=(f,cue)=>({id:++this.serial,life:area.life(f),cue});
+      area.credit = (f, key, step, chapter) => {
+        if (!this.credit.has(f)) this.credit.set(f, new Map());
+
+        const hits=this.credit.get(f);
+        const g=this.players.get(key)?.g;
+        if (hits.get(key)?.chapter!==f.chapter || hits.get(key)?.q!==Chapters.get(f.chapter).last-1)
+          hits.set(key,{q:step??g?.q,chapter:chapter??g?.chapter??f.chapter});
+      };
+      area.personal = key => {
+        const g = this.players.get(key)?.g;
+        return g?.area === id ? g : null;
+      };
+      this.places[id] = area;
+    }
+    return this.places[id];
+  }
+
+  validRow(row) {
+    const s=row?.stats;
+    return [3,5,8].includes(row?.schema) && s?.registered && s.story &&
+      Number.isSafeInteger(row.rev) && row.rev>=0 && s.rev===row.rev &&
+      (row.schema===3 || Array.isArray(s.path?.bag)) &&
+      (row.schema!==8 || ['seen','finds'].every(k=>Array.isArray(s.path[k]) &&
+        s.path[k].every(id=>typeof id==='string'))) && Saga.valid(s.path,s.lvl);
+  }
+  join(key, save, name, outfit, client=4, admit=()=>true) {
+    if (!unpack(save) || !Number.isSafeInteger(save.rev??0) || (save.rev??0)<0) return null;
+    const row=this.storage.get('reward:'+key);
+    if (row!==undefined && (!row || row.schema===undefined && (row.stats?.path || row.stats?.registered))) return null;
+    if (!row && (save.rev || save.registered)) return null;
+    if (row && (!Number.isSafeInteger(row.rev) || row.rev<(save.rev??0) ||
+        typeof row.won!=='boolean' || !row.stats || (row.schema!==undefined && !this.validRow(row)))) return null;
+    if (row && (!Number.isSafeInteger(row.stats.lvl) || !Number.isSafeInteger(row.stats.xp) ||
+        !Number.isSafeInteger(row.stats.damage) || !Number.isSafeInteger(row.stats.maxHp))) return null;
+    const current=row?.schema!==undefined;
+    const g=unpack(current ? row.stats : {...save,...row?.stats});
+    if (!g || !current && (g.chapter!==1 || AREAS[g.area].chapter)) return null;
+    g.exploring=client===8;
+    if(g.exploring) client=7; // v8 uses the continuous-land movement protocol.
+    g.client=client;
+    if(client===7) {
+      Chapters.get(2);
+      Land.enterWorld(g);
+      if(!fits(g,g.heroes[0].x,g.heroes[0].z,HERO.r)) return null;
+      g.ground=new Set();
+    }
+    const h=g.heroes[0];
+    if (current) {
+      h.path=Saga.restore(row.stats.path);
+      Saga.derive(h);
+      h.hp=h.maxHp;
+    }
+    if (!admit(g) || client===3 && g.chapter>1) return null;
+    h.id=key;
+    g.shared=g.registered=true;
+    g.rev=row?.rev??0;
+    const p={key,g,h,name,outfit,id:++this.serial,input:{},paused:false};
+    g.session=p.id;
+    if (!current) {
+      if (row?.won && g.q===Q.HIRVI) this.win(p);
+      this.store(key,g,!!row?.won);
+    }
+    this.place(g.area);
+    this.players.set(key,p);
+    return p;
+  }
+  leave(key) {
+    const p=this.players.get(key);
+    this.players.delete(key);
+    if (p) this.resetIfEmpty(this.place(p.g.area));
+  }
+  resetIfEmpty(a) {
+    for (const {g} of this.players.values()) if (g.area===a.area && !g.down) return;
+    // Keep dead enemies on their respawn timers. Only surviving original
+    // spawns start fresh. Summoned wolves and old projectiles disappear.
+    a.foes=a.area==='maa'?[]:Array.from(a.spawns,f=>newFoe(f.kind,f.x0,f.z0,f.chapter));
+    a.spawns=new Set(a.foes);
+    a.timers?.clear();
+    a.shots=[];
+    a.drops=[];
+  }
+  win(p) {
+    const at = SPOTS.find(s=>s.id==='ilpo');
+    const g = p.g;
+    g.q = Q.ILPO;
+    if(g.client===7) {
+      p.h.hp=p.h.maxHp;
+      p.input={};
+      g.fx.push(['name']);
+      return;
+    }
+    g.rest = {area:'kyla', x:at.x*CELL+3, z:at.z*CELL+2};
+    enter(g,'kyla',g.rest);
+    p.h.hp = p.h.maxHp;
+    p.input = {};
+    p.paused = true;
+    g.fx.push(['name']);
+  }
+  change(p,apply) {
+    if (!apply()) return;
+    this.transaction(()=>{
+      const old=this.storage.get('reward:'+p.key);
+      if (!this.validRow(old) || old.rev!==(p.g.rev||0)) throw Error('Missing hero');
+      p.g.rev=old.rev+1;
+      this.store(p.key,p.g,old.won);
+      return true;
+    },1);
+    return true;
+  }
+  award(f,area) {
+    for (const [key,{q,chapter}] of this.credit.get(f) || []) {
+      const p = this.players.get(key);
+      const old = this.storage.get('reward:'+key);
+      const won = f.kind === 'hirvi' && chapter===1 && q === Q.HIRVI;
+      if (!old) throw Error('Missing fighter');
+      const g=p?.g || unpack(old.stats);
+      if (!g || !this.validRow(old) || (p && p.g.rev!==old.rev) || (g.rev||0)!==old.rev) throw Error('Invalid fighter');
+      const h=g.heroes[0];
+      if (!p) { h.path=Saga.restore(old.stats.path); Saga.derive(h); }
+      gain(g,h,KIND[f.kind].xp*f.chapter);
+      Saga.loot(h,f.kind,area.area==='maa'?Land.region(Math.floor(f.x0/CELL),Math.floor(f.z0/CELL)):area.area,f.chapter);
+      if (!g.fx.some(e=>e[0]==='level')) g.fx.push(['hint','Saalis repussa!']);
+      const story=Chapters.get(g.chapter||1);
+      if(chapter===g.chapter && f.chapter===chapter && story.boss===f.kind && q===story.last-1 && g.q===q) g.q++;
+      if (won && g.q===Q.HIRVI && !(g.chapter>1)) this.win(p || {g,h});
+      g.rev=old.rev+1;
+      this.store(key,g,won || old.won);
+    }
+  }
+  store(key,g,won) {
+    const path=g.heroes[0].path;
+    // The displayed offer lives in the hero row. Cycle it through one
+    // private position per step. A swap puts the old item back into rotation.
+    const slot=i=>'waiting:'+key+':'+i;
+    if(path.append) {
+      this.storage.put(slot(path.pending-2),path.append);
+      delete path.append;
+    }
+    if(path.rotate) {
+      const target=path.rotate.slot;
+      const index=target===undefined?path.cursor:path.shortcuts[target];
+      const id=slot(index), next=this.storage.get(id);
+      if(!Saga.piece(next) || next.power>path.best[next.slot]) throw Error('Missing find');
+      if(target!==undefined && (next.slot!==target || next.power!==path.best[target])) throw Error('Invalid shortcut');
+      if(path.shortcuts[next.slot]===index) path.shortcuts[next.slot]=null;
+      const out=path.offer;
+      if(out.power===path.best[out.slot] && (out.name || path.shortcuts[out.slot]===null))
+        path.shortcuts[out.slot]=index;
+      this.storage.put(id,out);
+      path.offer=next;
+      if(target===undefined) path.cursor=(path.cursor+1)%(path.pending-1);
+    }
+    delete path.rotate;
+    if(g.exploring || path.seen || path.finds) {
+      path.seen??=[];
+      path.finds??=[];
+    }
+    const stats={...pack(g),path};
+    if(!Number.isSafeInteger(g.rev) || !Saga.valid(path,stats.lvl)) throw Error('Invalid inventory');
+    this.storage.put('reward:'+key,{schema:path.seen?8:5,rev:g.rev,won,stats});
+  }
+  command(p,m) {
+    if (m.seq !== undefined && (!Number.isSafeInteger(m.seq) || m.seq<1 || m.seq<=(p.seq||0))) return;
+
+    if(p.g.client===7 && (m.generation??0)!==(p.g.generation||0)) {
+      if(m.action) p.result={seq:m.seq,ok:false};
+      return;
+    }
+    if(p.g.client===7 && p.g.area==='maa' && Array.isArray(m.blocks) && m.blocks.length<=9) {
+      const allowed=new Set(Land.around(p.h,2));
+      p.g.ground=new Set(m.blocks.filter(key=>allowed.has(key) && !Land.get(key).missing));
+    }
+    if (m.action) {
+      const from=p.g.area;
+      const ok=!p.g.down && !p.talk && m.rev===p.g.rev &&
+        this.change(p,()=>Saga.act(p.g,p.h,m.action));
+      p.result={seq:m.seq,ok:!!ok};
+      if (p.g.area!==from) {
+        this.place(p.g.area);
+        this.resetIfEmpty(this.place(from));
+        p.paused=false;
+      }
+
+      p.seq=m.seq;
+      p.input={};
+      return;
+    }
+    if (m.talk && m.pause) {
+      const s = spotNear(p.g,p.h);
+      if (s && s.id === m.talk && !p.g.down && !p.talk) {
+        p.talk=s.id;
+        p.talkRev=p.g.rev;
+      }
+    }
+    if (!m.talk && p.talk) {
+      const from=p.g.area;
+      this.change(p,()=>{
+        const before=JSON.stringify(pack(p.g));
+        if(p.g.client!==3 && (m.finish!==p.talk || p.talkRev!==p.g.rev ||
+          spotNear(p.g,p.h)?.id!==p.talk || p.g.down)) return false;
+        heard(p.g,p.talk);
+        return JSON.stringify(pack(p.g))!==before;
+      });
+      if(from!==p.g.area) {
+        this.place(p.g.area);
+        this.resetIfEmpty(this.place(from));
+      }
+      p.talk = null;
+    }
+    const region=Land.here(p.g);
+    p.paused = !!m.pause && (!!p.talk || (p.g.chapter===1 && region==='kyla' && p.g.q>=Q.ILPO) ||
+      (p.g.client===7 && p.g.chapter===1 && region==='korpi' && p.g.q===Q.ILPO) ||
+      (AREAS[region].requires>0 && p.g.q===Chapters.get(p.g.chapter).last));
+    const axis = x => Number.isFinite(x) ? clamp(x,-2,2) : 0;
+    const prior=p.input, buffered=p.g.client>=6;
+    const stale=buffered && (m.generation??0)!==(p.g.generation||0);
+    if (stale || p.paused || p.g.down || (buffered && m.pause)) p.input={};
+    else if (buffered) {
+      // A steering update or release must not discard an unconsumed tap.
+      // Deadlines use world time and never extend on a held button.
+      const input=p.input={...prior,mx:axis(m.mx),mz:axis(m.mz),hit:!!m.hit};
+      for (const [key,id] of [['tap','press'],['dodge','roll'],['cast','spell']]) {
+        if (!m[key] || (key==='dodge' && !p.g.sword)) continue;
+        if (key==='cast' && (!p.g.fire || p.h.word<1-.2/8)) continue;
+        input[key]=this.clock+.2;
+        input[id]=Number.isSafeInteger(m[id]) && m[id]>0 ? m[id] : undefined;
+        if (key==='dodge') input.angle=Number.isFinite(m.angle)?m.angle:undefined;
+      }
+    } else p.input={mx:axis(m.mx),mz:axis(m.mz),hit:!!m.hit,
+      tap:!!(m.hit || prior.tap),dodge:p.g.sword && !!(m.dodge || prior.dodge),cast:!!(m.cast || prior.cast)};
+    p.seq = m.seq;
+  }
+  step(dt) {
+    this.clock += dt;
+    const groups = new Map();
+    for (const p of this.players.values()) {
+      const a = this.place(p.g.area);
+      if (!groups.has(a)) groups.set(a,[]);
+      groups.get(a).push(p);
+    }
+    for (const [a,people] of groups) this.advance(a,people,dt);
+  }
+  explore(p) {
+    const {g,h}=p, b=h.path, area=Land.here(g);
+    const site=g.area==='maa' && Land.sites.find(s=>s.kind!=='pack' &&
+      !b.finds?.includes(s.id) && Math.hypot(mid(s.x)-h.x,mid(s.z)-h.z)<3);
+    if(!site && (area==='kyla' || b.seen?.includes(area))) return;
+    this.change(p,()=>{
+      if(!b.seen?.includes(area)) (b.seen??=[]).push(area);
+      if(site) {
+        (b.finds??=[]).push(site.id);
+        b.potions+=site.potions||0;
+        const done=b.finds.includes('oak') && b.finds.includes('verse') && !b.finds.includes('song');
+        if(done) { b.finds.push('song'); b.potions++; }
+        g.fx.push(['hint',done?'Aava kuuli riimun! +1 juoma':site.text]);
+      }
+      return true;
+    });
+  }
+  encounters(a,people,dt) {
+    a.timers??=new Map();
+    for(const s of Land.sites) {
+      if(s.kind!=='pack') continue;
+      const region=Land.region(s.x,s.z);
+      const eligible=people.filter(p=>!p.paused && !p.g.down && p.h.hp>0 &&
+        Land.permits(p.g,{x:mid(s.x),z:mid(s.z)}));
+      const pack=a.foes.filter(f=>f.pack===s.id);
+      if(pack.length) {
+        // Keep a running fight across the forest edge, even during a retreat.
+        if(eligible.some(({h})=>pack.some(f=>Math.hypot(h.x-f.x,h.z-f.z)<24 ||
+          Math.hypot(h.x-f.x0,h.z-f.z0)<24))) continue;
+        a.foes=a.foes.filter(f=>f.pack!==s.id);
+        a.timers.delete(s.id);
+      }
+      const walkers=eligible.filter(p=>Land.here(p.g)===region);
+      if(!walkers.length) {
+        a.timers.delete(s.id);
+        continue;
+      }
+      const elapsed=(a.timers.get(s.id)||0)+dt;
+      a.timers.set(s.id,elapsed);
+      if(elapsed+1e-9<30) continue;
+      // Follow connected forest cells from a walker, within sight and loaded ground.
+      const {g,h}=walkers[0], queue=[[Math.floor(h.x/CELL),Math.floor(h.z/CELL),0]];
+      const seen=new Set(), spots=[];
+      for(const [x,z,d] of queue) {
+        if(seen.has(x+','+z) || Land.region(x,z)!==region || !fits(g,mid(x),mid(z),.5)) continue;
+        seen.add(x+','+z);
+        if(d>=2) spots.push([mid(x),mid(z)]);
+        if(d<3) queue.push([x+1,z,d+1],[x-1,z,d+1],[x,z+1,d+1],[x,z-1,d+1]);
+      }
+      if(spots.length<s.enemies.length) continue;
+      for(const p of walkers) if(Math.hypot(p.h.x-h.x,p.h.z-h.z)<16) p.g.fx.push(['hint',s.text]);
+      s.enemies.forEach((kind,i)=>a.foes.push({...newFoe(kind,...spots[i],Land.chapter(region)),pack:s.id}));
+      a.timers.set(s.id,0);
+    }
+  }
+  activate(a,people,dt) {
+    const active=new Set(people.flatMap(p=>Land.around(p.h)));
+    const pinned=new Set([...this.players.values()].map(p=>p.g.chapter));
+    for(const key of active) for(const n of Land.needed(key)) {
+      pinned.add(n);
+      Chapters.get(n);
+    }
+    for(const f of a.foes) pinned.add(f.chapter);
+    for(const w of a.waiting) pinned.add(w.f.chapter);
+    Chapters.prune(pinned);
+    const home=f=>Land.block(f.x0/CELL,f.z0/CELL);
+    const keep=f=>active.has(home(f)) || active.has(Land.block(f.x/CELL,f.z/CELL));
+    a.foes=a.foes.filter(keep);
+    a.spawns=new Set([...a.spawns].filter(keep));
+    const present=new Set([...a.spawns,...a.waiting.map(w=>w.f)].map(f=>f.x0+','+f.z0));
+    for(const key of active) for(const s of Land.get(key).spawns) {
+      if(present.has(s.x+','+s.z)) continue;
+      const f=newFoe(s.kind,s.x,s.z,s.chapter);
+      a.foes.push(f);
+      a.spawns.add(f);
+    }
+    this.encounters(a,people,dt);
+    Land.trim(active);
+  }
+  advance(a,people,dt) {
+    const standing=people.some(p=>!p.g.down);
+    if(a.area==='maa') this.activate(a,people,dt);
+    a.t += dt;
+    a.heroes = [];
+    a.fx = [];
+    for (const p of people) {
+      const {g,h} = p;
+      Object.assign(g,{foes:a.foes,shots:a.shots,drops:a.drops,credit:a.credit,impact:g.client===7?a.impact:null});
+      if (g.client>=6 && p.resolved!==p.seq) {
+        p.resolved=p.seq;
+        p.inputStart=this.clock-dt;
+      }
+      if (p.paused) continue;
+      if (g.down > 0) {
+        g.down = Math.max(0,g.down-dt);
+        if (!g.down) {
+          Object.assign(h,{...(g.area==='maa'?Land.point(g.rest):{x:g.rest.x,z:g.rest.z}),hp:h.maxHp,word:g.fire?3:0,swing:0,dodge:0});
+          if(g.client===7) g.ground=new Set();
+          if (g.client>=6) g.generation=(g.generation||0)+1;
+          g.fx.push(['wake']);
+        }
+        continue;
+      }
+      a.heroes.push(h);
+      const input=p.input, start=g.fx.length;
+      const fired=a.shots.length;
+      stepHero(g,h,input.tap ? {...input,hit:true} : input,dt);
+      // A departing archer leaves the shot in its original space, with
+      // the permissions it had at launch. Never send these flags to peers.
+      if(g.client===7) for(let i=fired;i<a.shots.length;i++) {
+        const {area,chapter,q,open,sword,generation}=g;
+        a.shots[i].access={area,chapter,q,open,sword,generation,session:p.id};
+      }
+      for (const [key,kind] of [['tap','swing'],['dodge','dodge'],['cast','cast']]) {
+        if (!input[key]) continue;
+        if (g.client<6 || this.clock>=input[key]-1e-9 ||
+            g.fx.slice(start).some(f=>f[0]===kind)) input[key]=false;
+      }
+    }
+    for (const f of a.foes) {
+      stepFoe(a,f,dt);
+      if (f.st==='idle' && f.hp===f.maxHp) this.credit.delete(f);
+    }
+    const closed=a.shots.length ? people.filter(p=>!p.g.open) : [];
+    stepShots(a,dt);
+    for(const p of closed) if(p.g.open) this.change(p,()=>true);
+    for (const f of a.foes) if (f.hp <= 0) {
+      this.transaction(()=>this.award(f,a),this.credit.get(f)?.size || 0);
+      a.fx.push(['fell',f.x,f.z,f.kind]);
+      if (a.spawns.delete(f)) a.waiting.push({f,at:this.clock+25});
+
+    }
+    a.foes = a.foes.filter(f=>f.hp>0);
+    a.waiting = a.waiting.filter(({f,at})=>{
+      if (at>this.clock) return true;
+      const nearby=people.filter(({h})=>Math.hypot(h.x-f.x0,h.z-f.z0)<5);
+      if (nearby.length) {
+        for (const {g} of nearby) if (KIND[f.kind].boss && !g.waitingForBoss) {
+          g.fx.push(['hint','Siirry kauemmas, jotta vastustaja palaa.']);
+          g.waitingForBoss=true;
+        }
+        return true;
+      }
+      if (KIND[f.kind].boss) for (const {g} of people) g.waitingForBoss=false;
+      if(a.area==='maa' && !people.some(p=>Land.around(p.h).includes(Land.block(f.x0/CELL,f.z0/CELL)))) return false;
+      const fresh = newFoe(f.kind,f.x0,f.z0,f.chapter);
+      a.foes.push(fresh);
+      a.spawns.add(fresh);
+      return false;
+    });
+    a.drops = a.drops.filter(d=>(d.t-=dt)>0);
+    for (const p of people) {
+      const {g,h} = p;
+      for(const event of a.fx) if(a.area!=='maa' || !Number.isFinite(event[1]) ||
+        Math.hypot(event[1]-h.x,event[2]-h.z)<34) g.fx.push(event);
+      if (p.paused || g.down) continue;
+      g.drops = a.drops;
+      const rest=g.rest;
+      nearThings(g,h,dt);
+      if(g.exploring && h.hp>0) this.explore(p);
+      const fire=h.hp>0 && Saga.camp(g,h);
+      const found=fire && !Saga.visit(h.path,fire);
+      if (found || rest!==g.rest) this.change(p,()=>{
+        if (found) Saga.visit(h.path,fire,true);
+        return true;
+      });
+      if (g.area !== a.area) p.input = {};
+      if (h.hp<=0) { g.down=2.2; p.input={}; g.fx.push(['down']); }
+    }
+    a.drops = a.drops.filter(d=>d.t>0);
+    if (standing && !people.some(p=>p.g.area===a.area && !p.g.down)) this.resetIfEmpty(a);
+  }
+  snapshot(p) {
+    const g = p.g, a = this.place(g.area);
+    const nearby=o=>g.area!=='maa' || Math.hypot(o.x-p.h.x,o.z-p.h.z)<34;
+    const others = [];
+    for (const o of this.players.values()) {
+      if (o===p || o.g.area!==g.area || !nearby(o.h)) continue;
+      const {x,z,a,move,swing,combo,dodge,hp} = o.h;
+      const {role,weapon,coat}=o.h.path;
+      others.push({role,weapon,coat,id:o.id,name:o.name,outfit:o.outfit,x,z,a,move,swing,combo,dodge,hp,sword:o.g.sword});
+    }
+    if(g.client===7) for(const f of a.foes) a.life(f);
+    const timing={seq:p.seq};
+    if(g.exploring) {
+      timing.population={};
+      for(const o of this.players.values()) {
+        const area=Land.here(o.g);
+        timing.population[area]=(timing.population[area]||0)+1;
+      }
+    }
+    if (g.client>=6) {
+      timing.generation=g.generation||0;
+      timing.seq=p.resolved;
+      timing.age=this.clock-(p.inputStart??this.clock);
+      if (p.input.dodge) timing.waitingRoll=p.input.roll;
+      if (p.input.cast) timing.waitingSpell=p.input.spell;
+      if (p.input.tap) timing.waitingHit=p.input.press;
+    }
+    return {...timing,result:p.result,t:this.clock,area:g.area,save:pack(g),down:g.down,
+      hero:{...p.h,id:'me',path:Saga.view(p.h.path,g.chapter||1)},others,
+      foes:a.foes.filter(nearby),shots:a.shots.filter(nearby).map(({owner,step,cue,access,...s})=>g.client>=6 && owner===p.key ? {...s,cue} : s),drops:a.drops.filter(nearby),fx:g.fx.splice(0)};
+  }
+}
+
+// Units are twentieths of a request. One active second costs 0.128 GB-s.
+// Charge the entire reservation even if the instance dies after the first frame.
+const DAY = 86400000;
+const limits = {units:2000000, ms:101562500, workers:100000, reads:5000000, writes:100000, bytes:5000000000};
+const resources = Object.keys(limits);
+const valid = n => Number.isSafeInteger(n) && n>=0;
+export class Budget {
+  constructor(storage) {
+    this.db=storage;
+    this.day=storage.get('day');
+    this.initialized=storage.get('initialized');
+    this.free={};
+  }
+  update(sample,now) {
+    const date=Math.floor(now/DAY);
+    if (!sample || !valid(sample.at) || Math.floor(sample.at/DAY)!==date ||
+        sample.at>now || now-sample.at>3600000) return false;
+    const used={...sample,units:sample.requests*20,ms:Math.ceil(sample.duration/0.000128)};
+    if (!resources.every(k=>valid(used[k]))) return false;
+    if (!this.day && this.initialized) return false;
+    if (!this.day || this.day.date<date) {
+      this.free={};
+      this.day={date,cap:{},at:0};
+      for (const k of resources) this.day[k]=0;
+      if (!this.initialized) this.db.put('initialized',this.initialized=true);
+    }
+    const d=this.day;
+    if (d.date!==date || !valid(d.at) || sample.at<d.at || !resources.every(k=>valid(d[k]))) return false;
+    // Allow no more than the remaining estimate above already spent blocks.
+    // Count pending reservations against it even when the report is repeated.
+    for (const k of resources) {
+      const spent=d[k]-this.balance(k,now);
+      const cap=spent+Math.floor(limits[k]*0.8)-used[k];
+      d.cap[k]=Math.max(0,Math.min(d.cap[k]??limits[k]*0.6,cap));
+      if (d[k]>=d.cap[k]) d.closed=true;
+    }
+    d.at=sample.at;
+    d.writes+=4;
+    d.reads+=4;
+    d.workers++;
+    d.units+=20;
+    this.db.put('day',d);
+    return true;
+  }
+  balance(k,now) {
+    return k==='ms'?Math.max(0,(this.free.ms||0)-now):this.free[k]||0;
+  }
+  check(now,units,rows=0) {
+    const d=this.day;
+    if (!d || d.date!==Math.floor(now/DAY) || !valid(d.at) || now<d.at || now-d.at>3600000 ||
+        !resources.every(k=>valid(d[k]) && valid(d.cap?.[k]))) return 'unknown';
+    if (d.closed) return 'closed';
+    // Reserve the hero and one waiting find, including both indexes.
+    const cost={units,ms:1000,workers:units===20?1:0,reads:rows*4,writes:rows*4,bytes:rows*16384};
+    const block={units:1000,ms:60000,workers:50,reads:200,writes:200,bytes:102400};
+    let dirty=false;
+    for (const k of resources) {
+      if (this.balance(k,now)<cost[k]) {
+        const size=Math.max(block[k],cost[k]);
+        d[k]+=size;
+        this.free[k]=size+(k==='ms'?now:0);
+        dirty=true;
+      }
+      if (k!=='ms') this.free[k]=(this.free[k]||0)-cost[k];
+    }
+    if (dirty) d.writes+=2;
+    if (resources.some(k=>d[k]>=d.cap[k])) d.closed=true;
+    if (dirty || d.closed) this.db.put('day',d);
+    if (d.closed) return 'closed';
+    return resources.some(k=>d[k]>=d.cap[k]*0.8)?'slow':'ok';
+  }
+}
+
+export class WorldSession {
+  constructor(ctx,cleanName) {
+    this.ctx=ctx;
+    this.cleanName=cleanName;
+    this.sockets=new Map();
+    this.world=new SharedWorld(ctx.storage.kv,(fn,rows)=>{
+      if (this.check(0,rows)) throw Error('Award budget exhausted');
+      ctx.storage.transactionSync(fn);
+    });
+    this.budget=new Budget(ctx.storage.kv);
+  }
+  update(sample) {
+    return this.guard(()=>{
+      const ok=this.budget.update(sample,Date.now());
+      if (ok && this.sockets.size) this.check(0);
+      return ok;
+    });
+  }
+  check(units,rows=0) {
+    const now=Date.now();
+    const status=this.budget.check(now,units,rows);
+    this.slow=status==='slow';
+    if (status==='closed' || status==='unknown') {
+      this.stop(status);
+      return status;
+    }
+  }
+  accept() {
+    const reason=this.guard(()=>this.check(20));
+    if (reason) return new Response(reason,{status:503});
+    const [client,ws]=Object.values(new WebSocketPair());
+    ws.accept();
+    if (this.sockets.size>=60) ws.close(4001,'full');
+    else {
+      this.sockets.set(ws,{since:Date.now()});
+      ws.addEventListener('message',e=>this.guard(()=>this.message(ws,e.data)));
+      ws.addEventListener('close',()=>this.drop(ws));
+      ws.addEventListener('error',()=>this.drop(ws));
+      if (!this.timer) {
+        this.last=Date.now();
+        this.next=0;
+        this.timer=setInterval(()=>this.guard(()=>this.tick()),50);
+      }
+    }
+    return new Response(null,{status:101,webSocket:client});
+  }
+  guard(fn) {
+    try { return fn(); }
+    catch (error) {
+      console.error('World unavailable',error.name);
+      this.stop('unknown');
+      this.ctx.abort('World storage or simulation failure');
+    }
+  }
+  drop(ws,code=1000,reason='') {
+    const s=this.sockets.get(ws);
+    if (!s) return;
+    this.sockets.delete(ws);
+    if (s.p) this.world.leave(s.p.key);
+    try { ws.close(code,reason); } catch {}
+    if (!this.sockets.size) {
+      clearInterval(this.timer);
+      this.timer=null;
+    }
+  }
+  stop(reason) {
+    for (const ws of this.sockets.keys()) this.drop(ws,reason==='closed'?4008:4005,reason);
+  }
+  message(ws,text) {
+    const s=this.sockets.get(ws);
+    if (!s || this.check(1,s.p?0:1)) return;
+    // A mobile stall can deliver several seconds of input together.
+    const now=Date.now();
+    s.tokens=Math.min(60,(s.tokens??60)+Math.max(0,now-(s.active??now))*0.012);
+    if (s.tokens<1) return this.drop(ws,4009,'rate');
+    s.tokens--;
+    if (typeof text!=='string' || text.length>2048) return this.drop(ws,4003,'input');
+    let m;
+    try { m=JSON.parse(text); } catch {}
+    if (!m || typeof m!=='object') return this.drop(ws,4003,'input');
+    if (!Number.isSafeInteger(m.seq) || m.seq<1) return this.drop(ws,4003,'sequence');
+    s.active=now;
+    if (!s.p) {
+      if (m.v!==3 && m.v!==4 && m.v!==5 && m.v!==6 && m.v!==7 && m.v!==8) return this.drop(ws,4002,'version');
+      if (typeof m.key!=='string' || !/^[a-f0-9]{32}$/.test(m.key)) return this.drop(ws,4003,'key');
+      if (!unpack(m.save)) return this.drop(ws,4003,'save');
+      const admit=g=>{
+        if(m.v===3 && g.chapter>1) {
+          this.drop(ws,4002,'version');
+          return false;
+        }
+
+        for (const [other,o] of this.sockets) if (o.p?.key===m.key) this.drop(other,4000,'replaced');
+        if (this.world.players.size>=50) {
+          for (const [other,o] of this.sockets) if (o.p && s.active-o.active>1800000) {
+            this.drop(other,4004,'idle');
+            break;
+          }
+        }
+        if(this.world.players.size<50) return true;
+        this.drop(ws,4001,'full');
+        return false;
+      };
+      if(this.slow) return this.drop(ws,4001,'full');
+      const outfit=typeof m.outfit==='string' && /^[a-z0-9_-]{1,48}$/i.test(m.outfit) ? m.outfit : 'haalari';
+      s.p=this.world.join(m.key,m.save,this.cleanName(m.name)||'Kulkija',outfit,m.v,admit);
+      if (!s.p) return this.drop(ws,4003,'save');
+    }
+    this.world.command(s.p,m);
+  }
+  tick() {
+    if (this.check(0)) return;
+    const now=Date.now();
+    const dt=Math.min(0.15,(now-this.last)/1000);
+    this.last=now;
+    const n=Math.ceil(dt*60);
+    for(let i=0;i<n;i++) this.world.step(dt/n);
+    if(now<this.next) return;
+    this.next=now+100;
+    for (const [ws,s] of this.sockets) {
+      if (!s.p) {
+        if (now-s.since>10000) this.drop(ws,4003,'timeout');
+        continue;
+      }
+      const state=this.world.snapshot(s.p);
+      state.slow=this.slow;
+      try { ws.send(JSON.stringify(state)); } catch { this.drop(ws); }
+    }
+  }
+}
