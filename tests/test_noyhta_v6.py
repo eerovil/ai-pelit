@@ -906,6 +906,15 @@ def test_the_music_box_is_played_only_once(game):  # E1
     assert "soitin" not in {h.get("id") for h in things(page)} and page.evaluate("G.sc.next(G.P)") == "kaukosaadin"
 
 
+def test_the_thrown_remote_flies_smoothly(game):  # E1
+    page = game(save={"nyt": 29, "auki": 29, "gagit": {}})
+    open_scene(page, 29)
+    path = page.evaluate("""() => { playGag('soitin'); const out = [];
+      for (let k = 0; k < 3600 && G.act; k++) { step(1 / 60); const r = G.P.remote; if (r) out.push([r.x, r.y]); } return out; }""")
+    assert path[-1][0] == 180 and path[-1][1] > path[0][1]
+    assert max(abs(b[q] - a[q]) for a, b in zip(path, path[1:]) for q in (0, 1)) < 20
+
+
 def test_the_hero_gets_a_whole_bun_at_last(game):  # E3
     page = game(save={"nyt": 29, "auki": 29, "gagit": {}})
     open_scene(page, 29)
