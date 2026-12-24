@@ -21,7 +21,7 @@ const table = {
     g.save(); g.beginPath(); g.rect(view.L, y0 + 2, Math.max(0, right - view.L), view.B); g.clip(); g.fillStyle = '#e4807a';
     for (let r = 0; r * 34 + y0 < view.B; r++) for (let x = Math.floor(view.L / (size * 2)) * size * 2 - off + (r % 2) * size; x < view.R; x += size * 2) g.fillRect(x, y0 + 2 + r * 34, size, 34);
     g.restore();
-    if (P.edge !== null && P.edge < view.R) { g.fillStyle = '#d9ad62'; g.fillRect(P.edge, y0 - 3, view.R - P.edge + 2, view.B - y0 + 6); curve(P.edge, y0, P.edge, FLOOR + 60, P.edge, view.B, 4); }
+    if (P.edge !== null && P.edge < view.R) { const w = view.R - P.edge + 2, low = view.B - 34; g.fillStyle = '#f2cf8a'; g.fillRect(P.edge, y0 - 3, w, view.B); g.fillStyle = '#b98a62'; g.fillRect(P.edge, low, w, 40); curve(P.edge, low, P.edge + w / 2, low, view.R, low, 4); /* the drop, the floor far below */ curve(P.edge, y0, P.edge, FLOOR + 60, P.edge, view.B, 4); }
     for (const t of P.things) at(t.x, FLOOR, THINGS[t.kind]);
   },
   over(P, n, m) {

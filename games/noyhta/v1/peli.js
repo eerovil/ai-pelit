@@ -97,7 +97,7 @@ function draw() {
   g.restore();
   if (G.iris < 1) { // the cartoon circle closes on the hero
     const x = clamp(N.show ? N.x : 180, 40, 320), r = G.iris * G.iris * Math.hypot(view.R - view.L, view.B - view.T);
-    g.fillStyle = INK; g.beginPath(); g.rect(view.L - 2, view.T - 2, view.R - view.L + 4, view.B - view.T + 4); g.arc(x, FLOOR - 50, r, 0, 7, true); g.fill('evenodd');
+    g.fillStyle = INK; g.beginPath(); g.rect(view.L - 2, view.T - 2, view.R - view.L + 4, view.B - view.T + 4); g.closePath(); g.moveTo(x + r, FLOOR - 50); g.arc(x, FLOOR - 50, r, 0, Math.PI * 2); g.fill('evenodd');
   }
 }
 function drawHint(P) { // after a quiet while: a ring on something not tried yet

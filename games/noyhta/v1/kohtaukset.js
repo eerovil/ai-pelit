@@ -182,7 +182,7 @@ const fridge = {
     for (let x = view.L + 14; x < view.R; x += 26) curve(x, FLOOR - 4, x - 5, FLOOR + 60, x - 12, view.B, 2, '#c4dfe9');
     strokes(33, 30, view.L, 150, view.R, FLOOR - 20, 8, 3, '#fff');
   },
-  draw(P) { at(326, FLOOR, () => drawJelly(P.jelly)); at(30, FLOOR, () => drawEgg(P.egg)); at(232, FLOOR, () => drawIce(P.ice)); },
+  draw(P) { at(306, FLOOR, () => drawJelly(P.jelly)); at(30, FLOOR, () => drawEgg(P.egg)); at(212, FLOOR, () => drawIce(P.ice)); },
   over(P) {
     if (P.chickOut) at(P.chickOut.x, P.chickOut.y, () => drawChick(0), 0, P.chickOut.dir || 1, 1);
     if (P.dark) { g.fillStyle = `rgba(20,16,28,${P.dark})`; g.fillRect(view.L, view.T, view.R - view.L, view.B - view.T); }
@@ -190,26 +190,26 @@ const fridge = {
     if (P.eyes) pair(G.N.x + 5, FLOOR - 58, 11, P.eyes);
     if (P.mouseEyes) pair(P.mouseEyes, FLOOR - 62, 7, -1);
   },
-  *start(P, n) { n.x = 112; n.y = view.T - 60; n.mood = 'pelko'; snd('putoaminen', 0.35); yield to(n, { y: FLOOR, rot: 6.28 }, 0.7, ease.in); n.rot = 0; snd('tomahdys', 0.5); yield* land(n, 0.6); yield shiver(n, 2, 0.8); n.look = [1, 0.3]; yield* say(n, 0.5, 'ilo'); n.mood = 'viha'; },
-  hot: P => [{ x: 232, y: 262, r: 46, top: 214, opts: ['kieli', 'lusikka', 'chili'], main: true }, { x: 326, y: 276, r: 34, id: 'hyytelo' }, { x: 30, y: 276, r: 30, id: 'muna' }],
+  *start(P, n) { n.x = 98; n.y = view.T - 60; n.mood = 'pelko'; snd('putoaminen', 0.35); yield to(n, { y: FLOOR, rot: 6.28 }, 0.7, ease.in); n.rot = 0; snd('tomahdys', 0.5); yield* land(n, 0.6); yield shiver(n, 2, 0.8); n.look = [1, 0.3]; yield* say(n, 0.5, 'ilo'); n.mood = 'viha'; },
+  hot: P => [{ x: 212, y: 262, r: 46, top: 214, opts: ['kieli', 'lusikka', 'chili'], main: true }, { x: 306, y: 276, r: 34, id: 'hyytelo' }, { x: 30, y: 276, r: 30, id: 'muna' }],
   gag: {
     *kieli(P, n) {
-      const tip = () => 196 - n.x - 10; // from the mouth to the ice
-      yield walk(n, 146); n.mood = 'ilo'; yield tw(0.4, k => { n.tongue = tip() * k; }); snd('litsahdus', 0.4); yield 0.7; n.mood = 'pelko'; snd('jaa', 0.3);
-      for (const x of [112, 140, 84, 130, 60]) { yield tw(0.35, ((a) => k => { n.x = lerp(a, x, k); n.tongue = tip(); n.walk = k * 7; })(n.x)); snd('narina', 0.25, x < 100 ? 1.6 : 1.1); babble(300, 2); }
-      yield 0.4; snd('boing', 0.5); yield tw(0.12, ((a) => k => { n.x = lerp(a, 168, k); n.tongue = tip(); })(n.x)); G.shake = 0.25; snd('osuma', 0.5); n.long = -0.35; emit('tahti', 192, 240, 7); n.mood = 'pyorys'; n.tongue = 20; yield 0.6; yield to(n, { long: 0 }, 0.2, ease.back);
-      yield par(hop(n, 20, 0.4, 112)); n.mood = 'suru'; yield* say(n, 0.8, 'suru', 5); n.tongue = 0;
+      const tip = () => 176 - n.x - 10; // from the mouth to the ice
+      yield walk(n, 126); n.mood = 'ilo'; yield tw(0.4, k => { n.tongue = tip() * k; }); snd('litsahdus', 0.4); yield 0.7; n.mood = 'pelko'; snd('jaa', 0.3);
+      for (const x of [96, 122, 72, 112, 50]) { yield tw(0.35, ((a) => k => { n.x = lerp(a, x, k); n.tongue = tip(); n.walk = k * 7; })(n.x)); snd('narina', 0.25, x < 80 ? 1.6 : 1.1); babble(300, 2); }
+      yield 0.4; snd('boing', 0.5); yield tw(0.12, ((a) => k => { n.x = lerp(a, 148, k); n.tongue = tip(); })(n.x)); G.shake = 0.25; snd('osuma', 0.5); n.long = -0.35; emit('tahti', 172, 240, 7); n.mood = 'pyorys'; n.tongue = 20; yield 0.6; yield to(n, { long: 0 }, 0.2, ease.back);
+      yield par(hop(n, 20, 0.4, 98)); n.mood = 'suru'; yield* say(n, 0.8, 'suru', 5); n.tongue = 0;
     },
     *lusikka(P, n) {
-      yield walk(n, 138); n.hold = () => at(2, -10, drawSpoon, 0, 1.2); yield to(n, { armR: 1.4, rot: -0.2 }, 0.35); yield 0.15; n.armR = 0.1; n.rot = 0.1; snd('metalli', 0.5); emit('tahti', 192, 236, 4); G.shake = 0.15;
+      yield walk(n, 118); n.hold = () => at(2, -10, drawSpoon, 0, 1.2); yield to(n, { armR: 1.4, rot: -0.2 }, 0.35); yield 0.15; n.armR = 0.1; n.rot = 0.1; snd('metalli', 0.5); emit('tahti', 172, 236, 4); G.shake = 0.15;
       n.mood = 'pyorys'; n.hat = 0; P.hatFly = { x: n.x, y: n.y - 84, rot: 0 };
       const up = hop(P.hatFly, 90, 1.5, n.x, n.y - 80), sh = shiver(n, 7, 1.5); yield par(up, sh, tw(1.5, k => { n.sx = 1 + Math.sin(k * 90) * 0.12 * (1 - k); n.sy = 2 - n.sx; })); n.sx = n.sy = 1; P.hatFly = null; n.hat = 1; yield* land(n); n.hold = null; snd('lusikka', 0.4); yield 0.4; n.mood = 'viha';
     },
     *hyytelo(P, n) {
-      yield walk(n, 268); n.mood = 'ilo'; yield hop(n, 70, 0.55, 326, FLOOR - 44);
+      yield walk(n, 248); n.mood = 'ilo'; yield hop(n, 70, 0.55, 306, FLOOR - 44);
       for (const h of [60, 110, 190]) { snd('boing', 0.45, 1.3 - h / 400); P.jelly = 1; yield to(P, { jelly: 0 }, 0.12, ease.out); if (h > 100) n.mood = 'pelko'; yield par(hop(n, h, 0.45 + h / 300), to(P, { jelly: -0.25 }, 0.2), to(n, { rot: n.rot + 6.283 }, 0.45 + h / 300)); }
-      n.rot = 0; snd('litsahdus', 0.6); emit('pisara', 326, 270, 12, { a: -1.57, v: 200, c: '#e23c5c' }); P.jelly = 1; n.y = FLOOR - 14; n.tint = '#e23c5c'; n.tintK = 0.7; yield 0.7; yield par(hop(n, 50, 0.6, 252, FLOOR), to(P, { jelly: 0 }, 0.6, ease.back)); n.dir = -1;
-      n.tongue = 16; snd('nams', 0.5); yield 0.5; n.tongue = 0; yield shiver(n, 6, 0.5); emit('pisara', n.x, 250, 10, { c: '#e23c5c' }); n.tint = null; yield walk(n, 112);
+      n.rot = 0; snd('litsahdus', 0.6); emit('pisara', 306, 270, 12, { a: -1.57, v: 200, c: '#e23c5c' }); P.jelly = 1; n.y = FLOOR - 14; n.tint = '#e23c5c'; n.tintK = 0.7; yield 0.7; yield par(hop(n, 50, 0.6, 232, FLOOR), to(P, { jelly: 0 }, 0.6, ease.back)); n.dir = -1;
+      n.tongue = 16; snd('nams', 0.5); yield 0.5; n.tongue = 0; yield shiver(n, 6, 0.5); emit('pisara', n.x, 250, 10, { c: '#e23c5c' }); n.tint = null; yield walk(n, 98);
     },
     *muna(P, n) {
       const e = P.egg; yield walk(n, 96); n.dir = -1; n.mood = 'tylsa'; n.look = [0.9, 0.5]; for (let i = 0; i < 3; i++) { snd('naksu', 0.4, 1 + i * 0.2); yield 0.22; }
@@ -221,11 +221,11 @@ const fridge = {
     *chili(P, n, m) {
       n.hold = () => at(4, -6, drawChili); n.armR = 0.8; n.mood = 'ilo'; yield 0.4; n.mouth = 1; yield 0.25; n.hold = null; snd('rouske', 0.5); n.mouth = 0; yield 0.3; snd('nams', 0.5); yield 0.5;
       n.mood = 'tylsa'; yield 0.4; n.tint = '#e8331f'; n.mood = 'pelko'; snd('kupla', 0.4); yield to(n, { tintK: 1, puff: 0.8 }, 0.9, ease.lin); emit('poly', n.x, 200, 8, { a: -1.57, v: 120 }); yield shiver(n, 4, 0.5);
-      yield walk(n, 128, 400); n.dir = 1; n.mouth = 1; n.mood = 'viha'; snd('suhahdus', 0.6, 0.5); const w = to(P.ice, { melt: 1 }, 1.7, ease.lin), f = w.f; let last = 0;
-      w.f = k => { f(k); if (k - last > 0.03) { last = k; emit('liekki', n.x + 26, n.y - 36, 2, { a: 0.02, v: 260, d: 0.55 }); emit('pisara', 232, 250, 1, { a: -1.57, v: 120 }); } }; yield w;
-      n.mouth = 0; n.puff = 0; yield to(n, { tintK: 0 }, 0.5); n.tint = null; snd('royhtays', 0.4); emit('poly', n.x + 26, n.y - 40, 2, { a: 0, v: 40 }); yield 0.5; n.mood = 'ilo'; yield walk(n, 170); yield* say(n, 0.4, 'ilo');
+      yield walk(n, 108, 400); n.dir = 1; n.mouth = 1; n.mood = 'viha'; snd('suhahdus', 0.6, 0.5); const w = to(P.ice, { melt: 1 }, 1.7, ease.lin), f = w.f; let last = 0;
+      w.f = k => { f(k); if (k - last > 0.03) { last = k; emit('liekki', n.x + 26, n.y - 36, 2, { a: 0.02, v: 260, d: 0.55 }); emit('pisara', 212, 250, 1, { a: -1.57, v: 120 }); } }; yield w;
+      n.mouth = 0; n.puff = 0; yield to(n, { tintK: 0 }, 0.5); n.tint = null; snd('royhtays', 0.4); emit('poly', n.x + 26, n.y - 40, 2, { a: 0, v: 40 }); yield 0.5; n.mood = 'ilo'; yield walk(n, 150); yield* say(n, 0.4, 'ilo');
       // the light goes out: only eyes are left, and there are too many of them
-      snd('naksu', 0.5); P.dark = 0.97; P.eyes = 0.8; yield 1; snd('askel', 0.3, 1.3); yield 0.3; P.mouseEyes = 270; yield 0.8; P.eyes = -0.8; yield 0.4; P.eyes = 0.8; yield 0.5; P.mouseEyes = null; snd('suhahdus', 0.4); yield 0.6;
+      snd('naksu', 0.5); P.dark = 0.97; P.eyes = 0.8; yield 1; snd('askel', 0.3, 1.3); yield 0.3; P.mouseEyes = 262; yield 0.8; P.eyes = -0.8; yield 0.4; P.eyes = 0.8; yield 0.5; P.mouseEyes = null; snd('suhahdus', 0.4); yield 0.6;
       P.ice.bun = false; m.show = false; P.dark = 0; P.eyes = 0; snd('naksu', 0.5); n.mood = 'pelko'; n.look = [0.9, 0.6]; yield 0.9; yield* fury(n); yield walk(n, view.R + 70, 330); return true;
     },
   },
