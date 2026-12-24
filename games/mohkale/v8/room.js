@@ -483,7 +483,7 @@ function applySt(m) {
       else NET.base = (y.bag || zeros()).slice();
       if (y.done) { G.dive.done = y.done; standInLander(G.dive); NET.view = 'watch'; enterWatch(); }
       else {
-        NET.view = 'flight'; sound('nousu', { vol: 0.25 });
+        NET.view = 'flight'; launchSound();
         startFlight('down', () => { NET.view = 'dive'; enterDive(true); if (NET.st.phase !== 'dive' || NET.st.you.done) applySt(NET.st); });
       }
     } else if (y.done && G.dive && !G.dive.done) {

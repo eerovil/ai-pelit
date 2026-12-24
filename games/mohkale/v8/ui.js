@@ -74,6 +74,9 @@ function tone(f, len, vol) {
     o.connect(g); g.connect(actx.destination); o.start(); o.stop(actx.currentTime + len);
   } catch (e) { /* no sound */ }
 }
+function launchSound() {
+  window.AiPelitTausta?.effect() || sound('nousu', { vol: 0.25 });
+}
 function sound(name, opts, beep) {
   const now = performance.now();
   if (now - (lastSound[name] || 0) < 70) return; // a burst of blocks is one sound
@@ -352,7 +355,7 @@ function beginDive() {
   if (!G || G.phase !== 'shop' || flight || !stillMine()) return;
   startDay();
   saveRun();
-  sound('nousu', { vol: 0.25 });
+  launchSound();
   startFlight('down', () => enterDive(true));
 }
 function enterDive(snap) {

@@ -30,6 +30,7 @@ def open_game(site, context):
     page.on("pageerror", lambda e: page.errors.append(str(e)))
     page.goto(site.url + URL)
     page.evaluate(SPY)
+    page.evaluate("delete window.AiPelitTausta")  # Exercise the original gong fallback.
     return page
 
 

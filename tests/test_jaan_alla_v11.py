@@ -65,6 +65,7 @@ def test_the_library_loads_the_sounds_the_issue_names(site, browser):
 
 def test_each_moment_plays_its_sound(site, browser):
     page = open_game(site, browser)
+    page.evaluate("delete window.AiPelitTausta")  # Exercise the original sonar fallback.
     page.wait_for_function("['kaiku', 'kupla', 'metalli', 'lumi', 'tomahdys'].every(AiPelitAanet.ready)", timeout=15000)
     page.evaluate("played.length = 0; G.pingT = 0.01; step(1 / 60)")
     assert "kaiku" in page.evaluate("played"), "sonar"

@@ -1317,7 +1317,7 @@ function stepSub(dt) {
   }
   stepSquid(dt);
   G.pingT -= dt;
-  if (G.pingT <= 0) { G.pingT = 9; sfx('ping'); }
+  if (G.pingT <= 0) { G.pingT = 9; window.AiPelitTausta?.effect() || sfx('ping'); }
   G.saveT -= dt;
   if (G.saveT <= 0) { G.saveT = 20; saveGame(); }
 }
@@ -1998,6 +1998,7 @@ Object.defineProperty(window, 'room', { get: () => room });
 Object.defineProperty(window, 'loops', { get: () => loops });
 }
 </script>
+<script src="../../../lib/musiikki-6/soitin.js" data-theme="seikkailu" data-effect="jaan-alla"></script>
 <script src="../../../back.js"></script>
 </body>
 </html>

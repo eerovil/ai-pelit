@@ -67,7 +67,7 @@ function soundsOf(w) {
   if (!w) { seen = null; return; }
   const st = stormAt(w, w.rt), now = { seed: w.seed, ph: w.ph, closing: st.closing, k: w.ps.map(k => ({ out: k.out, s: k.shots, j: k.jumps, hp: k.hp, rl: k.reload > 0, gn: k.gn, th: k.thrown, ch: k.chute })) };
   if (seen && seen.seed === w.seed) {
-    if (seen.ph === 'count' && w.ph === 'play') sfx('gongi', 0.25);
+    if (seen.ph === 'count' && w.ph === 'play') window.AiPelitTausta?.effect() || sfx('gongi', 0.25);
     if (!seen.closing && st.closing) sfx('gongi', 0.2, 0.7);
     now.k.forEach((s, i) => {
       const o = seen.k[i], k = w.ps[i], mine = k === me, near = mine || !me ? 1 : clamp(1 - Math.hypot(k.dx - me.dx, k.dz - me.dz) / 35, 0, 1) * 0.6;

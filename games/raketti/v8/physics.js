@@ -188,6 +188,7 @@ function step(dt = STEP) {
     if (s.dv > 0 && off < Math.PI / 3) thrust = SHIP.acc * stick.power * Math.cos(off);
   }
   if (thrust > 0) { const use = Math.min(s.dv, thrust * dt); thrust = use / dt; s.dv -= use; }
+  if (!s.thrust && thrust > 0) globalThis.AiPelitTausta?.effect();
   s.thrust = thrust;
   s.coast = thrust > 0 ? 0 : s.coast + dt;
   const tx = thrust * Math.sin(s.angle), ty = thrust * Math.cos(s.angle);

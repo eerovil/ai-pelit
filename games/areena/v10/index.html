@@ -135,7 +135,7 @@ function tone(f, d, type = 'square', vol = 0.08, to = 0) {
 const S = AiPelitAanet;
 S.load(['gongi', 'suhahdus', 'osuma', 'potku', 'tomahdys', 'voitto', 'tappio']);
 const sfx = {
-  start: () => S.play('gongi', { vol: 0.7 }) || tone(660, 0.25, 'square', 0.07),
+  start: () => window.AiPelitTausta?.effect() || S.play('gongi', { vol: 0.7 }) || tone(660, 0.25, 'square', 0.07),
   swing: () => S.play('suhahdus', { vol: 0.55, rate: 1.1 }) || tone(700, 0.09, 'triangle', 0.05, 250),
   shot: () => S.play('suhahdus', { vol: 0.45, rate: 1.6 }) || tone(900, 0.07, 'square', 0.04, 400),
   dash: () => S.play('suhahdus', { vol: 0.25, rate: 0.8 }) || tone(500, 0.12, 'triangle', 0.05, 900),
@@ -939,6 +939,7 @@ function loop(now) {
 showMenu();
 requestAnimationFrame(loop);
 </script>
+<script src="../../../lib/musiikki-6/soitin.js" data-theme="seikkailu" data-effect="areena"></script>
 <script src="../../../back.js"></script>
 </body>
 </html>

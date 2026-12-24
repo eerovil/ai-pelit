@@ -301,7 +301,7 @@ function doPing() {
   if (G.mode !== 'sub' || G.pingCd > 0) return;
   G.ping = { x: sub.x, y: sub.y, t: G.t };
   G.pingCd = 3;
-  sfx('kaiku', 0.9, 1250, 900, 0.5, 'sine', 0.14);
+  window.AiPelitTausta?.effect() || sfx('kaiku', 0.9, 1250, 900, 0.5, 'sine', 0.14);
   for (const c of contacts()) {
     const d = Math.hypot(c.x - sub.x, c.y - sub.y);
     if (d < pingR()) tone(900, 880, 0.25, 'sine', 0.05, 0.25 + d / 260);
