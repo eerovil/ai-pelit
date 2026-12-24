@@ -1,0 +1,52 @@
+name: Browser tests
+
+# The browser tests an agent picked, on GitHub's machines instead of the AgentDeck host (#837).
+# Never part of a pull request's CI: only scripts/github_tests.py starts it, by pushing a throwaway
+# commit that lists the test files. 3D games' tests need the host's graphics card and stay there.
+on:
+  push:
+    branches: ["browser-tests/**"]
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1, 2, 3]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Which files are this machine's?
+        run: |
+          echo "FILES=$(jq -r '.[${{ matrix.part }}] // [] | join(" ")' .github/browser-tests.json)" >> "$GITHUB_ENV"
+      - uses: actions/setup-python@v5
+        if: env.FILES != ''
+        with:
+          python-version: "3.12"
+      - if: env.FILES != ''
+        run: pip install -r requirements-dev.txt && python -m playwright install --with-deps chromium
+      - name: Tests
+        if: env.FILES != ''
+        run: python -m pytest -v -rf -n 4 --dist loadfile $FILES
+
+  # One name for the agent to wait on. It runs none of the branch's code, so it alone may write:
+  # it deletes the throwaway branch. The run and its logs stay.
+  browser-tests-result:
+    needs: tests
+    if: always()
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Delete the throwaway branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/$GITHUB_REF_NAME" || echo "::warning::$GITHUB_REF_NAME was not deleted"
+      - name: Did every machine pass?
+        run: test "${{ needs.tests.result }}" = success

@@ -119,8 +119,9 @@ The short list; every step, and what to do when one fails, is in
   tests are `tests/test_<slug>_v<N>.py`, or carry `@pytest.mark.games("<slug>")`.
 - `npm test`, `python3 scripts/build.py` and, after fetching and merging `origin/main`,
   `python3 scripts/check_immutable.py origin/main` pass.
-- Queue anything long with `agentdeck job submit`, after a `--collect-only` of the same files; run a
-  single test file and checks of seconds directly. After a red run, rerun only the failed tests and
+- About 100 tests of 2D games or more: `python3 scripts/github_tests.py <files>` runs them on GitHub's
+  machines (#837). Queue anything else long with `agentdeck job submit`, after a `--collect-only` of the
+  same files; run a single test file and checks of seconds directly. After a red run, rerun only the failed tests and
   the files the fix can reach. Never
   put an edit and a test run in one Bash call; run the test alone with
   `AGENTDECK_HEAVY_SLOT_HELD=1`. Leave the checkout alone while a job uses it.
