@@ -59,8 +59,8 @@ Short forms; the full text and the reasons are in [docs/agents/rules.md](docs/ag
    with a fixed box, not `100dvh` (#181); safe-area insets; `touch-action: none` on the play
    area; sound through Web Audio only after the first tap. It also plays sideways at 740 × 360
    (#95), and turning the phone mid-round keeps the round.
-5. **Saves stay on the phone, and survive new versions.** Only `localStorage`, keys
-   `ai-pelit:<slug>:<name>` (`ai-pelit:_…` belongs to the shared scripts). A new version reads the
+5. **Saves are in `localStorage`, and survive new versions.** Keys `ai-pelit:<slug>:<name>`
+   (`ai-pelit:_…` belongs to the shared scripts); `siirto.js` moves them between joined phones (#758). A new version reads the
    old version's saves and never renames, resets or clears them. Never touch another game's keys.
 6. **game.json** — `title`, one-line `description`, `category` (or `group`), and per version `n`
    (rising, never reused), `date` (YYYY-MM-DD, the merge day), `note` (one Finnish sentence),
@@ -79,7 +79,7 @@ Short forms; the full text and the reasons are in [docs/agents/rules.md](docs/ag
 
 The site is Cloudflare Pages; `/api/` is Pages Functions (`functions/api/[[path]].js` →
 `server/api.js`) over a D1 database (`migrations/`). Shared scripts under `public/` (`back.js`,
-`scores.js`, `rooms.js`, `kaverit.js`, `nappaimet.js`, `outfits.js`) serve every published version: change them
+`scores.js`, `rooms.js`, `kaverit.js`, `nappaimet.js`, `outfits.js`, `siirto.js`) serve every published version: change them
 only in ways all of those keep working with. Read the file before you use or change its part:
 
 - When a game or change uses one of these, [docs/agents/online-extras.md](docs/agents/online-extras.md): high scores (`scores.js`), play
