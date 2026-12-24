@@ -10,6 +10,7 @@
 //   GET  /api/scores/top                                     -> {games: {<slug>: {board, name, score, level, version}}}
 //   GET  /api/admin/players    (X-Admin-Key)                 -> {players}
 //   POST /api/admin/players    (X-Admin-Key) {id, name, status} -> {name, status}
+//   POST /api/admin/players/join (X-Admin-Key) {id, name, into, intoName} -> {ok}, two phones, one player (#757)
 //   POST /api/plays            {game, version}               -> {ok}
 //   GET  /api/plays                                          -> {games: {<slug>: total}}
 //   POST /api/playing          {id, game} | {id, gone: true} -> {ok}, a game page still open (#325)
@@ -37,6 +38,8 @@
 // the admin approves it; from then on that name is locked to that phone. Each name has one owner
 // in the `names` table, whose primary key settles two phones asking at once. Scores are taken
 // as sent: there is no cheat check (Eero's choice).
+// A player is one phone until the admin joins two (#757): the `devices` table then says which
+// player a joined phone's id means, and route() reads every id through it.
 // Against spam: each game has a fixed set of lists, one network makes at most NEW_PER_DAY names
 // a day, and while PENDING_MAX names wait for the admin no new one is taken.
 // Test names (#380): the agents' live checks play the real site as "Testi1", "Testi2"... from
@@ -101,7 +104,7 @@ const NAME_MAX = 16;
 export const NEW_PER_DAY = 5;
 export const PENDING_MAX = 30;
 export const TEST_KEEP = 864e5; // a test name lives a day, ms
-// Test players deleted per request: one batch of ten statements, each binding at most 2 × 40
+// Test players deleted per request: one batch of eleven statements, each binding at most 2 × 40
 // values (D1 allows 100 per statement), so a request stays well inside D1's query limits.
 const TEST_CLEAN_MAX = 40;
 const BODY_MAX = 12000; // room for 5000 characters of feedback (#184, #351), emoji and all
@@ -199,13 +202,37 @@ export async function cleanTestPlayers(env) {
     [`DELETE FROM friends WHERE a IN (${of}) OR b IN (${of})`, [...ids, ...ids]],
     [`DELETE FROM friend_requests WHERE sender IN (${of}) OR receiver IN (${of})`, [...ids, ...pids]],
     [`DELETE FROM invites WHERE sender IN (${of}) OR receiver IN (${of})`, [...ids, ...ids]],
+    [`DELETE FROM devices WHERE player IN (${of})`, ids],
     [`DELETE FROM players WHERE id IN (${of})`, ids],
   ].map(([sql, args]) => env.DB.prepare(sql).bind(...args)));
   return gone.length;
 }
 
+// The player a phone's id means: itself, or the player the admin joined it to (#757).
+async function mainPlayer(env, id) {
+  if (!ID.test(id)) return id;
+  const d = await env.DB.prepare('SELECT player FROM devices WHERE id = ?').bind(id).first();
+  return d ? d.player : id;
+}
+
+// The same for a public friend id: a room-mate may still know a joined phone by its old one.
+async function mainPid(env, pid) {
+  if (!ID.test(pid)) return pid;
+  const d = await env.DB.prepare('SELECT player FROM devices WHERE pid = ?').bind(pid).first();
+  return d ? pidOf(d.player) : pid;
+}
+
+// A phone's request body, with every id in it read through `devices`.
+async function readPlayerBody(request, env) {
+  const body = await readBody(request);
+  if (!body) return null;
+  if (body.player !== undefined) body.player = await mainPlayer(env, String(body.player));
+  for (const k of ['to', 'from', 'pid']) if (body[k] !== undefined) body[k] = await mainPid(env, String(body[k]));
+  return body;
+}
+
 async function setName(request, env, body) {
-  const id = String(body.id || ''), name = cleanName(body.name);
+  const id = await mainPlayer(env, String(body.id || '')), name = cleanName(body.name);
   if (!ID.test(id)) return fail(400, 'bad id');
   if (!name) return fail(400, `a name is 1–${NAME_MAX} characters`);
   await cleanTestPlayers(env);
@@ -241,7 +268,7 @@ async function setName(request, env, body) {
 
 async function getPlayer(env, id) {
   if (!ID.test(id)) return fail(400, 'bad id');
-  const p = await env.DB.prepare('SELECT name, status FROM players WHERE id = ?').bind(id).first();
+  const p = await env.DB.prepare('SELECT name, status FROM players WHERE id = ?').bind(await mainPlayer(env, id)).first();
   return p ? json({ name: p.name, status: p.status }) : fail(404, 'unknown player');
 }
 
@@ -316,7 +343,7 @@ async function tops(env) {
 
 async function list(env, url) {
   const game = url.searchParams.get('game') || '', board = url.searchParams.get('board') || 'main';
-  const player = url.searchParams.get('player') || '';
+  const player = await mainPlayer(env, url.searchParams.get('player') || '');
   if (!Object.hasOwn(GAMES, game)) return fail(400, 'no list for this game');
   if (!GAMES[game].boards.test(board)) return fail(400, 'bad board');
   const order = scoreOrder(game, board) === 'low' ? 'ASC' : 'DESC';
@@ -569,7 +596,7 @@ async function friendState(env, id) {
 }
 
 async function getFriends(env, url) {
-  const player = url.searchParams.get('player') || '';
+  const player = await mainPlayer(env, url.searchParams.get('player') || '');
   if (!ID.test(player)) return fail(400, 'bad player');
   await friendSelf(env, player);
   return json(await friendState(env, player));
@@ -845,7 +872,7 @@ async function adminPlayers(env) {
   // (a Finnish letter), or owning an approved name (a real player who took a test name, kept by
   // Eero's choice on #380); isTestName and realOnes then settle those few.
   const { results } = await env.DB.prepare(
-    `SELECT id, name, status, updated_at FROM players
+    `SELECT id, name, status, updated_at, (SELECT COUNT(*) + 1 FROM devices d WHERE d.player = players.id) AS phones FROM players
      WHERE lower(name) NOT LIKE 'testi%' OR length(name) > 13 OR substr(name, 6) GLOB '*[^A-Za-z0-9 ]*'
         OR id IN (SELECT player FROM names WHERE locked = 1)
      ORDER BY status = 'pending' DESC, updated_at DESC LIMIT 200`
@@ -890,6 +917,67 @@ async function adminDecide(env, body) {
   return json({ name: expected, status });
 }
 
+// Joins player `id` into player `into` (#757): from then on both phones are `into`, with its
+// nickname, and on each list the better of their two scores. One batch, so all of it or nothing.
+// It cannot be undone: the removed player's own worse scores are gone.
+async function adminJoin(env, body) {
+  const id = String(body.id || ''), into = String(body.into || '');
+  if (!ID.test(id) || !ID.test(into)) return fail(400, 'bad id');
+  if (id === into) return fail(400, 'the same player');
+  const find = (x) => env.DB.prepare('SELECT name, status FROM players WHERE id = ?').bind(x).first();
+  const gone = await find(id), stays = await find(into);
+  if (!gone || !stays) return fail(404, 'unknown player');
+  // As in adminDecide: only the two names the admin saw.
+  if (gone.name !== body.name || stays.name !== body.intoName) return fail(409, 'name changed');
+  if (stays.status === 'rejected') return fail(409, 'rejected player');
+  const pid = await pidOf(id), intoPid = await pidOf(into);
+  const { results } = await env.DB.prepare('SELECT game, board FROM scores WHERE player = ?').bind(id).all();
+  const low = JSON.stringify(results.filter((r) => Object.hasOwn(GAMES, r.game) && scoreOrder(r.game, r.board) === 'low')
+    .map((r) => `${r.game}|${r.board}`));
+  const scores = (which, better) => {
+    const beats = `(excluded.score ${better} scores.score OR (excluded.score = scores.score AND excluded.at < scores.at))`;
+    return [`INSERT INTO scores (game, board, player, score, version, at, level)
+       SELECT game, board, ?, score, version, at, level FROM scores
+       WHERE player = ? AND game || '|' || board ${which} (SELECT value FROM json_each(?))
+       ON CONFLICT (game, board, player) DO UPDATE SET
+         score = CASE WHEN ${beats} THEN excluded.score ELSE scores.score END,
+         version = CASE WHEN ${beats} THEN excluded.version ELSE scores.version END,
+         at = CASE WHEN ${beats} THEN excluded.at ELSE scores.at END,
+         level = NULLIF(MAX(COALESCE(scores.level, 0), COALESCE(excluded.level, 0)), 0)`, [into, id, low]];
+  };
+  const friendsOf = 'SELECT CASE WHEN a = ? THEN b ELSE a END AS x, at FROM friends WHERE a = ? OR b = ?';
+  await env.DB.batch([
+    // First the link: with a second join at the same moment, its keys fail one of the two whole.
+    ['UPDATE devices SET player = ? WHERE player = ?', [into, id]],
+    ['INSERT INTO devices (id, pid, player, at) VALUES (?, ?, ?, ?)', [id, pid, into, now()]],
+    scores('IN', '<'),
+    scores('NOT IN', '>'),
+    ['DELETE FROM scores WHERE player = ?', [id]],
+    // Names the admin approved stay reserved, now for the joined player.
+    ['DELETE FROM names WHERE player = ? AND locked = 0', [id]],
+    ['UPDATE names SET player = ? WHERE player = ?', [into, id]],
+    ['UPDATE feedback SET player = ? WHERE player = ?', [into, id]],
+    ['UPDATE push_subs SET player = ? WHERE player = ?', [into, id]],
+    ['UPDATE friend_sends SET player = ? WHERE player = ?', [into, id]],
+    ['DELETE FROM presence WHERE player = ?', [id]],
+    [`INSERT INTO friends (a, b, at) SELECT MIN(?, x), MAX(?, x), at FROM (${friendsOf}) WHERE x != ?
+      ON CONFLICT (a, b) DO NOTHING`, [into, into, id, id, id, into]],
+    ['DELETE FROM friends WHERE a = ? OR b = ?', [id, id]],
+    ['UPDATE OR IGNORE friend_requests SET sender = ? WHERE sender = ?', [into, id]],
+    ['UPDATE OR IGNORE friend_requests SET receiver = ? WHERE receiver = ?', [intoPid, pid]],
+    // What is left: doubles, a request to oneself, and requests between two who are friends now.
+    [`DELETE FROM friend_requests WHERE sender = ? OR receiver = ? OR (sender = ? AND receiver = ?)
+      OR (receiver = ? AND sender IN (SELECT x FROM (${friendsOf})))
+      OR (sender = ? AND receiver IN (SELECT pid FROM players WHERE id IN (SELECT x FROM (${friendsOf}))))`,
+    [id, pid, into, intoPid, intoPid, into, into, into, into, into, into, into]],
+    ['UPDATE invites SET sender = ? WHERE sender = ?', [into, id]],
+    ['UPDATE invites SET receiver = ? WHERE receiver = ?', [into, id]],
+    ['DELETE FROM invites WHERE sender = receiver', []],
+    ['DELETE FROM players WHERE id = ?', [id]],
+  ].map(([sql, args]) => env.DB.prepare(sql).bind(...args)));
+  return json({ ok: true });
+}
+
 async function route(request, env, jobs) {
   const url = new URL(request.url);
   const path = url.pathname.replace(/\/+$/, '');
@@ -903,7 +991,7 @@ async function route(request, env, jobs) {
   if (path === '/api/scores' && method === 'GET') return list(env, url);
   if (path === '/api/scores/top' && method === 'GET') return tops(env);
   if (path === '/api/scores' && method === 'POST') {
-    const body = await readBody(request);
+    const body = await readPlayerBody(request, env);
     return body ? addScore(env, body) : fail(400, 'bad body');
   }
   if (path === '/api/plays' && method === 'GET') return playTotals(env);
@@ -917,39 +1005,39 @@ async function route(request, env, jobs) {
     return body ? stillPlaying(env, url, body) : fail(400, 'bad body');
   }
   if (path === '/api/feedback' && method === 'POST') {
-    const body = await readBody(request);
+    const body = await readPlayerBody(request, env);
     return body ? addFeedback(env, url, body) : fail(400, 'bad body');
   }
   if (path === '/api/friends' && method === 'GET') return getFriends(env, url);
   if (path === '/api/presence' && method === 'POST') {
-    const body = await readBody(request);
+    const body = await readPlayerBody(request, env);
     return body ? presence(env, url, body) : fail(400, 'bad body');
   }
   if (path === '/api/friends/requests' && method === 'POST') {
-    const body = await readBody(request);
+    const body = await readPlayerBody(request, env);
     return body ? askFriend(env, body) : fail(400, 'bad body');
   }
   if (path === '/api/friends/requests/answer' && method === 'POST') {
-    const body = await readBody(request);
+    const body = await readPlayerBody(request, env);
     return body ? answerFriend(env, body) : fail(400, 'bad body');
   }
   if (path === '/api/friends' && method === 'DELETE') {
-    const body = await readBody(request);
+    const body = await readPlayerBody(request, env);
     return body ? removeFriend(env, body) : fail(400, 'bad body');
   }
   if (path === '/api/invites' && method === 'POST') {
-    const body = await readBody(request);
+    const body = await readPlayerBody(request, env);
     return body ? invite(env, url, body, jobs) : fail(400, 'bad body');
   }
   if (path === '/api/push' && (method === 'POST' || method === 'DELETE')) {
-    const body = await readBody(request);
+    const body = await readPlayerBody(request, env);
     if (!body) return fail(400, 'bad body');
     return method === 'POST' ? addPush(env, body) : removePush(env, body);
   }
   if (path === '/api/push/pending' && method === 'GET') return pendingPush(env, url);
   const inv = path.match(/^\/api\/invites\/([1-9][0-9]{0,15})\/answer$/);
   if (inv && method === 'POST') {
-    const body = await readBody(request);
+    const body = await readPlayerBody(request, env);
     return body ? answerInvite(env, Number(inv[1]), body) : fail(400, 'bad body');
   }
   if (path === '/api/admin/feedback') {
@@ -964,6 +1052,11 @@ async function route(request, env, jobs) {
     if (!isAdmin(request, env)) return fail(403, 'admin key needed');
     const body = await readBody(request);
     return body ? turnUsage(env, body) : fail(400, 'bad body');
+  }
+  if (path === '/api/admin/players/join' && method === 'POST') {
+    if (!isAdmin(request, env)) return fail(403, 'admin key needed');
+    const body = await readBody(request);
+    return body ? adminJoin(env, body) : fail(400, 'bad body');
   }
   if (path === '/api/admin/players') {
     if (!isAdmin(request, env)) return fail(403, 'admin key needed');
