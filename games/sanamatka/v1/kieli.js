@@ -71,6 +71,6 @@ const Puhe = {
 };
 try { speechSynthesis.getVoices(); } catch (e) { /* asked early, as phones list their voices late */ }
 
-const SOUNDS = { naksu: 0.5, valinta: 0.4, onnistui: 0.3, virhe: 0.4, loiskis: 0.5, askel: 0.5, pop: 0.6, mitali: 0.5, voitto: 0.4 };
-const sound = (name, rate = 1) => { try { AiPelitAanet.play(name, { vol: SOUNDS[name], rate }); } catch (e) { /* silent */ } };
-try { AiPelitAanet.load(Object.keys(SOUNDS)); } catch (e) { /* silent */ }
+const VOLUME = { naksu: 0.5, valinta: 0.4, virhe: 0.4, loiskis: 0.5, askel: 0.5, pop: 0.6, mitali: 0.5, voitto: 0.4 };
+const sound = (name, opts) => { try { AiPelitAanet.play(name, { vol: VOLUME[name], ...opts }); } catch (e) { /* silent */ } };
+try { AiPelitAanet.load(['naksu', 'valinta', 'onnistui', 'virhe', 'loiskis', 'askel', 'pop', 'mitali', 'voitto']); } catch (e) { /* silent */ }

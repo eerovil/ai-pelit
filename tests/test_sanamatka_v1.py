@@ -246,6 +246,15 @@ def test_the_ear_goes_first_and_the_mute_counts(site, context):
     assert page.locator(".kysymys .en").inner_text() == "unless" and page.evaluate("said.length") == count
 
 
+def test_the_right_answer_blip_is_quiet(site, context):
+    """#337: 0.3 at most, and every sound the game plays has a volume and is loaded."""
+    page = open_game(site, context, matka={"grade": 5, "g": {}})
+    page.evaluate("() => { window.played = []; AiPelitAanet.play = (n, o) => { played.push([n, o.vol]); return true; }; startRound(5, 0); round.tasks = ['n', 'l', 'j', 'k'].map(k => ({ k, s: 0, i: 0 })); nextTask(); }")
+    play_round(page)
+    played = dict(page.evaluate("played"))
+    assert played["onnistui"] == 0.3 and {"pop", "askel", "valinta", "mitali"} <= set(played) and all(0 < v <= 0.6 for v in played.values())
+
+
 def test_a_reload_keeps_the_round(site, context):
     """E9."""
     page = open_game(site, context, matka={"grade": 2, "g": {}})

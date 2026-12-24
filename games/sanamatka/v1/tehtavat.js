@@ -61,7 +61,7 @@ function explain(en, fi, why, right = false) {
   say(en);
 }
 function praise() {
-  sound('onnistui', 1 + Math.min(flow, 6) * 0.04);
+  sound('onnistui', { vol: 0.3, rate: 1 + Math.min(flow, 6) * 0.04 });
   $('kentta').append(el('div', 'kehu', ['Hienoa!', 'Oikein!', 'Upeaa!', 'Juuri niin!'][flow % 4]));
 }
 
@@ -163,7 +163,7 @@ function taskBridge(t, kehote, kentta) {
         planks[placed.length].classList.add('on'); placed.push(word); slips = 0;
         b.disabled = true; tray.querySelectorAll('.vihje').forEach(e => e.classList.remove('vihje'));
         built.textContent = placed.join(' ') + ' …'; step();
-        if (placed.length < n) { sound('askel', 1 + placed.length * 0.03); if (young) say(word); return; }
+        if (placed.length < n) { sound('askel', { rate: 1 + placed.length * 0.03 }); if (young) say(word); return; }
         over = true;
         const text = x.texts[x.orders.findIndex(o => o.every((w, i) => w === placed[i]))];
         built.textContent = text; placed.push(''); step();
@@ -230,7 +230,7 @@ function taskSpell(t, kehote, kentta) {
     const b = el('button', 'kirjain', c, () => {
       if (over || b.disabled) return;
       if (c === word[at]) {
-        cells[at++].textContent = c; b.disabled = true; slips = 0; sound('valinta', 1 + at * 0.05);
+        cells[at++].textContent = c; b.disabled = true; slips = 0; sound('valinta', { rate: 1 + at * 0.05 });
         grid.querySelectorAll('.vihje').forEach(e => e.classList.remove('vihje'));
         if (at < word.length) return;
         over = true;
