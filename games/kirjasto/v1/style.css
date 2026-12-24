@@ -1,0 +1,58 @@
+html,body{margin:0;height:100%;overflow:hidden;background:#e9dcc3;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;font-family:system-ui,sans-serif;color:#fff}
+[hidden]{display:none!important}
+canvas{position:fixed;left:0;top:0;width:100%;height:100%;display:block;touch-action:none}
+#safe{position:fixed;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}
+button{font:700 17px system-ui,sans-serif;border:0;border-radius:14px;padding:12px 16px;color:#fff;background:rgba(70,44,28,.88);touch-action:manipulation}
+button.big{background:#c8452f;font-size:21px;padding:14px;box-shadow:0 4px 0 #8e2c1c}
+button:disabled{opacity:.4}
+h1{margin:0;font-size:38px;font-weight:900;text-align:center;line-height:1.05;text-shadow:0 3px 0 #7a3b1c,0 6px 14px rgba(0,0,0,.5)}
+.screen{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:space-between;gap:12px;box-sizing:border-box;
+  padding:calc(env(safe-area-inset-top,0px) + 60px) calc(env(safe-area-inset-right,0px) + 18px) calc(env(safe-area-inset-bottom,0px) + 24px) calc(env(safe-area-inset-left,0px) + 18px);
+  background:linear-gradient(rgba(60,34,20,.78),rgba(60,34,20,.05) 52%,rgba(60,34,20,.6))}
+.head{display:flex;flex-direction:column;align-items:center;gap:8px}
+.screen p,#vika{margin:0;font-size:16px;text-align:center;max-width:320px;line-height:1.35;text-shadow:0 1px 3px rgba(0,0,0,.85)}
+#uutta{font-weight:700;color:#ffe14a}
+#endTahdet{font-size:44px;letter-spacing:4px}
+.col{display:flex;flex-direction:column;gap:10px;align-items:stretch;width:100%;max-width:330px}
+#paivat{display:flex;gap:6px}
+#paivat button{flex:1;padding:8px 0;font-size:17px;line-height:1.25;min-width:0}
+#paivat button small{display:block;font-size:11px;letter-spacing:-1px;min-height:14px}
+#paivat button.on{background:#f3c13a;color:#4a2a12}
+#hud{position:fixed;left:0;right:0;top:calc(env(safe-area-inset-top,0px) + 8px);pointer-events:none;display:flex;flex-direction:column;align-items:center;gap:8px}
+#tila{max-width:calc(100% - 190px);min-width:130px;box-sizing:border-box;background:rgba(60,34,20,.8);border-radius:14px;padding:5px 10px;text-align:center;min-height:46px;display:flex;flex-direction:column;justify-content:center}
+#kello{font-size:13px;color:#ffe14a}#tehtava{font-size:14px;font-weight:700;line-height:1.15}
+#kortit{display:flex;gap:6px;padding:0 8px;box-sizing:border-box;width:100%;max-width:420px;justify-content:center}
+.kortti{pointer-events:auto;flex:1;min-width:0;max-width:130px;min-height:64px;padding:5px 5px 5px 9px;border-radius:6px 10px 10px 6px;border-left:6px solid rgba(0,0,0,.35);font-size:12.5px;line-height:1.12;opacity:.92;overflow-wrap:break-word;hyphens:auto}
+.kortti.on{opacity:1;outline:3px solid #ffe14a}
+.kortti small{display:block;font-size:11px;margin-top:2px}
+#tauko{position:fixed;top:calc(env(safe-area-inset-top,0px) + 8px);right:calc(env(safe-area-inset-right,0px) + 10px);width:46px;height:46px;padding:0;font-size:22px}
+#toimi{position:fixed;right:calc(env(safe-area-inset-right,0px) + 16px);bottom:calc(env(safe-area-inset-bottom,0px) + 34px);width:112px;height:112px;border-radius:50%;padding:4px;font-size:18px;background:#c8452f;box-shadow:0 5px 0 #8e2c1c;touch-action:none}
+#toimi.alas{transform:translateY(4px);box-shadow:0 1px 0 #8e2c1c}
+#viesti{position:fixed;left:50%;transform:translateX(-50%);width:max-content;box-sizing:border-box;max-width:calc(100% - 24px);padding:6px 14px;border-radius:14px;background:rgba(60,34,20,.78);top:29%;text-align:center;pointer-events:none;text-shadow:0 1px 2px #4a2a12;color:#fff}
+#viesti b{display:block;font-size:26px;color:#ffe14a}#viesti span{font-size:17px;font-weight:700}
+.peite{position:fixed;inset:0;background:rgba(40,22,12,.5);display:flex;align-items:center;justify-content:center;padding:10px;box-sizing:border-box}
+.laatikko{background:#fff5e0;color:#4a2a12;border-radius:18px;padding:14px;width:100%;max-width:400px;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;gap:10px}
+.laatikko p,.laatikko h2{margin:0;text-align:center;font-weight:700}
+#riviKirja{color:#fff;border-radius:8px;padding:7px 12px;text-align:center;font-weight:700;font-size:15px}
+#riviKirja b{display:block;font-size:24px;letter-spacing:1px}
+#riviHylly{display:flex;align-items:flex-end;width:100%;background:#8a5a34;border-radius:8px;padding:10px 6px 8px;box-sizing:border-box;height:158px;gap:2px}
+#riviHylly i{flex:0 0 34px;height:100%;border-radius:4px 4px 2px 2px;display:flex;align-items:flex-end;justify-content:center;font:800 14px system-ui,sans-serif;color:#33200f;box-sizing:border-box;padding-bottom:8px}
+#riviHylly i span{background:#fff;border-radius:3px;padding:3px 0;min-width:32px;text-align:center}
+#riviHylly button{flex:1;min-width:26px;height:100%;padding:0;border-radius:4px;background:rgba(40,20,8,.55);border:2px dashed #ffe14a;color:#ffe14a;font-size:20px}
+#riviHylly button.ei{border-color:#b9604c;color:#e88}
+#puhe{position:fixed;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 18px);margin:auto;max-width:440px;box-sizing:border-box;background:#fff5e0;color:#4a2a12;border-radius:18px;padding:14px 16px;box-shadow:0 6px 20px rgba(0,0,0,.35)}
+#puhe b{color:#c8452f}#puhe p{margin:6px 0 12px;font-size:18px;line-height:1.3;min-height:47px}#puhe button{width:100%}
+#lautanen{font-size:92px;line-height:1.15;transition:transform .12s}
+#vaihe{position:fixed;inset:0;background:#4a2a12;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;pointer-events:none;animation:vaihe 1.5s forwards}
+#vaihe b{font-size:44px;color:#ffe14a}#vaihe span{font-size:22px;font-weight:700;text-align:center}
+@keyframes vaihe{0%{opacity:1}65%{opacity:1}100%{opacity:0}}
+#vika{position:fixed;left:20px;right:20px;top:45%;max-width:none}
+body.land .screen{flex-direction:row;justify-content:space-evenly;padding-top:calc(env(safe-area-inset-top,0px) + 14px);padding-bottom:calc(env(safe-area-inset-bottom,0px) + 14px);background:rgba(60,34,20,.5)}
+body.land .head{flex:0 1 300px}
+body.land h1{font-size:32px}
+body.land #kortit{position:absolute;left:calc(env(safe-area-inset-left,0px) + 8px);top:56px;width:132px;padding:0;flex-direction:column}
+body.land .kortti{max-width:none;flex:none;min-height:50px}
+body.land .laatikko{max-width:520px;gap:6px;padding:10px 14px}
+body.land #riviHylly{height:130px}
+body.land #lautanen{font-size:70px}
+body.land #puhe p{min-height:0}
