@@ -42,23 +42,31 @@ def test_a_friends_jump_glides_and_lands_where_the_glide_ends(site, browser, lat
     watcher.evaluate(PATH)
     if late:
         athlete.evaluate(LATE, late)
-    athlete.wait_for_function("th && th.mine && th.phase === 'ready'", timeout=20000)
     # A busy runner can skip 100 ms of drawing, enough to travel over 1.2 m at
     # normal speed. Give both phones every frame, including during network delays.
-    start = datetime.now(timezone.utc) + timedelta(seconds=1)
+    # Synchronize during the standings, before the first position is sent.
+    # Jumping the clocks at 'ready' leaves the meet's capped stamp clock
+    # catching up while the jumper is already on the slope.
+    start = datetime.now(timezone.utc) + timedelta(seconds=2)
     for phone in (athlete, watcher):
         phone.clock.pause_at(start)
+
+    def frame():
+        athlete.clock.run_for(16)
+        watcher.clock.run_for(16)
+
+    def until(phone, condition):
+        for _ in range(20000 // 16):
+            frame()
+            if phone.evaluate(condition):
+                return
+        pytest.fail(condition)
+
+    until(athlete, "th && th.mine && th.phase === 'ready'")
     athlete.evaluate("go()")
-    for _ in range(20000 // 16):
-        athlete.clock.run_for(16)
-        watcher.clock.run_for(16)
-        if watcher.evaluate("th && !th.mine && th.phase === 'land'"):
-            break
-    else:
-        pytest.fail("the spectator never saw the landing")
+    until(watcher, "th && !th.mine && th.phase === 'land'")
     for _ in range(19):
-        athlete.clock.run_for(16)
-        watcher.clock.run_for(16)
+        frame()
     path, got = watcher.evaluate("[window.__ys, window.__got]")
     assert not athlete.errors and not watcher.errors, athlete.errors + watcher.errors
 
