@@ -16,7 +16,7 @@ ADMIN_KEY = "avain"
 PUHELINKOPPI = "games/puhelinkoppi/v10/"
 SORMISKEITTI = "games/sormiskeitti/v11/"
 HIIHTO = "games/hiihto/v18/"
-PIANO = "games/piano/v11/"
+PIANO = "games/piano/v12/"
 VUORISTORATA = "games/vuoristorata/v13/"
 
 # Plays one Sormiskeitti round synchronously through the game's own step(), so the result does not
@@ -529,7 +529,7 @@ def test_piano_sends_its_level_even_from_a_first_game_on_level_1(site, context, 
     page.wait_for_function("localStorage.getItem('ai-pelit:_tulokset:jono') === '{}'")
     [(key, row)] = fake.scores.items()
     assert key[:2] == ("piano", "main")
-    assert row == {"score": 300, "version": 11, "level": 1}
+    assert row == {"score": 300, "version": 12, "level": 1}
 
 
 @pytest.mark.games("piano")
@@ -602,7 +602,7 @@ def test_pasianssi_chip_on_a_fresh_menu_opens_the_chosen_draw_modes_list(site, c
         ("pasianssi", "veto3", b): {"score": 300, "version": 1},
     }
     page = context.new_page()
-    page.goto(site.url + "games/pasianssi/v2/")
+    page.goto(site.url + "games/pasianssi/v3/")
     page.click("#ai-pelit-tulokset-nappi")
     page.wait_for_selector("text=Aino")
     assert page.locator("text=Ei verkkoyhteyttä").count() == 0

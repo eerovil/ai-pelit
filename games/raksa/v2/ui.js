@@ -202,9 +202,13 @@ function drawMeter() {
   const btn = $('jobBtn'); if (btn.hidden === !!j.button) { btn.hidden = !j.button; layout(); } if (j.button) btn.textContent = j.button;
 }
 const JOB_SOUND = { sora: ['hiekka', {}], hyva: ['onnistui', { vol: 0.3 }], ok: ['naksu', {}], isku: ['puu', {}], pohja: ['puu', { rate: 0.8 }], kolhu: ['virhe', { vol: 0.5 }], kohdalla: ['naksu', {}], kaistale: ['tomahdys', { vol: 0.6 }], ruuvi: ['naksu', { rate: 1.5 }], vesi: ['sade', { vol: 0.6 }], tiivis: ['onnistui', { vol: 0.3 }], vuotaa: ['virhe', { vol: 0.5 }], laahaus: ['hiekka', { vol: 0.35 }], puff: ['litsahdus', { vol: 0.5 }], leikkaa: ['rouske', { vol: 0.5 }], teippi: ['rouske', { vol: 0.3, rate: 1.6 }] };
+function jobSound(kind, event) {
+  if (kind === 'naulaus' && event === 'isku' && window.AiPelitTausta?.effect()) return;
+  if (JOB_SOUND[event]) sound(...JOB_SOUND[event]);
+}
 function stepJob(dt) {
   const j = G.job; j.step(dt);
-  for (const e of j.events.splice(0)) if (JOB_SOUND[e]) sound(...JOB_SOUND[e]);
+  for (const e of j.events.splice(0)) jobSound(j.kind, e);
   if (j.kind === 'maa' && j.held && j.moved > 1.1) { j.moved = 0; sound(j.phase === 'kaivu' ? 'rouske' : 'hiekka', { vol: 0.35 }); }
   drawJob(G.b, j); drawMeter();
   if (j.over) endJob();

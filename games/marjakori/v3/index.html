@@ -369,7 +369,7 @@
             end: state.phase !== 'play',
           };
           saveRound();
-          sound('valinta', { vol: 0.12 });
+          if (!window.AiPelitTausta?.effect()) sound('valinta', { vol: 0.12 });
         } else {
           selected = -1;
           motion = { before: before, a: a, b: b, at: Date.now(), back: true };
@@ -520,6 +520,7 @@
       };
       openMenu('');
     </script>
+    <script src="../../../lib/musiikki-9/soitin.js" data-theme="rauha" data-effect="marjakori"></script>
     <script src="../../../back.js"></script>
   </body>
 </html>

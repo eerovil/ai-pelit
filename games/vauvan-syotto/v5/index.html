@@ -233,7 +233,8 @@ function bite(byPlane) {
 function miss() {
   const m = mouthPos();
   spoon.loaded = false; restSpoon();
-  misses++; streak = 0; addMood(-10); sfx.splat();
+  misses++; streak = 0; addMood(-10);
+  if (!window.AiPelitTausta?.effect()) sfx.splat();
   baby.face.push({ dx: (m.x - G.hx) / G.R + (Math.random() - 0.5) * 0.5, dy: 0.1 + (Math.random() - 0.5) * 0.5, r: 0.12 + Math.random() * 0.08 });
   if (baby.face.length > 8) baby.face.shift();
   yum('Plätsis!', '#d2483b');
@@ -678,6 +679,7 @@ function frame(now) {
 showMenu();
 requestAnimationFrame(frame);
 </script>
+<script src="../../../lib/musiikki-9/soitin.js" data-theme="rauha" data-effect="vauvan-syotto"></script>
 <script src="../../../back.js"></script>
 </body>
 </html>
