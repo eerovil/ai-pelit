@@ -190,12 +190,18 @@ const Land=(()=>{
   // A shared creature and its projectiles stay on the side where it spawned.
   function boundary(x,z) {
     const id=region(Math.floor(x/CELL),Math.floor(z/CELL));
-    return chapter(id)<3 ? 0 : id==='3:maki' || id==='4:laituri'?id:chapter(id);
+    return chapter(id)<3 ? 0 : id==='3:maki' || id==='4:laituri' || id==='5:mylly'?id:chapter(id);
+  }
+  const millExit=()=>({x:mid(51),z:mid(origins['5:ranta'][1]+Chapters.atlas.get(5).land.ranta[3]-1)});
+  function crossing(g,x,z) {
+    if(g.chapter!==4 || g.q!==4 || !g.first || !g.sampo || !g.client) return false;
+    const edge=millExit();
+    return mid(z)===edge.z && (mid(x)===edge.x || mid(x)===edge.x+CELL);
   }
   function blocked(g,c,x,z) {
     if(g.boundary!==undefined && boundary(mid(x),mid(z))!==g.boundary) return true;
     if(c==='?' || g.ground && !g.ground.has(block(x,z))) return true;
-    if(index.has(block(x,z)) && !Chapters.unlocked(g,region(x,z)) && (g.client || g.session)) return true;
+    if(index.has(block(x,z)) && !Chapters.unlocked(g,region(x,z)) && (g.client || g.session) && !crossing(g,x,z)) return true;
     if(c==='L') return !(g.chapter>=2);
     if(c==='K') return !(g.chapter>2 || g.chapter===2 && g.q>=2);
     if(!g.sword && g.heroes?.length===1 && g.client && region(x,z)!=='kyla') return true;
@@ -223,6 +229,12 @@ const Land=(()=>{
       const from=chapter(region(x,z)),to=chapter(region(Math.floor(goal.x/CELL),Math.floor(goal.z/CELL)));
       if(from<=2 && to>=4) goal={x:mid(47),z:mid(-56)};
       if(from>=4 && to<=2) goal={x:mid(51),z:mid(-107)};
+    }
+    if(g.chapter>=5 && !Chapters.loaded.has(4)) {
+      const from=chapter(region(x,z)),to=chapter(region(Math.floor(goal.x/CELL),Math.floor(goal.z/CELL)));
+      if(from<=3 && to>=5) goal={x:mid(52),z:mid(-106)};
+      // A route to older errands may already point at the far bank in Tuonela.
+      if(from>=5 && to<=4) goal=millExit();
     }
     const tx=Math.floor(goal.x/CELL),tz=Math.floor(goal.z/CELL);
     if(Math.hypot(tx-x,tz-z)<3) return goal;
@@ -281,6 +293,6 @@ const Land=(()=>{
     return null;
   }
   Object.defineProperty(AREAS,'maa',{value:{name:'Pohjan polut',theme:'kyla',map:[]}});
-  return {boundary,sites,paths,size,register,fires,chapter,needed,origins,outside,point,region,here,around,block,get,tile,trim,cells,local,enterWorld,blocked,permits,guide,target,cache};
+  return {millExit,crossing,boundary,sites,paths,size,register,fires,chapter,needed,origins,outside,point,region,here,around,block,get,tile,trim,cells,local,enterWorld,blocked,permits,guide,target,cache};
 })();
 if(typeof window==='undefined') globalThis.Land=Land;
