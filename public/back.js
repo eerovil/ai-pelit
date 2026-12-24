@@ -310,6 +310,22 @@
     'style="display:block;box-sizing:border-box;width:100%;margin:10px 0;padding:0;border:0;box-shadow:none;background:none;accent-color:#7cc4ff;height:28px">' +
     '<button id="ai-pelit-aani-mykista" type="button" style="' + BIG + 'padding:9px;font-size:14px;background:rgba(255,255,255,.14)"></button>' +
     '<div style="margin:8px 0 0;font-size:12px;opacity:.75">Kavereiden puhe ei hiljene.</div>';
+  var music = window.AiPelitTausta;
+  if (music) {
+    var musicBtn = document.createElement('button');
+    musicBtn.type = 'button';
+    musicBtn.id = 'ai-pelit-musiikki';
+    musicBtn.style.cssText = BIG + 'margin-top:8px;font-size:14px;background:#22546b';
+    var showMusic = function () {
+      musicBtn.textContent = music.enabled ? '♫ Musiikki päällä' : '♫ Musiikki pois';
+      musicBtn.setAttribute('aria-pressed', String(music.enabled));
+    };
+    musicBtn.onclick = function () { music.enabled = !music.enabled; showMusic(); };
+    showMusic();
+    panel.insertBefore(musicBtn, panel.lastChild);
+    panel.style.maxHeight = 'calc(100% - 60px)';
+    panel.style.overflowY = 'auto';
+  }
   var home = panel.querySelector('#ai-pelit-takaisin');
   home.href = a.href;
   box.appendChild(a);
@@ -424,6 +440,7 @@
     return fsDoc.fullscreenElement ? Promise.resolve() : root.requestFullscreen(options);
   };
   function fullScreen(e) {
+    if (e.pointerId >= 9000 && !e.isTrusted) return;   // a key, not a tap (nappaimet.js)
     if (box.contains(e.target) || panel.contains(e.target) || fsDoc.fullscreenElement || !root.requestFullscreen) return;
     if (window.matchMedia && matchMedia('(display-mode: fullscreen)').matches) return;
     var asked = root.requestFullscreen({ navigationUI: 'hide' });
@@ -440,5 +457,32 @@
     friends.src = shelf + 'kaverit.js';
     friends.async = true;
     (document.head || document.documentElement).appendChild(friends);
+  }
+  // Desktop keys (#752): WASD and the like work the game's own touch controls.
+  if (slug && !window.AiPelitKeys) {
+    var keys = document.createElement('script');
+    keys.src = shelf + 'nappaimet.js';
+    keys.async = true;
+    (document.head || document.documentElement).appendChild(keys);
+  }
+  // Game progress on the player's other devices (#758): the game says it is open for as long as its
+  // page is, so the shelf in another tab never puts another device's save under it.
+  if (slug && navigator.locks) {
+    var letGo = null, inUse = 0;
+    var hold = function () {
+      var turn = ++inUse;
+      navigator.locks.request('ai-pelit:peli:' + slug, { mode: 'shared' }, function () {
+        return new Promise(function (done) { if (turn === inUse) letGo = done; else done(); });
+      }).catch(function () {});
+    };
+    window.addEventListener('pagehide', function () { inUse++; if (letGo) letGo(); letGo = null; });
+    window.addEventListener('pageshow', function (e) { if (e.persisted) hold(); });
+    hold();
+  }
+  if (slug && version && !window.AiPelitSiirto) {
+    var saves = document.createElement('script');
+    saves.src = shelf + 'siirto.js';
+    saves.async = true;
+    (document.head || document.documentElement).appendChild(saves);
   }
 })();

@@ -104,7 +104,7 @@
     // Most points on one leg of the night drive, one list per leg ('osa-N'); level: legs driven
     // to the end ('ajettu'; 'taso', the furthest leg open, stops at the last one).
     yoajo: {
-      order: 'high', score: function (s) { return s + ' p'; }, boards: true,
+      order: 'high', score: function (s) { return s + ' p'; }, boards: true, boardPrefix: 'osa-', boardLast: 11,
       level: function () { return saved('yoajo', 'ajettu'); },
       levelText: function (n) { return n + (n === 1 ? ' osuus' : ' osuutta') + ' ajettu'; },
     },
@@ -122,7 +122,7 @@
     // Most points in one run down a hill, one list per hill ('maki-N'); level: hills open ('auki').
     // The game saves 'auki' only once a second hill opens, so a new player has 1 open.
     pulkkamaki: {
-      order: 'high', score: function (s) { return s + ' p'; }, boards: true,
+      order: 'high', score: function (s) { return s + ' p'; }, boards: true, boardPrefix: 'maki-', boardLast: 7,
       level: function () { return Math.max(1, saved('pulkkamaki', 'auki')); },
       levelText: function (n) { return n + (n === 1 ? ' mäki' : ' mäkeä') + ' auki'; },
     },
@@ -135,22 +135,29 @@
     // Most points in one erä alone, one list per board ('kentta-N', #482); level: boards open ('auki').
     // The game saves 'auki' only once a second board opens, so a new player has 1 open.
     pomppukeppi: {
-      order: 'high', score: function (s) { return s + ' p'; }, boards: true,
+      order: 'high', score: function (s) { return s + ' p'; }, boards: true, boardPrefix: 'kentta-', boardLast: 3,
       level: function () { return Math.max(1, saved('pomppukeppi', 'auki')); },
       levelText: function (n) { return n + (n === 1 ? ' kenttä' : ' kenttää') + ' auki'; },
     },
     // Longest time on one's feet alone, tenths of a second, one list per room ('huone-N', #488);
     // level: rooms open ('auki'), saved only once a second room opens.
     'lattia-on-laavaa': {
-      order: 'high', score: function (s) { return fixed(s / 10, 1) + ' s'; }, boards: true,
+      order: 'high', score: function (s) { return fixed(s / 10, 1) + ' s'; }, boards: true, boardPrefix: 'huone-', boardLast: 4,
       level: function () { return Math.max(1, saved('lattia-on-laavaa', 'auki')); },
       levelText: function (n) { return n + (n === 1 ? ' huone' : ' huonetta') + ' auki'; },
     },
     // Points for one landing, one list per route ('reitti-N', #533); level: routes open ('auki').
     lentokone: {
-      order: 'high', score: function (s) { return s + ' p'; }, boards: true,
+      order: 'high', score: function (s) { return s + ' p'; }, boards: true, boardPrefix: 'reitti-', boardLast: 5,
       level: function () { return Math.max(1, saved('lentokone', 'auki')); },
       levelText: function (n) { return n + (n === 1 ? ' reitti' : ' reittiä') + ' auki'; },
+    },
+    // Fastest time in seconds, 5 s added for each sausage missed, one list per course ('rata-N', #756);
+    // level: courses finished ('taso').
+    crossi: {
+      order: 'low', score: function (s) { return fixed(s, 2) + ' s'; }, boards: true, boardPrefix: 'rata-', boardLast: 12,
+      level: function () { return saved('crossi', 'taso'); },
+      levelText: function (n) { return n + (n === 1 ? ' rata' : ' rataa') + ' ajettu'; },
     },
     // Points for one run (#605): money earned, plus a bonus for the days left if the rock broke up.
     mohkale: { order: 'high', score: function (s) { return s + ' p'; } },
@@ -198,6 +205,16 @@
       if (b.httpStatus === 429) save(K + 'tila', 'busy'); // spam limit: tried again later
       return false;
     });
+  }
+
+  // The server's word on this phone's nickname, asked while it was `name`. Another name there means
+  // the admin joined this phone to another player (#757): the phone takes that nickname, unless it
+  // changed its own while the answer was on its way. True when something changed.
+  function takeName(p, name) {
+    if (!p || !p.name || load(K + 'nimi', '') !== name || load(K + 'lahetetty', '') !== name) return false;
+    if (p.name === name && p.status === load(K + 'tila', '')) return false;
+    save(K + 'nimi', p.name); save(K + 'lahetetty', p.name); save(K + 'tila', p.status);
+    return true;
   }
 
   var again = false; // a flush was asked for while one was running: run once more after it
@@ -384,9 +401,7 @@
       var name = load(K + 'nimi', '');
       if (!name || load(K + 'lahetetty', '') !== name) return;
       fetch(API + 'players/' + playerId()).then(function (r) { return r.ok ? r.json() : null; }).then(function (p) {
-        if (!p || p.name !== name || p.status === load(K + 'tila', '')) return;
-        save(K + 'tila', p.status);
-        if (panel && !nameRow.querySelector('input')) showName(false);
+        if (takeName(p, name) && panel && !nameRow.querySelector('input')) showName(false);
       }).catch(function () {});
     }
 
@@ -436,11 +451,11 @@
     me: function () {
       var name = load(K + 'nimi', '');
       if (!name) return Promise.resolve({ name: '', status: '' });
-      var mine = function () { return { name: name, status: load(K + 'tila', 'pending') }; };
+      var mine = function () { return { name: load(K + 'nimi', ''), status: load(K + 'tila', 'pending') }; };
       return flush().then(function () {
         if (load(K + 'lahetetty', '') !== name) return mine();
         return fetch(API + 'players/' + playerId()).then(function (r) { return r.ok ? r.json() : null; }).then(function (p) {
-          if (p && p.name === name) save(K + 'tila', p.status);
+          takeName(p, name);
           return mine();
         });
       }).catch(mine);

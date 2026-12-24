@@ -16,7 +16,8 @@ high-score lists (#25), then play counts (#26).
   picks a per-course list. Everything else about a game's list lives outside the game, so a
   change to it needs no new version: `GAMES` in `public/scores.js` (how a score reads, and
   where the game saves its level, which is sent with each score and shown beside it) and
-  `GAMES` in `server/api.js` (which way is better, which lists). Scores wait on the phone while
+  `GAMES` in `server/api.js` (which way is better, which lists). Lists not named `taso-N` need
+  `boardPrefix` and `boardLast` in `scores.js`, or the shelf's page asks for a wrong list (#756). Scores wait on the phone while
   offline, and a round that beats neither the score nor the level is not sent. A game's page in the
   shelf shows its top 10 (`data-shelf`); the shelf's rows show no score (#523). Nicknames are one
   per phone, and show on lists only once approved at `/yllapito/`. A live check on the real site
@@ -24,6 +25,12 @@ high-score lists (#25), then play counts (#26).
   spaces, #380): the server keeps such names off `/yllapito/` and out of the spam limits, and
   deletes them, with their scores and friends, a day after they were made (`isTestName()` in
   `server/api.js`).
+- **Several phones, one player (#757).** On `/yllapito/` the admin joins two players ("Yhdistä",
+  then "Tähän"): both phones then have one nickname and the better score of the two on every list.
+  A joined phone keeps its own id; the `devices` table says which player it means, and
+  `server/api.js` reads every id a phone sends through it (`mainPlayer()`, `mainPid()`), so a new
+  route that takes a player id must too, and a new table that holds one must be moved in
+  `adminJoin()`. What a game saves (levels, progress) follows too: "Saves on several phones" below.
 - **Play counts.** `back.js` sends `POST /api/plays` once each time a version opens, and the
   shelf shows each game's all-time total from `GET /api/plays` (#26). Anonymous: only game,
   version, day and a number are kept. A game needs nothing to be counted.
@@ -70,7 +77,19 @@ high-score lists (#25), then play counts (#26).
   whose public half is in `server/api.js` and `kaverit.js`; the pair is kept on this host in
   `~/.local/share/ai-pelit/vapid.env`), and `public/sw.js` asks `GET /api/push/pending` what it was.
 
-- `public/scores.js`, `public/rooms.js`, `public/kaverit.js` and `public/outfits.js` are shared by every version that uses them: change them
+- **Saves on several phones (#758).** On phones joined into one player (#757), `public/siirto.js`
+  copies each game's `ai-pelit:<slug>:*` keys through `POST /api/saves` (the `saves` table, one
+  row per player and game). A game page only sends, when it is hidden or left; the shelf brings the
+  other phone's save, at most 1.5 s before a game opens, and never while the game is open in
+  another tab (`back.js` holds a Web Lock). When both phones have played on, the shelf asks the
+  player which save goes on; the other is gone. A phone that is not joined sends nothing. A game
+  needs nothing for it, but:
+  - A key that belongs to a room must end in the room's code (`…:ABCD`): those stay on the phone.
+    No other key may end in a colon and four capital letters.
+  - Keep a game's whole save under 200 KB: a bigger one stays on its phone, and the game's page
+    says so. One over 60 KB goes up only from the shelf, not as the game closes.
+  - A save must work on another phone: keep nothing in it that fits only one screen or device.
+- `public/scores.js`, `public/rooms.js`, `public/kaverit.js`, `public/siirto.js` and `public/outfits.js` are shared by every version that uses them: change them
   only in ways every one of them keeps working with.
 - A schema change is a new `migrations/<NNNN>_<what>.sql`. Apply it with
   `python3 scripts/cloudflare_setup.py` (needs `CLOUDFLARE_API_TOKEN` and

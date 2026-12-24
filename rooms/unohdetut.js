@@ -1,10 +1,11 @@
 // One simulation per world. The private save key never appears in a snapshot.
-import '../games/unohdetut/v6/chapter1.js';
-import '../games/unohdetut/v6/chapters.js';
-import '../games/unohdetut/v6/chapter2.js';
-import '../games/unohdetut/v6/world.js';
-import '../games/unohdetut/v6/path.js';
-import '../games/unohdetut/v6/foes.js';
+import '../games/unohdetut/v9/chapter1.js';
+import '../games/unohdetut/v9/chapters.js';
+import '../games/unohdetut/v9/chapter2.js';
+import '../games/unohdetut/v9/world.js';
+import "../games/unohdetut/v9/land.js";
+import '../games/unohdetut/v9/path.js';
+import '../games/unohdetut/v9/foes.js';
 
 export class SharedWorld {
   constructor(storage, transaction=fn=>fn()) {
@@ -23,11 +24,15 @@ export class SharedWorld {
       area.heroes = [];
       area.spawns = new Set(area.foes);
       area.waiting = [];
-      area.credit = (f, key, step) => {
+      area.life=f=>f.life??=('f'+(++this.serial));
+      area.impact=(f,cue)=>({id:++this.serial,life:area.life(f),cue});
+      area.credit = (f, key, step, chapter) => {
         if (!this.credit.has(f)) this.credit.set(f, new Map());
 
         const hits=this.credit.get(f);
-        if (hits.get(key)!==Q.HIRVI) hits.set(key,step ?? this.players.get(key)?.g.q);
+        const g=this.players.get(key)?.g;
+        if (hits.get(key)?.chapter!==f.chapter || hits.get(key)?.q!==Chapters.get(f.chapter).last-1)
+          hits.set(key,{q:step??g?.q,chapter:chapter??g?.chapter??f.chapter});
       };
       area.personal = key => {
         const g = this.players.get(key)?.g;
@@ -40,9 +45,11 @@ export class SharedWorld {
 
   validRow(row) {
     const s=row?.stats;
-    return [3,5].includes(row?.schema) && s?.registered && s.story &&
+    return [3,5,8].includes(row?.schema) && s?.registered && s.story &&
       Number.isSafeInteger(row.rev) && row.rev>=0 && s.rev===row.rev &&
-      (row.schema===3 || Array.isArray(s.path?.bag)) && Saga.valid(s.path,s.lvl);
+      (row.schema===3 || Array.isArray(s.path?.bag)) &&
+      (row.schema!==8 || ['seen','finds'].every(k=>Array.isArray(s.path[k]) &&
+        s.path[k].every(id=>typeof id==='string'))) && Saga.valid(s.path,s.lvl);
   }
   join(key, save, name, outfit, client=4, admit=()=>true) {
     if (!unpack(save) || !Number.isSafeInteger(save.rev??0) || (save.rev??0)<0) return null;
@@ -56,7 +63,15 @@ export class SharedWorld {
     const current=row?.schema!==undefined;
     const g=unpack(current ? row.stats : {...save,...row?.stats});
     if (!g || !current && (g.chapter!==1 || AREAS[g.area].chapter)) return null;
+    g.exploring=client===8;
+    if(g.exploring) client=7; // v8 uses the continuous-land movement protocol.
     g.client=client;
+    if(client===7) {
+      Chapters.get(2);
+      Land.enterWorld(g);
+      if(!fits(g,g.heroes[0].x,g.heroes[0].z,HERO.r)) return null;
+      g.ground=new Set();
+    }
     const h=g.heroes[0];
     if (current) {
       h.path=Saga.restore(row.stats.path);
@@ -68,6 +83,7 @@ export class SharedWorld {
     g.shared=g.registered=true;
     g.rev=row?.rev??0;
     const p={key,g,h,name,outfit,id:++this.serial,input:{},paused:false};
+    g.session=p.id;
     if (!current) {
       if (row?.won && g.q===Q.HIRVI) this.win(p);
       this.store(key,g,!!row?.won);
@@ -85,14 +101,22 @@ export class SharedWorld {
     for (const {g} of this.players.values()) if (g.area===a.area && !g.down) return;
     // Keep dead enemies on their respawn timers. Only surviving original
     // spawns start fresh. Summoned wolves and old projectiles disappear.
-    a.foes=Array.from(a.spawns,f=>newFoe(f.kind,f.x0,f.z0,f.chapter));
+    a.foes=a.area==='maa'?[]:Array.from(a.spawns,f=>newFoe(f.kind,f.x0,f.z0,f.chapter));
     a.spawns=new Set(a.foes);
+    a.timers?.clear();
     a.shots=[];
+    a.drops=[];
   }
   win(p) {
     const at = SPOTS.find(s=>s.id==='ilpo');
     const g = p.g;
     g.q = Q.ILPO;
+    if(g.client===7) {
+      p.h.hp=p.h.maxHp;
+      p.input={};
+      g.fx.push(['name']);
+      return;
+    }
     g.rest = {area:'kyla', x:at.x*CELL+3, z:at.z*CELL+2};
     enter(g,'kyla',g.rest);
     p.h.hp = p.h.maxHp;
@@ -112,20 +136,20 @@ export class SharedWorld {
     return true;
   }
   award(f,area) {
-    for (const [key,q] of this.credit.get(f) || []) {
+    for (const [key,{q,chapter}] of this.credit.get(f) || []) {
       const p = this.players.get(key);
       const old = this.storage.get('reward:'+key);
-      const won = f.kind === 'hirvi' && q === Q.HIRVI;
+      const won = f.kind === 'hirvi' && chapter===1 && q === Q.HIRVI;
       if (!old) throw Error('Missing fighter');
       const g=p?.g || unpack(old.stats);
       if (!g || !this.validRow(old) || (p && p.g.rev!==old.rev) || (g.rev||0)!==old.rev) throw Error('Invalid fighter');
       const h=g.heroes[0];
       if (!p) { h.path=Saga.restore(old.stats.path); Saga.derive(h); }
       gain(g,h,KIND[f.kind].xp*f.chapter);
-      Saga.loot(h,f.kind,area.area,f.chapter);
+      Saga.loot(h,f.kind,area.area==='maa'?Land.region(Math.floor(f.x0/CELL),Math.floor(f.z0/CELL)):area.area,f.chapter);
       if (!g.fx.some(e=>e[0]==='level')) g.fx.push(['hint','Saalis repussa!']);
       const story=Chapters.get(g.chapter||1);
-      if(story.boss===f.kind && q===story.last-1 && g.q===q) g.q++;
+      if(chapter===g.chapter && f.chapter===chapter && story.boss===f.kind && q===story.last-1 && g.q===q) g.q++;
       if (won && g.q===Q.HIRVI && !(g.chapter>1)) this.win(p || {g,h});
       g.rev=old.rev+1;
       this.store(key,g,won || old.won);
@@ -155,13 +179,25 @@ export class SharedWorld {
       if(target===undefined) path.cursor=(path.cursor+1)%(path.pending-1);
     }
     delete path.rotate;
+    if(g.exploring || path.seen || path.finds) {
+      path.seen??=[];
+      path.finds??=[];
+    }
     const stats={...pack(g),path};
     if(!Number.isSafeInteger(g.rev) || !Saga.valid(path,stats.lvl)) throw Error('Invalid inventory');
-    this.storage.put('reward:'+key,{schema:5,rev:g.rev,won,stats});
+    this.storage.put('reward:'+key,{schema:path.seen?8:5,rev:g.rev,won,stats});
   }
   command(p,m) {
     if (m.seq !== undefined && (!Number.isSafeInteger(m.seq) || m.seq<1 || m.seq<=(p.seq||0))) return;
 
+    if(p.g.client===7 && (m.generation??0)!==(p.g.generation||0)) {
+      if(m.action) p.result={seq:m.seq,ok:false};
+      return;
+    }
+    if(p.g.client===7 && p.g.area==='maa' && Array.isArray(m.blocks) && m.blocks.length<=9) {
+      const allowed=new Set(Land.around(p.h,2));
+      p.g.ground=new Set(m.blocks.filter(key=>allowed.has(key) && !Land.get(key).missing));
+    }
     if (m.action) {
       const from=p.g.area;
       const ok=!p.g.down && !p.talk && m.rev===p.g.rev &&
@@ -199,10 +235,12 @@ export class SharedWorld {
       }
       p.talk = null;
     }
-    p.paused = !!m.pause && (!!p.talk || (p.g.chapter===1 && p.g.area==='kyla' && p.g.q>=Q.ILPO) ||
-      (AREAS[p.g.area].requires>0 && p.g.q===Chapters.get(p.g.chapter).last));
+    const region=Land.here(p.g);
+    p.paused = !!m.pause && (!!p.talk || (p.g.chapter===1 && region==='kyla' && p.g.q>=Q.ILPO) ||
+      (p.g.client===7 && p.g.chapter===1 && region==='korpi' && p.g.q===Q.ILPO) ||
+      (AREAS[region].requires>0 && p.g.q===Chapters.get(p.g.chapter).last));
     const axis = x => Number.isFinite(x) ? clamp(x,-2,2) : 0;
-    const prior=p.input, buffered=p.g.client===6;
+    const prior=p.input, buffered=p.g.client>=6;
     const stale=buffered && (m.generation??0)!==(p.g.generation||0);
     if (stale || p.paused || p.g.down || (buffered && m.pause)) p.input={};
     else if (buffered) {
@@ -230,15 +268,95 @@ export class SharedWorld {
     }
     for (const [a,people] of groups) this.advance(a,people,dt);
   }
+  explore(p) {
+    const {g,h}=p, b=h.path, area=Land.here(g);
+    const site=g.area==='maa' && Land.sites.find(s=>s.kind!=='pack' &&
+      !b.finds?.includes(s.id) && Math.hypot(mid(s.x)-h.x,mid(s.z)-h.z)<3);
+    if(!site && (area==='kyla' || b.seen?.includes(area))) return;
+    this.change(p,()=>{
+      if(!b.seen?.includes(area)) (b.seen??=[]).push(area);
+      if(site) {
+        (b.finds??=[]).push(site.id);
+        b.potions+=site.potions||0;
+        const done=b.finds.includes('oak') && b.finds.includes('verse') && !b.finds.includes('song');
+        if(done) { b.finds.push('song'); b.potions++; }
+        g.fx.push(['hint',done?'Aava kuuli riimun! +1 juoma':site.text]);
+      }
+      return true;
+    });
+  }
+  encounters(a,people,dt) {
+    a.timers??=new Map();
+    for(const s of Land.sites) {
+      if(s.kind!=='pack') continue;
+      const region=Land.region(s.x,s.z);
+      const eligible=people.filter(p=>!p.paused && !p.g.down && p.h.hp>0 &&
+        Land.permits(p.g,{x:mid(s.x),z:mid(s.z)}));
+      const pack=a.foes.filter(f=>f.pack===s.id);
+      if(pack.length) {
+        // Keep a running fight across the forest edge, even during a retreat.
+        if(eligible.some(({h})=>pack.some(f=>Math.hypot(h.x-f.x,h.z-f.z)<24 ||
+          Math.hypot(h.x-f.x0,h.z-f.z0)<24))) continue;
+        a.foes=a.foes.filter(f=>f.pack!==s.id);
+        a.timers.delete(s.id);
+      }
+      const walkers=eligible.filter(p=>Land.here(p.g)===region);
+      if(!walkers.length) {
+        a.timers.delete(s.id);
+        continue;
+      }
+      const elapsed=(a.timers.get(s.id)||0)+dt;
+      a.timers.set(s.id,elapsed);
+      if(elapsed+1e-9<30) continue;
+      // Follow connected forest cells from a walker, within sight and loaded ground.
+      const {g,h}=walkers[0], queue=[[Math.floor(h.x/CELL),Math.floor(h.z/CELL),0]];
+      const seen=new Set(), spots=[];
+      for(const [x,z,d] of queue) {
+        if(seen.has(x+','+z) || Land.region(x,z)!==region || !fits(g,mid(x),mid(z),.5)) continue;
+        seen.add(x+','+z);
+        if(d>=2) spots.push([mid(x),mid(z)]);
+        if(d<3) queue.push([x+1,z,d+1],[x-1,z,d+1],[x,z+1,d+1],[x,z-1,d+1]);
+      }
+      if(spots.length<s.enemies.length) continue;
+      for(const p of walkers) if(Math.hypot(p.h.x-h.x,p.h.z-h.z)<16) p.g.fx.push(['hint',s.text]);
+      s.enemies.forEach((kind,i)=>a.foes.push({...newFoe(kind,...spots[i],Land.chapter(region)),pack:s.id}));
+      a.timers.set(s.id,0);
+    }
+  }
+  activate(a,people,dt) {
+    const active=new Set(people.flatMap(p=>Land.around(p.h)));
+    const pinned=new Set([...this.players.values()].map(p=>p.g.chapter));
+    for(const key of active) for(const n of Land.needed(key)) {
+      pinned.add(n);
+      Chapters.get(n);
+    }
+    for(const f of a.foes) pinned.add(f.chapter);
+    for(const w of a.waiting) pinned.add(w.f.chapter);
+    Chapters.prune(pinned);
+    const home=f=>Land.block(f.x0/CELL,f.z0/CELL);
+    const keep=f=>active.has(home(f)) || active.has(Land.block(f.x/CELL,f.z/CELL));
+    a.foes=a.foes.filter(keep);
+    a.spawns=new Set([...a.spawns].filter(keep));
+    const present=new Set([...a.spawns,...a.waiting.map(w=>w.f)].map(f=>f.x0+','+f.z0));
+    for(const key of active) for(const s of Land.get(key).spawns) {
+      if(present.has(s.x+','+s.z)) continue;
+      const f=newFoe(s.kind,s.x,s.z,s.chapter);
+      a.foes.push(f);
+      a.spawns.add(f);
+    }
+    this.encounters(a,people,dt);
+    Land.trim(active);
+  }
   advance(a,people,dt) {
     const standing=people.some(p=>!p.g.down);
+    if(a.area==='maa') this.activate(a,people,dt);
     a.t += dt;
     a.heroes = [];
     a.fx = [];
     for (const p of people) {
       const {g,h} = p;
-      Object.assign(g,{foes:a.foes,shots:a.shots,drops:a.drops,credit:a.credit});
-      if (g.client===6 && p.resolved!==p.seq) {
+      Object.assign(g,{foes:a.foes,shots:a.shots,drops:a.drops,credit:a.credit,impact:g.client===7?a.impact:null});
+      if (g.client>=6 && p.resolved!==p.seq) {
         p.resolved=p.seq;
         p.inputStart=this.clock-dt;
       }
@@ -246,18 +364,26 @@ export class SharedWorld {
       if (g.down > 0) {
         g.down = Math.max(0,g.down-dt);
         if (!g.down) {
-          Object.assign(h,{x:g.rest.x,z:g.rest.z,hp:h.maxHp,word:g.fire?3:0,swing:0,dodge:0});
-          if (g.client===6) g.generation=(g.generation||0)+1;
+          Object.assign(h,{...(g.area==='maa'?Land.point(g.rest):{x:g.rest.x,z:g.rest.z}),hp:h.maxHp,word:g.fire?3:0,swing:0,dodge:0});
+          if(g.client===7) g.ground=new Set();
+          if (g.client>=6) g.generation=(g.generation||0)+1;
           g.fx.push(['wake']);
         }
         continue;
       }
       a.heroes.push(h);
       const input=p.input, start=g.fx.length;
+      const fired=a.shots.length;
       stepHero(g,h,input.tap ? {...input,hit:true} : input,dt);
+      // A departing archer leaves the shot in its original space, with
+      // the permissions it had at launch. Never send these flags to peers.
+      if(g.client===7) for(let i=fired;i<a.shots.length;i++) {
+        const {area,chapter,q,open,sword,generation}=g;
+        a.shots[i].access={area,chapter,q,open,sword,generation,session:p.id};
+      }
       for (const [key,kind] of [['tap','swing'],['dodge','dodge'],['cast','cast']]) {
         if (!input[key]) continue;
-        if (g.client!==6 || this.clock>=input[key]-1e-9 ||
+        if (g.client<6 || this.clock>=input[key]-1e-9 ||
             g.fx.slice(start).some(f=>f[0]===kind)) input[key]=false;
       }
     }
@@ -286,6 +412,7 @@ export class SharedWorld {
         return true;
       }
       if (KIND[f.kind].boss) for (const {g} of people) g.waitingForBoss=false;
+      if(a.area==='maa' && !people.some(p=>Land.around(p.h).includes(Land.block(f.x0/CELL,f.z0/CELL)))) return false;
       const fresh = newFoe(f.kind,f.x0,f.z0,f.chapter);
       a.foes.push(fresh);
       a.spawns.add(fresh);
@@ -294,11 +421,13 @@ export class SharedWorld {
     a.drops = a.drops.filter(d=>(d.t-=dt)>0);
     for (const p of people) {
       const {g,h} = p;
-      g.fx.push(...a.fx);
+      for(const event of a.fx) if(a.area!=='maa' || !Number.isFinite(event[1]) ||
+        Math.hypot(event[1]-h.x,event[2]-h.z)<34) g.fx.push(event);
       if (p.paused || g.down) continue;
       g.drops = a.drops;
       const rest=g.rest;
       nearThings(g,h,dt);
+      if(g.exploring && h.hp>0) this.explore(p);
       const fire=h.hp>0 && Saga.camp(g,h);
       const found=fire && !Saga.visit(h.path,fire);
       if (found || rest!==g.rest) this.change(p,()=>{
@@ -313,15 +442,24 @@ export class SharedWorld {
   }
   snapshot(p) {
     const g = p.g, a = this.place(g.area);
+    const nearby=o=>g.area!=='maa' || Math.hypot(o.x-p.h.x,o.z-p.h.z)<34;
     const others = [];
     for (const o of this.players.values()) {
-      if (o===p || o.g.area!==g.area) continue;
+      if (o===p || o.g.area!==g.area || !nearby(o.h)) continue;
       const {x,z,a,move,swing,combo,dodge,hp} = o.h;
       const {role,weapon,coat}=o.h.path;
       others.push({role,weapon,coat,id:o.id,name:o.name,outfit:o.outfit,x,z,a,move,swing,combo,dodge,hp,sword:o.g.sword});
     }
+    if(g.client===7) for(const f of a.foes) a.life(f);
     const timing={seq:p.seq};
-    if (g.client===6) {
+    if(g.exploring) {
+      timing.population={};
+      for(const o of this.players.values()) {
+        const area=Land.here(o.g);
+        timing.population[area]=(timing.population[area]||0)+1;
+      }
+    }
+    if (g.client>=6) {
       timing.generation=g.generation||0;
       timing.seq=p.resolved;
       timing.age=this.clock-(p.inputStart??this.clock);
@@ -331,7 +469,7 @@ export class SharedWorld {
     }
     return {...timing,result:p.result,t:this.clock,area:g.area,save:pack(g),down:g.down,
       hero:{...p.h,id:'me',path:Saga.view(p.h.path,g.chapter||1)},others,
-      foes:a.foes,shots:a.shots.map(({owner,step,cue,...s})=>g.client===6 && owner===p.key ? {...s,cue} : s),drops:a.drops,fx:g.fx.splice(0)};
+      foes:a.foes.filter(nearby),shots:a.shots.filter(nearby).map(({owner,step,cue,access,...s})=>g.client>=6 && owner===p.key ? {...s,cue} : s),drops:a.drops.filter(nearby),fx:g.fx.splice(0)};
   }
 }
 
@@ -491,7 +629,7 @@ export class WorldSession {
     if (!Number.isSafeInteger(m.seq) || m.seq<1) return this.drop(ws,4003,'sequence');
     s.active=now;
     if (!s.p) {
-      if (m.v!==3 && m.v!==4 && m.v!==5 && m.v!==6) return this.drop(ws,4002,'version');
+      if (m.v!==3 && m.v!==4 && m.v!==5 && m.v!==6 && m.v!==7 && m.v!==8) return this.drop(ws,4002,'version');
       if (typeof m.key!=='string' || !/^[a-f0-9]{32}$/.test(m.key)) return this.drop(ws,4003,'key');
       if (!unpack(m.save)) return this.drop(ws,4003,'save');
       const admit=g=>{
