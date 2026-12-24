@@ -70,3 +70,40 @@ hit at −30.6. The owner could barely hear music. In v16 the same recording at
 loop with the game's frequent effects on a phone. A fixed multiplier gives very
 different results for different recordings. Keep ambience below the music and
 check the music switch during a transition.
+
+### Shared mixes from #797
+
+Load `../../../lib/tausta-1/soitin.js` once before back.js, then configure it
+synchronously before the first gesture. See Crossi v2, Kirkkis v14 and Marjakori v4.
+
+```js
+window.AiPelitTausta?.select(['../musiikki-8/piilo', 1], {
+  default: [['../tehosteet-8/kirkkis', 1.7], ['../tehosteet-8/orava', 1.75]],
+  forest: [['../tehosteet-10/forest', .115]],
+});
+```
+
+A clip is [path relative to the player without .mp3, linear gain]. A null
+track skips music. Only selected URLs load after a visible gesture. Give a
+recording one definition and reuse it across families. Do not select a clip
+already loaded by the game's aanet-5. Cite the published SOURCE for reuse.
+`effect()` plays the default family. `effect(name, {vol, rate, delay, family})`
+rotates ready recordings. Multiply vol by distance attenuation, use delay in
+seconds, and use independent family names for local and remote voices.
+At most three simultaneous voices per family. True means handled (including
+hidden or capped), false or missing player calls for the existing fallback
+once. Never queue a missed hit. The next gesture retries missing files.
+`loop(name, {vol, rate})` returns the one handle for that name or null for
+unknown sounds. Call its set({vol, rate}) as needed and stop() on exit,
+even before loading finishes. The handle keeps the latest settings through
+page suspension. Music uses the saved menu switch. allowMusic(false) gates
+only the track temporarily, allowMusic(true) restores the saved choice.
+The master slider covers both and all legacy sounds.
+
+First mixes reuse published files without edits or generation. Each track
+is 240620 bytes and 30 s. Mono decoded RMS at 100% master is −36.0 dBFS
+for vauhti × .374, −36.1 for piilo × 1 and −36.0 for rauha × .745.
+Crossi's kartti × .45 × .14 is −34.6 at full throttle, wood −33.1 to −32.9.
+Kirkkis forest × .115 is −45.1, spotting about −33. Marjakori swaps
+are −33.4 and −33.5, falls about −32. Exact clip bytes and sources are in
+the original version folders.

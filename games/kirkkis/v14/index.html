@@ -471,36 +471,39 @@ function restart(p) {
   const k = p.heard;
   if (k) { p.tr.snap(k.s, k); p.x = k.x; p.y = k.y; p.a = k.a; } else p.tr.reset();
 }
-function show(ev) {
+function show(ev, fresh = true) {
+  const heard = fresh && !document.hidden;
+  const cue = name => heard && window.AiPelitTausta?.effect(name);
   const p = people[ev[1]];
   switch (ev[0]) {
     case 'count':
+      cue('count');
       if (mode === 'hippa') {
         say(seeker, '1, 2, 3…', 2);
         toast(seeker === player ? 'Olet hippa! Laske…' : `${seeker.name} on hippa – pakene!`, 2.5);
       } else if (seeker === player) toast('Laske silmät kiinni!', 2);
       else { say(seeker, '1, 2, 3…', 2); toast(`${seeker.name} laskee – piiloudu!`, 2.5); }
       break;
-    case 'ready': say(seeker, 'Valmis tai ei, täältä tullaan!', 2.2); sfx.ready(); break;
+    case 'ready': say(seeker, 'Valmis tai ei, täältä tullaan!', 2.2); if (heard) sfx.ready(); break;
     case 'say': if (p) say(p, ev[2], ev[3]); break;
     case 'spot':
       if (!p) break;
       if (seeker === player) toast(`Näit ${gen(p.name)}! Pesään!`);
       else if (p === player) toast('Sinut nähtiin! Juokse pesään!');
       say(seeker, `Näin ${p === player ? 'sinut' : gen(p.name)}!`);
-      sfx.spot();
+      if (heard) sfx.spot();
       break;
     case 'save':
       if (!p) break;
       say(p, 'Omat nimet!', 2);
       if (p === player) toast('Pelastuit! 🎉', 2.5); else if (seeker === player) toast(`${p.name} pelastui`);
-      sfx.save();
+      cue('save'); if (heard) sfx.save();
       break;
     case 'kirk': {
       const seen = ev[1].map(i => people[i]).filter(Boolean);
       say(seeker, seen.map(h => (h === player ? 'Sinun' : gen(h.name)) + ' nimet').join(', ') + '!', 2.4);
       if (seen.includes(player)) toast('Sinut nimettiin! 😱', 2.5); else if (seeker === player) toast('Nimesit! ✋', 1.6);
-      sfx.kirkkis();
+      if (heard) sfx.kirkkis();
       break;
     }
     case 'all': // "Kaikki pelastettu!": everyone hides again, and the same seeker counts at the base.
@@ -509,14 +512,14 @@ function show(ev) {
       else toast('Kaikki pelastettu! Piiloudu!', 2.6);
       restart(seeker);
       say(seeker, '1, 2, 3…', 2.6);
-      sfx.all();
+      cue('all'); if (heard) sfx.all();
       break;
-    case 'timeup': toast('Aika loppui!', 2); break;
+    case 'timeup': cue('timeout'); toast('Aika loppui!', 2); break;
     case 'found': // Piilosta: seen is found.
       if (!p) break;
       say(seeker, `Löysin ${p === player ? 'sinut' : gen(p.name)}!`, 2);
       if (p === player) toast('Sinut löydettiin! 😱', 2.5); else if (seeker === player) toast(`Löysit ${gen(p.name)}! 🔎`, 1.8);
-      sfx.spot();
+      if (heard) sfx.spot();
       break;
     case 'tag': { // Hippa: p is it now, tagged by ev[2].
       const by = people[ev[2]];
@@ -529,7 +532,7 @@ function show(ev) {
       else if (by === player) toast(`Hippasit ${gen(p.name)}! Pakene! 💨`, 2.2);
       else toast(`${p.name} on hippa`, 1.6);
       if (by === player) { statsH.hippasit++; save('tilasto-hippa', statsH); }
-      sfx.kirkkis();
+      cue('tag'); if (heard) sfx.kirkkis();
       break;
     }
   }
@@ -856,7 +859,20 @@ function runnerBot(p, dt) {
 // eyes too, the way one walks, as in v1–v6.
 const STICK = 46, PUSH = 84; // the stick's ring, and how far a push sprints
 let joy = null, eye = null; // the walking finger, and the looking finger
+let forestLoop, stride = 0;
+function yardSound(distance, bush, sprinting) {
+  const audio = window.AiPelitTausta;
+  if (!audio || !distance) return;
+  if (!bush && bushAt(player.x, player.y)) audio.effect('hide');
+  if (player.spr && !sprinting) audio.effect('sprint');
+  stride += distance;
+  if (stride >= 1.35) {
+    stride = 0;
+    audio.effect('step', {family: 'self', vol: player.spr ? .7 : .43, rate: player.spr ? 1.16 : 1});
+  }
+}
 function movePlayer(dt) {
+  const oldX = player.x, oldY = player.y, sprinting = player.spr;
   player.moving = 0; player.spr = false;
   if (player.freeze > 0) player.freeze -= dt;
   if (player.noBack > 0) player.noBack -= dt;
@@ -876,6 +892,8 @@ function movePlayer(dt) {
       player.moving = s;
     }
   }
+  if (phase !== 'end' && player.moving)
+    yardSound(Math.hypot(player.x-oldX, player.y-oldY), bushAt(oldX, oldY), sprinting);
   breathe(player, dt);
 }
 c.addEventListener('pointerdown', e => {
@@ -957,7 +975,7 @@ const sfx = {
   save() { A.play('onnistui', { vol: 0.3, rate: 1.15 }) || saveBeep(); },
   all() { A.play('voitto', { vol: 0.8 }) || saveBeep(); },
   // A footstep on grass, each a little different so a run does not sound like a clock.
-  step() { A.play('ruoho', { vol: 0.45, rate: 0.9 + Math.random() * 0.2 }) || tone(140, 0.06, 'triangle', 0.05, 90); },
+  step() { window.AiPelitTausta?.effect('step') || A.play('ruoho', { vol: 0.45 }) || tone(140, 0.06, 'triangle', 0.05, 90); },
 };
 
 // ---------- Drawing ----------
@@ -1482,7 +1500,7 @@ function guestStart(m) {
   if ((m.ph !== 'count' && m.ph !== 'seek') || !castFrom(m)) return;
   overStart = false;
   phase = m.ph; timer = m.tm;
-  if (m.ph === 'count' && m.tm > M().count - 1) show(['count', 0]);
+  if (m.ph === 'count' && m.tm > M().count - 1) show(['count', 0], false);
   menu.classList.add('hidden');
 }
 // The round is over: this phone saves its result once per round, however many times it hears so.
@@ -1493,6 +1511,7 @@ function guestEnd(m) {
   if (overStart) endT = 0; // it ended while this page was away: straight to the room
   menu.classList.add('hidden');
 }
+let audioRound, audioStamp;
 function guestState(m, snap) {
   if (!m.p || m.p.length !== people.length) return;
   // Hippa: who is it changes in the round.
@@ -1514,7 +1533,12 @@ function guestState(m, snap) {
   if ((m.ph === 'count' || m.ph === 'seek') && (phase === 'count' || phase === 'seek')) phase = m.ph;
   if (Number.isFinite(m.tm)) timer = m.tm;
   seekLeft = Number.isFinite(m.sl) ? m.sl : null;
-  for (const ev of m.ev || []) show(ev);
+  const round = R.code + ':' + m.round;
+  if (round !== audioRound) { audioRound = round; audioStamp = -Infinity; }
+  const fresh = m.t === 'ks' && Number.isFinite(m.s) && m.s > audioStamp;
+  if (m.t === 'kfin') audioStamp = Infinity;
+  else if (Number.isFinite(m.s)) audioStamp = Math.max(audioStamp, m.s);
+  for (const ev of m.ev || []) show(ev, fresh);
 }
 function guestStep(dt) {
   if (phase === 'end') { endT -= dt; if (endT <= 0) afterRound(); return; }
@@ -1560,6 +1584,11 @@ function frame(now) {
   // Once the player is out, the rest of the round plays out faster (alone only: friends still play).
   const out = !R.inRoom && phase === 'seek' && player.role === 'hider' && !active(player);
   for (let i = 0; i < (out ? 3 : 1); i++) step(dt);
+  if ((phase === 'count' || phase === 'seek') && !(R.inRoom && R.paused)) {
+    if (!forestLoop) forestLoop = window.AiPelitTausta?.loop('forest');
+  } else {
+    forestLoop?.stop(); forestLoop = null; stride = 0;
+  }
   // v12 (#480): the host's rules keep a friend's newest spot, but the screen draws it smoothly, a moment back.
   const kept = R.isHost ? people.filter(p => p.ctrl === 'remote' && p.tr.size()).map(p => {
     const k = [p, p.x, p.y, p.a], o = p.tr.at(); p.x = o.x; p.y = o.y; p.a = o.a; return k; }) : [];
@@ -1570,7 +1599,21 @@ function frame(now) {
 showMenu();
 requestAnimationFrame(frame);
 </script>
-<script src="../../../lib/musiikki-8/soitin.js" data-theme="piilo" data-effect="kirkkis"></script>
+<script src="../../../lib/tausta-1/soitin.js"></script>
+<script>
+window.AiPelitTausta?.select(['../musiikki-8/piilo', 1], {
+  default: [['../tehosteet-8/kirkkis', 1.7], ['../tehosteet-8/orava', 1.75]],
+  step: [['../tehosteet-8/koulupako', 1.6], ['../aanet-5/askel2', .38], ['../aanet-5/askel', .32]],
+  hide: [['../tehosteet-8/koipeliini', 1.6]],
+  forest: [['../tehosteet-10/forest', .115]],
+  sprint: [['../aanet-5/suhahdus', .15]],
+  save: [['../aanet-5/ponnistus', .22]],
+  all: [['../aanet-5/kupla', .19]],
+  tag: [['../aanet-5/osuma', .31]],
+  count: [['../aanet-5/puu', .25]],
+  timeout: [['../aanet-5/naksu', .52]],
+});
+</script>
 <script src="../../../back.js"></script>
 </body>
 </html>

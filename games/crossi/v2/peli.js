@@ -45,10 +45,11 @@ function again() { S.got = S.kept.slice(); place(); }
 function stepRun() {
   const b = S.bike, c = S.course, input = { gas: on.kaasu, brake: on.jarru, lean: (on.eteen ? 1 : 0) - (on.taakse ? 1 : 0) };
   // The clock waits for the first press, then runs through crashes too.
-  if (!S.started) { if (!input.gas && !input.brake && !input.lean) return; S.started = true; }
+  if (!S.started) { if (!input.gas && !input.brake && !input.lean) return; S.started = true; window.AiPelitTausta?.effect('start'); }
   S.steps++;
   b.hit = 0;
   stepBike(b, b.crashed ? { lean: 0 } : input, c.ground);
+  if (!b.crashed) roadSound(b, input);
   if (b.hit > 3.5 && !S.down) { thud(b.hit); puff(b.rear, 5); }
   if (b.crashed) {
     if (!S.down) { S.crashes++; keepCrash(); play(b.wet ? 'litsahdus' : 'kolari', 0.35); puff(b, 14, b.wet); buzz(); }
@@ -62,7 +63,7 @@ function stepRun() {
     if (Math.min(Math.hypot(x - b.x, y - b.y), Math.hypot(x - hx, y - hy)) < 1) { S.got[i] = true; play('nams', 0.4); }
   });
   if (S.check < c.checks.length && b.x >= c.checks[S.check][0]) {
-    S.check++; S.kept = S.got.slice(); keep(); play('onnistui', 0.25); say('Välipiste!');
+    S.check++; S.kept = S.got.slice(); keep(); play('onnistui', 0.25); window.AiPelitTausta?.effect('check'); say('Välipiste!');
   }
   if (b.x >= c.finish) finish();
 }
@@ -114,14 +115,39 @@ const A = window.AiPelitAanet;
 let engine = null;
 if (A) A.load(['kartti', 'nams', 'onnistui', 'kolari', 'litsahdus', 'lasku']);
 function play(name, vol) { if (A) A.play(name, { vol }); }
-function thud(v) { play('lasku', Math.min(0.4, v * 0.04)); }
+function thud(v) {
+  const vol = Math.min(1, v / 8);
+  if (!window.AiPelitTausta?.effect('spring', {vol})) play('lasku', vol * .32);
+}
+function roadSound(b, input) {
+  const audio = window.AiPelitTausta;
+  if (!audio) return;
+  for (const w of [b.front, b.rear]) {
+    if (w.wood && w.wood !== w.heardWood) audio.effect('wood');
+    w.heardWood = w.wood;
+  }
+  const moving = Math.abs(b.vx) > 1;
+  if (!b.rear.ground && !b.front.ground) {
+    b.airSteps = (b.airSteps || 0) + 1;
+    if (b.airSteps === 55 && moving) audio.effect('lift');
+    return;
+  }
+  b.airSteps = 0;
+  if (input.brake && !b.braking && moving) audio.effect('brake');
+  b.braking = input.brake;
+  if (moving && b.rear.ground && !b.rear.wood && S.steps >= (b.gritAt || 0)) {
+    const speed = Math.min(1, Math.abs(b.vx) / 12);
+    audio.effect('dirt', {rate: .85 + .4 * speed, vol: input.gas ? 1 : .6});
+    b.gritAt = S.steps + Math.round(STEPS * (.55 - .27 * speed));
+  }
+}
 function buzz() { try { if (navigator.vibrate) navigator.vibrate(60); } catch (e) { /* no motor */ } }
 function hum() {
   if (!A) return;
   if (mode !== 'ajo' || S.bike.crashed) { if (engine) { engine.stop(); engine = null; } return; }
-  if (!engine) engine = A.loop('kartti', { vol: 0.2 });
+  if (!engine) engine = A.loop('kartti', { vol: 0.08 });
   const spin = Math.min(1, Math.abs(S.bike.rear.w) / BIKE.topSpin);
-  engine.set({ rate: 0.55 + 0.9 * spin + (on.kaasu ? 0.12 : 0), vol: on.kaasu ? 0.32 : 0.16 });
+  engine.set({ rate: 0.55 + 0.9 * spin + (on.kaasu ? 0.12 : 0), vol: on.kaasu ? 0.14 : 0.075 });
 }
 
 function puff(at, n, wet) {

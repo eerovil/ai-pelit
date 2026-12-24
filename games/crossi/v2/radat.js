@@ -18,7 +18,13 @@ function pen() {
     kick: (w, h) => (curve(w, u => h * u * u), p),                             // a ramp, steepest at its lip
     land: (w, h) => (curve(w, u => -h * (1 - (1 - u) * (1 - u))), p),          // down, soft at the foot
     step: h => (to(t.x + (h > 0 ? 0.5 * h : 0.04), t.y + h), p),               // a ledge up or an edge down
-    log: r => (curve(2 * r, u => r * Math.sin(Math.PI * u), 8), p),
+    log: r => {
+      const first = line().length;
+      curve(2 * r, u => r * Math.sin(Math.PI * u), 8);
+      // Mark the end point of each wooden segment with the same sound identity.
+      for (const point of line().slice(first)) point.wood = first;
+      return p;
+    },
     // Water between two banks; the far one is `h` higher or lower.
     gap: (w, h = 0) => {
       const x0 = t.x, y = Math.min(t.y, t.y + h) - 1.8;
