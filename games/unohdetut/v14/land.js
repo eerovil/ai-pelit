@@ -213,13 +213,27 @@ const Land=(()=>{
     }
     const next=steps.get(x+','+z);
     if(!next) return goal;
-    let [a,b]=next;
-    for(let i=0;i<4;i++) {
-      const p=steps.get(a+','+b);
-      if(!p || p[0]!==x && p[1]!==z) break;
-      [a,b]=p;
+    // Aim beyond grid turns on open ground. Work back from the farthest
+    // step so the arrow still follows narrow bends around trees and water.
+    const ahead=[next];
+    for(let i=0;i<5;i++) {
+      const p=steps.get(ahead[i].join(','));
+      if(!p) break;
+      ahead.push(p);
     }
-    return {x:mid(a),z:mid(b)};
+    const view=g.ground?{...g,ground:null}:g;
+    for(let i=ahead.length-1;i>=0;i--) {
+      const [a,b]=ahead[i],dx=mid(a)-h.x,dz=mid(b)-h.z;
+      // Cover the corner between samples (0.45² > HERO.r² + 0.15²).
+      const n=Math.ceil(Math.hypot(dx,dz)/0.3);
+      let j=1;
+      for(;j<=n;j++) {
+        const u=h.x+dx*j/n,v=h.z+dz*j/n;
+        if(!fits(view,u,v,HERO.r+0.03) || tile(Math.floor(u/CELL),Math.floor(v/CELL))==='G') break;
+      }
+      if(j>n) return {x:mid(a),z:mid(b)};
+    }
+    return {x:mid(x),z:mid(z)};
   }
   function target(g) {
     const h=g.heroes[0];
