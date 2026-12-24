@@ -14,7 +14,7 @@ def golf_phones(site,browser):
         contexts.append(ctx)
         ctx.add_init_script("localStorage.setItem('ai-pelit:_pelaaja:nimi',"+json.dumps(json.dumps(name))+")")
         p=ctx.new_page();p.errors=[];p.on('pageerror',lambda e:p.errors.append(str(e)))
-        relay.attach(p);p.goto(site.url+'games/minigolf/v5/');p.evaluate(PLAN)
+        relay.attach(p);p.goto(site.url+'games/minigolf/v6/');p.evaluate(PLAN)
         return p
     yield phone
     for c in contexts:
