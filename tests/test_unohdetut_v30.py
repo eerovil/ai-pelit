@@ -2767,7 +2767,13 @@ def test_morning_over_link(site,context):
       return [idle,delta[0],Math.min(...delta)];
     }""")
     assert movement[0]==0 and movement[1]>0 and movement[2]>=0,movement
-    play=PLAY.replace("if (mode === 'play') tick(1 / 60);","if (mode === 'play') tick(1 / 60); network();").replace(
+    # PLAY holds the animation loop. Render incomplete terrain as the phone does
+    # so a snapshot alone cannot make three new blocks passable at once.
+    play=PLAY.replace("if (mode === 'play') tick(1 / 60);", """
+        if (mode === 'play') tick(1 / 60);
+        network();
+        if(game.ground?.size<9) G3D.draw(game,1/60,i*1000/60);
+    """).replace(
         "up('talk'); continue;", "up('talk');network(); continue;")
     p.evaluate("messages=writes=0")
     got=p.evaluate(play,[DAWN_CHOICE,510])
