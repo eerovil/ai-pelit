@@ -120,7 +120,7 @@ window.THREE_LIB.then(T => {
       if(o.material?.isMeshBasicMaterial && o.material!==fireMat) o.material.dispose();
     });
   }
-  function scenery(g,h) {
+  function scenery(g,h,prepare=false) {
     const outdoor=g.area==='maa', keys=outdoor?Land.around(h):[g.area];
     if(outdoor) Land.trim(new Set(keys));
     for(const [key,c] of chunks) if(!keys.includes(key) || c.block?.missing && !Land.get(key).missing) {
@@ -131,6 +131,8 @@ window.THREE_LIB.then(T => {
     // over successive frames, keeping the centre and full restores synchronous.
     const stagger=outdoor && chunks.size>=6 && chunks.has(keys[4]) && Land.here(g)==='12:aamu';
     for(const key of keys) if(!chunks.has(key)) {
+      // Several snapshots can arrive before one draw. Only the draw builds the next block.
+      if(stagger && prepare) break;
       const block=outdoor?Land.get(key):null;
       build(g.area,block);
       chunks.set(key,{block,place,fires,thicket,panes,runeStone});
@@ -156,7 +158,7 @@ window.THREE_LIB.then(T => {
     sky.color.lerp(new T.Color(L.sky),.05); sky.groundColor.lerp(new T.Color(L.low),.05);
     sky.intensity+=(L.h-sky.intensity)*.05; sun.color.lerp(new T.Color(L.sun),.05); sun.intensity+=(L.s-sun.intensity)*.05;
   }
-  G3D.prepare=g=>scenery(g,g.heroes[0]);
+  G3D.prepare=g=>scenery(g,g.heroes[0],true);
   function build(id,block) {
     place=new T.Group(); scene.add(place); fires=[]; panes={}; thicket=[]; runeStone=null; here=id;
     const area=AREAS[id],x0=block?.x0||0,z0=block?.z0||0;
