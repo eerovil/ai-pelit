@@ -318,8 +318,14 @@ async def measure(url, args):
             if args.swap:
                 await swap_files(tab, args.swap)
             await tab.call("Page.addScriptToEvaluateOnNewDocument", source=HOOK % json.dumps(args.gfx or {}))
-            await tab.call("Page.navigate", url=url)
+            nav = await tab.call("Page.navigate", url=url)
+            if nav.get("errorText"):  # Chrome shows its own error page, which would measure at 60 fps
+                raise RuntimeError(f"page did not load: {nav['errorText']}")
             await asyncio.sleep(args.load)
+            status = (await tab.call("Runtime.evaluate", returnByValue=True,
+                expression="(performance.getEntriesByType('navigation')[0] || {}).responseStatus || 0"))["result"]["value"]
+            if status >= 400:  # 0: a Chrome too old to say (before 109)
+                raise RuntimeError(f"page did not load: HTTP {status}")
             size = json.loads((await tab.call("Runtime.evaluate",
                 expression="JSON.stringify([innerWidth, innerHeight])", returnByValue=True))["result"]["value"])
             taps = args.tap or [f"{size[0] / 2},{size[1] / 2}"] * 2
