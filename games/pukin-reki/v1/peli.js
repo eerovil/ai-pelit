@@ -7,7 +7,7 @@ var Peli = (function () {
   var ROUND_KEY = 'ai-pelit:pukin-reki:kierros', SAVE_KEY = 'ai-pelit:pukin-reki:tallenne';
   var RULES = {
     lasi: ['ei mitään päälle', 'Lasin päällä ei saa olla mitään.'],
-    raskas: ['pohjalle asti', 'Painavan paketin pitää koskea reen pohjaa.'],
+    raskas: ['pohjalle', 'Painavan paketin pitää koskea reen pohjaa.'],
     koira: ['ei kinkun viereen', 'Koira ei saa olla kinkun vieressä!']
   };
   var LEVELS = [];

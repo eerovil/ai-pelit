@@ -100,8 +100,11 @@ def test_levels_are_solvable_and_every_chapter_is_harder_than_the_one_before(gam
 
 
 @pytest.mark.parametrize("size", SIZES)
-def test_every_screen_fits_without_scrolling(game, size):
+@pytest.mark.parametrize("wide", [False, True])
+def test_every_screen_fits_without_scrolling(game, size, wide):
     page = game(size)
+    if wide:  # a phone whose letters are wider than this machine's
+        page.add_style_tag(content="body, button { letter-spacing: .09em; }")
     fits = """sel => [...document.querySelectorAll(sel)].every(e => { const b = e.getBoundingClientRect();
       return b.left >= 0 && b.top >= 0 && b.right <= innerWidth + .5 && b.bottom <= innerHeight + .5 && e.scrollWidth <= e.clientWidth + 1; })"""
     assert page.evaluate(fits, "#valikko button, h1, #selitys, #luvut h2")
