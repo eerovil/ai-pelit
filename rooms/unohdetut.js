@@ -1,15 +1,17 @@
 // One simulation per world. The private save key never appears in a snapshot.
-import '../games/unohdetut/v23/chapter1.js';
-import '../games/unohdetut/v23/chapters.js';
-import '../games/unohdetut/v23/chapter2.js';
-import '../games/unohdetut/v23/chapter3.js';
-import '../games/unohdetut/v23/chapter4.js';
-import '../games/unohdetut/v23/chapter5.js';
-import '../games/unohdetut/v23/chapter6.js';
-import '../games/unohdetut/v23/world.js';
-import "../games/unohdetut/v23/land.js";
-import '../games/unohdetut/v23/path.js';
-import '../games/unohdetut/v23/foes.js';
+import '../games/unohdetut/v25/chapter1.js';
+import '../games/unohdetut/v25/chapters.js';
+import '../games/unohdetut/v25/chapter2.js';
+import '../games/unohdetut/v25/chapter3.js';
+import '../games/unohdetut/v25/chapter4.js';
+import '../games/unohdetut/v25/chapter5.js';
+import '../games/unohdetut/v25/chapter6.js';
+import '../games/unohdetut/v25/chapter7.js';
+import '../games/unohdetut/v25/chapter8.js';
+import '../games/unohdetut/v25/world.js';
+import "../games/unohdetut/v25/land.js";
+import '../games/unohdetut/v25/path.js';
+import '../games/unohdetut/v25/foes.js';
 
 export class SharedWorld {
   constructor(storage, transaction=fn=>fn()) {
@@ -57,7 +59,7 @@ export class SharedWorld {
     const s=row?.stats;
     return [3,5,8,10,17,21].includes(row?.schema) && !!s?.path &&
       (row.schema>=10)===(s.path.role===undefined) &&
-      (row.schema===21 ? Number.isSafeInteger(s.path.serial) : (row.schema===17)===(s.path.jobs!==undefined)) && s?.registered && s.story &&
+      (row.schema===21 ? Number.isSafeInteger(s.path.serial) : (row.schema===17)===(s.path.jobs!==undefined)) && s?.registered && s.story && Chapters.validMill(s.story) &&
       (s.story.chapter<4 || (s.path.quests?.length===300 &&
         Chapters.get(4).validEnding({chapter:s.story.chapter,q:s.story.step,first:s.story.first,seen:s.story.seen,heroes:[s]}))) &&
       Number.isSafeInteger(row.rev) && row.rev>=0 && s.rev===row.rev &&
@@ -263,17 +265,25 @@ export class SharedWorld {
       const ending=Number(match?.[2]);
       p.seq=m.seq;
       p.result={seq:m.seq,ok:false};
-      if(!match || p.talk!=='lautta' || Number(match[1])!==p.ferry) return;
+      if(!match || !['lautta','sampo'].includes(p.talk) || Number(match[1])!==p.ferry) return;
+      const prompt=p.talk;
       p.talk=p.ferry=null;
       p.input={}; p.paused=false;
       const {g,h}=p;
       if(!ending || g.down || h.hp<=0 || p.talkRev!==g.rev || m.rev!==g.rev ||
-          spotNear(g,h)?.id!=='lautta') return;
+          spotNear(g,h)?.id!==prompt) return;
       // The private row decides even on a replay. Never spread a client save.
       this.transaction(()=>{
         const old=this.storage.get('reward:'+p.key);
         if(!this.validRow(old) || old.rev!==g.rev) throw Error('Stale ferry');
         const s=old.stats;
+        if(prompt==='sampo') {
+          if(s.story.chapter!==8 || s.story.step!==3 || ending>2) return;
+          Object.assign(g,{mill:ending,q:4,rev:g.rev+1});
+          this.store(p.key,g,old.won);
+          p.result={seq:m.seq,ok:true,mill:ending};
+          return;
+        }
         const patch=Chapters.get(4).selection({...s.story,q:s.story.step,heroes:[s]},ending);
         if(!patch) return;
         if(patch.seen) {
@@ -304,7 +314,7 @@ export class SharedWorld {
       const s = spotNear(p.g,p.h);
       if (s && (s.id!=='vene4' || p.river) && s.id === m.talk && !p.g.down && !p.talk) {
         p.talk=s.id;
-        if(s.id==='lautta') p.ferry=++this.serial;
+        if(s.id==='lautta' || s.id==='sampo' && !p.g.mill) p.ferry=++this.serial;
         p.talkRev=p.g.rev;
       }
     }
@@ -375,7 +385,7 @@ export class SharedWorld {
     // Split at the locked impact. An input coming off cooldown after
     // this instant must not affect it, even in a long frame.
     for(const f of this.places.maa?.foes||[]) {
-      if(['louhi','velka'].includes(f.kind) && f.st==='wind' && f.t>1e-9 && f.t<dt-1e-9) {
+      if((['louhi','velka'].includes(f.kind) || f.casts) && f.st==='wind' && f.t>1e-9 && f.t<dt-1e-9) {
         const first=f.t;
         this.step(first);
         this.step(dt-first);
@@ -464,9 +474,10 @@ export class SharedWorld {
     Chapters.prune(pinned);
     const home=f=>Land.block(f.x0/CELL,f.z0/CELL);
     // Removing the encounter also drops its summons and weakly held credit.
-    const empty=!people.some(p=>!p.g.down && Land.here(p.g)==='6:kari');
-    const abandoned=o=>empty && Land.boundary(o.x,o.z)==='6:kari';
-    if(empty) a.shots=a.shots.filter(s=>!abandoned(s));
+    const empty=new Set(Chapters.halls);
+    for(const p of people) if(!p.g.down) empty.delete(Land.here(p.g));
+    const abandoned=o=>empty.has(Land.boundary(o.x,o.z));
+    if(empty.size) a.shots=a.shots.filter(s=>!abandoned(s));
     const keep=f=>!abandoned(f) && (active.has(home(f)) || active.has(Land.block(f.x/CELL,f.z/CELL)));
     a.lights=a.lights.filter(l=>active.has(Land.block(l.x/CELL,l.z/CELL)));
     a.foes=a.foes.filter(keep);
@@ -485,7 +496,7 @@ export class SharedWorld {
   light(a,p,x,z) {
     const {g,key}=p;
     const {area,chapter,q,sword,open}=g;
-    const access={area,chapter,q,sword,open,session:p.id};
+    const access={area,origin:Land.here(g),chapter,q,sword,open,session:p.id};
     a.lights.push({id:++this.serial,x,z,start:this.clock,end:this.clock+3,owner:key,access,seen:new WeakSet()});
     if(area==='maa' && ['3:sirppi','4:ruoko'].includes(Land.here(g)) && p.h.path.jobs)
       this.change(p,()=>Saga.advanceJob(g,p.h,null,true));
@@ -628,7 +639,7 @@ export class SharedWorld {
       // the permissions it had at launch. Never send these flags to peers.
       if(g.client===7) for(let i=fired;i<a.shots.length;i++) {
         const {area,chapter,q,open,sword,generation}=g;
-        a.shots[i].access={area,chapter,q,open,sword,generation,hunts:Saga.hunts(h.path),session:p.id};
+        a.shots[i].access={area,origin:Land.here(g),chapter,q,open,sword,generation,hunts:Saga.hunts(h.path),session:p.id};
       }
       for (const [key,kind] of [['tap','swing'],['dodge','dodge'],['cast','cast']]) {
         if (!input[key]) continue;
@@ -646,7 +657,7 @@ export class SharedWorld {
     for (const f of a.foes) {
       f.slow=Math.max(0,(f.slow||0)-dt);
       if(a.lights.length) flinch(a,f);
-      stepFoe(a,f,f.slow && f.kind!=='louhi'?dt*.5:dt);
+      stepFoe(a,f,f.slow && f.kind!=='louhi' && !f.casts?dt*.5:dt);
       if(a.lights.length) flinch(a,f);
       if (f.st==='idle' && f.hp===f.maxHp) this.credit.delete(f);
     }
@@ -685,7 +696,7 @@ export class SharedWorld {
       const {g,h} = p;
       for(const event of a.fx) if(a.area!=='maa' || !Number.isFinite(event[1]) ||
         Math.hypot(event[1]-h.x,event[2]-h.z)<34 &&
-        (g.through>=6 || Land.chapter(Land.region(Math.floor(event[1]/CELL),Math.floor(event[2]/CELL)))<6)) g.fx.push(event);
+        (g.through>=Chapters.atlas.size || Land.chapter(Land.region(Math.floor(event[1]/CELL),Math.floor(event[2]/CELL)))<=g.through)) g.fx.push(event);
       if(h.path.refund && !p.talk && !this.fighting(p)) this.change(p,()=>Saga.reset(h));
       if (p.paused || g.down) continue;
       g.drops = a.drops;
@@ -707,7 +718,7 @@ export class SharedWorld {
   snapshot(p) {
     const g = p.g, a = this.place(g.area);
     const nearby=o=>g.area!=='maa' || Math.hypot(o.x-p.h.x,o.z-p.h.z)<34 &&
-      (g.through>=6 || Land.chapter(Land.region(Math.floor(o.x/CELL),Math.floor(o.z/CELL)))<6);
+      (g.through>=Chapters.atlas.size || Land.chapter(Land.region(Math.floor(o.x/CELL),Math.floor(o.z/CELL)))<=g.through);
     const others = [];
     for (const o of this.players.values()) {
       if (o===p || o.g.area!==g.area || !nearby(o.h)) continue;
@@ -908,7 +919,7 @@ export class WorldSession {
       if (m.v!==21) return this.drop(ws,4002,'version');
       if(m.probe===true && !s.probed) {
         s.probed=true;
-        ws.send(JSON.stringify({version:21,...(m.through===6?{through:6}:{}),...(m.sampo?{sampo:true}:{})}));
+        ws.send(JSON.stringify({version:21,...(m.through>=6 && Chapters.atlas.has(m.through)?{through:m.through}:{}),...(m.sampo?{sampo:true}:{})}));
         return;
       }
       if (typeof m.key!=='string' || !/^[a-f0-9]{32}$/.test(m.key)) return this.drop(ws,4003,'key');
@@ -928,7 +939,7 @@ export class WorldSession {
       };
       if(this.slow) return this.drop(ws,4001,'full');
       const outfit=typeof m.outfit==='string' && /^[a-z0-9_-]{1,48}$/i.test(m.outfit) ? m.outfit : 'haalari';
-      s.p=this.world.join(m.key,m.save,this.cleanName(m.name)||'Kulkija',outfit,m.v,admit,m.tuonela===true,m.sampo===true,m.through===6?6:5);
+      s.p=this.world.join(m.key,m.save,this.cleanName(m.name)||'Kulkija',outfit,m.v,admit,m.tuonela===true,m.sampo===true,m.through>=6 && Chapters.atlas.has(m.through)?m.through:5);
       if (!s.p && this.sockets.has(ws)) return this.drop(ws,4003,'save');
       if(!s.p) return;
     }

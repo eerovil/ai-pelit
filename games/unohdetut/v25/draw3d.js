@@ -22,6 +22,8 @@ window.THREE_LIB.then(T => {
   const gfx = window.AiPelitGrafiikka ? AiPelitGrafiikka.setup(T, rd, scene, { sky: false, clouds: 0 }) : null;
   const layer = (m, n) => gfx ? gfx.layer(m, n) : m;
   const LOOK = {
+    lid:{fog:'#594877',sky:'#cab8ec',low:'#443070',sun:'#ffdfa7',s:1.55,h:1.35,snow:'#47618a',path:'#63c6c5'},
+    gold:{fog:'#867355',sky:'#ffedaf',low:'#544568',sun:'#ffe2a0',s:1.55,h:1.35,snow:'#54856a',path:'#e5b34d'},
     salt:{fog:'#59b0bb',sky:'#edffff',low:'#617e9a',sun:'#ffe2ae',s:1.55,h:1.35,snow:'#b1e3df',path:'#f1ba6d'},
     sampo:{fog:'#c47938',sky:'#ffe7ab',low:'#d69a58',sun:'#fff0cc',s:1.55,h:1.35,snow:'#b38535',path:'#f7cd86'},
     tuonela:{fog:'#201336',sky:'#dcf5ff',low:'#996899',sun:'#ffe2ae',s:1.55,h:1.4,snow:'#508187',path:'#c09a79'},
@@ -65,6 +67,9 @@ window.THREE_LIB.then(T => {
     sapling: join([[cone, '#3c7a63', 0, 0.35, 0, 0.3, 0.6, 0.3], [cone, '#4a8a72', 0, 0.65, 0, 0.2, 0.45, 0.2], [cone, '#f3f8ff', 0, 0.82, 0, 0.1, 0.2, 0.1]]),
     shroom: join([[rod, '#d9d3c4', 0, 0.12, 0, 0.05, 0.25, 0.05], [ball, '#49d6c0', 0, 0.27, 0, 0.17, 0.1, 0.17], [rod, '#d9d3c4', 0.22, 0.08, 0.08, 0.03, 0.16, 0.03], [ball, '#6ff0d8', 0.22, 0.18, 0.08, 0.1, 0.07, 0.1]]),
   });
+  GEO.mint=join([[box,'#863549',0,.86,0,2.1,1.72,2.1],[cone,'#ed991b',0,2.06,0,1.86,1.52,1.86],
+    [ball,'#ffe580',0,2.88,0,.24],[box,'#3f2438',0,.61,1.07,.72,1.24,.08],
+    ...[-1,1].map(d=>[box,'#ffec81',d*.71,.97,1.07,.36,.55,.09])]);
   GEO.salt=join([-1,0,1].map(i=>[cone,i?'#c5f6ff':'#fffaf5',i*.36,.3,0,.32,i?.82:1.47,.36,0,0,-i*.38]));
   GEO.rye=join(Array.from({length:13},(_,i)=>{
     const x=Math.sin(9*i),z=Math.cos(5*i),height=.55+.23*Math.cos(i);
@@ -155,6 +160,21 @@ window.THREE_LIB.then(T => {
       };
       landmark(shapes[kind],mid(x),mid(z));
     }
+    if(block && AREAS['8:sali']) {
+      const brass='#edb650',ice='#a4e6ed',slate='#35314e';
+      if(contains(51,-357)) {
+        const ring=Array.from({length:36},(_,i)=>{
+          const a=i*Math.PI/18;
+          return [box,i%3?brass:ice,3.8*Math.sin(a),.035,3.8*Math.cos(a),.47,.05,i%3?.14:.74,0,a];
+        });
+        landmark([...ring,[box,brass,0,.03,2,.07,.04,24]],mid(51),mid(-357));
+      }
+      if(contains(50,-345)) landmark([
+        [rod,slate,0,.35,0,1.1,.7,1.1],[rod,brass,0,.73,0,1.14,.12,1.14],
+        [ball,ice,0,.8,0,.94,.33,.94],[ball,brass,0,1.15,0,.23,.23,.23],
+        ...[-1,1].map(s=>[box,brass,0,.97,0,.09,.08,2,0,s*.78])
+      ],mid(50),mid(-345));
+    }
     if(block && AREAS['3:niemi']) {
       const gold='#ffd574', silver='#b6eeff', red='#ff304c', stone='#35314e';
       const at=(x,z,parts)=>{ if(contains(x,z)) landmark(parts,mid(x),mid(z)); };
@@ -218,8 +238,8 @@ window.THREE_LIB.then(T => {
       if(block) {
         const zone=Land.region(Math.floor(x/CELL),Math.floor(z/CELL));
         const north=zone.startsWith('3:'),dead=zone.startsWith('4:');
-        path.set(zone.startsWith('6:')?LOOK.salt.path:zone.startsWith('5:')?LOOK.sampo.path:dead?LOOK.tuonela.path:north?LOOK.pohjola.path:L.path);
-        snow.set(zone.startsWith('6:')?LOOK.salt.snow:zone.startsWith('5:')?LOOK.sampo.snow:dead?LOOK.tuonela.snow:north?LOOK.pohjola.snow:zone.includes(':')?'#96cacc':LOOK[zone].snow);
+        path.set(zone.startsWith('8:')?LOOK.lid.path:zone.startsWith('7:')?LOOK.gold.path:zone.startsWith('6:')?LOOK.salt.path:zone.startsWith('5:')?LOOK.sampo.path:dead?LOOK.tuonela.path:north?LOOK.pohjola.path:L.path);
+        snow.set(zone.startsWith('8:')?LOOK.lid.snow:zone.startsWith('7:')?LOOK.gold.snow:zone.startsWith('6:')?LOOK.salt.snow:zone.startsWith('5:')?LOOK.sampo.snow:dead?LOOK.tuonela.snow:north?LOOK.pohjola.snow:zone.includes(':')?'#96cacc':LOOK[zone].snow);
         // Thin indigo streaks break up the black water at the ferry.
         ice.set(zone.startsWith('6:')?'#08728a':dead?(Math.sin(4*z+Math.sin(2*x))>.75?'#57427b':'#291d4b'):north?'#0c1735':'#174667');
       }
@@ -241,6 +261,18 @@ window.THREE_LIB.then(T => {
     const spots = {};
     for (let cz = block?z0:-2; cz < z0+nz+(block?0:3); cz++) for (let cx = block?x0:-3; cx < x0+nx+(block?0:3); cx++) {
       const l = letterAt(id, cx, cz);
+      if(block && cz< -262 && Land.chapter(Land.region(cx,cz))===7) {
+        if(l==='b' || l==='=') {
+          (spots[l==='b'?'mint':'bridge']||=[]).push([mid(cx),mid(cz),1,0]);
+          continue;
+        }
+        if(cx===46 && cz===-271) landmark([[rod,'#65322f',-.9,1,0,.48,2,.48],
+          [cone,'#ffcd52',-.9,2.42,0,.81,.94,.81],[box,'#ffde68',-.42,1.14,0,.34,.63,.24]],mid(cx),mid(cz));
+        if(cx===51 && (cz===-294 || cz===-311)) landmark([
+          [rod,'#672843',0,.44,-1,1.43,.88,1.43],[rod,'#fac43d',0,.97,-1,1.5,.25,1.5],
+          [rod,'#3c2233',0,1.1,-1,1.13,.14,1.13],
+          ...[-1,1].map(d=>[ball,'#ff9933',d*.29,1.28,-1,.49,.28,.59,0,d*.64])],mid(cx),mid(cz));
+      }
       if(block && Land.chapter(Land.region(cx,cz))===6) {
         const at=parts=>landmark(parts,mid(cx),mid(cz));
         if(l==='.' && hash(cx,cz)<.19) (spots.salt||=[]).push([mid(cx),mid(cz),.45,hash(cz,cx)*6]);
@@ -636,6 +668,23 @@ window.THREE_LIB.then(T => {
   }
   BODY.kehraaja=join([[cone,'#544281',0,.84,0,.65,1.67,.65],[ball,'#c7ffff',0,1.57,0,.33],
     ...[-1,1].map(d=>[cone,'#73deff',d*.52,1,0,.18,1.7,.18,0,0,-d*.55])]);
+  BODY.vahti=BODY.kilina=BODY.susi;
+  BODY.kupari=BODY.halla;
+  BODY.neito=join([[cone,'#df8216',0,1.52,0,1.52,3.8,1.52],[rod,'#ffd961',0,.19,0,1.49,.24,1.49],
+    [ball,'#ffe186',0,3.16,0,.72,.84,.71],[ball,'#ac5217',0,3.43,-.29,.89,.86,.75],
+    [rod,'#642b43',0,2.06,0,.73,.26,.73],[ball,'#56e5d1',0,2.09,.72,.19],
+    ...[-1,1].flatMap(d=>[[ball,'#442343',d*.26,3.25,.67,.11,.08,.08],
+      [rod,'#ffd05e',d*.94,2.21,.19,.23,1.66,.23,0,0,d*.83],
+      [rod,'#cf7520',d*.7,2.94,-.08,.22,1.98,.22]]),
+    ...Array.from({length:7},(_,i)=>[cone,'#ffd63c',.68*Math.cos(i*.9),4,.68*Math.sin(i*.9),.29,1.15,.29])]);
+  BODY.varjo8=BODY.susi;
+  BODY.kipina8=BODY.halla;
+  BODY.ahneus=join([[rod,'#362749',0,1.3,0,1.32,2.6,1.32],[rod,'#ffd56b',0,2.58,0,1.68,.28,1.68],
+    [cone,'#1ccaba',0,3.2,0,1.64,1.18,1.64],[ball,'#ffb134',0,3.85,0,.37],
+    ...Array.from({length:12},(_,i)=>{
+      const a=i*Math.PI/6;
+      return [box,i%2?'#e99c43':'#fff8ba',1.42*Math.sin(a),1.5,1.42*Math.cos(a),.28,1.7,.42,0,a];
+    })]);
   BODY.riutta=BODY.susi;
   BODY.huuto=BODY.susi;
   BODY.ulappa=BODY.halla;
@@ -728,6 +777,9 @@ window.THREE_LIB.then(T => {
   const flat = (geo, color, op) => layer(new T.Mesh(geo, new T.MeshBasicMaterial({ color, transparent: true, opacity: op, depthWrite: false })), 2);
   const disc = new T.CircleGeometry(1, 32).rotateX(-Math.PI / 2), lane = new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).translate(0, 0, 0.5);
   const discs = pool(4, () => flat(disc, '#ff4b3e', 0.35)), fills = pool(4, () => flat(disc, '#ff4b3e', 0.35)), lanes = pool(4, () => flat(lane, '#ff4b3e', 0.35));
+  const [danger,blade]=pool(2,()=>flat(lane,'#ff3022',.46));
+  blade.material.color.set('#ffed87');
+  blade.material.opacity=.95;
   const lightEdge=new T.RingGeometry(2.84,3,48).rotateX(-Math.PI/2);
   const swan=new T.Mesh(join([
     [ball,'#fff7e2',0,.47,0,.78,.55,1.34],
@@ -870,7 +922,11 @@ window.THREE_LIB.then(T => {
     if (d <= 0 || d > 250) return;
     seen++; if (d > 27) slow++;
     if (seen < 45) return;
-    if (slow > 20) { if (pr > 1) { pr = 1; G3D.resize(); } else if (pr > 0.75) { pr = 0.75; G3D.resize(); } else if (rd.shadowMap.enabled) { rd.shadowMap.enabled = false; sun.castShadow = false; } }
+    if (slow > 20 && gfx?.tier()===3) {
+      // Pay for one quality change before combat instead of recompiling shadows later.
+      rd.shadowMap.enabled=sun.castShadow=false;
+      if(pr>.75) { pr=.75; G3D.resize(); }
+    } else if (slow > 20) { if (pr > 1) { pr = 1; G3D.resize(); } else if (pr > 0.75) { pr = 0.75; G3D.resize(); } else if (rd.shadowMap.enabled) { rd.shadowMap.enabled = false; sun.castShadow = false; } }
     seen = slow = 0;
   }
   G3D.info = () => ({ pr, shadows: rd.shadowMap.enabled, calls: rd.info.render.calls, tris: rd.info.render.triangles, tier: gfx && gfx.tier() });
@@ -936,9 +992,41 @@ window.THREE_LIB.then(T => {
       if(l) o.position.set(l.x,.055,l.z);
     });
     [marks, discs, fills, lanes].forEach(p => p.forEach(o => { o.visible = false; }));
+    danger.visible=blade.visible=false;
     let di = 0, li = 0;
     for (const f of g.foes) {
       if (f.st !== 'wind') continue;
+      if(f.casts) {
+        if(f.casts[0]?.side) {
+          const {x,side}=f.casts[0];
+          if(Land.here(g)!=='8:sali') continue;
+          const [,top,width,height]=Chapters.atlas.get(8).land.sali;
+          const span=width*CELL/2;
+          for(const o of [danger,blade]) {
+            o.visible=true;
+            o.rotation.y=side*Math.PI/2;
+            o.position.set(x,o===blade?.14:.08,(top+height/2)*CELL);
+            o.scale.set(height*CELL,1,span);
+          }
+          blade.position.x+=side*8*f.t/f.t0;
+          blade.scale.z=.22;
+          continue;
+        }
+        const radius=KIND[f.kind].radius;
+        for(const {x,z} of f.casts) {
+          if(di===discs.length) {
+            discs.push(...pool(1,()=>flat(disc,'#ff4b3e',.35)));
+            fills.push(...pool(1,()=>flat(disc,'#ff4b3e',.35)));
+          }
+          const outer=discs[di],inner=fills[di++];
+          outer.visible=inner.visible=true;
+          outer.position.set(x,.08,z);
+          outer.scale.setScalar(radius);
+          inner.position.set(x,.09,z);
+          inner.scale.setScalar(radius*(1-f.t/f.t0));
+        }
+        continue;
+      }
       if(f.kind==='velka' && f.move==='wake') {
         wake.visible=true;
         wake.position.set(f.x,.14,f.z);

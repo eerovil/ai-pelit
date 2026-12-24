@@ -198,7 +198,7 @@ $('talk').addEventListener('pointerup', () => {
   if (mode !== 'talk' || performance.now() - lineT < 75) return;
   if(lineAt>=lines.length) return;
   if (++lineAt < lines.length) { cue('page',.4,'valinta'); showLine(); return; }
-  if(talkTo==='lautta') return showFerry();
+  if(talkTo==='lautta' || talkTo==='sampo' && !game.mill) return showFerry();
   $('talk').hidden = true; mode = 'play';
   sfx('naksu',.1);
   WorldLink.finish(talkTo);
@@ -212,8 +212,8 @@ function showFerry() {
   panel.dataset.key=key;
   $('speech').hidden=true;
   panel.hidden=false;
-  const c=Chapters.get(4),voices=c.choir(game);
-  panel.replaceChildren(voices?'Löydetty '+voices.count+'/8 · Kenet viet kotiin?':'Nimet eivät latautuneet.');
+  const mill=talkTo==='sampo',c=Chapters.get(mill?8:4),voices=c.choir?.(game);
+  panel.replaceChildren(mill?'Mitä teet Sammolle? Päätös on pysyvä.':voices?'Löydetty '+voices.count+'/8 · Kenet viet kotiin?':'Nimet eivät latautuneet.');
   function option(label,n,locked=false,track) {
     const b=document.createElement('button');
     b.textContent=label;
@@ -226,7 +226,7 @@ function showFerry() {
     b.onclick=e=>{
       if(e.detail && !pressed) return; // Keep keyboard activation.
       pressed=false;
-      if(mode!=='talk' || talkTo!=='lautta' || game.ferry!==token) return;
+      if(mode!=='talk' || talkTo!==(mill?'sampo':'lautta') || game.ferry!==token) return;
       $('talk').hidden=true;
       talkTo=null; mode='play';
       if(n) WorldLink.choose('ending:'+token+':'+n,rev);
@@ -238,6 +238,7 @@ function showFerry() {
     panel.append(b);
   }
   c.endings.forEach(({label},i)=>{
+    if(mill) return option(label,i+1);
     const seen=game.seen&(1<<i);
     option((game.first===i+1?'★ ':seen?'✓ ':'')+label,i+1,i===2 && voices?.count!==8);
   });
@@ -256,6 +257,7 @@ function storyChanged({chapter:previous,q,fire:word,sword}) {
     if(previous===2 && game.chapter===3) return cards(Chapters.get(2).end);
     if(game.chapter===3 && q===1 && game.q===2) cards(Chapters.get(3).crossing);
     const chapter=Chapters.get(game.chapter);
+    if(game.chapter===8 && game.q===4 && q!==4) return cards(chapter.endings[game.mill-1].lines);
     if(game.chapter===4 && game.q!==q) {
       if(game.q===1) say('Uusi sana: VASTAA · valitse Taidoista',4);
       if(game.q===2) say('Pitkospuut nousevat vedestä.',3);

@@ -10,7 +10,7 @@ import pytest
 from conftest import ROOT, turn
 
 pytestmark = pytest.mark.alone
-URL = "games/unohdetut/v23/"
+URL = "games/unohdetut/v25/"
 KEY = "ai-pelit:unohdetut:"
 FINGER = """([t, id, x, y]) => document.getElementById('c').dispatchEvent(new PointerEvent(t,
   { pointerId: id, clientX: x, clientY: y, bubbles: true, pointerType: 'touch' }))"""
@@ -38,8 +38,14 @@ function brain(g, o = {}) {
   if (o.still) return { mx: 0, mz: 0, hit: true };
   const side = (dx, dz, ox, oz) => { let s = ox * -dz + oz * dx >= 0 ? 1 : -1; if (solidAt(g, h.x - dz * s * 3, h.z + dx * s * 3)) s = -s; return { mx: -dz * s, mz: dx * s }; };
   if (o.dodge !== false) for (const f of foes) {
+    if (f.casts?.[0]?.side && f.t<f.t0-react) {
+      const side=f.casts[0].side;
+      if(side*(h.x-f.x)>-.5) return {mx:-side,mz:0,hit:true};
+    }
+    if (f.casts && !f.casts[0]?.side && f.t<f.t0-react && f.casts.some(c=>far(c)<2.6))
+      return {mx:h.x>f.x?-1:1,mz:0,dodge:f.t<.55};
     if (f.st === 'act' && KIND[f.kind].boss && far(f) < 9 && Math.abs((h.x - f.x) * -f.dz + (h.z - f.z) * f.dx) < 2.4 && (h.x - f.x) * f.dx + (h.z - f.z) * f.dz > 0) return Object.assign(side(f.dx, f.dz, h.x - f.x, h.z - f.z), { dodge: far(f) < 6 });
-    if (f.st !== 'wind' || f.t > f.t0 - react) continue;
+    if (f.casts || f.st !== 'wind' || f.t > f.t0 - react) continue;
     const d = far(f), round = (KIND[f.kind].ai||f.kind) === 'kanto' ? SLAM : KIND[f.kind].boss && f.move === 'stomp' ? STOMP : 0;
     if (round) { if (d < round + 0.8) return { mx: (h.x - f.x) / d, mz: (h.z - f.z) / d, dodge: f.t < 0.45 }; }
     else if ((KIND[f.kind].ai||f.kind) === 'susi' && d < 5) return Object.assign(side(f.dx, f.dz, h.x - f.x, h.z - f.z), { dodge: f.t < 0.25 });
@@ -49,7 +55,7 @@ function brain(g, o = {}) {
   const f = foes[0];
   if (f) {
     const d = far(f) - KIND[f.kind].r, boss = KIND[f.kind].boss;
-    if (boss && f.st !== 'stun' && o.dodge !== false) return d < 5 ? { mx: (h.x - f.x) / (d || 1), mz: (h.z - f.z) / (d || 1) } : { mx: 0, mz: 0 };
+    if (boss && !KIND[f.kind].exposed && f.st !== 'stun' && o.dodge !== false) return d < 5 ? { mx: (h.x - f.x) / (d || 1), mz: (h.z - f.z) / (d || 1) } : { mx: 0, mz: 0 };
     return Object.assign(d > 1.4 ? toward(g, h, f.x, f.z) : { mx: 0, mz: 0 }, { hit: d < 1.9, cast: g.fire && (boss ? f.st === 'stun' : d > 2 && d < 7) });
   }
   if (h.hp < hpAt(h.lvl) * 0.7) { const F = cellsOf(g.area, 'F').map(([x, z]) => ({ x: mid(x), z: mid(z) })).sort((a, b) => far(a) - far(b))[0]; if (F) return far(F) < 2.1 ? { mx: 0, mz: 0 } : toward(g, h, F.x, F.z); }
@@ -127,7 +133,10 @@ def simulation(page):
         }
       });
       document.getElementById('c').addEventListener('pointerdown',()=>{
-        if (mode==='talk' && p) world.command(p,{generation:p.g.generation,pause:true,talk:talkTo});
+        if (mode==='talk' && p) {
+          world.command(p,{generation:p.g.generation,pause:true,talk:talkTo});
+          if(talkTo==='sampo') WorldLink.receive({...structuredClone(world.snapshot(p)),age:undefined});
+        }
       });
     });
     """)
@@ -705,7 +714,7 @@ def delayed_world(p, delay):
         send(text){
           messages++;
           const m=JSON.parse(text);
-          if(m.key) window.player=world.join(m.key,m.save,'Testi','haalari',m.v);
+          if(m.key) window.player=world.join(m.key,m.save,'Testi','haalari',m.v,undefined,true,true,m.through);
           up.push([frame+lag(),m]);
         }
         close(){}
@@ -1752,7 +1761,7 @@ def test_g2_turso_recommendation_and_recovery(site, context, width, height):
 
 def test_v18_places_and_foes(page):
     start(page)
-    page.evaluate("Promise.all([3,4,5,6].map(Chapters.load)).then(()=>true)")
+    page.evaluate("Promise.all([3,4,5,6,7].map(Chapters.load)).then(()=>true)")
     result = page.evaluate("""() => {
       const events=[], h=game.heroes[0], s={hero:h};
       AiPelitTausta.cue=(name,volume,rate)=>{events.push([name,rate]); return true;};
@@ -1764,7 +1773,7 @@ def test_v18_places_and_foes(page):
       soundscape.reset();
       const areas=['kyla','metsa','korpi','2:saari','2:sydan','2:selka'];
       const kinds=['susi','halla','kanto','hirvi','rapu','usva','uppo','turso'];
-      for(const n of [6,5,4,3]) {
+      for(const n of [7,6,5,4,3]) {
         const c=Chapters.get(n);
         for(const local of Object.keys(c.areas)) {
           if(!c.accents?.[local]) throw Error('Missing accent: '+local);
@@ -1801,6 +1810,7 @@ def test_v18_places_and_foes(page):
     assert all(len(pair) == 2 and pair[0] != pair[1] for pair in result['foes'])
     assert len({tuple(pair[0]) for pair in result['foes']}) == len(result['kinds'])
     assert result['foes'][result['kinds'].index('harka')][0][0] == 'roar'
+    assert result['foes'][result['kinds'].index('neito')][0][0] == 'blade'
 
 
 def test_v18_confirmed_rewards_and_low_health(page):
@@ -1822,11 +1832,13 @@ def test_v18_confirmed_rewards_and_low_health(page):
       tick(24,3);
       Satchel.confirm(1,'job:0:1:3',false);
       tick(100,0,2,'job:0:1:3');
+      tick(100,0,2,'job:18:0:3:0');
+      tick(100,0,2,'job:18:0:3:1');
       tick(100,0,2);
       soundscape.reset();
       tick(100,0,2);
       return heard;
-    }""") == ['drum','page','page','drum','virhe','nousu','level','onnistui','quest']
+    }""") == ['drum','page','page','drum','virhe','nousu','level'] + ['onnistui','quest']*3
 
 
 def test_v18_mark_mute_and_effect_limit(page):
@@ -2215,8 +2227,9 @@ def test_salt_crossing_to_gold(site, context, width, height):
     assert not p.errors
 
 
-def test_salt_save_never_sent_to_flour_worker(site,context):
-    p=open_game(site,context,save(q=2,lvl=19,story={"chapter":6,"step":2,"first":1,"seen":1}),
+@pytest.mark.parametrize("chapter,ceiling", [(6, None), (7, 6), (8, 7)])
+def test_save_never_sent_to_older_worker(site,context,chapter,ceiling):
+    p=open_game(site,context,save(q=2,lvl=19,story={"chapter":chapter,"step":2,"first":1,"seen":1}),
                 simulate=False)
     p.evaluate("""()=>{
       window.sent=[];
@@ -2228,6 +2241,163 @@ def test_salt_save_never_sent_to_flour_worker(site,context):
     }""")
     p.tap('#go')
     p.wait_for_function('sent.length===1')
-    p.evaluate("ws.onmessage({data:JSON.stringify({version:21,sampo:true})})")
-    assert p.evaluate("[reason,sent]")==[4002,[{"v":21,"probe":True,"seq":1,"sampo":True,"through":6}]]
+    p.evaluate("through=>ws.onmessage({data:JSON.stringify({version:21,sampo:true,through})})",ceiling)
+    assert p.evaluate("[reason,sent]")==[4002,[{"v":21,"probe":True,"seq":1,"sampo":True,"through":8}]]
+    assert not p.errors
+
+@pytest.mark.parametrize("width,height", [(360,740),(740,360)])
+def test_gold_crossing_to_lid(site, context, width, height):
+    """G2/G3 Walk from the old mill through the whole chapter by touch."""
+    p = open_game(site, context, save(q=8, lvl=22, rest={"area":"kyla","x":17,"z":17}),
+                  size={"width":width,"height":height})
+    p.tap('#go')
+    p.evaluate("""async()=>{
+      window.HOLD=true;
+      await Promise.all([2,3,4,5,6,7].map(Chapters.load));
+      sim.change(player,()=>{
+        Object.assign(player.g,{chapter:6,q:3,first:1,seen:1});
+        Object.assign(player.h,{x:mid(51),z:mid(-262)});
+        for(let slot=0;slot<3;slot++){
+          Saga.add(player.h.path,{slot,...(slot?{}:{kind:1}),chapter:7,power:Saga.growth(7).gear,rare:0});
+          Saga.act(player.g,player.h,'use'+slot);
+        }
+        player.h.hp=player.h.maxHp;
+        return true;
+      });
+      for(let i=0;i<30;i++) WorldLink.tick({mz:-1},.025);
+    }""")
+    got=p.evaluate(PLAY,["game.chapter===7 && game.q===3",90])
+    assert got["ok"], got
+    assert set(got["areas"]) >= {"7:portti","7:tori","7:paja"}
+    assert all(word in " ".join(got["said"]) for word in ("kultahammas","morsiamen","solkesi"))
+    assert p.evaluate("mode")== "card"
+    assert all(word in p.evaluate("Chapters.get(7).end.join(' ')") for word in
+               ("Kivimäen","Ilpo","Louhi","kirjokantta"))
+    assert not p.errors
+
+
+def test_buckle_verdict_buttons(site, context):
+    page = open_game(site, context, save(q=8, lvl=22))
+    start(page)
+    page.evaluate("""async()=>{
+      window.HOLD=true;
+      await Promise.all([2,3,4,5,6,7].map(Chapters.load));
+      sim.change(player,()=>{
+        Object.assign(player.g,{chapter:7,q:2,first:1,seen:1});
+        Object.assign(player.h,{x:mid(51),z:mid(-289)});
+        player.h.path.jobs={18:[0,3]};
+        player.h.path.quests[18]=3;
+        return true;
+      });
+      WorldLink.tick({},.01);
+      Satchel.refresh();
+    }""")
+    page.tap('#tasks')
+    assert "Anna Ailille" in page.locator("body").inner_text()
+    page.tap('[data-act="job:18:0:3:1"]')
+    assert page.evaluate("player.h.path.verdicts[18]") == 1
+    assert "Annoit soljen Otsolle" in page.locator("body").text_content()
+    assert not page.errors
+
+
+def test_delayed_maiden_dodge(site, context):
+    """G5 React only when the phone shows the circle, then stand in the next one."""
+    p = open_game(site, context, save(q=8, lvl=22), simulate=False)
+    delayed_world(p, 200)
+    p.tap('#go')
+    p.wait_for_function('!!window.player')
+    result = p.evaluate("""async()=>{
+      await Promise.all([2,3,4,5,6,7].map(Chapters.load));
+      sim.change(player,()=>{
+        Object.assign(player.g,{chapter:7,q:2,first:1,seen:1});
+        Object.assign(player.h,{x:mid(51),z:mid(-305)});
+        return true;
+      });
+      const hp=player.h.hp, strikes=[];
+      let rolled=false, previous=false;
+      for(let i=0;i<420 && strikes.length<2;i++){
+        const warning=game.foes.find(f=>f.kind==='neito')?.casts?.[0];
+        const dodge=!!warning && !rolled;
+        if(game.chapter===7) WorldLink.tick(dodge?{dodge:true,mx:1}:{},1/60);
+        if(dodge) rolled=game.heroes[0].dodge>0;
+        network();
+        const marks=sim.place('maa').foes.find(f=>f.kind==='neito')?.casts;
+        if(previous && !marks) {
+          const {x,z}=previous[0],h=player.h;
+          strikes.push([Math.hypot(h.x-x,h.z-z)>KIND.neito.radius,hp-h.hp]);
+        }
+        previous=marks;
+      }
+      return {rolled,strikes,damage:Math.round(KIND.neito.dmg*Saga.growth(7).damage)};
+    }""")
+    assert result['rolled'], result
+    assert result['strikes'] == [[True, 0], [False, result['damage']]]
+    assert not p.errors
+
+
+def test_delayed_blade(site, context):
+    """L2 Start a hit locally and escape two sweeps using only phone warnings."""
+    p = open_game(site, context, save(q=8, lvl=25), simulate=False)
+    delayed_world(p, 200)
+    p.tap('#go')
+    p.wait_for_function('!!window.player')
+    result = p.evaluate("""async()=>{
+      await Promise.all([2,3,4,5,6,7,8].map(Chapters.load));
+      sim.change(player,()=>{
+        Object.assign(player.g,{chapter:8,q:2,first:1,seen:1});
+        Object.assign(player.h,{x:mid(51),z:mid(-356)});
+        return true;
+      });
+      const hp=player.h.hp, rolls=[], strikes=[];
+      let swung=null, previous, rolledSide;
+      for(let i=0;i<420 && strikes.length<2;i++){
+        const f=game.foes.find(o=>o.kind==='ahneus'), h=game.heroes[0];
+        const side=f?.casts?.[0]?.side;
+        const move=side && side*(h.x-f.x)>-.8;
+        const dodge=move && rolledSide!==side;
+        const hit=!!f && swung===null;
+        if(game.chapter===8) WorldLink.tick({hit,dodge:!!dodge,mx:move?-side:0},1/60);
+        if(hit) swung=h.swing>0;
+        if(dodge) { rolledSide=side; rolls.push(h.dodge>0?side:0); }
+        network();
+        const blade=sim.place('maa').foes.find(o=>o.kind==='ahneus');
+        if(previous && !blade?.casts) strikes.push([previous,hp-player.h.hp]);
+        previous=blade?.casts?.[0]?.side;
+      }
+      return {swung,rolls,strikes};
+    }""")
+    assert result == dict(swung=True, rolls=[1,-1], strikes=[[1,0],[-1,0]])
+    assert not p.errors
+
+
+@pytest.mark.parametrize("width,height", [(360,740),(740,360)])
+def test_lid_choice(site, context, width, height):
+    """L1/L2/L3 Walk from the old mill through the whole chapter by touch."""
+    p = open_game(site, context, save(q=8, lvl=25, rest={"area":"kyla","x":17,"z":17}),
+                  size={"width":width,"height":height})
+    p.tap('#go')
+    p.evaluate("""async()=>{
+      window.HOLD=true;
+      await Promise.all([2,3,4,5,6,7,8].map(Chapters.load));
+      sim.change(player,()=>{
+        Object.assign(player.g,{chapter:7,q:3,first:1,seen:1});
+        Object.assign(player.h,{x:mid(51),z:mid(-312)});
+        for(let slot=0;slot<3;slot++){
+          Saga.add(player.h.path,{slot,...(slot?{}:{kind:1}),chapter:8,power:Saga.growth(8).gear,rare:0});
+          Saga.act(player.g,player.h,'use'+slot);
+        }
+        player.h.hp=player.h.maxHp;
+        return true;
+      });
+      for(let i=0;i<30;i++) WorldLink.tick({mz:-1},.025);
+    }""")
+    got=p.evaluate(PLAY,["game.chapter===8 && mode==='talk' && !$('routes').hidden",100])
+    assert got["ok"] and not got["falls"],got
+    assert set(got["areas"]) >= {"8:sola","8:holvi","8:sali"}
+    assert all(word in " ".join(got["said"]) for word in
+               ("särjin","sormuksen","tynnyreistä","Vilja","Kultakaupungissa","pajalle"))
+    n=1 if width==360 else 2
+    p.locator("#routes button").nth(n-1).tap()
+    assert p.evaluate("[game.q,game.mill,player.g.mill,mode]")==[4,n,n,"card"]
+    assert p.evaluate("talk('sampo',game).at(-1)[1].includes('koputus')")
     assert not p.errors

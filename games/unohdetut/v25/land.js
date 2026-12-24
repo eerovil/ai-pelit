@@ -190,7 +190,7 @@ const Land=(()=>{
   // A shared creature and its projectiles stay on the side where it spawned.
   function boundary(x,z) {
     const id=region(Math.floor(x/CELL),Math.floor(z/CELL));
-    return chapter(id)<3 ? 0 : id==='3:maki' || id==='4:laituri' || id==='5:mylly' || id==='6:kari'?id:chapter(id);
+    return chapter(id)<3 ? 0 : id==='3:maki' || id==='4:laituri' || id==='5:mylly' || Chapters.halls.includes(id)?id:chapter(id);
   }
   function entry(n) {
     const [x,z]=Chapters.atlas.get(n).entry;
@@ -215,6 +215,7 @@ const Land=(()=>{
   function permits(g,o) {
     if(g?.area!=='maa') return true;
     const id=region(Math.floor(o.x/CELL),Math.floor(o.z/CELL));
+    if(o.kind==='ahneus' && (g.origin ?? here(g))!==id) return false;
     if(chapter(id)>2) return Chapters.unlocked(g,id);
     if(id==='kyla') return true;
     if(!g.sword) return false;
