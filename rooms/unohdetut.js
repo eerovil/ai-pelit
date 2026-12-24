@@ -26,11 +26,13 @@ export class SharedWorld {
       area.waiting = [];
       area.life=f=>f.life??=('f'+(++this.serial));
       area.impact=(f,cue)=>({id:++this.serial,life:area.life(f),cue});
-      area.credit = (f, key, step) => {
+      area.credit = (f, key, step, chapter) => {
         if (!this.credit.has(f)) this.credit.set(f, new Map());
 
         const hits=this.credit.get(f);
-        if (hits.get(key)!==Q.HIRVI) hits.set(key,step ?? this.players.get(key)?.g.q);
+        const g=this.players.get(key)?.g;
+        if (hits.get(key)?.chapter!==f.chapter || hits.get(key)?.q!==Chapters.get(f.chapter).last-1)
+          hits.set(key,{q:step??g?.q,chapter:chapter??g?.chapter??f.chapter});
       };
       area.personal = key => {
         const g = this.players.get(key)?.g;
@@ -77,6 +79,7 @@ export class SharedWorld {
     g.shared=g.registered=true;
     g.rev=row?.rev??0;
     const p={key,g,h,name,outfit,id:++this.serial,input:{},paused:false};
+    g.session=p.id;
     if (!current) {
       if (row?.won && g.q===Q.HIRVI) this.win(p);
       this.store(key,g,!!row?.won);
@@ -128,10 +131,10 @@ export class SharedWorld {
     return true;
   }
   award(f,area) {
-    for (const [key,q] of this.credit.get(f) || []) {
+    for (const [key,{q,chapter}] of this.credit.get(f) || []) {
       const p = this.players.get(key);
       const old = this.storage.get('reward:'+key);
-      const won = f.kind === 'hirvi' && q === Q.HIRVI;
+      const won = f.kind === 'hirvi' && chapter===1 && q === Q.HIRVI;
       if (!old) throw Error('Missing fighter');
       const g=p?.g || unpack(old.stats);
       if (!g || !this.validRow(old) || (p && p.g.rev!==old.rev) || (g.rev||0)!==old.rev) throw Error('Invalid fighter');
@@ -141,7 +144,7 @@ export class SharedWorld {
       Saga.loot(h,f.kind,area.area==='maa'?Land.region(Math.floor(f.x0/CELL),Math.floor(f.z0/CELL)):area.area,f.chapter);
       if (!g.fx.some(e=>e[0]==='level')) g.fx.push(['hint','Saalis repussa!']);
       const story=Chapters.get(g.chapter||1);
-      if(story.boss===f.kind && q===story.last-1 && g.q===q) g.q++;
+      if(chapter===g.chapter && f.chapter===chapter && story.boss===f.kind && q===story.last-1 && g.q===q) g.q++;
       if (won && g.q===Q.HIRVI && !(g.chapter>1)) this.win(p || {g,h});
       g.rev=old.rev+1;
       this.store(key,g,won || old.won);
@@ -303,7 +306,14 @@ export class SharedWorld {
       }
       a.heroes.push(h);
       const input=p.input, start=g.fx.length;
+      const fired=a.shots.length;
       stepHero(g,h,input.tap ? {...input,hit:true} : input,dt);
+      // A departing archer leaves the shot in its original space, with
+      // the permissions it had at launch. Never send these flags to peers.
+      if(g.client===7) for(let i=fired;i<a.shots.length;i++) {
+        const {area,chapter,q,open,sword,generation}=g;
+        a.shots[i].access={area,chapter,q,open,sword,generation,session:p.id};
+      }
       for (const [key,kind] of [['tap','swing'],['dodge','dodge'],['cast','cast']]) {
         if (!input[key]) continue;
         if (g.client<6 || this.clock>=input[key]-1e-9 ||
@@ -384,7 +394,7 @@ export class SharedWorld {
     }
     return {...timing,result:p.result,t:this.clock,area:g.area,save:pack(g),down:g.down,
       hero:{...p.h,id:'me',path:Saga.view(p.h.path,g.chapter||1)},others,
-      foes:a.foes.filter(nearby),shots:a.shots.filter(nearby).map(({owner,step,cue,...s})=>g.client>=6 && owner===p.key ? {...s,cue} : s),drops:a.drops.filter(nearby),fx:g.fx.splice(0)};
+      foes:a.foes.filter(nearby),shots:a.shots.filter(nearby).map(({owner,step,cue,access,...s})=>g.client>=6 && owner===p.key ? {...s,cue} : s),drops:a.drops.filter(nearby),fx:g.fx.splice(0)};
   }
 }
 

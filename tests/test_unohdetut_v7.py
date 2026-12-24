@@ -982,3 +982,45 @@ def test_w7_blade_frames_and_delayed_hit(site,context):
         for key,bound in [('arm',1.2),('body',.42)]:
             assert max(abs(u-v) for u,v in zip(a[key],b[key]))<bound
     assert not p.errors
+
+
+def test_w5_distant_chapters_do_not_build_on_the_phone(site,context):
+    p=open_game(site,context,save(),simulate=False)
+    delayed_world(p,0)
+    p.click('#go')
+    p.wait_for_function('!!window.player')
+    p.evaluate("()=>{for(let i=0;i<8;i++)network()}")
+    got=p.evaluate("""async()=>{
+      await Chapters.load(2);
+      let reads=0;
+      const h=game.heroes[0];
+      function draw(){
+        G3D.draw(game,1/60,500);
+        const {blocks,geometries}=G3D.motion();
+        return [blocks,geometries,Chapters.loaded.size,reads];
+      }
+      const home=draw();
+      for(let n=3;n<=100;n++) {
+        Land.register(n,{land:{bank:[n*48,0,12,12]}});
+        Chapters.add(n,()=>{
+          reads++;
+          return {areas:{bank:{theme:'kyla',map:Array(12).fill('....,.......')}},last:3};
+        });
+      }
+      const expanded=draw(),samples=[];
+      for(const n of [100,4,50,82,11,69,93,3]) {
+        game.generation++;
+        h.x=mid(n*48+3); h.z=mid(3);
+        Chapters.prune(new Set([n,100]));
+        Chapters.get(n);
+        samples.push(draw());
+      }
+      return {home,expanded,samples};
+    }""")
+    assert got['home']==got['expanded']
+    assert got['home'][0]==9 and got['home'][3]==0
+    assert got['samples'][-1][-1]==8
+    for blocks,geometries,loaded,_ in got['samples']:
+        assert blocks==9 and loaded<=4
+        assert geometries<=got['home'][1]+10
+    assert not p.errors

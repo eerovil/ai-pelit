@@ -146,3 +146,20 @@ test('W5 100 populated plots retain only nearby terrain, identities and chapter 
     assert.equal(w.places.maa.foes.length,1);
   }
 });
+
+test('W2 a crossing cast keeps its own damage credit after disconnect',()=>{
+  const {w,join}=setup(),a=join('caster'),b=join('nearby');
+  at(a,29,-23); at(b,32,-23);
+  run(w,1);
+  const place=w.places.maa;
+  const wolf=place.foes.find(f=>f.x0===mid(11)&&f.z0===mid(-10));
+  Object.assign(wolf,{x:32,z:-23,st:'rest',hp:1,t:2});
+  w.command(a,{cast:true,spell:4});
+  run(w,1);
+  assert.equal(w.snapshot(b).shots.length,1);
+  assert.ok(!JSON.stringify(w.snapshot(b)).includes('caster'));
+  w.leave(a.key);
+  run(w,20);
+  assert.equal(join('caster').h.xp,10);
+  assert.equal(b.h.xp,0);
+});

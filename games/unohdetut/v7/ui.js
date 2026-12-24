@@ -287,8 +287,13 @@ async function openStory() {
     saved=JSON.parse(localStorage.getItem(KEY+'maailma')??localStorage.getItem(KEY+'tallennus'));
   } catch {} // readSave handles corrupt or unavailable storage.
   const n=saved?.story?.chapter;
-  if(n>1 || (saved?.story?.step??saved?.q)===Q.LOPPU) {
-    try { await Chapters.load(n>1?n:2); }
+  const needed=new Set();
+  if(n>1) needed.add(n);
+  else if((saved?.story?.step??saved?.q)===Q.LOPPU) needed.add(2);
+  const rest=saved?.rest?.area;
+  if(typeof rest==='string' && Chapters.atlas.has(Land.chapter(rest))) needed.add(Land.chapter(rest));
+  if(needed.size) {
+    try { await Promise.all([...needed].map(Chapters.load)); }
     catch {
       $('note').textContent='Luku ei latautunut. Avaa peli uudelleen.';
       return;

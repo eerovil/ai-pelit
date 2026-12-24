@@ -389,7 +389,7 @@ window.THREE_LIB.then(T => {
     trail.material.opacity=.85*clamp((.26-age)/.09,0,1);
   }
   G3D.motion=()=>({points:samples.length,arm:hero.userData.joints.armR.rotation.toArray().slice(0,3),
-    body:hero.userData.joints.body.rotation.toArray().slice(0,3),blocks:chunks.size});
+    body:hero.userData.joints.body.rotation.toArray().slice(0,3),blocks:chunks.size,geometries:rd.info.memory.geometries});
   const rings = pool(4, () => flat(new T.RingGeometry(0.82, 1, 36).rotateX(-Math.PI / 2), '#ffffff', 0.7));
   let nextBit = 0, shake = 0;
   function burst(x, y, z, n, color, v) { for (let i = 0; i < n; i++) { const k = nextBit++ % N, a = Math.random() * TAU, s = v * (0.4 + Math.random()); bit[k] = { x, y, z, vx: Math.cos(a) * s, vy: 1.5 + Math.random() * v, vz: Math.sin(a) * s, t: 0.6, r: 0.07 + Math.random() * 0.09 }; bits.setColorAt(k, new T.Color(color)); } bits.instanceColor.needsUpdate = true; }

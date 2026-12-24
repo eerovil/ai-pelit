@@ -94,10 +94,13 @@ const WorldLink = (() => {
       }
       latest=state;
       const n=state.save.story.chapter;
-      if(!Chapters.get(n)) {
+      const arrival=state.area==='maa'
+        ? Land.region(Math.floor(state.hero.x/CELL),Math.floor(state.hero.z/CELL)) : state.area;
+      const needed=[...new Set([n,Land.chapter(arrival)])].filter(k=>!Chapters.get(k));
+      if(needed.length) {
         ready=false;
         notice('Ladataan lukua…');
-        try { await Chapters.load(n); }
+        try { await Promise.all(needed.map(Chapters.load)); }
         catch {
           if(socket===ws && latest===state) stop('Luku ei latautunut. Avaa peli uudelleen.');
           return;
