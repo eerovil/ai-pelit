@@ -280,6 +280,13 @@ window.THREE_LIB.then(T => {
   };
   const shade = o => { o.traverse(c => { if (c.isMesh) c.castShadow = true; }); return o; };
   const make = o => window.AiPelitAsut3d ? AiPelitAsut3d.figure(T, o) : new T.Group();
+  // Three visible jobs per region. Reuse actors and gold markers on chapter changes.
+  const helpers=Object.values(FOLK).slice(1).map(style=>{
+    const actor=shade(make(style));
+    const mark=new T.Mesh(new T.OctahedronGeometry(.23),new T.MeshBasicMaterial({color:0xffd24b}));
+    scene.add(actor,mark);
+    return {actor,mark};
+  });
   const folk = {};
   for (const id in FOLK) { folk[id] = shade(make(FOLK[id])); folk[id].scale.setScalar(FOLK[id].s); folk[id].visible = false; scene.add(folk[id]); }
   const sword = new T.Mesh(join([[box, '#e8eef6', 0, 0.62, 0, 0.09, 1.05, 0.03], [box, '#c79a3e', 0, 0.1, 0, 0.34, 0.07, 0.09], [box, '#5a3b28', 0, -0.04, 0, 0.06, 0.24, 0.06]]), solid);
@@ -701,6 +708,25 @@ window.THREE_LIB.then(T => {
     pose(hero,t,h.move,h,dt);
     bladeTrail(h,t);
 
+    for(const {actor,mark} of helpers) actor.visible=mark.visible=false;
+    const region=Land.here(g);
+    if(Chapters.loaded.has(Land.chapter(region))) Saga.local(g).forEach((e,i)=>{
+      if(!e.giver || !helpers[i]) return;
+      const {actor,mark}=helpers[i],j=Saga.job(e,h.path,h.lvl);
+      const [u,v]=g.area==='maa'?Land.origins[region]:[0,0];
+      if(e.giver.area===region && j.n>1 && e.rescue!=='aatos') {
+        actor.visible=true;
+        actor.position.set((e.giver.x+u)*CELL,0,(e.giver.z+v)*CELL);
+        actor.rotation.y=Math.atan2(h.x-actor.position.x,h.z-actor.position.z);
+        pose(actor,t+i,0);
+      }
+      const target=j.target;
+      if(target?.area===region && j.q!==4 && !(j.hunt && j.doing)) {
+        mark.visible=true;
+        mark.rotation.y=t*2;
+        mark.position.set((target.x+u)*CELL,(j.doing?.65:2.5)+.1*Math.sin(t*3),(target.z+v)*CELL);
+      }
+    });
     folk.salli.visible=false;
     for (const s of [...SPOTS,...Chapters.loaded.get(3)?.spots||[]]) if (folk[s.id]) {
       const f = folk[s.id]; f.visible = (s.area === g.area || g.area==='maa') && spotThere(s, villageStep(g));

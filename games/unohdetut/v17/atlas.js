@@ -119,17 +119,19 @@ function drawAtlas(main,button,g,fire,focus,zoom) {
       const label=pin('placeName'+(seen?'':' mist'),seen?name:'Tutkimatta',u,id==='kyla'?v:v-2);
       node(label,'count',mapCount(g.population?.[id])).dataset.count=id;
     }
-    const quests=(c.errands||[]).flatMap((name,i)=>{
-      const state=b.quests[(n-1)*3+i]||0;
-      return state===4?[]:[(state===3?'✓ ':state?'→ ':'! ')+name];
-    });
-    if(quests.length && visible(n,c)) {
-      const el=button(sheet,'errands'+n,'! '+quests.length,true,()=>{
-        main.parentElement.querySelector('footer').textContent=quests.join(' · ');
+    if(n>(g.chapter||1) || !visible(n,c) || !Chapters.loaded.has(n)) continue;
+    for(const e of Saga.tasks(n)) {
+      const j=Saga.job(e,b,h.lvl);
+      if(j.q===4) continue;
+      const t=j.target||e.giver;
+      if(!t || !Saga.reachable(g,t)) continue;
+      const [u,v]=Land.origins[t.area]||[50,-37];
+      const el=button(sheet,'errands'+j.i,j.q===3?'✓':j.doing?'➤':j.round?'↻':'!',true,()=>{
+        main.parentElement.querySelector('footer').textContent=e.name+' · '+j.text;
       });
       el.className='pin errands';
-      el.setAttribute('aria-label','Sivutehtävät · '+quests.length);
-      place(el,n===1?10:ox+10,n===1?16:oz+21);
+      el.setAttribute('aria-label',e.name+' · '+j.text);
+      place(el,u+t.x-.5,v+t.z-.5);
     }
   }
   if(first) for(const s of Land.sites) if(b.finds?.includes(s.id))

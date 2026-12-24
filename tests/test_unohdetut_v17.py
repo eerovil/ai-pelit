@@ -108,7 +108,7 @@ def simulation(page):
       const world=window.sim=new SharedWorld(db);
       let p;
       WorldLink.start=()=>{
-        p=window.player=world.join('test',pack(game),'Testi','haalari',12);
+        p=window.player=world.join('test',pack(game),'Testi','haalari',19);
         game.key='0'.repeat(32); keep();
         WorldLink.receive({...structuredClone(world.snapshot(p)),age:undefined});
       };
@@ -428,7 +428,7 @@ def test_reconnect_during_smith_dialogue_never_grants_local_sword(site, context)
     assert p.is_hidden('#ai-pelit-back')
     p.evaluate("ws.onclose({code:1006})")
     assert p.is_visible('#ai-pelit-back')
-    p.wait_for_function('sent.filter(m=>m.v===12).length===2')
+    p.wait_for_function('sent.filter(m=>m.v===19).length===2')
     assert p.evaluate("sent.at(-1).talk===null && mode==='play' && $('talk').hidden")
     p.evaluate("""() => {
       reply(); startTalk('paja');
@@ -446,13 +446,22 @@ def test_v3_choices_by_thumb(site, context):
         p.click("#go")
         assert "Taidot" not in p.evaluate("() => {game.fx.push(['level',0,0,3]); happened(); return msg}")
         p.tap("#points", timeout=2500)
-        for action in ["stat1", "stat0", "skill0", "skill6", "quest0", "quest1"]:
-            if action=="quest0":
+        for action in ["stat1", "stat0", "skill0", "skill6", "job:0:0:0", "job:1:0:0"]:
+            if action.startswith("job:"):
+                p.evaluate("""i=>{
+                  const t=Saga.tasks(1)[i].giver;
+                  Object.assign(player.h,{x:t.x*CELL,z:t.z*CELL});
+                  WorldLink.receive(structuredClone(sim.snapshot(player)));
+                }""",int(action.split(":")[1]))
+            if action=="job:0:0:0":
                 p.tap("#resume")
                 p.tap("#bag")
                 p.tap("[data-act=basic2]")
                 p.tap("#resume")
                 assert p.is_visible("#points")
+                p.tap("#tasks")
+            elif action=="job:1:0:0":
+                p.tap("#resume")
                 p.tap("#tasks")
             p.tap(f'[data-act="{action}"]')
             if action.startswith("skill"):
@@ -509,7 +518,7 @@ def test_v3_one_choice_waits_for_its_own_reply(site, context):
     }""")
     p.tap('#go')
     p.wait_for_function('window.sent.length===1')
-    assert p.evaluate('sent[0].v===12 && !sent[0].save.path')
+    assert p.evaluate('sent[0].v===19 && !sent[0].save.path')
     p.evaluate('reply()')
     p.tap('#points')
     p.tap('[data-act="stat0"]')
@@ -1711,4 +1720,23 @@ def test_pohjola_hohde_and_turn_mid_dive(site, context, tmp_path):
       paintNorth();
     }""")
     assert p.evaluate("game.foes.some(f=>f.kind==='louhi' && f.st==='stun' && f.t>2)")
+
+@pytest.mark.parametrize("width,height", [(360, 640), (740, 360)])
+def test_g2_turso_recommendation_and_recovery(site, context, width, height):
+    p = open_game(site, context, save(q=8, lvl=5, rest=dict(area='kyla', x=17, z=17)),
+                  dict(width=width, height=height))
+    start(p)
+    p.evaluate("""() => {
+      window.HOLD=true;
+      Object.assign(player.g,{chapter:2,q:2});
+      Object.assign(player.h,{x:mid(49),z:mid(-18)});
+      player.g.ground=new Set(Land.around(player.h));
+      WorldLink.receive(structuredClone(sim.snapshot(player)));
+      game.fx=[['wake']]; happened(); Satchel.refresh();
+    }""")
+    assert "Kalastaja" in p.evaluate("msg")
+    p.tap("#tasks")
+    assert "Iku-Turso · suositus taso 7" in p.locator("body").inner_text()
+    p.tap('[data-act="job:3:0:0"]')
+    assert "Tutki siimanpää" in p.locator("body").inner_text()
     assert not p.errors

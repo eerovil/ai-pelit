@@ -44,8 +44,8 @@ function enter(g, id, at) {
   }
 }
 function newFoe(kind, x, z, chapter=1) {
-  const giant=kind==='kanto' && Land.sites.some(s=>s.kind==='rare' && mid(s.x)===x && mid(s.z)===z);
-  const scale=giant?2:1+(chapter-1)*.4;
+  const giant=Land.sites.some(s=>s.kind==='rare' && s.enemies?.[0]===kind && mid(s.x)===x && mid(s.z)===z);
+  const scale=Saga.growth(chapter).hp*(giant?2:chapter>1 && KIND[kind].boss?.55:1);
   const maxHp=Math.round(KIND[kind].hp*scale);
   return { ...(giant?{giant:true}:{}), kind, chapter, maxHp, x, z, x0: x, z0: z, a: 0, hp:maxHp, st: 'idle', t: 0, dx: 0, dz: 1, hurt: 0, did: false, n: 0, awake: false, half: false }; }
 // Whether a circle fits here without touching a solid square.
@@ -218,13 +218,13 @@ function strike(g, h) {
     if (g.fire) h.word = Math.min(HERO.words, h.word + 0.12);
   }
 }
-function hurtFoe(g, f, dmg, dx, dz, push, owner, step, cue, chapter) {
+function hurtFoe(g, f, dmg, dx, dz, push, owner, step, cue, chapter, hunts) {
   if (f.hp<=0) return;
   const k = KIND[f.kind];
   // The boss's bark is hard, and soft only while it is dazed from running into a tree.
   if (k.boss) { dmg *= f.st === 'stun' ? 1.8 : 0.12; if (f.st !== 'stun' && !g.hinted) { g.hinted = true; g.fx.push(['hint', k.hint || 'Kuori on kova! Houkuttele hirvi päin puita.']); } }
   dmg = Math.round(dmg);
-  if (owner && g.credit && dmg>0) g.credit(f,owner,step,chapter??g.chapter);
+  if (owner && g.credit && dmg>0) g.credit(f,owner,step,chapter??g.chapter,hunts);
   const contact=[f.x,f.z];
   f.hp -= dmg; f.hurt = 0.18; f.awake = true;
   if (!k.heavy) { walk(g, f, dx * push, dz * push, k.r); if (f.st !== 'act') { f.st = 'rest'; f.t = Math.max(f.t, 0.3); } }
@@ -234,8 +234,12 @@ function hurtFoe(g, f, dmg, dx, dz, push, owner, step, cue, chapter) {
     g.fx.push(event);
   }
 }
-function hurtHero(g, h, dmg, dx, dz) {
+function hurtHero(g, h, dmg, dx, dz, source) {
   if (h.hp <= 0 || h.dodge > 0 || h.hurt > 0) return false;
+  if(source?.chapter>1) {
+    const gap=clamp(Saga.growth(source.chapter).level-h.lvl,0,3);
+    dmg=Math.round(dmg*(1+gap*(KIND[source.kind]?.boss?.8:.05)));
+  }
   dmg=Math.max(1,dmg-2*h.path.skills[9]);
   const blocked=Math.min(h.shield||0,dmg);
   h.shield=(h.shield||0)-blocked;
@@ -265,7 +269,7 @@ function stepShots(g, dt) {
           for(const f of g.foes) if(f.hp>0 && !s.pierced.has(f) && Land.permits(owner,f) &&
               Math.hypot(f.x-s.x,f.z-s.z)<KIND[f.kind].r+.25) {
             s.pierced.add(f);
-            if(!g.predict) hurtFoe(g,f,s.dmg,s.dx,s.dz,.2,s.owner,s.step,s.cue,owner?.chapter);
+            if(!g.predict) hurtFoe(g,f,s.dmg,s.dx,s.dz,.2,s.owner,s.step,s.cue,owner?.chapter,owner?.hunts);
           }
           continue;
         }
@@ -274,7 +278,7 @@ function stepShots(g, dt) {
         if (!g.predict) for(const f of g.foes) if(f===target || (Land.permits(owner,f) && s.radius && Math.hypot(f.x-s.x,f.z-s.z)<KIND[f.kind].r+s.radius))
         {
           if(s.ice) f.slow=Math.max(f.slow||0,s.ice);
-          hurtFoe(g,f,s.type===2 && s.distance<3?s.dmg*.5:s.dmg,s.dx,s.dz,.2,s.owner,s.step,s.cue,owner?.chapter);
+          hurtFoe(g,f,s.type===2 && s.distance<3?s.dmg*.5:s.dmg,s.dx,s.dz,.2,s.owner,s.step,s.cue,owner?.chapter,owner?.hunts);
         }
         s.t=0;
         break;
@@ -292,13 +296,13 @@ function stepShots(g, dt) {
         s.t = 0;
         if (g.predict) continue;
         g.fx.push(['blast', s.x, s.z]);
-        for (const f of g.foes) { const d = Math.hypot(f.x - s.x, f.z - s.z); if (Land.permits(owner,f) && d < KIND[f.kind].r + 1.9) hurtFoe(g, f, s.dmg, (f.x - s.x) / (d || 1), (f.z - s.z) / (d || 1), 0.8, s.owner, s.step,s.cue,owner?.chapter); }
+        for (const f of g.foes) { const d = Math.hypot(f.x - s.x, f.z - s.z); if (Land.permits(owner,f) && d < KIND[f.kind].r + 1.9) hurtFoe(g, f, s.dmg, (f.x - s.x) / (d || 1), (f.z - s.z) / (d || 1), 0.8, s.owner, s.step,s.cue,owner?.chapter,owner?.hunts); }
         const caster = g.personal ? g.personal(s.owner) : g;
         if(s.access && (caster?.session!==s.access.session || caster.generation!==s.access.generation)) continue;
         if (caster && !caster.open && cellsOf(g.area, 'X').some(([cx, cz]) => Math.hypot(mid(cx) - s.x, mid(cz) - s.z) < 3.2)) { caster.open = true; if (caster.q === Q.RISUT) caster.q = Q.HIRVI; caster.fx.push(['burn',s.x,s.z]); }
       }
     } else {
-      for (const h of g.heroes) if (s.t > 0 && Land.permits(g.personal?.(h.id),s) && Math.hypot(h.x - s.x, h.z - s.z) < 0.7 && h.dodge <= 0 && h.hp > 0) { hurtHero(g, h, s.dmg, s.dx, s.dz); s.t = 0; }
+      for (const h of g.heroes) if (s.t > 0 && Land.permits(g.personal?.(h.id),s) && Math.hypot(h.x - s.x, h.z - s.z) < 0.7 && h.dodge <= 0 && h.hp > 0) { hurtHero(g, h, s.dmg, s.dx, s.dz,s); s.t = 0; }
       if (wall) s.t = 0;
     }
   }
@@ -375,4 +379,4 @@ function unpack(s) {
 }
 
 // The Worker imports these classic scripts as modules.
-if (typeof window === 'undefined') Object.assign(globalThis, { fits, hpAt, dmgAt, cellsOf, restAt, clamp, mid, HERO, KIND, newGame, enter, newFoe, walk, rnd, stepHero, stepShots, hurtHero, nearThings, pack, unpack, spotNear, gain });
+if (typeof window === 'undefined') Object.assign(globalThis, { fits, hpAt, dmgAt, xpFor, cellsOf, restAt, clamp, mid, HERO, KIND, newGame, enter, newFoe, walk, rnd, stepHero, stepShots, hurtHero, nearThings, pack, unpack, spotNear, gain });
