@@ -35,6 +35,12 @@ const Chapters=(()=>{
         {label:'Anna Otsolle',end:'Annoit soljen Otsolle. Hän näytti, miten naulan kanta lukitsee sen.'}]},
     errands:['Kaksi omistajaa','Yövartija','Kolmas lyönti'],
     land:{portti:[40,-278,24,16],tori:[40,-298,24,20],paja:[40,-312,24,14]}});
+  atlas.set(8,{name:'Kirjokansi',entry:[51,-313],names:{sola:'Kaikusola',holvi:'Kivimäen alla',sali:'Sammon sali'},
+    fires:['8:sola/14/5','8:holvi/8/3'],file:'chapter8.js',
+    decisions:{21:[{label:'Anna Ainolle',end:'Aino vie viltin vahdille. Hän itse jää tämän vuoroksi portille.'},
+      {label:'Anna Otavalle',end:'Otava kietoo viltin lasten ympärille. Vahti juoksee lämpimikseen.'}]},
+    errands:['Yksi viltti'],
+    land:{sola:[40,-328,24,16],holvi:[40,-348,24,20],sali:[40,-362,24,14]}});
   const factories=new Map();
   function prune(active) {
     for(const [n,c] of loaded) {
@@ -85,6 +91,10 @@ const Chapters=(()=>{
     }).finally(()=>pending.delete(n)));
     return pending.get(n);
   }
-  return {atlas,loaded,prune,get,load,area,id,unlocked,add:(n,factory)=>factories.set(n,factory)};
+  function validMill({chapter,step,mill}) {
+    return chapter>8 || chapter===8 && step===4 ? mill===1 || mill===2 : mill===undefined;
+  }
+  const halls=['6:kari','7:paja','8:sali'];
+  return {validMill,halls,atlas,loaded,prune,get,load,area,id,unlocked,add:(n,factory)=>factories.set(n,factory)};
 })();
 if (typeof window==='undefined') globalThis.Chapters=Chapters;

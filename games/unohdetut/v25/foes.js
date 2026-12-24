@@ -53,6 +53,8 @@ function stepFoe(g, f, dt) {
 const wind = (f, t, ux, uz) => { f.st = 'wind'; f.t = f.t0 = t; f.dx = ux; f.dz = uz; f.a = Math.atan2(ux, uz); f.did = false; };
 const go = (g, f, dx, dz, v, dt) => { f.a = Math.atan2(dx, dz); return walk(g, f, dx * v * dt, dz * v * dt, KIND[f.kind].r * 0.8); };
 const busy = (g,f) => g.foes.filter(o => (g.area!=='maa' || Math.hypot(o.x-f.x,o.z-f.z)<20) && (KIND[o.kind].ai||o.kind) === 'susi' && (o.st === 'wind' || o.st === 'act')).length;
+// Only heroes present for the warning can be hit. Keep references off the wire.
+const warned=new WeakMap();
 const FOE = {
   // Runs up, crouches, leaps. At most two leap at a time; the others circle.
   susi(g, f, h, d, ux, uz, dt, k) {
@@ -88,12 +90,24 @@ const FOE = {
     const inside=o=>o.hp>0 && Land.boundary(o.x,o.z)===Land.boundary(f.x0,f.z0) && Land.permits(g.personal?.(o.id),f);
     if(f.st==='chase') {
       wind(f,f.hp<k.hp/2?.9:1.2,ux,uz);
+      if(k.sweep) {
+        f.side=f.side===1?-1:1;
+        f.casts=[{x:f.x,z:f.z,side:f.side}];
+        warned.set(f,new WeakSet(g.heroes.filter(inside)));
+        return;
+      }
       f.casts=g.heroes.filter(inside).map(({x,z})=>({x,z}));
       return;
     }
-    for(const {x,z} of f.casts) g.fx.push(['slam',x,z,k.radius]);
-    for(const hero of g.heroes) if(inside(hero) && f.casts.some(({x,z})=>Math.hypot(hero.x-x,hero.z-z)<k.radius)) {
-      hurtHero(g,hero,k.dmg,0,0,f);
+    if(k.sweep) {
+      g.fx.push(['slam',f.x,f.z,3]);
+      for(const hero of g.heroes) if(inside(hero) && warned.get(f).has(hero) &&
+          (hero.x>=f.x?1:-1)===f.side) hurtHero(g,hero,k.dmg,0,0,f);
+    } else {
+      for(const {x,z} of f.casts) g.fx.push(['slam',x,z,k.radius]);
+      for(const hero of g.heroes) if(inside(hero) && f.casts.some(({x,z})=>Math.hypot(hero.x-x,hero.z-z)<k.radius)) {
+        hurtHero(g,hero,k.dmg,0,0,f);
+      }
     }
     f.casts=null;
     f.st='rest'; f.t+=.55;
