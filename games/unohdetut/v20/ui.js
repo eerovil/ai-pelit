@@ -219,7 +219,13 @@ function showFerry() {
     b.textContent=label;
     b.disabled=locked || !!n && !token;
     if(track!==undefined) b.className='clue';
-    b.onclick=()=>{
+    // The speech's pointerup can generate a click on a newly visible button.
+    let pressed=false;
+    b.onpointerdown=()=>{ pressed=true; };
+    b.onpointercancel=()=>{ pressed=false; };
+    b.onclick=e=>{
+      if(e.detail && !pressed) return; // Keep keyboard activation.
+      pressed=false;
       if(mode!=='talk' || talkTo!=='lautta' || game.ferry!==token) return;
       $('talk').hidden=true;
       talkTo=null; mode='play';

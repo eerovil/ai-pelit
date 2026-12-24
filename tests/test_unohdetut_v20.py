@@ -1998,3 +1998,48 @@ def test_tuonela_waits_for_private_reply(site,context):
     }""")
     assert p.evaluate('mode')=='play'
     assert not p.errors
+
+
+@pytest.mark.parametrize("width,height", [(360,640), (360,740), (740,360)])
+def test_tuonela_ferry_needs_a_separate_tap(site, context, width, height, tmp_path):
+    failures = []
+    for count in (1, 8):
+        for spot in ("upper", "speaker"):
+            p = open_game(site, context, save(q=8, lvl=13, rest={"area":"kyla","x":17,"z":17}), dict(width=width, height=height))
+            p.tap("#go")
+            p.wait_for_function("!!window.player", timeout=2500)
+            p.evaluate("""async count=>{
+              window.HOLD=true;
+              await Promise.all([2,3,4].map(Chapters.load));
+              sim.change(player,()=>{
+                if(count===8) player.h.path.quests.fill(4,3,12);
+                return Object.assign(player.g,{chapter:4,q:3,first:0,seen:0});
+              });
+              Object.assign(player.h,{x:mid(51),z:mid(-160)});
+              WorldLink.tick({},.02);
+              startTalk('lautta');
+              WorldLink.tick({pause:true,talk:'lautta'},.01);
+            }""", count)
+            before = p.evaluate("game.seek")
+            taps = p.evaluate("lines.length")
+            for _ in range(taps):
+                p.evaluate("lineT=-1e4")
+                if spot == "upper":
+                    p.touchscreen.tap(width//2, round(height*.27))
+                else:
+                    box = p.locator("#who").bounding_box()
+                    p.touchscreen.tap(box["x"]+box["width"]/2, box["y"]+box["height"]/2)
+            result = p.evaluate("[mode,game.q,game.first,game.seen,game.seek]")
+            if result != ["talk",3,0,0,before] or not p.is_visible("#routes"):
+                failures.append((count,spot,result))
+            else:
+                assert f"{count}/8" in p.inner_text("#routes")
+                choice = 3 if count == 8 else 1
+                if spot == "speaker":
+                    p.locator("#routes").screenshot(path=tmp_path / f"choices-{width}-{height}-{count}.png")
+                p.locator("#routes button").nth(choice-1).tap(timeout=3000)
+                assert p.evaluate("[game.q,game.first,game.seen]") == [4,choice,1<<(choice-1)]
+            assert not p.errors
+            p.evaluate("localStorage.removeItem(KEY+'maailma')")
+            p.close()
+    assert not failures
