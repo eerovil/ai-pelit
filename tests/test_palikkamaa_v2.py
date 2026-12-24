@@ -3,6 +3,7 @@
 The acceptance list on the issue (A1-A13) is pinned here, one or more tests each. Fingers are real
 touches sent through the browser; the rules run on worlds built in the page (blocks.js, world.js and
 play.js are plain functions). The game loads lib/three, so these tests are `alone`."""
+import json
 import shutil
 
 import pytest
@@ -360,11 +361,39 @@ def test_crafting_with_the_bag_open(site, context):
     assert page.evaluate("G.bag[9].id === B.PLANK") and n != 9
 
 
+def test_solo_can_continue_offline_in_both_modes(site, context):
+    page = open_page(site, context)
+    context.set_offline(True)
+    for button in ("#goSurvive", "#goFree"):
+        begin(page, button, field=False)
+        seed = page.evaluate("G.w.seed")
+        page.click("#pause")
+        page.click("#toMenu")
+        begin(page, button, field=False)
+        assert page.evaluate("!party && G.w.seed") == seed
+        page.click("#pause")
+        page.click("#toMenu")
+    assert not page.errors
+
+
 def test_shared_island(site, browser):
     from test_rooms_lib import Relay, make_room, join
     shutil.copytree(ROOT / "games" / "palikkamaa", site.games / "palikkamaa", dirs_exist_ok=True)
     site.build()
-    relay = Relay()
+    class IslandRelay(Relay):
+        lost = False
+        largest = 0
+
+        def message(self, room, me, text):
+            m = json.loads(text)
+            if m.get("t") == "island":
+                self.largest = max(self.largest, len(text))
+                if m["i"] == 1 and not self.lost:
+                    self.lost = True
+                    return
+            super().message(room, me, text)
+
+    relay = IslandRelay()
     pages = []
 
     def phone(name, path):
@@ -410,6 +439,15 @@ def test_shared_island(site, browser):
       return [damage,hit,G.p.hp,waited,cancelled,G.day,a.p.food,G.p.food,night()];
     }""") == [True, 17, 20, True, True, 2, 17, 17, False]
     guest.wait_for_function("G.day === 2 && G.p.food === 17")
+    # Do not close a door around the other player.
+    assert host.evaluate("""() => {
+      const door = {x:80,y:21,z:78,id:B.OPEN};
+      setBlock(G.w,80,21,78,B.OPEN); setBlock(G.w,80,22,78,B.OPEN_UP);
+      useBlock(door);
+      const safe = blockAt(G.w,80,21,78)===B.OPEN;
+      setBlock(G.w,80,21,78,0); setBlock(G.w,80,22,78,0);
+      return safe;
+    }""")
     host.click("#openBag")
     before = host.evaluate("G.time")
     host.wait_for_function(f"G.time > {before}")
@@ -448,6 +486,7 @@ def test_shared_island(site, browser):
       setBlock(G.w,81,45,80,B.GLASS); save(); }""")
     guest.reload()
     guest.wait_for_function("screenNow==='play' && G.w.touched.size>=30000 && blockAt(G.w,81,45,80)===B.GLASS")
+    assert relay.lost and relay.largest < 64000
     assert guest.evaluate("Object.keys(localStorage).filter(k=>k.startsWith(KEY))") == []
     host.wait_for_function("living().length===2")
     assert host.evaluate("() => {const t=party.time; spare=0; before=performance.now()-10000; const raf=window.requestAnimationFrame; window.requestAnimationFrame=()=>{}; try { loop(performance.now()); return party.time-t <= .101 && [...friends.values()][0].track.at()!==null; } finally {window.requestAnimationFrame=raf;} }")
@@ -459,10 +498,22 @@ def test_shared_island(site, browser):
     guest.wait_for_function("screenNow==='dead'")
     guest.click("#resume")
     guest.wait_for_function("screenNow==='play' && G.bag.some(s=>s?.left===7)")
+    relay.drop(host)
+    guest.wait_for_function("rooms.paused")
+    relay.back(host)
+    host.wait_for_function("!rooms.paused && living().length===2")
+    guest.wait_for_function("!rooms.paused && screenNow==='play' && G.bag.some(s=>s?.left===7)")
     host.evaluate("save(); save()")
     seed = host.evaluate("G.w.seed")
     host.evaluate("rooms.stopRound()")
     guest.wait_for_function("!party")
+    # Simulate the checkpoint having been written under a previous room code.
+    host.evaluate("""() => {
+      const prefix = KEY+'huone:selviytyminen:';
+      const other = rooms.code==='ABCD' ? 'EFGH' : 'ABCD';
+      localStorage[prefix+other] = localStorage[prefix+rooms.code];
+      localStorage.removeItem(prefix+rooms.code);
+    }""")
     host.click("#aipr-start")
     host.wait_for_function("screenNow==='play' && living().length===2")
     assert host.evaluate("G.w.seed") == seed
@@ -478,15 +529,46 @@ def test_shared_island(site, browser):
     host.click("#aipr-start")
     for page in pages:
         page.wait_for_function("screenNow==='play' && free() && friends.size===4")
+    # A guest places on a known face, and all four peers see the new block.
+    host.evaluate("""() => {
+      const a = living().find(v=>v!==G);
+      Object.assign(a.p,{x:40.5,y:42,z:40.5,vy:0});
+      for(let y=41;y<46;y++) for(let z=37;z<=40;z++) setBlock(G.w,40,y,z,0);
+      setBlock(G.w,40,41,40,B.BRICK); setBlock(G.w,40,43,37,B.GLASS);
+    }""")
+    guest.wait_for_function("G.p.x===40.5 && blockAt(G.w,40,43,37)===B.GLASS")
+    guest.evaluate("requestAction('tap',{x:0,y:0,z:-1})")
+    for page in pages:
+        page.wait_for_function("blockAt(G.w,40,43,38)===B.PLANK")
     guest.click("#fly")
     guest.wait_for_selector("#downB")
     guest.locator("#up").dispatch_event("pointerdown")
     host.wait_for_function("living().some(a=>a !== G && a.p.vy>1)")
     guest.locator("#up").dispatch_event("pointerup")
-    host.evaluate("rooms.stopRound()")
+    assert host.evaluate("""() => {
+      const k = KEY+party.key, prev = localStorage[k], original = Storage.prototype.setItem;
+      Storage.prototype.setItem = function(key, value) {
+        if (key===k) throw Error('full');
+        original.call(this,key,value);
+      };
+      try {
+        save(); const warned = !$('saveError').hidden;
+        rooms.stopRound();
+        return warned && localStorage[k]===prev;
+      } finally { Storage.prototype.setItem = original; }
+    }""")
     assert host.evaluate("Object.keys(localStorage).filter(k=>k.startsWith(KEY+'huone:')).length") == 2
     assert host.evaluate("['vapaa','selviytyminen'].every(mode=>localStorage[KEY+mode]==='solo')")
-    host.evaluate("localStorage[KEY+'huone:vapaa:'+rooms.code]='broken'")
+    host.wait_for_function("document.body.innerText.includes('Tallennus epäonnistui')")
+    # An existing writer in this origin must keep exclusive ownership.
+    host.evaluate("""() => new Promise(resolve => {
+      navigator.locks.request(KEY+'huone:vapaa:',()=>new Promise(release=>{
+        window.releaseTestLock=release; resolve();
+      }));
+    })""")
+    host.click("#aipr-start")
+    host.wait_for_function("!party && document.body.innerText.includes('ei voitu avata')")
+    host.evaluate("releaseTestLock(); rooms.note(''); localStorage[KEY+'huone:vapaa:'+rooms.code]='broken'")
     host.click("#aipr-start")
     host.wait_for_function("!party && document.body.innerText.includes('ei voitu avata')")
     assert host.evaluate("localStorage[KEY+'huone:vapaa:'+rooms.code]") == "broken"

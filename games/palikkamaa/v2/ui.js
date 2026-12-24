@@ -40,8 +40,8 @@ function heard(kind, d) {
   else if (kind === 'bag') dirtyHud = true; else if (kind === 'craft') openBag('craft'); else if (kind === 'hurt') dirtyHud = true;
   else if (kind === 'goal') { sound('onnistui', 0.3); $('goal').classList.add('won'); setTimeout(() => { $('goal').classList.remove('won'); dirtyHud = true; }, 1200); }
   else if (kind === 'night') toast('Yö tulee. Möröt liikkuvat pimeässä!');
-  else if (kind === 'morning') { $('tint').classList.add('black'); setTimeout(() => $('tint').classList.remove('black'), 700); toast('Huomenta! Päivä ' + G.day); sound('nousu', 0.2); save(); }
-  else if (kind === 'dead') { save(); show('dead'); $('stopTitle').textContent = 'Voi ei!'; $('stopNote').textContent = G.why + '.' + (G.graves.length ? ' Tavarasi jäivät reppuun sinne, missä kaaduit. Keltainen valo näyttää paikan.' : ''); $('resume').textContent = 'Herää'; }
+  else if (kind === 'morning') { $('tint').classList.add('black'); setTimeout(() => $('tint').classList.remove('black'), 700); toast('Huomenta! Päivä ' + G.day); sound('nousu', 0.2); if (!party) save(); }
+  else if (kind === 'dead') { if (party) party.checkpoint = true; else save(); show('dead'); $('stopTitle').textContent = 'Voi ei!'; $('stopNote').textContent = G.why + '.' + (G.graves.length ? ' Tavarasi jäivät reppuun sinne, missä kaaduit. Keltainen valo näyttää paikan.' : ''); $('resume').textContent = 'Herää'; }
 }
 function toast(text, id) {
   const box = $('toast'), old = [...box.children].find(e => e.dataset.k === (id ? 'i' + id : text));
@@ -174,7 +174,7 @@ function wake() { if (!running) { running = true; before = performance.now(); re
 function loop(now) {
   fit();
   if (party && V3.failed && !party.failed) failParty(party);
-  if (party && !party.host && !G && (party.retry -= (now-before)/1000) <= 0) refresh();
+  if (party && !party.host && !G && !rooms.paused && (party.retry -= (now-before)/1000) <= 0) refresh();
   if (party?.failed) { running = false; return; }
   if (screenNow === 'wait' && G) {
     if (V3.failed) { show('menu'); $('sub').textContent = 'Tämä puhelin ei osaa piirtää 3D-pelejä.'; }

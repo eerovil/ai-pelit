@@ -101,9 +101,12 @@ async function ownIsland(r) {
           for (const k of ['time','day','graves','mobs','shots','bits']) {
             Object.defineProperty(a, k, { get: () => island[k], set: v => { island[k] = v; } });
           }
-          const [dx,dz] = [[0,-3],[-1,-3],[1,-3],[2,-3]][[...r.actors.values()].filter(v => v !== G).length];
-          if (inside(Math.floor(a.p.x+dx),1,Math.floor(a.p.z+dz)) && stands(a.w,Math.floor(a.p.x+dx),a.p.y-1,Math.floor(a.p.z+dz))) {
-            a.p.x += dx; a.p.z += dz; a.p.yaw = Math.PI;
+          const lane = [0,-1,1,2][[...r.actors.values()].filter(v => v !== G).length];
+          for (const [dx,dz] of [[lane,-3],[lane,-2],[lane,-1],[lane,1]]) {
+            const x = a.p.x+dx, z = a.p.z+dz, y = a.p.y;
+            if (!stands(a.w,Math.floor(x),y-1,Math.floor(z)) || bumps(a.w,x,y,z,a.p.hw,a.p.h)) continue;
+            Object.assign(a.p,{x,z,yaw:dz<0 ? Math.PI : 0});
+            break;
           }
           clearSpawn(a);
         }
@@ -179,6 +182,7 @@ function checkSleep() {
         a.mobs.some(m => m.bad && dist2(m.x-a.p.x,m.z-a.p.z) < 8 && Math.abs(m.y-a.p.y) < 4)) a.rest = false;
   }
   if (!all.length || !all.every(a => a.rest) || [...party.actors.values()].some(a => !a.active && !a.away)) return;
+  party.checkpoint = true;
   G.time = 0.02;
   if (!free()) { G.day++; G.mobs = G.mobs.filter(m => !m.bad); G.shots = []; }
   for (const a of all) asPlayer(a, () => {
@@ -233,12 +237,16 @@ function requestAction(op, x, y) {
   if (rooms.paused || party.frozen || !party.ready) return true;
   if (op === 'tap') y = targetOf(x);
   if (party.host) return false;
-  if (party.actions.length < 24) party.actions.push({ op,x,y,n: ++party.moves });
+  if (party.actions.length < 24) {
+    const item = op === 'discard' || op === 'swap' ? G.bag[x]?.id : undefined;
+    party.actions.push({ op,x,y,item,n: ++party.moves });
+  }
   sendInput();
   return true;
 }
-function applyAction({ op,x,y }) {
+function applyAction({ op,x,y,item }) {
   if (G.dead) { if (op === 'wake') wakeUp(); return; }
+  if ((op === 'discard' || op === 'swap') && (!validIndex(x,SLOTS) || G.bag[x]?.id !== item)) return;
   switch (op) {
     case 'tap': if (validRay(x) && y === targetOf(x)) tapAt(x); break;
     case 'fly': if (free()) G.fly = !G.fly; break;
@@ -259,11 +267,13 @@ function sendInput() {
     yaw:G.p.yaw, pitch:G.p.pitch, input, actions:r.actions });
 }
 function receiveControls(m,a) {
-  if (!a || a.away || a === G) return;
+  if (!a || a.away || a === G || !party.ready) return;
   if (m.t === 'refresh') { synchronize(a); return; }
   if (m.t !== 'controls' || rooms.paused || party.frozen || m.gen !== a.gen || !Number.isSafeInteger(m.seq) || m.seq <= a.lastSeq) return;
   const c = m.input;
-  if (!c || ![c.mx,c.my,m.yaw,m.pitch].every(Number.isFinite) || Math.abs(m.yaw) > 1e5 || !Array.isArray(m.actions)) return;
+  if (!c || ![c.mx,c.my,m.yaw,m.pitch].every(Number.isFinite) || Math.abs(m.yaw) > 1e5 ||
+      Math.abs(c.mx)>1 || Math.abs(c.my)>1 || Math.abs(m.pitch)>Math.PI/2 ||
+      !Array.isArray(m.actions) || m.actions.length>24) return;
   a.lastSeq = m.seq;
   a.active = true;
   a.last = party.time;
@@ -316,7 +326,7 @@ function receiveIsland(m) {
   if (!Number.isSafeInteger(m.gen) || m.gen < r.gen || !Number.isSafeInteger(m.seq) ||
       !validIndex(m.i,m.count) || !Number.isInteger(m.count) || m.count > 512 || typeof m.chunk !== 'string') return;
   if (m.gen > r.gen) {
-    r.ready = false; letGo();
+    r.ready = false; show('wait'); G = null;
     r.waiting = false; r.gen = m.gen; r.received = 0; r.parts = null; r.actions = []; r.moves = 0;
   }
   if (r.waiting || m.seq <= r.received) return;
@@ -368,6 +378,7 @@ function freezeParty() {
   if (party.frozen) return;
   party.frozen = true;
   letGo();
+  spare = 0;
   party.actions = [];
   for (const a of party.actors.values()) neutral(a);
 }

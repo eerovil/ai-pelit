@@ -244,6 +244,7 @@ function lurk() {
   for (let y = y0; y > y0 - 8; y--) {
     if (!inside(x, y, z) || y < 2 || !BLOCK[blockAt(G.w, x, y - 1, z)].opaque || bumps(G.w, x + 0.5, y, z + 0.5, 0.35, 1.8) || blockAt(G.w, x, y, z) === B.WATER) continue;
     if (bright(x, y, z) > 4) return;
+    if (G.party && living().some(a => dist2(x+.5-a.p.x,z+.5-a.p.z) < 12)) return;
     return addMob(G.day > 1 && Math.random() < 0.35 ? 'peikko' : 'morko', x + 0.5, y, z + 0.5);
   }
 }
