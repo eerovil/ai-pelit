@@ -6,7 +6,7 @@ var Peli = (function () {
   var ICONS = { m: '👾', s: '🐸', p: '🍲', v: '⚖️', k: '👯', a: '📝', x: '🎉' };
   var R = null, S = null, waiting = [], shown = '';
   AiPelitAanet.load(['naksu', 'onnistui', 'virhe', 'suhahdus', 'boing', 'loiskis', 'tomahdys', 'mitali']);
-  function sound(name) { AiPelitAanet.play(name, { vol: name === 'onnistui' ? 0.35 : 0.45 }); }
+  function sound(name) { AiPelitAanet.play(name, { vol: 0.45 }); }
 
   function show(id) {
     shown = id;
@@ -63,6 +63,7 @@ var Peli = (function () {
     var ended = false;
     S = Pelit[R.t.m](box, R.t, R, {
       sound: sound,
+      good: function () { AiPelitAanet.play('onnistui', { vol: 0.3 }); },
       after: function (ms, fn) { waiting.push({ left: ms / 1000, fn: fn }); },
       miss: function () { Harjoittelu.miss(round); $('putki').textContent = ''; },
       done: function (ok) { if (ended) return; ended = true; if (ok) forward(); else explain(); }

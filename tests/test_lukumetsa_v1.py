@@ -340,7 +340,7 @@ FITS = """sel => [...document.querySelectorAll(sel)].filter(e => e.offsetParent 
 
 PARTS = ".ohjaimet button, .kyltti, .sarakkeet, .viesti, .laskelma, .kuppi div, .ruudukko button, .suora span"
 # Forty generated tasks of a place, drawn one after another, then the round's own task again.
-DRAWN = """([g, i]) => { const fits = %s, bad = [], box = document.getElementById('alue'), was = [...box.childNodes], idle = {sound() {}, miss() {}, after() {}, done() {}};
+DRAWN = """([g, i]) => { const fits = %s, bad = [], box = document.getElementById('alue'), was = [...box.childNodes], idle = {sound() {}, good() {}, miss() {}, after() {}, done() {}};
   for (let k = 0; k < 40 && !bad.length; k++) { const t = Tehtavat.make(g, i, k); box.replaceChildren(); Pelit[t.m](box, t, {n: k, pace: 1}, idle);
     const out = fits('%s'); if (out.length) bad.push([i, t, out]); }
   box.replaceChildren(...was); return bad; }""" % (FITS, PARTS)

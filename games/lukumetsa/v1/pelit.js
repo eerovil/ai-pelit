@@ -1,5 +1,5 @@
 // Lukumetsä: the six ways to practise. Each is start(box, task, round, api) and returns { step(dt) }
-// or nothing. api: miss() notes a mistake, done(ok) ends the task, sound(name), after(ms, fn).
+// or nothing. api: miss() notes a mistake, done(ok) ends the task, sound(name), good() the success blip, after(ms, fn).
 var Pelit = (function () {
   'use strict';
   var H = Kuvat.html, same = Tehtavat.same;
@@ -36,7 +36,7 @@ var Pelit = (function () {
       c.style.left = m.style.left; c.style.bottom = '20%';
       api.sound('suhahdus');
       api.after(300, function () {
-        c.remove(); m.classList.add('pois'); api.sound('onnistui');
+        c.remove(); m.classList.add('pois'); api.good();
         var b = el(scene, 'perhonen', '🦋');
         b.style.cssText = 'left:' + m.style.left + ';bottom:24%;transition:all .7s ease-out';
         void b.offsetWidth; b.style.bottom = '80%'; b.style.opacity = 0;
@@ -84,7 +84,7 @@ var Pelit = (function () {
       if (me.animate) me.animate([{ left: '0%', bottom: '14px' }, { bottom: '110px', offset: 0.5 }, { left: to, bottom: '14px' }], { duration: 650, easing: 'ease-in-out' });
       me.style.left = to;
       api.after(650, function () {
-        if (ok) { api.sound('onnistui'); el(line, 'oikea', '🌼').style.left = pos(t.v); leaf.style.display = 'none'; }
+        if (ok) { api.good(); el(line, 'oikea', '🌼').style.left = pos(t.v); leaf.style.display = 'none'; }
         else { api.sound('loiskis'); leaf.style.display = 'none'; me.style.bottom = '-34px'; me.style.opacity = 0.5; el(line, 'oikea', '🌼').style.left = pos(t.v); }
       });
       api.after(ok ? 1350 : 1500, function () { api.done(ok); });
@@ -112,7 +112,7 @@ var Pelit = (function () {
       var got = S.on.reduce(function (a, i) { return t.op === '+' ? a + t.tiles[i].v : a * t.tiles[i].v; }, t.op === '+' ? 0 : 1), ok = same(got, t.target);
       sum.innerHTML += ' = ' + Tehtavat.n(got);
       if (!ok) api.miss();
-      api.sound(ok ? 'onnistui' : 'virhe');
+      if (ok) api.good(); else api.sound('virhe');
       if (!ok) shake(scene);
       api.after(ok ? 900 : 1100, function () { api.done(ok); });
     });
@@ -143,7 +143,7 @@ var Pelit = (function () {
       button(ctl, o.t, function (b) {
         if (S.over || b.disabled) return;
         var tip = show(o);
-        if (!tip) { S.over = true; msg.textContent = 'Tasan!'; api.sound('onnistui'); return api.after(1100, function () { api.done(true); }); }
+        if (!tip) { S.over = true; msg.textContent = 'Tasan!'; api.good(); return api.after(1100, function () { api.done(true); }); }
         S.tries++; b.disabled = true; api.miss(); api.sound('tomahdys');
         msg.textContent = tip > 0 ? 'Vasen puoli painaa enemmän.' : 'Oikea puoli painaa enemmän.';
         if (S.tries > 1) { S.over = true; api.after(1100, function () { api.done(false); }); }
@@ -167,7 +167,7 @@ var Pelit = (function () {
         if (fit(f.q, q)) {
           [f.b, b].forEach(function (e) { e.disabled = true; e.classList.add('loytyi'); });
           msg.innerHTML = H(t.target === null ? f.q.t + ' = ' + q.t : f.q.t + ' + ' + said(q) + ' = ' + Tehtavat.n(t.target));
-          api.sound('onnistui');
+          api.good();
           if (!--S.left) { S.over = true; api.after(900, function () { api.done(true); }); }
         } else {
           api.miss(); api.sound('virhe'); shake(f.b); shake(b);
@@ -221,7 +221,7 @@ var Pelit = (function () {
       if (s.carry) over[s.carry[0]].textContent = s.carry[1];
       S.at++; S.tries = 0; show();
       if (!ok || div || s.carry) msg.innerHTML = (ok ? '' : 'Oikein on ' + s.x + '. ') + s.say + (div && steps[S.at] ? ' Montako kertaa ' + t.b + ' menee lukuun ' + steps[S.at].now + '?' : '');
-      if (S.at === steps.length) { S.over = true; api.sound('onnistui'); api.after(1500, function () { api.done(true); }); }
+      if (S.at === steps.length) { S.over = true; api.good(); api.after(1500, function () { api.done(true); }); }
     }
     [1, 2, 3, 4, 5, 6, 7, 8, 9, 0].forEach(function (d) {
       button(pad, d, function () {
