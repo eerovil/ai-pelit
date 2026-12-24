@@ -73,6 +73,8 @@ const Kieli = (() => {
 
   const pituus = (l) => l.reduce((n, b) => n + 1 + pituus(b.b || []) + pituus(b.e || []), 0);
   const koko = (p) => pituus(p.m) + pituus(p.A) + pituus(p.B);
+  // Read list by list: in the whole text '|A=3(...)' would look like setting x to 3.
+  const kayttaaX = (p) => [p.m, p.A, p.B].some((l) => /[x+\-]|=\d/.test(kirjoitaLista(l)));
 
   // A garden: rows split by '/', the robot as ^ > v <, or after '@' as row, column, direction.
   // . free, # bush, P one carrot, 2-5 a pile of carrots, K a dry plant, F the flag.
@@ -173,7 +175,7 @@ const Kieli = (() => {
       });
     };
     const text = kirjoita(prog);
-    if (/[x+\-]|=\d/.test(text)) out.push('x = 0');
+    if (kayttaaX(prog)) out.push('x = 0');
     ['A', 'B'].forEach((k) => {
       if (!prog[k].length && !text.split('|').some((p, i) => p.slice(i ? 2 : 0).includes(k))) return;
       out.push('def oma_' + k.toLowerCase() + '():');
@@ -185,5 +187,5 @@ const Kieli = (() => {
     return out.join('\n');
   }
 
-  return { EHDOT, TEOT, lue, kirjoita, koko, puutarha, aja, python };
+  return { EHDOT, TEOT, lue, kirjoita, koko, kayttaaX, puutarha, aja, python };
 })();

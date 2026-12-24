@@ -421,6 +421,14 @@ def test_the_python_view_does_the_same_as_the_robot(game):
         assert in_python(row["code"], row["g"]) == row["steps"], row["id"]
 
 
+@pytest.mark.parametrize("text,uses", [("2(A>A<)|A=3(ep)", False), ("A|A=4(e)", False), ("A|A==3", True), ("A|A=+1", True), ("x(e)", True), ("=2", True)])
+def test_x_is_shown_only_when_the_program_uses_it(game, text, uses):
+    page = game(store=save(programs={"3.7": text}))
+    open_puzzle(page, 3, 7)
+    assert page.evaluate("Peli.nakyma.x") == (0 if uses else None)
+    assert ("x = 0" in page.evaluate("Kieli.python(Muokkain.ohjelma)").split("\n")) == uses
+
+
 def test_the_python_card_shows_the_open_program(game):
     page = game(store=save(programs={"2.1": "6(e)"}))
     open_puzzle(page, 2, 1)

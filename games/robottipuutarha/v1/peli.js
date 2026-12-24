@@ -83,7 +83,7 @@ const Peli = (() => {
   function puutarha(n) {
     T.nro = n;
     const g = Kieli.puutarha(T.def.g[n]);
-    V = { g, r: g.r, k: g.k, d: g.d, kulma: g.d * Math.PI / 2, x: /[x+\-]|=\d/.test(Kieli.kirjoita(Muokkain.ohjelma)) || onX() && !T.demo ? 0 : null, rikki: false, valittu: valinta, merkki: null };
+    V = { g, r: g.r, k: g.k, d: g.d, kulma: g.d * Math.PI / 2, x: Kieli.kayttaaX(Muokkain.ohjelma) || onX() && !T.demo ? 0 : null, rikki: false, valittu: valinta, merkki: null };
     piirra();
   }
   function piirra() { if (V && !$('peli').hidden) Piirto.piirra(V); }
