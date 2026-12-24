@@ -664,6 +664,22 @@ def test_jaalautta_s_level_is_one_floe_open_before_its_first_save(site, context)
     assert page.evaluate("AiPelitScores.games.jaalautta.score(2)") == "2 voittoa"
 
 
+def test_the_shelf_asks_for_a_game_s_own_lists_and_stops_at_the_last(site, context, fake):
+    """Crossi's courses are 'rata-1' to 'rata-12' (#756): 'taso-1' is refused, and so is a 13th."""
+    site.build(ROOT / "games")
+    a = "a" * 32
+    fake.players = {a: {"name": "Aino", "status": "approved"}}
+    fake.scores = {("crossi", "rata-1", a): {"score": 16.06, "version": 1}, ("crossi", "rata-12", a): {"score": 61.5, "version": 1}}
+    page = context.new_page()
+    page.goto(site.url + "#/crossi")
+    page.wait_for_selector(".score-list .tulos:has-text('16,06 s')")
+    page.fill(".score-list .board", "40")
+    page.dispatch_event(".score-list .board", "change")
+    page.wait_for_selector(".score-list .tulos:has-text('61,50 s')")
+    page.click(".score-list .board-next")
+    assert page.locator(".score-list .board").input_value() == "12"
+
+
 def test_pomppukeppi_s_level_is_one_board_open_before_its_first_save(site, context):
     # Pomppukeppi saves 'auki' only when a second board opens (#482), like Jäälautta.
     site.build(ROOT / "games")
