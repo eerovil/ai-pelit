@@ -85,7 +85,8 @@ function finish() {
   const id = S.stage.def.id, t = timeNow(), old = best[id], A = window.AiPelitScores;
   S.t = t; S.record = !!old && t < old.t;
   if (!old || t < old.t) best[id] = { t, split: S.splits.slice() };
-  if (A) { A.board('ek-' + (S.n + 1), S.stage.def.name); A.submit(t, !!R && R.times.length === STAGES.length - 1); }
+  // In a rally the nickname is asked for at the end, not between the stages.
+  if (A) { A.board('ek-' + (S.n + 1), S.stage.def.name); A.submit(t, !!R); }
   if (R) {
     R.times.push(t); R.after = S.car.damage; R.damage = Math.max(0, S.car.damage - REPAIR);
     if (R.times.length === STAGES.length) {

@@ -160,7 +160,7 @@
       levelText: function (n) { return n + (n === 1 ? ' rata' : ' rataa') + ' ajettu'; },
     },
     // Fastest whole rally, and fastest time per special stage ('ek-N', #784), in seconds.
-    ralli: { order: 'low', score: function (s) { return minutes(s); }, lists: [['ralli', 'Koko ralli'], ['ek-1', 'Hirvilampi'], ['ek-2', 'Korpivaara'], ['ek-3', 'Kaamosjärvi']] },
+    ralli: { order: 'low', score: minutes, lists: [['ralli', 'Koko ralli'], ['ek-1', 'Hirvilampi'], ['ek-2', 'Korpivaara'], ['ek-3', 'Kaamosjärvi']] },
     // Points for one run (#605): money earned, plus a bonus for the days left if the rock broke up.
     mohkale: { order: 'high', score: function (s) { return s + ' p'; } },
   };
