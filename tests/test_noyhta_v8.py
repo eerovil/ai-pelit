@@ -6,7 +6,7 @@ import pytest
 
 from conftest import ROOT, turn
 
-URL = "games/noyhta/v7/"
+URL = "games/noyhta/v8/"
 KEY = "ai-pelit:noyhta:tallenne"
 SIZES = [(360, 640), (360, 740), (390, 844), (740, 360)]
 ORDER = {0: ["hamahakki", "sukka", "pulla"], 1: ["kissa", "sulka", "pistoke"], 3: ["hyytelo", "muna", "chili"], 5: ["torvi", "muurahainen", "juusto"],
