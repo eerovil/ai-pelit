@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="fi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#050b14">
+<title>Raketti</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="c" aria-label="Raketin lento"></canvas>
+<header id="hud">
+  <span id="trip-name"></span>
+  <span id="fuel" aria-label="Polttoaine"><i id="fuel-bar"></i></span>
+  <button id="pause" aria-label="Tauko">Ⅱ</button>
+</header>
+<p id="hint" aria-live="polite"></p>
+<div id="overlay" class="overlay">
+  <section class="panel" id="menu">
+    <h1>RAKETTI</h1>
+    <p class="tip">Vedä sormella sinne, minne haluat lentää.</p>
+    <p id="star-total"></p>
+    <button id="resume" class="primary" hidden>Jatka</button>
+    <div id="trips" aria-label="Matkat"></div>
+  </section>
+  <section class="panel" id="pause-panel" hidden>
+    <h2>Tauko</h2>
+    <button id="continue" class="primary">Jatka</button>
+    <button id="to-menu">Valikkoon</button>
+  </section>
+  <section class="panel" id="replace-panel" hidden>
+    <h2>Uusi matka?</h2>
+    <p id="replace-text" class="tip"></p>
+    <button id="replace-yes" class="primary">Aloita uusi</button>
+    <button id="replace-no">Takaisin</button>
+  </section>
+  <section class="panel" id="result" hidden>
+    <h2 id="result-title"></h2>
+    <p id="result-stars" class="stars"></p>
+    <p id="result-reason"></p>
+    <ul id="result-list"></ul>
+    <button id="result-next" class="primary">Seuraava matka</button>
+    <button id="retry">Uudestaan</button>
+    <button id="result-menu">Valikkoon</button>
+  </section>
+</div>
+<script src="physics.js"></script>
+<script src="trips.js"></script>
+<script src="draw.js"></script>
+<script src="ui.js"></script>
+<script src="../../../lib/tausta-1/soitin.js"></script>
+<script>
+window.AiPelitTausta?.select(['../musiikki-6/seikkailu', 0.756], {
+  default: [['../tehosteet-6/raketti', 0.5274], ['../tehosteet-7/pomppulento', 0.8736]],
+  land: [['../tehosteet-2/pulkka', 0.8191], ['../tehosteet-3/kuula', 0.5668]],
+  dock: [['../aanet-5/ketju', 0.3782], ['../aanet-5/metalli', 0.4074]],
+  crash: [['../aanet-5/kolari', 0.3156], ['../aanet-5/rajahdys', 0.1154]],
+  part: [['../tehosteet-9/raksa', 1.5313], ['../tehosteet-3/aitajuoksu', 1.063]],
+  fuel: [['../aanet-5/nousu', 0.2956]],
+  clear: [['../aanet-5/onnistui', 0.297]],
+});
+</script>
+<script src="../../../back.js"></script>
+</body>
+</html>
