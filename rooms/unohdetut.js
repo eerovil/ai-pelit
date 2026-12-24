@@ -1,13 +1,13 @@
 // One simulation per world. The private save key never appears in a snapshot.
-import '../games/unohdetut/v20/chapter1.js';
-import '../games/unohdetut/v20/chapters.js';
-import '../games/unohdetut/v20/chapter2.js';
-import '../games/unohdetut/v20/chapter3.js';
-import '../games/unohdetut/v20/chapter4.js';
-import '../games/unohdetut/v20/world.js';
-import "../games/unohdetut/v20/land.js";
-import '../games/unohdetut/v20/path.js';
-import '../games/unohdetut/v20/foes.js';
+import '../games/unohdetut/v21/chapter1.js';
+import '../games/unohdetut/v21/chapters.js';
+import '../games/unohdetut/v21/chapter2.js';
+import '../games/unohdetut/v21/chapter3.js';
+import '../games/unohdetut/v21/chapter4.js';
+import '../games/unohdetut/v21/world.js';
+import "../games/unohdetut/v21/land.js";
+import '../games/unohdetut/v21/path.js';
+import '../games/unohdetut/v21/foes.js';
 
 export class SharedWorld {
   constructor(storage, transaction=fn=>fn()) {
@@ -53,9 +53,9 @@ export class SharedWorld {
 
   validRow(row) {
     const s=row?.stats;
-    return [3,5,8,10,17].includes(row?.schema) && !!s?.path &&
+    return [3,5,8,10,17,21].includes(row?.schema) && !!s?.path &&
       (row.schema>=10)===(s.path.role===undefined) &&
-      (row.schema===17)===(s.path.jobs!==undefined) && s?.registered && s.story &&
+      (row.schema===21 ? Number.isSafeInteger(s.path.serial) : (row.schema===17)===(s.path.jobs!==undefined)) && s?.registered && s.story &&
       (s.story.chapter<4 || (s.path.quests?.length===300 &&
         Chapters.get(4).validEnding({chapter:s.story.chapter,q:s.story.step,first:s.story.first,seen:s.story.seen,heroes:[s]}))) &&
       Number.isSafeInteger(row.rev) && row.rev>=0 && s.rev===row.rev &&
@@ -76,7 +76,7 @@ export class SharedWorld {
     const g=unpack(current ? row.stats : {...save,...row?.stats});
     if (!g || !current && (g.chapter!==1 || AREAS[g.area].chapter)) return null;
     if(!river && g.chapter>=4) { admit(g,true); return null; }
-    g.jobs=client===17 || client===19;
+    g.jobs=client===17 || client===19 || client===21;
     g.exploring=g.jobs || client===8 || client===10;
     if(g.exploring) client=7; // v8 uses the continuous-land movement protocol.
     g.client=client;
@@ -89,6 +89,19 @@ export class SharedWorld {
     const h=g.heroes[0];
     if (current) {
       h.path=Saga.restore(row.stats.path);
+      if(row.schema!==21) {
+        const b=h.path, basic=Saga.kind(b);
+        Object.assign(b,{basic,serial:0,iron:0,misses:0,dry:0,bag:[],worn:[-1,-1,-1],
+          cleanup:Math.max(0,b.pending-1),pending:0,legacy:0,cursor:0,shortcuts:[null,null,null],
+          best:[b.bonus,0,0],items:[b.bonus,0],weapon:0,coat:0,charm:0,renewed:true});
+        delete b.offer;
+        // Later chapters balance enemies against ordinary local equipment.
+        if(g.chapter>1 && g.sword) for(let slot=0;slot<3;slot++) {
+          Saga.add(b,{slot,...(slot?{}:{kind:basic}),chapter:g.chapter,power:Saga.growth(g.chapter).gear,rare:0});
+          Saga.act(g,h,'use'+slot);
+        }
+        b.dry=0;
+      }
       Saga.derive(h);
       h.hp=h.maxHp;
     }
@@ -103,18 +116,7 @@ export class SharedWorld {
     const p={key,g,h,name,outfit,id:++this.serial,river,input:{},paused:false};
     g.session=p.id;
     const continued=current && this.continueStory(g);
-    if(current) for(const [slot,index] of h.path.shortcuts.entries()) {
-      if(index===null) {
-        const best=h.path.best[slot];
-        if(best && ![...h.path.bag,h.path.offer].some(x=>x?.slot===slot && x.power===best)) return null;
-        continue;
-      }
-      const queued=this.storage.get('waiting:'+key+':'+index);
-      if(!Saga.piece(queued) || queued.slot!==slot || queued.power!==h.path.best[slot]) return null;
-    }
-    if(current && row.schema<10) {
-      this.change(p,()=>true,row.schema);
-    }
+    if(current && row.schema!==21) this.change(p,()=>true,row.schema);
     else if(continued) this.change(p,()=>true);
     if (!current) {
       if (row?.won && g.q===Q.HIRVI) this.win(p);
@@ -193,8 +195,8 @@ export class SharedWorld {
       const h=g.heroes[0];
       if (!p) { h.path=Saga.restore(old.stats.path); Saga.derive(h); }
       gain(g,h,Saga.experience(f,h.lvl));
-      Saga.loot(h,f.kind,area.area==='maa'?Land.region(Math.floor(f.x0/CELL),Math.floor(f.z0/CELL)):area.area,f.chapter,hunts,f.giant);
-      if (!g.fx.some(e=>e[0]==='level')) g.fx.push(['hint','Saalis repussa!']);
+      const found=Saga.loot(h,f.kind,area.area==='maa'?Land.region(Math.floor(f.x0/CELL),Math.floor(f.z0/CELL)):area.area,f.chapter,hunts,f.giant);
+      if (found && !g.fx.some(e=>e[0]==='level')) g.fx.push(['hint',h.path.offer?'Reppu täynnä – valitse saalis':'Saalis repussa!']);
       const story=Chapters.get(g.chapter||1);
       if(chapter===g.chapter && f.chapter===chapter && story.boss===f.kind && q===this.bossStep(chapter) && g.q===q) {
         g.q++;
@@ -212,34 +214,24 @@ export class SharedWorld {
   }
   store(key,g,won) {
     const path=g.heroes[0].path;
-    // The displayed offer lives in the hero row. Cycle it through one
-    // private position per step. A swap puts the old item back into rotation.
-    const slot=i=>'waiting:'+key+':'+i;
-    if(path.append) {
-      this.storage.put(slot(path.pending-2),path.append);
-      delete path.append;
-    }
-    if(path.rotate) {
-      const target=path.rotate.slot;
-      const index=target===undefined?path.cursor:path.shortcuts[target];
-      const id=slot(index), next=this.storage.get(id);
-      if(next?.slot===0 && next.kind===undefined && index<path.legacy) next.kind=1;
-      if(!Saga.piece(next) || (next.slot===0 && ![1,2,3].includes(next.kind)) || next.power>path.best[next.slot]) throw Error('Missing find');
-      if(target!==undefined && (next.slot!==target || next.power!==path.best[target])) throw Error('Invalid shortcut');
-      if(path.shortcuts[next.slot]===index) path.shortcuts[next.slot]=null;
-      const out=path.offer;
-      if(out.power===path.best[out.slot] && (out.name || path.shortcuts[out.slot]===null))
-        path.shortcuts[out.slot]=index;
-      this.storage.put(id,out);
-      path.offer=next;
-      if(target===undefined) path.cursor=(path.cursor+1)%(path.pending-1);
-    }
-    delete path.rotate;
     path.seen??=[];
     path.finds??=[];
     const stats={...pack(g),path};
     if(!Number.isSafeInteger(g.rev) || !Saga.valid(path,stats.lvl)) throw Error('Invalid inventory');
-    this.storage.put('reward:'+key,{schema:path.jobs?17:10,rev:g.rev,won,stats});
+    this.storage.put('reward:'+key,{schema:21,rev:g.rev,won,stats});
+  }
+  cleanup(p) {
+    const b=p.h.path;
+    if(!b.cleanup || this.players.get(p.key)!==p) return;
+    const count=Math.min(32,b.cleanup);
+    this.transaction(()=>{
+      const row=this.storage.get('reward:'+p.key);
+      if(row?.schema!==21 || row.rev!==p.g.rev || row.stats.path.cleanup!==b.cleanup) throw Error('Stale cleanup');
+      for(let i=0;i<count;i++) this.storage.delete('waiting:'+p.key+':'+(b.cleanup-1-i));
+      row.stats.path.cleanup-=count;
+      this.storage.put('reward:'+p.key,row);
+    },count+1);
+    b.cleanup-=count;
   }
   fighting({g,h,key}) {
     if(g.down || h.hp<=0 || h.swing>0 || h.hurt>0 || (g.exploring && g.area==='maa' && !g.ground?.has(Land.block(h.x/CELL,h.z/CELL)))) return true;
@@ -292,7 +284,7 @@ export class SharedWorld {
     if (m.action) {
       const from=p.g.area,generation=p.g.generation;
       const ok=!p.g.down && !p.talk && m.rev===p.g.rev &&
-        this.change(p,()=>Saga.act(p.g,p.h,m.action,m.action==='reset' && this.fighting(p)));
+        this.change(p,()=>Saga.act(p.g,p.h,m.action,this.fighting(p)));
       if(generation!==p.g.generation || p.g.area!==from) p.call=p.answer=null;
       p.result={seq:m.seq,ok:!!ok};
       if (p.g.area!==from) {
@@ -407,12 +399,12 @@ export class SharedWorld {
       if(!b.seen?.includes(area)) (b.seen??=[]).push(area);
       if(site) {
         (b.finds??=[]).push(site.id);
-        b.potions+=site.potions||0;
+        Saga.potion(b,site.potions||0);
         const n=Land.chapter(Land.region(site.x,site.z));
         const xp=Math.round(Saga.growth(n).xp*.055);
         gain(g,h,xp);
         const done=b.finds.includes('oak') && b.finds.includes('verse') && !b.finds.includes('song');
-        if(done) { b.finds.push('song'); b.potions++; }
+        if(done) { b.finds.push('song'); Saga.potion(b); }
         g.fx.push(['hint',done?'Aava kuuli riimun! +1 juoma':site.text+' +'+xp+' KP']);
       }
       return true;
@@ -730,7 +722,7 @@ export class SharedWorld {
       if (p.input.tap) timing.waitingHit=p.input.press;
     }
     return {...timing,result:p.result,t:this.clock,area:g.area,save:pack(g),down:g.down,
-      hero:{...p.h,id:'me',path:Saga.view(p.h.path,g.chapter||1)},others,
+      hero:{...p.h,id:'me',path:{...Saga.view(p.h.path,g.chapter||1),danger:this.fighting(p)}},others,
       lights:a.lights.filter(nearby).map(({id,x,z,start,end})=>({id,x,z,start,end})),
       foes:a.foes.filter(nearby),shots:a.shots.filter(nearby).map(({owner,step,cue,access,pierced,...s})=>g.client>=6 && owner===p.key ? {...s,cue} : {...s,shot:access && cue && access.session+"."+cue}),drops:a.drops.filter(nearby),fx:g.fx.splice(0)};
   }
@@ -788,7 +780,7 @@ export class Budget {
     if (!d || d.date!==Math.floor(now/DAY) || !valid(d.at) || now<d.at || now-d.at>3600000 ||
         !resources.every(k=>valid(d[k]) && valid(d.cap?.[k]))) return 'unknown';
     if (d.closed) return 'closed';
-    // Reserve the hero and one waiting find, including both indexes.
+    // Count cleanup deletes as full indexed writes as well.
     const cost={units,ms:1000,workers:units===20?1:0,reads:rows*4,writes:rows*4,bytes:rows*16384};
     const block={units:1000,ms:60000,workers:50,reads:200,writes:200,bytes:102400};
     let dirty=false;
@@ -896,10 +888,10 @@ export class WorldSession {
     if (!Number.isSafeInteger(m.seq) || m.seq<1) return this.drop(ws,4003,'sequence');
     s.active=now;
     if (!s.p) {
-      if (m.v!==19) return this.drop(ws,4002,'version');
+      if (m.v!==21) return this.drop(ws,4002,'version');
       if(m.probe===true && !s.probed) {
         s.probed=true;
-        ws.send(JSON.stringify({version:19}));
+        ws.send(JSON.stringify({version:21}));
         return;
       }
       if (typeof m.key!=='string' || !/^[a-f0-9]{32}$/.test(m.key)) return this.drop(ws,4003,'key');
@@ -940,6 +932,7 @@ export class WorldSession {
         if (now-s.since>10000) this.drop(ws,4003,'timeout');
         continue;
       }
+      if(!this.slow && s.p.h.path.cleanup) this.world.cleanup(s.p);
       const state=this.world.snapshot(s.p);
       state.slow=this.slow;
       try { ws.send(JSON.stringify(state)); } catch { this.drop(ws); }

@@ -26,12 +26,16 @@
       #kohtaukset button.nyt { background: #ffd36b; }
       #kohtaukset button small { display: block; font-size: 13px; }
       #kohtaukset button:disabled { opacity: .5; color: #2b2530; }
+      #luku { display: grid; grid-template-columns: 60px 1fr 60px; gap: 6px; align-items: stretch; }
+      #luku button { padding: 0; min-height: 44px; font-size: 26px; line-height: 1; background: #fff6e2; }
+      #luku button:disabled { opacity: .4; color: #2b2530; }
+      #lukunimi { display: grid; place-items: center; font-size: 19px; background: #fff6e2; border-radius: 14px; }
       #loppuun { background: #fff6e2; }
       @media (orientation: landscape) and (max-height: 560px) {
         .levy { padding-top: calc(10px + env(safe-area-inset-top)); padding-bottom: calc(10px + env(safe-area-inset-bottom)); }
         h1 { font-size: 40px; } .ylos p { font-size: 15px; margin-top: 6px; padding: 3px 12px; }
         .alas { max-width: 640px; grid-template-columns: 200px 1fr; }
-        #pelaa, #uudestaan { font-size: 22px; min-height: 54px; }
+        #pelaa, #uudestaan { font-size: 22px; min-height: 54px; } #pelaa { grid-row: span 2; }
         #kohtaukset { gap: 4px 6px; } #kohtaukset button { min-height: 46px; font-size: 18px; } #kohtaukset button small { font-size: 12px; }
       }
     </style>
@@ -43,7 +47,7 @@
     </main>
     <section id="valikko" class="levy">
       <div class="ylos"><h1>Nöyhtä</h1><br /><p>Napauta kaikkea, myös väärin!</p></div>
-      <div class="alas"><button id="pelaa" type="button">Pelaa</button><div id="kohtaukset"></div></div>
+      <div class="alas"><button id="pelaa" type="button">Pelaa</button><div id="luku"><button id="edellinen" type="button" aria-label="Edellinen luku">‹</button><b id="lukunimi" aria-live="polite"></b><button id="seuraava" type="button" aria-label="Seuraava luku">›</button></div><div id="kohtaukset"></div></div>
     </section>
     <section id="loppu" class="levy" hidden>
       <div class="ylos"><h1>Loppu!</h1><br /><p id="tulos"></p></div>
@@ -58,6 +62,9 @@
     <script src="ulkokuvat.js"></script>
     <script src="ulkona.js"></script>
     <script src="ulkopelit.js"></script>
+    <script src="merikuvat.js"></script>
+    <script src="meri.js"></script>
+    <script src="meripelit.js"></script>
     <script src="peli.js"></script>
     <script src="../../../lib/tausta-1/soitin.js"></script>
     <script>
