@@ -7,7 +7,7 @@ const heat = c => c < 0 ? 0.145 + 0.0012 * c : 0.15 + 0.0007 * c;
 const DEW = 15;                      // the air of the kitchen wets a glass colder than this
 
 function scene(id, more) {
-  return { id, T: 20, mols: [], springs: [], acc: {}, t: 0, g: 0.04, gone: 0, ...more };
+  return { id, T: 20, mols: [], springs: [], acc: {}, t: 0, g: 0.04, gone: 0, melt: 0, share: 0.2, cold: 0, ice: false, ...more };
 }
 
 function pool(S, n, ok = () => true) {
@@ -41,7 +41,7 @@ function newScene(id) {
   S.bath = m => {
     if (id === 'kiehuu' && S.excess > 0 && m.y > W - EDGE - 36 && Math.abs(m.x - S.spot) < 52) return [1.3 + S.excess * 0.07, 4];
     if (id === 'tiivistyy') return m.x > S.right - 1.8 * L ? [heat(S.T) + Math.max(0, S.T - DEW) * 0.03, 1] : [0.4, 0.3];
-    return [heat(S.T), m.near < 1.2 ? 0.02 : 0.3];
+    return [heat(S.T) + S.melt, m.near < 1.2 ? 0.02 : 0.3];
   };
   // Let the water find its own shape before anyone looks.
   if (id !== 'tiivistyy') for (let i = 0; i < (id === 'suola' ? 40 : 90); i++) run(S, 1 / 60);
@@ -60,7 +60,7 @@ function stepScene(S, ctl, dt) {
     S.excess = S.T >= 100 ? Math.max(0, net) : 0;
     every(S, 'paikka', 0.28, dt, () => { S.spot = S.spot > W / 2 ? rnd(80, 150) : rnd(210, 280); });
   } else S.T = ctl;
-  S.cold = S.T < 0 ? (S.cold || 0) + dt : 0;                   // how long it has been freezing
+  if (S.id === 'jaa') freeze(S, dt);
   if (S.id === 'tiivistyy') every(S, 'ilma', 6, dt, () => {      // damp air drifts past
     const m = particle('w', 4, rnd(20, W - 20)); m.vx = rnd(0.3, 0.6); m.near = 0; m.s = 'g'; S.mols.push(m);
   });
@@ -69,6 +69,18 @@ function stepScene(S, ctl, dt) {
   S.mols = S.mols.filter(m => m.y > -14 && m.y < W + 14 && m.x > -2);
   S.gone += before - S.mols.length;
   notice(S, dt);
+}
+
+// Melting takes up heat and freezing gives it off. At exactly 0 degrees that is all the heat there
+// is, so ice and water both stay as they were: melting cools the water a little, freezing warms it.
+function freeze(S, dt) {
+  S.share += (count(S, 'i') / S.mols.length - S.share) * Math.min(1, dt);
+  S.cold = S.T < 0 ? S.cold + dt : 0;                          // how long it has been freezing
+  if (S.T === 0) S.kept ??= S.share; else S.kept = null;
+  S.melt = S.T === 0 ? clamp((S.share - S.kept) * 0.3, -0.03, 0.03) : 0;
+  // Liquid water has passing patches of the pattern too: ice is there only once it has frozen.
+  if (S.T < 0 && S.share > 0.38) S.ice = true;
+  else if (S.T !== 0 && S.share < 0.28) S.ice = false;
 }
 
 // What the pictures and the texts need to know: who just flew off, and which ions are in the crystal.
@@ -91,16 +103,11 @@ function notice(S, dt) {
 }
 
 // How frozen the water is, 0 to 1. The outermost molecules lack neighbours, so all is about half.
-const iced = S => S.T > 3 && count(S, 'i') < S.mols.length * 0.3 ? 0 : clamp((count(S, 'i') / S.mols.length - 0.1) / 0.35, 0, 1);
+const frozen = S => clamp((count(S, 'i') / S.mols.length - 0.1) / 0.35, 0, 1);
+const iced = S => S.ice ? frozen(S) : frozen(S) * Math.min(1, S.cold / 8);
 
 // The molecules that the glass holds.
 const onGlass = S => S.mols.filter(m => m.x > S.right - 1.5 * L && Math.abs(m.vx) < 0.8).length;
-
-// The height of the water: near the top of what is liquid, a stray molecule left out.
-function surface(S) {
-  const ys = S.mols.filter(m => m.s !== 'g').map(m => m.y).sort((a, b) => a - b);
-  return ys.length ? ys[Math.floor(ys.length * 0.06)] - 10 : W - EDGE;
-}
 
 // --- Burning --------------------------------------------------------------------------------------
 // Methane, the gas of a gas stove, meets oxygen: CH4 + 2 O2 -> CO2 + 2 H2O. Here the particles are
@@ -152,7 +159,7 @@ function stepFire(S, air, dt) {
   S.T = air; S.heat = Math.max(0, S.heat - 0.12 * dt);
   const n = k => S.groups.filter(g => g.k === k).length;
   every(S, 'kaasu', 1.1, dt, () => { if (n('ch4') < 5) arrive(S, 'ch4', W / 2 + rnd(-30, 30), W + 18, rnd(-0.05, 0.05), -0.24); });
-  every(S, 'happi', air * 0.032, dt, () => {
+  every(S, 'happi', (air < 35 ? air / 2 : air) * 0.032, dt, () => {
     const side = Math.random() < 0.5 ? -1 : 1;
     if (n('o2') < 14) arrive(S, 'o2', W / 2 - side * (W / 2 + 18), rnd(90, W - 40), side * rnd(0.2, 0.32), rnd(-0.07, 0.03));
   });

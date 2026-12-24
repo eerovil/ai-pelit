@@ -12,7 +12,7 @@
 //
 // The picture is one thin slice of the water, and a sheet has no way out for a molecule that others
 // close in: in the real thing it slips past them in the third direction. So a particle has a depth z.
-// One that ice has closed in from all sides (CROWD frozen neighbours, a moment's average) while it
+// One that ice has closed in from all sides (CROWD firmly held neighbours, a moment's average) while it
 // hardly holds anybody is squeezed out towards the viewer (z 1). There it holds nobody, is pushed up
 // by the weight of the water and away from the crowd below, and sinks back into the slice where few
 // are near (ROOM) and nobody is in the way (CLEAR); if somebody comes there meanwhile, it rises again.
@@ -32,7 +32,7 @@ const KIND = {
 };
 const FAINT = 0.13, CHARGE = 0.7, SCREEN = 0.7, HOLD = 1.1;
 const WIDTH = 0.12, AIM = 0.35, SPIN = 0.06;
-const CROWD = 3, LOOSE = 1, ROOM = 4, CLEAR = 0.75, CRYSTAL = 0.35, SLIDE = 0.5, RISE = 0.3;
+const CROWD = 3, FIRM = 1.7, LOOSE = 1, ROOM = 4, CLEAR = 0.75, CRYSTAL = 0.35, CALM = 0.001, SLIDE = 0.5, RISE = 0.3;
 
 function particle(k, x, y, a = rnd(0, 6.28)) {
   return { k, kind: KIND[k], x, y, z: 0, up: false, iced: 0, a, vx: 0, vy: 0, w: 0, fx: 0, fy: 0, tq: 0, hb: 0, n: 0, held: 0, near: 9, s: 'l', group: null };
@@ -68,7 +68,7 @@ function forces(S) {
       if (p.z > q.z) { p.fx -= push * ux; p.fy -= push * uy; if (r < 1.3) p.under++; p.gap = Math.min(p.gap, r); } else { q.fx += push * ux; q.fy += push * uy; if (r < 1.3) q.under++; q.gap = Math.min(q.gap, r); }
     }
     const meet = (1 - deep) ** 2;        // how much of the forces is left between them
-    if (r < 1.5) { p.n++; q.n++; p.cage += q.s === 'i'; q.cage += p.s === 'i'; p.sx += ux; p.sy += uy; q.sx -= ux; q.sy -= uy; }
+    if (r < 1.5) { p.n++; q.n++; p.cage += q.held > FIRM; q.cage += p.held > FIRM; p.sx += ux; p.sy += uy; q.sx -= ux; q.sy -= uy; }
     const c = s / Math.max(r, s * 0.8), c6 = c ** 6, pulls = P.pull * Q.pull;
     let f = pulls || c6 > 0.5 ? 24 * FAINT * (2 * c6 * c6 - c6) / Math.max(r, s * 0.8) : 0;      // + pushes them apart
     if (P.q * Q.q) f += P.q * Q.q * CHARGE * Math.exp((1 - r) / SCREEN) * (1 / r + 1 / SCREEN) / r;
@@ -132,7 +132,9 @@ function run(S, dt) {
 // What a molecule is doing right now, read from the forces and never told to it: held by three
 // neighbours (i, ice), by its crystal (c), among others (l), or alone (g, gas).
 function read(S) {
-  const crystal = count(S, 'i') > S.mols.length * CRYSTAL;     // liquid water has small patches of it too, but they soon open
+  // Liquid water has patches of the pattern too, but they soon open: so an average of some seconds.
+  S.solid = (S.solid || 0) + (count(S, 'i') / S.mols.length - (S.solid || 0)) * CALM;
+  const crystal = S.solid > CRYSTAL;
   for (const m of S.mols) {
     m.held += (m.hb - m.held) * 0.008; m.near += (m.n - m.near) * 0.02;
     if (!m.kind.water) continue;

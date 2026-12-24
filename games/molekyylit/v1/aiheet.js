@@ -5,11 +5,10 @@ const AIHEET = [
   { id: 'jaa', emoji: '🧊', nimi: 'Jäätyminen', kysymys: 'Miksi vesi muuttuu jääksi?',
     saadin: ['Lämpötila', -20, 20, 10, ' °C'], selite: [VESI],
     teksti(S) {
-      const ice = iced(S);
-      if (S.T < 0 && ice > 0.7 && S.cold > 8) return 'Jäätä! Molekyylit värisevät paikoillaan kuusikulmioissa. Keskelle jää tyhjää, siksi jää vie enemmän tilaa kuin vesi – ja kelluu.';
+      if (S.T < 0 && S.ice) return 'Jäätä! Molekyylit värisevät paikoillaan kuusikulmioissa. Keskelle jää tyhjää, siksi jää vie enemmän tilaa kuin vesi – ja kelluu.';
       if (S.T < 0) return 'Näet ohuen siivun vettä. Pakkasessa molekyylit tarttuvat kuusikulmioiksi. Väliin jäänyt livahtaa muiden editse reunalle.';
-      if (S.T === 0 && ice) return 'Tasan nollassa jää ja vesi voivat olla yhtä aikaa. Kumpaan suuntaan jatkat?';
-      if (ice) return 'Jää sulaa: lämpö saa molekyylit värisemään niin kovaa, että ne irtoavat kuviosta.';
+      if (S.T === 0 && S.ice) return 'Tasan nollassa jää ja vesi voivat olla yhtä aikaa. Kumpaan suuntaan jatkat?';
+      if (S.ice) return 'Jää sulaa: lämpö saa molekyylit värisemään niin kovaa, että ne irtoavat kuviosta.';
       return 'Vesi on nestettä: molekyylit ovat lähekkäin, mutta liukuvat koko ajan toistensa ohi. Vedä säädin pakkaselle!';
     } },
   { id: 'haihtuu', emoji: '💧', nimi: 'Haihtuminen', kysymys: 'Minne lätäkkö katoaa?',
