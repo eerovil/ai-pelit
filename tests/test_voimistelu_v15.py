@@ -6,7 +6,7 @@ import pytest
 
 from conftest import ROOT
 
-URL = "games/voimistelu/v14/"
+URL = "games/voimistelu/v15/"
 SOUNDS = ["onnistui", "valinta", "suhahdus", "lyonti", "tomahdys", "voitto", "tappio"]
 
 # Both the shared sounds and the new mat impact, in playback order.
@@ -145,4 +145,4 @@ from test_hiljaiset_aanet import opens_and_plays_with_the_quiet_library, real  #
 
 
 def test_it_opens_and_plays_with_the_quiet_library(real, context):
-    opens_and_plays_with_the_quiet_library(real, context, "games/voimistelu/v14")
+    opens_and_plays_with_the_quiet_library(real, context, "games/voimistelu/v15")

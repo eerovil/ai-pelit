@@ -9,8 +9,8 @@ import pytest
 
 from yleisurheilu_glide import even, pair
 
-PATH = "saappaanheitto/v4"
-URL = "games/saappaanheitto/v4/"
+PATH = "saappaanheitto/v5"
+URL = "games/saappaanheitto/v5/"
 
 
 @pytest.fixture(autouse=True)

@@ -11,8 +11,8 @@ import pytest
 
 from conftest import ROOT
 
-EVENTS = ["korkeushyppy/v18", "pituushyppy/v21", "seivashyppy/v19", "keihas/v21", "kuula/v15",
-          "moukari/v17", "makihyppy/v16", "saappaanheitto/v4", "uimahyppy/v2"]
+EVENTS = ["korkeushyppy/v19", "pituushyppy/v22", "seivashyppy/v20", "keihas/v22", "kuula/v16",
+          "moukari/v18", "makihyppy/v16", "saappaanheitto/v5", "uimahyppy/v3"]
 
 pytestmark = pytest.mark.games(*sorted({e.split("/")[0] for e in EVENTS}))
 
@@ -140,7 +140,7 @@ def test_the_officials_arms_never_stretch_or_snap(site, context, size, places):
     carried no higher than the official's arms reach."""
     site.build(ROOT / "games")
     page = context.new_page()
-    page.goto(site.url + "games/pituushyppy/v21/")
+    page.goto(site.url + "games/pituushyppy/v22/")
     page.wait_for_function("typeof K !== 'undefined' && K.drawPodium && window.AiPelitOutfits", timeout=5000)
     seen = page.evaluate(SWEEP, [*size, places])
     on = [s for s in seen if s]
@@ -164,7 +164,7 @@ def test_the_official_reaches_every_medallist_of_a_shared_place(site, context, p
     page = context.new_page()
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
-    page.goto(site.url + "games/korkeushyppy/v18/")
+    page.goto(site.url + "games/korkeushyppy/v19/")
     page.wait_for_function("typeof K !== 'undefined' && K.drawPodium && window.AiPelitOutfits", timeout=5000)
     MEDAL_T, HANG = [4.6, 3.5, 2.4], 0.9
     for size in ([360, 740], [740, 360]):

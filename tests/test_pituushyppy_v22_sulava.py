@@ -5,8 +5,8 @@ the board where the glide ends."""
 
 from yleisurheilu_glide import SAMPLE, even, pair
 
-PATH = "pituushyppy/v21"
-URL = "games/pituushyppy/v21/"
+PATH = "pituushyppy/v22"
+URL = "games/pituushyppy/v22/"
 
 # The phone on turn runs at 9 m/s from the start, with no taps, and takes off 1.5 m before the board.
 DRIVE = """() => { const st = window.step; window.__run = true;

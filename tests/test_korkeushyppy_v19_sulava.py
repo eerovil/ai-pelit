@@ -5,8 +5,8 @@ the curve where the glide ends."""
 
 from yleisurheilu_glide import SAMPLE, even, pair
 
-PATH = "korkeushyppy/v18"
-URL = "games/korkeushyppy/v18/"
+PATH = "korkeushyppy/v19"
+URL = "games/korkeushyppy/v19/"
 
 # The phone on turn runs at 6 m/s (under the curve's cap) from the start, with no taps, and takes off 2 m
 # before the bar, as the jump button does.
