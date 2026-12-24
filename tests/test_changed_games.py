@@ -61,7 +61,7 @@ def test_when_git_cannot_say_no_game_is_tested():
 
 
 def selection(tmp_path, *changes: str | tuple[str, str]) -> tuple[list[str], str]:
-    """Collect a small repository's tests after `changes`, as CI does on a pull request."""
+    """Collect a small repository's tests after `changes`, as `--changed-since` does on a branch."""
     import shutil
     import subprocess
     import sys
