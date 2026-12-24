@@ -5,7 +5,7 @@ import pytest
 
 from conftest import ROOT
 
-URL = "games/koipeliini/v1/"
+URL = "games/koipeliini/v2/"
 
 
 @pytest.fixture
