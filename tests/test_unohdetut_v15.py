@@ -415,7 +415,7 @@ def test_reconnect_during_smith_dialogue_never_grants_local_sword(site, context)
       for (let i=0;i<20;i++) { lineT=-1000; $('talk').dispatchEvent(new PointerEvent('pointerup')); }
     }""")
     assert p.evaluate("mode==='play' && !game.sword && game.q===Q.MIEKKA")
-    assert p.is_hidden('#ai-pelit-back')
+    p.wait_for_selector('#ai-pelit-back')
     assert not p.errors
 
 
@@ -1370,26 +1370,25 @@ def test_ui06_phone_panels(site,context,w,h):
     assert chip.is_visible()
     p.tap('#go')
     p.wait_for_selector('#bag')
-    assert chip.is_hidden()
-    p.touchscreen.tap(28,26)
-    assert p.is_hidden('#ai-pelit-valikko')
+    chip.tap()
+    assert p.is_visible('#ai-pelit-musiikki') and p.is_visible('#ai-pelit-takaisin')
+    chip.tap()
     for k in ['points','bag','tasks','camp','atlas']:
         p.tap('#'+k,timeout=3000)
-        assert chip.is_visible() == (k=='bag'), k
+        assert chip.is_hidden(), k
         assert p.evaluate("""() => [...journal.querySelectorAll('button')].every(b=>
           b.offsetWidth>=44 && b.offsetHeight>=44) && journal.scrollWidth<=journal.clientWidth"""),k
         if k=='points':
             assert p.locator('.branch button').count()==12
         if k=='bag':
             assert p.locator('.grid .vacant').count()==24
-            chip.tap()
-            assert p.is_visible('#ai-pelit-musiikki') and p.is_visible('#ai-pelit-takaisin')
-            chip.tap()
+            p.touchscreen.tap(28,26)
+            assert p.is_hidden('#ai-pelit-valikko') and p.is_visible('#journal')
         if k=='tasks':
             assert 'Palkinto' in p.inner_text('#journal')
             assert p.evaluate('journal.innerText.includes(Chapters.get(game.chapter).goals[game.q])')
         p.tap('#resume')
-        assert chip.is_hidden()
+        assert chip.is_visible() and p.is_hidden('#ai-pelit-valikko')
     assert not p.errors
     p.close()
 
@@ -1440,6 +1439,9 @@ def test_ui04_delayed_inspection_and_changed_item(site, context):
       act('use0').click(); $('resume').click(); $('bag').click(); advance();
       const equipped=player.h.path.worn[0];
       act('item1').click(); advance();
+      $('resume').click();
+      if ($('ai-pelit-back').getClientRects().length) throw Error('Pelit on return to bag');
+      act('item1').click();
       const old=act('use1');
       sim.change(player,()=>{player.h.path.bag[1].power--;return true});
       advance(); old.click();

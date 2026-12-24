@@ -100,6 +100,13 @@
       "note": "Pelit-valikon saa auki repusta, aloitusruudusta ja yhteysilmoituksista, ja nuoli opastaa mutkien yli.",
       "request": "Pelit-nappi tulee piilottaa useimmissa näkymissä. Sitä tulee painettua vahingossa. Nuoli osoittaa vielä ikävästi waypointtiin liian tarkasti. Eli tässä olen juuri mennyt waypointin ohi ja se nuoli osoittaa juuri väärään suuntaan",
       "issue": "eerovil/ai-pelit#749"
+    },
+    {
+      "n": 15,
+      "date": "2026-12-24",
+      "note": "Pelit-nappi näkyy pelatessa ja piiloutuu, kun avaat repun.",
+      "request": "Se näkyy pelissä, mutta ei repussa.",
+      "issue": "eerovil/ai-pelit#749"
     }
   ]
 }
