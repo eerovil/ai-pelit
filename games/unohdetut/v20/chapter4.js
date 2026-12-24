@@ -147,11 +147,11 @@ Chapters.add(4,()=>{
     }
     return {count:voices.length-missing.length,missing};
   }
-  function validEnding(g) {
+  function validEnding(g,local=false) {
     if(!Number.isInteger(g.first) || !Number.isInteger(g.seen)) return false;
     if(g.chapter<4 || g.chapter===4 && g.q<4) return g.first===0 && g.seen===0;
     return g.first>=1 && g.first<=3 && g.seen>0 && g.seen<=7 &&
-      !!(g.seen & (1<<(g.first-1))) && (!(g.seen&4) || choir(g)?.count===voices.length);
+      !!(g.seen & (1<<(g.first-1))) && (local || !(g.seen&4) || choir(g)?.count===voices.length);
   }
   // Apply this patch only to the current private row, after validating
   // the ferry interaction. An empty patch means a read-only replay.

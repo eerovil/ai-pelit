@@ -168,8 +168,8 @@ function stepHero(g, h, inp, dt) {
     }
   }
   const action=b.special;
-  if (inp.cast && (action===-2?Saga.hasGlow(g):action===-1?g.fire:Saga.usable(b)) && h.word >= 1 && h.wordT <= 0) {
-    h.action=action; h.word -= 1; h.wordT = 0.45;
+  if (inp.cast && (action===-3?Saga.hasAnswer(g):action===-2?Saga.hasGlow(g):action===-1?g.fire:Saga.usable(b)) && h.word >= 1 && h.wordT <= 0) {
+    h.action=action; h.word -= 1; h.wordT = action===-3?.6:.45;
     const f = nearFoe(g, h, 10);
     if (f) h.a = Math.atan2(f.x - h.x, f.z - h.z);
     const rank=b.skills[action];
@@ -349,7 +349,7 @@ function nearThings(g, h, dt) {
 
 // ---- What is kept (ui.js writes it) ----
 const SAVE_V = 1;
-function pack(g) { const h = g.heroes[0]; return { v: SAVE_V, story: {chapter: g.chapter || 1, step:g.q}, rev: g.rev || 0, registered: !!g.registered, maxHp: h.maxHp, damage: h.damage, gear: h.gear, q: g.q, met: g.met, sword: g.sword, fire: g.fire, open: g.open, rest: g.rest, lvl: h.lvl, xp: h.xp }; }
+function pack(g) { const h = g.heroes[0]; return { v: SAVE_V, story: {chapter: g.chapter || 1, step:g.q,...(g.chapter>=4?{first:g.first,seen:g.seen}:{})}, rev: g.rev || 0, registered: !!g.registered, maxHp: h.maxHp, damage: h.damage, gear: h.gear, q: g.q, met: g.met, sword: g.sword, fire: g.fire, open: g.open, rest: g.rest, lvl: h.lvl, xp: h.xp }; }
 // The game a save holds, or null when it cannot be read as one.
 function unpack(s) {
   const num = (v, a, b) => Number.isInteger(v) && v >= a && v <= b;
@@ -364,6 +364,10 @@ function unpack(s) {
   if (!s || s.v !== SAVE_V || !num(s.q, 0, Chapters.get(s.story?.chapter??1).last) || !num(s.lvl, 1, Number.MAX_SAFE_INTEGER) || !num(s.xp, 0, xpFor(s.lvl)-1) || !Array.isArray(s.met) || !s.rest || typeof s.rest.area !== 'string' || s.rest.area==='maa' || !Chapters.area(s.rest.area) || !Number.isFinite(s.rest.x) || !Number.isFinite(s.rest.z)) return null;
   const g = newGame(), h = g.heroes[0];
   Object.assign(g, { chapter:s.story?.chapter??1, q: s.q, met: s.met.filter(m => m === 'martta' || m === 'onni'), sword: !!s.sword, fire: !!s.fire, open: !!s.open, rest: { area: s.rest.area, x: s.rest.x, z: s.rest.z } });
+  if(g.chapter>=4) {
+    Object.assign(g,{first:s.story.first,seen:s.story.seen});
+    if(!Chapters.get(4)?.validEnding({...g,heroes:[{path:s.path}]},!s.path)) return null;
+  } else if(s.story?.first!==undefined || s.story?.seen!==undefined) return null;
   h.lvl = s.lvl; h.xp = s.xp;
   h.maxHp = num(s.maxHp, 1, hpAt(h.lvl)) ? s.maxHp : hpAt(h.lvl);
   h.damage = num(s.damage, 1, dmgAt(h.lvl)) ? s.damage : dmgAt(h.lvl);
@@ -379,4 +383,4 @@ function unpack(s) {
 }
 
 // The Worker imports these classic scripts as modules.
-if (typeof window === 'undefined') Object.assign(globalThis, { fits, hpAt, dmgAt, xpFor, cellsOf, restAt, clamp, mid, HERO, KIND, newGame, enter, newFoe, walk, rnd, stepHero, stepShots, hurtHero, nearThings, pack, unpack, spotNear, gain });
+if (typeof window === 'undefined') Object.assign(globalThis, { fits, solidAt, hpAt, dmgAt, xpFor, cellsOf, restAt, clamp, mid, HERO, KIND, newGame, enter, newFoe, walk, rnd, stepHero, stepShots, hurtHero, nearThings, pack, unpack, spotNear, gain });
