@@ -996,3 +996,16 @@ test('W3 all specials work before fire, incompatible weapons cannot cast, pierci
     assert.equal(h.path.special,-1);
   }
 });
+
+test('A7 version probe has no player, save or write before a compatible join',()=>{
+  const {server,data}=session();
+  const ws={send(data){this.reply=JSON.parse(data);}};
+  const before=data.size;
+  server.sockets.set(ws,{since:Date.now()});
+  server.message(ws,JSON.stringify({v:19,seq:1,probe:true}));
+  assert.deepEqual(ws.reply,{version:19});
+  assert.equal(server.world.players.size,0);
+  assert.equal(data.size,before);
+  server.message(ws,JSON.stringify({v:19,seq:1,key:'a'.repeat(32),save:save()}));
+  assert.equal(server.world.players.size,1);
+});

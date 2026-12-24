@@ -108,7 +108,7 @@ Chapters.add(3,()=>{
     rescues:b=>Saga.tasks(3).filter(e=>b.quests[e.index]===4).map(e=>e.rescue),
     court:o=>o.x>=mid(42) && o.x<=mid(61) && o.z>=mid(-101) && o.z<=mid(-93),
     landing:h=>({x:clamp(h.x,mid(46),mid(57)),z:clamp(h.z,mid(-100),mid(-94))}),
-    goals:['Seuraa punaista lankaa','Valaise Kuunsirpin halkeama','Kukista Louhi','Luku 3 on valmis'],
+    goals:['Seuraa punaista lankaa','Valaise Kuunsirpin halkeama','Louhi · suositus taso '+Saga.growth(3).level,'Luku 3 on valmis'],
     crossing:['Jäässä kannat liikkumatonta lasta.','Jäljet vievät pohjoiseen. Takaisin tulee kaksi paria.'],
     get end(){return memory.map(([who,line])=>who?NAMES[who]+': '+line:line);},
     talk:(id,g)=>id==='muisto'?memory:g.q===0?teaching:teaching.slice(-2),

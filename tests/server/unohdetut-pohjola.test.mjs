@@ -290,3 +290,79 @@ test('P2 the crossing stops a locked hero, pursuit, knockback, light and shots i
   assert.equal(p.h.hp,life);
   assert.equal(a.shots.length,0);
 });
+
+test('P3 personal finds, bell and white hunt pay once with a full bag, after victory',()=>{
+  const {w,join,rows}=setup(),p=join('quest',3,3);
+  const b=p.h.path;
+  const [oar,bell,bird]=Saga.tasks(3);
+  const visit=t=>{
+    const [x,z]=Land.origins[t.area];
+    at(p,x+Math.floor(t.x),z+Math.floor(t.z));
+  };
+  function choose(e,ok=true) {
+    const j=Saga.job(e,b,p.h.lvl);
+    visit(j.target);
+    command(w,p,{action:j.action});
+    assert.equal(p.result.ok,ok,j.action);
+  }
+  const a=w.place('maa');
+  function kill(kind,late=false) {
+    const f=newFoe(kind,p.h.x,p.h.z,3);
+    a.credit(f,p.key);
+    if(late) choose(bird);
+    w.award(f,a);
+  }
+  visit(bird.giver);
+  kill('valkosiipi',true);
+  kill('yosiipi');
+  assert.equal(b.quests[8],1);
+  kill('valkosiipi');
+  assert.equal(b.quests[8],3);
+  choose(bell);
+  choose(bell);
+  choose(bell,false);
+  command(w,p,{action:'glow'});
+  command(w,p,{cast:true,spell:1});
+  w.step(.01);
+  assert.equal(b.quests[7],3);
+  for(let i=0;i<3;i++) choose(oar);
+  while(b.bag.length<24) b.bag.push({slot:0,kind:1,power:1,chapter:1,rare:0});
+  for(const e of [bird,oar,bell]) {
+    choose(e);
+    const rev=p.g.rev;
+    command(w,p,{action:'job:'+e.index+':0:3'});
+    assert.equal(p.result.ok,false);
+    assert.equal(p.g.rev,rev);
+  }
+  assert.equal(b.pending,3);
+  assert.deepEqual([b.offer,rows.get('waiting:quest:0'),rows.get('waiting:quest:1')].map(e=>e.kind),[3,1,2]);
+  w.leave('quest');
+  assert.deepEqual(north.rescues(join('quest').h.path),['aatos','helmi','otso']);
+});
+
+test('P4 level ten solo fights with the three weapon types, dodging or pinning',()=>{
+  const results=[];
+  for(const light of [false,true]) for(const kind of [1,2,3]) {
+    const {w,p,f}=court(),h=p.h,b=h.path;
+    b.bag.push({slot:0,kind,power:Saga.growth(3).gear,rare:1,chapter:3});
+    b.best[0]=b.bag[0].power;
+    command(w,p,{action:'use0'});
+    assert.equal(Saga.kind(b),kind);
+    if(light) command(w,p,{action:'glow'});
+    let i=0;
+    for(;i<3600 && f.hp>0 && h.hp>0;i++) {
+      const wind=f.st==='wind' && f.move==='dive';
+      const cast=light && wind && f.t<.45 && h.word>=1 && !h.wordT;
+      const dodge=f.st==='wind' && f.t<.18 && (!wind || !light) && !h.dodgeCd;
+      const attack=i%36===0 && !dodge || kind!==2 && i%36===18;
+      const dx=f.x-h.x,dz=f.z-h.z,d=Math.hypot(dx,dz);
+      const chase=!wind && d>2;
+      command(w,p,{cast,spell:i+1,dodge,roll:i+1,angle:h.x>mid(51)?-Math.PI/2:Math.PI/2,
+        mx:chase?dx/d:0,mz:chase?dz/d:0,tap:attack,hit:kind===2,press:kind===2?1+Math.floor(i/36):i+1});
+      w.step(1/60);
+    }
+    results.push({light,kind,seconds:+(i/60).toFixed(2),hp:h.hp,left:f.hp});
+  }
+  console.log(results);
+  assert.ok(results.every(r=>r.left<=0 && r.hp>0));
+});
