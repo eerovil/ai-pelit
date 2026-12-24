@@ -11,6 +11,7 @@ import '../games/unohdetut/v30/chapter8.js';
 import '../games/unohdetut/v30/chapter9.js';
 import '../games/unohdetut/v30/chapter10.js';
 import "../games/unohdetut/v30/chapter11.js";
+import '../games/unohdetut/v30/chapter12.js';
 import '../games/unohdetut/v30/world.js';
 import "../games/unohdetut/v30/land.js";
 import '../games/unohdetut/v30/path.js';
@@ -288,7 +289,7 @@ export class SharedWorld {
       const ending=Number(match?.[2]);
       p.seq=m.seq;
       p.result={seq:m.seq,ok:false};
-      if(!match || !['lautta','sampo'].includes(p.talk) || Number(match[1])!==p.ferry) return;
+      if(!match || !['lautta','sampo','aamu'].includes(p.talk) || Number(match[1])!==p.ferry) return;
       const prompt=p.talk;
       p.talk=p.ferry=null;
       p.input={}; p.paused=false;
@@ -300,6 +301,13 @@ export class SharedWorld {
         const old=this.storage.get('reward:'+p.key);
         if(!this.validRow(old) || old.rev!==g.rev) throw Error('Stale ferry');
         const s=old.stats;
+        if(prompt==='aamu') {
+          if(s.story.chapter!==12 || s.story.step!==Chapters.get(12).last-1 || s.story.sun || ending>2) return;
+          Object.assign(g,{sun:ending,q:Chapters.get(12).last,rev:g.rev+1});
+          this.store(p.key,g,old.won);
+          p.result={seq:m.seq,ok:true,sun:ending};
+          return;
+        }
         if(prompt==='sampo') {
           if(s.story.chapter!==8 || s.story.step!==3 || ending>2) return;
           Object.assign(g,{mill:ending,q:4,rev:g.rev+1});
@@ -337,7 +345,7 @@ export class SharedWorld {
       const s = spotNear(p.g,p.h);
       if (s && (s.id!=='vene4' || p.river) && s.id === m.talk && !p.g.down && !p.talk) {
         p.talk=s.id; p.opening=m.seq;
-        if(s.id==='lautta' || s.id==='sampo' && !p.g.mill) p.ferry=++this.serial;
+        if(s.id==='aamu' || s.id==='lautta' || s.id==='sampo' && !p.g.mill) p.ferry=++this.serial;
         p.talkRev=p.g.rev;
       }
     }
@@ -663,11 +671,18 @@ export class SharedWorld {
           g.contact=(x,z,r)=>lake.contact(p,this.clock,x,z,r);
         }
       }
+      if(g.chapter===12 && Land.here(g)==='12:aamu') {
+        const dawn=Chapters.get(12);
+        p.knot=false;
+        g.catchTarget=dawn.strikeTarget(g);
+        if(g.catchTarget) g.contact=(x,z,r)=>dawn.contact(p,x,z,r);
+      }
       stepHero(g,h,input.tap ? {...input,holding:input.hit,hit:true} : input,dt);
       delete g.contact; delete g.catchTarget;
       if(g.area==='maa' && Land.crossing(g,Math.floor(h.x/CELL),Math.floor(h.z/CELL))) {
         this.change(p,()=>{
           g.chapter++; g.q=0;
+          if(g.chapter===12) g.rest={area:'12:aamu',x:mid(35),z:mid(74)};
           if(g.chapter===10) g.rest={area:'10:tie',x:mid(17),z:mid(35)};
           if(g.chapter===11) g.rest={area:"11:selka",x:mid(26),z:mid(49)};
           Chapters.get(g.chapter).init?.(h.path);
@@ -731,9 +746,12 @@ export class SharedWorld {
     if(a.waves.length || a.shots.some(s=>!s.mine) || people.some(p=>p.g.chapter>=4))
       this.contacts(a,people,dt);
     const skaters=people.filter(p=>p.origin && p.g.chapter===11 && Land.here(p.g)==='11:selka');
-    if(skaters.length) a.contactShot=s=>{
+    const weavers=people.filter(p=>p.origin && p.g.chapter===12 && Land.here(p.g)==='12:aamu');
+    if(skaters.length || weavers.length) a.contactShot=s=>{
       const p=this.players.get(s.owner);
-      return p && p.id===s.access?.session && s.access.generation===p.g.generation && s.access.chapter===11 && p.g.q===s.step &&
+      if(!p || p.id!==s.access?.session || s.access.generation!==p.g.generation || p.g.q!==s.step) return false;
+      if(s.access.chapter===12) return weavers.includes(p) && Chapters.get(12).contact(p,s.x,s.z,.25);
+      return s.access.chapter===11 &&
         skaters.includes(p) && Chapters.get(11).contact(p,this.clock,s.x,s.z,.25);
     };
     stepShots(a,dt);
@@ -741,6 +759,22 @@ export class SharedWorld {
     if(skaters.length) {
       const lake=Chapters.get(11);
       this.together(lake.play(skaters,this.clock,dt),p=>lake.finish(p,this.clock));
+    }
+    const valley=people.filter(p=>p.origin && p.h.hp>0 && p.g.chapter>=12 && Land.here(p.g)==='12:aamu');
+    for(const p of people) if(p.g.chapter===12 && !valley.includes(p)) {
+      p.quiet=0;
+      delete p.h.turns;
+    }
+    if(valley.length) {
+      const morning=Chapters.get(12);
+      const moving=valley.filter(p=>Math.hypot(p.h.x-p.origin.x,p.h.z-p.origin.z)>dt);
+      const ready=valley.filter(p=>{
+        if(p.g.chapter!==12) return false;
+        const near=moving.some(o=>o!==p && Math.hypot(o.h.x-p.h.x,o.h.z-p.h.z)<7);
+        if(near) p.h.paired=true;
+        return morning.play(p,dt,near);
+      });
+      this.together(ready,morning.finish);
     }
     for(const p of closed) if(p.g.open) this.change(p,()=>true);
     for (const f of a.foes) if (f.hp <= 0) {
