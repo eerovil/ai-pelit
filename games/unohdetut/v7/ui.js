@@ -165,7 +165,7 @@ function begin(isNew) {
   $('menu').hidden = true;
   if (window.AiPelitOutfits && AiPelitOutfits.isOpen && AiPelitOutfits.isOpen()) AiPelitOutfits.close();
   sfx('valinta', 0.3);
-  if (!isNew) { mode = 'play'; WorldLink.start(); say(AREAS[game.area].name, 2.5); return; }
+  if (!isNew) { mode = 'play'; WorldLink.start(); say(AREAS[Land.here(game)].name, 2.5); return; }
   game = newGame(); song(); cards(INTRO, () => { WorldLink.start(); say('Vedä peukalolla, niin kävelet', 5); });
 }
 $('go').addEventListener('click', () => { if (mode === 'menu') begin($('go').textContent === 'Aloita'); });
@@ -195,17 +195,15 @@ function happened() {
     else if (k === 'ouch') nums.push({ x, z, t: 0.8, s: '-' + a, c: '#ff6b6b' });
     else if (k === 'level') { say('Taso ' + a + '! Jaa pisteet: Taidot.', 3); keep(); }
     else if (k === 'rest') { say('Tulen ääressä on turvallista', 2.5); keep(); }
-    else if (k === 'area') { letGo(); say(AREAS[game.area].name, 2.5); keep(); }
+    else if (k === 'area') { letGo(); say(AREAS[Land.here(game)].name, 2.5); keep(); }
     else if (k === 'hint') say(x, 4);
     else if (k === 'burn') { say('Risukko suli! Tie korpeen on auki.', 4); keep(); }
     else if (k === 'wake-foe' && KIND[a].boss) { say(KIND[a].name||'Hiiden hirvi', 3); sfx('karhu', 0.4, 0.6); }
     else if (k === 'down') say('Kaaduit. Palaat tulen ääreen.', 2.2);
     else if (k === 'wake') { letGo(); keep(); }
     else if (k === 'name') {
-      const at = SPOTS.find(s => s.id === 'ilpo');
       sfx('voitto', 0.25);
-      game.rest = { area: 'kyla', x: at.x * CELL + 3, z: at.z * CELL + 2 }; keep();
-      cards(NAME_FOUND, () => { enter(game, 'kyla', game.rest); say('Hiljala', 2.5); });
+      cards(NAME_FOUND, () => say('Palaa Hiljalaan Ilpon luo.', 3));
     }
   }
   game.fx = [];
@@ -231,9 +229,9 @@ function hud(dt) {
   bar(bx, top, bw, 13, h.hp / h.maxHp, h.hp / h.maxHp > 0.3 ? '#e2475a' : '#ff8a3c');
   bar(bx, top + 21, bw, 5, h.xp / xpFor(h.lvl), '#ffd45a'); text('Taso ' + h.lvl, bx + bw, top + 40, 13, '#ffe9a8', 'right');
   if (mode === 'talk' || mode === 'bag') return;
-  const goal = goalSpot(game), y0 = LAND ? top + 6 : top + 86;
+  const boss = game.foes.find(f => KIND[f.kind].boss && f.awake), y0 = LAND ? top + 6 : top + 86;
   // The story's next place: an arrow at the edge of the picture, a drop over it when in view.
-  const boss = game.foes.find(f => KIND[f.kind].boss && f.awake), p = goal && !boss && G3D.project(goal.x, 2.7, goal.z);
+  const goal = boss ? null : Land.guide(game,goalSpot(game)), p = goal && G3D.project(goal.x, 2.7, goal.z);
   if (p) {
     const m = 34, lo = y0 + 30, x = clamp(p[0], m, W - m), y = clamp(p[1], lo, H - 190), out = Math.hypot(x - p[0], y - p[1]) > 4, a = out ? Math.atan2(p[1] - y, p[0] - x) : Math.PI / 2;
     cx.save(); cx.translate(x, y + (out ? 0 : Math.sin(game.t * 4) * 4)); cx.rotate(a); cx.fillStyle = '#ffd45a'; cx.strokeStyle = 'rgba(12,16,32,.8)'; cx.lineWidth = 3; cx.beginPath(); cx.moveTo(13, 0); cx.lineTo(-8, -10); cx.lineTo(-3, 0); cx.lineTo(-8, 10); cx.closePath(); cx.stroke(); cx.fill(); cx.restore();
@@ -289,8 +287,13 @@ async function openStory() {
     saved=JSON.parse(localStorage.getItem(KEY+'maailma')??localStorage.getItem(KEY+'tallennus'));
   } catch {} // readSave handles corrupt or unavailable storage.
   const n=saved?.story?.chapter;
-  if(n>1 || (saved?.story?.step??saved?.q)===Q.LOPPU) {
-    try { await Chapters.load(n>1?n:2); }
+  const needed=new Set();
+  if(n>1) needed.add(n);
+  else if((saved?.story?.step??saved?.q)===Q.LOPPU) needed.add(2);
+  const rest=saved?.rest?.area;
+  if(typeof rest==='string' && Chapters.atlas.has(Land.chapter(rest))) needed.add(Land.chapter(rest));
+  if(needed.size) {
+    try { await Promise.all([...needed].map(Chapters.load)); }
     catch {
       $('note').textContent='Luku ei latautunut. Avaa peli uudelleen.';
       return;

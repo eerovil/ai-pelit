@@ -7,7 +7,7 @@ function stepFoe(g, f, dt) {
   f.hurt = Math.max(0, f.hurt - dt); f.t -= dt;
   if (f.hp <= 0) return;
   let h = null, d = 1e9;
-  for (const o of g.heroes) { const e = Math.hypot(o.x - f.x, o.z - f.z); if (o.hp > 0 && e < d) { d = e; h = o; } }
+  for (const o of g.heroes) { const e = Math.hypot(o.x - f.x, o.z - f.z); if (o.hp > 0 && e < d && Land.permits(g.personal?.(o.id),f)) { d = e; h = o; } }
   if (!h) { f.st = 'idle'; f.awake = false; return; }
   const ux = (h.x - f.x) / (d || 1), uz = (h.z - f.z) / (d || 1);
   if (f.st === 'idle') {
@@ -27,12 +27,12 @@ function stepFoe(g, f, dt) {
 }
 const wind = (f, t, ux, uz) => { f.st = 'wind'; f.t = f.t0 = t; f.dx = ux; f.dz = uz; f.a = Math.atan2(ux, uz); f.did = false; };
 const go = (g, f, dx, dz, v, dt) => { f.a = Math.atan2(dx, dz); return walk(g, f, dx * v * dt, dz * v * dt, KIND[f.kind].r * 0.8); };
-const busy = g => g.foes.filter(o => (KIND[o.kind].ai||o.kind) === 'susi' && (o.st === 'wind' || o.st === 'act')).length;
+const busy = (g,f) => g.foes.filter(o => (g.area!=='maa' || Math.hypot(o.x-f.x,o.z-f.z)<20) && (KIND[o.kind].ai||o.kind) === 'susi' && (o.st === 'wind' || o.st === 'act')).length;
 const FOE = {
   // Runs up, crouches, leaps. At most two leap at a time; the others circle.
   susi(g, f, h, d, ux, uz, dt, k) {
     if (f.st === 'chase') {
-      if (d < 3 && f.t <= 0 && busy(g) < 2) { wind(f, 0.5, ux, uz); return; }
+      if (d < 3 && f.t <= 0 && busy(g,f) < 2) { wind(f, 0.5, ux, uz); return; }
       if (d > 2.4) go(g, f, ux, uz, k.v, dt);
       else { const s = f.x0 > f.z0 ? 1 : -1; walk(g, f, -uz * s * 2 * dt, ux * s * 2 * dt, k.r * 0.8); f.a = Math.atan2(ux, uz); }
     } else if (f.st === 'wind') { if (f.t <= 0) { f.st = 'act'; f.t = 0.3; } }
@@ -84,7 +84,7 @@ const FOE = {
 const SLAM = 2.7, STOMP = 4.2;
 function slam(g, f, r, dmg) {
   g.fx.push(['slam', f.x, f.z, r]);
-  for (const h of g.heroes) { const dx = h.x - f.x, dz = h.z - f.z, d = Math.hypot(dx, dz); if (d < r + 0.2) hurtHero(g, h, Math.round(dmg), dx / (d || 1), dz / (d || 1)); }
+  for (const h of g.heroes) { const dx = h.x - f.x, dz = h.z - f.z, d = Math.hypot(dx, dz); if (d < r + 0.2 && Land.permits(g.personal?.(h.id),f)) hurtHero(g, h, Math.round(dmg), dx / (d || 1), dz / (d || 1)); }
 }
 
 // The Worker imports these classic scripts as modules.

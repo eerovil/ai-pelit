@@ -131,6 +131,10 @@ const Saga = (() => {
     return (Chapters.get(n).errands||[]).map((e,i)=>({...e,index:(n-1)*3+i,slot:e.slot??i}));
   }
   function camp(g,h) {
+    if(g.area==='maa') {
+      const fire=Land.fires(g,h).find(([x,z])=>Math.hypot(mid(x)-h.x,mid(z)-h.z)<=2.4);
+      return fire?fire.slice(2).join('/'):null;
+    }
     const [x,z]=cellsOf(g.area,'F').find(([x,z])=>Math.hypot(mid(x)-h.x,mid(z)-h.z)<=2.4)||[];
     return x===undefined ? null : g.area+'/'+x+'/'+z;
   }
@@ -179,9 +183,9 @@ const Saga = (() => {
       h.hp=Math.min(h.maxHp,h.hp+Math.ceil(h.maxHp*.4));
       g.fx.push(['heal',h.x,h.z]);
     } else if (/^quest[0-9]{1,3}$/.test(a) && [0,3].includes(b.quests[i])) {
-      const n=AREAS[g.area].chapter||1;
+      const n=AREAS[Land.here(g)].chapter||1;
       const task=tasks(n).find(e=>e.index===i);
-      if(!task || n===1 && g.area!=='kyla') return false;
+      if(!task || n===1 && Land.here(g)!=='kyla') return false;
       const slot=task.slot;
       if (++b.quests[i]===4) add(b,{slot,power:Math.max(h.lvl+3*n,b.best[slot]+1),chapter:n,name:task.reward,rare:2});
     } else if (a.startsWith('travel:') && camp(g,h)) {
