@@ -132,6 +132,7 @@
       look: { on: function () { return playing() && !painting; }, mine: lookFinger },
       hint: 'WASD: liiku · Välilyönti: hyppää · E: ammu, maalaa tai muutu · R: asento · Enter: valmis' + mouse,
     },
+    kirjasto: { sticks: stick, keys: { Space: '#toimi' }, hint: 'WASD: liiku · Välilyönti tai klikkaus: toimi' },
     kirkkis: { sticks: [{ at: LEFT, reach: 60, fast: 110 }], hint: 'WASD: liiku · Vaihto: juokse · Raahaa hiirellä oikealta: katso' },
     koipeliini: { keys: { Left: '#blue', Right: '#red' }, hint: 'A: sininen jalka · D: oranssi jalka' },
     koulupako: { sticks: stick, keys: { Space: jump.keys.Space, KeyE: function () { return useBtn(); } }, hint: 'WASD: liiku · Välilyönti tai klikkaus: hyppää · E: käytä' + mouse, look: jump.look },

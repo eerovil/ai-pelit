@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="fi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Kirjastoapulainen</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="g" style="pointer-events:none"></canvas>
+<canvas id="c"></canvas>
+<div id="safe"></div>
+<div id="hud" hidden>
+  <div id="tila"><b id="kello"></b><span id="tehtava"></span></div>
+  <div id="kortit"></div>
+</div>
+<button id="tauko" aria-label="Valikko" hidden>☰</button>
+<button id="toimi" hidden></button>
+<div id="viesti" hidden><b></b><span></span></div>
+<div id="rivi" class="peite" hidden>
+  <div class="laatikko">
+    <p id="riviOhje"></p>
+    <div id="riviKirja"></div>
+    <div id="riviHylly"></div>
+    <button id="riviPois">Takaisin</button>
+  </div>
+</div>
+<div id="puhe" hidden><b id="puhuja"></b><p id="puheTeksti"></p><button id="puheOk" class="big"></button></div>
+<div id="lounas" class="peite" hidden>
+  <div class="laatikko"><h2>Lounas</h2><p id="ruoka"></p><div id="lautanen"></div><button id="syo" class="big"></button></div>
+</div>
+<div id="vaihe" hidden><b></b><span></span></div>
+<div id="menu" class="screen" hidden>
+  <div class="head">
+    <h1>Kirjasto&shy;apulainen</h1>
+    <p>Hyllytä kirjat, etsi kadonneet tavarat ja muista käydä lounaalla.</p>
+    <p id="uutta"></p>
+  </div>
+  <div class="col">
+    <button id="jatka" class="big" hidden></button>
+    <div id="paivat"></div>
+    <button id="aloita"></button>
+    <button id="asu">👕 Asu</button>
+  </div>
+</div>
+<div id="end" class="screen" hidden>
+  <div class="head">
+    <h1>Kotona!</h1>
+    <p id="endTahdet"></p>
+    <p id="endNote"></p>
+  </div>
+  <div class="col">
+    <button id="seuraava" class="big"></button>
+    <button id="uudestaan">Sama päivä uudestaan</button>
+    <button id="valikko">Valikko</button>
+  </div>
+</div>
+<p id="vika" hidden>Tämä puhelin ei pysty piirtämään 3D-kuvaa, joten peli ei toimi täällä.</p>
+<script src="../../../outfits.js" data-game="kirjasto" data-share="3d"></script>
+<script src="../../../lib/asut3d-1/asut3d.js"></script>
+<script src="../../../lib/aanet-5/aanet.js"></script>
+<script src="../../../lib/grafiikka-3/grafiikka.js"></script>
+<script src="world.js"></script>
+<script>
+window.THREE_LIB = import('../../../lib/three-r187/three.module.js');
+</script>
+<script src="draw3d.js"></script>
+<script src="ui.js"></script>
+<script src="../../../lib/musiikki-9/soitin.js" data-theme="rauha" data-effect="pasianssi"></script>
+<script src="../../../back.js"></script>
+</body>
+</html>
