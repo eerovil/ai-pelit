@@ -119,6 +119,16 @@ def test_each_event_plays_its_sound(game):
 def test_a_block_bump_plays_the_hit(game):
     page = game
     start(page)
+    # Force the shared player's block recording to miss and check the
+    # original hit still plays exactly once from a real collision.
+    page.evaluate("""() => {
+      const effect = AiPelitTausta.effect;
+      window.blockAttempts = 0;
+      AiPelitTausta.effect = (name, opts) => {
+        if (name === 'block') { blockAttempts++; return false; }
+        return effect(name, opts);
+      };
+    }""")
     # Blocks come after row 120: make the track that far, and put the ball on a block's row (a
     # solid one). Each tick the block moves onto the ball's row just ahead of it (sp 0: it sits at
     # the row's middle, where the ball is kept).
@@ -132,7 +142,8 @@ def test_a_block_bump_plays_the_hit(game):
     }""")
     page.wait_for_function("target.hit || round.phase !== 'run'", timeout=5000)
     assert page.evaluate("target.hit")
-    assert "osuma" in played(page)
+    assert page.evaluate("blockAttempts") == 1
+    assert played(page).count("osuma") == 1
     assert page.errors == []
 
 
