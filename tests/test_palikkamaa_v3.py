@@ -10,7 +10,7 @@ import pytest
 
 from conftest import ROOT, turn
 
-URL = "games/palikkamaa/v2/"
+URL = "games/palikkamaa/v3/"
 KEY = "ai-pelit:palikkamaa:"
 # A flat grass field on stone at height 20, me in the middle looking along it (-z), nobody else about.
 FIELD = """() => { window.lurk = window.herd = () => {}; G.mobs = []; const w = G.w;

@@ -11,7 +11,7 @@ import pytest
 
 from conftest import ROOT, turn
 
-URL = "games/raksa/v2/"
+URL = "games/raksa/v3/"
 ORDER = {
     "varasto": ["maa", "perustus", "runko", "ristikot", "katto"],
     "mokki": ["maa", "perustus", "lattia", "runko", "ristikot", "katto", "seina", "ulkovuori"],
