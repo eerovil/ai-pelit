@@ -8,7 +8,7 @@
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: #24303a; color: #fff; font-family: system-ui, sans-serif; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
   [hidden] { display: none !important; }
-  #tausta, #kuva { position: fixed; left: 0; top: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  #tausta, #c { position: fixed; left: 0; top: 0; width: 100%; height: 100%; display: block; touch-action: none; }
   button { font: 800 18px system-ui, sans-serif; border: 0; border-radius: 14px; color: #2a1c08; background: #ffcf4a; min-height: 48px; padding: 4px 14px; touch-action: manipulation; }
   button:active { filter: brightness(1.15); }
   button.toinen { background: #4a5a68; color: #fff; }
@@ -54,7 +54,7 @@
 </head>
 <body>
 <canvas id="tausta"></canvas>
-<canvas id="kuva"></canvas>
+<canvas id="c"></canvas>
 <div id="peli" hidden>
   <div id="mittarit"><span id="makkarat"></span><span id="kello"></span><button id="tauko" type="button" aria-label="Tauko">❚❚</button></div>
   <div id="vinkki" role="status"></div>

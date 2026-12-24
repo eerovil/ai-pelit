@@ -1,6 +1,6 @@
 'use strict';
 // Drawing only: reads the bike and the course, changes neither.
-const canvas = document.getElementById('kuva'), g = canvas.getContext('2d');
+const canvas = document.getElementById('c'), g = canvas.getContext('2d');
 const backCanvas = document.getElementById('tausta'), bg = backCanvas.getContext('2d', { alpha: false });
 const LOOKS = {
   kesa:   { sky: ['#5fb4e8', '#d9f0f4'], far: '#9cc7bd', near: '#6fa583', top: '#6cbf3f', soil: '#7a5535', deep: '#533722' },

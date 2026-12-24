@@ -168,6 +168,21 @@ def test_a_tap_goes_back_at_once_after_a_crash(game):
     assert page.evaluate("!S.bike.crashed && S.steps < 480")
 
 
+def test_a_mouse_click_is_gas_and_goes_back_at_once_after_a_crash(game):
+    page = game()
+    page.evaluate("start(0)")
+    page.mouse.move(180, 300)
+    page.mouse.down()
+    page.wait_for_function("on.kaasu")
+    page.mouse.up()
+    page.wait_for_function("!on.kaasu")
+    page.evaluate("() => { S.started = true; S.bike.crashed = true; }")
+    page.wait_for_function("S.down > 0.3")
+    steps = page.evaluate("S.steps")
+    page.mouse.click(180, 300)
+    assert page.evaluate("s => !S.bike.crashed && S.steps - s < 240", steps)
+
+
 def test_water_ends_the_attempt(game):
     page = game()
     r = page.evaluate("""() => { const c = buildCourse(2), w = c.water[0], b = makeBike((w.x0 + w.x1) / 2, w.y + 1);
