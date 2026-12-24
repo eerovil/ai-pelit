@@ -8,11 +8,28 @@ pytestmark = pytest.mark.games("kaahari", "yoajo", "lentokone", "yliaani", "vuor
 @pytest.mark.alone
 @pytest.mark.parametrize("game,clip,old,event", [
     ("kaahari/v8", "kaahari", "nousu", "const r = race, k = me; race = {phase:'run'}; me = {item:'turbo', fin:null, boost:0}; useItem(); race = r; me = k"),
+    pytest.param("kaahari/v8", "kaahari", "nousu", """
+        const r = race, k = me, pad = T.padsAt[0], pos = at(T, pad.s, pad.lat);
+        race = {phase:'run'};
+        me = {...newKart(0, 'me'), ...pos, idx:pos.i, s:pad.s};
+        drive(me, 1/60, 0, false);
+        drive(me, 1/60, 0, false);
+        race = r; me = k;
+    """, id="boost-pad"),
+    pytest.param("kaahari/v8", "kaahari", "nousu", """
+        const r = race, k = me;
+        race = {phase:'run'};
+        me = {...newKart(0, 'me'), ...at(T, 0, 0), v:100, drift:1, dTime:2.2};
+        drive(me, 1/60, 0, false);
+        race = r; me = k;
+    """, id="drift-release"),
     ("yoajo/v23", "yoajo", "kamera", "flashSound()"),
     ("lentokone/v6", "lentokone", "lasku", "const before = p; p = {events:['touch']}; events(); p = before"),
     ("yliaani/v2", "yliaani", "rajahdys", "game.fx.push({t:'boom'}); events()"),
     ("vuoristorata/v13", "vuoristorata", "jarru", "unlockAudio(); game.mode = 'ride'; const car = {...newCar(), brake:true, v:10}; sound(car); sound(car); game.mode = 'menu'"),
     ("skuutti/v6", "skuutti", "lasku", "sound('land')"),
+    pytest.param("sormiskeitti/v11", "sormiskeitti", "pop",
+                 "st = 'roll'; s = L + 1.4 * R; tap(); reset()", id="normal-ollie"),
     ("sormiskeitti/v11", "sormiskeitti", "pop", "st = 'air'; airF = 0; tap(); reset()"),
 ])
 def test_speed_audio(site, context, game, clip, old, event):
@@ -68,6 +85,8 @@ def test_speed_audio(site, context, game, clip, old, event):
         return matches.length;
     }""") == 1
     assert old not in page.evaluate("fallbacks")
+    if clip == "sormiskeitti":
+        assert page.evaluate("fallbacks").count("onnistui") == 1
     page.tap("#ai-pelit-musiikki")
     page.wait_for_function("clips.some(c => c.loop && c.buffer.duration > 29)")
     page.tap("#ai-pelit-aani-mykista")
