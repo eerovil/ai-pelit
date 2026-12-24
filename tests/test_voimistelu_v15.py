@@ -13,7 +13,7 @@ SOUNDS = ["onnistui", "valinta", "suhahdus", "lyonti", "tomahdys", "voitto", "ta
 SPY = """() => {
   window.heard = [];
   const mat = AiPelitTausta.effect;
-  AiPelitTausta.effect = (...args) => { const ok = mat(...args); heard.push(['matto', ok]); return ok; };
+  AiPelitTausta.effect = (...args) => { const ok = mat(...args); heard.push([args[0] || 'matto', ok]); return ok; };
   const real = AiPelitAanet.play;
   AiPelitAanet.play = (name, o) => { const ok = real(name, o); heard.push([name, ok]); return ok; };
 }"""
@@ -61,7 +61,7 @@ def played(page):
 
 def test_a_stuck_landing_thuds_and_blips(voim_site, context):  # #337: no applause
     page, errors = open_game(voim_site, context)
-    page.wait_for_function("AiPelitTausta.effect({vol:0})")
+    page.wait_for_function("AiPelitTausta.effect('default', {vol:0})")
     page.evaluate("heard.splice(0)")
     mode, stuck, fall, passed = page.evaluate(DROP, [0, 1])
     assert (mode, stuck, fall, passed) == ("result", True, False, True)
@@ -79,23 +79,27 @@ def test_a_fall_thuds_and_the_task_fails(voim_site, context):  # #337: no crowd'
 
 def test_letting_go_and_a_twist_whoosh_and_a_catch_hits_the_bar(voim_site, context):
     page, errors = open_game(voim_site, context)
-    page.evaluate("release()")
-    assert played(page) == ["suhahdus"]
+    page.wait_for_function("['release','grip'].every(k => AiPelitTausta.effect(k,{vol:0,family:'probe'}))")
+    page.evaluate("heard.splice(0); release()")
+    assert played(page) == ["release"]
     page.evaluate("twist(1)")
     assert played(page) == ["suhahdus"]
     mode, names = page.evaluate(OVER, 0.7)
     assert mode == "bar" and names == ["Tkatchev"]
-    assert played(page) == ["valinta", "lyonti"]
+    assert played(page) == ["valinta", "grip"]
     assert errors == []
 
 
 def test_a_giant_swing_whooshes_quietly(voim_site, context):
     page, errors = open_game(voim_site, context)
+    page.wait_for_function("['swing','flex'].every(k => AiPelitTausta.effect(k,{vol:0,family:'probe'}))")
+    page.evaluate("heard.splice(0)")
     names = page.evaluate("""() => { th = 0; Lb = 9 * (icBar(0) + R_EXT * R_EXT); syncBar();
       for (let t = 0; t < 3; t += 1 / 60) step(1 / 60); return elements.map(e => e.name); }""")
     assert names and all(n.startswith("Jättikierto") for n in names)
     got = page.evaluate("heard.splice(0).filter(h => h[1])")
-    assert [n for n, _ in got[:2]] == ["suhahdus", "valinta"]
+    assert got[0][0] == "flex"
+    assert [n for n, _ in got if n != "flex"][:2] == ["swing", "valinta"]
     assert errors == []
 
 

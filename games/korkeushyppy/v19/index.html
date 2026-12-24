@@ -369,7 +369,7 @@ function step(dt) {
     const f = a.f;
     f.acc += dt * SLOW;
     while (f.acc >= SUB && !f.done) { flyStep(f); f.acc -= SUB; }
-    if (f.fail && !a.knock) { a.knock = { t: 0 }; AU.play('rima', { vol: a.mine ? 0.9 : 0.5 }) || tone(150, 0.25, 'square', 0.07, 90); }
+    if (f.fail && !a.knock) { a.knock = { t: 0 }; window.AiPelitTausta?.effect('bar', { vol: a.mine ? 1 : 0.55, family: a.mine ? 'bar' : 'visitorBar' }) || AU.play('rima', { vol: a.mine ? 0.9 : 0.5 }) || tone(150, 0.25, 'square', 0.07, 90); }
     if (f.done) landed();
   }
   if (a.knock) a.knock.t += dt;
@@ -388,7 +388,7 @@ function press(k) {
   if (k !== th.foot) th.v = Math.min(VMAX, th.v + STEP * (1 - th.v / VMAX));
   else th.v = Math.max(0, th.v - 0.3);  // the same foot twice is a stumble, not a stride
   th.foot = k;
-  AU.play(k === 1 ? 'askel' : 'askel2', { vol: 0.75, rate: 0.95 + 0.1 * th.v / VMAX }) || tone(k === 1 ? 190 : 230, 0.03, 'triangle', 0.05);
+  window.AiPelitTausta?.effect('stride', { rate: 0.95 + 0.1 * th.v / VMAX }) || AU.play(k === 1 ? 'askel' : 'askel2', { vol: 0.75, rate: 0.95 + 0.1 * th.v / VMAX }) || tone(k === 1 ? 190 : 230, 0.03, 'triangle', 0.05);
 }
 // The jump button: take off on the curve, then over the bar arch, then the legs.
 function jumpPress() {
@@ -426,7 +426,7 @@ function landed() {
   th.res = { ok: !f.fail, min: f.min, why: f.fail ? whyFail(f) : '' };
   th.mark = th.res.ok ? 'O' : 'X'; th.why = th.res.why;
   // The jumper lands on the mat, on every phone.
-  if (!again) AU.play('tomahdys', { vol: th.mine ? 0.9 : 0.5 });
+  if (!again) window.AiPelitTausta?.effect('mat', { vol: th.mine ? 1 : 0.5, family: th.mine ? 'mat' : 'visitorMat' }) || AU.play('tomahdys', { vol: th.mine ? 0.9 : 0.5 });
   if (th.mine) {
     if (isNet()) K.send({ t: 'done', a: [f.d, f.v, f.archT, f.kickT] });
     if (th.res.ok) {
@@ -467,7 +467,7 @@ function watchFrom(m) {
     // The whole jump as the jumper's phone flew it: the same result on every phone.
     const r = jumpResult(m.a[0], m.a[1], th.bar, m.a[2], m.a[3]);
     th.f = r.f; th.f.acc = 0;
-    if (r.f.fail && !th.knock) { th.knock = { t: 0 }; AU.play('rima', { vol: 0.5 }); }
+    if (r.f.fail && !th.knock) { th.knock = { t: 0 }; window.AiPelitTausta?.effect('bar', { vol: 0.55, family: 'visitorBar' }) || AU.play('rima', { vol: 0.5 }); }
     landed();
   }
 }
@@ -1059,7 +1059,15 @@ showMenu();
 requestAnimationFrame(frame);
 </script>
 <script src="../../../scores.js" data-game="korkeushyppy" data-order="high" data-corner="top-right"></script>
-<script src="../../../lib/musiikki-3/soitin.js" data-theme="urheilu" data-effect="korkeushyppy"></script>
+<script src="../../../lib/tausta-1/soitin.js"></script>
+<script>
+window.AiPelitTausta?.select(['../musiikki-3/urheilu', 0.726], {
+  default: [['../tehosteet-3/korkeushyppy', 0.95]],
+  stride: [['../tehosteet-7/vain-ylos', 0.92], ['../tehosteet-8/koulupako', 1.32]],
+  bar: [['../tehosteet-3/aitajuoksu', 1], ['../aanet-5/puu', 0.3]],
+  mat: [['../tehosteet-3/voimistelu', 0.62], ['../tehosteet-3/kuula', 0.6]],
+});
+</script>
 <script src="../../../back.js"></script>
 </body>
 </html>

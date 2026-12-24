@@ -332,7 +332,7 @@ function press(k) {
   if (th.phase === 'wait' && !isNet()) { th.t = BOARD_T; return; }  // alone, a tap skips the standings
   if (th.phase !== 'ready') return;
   th.phase = 'move'; th.k = k; th.t = 0; th.idle = 0;
-  S.play(k === 2 ? 'suhahdus' : 'askel', { vol: 0.6, rate: k === 2 ? 0.8 : 1 }) || tone(220, 0.08, 'triangle', 0.05, 330);
+  window.AiPelitTausta?.effect(k === 2 ? 'pivot' : 'glide') || S.play(k === 2 ? 'suhahdus' : 'askel', { vol: 0.6, rate: k === 2 ? 0.8 : 1 }) || tone(220, 0.08, 'triangle', 0.05, 330);
 }
 // Työnnä (3) pressed: the push starts, judged by how near the power position it is.
 let aimPtr = null;
@@ -368,7 +368,7 @@ function throwNow(k, off, ang) {
   const f = flight(k, off, ang, lv());
   a.mark = f.mark; a.why = f.why;
   a.shot = Object.assign(f, { t: 0, down: false });
-  if (a.mine) S.play('suhahdus', { vol: 0.8, rate: 1.1 }) || tone(520, 0.18, 'sawtooth', 0.06, 160);
+  if (a.mine) window.AiPelitTausta?.effect('release', { rate: 1.1 }) || S.play('suhahdus', { vol: 0.8, rate: 1.1 }) || tone(520, 0.18, 'sawtooth', 0.06, 160);
 }
 function landed() {
   th.phase = 'land'; th.t = 0;
@@ -971,7 +971,15 @@ showMenu();
 requestAnimationFrame(frame);
 </script>
 <script src="../../../scores.js" data-game="kuula" data-order="high" data-corner="top-right"></script>
-<script src="../../../lib/musiikki-3/soitin.js" data-theme="urheilu" data-effect="kuula"></script>
+<script src="../../../lib/tausta-1/soitin.js"></script>
+<script>
+window.AiPelitTausta?.select(['../musiikki-3/urheilu', 0.726], {
+  default: [['../tehosteet-3/kuula', 0.6]],
+  pivot: [['../aanet-5/hiekka', 0.12], ['../tehosteet-7/vain-ylos', 0.92]],
+  glide: [['../tehosteet-8/koulupako', 1.32]],
+  release: [['../tehosteet-8/puhelinkoppi', 1], ['../tehosteet-3/keihas', 1.05]],
+});
+</script>
 <script src="../../../back.js"></script>
 </body>
 </html>

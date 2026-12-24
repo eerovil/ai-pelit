@@ -327,7 +327,7 @@ let bend = 0;   // 0..1, the knees bent by a finger on the screen
 function startBounce(a) {
   a.phase = 'bounce'; a.t = 0; a.idle = 0;
   a.b = { air: true, fy: 0, vy: V_HOP, tc: 0, vin: V_HOP, push: null, early: null, go: false, dip: 0, v: V_HOP };
-  A.play('jousi', { vol: 0.2, rate: 0.9 }) || tone(260, 0.08, 'sine', 0.04);
+  window.AiPelitTausta?.effect('spring', { vol: 0.65, rate: 0.9 }) || A.play('jousi', { vol: 0.2, rate: 0.9 }) || tone(260, 0.08, 'sine', 0.04);
 }
 const timeToBoard = b => (b.vy + Math.sqrt(Math.max(0, b.vy * b.vy + 2 * G * b.fy))) / G;
 function pushQuality(t) {
@@ -362,7 +362,7 @@ function stepBounce(a, dt) {
     }
     v = Math.max(V_MIN, Math.min(VMAX, v));
     b.v = v; b.air = true; b.fy = 0; b.vy = v; b.tc = 0;
-    A.play('jousi', { vol: 0.25, rate: 0.9 + 0.3 * v / VMAX }) || tone(220 + 60 * v, 0.08, 'sine', 0.04);
+    window.AiPelitTausta?.effect('spring', { vol: 0.8, rate: 0.9 + 0.3 * v / VMAX }) || A.play('jousi', { vol: 0.25, rate: 0.9 + 0.3 * v / VMAX }) || tone(220 + 60 * v, 0.08, 'sine', 0.04);
     if (b.go) return takeOff(a, v);
     return;
   }
@@ -412,7 +412,8 @@ function enter(a, res) {
   a.d = Object.assign({}, d, { vy: -3, vx: 0.3 });
   splash(a, d.x, res.splash);
   const sound = { vol: Math.min(1, 0.35 + res.splash * 0.25) * (a.mine ? 1 : 0.6), rate: 1.25 - Math.min(0.5, res.splash * 0.15) };
-  (a.mine && window.AiPelitTausta?.effect(sound)) || A.play('loiskis', sound) || tone(180, 0.3, 'triangle', 0.05, 60);
+  window.AiPelitTausta?.effect('default', { ...sound, family: a.mine ? 'entry' : 'visitor' }) || A.play('loiskis', sound) || tone(180, 0.3, 'triangle', 0.05, 60);
+  window.AiPelitTausta?.effect('bubbles', { ...sound, delay: 0.34 });
   if (a.mine) {
     if (isNet()) K.send({ t: 'end', r: res, a: [r3(d.x), r3(d.y), r3(d.a), r3(d.w), r2(d.k)] });
     if (res.why) A.play('virhe', { vol: 0.4, delay: 0.3 }) || tone(160, 0.3, 'sawtooth', 0.05, 70);
@@ -844,7 +845,14 @@ showMenu();
 requestAnimationFrame(frame);
 </script>
 <script src="../../../scores.js" data-game="uimahyppy" data-order="high" data-corner="top-right"></script>
-<script src="../../../lib/musiikki-3/soitin.js" data-theme="urheilu" data-effect="uimahyppy"></script>
+<script src="../../../lib/tausta-1/soitin.js"></script>
+<script>
+window.AiPelitTausta?.select(['../musiikki-3/urheilu', 0.726], {
+  default: [['../tehosteet-3/uimahyppy', 0.8]],
+  spring: [['../tehosteet-7/trampoliini', 0.85], ['../tehosteet-7/pomppukeppi', 1]],
+  bubbles: [['../aanet-5/kupla', 0.11]],
+});
+</script>
 <script src="../../../back.js"></script>
 </body>
 </html>

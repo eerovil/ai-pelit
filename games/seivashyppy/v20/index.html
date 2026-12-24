@@ -291,6 +291,8 @@ function step(dt) {
     return;
   }
   if (a.phase === 'pole') {
+    if (a.mine && a.tau < T_POLE * 0.25 && a.tau + dt >= T_POLE * 0.25)
+      window.AiPelitTausta?.effect('bend', { rate: 0.7 });
     a.tau += dt;
     if (a.held) a.sw = Math.min(1, a.sw + dt / SWING_T);
     if (a.mine) {
@@ -308,7 +310,7 @@ function step(dt) {
       f.t += dt;
       const hx = f.x0 + f.vx * f.t, hy = f.y0 + f.vy * f.t - 0.5 * G * f.t * f.t;
       f.hx = hx; f.hy = hy; f.rot = Math.min(1, f.t / 1.1);
-      if (hx >= BAR_X - 0.15 && !a.knock && a.res === 'X') { a.knock = 0.001; S.play('rima', { vol: a.mine ? 0.9 : 0.5 }) || tone(200, 0.25, 'triangle', 0.06, 90); }
+      if (hx >= BAR_X - 0.15 && !a.knock && a.res === 'X') { a.knock = 0.001; window.AiPelitTausta?.effect('bar', { vol: a.mine ? 1 : 0.55, family: a.mine ? 'bar' : 'visitorBar' }) || S.play('rima', { vol: a.mine ? 0.9 : 0.5 }) || tone(200, 0.25, 'triangle', 0.06, 90); }
       if (hy <= (hx > 0.2 ? MAT_H + 0.15 : 0.9) && f.t > 0.2) { f.down = true; f.hy = Math.max(hy, hx > 0.2 ? MAT_H + 0.15 : 0.9); landed(); }
     }
     if (a.knock) a.knock = Math.min(1, a.knock + dt * 1.6);
@@ -328,7 +330,7 @@ function press(k) {
   if (k !== th.foot) th.v = Math.min(VMAX, th.v + STEP * (1 - th.v / VMAX));
   else th.v = Math.max(0, th.v - 0.3);  // the same foot twice is a stumble, not a stride
   th.foot = k;
-  S.play(k === 1 ? 'askel' : 'askel2', { vol: 0.75, rate: 0.95 + 0.1 * th.v / VMAX }) || tone(k === 1 ? 190 : 230, 0.03, 'triangle', 0.05);
+  window.AiPelitTausta?.effect('stride', { rate: 0.95 + 0.1 * th.v / VMAX }) || S.play(k === 1 ? 'askel' : 'askel2', { vol: 0.75, rate: 0.95 + 0.1 * th.v / VMAX }) || tone(k === 1 ? 190 : 230, 0.03, 'triangle', 0.05);
 }
 // The middle pad: the first press plants the pole, holding swings the legs up, letting go pushes off.
 let holdPtr = null;
@@ -378,11 +380,11 @@ function vaultNow(px, v, sw, tr) {
   const vy = Math.sqrt(2 * G * Math.max(0.02, res.peak - y0)), ta = vy / G;
   a.fly = { t: 0, pt: 0, x0, y0, vy, vx: Math.max(0.8, (BAR_X + 0.15 - x0) / Math.max(0.25, ta)), hx: x0, hy: y0, rot: 0, down: false, b0: p.body };
   a.phase = 'fly'; a.t = 0;
-  if (a.mine) S.play('suhahdus', { vol: 0.6 }) || tone(520, 0.16, 'sawtooth', 0.05, 900);
+  if (a.mine) window.AiPelitTausta?.effect('release') || S.play('suhahdus', { vol: 0.6 }) || tone(520, 0.16, 'sawtooth', 0.05, 900);
 }
 function landed() {
   th.phase = 'land'; th.t = 0;
-  const mat = S.play('tomahdys', { vol: th.mine ? 1 : 0.5 });  // onto the mat (or short of it)
+  const mat = window.AiPelitTausta?.effect('mat', { vol: th.mine ? 1 : 0.5, family: th.mine ? 'mat' : 'visitorMat' }) || S.play('tomahdys', { vol: th.mine ? 1 : 0.5 });  // onto the mat (or short of it)
   if (th.res === 'O') {
     const h = barH(K.comp.hi);
     th.leads = standings()[0] && bestOf(standings()[0]) < h;
@@ -1006,7 +1008,17 @@ showMenu();
 requestAnimationFrame(frame);
 </script>
 <script src="../../../scores.js" data-game="seivashyppy" data-order="high" data-corner="top-right"></script>
-<script src="../../../lib/musiikki-3/soitin.js" data-theme="urheilu" data-effect="seivashyppy"></script>
+<script src="../../../lib/tausta-1/soitin.js"></script>
+<script>
+window.AiPelitTausta?.select(['../musiikki-3/urheilu', 0.726], {
+  default: [['../tehosteet-3/seivashyppy', 0.57]],
+  stride: [['../tehosteet-7/vain-ylos', 0.92], ['../tehosteet-8/koulupako', 1.32]],
+  bar: [['../tehosteet-3/aitajuoksu', 1], ['../aanet-5/puu', 0.3]],
+  mat: [['../tehosteet-3/voimistelu', 0.62], ['../tehosteet-3/kuula', 0.6]],
+  bend: [['../tehosteet-10/bow', 0.42]],
+  release: [['../tehosteet-7/seittisankari', 1.1], ['../tehosteet-8/puhelinkoppi', 1]],
+});
+</script>
 <script src="../../../back.js"></script>
 </body>
 </html>

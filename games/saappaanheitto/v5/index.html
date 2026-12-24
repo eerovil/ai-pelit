@@ -308,7 +308,9 @@ function step(dt) {
     const n = Math.floor(laps(a));
     if (n > a.lap) {
       a.lap = n;
-      S.play('suhahdus', { vol: a.mine ? 0.35 : 0.18, rate: 0.75 + 0.5 * a.v / lv().vmax });
+      window.AiPelitTausta?.effect('rubber', { vol: a.mine ? 0.75 : 0.38, family: a.mine ? 'rubber' : 'visitor' });
+      window.AiPelitTausta?.effect('spin', { vol: a.mine ? 0.8 : 0.4, rate: 0.75 + 0.5 * a.v / lv().vmax, family: a.mine ? 'spin' : 'visitorSpin' }) ||
+        S.play('suhahdus', { vol: a.mine ? 0.35 : 0.18, rate: 0.75 + 0.5 * a.v / lv().vmax });
       if (a.mine && n === TIRE) say('Käsi väsyy!', '#ffd166');
     }
     return;
@@ -387,7 +389,7 @@ function throwNow(ang, v, dir) {
   a.boot = boot(ang, v, dir, lv());
   const f = flight(ang, v, dir, lv());
   a.mark = f.mark; a.why = f.why; a.ang = f.ang;
-  if (a.mine) S.play('suhahdus', { vol: 0.8, rate: 0.9 + 0.3 * v / lv().vmax }) || tone(520, 0.18, 'sawtooth', 0.06, 160);
+  if (a.mine) window.AiPelitTausta?.effect('release', { rate: 0.9 + 0.3 * v / lv().vmax }) || S.play('suhahdus', { vol: 0.8, rate: 0.9 + 0.3 * v / lv().vmax }) || tone(520, 0.18, 'sawtooth', 0.06, 160);
 }
 function landed() {
   th.phase = 'land'; th.t = 0;
@@ -896,7 +898,15 @@ showMenu();
 requestAnimationFrame(frame);
 </script>
 <script src="../../../scores.js" data-game="saappaanheitto" data-order="high" data-corner="top-right"></script>
-<script src="../../../lib/musiikki-3/soitin.js" data-theme="urheilu" data-effect="saappaanheitto"></script>
+<script src="../../../lib/tausta-1/soitin.js"></script>
+<script>
+window.AiPelitTausta?.select(['../musiikki-3/urheilu', 0.726], {
+  default: [['../tehosteet-3/saappaanheitto', 0.9]],
+  spin: [['../tehosteet-8/puhelinkoppi', 1], ['../tehosteet-3/keihas', 1.05]],
+  release: [['../tehosteet-7/seittisankari', 1.1]],
+  rubber: [['../tehosteet-7/pomppukeppi', 1], ['../tehosteet-7/trampoliini', 0.85]],
+});
+</script>
 <script src="../../../back.js"></script>
 </body>
 </html>

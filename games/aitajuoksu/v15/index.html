@@ -248,7 +248,7 @@ function step(r, foot) {
   if (foot !== r.foot) r.v = Math.min(VMAX, r.v + STEP * (1 - r.v / VMAX));
   else r.v = Math.max(0, r.v - 0.3); // the same foot twice is a stumble, not a stride
   r.foot = foot;
-  if (r === me) S.play(foot === 1 ? 'askel' : 'askel2', { vol: 0.7, rate: 0.95 + 0.1 * r.v / VMAX }) || tone(foot === 1 ? 190 : 230, 0.03, 'triangle', 0.05);
+  if (r === me) window.AiPelitTausta?.effect('stride', { rate: 0.95 + 0.1 * r.v / VMAX }) || S.play(foot === 1 ? 'askel' : 'askel2', { vol: 0.7, rate: 0.95 + 0.1 * r.v / VMAX }) || tone(foot === 1 ? 190 : 230, 0.03, 'triangle', 0.05);
 }
 function jump(r) {
   if (!race || race.phase !== 'run' || r.fin !== null || r.y > 0 || r.vy > 0 || r.stum > 0) return;
@@ -259,6 +259,7 @@ function jump(r) {
 // One runner's physics for dt seconds of the race clock.
 function move(r, dt, clock) {
   if (r.fin !== null) { r.v = Math.max(0, r.v - 3 * dt); r.x += r.v * dt; r.ph += r.v * dt * 1.5; return; }
+  if (r === me && r.stum > 0 && r.stum <= dt) window.AiPelitTausta?.effect('recover');
   r.stum = Math.max(0, r.stum - dt);
   const loss = r.y > 0 ? 0.3 : 1.2 + 0.15 * r.v;
   r.v = Math.max(0, r.v - loss * dt);
@@ -280,6 +281,7 @@ function move(r, dt, clock) {
     r.fin = Math.round((clock - (r.x - TRACK) / Math.max(r.v, 0.5)) * 100) / 100;
     if (race.firstFin === null) race.firstFin = clock;
     if (r === me) {
+      window.AiPelitTausta?.effect('finish');
       if (!S.play('onnistui', { vol: 0.3 })) { tone(880, 0.12, 'sine', 0.07); setTimeout(() => tone(1175, 0.2, 'sine', 0.07), 120); }
     }
   }
@@ -934,7 +936,15 @@ addEventListener('load', () => pickBoard(dist, hurdles)); // scores.js loads aft
 requestAnimationFrame(frame);
 </script>
 <script src="../../../scores.js" data-game="aitajuoksu" data-order="low" data-corner="top-right"></script>
-<script src="../../../lib/musiikki-3/soitin.js" data-theme="urheilu" data-effect="aitajuoksu"></script>
+<script src="../../../lib/tausta-1/soitin.js"></script>
+<script>
+window.AiPelitTausta?.select(['../musiikki-3/urheilu', 0.726], {
+  default: [['../tehosteet-3/aitajuoksu', 1]],
+  stride: [['../tehosteet-7/vain-ylos', 0.92], ['../tehosteet-8/koulupako', 1.32]],
+  recover: [['../tehosteet-3/korkeushyppy', 0.95]],
+  finish: [['../tehosteet-8/puhelinkoppi', 1]],
+});
+</script>
 <script src="../../../back.js"></script>
 </body>
 </html>

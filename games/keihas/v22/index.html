@@ -312,7 +312,7 @@ function press(k) {
   if (k !== th.foot) th.v = Math.min(L.vmax, th.v + L.step * (1 - th.v / L.vmax));
   th.foot = k;
   // v6: a footstep per stride, the feet a little apart, a bit brighter the faster the run.
-  S.play(k === 1 ? 'askel' : 'askel2', { vol: 0.75, rate: 0.95 + 0.1 * th.v / L.vmax }) || tone(k === 1 ? 190 : 230, 0.03, 'triangle', 0.05);
+  window.AiPelitTausta?.effect('stride', { rate: 0.95 + 0.1 * th.v / L.vmax }) || S.play(k === 1 ? 'askel' : 'askel2', { vol: 0.75, rate: 0.95 + 0.1 * th.v / L.vmax }) || tone(k === 1 ? 190 : 230, 0.03, 'triangle', 0.05);
 }
 let aimPtr = null;
 function startAim(ptr) {
@@ -322,7 +322,7 @@ function startAim(ptr) {
   if (th.phase === 'wait' && !isNet()) { th.t = BOARD_T; return; }
   if (th.phase !== 'ready' && th.phase !== 'run') return;
   th.phase = 'aim'; th.aimT = 0; th.ang = AIM0; aimPtr = ptr; th.idle = 0;
-  S.play('naksu', { vol: 0.7 }) || tone(300, 0.06, 'triangle', 0.04, 420);
+  window.AiPelitTausta?.effect('flex', { rate: 0.8 }) || S.play('naksu', { vol: 0.7 }) || tone(300, 0.06, 'triangle', 0.04, 420);
 }
 function release() {
   aimPtr = null;
@@ -349,7 +349,7 @@ function landed() {
   th.phase = 'land'; th.t = 0;
   // v6: every javelin thuds into the grass, a friend's quieter; a good throw of the player's own
   // gets a chime, a new lead or the player's record the crowd's applause.
-  S.play('tomahdys', { vol: th.mine ? 0.9 : 0.45 });
+  window.AiPelitTausta?.effect('turf', { vol: th.mine ? 1 : 0.5, family: th.mine ? 'turf' : 'visitor' }) || S.play('tomahdys', { vol: th.mine ? 0.9 : 0.45 });
   if (th.mark >= 0) {
     th.leads = K.comp && K.standings()[0] && th.mark > K.bestOf(K.standings()[0]);
     if (th.mine) {
@@ -924,7 +924,15 @@ showMenu();
 requestAnimationFrame(frame);
 </script>
 <script src="../../../scores.js" data-game="keihas" data-order="high" data-corner="top-right"></script>
-<script src="../../../lib/musiikki-3/soitin.js" data-theme="urheilu" data-effect="keihas"></script>
+<script src="../../../lib/tausta-1/soitin.js"></script>
+<script>
+window.AiPelitTausta?.select(['../musiikki-3/urheilu', 0.726], {
+  default: [['../tehosteet-3/keihas', 1.05]],
+  stride: [['../tehosteet-7/vain-ylos', 0.92], ['../tehosteet-8/koulupako', 1.32]],
+  flex: [['../tehosteet-10/bow', 0.42]],
+  turf: [['../aanet-5/ruoho', 0.39], ['../tehosteet-3/kuula', 0.6]],
+});
+</script>
 <script src="../../../back.js"></script>
 </body>
 </html>

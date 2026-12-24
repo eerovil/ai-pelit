@@ -297,7 +297,7 @@ function press(k) {
   else th.v = Math.max(0, th.v - 0.3);  // the same foot twice is a stumble, not a stride
   th.foot = k;
   // v7: a footstep per stride, the feet a little apart, a bit brighter the faster the run.
-  S.play(k === 1 ? 'askel' : 'askel2', { vol: 0.75, rate: 0.95 + 0.1 * th.v / VMAX }) || tone(k === 1 ? 190 : 230, 0.03, 'triangle', 0.05);
+  window.AiPelitTausta?.effect('stride', { rate: 0.95 + 0.1 * th.v / VMAX }) || S.play(k === 1 ? 'askel' : 'askel2', { vol: 0.75, rate: 0.95 + 0.1 * th.v / VMAX }) || tone(k === 1 ? 190 : 230, 0.03, 'triangle', 0.05);
 }
 let aimPtr = null;
 function startAim(ptr) {
@@ -327,7 +327,7 @@ function jumpNow(relX, vrun, ang) {
   const a = th;
   a.phase = 'fly'; a.t = 0; a.ft = 0; a.relX = relX; a.x = relX; a.v = vrun; a.vrel = vrun; a.ang = ang; a.q = undefined;
   a.f = takeoff(relX, vrun, ang);
-  if (a.mine && !S.play('ponnistus')) tone(340, 0.16, 'triangle', 0.06, 700);
+  if (a.mine && !window.AiPelitTausta?.effect('board') && !S.play('ponnistus')) tone(340, 0.16, 'triangle', 0.06, 700);
   if (a.mine) S.play('suhahdus', { vol: 0.35, delay: 0.05 });
 }
 // In the air: the legs forward, once, timed from how long is left before the sand.
@@ -349,6 +349,7 @@ function landed() {
     const sand = (a.mine && window.AiPelitTausta?.effect()) || S.play('hiekka', { vol: a.mine ? 1 : 0.5 });
     if (a.mine) {
       a.record = K.record(a.mark);
+      if (document.hidden) return;
       if (sand) S.play('onnistui', { delay: 0.2, vol: 0.3 });
       else {
         tone(120, 0.12, 'sawtooth', 0.05, 60);
@@ -923,7 +924,14 @@ showMenu();
 requestAnimationFrame(frame);
 </script>
 <script src="../../../scores.js" data-game="pituushyppy" data-order="high" data-corner="top-right"></script>
-<script src="../../../lib/musiikki-3/soitin.js" data-theme="urheilu" data-effect="pituushyppy"></script>
+<script src="../../../lib/tausta-1/soitin.js"></script>
+<script>
+window.AiPelitTausta?.select(['../musiikki-3/urheilu', 0.726], {
+  default: [['../tehosteet-3/pituushyppy', 0.99]],
+  stride: [['../tehosteet-7/vain-ylos', 0.92], ['../tehosteet-8/koulupako', 1.32]],
+  board: [['../aanet-5/puu', 0.3], ['../tehosteet-3/korkeushyppy', 0.95]],
+});
+</script>
 <script src="../../../back.js"></script>
 </body>
 </html>

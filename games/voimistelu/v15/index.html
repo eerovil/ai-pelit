@@ -226,6 +226,8 @@ function barStep(h) {
   const th0 = th;
   if (jt) jointStep(h); else rigidStep(h);
   // The bottom of the swing is th = 0 (a whole turn): count the passes since the last catch.
+  if (Math.abs(barOmega()) > 2 && Math.floor(th0 / TAU) !== Math.floor(th / TAU))
+    window.AiPelitTausta?.effect('flex', { rate: 0.75 });
   if (link && Math.floor(th0 / TAU) !== Math.floor(th / TAU)) link.bottoms++;
   if (pir && (pir.bar !== bar || Math.abs(wrap(th - Math.PI)) >= 0.6)) pir = null;
 }
@@ -254,7 +256,7 @@ function release() {
   link = null; pir = null;
   flight = { t: 0, phi0: phi, x0: pos[0] - BARS[bar][0], tau0: tauT, crossed: false, from: bar, prev };
   mode = 'air'; arm = armT = 0; armK = 1; jt = null;
-  snd('suhahdus', { vol: 0.7 }) || noise(0.25, 0.05, 900);
+  window.AiPelitTausta?.effect('release') || snd('suhahdus', { vol: 0.7 }) || noise(0.25, 0.05, 900);
 }
 
 // Start the body in the air from a given state (the tests use this).
@@ -429,7 +431,7 @@ function grab(to) {
   const name = elements[elements.length - 1].name;
   if (flight.prev) addElement(`Yhdistelmä: ${flight.prev} + ${name}`, 0.1, 'Yhdistelmä');
   link = { name, bottoms: 0 };
-  snd('lyonti', { vol: 0.8, rate: 0.9 }) || (beep(1300, 0.08, 'square', 0.07), beep(900, 0.15, 'triangle', 0.06));
+  window.AiPelitTausta?.effect('grip') || snd('lyonti', { vol: 0.8, rate: 0.9 }) || (beep(1300, 0.08, 'square', 0.07), beep(900, 0.15, 'triangle', 0.06));
 }
 
 function land(b, low) {
@@ -549,7 +551,7 @@ const A = window.AiPelitAanet;
 if (A) A.load(['onnistui', 'valinta', 'suhahdus', 'lyonti', 'tomahdys', 'voitto', 'tappio']);
 const snd = (name, o) => !!A && A.play(name, o);
 // Each full circle on the bar: a quiet whoosh as the body goes round.
-const giant = () => snd('suhahdus', { vol: 0.3, rate: 0.8 });
+const giant = () => window.AiPelitTausta?.effect('swing', { rate: 0.8 }) || snd('suhahdus', { vol: 0.3, rate: 0.8 });
 let ac = null;
 function unlock() { if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} } if (ac && ac.state === 'suspended') ac.resume(); }
 function beep(f, d, type, vol) {
@@ -846,7 +848,16 @@ requestAnimationFrame(frame);
 </script>
 <script src="../../../scores.js" data-game="voimistelu" data-order="high" data-corner="bottom-right"></script>
 <script>if (window.AiPelitScores) AiPelitScores.format(s => fmt(s, 3));</script>
-<script src="../../../lib/musiikki-3/soitin.js" data-theme="urheilu" data-effect="voimistelu"></script>
+<script src="../../../lib/tausta-1/soitin.js"></script>
+<script>
+window.AiPelitTausta?.select(['../musiikki-3/urheilu', 0.726], {
+  default: [['../tehosteet-3/voimistelu', 0.62]],
+  grip: [['../aanet-5/naksu', 0.48], ['../tehosteet-3/korkeushyppy', 0.95]],
+  flex: [['../aanet-5/jousi', 0.33]],
+  release: [['../tehosteet-8/puhelinkoppi', 1], ['../tehosteet-3/keihas', 1.05]],
+  swing: [['../tehosteet-7/seittisankari', 1.1], ['../tehosteet-4/frisbeegolf', 0.75]],
+});
+</script>
 <script src="../../../back.js"></script>
 </body>
 </html>
