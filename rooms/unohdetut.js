@@ -47,7 +47,7 @@ export class SharedWorld {
   join(key, save, name, outfit, client=4, admit=()=>true) {
     if (!unpack(save) || !Number.isSafeInteger(save.rev??0) || (save.rev??0)<0) return null;
     const row=this.storage.get('reward:'+key);
-    if (row!==undefined && !row) return null;
+    if (row!==undefined && (!row || row.schema===undefined && (row.stats?.path || row.stats?.registered))) return null;
     if (!row && (save.rev || save.registered)) return null;
     if (row && (!Number.isSafeInteger(row.rev) || row.rev<(save.rev??0) ||
         typeof row.won!=='boolean' || !row.stats || (row.schema!==undefined && !this.validRow(row)))) return null;

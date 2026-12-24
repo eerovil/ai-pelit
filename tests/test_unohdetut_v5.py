@@ -422,8 +422,12 @@ def test_v3_choices_by_thumb(site, context):
         p = open_game(site, context, save(rest={"area": "kyla", "x": 11.25, "z": 28.75}),
                       {"width": w, "height": h})
         p.click("#go")
-        p.tap("#bag", timeout=2500)
-        for action in ["role2", "stat1", "skill0", "skill2", "tab1", "tab2", "quest0", "quest1", "tab3"]:
+        p.tap("#points", timeout=2500)
+        for action in ["role2", "stat1", "stat0", "skill0", "skill2", "quest0", "quest1"]:
+            if action=="quest0":
+                p.tap("#resume")
+                assert p.is_hidden("#points")
+                p.tap("#tasks")
             p.tap(f'[data-act="{action}"]')
             assert p.evaluate("journal.scrollHeight<=journal.clientHeight")
         turn(p, {"width": h, "height": w})
@@ -442,7 +446,7 @@ def test_v3_bag_tracks_damage_and_healing_without_replacing_drink(site, context)
     p = open_game(site, context, save())
     p.click("#go")
     p.tap("#bag")
-    p.tap('[data-act="tab1"]')
+    p.tap('[data-act="potion"]')
     assert p.evaluate("""() => {
       const h=game.heroes[0], rev=game.rev;
       const drink=()=>document.querySelector('[data-act="drink"]');
@@ -479,7 +483,7 @@ def test_v3_one_choice_waits_for_its_own_reply(site, context):
     p.wait_for_function('window.sent.length===1')
     assert p.evaluate('sent[0].v===5 && !sent[0].save.path')
     p.evaluate('reply()')
-    p.tap('#bag')
+    p.tap('#points')
     p.tap('[data-act="role3"]')
     p.evaluate("reply(); WorldLink.choose('role1')")
     assert p.evaluate('sent.filter(m=>m.action).map(m=>[m.action,m.rev])') == [['role3', 1]]
@@ -529,8 +533,7 @@ def test_lake_swipe_all_fires(site, context, width, height):
       for (const id of [...Saga.fires(1), ...Saga.fires(2)]) Saga.visit(player.h.path,id,true);
       WorldLink.receive(structuredClone(sim.snapshot(player)));
     }""")
-    p.tap("#bag", timeout=2500)
-    p.tap('[data-act="tab3"]')
+    p.tap("#camp", timeout=2500)
     fires = p.locator('[data-act^="travel:"]')
     assert fires.count() == 8
     box = p.locator("#journal main").bounding_box()
@@ -589,3 +592,28 @@ def test_b1_b2_equipment(site, context, width, height):
     assert p.evaluate("[player.h.path.weapon,player.h.path.potions,player.h.path.bag.length]")==[0,2,4]
     assert not p.errors
     p.close()
+
+
+def test_b4_full_inventory(site, context):
+    p = open_game(site,context,save(rest={"area":"kyla","x":11.25,"z":28.75}),
+                  {"width":740,"height":360})
+    p.tap("#go")
+    p.evaluate("""() => {
+      for(let i=0;i<26;i++) sim.change(player,()=>{
+        Saga.loot(player.h,i===25?'hirvi':'susi','metsa',1);
+        return true;
+      });
+      WorldLink.receive(structuredClone(sim.snapshot(player)));
+      WorldLink.choose('use0');
+    }""")
+    p.tap('#bag')
+    p.tap('[data-act=offer]')
+    p.tap('[data-act=next]')
+    assert 'Metsän terä' in p.inner_text('.detail')
+    assert 'Sudenviitta' in p.inner_text('[data-act=swap]')
+    p.tap('[data-act=swap]')
+    assert p.evaluate("player.h.path.bag.slice(0,2).map(x=>x.slot)")==[1,0]
+    p.tap('[data-act=offer]')
+    p.tap('[data-act=next]')
+    assert p.evaluate('game.heroes[0].path.offer.slot')==1
+    assert not p.errors

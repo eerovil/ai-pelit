@@ -232,7 +232,6 @@ function hud(dt) {
   bar(bx, top + 21, bw, 5, h.xp / xpFor(h.lvl), '#ffd45a'); text('Taso ' + h.lvl, bx + bw, top + 40, 13, '#ffe9a8', 'right');
   if (mode === 'talk' || mode === 'bag') return;
   const goal = goalSpot(game), y0 = LAND ? top + 6 : top + 86;
-  text('◆ ' + Chapters.get(game.chapter||1).goals[game.q], LAND ? W / 2 - 40 : W / 2, y0, 15, '#fff', 'center', 600);
   // The story's next place: an arrow at the edge of the picture, a drop over it when in view.
   const boss = game.foes.find(f => KIND[f.kind].boss && f.awake), p = goal && !boss && G3D.project(goal.x, 2.7, goal.z);
   if (p) {
