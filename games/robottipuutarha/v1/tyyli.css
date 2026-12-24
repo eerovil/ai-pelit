@@ -1,0 +1,117 @@
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+[hidden] { display: none !important; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #bfe3a8; color: #26331f; font: 16px/1.35 system-ui, sans-serif; }
+button { font: inherit; font-weight: 700; color: inherit; border: 0; border-radius: 12px; background: #fff; min-height: 40px; padding: 4px 10px; box-shadow: 0 2px 0 rgba(40, 60, 20, .25); touch-action: manipulation; }
+button:active { transform: translateY(2px); box-shadow: none; }
+button:disabled { opacity: .45; box-shadow: none; }
+h1, h2, h3, p { margin: 0; }
+.ruutu { position: fixed; top: 0; bottom: 0; left: 0; right: 0; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+header { display: flex; align-items: center; gap: 8px; height: 46px; padding: 0 8px 0 92px; }
+.pieni { font-size: 13px; color: #4c5c40; }
+.iso { background: #2f8f3a; color: #fff; }
+.tahdet { color: #f2a900; letter-spacing: 1px; }
+.tahdet i { color: rgba(40, 60, 20, .2); font-style: normal; }
+
+#luokat .sisus { height: 100%; max-width: 520px; margin: auto; padding: 48px 16px 12px; display: flex; flex-direction: column; justify-content: center; gap: 12px; text-align: center; }
+#luokat h1 { font-size: 30px; }
+#luokat h2 { font-size: 18px; }
+#luokkanapit { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+#luokkanapit button { min-height: 52px; font-size: 20px; }
+
+#kartta { display: flex; flex-direction: column; }
+#saalis { margin-left: auto; font-weight: 800; white-space: nowrap; }
+#alueet { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; padding: 4px 10px 8px; }
+#alueet button { font-size: 12px; padding: 4px 2px; line-height: 1.2; }
+#alueet b { display: block; font-size: 17px; }
+#alueet .nyt { background: #2f8f3a; color: #fff; }
+#alueet .kiinni:not(.nyt) { background: #dcebd0; color: #5d6d50; }
+#alue { flex: 1; min-height: 0; padding: 4px 12px 12px; display: flex; flex-direction: column; gap: 12px; }
+.kuvaus { background: #f7fbf0; border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.kuvaus h2 { font-size: 19px; }
+.kuvaus p { font-size: 15px; }
+.kuvaus button { background: #ffd76a; }
+.tasot { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.tasot button { padding: 6px 2px; line-height: 1.2; min-height: 74px; }
+.tasot b { display: block; font-size: 20px; }
+.tasot small { display: block; font-size: 11px; font-weight: 600; }
+.tasot .tahdet { font-size: 14px; }
+
+#peli { display: grid; grid-template: 46px minmax(120px, 5fr) 56px minmax(96px, 5fr) auto 54px / 100%; }
+#peli #otsikko { white-space: nowrap; }
+#puutarhat { margin-left: auto; display: flex; gap: 4px; }
+#puutarhat button { min-width: 36px; padding: 0; min-height: 36px; background: #dcebd0; }
+#puutarhat .ok { background: #8fd08a; }
+#puutarhat .nyt { outline: 3px solid #3f8fd6; outline-offset: -3px; }
+#puutarha { width: 100%; height: 100%; min-height: 0; display: block; touch-action: none; }
+#kaista { display: flex; align-items: center; gap: 8px; padding: 0 10px; font-size: 14px; line-height: 1.25; overflow: hidden; }
+#kaista p { flex: 1; font-weight: 600; }
+#kaista .viesti { color: #a5201f; }
+#kaista #nopeus { font-size: 13px; }
+.tyokalut { flex: 1; display: flex; gap: 6px; align-items: center; }
+.tyokalut button { min-width: 42px; min-height: 44px; white-space: nowrap; }
+.tyokalut output { min-width: 26px; text-align: center; font-weight: 800; font-size: 18px; }
+.tyokalut .leve { font-size: 14px; }
+.tyokalut .poista { margin-left: auto; background: #ffd9d2; }
+
+#ohjelma { min-height: 0; overflow-y: auto; touch-action: pan-y; background: #f7fbf0; margin: 0 8px; border-radius: 12px; padding: 6px; }
+.osa h3 { font-size: 12px; color: #4c5c40; margin: 2px 4px; }
+.osa.oma { margin-top: 6px; border-top: 2px dashed #cbb7ea; padding-top: 4px; }
+.lista { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; min-height: 46px; padding: 2px; border-radius: 10px; }
+.lista em { font-size: 13px; color: #67775a; padding: 0 4px; }
+.alku { background: none; box-shadow: none; padding: 0; width: 26px; color: #6e8060; }
+/* Before a block with an inside the start mark has a row of its own: a low one. */
+.alku:has(+ .lohko), .alku:has(+ .kohdistin + .lohko) { flex: 1 1 calc(100% - 20px); min-height: 26px; text-align: left; padding-left: 8px; }
+.alku:has(+ .kohdistin + .lohko) + .kohdistin { height: 24px; order: -1; }
+.loppu { min-height: 32px; background: none; box-shadow: none; border: 2px dashed #a9bb99; color: #4c5c40; font-size: 13px; }
+.kohdistin { width: 5px; height: 36px; border-radius: 3px; background: #e23b4e; }
+.pala { width: 42px; padding: 0; display: inline-flex; align-items: center; justify-content: center; font-size: 17px; }
+.pala svg, #paletti svg { width: 24px; height: 24px; display: block; }
+.lohko { flex: 1 1 100%; border-radius: 12px; padding: 4px 4px 4px 8px; }
+.lohko .lista { background: rgba(255, 255, 255, .6); }
+.otsikko { min-height: 34px; background: none; box-shadow: none; text-align: left; padding: 2px 6px; font-weight: 600; font-size: 14px; }
+.muuten { font-size: 13px; font-weight: 600; padding: 3px 6px; }
+.valittu { outline: 3px solid #e23b4e; outline-offset: -1px; }
+.ajossa { outline: 4px solid #ffb300; outline-offset: -1px; background-color: #fff3c4 !important; color: #26331f !important; }
+.virhe { outline: 4px solid #d62b2b; outline-offset: -1px; background-color: #ffd9d2 !important; color: #26331f !important; }
+.pala.c-liike, #paletti .c-liike { background: #3f7fc4; color: #fff; }
+.pala.c-teko, #paletti .c-teko { background: #d5f0bd; }
+.pala.c-oma, #paletti .c-oma { background: #7e57c2; color: #fff; }
+.pala.c-x, #paletti .c-x { background: #ffd76a; }
+.lohko.c-toisto, #paletti .c-toisto { background: #ffcf9e; }
+.lohko.c-jos, #paletti .c-jos { background: #f7bcd6; }
+
+#paletti { display: grid; grid-template-columns: repeat(6, 1fr); gap: 5px; padding: 6px 8px 0; }
+#paletti button { padding: 2px 0; min-height: 46px; font-size: 11px; line-height: 1.1; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+#paletti i { font-style: normal; font-size: 18px; font-weight: 800; height: 24px; line-height: 24px; }
+#paletti.himmea { opacity: .4; }
+#napit { display: flex; gap: 6px; align-items: center; padding: 0 8px; }
+#napit button { min-width: 44px; min-height: 44px; }
+#aja { flex: 1; background: #2f8f3a; color: #fff; white-space: nowrap; }
+#vihje.apu { background: #ffd76a; outline: 3px solid #f2a900; }
+#python { font-size: 13px; }
+
+#kortti { position: fixed; top: 0; bottom: 0; left: 0; right: 0; background: rgba(30, 45, 20, .55); display: flex; align-items: center; justify-content: center; padding: 14px; z-index: 5; }
+#kortinsisus { background: #f7fbf0; border-radius: 18px; padding: 16px; width: 100%; max-width: 440px; max-height: 100%; overflow-y: auto; text-align: center; display: flex; flex-direction: column; gap: 10px; }
+#kortinsisus > .tahdet { font-size: 38px; line-height: 1; }
+.valinnat { display: flex; flex-wrap: wrap; gap: 8px; }
+.valinnat button { flex: 1 1 40%; min-height: 46px; }
+.valinnat .iso { flex-basis: 100%; }
+#kortinsisus pre { text-align: left; background: #26331f; color: #e8f5da; border-radius: 10px; padding: 10px; margin: 0; overflow: auto; font: 14px/1.45 ui-monospace, monospace; min-height: 60px; }
+.malli { text-align: left; background: #e6f0da; border-radius: 12px; padding: 6px; pointer-events: none; }
+
+@media (orientation: landscape) {
+  #peli { grid-template: 46px 1fr 56px auto / minmax(0, 46fr) minmax(0, 54fr); grid-template-areas: 'ylh ohj' 'puu ohj' 'puu pal' 'kai nap'; }
+  #peli { grid-template-rows: 46px 1fr auto 56px; }
+  #peli header { grid-area: ylh; }
+  #puutarha { grid-area: puu; }
+  #kaista { grid-area: kai; }
+  #ohjelma { grid-area: ohj; margin-top: 6px; }
+  #paletti { grid-area: pal; }
+  #napit { grid-area: nap; }
+  #luokat .sisus { max-width: 640px; padding-top: 12px; gap: 8px; }
+  #luokkanapit { grid-template-columns: repeat(9, 1fr); }
+  #alueet { grid-template-columns: repeat(7, 1fr); }
+  #alue { flex-direction: row; align-items: flex-start; }
+  #alue > * { flex: 1; min-width: 0; }
+  .valinnat .iso { flex-basis: 40%; }
+}
