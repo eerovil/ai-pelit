@@ -38,8 +38,10 @@ function brain(g, o = {}) {
   if (o.still) return { mx: 0, mz: 0, hit: true };
   const side = (dx, dz, ox, oz) => { let s = ox * -dz + oz * dx >= 0 ? 1 : -1; if (solidAt(g, h.x - dz * s * 3, h.z + dx * s * 3)) s = -s; return { mx: -dz * s, mz: dx * s }; };
   if (o.dodge !== false) for (const f of foes) {
+    if (f.casts && f.t<f.t0-react && f.casts.some(c=>far(c)<2.6))
+      return {mx:h.x>f.x?-1:1,mz:0,dodge:f.t<.55};
     if (f.st === 'act' && KIND[f.kind].boss && far(f) < 9 && Math.abs((h.x - f.x) * -f.dz + (h.z - f.z) * f.dx) < 2.4 && (h.x - f.x) * f.dx + (h.z - f.z) * f.dz > 0) return Object.assign(side(f.dx, f.dz, h.x - f.x, h.z - f.z), { dodge: far(f) < 6 });
-    if (f.st !== 'wind' || f.t > f.t0 - react) continue;
+    if (f.casts || f.st !== 'wind' || f.t > f.t0 - react) continue;
     const d = far(f), round = (KIND[f.kind].ai||f.kind) === 'kanto' ? SLAM : KIND[f.kind].boss && f.move === 'stomp' ? STOMP : 0;
     if (round) { if (d < round + 0.8) return { mx: (h.x - f.x) / d, mz: (h.z - f.z) / d, dodge: f.t < 0.45 }; }
     else if ((KIND[f.kind].ai||f.kind) === 'susi' && d < 5) return Object.assign(side(f.dx, f.dz, h.x - f.x, h.z - f.z), { dodge: f.t < 0.25 });
@@ -49,7 +51,7 @@ function brain(g, o = {}) {
   const f = foes[0];
   if (f) {
     const d = far(f) - KIND[f.kind].r, boss = KIND[f.kind].boss;
-    if (boss && f.st !== 'stun' && o.dodge !== false) return d < 5 ? { mx: (h.x - f.x) / (d || 1), mz: (h.z - f.z) / (d || 1) } : { mx: 0, mz: 0 };
+    if (boss && !KIND[f.kind].exposed && f.st !== 'stun' && o.dodge !== false) return d < 5 ? { mx: (h.x - f.x) / (d || 1), mz: (h.z - f.z) / (d || 1) } : { mx: 0, mz: 0 };
     return Object.assign(d > 1.4 ? toward(g, h, f.x, f.z) : { mx: 0, mz: 0 }, { hit: d < 1.9, cast: g.fire && (boss ? f.st === 'stun' : d > 2 && d < 7) });
   }
   if (h.hp < hpAt(h.lvl) * 0.7) { const F = cellsOf(g.area, 'F').map(([x, z]) => ({ x: mid(x), z: mid(z) })).sort((a, b) => far(a) - far(b))[0]; if (F) return far(F) < 2.1 ? { mx: 0, mz: 0 } : toward(g, h, F.x, F.z); }
@@ -1752,7 +1754,7 @@ def test_g2_turso_recommendation_and_recovery(site, context, width, height):
 
 def test_v18_places_and_foes(page):
     start(page)
-    page.evaluate("Promise.all([3,4,5,6].map(Chapters.load)).then(()=>true)")
+    page.evaluate("Promise.all([3,4,5,6,7].map(Chapters.load)).then(()=>true)")
     result = page.evaluate("""() => {
       const events=[], h=game.heroes[0], s={hero:h};
       AiPelitTausta.cue=(name,volume,rate)=>{events.push([name,rate]); return true;};
@@ -1764,7 +1766,7 @@ def test_v18_places_and_foes(page):
       soundscape.reset();
       const areas=['kyla','metsa','korpi','2:saari','2:sydan','2:selka'];
       const kinds=['susi','halla','kanto','hirvi','rapu','usva','uppo','turso'];
-      for(const n of [6,5,4,3]) {
+      for(const n of [7,6,5,4,3]) {
         const c=Chapters.get(n);
         for(const local of Object.keys(c.areas)) {
           if(!c.accents?.[local]) throw Error('Missing accent: '+local);
@@ -1801,6 +1803,7 @@ def test_v18_places_and_foes(page):
     assert all(len(pair) == 2 and pair[0] != pair[1] for pair in result['foes'])
     assert len({tuple(pair[0]) for pair in result['foes']}) == len(result['kinds'])
     assert result['foes'][result['kinds'].index('harka')][0][0] == 'roar'
+    assert result['foes'][result['kinds'].index('neito')][0][0] == 'blade'
 
 
 def test_v18_confirmed_rewards_and_low_health(page):
@@ -2215,8 +2218,9 @@ def test_salt_crossing_to_gold(site, context, width, height):
     assert not p.errors
 
 
-def test_salt_save_never_sent_to_flour_worker(site,context):
-    p=open_game(site,context,save(q=2,lvl=19,story={"chapter":6,"step":2,"first":1,"seen":1}),
+@pytest.mark.parametrize("chapter,ceiling", [(6, None), (7, 6)])
+def test_save_never_sent_to_older_worker(site,context,chapter,ceiling):
+    p=open_game(site,context,save(q=2,lvl=19,story={"chapter":chapter,"step":2,"first":1,"seen":1}),
                 simulate=False)
     p.evaluate("""()=>{
       window.sent=[];
@@ -2228,6 +2232,60 @@ def test_salt_save_never_sent_to_flour_worker(site,context):
     }""")
     p.tap('#go')
     p.wait_for_function('sent.length===1')
-    p.evaluate("ws.onmessage({data:JSON.stringify({version:21,sampo:true})})")
-    assert p.evaluate("[reason,sent]")==[4002,[{"v":21,"probe":True,"seq":1,"sampo":True,"through":6}]]
+    p.evaluate("through=>ws.onmessage({data:JSON.stringify({version:21,sampo:true,through})})",ceiling)
+    assert p.evaluate("[reason,sent]")==[4002,[{"v":21,"probe":True,"seq":1,"sampo":True,"through":7}]]
     assert not p.errors
+
+@pytest.mark.parametrize("width,height", [(360,740),(740,360)])
+def test_gold_crossing_to_lid(site, context, width, height):
+    """G2/G3 Walk from the old mill through the whole chapter by touch."""
+    p = open_game(site, context, save(q=8, lvl=22, rest={"area":"kyla","x":17,"z":17}),
+                  size={"width":width,"height":height})
+    p.tap('#go')
+    p.evaluate("""async()=>{
+      window.HOLD=true;
+      await Promise.all([2,3,4,5,6,7].map(Chapters.load));
+      sim.change(player,()=>{
+        Object.assign(player.g,{chapter:6,q:3,first:1,seen:1});
+        Object.assign(player.h,{x:mid(51),z:mid(-262)});
+        for(let slot=0;slot<3;slot++){
+          Saga.add(player.h.path,{slot,...(slot?{}:{kind:1}),chapter:7,power:Saga.growth(7).gear,rare:0});
+          Saga.act(player.g,player.h,'use'+slot);
+        }
+        player.h.hp=player.h.maxHp;
+        return true;
+      });
+      for(let i=0;i<30;i++) WorldLink.tick({mz:-1},.025);
+    }""")
+    got=p.evaluate(PLAY,["game.chapter===7 && game.q===3",90])
+    assert got["ok"], got
+    assert set(got["areas"]) >= {"7:portti","7:tori","7:paja"}
+    assert all(word in " ".join(got["said"]) for word in ("kultahammas","morsiamen","solkesi"))
+    assert p.evaluate("mode")== "card"
+    assert all(word in p.evaluate("Chapters.get(7).end.join(' ')") for word in
+               ("Kivimäen","Ilpo","Louhi","kirjokantta"))
+    assert not p.errors
+
+
+def test_buckle_verdict_buttons(site, context):
+    page = open_game(site, context, save(q=8, lvl=22))
+    start(page)
+    page.evaluate("""async()=>{
+      window.HOLD=true;
+      await Promise.all([2,3,4,5,6,7].map(Chapters.load));
+      sim.change(player,()=>{
+        Object.assign(player.g,{chapter:7,q:2,first:1,seen:1});
+        Object.assign(player.h,{x:mid(51),z:mid(-289)});
+        player.h.path.jobs={18:[0,3]};
+        player.h.path.quests[18]=3;
+        return true;
+      });
+      WorldLink.tick({},.01);
+      Satchel.refresh();
+    }""")
+    page.tap('#tasks')
+    assert "Anna Ailille" in page.locator("body").inner_text()
+    page.tap('[data-act="job:18:0:3:1"]')
+    assert page.evaluate("player.h.path.verdicts[18]") == 1
+    assert "Annoit soljen Otsolle" in page.locator("body").text_content()
+    assert not page.errors
