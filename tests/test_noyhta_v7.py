@@ -1041,7 +1041,8 @@ def test_a_finger_kept_down_through_a_joke_still_finds_the_ghost(game, who, move
         page.wait_for_function("Math.abs(G.P.tx - 66) < 1")  # a move arrives with the browser's next frame
     page.evaluate("settle()")
     assert page.evaluate("[G.act, G.P.missed]") == [None, 1]
-    x, y = page.evaluate("NOOKS[G.P.who.indexOf('haamu')]")
+    # Not in the window the finger is already on: a move to the same place is no move.
+    x, y = page.evaluate("() => { G.P.who = [null, null, null, null, null, 'haamu']; return NOOKS[5] }")
     f.send("touchMove", x, y + 58)
     page.wait_for_function("([x, y]) => Math.hypot(G.P.tx - x, G.P.ty - y) < 1", arg=[x, y])
     page.evaluate("adv(.8)")
