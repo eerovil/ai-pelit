@@ -194,7 +194,7 @@ function say(t, s) { msg = t; msgT = s; }
 function happened() {
   for (const f of game.fx) {
     const [k, x, z, a, soft] = f;
-    if (SOUND[k] && !(k === 'swing' && window.AiPelitTausta?.effect())) sfx(...SOUND[k]);
+    if (SOUND[k]) sfx(...SOUND[k]);
     G3D.fx(f);
     if (k === 'hit') nums.push({ x, z, t: 0.8, s: String(a), c: soft ? '#b9c3d6' : '#ffffff' });
     else if (k === 'ouch') nums.push({ x, z, t: 0.8, s: '-' + a, c: '#ff6b6b' });
