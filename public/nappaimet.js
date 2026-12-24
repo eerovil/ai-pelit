@@ -77,9 +77,13 @@
   // axis, slide (px a second: the finger goes on moving, for a game steered by dragging) }.
   // keys: a place to hold, or { at, click | swipe: [dx, dy] | slide: [vx, vy] }, or
   // { pick }, a function that returns one of those for the moment.
+  // look: { on, mine }: a click gives the game the mouse, and moving it turns the camera as the
+  // looking finger does. on: the round runs and wants no pointer; mine: the game's own record of
+  // the looking finger; aim: a key whose finger the mouse moves instead while it is held. The key
+  // named Mouse is what a click then does.
   // regrip: the game forgets the stick when another finger lifts, so it is taken again.
   /* global BTN, W, H, buttons, button, jumpBtn, useBtn, btns, controls, thumbTop, layout, mode, L,
-     laneX, laneW, hitY, skating, skatePads, vButton, phase */
+     laneX, laneW, hitY, skating, skatePads, vButton, phase, look, eye, lookPtr, painting, playing */
   function id(name) { return function () { return buttons().find(function (b) { return b.id === name || b.k === name; }); }; }
   function named(name) { return function () { return buttons()[name]; }; }
   function first() {
@@ -98,8 +102,10 @@
   }
   function air(dx, dy) { return { at: function () { return phase === 'air' ? [W / 2, H / 2] : null; }, swipe: [dx, dy] }; }
   var LEFT = [0.2, 0.7], MIDDLE = [0.5, 0.6];
-  var stick = [{ at: LEFT }], look = ' · Hiiri (oikea puoli): katso';
-  var jump = { sticks: stick, keys: { Space: function () { return jumpBtn(); } }, hint: 'WASD: liiku · Välilyönti: hyppää' + look };
+  var stick = [{ at: LEFT }], mouse = ' · Klikkaa peliä: hiiri katsoo, Esc vapauttaa';
+  function inPlay() { return mode === 'play'; }
+  function lookFinger() { return look; }
+  var jump = { sticks: stick, keys: { Space: function () { return jumpBtn(); } }, hint: 'WASD: liiku · Välilyönti: hyppää' + mouse, look: { on: inPlay, mine: lookFinger } };
   var GAMES = {
     areena: { sticks: stick, keys: { Space: id('sword'), KeyE: id('bow'), Shift: id('dash') }, hint: 'WASD: liiku · Välilyönti: miekka · E: jousi · Vaihto: väistö' },
     hiihto: {
@@ -114,13 +120,14 @@
     },
     kameleontti: {
       sticks: stick,
-      keys: { Space: id('hyppy'), KeyE: first(id('ammu'), id('maalaa'), id('muutu')), KeyR: id('asento'), Enter: first(id('sulje'), id('valmis')) },
-      hint: 'WASD: liiku · Välilyönti: hyppää · E: ammu, maalaa tai muutu · R: asento · Enter: valmis' + look,
+      keys: { Space: id('hyppy'), KeyE: first(id('ammu'), id('maalaa'), id('muutu')), KeyR: id('asento'), Enter: first(id('sulje'), id('valmis')), Mouse: id('ammu') },
+      look: { on: function () { return playing() && !painting; }, mine: lookFinger },
+      hint: 'WASD: liiku · Välilyönti: hyppää · E: ammu, maalaa tai muutu · R: asento · Enter: valmis' + mouse,
     },
-    kirkkis: { sticks: [{ at: LEFT, reach: 60, fast: 110 }], hint: 'WASD: liiku · Vaihto: juokse' + look },
+    kirkkis: { sticks: [{ at: LEFT, reach: 60, fast: 110 }], hint: 'WASD: liiku · Vaihto: juokse · Raahaa hiirellä oikealta: katso' },
     koipeliini: { keys: { Left: '#blue', Right: '#red' }, hint: 'A: sininen jalka · D: oranssi jalka' },
-    koulupako: { sticks: stick, keys: { Space: jump.keys.Space, KeyE: function () { return useBtn(); } }, hint: 'WASD: liiku · Välilyönti: hyppää · E: käytä' + look },
-    labyrintti: { sticks: stick, hint: 'WASD: liiku' + look },
+    koulupako: { sticks: stick, keys: { Space: jump.keys.Space, KeyE: function () { return useBtn(); } }, hint: 'WASD: liiku · Välilyönti: hyppää · E: käytä' + mouse, look: jump.look },
+    labyrintti: { sticks: stick, hint: 'WASD: liiku' + mouse, look: { on: inPlay, mine: function () { return eye; } } },
     'last-signal': {
       sticks: [{ at: '#stick' }],
       keys: { Space: { at: '#act', click: true }, KeyE: { at: '#act2', click: true }, KeyQ: { at: '#ping', click: true }, KeyF: { at: '#harp', click: true } },
@@ -133,11 +140,11 @@
         KeyR: { at: function () { return L.thr; }, slide: [0, -200] }, KeyF: { at: function () { return L.thr; }, slide: [0, 200] },
         KeyG: function () { return L.gear; }, KeyV: function () { return L.flaps; }, KeyB: function () { return L.brake; }, KeyP: function () { return L.pause; },
       },
-      hint: 'WASD: ohjaa · R F: kaasu · G: telineet · V: laipat · B: jarru · P: tauko · Hiiri: katso',
+      hint: 'WASD: ohjaa · R F: kaasu · G: telineet · V: laipat · B: jarru · P: tauko · Raahaa hiirellä: katso',
     },
     lentopallo: { keys: { Left: court('left'), Right: court('right'), Up: court('jump'), Space: court('jump') }, hint: 'A D: liiku · Välilyönti: hyppää' },
     mohkale: { sticks: stick, keys: { Space: '#dig', Enter: { at: '#leave', click: true } }, hint: 'WASD: liiku · Välilyönti: kaiva · Enter: lähde' },
-    myrskysaari: jump,
+    myrskysaari: { sticks: stick, keys: jump.keys, hint: jump.hint, look: { on: function () { return playing(); }, mine: lookFinger } },
     orava: { sticks: [{ at: '#stick' }], keys: { Space: '#jump' }, hint: 'WASD: liiku · Välilyönti: hyppää' },
     pallorata: { sticks: [{ at: MIDDLE, slide: 420, axis: 'x' }], hint: 'A D: ohjaa palloa' },
     pesis: {
@@ -155,7 +162,11 @@
       hint: 'A D: ohjaa · Välilyönti: vauhtia · Ilmassa WASD: temppu, Välilyönti pohjassa: ote',
     },
     raketti: { sticks: [{ at: MIDDLE, reach: 80 }], hint: 'WASD: ohjaa rakettia' },
-    seittisankari: { sticks: stick, keys: { Space: named('web'), KeyE: named('jump'), KeyQ: named('pull') }, hint: 'WASD: liiku · Välilyönti: seitti · E: hyppää · Q: veto' + look },
+    seittisankari: {
+      sticks: stick, keys: { Space: named('web'), KeyE: named('jump'), KeyQ: named('pull'), Mouse: named('web') },
+      look: { on: function () { return playing(); }, mine: function () { return lookPtr; }, aim: 'KeyQ' },
+      hint: 'WASD: liiku · Välilyönti tai klikkaus: seitti · E: hyppää · Q: veto' + mouse,
+    },
     skuutti: { keys: { Space: MIDDLE, Left: air(-60, 0), Right: air(60, 0), Up: air(0, -60), Down: air(0, 60) }, hint: 'Välilyönti pohjassa: kyykkyyn, irti: vauhtia · Ilmassa WASD: temput' },
     trampoliini: {
       keys: { Space: MIDDLE, Left: '#pad [data-act=taakse]', Right: '#pad [data-act=eteen]', Up: '#pad [data-act=kierre]' },
@@ -275,6 +286,56 @@
   ['blur', 'pagehide', 'resize'].forEach(function (type) { window.addEventListener(type, letAllGo); });
   document.addEventListener('visibilitychange', function () { if (document.hidden) letAllGo(); });
   window.addEventListener('pointerdown', function (e) { if (e.isTrusted) tabbed = false; }, true);
+
+  // ---- The mouse turns the camera ----
+  // The browser hides the pointer and gives its movements (pointer lock). A menu needs the pointer,
+  // so it is given back whenever the round stops or something lies over the game, and taken again
+  // when play goes on. After Esc it is the player's until the next click on the game or in a menu.
+  if (game.look && P.requestPointerLock) (function () {
+    var wanted = false, freed = false, finger = null, timer = 0;
+    function locked() { return !!document.pointerLockElement && document.pointerLockElement === canvas(); }
+    function clear(x, y) { return document.elementFromPoint(innerWidth * x, innerHeight * y) === canvas(); }
+    function free() { try { return !!game.look.on() && clear(0.5, 0.5) && clear(0.6, 0.35); } catch (e) { return false; } }
+    function drop() { if (finger) up(finger, true); finger = null; }
+    // The game forgets its fingers at a new round or place: then ours is put down afresh.
+    function grip() {
+      var mine = game.look.mine();
+      if (finger && fingers[finger.id] && mine && mine.id === finger.id) return;
+      drop();
+      if (!mine) finger = down(point([0.6, 0.35]));
+    }
+    function check() {
+      if (locked()) {
+        if (free()) grip(); else { freed = true; drop(); letGo('Mouse', true); document.exitPointerLock(); }
+      } else if (wanted && !document.hidden && free()) {
+        var asked = canvas().requestPointerLock();
+        if (asked && asked.catch) asked.catch(function () { wanted = false; });
+      }
+    }
+    document.addEventListener('pointerlockchange', function () {
+      if (locked()) return grip();
+      drop(); letGo('Mouse', true);
+      if (!freed) wanted = false;
+      freed = false;
+    });
+    document.addEventListener('mousemove', function (e) {
+      if (!locked() || !free()) return;
+      grip();
+      var aim = game.look.aim && held[game.look.aim], f = aim && aim.f || finger;
+      if (f) move(f, f.x + e.movementX, f.y + e.movementY);
+    });
+    window.addEventListener('pointerdown', function (e) {
+      if (!e.isTrusted || e.pointerType !== 'mouse') return;
+      if (locked()) { e.stopImmediatePropagation(); if (e.button === 0 && !held.Mouse) press('Mouse'); return; }
+      var on = free();
+      if (on && e.target !== canvas()) return;
+      if (on) e.stopImmediatePropagation();
+      wanted = true;
+      if (!timer) timer = setInterval(check, 100);
+      if (on) check();
+    }, true);
+    window.addEventListener('pointerup', function (e) { if (e.isTrusted && held.Mouse) letGo('Mouse'); }, true);
+  })();
 
   // ---- The hint: on a computer only, for a few seconds, never in the way of a click ----
   if (!window.matchMedia || !matchMedia('(hover: hover) and (pointer: fine)').matches) return;
