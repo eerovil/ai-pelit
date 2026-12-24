@@ -118,30 +118,78 @@ def test_every_game_in_the_list_has_a_case_and_none_has_keys_of_its_own():
     assert not OWN_KEYS & set(SLUGS)
 
 
-@pytest.mark.parametrize("slug", [case(s) for s in CASES])
-def test_keys_work_the_games_controls(slug, site, browser):
+def start(slug, site, browser):
     shutil.copytree(ROOT / "games" / slug, site.games / slug)
     site.build()
     ctx = browser.new_context(viewport=SIZE, service_workers="block")
     page = ctx.new_page()
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
-    begin, runs, keys = CASES[slug]
+    begin, runs, _ = CASES[slug]
     page.goto(f"{site.url}games/{slug}/{newest(slug).name}/index.html")
     page.wait_for_function("window.AiPelitKeys && document.readyState === 'complete'", polling=50)
     for js in begin:
         page.wait_for_function("js => { try { (0, eval)(js); return true; } catch (e) { return false; } }", arg=js, timeout=15000, polling=100)
     page.wait_for_function(f"() => !!({runs})", timeout=20000, polling=50)
-    for key, down, up, *before in keys:
-        for js in before:
-            page.evaluate("js => { (0, eval)(js); return new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))); }", js)
+    return page, errors
+
+
+def set_up(page, before):
+    for js in before:
+        page.evaluate("js => { (0, eval)(js); return new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))); }", js)
+
+
+@pytest.mark.parametrize("slug", [case(s) for s in CASES])
+def test_keys_work_the_games_controls(slug, site, browser):
+    page, errors = start(slug, site, browser)
+    for key, down, up, *before in CASES[slug][2]:
+        set_up(page, before)
         page.keyboard.down(key)
         page.wait_for_function(f"() => !!({down})", timeout=5000, polling=16)
         page.keyboard.up(key)
         if up:
             page.wait_for_function(f"() => !!({up})", timeout=5000, polling=16)
     assert errors == []
-    ctx.close()
+    page.context.close()
+
+
+# Where Space presses a button of the game, a click in the middle of the play area does the same.
+CLICKS = ["areena", "jaalautta", "jalkapallo", "kaahari", "koulupako", "lattia-on-laavaa", "lentopallo", "mohkale",
+          "myrskysaari", "orava", "pesis", "unohdetut", "vain-ylos", "vuoristorata"]
+
+
+@pytest.mark.parametrize("slug", [case(s) for s in CLICKS])
+def test_a_click_does_what_space_does(slug, site, browser):
+    page, errors = start(slug, site, browser)
+    down, up, *before = next(k for k in CASES[slug][2] if k[0] == "Space")[1:]
+    set_up(page, before)
+    page.mouse.move(640, 300)
+    if slug in VIEWS:       # the first click gives the game the mouse
+        page.mouse.click(640, 300)
+        page.wait_for_function(LOCKED, timeout=5000, polling=16)
+    assert not page.evaluate(f"!!({down})")
+    page.mouse.down()
+    page.wait_for_function(f"() => !!({down})", timeout=5000, polling=16)
+    page.mouse.up()
+    if up:
+        page.wait_for_function(f"() => !!({up})", timeout=5000, polling=16)
+    assert errors == []
+    page.context.close()
+
+
+@pytest.mark.parametrize("slug", [case("last-signal")])
+def test_a_click_on_the_sea_steers_and_inside_it_does_the_rooms_action(slug, site, browser):
+    page, errors = start(slug, site, browser)
+    page.mouse.click(640, 300)
+    assert page.evaluate("!!G.subTo && G.mode === 'sub'")
+    page.wait_for_function("() => G.acts && G.acts[0] && document.querySelector('#act').offsetWidth", timeout=20000, polling=50)
+    page.evaluate("G.s.flags.koti = true; openHome()")     # without the first visit's card
+    page.wait_for_function("() => G.mode === 'home' && G.acts[0] && document.querySelector('#act').offsetWidth", timeout=20000, polling=50)
+    page.evaluate("window.did = 0; document.querySelector('#act').addEventListener('click', e => { did++; e.stopImmediatePropagation(); }, true)")
+    page.mouse.click(640, 300)
+    assert page.evaluate("did") == 1
+    assert errors == []
+    page.context.close()
 
 
 # ---- The mouse turns the camera ----
@@ -210,7 +258,7 @@ PAGE = game_page("Areena", """<canvas id="c" style="position:fixed;inset:0;width
   Element.prototype.requestFullscreen = () => { full++; return Promise.resolve(); };
   document.querySelector('#nappi').onclick = () => clicks++;
   const c = document.getElementById('c');
-  const buttons = () => [{ k: 'sword', x: innerWidth - 80, y: innerHeight - 80, r: 40 }];
+  let buttons = () => [{ k: 'sword', x: innerWidth - 80, y: innerHeight - 80, r: 40 }];
   for (const t of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel']) c.addEventListener(t, e => {
     if (t === 'pointerdown') { c.setPointerCapture(e.pointerId); now.set(e.pointerId, { x0: e.clientX, y0: e.clientY }); }
     const p = now.get(e.pointerId); if (p) { p.x = e.clientX; p.y = e.clientY; }
@@ -301,15 +349,36 @@ def test_a_direction_held_while_a_menu_closes_takes_hold(play):
     assert page.evaluate("stick()") == [1, 0]
 
 
-def test_the_mouse_is_a_finger_beside_the_keys(play):
+def test_a_click_hits_beside_the_keys_and_leaves_the_other_buttons_alone(play):
     page = play()
     page.keyboard.down("w")
-    page.mouse.move(900, 300)
+    page.mouse.move(300, 300)               # the stick's side: a finger there would take the stick
     page.mouse.down()
-    page.mouse.move(980, 300)
-    assert page.evaluate("[now.size, stick()]") == [2, [0, -1]]
+    assert page.evaluate("[now.size, stick(), sword()]") == [2, [0, -1], True]
     page.mouse.up()
-    assert page.evaluate("[now.size, stick()]") == [1, [0, -1]]
+    assert page.evaluate("[now.size, stick(), sword()]") == [1, [0, -1], False]
+    page.keyboard.up("w")
+    page.click("#nappi")
+    assert page.evaluate("[now.size, clicks]") == [0, 1]
+    page.evaluate("buttons = () => [{ k: 'sword', x: 1200, y: 640, r: 40 }, { k: 'bow', x: 900, y: 300, r: 30 }]")
+    page.mouse.move(910, 310)
+    page.mouse.down()
+    assert page.evaluate("[...now.values()].map(p => p.x0)") == [910]   # the bow's own press
+    page.mouse.up()
+    page.mouse.click(300, 300, button="right")
+    page.evaluate("buttons = () => []")     # no sword now: a finger as before
+    page.mouse.move(300, 300)
+    page.mouse.down()
+    assert page.evaluate("[...now.values()].map(p => p.x0)") == [300]
+    page.mouse.up()
+    assert page.evaluate("now.size") == 0
+
+
+def test_a_touch_is_never_turned_into_the_action(play):
+    page = play(has_touch=True)
+    page.evaluate("c.addEventListener('pointerdown', e => window.spot = e.clientX)")
+    page.touchscreen.tap(300, 300)
+    assert page.evaluate("spot") == 300
 
 
 def test_the_hint_is_for_computers_only_and_takes_no_click(play):
