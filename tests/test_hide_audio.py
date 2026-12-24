@@ -222,5 +222,5 @@ def test_noyhta_keeps_effects_with_music_disabled(site, context):
     page.goto(site.url + "games/noyhta/v4/")
     page.tap("#ai-pelit-back")
     page.tap("#ai-pelit-musiikki")
-    page.wait_for_function("SOUNDS.length === 32 && SOUNDS.every(AiPelitAanet.ready)", timeout=8000)
+    page.wait_for_function("SOUNDS.length === 40 && SOUNDS.every(AiPelitAanet.ready)", timeout=8000)
     assert page.evaluate("!AiPelitTausta.enabled && snd('boing')")
