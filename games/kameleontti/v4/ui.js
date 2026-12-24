@@ -100,6 +100,9 @@ function news() {
     shotSeen = s.n;
     const mine = me && s.by === me.id, by = byId(w, s.by), hit = s.hit && byId(w, s.hit), far = me && !mine ? clamp(1 - Math.hypot(s.o[0] - me.x, s.o[2] - me.z) / 12, 0.1, 1) : 1;
     if (!(mine && net && !AiPelitRooms.isHost)) { sfx('kupla', 0.3 * far, 1.4); showShot(s, mine); }
+    if (hit) window.AiPelitTausta?.effect('found', {
+      vol: far, family: mine ? 'localHit' : 'remoteHit'
+    });
     sfx(hit ? 'pop' : 'litsahdus', 0.3 * far);
     if (hit) { feed.push({ t: 4, s: (mine ? 'Löysit: ' : (by ? by.name : '?') + ' löysi: ') + hit.name }); if (mine) { hitT = 0.4; say('Löysit: ' + hit.name + '!', 2); } }
     else if (s.miss) { missN = missT > 0 ? missN + MISS : MISS; missT = 1.2; }
@@ -119,7 +122,7 @@ function paintAt(x, y) { const h = bodyAt(x, y); if (h) { dab(me, h.i, BRUSH[bru
 function paintLine(x0, y0, x1, y1) { const n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 8); for (let i = 1; i <= n; i++) paintAt(x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n); }
 function tapAt(x, y) {
   const r = G3D.ray(x, y), h = r && bodyAt(x, y);
-  if (h) { if (tool === 'täyttö') { fillGroup(me, groupOf(h.i), ink); if (net) net.mine = true; sfx('litsahdus', 0.25, 1.3); } return; }
+  if (h) { if (tool === 'täyttö') { fillGroup(me, groupOf(h.i), ink); if (net) net.mine = true; window.AiPelitTausta?.effect('paint') || sfx('litsahdus', 0.25, 1.3); } return; }
   if (r) { pickInk(seenColor(world.solids, r.o, r.d)); dot = { x, y, t: 0.7 }; }
 }
 

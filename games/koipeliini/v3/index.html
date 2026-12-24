@@ -61,7 +61,15 @@ button.held{box-shadow:inset 0 0 0 4px white, inset 0 5px #1235;transform:transl
 <script src="run.js"></script>
 <script src="draw.js"></script>
 <script src="play.js"></script>
-<script src="../../../lib/musiikki-8/soitin.js" data-theme="piilo" data-effect="koipeliini"></script>
+<script src="../../../lib/tausta-1/soitin.js"></script>
+<script>
+window.AiPelitTausta?.select(['../musiikki-8/piilo', 1], {
+  default: [['../tehosteet-8/koipeliini', 1.6]],
+  shift: [['../aanet-5/ruoho', .27], ['../aanet-5/hiekka', .1]],
+  lift: [['../tehosteet-8/koulupako', 1.35], ['../tehosteet-3/korkeushyppy', .8]],
+  plant: [['../tehosteet-3/saappaanheitto', .85], ['../tehosteet-3/voimistelu', .6]],
+});
+</script>
 <script src="../../../back.js"></script>
 </body>
 </html>

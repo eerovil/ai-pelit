@@ -156,7 +156,10 @@ function physics(h) {
   w = wn;
   pos = add(pos, mul(vel, h)); vel[1] -= G * h;
   const u = screenUp();
-  if (u * flipSign < -0.2) { flipSign = -flipSign; halfFlips++; }
+  if (u * flipSign < -0.2) {
+    flipSign = -flipSign; halfFlips++;
+    if (state === 'air') window.AiPelitTausta?.effect('spin', {rate: 1 + .1 * flipSign});
+  }
 }
 
 function step(dt) {
@@ -205,6 +208,7 @@ function caught() {
   settle = { t: 0, q0: q, q1: qFromAxes(cross(y1, z1), y1, z1), p0: pos, p1: add([handX + lateral, handY, handZ], mul(N, REST)), up, readable: dot(y1, F) > 0.5 };
   vel = [0, 0, 0]; w = [0, 0, 0];
   state = 'settle'; dip = 1;
+  window.AiPelitTausta?.effect(up ? 'upright' : 'inverted', {rate: settle.readable ? 1.2 : .9});
   sound('catch');
   if (navigator.vibrate) try { navigator.vibrate(25); } catch (e) {}
 }
@@ -554,7 +558,15 @@ c.addEventListener('contextrestored', ask);
 </script>
 <script src="../../../scores.js" data-game="puhelinkoppi" data-order="high" data-corner="bottom-right"></script>
 <script>if (window.AiPelitScores) AiPelitScores.format(s => `taso ${s}`);</script>
-<script src="../../../lib/musiikki-8/soitin.js" data-theme="piilo" data-effect="puhelinkoppi"></script>
+<script src="../../../lib/tausta-1/soitin.js"></script>
+<script>
+window.AiPelitTausta?.select(['../musiikki-8/piilo', 1], {
+  default: [['../tehosteet-8/puhelinkoppi', 1.15]],
+  spin: [['../tehosteet-3/keihas', .68], ['../tehosteet-9/pasianssi', .42]],
+  upright: [['../tehosteet-8/kirkkis', 1.5], ['../tehosteet-9/marjakori', 1.9]],
+  inverted: [['../tehosteet-3/voimistelu', .52], ['../tehosteet-9/shakki', .9]],
+});
+</script>
 <script src="../../../back.js"></script>
 </body>
 </html>

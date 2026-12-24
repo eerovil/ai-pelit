@@ -74,7 +74,16 @@ window.THREE_LIB = import('../../../lib/three-r187/three.module.js');
 </script>
 <script src="draw3d.js"></script>
 <script src="ui.js"></script>
-<script src="../../../lib/musiikki-8/soitin.js" data-theme="piilo" data-effect="koulupako"></script>
+<script src="../../../lib/tausta-1/soitin.js"></script>
+<script>
+window.AiPelitTausta?.select(['../musiikki-8/piilo', 1], {
+  default: [['../tehosteet-8/koulupako', 1.6]],
+  room: [['../aanet-5/humina', .075]],
+  pipe: [['../tehosteet-3/keihas', .9], ['../tehosteet-8/puhelinkoppi', 1]],
+  grate: [['../tehosteet-9/raksa', 1.2], ['../tehosteet-3/aitajuoksu', .9]],
+  pursuit: [['../aanet-5/askel2', .37], ['../tehosteet-3/voimistelu', .58], ['../tehosteet-3/korkeushyppy', .92]],
+});
+</script>
 <script src="../../../back.js"></script>
 </body>
 </html>

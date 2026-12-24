@@ -69,7 +69,16 @@ window.THREE_LIB = import('../../../lib/three-r187/three.module.js');
 </script>
 <script src="draw3d.js"></script>
 <script src="ui.js"></script>
-<script src="../../../lib/musiikki-8/soitin.js" data-theme="piilo" data-effect="labyrintti"></script>
+<script src="../../../lib/tausta-1/soitin.js"></script>
+<script>
+window.AiPelitTausta?.select(['../musiikki-8/piilo', 1], {
+  default: [['../tehosteet-8/labyrintti', 1.9], ['../tehosteet-10/bag', 1.05]],
+  open: [['../aanet-5/metalli', .35], ['../tehosteet-3/aitajuoksu', .85]],
+  locked: [['../tehosteet-9/raksa', 1.15], ['../tehosteet-9/shakki', .85]],
+  lever: [['../tehosteet-8/kirkkis', 1.6], ['../tehosteet-9/piano', 1.8]],
+  shut: [['../aanet-5/tomahdys', .14], ['../tehosteet-3/voimistelu', .5]],
+});
+</script>
 <script src="../../../back.js"></script>
 </body>
 </html>
