@@ -1,4 +1,4 @@
-"""Unohdetut v12 (#749): chapters 1 and 2 of the big role-playing game.
+"""Unohdetut v14 (#749): chapters 1 and 2 of the big role-playing game.
 
 The rules (world.js, foes.js, chapters.js are plain functions) are tested in the page on games of their
 own, the rest by playing with fingers. Case numbers (A1...) are the acceptance cases on the issue."""
@@ -405,7 +405,9 @@ def test_reconnect_during_smith_dialogue_never_grants_local_sword(site, context)
     p.wait_for_function('sent.length===1')
     p.evaluate("reply(); startTalk('paja')")
     p.wait_for_function("sent.some(m=>m.talk==='paja')")
+    assert p.is_hidden('#ai-pelit-back')
     p.evaluate("ws.onclose({code:1006})")
+    assert p.is_visible('#ai-pelit-back')
     p.wait_for_function('sent.filter(m=>m.v===10).length===2')
     assert p.evaluate("sent.at(-1).talk===null && mode==='play' && $('talk').hidden")
     p.evaluate("""() => {
@@ -413,6 +415,7 @@ def test_reconnect_during_smith_dialogue_never_grants_local_sword(site, context)
       for (let i=0;i<20;i++) { lineT=-1000; $('talk').dispatchEvent(new PointerEvent('pointerup')); }
     }""")
     assert p.evaluate("mode==='play' && !game.sword && game.q===Q.MIEKKA")
+    assert p.is_hidden('#ai-pelit-back')
     assert not p.errors
 
 
@@ -1359,19 +1362,34 @@ def test_ui02_gains_wait_for_safety(page):
 @pytest.mark.parametrize("w,h", [(360,640),(360,740),(740,360)])
 def test_ui06_phone_panels(site,context,w,h):
     p=open_game(site,context,save(rest=dict(area='kyla',x=21.25,z=18.75)),dict(width=w,height=h))
+    chip=p.locator('#ai-pelit-back')
+    assert chip.is_visible()
+    p.tap('#asu')
+    assert chip.is_hidden()
+    p.tap('#ai-pelit-asut-valmis')
+    assert chip.is_visible()
     p.tap('#go')
+    p.wait_for_selector('#bag')
+    assert chip.is_hidden()
+    p.touchscreen.tap(28,26)
+    assert p.is_hidden('#ai-pelit-valikko')
     for k in ['points','bag','tasks','camp','atlas']:
         p.tap('#'+k,timeout=3000)
+        assert chip.is_visible() == (k=='bag'), k
         assert p.evaluate("""() => [...journal.querySelectorAll('button')].every(b=>
           b.offsetWidth>=44 && b.offsetHeight>=44) && journal.scrollWidth<=journal.clientWidth"""),k
         if k=='points':
             assert p.locator('.branch button').count()==12
         if k=='bag':
             assert p.locator('.grid .vacant').count()==24
+            chip.tap()
+            assert p.is_visible('#ai-pelit-musiikki') and p.is_visible('#ai-pelit-takaisin')
+            chip.tap()
         if k=='tasks':
             assert 'Palkinto' in p.inner_text('#journal')
             assert p.evaluate('journal.innerText.includes(Chapters.get(game.chapter).goals[game.q])')
         p.tap('#resume')
+        assert chip.is_hidden()
     assert not p.errors
     p.close()
 
@@ -1416,6 +1434,7 @@ def test_ui04_delayed_inspection_and_changed_item(site, context):
       const sent=[], send=ws.send.bind(ws);
       ws.send=txt=>{const m=JSON.parse(txt);if(m.action)sent.push(m.action);send(txt)};
       $('bag').click(); act('item0').click();
+      if ($('ai-pelit-back').getClientRects().length) throw Error('Pelit in item details');
       const locked=act('use0').disabled;
       act('use0').click(); advance();
       act('use0').click(); $('resume').click(); $('bag').click(); advance();
