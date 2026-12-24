@@ -33,7 +33,7 @@
       requested = true;
       load(theme).then(buffer => {
         if (buffer) music = play(buffer, enabled && !document.hidden ? 0.22 : 0, true);
-      }).catch(() => {});
+      }).catch(() => {}).finally(() => { requested = false; });
     }
   }
 
