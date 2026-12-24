@@ -9,9 +9,11 @@ from conftest import ROOT
 URL = "games/voimistelu/v14/"
 SOUNDS = ["onnistui", "valinta", "suhahdus", "lyonti", "tomahdys", "voitto", "tappio"]
 
-# Every AiPelitAanet.play() call, with whether it played, in window.heard.
+# Both the shared sounds and the new mat impact, in playback order.
 SPY = """() => {
   window.heard = [];
+  const mat = AiPelitTausta.effect;
+  AiPelitTausta.effect = (...args) => { const ok = mat(...args); heard.push(['matto', ok]); return ok; };
   const real = AiPelitAanet.play;
   AiPelitAanet.play = (name, o) => { const ok = real(name, o); heard.push([name, ok]); return ok; };
 }"""
@@ -59,9 +61,11 @@ def played(page):
 
 def test_a_stuck_landing_thuds_and_blips(voim_site, context):  # #337: no applause
     page, errors = open_game(voim_site, context)
+    page.wait_for_function("AiPelitTausta.effect({vol:0})")
+    page.evaluate("heard.splice(0)")
     mode, stuck, fall, passed = page.evaluate(DROP, [0, 1])
     assert (mode, stuck, fall, passed) == ("result", True, False, True)
-    assert played(page) == ["valinta", "tomahdys", "onnistui", "voitto"]
+    assert played(page) == ["valinta", "matto", "onnistui", "voitto"]
     assert errors == []
 
 
