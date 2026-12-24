@@ -1,13 +1,15 @@
 // One simulation per world. The private save key never appears in a snapshot.
-import '../games/unohdetut/v21/chapter1.js';
-import '../games/unohdetut/v21/chapters.js';
-import '../games/unohdetut/v21/chapter2.js';
-import '../games/unohdetut/v21/chapter3.js';
-import '../games/unohdetut/v21/chapter4.js';
-import '../games/unohdetut/v21/world.js';
-import "../games/unohdetut/v21/land.js";
-import '../games/unohdetut/v21/path.js';
-import '../games/unohdetut/v21/foes.js';
+import '../games/unohdetut/v23/chapter1.js';
+import '../games/unohdetut/v23/chapters.js';
+import '../games/unohdetut/v23/chapter2.js';
+import '../games/unohdetut/v23/chapter3.js';
+import '../games/unohdetut/v23/chapter4.js';
+import '../games/unohdetut/v23/chapter5.js';
+import '../games/unohdetut/v23/chapter6.js';
+import '../games/unohdetut/v23/world.js';
+import "../games/unohdetut/v23/land.js";
+import '../games/unohdetut/v23/path.js';
+import '../games/unohdetut/v23/foes.js';
 
 export class SharedWorld {
   constructor(storage, transaction=fn=>fn()) {
@@ -63,7 +65,7 @@ export class SharedWorld {
       (row.schema<8 || ['seen','finds'].every(k=>Array.isArray(s.path[k]) &&
         s.path[k].every(id=>typeof id==='string'))) && Saga.valid(s.path,s.lvl);
   }
-  join(key, save, name, outfit, client=4, admit=()=>true, river=true) {
+  join(key, save, name, outfit, client=4, admit=()=>true, river=true,sampo=true,through=100) {
     if (!unpack(save) || !Number.isSafeInteger(save.rev??0) || (save.rev??0)<0) return null;
     const row=this.storage.get('reward:'+key);
     if (row!==undefined && (!row || row.schema===undefined && (row.stats?.path || row.stats?.registered))) return null;
@@ -75,7 +77,8 @@ export class SharedWorld {
     const current=row?.schema!==undefined;
     const g=unpack(current ? row.stats : {...save,...row?.stats});
     if (!g || !current && (g.chapter!==1 || AREAS[g.area].chapter)) return null;
-    if(!river && g.chapter>=4) { admit(g,true); return null; }
+    g.sampo=sampo; g.through=through;
+    if(!river && g.chapter>=4 || !sampo && g.chapter>=5 || g.chapter>through) { admit(g,true); return null; }
     g.jobs=client===17 || client===19 || client===21;
     g.exploring=g.jobs || client===8 || client===10;
     if(g.exploring) client=7; // v8 uses the continuous-land movement protocol.
@@ -454,20 +457,24 @@ export class SharedWorld {
     const pinned=new Set([...this.players.values()].map(p=>p.g.chapter));
     for(const key of active) for(const n of Land.needed(key)) {
       pinned.add(n);
-      Chapters.get(n);
     }
     for(const f of a.foes) pinned.add(f.chapter);
     for(const w of a.waiting) pinned.add(w.f.chapter);
+    for(const n of pinned) Chapters.get(n);
     Chapters.prune(pinned);
     const home=f=>Land.block(f.x0/CELL,f.z0/CELL);
-    const keep=f=>active.has(home(f)) || active.has(Land.block(f.x/CELL,f.z/CELL));
+    // Removing the encounter also drops its summons and weakly held credit.
+    const empty=!people.some(p=>!p.g.down && Land.here(p.g)==='6:kari');
+    const abandoned=o=>empty && Land.boundary(o.x,o.z)==='6:kari';
+    if(empty) a.shots=a.shots.filter(s=>!abandoned(s));
+    const keep=f=>!abandoned(f) && (active.has(home(f)) || active.has(Land.block(f.x/CELL,f.z/CELL)));
     a.lights=a.lights.filter(l=>active.has(Land.block(l.x/CELL,l.z/CELL)));
     a.foes=a.foes.filter(keep);
     a.waves=a.waves.filter(w=>active.has(Land.block(w.x/CELL,w.z/CELL)));
     a.spawns=new Set([...a.spawns].filter(keep));
     const present=new Set([...a.spawns,...a.waiting.map(w=>w.f)].map(f=>f.x0+','+f.z0));
     for(const key of active) for(const s of Land.get(key).spawns) {
-      if(present.has(s.x+','+s.z)) continue;
+      if(abandoned(s) || present.has(s.x+','+s.z)) continue;
       const f=newFoe(s.kind,s.x,s.z,s.chapter);
       a.foes.push(f);
       a.spawns.add(f);
@@ -605,6 +612,12 @@ export class SharedWorld {
       if(input.cast && input.selection!==undefined && input.selection!==h.path.special) input.cast=false;
       const fired=a.shots.length;
       stepHero(g,h,input.tap ? {...input,holding:input.hit,hit:true} : input,dt);
+      if(g.area==='maa' && Land.crossing(g,Math.floor(h.x/CELL),Math.floor(h.z/CELL))) {
+        this.change(p,()=>{
+          g.chapter++; g.q=0;
+          return true;
+        });
+      }
       const cast=g.fx.slice(start).find(e=>e[0]==='cast');
       if(cast && h.action===-3) p.answer={generation:g.generation,start:this.clock-dt,end:this.clock-dt+.6};
       if(cast && h.action===-2) this.light(a,p,cast[1],cast[2]);
@@ -671,7 +684,8 @@ export class SharedWorld {
     for (const p of people) {
       const {g,h} = p;
       for(const event of a.fx) if(a.area!=='maa' || !Number.isFinite(event[1]) ||
-        Math.hypot(event[1]-h.x,event[2]-h.z)<34) g.fx.push(event);
+        Math.hypot(event[1]-h.x,event[2]-h.z)<34 &&
+        (g.through>=6 || Land.chapter(Land.region(Math.floor(event[1]/CELL),Math.floor(event[2]/CELL)))<6)) g.fx.push(event);
       if(h.path.refund && !p.talk && !this.fighting(p)) this.change(p,()=>Saga.reset(h));
       if (p.paused || g.down) continue;
       g.drops = a.drops;
@@ -692,7 +706,8 @@ export class SharedWorld {
   }
   snapshot(p) {
     const g = p.g, a = this.place(g.area);
-    const nearby=o=>g.area!=='maa' || Math.hypot(o.x-p.h.x,o.z-p.h.z)<34;
+    const nearby=o=>g.area!=='maa' || Math.hypot(o.x-p.h.x,o.z-p.h.z)<34 &&
+      (g.through>=6 || Land.chapter(Land.region(Math.floor(o.x/CELL),Math.floor(o.z/CELL)))<6);
     const others = [];
     for (const o of this.players.values()) {
       if (o===p || o.g.area!==g.area || !nearby(o.h)) continue;
@@ -702,6 +717,8 @@ export class SharedWorld {
     }
     if(g.client===7) for(const f of a.foes) a.life(f);
     const timing={seq:p.seq};
+    if(g.sampo && g.chapter>=4) timing.sampo=true;
+    if(g.through>=6 && g.chapter>=5) timing.through=g.through;
     if(p.ferry) timing.ferry=p.ferry;
     if(p.call) timing.call=p.call;
     if(a.waves.length) timing.waves=a.waves.filter(nearby).map(({x,z,start,speed,radius})=>({x,z,start,speed,radius}));
@@ -891,7 +908,7 @@ export class WorldSession {
       if (m.v!==21) return this.drop(ws,4002,'version');
       if(m.probe===true && !s.probed) {
         s.probed=true;
-        ws.send(JSON.stringify({version:21}));
+        ws.send(JSON.stringify({version:21,...(m.through===6?{through:6}:{}),...(m.sampo?{sampo:true}:{})}));
         return;
       }
       if (typeof m.key!=='string' || !/^[a-f0-9]{32}$/.test(m.key)) return this.drop(ws,4003,'key');
@@ -911,7 +928,7 @@ export class WorldSession {
       };
       if(this.slow) return this.drop(ws,4001,'full');
       const outfit=typeof m.outfit==='string' && /^[a-z0-9_-]{1,48}$/i.test(m.outfit) ? m.outfit : 'haalari';
-      s.p=this.world.join(m.key,m.save,this.cleanName(m.name)||'Kulkija',outfit,m.v,admit,m.tuonela===true);
+      s.p=this.world.join(m.key,m.save,this.cleanName(m.name)||'Kulkija',outfit,m.v,admit,m.tuonela===true,m.sampo===true,m.through===6?6:5);
       if (!s.p && this.sockets.has(ws)) return this.drop(ws,4003,'save');
       if(!s.p) return;
     }
