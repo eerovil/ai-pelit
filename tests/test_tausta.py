@@ -184,7 +184,7 @@ def test_rejected_unlock_then_missing_script(site, context):
       window.dispatchEvent(new Event('pointerdown'));
     }""")
     assert page.evaluate("!AiPelitTausta.effect('dirt')")
-    page.evaluate("window.AudioContext=realAudio")
+    page.evaluate("() => {window.AudioContext=realAudio}")
     page.tap("#ai-pelit-back")
     page.wait_for_function("AiPelitTausta.effect('dirt')")
     page.route("**/tausta-1/soitin.js", lambda route: route.abort())
