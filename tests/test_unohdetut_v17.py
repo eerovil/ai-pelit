@@ -108,7 +108,7 @@ def simulation(page):
       const world=window.sim=new SharedWorld(db);
       let p;
       WorldLink.start=()=>{
-        p=window.player=world.join('test',pack(game),'Testi','haalari',10);
+        p=window.player=world.join('test',pack(game),'Testi','haalari',12);
         game.key='0'.repeat(32); keep();
         WorldLink.receive({...structuredClone(world.snapshot(p)),age:undefined});
       };
@@ -1518,8 +1518,8 @@ def test_joint_transitions_and_release(page):
       };
       G3D.dress(null);
       const g=newGame(), frames=[], releases=[], spells=[];
-      const archer=sim.join('archer',pack(g),'Testi A','haalari',10);
-      const observer=sim.join('observer',pack(g),'Testi B','haalari',10);
+      const archer=sim.join('archer',pack(g),'Testi A','haalari',12);
+      const observer=sim.join('observer',pack(g),'Testi B','haalari',12);
       const h=g.heroes[0];
       archer.h=h;
       archer.g.sword=true;
@@ -1671,29 +1671,35 @@ def test_pohjola_hohde_and_turn_mid_dive(site, context, tmp_path):
       sim.change(player,()=>Object.assign(player.g,{chapter:3,q:1}));
       window.moveNorth=(x,z)=>{
         Object.assign(player.h,{x:mid(x),z:mid(z)});
-        player.g.generation++;
         WorldLink.tick({},.01);
       };
       window.paintNorth=()=>{
         G3D.draw(game,.1,performance.now());
         hud(.01);
+        Satchel.refresh(.1);
       };
       moveNorth(51,-86);
       paintNorth();
     }""")
     p.tap('#points')
     p.tap('[data-act=glow]',timeout=2500)
-    p.tap('#resume')
+    p.tap('#resume',timeout=1500)
     p.evaluate("""() => {
       WorldLink.tick({cast:true,spell:1},.01);
       paintNorth();
     }""")
-    assert p.evaluate("game.q===2 && game.lights.length===1")
+    assert p.evaluate("[game.q,game.lights.length]") == [2,1]
     p.evaluate("""() => {
+      if(mode!=='card') throw Error('missing crossing memory');
+      while(mode==='card') {
+        lineT=-1e4;
+        document.getElementById('card').dispatchEvent(new PointerEvent('pointerup'));
+      }
       moveNorth(51,-95);
       WorldLink.tick({},.81);
       WorldLink.tick({cast:true,spell:2},.01);
       for(let i=0;i<6;i++) paintNorth();
+      if(!document.getElementById('tasks').textContent.includes('Louhi')) throw Error('stale objective');
     }""")
     assert p.evaluate("game.foes.some(f=>f.move==='dive' && f.st==='wind')")
     p.screenshot(path=tmp_path / 'dive.png')

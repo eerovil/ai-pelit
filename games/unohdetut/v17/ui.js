@@ -196,7 +196,7 @@ function storyChanged({chapter:previous,q,fire:word,sword}) {
   if (game.fire && !word) { say('Uusi sana: TULI', 4); sfx('nousu', 0.3); }
   if(game.chapter>1) {
     if(previous===2 && game.chapter===3) return cards(Chapters.get(2).end);
-    if(game.chapter===3 && q===1 && game.q===2) say(Chapters.get(3).crossing.join(' '),7);
+    if(game.chapter===3 && q===1 && game.q===2) cards(Chapters.get(3).crossing);
     const chapter=Chapters.get(game.chapter);
     if(game.q!==q && game.q===chapter.last) { cards(chapter.end); }
     return;

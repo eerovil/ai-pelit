@@ -275,6 +275,8 @@ export class SharedWorld {
     const region=Land.here(p.g);
     p.paused = !!m.pause && (!!p.talk || (p.g.chapter===1 && region==='kyla' && p.g.q>=Q.ILPO) ||
       (p.g.client===7 && p.g.chapter===1 && region==='korpi' && p.g.q===Q.ILPO) ||
+      (region==='3:sirppi' && p.g.chapter===3 && p.g.q===2 &&
+        Math.hypot(p.h.x-Chapters.get(3).crack.x,p.h.z-Chapters.get(3).crack.z)<2) ||
       (region==='2:selka' && p.g.chapter===3 && !p.g.q) ||
       (AREAS[region].requires>0 && p.g.q===Chapters.get(p.g.chapter).last));
     const axis = x => Number.isFinite(x) ? clamp(x,-2,2) : 0;

@@ -159,6 +159,16 @@ window.THREE_LIB.then(T => {
       for(const d of [-1,1]) at(51+d*4,-103,[
         [ball,stone,0,1,0,2.4,3.8,1.8],[ball,d<0?gold:silver,0,2.6,1.55,1.35,1.35,.43],
         ...[-1,1].map(k=>[box,stone,k*.6,2.56,2,.19,3.6,.24,0,0,k*.22])]);
+      // A broken brass dial set flush with the basalt, under the attack marks.
+      at(51,-97,Array.from({length:48},(_,i)=>{
+        const a=i*Math.PI/24, major=i%6===0;
+        return [box,major?'#cea774':'#798ba9',7*Math.sin(a),.018,7*Math.cos(a),
+          major?.23:.09,.02,major?1.9:.62,0,a];
+      }));
+      for(const d of [-1,1]) at(51+d*2,-87,[
+        [box,stone,0,1.52,0,.81,3.15,.85],[box,silver,0,2.7,.45,.12,1,.08],
+        [box,stone,-d*.82,3.6,0,.79,2.7,.85,0,0,d*.86],
+        [ball,gold,-d*1.94,4.52,0,.25]]);
       at(50,-105,[[ball,'#633c38',0,.23,0,.72,.44,1.6],[ball,red,0,.61,.8,.2]]);
     }
     if(area.face || block && contains(49,-31) && AREAS['2:saari']) {
@@ -201,6 +211,7 @@ window.THREE_LIB.then(T => {
       }
       if(l==='?') C.copy(ice);
       col.set([C.r, C.g, C.b], i * 3);
+      if(block && Land.region(Math.floor(x/CELL),Math.floor(z/CELL))==='3:maki') continue;
       if (!b && !a) p.setY(i, (n - 0.5) * 0.16);
     }
     geo.setAttribute('color', new T.BufferAttribute(col, 3)); geo.computeVertexNormals();
@@ -233,9 +244,10 @@ window.THREE_LIB.then(T => {
     // Small things on open ground, only to look at: grass through the snow, stones, twigs, lumps of snow.
     for (let cz = z0; cz < z0+nz; cz++) for (let cx = x0; cx < x0+nx; cx++) {
       const l = letterAt(id, cx, cz); if (!'.wskB,'.includes(l)) continue;
+      if(block && Land.region(cx,cz)==='3:maki') continue;
       for (let i = 0; i < (l === ',' ? 1 : 3); i++) {
         const r = hash(cx * 3 + i, cz * 5), r2 = hash(cz * 7 + i, cx * 2), k = l === ',' ? 'pebble' : DECOR[AREAS[id].theme||id][Math.floor(hash(cx + i * 11, cz + 3) * DECOR[AREAS[id].theme||id].length)];
-        if (r2 < 0.25) continue;
+        if (r2 < 0.25 || block && Land.chapter(Land.region(cx,cz))===3 && i>0) continue;
         (spots[k] = spots[k] || []).push([(cx + 0.1 + r * 0.8) * CELL, (cz + 0.1 + r2 * 0.8) * CELL, 0.7 + r * 0.6, r * 6]);
       }
     }
@@ -521,7 +533,7 @@ window.THREE_LIB.then(T => {
   };
   // The wings pivot about their shoulders independently of the breast.
   const wings={};
-  for(const [kind,coat,tip] of [['louhi','#312044','#ffc76c'],['yosiipi','#273056','#9ab0ff'],['valkosiipi','#fffbe7','#68e9ff']]) {
+  for(const [kind,coat,tip] of [['louhi','#624070','#ffc76c'],['yosiipi','#273056','#9ab0ff'],['valkosiipi','#fffbe7','#68e9ff']]) {
     BODY[kind]=join([[ball,coat,0,.7,0,.45,.48,.69],[ball,coat,0,1,.47,.36],
       [cone,'#ffc450',0,.95,.87,.19,.53,.19,1.82],
       ...[-1,1].flatMap(d=>[[ball,tip,d*.23,1.09,.73,.079],

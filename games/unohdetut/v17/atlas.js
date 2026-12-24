@@ -108,6 +108,13 @@ function drawAtlas(main,button,g,fire,focus,zoom) {
       if(!first) {
         ctx.fillStyle=seen?'#38765d':'#455966';
         ctx.fillRect(x(px),y(pz),pw*9,ph*9);
+        if(seen && AREAS[id]) AREAS[id].map.forEach((row,j)=>{
+          [...row].forEach((letter,i)=>{
+            ctx.fillStyle=letter==='~'?'#10213b':letter==='o'?'#35314e':
+              letter==='='?'#9ad4e3':letter===','?'#c29798':'#536e94';
+            ctx.fillRect(x(px+i),y(pz+j),9,9);
+          });
+        });
       }
       const label=pin('placeName'+(seen?'':' mist'),seen?name:'Tutkimatta',u,id==='kyla'?v:v-2);
       node(label,'count',mapCount(g.population?.[id])).dataset.count=id;
