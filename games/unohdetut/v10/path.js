@@ -1,25 +1,26 @@
 'use strict';
 // Permanent choices live only in the private reward row. The phone receives a copy.
 const Saga = (() => {
-  const roles = ['Kulkija','Taistelija','Jousiampuja','Tietäjä'];
-  const trees = [
-    [],
-    ['Terä','Kaari','Sisu'],
-    ['Kärki','Kantama','Väistö'],
-    ['Riimu','Kipinät','Loitsu']
+  const weapons=['','Miekka','Jousi','Riimusauva'];
+  const tree=[
+    ['Terä','+3 iskuun'],['Ulottuvuus','+0,15 m'],['Pyörähdys','Iske ympäri',1,'🌀'],
+    ['Tähtäys','+3 nuoleen'],['Kantama','+0,5 m'],['Läpinuoli','Lävistä rivi',2,'➶'],
+    ['Kipinä','+2 tulta aseeseen'],['Roihu','+8 tulen sanaan'],['Jääriimu','Hidasta joukkoa',0,'❄'],
+    ['Sitkeys','−2 vahinkoa'],['Väistö','10 % nopeampi palautus'],['Kilpi','Torju vahinkoa',0,'🛡']
   ];
-  const effects = [
-    [],
-    ['+3 iskuun','+0,4 m iskuun','−2 saaduista osumista'],
-    ['+3 nuoleen','+1 m lentoon','10 % nopeampi palautus'],
-    ['+3 riimuun','+0,3 m räjähdykseen','+8 tulen sanaan']
-  ];
-  const fresh = () => ({role:0,stats:[0,0,0],skills:[0,0,0],quests:Array(300).fill(0),
+  const training=()=>({basic:1,gift:0,bonus:0,cycle:0,legacy:0,notice:false,refund:false,
+    special:-1,skills:tree.map(()=>0),stats:[0,0,0]});
+  const fresh = () => ({...training(),quests:Array(300).fill(0),
     bag:[],worn:[-1,-1,-1],pending:0,cursor:0,shortcuts:[null,null,null],best:[0,0,0],charm:0,potions:0,items:[0,0],weapon:0,coat:0,fires:'00'.repeat(100)});
-  const left = (h,key) => h.lvl-1-h.path[key].reduce((a,b)=>a+b,0);
+  const left = (h,key) =>Math.min(h.lvl-1,key==='skills'?99:Infinity)-h.path[key].reduce((a,b)=>a+b,0);
+  const kind=b=>b.bag?.[b.worn?.[0]]?.kind || b.basic || b.kind || 1;
+  const power=b=>b.weapon || (b.basic===b.gift?b.bonus:0);
+  const unlocked=(b,i)=>!!tree[i]?.[3] && b.skills[i]>0;
+  const usable=b=>unlocked(b,b.special) && (!tree[b.special][2] || tree[b.special][2]===kind(b));
+  const learn=(b,i)=>!b.refund && b.skills[i]<10 && (!(i%3) || b.skills[i-1]>0);
   function derive(h) {
     const b=h.path;
-    h.damage=dmgAt(h.lvl)+2*b.stats[0]+3*b.skills[0]+b.weapon;
+    h.damage=dmgAt(h.lvl)+2*b.stats[0]+power(b)+2*b.skills[6]+3*([0,b.skills[0],b.skills[3],0][kind(b)]);
     h.maxHp=hpAt(h.lvl)+12*b.stats[1]+5*b.coat;
     h.hp=Math.min(h.hp,h.maxHp);
   }
@@ -32,6 +33,13 @@ const Saga = (() => {
     return {slot,power,chapter,rare:foe.boss?2:power>=4?1:0};
   }
   function add(b,item) {
+    if(item.slot===0) {
+      item.kind=1;
+      if(!item.name) {
+        item.kind+=b.cycle;
+        b.cycle=(b.cycle+1)%3;
+      }
+    }
     if(b.bag.length<24) b.bag.push({...item,new:true});
     else if(!b.pending) {
       b.offer=item;
@@ -93,6 +101,7 @@ const Saga = (() => {
       const worn=b.worn[item.slot]===i;
       if(op==='seen'?!item.new:(op==='off')!==worn) return false;
       item.new=false;
+      if(op==='off' && item.slot===0) b.basic=1;
       if(op!=='seen') b.worn[item.slot]=worn?-1:i;
     }
     sync(b);
@@ -124,6 +133,18 @@ const Saga = (() => {
           b.bag.push({slot,power,chapter:1,rare:power>=4?1:0,name:slot?'Vanha viitta':'Vanha ase'});
         }
       });
+    }
+    if(b.role!==undefined) {
+      const role=b.role;
+      delete b.role;
+      Object.assign(b,training(),{notice:true,legacy:Math.max(0,b.pending-1)});
+      for(const x of [...b.bag,b.offer]) if(x?.slot===0) x.kind=1;
+      if(role>=2) {
+        b.basic=b.gift=role;
+        b.bonus=b.best[0];
+        b.worn[0]=-1;
+        sync(b);
+      }
     }
     return b;
   }
@@ -167,17 +188,32 @@ const Saga = (() => {
     }
     return !!(mask & (1<<i));
   }
-  function act(g,h,a) {
+  function reset(h) {
+    const b=h.path;
+    b.skills.fill(0);
+    b.stats.fill(0);
+    b.special=-1;
+    b.refund=false;
+    h.shield=0;
+    derive(h);
+    return true;
+  }
+  function act(g,h,a,danger=false) {
     const b=h.path;
     if (typeof a!=='string') return false;
-    const i=Number(a.startsWith('quest')?a.slice(5):a.slice(-1));
-    if (/^role[123]$/.test(a) && !b.role && h.lvl>=2) b.role=i;
-    else if (/^stat[012]$/.test(a) && left(h,'stats')>0) b.stats[i]++;
-    else if (/^skill[012]$/.test(a) && b.role && left(h,'skills')>0 && (!i || b.skills[0])) b.skills[i]++;
-    else if (a==='reset' && camp(g,h) && (b.role || b.stats.some(Boolean))) {
-      b.role=0;
-      b.skills.fill(0);
-      b.stats.fill(0);
+    const i=Number(a.match(/[0-9]+$/)?.[0]);
+    if (a==='notice' && b.notice) b.notice=false;
+    else if (/^basic[123]$/.test(a) && g.sword) {
+      b.worn[0]=-1;
+      b.basic=i;
+      sync(b);
+    } else if (/^stat[012]$/.test(a) && !b.refund && left(h,'stats')>0) b.stats[i]++;
+    else if (/^skill([0-9]|1[01])$/.test(a) && left(h,'skills')>0 && learn(b,i)) b.skills[i]++;
+    else if (/^select[0-9]{1,2}$/.test(a) && unlocked(b,i)) b.special=i;
+    else if (a==='fire' && g.fire) b.special=-1;
+    else if (a==='reset' && !b.refund && (b.stats.some(Boolean)||b.skills.some(Boolean))) {
+      if(danger) b.refund=true;
+      else reset(h);
     } else if (a==='drink' && b.potions && h.hp<h.maxHp) {
       b.potions--;
       h.hp=Math.min(h.maxHp,h.hp+Math.ceil(h.maxHp*.4));
@@ -220,13 +256,21 @@ const Saga = (() => {
       b.shortcuts.every(id=>id===null || count(id) && id<b.pending-1) &&
       !b.append && !b.rotate && (b.pending?b.bag.length===24 && piece(b.offer) &&
         b.offer.power<=b.best[b.offer.slot]:b.offer===undefined))) return false;
-    return b && count(b.role) && b.role<=3 && (!b.role || lvl>=2) &&
-      ranks(b.stats,3) && ranks(b.skills,3) && left({lvl,path:b},'stats')>=0 &&
-      left({lvl,path:b},'skills')>=0 && (!b.skills.some(Boolean) || b.role && b.skills[0]) &&
-      ranks(b.items,2) && count(b.weapon) && b.weapon<=b.items[0] && count(b.coat) && b.coat<=b.items[1] &&
+    if(!b || !ranks(b.stats,3) || left({lvl,path:b},'stats')<0) return false;
+    if(b.role!==undefined) {
+      if(!count(b.role) || b.role>3 || (b.role && lvl<2) || !ranks(b.skills,3) ||
+          b.skills.reduce((a,x)=>a+x,0)>lvl-1 || (b.skills.some(Boolean) && !(b.role && b.skills[0]))) return false;
+    } else if(!ranks(b.skills,tree.length) || left({lvl,path:b},'skills')<0 ||
+      b.skills.some((v,i)=>v>10 || v && i%3 && !b.skills[i-1]) ||
+      ![1,2,3].includes(b.basic) || ![0,2,3].includes(b.gift) || !count(b.bonus) || b.bonus>b.best[0] ||
+      !count(b.cycle) || b.cycle>2 || !count(b.legacy) || b.legacy>Math.max(0,b.pending-1) ||
+      typeof b.refund!=='boolean' || typeof b.notice!=='boolean' ||
+      (b.special!==-1 && (!count(b.special) || !unlocked(b,b.special))) ||
+      [...b.bag,b.offer].some(x=>x?.slot===0 && ![1,2,3].includes(x.kind))) return false;
+    return       ranks(b.items,2) && count(b.weapon) && b.weapon<=b.items[0] && count(b.coat) && b.coat<=b.items[1] &&
       count(b.potions) && (ranks(b.quests,2)||ranks(b.quests,300)) && b.quests.every(x=>x<=4) &&
       typeof b.fires==='string' && /^(?:[0-9a-f]{2}){100,}$/.test(b.fires);
   }
-  return {piece,find,weakest,view,restore,tasks,fires,visit,fresh,valid,left,derive,loot,camp,act,roles,trees,effects,errands:ERRANDS};
+  return {piece,find,weakest,view,restore,tasks,fires,visit,fresh,valid,left,derive,loot,camp,act,reset,weapons,tree,kind,power,learn,usable,unlocked,errands:ERRANDS};
 })();
 if (typeof window==='undefined') globalThis.Saga=Saga;
