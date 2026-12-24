@@ -135,7 +135,8 @@ const Saga = (() => {
     sync(b);
   }
   function preview(h,x) {
-    const path=structuredClone(h.path), copy={...h,path};
+    const path={...h.path,skills:[...h.path.skills],bag:[...h.path.bag],worn:[...h.path.worn],items:[...h.path.items],best:[]};
+    const copy={...h,path};
     path.bag.push({...x});
     trial(path,path.bag.length-1);
     derive(copy);

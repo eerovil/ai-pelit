@@ -2065,6 +2065,7 @@ def test_loot_trial_and_forge(site, context, tmp_path, width, height):
       WorldLink.receive(structuredClone(sim.snapshot(player)));
     }""")
     p.wait_for_selector("#treasure:not([hidden])", timeout=4000)
+    assert not p.errors
     assert '90 / ladattu 254' in p.inner_text('#treasure')
     p.screenshot(path=tmp_path/f"card{width}.png")
     p.tap("#treasure button:first-of-type")
