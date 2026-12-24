@@ -257,3 +257,60 @@ test('E1 shared pack only at occupied sites',()=>{
   run(w,1);
   assert.ok(!w.place('maa').foes.some(f=>f.pack));
 });
+
+test('E1 wandering between the oak and the ruin brings wolves to the walker',()=>{
+  const {join,w}=setup(),p=join('walker',undefined,8);
+  p.h.hp=1e6;
+  const paths=[[[-8,-8]]], seen=new Set();
+  for(const path of paths) {
+    const [x,z]=path.at(-1);
+    if(x===28 && z===-23) {
+      // Walk the shortest open route out and back at five metres per second.
+      at(p,mid(-8),mid(-8));
+      for(const [i,j] of path.slice(1).concat(path.slice(0,-1).reverse()).slice(0,60)) {
+        const {x,z}=p.h;
+        for(let tick=1;tick<=30;tick++) {
+          at(p,x+(mid(i)-x)*tick/30,z+(mid(j)-z)*tick/30);
+          run(w,1);
+        }
+      }
+      const wolves=w.snapshot(p).foes.filter(f=>f.pack);
+      assert.equal(wolves.length,2);
+      for(const f of wolves) {
+        assert.ok(fits(p.g,f.x,f.z,KIND.susi.r));
+        assert.ok(Math.hypot(f.x-p.h.x,f.z-p.h.z)<KIND.susi.see);
+      }
+      return;
+    }
+    for(const next of [[x+1,z],[x-1,z],[x,z+1],[x,z-1]]) {
+      if(seen.has(next.join()) || Land.region(...next)!=='metsa') continue;
+      seen.add(next.join());
+      if(fits({...p.g,ground:null},...next.map(v=>mid(v)),HERO.r)) paths.push([...path,next]);
+    }
+  }
+  assert.fail('forest route missing');
+});
+
+for(const retreat of [true,false]) test('E1 '+(retreat?'backing away keeps the fight':'long fight still gives a full break'),()=>{
+  const {join,w}=setup(),p=join('fighter',undefined,8);
+  p.h.hp=1e6;
+  at(p,mid(16),mid(-8));
+  run(w,1800);
+  const wolves=()=>w.place('maa').foes.filter(f=>f.pack);
+  assert.equal(wolves().length,2);
+  if(retreat) {
+    const wolf=wolves()[0];
+    wolf.hp--;
+    at(p,mid(20),mid(-8));
+    run(w,1);
+    assert.ok(wolves().includes(wolf));
+    return;
+  }
+  run(w,1860);
+  for(const f of wolves()) f.hp=0;
+  run(w,1);
+  run(w,1799);
+  assert.equal(wolves().length,0);
+  run(w,1);
+  assert.equal(wolves().length,2);
+});

@@ -289,17 +289,37 @@ export class SharedWorld {
     a.timers??=new Map();
     for(const s of Land.sites) {
       if(s.kind!=='pack') continue;
-      const near=people.filter(p=>!p.paused && !p.g.down && Land.permits(p.g,{x:mid(s.x),z:mid(s.z)}) &&
-        Math.hypot(p.h.x-mid(s.x),p.h.z-mid(s.z))<9);
-      if(!near.length) {
-        if(a.timers.delete(s.id)) a.foes=a.foes.filter(f=>f.pack!==s.id);
+      const region=Land.region(s.x,s.z);
+      const eligible=people.filter(p=>!p.paused && !p.g.down && p.h.hp>0 &&
+        Land.permits(p.g,{x:mid(s.x),z:mid(s.z)}));
+      const pack=a.foes.filter(f=>f.pack===s.id);
+      if(pack.length) {
+        // Keep a running fight across the forest edge, even during a retreat.
+        if(eligible.some(({h})=>pack.some(f=>Math.hypot(h.x-f.x,h.z-f.z)<24 ||
+          Math.hypot(h.x-f.x0,h.z-f.z0)<24))) continue;
+        a.foes=a.foes.filter(f=>f.pack!==s.id);
+        a.timers.delete(s.id);
+      }
+      const walkers=eligible.filter(p=>Land.here(p.g)===region);
+      if(!walkers.length) {
+        a.timers.delete(s.id);
         continue;
       }
       const elapsed=(a.timers.get(s.id)||0)+dt;
       a.timers.set(s.id,elapsed);
-      if(elapsed+1e-9<30 || a.foes.some(f=>f.pack===s.id)) continue;
-      for(const p of near) p.g.fx.push(['hint',s.text]);
-      s.enemies.forEach((kind,i)=>a.foes.push({...newFoe(kind,mid(s.x+i),mid(s.z),Land.chapter(Land.region(s.x,s.z))),pack:s.id}));
+      if(elapsed+1e-9<30) continue;
+      // Follow connected forest cells from a walker, within sight and loaded ground.
+      const {g,h}=walkers[0], queue=[[Math.floor(h.x/CELL),Math.floor(h.z/CELL),0]];
+      const seen=new Set(), spots=[];
+      for(const [x,z,d] of queue) {
+        if(seen.has(x+','+z) || Land.region(x,z)!==region || !fits(g,mid(x),mid(z),.5)) continue;
+        seen.add(x+','+z);
+        if(d>=2) spots.push([mid(x),mid(z)]);
+        if(d<3) queue.push([x+1,z,d+1],[x-1,z,d+1],[x,z+1,d+1],[x,z-1,d+1]);
+      }
+      if(spots.length<s.enemies.length) continue;
+      for(const p of walkers) if(Math.hypot(p.h.x-h.x,p.h.z-h.z)<16) p.g.fx.push(['hint',s.text]);
+      s.enemies.forEach((kind,i)=>a.foes.push({...newFoe(kind,...spots[i],Land.chapter(region)),pack:s.id}));
       a.timers.set(s.id,0);
     }
   }
