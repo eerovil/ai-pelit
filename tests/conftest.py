@@ -21,10 +21,10 @@ BACK = build.BACK_SCRIPT
 # A plain 360 x 480 WebP, every test game's shelf picture.
 THUMB = base64.b64decode("UklGRi4AAABXRUJQVlA4TCEAAAAvZ8F3AAdQvKIUuf8BAkmb98+/7RH9z93/+3//7//9ZwwA")
 
-# A pull request runs a game's own tests only when it touches that game (#37): every version folder
+# `--changed-since` runs a game's own tests only when the change touches that game (#37): every version folder
 # is self-contained, so a change to one game cannot break another. A change outside games/
 # (public/, scripts/, server/, the tests' own helpers...) runs only the shared tests, the ones tied
-# to no game: the full suite never runs in CI (#65, Eero's choice), it took about 6 minutes.
+# to no game: the full suite never runs (#65, Eero's choice), it took about 6 minutes.
 # A game's tests are tests/test_<slug>.py or tests/test_<slug>_<more>.py (dashes as underscores),
 # or any test module that says `pytestmark = pytest.mark.games("<slug>", ...)`.
 # Within a game, a test file runs only for the versions it tests (#116): a published version never
@@ -179,9 +179,9 @@ def is_3d(path: Path, slug: str) -> bool:
                for v in versions if (page := ROOT / "games" / slug / f"v{v}" / "index.html").exists())
 
 
-# Tests of 3D games run alone, never beside other tests (#116): software WebGL on CI's four cores
-# leaves too few frames for their timed races when other Chromiums run at the same time. CI runs
-# `-m "not alone"` on four workers, then `-m alone` one at a time.
+# Tests of 3D games are marked `alone` (#116): they draw WebGL and need the AgentDeck host's graphics
+# card. scripts/host-tests.sh runs only these; GitHub CI runs no browser tests
+# (eerovil/agentdeck#6204).
 @pytest.hookimpl(tryfirst=True)
 def pytest_collection_modifyitems(config, items):
     for item in items:
@@ -217,7 +217,7 @@ def webgl_renderer() -> str:
 
 
 def pytest_terminal_summary(terminalreporter, config):
-    # Summary lines, not a report header: `pytest -q`, as CI and host-tests.sh run it, leaves the
+    # Summary lines, not a report header: `pytest -q`, as host-tests.sh runs it, leaves the
     # header out.
     # After a run with 3D tests, name the renderer they drew with, so a silent fall back to
     # software WebGL (no card, a driver update) shows (#248).
@@ -342,7 +342,7 @@ AUDIO_ARGS = ["--disable-audio-output"]
 # Chromium draws WebGL through Vulkan already, but headless it picks SwiftShader, software on the
 # processor. These flags let it pick the graphics card (#248): on the AgentDeck host's GTX 1660
 # SUPER three 3D test files took 1 min 12 s of processor time instead of 20 min 52 s. With no card
-# it still gets SwiftShader. Off in GitHub CI, whose runner has no card and runs no 3D tests.
+# it still gets SwiftShader. Off where `CI` is set: GitHub's runners have no card.
 GPU_ARGS = [] if os.environ.get("CI") else [
     "--use-angle=vulkan", "--enable-features=Vulkan", "--enable-gpu", "--ignore-gpu-blocklist"]
 
