@@ -69,6 +69,9 @@ window.THREE_LIB.then(T => {
     return [[box,'#b57621',x,height/2,z,.05,height,.05],
       [cone,i%2?'#ffcd48':'#ffe991',x,height+.19,z,.13,.53,.12,0,0,.24]];
   }).flat());
+  GEO.wall=join([[box,'#5b3e39',0,.6,0,2.48,1.2,2.48],
+    ...[-1,1].flatMap(d=>[[box,'#a27965',d*.62,1.3,0,1.16,.33,2.45],
+      [box,'#be8756',0,.49,d*1.25,2.42,.09,.04]])]);
   GEO.stone=join([[rod,'#70606a',0,.46,0,1.21,.92,1.21],[rod,'#ccb4a4',0,1,0,1.18,.16,1.18],
     [rod,'#423749',0,1.09,0,.32,.06,.32]]);
   GEO.reeds=join(Array.from({length:9},(_,i)=>[rod,i%2?'#e7b958':'#629568',Math.sin(i)*.56,.54,Math.cos(i)*.51,.045,1.2+.49*Math.sin(i*3),.045,0,0,.28*Math.sin(i)]));
@@ -238,7 +241,18 @@ window.THREE_LIB.then(T => {
       const l = letterAt(id, cx, cz);
       if(block && Land.chapter(Land.region(cx,cz))===5) {
         const add=(name,s=1,a=0)=>(spots[name]||=[]).push([mid(cx),mid(cz),s,a]);
-        if(l==='.') add('rye',.7+.3*hash(cx,cz),hash(cz,cx));
+        if(l==='#') { add('wall'); continue; }
+        if(l==='=') { add('bridge'); continue; }
+        if(cx===49 && cz===-185) {
+          landmark([[box,'#8e4434',-.7,.45,0,1.2,.9,1.35],[ball,'#c4673f',-.7,.9,0,.7,.62,.7],
+            [box,'#3d1c28',-.7,.51,.7,.69,.65,.06],
+            ...Array.from({length:17},(_,i)=>[ball,'#fffae7',.58*i,.06,-i*.15+.22*(i%2),.2,.045,.12]),
+            [ball,'#aa4b19',10,.27,-2.5,.57,.35,.32],
+            ...[-1,0,1].map(d=>[ball,'#f1ae60',10+d*.23,.47,-2.5,.06,.16,.22])],mid(cx),mid(cz));
+        }
+        if(cx===55 && cz===-182) landmark([[box,'#824430',0,.73,0,1.43,1.46,.11],
+          ...Array.from({length:8},(_,i)=>[box,i%2?'#fdf6cf':'#c6371e',-.54+i*.15,.7,.09,.1,1.2,.05])],mid(cx),mid(cz));
+        if(l==='.' && cz>=-198) add('rye',.7+.3*hash(cx,cz),hash(cz,cx));
         if(l==='o') { add('stone'); continue; }
         if(l==='T') continue;
         if(l==='b') {
@@ -248,7 +262,8 @@ window.THREE_LIB.then(T => {
               ...[-1,1].map(d=>[box,'#d58b23',0,2.7,d*w*.54,w*2.2,.36,w*1.35,d*.52]),
               [box,'#43251a',0,.87,w,1.35,1.8,.14],
               [box,'#ffca44',0,1.84,w+.08,1.7,.12,.1],
-              ...Array.from({length:16},(_,i)=>[cone,'#ffc751',Math.sin(i)*w,2.72,Math.cos(i)*w,.14,1.6,.14])],
+              ...Array.from({length:44},(_,i)=>[cone,i%2?'#ffcd48':'#ffe991',Math.sin(i*9)*w,3.54,
+                Math.cos(i*5)*w,.13,1.45,.13,0,0,.35])],
               mid(cx),mid(cz));
           }
           continue;
@@ -694,11 +709,17 @@ window.THREE_LIB.then(T => {
     ...Array.from({length:6},(_,i)=>[box,i%2?'#e09636':'#a85222',0,0,0,.32,4,.28,0,0,i*Math.PI/6])]),solid);
   wheel.position.set(mid(51),3,mid(-192)+3.6);
   scene.add(wheel);
+  const sickle=new T.Mesh(join([[rod,'#79431c',0,0,0,.08,1.1,.08],
+    ...Array.from({length:9},(_,i)=>[box,'#c5cfee',.31-.33*Math.cos(.42*i),.55+.33*Math.sin(.42*i),0,.19,.12,.08,0,0,1.57-.42*i])]),solid);
+  scene.add(sickle);
   const kernels=pool(30,()=>new T.Mesh(join([[ball,'#ffe470',0,0,0,.11,.08,.2]]),fireMat));
   function harvest(g,region,t) {
     const done=g.chapter>5 || g.chapter===5 && g.q>=3;
     wheel.visible=region.startsWith('5:');
     wheel.rotation.z=done?0:t*.9;
+    sickle.visible=region==='5:kyla';
+    sickle.position.set(mid(48)+.6,done?.12:1.04,mid(-182)+.32);
+    sickle.rotation.set(done?Math.PI/2:0,0,done?1:.4+Math.sin(4*t)*.78);
     kernels.forEach((o,i)=>{
       o.visible=wheel.visible;
       if(!o.visible) return;

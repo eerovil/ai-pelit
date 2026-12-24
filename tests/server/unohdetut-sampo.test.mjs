@@ -104,3 +104,68 @@ for(const step of [0,3]) test('F3 job weapons, stale hand-ins, hunt credit at st
   }
   assert.deepEqual(join('p').h.path.quests.slice(12,15),[4,4,4]);
 });
+test('F4 a charge into the wall opens a window for each weapon',()=>{
+  const results=[];
+  for(const kind of [1,2,3]) for(const moving of [false,true]) {
+    const {w,join}=setup(),p=join('fighter'),h=p.h,b=h.path;
+    at(p,51,-203);
+    Saga.add(b,{slot:0,kind,power:Saga.growth(5).gear,rare:1,chapter:5});
+    command(w,p,{action:'use0'});
+    assert.equal(Saga.kind(b),kind);
+    h.hp=h.maxHp;
+    w.step(.01);
+    const f=w.place('maa').foes.find(o=>o.kind==='tonttu');
+    let stunned=false,i=0;
+    for(;i<3600 && f.hp>0 && h.hp>0;i++) {
+      const wind=f.st==='wind' && f.move==='charge';
+      const dodge=moving && !h.dodgeCd && wind && f.t<.12;
+      const attack=i%36===0 && !dodge || kind!==2 && i%36===18;
+      const dx=f.x-h.x,dz=f.z-h.z,d=Math.hypot(dx,dz);
+      const chase=moving && f.st==='stun' && d>(kind===1?2:5);
+      command(w,p,{dodge,roll:i+1,angle:h.x>mid(51)?-Math.PI/2:Math.PI/2,
+        mx:chase?dx/d:0,mz:chase?dz/d:0,tap:attack,hit:kind===2,press:kind===2?1+Math.floor(i/36):i+1});
+      w.step(1/60);
+      stunned ||= f.st==='stun';
+    }
+    results.push({kind,moving,stunned,seconds:+(i/60).toFixed(2),hp:h.hp,left:f.hp});
+  }
+  console.log(results);
+  assert.ok(results.every(r=>r.moving?r.stunned && r.left<=0 && r.hp>0:!r.stunned && r.hp<=0));
+});
+test('F1 no early crossing, no phantom fire, return by discovered fires',()=>{
+  const {w,join,rows}=setup(),p=join('p');
+  const [shore,field]=Saga.fires(5);
+  assert.deepEqual([shore,field],Chapters.atlas.get(5).fires);
+  at(p,53,-174);
+  command(w,p,{action:'travel:'+field});
+  assert.equal(p.result.ok,false);
+  for(const fire of [shore,field]) Saga.visit(p.h.path,fire,true);
+  for(const dest of [field,shore]) {
+    command(w,p,{action:'travel:'+dest});
+    assert.ok(p.result.ok);
+    assert.equal(Land.here(p.g),dest.split('/')[0]);
+    assert.equal(p.g.q,2);
+  }
+  w.change(p,()=>Object.assign(p.g,{chapter:4,q:3,seen:0,first:0}));
+  at(p,51,-162);
+  command(w,p,{mz:-1});
+  for(let i=0;i<30;i++) w.step(.025);
+  assert.equal(Land.here(p.g),'4:suvanto');
+  const row=rows.get('reward:p');
+  row.stats.q=row.stats.story.step=4;
+  assert.equal(join('p'),null);
+});
+test('F4 only contributing heroes receive the fragment, even when away at victory',()=>{
+  const {w,join}=setup(),p=join('p'),s=join('s'),r=join('r'),a=w.place('maa');
+  const f=newFoe('tonttu',mid(51),mid(-207),5);
+  a.credit(f,p.key);
+  a.credit(f,r.key);
+  w.leave(r.key);
+  const next=join('p');
+  a.credit(f,next.key);
+  w.award(f,a);
+  assert.deepEqual([next.g.q,join('r').g.q,s.g.q],[3,3,2]);
+  const rev=next.g.rev;
+  command(w,p,{action:'answer'});
+  assert.equal(next.g.rev,rev);
+});

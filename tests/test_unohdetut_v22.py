@@ -2149,14 +2149,14 @@ def test_sampo_walk(site, context, tmp_path, width, height):
       for(let i=0;i<24;i++) WorldLink.tick({mz:-1},.025);
     }""")
     assert p.evaluate("[game.chapter,game.q]") == [5,0]
-    p.evaluate("atMill(46,-169)")
+    p.evaluate("atMill(47,-170)")
     p.screenshot(path=tmp_path/f"boat{width}.png")
     assert "Ompelin" in p.evaluate("talkMill('vene5')")
     p.evaluate("atMill(51,-189)")
     p.screenshot(path=tmp_path/f"rye{width}.png")
     assert "sirppiä" in p.evaluate("talkMill('aitta')")
     assert p.evaluate("game.q") == 2
-    p.evaluate("atMill(51,-203)")
+    p.evaluate("atMill(51,-205)")
     p.screenshot(path=tmp_path/f"mill{width}.png")
     p.evaluate("""() => {
       sim.change(player,()=>{player.g.q=3;return true});

@@ -96,7 +96,7 @@ const WorldLink = (() => {
     arm(ws);
     ws.onclose=e=>offline(ws,e.code);
     ws.onopen=()=>{
-      if(updatingUntil || game.chapter>=5) ws.send(JSON.stringify({v:21,seq:1,probe:true,...(game.chapter>=5?{sampo:true}:{})}));
+      if(updatingUntil || game.chapter>=5 || game.chapter===4 && game.q===4) ws.send(JSON.stringify({v:21,seq:1,probe:true,...(game.chapter>=4?{sampo:true}:{})}));
       else join();
     };
     function join() {
@@ -115,7 +115,7 @@ const WorldLink = (() => {
       arm(ws);
       const state=JSON.parse(e.data);
       if(state.version===21) {
-        if(game.chapter>=5 && !state.sampo) { ws.close(4002); return; }
+        if(game.chapter>=4 && !state.sampo) { ws.close(4002); return; }
         updatingUntil=0;
         join();
         return;
