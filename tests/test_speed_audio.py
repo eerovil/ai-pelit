@@ -197,3 +197,27 @@ def test_action_edges(site, context, game, action, expected):
         """ + action + """
         return calls;
     }""") == expected
+
+
+@pytest.mark.alone
+def test_yoajo_racer_sounds_only_when_passing_from_behind(site, context):
+    site.build(ROOT / 'games')
+    page = context.new_page()
+    page.goto(site.url + 'games/yoajo/v24/')
+    first, gaps, final_gap = page.evaluate("""() => {
+        newLeg(3); things = [];
+        const car = release({kind:'takaa'}), gaps = [];
+        AiPelitTausta.effect = key => {
+            if (key === 'pass') gaps.push(car.s - P.s);
+            return true;
+        };
+        move(car, .01); meet(car, .01);
+        const first = gaps.length;
+        for (let i = 0; i < 600 && car.s < P.s + 20; i++) {
+            move(car, .01); meet(car, .01);
+        }
+        return [first, gaps, car.s - P.s];
+    }""")
+    assert first == 0
+    assert final_gap >= 20
+    assert len(gaps) == 1 and abs(gaps[0]) < 6

@@ -561,7 +561,7 @@ function meet(t, dt) {
   // Passing: a walker needs room, a vehicle ahead gives points once overtaken.
   if (!t.passed && P.s > t.s && t.v >= 0 && (t.kind !== 'hirvi' && t.kind !== 'poro')) {
     t.passed = true;
-    if (!t.truck && ['auto', 'takaa', 'traktori', 'aura'].includes(t.kind) && dl < 5)
+    if (!t.truck && ['auto', 'traktori', 'aura'].includes(t.kind) && dl < 5)
       window.AiPelitTausta?.effect('pass');
     if (t.kind === 'kavelija') {
       const room = dl - (t.wid + P.wid) / 2;
@@ -585,7 +585,11 @@ function meet(t, dt) {
   }
   // An oncoming truck in snow blows a cloud over the windscreen as it passes.
   if (t.v < 0 && t.truck && !t.cloud && t.s < P.s + 6 && snowyLeg(leg)) { t.cloud = true; cloudIn = 0.25; }
-  if (t.kind === 'takaa' && !t.honk && t.plan !== 'catch' && Math.abs(t.s - P.s) < 6) { t.honk = true; say('Hurjastelija ohitti!', false); }
+  if (t.kind === 'takaa' && !t.honk && t.plan !== 'catch' && Math.abs(t.s - P.s) < 6) {
+    t.honk = true;
+    window.AiPelitTausta?.effect('pass');
+    say('Hurjastelija ohitti!', false);
+  }
   return false;
 }
 
