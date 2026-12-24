@@ -50,7 +50,8 @@ const S = window.AiPelitAanet;
 const SOUNDS = ['tomahdys', 'osuma', 'metalli', 'puu', 'potku', 'suhahdus', 'loiskis', 'naksu', 'valinta', 'onnistui',
   'hyppy', 'boing', 'jousi', 'putoaminen', 'lasi', 'torvi', 'jaa', 'narina', 'kupla', 'pop', 'rouske', 'nams', 'royhtays',
   'pruut', 'litsahdus', 'lusikka', 'lintu', 'jarru', 'lasku', 'askel', 'voitto', 'humina',
-  'hiekka', 'kuplat', 'gongi', 'ketju', 'kaiku', 'syvyys', 'halytys', 'rullaus'];
+  'hiekka', 'kuplat', 'gongi', 'ketju', 'kaiku', 'syvyys', 'halytys', 'rullaus',
+  'lumi', 'tuuli', 'karhu', 'pilli', 'ruoho', 'kolari', 'nousu'];
 if (S) S.load(SOUNDS);
 const heard = [];   // the last sounds asked for, so a test can see what a gag played
 function snd(name, vol = 0.6, rate = 1) {
@@ -85,7 +86,7 @@ function babble(pitch, n, up = 0) {
 
 // ---- Save: how far the player is and which gags they have found.
 const KEY = 'ai-pelit:noyhta:tallenne';
-const LAST = 17, SEEN = [['kolo:juusto', 6], ['katto:pala', 12]]; // the last scene; the jokes that once ended the game, and the scene that now follows
+const LAST = 23, SEEN = [['kolo:juusto', 6], ['katto:pala', 12], ['saari:mustekala', 18]]; // the last scene; the jokes that once ended the game, and the scene that now follows
 const save = { nyt: 0, auki: 0, gagit: {} };
 function loadSave() {
   try {
