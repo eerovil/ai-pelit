@@ -58,6 +58,7 @@
       "note": "Kaira rahisee jäässä ja hiljaisen talvimusiikin voi kytkeä pois Pelit-valikosta.",
       "request": "Jep. Mielestäni kaikkiin peleihin voisi lisätä näitä ääniä ja myös musiikit",
       "issue": "eerovil/ai-pelit#736"
-    }
+    },
+    {"n": 9, "date": "2026-12-24", "note": "Siiman kiristyminen, kelaus ja veden loiske kuuluvat pilkillä.", "request": "Muihinkin peleihin reilusti lisää ääniä ja kuuluva musiikki", "issue": "eerovil/ai-pelit#800"}
   ]
 }
