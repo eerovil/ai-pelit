@@ -4,7 +4,7 @@ glow to the library and only draws fewer pixels.
 v22 (#655): lib/grafiikka-3, against z-fighting: Eero saw "paljon z-fighting flickeriä" in the 3D games."""
 import pytest
 
-from test_yoajo_v23 import open_game
+from test_yoajo_v24 import open_game
 
 
 def ready(site, context):

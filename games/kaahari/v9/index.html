@@ -1199,7 +1199,7 @@ function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   if (race && race.phase !== 'over') {
     tick(dt);
-    engineSound();
+    if (race) engineSound();  // The last tick can return the room to the lobby.
   }
   netClock();  // sees a pause start and end as they happen
   if (race) { const kept = asDrawn(); draw(); putBack(kept); }

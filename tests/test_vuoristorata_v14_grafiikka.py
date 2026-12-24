@@ -7,7 +7,7 @@ v12 (#672): lib/grafiikka-3, against z-fighting (#655): reversed depth into a fl
 camera's near distance 0.3 m, and a sign's board a layer over its post."""
 import pytest
 
-from test_vuoristorata_v13 import build, open_page
+from test_vuoristorata_v14 import build, open_page
 
 
 @pytest.fixture
