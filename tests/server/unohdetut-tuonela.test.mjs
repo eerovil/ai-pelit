@@ -7,7 +7,7 @@ Chapters.get(3); const river=Chapters.get(4);
 function setup() {
   const rows=new Map();
   const w=new SharedWorld({get:key=>structuredClone(rows.get(key)),put:(key,v)=>rows.set(key,structuredClone(v))});
-  const save={...pack(newGame()),lvl:Saga.growth(4).level,sword:true,open:true,fire:true};
+  const save={...pack(newGame()),lvl:Saga.growth(4).level,maxHp:hpAt(13),damage:dmgAt(13),sword:true,open:true,fire:true};
   function join(key,chapter=4,step=2) {
     if(!rows.has('reward:'+key)) {
       const p=w.join(key,save,key,'',19);
@@ -96,4 +96,204 @@ test('T5 ferry nonce, forgery, private first ending, late returns and replay',()
     rows.get('reward:p').stats.story.seen=0;
     assert.equal(join('p'),null);
   }
+});
+
+function court(){
+  const s=setup(),p=s.join('fighter');
+  at(p,51,-147);
+  s.w.step(.01);
+  const a=s.w.place('maa'), f=a.foes.find(o=>o.kind==='velka');
+  return {...s,p,f,a};
+}
+test('T3 level thirteen solo fights with the three weapon types, dodging without VASTAA',()=>{
+  const results=[];
+  for(const kind of [1,2,3]) {
+    const {w,p,f}=court(),h=p.h,b=h.path;
+    h.hp=h.maxHp;
+    b.bag.push({slot:0,kind,power:Saga.growth(4).gear,rare:1,chapter:4});
+    b.best[0]=b.bag[0].power;
+    command(w,p,{action:'use0'});
+    assert.equal(Saga.kind(b),kind);
+
+    let i=0;
+    for(;i<3600 && f.hp>0 && h.hp>0;i++) {
+      const wind=f.st==='wind' && f.move==='wake';
+      const wave=w.place("maa").waves[0];
+      const dodge=!h.dodgeCd && (wind && f.t<.18 || wave && !wave.hit.has(p.key) && Math.hypot(wave.x-h.x,wave.z-h.z)-(w.clock-wave.start)*9<1.6);
+      const attack=i%36===0 && !dodge || kind!==2 && i%36===18;
+      const dx=f.x-h.x,dz=f.z-h.z,d=Math.hypot(dx,dz);
+      const chase=!wind && d>2;
+      command(w,p,{dodge,roll:i+1,angle:h.x>mid(51)?-Math.PI/2:Math.PI/2,
+        mx:chase?dx/d:0,mz:chase?dz/d:0,tap:attack,hit:kind===2,press:kind===2?1+Math.floor(i/36):i+1});
+      w.step(1/60);
+    }
+    results.push({kind,seconds:+(i/60).toFixed(2),hp:h.hp,left:f.hp});
+  }
+  console.log(results);
+  assert.ok(results.every(r=>r.left<=0 && r.hp>0));
+});
+test('T4 reeds, wreck and marked hound pay once with a full bag, after victory',()=>{
+  const {w,join,rows}=setup(),p=join('quest',4,3);
+  const b=p.h.path;
+  const [oar,bell,bird]=Saga.tasks(4);
+  const visit=t=>{
+    const [x,z]=Land.origins[t.area];
+    at(p,x+Math.floor(t.x),z+Math.floor(t.z));
+  };
+  function choose(e,ok=true) {
+    const j=Saga.job(e,b,p.h.lvl);
+    visit(j.target);
+    command(w,p,{action:j.action});
+    assert.equal(p.result.ok,ok,j.action);
+  }
+  const a=w.place('maa');
+  function kill(kind,late=false) {
+    const f=newFoe(kind,p.h.x,p.h.z,4);
+    a.credit(f,p.key);
+    if(late) choose(bird);
+    w.award(f,a);
+  }
+  visit(bird.giver);
+  kill('kellohukka',true);
+  kill('suohukka');
+  assert.equal(b.quests[11],1);
+  kill('kellohukka');
+  assert.equal(b.quests[11],3);
+  choose(bell);
+  choose(bell);
+  choose(bell,false);
+  command(w,p,{action:'glow'});
+  command(w,p,{cast:true,spell:1});
+  w.step(.01);
+  assert.equal(b.quests[10],3);
+  for(let i=0;i<3;i++) choose(oar,i!==2);
+  visit(Saga.job(oar,b,p.h.lvl).target);
+  command(w,p,{action:'answer'});
+  for(let i=0;i<75;i++) w.step(.025);
+  command(w,p,{cast:true,spell:2});
+  for(let i=0;i<12;i++) w.step(.025);
+  assert.equal(b.quests[9],3);
+  while(b.bag.length<24) b.bag.push({slot:0,kind:1,power:1,chapter:1,rare:0});
+  for(const e of [bird,oar,bell]) {
+    choose(e);
+    const rev=p.g.rev;
+    command(w,p,{action:'job:'+e.index+':0:4'});
+    assert.equal(p.result.ok,false);
+    assert.equal(p.g.rev,rev);
+  }
+  assert.equal(b.pending,3);
+  assert.deepEqual([b.offer,rows.get('waiting:quest:0'),rows.get('waiting:quest:1')].map(e=>e.kind),[1,2,3]);
+  w.leave('quest');
+  assert.equal(river.choir(join('quest').g).count,4);
+});
+
+test('T2 inclusive cast window, duplicate and overlapping casts spend once in earlier land',()=>{
+  for(const time of [0,.6,.601]){
+    const {w,join}=setup(),p=join('p'),h=p.h;
+    at(p,8,8);
+    command(w,p,{action:'answer'});
+    command(w,p,{cast:true,spell:1});
+    w.step(.01);
+    const start=p.answer.start, hp=h.hp;
+    command(w,p,{cast:true,spell:1});
+    command(w,p,{cast:true,spell:2});
+    const a=w.place('maa');
+    if(time) for(let i=0;i<58;i++) w.step(.01);
+    assert.ok(h.word>=2 && h.word<2.2);
+    const dt=.02;
+    a.shots.push({x:h.x-.7-Math.max(0,start+time-w.clock)*5,z:h.z,dx:1,dz:0,v:5,t:1,dmg:20,kind:'halla'});
+    w.step(dt);
+    assert.equal(h.hp,hp-(time>.6?20:0));
+    assert.ok(!p.answer);
+  }
+});
+
+test('T3 two replies to one wave, one stun, offline credit, no bystander credit',()=>{
+  const {w,p,a,f,join}=court(),q=join('far'),observer=join('watch');
+  at(q,51,-146);at(observer,52,-147);
+  Object.assign(f,{st:'wind',move:'wave',awake:true,t:.01,t0:1.25});
+  w.step(.01);
+  const wave=a.waves[0];
+  let until;
+  for(const hero of [p,q]){
+    const hp=hero.h.hp;
+    const when=wave.start+Math.hypot(wave.x-hero.h.x,wave.z-hero.h.z)/wave.speed;
+    while(w.clock<when-.2) w.step(.01);
+    command(w,hero,{action:'answer'});
+    command(w,hero,{cast:true,spell:1});
+    while(w.clock<when+.01) w.step(.01);
+    assert.equal(hero.h.hp,hp);
+    assert.equal(f.st,'stun');
+    until??=w.clock+f.t;
+    assert.ok(Math.abs(until-w.clock-f.t)<1e-6);
+  }
+  w.leave(p.key);
+  f.hp=0;
+  w.step(.01);
+  assert.equal(q.g.q,3);
+  assert.equal(join(p.key).g.q,3);
+  assert.equal(observer.g.q,2);
+});
+function flood(chapter,q,avoid=[]) {
+  const view={area:'maa',chapter,q,sword:true,open:true,client:7};
+  const cells=new Set(),todo=[[50,-105]];
+  for(const [x,z] of todo) {
+    const key=x+','+z;
+    if(z>-105 || cells.has(key) || avoid.includes(key) || !fits(view,mid(x),mid(z),HERO.r)) continue;
+    cells.add(key);
+    todo.push([x-1,z],[x+1,z],[x,z-1],[x,z+1]);
+  }
+  return cells;
+}
+test('T1 both shores, safe ferry bypass, all errands and onward edge',()=>{
+  Chapters.get(3); Chapters.get(4);
+  const locked=flood(3,3),early=flood(4,1),open=flood(4,2);
+  assert.ok(locked.has('52,-106') && !locked.has('52,-107'));
+  assert.ok(early.has('51,-118') && !early.has('51,-121'));
+  for(const [id,a] of Object.entries(river.areas)){
+    const [u,v,width,height]=Chapters.atlas.get(4).land[id];
+    assert.equal(a.map.length,height);
+    a.map.forEach((row,z)=>{
+      assert.equal(row.length,width);
+      [...row].forEach((letter,x)=>{
+        if(!'o~'.includes(letter)) assert.ok(open.has([u+x,v+z].join()),[u+x,v+z].join());
+      });
+    });
+  }
+  for(const side of [42,56]) {
+    const avoid=Array.from({length:6},(_,i)=>[side+i,-131].join());
+    for(let i=42;i<=61;i++) avoid.push(i+',-150');
+    assert.ok(flood(4,2,avoid).has('51,-162'));
+  }
+});
+
+test('T5 recovery around the ferry transaction and replay from a later chapter',()=>{
+  for(const failure of ['denied','missing','before','after']){
+    const {w,rows,join}=setup(),p=join('p',4,3);
+    at(p,51,-160);
+    command(w,p,{talk:'lautta',pause:true});
+    const old=rows.get('reward:p');
+    if(failure==='missing') rows.delete('reward:p');
+    w.transaction=fn=>{
+      if(failure==='denied') throw Error('closed');
+      fn();
+      if(failure==='before') rows.set('reward:p',old);
+      throw Error('abort');
+    };
+    assert.throws(()=>command(w,p,{action:'ending:'+p.ferry+':1'}));
+    if(failure==='missing'){
+      assert.ok(!rows.has('reward:p'));
+      continue;
+    }
+    const restored=new SharedWorld(w.storage).join('p',old.stats,'p','',19);
+    assert.equal(restored.g.first,failure==='after'?1:0);
+    assert.equal(restored.g.q,failure==='after'?4:3);
+  }
+  const {w,join}=setup(),p=join('later',4,3);
+  Chapters.add(5,()=>({last:6,areas:{}}));
+  w.change(p,()=>Object.assign(p.g,{chapter:5,q:1,first:2,seen:2}));
+  at(p,51,-160);
+  command(w,p,{talk:'lautta',pause:true});
+  command(w,p,{action:'ending:'+p.ferry+':1'});
+  assert.deepEqual([p.g.chapter,p.g.q,p.g.first,p.g.seen],[5,1,2,3]);
 });

@@ -66,7 +66,7 @@ const cue = (name, vol, fallback, rate=1) =>
   window.AiPelitTausta?.cue(name,vol,rate*(.95+Math.random()*.1)) || sfx(fallback,.18);
 const SOUND = {
   hit:['osuma',.35], ouch:['potku',.35,.8], dodge:['suhahdus',.16,.9],
-  cast:['suhahdus',.25,.6], blast:['tomahdys',.35,1.2], slam:['tomahdys',.4,.7],
+  answer:['kupla',.3,1.3], cast:['suhahdus',.25,.6], blast:['tomahdys',.35,1.2], slam:['tomahdys',.4,.7],
   crash:['puu',.45,.6], burn:['jaa',.35], throw:['jaa',.16,1.6], level:['nousu',.3],
   hint:['kaiku',.12], heal:['nams',.26], rest:['onnistui',.25], charge:['karhu',.35,.7], rage:['karhu',.4,.6],
   down:['tappio',.25], fell:['puu',.25,1.2], wake:['kaiku',.18], area:['gongi',.13]
@@ -144,7 +144,7 @@ function buttons() {
   const r = LAND ? 40 : 68, x = W - SAFE.r - r - 18, y = H - SAFE.b - r - (LAND ? 18 : 40);
   const out = [{ id: 'hit', x, y, r }];
   if (game && game.sword) out.push({ id: 'dodge', x: x - r - 40, y: y + 12, r: 30 });
-  if (game && (game.fire || game.heroes[0].path.special>=0)) out.push({ id: 'cast', x: x - 6, y: y - r - 40, r: 30 });
+  if (game && (game.fire || Saga.hasGlow(game) || game.heroes[0].path.special>=0)) out.push({ id: 'cast', x: x - 6, y: y - r - 40, r: 30 });
   return out;
 }
 c.addEventListener('pointerdown', e => {
@@ -186,6 +186,9 @@ function startTalk(id) {
     say('Ladataan järveä… Puhu hetken päästä uudelleen.',3);
     return;
   }
+  $('routes').hidden=true;
+  $('speech').hidden=false;
+  delete game.ferry;
   letGo(); lines = talk(id, game); talkTo = id; lineAt = 0;
   if (!lines.length) return;
   mode = 'talk'; WorldLink.talking(); $('talk').hidden = false; sfx('pop',.15,.85); showLine();
@@ -193,12 +196,51 @@ function startTalk(id) {
 function showLine() { $('who').textContent = NAMES[lines[lineAt][0]]; $('words').textContent = lines[lineAt][1]; lineT = performance.now(); }
 $('talk').addEventListener('pointerup', () => {
   if (mode !== 'talk' || performance.now() - lineT < 75) return;
+  if(lineAt>=lines.length) return;
   if (++lineAt < lines.length) { cue('page',.4,'valinta'); showLine(); return; }
+  if(talkTo==='lautta') return showFerry();
   $('talk').hidden = true; mode = 'play';
   sfx('naksu',.1);
   WorldLink.finish(talkTo);
   talkTo = null;
 });
+function showFerry() {
+  const panel=$('routes'),token=game.ferry,rev=game.rev;
+  const key=[token,rev,game.generation].join();
+  if(!panel.hidden && panel.dataset.key===key) return;
+  panel.dataset.key=key;
+  $('speech').hidden=true;
+  panel.hidden=false;
+  const c=Chapters.get(4),voices=c.choir(game);
+  panel.replaceChildren(voices?'Löydetty '+voices.count+'/8 · Kenet viet kotiin?':'Nimet eivät latautuneet.');
+  function option(label,n,locked=false,track) {
+    const b=document.createElement('button');
+    b.textContent=label;
+    b.disabled=locked || !!n && !token;
+    if(track!==undefined) b.className='clue';
+    b.onclick=()=>{
+      if(mode!=='talk' || talkTo!=='lautta' || game.ferry!==token) return;
+      $('talk').hidden=true;
+      talkTo=null; mode='play';
+      if(n) WorldLink.choose('ending:'+token+':'+n,rev);
+      else {
+        WorldLink.finish('cancel');
+        if(track!==undefined) game.seek=track;
+      }
+    };
+    panel.append(b);
+  }
+  c.endings.forEach(({label},i)=>{
+    const seen=game.seen&(1<<i);
+    option((game.first===i+1?'★ ':seen?'✓ ':'')+label,i+1,i===2 && voices?.count!==8);
+  });
+  option('Palaan vielä',0);
+  if(voices?.missing.length) panel.append('Seuraa puuttuvaa ääntä');
+  for(const {name,index} of voices?.missing||[]) {
+    const a=Chapters.atlas.get(1+Math.floor(index/3));
+    option(name+' · '+a.name+' · '+a.errands[index%3],0,false,index);
+  }
+}
 function storyChanged({chapter:previous,q,fire:word,sword}) {
   if (game.sword && !sword) sfx('metalli',.2);
   if (game.sword && !sword) say('Sait miekan! Lyö, ja väistä punaista.', 5);
@@ -207,7 +249,12 @@ function storyChanged({chapter:previous,q,fire:word,sword}) {
     if(previous===2 && game.chapter===3) return cards(Chapters.get(2).end);
     if(game.chapter===3 && q===1 && game.q===2) cards(Chapters.get(3).crossing);
     const chapter=Chapters.get(game.chapter);
-    if(game.q!==q && game.q===chapter.last) { cards(chapter.end); }
+    if(game.chapter===4 && game.q!==q) {
+      if(game.q===1) say('Uusi sana: VASTAA · valitse Taidoista',4);
+      if(game.q===2) say('Pitkospuut nousevat vedestä.',3);
+      if(game.q===3) say('Joutsen on vapaa. Tytti odottaa pohjoisessa.',4);
+    }
+    if(chapter.end && game.q!==q && game.q===chapter.last) { cards(chapter.end); }
     return;
   }
   if (game.q !== q && game.q === Q.MIEKKA) say('Miekka… Ilpo lupasi minulle miekan!', 4);
@@ -370,7 +417,7 @@ function hud(dt) {
     else if (b.id === 'dodge') round(b, '#3e5f9e', '💨', 'Väistä', 1 - h.dodgeCd / HERO.dodgeCd);
     else {
       const row=Saga.tree[h.path.special], ok=!row || Saga.usable(h.path);
-      round(b, ok && h.word>=1?'#d9762b':'#5a5560',h.path.special===-2?'☀':row?.[3]||'🔥',
+      round(b, ok && h.word>=1?'#d9762b':'#5a5560',h.path.special===-3?'◎':h.path.special===-2?'☀':row?.[3]||'🔥',
         ok?String(Math.floor(h.word)):Saga.weapons[row[2]],h.word>=HERO.words?1:h.word%1);
     }
   }

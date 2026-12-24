@@ -70,7 +70,7 @@ Chapters.add(4,()=>{
     suohukka:{...KIND.susi,ai:'susi',name:'Suohukka',coat:true,call:['snarl',.82]},
     kellohukka:{...KIND.susi,ai:'susi',name:'Kellokaulainen suohukka',coat:true,call:['rattle',.93]},
     virvatuli:{...KIND.halla,ai:'halla',name:'Virvatuli',call:['staff',.74]},
-    velka:{...KIND.hirvi,name:'Velan varjo',see:13,call:['roar',.65],
+    velka:{...KIND.hirvi,hp:355,dmg:11,name:'Velan varjo',see:13,call:['roar',.65],
       hint:'Väistä vanaa. Sano Vastaa, kun aalto osuu jalkoihin.'}
   };
   const errands=[

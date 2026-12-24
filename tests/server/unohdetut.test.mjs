@@ -319,7 +319,7 @@ test('v3 A5 travel needs two discovered fires and reset keeps equipment',()=>{
 
 test('v3 A5 one hundred chapters load on demand and share neither foes nor campfires',()=>{
   let reads=0;
-  for(let n=4;n<=100;n++) Chapters.add(n,()=>{
+  for(let n=5;n<=100;n++) Chapters.add(n,()=>{
     reads++;
     return {areas:{metsa:AREAS.metsa},last:8};
   });
@@ -327,14 +327,14 @@ test('v3 A5 one hundred chapters load on demand and share neither foes nor campf
   const first=join(w,'first');
   assert.equal(reads,0);
   const rest={area:'100:metsa',x:mid(9),z:mid(3)};
-  const stats={...save(),story:{chapter:100,step:5},rest,registered:true,rev:1,
+  const stats={...save(),story:{chapter:100,step:5,first:1,seen:1},rest,registered:true,rev:1,
     path:{...Saga.fresh(),role:0,skills:[0,0,0]},damage:28,maxHp:130};
   storage.put('reward:later',{schema:3,won:true,rev:1,stats});
   const later=join(w,'later',save());
   assert.equal(reads,1);
   assert.equal(later.g.chapter,100);
   assert.equal(new SharedWorld(storage).join('later',save()).g.chapter,100);
-  assert.ok(JSON.stringify(pack(later.g)).length<=JSON.stringify(pack(first.g)).length+16);
+  assert.ok(JSON.stringify(pack(later.g)).length<=JSON.stringify(pack({...first.g,chapter:4,q:4,first:1,seen:1})).length+16);
   w.step(.01);
   assert.equal(Object.keys(w.places).length,2);
   assert.ok(w.places['100:metsa'].foes[0].maxHp>200);
@@ -343,7 +343,7 @@ test('v3 A5 one hundred chapters load on demand and share neither foes nor campf
   for(let i=2;i<=100;i++) for(const id of Saga.fires(i)) Saga.visit(later.h.path,id,true);
   assert.equal(JSON.stringify(later.h.path).length,bytes);
   assert.ok(Saga.visit(later.h.path,'100:metsa/9/4'));
-  assert.equal(reads,97);
+  assert.equal(reads,96);
 });
 
 test('v3 migration and a lost action reply use the same persistent record',()=>{

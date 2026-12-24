@@ -612,7 +612,7 @@ def test_m1_m2_map_all_fires(site, context, width, height):
     assert p.is_visible("[data-act=atlas]")
     p.tap("#resume")
     p.evaluate("""() => {
-      for(let n=4;n<=103;n++) {
+      for(let n=5;n<=103;n++) {
         Land.register(n,{name:'Maa '+n,land:{koti:[100*n,0,10,10]}});
         Chapters.add(n,()=>{throw Error('map loaded a chapter')});
       }
@@ -1068,7 +1068,7 @@ def test_w5_distant_chapters_do_not_build_on_the_phone(site,context):
         return [blocks,geometries,Chapters.loaded.size,reads];
       }
       const home=draw();
-      for(let n=4;n<=100;n++) {
+      for(let n=5;n<=100;n++) {
         Land.register(n,{land:{bank:[n*48,0,12,12]}});
         Chapters.add(n,()=>{
           reads++;
@@ -1076,7 +1076,7 @@ def test_w5_distant_chapters_do_not_build_on_the_phone(site,context):
         });
       }
       const expanded=draw(),samples=[];
-      for(const n of [100,4,50,82,11,69,93,5]) {
+      for(const n of [100,6,50,82,11,69,93,5]) {
         game.generation++;
         h.x=mid(n*48+3); h.z=mid(3);
         Chapters.prune(new Set([n,100]));
@@ -1869,3 +1869,127 @@ def test_v18_pack_travel_and_distant_warning(page):
         trip,crossing,warning:heard};
     }""")
     assert result == dict(hits=1, calls=3, trip=['kaiku'], crossing=['gongi','region'], warning=['roar'])
+
+
+def test_tuonela_word_wave_and_ferry(site, context, tmp_path):
+    p = open_game(site, context, save(q=8, lvl=13, rest={"area":"kyla","x":17,"z":17}))
+    p.tap('#go')
+    river_walk(p, tmp_path)
+
+
+def river_walk(p, tmp_path):
+    p.evaluate("""async () => {
+      window.HOLD=true;
+      await Promise.all([2,3,4].map(Chapters.load));
+      sim.change(player,()=>Object.assign(player.g,{chapter:3,q:3}));
+      window.atRiver=(x,z)=>{
+        Object.assign(player.h,{x:mid(x),z:mid(z)});
+        WorldLink.tick({},.02);
+      };
+      window.paintRiver=()=>{
+        msgT=0;
+        G3D.draw(game,.15,performance.now());
+        hud(.03); Satchel.refresh(.03);
+      };
+      window.talkRiver=id=>{
+        startTalk(id);
+        WorldLink.tick({pause:true,talk:id},.01);
+        for(let i=0;i<lines.length;i++){
+          lineT=-1e4;
+          $('talk').dispatchEvent(new PointerEvent('pointerup'));
+        }
+      };
+      atRiver(52,-106);
+      while(mode==="card"){lineT=-1e4;$("card").dispatchEvent(new PointerEvent("pointerup"));}
+      talkRiver('vene4');
+      atRiver(54,-113);
+      talkRiver('tytti');
+      atRiver(51,-118);
+      paintRiver();
+    }""")
+    assert p.evaluate("[game.chapter,game.q]") == [4,1]
+    p.tap('#points')
+    p.tap('[data-act=answer]',timeout=2500)
+    p.tap('#resume',timeout=2000)
+    p.evaluate("""() => {
+      for(let i=0;i<100;i++)WorldLink.tick({},1/60);
+      for(let i=0;i<10;i++)paintRiver();
+    }""")
+    p.screenshot(path=tmp_path / 'call.png')
+    p.evaluate("""() => {
+      WorldLink.tick({cast:true,spell:1},.02);
+      for(let i=0;i<30;i++)WorldLink.tick({},1/60);
+      paintRiver();
+    }""")
+    assert p.evaluate("game.q") == 2
+    p.evaluate("""() => {
+      atRiver(51,-147);
+      const f=sim.place('maa').foes.find(f=>f.kind==='velka');
+      Object.assign(f,{st:'wind',move:'wave',awake:true,t:.1,t0:1.25});
+      for(let i=0;i<32;i++)WorldLink.tick({},1/60);
+      for(let i=0;i<10;i++)paintRiver();
+    }""")
+    assert p.evaluate("game.waves.length") == 1
+    p.screenshot(path=tmp_path / 'wave.png')
+    turn(p, {"width":740,"height":360})
+    p.evaluate("resize();paintRiver()")
+    p.screenshot(path=tmp_path / 'wide.png')
+    p.evaluate("""() => {
+      WorldLink.tick({cast:true,spell:2},.01);
+      for(let i=0;i<35;i++) WorldLink.tick({},1/60);
+      const f=sim.place('maa').foes.find(f=>f.kind==='velka');
+      if(f.st!=='stun') throw Error('missed wave');
+      f.hp=0;
+      WorldLink.tick({},.01);
+      atRiver(51,-160);
+      for(let i=0;i<10;i++)paintRiver();
+    }""")
+    p.screenshot(path=tmp_path / 'swan.png')
+    p.evaluate("""() => {
+      talkRiver('lautta');
+    }""")
+    assert p.evaluate("game.q") == 3
+    assert '1/8' in p.inner_text('#routes')
+    assert p.is_disabled('#routes button:nth-of-type(3)')
+    p.screenshot(path=tmp_path / 'ferry-wide.png')
+    turn(p, {"width":360,"height":640})
+    p.evaluate("resize();paintRiver()")
+    p.screenshot(path=tmp_path / 'ferry.png')
+    p.get_by_text('Palaan vielä',exact=True).tap()
+    p.evaluate('WorldLink.tick({},.02);paintRiver()')
+    assert p.evaluate("game.q") == 3
+    p.evaluate("talkRiver('lautta')")
+    p.locator('#routes button').first.tap()
+    assert p.evaluate("[game.q,game.first,game.seen]") == [4,1,1]
+    assert not p.errors
+
+
+def test_tuonela_waits_for_private_reply(site,context):
+    p=open_game(site,context,save(q=8,lvl=13),simulate=False)
+    delayed_world(p,200)
+    p.tap('#go')
+    p.wait_for_function('!!window.player')
+    p.evaluate("""async()=>{
+      await Chapters.load(4);
+      sim.change(player,()=>Object.assign(player.g,{chapter:4,q:3,first:0,seen:0}));
+      Object.assign(player.h,{x:mid(51),z:mid(-160)});
+      window.frames=n=>{for(let i=0;i<n;i++) network()};
+      frames(36);
+      startTalk('lautta');
+      frames(36);
+      for(let i=0;i<lines.length;i++){
+        lineT=-1e4;
+        $('talk').dispatchEvent(new PointerEvent('pointerup'));
+      }
+    }""")
+    p.locator('#routes button').nth(1).tap(timeout=2500)
+    assert p.evaluate('[mode,game.q]')==['play',3]
+    p.evaluate('frames(30)')
+    assert p.evaluate('[mode,game.q,game.first]')==['card',4,2]
+    assert 'Lyyli ottaa' in p.inner_text('#cardText')
+    p.evaluate("""()=>{
+      while(mode==='card'){lineT=-1e4;$('card').dispatchEvent(new PointerEvent('pointerup'))}
+      frames(30);
+    }""")
+    assert p.evaluate('mode')=='play'
+    assert not p.errors

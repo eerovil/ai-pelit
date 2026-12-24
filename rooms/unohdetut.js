@@ -57,7 +57,7 @@ export class SharedWorld {
       (row.schema>=10)===(s.path.role===undefined) &&
       (row.schema===17)===(s.path.jobs!==undefined) && s?.registered && s.story &&
       (s.story.chapter<4 || (s.path.quests?.length===300 &&
-        Chapters.get(4).validEnding({chapter:s.story.chapter,q:s.story.step,...s.story,heroes:[s]}))) &&
+        Chapters.get(4).validEnding({chapter:s.story.chapter,q:s.story.step,first:s.story.first,seen:s.story.seen,heroes:[s]}))) &&
       Number.isSafeInteger(row.rev) && row.rev>=0 && s.rev===row.rev &&
       (row.schema===3 || Array.isArray(s.path?.bag)) &&
       (row.schema<8 || ['seen','finds'].every(k=>Array.isArray(s.path[k]) &&
@@ -471,6 +471,7 @@ export class SharedWorld {
     const keep=f=>active.has(home(f)) || active.has(Land.block(f.x/CELL,f.z/CELL));
     a.lights=a.lights.filter(l=>active.has(Land.block(l.x/CELL,l.z/CELL)));
     a.foes=a.foes.filter(keep);
+    a.waves=a.waves.filter(w=>active.has(Land.block(w.x/CELL,w.z/CELL)));
     a.spawns=new Set([...a.spawns].filter(keep));
     const present=new Set([...a.spawns,...a.waiting.map(w=>w.f)].map(f=>f.x0+','+f.z0));
     for(const key of active) for(const s of Land.get(key).spawns) {
@@ -513,7 +514,7 @@ export class SharedWorld {
     const start=this.clock-dt,events=[];
     for(const p of people) {
       const {g,h}=p;
-      if(p.paused || g.down || h.hp<=0) { p.call=p.answer=null; continue; }
+      if(!p.origin || p.paused || g.down || h.hp<=0) { p.call=p.answer=null; continue; }
       const site=this.callSite(p);
       if(!site || Math.hypot(site.x-h.x,site.z-h.z)>1.45) p.call=null;
       else {
@@ -572,6 +573,7 @@ export class SharedWorld {
         if(!caught) hurtHero(a,h,shot.dmg,shot.dx,shot.dz,shot);
       }
     }
+    for(const p of people) if(p.answer?.end<=this.clock) p.answer=null;
     a.waves=a.waves.filter(w=>(this.clock-w.start)*w.speed<w.radius);
     a.shots=a.shots.filter(s=>s.t>0);
   }
@@ -588,6 +590,7 @@ export class SharedWorld {
         p.resolved=p.seq;
         p.inputStart=this.clock-dt;
       }
+      p.origin=null;
       if (p.paused) continue;
       if (g.down > 0) {
         g.down = Math.max(0,g.down-dt);

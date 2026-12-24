@@ -94,6 +94,14 @@ function spotNear(g, h) {
 function goalSpot(g) {
   const want = { [Q.LOPPU]: ['ilpo'], [Q.HERAA]: ['lyyli'], [Q.PAJA]: ['paja'], [Q.KYSY]: ['martta', 'onni'].filter(id => !g.met.includes(id)), [Q.MIEKKA]: ['paja'], [Q.RIIMU]: ['kivi'], [Q.ILPO]: ['ilpo'] }[g.q];
   if(g.area==='maa') {
+    if(g.seek!==undefined) {
+      const n=1+Math.floor(g.seek/3),h=g.heroes[0];
+      if(Chapters.loaded.has(n)) {
+        const e=Saga.tasks(n)[g.seek%3],j=Saga.job(e,h.path,h.lvl);
+        const t=j.target||e.giver;
+        if(t && Land.outside(t.area)) return Land.point({...t,x:t.x*CELL,z:t.z*CELL});
+      }
+    }
     if(g.chapter>1 || !want) return Land.target(g);
     const s=SPOTS.find(o=>o.id===want[0]);
     return Land.point({area:s.area,x:s.x*CELL,z:s.z*CELL});
@@ -294,7 +302,7 @@ function stepShots(g, dt) {
       const near = g.foes.some(f => Math.hypot(f.x - s.x, f.z - s.z) < KIND[f.kind].r + 0.4);
       if (near || wall || s.t <= 0) {
         s.t = 0;
-        if (g.predict) continue;
+        if (g.predict || !Land.permits(owner,s)) continue;
         g.fx.push(['blast', s.x, s.z]);
         for (const f of g.foes) { const d = Math.hypot(f.x - s.x, f.z - s.z); if (Land.permits(owner,f) && d < KIND[f.kind].r + 1.9) hurtFoe(g, f, s.dmg, (f.x - s.x) / (d || 1), (f.z - s.z) / (d || 1), 0.8, s.owner, s.step,s.cue,owner?.chapter,owner?.hunts); }
         const caster = g.personal ? g.personal(s.owner) : g;

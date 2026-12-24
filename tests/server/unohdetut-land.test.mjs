@@ -105,7 +105,7 @@ test('W3 sweeping a missing square blocks held motion, dodge and pushes until re
 });
 
 test('W5 100 populated plots retain only nearby terrain, identities and chapter data',()=>{
-  const {w,join}=setup();
+  const {w,join,data}=setup();
   const people=Array.from({length:8},(_,i)=>join('p'+i));
   function measure(label) {
     run(w,20);
@@ -114,11 +114,13 @@ test('W5 100 populated plots retain only nearby terrain, identities and chapter 
     const us=(performance.now()-start)*1000/120;
     const bytes=people.map(p=>JSON.stringify(w.snapshot(p)).length);
     console.log(label,{us:Math.round(us),bytes:Math.max(...bytes),blocks:Land.cache.size,foes:w.places.maa.foes.length});
-    return [Land.cache.size,w.places.maa.foes.length,Math.max(...bytes)];
+    const save=JSON.stringify(data.get('reward:p0')).length;
+    console.log(label,'save',save);
+    return [Land.cache.size,w.places.maa.foes.length,Math.max(...bytes),save];
   }
-  const before=measure('three gathered');
+  const before=measure('four gathered');
   let reads=0;
-  for(let n=4;n<=100;n++) {
+  for(let n=5;n<=100;n++) {
     Land.register(n,{land:{isle:[n*48,0,12,12]}});
     Chapters.add(n,()=>{
       reads++;
@@ -129,6 +131,7 @@ test('W5 100 populated plots retain only nearby terrain, identities and chapter 
   assert.deepEqual(after.slice(0,2),before.slice(0,2));
   assert.ok(Math.abs(after[2]-before[2])<16); // timestamp digits
   assert.equal(reads,0);
+  assert.equal(after[3],before[3]);
   for(let i=0;i<8;i++) {
     const p=people[i];
     p.g.chapter=100;
@@ -137,7 +140,7 @@ test('W5 100 populated plots retain only nearby terrain, identities and chapter 
   const spread=measure('100 spread');
   assert.ok(spread[0]<=8*9 && spread[1]===8);
   assert.equal(reads,8);
-  for(let n=4;n<=100;n++) {
+  for(let n=5;n<=100;n++) {
     for(const p of people) at(p,mid(n*48+3),mid(3));
     run(w,2);
     assert.ok(Chapters.loaded.size<=5);
