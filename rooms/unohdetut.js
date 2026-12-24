@@ -419,7 +419,9 @@ export class SharedWorld {
       }
       const fired=a.shots.length;
       stepHero(g,h,input.tap ? {...input,holding:input.hit,hit:true} : input,dt);
-      if(h.dodge>0) { input.hit=false; input.queue=[]; }
+      // Only the start interrupts attacks. Later presses can arrive before the roll ends.
+      const rolled=g.fx.slice(start).some(f=>f[0]==='dodge');
+      if(rolled) { input.hit=false; input.queue=[]; }
       // A departing archer leaves the shot in its original space, with
       // the permissions it had at launch. Never send these flags to peers.
       if(g.client===7) for(let i=fired;i<a.shots.length;i++) {
@@ -429,7 +431,7 @@ export class SharedWorld {
       for (const [key,kind] of [['tap','swing'],['dodge','dodge'],['cast','cast']]) {
         if (!input[key]) continue;
         if (g.client<6 || this.clock>=input[key]-1e-9 ||
-            g.fx.slice(start).some(f=>f[0]===kind) || (key==='tap' && h.dodge>0)) {
+            g.fx.slice(start).some(f=>f[0]===kind) || (key==='tap' && rolled)) {
           input[key]=false;
           if(key==='tap') {
             p.lastHit={press:input.press,accepted:g.fx.slice(start).some(f=>f[0]===kind)};

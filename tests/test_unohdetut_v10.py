@@ -1266,3 +1266,45 @@ def test_w1_bow_release_and_repeats(site, context, delay):
     assert damage == pytest.approx([2.4, .85, 2.4, 2.4])
     assert world_draw == local_draw == 0
     assert not p.errors
+
+
+@pytest.mark.parametrize('delay', [0, 80, 200, -1])
+def test_w1_walk_dodge_then_attack(site, context, delay):
+    p = open_game(site, context, save(q=4, rest=dict(area='kyla', x=26, z=28)), simulate=False)
+    delayed_world(p, delay)
+    p.click('#go')
+    p.wait_for_function('!!window.player')
+    rows = p.evaluate("""()=>{
+      const press=id=>{
+        const b=buttons().find(o=>o.id===id);
+        $('c').dispatchEvent(new PointerEvent('pointerdown',{pointerId:2,clientX:b.x,clientY:b.y}));
+      };
+      const rows=[], h=game.heroes[0];
+      for(let i=0;i<30;i++) network();
+      for(const hold of [false,true]) {
+        // A walk update just before dodge delays its send. The attack goes immediately.
+        const local=new Set(), server=new Set();
+        const prior=h.swingId, old=player.h.swingId;
+        let rolled=false;
+        for(let i=0;i<96;i++){
+          if(i===0) stick={x0:0,y0:0,x:hold?-STICK:STICK,y:0};
+          if(i===1) { press('dodge'); lift({pointerId:2}); }
+          if(i===13) {
+            if(!h.dodge) throw Error('expected a local dodge');
+            press('hit');
+          }
+          if(i===(hold?47:14)) lift({pointerId:2});
+          if(i===24) stick=null;
+          tick(1/60);
+          network();
+          rolled ||= player.h.dodge>0;
+          if(h.swingId && h.swingId!==prior) local.add(h.swingId);
+          if(player.h.swingId && player.h.swingId!==old) server.add(player.h.swingId);
+        }
+        rows.push([rolled,[...local],[...server]]);
+      }
+      return rows;
+    }""")
+    for count, (rolled, local, server) in enumerate(rows, 1):
+        assert rolled and len(local) == count and server == local, rows
+    assert not p.errors
