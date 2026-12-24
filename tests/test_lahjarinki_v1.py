@@ -82,11 +82,13 @@ def test_wrong_missing_repeat_and_recovery(phones):
     assert h.evaluate("() => {let t=game.ms; advance(last+5000); return t===game.ms}")
     h.tap("#aipr-goOn")
     other.wait_for_function("!!view.own")
+    assert h.inner_text("#tell") == "👂 Kuuntele omat lelusi"
     assert h.evaluate("game.players[1].got.length") == 0
     phones.relay.drop(other)
     h.wait_for_function("R.paused")
     h.tap("#aipr-goOn")
     h.wait_for_function("!!view.own")
+    assert h.inner_text("#tell") == "Pakkaa nämä"
     phones.relay.back(g)
     g.wait_for_function("view.out")
     pack(h, h.evaluate("view.own"))

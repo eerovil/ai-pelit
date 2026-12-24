@@ -178,7 +178,7 @@ function display(v) {
   bar(v.ms);
   const show = v.phase === 'show', look = v.phase === 'look';
   el('tell').textContent = v.out ? 'Hetkinen…' : show ? 'Sinun toiveesi' :
-    look ? 'Muista järjestys!' : v.recipient ? '📣 Huuda tontulle '+v.recipient : online ? 'Pakkaa nämä' : 'Mitä kuvissa oli?';
+    look ? 'Muista järjestys!' : v.recipient ? '📣 Huuda tontulle '+v.recipient : online ? (v.own ? 'Pakkaa nämä' : '👂 Kuuntele omat lelusi') : 'Mitä kuvissa oli?';
   el('order').textContent = v.out ? '⏳' : pictures(show ? v.own : v.clue || v.own || []) || '❓';
   el('who').textContent = online ? 'Olet tonttu '+v.num : 'Oma paketti';
   el('bag').textContent = pictures(v.got)+'○'.repeat(v.size-v.got.length);
