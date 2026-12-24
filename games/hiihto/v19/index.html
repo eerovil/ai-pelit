@@ -385,6 +385,7 @@ function world(dt) {
     if (Math.abs(o.x - P.x) < 0.75 && Math.abs(dz) < 0.9) { crash(o); return; }
     if (isSlow(o) && !o.passed && dz < -1) {
       o.passed = true; passes++;
+      window.AiPelitTausta?.effect('pass');
       say(o, pick(o.slow ? SLOW_LINES : GRANNY_LINES)); popup('Ohitus!', '#7ef0a0');
     }
     if (o.kind === 'vasta' && !o.passed && dz < 0) { o.passed = true; if (R() < 0.4) say(o, pick(['Moi!', 'Hei!', 'Päivää!'])); }
@@ -795,7 +796,7 @@ function down(id, px, py) {
   const b = vButton();
   if (!skating() && Math.hypot(px - b.x, py - b.y) < b.r + 8) { P.vMode = !P.vMode; touches.set(id, { x0: px, y0: py, t0: clock, v: true }); beep(P.vMode ? 660 : 440, 0.06, 'square', 0.04); return; }
   touches.set(id, { x0: px, y0: py, t0: clock, swiped: false });
-  if (mode === 'race') { if (skating()) push(P, px < W / 2 ? -1 : 1); else kick(P); swish(); }
+  if (mode === 'race') { if (skating()) push(P, px < W / 2 ? -1 : 1); else kick(P); if (P.fallT <= 0) swish(); }
 }
 function roadFx(what) {
   if (what === 'off') { popup('Sukset pois', '#ffffff'); SFX.play('naksu', { vol: 0.8 }) || beep(440, 0.08, 'triangle', 0.08); }
@@ -857,7 +858,9 @@ function noise(d, f, vol) {
   s.buffer = buf; s.connect(fl); fl.connect(g); g.connect(ac.destination); s.start();
 }
 // A kick or a push in the snow; a slipping kick sounds lower.
-function swish() { window.AiPelitTausta?.effect() || SFX.play('lumi', { vol: 0.55, rate: (P.slipT > 0 ? 0.75 : 1) + Math.random() * 0.12 }) || noise(0.14, P.slipT > 0 ? 900 : 2400, 0.25); }
+function swish() {
+  window.AiPelitTausta?.effect('pole', { vol: 0.72, rate: P.side === 1 ? 1.08 : 0.94 });
+  window.AiPelitTausta?.effect() || SFX.play('lumi', { vol: 0.55, rate: (P.slipT > 0 ? 0.75 : 1) + Math.random() * 0.12 }) || noise(0.14, P.slipT > 0 ? 900 : 2400, 0.25); }
 function thud() { SFX.play('tomahdys', { vol: 0.9 }) || (noise(0.3, 180, 0.6), beep(90, 0.25, 'sine', 0.2)); }
 
 // ---- Drawing: the world in 3D (v7, #103) ----
@@ -1897,7 +1900,14 @@ requestAnimationFrame(frame);
 </script>
 <script src="../../../scores.js" data-game="hiihto" data-order="low" data-corner="bottom-right"></script>
 <script>if (window.AiPelitScores) { AiPelitScores.format(fmtTime); setBoard(); }</script>
-<script src="../../../lib/musiikki-1/soitin.js" data-theme="talvi" data-effect="../tehosteet-2/suksi"></script>
+<script src="../../../lib/tausta-1/soitin.js"></script>
+<script>
+window.AiPelitTausta?.select(['../musiikki-1/talvi', 0.615], {
+  default: [['../tehosteet-2/suksi', 0.8]],
+  pole: [['../tehosteet-3/seivashyppy', 0.48], ['../tehosteet-4/tikka', 0.86]],
+  pass: [['../tehosteet-3/keihas', 0.95], ['../tehosteet-8/puhelinkoppi', 0.91]],
+});
+</script>
 <script src="../../../back.js"></script>
 </body>
 </html>

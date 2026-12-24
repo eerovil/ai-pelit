@@ -90,7 +90,15 @@ import('../../../lib/three-r187/three.module.js').then(m => {
 }, () => { no3d = true; wake(); });
 </script>
 <script src="../../../scores.js" data-game="pulkkamaki" data-order="high" data-corner="bottom-right"></script>
-<script src="../../../lib/musiikki-1/soitin.js" data-theme="talvi" data-effect="../tehosteet-2/pulkka"></script>
+<script src="../../../lib/tausta-1/soitin.js"></script>
+<script>
+window.AiPelitTausta?.select(['../musiikki-1/talvi', 0.615], {
+  default: [['../tehosteet-2/pulkka', 0.8]],
+  steer: [['../tehosteet-2/suksi', 0.8], ['../tehosteet-3/pituushyppy', 1.16]],
+  bump: [['../tehosteet-3/kuula', 0.65], ['../tehosteet-4/tikka', 0.86]],
+  push: [['../tehosteet-8/koipeliini', 1.35], ['../tehosteet-2/suksi', 0.8]],
+});
+</script>
 <script src="../../../back.js"></script>
 </body>
 </html>

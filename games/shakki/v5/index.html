@@ -109,6 +109,13 @@ p{line-height:1.45;color:#dccdb4;margin:6px 0}
 <script src="../../../rooms.js" data-game="shakki" data-min="2" data-max="2" data-voice-corner="bottom-left"></script>
 <script src="../../../lib/aanet-5/aanet.js"></script>
 <script src="engine.js"></script><script src="draw.js"></script><script src="game.js"></script>
-<script src="../../../lib/musiikki-9/soitin.js" data-theme="rauha" data-effect="shakki"></script>
+<script src="../../../lib/tausta-1/soitin.js"></script>
+<script>
+window.AiPelitTausta?.select(['../musiikki-9/rauha', 0.745], {
+  default: [['../tehosteet-9/shakki', 1], ['../tehosteet-4/molkky', 0.86]],
+  capture: [['../tehosteet-3/aitajuoksu', 0.8], ['../tehosteet-9/raksa', 1.22]],
+  castle: [['../tehosteet-3/seivashyppy', 0.48]],
+});
+</script>
 <script src="../../../back.js"></script>
 </body></html>

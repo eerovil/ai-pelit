@@ -517,6 +517,7 @@ const r2 = n => Math.round(n * 100) / 100;
 function go() {
   const a = th;
   if (!a || !a.mine || a.phase !== 'ready') return;
+  window.AiPelitTausta?.effect('track', { rate: 0.8 });
   a.phase = 'inrun'; a.t = 0; a.it = 0; a.idle = 0;
   S.play('naksu', { vol: 0.7 }) || tone(500, 0.05, 'triangle', 0.05);
 }
@@ -622,6 +623,7 @@ function landed() {
 }
 function landSound(a) {
   const loud = a.mine ? 1 : 0.6;
+  window.AiPelitTausta?.effect(a.res.landing, { vol: loud });
   if (a.res.landing === 'fall') { S.play('tomahdys', { vol: loud }); return; }
   const hit = S.play('lumi', { vol: loud }) | S.play('tomahdys', { vol: 0.5 * loud });
   const big = a.res.d >= K_POINT || a.longest || a.leads;
@@ -1285,7 +1287,18 @@ showMenu();
 requestAnimationFrame(frame);
 </script>
 <script src="../../../scores.js" data-game="makihyppy" data-order="high" data-corner="top-right"></script>
-<script src="../../../lib/musiikki-1/soitin.js" data-theme="talvi" data-effect="../tehosteet-2/hyppyri"></script>
+<script src="../../../lib/tausta-1/soitin.js"></script>
+<script>
+window.AiPelitTausta?.select(['../musiikki-1/talvi', 0.615], {
+  default: [['../tehosteet-2/hyppyri', 1.3]],
+  track: [['../tehosteet-2/suksi', 0.8], ['../tehosteet-3/pituushyppy', 1.16]],
+  tele: [['../tehosteet-8/koipeliini', 1.35], ['../tehosteet-2/suksi', 0.8]],
+  two: [['../tehosteet-2/pulkka', 0.8]],
+  early: [['../tehosteet-3/kuula', 0.65]],
+  hand: [['../tehosteet-4/tikka', 0.85]],
+  fall: [['../tehosteet-3/pituushyppy', 1.16]],
+});
+</script>
 <script src="../../../back.js"></script>
 </body>
 </html>

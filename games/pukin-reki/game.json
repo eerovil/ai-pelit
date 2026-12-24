@@ -3,6 +3,7 @@
   "description": "Joulun pulmapeli ilman kelloa: sovita kaikki paketit pukin rekeen. Lasin päälle ei saa laittaa mitään, eikä koiraa kinkun viereen.",
   "category": "rauhalliset",
   "versions": [
-    {"n": 1, "date": "2026-12-24", "note": "Ensimmäinen versio: 30 rekeä helposta todella vaikeaan.", "request": "Jouluaiheinen peli jota voisi pelata myös isovanhemmat", "issue": "eerovil/ai-pelit#737"}
+    {"n": 1, "date": "2026-12-24", "note": "Ensimmäinen versio: 30 rekeä helposta todella vaikeaan.", "request": "Jouluaiheinen peli jota voisi pelata myös isovanhemmat", "issue": "eerovil/ai-pelit#737"},
+    {"n": 2, "date": "2026-12-24", "note": "Paketit kahisevat ja liukuvat talvisen musiikin säestyksellä.", "request": "Muihinkin peleihin reilusti lisää ääniä ja kuuluva musiikki", "issue": "eerovil/ai-pelit#800"}
   ]
 }

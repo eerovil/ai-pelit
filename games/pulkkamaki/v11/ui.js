@@ -91,15 +91,19 @@ function beep(f, d, vol) {
 }
 const sfx = (name, opts, f) => (S && S.play(name, opts)) || (f && beep(f, 0.12, 0.04));
 let wind = null, slide = null;
+let runnerTurn = 0;
 function sounds(dt) {
   if (!S) return;
   const on = mode === 'run' && me;
+  const turn = on && !me.air && !me.fin && me.v > 1 && Math.abs(me.steer) > 0.35 ? Math.sign(me.steer) : 0;
+  if (turn && turn !== runnerTurn) window.AiPelitTausta?.effect('steer', { rate: 0.8 + me.v / 50 });
+  runnerTurn = turn;
   if (on && !wind) { wind = S.loop('tuuli', { vol: 0 }); slide = S.loop('rullaus', { vol: 0 }); }
   if (!on && wind) { wind.stop(); slide.stop(); wind = slide = null; }
   if (wind) {
     const v = clamp(me.v / 20, 0, 1);
     wind.set({ vol: 0.05 + v * 0.18, rate: 0.8 + v * 0.4 });
-    slide.set({ vol: me.air || me.fin ? 0 : 0.05 + v * 0.14, rate: 0.7 + v * 0.5 });
+    slide.set({ vol: me.air || me.fin ? 0 : v * (0.19 + Math.abs(me.steer || 0) * 0.08), rate: 0.7 + v * 0.5 });
   }
 }
 function onMyEvent(e, pts) {
@@ -107,8 +111,8 @@ function onMyEvent(e, pts) {
   else if (e === 'land') window.AiPelitTausta?.effect() || sfx('lumi', { vol: 0.5 });
   else if (e === 'trick') { sfx('lasku', { vol: 0.45 }); sfx('onnistui', { vol: 0.3, delay: 0.05 }, 880); }
   else if (e === 'fall') sfx('tomahdys', { vol: 0.6 }, 140);
-  else if (e === 'wall') sfx('tomahdys', { vol: 0.3, rate: 1.4 }, 200);
-  else if (e === 'push') sfx('lumi', { vol: 0.25, rate: 1.3 });
+  else if (e === 'wall') window.AiPelitTausta?.effect('bump') || sfx('tomahdys', { vol: 0.3, rate: 1.4 }, 200);
+  else if (e === 'push') window.AiPelitTausta?.effect('push') || sfx('lumi', { vol: 0.25, rate: 1.3 });
   else if (e === 'gift') sfx('kello', { vol: 0.18, rate: 1.2 }, 1320);
   else if (e === 'finish') finishLine();
 }

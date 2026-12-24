@@ -555,7 +555,12 @@ showMenu();
 requestAnimationFrame(loop);
 </script>
 <script src="../../../scores.js" data-game="piano" data-order="high" data-corner="top-right"></script>
-<script src="../../../lib/musiikki-9/soitin.js" data-theme="rauha" data-effect="piano"></script>
+<script src="../../../lib/tausta-1/soitin.js"></script>
+<script>
+window.AiPelitTausta?.select(['../musiikki-9/rauha', 0.745], {
+  default: [['../tehosteet-9/piano', 1.67]],
+});
+</script>
 <script src="../../../back.js"></script>
 </body>
 </html>

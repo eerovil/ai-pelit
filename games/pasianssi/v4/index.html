@@ -89,6 +89,7 @@ function clearDeal(){try{localStorage.removeItem(SAVE)}catch(e){}}
 function setScoreBoard(){if(window.AiPelitScores)AiPelitScores.board('veto'+draw,draw===1?'1 kortti':'3 korttia')}
 
 function deal(nextSeed,nextDraw=menuDraw){
+  window.AiPelitTausta?.effect('deal');
   seed=Number(nextSeed)||Date.now();draw=nextDraw===3?3:1;setScoreBoard();
   const deck=[];for(const s of SUITS)for(let r=1;r<=13;r++)deck.push({s,r,up:false});
   const random=rng(seed);for(let i=deck.length-1;i>0;i--){const j=Math.floor(random()*(i+1));[deck[i],deck[j]]=[deck[j],deck[i]]}
@@ -105,7 +106,9 @@ function canFoundation(card,i){const p=found[i],top=p[p.length-1];return SUITS[i
 function sourceCards(src){if(src.type==='pile')return piles[src.i].slice(src.index);if(src.type==='waste')return waste.length?[waste[waste.length-1]]:[];if(src.type==='found')return found[src.i].length?[found[src.i][found[src.i].length-1]]:[];return[]}
 function removeSource(src,count){if(src.type==='pile')return piles[src.i].splice(src.index,count);if(src.type==='waste')return waste.splice(waste.length-1,1);if(src.type==='found')return found[src.i].splice(found[src.i].length-1,1);return[]}
 function legalMove(src,target){const cards=sourceCards(src);if(!cards.length)return false;if(target.type==='pile')return!(src.type==='pile'&&src.i===target.i)&&canTableau(cards,piles[target.i]);if(target.type==='found')return cards.length===1&&canFoundation(cards[0],target.i);return false}
-function move(src,target,quiet=false){if(!legalMove(src,target))return false;beginAction();const cards=removeSource(src,sourceCards(src).length);if(target.type==='pile')piles[target.i].push(...cards);else found[target.i].push(cards[0]);finishAction(quiet?'':target.type==='found'?'onnistui':'naksu');return true}
+function move(src,target,quiet=false){if(!legalMove(src,target))return false;beginAction();const cards=removeSource(src,sourceCards(src).length);if(target.type==='pile')piles[target.i].push(...cards);else found[target.i].push(cards[0]);
+  const stacked = !quiet && window.AiPelitTausta?.effect('stack', {rate: cards.length > 1 ? 0.8 : 1});
+  finishAction(quiet?'':target.type==='found'?'onnistui':stacked?'':'naksu');return true}
 function bestMove(src){
   const cards=sourceCards(src);if(!cards.length)return false;
   if(cards.length===1){const fi=SUITS.indexOf(cards[0].s);if(legalMove(src,{type:'found',i:fi}))return move(src,{type:'found',i:fi})}
@@ -119,6 +122,7 @@ function drawStock(){
   const drawing=stock.length>0;
   if(!stock.length){while(waste.length){const card=waste.pop();card.up=false;stock.push(card)}}
   else for(let i=0;i<draw&&stock.length;i++){const card=stock.pop();card.up=true;waste.push(card)}
+  if(drawing && draw===3) window.AiPelitTausta?.effect('fan', {delay:0.065,vol:0.72});
   finishAction(drawing && window.AiPelitTausta?.effect() ? '' : 'valinta');return true
 }
 function undo(){if(!moves.length){invalid();return false}const activeElapsed=elapsed,activeStarted=started,s=moves.pop();restore(s);elapsed=Math.max(activeElapsed,elapsed);started=activeStarted||started;phase='play';saveDeal();sound('valinta');return true}
@@ -217,7 +221,15 @@ addEventListener('resize',fit);addEventListener('orientationchange',fit);addEven
 addEventListener('pageshow',ask);c.addEventListener('contextrestored',ask);if(window.ResizeObserver)new ResizeObserver(fitCheck).observe(c);
 if(window.AiPelitAanet)AiPelitAanet.load(['naksu','valinta','onnistui','voitto','virhe']);fit();updateMenu();menuBoard();setInterval(tick,500);
 </script>
-<script src="../../../lib/musiikki-9/soitin.js" data-theme="rauha" data-effect="pasianssi"></script>
+<script src="../../../lib/tausta-1/soitin.js"></script>
+<script>
+window.AiPelitTausta?.select(['../musiikki-9/rauha', 0.745], {
+  default: [['../tehosteet-9/pasianssi', 0.63]],
+  deal: [['../tehosteet-10/bag', 1.35]],
+  stack: [['../tehosteet-4/tikka', 0.86], ['../tehosteet-9/shakki', 1]],
+  fan: [['../tehosteet-8/koipeliini', 1.35], ['../tehosteet-8/puhelinkoppi', 0.91]],
+});
+</script>
 <script src="../../../back.js"></script>
 </body>
 </html>

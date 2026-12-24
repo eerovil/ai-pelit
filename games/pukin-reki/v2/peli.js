@@ -152,6 +152,7 @@ var Peli = (function () {
     }).join('') || 'Napautus kääntää paketin. Vedä se rekeen.') + '</div>';
   }
   function showRound() {
+    window.AiPelitTausta?.allowMusic(true);
     clearTimeout(leaving); held = null;
     $('valikko').hidden = true; $('loppu').hidden = true; $('peli').hidden = false;
     say(''); draw();
@@ -164,6 +165,7 @@ var Peli = (function () {
     $('loppu').hidden = false;
   }
   function showMenu() {
+    window.AiPelitTausta?.allowMusic(true);
     clearTimeout(leaving); S = null; held = null; svg.innerHTML = ''; write(ROUND_KEY, null);
     $('peli').hidden = true; $('loppu').hidden = true; $('valikko').hidden = false;
     var i = 0;
@@ -206,6 +208,7 @@ var Peli = (function () {
     if (!S || S.over || held || !G) return;
     var q = point(ev), i = under(q);
     if (i < 0) return;
+    window.AiPelitTausta?.effect('wrap');
     var at = spot(i);
     held = { id: ev.pointerId, i: i, from: q, now: q, far: 0, touch: ev.pointerType !== 'mouse', gx: (q.x - at.x) / at.c, gy: (q.y - at.y) / at.c };
     var g = $('p' + i); g.parentNode.appendChild(g);
@@ -215,7 +218,7 @@ var Peli = (function () {
     held.now = point(ev);
     held.far = Math.max(held.far, Math.hypot(held.now.x - held.from.x, held.now.y - held.from.y));
     if (held.far > TAP) {
-      if (!held.up) { held.up = true; $('p' + held.i).innerHTML = Kuvat.present(L.pieces[held.i].ways[S.ways[held.i]], L.pieces[held.i].kind, held.i); }
+      if (!held.up) { window.AiPelitTausta?.effect('slide'); held.up = true; $('p' + held.i).innerHTML = Kuvat.present(L.pieces[held.i].ways[S.ways[held.i]], L.pieces[held.i].kind, held.i); }
       move(held.i, heldAt());
     }
   });
@@ -245,6 +248,8 @@ var Peli = (function () {
     o.connect(g); g.connect(ac.destination); o.start(t); o.stop(t + long + 0.05);
   }
   function sound(name) {
+    if (name === 'win') window.AiPelitTausta?.allowMusic(false);
+    else if (window.AiPelitTausta?.effect(name)) return;
     try {
       ac = ac || new (window.AudioContext || window.webkitAudioContext)();
       if (ac.state !== 'running') ac.resume();

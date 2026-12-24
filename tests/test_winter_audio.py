@@ -87,7 +87,7 @@ def test_winter_audio(site, context, game, clip, old, event):
         page.route(url, lambda route: route.abort())
     for missing_player in (False, True):
         if missing_player:
-            page.route(site.url + "lib/musiikki-1/soitin.js", lambda route: route.abort())
+            page.route(site.url + "lib/tausta-1/soitin.js", lambda route: route.abort())
         page.reload()
         assert page.evaluate("!!window.AiPelitTausta") is not missing_player
         page.tap("#ai-pelit-back")

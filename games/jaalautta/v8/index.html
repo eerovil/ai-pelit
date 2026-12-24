@@ -98,7 +98,14 @@ window.J3D_LIB = import('../../../lib/three-r187/three.module.js');
 <script src="ui.js"></script>
 <script src="net.js"></script>
 <script src="../../../scores.js" data-game="jaalautta" data-order="high" data-corner="bottom-right"></script>
-<script src="../../../lib/musiikki-1/soitin.js" data-theme="talvi" data-effect="../tehosteet-2/railo"></script>
+<script src="../../../lib/tausta-1/soitin.js"></script>
+<script>
+window.AiPelitTausta?.select(['../musiikki-1/talvi', 0.615], {
+  default: [['../tehosteet-2/railo', 1]],
+  scrape: [['../tehosteet-2/suksi', 0.8], ['../tehosteet-3/pituushyppy', 1.16]],
+  bump: [['../tehosteet-2/pulkka', 0.8], ['../tehosteet-2/kivi', 0.94]],
+});
+</script>
 <script src="../../../back.js"></script>
 </body>
 </html>

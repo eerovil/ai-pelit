@@ -95,7 +95,10 @@ function play(m, quiet) {
   anim = { from: m.from, to: m.to, t0: performance.now(), dur: 170 };
   selected = -1; drag = null; resignArmed = 0; why = null; clearTimeout(whyTimer); inspect = -1; showWhy();
   if (!quiet) {
-    if (cap) sound('osuma', 0.3);
+    if (m.flag === 'k' || m.flag === 'q') {
+      if (!window.AiPelitTausta?.effect('castle')) sound('puu', 0.3);
+      window.AiPelitTausta?.effect('default', { delay: 0.13, rate: 0.84 });
+    } else if (cap) window.AiPelitTausta?.effect('capture') || sound('osuma', 0.3);
     else if (!window.AiPelitTausta?.effect()) sound('puu', 0.3);
     if (/[+#]$/.test(text)) sound('naksu', 0.2);
   }

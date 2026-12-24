@@ -754,11 +754,16 @@ def test_winter_music_and_auger_are_independent(site, context):
     assert page.get_attribute("#ai-pelit-musiikki", "aria-pressed") == "false"
     page.tap("#ai-pelit-back")
     page.evaluate("""() => {
+      const effect = AiPelitTausta.effect;
+      window.turnsHeard = 0;
+      AiPelitTausta.effect = (...args) => { turnsHeard++; return effect(...args); };
       stand(LAKE_W / 2, LAKE_H / 2); iceAction();
       for (let i = 0; i < 12; i++) turnAuger(Math.PI + 0.001);
     }""")
     assert page.evaluate("phase") == "jig"
-    assert page.evaluate("sounds.filter(s => !s.loop && Math.abs(s.seconds - .386) < .002).length") == 13
+    assert page.evaluate("turnsHeard") == 12
+    # The shared player caps a synchronous burst at three voices including the probe.
+    assert page.evaluate("sounds.filter(s => !s.loop && Math.abs(s.seconds - .386) < .002).length") in (3, 4)
     turn(page, {"width": 740, "height": 360})
     assert page.evaluate("sounds.filter(s => s.loop && s.seconds > 29).length") == 1
     page.reload()

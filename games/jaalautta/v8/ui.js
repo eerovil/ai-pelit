@@ -60,19 +60,19 @@ let seen = null;
 function soundsOf(w) {
   if (!w) { seen = null; return; }
   const now = w.seals.map(s => ({ out: !!s.out, l: s.lunges, hit: s.hit, got: s.got, stun: s.stun > 0, cr: !!s.crushed, tee: s.teeter > 0, sv: s.saved || 0 }));
-  const st = { ph: w.ph, era: w.era, warn: w.warn.length, seals: now };
+  const st = { ph: w.ph, era: w.era, warn: w.warn.map(edge => edge.p + ':' + edge.i), seals: now };
   if (seen && seen.era === w.era) {
     if (seen.ph === 'count' && w.ph === 'play') sfx('gongi', { vol: 0.25 }, 520);
-    if (w.warn.length > seen.warn) window.AiPelitTausta?.effect() || sfx('jaa', { vol: 0.35 });
+    if (st.warn.some(key => !seen.warn.includes(key))) window.AiPelitTausta?.effect() || sfx('jaa', { vol: 0.35 });
     now.forEach((s, i) => {
       const o = seen.seals[i], mine = w.seals[i] === me;
       if (!o) return;
       if (s.out && !o.out) { sfx(s.cr ? 'tomahdys' : 'loiskis', { vol: mine ? 0.55 : 0.35 }, 200); if (s.cr) sfx('loiskis', { vol: 0.3, delay: 0.1 }); }
       if (s.tee && !o.tee) sfx('narina', { vol: mine ? 0.4 : 0.2 }, 260);
       if (s.sv > o.sv) sfx('onnistui', { vol: mine ? 0.35 : 0.15 }, 660);
-      if (s.l > o.l && mine && !s.tee && !o.tee) sfx('suhahdus', { vol: 0.3 });
+      if (s.l > o.l && mine && !s.tee && !o.tee) window.AiPelitTausta?.effect('scrape') || sfx('suhahdus', { vol: 0.3 });
       else if (s.l > o.l && mine) sfx('valinta', { vol: 0.2, rate: 1 + (w.seals[i].mash || 0) * 0.08 }, 500);
-      if (s.hit > o.hit && (mine || i < 4)) sfx('osuma', { vol: mine ? 0.4 : 0.18, rate: 0.9 + Math.random() * 0.2 }, 300);
+      if (s.hit > o.hit && (mine || i < 4)) window.AiPelitTausta?.effect('bump', { vol: mine ? 1 : 0.4, family: mine ? 'local' : 'remote' }) || sfx('osuma', { vol: mine ? 0.4 : 0.18, rate: 0.9 + Math.random() * 0.2 }, 300);
       if (s.got > o.got) sfx('nousu', { vol: mine ? 0.3 : 0.15 }, 880);
       if (s.stun && !o.stun && mine) sfx('tomahdys', { vol: 0.4 }, 120);
     });

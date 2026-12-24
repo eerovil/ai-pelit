@@ -292,7 +292,7 @@ function doThrow(a) {
   launch(stones, turnTeam(), aim);
   phase = 'slide'; phaseT = 0; sweep = 0; net.sw = {};
   camGoal('stone');
-  S.play('suhahdus', { vol: 0.35, rate: 0.7 });
+  window.AiPelitTausta?.effect('release') || S.play('suhahdus', { vol: 0.35, rate: 0.7 });
 }
 let hitsSeen = 0;
 function slide(dt) {
@@ -304,6 +304,7 @@ function slide(dt) {
   }
   for (const s of stones) if (s.out && s.fade < 1) { if (s.fade === 0 && !s.short) say(s.x, Math.min(s.y, BACK), 'Ulos', '#fff'); s.fade += dt * 2; }
   if (!moving(stones) && phaseT > 0.4) {
+    window.AiPelitTausta?.effect('settle');
     settle(stones);
     for (const s of stones) if (s.short) { s.short = false; say(s.x, s.y, 'Ei ylittänyt hog-viivaa', '#ffd166'); s.fade = 0.01; }
     throwN++;
@@ -468,7 +469,17 @@ function snapshot() {
     a: [r2(aim.x), r2(aim.w), aim.spin, aimShown ? 1 : 0, net.aimTs], sw: r2(sweepOf(turnTeam())), h: hitsSeen, m: endMsg,
     tx: texts.map(t => [r2(t.x), r2(t.y), t.s, t.c, r2(t.t)]) };
 }
+let heardThrow;
 function applySnapshot(s) {
+  // Audio has its own high-water mark. Seed silently on join and reconnect.
+  const prev = heardThrow;
+  const fresh = !prev || prev.round !== s.round || s.ck > prev.ck;
+  const follow = fresh && prev && prev.round === s.round && prev.e === s.e;
+  if (follow && prev.ph === 'slide' && s.n === prev.n + 1) window.AiPelitTausta?.effect('settle');
+  if (follow && prev.n === s.n && prev.ph === 'aim' && s.ph === 'slide')
+    window.AiPelitTausta?.effect('release') || S.play('suhahdus', { vol: 0.35, rate: 0.7 });
+  if (follow && prev.ph === 'slide' && s.h > prev.h) clack();
+  if (fresh) heardThrow = s;
   const was = phase, wasN = throwN, wasE = end;
   phase = s.ph; phaseT = s.pt; end = s.e; score = s.sc; ends = s.en; hammer = s.hm; throwN = s.n; net.th = s.th; endMsg = s.m;
   if (phase !== was || throwN !== wasN) {
@@ -477,7 +488,6 @@ function applySnapshot(s) {
     aimAnew();
     camGoal(phase === 'slide' ? 'stone' : 'house');
     if (phase === 'aim') { drag.id = null; if (s.th === R.me) aim = { x: 0, w: 0.55, spin: mySpin }; }
-    if (phase === 'slide') S.play('suhahdus', { vol: 0.35, rate: 0.7 });
     if (phase === 'endshow' && endMsg) { if (endMsg.t === myTeam && endMsg.n) S.play('onnistui', { vol: 0.3 }); }
   }
   // The stones are where the host says (the newest spot); each one's track glides its drawing there.
@@ -498,7 +508,6 @@ function applySnapshot(s) {
     heardAim(own ? s.a[4] : st, own ? 'f' : 'h');
   }
   net.shownSweep = s.sw;
-  if (s.h > hitsSeen) clack();
   hitsSeen = s.h;
   texts = s.tx.map(t => ({ x: t[0], y: t[1], s: t[2], c: t[3], t: t[4] }));
 }
@@ -531,6 +540,7 @@ function finish(m) {
 }
 
 R.on('start', s => {
+  heardThrow = null;
   menu.classList.add('hidden');
   if (s.over) { net.round = s.round; phase = 'room'; return; }
   // A guest waits for the host's setup; the same round again (a reconnect) carries on as it is.
@@ -694,7 +704,7 @@ c.addEventListener('pointermove', e => {
   if (e.pointerId === rub.id && phase === 'slide') {
     rub.n += Math.hypot(ex - rub.lx, ey - rub.ly); rub.lx = ex; rub.ly = ey;
     const now = performance.now();
-    if (now - rub.last > 260 && sweep > 0.3) { rub.last = now; S.play('suhahdus', { vol: 0.12 + sweep * 0.12, rate: 1.4 }); }
+    if (now - rub.last > 260 && sweep > 0.3) { rub.last = now; window.AiPelitTausta?.effect('brush', { vol: 0.55 }) || S.play('suhahdus', { vol: 0.12 + sweep * 0.12, rate: 1.4 }); }
   }
 });
 function up(e) {
@@ -983,7 +993,15 @@ R.on('peers', roomNote);
 showMenu();
 requestAnimationFrame(loop);
 </script>
-<script src="../../../lib/musiikki-1/soitin.js" data-theme="talvi" data-effect="../tehosteet-2/kivi"></script>
+<script src="../../../lib/tausta-1/soitin.js"></script>
+<script>
+window.AiPelitTausta?.select(['../musiikki-1/talvi', 0.615], {
+  default: [['../tehosteet-2/kivi', 0.94]],
+  release: [['../tehosteet-2/suksi', 0.8], ['../tehosteet-2/hyppyri', 1.3]],
+  settle: [['../tehosteet-2/pulkka', 0.8], ['../tehosteet-4/tikka', 0.86]],
+  brush: [['../tehosteet-3/pituushyppy', 1.16], ['../tehosteet-8/koipeliini', 1.35]],
+});
+</script>
 <script src="../../../back.js"></script>
 </body>
 </html>
