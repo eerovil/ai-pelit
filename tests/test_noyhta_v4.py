@@ -562,6 +562,35 @@ def test_a_wrong_catch_plays_its_gag_and_the_fishing_goes_on(game, name):  # C2
     assert page.evaluate("settle()") and page.evaluate("[G.i, G.P.hits, G.P.out, G.P.l, G.N.y]") == [13, 0, 0, 34, 176]
 
 
+@pytest.mark.parametrize("t", [1, 5, 9.5])
+@pytest.mark.parametrize("name, hits", [("osuma", 0), ("osuma", 1), ("pallokala", 0), ("ankerias", 0)])
+def test_nothing_jumps_when_a_fishing_gag_ends(game, name, hits, t):  # C2
+    page = game(save={"nyt": 13, "auki": 13, "gagit": {}})
+    open_scene(page, 13)
+    # Steer the falling hook to the wanted one, through the others.
+    page.evaluate("""([name, hits, t]) => { const P = G.P; Object.assign(P, { go: true, t, sw: 0.9, hits }); step(1 / 60); P.out = 1;
+      const c = { osuma: P.octo, pallokala: P.puffer, ankerias: P.eel }[name], up = name === 'osuma' ? 48 : 0;
+      for (const o of [P.octo, P.puffer, P.eel]) if (o !== c) Object.defineProperty(o, 'y', { configurable: true, get: () => 900, set() {} });
+      for (let k = 0; k < 120 && !G.act; k++) { P.a = Math.atan2(c.x - FISH.tip[0], c.y - up - FISH.tip[1]); step(1 / 60); }
+      for (const o of [P.octo, P.puffer, P.eel]) if (o !== c) { delete o.y; o.y = 0; } }""", [name, hits, t])
+    assert saved(page)["gagit"] == {"onki:" + name: 1} and page.evaluate("!!G.act")
+    jumps = page.evaluate("""() => { const at = () => { const P = G.P; return { octo: P.octo.x, puffer: P.puffer.x, eel: P.eel.x, mouse: G.M.x, hero: G.N.x, hook: P.a * 100 }; };
+      let was; for (let k = 0; k < 3600 && G.act; k++) { was = at(); step(1 / 60); } step(1 / 60); const now = at(); return Object.fromEntries(Object.keys(was).map(k => [k, Math.abs(now[k] - was[k])])); }""")
+    assert max(jumps.values()) < 8, jumps
+
+
+def test_the_stuck_swordfish_is_tapped_where_it_is_drawn(game):  # C1
+    page = game(save={"nyt": 14, "auki": 14, "gagit": {}})
+    open_scene(page, 14)
+    pick(page, "kello")
+    assert page.evaluate("settle()")
+    tap(page, 220, 152)  # the empty hull on the other side of the mast
+    assert "hylky:miekkakala" not in saved(page)["gagit"]
+    assert page.evaluate("settle()")
+    tap(page, 88, 152)  # the drawn body; fixed numbers, because hot() is what was wrong
+    assert saved(page)["gagit"].get("hylky:miekkakala") == 1
+
+
 def test_a_missed_drop_comes_back_and_makes_the_next_easier(game):  # C2
     page = game(save={"nyt": 13, "auki": 13, "gagit": {}})
     open_scene(page, 13)

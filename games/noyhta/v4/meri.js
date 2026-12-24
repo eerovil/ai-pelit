@@ -78,7 +78,7 @@ const wreck = {
   },
   hot: P => [
     { x: 34, y: 214, r: 38, id: 'kello' }, { x: 96, y: FLOOR + 46, r: 36, id: 'simpukka' }, { x: 322, y: FLOOR + 10, r: 38, id: 'merihevonen' }, P.lock ? { x: 212, y: FLOOR - 24, r: 38, nope: 'lukko', at: 210 } : { x: 212, y: FLOOR - 24, r: 40, id: 'arkku' },
-    ...(P.stuck ? [{ x: P.fish.x + 66, y: P.fish.y, r: 42, id: 'miekkakala' }] : []),
+    ...(P.stuck ? [{ x: P.fish.x - 66, y: P.fish.y, r: 42, id: 'miekkakala' }] : []),
   ],
   next: P => (P.stuck ? 'miekkakala' : P.lock ? 'kello' : 'arkku'),
   gag: {
