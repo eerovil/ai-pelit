@@ -243,8 +243,9 @@ def test_y11_everything_fits_and_turning_keeps_the_round(site, context, w, h):
     start(page)
     page.wait_for_function("game.s > 50")
     assert page.evaluate(fits, ["aika", "pisteet", "mittari"])
-    s = page.evaluate("game.s")
     turn(page, {"width": h, "height": w})
+    # Count progress after the turn. Leaving fullscreen can take several frames.
+    s = page.evaluate("game.s")
     page.wait_for_function(f"mode === 'play' && game.s > {s} + 20 && G3D.rd.domElement.width / G3D.rd.domElement.height > 0")
     ratio = page.evaluate("[G3D.rd.domElement.width / G3D.rd.domElement.height, innerWidth / innerHeight]")
     assert abs(ratio[0] - ratio[1]) < 0.02
