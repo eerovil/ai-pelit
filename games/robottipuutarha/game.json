@@ -1,0 +1,8 @@
+{
+  "title": "Robottipuutarha",
+  "description": "Opi ohjelmoimaan: rakenna palikoista ohjelma, joka ohjaa robottia puutarhassa. 51 pulmaa toistosta ehtoihin ja muuttujiin.",
+  "category": "rauhalliset",
+  "versions": [
+    {"n": 1, "date": "2026-12-24", "note": "Ensimmäinen versio: seitsemän aluetta, 51 pulmaa, virhejahteja ja ennustustehtäviä, ja oma ohjelma näkyy myös Pythonina.", "request": "Koodauksen/ohjelmointi ajattelun opettava peli", "issue": "eerovil/ai-pelit#829"}
+  ]
+}
