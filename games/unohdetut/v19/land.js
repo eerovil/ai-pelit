@@ -93,6 +93,7 @@ const Land=(()=>{
     ['=',1, 54,-28, 57,-35, 54,-40, 49,-43],
     ['.',2, 50,-45, 58,-46, 62,-52, 55,-57, 48,-53],
   ];
+  paths.push(['=',.8,48,-53,47,-56,47,-57],['=',.8,55,-56,55,-57]);
   const marks=new Map();
   function mark(x,z,c) {
     const key=block(x,z);
@@ -130,7 +131,7 @@ const Land=(()=>{
         const edit=patch?.get(x+','+z);
         let c=raw || (x>=34 || x>=22 && z>=-5 || x<0 && z<-37?'~':'#');
         if(c==='G' && id!=='2:saari' && id!=='2:selka') c=',';
-        if(edit && '#~.,oX'.includes(c)) c=edit;
+        if(edit && chapter(id)<=2 && '#~.,oX'.includes(c)) c=edit;
         if(!a) c='?';
         if((x===36 || z===-36 && x>=36) && '.,='.includes(c)) c=x===36?'L':'K';
         const kind=(a?.chapter?Chapters.get(a.chapter).letters:LETTER)?.[c];
@@ -186,9 +187,15 @@ const Land=(()=>{
     g.area='maa';
     g.foes=[];
   }
+  // A shared creature and its projectiles stay on the side where it spawned.
+  function boundary(x,z) {
+    const id=region(Math.floor(x/CELL),Math.floor(z/CELL));
+    return chapter(id)<3 ? 0 : id==='3:maki'?id:chapter(id);
+  }
   function blocked(g,c,x,z) {
+    if(g.boundary!==undefined && boundary(mid(x),mid(z))!==g.boundary) return true;
     if(c==='?' || g.ground && !g.ground.has(block(x,z))) return true;
-    if(index.has(block(x,z)) && !Chapters.unlocked(g,region(x,z)) && g.client) return true;
+    if(index.has(block(x,z)) && !Chapters.unlocked(g,region(x,z)) && (g.client || g.session)) return true;
     if(c==='L') return !(g.chapter>=2);
     if(c==='K') return !(g.chapter>2 || g.chapter===2 && g.q>=2);
     if(!g.sword && g.heroes?.length===1 && g.client && region(x,z)!=='kyla') return true;
@@ -197,12 +204,13 @@ const Land=(()=>{
   function permits(g,o) {
     if(g?.area!=='maa') return true;
     const id=region(Math.floor(o.x/CELL),Math.floor(o.z/CELL));
+    if(chapter(id)>2) return Chapters.unlocked(g,id);
     if(id==='kyla') return true;
     if(!g.sword) return false;
     if(id==='korpi') return g.open;
     if(id==='2:saari') return g.chapter>=2;
     if(id==='2:selka') return g.chapter>2 || g.chapter===2 && g.q>=2;
-    return true;
+    return id==='metsa';
   }
   // The destination may be behind a wood or across the bay. Cache the
   // walking directions until a quest, an obstacle or the target changes.
@@ -212,7 +220,7 @@ const Land=(()=>{
     const h=g.heroes[0],x=Math.floor(h.x/CELL),z=Math.floor(h.z/CELL);
     const tx=Math.floor(goal.x/CELL),tz=Math.floor(goal.z/CELL);
     if(Math.hypot(tx-x,tz-z)<3) return goal;
-    const tag=[g.chapter,g.q,g.open,tx,tz,!!AREAS['2:saari']].join();
+    const tag=[g.chapter,g.q,g.open,tx,tz,...Chapters.loaded.keys()].join();
     if(tag!==routeKey) {
       routeKey=tag;
       const view={...g,ground:null},queue=[[tx,tz]];
@@ -256,7 +264,8 @@ const Land=(()=>{
   }
   function target(g) {
     const h=g.heroes[0];
-    if(g.chapter>=2) {
+    if(g.chapter>2) return Chapters.get(g.chapter)?.target?.(g);
+    if(g.chapter===2) {
       if(g.q===3) return null;
       if(g.q===2) return g.foes.find(f=>f.kind==='turso') || {x:mid(48),z:mid(-52)};
       return {x:mid(48),z:mid(-31)};
@@ -266,6 +275,6 @@ const Land=(()=>{
     return null;
   }
   Object.defineProperty(AREAS,'maa',{value:{name:'Pohjan polut',theme:'kyla',map:[]}});
-  return {sites,paths,size,register,fires,chapter,needed,origins,outside,point,region,here,around,block,get,tile,trim,cells,local,enterWorld,blocked,permits,guide,target,cache};
+  return {boundary,sites,paths,size,register,fires,chapter,needed,origins,outside,point,region,here,around,block,get,tile,trim,cells,local,enterWorld,blocked,permits,guide,target,cache};
 })();
 if(typeof window==='undefined') globalThis.Land=Land;

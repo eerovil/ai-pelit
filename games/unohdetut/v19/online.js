@@ -2,6 +2,7 @@
 // Only input changes go up. Enemy and player positions always come from the world.
 const WorldLink = (() => {
   let unlock, waiting=0, deadline=0, actionName;
+  let updatingUntil=0;
   let socket, retry, watchdog, attempts=0, seq=0, sent='', next=0, slow=false;
   let ready=false, pending={}, previousInput={}, tracks=new Map(), stopped=false;
   const notice = message => {
@@ -49,6 +50,14 @@ const WorldLink = (() => {
       4004:'Paikka vapautettiin toiselle pelaajalle. Avaa peli uudelleen jatkaaksesi.',
       4003:'Maailmaan ei päästy. Palaa pelilistaan ja yritä uudelleen.'
     };
+    if(code===4002) {
+      updatingUntil ||= Date.now()+15*60000;
+      if(Date.now()<updatingUntil) {
+        notice('Maailmaa päivitetään. Yritetään pian uudelleen…');
+        retry=setTimeout(connect,Math.min(20000,updatingUntil-Date.now()));
+        return;
+      }
+    }
     if (permanent[code]) { stop(permanent[code]); return; }
     let delay=Math.min(30000,(1000+Math.random()*500)*2**Math.min(5,attempts++));
     if (code===4008) {
@@ -81,16 +90,21 @@ const WorldLink = (() => {
       retry=setTimeout(connect,until-Date.now()+1000);
       return;
     }
-    notice('Etsitään yhteistä maailmaa…');
+    if(updatingUntil && Date.now()>=updatingUntil) return stop('Päivitä peli palaamalla pelilistaan.');
+    if(!updatingUntil) notice('Etsitään yhteistä maailmaa…');
     const ws=socket=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/api/unohdetut');
     arm(ws);
     ws.onclose=e=>offline(ws,e.code);
     ws.onopen=()=>{
+      if(updatingUntil) ws.send(JSON.stringify({v:19,seq:1,probe:true}));
+      else join();
+    };
+    function join() {
       if (ws!==socket) return;
       let name='';
       try { name=localStorage.getItem('ai-pelit:_pelaaja:nimi'); } catch {}
       seq=0; sent=''; next=0; pending={}; previousInput={};
-      const greeting={v:17,key:game.key,name,outfit:AiPelitOutfits.current()?.id,save:pack(game)};
+      const greeting={v:19,key:game.key,name,outfit:AiPelitOutfits.current()?.id,save:pack(game)};
       send({},greeting);
     };
     soundscape.reset();
@@ -100,6 +114,11 @@ const WorldLink = (() => {
       if (ws!==socket) return;
       arm(ws);
       const state=JSON.parse(e.data);
+      if(updatingUntil && state.version===19) {
+        updatingUntil=0;
+        join();
+        return;
+      }
       if(!displayable(state)) {
         soundscape.reset(); latest=null; ready=false; letGo();
         notice('Pelitiedot puuttuvat. Odotetaan maailmaa…');
@@ -291,6 +310,8 @@ const WorldLink = (() => {
   let retryLand=0, loadingLand=false;
   function preload() {
     const wanted=new Set([game.chapter]);
+    // The route from the old forest fires to Pohjola crosses the lake.
+    if(game.chapter===3 && Land.chapter(Land.here(game))===1) wanted.add(2);
     for(const key of Land.around(game.heroes[0])) for(const n of Land.needed(key)) wanted.add(n);
     Chapters.prune(wanted);
     const missing=[...wanted].filter(n=>!Chapters.get(n));
@@ -319,10 +340,11 @@ const WorldLink = (() => {
     if(s.area==='maa') game.client=7;
     const change=game.area!==s.area || (s.generation??0)!==generation;
     // Only the server can complete a conversation.
-    const before={q:game.q,fire:game.fire,sword:game.sword};
+    const before={chapter:game.chapter,q:game.q,fire:game.fire,sword:game.sword};
     const {q,met,sword,fire,open,rest,rev}=s.save;
     Object.assign(game,{chapter:s.save.story.chapter,q,met,sword,fire,open});
     game.population=s.population;
+    game.lights=s.lights||[];
     Object.assign(game,{rest,rev,area:s.area,down:s.down,foes:s.foes,shots:s.shots,drops:s.drops,fx:s.fx,others:s.others});
     game.foes=s.foes.filter(f=>KIND[f.kind]);
     aim=game.foes.map(f=>({...f}));
@@ -379,7 +401,8 @@ const WorldLink = (() => {
   function start() {
     // One writer for the entire session, including migration and restart.
     // keep() also checks the menu's original value after acquiring this lock.
-    notice('Etsitään yhteistä maailmaa…');
+    if(updatingUntil && Date.now()>=updatingUntil) return stop('Päivitä peli palaamalla pelilistaan.');
+    if(!updatingUntil) notice('Etsitään yhteistä maailmaa…');
     if (!navigator.locks) return stop('Päivitä selain, jotta peli voi tallentaa turvallisesti.');
     navigator.locks.request(KEY+'maailma',{ifAvailable:true},lock=>{
       if (!lock) return stop('Peli on auki toisessa ikkunassa. Sulje se ja avaa peli uudelleen.');

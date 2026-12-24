@@ -347,6 +347,7 @@
           if (state.scorePrompt) AiPelitScores.prompt();
         } else if (state.phase === 'lose') {
           save('kierros', null);
+          window.AiPelitTausta?.effect('empty');
           openMenu('Siirrot loppuivat — yritä uudelleen!', 'Yritä uudelleen', state.level);
         }
       }
@@ -372,6 +373,7 @@
           if (!window.AiPelitTausta?.effect()) sound('valinta', { vol: 0.12 });
         } else {
           selected = -1;
+          window.AiPelitTausta?.effect('reject');
           motion = { before: before, a: a, b: b, at: Date.now(), back: true };
         }
         ask();
@@ -409,8 +411,14 @@
             m = { before: motion.before, a: motion.a, b: motion.b, t: age / 160 };
           else if (!motion.back) {
             var step = Math.floor((age - 160) / 260);
+            if (step < motion.frames.length && step > (motion.heard ?? -1)) {
+              motion.heard = step;
+              window.AiPelitTausta?.effect('fall', { rate: 1 + .09 * Math.min(step, 5) });
+            }
             if (step < motion.frames.length) m = { frame: motion.frames[step], t: ((age - 160) % 260) / 260 };
             else {
+              if (motion.shuffled) window.AiPelitTausta?.effect('shuffle');
+              else if (motion.frames.length > 1) window.AiPelitTausta?.effect('basket');
               var ended = motion.end;
               motion = null;
               if (ended) {
@@ -503,6 +511,8 @@
         if (!pointer) return;
         var q = cellAt(e.clientX, e.clientY);
         if (q >= 0) {
+          if (selected < 0 || selected === q)
+            window.AiPelitTausta?.effect('select', { rate: selected < 0 ? 1 : .78 });
           if (selected < 0) selected = q;
           else if (selected !== q) play(selected, q);
           else selected = -1;
@@ -520,7 +530,18 @@
       };
       openMenu('');
     </script>
-    <script src="../../../lib/musiikki-9/soitin.js" data-theme="rauha" data-effect="marjakori"></script>
+    <script src="../../../lib/tausta-1/soitin.js"></script>
+<script>
+window.AiPelitTausta?.select(['../musiikki-9/rauha', .745], {
+  default: [['../tehosteet-9/marjakori', 2.2], ['../tehosteet-9/shakki', 1.1]],
+  select: [['../aanet-5/naksu', .55], ['../aanet-5/pop', .43]],
+  reject: [['../aanet-5/osuma', .21]],
+  fall: [['../tehosteet-8/kameleontti', .93], ['../aanet-5/kupla', .24], ['../aanet-5/nams', .37]],
+  basket: [['../aanet-5/puu', .27]],
+  shuffle: [['../aanet-5/suhahdus', .22]],
+  empty: [['../aanet-5/tomahdys', .14]],
+});
+</script>
     <script src="../../../back.js"></script>
   </body>
 </html>

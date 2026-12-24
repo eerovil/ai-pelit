@@ -1,4 +1,4 @@
-"""Unohdetut v18 (#794): chapters 1 and 2 of the big role-playing game.
+"""Unohdetut Pohjola (#723): chapters 1–3 of the big role-playing game.
 
 The rules (world.js, foes.js, chapters.js are plain functions) are tested in the page on games of their
 own, the rest by playing with fingers. Case numbers (A1...) are the acceptance cases on the issue."""
@@ -10,7 +10,7 @@ import pytest
 from conftest import ROOT, turn
 
 pytestmark = pytest.mark.alone
-URL = "games/unohdetut/v18/"
+URL = "games/unohdetut/v19/"
 KEY = "ai-pelit:unohdetut:"
 FINGER = """([t, id, x, y]) => document.getElementById('c').dispatchEvent(new PointerEvent(t,
   { pointerId: id, clientX: x, clientY: y, bubbles: true, pointerType: 'touch' }))"""
@@ -108,7 +108,7 @@ def simulation(page):
       const world=window.sim=new SharedWorld(db);
       let p;
       WorldLink.start=()=>{
-        p=window.player=world.join('test',pack(game),'Testi','haalari',17);
+        p=window.player=world.join('test',pack(game),'Testi','haalari',19);
         game.key='0'.repeat(32); keep();
         WorldLink.receive({...structuredClone(world.snapshot(p)),age:undefined});
       };
@@ -390,7 +390,18 @@ def test_a3_idle_and_a7_update(site,context):
       for(let i=0;i<600;i++) tick(1/60);
     }""")
     assert p.evaluate("sent.length")==1
-    p.evaluate("ws.onclose({code:4002})")
+    p.evaluate("""() => {
+      const original=Date.now();
+      Date.now=()=>original;
+      const timer=window.setTimeout;
+      window.setTimeout=(fn,ms,...a)=>ms===20000?(window.retryWorld=fn):timer(fn,ms,...a);
+      ws.onclose({code:4002});
+      window.advanceTime=()=>Date.now=()=>original+900001;
+    }""")
+    assert 'Maailmaa päivitetään' in p.inner_text('#network')
+    p.evaluate('retryWorld()')
+    assert p.evaluate('sent.at(-1)')=={'v':19,'seq':1,'probe':True}
+    p.evaluate('advanceTime();ws.onclose({code:4002})')
     assert "Päivitä" in p.inner_text('#network')
     assert not p.errors
 
@@ -428,7 +439,7 @@ def test_reconnect_during_smith_dialogue_never_grants_local_sword(site, context)
     assert p.is_hidden('#ai-pelit-back')
     p.evaluate("ws.onclose({code:1006})")
     assert p.is_visible('#ai-pelit-back')
-    p.wait_for_function('sent.filter(m=>m.v===17).length===2')
+    p.wait_for_function('sent.filter(m=>m.v===19).length===2')
     assert p.evaluate("sent.at(-1).talk===null && mode==='play' && $('talk').hidden")
     p.evaluate("""() => {
       reply(); startTalk('paja');
@@ -518,7 +529,7 @@ def test_v3_one_choice_waits_for_its_own_reply(site, context):
     }""")
     p.tap('#go')
     p.wait_for_function('window.sent.length===1')
-    assert p.evaluate('sent[0].v===17 && !sent[0].save.path')
+    assert p.evaluate('sent[0].v===19 && !sent[0].save.path')
     p.evaluate('reply()')
     p.tap('#points')
     p.tap('[data-act="stat0"]')
@@ -534,7 +545,8 @@ def test_v3_one_choice_waits_for_its_own_reply(site, context):
 def test_lake_by_fingers(site, context):
     page = open_game(site, context, save(q=8, lvl=4, rest={"area":"kyla","x":17,"z":17}))
     page.click("#go")
-    got = page.evaluate(PLAY, ["game.chapter===2 && game.q===3 && mode==='play'", 300])
+    page.evaluate("Chapters.load(3)")
+    got = page.evaluate(PLAY, ["game.chapter===3 && game.q===0 && mode==='play'", 300])
     assert got["ok"], str(got)
     assert got["areas"] == ["kyla", "metsa", "2:saari", "2:sydan", "2:selka"]
     assert any("lainatulla" in line for line in got["said"])
@@ -542,7 +554,7 @@ def test_lake_by_fingers(site, context):
     print("lake seconds, falls, level", got["s"], got["falls"], got["lvl"])
     page.reload()
     page.click("#go")
-    assert page.evaluate("[game.chapter,game.q,Land.here(game)]") == [2,3,"2:selka"]
+    assert page.evaluate("[game.chapter,game.q,Land.here(game)]") == [3,0,"2:selka"]
     assert not page.errors
 
 
@@ -600,7 +612,7 @@ def test_m1_m2_map_all_fires(site, context, width, height):
     assert p.is_visible("[data-act=atlas]")
     p.tap("#resume")
     p.evaluate("""() => {
-      for(let n=3;n<=102;n++) {
+      for(let n=4;n<=103;n++) {
         Land.register(n,{name:'Maa '+n,land:{koti:[100*n,0,10,10]}});
         Chapters.add(n,()=>{throw Error('map loaded a chapter')});
       }
@@ -608,8 +620,8 @@ def test_m1_m2_map_all_fires(site, context, width, height):
     }""")
     p.tap("#atlas",timeout=2000)
     p.tap('[data-act="zoom"]')
-    assert p.locator('.region').count()==102
-    p.tap('[data-act="region102"]')
+    assert p.locator('.region').count()==103
+    p.tap('[data-act="region103"]')
     assert p.evaluate("[...Land.cache.keys()].join()===beforeMap && Chapters.loaded.size===2")
     p.tap('[data-act="home"]')
     destination = "metsa" if width == 360 else "2:selka"
@@ -1056,7 +1068,7 @@ def test_w5_distant_chapters_do_not_build_on_the_phone(site,context):
         return [blocks,geometries,Chapters.loaded.size,reads];
       }
       const home=draw();
-      for(let n=3;n<=100;n++) {
+      for(let n=4;n<=100;n++) {
         Land.register(n,{land:{bank:[n*48,0,12,12]}});
         Chapters.add(n,()=>{
           reads++;
@@ -1064,7 +1076,7 @@ def test_w5_distant_chapters_do_not_build_on_the_phone(site,context):
         });
       }
       const expanded=draw(),samples=[];
-      for(const n of [100,4,50,82,11,69,93,3]) {
+      for(const n of [100,4,50,82,11,69,93,5]) {
         game.generation++;
         h.x=mid(n*48+3); h.z=mid(3);
         Chapters.prune(new Set([n,100]));
@@ -1526,8 +1538,8 @@ def test_joint_transitions_and_release(page):
       };
       G3D.dress(null);
       const g=newGame(), frames=[], releases=[], spells=[];
-      const archer=sim.join('archer',pack(g),'Testi A','haalari',10);
-      const observer=sim.join('observer',pack(g),'Testi B','haalari',10);
+      const archer=sim.join('archer',pack(g),'Testi A','haalari',19);
+      const observer=sim.join('observer',pack(g),'Testi B','haalari',19);
       const h=g.heroes[0];
       archer.h=h;
       archer.g.sword=true;
@@ -1669,6 +1681,56 @@ def test_v16_bag_ice_and_staff(page):
     assert {'rune','slide','wind','ketju'} <= set(heard)
     assert heard.count('bag') == 2
 
+
+def test_pohjola_hohde_and_turn_mid_dive(site, context, tmp_path):
+    p = open_game(site, context, save(q=8, lvl=10, rest={"area":"kyla","x":17,"z":17}))
+    p.click("#go")
+    p.evaluate("""async () => {
+      window.HOLD=true;
+      await Promise.all([Chapters.load(2),Chapters.load(3)]);
+      sim.change(player,()=>Object.assign(player.g,{chapter:3,q:1}));
+      window.moveNorth=(x,z)=>{
+        Object.assign(player.h,{x:mid(x),z:mid(z)});
+        WorldLink.tick({},.01);
+      };
+      window.paintNorth=()=>{
+        G3D.draw(game,.1,performance.now());
+        hud(.01);
+        Satchel.refresh(.1);
+      };
+      moveNorth(51,-86);
+      paintNorth();
+    }""")
+    p.tap('#points')
+    p.tap('[data-act=glow]',timeout=2500)
+    p.tap('#resume',timeout=1500)
+    p.evaluate("""() => {
+      WorldLink.tick({cast:true,spell:1},.01);
+      paintNorth();
+    }""")
+    assert p.evaluate("[game.q,game.lights.length]") == [2,1]
+    p.evaluate("""() => {
+      if(mode!=='card') throw Error('missing crossing memory');
+      while(mode==='card') {
+        lineT=-1e4;
+        document.getElementById('card').dispatchEvent(new PointerEvent('pointerup'));
+      }
+      moveNorth(51,-95);
+      WorldLink.tick({},.81);
+      WorldLink.tick({cast:true,spell:2},.01);
+      for(let i=0;i<6;i++) paintNorth();
+      if(!document.getElementById('tasks').textContent.includes('Louhi')) throw Error('stale objective');
+    }""")
+    assert p.evaluate("game.foes.some(f=>f.move==='dive' && f.st==='wind')")
+    p.screenshot(path=tmp_path / 'dive.png')
+    turn(p, {"width": 740,"height": 360})
+    p.evaluate("resize(); paintNorth()")
+    p.screenshot(path=tmp_path / 'sideways.png')
+    p.evaluate("""() => {
+      for(let i=0;i<92;i++) WorldLink.tick({},1/60);
+      paintNorth();
+    }""")
+    assert p.evaluate("game.foes.some(f=>f.kind==='louhi' && f.st==='stun' && f.t>2)")
 
 @pytest.mark.parametrize("width,height", [(360, 640), (740, 360)])
 def test_g2_turso_recommendation_and_recovery(site, context, width, height):
