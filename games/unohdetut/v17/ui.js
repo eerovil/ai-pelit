@@ -68,7 +68,7 @@ const SOUND = {
   hit:['osuma',.35], ouch:['potku',.35,.8], dodge:['suhahdus',.16,.9],
   cast:['suhahdus',.25,.6], blast:['tomahdys',.35,1.2], slam:['tomahdys',.4,.7],
   crash:['puu',.45,.6], burn:['jaa',.35], throw:['jaa',.16,1.6], level:['nousu',.3],
-  heal:['nams',.26], rest:['onnistui',.25], charge:['karhu',.35,.7], rage:['karhu',.4,.6],
+  hint:['kaiku',.12], heal:['nams',.26], rest:['onnistui',.25], charge:['karhu',.35,.7], rage:['karhu',.4,.6],
   down:['tappio',.25], fell:['puu',.25,1.2], wake:['kaiku',.18], area:['gongi',.13]
 };
 function eventSound([k,x,z,a,armour]) {

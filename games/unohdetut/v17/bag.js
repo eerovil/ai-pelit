@@ -104,7 +104,7 @@ const Satchel=(()=>{
     const points=b.refund?0:stats+skills, story=Chapters.get(game.chapter||1);
     const nearby=Saga.local(game).map(e=>Saga.job(e,b,h.lvl)).find(j=>
       j.q!==4 && !(j.doing && j.hunt) && Saga.near(game,j.target));
-    const task=nearby?'! '+nearby.text+' · Tehtävät':story.goals[game.q];
+    const task=nearby && !spotNear(game,h)?'! '+nearby.text+' · Tehtävät':story.goals[game.q];
     $('gain').hidden=!free || !announce || msgT>0;
     $('caption').hidden=!free || announce || msgT>0 || caption>=INTRO.length;
     if(!$('caption').hidden) {

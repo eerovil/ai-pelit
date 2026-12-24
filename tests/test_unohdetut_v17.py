@@ -1668,3 +1668,24 @@ def test_v16_bag_ice_and_staff(page):
     heard = page.evaluate("heard")
     assert {'rune','slide','wind','ketju'} <= set(heard)
     assert heard.count('bag') == 2
+
+
+@pytest.mark.parametrize("width,height", [(360, 640), (740, 360)])
+def test_g2_turso_recommendation_and_recovery(site, context, width, height):
+    p = open_game(site, context, save(q=8, lvl=5, rest=dict(area='kyla', x=17, z=17)),
+                  dict(width=width, height=height))
+    start(p)
+    p.evaluate("""() => {
+      window.HOLD=true;
+      Object.assign(player.g,{chapter:2,q:2});
+      Object.assign(player.h,{x:mid(49),z:mid(-18)});
+      player.g.ground=new Set(Land.around(player.h));
+      WorldLink.receive(structuredClone(sim.snapshot(player)));
+      game.fx=[['wake']]; happened(); Satchel.refresh();
+    }""")
+    assert "Kalastaja" in p.evaluate("msg")
+    p.tap("#tasks")
+    assert "Iku-Turso · suositus taso 7" in p.locator("body").inner_text()
+    p.tap('[data-act="job:3:0:0"]')
+    assert "Tutki siimanpää" in p.locator("body").inner_text()
+    assert not p.errors
