@@ -1,0 +1,14 @@
+{
+  "title": "Ralli",
+  "description": "Aja ralliauton ratissa kolme erikoiskoetta soralla, yösateessa ja lumella kartturin nuottien mukaan.",
+  "category": "vauhti",
+  "versions": [
+    {
+      "n": 1,
+      "date": "2026-12-24",
+      "note": "Ensimmäinen versio: kolme erikoiskoetta auton sisältä kuvattuna.",
+      "request": "Realistinen ralli peli. Kuvattu auton sisältä",
+      "issue": "eerovil/ai-pelit#784"
+    }
+  ]
+}

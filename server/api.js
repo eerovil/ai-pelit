@@ -99,6 +99,7 @@ export const GAMES = {
   'lattia-on-laavaa': { order: 'high', boards: /^huone-[1-4]$/, first: 'huone-1' }, // longest time alone on one's feet per room, tenths of a second (#488)
   lentokone: { order: 'high', boards: /^reitti-[1-5]$/, first: 'reitti-1' }, // points for one landing, per route (#533)
   crossi: { order: 'low', boards: /^rata-([1-9]|1[0-2])$/, first: 'rata-1' }, // fastest time per course, seconds, 5 s for each sausage missed (#756)
+  ralli: { order: 'low', boards: /^(ralli|ek-[1-3])$/, first: 'ralli' }, // fastest whole rally, and fastest time per special stage, seconds (#784)
   mohkale: { order: 'high', boards: /^main$/ }, // points for one run: money earned, plus a bonus for the days left when the rock broke up (#605)
 };
 
