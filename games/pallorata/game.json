@@ -65,6 +65,13 @@
       "note": "Peli sai hiljaisen taustamusiikin ja oman äänen tähden keräykselle.",
       "request": "Lisää yhteinen hiljainen taustamusiikki, erillinen muistava musiikkikytkin ja pelikohtainen äänitehoste. Säilytä vanhat äänet varalla.",
       "issue": "eerovil/ai-pelit#746"
+    },
+    {
+      "n": 10,
+      "date": "2026-12-24",
+      "note": "Radan pinnat ja reunalta putoaminen saivat omat äänensä, ja musiikki kuuluu selvemmin.",
+      "request": "Runsaasti tilanteeseen sopivia tehosteita ja kuuluva musiikki kuten Unohdetut v16.",
+      "issue": "eerovil/ai-pelit#812"
     }
   ]
 }

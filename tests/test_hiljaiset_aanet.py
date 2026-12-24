@@ -18,9 +18,9 @@ VERSIONS = [
     "games/jaan-alla/v11", "games/jalkapallo/v5", "games/kaahari/v8", "games/kaaosrata/v8",
     "games/keihas/v22", "games/kirkkis/v11", "games/korkeushyppy/v19", "games/kuula/v16",
     "games/lentopallo/v8", "games/makihyppy/v16", "games/molkky/v8", "games/moukari/v18",
-    "games/orava/v8", "games/pallorata/v9", "games/pilkki/v6", "games/pituushyppy/v22",
+    "games/orava/v8", "games/pallorata/v10", "games/pilkki/v6", "games/pituushyppy/v22",
     "games/puhelinkoppi/v11", "games/seivashyppy/v20", "games/skuutti/v6", "games/sormiskeitti/v11",
-    "games/tikka/v8", "games/trampoliini/v12", "games/voimistelu/v15", "games/vuoristorata/v5",
+    "games/tikka/v8", "games/trampoliini/v13", "games/voimistelu/v15", "games/vuoristorata/v5",
     "games/yoajo/v23", "games/last-signal/v16", "games/vauvan-syotto/v6",
 ]
 

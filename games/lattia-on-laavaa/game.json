@@ -58,6 +58,13 @@
       "note": "Peli sai hiljaisen taustamusiikin ja oman äänen laavaan putoamiselle.",
       "request": "Lisää yhteinen hiljainen taustamusiikki, erillinen muistava musiikkikytkin ja pelikohtainen äänitehoste. Säilytä vanhat äänet varalla.",
       "issue": "eerovil/ai-pelit#746"
+    },
+    {
+      "n": 9,
+      "date": "2026-12-24",
+      "note": "Hypyt, erilaiset laskeutumiset ja kohoava laava saivat omat äänensä, ja musiikki kuuluu selvemmin.",
+      "request": "Runsaasti tilanteeseen sopivia tehosteita ja kuuluva musiikki kuten Unohdetut v16.",
+      "issue": "eerovil/ai-pelit#812"
     }
   ]
 }
