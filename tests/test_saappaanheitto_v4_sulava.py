@@ -7,7 +7,7 @@ import math
 
 import pytest
 
-from yleisurheilu_glide import SAMPLE, even, pair
+from yleisurheilu_glide import even, pair
 
 PATH = "saappaanheitto/v4"
 URL = "games/saappaanheitto/v4/"
@@ -70,23 +70,27 @@ def unwrapped(xs):
     return out
 
 
+# A slow frame can span more than half a turn. Sample both angles in the
+# same draw call so the spectator's continuous angle identifies the lap.
+SAMPLE = """() => {
+  window.__xs = []; window.__got = []; window.__angles = [];
+  AiPelitRooms.on('message', () => window.__got.push(performance.now() / 1000));
+  const draw = window.drawFrame;
+  window.drawFrame = function (...args) {
+    if (th && !th.mine && window.__xs.length < 600) {
+      window.__xs.push([performance.now() / 1000, th.a, th.phase]);
+      window.__angles.push(K.glide()?.a);
+    }
+    return draw.apply(this, args);
+  };
+}"""
+
+
 def swing(site, browser, plan, dur, abort=0, jumps=()):
     """A friend's swing as `plan` drives it: (the frames the watching phone drew, when its messages came, the
     athlete's running angle at the swing's start and release, the watcher's page)."""
     athlete, watcher = pair(site, browser, PATH)
-    watcher.evaluate(SAMPLE, ["th", "a"])
-    # A slow frame can span more than half a turn. Save the spectator's continuous
-    # angle alongside the angle actually drawn so we can count those laps too.
-    watcher.evaluate("""() => {
-      const draw = window.drawFrame;
-      window.__angles = [];
-      window.drawFrame = function (...args) {
-        const n = window.__xs.length, angle = K.glide()?.a;
-        const result = draw.apply(this, args);
-        if (window.__xs.length > n) window.__angles.push(angle);
-        return result;
-      };
-    }""")
+    watcher.evaluate(SAMPLE)
     athlete.evaluate(DRIVE, [plan, dur, abort, list(jumps)])
     watcher.wait_for_function("th && th.phase === 'fly'", timeout=20000)
     watcher.wait_for_timeout(200)
