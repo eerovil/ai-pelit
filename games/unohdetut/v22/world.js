@@ -388,7 +388,10 @@ function unpack(s) {
   Object.assign(g, { chapter:s.story?.chapter??1, q: s.q, met: s.met.filter(m => m === 'martta' || m === 'onni'), sword: !!s.sword, fire: !!s.fire, open: !!s.open, rest: { area: s.rest.area, x: s.rest.x, z: s.rest.z } });
   if(g.chapter>=4) {
     Object.assign(g,{first:s.story.first,seen:s.story.seen});
-    if(!Chapters.get(4)?.validEnding({...g,heroes:[{path:s.path}]},!s.path)) return null;
+    if(g.chapter>4 && !s.path) {
+      // The phone stores just the choice bits. The world validates the choir.
+      if(!num(g.first,1,3) || !num(g.seen,1,7) || !(g.seen & (1<<(g.first-1)))) return null;
+    } else if(!Chapters.get(4)?.validEnding({...g,heroes:[{path:s.path}]},!s.path)) return null;
   } else if(s.story?.first!==undefined || s.story?.seen!==undefined) return null;
   h.lvl = s.lvl; h.xp = s.xp;
   h.maxHp = num(s.maxHp, 1, hpAt(h.lvl)) ? s.maxHp : hpAt(h.lvl);
