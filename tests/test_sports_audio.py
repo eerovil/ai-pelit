@@ -1,4 +1,4 @@
-"""The nine dispatchers shared by local play and room events (#742)."""
+"""The nine dispatchers shared by local play and room events (#742, #806)."""
 import json
 
 import pytest
@@ -46,6 +46,12 @@ def test_sports_audio(site, context, slug):
     page.wait_for_function("window.track = started.find(n => n.loop && n.buffer.duration > 29)")
     page.wait_for_function("AiPelitTausta.effect()")
     assert page.evaluate(f"performance.getEntriesByName(location.origin+'/lib/tehosteet-4/{slug}.mp3').length") == 1
+    assert page.evaluate("""() => {
+      const a = track.buffer.getChannelData(0);
+      const rms = Math.sqrt(a.reduce((s,x) => s+x*x, 0)/a.length);
+      const level = rms * track.nextNode.gain.value * track.nextNode.nextNode.gain.value;
+      return Math.abs(20*Math.log10(level)+36) < .5;
+    }""")
     page.tap("#ai-pelit-aani-mykista")
     assert page.evaluate("track.nextNode.nextNode.gain.value") == 0
     page.tap("#ai-pelit-aani-mykista")
@@ -65,9 +71,16 @@ def test_sports_audio(site, context, slug):
     assert page.evaluate(f"""() => {{
       started.length = 0;
       {event};
-      return started.length === 1 && started[0].context === track.context && !started[0].loop;
+      const main = started.filter(n => n.context === track.context);
+      return main.length === 1 && !main[0].loop;
     }}""")
     check_special_contacts(page, slug)
+    if slug not in ("frisbeegolf", "kiekkoammunta"):
+        page.wait_for_function("""() => {
+          started.length = 0;
+          for (const family of ['a','b']) AiPelitTausta.effect('default', {family});
+          return started.length === 2 && started[0].buffer !== started[1].buffer;
+        }""")
     page.reload()
     assert not page.evaluate("AiPelitTausta.enabled")
     page.tap("#ai-pelit-back")
@@ -108,6 +121,41 @@ def check_special_contacts(page, slug):
           }
         }""".replace("ACTION", action))
 
+    # Check event routing independently of readiness and the old fallback library.
+    action, expected = {
+        "jalkapallo": ("""
+          state='play'; owner={vx:5,vy:0}; tick(.25);tick(.25);
+          owner=null; tick(1); cheer();
+        """, ["dribble","net"]),
+        "lentopallo": ("""
+          mine=server={x:-.5,y:1,side:-1,hits:0}; players=[mine];
+          ball={x:-.5,y:3,vx:-2,vy:0}; touchSide=1; hit(mine);
+          ball.vx=-2; touchSide=1; hit(mine); pointSound(false); pointSound(true);
+        """, ["serve","block","sand"]),
+        "pingis": ("spinSound(0);spinSound(.7);evSound('bounce0',{});evSound('bounce1',{})",
+                   ["spin","table","table"]),
+        "pesis": ("""
+          eventSound('koppi');eventSound('kiinni');state='play';
+          runners=[{i:0,run:true,at:0}];hearEvents();
+          runners[0]={i:0,run:false,at:1};hearEvents();hearEvents();
+        """, ["glove","glove","base"]),
+        "kiekkoammunta": ("""
+          start('skeet');call();call();
+          const disc=round.discs[0];resolveDisc(disc,true);resolveDisc(disc,true);advance();
+        """, ["launcher","default","reload"]),
+        "frisbeegolf": ("""
+          landingSound('tree');landingSound('rock');landingSound('rattle');landingSound('basket');
+        """, ["brush","chains","chains"]),
+        "minigolf": ("sound('puu');sound('osuma');sound('naksu')", ["default","bank","cup"]),
+        "molkky": ("""
+          const e={hit:5,fall:3,land:0};sounds(e);sounds(e);settleSound(e);settleSound({});
+        """, ["default","fall","settle"]),
+        "tikka": ("""
+          for(const x of [0,60,166,200]) impactSound(scoreAt(x,0),{x,y:0});
+          sound('bust');
+        """, ["center","default","rim","miss"]),
+    }[slug]
+    # Run after the real-buffer checks below. Some setups replace the match state.
     if slug == "jalkapallo":
         assert sounds("kickSound(false);") == [1, []]
         assert sounds("""
@@ -116,7 +164,7 @@ def check_special_contacts(page, slug):
           players = [{t: 0, x: 0, y: 0, lunge: 1, stun: 0, cd: 0}];
           contest(1 / 60);
           if (owner !== players[0]) throw Error('No tackle');
-        """) == [0, ["potku"]]
+        """) == [1, []]
     elif slug == "lentopallo":
         assert sounds("""
           ball = {x: 0, y: 1, vx: 14, vy: 0};
@@ -129,9 +177,16 @@ def check_special_contacts(page, slug):
           const group = {...heard, hit: heard.hit + 3, fall: heard.fall + 1};
           sounds(group);
           sounds(group);
-        """) == [1, ["puu"]]
+        """) == [2, []]
     elif slug == "tikka":
-        assert sounds("sound('miss');") == [0, ["puu"]]
+        assert sounds("sound('miss');") == [1, []]
+
+    assert page.evaluate("""() => {
+      const calls=[], original=AiPelitTausta.effect;
+      AiPelitTausta.effect=(cue='default')=>{calls.push(cue); return true};
+      try { ACTION; return calls; }
+      finally { AiPelitTausta.effect=original; }
+    }""".replace("ACTION",action)) == expected
 
 
 def test_music_switch_retries_failed_theme(site, context):
@@ -157,4 +212,4 @@ def test_music_switch_retries_failed_theme(site, context):
     page.wait_for_function("loops === 1", timeout=5000)
     page.tap("#ai-pelit-musiikki")
     page.tap("#ai-pelit-musiikki")
-    assert page.evaluate("loops") == 1
+    page.wait_for_function("loops === 2")

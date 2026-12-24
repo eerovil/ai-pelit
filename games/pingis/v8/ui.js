@@ -67,11 +67,14 @@ function beep(f, d, vol) {
   } catch (e) {}
 }
 const sfx = (name, opts, f) => (S && S.play(name, opts)) || (f && beep(f, 0.06, 0.03));
+function spinSound(sp) {
+  if (Math.abs(sp) > 0.5) window.AiPelitTausta?.effect('spin', { rate: 1.7 });
+}
 function evSound(ev, b) {
-  if (ev === 'bounce0' || ev === 'bounce1') sfx('naksu', { vol: 0.3, rate: 1.1 + Math.random() * 0.1 }, 1400);
+  if (ev === 'bounce0' || ev === 'bounce1') window.AiPelitTausta?.effect('table', { vol: 0.7, rate: 1.35 }) || sfx('naksu', { vol: 0.3, rate: 1.1 + Math.random() * 0.1 }, 1400);
   else if (ev === 'net') sfx('verkko', { vol: 0.25 }, 200);
 }
-const hitSound = kind => window.AiPelitTausta?.effect(kind === 'smash' ? 1 : 0.75) || sfx('puu', { vol: kind === 'smash' ? 0.42 : 0.32, rate: kind === 'smash' ? 1.25 : 1.05 + Math.random() * 0.1 }, 900);
+const hitSound = kind => window.AiPelitTausta?.effect('default', { vol: kind === 'smash' ? 1 : 0.75 }) || sfx('puu', { vol: kind === 'smash' ? 0.42 : 0.32, rate: kind === 'smash' ? 1.25 : 1.05 + Math.random() * 0.1 }, 900);
 
 // ---- The game on this phone ----
 let mode = 'menu', game = null, view = 0, bats = null, brains = [null, null], acc = 0, rnd = rng(Date.now() >>> 0);
@@ -159,6 +162,7 @@ function hitBy(side, f) {
   game.flight = nf;
   b.swing = 1;
   hitSound(kind);
+  spinSound(nf.ball.sp);
   hooks.launched(nf);
 }
 function stepOnce(f) {

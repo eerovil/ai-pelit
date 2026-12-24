@@ -27,6 +27,13 @@
 <script src="../../../lib/grafiikka-3/grafiikka.js"></script>
 <script src="holes.js"></script><script src="flight.js"></script><script src="game.js"></script><script src="scene.js"></script><script src="ui.js"></script><script src="room.js"></script>
 <script>import('../../../lib/three-r187/three.module.js').then(initScene).catch(()=>{$('error').hidden=false;});</script>
-<script src="../../../lib/musiikki-4/soitin.js" data-theme="kentta" data-effect="frisbeegolf"></script>
+<script src="../../../lib/tausta-1/soitin.js"></script>
+<script>
+window.AiPelitTausta?.select(['../musiikki-4/kentta', 0.675], {
+  default: [['../tehosteet-4/frisbeegolf', 0.67]],
+  brush: [['../aanet-5/ruoho', 0.34], ['../aanet-5/hiekka', 0.14]],
+  chains: [['../aanet-5/ketju', 0.29], ['../aanet-5/rima', 0.22]],
+});
+</script>
 <script src="../../../back.js"></script>
 </body></html>

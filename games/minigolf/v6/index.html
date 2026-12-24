@@ -22,6 +22,13 @@
 <script src="../../../lib/aanet-5/aanet.js"></script>
 <script src="../../../lib/sulava-1/sulava.js"></script>
 <script src="holes.js"></script><script src="golf.js"></script><script src="game.js"></script><script src="draw.js"></script>
-<script src="../../../lib/musiikki-4/soitin.js" data-theme="kentta" data-effect="minigolf"></script>
+<script src="../../../lib/tausta-1/soitin.js"></script>
+<script>
+window.AiPelitTausta?.select(['../musiikki-4/kentta', 0.675], {
+  default: [['../tehosteet-4/minigolf', 1.33], ['../tehosteet-4/pingis', 0.8]],
+  bank: [['../tehosteet-4/tikka', 1], ['../tehosteet-4/molkky', 1]],
+  cup: [['../aanet-5/pop', 0.41], ['../tehosteet-4/pesis', 2]],
+});
+</script>
 <script src="../../../back.js"></script>
 </body></html>

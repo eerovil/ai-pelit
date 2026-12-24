@@ -366,7 +366,11 @@ const pinTrack = i => SM.pins[i] || (SM.pins[i] = AiPelitSulava.track({ keys: ['
 const heldSounds = [];
 function soundsDrawn() {
   const drawnT = world.k && SM.k && SM.k.time !== null ? SM.k.time : Infinity;
-  while (heldSounds.length && heldSounds[0][0] <= drawnT) sounds(heldSounds.shift()[1]);
+  while (heldSounds.length && heldSounds[0][0] <= drawnT) {
+    const [, ev, end] = heldSounds.shift();
+    sounds(ev);
+    if (end) settleSound(ev);
+  }
 }
 const myId = () => net.on ? R.me : 'me';
 // Who throws now: alone 'me' or 'cpu'; in a room each phone in turn, and the computer for a
@@ -425,6 +429,7 @@ function doThrow(a, exact) {
   aim = a; aimShown = true;
   launch(world, exact ? a : shaken(a));
   world.ev = { hit: 0, fall: 0, land: 0 };
+  heard = { ...world.ev };
   phase = 'fly'; phaseT = 0;
   S.play('suhahdus', { vol: 0.35, rate: 0.9 });
 }
@@ -438,10 +443,12 @@ function sounds(ev) {
   if (ev.land > heard.land) S.play('ruoho', { vol: 0.7, rate: 0.8 }) || tone(140, 0.08);
   if (ev.hit > heard.hit) {
     const vol = Math.min(1, 0.4 + (ev.hit - heard.hit) * 0.15);
-    window.AiPelitTausta?.effect(vol) || S.play('puu', { vol, rate: 0.95 + Math.random() * 0.2 }) || tone(420, 0.06);
+    window.AiPelitTausta?.effect('default', { vol }) || S.play('puu', { vol, rate: 0.95 + Math.random() * 0.2 }) || tone(420, 0.06);
   }
-  if (ev.fall > heard.fall) S.play('puu', { vol: 0.35, rate: 0.7, delay: 0.02 }) || tone(260, 0.05);
-  heard = { ...ev };
+  if (ev.fall > heard.fall) window.AiPelitTausta?.effect('fall', { rate: 0.76, delay: 0.04 }) || S.play('puu', { vol: 0.35, rate: 0.7, delay: 0.02 }) || tone(260, 0.05);
+  for (const key of ['hit', 'fall', 'land']) {
+    if (ev[key] > heard[key]) heard[key] = ev[key];
+  }
 }
 // The rules on the throw's points: exactly 50 wins, over it drops to 25, three misses in a row and
 // the player is out; the last one left in wins.
@@ -456,7 +463,11 @@ function rules(i, pts) {
   if (winner < 0 && left.length === 1) winner = left[0];
   return m;
 }
+function settleSound(ev) {
+  if (ev?.hit || ev?.fall) window.AiPelitTausta?.effect('settle', { vol: 0.65, rate: 0.8 });
+}
 function scoreThrow() {
+  settleSound(world.ev);
   const pts = pointsOf(world.pins);
   msg = rules(turn, pts);
   phase = 'show'; phaseT = 0; raised = false;
@@ -561,7 +572,11 @@ function applySnapshot(s) {
   if (phase !== was || throwN !== wasN) {
     if (throwN !== wasN) heldSounds.length = 0;
     if (phase === 'aim') { drag.id = null; if (s.th === R.me) { aim = { x: s.a[0], d: s.a[1], st: myStyle }; slope = s.a[0] / (s.a[1] - Y0); } heard = { hit: 0, fall: 0, land: 0 }; }
-    if (phase === 'fly' && was !== 'fly') { S.play('suhahdus', { vol: 0.35, rate: 0.9 }); heard = { hit: 0, fall: 0, land: 0 }; }
+    if (phase === 'fly' && (was !== 'fly' || throwN !== wasN)) {
+      heard = { hit: 0, fall: 0, land: 0 };
+      if (was === 'aim') S.play('suhahdus', { vol: 0.35, rate: 0.9 });
+      else Object.assign(heard, s.ev);
+    }
     if (phase === 'show' && msg) { if (msg.win) S.play('onnistui', { vol: 0.3 }); }
   }
   // The pins glide through the host's spots while they move (the throw and its points, until they
@@ -580,7 +595,8 @@ function applySnapshot(s) {
     if (fresh) { stickTrack().snap(s.ts, spot); Object.assign(k, spot, { air: !!q[9] }); }
     else stickTrack().push(s.ts, spot);
   } else { world.k = null; if (SM.k) SM.k.reset(); }
-  if (phase === 'fly') heldSounds.push([s.ts, s.ev]);
+  if (phase === 'fly' && s.ev) heldSounds.push([s.ts, s.ev]);
+  if (was === 'fly' && phase === 'show' && s.ev) heldSounds.push([s.ts, s.ev, true]);
   // The thrower's own aim stays its own while it drags.
   if (!(s.th === R.me && phase === 'aim')) {
     aim = { x: s.a[0], d: s.a[1], st: s.a[2] }; aimShown = !!s.a[3];
@@ -1249,7 +1265,14 @@ resize();
 showMenu();
 requestAnimationFrame(loop);
 </script>
-<script src="../../../lib/musiikki-4/soitin.js" data-theme="kentta" data-effect="molkky"></script>
+<script src="../../../lib/tausta-1/soitin.js"></script>
+<script>
+window.AiPelitTausta?.select(['../musiikki-4/kentta', 0.675], {
+  default: [['../tehosteet-4/molkky', 1], ['../tehosteet-4/pesis', 2]],
+  fall: [['../tehosteet-4/tikka', 1], ['../tehosteet-4/minigolf', 1.33]],
+  settle: [['../aanet-5/ponnistus', 0.22]],
+});
+</script>
 <script src="../../../back.js"></script>
 </body>
 </html>

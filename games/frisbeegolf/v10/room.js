@@ -6,8 +6,7 @@ function applyState(state){
   if(previous&&round.seq>previous.seq){
     if(round.phase==='fly')sound('suhahdus');
     else if(previous.phase==='fly'){
-      const hit={tree:'puu',rock:'puu',water:'loiskis',ob:'virhe',rattle:'metalli',basket:'metalli'}[round.event];
-      if(hit)sound(hit);if(round.event==='basket')sound('onnistui',.08);
+      landingSound(round.event);if(round.event==='basket')sound('onnistui',.08);
     }
   }
   const own=round.players.find(p=>p.id===R.me);if(own){const b=load('vaylat',[]);own.scores.forEach((n,i)=>{b[i]=b[i]==null?n:Math.min(b[i],n);});save('vaylat',b);}

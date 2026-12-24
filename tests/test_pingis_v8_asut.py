@@ -3,8 +3,8 @@
 The owner's words: my player wears the outfit picked in the other 3D games (one choice,
 `ai-pelit:_asut:3d`); the game has a "👕 Asu" button that changes it for every 3D game; in a room
 each phone sees the other player's own outfit."""
-from test_pingis_v7 import go, open_game
-from test_pingis_v7_rooms import phones, room  # noqa: F401  (phones is a fixture)
+from test_pingis_v8 import go, open_game
+from test_pingis_v8_rooms import phones, room  # noqa: F401  (phones is a fixture)
 
 SHARED = "ai-pelit:_asut:3d"
 

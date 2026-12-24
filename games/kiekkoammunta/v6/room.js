@@ -109,7 +109,10 @@ function ownEntryDone() {
     round.discs = [];
     round.shots = [];
     round.message = "";
-  } else prepare();
+  } else {
+    prepare();
+    window.AiPelitTausta?.effect("reload");
+  }
   hud();
   report();
 }
@@ -221,6 +224,7 @@ function play(m) {
       return;
     syncView(true);
     if (!round || !round.watch) return;
+    if (round.phase === "ready") window.AiPelitTausta?.effect("launcher");
     round.phase = "flight";
     round.discs = m.discs.map((d) => ({ ...d }));
     round.message = "";

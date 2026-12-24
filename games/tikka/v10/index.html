@@ -261,7 +261,7 @@ function land() {
   const s = scoreAt(f.x, f.y);
   stuck.push({ x: f.x, y: f.y, p: f.p });
   turnDarts.push(s);
-  sound(s.pts ? 'thunk' : 'miss');
+  impactSound(s, f);
   const p = players[cur];
   if (points()) {
     p.score += s.pts;
@@ -535,7 +535,7 @@ function step(dt) {
     flying.t += dt / 0.28;
     if (flying.t >= 1) {
       if (runs()) land();
-      else { stuck.push({ x: flying.x, y: flying.y, p: flying.p }); sound(scoreAt(flying.x, flying.y).pts ? 'thunk' : 'miss'); flying = null; }
+      else { stuck.push({ x: flying.x, y: flying.y, p: flying.p }); impactSound(scoreAt(flying.x, flying.y), flying); flying = null; }
     }
     return;
   }
@@ -826,10 +826,16 @@ function tone(f0, f1, dur, type, vol, delay = 0) {
 // If aanet.js itself failed to load, the game still plays with its beeps.
 const S = window.AiPelitAanet || { load() {}, play() { return false; } };
 S.load(['onnistui', 'suhahdus', 'puu', 'virhe', 'voitto']);
-function sound(k) {
+function impactSound(score, dart) {
+  if (!score.pts) return sound('miss');
+  const radius = Math.hypot(dart.x, dart.y);
+  sound('thunk', radius <= (onMokki() ? M_TEN : R_OUTER_BULL) ? 'center' :
+    radius > (onMokki() ? M_TEN + 7 * M_RING : R_DBL_IN) ? 'rim' : 'default');
+}
+function sound(k, zone = 'default') {
   if (k === 'whoosh') S.play('suhahdus', { vol: 0.5, rate: 1.2 }) || tone(700, 300, 0.18, 'sine', 0.05);
-  else if (k === 'thunk') window.AiPelitTausta?.effect() || S.play('puu', { rate: 0.95 + Math.random() * 0.1 }) || (tone(180, 70, 0.07, 'square', 0.12), tone(1200, 600, 0.03, 'triangle', 0.05));
-  else if (k === 'miss') S.play('puu', { vol: 0.25, rate: 0.8 }) || tone(140, 90, 0.12, 'sine', 0.1);
+  else if (k === 'thunk') window.AiPelitTausta?.effect(zone, { rate: zone === 'center' ? 0.8 : zone === 'rim' ? 1.3 : 1 }) || S.play('puu', { rate: 0.95 + Math.random() * 0.1 }) || (tone(180, 70, 0.07, 'square', 0.12), tone(1200, 600, 0.03, 'triangle', 0.05));
+  else if (k === 'miss') window.AiPelitTausta?.effect('miss') || S.play('puu', { vol: 0.25, rate: 0.8 }) || tone(140, 90, 0.12, 'sine', 0.1);
   else if (k === 'bust') S.play('virhe', { vol: 0.7, delay: 0.1 }) || tone(300, 110, 0.4, 'sawtooth', 0.1, 0.1);
   else if (k === 'cheer') S.play('onnistui', { vol: 0.3 }) || [784, 1047].forEach((f, i) => tone(f, f, 0.12, 'sine', 0.04, i * 0.08));
   else if (k === 'win') S.play('voitto', { vol: 0.8, delay: 0.1 }) || [523, 659, 784, 1047].forEach((f, i) => tone(f, f, 0.18, 'triangle', 0.18, 0.1 + i * 0.1));
@@ -848,7 +854,15 @@ addEventListener('load', pickBoard);   // scores.js loads after this script
 requestAnimationFrame(frame);
 </script>
 <script src="../../../scores.js" data-game="tikka" data-order="high" data-corner="top-right"></script>
-<script src="../../../lib/musiikki-4/soitin.js" data-theme="kentta" data-effect="tikka"></script>
+<script src="../../../lib/tausta-1/soitin.js"></script>
+<script>
+window.AiPelitTausta?.select(['../musiikki-4/kentta', 0.675], {
+  default: [['../tehosteet-4/tikka', 1], ['../tehosteet-4/molkky', 1]],
+  center: [['../tehosteet-4/pesis', 2], ['../tehosteet-4/pingis', 0.8]],
+  rim: [['../tehosteet-4/minigolf', 1.33]],
+  miss: [['../aanet-5/ruoho', 0.34], ['../aanet-5/tomahdys', 0.15]],
+});
+</script>
 <script src="../../../back.js"></script>
 </body>
 </html>

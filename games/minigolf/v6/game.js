@@ -13,7 +13,8 @@ function clone(x) { return JSON.parse(JSON.stringify(x)); }
 function total(p) { return p.scores.reduce((n,x)=>n+(x||0),0); }
 function relative(n) { return n===0?'par':n>0?'+'+n:String(n).replace('-','−'); }
 function sound(name,vol) {
-  if (name === 'puu' && window.AiPelitTausta?.effect()) return;
+  const cue = {puu:'default', osuma:'bank', naksu:'cup'}[name];
+  if (cue && window.AiPelitTausta?.effect(cue, { vol: cue === 'bank' ? 0.7 : 1 })) return;
   if(S) S.play(name,{vol:vol===undefined?.25:vol}); }
 if(S) S.load(['puu','osuma','hiekka','loiskis','naksu','onnistui','rullaus']);
 function stopSound() { if(rollingSound) rollingSound.stop(); rollingSound=null; }

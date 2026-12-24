@@ -4,7 +4,7 @@ import math
 import pytest
 from conftest import ROOT
 from test_rooms_lib import Relay
-from test_minigolf_v5 import pull, PLAN
+from test_minigolf_v6 import pull, PLAN
 
 @pytest.fixture
 def golf_phones(site,browser):

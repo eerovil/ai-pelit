@@ -13,6 +13,13 @@ let flight=null, mapOpen=false, scene3d=null, lastFrame=0, frame=0, askName=fals
 let chained=false, gfxClock=0;
 function load(k,d){try{const v=localStorage.getItem(KEY+k);return v===null?d:JSON.parse(v);}catch(e){return d;}}
 function save(k,v){try{localStorage.setItem(KEY+k,JSON.stringify(v));}catch(e){}}
+function landingSound(reason) {
+  if (reason === 'tree' && window.AiPelitTausta?.effect('brush')) return;
+  if ((reason === 'rattle' || reason === 'basket') &&
+      window.AiPelitTausta?.effect('chains', { rate: reason === 'basket' ? 0.95 : 1.25 })) return;
+  const hit = {tree:'puu',rock:'puu',water:'loiskis',ob:'virhe',rattle:'metalli',basket:'metalli'}[reason];
+  if (hit) sound(hit);
+}
 function sound(name,vol=.25){
   if (name === 'suhahdus' && window.AiPelitTausta?.effect()) return;
   window.AiPelitAanet?.play(name,{vol});}
@@ -87,7 +94,7 @@ function settleShot(){
   const p=current(),f=flight;p.lie=f.lie.slice();p.strokes+=f.penalty;
   const notices={tree:'Puu!',rock:'Kallio!',water:'Lampeen – lisäheitto',ob:'OB – lisäheitto',rattle:'Ketjut sylkivät!',grass:'Seuraava heitto kiekon luota',basket:'Kiekko korissa!'};
   round.notice=notices[f.reason];round.event=f.reason;
-  const sounds={tree:'puu',rock:'puu',water:'loiskis',ob:'virhe',rattle:'metalli',basket:'metalli'};if(sounds[f.reason])sound(sounds[f.reason]);
+  landingSound(f.reason);
   if(f.holed){recordHole(p);sound('onnistui',p.strokes<HOLES[round.hole].par?.12:.08);}
   flight=null;round.shot=null;advance();
 }

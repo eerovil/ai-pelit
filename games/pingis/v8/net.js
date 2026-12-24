@@ -135,6 +135,7 @@ function takeLaunch(m) {
   game.flight = f; game.ph = 'play';
   if (bats[m.by]) bats[m.by].swing = 1;
   hitSound(m.n === 0 ? 'drive' : 'block');
+  spinSound(m.a[6]);
 }
 function hostHeard(m, from) {
   if (from !== net.guest || !game) return;

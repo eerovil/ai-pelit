@@ -100,7 +100,14 @@ import('../../../lib/three-r187/three.module.js').then(m => {
   wake();
 }, () => { no3d = true; wake(); });
 </script>
-<script src="../../../lib/musiikki-4/soitin.js" data-theme="kentta" data-effect="pingis"></script>
+<script src="../../../lib/tausta-1/soitin.js"></script>
+<script>
+window.AiPelitTausta?.select(['../musiikki-4/kentta', 0.675], {
+  default: [['../tehosteet-4/pingis', 0.8], ['../tehosteet-4/minigolf', 1.33]],
+  table: [['../tehosteet-4/tikka', 1], ['../tehosteet-4/pesis', 2]],
+  spin: [['../aanet-5/suhahdus', 0.12]],
+});
+</script>
 <script src="../../../back.js"></script>
 </body>
 </html>

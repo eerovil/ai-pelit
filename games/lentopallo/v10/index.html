@@ -149,14 +149,18 @@ function whistle() { tone(2100, 0.18, 'sine', 0.06); setTimeout(() => tone(1900,
 const S = window.AiPelitAanet || { load() {}, play() { return false; } };
 S.load(['pilli', 'naksu', 'lyonti', 'verkko', 'suhahdus', 'hiekka', 'voitto', 'tappio']);
 // A touch of the ball: a dig or a set is a soft slap, a spike a hard one.
-function slap(p, spike) {
-  if (window.AiPelitTausta?.effect(spike ? 1 : 0.55)) return;
+function slap(p, spike, cue = 'default') {
+  p.contact = cue;
+  if (window.AiPelitTausta?.effect(cue, { vol: spike || cue !== 'default' ? 1 : 0.65 })) return;
   if (spike) S.play('lyonti', { vol: 1, rate: 0.85 }) || tone(180, 0.16, 'sawtooth', 0.1, 90);
   else S.play('lyonti', { vol: 0.55, rate: 1.15 }) || tone(p.kind === 'cpu' ? 440 : 560, 0.07, 'triangle', 0.08);
 }
 // A point: the ball into the sand when it fell there, then the whistle.
 function pointSound(sand) {
-  if (sand) S.play('hiekka', { vol: 0.8 });
+  if (sand) {
+    window.AiPelitTausta?.effect('sand', { delay: 0.05 });
+    S.play('hiekka', { vol: 0.13 });
+  }
   S.play('pilli', { vol: 0.7, delay: sand ? 0.15 : 0 }) || whistle();
 }
 function matchSound(won) { S.play(won ? 'voitto' : 'tappio', { vol: 0.8, delay: 0.3 }); }
@@ -279,6 +283,8 @@ function gap(p, lo, hi) {
 function hit(p) {
   const fwd = -p.side;
   if (touchSide !== p.side) { touchSide = p.side; touches = 0; }
+  const incoming = !touches && ball.vx * p.side > 0;
+  p.contact = 'default';
   touches++; last = p; p.cd = 0.28; p.arms = 0.3; p.hits++; ball.cd = 0.2; ball.cdSide = p.side;
   if (touches > 3) { pointTo(1 - team(p), 'Neljä kosketusta!'); return; }
   const air = p.y > 0.05, high = ball.y > p.y + REACH - 0.3;
@@ -291,10 +297,11 @@ function hit(p) {
   if (hard > 0 && !(air && high) && Math.random() < hard * 0.5) {
     ball.vx = (Math.random() * 2 - 1) * 3 - fwd * 1.5; ball.vy = 2.5 + Math.random() * 2.5;
     say(ball.x, ball.y + 1.0, 'Karkasi käsistä!', '#ffe08a');
-    window.AiPelitTausta?.effect(0.8) || S.play('lyonti', { vol: 0.8, rate: 0.95 }) || tone(200, 0.1, 'triangle', 0.07); react();
+    window.AiPelitTausta?.effect('default', { vol: 0.8 }) || S.play('lyonti', { vol: 0.8, rate: 0.95 }) || tone(200, 0.1, 'triangle', 0.07); react();
     return;
   }
   const serve = p === server && !ball.served;
+  const cue = serve ? 'serve' : incoming && air && Math.abs(p.x) < 1.2 ? 'block' : 'default';
   let v, kind;
   if (serve) {
     ball.served = true;
@@ -312,7 +319,7 @@ function hit(p) {
     if (ball.y > NET_H + 0.35) {
       while (!clears(ball.x, ball.y, v) && Math.abs(tx) < COURT - 0.3) { tx += fwd * 0.25; v = shotTo(ball.x, ball.y, tx, t); }
     }
-    slap(p, true); shake = 5;
+    slap(p, true, cue); shake = 5;
   } else if (touches >= 3 || p.intent === 'over') {
     kind = '';
     // The computer's returns go to the gap, flatter and quicker than a person's lob.
@@ -330,7 +337,7 @@ function hit(p) {
   }
   ball.vx = v.vx; ball.vy = v.vy; ball.spin = v.vx * 3;
   if (kind) say(ball.x, ball.y + 1.0, kind, team(p) === team(mine) ? '#d6e6ff' : '#ffd0d8');
-  if (kind !== 'Smassi!') slap(p, false);
+  if (kind !== 'Smassi!') slap(p, false, cue);
   react();
 }
 function say(wx, wy, s, col) { texts.push({ x: wx, y: wy, s, c: col, t: 0.9 }); }
@@ -579,7 +586,7 @@ function applySetup(s) {
 function snapshot() {
   return { t: 's', round: net.round, st: state, pt: pauseT, ck: AiPelitSulava.now(),
     b: [r2(ball.x), r2(ball.y), r2(ball.vx), r2(ball.vy), ball.held ? 1 : 0],
-    p: players.map(p => [r2(p.x), r2(p.y), p.arms > 0 ? 1 : 0, p.hits, r2(p.vx || 0), p.kind === 'remote' ? p.ts : null]),
+    p: players.map(p => [r2(p.x), r2(p.y), p.arms > 0 ? 1 : 0, p.hits, r2(p.vx || 0), p.kind === 'remote' ? p.ts : null, p.contact]),
     sc: score, sv: players.indexOf(server), tc: touches, ts: touchSide, tos: tossed ? 1 : 0, ls: last ? players.indexOf(last) : -1,
     m: msg, tx: texts.map(t => [r2(t.x), r2(t.y), t.s, t.c, r2(t.t)]), fx };
 }
@@ -609,6 +616,7 @@ function applySnapshot(s) {
   const f = s.fx || [0, 0, 0], up = i => fxSeen !== null && f[i] > fxSeen[i], sand = up(2);
   if (up(0)) S.play('naksu', { vol: 0.7 }) || tone(500, 0.05, 'sine', 0.05);
   if (up(1)) S.play('verkko', { vol: 0.8 }) || tone(150, 0.08, 'triangle', 0.05);
+  const firstSnapshot = fxSeen === null;
   fxSeen = f.slice();
   [ball.x, ball.y, ball.vx, ball.vy] = s.b; ball.held = !!s.b[4];
   // A new rally puts everyone on their spot at once: no sliding there.
@@ -616,12 +624,13 @@ function applySnapshot(s) {
   s.p.forEach((q, i) => {
     const p = players[i];
     if (!p || p === mine) return;
-    if (q[3] > p.hits) { p.arms = 0.3; slap(p, q[1] > 0.05 && Math.hypot(s.b[2], s.b[3]) > 8.5); }
+    if (!firstSnapshot && q[3] > p.hits) { p.arms = 0.3; slap(p, q[1] > 0.05 && Math.hypot(s.b[2], s.b[3]) > 8.5, q[6]); }
     p.x = q[0]; p.y = q[1]; p.vx = q[4]; p.hits = q[3]; if (q[2]) p.arms = Math.max(p.arms, 0.1);
     const own = Number.isFinite(q[5]);
     heardSpot(p, own ? q[5] : stampOf(s), own ? 'f' : 'h');
   });
-  if (mine && s.p[players.indexOf(mine)][3] > mine.hits) { mine.hits = s.p[players.indexOf(mine)][3]; mine.arms = 0.3; mine.cd = 0.28; slap(mine, mine.y > 0.05 && Math.hypot(s.b[2], s.b[3]) > 8.5); }
+  if (mine && firstSnapshot) mine.hits = s.p[players.indexOf(mine)][3];
+  if (mine && s.p[players.indexOf(mine)][3] > mine.hits) { mine.hits = s.p[players.indexOf(mine)][3]; mine.arms = 0.3; mine.cd = 0.28; slap(mine, mine.y > 0.05 && Math.hypot(s.b[2], s.b[3]) > 8.5, s.p[players.indexOf(mine)][6]); }
   score = s.sc; server = players[s.sv] || null; touches = s.tc; touchSide = s.ts; tossed = !!s.tos; last = players[s.ls] || null;
   msg = s.m; texts = s.tx.map(t => ({ x: t[0], y: t[1], s: t[2], c: t[3], t: t[4] }));
   if (state === 'point' && was !== 'point') pointSound(sand);
@@ -941,7 +950,15 @@ R.on('peers', roomNote);
 showMenu();
 requestAnimationFrame(loop);
 </script>
-<script src="../../../lib/musiikki-4/soitin.js" data-theme="kentta" data-effect="lentopallo"></script>
+<script src="../../../lib/tausta-1/soitin.js"></script>
+<script>
+window.AiPelitTausta?.select(['../musiikki-4/kentta', 0.675], {
+  default: [['../tehosteet-4/lentopallo', 1.22], ['../tehosteet-4/jalkapallo', 0.67]],
+  serve: [['../tehosteet-4/pesis', 2], ['../aanet-5/potku', 0.16]],
+  block: [['../aanet-5/osuma', 0.26], ['../aanet-5/pop', 0.41]],
+  sand: [['../aanet-5/ruoho', 0.34]],
+});
+</script>
 <script src="../../../back.js"></script>
 </body>
 </html>

@@ -623,7 +623,11 @@
             Number.isInteger(s.slot) && s.slot >= offset && s.slot < offset + targets);
       }
       function sound(name, vol = 0.2, rate = 1) {
-        if (name === 'lasi' && window.AiPelitTausta?.effect()) return;
+        if (name === 'lasi' && window.AiPelitTausta?.effect()) {
+          // A second, softer spray of shards from the existing glass recording.
+          window.AiPelitAanet?.play(name, { vol, rate: round?.results.filter(Boolean).length % 2 ? 0.9 : 1.25, delay: 0.04 });
+          return;
+        }
         if (window.AiPelitAanet && AiPelitAanet.play(name, { vol, rate }))
           return;
         try {
@@ -766,6 +770,7 @@
         if (!round || screen !== "play" || round.phase !== "ready") return;
         if (round.watch || (online && R.paused)) return;
         round.phase = "flight";
+        window.AiPelitTausta?.effect("launcher");
         round.discs = [...entry()[1]].map((kind, i) => ({
           ...originDisc(kind),
           kind,
@@ -922,6 +927,7 @@
           return;
         }
         prepare();
+        window.AiPelitTausta?.effect("reload");
         keep();
         hud();
       }
@@ -1321,7 +1327,14 @@
       showMenu();
       fit();
     </script>
-    <script src="../../../lib/musiikki-4/soitin.js" data-theme="kentta" data-effect="kiekkoammunta"></script>
+    <script src="../../../lib/tausta-1/soitin.js"></script>
+<script>
+window.AiPelitTausta?.select(['../musiikki-4/kentta', 0.675], {
+  default: [['../tehosteet-4/kiekkoammunta', 2.1]],
+  launcher: [['../aanet-5/ponnistus', 0.22], ['../aanet-5/pop', 0.41]],
+  reload: [['../aanet-5/naksu', 0.51], ['../tehosteet-4/minigolf', 1.33]],
+});
+</script>
     <script src="../../../back.js"></script>
   </body>
 </html>

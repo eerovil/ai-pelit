@@ -156,12 +156,13 @@ function whistle(long) {
   S.play('pilli', { vol: 0.8 }) || tone(2100, 0.2, 'sine', 0.06);
 }
 function kickSound(hard, tackle = false) {
-  if (!tackle && window.AiPelitTausta?.effect(hard ? 1 : 0.6)) return;
-  S.play('potku', { vol: hard ? 1 : 0.6, rate: hard ? 0.9 : 1.1 }) || tone(hard ? 140 : 220, hard ? 0.12 : 0.07, 'triangle', hard ? 0.12 : 0.08, hard ? 70 : 0);
+  if (window.AiPelitTausta?.effect(tackle ? 'tackle' : 'default', { vol: hard || tackle ? 1 : 0.65 })) return;
+  S.play('potku', { vol: hard ? 0.17 : 0.11, rate: hard ? 0.9 : 1.1 }) || tone(hard ? 140 : 220, hard ? 0.12 : 0.07, 'triangle', hard ? 0.12 : 0.08, hard ? 70 : 0);
 }
-// The net and the crowd each play on their own; without the crowd, v1's cheer.
+// Ball into mesh, then a soft scoring chime.
 function cheer() {
-  S.play('verkko');
+  window.AiPelitTausta?.effect('net');
+  S.play('verkko', { vol: 0.35 });
   S.play('onnistui', { delay: 0.15, vol: 0.3 }) || tone(880, 0.15, 'sine', 0.04);
 }
 function tackleSound() { S.play('suhahdus', { vol: 0.6, rate: 1.2 }) || tone(260, 0.06, 'triangle', 0.04, 180); }
@@ -610,7 +611,15 @@ function update(dt) {
   tick(dt);
   if (net.on && (net.sendT -= dt) <= 0) { net.sendT = 0.05; R.send(snapshot()); }
 }
+let carrier, touchDistance = 0;
 function tick(dt) {
+  const moving = state === 'play' && owner && Math.hypot(owner.vx, owner.vy) > 0.5;
+  if (!moving || carrier !== owner) touchDistance = 0;
+  carrier = moving ? owner : null;
+  if (carrier && (touchDistance += dt * Math.hypot(owner.vx, owner.vy)) >= 2.4) {
+    touchDistance = 0;
+    window.AiPelitTausta?.effect('dribble', { vol: 0.5, rate: 1.15 });
+  }
   for (const t of texts) t.t -= dt;
   texts = texts.filter(t => t.t > 0);
   shake = Math.max(0, shake - dt * 20);
@@ -788,6 +797,7 @@ function applySnapshot(s, heardAt) {
   msg = s.m; texts = s.tx.map(t => ({ x: t[0], y: t[1], s: t[2], c: t[3], t: t[4] }));
   for (const t of texts) {
     if (old.has(t.s + t.x + ',' + t.y)) continue;
+    if (t.s === 'Taklaus!') kickSound(false, true);
     if (t.s === 'Torjunta!' || t.s === 'Blokki!') saveSound(t.s === 'Torjunta!');
   }
   for (const p of players) if (p.lunge > 0 && !p.wasLunge) tackleSound();
@@ -1200,7 +1210,15 @@ R.on('peers', roomNote);
 showMenu();
 requestAnimationFrame(loop);
 </script>
-<script src="../../../lib/musiikki-4/soitin.js" data-theme="kentta" data-effect="jalkapallo"></script>
+<script src="../../../lib/tausta-1/soitin.js"></script>
+<script>
+window.AiPelitTausta?.select(['../musiikki-4/kentta', 0.675], {
+  default: [['../tehosteet-4/jalkapallo', 0.67], ['../tehosteet-4/lentopallo', 1.22]],
+  dribble: [['../tehosteet-4/pingis', 0.8], ['../aanet-5/osuma', 0.26]],
+  tackle: [['../aanet-5/ponnistus', 0.22], ['../aanet-5/tomahdys', 0.15]],
+  net: [['../aanet-5/ruoho', 0.34]],
+});
+</script>
 <script src="../../../back.js"></script>
 </body>
 </html>
