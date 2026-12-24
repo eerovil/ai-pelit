@@ -1,0 +1,50 @@
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html,body{height:100%;overflow:hidden;background:#0c1a33;color:#f2f6ff;font:16px/1.35 system-ui,sans-serif}
+main{position:fixed;top:0;bottom:0;left:0;right:0;
+  padding:calc(8px + env(safe-area-inset-top)) calc(10px + env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) calc(10px + env(safe-area-inset-left))}
+button{font:600 15px system-ui,sans-serif;color:#f2f6ff;background:#24406f;border:0;border-radius:12px;min-height:40px;padding:0 12px;touch-action:manipulation}
+button:active{background:#3560a8}
+#valikko{display:flex;flex-direction:column;gap:10px;background:radial-gradient(circle at 80% 0,#1d3f7a,#0c1a33 60%)}
+h1{font-size:26px;text-align:center;line-height:40px}
+#esittely{display:flex;gap:10px;align-items:center;font-size:14.5px}
+#malli{width:84px;height:84px;flex:none}
+#kortit{flex:1;min-height:0;display:grid;grid-template-columns:1fr 1fr;grid-auto-rows:1fr;gap:8px}
+#kortit button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:4px 6px;border-radius:16px;background:#1b3260;line-height:1.2}
+#kortit i{font:30px/1.2 system-ui,sans-serif}
+#kortit span{font-weight:400;font-size:13px;color:#c3d3f2}
+#nakyma{display:flex;flex-direction:column;gap:6px}
+header{display:flex;align-items:center;gap:6px;min-height:40px;padding-left:84px}
+header button{font-size:14px;padding:0 11px;white-space:nowrap}
+#hidas[aria-pressed=true]{background:#e8a33d;color:#1d1300}
+h2{flex:1;min-width:0;font-size:16px;line-height:1.1}
+#tosi{width:100%;height:clamp(76px,15vh,120px);flex:none;border-radius:14px;background:#16294d}
+#simlaatikko{flex:1;min-height:0;display:flex;align-items:center;justify-content:center}
+#sim{border-radius:16px;touch-action:none}
+#selitys{flex:none}
+#teksti{min-height:62px;font-size:15.5px}
+#selite{display:flex;flex-wrap:wrap;gap:2px 10px;font-size:12.5px;color:#c3d3f2}
+#selite span{display:flex;align-items:center;gap:4px}
+#selite canvas{width:24px;height:24px}
+#ohjaus{flex:none;background:#16294d;border-radius:14px;padding:6px 12px 8px}
+#ohjaus label{display:flex;justify-content:space-between;font-size:14px}
+#arvo{font-size:17px}
+#rivi{display:flex;gap:12px;align-items:center}
+#toiminto{background:#2f6fd0;white-space:nowrap}
+#toiminto.kutsu{background:#ff8a2b;color:#1d0d00}
+input[type=range]{flex:1;min-width:0;-webkit-appearance:none;appearance:none;height:40px;background:none;touch-action:none}
+input[type=range]::-webkit-slider-runnable-track{height:12px;border-radius:6px;background:linear-gradient(90deg,#4aa8ff,#8fd0ff 40%,#ffb25a 70%,#ff5a3c)}
+input[type=range]::-moz-range-track{height:12px;border-radius:6px;background:linear-gradient(90deg,#4aa8ff,#8fd0ff 40%,#ffb25a 70%,#ff5a3c)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:32px;height:32px;margin-top:-10px;border-radius:50%;background:#fff;box-shadow:0 2px 6px #0008}
+input[type=range]::-moz-range-thumb{width:32px;height:32px;border:0;border-radius:50%;background:#fff}
+@media (orientation:landscape){
+  #valikko{flex-direction:row}
+  #alku{width:32%;align-self:center}
+  #esittely{flex-direction:column;gap:4px;font-size:14px}
+  #kortit{grid-template-columns:1fr 1fr 1fr}
+  #nakyma{display:grid;grid-template-columns:minmax(0,1fr) min(calc(100vh - 18px),56%);grid-template-rows:auto minmax(0,1fr) auto auto;gap:6px 10px}
+  #simlaatikko{grid-column:2;grid-row:1/5}
+  header,#tosi,#selitys,#ohjaus{grid-column:1}
+  #tosi{height:100%}
+  #teksti{font-size:14.5px;min-height:78px}
+}
