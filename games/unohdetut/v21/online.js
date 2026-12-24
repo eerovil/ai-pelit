@@ -77,7 +77,7 @@ const WorldLink = (() => {
       [s.fx,s.foes,s.shots,s.others,b?.quests,b?.bag,b?.worn,b?.skills,b?.stats].every(Array.isArray) &&
       b.worn.length===3 && b.stats.length===3 && b.skills.length===Saga.tree.length &&
       b.bag.every(Saga.piece) && b.worn.every((i,slot)=>i===-1 || b.bag[i]?.slot===slot) &&
-      typeof b.fires==='string' && (!b.pending || (Saga.piece(b.offer) && Array.isArray(b.upgrades)));
+      typeof b.fires==='string' && (!b.offer || Saga.piece(b.offer));
   }
   function connect() {
     clearTimeout(retry);
@@ -96,7 +96,7 @@ const WorldLink = (() => {
     arm(ws);
     ws.onclose=e=>offline(ws,e.code);
     ws.onopen=()=>{
-      if(updatingUntil) ws.send(JSON.stringify({v:19,seq:1,probe:true}));
+      if(updatingUntil) ws.send(JSON.stringify({v:21,seq:1,probe:true}));
       else join();
     };
     function join() {
@@ -104,7 +104,7 @@ const WorldLink = (() => {
       let name='';
       try { name=localStorage.getItem('ai-pelit:_pelaaja:nimi'); } catch {}
       seq=0; sent=''; next=0; pending={}; previousInput={};
-      const greeting={v:19,tuonela:true,key:game.key,name,outfit:AiPelitOutfits.current()?.id,save:pack(game)};
+      const greeting={v:21,tuonela:true,key:game.key,name,outfit:AiPelitOutfits.current()?.id,save:pack(game)};
       send({},greeting);
     };
     soundscape.reset();
@@ -114,7 +114,7 @@ const WorldLink = (() => {
       if (ws!==socket) return;
       arm(ws);
       const state=JSON.parse(e.data);
-      if(updatingUntil && state.version===19) {
+      if(updatingUntil && state.version===21) {
         updatingUntil=0;
         join();
         return;
