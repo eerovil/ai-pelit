@@ -103,6 +103,9 @@ def test_a2_two_thumbs_steer_and_give_gas_at_the_same_time(game, size):
     page.wait_for_function("S.car.vx > 3", timeout=8000)
     touch(page, "touchMove", [left[0] - 62, left[1]], [right[0], right[1] + 60])
     page.wait_for_function("(() => { const q = hands(); return q.steer < -0.95 && q.brake > 0.95 && !q.gas; })()", timeout=5000)
+    # Lifting one finger lets go of its own control only. An end that names a point lifts just that finger, here the right one.
+    page.cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": [{"x": right[0], "y": right[1] + 60, "id": 1}]})
+    page.wait_for_function("(() => { const q = hands(); return q.steer < -0.95 && !q.brake && !q.gas; })()", timeout=5000)
     touch(page, "touchEnd")
     page.wait_for_function("(() => { const q = hands(); return !q.steer && !q.brake && !q.gas; })()", timeout=5000)
     spot = page.evaluate("(() => { const r = $('kasijarru').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()")
@@ -118,13 +121,15 @@ def test_a3_a4_brakes_handbrake_and_grip(game):
       const st = stageAt(n), at = (v, input, sec) => { const c = makeCar(st); putOnRoad(st, c, 30); c.vx = v; const h = c.h, x = c.x, z = c.z; let t = 0;
         while (t < sec && c.vx > 0.3) { stepCar(st, c, input); t += DT; } return { way: Math.hypot(c.x - x, c.z - z), turned: c.h - h, v: c.vx }; };
       const input = (o) => ({ steer: 0, gas: 0, brake: 0, hand: false, ...o });
-      return { brake: at(20, input({ brake: 1 }), 9).way, free: at(20, input({}), 2).v, plain: at(15, input({ steer: 1 }), 0.9).turned, hand: at(15, input({ steer: 1, hand: true }), 0.9).turned };
+      return { brake: at(20, input({ brake: 1 }), 9).way, free: at(20, input({}), 2).v, plain: at(15, input({ steer: 1 }), 0.9).turned, bend: at(18, input({ steer: 1 }), 0.5).turned, hand: at(15, input({ steer: 1, hand: true }), 0.9).turned };
     })""")
     for s in r:
         assert s["brake"] < 60 and s["free"] > 14, r
         assert s["hand"] > s["plain"] * 1.15 > 0, r     # the tail comes round
     gravel, wet, snow = (s["brake"] for s in r)
     assert gravel < wet < snow, r
+    gravel, wet, snow = (s["bend"] for s in r)          # the same speed and wheel turn less on a slipperier road
+    assert gravel > wet * 1.05 > wet > snow * 1.05 > 0, r
 
 
 @pytest.mark.parametrize("n", range(STAGES))

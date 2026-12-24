@@ -47,7 +47,8 @@ function groundOf(stage, lat) {
 
 // The help that keeps an ordinary thumb on the road. It never drives alone: it is there
 // while the thumb steers, and fades in two seconds when the thumb does nothing. It never
-// touches the speed: only the player's gas and brake do that (the owner's choice, #784).
+// brakes or gives gas: only the player does that (the owner's choice, #784). One exception to a brake
+// that does all the player asks: in a slide it is weakened, down to 15 %, so the tail does not swing round.
 // The numbers come from ajaPeukalolla() in the tests.
 const HELP = { bend: 0.6, along: 1.1, middle: 0.12, calm: 0.14, ease: 5, steady: 8, keep: 0.8 };
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
@@ -112,7 +113,7 @@ function stepCar(stage, c, input) {
   const slow = Math.max(3, Math.abs(c.vx)), sign = c.vx < -0.3 ? -1 : 1;
   const af = Math.atan2(c.vy + CAR.front * c.r, slow) - c.steer * sign, ar = Math.atan2(c.vy - CAR.rear * c.r, slow);
   
-  // The player's own brake holds a little less while the car slides, or it would swing the tail round.
+  // The player's own brake is weakened while the car slides, down to 15 % from about 11 degrees, or it would swing the tail round.
   const ease = c.vx > 6 && !input.hand ? clamp(1.15 - Math.abs(beta) * HELP.ease, 0.15, 1) : 1;
   const stop = reverse ? 0 : input.brake * CAR.brake * ease, rolling = clamp(c.vx * 4, -1, 1);
   const wantF = drive * 0.45 - rolling * stop * 0.68, wantR = drive * 0.55 - rolling * (stop * 0.32 + (input.hand ? CAR.hand : 0));
