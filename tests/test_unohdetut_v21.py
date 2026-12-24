@@ -2051,6 +2051,9 @@ def test_loot_trial_and_forge(site, context, tmp_path, width, height):
     p.wait_for_function("!!window.player")
     p.evaluate("""() => {
       const {g,h}=player,b=h.path;
+      window.bells=0;
+      S.play=name=>{if(name==='kello') bells++};
+      h.hurt=2;
       sim.change(player,()=>{
         b.skills[0]=10;
         Saga.add(b,{slot:0,kind:1,power:12,chapter:2,rare:1});
@@ -2062,7 +2065,22 @@ def test_loot_trial_and_forge(site, context, tmp_path, width, height):
         Saga.act(g,h,'use0');
         return Saga.act(g,h,'use2');
       });
-      WorldLink.receive(structuredClone(sim.snapshot(player)));
+      const refresh=()=>{
+        WorldLink.receive(structuredClone(sim.snapshot(player)));
+        Satchel.refresh();
+      };
+      refresh();
+      if(!$('treasure').hidden) throw Error('Card during combat');
+      h.hurt=0;
+      refresh();
+      refresh();
+      if(bells!==1 || document.querySelectorAll('.lootLight').length!==1) throw Error('Missing or repeated find cue');
+      h.hurt=2;
+      refresh();
+      if(!$('treasure').hidden) throw Error('Card stayed open during combat');
+      h.hurt=0;
+      refresh();
+      if(bells!==1) throw Error('Repeated find sound');
     }""")
     p.wait_for_selector("#treasure:not([hidden])", timeout=4000)
     assert not p.errors
@@ -2090,5 +2108,9 @@ def test_loot_trial_and_forge(site, context, tmp_path, width, height):
     p.wait_for_selector('[data-act=forge2]',timeout=3000)
     p.screenshot(path=tmp_path/f"forge{width}.png")
     p.tap('[data-act=forge2]')
-    assert p.evaluate('[player.h.path.iron,player.h.path.coat]')==[4,5]
+    assert p.evaluate('[player.h.path.iron,player.h.path.coat,player.h.maxHp]')==[4,5,275]
+    p.tap('[data-act=item3]')
+    assert 'Tulen sana 100 → 103' in p.inner_text('.detail')
+    p.tap('[data-act=use3]')
+    assert p.evaluate('player.h.path.charm')==3
     assert not p.errors

@@ -261,3 +261,72 @@ test('L1 L4 thirty-six repeat hand-ins keep the named prize and recycle ordinary
   assert.deepEqual(b.bag.filter(x=>x.quest).map(x=>x.name),[e.reward]);
   assert.equal(b.bag.filter(x=>x.rare===2).length,4);
 });
+
+test('L2 mixed staff trial survives a level and reconnect, including gift and basic returns',()=>{
+  for(const gift of [0,2]) {
+    const {w,hero,move,choose,join}=fixture(), p=hero(), b=p.h.path;
+    w.change(p,()=>{
+      p.h.lvl=11;
+      b.basic=gift||1; b.gift=gift; b.bonus=gift?8:0;
+      b.skills.splice(gift?3:0,3,3,1,1);
+      b.skills.splice(6,3,2,1,1);
+      b.skills[9]=1; b.special=gift?5:2;
+      Saga.add(b,{slot:0,kind:3,power:16,chapter:2,rare:2});
+      Saga.derive(p.h);
+      return true;
+    });
+    move(p,Saga.tasks(1)[0].giver);
+    const before=structuredClone(b), hits=Saga.preview(p.h,b.bag[0]);
+    assert.ok(choose(p,'try0'));
+    assert.equal(b.special,8);
+    assert.deepEqual(Saga.hits(p.h),hits);
+    assert.deepEqual(b.skills.slice(6,10),[3,1,1,1]);
+    w.change(p,()=>{gain(p.g,p.h,xpFor(11));return true});
+    w.leave('a');
+    const r=join(), saved=r.h.path;
+    move(r,Saga.tasks(1)[0].giver);
+    assert.equal(choose(r,'reset'),false);
+    assert.ok(choose(r,'return'));
+    assert.equal(r.h.lvl,12);
+    for(const k of ['basic','gift','bonus','skills','special','worn']) assert.deepEqual(saved[k],before[k]);
+    assert.equal(Saga.power(saved),before.bonus);
+    r.h.hurt=.5;
+    assert.ok(choose(r,'reset'));
+    assert.equal(saved.refund,true);
+    r.h.hurt=0;
+    assert.equal(choose(r,'try0'),false);
+  }
+});
+
+test('L4 offline giant preserves pending offer and streaks until one exchange or decline',()=>{
+  for(const action of ['exchange0','decline']) {
+    const {w,hero,move,choose,join}=fixture(), p=hero(), b=p.h.path;
+    const e=Saga.tasks(1)[0];
+    w.change(p,()=>{
+      for(let i=0;i<25;i++) Saga.add(b,{slot:0,kind:1,power:i+1,chapter:1,rare:2});
+      b.misses=6; b.dry=4; b.potions=8;
+      b.jobs={0:[0,1]}; b.quests[0]=1;
+      return true;
+    });
+    const a=w.place('metsa'),f=newFoe(e.enemy,0,0);
+    f.giant=true;
+    a.credit(f,p.key);
+    w.leave('a');
+    w.award(f,a);
+    const r=join(),saved=r.h.path;
+    assert.ok(r.h.xp>p.h.xp);
+    assert.deepEqual([saved.potions,saved.misses,saved.dry,saved.serial,saved.quests[0]],[9,6,4,25,2]);
+    assert.deepEqual(saved.offer,b.offer);
+    move(r,e.giver);
+    w.change(r,()=>{saved.jobs[0][1]=saved.quests[0]=3;return true});
+    const rev=r.g.rev;
+    assert.equal(choose(r,'job:0:0:3'),false);
+    assert.equal(r.g.rev,rev);
+    assert.ok(choose(r,action));
+    assert.equal(choose(r,action,rev),false);
+    assert.equal(saved.iron,5);
+    assert.equal(saved.offer,undefined);
+    assert.ok(choose(r,'job:0:0:3'));
+    assert.equal(saved.serial,26);
+  }
+});

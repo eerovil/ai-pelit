@@ -222,3 +222,16 @@ test('L4 Ilpo checks distance, price and chapter cap, stale actions cannot debit
   assert.equal(b.weapon,Saga.cap(1));
   assert.equal(b.iron,3);
 });
+
+test('L1 separate dry streaks force kill ten and find twelve, hunt advances on misses',()=>{
+  const [a,b]=[newGame().heroes[0],newGame().heroes[0]];
+  a.path.quests[0]=1;
+  for(let i=0;i<9;i++) assert.equal(Saga.loot(a,'susi','metsa',1,[],false,()=>.99),false);
+  assert.equal(a.path.quests[0],3);
+  assert.equal(b.path.misses,0);
+  assert.ok(Saga.loot(a,'susi','metsa',1,[],false,()=>.99));
+  for(let i=0;i<11;i++) assert.ok(Saga.loot(a,'susi','metsa',1,[],true,()=>.99));
+  assert.deepEqual(a.path.bag.map(x=>x.rare),[...Array(11).fill(0),2]);
+  assert.ok(Saga.loot(b,'hirvi','korpi',1,[],false,()=>.99));
+  assert.deepEqual([b.path.serial,b.path.dry,a.path.dry],[1,1,0]);
+});
