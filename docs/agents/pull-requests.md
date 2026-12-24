@@ -25,7 +25,8 @@ Moved here unchanged from `AGENTS.md` (#558), which keeps a short form and links
   of `origin/main`, rerun only what that can reach.
 - **Do not wait for tests twice** (#837; on 2026-12-24 waiting for tests took as long as writing the
   games). None of this drops a test: every file you picked is green on the code you ship.
-  - Before a long run, collect the same files: `python3 -m pytest --collect-only -q <files>`. It
+  - Before a long run, collect the same files:
+    `AGENTDECK_HEAVY_SLOT_HELD=1 python3 -m pytest --collect-only -q <files>`. It
     takes seconds and finds a file that still imports a test module you renamed
     (`from test_hiihto_v18 import …`); two such runs went on for 8 and 12 minutes and had to be redone.
   - After a red run, fix every failure it names, run those tests, then rerun only the files your fix
@@ -33,7 +34,9 @@ Moved here unchanged from `AGENTS.md` (#558), which keeps a short form and links
     test helper. Files that passed and that the fix cannot reach stay green. When unsure, rerun the
     file. Name each run and what it covered when you report Ready.
   - A check that takes seconds (`npm test`, the build, `check_immutable.py`, one short test file)
-    runs directly, never through the queue: 77 runs under 30 seconds waited 103 minutes there.
+    runs directly, never through the queue, with `AGENTDECK_HEAVY_SLOT_HELD=1` in front of `npm test`
+    (or its `podman run`) and of pytest, or the queue hook refuses it: 77 runs under 30 seconds
+    waited 103 minutes there.
   - While a long run is queued or running, do what does not touch the checkout: the pull request
     text, the walkthrough, the issue's screenshots from pictures you already took.
 - `npm test` and `python3 scripts/build.py` pass. On a PR also
