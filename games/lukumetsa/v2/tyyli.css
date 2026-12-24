@@ -66,7 +66,7 @@ header button { min-height: 38px; font-size: 16px; padding: 2px 12px; white-spac
 
 .vihko { background: #fdfdf6 repeating-linear-gradient(#0000 0 27px, #cfe3f2 27px 28px); color: #26324a; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; }
 .sarakkeet { display: grid; font: 800 34px/1.15 ui-monospace, monospace; } .sarakkeet > span { position: relative; text-align: center; min-height: 40px; } .sarakkeet .muisti { font-size: 18px; min-height: 22px; color: #c2342f; } .sarakkeet .yli { color: #b9bfca; text-decoration: line-through; }
-.sarakkeet .pilkku::after { content: ','; position: absolute; right: -9px; top: 0; z-index: 1; } .sarakkeet .vastaus { border-radius: 8px; background: #e6eef7; margin: 2px; } .sarakkeet .kohta { background: #ffd97a; box-shadow: 0 0 0 3px #e0a92e; } .sarakkeet .tyhja { min-height: 0; } .sarakkeet .viiva { min-height: 0; height: 4px; background: #26324a; }
+.sarakkeet .pilkku::after { content: ','; position: absolute; right: -9px; top: 0; z-index: 1; } .sarakkeet .vastaus { border-radius: 8px; background: #e6eef7; margin: 2px; } .sarakkeet .kohta { background: #ffd97a; box-shadow: 0 0 0 3px #e0a92e; } .sarakkeet .lasku { box-sizing: border-box; min-height: 0; height: 38px; font-size: 30px; color: #44638f; border-bottom: 3px solid #0000; } .sarakkeet .alle { border-color: #26324a; } .sarakkeet .tyhja { min-height: 0; } .sarakkeet .viiva { min-height: 0; height: 4px; background: #26324a; }
 .vihko .viesti { min-height: 44px; padding: 0 10px; text-align: center; font-weight: 700; font-size: 17px; line-height: 1.25; }
 .numerot { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; } .numerot button { min-height: 54px; font-size: 26px; padding: 0; }
 
@@ -85,6 +85,7 @@ header button { min-height: 38px; font-size: 16px; padding: 2px 12px; white-spac
   .parit .ruudukko { grid-template-columns: repeat(4, 1fr); }
   .numerot { grid-template-columns: repeat(3, 1fr); } .numerot button:last-child { grid-column: 2; }
   .sarakkeet { font-size: 28px; } .sarakkeet > span { min-height: 32px; }
+  .jako { font-size: 24px; line-height: 1; } .jako > span { min-height: 25px; } .jako .lasku { height: 23px; font-size: 20px; border-bottom-width: 2px; } .jako + .viesti { font-size: 15px; min-height: 38px; } .vihko { gap: 4px; }
   #kortti.alhaalla { justify-content: center; } #kortinsisus { max-width: 560px; margin: 8px auto; padding: 12px 18px; gap: 7px; font-size: 17px; } #kortinsisus .iso { font-size: 46px; }
 }
 @media (prefers-reduced-motion: reduce) { .morko.keinuu svg, .tarisee { animation: none; } }
