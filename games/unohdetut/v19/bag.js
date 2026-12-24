@@ -46,10 +46,12 @@ const Satchel=(()=>{
     if(ok && action.startsWith('seen')) { inspected=true; return; }
     if (!ok) sfx('virhe',.14);
     else if (/^(use|basic|off|wear)/.test(action)) sfx('ketju',.19,1.3);
-    else if (/^(skill|stat)/.test(action)) sfx('nousu',.22,1.3);
-    else if (action.startsWith('job:')) sfx('nousu',.15,1.3);
+    else if (action.startsWith('skill')) cue('staff',.19,'nousu');
+    else if (action.startsWith('stat')) sfx('nousu',.2,1.3);
+    else if (/^(select|fire)/.test(action)) cue('rune',.42,'kaiku');
+    else if (/^(best|next|swap)/.test(action)) cue('bag',.35,'ketju',1.35);
+    else if (/^(job:|quest|travel)/.test(action)) { /* Confirmed by the snapshot. */ }
     else if (action==='drink') sfx('kupla',.24,.7);
-    else if (action.startsWith('travel')) sfx('kaiku',.24);
     else sfx('onnistui',.2);
     feedback=!ok?'Tilanne muuttui. Yritä uudelleen.':/^(use|basic)/.test(action)?'Varustettu':
       /^(skill|stat)/.test(action)?'Piste jaettu':/^(quest|job:)/.test(action)?'Tehtävä päivitetty':'Valmis';
@@ -69,7 +71,7 @@ const Satchel=(()=>{
     main.replaceChildren();
     main.scrollTop=scroll=0;
     if (i===1) cue('bag',.6,'naksu');
-    else if (i===4 || i===2) cue('page',.6,'valinta');
+    else if (i===4 || i===2) cue('page',.6,'valinta',i===4?.8:1.3);
     else sfx(i===3?'ponnistus':'seivas',.16);
     mode='bag';
     panel.hidden=false;

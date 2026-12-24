@@ -107,6 +107,8 @@ const WorldLink = (() => {
       const greeting={v:19,key:game.key,name,outfit:AiPelitOutfits.current()?.id,save:pack(game)};
       send({},greeting);
     };
+    soundscape.reset();
+    impacts.clear();
     let latest;
     ws.onmessage=async e=>{
       if (ws!==socket) return;
@@ -118,7 +120,7 @@ const WorldLink = (() => {
         return;
       }
       if(!displayable(state)) {
-        latest=null; ready=false; letGo();
+        soundscape.reset(); latest=null; ready=false; letGo();
         notice('Pelitiedot puuttuvat. Odotetaan maailmaa…');
         return;
       }
@@ -144,7 +146,7 @@ const WorldLink = (() => {
       latest=null;
       ready=true; attempts=0; slow=state.slow;
       notice('');
-      receive(state);
+      receive(state,arrival);
     };
   }
   function send(inp,hello) {
@@ -253,7 +255,8 @@ const WorldLink = (() => {
     const shots=localShots.length;
     stepHero(view,h,inp,dt);
     if (localShots.length>shots && localShots[shots].type===2 && !view.fx.some(f=>f[0]==='cast')) {
-      cue('bow',.55,'jousi');
+      if (soundscape.alternate('bow')) cue('string',.24,'jousi');
+      else cue('bow',.55,'jousi');
       cue('arrow',.35,'suhahdus');
     }
     // Send the edge on the frame the local buffer actually fires. Sending
@@ -323,7 +326,7 @@ const WorldLink = (() => {
     }).finally(()=>{loadingLand=false;});
   }
   const impacts=new Set();
-  function receive(s) {
+  function receive(s,arrival) {
     s.fx=s.fx.filter(([kind,,,,,impact])=>{
       if(kind!=='hit' || !impact) return true;
       if(impacts.has(impact.id)) return false;
@@ -337,8 +340,6 @@ const WorldLink = (() => {
     if(s.area==='maa') game.client=7;
     const change=game.area!==s.area || (s.generation??0)!==generation;
     // Only the server can complete a conversation.
-    const loot=b=>b.bag.length+b.pending;
-    const old=game.heroes[0].path, count=loot(old), potions=old.potions;
     const before={chapter:game.chapter,q:game.q,fire:game.fire,sword:game.sword};
     const {q,met,sword,fire,open,rest,rev}=s.save;
     Object.assign(game,{chapter:s.save.story.chapter,q,met,sword,fire,open});
@@ -380,9 +381,7 @@ const WorldLink = (() => {
     for (const id of tracks.keys()) if (!alive.has(id)) tracks.delete(id);
     if (!keep()) game.fx=[];
     else {
-      const bag=game.heroes[0].path;
-      if (loot(bag)>count) sfx('kello',.17,1.45);
-      if (bag.potions>potions) sfx('kupla',.2);
+      soundscape.snapshot(s,arrival,reply && s.result.ok && actionName);
       Satchel.confirm(game.heroes[0].lvl,reply && actionName,s.result?.ok);
       storyChanged(before);
       if (game.fx.length) happened();

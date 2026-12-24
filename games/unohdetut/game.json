@@ -123,6 +123,13 @@
       "issue": "eerovil/ai-pelit#750"
     },
     {
+      "n": 18,
+      "date": "2026-12-24",
+      "note": "Kuuntele vihollisten varoituksia, eri seutujen ääniä ja pieniä sävelmiä tehtävien päättyessä.",
+      "request": "Part of #717: sounds, second round\n\n**Chosen by the owner** (deck chat, 2026-12-24). After playing v16 (#786, PR #791: 34 effects and background sounds, four music themes) he wrote \"Jep se on hyvä\", then \"Ääniä vois olla enemmänkin\". Asked whether that meant Unohdetut, the other games or both, he answered \"Yes both\". This issue is the Unohdetut half. The other games have their own Work.\n\nSo the sounds are liked and he wants more of them. He named no particular quiet spot. Which sounds and how many are yours to decide.\n\n**Do**\n- Play the whole game with v16's sounds on and list every action, foe, place and menu that is still silent, shares a sound with something else, or repeats one recording too often. Post the list on this issue.\n- Fill those gaps generously. Assumed places to look: each foe's own idle, attack, hurt and death sounds, more than one recording per weapon and step, each skill, crits and near-death, side quests, finds and chests, distinct background sounds per area and chapter, doors, fire, weather, birds and animals, and short musical marks for level-up, a new area and a finished quest.\n- Keep the v16 music levels he approved, and keep effects clear when many play at once.\n\n**Limits.** `docs/agents/sound.md` still holds: nothing loud, no crowd noise, the music switch and volume work, the agent listens before pushing. Watch the total download size on a phone and note it.\n\n**Overlap.** v17 (#750, PR #793) is in review and brings side quests. Build on it, cover its new parts, and take the next free version number. #723 and #724 come later and should give their new places and foes their own sounds too: write in `docs/agents/sound.md` or the game's notes what a new chapter needs.\n\n**Done when** it is live and the final reply tells the owner in plain Finnish what is new and where to hear it.",
+      "issue": "eerovil/ai-pelit#794"
+    },
+    {
       "n": 19,
       "date": "2026-12-24",
       "note": "Seuraa punaista lankaa Pohjolaan, opi Hohde ja selvitä, miksi Louhi kätki päivän ja kuun.",

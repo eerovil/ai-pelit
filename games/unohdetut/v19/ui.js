@@ -71,15 +71,19 @@ const SOUND = {
   hint:['kaiku',.12], heal:['nams',.26], rest:['onnistui',.25], charge:['karhu',.35,.7], rage:['karhu',.4,.6],
   down:['tappio',.25], fell:['puu',.25,1.2], wake:['kaiku',.18], area:['gongi',.13]
 };
-function eventSound([k,x,z,a,armour]) {
+function eventSound(event) {
+  const [k,x,z,a,armour]=event;
   const b=game.heroes[0].path;
+  if (['level','area'].includes(k) || soundscape.combat(event)) return;
   if (k==='swing') {
     if (Saga.kind(b)===2) return sfx('jousi',.1,.7);
-    if (Saga.kind(b)===3) return cue('rune',.55,'kaiku');
+    if (Saga.kind(b)===3) return soundscape.alternate('staff') ?
+      cue('staff',.23,'kaiku') : cue('rune',.55,'kaiku');
+    if (soundscape.alternate('sword')) return cue('blade',.24,'suhahdus');
     return window.AiPelitTausta?.effect() || sfx('suhahdus',.16,1.5);
   }
   if (k==='wake-foe') {
-    if (KIND[a]?.boss) return; // Boss call accompanies the name.
+    if (KIND[a]?.boss) return sfx('karhu',.3,.6);
     if (a==='susi') return sfx('karhu',.28,1.4);
     if (a==='halla') return cue('crack',.38,'jaa');
     return sfx('narina',.22,.75);
@@ -90,7 +94,8 @@ function eventSound([k,x,z,a,armour]) {
   if (k==='cast' && Saga.usable(b)) {
     if (b.special===5) return cue('arrow',.5,'suhahdus');
     if (b.special===2) return sfx('verkko',.24,.8);
-    return sfx('kaiku',.28,1.25);
+    if (b.special===8) return cue('staff',.24,'jaa',.7);
+    return sfx('metalli',.19,1.45);
   }
   if (k==='slam') cue('drum',.45,'lasku',.75);
   if (k==='crash') cue('crack',.42,'jaa',.8);
@@ -106,9 +111,11 @@ function terrainSound(h,step) {
   const ground=tile(x,z), ice='=LK'.includes(ground), cave=AREAS[area]?.cave;
   if (step) {
     otherFoot=!otherFoot;
-    if (ice) cue('slide',.27,'jaa',otherFoot?1.2:1);
+    if (ice && soundscape.alternate('ice')) cue('skid',.14,'jaa');
+    else if (ice) cue('slide',.27,'jaa');
     else if (cave) sfx(otherFoot?'askel':'askel2',.14,.85);
     else if (ground===',') sfx(otherFoot?'hiekka':'ruoho',.13,1.2);
+    else if (soundscape.alternate('snow')) cue('snow',.14,'lumi');
     else sfx('lumi',.14,otherFoot?1.08:.94);
   }
   let theme=area==='kyla'?'village':'trail';
@@ -123,6 +130,7 @@ function terrainSound(h,step) {
   if (theme==='fight' || theme==='boss') { battle=theme; calm=6; }
   else if (theme==='village') calm=0;
   else if (calm>0) theme=battle;
+  if (theme==='trail' || theme==='village') soundscape.outdoors(area,h);
   const bank=[tile(x+1,z),tile(x-1,z),tile(x,z+1),tile(x,z-1)].includes('~');
   const bed=Saga.camp(game,h)?'fire':cave?'cave':ice?'wind':bank?'water':'forest';
   window.AiPelitTausta?.scene(theme,bed);
@@ -187,6 +195,7 @@ $('talk').addEventListener('pointerup', () => {
   if (mode !== 'talk' || performance.now() - lineT < 75) return;
   if (++lineAt < lines.length) { cue('page',.4,'valinta'); showLine(); return; }
   $('talk').hidden = true; mode = 'play';
+  sfx('naksu',.1);
   WorldLink.finish(talkTo);
   talkTo = null;
 });
@@ -211,6 +220,7 @@ function cards(list, then) {
 $('card').addEventListener('pointerup', () => {
   if (mode !== 'card' || performance.now() - lineT < 350) return;
   lineT = performance.now();
+  cue('page',.34,'valinta',.84);
   if (++lineAt < lines.length) { $('cardText').textContent = lines[lineAt]; return; }
   $('card').hidden = true; mode = 'play'; if (afterCard) afterCard();
 });
@@ -225,7 +235,7 @@ function showMenu() {
 function begin(isNew) {
   $('menu').hidden = true;
   if (window.AiPelitOutfits && AiPelitOutfits.isOpen && AiPelitOutfits.isOpen()) AiPelitOutfits.close();
-  sfx('valinta', 0.3);
+  sfx('valinta',.25,isNew?1.2:.85);
   if (!isNew) { mode = 'play'; WorldLink.start(); say(AREAS[Land.here(game)].name, 2.5); return; }
   game = newGame(); mode='play'; Satchel.intro(); WorldLink.start();
 }
@@ -236,7 +246,7 @@ $('fresh').addEventListener('click', () => {
     try {
       localStorage.setItem(KEY + 'tallennus-vanha', sourceSave ?? localStorage.getItem(KEY + 'tallennus'));
     } catch { WorldLink.stop('Tallennus epäonnistui. Tarkista puhelimen vapaa tila.'); return; }
-  } else if (!sure) { sure = true; $('fresh').textContent = 'Varmasti? Vanha peli häviää'; return; }
+  } else if (!sure) { sure = true; sfx('naksu',.14); $('fresh').textContent = 'Varmasti? Vanha peli häviää'; return; }
   begin(true);
 });
 if (window.AiPelitAsut3d && window.AiPelitOutfits) {
@@ -251,7 +261,14 @@ function happened() {
   const heard=new Set();
   for (const f of game.fx) {
     const [k, x, z, a, soft] = f;
-    if (!heard.has(k)) { eventSound(f); heard.add(k); }
+    const key=k==='hit' ? f[5]?.life ?? k : ['fell','wake-foe'].includes(k) ? k+a : k;
+    if (!heard.has(key)) {
+      // Keep each foe's voice, but play the shared impact only once per update.
+      if (k==='hit' && heard.has(k)) soundscape.combat(f);
+      else eventSound(f);
+      heard.add(key);
+      heard.add(k);
+    }
     G3D.fx(f);
     if (k === 'hit') nums.push({ x, z, t: 0.8, s: String(a), c: soft ? '#b9c3d6' : '#ffffff' });
     else if (k === 'ouch') nums.push({ x, z, t: 0.8, s: '-' + a, c: '#ff6b6b' });
@@ -260,7 +277,7 @@ function happened() {
     else if (k === 'area') { letGo(); say(AREAS[Land.here(game)].name, 2.5); keep(); }
     else if (k === 'hint') say(x, 4);
     else if (k === 'burn') { say('Risukko suli! Tie korpeen on auki.', 4); keep(); }
-    else if (k === 'wake-foe' && KIND[a]?.boss) { say(a==='louhi'?'Sammuta se! Se kuulee valon.':KIND[a].name||'Hiiden hirvi', 3); sfx('karhu', 0.4, 0.6); }
+    else if (k === 'wake-foe' && KIND[a]?.boss) { say(a==='louhi'?'Sammuta se! Se kuulee valon.':KIND[a].name||'Hiiden hirvi', 3); }
     else if (k === 'down') say('Kaaduit. Palaat tulen ääreen.', 2.2);
     else if (k === 'wake') {
       letGo(); keep();
