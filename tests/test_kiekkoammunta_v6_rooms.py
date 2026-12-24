@@ -144,7 +144,7 @@ def test_host_chooses_skeet_and_a_watcher_sees_the_same_discs(phones):
     for p in pages:
         assert p.evaluate('round.mode') == 'skeet'
     assert host.evaluate("load('huonelaji',null)") == 'skeet'
-    guest.evaluate("window.cues=[]; AiPelitTausta.effect=k=>{cues.push(k);return true}")
+    guest.evaluate("() => {window.cues=[]; AiPelitTausta.effect=k=>{cues.push(k);return true};}")
     # A phone not on turn cannot launch, while the one on turn does at the same moment.
     guest.mouse.move(180, 500)
     guest.mouse.down()
