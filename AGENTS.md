@@ -113,9 +113,10 @@ run. Read [docs/agents/sound.md](docs/agents/sound.md) first.
 The short list; every step, and what to do when one fails, is in
 [docs/agents/pull-requests.md](docs/agents/pull-requests.md).
 
-- `python3 -m pytest -q --changed-since origin/main`, `npm test` and `python3 scripts/build.py`
-  pass, and `python3 scripts/check_immutable.py origin/main` after fetching and merging
-  `origin/main`. The full browser suite never runs, not in CI and not by you (#65). A game's
+- The changed game's own test files pass here (named files, with `-n 4 --dist loadfile`), as do
+  `npm test` and `python3 scripts/build.py`. The whole `--changed-since origin/main` selection runs
+  in GitHub CI on each push: do not run it here too (eerovil/agentdeck#6204).
+- `python3 scripts/check_immutable.py origin/main` passes after fetching and merging `origin/main`. The full browser suite never runs, not in CI and not by you (#65). A game's
   tests are `tests/test_<slug>_v<N>.py`, or carry `@pytest.mark.games("<slug>")`.
 - Queue anything long with `agentdeck job submit`; run only a single test file directly. Never
   put an edit and a test run in one Bash call; run the test alone with

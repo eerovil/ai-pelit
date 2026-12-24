@@ -9,9 +9,16 @@ Moved here unchanged from `AGENTS.md` (#558), which keeps a short form and links
 - For multi-move touch tests, wait for the full-screen resize in `back.js` to finish or disable it for the test. A resize between moves can change touch coordinates.
 - Give a test that asserts on simulated rounds enough seeds to hold reliably (9 rounds was too few, 41 held), and run long selections with `-v -rf` so a cut-off run still names the failing test.
 
-- `python3 -m pytest -q --changed-since origin/main`, `npm test` and `python3 scripts/build.py`
-  pass. On a PR also `python3 scripts/check_immutable.py origin/main`, after fetching and merging
-  `origin/main`, so it also sees a number another Work has taken since.
+- Run the 2D tests in two places, each once (eerovil/agentdeck#6204). Here, queue only the test files
+  of the games you changed, and any shared test file your change can reach:
+  `python3 -m pytest -q -n 4 --dist loadfile -m "not alone" tests/test_<slug>_v<N>*.py`. Then push,
+  and GitHub CI runs the whole `--changed-since origin/main` selection, about 450 shared tests
+  included, in 5 to 8 minutes. Wait for it with a commit wake-on named `test`. Running that whole
+  selection here as well took most of this host's test time and proved nothing more. Run it here
+  only when CI cannot (GitHub is down) or to reproduce a CI failure, and always with `-n 4`: on one
+  worker it took 20 minutes.
+- `npm test` and `python3 scripts/build.py` pass. On a PR also
+  `python3 scripts/check_immutable.py origin/main`, after fetching and merging `origin/main`, so it also sees a number another Work has taken since.
   The full browser suite
   never runs, not in CI and not by you (#65, Eero's choice): with `--changed-since` a game's own
   tests run only when the change touches `games/<slug>/` or that game's test file (#37), and a
@@ -33,7 +40,7 @@ Moved here unchanged from `AGENTS.md` (#558), which keeps a short form and links
   `WebGL:` line naming the card, or SwiftShader when it fell back to software.
   When you change a shared file (`public/back.js`, `rooms.js`, `scores.js`...), play a game that
   uses it yourself, and grep every game's tests for counts of what it shows.
-- A run proves only the head it ran on. Queue anything long (the `--changed-since` run, the host
+- A run proves only the head it ran on. Queue anything long (a game's test files, the host
   tests) with `agentdeck job submit`, and run only a single test file directly. Read
   `~/agentdeck/.venv/bin/agentdeck job list` first and reuse a green run on this exact head; each
   push or merge of `origin/main` makes a new head, so run again and quote only that run. Leave the
