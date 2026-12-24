@@ -10,6 +10,7 @@ import '../games/unohdetut/v29/chapter7.js';
 import '../games/unohdetut/v29/chapter8.js';
 import '../games/unohdetut/v29/chapter9.js';
 import '../games/unohdetut/v29/chapter10.js';
+import "../games/unohdetut/v29/chapter11.js";
 import '../games/unohdetut/v29/world.js';
 import "../games/unohdetut/v29/land.js";
 import '../games/unohdetut/v29/path.js';
@@ -181,6 +182,24 @@ export class SharedWorld {
       return true;
     },1);
     return true;
+  }
+  together(group,apply) {
+    if(!group.length) return;
+    this.transaction(()=>{
+      const rows=group.map(p=>{
+        const row=this.storage.get('reward:'+p.key);
+        if(this.players.get(p.key)!==p || !this.validRow(row) || row.rev!==p.g.rev ||
+           row.stats.story.chapter!==p.g.chapter || row.stats.story.step!==p.g.q)
+          throw Error('Stale party member');
+        return row;
+      });
+      group.forEach((p,i)=>{
+        apply(p);
+        p.g.rev++;
+        this.store(p.key,p.g,rows[i].won);
+      });
+      return true;
+    },group.length);
   }
   bossStep(n) {
     const story=Chapters.get(n);
@@ -609,6 +628,10 @@ export class SharedWorld {
         p.inputStart=this.clock-dt;
       }
       p.origin=null;
+      if(g.chapter===11 && (p.paused || g.down || Land.here(g)!=='11:selka')) {
+        p.glide=0;
+        delete p.lastMove; delete p.landed; delete h.tow;
+      }
       if(p.task && (p.paused || g.down || Land.here(g)!=='9:piha')) p.task=null;
       if (p.paused) continue;
       if (g.down > 0) {
@@ -633,11 +656,20 @@ export class SharedWorld {
       }
       if(input.cast && input.selection!==undefined && input.selection!==h.path.special) input.cast=false;
       const fired=a.shots.length;
+      if(g.chapter===11 && Land.here(g)==='11:selka') {
+        const lake=Chapters.get(11);
+        if(lake.steps[g.q]?.action==='h') {
+          g.catchTarget=lake.course(this.clock);
+          g.contact=(x,z,r)=>lake.contact(p,this.clock,x,z,r);
+        }
+      }
       stepHero(g,h,input.tap ? {...input,holding:input.hit,hit:true} : input,dt);
+      delete g.contact; delete g.catchTarget;
       if(g.area==='maa' && Land.crossing(g,Math.floor(h.x/CELL),Math.floor(h.z/CELL))) {
         this.change(p,()=>{
           g.chapter++; g.q=0;
           if(g.chapter===10) g.rest={area:'10:tie',x:mid(17),z:mid(35)};
+          if(g.chapter===11) g.rest={area:"11:selka",x:mid(26),z:mid(49)};
           Chapters.get(g.chapter).init?.(h.path);
           return true;
         });
@@ -698,7 +730,18 @@ export class SharedWorld {
     const closed=a.shots.length ? people.filter(p=>!p.g.open) : [];
     if(a.waves.length || a.shots.some(s=>!s.mine) || people.some(p=>p.g.chapter>=4))
       this.contacts(a,people,dt);
+    const skaters=people.filter(p=>p.origin && p.g.chapter===11 && Land.here(p.g)==='11:selka');
+    if(skaters.length) a.contactShot=s=>{
+      const p=this.players.get(s.owner);
+      return p && p.id===s.access?.session && s.access.generation===p.g.generation && s.access.chapter===11 && p.g.q===s.step &&
+        skaters.includes(p) && Chapters.get(11).contact(p,this.clock,s.x,s.z,.25);
+    };
     stepShots(a,dt);
+    delete a.contactShot;
+    if(skaters.length) {
+      const lake=Chapters.get(11);
+      this.together(lake.play(skaters,this.clock,dt),p=>lake.finish(p,this.clock));
+    }
     for(const p of closed) if(p.g.open) this.change(p,()=>true);
     for (const f of a.foes) if (f.hp <= 0) {
       this.transaction(()=>this.award(f,a),this.credit.get(f)?.size || 0);
@@ -757,7 +800,7 @@ export class SharedWorld {
       if (o===p || o.g.area!==g.area || !nearby(o.h)) continue;
       const {x,z,a,move,swing,combo,dodge,hp} = o.h;
       const {coat,special}=o.h.path;
-      others.push({flame:o.h.flame,paired:o.h.paired,kind:Saga.kind(o.h.path),weapon:Saga.power(o.h.path),coat,special,action:o.h.action,swingId:o.h.swingId,draw:o.h.draw,shield:o.h.shield,wordT:o.h.wordT,id:o.id,name:o.name,outfit:o.outfit,x,z,a,move,swing,combo,dodge,hp,sword:o.g.sword});
+      others.push({tow:o.h.tow,flame:o.h.flame,paired:o.h.paired,kind:Saga.kind(o.h.path),weapon:Saga.power(o.h.path),coat,special,action:o.h.action,swingId:o.h.swingId,draw:o.h.draw,shield:o.h.shield,wordT:o.h.wordT,id:o.id,name:o.name,outfit:o.outfit,x,z,a,move,swing,combo,dodge,hp,sword:o.g.sword});
     }
     if(g.client===7) for(const f of a.foes) a.life(f);
     const timing={seq:p.seq};

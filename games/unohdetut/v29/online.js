@@ -196,6 +196,12 @@ const WorldLink = (() => {
   function controls(inp) {
     const out={...inp};
     for (const key of ['mx','mz']) out[key]=Math.round((inp[key]||0)*20)/20;
+    // Tiny changes either side of one quantisation boundary can otherwise
+    // send ten corrections a second on a straight glide. Predict what we send.
+    if(game.chapter===11 && Land.here(game)==='11:selka' && Math.hypot(out.mx,out.mz)>.8 &&
+       Math.hypot(out.mx-previousInput.mx,out.mz-previousInput.mz)<.08) {
+      out.mx=previousInput.mx; out.mz=previousInput.mz;
+    }
     if (inp.hit && (!previousInput.hit || inp.hitPress!==previousInput.hitPress)) press=++serial;
     if (inp.hit) out.press=press;
     if (inp.dodge) {
@@ -219,6 +225,7 @@ const WorldLink = (() => {
   }
   function reconcile(s,reset) {
     const h=game.heroes[0], at=stamps.get(s.seq);
+    delete h.caught; delete h.tow;
     if (reset || !synced || !Number.isFinite(s.age)) {
       Object.assign(h,s.hero);
       if (reset) { resetPrediction(); stamps.set(seq,game.t); }
@@ -362,6 +369,10 @@ const WorldLink = (() => {
     Object.assign(game,{chapter:s.save.story.chapter,q,met,sword,fire,open});
     Object.assign(game,{through:s.through,sampo:s.sampo,mill:s.save.story.mill,first:s.save.story.first,seen:s.save.story.seen,ferry:s.ferry,call:s.call,
       waves:s.waves||[],serverTime:s.t,received:performance.now()});
+    // Advance continuously between snapshots. Ease packet jitter rather than
+    // jumping back on each arrival. A new connection can have a new epoch.
+    if(game.chapter===11 && (change || !synced || game.lakeTime===undefined ||
+        Math.abs(game.lakeTime-s.t)>1 || s.age===undefined)) game.lakeTime=s.t;
     if(game.seek!==undefined && s.hero.path.quests[game.seek]===4) delete game.seek;
     game.population=s.population;
     game.lights=s.lights||[];
@@ -423,6 +434,10 @@ const WorldLink = (() => {
     inp=game.down ? {} : controls(inp);
     if (!game.down) predict(inp,dt);
     send(inp);
+    if(game.chapter===11 && game.lakeTime<game.serverTime+1) {
+      const expected=game.serverTime+(performance.now()-game.received)/1000;
+      game.lakeTime+=dt*(1+clamp((expected-game.lakeTime)*3,-.15,.15));
+    }
     game.t+=dt;
   }
   function start() {
