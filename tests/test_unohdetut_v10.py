@@ -108,7 +108,7 @@ def simulation(page):
       const world=window.sim=new SharedWorld(db);
       let p;
       WorldLink.start=()=>{
-        p=window.player=world.join('test',pack(game),'Testi','haalari',8);
+        p=window.player=world.join('test',pack(game),'Testi','haalari',10);
         game.key='0'.repeat(32); keep();
         WorldLink.receive({...structuredClone(world.snapshot(p)),age:undefined});
       };
@@ -119,7 +119,7 @@ def simulation(page):
         game.t+=dt;
       };
       WorldLink.draw=()=>{};
-      WorldLink.choose=action=>{world.command(p,{generation:p.g.generation,action,rev:game.rev}); WorldLink.receive({...structuredClone(world.snapshot(p)),age:undefined});};
+      WorldLink.choose=action=>{world.command(p,{seq:(p.seq||0)+1,generation:p.g.generation,action,rev:game.rev}); WorldLink.receive({...structuredClone(world.snapshot(p)),age:undefined});};
       document.getElementById('talk').addEventListener('pointerup',()=>{
         if (mode==='play' && p) {
           world.command(p,{generation:p.g.generation,finish:p.talk});

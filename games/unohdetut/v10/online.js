@@ -192,7 +192,7 @@ const WorldLink = (() => {
     // its local clock and landing point until the world settles it.
     if (s.waitingRoll) pose.dodgeCd=h.dodgeCd;
     if (s.waitingSpell) Object.assign(pose,{word:h.word,wordT:h.wordT});
-    if(s.lastHit?.press===h.press && !s.lastHit.accepted) {
+    if(s.lastHit && s.lastHit.press===h.press && !s.lastHit.accepted) {
       for(const k of ['swing','combo','comboT','did','press','repeat','swingId','attack','draw','recovery']) pose[k]=s.hero[k];
       activePress=null;
     }
