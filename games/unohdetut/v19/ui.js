@@ -354,10 +354,15 @@ function hud(dt) {
     if (at && Math.hypot(o.x-h.x,o.z-h.z)>0.5) text(o.name,at[0],at[1],13,'#b1ffed','center');
   }
   for (const f of game.foes) if (f.hp < f.maxHp && !KIND[f.kind].boss) { const q = G3D.project(f.x, 2.2, f.z); if (q) bar(q[0] - 18, q[1], 36, 4, f.hp / f.maxHp, '#ff7a5c'); }
-  if (boss) { const w = Math.min(300, W - 60), y = y0 + (LAND ? 40 : 68); text(KIND[boss.kind].name||'Hiiden hirvi', W / 2, y - 16, 14, '#d8ffe9', 'center'); bar(W / 2 - w / 2, y, w, 9, boss.hp / boss.maxHp, boss.st === 'stun' ? '#ffd45a' : '#58c98f'); }
+  const highBar = !LAND && boss?.kind === 'louhi';
+  if (boss) {
+    const w = Math.min(300, W - 60), y = highBar ? top + 104 : y0 + (LAND ? 40 : 68);
+    if (!highBar) text(KIND[boss.kind].name||'Hiiden hirvi', W / 2, y - 16, 14, '#d8ffe9', 'center');
+    bar(W / 2 - w / 2, y, w, 9, boss.hp / boss.maxHp, boss.st === 'stun' ? '#ffd45a' : '#58c98f');
+  }
   nums = nums.filter(n => (n.t -= dt) > 0);
   for (const n of nums) { const q = G3D.project(n.x, 2 + (0.8 - n.t) * 1.6, n.z); if (q) { cx.globalAlpha = Math.min(1, n.t * 3); text(n.s, q[0], q[1], 17, n.c, 'center', 800); cx.globalAlpha = 1; } }
-  if (msgT > 0) { msgT -= dt; cx.globalAlpha = Math.min(1, msgT * 2); let s = 21; cx.font = `800 ${s}px system-ui,sans-serif`; while (s > 13 && cx.measureText(msg).width > W - 30) cx.font = `800 ${--s}px system-ui,sans-serif`; text(msg, W / 2, LAND ? H - SAFE.b - 26 : H * 0.3, s, '#ffe9a8', 'center', 800); cx.globalAlpha = 1; }
+  if (msgT > 0) { msgT -= dt; cx.globalAlpha = Math.min(1, msgT * 2); let s = 21; cx.font = `800 ${s}px system-ui,sans-serif`; while (s > 13 && cx.measureText(msg).width > W - 30) cx.font = `800 ${--s}px system-ui,sans-serif`; text(msg, W / 2, LAND ? H - SAFE.b - 26 : H * (highBar ? 0.65 : 0.3), s, '#ffe9a8', 'center', 800); cx.globalAlpha = 1; }
   if (stick) { cx.globalAlpha = 0.4; cx.fillStyle = '#fff'; cx.beginPath(); cx.arc(stick.x0, stick.y0, STICK * 1.25, 0, TAU); cx.fill(); cx.globalAlpha = 0.8; cx.beginPath(); cx.arc(stick.x, stick.y, 22, 0, TAU); cx.fill(); cx.globalAlpha = 1; }
   const s = spotNear(game, h);
   for (const b of buttons()) {
