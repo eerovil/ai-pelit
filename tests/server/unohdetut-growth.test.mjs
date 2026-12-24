@@ -187,3 +187,34 @@ test('S1 missing and impossible job states never replace a registered hero',()=>
     assert.deepEqual(row,before);
   }
 });
+
+test('G3 weapon and survival ranges with lean, balanced and specialised builds',()=>{
+  const results=[[],[],[]],loss=[],pace=[];
+  for(let n=2;n<=100;n++) {
+    const {level,gear,xp,damage}=Saga.growth(n);
+    const f=newFoe('susi',0,0,n);
+    pace.push(Math.ceil(xp/Saga.experience(f,level)));
+    for(const kind of [1,2,3]) for(const build of ['lean','balanced','attack']) {
+      const g=newGame(),h=g.heroes[0],b=h.path;
+      h.lvl=level;
+      b.basic=kind;
+      if(build!=='lean') {
+        b.weapon=b.coat=gear;
+        const attack=build==='attack'?level-1:Math.floor((level-1)/2);
+        b.stats=[attack,level-1-attack,0];
+        b.skills[3*(kind-1)]=Math.min(10,level-1);
+      }
+      Saga.derive(h);
+      g.sword=true;
+      for(let tick=0;tick<17;tick++) stepHero(g,h,{hit:true,mx:0,mz:0},1/60);
+      const hit=kind===1?h.attack.damage:g.shots[0].dmg;
+      results[kind-1].push(Math.ceil(f.hp/Math.round(hit)));
+      loss.push(Math.round(100*Math.round(KIND.susi.dmg*damage)/h.maxHp));
+    }
+  }
+  const ranges=[...results,loss,pace].map(xs=>[Math.min(...xs),Math.max(...xs)]);
+  console.log('Sword, bow, staff, HP percent, wolves per level',ranges);
+  assert.ok(results.flat().every(hits=>hits>=1 && hits<=6));
+  assert.ok(loss.every(n=>n>=8 && n<=24));
+  assert.ok(pace.every(n=>n>=95 && n<=160));
+});
