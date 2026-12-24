@@ -221,6 +221,30 @@ function round(b, fill, icon, label, k) {
   if (icon) { cx.font = b.r * 0.72 + 'px system-ui'; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillStyle = '#fff'; cx.fillText(icon, b.x, b.y - (label ? 5 : 0)); }
   if (label) text(label, b.x, b.y + (icon ? b.r * 0.58 : 0), icon ? 12 : 17, '#fff', 'center');
 }
+// Project a short step at foot height. A distant bend can be behind the
+// camera, and projecting above the ground changes the apparent bearing.
+function storyArrow(g,lo,previous,dt) {
+  const goal=goalSpot(g);
+  if(!goal) return null;
+  const h=g.heroes[0], way=Land.guide(g,goal);
+  if(!way) return null;
+  const xBound=x=>clamp(x,34,W-34), yBound=y=>clamp(y,lo,H-(LAND?70:190));
+  if(way===goal || way.x===goal.x && way.z===goal.z) {
+    const p=G3D.project(goal.x,2.7,goal.z);
+    if(p && p[1]<=H-190 && xBound(p[0])===p[0] && yBound(p[1])===p[1])
+      return {x:p[0],y:p[1]+Math.sin(g.t*4)*4,a:Math.PI/2,drop:true};
+  }
+  const dx=way.x-h.x,dz=way.z-h.z,len=Math.max(1,Math.hypot(dx,dz));
+  const hero=G3D.project(h.x,0,h.z),step=G3D.project(h.x+dx/len,0,h.z+dz/len);
+  if(!hero || !step) return null;
+  let a=Math.atan2(step[1]-hero[1],step[0]-hero[0]);
+  if(previous && !previous.drop && previous.generation===g.generation) {
+    const delta=a-previous.a;
+    a=previous.a+Math.atan2(Math.sin(delta),Math.cos(delta))*(1-Math.exp(-18*dt));
+  }
+  return {x:xBound(hero[0]+64*Math.cos(a)),y:yBound(hero[1]+64*Math.sin(a)),a,generation:g.generation};
+}
+let lastStoryArrow;
 function hud(dt) {
   cx.setTransform(DPR, 0, 0, DPR, 0, 0); cx.clearRect(0, 0, W, H);
   if (G3D.failed) { text('Tämä puhelin ei osaa piirtää 3D:tä.', W / 2, H / 2, 17, '#fff', 'center'); return; }
@@ -230,11 +254,10 @@ function hud(dt) {
   bar(bx, top + 21, bw, 5, h.xp / xpFor(h.lvl), '#ffd45a'); text('Taso ' + h.lvl, bx + bw, top + 40, 13, '#ffe9a8', 'right');
   if (mode === 'talk' || mode === 'bag') return;
   const boss = game.foes.find(f => KIND[f.kind].boss && f.awake), y0 = LAND ? top + 6 : top + 86;
-  // The story's next place: an arrow at the edge of the picture, a drop over it when in view.
-  const goal = boss ? null : Land.guide(game,goalSpot(game)), p = goal && G3D.project(goal.x, 2.7, goal.z);
-  if (p) {
-    const m = 34, lo = y0 + 30, x = clamp(p[0], m, W - m), y = clamp(p[1], lo, H - 190), out = Math.hypot(x - p[0], y - p[1]) > 4, a = out ? Math.atan2(p[1] - y, p[0] - x) : Math.PI / 2;
-    cx.save(); cx.translate(x, y + (out ? 0 : Math.sin(game.t * 4) * 4)); cx.rotate(a); cx.fillStyle = '#ffd45a'; cx.strokeStyle = 'rgba(12,16,32,.8)'; cx.lineWidth = 3; cx.beginPath(); cx.moveTo(13, 0); cx.lineTo(-8, -10); cx.lineTo(-3, 0); cx.lineTo(-8, 10); cx.closePath(); cx.stroke(); cx.fill(); cx.restore();
+  lastStoryArrow=boss?null:storyArrow(game,y0+30,lastStoryArrow,dt);
+  if(lastStoryArrow) {
+    const {x,y,a}=lastStoryArrow;
+    cx.save(); cx.translate(x,y); cx.rotate(a); cx.fillStyle = '#ffd45a'; cx.strokeStyle = 'rgba(12,16,32,.8)'; cx.lineWidth = 3; cx.beginPath(); cx.moveTo(13, 0); cx.lineTo(-8, -10); cx.lineTo(-3, 0); cx.lineTo(-8, 10); cx.closePath(); cx.stroke(); cx.fill(); cx.restore();
   }
   for (const o of game.others || []) {
     const at = G3D.project(o.x,2.4,o.z);
