@@ -87,17 +87,17 @@ def stored(page, k="kiipeily"):
 
 def test_c1_the_climb_starts_in_the_yard_and_the_clock_runs_only_while_playing(page):
     assert page.is_visible("#menu") and not page.is_visible("#jatka")
-    page.click("#alusta")
+    page.tap("#alusta")
     page.wait_for_function("game.t > 0.4")
     assert page.evaluate("[mode, game.y, game.ground]") == ["play", 0, True]
-    page.click("#tauko")
+    page.tap("#tauko")
     t = page.evaluate("game.t")
     page.wait_for_timeout(300)
     assert page.evaluate("[mode, game.t]") == ["menu", t]
 
 
 def test_c2_the_left_thumb_runs_by_the_view_the_right_one_looks_and_hyppy_jumps(page):
-    page.click("#alusta")
+    page.tap("#alusta")
     yaw = page.evaluate("game.yaw")
     page.evaluate(FINGER, ["pointerdown", 1, 80, 500])
     page.evaluate(FINGER, ["pointermove", 1, 80, 440])
@@ -162,14 +162,14 @@ WHOLE = r"""
 
 
 def test_c11_the_whole_climb_needs_no_turning_of_the_view(page):
-    page.click("#alusta")
+    page.tap("#alusta")
     got = rules(page, WHOLE)
     assert got["mode"] == "end" and got["falls"] <= 3, got
     assert got["wrong"] == 0 and got["jumps"] > 100, got
 
 
 def test_c11_only_a_looking_thumb_stops_the_view_a_thumb_on_hyppy_does_not(page):
-    page.click("#alusta")
+    page.tap("#alusta")
     page.evaluate("game.yaw = wrap(game.yaw + 1.5)")
     b = page.evaluate("jumpBtn()")
     page.evaluate(FINGER, ["pointerdown", 1, 80, 500])
@@ -188,7 +188,7 @@ def test_c11_only_a_looking_thumb_stops_the_view_a_thumb_on_hyppy_does_not(page)
 
 
 def test_c11_running_somewhere_else_for_a_while_turns_the_view_but_not_the_runner(page):
-    page.click("#alusta")
+    page.tap("#alusta")
     off = page.evaluate("""() => { window.HOLD = true; const a = game.yaw + Math.PI * 0.8, out = [];
       stick = { id: 1, x0: 0, y0: 0, x: -Math.sin(a - game.yaw) * 50, y: -Math.cos(a - game.yaw) * 50 };   // held still all the time
       for (let i = 0; i < 150; i++) { tick(); out.push([Math.abs(wrap(a - game.yaw)), Math.abs(wrap(a - Math.atan2(-game.vx, -game.vz)))]); }
@@ -197,7 +197,7 @@ def test_c11_running_somewhere_else_for_a_while_turns_the_view_but_not_the_runne
 
 
 def test_c13_landing_on_a_thing_never_turns_the_view_to_the_next_one(page):
-    page.click("#alusta")
+    page.tap("#alusta")
     bad = rules(page, """window.HOLD = true; const bad = [];
       for (const o of WORLD.route.slice(0, -1)) for (const side of [-1, 1]) {
         const s = o.sol[0], [x, z] = spin(o.a, s.x, s.z), n = aimOf(WORLD.route[o.step + 1]); stick = null; tick();
@@ -209,7 +209,7 @@ def test_c13_landing_on_a_thing_never_turns_the_view_to_the_next_one(page):
 
 
 def test_c13_a_thumb_held_still_keeps_the_runners_way_while_the_view_comes_round(page):
-    page.click("#alusta")
+    page.tap("#alusta")
     got = rules(page, """window.HOLD = true; const out = [], hold = a => { stick = { id: 1, x0: 0, y0: 0, x: -Math.sin(a) * 50, y: -Math.cos(a) * 50 }; }, ticks = n => { for (let i = 0; i < n; i++) tick(); };
       const heading = () => Math.atan2(-game.vx, -game.vz);
       Object.assign(game, { x: 13, z: -8 }); const from = game.yaw, way = wrap(from - 0.9); rested = 9; hold(-0.9); ticks(12);
@@ -275,7 +275,7 @@ def test_c5_a_step_off_falls_onto_something_real_and_mostly_stays_on_the_stretch
 
 
 def test_c6_a_long_fall_costs_only_the_height_and_says_how_much(page):
-    page.click("#alusta")
+    page.tap("#alusta")
     put(page, 13)
     best = page.evaluate("game.best")
     page.evaluate("Object.assign(game, { x: 60, z: 60, y: 40, from: 40, ground: false })")
@@ -286,13 +286,13 @@ def test_c6_a_long_fall_costs_only_the_height_and_says_how_much(page):
 
 
 def test_c7_leaving_keeps_the_spot_and_a_fall_goes_on(page):
-    page.click("#alusta")
+    page.tap("#alusta")
     put(page, 40)
     was = page.evaluate("[game.x, game.y, game.z]")
     page.reload()
     page.wait_for_function("typeof mode !== 'undefined' && G3D.ready")
     assert page.inner_text("#jatka") == f"Jatka ({round(was[1])} m)"
-    page.click("#jatka")
+    page.tap("#jatka")
     page.wait_for_function("game.ground")
     assert page.evaluate("[game.x, game.y, game.z]") == pytest.approx(was, abs=0.05)
     page.evaluate("Object.assign(game, { x: 70, z: -60, y: 90, from: 90, ground: false, vy: 0 })")
@@ -301,31 +301,31 @@ def test_c7_leaving_keeps_the_spot_and_a_fall_goes_on(page):
     page.wait_for_function("typeof mode !== 'undefined' && G3D.ready")
     y, vy, start = page.evaluate("[game.y, game.vy, game.from]")
     assert 0 < y < 84 and vy < -5 and start == 90
-    page.click("#jatka")
+    page.tap("#jatka")
     page.wait_for_function("game.falls === 1")
     assert page.evaluate("[game.y, Math.round(game.lost)]") == [0, 90]
 
 
 def test_c8_the_top_shows_the_time_and_keeps_the_best(page):
-    page.click("#alusta")
+    page.tap("#alusta")
     page.evaluate("game.t = 700; game.falls = 3; game.worst = 41.2")
     put(page, page.evaluate("WORLD.route.length - 1"))
     page.wait_for_selector("#end:not([hidden])")
     assert "11:40" in page.inner_text("#endNote") and "uusi ennätys" in page.inner_text("#endNote")
     assert page.inner_text("#endFalls") == "Putosit 3 kertaa, pisimmillään 41 m."
     assert stored(page, "paras-aika") == pytest.approx(700, abs=2)
-    page.click("#jaa")   # one may stay up there; the end comes only once
+    page.tap("#jaa")   # one may stay up there; the end comes only once
     page.wait_for_timeout(200)
     assert page.evaluate("mode") == "play"
     page.reload()
     page.wait_for_function("typeof mode !== 'undefined' && G3D.ready")
-    page.click("#jatka")
+    page.tap("#jatka")
     page.wait_for_function("game.ground")
     assert page.evaluate("mode") == "play"
-    page.click("#tauko")
+    page.tap("#tauko")
     assert "Paras aika 11:4" in page.inner_text("#best")
-    page.click("#alusta")
-    page.click("#alusta")
+    page.tap("#alusta")
+    page.tap("#alusta")
     assert page.evaluate("[mode, game.y, game.won, game.falls]") == ["play", 0, 0, 0]
     # A slower climb leaves the record alone.
     page.evaluate("game.t = 900")
@@ -335,14 +335,14 @@ def test_c8_the_top_shows_the_time_and_keeps_the_best(page):
 
 
 def test_c9_a_new_start_asks_once_more_and_the_records_stay(page):
-    page.click("#alusta")
+    page.tap("#alusta")
     put(page, 20)
-    page.click("#tauko")
+    page.tap("#tauko")
     y = page.evaluate("game.y")
     best = stored(page, "paras-korkeus")
-    page.click("#alusta")
+    page.tap("#alusta")
     assert page.evaluate("[mode, game.y]") == ["menu", y] and "Varmasti?" in page.inner_text("#alusta")
-    page.click("#alusta")
+    page.tap("#alusta")
     assert page.evaluate("[mode, game.y]") == ["play", 0]
     assert stored(page, "paras-korkeus") == best > 10
 
@@ -366,16 +366,16 @@ def test_c10_a_jump_off_a_bouncy_thing_one_climbed_onto_throws_too(page):
 
 def test_p1_everything_fits_and_turning_the_phone_keeps_the_climb(page):
     fits = """s => [...document.querySelectorAll(s + ' button:not([hidden]), ' + s + ' h1, ' + s + ' p')].filter(e => e.offsetWidth).every(e => { const r = e.getBoundingClientRect(); return r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; })"""
-    page.click("#alusta")
+    page.tap("#alusta")
     put(page, 5)
     for w, h in ((360, 640), (740, 360), (360, 740)):
         turn(page, {"width": w, "height": h})
         page.wait_for_function("([w, h]) => W === w && H === h", arg=[w, h])
         assert page.evaluate("[mode, game.on]") == ["play", 5]
         assert page.evaluate("(() => { const b = jumpBtn(); return b.x + b.r <= W && b.y + b.r <= H; })()")
-        page.click("#tauko")
+        page.tap("#tauko")
         assert page.evaluate(fits, "#menu"), (w, h)
-        page.click("#jatka")
+        page.tap("#jatka")
     put(page, page.evaluate("WORLD.route.length - 1"))
     page.wait_for_selector("#end:not([hidden])")
     for w, h in ((360, 640), (740, 360)):
@@ -388,7 +388,7 @@ def test_p1_everything_fits_and_turning_the_phone_keeps_the_climb(page):
 def test_f1_a_broken_save_starts_in_the_yard(site, context, bad):
     p = open_game(site, context, saved={"kiipeily": bad, "paras-korkeus": bad, "paras-aika": bad})
     assert not p.is_visible("#jatka")
-    p.click("#alusta")
+    p.tap("#alusta")
     p.wait_for_function("game.t > 0.1")
     assert p.evaluate("game.y") == 0 and p.errors == []
 
@@ -407,7 +407,7 @@ def room(site, browser, count):
     host, code = make_room(phone)
     pages = [host] + [join(phone, n, code) for n in ['Aino', 'Ilona', 'Heikki', 'Otto'][:count-1]]
     host.wait_for_function(f"AiPelitRooms.members.length === {count}")
-    host.click("#aipr-start")
+    host.tap("#aipr-start")
     for p in pages:
         p.wait_for_function("mode === 'play' && game.t > 0")
         assert p.evaluate("game.y === 0 && game.t < 32 && $('tauko').hidden")
@@ -478,7 +478,7 @@ def test_room_summits_and_restart(site, browser):
     summit(h)
     for p in pages:
         p.wait_for_selector("#aipr-result:has-text('Kaikki perillä')")
-    h.click("#aipr-start")
+    h.tap("#aipr-start")
     for p in pages:
         p.wait_for_function("mode === 'play' && game.t > 0 && !game.won && !game.y && !climbRoom.finished()")
     h.evaluate("AiPelitRooms.stopRound()")
@@ -495,7 +495,7 @@ def test_room_away(site, browser):
     t = h.evaluate("game.t")
     g.wait_for_function("AiPelitRooms.paused")
     assert h.evaluate("game.t") == t
-    h.click("#aipr-goOn")
+    h.tap("#aipr-goOn")
     summit(h)
     summit(g)
     h.wait_for_selector("#aipr-result:has-text('Kaikki perillä')")
