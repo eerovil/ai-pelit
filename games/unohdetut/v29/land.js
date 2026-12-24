@@ -230,6 +230,7 @@ const Land=(()=>{
   function guide(g,goal) {
     if(!goal || g.area!=='maa') return goal;
     const h=g.heroes[0],x=Math.floor(h.x/CELL),z=Math.floor(h.z/CELL);
+    if(goal.direct && here(g)==="11:selka") return goal;
     // Route to the near bank while the middle chapter is still unloaded.
     if(g.chapter>=4 && !Chapters.loaded.has(3)) {
       const from=chapter(region(x,z)),to=chapter(region(Math.floor(goal.x/CELL),Math.floor(goal.z/CELL)));

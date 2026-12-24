@@ -132,6 +132,7 @@ function stepHero(g, h, inp, dt) {
   let mx = inp.mx || 0, mz = inp.mz || 0;
   const m = Math.hypot(mx, mz); if (m > 1) { mx /= m; mz /= m; }
   h.move = Math.min(1, m);
+  const speed=g.chapter>=11 && Land.here(g)==="11:selka" ? HERO.speed+3.6*clamp((m-.55)/.4,0,1) : HERO.speed;
   if (inp.dodge && h.dodgeCd <= 0) {
     h.dodge = HERO.dodge; h.dodgeCd = HERO.dodgeCd / (1 + .1*h.path.skills[10]+(Saga.effect(h.path,2)===10?.4:0)); h.draw=0; h.swing = 0; h.did = true;
     if(Saga.effect(h.path,1)===7) h.shield=Math.max(h.shield||0,8);
@@ -145,7 +146,7 @@ function stepHero(g, h, inp, dt) {
     const rest=dt-h.dodge;
     h.dodge = h.dodge-dt < 1e-9 ? 0 : h.dodge-dt;
     walk(g,h,h.dx*distance,h.dz*distance,HERO.r);
-    if (rest>1e-9) walk(g,h,mx*HERO.speed*rest,mz*HERO.speed*rest,HERO.r);
+    if (rest>1e-9) walk(g,h,mx*speed*rest,mz*speed*rest,HERO.r);
     return;
   }
   const b=h.path, kind=Saga.kind(b);
@@ -159,7 +160,7 @@ function stepHero(g, h, inp, dt) {
     // Carry fractional step time across uninterrupted held swings.
     const repeat=inp.press && h.press===inp.press && h.swing>0;
     h.swing = HERO.hit - (repeat ? .08-h.swing : 0); h.comboT = kind===1?.75:0; h.did = kind===2;
-    const f = nearFoe(g, h, kind===2?9+.5*b.skills[4]:kind===3?7:3.4+.15*b.skills[1]);   // the blow turns towards an enemy near by
+    const f = g.catchTarget || nearFoe(g, h, kind===2?9+.5*b.skills[4]:kind===3?7:3.4+.15*b.skills[1]);   // the blow turns towards an enemy near by
     if (f) h.a = Math.atan2(f.x - h.x, f.z - h.z); else if (m > 0.1) h.a = Math.atan2(mx, mz);
     if (inp.press) {
       h.repeat=h.press===inp.press ? h.repeat+1 : 1;
@@ -202,7 +203,7 @@ function stepHero(g, h, inp, dt) {
     if(!h.draw) h.swing -= dt;
     if (!h.did && h.swing <= HERO.hit - 0.1) { h.did = true; if (!g.predict || h.attack.kind>=2) strike(g, h); }
   } else if (m > 0.1) h.a = Math.atan2(mx, mz);
-  walk(g, h, mx * HERO.speed * slow * dt, mz * HERO.speed * slow * dt, HERO.r);
+  walk(g, h, mx * speed * slow * dt, mz * speed * slow * dt, HERO.r);
 }
 function nearFoe(g, h, far) {
   let best = null;
@@ -218,6 +219,7 @@ function strike(g, h) {
       fx,ice:fx===5?2:0,radius:bow?0:fx===6?2.5:1,dmg:damage*Saga.multiplier(kind,full),distance:0});
     return;
   }
+  if(!g.predict) g.contact?.(h.x,h.z,HERO.reach+.15*reach);
   const last = h.combo === 2;
   for (const f of g.foes) {
     const dx = f.x - h.x, dz = f.z - h.z, d = Math.hypot(dx, dz);
@@ -291,7 +293,10 @@ function stepShots(g, dt) {
         s.x+=s.dx*distance/n;
         s.z+=s.dz*distance/n;
         if (solidAt(owner||g,s.x,s.z)) { s.t=0; break; }
-        if(s.distance!==undefined) s.distance+=distance/n;
+        if(s.distance!==undefined) {
+          s.distance+=distance/n;
+          if(!g.predict && g.contactShot?.(s)) { s.t=0; break; }
+        }
         if(s.pierced) {
           for(const f of g.foes) if((f.hp>0 || f.kind==='nielu') && !s.pierced.has(f) && Land.permits(owner,f) &&
               Math.hypot(f.x-s.x,f.z-s.z)<KIND[f.kind].r+.25) {

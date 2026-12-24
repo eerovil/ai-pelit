@@ -14,7 +14,7 @@ Chapters.add(10,()=>{
   const areas={
     tie:{name:'Lyhtysuo',theme:'moon',map},
     pirtti:{name:'Kuun pirtti',theme:'moon',map:Array.from({length:16},(_,z)=>
-      !z?'########################':z>=14?'##########.,,.##########':
+      !z?'###########,,###########':z>=14?'##########.,,.##########':
       z===7?'###....,,,,B,,,,.....###':'###........,,........###')}
   };
   const errands=[
@@ -87,10 +87,10 @@ Chapters.add(10,()=>{
   meet(11,3,'Paina palkeita','Palkeet huokaavat. Siviän lanka syttyy, ja kankaan läpi putoaa lämmin valopilkku. Laulua ei kuulu.',
     'Kuutar: Sano hänelle, ettei se ole valmis. Sano tällä kertaa totta.',
     'Ensimmäinen uusi kipinä vierii kynnyksen yli. Se pomppaa jäälle. Järven alla kääntyy jokin venettä suurempi.',
-    'Luku 10 päättyy. Jäljitä kipinää seuraavassa luvussa. Voit palata Varjokylään auttamaan muita.');
+    'Luku 10 päättyy. Seuraa kipinää pohjoiseen. Voit palata Varjokylään auttamaan muita.');
   for(const s of steps.slice(bossStep)) s.area=hall;
   const spots=steps.filter(s=>s.action==='talk'), lamps=steps.filter(s=>s.action==='lamp');
-  const goals=steps.map(s=>s.label).concat('Kipinä järvellä · auta kylää tai tutki');
+  const goals=steps.map(s=>s.label).concat('Kipinä järvellä · pohjoiseen');
   const point=s=>Land.point({area:s.area,x:s.x*CELL,z:s.z*CELL});
   const bright=s=>s.action==='lamp' || s.action==='reveal';
   function advance(g,s) {
@@ -134,6 +134,7 @@ Chapters.add(10,()=>{
     letters:{D:'susi',U:'halla',T:'kanto',B:'nielu'},
     target(g) {
       const s=steps[g.q];
+      if(g.chapter===10 && g.q===steps.length) return Land.entry(11);
       if(g.q===bossStep) return g.foes.find(f=>f.kind==='nielu')||{x:mid(51),z:mid(-458)};
       return s && point(s);
     },

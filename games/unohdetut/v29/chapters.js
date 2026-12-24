@@ -47,6 +47,9 @@ const Chapters=(()=>{
   atlas.set(10,{name:'Kuun talo',entry:[51,-415],names:{tie:'Lyhtysuo',pirtti:'Kuun pirtti'},
     fires:['10:tie/17/35','10:tie/17/20','10:tie/17/4'],file:'chapter10.js',errands:['Yksi nykäisy','Varjo vailla paria'],
     land:{tie:[34,-454,36,40],pirtti:[40,-470,24,16]}});
+  atlas.set(11,{name:'Varastettu tuli',entry:[51,-471],names:{selka:'Hauen selkä'},
+    fires:['11:selka/26/49','11:selka/26/3'],file:'chapter11.js',errands:['Viimeinen mätimuna','Kuiva kintas'],
+    land:{selka:[25,-524,54,54]}});
   const factories=new Map();
   function prune(active) {
     for(const [n,c] of loaded) {

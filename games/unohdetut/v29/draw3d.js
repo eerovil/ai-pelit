@@ -28,6 +28,7 @@ window.THREE_LIB.then(T => {
   }
   const layer = (m, n) => gfx ? gfx.layer(m, n) : m;
   const LOOK = {
+    lake:{fog:'#225081',sky:'#ffb38a',low:'#493478',sun:'#ffe8be',s:1.55,h:1.6,snow:'#20568a',path:'#f7c391'},
     moon:{fog:'#151939',sky:'#a6e2ff',low:'#544187',sun:'#b9ccff',s:1.55,h:1.6,snow:'#434a67',path:'#a59ba7'},
     dusk:{fog:'#463456',sky:'#ffb58e',low:'#432c64',sun:'#ffdfa7',s:1.55,h:1.35,snow:'#376675',path:'#da9167'},
     lid:{fog:'#594877',sky:'#cab8ec',low:'#443070',sun:'#ffdfa7',s:1.55,h:1.35,snow:'#47618a',path:'#63c6c5'},
@@ -41,7 +42,7 @@ window.THREE_LIB.then(T => {
     korpi: { fog: '#4a5470', sky: '#c3cbe6', low: '#6a7690', sun: '#dfe0ff', s: 1.5, h: 1.45, snow: '#a9b6c6', path: '#6b6660' },
   };
 
-  const terrainLooks={3:LOOK.pohjola,4:LOOK.tuonela,5:LOOK.sampo,6:LOOK.salt,7:LOOK.gold,8:LOOK.lid,9:LOOK.dusk,10:LOOK.moon};
+  const terrainLooks={3:LOOK.pohjola,4:LOOK.tuonela,5:LOOK.sampo,6:LOOK.salt,7:LOOK.gold,8:LOOK.lid,9:LOOK.dusk,10:LOOK.moon,11:LOOK.lake};
 
   // ---- Shapes joined into one with their colours baked in: one draw call for a tree or a wolf ----
   const lam = o => new T.MeshLambertMaterial(Object.assign({ vertexColors: true }, o)), solid = lam();
@@ -289,7 +290,7 @@ window.THREE_LIB.then(T => {
         const chapter=Land.chapter(zone);
         const look=terrainLooks[chapter];
         palettes.set(zone,{
-          flat:zone==='3:maki', dead:chapter===4,
+          lake:chapter===11, flat:zone==='3:maki', dead:chapter===4,
           snow:new T.Color(look?.snow || (zone.includes(':')?'#96cacc':LOOK[zone].snow)),
           path:new T.Color(look?.path || L.path),
           ice:new T.Color(chapter===6?'#08728a':chapter===4?'#291d4b':chapter===3?'#0c1735':'#174667')
@@ -320,7 +321,10 @@ window.THREE_LIB.then(T => {
       C.copy(snow).lerp(path, a / 4 * (0.65 + n * 0.35)).lerp(ice, b / 4).lerp(moss, t / 4 * 0.45).multiplyScalar(0.93 + n * 0.09);
       if(frozen) {
         const frost=Math.pow(.5+.5*Math.sin(x*2+Math.sin(z*1.6)+z*3),9);
-        C.lerp(ice.copy(frostBlue).lerp(snow,.09+n*.14+frost*.24),frozen/4);
+        if(palette?.lake) {
+          const vein=Math.abs(Math.sin(.51*x+.38*z+Math.sin(z*.7))+.22*Math.sin(x*2));
+          C.lerp(frostBlue,.12+.12*n+.14*frost+(vein<.07?.57:0));
+        } else C.lerp(ice.copy(frostBlue).lerp(snow,.09+n*.14+frost*.24),frozen/4);
       }
       if(l==='?') C.copy(ice);
       C.toArray(col, i * 3);
@@ -962,6 +966,92 @@ window.THREE_LIB.then(T => {
     m.material.vertexColors=true;
     return m;
   }
+  // Bake the fins, scales and cheeks together. A flat silhouette swims
+  // under the ice between breaches. The tail follows the bend separately.
+  function fishBody(back,belly) {
+    return join([
+      [ball,back,0,0,0,1.26,1.17,3.8],
+      [ball,belly,0,-.42,.4,1.2,.83,3.55],
+      [ball,back,0,-.16,2.7,.96,.68,1.95],
+      [ball,'#3e2132',0,-.37,3.7,.79,.18,1.1],
+      [ball,belly,0,-.59,3.45,.84,.21,1.34],
+      [cone,belly,0,1,-1.23,.62,1.55,.97,-.66],
+      ...[-1,1].flatMap(d=>[
+        [ball,'#ffc452',d*.8,.18,2.72,.24,.25,.32],
+        [ball,'#161538',d*.96,.24,2.79,.15,.18,.19],
+        [ball,belly,d*1.41,.03,.35,.55,.13,1.37,0,-d*.61,d*.25],
+        ...Array.from({length:7},(_,i)=>[ball,i%2?'#9ae9d9':'#ffe594',d*.7,.78-i*.04,1.55-i*.62,.18,.22,.33])
+      ])
+    ]);
+  }
+  let school;
+  function lake(g,h,t,region,light) {
+    if(school) for(const mesh of Object.values(school)) mesh.visible=false;
+    if(region==='10:pirtti' && (g.chapter>10 || g.q===34)) light(mid(51),1,mid(-470),90);
+    if(region!=='11:selka' && !(region==='10:pirtti' && g.q===34)) return;
+    if(!school) {
+      const part=(geo,mat=solid)=>pool(1,()=>new T.Mesh(geo,mat))[0];
+      const plain=new T.MeshBasicMaterial({vertexColors:true});
+      const trail=join(Array.from({length:12},(_,i)=>[box,'#daffff',(i%2?1:-1)*(.9+i*.21),0,-i*.63,.12,.08,1.36,0,i%2?-.31:.31]));
+      school={
+        pike:part(fishBody('#164554','#72c69e')),
+        salmon:part(fishBody('#99213e','#ff733c')),
+        tail:part(join([-1,1].map(d=>[ball,'#fdac4b',d*.61,0,-.48,.61,.22,1.32,0,-d*.55]))),
+        opening:part(join([[ball,'#142d52',0,0,0,2.2,.09,4.7],
+          ...Array.from({length:24},(_,i)=>[cone,'#d7fafd',2.2*Math.sin(i*1.83),.2,4.5*Math.cos(i*1.83),.37,.5+i%4*.25,.47,i*.3])])),
+        wake:part(trail,plain),
+        blades:part(join([-1,1].map(d=>[box,'#edffff',d*.32,0,-1.02,.08,.08,2])) ,plain),
+        buoy:part(join([[ball,'#ffb21f',0,.78,0,.49,.79,.49],[ball,'#fff6b8',0,.88,0,.51,.28,.51],
+          [rod,'#853142',0,1.62,0,.065,1.56,.065],[box,'#ff4c36',.44,2.05,0,.91,.53,.08]]),plain),
+        blaze:part(join(Array.from({length:15},(_,i)=>[cone,i%2?'#ff8b38':'#dc3054',i*.5-3.5,.51,0,.4,1+i%3*.45,.45,0,0,-.32])),plain),
+        net:part(join(Array.from({length:16},(_,i)=>[box,i%2?'#ff8b38':'#dc3054',Math.floor(i/2)-3.5,.57,0,.09,1.46,.11,0,0,i%2?.72:-.72])),plain),
+        hook:part(join(Array.from({length:10},(_,i)=>[ball,'#ffd56a',.51*Math.sin(i*.48),1.2+.51*Math.cos(i*.48),0,.16])),plain)
+      };
+    }
+    if(region!=='11:selka') return;
+    const story=Chapters.get(11),f=story.course(g.lakeTime??g.serverTime??0);
+    const s=story.steps[g.q],goal=story.target(g);
+    const {pike,salmon,tail,opening,wake,blades,buoy,net,hook}=school;
+    const show=(m,x,y,z,a=0)=>{
+      m.visible=true;
+      m.position.set(x,y,z);
+      m.rotation.y=a;
+    };
+    if(h.move>.6) show(blades,h.x,.13,h.z,h.a);
+    if(h.tow) for(const o of [h,...g.others||[]]) if(o.tow) light(o.x,.84,o.z,56);
+    if(Math.hypot(f.x-h.x,f.z-h.z)<30) {
+      // Flatten the silhouette where it would hide the local skater.
+      const clear=clamp((Math.hypot(f.x-h.x,f.z-h.z)-3.4)/2,0,1);
+      const rise=clamp((Math.abs(f.age-4)-1.2)*.82,0,1)*clear;
+      const leap=Math.sin(Math.max(0,rise)*Math.PI*.79);
+      const a=f.heading, y=.19+leap*1.32;
+      show(pike,f.x,y,f.z,a);
+      pike.scale.y=.09+.91*rise;
+      pike.rotation.x=-.24*leap;
+      show(opening,f.x,.12,f.z,a);
+      opening.scale.set(.55+.55*rise,.04+.96*rise,1);
+      show(wake,f.x,.24,f.z,a);
+      show(tail,f.x-3.46*Math.sin(a),y,f.z-3.46*Math.cos(a),a+.52*Math.sin(10*t));
+      if(g.q>=story.bossStep && g.q<=36) {
+        show(salmon,f.x+1.6*Math.cos(a),.31+clear*(2+leap),f.z-1.6*Math.sin(a),a+.24);
+        salmon.scale.set(.54,.07+.47*clear,.54);
+      }
+      if(g.q<=36) light(f.x,y+.32+clear*.75,f.z,75+40*clear);
+    }
+    if(!goal) return;
+    if(!s.action) {
+      if(!g.q || g.q===36) light(goal.x,1,goal.z,100);
+      else if(s!==story.spots.at(-1)) {
+        const {actor}=helpers[2];
+        show(actor,goal.x,0,goal.z,Math.atan2(h.x-goal.x,h.z-goal.z));
+        pose(actor,t,0);
+      }
+      return;
+    }
+    const marker=s.action==='r'?(g.q>=story.bossStep?school.blaze:net):s.action==='h'?hook:buoy;
+    marker.scale.y=f.age>=5.4 && h.caught!==f.pass?1.4+.24*Math.sin(t*12):1;
+    show(marker,goal.x,.15+.09*Math.sin(t*5),goal.z,s.action==='r'?story.course((f.pass+(h.caught===f.pass?1:0))*8).angle:t*2);
+  }
   function moon(g,h,t,region) {
     posts.forEach(o=>o.visible=false);
     for(const {glow,fire} of lightsOnRoad) glow.visible=fire.visible=false;
@@ -977,6 +1067,7 @@ window.THREE_LIB.then(T => {
       fire.position.set(x,y+.07*Math.sin(5*t+x),z);
       fire.scale.setScalar(.46+power*.007+.08*Math.sin(13*t));
     }
+    lake(g,h,t,region,light);
     // Lead the hero north and warm up the glow shader before the crossing.
     if(region==='9:pesä' && (g.chapter>9 || g.q===5)) light(mid(51),1.2,mid(-414),58);
     if(Land.chapter(region)!==10) return;
