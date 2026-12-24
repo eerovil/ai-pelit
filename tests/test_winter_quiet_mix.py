@@ -98,7 +98,7 @@ def test_repeated_winter_cues_vary_without_random_draws(site, context):
         ("curling/v7", "clack(); clack()"),
         ("jaalautta/v8", "soundsOf(null); for (const i of [1,2,3]) soundsOf({seals:[],warn:[{p:0,i}]})"),
         ("pulkkamaki/v11", "onMyEvent('land'); onMyEvent('land')"),
-        ("pilkki/v9", "phase='drill'; drill=0; turnAuger(3.15); turnAuger(3.15)"),
+        ("pilkki/v10", "phase='drill'; drill=0; turnAuger(3.15); turnAuger(3.15)"),
         ("hiihto/v19", "P.slipT=0; swish(); swish(); P.slipT=1; swish()"),
     ]:
         page.goto(site.url + "games/" + game + "/")

@@ -144,6 +144,10 @@ function sitOn(s, b, a) {
   const p = bodyAt(b, s.t), r = b.radius + SHIP.size;
   s.x = p.x + r * Math.sin(a); s.y = p.y + r * Math.cos(a); s.vx = p.vx; s.vy = p.vy;
 }
+function speedText(speed, limit) {
+  const reading = speed.toFixed(1);
+  return (speed > limit && Number(reading) === limit ? '> ' + limit : reading) + ' m/s';
+}
 function contact(s) {
   for (const b of BODIES) {
     const p = bodyAt(b, s.t), dx = s.x - p.x, dy = s.y - p.y, r = Math.hypot(dx, dy);
@@ -151,7 +155,7 @@ function contact(s) {
     const speed = Math.hypot(s.vx - p.vx, s.vy - p.vy), a = Math.atan2(dx, dy);
     s.touch = { body: b.id, speed, soft: speed <= b.land / 2 };
     if (speed > b.land) {
-      endFlight(`Liian kova lasku: ${speed.toFixed(1)} m/s (raja ${b.land}).`);
+      endFlight(`Liian kova lasku: ${speedText(speed, b.land)} (raja ${b.land}).`);
       return;
     }
     globalThis.AiPelitTausta?.effect("land", { rate: s.touch.soft ? 1.15 : 0.85 });
@@ -166,7 +170,7 @@ function contact(s) {
   const st = stationRelative(s);
   if (s.trip === 'asema' && st.dist < STATION.dock) {
     s.touch = { body: 'station', speed: st.speed, soft: st.speed <= 1.5 };
-    if (st.speed > STATION.speed) endFlight(`Törmäsit asemaan: ${st.speed.toFixed(1)} m/s (raja ${STATION.speed}).`);
+    if (st.speed > STATION.speed) endFlight(`Törmäsit asemaan: ${speedText(st.speed, STATION.speed)} (raja ${STATION.speed}).`);
     else {
       if (!s.docked) globalThis.AiPelitTausta?.effect('dock');
       s.docked = true;

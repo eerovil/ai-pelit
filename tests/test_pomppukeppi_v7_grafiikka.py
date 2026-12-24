@@ -5,7 +5,7 @@ v4 (#669): lib/grafiikka-3, against z-fighting: Eero saw "paljon z-fighting flic
 import pytest
 
 from conftest import turn
-from test_pomppukeppi_v6 import go, open_game
+from test_pomppukeppi_v7 import go, open_game
 
 
 def ready(site, context, **kw):

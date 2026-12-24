@@ -262,7 +262,7 @@ function drawSpeed(s) {
   }
   const color = v <= lim / 2 ? '#62e88a' : v <= lim ? '#ffd65a' : '#ff6a5a';
   ctx.save(); ctx.font = '600 15px system-ui,sans-serif'; ctx.textBaseline = 'middle';
-  const text = `${v.toFixed(1)} m/s`, w = ctx.measureText(text).width + 14;
+  const text = speedText(v, lim), w = ctx.measureText(text).width + 14;
   // Beside the ship, but always whole on the screen.
   const x = clamp(sx(s.x) + 22, 8, view.w - w - 8), y = clamp(sy(s.y) - 22, view.top + 14, view.h - view.bottom - 14);
   ctx.fillStyle = 'rgba(8,18,28,.8)'; ctx.fillRect(x, y - 12, w, 24);

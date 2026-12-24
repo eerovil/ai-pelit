@@ -655,6 +655,7 @@ function newContest(resume) {
 function stand(px, py) { me.x = me.tx = px; me.y = me.ty = py; toIce(); }
 // Up from the hole onto the ice: the fish it was working are let go.
 function toIce() {
+  texts = texts.filter(t => !t.miss);
   for (const f of pond) { if (f.look) release(f); f.int = 0; f.look = false; }
   target = biter = fight = landed = null; jigD = 0; jigGoal = null; baitOpen = false;
   phase = 'ice'; phaseT = 0; fish = [];
@@ -769,6 +770,13 @@ function nibble(k, f) {
   S.play('naksu', { vol: 0.08 + 0.14 * k, rate: 2.2 - 0.5 * k });
   try { if (navigator.vibrate) navigator.vibrate(Math.round(8 + 16 * k)); } catch (e) {}
 }
+// Consecutive taps can share the same feedback window. Keep one reason
+// without extending its lifetime when a generic miss follows it.
+function sayMiss(s, c, specific = true) {
+  if (!specific && texts.some(t => t.miss && t.specific)) return;
+  texts = texts.filter(t => !t.miss);
+  texts.push({ s, c, t: 1.1, miss: true, specific });
+}
 function say(s, col) { texts.push({ s, c: col, t: 1.1 }); }
 
 // The fish in sight of the hole, each with its place across the side view.
@@ -837,7 +845,7 @@ function twitch() {
   if (since < 0.5 * P) {
     // Twitching in a frenzy frightens the fish off.
     for (const f of lookers) { f.int -= 0.25; if (f.int < 0) scare(f, 3); }
-    say('Liian nopeasti!', '#ff8a6b');
+    sayMiss('Liian nopeasti!', '#ff8a6b');
     return 'fast';
   }
   if (err <= WIN) {
@@ -852,7 +860,7 @@ function twitch() {
     return 'good';
   }
   for (const f of lookers) f.int = Math.max(0, f.int - 0.1);
-  if (lookers.length) say(fr < 0.5 ? 'Myöhässä' : 'Liian aikaisin', '#ffd166');
+  if (lookers.length) sayMiss(fr < 0.5 ? 'Myöhässä' : 'Liian aikaisin', '#ffd166');
   return 'off';
 }
 // A fish frightened or let go swims off to another place.
@@ -871,7 +879,7 @@ function strikeAtNibble() {
   if (Math.random() < odds) {
     bite(f); strike(); say('Tarttui!', '#7ee081');
   } else {
-    f.int *= 0.67; say('Ohi!', '#ffd166');
+    f.int *= 0.67; sayMiss('Ohi!', '#ffd166', false);
     if (Math.random() < 0.25) scare(f, 3);
   }
   return true;

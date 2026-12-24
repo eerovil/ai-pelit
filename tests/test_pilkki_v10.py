@@ -14,7 +14,7 @@ import pytest
 from conftest import ROOT, turn
 from test_rooms_lib import Relay
 
-URL = "games/pilkki/v9/"
+URL = "games/pilkki/v10/"
 
 RUN = "() => { window.run = (cond, max = 30) => { for (let t = 0; t < max && cond(); t += DT) { update(DT); closing(DT); } }; }"
 
@@ -577,7 +577,7 @@ from test_hiljaiset_aanet import opens_and_plays_with_the_quiet_library, real  #
 
 
 def test_it_opens_and_plays_with_the_quiet_library(real, context):
-    opens_and_plays_with_the_quiet_library(real, context, "games/pilkki/v9")
+    opens_and_plays_with_the_quiet_library(real, context, "games/pilkki/v10")
 
 
 # #345: the Worker drops oversized room messages; a dense school still reaches guests.
@@ -791,3 +791,20 @@ def test_missing_winter_assets_keep_the_old_drill(site, context):
       return [heard, phase];
     }""") == [True, "jig"]
     assert page.errors == []
+
+
+def test_visibility_miss_feedback(site, context):
+    page = start(site, context)
+    ready(page)
+    assert page.evaluate("""() => {
+      Math.random=()=>.99;
+      const miss=()=>{nibFish=pond[0]; nibAt=playT; strikeAtNibble()};
+      const off=fr=>{beat=fr; lastTwitch=-99; twitch()};
+      const read=()=>texts.map(t=>t.s);
+      texts=[]; miss(); const single=read(); off(.6); const early=read();
+      texts=[]; off(.4); miss(); const late=read();
+      tick(.8); miss(); tick(.31); miss(); const expired=read();
+      off(.4); twitch(); const fast=read();
+      toIce();
+      return [single,early,late,expired,fast,read()];
+    }""") == [["Ohi!"], ["Liian aikaisin"], ["Myöhässä"], ["Ohi!"], ["Liian nopeasti!"], []]
