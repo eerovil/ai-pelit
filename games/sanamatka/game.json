@@ -1,0 +1,14 @@
+{
+  "title": "Sanamatka",
+  "description": "Opi englantia matkalla maailman ympäri: jokaisella luokalla 1–9 on oma maa, omat sanat ja oma kielioppi.",
+  "category": "rauhalliset",
+  "versions": [
+    {
+      "n": 1,
+      "date": "2026-12-24",
+      "note": "Ensimmäinen versio: yhdeksän maata, luokat 1–9, ja neljä pientä peliä.",
+      "request": "Englannin kielen opettelu peli. Katso suomen oppimateriaalista mitä kullakin luokalla pitäisi osata ja opeta niitä",
+      "issue": "eerovil/ai-pelit#823"
+    }
+  ]
+}
