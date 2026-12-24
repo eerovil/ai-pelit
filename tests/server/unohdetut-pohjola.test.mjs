@@ -118,17 +118,25 @@ test('P2 learn, select, spend once, personal unlock at cast only and reload',()=
   assert.ok(Saga.hasGlow(next.g));
 });
 
-function court() {
+function court(column=51) {
   const s=setup(),p=s.join('fighter');
   at(p,51,-97);
   const a=s.w.place('maa');
   s.w.step(.01);
   const f=a.foes.find(o=>o.kind==='louhi');
   assert.equal(f.st,'chase');
+  at(p,column,-97);
   s.w.step(.8);
   assert.equal(f.move,'dive');
   return {...s,p,f,a};
 }
+for(const column of [43,60]) test('P4 dive reaches a stationary hero at column '+column,()=>{
+  const {p,f,w}=court(column);
+  assert.deepEqual(f.landing,{x:p.h.x,z:p.h.z});
+  const hp=p.h.hp;
+  w.step(1.5);
+  assert.ok(p.h.hp<hp);
+});
 test('P4 lock, one impact, remaining recovery, alternating fan, safe bank and reset',()=>{
   const {p,f,a,w}=court();
   const landing={...f.landing};
