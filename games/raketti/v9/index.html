@@ -48,7 +48,18 @@
 <script src="trips.js"></script>
 <script src="draw.js"></script>
 <script src="ui.js"></script>
-<script src="../../../lib/musiikki-6/soitin.js" data-theme="seikkailu" data-effect="raketti"></script>
+<script src="../../../lib/tausta-1/soitin.js"></script>
+<script>
+window.AiPelitTausta?.select(['../musiikki-6/seikkailu', 0.756], {
+  default: [['../tehosteet-6/raketti', 0.5274], ['../tehosteet-7/pomppulento', 0.8736]],
+  land: [['../tehosteet-2/pulkka', 0.8191], ['../tehosteet-3/kuula', 0.5668]],
+  dock: [['../aanet-5/ketju', 0.3782], ['../aanet-5/metalli', 0.4074]],
+  crash: [['../aanet-5/kolari', 0.3156], ['../aanet-5/rajahdys', 0.1154]],
+  part: [['../tehosteet-9/raksa', 1.5313], ['../tehosteet-3/aitajuoksu', 1.063]],
+  fuel: [['../aanet-5/nousu', 0.2956]],
+  clear: [['../aanet-5/onnistui', 0.297]],
+});
+</script>
 <script src="../../../back.js"></script>
 </body>
 </html>

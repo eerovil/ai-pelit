@@ -37,7 +37,20 @@
 // The import stands here, in the page itself, so the service worker stores three.js with the game.
 import('../../../lib/three-r187/three.module.js').then(m => { try { init3d(m); start(); } catch (e) { console.error(e); noPicture(); } }, noPicture);
 </script>
-<script src="../../../lib/musiikki-9/soitin.js" data-theme="rauha" data-effect="raksa"></script>
+<script src="../../../lib/tausta-1/soitin.js"></script>
+<script>
+window.AiPelitTausta?.select(['../musiikki-9/rauha', 0.7452], {
+  default: [['../tehosteet-9/raksa', 1.5313], ['../tehosteet-3/aitajuoksu', 1.063], ['../tehosteet-4/molkky', 1.0231]],
+  sora: [['../tehosteet-2/kivi', 0.9253], ['../tehosteet-3/kuula', 0.5668]],
+  pohja: [['../tehosteet-3/moukari', 0.6523], ['../tehosteet-4/pesis', 1.9534]],
+  ruuvi: [['../aanet-5/ketju', 0.3782], ['../tehosteet-10/bag', 1.0246]],
+  kaistale: [['../tehosteet-2/pulkka', 0.8191], ['../tehosteet-3/voimistelu', 0.6197]],
+  leikkaa: [['../tehosteet-2/suksi', 0.8749], ['../tehosteet-9/pasianssi', 0.6427]],
+  teippi: [['../tehosteet-3/keihas', 1.1089], ['../tehosteet-7/seittisankari', 1.3494]],
+  kaivu: [['../tehosteet-3/pituushyppy', 1.2819], ['../tehosteet-3/saappaanheitto', 0.9006]],
+  vesi: [['../aanet-5/loiskis', 0.4905], ['../tehosteet-3/uimahyppy', 0.788]],
+});
+</script>
 <script src="../../../back.js"></script>
 </body>
 </html>

@@ -16,7 +16,10 @@ const SFX = window.AiPelitAanet;
 SFX && SFX.load(['syvyys', 'sukellusvene', 'humina', 'tuuli', 'kaiku', 'metalli', 'onnistui', 'nousu', 'valinta', 'virhe',
   'kuplat', 'loiskis', 'osuma', 'narina', 'halytys', 'naksu', 'lumi', 'jaa']);
 // A library sound, or this game's own beep when it did not play (not loaded yet, offline on the very first open).
-function sfx(name, vol, ...beep) { if (!(SFX && SFX.play(name, { vol })) && beep.length) tone(...beep); }
+function sfx(name, vol, ...beep) {
+  if (window.AiPelitTausta?.effect(name === 'naksu' ? 'control' : name, { vol })) return;
+  if (!(SFX && SFX.play(name, { vol })) && beep.length) tone(...beep);
+}
 let BED = null;
 function soundscape() {
   if (!SFX) return;
@@ -45,6 +48,11 @@ function soundStep(dt) {
   // v13 (#300): the sea's hiss and the engine half as loud as in v12, on Eero's word
   BED.sea.set({ vol: r.sea * 0.35, rate: 1.05 - 0.3 * r.depth });  // deeper and darker the deeper
   BED.wind.set({ vol: r.wind * (0.5 + 0.3 * Math.sin(G.t * 0.7) * Math.sin(G.t * 0.23)) });
+  if (r.prop < 0.55) BED.loaded = false;
+  if (r.prop > 0.9 && !BED.loaded) {
+    BED.loaded = true;
+    window.AiPelitTausta?.effect('narina', { vol: 0.45, rate: 0.7 });
+  }
   BED.engine.set({ vol: r.engine * 0.32, rate: 0.75 + 0.45 * r.prop });
   // v14 (#300): the shared library's 'humina' is nearly all hiss (99 % of it above 2 kHz), and inside SISU it was the
   // loud hiss Eero heard: it stays silent; the reactor's presence is the engine's low rumble.
@@ -71,7 +79,7 @@ function tone(f1, f2, dur, type = 'sine', vol = 0.12, delay = 0) {
   g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
   o.connect(g).connect(AC.destination); o.start(t); o.stop(t + dur + 0.05);
 }
-function clang() { if (!(SFX && SFX.play('metalli', { vol: 0.8 }))) { tone(140, 60, 0.35, 'square', 0.08); tone(90, 40, 0.5, 'sawtooth', 0.06); } }
+function clang() { if (window.AiPelitTausta?.effect('clang')) return; if (!(SFX && SFX.play('metalli', { vol: 0.8 }))) { tone(140, 60, 0.35, 'square', 0.08); tone(90, 40, 0.5, 'sawtooth', 0.06); } }
 
 // ---------- HUD and cards ----------
 const $ = id => document.getElementById(id);
@@ -184,7 +192,7 @@ function card(title, paras, buttons, grid) {
   for (const b of buttons) {
     const e = document.createElement('button');
     e.textContent = b.label; if (b.cls) e.className = b.cls; if (b.off) e.disabled = true;
-    e.addEventListener('click', () => { audio(); b.fn(); });
+    e.addEventListener('click', () => { audio(); window.AiPelitTausta?.effect('control', { vol: 0.55 }); b.fn(); });
     btns.appendChild(e);
   }
   el.appendChild(txt); el.appendChild(btns);

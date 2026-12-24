@@ -157,7 +157,7 @@ function digStep(dt) {
   const i = at(h.x, h.y, h.z), b = BLOCK[h.id];
   if (!G.dig || G.dig.i !== i) G.dig = { i, x: h.x, y: h.y, z: h.z, t: 0, need: free() ? 0.12 : digTime(h.id), beat: 0 };
   if (p.wait || b.hard === Infinity) return;
-  const d = G.dig; d.t += dt; d.beat -= dt; if (d.beat <= 0) { d.beat = 0.26; G.swing = 0.24; say('sound', [b.sound, 0.3, 0.8 + (h.x + h.y) % 3 * 0.1]); }
+  const d = G.dig; d.t += dt; d.beat -= dt; if (d.beat <= 0) { d.beat = 0.26; G.swing = 0.24; say('sound', [b.sound, 0.3, 0.8 + (h.x + h.y) % 3 * 0.1, true]); }
   if (d.t >= d.need) { breakBlock(h.x, h.y, h.z); G.dig = null; p.wait = free() ? 0.14 : 0.08; }
 }
 function breakBlock(x, y, z) {
@@ -166,7 +166,7 @@ function breakBlock(x, y, z) {
   setBlock(G.w, x, y, z, B.AIR);
   if (isDoor(id)) { const y2 = id === B.DOOR || id === B.OPEN ? y + 1 : y - 1; if (isDoor(blockAt(G.w, x, y2, z))) setBlock(G.w, x, y2, z, B.AIR); }
   const over = BLOCK[blockAt(G.w, x, y + 1, z)]; if (over.shape === 'cross') breakBlock(x, y + 1, z);   // a plant needs its ground
-  puff(x + 0.5, y + 0.5, z + 0.5, id); say('sound', [b.sound, 0.5, 0.65]);
+  puff(x + 0.5, y + 0.5, z + 0.5, id); say('sound', [b.sound, 0.5, 0.65, true]);
   if (free()) return;
   if (b.tool && b.hard > 0.3) wear(t);
   if (tier < b.tier) return say('msg', 'Tähän tarvitaan ' + ['', 'hakku', 'kivihakku', 'rautahakku'][b.tier]);
@@ -182,7 +182,7 @@ function placeBlock(h, id) {
   if (b.shape === 'cross' && !BLOCK[blockAt(G.w, x, y - 1, z)].opaque) return false;
   setBlock(G.w, x, y, z, id); if (id === B.DOOR) setBlock(G.w, x, y + 1, z, B.DOOR_UP);
   if (id === B.TABLE) mark('pöytä');
-  say('sound', [b.sound, 0.45, 1.1]); G.swing = 0.24; return true;
+  say('sound', [b.sound, 0.45, 1.1, true]); G.swing = 0.24; return true;
 }
 // Somebody stands in the cell.
 function blocked(x, y, z, tall) { return [...(G.party ? living().map(a => a.p) : [G.p]), ...G.mobs].some(o => o.x + o.hw > x && o.x - o.hw < x + 1 && o.z + o.hw > z && o.z - o.hw < z + 1 && o.y + o.h > y && o.y < y + tall - 0.001); }

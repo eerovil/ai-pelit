@@ -2,11 +2,19 @@
 // Palikkamaa (#755): the page. Menus, the bag, what is on the screen, fingers, sound, and the loop.
 const $ = id => document.getElementById(id), SND = window.AiPelitAanet;
 if (SND) SND.load(['askel', 'ruoho', 'hiekka', 'lumi', 'osuma', 'puu', 'naksu', 'pop', 'tomahdys', 'potku', 'rouske', 'onnistui', 'loiskis', 'narina', 'karhu', 'suhahdus', 'nousu']);
-const sound = (n, vol = 0.4, rate = 1) => SND && SND.play(n, { vol, rate });
+const sound = (n, vol = 0.4, rate = 1, block = false) =>
+  ((block || n === 'naksu') && window.AiPelitTausta?.effect(n, { vol: vol * 2, rate })) ||
+  (SND && SND.play(n, { vol, rate }));
+let nightWind = null;
+function updateWind(active) {
+  if (active) nightWind ??= window.AiPelitTausta?.loop('night');
+  else { nightWind?.stop(); nightWind = null; }
+}
 let screenNow = 'menu', dirtyHud = true, bagTab = 'bag', picked = null, saveIn = 10, storeFull = false;   // screenNow: menu, play, bag, stop, dead, wait
 
 // ---- Which screen ----
 function show(name) {
+  if (name !== 'play') updateWind(false);
   screenNow = name; $('menu').hidden = name !== 'menu'; $('hud').hidden = name === 'menu' || name === 'wait'; $('bag').hidden = name !== 'bag'; $('stop').hidden = name !== 'stop' && name !== 'dead'; $('wait').hidden = name !== 'wait';
   letGo(); dirtyHud = true; if (name === 'menu') menuTexts();
 }
@@ -186,6 +194,7 @@ function loop(now) {
     for (const e of [...$('toast').children]) if (now - e.t > 2200) e.remove();
     if (G) { hud(); V3.draw(now); }
   }
+  updateWind(screenNow === 'play' && G && night());
   before = now;
   if (party || screenNow === 'play' || screenNow === 'wait') requestAnimationFrame(loop); else { if (G && screenNow !== 'menu') hud(); running = false; }
 }

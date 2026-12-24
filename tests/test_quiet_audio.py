@@ -43,7 +43,7 @@ def test_quiet_audio(site, context, slug):
     page.wait_for_function("window.track = quietStarts.find(n => n.loop && n.buffer.duration > 29)")
     page.wait_for_function("AiPelitTausta.effect()")
     assert page.evaluate(f"performance.getEntriesByName(location.origin+'/lib/tehosteet-9/{slug}.mp3').length") == 1
-    assert len(requests) == (3 if slug == "marjakori" else 2)
+    assert len(requests) == (3 if slug in ("marjakori", "raksa") else 2)
     if slug == "piano":
         page.evaluate("document.getElementById('go').click()")
         assert page.evaluate("track.nextNode.gain.value") == 0
@@ -87,6 +87,9 @@ def test_quiet_audio(site, context, slug):
     page.tap("#ai-pelit-musiikki")
     page.wait_for_function("quietStarts.some(n => n.loop)")
     page.route("**/tehosteet-9/*", lambda route: route.abort())
+    if slug == "raksa":
+        page.route("**/tehosteet-3/*", lambda route: route.abort())
+        page.route("**/tehosteet-4/*", lambda route: route.abort())
     page.route("**/rauha.mp3", lambda route: route.abort())
     page.reload()
     page.tap("#ai-pelit-back")

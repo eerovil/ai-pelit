@@ -104,7 +104,16 @@ window.THREE_LIB = import('../../../lib/three-r187/three.module.js');
 <script src="draw3d.js"></script>
 <script src="ui.js"></script>
 <script src="net.js"></script>
-<script src="../../../lib/musiikki-6/soitin.js" data-theme="seikkailu" data-effect="myrskysaari"></script>
+<script src="../../../lib/tausta-1/soitin.js"></script>
+<script>
+window.AiPelitTausta?.select(['../musiikki-5/vauhti', 0.3736], {
+  default: [['../tehosteet-6/myrskysaari', 1.4714]],
+  shot: [['../tehosteet-7/pomppulento', 0.8736], ['../aanet-5/pop', 0.4767], ['../tehosteet-7/lattia-on-laavaa', 0.8632]],
+  paint: [['../aanet-5/litsahdus', 0.5403], ['../aanet-5/loiskis', 0.4905], ['../tehosteet-3/uimahyppy', 0.788]],
+  reload: [['../tehosteet-10/bag', 1.0246], ['../aanet-5/ketju', 0.2678]],
+  storm: [['../aanet-5/tuuli', 0.0771]],
+});
+</script>
 <script src="../../../back.js"></script>
 </body>
 </html>

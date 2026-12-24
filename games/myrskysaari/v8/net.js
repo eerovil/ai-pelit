@@ -196,7 +196,7 @@ function hostStep(dt) {
   if (w.ph !== 'play') return;
   // Only the computer's left: they finish it quickly, nobody waits long for the result.
   const hard = w.ps.some(k => !k.out && net.recs.get(k.id).kind !== 'cpu' && !net.recs.get(k.id).drive) || MODES[w.m].back ? 1 : 4;
-  stepBalls(w, dt, (b, o) => { if (b.by === RM.me) hitT = 0.15; hurt(w, o, WPN[b.g].dmg * hard, byId(w, b.by)); });
+  stepBalls(w, dt, (b, o) => { if (b.by === RM.me) paintContact(); hurt(w, o, WPN[b.g].dmg * hard, byId(w, b.by)); });
   stormHurt(w, dt, hard);
   modeStep(w, dt);
 }
@@ -204,7 +204,7 @@ function guestStep(dt) {
   const mine = me && net.h >= 0 && !net.cpuMine && !me.out;
   if (mine) driveMe(dt);
   stepWorld(world, dt, mine ? [me] : []);
-  if (world.ph === 'play') stepBalls(world, dt, (b, o) => { hitT = 0.15; net.hits.push([++net.hitN, o.id, b.g]); });
+  if (world.ph === 'play') stepBalls(world, dt, (b, o) => { paintContact(); net.hits.push([++net.hitN, o.id, b.g]); });
 }
 
 // ---- The end ----

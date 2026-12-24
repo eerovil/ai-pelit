@@ -628,7 +628,9 @@ function fire() {
   if (best) ang = Math.atan2(best.y - diver.y, best.x - diver.x);
   diver.dir = Math.cos(ang) >= 0 ? 1 : -1;
   G.spear = { x: diver.x + Math.cos(ang) * 0.8, y: diver.y + Math.sin(ang) * 0.8, a: ang, d: 0, stuck: 0 };
-  tone(240, 90, 0.18, 'square', 0.05); tone(900, 400, 0.12, 'triangle', 0.03);
+  if (!window.AiPelitTausta?.effect('harp')) {
+    tone(240, 90, 0.18, 'square', 0.05); tone(900, 400, 0.12, 'triangle', 0.03);
+  }
 }
 $('harp').addEventListener('click', () => { audio(); fire(); drawHud(); });
 function stepSpear(dt) {

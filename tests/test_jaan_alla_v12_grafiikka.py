@@ -7,7 +7,7 @@ shadows) wait until the library's step has held. v10 (#662): lib/grafiikka-3, ag
 near distance of 0.3 m (0.15 m in the caves), and every flat thing lying on another surface a layer."""
 import pytest
 
-from test_jaan_alla_v11 import open_game
+from test_jaan_alla_v12 import open_game
 
 U = "gfx.sky.material.uniforms"
 SKY = f"[{U}.uZen.value.getHexString('srgb'), {U}.uClouds.value]"

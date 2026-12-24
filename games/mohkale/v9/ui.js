@@ -217,6 +217,13 @@ function spark(x, y, c, n, speed) {
     sparks.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 1, c, r: 0.12 + Math.random() * 0.14, age: 0, life: 0.4 + Math.random() * 0.4 });
   }
 }
+// A drill can remove a whole strip per frame. Keep one beat per tool.
+function miningCue(name, gap = 130) {
+  const now = performance.now(), key = 'mine:' + name;
+  if (now - (lastSound[key] ?? -Infinity) < gap) return true;
+  lastSound[key] = now;
+  return window.AiPelitTausta?.effect(name);
+}
 function handleEvents() {
   // The removed voxels are painted in groups: a shell's crater or a piece in one box.
   let group = [], why = null;
@@ -229,8 +236,10 @@ function handleEvents() {
     } else if (ev.kind === 'dug') {
       // Each tool sounds its own: the pick clicks, the hammer thuds, the drill hums, the laser
       // zings and the plasma cutter hisses.
+      if (ev.tool === 'moukari') spark(ev.x, ev.y, '#b9ab9c', 10, 4);
+      if (miningCue(ev.tool)) continue;
       if (ev.tool === 'hakku') sound('naksu', { vol: 0.25, rate: 1.3 + Math.random() * 0.3 }, [900, 0.03]);
-      else if (ev.tool === 'moukari') { sound('kolari', { vol: 0.3, rate: 0.7 }, [70, 0.15]); spark(ev.x, ev.y, '#b9ab9c', 10, 4); }
+      else if (ev.tool === 'moukari') { sound('kolari', { vol: 0.3, rate: 0.7 }, [70, 0.15]); }
       else if (ev.tool === 'pora') tone(95 + Math.random() * 20, 0.09, 0.04);
       else if (ev.tool === 'laser') tone(1400 + Math.random() * 300, 0.05, 0.02);
       else tone(300 + Math.random() * 600, 0.05, 0.015);
@@ -240,19 +249,22 @@ function handleEvents() {
       flush(); why = null;
       paintCells(ev.cells);
       // Only a big piece is worth a word (the owner): 20 units, a few miners' size; crumbs go quietly.
+      if (G.phase === 'dive' && ev.n >= 20 * VOX) miningCue('piece', 350);
       if (G.phase === 'dive' && ev.n >= 20 * VOX) hint('Lohkare irtosi!', 'good', 1.6);
     } else if (ev.kind === 'ore') {
-      sound('naksu', { vol: 0.4 }, [660, 0.06]);
+      miningCue('ore') || sound('naksu', { vol: 0.4 }, [660, 0.06]);
     } else if (ev.kind === 'full') {
+      miningCue('full', 3000);
       hint('Laukku täynnä – malmi menee hukkaan! Vie lasti laskeutujaan', 'warn', 2);
     } else if (ev.kind === 'boom') {
       spark(ev.x, ev.y, '#ffc36a', 18, 6);
       sound('rajahdys', { vol: 0.18 }, [70, 0.25]);
     } else if (ev.kind === 'dazed') {
+      miningCue('dazed');
       hint('Liian lähellä tykkien osumaa!', 'warn', 1.5);
     } else if (ev.kind === 'tough') {
       // Rock too hard for the tool: a clink, and which tool it needs.
-      tone(2200, 0.05, 0.03);
+      miningCue('tough') || tone(2200, 0.05, 0.03);
       hint('Liian kovaa – tarvitset: ' + UP.tool.levels[ev.need], 'warn', 1.8);
     }
   }

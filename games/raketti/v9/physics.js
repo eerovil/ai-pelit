@@ -154,6 +154,7 @@ function contact(s) {
       endFlight(`Liian kova lasku: ${speed.toFixed(1)} m/s (raja ${b.land}).`);
       return;
     }
+    globalThis.AiPelitTausta?.effect("land", { rate: s.touch.soft ? 1.15 : 0.85 });
     s.landedOn = { id: b.id, a }; s.angle = a;
     // A finished base fills the tank of a ship that lands in it.
     if (b === MOON && TRIP[s.trip].far && !TRIP[s.trip].fromMars && atBase(a) && baseReady()) s.refuel = true;
@@ -166,7 +167,10 @@ function contact(s) {
   if (s.trip === 'asema' && st.dist < STATION.dock) {
     s.touch = { body: 'station', speed: st.speed, soft: st.speed <= 1.5 };
     if (st.speed > STATION.speed) endFlight(`Törmäsit asemaan: ${st.speed.toFixed(1)} m/s (raja ${STATION.speed}).`);
-    else s.docked = true;
+    else {
+      if (!s.docked) globalThis.AiPelitTausta?.effect('dock');
+      s.docked = true;
+    }
   }
 }
 
@@ -197,7 +201,10 @@ function step(dt = STEP) {
     s.t += dt;
     if (s.refuel) {
       if (s.dv < SHIP.dv) { s.dv = Math.min(SHIP.dv, s.dv + REFUEL * dt); s.coast = 0; }
-      if (s.dv >= SHIP.dv) s.tanked = true;
+      if (s.dv >= SHIP.dv && !s.tanked) {
+        s.tanked = true;
+        globalThis.AiPelitTausta?.effect('fuel');
+      }
     }
     if (tx * Math.sin(up) + ty * Math.cos(up) > b.g) {
       s.landedOn = null; s.refuel = false;
@@ -266,10 +273,13 @@ function endFlight(reason, success = false) {
   const s = ship;
   s.phase = success ? 'done' : 'crashed'; s.reason = reason; s.thrust = 0;
   stick.on = false; stick.power = 0;
+  if (!success) globalThis.AiPelitTausta?.effect('crash');
   if (success) {
     s.stars = tripStars(s);
     // Stars another tab won meanwhile are kept.
     for (const [id, n] of Object.entries(readStars())) stars[id] = Math.max(stars[id] || 0, n);
+    if (TRIP[s.trip].part && !baseBuilt(s.trip)) globalThis.AiPelitTausta?.effect('part', { delay: 0.18 });
+    globalThis.AiPelitTausta?.effect('clear', { delay: 0.4, vol: 0.6 });
     if (s.stars > (stars[s.trip] || 0)) { stars[s.trip] = s.stars; saveStars(); }
   }
   saveFlight();

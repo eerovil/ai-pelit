@@ -58,6 +58,7 @@ def test_the_library_loads_the_sounds_the_issue_names(site, browser):
     page.wait_for_function("['valinta', 'onnistui', 'naksu', 'metalli', 'tomahdys', 'karhu', 'halytys', 'kaiku',"
                            " 'kupla', 'lumi', 'syvyys', 'sukellusvene', 'kuplat', 'tuuli'].every(AiPelitAanet.ready)",
                            timeout=15000)
+    page.evaluate("delete window.AiPelitTausta")  # Check the original pickup fallback.
     page.evaluate("sfx('pick'); sfx('story'); sfx('alarm')")
     assert page.evaluate("played") == ["valinta", "onnistui", "halytys"]
     assert page.errors == []

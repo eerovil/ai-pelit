@@ -63,20 +63,38 @@ const sfx = (name, vol, rate) => { if (S) S.play(name, { vol, rate: rate || 1 })
 let landed = 0;   // s of the round when my parachute went
 let seen = null, hurtT = 0, hitT = 0, gotT = 0;   // gotT: the name of a blaster just picked up shows
 // What changed since the last frame, on any phone.
+function paintContact() {
+  hitT = 0.15;
+  window.AiPelitTausta?.effect('paint');
+}
+let stormWind = null;
+document.addEventListener('visibilitychange', () => { seen = null; });
 function soundsOf(w) {
+  const eye = w && viewed(w);
+  if (!eye || w.ph !== 'play') { stormWind?.stop(); stormWind = null; }
+  else {
+    const edge = stormAt(w, w.rt);
+    const distance = edge.r - Math.hypot(eye.dx - edge.x, eye.dz - edge.z);
+    const vol = clamp(1 - distance / 24, 0, 1);
+    stormWind ??= window.AiPelitTausta?.loop('storm', { vol });
+    stormWind?.set({ vol });
+  }
   if (!w) { seen = null; return; }
-  const st = stormAt(w, w.rt), now = { seed: w.seed, ph: w.ph, closing: st.closing, k: w.ps.map(k => ({ out: k.out, s: k.shots, j: k.jumps, hp: k.hp, rl: k.reload > 0, gn: k.gn, th: k.thrown, ch: k.chute })) };
+  const st = stormAt(w, w.rt), now = { seed: w.seed, ph: w.ph, closing: st.closing, k: w.ps.map(k => ({ id: k.id, out: k.out, s: k.shots, j: k.jumps, hp: k.hp, rl: k.reload > 0, gn: k.gn, th: k.thrown, ch: k.chute })) };
   if (seen && seen.seed === w.seed) {
     if (seen.ph === 'count' && w.ph === 'play') window.AiPelitTausta?.effect() || sfx('gongi', 0.25);
     if (!seen.closing && st.closing) sfx('gongi', 0.2, 0.7);
     now.k.forEach((s, i) => {
-      const o = seen.k[i], k = w.ps[i], mine = k === me, near = mine || !me ? 1 : clamp(1 - Math.hypot(k.dx - me.dx, k.dz - me.dz) / 35, 0, 1) * 0.6;
-      if (s.s > o.s && near > 0.05) sfx('kupla', 0.22 * near, 1.5 + Math.random() * 0.3);
+      const o = seen.k.find(prev => prev.id === s.id);
+      if (!o) return;
+      const k = w.ps[i], mine = k === me, near = mine || !me ? 1 : clamp(1 - Math.hypot(k.dx - me.dx, k.dz - me.dz) / 35, 0, 1) * 0.6;
+      if (s.s > o.s && near > 0.05)
+        window.AiPelitTausta?.effect('shot', { vol: near, family: mine ? 'local' : 'remote' }) || sfx('kupla', 0.22 * near, 1.5 + Math.random() * 0.3);
       if (s.out && !o.out) sfx('nousu', 0.3 * Math.max(near, 0.3));
       if (mine && s.j > o.j) sfx('hyppy', 0.2);
       if (mine && s.th > o.th) sfx('hyppy', 0.4, 0.6);
       if (mine && o.ch && !s.ch) sfx('tomahdys', 0.2, 0.8);
-      if (mine && s.rl !== o.rl) sfx('naksu', 0.25, s.rl ? 0.8 : 1.2);
+      if (mine && s.rl !== o.rl) window.AiPelitTausta?.effect('reload', { rate: s.rl ? 0.8 : 1.2 }) || sfx('naksu', 0.25, s.rl ? 0.8 : 1.2);
       if (mine && s.gn > o.gn) { gotT = 2.2; sfx('valinta', 0.4, 1.3); }
       if (mine && s.hp < o.hp - 3) { hurtT = 0.35; sfx('tomahdys', 0.25, 1.3); }
     });
@@ -125,7 +143,7 @@ function soloStep(dt) {
   if (w.ph === 'play') {
     takeItems(w);
     const hard = me.out && !MODES[w.m].back ? 4 : 1;   // my team plays on without me: quickly
-    stepBalls(w, dt, (b, o) => { if (b.by === me.id) hitT = 0.15; hurt(w, o, WPN[b.g].dmg * hard, byId(w, b.by)); });
+    stepBalls(w, dt, (b, o) => { if (b.by === me.id) paintContact(); hurt(w, o, WPN[b.g].dmg * hard, byId(w, b.by)); });
     stormHurt(w, dt, hard);
     modeStep(w, dt);
   }

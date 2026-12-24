@@ -136,11 +136,11 @@ const S = AiPelitAanet;
 S.load(['gongi', 'suhahdus', 'osuma', 'potku', 'tomahdys', 'voitto', 'tappio']);
 const sfx = {
   start: () => window.AiPelitTausta?.effect() || S.play('gongi', { vol: 0.7 }) || tone(660, 0.25, 'square', 0.07),
-  swing: () => S.play('suhahdus', { vol: 0.55, rate: 1.1 }) || tone(700, 0.09, 'triangle', 0.05, 250),
-  shot: () => S.play('suhahdus', { vol: 0.45, rate: 1.6 }) || tone(900, 0.07, 'square', 0.04, 400),
-  dash: () => S.play('suhahdus', { vol: 0.25, rate: 0.8 }) || tone(500, 0.12, 'triangle', 0.05, 900),
+  swing: () => window.AiPelitTausta?.effect('swing') || S.play('suhahdus', { vol: 0.55, rate: 1.1 }) || tone(700, 0.09, 'triangle', 0.05, 250),
+  shot: () => window.AiPelitTausta?.effect('shot') || S.play('suhahdus', { vol: 0.45, rate: 1.6 }) || tone(900, 0.07, 'square', 0.04, 400),
+  dash: () => window.AiPelitTausta?.effect('dash') || S.play('suhahdus', { vol: 0.25, rate: 0.8 }) || tone(500, 0.12, 'triangle', 0.05, 900),
   // Sword hits (16-20) are the big ones, arrows (8-10) the light ones.
-  hit: big => S.play(big ? 'potku' : 'osuma', { vol: big ? 0.9 : 0.7 }) || tone(big ? 140 : 220, 0.12, 'sawtooth', 0.09, 70),
+  hit: big => window.AiPelitTausta?.effect(big ? 'heavy' : 'light') || S.play(big ? 'potku' : 'osuma', { vol: big ? 0.9 : 0.7 }) || tone(big ? 140 : 220, 0.12, 'sawtooth', 0.09, 70),
   ko: () => { S.play('tomahdys') || tone(110, 0.6, 'triangle', 0.12, 40); },
   end: won => S.play(won ? 'voitto' : 'tappio', { vol: 0.8 }),
 };
@@ -413,7 +413,11 @@ function step(dt) {
   }
   for (const s of arrows) {
     s.x += s.vx * dt; s.y += s.vy * dt; s.life -= dt;
-    let hit = s.x < 0 || s.x > AW || s.y < 0 || s.y > AH || s.life <= 0 || PILLARS.some(p => Math.hypot(s.x - p.x, s.y - p.y) < p.r + 3);
+    let hit = s.x < 0 || s.x > AW || s.y < 0 || s.y > AH || s.life <= 0;
+    if (!hit && PILLARS.some(p => Math.hypot(s.x - p.x, s.y - p.y) < p.r + 3)) {
+      hit = true;
+      if (state === 'fight') window.AiPelitTausta?.effect('block');
+    }
     const t = hit ? null : fighters.find(f => f !== s.from && !f.out && f.dash <= 0 && Math.hypot(s.x - f.x, s.y - f.y) < f.r + 4);
     if (t) { hit = true; if (state === 'fight') damage(t, 8 + Math.floor(Math.random() * 3), s.x - s.vx, s.y - s.vy, 120); }
     if (hit) { s.dead = true; puffs.push({ x: s.x, y: s.y, t: 0.3 }); }
@@ -939,7 +943,18 @@ function loop(now) {
 showMenu();
 requestAnimationFrame(loop);
 </script>
-<script src="../../../lib/musiikki-6/soitin.js" data-theme="seikkailu" data-effect="areena"></script>
+<script src="../../../lib/tausta-1/soitin.js"></script>
+<script>
+window.AiPelitTausta?.select(['../musiikki-10/fight', 0.2966], {
+  default: [['../tehosteet-6/areena', 0.8198]],
+  swing: [['../tehosteet-6/unohdetut', 1.3314], ['../tehosteet-3/keihas', 1.1089]],
+  shot: [['../tehosteet-10/bow', 1.1098], ['../aanet-5/jousi', 0.5589]],
+  dash: [['../tehosteet-7/seittisankari', 1.3494], ['../tehosteet-4/frisbeegolf', 0.6725]],
+  heavy: [['../aanet-5/lyonti', 0.1524], ['../tehosteet-4/pesis', 1.9534], ['../tehosteet-3/moukari', 0.6523]],
+  light: [['../tehosteet-4/tikka', 1.0176], ['../tehosteet-4/lentopallo', 1.223]],
+  block: [['../tehosteet-2/kivi', 0.9253], ['../tehosteet-4/molkky', 1.0231]],
+});
+</script>
 <script src="../../../back.js"></script>
 </body>
 </html>
