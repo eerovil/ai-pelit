@@ -20,6 +20,12 @@ window.THREE_LIB.then(T => {
   scene.add(sky, sun, sun.target, lamp, flakes);
   const flakeAt = flakes.geometry.attributes.position, seeds = flakeAt.array.slice(), wrap = v => v - Math.floor(v);
   const gfx = window.AiPelitGrafiikka ? AiPelitGrafiikka.setup(T, rd, scene, { sky: false, clouds: 0 }) : null;
+  // Start small-memory phones at the settings measured on the 2 GB Huawei.
+  if(navigator.deviceMemory<=2 && pr>1) {
+    gfx?.tier(3);
+    rd.shadowMap.enabled=sun.castShadow=false;
+    pr=.75;
+  }
   const layer = (m, n) => gfx ? gfx.layer(m, n) : m;
   const LOOK = {
     moon:{fog:'#151939',sky:'#a6e2ff',low:'#544187',sun:'#b9ccff',s:1.55,h:1.6,snow:'#434a67',path:'#a59ba7'},
@@ -332,7 +338,7 @@ window.THREE_LIB.then(T => {
         const add=(name,s=1,a=0)=>(spots[name]||=[]).push([mid(cx),mid(cz),s,a]);
         if(l==='=') { add('bridge'); continue; }
         if(l==='#' && cz<-454) { add('wall'); continue; }
-        if(l==='.' && hash(cx,cz)>.52) add('reeds',.24+hash(cz,cx)*.46,hash(cx,cz)*6);
+        if(cz>=-454 && l==='.' && hash(cx,cz)>.52) add('reeds',.24+hash(cz,cx)*.46,hash(cx,cz)*6);
         if(l==='~' && hash(cx,cz)>.64) add('reeds');
         if(cx===56 && cz===-436 || cx===46 && cz===-432) add('hull',1,.6);
         if(cx===51 && (cz===-467 || cz===-445 || cz===-452)) landmark([
@@ -982,10 +988,10 @@ window.THREE_LIB.then(T => {
     });
     const s=story.steps[g.q];
     if(!s || s.area!==region || s.action==='fight') return;
-    const {x,z}=story.point(s),{mark,actor}=helpers[0];
+    const {x,z}=story.point(s),{mark,actor}=helpers[2];
     mark.visible=true; mark.rotation.y=t*2;
     mark.position.set(x,2.94+.14*Math.sin(t*3),z);
-    if(s.action==='talk' && s.q && s.q<story.bossStep) {
+    if(s.action==='talk' && s.q && s.label!=='Sukkula' && s.q<story.bossStep) {
       actor.visible=true;
       actor.position.set(x,0,z);
       actor.rotation.y=Math.atan2(h.x-x,h.z-z);

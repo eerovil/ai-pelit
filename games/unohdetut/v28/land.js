@@ -226,7 +226,7 @@ const Land=(()=>{
   }
   // The destination may be behind a wood or across the bay. Cache the
   // walking directions until a quest, an obstacle or the target changes.
-  let routeKey,steps;
+  let routeKey,steps,queue,cursor;
   function guide(g,goal) {
     if(!goal || g.area!=='maa') return goal;
     const h=g.heroes[0],x=Math.floor(h.x/CELL),z=Math.floor(h.z/CELL);
@@ -253,22 +253,29 @@ const Land=(()=>{
     const tag=[g.chapter,g.q,g.open,tx,tz,...Chapters.loaded.keys()].join();
     if(tag!==routeKey) {
       routeKey=tag;
-      const view={...g,ground:null},queue=[[tx,tz]];
+      queue=[[tx,tz]];
+      cursor=0;
       steps=new Map([[tx+','+tz,null]]);
-      for(let i=0;i<queue.length && i<4096;i++) {
-        const [u,v]=queue[i];
+    }
+    // A distant goal used to flood up to 4096 tiles in a single frame,
+    // even for a hero standing just three tiles away. Extend only as needed.
+    const cell=x+','+z;
+    if(!steps.has(cell) && cursor<queue.length && cursor<4096) {
+      const view={...g,ground:null},end=g.chapter>=10?Math.min(cursor+160,4096):4096;
+      while(cursor<queue.length && cursor<end && !steps.has(cell)) {
+        const [u,v]=queue[cursor++];
         for(const [a,b] of [[u-1,v],[u+1,v],[u,v-1],[u,v+1]]) {
           const key=a+','+b;
           if(steps.has(key)) continue;
           const c=tile(a,b);
           if(c==='G' || blocked(view,c,a,b)) continue;
-          steps.set(key,queue[i]);
+          steps.set(key,queue[cursor-1]);
           queue.push([a,b]);
         }
       }
       trim(new Set(around(h)));
     }
-    const next=steps.get(x+','+z);
+    const next=steps.get(cell);
     if(!next) return goal;
     // Aim beyond grid turns on open ground. Work back from the farthest
     // step so the arrow still follows narrow bends around trees and water.

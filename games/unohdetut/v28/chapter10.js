@@ -17,6 +17,17 @@ Chapters.add(10,()=>{
       !z?'########################':z>=14?'##########.,,.##########':
       z===7?'###....,,,,B,,,,.....###':'###........,,........###')}
   };
+  const errands=[
+    {type:'tracks',slot:1,giver:{area:road,x:8.5,z:32.5,name:'Taimin isä'},
+      name:'Yksi nykäisy',story:'Lapseni lähti suolle. Sidoin vyöni hänen lankaansa. Minne se johtaa?',
+      targets:[{area:road,x:4.5,z:29.5,label:'Seuraa punaista kuitua'},
+        {area:road,x:15.5,z:26.5,label:'Etsi langan solmu'}],
+      end:'Yksi nykäisy. Taimi vastasi!',reward:'Punavyö'},
+    {type:'deliver',slot:2,giver:{area:road,x:27.5,z:16.5,name:'Laiturivahti'},
+      name:'Varjo vailla paria',story:'Yksi varjo jäi rannalle. Vie sille tämä kenkä. Ehkä se löytää omistajansa.',
+      targets:[{area:road,x:4.5,z:12.5,label:'Vie kenkä varjolle'}],
+      end:'Katso! Märät askeleet vievät kotiin.',reward:'Rannan helmi'}
+  ];
   const steps=[];
   function add(x,z,label,action,...lines) {
     const q=steps.length;
@@ -98,22 +109,27 @@ Chapters.add(10,()=>{
     const calm=!distance && !h.dodge && !h.hurt && !h.move && h.swing<=0;
     p.still=calm?(p.still||0)+dt:0;
     const onRoad=Land.here(g)===road;
-    if(onRoad) delete h.gleam;
+    if(h.gleam && (onRoad || !g.foes.some(f=>f.kind==='nielu' && f.st==='rest'))) delete h.gleam;
     const fuel=onRoad && (p.still>=1.5 || [4,20,35].some(z=>Math.hypot(h.x-mid(51),h.z-mid(z-454))<3) ||
       lamps.some(l=>g.q>l.q && near(l)));
     p.oil=fuel?100:Math.max(0,(p.oil??100)-distance*(together?.65:1.55));
     const hiding=s?.action==='hide' && near(s) && calm;
+    if(together) h.paired=true;
+    else delete h.paired;
     h.flame=h.gleam?125:hiding?5:Math.round(15+.85*p.oil)+(together?30:0);
     if(!s || !onRoad || !near(s) || bright(s) && h.flame<55) return false;
     const done=s.action==='roll'?h.dodge>0 && distance>0:
       s.action==='hide'?hiding && p.still>=2-1e-9:
       s.action==='reveal' || (s.action==='lamp' || s.action==='hit') && h.swing>0;
     if(!done || !advance(g,s)) return false;
-    if(s.action==='lamp') p.oil=h.flame=100;
+    if(s.action==='lamp') {
+      p.oil=100;
+      h.flame=together?130:100;
+    }
     g.fx.push(['hint',s.lines[0]]);
     return true;
   }
-  return {areas,goals,spots,steps,lamps,point,play,errands:[],last:steps.length,bossStep,boss:'nielu',
+  return {areas,goals,spots,steps,lamps,point,play,errands,last:steps.length,bossStep,boss:'nielu',
     enemies:{nielu:{...KIND.hirvi,name:'Nielu',ai:'nielu',exposed:true,see:32,hp:470,dmg:17}},
     letters:{D:'susi',U:'halla',T:'kanto',B:'nielu'},
     target(g) {

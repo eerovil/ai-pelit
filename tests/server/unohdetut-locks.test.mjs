@@ -368,3 +368,38 @@ test('M4 catching the breath wins with sword, bow and rune, camping fails',()=>{
   for(const r of results) assert.equal(r.step,moon.bossStep+Number(r.moving),JSON.stringify(results));
 });
 
+test('M5 both side stories can be finished after finding the spark',()=>{
+  const {w,join}=setup(31),p=cross(w,join);
+  w.change(p,()=>p.g.q=moon.last);
+  for(const e of Saga.tasks(10)) {
+    for(let i=0;i<4;i++) {
+      const j=Saga.job(e,p.h.path,p.h.lvl);
+      if(j.q===4) break;
+      at(p,34+Math.floor(j.target.x),-454+Math.floor(j.target.z));
+      if(j.doing && e.type==='tracks') w.step(.01);
+      else command(w,p,{action:j.action});
+    }
+    assert.equal(p.h.path.quests[e.index],4);
+  }
+  w.leave('a');
+  const r=join('a');
+  assert.equal(r.g.q,moon.last);
+  assert.deepEqual(r.h.path.quests.slice(27,29),[4,4]);
+});
+
+test('M4 two lethal swings on the same step both earn the spark',()=>{
+  const {w,join}=setup(31),party=[cross(w,join),cross(w,join,'b')];
+  for(const p of party) {
+    w.change(p,()=>p.g.q=moon.bossStep);
+    at(p,51,-460);
+  }
+  w.step(.01);
+  const f=w.place('maa').foes.find(o=>o.kind==='nielu');
+  Object.assign(f,{st:'rest',t:2,hp:1});
+  for(const p of party) {
+    Object.assign(p.h,{gleam:true,x:f.x,z:f.z+1});
+    command(w,p,{tap:true,press:p.seq+1});
+  }
+  for(let i=0;i<20;i++) w.step(.02);
+  assert.deepEqual(party.map(p=>p.g.q),[33,33]);
+});

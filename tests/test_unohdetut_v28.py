@@ -2511,3 +2511,63 @@ def test_moon_road_by_touch(site,context):
     assert got["s"]>=245
     assert all(word in ' '.join(got['said']) for word in ('Unto','Siviä','Kuutar','kipinä'))
     assert not p.errors
+
+
+def test_moon_two_heroes_finish_together(site,context):
+    p=open_game(site,context,save(q=8,lvl=31,rest={"area":"kyla","x":17,"z":17}))
+    start(p)
+    p.evaluate(MOON_START)
+    seconds,paired=p.evaluate("""()=>{   """+TOOLS+"""
+    const b=sim.join('friend',pack(newGame()),'Toinen','haalari',21);
+    sim.change(b,()=>{
+      Object.assign(b.g,{area:'maa',sword:true,open:true,fire:true,chapter:10,q:0,first:1,seen:1,mill:1,rest:player.g.rest});
+      Object.assign(b.h,structuredClone(player.h),{id:b.key});
+      return true;
+    });
+    const party=[player,b],c=Chapters.get(10);
+    let paired=0;
+    for(let i=0;i<60*540;i++){
+      for(const p of party){
+        const {g,h}=p;
+        if(!g.foes) g.foes=[];
+        if(!g.shots) g.shots=[];
+        const input=brain(g);
+        const cmd=m=>sim.command(p,{seq:(p.seq||0)+1,generation:g.generation,rev:g.rev,blocks:Land.around(h),...m});
+        const s=c.steps[g.q];
+        if(s?.action==='talk' && spotNear(g,h)?.id===s.id){
+          cmd({pause:true,talk:s.id});
+          cmd({opening:p.opening,finish:s.id});
+        } else cmd({...input,tap:input.hit && i%6===0,hit:false,press:i+1,roll:i+1,spell:i+1});
+      }
+      sim.step(1/60);
+      if(player.h.paired && b.h.paired)paired++;
+      if(party.every(p=>p.g.q===34))return [i/60,paired/60];
+    }
+    return party.map(p=>[p.g.q,p.h.x,p.h.z,p.h.hp,p.h.lvl,p.talk,brain(p.g)]);
+    }""")
+    assert seconds>=245 and paired>120
+    assert not p.errors
+
+
+def test_moon_idle_and_slow_link(site,context):
+    p=open_game(site,context,save(q=8,lvl=31,rest={"area":"kyla","x":17,"z":17}),simulate=False)
+    delayed_world(p,200)
+    p.click('#go')
+    p.wait_for_function('!!window.player')
+    p.evaluate(MOON_START.split('for(let i=0;i<30;i++) WorldLink.tick')[0]+"""
+      for(let i=0;i<60;i++) {WorldLink.tick({mz:-1},1/60);network()}
+    }""")
+    assert p.evaluate("""()=>{
+      const h=game.heroes[0];
+      function idle(){for(let i=0;i<120;i++){WorldLink.tick({},1/60);network()}}
+      idle();
+      const before=messages;
+      idle();
+      const n=messages-before;
+      WorldLink.tick({dodge:true},1/60);
+      const roll=h.dodge>0;
+      idle();
+      WorldLink.tick({hit:true},1/60);
+      return [game.chapter,n,roll,h.swing>0];
+    }""")==[10,0,True,True]
+    assert not p.errors

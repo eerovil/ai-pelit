@@ -148,10 +148,10 @@ Chapters.add(9,()=>{
           if(Math.hypot(h.x-at.x,h.z-at.z)<6) return p.name+' · '+p.stake+' · avain + '+p.iron+' rautaa';
         }
       }
-      if(g.q===3 && Land.here(g)===nest && !g.foes.some(f=>f.kind==='salpa'))
+      if(g.chapter===9 && g.q===3 && Land.here(g)===nest && !g.foes.some(f=>f.kind==='salpa'))
         return 'Kotka palaa · astu sivuun orrelta';
       const i=focus(g);
-      if(i===undefined) return goals[g.q];
+      if(i===undefined) return goals[g.chapter>9?5:g.q];
       const p=paths[i],s=next(g,i);
       return group.count(g)+'/3 · '+p.name+' · '+(s.j?s.label:p.stake);
     },

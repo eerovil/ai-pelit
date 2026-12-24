@@ -229,12 +229,14 @@ function strike(g, h) {
     if (g.fire) h.word = Math.min(HERO.words, h.word + 0.12);
   }
 }
-function hurtFoe(g, f, dmg, dx, dz, push, owner, step, cue, chapter, hunts) {
-  if (f.hp<=0) return;
+function hurtFoe(g, f, dmg, dx, dz, push, owner, step, cue, chapter, hunts, shot) {
+  // Credit simultaneous lethal hits until the world settles this slice once.
+  if (f.hp<=0 && f.kind!=='nielu') return;
   const k = KIND[f.kind];
   if(f.kind==='nielu') {
     const h=(g.personal?.(owner)||g).heroes.find(o=>o.id===owner);
-    if(!h?.gleam || f.st!=='rest') return;
+    if(!h?.gleam || f.st!=='rest' || shot && (!shot.gleam ||
+      shot.session!==g.personal(owner)?.session || shot.generation!==g.personal(owner)?.generation)) return;
   }
   if(f.kind==='salpa') {
     const h=(g.personal?.(owner)||g).heroes.find(o=>o.id===owner);
@@ -247,6 +249,7 @@ function hurtFoe(g, f, dmg, dx, dz, push, owner, step, cue, chapter, hunts) {
   if (k.boss && !k.exposed) { dmg *= f.st === 'stun' ? 1.8 : 0.12; if (f.st !== 'stun' && !g.hinted) { g.hinted = true; g.fx.push(['hint', k.hint || 'Kuori on kova! Houkuttele hirvi päin puita.']); } }
   dmg = Math.round(dmg);
   if (owner && g.credit && dmg>0) g.credit(f,owner,step,chapter??g.chapter,hunts);
+  if(f.hp<=0) return;
   const contact=[f.x,f.z];
   f.hp -= dmg; f.hurt = 0.18; f.awake = true;
   if (!k.heavy) { walk(g, f, dx * push, dz * push, k.r); if (f.st !== 'act') { f.st = 'rest'; f.t = Math.max(f.t, 0.3); } }
@@ -290,28 +293,28 @@ function stepShots(g, dt) {
         if (solidAt(owner||g,s.x,s.z)) { s.t=0; break; }
         if(s.distance!==undefined) s.distance+=distance/n;
         if(s.pierced) {
-          for(const f of g.foes) if(f.hp>0 && !s.pierced.has(f) && Land.permits(owner,f) &&
+          for(const f of g.foes) if((f.hp>0 || f.kind==='nielu') && !s.pierced.has(f) && Land.permits(owner,f) &&
               Math.hypot(f.x-s.x,f.z-s.z)<KIND[f.kind].r+.25) {
             s.pierced.add(f);
-            if(!g.predict) hurtFoe(g,f,s.dmg,s.dx,s.dz,.2,s.owner,s.step,s.cue,owner?.chapter,owner?.hunts);
+            if(!g.predict) hurtFoe(g,f,s.dmg,s.dx,s.dz,.2,s.owner,s.step,s.cue,owner?.chapter,owner?.hunts,s.access);
           }
           continue;
         }
-        const target=g.foes.find(f=>f.hp>0 && Land.permits(owner,f) && Math.hypot(f.x-s.x,f.z-s.z)<KIND[f.kind].r+.25);
+        const target=g.foes.find(f=>(f.hp>0 || f.kind==='nielu') && Land.permits(owner,f) && Math.hypot(f.x-s.x,f.z-s.z)<KIND[f.kind].r+.25);
         if (!target) continue;
         if(!g.predict && (s.fx===3 || s.fx===4)) {
           let left=s.fx===3?1:2;
           for(const f of g.foes) {
             if(f===target || f.hp<=0 || !Land.permits(owner,f) ||
               Math.hypot(f.x-s.x,f.z-s.z)>(s.fx===3?5:3)) continue;
-            hurtFoe(g,f,s.dmg*(s.fx===3?.7:.45),0,0,0,s.owner,s.step,s.cue,owner?.chapter,owner?.hunts);
+            hurtFoe(g,f,s.dmg*(s.fx===3?.7:.45),0,0,0,s.owner,s.step,s.cue,owner?.chapter,owner?.hunts,s.access);
             if(!--left) break;
           }
         }
         if (!g.predict) for(const f of g.foes) if(f===target || (Land.permits(owner,f) && s.radius && Math.hypot(f.x-s.x,f.z-s.z)<KIND[f.kind].r+s.radius))
         {
           if(s.ice) f.slow=Math.max(f.slow||0,s.ice);
-          hurtFoe(g,f,s.type===2 && s.distance<3?s.dmg*.5:s.dmg,s.dx,s.dz,.2,s.owner,s.step,s.cue,owner?.chapter,owner?.hunts);
+          hurtFoe(g,f,s.type===2 && s.distance<3?s.dmg*.5:s.dmg,s.dx,s.dz,.2,s.owner,s.step,s.cue,owner?.chapter,owner?.hunts,s.access);
         }
         s.t=0;
         break;
@@ -329,7 +332,7 @@ function stepShots(g, dt) {
         s.t = 0;
         if (g.predict || !Land.permits(owner,s)) continue;
         g.fx.push(['blast', s.x, s.z]);
-        for (const f of g.foes) { const d = Math.hypot(f.x - s.x, f.z - s.z); if (Land.permits(owner,f) && d < KIND[f.kind].r + 1.9) hurtFoe(g, f, s.dmg, (f.x - s.x) / (d || 1), (f.z - s.z) / (d || 1), 0.8, s.owner, s.step,s.cue,owner?.chapter,owner?.hunts); }
+        for (const f of g.foes) { const d = Math.hypot(f.x - s.x, f.z - s.z); if (Land.permits(owner,f) && d < KIND[f.kind].r + 1.9) hurtFoe(g, f, s.dmg, (f.x - s.x) / (d || 1), (f.z - s.z) / (d || 1), 0.8, s.owner, s.step,s.cue,owner?.chapter,owner?.hunts,s.access); }
         const caster = g.personal ? g.personal(s.owner) : g;
         if(s.access && (caster?.session!==s.access.session || caster.generation!==s.access.generation)) continue;
         if (caster && !caster.open && cellsOf(g.area, 'X').some(([cx, cz]) => Math.hypot(mid(cx) - s.x, mid(cz) - s.z) < 3.2)) { caster.open = true; if (caster.q === Q.RISUT) caster.q = Q.HIRVI; caster.fx.push(['burn',s.x,s.z]); }
