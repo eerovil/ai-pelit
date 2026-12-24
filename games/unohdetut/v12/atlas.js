@@ -135,7 +135,17 @@ function drawAtlas(main,button,g,fire,focus,zoom) {
     place(el,f.x,f.z);
   }
   if(goal && inView(target)) pin('goal','◆',gx,gz);
-  if(inView(current)) pin('you','●',...me);
+  if(inView(current)) {
+    const dot=pin('you','●',...me);
+    // Keep the offset chosen below for nearby labels while the hero moves.
+    let x0=h.x,z0=h.z;
+    dot.follow=hero=>{
+      if(g.area!=='maa' || hero.x===x0 && hero.z===z0) return;
+      x0=hero.x; z0=hero.z;
+      const [u,v]=point(x0,z0);
+      dot.style.translate=(u-me[0])*9+'px '+(v-me[1])*9+'px';
+    };
+  }
   // Preserve travel targets. Move colliding labels to the nearest free space
   // and draw a leader back to the actual position for displaced markers.
   const occupied=[];

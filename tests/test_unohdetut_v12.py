@@ -1,4 +1,4 @@
-"""Unohdetut v11 (#778): chapters 1 and 2 of the big role-playing game.
+"""Unohdetut v12 (#749): chapters 1 and 2 of the big role-playing game.
 
 The rules (world.js, foes.js, chapters.js are plain functions) are tested in the page on games of their
 own, the rest by playing with fingers. Case numbers (A1...) are the acceptance cases on the issue."""
@@ -10,7 +10,7 @@ import pytest
 from conftest import ROOT, turn
 
 pytestmark = pytest.mark.alone
-URL = "games/unohdetut/v11/"
+URL = "games/unohdetut/v12/"
 KEY = "ai-pelit:unohdetut:"
 FINGER = """([t, id, x, y]) => document.getElementById('c').dispatchEvent(new PointerEvent(t,
   { pointerId: id, clientX: x, clientY: y, bubbles: true, pointerType: 'touch' }))"""
@@ -189,9 +189,6 @@ PLAY = "async ([until, limit]) => {" + TOOLS + r"""
 
 def start(page):
     page.click("#go")
-    for _ in range(3):
-        page.wait_for_timeout(380)
-        page.click("#card")
     page.wait_for_function("mode === 'play'")
 
 
@@ -286,9 +283,6 @@ def test_a6_a_save_that_cannot_be_read_is_kept_until_the_player_starts_again(sit
     page.wait_for_timeout(300)
     assert page.evaluate(read, KEY + "tallennus") == raw
     page.click("#fresh")
-    for _ in range(3):
-        page.wait_for_timeout(380)
-        page.click("#card")
     page.wait_for_function("mode === 'play'")
     assert page.evaluate(read, KEY + "tallennus-vanha") == raw
     assert page.evaluate(read, KEY + "tallennus") == raw
@@ -301,7 +295,7 @@ def test_a_new_game_over_a_save_asks_twice(site, context):
     page.click("#fresh")
     assert page.evaluate("mode") == "menu" and "Varmasti" in page.inner_text("#fresh")
     page.click("#fresh")
-    assert page.evaluate("[mode, game.q]") == ["card", 0]
+    assert page.evaluate("[mode, game.q]") == ["play", 0]
 
 
 def test_a7_turning_the_phone_keeps_the_fight(site, context):
@@ -427,7 +421,7 @@ def test_v3_choices_by_thumb(site, context):
         p = open_game(site, context, save(rest={"area": "kyla", "x": 11.25, "z": 28.75}),
                       {"width": w, "height": h})
         p.click("#go")
-        assert "Taidot" in p.evaluate("() => {game.fx.push(['level',0,0,3]); happened(); return msg}")
+        assert "Taidot" not in p.evaluate("() => {game.fx.push(['level',0,0,3]); happened(); return msg}")
         p.tap("#points", timeout=2500)
         for action in ["stat1", "stat0", "skill0", "skill6", "quest0", "quest1"]:
             if action=="quest0":
@@ -438,6 +432,8 @@ def test_v3_choices_by_thumb(site, context):
                 assert p.is_visible("#points")
                 p.tap("#tasks")
             p.tap(f'[data-act="{action}"]')
+            if action.startswith("skill"):
+                p.tap("[data-act=learn]")
             assert p.evaluate("journal.scrollHeight<=journal.clientHeight")
         turn(p, {"width": h, "height": w})
         p.tap("#resume")
@@ -498,6 +494,7 @@ def test_v3_one_choice_waits_for_its_own_reply(site, context):
     assert p.evaluate('sent.filter(m=>m.action).map(m=>[m.action,m.rev])') == [['stat0', 1]]
     p.evaluate('reply({seq:sent.find(m=>m.action).seq,ok:true},3)')
     p.tap('[data-act="skill0"]')
+    p.tap('[data-act=learn]')
     assert p.evaluate('sent.filter(m=>m.action).length') == 2
     assert not p.errors
 
@@ -567,6 +564,8 @@ def test_m1_m2_map_all_fires(site, context, width, height):
         cdp.send('Input.dispatchTouchEvent', {"type":"touchMove" if i else "touchStart","touchPoints":[point]})
     cdp.send('Input.dispatchTouchEvent', {"type":"touchEnd","touchPoints":[]})
     p.wait_for_function("y=>window.panDone && document.querySelector('.mapPane').scrollTop<y",arg=before,timeout=2000)
+    p.tap("#resume")
+    assert p.is_visible("[data-act=atlas]")
     p.tap("#resume")
     p.evaluate("""() => {
       for(let n=3;n<=102;n++) {
@@ -1079,9 +1078,19 @@ def test_m1_region_story_and_home(site, context, width, height):
                   {"width":width, "height":height})
     p.tap("#go")
     p.tap("#atlas", timeout=3000)
-    for act, pin in [("goal", ".goal"), ("home", ".you")]:
-        p.tap('[data-act="zoom"]')
-        p.tap(f'[data-act="{act}"]')
+    for act, pin in [("goal", ".goal"), ("home", ".you"), ("reopen", ".you")]:
+        if act == "reopen":
+            p.tap("#resume")
+            p.evaluate("""() => {
+              const region = Land.chapter(Land.here(game));
+              player.h.z -= 160;
+              WorldLink.receive(structuredClone(sim.snapshot(player)));
+              if (Land.chapter(Land.here(game)) !== region) throw Error("changed region");
+            }""")
+            p.tap("#atlas")
+        else:
+            p.tap('[data-act="zoom"]')
+            p.tap(f'[data-act="{act}"]')
         assert p.evaluate("""pin=>{
           const pane=document.querySelector('.mapPane').getBoundingClientRect();
           const marker=document.querySelector('.sheet '+pin).getBoundingClientRect();
@@ -1307,6 +1316,149 @@ def test_w1_walk_dodge_then_attack(site, context, delay):
     }""")
     for count, (rolled, local, server) in enumerate(rows, 1):
         assert rolled and len(local) == count and server == local, rows
+    assert not p.errors
+
+
+def test_ui01_immediate_walk_and_captions(page):
+    page.tap('#go')
+    assert page.evaluate('mode') == 'play'
+    page.wait_for_selector('#caption',timeout=2000)
+    assert page.inner_text('#caption') == page.evaluate('INTRO[0]')
+    x=page.evaluate('game.heroes[0].x')
+    page.evaluate(FINGER,['pointerdown',1,60,350])
+    page.evaluate(FINGER,['pointermove',1,130,350])
+    page.wait_for_function('x=>game.heroes[0].x>x',arg=x,timeout=2000)
+    page.tap('#bag')
+    assert not page.is_visible('#caption')
+    page.tap('#resume')
+    page.wait_for_selector('#caption')
+
+
+def test_ui02_gains_wait_for_safety(page):
+    page.tap('#go')
+    page.evaluate("""() => {
+      window.HOLD=true;
+      player.h.lvl=2; Saga.derive(player.h);
+      const s=sim.snapshot(player);
+      for(let i=0;i<2;i++) WorldLink.receive(structuredClone(s));
+      game.heroes[0].hurt=.4; Satchel.refresh()
+    }""")
+    assert not page.is_visible('#gain')
+    assert page.inner_text('#points')=='2'
+    page.evaluate('game.heroes[0].hurt=0; Satchel.refresh()')
+    assert '+15' in page.inner_text('#gain') and '+4' in page.inner_text('#gain')
+    page.tap('#gain')
+    page.tap('[data-act=stat0]')
+    page.tap('[data-act=skill6]')
+    page.tap('[data-act=learn]')
+    assert page.evaluate('[player.h.path.stats[0],player.h.path.skills[6]]')==[1,1]
+    page.tap('#resume')
+    assert not page.is_visible('#gain')
+
+
+@pytest.mark.parametrize("w,h", [(360,640),(360,740),(740,360)])
+def test_ui06_phone_panels(site,context,w,h):
+    p=open_game(site,context,save(rest=dict(area='kyla',x=21.25,z=18.75)),dict(width=w,height=h))
+    p.tap('#go')
+    for k in ['points','bag','tasks','camp','atlas']:
+        p.tap('#'+k,timeout=3000)
+        assert p.evaluate("""() => [...journal.querySelectorAll('button')].every(b=>
+          b.offsetWidth>=44 && b.offsetHeight>=44) && journal.scrollWidth<=journal.clientWidth"""),k
+        if k=='points':
+            assert p.locator('.branch button').count()==12
+        if k=='bag':
+            assert p.locator('.grid .vacant').count()==24
+        if k=='tasks':
+            assert 'Palkinto' in p.inner_text('#journal')
+            assert p.evaluate('journal.innerText.includes(Chapters.get(game.chapter).goals[game.q])')
+        p.tap('#resume')
+    assert not p.errors
+    p.close()
+
+
+def test_ui01_fast_talk_then_open_bag(site, context):
+    p = open_game(site, context, simulate=False)
+    delayed_world(p, 200)
+    p.tap('#go')
+    p.wait_for_function('!!window.player')
+    got = p.evaluate("""()=>{
+      Object.assign(player.h,Land.point({area:'kyla',x:13.5,z:28.5}));
+      for(let i=0;i<30;i++) network();
+      const log=[], send=ws.send.bind(ws);
+      ws.send=txt=>{log.push(JSON.parse(txt));send(txt)};
+      startTalk('lyyli');
+      const count=lines.length;
+      for(let i=0;i<count;i++){
+        if(mode!=='talk' || $('words').textContent!==lines[i][1]) throw Error('lost line');
+        lineT-=80;
+        $('talk').dispatchEvent(new PointerEvent('pointerup'));
+      }
+      Satchel.refresh(); $('bag').click();
+      dispatchEvent(new Event('blur'));
+      const before=game.q;
+      for(let i=0;i<40;i++) network();
+      return [log[0].talk,log.filter(m=>m.finish).map(m=>m.finish),before,game.q,mode];
+    }""")
+    assert got == ['lyyli', ['lyyli'], 0, 1, 'bag']
+    assert not p.errors
+
+
+def test_ui04_delayed_inspection_and_changed_item(site, context):
+    p = open_game(site, context, save(), simulate=False)
+    delayed_world(p, 200)
+    p.tap('#go')
+    p.wait_for_function('!!window.player')
+    got = p.evaluate("""()=>{
+      const advance=()=>{ for(let i=0;i<36;i++) network(); Satchel.refresh(); };
+      const loot=kind=>sim.change(player,()=>{Saga.loot(player.h,kind,'metsa',1);return true});
+      const act=k=>document.querySelector('[data-act="'+k+'"]');
+      loot('halla');loot('susi'); advance();
+      const sent=[], send=ws.send.bind(ws);
+      ws.send=txt=>{const m=JSON.parse(txt);if(m.action)sent.push(m.action);send(txt)};
+      $('bag').click(); act('item0').click();
+      const locked=act('use0').disabled;
+      act('use0').click(); advance();
+      act('use0').click(); $('resume').click(); $('bag').click(); advance();
+      const equipped=player.h.path.worn[0];
+      act('item1').click(); advance();
+      const old=act('use1');
+      sim.change(player,()=>{player.h.path.bag[1].power--;return true});
+      advance(); old.click();
+      return [locked,sent,equipped,!!act('item1'),!!act('use1')];
+    }""")
+    assert got == [True, ['seen0','use0','seen1'], 0, True, False]
+    assert not p.errors
+
+
+def test_ui04_snapshots_without_result_do_not_extend_action_deadline(site, context):
+    p = open_game(site, context, save(), simulate=False)
+    delayed_world(p, 0)
+    p.tap('#go')
+    p.wait_for_function('!!window.player')
+    p.evaluate("""()=>{
+      for(let i=0;i<15;i++) network();
+      Satchel.refresh();
+      const receive=ws.onmessage;
+      ws.onmessage=e=>{
+        const state=JSON.parse(e.data);
+        delete state.result;
+        receive({data:JSON.stringify(state)});
+      };
+      window.old=ws;
+      $('points').click();
+      document.querySelector('[data-act=stat0]').click();
+      for(let i=0;i<735;i++) network();
+      sim.leave(player.key);
+    }""")
+    p.wait_for_function('!WorldLink.ready', timeout=2000)
+    assert p.evaluate("Satchel.refresh(); mode==='play' && !WorldLink.waiting")
+    p.wait_for_function('ws!==old')
+    assert p.evaluate("""()=>{
+      for(let i=0;i<30;i++) network();
+      Satchel.refresh();
+      return WorldLink.ready && game.heroes[0].path.stats[0]===1 &&
+        player.h.path.stats[0]===1 && mode==='play' && msg!=='Piste jaettu';
+    }""")
     assert not p.errors
 
 
