@@ -146,7 +146,12 @@ const Satchel=(()=>{
     };
     make('strong',offer?'Reppu täynnä · saalis tauolla':'Harvinainen · '+name(x));
     make('span',Saga.effects[x.fx]||name(x));
-    make('small',compare(h,x)+(x.kind===2?' · Alle 3 m puolet':''));
+    if(x.slot) make('small',compare(h,x));
+    else {
+      const [old,next]=compare(h,x).split(' → ');
+      make('small','Nyt: '+old);
+      make('small','Löytö: '+next);
+    }
     make('button',offer?'Valitse':x.slot?'Pue':'Kokeile',()=>{
       if(offer) { $('bag').click(); main.querySelector('[data-act=offer]')?.click(); }
       else WorldLink.choose((x.slot?'use':'try')+i,rev);
