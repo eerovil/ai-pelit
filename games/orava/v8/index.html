@@ -186,10 +186,13 @@ function setup() {
   hawk = level >= 3 ? { state: 'wait', t: 6 } : null;
   camX = clamp(S.x - W / 2, 0, Math.max(0, worldW - W)); camY = 0;
 }
+let forestBed, climbDistance;
 function startGo() {
   unlock();
   setup();
   phase = 'play';
+  climbDistance = 0;
+  forestBed = window.AiPelitTausta?.loop('forest');
   menu.classList.add('hidden');
   pad.classList.remove('off');
 }
@@ -228,7 +231,13 @@ function move(dt) {
   if (S.mode === 'trunk') {
     const t = trees[S.tree];
     if (vdir) S.downward = vdir < 0;
+    const oldY = S.y;
     S.y = clamp(S.y + vdir * CLIMB * dt, 0, t.h);
+    climbDistance += Math.abs(S.y - oldY);
+    if (phase === 'play' && climbDistance >= 42) {
+      climbDistance %= 42;
+      window.AiPelitTausta?.effect('climb', { rate: 1.35 });
+    }
     S.run += Math.abs(vdir) * dt;
     if (wantJump) return leap(side || S.face);
     if (dir) { const b = branchAt(S.tree, dir, S.y); if (b) return toBranch(b, 3); }
@@ -255,7 +264,7 @@ function move(dt) {
       for (const b of branches) {
         if (b === S.ignoreBr && S.ignoreT > 0) continue;
         const u = (S.x - b.x0) * b.side;
-        if (py >= b.y && S.y < b.y && u >= -2 && u <= b.len + 6) { sound('branch'); return toBranch(b, u); }
+        if (py >= b.y && S.y < b.y && u >= -2 && u <= b.len + 6) { window.AiPelitTausta?.effect('branch', { rate: .8 }); sound('branch'); return toBranch(b, u); }
       }
     }
     for (const t of trees) {
@@ -335,6 +344,7 @@ function finish(won, why) {
   if (points > best) { best = points; save('ennatys', best); }
   if (won) { level++; save('taso', level); }
   if (points > 0 && window.AiPelitScores) AiPelitScores.submit(points);
+  forestBed?.stop(); forestBed = null;
   phase = won ? 'clear' : 'over'; endT = 2;
   if (!won) { sound('fail'); pop(why, '#ffb4a2'); }
 }
@@ -363,6 +373,7 @@ function step(dt) {
 
 // ---- The menu ----
 function showMenu() {
+  forestBed?.stop(); forestBed = null;
   phase = 'menu';
   pad.classList.add('off'); clearStick();
   const r = document.getElementById('result');
@@ -742,7 +753,15 @@ showMenu();
 requestAnimationFrame(frame);
 </script>
 <script src="../../../scores.js" data-game="orava" data-order="high" data-corner="top-right"></script>
-<script src="../../../lib/musiikki-8/soitin.js" data-theme="piilo" data-effect="orava"></script>
+<script src="../../../lib/tausta-1/soitin.js"></script>
+<script>
+window.AiPelitTausta?.select(['../musiikki-8/piilo', 1], {
+  default: [['../tehosteet-8/orava', 1.75]],
+  branch: [['../tehosteet-3/aitajuoksu', .65], ['../aanet-5/puu', .22]],
+  climb: [['../aanet-5/askel', .21], ['../aanet-5/askel2', .25], ['../tehosteet-3/saappaanheitto', .54]],
+  forest: [['../tehosteet-10/forest', .115]],
+});
+</script>
 <script src="../../../back.js"></script>
 </body>
 </html>

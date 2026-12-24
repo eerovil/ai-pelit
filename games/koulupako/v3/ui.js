@@ -27,6 +27,7 @@ function load(k, d) { try { const v = localStorage.getItem(KEY + k); return v ==
 function save(k, v) { try { localStorage.setItem(KEY + k, JSON.stringify(v)); } catch (e) {} }
 const num = v => typeof v === 'number' && isFinite(v) && v > 0 ? v : 0;
 let bestT = num(load('paras-aika', 0)), reached = clamp(Math.round(num(load('pisimmalla', 0))), 0, PLACES.length - 1), taught = !!load('osattu', false);
+let roomBed;
 let game = unpackGame(load('pako', null)) || newGame(), mode = 'menu', saveT = 0;
 // The place, the time and the pipes go to the save at every new place, every second, and when the
 // page is left. A practised place is not saved over the game under way.
@@ -102,6 +103,8 @@ let acc = 0, last = null, note = null, rested = 9, away = 0;
 const clockOf = t => { t = Math.floor(t); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); };
 const tell = (big, small, t) => { note = { big, small: small || '', t: t || 2.6 }; };
 function play(g) {
+  roomBed = window.AiPelitTausta?.loop('room');
+  guardL = 0;
   game = g; g.fx.length = 0; mode = 'play'; last = null; acc = 0; letGo(); hideAll(); keep();
   tell(PLACES[g.place], P.goal, 3.2);
 }
@@ -134,12 +137,17 @@ const FX = { jump: ['hyppy', 0.22], climb: ['askel', 0.35, 0.8], land: ['askel',
 function tick() {
   const g = game, was = g.place, wasDead = g.dead, [sx, sy] = stickInput(); steer(sx, sy);
   const up = g.yaw + drift, cy = Math.cos(up), sn = Math.sin(up), act = usePtr !== null || useTap; useTap = false;
+  const oldZ = g.z;
   step(g, cy * sx + sn * sy, -sn * sx + cy * sy, jumpPtr !== null, act, STEP);
   // A new place, or the same one again: the view starts straight and the thumb starts afresh.
   if (g.place !== was || (wasDead && !g.dead)) { last = null; drift = 0; thumb = null; if (g.place !== was) keep(); else tell(PLACES[g.place], 'Uusi yritys!', 1.6); }
   else turnView(g);
+  if (was === g.place && !wasDead && P.forks?.some(f => oldZ >= f.zw && g.z < f.zw)) {
+    window.AiPelitTausta?.effect('pipe', { rate: .7 });
+  }
   for (const f of g.fx.splice(0)) {
     if (typeof f === 'object') { if (f.big) tell(f.big, f.small); else tell('”' + f.clue + '”', game.fork ? 'Lukee seinässä' : P.goal, 3.4); continue; }
+    if (f === 'gate') window.AiPelitTausta?.effect('grate');
     if (FX[f] && !(f === 'jump' && window.AiPelitTausta?.effect())) sfx(...FX[f]);
     if (f === 'next') { sfx('onnistui', 0.3); tell(g.place + 1 + '. ' + PLACES[g.place], P.goal, 3.2); }
     if (f === 'seen') tell('Vartija näki sinut!', 'Juokse ja piiloudu!', 1.8);
@@ -150,12 +158,22 @@ function tick() {
   }
   if (g.ground) { strideL += Math.hypot(g.vx, g.vz) * STEP; if (strideL > 2.1) { strideL = 0; sfx('askel', 0.16, 0.95 + Math.random() * 0.15); } }
   const w = g.guard;   // his steps, louder when he is near
-  if (w && !g.dead && !(w.wait > 0)) { guardL += w.v * STEP; if (guardL > 1.7) { guardL = 0; sfx('tomahdys', 0.22 * clamp(1 - Math.hypot(w.x - g.x, w.z - g.z) / 14, 0, 1), 1.3); } }
+  if (w && !g.dead && !(w.wait > 0)) {
+    guardL += w.v * STEP;
+    if (guardL > 1.7) {
+      guardL = 0;
+      const vol = clamp(1 - Math.hypot(w.x - g.x, w.z - g.z) / 14, 0, 1);
+      if (w.mode === 'walk' || !window.AiPelitTausta?.effect('pursuit', {vol, rate: .8})) {
+        sfx('tomahdys', .22 * vol, 1.3);
+      }
+    }
+  } else guardL = 0;
 }
 function win() {
   const g = game, rec = g.whole && (!bestT || g.t < bestT);
   if (rec) { bestT = g.t; save('paras-aika', Math.round(g.t * 100) / 100); }
   keep(); if (g.whole) save('pako', null);
+  roomBed?.stop(); roomBed = null;
   mode = 'end'; letGo(); hideAll(); $('end').hidden = false;
   $('endNote').textContent = g.whole ? 'Aika ' + clockOf(g.t) + (rec ? ' – uusi ennätys!' : ' · paras ' + clockOf(bestT)) : 'Harjoitus tehty. Aika lasketaan vain koko pelistä.';
   $('endCaught').textContent = g.caught ? 'Yritit uudelleen ' + g.caught + (g.caught === 1 ? ' kerran.' : ' kertaa.') : 'Yhtään kertaa et jäänyt kiinni. Mestaripakenija!';
@@ -173,6 +191,7 @@ function showMenu() {
   if (mode === 'play') keep();
   // After a win or some practice the menu goes back to the game under way.
   if (game.won || !game.whole) game = unpackGame(load('pako', null)) || newGame();
+  roomBed?.stop(); roomBed = null;
   mode = 'menu'; asked = false; note = null; last = null; letGo(); hideAll(); $('menu').hidden = false;
   $('jatka').hidden = !started(); $('jatka').textContent = 'Jatka: ' + PLACES[game.place];
   $('alusta').textContent = started() ? 'Aloita alusta' : 'Aloita pako'; $('alusta').classList.toggle('big', !started());
