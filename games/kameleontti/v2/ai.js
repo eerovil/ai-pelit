@@ -2,7 +2,7 @@
 // Kameleontti v2 (#713): the computer's players. They walk, hide, paint, look and shoot through the same
 // rules as people. A seeker does not know where anyone is: it grows suspicious of what it can see, faster
 // the worse the hider's colours match, the closer it is and the more it moves.
-const AI = { see: 2.8, prop: 0.65, move: 0.9, wrong: 26 };   // tuned with tests/test_kameleontti_v2.py's rounds
+const AI = { see: 2.8, prop: 0.65, move: 0.9, wrong: 26, keen: { koulu: [1.5, 1.2], kauppa: [1.6, 1], maatila: [1.5, 1] } };   // tuned with tests/test_kameleontti_v2.py's rounds
 function aiRound(w) {
   const r = rng(w.seed * 31 + w.round * 7 + 5), grid = newGrid(w.solids, 0.27), reach = flood(grid, START[0], START[1]), taken = [];
   const walk = i => grid[i] && reach[i] >= 0;
@@ -15,12 +15,12 @@ function aiRound(w) {
 // A place against a wall: { x, z, yaw, pose, out: the way from the wall }.
 function wallSpot(w, r, walk, taken) {
   for (let n = 0; n < 900; n++) {
-    const room = ROOMS[Math.floor(r() * ROOMS.length)].at, side = Math.floor(r() * 4), pose = [0, 1, 2, 3, 4, 5][Math.floor(r() * 6)], f = r();
+    const room = w.map.rooms[Math.floor(r() * w.map.rooms.length)].at, side = Math.floor(r() * 4), pose = [0, 1, 2, 3, 4, 5][Math.floor(r() * 6)], f = r();
     const out = [[0, 1], [1, 0], [0, -1], [-1, 0]][side], turn = pose === 5 ? 1 : 0, yaw = wrap(Math.atan2(out[0], out[1]) + turn * Math.PI / 2 + (pose === 4 ? Math.PI : 0));
     const b = sizeOf({ pose, prop: null, yaw }), off = WALL_T + 0.02;
     const x = side === 1 ? room[0] + off + b.w / 2 : side === 3 ? room[2] - off - b.w / 2 : room[0] + (room[2] - room[0]) * f, z = side === 0 ? room[1] + off + b.d / 2 : side === 2 ? room[3] - off - b.d / 2 : room[1] + (room[3] - room[1]) * f;
     if (x - b.w / 2 < room[0] + WALL_T || x + b.w / 2 > room[2] - WALL_T || z - b.d / 2 < room[1] + WALL_T || z + b.d / 2 > room[3] - WALL_T) continue;
-    if (nearDoor(x, z, 0.5) || Math.hypot(x - START[0], z - START[1]) < 2 || taken.some(t => Math.hypot(t.x - x, t.z - z) < 2) || !fits(w, x, 0, z, b)) continue;
+    if (nearDoor(w.map, x, z, 0.5) || Math.hypot(x - START[0], z - START[1]) < 2 || taken.some(t => Math.hypot(t.x - x, t.z - z) < 2) || !fits(w, x, 0, z, b)) continue;
     // The floor in front of it can be walked, so it can be reached, seen and hit.
     if (!walk(cellOf(x + out[0] * (b.w / 2 + 0.45), z + out[1] * (b.d / 2 + 0.45))) || !walk(cellOf(x + out[0] * 1.3, z + out[1] * 1.3))) continue;
     return { x, z, yaw, pose, out };
@@ -32,12 +32,12 @@ function propSpot(w, r, walk, taken) {
   for (let n = 0; n < 900; n++) {
     const p = things[Math.floor(r() * things.length)], K = KINDS[p[0]], a = r() * TAU, far = 0.7 + r() * 1.6, side = Math.floor(r() * 4), b = side & 1 ? { w: K.d, d: K.w, h: K.h } : K;
     let x = p[1] + Math.sin(a) * far, z = p[2] + Math.cos(a) * far;
-    const room = ROOMS.find(q => x > q.at[0] && x < q.at[2] && z > q.at[1] && z < q.at[3]);
+    const room = w.map.rooms.find(q => x > q.at[0] && x < q.at[2] && z > q.at[1] && z < q.at[3]);
     if (!room) continue;
     // Its back to the wall, as real furniture stands.
     const e = WALL_T + 0.04;
     if (side === 0) z = room.at[1] + e + b.d / 2; else if (side === 1) x = room.at[0] + e + b.w / 2; else if (side === 2) z = room.at[3] - e - b.d / 2; else x = room.at[2] - e - b.w / 2;
-    if (Math.hypot(x - p[1], z - p[2]) > NEAR - 0.1 || nearDoor(x, z, 0.5) || Math.hypot(x - START[0], z - START[1]) < 1.8 || taken.some(t => Math.hypot(t.x - x, t.z - z) < 1.5) || !fits(w, x, 0, z, b)) continue;
+    if (Math.hypot(x - p[1], z - p[2]) > NEAR - 0.1 || nearDoor(w.map, x, z, 0.5) || Math.hypot(x - START[0], z - START[1]) < 1.8 || taken.some(t => Math.hypot(t.x - x, t.z - z) < 1.5) || !fits(w, x, 0, z, b)) continue;
     const out = [[0, 1], [1, 0], [0, -1], [-1, 0]][side];
     if (!walk(cellOf(x + out[0] * (b.w / 2 + 0.45), z + out[1] * (b.d / 2 + 0.45)))) continue;
     return { x, z, yaw: wrap(side * Math.PI / 2), pose: 0, prop: p[0], out };
@@ -104,7 +104,7 @@ function aiHide(w, k, m, dt) {
 function behind(w, k, eye, i) { const p = pointOf(k, Math.min(i, POINTS - 1)), v = [p[0] - eye[0], p[1] - eye[1], p[2] - eye[2]], l = Math.hypot(...v), d = v.map(c => c / l); return seenColor(w.solids, p, d); }
 function aiSeek(w, k, m, dt) {
   if (w.phase !== 'hunt' || k.freeze > 0) return { mx: 0, mz: 0, look: k.look, pitch: 0 };
-  const r = w.ai.r, e = eyeOf(k);
+  const r = w.ai.r, e = eyeOf(k), keen = AI.keen[w.map.id] || [1, 1];   // a busier place needs a sharper eye: [paint, things]
   // Look around twice a second.
   if ((m.think = (m.think || 0) - dt) <= 0) {
     m.think = 0.5;
@@ -114,8 +114,8 @@ function aiSeek(w, k, m, dt) {
       let s = m.sus[h.id] || 0;
       if (off < 0.75 && dist < 11) {
         let odd, vis, aim;
-        if (h.prop) { const K = KINDS[h.prop], mid = [h.x, h.y + K.h * 0.6, h.z], v = mid.map((c, i) => c - e[i]), l = Math.hypot(...v); vis = rayHouse(w.solids, e, v.map(c => c / l), l - 0.4) ? 0 : 1; aim = propAim(h); odd = dist < 4 ? AI.prop : AI.prop * 0.3; }
-        else { const b = blendFrom(w, h, e, 40); vis = b.vis; aim = b.at; odd = AI.see * Math.pow(1 - b.blend, 1.5); }
+        if (h.prop) { const K = KINDS[h.prop], mid = [h.x, h.y + K.h * 0.6, h.z], v = mid.map((c, i) => c - e[i]), l = Math.hypot(...v); vis = rayHouse(w.solids, e, v.map(c => c / l), l - 0.4) ? 0 : 1; aim = propAim(h); odd = (dist < 4 ? AI.prop : AI.prop * 0.3) * keen[1]; }
+        else { const b = blendFrom(w, h, e, 40); vis = b.vis; aim = b.at; odd = AI.see * keen[0] * Math.pow(1 - b.blend, 1.5); }
         if (vis > 0.12) { s += (odd * Math.min(1, vis * 1.5) * clamp(3 / (dist + 0.5), 0.25, 1.6) + (h.moving > 0.3 ? AI.move : 0)) * 0.5 * (0.6 + r() * 0.8); m.sus[h.id] = s; if (s > top) { top = s; if (s >= 1) m.target = { id: h.id, aim }; } }
       } else m.sus[h.id] = Math.max(0, s - 0.02);
     }
@@ -136,8 +136,8 @@ function aiSeek(w, k, m, dt) {
   }
   // Walk the house room by room, and look from side to side.
   if (!m.to || (m.until -= dt) <= 0) {
-    m.room = m.rooms && m.rooms.length ? m.rooms.pop() : (m.rooms = ROOMS.map((_, i) => i).sort(() => r() - 0.5)).pop();
-    const at = ROOMS[m.room].at; m.to = null; m.until = 14; m.pause = 0;
+    m.room = m.rooms && m.rooms.length ? m.rooms.pop() : (m.rooms = w.map.rooms.map((_, i) => i).sort(() => r() - 0.5)).pop();
+    const at = w.map.rooms[m.room].at; m.to = null; m.until = 14; m.pause = 0;
     for (let n = 0; n < 60 && !m.to; n++) { const x = at[0] + 1 + r() * (at[2] - at[0] - 2), z = at[1] + 1 + r() * (at[3] - at[1] - 2), c = cellOf(x, z); if (w.ai.grid[c] && w.ai.reach[c] >= 0) m.to = [x, z]; }
     if (!m.to) m.to = [START[0], START[1]];
   }

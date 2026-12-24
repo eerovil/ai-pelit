@@ -1,6 +1,6 @@
 'use strict';
 // Kameleontti v2 (#713): the rules, with no drawing. White hiders paint themselves like the wall behind
-// them ("maalaus") or turn into a thing of the house ("esine", Prop hunt); then the seekers come with
+// them ("maalaus") or turn into a thing of the place ("esine", Prop hunt); then the seekers come with
 // a paint blaster. A hit hider becomes a seeker (Eero's choice), a miss takes 5 seconds off the clock.
 const STEP = 1 / 60;
 const EYE = 1.6, WALK = 3, RUN = 3.5, SLOW = 1.4, GRAV = 13, JUMP = 4.7, STEP_UP = 0.26;
@@ -15,10 +15,10 @@ function pickSeekers(ids, n, done) {
 }
 const seekersOf = n => n >= 6 ? 2 : 1;
 
-// who: [{ id, name, cpu, fit }]; round picks whose turn it is to seek; seekers: a list of ids instead.
-function newWorld(seed, mode, who, round, seekers) {
-  const house = newHouse(seed), n = who.length, s = seekersOf(n);
-  const w = { seed, mode, round, house, solids: house.solids, phase: 'hide', t: HIDE_T[mode], time: 0, ks: [], shots: [], shotN: 0, won: null, huntAt: 0 };
+// who: [{ id, name, cpu, fit }]; round picks whose turn it is to seek; seekers: a list of ids instead; place: a map's id.
+function newWorld(seed, mode, who, round, seekers, place) {
+  const map = mapOf(place), house = newHouse(map, seed), n = who.length, s = seekersOf(n);
+  const w = { seed, mode, round, map, house, solids: house.solids, phase: 'hide', t: HIDE_T[mode], time: 0, ks: [], shots: [], shotN: 0, won: null, huntAt: 0 };
   who.forEach((p, i) => {
     const seek = seekers ? seekers.includes(p.id) : Array.from({ length: s }, (_, j) => (round * s + j) % n).includes(i), a = i / n * TAU;
     const k = { id: p.id, name: p.name, cpu: !!p.cpu, fit: p.fit, role: seek ? 'etsii' : 'piilo', first: seek, x: START[0] + Math.sin(a) * 0.6, y: 0, z: START[1] + Math.cos(a) * 0.6, vy: 0, yaw: wrap(a + Math.PI), look: 0, pitch: 0, pose: 0, prop: null, ready: false, freeze: 0, cool: 0, moving: 0, ux: 0, uz: 0, foundAt: null, finds: 0, misses: 0 };
@@ -66,6 +66,7 @@ function movePlayer(w, k, inp, dt) {
   } else if (k.role === 'etsii') k.yaw = k.look;
   const v = k.role === 'etsii' ? RUN : posed ? SLOW : k.prop ? 2.2 : WALK, b = sizeOf(k), ox = k.x, oz = k.z;
   slide(w, k, b, 'x', mx * v * dt); slide(w, k, b, 'z', mz * v * dt);
+  k.x = clamp(k.x, 0.2 - HX, HX - 0.2); k.z = clamp(k.z, 0.2 - HZ, HZ - 0.2);   // no way out over the outer wall or fence
   const floor = groundAt(w, k, b);
   if (inp.jump && !still && k.y <= floor + 0.01 && k.vy <= 0) k.vy = JUMP;
   k.vy -= GRAV * dt;

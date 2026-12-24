@@ -46,14 +46,17 @@ def playing(pages):
         p.wait_for_function("mode === 'netplay' && me && world && world.phase === 'hide' && (AiPelitRooms.isHost || net.h >= 0)", timeout=20000)
 
 
-def room(phone, n=2, kind="maalaus", seeker=0):
+def room(phone, n=2, kind="maalaus", seeker=0, place="koti"):
     """n phones in one round; pages[seeker] seeks first."""
     host = phone("Testi1")
     host.evaluate(QUIET)
-    host.evaluate(f"pickMode = '{kind}'")
+    host.evaluate(f"pickMode = '{kind}'; pickMap = 'koti'")
     host.click("#friends")
     host.click("#aipr-create")
     host.wait_for_function("AiPelitRooms.isHost && AiPelitRooms.members.length === 1")
+    if place != "koti":   # the host's own buttons on the room page
+        host.locator("button:not([data-map])", has_text=place.capitalize()).click()
+        assert host.evaluate("pickMap") == place
     code = host.evaluate("AiPelitRooms.code")
     pages = [host]
     for i in range(1, n):
@@ -194,7 +197,7 @@ def test_a_phone_that_loads_again_while_the_host_is_away_joins_the_round_when_th
 def test_prop_hunt_things_show_on_every_phone_and_nobody_can_paint(phones):
     host, g1, g2 = room(phones, 3, "esine")
     assert g1.evaluate("[world.mode, buttons().some(b => b.id === 'maalaa')]") == ["esine", False]
-    kind = g1.evaluate("() => { me.x = START[0]; me.z = START[1] - 1; become(world, me, 'tuoli') || become(world, me, HIDE_KINDS[0]); return me.prop; }")
+    kind = g1.evaluate("() => { me.x = START[0]; me.z = START[1] - 1; become(world, me, 'tuoli') || become(world, me, world.map.kinds[0]); return me.prop; }")
     assert kind
     for p in (host, g2):
         p.wait_for_function(f"{his(g1)}.prop === '{kind}'")
@@ -249,6 +252,23 @@ def test_a_found_guest_becomes_a_seeker_who_finds_the_rest_and_all_see_one_resul
         p.click("#again")
         p.wait_for_function("AiPelitRooms.inRoom && !net")
         assert p.errors == []
+
+
+def test_the_host_picks_the_map_in_the_room_and_every_phone_plays_it_also_after_a_reload(phones):
+    host, guest = room(phones, 2, "esine", place="maatila")
+    guest.evaluate("() => { pickMap = 'koti'; }")
+    for p in (host, guest):
+        assert p.evaluate("world.map.id") == "maatila"
+    assert host.evaluate("JSON.stringify(world.house.props)") == guest.evaluate("JSON.stringify(world.house.props)")
+    # A thing of another map does nothing, one of this map does.
+    r = host.evaluate("""g => { const k = byId(world, g), rec = net.recs.get(g), old = k.prop, mine = world.map.kinds.find(x => x !== old);
+      const say = pr => { hostSpot({ t: 'p', h: k.own, pid: rec.pid, s: 1e9, p: [k.x, k.y, k.z, 0, 0, 0], r: 0, pr, shots: [] }, g); return k.prop; };
+      return [say('sohva') === old, say('kassa') === old]; }""", guest.evaluate("AiPelitRooms.me"))
+    assert r == [True, True]
+    guest.reload()
+    playing([guest])
+    assert guest.evaluate("world.map.id") == "maatila"
+    assert host.errors == guest.errors == []
 
 
 def test_the_seekers_turn_goes_round(phones):

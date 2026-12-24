@@ -186,7 +186,7 @@ window.THREE_LIB.then(T => {
     const x = p.dx - cam.position.x, z = p.dz - cam.position.z, kx = k.dx - cam.position.x, kz = k.dz - cam.position.z, l = Math.hypot(kx, kz) || 1, on = (x * kx + z * kz) / l;
     return Math.hypot(x, z) < 0.8 || (w.phase === 'hide' && on > 0 && on < l - 0.3 && Math.abs(x * kz - z * kx) / l < 0.8);
   }
-  // view: { k: who looks, yaw, pitch, near: the paint view }, or null for the menu's turning house.
+  // view: { k: who looks, yaw, pitch, near: the paint view }, or null for the menu's turning map.
   G3D.draw = (w, view, clock) => {
     if (built !== w) build(w);
     const dt = Math.min(0.1, Math.max(0, clock - prev)); prev = clock;
