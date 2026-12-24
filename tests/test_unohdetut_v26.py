@@ -2224,6 +2224,10 @@ def test_salt_crossing_to_gold(site, context, width, height):
     assert p.evaluate("mode")== "card"
     assert all(word in p.evaluate("Chapters.get(6).end.join(' ')") for word in
                ("Aunen kylän","Ilpo","kultaa"))
+    p.evaluate("async()=>{await Chapters.load(7)}")
+    assert p.evaluate("goalSpot(game)") == p.evaluate("Land.entry(7)")
+    got=p.evaluate(PLAY,["game.chapter===7",30])
+    assert got["ok"], got
     assert not p.errors
 
 

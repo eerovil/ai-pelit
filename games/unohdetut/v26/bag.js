@@ -171,7 +171,7 @@ const Satchel=(()=>{
     const points=b.refund?0:stats+skills, story=Chapters.get(game.chapter||1);
     const nearby=Saga.local(game).map(e=>Saga.job(e,b,h.lvl)).find(j=>
       j.q!==4 && !(j.doing && j.hunt) && Saga.near(game,j.target));
-    const task=game.call?'Sano VASTAA, kun rengas osuu jalkoihin':game.seek!==undefined?
+    const task=game.call?(b.special===-3?'Sano VASTAA, kun rengas osuu jalkoihin':'Taidot → Vastaa · valitse sana'):game.seek!==undefined?
       Chapters.atlas.get(1+Math.floor(game.seek/3)).errands[game.seek%3]:nearby && !spotNear(game,h)?'! '+nearby.text+' · Tehtävät':story.goals[game.q];
     $('gain').hidden=!free || !announce || msgT>0;
     $('caption').hidden=!free || announce || msgT>0 || caption>=INTRO.length;

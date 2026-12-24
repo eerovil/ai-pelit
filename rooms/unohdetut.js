@@ -605,6 +605,8 @@ export class SharedWorld {
       if (g.down > 0) {
         g.down = Math.max(0,g.down-dt);
         if (!g.down) {
+          // The fire can be outside every active chunk. This step already checks nearby fires.
+          if(g.area==='maa') Chapters.get(Land.chapter(g.rest.area));
           Object.assign(h,{...(g.area==='maa'?Land.point(g.rest):{x:g.rest.x,z:g.rest.z}),hp:h.maxHp,word:g.fire?3:0,swing:0,dodge:0});
           if(g.client===7) g.ground=new Set();
           if (g.client>=6) g.generation=(g.generation||0)+1;
