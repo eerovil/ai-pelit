@@ -2166,3 +2166,52 @@ def test_sampo_walk(site, context, tmp_path, width, height):
     text = p.evaluate("talkMill('siru')")
     assert all(word in text for word in ('Ilpo','merisuolaa','meidän viljamme'))
     assert not p.errors
+
+
+@pytest.mark.parametrize("width,height", [(360,740),(740,360)])
+def test_salt_crossing_to_gold(site, context, width, height):
+    """S2/S4/S6 Walk from the old mill through the whole chapter by touch."""
+    p = open_game(site, context, save(q=8, lvl=19, rest={"area":"kyla","x":17,"z":17}),
+                  size={"width":width,"height":height})
+    p.tap('#go')
+    p.evaluate("""async()=>{
+      window.HOLD=true;
+      await Promise.all([2,3,4,5,6].map(Chapters.load));
+      sim.change(player,()=>{
+        Object.assign(player.g,{chapter:5,q:3,first:1,seen:1});
+        Object.assign(player.h,{x:mid(51),z:mid(-212)});
+        for(let slot=0;slot<3;slot++){
+          Saga.add(player.h.path,{slot,...(slot?{}:{kind:1}),chapter:6,power:Saga.growth(6).gear,rare:0});
+          Saga.act(player.g,player.h,'use'+slot);
+        }
+        player.h.hp=player.h.maxHp;
+        return true;
+      });
+      WorldLink.tick({},.01);
+    }""")
+    got=p.evaluate(PLAY,["game.chapter===6 && game.q===3",90])
+    assert got["ok"], got
+    assert set(got["areas"]) >= {"6:salmi","6:luoto","6:kari"}
+    assert all(word in " ".join(got["said"]) for word in ("juomavesi","makeaa","Väistä"))
+    assert p.evaluate("mode")== "card"
+    assert all(word in p.evaluate("Chapters.get(6).end.join(' ')") for word in
+               ("Aunen kylän","Ilpo","kultaa"))
+    assert not p.errors
+
+
+def test_salt_save_never_sent_to_flour_worker(site,context):
+    p=open_game(site,context,save(q=2,lvl=19,story={"chapter":6,"step":2,"first":1,"seen":1}),
+                simulate=False)
+    p.evaluate("""()=>{
+      window.sent=[];
+      window.WebSocket=class {
+        constructor(){ window.ws=this; this.readyState=1; queueMicrotask(()=>this.onopen()); }
+        send(text){ sent.push(JSON.parse(text)); }
+        close(code){ window.reason=code; }
+      };
+    }""")
+    p.tap('#go')
+    p.wait_for_function('sent.length===1')
+    p.evaluate("ws.onmessage({data:JSON.stringify({version:21,sampo:true})})")
+    assert p.evaluate("[reason,sent]")==[4002,[{"v":21,"probe":True,"seq":1,"sampo":True,"through":6}]]
+    assert not p.errors
