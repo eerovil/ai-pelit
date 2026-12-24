@@ -2,9 +2,20 @@
 // Coordinates on the old maps remain the durable addresses of fires and rests.
 // Outdoors the actors, projectiles, terrain and camera all use metres from Hiljala.
 const Land=(()=>{
+  // Stable ids are stored with the hero. All positions are outdoor cells.
+  const sites=[
+    {id:'oak',kind:'stranger',x:-8,z:-8,text:'Aava: Lue lännen riimu minulle.'},
+    {id:'verse',kind:'rune',x:-17,z:-18,text:'Riimu: Ensin katosi äidin ääni.'},
+    {id:'cache',kind:'loot',x:-6,z:-25,text:'Kätköstä kaksi juomaa!',potions:2},
+    {id:'ash',kind:'camp',x:23,z:-10,text:'Savuleiri! Varo väijytystä.',enemies:['susi','susi']},
+    {id:'tower',kind:'rare',x:28,z:-23,text:'Raunion jättikanto herää!',enemies:['kanto']},
+    {id:'ice',kind:'light',x:58,z:-18,text:'Jäävalo kätki juoman!',potions:1},
+    {id:'hunt',kind:'pack',x:16,z:-8,text:'Susilauma hyökkää!',enemies:['susi','susi']}
+  ];
   const size=12, origins={}, index=new Map();
   function register(n,entry) {
     Chapters.atlas.set(n,entry);
+    if(entry.sites) sites.push(...entry.sites);
     for(const [local,[x,z,w,h]] of Object.entries(entry.land)) {
       const area=Chapters.id(n,local);
       origins[area]=[x,z];
@@ -109,6 +120,8 @@ const Land=(()=>{
       }
       rows.push(row);
     }
+    for(const s of sites) if(s.kind!=='pack' && block(s.x,s.z)===key)
+      s.enemies?.forEach((kind,i)=>spawns.push({kind,x:mid(s.x+i),z:mid(s.z),chapter:chapter(region(s.x,s.z))}));
     return {key,x0,z0,rows,spawns,missing:rows.some(r=>r.includes('?'))};
   }
   function get(key) {
@@ -220,6 +233,6 @@ const Land=(()=>{
     return null;
   }
   Object.defineProperty(AREAS,'maa',{value:{name:'Pohjan polut',theme:'kyla',map:[]}});
-  return {size,register,fires,chapter,needed,origins,outside,point,region,here,around,block,get,tile,trim,cells,local,enterWorld,blocked,permits,guide,target,cache};
+  return {sites,paths,size,register,fires,chapter,needed,origins,outside,point,region,here,around,block,get,tile,trim,cells,local,enterWorld,blocked,permits,guide,target,cache};
 })();
 if(typeof window==='undefined') globalThis.Land=Land;
