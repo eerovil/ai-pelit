@@ -279,10 +279,13 @@ def test_a_strange_answer_changes_nothing(phones, saves, answer):
 
 def test_a_lost_answer_is_still_our_own_save(phones, saves):
     a, b = both_at(phones)
-    # A's sends are kept but A never hears of it, and B plays on from the last of them.
-    saves.lose = 99
-    a.play("2", before="1")
-    saves.lose = 0
+    # A's save is kept but A never hears of it, and B plays on from it.
+    a.open().in_game("1")
+    a.set("2")
+    saves.lose = 1
+    a.page.goto(a.site.url + "manifest.webmanifest")
+    a.page.wait_for_timeout(300)
+    assert saves.lose == 0
     assert saves.level() == "2"
     b.shelf().play("3", before="2")
     a.shelf()
@@ -338,19 +341,19 @@ def test_a_game_open_in_another_tab_keeps_its_save(phones, saves):
     assert a.get() == "2"
 
 
-def test_a_save_changed_while_the_other_one_is_fetched_is_kept(phones, saves):
+def test_a_save_changed_while_the_other_one_waits_is_kept(phones, saves):
     a, b = both_at(phones)
     b.play("2", before="1")
-    saves.hold = []
-    a.open()
-    a.page.wait_for_function("document.getElementById('status').textContent !== ''")
-    a.page.wait_for_timeout(100)
-    a.set("9")
-    held, saves.hold = saves.hold, None
-    for route, body in held:
-        route.fulfill(status=200, content_type="application/json", body=json.dumps(saves.read(body)[1]))
-    a.dialog().wait_for() if a.dialog().count() else a.in_game("9")
-    assert a.get() == "9"
+    # Another tab leaves the game 300 ms after the shelf has started to wait for it, having saved.
+    a.page.evaluate("""() => new Promise((held) => navigator.locks.request('ai-pelit:peli:palat', { mode: 'shared' }, async () => {
+        held();
+        while (!(await navigator.locks.query()).pending.length) await new Promise((r) => setTimeout(r, 20));
+        localStorage.setItem('ai-pelit:palat:taso', '9');
+    }))""")
+    a.open().in_game("9")
+    assert (a.get(), saves.level()) == ("9", "2")
+    a.shelf().open()
+    expect(a.dialog()).to_be_visible()
 
 
 def test_a_full_phone_keeps_its_own_save(phones, saves):
