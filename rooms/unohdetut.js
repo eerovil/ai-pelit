@@ -672,7 +672,7 @@ export class SharedWorld {
     // Resolve shared light after everybody has moved, independent of join order.
     for(const p of people) {
       if(p.g.chapter<10) continue;
-      if(p.paused || !p.origin || Land.chapter(Land.here(p.g))!==10) {
+      if(p.paused || !p.origin || !['10:tie','10:pirtti'].includes(Land.here(p.g))) {
         p.still=0;
         delete p.h.paired;
         if(p.paused && p.h.flame) p.h.flame=Math.round(15+.85*p.oil);

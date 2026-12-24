@@ -965,8 +965,7 @@ window.THREE_LIB.then(T => {
   function moon(g,h,t,region) {
     posts.forEach(o=>o.visible=false);
     for(const {glow,fire} of lightsOnRoad) glow.visible=fire.visible=false;
-    if(Land.chapter(region)!==10) return;
-    const story=Chapters.get(10);
+
     let used=0;
     function light(x,y,z,power) {
       if(!lightsOnRoad[used]) lightsOnRoad.push({
@@ -978,6 +977,10 @@ window.THREE_LIB.then(T => {
       fire.position.set(x,y+.07*Math.sin(5*t+x),z);
       fire.scale.setScalar(.46+power*.007+.08*Math.sin(13*t));
     }
+    // Lead the hero north and warm up the glow shader before the crossing.
+    if(region==='9:pesä' && (g.chapter>9 || g.q===5)) light(mid(51),1.2,mid(-414),58);
+    if(Land.chapter(region)!==10) return;
+    const story=Chapters.get(10);
     for(const o of [h,...g.others||[]]) if(o.hp>0 && o.flame) light(o.x+.68,1.42,o.z,o.flame);
     story.lamps.forEach((s,i)=>{
       const {x,z}=story.point(s);

@@ -37,7 +37,7 @@ Chapters.add(10,()=>{
   const lamp=(x,z,name,hint)=>add(x,z,'Sytytä '+name+' · lyö','lamp',hint);
   const meet=(x,z,name,...lines)=>add(x,z,name,'talk',...lines);
   meet(17,36,'Ota tuli',
-    'Päivätär puhaltaa rakoon. Peukalosi päähän jää pieni sininen liekki.',
+    'Päivätär puhaltaa rakoon. Peukalosi päähän jää pieni kultainen liekki.',
     'Matka syö valoa. Nuotio, lyhty ja toinen kulkija kirkastavat sitä.',
     'Suolla huudetaan: ”Älä vedä langasta!” Sytytä tien lyhdyt lyömällä. Jos tuli hiipuu, pysähdy hetkeksi.');
   lamp(12,31,'rantalyhty','Valossa näkyy punainen lanka. Se kiertyy lapsen ranteen ympäri.');
