@@ -6,7 +6,7 @@ v8 (#667, #655): lib/grafiikka-3, against z-fighting: the 2 cm strip where two r
 colours overlap flickered far away."""
 import pytest
 
-from test_pallorata_v9 import open_game
+from test_pallorata_v10 import open_game
 
 # Whether this GPU can draw into a float target; without one the library keeps the glow off.
 FLOAT = "['EXT_color_buffer_half_float', 'EXT_color_buffer_float'].some(e => renderer.extensions.has(e))"

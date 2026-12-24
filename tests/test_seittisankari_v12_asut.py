@@ -5,8 +5,8 @@ import shutil
 
 from conftest import ROOT
 
-from test_seittisankari_v11 import go, open_game
-from test_seittisankari_v11_rooms import phone, room, start  # noqa: F401  (phone is a fixture)
+from test_seittisankari_v12 import go, open_game
+from test_seittisankari_v12_rooms import phone, room, start  # noqa: F401  (phone is a fixture)
 
 SHARED = "ai-pelit:_asut:3d"
 
