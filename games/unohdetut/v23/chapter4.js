@@ -227,7 +227,7 @@ Chapters.add(4,()=>{
       if(g.q===1) return footprint;
       if(g.q===2) return g.foes.find(f=>f.kind==='velka')||{x:mid(51),z:mid(-150)};
       if(g.q===3) return {x:mid(51),z:mid(-160)};
-      return Land.millExit();
+      return Land.entry(5);
     }
   };
 });

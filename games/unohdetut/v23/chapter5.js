@@ -43,8 +43,8 @@ Chapters.add(5,()=>{
       '~~~~~~~~~~.,,.~~~~~~~~~~'
     ]},
     mylly:{name:'Kivimylly',theme:'sampo',requires:2,map:[
-      '~~~~~~~~~~~~~~~~~~~~~~~~',
-      '~~~~~##############~~~~~',
+      '~~~~~~~~~~~==~~~~~~~~~~~',
+      '~~~~~######,,######~~~~~',
       '~~~~#..............#~~~~',
       '~~~~#..............#~~~~',
       '~~~~#..............#~~~~',
@@ -107,15 +107,16 @@ Chapters.add(5,()=>{
   ];
   return {areas,enemies,errands,spots,end,last:3,boss:'tonttu',letters:{O:'olki',M:'musta',A:'akana',T:'tonttu'},
     accents:{ranta:['slide',.10,1.35],kyla:['rattle',.09,.70],mylly:['crack',.09,.54]},
-    goals:['Tutki rantaan ajautunutta venettä','Seuraa jyviä aitalle','Riihitonttu · suositus taso '+Saga.growth(5).level,'Sammon siru on tallessa'],
+    goals:['Tutki rantaan ajautunutta venettä','Seuraa jyviä aitalle','Riihitonttu · suositus taso '+Saga.growth(5).level,'Seuraa suolaa pohjoiseen myllyn läpi'],
     talk:(id,g)=>id==='vene5'?boat:id==='siru'?end.map(line=>['',line]):
       g.chapter===5 && !g.q?[['vilja','Jyviä tulee rannasta asti. Tutki ensin venettä.']]:store,
     heard(g,id) {
       if(g.chapter===5 && (g.q===0 && id==='vene5' || g.q===1 && id==='aitta')) g.q++;
     },
     target(g) {
+      if(g.q===3) return Land.entry(6);
       if(g.q===2) return g.foes.find(f=>f.kind==='tonttu')||{x:mid(51),z:mid(-207)};
-      const s=spots[g.q===3?2:g.q];
+      const s=spots[g.q];
       return Land.point({area:s.area,x:CELL*s.x,z:CELL*s.z});
     }
   };

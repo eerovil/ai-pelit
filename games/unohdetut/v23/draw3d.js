@@ -22,6 +22,7 @@ window.THREE_LIB.then(T => {
   const gfx = window.AiPelitGrafiikka ? AiPelitGrafiikka.setup(T, rd, scene, { sky: false, clouds: 0 }) : null;
   const layer = (m, n) => gfx ? gfx.layer(m, n) : m;
   const LOOK = {
+    salt:{fog:'#59b0bb',sky:'#edffff',low:'#617e9a',sun:'#ffe2ae',s:1.55,h:1.35,snow:'#b1e3df',path:'#f1ba6d'},
     sampo:{fog:'#c47938',sky:'#ffe7ab',low:'#d69a58',sun:'#fff0cc',s:1.55,h:1.35,snow:'#b38535',path:'#f7cd86'},
     tuonela:{fog:'#201336',sky:'#dcf5ff',low:'#996899',sun:'#ffe2ae',s:1.55,h:1.4,snow:'#508187',path:'#c09a79'},
     pohjola:{fog:'#151638',sky:'#b6caff',low:'#9276ac',sun:'#d3eaff',s:1.55,h:1.45,snow:'#60749b',path:'#b1919e'},
@@ -64,6 +65,7 @@ window.THREE_LIB.then(T => {
     sapling: join([[cone, '#3c7a63', 0, 0.35, 0, 0.3, 0.6, 0.3], [cone, '#4a8a72', 0, 0.65, 0, 0.2, 0.45, 0.2], [cone, '#f3f8ff', 0, 0.82, 0, 0.1, 0.2, 0.1]]),
     shroom: join([[rod, '#d9d3c4', 0, 0.12, 0, 0.05, 0.25, 0.05], [ball, '#49d6c0', 0, 0.27, 0, 0.17, 0.1, 0.17], [rod, '#d9d3c4', 0.22, 0.08, 0.08, 0.03, 0.16, 0.03], [ball, '#6ff0d8', 0.22, 0.18, 0.08, 0.1, 0.07, 0.1]]),
   });
+  GEO.salt=join([-1,0,1].map(i=>[cone,i?'#c5f6ff':'#fffaf5',i*.36,.3,0,.32,i?.82:1.47,.36,0,0,-i*.38]));
   GEO.rye=join(Array.from({length:13},(_,i)=>{
     const x=Math.sin(9*i),z=Math.cos(5*i),height=.55+.23*Math.cos(i);
     return [[box,'#b57621',x,height/2,z,.05,height,.05],
@@ -216,10 +218,10 @@ window.THREE_LIB.then(T => {
       if(block) {
         const zone=Land.region(Math.floor(x/CELL),Math.floor(z/CELL));
         const north=zone.startsWith('3:'),dead=zone.startsWith('4:');
-        path.set(zone.startsWith('5:')?LOOK.sampo.path:dead?LOOK.tuonela.path:north?LOOK.pohjola.path:L.path);
-        snow.set(zone.startsWith('5:')?LOOK.sampo.snow:dead?LOOK.tuonela.snow:north?LOOK.pohjola.snow:zone.includes(':')?'#96cacc':LOOK[zone].snow);
+        path.set(zone.startsWith('6:')?LOOK.salt.path:zone.startsWith('5:')?LOOK.sampo.path:dead?LOOK.tuonela.path:north?LOOK.pohjola.path:L.path);
+        snow.set(zone.startsWith('6:')?LOOK.salt.snow:zone.startsWith('5:')?LOOK.sampo.snow:dead?LOOK.tuonela.snow:north?LOOK.pohjola.snow:zone.includes(':')?'#96cacc':LOOK[zone].snow);
         // Thin indigo streaks break up the black water at the ferry.
-        ice.set(dead?(Math.sin(4*z+Math.sin(2*x))>.75?'#57427b':'#291d4b'):north?'#0c1735':'#174667');
+        ice.set(zone.startsWith('6:')?'#08728a':dead?(Math.sin(4*z+Math.sin(2*x))>.75?'#57427b':'#291d4b'):north?'#0c1735':'#174667');
       }
       const n = hash(Math.round(x * 3), Math.round(z * 3));
       C.copy(snow).lerp(path, a / 4 * (0.65 + n * 0.35)).lerp(ice, b / 4).lerp(moss, t / 4 * 0.45).multiplyScalar(0.93 + n * 0.09);
@@ -239,6 +241,26 @@ window.THREE_LIB.then(T => {
     const spots = {};
     for (let cz = block?z0:-2; cz < z0+nz+(block?0:3); cz++) for (let cx = block?x0:-3; cx < x0+nx+(block?0:3); cx++) {
       const l = letterAt(id, cx, cz);
+      if(block && Land.chapter(Land.region(cx,cz))===6) {
+        const at=parts=>landmark(parts,mid(cx),mid(cz));
+        if(l==='.' && hash(cx,cz)<.19) (spots.salt||=[]).push([mid(cx),mid(cz),.45,hash(cz,cx)*6]);
+        if(cx===46 && cz===-221) at([
+          [ball,'#693829',-1,.35,0,1.3,.63,2.52],[ball,'#bb5a37',-1,.68,0,1.25,.36,2.46],
+          [rod,'#573a35',-1,2.6,0,.1,5,.1],[box,'#fff3cd',-2,3.2,0,2.2,2.9,.13,0,.35,-.12],
+          [ball,'#c7442b',-2,3.2,0,.69,.32,.38],[cone,'#c7442b',-2.7,3.2,.23,.36,.52,.2,0,0,1.57],
+          ...Array.from({length:8},(_,i)=>[cone,'#e3ffff',-1+1.24*Math.cos(i*.79),.39,2.1*Math.sin(i*.79),.47,1.65,.53])]);
+        if(cx===56 && cz===-244 || cx===46 && cz===-221) at([
+          [rod,'#b55b33',1,.6,-.6,.68,1.2,.68],[rod,'#5adde1',1,1.21,-.6,.6,.05,.6],
+          ...[.23,.97].map(y=>[rod,'#503443',1,y,-.6,.7,.14,.7]),
+          [ball,'#ffe2a1',1,1.26,-.6,.41,.13,.16]]);
+        if(l==='b') {
+          at([[box,'#b04b32',0,.86,0,2.3,1.72,2.3],[cone,'#203852',0,2.18,0,2.08,1.65,2.08],
+            [box,'#ffcb74',0,1,1.17,.82,.62,.06]]);
+          continue;
+        }
+        if(cx===51 && cz===-261) at([[rod,'#375275',0,.7,0,2.7,1.4,2.7],[rod,'#d7f6fc',0,1.6,0,2.58,.4,2.58],
+          [rod,'#c28038',0,2.5,0,.4,2,.4],...[0,1.57].map(a=>[box,'#8e4c2b',0,3,0,7,.35,.42,0,a])]);
+      }
       if(block && Land.chapter(Land.region(cx,cz))===5) {
         const add=(name,s=1,a=0)=>(spots[name]||=[]).push([mid(cx),mid(cz),s,a]);
         if(l==='#') { add('wall'); continue; }
@@ -614,6 +636,16 @@ window.THREE_LIB.then(T => {
   }
   BODY.kehraaja=join([[cone,'#544281',0,.84,0,.65,1.67,.65],[ball,'#c7ffff',0,1.57,0,.33],
     ...[-1,1].map(d=>[cone,'#73deff',d*.52,1,0,.18,1.7,.18,0,0,-d*.55])]);
+  BODY.riutta=BODY.susi;
+  BODY.huuto=BODY.susi;
+  BODY.ulappa=BODY.halla;
+  BODY.harka=join([[ball,'#246078',0,1.5,0,1.23,1.18,1.85],[ball,'#17415c',0,1.72,1.44,1.04,1.13,.91],
+    [ball,'#428695',0,1.35,2.16,.83,.49,.42],
+    ...[-1,1].flatMap(d=>[[cone,'#f9df92',d*1.14,2.69,1.6,.38,1.94,.37,0,0,-d*.76],
+      [ball,'#ff7335',d*.51,1.99,2.14,.2],[rod,'#1b3853',d*.72,.63,.95,.32,1.26,.32],
+      [rod,'#1b3853',d*.72,.63,-.97,.32,1.26,.32],
+      ...[0,1,2,3].map(i=>[cone,'#dffcff',d*.57,2.54-i*.13,.68-i*.6,.44,1.64,.42,-.49,0,-d*.38])])]);
+  const fracture=join(Array.from({length:11},(_,i)=>[box,'#135068',Math.sin(i*2.4)*1.2,.11,Math.cos(i*2.4)*1.2,.11,.04,2+i%3*.42,0,i*2.4]));
   BODY.olki=BODY.susi;
   BODY.musta=join([[ball,'#35253b',0,.66,0,.54,.42,.8],[cone,'#31223c',0,.92,.6,.54,1,.54,1.4],
     ...[-1,1].map(d=>[ball,'#fdaa36',d*.23,1,.94,.1])]);
@@ -639,7 +671,8 @@ window.THREE_LIB.then(T => {
     let b = beasts.get(id);
     if (b) return b;
     b = new T.Group(); b.userData.body = new T.Mesh(BODY[f.kind], solid); b.userData.body.castShadow = true; b.add(b.userData.body);
-    if(f.kind==='kellohukka') b.userData.body.add(new T.Mesh(join([[ball,'#ffcf49',0,.61,.66,.23]]),fireMat));
+    if(f.kind==='harka') b.add(b.userData.crack=new T.Mesh(fracture,solid));
+    if(f.kind==='kellohukka' || f.kind==='huuto') b.userData.body.add(new T.Mesh(join([[ball,'#ffcf49',0,.61,.66,.23]]),fireMat));
     const gait=KIND[f.kind].ai==='susi'?'susi':f.kind;
     b.userData.legs = (LEGS[gait] || []).map(([x, y, z]) => { const l = new T.Mesh(LEG[gait], solid); l.position.set(x, y, z); l.castShadow = true; b.add(l); return l; });
     if(wings[f.kind]) b.userData.wings=wings[f.kind].map(geo=>{
@@ -679,7 +712,8 @@ window.THREE_LIB.then(T => {
     const rock=stun?.25+.05*beat:act?(wolf?-.32:.18):
       (wolf?.29:-.21)*wind+.025*beat;
     u.body.rotation.x+=(rock-u.body.rotation.x)*mix;
-    const rise=(wolf && act?.19:0)-.14*wind+.03*beat+.07*Math.abs(Math.sin(u.walk));
+    if(u.crack) u.crack.visible=stun;
+    const rise=(u.crack && stun?-.88:0)+(wolf && act?.19:0)-.14*wind+.03*beat+.07*Math.abs(Math.sin(u.walk));
     u.body.position.y+=(rise-u.body.position.y)*mix;
     u.body.scale.y+=((1-.09*wind+(act?.05:0))-u.body.scale.y)*mix;
     u.legs.forEach((leg,i)=>{
@@ -942,7 +976,7 @@ window.THREE_LIB.then(T => {
       }
       const w = clamp(1 - f.t / f.t0, 0, 1), r = f.kind==='velka'?14:(KIND[f.kind].ai||f.kind) === 'kanto' ? SLAM : f.move === 'stomp' && KIND[f.kind].boss ? STOMP : 0;
       if (r && di < 4) { discs[di].visible = fills[di].visible = true; discs[di].position.set(f.x, 0.08, f.z); fills[di].position.set(f.x, 0.09, f.z); discs[di].scale.setScalar(r); fills[di++].scale.setScalar(Math.max(0.01, r * w)); }
-      else if ((KIND[f.kind].ai||f.kind) !== 'halla' && li < 4) { const o = lanes[li++], big = KIND[f.kind].boss; o.visible = true; o.position.set(f.x, 0.08, f.z); o.rotation.y = Math.atan2(f.dx, f.dz); o.scale.set(big ? 2.8 : 1.1, 1, big ? 26 : 3.8); o.material.opacity = 0.18 + 0.3 * w; }
+      else if ((KIND[f.kind].ai||f.kind) !== 'halla' && li < 4) { const o = lanes[li++], big = KIND[f.kind].boss; o.visible = true; o.position.set(f.x, 0.08, f.z); o.rotation.y = Math.atan2(f.dx, f.dz); o.scale.set(big ? 2.8 : 1.1, 1, big ? f.breakAt??26 : 3.8); o.material.opacity = 0.18 + 0.3 * w; }
     }
     let ai=0,ri=0;
     for(const pool of [arrows,runes]) for(const o of pool) o.visible=false;
