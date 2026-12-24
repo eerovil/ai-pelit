@@ -147,7 +147,7 @@ const room = {
   gag: {
     *nyrkki(P, n) {
       yield walk(n, 148, 200); n.armR = 1.2; yield 0.25; n.armR = 0; snd('potku', 0.5); emit('tahti', 200, 270, 4); yield 0.3;
-      P.on = true; const hum = S && S.loop('humina', { vol: 0.35 }); n.mood = 'pelko'; n.puff = 0.8; n.armR = 0.2; babble(400, 6, 1);
+      P.on = true; const hum = G.hum = S && S.loop('humina', { vol: 0.35 }); n.mood = 'pelko'; n.puff = 0.8; n.armR = 0.2; babble(400, 6, 1);
       yield shiver(n, 3, 0.7); yield to(n, { long: 0.5, x: 160 }, 0.4, ease.in); snd('suhahdus', 0.6);
       yield to(n, { x: 205, sx: 0.12, sy: 0.12 }, 0.28, ease.in); n.show = false; snd('pop', 0.5);
       yield tw(0.9, k => { P.bulge = k; }, ease.lin); P.bulge = 0; P.full = 1; snd('kupla', 0.5); P.eyes = 'kiinni'; yield 0.7; snd('pruut', 0.6);
@@ -161,7 +161,8 @@ const room = {
       for (let i = 1; i < 4; i++) { P.full = i * 0.7; snd('narina', 0.2, 1 + i * 0.25); yield 0.32; } n.mood = 'pelko'; n.look = [0.9, 0]; yield 0.3;
       P.full = 0; P.eyes = ''; snd('jarru', 0.5); snd('suhahdus', 0.6, 0.7); G.shake = 0.35; n.hold = null; n.bald = 1; n.hat = 1;
       emit('karva', 170, 250, 24, { a: Math.PI, v: 330, d: 1.6 }); emit('poly', 190, 280, 8, { a: Math.PI, v: 260 });
-      const pic = P.pic; yield par(hop(n, 24, 0.5, 74), to(n, { rot: -0.5 }, 0.5), hop(pic, 40, 0.8, view.L - 90, 210), to(pic, { rot: -7 }, 0.8, ease.lin)); P.pic = null; snd('puu', 0.5); // the wall behind it is bare now yield to(n, { rot: 0 }, 0.2); n.look = [0.3, 0.9]; yield 0.8; n.look = [0, 0]; n.armL = -0.4; n.armR = -0.4; yield* say(n, 0.6, 'pelko', 5);
+      const pic = P.pic; yield par(hop(n, 24, 0.5, 74), to(n, { rot: -0.5 }, 0.5), hop(pic, 40, 0.8, view.L - 90, 210), to(pic, { rot: -7 }, 0.8, ease.lin)); P.pic = null; snd('puu', 0.5); // the wall behind it is bare now
+      yield to(n, { rot: 0 }, 0.2); n.look = [0.3, 0.9]; yield 0.8; n.look = [0, 0]; n.armL = -0.4; n.armR = -0.4; yield* say(n, 0.6, 'pelko', 5);
       yield shiver(n, 2, 0.9); n.bald = 0; n.puff = 1.6; snd('pop', 0.6); yield to(n, { puff: 0 }, 0.5, ease.out); n.mood = 'viha';
     },
     *kissa(P, n) {

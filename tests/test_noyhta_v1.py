@@ -177,6 +177,49 @@ def test_the_table_chase_waits_and_can_be_won_by_tapping(game, size):  # A4, A5
     assert page.evaluate("G.i") == 3 and saved(page)["auki"] == 3
 
 
+def test_a_tap_during_a_gag_on_the_table_starts_no_jump(game):  # A11
+    page = game(save={"nyt": 2, "auki": 2, "gagit": {}})
+    open_scene(page, 2)
+    tap(page, 180, 300)
+    page.evaluate("adv(1)")  # the first tap jumps too; now it is back on the table
+    page.evaluate("G.P.things.push({ x: G.N.x + 40, kind: 'muki' }); adv(.5)")
+    assert "poyta:muki" in saved(page)["gagit"] and page.evaluate("!!G.act")
+    tap(page, 180, 300)
+    page.evaluate("adv(.1)")
+    tap(page, 180, 300)
+    assert page.evaluate("[!!G.act, G.P.vy, G.P.early]") == [True, 0, 0]
+    assert page.evaluate("settle()")
+    page.evaluate("adv(.2)")
+    assert page.evaluate("[G.act, G.P.vy, G.N.y === FLOOR]") == [None, 0, True]
+
+
+def test_the_vacuum_goes_quiet_when_its_gag_is_left_for_the_menu(game):
+    page = game(save={"nyt": 1, "auki": 1, "gagit": {}})
+    page.evaluate("window.on = 0; S.loop = () => { let live = 1; on++; return { stop() { on -= live; live = 0; } }; }; 0")
+    open_scene(page, 1)
+    pick(page, "nyrkki")
+    assert page.evaluate("() => { for (let k = 0; k < 300 && !on; k++) step(1 / 60); return on }") == 1
+    page.locator("#valikkoon").tap()
+    assert page.evaluate("on") == 0
+    # Left to play out, the gag stops it by itself.
+    open_scene(page, 1)
+    pick(page, "nyrkki")
+    assert page.evaluate("settle()") and page.evaluate("on") == 0
+
+
+def test_the_bare_hero_straightens_up_and_covers_itself(game):  # A2
+    page = game(save={"nyt": 1, "auki": 1, "gagit": {}})
+    open_scene(page, 1)
+    pick(page, "kissa")
+    assert page.evaluate("settle()")
+    pick(page, "sulka")
+    seen = page.evaluate("""() => { const seen = { up: 0, down: 0, covered: 0 };
+      for (let k = 0; k < 1800 && G.act; k++) { step(1 / 60); const n = G.N;
+        if (n.bald && !G.P.pic) { if (n.rot === 0) seen.up++; if (n.look[1] === 0.9) seen.down++; if (n.armL === -0.4 && n.armR === -0.4) seen.covered++; } }
+      return seen }""")
+    assert min(seen.values()) > 20, seen
+
+
 @pytest.mark.parametrize("size", SIZES)
 def test_the_pantry_waits_and_can_be_won_by_dragging(game, size):  # A4, A5
     page = game(size, {"nyt": 4, "auki": 4, "gagit": {}})

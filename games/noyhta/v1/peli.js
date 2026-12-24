@@ -11,6 +11,8 @@ const script = gen => ({ gen, w: null, t: 0, done: false });
 
 // ---- Scenes and gags
 function setScene(i) {
+  if (G.hum) G.hum.stop(); // left in the middle of the vacuum's gag
+  G.hum = null;
   bits.length = 0;
   Object.assign(G, { i, sc: SCENES[i], P: SCENES[i].setup(), N: newHero(), M: newMouse(), act: null, idle: 0, shake: 0 });
   G.M.show = false;

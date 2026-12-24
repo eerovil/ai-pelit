@@ -31,6 +31,7 @@ const table = {
   },
   *start(P, n, m) { n.x = view.L - 60; m.x = view.L + 20; m.dir = 1; m.hold = bun(0.9); m.arm = 0.8; yield par(walk(m, RUN.hero + P.gap, 260), walk(n, RUN.hero, 200)); m.dir = -1; m.mood = 'ilo'; yield* say(m, 0.6); m.dir = 1; m.mood = 'virne'; m.hold = bun(0.9); P.things.push({ x: RUN.hero + 150, kind: 'muki', next: true }); snd('puu', 0.3); },
   press(P, n) {
+    if (G.act) return; // a tap during a gag does nothing
     if (!P.go) { P.go = true; P.things = []; }
     if (n.y >= FLOOR) this.jump(P, n); else P.early = RUN.early; // a tap just before landing still counts
   },
