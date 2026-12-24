@@ -85,18 +85,24 @@ def test_winter_audio(site, context, game, clip, old, event):
     page.wait_for_function("musicCtx.state === 'running'")
     for url in (theme, cue):
         page.route(url, lambda route: route.abort())
-    page.reload()
-    page.tap("#ai-pelit-back")
-    page.wait_for_function("name => AiPelitAanet.ready(name)", arg=old)
-    assert page.evaluate("""name => {
-      const play = AiPelitAanet.play;
-      let heard = false;
-      AiPelitAanet.play = (key, opts) => {
-        const ok = play(key, opts);
-        if (key === name) heard = ok;
-        return ok;
-      };
-      """ + event + """;
-      return heard;
-    }""", old)
-    assert errors == []
+    for missing_player in (False, True):
+        if missing_player:
+            page.route(site.url + "lib/musiikki-1/soitin.js", lambda route: route.abort())
+        page.reload()
+        assert page.evaluate("!!window.AiPelitTausta") is not missing_player
+        page.tap("#ai-pelit-back")
+        page.wait_for_function("name => AiPelitAanet.ready(name)", arg=old)
+        # Decoding can finish before the tap resumes the audio context.
+        page.wait_for_function("name => AiPelitAanet.play(name, {vol: 0})", arg=old)
+        assert page.evaluate("""name => {
+          const play = AiPelitAanet.play;
+          let heard = false;
+          AiPelitAanet.play = (key, opts) => {
+            const ok = play(key, opts);
+            if (key === name) heard = ok;
+            return ok;
+          };
+          """ + event + """;
+          return heard;
+        }""", old)
+        assert errors == []

@@ -39,7 +39,7 @@ function init3d(T) {
   // v9 (#670): near 0.3 m, not 0.05: six times the depth precision far away on a phone without
   // reversed depth. The chase camera stays 1.4 m over the snow. Through the rider's eyes the body
   // (torso, arms, head) is hidden, and what stays in sight (legs, boots, the sled's nose) is 0.8 m or
-  // more ahead of the eyes in every pose; tests/test_pulkkamaki_v9_grafiikka.py measures it.
+  // more ahead of the eyes in every pose; tests/test_pulkkamaki_v10_grafiikka.py measures it.
   const camera = new THREE.PerspectiveCamera(64, 1, 0.3, 900);
   // An evening: blue light from the sky, a moon low ahead, the lights warm and bright.
   const hemi = new THREE.HemisphereLight(0xb4c8f0, 0x34406a, 1.9);
