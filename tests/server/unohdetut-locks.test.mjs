@@ -62,7 +62,7 @@ function help(w,p,i) {
 }
 for(let a=0;a<3;a++) for(let b=a+1;b<4;b++) for(let c=b+1;c<5;c++)
   test('K1 K2 K3 independent keys '+[c,a,b],()=>{
-    const {w,rows,join}=setup(28),first=b%3+1,mill=1+c%2;
+    const {w,rows,join}=setup(28),first=b%3+1,mill=1+(c+a)%2;
     const p=enter(w,join,'a',first,mill);
     const old=structuredClone(p.h.path.quests);
     visit(w,p,story.next(p.g,b));

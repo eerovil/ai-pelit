@@ -94,18 +94,10 @@ Chapters.add(9,()=>{
     if(i!==undefined) return next(g,i);
     return [knock,null,gate,null,crack][g.q];
   }
-  const goals=['Vastaa koputukseen','Auta kolmea · Tehtävät','Vie avaimet pohjoiseen','Rautakotka · seuraa ja iske läheltä',
+  const goals=['Vastaa koputukseen','Auta kolmea · Tehtävät','Vie avaimet pohjoiseen','Rautakotka · taso 28 · iske läheltä',
     'Kuuntele kallion raosta','Kuun talo tulossa · auta kylää tai tutki'];
   const mask=g=>paths.reduce((m,p,i)=>group.complete(g,i)?m|1<<i:m,0);
-  function valid(b,q) {
-    const v=b.branches?.[9];
-    if(!Array.isArray(v) || v.length!==paths.length || !v.every((s,i)=>Number.isInteger(s) && s>=0 && s<=paths[i].steps.length)) return false;
-    const g={heroes:[{path:b}]};
-    if(!q && v.some(Boolean) || (q>=2)!==(group.count(g)>=3)) return false;
-    const m=b.witnesses;
-    return q<5?m===undefined:Number.isInteger(m) && m>0 && m<=31 && (m&mask(g))===m && paths.filter((_,i)=>m&1<<i).length>=3;
-  }
-  return {areas,goals,paths,spots,group,next,objective,valid,errands:[],last:5,bossStep:3,boss:'salpa',
+  return {areas,goals,paths,spots,group,next,objective,errands:[],last:5,bossStep:3,boss:'salpa',
     enemies:{salpa:{...KIND.hirvi,name:'Rautakotka',ai:'salpa',exposed:true,see:38,hp:740,dmg:15,call:['rattle',.8]}},
     letters:{D:'susi',U:'halla',K:'kanto',B:'salpa'},
     init(b){ (b.branches??={})[9]=paths.map(()=>0); },
@@ -118,6 +110,8 @@ Chapters.add(9,()=>{
           if(Math.hypot(h.x-at.x,h.z-at.z)<6) return p.name+' · '+p.stake+' · avain + '+p.iron+' rautaa';
         }
       }
+      if(g.q===3 && Land.here(g)===nest && !g.foes.some(f=>f.kind==='salpa'))
+        return 'Kotka palaa · astu sivuun orrelta';
       const i=focus(g);
       if(i===undefined) return goals[g.q];
       const p=paths[i],s=next(g,i);

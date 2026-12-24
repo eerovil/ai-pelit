@@ -98,6 +98,17 @@ const Chapters=(()=>{
     return chapter>8 || chapter===8 && step===4 ? mill===1 || mill===2 : mill===undefined;
   }
   const halls=['6:kari','7:paja','8:sali','9:pesä'];
-  return {validMill,halls,atlas,loaded,prune,get,load,area,id,unlocked,add:(n,factory)=>factories.set(n,factory)};
+  // Validate later saves without loading the old land and its dialogue.
+  function validKeys({chapter,step},b) {
+    if(chapter<9) return !b?.branches && b?.witnesses===undefined;
+    const q=chapter===9?step:5, v=b?.branches?.[9];
+    if(!Number.isInteger(q) || q<0 || q>5 || !Array.isArray(v) || v.length!==5 ||
+       !Array.from(v).every(s=>Number.isInteger(s) && s>=0 && s<=7)) return false;
+    const done=v.reduce((m,s,i)=>s===7?m|1<<i:m,0), m=b.witnesses;
+    if(!q && v.some(Boolean) || (q>=2)!==(v.filter(s=>s===7).length>=3)) return false;
+    return q<5?m===undefined:Number.isInteger(m) && m>0 && m<=31 &&
+      (m&done)===m && v.filter((_,i)=>m&1<<i).length>=3;
+  }
+  return {validKeys,validMill,halls,atlas,loaded,prune,get,load,area,id,unlocked,add:(n,factory)=>factories.set(n,factory)};
 })();
 if (typeof window==='undefined') globalThis.Chapters=Chapters;

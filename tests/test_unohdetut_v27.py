@@ -130,12 +130,6 @@ def simulation(page):
         world.command(p,{generation:p.g.generation,opening:p.opening,finish});
         WorldLink.receive({...structuredClone(world.snapshot(p)),age:undefined});
       };
-      document.getElementById('talk').addEventListener('pointerup',()=>{
-        if (mode==='play' && p && p.talk) {
-          world.command(p,{generation:p.g.generation,finish:p.talk});
-          WorldLink.receive({...structuredClone(world.snapshot(p)),age:undefined});
-        }
-      });
       document.getElementById('c').addEventListener('pointerdown',()=>{
         if (mode==='talk' && p) {
           world.command(p,{seq:(p.seq||0)+1,generation:p.g.generation,pause:true,talk:talkTo});
@@ -712,7 +706,7 @@ def delayed_world(p, delay):
     p.evaluate("""delay => {
     """ + source + """
       window.HOLD=true;
-      const rows=new Map(), world=window.sim=new SharedWorld({get:k=>rows.get(k),put:(k,v)=>rows.set(k,v)});
+      const rows=new Map(), world=window.sim=new SharedWorld({get:k=>rows.get(k),put:(k,v)=>rows.set(k,structuredClone(v))});
       let frame=0, up=[], down=[];
       window.messages=0;
       performance.now=()=>frame*1000/60;
@@ -2444,4 +2438,36 @@ def test_locks_by_touch(site,context):
     assert got["s"]>=152
     assert all(word in " ".join(got["said"]) for word in
                ("Päivätär","siimansa","vasarallaan","kellon","Kehto","Kuun talo"))
+    assert not p.errors
+
+
+def test_locks_delayed_prompt_and_idle(site,context):
+    p=open_game(site,context,save(q=8,lvl=28,rest={"area":"kyla","x":17,"z":17}),simulate=False)
+    delayed_world(p,200)
+    p.click('#go')
+    p.wait_for_function('!!window.player')
+    p.evaluate("""async()=>{
+      await Promise.all([2,3,4,5,6,7,8,9].map(Chapters.load));
+      sim.change(player,()=>{
+        Object.assign(player.g,{chapter:9,q:1,mill:1,first:1,seen:1});
+        player.h.path.branches={9:[2,0,0,0,0]};
+        Object.assign(player.h,{x:mid(46),z:mid(-384)});
+        return true;
+      });
+      window.advance=n=>{for(let i=0;i<n;i++) {
+        if(mode==='play') WorldLink.tick({},1/60);
+        network();
+      }};
+      advance(45);
+      startTalk('key0_2');
+      advance(20);
+    }""")
+    p.tap('#words')
+    p.locator('#routes button').nth(1).tap()
+    assert p.evaluate("""()=>{
+      advance(45);
+      const n=messages;
+      advance(120);
+      return [player.h.path.branches[9],game.heroes[0].path.branches[9],messages-n];
+    }""")==[[3,0,0,0,0],[3,0,0,0,0],0]
     assert not p.errors

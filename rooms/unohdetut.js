@@ -61,7 +61,7 @@ export class SharedWorld {
     return [3,5,8,10,17,21].includes(row?.schema) && !!s?.path &&
       (row.schema>=10)===(s.path.role===undefined) &&
       (row.schema===21 ? Number.isSafeInteger(s.path.serial) : (row.schema===17)===(s.path.jobs!==undefined)) && s?.registered && s.story && Chapters.validMill(s.story) &&
-      (s.story.chapter<9 ? !s.path.branches && s.path.witnesses===undefined : Chapters.get(9).valid(s.path,s.story.chapter===9?s.story.step:5)) &&
+      Chapters.validKeys(s.story,s.path) &&
       (s.story.chapter<4 || (s.path.quests?.length===300 &&
         Chapters.get(4).validEnding({chapter:s.story.chapter,q:s.story.step,first:s.story.first,seen:s.story.seen,heroes:[s]}))) &&
       Number.isSafeInteger(row.rev) && row.rev>=0 && s.rev===row.rev &&

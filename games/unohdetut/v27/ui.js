@@ -363,7 +363,7 @@ function happened() {
       const h=game.heroes[0],n=Land.chapter(Land.here(game));
       const next=Saga.tasks(n).map(e=>Saga.job(e,h.path,h.lvl)).find(j=>
         !j.round && j.q!==4 && Saga.reachable(game,j.target));
-      say(next?'Tehtävät · '+next.text+' · '+AREAS[next.target.area].name:!game.sword?'Palaa pajalle Hiljalassa.':n===2?'Metsästä rapuja saarella.':'Metsästä susia metsässä.',5);
+      say(n===9?Chapters.get(9).caption(game):next?'Tehtävät · '+next.text+' · '+AREAS[next.target.area].name:!game.sword?'Palaa pajalle Hiljalassa.':n===2?'Metsästä rapuja saarella.':'Metsästä susia metsässä.',5);
     }
     else if (k === 'name') {
       sfx('voitto', 0.25);

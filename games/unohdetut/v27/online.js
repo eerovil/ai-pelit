@@ -147,6 +147,10 @@ const WorldLink = (() => {
         }
         if(socket!==ws || latest!==state) return;
       }
+      if(!Chapters.validKeys(state.save.story,state.hero.path)) {
+        ws.close(4002);
+        return;
+      }
       latest=null;
       ready=true; attempts=0; slow=state.slow;
       notice('');

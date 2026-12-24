@@ -164,7 +164,34 @@ window.THREE_LIB.then(T => {
       landmark(shapes[kind],mid(x),mid(z));
     }
     if(block && AREAS['9:piha']) {
-      const gold='#ffc456',rock='#282439';
+      const gold='#ffc456',rock='#282439',wood='#974e32',ice='#80d6eb';
+      // Each trail has its own silhouette even when another route is pinned.
+      const clues=[
+        [[ball,ice,0,.03,0,1.3,.09,.85],[ball,'#25426b',0,.1,0,1,.1,.65],
+          [ball,'#e84335',0,.24,0,.24],[box,'#fff5cd',0,.43,0,.09,.5,.09]],
+        [...[-1,1].map(d=>[box,wood,d*.65,.75,0,.32,1.5,.4]),
+          [box,gold,0,1.25,0,2,.22,.35,0,0,.24],[box,wood,0,.6,0,2,.22,.35,0,0,-.55]],
+        [[box,wood,0,1.15,-.5,.18,2.4,.18],[box,wood,0,2.3,0,.19,.2,1.3],
+          [cone,gold,0,1.6,.38,.63,1.3,.63],[ball,'#724132',0,.88,.38,.19]],
+        [...[-1,0,1].map(d=>[cone,'#edc566',d*.26,.85,0,.25,1.8,.26,Math.PI,0,-d*.32]),
+          [box,'#c53732',0,.72,0,.74,.18,.5]],
+        [[box,wood,0,.45,0,1.7,.95,.8],...[-1,1].map(d=>[box,gold,.52*d,.46,0,.11,1,.85]),
+          ...[-1,1].map(d=>[cone,'#ffe9c2',d*.28,1.15,.06,.22,.49,.22,Math.PI])]
+      ];
+      Chapters.get(9).paths.forEach((p,i)=>{
+        for(const s of p.targets.slice(1,-1)) {
+          const x=s.x+33.5,z=s.z-398.5;
+          if(contains(x,z)) landmark(clues[i],mid(x),mid(z));
+        }
+      });
+      // The four iron roosts show where the eagle can land.
+      for(const [x,z] of [[51,-407],[47,-409],[55,-409],[51,-404]]) if(contains(x,z)) {
+        const rim=Array.from({length:8},(_,j)=>{
+          const a=j*Math.PI/4;
+          return [box,gold,1.8*Math.sin(a),.08,1.8*Math.cos(a),1,.13,.2,0,a,0];
+        });
+        landmark([[ball,rock,0,0,0,1.8,.13,1.8],...rim],mid(x),mid(z));
+      }
       for(const [x,z] of [[51,-366],[52,-396],[52,-411]]) if(contains(x,z)) {
         const parts=[-1,1].map(d=>[box,rock,d*1.1,1.4,-1.2,2,3.8,1.8,0,0,-d*.05]);
         for(let i=0;i<16;i++) {
