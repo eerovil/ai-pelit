@@ -114,7 +114,7 @@ function drawBits() {
     else if (b.kind === 'tahti') { const p = []; for (let i = 0; i < 10; i++) { const a = i * 0.628 + k * 3, q = (i % 2 ? 3.5 : 8.5) * r; p.push([b.x + Math.cos(a) * q, b.y + Math.sin(a) * q]); } shape(p, '#ffd23f', 2); } else if (b.kind === 'pisara') oval(b.x, b.y, 3 * r, 4.5 * r, b.c || '#8fd0e8', 1.5);
     else if (b.kind === 'liekki') { oval(b.x, b.y, 13 * r * (0.5 + k), 11 * r * (0.5 + k), k < 0.4 ? '#ffd23f' : '#f2703a', 0); } else if (b.kind === 'muru') oval(b.x, b.y, 3 * r, 2.6 * r, b.c || '#d98e43', 1.5);
     else if (b.kind === 'karva') curve(b.x - 5, b.y, b.x, b.y - 4 * r, b.x + 5, b.y + 2, 3, '#9d93b8');
-    else if (b.kind === 'zeta' || b.kind === 'nuotti') { ink(3); g.beginPath(); if (b.kind === 'zeta') { g.moveTo(b.x - 5 * r, b.y - 6 * r); g.lineTo(b.x + 5 * r, b.y - 6 * r); g.lineTo(b.x - 5 * r, b.y + 6 * r); g.lineTo(b.x + 5 * r, b.y + 6 * r); } else { g.moveTo(b.x + 4, b.y); g.lineTo(b.x + 4, b.y - 16); g.lineTo(b.x + 11, b.y - 12); } g.stroke(); if (b.kind === 'nuotti') oval(b.x, b.y, 4.5, 3.5, INK, 0); }
+    else if (b.kind === 'zeta' || b.kind === 'nuotti') { ink(3); if (b.c) g.strokeStyle = b.c; g.beginPath(); if (b.kind === 'zeta') { g.moveTo(b.x - 5 * r, b.y - 6 * r); g.lineTo(b.x + 5 * r, b.y - 6 * r); g.lineTo(b.x - 5 * r, b.y + 6 * r); g.lineTo(b.x + 5 * r, b.y + 6 * r); } else { g.moveTo(b.x + 4, b.y); g.lineTo(b.x + 4, b.y - 16); g.lineTo(b.x + 11, b.y - 12); } g.stroke(); if (b.kind === 'nuotti') oval(b.x, b.y, 4.5, 3.5, b.c || INK, 0); }
   }
   g.globalAlpha = 1;
 }

@@ -297,7 +297,9 @@ const Saga = (() => {
       if(j.legacy || j.q===4 || !near(g,j.target)) continue;
       if((j.target.answer?'answer':!!j.target.glow)!==cast) continue;
       const automatic=cast || j.doing && e.type==='tracks';
-      if(j.doing && j.hunt || action!==(automatic?null:j.action)) continue;
+      const choices=j.q===3 && e.choices;
+      const choice=choices?choices.findIndex((_,i)=>action===j.action+':'+i):-1;
+      if(choices?choice<0:j.doing && j.hunt || action!==(automatic?null:j.action)) continue;
       const {i,n,round,q}=j;
       b.jobs??={};
       if(q===3) {
@@ -305,12 +307,13 @@ const Saga = (() => {
         gain(g,h,j.reward);
         if(round) { potion(b); roll(h,n,true); }
         else {
+          if(choices) (b.verdicts??={})[i]=choice;
           b.quests[i]=4;
           prize(b,e,n,h.lvl);
         }
         if(e.repeat) b.jobs[i]=[round+1,0];
         else delete b.jobs[i];
-        g.fx.push(['hint',e.end+' +'+j.reward+' KP']);
+        g.fx.push(['hint',(choices?choices[choice].end:e.end)+' +'+j.reward+' KP']);
       } else {
         const next=q===1 && e.type==='deliver'?3:q+1;
         b.jobs[i]=[round,next];
@@ -329,7 +332,15 @@ const Saga = (() => {
     return Object.entries(b.jobs||{}).filter(([,v])=>v[1]===1 || v[1]===2)
       .map(([i,v])=>i+':'+v[0]);
   }
+  const decisions=Object.assign({},...Array.from(Chapters.atlas.values(),c=>c.decisions));
   function validJobs(b) {
+    const verdicts=b.verdicts;
+    if(verdicts!==undefined && (!verdicts || typeof verdicts!=='object' || Array.isArray(verdicts) ||
+       Object.keys(verdicts).some(i=>!Object.hasOwn(decisions,i)))) return false;
+    for(const [i,choices] of Object.entries(decisions)) {
+      const v=verdicts?.[i];
+      if(b.quests[i]===4 ? !Number.isInteger(v) || !choices[v] : v!==undefined) return false;
+    }
     if(b.jobs===undefined) return true;
     if(!b.jobs || typeof b.jobs!=='object' || Array.isArray(b.jobs)) return false;
     return Object.entries(b.jobs).every(([key,v])=>{
@@ -419,7 +430,7 @@ const Saga = (() => {
     } else if (/^quest[0-9]{1,3}$/.test(a) && [0,3].includes(b.quests[i])) {
       const n=AREAS[Land.here(g)].chapter||1;
       const task=tasks(n).find(e=>e.index===i);
-      if(!task || n===1 && Land.here(g)!=='kyla') return false;
+      if(!task || task.choices || n===1 && Land.here(g)!=='kyla') return false;
       if(b.jobs?.[i] || g.jobs && task.giver && !b.quests[i]) return false;
       if(b.offer && b.quests[i]===3) return false;
       if (++b.quests[i]===4) {

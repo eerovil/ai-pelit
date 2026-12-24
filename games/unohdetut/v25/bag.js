@@ -436,13 +436,18 @@ const Satchel=(()=>{
         const box=group(j.q===4?'Valmis':j.legacy?e.task:j.doing?j.text:e.giver.name);
         const details=document.createElement('details'), summary=document.createElement('summary');
         summary.textContent=(j.round?'↻ ':'')+e.name;
-        details.append(summary,j.round?j.verb:j.q>=3?e.end:e.story);
+        details.append(summary,j.round?j.verb:j.q===4?e.choices?.[b.verdicts?.[j.i]]?.end||e.end:j.q===3?e.end:e.story);
         box.prepend(details);
         const reward=document.createElement('span');
         reward.textContent='Palkinto · '+(j.round?'Varuste ja rohto':e.reward)+' + '+j.reward+' KP';
         if(!j.round) picture(reward,e.slot);
         box.append(reward);
         const local=j.legacy?n>1 || Land.here(game)==='kyla':Saga.near(game,j.target);
+        if(e.choices && j.q===3 && local) {
+          details.open=true;
+          e.choices.forEach((c,i)=>button(box,j.action+':'+i,c.label,true).className='primary');
+          return;
+        }
         if(j.target?.answer) {
           box.append('Valitse VASTAA ja lausu se, kun rengas osuu jalkoihin.');
           return;
@@ -457,6 +462,10 @@ const Satchel=(()=>{
           !local?j.legacy?'Käy Hiljalassa':'Etsi kartalta':step?j.text:j.q===3?'Lunasta':j.round?j.verb:'Ota tehtävä';
         button(box,j.action,label,local && (!j.q || j.q===3 || step)).className='primary';
       });
+      for(const [key,value] of Object.entries(b.verdicts||{})) {
+        const chapter=1+Math.floor(key/3);
+        if(n!==chapter) group(Chapters.atlas.get(chapter).decisions[key][value].end);
+      }
       if(b.finds?.includes('oak')) group(b.finds.includes('song')?'Aava · Sävel palasi. Sait juoman.':'Aava · Etsi riimukivi metsän länsilaidalta.');
       if(b.finds?.includes('verse')) group('Riimu · Ensin katosi äidin ääni.');
     } else if(map) {
