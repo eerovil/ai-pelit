@@ -229,7 +229,7 @@ function herd(n) {
 }
 // Something bad appears in the dark, out of reach: at night anywhere, by day in dark caves.
 function lurk() {
-  const p = G.p, most = Math.min(7, 2 + G.day); if (G.mobs.filter(m => m.bad).length >= most) return;
+  const p = G.p, most = Math.min(6, 2 + Math.ceil(G.day / 2)); if (G.mobs.filter(m => m.bad).length >= most) return;
   const a = Math.random() * 6.283, d = 14 + Math.random() * 16, x = Math.floor(p.x + Math.sin(a) * d), z = Math.floor(p.z + Math.cos(a) * d), y0 = Math.floor(p.y - 8 + Math.random() * 16);
   for (let y = y0; y > y0 - 8; y--) {
     if (!inside(x, y, z) || y < 2 || !BLOCK[blockAt(G.w, x, y - 1, z)].opaque || bumps(G.w, x + 0.5, y, z + 0.5, 0.35, 1.8) || blockAt(G.w, x, y, z) === B.WATER) continue;

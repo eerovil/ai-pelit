@@ -60,3 +60,4 @@ body.land .screen{flex-direction:row;padding-top:calc(var(--t) + 16px)}
 body.land .sheet{padding-top:calc(var(--t) + 8px)}body.land .tabs{max-width:440px}body.land #bagNote{min-height:32px}
 body.land #slots{grid-template-columns:repeat(12,46px)}body.land #slots .slot{width:46px;height:44px}
 body.land #recipes{grid-template-columns:1fr 1fr;max-width:none}
+#pause i{display:inline-block;width:6px;height:18px;border:solid #fff;border-width:0 6px;vertical-align:middle}
