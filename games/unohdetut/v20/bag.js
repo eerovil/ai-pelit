@@ -106,7 +106,8 @@ const Satchel=(()=>{
     const points=b.refund?0:stats+skills, story=Chapters.get(game.chapter||1);
     const nearby=Saga.local(game).map(e=>Saga.job(e,b,h.lvl)).find(j=>
       j.q!==4 && !(j.doing && j.hunt) && Saga.near(game,j.target));
-    const task=nearby && !spotNear(game,h)?'! '+nearby.text+' · Tehtävät':story.goals[game.q];
+    const task=game.call?'Sano VASTAA, kun rengas osuu jalkoihin':game.seek!==undefined?
+      Chapters.atlas.get(1+Math.floor(game.seek/3)).errands[game.seek%3]:nearby && !spotNear(game,h)?'! '+nearby.text+' · Tehtävät':story.goals[game.q];
     $('gain').hidden=!free || !announce || msgT>0;
     $('caption').hidden=!free || announce || msgT>0 || caption>=INTRO.length;
     if(!$('caption').hidden) {
@@ -193,6 +194,7 @@ const Satchel=(()=>{
       button(attributes,'reset',b.refund?'Palautus taistelun jälkeen':'Palauta pisteet ilmaiseksi',
         !b.refund && (b.stats.some(Boolean)||b.skills.some(Boolean)));
       if(b.notice) button(attributes,'notice','Ase määrää taistelutavan. Pisteet palautettu ✓');
+      if(Saga.hasAnswer(game)) button(attributes,'answer',(b.special===-3?'✓ ':'')+'◎ Vastaa',b.special!==-3);
       if(Saga.hasGlow(game)) button(attributes,'glow',(b.special===-2?'✓ ':'')+'☀ Hohde',b.special!==-2);
       if(game.fire) button(attributes,'fire',(b.special===-1?'✓ ':'')+'🔥 Tulen sana',b.special!==-1);
       const tree=group('Taidot · '+skills+(h.lvl>100?' · Varalla '+(h.lvl-100):''));
@@ -342,6 +344,7 @@ const Satchel=(()=>{
     } else if(tab===2) {
       const n=AREAS[Land.here(game)].chapter||1;
       group('◆ '+story.goals[game.q]).className='story';
+      if(game.seek!==undefined) button(group('Seuranta'),'stop','Lopeta seuranta',true,()=>{delete game.seek;last=null;});
       Saga.tasks(n).forEach(e=>{
         const j=Saga.job(e,b,h.lvl);
         const box=group(j.q===4?'Valmis':j.legacy?e.task:j.doing?j.text:e.giver.name);
@@ -354,8 +357,12 @@ const Satchel=(()=>{
         if(!j.round) picture(reward,e.slot);
         box.append(reward);
         const local=j.legacy?n>1 || Land.here(game)==='kyla':Saga.near(game,j.target);
+        if(j.target?.answer) {
+          box.append('Valitse VASTAA ja lausu se, kun rengas osuu jalkoihin.');
+          return;
+        }
         if(j.target?.glow) {
-          box.append(Saga.hasGlow(game)?'Valitse Hohde ja lausu se kellon kuvalla.':'Opi Hohde Sallilta Neulaniemessä.');
+          box.append(Saga.hasGlow(game)?'Valitse Hohde ja lausu se kohteen luona.':'Opi Hohde Sallilta Neulaniemessä.');
           return;
         }
         const step=j.doing && !j.hunt && e.type!=='tracks';
