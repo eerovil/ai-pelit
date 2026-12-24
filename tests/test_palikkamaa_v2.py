@@ -1,15 +1,16 @@
-"""Palikkamaa v1 (#755): a block world to dig, build and survive in.
+"""Palikkamaa v2 (#764), including the original solo rules (#755): a block world to dig, build and survive in.
 
 The acceptance list on the issue (A1-A13) is pinned here, one or more tests each. Fingers are real
 touches sent through the browser; the rules run on worlds built in the page (blocks.js, world.js and
 play.js are plain functions). The game loads lib/three, so these tests are `alone`."""
+import json
 import shutil
 
 import pytest
 
 from conftest import ROOT, turn
 
-URL = "games/palikkamaa/v1/"
+URL = "games/palikkamaa/v2/"
 KEY = "ai-pelit:palikkamaa:"
 # A flat grass field on stone at height 20, me in the middle looking along it (-z), nobody else about.
 FIELD = """() => { window.lurk = window.herd = () => {}; G.mobs = []; const w = G.w;
@@ -267,8 +268,11 @@ def test_free_building(site, context):  # A11
     tap(page, 180, 370)
     page.wait_for_function("blockAt(G.w, 80, 22, 78) === B.GLASS")
     assert page.evaluate("held().id === B.GLASS && held().n") == 1  # never runs out
+    up_before = page.locator("#up").bounding_box()
     page.click("#fly")
+    page.wait_for_selector("#downB")
     box = page.locator("#up").bounding_box()
+    assert box == up_before
     touch(page, "touchStart", (1, box["x"] + 30, box["y"] + 30))
     page.wait_for_function("G.p.y > 25")
     touch(page, "touchEnd")
@@ -316,8 +320,10 @@ def test_everything_fits(site, context, size):  # A13
       return r.left < 0 || r.top < 0 || r.right > innerWidth + 0.5 || r.bottom > innerHeight + 0.5 || !(e.contains(t)); })"""
     # Both saves there: the fullest menu.
     begin(page, "#goFree")
+    up = page.locator("#up").bounding_box()
     page.click("#fly")
     page.wait_for_selector("#downB:not([hidden])")
+    assert page.locator("#up").bounding_box() == up
     assert page.evaluate(fits, ["#pause", "#fly", "#up", "#downB", "#openBag"]) == []
     page.click("#pause")
     page.click("#toMenu")
@@ -331,7 +337,7 @@ def test_everything_fits(site, context, size):  # A13
     page.click("#pause")
     assert page.evaluate(fits, ["#resume", "#toMenu"]) == []
     page.click("#toMenu")
-    assert page.evaluate(fits, ["#goSurvive", "#newSurvive", "#goFree", "#newFree"]) == []
+    assert page.evaluate(fits, ["#goSurvive", "#newSurvive", "#goFree", "#newFree", "#multi", "#wear"]) == []
     # The way back to the shelf is not under anything.
     assert page.evaluate("""() => { const h = document.querySelector('#menu h1').getBoundingClientRect(); return h.top >= 40 && h.bottom < innerHeight; }""")
     assert page.errors == []
@@ -353,3 +359,293 @@ def test_crafting_with_the_bag_open(site, context):
     page.click("#slots .slot[aria-label='Lankku']")
     page.locator("#slots .slot").nth(3).click()
     assert page.evaluate("G.bag[9].id === B.PLANK") and n != 9
+
+
+def test_solo_can_continue_offline_in_both_modes(site, context):
+    page = open_page(site, context)
+    context.set_offline(True)
+    for button in ("#goSurvive", "#goFree"):
+        begin(page, button, field=False)
+        seed = page.evaluate("G.w.seed")
+        page.click("#pause")
+        page.click("#toMenu")
+        begin(page, button, field=False)
+        assert page.evaluate("!party && G.w.seed") == seed
+        page.click("#pause")
+        page.click("#toMenu")
+    assert not page.errors
+
+
+def test_guest_frames_between_messages(site, context):
+    page = open_page(site, context)
+    begin(page)
+    # Read the actual three.js camera on a controlled clock, with no network jitter.
+    frames, target, retries = page.evaluate("""async () => {
+      const T = await THREE_LIB, proto = T.PerspectiveCamera.prototype, update = proto.updateMatrixWorld;
+      let now = performance.now(), x;
+      proto.updateMatrixWorld = function(...args) { x=this.position.x; return update.apply(this,args); };
+      performance.now = () => now;
+      party = {gen:1,received:1,ready:true,actions:[],moves:0,seq:0};
+      const mob = addMob('morko',83,21,80);
+      const send = (pos,stamp,warp=1) => receiveIsland({gen:1,seq:party.received+1,i:0,count:1,
+        chunk:JSON.stringify({stamp,events:[],players:[],delta:[],time:G.time,day:1,graves:[],
+          self:{p:{...G.p,x:pos},warp},mobs:[{...mob,x:pos+3}],shots:[{serial:9,x:pos+2,y:22,z:80}]})});
+      const frames = [];
+      function draw(ms) {
+        now+=ms; V3.draw(now);
+        const view = party.view || G;
+        frames.push([x, view.mobs[0].x-3, view.shots[0].x-2]);
+      }
+      try {
+        setBlock(G.w,80,22,78,B.STONE);
+        send(80.7,1); draw(0); now+=70; send(81.2,1.07);
+        draw(65); draw(14);
+        requestAction('tap',{x:0,y:0,z:-1});
+        const tap = party.actions[0], target = tap.y;
+        if (targetOf(tapDirection(tap.x,tap.point)).key !== target) throw Error('wrong face');
+        draw(14); draw(10000);
+        send(82,1.14,2); draw(1);
+        const retries = [], seq = party.received+1;
+        party.retry=2;
+        for (let i=0;i<2;i++) {
+          party.retry-=1.9;
+          receiveIsland({gen:1,seq,i,count:3,chunk:i ? ' ' : '{'});
+          retries.push(party.retry);
+        }
+        return [frames,target,retries];
+      } finally { party=null; delete performance.now; proto.updateMatrixWorld=update; }
+    }""")
+    for start, first, second, third, stalled, warp in zip(*frames):
+        assert start == pytest.approx(80.7)
+        assert start < first < second < third < 81.2
+        assert stalled == pytest.approx(81.2)
+    assert frames[-1][0] == 82
+    assert target.startswith("80,22,78,")
+    assert retries == [3, 3]
+
+
+def test_shared_island(site, browser):
+    from test_rooms_lib import Relay, make_room, join
+    shutil.copytree(ROOT / "games" / "palikkamaa", site.games / "palikkamaa", dirs_exist_ok=True)
+    site.build()
+    class IslandRelay(Relay):
+        lost = False
+        largest = 0
+
+        def message(self, room, me, text):
+            m = json.loads(text)
+            if m.get("t") == "island":
+                self.largest = max(self.largest, len(text))
+                if m["i"] == 1 and not self.lost:
+                    self.lost = True
+                    return
+            super().message(room, me, text)
+
+    relay = IslandRelay()
+    pages = []
+
+    def phone(name, path):
+        ctx = browser.new_context(viewport={"width": 360, "height": 740}, is_mobile=True, has_touch=True)
+        ctx.add_init_script(f"""localStorage.setItem('ai-pelit:_pelaaja:nimi', '"{name}"')""")
+        p = ctx.new_page()
+        pages.append(p)
+        p.errors = []
+        p.on("pageerror", lambda e: p.errors.append(e.stack or str(e)))
+        relay.attach(p)
+        p.goto(site.url + URL)
+        assert p.locator("#multi").count()
+        return p
+
+    host, code = make_room(phone)
+    guest = join(phone, "Sini", code)
+    host.evaluate("for(const mode of ['vapaa','selviytyminen']) localStorage[KEY+mode]='solo'")
+    host.click("#aipr-start")
+    for page in pages:
+        page.wait_for_function("screenNow==='play' && friends.size === 1")
+    assert host.evaluate("G.mode") == guest.evaluate("G.mode") == "selviytyminen"
+    # Two players, one host clock. A friend in the line of sight is never an attack target.
+    host.evaluate(FIELD)
+    assert host.evaluate("""() => {
+      const a = living().find(v => v !== G);
+      G.time=.68; step(1/60);
+      const warned = a.events.some(([k])=>k==='night');
+      setBlock(G.w,81,21,79,B.BED);
+      Object.assign(a.p,{x:81.5,y:21,z:80.5});
+      a.bed=[81,21,79]; a.rest=true; a.last=party.time-.6;
+      a.controls.mx=1; moveParty(1/60);
+      const waiting = a.rest && !a.controls.mx;
+      a.rest=false;
+      return [warned,waiting];
+    }""") == [True, True]
+    guest.wait_for_function("document.querySelector('#toast').textContent.includes('Yö tulee')")
+    assert host.evaluate("""() => {
+      const a = living().find(v => v !== G);
+      Object.assign(a.p,{x:80.5,y:21,z:78.5});
+      const d = {x:0,y:-.25,z:-.96824584};
+      tapAt(d);
+      const m = addMob('morko',80.5,21,78.5);
+      G.time = .8; tapAt(d); const damage = m.hp < MOBS.morko.hp;
+      m.act = 0; m.turn = 0; m.wind = .01;
+      step(1/60);
+      const hit = a.p.hp;
+      G.mobs = [];
+      const bed = x => ({x,y:21,z:79,id:B.BED});
+      setBlock(G.w,79,21,79,B.BED); setBlock(G.w,81,21,79,B.BED);
+      useBlock(bed(79));
+      const waited = night() && G.rest && G.day === 1;
+      setBlock(G.w,79,21,79,0); checkSleep();
+      const cancelled = !G.rest;
+      setBlock(G.w,79,21,79,B.BED); useBlock(bed(79));
+      asPlayer(a,()=>useBlock(bed(81)));
+      return [damage,hit,G.p.hp,waited,cancelled,G.day,a.p.food,G.p.food,night()];
+    }""") == [True, 17, 20, True, True, 2, 17, 17, False]
+    guest.wait_for_function("G.day === 2 && G.p.food === 17")
+    # Do not close a door around the other player.
+    assert host.evaluate("""() => {
+      const door = {x:80,y:21,z:78,id:B.OPEN};
+      setBlock(G.w,80,21,78,B.OPEN); setBlock(G.w,80,22,78,B.OPEN_UP);
+      useBlock(door);
+      const safe = blockAt(G.w,80,21,78)===B.OPEN;
+      setBlock(G.w,80,21,78,0); setBlock(G.w,80,22,78,0);
+      return safe;
+    }""")
+    host.click("#openBag")
+    before = host.evaluate("G.time")
+    host.wait_for_function(f"G.time > {before}")
+    host.click("#closeBag")
+    # Competing digs on the same tick, plus a replay of a confirmed craft.
+    assert host.evaluate("""() => {
+      const a = living().find(v => v !== G);
+      Object.assign(a.p,{x:80.5,y:21,z:80.5});
+      setBlock(G.w,80,22,78,B.LOG);
+      for (const v of [G,a]) {
+        v.controls.aim = {x:0,y:0,z:-1}; v.p.wait=0;
+        asPlayer(v,()=>digStep(.01)); v.dig.t=v.dig.need;
+      }
+      step(1/60);
+      neutral(G); neutral(a);
+      const logs = count(B.LOG) + asPlayer(a,()=>count(B.LOG));
+      asPlayer(a,()=>give(B.LOG,2));
+      const action = {op:'craft',x:RECIPES.findIndex(r=>r.out===B.PLANK),n:1};
+      const msg = {t:'controls',gen:a.gen,seq:a.lastSeq+1,yaw:0,pitch:0,input,actions:[action]};
+      receiveControls(msg,a); msg.seq++; receiveControls(msg,a);
+      return [logs,asPlayer(a,()=>count(B.PLANK))];
+    }""") == [1, 4]
+    relay.drop(guest)
+    host.wait_for_function("rooms.paused")
+    assert host.evaluate("() => {let t=G.time; partyStep(.1); return G.time===t}")
+    host.click("#aipr-goOn")
+    host.wait_for_function("!rooms.paused && living().length===1")
+    assert host.evaluate("""() => {
+      G.time=.8; useBlock({x:79,y:21,z:79,id:B.BED});
+      return !night() && G.day===3;
+    }""")
+    relay.back(guest)
+    guest.wait_for_function("!rooms.paused && screenNow==='play' && count(B.PLANK)===4")
+    host.wait_for_function("living().length===2")
+    # A burst of requests must trigger only one fresh world.
+    assert host.evaluate("""() => {
+      const a = living().find(v=>v!==G), gen=a.gen;
+      for(let i=0;i<5;i++) receiveControls({t:'refresh'},a);
+      partyStep(1/60); partyStep(1/60);
+      return a.gen-gen;
+    }""") == 1
+    host.wait_for_function("living().length===2")
+    # Over the relay limit even before adding the players. Reload with Up still held.
+    guest.locator("#up").dispatch_event("pointerdown")
+    host.wait_for_function("living().some(a=>a!==G && a.controls.jump)")
+    host.evaluate("""() => { for(let i=0;i<30000;i++) G.w.touched.add(i);
+      setBlock(G.w,81,45,80,B.GLASS); save(); }""")
+    guest.reload()
+    guest.wait_for_function("screenNow==='play' && G.w.touched.size>=30000 && blockAt(G.w,81,45,80)===B.GLASS")
+    assert relay.lost and relay.largest < 64000
+    assert guest.evaluate("Object.keys(localStorage).filter(k=>k.startsWith(KEY))") == []
+    host.wait_for_function("living().length===2")
+    assert host.evaluate("living().every(a=>!a.controls.jump)")
+    assert guest.evaluate("!input.jump")
+    assert host.evaluate("() => {const t=party.time; spare=0; before=performance.now()-10000; const raf=window.requestAnimationFrame; window.requestAnimationFrame=()=>{}; try { loop(performance.now()); return party.time-t <= .101 && [...friends.values()][0].track.at()!==null; } finally {window.requestAnimationFrame=raf;} }")
+    assert host.evaluate("""() => {
+      const a = living().find(v=>v!==G);
+      asPlayer(a,()=>{ give(toolId('hakku',1),1,7); die('test'); });
+      return a.dead && !G.dead && a.bag.filter(Boolean).length===1;
+    }""")
+    guest.wait_for_function("screenNow==='dead'")
+    guest.click("#resume")
+    guest.wait_for_function("screenNow==='play' && G.bag.some(s=>s?.left===7)")
+    relay.drop(host)
+    guest.wait_for_function("rooms.paused")
+    relay.back(host)
+    host.wait_for_function("!rooms.paused && living().length===2")
+    guest.wait_for_function("!rooms.paused && screenNow==='play' && G.bag.some(s=>s?.left===7)")
+    host.evaluate("save(); save()")
+    seed = host.evaluate("G.w.seed")
+    host.evaluate("rooms.stopRound()")
+    guest.wait_for_function("!party")
+    # Simulate the checkpoint having been written under a previous room code.
+    host.evaluate("""() => {
+      const prefix = KEY+'huone:selviytyminen:';
+      const other = rooms.code==='ABCD' ? 'EFGH' : 'ABCD';
+      localStorage[prefix+other] = localStorage[prefix+rooms.code];
+      localStorage.removeItem(prefix+rooms.code);
+    }""")
+    host.click("#aipr-start")
+    host.wait_for_function("screenNow==='play' && living().length===2")
+    assert host.evaluate("G.w.seed") == seed
+    assert host.evaluate("blockAt(G.w,81,45,80)===B.GLASS")
+    assert host.evaluate("G.bag.filter(s=>s?.left===7).length + G.graves.flatMap(g=>g.items).filter(s=>s.left===7).length") == 1
+    host.reload()
+    guest.wait_for_function("!party && screenNow==='menu'")
+    host.wait_for_function("rooms.isHost && rooms.members.length===2")
+    for name in ("Kari", "Aino", "Saku"):
+        join(phone, name, code)
+    host.wait_for_function("rooms.members.length===5")
+    host.select_option("#islandMode", "vapaa")
+    host.click("#aipr-start")
+    for page in pages:
+        page.wait_for_function("screenNow==='play' && free() && friends.size===4")
+    # A guest places on a known face, and all four peers see the new block.
+    host.evaluate("""() => {
+      const a = living().find(v=>v!==G);
+      Object.assign(a.p,{x:40.5,y:42,z:40.5,vy:0});
+      for(let y=41;y<46;y++) for(let z=37;z<=40;z++) setBlock(G.w,40,y,z,0);
+      setBlock(G.w,40,41,40,B.BRICK); setBlock(G.w,40,43,37,B.GLASS);
+    }""")
+    guest.wait_for_function("party.view?.p.x===40.5 && blockAt(G.w,40,43,37)===B.GLASS")
+    guest.evaluate("requestAction('tap',{x:0,y:0,z:-1})")
+    for page in pages:
+        page.wait_for_function("blockAt(G.w,40,43,38)===B.PLANK")
+    guest.click("#fly")
+    guest.wait_for_selector("#downB")
+    guest.locator("#up").dispatch_event("pointerdown")
+    host.wait_for_function("living().some(a=>a !== G && a.p.vy>1)")
+    guest.locator("#up").dispatch_event("pointerup")
+    assert host.evaluate("""() => {
+      const k = KEY+party.key, prev = localStorage[k], original = Storage.prototype.setItem;
+      Storage.prototype.setItem = function(key, value) {
+        if (key===k) throw Error('full');
+        original.call(this,key,value);
+      };
+      try {
+        save(); const warned = !$('saveError').hidden;
+        rooms.stopRound();
+        return warned && localStorage[k]===prev;
+      } finally { Storage.prototype.setItem = original; }
+    }""")
+    assert host.evaluate("Object.keys(localStorage).filter(k=>k.startsWith(KEY+'huone:')).length") == 2
+    assert host.evaluate("['vapaa','selviytyminen'].every(mode=>localStorage[KEY+mode]==='solo')")
+    host.wait_for_function("document.body.innerText.includes('Tallennus epäonnistui')")
+    # An existing writer in this origin must keep exclusive ownership.
+    host.evaluate("""() => new Promise(resolve => {
+      navigator.locks.request(KEY+'huone:vapaa:',()=>new Promise(release=>{
+        window.releaseTestLock=release; resolve();
+      }));
+    })""")
+    host.click("#aipr-start")
+    host.wait_for_function("!party && document.body.innerText.includes('ei voitu avata')")
+    host.evaluate("releaseTestLock(); rooms.note(''); localStorage[KEY+'huone:vapaa:'+rooms.code]='broken'")
+    host.click("#aipr-start")
+    host.wait_for_function("!party && document.body.innerText.includes('ei voitu avata')")
+    assert host.evaluate("localStorage[KEY+'huone:vapaa:'+rooms.code]") == "broken"
+    for page in pages:
+        page.context.close()
+        assert not page.errors
