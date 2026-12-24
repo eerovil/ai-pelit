@@ -9,6 +9,20 @@
       "note": "Ensimmäinen versio: koulu, putket, laavaluola, avainvarasto ja loppukiri ulos.",
       "request": "Peli jossa ollaan alussa koulussa. Vessassa on luukku josta pääsee putkeen. Siellä potää valita oikea putki, muuten vartija nappaa. Sitten se vie maan alle. Potää hyppiä ettei putoa laavaan. Pitää löytää avain että saa oven auki. Jne. Tämä 3d",
       "issue": "eerovil/ai-pelit#708"
+    },
+    {
+      "n": 2,
+      "date": "2026-12-24",
+      "note": "Hiljainen taustamusiikki ja uusi ääni hyppyyn.",
+      "request": "Yhteinen piiloleikkimusiikki, musiikkikytkin ja pelikohtainen äänitehoste (#736, erä 8).",
+      "issue": "eerovil/ai-pelit#747"
+    },
+    {
+      "n": 3,
+      "date": "2026-12-24",
+      "note": "Kuulet nyt putket, huoneiden huminan, takaa-ajon ja musiikin selvemmin.",
+      "request": "Reilusti lisää ääniä ja kuuluva musiikki kuten Unohdetut v16:ssa. Pidä pelin kulku ja tallennukset ennallaan.",
+      "issue": "eerovil/ai-pelit#798"
     }
   ]
 }

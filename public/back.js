@@ -117,7 +117,7 @@
   // speaker turns down the game's effects, beeps and music alike, in published versions too. The
   // friends' voice in a room (rooms.js) plays through <audio> elements and stays as it is.
   var LEVEL = 'ai-pelit:_aani:voimakkuus', MUTE = 'ai-pelit:_aani:mykistetty';
-  var level = 100, muted = false;
+  var level = 100, muted = false, unsavedSound = false, soundAway = false;
   function readSound() {
     try {
       var n = Number(localStorage.getItem(LEVEL));
@@ -127,7 +127,10 @@
   }
   readSound();
   // The slider's percent squared: the ear hears loudness that way, so 50 % sounds about half.
-  function gainNow() { return muted ? 0 : (level / 100) * (level / 100); }
+  var gateOnHide = window.AiPelitTausta && window.AiPelitTausta.select;
+  function gainNow() {
+    return muted || soundAway || (gateOnHide && document.hidden) ? 0 : (level / 100) * (level / 100);
+  }
   var gains = []; // {g, win}: one gain per audio context, in this page or a frame of it
   // A frame Ottelu removed (it makes a new one for each event) is closed: its gains are let go, so
   // the page keeps no old event's sound alive however many it plays.
@@ -263,6 +266,17 @@
     get muted() { return muted; },
     get contexts() { return liveGains().length; },
   };
+  // Gate every game context (including the legacy motor) during a page transition.
+  // Capture before the music player resumes a cached page.
+  if (gateOnHide) {
+    window.addEventListener('pagehide', function () { soundAway = true; applyGain(); });
+    window.addEventListener('pageshow', function (e) {
+      if (e.persisted && !unsavedSound) readSound();
+      soundAway = false;
+      applyGain(); drawSound();
+    }, true);
+    document.addEventListener('visibilitychange', applyGain);
+  }
   // Another tab, or the same game open twice, keeps to the one setting.
   window.addEventListener('storage', function (e) {
     if (e.key !== LEVEL && e.key !== MUTE) return;
@@ -346,7 +360,8 @@
     try {
       localStorage.setItem(LEVEL, String(level));
       if (muted) localStorage.setItem(MUTE, '1'); else localStorage.removeItem(MUTE);
-    } catch (e) {}
+      unsavedSound = false;
+    } catch (e) { unsavedSound = true; }
     applyGain(); drawSound();
   }
   slider.addEventListener('input', function () {

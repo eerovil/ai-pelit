@@ -1,6 +1,6 @@
 {
   "title": "Kameleontti",
-  "description": "Piilosta 3D-talossa: maalaa itsesi seinän väriseksi tai muutu huonekaluksi",
+  "description": "Piilosta 3D-maailmassa: maalaa itsesi seinän väriseksi tai muutu tavaraksi",
   "category": "kaverikaaos",
   "versions": [
     {
@@ -9,6 +9,27 @@
       "note": "Ensimmäinen versio: Maalaus ja Prop hunt, yksin tai 2–8 kaverin kanssa.",
       "request": "Semmonen peli kuten mecha chameleon. Myös prop hunt moodi jossa ei maalausta",
       "issue": "eerovil/ai-pelit#713"
+    },
+    {
+      "n": 2,
+      "date": "2026-12-24",
+      "note": "Kolme uutta kenttää: koulu, ruokakauppa ja maatila. Kentän voi valita tai antaa arpoa.",
+      "request": "Tähän lisää kenttiä",
+      "issue": "eerovil/ai-pelit#713"
+    },
+    {
+      "n": 3,
+      "date": "2026-12-24",
+      "note": "Hiljainen taustamusiikki ja uusi ääni muodonmuutokseen.",
+      "request": "Yhteinen piiloleikkimusiikki, musiikkikytkin ja pelikohtainen äänitehoste (#736, erä 8).",
+      "issue": "eerovil/ai-pelit#747"
+    },
+    {
+      "n": 4,
+      "date": "2026-12-24",
+      "note": "Naamioituminen ja löytyminen saivat omat äänet ja musiikki kuuluu selvemmin.",
+      "request": "Reilusti lisää ääniä ja kuuluva musiikki kuten Unohdetut v16:ssa. Pidä pelin kulku ja tallennukset ennallaan.",
+      "issue": "eerovil/ai-pelit#798"
     }
   ]
 }

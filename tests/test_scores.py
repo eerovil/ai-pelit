@@ -13,11 +13,11 @@ from conftest import ROOT
 ADMIN_KEY = "avain"
 
 # The newest version of each game played here: the high-score library working in the game as it is.
-PUHELINKOPPI = "games/puhelinkoppi/v9/"
-SORMISKEITTI = "games/sormiskeitti/v10/"
+PUHELINKOPPI = "games/puhelinkoppi/v11/"
+SORMISKEITTI = "games/sormiskeitti/v11/"
 HIIHTO = "games/hiihto/v18/"
-PIANO = "games/piano/v11/"
-VUORISTORATA = "games/vuoristorata/v12/"
+PIANO = "games/piano/v12/"
+VUORISTORATA = "games/vuoristorata/v13/"
 
 # Plays one Sormiskeitti round synchronously through the game's own step(), so the result does not
 # hang on frame timing. `push` is frames between pushes; `trick` adds a late ollie and a let-go at the top.
@@ -166,7 +166,7 @@ def test_the_first_score_asks_for_a_name_and_the_list_shows_it_once_approved(sit
     page.wait_for_function("Object.keys(JSON.parse(localStorage.getItem('ai-pelit:_tulokset:jono') || '{}')).length === 0")
     [(player, name)] = [(i, p["name"]) for i, p in fake.players.items()]
     assert name == "Eero"
-    assert fake.scores == {("puhelinkoppi", "main", player): {"score": 2, "version": 9}}
+    assert fake.scores == {("puhelinkoppi", "main", player): {"score": 2, "version": 11}}
     # Pending: only the player's own row, marked as theirs.
     assert page.locator("#ai-pelit-tulokset").inner_text().count("taso 2") == 1
     page.click("#ai-pelit-tulokset button:has-text('Sulje')")
@@ -180,7 +180,7 @@ def test_the_first_score_asks_for_a_name_and_the_list_shows_it_once_approved(sit
     page.click("#ai-pelit-tulokset-nappi")
     page.wait_for_selector("#ai-pelit-tulokset :text('taso 3')")
     text = page.locator("#ai-pelit-tulokset").inner_text()
-    assert "odottaa" not in text and "Eero" in text and "taso 3" in text and "v9" in text
+    assert "odottaa" not in text and "Eero" in text and "taso 3" in text and "v11" in text
 
 
 @pytest.mark.games("sormiskeitti")
@@ -194,7 +194,7 @@ def test_scores_wait_on_the_phone_while_offline(site, context, fake):
     page.evaluate(PLAY, [30, False])  # a lower score later does not replace the best one waiting
     queue = page.evaluate("JSON.parse(localStorage.getItem('ai-pelit:_tulokset:jono'))")
     best_cm = round(page.evaluate("best") / 10)
-    assert queue == {"sormiskeitti|main": {"game": "sormiskeitti", "board": "main", "version": 10, "score": best_cm}}
+    assert queue == {"sormiskeitti|main": {"game": "sormiskeitti", "board": "main", "version": 11, "score": best_cm}}
     page.click("#ai-pelit-tulokset-nappi")
     page.wait_for_selector("#ai-pelit-tulokset :text('Ei verkkoyhteyttä')")
     assert fake.scores == {}
@@ -365,7 +365,7 @@ def test_the_level_comes_from_the_game_s_own_save_with_no_new_version(site, cont
     page.reload()
     page.wait_for_function("localStorage.getItem('ai-pelit:_tulokset:jono') === '{}'")
     [(key, row)] = fake.scores.items()
-    assert row == {"score": round(won["best"] / 10), "version": 10, "level": 2}
+    assert row == {"score": round(won["best"] / 10), "version": 11, "level": 2}
     fake.players[key[2]]["status"] = "approved"
     page.click("#ai-pelit-tulokset-nappi")
     page.wait_for_selector("#ai-pelit-tulokset .tulos:has-text('taso 2')")
@@ -381,7 +381,7 @@ def test_the_level_comes_from_the_game_s_own_save_with_no_new_version(site, cont
     page.evaluate(PLAY, [30, False])
     page.wait_for_function("localStorage.getItem('ai-pelit:_tulokset:jono') === '{}'")
     assert len(fake.posts) == sent + 1
-    assert fake.scores[key] == {"score": round(won["best"] / 10), "version": 10, "level": 4}
+    assert fake.scores[key] == {"score": round(won["best"] / 10), "version": 11, "level": 4}
 
 
 @pytest.mark.games("hiihto")
@@ -529,7 +529,7 @@ def test_piano_sends_its_level_even_from_a_first_game_on_level_1(site, context, 
     page.wait_for_function("localStorage.getItem('ai-pelit:_tulokset:jono') === '{}'")
     [(key, row)] = fake.scores.items()
     assert key[:2] == ("piano", "main")
-    assert row == {"score": 300, "version": 11, "level": 1}
+    assert row == {"score": 300, "version": 12, "level": 1}
 
 
 @pytest.mark.games("piano")
@@ -602,7 +602,7 @@ def test_pasianssi_chip_on_a_fresh_menu_opens_the_chosen_draw_modes_list(site, c
         ("pasianssi", "veto3", b): {"score": 300, "version": 1},
     }
     page = context.new_page()
-    page.goto(site.url + "games/pasianssi/v2/")
+    page.goto(site.url + "games/pasianssi/v3/")
     page.click("#ai-pelit-tulokset-nappi")
     page.wait_for_selector("text=Aino")
     assert page.locator("text=Ei verkkoyhteyttä").count() == 0

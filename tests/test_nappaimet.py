@@ -56,6 +56,8 @@ CASES = {
     "kameleontti": ([click("#m-maalaus"), click("#r-piilo"), GO], "mode === 'play' && world.phase === 'hide'", [
         RIGHT, UP, ("Space", "held === 'hyppy'", "held !== 'hyppy'"), ("KeyR", "(window.pose0 ??= 0, me.pose !== 0)", None),
         ("KeyE", "painting", None), ("Enter", "!painting", None)]),
+    "kirjasto": ([click("#aloita")], "mode === 'play' && !busy()", [RIGHT, UP,
+        ("Space", "actPtr !== null", "actPtr === null", "game.x = 7; game.z = 16.5; hud()")]),
     "kirkkis": ([click("#modes button[data-mode=kirkkis]"), click("#hide")], "phase === 'count' || phase === 'seek'", [
         ("KeyD", "joy && joy.x > joy.ox + 50", "!joy"), ("KeyW", "joy && joy.y < joy.oy - 50", "!joy")]),
     "koipeliini": ([], "runner.mode === 'ready'", [
@@ -98,9 +100,13 @@ CASES = {
     "trampoliini": ([GO], "phase === 'air' || phase === 'mat'", [
         ("Space", "squat", "!squat"), ("KeyD", "held === -1", "held === 0"), ("KeyA", "held !== 0", "held === 0"), ("KeyW", "twistHeld", "!twistHeld")]),
     "uimahyppy": ([GO], "th && th.mine && th.phase === 'ready'", [("KeyA", "twistHeld", "!twistHeld"), ("Space", "ptr !== null", "ptr === null")]),
-    "unohdetut": ([GO, "document.querySelector('#network').style.visibility = 'hidden'", "if (mode !== 'play') { document.querySelector('#card').dispatchEvent(new Event('pointerup')); throw 0; }"], "mode === 'play'", [
+    # Exercise the key bindings in play. A socket without a world snapshot stays on Connecting.
+    "unohdetut": (["WorldLink.start = () => {}", GO], "mode === 'play'", [
         RIGHT, UP, ("Space", "hitPress > 0", None, "spotNear = () => null"), ("ShiftLeft", "taps.dodge > 0", None, "game.sword = true"), ("KeyE", "taps.cast > 0", None, "game.fire = true"),
         ("Space", "mode === 'card'", "document.querySelector('#cardText').textContent === 'b'", "cards(['a', 'b']); lineT -= 1000")]),
+    "ralli": ([click("#patkat button")], "mode === 'ajo'", [
+        ("KeyW", "hands().gas > 0.9", "hands().gas === 0"), ("ArrowDown", "hands().brake > 0.9", "hands().brake === 0"), ("KeyA", "hands().steer < -0.9", "hands().steer === 0"),
+        ("Space", "hands().hand", "!hands().hand"), ("KeyP", "mode === 'tauko'", None)]),
     "vain-ylos": ([click("#alusta")], "mode === 'play'", [RIGHT, UP, ("Space", "jumpPtr !== null", "jumpPtr === null")]),
     "voimistelu": (["newRoutine()"], "mode === 'bar'", [("Space", "hold", "!hold"), ("KeyW", "mode === 'air'", None)]),
     "vuoristorata": ([click("#aja")], "!document.querySelector('#ohjaimet').classList.contains('hidden')", [

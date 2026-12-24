@@ -93,6 +93,13 @@
       "note": "Kovimmat äänet on vaihdettu pehmeämpiin tai hiljennetty.",
       "request": "Osa äänistä on häiritseviä edelleen. Esim cheer",
       "issue": "eerovil/ai-pelit#355"
+    },
+    {
+      "n": 14,
+      "date": "2026-12-24",
+      "note": "Uutena hiljainen taustamusiikki ja alastulon tömähdys – musiikin voi sammuttaa Pelit-valikosta.",
+      "request": "Jep. Mielestäni kaikkiin peleihin voisi lisätä näitä ääniä ja myös musiikit",
+      "issue": "eerovil/ai-pelit#741"
     }
   ]
 }

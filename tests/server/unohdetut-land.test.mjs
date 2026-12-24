@@ -105,7 +105,7 @@ test('W3 sweeping a missing square blocks held motion, dodge and pushes until re
 });
 
 test('W5 100 populated plots retain only nearby terrain, identities and chapter data',()=>{
-  const {w,join}=setup();
+  const {w,join,data}=setup();
   const people=Array.from({length:8},(_,i)=>join('p'+i));
   function measure(label) {
     run(w,20);
@@ -114,11 +114,13 @@ test('W5 100 populated plots retain only nearby terrain, identities and chapter 
     const us=(performance.now()-start)*1000/120;
     const bytes=people.map(p=>JSON.stringify(w.snapshot(p)).length);
     console.log(label,{us:Math.round(us),bytes:Math.max(...bytes),blocks:Land.cache.size,foes:w.places.maa.foes.length});
-    return [Land.cache.size,w.places.maa.foes.length,Math.max(...bytes)];
+    const save=JSON.stringify(data.get('reward:p0')).length;
+    console.log(label,'save',save);
+    return [Land.cache.size,w.places.maa.foes.length,Math.max(...bytes),save];
   }
-  const before=measure('two gathered');
+  const before=measure('four gathered');
   let reads=0;
-  for(let n=3;n<=100;n++) {
+  for(let n=5;n<=100;n++) {
     Land.register(n,{land:{isle:[n*48,0,12,12]}});
     Chapters.add(n,()=>{
       reads++;
@@ -129,6 +131,7 @@ test('W5 100 populated plots retain only nearby terrain, identities and chapter 
   assert.deepEqual(after.slice(0,2),before.slice(0,2));
   assert.ok(Math.abs(after[2]-before[2])<16); // timestamp digits
   assert.equal(reads,0);
+  assert.equal(after[3],before[3]);
   for(let i=0;i<8;i++) {
     const p=people[i];
     p.g.chapter=100;
@@ -137,7 +140,7 @@ test('W5 100 populated plots retain only nearby terrain, identities and chapter 
   const spread=measure('100 spread');
   assert.ok(spread[0]<=8*9 && spread[1]===8);
   assert.equal(reads,8);
-  for(let n=3;n<=100;n++) {
+  for(let n=5;n<=100;n++) {
     for(const p of people) at(p,mid(n*48+3),mid(3));
     run(w,2);
     assert.ok(Chapters.loaded.size<=5);
@@ -147,7 +150,7 @@ test('W5 100 populated plots retain only nearby terrain, identities and chapter 
   }
 });
 
-test('W2 a crossing cast keeps its own damage credit after disconnect',()=>{
+for(const alone of [false,true]) test('W2 a crossing cast keeps its own damage credit after disconnect, alone='+alone,()=>{
   const {w,join}=setup(),a=join('caster'),b=join('nearby');
   at(a,29,-23); at(b,32,-23);
   run(w,1);
@@ -158,8 +161,11 @@ test('W2 a crossing cast keeps its own damage credit after disconnect',()=>{
   run(w,1);
   assert.equal(w.snapshot(b).shots.length,1);
   assert.ok(!JSON.stringify(w.snapshot(b)).includes('caster'));
+  if(alone) w.leave(b.key);
   w.leave(a.key);
+  assert.ok(w.draining());
   run(w,20);
+  assert.ok(!w.draining());
   assert.equal(join('caster').h.xp,10);
   assert.equal(b.h.xp,0);
 });
@@ -212,7 +218,7 @@ test('F1 F2 M1 five detours before the thicket, durable per hero, no map-only tr
     seen.set(x+','+z,d);
     for(const [i,j] of [[1,0],[-1,0],[0,1],[0,-1]]) queue.push([x+i,z+j,d+1]);
   }
-  const sites=Land.sites.filter(s=>s.kind!=='pack' && s.x<36);
+  const sites=Land.sites.filter(s=>s.kind!=='pack' && Land.region(s.x,s.z)==='metsa');
   assert.ok(new Set(sites.map(s=>s.kind)).size>=5);
   let seconds=0;
   for(const s of sites) {
@@ -242,7 +248,7 @@ test('F1 F2 M1 five detours before the thicket, durable per hero, no map-only tr
 
 test('E1 shared pack only at occupied sites',()=>{
   const {join,w}=setup(), a=join('a'),b=join('b');
-  const site=Land.sites.find(s=>s.kind==='pack');
+  const site=Land.sites.find(s=>s.id==='hunt');
   run(w,60*91);
   assert.ok(!w.place('maa').foes.some(f=>f.pack));
   for(const p of [a,b]) at(p,mid(site.x),mid(site.z));

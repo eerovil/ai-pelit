@@ -116,6 +116,15 @@
         Mouse: { pick: function () { return S.down > 0.25 ? null : '#kaasu'; } } },
       hint: 'W, välilyönti tai klikkaus: kaasu · S: jarru · A D: nojaa · P: tauko',
     },
+    ralli: {
+      // The left half steers, the right half is gas and brake. The touch layer lies over the canvas.
+      sticks: [
+        { at: function () { return mode === 'ajo' ? [innerWidth * 0.25, innerHeight * 0.6] : null; }, reach: 110, axis: 'x' },
+        { at: function () { return mode === 'ajo' ? [innerWidth * 0.75, innerHeight * 0.5] : null; }, reach: 110, axis: 'y' },
+      ],
+      keys: { Space: '#kasijarru', KeyP: { at: '#tauko, #jatka', click: true } },
+      hint: 'W: kaasu · S: jarru · A D: ohjaa · Välilyönti: käsijarru · P: tauko',
+    },
     hiihto: {
       keys: { Space: [0.5, 0.55], ArrowLeft: ski(-1), ArrowRight: ski(1), KeyA: track(-60), KeyD: track(60), KeyV: function () { return skating() ? null : vButton(); } },
       hint: 'Välilyönti: potku · ← →: latu tai luistelupotku · A D: vaihda latua · V: tyyli',
@@ -132,6 +141,7 @@
       look: { on: function () { return playing() && !painting; }, mine: lookFinger },
       hint: 'WASD: liiku · Välilyönti: hyppää · E: ammu, maalaa tai muutu · R: asento · Enter: valmis' + mouse,
     },
+    kirjasto: { sticks: stick, keys: { Space: '#toimi' }, hint: 'WASD: liiku · Välilyönti tai klikkaus: toimi' },
     kirkkis: { sticks: [{ at: LEFT, reach: 60, fast: 110 }], hint: 'WASD: liiku · Vaihto: juokse · Raahaa hiirellä oikealta: katso' },
     koipeliini: { keys: { Left: '#blue', Right: '#red' }, hint: 'A: sininen jalka · D: oranssi jalka' },
     koulupako: { sticks: stick, keys: { Space: jump.keys.Space, KeyE: function () { return useBtn(); } }, hint: 'WASD: liiku · Välilyönti tai klikkaus: hyppää · E: käytä' + mouse, look: jump.look },

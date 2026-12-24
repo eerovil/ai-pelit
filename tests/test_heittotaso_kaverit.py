@@ -9,7 +9,7 @@ from yleisurheilu_glide import pair
 
 pytestmark = pytest.mark.games("kuula", "moukari", "saappaanheitto")
 
-GAMES = ["kuula/v14", "moukari/v16", "saappaanheitto/v3"]
+GAMES = ["kuula/v15", "moukari/v17", "saappaanheitto/v4"]
 
 
 @pytest.mark.parametrize("path", GAMES)
