@@ -77,7 +77,7 @@ function walk(g, o, dx, dz, r) {
 function spotNear(g, h) {
   if(g.area==='maa') {
     const id=Land.here(g);
-    if(!AREAS[id]) return null;
+    if(!Chapters.unlocked(g,id)) return null;
     const [x,z]=Land.origins[id],s=spotNear({...g,area:id},{x:h.x-x*CELL,z:h.z-z*CELL});
     return s && {...s,x:s.x+x,z:s.z+z};
   }
@@ -101,6 +101,7 @@ function goalSpot(g) {
   const gate = north => { const m = AREAS[g.area].map, c = cellsOf(g.area, 'G').filter(p => north ? p[1] === 0 : p[1] === m.length - 1)[0]; return c && { x: (c[0] + 1) * CELL, z: mid(c[1]) }; };
   if(g.chapter>1) {
     if(!AREAS[g.area].chapter) return g.area==='kyla' ? {x:6.6*CELL,z:6.5*CELL} : gate(false);
+    if(g.chapter>2 && g.area==='2:sydan') return gate(true);
     const chapter=Chapters.get(g.chapter), target=chapter.target(g);
     if(!target || target.area===g.area) return target;
     const route=Object.keys(chapter.areas).map(local=>Chapters.id(g.chapter,local));

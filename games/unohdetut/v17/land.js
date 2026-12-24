@@ -191,7 +191,7 @@ const Land=(()=>{
     if(id==='korpi') return g.open;
     if(id==='2:saari') return g.chapter>=2;
     if(id==='2:selka') return g.chapter>2 || g.chapter===2 && g.q>=2;
-    return true;
+    return id==='metsa';
   }
   // The destination may be behind a wood or across the bay. Cache the
   // walking directions until a quest, an obstacle or the target changes.
@@ -245,7 +245,7 @@ const Land=(()=>{
   }
   function target(g) {
     const h=g.heroes[0];
-    if(g.chapter>2) return Chapters.get(g.chapter)?.target(g);
+    if(g.chapter>2) return Chapters.get(g.chapter)?.target?.(g);
     if(g.chapter===2) {
       if(g.q===3) return null;
       if(g.q===2) return g.foes.find(f=>f.kind==='turso') || {x:mid(48),z:mid(-52)};

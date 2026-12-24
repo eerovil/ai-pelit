@@ -21,7 +21,13 @@ function stepFoe(g, f, dt) {
   if (f.hp <= 0) return;
   const queen=f.kind==='louhi';
   let h = null, d = 1e9;
-  for (const o of g.heroes) { const e = Math.hypot(o.x - f.x, o.z - f.z); if (o.hp > 0 && e < d && (!queen || Chapters.get(3).court(o)) && Land.permits(g.personal?.(o.id),f)) { d = e; h = o; } }
+  const side=g.area==='maa'?Land.boundary(f.x0,f.z0):null;
+  for (const o of g.heroes) {
+    const e=Math.hypot(o.x-f.x,o.z-f.z);
+    if(o.hp<=0 || e>=d || queen && !Chapters.get(3).court(o)) continue;
+    if(side!==null && Land.boundary(o.x,o.z)!==side || !Land.permits(g.personal?.(o.id),f)) continue;
+    d=e; h=o;
+  }
   if (!h && queen && f.awake) {
     Object.assign(f,{x:f.x0,z:f.z0,hp:f.maxHp,move:null,half:false,fan:null});
     g.shots=g.shots.filter(s=>!s.court);
@@ -98,7 +104,7 @@ const FOE = {
     }
     Object.assign(f,f.landing);
     let pinned=false;
-    for(const light of g.lights) if(lit(light,f,g.t+Math.min(0,f.t))) {
+    for(const light of g.lights) if(lit(light,f,g.t)) {
       pinned=true;
       g.credit(f,light.owner,light.access.q,light.access.chapter);
     }

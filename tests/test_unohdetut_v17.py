@@ -592,7 +592,7 @@ def test_m1_m2_map_all_fires(site, context, width, height):
     assert p.is_visible("[data-act=atlas]")
     p.tap("#resume")
     p.evaluate("""() => {
-      for(let n=4;n<=102;n++) {
+      for(let n=4;n<=103;n++) {
         Land.register(n,{name:'Maa '+n,land:{koti:[100*n,0,10,10]}});
         Chapters.add(n,()=>{throw Error('map loaded a chapter')});
       }
@@ -600,8 +600,8 @@ def test_m1_m2_map_all_fires(site, context, width, height):
     }""")
     p.tap("#atlas",timeout=2000)
     p.tap('[data-act="zoom"]')
-    assert p.locator('.region').count()==102
-    p.tap('[data-act="region102"]')
+    assert p.locator('.region').count()==103
+    p.tap('[data-act="region103"]')
     assert p.evaluate("[...Land.cache.keys()].join()===beforeMap && Chapters.loaded.size===2")
     p.tap('[data-act="home"]')
     destination = "metsa" if width == 360 else "2:selka"

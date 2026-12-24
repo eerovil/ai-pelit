@@ -288,6 +288,8 @@ const WorldLink = (() => {
   let retryLand=0, loadingLand=false;
   function preload() {
     const wanted=new Set([game.chapter]);
+    // The route from the old forest fires to Pohjola crosses the lake.
+    if(game.chapter===3 && Land.chapter(Land.here(game))===1) wanted.add(2);
     for(const key of Land.around(game.heroes[0])) for(const n of Land.needed(key)) wanted.add(n);
     Chapters.prune(wanted);
     const missing=[...wanted].filter(n=>!Chapters.get(n));

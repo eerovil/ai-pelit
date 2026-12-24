@@ -222,3 +222,71 @@ test('P2 a committed attack consumes light exposure, and a life flinches only on
   flinch(a,boss);
   assert.equal(boss.st,'idle');
 });
+
+test('P1 travel between discovered fires respects the crossing and keeps the ending',()=>{
+  const {join,w}=setup(),p=join('return',3,1);
+  const [shore,hill]=Saga.fires(3);
+  assert.deepEqual([shore,hill],Chapters.atlas.get(3).fires);
+  at(p,50,-68);
+  for(const fire of [shore,hill]) Saga.visit(p.h.path,fire,true);
+  command(w,p,{action:'travel:'+hill});
+  assert.equal(p.result.ok,false);
+  w.change(p,()=>{p.g.q=3;return true;});
+  for(const dest of [hill,shore]) {
+    command(w,p,{action:'travel:'+dest});
+    assert.equal(p.result.ok,true);
+    assert.equal(Saga.camp(p.g,p.h),dest);
+    assert.equal(p.g.q,3);
+  }
+});
+test('P2 changing spells discards a buffered press, even if switched straight back',()=>{
+  const {w,join}=setup(),p=join('switch',3,1);
+  at(p,51,-86);
+  command(w,p,{action:'glow'});
+  command(w,p,{cast:true,spell:1});
+  command(w,p,{action:'fire'});
+  command(w,p,{action:'glow'});
+  for(const input of [{spell:1},{spell:2,generation:99},{},{spell:0}]) {
+    command(w,p,{cast:true,...input});
+    w.step(.01);
+    assert.equal(p.g.q,1);
+    assert.equal(w.snapshot(p).lights.length,0);
+  }
+});
+test('P3 only finished errands preserve names in story order',()=>{
+  const b=Saga.fresh();
+  b.quests[8]=4;
+  b.quests[7]=3;
+  b.quests[6]=4;
+  assert.deepEqual(north.rescues(b),['aatos','otso']);
+  b.quests[7]=4;
+  assert.deepEqual(north.rescues(b),['aatos','helmi','otso']);
+});
+
+test('P2 the crossing stops a locked hero, pursuit, knockback, light and shots in both directions',()=>{
+  const {w,join}=setup(),p=join('early',3,1);
+  at(p,51,-87);
+  const x=p.h.x,z=p.h.z;
+  const a=w.place('maa'),f=newFoe('kehraaja',x,mid(-88));
+  a.heroes=[p.h];
+  a.foes=[f];
+  assert.ok(walk(p.g,p.h,0,-CELL,HERO.r));
+  assert.ok(walk(a,f,0,CELL,.35));
+  assert.equal(Land.boundary(f.x,f.z),'3:maki');
+  assert.equal(Land.boundary(p.h.x,p.h.z),3);
+  stepFoe(a,f,.01);
+  assert.equal(f.st,'idle');
+  w.light(a,p,x,z);
+  a.t=w.clock;
+  flinch(a,f);
+  assert.equal(f.st,'idle');
+  const hp=f.hp,life=p.h.hp;
+  const shot={x,z,dx:0,dz:-1,v:CELL,t:2,dmg:30};
+  a.shots=[{...shot,mine:true,type:3,radius:3,access:a.lights[0].access},
+    {...shot,mine:true,access:a.lights[0].access},
+    {...shot,z:mid(-88),dz:1,boundary:'3:maki'}];
+  stepShots(a,1);
+  assert.equal(f.hp,hp);
+  assert.equal(p.h.hp,life);
+  assert.equal(a.shots.length,0);
+});

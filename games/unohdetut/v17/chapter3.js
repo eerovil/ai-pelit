@@ -66,17 +66,17 @@ Chapters.add(3,()=>{
     louhi:{...KIND.hirvi,see:13,name:'Louhi',hint:'Valaise varjo Hohteella tai väistä sivulle!'}
   };
   const errands=[
-    {type:'find',giver:{name:'Salli',area:'3:niemi',x:12.5,z:4.5},
+    {type:'find',rescue:'aatos',giver:{name:'Salli',area:'3:niemi',x:12.5,z:4.5},
       targets:[{area:'3:niemi',x:6.5,z:5.5,label:'Seuraa laahausjälkeä'},
         {area:'3:niemi',x:3.5,z:6.5,label:'Nosta airo'}],
       enemy:'yosiipi',slot:0,kind:1,name:'Vene vailla soutajaa',story:'Miksi veistin kolme hankainta?',
       task:'Etsi veneen airo',end:'Aatos souti yhdellä kädellä.',reward:'Airoterä'},
-    {type:'find',giver:{name:'Kelloseppä',area:'3:sirppi',x:7.5,z:4.5},
+    {type:'find',rescue:'helmi',giver:{name:'Kelloseppä',area:'3:sirppi',x:7.5,z:4.5},
       targets:[{area:'3:sirppi',x:5.5,z:7.5,label:'Tutki kelloa'},
         {area:'3:sirppi',x:5.5,z:8.5,label:'Lausu Hohde',glow:true}],
       enemy:'kehraaja',slot:0,kind:2,name:'Äänetön kello',story:'Varjo heiluu. Kello ei. Salli opettaa Hohteen.',
       task:'Valaise kellon kuva',end:'Helmi! Sinähän soitit aamun.',reward:'Kajonkaari'},
-    {type:'hunt',giver:{name:'Metsästäjä',area:'3:sirppi',x:21.5,z:13.5},
+    {type:'hunt',rescue:'otso',giver:{name:'Metsästäjä',area:'3:sirppi',x:21.5,z:13.5},
       targets:[{area:'3:sirppi',x:26.5,z:7.5,label:'Valkoinen Yösiipi'}],
       enemy:'valkosiipi',slot:0,kind:3,name:'Valkoinen sulka',story:'Lintu matkii poikani vihellystä.',
       task:'Kukista valkoinen Yösiipi',end:'Otso vastaa metsästä.',reward:'Yösauva'}
@@ -105,6 +105,7 @@ Chapters.add(3,()=>{
   const crack={x:mid(51),z:mid(-86)};
   return {areas,spots,errands,enemies,letters:{y:'yosiipi',V:'valkosiipi',j:'kehraaja',P:'louhi'},
     last:3,boss:'louhi',crack,
+    rescues:b=>Saga.tasks(3).filter(e=>b.quests[e.index]===4).map(e=>e.rescue),
     court:o=>o.x>=mid(42) && o.x<=mid(61) && o.z>=mid(-101) && o.z<=mid(-93),
     landing:h=>({x:clamp(h.x,mid(46),mid(57)),z:clamp(h.z,mid(-100),mid(-94))}),
     goals:['Seuraa punaista lankaa','Valaise Kuunsirpin halkeama','Kukista Louhi','Luku 3 on valmis'],
