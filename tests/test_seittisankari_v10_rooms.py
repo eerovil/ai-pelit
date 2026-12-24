@@ -42,16 +42,16 @@ def phone(site, browser):
 
 def room(phone, n=2):
     host = phone("Testi1")
-    host.click("#friends")
-    host.click("#aipr-create")
+    host.tap("#friends")
+    host.tap("#aipr-create")
     host.wait_for_function("AiPelitRooms.isHost && AiPelitRooms.members.length === 1")
     code = host.evaluate("AiPelitRooms.code")
     pages = [host]
     for i in range(1, n):
         p = phone("Testi" + str(i + 1))
-        p.click("#friends")
+        p.tap("#friends")
         p.fill("#aipr-codeIn", code)
-        p.click("#aipr-joinBtn")
+        p.tap("#aipr-joinBtn")
         p.wait_for_function("AiPelitRooms.inRoom")
         pages.append(p)
     host.wait_for_function(f"AiPelitRooms.members.filter(p => p.on).length === {n}")
@@ -59,7 +59,7 @@ def room(phone, n=2):
 
 
 def start(pages):
-    pages[0].click("#aipr-start")
+    pages[0].tap("#aipr-start")
     for p in pages:
         p.wait_for_function(READY, timeout=15000)
 
@@ -117,7 +117,7 @@ def test_the_guest_on_the_roof_wins_and_every_phone_ends_on_one_result(phone):
 
 def test_the_free_mode_has_no_goal_and_starts_by_the_tower(phone):
     host, guest = room(phone, 2)
-    host.click("#ss-room button[data-m='vapaa']")
+    host.tap("#ss-room button[data-m='vapaa']")
     start([host, guest])
     for p in (host, guest):
         assert p.evaluate("net.mode") == "vapaa"

@@ -28,11 +28,11 @@ def test_a_fresh_phone_wears_the_hero_suit_and_the_menu_has_asu(site, context):
 
 def test_a_pick_is_saved_for_every_3d_game_and_redresses_the_hero(site, context):
     page = open_game(site, context)
-    page.click("#asu")
+    page.tap("#asu")
     # The common set and the seasons' costumes, the game's own suit first.
     ids = page.evaluate("AiPelitOutfits.list().map(o => o.id)")
     assert ids[0] == "sankari" and {"haalari", "yosankari", "vampyyri", "kurpitsa", "harry", "joulupukki"} <= set(ids)
-    page.click("[data-asu=vampyyri]")
+    page.tap("[data-asu=vampyyri]")
     assert page.evaluate(f"localStorage.getItem('{SHARED}')") == '"vampyyri"'
     assert page.evaluate(f"localStorage.getItem('ai-pelit:_asut:seittisankari')") == '"vampyyri"'
     page.evaluate("AiPelitOutfits.close()")
@@ -41,7 +41,7 @@ def test_a_pick_is_saved_for_every_3d_game_and_redresses_the_hero(site, context)
     assert looks(page) == {"me": "vampyyri"}
     # Picked again mid-play: the hero is rebuilt in the new one, in the same place.
     page.evaluate("AiPelitOutfits.open()")
-    page.click("[data-asu=yosankari]")
+    page.tap("[data-asu=yosankari]")
     page.wait_for_function("L3D.looks().me === 'yosankari'")
     assert page.errors == []
 
@@ -55,7 +55,7 @@ def test_an_open_game_follows_a_pick_made_in_another_3d_game(site, context):
     other.goto(site.url + "games/pulkkamaki/v10/")
     other.wait_for_function("window.AiPelitOutfits && outfit")
     other.evaluate("AiPelitOutfits.open()")
-    other.click("[data-asu=muumio]")
+    other.tap("[data-asu=muumio]")
     other.close()
     # Back in view (another tab, or the page cache): the hero, and what friends are sent, follow.
     page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
@@ -75,10 +75,10 @@ def test_a_pulkkamaki_riders_pick_carries_over(site, context):
 def test_the_story_cutscene_hero_wears_the_outfit(site, context):
     context.add_init_script(f"localStorage.setItem('{SHARED}', '\"kurpitsa\"')")
     page = open_game(site, context)
-    page.click("#story")
-    page.click("#chList button >> nth=0")
+    page.tap("#story")
+    page.tap("#chList button >> nth=0")
     page.wait_for_function("mode === 'cut'")
-    page.click("#cut")                                  # past the city shot, to Kallio and the hero
+    page.tap("#cut")                                  # past the city shot, to Kallio and the hero
     page.wait_for_function("L3D.looks().sankari === 'kurpitsa'")
     got = looks(page)
     assert got["kallio"] == page.evaluate("CUT_COL.K")    # the others keep their own looks
@@ -101,11 +101,11 @@ def test_friends_see_each_others_outfits_and_the_name_colours_stay(phone):
     assert cols == host.evaluate("HERO_COLS.slice(0, 2)")
     # A pick mid-round reaches the other phone.
     guest.evaluate("AiPelitOutfits.open()")
-    guest.click("[data-asu=noita]")
+    guest.tap("[data-asu=noita]")
     host.wait_for_function(f"L3D.looks()['{gid}'] === 'noita'", timeout=10000)
     # And the host's, here or in another 3D game while its page was out of view.
     host.evaluate("AiPelitOutfits.open()")
-    host.click("[data-asu=haamu]")
+    host.tap("[data-asu=haamu]")
     guest.wait_for_function(f"L3D.looks()['{hid}'] === 'haamu'", timeout=10000)
     host.evaluate("localStorage.setItem('ai-pelit:_asut:3d', '\"muumio\"'); document.dispatchEvent(new Event('visibilitychange'))")
     guest.wait_for_function(f"L3D.looks()['{hid}'] === 'muumio'", timeout=10000)
