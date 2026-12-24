@@ -15,7 +15,7 @@ const Saga = (() => {
     ['+3 riimuun','+0,3 m räjähdykseen','+8 tulen sanaan']
   ];
   const fresh = () => ({role:0,stats:[0,0,0],skills:[0,0,0],quests:Array(300).fill(0),
-    potions:0,items:[0,0],weapon:0,coat:0,fires:'00'.repeat(100)});
+    bag:[],worn:[-1,-1,-1],queue:[],charm:0,potions:0,items:[0,0],weapon:0,coat:0,fires:'00'.repeat(100)});
   const left = (h,key) => h.lvl-1-h.path[key].reduce((a,b)=>a+b,0);
   function derive(h) {
     const b=h.path;
@@ -23,11 +23,74 @@ const Saga = (() => {
     h.maxHp=hpAt(h.lvl)+12*b.stats[1]+5*b.coat;
     h.hp=Math.min(h.hp,h.maxHp);
   }
+  const fields=['weapon','coat','charm'];
+  function find(level,kind,chapter) {
+    const foe=KIND[kind];
+    const slot=foe.charm || kind==='kanto' || kind==='uppo'?2:
+      foe.coat || kind==='susi'?1:0;
+    const power=Math.max(level,chapter)+(foe.boss?4:0)+chapter-1;
+    return {slot,power,chapter,rare:foe.boss?2:power>=4?1:0};
+  }
+  function add(b,item) {
+    if(b.bag.length<24) b.bag.push({...item,new:true});
+    else {
+      // Stack identical waiting finds. Only the first is sent to the phone.
+      const same=b.queue.find(x=>x.slot===item.slot && x.power===item.power &&
+        x.chapter===item.chapter && x.name===item.name && x.rare===item.rare);
+      if(same) same.count++;
+      else b.queue.push({...item,count:1});
+    }
+    sync(b);
+  }
+  function sync(b) {
+    fields.forEach((key,i)=>{
+      b[key]=b.bag[b.worn[i]]?.power||0;
+      if(i<2) b.items[i]=Math.max(0,...b.bag.map(x=>x.slot===i?x.power:0));
+    });
+  }
+  function weakest(b) {
+    return b.bag.reduce((best,x,i)=>!b.worn.includes(i) &&
+      (best<0 || x.power<b.bag[best].power)?i:best,-1);
+  }
+  function view(b,n) {
+    const {queue,...rest}=b;
+    return {...rest,quests:b.quests.slice(0,n===1?2:n*3),
+      offer:queue[0],pending:queue.reduce((sum,x)=>sum+x.count,0)};
+  }
+  function equipment(b,a) {
+    if(a==='swap' || a==='skip') {
+      if(!b.queue.length) return false;
+      const offer=b.queue[0];
+      if(a==='swap') {
+        const {count,...item}=offer;
+        b.bag[weakest(b)]={...item,new:true};
+      }
+      if(!--offer.count) b.queue.shift();
+    } else {
+      const match=/^(use|off|seen|wear)(\d{1,2})$/.exec(a);
+      if(!match) return false;
+      let [,op,index]=match;
+      let i=Number(index);
+      if(op==='wear') {
+        // Cached v3/v4 clients toggle the best piece of a kind.
+        if(i>1 || !b.items[i]) return false;
+        op=b[fields[i]]===b.items[i]?'off':'use';
+        i=op==='off'?b.worn[i]:b.bag.findIndex(x=>x.slot===i && x.power===b.items[i]);
+      }
+      const item=b.bag[i];
+      if(!item) return false;
+      const worn=b.worn[item.slot]===i;
+      if(op==='seen'?!item.new:(op==='off')!==worn) return false;
+      item.new=false;
+      if(op!=='seen') b.worn[item.slot]=worn?-1:i;
+    }
+    sync(b);
+    return true;
+  }
   function loot(h,kind,area,chapter) {
     const b=h.path;
     b.potions++;
-    const slot=KIND[kind].coat || ['susi','kanto'].includes(kind)?1:0;
-    b.items[slot]=Math.max(b.items[slot],Math.max(h.lvl,chapter)+(KIND[kind].boss?4:0)+chapter-1);
+    add(b,find(h.lvl,kind,chapter));
     if (area==='metsa' || chapter>1) tasks(chapter).forEach(({enemy,index:i})=>{
       if (kind===enemy && [1,2].includes(b.quests[i])) b.quests[i]++;
     });
@@ -35,6 +98,25 @@ const Saga = (() => {
   function restore(path) {
     const b=structuredClone(path);
     while(b.quests.length<300) b.quests.push(0);
+    if(!b.bag) {
+      b.bag=[];
+      b.worn=[-1,-1,-1];
+      b.queue=[];
+      b.charm=0;
+      b.items.forEach((best,slot)=>{
+        const worn=b[fields[slot]];
+        if(worn) b.worn[slot]=b.bag.length;
+        for(const power of new Set([worn,best])) if(power) {
+          const item={slot,power,chapter:1,rare:power>=4?1:0};
+          if(power===best) for(const n of [1,2]) {
+            if(n===2 && !b.quests.slice(3,6).includes(4)) continue;
+            for(const task of tasks(n)) if(task.slot===slot && b.quests[task.index]===4)
+              Object.assign(item,{name:task.reward,chapter:n,rare:2});
+          }
+          b.bag.push(item);
+        }
+      });
+    }
     return b;
   }
   function tasks(n) {
@@ -88,15 +170,12 @@ const Saga = (() => {
       b.potions--;
       h.hp=Math.min(h.maxHp,h.hp+Math.ceil(h.maxHp*.4));
       g.fx.push(['heal',h.x,h.z]);
-    } else if (/^wear[01]$/.test(a) && b.items[i]) {
-      const field=i?'coat':'weapon';
-      b[field]=b[field]===b.items[i]?0:b.items[i];
     } else if (/^quest[0-9]{1,3}$/.test(a) && [0,3].includes(b.quests[i])) {
       const n=AREAS[g.area].chapter||1;
       const task=tasks(n).find(e=>e.index===i);
       if(!task || n===1 && g.area!=='kyla') return false;
       const slot=task.slot;
-      if (++b.quests[i]===4) b.items[slot]=Math.max(h.lvl+3*n,b.items[slot]+1);
+      if (++b.quests[i]===4) add(b,{slot,power:Math.max(h.lvl+3*n,(b.items[slot]||0)+1),chapter:n,name:task.reward,rare:2});
     } else if (a.startsWith('travel:') && camp(g,h)) {
       const dest=a.slice(7);
       if (!visit(b,dest) || dest===camp(g,h)) return false;
@@ -106,13 +185,21 @@ const Saga = (() => {
       g.rest=restAt({...g,area},+x,+z);
       enter(g,area,g.rest);
       g.fx.push(['area']);
-    } else return false;
+    } else if(!equipment(b,a)) return false;
     derive(h);
     return true;
   }
   function valid(b,lvl) {
     const count=x=>Number.isSafeInteger(x) && x>=0;
     const ranks=(v,n)=>Array.isArray(v) && v.length===n && v.every(count);
+    const piece=x=>x && count(x.slot) && x.slot<3 && count(x.power) && x.power>0 &&
+      count(x.chapter) && x.chapter>0 && count(x.rare) && x.rare<=2;
+    if(b && b.bag!==undefined && !(Array.isArray(b.bag) && b.bag.length<=24 &&
+      b.bag.every(piece) && Array.isArray(b.worn) && b.worn.length===3 &&
+      b.worn.every((i,s)=>Number.isInteger(i) && (i===-1 || b.bag[i]?.slot===s) &&
+        (b.bag[i]?.power||0)===b[fields[s]]) &&
+      Array.isArray(b.queue) && (!b.queue.length || b.bag.length===24) &&
+      b.queue.every(x=>piece(x) && count(x.count) && x.count>0))) return false;
     return b && count(b.role) && b.role<=3 && (!b.role || lvl>=2) &&
       ranks(b.stats,3) && ranks(b.skills,3) && left({lvl,path:b},'stats')>=0 &&
       left({lvl,path:b},'skills')>=0 && (!b.skills.some(Boolean) || b.role && b.skills[0]) &&
@@ -120,6 +207,6 @@ const Saga = (() => {
       count(b.potions) && (ranks(b.quests,2)||ranks(b.quests,300)) && b.quests.every(x=>x<=4) &&
       typeof b.fires==='string' && /^(?:[0-9a-f]{2}){100,}$/.test(b.fires);
   }
-  return {restore,tasks,fires,visit,fresh,valid,left,derive,loot,camp,act,roles,trees,effects,errands:ERRANDS};
+  return {find,weakest,view,restore,tasks,fires,visit,fresh,valid,left,derive,loot,camp,act,roles,trees,effects,errands:ERRANDS};
 })();
 if (typeof window==='undefined') globalThis.Saga=Saga;

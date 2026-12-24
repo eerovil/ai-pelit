@@ -1,4 +1,4 @@
-"""Unohdetut v4 (#722): chapters 1 and 2 of the big role-playing game.
+"""Unohdetut v5 (#728): chapters 1 and 2 of the big role-playing game.
 
 The rules (world.js, foes.js, chapters.js are plain functions) are tested in the page on games of their
 own, the rest by playing with fingers. Case numbers (A1...) are the acceptance cases on the issue."""
@@ -407,7 +407,7 @@ def test_reconnect_during_smith_dialogue_never_grants_local_sword(site, context)
     p.evaluate("reply(); startTalk('paja')")
     p.wait_for_function("sent.some(m=>m.talk==='paja')")
     p.evaluate("ws.onclose({code:1006})")
-    p.wait_for_function('sent.filter(m=>m.v===4).length===2')
+    p.wait_for_function('sent.filter(m=>m.v===5).length===2')
     assert p.evaluate("sent.at(-1).talk===null && mode==='play' && $('talk').hidden")
     p.evaluate("""() => {
       reply(); startTalk('paja');
@@ -477,7 +477,7 @@ def test_v3_one_choice_waits_for_its_own_reply(site, context):
     }""")
     p.tap('#go')
     p.wait_for_function('window.sent.length===1')
-    assert p.evaluate('sent[0].v===4 && !sent[0].save.path')
+    assert p.evaluate('sent[0].v===5 && !sent[0].save.path')
     p.evaluate('reply()')
     p.tap('#bag')
     p.tap('[data-act="role3"]')
