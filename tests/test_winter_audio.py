@@ -7,16 +7,16 @@ pytestmark = pytest.mark.games("hiihto", "jaalautta", "makihyppy", "pulkkamaki",
 
 @pytest.mark.alone
 @pytest.mark.parametrize("game,clip,old,event", [
-    ("hiihto/v18", "suksi", "lumi", "swish()"),
-    ("jaalautta/v7", "railo", "jaa", """
+    ("hiihto/v19", "suksi", "lumi", "swish()"),
+    ("jaalautta/v8", "railo", "jaa", """
         soundsOf(null);
         soundsOf({seals: [], warn: []});
         soundsOf({seals: [], warn: [1]});
         soundsOf(null);
     """),
-    ("makihyppy/v15", "hyppyri", "suhahdus", "th = {}; takeOff(); th = null"),
-    ("pulkkamaki/v10", "pulkka", "lumi", "onMyEvent('land')"),
-    ("curling/v6", "kivi", "puu", "clack()"),
+    ("makihyppy/v16", "hyppyri", "suhahdus", "th = {}; takeOff(); th = null"),
+    ("pulkkamaki/v11", "pulkka", "lumi", "onMyEvent('land')"),
+    ("curling/v7", "kivi", "puu", "clack()"),
 ])
 def test_winter_audio(site, context, game, clip, old, event):
     site.build(ROOT / "games")

@@ -123,7 +123,7 @@ def test_cue_decode_failure_does_not_block_music_and_retries_on_tap(site, contex
         return start.apply(this, args);
       };
     }""")
-    page.goto(site.url + "games/pasianssi/v3/")
+    page.goto(site.url + "games/pasianssi/v4/")
     page.tap("#ai-pelit-back")
     page.wait_for_function("loops === 1")
     assert not page.evaluate("AiPelitTausta.effect()")
@@ -151,7 +151,7 @@ def test_piano_first_gesture_starts_song_and_late_music_waits_for_menu(site, con
         return buf;
       };
     }""")
-    page.goto(site.url + "games/piano/v12/")
+    page.goto(site.url + "games/piano/v13/")
     page.tap("#go")
     page.wait_for_function("!!window.resumeTheme")
     page.evaluate("resumeTheme()")

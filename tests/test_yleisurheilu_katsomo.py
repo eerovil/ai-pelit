@@ -4,7 +4,7 @@ figure there on every phone.
 
 The events' versions (on yleisurheilu-9 from #395, Moukarinheitto still on yleisurheilu-7):
 games/pituushyppy/v21, games/keihas/v21, games/kuula/v15, games/korkeushyppy/v18,
-games/seivashyppy/v19, games/moukari/v17, games/makihyppy/v15, games/saappaanheitto/v4,
+games/seivashyppy/v19, games/moukari/v17, games/makihyppy/v16, games/saappaanheitto/v4,
 games/uimahyppy/v2.
 """
 
@@ -21,7 +21,7 @@ EVENTS = {
     "korkeushyppy/v18": "drawAthlete",
     "seivashyppy/v19": "drawRunner",
     "moukari/v17": "drawThrower",
-    "makihyppy/v15": "drawJumper",
+    "makihyppy/v16": "drawJumper",
     "saappaanheitto/v4": "drawAthlete",
     "uimahyppy/v2": "drawDiverAt",
 }

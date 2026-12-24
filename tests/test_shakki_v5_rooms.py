@@ -23,7 +23,7 @@ def phones(site, browser):
         p.errors = []
         p.on("pageerror", lambda e: p.errors.append(str(e)))
         relay.attach(p)
-        p.goto(site.url + "games/shakki/v4/")
+        p.goto(site.url + "games/shakki/v5/")
         p.wait_for_function("view.s > 0")
         return p
 

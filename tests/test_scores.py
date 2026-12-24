@@ -15,8 +15,8 @@ ADMIN_KEY = "avain"
 # The newest version of each game played here: the high-score library working in the game as it is.
 PUHELINKOPPI = "games/puhelinkoppi/v10/"
 SORMISKEITTI = "games/sormiskeitti/v11/"
-HIIHTO = "games/hiihto/v18/"
-PIANO = "games/piano/v12/"
+HIIHTO = "games/hiihto/v19/"
+PIANO = "games/piano/v13/"
 VUORISTORATA = "games/vuoristorata/v13/"
 
 # Plays one Sormiskeitti round synchronously through the game's own step(), so the result does not
@@ -602,7 +602,7 @@ def test_pasianssi_chip_on_a_fresh_menu_opens_the_chosen_draw_modes_list(site, c
         ("pasianssi", "veto3", b): {"score": 300, "version": 1},
     }
     page = context.new_page()
-    page.goto(site.url + "games/pasianssi/v3/")
+    page.goto(site.url + "games/pasianssi/v4/")
     page.click("#ai-pelit-tulokset-nappi")
     page.wait_for_selector("text=Aino")
     assert page.locator("text=Ei verkkoyhteyttä").count() == 0

@@ -4,7 +4,7 @@ import pytest
 
 from conftest import ROOT, turn
 
-URL = "games/pukin-reki/v1/"
+URL = "games/pukin-reki/v2/"
 SIZES = [(360, 640), (360, 740), (390, 844), (740, 360)]
 ROUND, SAVE = "ai-pelit:pukin-reki:kierros", "ai-pelit:pukin-reki:tallenne"
 

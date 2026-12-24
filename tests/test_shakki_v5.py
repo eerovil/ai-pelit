@@ -4,7 +4,7 @@ import pytest
 
 from conftest import ROOT, turn
 
-URL = "games/shakki/v4/"
+URL = "games/shakki/v5/"
 
 
 def open_game(site, context, size=None):

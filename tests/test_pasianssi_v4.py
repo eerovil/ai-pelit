@@ -4,7 +4,7 @@ import pytest
 
 from conftest import ROOT, turn
 
-URL = "games/pasianssi/v3/"
+URL = "games/pasianssi/v4/"
 
 
 def open_game(site, context):
