@@ -291,7 +291,6 @@ test('T5 recovery around the ferry transaction and replay from a later chapter',
     assert.equal(restored.g.q,failure==='after'?4:3);
   }
   const {w,join}=setup(),p=join('later',4,3);
-  Chapters.add(5,()=>({last:6,areas:{}}));
   w.change(p,()=>Object.assign(p.g,{chapter:5,q:1,first:2,seen:2}));
   at(p,51,-160);
   command(w,p,{talk:'lautta',pause:true});
