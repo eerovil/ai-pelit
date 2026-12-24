@@ -169,3 +169,33 @@ test('F4 only contributing heroes receive the fragment, even when away at victor
   command(w,p,{action:'answer'});
   assert.equal(next.g.rev,rev);
 });
+
+test('F3 both hut doors have a walkable approach beside the flour trail',()=>{
+  const {join}=setup(),p=join('baker');
+  for(const x of [48,54]) {
+    at(p,x,-185);
+    assert.equal(Land.tile(x,-186),'b');
+    assert.equal(Land.tile(x,-185),'.');
+    assert.ok(fits(p.g,p.h.x,p.h.z,HERO.r));
+  }
+});
+
+test('F5 old errands lead along local paths when both middle chapters are unloaded',()=>{
+  const {join}=setup(),p=join('walker');
+  Chapters.prune(new Set([5]));
+  Land.trim(new Set());
+  try {
+    for(const [x,z] of [[45,-190],[59,-190],[52,-195],[51,-180],[51,-165]]) {
+      at(p,x,z);
+      for(const goal of [{x:mid(8),z:mid(7)},{x:mid(47),z:mid(-18)}]) {
+        const step=Land.guide(p.g,goal);
+        assert.equal(Land.chapter(Land.region(Math.floor(step.x/CELL),Math.floor(step.z/CELL))),5);
+        assert.ok(step.z>p.h.z || step.x!==p.h.x);
+        assert.ok(fits({...p.g,ground:null},step.x,step.z,HERO.r));
+      }
+    }
+  } finally {
+    Chapters.get(3); Chapters.get(4);
+    Land.trim(new Set());
+  }
+});

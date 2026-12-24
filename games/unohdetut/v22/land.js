@@ -233,7 +233,8 @@ const Land=(()=>{
     if(g.chapter>=5 && !Chapters.loaded.has(4)) {
       const from=chapter(region(x,z)),to=chapter(region(Math.floor(goal.x/CELL),Math.floor(goal.z/CELL)));
       if(from<=3 && to>=5) goal={x:mid(52),z:mid(-106)};
-      if(from>=5 && to<=3) goal=millExit();
+      // A route to older errands may already point at the far bank in Tuonela.
+      if(from>=5 && to<=4) goal=millExit();
     }
     const tx=Math.floor(goal.x/CELL),tz=Math.floor(goal.z/CELL);
     if(Math.hypot(tx-x,tz-z)<3) return goal;
