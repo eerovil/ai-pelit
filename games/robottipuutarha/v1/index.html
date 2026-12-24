@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="fi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <title>Robottipuutarha</title>
+    <link rel="stylesheet" href="tyyli.css" />
+  </head>
+  <body>
+    <section id="luokat" class="ruutu" hidden>
+      <div class="sisus">
+        <h1>Robottipuutarha</h1>
+        <p>Robotti hoitaa puutarhaa, mutta se osaa vain totella. Sinä kirjoitat sen ohjelman.</p>
+        <h2>Monennellako luokalla olet?</h2>
+        <div id="luokkanapit"></div>
+        <p class="pieni">Luokka valitsee, mistä aloitat. Jos koodaus on ihan uutta, aloita alueelta 1: helpommat alueet ovat aina auki.</p>
+      </div>
+    </section>
+    <section id="kartta" class="ruutu" hidden>
+      <header><button id="vaihda" type="button"></button><span id="saalis"></span></header>
+      <nav id="alueet"></nav>
+      <div id="alue"></div>
+    </section>
+    <main id="peli" class="ruutu" hidden>
+      <header><button id="kartalle" type="button">Kartta</button><b id="otsikko"></b><span id="puutarhat"></span></header>
+      <canvas id="puutarha"></canvas>
+      <div id="kaista"></div>
+      <div id="ohjelma"></div>
+      <div id="paletti"></div>
+      <div id="napit">
+        <button id="aja" type="button"></button>
+        <button id="kumoa" type="button" aria-label="Kumoa">↩</button>
+        <button id="alkuun" type="button" aria-label="Aloita ohjelma alusta">🗑</button>
+        <button id="vihje" type="button" aria-label="Vihje">💡</button>
+        <button id="python" type="button">Python</button>
+      </div>
+    </main>
+    <section id="kortti" hidden><div id="kortinsisus" role="dialog" aria-modal="true"></div></section>
+    <script src="../../../lib/aanet-5/aanet.js"></script>
+    <script src="../../../lib/tausta-1/soitin.js"></script>
+    <script>window.AiPelitTausta?.select(['../musiikki-9/rauha', .745], {});</script>
+    <script src="kieli.js"></script>
+    <script src="tasot.js"></script>
+    <script src="piirto.js"></script>
+    <script src="muokkain.js"></script>
+    <script src="peli.js"></script>
+    <script src="../../../back.js"></script>
+  </body>
+</html>
