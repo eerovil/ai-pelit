@@ -74,6 +74,9 @@ CASES = {
     "myrskysaari": ([GO], "playing()", [RIGHT, UP, ("Space", "jumpPtr !== null", "jumpPtr === null")]),
     "orava": ([GO], "S && S.mode", [
         ("KeyD", "input.right", "!input.right"), ("ArrowUp", "input.up", "!input.up"), ("Space", "document.querySelector('#jump').classList.contains('on')", "!document.querySelector('#jump').classList.contains('on')")]),
+    "palikkamaa": ([click("#goSurvive")], "screenNow === 'play'", [
+        ("KeyD", "input.mx > 0.9", "input.mx === 0"), ("ArrowUp", "input.my < -0.9", "input.my === 0"), ("Space", "input.jump", "!input.jump"),
+        ("KeyC", "input.down", "!input.down", "G.mode = 'vapaa'; G.fly = true")]),
     "pallorata": ([click("#aloita")], "round.phase === 'run'", [("KeyD", "ball.aimX > 0.5", None)]),
     "pesis": ([GO], "players.length === 18", [
         ("Space", "pressed.bat > 0", None, "mode = () => 'bat'"),

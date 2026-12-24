@@ -126,6 +126,9 @@ function die(why) {
 function wakeUp() {
   const p = G.p, b = G.bed && blockAt(G.w, ...G.bed) === B.BED ? G.bed : null;
   let s = G.w.spawn; if (b) s = { x: b[0] + 0.5, y: b[1] + 0.56, z: b[2] + 0.5 };
+  // Under a low ceiling there is no room on top of the bed: wake on the floor beside it.
+  if (b && bumps(G.w, s.x, s.y, s.z, p.hw, p.h)) for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]])
+    if (stands(G.w, b[0] + dx, b[1] - 1, b[2] + dz) && !bumps(G.w, s.x + dx, b[1], s.z + dz, p.hw, p.h)) { s = { x: s.x + dx, y: b[1], z: s.z + dz }; break; }
   Object.assign(p, { x: s.x, y: s.y, z: s.z, vx: 0, vy: 0, vz: 0, hp: HP, food: Math.max(12, p.food), air: AIR, fell: 0, hurt: 0 });
   while (p.y < WY && bumps(G.w, p.x, p.y, p.z, p.hw, p.h)) p.y++;   // built over meanwhile
   G.mobs = G.mobs.filter(m => !m.bad); G.shots = []; G.spawnIn = 12; G.dead = false;

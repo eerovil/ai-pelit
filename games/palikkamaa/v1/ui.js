@@ -19,7 +19,7 @@ function menuTexts() {
 function start(mode, fresh) {
   const s = saved(mode); if (s && s.broken && !fresh) return $('sub').textContent = 'Tallennettua maailmaa ei voitu lukea. Sitä ei ole poistettu.';
   if (V3.failed) return $('sub').textContent = 'Tämä puhelin ei osaa piirtää 3D-pelejä.';
-  show('wait');
+  G = null; show('wait');   // the world before this one must not pass for the new one
   // Two frames, so the words are on the screen before the phone gets busy.
   requestAnimationFrame(() => setTimeout(() => {
     try { if (s && !fresh) loadGame(mode); else newGame(mode, Math.floor(Math.random() * 2147483647)); }

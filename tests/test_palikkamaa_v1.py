@@ -155,7 +155,8 @@ def test_monsters_come_in_the_dark_not_by_torches_and_burn_by_day(site, context)
     rules(page)
     out = page.evaluate("""() => { const tries = () => { G.mobs = []; for (let i = 0; i < 400; i++) realLurk(); return G.mobs.length; };
       G.time = 0.3; const day = tries(); G.time = 0.8; const dark = tries();
-      for (let x = 50; x < 110; x += 6) for (let z = 50; z < 110; z += 6) setBlock(G.w, x, 21, z, B.TORCH); const lit = tries();
+      for (let x = 50; x < 110; x += 6) for (let z = 50; z < 110; z += 6) setBlock(G.w, x, 21, z, B.TORCH);
+      tries(); const lit = G.mobs.filter(m => m.x < 110 && m.z < 110).length;   // a monster may stand just outside the field, where no torch is
       G.time = 0.3; G.mobs = []; addMob('morko', 80.5, 21, 65.5); for (let i = 0; i < 240; i++) step(1 / 60);
       return { day, dark, lit, burnt: G.mobs.length }; }""")
     assert out["day"] == 0 and out["dark"] >= 3 and out["lit"] == 0 and out["burnt"] == 0
@@ -198,6 +199,33 @@ def test_death_leaves_the_goods_and_keeps_the_tools(site, context):  # A9
     assert page.evaluate("[count(B.PLANK), count(I.COAL)]") == [7, 3]
     # Without a bed: the start.
     assert page.evaluate("G.bed = null; hurt(20, 'Testi'); wakeUp(); dist2(G.p.x - G.w.spawn.x, G.p.z - G.w.spawn.z)") < 0.1
+
+
+def test_waking_under_a_low_ceiling_stays_indoors(site, context):  # A9
+    page = open_page(site, context)
+    rules(page)
+    # A hut two blocks high, 3 x 3 inside, the bed in one corner; then one three blocks high.
+    hut = """h => { for (let y = 21; y <= 21 + h; y++) for (let z = 78; z <= 82; z++) for (let x = 78; x <= 82; x++) {
+        const wall = y === 21 + h || x === 78 || x === 82 || z === 78 || z === 82; setBlock(G.w, x, y, z, wall ? B.PLANK : 0); }
+      setBlock(G.w, 79, 21, 79, B.BED); G.bed = [79, 21, 79]; Object.assign(G.p, { x: 95.5, y: 21, z: 95.5 }); hurt(20, 'Testi'); wakeUp();
+      return [Math.floor(G.p.x), Math.round(G.p.y * 100) / 100, Math.floor(G.p.z), bumps(G.w, G.p.x, G.p.y, G.p.z, G.p.hw, G.p.h)]; }"""
+    assert page.evaluate(hut, 2) == [80, 21, 79, False]
+    assert page.evaluate(hut, 3) == [79, 21.56, 79, False]
+
+
+def test_a_second_world_waits_until_it_is_made(site, context):
+    page = open_page(site, context)
+    begin(page, field=False)
+    page.click("#pause")
+    page.click("#toMenu")
+    page.evaluate("""() => { window.oldWorld = G.w; window.seen = [];
+      const was = show; show = n => { seen.push([n, !!G && G.w !== oldWorld, G ? V3.pending() : -1]); was(n); }; }""")
+    page.click("#goFree")
+    page.wait_for_function("screenNow === 'play'")
+    seen = page.evaluate("seen")
+    assert [s[0] for s in seen] == ["wait", "play"]
+    assert seen[1][1:] == [True, 0], "the new world is made and drawn before play"
+    assert page.evaluate("JSON.parse(localStorage.getItem('ai-pelit:palikkamaa:vapaa')).seed === G.w.seed"), "saved at its start"
 
 
 def test_reload_and_turning_keep_the_world(site, context):  # A10

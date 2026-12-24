@@ -82,7 +82,7 @@
   // the looking finger; aim: a key whose finger the mouse moves instead while it is held. The key
   // named Mouse is what a click then does.
   // regrip: the game forgets the stick when another finger lifts, so it is taken again.
-  /* global BTN, W, H, buttons, button, jumpBtn, useBtn, btns, controls, thumbTop, layout, mode, L,
+  /* global BTN, W, H, buttons, button, home, jumpBtn, useBtn, btns, controls, thumbTop, layout, mode, L,
      laneX, laneW, hitY, skating, skatePads, vButton, phase, look, eye, lookPtr, painting, playing */
   function id(name) { return function () { return buttons().find(function (b) { return b.id === name || b.k === name; }); }; }
   function named(name) { return function () { return buttons()[name]; }; }
@@ -146,6 +146,7 @@
     mohkale: { sticks: stick, keys: { Space: '#dig', Enter: { at: '#leave', click: true } }, hint: 'WASD: liiku · Välilyönti: kaiva · Enter: lähde' },
     myrskysaari: { sticks: stick, keys: jump.keys, hint: jump.hint, look: { on: function () { return playing(); }, mine: lookFinger } },
     orava: { sticks: [{ at: '#stick' }], keys: { Space: '#jump' }, hint: 'WASD: liiku · Välilyönti: hyppää' },
+    palikkamaa: { sticks: [{ at: function () { return home(); } }], keys: { Space: '#up', KeyC: '#downB' }, hint: 'WASD: liiku · Välilyönti: hyppää · C: alas' },
     pallorata: { sticks: [{ at: MIDDLE, slide: 420, axis: 'x' }], hint: 'A D: ohjaa palloa' },
     pesis: {
       keys: { Space: pesis('bat'), Left: pesis('foot', 1), Right: pesis('foot', 2), Digit1: pesis('throw', 1), Digit2: pesis('throw', 2), Digit3: pesis('throw', 3), Digit4: pesis('throw', 4) },
