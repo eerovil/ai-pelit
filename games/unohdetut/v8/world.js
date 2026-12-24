@@ -44,9 +44,10 @@ function enter(g, id, at) {
   }
 }
 function newFoe(kind, x, z, chapter=1) {
-  const scale=1+(chapter-1)*.4;
+  const giant=kind==='kanto' && Land.sites.some(s=>s.kind==='rare' && mid(s.x)===x && mid(s.z)===z);
+  const scale=giant?2:1+(chapter-1)*.4;
   const maxHp=Math.round(KIND[kind].hp*scale);
-  return { kind, chapter, maxHp, x, z, x0: x, z0: z, a: 0, hp:maxHp, st: 'idle', t: 0, dx: 0, dz: 1, hurt: 0, did: false, n: 0, awake: false, half: false }; }
+  return { ...(giant?{giant:true}:{}), kind, chapter, maxHp, x, z, x0: x, z0: z, a: 0, hp:maxHp, st: 'idle', t: 0, dx: 0, dz: 1, hurt: 0, did: false, n: 0, awake: false, half: false }; }
 // Whether a circle fits here without touching a solid square.
 function fits(g, x, z, r) {
   for (let cz = Math.floor((z - r) / CELL); cz <= Math.floor((z + r) / CELL); cz++)

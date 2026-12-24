@@ -201,3 +201,116 @@ test('W4 warn once per approach to either forest exit until armed',()=>{
   p.g.sword=true;
   assert.equal(visit(mid(8),mid(1),0,-1),0);
 });
+
+test('F1 F2 M1 five detours before the thicket, durable per hero, no map-only travel',()=>{
+  const {join,w,save}=setup();
+  let p=join('scout',undefined,8);
+  const g={...p.g,ground:null,open:false};
+  const queue=[[4,11,0]], seen=new Map();
+  for(const [x,z,d] of queue) {
+    if(seen.has(x+','+z)||!fits(g,mid(x),mid(z),HERO.r)) continue;
+    seen.set(x+','+z,d);
+    for(const [i,j] of [[1,0],[-1,0],[0,1],[0,-1]]) queue.push([x+i,z+j,d+1]);
+  }
+  const sites=Land.sites.filter(s=>s.kind!=='pack' && s.x<36);
+  assert.ok(new Set(sites.map(s=>s.kind)).size>=5);
+  let seconds=0;
+  for(const s of sites) {
+    seconds+=2*seen.get(s.x+','+s.z)*CELL/HERO.speed;
+    at(p,mid(s.x),mid(s.z));
+    run(w,1);
+    assert.ok(p.h.path.finds.includes(s.id));
+    if(s.enemies) assert.ok(w.snapshot(p).foes.some(f=>f.x0===p.h.x && f.z0===p.h.z));
+  }
+  assert.ok(seconds<600);
+  assert.equal(p.g.q,save.q);
+  assert.ok(p.h.path.potions>=3);
+  const old=p.h.path.potions;
+  w.leave(p.key);
+  p=join('scout',undefined,8);
+  const other=join('friend',undefined,8), loot=sites.find(s=>s.kind==='loot');
+  for(const o of [p,other]) at(o,mid(loot.x),mid(loot.z));
+  run(w,3);
+  assert.equal(p.h.path.potions,old);
+  assert.equal(other.h.path.potions,2);
+  assert.equal(w.snapshot(p).population.metsa,2);
+  assert.equal(Saga.act(p.g,p.h,'travel:kyla/8/7'),false);
+  at(p,mid(8),mid(7));
+  assert.equal(Saga.act(p.g,p.h,'travel:metsa/9/4'),false);
+  for(const [n,c] of Chapters.atlas) if(n<=2) assert.deepEqual(c.fires,Saga.fires(n));
+});
+
+test('E1 shared pack only at occupied sites',()=>{
+  const {join,w}=setup(), a=join('a'),b=join('b');
+  const site=Land.sites.find(s=>s.kind==='pack');
+  run(w,60*91);
+  assert.ok(!w.place('maa').foes.some(f=>f.pack));
+  for(const p of [a,b]) at(p,mid(site.x),mid(site.z));
+  for(const p of [a,b]) p.h.hp=1e6;
+  run(w,1799);
+  assert.ok(!w.place('maa').foes.some(f=>f.pack));
+  run(w,1);
+  const wolves=p=>w.snapshot(p).foes.filter(f=>f.pack);
+  assert.equal(wolves(a).length,2);
+  assert.deepEqual(wolves(a),wolves(b));
+  for(const p of [a,b]) at(p,mid(8),mid(7));
+  run(w,1);
+  assert.ok(!w.place('maa').foes.some(f=>f.pack));
+});
+
+test('E1 wandering between the oak and the ruin brings wolves to the walker',()=>{
+  const {join,w}=setup(),p=join('walker',undefined,8);
+  p.h.hp=1e6;
+  const paths=[[[-8,-8]]], seen=new Set();
+  for(const path of paths) {
+    const [x,z]=path.at(-1);
+    if(x===28 && z===-23) {
+      // Walk the shortest open route out and back at five metres per second.
+      at(p,mid(-8),mid(-8));
+      for(const [i,j] of path.slice(1).concat(path.slice(0,-1).reverse()).slice(0,60)) {
+        const {x,z}=p.h;
+        for(let tick=1;tick<=30;tick++) {
+          at(p,x+(mid(i)-x)*tick/30,z+(mid(j)-z)*tick/30);
+          run(w,1);
+        }
+      }
+      const wolves=w.snapshot(p).foes.filter(f=>f.pack);
+      assert.equal(wolves.length,2);
+      for(const f of wolves) {
+        assert.ok(fits(p.g,f.x,f.z,KIND.susi.r));
+        assert.ok(Math.hypot(f.x-p.h.x,f.z-p.h.z)<KIND.susi.see);
+      }
+      return;
+    }
+    for(const next of [[x+1,z],[x-1,z],[x,z+1],[x,z-1]]) {
+      if(seen.has(next.join()) || Land.region(...next)!=='metsa') continue;
+      seen.add(next.join());
+      if(fits({...p.g,ground:null},...next.map(v=>mid(v)),HERO.r)) paths.push([...path,next]);
+    }
+  }
+  assert.fail('forest route missing');
+});
+
+for(const retreat of [true,false]) test('E1 '+(retreat?'backing away keeps the fight':'long fight still gives a full break'),()=>{
+  const {join,w}=setup(),p=join('fighter',undefined,8);
+  p.h.hp=1e6;
+  at(p,mid(16),mid(-8));
+  run(w,1800);
+  const wolves=()=>w.place('maa').foes.filter(f=>f.pack);
+  assert.equal(wolves().length,2);
+  if(retreat) {
+    const wolf=wolves()[0];
+    wolf.hp--;
+    at(p,mid(20),mid(-8));
+    run(w,1);
+    assert.ok(wolves().includes(wolf));
+    return;
+  }
+  run(w,1860);
+  for(const f of wolves()) f.hp=0;
+  run(w,1);
+  run(w,1799);
+  assert.equal(wolves().length,0);
+  run(w,1);
+  assert.equal(wolves().length,2);
+});
