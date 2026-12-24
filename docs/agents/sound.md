@@ -26,15 +26,31 @@ the 17 sounds he still found too loud (the select blip, the success chime, the w
 the horn...), which `aanet-5` has under the same names, and halved the win and losing tunes; the
 cheer plays the chime at 0.08 (Pituushyppy v14). A new sound is about as soft as these.
 
-- Only CC0 sounds (no credit owed, the repository is public), each named with its source in the
+- Only CC0 downloads (no credit owed, the repository is public), each named with its source in the
   folder's `SOURCE`; Kenney.nl's packs and CC0-only pages on OpenGameArt.org have most of what a
   game needs. Keep a file under about 60 KB (`tests/test_lib_aanet.py` checks it).
 - The folder never changes once published (`scripts/check_immutable.py`): a new or better sound
   goes in the next `aanet-<N+1>/`, a copy of the folder with the new files, used by the next
-  versions. A game's music and its own tunes (Piano's notes) stay its own.
+  versions. A game's own tunes (Piano's notes) stay its own.
 - `sw.js` keeps the files after their first use, so the game sounds the same offline.
 - The player's game volume (#336) is in the menu `back.js`'s "‹ Pelit" chip opens, one setting for every
   game: it puts a gain between each audio context and the speaker by patching `AudioNode`'s
   `connect`. So connect nothing to `ctx.destination` before `back.js` has run (make the context
   and its nodes on the first tap, as every game does); a game needs no volume control of its own.
   The friends' voice in a room is not touched.
+
+## Generated effects and instrumental themes (#736)
+
+The owner approved a staged rollout with a private listening trial before each release.
+Use Sound for original effects and instrumental tracks. Record the source, generation date
+and edits in each folder's `SOURCE`. These files have no automatic CC0 grant. Keep them
+separate from downloaded effects. No crowd or loud sounds. Level the final MP3s and listen
+through a decoded loop before the phone trial. Keep effects under 60 kB. A shared theme
+may be larger (the 30-second mono winter track is 241 kB at 64 kb/s).
+
+Pilkkiminen v8 loads `lib/musiikki-1/soitin.js` before `back.js`, with `data-theme="talvi"`
+and `data-effect="kaira"`. This player loads only those two files after a gesture and
+adds a persistent music switch to the master volume menu. Call
+`window.AiPelitTausta?.effect()` at the event and keep the existing sound as fallback
+when it returns false or the script is missing. New audio needs new versioned folders.
+Reuse the existing theme URL across games so the phone caches the recording once.
