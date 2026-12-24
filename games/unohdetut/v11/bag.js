@@ -58,6 +58,7 @@ const Satchel=(()=>{
     letGo();
     tab=i; focus=Land.chapter(Land.here(game));
     selected=null;
+    main.replaceChildren();
     main.scrollTop=scroll=0;
     mode='bag';
     panel.hidden=false;

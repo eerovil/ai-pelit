@@ -1078,9 +1078,19 @@ def test_m1_region_story_and_home(site, context, width, height):
                   {"width":width, "height":height})
     p.tap("#go")
     p.tap("#atlas", timeout=3000)
-    for act, pin in [("goal", ".goal"), ("home", ".you")]:
-        p.tap('[data-act="zoom"]')
-        p.tap(f'[data-act="{act}"]')
+    for act, pin in [("goal", ".goal"), ("home", ".you"), ("reopen", ".you")]:
+        if act == "reopen":
+            p.tap("#resume")
+            p.evaluate("""() => {
+              const region = Land.chapter(Land.here(game));
+              player.h.z -= 160;
+              WorldLink.receive(structuredClone(sim.snapshot(player)));
+              if (Land.chapter(Land.here(game)) !== region) throw Error("changed region");
+            }""")
+            p.tap("#atlas")
+        else:
+            p.tap('[data-act="zoom"]')
+            p.tap(f'[data-act="{act}"]')
         assert p.evaluate("""pin=>{
           const pane=document.querySelector('.mapPane').getBoundingClientRect();
           const marker=document.querySelector('.sheet '+pin).getBoundingClientRect();
