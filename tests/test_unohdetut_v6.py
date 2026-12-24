@@ -698,3 +698,92 @@ def test_delayed_first_chapter(site,context):
     assert got["ok"], {**got,'said':got['said'][-3:]}
     print('200 ms chapter',got['s'],got['falls'])
     assert not p.errors
+
+
+def test_local_shots_and_obstacles(site,context):
+    p=open_game(site,context,save(q=4,rest=dict(area='kyla',x=26,z=28)),simulate=False)
+    delayed_world(p,200)
+    p.click('#go')
+    p.wait_for_function('!!window.player')
+    got=p.evaluate("""()=>{
+      const h=game.heroes[0], events=[];
+      G3D.fx=f=>events.push(f[0]);
+      Object.assign(player.h,{x:mid(7),z:mid(14),a:Math.PI/2});
+      player.h.path.role=2;
+      for(let i=0;i<30;i++) network();
+      const launches=[],blocked=[];
+      let last=0;
+      for(let i=0;i<250;i++){
+        WorldLink.tick({cast:i===0,hit:i===0 || i===70,dodge:i===140 || i===200},1/60);
+        if(game.fx.length) happened();
+        if(game.shots.length>last) launches.push(i);
+        last=game.shots.length;
+        network();
+        if(i===50) player.h.path.role=3;
+        if(i===115 || i===175){
+          // A house, then the spruce border.
+          Object.assign(player.h,{x:mid(i===115?6:1),z:mid(10),a:-Math.PI/2});
+          Object.assign(h,{x:player.h.x,z:player.h.z,a:player.h.a});
+        }
+        if(i===170||i===245) blocked.push([h.x,player.h.x]);
+      }
+      return {events,launches,blocked};
+    }""")
+    assert got['events']==['swing','cast','blast','swing','dodge','dodge'],got
+    assert len(got['launches'])==3 and got['launches'][0]==0,got
+    for (x,server),wall in zip(got['blocked'],[15,2.5]):
+        assert wall+.42<=x<wall+.7 and x==pytest.approx(server,abs=.05),got
+    assert not p.errors
+
+
+def test_refused_spell_and_fall(site,context):
+    p=open_game(site,context,save(q=4,rest=dict(area='kyla',x=26,z=28)),simulate=False)
+    delayed_world(p,200)
+    p.click('#go')
+    p.wait_for_function('!!window.player')
+    got=p.evaluate("""()=>{
+      const events=[];
+      G3D.fx=f=>events.push(f[0]);
+      for(let i=0;i<30;i++) network();
+      player.h.word=0;
+      const trace=[];
+      for(let i=0;i<200;i++){
+        if(i===30) player.h.hp=0;
+        WorldLink.tick({cast:i===0,hit:i===31},1/60);
+        if(game.fx.length) happened();
+        network();
+        trace.push([game.shots.length,game.heroes[0].swing,game.down]);
+      }
+      return {events,trace};
+    }""")
+    assert got['trace'][0][0]==1 and got['trace'][20][0]==0
+    assert got['events'].count('cast')==1 and 'blast' not in got['events']
+    assert got['events'].count('swing')==1 and 'wake' in got['events']
+    assert all(t[1]<=0 for t in got['trace'][50:])
+    assert not p.errors
+
+
+def test_turn_before_send_and_hold_through_combo(site,context):
+    p=open_game(site,context,save(q=4,rest=dict(area='kyla',x=26,z=28)),simulate=False)
+    delayed_world(p,200)
+    p.click('#go')
+    p.wait_for_function('!!window.player')
+    got=p.evaluate("""()=>{
+      const h=game.heroes[0], events=[], remote=[];
+      G3D.fx=f=>events.push(f[0]);
+      Object.assign(player.h,{x:mid(7),z:mid(14)});
+      for(let i=0;i<30;i++) network();
+      const steps=[];
+      for(let i=0;i<130;i++){
+        WorldLink.tick({mx:i<2?1:0,mz:i>=2&&i<30?-.5:0,dodge:i===1,hit:i>=36&&i<94},1/60);
+        if(game.fx.length) happened();
+        steps.push(h.x);
+        network();
+        if(player.h.dodge>0) remote.push(player.h.dx);
+      }
+      return {events,remote,steps};
+    }""")
+    assert len(got['remote'])>=17 and min(got['remote'])>.99
+    assert got['events']==['dodge']+['swing']*4,got['events']
+    assert all(b>=a-1e-6 for a,b in zip(got['steps'],got['steps'][1:20]))
+    assert not p.errors

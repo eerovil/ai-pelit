@@ -161,7 +161,7 @@ export class SharedWorld {
   }
   command(p,m) {
     if (m.seq !== undefined && (!Number.isSafeInteger(m.seq) || m.seq<1 || m.seq<=(p.seq||0))) return;
-    p.inputStart=this.clock;
+
     if (m.action) {
       const from=p.g.area;
       const ok=!p.g.down && !p.talk && m.rev===p.g.rev &&
@@ -202,9 +202,18 @@ export class SharedWorld {
     p.paused = !!m.pause && (!!p.talk || (p.g.chapter===1 && p.g.area==='kyla' && p.g.q>=Q.ILPO) ||
       (AREAS[p.g.area].requires>0 && p.g.q===Chapters.get(p.g.chapter).last));
     const axis = x => Number.isFinite(x) ? clamp(x,-2,2) : 0;
-    p.input = p.paused || p.g.down ? {} : {mx:axis(m.mx),mz:axis(m.mz),hit:!!m.hit,
-      tap:!!(m.hit || p.input.tap),
+    const prior=p.input;
+    const stale=p.g.client===6 && (m.generation??0)!==(p.g.generation||0);
+    p.input = stale || p.paused || p.g.down ? {} : {mx:axis(m.mx),mz:axis(m.mz),hit:!!m.hit,
+      tap:!!(m.hit || (p.g.client===6 && m.tap) || p.input.tap),
       dodge:p.g.sword && !!(m.dodge || p.input.dodge),cast:!!(m.cast || p.input.cast)};
+    if (p.g.client===6 && !stale && !p.paused && !p.g.down) {
+      for (const k of ['press','roll','spell']) {
+        if (Number.isSafeInteger(m[k]) && m[k]>0) p.input[k]=m[k];
+        else if (prior[k] && (k==='press'?prior.tap:k==='roll'?prior.dodge:prior.cast)) p.input[k]=prior[k];
+      }
+      p.input.angle=Number.isFinite(m.angle)?m.angle:prior.dodge?prior.angle:undefined;
+    }
     p.seq = m.seq;
   }
   step(dt) {
@@ -225,11 +234,16 @@ export class SharedWorld {
     for (const p of people) {
       const {g,h} = p;
       Object.assign(g,{foes:a.foes,shots:a.shots,drops:a.drops,credit:a.credit});
+      if (g.client===6 && p.resolved!==p.seq) {
+        p.resolved=p.seq;
+        p.inputStart=this.clock-dt;
+      }
       if (p.paused) continue;
       if (g.down > 0) {
         g.down = Math.max(0,g.down-dt);
         if (!g.down) {
           Object.assign(h,{x:g.rest.x,z:g.rest.z,hp:h.maxHp,word:g.fire?3:0,swing:0,dodge:0});
+          if (g.client===6) g.generation=(g.generation||0)+1;
           g.fx.push(['wake']);
         }
         continue;
@@ -298,8 +312,10 @@ export class SharedWorld {
       const {role,weapon,coat}=o.h.path;
       others.push({role,weapon,coat,id:o.id,name:o.name,outfit:o.outfit,x,z,a,move,swing,combo,dodge,hp,sword:o.g.sword});
     }
-    return {age:g.client===6 ? this.clock-p.inputStart : undefined,result:p.result,t:this.clock,seq:p.seq,area:g.area,save:pack(g),down:g.down,hero:{...p.h,id:'me',path:Saga.view(p.h.path,g.chapter||1)},others,
-      foes:a.foes,shots:a.shots.filter(s=>g.client!==6 || s.owner!==p.key).map(({owner,step,...s})=>s),drops:a.drops,fx:g.fx.splice(0)};
+    const timing=g.client===6 ? {generation:g.generation||0,seq:p.resolved,age:this.clock-(p.inputStart??this.clock)} : {seq:p.seq};
+    return {...timing,result:p.result,t:this.clock,area:g.area,save:pack(g),down:g.down,
+      hero:{...p.h,id:'me',path:Saga.view(p.h.path,g.chapter||1)},others,
+      foes:a.foes,shots:a.shots.map(({owner,step,cue,...s})=>g.client===6 && owner===p.key ? {...s,cue} : s),drops:a.drops,fx:g.fx.splice(0)};
   }
 }
 

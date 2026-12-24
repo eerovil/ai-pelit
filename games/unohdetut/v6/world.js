@@ -28,6 +28,7 @@ function cellsOf(id, letter) {
   return out;
 }
 function enter(g, id, at) {
+  if (g.client===6) g.generation=(g.generation||0)+1;
   g.area = id; g.shots = []; g.drops = []; g.down = 0;
   for (const h of g.heroes) Object.assign(h, { x: at.x, z: at.z, swing: 0, dodge: 0, hurt: 0, did: true });
   g.foes = [];
@@ -105,13 +106,16 @@ function stepHero(g, h, inp, dt) {
   h.move = Math.min(1, m);
   if (inp.dodge && h.dodgeCd <= 0) {
     h.dodge = HERO.dodge; h.dodgeCd = HERO.dodgeCd / (1 + (h.path.role===2 ? .1*h.path.skills[2] : 0)); h.swing = 0; h.did = true;
-    if (m > 0.1) { h.dx = mx / Math.hypot(mx, mz); h.dz = mz / Math.hypot(mx, mz); } else { h.dx = Math.sin(h.a); h.dz = Math.cos(h.a); }
-    h.a = Math.atan2(h.dx, h.dz); g.fx.push(['dodge', h.x, h.z]);
+    if (Number.isFinite(inp.angle)) { h.dx=Math.sin(inp.angle); h.dz=Math.cos(inp.angle); }
+    else if (m > 0.1) { h.dx = mx / Math.hypot(mx, mz); h.dz = mz / Math.hypot(mx, mz); } else { h.dx = Math.sin(h.a); h.dz = Math.cos(h.a); }
+    h.a = Math.atan2(h.dx, h.dz); g.fx.push(['dodge', h.x, h.z, inp.roll]);
   }
   if (h.dodge > 0) {
     const distance = HERO.dodgeV * Math.min(dt,h.dodge);
+    const rest=dt-h.dodge;
     h.dodge = h.dodge-dt < 1e-9 ? 0 : h.dodge-dt;
     walk(g,h,h.dx*distance,h.dz*distance,HERO.r);
+    if (rest>1e-9) walk(g,h,mx*HERO.speed*rest,mz*HERO.speed*rest,HERO.r);
     return;
   }
   if (inp.hit && g.sword && h.swing <= 0.08) {
@@ -119,14 +123,19 @@ function stepHero(g, h, inp, dt) {
     h.swing = HERO.hit; h.comboT = 0.75; h.did = false;
     const f = nearFoe(g, h, h.path.role>=2 ? 8 : 3.4);   // the blow turns towards an enemy near by
     if (f) h.a = Math.atan2(f.x - h.x, f.z - h.z); else if (m > 0.1) h.a = Math.atan2(mx, mz);
-    g.fx.push(['swing', h.x, h.z]);
+    if (inp.press) {
+      h.repeat=h.press===inp.press ? h.repeat+1 : 1;
+      h.press=inp.press;
+      h.swingId=inp.press+'.'+h.repeat;
+    }
+    g.fx.push(['swing', h.x, h.z, h.swingId]);
   }
   if (inp.cast && g.fire && h.word >= 1 && h.wordT <= 0) {
     h.word -= 1; h.wordT = 0.45;
     const f = nearFoe(g, h, 10);
     if (f) h.a = Math.atan2(f.x - h.x, f.z - h.z);
-    g.shots.push({ mine: true, owner: h.id, step:g.q, x: h.x, z: h.z, dx: Math.sin(h.a), dz: Math.cos(h.a), v: 12, t: 0.85, dmg: 40 + 6 * (h.lvl - 1) + (h.path.charm||0) + 5*h.path.stats[2] + (h.path.role===3 ? 8*h.path.skills[2] : 0) });
-    g.fx.push(['cast', h.x, h.z]);
+    g.shots.push({ mine: true, cue:inp.spell, owner: h.id, step:g.q, x: h.x, z: h.z, dx: Math.sin(h.a), dz: Math.cos(h.a), v: 12, t: 0.85, dmg: 40 + 6 * (h.lvl - 1) + (h.path.charm||0) + 5*h.path.stats[2] + (h.path.role===3 ? 8*h.path.skills[2] : 0) });
+    g.fx.push(['cast', h.x, h.z, inp.spell]);
   }
   const slow = h.swing > 0 ? 0.35 : 1;
   if (h.swing > 0) {
@@ -145,7 +154,7 @@ function strike(g, h) {
   if (role>=2) {
     const bow=role===2;
     const v=bow?17:12;
-    g.shots.push({mine:true,type:role,owner:h.id,step:g.q,x:h.x,z:h.z,
+    g.shots.push({mine:true,cue:h.swingId,type:role,owner:h.id,step:g.q,x:h.x,z:h.z,
       dx:Math.sin(h.a),dz:Math.cos(h.a),v,t:(bow?9+skills[1]:7)/v,
       radius:bow?0:1+.3*skills[1],dmg:bow?h.damage:.75*h.damage+3*stats[2]});
     return;

@@ -109,7 +109,7 @@ const foeClose = () => !!nearFoe(game, game.heroes[0], 5);
 function input() {
   let mx = 0, mz = 0;
   if (stick) { mx = (stick.x - stick.x0) / STICK; mz = (stick.y - stick.y0) / STICK; if (Math.hypot(mx, mz) < 0.18) mx = mz = 0; }
-  return { mx, mz, hit: taps.hit > 0 || held !== null, dodge: taps.dodge > 0, cast: taps.cast > 0 };
+  return { mx, mz, holding:held!==null, hit: taps.hit > 0 || held !== null, dodge: taps.dodge > 0, cast: taps.cast > 0 };
 }
 
 // ---- Talking, and the cards that tell the story ----

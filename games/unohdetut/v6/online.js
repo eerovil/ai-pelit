@@ -10,6 +10,7 @@ const WorldLink = (() => {
   };
   function stop(message) {
     unlock?.();
+    resetPrediction();
     stopped=true;
     ready=false;
     clearTimeout(watchdog);
@@ -107,31 +108,52 @@ const WorldLink = (() => {
     const ws=socket;
     if (!ws || (!ready && !hello) || ws.readyState!==1) return;
     const pause=mode!=='play';
-    const m={mx:Math.round((inp.mx||0)*20)/20,mz:Math.round((inp.mz||0)*20)/20,
-      hit:!!inp.hit,pause,talk:mode==='talk'?talkTo:null};
+    const m={mx:inp.mx||0,mz:inp.mz||0,
+      hit:inp.holding??!!inp.hit,pause,talk:mode==='talk'?talkTo:null};
     if (pause) { pending={}; pendingAt=null; }
     for (const action of ['hit','cast','dodge']) {
       if (!pause && inp[action] && !previousInput[action]) { pending[action]=true; pendingAt ??= game.t; }
     }
     previousInput=inp;
+    if (m.hit) m.press=inp.press;
     if (pending.finish) m.finish=pending.finish;
-    if (pending.hit) m.hit=true;
     const key=JSON.stringify(m);
-    if (!hello && !pending.dodge && !pending.cast && sent===key) return;
+    if (!hello && !pending.hit && !pending.dodge && !pending.cast && sent===key) return;
     if (!hello && performance.now()<next) return;
     sent=key;
     next=performance.now()+(slow?250:100);
+    if (pending.hit) { pending.tap=true; delete pending.hit; }
     stamps.set(++seq, pendingAt ?? game.t);
+    for (const id of [pending.roll,pending.spell,pending.press]) if (id) sentAt.set(id,seq);
     pendingAt=null;
-    ws.send(JSON.stringify({...hello,...m,...pending,seq}));
+    ws.send(JSON.stringify({...hello,...m,...pending,seq,generation}));
     pending={};
   }
   // The world clock and phone clock have unrelated origins. Anchor the
   // snapshot to the local start of the command it has been running.
-  const stamps=new Map();
+  const stamps=new Map(), sentAt=new Map(), cues=new Map(), confirmed=new Set();
+  let generation=0, serial=0, press, aim=[];
+  function controls(inp) {
+    const out={...inp};
+    for (const key of ['mx','mz']) out[key]=Math.round((inp[key]||0)*20)/20;
+    if (inp.hit && !previousInput.hit) pending.press=press=++serial;
+    if (inp.hit) out.press=press;
+    if (inp.dodge && !previousInput.dodge) {
+      pending.roll=++serial;
+      pending.angle=Math.hypot(out.mx,out.mz)>.1 ? Math.atan2(out.mx,out.mz) : game.heroes[0].a;
+    }
+    if (inp.cast && !previousInput.cast) pending.spell=++serial;
+    out.roll=pending.roll??previousInput.roll;
+    out.angle=pending.angle??previousInput.angle;
+    out.spell=pending.spell??previousInput.spell;
+    return out;
+  }
   let frames=[], localShots=[], pendingAt=null, correction=null, synced=false;
   function resetPrediction() {
-    stamps.clear();
+    stamps.clear(); sentAt.clear();
+    cues.clear(); confirmed.clear();
+    previousInput={}; pending={};
+    generation=0;
     frames=[];
     localShots=[];
     pendingAt=correction=null;
@@ -147,7 +169,7 @@ const WorldLink = (() => {
     }
     for (const id of stamps.keys()) if (id<s.seq) stamps.delete(id);
     const target={...s.hero};
-    const view={...game,predict:true,shots:[],fx:[]};
+    const view={...game,foes:aim,predict:true,shots:[],fx:[]};
     // A long stall can outlive the history. In that case settle towards
     // the actual snapshot until a fresh input gives us a new anchor.
     const from=Math.min(at+s.age,stamps.get(s.seq+1)??Infinity,pendingAt??Infinity);
@@ -157,7 +179,7 @@ const WorldLink = (() => {
     // Never rewind an animation, even if the server missed the press.
     // Reconcile resources and position separately from its local clock.
     const pose={};
-    for (const k of ['x','z','a','move','dodge','dx','dz','swing','combo','comboT','did']) pose[k]=h[k];
+    for (const k of ['x','z','a','move','dodge','dx','dz','swing','combo','comboT','did','press','repeat','swingId']) pose[k]=h[k];
     Object.assign(h,target,pose);
     // Compare landing points, not two samples partway through the same
     // dodge. Packet jitter changes its apparent phase, never its length.
@@ -177,8 +199,10 @@ const WorldLink = (() => {
     const h=game.heroes[0];
     frames.push({t:game.t,inp,dt});
     if (frames.length>120) frames.shift();
-    const view={...game,predict:true,shots:localShots};
+    const view={...game,foes:aim,predict:true,shots:localShots,fx:[]};
     stepHero(view,h,inp,dt);
+    game.fx.push(...view.fx.filter(f=>!cues.has(f[3])));
+    for (const f of view.fx) if (f[3]) cues.set(f[3],game.t);
     stepShots(view,dt);
     localShots=view.shots;
     game.shots=game.shots.filter(s=>!s.local);
@@ -189,21 +213,46 @@ const WorldLink = (() => {
       correction.x*=1-k; correction.z*=1-k;
     }
   }
+  function settleEffects(s) {
+    // Match each first press and each repeat separately. The server may
+    // start a held swing before the local cooldown has finished.
+    game.fx=game.fx.filter(([k,,,id])=>{
+      if (!id || !['dodge','swing','cast'].includes(k)) return true;
+      confirmed.add(id);
+      if (cues.has(id)) return false;
+      cues.set(id,game.t);
+      return true;
+    });
+    const flying=new Set(game.shots.map(o=>o.cue));
+    // A cast releases immediately. A ranged attack can still be winding up.
+    localShots=localShots.filter(o=>{
+      if (!confirmed.has(o.cue)) return o.type || !(sentAt.get(o.cue)<=s.seq);
+      return flying.has(o.cue) || (o.type && s.hero.swingId===o.cue && !s.hero.did);
+    });
+    game.shots=game.shots.filter(shot=>!cues.has(shot.cue));
+    game.shots.push(...localShots);
+    for (const [id,n] of sentAt) if (n<=s.seq) sentAt.delete(id);
+    for (const [id,t] of cues) if (game.t-t>12) { cues.delete(id); confirmed.delete(id); }
+  }
   function receive(s) {
     if (waiting && s.result?.seq===waiting) { waiting=0; if (!s.result.ok) say("Tilanne muuttui. Yritä uudelleen.",2); }
-    const h=game.heroes[0], change=game.area!==s.area;
+    const change=game.area!==s.area || (s.generation??0)!==generation;
     // Only the server can complete a conversation.
     const before={q:game.q,fire:game.fire,sword:game.sword};
     const {q,met,sword,fire,open,rest,rev}=s.save;
     Object.assign(game,{chapter:s.save.story.chapter,q,met,sword,fire,open});
     Object.assign(game,{rest,rev,area:s.area,down:s.down,foes:s.foes,shots:s.shots,drops:s.drops,fx:s.fx,others:s.others});
-    reconcile(s,change || s.down || s.fx.some(f=>f[0]==='wake'));
+    aim=s.foes.map(f=>({...f}));
+    const reset=change || s.down || s.fx.some(f=>f[0]==='wake');
+    if (reset) game.fx=game.fx.filter(([k,,,id])=>!['dodge','swing','cast'].includes(k) || !cues.has(id));
+    reconcile(s,reset);
     if (Number.isFinite(s.age)) {
-      game.fx=game.fx.filter(f=>!['dodge','swing','cast'].includes(f[0]));
-      game.shots.push(...localShots);
+      generation=s.generation??0;
+      settleEffects(s);
     }
     game.registered=!!s.save.registered;
     if (change && mode==='bag') mode='play';
+    if (change) sent='';
     if (change || s.down) { tracks.clear(); pending={}; letGo(); }
     const alive=new Set();
     function track(id,body) {
@@ -225,6 +274,7 @@ const WorldLink = (() => {
   }
   function tick(inp,dt) {
     if (!ready) return;
+    inp=game.down ? {} : controls(inp);
     send(inp);
     if (!game.down) predict(inp,dt);
     game.t+=dt;
@@ -247,11 +297,12 @@ const WorldLink = (() => {
   }
   function releaseControls() {
     letGo();
-    pending={};
+    pending={}; pendingAt=null;
     if (ready) {
       send({});
       // A background tab may stop drawing before the next permitted send.
-      if (document.hidden) setTimeout(()=>{ if (document.hidden) send({}); },260);
+      const ws=socket;
+      if (document.hidden) setTimeout(()=>{ if (document.hidden && ws===socket) send({}); },260);
     }
   }
   addEventListener('blur',releaseControls);
