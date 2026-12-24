@@ -13,7 +13,7 @@ from conftest import ROOT
 ADMIN_KEY = "avain"
 
 # The newest version of each game played here: the high-score library working in the game as it is.
-PUHELINKOPPI = "games/puhelinkoppi/v10/"
+PUHELINKOPPI = "games/puhelinkoppi/v11/"
 SORMISKEITTI = "games/sormiskeitti/v11/"
 HIIHTO = "games/hiihto/v18/"
 PIANO = "games/piano/v12/"

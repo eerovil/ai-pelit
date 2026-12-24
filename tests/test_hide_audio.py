@@ -121,7 +121,7 @@ def test_cue_decode_failure_does_not_block_music_and_retries_on_tap(site, contex
         return start.apply(this, args);
       };
     }""")
-    page.goto(site.url + "games/koipeliini/v2/")
+    page.goto(site.url + "games/koipeliini/v3/")
     page.tap("#ai-pelit-back")
     page.wait_for_function("loops === 1")
     assert not page.evaluate("AiPelitTausta.effect()")
