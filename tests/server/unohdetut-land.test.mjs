@@ -201,3 +201,53 @@ test('W4 warn once per approach to either forest exit until armed',()=>{
   p.g.sword=true;
   assert.equal(visit(mid(8),mid(1),0,-1),0);
 });
+
+test('F1 F2 M1 five detours before the thicket, durable per hero, no map-only travel',()=>{
+  const {join,w,save}=setup();
+  let p=join('scout');
+  const g={...p.g,ground:null,open:false};
+  const queue=[[4,11,0]], seen=new Map();
+  for(const [x,z,d] of queue) {
+    if(seen.has(x+','+z)||!fits(g,mid(x),mid(z),HERO.r)) continue;
+    seen.set(x+','+z,d);
+    for(const [i,j] of [[1,0],[-1,0],[0,1],[0,-1]]) queue.push([x+i,z+j,d+1]);
+  }
+  const sites=Land.sites.filter(s=>s.kind!=='pack' && s.x<36);
+  assert.ok(new Set(sites.map(s=>s.kind)).size>=5);
+  let seconds=0;
+  for(const s of sites) {
+    seconds+=2*seen.get(s.x+','+s.z)*CELL/HERO.speed;
+    at(p,mid(s.x),mid(s.z));
+    run(w,1);
+    assert.ok(p.h.path.finds.includes(s.id));
+    if(s.enemies) assert.ok(w.snapshot(p).foes.some(f=>f.x0===p.h.x && f.z0===p.h.z));
+  }
+  assert.ok(seconds<600);
+  assert.equal(p.g.q,save.q);
+  assert.ok(p.h.path.potions>=3);
+  const old=p.h.path.potions;
+  w.leave(p.key);
+  p=join('scout');
+  const other=join('friend'), loot=sites.find(s=>s.kind==='loot');
+  for(const o of [p,other]) at(o,mid(loot.x),mid(loot.z));
+  run(w,3);
+  assert.equal(p.h.path.potions,old);
+  assert.equal(other.h.path.potions,2);
+  assert.equal(w.snapshot(p).population.metsa,2);
+  assert.equal(Saga.act(p.g,p.h,'travel:kyla/8/7'),false);
+  at(p,mid(8),mid(7));
+  assert.equal(Saga.act(p.g,p.h,'travel:metsa/9/4'),false);
+  for(const [n,c] of Chapters.atlas) if(n<=2) assert.deepEqual(c.fires,Saga.fires(n));
+});
+
+test('E1 shared pack only at occupied sites',()=>{
+  const {join,w}=setup(), a=join('a'),b=join('b');
+  const site=Land.sites.find(s=>s.kind==='pack');
+  run(w,60*91);
+  assert.ok(!w.place('maa').foes.some(f=>f.pack));
+  for(const p of [a,b]) at(p,mid(site.x),mid(site.z));
+  run(w,1);
+  const wolves=p=>w.snapshot(p).foes.filter(f=>f.pack);
+  assert.equal(wolves(a).length,2);
+  assert.deepEqual(wolves(a),wolves(b));
+});

@@ -259,6 +259,36 @@ export class SharedWorld {
     }
     for (const [a,people] of groups) this.advance(a,people,dt);
   }
+  explore(p) {
+    const {g,h}=p, b=h.path, area=Land.here(g);
+    const site=g.area==='maa' && Land.sites.find(s=>s.kind!=='pack' &&
+      !b.finds?.includes(s.id) && Math.hypot(mid(s.x)-h.x,mid(s.z)-h.z)<3);
+    if(!site && (area==='kyla' || b.seen?.includes(area))) return;
+    this.change(p,()=>{
+      if(!b.seen?.includes(area)) (b.seen??=[]).push(area);
+      if(site) {
+        (b.finds??=[]).push(site.id);
+        b.potions+=site.potions||0;
+        const done=b.finds.includes('oak') && b.finds.includes('verse') && !b.finds.includes('song');
+        if(done) { b.finds.push('song'); b.potions++; }
+        g.fx.push(['hint',done?'Aava kuuli riimun! +1 juoma':site.text]);
+      }
+      return true;
+    });
+  }
+  encounters(a,people) {
+    if(this.clock<(a.nextPack??90) || a.foes.some(f=>f.pack)) return;
+    for(const s of Land.sites) {
+      if(s.kind!=='pack') continue;
+      const near=people.filter(p=>!p.paused && !p.g.down && Land.permits(p.g,{x:mid(s.x),z:mid(s.z)}) &&
+        Math.hypot(p.h.x-mid(s.x),p.h.z-mid(s.z))<9);
+      if(!near.length) continue;
+      for(const p of near) p.g.fx.push(['hint',s.text]);
+      s.enemies.forEach((kind,i)=>a.foes.push({...newFoe(kind,mid(s.x+i),mid(s.z),Land.chapter(Land.region(s.x,s.z))),pack:true}));
+      a.nextPack=this.clock+90;
+      break;
+    }
+  }
   activate(a,people) {
     const active=new Set(people.flatMap(p=>Land.around(p.h)));
     const pinned=new Set([...this.players.values()].map(p=>p.g.chapter));
@@ -280,6 +310,7 @@ export class SharedWorld {
       a.foes.push(f);
       a.spawns.add(f);
     }
+    this.encounters(a,people);
     Land.trim(active);
   }
   advance(a,people,dt) {
@@ -362,6 +393,7 @@ export class SharedWorld {
       g.drops = a.drops;
       const rest=g.rest;
       nearThings(g,h,dt);
+      if(g.client===7 && h.hp>0) this.explore(p);
       const fire=h.hp>0 && Saga.camp(g,h);
       const found=fire && !Saga.visit(h.path,fire);
       if (found || rest!==g.rest) this.change(p,()=>{
@@ -386,6 +418,13 @@ export class SharedWorld {
     }
     if(g.client===7) for(const f of a.foes) a.life(f);
     const timing={seq:p.seq};
+    if(g.client===7) {
+      timing.population={};
+      for(const o of this.players.values()) {
+        const area=Land.here(o.g);
+        timing.population[area]=(timing.population[area]||0)+1;
+      }
+    }
     if (g.client>=6) {
       timing.generation=g.generation||0;
       timing.seq=p.resolved;
