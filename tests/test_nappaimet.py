@@ -131,6 +131,9 @@ def start(slug, site, browser):
     page = ctx.new_page()
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
+    if slug == "unohdetut":
+        # The static server refuses sockets. A disconnect releases every key mid-gesture.
+        page.route_web_socket("**/api/unohdetut", lambda ws: None)
     begin, runs, _ = CASES[slug]
     page.goto(f"{site.url}games/{slug}/{newest(slug).name}/index.html")
     page.wait_for_function("window.AiPelitKeys && document.readyState === 'complete'", polling=50)
@@ -255,6 +258,9 @@ def test_the_mouse_turns_the_view_and_a_menu_gets_the_pointer_back(slug, site, b
     page = ctx.new_page()
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
+    if slug == "unohdetut":
+        # The static server refuses sockets. A disconnect releases every key mid-gesture.
+        page.route_web_socket("**/api/unohdetut", lambda ws: None)
     begin, runs, _ = CASES[slug]
     yaw, menu, back = VIEWS[slug]
     page.goto(f"{site.url}games/{slug}/{newest(slug).name}/index.html")
