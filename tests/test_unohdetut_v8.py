@@ -544,6 +544,15 @@ def test_m1_m2_map_all_fires(site, context, width, height):
     assert p.locator('[data-act^="travel:"]').count() == 8
     assert p.locator('.you').count() == 1
     assert p.locator('.goal').count() == 1
+    assert p.locator('#atlas[aria-label="Kartta"] svg').count()==1
+    assert not p.inner_text("#atlas").strip()
+    assert p.evaluate("""() => {
+      const boxes=[...document.querySelectorAll('.sheet .pin')].map(e=>e.getBoundingClientRect());
+      return boxes.every((a,i)=>boxes.slice(i+1).every(b=>
+        a.right<=b.left || b.right<=a.left || a.bottom<=b.top || b.bottom<=a.top));
+    }""")
+    assert "Martan" not in p.inner_text("#journal")
+    p.locator('.errands').first.tap(timeout=3000)
     assert "Martan" in p.inner_text("#journal")
     pane=p.locator('.mapPane')
     box=pane.bounding_box()

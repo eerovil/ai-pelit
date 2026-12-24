@@ -76,7 +76,7 @@ function drawAtlas(main,button,g,fire,focus,zoom) {
         (visible(n,c)?name:name.slice(0,3)+'…')+'  ＋',true,()=>zoom(n));
       el.className='region';
     }
-    return 'Valitse alue nähdäksesi paikat.';
+    return 'Valitse alue.';
   }
   const sheet=node(pane,'sheet');
   const first=focus<=2;
@@ -121,13 +121,20 @@ function drawAtlas(main,button,g,fire,focus,zoom) {
         }
       }
       const label=pin('placeName',seen?name:name.slice(0,3)+'…',u+labelX,v-2);
-      if(g.population) node(label,'',' · '+(g.population[id]||0)).dataset.count=id;
+      if(g.population) node(label,'count',' · '+(g.population[id]||0)).dataset.count=id;
     }
     const quests=(c.errands||[]).flatMap((name,i)=>{
       const state=b.quests[(n-1)*3+i]||0;
       return state===4?[]:[(state===3?'✓ ':state?'→ ':'! ')+name];
     });
-    if(quests.length && visible(n,c)) pin('errands',quests.join('\n'),n===1?10:ox+10,n===1?16:oz+21);
+    if(quests.length && visible(n,c)) {
+      const el=button(sheet,'errands'+n,'! '+quests.length,true,()=>{
+        main.parentElement.querySelector('footer').textContent=quests.join(' · ');
+      });
+      el.className='pin errands';
+      el.setAttribute('aria-label','Sivutehtävät · '+quests.length);
+      place(el,n===1?10:ox+10,n===1?16:oz+21);
+    }
   }
   if(first) for(const s of Land.sites) if(b.finds?.includes(s.id))
     pin('find',s.kind==='stranger' && !b.finds.includes('song')?'! Aava':'✦',s.x,s.z);
@@ -140,8 +147,29 @@ function drawAtlas(main,button,g,fire,focus,zoom) {
   }
   if(goal && inView(target)) pin('goal','◆',gx,gz);
   if(inView(current)) pin('you','●',...me);
+  // Preserve travel targets. Move colliding labels to the nearest free space
+  // and draw a leader back to the actual position for displaced markers.
+  const occupied=[];
+  for(const cls of ['flame','you','goal','find','placeName','errands']) for(const el of sheet.querySelectorAll('.'+cls)) {
+    const rect=el.getBoundingClientRect(), parent=sheet.getBoundingClientRect();
+    const cx=rect.left-parent.left+rect.width/2, cy=rect.top-parent.top+rect.height/2;
+    const rx=rect.width/2+3, ry=rect.height/2+3;
+    for(let i=0;i<200;i++) {
+      const angle=i*Math.PI/4, distance=Math.ceil(i/8)*10;
+      const u=clamp(cx+Math.cos(angle)*distance,rx,canvas.width-rx);
+      const v=clamp(cy+Math.sin(angle)*distance,ry,canvas.height-ry);
+      if(occupied.some(o=>Math.abs(u-o.u)<rx+o.rx && Math.abs(v-o.v)<ry+o.ry)) continue;
+      occupied.push({u,v,rx,ry});
+      if(distance) {
+        ctx.beginPath();ctx.moveTo(cx,cy);ctx.lineTo(u,v);
+        ctx.strokeStyle='#ffeabe';ctx.lineWidth=1.5;ctx.stroke();
+      }
+      el.style.left=u+'px';el.style.top=v+'px';
+      break;
+    }
+  }
   const center=focus===current?me:focus===target?[gx,gz]:focus===2?[50,-28]:[ox+w/2,oz+d/2];
   pane.scrollLeft=x(center[0])-pane.clientWidth/2;
   pane.scrollTop=y(center[1])-pane.clientHeight/2;
-  return (fire?'Napauta toista nuotiota.':'Matkusta nuotion luota.')+' Numero kertoo pelaajamäärän.';
+  return (fire?'🔥 Valitse nuotio':'🔥 Matka nuotiolta')+'   ·   ! Sivutehtävät';
 }
