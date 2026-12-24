@@ -178,16 +178,23 @@ def test_a_click_does_what_space_does(slug, site, browser):
 
 
 @pytest.mark.parametrize("slug", [case("last-signal")])
-def test_a_click_on_the_sea_steers_and_inside_it_does_the_rooms_action(slug, site, browser):
+def test_a_click_steers_at_the_helm_walks_inside_and_acts_on_a_dive(slug, site, browser):
     page, errors = start(slug, site, browser)
-    page.mouse.click(640, 300)
-    assert page.evaluate("!!G.subTo && G.mode === 'sub'")
-    page.wait_for_function("() => G.acts && G.acts[0] && document.querySelector('#act').offsetWidth", timeout=20000, polling=50)
-    page.evaluate("G.s.flags.koti = true; openHome()")     # without the first visit's card
-    page.wait_for_function("() => G.mode === 'home' && G.acts[0] && document.querySelector('#act').offsetWidth", timeout=20000, polling=50)
+    acts = "G.acts && G.acts[0] && document.querySelector('#act').offsetWidth"
     page.evaluate("window.did = 0; document.querySelector('#act').addEventListener('click', e => { did++; e.stopImmediatePropagation(); }, true)")
     page.mouse.click(640, 300)
-    assert page.evaluate("did") == 1
+    assert page.evaluate("[!!G.subTo, G.mode, did]") == [True, "sub", 0]
+    set_up(page, ["G.s.flags.koti = true; openHome()"])     # without the first visit's card
+    page.wait_for_function(f"() => G.mode === 'home' && {acts}", timeout=20000, polling=50)
+    assert page.evaluate("crew.to") is None
+    page.mouse.click(*page.evaluate("""() => {      // three steps along the deck from where the player stands
+      const V = G.view, f = Math.abs(sub.face) > 0.2 ? sub.face : sub.dir;
+      return [V.ox + V.sc * (sub.x + (crew.x - 3) * f * SS), V.oy + V.sc * (sub.y + crew.y * SS)]; }"""))
+    assert page.evaluate("[!!crew.to, G.mode, did]") == [True, "home", 0]
+    set_up(page, ["startDive()"])
+    page.wait_for_function(f"() => G.mode === 'dive' && {acts}", timeout=20000, polling=50)
+    page.mouse.click(640, 300)
+    assert page.evaluate("[G.mode, did]") == ["dive", 1]
     assert errors == []
     page.context.close()
 

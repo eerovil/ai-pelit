@@ -133,8 +133,8 @@
     'last-signal': {
       sticks: [{ at: '#stick' }],
       keys: { Space: { at: '#act', click: true }, KeyE: { at: '#act2', click: true }, KeyQ: { at: '#ping', click: true }, KeyF: { at: '#harp', click: true },
-        // At the helm a click on the sea steers there.
-        Mouse: { pick: function () { return G.mode === 'sub' ? null : { at: '#act', click: true }; } } },
+        // At the helm a click steers, and inside and on the ice it walks: only a diver's click acts.
+        Mouse: { pick: function () { return G.mode === 'dive' ? { at: '#act', click: true } : null; } } },
       hint: 'WASD: liiku · Välilyönti: toimi · E: toinen toiminto · Q: ping · F: harppuuna',
     },
     'lattia-on-laavaa': { sticks: stick, keys: { Space: named('jump'), KeyE: named('shove') }, hint: 'WASD: liiku · Välilyönti tai klikkaus: hyppää · E: tönäise' },
