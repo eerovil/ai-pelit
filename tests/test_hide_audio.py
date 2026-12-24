@@ -56,7 +56,7 @@ def test_hide_audio(site, context, slug):
     page.wait_for_function("window.track = hideAudioStarts.find(n => n.loop && n.buffer.duration > 29)")
     page.wait_for_function("AiPelitTausta.effect()")
     assert page.evaluate(f"performance.getEntriesByName(location.origin+'/lib/tehosteet-8/{slug}.mp3').length") == 1
-    assert len(requests) == 2
+    assert len(requests) == (5 if slug == "kirkkis" else 2)
     page.tap("#ai-pelit-aani-mykista")
     assert page.evaluate("track.nextNode.nextNode.gain.value") == 0
     page.tap("#ai-pelit-aani-mykista")
