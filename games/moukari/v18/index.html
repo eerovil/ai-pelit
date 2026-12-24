@@ -332,7 +332,10 @@ function step(dt) {
   if (a.phase === 'spin') {
     const w = omega(a.a, a.v), was = a.a;
     a.a += w * dt;
-    if (Math.floor(a.a / TAU) > Math.floor(was / TAU)) {
+    // A late position can take a spectator back over a low point already heard.
+    const lap = Math.floor(a.a / TAU);
+    if (lap > (a.lap ?? Math.floor(was / TAU))) {
+      a.lap = lap;
       tone(110, 0.08, 'sine', 0.05);   // the hammer's low point: the rhythm beat stays the game's own
       // v4: each turn (after the two swings) whooshes, faster as the hammer speeds up.
       window.AiPelitTausta?.effect('chain', { vol: a.mine ? 0.75 : 0.38, family: a.mine ? 'chain' : 'visitor' });

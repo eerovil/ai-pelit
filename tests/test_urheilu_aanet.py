@@ -135,8 +135,13 @@ def check_actions(page, game):
         """, "stride default bar mat"),
         "kuula": (run + "press(2);throwNow(2,0,38);landed()", "pivot release default"),
         "moukari": (run + """
-          th.phase='spin';th.a=TAU*SWINGS-.001;th.v=20;step(.01);throwNow(0,20);landed()
-        """, "chain spin release default"),
+          th.phase='spin';th.a=TAU*SWINGS-.001;th.v=20;step(.01);throwNow(0,20);landed();
+          // A late position takes the watched hammer back across the same low point.
+          th={...th,mine:false,phase:'spin',a:TAU*2.992,v:20,lap:undefined};
+          step(.03);
+          watchFrom({t:'p',id:th.id,a:[TAU*2.994,20,'spin',th.lv,th.seq]});
+          step(.03);
+        """, "chain spin release default chain spin"),
         "pituushyppy": (run + "press(1);jumpNow(-.1,10,20);th.q=1;landed()", "stride board default"),
         "saappaanheitto": (run + """
           th.phase='spin';th.turn=TAU;th.lap=0;step(.001);step(.001);throwNow(-1,18,-1);landed()
@@ -148,7 +153,9 @@ def check_actions(page, game):
         "uimahyppy": ("""
           startBounce(th);
           for (const splash of [0,3]) enter({mine:true,drops:[]},{splash,halves:1,judges:[5,5,5,5,5]});
-        """, "spring default bubbles default bubbles"),
+          th.mine=true; th.phase='ready'; th.d=null; timeOut();
+          th.mine=false; th.phase='ready'; watchFrom({t:'end',id:th.id,r:th.res});
+        """, "spring default bubbles default bubbles default default"),
         "voimistelu": ("newRoutine();release();grab(0);giant()", "release grip swing"),
     }[game]
     calls = page.evaluate("""() => {
