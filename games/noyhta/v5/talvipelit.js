@@ -16,7 +16,7 @@ const sledge = {
     for (const t of P.things) at(t.x, t.y, t.kind === 'portti' ? () => drawGate(t.w, t.ok) : t.kind === 'kuusi' ? () => drawSpruce(t.bare) : () => drawSnowman(t)); if (P.yeti) drawYeti(P.yeti);
   },
   over(P, n) {
-    if (P.sledge !== false) at(n.x, n.y + 6, drawSledge, n.rot); if (P.heap) lump(P.heap.x, P.heap.y, P.heap.w, P.heap.w * 0.9); if (P.cap) at(P.cap.x, P.cap.y, () => drawSnowHead({ angry: true }), P.cap.rot, 1.7);
+    at(n.x, n.y + 6, drawSledge, n.rot); if (P.heap) lump(P.heap.x, P.heap.y, P.heap.w, P.heap.w * 0.9); if (P.cap) at(P.cap.x, P.cap.y, () => drawSnowHead({ angry: true }), P.cap.rot, 1.7);
     for (let i = 0; i < SLED.need; i++) at(180 + (i - (SLED.need - 1) / 2) * 26, 40, () => (i < P.got ? shape([[-6, 9], [-6, -10], [10, -4], [-6, 2]], '#ffd23f', 3) : oval(0, 0, 4, 4, '#a9c3dc', 0))); if (!P.go && !G.act) at(180 + Math.sin(G.t * 2.4) * 70, 270, drawFinger); snowfall(16);
   },
   *start(P, n, m) { n.x = 180; m.x = 212; n.y = m.y = view.T - 60; m.dir = -1; const y = P.yeti = newYeti(180, 210, { dir: 1, hold: bun(1) }); snd('askel', 0.4, 0.6); yield par(to(y, { y: view.B + 150, x: 230 }, 1.5, ease.in), tw(1.5, k => { y.walk = k * 24; }, ease.lin)); P.yeti = null; n.mood = m.mood = 'ilo'; yield par(to(n, { y: SLED.y }, 0.6, ease.out), to(m, { y: SLED.y - 6 }, 0.6, ease.out)); snd('lumi', 0.5); yield* say(n, 0.4, 'viha'); },

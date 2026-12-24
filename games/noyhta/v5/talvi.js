@@ -106,7 +106,7 @@ const cave = {
     },
     *keitto(P, n, m) {
       yield walk(n, 262, 190); n.y = FLOOR; n.dir = 1; yield to(n, { y: FLOOR + 30 }, 0.2); n.hold = drawSpoon; n.armR = -0.2; snd('lusikka', 0.4); n.mood = 'ilo'; yield 0.5; n.armR = 0.9; n.mouth = 0.8; yield 0.25; snd('nams', 0.6); n.mouth = 0; n.hold = null; n.armR = 0.4; yield 0.6; n.mood = 'pelko'; n.tint = '#e8503a'; n.tintK = 0; yield par(to(n, { tintK: 0.9, puff: 1.2 }, 0.8), shiver(n, 2, 0.8)); n.mouth = 1; snd('halytys', 0.25, 1.4); // chili, of course
-      snd('suhahdus', 0.6, 0.7); n.dir = -1; for (let i = 0; i < 6; i++) { emit('liekki', n.x - 40, n.y - 44, 5, { a: 3.14, v: 260 }); yield 0.08; } if (P.y) { P.y.mouth = 0.7; } n.mouth = 0.6; yield walk(n, 62, 420); n.y = FLOOR; snd('litsahdus', 0.4); n.mouth = 0; yield* say(m, 0.5, 'ilo', 6); snd('lumi', 0.5); n.tongue = 26; n.look = [-0.4, 0.6]; n.rot = -0.2; emit('poly', 40, FLOOR - 20, 8, { c: '#fff' }); snd('suhahdus', 0.3, 1.4); yield to(n, { tintK: 0, puff: 0 }, 0.7); if (P.y) P.y.mouth = 0; n.tint = null; n.tongue = n.rot = 0; n.mood = 'tylsa'; yield 0.5; yield walk(n, 112, 200); n.dir = 1;
+      snd('suhahdus', 0.6, 0.7); n.dir = -1; for (let i = 0; i < 6; i++) { emit('liekki', n.x - 40, n.y - 44, 5, { a: 3.14, v: 260 }); yield 0.08; } if (P.y) { P.y.mouth = 0.7; } n.mouth = 0.6; yield par(walk(n, 62, 420), to(n, { y: FLOOR }, 0.3)); snd('litsahdus', 0.4); n.mouth = 0; yield* say(m, 0.5, 'ilo', 6); snd('lumi', 0.5); n.tongue = 26; n.look = [-0.4, 0.6]; n.rot = -0.2; emit('poly', 40, FLOOR - 20, 8, { c: '#fff' }); snd('suhahdus', 0.3, 1.4); yield to(n, { tintK: 0, puff: 0 }, 0.7); if (P.y) P.y.mouth = 0; n.tint = null; n.tongue = n.rot = 0; n.mood = 'tylsa'; yield 0.5; yield walk(n, 112, 200); n.dir = 1;
     },
   },
 };

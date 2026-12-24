@@ -39,7 +39,7 @@ function drawSleeper(p) { // the yeti on its back, head to the right; p.legs 0-1
     if (p.sock > 0.03) { g.save(); g.beginPath(); g.rect(-40, 28 - 62 * p.sock, 80, 70); g.clip(); shape([[-20, -16], [-10, -28], [8, -26], [16, -8], [14, 24], [-16, 26]], '#d8483e', 3, true); for (const y of [-10, 2, 14]) curve(-17, y, -2, y + 3, 14, y - 1, 3.5, '#fff6e2'); g.restore(); if (p.legs > 0.9 && !p.pull) curve(-17, 12, -34, 20, -30, 40, 2.5, '#d8483e'); }
   });
   shaggy(0, -44 - b / 2, 58, 42 + b, '#f4f8ff', 26, 9); at(62, -44, () => { for (const s of [-1, 1]) shape([[22, s * 12], [40, s * 22], [16, s * 24]], '#e9d9b4', 3); shaggy(0, 0, 33, 31, '#f4f8ff', 18, 50); at(-3, -4, () => yetiFace({ mood: p.mood || 'uni', mouth: p.mouth || Math.max(0, b / 9) }), 0.25); });
-  if (p.bun !== false) at(0, -98 - b * 1.5, () => drawBun(1)); for (const [w, c] of [[21, INK], [15, '#f4f8ff']]) curve(34, -62, 38, -106 - b, 17, -96 - b * 1.5, w, c); oval(17, -96 - b * 1.5, 10, 9, '#8db3dc', 3);
+  at(0, -98 - b * 1.5, () => drawBun(1)); for (const [w, c] of [[21, INK], [15, '#f4f8ff']]) curve(34, -62, 38, -106 - b, 17, -96 - b * 1.5, w, c); oval(17, -96 - b * 1.5, 10, 9, '#8db3dc', 3);
 }
 function lump(x, y, w, h, c = '#fff', line = 3) { shape([[x - w, y + 4], [x - w * 0.8, y - h * 0.7], [x - w * 0.2, y - h * 1.15], [x + w * 0.5, y - h], [x + w, y - h * 0.3], [x + w * 0.9, y + 6]], c, line, true); } // a heap of snow
 function snowfall(n = 26, v = 34) { g.fillStyle = 'rgba(255,255,255,.9)'; const w = view.R - view.L, h = view.B - view.T; for (let i = 0; i < n; i++) { const y = view.T + (hash(i + 7) * h + G.t * v * (0.7 + hash(i) * 0.7)) % h, x = view.L + hash(i + 60) * w + Math.sin(G.t + i) * 9; g.beginPath(); g.arc(x, y, 2 + hash(i + 3) * 2, 0, 7); g.fill(); } }

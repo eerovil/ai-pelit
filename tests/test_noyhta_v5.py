@@ -770,3 +770,23 @@ def test_the_last_hat_can_be_tapped_too(game):  # D1
         assert page.evaluate("settle()")
     tap(page, *page.evaluate("[G.P.cap.x, G.P.cap.y - 20]"))
     assert saved(page)["gagit"].get("tunturi:jeti") == 1
+
+
+# One frame that moves a lot while the frames on both sides of it hardly do: a thing put somewhere in full view.
+SNAP = """name => { playGag(name); const at = () => [G.N.x, G.N.y, G.M.x, G.M.y], shown = () => [G.N.show, G.N.show, G.M.show, G.M.show], was = [at()], seen = [shown()];
+  for (let k = 0, i = G.i; k < 3600 && G.act && G.i === i && G.next === undefined; k++) { step(1 / 60); was.push(at()); seen.push(shown()); }
+  const v = (k, q) => Math.abs((was[k + 1] || was[k])[q] - was[k][q]), out = [];
+  for (let k = 1; k < was.length - 2; k++) for (let q = 0; q < 4; q++) if (seen[k][q] && seen[k + 1][q] && v(k, q) > 8 && v(k - 1, q) < v(k, q) / 2 && v(k + 1, q) < v(k, q) / 2) out.push([name, 'xyXY'[q], k, was[k][q], was[k + 1][q]]);
+  return out; }"""
+
+
+@pytest.mark.parametrize("size", [(360, 740), (740, 360)])
+@pytest.mark.parametrize("i", [18, 20, 22, 23])
+def test_nobody_snaps_to_a_place_in_a_winter_gag(game, i, size):  # D1
+    page = game(size, {"nyt": i, "auki": i, "gagit": {}})
+    open_scene(page, i)
+    snaps = []
+    for step, name in enumerate(ORDER[i]):
+        for gag in [g for g in JOKES[i].get(step, []) if g not in NOPE] + [name]:
+            snaps += page.evaluate(SNAP, gag)
+    assert snaps == []
