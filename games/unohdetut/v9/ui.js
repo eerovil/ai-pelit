@@ -227,6 +227,7 @@ function storyArrow(g,lo,previous,dt) {
   const goal=goalSpot(g);
   if(!goal) return null;
   const h=g.heroes[0], way=Land.guide(g,goal);
+  if(!way) return null;
   const xBound=x=>clamp(x,34,W-34), yBound=y=>clamp(y,lo,H-(LAND?70:190));
   if(way===goal || way.x===goal.x && way.z===goal.z) {
     const p=G3D.project(goal.x,2.7,goal.z);
