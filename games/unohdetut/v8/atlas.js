@@ -27,8 +27,13 @@ function drawAtlas(main,button,g,fire,focus,zoom) {
   main.className='atlas';
   const bar=node(main,'mapBar');
   button(bar,'zoom','− Alueet',!!focus,()=>zoom(0));
-  button(bar,'home','● Minä',true,()=>{zoom(current); main.querySelector('.you')?.scrollIntoView({block:'center',inline:'center'});});
-  if(goal) button(bar,'goal','◆ Tarina',true,()=>{zoom(target); main.querySelector('.goal')?.scrollIntoView({block:'center',inline:'center'});});
+  function locate(n,pin) {
+    zoom(n);
+    // The button handler rebuilds the sheet after this callback returns.
+    queueMicrotask(()=>main.querySelector(pin)?.scrollIntoView({block:'center',inline:'center'}));
+  }
+  button(bar,'home','● Minä',true,()=>locate(current,'.you'));
+  if(goal) button(bar,'goal','◆ Tarina',true,()=>locate(target,'.goal'));
   const pane=node(main,'mapPane');
   const anchors={kyla:[9,9,16,10],metsa:[7,-17,27,15],korpi:[7,-52,26,17],
     '2:saari':[51,-19,16,13],'2:selka':[51,-49,14,12],'2:sydan':[55,-33,9,4]};

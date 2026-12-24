@@ -1068,3 +1068,21 @@ def test_w5_skip_hidden_route_during_boss_fight(site,context):
     }""")
     assert calls==[0,1]
     assert not p.errors
+
+
+@pytest.mark.parametrize("width,height", [(360, 640), (740, 360)])
+def test_m1_region_story_and_home(site, context, width, height):
+    p = open_game(site, context, save(q=6, rest={"area":"kyla","x":11.25,"z":28.75}),
+                  {"width":width, "height":height})
+    p.tap("#go")
+    p.tap("#atlas", timeout=3000)
+    for act, pin in [("goal", ".goal"), ("home", ".you")]:
+        p.tap('[data-act="zoom"]')
+        p.tap(f'[data-act="{act}"]')
+        assert p.evaluate("""pin=>{
+          const pane=document.querySelector('.mapPane').getBoundingClientRect();
+          const marker=document.querySelector('.sheet '+pin).getBoundingClientRect();
+          return marker.top>=pane.top && marker.bottom<=pane.bottom &&
+                 marker.left>=pane.left && marker.right<=pane.right;
+        }""", pin)
+    assert not p.errors
