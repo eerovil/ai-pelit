@@ -65,7 +65,7 @@ export class SharedWorld {
       (row.schema<8 || ['seen','finds'].every(k=>Array.isArray(s.path[k]) &&
         s.path[k].every(id=>typeof id==='string'))) && Saga.valid(s.path,s.lvl);
   }
-  join(key, save, name, outfit, client=4, admit=()=>true, river=true,sampo=true,through=6) {
+  join(key, save, name, outfit, client=4, admit=()=>true, river=true,sampo=true,through=100) {
     if (!unpack(save) || !Number.isSafeInteger(save.rev??0) || (save.rev??0)<0) return null;
     const row=this.storage.get('reward:'+key);
     if (row!==undefined && (!row || row.schema===undefined && (row.stats?.path || row.stats?.registered))) return null;
@@ -457,10 +457,10 @@ export class SharedWorld {
     const pinned=new Set([...this.players.values()].map(p=>p.g.chapter));
     for(const key of active) for(const n of Land.needed(key)) {
       pinned.add(n);
-      Chapters.get(n);
     }
     for(const f of a.foes) pinned.add(f.chapter);
     for(const w of a.waiting) pinned.add(w.f.chapter);
+    for(const n of pinned) Chapters.get(n);
     Chapters.prune(pinned);
     const home=f=>Land.block(f.x0/CELL,f.z0/CELL);
     // Removing the encounter also drops its summons and weakly held credit.
