@@ -412,7 +412,7 @@ def test_reconnect_during_smith_dialogue_never_grants_local_sword(site, context)
     p.evaluate("reply(); startTalk('paja')")
     p.wait_for_function("sent.some(m=>m.talk==='paja')")
     p.evaluate("ws.onclose({code:1006})")
-    p.wait_for_function('sent.filter(m=>m.v===8).length===2')
+    p.wait_for_function('sent.filter(m=>m.v===10).length===2')
     assert p.evaluate("sent.at(-1).talk===null && mode==='play' && $('talk').hidden")
     p.evaluate("""() => {
       reply(); startTalk('paja');
@@ -429,20 +429,23 @@ def test_v3_choices_by_thumb(site, context):
         p.click("#go")
         assert "Taidot" in p.evaluate("() => {game.fx.push(['level',0,0,3]); happened(); return msg}")
         p.tap("#points", timeout=2500)
-        for action in ["role2", "stat1", "stat0", "skill0", "skill2", "quest0", "quest1"]:
+        for action in ["stat1", "stat0", "skill0", "skill6", "quest0", "quest1"]:
             if action=="quest0":
                 p.tap("#resume")
-                assert p.is_hidden("#points")
+                p.tap("#bag")
+                p.tap("[data-act=basic2]")
+                p.tap("#resume")
+                assert p.is_visible("#points")
                 p.tap("#tasks")
             p.tap(f'[data-act="{action}"]')
             assert p.evaluate("journal.scrollHeight<=journal.clientHeight")
         turn(p, {"width": h, "height": w})
         p.tap("#resume")
-        assert p.evaluate("game.heroes[0].path.skills")==[1, 0, 1]
+        assert p.evaluate("game.heroes[0].path.skills")==[1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0]
         assert p.evaluate("game.heroes[0].path.quests")==[1, 1]
         p.reload()
         p.click("#go")
-        assert p.evaluate("game.heroes[0].path.role")==2
+        assert p.evaluate("game.heroes[0].path.basic")==2
         p.evaluate("window.HOLD=true; localStorage.removeItem(KEY+'maailma')")
         assert not p.errors
         p.close()
@@ -480,19 +483,19 @@ def test_v3_one_choice_waits_for_its_own_reply(site, context):
       };
       window.reply=(result,role=0)=>{
         const hero=structuredClone(game.heroes[0]);
-        hero.path.role=role;
+        hero.path.basic=role;
         ws.onmessage({data:JSON.stringify({result,area:game.area,hero,
           save:{...pack(game),rev:(game.rev||0)+1},down:0,foes:[],shots:[],drops:[],others:[],fx:[],t:1})});
       };
     }""")
     p.tap('#go')
     p.wait_for_function('window.sent.length===1')
-    assert p.evaluate('sent[0].v===8 && !sent[0].save.path')
+    assert p.evaluate('sent[0].v===10 && !sent[0].save.path')
     p.evaluate('reply()')
     p.tap('#points')
-    p.tap('[data-act="role3"]')
-    p.evaluate("reply(); WorldLink.choose('role1')")
-    assert p.evaluate('sent.filter(m=>m.action).map(m=>[m.action,m.rev])') == [['role3', 1]]
+    p.tap('[data-act="stat0"]')
+    p.evaluate("reply(); WorldLink.choose('stat1')")
+    assert p.evaluate('sent.filter(m=>m.action).map(m=>[m.action,m.rev])') == [['stat0', 1]]
     p.evaluate('reply({seq:sent.find(m=>m.action).seq,ok:true},3)')
     p.tap('[data-act="skill0"]')
     assert p.evaluate('sent.filter(m=>m.action).length') == 2
@@ -736,7 +739,7 @@ def test_local_shots_and_obstacles(site,context):
       const h=game.heroes[0], events=[];
       G3D.fx=f=>events.push(f[0]);
       Object.assign(player.h,{x:mid(7),z:mid(14),a:Math.PI/2});
-      player.h.path.role=2;
+      player.h.path.basic=2;
       for(let i=0;i<30;i++) network();
       const launches=[],blocked=[];
       let last=0;
@@ -746,7 +749,7 @@ def test_local_shots_and_obstacles(site,context):
         if(game.shots.length>last) launches.push(i);
         last=game.shots.length;
         network();
-        if(i===50) player.h.path.role=3;
+        if(i===50) player.h.path.basic=3;
         if(i===115 || i===175){
           // A house, then the spruce border.
           Object.assign(player.h,{x:mid(i===115?6:1),z:mid(10),a:-Math.PI/2});

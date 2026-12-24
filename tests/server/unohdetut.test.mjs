@@ -120,7 +120,7 @@ function session() {
   const {storage,data}=setup();
   const server=new WorldSession({storage:{kv:storage,transactionSync:f=>f()},abort(){ throw Error('abort'); }},x=>x);
   server.update({...readings,at:Date.now(),requests:0,duration:0});
-  function open(id,version=3) {
+  function open(id,version=10) {
     const ws={close(code){ this.code=code; }};
     server.sockets.set(ws,{since:Date.now()});
     server.message(ws,JSON.stringify({key:id.toString(16).padStart(32,'0'),v:version,save:save(),seq:1}));
@@ -132,7 +132,7 @@ function session() {
 test('A3 A7 A8 replace at capacity, stale input, old protocol, flood and release',()=>{
   const {server,open}=session();
   assert.equal(open(1,1).code,4002);
-  assert.equal(open(1,2).code,4002);
+  for(let v=2;v<10;v++) assert.equal(open(1,v).code,4002);
   const clients=Array.from({length:50},(_,i)=>open(i));
   assert.equal(server.world.players.size,50);
   assert.equal(open(51).code,4001);
@@ -253,7 +253,7 @@ function choose(w,p,action,rev=p.g.rev) {
 test('v3 A1 A3 old levels, branches, duplicate spend and real attacks',()=>{
   for (const role of [1,2,3]) {
     const {w,storage}=setup(), p=join(w,'a',{...save(),lvl:4});
-    choose(w,p,'role'+role);
+    choose(w,p,'basic'+role);
     const stale=pack(p.g);
     choose(w,p,'skill1');
     assert.equal(p.g.rev,1);
@@ -262,15 +262,14 @@ test('v3 A1 A3 old levels, branches, duplicate spend and real attacks',()=>{
     choose(w,p,'skill2');
     choose(w,p,'skill2');
     for(let i=0;i<4;i++) choose(w,p,'stat0');
-    choose(w,p,'reset');
     assert.equal(p.g.rev,7);
     const next=new SharedWorld(storage), a=join(next,'a',stale);
     choose(next,a,'stat1',stale.rev);
     assert.deepEqual(a.h.path.stats,[3,0,0]);
-    assert.deepEqual(a.h.path.skills,[1,1,1]);
+    assert.deepEqual(a.h.path.skills.slice(0,3),[1,1,1]);
     const f=newFoe('kanto',a.h.x,a.h.z+1);
     a.g.foes=[f];
-    stepHero(a.g,a.h,{hit:true},.12);
+    stepHero(a.g,a.h,{hit:true,holding:false},.12);
     if(role===1) assert.ok(f.hp<100);
     else assert.equal(a.g.shots[0].type,role);
   }
@@ -298,9 +297,9 @@ test('v3 A2 A4 errands give one reward each and only show worn items to peers',(
   assert.ok(p.h.hp>1);
   assert.equal(p.g.q,0);
 });
-test('v3 A5 travel needs two discovered fires and reset needs a fire',()=>{
+test('v3 A5 travel needs two discovered fires and reset keeps equipment',()=>{
   const {w}=setup(), p=join(w,'a');
-  choose(w,p,'role2');
+  choose(w,p,'basic2');
   for(const id of ['korpi','metsa']) {
     const [x,z]=cellsOf(id,'F')[0];
     enter(p.g,id,{x:mid(x),z:mid(z)});
@@ -309,7 +308,7 @@ test('v3 A5 travel needs two discovered fires and reset needs a fire',()=>{
       choose(w,p,'travel:'+Saga.fires(1)[1]);
       assert.equal(p.g.area,'korpi');
       choose(w,p,'reset');
-      assert.equal(p.h.path.role,0);
+      assert.equal(Saga.kind(p.h.path),2);
     }
   }
   const before=pack(p.g);
@@ -329,7 +328,7 @@ test('v3 A5 one hundred chapters load on demand and share neither foes nor campf
   assert.equal(reads,0);
   const rest={area:'100:metsa',x:mid(9),z:mid(3)};
   const stats={...save(),story:{chapter:100,step:5},rest,registered:true,rev:1,
-    path:Saga.fresh(),damage:28,maxHp:130};
+    path:{...Saga.fresh(),role:0,skills:[0,0,0]},damage:28,maxHp:130};
   storage.put('reward:later',{schema:3,won:true,rev:1,stats});
   const later=join(w,'later',save());
   assert.equal(reads,1);
@@ -353,9 +352,9 @@ test('v3 migration and a lost action reply use the same persistent record',()=>{
   data.set('reward:a',{stats:{lvl:4,xp:6,damage:32,maxHp:145,gear:0},won:true,rev:5});
   const p=join(w,'a',s);
   assert.equal(p.g.q,Q.ILPO);
-  choose(w,p,'role2');
+  choose(w,p,'basic2');
   const next=join(new SharedWorld(storage),'a',s);
-  assert.deepEqual([next.g.q,next.g.area,next.h.lvl,next.h.path.role],[Q.ILPO,'kyla',4,2]);
+  assert.deepEqual([next.g.q,next.g.area,next.h.lvl,Saga.kind(next.h.path)],[Q.ILPO,'kyla',4,2]);
   data.get('reward:a').stats.path.skills=[100,0,0];
   assert.equal(join(w,'a',s),null);
 });
@@ -393,7 +392,7 @@ test('v3 A1 A2 the bow and rune deal damage but only the fire word can melt the 
     const {w}=setup();
     const p=join(w,'a',{...save(),q:Q.RISUT,open:false,rest:{area:'metsa',x:mid(10),z:mid(4)}});
     const area=w.place('metsa');
-    choose(w,p,'role'+role);
+    choose(w,p,'basic'+role);
     const f=newFoe('kanto',p.h.x,p.h.z-2.5);
     area.foes=[f];
     w.command(p,{hit:true});
@@ -477,7 +476,7 @@ test('lake A3 cached client, interrupted dialogue and forged imports',()=>{
   speak(w,p,'vene');
   assert.equal(p.g.area,'kyla');
   w.leave(key);
-  const ws=open(1,4);
+  const ws=open(1);
   const before=structuredClone(data.get('reward:'+key));
   assert.equal(open(1,3).code,4002);
   assert.ok(server.sockets.has(ws));
@@ -488,10 +487,11 @@ test('lake A5 legacy quests, class gear, one claim and discovered fires both way
   for(const role of [1,2,3]) {
     const {w,storage,data}=setup();
     const old=join(w,'a',finish1());
-    choose(w,old,'role'+role);
+    choose(w,old,'basic'+role);
     const path=data.get('reward:a').stats.path;
     data.get('reward:a').schema=3;
     delete path.bag;
+    Object.assign(path,{role,skills:[0,0,0]});
     path.quests=[4,2];
     path.items=[3,0];
     path.weapon=3;
@@ -499,7 +499,7 @@ test('lake A5 legacy quests, class gear, one claim and discovered fires both way
     Saga.visit(path,village,true);
     const next=new SharedWorld(storage), p=lake(next,'a');
     assert.deepEqual(p.h.path.quests.slice(0,2),[4,2]);
-    assert.equal(p.h.path.weapon,3);
+    assert.equal(Saga.power(p.h.path),3);
     const area=next.place(p.g.area);
     for(const e of Saga.tasks(2)) {
       const action='quest'+e.index;
@@ -537,7 +537,7 @@ test('lake A1 A2 six occupied places, snapshots and bounded saves',()=>{
   }
   for(const [area,x,z] of [['kyla',17,17],['metsa',23.75,11.25],['korpi',23.75,46],
     ['2:saari',18,33],['2:sydan',17,26],['2:selka',17,30]]) {
-    const stats={...finish1(),registered:true,rev:1,damage:28,maxHp:130,path:Saga.fresh(),
+    const stats={...finish1(),registered:true,rev:1,damage:28,maxHp:130,path:{...Saga.fresh(),role:0,skills:[0,0,0]},
       story:{chapter:2,step:2},rest:{area,x,z}};
     storage.put('reward:'+area,{schema:3,won:true,rev:1,stats});
     assert.ok(join(w,area),area);
@@ -603,8 +603,8 @@ test('B3 migrate worn and best separately, retain legacy actions',()=>{
     assert.equal(b.coat,3);
     assert.equal(b.potions,9);
     assert.equal(b.quests[v===3?1:4],2);
-    assert.deepEqual(b.skills,path.skills);
-    assert.deepEqual(b.stats,path.stats);
+    assert.deepEqual(b.skills,Array(12).fill(0));
+    assert.deepEqual(b.stats,[0,0,0]);
     assert.equal(b.bag.length,4);
   }
 });
@@ -677,7 +677,7 @@ test('B4 rotate waiting finds through restarts, including an offline award',()=>
 });
 
 test('B1 B2 v5 session accepts a charm and cloak without healing on equip',()=>{
-  const {server,open}=session(), ws=open(7,5);
+  const {server,open}=session(), ws=open(7);
   const p=server.sockets.get(ws).p, w=server.world;
   for(const k of ['kanto','susi']) w.change(p,()=>{Saga.loot(p.h,k,'metsa',1); return true;});
   const hp=p.h.hp;
@@ -724,14 +724,14 @@ test('B4 jump to each upgrade past 60 weak finds after reconnect',()=>{
 
 test('P2 P4 P5 v6 acknowledges the simulated batch, retains v5 gear and shares only public shots',()=>{
   const {server,open}=session(), w=server.world;
-  const old=open(7,5), p=server.sockets.get(old).p;
+  const old=open(7), p=server.sockets.get(old).p;
   w.change(p,()=>{Saga.loot(p.h,'kanto','metsa',1); return true;});
   const save5=w.snapshot(p);
-  const a=server.sockets.get(open(7,6)).p, b=server.sockets.get(open(8,6)).p;
+  const a=server.sockets.get(open(7)).p, b=server.sockets.get(open(8)).p;
   assert.deepEqual(w.snapshot(a).hero.path,save5.hero.path);
   assert.deepEqual(w.snapshot(a).save,save5.save);
   w.step(.01);
-  w.command(a,{seq:2,dodge:true,angle:Math.PI/2,roll:2});
+  w.command(a,{seq:2,blocks:Land.around(a.h),dodge:true,angle:Math.PI/2,roll:2});
   w.command(a,{seq:3});
   assert.equal(w.snapshot(a).seq,1);
   const x=a.h.x;
@@ -755,8 +755,8 @@ test('P2 P4 P5 v6 acknowledges the simulated batch, retains v5 gear and shares o
 
 test('P4 a later dodge does not undo a hit and both v6 fighters defeat the same boss',()=>{
   const {server,open}=session(), w=server.world;
-  const [a,b]=[1,2].map(n=>server.sockets.get(open(n,6)).p);
-  const area=w.places.korpi;
+  const [a,b]=[1,2].map(n=>server.sockets.get(open(n)).p);
+  const area=w.places.maa;
   area.shots.push({x:a.h.x,z:a.h.z,v:0,dx:0,dz:0,dmg:10,t:1});
   w.step(.01);
   w.command(a,{seq:2,dodge:true,roll:1});
@@ -775,7 +775,7 @@ test('P4 a later dodge does not undo a hit and both v6 fighters defeat the same 
 
 test('v6 buffers actions through release, replaces direction and clears on expiry or pause',()=>{
   const {server,open}=session(), w=server.world;
-  const p=server.sockets.get(open(7,6)).p;
+  const p=server.sockets.get(open(7)).p;
   const advance=n=>{ for(let i=0;i<n;i++) w.step(.01); return w.snapshot(p); };
   Object.assign(p.h,{swing:.17,did:true,wordT:.1});
   w.command(p,{seq:2,tap:true,press:1,cast:true,spell:2});

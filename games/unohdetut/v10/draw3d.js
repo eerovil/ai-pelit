@@ -257,8 +257,8 @@ window.THREE_LIB.then(T => {
     f.coat.visible=!!b.coat;
     f.gem.visible=!!b.weapon;
     blade.visible=armed;
-    blade.geometry=b.role===2?bow:b.role===3?staff:steel;
-    blade.rotation.x=b.role>=2?0:Math.PI/2;
+    blade.geometry=Saga.kind(b)===2?bow:Saga.kind(b)===3?staff:steel;
+    blade.rotation.x=Saga.kind(b)>=2?0:Math.PI/2;
     blade.position.set(0,-.3,.05);
   }
   const steel=sword.geometry;
@@ -299,7 +299,7 @@ window.THREE_LIB.then(T => {
     J.body.rotation.set(move * 0.1, 0, 0); J.body.position.y = Math.abs(Math.sin(t * 11)) * 0.05 * move;
     if (!h) return;
     if (h.swing > 0) {
-      if ((h.path || h).role>=2) { J.armR.rotation.x=-1.55; J.elbR.rotation.x=0; J.armL.rotation.x=-1.1; return; }
+      if (Saga.kind(h.path || h)>=2) { J.armR.rotation.x=-1.55; J.elbR.rotation.x=0; J.armL.rotation.x=-1.1; return; }
       const age=HERO.hit-h.swing;
       const ease=x=>{ x=clamp(x,0,1); return x*x*(3-2*x); };
       const lift=ease(age/.08)*(1-ease((age-.165)/.092));
@@ -391,9 +391,9 @@ window.THREE_LIB.then(T => {
   let lastSwing,lastCombo,lastAge=0;
   function bladeTrail(h,t) {
     const age=HERO.hit-h.swing;
-    if(lastSwing!==h.swingId || lastCombo!==h.combo || age<lastAge || !sword.visible || h.path.role>=2 || h.swing<=0) samples.length=0;
+    if(lastSwing!==h.swingId || lastCombo!==h.combo || age<lastAge || !sword.visible || Saga.kind(h.path)>=2 || h.swing<=0) samples.length=0;
     lastSwing=h.swingId; lastCombo=h.combo; lastAge=age;
-    if(sword.visible && h.path.role<2 && age>.025 && age<.19) {
+    if(sword.visible && Saga.kind(h.path)<2 && age>.025 && age<.19) {
       const tip=sword.localToWorld(new T.Vector3(0,1.14,0));
       samples.push({tip,t});
     }

@@ -4,7 +4,7 @@ const Satchel=(()=>{
   const panel=$('journal'), main=panel.querySelector('main');
   const types=['Ase','Viitta','Talismaani'], rarity=['Tavallinen','Erikoinen','Harvinainen'];
   const names=[['Metsän terä','Sudenviitta','Kantokoru'],['Järven terä','Aaltoviitta','Saarikoru']];
-  const name=x=>x.name || names[x.chapter-1]?.[x.slot] || types[x.slot]+' · Luku '+x.chapter;
+  const name=x=>x.slot===0?(x.name?x.name+" · ":"")+Saga.weapons[x.kind]:x.name || names[x.chapter-1]?.[x.slot] || types[x.slot]+' · Luku '+x.chapter;
   const value=x=>x.power*(x.slot===1?5:1);
   const effect=x=>'+'+value(x)+[' vahinkoa',' elämää',' tulen sanaan'][x.slot];
   const art=[
@@ -45,11 +45,11 @@ const Satchel=(()=>{
     $('tools').hidden=$('tasks').hidden=mode!=='play' || !!game.down;
     if(!$('tools').hidden) {
       $('camp').hidden=!fire;
-      $('points').hidden=!(stats+skills);
+      $('points').hidden=false;
       $('quick').hidden=!b.potions || h.hp>=h.maxHp;
       $('quick').disabled=!!WorldLink.waiting;
       label($('quick'),WorldLink.waiting?'Hetki…':'Juo ×'+b.potions);
-      label($('points'),'Taidot +'+(stats+skills));
+      label($('points'),b.notice?'Taidot •':stats+skills?'Taidot +'+(stats+skills):'Taidot');
       label($('bag'),b.pending?'Reppu 24/24':b.bag.some(x=>x.new)?'Reppu •':'Reppu');
       label($('tasks'),'◆ '+Chapters.get(game.chapter||1).goals[game.q]+' ›');
     }
@@ -66,7 +66,7 @@ const Satchel=(()=>{
     }
     last=key;
     life=null;
-    $('rank').textContent=['Taidot','Reppu','Tehtävät','Nuotio'][tab]+' · '+Saga.roles[b.role]+' '+h.lvl;
+    $('rank').textContent=['Taidot','Reppu','Tehtävät','Nuotio'][tab]+' · Taso '+h.lvl;
     function button(parent,act,text,enabled=true,click) {
       const el=document.createElement('button');
       el.dataset.act=act;
@@ -96,19 +96,24 @@ const Satchel=(()=>{
     }
     let note='Maailma jatkaa kulkuaan myös repun ollessa auki.';
     if(tab===0) {
+      if(b.notice) button(group('Ase määrää taistelutavan. Pisteesi palautettiin.'),'notice','Selvä');
+      const actions=group('Taidot · '+skills+' pistettä'+(h.lvl>100?' · Varalla '+(h.lvl-100):''));
+      button(actions,'reset',b.refund?'Palautus taistelun jälkeen':'Palauta pisteet ilmaiseksi',
+        !b.refund && (b.stats.some(Boolean)||b.skills.some(Boolean)));
+      if(game.fire) button(actions,'fire',(b.special===-1?'✓ ':'')+'🔥 Tulen sana',b.special!==-1);
       const attributes=group('Ominaisuudet · '+stats+' pistettä');
       ['Voima · +2 asevahinkoa','Kunto · +12 elämää','Mieli · +5 tulen sanaan'].forEach((text,i)=>
-        button(attributes,'stat'+i,text+' ('+b.stats[i]+')'+(stats?'':' · Ei pisteitä'),stats>0));
-      if(!b.role) {
-        const roles=group(h.lvl<2?'Valitse polkusi tasolla 2':'Valitse polkusi');
-        ['Taistelija · miekka','Jousiampuja · nuolet','Tietäjä · räjähtävät riimut'].forEach((text,i)=>
-          button(roles,'role'+(i+1),text,h.lvl>=2));
-      } else {
-        const tree=group('Taidot · '+skills+' pistettä');
-        Saga.trees[b.role].forEach((name,i)=>button(tree,'skill'+i,
-          (i?'↳ ':'')+name+' '+b.skills[i]+' · '+Saga.effects[b.role][i]+(!skills?' · Ei pisteitä':i && !b.skills[0]?' · Ensin '+Saga.trees[b.role][0]:''),skills>0 && (!i || b.skills[0])));
-      }
-      note='Voit vaihtaa polkua ja jakaa pisteet uudelleen nuotiolla.';
+        button(attributes,'stat'+i,text+' ('+b.stats[i]+')'+(stats?'':' · Ei pisteitä'),stats>0 && !b.refund));
+      let branch;
+      Saga.tree.forEach(([title,effect,weapon,icon],i)=>{
+        if(i%3===0) branch=group(['Miekka','Jousi','Taika','Suoja'][i/3]);
+        button(branch,'skill'+i,(i%3?'↳ ':'')+title+' '+b.skills[i]+'/10 · '+effect,
+          skills>0 && Saga.learn(b,i));
+        if(Saga.unlocked(b,i)) button(branch,'select'+i,
+          (b.special===i?'✓ ':'Valitse ')+icon+' '+title+(weapon && weapon!==Saga.kind(b)?' · Vaatii: '+Saga.weapons[weapon]:''),
+          b.special!==i);
+      });
+      note='Avaa seuraava taito yhdellä pisteellä. Voit yhdistellä haaroja.';
     } else if(tab===1) {
       function inspect(i) {
         scroll=main.scrollTop;
@@ -121,9 +126,10 @@ const Satchel=(()=>{
         const el=button(parent,'item'+i,'+'+value(x),true,()=>inspect(i));
         el.className='tile r'+x.rare;
         el.setAttribute('aria-label',name(x)+' '+effect(x));
-        picture(el,x.slot);
+        if(x.kind>=2) el.prepend(x.kind===2?'🏹':'✧');
+        else picture(el,x.slot);
         const sub=document.createElement('small');
-        sub.textContent=slot===undefined?rarity[x.rare]:types[slot];
+        sub.textContent=x.kind?Saga.weapons[x.kind]:slot===undefined?rarity[x.rare]:types[slot];
         el.append(sub);
         if(x.new) el.insertAdjacentHTML('beforeend','<b>Uusi</b>');
       }
@@ -153,6 +159,11 @@ const Satchel=(()=>{
         const vial=button(equipped,'potion','Rohto ×'+b.potions+'   ·   '+hpText,true,()=>inspect('potion'));
         picture(vial,3);
         if(b.pending) button(equipped,'offer','Reppu täynnä · Katso löytöjä ('+b.pending+') ›',true,()=>inspect('offer')).className='primary';
+        if(game.sword) {
+          const basics=group('Perusaseet · Käytössä '+Saga.weapons[Saga.kind(b)]+' +'+Saga.power(b));
+          for(const k of [1,2,3]) button(basics,'basic'+k,Saga.weapons[k]+' +'+(k===b.gift?b.bonus:0),
+            b.worn[0]!==-1 || k!==b.basic);
+        }
         const stash=group('Löydöt · '+b.bag.length+' / 24');
         const grid=document.createElement('div');
         grid.className='grid';
@@ -169,7 +180,7 @@ const Satchel=(()=>{
         const x=offer?b.offer:b.bag[selected];
         const card=group(potion?'Rohto ×'+b.potions:name(x));
         card.className='detail';
-        picture(card,potion?3:x.slot);
+        if(potion || !(x.kind>=2)) picture(card,potion?3:x.slot);
         function line(text,style='') {
           const el=document.createElement('span');
           el.className=style;
@@ -183,7 +194,7 @@ const Satchel=(()=>{
           const why=!b.potions?'Ei rohtoja':h.hp>=h.maxHp?'Elämä täynnä':'';
           button(card,'drink',why||'Juo',!why).className='primary';
         } else {
-          const i=b.worn[x.slot], worn=b.bag[i];
+          const i=b.worn[x.slot], worn=b.bag[i] || (x.slot===0 && game.sword?{slot:0,kind:b.basic,power:Saga.power(b)}:null);
           const delta=value(x)-(worn?value(worn):0);
           line(rarity[x.rare]+' · '+effect(x),'r'+x.rare);
           line((delta>0?'↑ +'+delta:delta<0?'↓ −'+(-delta):'Sama teho')+' · '+(worn?name(worn)+' +'+value(worn):'Tyhjä paikka'),delta>0?'up':delta<0?'down':'');
@@ -216,7 +227,6 @@ const Satchel=(()=>{
       note=drawAtlas(main,button,game,fire,focus,n=>{focus=n;});
     } else {
       const choices=group(fire?'Nuotion lämpö':'Astu nuotion viereen');
-      button(choices,'reset',(b.role || b.stats.some(Boolean))?'Palauta pisteet ja unohda luokka':'Ei palautettavia pisteitä',fire && (b.role || b.stats.some(Boolean)));
       button(choices,'atlas','Kartta · matkusta nuotiolle',true,()=>{tab=4;});
     }
     panel.querySelector('footer').textContent=WorldLink.waiting?'Tallennetaan…':note;

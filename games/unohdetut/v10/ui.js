@@ -76,13 +76,13 @@ function song() {
 
 // ---- Fingers: the left side moves, the buttons on the right act ----
 const STICK = 46;
-let hitPress=0, stick = null, taps = { hit: 0, dodge: 0, cast: 0 }, held = null;
-function letGo() { stick = null; held = null; taps = { hit: 0, dodge: 0, cast: 0 }; }
+let cancelled=false, hitPress=0, stick = null, taps = { hit: 0, dodge: 0, cast: 0 }, held = null;
+function letGo() { if(held!==null) cancelled=true; stick = null; held = null; taps = { hit: 0, dodge: 0, cast: 0 }; }
 function buttons() {
   const r = LAND ? 40 : 44, x = W - SAFE.r - r - 18, y = H - SAFE.b - r - (LAND ? 18 : 40);
   const out = [{ id: 'hit', x, y, r }];
   if (game && game.sword) out.push({ id: 'dodge', x: x - r - 40, y: y + 12, r: 30 });
-  if (game && game.fire) out.push({ id: 'cast', x: x - 6, y: y - r - 40, r: 30 });
+  if (game && (game.fire || game.heroes[0].path.special>=0)) out.push({ id: 'cast', x: x - 6, y: y - r - 40, r: 30 });
   return out;
 }
 c.addEventListener('pointerdown', e => {
@@ -101,7 +101,10 @@ c.addEventListener('pointermove', e => {
   const dx = stick.x - stick.x0, dy = stick.y - stick.y0, d = Math.hypot(dx, dy), M = STICK * 1.4;
   if (d > M) { stick.x0 = stick.x - dx / d * M; stick.y0 = stick.y - dy / d * M; }
 });
-function lift(e) { if (stick && e.pointerId === stick.id) stick = null; if (e.pointerId === held) held = null; }
+function lift(e) { if (stick && e.pointerId === stick.id) stick = null; if (e.pointerId === held) {
+    held = null;
+    if(e.type==='pointercancel') { cancelled=true; taps.hit=0; }
+  } }
 c.addEventListener('pointerup', lift); c.addEventListener('pointercancel', lift);
 
 const foeClose = () => !!nearFoe(game, game.heroes[0], 5);
@@ -109,7 +112,8 @@ const foeClose = () => !!nearFoe(game, game.heroes[0], 5);
 function input() {
   let mx = 0, mz = 0;
   if (stick) { mx = (stick.x - stick.x0) / STICK; mz = (stick.y - stick.y0) / STICK; if (Math.hypot(mx, mz) < 0.18) mx = mz = 0; }
-  return { mx, mz, hitPress, holding:held!==null, hit: taps.hit > 0 || held !== null, dodge: taps.dodge > 0, cast: taps.cast > 0 };
+  const cancel=cancelled; cancelled=false;
+  return { mx, mz, cancel, hitPress, holding:held!==null, hit: taps.hit > 0 || held !== null, dodge: taps.dodge > 0, cast: taps.cast > 0 };
 }
 
 // ---- Talking, and the cards that tell the story ----
@@ -271,9 +275,13 @@ function hud(dt) {
   if (stick) { cx.globalAlpha = 0.4; cx.fillStyle = '#fff'; cx.beginPath(); cx.arc(stick.x0, stick.y0, STICK * 1.25, 0, TAU); cx.fill(); cx.globalAlpha = 0.8; cx.beginPath(); cx.arc(stick.x, stick.y, 22, 0, TAU); cx.fill(); cx.globalAlpha = 1; }
   const s = spotNear(game, h);
   for (const b of buttons()) {
-    if (b.id === 'hit') { if (s && !foeClose()) round(b, '#c9962b', '', s.label); else if (game.sword) round(b, h.swing > 0 ? '#ff9a5a' : '#c9422b', h.path.role===2?"🏹":h.path.role===3?"✧":"⚔️", h.path.role===2?"Ammu":h.path.role===3?"Riimu":"Lyö"); }
+    if (b.id === 'hit') { if (s && !foeClose()) round(b, '#c9962b', '', s.label); else if (game.sword) round(b, h.swing > 0 ? '#ff9a5a' : '#c9422b', Saga.kind(h.path)===2?"🏹":Saga.kind(h.path)===3?"✧":"⚔️", Saga.kind(h.path)===2?"Ammu":Saga.kind(h.path)===3?"Riimu":"Lyö"); }
     else if (b.id === 'dodge') round(b, '#3e5f9e', '💨', 'Väistä', 1 - h.dodgeCd / HERO.dodgeCd);
-    else round(b, h.word >= 1 ? '#d9762b' : '#5a5560', '🔥', String(Math.floor(h.word)), h.word >= HERO.words ? 1 : h.word % 1);
+    else {
+      const row=Saga.tree[h.path.special], ok=!row || Saga.usable(h.path);
+      round(b, ok && h.word>=1?'#d9762b':'#5a5560',row?.[3]||'🔥',
+        ok?String(Math.floor(h.word)):Saga.weapons[row[2]],h.word>=HERO.words?1:h.word%1);
+    }
   }
 }
 
@@ -287,7 +295,7 @@ function tick(dt) {
   for (const k in taps) taps[k] = Math.max(0, taps[k] - dt);
   const h = game.heroes[0];
   if (inp.hit && h.swing > HERO.hit - 0.02) taps.hit = 0;
-  if (h.dodge > HERO.dodge - 0.03) taps.dodge = 0;
+  if (h.dodge > HERO.dodge - 0.03) { taps.dodge=taps.hit=0; held=null; }
   if (h.wordT > 0.43) taps.cast = 0;
   if (h.move > 0.3 && h.swing <= 0 && game.down <= 0 && (stepT -= dt * h.move) <= 0) { stepT = 0.32; sfx('lumi', 0.07, 0.9 + Math.random() * 0.2); }
   if (game.fx.length) happened();

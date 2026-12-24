@@ -45,10 +45,11 @@ export class SharedWorld {
 
   validRow(row) {
     const s=row?.stats;
-    return [3,5,8].includes(row?.schema) && s?.registered && s.story &&
+    return [3,5,8,10].includes(row?.schema) && !!s?.path &&
+      (row.schema===10)===(s.path.role===undefined) && s?.registered && s.story &&
       Number.isSafeInteger(row.rev) && row.rev>=0 && s.rev===row.rev &&
       (row.schema===3 || Array.isArray(s.path?.bag)) &&
-      (row.schema!==8 || ['seen','finds'].every(k=>Array.isArray(s.path[k]) &&
+      (row.schema<8 || ['seen','finds'].every(k=>Array.isArray(s.path[k]) &&
         s.path[k].every(id=>typeof id==='string'))) && Saga.valid(s.path,s.lvl);
   }
   join(key, save, name, outfit, client=4, admit=()=>true) {
@@ -63,7 +64,7 @@ export class SharedWorld {
     const current=row?.schema!==undefined;
     const g=unpack(current ? row.stats : {...save,...row?.stats});
     if (!g || !current && (g.chapter!==1 || AREAS[g.area].chapter)) return null;
-    g.exploring=client===8;
+    g.exploring=client===8 || client===10;
     if(g.exploring) client=7; // v8 uses the continuous-land movement protocol.
     g.client=client;
     if(client===7) {
@@ -84,6 +85,15 @@ export class SharedWorld {
     g.rev=row?.rev??0;
     const p={key,g,h,name,outfit,id:++this.serial,input:{},paused:false};
     g.session=p.id;
+    if(current && row.schema!==10) {
+      const b=h.path;
+      const best=b.best[0];
+      if(best && ![...b.bag,b.offer].some(x=>x?.slot===0 && x.power===best)) {
+        const queued=this.storage.get('waiting:'+key+':'+b.shortcuts[0]);
+        if(b.shortcuts[0]===null || !Saga.piece(queued) || queued.slot!==0 || queued.power!==best) return null;
+      }
+      this.change(p,()=>true);
+    }
     if (!current) {
       if (row?.won && g.q===Q.HIRVI) this.win(p);
       this.store(key,g,!!row?.won);
@@ -168,7 +178,8 @@ export class SharedWorld {
       const target=path.rotate.slot;
       const index=target===undefined?path.cursor:path.shortcuts[target];
       const id=slot(index), next=this.storage.get(id);
-      if(!Saga.piece(next) || next.power>path.best[next.slot]) throw Error('Missing find');
+      if(next?.slot===0 && next.kind===undefined && index<path.legacy) next.kind=1;
+      if(!Saga.piece(next) || (next.slot===0 && ![1,2,3].includes(next.kind)) || next.power>path.best[next.slot]) throw Error('Missing find');
       if(target!==undefined && (next.slot!==target || next.power!==path.best[target])) throw Error('Invalid shortcut');
       if(path.shortcuts[next.slot]===index) path.shortcuts[next.slot]=null;
       const out=path.offer;
@@ -179,15 +190,22 @@ export class SharedWorld {
       if(target===undefined) path.cursor=(path.cursor+1)%(path.pending-1);
     }
     delete path.rotate;
-    if(g.exploring || path.seen || path.finds) {
-      path.seen??=[];
-      path.finds??=[];
-    }
+    path.seen??=[];
+    path.finds??=[];
     const stats={...pack(g),path};
     if(!Number.isSafeInteger(g.rev) || !Saga.valid(path,stats.lvl)) throw Error('Invalid inventory');
-    this.storage.put('reward:'+key,{schema:path.seen?8:5,rev:g.rev,won,stats});
+    this.storage.put('reward:'+key,{schema:10,rev:g.rev,won,stats});
+  }
+  fighting({g,h,key}) {
+    if(g.down || h.hp<=0 || h.swing>0 || h.hurt>0 || (g.exploring && !g.ground?.size)) return true;
+    const a=this.place(g.area);
+    return a.foes.some(f=>f.hp>0 && !['idle','home'].includes(f.st) && Land.permits(g,f) &&
+      Math.hypot(f.x-h.x,f.z-h.z)<KIND[f.kind].see*1.7) ||
+      Object.values(this.places).some(space=>space.shots.some(s=>s.owner===key ||
+        (space===a && !s.mine && Math.hypot(s.x-h.x,s.z-h.z)<=s.v*s.t+1)));
   }
   command(p,m) {
+    if(this.players.get(p.key)!==p) return;
     if (m.seq !== undefined && (!Number.isSafeInteger(m.seq) || m.seq<1 || m.seq<=(p.seq||0))) return;
 
     if(p.g.client===7 && (m.generation??0)!==(p.g.generation||0)) {
@@ -198,10 +216,11 @@ export class SharedWorld {
       const allowed=new Set(Land.around(p.h,2));
       p.g.ground=new Set(m.blocks.filter(key=>allowed.has(key) && !Land.get(key).missing));
     }
+    if (m.action || m.pause || m.cancel) p.h.draw=0;
     if (m.action) {
       const from=p.g.area;
       const ok=!p.g.down && !p.talk && m.rev===p.g.rev &&
-        this.change(p,()=>Saga.act(p.g,p.h,m.action));
+        this.change(p,()=>Saga.act(p.g,p.h,m.action,m.action==='reset' && this.fighting(p)));
       p.result={seq:m.seq,ok:!!ok};
       if (p.g.area!==from) {
         this.place(p.g.area);
@@ -242,14 +261,19 @@ export class SharedWorld {
     const axis = x => Number.isFinite(x) ? clamp(x,-2,2) : 0;
     const prior=p.input, buffered=p.g.client>=6;
     const stale=buffered && (m.generation??0)!==(p.g.generation||0);
-    if (stale || p.paused || p.g.down || (buffered && m.pause)) p.input={};
+    if (stale || m.cancel || p.paused || p.g.down || (buffered && m.pause)) p.input={};
     else if (buffered) {
       // A steering update or release must not discard an unconsumed tap.
       // Deadlines use world time and never extend on a held button.
       const input=p.input={...prior,mx:axis(m.mx),mz:axis(m.mz),hit:!!m.hit};
       for (const [key,id] of [['tap','press'],['dodge','roll'],['cast','spell']]) {
         if (!m[key] || (key==='dodge' && !p.g.sword)) continue;
-        if (key==='cast' && (!p.g.fire || p.h.word<1-.2/8)) continue;
+        if (key==='cast' && (!(p.g.fire || Saga.usable(p.h.path)) || p.h.word<1-.2/8)) continue;
+        if(Number.isSafeInteger(m[id])) {
+          const seen=p.seenInputs??={};
+          if(m[id]<=(seen[id]||0)) continue;
+          seen[id]=m[id];
+        }
         input[key]=this.clock+.2;
         input[id]=Number.isSafeInteger(m[id]) && m[id]>0 ? m[id] : undefined;
         if (key==='dodge') input.angle=Number.isFinite(m.angle)?m.angle:undefined;
@@ -374,7 +398,8 @@ export class SharedWorld {
       a.heroes.push(h);
       const input=p.input, start=g.fx.length;
       const fired=a.shots.length;
-      stepHero(g,h,input.tap ? {...input,hit:true} : input,dt);
+      stepHero(g,h,input.tap ? {...input,holding:input.hit,hit:true} : input,dt);
+      if(h.dodge>0) input.hit=input.tap=false;
       // A departing archer leaves the shot in its original space, with
       // the permissions it had at launch. Never send these flags to peers.
       if(g.client===7) for(let i=fired;i<a.shots.length;i++) {
@@ -388,7 +413,8 @@ export class SharedWorld {
       }
     }
     for (const f of a.foes) {
-      stepFoe(a,f,dt);
+      f.slow=Math.max(0,(f.slow||0)-dt);
+      stepFoe(a,f,f.slow?dt*.5:dt);
       if (f.st==='idle' && f.hp===f.maxHp) this.credit.delete(f);
     }
     const closed=a.shots.length ? people.filter(p=>!p.g.open) : [];
@@ -423,6 +449,7 @@ export class SharedWorld {
       const {g,h} = p;
       for(const event of a.fx) if(a.area!=='maa' || !Number.isFinite(event[1]) ||
         Math.hypot(event[1]-h.x,event[2]-h.z)<34) g.fx.push(event);
+      if(h.path.refund && !p.talk && !this.fighting(p)) this.change(p,()=>Saga.reset(h));
       if (p.paused || g.down) continue;
       g.drops = a.drops;
       const rest=g.rest;
@@ -435,7 +462,7 @@ export class SharedWorld {
         return true;
       });
       if (g.area !== a.area) p.input = {};
-      if (h.hp<=0) { g.down=2.2; p.input={}; g.fx.push(['down']); }
+      if (h.hp<=0) { g.down=2.2; h.shield=h.draw=0; p.input={}; g.fx.push(['down']); }
     }
     a.drops = a.drops.filter(d=>d.t>0);
     if (standing && !people.some(p=>p.g.area===a.area && !p.g.down)) this.resetIfEmpty(a);
@@ -447,8 +474,8 @@ export class SharedWorld {
     for (const o of this.players.values()) {
       if (o===p || o.g.area!==g.area || !nearby(o.h)) continue;
       const {x,z,a,move,swing,combo,dodge,hp} = o.h;
-      const {role,weapon,coat}=o.h.path;
-      others.push({role,weapon,coat,id:o.id,name:o.name,outfit:o.outfit,x,z,a,move,swing,combo,dodge,hp,sword:o.g.sword});
+      const {coat,special}=o.h.path;
+      others.push({kind:Saga.kind(o.h.path),weapon:Saga.power(o.h.path),coat,special,draw:o.h.draw,shield:o.h.shield,wordT:o.h.wordT,id:o.id,name:o.name,outfit:o.outfit,x,z,a,move,swing,combo,dodge,hp,sword:o.g.sword});
     }
     if(g.client===7) for(const f of a.foes) a.life(f);
     const timing={seq:p.seq};
@@ -469,7 +496,7 @@ export class SharedWorld {
     }
     return {...timing,result:p.result,t:this.clock,area:g.area,save:pack(g),down:g.down,
       hero:{...p.h,id:'me',path:Saga.view(p.h.path,g.chapter||1)},others,
-      foes:a.foes.filter(nearby),shots:a.shots.filter(nearby).map(({owner,step,cue,access,...s})=>g.client>=6 && owner===p.key ? {...s,cue} : s),drops:a.drops.filter(nearby),fx:g.fx.splice(0)};
+      foes:a.foes.filter(nearby),shots:a.shots.filter(nearby).map(({owner,step,cue,access,pierced,...s})=>g.client>=6 && owner===p.key ? {...s,cue} : s),drops:a.drops.filter(nearby),fx:g.fx.splice(0)};
   }
 }
 
@@ -629,15 +656,10 @@ export class WorldSession {
     if (!Number.isSafeInteger(m.seq) || m.seq<1) return this.drop(ws,4003,'sequence');
     s.active=now;
     if (!s.p) {
-      if (m.v!==3 && m.v!==4 && m.v!==5 && m.v!==6 && m.v!==7 && m.v!==8) return this.drop(ws,4002,'version');
+      if (m.v!==10) return this.drop(ws,4002,'version');
       if (typeof m.key!=='string' || !/^[a-f0-9]{32}$/.test(m.key)) return this.drop(ws,4003,'key');
       if (!unpack(m.save)) return this.drop(ws,4003,'save');
       const admit=g=>{
-        if(m.v===3 && g.chapter>1) {
-          this.drop(ws,4002,'version');
-          return false;
-        }
-
         for (const [other,o] of this.sockets) if (o.p?.key===m.key) this.drop(other,4000,'replaced');
         if (this.world.players.size>=50) {
           for (const [other,o] of this.sockets) if (o.p && s.active-o.active>1800000) {
