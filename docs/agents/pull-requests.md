@@ -9,52 +9,44 @@ Moved here unchanged from `AGENTS.md` (#558), which keeps a short form and links
 - For multi-move touch tests, wait for the full-screen resize in `back.js` to finish or disable it for the test. A resize between moves can change touch coordinates.
 - Give a test that asserts on simulated rounds enough seeds to hold reliably (9 rounds was too few, 41 held), and run long selections with `-v -rf` so a cut-off run still names the failing test.
 
-- Run the 2D tests in two places, each once (eerovil/agentdeck#6204). Here, queue only the test files
-  of the games you changed, and any shared test file your change can reach:
-  `python3 -m pytest -q -n 4 --dist loadfile -m "not alone" tests/test_<slug>_v<N>*.py`. Then push,
-  and GitHub CI runs the whole `--changed-since origin/main` selection. Wait for it with a commit wake-on named `test`. Running that whole
-  selection here as well took most of this host's test time and proved nothing more. Run it here
-  only when CI cannot (GitHub is down) or to reproduce a CI failure, and always with `-n 4`: on one
-  worker it took 20 minutes.
+- **You pick the tests your change needs, and run them** (eerovil/agentdeck#6204, Eero's choice).
+  GitHub CI runs no browser tests, so your run is the only one before the merge. Name test files:
+  - a game: its own files for the version you changed, `tests/test_<slug>_v<N>*.py`, and any other
+    file `grep -rln "<slug>" tests/` shows playing it (an athletics event: the
+    `tests/test_yleisurheilu_*.py` files that name it);
+  - any game: `tests/test_build.py`, `tests/test_lib_aanet.py -k "no_game or a_version"` (the sound
+    rules every game follows), and `tests/test_site.py -k every_real_version --changed-since
+    origin/main` (the changed game opens without errors);
+  - a shared file: the files that test it, and one game that uses it. `grep` `tests/` for its name
+    and for the functions and CSS classes you changed. When unsure, add a file.
+  Run them on four workers, `-n 4 --dist loadfile`: on one worker the same tests took 20 minutes
+  instead of 5 to 8. Never the full suite (#65), and not the whole `--changed-since` selection: it
+  adds about 450 shared tests that a change to one game cannot break. After a review fix or a merge
+  of `origin/main`, rerun only what that can reach.
 - `npm test` and `python3 scripts/build.py` pass. On a PR also
-  `python3 scripts/check_immutable.py origin/main`, after fetching and merging `origin/main`, so it also
-  sees a number another Work has taken since. The full browser suite
-  never runs, not in CI and not by you (#65, Eero's choice): with `--changed-since` a game's own
-  tests run only when the change touches `games/<slug>/` or that game's test file (#37), and a
-  change outside `games/` runs only the shared tests, the ones tied to no game. A change to games
-  and docs alone runs no shared tests (eerovil/agentdeck#6204), except those marked
-  `@pytest.mark.real_games` (any game) or `@pytest.mark.real_games("<slug>")`: put that mark on a
-  shared test that reads or plays the real games, or it will not run when a game changes. So name a game's
-  tests `tests/test_<slug>.py` (or `test_<slug>_<more>.py`, dashes as underscores), or mark a test
-  that plays a game with `@pytest.mark.games("<slug>")`. Within a game only the test files of the
-  changed versions run (#116): a file tests the `_v<N>` in its name and every `games/<slug>/v<N>`
-  written in it. So a new version's tests go in `tests/test_<slug>_v<N>.py`, or name its folder
-  (the moved test files of the version before, see "What a request means").
-  Editing an existing test file of the game runs all of them (they import each other); a new test
-  file runs only itself; a version no file names runs all of them.
-  GitHub CI runs them on four workers (`-n 4 --dist loadfile -m "not alone"`, pytest-xdist). The
-  tests of 3D games (versions that load `lib/three`, marked `alone` by `tests/conftest.py`) never
-  run in CI (#123): on GitHub's runner they had to run one at a time and took most of the run.
-  They run on the AgentDeck host, four side by side: prove each head you mark ready with
-  `~/agentdeck/.venv/bin/agentdeck job submit --verification --session-token <token> --cwd <checkout> -- scripts/host-tests.sh`.
-  On this host the tests' Chromium draws 3D on the graphics card, not in software on the
-  processor (#248: `GPU_ARGS` in `tests/conftest.py`); a run with 3D tests ends with a
-  `WebGL:` line naming the card, or SwiftShader when it fell back to software.
+  `python3 scripts/check_immutable.py origin/main`, after fetching and merging `origin/main`, so it
+  also sees a number another Work has taken since. CI runs these three too, in about a minute.
+- Name a game's tests `tests/test_<slug>_v<N>.py` (or `test_<slug>_v<N>_<more>.py`, dashes as
+  underscores), or mark a test that plays a game with `@pytest.mark.games("<slug>")`, so the next
+  agent finds them.
+- 3D games' tests (versions that load `lib/three`, marked `alone` by `tests/conftest.py`) run the
+  same way on this host, where the tests' Chromium draws on the graphics card, not in software on
+  the processor (#248: `GPU_ARGS` in `tests/conftest.py`); a run with 3D tests ends with a `WebGL:`
+  line naming the card, or SwiftShader when it fell back to software. `scripts/host-tests.sh` is a
+  shortcut that runs the 3D tests of every game you changed.
   When you change a shared file (`public/back.js`, `rooms.js`, `scores.js`...), play a game that
   uses it yourself, and grep every game's tests for counts of what it shows.
-- A run proves only the head it ran on. Queue anything long (a game's test files, the host
-  tests) with `agentdeck job submit`, and run only a single test file directly. Read
-  `~/agentdeck/.venv/bin/agentdeck job list` first and reuse a green run on this exact head; each
-  push or merge of `origin/main` makes a new head, so run again and quote only that run. Leave the
-  checkout alone while a job uses it.
+- Queue anything long with `agentdeck job submit`, and run only a single test file directly. Read
+  `~/agentdeck/.venv/bin/agentdeck job list` first and reuse a green run of the same tests on this
+  head. Leave the checkout alone while a job uses it.
 - `scripts/host-tests.sh` runs only `alone` (3D) tests, and exit code 5, nothing selected, counts as
   green. Report only the tests its output names, and its `WebGL:` line; run a 2D game's own tests
   separately. A file's name proves nothing either: `tests/test_hiljaiset_aanet.py` holds helpers and
   no test, so see a file collected (`python3 -m pytest --collect-only -q <file>`) before you cite it.
-- So that green verification job and the pull request's CI are the last checks before release:
-  the deck merges only when both are green on the same head. A merge to `main` deploys at once
-  (#65): the deploy job runs only `npm test` and the build (seconds), then the rooms Worker and
-  the site. `main` runs no browser tests; they already passed on the pull request's head.
+- Name the test command and its result in the Ready attestation: the deck runs none itself and
+  trusts yours. It merges when the review has passed and CI is green on that head. A merge to `main`
+  deploys at once (#65): the deploy job runs only `npm test` and the build (seconds), then the rooms
+  Worker and the site.
   To wait for it, register a commit wake-on for the merge commit named `deploy-cloudflare`, never
   polling: this repository sends no deployment events, so a deployment wake-on does not fire
   (#207). Then ask the site itself: `curl -s -o /dev/null -w '%{http_code}' "https://pelit.vilpponen.fi/<new path>?x=$RANDOM"`
@@ -71,7 +63,7 @@ Moved here unchanged from `AGENTS.md` (#558), which keeps a short form and links
   for the new head. `main` moves often here (many Works at once), and another Work often takes
   the same version number, so merge `origin/main` right before you mark the pull request ready (then commit every doc
   and diagram edit, run `python3 scripts/build.py` and `python3 scripts/check_immutable.py
-  origin/main`, and queue one verification job)
+  origin/main`, and rerun the tests the merge can reach)
   and again after each review pass, and on a long-running pull request before each push. Before
   you build, check open pull requests and sibling Works for the same game's next number. A pull
   request that needs another open version change merges it in before review and again once it lands.

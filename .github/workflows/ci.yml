@@ -11,8 +11,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # Pull requests only: a merge to main is not tested again (#65), every test already ran on the
-  # pull request's head.
+  # Pull requests only: a merge to main is not tested again (#65).
   test:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
@@ -23,8 +22,6 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install -r requirements-dev.txt
-      - run: python -m playwright install --with-deps chromium
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -32,24 +29,14 @@ jobs:
         run: npm test
       - name: No published version changed
         run: python scripts/check_immutable.py origin/${{ github.base_ref }}
-      # A game's own browser tests run only when the pull request touches that game (#37), and only
-      # the test files of the versions it touches (#116); a change outside games/ runs only the
-      # shared tests, and a change to games or docs alone runs none of those but the few that read
-      # the real games (eerovil/agentdeck#6204). The full suite never runs (#65). Four workers side
-      # by side, one per core of GitHub's runner; --dist loadfile keeps a file's tests (and its one Chromium) on one worker.
-      # The 3D games' tests (marked alone in tests/conftest.py) never run here (#123): they run on
-      # the AgentDeck host, scripts/host-tests.sh, as the deck's verification job for the head.
-      # Exit code 5 is "no test was selected".
-      - name: Browser tests, side by side
-        run: python -m pytest -q -n 4 --dist loadfile -m "not alone" --changed-since origin/${{ github.base_ref }} || [ $? -eq 5 ]
+      # No browser tests here (eerovil/agentdeck#6204): the agent who made the change picks the test
+      # files it needs, runs them on the AgentDeck host and names them when it reports Ready.
       - run: python scripts/build.py
 
   # A merge to main is the release: Cloudflare Pages serves it at pelit.vilpponen.fi (a CNAME
   # to ai-pelit.pages.dev at hostingpalvelu.fi).
-  # Main runs no browser tests (#65): every test already passed on the pull request's own head,
-  # and the deck re-tests that head after bringing it up to main, so running them again only
-  # delayed each release by about 6 minutes. Before deploying it runs only what takes seconds:
-  # the server tests and the build (which checks every game).
+  # Main runs no browser tests either (#65): they only delayed each release. Before deploying it
+  # runs only what takes seconds: the server tests and the build (which checks every game).
   deploy-cloudflare:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest

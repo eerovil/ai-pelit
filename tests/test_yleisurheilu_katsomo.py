@@ -11,9 +11,7 @@ games/uimahyppy/v1.
 import json
 
 import pytest
-from test_yleisurheilu_vuorot import MARK, SLUGS, on_turn, room
-
-pytestmark = pytest.mark.real_games(*SLUGS)
+from test_yleisurheilu_vuorot import MARK, on_turn, room
 
 # Each event and the function that draws its athlete on the runway or in the circle.
 EVENTS = {

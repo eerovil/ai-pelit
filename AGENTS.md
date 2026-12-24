@@ -113,18 +113,18 @@ run. Read [docs/agents/sound.md](docs/agents/sound.md) first.
 The short list; every step, and what to do when one fails, is in
 [docs/agents/pull-requests.md](docs/agents/pull-requests.md).
 
-- The changed game's own test files pass here (named files, with `-n 4 --dist loadfile`), as do
-  `npm test` and `python3 scripts/build.py`. The whole `--changed-since origin/main` selection runs
-  in GitHub CI on each push: do not run it here too (eerovil/agentdeck#6204).
-- `python3 scripts/check_immutable.py origin/main` passes after fetching and merging `origin/main`. The full browser suite never runs, not in CI and not by you (#65). A game's
+- You pick the tests that show your change works and breaks nothing near it, and run them here
+  (eerovil/agentdeck#6204): named test files, never the full suite or the whole `--changed-since`
+  selection. GitHub CI runs no browser tests, so yours are the only ones before the merge. A game's
   tests are `tests/test_<slug>_v<N>.py`, or carry `@pytest.mark.games("<slug>")`.
+- `npm test`, `python3 scripts/build.py` and, after fetching and merging `origin/main`,
+  `python3 scripts/check_immutable.py origin/main` pass.
 - Queue anything long with `agentdeck job submit`; run only a single test file directly. Never
   put an edit and a test run in one Bash call; run the test alone with
   `AGENTDECK_HEAVY_SLOT_HELD=1`. Leave the checkout alone while a job uses it.
-- Prove each head you mark ready: `~/agentdeck/.venv/bin/agentdeck job submit --verification
-  --session-token <token> --cwd <checkout> -- scripts/host-tests.sh`. It runs only the `alone`
-  (3D) tests; run a 2D game's own tests separately. The deck merges only when that job and the
-  pull request's CI are green on the same head.
+- Name the test command and its result when you report Ready: the deck trusts that. The deck merges
+  when the review has passed and the pull request's CI (`npm test`, the version check and the
+  build, about a minute) is green on that head.
 - Merge `origin/main` (never rebase pushed commits) right before ready and after each review
   pass: `main` moves often, another Work may take the same version number, and GitHub runs no CI
   on a pull request that conflicts.
