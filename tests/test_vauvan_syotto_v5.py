@@ -40,6 +40,8 @@ def start(page):
 
 def test_each_moment_plays_its_recorded_sound(site, context):
     page = open_game(site, context)
+    # Exercise the original splash fallback. test_quiet_audio checks the replacement.
+    page.route("**/tehosteet-9/*", lambda route: route.abort())
     start(page)
     page.evaluate("mood = 100; bite(false)")
     assert played(page) == ["nams"]

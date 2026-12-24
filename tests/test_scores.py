@@ -529,7 +529,7 @@ def test_piano_sends_its_level_even_from_a_first_game_on_level_1(site, context, 
     page.wait_for_function("localStorage.getItem('ai-pelit:_tulokset:jono') === '{}'")
     [(key, row)] = fake.scores.items()
     assert key[:2] == ("piano", "main")
-    assert row == {"score": 300, "version": 11, "level": 1}
+    assert row == {"score": 300, "version": 12, "level": 1}
 
 
 @pytest.mark.games("piano")
