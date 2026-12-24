@@ -21,6 +21,7 @@
   button{font:700 17px system-ui,sans-serif;border:0;border-radius:14px;padding:13px 16px;color:#fff;background:rgba(14,44,54,.7);touch-action:manipulation}
   button.big{background:#ff3d8b;font-size:21px;padding:15px;box-shadow:0 4px 0 #a81f58}
   .pair{display:flex;gap:8px} .pair button{flex:1;padding:12px 4px;font-size:16px;border:3px solid transparent;opacity:.8} .pair button.on{border-color:#ffd54a;opacity:1;background:#14707c}
+  #maps{gap:5px} #maps button,body.land #maps button{flex:1 0 auto;padding:5px 3px 6px;font-size:12px;border-width:2px;border-radius:11px} #maps span{display:block;font-size:20px;line-height:1.25}
   #endList{list-style:none;margin:0;padding:0;max-height:44vh;overflow:auto;touch-action:pan-y;background:rgba(14,44,54,.55);border-radius:12px}
   #endList li{display:flex;justify-content:space-between;align-items:center;padding:6px 12px;font-size:16px}
   #endList li.me{background:rgba(255,213,74,.25);font-weight:700;border-radius:10px}
@@ -47,6 +48,7 @@
   <div class="col">
     <div class="pair"><button id="m-maalaus">🎨 Maalaus</button><button id="m-esine">📦 Prop hunt</button></div>
     <div class="pair"><button id="r-piilo">🫥 Piiloudun</button><button id="r-etsii">🔎 Etsin</button></div>
+    <div class="pair" id="maps" role="group" aria-label="Kenttä"></div>
     <button id="go" class="big">Pelaa!</button>
     <button id="friends">👥 Pelaa kavereiden kanssa</button>
     <button id="asu">👕 Asu</button>
@@ -70,6 +72,7 @@
 <script src="../../../lib/sulava-1/sulava.js"></script>
 <script src="../../../lib/grafiikka-3/grafiikka.js"></script>
 <script src="house.js"></script>
+<script src="maps.js"></script>
 <script src="body.js"></script>
 <script src="world.js"></script>
 <script src="ai.js"></script>

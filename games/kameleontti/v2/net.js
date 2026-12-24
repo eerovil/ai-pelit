@@ -1,5 +1,5 @@
 'use strict';
-// Kameleontti v1 (#713): the round with friends, 2-8 phones in one room (design on #713).
+// Kameleontti v2 (#713): the round with friends, 2-8 phones in one room (design on #713).
 //
 // The host's phone runs the round: the clock, the roles, the computer's players and every shot. Each
 // phone moves its own player and sends its spot, pose and thing 15 times a second; the host sends the
@@ -32,7 +32,7 @@ function runsHere(k) { if (k === me) return !net.cpuMine; const rec = RM.isHost 
 // ---- The host's snapshot ----
 function hostState() {
   const w = world;
-  return { t: 's', round: net.round, seq: ++hostSeq, seed: w.seed, mode: w.mode, ph: w.phase, left: r3(w.t), time: r3(w.time), hunt: r3(w.huntAt), won: w.won,
+  return { t: 's', round: net.round, seq: ++hostSeq, seed: w.seed, map: w.map.id, mode: w.mode, ph: w.phase, left: r3(w.t), time: r3(w.time), hunt: r3(w.huntAt), won: w.won,
     sh: w.shots.map(s => [s.n, s.by, r3s(s.o), r3s(s.p), s.hit, s.miss ? 1 : 0, s.ax]),
     ks: w.ks.map(k => { const rec = net.recs.get(k.id); return { id: k.id, n: k.name, w: rec.kind === 'cpu' ? 1 : rec.drive ? 2 : 0, own: k.own, ep: rec.ep, ack: [rec.pid, rec.done, rec.pic], s: r3(k.stamp || 0), o: k.fit,
       p: r3s([k.x, k.y, k.z, k.yaw, k.look, k.pitch]), po: k.pose, pr: k.prop, r: k.role === 'etsii' ? 1 : 0, f1: k.first ? 1 : 0, rd: k.ready ? 1 : 0, fz: r3(k.freeze), fa: k.foundAt === null ? -1 : r3(k.foundAt), fi: k.finds, pv: k.pv }; }) };
@@ -43,7 +43,7 @@ function netStart(s) {
   tracks.clear(); world = me = null; mode = 'netwait'; freshRound();
   if (!s.host || s.over) return;
   const people = s.players.slice(0, 8), who = addCpus(people.map(p => ({ id: p.id, name: p.name, fit: p.id === RM.me ? outfitId() : '' })));
-  world = newWorld((Date.now() % 1e9) >>> 0, pickMode, who, 0, pickSeekers(people.map(p => p.id), seekersOf(who.length), seekTurn));
+  world = newWorld((Date.now() % 1e9) >>> 0, pickMode, who, 0, pickSeekers(people.map(p => p.id), seekersOf(who.length), seekTurn), nextMap());
   for (const k of world.ks) { k.own = 0; net.recs.set(k.id, { kind: k.id === RM.me ? 'me' : k.cpu ? 'cpu' : 'net', drive: false, hand: false, ep: 0, pid: '', done: 0, pic: 0, s: -1, bud: 2, budT: 0 }); }
   me = byId(world, RM.me) || null; mode = 'netplay'; freshRound();
   RM.send(hostState());
@@ -55,7 +55,7 @@ function guestState(m) {
   net.lastSeq = m.seq;
   const fresh = !world || world.seed !== m.seed;
   if (fresh) {
-    world = newWorld(m.seed, m.mode === 'esine' ? 'esine' : 'maalaus', m.ks.map(a => ({ id: a.id, name: a.n, cpu: a.w === 1, fit: shortText(a.o) })), 0, m.ks.filter(a => a.f1).map(a => a.id));
+    world = newWorld(m.seed, m.mode === 'esine' ? 'esine' : 'maalaus', m.ks.map(a => ({ id: a.id, name: a.n, cpu: a.w === 1, fit: shortText(a.o) })), 0, m.ks.filter(a => a.f1).map(a => a.id), m.map);
     me = byId(world, RM.me) || null; mode = 'netplay'; freshRound();
     shotSeen = Math.max(0, ...m.sh.map(s => s[0]));
   }
@@ -105,7 +105,7 @@ function hostSpot(m, from) {
     k.x = clamp(k.x, -HX + 0.2, HX - 0.2); k.z = clamp(k.z, -HZ + 0.2, HZ - 0.2); k.y = clamp(k.y, 0, 3); k.moving = Math.hypot(k.x - x, k.z - z) / dt;
     if (k.role === 'piilo') {
       if (world.mode === 'maalaus') k.pose = POSES[m.po] ? m.po : 0;
-      else if (HIDE_KINDS.includes(m.pr)) k.prop = m.pr;
+      else if (world.map.kinds.includes(m.pr)) k.prop = m.pr;
       k.ready = m.rd === 1;
     }
     pushSpot(k);
@@ -177,15 +177,15 @@ function backRoom() {
   toSolo(); RM.backToRoom((r.won ? 'Voitit! ' : '') + t, r.won ? 'win' : 'lose');
 }
 function toSolo() { if (!net) return; net = null; tracks.clear(); showMenu(); }
-// On the room mode: the host picks how the next round is played, everyone their outfit.
+// On the room mode: the host picks how and where the next round is played, everyone their outfit.
 let extraEl = null, extraHost = null;
 function roomControls() {
   if (!RM.extra || !RM.inRoom || (extraEl && extraHost === RM.isHost)) return;
   extraHost = RM.isHost; extraEl = document.createElement('div'); extraEl.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px;justify-content:center';
   const put = (t, f) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = t; b.addEventListener('click', f); extraEl.appendChild(b); return b; };
   if (RM.isHost) {
-    const both = ['maalaus', 'esine'].map(m => [m, put(MODE_NAME[m], () => { pickMode = m; save('tila', m); mark(); })]);
-    const mark = () => both.forEach(([m, b]) => { b.setAttribute('aria-pressed', pickMode === m); b.style.outline = pickMode === m ? '3px solid #ffd54a' : ''; b.style.opacity = pickMode === m ? 1 : 0.65; });
+    const both = ['maalaus', 'esine'].map(m => [m, put(MODE_NAME[m], () => { pickMode = m; save('tila', m); mark(); })]), maps = MAP_PICKS.map(id => [id, put(mapLabel(id), () => { pickMap = id; save('kentta', id); mark(); })]);
+    const mark = () => [[pickMode, both], [pickMap, maps]].forEach(([now, l]) => l.forEach(([id, b]) => { b.setAttribute('aria-pressed', now === id); b.style.outline = now === id ? '3px solid #ffd54a' : ''; b.style.opacity = now === id ? 1 : 0.65; }));
     mark();
   }
   if (outfit) put('👕 Asu', () => AiPelitOutfits.open());
@@ -219,7 +219,7 @@ if (RM) {
     if (!rec || !rec.drive) return;
     rec.drive = false; rec.hand = true; k.own++; RM.send(hostState(), id);   // the computer plays on until the phone's first spot
   });
-  RM.on('lobby', toSolo); RM.on('leave', toSolo);
+  RM.on('lobby', toSolo); RM.on('leave', () => { extraEl = null; toSolo(); });   // the next room's buttons show the picks of then
   RM.on('menu', () => { if (net) toSolo(); else showMenu(); });
   RM.on('peers', roomControls);
 }
