@@ -172,7 +172,7 @@ const bakery = {
 // ==== 12. The roof: the giant bun sits in the chimney, the gull sits on the bun. The end.
 const roof = {
   id: 'katto', pal: 262,
-  setup: () => ({ vane: 0, giant: { x: 192, y: FLOOR - 108, s: 2.1, rot: 0 }, smoke: 0, aerial: 0, piece: null, bits3: null, peep: 0.5, sad: false, gull: newGull(192, FLOOR - 142), guard: true, hug: false }),
+  setup: () => ({ vane: 0, giant: { x: 192, y: FLOOR - 108, s: 2.1, rot: 0 }, aerial: 0, piece: null, bits3: null, peep: 0.5, sad: false, gull: newGull(192, FLOOR - 142), guard: true }),
   bg() {
     outdoors('#f3a98a', '#b8574f', '#7c3a35'); oval(286, 150, 34, 34, '#ffe27a', 0); g.fillStyle = '#c97f86'; for (let x = Math.floor(view.L / 58) * 58, i = 0; x < view.R; x += 58, i++) g.fillRect(x, 200 + hash(i + 3) * 50, 52, 100);
     g.fillStyle = '#b8574f'; g.fillRect(view.L, FLOOR - 14, view.R - view.L, view.B); for (let y = FLOOR + 8, k = 0; y < view.B; y += 26, k++) for (let x = Math.floor(view.L / 40) * 40 - (k % 2) * 20; x < view.R; x += 40) { g.beginPath(); g.arc(x + 20, y - 8, 20, 0.2, 2.94); ink(2.5, '#8c3f39'); g.stroke(); } curve(view.L, FLOOR - 14, 180, FLOOR - 13, view.R, FLOOR - 14, 4);

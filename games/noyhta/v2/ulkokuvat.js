@@ -88,7 +88,6 @@ function drawBasket() { for (const [x, r] of [[-11, -1.75], [0, -1.55], [11, -1.
 function drawOven(p) { // p.heat 0-1, p.bulge 0-1, p.open 0-1
   const q = p.bulge * wob(4, 3); at(q, 0, () => { box(-48, -128, 96, 128, 10, '#8b93a3', 4); box(-36, -86, 72, 62, 8, mix('#3b2a2a', '#ff9a3d', p.heat), 3.5); if (p.dough) oval(0, -42, 26 + p.bulge * 14, 14 + p.bulge * 20, '#f6dfae', 3); if (p.open < 0.5) for (const x of [-18, 0, 18]) curve(x, -80, x, -55, x, -30, 2.5); for (const x of [-26, -8, 10]) oval(x, -108, 6, 6, '#fff6e2', 2.5); oval(30, -108, 8, 8, p.heat > 0.5 ? '#ffd23f' : '#6b7487', 2.5); if (p.open) box(-38, -22, 76, 12 + p.open * 8, 3, '#6b7487', 3.5); }, 0, 1 + p.bulge * 0.12, 1 + p.bulge * 0.06);
 }
-function drawFlame() { for (const [r, c] of [[1, '#f2703a'], [0.55, '#ffd23f']]) shape([[-22 * r, 0], [-26 * r, -22 * r], [-8 * r, -30 * r + wob(1, 3)], [-4 * r, -58 * r + wob(2, 4)], [14 * r, -30 * r], [26 * r, -20 * r + wob(3, 3)], [20 * r, 0]], c, r === 1 ? 3 : 0, true); }
 
 // ---- 12, the roof
 function drawVane(r) { curve(0, 0, 0, -60, 0, -124, 6, INK); at(0, -128, () => { shape([[-34, -4], [22, -4], [22, -11], [40, 0], [22, 11], [22, 4], [-34, 4], [-42, 10], [-42, -10]], '#ffcf4d', 3); shape([[-14, -5], [-20, -26], [-8, -20], [2, -24], [4, -38], [14, -34], [18, -24], [10, -5]], '#d8483e', 3, true); }, 0, Math.cos(r) || 0.01, 1); }

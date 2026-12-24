@@ -7,7 +7,7 @@
 const SHOT = { x: 92, pull: 70, least: 18, v: 11.5, g: 900, reach: 46, need: 3, line: 344 };
 const sling = {
   id: 'linko', arcade: true, pal: 166,
-  setup: () => ({ go: false, from: null, px: 0, py: 0, fly: null, hits: 0, wide: 0, t: 0, done: false, pants: null, gull: newGull(260, 170, { fly: 1, hold: bun(1) }) }),
+  setup: () => ({ go: false, from: null, px: 0, py: 0, fly: null, hits: 0, wide: 0, t: 0, done: false, pants: null, gull: newGull(252, 176, { fly: 1, hold: bun(1) }) }),
   bg() { outdoors('#a9d8ea', '#9ccb6a', '#6f9a48'); hills('#86b85c', 190, 3); hills('#7bab50', 240, 5); grass(20, '#7bab50'); for (const x of [SHOT.line + 6, SHOT.line + 236]) box(x - 5, 150, 10, FLOOR - 150, 3, '#8a5a3c', 3); curve(SHOT.line + 6, 158, SHOT.line + 120, 182, SHOT.line + 236, 158, 2.5); for (let i = 0; i < 4; i++) at(SHOT.line + 36 + i * 50, 184, i % 2 ? drawSock : drawPants); },
   draw(P, n) { band(P, n, 20); at(SHOT.x, FLOOR + 2, drawFork2); oval(238, FLOOR + 6, 62, 11, '#8a5a3c', 3); curve(206, FLOOR + 3, 226, FLOOR, 250, FLOOR + 4, 3, '#a9805f'); },
   over(P, n) {
@@ -16,13 +16,13 @@ const sling = {
     if (!P.go && !G.act) { const k = (G.t * 0.7) % 1; at(SHOT.x - 6 - Math.min(k * 1.5, 1) * 50, FLOOR - 10 + Math.min(k * 1.5, 1) * 34, drawFinger); }
   },
   aim(P) { const l = Math.hypot(P.px, P.py); return l < SHOT.least ? [0, 0] : [-P.px * SHOT.v, -P.py * SHOT.v]; },
-  *start(P, n, m) { P.gull.y = 60; n.x = view.L - 110; m.x = view.L - 50; m.dir = 1; yield par(walk(m, 166, 250), walk(n, SHOT.x, 230), to(P.gull, { y: 170 }, 1)); yield* cry(P.gull, 3); n.look = [0.7, -0.7]; yield* say(n, 0.4, 'viha'); m.mood = 'ilo'; yield* say(m, 0.4); },
-  press(P, n, x, y) { if (G.act || P.fly) return; P.go = true; P.from = [x, y]; P.px = P.py = 0; },
+  *start(P, n, m) { P.gull.y = 60; n.x = view.L - 110; m.x = view.L - 50; m.dir = 1; yield par(walk(m, 166, 250), walk(n, SHOT.x, 230), to(P.gull, { y: 176 }, 1)); yield* cry(P.gull, 3); n.look = [0.7, -0.7]; yield* say(n, 0.4, 'viha'); m.mood = 'ilo'; yield* say(m, 0.4); },
+  press(P, n, x, y) { if (G.act || P.fly) return; if (!P.go) { P.go = true; P.t = 0; } P.from = [x, y]; P.px = P.py = 0; },
   drag(P, n, x, y) { if (!P.from) return; const dx = x - P.from[0], dy = y - P.from[1], l = Math.hypot(dx, dy), k = l > SHOT.pull ? SHOT.pull / l : 1; if (Math.hypot(dx * k - P.px, dy * k - P.py) > 14) snd('narina', 0.1, 1 + l / 100); P.px = Math.min(dx * k, 12); P.py = clamp(dy * k, -20, 60); },
   release(P) { if (!P.from) return; P.from = null; const [vx, vy] = this.aim(P); if (vx > 0) { P.fly = { vx, vy, spin: 0 }; snd('jousi', 0.5); snd('hyppy', 0.4); } else snd('boing', 0.25); P.px = P.py = 0; },
   tick(P, n, m, dt) {
     const b = P.gull;
-    if (!P.done && !G.act) { P.t += dt; if (P.go) { b.x = 252 + Math.sin(P.t * 1.1) * 52; b.y = 176 + Math.sin(P.t * 1.9) * 34; } else b.y = 170 + Math.sin(P.t * 3) * 5; b.dir = -1; b.rot = 0; }
+    if (!P.done && !G.act) { P.t += dt; if (P.go) { b.x = 252 + Math.sin(P.t * 1.1) * 52; b.y = 176 + Math.sin(P.t * 1.9) * 34; } else b.y = 176 + Math.sin(P.t * 3) * 5; b.dir = -1; b.rot = 0; }
     if (!P.go || P.done || G.act) return;
     const f = P.fly;
     if (!f) { n.x = SHOT.x + P.px; n.y = FLOOR + P.py; n.mood = P.from && Math.hypot(P.px, P.py) > SHOT.least ? 'pelko' : 'viha'; n.rot = 0; n.dir = 1; return; }
@@ -51,7 +51,7 @@ const POP = { need: 7, slow: 1.7, fast: 1.05, reach: 50 };
 const SPOTS = [[62, 196], [180, 196], [298, 196], [62, 92], [180, 92], [298, 92]];
 const ride = {
   id: 'bussi', arcade: true, pal: 240,
-  setup: () => ({ go: false, road: 0, hits: 0, up: { i: 1, kind: 'lokki', t: 0.2, life: 9, hit: 0 }, wait: 0, jump: null, last: 1, bag: [], done: false, tip: 0 }),
+  setup: () => ({ go: false, road: 0, hits: 0, up: { i: 1, kind: 'lokki', t: 0.2, life: 9, hit: 0 }, wait: 0, jump: null, last: 1, bag: [], done: false }),
   bg() {
     walls('#ffd98a', '#8b93a3', '#5e6678'); const x0 = Math.floor(view.L / 118) * 118 + 3; for (let x = x0 - 118; x < view.R; x += 118) box(x + 6, 106, 106, 86, 12, '#bfe3f2', 4); // the windows
     box(view.L - 9, 92, view.R - view.L + 18, 9, 3, '#c8ced8', 3.5); for (let x = x0 - 118; x < view.R; x += 118) if (x > view.L - 60) curve(x, 96, x, 200, x, FLOOR - 8, 4, '#d8483e'); for (let y = FLOOR + 18; y < view.B; y += 30) curve(view.L, y, W / 2, y + 1, view.R, y, 2, '#6b7487');

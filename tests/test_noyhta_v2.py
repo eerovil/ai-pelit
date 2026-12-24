@@ -363,6 +363,15 @@ def test_the_slingshot_waits_and_can_be_won_by_pulling(game, size):  # B2
     assert shot < 6  # aimed shots do hit
 
 
+@pytest.mark.parametrize("wait", [0.3, 1.4, 4.3])
+def test_the_gull_does_not_jump_at_the_first_touch(game, wait):  # B2
+    page = game(save={"nyt": 7, "auki": 7, "gagit": {}})
+    open_scene(page, 7)
+    page.evaluate("s => { adv(s); window.was = [G.P.gull.x, G.P.gull.y] }", wait)
+    tap(page, 92, 270)
+    assert page.evaluate("adv(1 / 60), G.P.go && Math.hypot(G.P.gull.x - was[0], G.P.gull.y - was[1])") < 8
+
+
 def test_a_shot_past_the_gull_ends_in_the_washing(game):  # B2
     page = game(save={"nyt": 7, "auki": 7, "gagit": {}})
     open_scene(page, 7)
