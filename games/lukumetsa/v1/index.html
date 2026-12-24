@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="fi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <title>Lukumetsä</title>
+    <link rel="stylesheet" href="tyyli.css" />
+  </head>
+  <body>
+    <section id="luokat" class="ruutu" hidden>
+      <div class="sisus">
+        <h1>Lukumetsä</h1>
+        <p>Sumu on peittänyt metsän, ja eläimet ovat eksyksissä. Laskemalla sumu hälvenee!</p>
+        <h2>Monennellako luokalla olet?</h2>
+        <div id="luokkanapit"></div>
+      </div>
+    </section>
+    <section id="kartta" class="ruutu" hidden>
+      <header><button id="vaihda" type="button"></button><span id="saalis"></span></header>
+      <div id="paikat"></div>
+    </section>
+    <main id="peli" class="ruutu" hidden>
+      <header><button id="kartalle" type="button">Kartta</button><div id="edistys"><i></i></div><span id="putki"></span></header>
+      <div id="alue"></div>
+    </main>
+    <section id="kortti" class="ruutu" hidden><div id="kortinsisus" role="dialog"></div></section>
+    <script src="../../../lib/aanet-5/aanet.js"></script>
+    <script src="tehtavat.js"></script>
+    <script src="kuvat.js"></script>
+    <script src="harjoittelu.js"></script>
+    <script src="pelit.js"></script>
+    <script src="peli.js"></script>
+    <script src="../../../back.js"></script>
+  </body>
+</html>
