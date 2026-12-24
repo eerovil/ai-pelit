@@ -11,7 +11,7 @@ EIGHT = SIX.replace("5]", "5, 6, 7]")
 
 def test_everyone_hangs_still_until_the_round_starts_and_one_steers_and_dives(site, context):
     page = open_game(site, context)
-    page.click("#go")
+    page.tap("#go")
     at = page.evaluate("[world.ph, world.ps.map(k => [k.x, k.y, k.z])]")
     page.wait_for_function("world.rt > -0.7")
     now = page.evaluate("[world.ph, world.ps.map(k => [k.x, k.y, k.z])]")

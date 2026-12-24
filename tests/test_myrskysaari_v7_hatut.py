@@ -17,8 +17,8 @@ def saved(page, **saves):
 
 
 def start(page, m=0):
-    page.click(f"#modes [data-m='{m}']")
-    page.click("#go")
+    page.tap(f"#modes [data-m='{m}']")
+    page.tap("#go")
     page.evaluate("() => { world.rt = -0.02; }")
     page.wait_for_function("world.ph === 'play'")
     page.evaluate("() => { world.ps.forEach(k => { k.chute = false; }); if (world.crown) me.ct = 9; }")

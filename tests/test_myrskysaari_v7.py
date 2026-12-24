@@ -49,7 +49,7 @@ def open_game(site, context, width=360, height=740):
 
 
 def go(page):
-    page.click("#go")
+    page.tap("#go")  # A mouse click locks the pointer and holds the camera stick.
     page.wait_for_function("mode === 'play' && world.ph === 'play'", timeout=8000)
 
 
