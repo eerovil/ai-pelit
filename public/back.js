@@ -440,6 +440,7 @@
     return fsDoc.fullscreenElement ? Promise.resolve() : root.requestFullscreen(options);
   };
   function fullScreen(e) {
+    if (e.pointerId >= 9000 && !e.isTrusted) return;   // a key, not a tap (nappaimet.js)
     if (box.contains(e.target) || panel.contains(e.target) || fsDoc.fullscreenElement || !root.requestFullscreen) return;
     if (window.matchMedia && matchMedia('(display-mode: fullscreen)').matches) return;
     var asked = root.requestFullscreen({ navigationUI: 'hide' });
@@ -456,5 +457,12 @@
     friends.src = shelf + 'kaverit.js';
     friends.async = true;
     (document.head || document.documentElement).appendChild(friends);
+  }
+  // Desktop keys (#752): WASD and the like work the game's own touch controls.
+  if (slug && !window.AiPelitKeys) {
+    var keys = document.createElement('script');
+    keys.src = shelf + 'nappaimet.js';
+    keys.async = true;
+    (document.head || document.documentElement).appendChild(keys);
   }
 })();
