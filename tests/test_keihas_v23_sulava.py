@@ -5,8 +5,8 @@ the hand where the glide ends."""
 
 from yleisurheilu_glide import SAMPLE, even, timed_pair, watch_until
 
-PATH = "keihas/v22"
-URL = "games/keihas/v22/"
+PATH = "keihas/v23"
+URL = "games/keihas/v23/"
 
 # The phone on turn runs at 9 m/s from the start, with no taps, and throws at 36 degrees 8 m before the line.
 DRIVE = """() => { const st = window.step; window.__run = true;

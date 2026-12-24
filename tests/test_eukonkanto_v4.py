@@ -13,7 +13,7 @@ from conftest import ROOT
 from test_rooms_lib import Relay
 from yleisurheilu_asut import DECEMBER
 
-URL = "games/eukonkanto/v3/"
+URL = "games/eukonkanto/v4/"
 SHARED = "ai-pelit:_asut:yleisurheilu"
 KEY = "ai-pelit:eukonkanto:"
 # Records what the game sends to the high-score list instead of sending it.
@@ -330,7 +330,7 @@ from test_hiljaiset_aanet import opens_and_plays_with_the_quiet_library, real  #
 
 
 def test_it_opens_and_plays_with_the_quiet_library(real, context):
-    opens_and_plays_with_the_quiet_library(real, context, "games/eukonkanto/v3")
+    opens_and_plays_with_the_quiet_library(real, context, "games/eukonkanto/v4")
 
 
 # ---------- With friends ----------
@@ -492,7 +492,7 @@ def test_a_host_reloaded_mid_race_loses_the_round_and_nothing_is_saved(couples):
 def test_every_sound_it_loads_is_played():
     """Review on #506: a loaded sound nobody plays is a download for nothing on every new phone."""
     import re
-    src = (ROOT / "games" / "eukonkanto" / "v3" / "index.html").read_text()
+    src = (ROOT / "games" / "eukonkanto" / "v4" / "index.html").read_text()
     loaded = set(re.findall(r"'([a-z0-9]+)'", re.search(r"S\.load\(\[(.*?)\]\)", src).group(1)))
     played = set(re.findall(r"S\.(?:play|loop)\('([a-z0-9]+)'", src)) | {"askel", "askel2"}  # the feet pick one of two
     assert loaded == played

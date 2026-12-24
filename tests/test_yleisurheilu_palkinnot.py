@@ -11,8 +11,8 @@ import pytest
 
 from conftest import ROOT
 
-EVENTS = ["korkeushyppy/v19", "pituushyppy/v22", "seivashyppy/v20", "keihas/v22", "kuula/v16",
-          "moukari/v18", "makihyppy/v16", "saappaanheitto/v5", "uimahyppy/v3"]
+EVENTS = ["korkeushyppy/v19", "pituushyppy/v23", "seivashyppy/v20", "keihas/v23", "kuula/v16",
+          "moukari/v18", "makihyppy/v16", "saappaanheitto/v5", "uimahyppy/v4"]
 
 pytestmark = pytest.mark.games(*sorted({e.split("/")[0] for e in EVENTS}))
 
@@ -140,7 +140,7 @@ def test_the_officials_arms_never_stretch_or_snap(site, context, size, places):
     carried no higher than the official's arms reach."""
     site.build(ROOT / "games")
     page = context.new_page()
-    page.goto(site.url + "games/pituushyppy/v22/")
+    page.goto(site.url + "games/pituushyppy/v23/")
     page.wait_for_function("typeof K !== 'undefined' && K.drawPodium && window.AiPelitOutfits", timeout=5000)
     seen = page.evaluate(SWEEP, [*size, places])
     on = [s for s in seen if s]

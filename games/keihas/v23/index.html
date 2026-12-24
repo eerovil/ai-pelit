@@ -696,12 +696,20 @@ function drawDial(cx, cy, ang) {
   x.strokeStyle = 'rgba(255,255,255,.55)'; x.beginPath(); x.arc(cx, cy, r, rad(AIM_MAX), 0); x.stroke();
   const G = lv().green;
   x.strokeStyle = '#7ee081'; x.beginPath(); x.arc(cx, cy, r, rad(G[1]), rad(G[0])); x.stroke();
-  const an = Math.round(ang), ok = an >= G[0] && an <= G[1];   // v20: the whole degree it is scored at
+  const an = Math.round(ang), ok = aimCue(ang).green;
   x.strokeStyle = ok ? '#7ee081' : '#ffd166'; x.lineWidth = 4; x.lineCap = 'round';
   x.beginPath(); x.moveTo(cx, cy); x.lineTo(cx + Math.cos(rad(ang)) * (r + 10), cy + Math.sin(rad(ang)) * (r + 10)); x.stroke();
   x.font = '900 18px system-ui'; x.textAlign = 'left'; x.lineWidth = 4; x.strokeStyle = 'rgba(0,0,0,.55)';
   const tx = cx + Math.cos(rad(ang)) * (r + 16), ty = cy + Math.sin(rad(ang)) * (r + 16);
   x.strokeText(Math.round(ang) + '°', tx, ty); x.fillStyle = ok ? '#7ee081' : '#ffd166'; x.fillText(Math.round(ang) + '°', tx, ty);
+}
+
+function aimCue(angle) {
+  const [lo, hi] = lv().green;
+  angle = Math.round(angle); // The javelin is scored at whole degrees.
+  if (angle < lo) return { hint: 'Pidä…', pad: 'Pidä…', color: '#fff' };
+  if (angle <= hi) return { hint: 'Päästä irti nyt!', pad: 'Irti nyt!', green: true, color: '#7ee081' };
+  return { hint: 'Päästä irti!', pad: 'Päästä irti!', color: '#ffd166' };
 }
 
 function drawHud() {
@@ -735,10 +743,10 @@ function drawHud() {
   } else if (th.mine && (th.phase === 'run' || th.phase === 'aim')) {
     // v3: says when to start holding, and when to let go.
     const z = zones(th.v);
-    const G = L.green;
-    // v20: judged at the whole degree the javelin flies at, so the hint matches the score on the narrow super green.
-    const an = Math.round(th.ang);
-    if (th.phase === 'aim') small(an >= G[0] && an <= G[1] ? 'Päästä irti nyt!' : an < G[0] ? 'Pidä…' : 'Päästä irti!', an >= G[0] ? '#7ee081' : '#fff');
+    if (th.phase === 'aim') {
+      const cue = aimCue(th.ang);
+      small(cue.hint, cue.color);
+    }
     else if (L.yellow && th.x >= z.y0 - 0.5) small('Pidä Heitä pohjassa!', '#ffd166');
   } else if (th.phase === 'land') {
     if (th.mark >= 0) {
@@ -843,7 +851,7 @@ function drawControls() {
     x.fillStyle = !on ? '#22385a' : flash[b.k] > 0 || held ? '#ffe08a' : b.k === 3 ? '#ffb703' : glow ? '#4f7fc4' : '#2c4a75';
     rr(b.x, b.y, b.w, b.h, 18); x.fill();
     x.fillStyle = !on ? '#6f86a6' : b.k === 3 ? '#2a1a05' : '#fff'; x.textAlign = 'center';
-    const label = b.k === 1 ? 'Vasen' : b.k === 2 ? 'Oikea' : held ? 'Päästä irti!' : 'Heitä';
+    const label = b.k === 1 ? 'Vasen' : b.k === 2 ? 'Oikea' : held ? aimCue(th.ang).pad : 'Heitä';
     if (b.k === 3 && b.w > b.h * 2) {
       // The wide throw bar: icon and word on one line.
       x.font = '900 22px system-ui'; x.fillText('➶ ' + label, b.x + b.w / 2, b.y + b.h / 2 + 8);

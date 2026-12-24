@@ -822,7 +822,7 @@ function drawControls() {
     const glow = b.k !== 3 && on && race.phase === 'run' && b.k === next;
     x.fillStyle = !on ? '#22385a' : flash[b.k] > 0 ? '#ffe08a' : b.k === 3 ? '#ffb703' : glow ? '#4f7fc4' : '#2c4a75';
     rr(b.x, b.y, b.w, b.h, 18); x.fill();
-    x.fillStyle = !on ? '#6f86a6' : b.k === 3 ? '#2a1a05' : '#fff'; x.textAlign = 'center';
+    x.fillStyle = !on ? '#6f86a6' : b.k === 3 || flash[b.k] > 0 ? '#2a1a05' : '#fff'; x.textAlign = 'center';
     if (b.k === 3 && b.w > b.h * 2) {
       // v8: the wide jump bar: icon and word on one line.
       x.font = '900 22px system-ui'; x.fillText('⤒ Hyppää', b.x + b.w / 2, b.y + b.h / 2 + 8);

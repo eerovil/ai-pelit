@@ -6,8 +6,8 @@ the board where the glide ends."""
 from yleisurheilu_glide import SAMPLE, even, pair, timed_pair, watch_until
 from yleisurheilu_glide import close_athletics_pages  # noqa: F401
 
-PATH = "pituushyppy/v22"
-URL = "games/pituushyppy/v22/"
+PATH = "pituushyppy/v23"
+URL = "games/pituushyppy/v23/"
 
 # The phone on turn runs at 9 m/s from the start, with no taps, and takes off 1.5 m before the board.
 DRIVE = """() => { const st = window.step; window.__run = true;

@@ -269,7 +269,6 @@ function drop(r) {
   r.ai.th = aiHoldAt(r); // a computer's missed grab is one drop, not every one after it
   if (r === me) {
     S.play('tomahdys', { vol: 0.7 }) || tone(120, 0.2, 'sawtooth', 0.08, 60);
-    texts.push({ s: 'Pudotus! +' + PENALTY + ' s', t: 0 });
   }
 }
 
@@ -800,7 +799,8 @@ function drawHud() {
   const t = !race ? 0 : race.phase === 'cd' || race.phase === 'false' ? 0 : me && me.fin !== null ? me.fin : race.clock;
   const tt = t.toFixed(2).replace('.', ',');
   x.fillText(tt, 20, top + 30);
-  if (me && me.drops && me.fin === null) {
+  const recovering = me && me.downT > 0;
+  if (me && me.drops && !recovering && me.fin === null) {
     const w = x.measureText(tt).width;
     x.font = '800 15px system-ui'; x.fillStyle = '#ff9a8b'; x.fillText('+' + PENALTY * me.drops + ' s', 26 + w, top + 30);
   }
@@ -811,14 +811,18 @@ function drawHud() {
     if (race) x.fillText(place(me) + '. / ' + race.runners.length + (me.card ? '  ' + (me.card >= 2 ? '🟥' : '🟨') : ''), W - 20, top + 24);
     x.fillStyle = 'rgba(255,255,255,.2)'; rr(mx, my, 120, 9, 4); x.fill();
     x.fillStyle = s > 0.7 ? '#ff6b5b' : s > 0.45 ? '#ffd166' : '#7ee081'; rr(mx, my, Math.max(4, 120 * s), 9, 4); x.fill();
-    x.textAlign = 'right'; x.font = '700 11px system-ui'; x.fillStyle = '#cfe6d6'; x.fillText('Ote', mx - 6, my + 9);
+    x.textAlign = 'right'; x.font = '700 11px system-ui'; x.fillStyle = '#cfe6d6'; x.fillText('Putoamisriski', mx - 6, my + 9);
+  }
+  if (recovering) {
+    x.fillStyle = 'rgba(10,30,20,.9)'; rr(SW / 2 - 154, trackTop + 15, 308, 36, 10); x.fill();
+    small('Automaattinen nosto · +' + PENALTY + ' s', '#ffd166');
+    return; // A stumble can cause the drop. Keep its fading text off the pickup notice.
   }
   if (race && race.phase === 'false') drawCard();
   else if (race && race.phase === 'cd') {
     big(race.cdT < SET_AT ? 'Paikoillenne…' : 'Valmiit…', '#fff');
     if (warn > 0) small('Odota laukausta!', '#ffd166');
   } else if (race && race.phase === 'run' && race.clock < 0.8) big('PAM!', '#ffd166');
-  else if (race && me && me.downT > 0) small('Nosta eukko selkään…', '#ffd166');
   else if (race && me && me.fin !== null && race.phase === 'run') big(place(me) + '. maaliin!', '#7ee081');
   else if (race && me && race.phase === 'run' && me.s > 0.7) small('Pidä kiinni!', '#ff9a8b');
   texts.forEach(tt => { x.globalAlpha = Math.max(0, 1 - tt.t / 1.4); small(tt.s, '#ff9a8b', 34 - tt.t * 30); x.globalAlpha = 1; });
@@ -881,7 +885,7 @@ function drawControls() {
     const glow = b.k <= 2 && on && race.phase === 'run' && b.k === next;
     let col = !on ? '#223a2c' : flash[b.k] > 0 ? '#ffe08a' : b.k === 3 ? '#ffb703' : b.k === 4 ? (urgent ? '#ff6b5b' : '#f28482') : glow ? '#3f8f6a' : '#2c5a45';
     x.fillStyle = col; rr(b.x, b.y, b.w, b.h, 18); x.fill();
-    x.fillStyle = !on ? '#6f9a80' : b.k >= 3 ? '#2a1a05' : '#fff'; x.textAlign = 'center';
+    x.fillStyle = !on ? '#6f9a80' : b.k >= 3 || flash[b.k] > 0 ? '#2a1a05' : '#fff'; x.textAlign = 'center';
     if (b.k >= 3 && b.w > b.h * 1.6) {
       x.font = '900 19px system-ui'; x.fillText(b.k === 3 ? '⤒ Hyppää' : '✋ Pidä kiinni', b.x + b.w / 2, b.y + b.h / 2 + 7);
       continue;
