@@ -52,7 +52,7 @@ def test_an_open_game_follows_a_pick_made_in_another_3d_game(site, context):
     go(page)
     page.wait_for_function("L3D.ready && L3D.looks().me === 'sankari'", timeout=20000)
     other = context.new_page()
-    other.goto(site.url + "games/pulkkamaki/v10/")
+    other.goto(site.url + "games/pulkkamaki/v11/")
     other.wait_for_function("window.AiPelitOutfits && outfit")
     other.evaluate("AiPelitOutfits.open()")
     other.tap("[data-asu=muumio]")
@@ -94,7 +94,7 @@ def test_friends_see_each_others_outfits_and_the_name_colours_stay(phone):
     host, guest = pages
     hid, gid = host.evaluate("RM.me"), guest.evaluate("RM.me")
     for p in pages:
-        p.wait_for_function(f"(() => {{ const l = L3D.looks(); return l['{hid}'] === 'vampyyri' && l['{gid}'] === 'harry'; }})()",
+        p.wait_for_function(f"L3D.ready && (() => {{ const l = L3D.looks(); return l['{hid}'] === 'vampyyri' && l['{gid}'] === 'harry'; }})()",
                             timeout=10000)
     # The colours by the names are the room's own, whatever anyone wears.
     cols = host.evaluate("net.players.map(p => p.col)")
