@@ -8,7 +8,7 @@ const SHAPES = {
   co2: [['O', -15, 0], ['O', 15, 0], ['C', 0, 0]],
   w: [['H', 6, -8], ['H', 6, 8], ['O', -2, 0]],
 };
-const REACT = 1.5, LIT = 0.2;
+const REACT = 1.95, LIT = 0.2;
 
 function newFire() {
   const S = { id: 'palaa', T: 100, mols: [], react: [], heat: 0, burned: 0, acc: {}, t: 0, everLit: false };
@@ -16,7 +16,7 @@ function newFire() {
   return S;
 }
 
-function spark(S) { S.heat = 0.6; S.everLit = true; }
+function spark(S) { S.heat = 0.8; S.everLit = true; }
 
 function body(k, x, y, vx, vy) { return { k, x, y, vx, vy, a: rnd(0, 6.28), w: rnd(-1.5, 1.5) }; }
 
@@ -62,7 +62,7 @@ function stepFire(S, air, dt) {
 function react(S, c, o1, o2) {
   S.mols = S.mols.filter(m => m !== c && m !== o1 && m !== o2);
   const x = clamp((c.x * 2 + o1.x + o2.x) / 4, 70, W - 70), y = clamp((c.y * 2 + o1.y + o2.y) / 4, 90, W - 70);
-  const out = [body('co2', x, y - 30, rnd(-20, 20), -95), body('w', x - 36, y + 14, -75, -50), body('w', x + 36, y + 14, 75, -50)];
+  const out = [body('co2', x, y - 30, rnd(-20, 20), -95), body('w', x - 47, y + 14, -75, -50), body('w', x + 47, y + 14, 75, -50)];
   out[0].a = rnd(-0.4, 0.4);
   const goal = out.flatMap(atomsOf);
   // Each atom goes to the nearest free place of its own kind.
@@ -70,12 +70,12 @@ function react(S, c, o1, o2) {
     let best = null;
     for (const g of goal) if (!g.used && g.el === a.el && (!best || Math.hypot(g.x - a.x, g.y - a.y) < Math.hypot(best.x - a.x, best.y - a.y))) best = g;
     best.used = true;
-    return { el: a.el, x0: a.x, y0: a.y, x1: best.x, y1: best.y, mx: x + rnd(-22, 22), my: y + rnd(-22, 22) };
+    return { el: a.el, x0: a.x, y0: a.y, x1: best.x, y1: best.y, mx: (x + best.x) / 2, my: (y + best.y) / 2 };
   });
   S.react.push({ t: 0, x, y, atoms, out });
 }
 
 function atomAt(a, t) {
-  const u = clamp(t / REACT, 0, 1), k = u * u * (3 - 2 * u), q = 1 - k;
+  const u = clamp(t / (REACT - 0.45), 0, 1), k = u * u * (3 - 2 * u), q = 1 - k;
   return [q * q * a.x0 + 2 * q * k * a.mx + k * k * a.x1, q * q * a.y0 + 2 * q * k * a.my + k * k * a.y1];
 }

@@ -47,12 +47,12 @@ function drawWorld(canvas, side, S, trail) {
       const top = surface(S);
       if (S.mols.some(m => m.s !== 'g')) { c.fillStyle = S.id === 'jaa' && S.T < 0 ? '#1d4a78' : '#12386b'; c.fillRect(EDGE, top - 4, W - 2 * EDGE, W - EDGE - top + 4); }
       for (const b of S.bubbles) {
-        c.fillStyle = '#0a1730'; c.strokeStyle = '#a9d8ff'; c.lineWidth = 2; c.beginPath(); c.arc(b.x, b.y, b.r + 3, 0, 7); c.fill(); c.stroke();
+        c.fillStyle = '#0a1730'; c.strokeStyle = '#79f4ff'; c.lineWidth = 4; c.beginPath(); c.arc(b.x, b.y, b.r, 0, 7); c.fill(); c.stroke();
       }
       c.strokeStyle = '#7fa6dc'; c.lineWidth = 5; c.lineJoin = 'round';
       c.beginPath(); c.moveTo(EDGE - 4, 0); c.lineTo(EDGE - 4, W - EDGE + 4); c.lineTo(W - EDGE + 4, W - EDGE + 4); c.lineTo(W - EDGE + 4, 0); c.stroke();
-      c.strokeStyle = '#bfe4ff'; c.lineWidth = 3; c.setLineDash([3, 4]); c.beginPath();
-      for (const s of S.sites) if (s.m) for (const o of s.near) if (o.m && o.x >= s.x) { c.moveTo(s.m.x, s.m.y); c.lineTo(o.m.x, o.m.y); }
+      c.strokeStyle = '#bfe4ff'; c.lineWidth = 4; c.beginPath();
+      for (const s of S.sites) if (s.m) for (const o of s.near) if (o.m && o.x >= s.x && Math.hypot(o.m.x - s.m.x, o.m.y - s.m.y) < 32) { c.moveTo(s.m.x, s.m.y); c.lineTo(o.m.x, o.m.y); }
       c.stroke(); c.setLineDash([]);
     }
   }
@@ -61,10 +61,29 @@ function drawWorld(canvas, side, S, trail) {
     trail.path.forEach((p, i) => i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1])); c.stroke(); c.globalAlpha = 1;
     c.fillStyle = '#ffe14d66'; c.beginPath(); c.arc(trail.m.x, trail.m.y, 19, 0, 7); c.fill();
   }
-  for (const m of S.mols) drawMolecule(c, m.k, m.x, m.y, m.a);
+  // Keep the same molecule size through phase changes in each scene.
+  const waterSize = S.id === 'jaa' || S.id === 'suola' ? 0.84 : S.id === 'kiehuu' ? 0.88 : 1;
+  // While atoms change places the rest fade back, and return as gently.
+  const busy = S.react ? Math.max(0, ...S.react.map(r => Math.min(1, r.t / 0.3, (REACT - r.t) / 0.3))) : 0;
+  if (busy) c.globalAlpha = 1 - 0.45 * busy;
+  for (const m of S.mols) {
+    if (m.s === 'l' && S.id === 'tiivistyy') {
+      c.fillStyle = '#56bdff55'; c.beginPath(); c.arc(m.x, m.y, 18, 0, 7); c.fill();
+    }
+    const age = S.t - m.launch;
+    if (S.id === 'haihtuu' && m.s === 'g' && age < 1.1) {
+      c.strokeStyle = '#79f4ff'; c.lineWidth = 2; c.globalAlpha = 1 - age / 1.1;
+      c.beginPath(); c.arc(m.x, m.y, 18, 0, 7); c.stroke(); c.globalAlpha = 1;
+    }
+    drawMolecule(c, m.k, m.x, m.y, m.a, m.k === 'w' ? waterSize : 1);
+    if (S.id === 'suola' && m.k !== 'w' && m.s === 'l') {
+      c.strokeStyle = '#fff'; c.lineWidth = 1.6; c.beginPath(); c.arc(m.x, m.y, 14, 0, 7); c.stroke();
+    }
+  }
+  c.globalAlpha = 1;
   if (S.react) for (const r of S.react) {
-    const flash = Math.max(0, 1 - Math.abs(r.t / REACT - 0.6) * 3);
-    if (flash) glow(c, r.x, r.y, 80, '255,214,90', flash * 0.85);
+    const flash = Math.max(0, 1 - Math.abs(r.t / REACT - 0.45) * 3);
+    if (flash) glow(c, r.x, r.y, 80, '255,214,90', flash * 0.55);
     for (const a of r.atoms) { const [x, y] = atomAt(a, r.t); drawAtom(c, a.el, x, y); }
   }
 }
@@ -124,9 +143,9 @@ const REAL = {
     c.fillStyle = '#33415e'; c.fillRect(-92, 74, 104, 8);
     c.fillStyle = `rgba(255,80,40,${S.knob / 100})`; c.fillRect(-78, 71, 76, 4);
     c.fillStyle = '#3f8fe0'; c.fillRect(-72, 69 - level, 64, level);
-    if (S.excess > 0) { c.fillStyle = '#dcefff'; for (let i = 0; i < 7; i++) { const u = (t * 0.9 + i * 0.37) % 1; c.beginPath(); c.arc(-66 + i * 9, 67 - u * level, 1.5 + 2 * u, 0, 7); c.fill(); } }
+    if (S.excess > 0 && level > 0) { c.fillStyle = '#dcefff'; for (let i = 0; i < 7; i++) { const u = (t * 0.9 + i * 0.37) % 1; c.beginPath(); c.arc(-66 + i * 9, 67 - u * level, 1.5 + 2 * u, 0, 7); c.fill(); } }
     c.strokeStyle = '#c3cfe6'; c.lineWidth = 4; c.strokeRect(-74, 24, 68, 46); c.beginPath(); c.moveTo(-6, 32); c.lineTo(18, 32); c.stroke();
-    steam(c, -40, 20, (S.T - 60) / 60, t);
+    if (level > 0) steam(c, -40, 20, (S.T - 60) / 60, t);
     return [-52, 58];
   },
   tiivistyy(c, S) {

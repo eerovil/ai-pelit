@@ -242,3 +242,25 @@ def test_everything_fits(game, w, h):  # M9
             title = game.evaluate("""(() => { const r = document.createRange(); r.selectNodeContents($('otsikko')); const b = r.getBoundingClientRect(); return [b.x, b.y]; })()""")
             assert c[2] <= title[0] or c[3] <= title[1], topic
         game.locator("#listaan").tap()
+
+
+def test_first_bubble_starts_as_boiling_begins(game):
+    pick(game, "kiehuu")
+    knob(game, 100)
+    assert game.evaluate("""() => {
+      for (let i = 0; i < 600 && S.T < 100; i++) step(1 / 60);
+      return S.bubbles.length === 1 && count(S, 'b') === 4;
+    }""")
+
+
+def test_products_stay_together_before_flying_off(game):
+    pick(game, "palaa")
+    assert game.evaluate("""() => {
+      spark(S);
+      for (let i = 0; i < 180 && !S.react.length; i++) step(1 / 60);
+      const r = S.react[0];
+      return r.atoms.every(a => {
+        const [x, y] = atomAt(a, REACT - 0.35);
+        return Math.hypot(x - a.x1, y - a.y1) < 0.01;
+      });
+    }""")

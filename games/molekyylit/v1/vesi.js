@@ -97,7 +97,8 @@ function stepWater(S, ctl, dt) {
     // The knob is the stove. The water warms up to 100 degrees and no further.
     const net = ctl * 0.13 - (S.T - 20) * 0.03;
     S.T = clamp(S.T + net * dt, 20, 100);
-    S.excess = S.T >= 99.9 ? Math.max(0, net) : 0;
+    S.excess = S.T >= 100 ? Math.max(0, net) : 0;
+    if (S.excess > 0) S.acc.kupla ??= 1;  // First bubble as soon as the water boils.
     if (S.excess > 0) every(S, 'kupla', 0.1 + S.excess * 0.05, dt, () => bubble(S));
     moveBubbles(S, dt);
   } else S.T = ctl;
@@ -128,7 +129,7 @@ function freeze(S, dt) {
     S.sites.forEach((s, i) => {
       if (s.m) return;
       const n = s.near.filter(o => o.m).length;
-      const v = i === 0 ? 0.5 : n ? n * 100 + 50 - Math.hypot(s.x, s.y - W) / 20 : -1;
+      const v = i === 0 ? 0.5 : n ? s.y + n * 5 : -1;
       if (v > score) { score = v; best = s; }
     });
     if (!best) return;
@@ -155,15 +156,18 @@ function evaporate(S) {
   // The fastest one on the surface gets away.
   let best = null, v = -1;
   for (const m of S.mols) if (m.s === 'l' && m.vx * m.vx + m.vy * m.vy > v && onSurface(S, m)) { v = m.vx * m.vx + m.vy * m.vy; best = m; }
-  if (best) freed(best, -Math.PI / 2 + rnd(-0.7, 0.7));
+  if (best) {
+    freed(best, -Math.PI / 2 + rnd(-0.55, 0.55));
+    best.launch = S.t;
+  }
 }
 
 function bubble(S) {
-  if (S.bubbles.length > 2) return;
+  if (S.bubbles.length >= 2) return;
   const x = rnd(70, W - 70), y = W - EDGE - 14;
   const near = S.mols.filter(m => m.s === 'l').sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y)).slice(0, 4);
-  if (near.length < 4 || S.bubbles.some(b => Math.hypot(b.x - x, b.y - y) < 90)) return;
-  const b = { x, y, r: 12, full: 42 };
+  if (near.length < 4 || S.bubbles.some(b => Math.abs(b.x - x) < 100)) return;
+  const b = { x, y, r: 23, full: 49 };
   for (const m of near) { m.s = 'b'; m.b = b; m.w = rnd(-4, 4); }
   S.bubbles.push(b);
 }
@@ -171,8 +175,8 @@ function bubble(S) {
 function moveBubbles(S, dt) {
   const top = surface(S);
   S.bubbles = S.bubbles.filter(b => {
-    b.r = Math.min(b.full, b.r + 28 * dt);
-    b.y = Math.min(b.y, W - EDGE - b.r - 2) - (b.r >= b.full ? 48 * dt : 0);
+    b.r = Math.min(b.full, b.r + 23 * dt);
+    b.y = Math.min(b.y, W - EDGE - b.r - 2) - (b.r >= b.full ? 56 * dt : 0);
     if (b.y - b.r * 0.6 > top) return true;
     for (const m of S.mols) if (m.b === b) freed(m, -Math.PI / 2 + rnd(-0.9, 0.9));
     S.popped = (S.popped || 0) + 1;
@@ -190,7 +194,12 @@ function dissolve(S) {
     const wet = S.mols.some(o => o.k === 'w' && Math.hypot(o.x - m.x, o.y - m.y) < R0 * 1.5);
     if (wet && n * 1000 + m.hy < score) { score = n * 1000 + m.hy; best = m; }
   }
-  if (best) best.s = 'l';
+  if (best) {
+    best.s = 'l';
+    // Follow the pull out of the crystal, then diffuse with the water.
+    best.vx = (best.c - 2) * 0.7 * speedAt(S.T);
+    best.vy = -1.6 * speedAt(S.T);
+  }
 }
 
 // --- How they move -------------------------------------------------------------------------------
@@ -239,12 +248,14 @@ function moveWater(S, dt) {
       }
     } else if (m.s === 'i' || m.s === 'c') {
       const hx = m.site ? m.site.x : m.hx, hy = m.site ? m.site.y : m.hy;
-      m.vx += clamp(hx - m.x, -40, 40) * 90 * dt - m.vx * 5 * dt + gauss() * Math.sqrt(10 * kT * dt);
-      m.vy += clamp(hy - m.y, -40, 40) * 90 * dt - m.vy * 5 * dt + gauss() * Math.sqrt(10 * kT * dt);
+      // Damp the approach so the new ice doesn't fling liquid neighbours away.
+      const jitter = Math.sqrt(10 * kT * dt) * 0.45;
+      m.vx += clamp(hx - m.x, -40, 40) * 90 * dt - m.vx * 14 * dt + gauss() * jitter;
+      m.vy += clamp(hy - m.y, -40, 40) * 90 * dt - m.vy * 14 * dt + gauss() * jitter;
     } else {
       let drag = 1.5;
-      m.vx += m.fx * dt; m.vy += (m.fy + g * (wall ? 2.5 : m.n < 2 ? 4 : 1)) * dt;
-      if (wall) { m.vx += g * 5 * dt; if (m.x > right - R0) drag = 5; }
+      m.vx += m.fx * dt; m.vy += (m.fy + g * (wall ? 3.2 : m.n < 2 ? 4 : 1)) * dt;
+      if (wall) { m.vx += g * 3 * dt; if (m.x > right - R0) drag = 5; }
       m.vx += gauss() * noise - m.vx * drag * dt; m.vy += gauss() * noise - m.vy * drag * dt;
       const sp = Math.hypot(m.vx, m.vy);
       if (sp > top) { m.vx *= top / sp; m.vy *= top / sp; }
