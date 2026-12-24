@@ -29,8 +29,6 @@ jobs:
         if: env.FILES != ''
         with:
           python-version: "3.12"
-          cache: pip
-          cache-dependency-path: requirements-dev.txt
       - if: env.FILES != ''
         run: pip install -r requirements-dev.txt && python -m playwright install --with-deps chromium
       - name: Tests
