@@ -26,7 +26,7 @@
       return null;
     }
     r = canvas().getBoundingClientRect();
-    if (typeof place !== 'function') return { x: r.left + r.width * place[0], y: r.top + r.height * place[1] };
+    if (typeof place !== 'function') return { x: r.left + r.width * place[0], y: r.top + r.height * place[1], el: canvas() };
     try { p = place(); } catch (e) { return null; }
     if (!p) return null;
     if (p.rect) p = { x: p.rect[0], y: p.rect[1], w: p.rect[2], h: p.rect[3] };

@@ -99,7 +99,7 @@ CASES = {
     "voimistelu": (["newRoutine()"], "mode === 'bar'", [("Space", "hold", "!hold"), ("KeyW", "mode === 'air'", None)]),
     "vuoristorata": ([click("#aja")], "!document.querySelector('#ohjaimet').classList.contains('hidden')", [
         ("Space", "held.boost.size", "!held.boost.size"), ("ArrowDown", "held.brake.size", "!held.brake.size")]),
-    "yliaani": ([click("#aloita")], "mode === 'play'", [("KeyD", "game.tx > 1", "!drag"), ("KeyW", "drag && drag.up === 0", "!drag")]),
+    "yliaani": ([click("#aloita")], "mode === 'play'", [("KeyD", "game.tx > 1", "!drag"), ("KeyW", "drag && drag.up > 0", "!drag")]),
     "yoajo": (["act({ id: 'aja' })"], "mode === 'drive'", [
         ("KeyW", "input.gas > 0.9", "input.gas === 0"), ("ArrowDown", "input.brake > 0.9", "input.brake === 0"), ("KeyA", "input.steer < -0.9", "input.steer === 0")]),
 }

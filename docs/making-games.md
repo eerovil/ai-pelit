@@ -85,7 +85,9 @@ the version that taught it, so you can read the code that fixed it.
 
 `public/nappaimet.js`, loaded by `back.js`, plays the touch controls with a keyboard: WASD or the
 arrows push the game's stick, Space and a few more keys press its buttons. The mouse is one more
-finger. The games write no key handling of their own.
+finger. The games write no key handling of their own. In a 3D game where the right thumb looks
+around (`look` in its line), a click gives the game the mouse and moving it turns the camera; the
+pointer comes back for every menu, and after Esc (Eero's choice).
 
 - A new game with a stick, or with two things done at once, gets a line in `GAMES` there and a case
   in `tests/test_nappaimet.py`. A game played with one finger needs nothing: the mouse is enough.
@@ -94,6 +96,8 @@ finger. The games write no key handling of their own.
 - The line reads the game's own layout (`buttons()`, `jumpBtn()`), so keep those at the top level of
   a classic script; nothing inside a `type="module"` script can be reached. An on-page button is
   named by its selector.
+- With `look`, `on` must be false whenever the player needs the pointer, also for buttons drawn on the
+  canvas (Kameleontti's paint box); a visible page menu over the game is noticed by itself.
 
 ## Difficulty
 
