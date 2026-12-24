@@ -444,6 +444,12 @@ const Saga = (() => {
       x.chapter>0 && Number.isInteger(x.rare) && x.rare>=0 && x.rare<=2 &&
       (x.name===undefined || typeof x.name==='string' && x.name.length<=64);
   }
+  function validGear(b) {
+    const all=b.offer?[...b.bag,b.offer]:b.bag;
+    return new Set(all.map(x=>x.id)).size===all.length && all.every(x=>
+      Number.isSafeInteger(x.id) && x.id>0 && x.id<=b.serial &&
+      (x.rare===2 ? [2*group(x)-1,2*group(x)].includes(x.fx) : x.fx===undefined));
+  }
   function valid(b,lvl) {
     const count=x=>Number.isSafeInteger(x) && x>=0;
     const ranks=(v,n)=>Array.isArray(v) && v.length===n && v.every(count);
@@ -457,7 +463,7 @@ const Saga = (() => {
       b.shortcuts.every(id=>id===null || count(id) && id<b.pending-1) &&
       !b.append && !b.rotate && (b.serial!==undefined?
         count(b.serial) && count(b.iron) && count(b.dry) && count(b.misses) && !b.pending &&
-        (!b.offer || b.bag.length===24 && piece(b.offer)) &&
+        (!b.offer || b.bag.length===24 && piece(b.offer)) && validGear(b) && count(b.cleanup??0) &&
         (!b.trial || !b.refund && ranks(b.trial.skills,12) && b.worn[0]>=0 &&
           (!b.trial.old || b.bag.some(x=>x.slot===0 && x.id===b.trial.old))) :
         b.pending?b.bag.length===24 && piece(b.offer) &&

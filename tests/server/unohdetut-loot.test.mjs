@@ -58,10 +58,16 @@ test('L1 loot distribution and dry streaks across 600,000 ordinary kills',()=>{
   assert.ok(first.length===4000 && spread(first)[2]<=80);
   assert.ok(other/bows>.45 && other/bows<.55);
   for(const n of [1,2,3,4,100]) {
-    const h=newGame().heroes[0], b=h.path;
-    for(let i=0;i<120;i++) Saga.roll(h,n,true,false,random);
-    assert.equal(new Set(b.bag.map(x=>x.kind||3+x.slot)).size,5);
-    assert.ok(b.bag.every(x=>x.chapter===n));
+    const kinds=new Set();
+    for(let j=0;j<10;j++) {
+      const h=newGame().heroes[0];
+      for(let i=0;i<12;i++) Saga.roll(h,n,true,false,random);
+      for(const x of h.path.bag) {
+        assert.equal(x.chapter,n);
+        kinds.add(x.kind||3+x.slot);
+      }
+    }
+    assert.equal(kinds.size,5);
   }
 });
 
@@ -69,8 +75,8 @@ test('L4 protect worn, rare and quest items, freeze rolls and resolve exactly on
   const g=newGame(),h=g.heroes[0],b=h.path;
   for(let i=0;i<24;i++) Saga.add(b,weapon(1,i+1));
   assert.ok(Saga.act(g,h,'use0'));
-  Saga.loot(h,'hirvi','korpi',1);
-  if(!b.offer) Saga.add(b,weapon(2,32));
+  Saga.loot(h,'hirvi','korpi',1,[],false,()=>0);
+  assert.ok(b.offer);
   const offer=b.offer, serial=b.serial;
   b.potions=1312;
   for(let i=0;i<100;i++) Saga.loot(h,'hirvi','korpi',1,[],true);
@@ -111,4 +117,108 @@ test('L5 clear once, interrupt queue cleanup and rejoin with new gear',()=>{
   assert.equal(rows.size,1);
   assert.equal(join(restart).h.path.bag[0].power,16);
   assert.equal(r.h.path.potions,1312);
+});
+
+test('L5 returning heroes keep their fighting style and chapter strength',()=>{
+  Chapters.get(2); Chapters.get(3); Chapters.get(4);
+  for(const chapter of [3,4]) {
+    const rows=new Map(),w=new SharedWorld({get:k=>structuredClone(rows.get(k)),put:(k,v)=>rows.set(k,structuredClone(v))});
+    const lvl=Saga.growth(chapter).level;
+    const save={...pack(newGame()),lvl,maxHp:hpAt(lvl),damage:dmgAt(lvl),sword:true,open:true,fire:true};
+    const join=()=>w.join('a',save,'a','',21), p=join();
+    w.change(p,()=>{
+      Object.assign(p.g,{chapter,q:2,first:0,seen:0});
+      Saga.add(p.h.path,weapon(2,17));
+      return Saga.act(p.g,p.h,'use0');
+    });
+    w.leave('a');
+    const row=rows.get('reward:a');
+    row.schema=row.stats.path.jobs?17:10;
+    delete row.stats.path.serial;
+    const r=join(), b=r.h.path, power=Saga.growth(chapter).gear;
+    assert.deepEqual([r.g.chapter,r.g.q,r.h.lvl,Saga.kind(b)],[chapter,2,lvl,2]);
+    assert.deepEqual([b.weapon,b.coat,b.charm],[power,power,power]);
+    assert.equal(r.h.maxHp,hpAt(lvl)+5*power);
+    assert.ok(b.renewed && b.bag.every(x=>!x.rare));
+    assert.ok(w.change(r,()=>Saga.act(r.g,r.h,'renewed')));
+    assert.equal(join().h.path.renewed,undefined);
+  }
+});
+
+test('L3 ten effects in real swings, shots, dodges and contact',()=>{
+  for(const fx of [1,2,3,4,5,6,7,8,9,10]) {
+    const g=newGame(),h=g.heroes[0],b=h.path;
+    g.sword=true; h.x=mid(7);
+    const slot=fx<=6?0:fx<=8?1:2;
+    Saga.add(b,{slot,...(slot?{}:{kind:Math.ceil(fx/2)}),power:16,chapter:3,rare:2},()=>fx%2?0:.9);
+    assert.ok(Saga.act(g,h,'use0'));
+    assert.equal(Saga.effect(b,slot),fx);
+    const foe=(x,z)=>({...newFoe('susi',h.x+x,h.z+z),hp:1000});
+    const front=foe(0,fx<=2?1:4), rear=foe(0,-1.5);
+    g.foes=[front,rear,foe(2,4),foe(-2,4)];
+    if(fx===8) {
+      hurtHero(g,h,15,0,0,front);
+      assert.equal(front.hp,1000-Math.ceil(h.damage/2));
+    } else if(slot) {
+      h.hp=50;
+      stepHero(g,h,{dodge:true},.02);
+      assert.ok(h.dodge>0);
+      if(fx===7) assert.equal(h.shield,8);
+      if(fx===9) assert.equal(h.hp,55);
+      if(fx===10) assert.ok(h.dodgeCd<HERO.dodgeCd);
+    } else {
+      h.combo=1; h.comboT=.5;
+      if(fx>2) g.foes.splice(1,1);
+      stepHero(g,h,{hit:true,holding:false},.01);
+      assert.ok(h.swing>0);
+      stepHero(g,h,{},.1);
+      stepShots(g,.45);
+      assert.ok(front.hp<1000,"effect "+fx);
+      if(fx===1) assert.ok(rear.hp<1000);
+      if(fx===2) assert.equal(1000-front.hp,Math.round(h.damage*1.6)+Math.round(h.damage*.6));
+      if(fx===5) assert.equal(front.slow,2);
+      assert.equal(g.foes.filter(x=>x.hp<1000).length,[0,2,1,2,3,1,3][fx]);
+    }
+  }
+});
+
+test('L2 measured combat damage with a transferred build',()=>{
+  for(const [kind,holding,damage] of [[1,false,102],[2,false,90],[2,true,254]]) {
+    const g=newGame(),h=g.heroes[0],b=h.path;
+    g.sword=true; h.x=mid(7); h.lvl=11; b.skills[0]=10;
+    Saga.add(b,weapon(1,12)); Saga.add(b,weapon(2,16));
+    Saga.act(g,h,'use0');
+    if(kind===2) Saga.act(g,h,'try1');
+    const f=newFoe('susi',h.x,h.z+(kind===1?1:4));
+    f.hp=1000; g.foes=[f];
+    for(let i=0;i<32;i++) {
+      stepHero(g,h,{hit:i===0,holding},.02);
+      stepShots(g,.02);
+    }
+    assert.equal(1000-f.hp,damage);
+  }
+});
+
+test('L4 Ilpo checks distance, price and chapter cap, stale actions cannot debit twice',()=>{
+  const data=new Map(),w=new SharedWorld({get:k=>structuredClone(data.get(k)),put:(k,v)=>data.set(k,structuredClone(v))});
+  const p=w.join('a',pack(newGame()),'a',''), b=p.h.path;
+  const act=(action,rev=p.g.rev)=>{
+    w.command(p,{seq:(p.seq||0)+1,rev,action});
+    return p.result.ok;
+  };
+  w.change(p,()=>{
+    b.iron=9;
+    Saga.add(b,weapon(1,Saga.cap(1)-2));
+    return Saga.act(p.g,p.h,'use0');
+  });
+  assert.equal(act('forge0'),false);
+  Object.assign(p.h,{x:6.6*CELL,z:6.5*CELL});
+  const rev=p.g.rev;
+  assert.ok(act('forge0'));
+  assert.equal(act('forge0',rev),false);
+  assert.equal(b.iron,6);
+  assert.ok(act('forge0'));
+  assert.equal(act('forge0'),false);
+  assert.equal(b.weapon,Saga.cap(1));
+  assert.equal(b.iron,3);
 });

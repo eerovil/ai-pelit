@@ -107,11 +107,10 @@ function court(){
 }
 test('T3 level thirteen solo fights with the three weapon types, dodging without VASTAA',()=>{
   const results=[];
-  for(const kind of [1,2,3]) {
+  for(const forged of [false,true]) for(const kind of [1,2,3]) {
     const {w,p,f}=court(),h=p.h,b=h.path;
     h.hp=h.maxHp;
-    b.bag.push({slot:0,kind,power:Saga.growth(4).gear,rare:1,chapter:4});
-    b.best[0]=b.bag[0].power;
+    Saga.add(b,{slot:0,kind,power:forged?Saga.cap(4):Saga.growth(4).gear,rare:1,chapter:4});
     command(w,p,{action:'use0'});
     assert.equal(Saga.kind(b),kind);
 
@@ -127,7 +126,7 @@ test('T3 level thirteen solo fights with the three weapon types, dodging without
         mx:chase?dx/d:0,mz:chase?dz/d:0,tap:attack,hit:kind===2,press:kind===2?1+Math.floor(i/36):i+1});
       w.step(1/60);
     }
-    results.push({kind,seconds:+(i/60).toFixed(2),hp:h.hp,left:f.hp});
+    results.push({kind,forged,seconds:+(i/60).toFixed(2),hp:h.hp,left:f.hp});
   }
   console.log(results);
   assert.ok(results.every(r=>r.left<=0 && r.hp>0));

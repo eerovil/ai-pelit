@@ -1241,7 +1241,7 @@ function run(n,kind,seed,build,group=false) {
   if(!group) { h.x=boss.x+[0,-7.5,7.5,0,0,-5,5,-5,5][1+(seed/77-1)%8]*(seed>616?.8:1); h.z=boss.z+[0,0,0,-5,7.5,-5,-5,5,5][1+(seed/77-1)%8]*(seed>616?.8:1); }
   h.lvl=n===1?4:7;
   h.path.best[0]=4;
-  h.path.bag.push({slot:0,kind,power:4,rare:1,chapter:n});
+  Saga.add(h.path,{slot:0,kind,power:4,rare:1,chapter:n});
   Saga.act(g,h,'use0');
   if(build) {
     const points=h.lvl-1, start=[0,0,3,6][kind];

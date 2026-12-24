@@ -130,7 +130,7 @@ const Satchel=(()=>{
       sfx('kello',.19,1.35);
       const beam=document.createElement('div');
       beam.className='lootLight';
-      document.body.append(beam);
+      treasure.before(beam);
       beam.animate([{opacity:0},{opacity:1,offset:.2},{opacity:0}],1500).onfinish=()=>beam.remove();
     }
     const rev=game.rev;
@@ -144,9 +144,9 @@ const Satchel=(()=>{
       if(click) el.onclick=()=>{ if(rev===game.rev && !treasure.hidden) click(); };
       treasure.append(el);
     };
-    make('strong',offer?'Reppu täynnä · saalis tauolla':name(x));
+    make('strong',offer?'Reppu täynnä · saalis tauolla':'Harvinainen · '+name(x));
     make('span',Saga.effects[x.fx]||name(x));
-    make('small',compare(h,x));
+    make('small',compare(h,x)+(x.kind===2?' · Alle 3 m puolet':''));
     make('button',offer?'Valitse':x.slot?'Pue':'Kokeile',()=>{
       if(offer) { $('bag').click(); main.querySelector('[data-act=offer]')?.click(); }
       else WorldLink.choose((x.slot?'use':'try')+i,rev);
@@ -219,14 +219,14 @@ const Satchel=(()=>{
       const el=document.createElement('button');
       el.dataset.act=act;
       el.textContent=text;
-      el.disabled=!enabled || (!!WorldLink.waiting && act!=='back');
+      el.disabled=!enabled || (b.trial && /^(learn|stat|select|answer|glow|fire|reset)/.test(act)) || (!!WorldLink.waiting && act!=='back');
       el.onclick=()=>{
         if(!el.isConnected || panel.hidden || mode!=='bag' || !$('network').hidden || game.down) return;
         if(rev!==game.rev || generation!==game.generation) { refresh(); return; }
         if(click) { sfx('naksu',.14); click(); }
         else {
           WorldLink.choose(act,rev);
-          if(act!=='next' && !act.startsWith('best')) selected=null;
+          selected=null;
         }
         refresh();
         if(tab===1) main.scrollTop=selected===null?scroll:0;
@@ -296,7 +296,8 @@ const Satchel=(()=>{
         lastPreview=i+1;
       }
       note=growth || 'Valitse taito nähdäksesi vaikutuksen.';
-      if(b.special>=0 && !Saga.usable(b)) note=Saga.tree[b.special][0]+' vaatii aseen: '+Saga.weapons[Saga.tree[b.special][2]];
+      if(b.trial) note='Päätä asekokeilu repussa ennen muutoksia.';
+      else if(b.special>=0 && !Saga.usable(b)) note=Saga.tree[b.special][0]+' vaatii aseen: '+Saga.weapons[Saga.tree[b.special][2]];
     } else if(tab===1) {
       function inspect(i) {
         scroll=main.scrollTop;
@@ -399,7 +400,7 @@ const Satchel=(()=>{
           const why=!b.potions?'Ei rohtoja':h.hp>=h.maxHp?'Elämä täynnä':'';
           button(card,'drink',why||'Juo',!why).className='primary';
         } else {
-          const i=b.worn[x.slot], worn=b.bag[i] || (x.slot===0 && game.sword?{slot:0,kind:b.basic,power:Saga.power(b)}:null);
+          const i=b.worn[x.slot];
           line(rarity[x.rare]+' · '+effect(x),'r'+x.rare);
           if(x.fx) line(Saga.effects[x.fx],'up');
           if(selected!==i && !b.trial) {
