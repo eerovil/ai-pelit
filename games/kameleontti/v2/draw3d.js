@@ -1,5 +1,5 @@
 'use strict';
-// Kameleontti v1 (#713): the house and the players in 3D on the WebGL canvas #g, under the 2D canvas #c.
+// Kameleontti v2 (#713): the house and the players in 3D on the WebGL canvas #g, under the 2D canvas #c.
 // It only reads the world. Everything is lit by the same plain light and no edge glow or sky light is
 // added (tier 3 of lib/grafiikka): a body painted like the wall must look like the wall.
 window.G3D = { failed: false, draw() {}, resize() {}, ray() { return null; }, project() { return null; }, puff() {}, tracer() {} };
@@ -186,7 +186,7 @@ window.THREE_LIB.then(T => {
     const x = p.dx - cam.position.x, z = p.dz - cam.position.z, kx = k.dx - cam.position.x, kz = k.dz - cam.position.z, l = Math.hypot(kx, kz) || 1, on = (x * kx + z * kz) / l;
     return Math.hypot(x, z) < 0.8 || (w.phase === 'hide' && on > 0 && on < l - 0.3 && Math.abs(x * kz - z * kx) / l < 0.8);
   }
-  // view: { k: who looks, yaw, pitch, near: the paint view }, or null for the menu's turning house.
+  // view: { k: who looks, yaw, pitch, near: the paint view }, or null for the menu's turning map.
   G3D.draw = (w, view, clock) => {
     if (built !== w) build(w);
     const dt = Math.min(0.1, Math.max(0, clock - prev)); prev = clock;

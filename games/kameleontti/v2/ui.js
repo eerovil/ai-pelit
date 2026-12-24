@@ -1,5 +1,5 @@
 'use strict';
-// Kameleontti v1 (#713): the fingers, the paint view, the menus, the saves, the sounds, the 2D layer
+// Kameleontti v2 (#713): the fingers, the paint view, the menus, the saves, the sounds, the 2D layer
 // over the 3D picture and the main loop. Alone the phone runs the whole round; with friends net.js does.
 const c = document.getElementById('c'), cx = c.getContext('2d'), $ = id => document.getElementById(id);
 let W = 360, H = 640, DPR = 1, SAFE_T = 0, SAFE_B = 0, SAFE_L = 0, SAFE_R = 0, LAND = false, wasLand = null;
@@ -24,6 +24,15 @@ function save(k, v) { try { localStorage.setItem(KEY + k, JSON.stringify(v)); } 
 const count = v => Math.max(0, Math.floor(+v) || 0);
 const wins = { piilo: count(load('voitot-piilo', 0)), etsii: count(load('voitot-etsija', 0)) };
 let pickMode = load('tila', 'maalaus') === 'esine' ? 'esine' : 'maalaus', pickRole = load('rooli', 'piilo') === 'etsii' ? 'etsii' : 'piilo';
+// The map: one the player picked, or drawn by lot and then never the same twice in a row.
+const RANDOM = 'satunnainen', MAP_PICKS = [RANDOM, ...Object.keys(MAPS)];
+let pickMap = MAP_PICKS.includes(load('kentta', RANDOM)) ? load('kentta', RANDOM) : RANDOM, lastMap = load('viime-kentta', '');
+const mapLabel = id => id === RANDOM ? '🎲 Satunnainen' : MAPS[id].icon + ' ' + MAPS[id].name;
+function nextMap() {
+  const ids = Object.keys(MAPS).filter(id => id !== lastMap);
+  lastMap = pickMap === RANDOM ? ids[Math.floor(Math.random() * ids.length)] : pickMap;
+  save('viime-kentta', lastMap); return lastMap;
+}
 const MODE_NAME = { maalaus: '🎨 Maalaus', esine: '📦 Prop hunt' };
 
 // ---- The outfit is the seekers': a hider is always white, painted or a thing ----
@@ -45,7 +54,7 @@ let view = { yaw: 0, pitch: -0.25 }, painting = false, shotSeen = 0, phaseSeen =
 function freshRound() { acc = 0; endT = 0; result = null; painting = false; shotSeen = 0; phaseSeen = ''; roleSeen = ''; feed = []; noteT = missT = hitT = 0; masked = null; letGo(); hideAll(); if (me) { view.yaw = me.yaw; view.pitch = -0.25; } }
 function soloRound() {
   const who = addCpus([{ id: 'me', name: 'Sinä', fit: outfitId() }]), seed = (Date.now() % 1e9) >>> 0;
-  world = newWorld(seed, pickMode, who, 0, pickRole === 'etsii' ? ['me'] : ['cpu' + seed % (SPOTS - 1)]);
+  world = newWorld(seed, pickMode, who, 0, pickRole === 'etsii' ? ['me'] : ['cpu' + seed % (SPOTS - 1)], nextMap());
   me = world.ks[0]; mode = 'play'; freshRound();
 }
 function say(t, s) { note = t; noteT = s || 2; }
@@ -197,14 +206,15 @@ function stickInput() {
 
 // ---- Menus ----
 function hideAll() { $('menu').hidden = $('end').hidden = true; if (window.AiPelitOutfits && AiPelitOutfits.isOpen && AiPelitOutfits.isOpen()) AiPelitOutfits.close(); }
-const MODE_TEXT = { maalaus: 'Maalaa valkoinen hahmosi seinän väriseksi ja pysy piilossa, kunnes aika loppuu!', esine: 'Muutu huonekaluksi tai leluksi ja pysy piilossa, kunnes aika loppuu!' };
+const MODE_TEXT = { maalaus: 'Maalaa valkoinen hahmosi seinän väriseksi ja pysy piilossa, kunnes aika loppuu!', esine: 'Muutu tavaraksi ja pysy piilossa, kunnes aika loppuu!' };
 function showPicks() {
   for (const m of ['maalaus', 'esine']) $('m-' + m).classList.toggle('on', pickMode === m);
   for (const r of ['piilo', 'etsii']) $('r-' + r).classList.toggle('on', pickRole === r);
+  for (const b of $('maps').children) b.classList.toggle('on', b.dataset.map === pickMap);
   $('sub').textContent = pickRole === 'etsii' ? 'Löydä kaikki piiloutujat ja osu heihin väripallolla. Huti vie ' + MISS + ' sekuntia!' : MODE_TEXT[pickMode];
   $('best').textContent = wins.piilo || wins.etsii ? '🏆 Piilossa ' + wins.piilo + ' · etsijänä ' + wins.etsii : '';
 }
-function showMenu() { mode = 'menu'; world = me = result = null; painting = false; letGo(); hideAll(); $('menu').hidden = false; showPicks(); }
+function showMenu() { mode = 'menu'; menuW = menuWorld(); world = me = result = null; painting = false; letGo(); hideAll(); $('menu').hidden = false; showPicks(); }
 const esc = s => String(s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
 const mmss = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
 function showEnd() {
@@ -217,6 +227,11 @@ function showEnd() {
   sfx(r.won ? 'voitto' : 'tappio', 0.3);
 }
 const click = (id, f) => $(id).addEventListener('click', () => { sfx('valinta', 0.3); f(); });
+for (const id of MAP_PICKS) {
+  const b = document.createElement('button'), [icon, name] = mapLabel(id).split(' ');
+  b.id = 'k-' + id; b.dataset.map = id; b.innerHTML = `<span>${icon}</span>${name}`; $('maps').append(b);
+  click(b.id, () => { pickMap = id; save('kentta', id); menuW = menuWorld(); showPicks(); });
+}
 click('go', soloRound);
 click('again', () => { if (result && result.net) backRoom(); else soloRound(); });
 click('friends', () => { if (window.AiPelitRooms) AiPelitRooms.open(); });
@@ -246,12 +261,12 @@ function drawHUD(w, dt) {
   const mid = W / 2, blind = me && me.role === 'etsii' && w.phase === 'hide';
   if (blind) {
     const g = cx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#1d5b66'); g.addColorStop(1, '#123640'); cx.fillStyle = g; cx.fillRect(0, 0, W, H);
-    text('🙈', mid, H * 0.3, 64); text('Olet etsijä', mid, H * 0.3 + 62, 28, '#ffd54a'); text('Muut piiloutuvat…', mid, H * 0.3 + 94, 17); text(String(Math.max(0, Math.ceil(w.t))), mid, H * 0.3 + 150, 56);
+    text('🙈', mid, H * 0.3, 64); text('Olet etsijä', mid, H * 0.3 + 62, 28, '#ffd54a'); text(w.map.icon + ' ' + w.map.name, mid, H * 0.3 + 238, 16, '#ffe9a8'); text('Muut piiloutuvat…', mid, H * 0.3 + 94, 17); text(String(Math.max(0, Math.ceil(w.t))), mid, H * 0.3 + 150, 56);
     text(w.mode === 'maalaus' ? 'Etsi seinistä hahmoja, joiden väri ei ihan täsmää' : 'Etsi esineitä, jotka ovat oudossa paikassa', mid, H * 0.3 + 206, W < 380 ? 13 : 15); return;
   }
   pill(mid - 74, SAFE_T + 10, 148, 34, DARK); const low = w.phase === 'hunt' && w.t < 15;
   text(mmss(Math.ceil(w.t)), mid - 32, SAFE_T + 28, 20, low ? '#ff8a80' : '#fff'); text('🫥 ' + hiders(w).length, mid + 38, SAFE_T + 28, 17);
-  text(w.phase === 'hide' ? 'Piiloutumisaika' : w.phase === 'hunt' ? hiding() ? 'Pysy piilossa' : 'Etsi piiloutujat' : '', mid, SAFE_T + 57, 13, '#ffe9a8');
+  text(w.phase === 'hide' ? 'Piiloutumisaika · ' + w.map.name : w.phase === 'hunt' ? hiding() ? 'Pysy piilossa' : 'Etsi piiloutujat' : '', mid, SAFE_T + 57, 13, '#ffe9a8');
   if (missT > 0) { cx.globalAlpha = Math.min(1, missT * 2); text('−' + missN + ' s', mid - 32, SAFE_T + 84 - missT * 12, 22, '#ff6b6b'); cx.globalAlpha = 1; }
   feed = feed.filter(f => (f.t -= dt) > 0); feed.slice(-3).forEach((f, i) => text(f.s, SAFE_L + 12, SAFE_T + (LAND ? 74 : 130) + i * 19, 13, '#fff', 'left'));
   if (net) for (const o of w.ks) {   // names over the seekers one can see; a hider's name would give it away
@@ -287,10 +302,16 @@ function placeAll(w) {
     k.dx = s ? s.x : k.x + (k.ux || 0) * on; k.dy = s ? s.y : k.y; k.dz = s ? s.z : k.z + (k.uz || 0) * on; k.dyaw = s ? s.f : k === me && k.role === 'etsii' ? view.yaw : k.yaw; k.dpitch = k.pitch;
   }
 }
-const menuW = (() => { const w = newWorld(7, 'maalaus', addCpus([]), 0); aiRound(w); w.ks.forEach((k, i) => { const s = w.ai.m[k.id].spot; if (s) { k.x = s.x; k.z = s.z; k.yaw = s.yaw; k.pose = s.pose; for (let g = 0; g < 6; g++) fillGroup(k, g, BOOKS[(i + g) % 5]); } else { k.x = START[0]; k.z = START[1]; } }); return w; })();
+// Behind the menu: the picked map, or by lot one of them.
+let menuW = null;
+function menuWorld() {
+  const ids = Object.keys(MAPS), w = newWorld(7, 'maalaus', addCpus([]), 0, null, pickMap === RANDOM ? ids[Math.floor(Math.random() * ids.length)] : pickMap);
+  aiRound(w); w.ks.forEach((k, i) => { const s = w.ai.m[k.id].spot; if (s) { k.x = s.x; k.z = s.z; k.yaw = s.yaw; k.pose = s.pose; for (let g = 0; g < 6; g++) fillGroup(k, g, BOOKS[(i + g) % 5]); } else { k.x = START[0]; k.z = START[1]; } });
+  return w;
+}
 function draw(clock, dt) {
   cx.setTransform(DPR, 0, 0, DPR, 0, 0); cx.clearRect(0, 0, W, H);
-  const w = world || menuW, live = world && (mode === 'play' || mode === 'netplay');
+  const w = world || menuW || (menuW = menuWorld()), live = world && (mode === 'play' || mode === 'netplay');
   placeAll(w);
   if (!(live && me && me.role === 'etsii' && w.phase === 'hide')) G3D.draw(w, live && me ? { k: me, yaw: view.yaw, pitch: view.pitch, near: painting } : null, clock);
   if (G3D.failed) { cx.fillStyle = '#123640'; cx.fillRect(0, 0, W, H); text('Puhelimesi ei osaa piirtää 3D-kuvaa', W / 2, H * 0.2, 17, '#ffd54a'); }
