@@ -118,9 +118,14 @@ V3.gfx = window.AiPelitGrafiikka ? AiPelitGrafiikka.setup(THREE, renderer, scene
 ## Measuring on the phone
 
 Headless tests and this host's GPU keep 60 frames a second where a mid-range phone draws 12. For a
-3D change, measure on the Redmi Note 5 (USB, adb) before calling it cheap:
+3D change, measure on the Huawei PRA-LX1 (USB, adb; a mid-range phone, Mali-T830) before calling it cheap:
 
-    python3 scripts/phone_perf.py -s 49c5e473 https://pelit.vilpponen.fi/games/<slug>/v<N>/
+    uv run --script scripts/phone_perf.py -s 8NH7N17715002647 https://pelit.vilpponen.fi/games/<slug>/v<N>/
+
+`adb devices` lists what is plugged in. The figures in these docs marked Redmi Note 5 (`49c5e473`)
+come from the earlier test phone, which was not connected on 2026-12-24: do not compare a Huawei
+figure with them, measure the old and the new version on the same phone. The exit code is 0 only
+when every URL was measured.
 
 It opens the game in a new Chrome tab (the owner's tabs stay), taps the middle twice, and prints
 the median and worst frames per second, the share of frames over 50 ms, the pixel sizes, and the

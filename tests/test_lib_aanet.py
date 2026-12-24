@@ -276,16 +276,15 @@ def test_two_loops_at_once_and_sound_sleeps_while_the_page_is_hidden(site, conte
     page.evaluate("a.stop()")
     assert page.evaluate("[a.playing(), b.playing()]") == [False, True]
     # The page hidden (the phone locked, another app): the sound context sleeps, and wakes again.
-    states = page.evaluate("""async () => {
-      const wait = () => new Promise(r => setTimeout(r, 200));
-      const hide = h => { Object.defineProperty(document, 'hidden', { value: h, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); };
-      const seen = [];
-      const probe = AiPelitAanet.loop('sade', { vol: 0 });
-      hide(true); await wait(); seen.push(AiPelitAanet.play('sade', { vol: 0 }));
-      hide(false); await wait(); seen.push(AiPelitAanet.play('sade', { vol: 0 }));
-      probe.stop();
-      return seen;
-    }""")
+    # Web Audio suspends and resumes asynchronously. Observe the actual loop's context.
+    states = []
+    for hidden, state in [(True, "suspended"), (False, "running")]:
+        page.evaluate("""hidden => {
+          Object.defineProperty(document, 'hidden', { value: hidden, configurable: true });
+          document.dispatchEvent(new Event('visibilitychange'));
+        }""", hidden)
+        page.wait_for_function("state => b.src.context.state === state", arg=state, timeout=5000)
+        states.append(page.evaluate("AiPelitAanet.play('sade', { vol: 0 })"))
     assert states == [False, True]
     assert page.errors == []
 
