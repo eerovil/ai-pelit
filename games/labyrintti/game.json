@@ -16,6 +16,13 @@
       "note": "Katse kääntyy sivulle lähes kaksi kertaa herkemmin, joten kulmissa on helpompi kääntyä.",
       "request": "Ehkä pitää olla enemmän kamera sensitivity että on helpompi kääntyä",
       "issue": "eerovil/ai-pelit#709"
+    },
+    {
+      "n": 3,
+      "date": "2026-12-24",
+      "note": "Hiljainen taustamusiikki ja uusi ääni avaimen poimimiseen.",
+      "request": "Yhteinen piiloleikkimusiikki, musiikkikytkin ja pelikohtainen äänitehoste (#736, erä 8).",
+      "issue": "eerovil/ai-pelit#747"
     }
   ]
 }
