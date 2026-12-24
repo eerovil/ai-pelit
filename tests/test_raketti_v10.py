@@ -722,3 +722,39 @@ def test_a_push_started_just_as_the_aim_would_be_redone_is_kept(site, context):
     assert r['thrust'] > 0, r
     assert r['w1'] == 'Kohti asemaa' and r['d1'] == r['d0'] and r['pushed'], r
     assert page.errors == []
+
+
+def test_visibility_speed_boundaries(site, context):
+    page = open_game(site, context)
+    rows = page.evaluate("""() => {
+      const rows=[];
+      for (const b of [...BODIES.filter(b=>b.land),STATION]) {
+        const station=b===STATION, limit=station?b.speed:b.land;
+        for (const delta of [-.01,0,.01,.2]) {
+          ship=freshFlight(station?'asema':'kiertorata');
+          const p=station?stationAt(0):bodyAt(b,0);
+          Object.assign(ship,p,{landedOn:null, y:p.y+(station?1:b.radius),vx:p.vx+limit+delta});
+          let meter; ctx.fillText=t=>meter=t;
+          drawSpeed(ship); contact(ship);
+          rows.push([station,limit,delta,meter,ship.phase,ship.reason,ship.touch.speed]);
+        }
+      }
+      for (const delta of [0,.01]) {
+        ship=freshFlight(); const p=bodyAt(SUN,0);
+        Object.assign(ship,p,{landedOn:null,y:p.y+SUN.radius,vx:p.vx+delta});
+        let meter=null; ctx.fillText=t=>meter=t;
+        drawSpeed(ship); contact(ship);
+        rows.push([false,0,delta,meter,ship.phase,ship.reason,ship.touch.speed]);
+      }
+      ship=freshFlight(); endFlight('Polttoaine loppui.');
+      return [...rows,ship.reason];
+    }""")
+    assert rows.pop() == 'Polttoaine loppui.'
+    for station, limit, delta, meter, phase, reason, speed in rows:
+        assert abs(speed-limit-delta) < 1e-8
+        expected = f'> {limit}' if delta == .01 else f'{limit+delta:.1f}'
+        assert meter == (expected + ' m/s' if limit else None)
+        assert (phase == 'crashed') == (delta > 0)
+        if delta > 0:
+            assert expected + " m/s" in reason
+            assert reason.startswith('Törmäsit asemaan' if station else 'Liian kova lasku')

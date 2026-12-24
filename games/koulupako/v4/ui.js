@@ -222,13 +222,23 @@ const disc = (x, y, r, fill) => { cx.beginPath(); cx.arc(x, y, r, 0, TAU); if (f
 function fit(t, x, y, size, col, wide) { cx.font = '800 ' + size + 'px system-ui,sans-serif'; const w = cx.measureText(t).width; text(t, x, y, w > wide ? size * wide / w : size, col); }
 function drawHUD(g) {
   const mid = W / 2, top = SAFE_T + 8;
-  pill(mid - 62, top, 124, 46, 'rgba(12,24,44,.5)', 14);
-  text(clockOf(g.t), mid, top + 16, 20);
-  for (let i = 0; i < PLACES.length; i++) disc(mid - 40 + i * 20, top + 35, i === g.place ? 6 : 4, i < g.place ? '#7fe0a0' : i === g.place ? '#ffd23f' : 'rgba(255,255,255,.35)');
+  const pipes = LAND && P.forks;
+  const timer = pipes ? SAFE_L + 76 : mid;
+  const timerTop = pipes ? top + 38 : top;
+  pill(timer - 62, timerTop, 124, 46, 'rgba(12,24,44,.5)', 14);
+  text(clockOf(g.t), timer, timerTop + 16, 20);
+  for (let i = 0; i < PLACES.length; i++) disc(timer - 40 + i * 20, timerTop + 35, i === g.place ? 6 : 4, i < g.place ? '#7fe0a0' : i === g.place ? '#ffd23f' : 'rgba(255,255,255,.35)');
   if (g.key) text('🔑', mid + 82, top + 23, 26);
-  if (!note) fit(P.forks && g.fork >= 0 ? '”' + P.forks[g.fork].clue.t + '”' : P.goal, mid, top + 64, 15, '#fff2c0', W - 40);
+  const clueY = top + (pipes ? Math.max(64, H * .18) : 64);
+  if (!note) fit(P.forks && g.fork >= 0 ? '”' + P.forks[g.fork].clue.t + '”' : P.goal, mid, clueY, 15, '#fff2c0', W - 40);
   if (g.dead) { cx.fillStyle = 'rgba(8,10,20,' + clamp((CAUGHT_T - g.dead.t) * 0.9 - 0.6, 0, 1) + ')'; cx.fillRect(0, 0, W, H); }
-  if (note) { cx.globalAlpha = clamp(note.t * 2, 0, 1); const ny = Math.max(top + 78, H * 0.25); fit(note.big, mid, ny, 34, '#ffe14a', W - 36); if (note.small) fit(note.small, mid, ny + 32, 17, '#fff', W - 36); cx.globalAlpha = 1; }
+  if (note && pipes) {
+    const width = W - 2 * Math.max(SAFE_L + 90, SAFE_R + 66);
+    cx.globalAlpha = clamp(note.t * 2, 0, 1);
+    fit(note.big, mid, clueY, 24, '#ffe14a', width);
+    if (note.small) fit(note.small, mid, clueY + 25, 15, '#fff', width);
+    cx.globalAlpha = 1;
+  } else if (note) { cx.globalAlpha = clamp(note.t * 2, 0, 1); const ny = Math.max(top + 78, H * 0.25); fit(note.big, mid, ny, 34, '#ffe14a', W - 36); if (note.small) fit(note.small, mid, ny + 32, 17, '#fff', W - 36); cx.globalAlpha = 1; }
   // The guard behind in the last run: how close he is.
   if (g.guard && g.guard.mode === 'chase' && !g.dead && !note) { const d = g.guard.z - g.z; fit('Vartija ' + Math.max(0, Math.round(d)) + ' m', mid, top + 86, 16, d < 4 ? '#ff7a5c' : '#ffffff', W - 40); }
   const b = jumpBtn(), on = jumpPtr !== null;

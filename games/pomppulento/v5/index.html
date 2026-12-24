@@ -13,7 +13,7 @@
   #scene{pointer-events:none}
   #safe{position:fixed;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}
   #hud{position:fixed;left:0;right:0;top:calc(env(safe-area-inset-top,0px) + 10px);text-align:center;pointer-events:none;text-shadow:0 2px 0 rgba(0,0,0,.35)}
-  #dist{font:900 30px system-ui,sans-serif}
+  #dist{font:900 30px/38px system-ui,sans-serif;width:fit-content;margin:auto;padding:0 12px;border-radius:16px;background:#16304be6}
   #coinsNow{font:700 15px system-ui,sans-serif;color:#ffe066}
   #kicks{position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom,0px) + 14px);text-align:center;pointer-events:none;font:800 16px system-ui,sans-serif;text-shadow:0 2px 0 rgba(0,0,0,.4)}
   #kicks span{display:inline-block;width:34px;height:34px;line-height:34px;margin:0 3px;border-radius:50%;background:#ff8c42;box-shadow:0 3px 0 #b85414;font-size:18px}
@@ -691,16 +691,30 @@ c.addEventListener('pointerdown', e => {
 });
 
 // ---- Drawing ----
-function groundY() { return Math.round(H - Math.max(wide ? 70 : 84, H * (wide ? 0.2 : 0.14))); }
-function baseScale() { return Math.min(W / (wide ? 22 : 14), (groundY() - 60) / 9); }
+let cameraLift = 0;
+function restingGround() { return Math.round(H - Math.max(wide ? 70 : 84, H * (wide ? 0.2 : 0.14))); }
+function groundY() { return restingGround() + cameraLift; }
+function shellRadius() { return Math.max(13, R * scale); }
+function baseScale() { return Math.min(W / (wide ? 22 : 14), (restingGround() - 60) / 9); }
 function targetScale() {
   const top = B ? B.y + 2.5 : 3;
-  return Math.max(3, Math.min(baseScale(), (groundY() - 50 - SAFE_T) / Math.max(7, top)));
+  return Math.max(3, Math.min(baseScale(), (restingGround() - 80 - SAFE_T) / Math.max(7, top)));
 }
 function updateCamera(dt) {
   const t = targetScale();
   if (!scale) scale = t;
   else { scale += (t - scale) * Math.min(1, dt * 3); if (Math.abs(t - scale) < 0.01) scale = t; }
+  cameraLift = 0;
+  if (B && phase === 'fly') {
+    // Fit both HUD lines even during a fast ascent or a turn of the phone.
+    // The shell rests on y-R and extends two radii up, plus half its stroke.
+    const room = restingGround() - SAFE_T - 80;
+    const fit = Math.min((room - 27) / Math.max(1, B.y - R), (room - 1) / (B.y + 1.05 * R));
+    scale = Math.min(scale, Math.max(3, fit));
+    // Beyond the zoom floor pan vertically, keeping the visible world width bounded.
+    const r = shellRadius();
+    cameraLift = Math.max(0, (B.y - R) * scale + 2 * r + Math.max(.75, .05 * r) - room);
+  }
   const lead = wide ? 0.3 : 0.32;
   camX = (B && (phase === 'fly' || phase === 'done')) ? B.x - (W * lead) / scale : -2.2;
 }
@@ -753,7 +767,7 @@ function draw() {
     x.beginPath(); x.arc(cx, cy, 18, 0, 7); x.arc(cx + 20, cy - 8, 22, 0, 7); x.arc(cx + 44, cy, 16, 0, 7); x.fill();
   }
   // The ground and the metre marks.
-  x.fillStyle = A.ground; x.fillRect(0, gy, W, H - gy);
+  x.fillStyle = A.ground; x.fillRect(0, gy, W, Math.max(0, H - gy));
   x.fillStyle = A.edge; x.fillRect(0, gy, W, 6);
   // Where the next area starts: a signpost on the ground.
   const nx = AREAS[curArea + 1];
@@ -794,11 +808,6 @@ function draw() {
   }
   x.globalAlpha = 1;
   if (phase === 'power') drawPowerBar();
-  // A marker at the top of the screen when the ball is above it.
-  if (B && phase === 'fly' && sy(B.y) < SAFE_T + 8) {
-    x.fillStyle = '#ff8c42'; const px = sx(B.x);
-    x.beginPath(); x.moveTo(px, SAFE_T + 4); x.lineTo(px - 8, SAFE_T + 16); x.lineTo(px + 8, SAFE_T + 16); x.fill();
-  }
   drawHud();
 }
 function drawThing(t) {
@@ -911,7 +920,7 @@ function drawPowerBar() {
 }
 function drawBall() {
   // Drawn a little bigger than it is when the view is far, resting on the same ground point.
-  const b = B, r = Math.max(13, R * scale), px = sx(b.x), py = sy(b.y - R) - r;
+  const b = B, r = shellRadius(), px = sx(b.x), py = sy(b.y - R) - r;
   if (holding && holding.kind === 'pallo') {
     const br = Math.max(9, 0.9 * scale);
     x.strokeStyle = 'rgba(60,60,60,.6)'; x.lineWidth = 1; x.beginPath(); x.moveTo(px, py - r); x.lineTo(px, py - r - br * 1.4); x.stroke();

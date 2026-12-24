@@ -791,3 +791,20 @@ def test_missing_winter_assets_keep_the_old_drill(site, context):
       return [heard, phase];
     }""") == [True, "jig"]
     assert page.errors == []
+
+
+def test_visibility_miss_feedback(site, context):
+    page = start(site, context)
+    ready(page)
+    assert page.evaluate("""() => {
+      Math.random=()=>.99;
+      const miss=()=>{nibFish=pond[0]; nibAt=playT; strikeAtNibble()};
+      const off=fr=>{beat=fr; lastTwitch=-99; twitch()};
+      const read=()=>texts.map(t=>t.s);
+      texts=[]; miss(); const single=read(); off(.6); const early=read();
+      texts=[]; off(.4); miss(); const late=read();
+      tick(.8); miss(); tick(.31); miss(); const expired=read();
+      off(.4); twitch(); const fast=read();
+      toIce();
+      return [single,early,late,expired,fast,read()];
+    }""") == [["Ohi!"], ["Liian aikaisin"], ["Myöhässä"], ["Ohi!"], ["Liian nopeasti!"], []]

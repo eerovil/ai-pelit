@@ -428,3 +428,18 @@ def test_a_swapped_hare_colour_repaints_its_3d_squares(site, context):
     b = page.evaluate(hexes)
     assert b[0] == b[1] and b[0] != a[0]
     assert page.errors == []
+
+
+def test_visibility_drag_over_score_column(site, context):
+    page = open_game(site, context, 740, 360)
+    page.click("#go")
+    assert page.evaluate("""() => {
+      world.ph = 'play'; stick = {x0:70,y0:220,x:100,y:220};
+      const dir = stickDir(), arcs = [], labels = [];
+      cx.arc = (x,y,r) => arcs.push([x,r]);
+      cx.fillText = (t,x) => labels.push([t,x]);
+      drawHUD(world,0);
+      return [arcs.slice(-2).every(([x,r]) => x-r>SAFE_L+114),
+              labels.some(([t,x]) => t===String(Math.ceil(ERA_T-world.t)) && x>W-130),
+              stick.x0===70 && stickDir()===dir];
+    }""") == [True, True, True]

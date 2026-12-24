@@ -732,3 +732,16 @@ def test_the_v2_menus_fit_with_goals_and_both_shop_tabs(site, context):
         # Each character shows what it does, on every size.
         assert page.evaluate("[...document.querySelectorAll('.up.hahmo p')].map(e => e.getBoundingClientRect().height > 0)") == [True] * 4, size
         page.close()
+
+
+def test_visibility_climbing_after_rotation(site, context):
+    page = open_game(site, context)
+    page.click("#go")
+    turn(page, {"width": 740, "height": 360})
+    top, backing = page.evaluate("""() => {
+      phase = 'fly'; B.y = 96; scale = 23; updateCamera(1/60);
+      return [sy(B.y-R)-2*Math.max(13,R*scale)-SAFE_T,
+              getComputedStyle(document.querySelector('#dist')).backgroundColor];
+    }""")
+    assert top >= 80
+    assert backing != 'rgba(0, 0, 0, 0)'

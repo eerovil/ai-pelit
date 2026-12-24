@@ -292,9 +292,11 @@ function project(x, y, z) {
 // countdown, the erä's winner, the pop-ups and the stick.
 function drawHUD(w, dt) {
   const n = w.hares.length;
+  const cardX = SAFE_L + 10, cardWidth = 104;
+  const clockX = LAND ? W - SAFE_R - 76 : W / 2;
   const x0 = SAFE_L + 86, x1 = W - SAFE_R - 8, cw = Math.min(84, (x1 - x0) / n);
   w.hares.forEach((h, i) => {
-    const x = LAND ? SAFE_L + 10 : x0 + i * cw, y = LAND ? SAFE_T + 56 + i * 50 : SAFE_T + 10, bw = LAND ? 104 : cw - 6;
+    const x = LAND ? cardX : x0 + i * cw, y = LAND ? SAFE_T + 56 + i * 50 : SAFE_T + 10, bw = LAND ? cardWidth : cw - 6;
     cx.fillStyle = 'rgba(20,40,20,.45)'; roundRect(x, y, bw, 44, 10); cx.fill();
     cx.fillStyle = COLORS[h.col]; roundRect(x, y, 8, 44, 4); cx.fill();
     if (h === me) { cx.strokeStyle = '#ffe14a'; cx.lineWidth = 2.5; roundRect(x, y, bw, 44, 10); cx.stroke(); }
@@ -309,7 +311,7 @@ function drawHUD(w, dt) {
   });
   const left = Math.max(0, Math.ceil(ERA_T - w.t));
   const clockY = LAND ? SAFE_T + 22 : SAFE_T + 74;
-  if (w.ph === 'play' || w.ph === 'erä') shadowText(String(left), W / 2, clockY, LAND ? 24 : 22, left <= 10 && w.ph === 'play' ? '#ffd84a' : '#fff', 'center', 900);
+  if (w.ph === 'play' || w.ph === 'erä') shadowText(String(left), clockX, clockY, LAND ? 24 : 22, left <= 10 && w.ph === 'play' ? '#ffd84a' : '#fff', 'center', 900);
   const midY = H * 0.42;
   if (w.ph === 'count') {
     const k = Math.ceil(w.cd);
@@ -349,11 +351,16 @@ function drawHUD(w, dt) {
     lines.forEach(([t, c2], k) => shadowText(t, tx, ty + k * 21, 15, c2, LAND ? 'right' : 'center', 700));
   }
   if (stick && me) {
+    // Move only the drawing. The knob can reach farther than the ring.
+    const reach = Math.max(STICK + 2, STICK * .7 + 18) + 5;
+    const x = LAND ? clamp(stick.x0, cardX + cardWidth + reach, W - SAFE_R - reach) : stick.x0;
+    const belowClock = Math.abs(x - clockX) < reach + 24;
+    const y = LAND ? clamp(stick.y0, SAFE_T + (belowClock ? 42 : 0) + reach, H - SAFE_B - reach) : stick.y0;
     cx.strokeStyle = 'rgba(255,255,255,.4)'; cx.lineWidth = 3;
-    cx.beginPath(); cx.arc(stick.x0, stick.y0, STICK, 0, TAU); cx.stroke();
+    cx.beginPath(); cx.arc(x, y, STICK, 0, TAU); cx.stroke();
     const k = stickDir();
     const kx = k >= 0 ? DIRS[k][0] * STICK * 0.7 : 0, ky = k >= 0 ? DIRS[k][1] * STICK * 0.7 : 0;
-    cx.fillStyle = 'rgba(255,255,255,.55)'; cx.beginPath(); cx.arc(stick.x0 + kx, stick.y0 + ky, 18, 0, TAU); cx.fill();
+    cx.fillStyle = 'rgba(255,255,255,.55)'; cx.beginPath(); cx.arc(x + kx, y + ky, 18, 0, TAU); cx.fill();
   }
   if (net && window.AiPelitRooms && AiPelitRooms.paused) shadowText('Odotetaan kaveria…', W / 2, midY + 80, 18, '#fff', 'center', 800);
 }

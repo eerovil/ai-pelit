@@ -44,6 +44,13 @@
       "note": "Jousen painuminen ja ruutujen valtaus saivat omat äänensä, ja musiikki kuuluu selvemmin.",
       "request": "Runsaasti tilanteeseen sopivia tehosteita ja kuuluva musiikki kuten Unohdetut v16.",
       "issue": "eerovil/ai-pelit#812"
+    },
+    {
+      "n": 7,
+      "date": "2026-12-24",
+      "note": "Vaakatasossa ohjain jättää pisteet näkyviin ja kello on kentän sivussa.",
+      "request": "Pomppukeppi v7 landscape stick overlaps green's score card at 740×360, top jumps crowd the timer. Separate these without changing touch targets. No steering changes.",
+      "issue": "eerovil/ai-pelit#853"
     }
   ]
 }

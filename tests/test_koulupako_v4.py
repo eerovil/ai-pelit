@@ -268,3 +268,16 @@ def test_the_first_pipe_room_says_what_to_do_beside_the_clue(page):
       Object.assign(game, { x: 0, z: f[1].z0 - 1 }); for (let i = 0; i < 5; i++) press(null); out.push(note.big.includes(f[1].clue.t), note.small);
       return out;""")
     assert got == [True, True, True, "Lukee seinässä"]
+
+
+def test_visibility_pipe_clue_and_clock(site, context):
+    page = open_game(site, context, 740, 360)
+    assert page.evaluate("""() => {
+      enter(game,1); game.fork=0; note=null;
+      const labels={}; cx.fillText=(t,x,y)=>labels[t]=[x,y]; drawHUD(game);
+      const [x,y]=labels['”Seuraa tuulta”'];
+      const clock=labels[clockOf(game.t)][0];
+      tell(P.forks[1].clue.t, 'Lukee seinässä'); drawHUD(game);
+      return [Math.abs(clock-W/2)>140, y>55 && x===W/2,
+              labels[note.big][1]>55 && labels[note.small][1]>labels[note.big][1]+20];
+    }""") == [True, True, True]

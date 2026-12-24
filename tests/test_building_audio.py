@@ -69,7 +69,7 @@ def test_pillar_intercepts_only_live_arrows(site, context):
 
 
 def test_rocket_contacts_and_first_build_only(site, context):
-    page = opened(site, context, 'raketti/v9')
+    page = opened(site, context, 'raketti/v10')
     assert page.evaluate("""() => {
       const cues = [];
       AiPelitTausta.effect = name => cues.push(name);
