@@ -40,6 +40,8 @@ def test_adventure_audio(site, context, slug):
         return connect.call(this, to, ...args);
       };
       AudioBufferSourceNode.prototype.start = function (...args) {
+        this.startOffset = args[1] || 0;
+        this.startedAt = this.context.currentTime;
         adventureAudioStarts.push(this);
         return start.apply(this, args);
       };
@@ -50,7 +52,16 @@ def test_adventure_audio(site, context, slug):
     page.wait_for_function("window.track = adventureAudioStarts.find(n => n.loop && n.buffer.duration > 29)")
     page.wait_for_function("AiPelitTausta.effect()")
     assert page.evaluate(f"performance.getEntriesByName(location.origin+'/lib/tehosteet-6/{slug}.mp3').length") == 1
-    assert len(requests) == 2
+    if slug == 'unohdetut':
+        page.wait_for_function("track.context.currentTime - track.startedAt > .25")
+        page.evaluate("AiPelitTausta.scene('fight','forest')")
+        page.evaluate("AiPelitTausta.scene('trail','forest')")
+        page.evaluate("window.track = adventureAudioStarts.filter(n => n.buffer === track.buffer).at(-1)")
+        assert page.evaluate("track.startOffset") >= .25
+        assert sorted(url.split('/')[-1] for url in requests) == [
+            'areena.mp3', 'jaan-alla.mp3', 'seikkailu.mp3', 'unohdetut.mp3']
+    else:
+        assert len(requests) == 2
     page.tap("#ai-pelit-aani-mykista")
     assert page.evaluate("track.nextNode.nextNode.gain.value") == 0
     page.tap("#ai-pelit-aani-mykista")
