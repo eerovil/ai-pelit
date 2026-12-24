@@ -87,6 +87,7 @@ function tick() {
   const cy = Math.cos(g.yaw), sn = Math.sin(g.yaw);
   step(g, cy * sx + sn * sy, -sn * sx + cy * sy);
   for (const [f, a] of g.fx) {
+    if (['open', 'locked', 'lever', 'shut'].includes(f)) window.AiPelitTausta?.effect(f);
     if (f === 'key') { tell(NAMES[g.m.keys[a].colour] + ' avain!', 'Etsi samanvärinen portti'); window.AiPelitTausta?.effect() || sfx('onnistui', 0.3); }
     if (f === 'apple') { tell('Omena ' + g.apples.filter(Boolean).length + ' / 3', '', 1.6); sfx('rouske', 0.3); }
     if (f === 'open') { tell('Portti aukeaa', '', 1.6); sfx('narina', 0.35); }
