@@ -314,8 +314,10 @@ def test_kierre_held_twists(real, context):
     page.wait_for_function("th.phase === 'dive'", polling=5)
     page.evaluate("flipHeld = true")   # as a second thumb on Voltti would
     page.mouse.move(*button(page, "kierre"))
+    # Each frame advances by at most 50 ms. Hold for 300 ms of the dive even on a busy host.
+    page.evaluate("document.querySelector('[data-act=kierre]').addEventListener('pointerdown', () => { window.twistStart = clock; }, {once: true})")
     page.mouse.down()
-    page.wait_for_timeout(300)
+    page.wait_for_function("clock - window.twistStart >= 0.3", timeout=5000)
     w, k = page.evaluate("[th.d.w, th.d.k]")
     assert w > 1
     # A twist needs a straight body: with Voltti held too, the diver is open while Kierre is.

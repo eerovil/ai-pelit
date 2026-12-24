@@ -10,6 +10,7 @@ import pytest
 
 from conftest import ROOT
 from test_rooms_lib import Relay
+from yleisurheilu_glide import close_athletics_pages  # noqa: F401
 
 URL = "games/aitajuoksu/v15/"
 

@@ -8,17 +8,10 @@ import math
 import pytest
 
 from yleisurheilu_glide import even, pair
+from yleisurheilu_glide import close_athletics_pages  # noqa: F401
 
 PATH = "saappaanheitto/v5"
 URL = "games/saappaanheitto/v5/"
-
-
-@pytest.fixture(autouse=True)
-def close_match(browser):
-    # Chromium lasts for this file. Stop both phones drawing and playing audio between swings.
-    yield
-    for context in browser.contexts:
-        context.close()
 
 
 # The phone on turn swings the boot round from the moment it hangs, with no thumb, at `plan`'s speeds ([from s, rad/s],

@@ -4,6 +4,7 @@ and carrying it on at its speed (v19); the take-off is heard when the glide has 
 the board where the glide ends."""
 
 from yleisurheilu_glide import SAMPLE, even, pair
+from yleisurheilu_glide import close_athletics_pages  # noqa: F401
 
 PATH = "pituushyppy/v22"
 URL = "games/pituushyppy/v22/"

@@ -7,6 +7,7 @@ games/korkeushyppy/v19, games/seivashyppy/v20.
 import pytest
 from conftest import ROOT
 from test_yleisurheilu_vuorot import MARK, on_turn, room
+from yleisurheilu_glide import close_athletics_pages  # noqa: F401
 
 pytestmark = pytest.mark.games("korkeushyppy", "seivashyppy")
 

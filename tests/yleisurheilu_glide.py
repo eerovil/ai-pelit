@@ -3,7 +3,18 @@ the athlete on turn driven at an even speed over a jittery network, and what the
 
 from statistics import mean, pstdev
 
+import pytest
+
 from test_yleisurheilu_vuorot import room
+
+
+@pytest.fixture(autouse=True)
+def close_athletics_pages(browser):
+    # Chromium lasts for this file. Stop old phones drawing and playing audio between cases.
+    yield
+    for context in browser.contexts:
+        context.close()
+
 
 # A phone network: each message leaves 0-90 ms late, in order, as on a busy mobile connection.
 JITTER = """() => { const send = AiPelitRooms.send.bind(AiPelitRooms); let free = 0, seed = 3;
