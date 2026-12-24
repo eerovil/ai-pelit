@@ -62,7 +62,7 @@ const soundscape = (() => {
     if (old.health>.25 && previous.health>0 && previous.health<=.25 && h.hp>0) {
       window.AiPelitTausta?.cue('drum',.4,.62,3);
     }
-    const handIn=action && (action.startsWith('job:') && action.endsWith(':3') ||
+    const handIn=action && (/^job:\d+:\d+:3(:\d+)?$/.test(action) ||
       action.startsWith('quest') && b.quests[Number(action.slice(5))]===4);
     if (handIn) {
       sfx('onnistui',.18);

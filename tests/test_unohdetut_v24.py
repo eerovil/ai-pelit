@@ -707,7 +707,7 @@ def delayed_world(p, delay):
         send(text){
           messages++;
           const m=JSON.parse(text);
-          if(m.key) window.player=world.join(m.key,m.save,'Testi','haalari',m.v);
+          if(m.key) window.player=world.join(m.key,m.save,'Testi','haalari',m.v,undefined,true,true,m.through);
           up.push([frame+lag(),m]);
         }
         close(){}
@@ -1825,11 +1825,13 @@ def test_v18_confirmed_rewards_and_low_health(page):
       tick(24,3);
       Satchel.confirm(1,'job:0:1:3',false);
       tick(100,0,2,'job:0:1:3');
+      tick(100,0,2,'job:18:0:3:0');
+      tick(100,0,2,'job:18:0:3:1');
       tick(100,0,2);
       soundscape.reset();
       tick(100,0,2);
       return heard;
-    }""") == ['drum','page','page','drum','virhe','nousu','level','onnistui','quest']
+    }""") == ['drum','page','page','drum','virhe','nousu','level'] + ['onnistui','quest']*3
 
 
 def test_v18_mark_mute_and_effect_limit(page):
@@ -2289,3 +2291,38 @@ def test_buckle_verdict_buttons(site, context):
     assert page.evaluate("player.h.path.verdicts[18]") == 1
     assert "Annoit soljen Otsolle" in page.locator("body").text_content()
     assert not page.errors
+
+
+def test_delayed_maiden_dodge(site, context):
+    """G5 React only when the phone shows the circle, then stand in the next one."""
+    p = open_game(site, context, save(q=8, lvl=22), simulate=False)
+    delayed_world(p, 200)
+    p.tap('#go')
+    p.wait_for_function('!!window.player')
+    result = p.evaluate("""async()=>{
+      await Promise.all([2,3,4,5,6,7].map(Chapters.load));
+      sim.change(player,()=>{
+        Object.assign(player.g,{chapter:7,q:2,first:1,seen:1});
+        Object.assign(player.h,{x:mid(51),z:mid(-305)});
+        return true;
+      });
+      const hp=player.h.hp, strikes=[];
+      let rolled=false, previous=false;
+      for(let i=0;i<420 && strikes.length<2;i++){
+        const warning=game.foes.find(f=>f.kind==='neito')?.casts?.[0];
+        const dodge=!!warning && !rolled;
+        if(game.chapter===7) WorldLink.tick(dodge?{dodge:true,mx:1}:{},1/60);
+        if(dodge) rolled=game.heroes[0].dodge>0;
+        network();
+        const marks=sim.place('maa').foes.find(f=>f.kind==='neito')?.casts;
+        if(previous && !marks) {
+          const {x,z}=previous[0],h=player.h;
+          strikes.push([Math.hypot(h.x-x,h.z-z)>KIND.neito.radius,hp-h.hp]);
+        }
+        previous=marks;
+      }
+      return {rolled,strikes,damage:Math.round(KIND.neito.dmg*Saga.growth(7).damage)};
+    }""")
+    assert result['rolled'], result
+    assert result['strikes'] == [[True, 0], [False, result['damage']]]
+    assert not p.errors
