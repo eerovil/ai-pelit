@@ -96,7 +96,7 @@ const WorldLink = (() => {
     arm(ws);
     ws.onclose=e=>offline(ws,e.code);
     ws.onopen=()=>{
-      if(updatingUntil) ws.send(JSON.stringify({v:21,seq:1,probe:true}));
+      if(updatingUntil || game.chapter>=5 || game.chapter===4 && game.q===4) ws.send(JSON.stringify({v:21,seq:1,probe:true,...(game.chapter>=4?{sampo:true}:{})}));
       else join();
     };
     function join() {
@@ -104,7 +104,7 @@ const WorldLink = (() => {
       let name='';
       try { name=localStorage.getItem('ai-pelit:_pelaaja:nimi'); } catch {}
       seq=0; sent=''; next=0; pending={}; previousInput={};
-      const greeting={v:21,tuonela:true,key:game.key,name,outfit:AiPelitOutfits.current()?.id,save:pack(game)};
+      const greeting={v:21,tuonela:true,sampo:true,key:game.key,name,outfit:AiPelitOutfits.current()?.id,save:pack(game)};
       send({},greeting);
     };
     soundscape.reset();
@@ -114,7 +114,8 @@ const WorldLink = (() => {
       if (ws!==socket) return;
       arm(ws);
       const state=JSON.parse(e.data);
-      if(updatingUntil && state.version===21) {
+      if(state.version===21) {
+        if(game.chapter>=4 && !state.sampo) { ws.close(4002); return; }
         updatingUntil=0;
         join();
         return;
@@ -124,6 +125,7 @@ const WorldLink = (() => {
         notice('Pelitiedot puuttuvat. Odotetaan maailmaa…');
         return;
       }
+      if(state.save.story.chapter===4 && state.save.q===4 && !state.sampo) { ws.close(4002); return; }
       if(latest && latest.generation===state.generation) {
         state.fx=latest.fx.concat(state.fx);
         state.result??=latest.result;
@@ -138,7 +140,7 @@ const WorldLink = (() => {
         notice('Ladataan lukua…');
         try { await Promise.all(needed.map(Chapters.load)); }
         catch {
-          if(socket===ws && latest===state) stop('Luku ei latautunut. Avaa peli uudelleen.');
+          if(socket===ws && latest===state) ws.close(4010);
           return;
         }
         if(socket!==ws || latest!==state) return;
@@ -344,7 +346,7 @@ const WorldLink = (() => {
     const before={chapter:game.chapter,q:game.q,fire:game.fire,sword:game.sword};
     const {q,met,sword,fire,open,rest,rev}=s.save;
     Object.assign(game,{chapter:s.save.story.chapter,q,met,sword,fire,open});
-    Object.assign(game,{first:s.save.story.first,seen:s.save.story.seen,ferry:s.ferry,call:s.call,
+    Object.assign(game,{sampo:s.sampo,first:s.save.story.first,seen:s.save.story.seen,ferry:s.ferry,call:s.call,
       waves:s.waves||[],serverTime:s.t,received:performance.now()});
     if(game.seek!==undefined && s.hero.path.quests[game.seek]===4) delete game.seek;
     game.population=s.population;

@@ -137,7 +137,7 @@ const GOAL = [
   'Puhu Ilpolle pajalla',
   'Hae hankaimet Ilpolta',
 ];
-const NAMES = { salli:'Salli', louhi:'Louhi', tytti:'Tuonen tytti', vipunen:'Antero Vipunen', sina: 'Sinä', lyyli: 'Lyyli', martta: 'Martta', onni: 'Onni', ilpo: 'Seppä Ilpo', kivi: 'Riimukivi', '': '' };
+const NAMES = { aune:'Aune', vilja:'Vilja', salli:'Salli', louhi:'Louhi', tytti:'Tuonen tytti', vipunen:'Antero Vipunen', sina: 'Sinä', lyyli: 'Lyyli', martta: 'Martta', onni: 'Onni', ilpo: 'Seppä Ilpo', kivi: 'Riimukivi', '': '' };
 const INTRO = [
   'Talvi oli pitkä. Joka yö jään yli kuului hiljainen laulu.',
   'Ja joka laulun jälkeen kylässä oli yksi vähemmän. Kukaan ei huomannut mitään.',

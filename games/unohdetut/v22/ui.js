@@ -477,7 +477,8 @@ async function openStory() {
   if(needed.size) {
     try { await Promise.all([...needed].map(Chapters.load)); }
     catch {
-      $('note').textContent='Luku ei latautunut. Avaa peli uudelleen.';
+      $('note').textContent='Luku ei latautunut. Yritetään uudelleen…';
+      setTimeout(openStory,5000);
       return;
     }
   }
