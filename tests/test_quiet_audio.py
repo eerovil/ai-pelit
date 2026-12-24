@@ -43,14 +43,15 @@ def test_quiet_audio(site, context, slug):
     page.wait_for_function("window.track = quietStarts.find(n => n.loop && n.buffer.duration > 29)")
     page.wait_for_function("AiPelitTausta.effect()")
     assert page.evaluate(f"performance.getEntriesByName(location.origin+'/lib/tehosteet-9/{slug}.mp3').length") == 1
-    assert len(requests) == (3 if slug in ("marjakori", "raksa") else 2)
+    expected = {"marjakori": 3, "raksa": 3, "vauvan-syotto": 3, "pasianssi": 3, "shakki": 3}
+    assert len(requests) == len(set(requests)) == expected.get(slug, 2)
     if slug == "piano":
         page.evaluate("document.getElementById('go').click()")
         assert page.evaluate("track.nextNode.gain.value") == 0
         page.evaluate("songDone()")
         assert page.evaluate("track.nextNode.gain.value") == 0
         page.evaluate("gameOver()")
-        assert page.evaluate("track.nextNode.gain.value") > 0
+        page.wait_for_function("() => (window.track = quietStarts.filter(n => n.loop).at(-1)).nextNode.gain.value > 0")
     page.tap("#ai-pelit-aani-mykista")
     assert page.evaluate("track.nextNode.nextNode.gain.value") == 0
     page.tap("#ai-pelit-aani-mykista")
@@ -67,11 +68,13 @@ def test_quiet_audio(site, context, slug):
     page.wait_for_function("track.context.state === 'suspended'")
     page.evaluate("hidePage(false)")
     page.wait_for_function("track.context.state === 'running'")
+    # Deal, the fan of three and the top card are distinct sounds.
+    count = 3 if slug == "pasianssi" else 1
     assert page.evaluate(f"""() => {{
       quietStarts.length = 0;
       {event};
       const cues = quietStarts.filter(n => n.context === track.context);
-      return cues.length === 1 && !cues[0].loop;
+      return cues.length === {count} && !cues[0].loop;
     }}""")
     page.reload()
     assert not page.evaluate("AiPelitTausta.enabled")
@@ -82,14 +85,11 @@ def test_quiet_audio(site, context, slug):
       const ctx = quietStarts.at(-1).context;
       quietStarts.length = 0;
       {event};
-      return quietStarts.filter(n => n.context === ctx && !n.loop).length === 1;
+      return quietStarts.filter(n => n.context === ctx && !n.loop).length === {count};
     }}""")
     page.tap("#ai-pelit-musiikki")
     page.wait_for_function("quietStarts.some(n => n.loop)")
-    page.route("**/tehosteet-9/*", lambda route: route.abort())
-    if slug == "raksa":
-        page.route("**/tehosteet-3/*", lambda route: route.abort())
-        page.route("**/tehosteet-4/*", lambda route: route.abort())
+    page.route("**/tehosteet-*/*", lambda route: route.abort())
     page.route("**/rauha.mp3", lambda route: route.abort())
     page.reload()
     page.tap("#ai-pelit-back")
@@ -126,7 +126,7 @@ def test_cue_decode_failure_does_not_block_music_and_retries_on_tap(site, contex
         return start.apply(this, args);
       };
     }""")
-    page.goto(site.url + "games/pasianssi/v3/")
+    page.goto(site.url + "games/pasianssi/v4/")
     page.tap("#ai-pelit-back")
     page.wait_for_function("loops === 1")
     assert not page.evaluate("AiPelitTausta.effect()")
@@ -134,7 +134,7 @@ def test_cue_decode_failure_does_not_block_music_and_retries_on_tap(site, contex
     page.tap("#ai-pelit-musiikki")
     page.wait_for_function("AiPelitTausta.effect()")
     page.tap("#ai-pelit-musiikki")
-    assert page.evaluate("loops") == 1
+    page.wait_for_function("loops === 2")
 
 
 def test_piano_first_gesture_starts_song_and_late_music_waits_for_menu(site, context):
@@ -154,7 +154,7 @@ def test_piano_first_gesture_starts_song_and_late_music_waits_for_menu(site, con
         return buf;
       };
     }""")
-    page.goto(site.url + "games/piano/v12/")
+    page.goto(site.url + "games/piano/v13/")
     page.tap("#go")
     page.wait_for_function("!!window.resumeTheme")
     page.evaluate("resumeTheme()")

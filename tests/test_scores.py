@@ -15,8 +15,8 @@ ADMIN_KEY = "avain"
 # The newest version of each game played here: the high-score library working in the game as it is.
 PUHELINKOPPI = "games/puhelinkoppi/v11/"
 SORMISKEITTI = "games/sormiskeitti/v12/"
-HIIHTO = "games/hiihto/v18/"
-PIANO = "games/piano/v12/"
+HIIHTO = "games/hiihto/v19/"
+PIANO = "games/piano/v13/"
 VUORISTORATA = "games/vuoristorata/v14/"
 
 # Plays one Sormiskeitti round synchronously through the game's own step(), so the result does not
@@ -529,7 +529,7 @@ def test_piano_sends_its_level_even_from_a_first_game_on_level_1(site, context, 
     page.wait_for_function("localStorage.getItem('ai-pelit:_tulokset:jono') === '{}'")
     [(key, row)] = fake.scores.items()
     assert key[:2] == ("piano", "main")
-    assert row == {"score": 300, "version": 12, "level": 1}
+    assert row == {"score": 300, "version": 13, "level": 1}
 
 
 @pytest.mark.games("piano")
@@ -602,7 +602,7 @@ def test_pasianssi_chip_on_a_fresh_menu_opens_the_chosen_draw_modes_list(site, c
         ("pasianssi", "veto3", b): {"score": 300, "version": 1},
     }
     page = context.new_page()
-    page.goto(site.url + "games/pasianssi/v3/")
+    page.goto(site.url + "games/pasianssi/v4/")
     page.click("#ai-pelit-tulokset-nappi")
     page.wait_for_selector("text=Aino")
     assert page.locator("text=Ei verkkoyhteyttä").count() == 0
