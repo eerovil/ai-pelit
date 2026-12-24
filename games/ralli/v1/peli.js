@@ -25,7 +25,7 @@ function readRally() {
 Kartturi.on = load('aani', true) !== false;
 
 // ---- The other drivers: made-up people, each as quick as the day (the seed) makes them ----
-const RIVALS = [['Vesa Vauhkonen', 0.955], ['Saara Sorala', 0.975], ['Tapio Tuisku', 0.99], ['Kerttu Kaarre', 1.01], ['Osmo Ojala', 1.05], ['Pirkko Penkka', 1.1], ['Lauri Luisu', 1.17], ['Helmi Hidas', 1.26]];
+const RIVALS = [['Vesa Vauhkonen', 0.91], ['Saara Sorala', 0.94], ['Tapio Tuisku', 0.98], ['Kerttu Kaarre', 1.02], ['Osmo Ojala', 1.07], ['Pirkko Penkka', 1.13], ['Lauri Luisu', 1.2], ['Helmi Hidas', 1.3]];
 function rivalTimes(seed, index) {
   const roll = dice(seed * 31 + index * 977 + 5);
   return RIVALS.map(([name, pace]) => ({ name, t: cent(STAGES[index].par * (pace + (roll() - 0.5) * 0.05)) }));
@@ -227,10 +227,11 @@ const put = (el, k, v) => { if (el[k] !== v) el[k] = v; };
 function hud(dt) {
   const c = S.car, k = Kartturi, st = S.stage;
   k.follow(st.notes, c.at.s, c.vx);
-  const n = st.notes[k.next], m = st.notes[k.next + 1], way = Math.max(0, Math.round((n.s - c.at.s) / 10) * 10), key = k.next + '|' + way;
+  const n = st.notes[k.next], m = st.notes[k.next + 1], way = Math.max(0, Math.round((n.s - c.at.s) / 10) * 10), fast = S.going && tooFast(st, c), key = k.next + '|' + way + fast;
   if (key !== k.shown) {
     k.shown = key; const word = q => q.dir ? `${q.dir < 0 ? 'Vasen' : 'Oikea'} ${q.grade}${q.tail ? '<em>' + q.tail + '</em>' : ''}` : q.tail[0].toUpperCase() + q.tail.slice(1);
-    $('nuotti').innerHTML = `${noteIcon(n)}<span>${word(n)}<small>${way ? way + ' m' : 'nyt'}</small></span>`;
+    $('nuotti').innerHTML = `${noteIcon(n)}<span>${word(n)}<small>${fast ? 'Jarruta!' : way ? way + ' m' : 'nyt'}</small></span>`;
+    $('nuotti').classList.toggle('kova', fast);
     $('nuotti2').innerHTML = m ? noteIcon(m) + `<span>${word(m)}</span>` : '';
   }
   put($('kello'), 'textContent', clock(timeNow(), 1)); put($('matka').style, 'width', (100 * clamp(c.at.s / st.finish, 0, 1)).toFixed(1) + '%');

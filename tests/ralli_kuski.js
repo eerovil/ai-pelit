@@ -28,20 +28,25 @@ function ajaPatka(stage, pace, input, max = 200) {
 }
 // A clumsy player, for "can a person stay on the road" (the owner could not): sees the road late,
 // moves the thumb in jerks that are too big or too small, never catches a slide, and is slow off
-// the gas. `lift`: whether it lets go of the gas for a corner it can see, or holds it flat.
-function peukalo(stage, seed, { late = 0.3, gain = 2.2, sloppy = 0.25, lift = true } = {}) {
+// the gas. `lift`: whether it lets go of the gas for a corner it can see, holds it flat,
+// or brakes only when the game's "Jarruta!" sign shows ('merkki').
+function peukalo(stage, seed, { late = 0.3, gain = 2.2, sloppy = 0.25, lift = true, brave = 0.62 } = {}) {
   const roll = dice(seed), seen = [], pts = stage.pts; let next = 0, want = 0, thumb = 0, gas = 1, brake = 0;
   return (c, t) => {
     if (t >= next) {
-      next = t + 0.12 + roll() * 0.1; seen.push({ t, x: c.x, z: c.z, h: c.h, v: c.vx, i: c.at.i });
+      next = t + 0.12 + roll() * 0.1; seen.push({ t, x: c.x, z: c.z, h: c.h, v: c.vx, i: c.at.i, fast: tooFast(stage, c) });
       while (seen.length > 1 && seen[1].t <= t - late) seen.shift();
       const o = seen[0], p = pts[Math.min(pts.length - 1, o.i + Math.round((7 + o.v * 0.8) / STEP))], dx = p.x - o.x, dz = p.z - o.z;
       const aside = Math.atan2(dx * Math.cos(o.h) + dz * Math.sin(o.h), dx * Math.sin(o.h) - dz * Math.cos(o.h));
       want = Math.abs(aside) < 0.03 ? 0 : clamp(aside * gain * (1 + (roll() * 2 - 1) * sloppy * 1.6) + (roll() * 2 - 1) * sloppy * 0.4, -1, 1);
-      // The bend ahead, as the eye judges it: too fast by a lot brakes, by a little lets go.
-      let bend = 0; for (let j = o.i; j < Math.min(pts.length, o.i + Math.round((10 + o.v * 1.3) / STEP)); j++) bend = Math.max(bend, Math.abs(pts[j].k));
-      const over = o.v - Math.sqrt(8.5 / Math.max(0.004, bend));
-      gas = !lift || over < 0 ? 1 : 0; brake = lift && over > 5 ? 0.7 : 0;
+      // The co-driver has told of the bends of the next seconds. The player slows down for them in
+      // good time but guesses the right speed only roughly: `brave` is the share of the grip it uses.
+      let over = -9;
+      for (let j = o.i; j < Math.min(pts.length, o.i + Math.round((10 + o.v * 3) / STEP)); j++)
+        over = Math.max(over, o.v - Math.sqrt(brave * stage.def.grip * G / Math.max(0.002, Math.abs(pts[j].k)) + 2 * 0.35 * stage.def.grip * G * Math.max(0, (j - o.i) * STEP - o.v * 0.5)));
+      over += (roll() * 2 - 1) * sloppy * 6;
+      gas = !lift || over < 0 ? 1 : 0; brake = lift && over > 2 ? 0.7 : 0;
+      if (lift === 'merkki') { gas = o.fast ? 0 : 1; brake = o.fast ? 0.8 : 0; }
     }
     thumb += clamp(want - thumb, -6 * DT, 6 * DT);
     return { steer: Math.sign(thumb) * Math.abs(thumb) ** 1.35, gas, brake, hand: false };

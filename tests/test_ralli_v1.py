@@ -156,9 +156,32 @@ def test_an_ordinary_thumb_stays_on_the_road(game, n):
     """The owner could not stay on the road at all: only a perfect scripted driver could. This one sees
     late, steers in jerks and never catches a slide; without the help it needed 12-16 returns a stage."""
     page = game()
-    r = page.evaluate("""n => [{}, { late: 0.4, sloppy: 0.4 }, { gain: 4 }, { lift: false }].map((how, i) => ajaPeukalolla(stageAt(n), i + 1, how))""", n)
+    r = page.evaluate("""n => [{}, { late: 0.4, sloppy: 0.4 }, { gain: 4 }, { lift: 'merkki' }].map((how, i) => ajaPeukalolla(stageAt(n), i + 1, how))""", n)
     assert all(q["done"] and q["backs"] <= 1 and q["off"] < 6 for q in r), r
     assert sum(q["backs"] for q in r) <= 1 and sum(q["outs"] for q in r) <= 4, r
+
+
+@pytest.mark.parametrize("n", range(STAGES))
+def test_the_speed_never_changes_by_itself(game, n):
+    """The owner: "Ei oo hyvä kun vauhti muuttuu itsestään". A bend ahead must make no difference to
+    what the pedals do: the same car, once with the road's bends and once with them taken out."""
+    page = game()
+    r = page.evaluate("""n => { const st = stageAt(n), flat = { ...st, pts: st.pts.map(p => ({ ...p, k: 0 })) }, out = [];
+      for (const q of st.corners) for (const [gas, brake] of [[1, 0], [0.5, 0], [0, 0], [0, 1]]) {
+        const v = [st, flat].map(road => { const c = makeCar(st); putOnRoad(road, c, Math.max(st.start, q.from - 25)); c.vx = 32;
+          for (let i = 0; i < 60; i++) stepCar(road, c, { steer: 0, gas, brake, hand: false }); return c.vx; });
+        out.push(Math.abs(v[0] - v[1])); }
+      return out; }""", n)
+    assert len(r) > 20 and max(r) < 1e-9, r
+
+
+def test_the_note_says_when_to_brake_and_the_car_does_not(game):
+    page = game()
+    freeze(page)
+    r = page.evaluate("""() => { prepare(0); show('ajo'); S.going = true; S.hold = 0; const st = S.stage, q = st.corners.find(q => q.from > 1000);
+      const at = v => { putOnRoad(st, S.car, q.from - 40); S.car.vx = v; Kartturi.shown = ''; hud(0.01); return $('nuotti').textContent.includes('Jarruta!'); };
+      return [at(38), at(8)]; }""")
+    assert r == [True, False], r
 
 
 @pytest.mark.parametrize("n", range(STAGES))
@@ -166,7 +189,7 @@ def test_the_first_place_can_be_reached_and_is_not_free(game, n):
     page = game()
     quick, careful, first = page.evaluate("""n => { const st = stageAt(n); let sum = 0;
       for (let q = 0; q < 200; q++) sum += Math.min(...rivalTimes(q, n).map(r => r.t));
-      return [ajaPatka(st, 0.9), ajaPatka(st, 0.55), sum / 200]; }""", n)
+      return [ajaPatka(st, 0.8), ajaPatka(st, 0.55), sum / 200]; }""", n)
     assert quick["done"] and quick["off"] == 0 and quick["t"] < first * 1.03, (quick, first)
     assert careful["t"] > first * 1.03, (careful, first)
 
