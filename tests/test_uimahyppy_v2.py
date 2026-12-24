@@ -50,20 +50,19 @@ def button(page, act):
     return box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
 
 
-def bounce(page, pushes, size, at=0.15, start=True):
+def bounce(page, pushes, size):
     """Starts the bounce with one lift of the finger, then holds the finger through each landing and
-    lifts it `at` s into the press of the board (its middle is 0.15). Returns the speeds off the board."""
+    lifts it in the middle of the press (0.15 s). Returns the speeds off the board."""
     w, h = size
     page.mouse.move(w / 2, h / 3)
-    if start:
-        page.mouse.down()
-        page.wait_for_timeout(60)
-        page.mouse.up()
+    page.mouse.down()
+    page.wait_for_timeout(60)
+    page.mouse.up()
     speeds = []
     for _ in range(pushes):
         page.wait_for_function("th.b && !th.b.air", polling=5)
         page.mouse.down()
-        page.wait_for_function(f"th.b.air || th.b.tc >= {at}", polling=5)
+        page.wait_for_function("th.b.air || th.b.tc >= 0.15", polling=5)
         page.mouse.up()
         page.wait_for_function("th.b.air", polling=5)
         speeds.append(page.evaluate("th.b.v"))
@@ -265,9 +264,25 @@ def test_pushes_off_the_beat_or_none_bounce_lower(real, context):
     assert none < top * 0.85
     assert page.evaluate("th.phase") == "bounce"
     # A push at the very start of the press is too early, and says so: it adds less than one on the beat.
-    early = bounce(page, 1, (360, 740), at=0, start=False)[0]
+    # The early message requires a lift within 20 ms of contact. Run to contact
+    # and dispatch the lift in the same frame so browser round trips cannot delay it.
+    early, message, timing = page.evaluate("""() => {
+      const b = th.b;
+      const finger = type => {
+        const e = new PointerEvent(type, {pointerId: 7, bubbles: true, clientX: 180, clientY: 240});
+        lastT = e.timeStamp;
+        c.dispatchEvent(e);
+      };
+      finger('pointerdown');
+      for (let i = 0; i < 240 && b.air; i++) step(1 / 120);
+      finger('pointerup');
+      const timing = b.push;
+      for (let i = 0; i < 60 && !b.air; i++) step(1 / 120);
+      return [b.v, pop && pop.text, timing];
+    }""")
+    assert timing == 0
     assert early < none * 0.9 + 1.2 * 0.7
-    assert page.evaluate("pop && pop.text") == "Liian aikaisin"
+    assert message == "Liian aikaisin"
     r = page.evaluate("[pushQuality(0.15), pushQuality(0.11), pushQuality(0.0), pushQuality(0.3)]")
     assert r[0] == 1 and r[1] == 1 and r[2] < 0.6 and r[3] < 0.6
     assert errors == []
