@@ -5,7 +5,7 @@ so it jumped. Here the thrower's hand is held still (no sway) while a frame-by-f
 its sight across the board at an even speed; the watching phone records every spot it draws.
 """
 
-from test_tikka_v8 import room, start
+from test_tikka_v9 import room, start
 
 # Records each sight the watching phone draws from a friend's track: [ms, x].
 SPY = """() => {

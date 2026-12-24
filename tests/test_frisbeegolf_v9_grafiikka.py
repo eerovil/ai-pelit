@@ -5,7 +5,7 @@ phone; the game's own steps and the library's do not fight. v8 (#660): lib/grafi
 z-fighting: Eero saw "paljon z-fighting flickeriä" in the 3D games (#655)."""
 import pytest
 
-from test_frisbeegolf_v8 import open_game, swipe
+from test_frisbeegolf_v9 import open_game, swipe
 
 
 def ready(site, browser):

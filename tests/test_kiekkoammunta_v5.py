@@ -2,7 +2,7 @@
 import pytest
 from conftest import ROOT, turn
 
-URL = 'games/kiekkoammunta/v4/'
+URL = 'games/kiekkoammunta/v5/'
 
 
 def open_game(site, browser, size=(360, 740)):
