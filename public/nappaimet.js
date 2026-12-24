@@ -117,8 +117,11 @@
       hint: 'W, välilyönti tai klikkaus: kaasu · S: jarru · A D: nojaa · P: tauko',
     },
     ralli: {
-      // The left half steers, the right half is gas and brake.
-      sticks: [{ at: [0.25, 0.7], reach: 110, axis: 'x' }, { at: [0.75, 0.55], reach: 110, axis: 'y' }],
+      // The left half steers, the right half is gas and brake. The touch layer lies over the canvas.
+      sticks: [
+        { at: function () { return mode === 'ajo' ? [innerWidth * 0.25, innerHeight * 0.6] : null; }, reach: 110, axis: 'x' },
+        { at: function () { return mode === 'ajo' ? [innerWidth * 0.75, innerHeight * 0.5] : null; }, reach: 110, axis: 'y' },
+      ],
       keys: { Space: '#kasijarru', KeyP: { at: '#tauko, #jatka', click: true } },
       hint: 'W: kaasu · S: jarru · A D: ohjaa · Välilyönti: käsijarru · P: tauko',
     },
