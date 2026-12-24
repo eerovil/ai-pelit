@@ -1086,3 +1086,30 @@ def test_m1_region_story_and_home(site, context, width, height):
                  marker.left>=pane.left && marker.right<=pane.right;
         }""", pin)
     assert not p.errors
+
+
+@pytest.mark.parametrize("width,height", [(360, 640), (740, 360)])
+def test_m4_illustrated_map(site, context, width, height):
+    p = open_game(site, context, save(q=6, rest={"area":"kyla","x":11.25,"z":28.75}),
+                  {"width":width, "height":height})
+    p.tap("#go")
+    p.tap("#atlas", timeout=3500)
+    assert p.locator('.placeName').filter(has_text="Hiljala").count() == 1
+    assert all(not label or "pelaaja" in label for label in p.locator('.pin .count').all_text_contents())
+    # A player should see terrain even with no discoveries, including at the fogged goal.
+    for action in ['home', 'goal', 'zoom']:
+        p.tap(f'[data-act="{action}"]')
+        colors = p.locator('.mapPane canvas').evaluate("""c=>{
+          const rect=c.getBoundingClientRect(), pane=c.closest('.mapPane').getBoundingClientRect();
+          const pixels=c.getContext('2d').getImageData(0,0,c.width,c.height).data;
+          const tones=new Set();
+          for(let y=0;y<c.height;y+=4) for(let x=0;x<c.width;x+=4) {
+            const u=rect.left+x*rect.width/c.width,v=rect.top+y*rect.height/c.height;
+            if(u<pane.left||u>pane.right||v<pane.top||v>pane.bottom)continue;
+            const i=(y*c.width+x)*4;
+            if(pixels[i+3])tones.add((pixels[i]>>4)*256+(pixels[i+1]>>4)*16+(pixels[i+2]>>4));
+          }
+          return tones.size;
+        }""")
+        assert colors > 25, (action, colors)
+    assert not p.errors
