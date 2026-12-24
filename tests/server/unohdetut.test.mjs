@@ -120,7 +120,7 @@ function session() {
   const {storage,data}=setup();
   const server=new WorldSession({storage:{kv:storage,transactionSync:f=>f()},abort(){ throw Error('abort'); }},x=>x);
   server.update({...readings,at:Date.now(),requests:0,duration:0});
-  function open(id,version=19) {
+  function open(id,version=21) {
     const ws={close(code){ this.code=code; }};
     server.sockets.set(ws,{since:Date.now()});
     server.message(ws,JSON.stringify({key:id.toString(16).padStart(32,'0'),v:version,save:save(),seq:1}));
@@ -132,7 +132,7 @@ function session() {
 test('A3 A7 A8 replace at capacity, stale input, old protocol, flood and release',()=>{
   const {server,open}=session();
   assert.equal(open(1,1).code,4002);
-  for(let v=2;v<19;v++) assert.equal(open(1,v).code,4002);
+  for(let v=2;v<21;v++) assert.equal(open(1,v).code,4002);
   const clients=Array.from({length:50},(_,i)=>open(i));
   assert.equal(server.world.players.size,50);
   assert.equal(open(51).code,4001);
@@ -292,6 +292,7 @@ test('v3 A2 A4 errands give one reward each and only show worn items to peers',(
   const other=w.snapshot(b).others[0];
   assert.ok(other.weapon && other.coat && !other.path);
   assert.equal(b.h.path.potions,0);
+  p.h.path.potions=1;
   p.h.hp=1;
   choose(w,p,'drink');
   assert.ok(p.h.hp>1);
@@ -376,6 +377,7 @@ test('v3 A3 action reply matches sequence, stale potion and quest claims cannot 
   assert.equal(a.h.path.quests[0],4);
   choose(next,a,'quest0',old.rev);
   assert.equal(a.g.rev,old.rev+1);
+  a.h.path.potions=2;
   a.h.hp=10;
   const before=pack(a.g);
   choose(next,a,'drink');
@@ -499,7 +501,7 @@ test('lake A5 legacy quests, class gear, one claim and discovered fires both way
     Saga.visit(path,village,true);
     const next=new SharedWorld(storage), p=lake(next,'a');
     assert.deepEqual(p.h.path.quests.slice(0,2),[4,2]);
-    assert.equal(Saga.power(p.h.path),3);
+    assert.equal(Saga.power(p.h.path),role===1?0:3);
     const area=next.place(p.g.area);
     for(const e of Saga.tasks(2)) {
       const action='quest'+e.index;
@@ -583,7 +585,7 @@ test('lake A4 reading the ending protects a winner from surviving crabs',()=>{
   assert.equal(p.paused,false);
 });
 
-test('B3 migrate worn and best separately, retain legacy actions',()=>{
+test('B3 reset legacy gear without losing quests or potions',()=>{
   for(const v of [3,4]){
     const {w,data,storage}=setup();
     join(w,'a');
@@ -594,92 +596,21 @@ test('B3 migrate worn and best separately, retain legacy actions',()=>{
     if(v===3) path.quests=[4,2];
     else { path.quests[0]=4; path.quests[4]=2; }
     const next=new SharedWorld(storage), p=next.join('a',save(),'A','haalari',v);
-    assert.deepEqual(p.h.path.bag.map(x=>x.power),[2,6,3,5]);
-    choose(next,p,'wear0');
     const b=join(new SharedWorld(storage),'a').h.path;
-    assert.equal(b.weapon,6);
-    assert.deepEqual(b.bag.map(x=>x.name),['Vanha ase','Vanha ase','Vanha viitta','Vanha viitta']);
-    assert.ok(b.bag.every(x=>x.rare<2));
-    assert.equal(b.coat,3);
+    assert.equal(b.weapon,0);
+    assert.equal(b.coat,0);
     assert.equal(b.potions,9);
     assert.equal(b.quests[v===3?1:4],2);
     assert.deepEqual(b.skills,Array(12).fill(0));
     assert.deepEqual(b.stats,[0,0,0]);
-    assert.equal(b.bag.length,4);
+    assert.equal(b.bag.length,0);
   }
-});
-
-test('B1 B2 B4 full bag and stale actions after lost replies',()=>{
-  const {w,storage}=setup(), p=join(w,'a',{...pack(newGame()),lvl:3}), b=p.h.path;
-  for(let i=0;i<24;i++) Saga.loot(p.h,i?'susi':'halla','metsa',1);
-  choose(w,p,'use0');
-  assert.equal(b.weapon,3);
-  const old=p.g.rev;
-  w.change(p,()=>{ Saga.loot(p.h,'halla','metsa',2); return true; });
-  b.quests[0]=3;
-  choose(w,p,'quest0');
-  const next=new SharedWorld(storage), a=join(next,'a'), bag=a.h.path;
-  assert.equal(bag.bag.length,24);
-  assert.equal(next.snapshot(a).hero.path.pending,2);
-  choose(next,a,'off0',old);
-  assert.equal(bag.weapon,3);
-  const rev=a.g.rev;
-  choose(next,a,'swap');
-  assert.equal(bag.bag[1].power,8);
-  assert.equal(bag.weapon,3);
-  choose(next,a,'swap',rev);
-  assert.equal(next.snapshot(a).hero.path.pending,2);
-  choose(next,a,'swap');
-  assert.equal(bag.bag[2].name,'Kuuterä');
-  choose(next,a,'off0');
-  assert.equal(bag.weapon,0);
-  a.h.hp=1;
-  const before=a.g.rev;
-  choose(next,a,'drink');
-  const again=new SharedWorld(storage), r=join(again,'a');
-  r.h.hp=1;
-  choose(again,r,'drink',before);
-  assert.equal(r.h.path.potions,24);
-  assert.equal(r.h.path.weapon,0);
-  assert.equal(Saga.find(3,'halla',100).power,400);
-});
-
-test('B4 rotate waiting finds through restarts, including an offline award',()=>{
-  const {w,data,storage}=setup(), p=join(w,'a');
-  for(let i=0;i<27;i++) w.change(p,()=>{
-    Saga.loot(p.h,i===25?'kanto':'halla','metsa',1);
-    return true;
-  });
-  assert.equal(p.h.path.pending,3);
-  const a=w.place('metsa'), f=newFoe('susi',1,1);
-  a.credit(f,'a',0);
-  w.leave('a');
-  w.award(f,a);
-  const next=new SharedWorld(storage), r=join(next,'a');
-  const b=r.h.path;
-  assert.equal(b.pending,4);
-  const sizes=[...data.values()].map(row=>Buffer.byteLength(JSON.stringify(row)));
-  assert.ok(Math.max(...sizes)<8192);
-  assert.equal(data.size,4);
-  for(const slot of [2,0,1,0]) {
-    choose(next,r,'next');
-    assert.equal(b.offer.slot,slot);
-    assert.equal(b.pending,4);
-  }
-  assert.ok(!('cursor' in next.snapshot(r).hero.path));
-  assert.ok(!('path' in pack(r.g)));
-  const old=structuredClone(data.get('reward:a'));
-  data.delete('waiting:a:'+b.cursor);
-  assert.throws(()=>choose(next,r,'next'),/Missing find/);
-  assert.deepEqual(data.get('reward:a'),old);
-  delete data.get('reward:a').stats.path.bag;
-  assert.equal(join(new SharedWorld(storage),'a'),null);
 });
 
 test('B1 B2 v5 session accepts a charm and cloak without healing on equip',()=>{
   const {server,open}=session(), ws=open(7);
   const p=server.sockets.get(ws).p, w=server.world;
-  for(const k of ['kanto','susi']) w.change(p,()=>{Saga.loot(p.h,k,'metsa',1); return true;});
+  for(const k of ['kanto','susi']) w.change(p,()=>{Saga.add(p.h.path,{slot:k==='kanto'?2:1,chapter:1,rare:0,power:3}); Saga.potion(p.h.path); return true;});
   const hp=p.h.hp;
   choose(w,p,'use1');
   assert.equal(p.h.maxHp,hp+15);
@@ -693,39 +624,10 @@ test('B1 B2 v5 session accepts a charm and cloak without healing on equip',()=>{
   assert.equal(p.g.shots[0].dmg,55);
 });
 
-test('B4 jump to each upgrade past 60 weak finds after reconnect',()=>{
-  const {w,storage}=setup(), p=join(w,'a',{...pack(newGame()),lvl:3});
-  const drop=(kind,n)=>w.change(p,()=>{ Saga.loot(p.h,kind,'metsa',n); return true; });
-  for(let i=0;i<84;i++) drop('halla',1);
-  p.h.path.quests[0]=3;
-  choose(w,p,'quest0');
-  drop('susi',2);
-  drop('kanto',2);
-  drop('halla',1);
-  const world=new SharedWorld(storage), r=join(world,'a'), b=r.h.path;
-  const view=()=>world.snapshot(r).hero.path;
-  assert.equal(b.pending,64);
-  assert.deepEqual(view().upgrades,[6,8,8]);
-  assert.ok(!('shortcuts' in view()));
-  const rev=r.g.rev;
-  for(const slot of [0,2,1,0]) {
-    choose(world,r,'best'+slot);
-    assert.equal(b.offer.slot,slot);
-    assert.equal(b.offer.power,b.best[slot]);
-  }
-  assert.equal(b.offer.name,'Kuuterä');
-  choose(world,r,'best1',rev);
-  assert.equal(b.offer.name,'Kuuterä');
-  choose(world,r,'swap');
-  assert.equal(b.bag[0].name,'Kuuterä');
-  assert.equal(b.pending,64);
-  assert.deepEqual(view().upgrades,[0,8,8]);
-});
-
 test('P2 P4 P5 v6 acknowledges the simulated batch, retains v5 gear and shares only public shots',()=>{
   const {server,open}=session(), w=server.world;
   const old=open(7), p=server.sockets.get(old).p;
-  w.change(p,()=>{Saga.loot(p.h,'kanto','metsa',1); return true;});
+  w.change(p,()=>{Saga.add(p.h.path,{slot:2,chapter:1,rare:0,power:3}); return true;});
   const save5=w.snapshot(p);
   const a=server.sockets.get(open(7)).p, b=server.sockets.get(open(8)).p;
   assert.deepEqual(w.snapshot(a).hero.path,save5.hero.path);
@@ -830,27 +732,12 @@ test('W3 free mixing and both budgets at levels 10, 30, 100 and above',()=>{
   }
 });
 
-test('W3 synthetic chapters and repeated hunts advance only ordinary weapon awards',()=>{
-  const h=newGame().heroes[0], b=h.path;
-  let awards=0;
-  for(let n=1;n<=100;n++) for(const foe of ['susi','kanto','hirvi','hirvi']) {
-    Saga.loot(h,foe,'korpi',n);
-    const item=b.append||b.offer||b.bag.at(-1);
-    if(!item.slot) assert.equal(item.kind,1+awards++%3);
-    assert.equal(b.cycle,awards%3);
-    delete b.append;
-  }
-  assert.equal(awards,200);
-  assert.equal(b.bag.length,24);
-  assert.equal(b.pending,376);
-});
-
-test('W5 convert once, preserve possessions and verify a queued maximum before granting it',()=>{
+test('W5 clear equipment once across role formats and retain progression',()=>{
   for(const schema of [3,5,8]) for(const role of [0,1,2,3]) {
     const {w,storage}=setup(), key='reward:a';
     join(w,'a');
     const old=storage.get(key), b=old.stats.path;
-    old.schema=schema;
+    old.schema=schema; delete b.serial;
     Object.assign(b,{role,stats:[1,0,1],skills:[role?1:0,0,0],weapon:4,items:[6,0]});
     if(schema===3) {
       delete b.bag;
@@ -860,11 +747,6 @@ test('W5 convert once, preserve possessions and verify a queued maximum before g
       b.bag=Array.from({length:24},(_,i)=>({...weapon,power:i===1?6:4}));
       b.best=[8,0,0]; b.worn=[0,-1,-1]; b.pending=2;
       b.shortcuts=[0,null,null]; b.offer={...weapon};
-      storage.put(key,old);
-      assert.equal(join(w,'a'),null);
-      storage.put('waiting:a:0',{...weapon,power:7});
-      assert.equal(join(w,'a'),null);
-      assert.deepEqual(storage.get(key),old);
       storage.put('waiting:a:0',{...weapon,power:8});
     }
     storage.put(key,old);
@@ -873,20 +755,15 @@ test('W5 convert once, preserve possessions and verify a queued maximum before g
       const p=join(next,'a'), h=p.h;
       assert.deepEqual([p.g.rev,h.lvl,h.xp,p.g.q,h.path.notice],[1,3,12,6,true]);
       assert.equal(Saga.kind(h.path),role||1);
-      assert.equal(Saga.power(h.path),role>=2?(schema===3?6:8):4);
+      assert.equal(Saga.power(h.path),role>=2?(schema===3?6:8):0);
       assert.equal(Saga.left(h,'skills'),2);
       assert.equal(Saga.left(h,'stats'),2);
       assert.ok(h.path.bag.every(x=>x.kind===1));
-      assert.equal(h.path.bag.length,schema===3?2:24);
-      assert.equal(storage.get(key).schema,10);
+      assert.equal(h.path.bag.length,0);
+      assert.equal(storage.get(key).schema,21);
     }
     const p=next.players.get('a');
     choose(next,p,'notice');
-    if(schema!==3) {
-      choose(next,p,'best0');
-      assert.deepEqual([p.h.path.offer.power,p.h.path.offer.kind],[8,1]);
-      assert.equal(storage.get('waiting:a:0').kind,1);
-    }
     assert.equal(join(next,'a').h.path.notice,false);
   }
 });
@@ -1002,10 +879,10 @@ test('A7 version probe has no player, save or write before a compatible join',()
   const ws={send(data){this.reply=JSON.parse(data);}};
   const before=data.size;
   server.sockets.set(ws,{since:Date.now()});
-  server.message(ws,JSON.stringify({v:19,seq:1,probe:true}));
-  assert.deepEqual(ws.reply,{version:19});
+  server.message(ws,JSON.stringify({v:21,seq:1,probe:true}));
+  assert.deepEqual(ws.reply,{version:21});
   assert.equal(server.world.players.size,0);
   assert.equal(data.size,before);
-  server.message(ws,JSON.stringify({v:19,seq:1,key:'a'.repeat(32),save:save()}));
+  server.message(ws,JSON.stringify({v:21,seq:1,key:'a'.repeat(32),save:save()}));
   assert.equal(server.world.players.size,1);
 });

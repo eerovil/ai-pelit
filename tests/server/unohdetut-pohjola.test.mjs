@@ -334,7 +334,7 @@ test('P3 personal finds, bell and white hunt pay once with a full bag, after vic
   w.step(.01);
   assert.equal(b.quests[7],3);
   for(let i=0;i<3;i++) choose(oar);
-  while(b.bag.length<24) b.bag.push({slot:0,kind:1,power:1,chapter:1,rare:0});
+  while(b.bag.length<24) Saga.add(b,{slot:0,kind:1,power:1,chapter:1,rare:0});
   for(const e of [bird,oar,bell]) {
     choose(e);
     const rev=p.g.rev;
@@ -342,18 +342,19 @@ test('P3 personal finds, bell and white hunt pay once with a full bag, after vic
     assert.equal(p.result.ok,false);
     assert.equal(p.g.rev,rev);
   }
-  assert.equal(b.pending,3);
-  assert.deepEqual([b.offer,rows.get('waiting:quest:0'),rows.get('waiting:quest:1')].map(e=>e.kind),[3,1,2]);
+  assert.equal(b.bag.length,24);
+  assert.equal(b.iron,3);
+  assert.equal(rows.has('waiting:quest:0'),false);
+  assert.deepEqual(b.bag.filter(x=>x.quest).map(e=>e.kind).sort(),[1,2,3]);
   w.leave('quest');
   assert.deepEqual(north.rescues(join('quest').h.path),['aatos','helmi','otso']);
 });
 
 test('P4 level ten solo fights with the three weapon types, dodging or pinning',()=>{
   const results=[];
-  for(const light of [false,true]) for(const kind of [1,2,3]) {
+  for(const light of [false,true]) for(const forged of [false,true]) for(const kind of [1,2,3]) {
     const {w,p,f}=court(),h=p.h,b=h.path;
-    b.bag.push({slot:0,kind,power:Saga.growth(3).gear,rare:1,chapter:3});
-    b.best[0]=b.bag[0].power;
+    Saga.add(b,{slot:0,kind,power:forged?Saga.cap(3):Saga.growth(3).gear,rare:1,chapter:3});
     command(w,p,{action:'use0'});
     assert.equal(Saga.kind(b),kind);
     if(light) command(w,p,{action:'glow'});
@@ -369,7 +370,7 @@ test('P4 level ten solo fights with the three weapon types, dodging or pinning',
         mx:chase?dx/d:0,mz:chase?dz/d:0,tap:attack,hit:kind===2,press:kind===2?1+Math.floor(i/36):i+1});
       w.step(1/60);
     }
-    results.push({light,kind,seconds:+(i/60).toFixed(2),hp:h.hp,left:f.hp});
+    results.push({light,kind,forged,seconds:+(i/60).toFixed(2),hp:h.hp,left:f.hp});
   }
   console.log(results);
   assert.ok(results.every(r=>r.left<=0 && r.hp>0));

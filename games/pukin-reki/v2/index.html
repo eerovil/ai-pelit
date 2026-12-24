@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="fi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <title>Pukin reki</title>
+    <style>
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #101d3d; color: #fff; font-family: system-ui, sans-serif; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
+      [hidden] { display: none !important; }
+      button { font: 700 19px system-ui, sans-serif; border: 0; border-radius: 14px; color: #33261c; background: #ffd97a; min-height: 48px; padding: 4px 12px; touch-action: manipulation; }
+      button:active { background: #fff0c2; }
+      button:disabled { opacity: .45; }
+      #peli, #valikko, #loppu {
+        position: fixed; top: 0; right: 0; bottom: 0; left: 0; box-sizing: border-box;
+        padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+      }
+      #peli { display: grid; grid-template: 44px 48px 1fr 60px / 1fr; }
+      #ylos { display: flex; align-items: center; justify-content: flex-end; padding: 0 12px 0 100px; font-size: 18px; font-weight: 700; white-space: nowrap; }
+      #viesti { display: flex; align-items: center; justify-content: center; padding: 0 10px; font-size: 17px; line-height: 1.2; font-weight: 600; text-align: center; background: #fff6e2; color: #33261c; }
+      #viesti.virhe { background: #ffd3cf; }
+      #viesti > div { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 10px; font-size: 16px; }
+      #viesti span { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+      .merkki { width: 22px; height: 22px; flex: none; }
+      #ala { min-height: 0; min-width: 0; overflow: hidden; touch-action: none; }
+      #kuva { display: block; touch-action: none; }
+      #alas { display: grid; grid-template-columns: auto auto auto; align-items: center; gap: 8px; padding: 0 10px; }
+      #alas button { padding: 4px 6px; font-size: 18px; }
+      #valikkoon, #tyhjenna { background: #33507f; color: #fff; }
+      .lahtee { animation: lahtee 1.5s ease-in forwards; }
+      @keyframes lahtee { 20% { transform: translate(-12px, 0); } 100% { transform: translate(130%, -40%); } }
+      @media (prefers-reduced-motion: reduce) { .lahtee { animation: none; } }
+
+      #valikko { display: flex; }
+      #sisus { margin: auto; width: 100%; max-width: 420px; box-sizing: border-box; padding: 42px 14px 8px; }
+      h1 { margin: 0; font-size: 36px; line-height: 1; text-align: center; color: #ffd97a; }
+      #selitys { margin: 8px 0; font-size: 17px; line-height: 1.25; text-align: center; }
+      #luvut { display: grid; gap: 8px; }
+      #luvut h2 { margin: 0 0 3px; font-size: 17px; line-height: 1.2; }
+      .tasot { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
+      .tasot button { padding: 0; min-height: 46px; background: #33507f; color: #fff; }
+      .tasot .tehty { background: #27784a; } .tasot .puhdas { background: #ffd97a; color: #33261c; }
+
+      #loppu { display: flex; background: rgba(12, 22, 44, .72); }
+      #kortti { margin: auto; width: min(88%, 360px); box-sizing: border-box; background: #fff6e2; color: #33261c; border-radius: 20px; padding: 20px; display: grid; gap: 12px; text-align: center; }
+      #kortti h2 { margin: 0; font-size: 28px; color: #b0262f; } #kortti p { margin: 0; font-size: 19px; font-weight: 600; }
+      #lopusta { background: #e6d8b8; }
+
+      @media (orientation: landscape) and (max-height: 560px) {
+        #peli { grid-template: 48px 1fr / 1fr 400px; }
+        #ylos { grid-area: 1 / 1; justify-content: flex-start; font-size: 16px; }
+        #alas { grid-area: 1 / 2; } #alas button { min-height: 42px; font-size: 17px; }
+        #viesti { grid-area: 2 / 2 / 3 / 3; align-self: start; min-height: 48px; margin-right: 10px; border-radius: 12px; z-index: 1; }
+        #ala { grid-area: 2 / 1 / 3 / 3; }
+        #sisus { max-width: 720px; padding: 6px 14px; }
+        h1 { font-size: 26px; } #selitys { margin: 4px 0; font-size: 15px; padding: 0 60px; }
+        #luvut { grid-template-columns: 1fr 1fr; gap: 6px 18px; }
+      }
+    </style>
+  </head>
+  <body>
+    <main id="peli" hidden>
+      <div id="ylos"></div>
+      <div id="viesti" role="status"></div>
+      <div id="ala"><svg id="kuva" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Pukin reki ja paketit"></svg></div>
+      <div id="alas"><button id="valikkoon" type="button">Valikko</button><button id="tyhjenna" type="button">Tyhjennä</button><button id="vihje" type="button">Vihje</button></div>
+    </main>
+    <section id="valikko">
+      <div id="sisus">
+        <h1>Pukin reki</h1>
+        <p id="selitys">Sovita kaikki paketit rekeen niin, ettei yhtään ruutua jää tyhjäksi. Kelloa ei ole. Vaikeinkin on auki heti.</p>
+        <div id="luvut"></div>
+      </div>
+    </section>
+    <section id="loppu" hidden>
+      <div id="kortti"><h2>Reki on täynnä!</h2><p id="tulos"></p><button id="seuraava" type="button">Seuraava reki</button><button id="lopusta" type="button">Valikko</button></div>
+    </section>
+    <script src="logiikka.js"></script>
+    <script src="tasot.js"></script>
+    <script src="kuvat.js"></script>
+    <script src="peli.js"></script>
+<script src="../../../lib/tausta-1/soitin.js"></script>
+<script>
+window.AiPelitTausta?.select(['../musiikki-1/talvi', 0.615], {
+  wrap: [['../tehosteet-9/pasianssi', 0.63], ['../tehosteet-8/koipeliini', 1.35]],
+  slide: [['../tehosteet-2/suksi', 0.8], ['../tehosteet-3/pituushyppy', 1.16]],
+  put: [['../tehosteet-9/shakki', 1], ['../tehosteet-4/molkky', 0.86]],
+  back: [['../tehosteet-8/puhelinkoppi', 0.91]],
+  turn: [['../tehosteet-8/kirkkis', 1.45]],
+});
+</script>
+    <script src="../../../back.js"></script>
+  </body>
+</html>
