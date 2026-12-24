@@ -226,8 +226,10 @@ export class SharedWorld {
       }
       p.talk = null;
     }
-    p.paused = !!m.pause && (!!p.talk || (p.g.chapter===1 && Land.here(p.g)==='kyla' && p.g.q>=Q.ILPO) ||
-      (AREAS[Land.here(p.g)].requires>0 && p.g.q===Chapters.get(p.g.chapter).last));
+    const region=Land.here(p.g);
+    p.paused = !!m.pause && (!!p.talk || (p.g.chapter===1 && region==='kyla' && p.g.q>=Q.ILPO) ||
+      (p.g.client===7 && p.g.chapter===1 && region==='korpi' && p.g.q===Q.ILPO) ||
+      (AREAS[region].requires>0 && p.g.q===Chapters.get(p.g.chapter).last));
     const axis = x => Number.isFinite(x) ? clamp(x,-2,2) : 0;
     const prior=p.input, buffered=p.g.client>=6;
     const stale=buffered && (m.generation??0)!==(p.g.generation||0);

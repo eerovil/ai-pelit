@@ -229,9 +229,9 @@ function hud(dt) {
   bar(bx, top, bw, 13, h.hp / h.maxHp, h.hp / h.maxHp > 0.3 ? '#e2475a' : '#ff8a3c');
   bar(bx, top + 21, bw, 5, h.xp / xpFor(h.lvl), '#ffd45a'); text('Taso ' + h.lvl, bx + bw, top + 40, 13, '#ffe9a8', 'right');
   if (mode === 'talk' || mode === 'bag') return;
-  const goal = Land.guide(game,goalSpot(game)), y0 = LAND ? top + 6 : top + 86;
+  const boss = game.foes.find(f => KIND[f.kind].boss && f.awake), y0 = LAND ? top + 6 : top + 86;
   // The story's next place: an arrow at the edge of the picture, a drop over it when in view.
-  const boss = game.foes.find(f => KIND[f.kind].boss && f.awake), p = goal && !boss && G3D.project(goal.x, 2.7, goal.z);
+  const goal = boss ? null : Land.guide(game,goalSpot(game)), p = goal && G3D.project(goal.x, 2.7, goal.z);
   if (p) {
     const m = 34, lo = y0 + 30, x = clamp(p[0], m, W - m), y = clamp(p[1], lo, H - 190), out = Math.hypot(x - p[0], y - p[1]) > 4, a = out ? Math.atan2(p[1] - y, p[0] - x) : Math.PI / 2;
     cx.save(); cx.translate(x, y + (out ? 0 : Math.sin(game.t * 4) * 4)); cx.rotate(a); cx.fillStyle = '#ffd45a'; cx.strokeStyle = 'rgba(12,16,32,.8)'; cx.lineWidth = 3; cx.beginPath(); cx.moveTo(13, 0); cx.lineTo(-8, -10); cx.lineTo(-3, 0); cx.lineTo(-8, 10); cx.closePath(); cx.stroke(); cx.fill(); cx.restore();

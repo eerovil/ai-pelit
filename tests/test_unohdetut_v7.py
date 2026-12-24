@@ -1024,3 +1024,25 @@ def test_w5_distant_chapters_do_not_build_on_the_phone(site,context):
         assert blocks==9 and loaded<=4
         assert geometries<=got['home'][1]+10
     assert not p.errors
+
+
+def test_w5_skip_hidden_route_during_boss_fight(site,context):
+    p=open_game(site,context,save(),simulate=False)
+    delayed_world(p,0)
+    p.click('#go')
+    p.wait_for_function('!!window.player')
+    calls=p.evaluate("""()=>{
+      for(let i=0;i<8;i++) network();
+      const boss=newFoe('hirvi',mid(8),mid(-65),1);
+      game.foes=[boss];
+      let searches=0;
+      Land.guide=()=>{searches++;return null;};
+      boss.awake=true;
+      for(let i=0;i<5;i++){boss.x+=CELL;hud(1/60);}
+      const hidden=searches;
+      boss.awake=false;
+      hud(1/60);
+      return [hidden,searches];
+    }""")
+    assert calls==[0,1]
+    assert not p.errors

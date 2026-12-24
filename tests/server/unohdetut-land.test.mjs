@@ -163,3 +163,41 @@ test('W2 a crossing cast keeps its own damage credit after disconnect',()=>{
   assert.equal(join('caster').h.xp,10);
   assert.equal(b.h.xp,0);
 });
+
+test('W4 victory cards pause the winner while summoned wolves are still alive',()=>{
+  const {w,join}=setup(),p=join('winner');
+  at(p,mid(8),mid(-65));
+  run(w,1);
+  const a=w.places.maa,boss=a.foes.find(f=>f.kind==='hirvi');
+  at(p,boss.x,boss.z+1);
+  Object.assign(boss,{hp:1,st:'chase',t:1,awake:true});
+  run(w,1);
+  w.command(p,{tap:true,press:1});
+  run(w,8);
+  assert.equal(p.g.q,Q.ILPO);
+  assert.ok(a.foes.some(f=>f.kind==='susi' && !a.spawns.has(f) && f.hp>0));
+  w.command(p,{pause:true});
+  run(w,20*60);
+  assert.equal(p.h.hp,p.h.maxHp);
+  assert.equal(p.g.down,0);
+  assert.equal(Land.here(p.g),'korpi');
+  w.command(p,{pause:false});
+  assert.equal(p.paused,false);
+});
+
+test('W4 warn once per approach to either forest exit until armed',()=>{
+  const {w}=setup(),p=w.join('new',pack(newGame()),'Testi','haalari',7);
+  function visit(x,z,mx=0,mz=0){
+    at(p,x,z);
+    w.command(p,{mx,mz});
+    run(w,180);
+    return w.snapshot(p).fx.filter(([k,s])=>k==='hint' && s==='Metsään ei kannata mennä paljain käsin.').length;
+  }
+  assert.equal(visit(mid(8),mid(1),0,-1),1);
+  assert.equal(visit(mid(8),mid(1),0,-1),1);
+  assert.equal(visit(mid(18),mid(12),1),1);
+  assert.equal(visit(mid(4),mid(14),0,1),0);
+  assert.equal(visit(mid(1),mid(12),-1),0);
+  p.g.sword=true;
+  assert.equal(visit(mid(8),mid(1),0,-1),0);
+});

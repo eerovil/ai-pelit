@@ -267,6 +267,9 @@ function nearThings(g, h, dt) {
     h.hp = Math.min(h.maxHp, h.hp + 40 * dt);
     if (g.fire) h.word = Math.min(HERO.words, h.word + dt);
   }
+  const edge = g.area==='maa' && !g.sword && (h.z<.5*CELL || h.x>19.5*CELL);
+  if(edge && !g.edge) g.fx.push(['hint','Metsään ei kannata mennä paljain käsin.']);
+  g.edge=edge;
   if (letterAt(g.area, Math.floor(h.x / CELL), Math.floor(h.z / CELL)) === 'G') {
     if(g.area==='maa') {
       const north=h.z<-35*CELL;
