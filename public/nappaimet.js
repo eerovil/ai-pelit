@@ -85,7 +85,7 @@
   // it is Space's button. A Space that is a spot on the canvas needs none: a click is a finger there.
   // regrip: the game forgets the stick when another finger lifts, so it is taken again.
   /* global BTN, W, H, buttons, button, home, jumpBtn, useBtn, btns, controls, thumbTop, layout, mode, L,
-     G, laneX, laneW, hitY, skating, skatePads, vButton, phase, look, eye, lookPtr, painting, playing */
+     G, S, laneX, laneW, hitY, skating, skatePads, vButton, phase, look, eye, lookPtr, painting, playing */
   function id(name) { return function () { return buttons().find(function (b) { return b.id === name || b.k === name; }); }; }
   function named(name) { return function () { return buttons()[name]; }; }
   function first() {
@@ -110,6 +110,12 @@
   var jump = { sticks: stick, keys: { Space: function () { return jumpBtn(); } }, hint: 'WASD: liiku · Välilyönti tai klikkaus: hyppää' + mouse, look: { on: inPlay, mine: lookFinger } };
   var GAMES = {
     areena: { sticks: stick, keys: { Space: id('sword'), KeyE: id('bow'), Shift: id('dash') }, hint: 'WASD: liiku · Välilyönti tai klikkaus: miekka · E: jousi · Vaihto: väistö' },
+    crossi: {
+      keys: { Left: '#taakse', Right: '#eteen', Up: '#kaasu', Down: '#jarru', Space: '#kaasu', KeyP: { at: '#tauko, #jatka', click: true },
+        // After a crash the game's own tap on the picture goes back to the last flag at once.
+        Mouse: { pick: function () { return S.down > 0.25 ? null : '#kaasu'; } } },
+      hint: 'W, välilyönti tai klikkaus: kaasu · S: jarru · A D: nojaa · P: tauko',
+    },
     hiihto: {
       keys: { Space: [0.5, 0.55], ArrowLeft: ski(-1), ArrowRight: ski(1), KeyA: track(-60), KeyD: track(60), KeyV: function () { return skating() ? null : vButton(); } },
       hint: 'Välilyönti: potku · ← →: latu tai luistelupotku · A D: vaihda latua · V: tyyli',
