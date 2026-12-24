@@ -48,7 +48,7 @@ function events() {
     G3D.event(game, e);
     if (e.t === 'smash' && smashes++ < 2) play(SMASH[e.o.k], { vol: 0.45, rate: 0.9 + Math.random() * 0.3 });
     if (e.t === 'near') { if (clock - said > 1.6) toast('Läheltä!'); play('suhahdus', { vol: 0.5, rate: 1.2 }); }
-    if (e.t === 'boom') { slow = 0.35; toast('PAMAUS!', true); flash('valahdys'); play('rajahdys', { vol: 0.6, rate: 0.8 }); if (navigator.vibrate) navigator.vibrate(60); }
+    if (e.t === 'boom') { slow = 0.35; toast('PAMAUS!', true); flash('valahdys'); window.AiPelitTausta?.effect() || play('rajahdys', { vol: 0.6, rate: 0.8 }); if (navigator.vibrate) navigator.vibrate(60); }
     if (e.t === 'crash') { toast('Kolahti!'); play('kolari', { vol: 0.5 }); if (navigator.vibrate) navigator.vibrate(120); }
     if (e.t === 'zone') { toast(e.name); play('nousu', { vol: 0.3 }); }
   }

@@ -163,7 +163,7 @@ function noise(dur, vol, freq) {
 function clickSound() { S.play('naksu', { vol: 0.6 }) || tone(900, 0.05, 'square', 0.04); }
 // A fine at a speed camera: the shutter with the flash, then the buzz of the fine.
 function flashSound() {
-  if (!S.play('kamera', { vol: 0.9 })) tone(2400, 0.12, 'sine', 0.07, 1200);
+  if (!window.AiPelitTausta?.effect() && !S.play('kamera', { vol: 0.9 })) tone(2400, 0.12, 'sine', 0.07, 1200);
   S.play('virhe', { vol: 0.5, delay: 0.35 });
 }
 function bumpSound() { S.play('tomahdys', { vol: 0.9, rate: 0.9 + Math.random() * 0.2 }) || noise(0.18, 0.5, 220); }

@@ -342,7 +342,7 @@ function giveItem(k) {
 function useItem(k = me) {
   if (!race || race.phase !== 'run' || !k.item || k.fin !== null || k.spin > 0) return;
   const it = k.item; k.item = null;
-  if (it === 'turbo') { k.boost = Math.max(k.boost, 1.3); if (k === me) { say('TURBO!'); S.play('nousu', { vol: 0.7 }) || beep(300, 0.3, 'square', 0.08, 900); } }
+  if (it === 'turbo') { k.boost = Math.max(k.boost, 1.3); if (k === me) { say('TURBO!'); window.AiPelitTausta?.effect() || S.play('nousu', { vol: 0.7 }) || beep(300, 0.3, 'square', 0.08, 900); } }
   else if (it === 'kupla') { k.shield = 10; if (k === me) beep(600, 0.2, 'sine', 0.08, 900); }
   else if (it === 'tnt') {
     const p = at(T, k.s - 26, k.lat);
@@ -386,7 +386,7 @@ function drive(k, dt, steer, driftHeld) {
   for (const p of T.padsAt) {
     let ds = w.s - p.s; ds -= Math.round(ds / T.L) * T.L;
     if (Math.abs(ds) < PAD_L / 2 && Math.abs(w.lat - p.lat) < PAD_W / 2 + 4) {
-      if (k.boost < 0.5 && k === me) { say('TURBO!'); S.play('nousu', { vol: 0.6, rate: 1.1 }) || beep(400, 0.2, 'square', 0.07, 1000); }
+      if (k.boost < 0.5 && k === me) { say('TURBO!'); window.AiPelitTausta?.effect(0.85, 1.1) || S.play('nousu', { vol: 0.6, rate: 1.1 }) || beep(400, 0.2, 'square', 0.07, 1000); }
       k.boost = Math.max(k.boost, 0.8);
     }
   }
@@ -404,7 +404,7 @@ function drive(k, dt, steer, driftHeld) {
     if (!driftHeld) {
       if (k.drift) {
         const tier = tierOf(k.dTime);
-        if (tier) { k.boost = Math.max(k.boost, TIER_BOOST[tier - 1]); say(tier === 3 ? 'SUPERTURBO!' : 'TURBO!'); S.play('nousu', { vol: 0.6 + 0.1 * tier, rate: 0.9 + 0.1 * tier }) || beep(250 + tier * 120, 0.25, 'square', 0.08, 900 + tier * 200); buzz(30); }
+        if (tier) { k.boost = Math.max(k.boost, TIER_BOOST[tier - 1]); say(tier === 3 ? 'SUPERTURBO!' : 'TURBO!'); window.AiPelitTausta?.effect(0.7 + 0.1 * tier, 0.9 + 0.1 * tier) || S.play('nousu', { vol: 0.6 + 0.1 * tier, rate: 0.9 + 0.1 * tier }) || beep(250 + tier * 120, 0.25, 'square', 0.08, 900 + tier * 200); buzz(30); }
       }
       k.drift = 0; k.dWait = false; k.dTime = 0;
     }
@@ -1189,6 +1189,7 @@ function soloRaceView() {
 showMenu();
 requestAnimationFrame(frame);
 </script>
+<script src="../../../lib/musiikki-5/soitin.js" data-theme="vauhti" data-effect="kaahari"></script>
 <script src="../../../back.js"></script>
 </body>
 </html>

@@ -68,7 +68,7 @@ function sounds(dt) {
 }
 function events() {
   for (const e of p.events) {
-    if (e === 'touch') sfx('lasku', { vol: 0.35, rate: 0.7 }, 160);
+    if (e === 'touch') window.AiPelitTausta?.effect() || sfx('lasku', { vol: 0.35, rate: 0.7 }, 160);
     else if (e === 'crash') sfx('kolari', { vol: 0.35 }, 120);
     else if (e === 'landed') sfx('onnistui', { vol: 0.3 }, 880);
     else if (e === 'wrong') sfx('virhe', { vol: 0.2 }, 200);

@@ -630,7 +630,7 @@ function sound(car) {
   lastPiece = piece;
   // The brakes hiss once each time the button goes down at speed.
   const b = riding && car.brake && v > 2;
-  if (b && !braking) sfx('jarru', 0.5);
+  if (b && !braking) window.AiPelitTausta?.effect() || sfx('jarru', 0.5);
   braking = b;
 }
 function quiet() {

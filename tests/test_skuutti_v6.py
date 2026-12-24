@@ -10,6 +10,8 @@ SOUNDS = ['suhahdus', 'lasku', 'onnistui', 'rima', 'voitto', 'tappio', 'rullaus'
 
 # Every AiPelitAanet.play() call, with whether it played, in window.heard.
 SPY = """() => {
+  // Exercise the original library when the generated cue is unavailable.
+  window.AiPelitTausta = undefined;
   window.heard = [];
   const real = AiPelitAanet.play;
   AiPelitAanet.play = (name, o) => { const ok = real(name, o); heard.push([name, ok]); return ok; };
