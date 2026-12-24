@@ -969,7 +969,9 @@ function turnAuger(da) {
   if (phase !== 'drill') return;
   const before = drill;
   drill = Math.min(1, drill + Math.abs(da) / (TURNS * Math.PI * 2));
-  if (Math.floor(before * TURNS * 2) !== Math.floor(drill * TURNS * 2)) S.play('narina', { vol: 0.35, rate: 1.2 + Math.random() * 0.3 });
+  if (Math.floor(before * TURNS * 2) !== Math.floor(drill * TURNS * 2)) {
+    if (!window.AiPelitTausta?.effect()) S.play('narina', { vol: 0.35, rate: 1.2 + Math.random() * 0.3 });
+  }
   if (drill >= 1) {
     spot.drilled = true; holes.push(spot);
     S.play('jaa', { vol: 0.6 }); S.play('loiskis', { vol: 0.35, delay: 0.15 });
@@ -1780,6 +1782,7 @@ showMenu();
 requestAnimationFrame(loop);
 </script>
 <script src="../../../scores.js" data-game="pilkki" data-order="high" data-corner="top-right"></script>
+<script src="../../../lib/musiikki-1/soitin.js" data-theme="talvi" data-effect="kaira"></script>
 <script src="../../../back.js"></script>
 </body>
 </html>

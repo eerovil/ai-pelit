@@ -51,6 +51,13 @@
       "note": "Kaverit liukuvat jäällä tasaisesti eivätkä hypi paikasta toiseen.",
       "request": "Moninpelissä muiden kalastajien paikka tulee vain kerran sekunnissa (`me`-viesti), joten kaveri hyppää jäällä paikasta toiseen. Piirrä muut kalastajat `lib/sulava-1`:n kautta niin, että he liukuvat tasaisesti (kuten #480:ssa, mallina Last Signal v17). Lähetystiheyttä voi tarvittaessa nostaa.\n\nJatkoa #480:lle.",
       "issue": "eerovil/ai-pelit#536"
+    },
+    {
+      "n": 8,
+      "date": "2026-12-24",
+      "note": "Kaira rahisee jäässä ja hiljaisen talvimusiikin voi kytkeä pois Pelit-valikosta.",
+      "request": "Jep. Mielestäni kaikkiin peleihin voisi lisätä näitä ääniä ja myös musiikit",
+      "issue": "eerovil/ai-pelit#736"
     }
   ]
 }
