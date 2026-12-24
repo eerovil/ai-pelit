@@ -92,6 +92,7 @@ export const GAMES = {
   pomppukeppi: { order: 'high', boards: /^kentta-[1-3]$/, first: 'kentta-1' }, // most points in one erä alone, per board (#482)
   'lattia-on-laavaa': { order: 'high', boards: /^huone-[1-4]$/, first: 'huone-1' }, // longest time alone on one's feet per room, tenths of a second (#488)
   lentokone: { order: 'high', boards: /^reitti-[1-5]$/, first: 'reitti-1' }, // points for one landing, per route (#533)
+  crossi: { order: 'low', boards: /^rata-([1-9]|1[0-2])$/, first: 'rata-1' }, // fastest time per course, seconds, 5 s for each sausage missed (#756)
   mohkale: { order: 'high', boards: /^main$/ }, // points for one run: money earned, plus a bonus for the days left when the rock broke up (#605)
 };
 

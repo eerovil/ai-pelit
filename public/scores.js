@@ -152,6 +152,13 @@
       level: function () { return Math.max(1, saved('lentokone', 'auki')); },
       levelText: function (n) { return n + (n === 1 ? ' reitti' : ' reittiä') + ' auki'; },
     },
+    // Fastest time in seconds, 5 s added for each sausage missed, one list per course ('rata-N', #756);
+    // level: courses finished ('taso').
+    crossi: {
+      order: 'low', score: function (s) { return fixed(s, 2) + ' s'; }, boards: true,
+      level: function () { return saved('crossi', 'taso'); },
+      levelText: function (n) { return n + (n === 1 ? ' rata' : ' rataa') + ' ajettu'; },
+    },
     // Points for one run (#605): money earned, plus a bonus for the days left if the rock broke up.
     mohkale: { order: 'high', score: function (s) { return s + ' p'; } },
   };
