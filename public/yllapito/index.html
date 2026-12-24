@@ -7,10 +7,12 @@
 <meta name="robots" content="noindex">
 <link rel="stylesheet" href="../app.css">
 <style>
-  .player { display: flex; align-items: center; gap: 8px; padding: 10px 0; border-bottom: 1px solid rgba(255,255,255,.1); }
-  .player .who { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .player { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 0; border-bottom: 1px solid rgba(255,255,255,.1); }
+  .player .who { flex: 1 1 120px; min-width: 0; overflow-wrap: anywhere; }
   .player button { padding: 8px 12px; }
-  .tag { font-size: 12px; padding: 2px 6px; border-radius: 6px; background: #3a4570; }
+  .player button[hidden] { display: none; }
+  #join { position: sticky; top: 0; z-index: 1; margin: 0; padding: 10px 0; background: var(--bg); }
+  .tag { display: inline-block; white-space: nowrap; font-size: 12px; padding: 2px 6px; border-radius: 6px; background: #3a4570; }
   .tag.pending { background: #8a6d12; }
   .tag.rejected { background: #7a2b2b; }
   form { display: flex; gap: 8px; }
@@ -31,6 +33,7 @@
     <button class="button" type="submit">Avaa</button>
   </form>
   <p id="msg" class="muted"></p>
+  <p id="join" class="muted" hidden></p>
   <div id="list"></div>
   <h1 id="feedback-title" hidden>Palautteet</h1>
   <p id="feedback-note" class="muted" hidden>Pelaajien palautteet peleistä. Kerran päivässä uudet kootaan GitHubiin, ja agentti kysyy sinulta, mitkä korjataan.</p>
@@ -75,7 +78,37 @@
     return b;
   }
 
+  // Joining two players (#757): "Yhdistä" picks the one that goes, "Tähän" the one that stays.
+  var joining = null, joinNote = document.getElementById('join');
+  function plain(text, onclick) {
+    var b = document.createElement('button');
+    b.type = 'button'; b.textContent = text; b.className = 'secondary'; b.onclick = onclick;
+    return b;
+  }
+  function pick(p) {
+    joining = p;
+    joinNote.hidden = !p;
+    joinNote.textContent = p ? 'Kenen kanssa ' + p.name + ' yhdistetään? Paina Tähän sen kohdalla, jonka nimimerkki jää. ' : '';
+    if (p) joinNote.appendChild(plain('Peru', function () { pick(null); }));
+    Array.prototype.forEach.call(list.children, function (row) {
+      var target = p && row.player.id !== p.id && row.player.status !== 'rejected';
+      Array.prototype.forEach.call(row.querySelectorAll('button'), function (b) {
+        b.hidden = b.dataset.join === 'into' ? !target : !!p;
+      });
+    });
+  }
+  function join(into) {
+    var from = joining;
+    if (!confirm('Yhdistetäänkö ' + from.name + ' pelaajaan ' + into.name + '?\n\nMolempien laitteilla on sitten nimimerkki '
+      + into.name + ' ja yhteiset ennätykset: joka listalle jää parempi tulos. Tätä ei voi perua.')) return;
+    call('POST', { id: from.id, name: from.name, into: into.id, intoName: into.name }, 'players/join').then(function () {
+      note = from.name + ' on nyt ' + into.name + '.';
+      show();
+    }, fail);
+  }
+
   function show() {
+    pick(null);
     login.hidden = true;
     msg.textContent = 'Haetaan…';
     call('GET').then(function (b) {
@@ -90,9 +123,18 @@
         var name = document.createElement('strong'); name.textContent = p.name;
         var tag = document.createElement('span'); tag.className = 'tag ' + p.status; tag.textContent = LABEL[p.status];
         who.appendChild(name); who.appendChild(document.createTextNode(' ')); who.appendChild(tag);
+        if (p.phones > 1) {
+          var phones = document.createElement('span'); phones.className = 'tag'; phones.textContent = p.phones + ' laitetta';
+          who.appendChild(document.createTextNode(' ')); who.appendChild(phones);
+        }
+        row.player = p;
         row.appendChild(who);
         if (p.status !== 'approved') row.appendChild(button('Hyväksy', 'approved', p.id, p.name));
         if (p.status !== 'rejected') row.appendChild(button('Hylkää', 'rejected', p.id, p.name));
+        row.appendChild(plain('Yhdistä', function () { pick(p); }));
+        var into = plain('Tähän', function () { join(p); });
+        into.dataset.join = 'into'; into.hidden = true;
+        row.appendChild(into);
         list.appendChild(row);
       });
     }, fail);
@@ -132,9 +174,12 @@
   }
 
   function fail(e) {
+    pick(null);
     list.textContent = '';
     if (e && e.message === 'avain') { login.hidden = false; msg.textContent = localStorage.getItem(KEY) === null ? 'Väärä avain.' : ''; }
     else if (e && e.message === '409 name changed') { note = 'Pelaaja vaihtoi nimeään: katso uusi nimi.'; show(); }
+    else if (e && e.message === '409 rejected player') { note = 'Hylättyyn nimimerkkiin ei voi yhdistää.'; show(); }
+    else if (e && e.message.indexOf('404') === 0) { note = 'Pelaajaa ei enää ole.'; show(); }
     else if (e && e.message.indexOf('409') === 0) { note = 'Nimi on jo toisella pelaajalla: hyväksy vasta, kun pelaaja on valinnut uuden.'; show(); }
     else msg.textContent = 'Ei yhteyttä palvelimeen.';
   }
