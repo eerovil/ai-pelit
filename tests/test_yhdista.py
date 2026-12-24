@@ -4,7 +4,7 @@ the shared nickname and friend id. The server's side is tests/server/join.test.m
 import json
 
 from test_kaverit import phones, pid_of  # noqa: F401 (phones is a fixture)
-from test_scores import ADMIN_KEY, FakeApi
+from test_scores import ADMIN_KEY, PUHELINKOPPI, FakeApi
 
 from conftest import ROOT
 
@@ -103,6 +103,25 @@ def test_a_joined_phone_takes_the_name_and_friend_id_from_the_shelf(phones):  # 
     page.wait_for_function("AiPelitRooms.members.length === 1 && AiPelitRooms.members[0].fid")
     assert page.evaluate("AiPelitRooms.members[0].fid") == pid_of(A)
     assert page.errors == []
+
+
+def test_a_joined_phone_takes_the_name_from_a_score_list(site, context):
+    site.build(ROOT / "games")
+    api = FakeApi()
+    context.route("**/api/**", api.handle)
+    page = context.new_page()
+    page.goto(site.url + PUHELINKOPPI)
+    page.evaluate("""b => { const s = (k, v) => localStorage.setItem('ai-pelit:_pelaaja:' + k, JSON.stringify(v));
+      s('id', b); s('nimi', 'Bertta'); s('lahetetty', 'Bertta'); s('tila', 'approved'); }""", B)
+    api.players = {A: {"name": "Aino", "status": "approved"}}
+    api.players[B] = api.players[A]  # what the server answers for a joined phone
+    page.click("#ai-pelit-tulokset-nappi")
+    page.wait_for_function(f"{NAME} === 'Aino'")
+    page.wait_for_selector("#ai-pelit-tulokset :text('Aino')")
+    assert not [p for p in api.posts if p[0] == "players"]  # the old name is not sent back
+    # The other phone changes the nickname, and this one follows.
+    api.players[A].update(name="Uusi", status="pending")
+    assert page.evaluate("AiPelitScores.me()") == {"name": "Uusi", "status": "pending"}
 
 
 def test_a_name_the_phone_is_changing_is_not_overwritten(phones):  # noqa: F811
