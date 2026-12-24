@@ -120,7 +120,7 @@ function drawAtlas(main,button,g,fire,focus,zoom) {
       node(label,'count',mapCount(g.population?.[id])).dataset.count=id;
     }
     if(n>(g.chapter||1) || !visible(n,c) || !Chapters.loaded.has(n)) continue;
-    if(n===9 && g.q) Chapters.get(n).paths.forEach((p,i)=>{
+    if(n===9 && (g.chapter>9 || g.q)) Chapters.get(n).paths.forEach((p,i)=>{
       const t=Chapters.get(n).next(g,i),s=t||p.targets[0];
       const [u,v]=Land.origins[s.area];
       const hint=p.name+' · '+(t?p.stake+' · '+p.iron+' rautaa':'Valmis');

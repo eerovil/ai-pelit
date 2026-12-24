@@ -1,18 +1,19 @@
 // One simulation per world. The private save key never appears in a snapshot.
-import '../games/unohdetut/v27/chapter1.js';
-import '../games/unohdetut/v27/chapters.js';
-import '../games/unohdetut/v27/chapter2.js';
-import '../games/unohdetut/v27/chapter3.js';
-import '../games/unohdetut/v27/chapter4.js';
-import '../games/unohdetut/v27/chapter5.js';
-import '../games/unohdetut/v27/chapter6.js';
-import '../games/unohdetut/v27/chapter7.js';
-import '../games/unohdetut/v27/chapter8.js';
-import '../games/unohdetut/v27/chapter9.js';
-import '../games/unohdetut/v27/world.js';
-import "../games/unohdetut/v27/land.js";
-import '../games/unohdetut/v27/path.js';
-import '../games/unohdetut/v27/foes.js';
+import '../games/unohdetut/v28/chapter1.js';
+import '../games/unohdetut/v28/chapters.js';
+import '../games/unohdetut/v28/chapter2.js';
+import '../games/unohdetut/v28/chapter3.js';
+import '../games/unohdetut/v28/chapter4.js';
+import '../games/unohdetut/v28/chapter5.js';
+import '../games/unohdetut/v28/chapter6.js';
+import '../games/unohdetut/v28/chapter7.js';
+import '../games/unohdetut/v28/chapter8.js';
+import '../games/unohdetut/v28/chapter9.js';
+import '../games/unohdetut/v28/chapter10.js';
+import '../games/unohdetut/v28/world.js';
+import "../games/unohdetut/v28/land.js";
+import '../games/unohdetut/v28/path.js';
+import '../games/unohdetut/v28/foes.js';
 
 export class SharedWorld {
   constructor(storage, transaction=fn=>fn()) {
@@ -392,7 +393,7 @@ export class SharedWorld {
     // Split at the locked impact. An input coming off cooldown after
     // this instant must not affect it, even in a long frame.
     for(const f of this.places.maa?.foes||[]) {
-      if((['louhi','velka'].includes(f.kind) || f.casts) && f.st==='wind' && f.t>1e-9 && f.t<dt-1e-9) {
+      if((['louhi','velka','nielu'].includes(f.kind) || f.casts) && f.st==='wind' && f.t>1e-9 && f.t<dt-1e-9) {
         const first=f.t;
         this.step(first);
         this.step(dt-first);
@@ -636,6 +637,7 @@ export class SharedWorld {
       if(g.area==='maa' && Land.crossing(g,Math.floor(h.x/CELL),Math.floor(h.z/CELL))) {
         this.change(p,()=>{
           g.chapter++; g.q=0;
+          if(g.chapter===10) g.rest={area:'10:tie',x:mid(17),z:mid(35)};
           Chapters.get(g.chapter).init?.(h.path);
           return true;
         });
@@ -652,7 +654,7 @@ export class SharedWorld {
       // the permissions it had at launch. Never send these flags to peers.
       if(g.client===7) for(let i=fired;i<a.shots.length;i++) {
         const {area,chapter,q,open,sword,generation}=g;
-        a.shots[i].access={area,origin:Land.here(g),chapter,q,open,sword,generation,hunts:Saga.hunts(h.path),session:p.id};
+        a.shots[i].access={area,origin:Land.here(g),chapter,q,open,sword,generation,gleam:h.gleam,hunts:Saga.hunts(h.path),session:p.id};
       }
       for (const [key,kind] of [['tap','swing'],['dodge','dodge'],['cast','cast']]) {
         if (!input[key]) continue;
@@ -666,6 +668,24 @@ export class SharedWorld {
           }
         }
       }
+    }
+    // Resolve shared light after everybody has moved, independent of join order.
+    for(const p of people) {
+      if(p.g.chapter<10) continue;
+      if(p.paused || !p.origin || !['10:tie','10:pirtti'].includes(Land.here(p.g))) {
+        p.still=0;
+        delete p.h.paired;
+        if(p.paused && p.h.flame) p.h.flame=Math.round(15+.85*p.oil);
+        if(!p.paused) {
+          delete p.h.flame;
+          delete p.h.gleam;
+          if(p.g.down) p.oil=100;
+        }
+        continue;
+      }
+      const together=people.some(o=>o!==p && o.origin && o.h.hp>0 && o.g.chapter>=10 &&
+        Math.hypot(o.h.x-p.h.x,o.h.z-p.h.z)<7 && Land.here(o.g)===Land.here(p.g));
+      this.change(p,()=>Chapters.get(10).play(p,dt,together));
     }
     for (const f of a.foes) {
       f.slow=Math.max(0,(f.slow||0)-dt);
@@ -737,7 +757,7 @@ export class SharedWorld {
       if (o===p || o.g.area!==g.area || !nearby(o.h)) continue;
       const {x,z,a,move,swing,combo,dodge,hp} = o.h;
       const {coat,special}=o.h.path;
-      others.push({kind:Saga.kind(o.h.path),weapon:Saga.power(o.h.path),coat,special,action:o.h.action,swingId:o.h.swingId,draw:o.h.draw,shield:o.h.shield,wordT:o.h.wordT,id:o.id,name:o.name,outfit:o.outfit,x,z,a,move,swing,combo,dodge,hp,sword:o.g.sword});
+      others.push({flame:o.h.flame,paired:o.h.paired,kind:Saga.kind(o.h.path),weapon:Saga.power(o.h.path),coat,special,action:o.h.action,swingId:o.h.swingId,draw:o.h.draw,shield:o.h.shield,wordT:o.h.wordT,id:o.id,name:o.name,outfit:o.outfit,x,z,a,move,swing,combo,dodge,hp,sword:o.g.sword});
     }
     if(g.client===7) for(const f of a.foes) a.life(f);
     const timing={seq:p.seq};

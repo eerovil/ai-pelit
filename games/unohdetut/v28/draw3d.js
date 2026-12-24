@@ -20,8 +20,15 @@ window.THREE_LIB.then(T => {
   scene.add(sky, sun, sun.target, lamp, flakes);
   const flakeAt = flakes.geometry.attributes.position, seeds = flakeAt.array.slice(), wrap = v => v - Math.floor(v);
   const gfx = window.AiPelitGrafiikka ? AiPelitGrafiikka.setup(T, rd, scene, { sky: false, clouds: 0 }) : null;
+  // Start small-memory phones at the settings measured on the 2 GB Huawei.
+  if(navigator.deviceMemory<=2 && pr>1) {
+    gfx?.tier(3);
+    rd.shadowMap.enabled=sun.castShadow=false;
+    pr=.75;
+  }
   const layer = (m, n) => gfx ? gfx.layer(m, n) : m;
   const LOOK = {
+    moon:{fog:'#151939',sky:'#a6e2ff',low:'#544187',sun:'#b9ccff',s:1.55,h:1.6,snow:'#434a67',path:'#a59ba7'},
     dusk:{fog:'#463456',sky:'#ffb58e',low:'#432c64',sun:'#ffdfa7',s:1.55,h:1.35,snow:'#376675',path:'#da9167'},
     lid:{fog:'#594877',sky:'#cab8ec',low:'#443070',sun:'#ffdfa7',s:1.55,h:1.35,snow:'#47618a',path:'#63c6c5'},
     gold:{fog:'#867355',sky:'#ffedaf',low:'#544568',sun:'#ffe2a0',s:1.55,h:1.35,snow:'#54856a',path:'#e5b34d'},
@@ -34,7 +41,7 @@ window.THREE_LIB.then(T => {
     korpi: { fog: '#4a5470', sky: '#c3cbe6', low: '#6a7690', sun: '#dfe0ff', s: 1.5, h: 1.45, snow: '#a9b6c6', path: '#6b6660' },
   };
 
-  const terrainLooks={3:LOOK.pohjola,4:LOOK.tuonela,5:LOOK.sampo,6:LOOK.salt,7:LOOK.gold,8:LOOK.lid,9:LOOK.dusk};
+  const terrainLooks={3:LOOK.pohjola,4:LOOK.tuonela,5:LOOK.sampo,6:LOOK.salt,7:LOOK.gold,8:LOOK.lid,9:LOOK.dusk,10:LOOK.moon};
 
   // ---- Shapes joined into one with their colours baked in: one draw call for a tree or a wolf ----
   const lam = o => new T.MeshLambertMaterial(Object.assign({ vertexColors: true }, o)), solid = lam();
@@ -327,6 +334,20 @@ window.THREE_LIB.then(T => {
     const spots = {};
     for (let cz = block?z0:-2; cz < z0+nz+(block?0:3); cz++) for (let cx = block?x0:-3; cx < x0+nx+(block?0:3); cx++) {
       const l = letterAt(id, cx, cz);
+      if(block && cz<-414 && Land.chapter(Land.region(cx,cz))===10) {
+        const add=(name,s=1,a=0)=>(spots[name]||=[]).push([mid(cx),mid(cz),s,a]);
+        if(l==='=') { add('bridge'); continue; }
+        if(l==='#' && cz<-454) { add('wall'); continue; }
+        if(cz>=-454 && l==='.' && hash(cx,cz)>.52) add('reeds',.24+hash(cz,cx)*.46,hash(cx,cz)*6);
+        if(l==='~' && hash(cx,cz)>.64) add('reeds');
+        if(cx===56 && cz===-436 || cx===46 && cz===-432) add('hull',1,.6);
+        if(cx===51 && (cz===-467 || cz===-445 || cz===-452)) landmark([
+          ...[-1,1].map(d=>[rod,'#ab6350',d*1.7,1.58,0,.14,3.2,.14]),
+          ...[.52,2.65].map(y=>[box,'#f1bc72',0,y,0,3.82,.18,.19]),
+          ...Array.from({length:17},(_,i)=>[box,i%4?'#bce3ff':'#de8f71',(i-8)*.16,1.6,0,.12,2.02,.08]),
+          ...Array.from({length:12},(_,i)=>[ball,'#ffe29a',.7*Math.cos(i*.39+1),3.88+.7*Math.sin(i*.39+1),0,.14])
+        ],mid(cx),mid(cz)-1.3);
+      }
       if(block && cz< -262 && Land.chapter(Land.region(cx,cz))===7) {
         if(l==='b' || l==='=') {
           (spots[l==='b'?'mint':'bridge']||=[]).push([mid(cx),mid(cz),1,0]);
@@ -732,6 +753,12 @@ window.THREE_LIB.then(T => {
       [ball,coat,d*.54,0,0,.69,.15,.4],
       ...Array.from({length:6},(_,i)=>[ball,i%2?coat:tip,d*(.34+.174*i),-.01,.11-i*.1,.69,.066,.136,0,d*(1.22-.15*i)])]));
   }
+  BODY.nielu=join([[cone,'#393060',0,1.3,0,1.45,3.8,1.45],
+    [ball,'#8b7bda',0,2.4,0,1.2,1.17,.92],[ball,'#19132c',0,2.32,.42,1,1,.76],
+    ...[-1,1].flatMap(d=>[[ball,'#ffb34e',d*.39,2.65,1.13,.14,.08,.08],
+      [cone,'#c4faff',d*.86,3.36,.1,.32,1.61,.3,0,0,-d*.48],
+      [cone,'#8975ca',d*1.35,1.44,.45,.47,2,.48,.7,0,-d*.42],
+      [cone,'#fff2ba',d*.32,1.96,1.13,.1,.53,.1,Math.PI]])]);
   BODY.kehraaja=join([[cone,'#544281',0,.84,0,.65,1.67,.65],[ball,'#c7ffff',0,1.57,0,.33],
     ...[-1,1].map(d=>[cone,'#73deff',d*.52,1,0,.18,1.7,.18,0,0,-d*.55])]);
   BODY.vahti=BODY.kilina=BODY.susi;
@@ -921,6 +948,59 @@ window.THREE_LIB.then(T => {
       rim(w,r,'#ffe792');
     }
   }
+  // Unlit geometry avoids a new lighting shader for every party size.
+  const wick=join([[ball,'#ff9434',0,0,0,.24,.31,.24],[cone,'#ffcf55',0,.33,0,.21,.69,.21],
+    [ball,'#fff7bc',0,.04,.12,.17,.24,.17]]);
+  const post=join([[rod,'#473556',0,.8,0,.11,1.6,.11],[rod,'#dda251',0,1.5,0,.42,.12,.42],
+    [cone,'#394060',0,2.44,0,.56,.45,.56],...[-1,1].map(d=>[rod,'#e5ac65',d*.32,1.91,0,.04,.82,.04])]);
+  const posts=[], lightsOnRoad=[];
+  const haze=disc.clone();
+  const colors=Array.from({length:haze.attributes.position.count},(_,i)=>[1,1,1,i?0:1]);
+  haze.setAttribute('color',new T.Float32BufferAttribute(colors.flat(),4));
+  function glowMesh() {
+    const m=flat(haze,'#ffb13e',.67);
+    m.material.vertexColors=true;
+    return m;
+  }
+  function moon(g,h,t,region) {
+    posts.forEach(o=>o.visible=false);
+    for(const {glow,fire} of lightsOnRoad) glow.visible=fire.visible=false;
+
+    let used=0;
+    function light(x,y,z,power) {
+      if(!lightsOnRoad[used]) lightsOnRoad.push({
+        glow:pool(1,glowMesh)[0],fire:pool(1,()=>new T.Mesh(wick,fireMat))[0]});
+      const {glow,fire}=lightsOnRoad[used++];
+      glow.visible=fire.visible=true;
+      glow.position.set(x,.055,z);
+      glow.scale.setScalar(.85+power*.047);
+      fire.position.set(x,y+.07*Math.sin(5*t+x),z);
+      fire.scale.setScalar(.46+power*.007+.08*Math.sin(13*t));
+    }
+    // Lead the hero north and warm up the glow shader before the crossing.
+    if(region==='9:pesä' && (g.chapter>9 || g.q===5)) light(mid(51),1.2,mid(-414),58);
+    if(Land.chapter(region)!==10) return;
+    const story=Chapters.get(10);
+    for(const o of [h,...g.others||[]]) if(o.hp>0 && o.flame) light(o.x+.68,1.42,o.z,o.flame);
+    story.lamps.forEach((s,i)=>{
+      const {x,z}=story.point(s);
+      if(Math.hypot(x-h.x,z-h.z)>24) return;
+      const m=posts[i]??=pool(1,()=>new T.Mesh(post,solid))[0];
+      m.visible=true; m.position.set(x,0,z);
+      if(g.q>s.q) light(x,1.82,z,77);
+    });
+    const s=story.steps[g.q];
+    if(!s || s.area!==region || s.action==='fight') return;
+    const {x,z}=story.point(s),{mark,actor}=helpers[2];
+    mark.visible=true; mark.rotation.y=t*2;
+    mark.position.set(x,2.94+.14*Math.sin(t*3),z);
+    if(s.action==='talk' && s.q && s.label!=='Sukkula' && s.q<story.bossStep) {
+      actor.visible=true;
+      actor.position.set(x,0,z);
+      actor.rotation.y=Math.atan2(h.x-x,h.z-z);
+      pose(actor,t,0);
+    }
+  }
   const halos=[];
   const stripes=join(Array.from({length:9},(_,i)=>{
     const z=(i-4)*.6;
@@ -1056,6 +1136,7 @@ window.THREE_LIB.then(T => {
         mark.rotation.y=t*2;
       });
     }
+    moon(g,h,t,region);
     river(g,h,now,region);
     harvest(g,region,t);
     folk.tytti.visible=folk.lautta.visible=folk.salli.visible=false;
@@ -1135,6 +1216,7 @@ window.THREE_LIB.then(T => {
         }
         continue;
       }
+      if(f.kind==='nielu') continue;
       if(f.kind==='kehraaja' || f.kind==='louhi' || f.kind==='salpa') {
         const rays=f.kind==='salpa'?[-.32,0,.32].map(a=>({dx:Math.sin(f.a+a),dz:Math.cos(f.a+a)})):f.fan||[f];
         for(const ray of rays) {

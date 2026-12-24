@@ -10,7 +10,7 @@ import pytest
 from conftest import ROOT, turn
 
 pytestmark = pytest.mark.alone
-URL = "games/unohdetut/v27/"
+URL = "games/unohdetut/v28/"
 KEY = "ai-pelit:unohdetut:"
 FINGER = """([t, id, x, y]) => document.getElementById('c').dispatchEvent(new PointerEvent(t,
   { pointerId: id, clientX: x, clientY: y, bubbles: true, pointerType: 'touch' }))"""
@@ -35,6 +35,11 @@ function toward(g, h, tx, tz) {
 function brain(g, o = {}) {
   const h = g.heroes[0], far = p => Math.hypot(p.x - h.x, p.z - h.z), react = o.react || 0.3;
   const foes = g.foes.filter(f => f.awake && f.st !== 'home' && f.st !== 'idle' && far(f) < 20).sort((a, b) => far(a) - KIND[a.kind].r - far(b) + KIND[b.kind].r);
+  const thief=foes.find(f=>f.kind==='nielu');
+  if(thief) {
+    if(thief.st==='wind' && thief.t<.19) return {dodge:true,mx:1,mz:0};
+    return {...(far(thief)>2?toward(g,h,thief.x,thief.z):{}),hit:thief.st==='rest'};
+  }
   if (o.still) return { mx: 0, mz: 0, hit: true };
   const side = (dx, dz, ox, oz) => { let s = ox * -dz + oz * dx >= 0 ? 1 : -1; if (solidAt(g, h.x - dz * s * 3, h.z + dx * s * 3)) s = -s; return { mx: -dz * s, mz: dx * s }; };
   if (o.dodge !== false) for (const f of foes) {
@@ -60,6 +65,12 @@ function brain(g, o = {}) {
   }
   if (h.hp < hpAt(h.lvl) * 0.7) { const F = cellsOf(g.area, 'F').map(([x, z]) => ({ x: mid(x), z: mid(z) })).sort((a, b) => far(a) - far(b))[0]; if (F) return far(F) < 2.1 ? { mx: 0, mz: 0 } : toward(g, h, F.x, F.z); }
   const p = goalSpot(g); if (!p) return { mx: 0, mz: 0 };
+  if(g.chapter===10 && far(p)<1.75) {
+    const action=Chapters.get(10).steps[g.q]?.action;
+    if(action==='roll') return {dodge:true};
+    if(action==='hit' || action==='lamp' && h.flame>=55) return {hit:true};
+    if(action!=='talk') return {};
+  }
   if(g.chapter===9 && far(p)<1.8) {
     const action=Chapters.get(9).objective(g)?.action;
     if(action==='brace') return {};
@@ -2242,9 +2253,9 @@ def test_salt_crossing_to_gold(site, context, width, height):
     assert not p.errors
 
 
-@pytest.mark.parametrize("chapter,ceiling", [(6, None), (7, 6), (8, 7), (9, 8)])
+@pytest.mark.parametrize("chapter,ceiling", [(6, None), (7, 6), (8, 7), (9, 8), (10, 9)])
 def test_save_never_sent_to_older_worker(site,context,chapter,ceiling):
-    p=open_game(site,context,save(q=2,lvl=19,story={"chapter":chapter,"step":2,"first":1,"seen":1,**({"mill":1} if chapter==9 else {})}),
+    p=open_game(site,context,save(q=2,lvl=19,story={"chapter":chapter,"step":2,"first":1,"seen":1,**({"mill":1} if chapter>=9 else {})}),
                 simulate=False)
     p.evaluate("""()=>{
       window.sent=[];
@@ -2257,7 +2268,7 @@ def test_save_never_sent_to_older_worker(site,context,chapter,ceiling):
     p.tap('#go')
     p.wait_for_function('sent.length===1')
     p.evaluate("through=>ws.onmessage({data:JSON.stringify({version:21,sampo:true,through})})",ceiling)
-    assert p.evaluate("[reason,sent]")==[4002,[{"v":21,"probe":True,"seq":1,"sampo":True,"through":9}]]
+    assert p.evaluate("[reason,sent]")==[4002,[{"v":21,"probe":True,"seq":1,"sampo":True,"through":10}]]
     assert not p.errors
 
 @pytest.mark.parametrize("width,height", [(360,740),(740,360)])
@@ -2482,4 +2493,112 @@ def test_locks_delayed_prompt_and_idle(site,context):
       advance(120);
       return [player.h.path.branches[9],game.heroes[0].path.branches[9],messages-n];
     }""")==[[3,0,0,0,0],[3,0,0,0,0],0]
+    assert not p.errors
+
+
+MOON_START = LOCK_START.replace('8,9]', '8,9,10]').replace(
+    'chapter:8,q:4','chapter:9,q:5').replace('mid(-362)','mid(-414)').replace(
+    'for(let slot', 'Object.assign(player.h.path,{branches:{9:[7,7,7,0,0]},witnesses:7}); for(let slot')
+
+
+def test_moon_road_by_touch(site,context):
+    p=open_game(site,context,save(q=8,lvl=31,rest={"area":"kyla","x":17,"z":17}),
+                size={"width":360,"height":740})
+    start(p)
+    p.evaluate(MOON_START)
+    got=p.evaluate(PLAY,["game.chapter===10 && game.q===Chapters.get(10).last",480])
+    assert got["ok"] and not got["falls"],got
+    assert got["s"]>=245
+    assert all(word in ' '.join(got['said']) for word in ('Unto','Siviä','Kuutar','kipinä'))
+    assert not p.errors
+
+
+def test_moon_two_heroes_finish_together(site,context):
+    p=open_game(site,context,save(q=8,lvl=31,rest={"area":"kyla","x":17,"z":17}))
+    start(p)
+    p.evaluate(MOON_START)
+    seconds,paired=p.evaluate("""()=>{   """+TOOLS+"""
+    const b=sim.join('friend',pack(newGame()),'Toinen','haalari',21);
+    sim.change(b,()=>{
+      Object.assign(b.g,{area:'maa',sword:true,open:true,fire:true,chapter:10,q:0,first:1,seen:1,mill:1,rest:player.g.rest});
+      Object.assign(b.h,structuredClone(player.h),{id:b.key});
+      return true;
+    });
+    const party=[player,b],c=Chapters.get(10);
+    let paired=0;
+    for(let i=0;i<60*540;i++){
+      for(const p of party){
+        const {g,h}=p;
+        if(!g.foes) g.foes=[];
+        if(!g.shots) g.shots=[];
+        const input=brain(g);
+        const cmd=m=>sim.command(p,{seq:(p.seq||0)+1,generation:g.generation,rev:g.rev,blocks:Land.around(h),...m});
+        const s=c.steps[g.q];
+        if(s?.action==='talk' && spotNear(g,h)?.id===s.id){
+          cmd({pause:true,talk:s.id});
+          cmd({opening:p.opening,finish:s.id});
+        } else cmd({...input,tap:input.hit && i%6===0,hit:false,press:i+1,roll:i+1,spell:i+1});
+      }
+      sim.step(1/60);
+      if(player.h.paired && b.h.paired)paired++;
+      if(party.every(p=>p.g.q===34))return [i/60,paired/60];
+    }
+    return party.map(p=>[p.g.q,p.h.x,p.h.z,p.h.hp,p.h.lvl,p.talk,brain(p.g)]);
+    }""")
+    assert seconds>=245 and paired>120
+    assert not p.errors
+
+
+def test_moon_idle_and_slow_link(site,context):
+    p=open_game(site,context,save(q=8,lvl=31,rest={"area":"kyla","x":17,"z":17}),simulate=False)
+    delayed_world(p,200)
+    p.click('#go')
+    p.wait_for_function('!!window.player')
+    p.evaluate(MOON_START.split('for(let i=0;i<30;i++) WorldLink.tick')[0]+"""
+      for(let i=0;i<60;i++) {WorldLink.tick({mz:-1},1/60);network()}
+    }""")
+    assert p.evaluate("""()=>{
+      const h=game.heroes[0];
+      function idle(){for(let i=0;i<120;i++){WorldLink.tick({},1/60);network()}}
+      idle();
+      const before=messages;
+      idle();
+      const n=messages-before;
+      WorldLink.tick({dodge:true},1/60);
+      const roll=h.dodge>0;
+      idle();
+      WorldLink.tick({hit:true},1/60);
+      return [game.chapter,n,roll,h.swing>0];
+    }""")==[10,0,True,True]
+    assert not p.errors
+
+
+@pytest.mark.parametrize('cue', ['word', 'bar'])
+def test_moon_dodge_on_delayed_cue(site,context,cue):
+    p=open_game(site,context,save(q=8,lvl=31,rest={"area":"kyla","x":17,"z":17}),simulate=False)
+    delayed_world(p,100)  # 50 ms each way, snapshots every 100 ms
+    p.click('#go')
+    p.wait_for_function('!!window.player')
+    p.evaluate(MOON_START.split('for(let i=0;i<30;i++) WorldLink.tick')[0]+"""
+      sim.change(player,()=>{
+        Object.assign(player.g,{chapter:10,q:Chapters.get(10).bossStep});
+        Object.assign(player.h,{x:mid(51),z:mid(-460)});
+        player.g.ground=new Set(Land.around(player.h));
+        return true;
+      });
+    }""")
+    result=p.evaluate("""cue=>{
+      let frame=0,roll=null;
+      // React to the phone's displayed cue, never to the server's timer.
+      text=s=>{if(cue==='word' && s==='VÄISTÄ!') roll??=frame+15};
+      bar=(x,y,w,h,k,color)=>{if(cue==='bar' && color==='#ff9348' && k>=1) roll??=frame};
+      for(;frame<300;frame++){
+        hud(1/60);
+        WorldLink.tick({dodge:frame===roll},1/60);
+        network();
+        if(player.h.gleam || roll!==null && frame>roll+30) break;
+      }
+      return {roll,caught:!!player.h.gleam};
+    }""",cue)
+    assert result['roll'] is not None and result['caught'],result
     assert not p.errors

@@ -363,7 +363,7 @@ function happened() {
       const h=game.heroes[0],n=Land.chapter(Land.here(game));
       const next=Saga.tasks(n).map(e=>Saga.job(e,h.path,h.lvl)).find(j=>
         !j.round && j.q!==4 && Saga.reachable(game,j.target));
-      say(n===9?Chapters.get(9).caption(game):next?'Tehtävät · '+next.text+' · '+AREAS[next.target.area].name:!game.sword?'Palaa pajalle Hiljalassa.':n===2?'Metsästä rapuja saarella.':'Metsästä susia metsässä.',5);
+      say(n===10?Chapters.get(10).caption(game):n===9?Chapters.get(9).caption(game):next?'Tehtävät · '+next.text+' · '+AREAS[next.target.area].name:!game.sword?'Palaa pajalle Hiljalassa.':n===2?'Metsästä rapuja saarella.':'Metsästä susia metsässä.',5);
     }
     else if (k === 'name') {
       sfx('voitto', 0.25);
@@ -435,8 +435,13 @@ function hud(dt) {
   for (const f of game.foes) if (f.hp < f.maxHp && !KIND[f.kind].boss) { const q = G3D.project(f.x, 2.2, f.z); if (q) bar(q[0] - 18, q[1], 36, 4, f.hp / f.maxHp, '#ff7a5c'); }
   const highBar = !LAND && boss?.kind === 'louhi';
   if (boss) {
-    const w = Math.min(300, W - 60), y = highBar ? top + 104 : y0 + (LAND ? 40 : 68);
-    if (!highBar) text(KIND[boss.kind].name||'Hiiden hirvi', W / 2, y - 16, 14, '#d8ffe9', 'center');
+    const w = Math.min(300, W - 60), y = highBar ? top + 104 : y0 + (LAND ? (boss.kind==='nielu'?56:40) : 68);
+    // Leave time for the snapshot to arrive and the roll to reach the world.
+    if(boss.kind==='nielu' && boss.st==='wind')
+      bar(W/2-w/2,y+15,w,6,Math.min(1,(boss.t0-boss.t)/(boss.t0-.2)),'#ff9348');
+    const breath=boss.st==='wind'?(boss.t<.5?'VÄISTÄ!':LAND?'Väistä kun palkki täyttyy':'Nielu · väistä palkin täyttyessä'):
+      boss.st==='rest' && h.gleam?'Valo tarttui · lyö!':'Nielu · odota imaisua';
+    if (!highBar) text(boss.kind==='nielu'?breath:KIND[boss.kind].name||'Hiiden hirvi', W / 2, y - 16, 14, '#d8ffe9', 'center');
     bar(W / 2 - w / 2, y, w, 9, boss.hp / boss.maxHp, boss.st === 'stun' ? '#ffd45a' : '#58c98f');
   }
   nums = nums.filter(n => (n.t -= dt) > 0);

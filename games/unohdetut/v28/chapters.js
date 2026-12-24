@@ -44,6 +44,9 @@ const Chapters=(()=>{
   atlas.set(9,{name:'Viisi avainta',entry:[51,-363],names:{piha:'Varjokylä',pesä:'Raudan pesä'},
     fires:['9:piha/17/4','9:piha/17/29'],file:'chapter9.js',errands:[],
     land:{piha:[34,-398,36,36],pesä:[40,-414,24,16]}});
+  atlas.set(10,{name:'Kuun talo',entry:[51,-415],names:{tie:'Lyhtysuo',pirtti:'Kuun pirtti'},
+    fires:['10:tie/17/35','10:tie/17/20','10:tie/17/4'],file:'chapter10.js',errands:['Yksi nykäisy','Varjo vailla paria'],
+    land:{tie:[34,-454,36,40],pirtti:[40,-470,24,16]}});
   const factories=new Map();
   function prune(active) {
     for(const [n,c] of loaded) {
@@ -97,7 +100,7 @@ const Chapters=(()=>{
   function validMill({chapter,step,mill}) {
     return chapter>8 || chapter===8 && step===4 ? mill===1 || mill===2 : mill===undefined;
   }
-  const halls=['6:kari','7:paja','8:sali','9:pesä'];
+  const halls=['6:kari','7:paja','8:sali','9:pesä','10:pirtti'];
   // Validate later saves without loading the old land and its dialogue.
   function validKeys({chapter,step},b) {
     if(chapter<9) return !b?.branches && b?.witnesses===undefined;
