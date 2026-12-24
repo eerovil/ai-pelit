@@ -2019,6 +2019,7 @@ def test_tuonela_ferry_needs_a_separate_tap(site, context, width, height, tmp_pa
               WorldLink.tick({},.02);
               startTalk('lautta');
               WorldLink.tick({pause:true,talk:'lautta'},.01);
+              Satchel.refresh(.03);
             }""", count)
             before = p.evaluate("game.seek")
             taps = p.evaluate("lines.length")
