@@ -50,6 +50,9 @@ const Chapters=(()=>{
   atlas.set(11,{name:'Varastettu tuli',entry:[51,-471],names:{selka:'Hauen selkä'},
     fires:['11:selka/26/49','11:selka/26/3'],file:'chapter11.js',errands:['Viimeinen mätimuna','Kuiva kintas'],
     land:{selka:[25,-524,54,54]}});
+  atlas.set(12,{name:'Aamu',entry:[51,-525],names:{aamu:'Aamun laakso'},
+    fires:['12:aamu/35/8','12:aamu/35/49','12:aamu/35/74'],file:'chapter12.js',errands:['Askeleet','Kuudes nimi'],
+    land:{aamu:[16,-604,72,80]}});
   const factories=new Map();
   function prune(active) {
     for(const [n,c] of loaded) {
@@ -100,7 +103,10 @@ const Chapters=(()=>{
     }).finally(()=>pending.delete(n)));
     return pending.get(n);
   }
-  function validMill({chapter,step,mill}) {
+  function validMill({chapter,step,mill,sun}) {
+    if(chapter===12 && (!Number.isInteger(step) || step<0 || step>18)) return false;
+    const morning=chapter>12 || chapter===12 && step===18;
+    if(morning ? sun!==1 && sun!==2 : sun!==undefined) return false;
     return chapter>8 || chapter===8 && step===4 ? mill===1 || mill===2 : mill===undefined;
   }
   const halls=['6:kari','7:paja','8:sali','9:pesä','10:pirtti'];

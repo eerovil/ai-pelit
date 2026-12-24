@@ -548,3 +548,179 @@ test('F4 a missing or stale row, or interruption during a shared save, pays nobo
     assert.deepEqual(rows,before);
   }
 });
+
+const morning=Chapters.get(12);
+function dawn(w,join,key='a',first=1,mill=1) {
+  const p=skate(w,join,key,first,mill);
+  w.change(p,()=>p.g.q=lake.last);
+  at(p,51,-524);
+  command(w,p,{mz:-1});
+  for(let i=0;i<24;i++) w.step(.025);
+  command(w,p,{});
+  assert.deepEqual([p.g.chapter,p.g.q,p.g.rest.area],[12,0,'12:aamu']);
+  return p;
+}
+
+test('A B D weave alone with all weapons and together into two mornings',()=>{
+  for(const kinds of [[1],[2],[3],[1,2]]) {
+    const {w,join}=setup(37);
+    const party=kinds.map((kind,i)=>{
+      const p=dawn(w,join,'hero'+i);
+      Saga.add(p.h.path,{slot:0,kind,power:Saga.growth(11).gear,rare:0,chapter:11});
+      command(w,p,{action:'use0'});
+      assert.equal(Saga.kind(p.h.path),kind);
+      return p;
+    });
+    let helped=0;
+    const began=w.clock;
+    for(let i=0;i<410*20 && party.some(p=>!p.g.sun);i++) {
+      for(const [j,p] of party.entries()) {
+        const {g,h}=p,s=morning.steps[g.q];
+        if(!s) continue;
+        const to=morning.target(g),dx=to.x-h.x,dz=to.z-h.z,d=Math.hypot(dx,dz)||.01;
+        if((s.action==='talk'||s.action==='choose') && d<1.6) {
+          command(w,p,{pause:true,talk:s.id});
+          if(s.action==='choose') command(w,p,{action:'ending:'+p.ferry+':'+(j+1)});
+          else command(w,p,{opening:p.opening,finish:s.id});
+          continue;
+        }
+        const move=d>1.65 || !['hush','hit'].includes(s.action);
+        command(w,p,{mx:move?dx/d:0,mz:move?dz/d:0,blocks:Land.around(h),
+          dodge:d<1.7 && s.action==='roll',roll:i+1,tap:d<1.7 && s.action==='hit' && i%4===0,press:i+1});
+      }
+      w.step(.05);
+      if(party.every(p=>p.h.paired)) helped++;
+    }
+    for(const [j,p] of party.entries()) {
+      assert.equal(p.g.sun,j+1,JSON.stringify([kinds,p.g.q,p.h.x,p.h.z]));
+      const path=structuredClone(p.h.path);
+      w.leave(p.key);
+      const r=join(p.key);
+      assert.deepEqual([r.g.sun,r.g.q,r.h.path],[j+1,morning.last,path]);
+      at(r,51,-525);
+      command(w,r,{mz:1});
+      for(let i=0;i<20;i++) w.step(.025);
+      assert.equal(Land.here(r.g),'11:selka');
+    }
+    if(kinds.length>1) assert.ok(helped>100);
+    assert.ok(w.clock-began>=245);
+    console.log('Dawn',kinds,w.clock-began,helped/20);
+  }
+});
+
+test('C original witnesses, later help, river, mill and both unfinished errands',()=>{
+  for(const first of [1,2,3]) for(const mill of [1,2]) {
+    const {w,join}=setup(37),p=dawn(w,join,'a',first,mill);
+    Chapters.get(9); // Load the distant village before moving there directly.
+    help(w,p,3);
+    const lines=i=>morning.talk(morning.spots[i].id,p.g).flat().join(' ');
+    assert.match(lines(0),/Aune.*Ilpo.*Meri/);
+    assert.doesNotMatch(lines(0),/Vilja|Otava/);
+    assert.match(lines(1),/Vilja/);
+    assert.match(lines(2),[/^$/,/mennä/,/kotimatkalla/,/valitsen/][first]);
+    assert.match(lines(3),mill===1?/vartijoita/:/Sampo jäi/);
+    w.change(p,()=>Object.assign(p.g,{q:morning.last,sun:mill}));
+    for(const e of Saga.tasks(12)) {
+      for(let i=0;i<4;i++) {
+        const j=Saga.job(e,p.h.path,p.h.lvl);
+        if(j.q===4) break;
+        at(p,16+Math.floor(j.target.x),-604+Math.floor(j.target.z));
+        if(j.doing && e.type==='tracks') w.step(.01);
+        else command(w,p,{action:j.action});
+      }
+      assert.equal(p.h.path.quests[e.index],4);
+    }
+  }
+});
+
+test('E the open rock survives a fall and reconnect. Only a fresh answer counts',()=>{
+  const {w,join,rows}=setup(37),p=dawn(w,join);
+  w.change(p,()=>p.g.q=morning.last-1);
+  p.h.hp=0;
+  w.step(.05);
+  assert.ok(p.g.down);
+  for(let i=0;i<100;i++) w.step(.05);
+  assert.equal(p.g.q,17);
+  start(w,p,morning.steps[17]);
+  const old=p.ferry,save=pack(p.g);
+  w.leave('a');
+  const r=join('a');
+  start(w,r,morning.steps[17]);
+  const token=r.ferry;
+  command(w,r,{action:'ending:'+old+':1'});
+  assert.equal(r.ferry,token);
+  command(w,r,{action:'ending:'+token+':2'});
+  command(w,r,{action:'ending:'+token+':1'});
+  w.leave('a');
+  assert.equal(w.join('a',save,'','',21,()=>true,true,true,11),null);
+  const resumed=w.join('a',save,'','',21);
+  assert.equal(resumed.g.sun,2);
+  assert.deepEqual(morning.talk('muisto',resumed.g).map(pair=>pair[1]),morning.endings[1].lines);
+  w.leave('a');
+  const row=rows.get('reward:a');
+  delete row.stats.story.sun;
+  assert.equal(w.join('a',save,'','',21),null);
+  assert.equal(unpack({...save,story:{...save.story,sun:1}}),null);
+});
+
+test('B D moving companions widen the glide in either order, even after their own ending',()=>{
+  for(const order of [['a','b'],['b','a']]) for(const sun of [0,1,2]) {
+    const {w,join}=setup(37);
+    const party=order.map(key=>dawn(w,join,key));
+    for(const p of party) {
+      w.change(p,()=>p.key==='b' && sun?Object.assign(p.g,{q:18,sun}):p.g.q=2);
+      at(p,79,-540);
+      p.h.x-=3;
+      command(w,p,{});
+    }
+    const rev=party.map(p=>p.g.rev);
+    for(let i=0;i<60;i++) w.step(.05);
+    assert.deepEqual(party.map(p=>p.g.rev),rev);
+    for(const p of party) command(w,p,{mx:1});
+    w.step(.05);
+    for(const [i,p] of party.entries()) {
+      assert.ok(p.h.paired);
+      const done=p.key==='b' && sun;
+      assert.equal(p.g.q,done?18:3);
+      assert.equal(p.g.rev,rev[i]+(done?0:1));
+    }
+  }
+});
+
+test('B both mornings share one wolf after the choice',()=>{
+  const {w,join}=setup(37),party=[dawn(w,join),dawn(w,join,'b')];
+  for(const [i,p] of party.entries()) {
+    w.change(p,()=>Object.assign(p.g,{q:morning.last,sun:i+1}));
+    at(p,20,-590);
+  }
+  w.step(.01);
+  const a=w.place('maa'),wolf=a.foes.find(f=>f.chapter===12 && f.kind==='susi');
+  assert.ok(wolf);
+  for(const p of party) {
+    Object.assign(p.h,{x:wolf.x,z:wolf.z+1});
+    command(w,p,{tap:true,press:p.seq+1});
+  }
+  const hp=wolf.hp;
+  for(let i=0;i<12;i++) w.step(.02);
+  assert.ok(wolf.hp<hp);
+  for(const [i,p] of party.entries()) {
+    assert.equal(w.snapshot(p).others.length,1);
+    assert.equal(w.snapshot(p).save.story.sun,i+1);
+    assert.ok(a.credit && w.credit.get(wolf)?.has(p.key));
+  }
+});
+
+test('D a menu cannot complete either listening scene',()=>{
+  for(const s of morning.steps.filter(s=>s.action==='hush')) {
+    const {w,join}=setup(37),p=dawn(w,join);
+    w.change(p,()=>p.g.q=s.q);
+    Object.assign(p.h,morning.point(s),{vx:0,vz:0});
+    p.g.ground=new Set(Land.around(p.h));
+    command(w,p,{pause:true});
+    for(let i=0;i<40;i++) w.step(.05);
+    assert.equal(p.g.q,s.q);
+    command(w,p,{});
+    for(let i=0;i<30;i++) w.step(.05);
+    assert.equal(p.g.q,s.q+1);
+  }
+});

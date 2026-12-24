@@ -132,7 +132,8 @@ function stepHero(g, h, inp, dt) {
   let mx = inp.mx || 0, mz = inp.mz || 0;
   const m = Math.hypot(mx, mz); if (m > 1) { mx /= m; mz /= m; }
   h.move = Math.min(1, m);
-  const speed=g.chapter>=11 && Land.here(g)==="11:selka" ? HERO.speed+3.6*clamp((m-.55)/.4,0,1) : HERO.speed;
+  const speed=g.chapter>=11 && (Land.here(g)==="11:selka" ||
+    Land.here(g)==='12:aamu' && Land.tile(Math.floor(h.x/CELL),Math.floor(h.z/CELL))==='=') ? HERO.speed+3.6*clamp((m-.55)/.4,0,1) : HERO.speed;
   if (inp.dodge && h.dodgeCd <= 0) {
     h.dodge = HERO.dodge; h.dodgeCd = HERO.dodgeCd / (1 + .1*h.path.skills[10]+(Saga.effect(h.path,2)===10?.4:0)); h.draw=0; h.swing = 0; h.did = true;
     if(Saga.effect(h.path,1)===7) h.shield=Math.max(h.shield||0,8);
@@ -391,7 +392,7 @@ function nearThings(g, h, dt) {
 // ---- What is kept (ui.js writes it) ----
 const SAVE_V = 1;
 // Completed mill saves use story.step alone to keep future chapters within the save budget.
-function pack(g) { const h = g.heroes[0]; return { v: SAVE_V, story: {chapter: g.chapter || 1, step:g.q,...(g.mill?{mill:g.mill}:{}),...(g.chapter>=4?{first:g.first,seen:g.seen}:{})}, rev: g.rev || 0, registered: !!g.registered, maxHp: h.maxHp, damage: h.damage, gear: h.gear, ...(g.mill?{}:{q:g.q}), met: g.met, sword: g.sword, fire: g.fire, open: g.open, rest: g.rest, lvl: h.lvl, xp: h.xp }; }
+function pack(g) { const h = g.heroes[0]; return { v: SAVE_V, story: {chapter: g.chapter || 1, step:g.q,...(g.sun?{sun:g.sun}:{}),...(g.mill?{mill:g.mill}:{}),...(g.chapter>=4?{first:g.first,seen:g.seen}:{})}, rev: g.rev || 0, registered: !!g.registered, maxHp: h.maxHp, damage: h.damage, gear: h.gear, ...(g.mill?{}:{q:g.q}), ...(g.sun && !g.met.length?{}:{met:g.met}), sword: g.sword, fire: g.fire, open: g.open, rest: g.rest, lvl: h.lvl, xp: h.xp }; }
 // The game a save holds, or null when it cannot be read as one.
 function unpack(s) {
   const num = (v, a, b) => Number.isInteger(v) && v >= a && v <= b;
@@ -401,12 +402,13 @@ function unpack(s) {
       (s.story!==undefined && (!s.story || !num(s.story.chapter,1,100)))) return null;
   if (s.story) {
     if (!Chapters.validMill(s.story) || !Chapters.get(s.story.chapter)) return null;
-    s = {...s,q:s.story.step};
+    s = {...(s.story.sun?{met:[]}:{}),...s,q:s.story.step};
   }
   if (!s || s.v !== SAVE_V || !num(s.q, 0, Chapters.get(s.story?.chapter??1).last) || !num(s.lvl, 1, Number.MAX_SAFE_INTEGER) || !num(s.xp, 0, xpFor(s.lvl)-1) || !Array.isArray(s.met) || !s.rest || typeof s.rest.area !== 'string' || s.rest.area==='maa' || !Chapters.area(s.rest.area) || !Number.isFinite(s.rest.x) || !Number.isFinite(s.rest.z)) return null;
   const g = newGame(), h = g.heroes[0];
   Object.assign(g, { chapter:s.story?.chapter??1, q: s.q, met: s.met.filter(m => m === 'martta' || m === 'onni'), sword: !!s.sword, fire: !!s.fire, open: !!s.open, rest: { area: s.rest.area, x: s.rest.x, z: s.rest.z } });
   if(g.chapter>=4) {
+    if(s.story.sun) g.sun=s.story.sun;
     if(s.story.mill) g.mill=s.story.mill;
     Object.assign(g,{first:s.story.first,seen:s.story.seen});
     if(g.chapter>4 && !s.path) {

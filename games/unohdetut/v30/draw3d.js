@@ -28,6 +28,7 @@ window.THREE_LIB.then(T => {
   }
   const layer = (m, n) => gfx ? gfx.layer(m, n) : m;
   const LOOK = {
+    dawn:{fog:'#201735',sky:'#7b94dd',low:'#723271',sun:'#ff916a',s:.75,h:.9,snow:'#b2c4dc',path:'#e5b683'},
     lake:{fog:'#225081',sky:'#ffb38a',low:'#493478',sun:'#ffe8be',s:1.55,h:1.6,snow:'#20568a',path:'#f7c391'},
     moon:{fog:'#151939',sky:'#a6e2ff',low:'#544187',sun:'#b9ccff',s:1.55,h:1.6,snow:'#434a67',path:'#a59ba7'},
     dusk:{fog:'#463456',sky:'#ffb58e',low:'#432c64',sun:'#ffdfa7',s:1.55,h:1.35,snow:'#376675',path:'#da9167'},
@@ -42,7 +43,7 @@ window.THREE_LIB.then(T => {
     korpi: { fog: '#4a5470', sky: '#c3cbe6', low: '#6a7690', sun: '#dfe0ff', s: 1.5, h: 1.45, snow: '#a9b6c6', path: '#6b6660' },
   };
 
-  const terrainLooks={3:LOOK.pohjola,4:LOOK.tuonela,5:LOOK.sampo,6:LOOK.salt,7:LOOK.gold,8:LOOK.lid,9:LOOK.dusk,10:LOOK.moon,11:LOOK.lake};
+  const terrainLooks={3:LOOK.pohjola,4:LOOK.tuonela,5:LOOK.sampo,6:LOOK.salt,7:LOOK.gold,8:LOOK.lid,9:LOOK.dusk,10:LOOK.moon,11:LOOK.lake,12:LOOK.dawn};
 
   // ---- Shapes joined into one with their colours baked in: one draw call for a tree or a wolf ----
   const lam = o => new T.MeshLambertMaterial(Object.assign({ vertexColors: true }, o)), solid = lam();
@@ -119,19 +120,25 @@ window.THREE_LIB.then(T => {
       if(o.material?.isMeshBasicMaterial && o.material!==fireMat) o.material.dispose();
     });
   }
-  function scenery(g,h) {
+  function scenery(g,h,prepare=false) {
     const outdoor=g.area==='maa', keys=outdoor?Land.around(h):[g.area];
     if(outdoor) Land.trim(new Set(keys));
     for(const [key,c] of chunks) if(!keys.includes(key) || c.block?.missing && !Land.get(key).missing) {
       dispose(c.place);
       chunks.delete(key);
     }
+    // On fast ice a whole row appears at once. Build its distant blocks
+    // over successive frames, keeping the centre and full restores synchronous.
+    const stagger=outdoor && chunks.size>=6 && chunks.has(keys[4]) && Land.here(g)==='12:aamu';
     for(const key of keys) if(!chunks.has(key)) {
+      // Several snapshots can arrive before one draw. Only the draw builds the next block.
+      if(stagger && prepare) break;
       const block=outdoor?Land.get(key):null;
       build(g.area,block);
       chunks.set(key,{block,place,fires,thicket,panes,runeStone});
+      if(stagger) break;
     }
-    if(outdoor && g.client===7) g.ground=new Set(keys.filter(k=>!chunks.get(k).block.missing));
+    if(outdoor && g.client===7) g.ground=new Set(keys.filter(k=>chunks.has(k) && !chunks.get(k).block.missing));
     fires=[];
     for(const c of chunks.values()) {
       fires.push(...c.fires);
@@ -140,12 +147,18 @@ window.THREE_LIB.then(T => {
       if(c.panes.paja) c.panes.paja.color.set(villageStep(g)>=Q.ILPO?'#ff8a2a':'#27303f');
       if(c.panes.onni) c.panes.onni.color.set(villageStep(g)>=Q.LOPPU?'#27303f':'#ffc766');
     }
-    const L=LOOK[AREAS[Land.here(g)]?.theme||Land.here(g)]||LOOK.kyla;
+    let L=LOOK[AREAS[Land.here(g)]?.theme||Land.here(g)]||LOOK.kyla;
+    if(L===LOOK.dawn) {
+      const k=g.sun===1?1:g.sun===2?.52:Math.min(.46,g.q*.027);
+      const blend=(key,to)=>new T.Color(L[key]).lerp(new T.Color(to),k);
+      L={fog:blend('fog','#ffdda4'),sky:blend('sky','#fff3cd'),low:blend('low','#ff9860'),
+        sun:blend('sun','#fff9da'),s:.75+k*1.65,h:.9+k};
+    }
     scene.background.lerp(new T.Color(L.fog),.05); scene.fog.color.copy(scene.background);
     sky.color.lerp(new T.Color(L.sky),.05); sky.groundColor.lerp(new T.Color(L.low),.05);
     sky.intensity+=(L.h-sky.intensity)*.05; sun.color.lerp(new T.Color(L.sun),.05); sun.intensity+=(L.s-sun.intensity)*.05;
   }
-  G3D.prepare=g=>scenery(g,g.heroes[0]);
+  G3D.prepare=g=>scenery(g,g.heroes[0],true);
   function build(id,block) {
     place=new T.Group(); scene.add(place); fires=[]; panes={}; thicket=[]; runeStone=null; here=id;
     const area=AREAS[id],x0=block?.x0||0,z0=block?.z0||0;
@@ -290,7 +303,7 @@ window.THREE_LIB.then(T => {
         const chapter=Land.chapter(zone);
         const look=terrainLooks[chapter];
         palettes.set(zone,{
-          lake:chapter===11, flat:zone==='3:maki', dead:chapter===4,
+          lake:chapter===11 || chapter===12, flat:zone==='3:maki', dead:chapter===4,
           snow:new T.Color(look?.snow || (zone.includes(':')?'#96cacc':LOOK[zone].snow)),
           path:new T.Color(look?.path || L.path),
           ice:new T.Color(chapter===6?'#08728a':chapter===4?'#291d4b':chapter===3?'#0c1735':'#174667')
@@ -338,6 +351,11 @@ window.THREE_LIB.then(T => {
     const spots = {};
     for (let cz = block?z0:-2; cz < z0+nz+(block?0:3); cz++) for (let cx = block?x0:-3; cx < x0+nx+(block?0:3); cx++) {
       const l = letterAt(id, cx, cz);
+      if(block && cz<-524 && Land.chapter(Land.region(cx,cz))===12) {
+        const r=hash(cx,cz);
+        if(l==='.' && r>.59) (spots.reeds||=[]).push([mid(cx),mid(cz),.28+hash(cz,cx)*.38,r*6]);
+        if(l==='=' && r>.967) (spots.reeds||=[]).push([mid(cx),mid(cz),.29,r*6]);
+      }
       if(block && cz<-414 && Land.chapter(Land.region(cx,cz))===10) {
         const add=(name,s=1,a=0)=>(spots[name]||=[]).push([mid(cx),mid(cz),s,a]);
         if(l==='=') { add('bridge'); continue; }
@@ -539,15 +557,34 @@ window.THREE_LIB.then(T => {
   }
   const steel=sword.geometry;
   const friends = [];
-  function drawFriends(others,t,dt) {
+  // On small phones draw each rigid part of a companion in one pass.
+  // Keep the outfit colours, joint hierarchy, double-sided cloth and glowing details.
+  const outfits=new Map();
+  function batchOutfit(f) {
+    const cache=outfits.get(f.outfit)||new Map();
+    outfits.set(f.outfit,cache);
+    for(const [name,joint] of Object.entries(f.userData.joints)) {
+      if(!joint.isGroup) continue;
+      const parts=joint.children.filter(m=>m.isMesh && m.material.isMeshStandardMaterial && m.material.side===T.FrontSide);
+      if(!parts.length) continue;
+      if(!cache.has(name)) cache.set(name,join(parts.map(m=>[
+        m.geometry.type==='SphereGeometry'?ball:m.geometry,m.material.color,
+        ...m.position.toArray(),...m.scale.toArray(),m.rotation.x,m.rotation.y,m.rotation.z
+      ])));
+      joint.remove(...parts);
+      joint.add(new T.Mesh(cache.get(name),solid));
+    }
+  }
+  function drawFriends(others,t,dt,compact) {
     for (const f of friends) f.visible=false;
     for (const o of others || []) {
       const pt=G3D.project(o.x,1,o.z);
       if (!pt || pt[0]<-100 || pt[0]>vw+100 || pt[1]<-100 || pt[1]>vh+100) continue;
-      let f=friends.find(body=>!body.visible && body.outfit===o.outfit && body.player===o.id);
+      let f=friends.find(body=>!body.visible && body.outfit===o.outfit && body.player===o.id && body.compact===compact);
       if (!f) {
         f=make(AiPelitOutfits.get(o.outfit));
-        f.outfit=o.outfit; f.player=o.id;
+        f.outfit=o.outfit; f.player=o.id; f.compact=compact;
+        if(compact) batchOutfit(f);
         const blade=sword.clone(false);
         f.userData.joints?.elbR.add(blade);
         f.blade=blade;
@@ -1010,7 +1047,7 @@ window.THREE_LIB.then(T => {
     }
     if(region!=='11:selka') return;
     const story=Chapters.get(11),f=story.course(g.lakeTime??g.serverTime??0);
-    const s=story.steps[g.q],goal=story.target(g);
+    const s=g.chapter===11 && story.steps[g.q];
     const {pike,salmon,tail,opening,wake,blades,buoy,net,hook}=school;
     const show=(m,x,y,z,a=0)=>{
       m.visible=true;
@@ -1032,13 +1069,14 @@ window.THREE_LIB.then(T => {
       opening.scale.set(.55+.55*rise,.04+.96*rise,1);
       show(wake,f.x,.24,f.z,a);
       show(tail,f.x-3.46*Math.sin(a),y,f.z-3.46*Math.cos(a),a+.52*Math.sin(10*t));
-      if(g.q>=story.bossStep && g.q<=36) {
+      if(s && g.q>=story.bossStep && g.q<=36) {
         show(salmon,f.x+1.6*Math.cos(a),.31+clear*(2+leap),f.z-1.6*Math.sin(a),a+.24);
         salmon.scale.set(.54,.07+.47*clear,.54);
       }
-      if(g.q<=36) light(f.x,y+.32+clear*.75,f.z,75+40*clear);
+      if(s && g.q<=36) light(f.x,y+.32+clear*.75,f.z,75+40*clear);
     }
-    if(!goal) return;
+    if(!s) return;
+    const goal=story.target(g);
     if(!s.action) {
       if(!g.q || g.q===36) light(goal.x,1,goal.z,100);
       else if(s!==story.spots.at(-1)) {
@@ -1051,6 +1089,77 @@ window.THREE_LIB.then(T => {
     const marker=s.action==='r'?(g.q>=story.bossStep?school.blaze:net):s.action==='h'?hook:buoy;
     marker.scale.y=f.age>=5.4 && h.caught!==f.pass?1.4+.24*Math.sin(t*12):1;
     show(marker,goal.x,.15+.09*Math.sin(t*5),goal.z,s.action==='r'?story.course((f.pass+(h.caught===f.pass?1:0))*8).angle:t*2);
+  }
+  // The rock, loom and song belong to the viewer. None blocks a shared tile.
+  let valley;
+  function morning(g,h,t,region,light) {
+    if(valley) for(const m of Object.values(valley)) m.visible=false;
+    if(region==='11:selka' && (g.chapter>11 || g.q===Chapters.get(11).last)) light(mid(51),1,mid(-524),94);
+    // Prepare the loom before stepping off the lake.
+    if(region!=='12:aamu' && !(region==='11:selka' && g.chapter===11 && g.q>=36)) return;
+    if(!valley) {
+      const silk=new T.MeshBasicMaterial({vertexColors:true});
+      const mesh=(parts,material=silk)=>pool(1,()=>new T.Mesh(join(parts),material))[0];
+      const half=d=>mesh([[ball,'#575076',d*2,1.4,0,2.1,3.8,1.7],
+        [ball,'#858699',d*3.4,.7,0,2.3,2.2,2],[ball,'#fff2e1',d*2,4,0,1.8,1.3,1.5]],solid);
+      valley={
+        left:half(-1),right:half(1),
+        veil:mesh(Array.from({length:21},(_,i)=>[box,i%2?'#99ece9':'#ddd7ff',(i-10)*.32,2,0,.07,4,.09,0,0,i%2?.33:-.33])),
+        spindle:mesh([[rod,'#723141',0,1,0,.13,2.6,.13],[cone,'#ffd164',0,1.8,0,.9,1,.9],
+          ...Array.from({length:7},(_,i)=>[rod,i%2?'#f57851':'#ffeba0',0,.6+i*.12,0,.45,.1,.45])]),
+        face:mesh([[ball,'#552245',0,1.8,0,1.7,1.8,.26],[ball,'#ff8366',0,1.2,.28,.45,.65,.1],
+          ...[-1,1].map(d=>[ball,'#ffe9ae',d*.66,2.4,.25,.35,.13,.1]),
+          ...Array.from({length:15},(_,i)=>[box,'#f64052',(i-7)*.5,.4,0,.17,1.2+Math.cos(i),.18,0,0,.35])]),
+        disc:mesh([[ball,'#fff8c4',0,0,0,1.7,1.7,.5],
+          ...Array.from({length:24},(_,i)=>[cone,i%2?'#ffa431':'#ffdd60',2.4*Math.sin(i*Math.PI/12),2.4*Math.cos(i*Math.PI/12),0,.21,i%2?1:1.9,.25,0,0,-i*Math.PI/12])]),
+        ring:pool(1,()=>flat(lightEdge,'#ffd357',1))[0],
+        thread:mesh([[box,'#ffe16e',0,0,0,.11,.08,1]]),
+        grain:mesh(Array.from({length:36},(_,i)=>[cone,i%2?'#e09535':'#ffcf52',(i%6-2.5)*.49,.6,Math.floor(i/6)*.6,.13,1.5,.13,0,0,.25]))
+      };
+    }
+    if(region!=='12:aamu') return;
+    const c=Chapters.get(12),s=g.chapter===12 && c.steps[g.q],v=valley;
+    const show=(m,x,y,z)=>{m.visible=true; m.position.set(x,y,z);};
+    const rock=c.point(c.spots[1]),end=c.point(c.steps.at(-1));
+    const open=g.sun || g.q>=5;
+    show(v.left,rock.x-(open?3:0),0,rock.z-3);
+    show(v.right,rock.x+(open?3:0),0,rock.z-3);
+    if(open && g.sun!==1) show(v.veil,rock.x,0,rock.z-3);
+    if(open) {
+      show(v.disc,end.x,3.7+.17*Math.sin(t),end.z-4);
+      v.disc.scale.setScalar(g.sun===1?.82:g.sun?.55:.35);
+      v.disc.rotation.set(-.86,0,t*.15);
+      if(g.sun===2) show(v.veil,end.x,1.8,end.z-3.3);
+      if(g.sun===1) {
+        show(v.grain,end.x+2.6,0,end.z);
+        show(v.face,end.x-3,.15,end.z-1);
+        v.face.rotation.set(-.88,.33,0);
+      }
+    }
+    if(!s) return;
+    const goal=c.target(g),center=c.point(s);
+    light(h.x+.6,1.3,h.z,h.flame||30);
+    show(v.ring,goal.x,.18,goal.z);
+    v.ring.scale.setScalar(h.paired?.96:.75);
+    v.ring.material.color.set(s.action==='roll'?'#ff3e59':s.action==='hush'?'#4cdeff':'#ffbf39');
+    if(s.action==='roll') {
+      show(v.face,goal.x,.24+.19*Math.sin(5*t),goal.z);
+      v.face.rotation.set(-.88,.48*Math.sin(t),0);
+    } else if(s.action==='spin' || s.action==='hit') {
+      show(v.spindle,center.x,0,center.z);
+      v.spindle.rotation.y=t*4;
+      if(s.action==='spin' && Math.hypot(center.x-h.x,center.z-h.z)<11) {
+        show(v.thread,(center.x+h.x)/2,.8,(center.z+h.z)/2);
+        v.thread.scale.z=Math.hypot(center.x-h.x,center.z-h.z);
+        v.thread.rotation.y=Math.atan2(center.x-h.x,center.z-h.z);
+      }
+    } else if(s.action==='talk' || s.action==='choose') {
+      const {actor}=helpers[2];
+      show(actor,goal.x,0,goal.z);
+      actor.rotation.y=Math.atan2(h.x-goal.x,h.z-goal.z);
+      pose(actor,t,0);
+    }
+    if(s.action!=='hush' && s.action!=='roll') light(goal.x,.7,goal.z,100);
   }
   function moon(g,h,t,region) {
     posts.forEach(o=>o.visible=false);
@@ -1068,6 +1177,7 @@ window.THREE_LIB.then(T => {
       fire.scale.setScalar(.46+power*.007+.08*Math.sin(13*t));
     }
     lake(g,h,t,region,light);
+    morning(g,h,t,region,light);
     // Lead the hero north and warm up the glow shader before the crossing.
     if(region==='9:pesä' && (g.chapter>9 || g.q===5)) light(mid(51),1.2,mid(-414),58);
     if(Land.chapter(region)!==10) return;
@@ -1129,6 +1239,7 @@ window.THREE_LIB.then(T => {
     trail.material.opacity=.85*clamp((.26-age)/.09,0,1);
   }
   G3D.motion=()=>({points:samples.length,arm:hero.userData.joints.armR.rotation.toArray().slice(0,3),
+    lake:Object.keys(school||{}).filter(key=>school[key].visible),
     body:hero.userData.joints.body.rotation.toArray().slice(0,3),blocks:chunks.size,geometries:rd.info.memory.geometries});
   const rings = pool(4, () => flat(new T.RingGeometry(0.82, 1, 36).rotateX(-Math.PI / 2), '#ffffff', 0.7));
   let nextBit = 0, shake = 0;
@@ -1183,7 +1294,7 @@ window.THREE_LIB.then(T => {
     cam.position.copy(eye); cam.lookAt(aim.x, 0, aim.z); cam.updateMatrixWorld();
     sun.target.position.set(Math.round(aim.x), 0, Math.round(aim.z)); sun.position.set(sun.target.position.x - 12, 24, sun.target.position.z + 9);
 
-    drawFriends(g.others,t,dt);
+    drawFriends(g.others,t,dt,pr<=.75 && Land.here(g)==='12:aamu');
     hero.position.set(h.x, 0, h.z); hero.rotation.y = h.a;
     hero.blade=sword; dressGear(hero,h.path,g.sword);
     pose(hero,t,h.move,h,dt);

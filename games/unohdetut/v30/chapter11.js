@@ -3,6 +3,7 @@ Chapters.add(11,()=>{
   const area='11:selka';
   const map=Array.from({length:54},(_,z)=>Array.from({length:54},(_,x)=>{
     if(x===26 && (z===49 || z===3)) return 'F';
+    if(z<2 && (x===26 || x===27)) return ',';
     if(z>=52 && (x===26 || x===27)) return ',';
     if(x<2 || x>51 || z<2 || z>51) return z<2?'o':'~';
     return '=';
@@ -72,8 +73,8 @@ Chapters.add(11,()=>{
     'Kipinä valaisee kiven sisältä. Toisella puolella Päivätär nostaa kätensä Paulan kättä vasten.',
     'Paula: Tuolla on sama viiva.',
     'Kallio on yhä kiinni. Sen sisältä kuuluu, kuinka joku vetää henkeä.',
-    'Luku 11 päättyy. Kannat kipinää. Voit auttaa järven väkeä ja palata vanhoille tulille.');
-  const goals=steps.map(s=>s.label||s.name+' · '+(s.i+1)+'/8').concat('Kipinä tallessa · auta järven väkeä');
+    'Luku 11 päättyy. Vie kipinä pohjoiseen. Voit palata auttamaan järven väkeä.');
+  const goals=steps.map(s=>s.label||s.name+' · '+(s.i+1)+'/8').concat('Avaa kallio · pohjoiseen');
   // One continuous course, including the seam. The fish slows at each
   // breach and darts away again. No join or personal step can reset it.
   const route=[7,4,1,2,5,8,7,6,3,4,5,2,1,0,3,6];
@@ -97,7 +98,7 @@ Chapters.add(11,()=>{
   function now(g) { return g.lakeTime??g.serverTime??0; }
   function target(g) {
     const s=steps[g.q];
-    if(!s) return;
+    if(!s) return Land.entry(12);
     if(!s.action) return Land.point({area,x:s.x*CELL,z:s.z*CELL});
     const pass=Math.floor(now(g)/8);
     return aim(s,g.heroes[0].caught===pass?pass+1:pass);

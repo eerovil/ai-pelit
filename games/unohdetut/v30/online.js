@@ -198,7 +198,7 @@ const WorldLink = (() => {
     for (const key of ['mx','mz']) out[key]=Math.round((inp[key]||0)*20)/20;
     // Tiny changes either side of one quantisation boundary can otherwise
     // send ten corrections a second on a straight glide. Predict what we send.
-    if(game.chapter===11 && Land.here(game)==='11:selka' && Math.hypot(out.mx,out.mz)>.8 &&
+    if((game.chapter===11 && Land.here(game)==='11:selka' || game.chapter===12 && Land.here(game)==='12:aamu') && Math.hypot(out.mx,out.mz)>.8 &&
        Math.hypot(out.mx-previousInput.mx,out.mz-previousInput.mz)<.08) {
       out.mx=previousInput.mx; out.mz=previousInput.mz;
     }
@@ -271,6 +271,7 @@ const WorldLink = (() => {
   function predictionView(shots) {
     const view={...game,foes:aim,predict:true,shots,fx:[]};
     const lake=game.chapter===11 && Land.here(game)==='11:selka' && Chapters.get(11);
+    if(game.chapter===12 && Land.here(game)==='12:aamu') view.catchTarget=Chapters.get(12).strikeTarget(game);
     if(lake && lake.steps[game.q]?.action==='h') view.catchTarget=lake.course(game.lakeTime);
     return view;
   }
@@ -372,12 +373,12 @@ const WorldLink = (() => {
     // Only the server can complete a conversation.
     const before={chapter:game.chapter,q:game.q,fire:game.fire,sword:game.sword};
     const {story:{step:q},met,sword,fire,open,rest,rev}=s.save;
-    Object.assign(game,{chapter:s.save.story.chapter,q,met,sword,fire,open});
-    Object.assign(game,{through:s.through,sampo:s.sampo,mill:s.save.story.mill,first:s.save.story.first,seen:s.save.story.seen,ferry:s.ferry,call:s.call,
+    Object.assign(game,{chapter:s.save.story.chapter,q,met:met||[],sword,fire,open});
+    Object.assign(game,{through:s.through,sampo:s.sampo,sun:s.save.story.sun,mill:s.save.story.mill,first:s.save.story.first,seen:s.save.story.seen,ferry:s.ferry,call:s.call,
       waves:s.waves||[],serverTime:s.t,received:performance.now()});
     // Advance continuously between snapshots. Ease packet jitter rather than
     // jumping back on each arrival. A new connection can have a new epoch.
-    if(game.chapter===11 && (change || !synced || game.lakeTime===undefined ||
+    if(game.chapter>=11 && (change || !synced || game.lakeTime===undefined ||
         Math.abs(game.lakeTime-s.t)>1 || s.age===undefined)) game.lakeTime=s.t;
     if(game.seek!==undefined && s.hero.path.quests[game.seek]===4) delete game.seek;
     game.population=s.population;
@@ -423,12 +424,12 @@ const WorldLink = (() => {
       storyChanged(before);
       if(reply && s.result.ok && s.result.ending && actionName?.startsWith('ending:') && actionName.endsWith(':'+s.result.ending))
         cards(Chapters.get(4).endings[s.result.ending-1].lines);
-      if(mode==='talk' && (talkTo==='lautta' || talkTo==='sampo' && !game.mill) && lineAt>=lines.length) showFerry();
+      if(mode==='talk' && (talkTo==='aamu' || talkTo==='lautta' || talkTo==='sampo' && !game.mill) && lineAt>=lines.length) showFerry();
       if (game.fx.length) happened();
     }
   }
   function advanceLake(dt) {
-    if(game.chapter===11 && game.lakeTime<game.serverTime+1) {
+    if(game.chapter>=11 && game.lakeTime<game.serverTime+1) {
       const expected=game.serverTime+(performance.now()-game.received)/1000;
       game.lakeTime+=dt*(1+clamp((expected-game.lakeTime)*3,-.15,.15));
     }
@@ -436,7 +437,7 @@ const WorldLink = (() => {
   let lastDraw;
   function draw() {
     for (const tr of tracks.values()) Object.assign(tr.body,tr.at());
-    if (ready && game.chapter===11) {
+    if (ready && game.chapter>=11) {
       // Menus stop local input ticks, but the shared chase continues.
       const now=performance.now();
       if(mode!=='play' && lastDraw!==undefined) advanceLake(clamp((now-lastDraw)/1000,0,.1));
