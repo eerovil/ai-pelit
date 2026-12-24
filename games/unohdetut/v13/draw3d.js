@@ -241,8 +241,8 @@ window.THREE_LIB.then(T => {
   for (const id in FOLK) { folk[id] = shade(make(FOLK[id])); folk[id].scale.setScalar(FOLK[id].s); folk[id].visible = false; scene.add(folk[id]); }
   const sword = new T.Mesh(join([[box, '#e8eef6', 0, 0.62, 0, 0.09, 1.05, 0.03], [box, '#c79a3e', 0, 0.1, 0, 0.34, 0.07, 0.09], [box, '#5a3b28', 0, -0.04, 0, 0.06, 0.24, 0.06]]), solid);
   sword.castShadow = true;
-  const bow=join([[rod,'#ebac55',0,.32,.12,.05,.79,.05,.34],
-    [rod,'#ebac55',0,-.32,.12,.05,.79,.05,-.34],[rod,'#ffffe5',0,0,.25,.012,1.35,.012]]);
+  const bow=join([[rod,'#ebac55',0,.32,-.12,.05,.79,.05,-.34],
+    [rod,'#ebac55',0,-.32,-.12,.05,.79,.05,.34]]);
   const staff=join([[rod,'#845aa4',0,.27,0,.064,1.55,.064],[ball,'#8efffb',0,1.1,0,.19]]);
   const mantle=join([[box,'#168686',0,1.22,-.23,.86,.27,.54],
     [box,'#125368',0,.85,-.37,.78,.76,.12,.19],[box,'#edc467',0,.48,-.44,.78,.08,.13]]);
@@ -251,7 +251,7 @@ window.THREE_LIB.then(T => {
     const blade=f.blade;
     if(!f.coat) {
       f.coat=new T.Mesh(mantle,solid);
-      f.add(f.coat);
+      f.userData.joints.body.add(f.coat);
       f.gem=new T.Mesh(gem,solid);
       blade.add(f.gem);
     }
@@ -264,16 +264,16 @@ window.THREE_LIB.then(T => {
   }
   const steel=sword.geometry;
   const friends = [];
-  function drawFriends(others,t) {
+  function drawFriends(others,t,dt) {
     for (const f of friends) f.visible=false;
     for (const o of others || []) {
       const pt=G3D.project(o.x,1,o.z);
       if (!pt || pt[0]<-100 || pt[0]>vw+100 || pt[1]<-100 || pt[1]>vh+100) continue;
-      let f=friends.find(body=>!body.visible && body.outfit===o.outfit);
+      let f=friends.find(body=>!body.visible && body.outfit===o.outfit && body.player===o.id);
       if (!f) {
         f=make(AiPelitOutfits.get(o.outfit));
-        f.outfit=o.outfit;
-        const blade=sword.clone();
+        f.outfit=o.outfit; f.player=o.id;
+        const blade=sword.clone(false);
         f.userData.joints?.elbR.add(blade);
         f.blade=blade;
         scene.add(f);
@@ -282,8 +282,12 @@ window.THREE_LIB.then(T => {
       f.visible=true;
       dressGear(f,o,o.sword);
       f.position.set(o.x,0,o.z);
-      f.rotation.set(o.hp<=0?-1.4:0,o.a,0,'YXZ');
-      pose(f,t,o.move,o);
+      f.rotation.y=o.a;
+      pose(f,t,o.move,o,dt);
+    }
+    for(let i=friends.length-1;i>=0;i--) if(!friends[i].visible){
+      scene.remove(friends[i]);
+      friends.splice(i,1);
     }
   }
   let hero = null;
@@ -292,27 +296,159 @@ window.THREE_LIB.then(T => {
     hero = shade(make(o || { top: '#2f6fd0' })); hero.scale.setScalar(1.05); scene.add(hero);
     const J = hero.userData.joints; if (J) { sword.position.set(0, -0.3, 0.05); sword.rotation.set(Math.PI / 2, 0, 0); J.elbR.add(sword); }
   };
-  function pose(f, t, move, h) {
-    const J = f.userData.joints; if (!J) return;
-    const s = Math.sin(t * 11) * 0.75 * move;
-    J.legL.rotation.x = s; J.legR.rotation.x = -s; J.kneeL.rotation.x = Math.max(0, -s) * 0.9; J.kneeR.rotation.x = Math.max(0, s) * 0.9;
-    J.armL.rotation.set(-s * 0.8, 0, -0.08); J.armR.rotation.set(s * 0.6, 0, 0.08); J.elbL.rotation.x = J.elbR.rotation.x = -0.3;
-    J.body.rotation.set(move * 0.1, 0, 0); J.body.position.y = Math.abs(Math.sin(t * 11)) * 0.05 * move;
-    if (!h) return;
-    if (h.swing > 0) {
-      if (Saga.kind(h.path || h)>=2) { J.armR.rotation.x=-1.55; J.elbR.rotation.x=0; J.armL.rotation.x=-1.1; return; }
-      const age=HERO.hit-h.swing;
-      const ease=x=>{ x=clamp(x,0,1); return x*x*(3-2*x); };
-      const lift=ease(age/.08)*(1-ease((age-.165)/.092));
-      const cut=ease((age-.043)/.125),over=h.combo===2;
-      const sweep=(h.combo===1?-1:1)*(2*cut-1);
-      const blend=(a,b)=>a+(b-a)*lift;
-      J.armR.rotation.set(blend(s*.6,over?-2.8+2.35*cut:-1.35),0,blend(.08,over?-.18:-sweep*1.04));
-      J.elbR.rotation.x=blend(-.3,-.08);
-      J.body.rotation.set(blend(move*.1,over?-.18+.57*cut:.14),over?0:-.62*sweep*lift,0);
-      J.armL.rotation.x=blend(-s*.8,over?-.95+.8*cut:.45*sweep);
-    } else if (h.wordT > 0) J.armL.rotation.x = -1.6;
-    if (h.dodge > 0) J.body.rotation.x = 0.8;
+  const ease=x=>{ x=clamp(x,0,1); return x*x*(3-2*x); };
+  const target=new T.Quaternion(), angles=new T.Euler();
+  const cord=join([[rod,'#fff6ca',0,0,0,.019,1,.019]]);
+  const shaft=join([[box,'#ffcf74',0,0,.54,.066,.066,1.08],
+    [cone,'#edfaff',0,0,1.13,.13,.28,.13,Math.PI/2],
+    [box,'#fa7842',0,0,.08,.04,.16,.17]]);
+  const spark=new T.MeshBasicMaterial({color:0x9fffff,toneMapped:false});
+
+  function ranged(f,kind,h,pull,kick,cast,age) {
+    const blade=f.blade, J=f.userData.joints;
+    if (kind>=2 && !f.nock) {
+      f.cords=[new T.Mesh(cord,fireMat),new T.Mesh(cord,fireMat)];
+      f.nock=new T.Mesh(shaft,fireMat);
+      f.glow=new T.Mesh(ball,spark);
+      f.glow.position.y=1.1;
+      blade.add(...f.cords,f.nock,f.glow);
+    }
+    if (!f.nock) return;
+    const bowOut=kind===2 && h.hp>0;
+    f.glow.visible=kind===3 && (h.swing>0 || cast>0);
+    f.glow.scale.setScalar(.12+.22*Math.max(cast,ease(age/.1)*(1-ease((age-.1)/.18))));
+    f.nock.visible=bowOut && !h.dodge && (h.draw>0 || h.swing<=.12) && !(h.action===5 && h.wordT>.25);
+    for(const c of f.cords) c.visible=kind===2;
+    if(kind<2) return;
+    // Keep the grip in the palm while the forearm lifts under it.
+    blade.quaternion.multiplyQuaternions(J.armR.quaternion,J.elbR.quaternion).invert();
+    if(kind===2) blade.rotateY(-J.body.rotation.y);
+    blade.rotateZ(kind===2?-.52+.26*pull:-.18);
+    blade.rotateX(kind===2?-.15*kick:.46-.85*cast);
+    if(kind!==2) return;
+    // The string ends stay on the curved limbs. Only its centre is pulled back.
+    const z=-.25-.35*pull+.065*kick;
+    f.nock.position.z=z;
+    for(let i=0;i<2;i++){
+      const c=f.cords[i], y=i?.68:-.68;
+      c.position.set(0,y/2,(z-.25)/2);
+      c.rotation.x=Math.atan((-.25-z)/y);
+      c.scale.y=Math.hypot(y,z+.25);
+    }
+  }
+
+  // Solve the two arm segments in torso space. Keep the elbow out to
+  // the side as the hand travels from the relaxed string to the cheek.
+  const downAxis=new T.Vector3(0,-1,0), reach=new T.Vector3(), bend=new T.Vector3();
+  function drawHand(f,J,dt){
+    reach.copy(f.nock.position);
+    for(const part of [f.blade,J.elbR,J.armR]) reach.applyQuaternion(part.quaternion).add(part.position);
+    reach.sub(J.armL.position);
+    const d=clamp(reach.length(),.04,.559);
+    const along=(d*d+.27*.27-.29*.29)/(2*d);
+    reach.normalize();
+    bend.set(-1,-.55,0);
+    bend.addScaledVector(reach,-bend.dot(reach)).setLength(Math.sqrt(.27*.27-along*along));
+    bend.addScaledVector(reach,along);
+    target.setFromUnitVectors(downAxis,bend.normalize());
+    J.armL.quaternion.rotateTowards(target,24*dt);
+    reach.multiplyScalar(d).addScaledVector(bend,-.27);
+    target.copy(J.armL.quaternion).invert();
+    reach.applyQuaternion(target).normalize();
+    J.elbL.quaternion.rotateTowards(target.setFromUnitVectors(downAxis,reach),24*dt);
+  }
+
+  function pose(f,t,move,h,dt) {
+    const J=f.userData.joints;
+    if(!J) return;
+    if(!h) { J.elbL.rotation.x=J.elbR.rotation.x=-.3; return; }
+    const m=f.motion??={x:h.x,z:h.z,phase:0,speed:0,fall:0,hit:0,hp:h.hp};
+    const distance=Math.hypot(h.x-m.x,h.z-m.z);
+    const mix=1-Math.exp(-22*dt);
+    m.x=h.x; m.z=h.z;
+    if(h.hp<m.hp) m.hit=.3;
+    m.hp=h.hp;
+    m.hit=Math.max(0,m.hit-dt);
+    m.fall=clamp(m.fall+(h.hp<=0?dt:-dt)*2.6,0,1);
+    const fall=ease(m.fall), hit=Math.sin(Math.PI*m.hit/.3)*(1-fall);
+    const leap=Math.sin(Math.PI*clamp(h.dodge/HERO.dodge,0,1));
+    // One half-cycle covers the planted foot's travel under the hips.
+    if(!h.dodge && distance<1) m.phase+=distance*Math.PI/1.14;
+    m.speed+=(Math.min(move,distance/Math.max(.001,dt*1.6))-m.speed)*mix;
+    const run=m.speed*(1-leap)*(1-fall), stride=Math.sin(m.phase)*run;
+    const breath=Math.sin(t*2.7), kind=Saga.kind(h.path||h);
+    const age=HERO.hit-h.swing, cut=ease((age-.043)/.125);
+    const attack=h.swing>0?ease(age/.08)*(1-ease((age-.165)/.092)):0;
+    const pull=h.draw>0?clamp(1-h.draw/.26,0,1):0;
+    const kick=h.swing>0 && !h.draw?1-ease(age/.21):0;
+    const cast=h.wordT>0?ease((.45-h.wordT)/.105)*ease(h.wordT/.23):0;
+    const thrust=kind===3?Math.max(attack,cast):0;
+    let pitch=.14*run+.022*breath, yaw=-.13*stride, tilt=0;
+    let right=.62*stride, left=-.65*stride, rz=.12, lz=-.12;
+    let elbow=-.42-.35*run, free=-.35-.35*run, brace=0;
+    if(kind===2){
+      brace=Math.max(pull,kick,cast);
+      right=-.91-.63*brace+.12*stride; rz=-.5+.18*brace;
+      elbow=-.25+.21*brace;
+      left=-.78-.48*brace-.16*stride; lz=.69-.6*brace;
+      free=-.65-1.42*pull+.27*kick;
+      yaw+=-.48*brace; pitch-=.2*kick;
+    } else if(kind===3){
+      right=-.32+.22*stride-thrust*(1.9-.81*cut);
+      elbow=-.82+.73*thrust; rz=.3+.3*thrust;
+      left+=.72*thrust; pitch+=.34*cut*thrust; yaw-=.43*thrust;
+      brace=thrust;
+    } else if(attack){
+      const over=h.combo===2, sweep=(h.combo===1?-1:1)*(2*cut-1);
+      right+=((over?-2.8+2.35*cut:-1.35)-right)*attack;
+      rz+=((over?-.18:-sweep*1.04)-rz)*attack;
+      elbow+=(-.08-elbow)*attack;
+      pitch+=((over?-.18+.57*cut:.18)-pitch)*attack;
+      yaw-=over?0:.62*sweep*attack;
+      left+=((over?-.95+.8*cut:.45*sweep)-left)*attack;
+      brace=attack;
+    }
+    if(cast){
+      if(h.action===2){
+        yaw+=1.38*Math.sin((.45-h.wordT)*15)*cast;
+        rz+=1.35*cast; lz-=1.1*cast;
+      } else if(h.action===11){
+        left-=cast; free-=cast; lz+=.85*cast; pitch+=.3*cast;
+      } else if(h.action===5){
+        right-=.31*cast; left+=.72*cast; tilt-=.29*cast;
+      } else {
+        left-=(h.action===8?2.45:1.75)*cast;
+        lz-=.45*cast; yaw+=.42*cast; tilt+=.19*cast;
+      }
+    }
+    // Ease toward the current target even if a packet skips the wind-up or
+    // a dodge cancels a charged shot. Limit angular travel in real time.
+    const turn=(joint,x,y=0,z=0)=>{
+      target.setFromEuler(angles.set(x,y,z));
+      const q=joint.quaternion, angle=q.angleTo(target);
+      if(angle>1e-6) q.rotateTowards(target,Math.min(26*dt,angle*(1-Math.exp(-48*dt))));
+    };
+    turn(J.body,(pitch+.91*leap-.42*hit)*(1-fall)-1.48*fall,yaw*(1-fall),tilt+.24*hit);
+    turn(J.head,-.55*leap+.2*hit+.3*fall,-.68*yaw,.04*breath);
+    turn(J.armR,right+.92*leap+.35*hit,0,rz+.67*fall);
+    turn(J.elbR,elbow-.55*leap);
+    for(const side of [-1,1]){
+      const knee=.08+.84*Math.max(0,side*Math.cos(m.phase))*run+.28*brace+
+        (side>0?1.52:.63)*leap+.45*hit+.48*fall;
+      turn(side>0?J.legR:J.legL,-.78*side*stride-knee*.52+side*(.29*brace+.81*leap),0,side*(.08+.17*brace));
+      turn(side>0?J.kneeR:J.kneeL,knee);
+    }
+    // Pivot around the hips rather than sending the head a metre ahead.
+    const p=J.body.position;
+    p.y+=(.018*breath+.068*run*Math.abs(Math.sin(m.phase))-.07*brace+
+      .24*leap*leap-.11*leap-.12*hit+.25*fall-p.y)*mix;
+    p.z=-.66*Math.sin(J.body.rotation.x)*(1-fall);
+    ranged(f,kind,h,pull,kick,thrust,age);
+    if(kind===2 && f.nock.visible && !cast && !hit) drawHand(f,J,dt);
+    else {
+      turn(J.armL,left-.54*leap,0,lz-.82*fall-.5*hit);
+      turn(J.elbL,free-.5*hit);
+    }
   }
 
   // ---- Enemies: a body and legs each ----
@@ -350,24 +486,36 @@ window.THREE_LIB.then(T => {
   const LEGS = { susi: [[-0.15, 0.5, 0.35], [0.15, 0.5, 0.35], [-0.15, 0.5, -0.4], [0.15, 0.5, -0.4]], hirvi: [[-0.45, 1.6, 0.8], [0.45, 1.6, 0.8], [-0.45, 1.6, -1], [0.45, 1.6, -1]] };
   const beasts = new Map();
   function beast(f) {
-    let b = beasts.get(f);
+    // Snapshots replace objects. Match the movement tracks in online.js.
+    const id=f.life??[f.kind,f.x0,f.z0].join();
+    let b = beasts.get(id);
     if (b) return b;
     b = new T.Group(); b.userData.body = new T.Mesh(BODY[f.kind], solid); b.userData.body.castShadow = true; b.add(b.userData.body);
     b.userData.legs = (LEGS[f.kind] || []).map(([x, y, z]) => { const l = new T.Mesh(LEG[f.kind], solid); l.position.set(x, y, z); l.castShadow = true; b.add(l); return l; });
     b.userData.x = f.x; b.userData.z = f.z; b.userData.walk = 0;
-    scene.add(b); beasts.set(f, b); return b;
+    scene.add(b); beasts.set(id, b); return b;
   }
-  function drawBeast(f, t) {
+  function drawBeast(f, t, dt) {
     const b = beast(f), u = b.userData, gone = Math.hypot(f.x - u.x, f.z - u.z);
     u.walk += Math.min(1, gone) * (KIND[f.kind].boss ? 1.6 : 4); u.x = f.x; u.z = f.z;
     b.scale.setScalar(f.giant?1.45:1);
     b.position.set(f.x, f.kind === 'halla' ? 0.25 + Math.sin(t * 3 + f.x0) * 0.12 : 0, f.z);
     b.rotation.set(0, f.a, 0);
-    const mat = solid; u.body.material = mat;
-    const w = f.st === 'wind' ? 1 - Math.max(0, f.t) / f.t0 : 0;
-    u.body.rotation.x = f.st === 'stun' ? 0.25 + Math.sin(t * 9) * 0.05 : f.kind === 'susi' ? w * 0.25 - (f.st === 'act' ? 0.3 : 0) : (KIND[f.kind].ai||f.kind) === 'kanto' ? -w * 0.35 : w * 0.2;
-    u.body.position.y = f.kind === 'susi' ? -w * 0.15 : (KIND[f.kind].ai||f.kind) === 'kanto' ? Math.abs(Math.sin(u.walk)) * 0.08 : 0;
-    u.legs.forEach((l, i) => { l.material = mat; l.rotation.x = Math.sin(u.walk + (i === 0 || i === 3 ? 0 : Math.PI)) * 0.55 * (f.st === 'chase' || f.st === 'act' || f.st === 'home' ? 1 : 0.1); });
+    b.visible=true;
+    const wind=f.st==='wind'?ease(1-f.t/f.t0):0;
+    const wolf=f.kind==='susi', act=f.st==='act', stun=f.st==='stun';
+    const mix=1-Math.exp(-17*dt), beat=Math.sin(t*3+f.x0);
+    const rock=stun?.25+.05*beat:act?(wolf?-.32:.18):
+      (wolf?.29:-.21)*wind+.025*beat;
+    u.body.rotation.x+=(rock-u.body.rotation.x)*mix;
+    const rise=(wolf && act?.19:0)-.14*wind+.03*beat+.07*Math.abs(Math.sin(u.walk));
+    u.body.position.y+=(rise-u.body.position.y)*mix;
+    u.body.scale.y+=((1-.09*wind+(act?.05:0))-u.body.scale.y)*mix;
+    u.legs.forEach((leg,i)=>{
+      const step=Math.sin(u.walk)*(i===0 || i===3?1:-1);
+      const swing=wolf && act?(i<2?-.96:.87):step*Math.min(.59,gone/Math.max(.001,dt)*.18);
+      leg.rotation.x+=(swing-leg.rotation.x)*mix;
+    });
   }
 
   // ---- The ground paint that warns, and the things that fly ----
@@ -456,9 +604,10 @@ window.THREE_LIB.then(T => {
     cam.position.copy(eye); cam.lookAt(aim.x, 0, aim.z); cam.updateMatrixWorld();
     sun.target.position.set(Math.round(aim.x), 0, Math.round(aim.z)); sun.position.set(sun.target.position.x - 12, 24, sun.target.position.z + 9);
 
-    drawFriends(g.others,t);
-    hero.position.set(h.x, 0, h.z); hero.rotation.y = h.a; pose(hero,t,h.move,h);
-    hero.rotation.x = h.hp <= 0 ? -1.4 : 0; hero.visible = h.hp <= 0 || h.hurt <= 0 || Math.floor(t * 16) % 2 === 0; hero.blade=sword; dressGear(hero,h.path,g.sword);
+    drawFriends(g.others,t,dt);
+    hero.position.set(h.x, 0, h.z); hero.rotation.y = h.a;
+    hero.blade=sword; dressGear(hero,h.path,g.sword);
+    pose(hero,t,h.move,h,dt);
     bladeTrail(h,t);
 
     for (const s of SPOTS) if (folk[s.id]) {
@@ -468,8 +617,9 @@ window.THREE_LIB.then(T => {
       f.position.set((s.x+u)*CELL,0,(s.z+v)*CELL); const d = Math.hypot(h.x - f.position.x, h.z - f.position.z);
       f.rotation.y = d < 5 ? Math.atan2(h.x - f.position.x, h.z - f.position.z) : 0; pose(f, t + s.x, 0); f.userData.joints && (f.userData.joints.body.position.y = Math.sin(t * 2 + s.x) * 0.015);
     }
-    for (const f of g.foes) drawBeast(f, t);
-    for (const [f, b] of beasts) if (!g.foes.includes(f)) { scene.remove(b); beasts.delete(f); }
+    for(const b of beasts.values()) b.visible=false;
+    for (const f of g.foes) drawBeast(f, t, dt);
+    for (const [f, b] of beasts) if (!b.visible) { scene.remove(b); beasts.delete(f); }
     [discs, fills, lanes].forEach(p => p.forEach(o => { o.visible = false; }));
     let di = 0, li = 0;
     for (const f of g.foes) {
