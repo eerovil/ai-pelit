@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="fi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <title>Etsi tontut</title>
+    <style>
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #17284a; color: #fff; font-family: system-ui, sans-serif; -webkit-tap-highlight-color: transparent; }
+      [hidden] { display: none !important; }
+      button { font: 700 20px system-ui, sans-serif; border: 0; border-radius: 14px; color: #33261c; background: #ffd97a; min-height: 48px; padding: 6px 16px; touch-action: manipulation; }
+      button:active { background: #fff0c2; }
+      button:disabled { opacity: .45; }
+      #peli, #valikko, #loppu {
+        position: fixed; top: 0; right: 0; bottom: 0; left: 0; box-sizing: border-box;
+        padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+      }
+      /* The round: a bar above, the picture, a bar below (sideways everything in one bar). */
+      #peli { display: grid; grid-template: 46px 1fr 60px / 1fr; }
+      #ylos { display: flex; align-items: center; justify-content: flex-end; gap: 12px; padding: 0 12px 0 100px; }
+      #paikka { font-size: 18px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      #maara { font-size: 24px; font-weight: 800; color: #ffd97a; white-space: nowrap; }
+      #ala { display: flex; align-items: center; justify-content: center; min-height: 0; min-width: 0; overflow: hidden; touch-action: none; }
+      #kuva { display: block; touch-action: none; }
+      #alas { display: flex; align-items: center; gap: 8px; padding: 0 10px; }
+      #viesti { flex: 1; min-width: 0; font-size: 18px; line-height: 1.15; font-weight: 600; }
+      #joukkueet { display: flex; gap: 4px; }
+      #joukkueet span { min-width: 26px; text-align: center; padding: 3px 2px; border-radius: 8px; font-size: 19px; border: 3px solid transparent; }
+      #joukkueet .nyt { border-color: #fff; }
+      .vuorot #paikka { display: none; }
+      #valikkoon { background: #33507f; color: #fff; font-size: 18px; padding: 6px 12px; }
+      .hyppy { animation: hyppy .6s ease-out; }
+      @keyframes hyppy { 0% { transform: scale(.4); } 60% { transform: translateY(-22px) scale(1.18); } 100% { transform: none; } }
+      @media (prefers-reduced-motion: reduce) { .hyppy { animation: none; } }
+
+      #valikko { display: flex; }
+      #sisus { margin: auto; width: 100%; max-width: 420px; box-sizing: border-box; padding: 44px 16px 10px; display: grid; gap: 8px; }
+      h1 { margin: 0; font-size: 38px; line-height: 1; text-align: center; color: #ffd97a; }
+      #selitys { margin: 0; font-size: 18px; line-height: 1.25; text-align: center; min-height: 45px; }
+      .otsikko { font-size: 18px; font-weight: 700; margin: 2px 0 4px; }
+      .ryhma { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; }
+      .ryhma button { background: #33507f; color: #fff; font-size: 18px; padding: 4px; }
+      .ryhma.pelaajat { grid-template-columns: 2.4fr 1fr 1fr 1fr; }
+      .ryhma [aria-pressed="true"] { background: #ffd97a; color: #33261c; }
+      #paikat { display: grid; gap: 7px; }
+      #paikat button { display: flex; align-items: center; gap: 12px; text-align: left; background: #fff6e2; min-height: 52px; }
+      #paikat i { font-style: normal; font-size: 27px; } #paikat span { flex: 1; } #paikat em { font-style: normal; color: #27784a; font-size: 26px; }
+
+      #loppu { display: flex; background: rgba(12, 22, 44, .72); }
+      #kortti { margin: auto; width: min(92%, 400px); box-sizing: border-box; background: #fff6e2; color: #33261c; border-radius: 20px; padding: 18px; display: grid; gap: 10px; text-align: center; }
+      #kortti h2 { margin: 0; font-size: 26px; color: #b0262f; }
+      #kortti p { margin: 0; }
+      #tulos { display: grid; gap: 5px; font-size: 19px; font-weight: 700; }
+      .rivi { display: flex; justify-content: space-between; color: #fff; border-radius: 10px; padding: 6px 14px; }
+      #jutelkaa { font-size: 17px; font-weight: 600; } #juttu { font-size: 22px; line-height: 1.25; font-weight: 700; }
+      #lopusta { background: #e6d8b8; }
+
+      @media (orientation: landscape) and (max-height: 560px) {
+        #peli { grid-template: 50px 1fr / 1fr auto; }
+        #ylos { grid-area: 1 / 2; padding-left: 4px; }
+        #alas { grid-area: 1 / 1; padding-left: 100px; }
+        #ala { grid-area: 2 / 1 / 3 / 3; }
+        #paikka { display: none; }
+        #viesti { font-size: 17px; }
+        #alas button { min-height: 44px; }
+        #sisus { max-width: 720px; grid-template-columns: 1fr 1fr; column-gap: 18px; padding: 8px 16px; align-content: center; }
+        #sisus > * { grid-column: 1; }
+        #paikat { grid-column: 2; grid-row: 1 / span 5; align-self: center; }
+        #kortti { width: min(92%, 640px); padding: 12px 18px; gap: 7px; }
+        #kortti .napit { grid-auto-flow: column; }
+        #tulos { grid-template-columns: 1fr 1fr; } #tulos p { grid-column: 1 / 3; }
+      }
+      .napit { display: grid; gap: 8px; }
+    </style>
+  </head>
+  <body>
+    <main id="peli" hidden>
+      <div id="ylos"><span id="paikka"></span><span id="joukkueet"></span><span id="maara"></span></div>
+      <div id="ala"><svg id="kuva" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Joulukuva, johon tontut ovat piiloutuneet"></svg></div>
+      <div id="alas"><button id="valikkoon" type="button">Valikko</button><span id="viesti" role="status"></span><button id="vihje" type="button">Vihje</button></div>
+    </main>
+    <section id="valikko">
+      <div id="sisus">
+        <h1>Etsi tontut</h1>
+        <p id="selitys"></p>
+        <div id="valinnat">
+          <div class="otsikko">Pelaajat</div>
+          <div class="ryhma pelaajat"><button type="button" data-pelaajat="1">Yhdessä</button><button type="button" data-pelaajat="2">2</button><button type="button" data-pelaajat="3">3</button><button type="button" data-pelaajat="4">4</button></div>
+          <div class="otsikko">Tontut</div>
+          <div class="ryhma"><button type="button" data-taso="helppo">Helppo</button><button type="button" data-taso="vaikea">Vaikea</button></div>
+        </div>
+        <div id="paikat"></div>
+      </div>
+    </section>
+    <section id="loppu" hidden>
+      <div id="kortti">
+        <h2 id="loppuotsikko"></h2>
+        <div id="tulos"></div>
+        <p id="jutelkaa">Jutelkaa hetki:</p>
+        <p id="juttu"></p>
+        <div class="napit"><button id="seuraava" type="button"></button><button id="lopusta" type="button">Valikko</button></div>
+      </div>
+    </section>
+    <script src="kuvat.js"></script>
+    <script src="peli.js"></script>
+    <script src="../../../back.js"></script>
+  </body>
+</html>
