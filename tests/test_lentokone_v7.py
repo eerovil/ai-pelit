@@ -292,7 +292,8 @@ def test_a_landing_is_kept_when_the_page_reloads_during_the_banner(site, context
 def test_a_crash_is_not_resumed_when_the_page_reloads_during_the_banner(site, context):
     page = open_game(site, context)
     go(page)
-    page.wait_for_timeout(1300)   # past the first checkpoint
+    # The checkpoint uses flight time, which advances by at most 0.1 s per frame.
+    page.wait_for_function("p.t >= 1.3", timeout=8000)
     assert page.evaluate("localStorage.getItem('ai-pelit:lentokone:lento')") is not None
     page.evaluate("() => { p.x = FIELDS[0].x + 300; p.z = FIELDS[0].z - 3000; p.y = groundAt(p.x, p.z) + 40; p.v = 50; p.ground = false; p.airborne = true; p.gear = false; p.gam = -0.3; p.pit = -0.3; }")
     page.wait_for_function("mode === 'fly' && result && !result.ok", timeout=8000)
