@@ -29,7 +29,7 @@ function openTopic(id) {
 }
 
 function restart() {
-  S = topic.id === 'palaa' ? newFire() : newWater(topic.id);
+  S = newScene(topic.id);
   knob = +$('saadin').value; trail = { m: null, path: [] }; said = '';
   show();
 }
@@ -43,10 +43,10 @@ function act() {
 function step(dt) {
   if (!S) return;
   const popped = S.popped, burned = S.burned;
-  if (topic.id === 'palaa') stepFire(S, knob, dt); else stepWater(S, knob, dt);
+  stepScene(S, knob, dt);
   if (S.popped !== popped) sound('kupla', 0.25, rnd(0.8, 1.2));
   if (S.burned !== burned) sound('suhahdus', 0.08, 0.8);
-  // The followed molecule keeps a tail; one that burned or flew away is let go.
+  // The followed molecule keeps a tail; one that flew away is let go.
   if (trail.m && !S.mols.includes(trail.m)) trail = { m: null, path: [] };
   if (trail.m) {
     const p = trail.path, q = p[p.length - 1];
@@ -61,7 +61,7 @@ function show() {
   if (text !== said) $('teksti').textContent = said = text;
   const v = topic.id === 'kiehuu' ? `${knob} % · vesi ${Math.floor(S.T + 0.1)} °C` : String(knob).replace('-', '−') + topic.saadin[4];
   if ($('arvo').textContent !== v) $('arvo').textContent = v;
-  const empty = topic.id === 'palaa' ? S.heat <= LIT : !S.mols.some(m => m.s !== 'g') && topic.id !== 'tiivistyy' || topic.id === 'suola' && !count(S, 'c');
+  const empty = topic.id === 'palaa' ? S.heat <= LIT : !S.mols.some(m => m.s !== 'g') && topic.id !== 'tiivistyy' || topic.id === 'suola' && S.dissolved;
   const b = topic.toiminto || 'Alusta';
   if ($('toiminto').textContent !== b) $('toiminto').textContent = b;
   $('toiminto').classList.toggle('kutsu', empty);

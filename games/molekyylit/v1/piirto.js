@@ -2,9 +2,10 @@
 // Drawing: the atoms once as pictures, then the enlarged world, and the everyday thing above it.
 const ATOMS = {
   O: [10, '#ff8d86', '#d8322f'], H: [6, '#ffffff', '#b9c6de'], C: [11, '#7c8596', '#2a303c'],
-  Na: [11, '#d3a6ff', '#7a3fd0'], Cl: [13, '#a8f0a0', '#2f9a45'],
+  Na: [9, '#d3a6ff', '#7a3fd0'], Cl: [15, '#a8f0a0', '#2f9a45'],
 };
-const LOOK = { na: [['Na', 0, 0]], cl: [['Cl', 0, 0]] };
+const LOOK = { na: [['Na', 0, 0]], cl: [['Cl', 0, 0]], H: [['H', 0, 0]], C: [['C', 0, 0]], O: [['O', 0, 0]] };
+const WATER = 0.76, LAYER = { H: 0, O: 1, C: 2 };
 const SPRITE = 4, sprites = {};      // sprites are drawn 4 times their size, for sharp screens
 
 function drawAtom(c, el, x, y, k = 1) {
@@ -44,48 +45,57 @@ function drawWorld(canvas, side, S, trail) {
       c.fillStyle = S.T < DEW ? '#8fd0ff' : '#c9b9a0'; c.globalAlpha = 0.55; c.fillRect(W - 44, 0, 44, W); c.globalAlpha = 1;
       c.save(); c.translate(W - 17, W / 2); c.rotate(-Math.PI / 2); c.textAlign = 'center'; c.fillStyle = '#fff'; c.font = '600 15px system-ui'; c.fillText(S.T < DEW ? 'kylmä lasi' : 'lasi', 0, 0); c.restore();
     } else {
-      const top = surface(S);
-      if (S.mols.some(m => m.s !== 'g')) { c.fillStyle = S.id === 'jaa' && S.T < 0 ? '#1d4a78' : '#12386b'; c.fillRect(EDGE, top - 4, W - 2 * EDGE, W - EDGE - top + 4); }
-      for (const b of S.bubbles) {
-        c.fillStyle = '#0a1730'; c.strokeStyle = '#79f4ff'; c.lineWidth = 4; c.beginPath(); c.arc(b.x, b.y, b.r, 0, 7); c.fill(); c.stroke();
-      }
       c.strokeStyle = '#7fa6dc'; c.lineWidth = 5; c.lineJoin = 'round';
       c.beginPath(); c.moveTo(EDGE - 4, 0); c.lineTo(EDGE - 4, W - EDGE + 4); c.lineTo(W - EDGE + 4, W - EDGE + 4); c.lineTo(W - EDGE + 4, 0); c.stroke();
-      c.strokeStyle = '#bfe4ff'; c.lineWidth = 4; c.beginPath();
-      for (const s of S.sites) if (s.m) for (const o of s.near) if (o.m && o.x >= s.x && Math.hypot(o.m.x - s.m.x, o.m.y - s.m.y) < 32) { c.moveTo(s.m.x, s.m.y); c.lineTo(o.m.x, o.m.y); }
-      c.stroke(); c.setLineDash([]);
     }
+    drawTogether(c, S);
   }
   if (trail && trail.m) {
     c.strokeStyle = '#ffe14d'; c.lineWidth = 2; c.globalAlpha = 0.7; c.beginPath();
     trail.path.forEach((p, i) => i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1])); c.stroke(); c.globalAlpha = 1;
     c.fillStyle = '#ffe14d66'; c.beginPath(); c.arc(trail.m.x, trail.m.y, 19, 0, 7); c.fill();
   }
-  // Keep the same molecule size through phase changes in each scene.
-  const waterSize = S.id === 'jaa' || S.id === 'suola' ? 0.84 : S.id === 'kiehuu' ? 0.88 : 1;
   // While atoms change places the rest fade back, and return as gently.
   const busy = S.react ? Math.max(0, ...S.react.map(r => Math.min(1, r.t / 0.3, (REACT - r.t) / 0.3))) : 0;
-  if (busy) c.globalAlpha = 1 - 0.45 * busy;
-  for (const m of S.mols) {
-    if (m.s === 'l' && S.id === 'tiivistyy') {
-      c.fillStyle = '#56bdff55'; c.beginPath(); c.arc(m.x, m.y, 18, 0, 7); c.fill();
-    }
+  const mols = S.react ? [...S.mols].sort((p, q) => LAYER[p.k] - LAYER[q.k]) : S.mols;
+  for (const m of mols) {
+    if (busy) c.globalAlpha = m.loose ? 1 : 1 - 0.45 * busy;
     const age = S.t - m.launch;
-    if (S.id === 'haihtuu' && m.s === 'g' && age < 1.1) {
+    if ((S.id === 'haihtuu' || S.id === 'kiehuu') && m.s === 'g' && age < 1.1) {
       c.strokeStyle = '#79f4ff'; c.lineWidth = 2; c.globalAlpha = 1 - age / 1.1;
       c.beginPath(); c.arc(m.x, m.y, 18, 0, 7); c.stroke(); c.globalAlpha = 1;
     }
-    drawMolecule(c, m.k, m.x, m.y, m.a, m.k === 'w' ? waterSize : 1);
-    if (S.id === 'suola' && m.k !== 'w' && m.s === 'l') {
-      c.strokeStyle = '#fff'; c.lineWidth = 1.6; c.beginPath(); c.arc(m.x, m.y, 14, 0, 7); c.stroke();
+    drawMolecule(c, m.k, m.x, m.y, m.a, m.k === 'w' ? WATER : 1);
+    if (m.kind.q) {
+      c.strokeStyle = m.k === 'na' ? '#fff' : '#0d3a18'; c.lineWidth = 2; c.beginPath(); c.moveTo(m.x - 4, m.y); c.lineTo(m.x + 4, m.y);
+      if (m.k === 'na') { c.moveTo(m.x, m.y - 4); c.lineTo(m.x, m.y + 4); }
+      c.stroke();
     }
   }
   c.globalAlpha = 1;
   if (S.react) for (const r of S.react) {
     const flash = Math.max(0, 1 - Math.abs(r.t / REACT - 0.45) * 3);
     if (flash) glow(c, r.x, r.y, 80, '255,214,90', flash * 0.55);
-    for (const a of r.atoms) { const [x, y] = atomAt(a, r.t); drawAtom(c, a.el, x, y); }
   }
+}
+
+// Water as one body: a soft patch round every molecule that has company. Where there is none, as
+// in a bubble or in the middle of ice's hexagon, the dark shows through: nothing is there. The lines
+// are the hydrogen bonds holding right now; in ice they stay, in water they come and go.
+function drawTogether(c, S) {
+  const wet = m => m.n > 0 || S.glass && m.x > S.right - 1.2 * L;
+  c.fillStyle = '#164680'; c.beginPath();
+  for (const m of S.mols) if (wet(m)) { c.moveTo(m.x, m.y); c.arc(m.x, m.y, 18.5, 0, 7); }
+  c.fill();
+  for (const ice of [false, true]) {
+    c.strokeStyle = ice ? '#c9ecff' : '#6fa9e6'; c.lineWidth = ice ? 4 : 2; c.setLineDash(ice ? [] : [3, 3]); c.beginPath();
+    for (let e = 0; e < S.list.length; e += 2) {
+      const p = S.list[e], q = S.list[e + 1];
+      if (S.bond[e / 2] > 0.4 && p.kind.water && q.kind.water && (S.T < 10 && S.id === 'jaa' && (p.s === 'i' || q.s === 'i')) === ice) { c.moveTo(p.x, p.y); c.lineTo(q.x, q.y); }
+    }
+    c.stroke();
+  }
+  c.setLineDash([]);
 }
 
 function glow(c, x, y, r, rgb, a) {
@@ -127,7 +137,7 @@ function steam(c, x, y, much, t) {
 
 const REAL = {
   jaa(c, S) {
-    const ice = count(S, 'i') / S.mols.length;
+    const ice = iced(S);
     const y = glass(c, -40, 0.7 + 0.08 * ice, '#3f8fe0');
     c.globalAlpha = ice; c.fillStyle = '#dff3ff'; c.fillRect(-63, y, 46, 74 - y);
     c.strokeStyle = '#9fcdf0'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(-58, y + 8); c.lineTo(-44, y + 22); c.lineTo(-50, y + 34); c.moveTo(-24, y + 6); c.lineTo(-34, y + 28); c.stroke(); c.globalAlpha = 1;
@@ -139,7 +149,7 @@ const REAL = {
     return [-40, y];
   },
   kiehuu(c, S, t) {
-    const level = 40 * (S.mols.length - count(S, 'g')) / 96;
+    const level = 40 * (S.mols.length - count(S, 'g')) / 100;
     c.fillStyle = '#33415e'; c.fillRect(-92, 74, 104, 8);
     c.fillStyle = `rgba(255,80,40,${S.knob / 100})`; c.fillRect(-78, 71, 76, 4);
     c.fillStyle = '#3f8fe0'; c.fillRect(-72, 69 - level, 64, level);
@@ -149,7 +159,7 @@ const REAL = {
     return [-52, 58];
   },
   tiivistyy(c, S) {
-    const wet = clamp(count(S, 'l') / 24, 0, 1);
+    const wet = clamp((onGlass(S) - 2) / 16, 0, 1);
     glass(c, -40, 0.8, S.T < DEW ? '#f59a3c' : '#d9823a');
     c.fillStyle = '#e2f4ff'; c.globalAlpha = wet;
     for (let i = 0; i < 16; i++) { c.beginPath(); c.ellipse(-58 + (i * 0.618 % 1) * 37, 19 + i * 3.2, 1.8, 2.8, 0, 0, 7); c.fill(); }
@@ -167,7 +177,7 @@ const REAL = {
   },
   suola(c, S) {
     glass(c, -40, 0.75, '#3f8fe0');
-    const left = count(S, 'c') / 20;
+    const left = count(S, 'c') / 16;
     c.fillStyle = '#fff';
     for (let i = 0; i < 24; i++) if (i / 24 < left) c.fillRect(-56 + (i % 9) * 3.6 + (i / 9 | 0) * 2, 70 - (i / 9 | 0) * 3.4, 3.4, 3.4);
     return [-40, 70];

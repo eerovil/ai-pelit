@@ -5,9 +5,9 @@ const AIHEET = [
   { id: 'jaa', emoji: '🧊', nimi: 'Jäätyminen', kysymys: 'Miksi vesi muuttuu jääksi?',
     saadin: ['Lämpötila', -20, 20, 10, ' °C'], selite: [VESI],
     teksti(S) {
-      const ice = count(S, 'i'), all = S.mols.length;
-      if (S.T < 0 && ice === all) return 'Jäätä! Molekyylit värisevät paikoillaan kuusikulmioissa. Väliin jää tyhjää, siksi jää vie enemmän tilaa kuin vesi – ja kelluu.';
-      if (S.T < 0) return 'Pakkasessa molekyylit hidastuvat ja tarttuvat toisiinsa. Katso, miten kuusikulmiot kasvavat pohjalta!';
+      const ice = iced(S);
+      if (S.T < 0 && ice > 0.7) return 'Jäätä! Molekyylit värisevät paikoillaan kuusikulmioissa. Keskelle jää tyhjää, siksi jää vie enemmän tilaa kuin vesi – ja kelluu.';
+      if (S.T < 0) return 'Pakkasessa molekyylit hidastuvat ja tarttuvat toisiinsa. Katso, miten kuusikulmiot syntyvät!';
       if (S.T === 0 && ice) return 'Tasan nollassa jää ja vesi voivat olla yhtä aikaa. Kumpaan suuntaan jatkat?';
       if (ice) return 'Jää sulaa: lämpö saa molekyylit värisemään niin kovaa, että ne irtoavat kuviosta.';
       return 'Vesi on nestettä: molekyylit ovat lähekkäin, mutta liukuvat koko ajan toistensa ohi. Vedä säädin pakkaselle!';
@@ -23,7 +23,7 @@ const AIHEET = [
   { id: 'kiehuu', emoji: '🍲', nimi: 'Kiehuminen', kysymys: 'Mitä kuplien sisällä on?',
     saadin: ['Levyn teho', 0, 100, 60, ' %'], selite: [VESI],
     teksti(S, ctl) {
-      if (!count(S, 'l') && !count(S, 'b')) return 'Kattila kiehui kuiviin. Kaikki vesi on nyt höyrynä ilmassa.';
+      if (!count(S, 'l')) return 'Kattila kiehui kuiviin. Kaikki vesi on nyt höyrynä ilmassa.';
       if (S.excess > 0) return 'Vesi kiehuu! Kuplassa on vesihöyryä. Kun kupla puhkeaa pinnalla, höyry pääsee ilmaan. Vesi pysyy 100 asteessa.';
       if (ctl * 0.13 > (S.T - 20) * 0.03 + 0.3) return 'Levy lämmittää vettä. Mitä kuumempaa vesi on, sitä kovempaa molekyylit liikkuvat.';
       return S.T > 30 ? 'Levy ei nyt riitä kiehumiseen. Lisää tehoa!' : 'Vesi on viileää ja molekyylit liikkuvat rauhallisesti. Laita levy päälle!';
@@ -31,10 +31,10 @@ const AIHEET = [
   { id: 'tiivistyy', emoji: '🥤', nimi: 'Tiivistyminen', kysymys: 'Miksi kylmä lasi kastuu?',
     saadin: ['Lasin lämpötila', 0, 30, 25, ' °C'], selite: [VESI],
     teksti(S) {
-      const wet = count(S, 'l');
+      const wet = onGlass(S) > 6;
       if (S.T >= DEW && wet) return 'Lasi lämpeni. Pisaroiden molekyylit saavat vauhtia ja lentävät takaisin ilmaan: lasi kuivuu.';
       if (S.T >= DEW) return 'Ilmassa on aina vesihöyryä, jota et näe. Lämpimästä lasista molekyylit kimpoavat pois. Jäähdytä lasi!';
-      if (wet < 8) return 'Kylmä lasi hidastaa siihen osuvia molekyylejä, ja ne jäävät kiinni lasin pintaan.';
+      if (onGlass(S) < 10) return 'Kylmä lasi hidastaa siihen osuvia molekyylejä, ja ne jäävät kiinni lasin pintaan.';
       return 'Molekyylit kerääntyvät pisaroiksi, jotka valuvat alas. Vesi ei tullut lasin läpi vaan ilmasta!';
     } },
   { id: 'palaa', emoji: '🔥', nimi: 'Palaminen', kysymys: 'Mitä tulessa tapahtuu?',
@@ -51,8 +51,8 @@ const AIHEET = [
     saadin: ['Veden lämpötila', 5, 90, 20, ' °C'], selite: [VESI, ['na', 'natrium'], ['cl', 'kloridi']],
     teksti(S) {
       const left = count(S, 'c');
-      if (!left) return 'Suola ei hävinnyt! Sen osaset ovat veden seassa niin pieninä, ettei niitä näe. Siksi vesi maistuu suolaiselta.';
-      if (left > 14) return 'Vesi vetää osasia irti suolakiteen reunoilta. Seuraa valkoisella ympyröityjä osasia!';
+      if (S.dissolved) return 'Suola ei hävinnyt! Sen osaset ovat veden seassa niin pieninä, ettei niitä näe. Siksi vesi maistuu suolaiselta.';
+      if (left > 11) return 'Vesi vetää osasia irti suolakiteen reunoilta. Plussat ja miinukset vetävät toisiaan puoleensa.';
       return S.T < 45 ? 'Vesimolekyylit ympäröivät irronneen osasen ja vievät sen mukanaan. Kokeile, mitä lämmin vesi tekee!'
         : 'Lämpimässä vedessä molekyylit liikkuvat nopeammin. Siksi ne irrottavat suolasta osasia tiuhempaan.';
     } },

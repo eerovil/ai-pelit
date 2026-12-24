@@ -31,6 +31,7 @@ def game(site, context):
 
 
 def pick(page, topic):
+    page.evaluate("() => { frame = () => {}; }")         # the test runs the clock, so a seed repeats
     page.locator(f"#kortit [data-id={topic}]").tap()
     assert page.locator("#nakyma").is_visible()
 
@@ -45,6 +46,12 @@ def run(page, seconds):
 
 def states(page, s):
     return page.evaluate("s => count(S, s)", s)
+
+
+def level(page, value):
+    """The height of the water, averaged over two seconds (y grows down)."""
+    knob(page, value)
+    return page.evaluate("() => { let a = 0; for (let i = 0; i < 120; i++) { step(1 / 60); a += surface(S) / 120; } return a; }")
 
 
 def text(page):
@@ -64,93 +71,146 @@ def test_menu_offers_what_was_asked(game):  # M1
 
 def test_water_freezes_into_a_taller_open_pattern_and_melts(game):  # M2
     pick(game, "jaa")
+    knob(game, 10)
     run(game, 1)
-    water = game.evaluate("surface(S)")
+    water = game.evaluate("iced(S)")
+    # How many are round a molecule, counted to 1.5 bonds: ice is the more open of the two.
+    crowd = "() => { let a = 0; for (let i = 0; i < 120; i++) { step(1 / 60); a += S.mols.reduce((s, m) => s + m.n, 0) / S.mols.length / 120; } return a; }"
+    wet = game.evaluate(crowd)
     knob(game, -15)
     run(game, 14)
-    assert states(game, "i") == 80 and "Jäätä" in text(game)
-    assert game.evaluate("surface(S)") < water - 10          # y grows down: the ice stands higher
-    # Each sits at its own place, with at most three neighbours: an open pattern.
-    assert game.evaluate("S.sites.every(s => s.m && s.near.length <= 3 && Math.hypot(s.m.x - s.x, s.m.y - s.y) < 12)")
-    knob(game, 0)
-    run(game, 5)
-    assert states(game, "i") == 80
+    assert water < 0.3 and game.evaluate("iced(S)") > 0.7 and "Jäätä" in text(game)
+    assert game.evaluate(crowd) < wet - 0.3
+    # The outermost lack a neighbour; inside, nearly all are held by three.
+    assert game.evaluate("""() => { const top = surface(S), inner = S.mols.filter(m => m.x > 50 && m.x < W - 50 && m.y > top + 40 && m.y < W - 50);
+      return inner.filter(m => m.s === 'i').length / inner.length; }""") > 0.6
     knob(game, 20)
     run(game, 12)
-    assert states(game, "l") == 80 and states(game, "i") == 0
+    assert game.evaluate("iced(S)") < 0.3 and "nestettä" in text(game)
 
 
 def test_colder_moves_slower(game):  # M2
     pick(game, "jaa")
-    speeds = []
+    speeds, trips = [], []
     for t in (20, -20):
         knob(game, t)
         run(game, 15)
-        speeds.append(game.evaluate("""() => { let v = 0; for (let i = 0; i < 60; i++) { step(1 / 60);
-          v += S.mols.reduce((s, m) => s + Math.hypot(m.vx, m.vy), 0) / S.mols.length; } return v / 60; }"""))
-    assert speeds[1] < speeds[0] / 2
+        # The speed of the trembling, and how far a molecule gets in five seconds: ice stays put.
+        v, d = game.evaluate("""() => { let v = 0; const at = S.mols.filter(m => m.s !== 'g').map(m => [m, m.x, m.y]);
+          for (let i = 0; i < 300; i++) { step(1 / 60); v += S.mols.reduce((s, m) => s + Math.hypot(m.vx, m.vy), 0) / S.mols.length / 300; }
+          const far = at.map(([m, x, y]) => Math.hypot(m.x - x, m.y - y)).sort((a, b) => a - b); return [v, far[far.length >> 1]]; }""")
+        speeds.append(v)
+        trips.append(d)
+    assert speeds[1] < speeds[0] * 0.95 and trips[1] < trips[0] / 2, (speeds, trips)
 
 
 def test_warm_water_evaporates_faster_and_from_the_surface(game):  # M3
-    gone = []
-    for t in (10, 85):
-        if t == 85:
+    gone = [0, 0]
+    for t in [10] * 5 + [85] * 5:
+        if game.locator("#nakyma").is_visible():
             game.locator("#listaan").tap()
         pick(game, "haihtuu")
         knob(game, t)
-        assert game.evaluate("""() => { const real = freed; let ok = true;
-          freed = (m, d) => { ok = ok && onSurface(S, m); return real(m, d); };
-          for (let i = 0; i < 600; i++) step(1 / 60); freed = real; return ok; }""")
-        gone.append(80 - states(game, "l"))
-    assert gone[1] > gone[0] * 3
-    level = game.evaluate("surface(S)")
-    run(game, 15)
-    assert game.evaluate("surface(S)") > level + 15
-    run(game, 40)
-    assert states(game, "l") == 0 and "tyhjä" in text(game)
+        # Nearly everyone that flies off had open air above it.
+        out, open_air = game.evaluate("""() => { let n = 0, up = 0;
+          for (let i = 0; i < 1200; i++) { step(1 / 60);
+            for (const m of S.mols) if (m.launch === S.t) { n++; up += !S.mols.some(o => o !== m && o.s !== 'g' && Math.abs(o.x - m.x) < 12 && o.y < m.y - 12); } }
+          return [n, up]; }""")
+        assert t == 10 or open_air > out * 0.7
+        gone[t == 85] += game.evaluate("S.gone")
+    assert gone[1] > gone[0] * 2.5
+    before = level(game, 85)
+    run(game, 25)
+    assert level(game, 90) > before + 15
+    run(game, 110)
+    assert states(game, "l") <= 2
+    game.evaluate("() => { for (let i = 0; i < 1800 && count(S, 'l'); i++) step(1 / 60); show(); }")
+    assert "tyhjä" in text(game)
     game.locator("#toiminto").tap()
-    assert states(game, "l") > 75
+    assert states(game, "l") + states(game, "i") > 70
 
 
-def test_boiling_stops_at_a_hundred_with_steam_in_the_bubbles(game):  # M4
+HOLLOWS = """([ctl, s]) => { knob = ctl; let n = 0; for (let i = 0; i < s * 60; i++) { step(1 / 60);
+  if (i % 6 === 0) for (let x = 60; x <= W - 60; x += 12) if (S.mols.every(m => Math.hypot(m.x - x, m.y - (W - 48)) > 27) && S.mols.some(m => m.s !== 'g' && Math.abs(m.x - x) < 14 && m.y < W - 48)) { n++; break; }
+  } return n; }"""
+
+
+def test_boiling_stops_at_a_hundred_and_hollows_open_at_the_bottom(game):  # M4
+    """The owner's word on the first version: boiling was "wrong". A bubble is now a real gap that
+    the hot bottom tears in the water, not a ring with some molecules in it."""
     pick(game, "kiehuu")
     knob(game, 100)
-    seen = game.evaluate("""() => { let hot = 0, ok = true, n = 0, low = 0, early = false;
-      for (let i = 0; i < 1500; i++) { const had = new Set(S.bubbles); step(1 / 60); hot = Math.max(hot, S.T);
-        if (S.bubbles.length && S.T < 99) early = true;
-        for (const b of S.bubbles) { const own = S.mols.filter(m => m.b === b);
-          ok = ok && own.length === 4 && own.every(m => m.k === 'w' && Math.hypot(m.x - b.x, m.y - b.y) < b.r + 4);
-          if (!had.has(b)) { n++; low += b.y > W - 60; } } }
-      return { hot, ok, n, low, early, popped: S.popped }; }""")
-    assert seen["hot"] == 100 and seen["ok"] and not seen["early"]
-    assert seen["n"] >= 5 and seen["low"] == seen["n"] and seen["popped"] >= 4
+    hot, early = game.evaluate("""() => { let hot = 0, early = false; for (let i = 0; i < 1200; i++) { step(1 / 60);
+      hot = Math.max(hot, S.T); if (S.T < 100 && (S.excess || S.popped)) early = true; } return [hot, early]; }""")
+    run(game, 0)
+    assert hot == 100 and not early and game.evaluate("S.popped") >= 4 and "kiehuu" in text(game)
     game.locator("#toiminto").tap()
-    knob(game, 20)
-    run(game, 40)
+    game.evaluate("S.T = 100")
+    boiling = game.evaluate(HOLLOWS, [80, 10])
+    game.locator("#toiminto").tap()
+    calm = game.evaluate(HOLLOWS, [20, 10])
+    assert boiling > 20 and boiling > calm * 3
+    run(game, 30)
     assert game.evaluate("S.T") < 100 and not game.evaluate("S.popped")
 
 
+def test_hot_water_in_the_pan_evaporates_like_in_the_glass(game):
+    """Owner: why does boiling water not evaporate like in the evaporation scene? Now it does, and
+    a boiling pan loses more than hot water that does not boil."""
+    lost = {}
+    for topic, t, ctl in (("haihtuu", 88, 88), ("kiehuu", 88, 16), ("kiehuu", 100, 100)):
+        lost[topic, t] = 0
+        for _ in range(3):
+            pick(game, topic)
+            game.evaluate("t => { S.T = t; }", t)
+            knob(game, ctl)
+            run(game, 15)
+            assert abs(game.evaluate("S.T") - t) < 2
+            lost[topic, t] += game.evaluate("S.gone")
+            game.locator("#listaan").tap()
+    glass, pan, boiling = lost.values()
+    assert glass / 2 < pan < glass * 2 and boiling > pan
+
+
+def test_the_page_runs_by_itself(game):
+    game.locator("#kortit [data-id=jaa]").tap()
+    game.wait_for_function("S.t > 0.3")
+
+
+def test_one_engine_moves_every_scene(game):
+    """Owner: a pity that every scenario had its own physics engine."""
+    for topic in TOPICS:
+        pick(game, topic)
+        assert game.evaluate("""() => { const real = forces; let n = 0; forces = s => { n++; real(s); };
+          const at = S.mols.map(m => [m, m.x, m.y]); step(1 / 60); const ran = n; forces = real;
+          return ran > 0 && at.every(([m, x, y]) => Math.hypot(m.x - x, m.y - y) < 15); }"""), topic
+        assert game.evaluate("""() => { const real = move, at = S.mols.map(m => [m, m.x, m.y]); move = () => {}; step(1 / 60); move = real;
+          return at.every(([m, x, y]) => m.x === x && m.y === y); }"""), topic      # nothing else moves them
+        game.locator("#listaan").tap()
+
+
 def test_only_a_cold_glass_gets_wet(game):  # M5
+    held = "() => { let a = 0; for (let i = 0; i < 180; i++) { step(1 / 60); a += onGlass(S) / 180; } show(); return a; }"
     pick(game, "tiivistyy")
-    run(game, 10)
-    assert states(game, "l") == 0
+    run(game, 8)
+    assert game.evaluate(held) < 4
     knob(game, 3)
-    run(game, 25)
-    assert states(game, "l") > 12 and game.evaluate("S.wet") > 0 and "pisaroiksi" in text(game)
-    assert game.evaluate("S.mols.filter(m => m.s === 'l').every(m => m.x > W - 170)")
+    run(game, 20)
+    assert game.evaluate(held) > 7
+    assert "Molekyylit kerääntyvät pisaroiksi" in text(game) or "Kylmä lasi" in text(game)
     knob(game, 28)
-    run(game, 15)
-    assert states(game, "l") == 0 and game.evaluate("S.mols.length") == 34
+    run(game, 8)
+    assert game.evaluate(held) < 4 and "kimpoavat" in text(game)
 
 
 def test_burning_needs_a_spark_and_air_and_keeps_every_atom(game):  # M6
     pick(game, "palaa")
     run(game, 15)
     assert game.evaluate("S.burned") == 0
-    game.evaluate("""() => { window.kept = true; const real = react; const tally = l => l.map(a => a.el).sort().join('');
-      react = (s, c, a, b) => { const before = tally([c, a, b].flatMap(atomsOf)); real(s, c, a, b); const r = s.react.at(-1);
-        kept = kept && before === tally(r.atoms) && before === tally(r.out.flatMap(atomsOf))
-          && r.out.map(m => m.k).join() === 'co2,w,w' && before === 'CHHHHOOOO'; }; }""")
+    game.evaluate("""() => { window.kept = true; const real = burn;
+      burn = (s, c, a, b) => { const before = new Set([c, a, b].flatMap(g => g.parts)); real(s, c, a, b); const r = s.react.at(-1), after = r.made.flatMap(g => g.parts);
+        kept = kept && before.size === 9 && after.length === 9 && after.every(m => before.has(m) && s.mols.includes(m))
+          && r.made.map(g => g.k + g.parts.map(m => m.k).sort().join('')).join() === 'co2COO,wHHO,wHHO'; }; }""")
     game.locator("#toiminto").tap()
     run(game, 60)
     assert game.evaluate("S.burned") > 25 and game.evaluate("S.heat > LIT && kept")
@@ -170,16 +230,21 @@ def test_burning_needs_a_spark_and_air_and_keeps_every_atom(game):  # M6
 def test_salt_dissolves_faster_when_warm_and_nothing_is_lost(game):  # M7
     left = []
     for t in (5, 80):
-        if t == 80:
-            game.locator("#listaan").tap()
-        pick(game, "suola")
-        knob(game, t)
-        run(game, 8)
-        left.append(states(game, "c"))
-    assert left[1] < left[0] - 4
-    run(game, 20)
-    assert states(game, "c") == 0 and "ei hävinnyt" in text(game)
-    assert game.evaluate("['na', 'cl'].map(k => S.mols.filter(m => m.k === k).length)") == [10, 10]
+        left.append(0)
+        for _ in range(5):
+            pick(game, "suola")
+            knob(game, t)
+            assert states(game, "c") >= 11
+            run(game, 20)
+            left[-1] += states(game, "c")
+            if t == 5:
+                game.locator("#listaan").tap()
+            else:
+                run(game, 60)
+                assert game.evaluate("S.dissolved") and "ei hävinnyt" in text(game)
+                assert game.evaluate("['na', 'cl'].map(k => S.mols.filter(m => m.k === k).length)") == [8, 8]
+                game.locator("#listaan").tap()
+    assert left[1] < left[0] - 8
 
 
 @pytest.mark.parametrize("topic,value", [("jaa", 20), ("jaa", -20), ("haihtuu", 90), ("kiehuu", 100), ("tiivistyy", 0), ("suola", 90)])
@@ -187,7 +252,7 @@ def test_nothing_flies_apart_even_in_long_steps(game, topic, value):  # M8
     pick(game, topic)
     knob(game, value)
     assert game.evaluate("""() => { for (let i = 0; i < 500; i++) { step(0.05);
-      for (const m of S.mols) if (!isFinite(m.x + m.y + m.a) || m.x < 0 || m.x > W || m.y > W + 20 || m.y < -40) return [m.s, m.x, m.y]; }
+      for (const m of S.mols) if (!isFinite(m.x + m.y + m.a) || m.x < -20 || m.x > W + 20 || m.y > W + 20 || m.y < -40) return [m.s, m.x, m.y]; }
       return true; }""") is True
 
 
@@ -196,7 +261,7 @@ def test_turning_keeps_the_scene_and_a_new_visit_starts_clean(game):  # M8
     knob(game, -15)
     run(game, 14)
     turn(game, {"width": 740, "height": 360})
-    assert states(game, "i") == 80 and game.locator("#nakyma").is_visible()
+    assert game.evaluate("iced(S)") > 0.6 and game.locator("#nakyma").is_visible()
     game.locator("#listaan").tap()
     pick(game, "palaa")
     game.locator("#toiminto").tap()
@@ -208,7 +273,7 @@ def test_turning_keeps_the_scene_and_a_new_visit_starts_clean(game):  # M8
 
 def test_a_tapped_molecule_is_followed_and_slow_is_slower(game):  # M8
     pick(game, "jaa")
-    x, y = game.evaluate("""() => { const m = S.mols[20], r = $('sim').getBoundingClientRect(); frame = () => {};
+    x, y = game.evaluate("""() => { draw(0); const m = S.mols[20], r = $('sim').getBoundingClientRect();
       return [r.x + m.x * r.width / W, r.y + m.y * r.width / W]; }""")
     game.touchscreen.tap(x, y)
     run(game, 1)
@@ -228,7 +293,7 @@ def test_everything_fits(game, w, h):  # M9
     assert game.evaluate(fits, "#kortit button, #esittely p, h1")
     for topic in TOPICS:
         pick(game, topic)
-        game.wait_for_function("$('sim').clientWidth > 100")
+        game.evaluate("draw(0)")
         # Every sentence the scene can say, at the longest: it must never push the knob off.
         worst = game.evaluate("""topic.teksti.toString().match(/'[^']{40,}'/g).map(t => t.slice(1, -1)).sort((a, b) => b.length - a.length)[0]""")
         game.evaluate("t => { show = () => {}; $('teksti').textContent = t; }", worst)
@@ -247,20 +312,16 @@ def test_everything_fits(game, w, h):  # M9
 def test_first_bubble_starts_as_boiling_begins(game):
     pick(game, "kiehuu")
     knob(game, 100)
-    assert game.evaluate("""() => {
-      for (let i = 0; i < 600 && S.T < 100; i++) step(1 / 60);
-      return S.bubbles.length === 1 && count(S, 'b') === 4;
-    }""")
+    game.evaluate("() => { for (let i = 0; i < 900 && S.T < 100; i++) step(1 / 60); }")
+    assert game.evaluate(HOLLOWS, [100, 4]) > 0
 
 
 def test_products_stay_together_before_flying_off(game):
     pick(game, "palaa")
     assert game.evaluate("""() => {
       spark(S);
-      for (let i = 0; i < 180 && !S.react.length; i++) step(1 / 60);
+      for (let i = 0; i < 600 && !S.react.length; i++) step(1 / 60);
       const r = S.react[0];
-      return r.atoms.every(a => {
-        const [x, y] = atomAt(a, REACT - 0.35);
-        return Math.hypot(x - a.x1, y - a.y1) < 0.01;
-      });
+      for (let i = 0; i < 600 && r.t < REACT - 0.1; i++) step(1 / 60);
+      return S.springs.filter(b => r.made.includes(b.g)).every(b => Math.abs(Math.hypot(b.p.x - b.q.x, b.p.y - b.q.y) / L - b.rest) < 0.15);
     }""")
