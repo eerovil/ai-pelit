@@ -80,6 +80,13 @@ var Tehtavat = (function () {
   }
   function col(op, a, b, d) { return { m: 'a', op: op, a: a, b: b, d: d || 0 }; }
 
+  // Four sums in five need a carried or a borrowed ten: that is what the columns are for.
+  function hard(make) {
+    var easy = Math.random() < 0.2, t = make();
+    for (var k = 0; !easy && k < 40 && !steps(t).some(function (s) { return s.carry || s.top; }); k++) t = make();
+    return t;
+  }
+
   // ---- shared shapes ----
   function plus(a, b, wrong, more) {
     var up = a <= 10 && b <= 10 && a + b > 10 && a < 10, big = Math.max(a, b), small = Math.min(a, b), e = n(a) + ' + ' + n(b) + ' = ' + n(a + b);
@@ -139,10 +146,10 @@ var Tehtavat = (function () {
   ] };
   G[3] = { name: 'Lampi', places: [
     ['m', 'Kertotaulut 6 ja 7', 'Pilko tuttuihin osiin. 7 · 6: 5 · 6 = 30 ja 2 · 6 = 12, siis 42.', table([6, 7])],
-    ['a', 'Yhteenlasku allekkain', 'Aloita ykkösistä. Jos tulee kymmenen tai enemmän, vie muistinumero 1 seuraavaan sarakkeeseen.', function () { return col('+', ri(125, 589), ri(115, 399)); }],
+    ['a', 'Yhteenlasku allekkain', 'Aloita ykkösistä. Jos tulee kymmenen tai enemmän, vie muistinumero 1 seuraavaan sarakkeeseen.', function () { return hard(function () { return col('+', ri(125, 589), ri(115, 399)); }); }],
     ['s', 'Luvut 0–1000', 'Keskellä on 500. Mieti, kummalla puolella luku on.', function () { return tick(ri(1, 19) * 50, 0, 1000, 50); }],
     ['m', 'Kertotaulut 8 ja 9', 'Ysin taulu: kerro kymmenellä ja ota yksi kerta pois. 9 · 7 = 70 − 7.', table([8, 9])],
-    ['a', 'Vähennys allekkain', 'Aloita ykkösistä. Jos ylempi numero on pienempi, lainaa kymmenen seuraavasta sarakkeesta.', function () { return col('−', ri(410, 985), ri(115, 389)); }],
+    ['a', 'Vähennys allekkain', 'Aloita ykkösistä. Jos ylempi numero on pienempi, lainaa kymmenen seuraavasta sarakkeesta.', function () { return hard(function () { return col('−', ri(410, 985), ri(115, 389)); }); }],
     ['p', 'Tulon tekijät', 'Käy kertotauluja läpi: 42 = 6 · 7.', function () { var a = ri(4, 9), b = ri(6, 9); return pot('Tee luku ' + a * b, '·', [num(a), num(b)], some(2, 10, 4, num), a * b, a + ' · ' + b + ' = ' + a * b + '.'); }],
     ['m', 'Jakolasku', 'Jakolasku on kertolasku toisin päin: 56 : 8 = 7, koska 8 · 7 = 56.', function () { return divide(2, 9); }],
     ['v', 'Mikä kerrotaan?', 'Kokeile kertotaulua, tai jaa: 42 : 7.', function () { var b = ri(6, 9), x = ri(3, 10); return scale('□ · ' + b, [b, 0], n(b * x), [0, b * x], x, x + ' · ' + b + ' = ' + b * x + '.'); }],
@@ -155,19 +162,19 @@ var Tehtavat = (function () {
     ['m', 'Isot kertolaskut', 'Kerro ensin ilman nollia ja lisää nollat lopuksi. 6 · 40: 24 ja nolla, siis 240.', function () { var a = ri(3, 9), b = ri(3, 9), z = pick([10, 100]), x = a * b * z; return ask(a + ' · ' + n(b * z), x, [x * 10, x / 10, x + a * z, x - b * z], a + ' · ' + b + ' = ' + a * b + ' ja perään ' + (z === 10 ? 'yksi nolla' : 'kaksi nollaa') + '.', { unit: z }); }],
     ['k', 'Kokonaisen parit', 'Kymppiparit toimivat myös kymmenesosilla: 0,3 + 0,7 = 1.', function () { return Math.random() < 0.6 ? pairs('Etsi parit, joista tulee 1', 1, some(1, 5, 4, function (a) { return [num(a / 10), num((10 - a) / 10)]; })) : pairs('Etsi parit, joista tulee 1', 1, mix([[1, 4], [1, 3], [2, 5], [1, 6], [3, 8], [1, 5]]).slice(0, 4).map(function (f) { return [fr(f[0], f[1]), fr(f[1] - f[0], f[1])]; })); }],
     ['m', 'Jakojäännös', 'Etsi suurin luku, joka mahtuu. 17 : 5: 3 · 5 = 15, ja 2 jää yli.', function () { var b = ri(3, 9), x = ri(2, 9), j = ri(1, b - 1), a = b * x + j, f = function (q, r) { return { t: q + ', jää ' + r, v: q + r / 100 }; }; return ask(a + ' : ' + b, f(x, j), [f(x + 1, j), f(x, j === 1 ? 2 : j - 1), f(x - 1, j), f(x, j + 1)], x + ' · ' + b + ' = ' + x * b + ' ja ' + a + ' − ' + x * b + ' = ' + j + '.', { near: function (k) { return f(x + k, j); } }); }],
-    ['a', 'Desimaaliluvut allekkain', 'Pilkut tulevat allekkain. Laske sitten kuten kokonaisluvuilla.', function () { var d = ri(1, 2); return d === 1 ? col('+', ri(125, 689), ri(115, 299), 1) : col('+', ri(1250, 6890), ri(1150, 2990), 2); }],
+    ['a', 'Desimaaliluvut allekkain', 'Pilkut tulevat allekkain. Laske sitten kuten kokonaisluvuilla.', function () { return hard(function () { var d = ri(1, 2); return d === 1 ? col('+', ri(125, 689), ri(115, 299), 1) : col('+', ri(1250, 6890), ri(1150, 2990), 2); }); }],
     ['s', 'Luvut 0–10\u00a0000', 'Arvioi ensin: onko luku yli vai alle puolivälin 5\u00a0000?', function () { return tick(ri(1, 19) * 500, 0, 10000, 500); }],
     ['a', 'Jakolasku paloina', 'Jaa numero kerrallaan vasemmalta. Se mikä jää yli, siirtyy seuraavan numeron eteen kymmeninä.', function () { var b = ri(3, 8); return col(':', b * ri(34, 245), b); }],
     ['m', 'Murtoluvut', 'Kun nimittäjät ovat samat, laske vain osoittajat: 2/7 + 3/7 = 5/7.', function () { var d = pick([5, 7, 8, 9]), a = ri(1, d - 2), b = ri(1, d - 1 - a), p = Math.random() < 0.5, s = a + b; return p ? ask(a + '/' + d + ' + ' + b + '/' + d, fr(s, d), [fr(s, 2 * d), fr(s + 1, d), fr(Math.abs(a - b) || s + 2, d)], 'Osoittajat yhteen: ' + a + ' + ' + b + ' = ' + s + '. Nimittäjä ' + d + ' pysyy.', { pic: ['bar', s, d], near: function (k) { return fr(s + k, d); } }) : ask(s + '/' + d + ' − ' + b + '/' + d, fr(a, d), [fr(a + 1, d), fr(s, d), fr(a, 2 * d)], 'Osoittajat: ' + s + ' − ' + b + ' = ' + a + '. Nimittäjä ' + d + ' pysyy.', { pic: ['bar', a, d], near: function (k) { return fr(a + k, d); } }); }],
     ['p', 'Desimaalit pataan', 'Etsi ensin luvut, joista tulee kokonainen: 0,6 + 0,4 = 1.', function () { var a = ri(1, 9), c = ri(2, 19), t = (10 + c) / 10; return pot('Tee luku ' + n(t), '+', [num(a / 10), num((10 - a) / 10), num(c / 10)], [num(ri(1, 9) / 10), num(ri(1, 9) / 10), num(ri(11, 19) / 10)], t, n(a / 10) + ' + ' + n((10 - a) / 10) + ' + ' + n(c / 10) + ' = ' + n(t) + '.'); }],
-    ['a', 'Desimaalien vähennys', 'Pilkut allekkain ja aloita oikealta. Lainaa tarvittaessa.', function () { return col('−', ri(410, 985), ri(115, 389), pick([1, 2])); }],
+    ['a', 'Desimaalien vähennys', 'Pilkut allekkain ja aloita oikealta. Lainaa tarvittaessa.', function () { return hard(function () { return col('−', ri(410, 985), ri(115, 389), pick([1, 2])); }); }],
     ['v', 'Kertolasku ensin', 'Laske kertolasku ennen yhteenlaskua: 3 · 4 + □ on 12 + □.', function () { var a = ri(3, 9), b = ri(3, 9), x = ri(3, 15), s = a * b + x; return scale(a + ' · ' + b + ' + □', [1, a * b], n(s), [0, s], x, a + ' · ' + b + ' = ' + a * b + ', ja ' + a * b + ' + ' + x + ' = ' + s + '.'); }],
     ['s', 'Desimaaliluvut 0–2', 'Kymmenesosat ovat yhden kokonaisen jälkeen: 1,3 on kolme väliä ykkösestä.', function () { var a = ri(1, 19); if (a === 10) a = 11; return line(n(a / 10), a / 10, 0, 2, 0.1, [0, 1, 2], true, 'Luku ' + n(a / 10) + ' on tässä.'); }],
     ['x', 'Savannin juhla', 'Kaikkea oppimaasi sekaisin. Mieti joka kerta, mikä keino sopii.']
   ] };
   var EQ = [[1, 2], [1, 4], [3, 4], [1, 5], [2, 5], [3, 5], [4, 5], [1, 10], [3, 10], [7, 10]];
   G[5] = { name: 'Viidakko', places: [
-    ['m', 'Isot luvut', 'Laske tuhannet kuin ne olisivat ykkösiä: 40 tuhatta · 3 = 120 tuhatta.', function () { if (Math.random() < 0.5) { var a = ri(2, 9), b = ri(2, 12), z = pick([1000, 10000]), x = a * b * z; return ask(n(b * z) + ' · ' + a, x, [x * 10, x / 10, x + z, x - b * z], b + ' · ' + a + ' = ' + a * b + ', ja nollat perään.', { unit: z }); } var c = ri(12, 60) * 10000, d = ri(5, 39) * 10000; return ask(n(c) + ' + ' + n(d), c + d, [c + d + 100000, c + d - 10000, c + d / 10], n(c / 1000) + ' tuhatta + ' + n(d / 1000) + ' tuhatta = ' + n((c + d) / 1000) + ' tuhatta.', { unit: 10000 }); }],
+    ['m', 'Isot luvut', 'Laske tuhannet kuin ne olisivat ykkösiä: 40 tuhatta · 3 = 120 tuhatta.', function () { if (Math.random() < 0.5) { var a = ri(2, 9), z = pick([1000, 10000]), b = ri(2, z === 10000 ? Math.min(12, Math.floor(100 / a)) : 12), x = a * b * z; return ask(n(b * z) + ' · ' + a, x, [x * 10, x / 10, x + z, x - b * z], b + ' · ' + a + ' = ' + a * b + ', ja nollat perään.', { unit: z }); } var c = ri(12, 60) * 10000, d = ri(5, 39) * 10000; return ask(n(c) + ' + ' + n(d), c + d, [c + d + 100000, c + d - 10000, c + d / 10], n(c / 1000) + ' tuhatta + ' + n(d / 1000) + ' tuhatta = ' + n((c + d) / 1000) + ' tuhatta.', { unit: 10000 }); }],
     ['s', 'Nollasta miljoonaan', 'Puolivälissä on 500\u00a0000. Yksi väli on 50\u00a0000.', function () { return tick(ri(1, 19) * 50000, 0, 1000000, 50000); }],
     ['m', 'Laventaminen ja supistaminen', 'Kerro tai jaa osoittaja ja nimittäjä samalla luvulla. Murtoluvun arvo ei muutu.', function () { var f = pick([[1, 2], [1, 3], [2, 3], [1, 4], [3, 4], [2, 5], [3, 5]]), k = ri(2, 5), a = f[0], b = f[1], up = Math.random() < 0.5, big = fr(a * k, b * k), small = fr(a, b), w = up ? [fr(a + k, b + k), fr(a * k, b * k + 1), fr(a * k + 1, b * k)] : [fr(a + 1, b + 1), fr(a, b + 1), fr(a, b * k)]; return ask('yhtä suuri kuin ' + (up ? small : big).t, up ? big : small, w, a + ' · ' + k + ' = ' + a * k + ' ja ' + b + ' · ' + k + ' = ' + b * k + '.', { pic: ['bar', a, b], near: function (j) { return fr(a + Math.abs(j), b + Math.abs(j) + 2); } }); }],
     ['k', 'Sama luku, eri asu', 'Prosentti on sadasosa: 1/4 = 25/100 = 25 % = 0,25.', function () { return pairs('Etsi yhtä suuret', null, mix(EQ).slice(0, 4).map(function (f) { var v = round(f[0] / f[1]); return mix([fr(f[0], f[1]), pct(round(v * 100)), num(v)]).slice(0, 2); })); }],

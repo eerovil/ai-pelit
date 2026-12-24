@@ -175,6 +175,8 @@ def test_ten_pairs_and_columns_are_taught_where_school_teaches_them(game):
     assert page.evaluate("Array.from({length: 200}, () => Tehtavat.make(1, 1).target).every(v => v === 10)")
     assert [sum(p[0] == "a" for p in grade) for grade in places] == [0, 0, 3, 3, 1, 2]
     assert set(page.evaluate("Array.from({length: 200}, () => [1, 4, 8].map(i => Tehtavat.make(3, i).op)).flat()")) == {"+", "−", "·"}
+    for grade, place in ((3, 1), (3, 4), (4, 3), (4, 8)):  # most sums carry or borrow
+        assert page.evaluate("([g, i]) => Array.from({length: 300}, () => Tehtavat.steps(Tehtavat.make(g, i)).some(s => s.carry || s.top)).filter(Boolean).length", [grade, place]) > 210
     assert all(len(grade) == 12 and all(p[2] for p in grade) for grade in places)
 
 
@@ -280,7 +282,7 @@ def test_the_monster_waits_while_a_card_is_up(game):
 
 COLUMNS = [
     (("+", 368, 275, 0), "643", ["1", "1"]), (("+", 950, 150, 0), "1100", ["1", "1"]), (("−", 502, 138, 0), "364", ["4", "9", "12"]),
-    (("·", 189, 6, 0), "1134", ["5", "5"]), ((":", 656, 4, 0), "164", []), ((":", 72, 8, 1), "09", []), (("−", 52, 48, 1), "04", ["4", "12"]),
+    (("·", 189, 6, 0), "1134", ["1", "5", "5"]), ((":", 656, 4, 0), "164", []), ((":", 72, 8, 1), "09", []), (("−", 52, 48, 1), "04", ["4", "12"]),
 ]
 
 
@@ -336,34 +338,36 @@ FITS = """sel => [...document.querySelectorAll(sel)].filter(e => e.offsetParent 
   return b.left < -.5 || b.top < -.5 || b.right > innerWidth + .5 || b.bottom > innerHeight + .5 || e.scrollWidth > e.clientWidth + 2; }).map(e => e.outerHTML.slice(0, 160))"""
 
 
+PARTS = ".ohjaimet button, .kyltti, .sarakkeet, .viesti, .laskelma, .kuppi div, .ruudukko button, .suora span"
+# Forty generated tasks of a place, drawn one after another, then the round's own task again.
+DRAWN = """([g, i]) => { const fits = %s, bad = [], box = document.getElementById('alue'), was = [...box.childNodes], idle = {sound() {}, miss() {}, after() {}, done() {}};
+  for (let k = 0; k < 40 && !bad.length; k++) { const t = Tehtavat.make(g, i, k); box.replaceChildren(); Pelit[t.m](box, t, {n: k, pace: 1}, idle);
+    const out = fits('%s'); if (out.length) bad.push([i, t, out]); }
+  box.replaceChildren(...was); return bad; }""" % (FITS, PARTS)
+
+
 @pytest.mark.parametrize("size", SIZES)
-def test_every_screen_fits(game, size):
-    page = game(size, {SAVE: json.dumps({"grade": 1})})
+@pytest.mark.parametrize("grade", range(1, 7))
+def test_every_screen_fits(game, size, grade):
+    page = game(size, opened(grade, 3))
     page.tap("#vaihda")
     assert page.evaluate(FITS, "#luokat button, #luokat h1, #luokat p") == []
-    page = game(size, opened(1, 3))
-    for grade in range(1, 7):
-        page.tap("#vaihda")
-        page.tap(f"[data-luokka='{grade}']")
-        assert page.evaluate(FITS, "#paikat button, header button, #saalis") == []
-        for place in range(12):
-            page.tap(f"[data-paikka='{place}']")
-            assert page.evaluate(FITS, "#kortinsisus, #kortinsisus button") == []
-            page.tap("#aloita")
-            for _ in range(3):
-                assert page.evaluate(FITS, ".ohjaimet button, .kyltti, .otsikko, .sarakkeet, .viesti, .laskelma, .kuppi div, .ruudukko button, .suora span") == [], (grade, place)
-                if task(page)["m"] in "mspv":
-                    play_wrong_and_look(page)
-                else:
-                    play(page)
-            page.tap("#kartalle")
+    page.tap(f"[data-luokka='{grade}']")
+    assert page.evaluate(FITS, "#paikat button, header button, #saalis") == []
+    for place in range(12):
+        page.tap(f"[data-paikka='{place}']")
+        assert page.evaluate(FITS, "#kortinsisus, #kortinsisus button") == []
+        page.tap("#aloita")
+        assert page.evaluate(DRAWN, [grade, place]) == []
+        play_wrong_and_look(page)
+        page.tap("#kartalle")
 
 
 def play_wrong_and_look(page):
-    t = task(page)
-    if t["m"] != "m":
-        return play(page)
-    page.locator(".valinnat button").nth((t["r"] + 1) % 4).tap()
+    """A wrong answer, up to the card that explains it."""
+    if task(page)["m"] != "m":
+        return
+    page.locator(".valinnat button").nth((task(page)["r"] + 1) % 4).tap()
     run(page)
     assert page.evaluate(FITS, "#kortinsisus, #kortinsisus button, #kortinsisus p") == []
     page.tap("#jatka")

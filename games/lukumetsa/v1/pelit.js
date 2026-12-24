@@ -57,7 +57,7 @@ var Pelit = (function () {
   function frog(box, t, R, api) {
     var scene = el(box, 'nayttamo vesi'), ctl = el(box, 'ohjaimet'), span = t.max - t.min, S = { v: t.min + span / 2, over: false }, held = null;
     var ask = /^[\d\s,/−]+$/.test(t.q) ? 'Hyppää lukuun ' + t.q : t.q;
-    el(scene, 'kyltti' + (ask.length > 17 ? ' pitka' : ''), H(ask));
+    el(scene, 'kyltti' + (ask.length > 13 ? ' pitka' : ''), H(ask));
     var line = el(scene, 'suora'), count = Math.round(span / t.step);
     function pos(v) { return (v - t.min) / span * 100 + '%'; }
     for (var i = 0; i <= count; i++) {
