@@ -1,0 +1,106 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {SharedWorld} from '../../rooms/unohdetut.js';
+
+Chapters.get(2);
+Chapters.get(3); Chapters.get(4); Chapters.get(5);
+function setup() {
+  const rows=new Map();
+  const w=new SharedWorld({get:key=>structuredClone(rows.get(key)),put:(key,v)=>rows.set(key,structuredClone(v))});
+  const save={...pack(newGame()),lvl:Saga.growth(5).level,maxHp:hpAt(16),damage:dmgAt(16),sword:true,open:true,fire:true};
+  function join(key,chapter=5,step=2) {
+    if(!rows.has('reward:'+key)) {
+      const p=w.join(key,save,key,'',21);
+      w.change(p,()=>Object.assign(p.g,{chapter,q:step,first:1,seen:1}));
+      w.leave(key);
+    }
+    return w.join(key,save,key,'',21);
+  }
+  return {w,rows,join};
+}
+function at(p,x,z) {
+  Object.assign(p.h,{x:mid(x),z:mid(z)});
+  p.g.ground=new Set(Land.around(p.h));
+}
+function command(w,p,body) {
+  w.command(p,{seq:(p.seq||0)+1,generation:p.g.generation,rev:p.g.rev,...body});
+}
+for(const first of [1,2,3]) test('F1 crossing after ending '+first,()=>{
+  const {w,join,rows}=setup(),p=join('p',4,4);
+  w.change(p,()=>{
+    if(first===3) p.h.path.quests.fill(4,0,12);
+    Object.assign(p.g,{first,seen:1<<(first-1)});
+  });
+  at(p,51,-162);
+  p.g.ground.clear();
+  function north() {
+    command(w,p,{mz:-1});
+    for(let i=0;i<24;i++) w.step(.025);
+  }
+  north();
+  assert.equal(p.g.chapter,4);
+  at(p,51,-162);
+  north();
+  assert.equal(p.g.chapter,5);
+  const old=rows.get('reward:p').stats;
+  assert.equal(w.join('p',old,'','',21,()=>true,true,false),null);
+  const r=join('p');
+  assert.deepEqual([r.g.chapter,r.g.q,r.g.first],[5,0,first]);
+  at(r,51,-163);
+  command(w,r,{mz:1});
+  for(let i=0;i<24;i++) w.step(.025);
+  assert.equal(Land.here(r.g),'4:suvanto');
+  assert.equal(r.g.chapter,5);
+});
+test('F2 clues are ordered, personal and replayable',()=>{
+  const {w,join}=setup(),p=join('p',5,0);
+  function talk(id,x,z,q) {
+    at(p,x,z);
+    command(w,p,{pause:true,talk:id});
+    command(w,p,{finish:id});
+    assert.equal(p.g.q,q);
+  }
+  talk('aitta',51,-190,0);
+  talk('vene5',46,-170,1);
+  talk('vene5',46,-170,1);
+  assert.ok(solidAt(p.g,mid(51),mid(-199)));
+  talk('aitta',51,-190,2);
+  assert.ok(!solidAt(p.g,mid(51),mid(-199)));
+  const a=w.place('maa'),f=newFoe('tonttu',mid(51),mid(-207),5);
+  a.credit(f,p.key);
+  w.award(f,a);
+  assert.equal(p.g.q,3);
+  const xp=p.h.xp;
+  talk('siru',53,-196,3);
+  assert.equal(p.h.xp,xp);
+});
+for(const step of [0,3]) test('F3 job weapons, stale hand-ins, hunt credit at step '+step,()=>{
+  const {w,join}=setup(),p=join('p',5,step),b=p.h.path;
+  const a=w.place('maa');
+  function kill(kind) {
+    const f=newFoe(kind,p.h.x,p.h.z,5);
+    a.credit(f,p.key);
+    return ()=>w.award(f,a);
+  }
+  for(const e of Saga.tasks(5)) {
+    const choose=()=>{
+      const j=Saga.job(e,b,p.h.lvl),t=j.target,[x,z]=Land.origins[t.area];
+      at(p,x+Math.floor(t.x),z+Math.floor(t.z));
+      command(w,p,{action:j.action});
+      assert.ok(p.result.ok,j.action);
+    };
+    const early=kill('musta');
+    choose();
+    if(e.single) {
+      early(); kill('olki')();
+      assert.equal(b.quests[e.index],1);
+      kill('musta')();
+    } else for(const t of e.targets) choose();
+    choose();
+    const rev=p.g.rev;
+    command(w,p,{action:'job:'+e.index+':0:3'});
+    assert.equal(p.g.rev,rev);
+    assert.deepEqual(b.bag.filter(x=>x.name===e.reward).map(x=>[x.slot,x.kind,x.rare]),[[0,e.index-11,2]]);
+  }
+  assert.deepEqual(join('p').h.path.quests.slice(12,15),[4,4,4]);
+});

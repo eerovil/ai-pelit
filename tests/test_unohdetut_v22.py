@@ -2085,6 +2085,8 @@ def test_loot_trial_and_forge(site, context, tmp_path, width, height):
     p.wait_for_selector("#treasure:not([hidden])", timeout=4000)
     assert not p.errors
     assert '90 / ladattu 254' in p.inner_text('#treasure')
+    assert p.locator('#treasure small').count() == 2
+    assert p.locator('#treasure small').last.inner_text().startswith('Löytö: Jousi')
     p.screenshot(path=tmp_path/f"card{width}.png")
     p.tap("#treasure button:first-of-type")
     assert p.evaluate("player.h.path.skills[3]")==10
@@ -2113,4 +2115,54 @@ def test_loot_trial_and_forge(site, context, tmp_path, width, height):
     assert 'Tulen sana 100 → 103' in p.inner_text('.detail')
     p.tap('[data-act=use3]')
     assert p.evaluate('player.h.path.charm')==3
+    assert not p.errors
+
+
+@pytest.mark.parametrize("width,height", [(360,740),(740,360)])
+def test_sampo_walk(site, context, tmp_path, width, height):
+    p = open_game(site, context, save(q=8, lvl=16, rest={"area":"kyla","x":17,"z":17}),
+                  size={"width":width,"height":height})
+    p.tap('#go')
+    p.evaluate("""async () => {
+      window.HOLD=true;
+      await Promise.all([2,3,4,5].map(Chapters.load));
+      sim.change(player,()=>Object.assign(player.g,{chapter:4,q:4,first:1,seen:1}));
+      window.atMill=(x,z)=>{
+        Object.assign(player.h,{x:mid(x),z:mid(z)});
+        WorldLink.tick({},.02);
+        msgT=0;
+        G3D.draw(game,2,performance.now());
+        hud(.03); Satchel.refresh(.03);
+      };
+      window.talkMill=id=>{
+        startTalk(id);
+        WorldLink.tick({pause:true,talk:id},.01);
+        const text=JSON.stringify(lines);
+        for(let i=0;i<lines.length;i++){
+          lineT=-1e4;
+          $('talk').dispatchEvent(new PointerEvent('pointerup'));
+        }
+        return text;
+      };
+      atMill(51,-162);
+      while(mode==="card"){lineT=-1e4;$("card").dispatchEvent(new PointerEvent("pointerup"));}
+      for(let i=0;i<24;i++) WorldLink.tick({mz:-1},.025);
+    }""")
+    assert p.evaluate("[game.chapter,game.q]") == [5,0]
+    p.evaluate("atMill(46,-169)")
+    p.screenshot(path=tmp_path/f"boat{width}.png")
+    assert "Ompelin" in p.evaluate("talkMill('vene5')")
+    p.evaluate("atMill(51,-189)")
+    p.screenshot(path=tmp_path/f"rye{width}.png")
+    assert "sirppiä" in p.evaluate("talkMill('aitta')")
+    assert p.evaluate("game.q") == 2
+    p.evaluate("atMill(51,-203)")
+    p.screenshot(path=tmp_path/f"mill{width}.png")
+    p.evaluate("""() => {
+      sim.change(player,()=>{player.g.q=3;return true});
+      atMill(53,-196);
+      while(mode==="card"){lineT=-1e4;$("card").dispatchEvent(new PointerEvent("pointerup"));}
+    }""")
+    text = p.evaluate("talkMill('siru')")
+    assert all(word in text for word in ('Ilpo','merisuolaa','meidän viljamme'))
     assert not p.errors

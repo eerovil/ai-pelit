@@ -22,6 +22,7 @@ window.THREE_LIB.then(T => {
   const gfx = window.AiPelitGrafiikka ? AiPelitGrafiikka.setup(T, rd, scene, { sky: false, clouds: 0 }) : null;
   const layer = (m, n) => gfx ? gfx.layer(m, n) : m;
   const LOOK = {
+    sampo:{fog:'#c47938',sky:'#ffe7ab',low:'#d69a58',sun:'#fff0cc',s:1.55,h:1.35,snow:'#b38535',path:'#f7cd86'},
     tuonela:{fog:'#201336',sky:'#dcf5ff',low:'#996899',sun:'#ffe2ae',s:1.55,h:1.4,snow:'#508187',path:'#c09a79'},
     pohjola:{fog:'#151638',sky:'#b6caff',low:'#9276ac',sun:'#d3eaff',s:1.55,h:1.45,snow:'#60749b',path:'#b1919e'},
     kyla: { fog: '#c3d0e2', sky: '#f4f7ff', low: '#aab6cc', sun: '#ffe9cf', s: 1.9, h: 1.7, snow: '#dfe8f4', path: '#a08a6e' },
@@ -63,6 +64,13 @@ window.THREE_LIB.then(T => {
     sapling: join([[cone, '#3c7a63', 0, 0.35, 0, 0.3, 0.6, 0.3], [cone, '#4a8a72', 0, 0.65, 0, 0.2, 0.45, 0.2], [cone, '#f3f8ff', 0, 0.82, 0, 0.1, 0.2, 0.1]]),
     shroom: join([[rod, '#d9d3c4', 0, 0.12, 0, 0.05, 0.25, 0.05], [ball, '#49d6c0', 0, 0.27, 0, 0.17, 0.1, 0.17], [rod, '#d9d3c4', 0.22, 0.08, 0.08, 0.03, 0.16, 0.03], [ball, '#6ff0d8', 0.22, 0.18, 0.08, 0.1, 0.07, 0.1]]),
   });
+  GEO.rye=join(Array.from({length:13},(_,i)=>{
+    const x=Math.sin(9*i),z=Math.cos(5*i),height=.55+.23*Math.cos(i);
+    return [[box,'#b57621',x,height/2,z,.05,height,.05],
+      [cone,i%2?'#ffcd48':'#ffe991',x,height+.19,z,.13,.53,.12,0,0,.24]];
+  }).flat());
+  GEO.stone=join([[rod,'#70606a',0,.46,0,1.21,.92,1.21],[rod,'#ccb4a4',0,1,0,1.18,.16,1.18],
+    [rod,'#423749',0,1.09,0,.32,.06,.32]]);
   GEO.reeds=join(Array.from({length:9},(_,i)=>[rod,i%2?'#e7b958':'#629568',Math.sin(i)*.56,.54,Math.cos(i)*.51,.045,1.2+.49*Math.sin(i*3),.045,0,0,.28*Math.sin(i)]));
   GEO.hull=join([[box,'#915639',0,.15,0,1.45,.29,3.8],
     ...[-1,1].flatMap(d=>[[box,'#5e3934',d*.79,.42,0,.16,.68,4,0,0,-.2*d],
@@ -205,8 +213,8 @@ window.THREE_LIB.then(T => {
       if(block) {
         const zone=Land.region(Math.floor(x/CELL),Math.floor(z/CELL));
         const north=zone.startsWith('3:'),dead=zone.startsWith('4:');
-        path.set(dead?LOOK.tuonela.path:north?LOOK.pohjola.path:L.path);
-        snow.set(dead?LOOK.tuonela.snow:north?LOOK.pohjola.snow:zone.includes(':')?'#96cacc':LOOK[zone].snow);
+        path.set(zone.startsWith('5:')?LOOK.sampo.path:dead?LOOK.tuonela.path:north?LOOK.pohjola.path:L.path);
+        snow.set(zone.startsWith('5:')?LOOK.sampo.snow:dead?LOOK.tuonela.snow:north?LOOK.pohjola.snow:zone.includes(':')?'#96cacc':LOOK[zone].snow);
         // Thin indigo streaks break up the black water at the ferry.
         ice.set(dead?(Math.sin(4*z+Math.sin(2*x))>.75?'#57427b':'#291d4b'):north?'#0c1735':'#174667');
       }
@@ -228,6 +236,29 @@ window.THREE_LIB.then(T => {
     const spots = {};
     for (let cz = block?z0:-2; cz < z0+nz+(block?0:3); cz++) for (let cx = block?x0:-3; cx < x0+nx+(block?0:3); cx++) {
       const l = letterAt(id, cx, cz);
+      if(block && Land.chapter(Land.region(cx,cz))===5) {
+        const add=(name,s=1,a=0)=>(spots[name]||=[]).push([mid(cx),mid(cz),s,a]);
+        if(l==='.') add('rye',.7+.3*hash(cx,cz),hash(cz,cx));
+        if(l==='o') { add('stone'); continue; }
+        if(l==='T') continue;
+        if(l==='b') {
+          if(cz===-192 && cx===51 || cz===-186) {
+            const w=cz===-192?3.5:1.2;
+            landmark([[box,'#8a3820',0,1,0,w*2,2,w*2],
+              ...[-1,1].map(d=>[box,'#d58b23',0,2.7,d*w*.54,w*2.2,.36,w*1.35,d*.52]),
+              [box,'#43251a',0,.87,w,1.35,1.8,.14],
+              [box,'#ffca44',0,1.84,w+.08,1.7,.12,.1],
+              ...Array.from({length:16},(_,i)=>[cone,'#ffc751',Math.sin(i)*w,2.72,Math.cos(i)*w,.14,1.6,.14])],
+              mid(cx),mid(cz));
+          }
+          continue;
+        }
+        if(cx===46 && cz===-170) add('hull',1,.75);
+        if(cx===46 && cz===-170 || cx===51 && cz===-190) {
+          landmark([[ball,'#fce4b3',0,.48,0,.8,.58,.68],[ball,'#c33124',0,1.04,0,.47,.09,.22],
+            [cone,'#c33124',-.49,1.05,0,.26,.38,.26,0,0,-1.57],[ball,'#271d20',.26,1.14,0,.065]],mid(cx),mid(cz));
+        }
+      }
       if (area.cave && l==='#') {
         if ([1,-1].some(d=>letterAt(id,cx+d,cz)!=='#' || letterAt(id,cx,cz+d)!=='#'))
           (spots.rib ||= []).push([mid(cx),mid(cz),1,0]);
@@ -258,7 +289,7 @@ window.THREE_LIB.then(T => {
     // Small things on open ground, only to look at: grass through the snow, stones, twigs, lumps of snow.
     for (let cz = z0; cz < z0+nz; cz++) for (let cx = x0; cx < x0+nx; cx++) {
       const l = letterAt(id, cx, cz); if (!'.wskB,'.includes(l)) continue;
-      if(block && (Land.region(cx,cz)==='3:maki' || Land.chapter(Land.region(cx,cz))===4)) continue;
+      if(block && (Land.region(cx,cz)==='3:maki' || Land.chapter(Land.region(cx,cz))>=4)) continue;
       for (let i = 0; i < (l === ',' ? 1 : 3); i++) {
         const r = hash(cx * 3 + i, cz * 5), r2 = hash(cz * 7 + i, cx * 2), k = l === ',' ? 'pebble' : DECOR[AREAS[id].theme||id][Math.floor(hash(cx + i * 11, cz + 3) * DECOR[AREAS[id].theme||id].length)];
         if (r2 < 0.25 || block && Land.chapter(Land.region(cx,cz))===3 && i>0) continue;
@@ -568,6 +599,17 @@ window.THREE_LIB.then(T => {
   }
   BODY.kehraaja=join([[cone,'#544281',0,.84,0,.65,1.67,.65],[ball,'#c7ffff',0,1.57,0,.33],
     ...[-1,1].map(d=>[cone,'#73deff',d*.52,1,0,.18,1.7,.18,0,0,-d*.55])]);
+  BODY.olki=BODY.susi;
+  BODY.musta=join([[ball,'#35253b',0,.66,0,.54,.42,.8],[cone,'#31223c',0,.92,.6,.54,1,.54,1.4],
+    ...[-1,1].map(d=>[ball,'#fdaa36',d*.23,1,.94,.1])]);
+  BODY.akana=join([[cone,'#a64921',0,.78,0,.78,1.6,.78],[ball,'#ffdf67',0,1.45,0,.4],
+    ...[-1,1].map(d=>[box,'#5e2e1a',d*.42,1.66,0,.14,1.13,.14,0,0,-d*.52])]);
+  BODY.tonttu=join([[cone,'#392731',0,1.4,0,1.6,3,1.6],[ball,'#4e3432',0,2.6,.22,1],
+    [cone,'#bb3d21',0,3.98,0,1.33,2.36,1.33,0,0,-.24],[ball,'#ffe0a6',0,2.43,1.24,.32],
+    [cone,'#dfccb7',0,1.84,1.12,.8,1.73,.46,Math.PI],
+    ...[-1,1].flatMap(d=>[[ball,'#ffe549',d*.38,2.76,1.12,.14],
+      [rod,'#67403c',d*1.27,1.7,0,.4,1.74,.4,0,0,d*.34],
+      [ball,'#ffb35b',d*1.53,1.22,.28,.48]])]);
   BODY.suohukka=BODY.kellohukka=BODY.susi;
   BODY.virvatuli=BODY.kehraaja;
   BODY.velka=join([[cone,'#231636',0,.92,0,1,2.35,1],[ball,'#19192c',0,1.84,0,.62],
@@ -648,6 +690,24 @@ window.THREE_LIB.then(T => {
     [cone,'#ed9f39',0,2,1.68,.17,.65,.18,Math.PI/2]
   ]),solid);
   scene.add(swan);
+  const wheel=new T.Mesh(join([[rod,'#65371e',0,0,0,.41,1,.41,Math.PI/2],
+    ...Array.from({length:6},(_,i)=>[box,i%2?'#e09636':'#a85222',0,0,0,.32,4,.28,0,0,i*Math.PI/6])]),solid);
+  wheel.position.set(mid(51),3,mid(-192)+3.6);
+  scene.add(wheel);
+  const kernels=pool(30,()=>new T.Mesh(join([[ball,'#ffe470',0,0,0,.11,.08,.2]]),fireMat));
+  function harvest(g,region,t) {
+    const done=g.chapter>5 || g.chapter===5 && g.q>=3;
+    wheel.visible=region.startsWith('5:');
+    wheel.rotation.z=done?0:t*.9;
+    kernels.forEach((o,i)=>{
+      o.visible=wheel.visible;
+      if(!o.visible) return;
+      const phase=i/30+(done?-1:1)*t*.065;
+      const u=phase-Math.floor(phase);
+      const x=u<.2?46+u*25:51;
+      o.position.set(mid(x)+.4*Math.sin(i),.25+.13*Math.cos(i+t*6),mid(-170-20*Math.max(0,u-.2)/.8));
+    });
+  }
   const traces=pool(1,()=>new T.Mesh(join([-1,1].flatMap(d=>[
     [ball,'white',d*.26,.11,d*.21,.19,.04,.39],
     [ball,'white',d*.26,.11,d*.21+.46,.17,.04,.15]
@@ -801,6 +861,7 @@ window.THREE_LIB.then(T => {
       }
     });
     river(g,h,now,region);
+    harvest(g,region,t);
     folk.tytti.visible=folk.lautta.visible=folk.salli.visible=false;
     for (const s of [...SPOTS,...Chapters.loaded.get(3)?.spots||[],...Chapters.loaded.get(4)?.spots||[]]) if (folk[s.id]) {
       const f = folk[s.id]; f.visible = (s.area === g.area || g.area==='maa') && spotThere(s, s.id==='lautta' && g.chapter<=4?g.q:villageStep(g));

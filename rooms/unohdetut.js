@@ -4,6 +4,7 @@ import '../games/unohdetut/v22/chapters.js';
 import '../games/unohdetut/v22/chapter2.js';
 import '../games/unohdetut/v22/chapter3.js';
 import '../games/unohdetut/v22/chapter4.js';
+import '../games/unohdetut/v22/chapter5.js';
 import '../games/unohdetut/v22/world.js';
 import "../games/unohdetut/v22/land.js";
 import '../games/unohdetut/v22/path.js';
@@ -63,7 +64,7 @@ export class SharedWorld {
       (row.schema<8 || ['seen','finds'].every(k=>Array.isArray(s.path[k]) &&
         s.path[k].every(id=>typeof id==='string'))) && Saga.valid(s.path,s.lvl);
   }
-  join(key, save, name, outfit, client=4, admit=()=>true, river=true) {
+  join(key, save, name, outfit, client=4, admit=()=>true, river=true,sampo=true) {
     if (!unpack(save) || !Number.isSafeInteger(save.rev??0) || (save.rev??0)<0) return null;
     const row=this.storage.get('reward:'+key);
     if (row!==undefined && (!row || row.schema===undefined && (row.stats?.path || row.stats?.registered))) return null;
@@ -75,7 +76,8 @@ export class SharedWorld {
     const current=row?.schema!==undefined;
     const g=unpack(current ? row.stats : {...save,...row?.stats});
     if (!g || !current && (g.chapter!==1 || AREAS[g.area].chapter)) return null;
-    if(!river && g.chapter>=4) { admit(g,true); return null; }
+    g.sampo=sampo;
+    if(!river && g.chapter>=4 || !sampo && g.chapter>=5) { admit(g,true); return null; }
     g.jobs=client===17 || client===19 || client===21;
     g.exploring=g.jobs || client===8 || client===10;
     if(g.exploring) client=7; // v8 uses the continuous-land movement protocol.
@@ -605,6 +607,12 @@ export class SharedWorld {
       if(input.cast && input.selection!==undefined && input.selection!==h.path.special) input.cast=false;
       const fired=a.shots.length;
       stepHero(g,h,input.tap ? {...input,holding:input.hit,hit:true} : input,dt);
+      if(g.area==='maa' && Land.crossing(g,Math.floor(h.x/CELL),Math.floor(h.z/CELL))) {
+        this.change(p,()=>{
+          g.chapter=5; g.q=0;
+          return true;
+        });
+      }
       const cast=g.fx.slice(start).find(e=>e[0]==='cast');
       if(cast && h.action===-3) p.answer={generation:g.generation,start:this.clock-dt,end:this.clock-dt+.6};
       if(cast && h.action===-2) this.light(a,p,cast[1],cast[2]);
@@ -702,6 +710,7 @@ export class SharedWorld {
     }
     if(g.client===7) for(const f of a.foes) a.life(f);
     const timing={seq:p.seq};
+    if(g.sampo && g.chapter>=4) timing.sampo=true;
     if(p.ferry) timing.ferry=p.ferry;
     if(p.call) timing.call=p.call;
     if(a.waves.length) timing.waves=a.waves.filter(nearby).map(({x,z,start,speed,radius})=>({x,z,start,speed,radius}));
@@ -891,7 +900,7 @@ export class WorldSession {
       if (m.v!==21) return this.drop(ws,4002,'version');
       if(m.probe===true && !s.probed) {
         s.probed=true;
-        ws.send(JSON.stringify({version:21}));
+        ws.send(JSON.stringify({version:21,...(m.sampo?{sampo:true}:{})}));
         return;
       }
       if (typeof m.key!=='string' || !/^[a-f0-9]{32}$/.test(m.key)) return this.drop(ws,4003,'key');
@@ -911,7 +920,7 @@ export class WorldSession {
       };
       if(this.slow) return this.drop(ws,4001,'full');
       const outfit=typeof m.outfit==='string' && /^[a-z0-9_-]{1,48}$/i.test(m.outfit) ? m.outfit : 'haalari';
-      s.p=this.world.join(m.key,m.save,this.cleanName(m.name)||'Kulkija',outfit,m.v,admit,m.tuonela===true);
+      s.p=this.world.join(m.key,m.save,this.cleanName(m.name)||'Kulkija',outfit,m.v,admit,m.tuonela===true,m.sampo===true);
       if (!s.p && this.sockets.has(ws)) return this.drop(ws,4003,'save');
       if(!s.p) return;
     }
