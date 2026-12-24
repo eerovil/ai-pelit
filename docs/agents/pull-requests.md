@@ -39,6 +39,15 @@ Moved here unchanged from `AGENTS.md` (#558), which keeps a short form and links
     waited 103 minutes there.
   - While a long run is queued or running, do what does not touch the checkout: the pull request
     text, the walkthrough, the issue's screenshots from pictures you already took.
+- **Many tests of 2D games run on GitHub's machines** (#837, Eero's choice). From about 100 tests up,
+  commit and run `python3 scripts/github_tests.py <files>` instead of a queued job. It splits the files
+  over four machines, prints the command that reads the result, and AgentDeck messages the chat when
+  they finish: end the turn or do other work, never poll. 389 tests took 9 minutes here and 4 there.
+  - Files with 3D tests need this host's graphics card. The command names them and leaves them out: run
+    them here. Smaller runs are quicker here too, as each machine first installs for half a minute.
+  - The run is of the commit you had, so you may go on editing. Name that commit when you report Ready.
+  - It is not a pull request check: nothing stops a merge when it is red, so read the result yourself
+    and treat a red test like one that failed here.
 - `npm test` and `python3 scripts/build.py` pass. On a PR also
   `python3 scripts/check_immutable.py origin/main`, after fetching and merging `origin/main`, so it
   also sees a number another Work has taken since. CI runs these three too, in about a minute.
