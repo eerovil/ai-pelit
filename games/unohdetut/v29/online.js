@@ -234,7 +234,7 @@ const WorldLink = (() => {
     }
     for (const id of stamps.keys()) if (id<s.seq) stamps.delete(id);
     const target={...s.hero};
-    const view={...game,foes:aim,predict:true,shots:[],fx:[]};
+    const view=predictionView([]);
     // A long stall can outlive the history. In that case settle towards
     // the actual snapshot until a fresh input gives us a new anchor.
     const from=Math.min(at+s.age,stamps.get(s.seq+1)??Infinity,pendingAt??Infinity);
@@ -268,11 +268,17 @@ const WorldLink = (() => {
       correction=null;
     }
   }
+  function predictionView(shots) {
+    const view={...game,foes:aim,predict:true,shots,fx:[]};
+    const lake=game.chapter===11 && Land.here(game)==='11:selka' && Chapters.get(11);
+    if(lake && lake.steps[game.q]?.action==='h') view.catchTarget=lake.course(game.lakeTime);
+    return view;
+  }
   function predict(inp,dt) {
     const h=game.heroes[0];
     frames.push({t:game.t,inp,dt});
     if (frames.length>120) frames.shift();
-    const view={...game,foes:aim,predict:true,shots:localShots,fx:[]};
+    const view=predictionView(localShots);
     const shots=localShots.length;
     stepHero(view,h,inp,dt);
     if (localShots.length>shots && localShots[shots].type===2 && !view.fx.some(f=>f[0]==='cast')) {
@@ -421,8 +427,21 @@ const WorldLink = (() => {
       if (game.fx.length) happened();
     }
   }
+  function advanceLake(dt) {
+    if(game.chapter===11 && game.lakeTime<game.serverTime+1) {
+      const expected=game.serverTime+(performance.now()-game.received)/1000;
+      game.lakeTime+=dt*(1+clamp((expected-game.lakeTime)*3,-.15,.15));
+    }
+  }
+  let lastDraw;
   function draw() {
     for (const tr of tracks.values()) Object.assign(tr.body,tr.at());
+    if (ready && game.chapter===11) {
+      // Menus stop local input ticks, but the shared chase continues.
+      const now=performance.now();
+      if(mode!=='play' && lastDraw!==undefined) advanceLake(clamp((now-lastDraw)/1000,0,.1));
+      lastDraw=now;
+    }
     if (ready && mode!=='play') send({});
   }
   function tick(inp,dt) {
@@ -434,10 +453,7 @@ const WorldLink = (() => {
     inp=game.down ? {} : controls(inp);
     if (!game.down) predict(inp,dt);
     send(inp);
-    if(game.chapter===11 && game.lakeTime<game.serverTime+1) {
-      const expected=game.serverTime+(performance.now()-game.received)/1000;
-      game.lakeTime+=dt*(1+clamp((expected-game.lakeTime)*3,-.15,.15));
-    }
+    advanceLake(dt);
     game.t+=dt;
   }
   function start() {

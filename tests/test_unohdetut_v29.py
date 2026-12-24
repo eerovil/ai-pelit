@@ -2659,6 +2659,24 @@ def test_lake_delay_and_idle(site,context):
       return {first,min,jump,n};
     }""")
     assert got['first']>.1 and got['min']>=0 and got['jump']<.25 and not got['n'],got
+    menus=p.evaluate("""()=>{
+      const lake=Chapters.get(11);
+      return ['bag','talk'].map(menu=>{
+        mode=menu;
+        let f=lake.course(game.lakeTime),jump=0,still=0;
+        for(let i=0;i<530;i++){
+          network();
+          const next=lake.course(game.lakeTime);
+          jump=Math.max(jump,Math.hypot(f.x-next.x,f.z-next.z));
+          if(next.age===f.age) still++;
+          f=next;
+        }
+        mode='play';
+        WorldLink.tick({},1/60);network();
+        return [jump,still,Math.abs(game.lakeTime-game.serverTime)];
+      });
+    }""")
+    assert all(jump<.25 and not still and lag<.13 for jump,still,lag in menus),menus
     # Return to the inlet, then play the same timed opportunities over the link.
     play=PLAY.replace("if (mode === 'play') tick(1 / 60);","if (mode === 'play') tick(1 / 60); network();").replace(
         "up('talk'); continue;", "up('talk');network(); continue;")
@@ -2667,4 +2685,33 @@ def test_lake_delay_and_idle(site,context):
     messages,writes=p.evaluate("[messages,writes]")
     assert messages*60<=205*got['s'] and writes*60<=12.1*got['s'],(messages,writes,got['s'])
     assert got['ok'] and not got['falls'],str(got)
+    assert not p.errors
+
+
+@pytest.mark.parametrize('kind',[2,3])
+def test_lake_local_shot_aims_at_fish(site,context,kind):
+    p=open_game(site,context,save(q=8,lvl=34,rest={"area":"kyla","x":17,"z":17}),simulate=False)
+    delayed_world(p,200)
+    p.click('#go')
+    p.wait_for_function('!!window.player')
+    p.evaluate(LAKE_START.replace("kind:1",f"kind:{kind}").split('for(let i=0;i<30;i++) WorldLink.tick')[0]+"""
+      for(let i=0;i<60;i++) {WorldLink.tick({mz:-1},1/60);network()}
+      for(let i=0;i<60;i++) {WorldLink.tick({},1/60);network()}
+    }""")
+    aim=p.evaluate("""kind=>{
+      const lake=Chapters.get(11);
+      sim.change(player,()=>{
+        player.g.q=lake.bossStep+1;
+        return true;
+      });
+      for(let i=0;i<30;i++) {WorldLink.tick({},1/60);network()}
+      const h=game.heroes[0],fish=lake.course(game.lakeTime);
+      const dx=fish.x-h.x,dz=fish.z-h.z,d=Math.hypot(dx,dz);
+      for(let i=0;i<12;i++){
+        WorldLink.tick({mx:-dz/d,mz:dx/d,hit:i===0},1/60);
+        const shot=game.shots.find(s=>s.local && s.type===kind);
+        if(shot) return (shot.dx*dx+shot.dz*dz)/d;
+      }
+    }""",kind)
+    assert isinstance(aim,(int,float)) and aim>.999,aim
     assert not p.errors
