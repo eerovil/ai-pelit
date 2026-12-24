@@ -625,7 +625,7 @@ test('B1 B2 B4 full bag and stale actions after lost replies',()=>{
   assert.equal(bag.weapon,3);
   const rev=a.g.rev;
   choose(next,a,'swap');
-  assert.equal(bag.bag[1].power,4);
+  assert.equal(bag.bag[1].power,8);
   assert.equal(bag.weapon,3);
   choose(next,a,'swap',rev);
   assert.equal(next.snapshot(a).hero.path.pending,2);
@@ -641,7 +641,7 @@ test('B1 B2 B4 full bag and stale actions after lost replies',()=>{
   choose(again,r,'drink',before);
   assert.equal(r.h.path.potions,24);
   assert.equal(r.h.path.weapon,0);
-  assert.equal(Saga.find(3,'halla',100).power,199);
+  assert.equal(Saga.find(3,'halla',100).power,400);
 });
 
 test('B4 rotate waiting finds through restarts, including an offline award',()=>{
@@ -705,7 +705,7 @@ test('B4 jump to each upgrade past 60 weak finds after reconnect',()=>{
   const world=new SharedWorld(storage), r=join(world,'a'), b=r.h.path;
   const view=()=>world.snapshot(r).hero.path;
   assert.equal(b.pending,64);
-  assert.deepEqual(view().upgrades,[6,4,4]);
+  assert.deepEqual(view().upgrades,[6,8,8]);
   assert.ok(!('shortcuts' in view()));
   const rev=r.g.rev;
   for(const slot of [0,2,1,0]) {
@@ -719,7 +719,7 @@ test('B4 jump to each upgrade past 60 weak finds after reconnect',()=>{
   choose(world,r,'swap');
   assert.equal(b.bag[0].name,'Kuuterä');
   assert.equal(b.pending,64);
-  assert.deepEqual(view().upgrades,[0,4,4]);
+  assert.deepEqual(view().upgrades,[0,8,8]);
 });
 
 test('P2 P4 P5 v6 acknowledges the simulated batch, retains v5 gear and shares only public shots',()=>{

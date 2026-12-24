@@ -68,7 +68,7 @@ const SOUND = {
   hit:['osuma',.35], ouch:['potku',.35,.8], dodge:['suhahdus',.16,.9],
   cast:['suhahdus',.25,.6], blast:['tomahdys',.35,1.2], slam:['tomahdys',.4,.7],
   crash:['puu',.45,.6], burn:['jaa',.35], throw:['jaa',.16,1.6], level:['nousu',.3],
-  heal:['nams',.26], rest:['onnistui',.25], charge:['karhu',.35,.7], rage:['karhu',.4,.6],
+  hint:['kaiku',.12], heal:['nams',.26], rest:['onnistui',.25], charge:['karhu',.35,.7], rage:['karhu',.4,.6],
   down:['tappio',.25], fell:['puu',.25,1.2], wake:['kaiku',.18], area:['gongi',.13]
 };
 function eventSound([k,x,z,a,armour]) {
@@ -260,7 +260,13 @@ function happened() {
     else if (k === 'burn') { say('Risukko suli! Tie korpeen on auki.', 4); keep(); }
     else if (k === 'wake-foe' && KIND[a].boss) { say(KIND[a].name||'Hiiden hirvi', 3); sfx('karhu', 0.4, 0.6); }
     else if (k === 'down') say('Kaaduit. Palaat tulen ääreen.', 2.2);
-    else if (k === 'wake') { letGo(); keep(); }
+    else if (k === 'wake') {
+      letGo(); keep();
+      const h=game.heroes[0],n=Land.chapter(Land.here(game));
+      const next=Saga.tasks(n).map(e=>Saga.job(e,h.path,h.lvl)).find(j=>
+        !j.round && j.q!==4 && Saga.reachable(game,j.target));
+      say(next?'Tehtävät · '+next.text+' · '+AREAS[next.target.area].name:!game.sword?'Palaa pajalle Hiljalassa.':n===2?'Metsästä rapuja saarella.':'Metsästä susia metsässä.',5);
+    }
     else if (k === 'name') {
       sfx('voitto', 0.25);
       cards(NAME_FOUND, () => say('Palaa Hiljalaan Ilpon luo.', 3));
