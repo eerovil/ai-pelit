@@ -119,6 +119,21 @@ window.THREE_LIB.then(T => {
       o.position.set(x,0,z);
       place.add(o);
     }
+    if(block) for(const {kind,x,z} of Land.sites) {
+      if(!contains(x,z) || kind==='pack') continue;
+      const stone='#7b7a89',gold='#ffd46b';
+      const shapes={
+        stranger:[[box,'#5e3b2b',-1,2,-1,.7,5,.7],
+          ...[0,1,2].map(i=>[cone,i===2?gold:'#276457',-1,3+i*1.35,-1,2.4-i*.5,3,2.4-i*.5]),
+          [cone,'#d33e37',.55,.8,0,.62,1.8,.62],[ball,'#ffd3a3',.55,1.64,0,.32,.36,.32]],
+        rune:[[box,stone,0,1,0,1.4,2.6,.7],...[1,-1].map(d=>[box,'#88ffff',0,1.5,.38,.1,1.3,.1,0,0,d*.64])],
+        loot:[[box,'#a75525',0,.35,0,1.3,.8,.8],...[1,-1].map(d=>[box,gold,.4*d,.4,0,.15,.86,.88])],
+        camp:[[cone,'#ff6426',0,.65,0,.65,2,.65],...[0,1,2,3].map(i=>[ball,'#b4a4a1',i*.3,2+i,0,.42+i*.14,.64,.53])],
+        rare:[[box,stone,0,4,-1,4.5,.8,1],...[-1,1].map(d=>[box,stone,1.7*d,2,-1,1,4,1])],
+        light:[[cone,'#58eeff',0,1,0,.62,3,.62],[ball,'#fffcd4',0,3,0,.66,.66,.66]]
+      };
+      landmark(shapes[kind],mid(x),mid(z));
+    }
     if(area.face || block && contains(49,-31) && AREAS['2:saari']) {
       // The island itself sleeps. The dark gap between the teeth is the exit.
       landmark([[ball,'#68796e',0,.1,-1,7,3.8,4.4],
@@ -344,6 +359,7 @@ window.THREE_LIB.then(T => {
   function drawBeast(f, t) {
     const b = beast(f), u = b.userData, gone = Math.hypot(f.x - u.x, f.z - u.z);
     u.walk += Math.min(1, gone) * (KIND[f.kind].boss ? 1.6 : 4); u.x = f.x; u.z = f.z;
+    b.scale.setScalar(f.giant?1.45:1);
     b.position.set(f.x, f.kind === 'halla' ? 0.25 + Math.sin(t * 3 + f.x0) * 0.12 : 0, f.z);
     b.rotation.set(0, f.a, 0);
     const mat = solid; u.body.material = mat;
