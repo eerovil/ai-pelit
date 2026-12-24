@@ -84,8 +84,9 @@ the version that taught it, so you can read the code that fixed it.
 ### Keys on a computer (#752)
 
 `public/nappaimet.js`, loaded by `back.js`, plays the touch controls with a keyboard: WASD or the
-arrows push the game's stick, Space and a few more keys press its buttons. The mouse is one more
-finger. The games write no key handling of their own. In a 3D game where the right thumb looks
+arrows push the game's stick, Space and a few more keys press its buttons. A mouse click on the
+play area does what Space does (Eero's choice), such as hit or jump; on a drawn button it presses
+that button, and where Space has no button of its own the mouse is one more finger. The games write no key handling of their own. In a 3D game where the right thumb looks
 around (`look` in its line), a click gives the game the mouse and moving it turns the camera; the
 pointer comes back for every menu, and after Esc (Eero's choice).
 
