@@ -5,7 +5,7 @@ import pytest
 
 from conftest import ROOT, turn
 
-URL = "games/lukumetsa/v1/"
+URL = "games/lukumetsa/v2/"
 SIZES = [(360, 640), (360, 740), (390, 844), (740, 360)]
 SAVE, ROUND = "ai-pelit:lukumetsa:tallenne", "ai-pelit:lukumetsa:kierros"
 # The place where each way to play is first met, as (grade, place).
