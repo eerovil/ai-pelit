@@ -14,7 +14,7 @@ import pytest
 from conftest import ROOT, turn
 from test_rooms_lib import Relay
 
-URL = "games/pilkki/v7/"
+URL = "games/pilkki/v8/"
 
 RUN = "() => { window.run = (cond, max = 30) => { for (let t = 0; t < max && cond(); t += DT) { update(DT); closing(DT); } }; }"
 
@@ -577,7 +577,7 @@ from test_hiljaiset_aanet import opens_and_plays_with_the_quiet_library, real  #
 
 
 def test_it_opens_and_plays_with_the_quiet_library(real, context):
-    opens_and_plays_with_the_quiet_library(real, context, "games/pilkki/v7")
+    opens_and_plays_with_the_quiet_library(real, context, "games/pilkki/v8")
 
 
 # #345: the Worker drops oversized room messages; a dense school still reaches guests.
@@ -733,3 +733,56 @@ def test_eight_phones_at_a_dense_spot_with_claims_every_part_fits(site, context)
       return pond.map(f => f.id).sort((a, b) => a - b);
     }""", parts)
     assert ids == out["want"][to]
+
+
+def test_winter_music_and_auger_are_independent(site, context):
+    context.add_init_script("""{
+      const start = AudioBufferSourceNode.prototype.start;
+      window.sounds = [];
+      AudioBufferSourceNode.prototype.start = function (...args) {
+        sounds.push({seconds: this.buffer.duration, loop: this.loop});
+        return start.apply(this, args);
+      };
+    }""")
+    page = open_game(site, context)
+    assert page.evaluate("sounds") == []
+    page.tap("#go")
+    page.wait_for_function("sounds.some(s => s.loop && s.seconds > 29)")
+    page.wait_for_function("AiPelitTausta.effect()")
+    page.tap("#ai-pelit-back")
+    page.tap("#ai-pelit-musiikki")
+    assert page.get_attribute("#ai-pelit-musiikki", "aria-pressed") == "false"
+    page.tap("#ai-pelit-back")
+    page.evaluate("""() => {
+      stand(LAKE_W / 2, LAKE_H / 2); iceAction();
+      for (let i = 0; i < 12; i++) turnAuger(Math.PI + 0.001);
+    }""")
+    assert page.evaluate("phase") == "jig"
+    assert page.evaluate("sounds.filter(s => !s.loop && Math.abs(s.seconds - .386) < .002).length") == 13
+    turn(page, {"width": 740, "height": 360})
+    assert page.evaluate("sounds.filter(s => s.loop && s.seconds > 29).length") == 1
+    page.reload()
+    assert not page.evaluate("AiPelitTausta.enabled")
+    page.tap("#ai-pelit-back")
+    page.tap("#ai-pelit-musiikki")
+    page.wait_for_function("sounds.some(s => s.loop && s.seconds > 29)")
+    assert page.errors == []
+
+
+def test_missing_winter_assets_keep_the_old_drill(site, context):
+    context.route("**/talvi.mp3", lambda route: route.abort())
+    context.route("**/kaira.mp3", lambda route: route.abort())
+    page = start(site, context)
+    page.wait_for_function("S.ready('narina')")
+    assert page.evaluate("""() => {
+      const play = S.play;
+      let heard = false;
+      S.play = (name, opts) => {
+        const ok = play(name, opts);
+        if (name === 'narina') heard = ok;
+        return ok;
+      };
+      stand(LAKE_W / 2, LAKE_H / 2); iceAction(); turnAuger(99);
+      return [heard, phase];
+    }""") == [True, "jig"]
+    assert page.errors == []
