@@ -121,6 +121,13 @@
       "note": "Kaverin vauhdinotto näkyy sulavana eikä nyi.",
       "request": "Moninpelikoodia voisi katsoa, saisiko sulavammaksi liikettä",
       "issue": "eerovil/ai-pelit#480"
+    },
+    {
+      "n": 18,
+      "date": "2026-12-24",
+      "note": "Uutena hiljainen taustamusiikki ja ponnistusääni – musiikin voi sammuttaa Pelit-valikosta.",
+      "request": "Jep. Mielestäni kaikkiin peleihin voisi lisätä näitä ääniä ja myös musiikit",
+      "issue": "eerovil/ai-pelit#741"
     }
   ]
 }
