@@ -3,6 +3,7 @@ the shared nickname and friend id. The server's side is tests/server/join.test.m
 
 import json
 
+import pytest
 from test_kaverit import phones, pid_of  # noqa: F401 (phones is a fixture)
 from test_scores import ADMIN_KEY, PUHELINKOPPI, FakeApi
 
@@ -105,6 +106,7 @@ def test_a_joined_phone_takes_the_name_and_friend_id_from_the_shelf(phones):  # 
     assert page.errors == []
 
 
+@pytest.mark.real_games("puhelinkoppi")
 def test_a_joined_phone_takes_the_name_from_a_score_list(site, context):
     site.build(ROOT / "games")
     api = FakeApi()

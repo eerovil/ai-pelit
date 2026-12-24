@@ -25,6 +25,8 @@ THUMB = base64.b64decode("UklGRi4AAABXRUJQVlA4TCEAAAAvZ8F3AAdQvKIUuf8BAkmb98+/7R
 # is self-contained, so a change to one game cannot break another. A change outside games/
 # (public/, scripts/, server/, the tests' own helpers...) runs only the shared tests, the ones tied
 # to no game: the full suite never runs in CI (#65, Eero's choice), it took about 6 minutes.
+# A change that touches only games and docs runs no shared tests either (eerovil/agentdeck#6204),
+# except those marked `real_games`, which read or play the real games.
 # A game's tests are tests/test_<slug>.py or tests/test_<slug>_<more>.py (dashes as underscores),
 # or any test module that says `pytestmark = pytest.mark.games("<slug>", ...)`.
 # Within a game, a test file runs only for the versions it tests (#116): a published version never
@@ -45,6 +47,7 @@ class Changes:
     def __init__(self, paths: list[str], new: list[str] = ()):
         self.games = changed_games(paths)
         self.versions = changed_versions(paths)
+        self.shared = shared_changed(paths)
         # A test file new on this branch runs itself only: no other test imports it yet, and a new
         # version always brings one (#116). An edited test file may be imported, so it runs its game.
         self.whole_games = whole_games_changed([p for p in paths if p not in set(new)])
@@ -60,6 +63,8 @@ def pytest_addoption(parser):
 
 def pytest_configure(config):
     config.addinivalue_line("markers", "games(*slugs): the games whose folders these tests play")
+    config.addinivalue_line("markers", "real_games(*slugs): a shared test that also runs when one of these games "
+                                       "changes (no slugs: any game), because it reads or plays the real ones")
     config.addinivalue_line("markers", "alone: a heavy 3D test that runs one at a time, never beside others")
     ref = config.getoption("--changed-since")
     if ref:
@@ -86,6 +91,19 @@ def _split(paths: list[str]):
         parts = path.split("/")
         if "__pycache__" not in parts:
             yield parts
+
+
+def shared_changed(paths: list[str]) -> bool:
+    """Whether a shared test could notice these changes: any path but a game's own files and tests,
+    docs, a game's own room rules (rooms/<slug>.js) and the server's tests, which `npm test` runs
+    every time. True when git can't say what changed."""
+    def own(parts: list[str]) -> bool:
+        return (parts[0] == "docs" or (len(parts) == 1 and parts[0].endswith(".md"))
+                or (parts[0] == "games" and len(parts) > 2)
+                or (parts[0] == "tests" and len(parts) == 2 and game_of_test_file(parts[1]) is not None)
+                or parts[:2] == ["tests", "server"]
+                or (parts[0] == "rooms" and len(parts) == 2 and parts[1].removesuffix(".js") in REAL_GAMES))
+    return not paths or any(not own(parts) for parts in _split(paths))
 
 
 def changed_games(paths: list[str]) -> set[str]:
@@ -156,8 +174,9 @@ def games_of(item) -> set[str]:
 def runs(item, changes: Changes) -> bool:
     """Whether a pull request with these changes runs this test."""
     games = games_of(item)
-    if not games:
-        return True  # a shared test
+    if not games:  # a shared test
+        marker = item.get_closest_marker("real_games")
+        return changes.shared or bool(marker and changes.games and (not marker.args or set(marker.args) & changes.games))
     if item.get_closest_marker("games"):
         return bool(games & changes.games)
     (slug,) = games
@@ -234,7 +253,8 @@ def pytest_terminal_summary(terminalreporter, config):
         for g in sorted(changes.games)
     ]
     terminalreporter.write_line(
-        f"games changed: {', '.join(games) or 'none'}; other games' and versions' own tests were skipped")
+        f"games changed: {', '.join(games) or 'none'}; other games' and versions' own tests were skipped"
+        + ("" if changes.shared else "; nothing shared changed, so the shared tests were skipped too"))
 
 
 @pytest.fixture

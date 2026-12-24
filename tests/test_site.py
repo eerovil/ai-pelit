@@ -17,6 +17,7 @@ def errors_on(page):
     return found
 
 
+@pytest.mark.real_games
 def test_every_real_version_loads_without_errors(site, context, changed_games_only):
     catalog = site.build(ROOT / "games")
     # The test server has no /api/: answer the play counts (#26) every page sends as the real one does.

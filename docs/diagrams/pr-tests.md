@@ -1,6 +1,8 @@
 # Pull request tests: which run, and how fast
 
-Which tests a pull request runs, and where. The shared tests always run. A game's own test file runs
+Which tests a pull request runs, and where. The shared tests run when the change
+touches something shared; a change to games and docs alone runs only the few of them that read or play
+the real games (eerovil/agentdeck#6204). A game's own test file runs
 only when the change touches one of the game versions that file tests, or the game's tests
 themselves. Only each game's newest version is kept (#346): a new version moves the game's folder
 and its test files on to the next number, so the move itself runs the game's tests. The chosen test
@@ -14,7 +16,11 @@ card instead of in software on the processor (#248).
 flowchart TD
   A[Pull request opened or pushed] --> B[Changed paths since origin/main]
   B --> C{Test file tied to a game?}
-  C -- No --> S[Shared test: always runs]
+  C -- No --> X{Did anything shared change?}
+  X -- Yes --> S[Shared test: runs]
+  X -- No --> Y{Marked real_games for a changed game?}
+  Y -- Yes --> S
+  Y -- No --> K
   C -- Yes --> M{Tied by a games mark?}
   M -- Yes --> H{Does the change touch that game?}
   H -- Yes --> R[Runs]
@@ -48,7 +54,7 @@ flowchart TD
   J[Verification job result]
   G & J --> Z[Deck merges only on both]
   class A,B blue
-  class C,M,H,D,N,V,F,E,U,T,GP amber
+  class C,X,Y,M,H,D,N,V,F,E,U,T,GP amber
   class S,R green
   class K rose
   class P,W1,W2,W3,W4,L,GN,SW teal
@@ -68,6 +74,8 @@ flowchart TD
 
 - **Changed paths since origin/main**: `changed_paths()` in `tests/conftest.py`: `git diff` against the base, plus uncommitted and new files.
 - **Test file tied to a game?**: `games_of()` in `tests/conftest.py`: the file is `tests/test_<slug>*.py`, or its tests carry `@pytest.mark.games("<slug>")`.
+- **Did anything shared change?**: `shared_changed()` in `tests/conftest.py`: any path but a game's folder and its test files, docs, `rooms/<slug>.js` and `tests/server/` (`npm test` runs those every time). When git cannot say what changed, the shared tests run.
+- **Marked real_games for a changed game?**: `@pytest.mark.real_games` on a shared test that reads every game (`test_build.py`, the sound rules in `test_lib_aanet.py`, each version loading in `test_site.py`), or with slugs on one that plays those games (the athletics meet tests).
 - **Tied by a games mark?**: a test in a shared file marked `@pytest.mark.games("<slug>")` keeps the game-level rule: it runs for any change to that game. A mark may name several games: `tests/test_ottelu_v7.py`'s `test_every_event_plays_its_newest_version` names Ottelu and all its events, so it runs on any change to an event, because Ottelu (from v6) plays each event's newest version (#303).
 - **Was an older test file of that game edited?**: `whole_games_changed()` in `tests/conftest.py`: a `tests/test_<slug>*.py` that already existed on `main` and changed, or a file under `games/<slug>/` beside the version folders other than `game.json` and `thumb.webp`. Then every test file of that game runs, because they import helpers from each other (`test_kirkkis_v4.py` imports from `test_kirkkis_v3.py`).
 - **Is this test file itself changed or new?**: `Changes.test_files`: a test file in the change always runs. A test file new on the branch, as each new version brings, runs only itself: no other test imports it yet.

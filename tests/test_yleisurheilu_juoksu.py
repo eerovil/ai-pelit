@@ -5,7 +5,9 @@ import json
 
 import pytest
 
-from test_yleisurheilu_vuorot import newest, on_turn, play, room
+from test_yleisurheilu_vuorot import SLUGS, newest, on_turn, play, room
+
+pytestmark = pytest.mark.real_games(*SLUGS)
 
 
 def watching(site, browser, names=("Eero", "Aino", "Ville")):

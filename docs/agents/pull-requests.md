@@ -12,17 +12,19 @@ Moved here unchanged from `AGENTS.md` (#558), which keeps a short form and links
 - Run the 2D tests in two places, each once (eerovil/agentdeck#6204). Here, queue only the test files
   of the games you changed, and any shared test file your change can reach:
   `python3 -m pytest -q -n 4 --dist loadfile -m "not alone" tests/test_<slug>_v<N>*.py`. Then push,
-  and GitHub CI runs the whole `--changed-since origin/main` selection, about 450 shared tests
-  included, in 5 to 8 minutes. Wait for it with a commit wake-on named `test`. Running that whole
+  and GitHub CI runs the whole `--changed-since origin/main` selection. Wait for it with a commit wake-on named `test`. Running that whole
   selection here as well took most of this host's test time and proved nothing more. Run it here
   only when CI cannot (GitHub is down) or to reproduce a CI failure, and always with `-n 4`: on one
   worker it took 20 minutes.
 - `npm test` and `python3 scripts/build.py` pass. On a PR also
-  `python3 scripts/check_immutable.py origin/main`, after fetching and merging `origin/main`, so it also sees a number another Work has taken since.
-  The full browser suite
+  `python3 scripts/check_immutable.py origin/main`, after fetching and merging `origin/main`, so it also
+  sees a number another Work has taken since. The full browser suite
   never runs, not in CI and not by you (#65, Eero's choice): with `--changed-since` a game's own
   tests run only when the change touches `games/<slug>/` or that game's test file (#37), and a
-  change outside `games/` runs only the shared tests, the ones tied to no game. So name a game's
+  change outside `games/` runs only the shared tests, the ones tied to no game. A change to games
+  and docs alone runs no shared tests (eerovil/agentdeck#6204), except those marked
+  `@pytest.mark.real_games` (any game) or `@pytest.mark.real_games("<slug>")`: put that mark on a
+  shared test that reads or plays the real games, or it will not run when a game changes. So name a game's
   tests `tests/test_<slug>.py` (or `test_<slug>_<more>.py`, dashes as underscores), or mark a test
   that plays a game with `@pytest.mark.games("<slug>")`. Within a game only the test files of the
   changed versions run (#116): a file tests the `_v<N>` in its name and every `games/<slug>/v<N>`

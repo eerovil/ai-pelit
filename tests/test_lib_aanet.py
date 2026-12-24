@@ -85,6 +85,7 @@ def newest_versions():
             yield max(versions, key=lambda d: int(d.name[1:]))
 
 
+@pytest.mark.real_games
 def test_no_game_plays_a_crowd_or_loads_an_older_library_for_one():
     # #337 (Eero's choice): no applause, shouting crowd, crowd's "ooh" or cheer in any game's newest
     # version, and a field event's "📣 Kannusta" is its own quiet sound, not kisa.js's "jee!".
@@ -96,6 +97,7 @@ def test_no_game_plays_a_crowd_or_loads_an_older_library_for_one():
             assert "cheerSound:" in code, f"{v.relative_to(ROOT)} cheers with kisa.js's own sound"
 
 
+@pytest.mark.real_games
 def test_a_version_on_aanet_4_or_5_loads_every_sound_it_plays_by_name():
     # A sound the game did not load never plays (#337: the quiet blip that took the crowd's place
     # was first left out of some games' lists).
@@ -110,6 +112,7 @@ def test_a_version_on_aanet_4_or_5_loads_every_sound_it_plays_by_name():
         assert played <= loaded, f"{v.relative_to(ROOT)} plays {sorted(played - loaded)} without loading it"
 
 
+@pytest.mark.real_games
 def test_a_version_on_aanet_4_or_5_plays_its_success_blip_quietly():
     # #337: a good moment is a quiet short blip, about 0.3, wherever the game plays it.
     for v in newest_versions():
@@ -125,6 +128,7 @@ def test_a_version_on_aanet_4_or_5_plays_its_success_blip_quietly():
         assert not re.search(r"'onnistui'\)", code), f"{v.relative_to(ROOT)} plays onnistui at full volume"
 
 
+@pytest.mark.real_games
 def test_no_game_plays_a_sound_eero_found_too_loud_from_an_older_library():
     # #355: a newest version that plays one of them loads aanet-5, where it is softer.
     for v in newest_versions():

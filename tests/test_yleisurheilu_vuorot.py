@@ -13,6 +13,7 @@ from conftest import ROOT
 from test_rooms_lib import Relay
 
 SLUGS = ["pituushyppy", "keihas", "kuula", "moukari", "korkeushyppy", "seivashyppy", "makihyppy", "saappaanheitto", "uimahyppy"]
+pytestmark = pytest.mark.real_games(*SLUGS)
 
 
 def newest(slug):

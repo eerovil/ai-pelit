@@ -9,6 +9,8 @@ import check_immutable
 from check_immutable import merge_base, problems
 from conftest import ROOT, THUMB, game_page, make_game
 
+pytestmark = pytest.mark.real_games  # several build or read the real games
+
 
 def test_catalog_lists_every_game_newest_first(tmp_path):
     make_game(tmp_path, "vanha", [game_page("a")], dates=["2026-01-01"])
