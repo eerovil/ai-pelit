@@ -300,7 +300,7 @@ def pause_phones(site, browser, ms):
     return pages[0], pages[1], advance, until
 
 
-def pause_both(first, then, watcher, advance):
+def pause_both(first, then, watcher, advance, until):
     """The room pauses and goes on, each heard by the two phones a quarter of a second apart, `first` first both
     times (as when its link is the quicker). The watcher marks when its own pause starts and ends."""
     def stop(p):
@@ -313,6 +313,10 @@ def pause_both(first, then, watcher, advance):
         advance(250)
         step(then)
         advance(1200)
+        if step is stop:
+            # Wall time can advance while Chromium delivers no frames. Observe the
+            # paused drawing before resuming either phone, even after a stall.
+            until(watcher, "window.__xs.at(-1)[0] >= window.__pzAt + 1")
     return watcher.evaluate("[window.__xs, window.__pzAt, window.__goAt]")
 
 
@@ -349,7 +353,7 @@ def test_a_paused_room_holds_a_sliding_stone_where_a_guest_draws_it(site, browse
     until(aino, "window.__xs.length >= 40")
     xs = aino.evaluate("window.__xs")
     fast = max(((c - a) ** 2 + (d - b) ** 2) ** 0.5 / (t2 - t1) for (t1, a, b, _), (t2, c, d, _) in zip(xs[10:], xs[11:]) if t2 > t1)
-    xs, pz_at, go_at = pause_both(*((aino, host) if first == "watcher" else (host, aino)), aino, advance)
+    xs, pz_at, go_at = pause_both(*((aino, host) if first == "watcher" else (host, aino)), aino, advance, until)
     assert host.evaluate("phase") == "slide"
     stands_then_goes_on(xs, pz_at, go_at, max(fast, 1))
     errors = [e for p in (host, aino) for e in p.errors]
@@ -366,7 +370,7 @@ def test_a_paused_room_holds_a_friends_aim_where_the_host_draws_it(site, browser
     host.evaluate(SAMPLE, AIM)
     aino.evaluate(DRAG_STEPS)
     until(host, "window.__xs.length >= 40 && aimTr.size() > 5")
-    xs, pz_at, go_at = pause_both(*((host, aino) if first == "watcher" else (aino, host)), host, advance)
+    xs, pz_at, go_at = pause_both(*((host, aino) if first == "watcher" else (aino, host)), host, advance, until)
     aino.evaluate("drag.id = null")
     stands_then_goes_on(xs, pz_at, go_at, 0.6)
     errors = [e for p in (host, aino) for e in p.errors]
