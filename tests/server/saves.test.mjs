@@ -1,0 +1,123 @@
+// Game progress shared by joined phones (#758), on SQLite with the migrations.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { handle, pidOf, cleanTestPlayers, TEST_KEEP, SAVE_MAX } from '../../server/api.js';
+import { makeD1 } from './d1.mjs';
+
+const ADMIN = { 'x-admin-key': 'avain' };
+const [A, B, C, D] = ['a', 'b', 'c', 'd'].map((x) => x.repeat(32));
+const R = (n) => String(n).padStart(16, 'r');
+const DATA = [['jako1', '{"a":"ä"}'], ['voitot', '3']];
+
+async function setup(names = { [A]: 'Aino', [B]: 'Bertta', [C]: 'Cecilia', [D]: 'Daavid' }) {
+  const env = { DB: makeD1(), ADMIN_KEY: 'avain' };
+  const post = async (path, body, headers = {}) => {
+    const res = await handle(new Request('https://pelit.test' + path, { method: 'POST', body: JSON.stringify(body), headers }), env);
+    return { status: res.status, body: await res.json() };
+  };
+  for (const [id, name] of Object.entries(names)) await post('/api/players', { id, name });
+  const join = async (id, into) => {
+    const r = await post('/api/admin/players/join', { id, name: names[id], into, intoName: names[into] }, ADMIN);
+    assert.equal(r.status, 200);
+  };
+  const send = (player, rev, bases = [], more = {}) =>
+    post('/api/saves', { player, game: 'pasianssi', version: 2, rev, bases, data: DATA, played: 1000, ...more });
+  const read = async (player, game) => (await post('/api/saves/read', { player, game })).body;
+  return { env, post, join, send, read };
+}
+
+test('S1: what one phone sends, the other reads', async () => {
+  const { join, send, read } = await setup();
+  await join(B, A);
+  assert.deepEqual(await read(B), { group: await pidOf(A), saves: {} });
+  assert.deepEqual(await read(B, 'pasianssi'), { group: await pidOf(A), save: null });
+  assert.deepEqual(await send(A, R(1)), { status: 200, body: { rev: R(1) } });
+  assert.deepEqual((await read(B)).saves, { pasianssi: { rev: R(1), version: 2, played: 1000 } });
+  assert.deepEqual((await read(B, 'pasianssi')).save, { rev: R(1), version: 2, played: 1000, log: [R(1)], data: DATA });
+  assert.equal((await send(B, R(2), [R(1)])).status, 200);
+  assert.deepEqual((await read(A, 'pasianssi')).save.log, [R(1), R(2)]);
+});
+
+test('S4: a phone that is not joined reads nothing, its sends get 403 and leave nothing', async () => {
+  const { env, join, send, read } = await setup();
+  await join(B, A);
+  for (const id of [C, 'e'.repeat(32)]) {
+    assert.equal((await send(id, R(1))).status, 403);
+    assert.deepEqual(await read(id), { group: null });
+    assert.deepEqual(await read(id, 'pasianssi'), { group: null });
+  }
+  assert.equal(env.DB.raw.prepare('SELECT COUNT(*) AS n FROM saves').get().n, 0);
+});
+
+test('S9: of two sends from the same save, one wins', async () => {
+  const { join, send, read } = await setup();
+  await join(B, A);
+  await send(A, R(1));
+  const got = await Promise.all([send(A, R(2), [R(1)]), send(B, R(3), [R(1)])]);
+  assert.deepEqual(got.map((r) => r.status).sort(), [200, 409]);
+  assert.equal((await send(C, R(4), [])).status, 403);
+  assert.equal((await send(B, R(5), [])).status, 409); // no base, and there is a save already
+  assert.deepEqual((await read(A, 'pasianssi')).save.log.length, 2);
+});
+
+test('a lost answer, a repeat and a late send never undo a later save', async () => {
+  const { join, send, read } = await setup();
+  await join(B, A);
+  await send(A, R(1));
+  assert.equal((await send(A, R(2), [R(1)])).status, 200); // its answer is lost
+  assert.equal((await send(A, R(2), [R(1)])).status, 200); // the same again
+  assert.equal((await send(A, R(3), [R(1), R(2)])).status, 200); // and the next
+  assert.equal((await send(A, R(2), [R(1)])).status, 409); // a late repeat
+  assert.equal((await send(B, R(9), [R(3)])).status, 200); // the other phone's choice
+  assert.equal((await send(A, R(4), [R(1), R(2)])).status, 409);
+  assert.equal((await read(A, 'pasianssi')).save.rev, R(9));
+});
+
+test('S10: an older version does not replace a newer version\'s save', async () => {
+  const { join, send } = await setup();
+  await join(B, A);
+  await send(A, R(1), [], { version: 3 });
+  assert.equal((await send(B, R(2), [R(1)])).status, 409);
+  assert.equal((await send(B, R(2), [R(1)], { version: 3 })).status, 200);
+});
+
+test('S6, S11: big saves fit up to the limit; room keys, empty and broken saves are refused', async () => {
+  const { join, send } = await setup();
+  await join(B, A);
+  const bad = (data) => send(A, R(1), [], { data });
+  for (const d of [[], undefined, 'x', [['a']], [['a', 1]], [['', 'x']], [['a', 'x'], ['a', 'y']], [['aloittaja:ABCD', 'x']],
+    [['a', 'ä'.repeat(SAVE_MAX / 2)]]]) assert.equal((await bad(d)).status, 400, JSON.stringify(d)?.slice(0, 40));
+  assert.equal((await send(A, R(1), [], { data: [['kisa3', '"'.repeat(SAVE_MAX / 2 - 20)]] })).status, 200);
+  for (const more of [{ rev: 'x' }, { bases: ['x'] }, { bases: null }, { version: 0 }, { game: '../x' }, { played: 'x' }, { player: 'x' }])
+    assert.equal((await send(A, R(2), [R(1)], more)).status, 400, JSON.stringify(more));
+});
+
+test('the list of revisions stays at 50', async () => {
+  const { join, send, read } = await setup();
+  await join(B, A);
+  for (let i = 1; i <= 60; i++) await send(A, R(i), i > 1 ? [R(i - 1)] : []);
+  const { log } = (await read(A, 'pasianssi')).save;
+  assert.deepEqual([log.length, log[0], log[49]], [50, R(11), R(60)]);
+});
+
+test('joining two groups: a game only one had moves, the kept player\'s own stays', async () => {
+  const { env, join, send, read } = await setup();
+  await join(B, A); await join(D, C);
+  await send(A, R(1));
+  await send(C, R(2)); await send(C, R(3), [], { game: 'tikka' });
+  await join(C, A);
+  for (const id of [A, B, C, D]) {
+    const r = await read(id);
+    assert.equal(r.group, await pidOf(A));
+    assert.deepEqual([r.saves.pasianssi.rev, r.saves.tikka.rev], [R(1), R(3)]);
+  }
+  assert.equal(env.DB.raw.prepare('SELECT COUNT(*) AS n FROM saves').get().n, 2);
+});
+
+test('a test player\'s saves go with it', async () => {
+  const { env, join, send } = await setup({ [A]: 'Testi A', [B]: 'Testi B' });
+  await join(B, A); await send(B, R(1));
+  env.DB.raw.prepare('UPDATE players SET created_at = ?').run(new Date(Date.now() - TEST_KEEP - 1000).toISOString());
+  assert.equal(await cleanTestPlayers(env), 1);
+  assert.equal(env.DB.raw.prepare('SELECT COUNT(*) AS n FROM saves').get().n, 0);
+});
