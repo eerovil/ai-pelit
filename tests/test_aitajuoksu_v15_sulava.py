@@ -4,6 +4,7 @@ speed until the next (v12), and its jump over a hurdle rises and falls every fra
 itself (places, the host's end of the race) keeps the newest spot."""
 
 import json
+from datetime import datetime, timedelta, timezone
 from statistics import mean, pstdev
 
 import pytest
@@ -37,7 +38,7 @@ SAMPLE = """(i) => { window.__xs = []; window.__got = [];
     if (window.__xs.length < 400 && !window.__stop) window.__xs.push([performance.now() / 1000, r.x, r.y]); d(); }; }"""
 
 
-def phones(site, browser, names=("Testi A", "Testi B")):
+def phones(site, browser, names=("Testi A", "Testi B"), *, paced=False):
     """Phones in a room (two unless more names are given), the race running."""
     site.build(ROOT / "games")
     relay, pages = Relay(), []
@@ -48,6 +49,8 @@ def phones(site, browser, names=("Testi A", "Testi B")):
         page = ctx.new_page()
         page.errors = []
         page.on("pageerror", lambda e, page=page: page.errors.append(str(e)))
+        if paced:
+            page.clock.install()
         relay.attach(page)
         page.goto(site.url + URL)
         page.click("#multi")
@@ -65,10 +68,23 @@ def phones(site, browser, names=("Testi A", "Testi B")):
     host.click("#aipr-start")
     for p in pages:
         p.wait_for_function("race && race.mode === 'net' && race.phase === 'run'", timeout=10000)
+    if paced:
+        # Synchronize while the test runners are still standing. Flush the old
+        # positions before measuring, with the same frame rate on every phone.
+        start = datetime.now(timezone.utc) + timedelta(seconds=2)
+        for page in pages:
+            page.clock.pause_at(start)
+        advance(pages, 512)
     return pages
 
 
-def watch(run, other, hop=False):
+def advance(pages, ms):
+    for elapsed in range(0, ms, 16):
+        for page in pages:
+            page.clock.run_for(min(16, ms - elapsed))
+
+
+def watch(run, other, hop=False, via=()):
     """`run` runs for 2.5 s while `other` records where it draws `run`'s runner."""
     i = run.evaluate("race.runners.indexOf(me)")
     run.evaluate(JITTER)
@@ -76,7 +92,7 @@ def watch(run, other, hop=False):
         run.evaluate("window.__hop = true")
     other.evaluate(SAMPLE, i)
     run.evaluate("window.__run = true")
-    run.wait_for_timeout(2500)
+    advance((run, *via, other), 2500)
     other.evaluate("window.__stop = true")
     run.evaluate("window.__run = false")
     return other.evaluate("[window.__xs, window.__got]")
@@ -111,7 +127,7 @@ def glides(xs, got, lo=2, spread=0.25):
 
 @pytest.mark.parametrize("who", ["guest", "host"])
 def test_a_friends_runner_glides_at_its_own_speed(site, browser, who):
-    host, guest = phones(site, browser)
+    host, guest = phones(site, browser, paced=True)
     run, other = (guest, host) if who == "guest" else (host, guest)
     glides(*watch(run, other))
     assert not host.errors and not guest.errors, host.errors + guest.errors
@@ -120,17 +136,17 @@ def test_a_friends_runner_glides_at_its_own_speed(site, browser, who):
 def test_a_friends_runner_glides_on_a_third_phone_too(site, browser):
     """A friend's spots reach a third phone through the host, as they came: not where the host has carried the
     runner on since, which would no longer match the friend's stamp sent with it."""
-    pages = phones(site, browser, ("Testi A", "Testi B", "Testi C"))
+    pages = phones(site, browser, ("Testi A", "Testi B", "Testi C"), paced=True)
     host, run, other = pages
     host.evaluate(JITTER)
     # Two jittery hops may now and then leave a frame slow, but the speed stays even: sent on from where the host
     # had carried the runner, it spread 2-3 m/s about its 8 (0.6-0.9 sent as it came).
-    glides(*watch(run, other), lo=1, spread=0.15)
+    glides(*watch(run, other, via=(host,)), lo=1, spread=0.15)
     assert not any(p.errors for p in pages), [p.errors for p in pages]
 
 
 def test_a_friends_jump_rises_and_falls_every_frame(site, browser):
-    host, guest = phones(site, browser)
+    host, guest = phones(site, browser, paced=True)
     xs, got = watch(guest, host, hop=True)
     up = [(t, y0, y1) for (t, _, y0), (_, _, y1) in zip(xs, xs[1:]) if y0 > 0.15 and y1 > 0.15 and steady(got, t)]
     assert len(up) > 20, len(up)
