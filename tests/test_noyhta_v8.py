@@ -1,4 +1,4 @@
-"""Nöyhtä v7 (#754): thirty-six slapstick scenes. A1-A11 (version 1), B1-B7 (version 2), C1-C6 (version 4), D1-D6 (version 5), E1-E6 (version 6) and F1-F6 (version 7) are the accepted cases on the issue."""
+"""Nöyhtä v8 (#754): forty-two slapstick scenes. A1-A11 (version 1), B1-B7 (version 2), C1-C6 (version 4), D1-D6 (version 5), E1-E6 (version 6), F1-F6 (version 7) and G1-G6 (version 8) are the accepted cases on the issue."""
 import json
 import shutil
 
@@ -14,7 +14,8 @@ ORDER = {0: ["hamahakki", "sukka", "pulla"], 1: ["kissa", "sulka", "pistoke"], 3
          12: ["lapio", "pumppu", "ankka"], 14: ["kello", "miekkakala", "arkku"], 16: ["tynnyri", "kitapurje", "pippuri"], 17: ["palmu", "kookos", "mustekala"],
          18: ["pingviini", "jaapuikko", "kuutio"], 20: ["kellopeli", "lanka", "varpaat"], 22: ["halko", "kauha", "vihta"], 23: ["reppu", "puikot", "jeti"],
          24: ["kartio", "limppari", "mintut"], 26: ["kulkija", "lippu", "luukku"], 28: ["vipu", "kortti", "putki"], 29: ["soitin", "kaukosaadin", "pullat"],
-         30: ["sammakko", "luu", "ketju"], 32: ["magneetti", "miekka", "kilpi"], 34: ["luuta", "sauva", "kurpitsa"], 35: ["hanta", "jauho", "pulla"]}
+         30: ["sammakko", "luu", "ketju"], 32: ["magneetti", "miekka", "kilpi"], 34: ["luuta", "sauva", "kurpitsa"], 35: ["hanta", "jauho", "pulla"],
+         36: ["nuija", "kolikko", "lippu"], 38: ["pitka", "pikku", "avain"], 40: ["hylje", "kuula", "tykki"], 41: ["soitin", "banaani", "pulla"]}
 # What else to tap, before which step of the order. The trap and the ice take turns with two jokes.
 JOKES = {0: {0: ["kasi", "nappi"], 1: ["hattu"]}, 1: {0: ["nyrkki"], 1: ["suutin", "kissa"], 2: ["nyrkki"]},
          3: {0: ["kieli", "ylos"], 1: ["kiinni", "lusikka", "hyytelo"], 2: ["muna"]}, 5: {0: ["ylos", "ruukku"], 1: ["torvi", "paa"], 2: ["muurahainen"]},
@@ -27,8 +28,10 @@ JOKES = {0: {0: ["kasi", "nappi"], 1: ["hattu"]}, 1: {0: ["nyrkki"], 1: ["suutin
          24: {0: ["raketti", "nappi"], 1: ["kaukoputki", "raketti"], 2: ["nappi", "kaukoputki"]}, 26: {0: ["raskas", "kraateri"], 1: ["juusto", "raskas"], 2: ["kraateri", "juusto"]},
          28: {0: ["lasi", "sade"], 1: ["pesuri", "vipu", "lasi"], 2: ["sade", "pesuri"]}, 29: {0: ["kupla", "ikkuna"], 1: ["vivut", "kupla"], 2: ["ikkuna", "vivut"]},
          30: {0: ["ylos", "vesi", "pollo"], 1: ["kivipaa", "ylos"], 2: ["pollo", "vesi", "kivipaa"]}, 32: {0: ["ylos", "ovi", "haarniska"], 1: ["matto", "ylos"], 2: ["ovi", "haarniska", "matto"]},
-         34: {0: ["ylos", "pata"], 1: ["kirja", "pata"], 2: ["pata", "kirja"]}, 35: {0: ["ylos", "leijuu", "kruunu"], 1: ["kuningas", "leijuu"], 2: ["kruunu", "kuningas"]}}
-NOPE = {"ylos", "kiinni", "painaa", "kuuma", "nokka", "lerppu", "lukko", "jaassa", "kylma", "karjuu", "raketti", "raskas", "lasi", "kupla", "vesi", "ovi", "leijuu"}  # not possible yet: shown, but not counted
+         34: {0: ["ylos", "pata"], 1: ["kirja", "pata"], 2: ["pata", "kirja"]}, 35: {0: ["ylos", "leijuu", "kruunu"], 1: ["kuningas", "leijuu"], 2: ["kruunu", "kuningas"]},
+         36: {0: ["portti", "kolikoton", "pallot"], 1: ["hattara", "kolikoton"], 2: ["pallot", "hattara"]}, 38: {0: ["lukossa", "ylos", "toinen"], 1: ["pyorea", "lukossa"], 2: ["toinen", "pyorea"]},
+         40: {0: ["ylos", "nokinen", "leijona"], 1: ["rengas", "nokinen"], 2: ["leijona", "rengas", "ylos"]}, 41: {0: ["ylos", "ilotulite"], 1: ["kopsahdus", "tikkari"], 2: ["ilotulite", "tikkari"]}}
+NOPE = {"ylos", "kiinni", "painaa", "kuuma", "nokka", "lerppu", "lukko", "jaassa", "kylma", "karjuu", "raketti", "raskas", "lasi", "kupla", "vesi", "ovi", "leijuu", "portti", "kolikoton", "lukossa", "nokinen", "kopsahdus"}  # not possible yet: shown, but not counted
 # The test moves the time itself; full screen would resize the page between two touches.
 SETUP = """Element.prototype.requestFullscreen = () => Promise.resolve(); window.__stop = %s;
 window.adv = s => { for (let t = 0; t < s - 1e-6; t += 1 / 60) step(1 / 60); draw(); };
@@ -152,7 +155,7 @@ def test_a_scene_opens_only_in_the_right_order(game, i, size):  # A2, A3, A9, A1
     if i == 5:
         tug(page)
         page.evaluate("settle()")
-    if i == 35:
+    if i == 41:
         assert page.evaluate("G.mode") == "loppu"
         assert page.locator("#tulos").inner_text().startswith("Hassutuksia löytyi 5/")
     else:
@@ -298,15 +301,16 @@ def test_the_old_ending_goes_on_to_the_yard(game):  # B3
 def test_the_end_counts_the_gags_and_starts_again(game):  # A6, C3, D3, E3, F3
     page = game()
     everything = page.evaluate("Object.fromEntries(SCENES.flatMap(s => Object.keys(s.gag).map(g => [gagKey(s, g), 1])))")
-    del everything["valtaistuin:pulla"]
-    page = game(save={"nyt": 35, "auki": 35, "gagit": everything})
-    open_scene(page, 35)
-    for name in ORDER[35]:
+    del everything["maailmanpyora:pulla"]
+    page = game(save={"nyt": 41, "auki": 41, "gagit": everything})
+    open_scene(page, 41)
+    for name in ORDER[41]:
         pick(page, name)
         page.evaluate("settle()")
+    assert page.evaluate("[G.P.party, G.N.mood, G.P.ape.mood, !!G.P.ape.hold]") == [True, "ilo", "ilo", True]  # everybody has a bun or a banana
     assert page.locator("#tulos").inner_text() == f"Löysit kaikki {len(everything) + 1} hassutusta!"
     page.locator("#uudestaan").tap()
-    assert page.evaluate("settle()") and page.evaluate("[G.mode, G.i, save.auki]") == ["peli", 0, 35]
+    assert page.evaluate("settle()") and page.evaluate("[G.mode, G.i, save.auki]") == ["peli", 0, 41]
 
 
 OLD = {"sohva:kasi": 1, "kolo:torvi": 1}
@@ -329,6 +333,9 @@ OLD = {"sohva:kasi": 1, "kolo:torvi": 1}
     ({"nyt": 0, "auki": 29, "gagit": {**OLD, "silta:pullat": 1}}, 30, 30),  # saw the ending on the bridge: on to the castle (F4)
     ({"nyt": 26, "auki": 29, "gagit": {**OLD, "silta:pullat": 1}}, 26, 30),
     ({"nyt": 29, "auki": 29, "gagit": OLD}, 29, 29),
+    ({"nyt": 0, "auki": 35, "gagit": {**OLD, "valtaistuin:pulla": 1}}, 36, 36),  # saw the ending in the throne room: on to the funfair (G4)
+    ({"nyt": 31, "auki": 35, "gagit": {**OLD, "valtaistuin:pulla": 1}}, 31, 36),
+    ({"nyt": 35, "auki": 35, "gagit": OLD}, 35, 35),
 ])
 def test_an_old_save_goes_on(game, save, nyt, auki):  # B4, C4
     page = game(save=save)
@@ -480,7 +487,7 @@ def test_a_reload_goes_on_from_the_same_scene(game):  # A7
     assert page.evaluate("settle()") and page.evaluate("G.i") == 1
 
 
-@pytest.mark.parametrize("i,name", [(0, "hamahakki"), (3, "hyytelo"), (5, "torvi"), (6, "hana"), (8, "roskis"), (10, "jauho"), (11, "viiri"), (12, "lapio"), (14, "kello"), (16, "tynnyri"), (17, "palmu"), (18, "pingviini"), (20, "kellopeli"), (22, "halko"), (23, "reppu"), (24, "kartio"), (26, "kulkija"), (28, "vipu"), (29, "soitin"), (30, "sammakko"), (32, "magneetti"), (34, "luuta"), (35, "hanta")])
+@pytest.mark.parametrize("i,name", [(0, "hamahakki"), (3, "hyytelo"), (5, "torvi"), (6, "hana"), (8, "roskis"), (10, "jauho"), (11, "viiri"), (12, "lapio"), (14, "kello"), (16, "tynnyri"), (17, "palmu"), (18, "pingviini"), (20, "kellopeli"), (22, "halko"), (23, "reppu"), (24, "kartio"), (26, "kulkija"), (28, "vipu"), (29, "soitin"), (30, "sammakko"), (32, "magneetti"), (34, "luuta"), (35, "hanta"), (36, "nuija"), (38, "pitka"), (40, "hylje"), (41, "soitin")])
 def test_turning_the_phone_in_the_middle_of_a_gag(game, i, name):  # A8, B6
     page = game(save={"nyt": i, "auki": i, "gagit": {}})
     open_scene(page, i)
@@ -503,7 +510,7 @@ def test_a_broken_save_still_opens(game, raw):  # A10, B7
     assert page.evaluate("settle()")
 
 
-@pytest.mark.parametrize("i", [0, 6, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30, 32, 34])
+@pytest.mark.parametrize("i", [0, 6, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30, 32, 34, 36, 38, 40])
 def test_plays_without_sounds_and_storage(game, i):  # A10, B7
     page = game(save={"nyt": i, "auki": i, "gagit": {}}, no_sounds=True)
     page.evaluate("Storage.prototype.setItem = () => { throw new Error('full') }; 1")
@@ -523,15 +530,15 @@ def test_the_real_clock_runs_the_game(game):
     assert page.evaluate("heard.length") > 2
 
 
-@pytest.mark.parametrize("c", [0, 1, 2, 3, 4, 5])
+@pytest.mark.parametrize("c", [0, 1, 2, 3, 4, 5, 6])
 def test_menu_fits_every_size(game, c):  # A9, B5, C5
     for size in SIZES:
-        page = game(size, {"nyt": 6, "auki": 35, "gagit": {}})
+        page = game(size, {"nyt": 6, "auki": 41, "gagit": {}})
         show_chapter(page, c)
         assert page.locator("#kohtaukset button:enabled").count() == 6
         assert page.locator("#kohtaukset button").first.inner_text().startswith(str(c * 6 + 1))
-        assert page.locator("#lukunimi").inner_text() == ["1. Koti", "2. Ulkona", "3. Meri", "4. Talvi", "5. Avaruus", "6. Linna"][c]
-        assert [page.locator("#edellinen").is_disabled(), page.locator("#seuraava").is_disabled()] == [c == 0, c == 5]
+        assert page.locator("#lukunimi").inner_text() == ["1. Koti", "2. Ulkona", "3. Meri", "4. Talvi", "5. Avaruus", "6. Linna", "7. Tivoli"][c]
+        assert [page.locator("#edellinen").is_disabled(), page.locator("#seuraava").is_disabled()] == [c == 0, c == 6]
         chip = page.locator("#pelaa, #luku > *, #kohtaukset button, .ylos p").evaluate_all("els => els.map(e => e.getBoundingClientRect()).map(r => [r.left, r.top, r.right, r.bottom])")
         for a in range(len(chip)):  # nothing covers anything else
             for b in chip[a + 1:]:
@@ -653,7 +660,7 @@ def test_a_bump_in_the_dive_plays_its_gag_and_the_dive_goes_on(game, name):  # C
     assert page.evaluate("settle()") and page.evaluate("[G.i, G.P.got, G.P.done, G.P.bare, G.P.wig, G.N.y]") == [15, 3, False, False, None, 270]
 
 
-@pytest.mark.parametrize("i", [13, 15, 19, 21, 25, 27, 31, 33])
+@pytest.mark.parametrize("i", [13, 15, 19, 21, 25, 27, 31, 33, 37, 39])
 def test_turning_the_phone_in_the_later_action_scenes(game, i):  # C6, D6, E6
     page = game(save={"nyt": i, "auki": i, "gagit": {}})
     open_scene(page, i)
@@ -666,7 +673,7 @@ def test_turning_the_phone_in_the_later_action_scenes(game, i):  # C6, D6, E6
     tap(page, 180, 200)
 
 
-@pytest.mark.parametrize("i,name", [(12, "rapu"), (14, "merihevonen"), (17, "eva"), (18, "avanto"), (20, "keitto"), (22, "pyyhe"), (23, "revontulet"), (24, "kaukoputki"), (26, "kraateri"), (28, "sade"), (29, "ikkuna"), (30, "pollo"), (32, "matto"), (34, "pata"), (35, "kuningas")])
+@pytest.mark.parametrize("i,name", [(12, "rapu"), (14, "merihevonen"), (17, "eva"), (18, "avanto"), (20, "keitto"), (22, "pyyhe"), (23, "revontulet"), (24, "kaukoputki"), (26, "kraateri"), (28, "sade"), (29, "ikkuna"), (30, "pollo"), (32, "matto"), (34, "pata"), (35, "kuningas"), (36, "hattara"), (38, "toinen"), (40, "rengas"), (41, "ilotulite")])
 def test_leaving_a_later_scene_in_the_middle_of_a_gag(game, i, name):  # C6, D6, E6
     page = game(save={"nyt": i, "auki": i, "gagit": {}})
     open_scene(page, i)
@@ -793,7 +800,7 @@ SNAP = """name => { playGag(name); const at = () => [G.N.x, G.N.y, G.M.x, G.M.y]
 
 
 @pytest.mark.parametrize("size", [(360, 740), (740, 360)])
-@pytest.mark.parametrize("i", [18, 20, 22, 23, 24, 26, 28, 29, 30, 32, 34, 35])
+@pytest.mark.parametrize("i", [18, 20, 22, 23, 24, 26, 28, 29, 30, 32, 34, 35, 36, 38, 40, 41])
 def test_nobody_snaps_to_a_place_in_a_later_gag(game, i, size):  # D1, E1, F1
     page = game(size, {"nyt": i, "auki": i, "gagit": {}})
     open_scene(page, i)
@@ -931,13 +938,14 @@ def test_the_bridge_goes_on_to_the_castle_and_the_ghost_has_the_bun(game):  # F4
     assert (saved(page)["nyt"], saved(page)["auki"]) == (30, 30)
 
 
-def test_everybody_gets_a_bun_in_the_throne_room(game):  # F3
+def test_the_castles_ending_goes_on_to_the_funfair(game):  # G3
     page = game(save={"nyt": 35, "auki": 35, "gagit": {}})
     open_scene(page, 35)
     for name in ORDER[35]:
         pick(page, name)
         page.evaluate("settle()")
-    assert page.evaluate("[G.mode, G.P.crown.on, G.N.mood, G.P.ghost.mood, !!G.P.ghost.hold, G.P.huge]") == ["loppu", True, "ilo", "ilo", True, None]
+    assert page.evaluate("[G.mode, G.i, G.sc.id]") == ["peli", 36, "tivoli"]
+    assert (saved(page)["nyt"], saved(page)["auki"]) == (36, 36)
 
 
 # Step until a crate let go now lands on the pile.
@@ -1069,3 +1077,118 @@ def test_the_ghosts_eyes_look_different_in_the_dark(game):  # F2
     colours = """([x, y]) => { const c = document.getElementById('kuva'), k = c.width / view.w, d = c.getContext('2d').getImageData((view.ox + (x - 24) * view.s) * k, (view.oy + (y - 12) * view.s) * k, 48 * view.s * k, 24 * view.s * k).data;
       let white = 0, yellow = 0; for (let i = 0; i < d.length; i += 4) if (d[i] > 230 && d[i + 1] > 180) d[i + 2] > 200 ? white++ : yellow++; return [white > 60, yellow > 40]; }"""
     assert [page.evaluate(colours, at) for at in ([60, 116], [300, 116], [300, 226])] == [[True, False], [False, True], [False, True]]
+
+
+# Step until the cups stand still and wait for a pick; false when the scene is over.
+PICKS = "() => { for (let k = 0; k < 1800; k++) { if (G.i !== 37 || G.P.done) return false; if (!G.act && G.P.phase === 'valitse') return true; step(1 / 60); } }"
+CUP = "right => { const c = G.P.cups.find(c => (c.i === G.P.in) === right); return [c.x, 200] }"
+
+
+@pytest.mark.parametrize("size", SIZES)
+def test_the_cups_wait_and_can_be_won_by_tapping(game, size):  # G2, G3
+    page = game(size, {"nyt": 37, "auki": 37, "gagit": {}})
+    open_scene(page, 37)
+    page.evaluate("adv(20)")
+    assert page.evaluate("[G.P.go, G.P.phase, G.P.got, G.act, G.P.cups[1].y < -60]") == [False, "nayta", 0, None, True]  # the bun is on show
+    tap(page, 180, 200)  # the first touch only starts the game
+    assert page.evaluate("[G.P.go, G.P.pick, G.P.phase]") == [True, None, "nayta"]
+    page.evaluate("adv(1.5)")
+    assert page.evaluate("G.P.phase") == "sekoita"
+    tap(page, 180, 200)  # a tap while the cups move picks nothing
+    assert page.evaluate("[G.P.pick, G.P.phase]") == [None, "sekoita"]
+    for got in range(3):
+        assert page.evaluate(PICKS)
+        assert page.evaluate("G.P.cups.map(c => c.x).sort((a, b) => a - b)") == [76, 180, 284]
+        assert page.evaluate("G.P.cups.every(c => c.y === 0)")  # nothing shows where it is
+        tap(page, *page.evaluate(CUP, True))
+        page.evaluate("adv(1.05)")
+        assert page.evaluate("[G.P.got, G.P.missed]") == [got + 1, 0]
+    page.evaluate("settle()")
+    page.evaluate("adv(1); settle()")
+    assert page.evaluate("G.i") == 38 and saved(page)["auki"] == 38
+
+
+def test_a_wrong_cup_plays_a_gag_and_makes_the_next_easier(game):  # G2
+    page = game(save={"nyt": 37, "auki": 37, "gagit": {}})
+    open_scene(page, 37)
+    page.evaluate("window.swaps = () => { for (let k = 0; k < 300 && G.P.phase !== 'sekoita'; k++) step(1 / 60); return [G.P.left, cupDur(G.P)] }; 0")
+    tap(page, 180, 200)
+    was = page.evaluate("swaps()")
+    for n, name in enumerate(("kakku", "sukka")):
+        assert page.evaluate(PICKS)
+        tap(page, *page.evaluate(CUP, False))
+        page.evaluate("adv(.5)")
+        assert "kupit:" + name in saved(page)["gagit"] and page.evaluate("!!G.act")
+        tap(page, 76, 200)  # a tap in the middle of it picks nothing
+        assert max(page.evaluate(JUMP)) < 8
+        assert page.evaluate("[G.i, G.P.got, G.P.missed, G.P.done, G.P.pick, G.P.pie, G.P.sock, G.N.y, G.N.x]") == [37, 0, n + 1, False, None, None, None, 388, 60]
+        now = page.evaluate("swaps()")
+        assert now[0] < was[0] and now[1] > was[1]  # fewer and slower
+        was = now
+
+
+# Step until he leans enough to be seen; the side to push, or null when he is over.
+LEANS = "() => { for (let k = 0; k < 1800; k++) { if (G.i !== 39 || G.P.done) return null; if (!G.act && Math.abs(G.P.a) > .12) return G.P.a > 0 ? 80 : 280; step(1 / 60); } }"
+
+
+@pytest.mark.parametrize("size", SIZES)
+def test_the_tightrope_waits_and_can_be_won_by_tapping(game, size):  # G2, G3
+    page = game(size, {"nyt": 39, "auki": 39, "gagit": {}})
+    open_scene(page, 39)
+    page.evaluate("adv(20)")
+    assert page.evaluate("[G.P.go, G.P.a, G.P.d, G.P.missed, G.act]") == [False, 0, 0, 0, None]
+    tap(page, 280, 250)
+    for _ in range(120):
+        x = page.evaluate(LEANS)
+        if not x:
+            break
+        tap(page, x, 250)
+        page.evaluate("adv(.35)")  # as fast as a calm finger taps
+    assert page.evaluate("G.P.done ? G.P.missed : 0") <= 2
+    page.evaluate("settle()")
+    assert page.evaluate("G.i") == 40 and saved(page)["auki"] == 40
+
+
+def test_a_fall_from_the_rope_plays_a_gag_and_makes_it_easier(game):  # G2
+    page = game(save={"nyt": 39, "auki": 39, "gagit": {}})
+    open_scene(page, 39)
+    tap(page, 280, 250)
+    for n, name in enumerate(("verkko", "norsu")):
+        page.evaluate("s => { G.P.d = 6; G.P.a = s * .84; G.P.v = s; adv(.1) }", 1 - 2 * n)
+        assert "nuora:" + name in saved(page)["gagit"] and page.evaluate("!!G.act")
+        tap(page, 80, 250)  # a tap in the middle of it pushes nobody
+        assert max(page.evaluate(JUMP)) < 8
+        got = page.evaluate("[G.i, Math.floor(G.P.d), G.P.missed, G.P.done, G.P.ele, G.N.x, G.N.y, G.P.side]")
+        assert got == [39, 6, n + 1, False, None, 180, 212, 0]  # the way already walked is kept
+    fall = """missed => { Object.assign(G.P, { a: .3, v: 0, t: 0, missed }); let k = 0; for (; k < 600 && !G.act; k++) step(1 / 60); const was = k; G.act = null; G.P.ele = null; return was }"""
+    assert page.evaluate(fall, 4) > page.evaluate(fall, 0)
+
+
+def test_a_rope_nobody_steers_still_comes_to_its_end(game):  # G2
+    page = game(save={"nyt": 39, "auki": 39, "gagit": {}})
+    open_scene(page, 39)
+    tap(page, 280, 250)
+    page.evaluate("() => { for (let k = 0; k < 60 * 180 && G.i === 39; k++) step(1 / 60); settle() }")
+    assert page.evaluate("G.i") == 40
+
+
+@pytest.mark.parametrize("x, other", [(80, 280), (280, 80)])
+def test_a_finger_kept_down_through_a_fall_still_steers(game, x, other):  # G2
+    page = game(save={"nyt": 39, "auki": 39, "gagit": {}})
+    open_scene(page, 39)
+    f = Finger(page)
+    f.send("touchStart", x, 250)
+    side = -1 if x < 180 else 1
+    page.evaluate("() => { for (let k = 0; k < 600 && !G.act; k++) step(1 / 60); }")
+    assert page.evaluate("G.P.missed") == 1
+    page.evaluate("settle()")
+    assert page.evaluate("[G.P.down, G.P.side]") == [True, 0]  # it does not push him straight off again
+    f.send("touchMove", other, 250)
+    page.wait_for_function("G.P.side !== 0")
+    assert page.evaluate("G.P.side") == -side
+    f.send("touchEnd")
+    page.wait_for_function("G.P.side === 0")
+    f.send("touchStart", x, 250)
+    page.wait_for_function("G.P.side !== 0")
+    assert page.evaluate("G.P.side") == side
+    f.send("touchEnd")

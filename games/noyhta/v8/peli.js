@@ -3,8 +3,9 @@
 const SCENES = [sofa, room, table, fridge, pantry, hole, yard, sling, stop, ride, bakery, roof, beach, fishing, wreck, dive, belly, island,
   frozenShore, sledge, cave, snowfight, sauna, fell,
   launch, flight, moon, choir, lab, bridge,
-  gate, tower, armoury, darkHall, witch, throne];
-const CHAPTERS = ['Koti', 'Ulkona', 'Meri', 'Talvi', 'Avaruus', 'Linna'], PART = 6; // six scenes in each
+  gate, tower, armoury, darkHall, witch, throne,
+  fair, cups, mirrors, rope, circus, ferris];
+const CHAPTERS = ['Koti', 'Ulkona', 'Meri', 'Talvi', 'Avaruus', 'Linna', 'Tivoli'], PART = 6; // six scenes in each
 const $ = id => document.getElementById(id);
 const canvas = $('kuva'), back = $('tausta'), ctx = canvas.getContext('2d'), bctx = back.getContext('2d');
 const gagKey = (sc, id) => sc.id + ':' + id;

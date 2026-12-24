@@ -86,7 +86,7 @@ function babble(pitch, n, up = 0) {
 
 // ---- Save: how far the player is and which gags they have found.
 const KEY = 'ai-pelit:noyhta:tallenne';
-const LAST = 35, SEEN = [['kolo:juusto', 6], ['katto:pala', 12], ['saari:mustekala', 18], ['tunturi:jeti', 24], ['silta:pullat', 30]]; // the last scene; the jokes that once ended the game, and the scene that now follows
+const LAST = 41, SEEN = [['kolo:juusto', 6], ['katto:pala', 12], ['saari:mustekala', 18], ['tunturi:jeti', 24], ['silta:pullat', 30], ['valtaistuin:pulla', 36]]; // the last scene; the jokes that once ended the game, and the scene that now follows
 const save = { nyt: 0, auki: 0, gagit: {} };
 function loadSave() {
   try {
