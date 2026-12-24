@@ -12,7 +12,7 @@ import math
 
 from conftest import ROOT, turn
 
-URL = "games/pomppulento/v4/"
+URL = "games/pomppulento/v5/"
 KEY = "ai-pelit:pomppulento:"
 
 # Empties the world: no things in any stretch, so a test places only its own.
