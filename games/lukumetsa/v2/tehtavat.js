@@ -225,7 +225,7 @@ var Tehtavat = (function () {
 
   // ---- in columns: every digit the player writes, in order ----
   // Columns count from the right (0 = last digit), for ':' from the left.
-  // A step: { c: column, x: the digit, say: how to get it, carry: [column, digit], top: {column: text}, work: text }
+  // A step: { c: column, x: the digit, say: how to get it, carry: [column, digit], top: {column: text} }
   function steps(t) {
     var out = [], a = String(t.a).split('').map(Number), b = String(t.b).split('').map(Number), i, c = 0, s;
     if (t.op === ':') {
@@ -233,7 +233,7 @@ var Tehtavat = (function () {
       for (i = 0; i < a.length; i++) {
         s = rest * 10 + a[i];
         var x = Math.floor(s / t.b), left = s % t.b;
-        if (out.length || x || i >= whole - 1) out.push({ c: i, x: x, say: x + ' · ' + t.b + ' = ' + x * t.b + (left ? ', yli jää ' + left : '') + '.', work: s + ' − ' + x * t.b + ' = ' + left, now: s });
+        if (out.length || x || i >= whole - 1) out.push({ c: i, x: x, say: x + ' · ' + t.b + ' = ' + x * t.b + (x ? ' ja ' + s + ' − ' + x * t.b + ' = ' + left : ', yli jää ' + left) + '.', now: s });
         rest = left;
       }
       return out;
