@@ -130,7 +130,7 @@ def test_letting_go_between_frames_counts_at_its_own_moment(real, context, url, 
 
 def test_piano_a_press_between_frames_hits_the_note_it_reached(real, context):
     # The note is just out of reach at the last frame and in reach when the finger touches.
-    page = opened(real, context, "games/piano/v11", "typeof catchUp === 'function'")
+    page = opened(real, context, "games/piano/v12", "typeof catchUp === 'function'")
     page.evaluate("document.getElementById('go').click()")
     page.wait_for_function("state === 'play' && cur && cur.notes.length")
     got = page.evaluate(
@@ -152,7 +152,7 @@ def test_piano_a_press_between_frames_hits_the_note_it_reached(real, context):
 
 
 def test_piano_a_long_frame_is_run_through_whole(real, context):
-    page = opened(real, context, "games/piano/v11", "typeof catchUp === 'function'")
+    page = opened(real, context, "games/piano/v12", "typeof catchUp === 'function'")
     page.evaluate("document.getElementById('go').click()")
     page.wait_for_function("state === 'play' && cur && cur.notes.length")
     got = page.evaluate(
@@ -235,7 +235,7 @@ def test_trampoliini_a_short_press_lasts_until_the_finger_lifts(real, context):
 
 
 def test_piano_two_fingers_at_once_are_both_judged_and_the_time_counts_once(real, context):
-    page = opened(real, context, "games/piano/v11", "typeof catchUp === 'function'")
+    page = opened(real, context, "games/piano/v12", "typeof catchUp === 'function'")
     page.evaluate("document.getElementById('go').click()")
     page.wait_for_function("state === 'play' && cur && cur.notes.length")
     got = page.evaluate(
