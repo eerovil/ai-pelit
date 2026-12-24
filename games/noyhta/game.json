@@ -4,6 +4,13 @@
   "category": "seikkailu",
   "versions": [
     {"n": 1, "date": "2026-12-24", "note": "Ensimmäinen versio: kuusi hassua kohtausta sohvan alta hiirenkoloon.", "request": "Semmonen peli niinkun CHUCHEL", "issue": "eerovil/ai-pelit#754"},
-    {"n": 2, "date": "2026-12-24", "note": "Kuusi uutta kohtausta: Nöyhtä ja hiiri lähtevät yhdessä ulos uuden pullan perään, ja lokki vie sen aina.", "request": "Tähän lisää jatkoa", "issue": "eerovil/ai-pelit#754"}
+    {"n": 2, "date": "2026-12-24", "note": "Kuusi uutta kohtausta: Nöyhtä ja hiiri lähtevät yhdessä ulos uuden pullan perään, ja lokki vie sen aina.", "request": "Tähän lisää jatkoa", "issue": "eerovil/ai-pelit#754"},
+    {
+      "n": 3,
+      "date": "2026-12-24",
+      "note": "Leikkisä musiikki säestää tuttuja ääniä.",
+      "request": "Reilusti lisää ääniä ja kuuluva musiikki kuten Unohdetut v16:ssa. Säilytä kaikki 32 tehostetta.",
+      "issue": "eerovil/ai-pelit#798"
+    }
   ]
 }
