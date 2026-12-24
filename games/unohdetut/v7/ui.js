@@ -165,7 +165,7 @@ function begin(isNew) {
   $('menu').hidden = true;
   if (window.AiPelitOutfits && AiPelitOutfits.isOpen && AiPelitOutfits.isOpen()) AiPelitOutfits.close();
   sfx('valinta', 0.3);
-  if (!isNew) { mode = 'play'; WorldLink.start(); say(AREAS[game.area].name, 2.5); return; }
+  if (!isNew) { mode = 'play'; WorldLink.start(); say(AREAS[Land.here(game)].name, 2.5); return; }
   game = newGame(); song(); cards(INTRO, () => { WorldLink.start(); say('Vedä peukalolla, niin kävelet', 5); });
 }
 $('go').addEventListener('click', () => { if (mode === 'menu') begin($('go').textContent === 'Aloita'); });
@@ -195,7 +195,7 @@ function happened() {
     else if (k === 'ouch') nums.push({ x, z, t: 0.8, s: '-' + a, c: '#ff6b6b' });
     else if (k === 'level') { say('Taso ' + a + '! Jaa pisteet: Taidot.', 3); keep(); }
     else if (k === 'rest') { say('Tulen ääressä on turvallista', 2.5); keep(); }
-    else if (k === 'area') { letGo(); say(AREAS[game.area].name, 2.5); keep(); }
+    else if (k === 'area') { letGo(); say(AREAS[Land.here(game)].name, 2.5); keep(); }
     else if (k === 'hint') say(x, 4);
     else if (k === 'burn') { say('Risukko suli! Tie korpeen on auki.', 4); keep(); }
     else if (k === 'wake-foe' && KIND[a].boss) { say(KIND[a].name||'Hiiden hirvi', 3); sfx('karhu', 0.4, 0.6); }

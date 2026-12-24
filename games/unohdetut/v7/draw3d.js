@@ -73,17 +73,51 @@ window.THREE_LIB.then(T => {
   // ---- One place at a time ----
   let here = null, place = null, fires = [], thicket = null, panes = {}, runeStone = null;
   const hash = (a, b) => { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return s - Math.floor(s); };
-  function build(id) {
-    if (place) { scene.remove(place); place.traverse(o => { if (o.userData.own) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); }); }
-    place = new T.Group(); scene.add(place); fires = []; panes = {}; thicket = runeStone = null; here = id;
-    const area=AREAS[id];
+  const chunks=new Map();
+  function dispose(group) {
+    scene.remove(group);
+    group.traverse(o=>{
+      if(o.userData.own) o.geometry.dispose();
+      if(o.isInstancedMesh) o.dispose();
+      if(o.material?.isMeshBasicMaterial && o.material!==fireMat) o.material.dispose();
+    });
+  }
+  function scenery(g,h) {
+    const outdoor=g.area==='maa', keys=outdoor?Land.around(h):[g.area];
+    if(outdoor) Land.trim(new Set(keys));
+    for(const [key,c] of chunks) if(!keys.includes(key) || c.block?.missing && AREAS['2:saari']) {
+      dispose(c.place);
+      chunks.delete(key);
+    }
+    for(const key of keys) if(!chunks.has(key)) {
+      const block=outdoor?Land.get(key):null;
+      build(g.area,block);
+      chunks.set(key,{block,place,fires,thicket,panes,runeStone});
+    }
+    fires=[];
+    for(const c of chunks.values()) {
+      fires.push(...c.fires);
+      if(c.thicket) c.thicket.visible=!g.open;
+      if(c.runeStone) c.runeStone.material.color.set(outdoor?(g.fire?'#8a6a55':'#ffb45a'):'#ffca76');
+      if(c.panes.paja) c.panes.paja.color.set(villageStep(g)>=Q.ILPO?'#ff8a2a':'#27303f');
+      if(c.panes.onni) c.panes.onni.color.set(villageStep(g)>=Q.LOPPU?'#27303f':'#ffc766');
+    }
+    const L=LOOK[AREAS[Land.here(g)]?.theme||Land.here(g)]||LOOK.kyla;
+    scene.background.lerp(new T.Color(L.fog),.05); scene.fog.color.copy(scene.background);
+    sky.color.lerp(new T.Color(L.sky),.05); sky.groundColor.lerp(new T.Color(L.low),.05);
+    sky.intensity+=(L.h-sky.intensity)*.05; sun.color.lerp(new T.Color(L.sun),.05); sun.intensity+=(L.s-sun.intensity)*.05;
+  }
+  function build(id,block) {
+    place=new T.Group(); scene.add(place); fires=[]; panes={}; thicket=runeStone=null; here=id;
+    const area=AREAS[id],x0=block?.x0||0,z0=block?.z0||0;
+    const contains=(x,z)=>!block || Land.block(x,z)===block.key;
     function landmark(parts,x,z) {
       const o=new T.Mesh(join(parts),solid);
       o.userData.own=true;
       o.position.set(x,0,z);
       place.add(o);
     }
-    if(area.face) {
+    if(area.face || block && contains(49,-31) && AREAS['2:saari']) {
       // The island itself sleeps. The dark gap between the teeth is the exit.
       landmark([[ball,'#68796e',0,.1,-1,7,3.8,4.4],
         [ball,'#1d222d',0,.2,2,3.1,1.9,1.3],
@@ -93,23 +127,30 @@ window.THREE_LIB.then(T => {
           [ball,'#202834',s*2.7,2.55,1.11,1.13,.14,.29],
           [box,'#fff2cd',s*2,1.12,3,.68,.95,.6],
           ...[0,1,2].map(j=>[cone,'#b1b8aa',s*(3+j),.4,3-j,.93,4.1,.94,-2])])
-      ],7*CELL,-2.1);
+      ],49*CELL,-31*CELL-2.1);
       landmark([[ball,'#704328',0,.24,0,2.3,.52,.85],[ball,'#ca965a',0,.52,0,2,.29,.68],
-        ...[-1,1].map(s=>[box,'#ffe2ae',s*.65,.83,0,.13,.14,3,0,s*.4])],7*CELL,15.7*CELL);
+        ...[-1,1].map(s=>[box,'#ffe2ae',s*.65,.83,0,.13,.14,3,0,s*.4])],49*CELL,-15.3*CELL);
     }
-    const L = LOOK[AREAS[id].theme||id], map = AREAS[id].map, nx = map[0].length, nz = map.length;
-    scene.background.set(L.fog); scene.fog.color.set(L.fog); sky.color.set(L.sky); sky.groundColor.set(L.low); sky.intensity = L.h; sun.color.set(L.sun); sun.intensity = L.s;
+    const L = LOOK[AREAS[id].theme||id], map = block?.rows||AREAS[id].map, nx = map[0].length, nz = map.length;
     // The ground: its colours sit in the corners, so nothing lies on top of it to flicker.
-    const K = 4, M2 = 4, geo = new T.PlaneGeometry((nx + M2 * 2) * CELL, (nz + M2 * 2) * CELL, (nx + M2 * 2) * K, (nz + M2 * 2) * K);
-    geo.rotateX(-Math.PI / 2); geo.translate(nx * CELL / 2, 0, nz * CELL / 2);
+    const K = 3, M2 = block?0:4, geo = new T.PlaneGeometry((nx + M2 * 2) * CELL, (nz + M2 * 2) * CELL, (nx + M2 * 2) * K, (nz + M2 * 2) * K);
+    geo.rotateX(-Math.PI / 2); geo.translate((x0+nx/2)*CELL,0,(z0+nz/2)*CELL);
     const p = geo.attributes.position, col = new Float32Array(p.count * 3), C = new T.Color(), snow = new T.Color(area.cave?'#b1786e':area.chapter?'#96cacc':L.snow), path = new T.Color(area.cave?'#fbad7c':L.path), ice = new T.Color(area.chapter?'#175678':'#6fa3c7'), moss = new T.Color('#4f6354');
     const kind = (x, z) => letterAt(id, Math.floor(x / CELL), Math.floor(z / CELL));
     for (let i = 0; i < p.count; i++) {
       const x = p.getX(i), z = p.getZ(i); let a = 0, b = 0, t = 0;
       const wx = Math.sin(z * 1.9) * 0.35 + Math.sin(z * 4.3 + x) * 0.2, wz = Math.sin(x * 1.7) * 0.35 + Math.sin(x * 3.9 + z) * 0.2;
       for (const [sx, sz] of [[0.3, 0.3], [-0.3, 0.3], [0.3, -0.3], [-0.3, -0.3]]) { const ox = sx + wx, oz = sz + wz, k = kind(x + ox, z + oz); if (k === ',' || k === 'G' || k === 'X') a++; else if (k === '~') b++; else if (k === '#') t++; }
+      const l=kind(x,z);
+      if(block) {
+        const zone=Land.region(Math.floor(x/CELL),Math.floor(z/CELL));
+        snow.set(zone.startsWith('2:')?'#96cacc':LOOK[zone].snow);
+        ice.set('#174667');
+      }
       const n = hash(Math.round(x * 3), Math.round(z * 3));
       C.copy(snow).lerp(path, a / 4 * (0.65 + n * 0.35)).lerp(ice, b / 4).lerp(moss, t / 4 * 0.45).multiplyScalar(0.93 + n * 0.09);
+      if('=LK'.includes(l)) C.set(l==='='?'#68bbd5':'#e7d2a4').multiplyScalar(.86+n*.22);
+      if(l==='?') C.copy(ice);
       col.set([C.r, C.g, C.b], i * 3);
       if (!b && !a) p.setY(i, (n - 0.5) * 0.16);
     }
@@ -118,7 +159,7 @@ window.THREE_LIB.then(T => {
     // Things on squares, each kind in one instanced mesh. Trees right south of open ground stay low,
     // so they never hide the hero.
     const spots = {};
-    for (let cz = -2; cz < nz + 3; cz++) for (let cx = -3; cx < nx + 3; cx++) {
+    for (let cz = block?z0:-2; cz < z0+nz+(block?0:3); cz++) for (let cx = block?x0:-3; cx < x0+nx+(block?0:3); cx++) {
       const l = letterAt(id, cx, cz);
       if (area.cave && l==='#') {
         if ([1,-1].some(d=>letterAt(id,cx+d,cz)!=='#' || letterAt(id,cx,cz+d)!=='#'))
@@ -135,7 +176,7 @@ window.THREE_LIB.then(T => {
       if (l === '#' && r2 > 0.4) spots[l].push([mid(cx) + (r2 - 0.7) * 2.4, mid(cz) + (r - 0.5) * 2.2, s * 0.72, r * 6]);
     }
     // Small things on open ground, only to look at: grass through the snow, stones, twigs, lumps of snow.
-    for (let cz = 0; cz < nz; cz++) for (let cx = 0; cx < nx; cx++) {
+    for (let cz = z0; cz < z0+nz; cz++) for (let cx = x0; cx < x0+nx; cx++) {
       const l = letterAt(id, cx, cz); if (!'.wskB,'.includes(l)) continue;
       for (let i = 0; i < (l === ',' ? 1 : 3); i++) {
         const r = hash(cx * 3 + i, cz * 5), r2 = hash(cz * 7 + i, cx * 2), k = l === ',' ? 'pebble' : DECOR[AREAS[id].theme||id][Math.floor(hash(cx + i * 11, cz + 3) * DECOR[AREAS[id].theme||id].length)];
@@ -154,7 +195,8 @@ window.THREE_LIB.then(T => {
       if (l === 'F') for (const [x, z] of part) { const f = new T.Mesh(flame, fireMat); f.position.set(x, 0.1, z); place.add(f); fires.push(f); }
       if (l === 'R') { runeStone = new T.Mesh(box, new T.MeshBasicMaterial({ color: '#ff9a3c', toneMapped: false })); const [x, z] = part[0]; runeStone.position.set(x, 1.25, z + 0.33); runeStone.scale.set(0.12, 1.1, 0.06); const t = runeStone.clone(); t.position.set(0, 0.25, 0); t.scale.set(4.5, 0.12, 1); t.rotation.z = 0.5; runeStone.add(t); place.add(runeStone); }
     }
-    for (const h of AREAS[id].houses || []) {
+    for (const h of (block?AREAS.kyla:area).houses || []) {
+      if(!contains(h.x,h.z)) continue;
       const o = new T.Mesh(house(h), solid), x = (h.x + 1.5) * CELL, z = (h.z + 1.5) * CELL; o.position.set(x, 0, z); o.castShadow = o.receiveShadow = true; o.userData.own = true; place.add(o);
       const glass = panes[h.id] = new T.MeshBasicMaterial({ color: '#ffc766', toneMapped: false });
       for (const wx of [-1.5, 1.7]) { const w = new T.Mesh(box, glass); w.position.set(x + wx, 1.4, z + 2.87); w.scale.set(0.95, 0.85, 0.06); place.add(w); }
@@ -234,9 +276,16 @@ window.THREE_LIB.then(T => {
     if (!h) return;
     if (h.swing > 0) {
       if ((h.path || h).role>=2) { J.armR.rotation.x=-1.55; J.elbR.rotation.x=0; J.armL.rotation.x=-1.1; return; }
-      const k = 1 - h.swing / HERO.hit, a = h.combo === 1 ? 1 - k : k;
-      if (h.combo === 2) { J.armR.rotation.set(-2.9 + Math.min(1, k * 1.7) * 2.3, 0, 0); J.body.rotation.x = 0.35 * k; } else { J.armR.rotation.set(-1.45, 0, 1.1 - a * 2.4); J.body.rotation.y = 0.7 - a * 1.4; }
-      J.elbR.rotation.x = -0.1;
+      const age=HERO.hit-h.swing;
+      const ease=x=>{ x=clamp(x,0,1); return x*x*(3-2*x); };
+      const lift=ease(age/.066)*(1-ease((age-.165)/.092));
+      const cut=ease((age-.043)/.125),over=h.combo===2;
+      const sweep=(h.combo===1?-1:1)*(2*cut-1);
+      const blend=(a,b)=>a+(b-a)*lift;
+      J.armR.rotation.set(blend(s*.6,over?-2.8+2.35*cut:-1.35),0,blend(.08,over?-.18:-sweep*1.04));
+      J.elbR.rotation.x=blend(-.3,-.08);
+      J.body.rotation.set(blend(move*.1,over?-.18+.57*cut:.14),over?0:-.62*sweep*lift,0);
+      J.armL.rotation.x=blend(-s*.8,over?-.95+.8*cut:.45*sweep);
     } else if (h.wordT > 0) J.armL.rotation.x = -1.6;
     if (h.dodge > 0) J.body.rotation.x = 0.8;
   }
@@ -274,7 +323,6 @@ window.THREE_LIB.then(T => {
   };
   const LEG = { susi: join([[box, '#4a5464', 0, -0.25, 0, 0.13, 0.5, 0.15]]), hirvi: join([[rod, '#4a382c', 0, -0.75, 0, 0.17, 1.6, 0.17], [box, '#2b1f18', 0, -1.5, 0.05, 0.34, 0.2, 0.4]]) };
   const LEGS = { susi: [[-0.15, 0.5, 0.35], [0.15, 0.5, 0.35], [-0.15, 0.5, -0.4], [0.15, 0.5, -0.4]], hirvi: [[-0.45, 1.6, 0.8], [0.45, 1.6, 0.8], [-0.45, 1.6, -1], [0.45, 1.6, -1]] };
-  const hot = lam({ emissive: '#ffffff', emissiveIntensity: 0.55 });   // the blink of a hit
   const beasts = new Map();
   function beast(f) {
     let b = beasts.get(f);
@@ -289,7 +337,7 @@ window.THREE_LIB.then(T => {
     u.walk += Math.min(1, gone) * (KIND[f.kind].boss ? 1.6 : 4); u.x = f.x; u.z = f.z;
     b.position.set(f.x, f.kind === 'halla' ? 0.25 + Math.sin(t * 3 + f.x0) * 0.12 : 0, f.z);
     b.rotation.set(0, f.a, 0);
-    const mat = f.hurt > 0 ? hot : solid; u.body.material = mat;
+    const mat = solid; u.body.material = mat;
     const w = f.st === 'wind' ? 1 - Math.max(0, f.t) / f.t0 : 0;
     u.body.rotation.x = f.st === 'stun' ? 0.25 + Math.sin(t * 9) * 0.05 : f.kind === 'susi' ? w * 0.25 - (f.st === 'act' ? 0.3 : 0) : (KIND[f.kind].ai||f.kind) === 'kanto' ? -w * 0.35 : w * 0.2;
     u.body.position.y = f.kind === 'susi' ? -w * 0.15 : (KIND[f.kind].ai||f.kind) === 'kanto' ? Math.abs(Math.sin(u.walk)) * 0.08 : 0;
@@ -308,7 +356,31 @@ window.THREE_LIB.then(T => {
   const berries = pool(8, () => new T.Mesh(join([[ball, '#d8263b', -0.14, 0.2, 0, 0.17], [ball, '#e8364b', 0.14, 0.2, 0.05, 0.17], [ball, '#c81f33', 0, 0.4, 0, 0.17], [box, '#4c8a4a', 0.05, 0.6, 0, 0.28, 0.05, 0.16]]), solid));
   const N = 90, bits = new T.InstancedMesh(ball, new T.MeshBasicMaterial({ toneMapped: false }), N), bit = Array.from({ length: N }, () => ({ t: 0 }));
   bits.frustumCulled = false; for (let i = 0; i < N; i++) bits.setColorAt(i, new T.Color('#fff')); scene.add(bits);
-  const arc = new T.Mesh(new T.RingGeometry(0.9, 2.2, 20, 1, 0, 2.2).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.5, depthWrite: false, side: T.DoubleSide })); scene.add(arc);
+  // The tip in world space, sampled after the joints have been posed.
+  const trailGeo=new T.BufferGeometry(), vertices=new T.BufferAttribute(new Float32Array(36),3);
+  trailGeo.setAttribute('position',vertices);
+  const trail=new T.Line(trailGeo,new T.LineBasicMaterial({color:'#fff3bb',transparent:true,depthWrite:false}));
+  scene.add(trail);
+  trail.frustumCulled=false;
+  const samples=[];
+  let lastSwing,lastCombo,lastAge=0;
+  function bladeTrail(h,t) {
+    const age=HERO.hit-h.swing;
+    if(lastSwing!==h.swingId || lastCombo!==h.combo || age<lastAge || !sword.visible || h.path.role>=2 || h.swing<=0) samples.length=0;
+    lastSwing=h.swingId; lastCombo=h.combo; lastAge=age;
+    if(sword.visible && h.path.role<2 && age>.025 && age<.19) {
+      const tip=sword.localToWorld(new T.Vector3(0,1.14,0));
+      samples.push({tip,t});
+    }
+    while(samples.length>12 || samples.length && t-samples[0].t>.085) samples.shift();
+    samples.forEach(({tip},i)=>vertices.setXYZ(i,tip.x,tip.y,tip.z));
+    vertices.needsUpdate=true;
+    trailGeo.setDrawRange(0,samples.length);
+    trail.visible=samples.length>1;
+    trail.material.opacity=.85*clamp((.26-age)/.09,0,1);
+  }
+  G3D.motion=()=>({points:samples.length,arm:hero.userData.joints.armR.rotation.toArray().slice(0,3),
+    body:hero.userData.joints.body.rotation.toArray().slice(0,3),blocks:chunks.size});
   const rings = pool(4, () => flat(new T.RingGeometry(0.82, 1, 36).rotateX(-Math.PI / 2), '#ffffff', 0.7));
   let nextBit = 0, shake = 0;
   function burst(x, y, z, n, color, v) { for (let i = 0; i < n; i++) { const k = nextBit++ % N, a = Math.random() * TAU, s = v * (0.4 + Math.random()); bit[k] = { x, y, z, vx: Math.cos(a) * s, vy: 1.5 + Math.random() * v, vz: Math.sin(a) * s, t: 0.6, r: 0.07 + Math.random() * 0.09 }; bits.setColorAt(k, new T.Color(color)); } bits.instanceColor.needsUpdate = true; }
@@ -320,7 +392,7 @@ window.THREE_LIB.then(T => {
     else if (k === 'slam') { ring(x, z, a, '#ffd9a0'); burst(x, 0.2, z, 16, '#e6eefb', 5); shake = 0.3; }
     else if (k === 'blast') { ring(x, z, 1.9, '#ff9a3c'); burst(x, 0.8, z, 16, '#ff9a3c', 5); }
     else if (k === 'crash') { burst(x, 1.5, z, 30, '#eef6ff', 7); shake = 0.45; }
-    else if (k === 'burn') burst(11 * CELL, 1, 2.5 * CELL, 50, '#ffb13b', 6);
+    else if (k === 'burn') burst(x, 1, z, 50, '#ffb13b', 6);
     else if (k === 'level') { ring(x, z, 2.5, '#ffe14a'); burst(x, 1, z, 24, '#ffe14a', 4); }
     else if (k === 'heal') burst(x, 1, z, 8, '#7dff9a', 2);
     else if (k === 'dodge') burst(x, 0.1, z, 6, '#f4f8ff', 2);
@@ -343,14 +415,15 @@ window.THREE_LIB.then(T => {
   }
   G3D.info = () => ({ pr, shadows: rd.shadowMap.enabled, calls: rd.info.render.calls, tris: rd.info.render.triangles, tier: gfx && gfx.tier() });
   G3D.draw = (g, dt, now) => {
-    if (here !== g.area) { build(g.area); for (const b of beasts.values()) scene.remove(b); beasts.clear(); }
+    if (here !== g.area) { for (const b of beasts.values()) scene.remove(b); beasts.clear(); }
     tune(now);
     const h = g.heroes[0], t = now / 1000;
+    scenery(g,h);
     if (!hero) G3D.dress(null);
     // The camera: far enough that at least 11 m fit across, a little ahead (north) of the hero.
     const half = Math.tan(cam.fov * Math.PI / 360), dist = Math.max(20, Math.min(30, 12.5 / (2 * half * cam.aspect)));
-    const map = AREAS[g.area].map, wide = dist * half * cam.aspect, wx = map[0].length * CELL, m = CELL;
-    const tx = wide * 2 > wx - m * 2 ? wx / 2 : clamp(h.x, wide + m * 0.5, wx - wide - m * 0.5), tz = clamp(h.z - 0.6, 4, map.length * CELL - 4);
+    const map = AREAS[g.area].map, wide = dist * half * cam.aspect, wx = (map[0]?.length||0) * CELL, m = CELL;
+    const tx = g.area==='maa'?h.x:wide * 2 > wx - m * 2 ? wx / 2 : clamp(h.x, wide + m * 0.5, wx - wide - m * 0.5), tz = g.area==='maa'?h.z-.6:clamp(h.z - 0.6, 4, map.length * CELL - 4);
     const k = aim.area === g.area ? 1 - Math.exp(-7 * dt) : 1; aim.area = g.area; aim.x += (tx - aim.x) * k; aim.z += (tz - aim.z) * k;
     shake = Math.max(0, shake - dt); const sh = shake * 0.5;
     eye.set(aim.x + (Math.random() - 0.5) * sh, dist * 0.86, aim.z + dist * 0.51 + (Math.random() - 0.5) * sh);
@@ -358,19 +431,17 @@ window.THREE_LIB.then(T => {
     sun.target.position.set(Math.round(aim.x), 0, Math.round(aim.z)); sun.position.set(sun.target.position.x - 12, 24, sun.target.position.z + 9);
 
     drawFriends(g.others,t);
-    hero.position.set(h.x, 0, h.z); hero.rotation.y = h.a; pose(hero, t, h.swing > 0 ? 0 : h.move, h);
+    hero.position.set(h.x, 0, h.z); hero.rotation.y = h.a; pose(hero,t,h.move,h);
     hero.rotation.x = h.hp <= 0 ? -1.4 : 0; hero.visible = h.hp <= 0 || h.hurt <= 0 || Math.floor(t * 16) % 2 === 0; hero.blade=sword; dressGear(hero,h.path,g.sword);
-    arc.visible = h.path.role<2 && h.swing > 0 && h.swing < HERO.hit - 0.06; if (arc.visible) { arc.position.set(h.x, 0.9, h.z); arc.rotation.y = h.a - Math.PI / 2 - 1.1; arc.material.opacity = 0.55 * h.swing / HERO.hit; }
+    bladeTrail(h,t);
+
     for (const s of SPOTS) if (folk[s.id]) {
-      const f = folk[s.id]; f.visible = s.area === g.area && spotThere(s, villageStep(g));
+      const f = folk[s.id]; f.visible = (s.area === g.area || g.area==='maa') && spotThere(s, villageStep(g));
       if (!f.visible) continue;
-      f.position.set(s.x * CELL, 0, s.z * CELL); const d = Math.hypot(h.x - f.position.x, h.z - f.position.z);
+      const [u,v]=g.area==='maa'?Land.origins[s.area]:[0,0];
+      f.position.set((s.x+u)*CELL,0,(s.z+v)*CELL); const d = Math.hypot(h.x - f.position.x, h.z - f.position.z);
       f.rotation.y = d < 5 ? Math.atan2(h.x - f.position.x, h.z - f.position.z) : 0; pose(f, t + s.x, 0); f.userData.joints && (f.userData.joints.body.position.y = Math.sin(t * 2 + s.x) * 0.015);
     }
-    if (panes.paja) { panes.paja.color.set(villageStep(g) >= Q.ILPO ? '#ff8a2a' : '#27303f'); panes.onni.color.set(villageStep(g) >= Q.LOPPU ? '#27303f' : '#ffc766'); }
-    if (thicket) thicket.visible = !g.open;
-    if (runeStone) runeStone.material.color.set(AREAS[g.area].cave ? '#ffca76' : g.fire ? '#8a6a55' : Math.sin(t * 3) > 0 ? '#ffb45a' : '#ff9a3c');
-
     for (const f of g.foes) drawBeast(f, t);
     for (const [f, b] of beasts) if (!g.foes.includes(f)) { scene.remove(b); beasts.delete(f); }
     [discs, fills, lanes].forEach(p => p.forEach(o => { o.visible = false; }));

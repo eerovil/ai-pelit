@@ -3,6 +3,7 @@ import '../games/unohdetut/v7/chapter1.js';
 import '../games/unohdetut/v7/chapters.js';
 import '../games/unohdetut/v7/chapter2.js';
 import '../games/unohdetut/v7/world.js';
+import "../games/unohdetut/v7/land.js";
 import '../games/unohdetut/v7/path.js';
 import '../games/unohdetut/v7/foes.js';
 
@@ -57,6 +58,10 @@ export class SharedWorld {
     const g=unpack(current ? row.stats : {...save,...row?.stats});
     if (!g || !current && (g.chapter!==1 || AREAS[g.area].chapter)) return null;
     g.client=client;
+    if(client===7) {
+      Chapters.get(2);
+      Land.enterWorld(g);
+    }
     const h=g.heroes[0];
     if (current) {
       h.path=Saga.restore(row.stats.path);
@@ -122,7 +127,7 @@ export class SharedWorld {
       const h=g.heroes[0];
       if (!p) { h.path=Saga.restore(old.stats.path); Saga.derive(h); }
       gain(g,h,KIND[f.kind].xp*f.chapter);
-      Saga.loot(h,f.kind,area.area,f.chapter);
+      Saga.loot(h,f.kind,area.area==='maa'?Land.region(Math.floor(f.x0/CELL),Math.floor(f.z0/CELL)):area.area,f.chapter);
       if (!g.fx.some(e=>e[0]==='level')) g.fx.push(['hint','Saalis repussa!']);
       const story=Chapters.get(g.chapter||1);
       if(story.boss===f.kind && q===story.last-1 && g.q===q) g.q++;
@@ -199,10 +204,10 @@ export class SharedWorld {
       }
       p.talk = null;
     }
-    p.paused = !!m.pause && (!!p.talk || (p.g.chapter===1 && p.g.area==='kyla' && p.g.q>=Q.ILPO) ||
-      (AREAS[p.g.area].requires>0 && p.g.q===Chapters.get(p.g.chapter).last));
+    p.paused = !!m.pause && (!!p.talk || (p.g.chapter===1 && Land.here(p.g)==='kyla' && p.g.q>=Q.ILPO) ||
+      (AREAS[Land.here(p.g)].requires>0 && p.g.q===Chapters.get(p.g.chapter).last));
     const axis = x => Number.isFinite(x) ? clamp(x,-2,2) : 0;
-    const prior=p.input, buffered=p.g.client===6;
+    const prior=p.input, buffered=p.g.client>=6;
     const stale=buffered && (m.generation??0)!==(p.g.generation||0);
     if (stale || p.paused || p.g.down || (buffered && m.pause)) p.input={};
     else if (buffered) {
@@ -230,15 +235,31 @@ export class SharedWorld {
     }
     for (const [a,people] of groups) this.advance(a,people,dt);
   }
+  activate(a,people) {
+    const active=new Set(people.flatMap(p=>Land.around(p.h)));
+    const home=f=>Land.block(f.x0/CELL,f.z0/CELL);
+    const keep=f=>active.has(home(f)) || active.has(Land.block(f.x/CELL,f.z/CELL));
+    a.foes=a.foes.filter(keep);
+    a.spawns=new Set([...a.spawns].filter(keep));
+    const present=new Set([...a.spawns,...a.waiting.map(w=>w.f)].map(f=>f.x0+','+f.z0));
+    for(const key of active) for(const s of Land.get(key).spawns) {
+      if(present.has(s.x+','+s.z)) continue;
+      const f=newFoe(s.kind,s.x,s.z,s.chapter);
+      a.foes.push(f);
+      a.spawns.add(f);
+    }
+    Land.trim(active);
+  }
   advance(a,people,dt) {
     const standing=people.some(p=>!p.g.down);
+    if(a.area==='maa') this.activate(a,people);
     a.t += dt;
     a.heroes = [];
     a.fx = [];
     for (const p of people) {
       const {g,h} = p;
       Object.assign(g,{foes:a.foes,shots:a.shots,drops:a.drops,credit:a.credit});
-      if (g.client===6 && p.resolved!==p.seq) {
+      if (g.client>=6 && p.resolved!==p.seq) {
         p.resolved=p.seq;
         p.inputStart=this.clock-dt;
       }
@@ -246,8 +267,8 @@ export class SharedWorld {
       if (g.down > 0) {
         g.down = Math.max(0,g.down-dt);
         if (!g.down) {
-          Object.assign(h,{x:g.rest.x,z:g.rest.z,hp:h.maxHp,word:g.fire?3:0,swing:0,dodge:0});
-          if (g.client===6) g.generation=(g.generation||0)+1;
+          Object.assign(h,{...(g.area==='maa'?Land.point(g.rest):{x:g.rest.x,z:g.rest.z}),hp:h.maxHp,word:g.fire?3:0,swing:0,dodge:0});
+          if (g.client>=6) g.generation=(g.generation||0)+1;
           g.fx.push(['wake']);
         }
         continue;
@@ -257,7 +278,7 @@ export class SharedWorld {
       stepHero(g,h,input.tap ? {...input,hit:true} : input,dt);
       for (const [key,kind] of [['tap','swing'],['dodge','dodge'],['cast','cast']]) {
         if (!input[key]) continue;
-        if (g.client!==6 || this.clock>=input[key]-1e-9 ||
+        if (g.client<6 || this.clock>=input[key]-1e-9 ||
             g.fx.slice(start).some(f=>f[0]===kind)) input[key]=false;
       }
     }
@@ -294,7 +315,8 @@ export class SharedWorld {
     a.drops = a.drops.filter(d=>(d.t-=dt)>0);
     for (const p of people) {
       const {g,h} = p;
-      g.fx.push(...a.fx);
+      for(const event of a.fx) if(a.area!=='maa' || !Number.isFinite(event[1]) ||
+        Math.hypot(event[1]-h.x,event[2]-h.z)<34) g.fx.push(event);
       if (p.paused || g.down) continue;
       g.drops = a.drops;
       const rest=g.rest;
@@ -313,15 +335,16 @@ export class SharedWorld {
   }
   snapshot(p) {
     const g = p.g, a = this.place(g.area);
+    const nearby=o=>g.area!=='maa' || Math.hypot(o.x-p.h.x,o.z-p.h.z)<34;
     const others = [];
     for (const o of this.players.values()) {
-      if (o===p || o.g.area!==g.area) continue;
+      if (o===p || o.g.area!==g.area || !nearby(o.h)) continue;
       const {x,z,a,move,swing,combo,dodge,hp} = o.h;
       const {role,weapon,coat}=o.h.path;
       others.push({role,weapon,coat,id:o.id,name:o.name,outfit:o.outfit,x,z,a,move,swing,combo,dodge,hp,sword:o.g.sword});
     }
     const timing={seq:p.seq};
-    if (g.client===6) {
+    if (g.client>=6) {
       timing.generation=g.generation||0;
       timing.seq=p.resolved;
       timing.age=this.clock-(p.inputStart??this.clock);
@@ -331,7 +354,7 @@ export class SharedWorld {
     }
     return {...timing,result:p.result,t:this.clock,area:g.area,save:pack(g),down:g.down,
       hero:{...p.h,id:'me',path:Saga.view(p.h.path,g.chapter||1)},others,
-      foes:a.foes,shots:a.shots.map(({owner,step,cue,...s})=>g.client===6 && owner===p.key ? {...s,cue} : s),drops:a.drops,fx:g.fx.splice(0)};
+      foes:a.foes.filter(nearby),shots:a.shots.filter(nearby).map(({owner,step,cue,...s})=>g.client>=6 && owner===p.key ? {...s,cue} : s),drops:a.drops.filter(nearby),fx:g.fx.splice(0)};
   }
 }
 
@@ -491,7 +514,7 @@ export class WorldSession {
     if (!Number.isSafeInteger(m.seq) || m.seq<1) return this.drop(ws,4003,'sequence');
     s.active=now;
     if (!s.p) {
-      if (m.v!==3 && m.v!==4 && m.v!==5 && m.v!==6) return this.drop(ws,4002,'version');
+      if (m.v!==3 && m.v!==4 && m.v!==5 && m.v!==6 && m.v!==7) return this.drop(ws,4002,'version');
       if (typeof m.key!=='string' || !/^[a-f0-9]{32}$/.test(m.key)) return this.drop(ws,4003,'key');
       if (!unpack(m.save)) return this.drop(ws,4003,'save');
       const admit=g=>{

@@ -156,7 +156,7 @@ const SPOTS = [
 const spotThere = (s, q) => !s.at || s.at(q);
 // What is said, by who one turns to and the step. A pair is [speaker, words].
 function talk(id, g) {
-  if(AREAS[g.area].chapter) return Chapters.get(AREAS[g.area].chapter).talk(id,g);
+  if(AREAS[Land.here(g)].chapter) return Chapters.get(AREAS[Land.here(g)].chapter).talk(id,g);
   const q = villageStep(g), S = 'sina';
   if (id === 'lyyli') {
     if (q === Q.HERAA) return [
@@ -205,7 +205,7 @@ function talk(id, g) {
     return [['ilpo','Nämä hankaimet sopivat rantatuvan veneeseen. Kenen lie?'],
       [S,'Onnin. Katso, airojen jäljet alkavat keskeltä jäätä.'],
       ['ilpo','Souda niiden perässä. Kun näet saaren, joka hengittää, etsi suu.'],
-      ['','Kiinnität hankaimet. Jää väistyy jokaisella vedolla.']];
+      ['','Kulje koilliseen. Railon kohdalla vene kantaa sinut yli.']];
   }
   if (id === 'paja') {
     if (q === Q.PAJA) return [
@@ -241,10 +241,11 @@ function crossLake(g,rest) {
   g.fx.push(['area']);
 }
 function heard(g, id) {
-  if(AREAS[g.area].chapter) return Chapters.get(AREAS[g.area].chapter).heard(g,id);
+  if(AREAS[Land.here(g)].chapter) return Chapters.get(AREAS[Land.here(g)].chapter).heard(g,id);
   if(id==='ilpo' && villageStep(g)===Q.LOPPU && g.client!==3) {
     if(!(g.chapter>1)) { g.chapter=2; g.q=0; }
-    crossLake(g,{...Chapters.get(2).start});
+    if(g.client===7) g.fx.push(['hint','Seuraa jäätä koilliseen. Voit nyt ylittää järven.']);
+    else crossLake(g,{...Chapters.get(2).start});
     return;
   }
   if(g.chapter>1) return;

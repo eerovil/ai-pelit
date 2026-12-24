@@ -79,7 +79,7 @@ const WorldLink = (() => {
       let name='';
       try { name=localStorage.getItem('ai-pelit:_pelaaja:nimi'); } catch {}
       seq=0; sent=''; next=0; pending={}; previousInput={};
-      const greeting={v:6,key:game.key,name,outfit:AiPelitOutfits.current()?.id,save:pack(game)};
+      const greeting={v:7,key:game.key,name,outfit:AiPelitOutfits.current()?.id,save:pack(game)};
       send({},greeting);
     };
     let latest;
@@ -245,6 +245,8 @@ const WorldLink = (() => {
   }
   function receive(s) {
     if (waiting && s.result?.seq===waiting) { waiting=0; if (!s.result.ok) say("Tilanne muuttui. Yritä uudelleen.",2); }
+    const previous=Land.here(game);
+    if(s.area==='maa') game.client=7;
     const change=game.area!==s.area || (s.generation??0)!==generation;
     // Only the server can complete a conversation.
     const before={q:game.q,fire:game.fire,sword:game.sword};
@@ -255,6 +257,7 @@ const WorldLink = (() => {
     const reset=change || s.down || s.fx.some(f=>f[0]==='wake');
     if (reset) game.fx=game.fx.filter(([k,,,id])=>!['dodge','swing','cast'].includes(k) || !cues.has(id));
     reconcile(s,reset);
+    if(!change && Land.here(game)!==previous) say(AREAS[Land.here(game)].name,2);
     if (Number.isFinite(s.age)) {
       generation=s.generation??0;
       settleEffects(s);
