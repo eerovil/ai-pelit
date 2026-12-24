@@ -57,7 +57,7 @@ const Satchel=(()=>{
     const rev=game.rev;
     const map=tab===4;
     if(map && last) for(const node of main.querySelectorAll('[data-count]'))
-      node.textContent=game.population?' · '+(game.population[node.dataset.count]||0):'';
+      node.textContent=game.population?mapCount(game.population[node.dataset.count]):'';
     const key=[tab,focus,selected,rev,Land.here(game),fire,WorldLink.waiting,h.hp<h.maxHp,AiPelitOutfits.current()?.id].join();
     const hpText='Elämä '+Math.ceil(h.hp)+' / '+h.maxHp;
     if(last===key) {

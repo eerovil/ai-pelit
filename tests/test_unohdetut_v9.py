@@ -1,4 +1,4 @@
-"""Unohdetut v8 (#731): chapters 1 and 2 of the big role-playing game.
+"""Unohdetut v9 (#731): chapters 1 and 2 of the big role-playing game.
 
 The rules (world.js, foes.js, chapters.js are plain functions) are tested in the page on games of their
 own, the rest by playing with fingers. Case numbers (A1...) are the acceptance cases on the issue."""
@@ -10,7 +10,7 @@ import pytest
 from conftest import ROOT, turn
 
 pytestmark = pytest.mark.alone
-URL = "games/unohdetut/v8/"
+URL = "games/unohdetut/v9/"
 KEY = "ai-pelit:unohdetut:"
 FINGER = """([t, id, x, y]) => document.getElementById('c').dispatchEvent(new PointerEvent(t,
   { pointerId: id, clientX: x, clientY: y, bubbles: true, pointerType: 'touch' }))"""
@@ -1085,4 +1085,88 @@ def test_m1_region_story_and_home(site, context, width, height):
           return marker.top>=pane.top && marker.bottom<=pane.bottom &&
                  marker.left>=pane.left && marker.right<=pane.right;
         }""", pin)
+    assert not p.errors
+
+
+@pytest.mark.parametrize("width,height", [(360, 640), (740, 360)])
+def test_m4_illustrated_map(site, context, width, height):
+    p = open_game(site, context, save(q=6, rest={"area":"kyla","x":11.25,"z":28.75}),
+                  {"width":width, "height":height})
+    p.tap("#go")
+    p.tap("#atlas", timeout=3500)
+    assert p.locator('.placeName').filter(has_text="Hiljala").count() == 1
+    labels = p.locator(".placeName").all_text_contents()
+    assert sum(label.startswith("Tutkimatta") for label in labels) >= 3
+    for name in ("Mustanselkä", "Nukkuva saari", "Vipusen sydän"):
+        assert not any(name in label for label in labels)
+    assert all(not label or "pelaaja" in label for label in p.locator('.pin .count').all_text_contents())
+    # A player should see terrain even with no discoveries, including at the fogged goal.
+    for action in ['home', 'goal', 'zoom']:
+        p.tap(f'[data-act="{action}"]')
+        colors = p.locator('.mapPane canvas').evaluate("""c=>{
+          const rect=c.getBoundingClientRect(), pane=c.closest('.mapPane').getBoundingClientRect();
+          const pixels=c.getContext('2d').getImageData(0,0,c.width,c.height).data;
+          const tones=new Set();
+          for(let y=0;y<c.height;y+=4) for(let x=0;x<c.width;x+=4) {
+            const u=rect.left+x*rect.width/c.width,v=rect.top+y*rect.height/c.height;
+            if(u<pane.left||u>pane.right||v<pane.top||v>pane.bottom)continue;
+            const i=(y*c.width+x)*4;
+            if(pixels[i+3])tones.add((pixels[i]>>4)*256+(pixels[i+1]>>4)*16+(pixels[i+2]>>4));
+          }
+          return tones.size;
+        }""")
+        assert colors > 25, (action, colors)
+    assert not p.errors
+
+
+@pytest.mark.parametrize("width,height", [(360, 740), (740, 360)])
+def test_g1_story_bends(site, context, width, height):
+    p = open_game(site, context, save(q=6, rest={"area":"kyla","x":11.25,"z":28.75}),
+                  {"width":width, "height":height})
+    p.tap("#go")
+    p.wait_for_function("window.player && mode==='play' && G3D.project(player.h.x,0,player.h.z)")
+    samples = p.evaluate("""()=>{
+      const origin=game.heroes[0],lo=SAFE.t+(LAND?52:132),counts=[];
+      const project=G3D.project;
+      for(const q of [Q.RISUT,Q.ILPO]) {
+        const h={...origin},g={...game,heroes:[h],ground:null,q,open:q===Q.ILPO,foes:[]};
+        let arrows=0,drops=0,behind=0;
+        // Hold the real camera fixed and translate the sampled cell to the hero.
+        G3D.project=(x,y,z)=>project(origin.x+x-h.x,y,origin.z+z-h.z);
+        try {
+          for(let x=-34;x<44;x+=2) for(let z=-46;z<14;z+=2) {
+            if(!Land.region(x,z)||solidCell(g,x,z)||Land.tile(x,z)==='?') continue;
+            h.x=mid(x);h.z=mid(z);
+            const goal=goalSpot(g),way=Land.guide(g,goal),pin=storyArrow(g,lo,null,1/60);
+            if(!pin || !(pin.x>0 && pin.x<W && pin.y>0 && pin.y<H)) throw Error('missing arrow');
+            if(!G3D.project(way.x,2.7,way.z)) behind++;
+            if(pin.drop) {
+              const pt=G3D.project(goal.x,2.7,goal.z);
+              if(!pt || Math.abs(pt[0]-pin.x)>.01 || Math.abs(pt[1]-pin.y)>4.01) throw Error('false goal');
+              drops++;
+            } else {
+              const a=G3D.project(h.x,0,h.z),b=G3D.project(way.x,0,way.z);
+              if(b && Math.cos(pin.a-Math.atan2(b[1]-a[1],b[0]-a[0]))<.999) throw Error('wrong bearing');
+              if(!b && Math.sin(pin.a)<=0) throw Error('behind camera');
+              const turn=storyArrow(g,lo,{...pin,a:pin.a-1},1/60);
+              if(!(turn.a>pin.a-1 && turn.a<pin.a)) throw Error('abrupt turn');
+              arrows++;
+            }
+          }
+        } finally { G3D.project=project; }
+        counts.push([arrows,drops,behind]);
+      }
+      if(storyArrow({...game,chapter:2,q:3},lo,null,1/60)) throw Error('completed story');
+      // A route that extends behind the camera, regardless of which blocks are loaded.
+      const guide=Land.guide;
+      try {
+        const far={x:origin.x,z:origin.z+100};
+        Land.guide=()=>far;
+        const pin=storyArrow(game,lo,null,1/60);
+        if(project(far.x,2.7,far.z) || pin.drop || Math.sin(pin.a)<.99 ||
+           pin.y<=project(origin.x,0,origin.z)[1] || pin.y>=H) throw Error('lost southward arrow');
+      } finally { Land.guide=guide; }
+      return counts;
+    }""")
+    assert all(arrows > 300 and drops for arrows, drops, behind in samples), samples
     assert not p.errors

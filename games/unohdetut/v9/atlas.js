@@ -1,5 +1,6 @@
 'use strict';
 // The atlas uses only metadata, never a chapter factory or a terrain block.
+function mapCount(n) { return n?' · '+n+(n===1?' pelaaja':' pelaajaa'):''; }
 function drawAtlas(main,button,g,fire,focus,zoom) {
   const h=g.heroes[0], b=h.path, here=Land.here(g), current=Land.chapter(here);
   const known=new Set(['kyla',here,...b.seen||[]]), fires=[];
@@ -35,18 +36,19 @@ function drawAtlas(main,button,g,fire,focus,zoom) {
   button(bar,'home','● Minä',true,()=>locate(current,'.you'));
   if(goal) button(bar,'goal','◆ Tarina',true,()=>locate(target,'.goal'));
   const pane=node(main,'mapPane');
-  const anchors={kyla:[9,9,16,10],metsa:[7,-17,27,15],korpi:[7,-52,26,17],
-    '2:saari':[51,-19,16,13],'2:selka':[51,-49,14,12],'2:sydan':[55,-33,9,4]};
+  const anchors={kyla:[9,1.3],metsa:[-1,-14],korpi:[7,-52],
+    '2:saari':[51,-19],'2:selka':[51,-49],'2:sydan':[55,-33]};
   const traces=ctx=>{
     for(const [letter,r,...path] of Land.paths) {
       ctx.beginPath();
       for(let i=0;i<path.length;i+=2) {
         const [u,v]=path.slice(i,i+2);
-        if(known.has(Land.region(u,v))) ctx.lineTo(u,v);
-        else ctx.moveTo(u,v);
+        if(i && known.has(Land.region(u,v)) && known.has(Land.region(path[i-2],path[i-1]))) {
+          ctx.moveTo(path[i-2],path[i-1]);ctx.lineTo(u,v);
+        }
       }
-      ctx.strokeStyle=letter===','?'#f7cf8b':letter==='='?'#90d7de':'#679478';
-      ctx.lineWidth=letter===','?.4:r*2; ctx.stroke();
+      ctx.strokeStyle=letter==='='?'#a0d4da':letter===','?'#ffe5a7':'#bd9057';
+      ctx.lineWidth=letter==='='?r*1.5:letter===','?.42:.8; ctx.stroke();
     }
   };
   if(!focus) {
@@ -55,18 +57,7 @@ function drawAtlas(main,button,g,fire,focus,zoom) {
     pane.append(miniature);
     const ctx=miniature.getContext('2d');
     ctx.scale(4,4);ctx.translate(28,75);
-    for(const [id,[u,v,a,r]] of Object.entries(anchors)) {
-      ctx.beginPath();ctx.ellipse(u,v,a,r,0,0,Math.PI*2);
-      ctx.fillStyle=known.has(id)?(id.includes(':')?'#337489':'#285b50'):'#455966';
-      ctx.fill();
-    }
-    traces(ctx);
-    ctx.font='bold 4px Georgia';ctx.textAlign='center';ctx.fillStyle='#ffecbc';
-    for(const [id,[u,v]] of Object.entries(anchors)) {
-      if(id==='2:sydan') continue;
-      const name=Chapters.atlas.get(Land.chapter(id)).names[id.split(':').pop()];
-      ctx.fillText(known.has(id)?name:name.slice(0,3)+'…',u,v+3);
-    }
+    drawTerrainMap(ctx,known,traces);
     const dot=([u,v],ink,r)=>{
       ctx.beginPath();ctx.arc(u,v,r,0,Math.PI*2);ctx.fillStyle=ink;ctx.fill();
     };
@@ -78,7 +69,7 @@ function drawAtlas(main,button,g,fire,focus,zoom) {
     for(const [n,c] of Chapters.atlas) {
       const name=c.name||'Luku '+n;
       const el=button(pane,'region'+n,(n===current?'● ':'')+(n===target?'◆ ':'')+
-        (visible(n,c)?name:name.slice(0,3)+'…')+'  ＋',true,()=>zoom(n));
+        (visible(n,c)?name:'Alue '+n)+'  ＋',true,()=>zoom(n));
       el.className='region';
     }
     return 'Valitse alue.';
@@ -105,7 +96,7 @@ function drawAtlas(main,button,g,fire,focus,zoom) {
   const inView=n=>first?n<=2:n===focus;
   if(first) {
     ctx.save();ctx.translate(x(0),y(0));ctx.scale(9,9);
-    traces(ctx);
+    drawTerrainMap(ctx,known,traces);
     ctx.restore();
   }
   for(const [n,c] of Chapters.atlas) if(inView(n)) {
@@ -113,20 +104,13 @@ function drawAtlas(main,button,g,fire,focus,zoom) {
     for(const [key,name] of Object.entries(names)) {
       const id=Chapters.id(n,key),seen=known.has(id);
       const [px,pz,pw,ph]=c.land[key]||[];
-      const [u,v,a,r]=anchors[id]||[px+pw/2,pz+ph/2,pw/2,ph/2];
-      const labelX=id==='2:sydan'?10:id==='kyla'?-10:0;
-      ctx.beginPath(); ctx.ellipse(x(u),y(v),a*9,r*9,0,0,Math.PI*2);
-      ctx.fillStyle=seen?(n===1?'#38765daa':'#5198a7aa'):'#455966';
-      ctx.fill();
-      if(seen) {
-        ctx.fillStyle='#153f46';
-        for(let i=0;i<40;i++) {
-          const px=x(u)+Math.sin(i*31)*a*6,py=y(v)+Math.cos(i*13)*r*6;
-          ctx.beginPath();ctx.moveTo(px,py-6);ctx.lineTo(px-4,py+4);ctx.lineTo(px+4,py+4);ctx.fill();
-        }
+      const [u,v]=anchors[id]||[px+pw/2,pz+ph/2];
+      if(!first) {
+        ctx.fillStyle=seen?'#38765d':'#455966';
+        ctx.fillRect(x(px),y(pz),pw*9,ph*9);
       }
-      const label=pin('placeName',seen?name:name.slice(0,3)+'…',u+labelX,v-2);
-      if(g.population) node(label,'count',' · '+(g.population[id]||0)).dataset.count=id;
+      const label=pin('placeName'+(seen?'':' mist'),seen?name:'Tutkimatta',u,id==='kyla'?v:v-2);
+      node(label,'count',mapCount(g.population?.[id])).dataset.count=id;
     }
     const quests=(c.errands||[]).flatMap((name,i)=>{
       const state=b.quests[(n-1)*3+i]||0;
