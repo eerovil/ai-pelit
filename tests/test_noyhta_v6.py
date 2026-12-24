@@ -1,4 +1,4 @@
-"""Nöyhtä v5 (#754): twenty-four slapstick scenes. A1-A11 (version 1), B1-B7 (version 2), C1-C6 (version 4) and D1-D6 (version 5) are the accepted cases on the issue."""
+"""Nöyhtä v6 (#754): twenty-four slapstick scenes. A1-A11 (version 1), B1-B7 (version 2), C1-C6 (version 4) and D1-D6 (version 5) are the accepted cases on the issue."""
 import json
 import shutil
 
@@ -6,7 +6,7 @@ import pytest
 
 from conftest import ROOT, turn
 
-URL = "games/noyhta/v5/"
+URL = "games/noyhta/v6/"
 KEY = "ai-pelit:noyhta:tallenne"
 SIZES = [(360, 640), (360, 740), (390, 844), (740, 360)]
 ORDER = {0: ["hamahakki", "sukka", "pulla"], 1: ["kissa", "sulka", "pistoke"], 3: ["hyytelo", "muna", "chili"], 5: ["torvi", "muurahainen", "juusto"],
