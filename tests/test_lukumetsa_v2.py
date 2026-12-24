@@ -407,8 +407,9 @@ def test_a_broken_save_starts_clean_and_leaves_other_keys_alone(game, save, roun
 
 # ---- A9: the screens ----
 
+# A decimal comma hangs over the edge of its digit's own box on purpose.
 FITS = """sel => [...document.querySelectorAll(sel)].filter(e => e.offsetParent !== null || e.getClientRects().length).filter(e => { const b = e.getBoundingClientRect();
-  return b.left < -.5 || b.top < -.5 || b.right > innerWidth + .5 || b.bottom > innerHeight + .5 || e.scrollWidth > e.clientWidth + 2; }).map(e => e.outerHTML.slice(0, 160))"""
+  return b.left < -.5 || b.top < -.5 || b.right > innerWidth + .5 || b.bottom > innerHeight + .5 || (!e.classList.contains('pilkku') && e.scrollWidth > e.clientWidth + 2); }).map(e => e.outerHTML.slice(0, 160))"""
 
 
 PARTS = ".ohjaimet button, .kyltti, .sarakkeet, .sarakkeet span, .viesti, .laskelma, .kuppi div, .ruudukko button, .suora span"
