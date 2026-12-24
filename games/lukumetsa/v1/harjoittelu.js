@@ -3,7 +3,7 @@
 var Harjoittelu = (function () {
   'use strict';
   var SAVE = 'ai-pelit:lukumetsa:tallenne', ROUND = 'ai-pelit:lukumetsa:kierros';
-  var NEED = { m: 10, s: 8, p: 8, v: 8, k: 4, a: 5, x: 10 }, GAP = 3, KEEP = 40;
+  var NEED = { m: 10, s: 8, p: 8, v: 8, k: 4, a: 5, x: 10 }, GAP = 3, KEEP = 40, OLD = 3;
 
   function read(key) { try { return JSON.parse(localStorage.getItem(key)); } catch (err) { return null; } }
   function write(key, v) { try { if (v === null) localStorage.removeItem(key); else localStorage.setItem(key, JSON.stringify(v)); } catch (err) { /* private mode: play on */ } }
@@ -35,24 +35,25 @@ var Harjoittelu = (function () {
   var save = load();
   function store() { write(SAVE, save); }
 
-  // ---- a round: { g, i, need, done, miss, n: tasks shown, again: [{t, due}], seen, t: the task now,
+  // ---- a round: { g, i, need, done, miss, n: tasks shown, fresh: new ones made, old: from earlier rounds, again: [{t, due}], seen, t: the task now,
   //                 missed: this one already went wrong, back: it had come back, run: right in a row, pace } ----
   function start(g, i) {
     save.round++; store();
-    var R = { g: g, i: i, need: NEED[Tehtavat.GRADES[g].places[i][0]], done: 0, miss: 0, n: 0, again: [], seen: [], run: 0, pace: 1 };
+    var R = { g: g, i: i, need: NEED[Tehtavat.GRADES[g].places[i][0]], done: 0, miss: 0, n: 0, fresh: 0, old: 0, again: [], seen: [], run: 0, pace: 1 };
     next(R);
     return R;
   }
   function next(R) {
-    var last = R.t ? Tehtavat.key(R.t) : '', kind = Tehtavat.GRADES[R.g].places[R.i][0], t = null, k;
+    var last = R.t ? Tehtavat.key(R.t) : '', kind = Tehtavat.GRADES[R.g].places[R.i][0], t = null, made = false, k;
     var a = R.again[0];
     R.back = false;
     if (a && (a.due <= R.n || R.need - R.done <= R.again.length) && Tehtavat.key(a.t) !== last) { t = a.t; R.again.shift(); R.back = true; }
-    if (!t && R.n % 3 === 2) {
+    if (!t && R.n % 3 === 2 && R.old < OLD) {
       var old = save.review[R.g].filter(function (q) { return q.round < save.round && (kind === 'x' || q.t.m === kind) && R.seen.indexOf(Tehtavat.key(q.t)) < 0; })[0];
-      if (old) t = old.t;
+      if (old) { t = old.t; R.old++; }
     }
-    for (k = 0; !t || (k < 30 && !R.back && R.seen.indexOf(Tehtavat.key(t)) >= 0); k++) t = Tehtavat.make(R.g, R.i, R.n);
+    for (k = 0; !t || (k < 30 && !R.back && R.seen.indexOf(Tehtavat.key(t)) >= 0); k++) { t = Tehtavat.make(R.g, R.i, R.fresh); made = true; }
+    if (made) R.fresh++;   // the last place takes its ways to play in turn, so old tasks must not use up a turn
     R.t = t; R.n++; R.missed = false;
     if (R.seen.indexOf(Tehtavat.key(t)) < 0) R.seen.push(Tehtavat.key(t));
     write(ROUND, R);
@@ -88,7 +89,7 @@ var Harjoittelu = (function () {
   function resume() {
     var R = read(ROUND);
     try {
-      if (R && whole(R.g, 1, 6) && whole(R.i, 0, 11) && open(R.g, R.i) && R.need === NEED[Tehtavat.GRADES[R.g].places[R.i][0]] && whole(R.done, 0, R.need - 1) && whole(R.miss, 0, 1e4) && whole(R.n, 1, 1e4) && whole(R.run, 0, 1e4) &&
+      if (R && whole(R.g, 1, 6) && whole(R.i, 0, 11) && open(R.g, R.i) && R.need === NEED[Tehtavat.GRADES[R.g].places[R.i][0]] && whole(R.done, 0, R.need - 1) && whole(R.miss, 0, 1e4) && whole(R.n, 1, 1e4) && whole(R.fresh, 0, 1e4) && whole(R.old, 0, OLD) && whole(R.run, 0, 1e4) &&
         R.pace > 0.4 && R.pace <= 1.5 && Array.isArray(R.seen) && Array.isArray(R.again) && R.again.every(function (q) { return good(q.t) && q.due >= 0; }) && good(R.t)) return R;
     } catch (err) { /* a save this version cannot read */ }
     write(ROUND, null);

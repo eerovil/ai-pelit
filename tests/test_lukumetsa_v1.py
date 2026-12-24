@@ -61,6 +61,7 @@ def task(page):
 def slide(page, value):
     x, y = page.evaluate("""v => { const t = Peli.round.t, b = document.querySelector('.suora').getBoundingClientRect();
       return [b.left + (v - t.min) / (t.max - t.min) * b.width, b.top - 10]; }""", value)
+    page.wait_for_function("document.body.style.pointerEvents === ''")
     page.touchscreen.tap(x, y)
 
 
@@ -177,7 +178,9 @@ def test_ten_pairs_and_columns_are_taught_where_school_teaches_them(game):
     assert set(page.evaluate("Array.from({length: 200}, () => [1, 4, 8].map(i => Tehtavat.make(3, i).op)).flat()")) == {"+", "−", "·"}
     for grade, place in ((3, 1), (3, 4), (4, 3), (4, 8)):  # most sums carry or borrow
         assert page.evaluate("([g, i]) => Array.from({length: 300}, () => Tehtavat.steps(Tehtavat.make(g, i)).some(s => s.carry || s.top)).filter(Boolean).length", [grade, place]) > 210
-    assert all(len(grade) == 12 and all(p[2] for p in grade) for grade in places)
+    assert all(len(grade) == 12 for grade in places)
+    # every opening works an example through; the places that mix methods have none of their own
+    assert [p[1] for grade in places for p in grade if p[0] != "x" and not any(c.isdigit() for c in p[2])] == ["Allekkain kaikin keinoin"]
 
 
 # ---- A3, A4: every place can be played through by touch ----
@@ -195,6 +198,43 @@ def test_every_place_is_played_through_by_touch(game, grade):
             assert kinds == set(page.evaluate("g => Tehtavat.kinds(g)", grade))
         page.tap("#karttaan")
     assert page.evaluate("g => Harjoittelu.save.stars[g]", grade) == [3] * 12
+
+
+@pytest.mark.parametrize("wrong", [False, True])
+@pytest.mark.parametrize("grade", [4, 5, 6])
+def test_the_last_place_mixes_every_way_even_with_old_sums_waiting(game, grade, wrong):
+    page = game(store=opened(grade))
+    missing = page.evaluate("""([g, wrong]) => { const T = Tehtavat, H = Harjoittelu, all = T.kinds(g).length, bad = [];
+      for (let k = 0; k < 200; k++) {
+        H.save.review[g] = Array.from({length: wrong ? 12 : 3}, () => ({t: T.make(g, Math.floor(Math.random() * 11), 0), round: 0}));
+        const R = H.start(g, 11), seen = new Set();
+        for (let over = false; !over;) { seen.add(R.t.m); if (wrong) H.miss(R); over = H.over(R); }
+        if (seen.size !== all) bad.push([...seen]);
+      } return bad; }""", [grade, wrong])
+    assert missing == []
+
+
+@pytest.mark.parametrize("size", SIZES)
+def test_a_double_tap_presses_only_once(game, size):
+    page = game(size, opened(1))
+    begin(page, 0)
+
+    def twice(where):
+        page.locator(where).tap(trial=True)
+        b = page.locator(where).bounding_box()
+        for _ in range(2):
+            page.touchscreen.tap(b["x"] + b["width"] / 2, b["y"] + b["height"] / 2)
+        page.wait_for_timeout(450)
+
+    for _ in range(3):
+        page.locator(".valinnat button").nth((task(page)["r"] + 1) % 4).tap()
+        run(page)
+        missed = page.evaluate("Peli.round.miss")
+        twice("#jatka")
+        assert page.evaluate("[Peli.round.miss, Peli.scene.over]") == [missed, False]
+    finish(page)
+    twice("#seuraava")
+    assert page.locator("#aloita").is_visible()  # the worked example is not skipped
 
 
 def test_a_finished_place_brings_its_animal_and_opens_the_next(game):

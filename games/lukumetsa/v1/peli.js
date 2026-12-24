@@ -13,8 +13,15 @@ var Peli = (function () {
     ['luokat', 'kartta', 'peli'].forEach(function (s) { $(s).hidden = s !== id; });
     $('kortti').hidden = true;
   }
-  function card(inner, low) { $('kortinsisus').innerHTML = inner; $('kortti').classList.toggle('alhaalla', !!low); $('kortti').hidden = false; }
-  function on(id, fn) { $(id).addEventListener('click', fn); }
+  // A second tap of a double tap must not press what has just appeared under the finger.
+  var settling = 0;
+  function settle() {
+    clearTimeout(settling);
+    document.body.style.pointerEvents = 'none';
+    settling = setTimeout(function () { document.body.style.pointerEvents = ''; }, 350);
+  }
+  function card(inner, low) { settle(); $('kortinsisus').innerHTML = inner; $('kortti').classList.toggle('alhaalla', !!low); $('kortti').hidden = false; }
+  function on(id, fn) { $(id).addEventListener('click', function () { settle(); fn(); }); }
   function starText(n) { return '★★★'.slice(0, n) + '☆☆☆'.slice(0, 3 - n); }
 
   function grades() {
@@ -24,7 +31,7 @@ var Peli = (function () {
       var b = document.createElement('button');
       b.type = 'button'; b.dataset.luokka = g;
       b.innerHTML = g + '.<small>' + Tehtavat.GRADES[g].name + '</small>';
-      b.addEventListener('click', function () { save.grade = g; Harjoittelu.store(); map(); });
+      b.addEventListener('click', function () { save.grade = g; Harjoittelu.store(); settle(); map(); });
       $('luokkanapit').appendChild(b);
     })(g);
   }
