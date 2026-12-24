@@ -4,9 +4,11 @@ easing after each spot as it comes (v13); the landing is heard when the glide ha
 outrun starts where the glide ends."""
 
 import math
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
+from test_rooms_lib import Relay
 from yleisurheilu_glide import pair, steady
 
 URL = "games/makihyppy/v15/"
@@ -27,15 +29,36 @@ LATE = """(late) => { const send = AiPelitRooms.send.bind(AiPelitRooms); let on 
 
 
 @pytest.mark.parametrize("late", [0, 0.35])
-def test_a_friends_jump_glides_and_lands_where_the_glide_ends(site, browser, late):
+def test_a_friends_jump_glides_and_lands_where_the_glide_ends(site, browser, late, monkeypatch):
+    # Install before navigation so the game and its animation callbacks share a clock.
+    attach = Relay.attach
+
+    def timed_phone(relay, page):
+        page.clock.install()
+        attach(relay, page)
+
+    monkeypatch.setattr(Relay, "attach", timed_phone)
     athlete, watcher = pair(site, browser, "makihyppy/v15")
     watcher.evaluate(PATH)
     if late:
         athlete.evaluate(LATE, late)
     athlete.wait_for_function("th && th.mine && th.phase === 'ready'", timeout=20000)
+    # A busy runner can skip 100 ms of drawing, enough to travel over 1.2 m at
+    # normal speed. Give both phones every frame, including during network delays.
+    start = datetime.now(timezone.utc) + timedelta(seconds=1)
+    for phone in (athlete, watcher):
+        phone.clock.pause_at(start)
     athlete.evaluate("go()")
-    watcher.wait_for_function("th && !th.mine && th.phase === 'land'", timeout=20000)
-    watcher.wait_for_timeout(300)
+    for _ in range(20000 // 16):
+        athlete.clock.run_for(16)
+        watcher.clock.run_for(16)
+        if watcher.evaluate("th && !th.mine && th.phase === 'land'"):
+            break
+    else:
+        pytest.fail("the spectator never saw the landing")
+    for _ in range(19):
+        athlete.clock.run_for(16)
+        watcher.clock.run_for(16)
     path, got = watcher.evaluate("[window.__ys, window.__got]")
     assert not athlete.errors and not watcher.errors, athlete.errors + watcher.errors
 
