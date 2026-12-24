@@ -116,6 +116,12 @@
         Mouse: { pick: function () { return S.down > 0.25 ? null : '#kaasu'; } } },
       hint: 'W, välilyönti tai klikkaus: kaasu · S: jarru · A D: nojaa · P: tauko',
     },
+    ralli: {
+      // The left half steers, the right half is gas and brake.
+      sticks: [{ at: [0.25, 0.7], reach: 110, axis: 'x' }, { at: [0.75, 0.55], reach: 110, axis: 'y' }],
+      keys: { Space: '#kasijarru', KeyP: { at: '#tauko, #jatka', click: true } },
+      hint: 'W: kaasu · S: jarru · A D: ohjaa · Välilyönti: käsijarru · P: tauko',
+    },
     hiihto: {
       keys: { Space: [0.5, 0.55], ArrowLeft: ski(-1), ArrowRight: ski(1), KeyA: track(-60), KeyD: track(60), KeyV: function () { return skating() ? null : vButton(); } },
       hint: 'Välilyönti: potku · ← →: latu tai luistelupotku · A D: vaihda latua · V: tyyli',
