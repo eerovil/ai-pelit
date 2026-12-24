@@ -232,6 +232,10 @@ function strike(g, h) {
 function hurtFoe(g, f, dmg, dx, dz, push, owner, step, cue, chapter, hunts) {
   if (f.hp<=0) return;
   const k = KIND[f.kind];
+  if(f.kind==='nielu') {
+    const h=(g.personal?.(owner)||g).heroes.find(o=>o.id===owner);
+    if(!h?.gleam || f.st!=='rest') return;
+  }
   if(f.kind==='salpa') {
     const h=(g.personal?.(owner)||g).heroes.find(o=>o.id===owner);
     if(!h || Math.hypot(h.x-f.x,h.z-f.z)>4) return;

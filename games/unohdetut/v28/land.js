@@ -215,7 +215,7 @@ const Land=(()=>{
   function permits(g,o) {
     if(g?.area!=='maa') return true;
     const id=region(Math.floor(o.x/CELL),Math.floor(o.z/CELL));
-    if((o.kind==='ahneus' || o.kind==='salpa') && (g.origin ?? here(g))!==id) return false;
+    if((o.kind==='ahneus' || o.kind==='salpa' || o.kind==='nielu') && (g.origin ?? here(g))!==id) return false;
     if(chapter(id)>2) return Chapters.unlocked(g,id);
     if(id==='kyla') return true;
     if(!g.sword) return false;
@@ -294,6 +294,8 @@ const Land=(()=>{
   }
   function target(g) {
     const h=g.heroes[0];
+    if(g.chapter>9 && g.thread!==undefined && here(g).startsWith('9:') && Chapters.get(9)?.next(g,g.thread))
+      return Chapters.get(9).target(g);
     if(g.chapter>2) return Chapters.get(g.chapter)?.target?.(g);
     if(g.chapter===2) {
       if(g.q===3) return null;

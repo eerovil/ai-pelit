@@ -14,7 +14,7 @@ Chapters.add(9,()=>{
   const areas={
     piha:{name:'Varjokylä',theme:'dusk',map},
     pesä:{name:'Raudan pesä',theme:'dusk',requires:3,map:Array.from({length:16},(_,z)=>
-      z===0?'########################':z>=14?'##########.,,.##########':
+      z===0?'###########,,###########':z>=14?'##########.,,.##########':
       z===7?'###....,,,,B,,,,.....###':'###........,,........###')}
   };
   // Immutable order within the chapter's private stage vector.
@@ -116,9 +116,9 @@ Chapters.add(9,()=>{
     return perform(g,s);
   }
   function focus(g) {
-    if(g.chapter!==9 || !g.q) return;
+    if(g.chapter<9 || g.chapter===9 && !g.q) return;
     if(g.thread!==undefined && next(g,g.thread)) return g.thread;
-    if(g.q!==1) return;
+    if(g.chapter!==9 || g.q!==1) return;
     const active=paths.findIndex((p,i)=>group.stage(g,i) && next(g,i));
     return active>=0?active:paths.findIndex((p,i)=>next(g,i));
   }
@@ -128,7 +128,7 @@ Chapters.add(9,()=>{
     return [knock,null,gate,null,crack][g.q];
   }
   const goals=['Vastaa koputukseen','Auta kolmea · Tehtävät','Vie avaimet pohjoiseen','Rautakotka · taso 28 · iske läheltä',
-    'Kuuntele kallion raosta','Kuun talo tulossa · auta kylää tai tutki'];
+    'Kuuntele kallion raosta','Kuun talo · kulje pohjoiseen'];
   const mask=g=>paths.reduce((m,p,i)=>group.complete(g,i)?m|1<<i:m,0);
   return {play,
     victory(g,f,hunts) {
@@ -140,7 +140,7 @@ Chapters.add(9,()=>{
     letters:{D:'susi',U:'halla',K:'kanto',B:'salpa'},
     init(b){ (b.branches??={})[9]=paths.map(()=>0); },
     caption(g){
-      if(g.q && Land.here(g)===area) {
+      if((g.chapter>9 || g.q) && Land.here(g)===area) {
         const h=g.heroes[0];
         for(const [j,p] of paths.entries()) {
           if(group.stage(g,j)) continue;
@@ -156,6 +156,7 @@ Chapters.add(9,()=>{
       return group.count(g)+'/3 · '+p.name+' · '+(s.j?s.label:p.stake);
     },
     target(g) {
+      if(g.chapter===9 && g.q===5 && focus(g)===undefined) return Land.entry(10);
       const t=objective(g);
       if(t?.action==='listen') return {...point(t),z:point(t).z-2};
       if(t?.action==='hunt') {
@@ -191,7 +192,7 @@ Chapters.add(9,()=>{
           'Louhi: Peitin ikkunan. Äiti alkoi itkeä. Silloin tiesin, että hän muisti. Sinä yönä suljin päivän ja kuun.',
           'Päivätär: Minä pyysin häntä sulkemaan. En pyytänyt häntä unohtamaan minua.',
           'Päivätär: Sisareni kutoo Kuun talossa kangasta, jonka läpi valo mahtuu, mutta laulu ei. Kysy, onko se valmis.',
-          'Luku 9 päättyy. Kuun talo avautuu seuraavassa luvussa. Voit auttaa loput kyläläiset tai tutkia vanhoja maita.'
+          'Luku 9 päättyy. Tie Kuun taloon vie pohjoiseen. Voit auttaa loput kyläläiset tai tutkia vanhoja maita.'
         ].map(t=>['',t]);
       }
       const p=paths[s.i];

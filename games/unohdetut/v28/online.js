@@ -96,7 +96,7 @@ const WorldLink = (() => {
     arm(ws);
     ws.onclose=e=>offline(ws,e.code);
     ws.onopen=()=>{
-      if(updatingUntil || game.chapter>=5 || game.chapter===4 && game.q===4) ws.send(JSON.stringify({v:21,seq:1,probe:true,...(game.chapter>=5?{through:9}:{}),...(game.chapter>=4?{sampo:true}:{})}));
+      if(updatingUntil || game.chapter>=5 || game.chapter===4 && game.q===4) ws.send(JSON.stringify({v:21,seq:1,probe:true,...(game.chapter>=5?{through:Chapters.atlas.size}:{}),...(game.chapter>=4?{sampo:true}:{})}));
       else join();
     };
     function join() {
@@ -104,7 +104,7 @@ const WorldLink = (() => {
       let name='';
       try { name=localStorage.getItem('ai-pelit:_pelaaja:nimi'); } catch {}
       seq=0; sent=''; next=0; pending={}; previousInput={};
-      const greeting={v:21,tuonela:true,through:9,sampo:true,key:game.key,name,outfit:AiPelitOutfits.current()?.id,save:pack(game)};
+      const greeting={v:21,tuonela:true,through:Chapters.atlas.size,sampo:true,key:game.key,name,outfit:AiPelitOutfits.current()?.id,save:pack(game)};
       send({},greeting);
     };
     soundscape.reset();
@@ -115,7 +115,7 @@ const WorldLink = (() => {
       arm(ws);
       const state=JSON.parse(e.data);
       if(state.version===21) {
-        if(game.chapter>=6 && state.through!==9 || game.chapter===5 && game.q===3 && !state.through || game.chapter>=4 && !state.sampo) { ws.close(4002); return; }
+        if(game.chapter>=6 && state.through!==Chapters.atlas.size || game.chapter===5 && game.q===3 && !state.through || game.chapter>=4 && !state.sampo) { ws.close(4002); return; }
         updatingUntil=0;
         join();
         return;
@@ -126,7 +126,7 @@ const WorldLink = (() => {
         return;
       }
       if(state.save.story.chapter===4 && state.save.q===4 && !state.sampo) { ws.close(4002); return; }
-      if(state.save.story.chapter>=6 && state.through!==9) { ws.close(4002); return; }
+      if(state.save.story.chapter>=6 && state.through!==Chapters.atlas.size) { ws.close(4002); return; }
       if(state.save.story.chapter===5 && state.save.q===3 && !state.through) { ws.close(4002); return; }
       if(latest && latest.generation===state.generation) {
         state.fx=latest.fx.concat(state.fx);

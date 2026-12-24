@@ -35,6 +35,11 @@ function toward(g, h, tx, tz) {
 function brain(g, o = {}) {
   const h = g.heroes[0], far = p => Math.hypot(p.x - h.x, p.z - h.z), react = o.react || 0.3;
   const foes = g.foes.filter(f => f.awake && f.st !== 'home' && f.st !== 'idle' && far(f) < 20).sort((a, b) => far(a) - KIND[a.kind].r - far(b) + KIND[b.kind].r);
+  const thief=foes.find(f=>f.kind==='nielu');
+  if(thief) {
+    if(thief.st==='wind' && thief.t<.19) return {dodge:true,mx:1,mz:0};
+    return {...(far(thief)>2?toward(g,h,thief.x,thief.z):{}),hit:thief.st==='rest'};
+  }
   if (o.still) return { mx: 0, mz: 0, hit: true };
   const side = (dx, dz, ox, oz) => { let s = ox * -dz + oz * dx >= 0 ? 1 : -1; if (solidAt(g, h.x - dz * s * 3, h.z + dx * s * 3)) s = -s; return { mx: -dz * s, mz: dx * s }; };
   if (o.dodge !== false) for (const f of foes) {
@@ -60,6 +65,12 @@ function brain(g, o = {}) {
   }
   if (h.hp < hpAt(h.lvl) * 0.7) { const F = cellsOf(g.area, 'F').map(([x, z]) => ({ x: mid(x), z: mid(z) })).sort((a, b) => far(a) - far(b))[0]; if (F) return far(F) < 2.1 ? { mx: 0, mz: 0 } : toward(g, h, F.x, F.z); }
   const p = goalSpot(g); if (!p) return { mx: 0, mz: 0 };
+  if(g.chapter===10 && far(p)<1.75) {
+    const action=Chapters.get(10).steps[g.q]?.action;
+    if(action==='roll') return {dodge:true};
+    if(action==='hit' || action==='lamp' && h.flame>=55) return {hit:true};
+    if(action!=='talk') return {};
+  }
   if(g.chapter===9 && far(p)<1.8) {
     const action=Chapters.get(9).objective(g)?.action;
     if(action==='brace') return {};
@@ -2242,9 +2253,9 @@ def test_salt_crossing_to_gold(site, context, width, height):
     assert not p.errors
 
 
-@pytest.mark.parametrize("chapter,ceiling", [(6, None), (7, 6), (8, 7), (9, 8)])
+@pytest.mark.parametrize("chapter,ceiling", [(6, None), (7, 6), (8, 7), (9, 8), (10, 9)])
 def test_save_never_sent_to_older_worker(site,context,chapter,ceiling):
-    p=open_game(site,context,save(q=2,lvl=19,story={"chapter":chapter,"step":2,"first":1,"seen":1,**({"mill":1} if chapter==9 else {})}),
+    p=open_game(site,context,save(q=2,lvl=19,story={"chapter":chapter,"step":2,"first":1,"seen":1,**({"mill":1} if chapter>=9 else {})}),
                 simulate=False)
     p.evaluate("""()=>{
       window.sent=[];
@@ -2257,7 +2268,7 @@ def test_save_never_sent_to_older_worker(site,context,chapter,ceiling):
     p.tap('#go')
     p.wait_for_function('sent.length===1')
     p.evaluate("through=>ws.onmessage({data:JSON.stringify({version:21,sampo:true,through})})",ceiling)
-    assert p.evaluate("[reason,sent]")==[4002,[{"v":21,"probe":True,"seq":1,"sampo":True,"through":9}]]
+    assert p.evaluate("[reason,sent]")==[4002,[{"v":21,"probe":True,"seq":1,"sampo":True,"through":10}]]
     assert not p.errors
 
 @pytest.mark.parametrize("width,height", [(360,740),(740,360)])
@@ -2482,4 +2493,21 @@ def test_locks_delayed_prompt_and_idle(site,context):
       advance(120);
       return [player.h.path.branches[9],game.heroes[0].path.branches[9],messages-n];
     }""")==[[3,0,0,0,0],[3,0,0,0,0],0]
+    assert not p.errors
+
+
+MOON_START = LOCK_START.replace('8,9]', '8,9,10]').replace(
+    'chapter:8,q:4','chapter:9,q:5').replace('mid(-362)','mid(-414)').replace(
+    'for(let slot', 'Object.assign(player.h.path,{branches:{9:[7,7,7,0,0]},witnesses:7}); for(let slot')
+
+
+def test_moon_road_by_touch(site,context):
+    p=open_game(site,context,save(q=8,lvl=31,rest={"area":"kyla","x":17,"z":17}),
+                size={"width":360,"height":740})
+    start(p)
+    p.evaluate(MOON_START)
+    got=p.evaluate(PLAY,["game.chapter===10 && game.q===Chapters.get(10).last",480])
+    assert got["ok"] and not got["falls"],got
+    assert got["s"]>=245
+    assert all(word in ' '.join(got['said']) for word in ('Unto','Siviä','Kuutar','kipinä'))
     assert not p.errors

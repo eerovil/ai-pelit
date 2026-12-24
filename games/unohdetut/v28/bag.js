@@ -431,7 +431,8 @@ const Satchel=(()=>{
       const n=AREAS[Land.here(game)].chapter||1;
       group('◆ '+story.goals[game.q]).className='story';
       if(game.seek!==undefined) button(group('Seuranta'),'stop','Lopeta seuranta',true,()=>{delete game.seek;last=null;});
-      if(game.chapter===9 && game.q) {
+      if(game.chapter===9 && game.q || game.chapter>9 && n===9) {
+        const story=Chapters.get(9);
         if(game.thread!==undefined) button(group('Seuranta'),'main','Palaa tarinaan',true,()=>{delete game.thread;close();});
         story.paths.forEach((p,i)=>{
           const s=story.next(game,i);

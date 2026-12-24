@@ -272,3 +272,99 @@ for(const fail of [false,true]) test('K3 offline key holder and full bag share v
   assert.deepEqual(path.offer,offer);
   assert.deepEqual(path.branches[9],[7,7,7,7,0]);
 });
+
+const moon=Chapters.get(10);
+function cross(w,join,key='a',first=1,mill=1) {
+  const p=enter(w,join,key,first,mill);
+  w.change(p,()=>{
+    Object.assign(p.h.path,{branches:{9:[7,7,7,0,0]},witnesses:7});
+    return p.g.q=5;
+  });
+  at(p,51,-414);
+  command(w,p,{mz:-1});
+  for(let i=0;i<24;i++) w.step(.025);
+  command(w,p,{});
+  assert.deepEqual([p.g.chapter,p.g.q],[10,0]);
+  return p;
+}
+
+test('M1 all endings retain two playable village stories from the first moon step',()=>{
+  for(const first of [1,2,3]) for(const mill of [1,2]) {
+    const {w,join}=setup(31),p=cross(w,join,'a',first,mill);
+    const saved=pack(p.g);
+    w.leave('a');
+    assert.equal(w.join('a',saved,'','',21,()=>true,true,true,9),null);
+    const r=join('a');
+    assert.equal(r.g.rest.area,'10:tie');
+    help(w,r,3);
+    help(w,r,4);
+    assert.deepEqual([r.g.chapter,r.g.q,r.g.first,r.g.mill,r.h.path.witnesses],[10,0,first,mill,7]);
+    assert.deepEqual(r.h.path.branches[9],[7,7,7,7,7]);
+  }
+});
+
+test('M2 M3 both flames share light and both heroes light the wick, without saving light',()=>{
+  const {w,join}=setup(31),a=cross(w,join),b=cross(w,join,'b');
+  for(const p of [a,b]) {
+    start(w,p,moon.steps[0]);
+    command(w,p,{opening:p.opening,finish:'kuu0'});
+    at(p,46,-423);
+    p.oil=50;
+    command(w,p,{mx:1});
+  }
+  const rev=a.g.rev;
+  w.step(.05);
+  assert.equal(a.h.flame,b.h.flame);
+  assert.ok(a.h.flame>85 && a.oil<50);
+  const spend=50-a.oil;
+  for(const p of [a,b]) command(w,p,{tap:true,press:p.seq+1});
+  w.step(.025);
+  for(const p of [a,b]) {
+    assert.equal(p.g.q,2);
+    assert.equal(p.oil,100);
+  }
+  assert.equal(a.g.rev,rev+1);
+  w.leave('b');
+  assert.equal(join('b').g.q,2);
+  at(a,43,-423);
+  a.h.swing=0;
+  a.oil=50;
+  command(w,a,{mx:-1});
+  w.step(.05);
+  assert.ok(a.h.flame<58 && 50-a.oil>spend);
+  assert.equal(a.g.rev,rev+1);
+  command(w,a,{});
+  for(let i=0;i<100;i++) w.step(.025);
+  assert.equal(a.h.flame,100);
+});
+
+test('M4 catching the breath wins with sword, bow and rune, camping fails',()=>{
+  const results=[];
+  for(const kind of [1,2,3]) for(const moving of [false,true]) {
+    const {w,join}=setup(31),p=cross(w,join),h=p.h,b=h.path;
+    w.change(p,()=>p.g.q=moon.bossStep);
+    at(p,51,-460);
+    for(let slot=0;slot<3;slot++) {
+      Saga.add(b,{slot,...(slot?{}:{kind}),power:Saga.growth(10).gear,rare:0,chapter:10});
+      command(w,p,{action:'use'+slot});
+    }
+    assert.equal(Saga.kind(b),kind);
+    h.hp=h.maxHp;
+    w.step(.01);
+    const f=w.place('maa').foes.find(o=>o.kind==='nielu');
+    let i=0;
+    for(;i<5400 && f.hp>0 && h.hp>0;i++) {
+      const dodge=moving && !h.dodgeCd && f.st==='wind' && f.t<.22;
+      const attack=i%36===0 && !dodge || kind!==2 && i%36===18;
+      const dx=f.x-h.x,dz=f.z-h.z,d=Math.hypot(dx,dz);
+      const chase=moving && d>1.8;
+      command(w,p,{dodge,roll:i+1,angle:f.a+Math.PI/2,
+        mx:chase?dx/d:0,mz:chase?dz/d:0,tap:attack && d<3,hit:kind===2 && d<3,press:kind===2?1+Math.floor(i/36):i+1});
+      w.step(1/60);
+    }
+    results.push({kind,moving,seconds:+(i/60).toFixed(2),hp:h.hp,left:f.hp,step:p.g.q});
+  }
+
+  for(const r of results) assert.equal(r.step,moon.bossStep+Number(r.moving),JSON.stringify(results));
+});
+

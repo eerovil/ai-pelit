@@ -85,6 +85,29 @@ const FOE = {
     if (f.st === 'chase') { if (d < 2.4 && f.t <= 0) wind(f, 0.85, ux, uz); else if (d > 1.5) go(g, f, ux, uz, k.v, dt); }
     else { if (f.t <= 0) { slam(g, f, SLAM, k.dmg); f.st = 'rest'; f.t = 1.3; } }
   },
+  nielu(g,f,h,d,ux,uz,dt,k) {
+    if(f.st==='chase') {
+      if(d>2.6) go(g,f,ux,uz,3.8,dt);
+      else if(f.t<=0) {
+        wind(f,1.25,ux,uz);
+        warned.set(f,new WeakSet(g.heroes.filter(o=>Land.boundary(o.x,o.z)==='10:pirtti')));
+      }
+      return;
+    }
+    if(f.t>1e-9) return;
+    for(const o of g.heroes) {
+      if(!warned.get(f)?.has(o) || Land.boundary(o.x,o.z)!=='10:pirtti') continue;
+      if(o.dodge>0) {
+        o.gleam=true;
+        o.flame=100;
+      } else {
+        o.gleam=false;
+        o.flame=15;
+        hurtHero(g,o,k.dmg,0,0,f);
+      }
+    }
+    f.st='rest'; f.t=2.6;
+  },
   salpa(g,f,h,d,ux,uz,dt,k) {
     if(f.n<3 && f.hp<=Math.ceil(f.maxHp*(3-f.n)/4)) {
       const [x,z]=[[-4,-2],[4,-2],[0,3]][f.n++];
