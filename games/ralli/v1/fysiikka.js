@@ -57,13 +57,13 @@ function helpRoad(stage, c, beta, speed) {
   const astray = clamp(wrap(p.h - c.h - beta), -0.7, 0.7);
   return c.hands * (p.k * speed * HELP.bend + astray * HELP.along - clamp(c.at.lat, -5, 5) * HELP.middle);
 }
-// Too fast for a bend ahead, given a second to get the thumb down on the brake? Only for the sign on
+// Too fast for a bend ahead, given a second and a half to get the thumb down on the brake? Only for the sign on
 // the co-driver's note: nothing here slows the car.
 function tooFast(stage, c) {
   const pts = stage.pts, grip = stage.def.grip * G;
-  for (let j = c.at.i, end = Math.min(pts.length, j + 75); j < end; j++) {
-    const way = Math.max(0, (j - c.at.i) * STEP - c.vx * 1.1);
-    if (c.vx * c.vx > 0.75 * grip / Math.max(0.002, Math.abs(pts[j].k)) + 2 * 0.45 * grip * way) return true;
+  for (let j = c.at.i, end = Math.min(pts.length, j + 85); j < end; j++) {
+    const way = Math.max(0, (j - c.at.i) * STEP - c.vx * 1.6);
+    if (c.vx * c.vx > 0.65 * grip / Math.max(0.002, Math.abs(pts[j].k)) + 2 * 0.45 * grip * way) return true;
   }
   return false;
 }
