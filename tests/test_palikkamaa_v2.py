@@ -376,6 +376,54 @@ def test_solo_can_continue_offline_in_both_modes(site, context):
     assert not page.errors
 
 
+def test_guest_frames_between_messages(site, context):
+    page = open_page(site, context)
+    begin(page)
+    # Read the actual three.js camera on a controlled clock, with no network jitter.
+    frames, target, retries = page.evaluate("""async () => {
+      const T = await THREE_LIB, proto = T.PerspectiveCamera.prototype, update = proto.updateMatrixWorld;
+      let now = performance.now(), x;
+      proto.updateMatrixWorld = function(...args) { x=this.position.x; return update.apply(this,args); };
+      performance.now = () => now;
+      party = {gen:1,received:1,ready:true,actions:[],moves:0,seq:0};
+      const mob = addMob('morko',83,21,80);
+      const send = (pos,stamp,warp=1) => receiveIsland({gen:1,seq:party.received+1,i:0,count:1,
+        chunk:JSON.stringify({stamp,events:[],players:[],delta:[],time:G.time,day:1,graves:[],
+          self:{p:{...G.p,x:pos},warp},mobs:[{...mob,x:pos+3}],shots:[{serial:9,x:pos+2,y:22,z:80}]})});
+      const frames = [];
+      function draw(ms) {
+        now+=ms; V3.draw(now);
+        const view = party.view || G;
+        frames.push([x, view.mobs[0].x-3, view.shots[0].x-2]);
+      }
+      try {
+        setBlock(G.w,80,22,78,B.STONE);
+        send(80.7,1); draw(0); now+=70; send(81.2,1.07);
+        draw(65); draw(14);
+        requestAction('tap',{x:0,y:0,z:-1});
+        const tap = party.actions[0], target = tap.y;
+        if (targetOf(tapDirection(tap.x,tap.point)).key !== target) throw Error('wrong face');
+        draw(14); draw(10000);
+        send(82,1.14,2); draw(1);
+        const retries = [], seq = party.received+1;
+        party.retry=2;
+        for (let i=0;i<2;i++) {
+          party.retry-=1.9;
+          receiveIsland({gen:1,seq,i,count:3,chunk:i ? ' ' : '{'});
+          retries.push(party.retry);
+        }
+        return [frames,target,retries];
+      } finally { party=null; delete performance.now; proto.updateMatrixWorld=update; }
+    }""")
+    for start, first, second, third, stalled, warp in zip(*frames):
+        assert start == pytest.approx(80.7)
+        assert start < first < second < third < 81.2
+        assert stalled == pytest.approx(81.2)
+    assert frames[-1][0] == 82
+    assert target.startswith("80,22,78,")
+    assert retries == [3, 3]
+
+
 def test_shared_island(site, browser):
     from test_rooms_lib import Relay, make_room, join
     shutil.copytree(ROOT / "games" / "palikkamaa", site.games / "palikkamaa", dirs_exist_ok=True)
@@ -417,6 +465,19 @@ def test_shared_island(site, browser):
     assert host.evaluate("G.mode") == guest.evaluate("G.mode") == "selviytyminen"
     # Two players, one host clock. A friend in the line of sight is never an attack target.
     host.evaluate(FIELD)
+    assert host.evaluate("""() => {
+      const a = living().find(v => v !== G);
+      G.time=.68; step(1/60);
+      const warned = a.events.some(([k])=>k==='night');
+      setBlock(G.w,81,21,79,B.BED);
+      Object.assign(a.p,{x:81.5,y:21,z:80.5});
+      a.bed=[81,21,79]; a.rest=true; a.last=party.time-.6;
+      a.controls.mx=1; moveParty(1/60);
+      const waiting = a.rest && !a.controls.mx;
+      a.rest=false;
+      return [warned,waiting];
+    }""") == [True, True]
+    guest.wait_for_function("document.querySelector('#toast').textContent.includes('Yö tulee')")
     assert host.evaluate("""() => {
       const a = living().find(v => v !== G);
       Object.assign(a.p,{x:80.5,y:21,z:78.5});
@@ -481,7 +542,18 @@ def test_shared_island(site, browser):
     }""")
     relay.back(guest)
     guest.wait_for_function("!rooms.paused && screenNow==='play' && count(B.PLANK)===4")
-    # Over the relay limit even before adding the players. The new page has no previous terrain.
+    host.wait_for_function("living().length===2")
+    # A burst of requests must trigger only one fresh world.
+    assert host.evaluate("""() => {
+      const a = living().find(v=>v!==G), gen=a.gen;
+      for(let i=0;i<5;i++) receiveControls({t:'refresh'},a);
+      partyStep(1/60); partyStep(1/60);
+      return a.gen-gen;
+    }""") == 1
+    host.wait_for_function("living().length===2")
+    # Over the relay limit even before adding the players. Reload with Up still held.
+    guest.locator("#up").dispatch_event("pointerdown")
+    host.wait_for_function("living().some(a=>a!==G && a.controls.jump)")
     host.evaluate("""() => { for(let i=0;i<30000;i++) G.w.touched.add(i);
       setBlock(G.w,81,45,80,B.GLASS); save(); }""")
     guest.reload()
@@ -489,6 +561,8 @@ def test_shared_island(site, browser):
     assert relay.lost and relay.largest < 64000
     assert guest.evaluate("Object.keys(localStorage).filter(k=>k.startsWith(KEY))") == []
     host.wait_for_function("living().length===2")
+    assert host.evaluate("living().every(a=>!a.controls.jump)")
+    assert guest.evaluate("!input.jump")
     assert host.evaluate("() => {const t=party.time; spare=0; before=performance.now()-10000; const raf=window.requestAnimationFrame; window.requestAnimationFrame=()=>{}; try { loop(performance.now()); return party.time-t <= .101 && [...friends.values()][0].track.at()!==null; } finally {window.requestAnimationFrame=raf;} }")
     assert host.evaluate("""() => {
       const a = living().find(v=>v!==G);
@@ -536,7 +610,7 @@ def test_shared_island(site, browser):
       for(let y=41;y<46;y++) for(let z=37;z<=40;z++) setBlock(G.w,40,y,z,0);
       setBlock(G.w,40,41,40,B.BRICK); setBlock(G.w,40,43,37,B.GLASS);
     }""")
-    guest.wait_for_function("G.p.x===40.5 && blockAt(G.w,40,43,37)===B.GLASS")
+    guest.wait_for_function("party.view?.p.x===40.5 && blockAt(G.w,40,43,37)===B.GLASS")
     guest.evaluate("requestAction('tap',{x:0,y:0,z:-1})")
     for page in pages:
         page.wait_for_function("blockAt(G.w,40,43,38)===B.PLANK")

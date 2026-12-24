@@ -164,9 +164,12 @@ function asPlayer(a, fn) {
   try { return fn(); } finally { G = old; input = controls; }
 }
 const living = () => [...party.actors.values()].filter(a => a.active && !a.away && !a.dead);
-function neutral(a) {
+function stopHolding(a) {
   Object.assign(a.controls, { mx: 0, my: 0, down: false, jump: false, aim: null });
   a.dig = null;
+}
+function neutral(a) {
+  stopHolding(a);
   a.rest = false;
 }
 function restTogether() {
@@ -193,7 +196,7 @@ function checkSleep() {
 }
 function moveParty(dt) {
   for (const a of living()) asPlayer(a, () => {
-    if (a.id !== party.me && party.time - a.last > .5) neutral(a);
+    if (a.id !== party.me && party.time - a.last > .5) stopHolding(a);
     if (input.mx || input.my || input.jump || input.down || input.aim) a.rest = false;
     a.p.hurt = Math.max(0, a.p.hurt - dt);
     movePlayer(dt);
@@ -226,29 +229,44 @@ function creaturesTogether(dt) {
 // first, do not place a second block on top or open a different door.
 const validIndex = (i,n) => Number.isInteger(i) && i >= 0 && i < n;
 const validRay = d => d && [d.x,d.y,d.z].every(Number.isFinite) && Math.abs(Math.hypot(d.x,d.y,d.z)-1) < .001;
-function targetOf(d) {
-  const m = mobAt(d);
-  if (m) return 'mob:' + m.serial;
-  const h = castRay(G.w,eye(),d,REACH);
-  return h ? [h.x,h.y,h.z,h.id,...h.n].join() : '';
+function targetOf(d, view = G) {
+  const o = eye(view.p), m = mobAt(d,o,view.mobs);
+  if (m) return {key:'mob:' + m.serial, point:{x:m.x,y:m.y+m.h/2,z:m.z}};
+  const h = castRay(G.w,o,d,REACH);
+  if (!h) return {key:''};
+  return {key:[h.x,h.y,h.z,h.id,...h.n].join(),
+    point:{x:o.x+d.x*h.t,y:o.y+d.y*h.t,z:o.z+d.z*h.t}};
+}
+// Re-aim at the touched point from the current host eye. Still require the same face or creature.
+function tapDirection(d, point) {
+  if (!point) return d;
+  const o = eye(), x = point.x-o.x, y = point.y-o.y, z = point.z-o.z;
+  const len = Math.hypot(x,y,z);
+  return len ? {x:x/len,y:y/len,z:z/len} : d;
 }
 function requestAction(op, x, y) {
   if (!party) return false;
   if (rooms.paused || party.frozen || !party.ready) return true;
-  if (op === 'tap') y = targetOf(x);
   if (party.host) return false;
+  let point;
+  if (op === 'tap') ({key:y,point} = targetOf(x, party.view || G));
   if (party.actions.length < 24) {
     const item = op === 'discard' || op === 'swap' ? G.bag[x]?.id : undefined;
-    party.actions.push({ op,x,y,item,n: ++party.moves });
+    party.actions.push({ op,x,y,item,point,n: ++party.moves });
   }
   sendInput();
   return true;
 }
-function applyAction({ op,x,y,item }) {
+function applyAction({ op,x,y,item,point }) {
   if (G.dead) { if (op === 'wake') wakeUp(); return; }
   if ((op === 'discard' || op === 'swap') && (!validIndex(x,SLOTS) || G.bag[x]?.id !== item)) return;
   switch (op) {
-    case 'tap': if (validRay(x) && y === targetOf(x)) tapAt(x); break;
+    case 'tap': {
+      if (!validRay(x) || (point && ![point.x,point.y,point.z].every(Number.isFinite))) break;
+      const d = tapDirection(x,point);
+      if (validRay(d) && y === targetOf(d).key) tapAt(d);
+      break;
+    }
     case 'fly': if (free()) G.fly = !G.fly; break;
     case 'craft': if (!free() && validIndex(x,RECIPES.length)) craft(RECIPES[x]); break;
     case 'discard': if (!free() && validIndex(x,SLOTS)) G.bag[x] = null; break;
@@ -268,7 +286,7 @@ function sendInput() {
 }
 function receiveControls(m,a) {
   if (!a || a.away || a === G || !party.ready) return;
-  if (m.t === 'refresh') { synchronize(a); return; }
+  if (m.t === 'refresh') { a.sync = true; return; }
   if (m.t !== 'controls' || rooms.paused || party.frozen || m.gen !== a.gen || !Number.isSafeInteger(m.seq) || m.seq <= a.lastSeq) return;
   const c = m.input;
   if (!c || ![c.mx,c.my,m.yaw,m.pitch].every(Number.isFinite) || Math.abs(m.yaw) > 1e5 ||
@@ -292,6 +310,7 @@ function receiveControls(m,a) {
 // One revision includes the whole visible state except terrain, which
 // changes at setBlock. The initial revision includes all edits instead.
 function synchronize(a) {
+  a.sync = false;
   neutral(a);
   a.gen++;
   a.seq = a.ack = a.lastSeq = 0;
@@ -305,7 +324,7 @@ function roster() {
 function sendIsland(a, players, delta) {
   const { p,bag,sel,fly,dead,why,dig,swing,done,bed,rest } = a;
   const data = { stamp:party.time, players, events:a.events.splice(0), ack:a.ack,
-    self:{ p,bag,sel,fly,dead,why,dig,swing,done,bed,rest },
+    self:{ warp:a.warp, p,bag,sel,fly,dead,why,dig,swing,done,bed,rest },
     time:G.time, day:G.day, mobs:G.mobs, shots:G.shots, graves:G.graves.map(({x,y,z}) => ({x,y,z})), delta };
   if (!delta) Object.assign(data,{ mode:G.mode, seed:G.w.seed, gen:GEN, edits:packEdits(G.w) });
   const str = JSON.stringify(data), size = 28000, count = Math.ceil(str.length/size);
@@ -336,10 +355,11 @@ function receiveIsland(m) {
   if (m.i < r.parts.length) return;
   if (m.i !== r.parts.length) return refresh();
   r.parts.push(m.chunk);
+  r.retry = 3;
   if (r.parts.length !== m.count) return;
   try {
     const d = JSON.parse(r.parts.join(''));
-    r.parts = null; r.received = m.seq; r.retry = 3;
+    r.parts = null; r.received = m.seq;
     if (m.seq === 1) {
       if (d.gen !== GEN || !Number.isInteger(d.seed) || !['selviytyminen','vapaa'].includes(d.mode)) throw Error('world');
       const w = makeWorld(d.seed);
@@ -371,8 +391,31 @@ function receiveIsland(m) {
       if (!G.dead && screenNow === 'dead') show('play');
       for (const [k,v] of d.events) heard(k,v);
     }
+    trackGuest(d.stamp, m.seq === 1);
     trackFriends(d.players,d.stamp);
   } catch { refresh(); }
+}
+// Keep the last drawn frame for taps. Rules always see the latest host state.
+function trackGuest(stamp, fresh) {
+  const r = party, previous = fresh ? null : r.tracks;
+  if (fresh) r.view = null;
+  r.tracks = new Map();
+  for (const obj of [G.p,...G.mobs,...G.shots]) {
+    const id = obj === G.p ? 'self' : obj.serial;
+    const old = previous?.get(id);
+    const track = old?.track || AiPelitSulava.track({keys:['x','z','y'],jump:3,extra:0});
+    if (!old || Math.abs(old.y-obj.y)>3 || (obj === G.p && r.warp !== G.warp)) track.snap(stamp,obj);
+    else track.push(stamp,obj);
+    r.tracks.set(id,{track,y:obj.y});
+  }
+  r.warp = G.warp;
+}
+function guestFrame() {
+  if (!party?.tracks) return G;
+  if (rooms.paused && party.view) return party.view;
+  const now = AiPelitSulava.now();
+  const sample = obj => ({...obj,...party.tracks.get(obj === G.p ? 'self' : obj.serial).track.at(now)});
+  return party.view = {p:sample(G.p), mobs:G.mobs.map(sample), shots:G.shots.map(sample)};
 }
 function freezeParty() {
   if (party.frozen) return;
@@ -398,6 +441,7 @@ function partyStep(dt) {
     if (r.sendIn <= 0 && r.ready) { r.sendIn = .05; sendInput(); }
     return;
   }
+  for (const a of r.actors.values()) if (a.sync && !a.away) synchronize(a);
   r.time += dt;
   step(dt);
   if (r.checkpoint) { r.checkpoint = false; save(); }

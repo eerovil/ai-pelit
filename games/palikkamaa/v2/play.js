@@ -82,7 +82,7 @@ function lightAt(x, y, z) { x = Math.floor(x); y = Math.floor(y); z = Math.floor
 function bright(x, y, z) { const l = lightAt(x, y, z); return Math.max(l.sky * daylight(), l.lamp); }
 
 // ---- The player ----
-const eye = () => ({ x: G.p.x, y: G.p.y + 1.6, z: G.p.z });
+const eye = (p = G.p) => ({ x: p.x, y: p.y + 1.6, z: p.z });
 const wet = (o, up) => blockAt(G.w, Math.floor(o.x), Math.floor(o.y + up), Math.floor(o.z)) === B.WATER;
 // Can a body step up onto the block that stopped it on its way (dx, dz)?
 function climbable(o, dx, dz) {
@@ -248,9 +248,9 @@ function lurk() {
     return addMob(G.day > 1 && Math.random() < 0.35 ? 'peikko' : 'morko', x + 0.5, y, z + 0.5);
   }
 }
-function mobAt(d) {
-  const o = eye(), h = castRay(G.w, o, d, REACH, true); let best = null, near = h ? h.t + 0.3 : 4.2;
-  for (const m of G.mobs) {
+function mobAt(d, o = eye(), mobs = G.mobs) {
+  const h = castRay(G.w, o, d, REACH, true); let best = null, near = h ? h.t + 0.3 : 4.2;
+  for (const m of mobs) {
     let a = 0, b = Math.min(near, 4.2); const g = 0.22;   // a finger is wider than a leg
     for (const [p, v, lo, hi] of [[o.x, d.x, m.x - m.hw - g, m.x + m.hw + g], [o.y, d.y, m.y - g, m.y + m.h + g], [o.z, d.z, m.z - m.hw - g, m.z + m.hw + g]]) {
       if (Math.abs(v) < 1e-9) { if (p < lo || p > hi) b = -1; continue; }
@@ -297,7 +297,7 @@ function mobStep(m, dt) {
 }
 function throwStone(m) {
   const p = G.p, o = { x: m.x, y: m.y + 1.2, z: m.z }, dx = p.x - o.x, dz = p.z - o.z, l = dist2(dx, dz) || 1, t = l / 11, off = () => (Math.random() - 0.5) * 1.1;
-  G.shots.push({ ...o, vx: (dx + off()) / t, vy: (p.y + 1 - o.y) / t + 6 * t, vz: (dz + off()) / t, life: 3 }); say('sound', ['suhahdus', 0.25]);
+  G.shots.push({ serial: G.w.serial = (G.w.serial || 0)+1, ...o, vx: (dx + off()) / t, vy: (p.y + 1 - o.y) / t + 6 * t, vz: (dz + off()) / t, life: 3 }); say('sound', ['suhahdus', 0.25]);
 }
 function shotStep(s, dt) {
   // Small steps, so a stone never passes through a wall or a player; the wall comes first.
@@ -318,7 +318,10 @@ function puff(x, y, z, id, n = 9) { for (let i = 0; i < n && G.bits.length < 80;
 function step(dt) {
   if (G.dead && !G.party) return;
   const was = night(); G.time += dt / DAY; if (G.time >= 1) { G.time -= 1; G.day++; }
-  if (!was && night() && !free()) say('night');
+  if (!was && night() && !free()) {
+    if (G.party) for (const a of living()) a.on('night');
+    else say('night');
+  }
   if (G.party) moveParty(dt);
   else {
     G.p.hurt = Math.max(0, G.p.hurt - dt);
