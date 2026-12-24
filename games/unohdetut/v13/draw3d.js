@@ -241,8 +241,26 @@ window.THREE_LIB.then(T => {
   for (const id in FOLK) { folk[id] = shade(make(FOLK[id])); folk[id].scale.setScalar(FOLK[id].s); folk[id].visible = false; scene.add(folk[id]); }
   const sword = new T.Mesh(join([[box, '#e8eef6', 0, 0.62, 0, 0.09, 1.05, 0.03], [box, '#c79a3e', 0, 0.1, 0, 0.34, 0.07, 0.09], [box, '#5a3b28', 0, -0.04, 0, 0.06, 0.24, 0.06]]), solid);
   sword.castShadow = true;
-  const bow=join([[rod,'#ebac55',0,.32,-.12,.05,.79,.05,-.34],
-    [rod,'#ebac55',0,-.32,-.12,.05,.79,.05,.34]]);
+  // Bake one shared mesh per draw step, including the arrow and string.
+  // Five archers still cost five weapon draws on the phone.
+  const bows=new Map();
+  function bowFrame(pull,kick,loaded){
+    const step=Math.round(16*pull-3*kick), key=step+(loaded?32:0);
+    if(bows.has(key)) return bows.get(key);
+    const depth=step*.022, z=-.25-depth;
+    const pieces=[];
+    for(const side of [-1,1]){
+      pieces.push([rod,'#ebac55',0,.32*side,-.12,.05,.79,.05,-.34*side],
+        [box,'#fff6ca',0,.34*side,-.25-depth/2,.028,Math.hypot(.68,depth),.028,Math.atan(depth*side/.68)]);
+    }
+    if(loaded) pieces.push([box,'#ffcf74',0,0,z+.54,.066,.066,1.08],
+      [cone,'#edfaff',0,0,z+1.13,.13,.28,.13,Math.PI/2],
+      [box,'#fa7842',0,0,z+.08,.04,.16,.17]);
+    const geo=join(pieces);
+    geo.userData={loaded,z};
+    bows.set(key,geo);
+    return geo;
+  }
   const staff=join([[rod,'#845aa4',0,.27,0,.064,1.55,.064],[ball,'#8efffb',0,1.1,0,.19]]);
   const mantle=join([[box,'#168686',0,1.22,-.23,.86,.27,.54],
     [box,'#125368',0,.85,-.37,.78,.76,.12,.19],[box,'#edc467',0,.48,-.44,.78,.08,.13]]);
@@ -258,8 +276,8 @@ window.THREE_LIB.then(T => {
     f.coat.visible=!!b.coat;
     f.gem.visible=!!b.weapon;
     blade.visible=armed;
-    blade.geometry=Saga.kind(b)===2?bow:Saga.kind(b)===3?staff:steel;
-    blade.rotation.x=Saga.kind(b)>=2?0:Math.PI/2;
+    blade.geometry=Saga.kind(b)===3?staff:steel;
+    blade.rotation.set(Saga.kind(b)>=2?0:Math.PI/2,0,0);
     blade.position.set(0,-.3,.05);
   }
   const steel=sword.geometry;
@@ -292,56 +310,42 @@ window.THREE_LIB.then(T => {
   }
   let hero = null;
   G3D.dress = o => {
-    if (hero) scene.remove(hero);
+    if (hero) { scene.remove(hero); sword.clear(); }
     hero = shade(make(o || { top: '#2f6fd0' })); hero.scale.setScalar(1.05); scene.add(hero);
     const J = hero.userData.joints; if (J) { sword.position.set(0, -0.3, 0.05); sword.rotation.set(Math.PI / 2, 0, 0); J.elbR.add(sword); }
   };
   const ease=x=>{ x=clamp(x,0,1); return x*x*(3-2*x); };
   const target=new T.Quaternion(), angles=new T.Euler();
-  const cord=join([[rod,'#fff6ca',0,0,0,.019,1,.019]]);
-  const shaft=join([[box,'#ffcf74',0,0,.54,.066,.066,1.08],
-    [cone,'#edfaff',0,0,1.13,.13,.28,.13,Math.PI/2],
-    [box,'#fa7842',0,0,.08,.04,.16,.17]]);
   const spark=new T.MeshBasicMaterial({color:0x9fffff,toneMapped:false});
 
   function ranged(f,kind,h,pull,kick,cast,age) {
     const blade=f.blade, J=f.userData.joints;
-    if (kind>=2 && !f.nock) {
-      f.cords=[new T.Mesh(cord,fireMat),new T.Mesh(cord,fireMat)];
-      f.nock=new T.Mesh(shaft,fireMat);
+    if(kind===3 && !f.glow){
       f.glow=new T.Mesh(ball,spark);
       f.glow.position.y=1.1;
-      blade.add(...f.cords,f.nock,f.glow);
+      blade.add(f.glow);
     }
-    if (!f.nock) return;
-    const bowOut=kind===2 && h.hp>0;
-    f.glow.visible=kind===3 && (h.swing>0 || cast>0);
-    f.glow.scale.setScalar(.12+.22*Math.max(cast,ease(age/.1)*(1-ease((age-.1)/.18))));
-    f.nock.visible=bowOut && !h.dodge && (h.draw>0 || h.swing<=.12) && !(h.action===5 && h.wordT>.25);
-    for(const c of f.cords) c.visible=kind===2;
+    if(f.glow){
+      f.glow.visible=kind===3 && (h.swing>0 || cast>0);
+      f.glow.scale.setScalar(.12+.22*Math.max(cast,ease(age/.1)*(1-ease((age-.1)/.18))));
+    }
     if(kind<2) return;
+    if(kind===2){
+      const loaded=h.hp>0 && !h.dodge && (h.draw>0 || h.swing<=.12) && !(h.action===5 && h.wordT>.25);
+      blade.geometry=bowFrame(pull,kick,loaded);
+    }
     // Keep the grip in the palm while the forearm lifts under it.
     blade.quaternion.multiplyQuaternions(J.armR.quaternion,J.elbR.quaternion).invert();
     if(kind===2) blade.rotateY(-J.body.rotation.y);
     blade.rotateZ(kind===2?-.52+.26*pull:-.18);
     blade.rotateX(kind===2?-.15*kick:.46-.85*cast);
-    if(kind!==2) return;
-    // The string ends stay on the curved limbs. Only its centre is pulled back.
-    const z=-.25-.35*pull+.065*kick;
-    f.nock.position.z=z;
-    for(let i=0;i<2;i++){
-      const c=f.cords[i], y=i?.68:-.68;
-      c.position.set(0,y/2,(z-.25)/2);
-      c.rotation.x=Math.atan((-.25-z)/y);
-      c.scale.y=Math.hypot(y,z+.25);
-    }
   }
 
   // Solve the two arm segments in torso space. Keep the elbow out to
   // the side as the hand travels from the relaxed string to the cheek.
   const downAxis=new T.Vector3(0,-1,0), reach=new T.Vector3(), bend=new T.Vector3();
   function drawHand(f,J,dt){
-    reach.copy(f.nock.position);
+    reach.set(0,0,f.blade.geometry.userData.z);
     for(const part of [f.blade,J.elbR,J.armR]) reach.applyQuaternion(part.quaternion).add(part.position);
     reach.sub(J.armL.position);
     const d=clamp(reach.length(),.04,.559);
@@ -444,7 +448,7 @@ window.THREE_LIB.then(T => {
       .24*leap*leap-.11*leap-.12*hit+.25*fall-p.y)*mix;
     p.z=-.66*Math.sin(J.body.rotation.x)*(1-fall);
     ranged(f,kind,h,pull,kick,thrust,age);
-    if(kind===2 && f.nock.visible && !cast && !hit) drawHand(f,J,dt);
+    if(kind===2 && f.blade.geometry.userData.loaded && !cast && !hit) drawHand(f,J,dt);
     else {
       turn(J.armL,left-.54*leap,0,lz-.82*fall-.5*hit);
       turn(J.elbL,free-.5*hit);

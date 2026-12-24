@@ -1336,7 +1336,7 @@ def test_joint_transitions_and_release(page):
           G3D.draw(g,1/60,frames.length*1000/60);
           const row=figures.map(f=>Object.values(f.userData.joints).map(j=>j.quaternion.clone()));
           frames.push(row);
-          if(g.shots[0]?.type===2) releases.push(figures.map(f=>f.nock?.visible));
+          if(g.shots[0]?.type===2) releases.push(figures.map(f=>f.blade.geometry.userData.loaded));
         }
       };
       run(20);
@@ -1346,7 +1346,7 @@ def test_joint_transitions_and_release(page):
       run(16,{mx:1}); run(12);
       run(1,{hit:true,holding:false}); run(25);
       run(12,{hit:true});
-      const pull=figures.map(f=>f.nock?.position.z);
+      const pull=figures.map(f=>f.blade.geometry.userData.z);
       run(38,{hit:true}); run(26);
       run(9,{hit:true}); run(1,{mx:1,dodge:true}); run(8);
       const dip=figures[0].userData.joints.body.rotation.x;
