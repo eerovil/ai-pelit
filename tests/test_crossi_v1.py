@@ -293,3 +293,20 @@ def test_it_plays_without_the_sounds_or_the_network(game):
     touch(page, "touchStart", middle(page, "kaasu"))
     page.wait_for_function("S.bike.x > 5")
     touch(page, "touchEnd")
+
+
+def test_the_stones_stay_put_in_the_ground(game):
+    """The owner saw them slide under the ground (#756): the camera moves, a stone never does."""
+    page = game()
+    freeze(page)
+    seen = page.evaluate("""() => {
+      start(1);
+      const real = g.ellipse, at = (dx, dy, zoom) => { const out = []; g.ellipse = (x, y, ...r) => { out.push([x, y, ...r].map(v => v.toFixed(3)).join()); };
+        aim(S.bike, true); view.x += dx; view.y += dy; view.zoom *= zoom; draw(S); g.ellipse = real; return out; };
+      return [at(0, 0, 1), at(0, 0.7, 1), at(0, -0.7, 1), at(0.6, 0, 1), at(0, 0, 1.05)];
+    }""")
+    first = set(seen[0])
+    assert len(first) > 10
+    for other in seen[1:]:
+        # A few leave or enter at the edges of the picture; the rest are exactly where they were.
+        assert len(first & set(other)) >= 0.7 * len(first)

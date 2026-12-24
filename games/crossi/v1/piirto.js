@@ -67,6 +67,22 @@ function ridge(share, base, high, colour, trees) {
   g.fill();
 }
 
+// Stones lie in the ground itself, each in its own cell of the course: only the camera moves (#756).
+// None is cut by the surface.
+const STONE_W = 1.3, STONE_H = 1.5;
+function stones(line, i, j, x0, x1, deepY) {
+  const from = Math.max(x0, line[i][0]), to = Math.min(x1, line[j][0]);
+  for (let cx = Math.floor(from / STONE_W); cx * STONE_W < to; cx++) {
+    let top = Infinity;   // the lowest ground over this cell
+    for (let k = i; k < j; k++) if (line[k + 1][0] > (cx - 0.4) * STONE_W && line[k][0] < (cx + 1.4) * STONE_W) top = Math.min(top, line[k][1], line[k + 1][1]);
+    for (let cy = Math.floor(deepY / STONE_H); cy * STONE_H < top; cy++) {
+      const q = Math.abs(Math.sin(cx * 12.9898 + cy * 78.233) * 43758.5453) % 1, r = q * 97 % 1, y = (cy + r) * STONE_H;
+      if (q > 0.6 || y > top - 0.6) continue;
+      g.beginPath(); g.ellipse((cx + q / 0.6) * STONE_W, y, 0.18 + r * 0.24, 0.1 + r * 0.13, r * 2 - 0.6, 0, 7); g.fill();
+    }
+  }
+}
+
 function drawGround(course, L, x0, x1, deepY) {
   for (const w of course.water) {
     if (w.x1 < x0 || w.x0 > x1) continue;
@@ -84,10 +100,7 @@ function drawGround(course, L, x0, x1, deepY) {
     if (!roof) { g.lineTo(line[j][0], deepY); g.lineTo(line[i][0], deepY); }
     g.closePath(); g.fillStyle = L.soil; g.fill();
     g.save(); g.clip(); g.fillStyle = L.deep;
-    for (let s = Math.floor(Math.max(x0, a[0])) - 1; s < Math.min(x1, z[0]) + 1; s++) {
-      const q = Math.abs(Math.sin(s * 12.9) * 43758.5) % 1;
-      if (!roof) { g.beginPath(); g.ellipse(s + q, view.y - 1.6 - q * 3.5, 0.22 + q * 0.2, 0.12 + q * 0.1, q, 0, 7); g.fill(); }
-    }
+    if (!roof) stones(line, i, j, x0, x1, deepY);
     g.restore();
     path(); g.strokeStyle = L.top; g.lineWidth = 0.16; g.lineJoin = 'round'; g.stroke();
   }
