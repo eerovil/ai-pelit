@@ -340,6 +340,39 @@ def test_columns_show_the_digits_and_the_small_numbers(game, sum_, digits, small
     assert [x for x in page.locator(".muisti").all_inner_texts() if x] == small
 
 
+# Eero: "10-7 pitäisi kirjoittaa auki tuohon alle, samoihin sarakkeisiin". Each row as written, one
+# character per column: the minus sign's column first, then the columns of the number itself.
+DIVISIONS = [
+    ((1008, 7, 1), ["− 7", "  30", " −28", "   28", "  −28", "    0"]),  # his own picture: 100,8 : 7
+    ((656, 4, 0), ["−4", " 25", "−24", "  16", " −16", "   0"]),
+    ((824, 4, 0), ["−8", " 024", " −24", "   0"]),  # a zero in the answer only brings the next digit down
+    ((72, 8, 1), ["−72", "  0"]),
+]
+
+
+def written(page):
+    cells = page.locator(".lasku").all_text_contents()
+    width = len(page.evaluate("String(Peli.round.t.a)")) + 3
+    return ["".join(c or " " for c in cells[i:i + width]).rstrip() for i in range(0, len(cells), width)]
+
+
+@pytest.mark.parametrize("sum_, rows", DIVISIONS)
+def test_a_long_division_writes_each_subtraction_under_the_number(game, sum_, rows):
+    page = game(store=opened(4))
+    begin(page, 5)
+    page.evaluate("""([a, b, d]) => { const k = '%s', v = JSON.parse(localStorage.getItem(k)); v.t = {m: 'a', op: ':', a, b, d}; localStorage.setItem(k, JSON.stringify(v)); }""" % ROUND, list(sum_))
+    page.reload()
+    page.evaluate("Peli.auto = false")
+    assert not any(written(page))  # nothing is given away before the first digit
+    where = page.locator(".sarakkeet").bounding_box()
+    for n, s in enumerate(page.evaluate("Peli.scene.steps")):
+        page.get_by_role("button", name=str(s["x"]), exact=True).tap()
+        if sum_[0] == 1008 and n == 0:
+            assert written(page)[:3] == ["− 7", "  30", ""]
+    assert written(page) == rows
+    assert page.locator(".sarakkeet").bounding_box() == where  # the sum never jumps
+
+
 # ---- A8: reloads and broken saves ----
 
 @pytest.mark.parametrize("kind", FIRST)
@@ -378,10 +411,11 @@ FITS = """sel => [...document.querySelectorAll(sel)].filter(e => e.offsetParent 
   return b.left < -.5 || b.top < -.5 || b.right > innerWidth + .5 || b.bottom > innerHeight + .5 || e.scrollWidth > e.clientWidth + 2; }).map(e => e.outerHTML.slice(0, 160))"""
 
 
-PARTS = ".ohjaimet button, .kyltti, .sarakkeet, .viesti, .laskelma, .kuppi div, .ruudukko button, .suora span"
+PARTS = ".ohjaimet button, .kyltti, .sarakkeet, .sarakkeet span, .viesti, .laskelma, .kuppi div, .ruudukko button, .suora span"
 # Forty generated tasks of a place, drawn one after another, then the round's own task again.
-DRAWN = """([g, i]) => { const fits = %s, bad = [], box = document.getElementById('alue'), was = [...box.childNodes], idle = {sound() {}, good() {}, miss() {}, after() {}, done() {}};
+DRAWN = """([g, i]) => { const fits = %s, bad = [], T = Tehtavat, box = document.getElementById('alue'), was = [...box.childNodes], idle = {sound() {}, good() {}, miss() {}, after() {}, done() {}};
   for (let k = 0; k < 40 && !bad.length; k++) { const t = Tehtavat.make(g, i, k); box.replaceChildren(); Pelit[t.m](box, t, {n: k, pace: 1}, idle);
+    if (t.m === 'a') T.steps(t).forEach(s => [...box.querySelectorAll('.numerot button')].find(b => b.textContent === String(s.x)).click());
     const out = fits('%s'); if (out.length) bad.push([i, t, out]); }
   box.replaceChildren(...was); return bad; }""" % (FITS, PARTS)
 

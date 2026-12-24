@@ -184,16 +184,22 @@ var Pelit = (function () {
   function columns(box, t, R, api) {
     var scene = el(box, 'nayttamo vihko'), pad = el(box, 'ohjaimet numerot'), steps = Tehtavat.steps(t), S = { at: 0, over: false, steps: steps, tries: 0 };
     var div = t.op === ':', a = String(t.a), b = String(t.b), W = div ? a.length : Math.max(a.length, b.length, steps.length), grid = el(scene, 'sarakkeet'), msg = el(scene, 'viesti');
-    grid.style.gridTemplateColumns = 'repeat(' + (W + (div ? 2 : 1)) + ', 40px)';
-    var answer = {}, over = {}, topRow = {}, comma = t.d ? (div ? W - t.d - 1 : t.d) : -1;
+    grid.style.gridTemplateColumns = 'repeat(' + (W + (div ? 3 : 1)) + ', 40px)';
+    var answer = {}, over = {}, topRow = {}, work = [], comma = t.d ? (div ? W - t.d - 1 : t.d) : -1;
     function cell(text, cls) { return el(grid, cls || '', text === undefined ? '' : text, 'span'); }
     function mark(c) { return c === comma ? 'pilkku' : ''; }
     if (div) {
+      grid.classList.add('jako');
+      cell();
       for (var i = 0; i < W; i++) { answer[i] = cell('', mark(i)); }
-      cell(); cell();
-      var line = cell('', 'viiva'); line.style.gridColumn = '1 / span ' + W; cell('', 'tyhja'); cell('', 'tyhja');
+      cell(); cell(); cell('', 'tyhja');
+      var line = cell('', 'viiva'); line.style.gridColumn = '2 / span ' + W; cell('', 'tyhja'); cell('', 'tyhja'); cell();
       for (i = 0; i < W; i++) cell(a[i], mark(i));
       cell(':'); cell(b);
+      // Room for the subtractions under the number, kept from the start so that nothing jumps.
+      steps.forEach(function (s) {
+        if (s.x) for (var k = 0; k < 2; k++) { var r = []; for (var c = 0; c < W + 3; c++) r.push(cell('', 'lasku')); work.push(r); }
+      });
     } else {
       var row = function (s, op, keep) {
         cell(op);
@@ -207,6 +213,22 @@ var Pelit = (function () {
       for (c = W - 1; c >= 0; c--) answer[c] = cell('', mark(c));
     }
     steps.forEach(function (s) { answer[s.c].classList.add('vastaus'); });
+    // Digits into a row of the subtractions, the last one in column c (0 is the number's first digit).
+    function put(r, text, c) { text = String(text); for (var k = 0; k < text.length; k++) r[c + 2 - text.length + k].textContent = text[k]; }
+    // One step of a long division: the product under the number, what is left under that, and the
+    // next digit brought down beside it. A step of zero only brings the next digit down.
+    function subtract(s) {
+      var y = String(s.x * t.b), next = steps[S.at];
+      if (s.x) {
+        var r = work[S.row], from = s.c + 2 - String(s.now).length;
+        put(r, y, s.c); r[from - 1].textContent = '−';
+        for (var k = from; k <= s.c + 1; k++) r[k].classList.add('alle');
+        S.row += 2;
+        put(work[S.row - 1], s.now - y, s.c);
+      }
+      if (next && S.row) put(work[S.row - 1], a[next.c], next.c);
+    }
+    S.row = 0;
     function show() {
       var s = steps[S.at];
       steps.forEach(function (q, k) { answer[q.c].classList.toggle('kohta', k === S.at); });
@@ -220,8 +242,9 @@ var Pelit = (function () {
       answer[s.c].textContent = s.x;
       if (s.carry) over[s.carry[0]].textContent = s.carry[1];
       S.at++; S.tries = 0; show();
+      if (div) subtract(s);
       if (!ok || div || s.carry) msg.innerHTML = (ok ? '' : 'Oikein on ' + s.x + '. ') + s.say + (div && steps[S.at] ? ' Montako kertaa ' + t.b + ' menee lukuun ' + steps[S.at].now + '?' : '');
-      if (S.at === steps.length) { S.over = true; api.good(); api.after(1500, function () { api.done(true); }); }
+      if (S.at === steps.length) { S.over = true; api.good(); api.after(div ? 2300 : 1500, function () { api.done(true); }); }
     }
     [1, 2, 3, 4, 5, 6, 7, 8, 9, 0].forEach(function (d) {
       button(pad, d, function () {
