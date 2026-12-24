@@ -466,10 +466,14 @@ def test_room_summits_and_restart(site, browser):
       Object.assign(game, { x: o.x, z: o.z - o.r - 0.45, y: TOP - 0.8,
           vx: 0, vy: 0, vz: 4, ground: false, on: -1, air: 1 });
       tick();
+      // Rejoining can jump the platform clock forward without simulating any climb steps.
+      const advance = tick;
+      window.summitSteps = 0;
+      tick = () => { advance(); window.summitSteps++; };
       return game.won > 0 && game.climbT === CLIMB_T;
     }""")
     h.wait_for_function("climbRoom.finished() === 1")
-    g.wait_for_function("game.t > game.won + CLIMB_T + STEP")
+    g.wait_for_function("window.summitSteps * STEP > CLIMB_T + STEP")
     assert g.evaluate("mode === 'play' && game.climbT === 0 && game.y === TOP")
     h.wait_for_function("climbRoom.friends()[0]?.climbT === 0")
     assert h.evaluate("mode === 'play' && !game.won && climbRoom.celebrating()")
