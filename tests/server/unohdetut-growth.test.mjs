@@ -218,3 +218,46 @@ test('G3 weapon and survival ranges with lean, balanced and specialised builds',
   assert.ok(loss.every(n=>n>=8 && n<=24));
   assert.ok(pace.every(n=>n>=95 && n<=160));
 });
+
+test('L4 melting a newly unworn sword admits the pending bow exactly once across reconnect',()=>{
+  const {w,hero,choose,join}=fixture(), p=hero(), b=p.h.path;
+  w.change(p,()=>{
+    Saga.add(b,{slot:0,kind:1,power:3,chapter:1,rare:0});
+    for(let i=1;i<24;i++) Saga.add(b,{slot:0,kind:1,power:4+i,chapter:1,rare:2});
+    return Saga.act(p.g,p.h,'use0');
+  });
+  w.change(p,()=>Saga.add(b,{slot:0,kind:2,power:16,chapter:2,rare:2}));
+  const bow=b.offer, sword=b.bag[5];
+  assert.ok(choose(p,'use5'));
+  const rev=p.g.rev;
+  assert.ok(choose(p,'melt'));
+  assert.equal(choose(p,'melt',rev),false);
+  w.leave('a');
+  const saved=join().h.path;
+  assert.equal(saved.offer,undefined);
+  assert.equal(saved.iron,1);
+  assert.equal(saved.bag.length,24);
+  assert.deepEqual(saved.bag[saved.worn[0]],sword);
+  assert.deepEqual(saved.bag.filter(x=>x.id===bow.id),[bow]);
+});
+
+test('L1 L4 thirty-six repeat hand-ins keep the named prize and recycle ordinary gear',t=>{
+  const {w,hero,move,choose}=fixture(), p=hero(), b=p.h.path;
+  const e=Saga.tasks(1).find(e=>e.repeat);
+  move(p,e.giver);
+  t.mock.method(Math,'random',()=>.9);
+  for(let round=0;round<=36;round++) {
+    w.change(p,()=>{
+      b.jobs={[e.index]:[round,3]};
+      b.quests[e.index]=round?4:3;
+      return true;
+    });
+    assert.ok(choose(p,Saga.job(e,b,p.h.lvl).action));
+  }
+  assert.equal(b.serial,37);
+  assert.equal(b.offer,undefined);
+  assert.equal(b.iron,13);
+  assert.equal(b.potions,9);
+  assert.deepEqual(b.bag.filter(x=>x.quest).map(x=>x.name),[e.reward]);
+  assert.equal(b.bag.filter(x=>x.rare===2).length,4);
+});

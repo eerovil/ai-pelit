@@ -98,7 +98,7 @@ const Saga = (() => {
     sync(b);
     return true;
   }
-  function roll(h,n,guaranteed,quest=false,random=Math.random) {
+  function roll(h,n,guaranteed,random=Math.random) {
     const b=h.path;
     if(b.offer) return false;
     if(!guaranteed) {
@@ -109,7 +109,7 @@ const Saga = (() => {
     const slot=random()<.5?0:random()<.5?1:2;
     const ref=growth(n), progress=clamp(h.lvl-ref.level+3,0,4);
     const power=Math.max(1,ref.gear-3+progress+Math.floor(random()*3))+[0,2,5][rare];
-    const x={slot,power,chapter:n,rare,quest};
+    const x={slot,power,chapter:n,rare};
     if(!slot) x.kind=rare===2?(kind(b)-1+(random()<.5?0:1+Math.floor(random()*2)))%3+1:1+Math.floor(random()*3);
     return add(b,x,random);
   }
@@ -160,6 +160,7 @@ const Saga = (() => {
         return false;
       });
       b.worn=worn.map(x=>b.bag.indexOf(x));
+      if(b.offer) { b.bag.push(b.offer); delete b.offer; }
     } else if(a==='decline') {
       if(!b.offer || danger) return false;
       b.iron+=iron(b.offer);
@@ -205,7 +206,7 @@ const Saga = (() => {
   function loot(h,kind,area,chapter,credit=[],giant=false,random=Math.random) {
     const b=h.path, guaranteed=giant || KIND[kind].boss;
     if(guaranteed || random()<.15) potion(b);
-    const found=roll(h,chapter,guaranteed,false,random);
+    const found=roll(h,chapter,guaranteed,random);
     if (area==='metsa' || chapter>1) tasks(chapter).forEach(e=>{
       const i=e.index;
       if(!b.jobs?.[i]) {
@@ -302,7 +303,7 @@ const Saga = (() => {
       if(q===3) {
         if(b.offer) return false;
         gain(g,h,j.reward);
-        if(round) { potion(b); roll(h,n,true,true); }
+        if(round) { potion(b); roll(h,n,true); }
         else {
           b.quests[i]=4;
           prize(b,e,n,h.lvl);

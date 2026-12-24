@@ -61,7 +61,7 @@ test('L1 loot distribution and dry streaks across 600,000 ordinary kills',()=>{
     const kinds=new Set();
     for(let j=0;j<10;j++) {
       const h=newGame().heroes[0];
-      for(let i=0;i<12;i++) Saga.roll(h,n,true,false,random);
+      for(let i=0;i<12;i++) Saga.roll(h,n,true,random);
       for(const x of h.path.bag) {
         assert.equal(x.chapter,n);
         kinds.add(x.kind||3+x.slot);
