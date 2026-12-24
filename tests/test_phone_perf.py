@@ -146,7 +146,7 @@ def test_broken_url_does_not_stop_the_rest(capsys):
         raise TimeoutError("Page.navigate: no answer in 30 s")
     p.measure = broken
     args = types.SimpleNamespace(urls=["u1", "u2"], json=False)
-    assert in_thread(lambda: p.run_urls(args, time.monotonic() + 60)) == 0
+    assert in_thread(lambda: p.run_urls(args, time.monotonic() + 60)) == 1
     out = capsys.readouterr().out
     assert "u1\n  failed: Page.navigate" in out and "u2\n  failed" in out
 
@@ -314,3 +314,88 @@ def test_a_tab_that_would_not_close_stops_the_next_url(tmp_path, capsys):
     assert done == ["u1"]
     assert "u2\n  not measured" in capsys.readouterr().out
     assert p.ledger_read() == ["tab-u1"]
+
+
+def test_a_failed_url_fails_the_run_but_the_rest_are_measured(tmp_path, capsys):
+    p = load()
+    p.LEDGER = str(tmp_path / "x.tabs")
+
+    async def measure(url, args):
+        if url == "bad":
+            raise RuntimeError("page broke")
+        return {"dt": [16], "perSec": [60], "frames": 1, "dpr": 1, "inner": "1x1", "canvases": [], "bloom": None}
+    p.measure = measure
+
+    def run(*urls):
+        args = types.SimpleNamespace(urls=list(urls), json=False)
+        return in_thread(lambda: p.run_urls(args, time.monotonic() + 60))
+    assert run("bad", "good") == 1
+    out = capsys.readouterr().out
+    assert "bad\n  failed: page broke" in out and "good\n  fps median 60" in out
+    assert run("good") == 0
+
+
+def test_missing_websockets_stops_before_the_phone_is_touched(monkeypatch, capsys):
+    p = load()
+    monkeypatch.setitem(sys.modules, "websockets", None)  # makes the import fail
+    monkeypatch.setattr(sys, "argv", ["phone_perf.py", "u"])
+
+    def touched(*a, **kw):
+        raise AssertionError("touched the phone")
+    monkeypatch.setattr(p.subprocess, "run", touched)
+    p.take_lock = touched
+    assert p.main() == 2
+    assert "uv run --script" in capsys.readouterr().err
+
+
+class FakePage:
+    """A DevTools connection to a page whose load ended with NAV and HTTP STATUS."""
+
+    def __init__(self, nav, status):
+        self.nav, self.status, self.q = nav, status, asyncio.Queue()
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *exc):
+        pass
+
+    async def send(self, raw):
+        msg = json.loads(raw)
+        expr = msg["params"].get("expression", "")
+        result = self.nav if msg["method"] == "Page.navigate" else {}
+        if "responseStatus" in expr:
+            result = {"result": {"value": self.status}}
+        elif "innerWidth, innerHeight" in expr:
+            result = {"result": {"value": "[360, 640]"}}
+        elif "requestAnimationFrame" in expr:
+            result = {"result": {"value": json.dumps({"dt": [16], "perSec": [60], "frames": 1, "dpr": 1,
+                                                      "inner": "360x640", "canvases": [], "bloom": None})}}
+        self.q.put_nowait(json.dumps({"id": msg["id"], "result": result}))
+
+    def __aiter__(self):
+        return self
+
+    async def __anext__(self):
+        return await self.q.get()
+
+
+@pytest.mark.parametrize("nav, status, code, said", [
+    ({"errorText": "net::ERR_CONNECTION_REFUSED"}, 0, 1, "failed: page did not load: net::ERR_CONNECTION_REFUSED"),
+    ({}, 404, 1, "failed: page did not load: HTTP 404"),
+    ({}, 200, 0, "fps median 60"),
+    ({}, 0, 0, "fps median 60"),  # a Chrome too old to report the status
+])
+def test_a_page_that_did_not_load_is_not_measured(tmp_path, monkeypatch, capsys, nav, status, code, said):
+    p = load()
+    p.LEDGER = str(tmp_path / "x.tabs")
+    p.http = lambda path, method="GET": json.dumps({"id": "t1", "webSocketDebuggerUrl": "ws://x"})
+    monkeypatch.setitem(sys.modules, "websockets", types.SimpleNamespace(
+        ConnectionClosed=type("ConnectionClosed", (Exception,), {}),
+        connect=lambda *a, **kw: FakePage(nav, status)))
+    args = types.SimpleNamespace(urls=["u"], json=False, swap=None, gfx=None, load=0, warm=0, seconds=0.1,
+                                 tap=["1,1"], after=None, shot=None)
+    assert in_thread(lambda: p.run_urls(args, time.monotonic() + 60)) == code
+    out = capsys.readouterr().out
+    assert said in out and ("fps" in out) == (code == 0)
+    assert p.ledger_read() == []  # the tab was closed either way
