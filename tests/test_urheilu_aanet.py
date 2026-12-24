@@ -6,15 +6,15 @@ from test_hiljaiset_aanet import real  # noqa: F401
 
 IMPACT = "th = {mine:true, mark:-1}; landed()"
 EVENTS = {
-    "aitajuoksu": (15, "rima", "soloRace(); me.x=HURDLES[0]-.1; me.v=8; move(me,.03,1)"),
-    "keihas": (22, "suhahdus", "th={mine:true}; throwNow(-1,8,35)"),
+    "aitajuoksu": (16, "rima", "soloRace(); me.x=HURDLES[0]-.1; me.v=8; move(me,.03,1)"),
+    "keihas": (23, "suhahdus", "th={mine:true}; throwNow(-1,8,35)"),
     "korkeushyppy": (19, "ponnistus", "th={mine:true,bar:1.6}; takeOff(1,7)"),
     "kuula": (16, "tomahdys", IMPACT),
     "moukari": (18, "tomahdys", IMPACT),
-    "pituushyppy": (22, "hiekka", "th={mine:true,relX:-.1,vrel:10,ang:20,q:1}; landed()"),
+    "pituushyppy": (23, "hiekka", "th={mine:true,relX:-.1,vrel:10,ang:20,q:1}; landed()"),
     "saappaanheitto": (5, "tomahdys", IMPACT),
     "seivashyppy": (20, "seivas", "th={mine:true}; plantNow(-1,8)"),
-    "uimahyppy": (3, "loiskis", "K.solo(); enter({mine:true,drops:[]},{splash:2,halves:1,judges:[5,5,5,5,5]})"),
+    "uimahyppy": (4, "loiskis", "K.solo(); enter({mine:true,drops:[]},{splash:2,halves:1,judges:[5,5,5,5,5]})"),
     "voimistelu": (15, "tomahdys", "newRoutine(); flight={phi0:0,tau0:0}; phi=L=0; land({foot:[0,0]},0)"),
 }
 

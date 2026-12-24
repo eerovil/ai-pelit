@@ -739,3 +739,17 @@ test('L2 late arrival misses this sweep, leaving clears the next warning',()=>{
   w.step(.025);
   assert.ok(!arena.foes.includes(f));
 });
+
+test('A1 waking at a distant fire loads its map before the first snapshot',()=>{
+  const {w,join}=setup(),p=join('p',7,2);
+  at(p,51,-305);
+  p.g.rest={area:'3:maki',x:28.75,z:42.75};
+  p.g.down=.01;
+  p.h.hp=0;
+  const before=p.g.generation||0;
+  w.step(.02);
+  assert.equal(Land.here(p.g),'3:maki');
+  assert.equal(w.snapshot(p).down,0);
+  assert.deepEqual([p.g.chapter,p.g.q,p.g.generation,p.h.hp],[7,2,before+1,p.h.maxHp]);
+  w.step(.02);
+});

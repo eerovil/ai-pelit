@@ -3,9 +3,9 @@ before the athlete, in a stadium behind the boards, and a spectator's tap on the
 figure there on every phone.
 
 The events' versions (on yleisurheilu-9 from #395, Moukarinheitto still on yleisurheilu-7):
-games/pituushyppy/v22, games/keihas/v22, games/kuula/v16, games/korkeushyppy/v19,
+games/pituushyppy/v23, games/keihas/v23, games/kuula/v16, games/korkeushyppy/v19,
 games/seivashyppy/v20, games/moukari/v18, games/makihyppy/v16, games/saappaanheitto/v5,
-games/uimahyppy/v3.
+games/uimahyppy/v4.
 """
 
 import json
@@ -15,18 +15,18 @@ from test_yleisurheilu_vuorot import MARK, on_turn, room
 
 # Each event and the function that draws its athlete on the runway or in the circle.
 EVENTS = {
-    "pituushyppy/v22": "drawJumper",
-    "keihas/v22": "drawAthlete",
+    "pituushyppy/v23": "drawJumper",
+    "keihas/v23": "drawAthlete",
     "kuula/v16": "drawPutter",
     "korkeushyppy/v19": "drawAthlete",
     "seivashyppy/v20": "drawRunner",
     "moukari/v18": "drawThrower",
     "makihyppy/v16": "drawJumper",
     "saappaanheitto/v5": "drawAthlete",
-    "uimahyppy/v3": "drawDiverAt",
+    "uimahyppy/v4": "drawDiverAt",
 }
 # The events in a stadium: the friends stand behind the boards in front of the stands.
-STADIUM = {"pituushyppy/v22", "keihas/v22", "kuula/v16", "korkeushyppy/v19", "seivashyppy/v20"}
+STADIUM = {"pituushyppy/v23", "keihas/v23", "kuula/v16", "korkeushyppy/v19", "seivashyppy/v20"}
 
 
 def watching(site, browser, path):
@@ -124,7 +124,7 @@ def test_a_tap_walks_my_own_figure_there_on_every_phone(site, browser, path):
         p.context.close()
 
 
-@pytest.mark.parametrize("path", ["pituushyppy/v22", "moukari/v18"])
+@pytest.mark.parametrize("path", ["pituushyppy/v23", "moukari/v18"])
 def test_both_watching_tap_at_once_and_a_reloaded_phone_gets_the_spots(site, browser, path):
     relay, pages, athlete, fans = watching(site, browser, path)
     fan, host = fans
@@ -157,7 +157,7 @@ def xs(page):
     return page.evaluate("Object.fromEntries(K.fanSpots.map(f => [f.id, f.x]))")
 
 
-@pytest.mark.parametrize("path", ["pituushyppy/v22", "korkeushyppy/v19"])
+@pytest.mark.parametrize("path", ["pituushyppy/v23", "korkeushyppy/v19"])
 def test_nobody_moves_as_the_turn_goes_round_or_a_new_meet_starts(site, browser, path):
     relay, pages, athlete, fans = watching(site, browser, path)
     host = pages[0]

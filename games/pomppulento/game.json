@@ -30,6 +30,13 @@
       "note": "Pomput eri maastoissa saivat omat äänensä, ja musiikki kuuluu selvemmin.",
       "request": "Runsaasti tilanteeseen sopivia tehosteita ja kuuluva musiikki kuten Unohdetut v16.",
       "issue": "eerovil/ai-pelit#812"
+    },
+    {
+      "n": 5,
+      "date": "2026-12-24",
+      "note": "Hamsteri pysyy kuvassa ja metrit erottuvat pilvienkin päällä.",
+      "request": "Pomppulento v5 loses the hamster near the edge and white distance against clouds. Keep the flight in frame and metres legible over sky and clouds. Preserve physics.",
+      "issue": "eerovil/ai-pelit#853"
     }
   ]
 }

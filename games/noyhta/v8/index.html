@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="fi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <title>Nöyhtä</title>
+    <style>
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #2b2530; color: #2b2530; font-family: system-ui, sans-serif; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
+      [hidden] { display: none !important; }
+      #peli { position: fixed; top: 0; right: 0; bottom: 0; left: 0; touch-action: none; }
+      canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+      button { font: 800 20px system-ui, sans-serif; border: 3px solid #2b2530; border-radius: 16px; color: #2b2530; background: #ffd36b; min-height: 50px; padding: 4px 16px; touch-action: manipulation; }
+      button:active { background: #fff0c2; }
+      #valikkoon { position: absolute; top: calc(8px + env(safe-area-inset-top)); right: calc(10px + env(safe-area-inset-right)); min-height: 44px; font-size: 16px; background: #fff6e2; padding: 2px 12px; }
+      .levy { position: fixed; top: 0; right: 0; bottom: 0; left: 0; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: space-between;
+        padding: calc(52px + env(safe-area-inset-top)) calc(14px + env(safe-area-inset-right)) calc(18px + env(safe-area-inset-bottom)) calc(14px + env(safe-area-inset-left)); pointer-events: none; }
+      .levy button { pointer-events: auto; }
+      .ylos, .alas { width: 100%; max-width: 400px; text-align: center; }
+      h1 { margin: 0; font-size: 54px; line-height: 1; letter-spacing: -1px; color: #fff6e2; text-shadow: 0 3px 0 #2b2530, 3px 0 0 #2b2530, -3px 0 0 #2b2530, 0 -3px 0 #2b2530, 2px 5px 0 #2b2530, -2px 5px 0 #2b2530; }
+      .ylos p { display: inline-block; margin: 10px 0 0; padding: 6px 14px; font-size: 17px; line-height: 1.25; font-weight: 700; background: #fff6e2; border-radius: 12px; }
+      .alas { display: grid; gap: 10px; }
+      #pelaa, #uudestaan { font-size: 26px; min-height: 60px; }
+      #kohtaukset { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
+      #kohtaukset button { padding: 0; min-height: 54px; font-size: 20px; line-height: 1.1; background: #fff6e2; }
+      #kohtaukset button.nyt { background: #ffd36b; }
+      #kohtaukset button small { display: block; font-size: 13px; }
+      #kohtaukset button:disabled { opacity: .5; color: #2b2530; }
+      #luku { display: grid; grid-template-columns: 60px 1fr 60px; gap: 6px; align-items: stretch; }
+      #luku button { padding: 0; min-height: 44px; font-size: 26px; line-height: 1; background: #fff6e2; }
+      #luku button:disabled { opacity: .4; color: #2b2530; }
+      #lukunimi { display: grid; place-items: center; font-size: 19px; background: #fff6e2; border-radius: 14px; }
+      #loppuun { background: #fff6e2; }
+      @media (orientation: landscape) and (max-height: 560px) {
+        .levy { padding-top: calc(10px + env(safe-area-inset-top)); padding-bottom: calc(10px + env(safe-area-inset-bottom)); }
+        h1 { font-size: 40px; } .ylos p { font-size: 15px; margin-top: 6px; padding: 3px 12px; }
+        .alas { max-width: 640px; grid-template-columns: 200px 1fr; }
+        #pelaa, #uudestaan { font-size: 22px; min-height: 54px; } #pelaa { grid-row: span 2; }
+        #kohtaukset { gap: 4px 6px; } #kohtaukset button { min-height: 46px; font-size: 18px; } #kohtaukset button small { font-size: 12px; }
+      }
+    </style>
+  </head>
+  <body>
+    <main id="peli">
+      <canvas id="tausta"></canvas><canvas id="kuva" role="img" aria-label="Nöyhtä jahtaa pullaa"></canvas>
+      <button id="valikkoon" type="button" hidden>Valikko</button>
+    </main>
+    <section id="valikko" class="levy">
+      <div class="ylos"><h1>Nöyhtä</h1><br /><p>Napauta kaikkea, myös väärin!</p></div>
+      <div class="alas"><button id="pelaa" type="button">Pelaa</button><div id="luku"><button id="edellinen" type="button" aria-label="Edellinen luku">‹</button><b id="lukunimi" aria-live="polite"></b><button id="seuraava" type="button" aria-label="Seuraava luku">›</button></div><div id="kohtaukset"></div></div>
+    </section>
+    <section id="loppu" class="levy" hidden>
+      <div class="ylos"><h1>Loppu!</h1><br /><p id="tulos"></p></div>
+      <div class="alas"><button id="uudestaan" type="button">Pelaa uudestaan</button><button id="loppuun" type="button">Valikko</button></div>
+    </section>
+    <script src="../../../lib/aanet-5/aanet.js"></script>
+    <script src="kone.js"></script>
+    <script src="hahmot.js"></script>
+    <script src="kuvat.js"></script>
+    <script src="kohtaukset.js"></script>
+    <script src="toiminta.js"></script>
+    <script src="ulkokuvat.js"></script>
+    <script src="ulkona.js"></script>
+    <script src="ulkopelit.js"></script>
+    <script src="merikuvat.js"></script>
+    <script src="meri.js"></script>
+    <script src="meripelit.js"></script>
+    <script src="talvikuvat.js"></script>
+    <script src="talvi.js"></script>
+    <script src="talvipelit.js"></script>
+    <script src="avaruuskuvat.js"></script>
+    <script src="avaruus.js"></script>
+    <script src="avaruuspelit.js"></script>
+    <script src="linnakuvat.js"></script>
+    <script src="linna.js"></script>
+    <script src="linnapelit.js"></script>
+    <script src="tivolikuvat.js"></script>
+    <script src="tivoli.js"></script>
+    <script src="tivolipelit.js"></script>
+    <script src="peli.js"></script>
+    <script src="../../../lib/tausta-1/soitin.js"></script>
+    <script>
+    window.AiPelitTausta?.select(['../musiikki-7/loikka', 0.65], {});
+    </script>
+    <script src="../../../back.js"></script>
+  </body>
+</html>
