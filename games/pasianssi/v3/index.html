@@ -116,9 +116,10 @@ function bestMove(src){
 function drawStock(){
   if(!stock.length&&!waste.length){invalid();return false}
   beginAction();
+  const drawing=stock.length>0;
   if(!stock.length){while(waste.length){const card=waste.pop();card.up=false;stock.push(card)}}
   else for(let i=0;i<draw&&stock.length;i++){const card=stock.pop();card.up=true;waste.push(card)}
-  finishAction('valinta');return true
+  finishAction(drawing && window.AiPelitTausta?.effect() ? '' : 'valinta');return true
 }
 function undo(){if(!moves.length){invalid();return false}const activeElapsed=elapsed,activeStarted=started,s=moves.pop();restore(s);elapsed=Math.max(activeElapsed,elapsed);started=activeStarted||started;phase='play';saveDeal();sound('valinta');return true}
 function canFinish(){return phase==='play'&&!stock.length&&!waste.length&&piles.every(p=>p.every(card=>card.up))&&found.reduce((n,p)=>n+p.length,0)<52}
@@ -216,6 +217,7 @@ addEventListener('resize',fit);addEventListener('orientationchange',fit);addEven
 addEventListener('pageshow',ask);c.addEventListener('contextrestored',ask);if(window.ResizeObserver)new ResizeObserver(fitCheck).observe(c);
 if(window.AiPelitAanet)AiPelitAanet.load(['naksu','valinta','onnistui','voitto','virhe']);fit();updateMenu();menuBoard();setInterval(tick,500);
 </script>
+<script src="../../../lib/musiikki-9/soitin.js" data-theme="rauha" data-effect="pasianssi"></script>
 <script src="../../../back.js"></script>
 </body>
 </html>
