@@ -1108,6 +1108,27 @@ def test_the_cups_wait_and_can_be_won_by_tapping(game, size):  # G2, G3
     assert page.evaluate("G.i") == 38 and saved(page)["auki"] == 38
 
 
+@pytest.mark.parametrize("size", [(360, 740), (740, 360)])
+def test_a_cup_never_jumps_up_or_down(game, size):  # G2
+    page = game(size, {"nyt": 37, "auki": 37, "gagit": {}})
+    open_scene(page, 37)
+    tap(page, 180, 200)
+    # Picks right three times, one frame at a time; the lift itself moves about 6 a frame.
+    got, worst = page.evaluate("""() => { let worst = 0; for (let k = 0; k < 3600 && !G.P.done; k++) { if (!G.act && G.P.phase === 'valitse') { const c = G.P.cups.find(c => c.i === G.P.in); cups.press(G.P, G.N, c.x, 200); }
+      const was = G.P.cups.map(c => c.y); step(1 / 60); G.P.cups.forEach((c, i) => { worst = Math.max(worst, Math.abs(c.y - was[i])); }); } return [G.P.got, worst]; }""")
+    assert got == 3 and worst < 10
+
+
+@pytest.mark.parametrize("size", [(360, 740), (740, 360)])
+@pytest.mark.parametrize("i, gag", [(37, "kuppi"), (39, "perilla")])
+def test_nobody_snaps_to_a_place_when_a_minigame_is_won(game, i, gag, size):  # G1, G2
+    page = game(size, {"nyt": i, "auki": i, "gagit": {}})
+    open_scene(page, i)
+    if gag == "kuppi":
+        page.evaluate("G.P.pick = G.P.cups[1]; G.P.go = true; 0")
+    assert page.evaluate(SNAP, gag) == []
+
+
 def test_a_wrong_cup_plays_a_gag_and_makes_the_next_easier(game):  # G2
     page = game(save={"nyt": 37, "auki": 37, "gagit": {}})
     open_scene(page, 37)
