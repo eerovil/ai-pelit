@@ -16,6 +16,7 @@ EVENTS = {
     "koulupako": ("play(newGame()); jumpPtr = 1; tick(); tick(); jumpPtr = null", "hyppy"),
     "labyrintti": ("""{
         level = 2; play(true);
+        game = newGame(2, 2);  // Picking up this key does not also open its gate.
         const m = game.m, c = m.keys[0].c;
         game.x = midOf(c % m.n); game.z = midOf(Math.floor(c / m.n)); tick();
     }""", "onnistui"),
