@@ -104,7 +104,7 @@ const WorldLink = (() => {
       let name='';
       try { name=localStorage.getItem('ai-pelit:_pelaaja:nimi'); } catch {}
       seq=0; sent=''; next=0; pending={}; previousInput={};
-      const greeting={v:19,key:game.key,name,outfit:AiPelitOutfits.current()?.id,save:pack(game)};
+      const greeting={v:19,tuonela:true,key:game.key,name,outfit:AiPelitOutfits.current()?.id,save:pack(game)};
       send({},greeting);
     };
     soundscape.reset();
@@ -311,7 +311,8 @@ const WorldLink = (() => {
   function preload() {
     const wanted=new Set([game.chapter]);
     // The route from the old forest fires to Pohjola crosses the lake.
-    if(game.chapter===3 && Land.chapter(Land.here(game))===1) wanted.add(2);
+    if(game.seek!==undefined) wanted.add(1+Math.floor(game.seek/3));
+    if(game.chapter>=3 && Land.chapter(Land.here(game))===1) wanted.add(2);
     for(const key of Land.around(game.heroes[0])) for(const n of Land.needed(key)) wanted.add(n);
     Chapters.prune(wanted);
     const missing=[...wanted].filter(n=>!Chapters.get(n));
@@ -343,6 +344,9 @@ const WorldLink = (() => {
     const before={chapter:game.chapter,q:game.q,fire:game.fire,sword:game.sword};
     const {q,met,sword,fire,open,rest,rev}=s.save;
     Object.assign(game,{chapter:s.save.story.chapter,q,met,sword,fire,open});
+    Object.assign(game,{first:s.save.story.first,seen:s.save.story.seen,ferry:s.ferry,call:s.call,
+      waves:s.waves||[],serverTime:s.t,received:performance.now()});
+    if(game.seek!==undefined && s.hero.path.quests[game.seek]===4) delete game.seek;
     game.population=s.population;
     game.lights=s.lights||[];
     Object.assign(game,{rest,rev,area:s.area,down:s.down,foes:s.foes,shots:s.shots,drops:s.drops,fx:s.fx,others:s.others});
@@ -384,6 +388,9 @@ const WorldLink = (() => {
       soundscape.snapshot(s,arrival,reply && s.result.ok && actionName);
       Satchel.confirm(game.heroes[0].lvl,reply && actionName,s.result?.ok);
       storyChanged(before);
+      if(reply && s.result.ok && s.result.ending && actionName?.startsWith('ending:') && actionName.endsWith(':'+s.result.ending))
+        cards(Chapters.get(4).endings[s.result.ending-1].lines);
+      if(mode==='talk' && talkTo==='lautta' && lineAt>=lines.length) showFerry();
       if (game.fx.length) happened();
     }
   }
@@ -429,6 +436,15 @@ const WorldLink = (() => {
   addEventListener('blur',releaseControls);
   document.addEventListener('visibilitychange',()=>{ if (document.hidden) releaseControls(); });
   function choose(action,rev=game.rev) {
+    if(action.startsWith('travel:')) {
+      const n=Land.chapter(action.slice(7).split('/')[0]);
+      if(!Chapters.get(n)) {
+        const current=socket;
+        Chapters.load(n).then(()=>{ if(current===socket && mode==='bag') choose(action,rev); })
+          .catch(()=>say('Luku ei latautunut. Yritä uudelleen.',3));
+        return;
+      }
+    }
     if (rev!==game.rev) return say("Tilanne muuttui. Yritä uudelleen.",2);
     if (!ready || waiting || socket.readyState!==1) return;
     waiting=++seq;

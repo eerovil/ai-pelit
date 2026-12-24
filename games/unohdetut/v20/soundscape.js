@@ -15,7 +15,7 @@ const soundscape = (() => {
     return false;
   }
   function voice(kind,phase) {
-    const call=calls[kind];
+    const call=KIND[kind]?.call||calls[kind];
     if (!call) return false;
     const [name,pitch]=call;
     const [volume,rate,priority]={
@@ -28,9 +28,10 @@ const soundscape = (() => {
   function outdoors(area,h) {
     const now=performance.now();
     if (area!==lastArea) { lastArea=area; accentAt=now+1200; }
-    if (now>=accentAt && places[area]) {
+    const accent=places[area]||Chapters.loaded.get(Land.chapter(area))?.accents?.[area.split(':')[1]];
+    if (now>=accentAt && accent) {
       accentAt=now+11000+Math.random()*8000;
-      const [name,vol,rate]=places[area];
+      const [name,vol,rate]=accent;
       if (name==='metalli' || name==='kupla') sfx(name,vol,rate);
       else window.AiPelitTausta?.cue(name,vol,rate,0);
     }
@@ -85,7 +86,7 @@ const soundscape = (() => {
       const range=KIND[f.kind]?.boss ? 34 : 14;
       if (!before || before.st===f.st || Math.hypot(f.x-h.x,f.z-h.z)>range) continue;
       if (f.st==='wind') voice(f.kind,'wind');
-      if (f.st==='act' && ['susi','rapu'].includes(f.kind)) voice(f.kind,'attack');
+      if (f.st==='act' && (KIND[f.kind]?.ai||f.kind)==='susi') voice(f.kind,'attack');
     }
   }
   function combat([k,x,z,a,armour,impact]) {

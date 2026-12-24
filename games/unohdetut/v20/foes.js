@@ -19,18 +19,19 @@ function stepFoe(g, f, dt) {
   const k=f.chapter>1 || f.giant ? {...base,hp:f.maxHp,dmg:Math.round(base.dmg*Saga.growth(f.chapter).damage*(f.giant?1.5:1))} : base;
   f.hurt = Math.max(0, f.hurt - dt); f.t -= dt;
   if (f.hp <= 0) return;
-  const queen=f.kind==='louhi';
+  const queen=f.kind==='louhi' || f.kind==='velka';
   let h = null, d = 1e9;
   const side=g.area==='maa'?Land.boundary(f.x0,f.z0):null;
   for (const o of g.heroes) {
     const e=Math.hypot(o.x-f.x,o.z-f.z);
-    if(o.hp<=0 || e>=d || queen && !Chapters.get(3).court(o)) continue;
+    if(o.hp<=0 || e>=d || queen && !Chapters.get(f.chapter).court(o)) continue;
     if(side!==null && Land.boundary(o.x,o.z)!==side || !Land.permits(g.personal?.(o.id),f)) continue;
     d=e; h=o;
   }
   if (!h && queen && f.awake) {
     Object.assign(f,{x:f.x0,z:f.z0,hp:f.maxHp,move:null,half:false,fan:null});
-    g.shots=g.shots.filter(s=>!s.court);
+    if(f.kind==='velka') g.waves=g.waves.filter(w=>w.source!==f);
+    else g.shots=g.shots.filter(s=>!s.court);
   }
   if (!h) { f.st = 'idle'; f.awake = false; return; }
   const ux = (h.x - f.x) / (d || 1), uz = (h.z - f.z) / (d || 1);
@@ -82,6 +83,7 @@ const FOE = {
     if (f.st === 'chase') { if (d < 2.4 && f.t <= 0) wind(f, 0.85, ux, uz); else if (d > 1.5) go(g, f, ux, uz, k.v, dt); }
     else { if (f.t <= 0) { slam(g, f, SLAM, k.dmg); f.st = 'rest'; f.t = 1.3; } }
   },
+  velka(...args) { Chapters.get(4).shadow(...args); },
   louhi(g,f,h,d,ux,uz,dt,k) {
     if(f.t>1e-9) return;
     if(f.st==='chase') {
@@ -143,4 +145,4 @@ function slam(g, f, r, dmg) {
 }
 
 // The Worker imports these classic scripts as modules.
-if (typeof window === 'undefined') Object.assign(globalThis, { stepFoe, flinch });
+if (typeof window === 'undefined') Object.assign(globalThis, { stepFoe, flinch, wind });

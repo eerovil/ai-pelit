@@ -190,7 +190,7 @@ const Land=(()=>{
   // A shared creature and its projectiles stay on the side where it spawned.
   function boundary(x,z) {
     const id=region(Math.floor(x/CELL),Math.floor(z/CELL));
-    return chapter(id)<3 ? 0 : id==='3:maki'?id:chapter(id);
+    return chapter(id)<3 ? 0 : id==='3:maki' || id==='4:laituri'?id:chapter(id);
   }
   function blocked(g,c,x,z) {
     if(g.boundary!==undefined && boundary(mid(x),mid(z))!==g.boundary) return true;
@@ -218,6 +218,12 @@ const Land=(()=>{
   function guide(g,goal) {
     if(!goal || g.area!=='maa') return goal;
     const h=g.heroes[0],x=Math.floor(h.x/CELL),z=Math.floor(h.z/CELL);
+    // Route to the near bank while the middle chapter is still unloaded.
+    if(g.chapter>=4 && !Chapters.loaded.has(3)) {
+      const from=chapter(region(x,z)),to=chapter(region(Math.floor(goal.x/CELL),Math.floor(goal.z/CELL)));
+      if(from<=2 && to>=4) goal={x:mid(47),z:mid(-56)};
+      if(from>=4 && to<=2) goal={x:mid(51),z:mid(-107)};
+    }
     const tx=Math.floor(goal.x/CELL),tz=Math.floor(goal.z/CELL);
     if(Math.hypot(tx-x,tz-z)<3) return goal;
     const tag=[g.chapter,g.q,g.open,tx,tz,...Chapters.loaded.keys()].join();
