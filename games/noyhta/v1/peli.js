@@ -12,7 +12,7 @@ const script = gen => ({ gen, w: null, t: 0, done: false });
 // ---- Scenes and gags
 function setScene(i) {
   bits.length = 0;
-  Object.assign(G, { i, sc: SCENES[i], P: SCENES[i].setup(), N: newHero(), M: newMouse(), act: null, bubble: null, idle: 0, shake: 0 });
+  Object.assign(G, { i, sc: SCENES[i], P: SCENES[i].setup(), N: newHero(), M: newMouse(), act: null, idle: 0, shake: 0 });
   G.M.show = false;
   paintBack();
 }
@@ -23,7 +23,7 @@ function goScene(i) {
 }
 function playGag(id) {
   const sc = G.sc, i = G.i;
-  G.bubble = null; G.idle = 0;
+  G.idle = 0;
   save.gagit[gagKey(sc, id)] = 1; writeSave();
   G.act = script((function* () {
     const over = yield* sc.gag[id].call(sc, G.P, G.N, G.M);
@@ -59,26 +59,6 @@ function step(dt) {
   if (G.next !== undefined) { const to_ = G.next; G.next = undefined; if (to_ === 'loppu') showEnd(); else goScene(to_); }
 }
 
-// ---- The bubble with pictures of what to try
-const PIC = 64;
-function bubbleBox() {
-  const h = G.bubble.hot, w = h.opts.length * PIC + 16, cx = clamp(h.x, 6 + w / 2, W - 6 - w / 2), y = Math.max(h.top - 98, view.T + 6);
-  return { x: cx - w / 2, y, w, h: PIC + 16 };
-}
-function drawBubble() {
-  const b = bubbleBox(), h = G.bubble.hot, k = ease.back(Math.min(1, (G.t - G.bubble.t0) / 0.2));
-  at(h.x, h.top, () => {
-    g.translate(-h.x, -h.top);
-    oval(h.x + 3, b.y + b.h + 12, 5, 5, '#fff', 3);
-    box(b.x, b.y, b.w, b.h, 24, '#fff', 3.5);
-    h.opts.forEach((id, i) => {
-      const x = b.x + 8 + PIC * (i + 0.5), y = b.y + 8 + PIC / 2;
-      at(x, y, PICS[id], Math.sin(G.t * 5 + i * 2) * 0.06, 1.05);
-      if (save.gagit[gagKey(G.sc, id)]) { oval(x + 22, y + 21, 8, 8, '#8ecb6b', 2); curve(x + 18, y + 21, x + 21, y + 25, x + 26, y + 17, 2.4); } // tried already
-    });
-  }, 0, Math.max(k, 0.01));
-}
-
 // ---- Drawing
 function setCtx(c) { g = c; g.setTransform(view.dpr * view.s, 0, 0, view.dpr * view.s, view.dpr * view.ox, view.dpr * view.oy); }
 function paintBack() { if (!view.w) return; const b = boil; boil = 0; setCtx(bctx); g.clearRect(view.L, view.T, view.R - view.L, view.B - view.T); G.sc.bg(); boil = b; }
@@ -92,16 +72,15 @@ function draw() {
   if (P.hatFly) at(P.hatFly.x, P.hatFly.y, drawHat, P.hatFly.rot);
   if (props && sc.over) sc.over(P, N, M);
   drawBits();
-  if (G.mode === 'peli' && !G.act && !sc.arcade && G.idle > (save.gagit['sohva:kasi'] || save.gagit['sohva:hattu'] ? 8 : 2) && !G.bubble) drawHint(P);
-  if (G.bubble) drawBubble();
+  if (G.mode === 'peli' && !G.act && !sc.arcade && G.idle > (allFound() ? 9 : 2)) drawHint(P);
   g.restore();
   if (G.iris < 1) { // the cartoon circle closes on the hero
     const x = clamp(N.show ? N.x : 180, 40, 320), r = G.iris * G.iris * Math.hypot(view.R - view.L, view.B - view.T);
     g.fillStyle = INK; g.beginPath(); g.rect(view.L - 2, view.T - 2, view.R - view.L + 4, view.B - view.T + 4); g.closePath(); g.moveTo(x + r, FLOOR - 50); g.arc(x, FLOOR - 50, r, 0, Math.PI * 2); g.fill('evenodd');
   }
 }
-function drawHint(P) { // after a quiet while: a ring on something not tried yet
-  const hots = G.sc.hot(P), h = hots.find(q => (q.opts || [q.id]).some(id => !save.gagit[gagKey(G.sc, id)])) || hots[0], k = (G.t * 0.8) % 1;
+function drawHint(P) { // after a quiet while: a ring on what takes the story on
+  const hots = G.sc.hot(P), h = hots.find(q => q.id === G.sc.next(P)) || hots[0], k = (G.t * 0.8) % 1;
   g.globalAlpha = 1 - k; g.beginPath(); g.arc(h.x, h.y, h.r * (0.6 + k * 0.6), 0, 7); ink(5, '#fff'); g.stroke(); g.globalAlpha = 1;
 }
 
@@ -114,16 +93,10 @@ function press(x, y) {
   if (P.tug) { P.tug.k += TUG.tap; P.tug.n++; snd('narina', 0.12, 1 + P.tug.k); return; }
   if (sc.arcade) { if (!P.done && !(G.act && !P.go)) sc.press(P, N, x, y); return; }
   if (G.act) return;
-  if (G.bubble) {
-    const b = bubbleBox(), h = G.bubble.hot;
-    if (y > b.y - 6 && y < b.y + b.h + 6 && x > b.x && x < b.x + b.w) { snd('valinta', 0.3); playGag(h.opts[clamp(Math.floor((x - b.x - 8) / PIC), 0, h.opts.length - 1)]); return; }
-    G.bubble = null;
-    if (Math.hypot(x - h.x, y - h.y) < h.r) return; // a second tap on the same thing puts the bubble away
-  }
   const near = sc.hot(P).map(h => ({ h, d: Math.hypot(x - h.x, y - h.y) - h.r })).filter(q => q.d < 12).sort((a, b) => a.d - b.d)[0];
   if (Math.hypot(x - N.x, y - (N.y - 48)) < 44 && !(near && near.d < 0)) { G.act = script(poke(N)); return; }
   if (!near) { N.look = [clamp((x - N.x) / 90, -1, 1) * N.dir, clamp((y - N.y + 55) / 90, -1, 1)]; emit('poly', x, y, 3, { v: 40, d: 0.4 }); snd('kupla', 0.25); return; }
-  if (near.h.opts) { G.bubble = { hot: near.h, t0: G.t }; snd('pop', 0.35); } else playGag(near.h.id);
+  if (near.h.nope) G.act = script((function* () { yield* NOPE[near.h.nope](N, near.h.at); rest(N); })()); else playGag(near.h.id);
 }
 canvas.addEventListener('pointerdown', e => {
   wakeVoice();
@@ -150,7 +123,7 @@ function play(i) { wakeVoice(); $('valikko').hidden = $('loppu').hidden = true; 
 function showEnd() {
   setScene(5); G.mode = 'loppu'; G.iris = 1; G.N.x = 130; G.M.show = true; G.M.x = 232; G.N.mood = 'ilo'; G.M.mood = 'ilo'; G.P.eyes = false;
   const n = allFound(), all = allGags();
-  $('tulos').textContent = n < all ? `Hassutuksia löytyi ${n}/${all}. Loput löytyvät, kun valitset toisin.` : `Löysit kaikki ${all} hassutusta!`;
+  $('tulos').textContent = n < all ? `Hassutuksia löytyi ${n}/${all}. Loput löytyvät, kun napautat eri järjestyksessä.` : `Löysit kaikki ${all} hassutusta!`;
   $('loppu').hidden = false; $('valikkoon').hidden = true;
 }
 $('pelaa').onclick = () => play(save.nyt);

@@ -1,6 +1,6 @@
 {
   "title": "Nöyhtä",
-  "description": "Hassu, sanaton seikkailu: äkäinen villakoira jahtaa pullaa ja hiiri vie sen aina nenän edestä. Napauta kaikkea, myös väärin.",
+  "description": "Hassu, sanaton seikkailu: äkäinen villakoira jahtaa pullaa ja hiiri vie sen aina nenän edestä. Napauta kaikkea ja keksi oikea järjestys.",
   "category": "seikkailu",
   "versions": [
     {"n": 1, "date": "2026-12-24", "note": "Ensimmäinen versio: kuusi hassua kohtausta sohvan alta hiirenkoloon.", "request": "Semmonen peli niinkun CHUCHEL", "issue": "eerovil/ai-pelit#754"}

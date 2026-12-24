@@ -9,7 +9,11 @@ from conftest import ROOT, turn
 URL = "games/noyhta/v1/"
 KEY = "ai-pelit:noyhta:tallenne"
 SIZES = [(360, 640), (360, 740), (390, 844), (740, 360)]
-SOLUTION = {0: "sukka", 1: "pistoke", 3: "chili", 5: "juusto"}
+ORDER = {0: ["hamahakki", "sukka", "pulla"], 1: ["kissa", "sulka", "pistoke"], 3: ["hyytelo", "muna", "chili"], 5: ["torvi", "muurahainen", "juusto"]}
+# What else to tap, before which step of the order. The trap and the ice take turns with two jokes.
+JOKES = {0: {0: ["kasi", "nappi"], 1: ["hattu"]}, 1: {0: ["nyrkki"], 1: ["suutin", "kissa"], 2: ["nyrkki"]},
+         3: {0: ["kieli", "ylos"], 1: ["kiinni", "lusikka", "hyytelo"], 2: ["muna"]}, 5: {0: ["ylos", "ruukku"], 1: ["torvi", "paa"], 2: ["muurahainen"]}}
+NOPE = {"ylos", "kiinni"}  # not possible yet: shown, but not counted
 # The test moves the time itself; full screen would resize the page between two touches.
 SETUP = """Element.prototype.requestFullscreen = () => Promise.resolve(); window.__stop = %s;
 window.adv = s => { for (let t = 0; t < s - 1e-6; t += 1 / 60) step(1 / 60); draw(); };
@@ -63,15 +67,10 @@ def saved(page):
     return json.loads(page.evaluate("k => localStorage.getItem(k)", KEY))
 
 
-def pick(page, thing, picture=None):
-    """Tap a thing, and a picture in its bubble, where they are drawn."""
-    tap(page, thing["x"], thing["y"])
-    if picture is None:
-        return
-    page.evaluate("adv(.3)")
-    b = page.evaluate("({ ...bubbleBox(), L: view.L, R: view.R, T: view.T })")
-    assert b["x"] >= b["L"] and b["x"] + b["w"] <= b["R"] and b["y"] >= b["T"]
-    tap(page, b["x"] + 8 + 64 * (thing["opts"].index(picture) + 0.5), b["y"] + 40)
+def pick(page, name):
+    """Tap a thing where it is drawn; a thing that is not in the room yet cannot be tapped."""
+    h = next(h for h in things(page) if name in (h.get("id"), h.get("nope")))
+    tap(page, h["x"], h["y"])
 
 
 def tug(page):
@@ -97,27 +96,35 @@ def test_a_new_player_starts_from_scene_one(game):  # A1
 
 
 @pytest.mark.parametrize("size", SIZES)
-@pytest.mark.parametrize("i", SOLUTION)
-def test_every_pick_plays_its_own_gag_and_only_the_right_one_goes_on(game, i, size):  # A2, A3, A9, A11
+@pytest.mark.parametrize("i", ORDER)
+def test_a_scene_opens_only_in_the_right_order(game, i, size):  # A2, A3, A9, A11
     page = game(size, {"nyt": i, "auki": i, "gagit": {}})
     open_scene(page, i)
-    picks = [(k, o) for k, h in enumerate(things(page)) for o in h.get("opts") or [h["id"]]]
-    assert sorted(o for _, o in picks) == sorted(page.evaluate("Object.keys(G.sc.gag)"))
-    picks.sort(key=lambda p: p[1] == SOLUTION[i])
     done = []
-    for k, name in picks:
-        h = things(page)[k]
-        pick(page, h, name if h.get("opts") else None)
-        done.append(name)
+
+    def play(name, last=False):
+        pick(page, name)
         assert page.evaluate("!!G.act")
-        assert sorted(saved(page)["gagit"]) == sorted(page.evaluate("d => d.map(x => gagKey(G.sc, x))", done))
-        if name != SOLUTION[i]:
-            running = page.evaluate("adv(.1), window.a = G.act, 1")
-            tap(page, h["x"], h["y"])  # a tap in the middle of a gag does nothing
-            assert running and page.evaluate("G.act === a && !G.bubble")
-            assert page.evaluate("settle()")
-            assert page.evaluate("[G.i, G.N.y, G.N.rot, G.N.sx > .9, save.auki]") == [i, 300, 0, True, i]
-            assert len(saved(page)["gagit"]) == len(done)
+        if name not in NOPE:
+            done.append(name)
+        assert sorted(saved(page)["gagit"]) == sorted(page.evaluate("d => [...new Set(d)].map(x => gagKey(G.sc, x))", done))
+        if last:
+            return
+        page.evaluate("adv(.1), window.a = G.act, 1")
+        tap(page, 180, 260)  # a tap in the middle of a gag does nothing
+        assert page.evaluate("G.act === a") and page.evaluate("settle()")
+        assert page.evaluate("[G.i, G.N.y, G.N.rot, G.N.sx > .9, save.auki]") == [i, 300, 0, True, i]
+
+    def offered():
+        return {h.get("id") or h["nope"] for h in things(page)}
+
+    for step, name in enumerate(ORDER[i]):
+        for joke in JOKES[i].get(step, []):  # a wrong pick is a joke, and changes nothing in the order
+            play(joke)
+        assert page.evaluate("G.sc.next(G.P)") == name
+        assert not offered() & set(ORDER[i][step + 1:]) - {"muna", "muurahainen"}
+        play(name, last=name == ORDER[i][-1])
+    assert sorted(set(done)) == sorted(page.evaluate("Object.keys(SCENES[%d].gag)" % i))
     page.evaluate("settle()")
     if i == 5:
         tug(page)
@@ -129,14 +136,25 @@ def test_every_pick_plays_its_own_gag_and_only_the_right_one_goes_on(game, i, si
         assert (saved(page)["nyt"], saved(page)["auki"]) == (i + 1, i + 1)
 
 
-def test_a_second_tap_puts_the_bubble_away(game):
-    page = game()
-    open_scene(page, 0)
-    h = things(page)[0]
-    pick(page, h)
-    assert page.evaluate("!!G.bubble")
-    pick(page, h)
-    assert page.evaluate("!G.bubble && !G.act")
+@pytest.mark.parametrize("i,early,then", [(3, "muna", "hyytelo"), (5, "muurahainen", "torvi")])
+def test_a_later_thing_tapped_too_early_does_not_help(game, i, early, then):
+    page = game(save={"nyt": i, "auki": i, "gagit": {}})
+    open_scene(page, i)
+    pick(page, early)
+    assert page.evaluate("settle()") and page.evaluate("G.sc.next(G.P)") == then
+    for name in ORDER[i]:  # and it still works when its turn comes
+        pick(page, name)
+        page.evaluate("settle()")
+    assert page.evaluate("G.i === 4 || !!G.P.tug")
+
+
+def test_a_quiet_while_shows_the_next_thing(game):
+    page = game(save={"nyt": 1, "auki": 1, "gagit": {"sohva:kasi": 1}})
+    open_scene(page, 1)
+    page.evaluate("window.rings = 0; const d = drawHint; drawHint = P => { rings++; d(P); }; G.idle = 0; adv(8)")
+    assert page.evaluate("rings") == 0
+    page.evaluate("adv(1.5)")
+    assert page.evaluate("rings") > 0
 
 
 @pytest.mark.parametrize("size", SIZES)
@@ -203,8 +221,9 @@ def test_the_end_counts_the_gags_and_starts_again(game):  # A6
     del everything["kolo:juusto"]
     page = game(save={"nyt": 5, "auki": 5, "gagit": everything})
     open_scene(page, 5)
-    pick(page, things(page)[0], "juusto")
-    page.evaluate("settle()")
+    for name in ORDER[5]:
+        pick(page, name)
+        page.evaluate("settle()")
     tug(page)
     assert page.evaluate("G.P.share")
     page.evaluate("settle()")
@@ -216,25 +235,25 @@ def test_the_end_counts_the_gags_and_starts_again(game):  # A6
 def test_a_reload_goes_on_from_the_same_scene(game):  # A7
     page = game(save={"nyt": 1, "auki": 1, "gagit": {"sohva:kasi": 1}})
     open_scene(page, 1)
-    pick(page, things(page)[1])
+    pick(page, "kissa")
     page.reload()
     assert page.locator("#pelaa").inner_text() == "Jatka"
-    assert page.locator("#kohtaukset button").all_inner_texts()[:2] == ["1\n1/5", "2\n1/5"]
+    assert page.locator("#kohtaukset button").all_inner_texts()[:2] == ["1\n1/6", "2\n1/5"]
     page.locator("#pelaa").tap()
     assert page.evaluate("settle()") and page.evaluate("G.i") == 1
 
 
-@pytest.mark.parametrize("i,name", [(0, "hattu"), (3, "lusikka"), (5, "torvi")])
+@pytest.mark.parametrize("i,name", [(0, "hamahakki"), (3, "hyytelo"), (5, "torvi")])
 def test_turning_the_phone_in_the_middle_of_a_gag(game, i, name):  # A8
     page = game(save={"nyt": i, "auki": i, "gagit": {}})
     open_scene(page, i)
-    pick(page, things(page)[0], name)
+    pick(page, name)
     page.evaluate("adv(.5); window.a = G.act")
     turn(page, {"width": 740, "height": 360})
     page.wait_for_function("view.w === 740 && view.h === 360")
     assert page.evaluate("G.act === a")
     assert page.evaluate("settle()") and page.evaluate("G.i") == i
-    pick(page, things(page)[0], SOLUTION[i])  # and touches hit where things are drawn now
+    pick(page, ORDER[i][1])  # and touches hit where things are drawn now
     assert page.evaluate("!!G.act")
 
 
@@ -243,7 +262,7 @@ def test_a_broken_save_still_opens(game, raw):  # A10
     page = game(raw=raw)
     page.locator("#pelaa").tap()
     page.evaluate("settle()")
-    pick(page, things(page)[0], things(page)[0]["opts"][0])
+    pick(page, "kasi")
     assert page.evaluate("settle()")
 
 
@@ -251,8 +270,9 @@ def test_plays_without_sounds_and_storage(game):  # A10
     page = game(no_sounds=True)
     page.evaluate("Storage.prototype.setItem = () => { throw new Error('full') }; 1")
     open_scene(page, 0)
-    pick(page, things(page)[0], SOLUTION[0])
-    page.evaluate("settle()")
+    for name in ORDER[0]:
+        pick(page, name)
+        page.evaluate("settle()")
     assert page.evaluate("G.i") == 1
 
 
@@ -260,11 +280,7 @@ def test_the_real_clock_runs_the_game(game):
     page = game(clock=True)
     page.locator("#pelaa").tap()
     page.wait_for_function("G.mode === 'peli' && !G.act", timeout=20000)
-    h = things(page)[0]
-    tap(page, h["x"], h["y"])
-    page.wait_for_function("G.bubble && G.t - G.bubble.t0 > .3")
-    b = page.evaluate("bubbleBox()")
-    tap(page, b["x"] + 40, b["y"] + 40)
+    pick(page, "kasi")
     page.wait_for_function("Object.keys(save.gagit).length === 1 && !G.act", timeout=20000)
     assert page.evaluate("heard.length") > 2
 

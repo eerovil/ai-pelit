@@ -1,4 +1,4 @@
-// Props, the pictures in the choice bubble, and the flying bits (dust, stars, drops, flames).
+// Props and the flying bits (dust, stars, drops, flames).
 'use strict';
 
 function drawSock() {
@@ -9,17 +9,8 @@ function drawChili() { shape([[-16, -12], [-4, -15], [8, -4], [20, 14], [2, 10],
 function drawSpoon() { curve(-14, 18, 0, 2, 8, -6, 8); curve(-14, 18, 0, 2, 8, -6, 4, '#c8ced8'); oval(13, -12, 8, 12, '#dfe4ec', 3, 0.7); }
 function drawFeather() { shape([[-16, 18], [-12, -4], [8, -22], [20, -20], [14, 0], [-6, 12]], '#8fd0e8', 3, true); curve(-19, 22, -4, 2, 14, -15, 2.5); }
 function drawPlug() { curve(-24, 8, -20, 0, -10, 0, 5); box(-12, -11, 20, 22, 6, '#fff6e2', 3); curve(8, -5, 14, -5, 20, -5, 4); curve(8, 5, 14, 5, 20, 5, 4); }
-function drawFist() { box(-15, -13, 28, 26, 9, '#9d93b8', 3); for (const x of [-8, -1, 6]) curve(x, -12, x, -8, x, -3, 2.5); curve(-15, 4, -4, 0, 6, 4, 3); }
-function drawHand() { for (const [x, y] of [[-12, -12], [-4, -19], [5, -19], [13, -12]]) { curve(x * 0.6, 4, x * 0.9, -4, x, y, 9); curve(x * 0.6, 4, x * 0.9, -4, x, y, 4.5, '#9d93b8'); } oval(0, 7, 12, 11, '#9d93b8', 3); g.fillStyle = '#9d93b8'; g.fillRect(-6, -4, 12, 8); }
-function drawTongue() { shape([[-16, -14], [16, -14], [14, -2], [-14, -2]], '#5a2038', 3); shape([[-9, -8], [9, -8], [11, 12], [0, 22], [-11, 12]], '#e8788a', 3, true); curve(0, -6, 0, 2, 0, 8, 2); }
 function drawHorn() { shape([[-20, -3], [2, -4], [18, -17], [18, 17], [2, 5], [-20, 4]], '#ffcf4d', 3); oval(-20, 0, 3, 6, '#d99b2b', 2.5); }
 function drawCheese() { shape([[-20, 10], [-20, -4], [18, -14], [20, 10]], '#ffd23f', 3); for (const [x, y, r] of [[-8, 3, 4], [6, -3, 3.4], [11, 5, 2.6]]) oval(x, y, r, r, '#e0a92a', 0); }
-function drawHeadIcon() { at(0, 6, () => { const n = newHero(0, 24); n.look = [0.7, 0]; drawHero(n); }, 0, 0.52); }
-const PICS = {
-  kasi: drawHand, hattu: () => at(0, 14, drawHat, 0, 0.95), sukka: drawSock, nyrkki: drawFist, sulka: drawFeather, pistoke: drawPlug,
-  kieli: drawTongue, lusikka: drawSpoon, chili: drawChili, paa: drawHeadIcon, torvi: drawHorn, juusto: drawCheese,
-};
-
 // ---- Scene props
 function drawTrap(p) { // a mouse trap with a temper; p.open 0-1 jaw, p.sick 0-1
   const c = p.sick ? mix('#c98f55', '#8fb04e', p.sick) : '#c98f55';
@@ -41,8 +32,8 @@ function drawSpider(y, top) {
 }
 function drawButton() { oval(0, -13, 13, 13, '#e8686a', 3); oval(0, -13, 8.5, 8.5, null, 1.8); for (const [x, y] of [[-3, -16], [3, -16], [-3, -10], [3, -10]]) oval(x, y, 1.5, 1.5, INK, 0); }
 function drawCord(p) { // from the wall socket to the vacuum
-  box(12, 218, 30, 34, 6, '#fff6e2', 3);
-  if (!p.off) { curve(30, 236, 34, 304, 100, 312, 4); curve(100, 312, 200, 322, 300, 296, 4); at(26, 236, () => box(-7, -8, 15, 16, 4, INK, 0)); } else { curve(60, 306, 120, 324, 300, 296, 4); at(52, 304, drawPlug, 2.8, 0.7); for (const x of [22, 32]) oval(x, 235, 2.5, 2.5, INK, 0); }
+  box(103, 78, 34, 38, 6, '#fff6e2', 3); // the socket is behind the cat's picture; the cord shows the way
+  if (!p.off) { curve(120, 100, 114, 200, 122, 282, 4); curve(122, 282, 128, 316, 300, 296, 4); box(112, 88, 16, 18, 4, '#6b7487', 3); } else { curve(60, 306, 120, 324, 300, 296, 4); at(52, 304, drawPlug, 2.8, 0.7); for (const x of [115, 125]) oval(x, 97, 2.5, 2.5, INK, 0); }
 }
 function drawVacuum(p) { // p.sag 0-1 out of breath, p.bulge 0-1 a lump on its way through the hose, p.eyes
   const by = 238 + p.sag * 14, shiver = p.on ? wob(2, 2) : 0;
@@ -60,7 +51,7 @@ function drawVacuum(p) { // p.sag 0-1 out of breath, p.bulge 0-1 a lump on its w
   g.restore();
 }
 function drawCat(p) { // a portrait that is not only a portrait
-  g.save(); g.translate(120, 96); g.rotate(p.catTilt || 0);
+  g.save(); g.translate(p.pic.x, p.pic.y); g.rotate(p.pic.rot + (p.catTilt || 0));
   box(-44, -50, 88, 96, 4, '#b57a34', 3.5); box(-34, -40, 68, 76, 2, p.cat ? '#5d1f2c' : '#7fa5a0', 2.5);
   shape([[-24, 34], [-26, -8], [-22, -30], [-8, -16], [8, -16], [22, -30], [26, -8], [24, 34]], '#e59a4a', 3);
   for (const x of [-11, 11]) { if (p.cat) { oval(x, -2, 8, 9, '#ffe14d', 2.5); oval(x, -2, 1.8, 7, INK, 0); } else curve(x - 6, -2, x, 3, x + 6, -2, 3); }
@@ -76,6 +67,11 @@ function drawIce(p) { // the bun in its ice cube; p.melt 0-1
     curve(-26, -h + 12, -18, -h + 9, -8, -h + 10, 4, 'rgba(255,255,255,.9)'); if (h > 40) curve(-27, -h + 22, -28, -h + 30, -27, -h + 36, 4, 'rgba(255,255,255,.9)');
     if (p.crack) { g.beginPath(); g.moveTo(20, -h); g.lineTo(12, -h + 14); g.lineTo(22, -h + 24); ink(2, '#fff'); g.stroke(); }
   }
+}
+function drawJar(open) { // 0: shut, 1: a chili sticks out, 2: empty
+  if (open < 2) at(0, open ? -28 : -17, drawChili, 0.5, open ? 0.9 : 0.62);
+  box(-14, -34, 28, 34, 7, 'rgba(190,226,238,.55)', 3); curve(-8, -26, -9, -18, -8, -10, 3, 'rgba(255,255,255,.9)');
+  if (!open) box(-16, -41, 32, 10, 3, '#4f8a3c', 3);
 }
 function drawJelly(sq) { at(0, 0, () => { oval(0, 2, 38, 7, '#f4f1ea', 3); shape([[-28, 0], [-24, -34], [-14, -44], [14, -44], [24, -34], [28, 0]], 'rgba(226,60,92,.86)', 3); curve(-15, -34, -18, -22, -19, -10, 4, 'rgba(255,255,255,.7)'); oval(0, -47, 6, 6, '#b81f3f', 3); }, 0, 1 + sq * 0.35, 1 - sq * 0.5); }
 function drawChick(y) { at(0, y, () => { oval(0, -14, 13, 13, '#ffdc4d', 3); shape([[11, -17], [21, -13], [11, -10]], '#f08a2c', 2.5); oval(5, -18, 2.2, 2.6, INK, 0); curve(-5, -12, -14, -10 + wob(6, 3), -12, -4, 3); curve(-3, -27, -2, -33, 2, -34, 2.5); }); }
