@@ -772,3 +772,30 @@ test('P4 a later dodge does not undo a hit and both v6 fighters defeat the same 
   for(let i=0;i<9;i++) w.step(1/60);
   for(const p of [a,b]) assert.equal(w.snapshot(p).save.q,7);
 });
+
+test('v6 buffers actions through release, replaces direction and clears on expiry or pause',()=>{
+  const {server,open}=session(), w=server.world;
+  const p=server.sockets.get(open(7,6)).p;
+  const advance=n=>{ for(let i=0;i<n;i++) w.step(.01); return w.snapshot(p); };
+  Object.assign(p.h,{swing:.17,did:true,wordT:.1});
+  w.command(p,{seq:2,tap:true,press:1,cast:true,spell:2});
+  w.command(p,{seq:3});
+  const waiting=advance(1);
+  assert.deepEqual([waiting.waitingHit,waiting.waitingSpell],[1,2]);
+  const starts=advance(12).fx.filter(f=>['swing','cast'].includes(f[0]));
+  assert.deepEqual(starts.map(f=>f[3]).sort(),['1.1',2]);
+  p.h.dodgeCd=.08;
+  w.command(p,{seq:4,dodge:true,roll:3,angle:0});
+  w.command(p,{seq:5,dodge:true,roll:4,angle:Math.PI/2});
+  w.command(p,{seq:6,mz:1});
+  assert.equal(advance(1).waitingRoll,4);
+  assert.deepEqual(advance(10).fx.filter(f=>f[0]==='dodge').map(f=>f[3]),[4]);
+  assert.equal(p.h.dx,1);
+  w.command(p,{seq:7,dodge:true,roll:5});
+  assert.equal(advance(19).waitingRoll,5);
+  assert.equal(advance(1).waitingRoll,undefined);
+  w.command(p,{seq:8,dodge:true,roll:6});
+  w.command(p,{seq:9,pause:true});
+  assert.equal(advance(1).waitingRoll,undefined);
+  assert.ok(!advance(60).fx.some(f=>f[0]==='dodge'));
+});

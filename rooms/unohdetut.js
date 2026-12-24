@@ -202,18 +202,22 @@ export class SharedWorld {
     p.paused = !!m.pause && (!!p.talk || (p.g.chapter===1 && p.g.area==='kyla' && p.g.q>=Q.ILPO) ||
       (AREAS[p.g.area].requires>0 && p.g.q===Chapters.get(p.g.chapter).last));
     const axis = x => Number.isFinite(x) ? clamp(x,-2,2) : 0;
-    const prior=p.input;
-    const stale=p.g.client===6 && (m.generation??0)!==(p.g.generation||0);
-    p.input = stale || p.paused || p.g.down ? {} : {mx:axis(m.mx),mz:axis(m.mz),hit:!!m.hit,
-      tap:!!(m.hit || (p.g.client===6 && m.tap) || p.input.tap),
-      dodge:p.g.sword && !!(m.dodge || p.input.dodge),cast:!!(m.cast || p.input.cast)};
-    if (p.g.client===6 && !stale && !p.paused && !p.g.down) {
-      for (const k of ['press','roll','spell']) {
-        if (Number.isSafeInteger(m[k]) && m[k]>0) p.input[k]=m[k];
-        else if (prior[k] && (k==='press'?prior.tap:k==='roll'?prior.dodge:prior.cast)) p.input[k]=prior[k];
+    const prior=p.input, buffered=p.g.client===6;
+    const stale=buffered && (m.generation??0)!==(p.g.generation||0);
+    if (stale || p.paused || p.g.down || (buffered && m.pause)) p.input={};
+    else if (buffered) {
+      // A steering update or release must not discard an unconsumed tap.
+      // Deadlines use world time and never extend on a held button.
+      const input=p.input={...prior,mx:axis(m.mx),mz:axis(m.mz),hit:!!m.hit};
+      for (const [key,id] of [['tap','press'],['dodge','roll'],['cast','spell']]) {
+        if (!m[key] || (key==='dodge' && !p.g.sword)) continue;
+        if (key==='cast' && (!p.g.fire || p.h.word<1-.2/8)) continue;
+        input[key]=this.clock+.2;
+        input[id]=Number.isSafeInteger(m[id]) && m[id]>0 ? m[id] : undefined;
+        if (key==='dodge') input.angle=Number.isFinite(m.angle)?m.angle:undefined;
       }
-      p.input.angle=Number.isFinite(m.angle)?m.angle:prior.dodge?prior.angle:undefined;
-    }
+    } else p.input={mx:axis(m.mx),mz:axis(m.mz),hit:!!m.hit,
+      tap:!!(m.hit || prior.tap),dodge:p.g.sword && !!(m.dodge || prior.dodge),cast:!!(m.cast || prior.cast)};
     p.seq = m.seq;
   }
   step(dt) {
@@ -249,9 +253,13 @@ export class SharedWorld {
         continue;
       }
       a.heroes.push(h);
-      stepHero(g,h,p.input.tap ? {...p.input,hit:true} : p.input,dt);
-      p.input.tap=false;
-      p.input.cast = p.input.dodge = false;
+      const input=p.input, start=g.fx.length;
+      stepHero(g,h,input.tap ? {...input,hit:true} : input,dt);
+      for (const [key,kind] of [['tap','swing'],['dodge','dodge'],['cast','cast']]) {
+        if (!input[key]) continue;
+        if (g.client!==6 || this.clock>=input[key]-1e-9 ||
+            g.fx.slice(start).some(f=>f[0]===kind)) input[key]=false;
+      }
     }
     for (const f of a.foes) {
       stepFoe(a,f,dt);
@@ -312,7 +320,15 @@ export class SharedWorld {
       const {role,weapon,coat}=o.h.path;
       others.push({role,weapon,coat,id:o.id,name:o.name,outfit:o.outfit,x,z,a,move,swing,combo,dodge,hp,sword:o.g.sword});
     }
-    const timing=g.client===6 ? {generation:g.generation||0,seq:p.resolved,age:this.clock-(p.inputStart??this.clock)} : {seq:p.seq};
+    const timing={seq:p.seq};
+    if (g.client===6) {
+      timing.generation=g.generation||0;
+      timing.seq=p.resolved;
+      timing.age=this.clock-(p.inputStart??this.clock);
+      if (p.input.dodge) timing.waitingRoll=p.input.roll;
+      if (p.input.cast) timing.waitingSpell=p.input.spell;
+      if (p.input.tap) timing.waitingHit=p.input.press;
+    }
     return {...timing,result:p.result,t:this.clock,area:g.area,save:pack(g),down:g.down,
       hero:{...p.h,id:'me',path:Saga.view(p.h.path,g.chapter||1)},others,
       foes:a.foes,shots:a.shots.map(({owner,step,cue,...s})=>g.client===6 && owner===p.key ? {...s,cue} : s),drops:a.drops,fx:g.fx.splice(0)};

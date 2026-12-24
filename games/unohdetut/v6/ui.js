@@ -76,7 +76,7 @@ function song() {
 
 // ---- Fingers: the left side moves, the buttons on the right act ----
 const STICK = 46;
-let stick = null, taps = { hit: 0, dodge: 0, cast: 0 }, held = null;
+let hitPress=0, stick = null, taps = { hit: 0, dodge: 0, cast: 0 }, held = null;
 function letGo() { stick = null; held = null; taps = { hit: 0, dodge: 0, cast: 0 }; }
 function buttons() {
   const r = LAND ? 40 : 44, x = W - SAFE.r - r - 18, y = H - SAFE.b - r - (LAND ? 18 : 40);
@@ -90,7 +90,7 @@ c.addEventListener('pointerdown', e => {
   e.preventDefault(); try { c.setPointerCapture(e.pointerId); } catch (_) {}
   const b = buttons().find(o => Math.hypot(e.clientX - o.x, e.clientY - o.y) < o.r + 9);
   if (b) {
-    if (b.id === 'hit') { const s = game.down <= 0 && spotNear(game, game.heroes[0]); if (s && !foeClose()) { startTalk(s.id); return; } held = e.pointerId; }
+    if (b.id === 'hit') { const s = game.down <= 0 && spotNear(game, game.heroes[0]); if (s && !foeClose()) { startTalk(s.id); return; } held = e.pointerId; hitPress++; }
     taps[b.id] = 0.2; return;
   }
   if (!stick && e.clientX < W * 0.62) stick = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY };
@@ -109,7 +109,7 @@ const foeClose = () => !!nearFoe(game, game.heroes[0], 5);
 function input() {
   let mx = 0, mz = 0;
   if (stick) { mx = (stick.x - stick.x0) / STICK; mz = (stick.y - stick.y0) / STICK; if (Math.hypot(mx, mz) < 0.18) mx = mz = 0; }
-  return { mx, mz, holding:held!==null, hit: taps.hit > 0 || held !== null, dodge: taps.dodge > 0, cast: taps.cast > 0 };
+  return { mx, mz, hitPress, holding:held!==null, hit: taps.hit > 0 || held !== null, dodge: taps.dodge > 0, cast: taps.cast > 0 };
 }
 
 // ---- Talking, and the cards that tell the story ----

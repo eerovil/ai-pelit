@@ -120,7 +120,9 @@ function stepHero(g, h, inp, dt) {
   }
   if (inp.hit && g.sword && h.swing <= 0.08) {
     h.combo = h.comboT > 0 ? (h.combo + 1) % 3 : 0;
-    h.swing = HERO.hit; h.comboT = 0.75; h.did = false;
+    // Carry fractional step time across uninterrupted held swings.
+    const repeat=inp.press && h.press===inp.press && h.swing>0;
+    h.swing = HERO.hit - (repeat ? .08-h.swing : 0); h.comboT = 0.75; h.did = false;
     const f = nearFoe(g, h, h.path.role>=2 ? 8 : 3.4);   // the blow turns towards an enemy near by
     if (f) h.a = Math.atan2(f.x - h.x, f.z - h.z); else if (m > 0.1) h.a = Math.atan2(mx, mz);
     if (inp.press) {
