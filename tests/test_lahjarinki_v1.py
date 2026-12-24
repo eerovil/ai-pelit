@@ -1,9 +1,10 @@
 """Lahjarinki, through the same buttons on every phone."""
+import json
 import shutil
 
 import pytest
 
-from conftest import ROOT
+from conftest import ROOT, turn
 from test_rooms_lib import phones, join, make_room
 
 PATH = "lahjarinki/v1/"
@@ -42,7 +43,7 @@ def test_ring(phones, count):
         orders = {}
         for p in pages:
             p.wait_for_function(f"view.house === {house} && view.phase === 'pack'")
-            target, clue = p.evaluate("[view.to,view.clue]")
+            target, clue = p.evaluate("[view.recipient,view.clue]")
             assert str(target) in p.inner_text("#tell")
             orders[target] = clue
         assert len(orders) == count
@@ -103,7 +104,7 @@ def test_solo(site, context, width, height):
     errors = []
     p.on("pageerror", lambda e: errors.append(str(e)))
     p.set_viewport_size(dict(width=width, height=height))
-    p.add_init_script("""window.played=[];
+    p.add_init_script("""Element.prototype.requestFullscreen=undefined; window.played=[];
         const original=AudioBufferSourceNode.prototype.start;
         AudioBufferSourceNode.prototype.start=function(...args){
           played.push(this.loop);return original.apply(this,args);
@@ -132,4 +133,57 @@ def test_solo(site, context, width, height):
     assert p.evaluate("played.includes(false)")
     p.tap("#solo")
     assert p.evaluate("view.house === 1 && view.score === 0")
+    context.set_offline(False)
+    p.tap("#ai-pelit-back")
+    p.tap("#ai-pelit-takaisin")
+    p.wait_for_url("**/#/lahjarinki")
+    p.go_back()
+    p.wait_for_selector('.shelf-row[data-slug="lahjarinki"]')
+    assert not errors
+
+
+def test_shelf_room_and_stop(site, browser):
+    from test_rooms_lib import Relay
+
+    site.build(ROOT / "games")
+    relay = Relay()
+    errors = []
+    pages = []
+    for name in ['Testi A', 'Testi B']:
+        ctx = browser.new_context(viewport=dict(width=360, height=740), is_mobile=True, has_touch=True)
+        ctx.add_init_script(f"""window.__aiPelitHuoneSivu = true;
+            localStorage.setItem('ai-pelit:_pelaaja:nimi',{json.dumps(json.dumps(name))})""")
+        p = ctx.new_page()
+        p.set_default_timeout(5000)
+        p.on("pageerror", lambda e: errors.append(str(e)))
+        relay.attach(p)
+        pages.append(p)
+        p.goto(site.url)
+        row = p.locator('.shelf-row[data-slug="lahjarinki"] a.play')
+        row.scroll_into_view_if_needed()
+        row.tap()
+        p.tap('#multi')
+        if len(pages) == 1:
+            p.tap('#aipr-create')
+            p.wait_for_url('**/huone/**')
+            code = p.inner_text('#code b')
+        else:
+            p.fill('#aipr-codeIn', code)
+            p.tap('#aipr-joinBtn')
+            p.wait_for_url('**/huone/**')
+    h, g = pages
+    h.frame_locator('#game').locator('#aipr-start').tap()
+    for p in pages:
+        p.frame_locator('#game').locator('#play').wait_for()
+    turn(g, dict(width=740, height=360))
+    for p in pages:
+        frame = p.locator('#game').element_handle().content_frame()
+        assert frame.evaluate("el('toys').getBoundingClientRect().bottom <= innerHeight")
+        frame.tap('#toys button:first-child')
+    hframe = h.locator('#game').element_handle().content_frame()
+    hframe.wait_for_function("view.phase === 'show'")
+    assert hframe.evaluate("R.stopRound()")
+    for p in pages:
+        p.frame_locator('#game').locator('#aipr-room').wait_for()
+        p.context.close()
     assert not errors

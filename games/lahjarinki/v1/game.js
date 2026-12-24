@@ -78,7 +78,7 @@ function snapshot(p) {
   return {t:'parcel',round,house,score,total,phase,ms,rev,hits,count,num:p.num,
     out:p.out, got:p.got, size:p.want.length, correct:phase === 'show' && exact(p),
     own:phase === 'show' || phase === 'look' || (online && (p.caller.out || p.caller === p)) ? p.want : null,
-    to:online && target !== p ? target?.num : null,
+    recipient:online && target !== p ? target?.num : null,
     clue:online && target !== p ? target?.want : null};
 }
 
@@ -178,7 +178,7 @@ function display(v) {
   bar(v.ms);
   const show = v.phase === 'show', look = v.phase === 'look';
   el('tell').textContent = v.out ? 'Hetkinen…' : show ? 'Sinun toiveesi' :
-    look ? 'Muista järjestys!' : v.to ? '📣 Huuda tontulle '+v.to : online ? 'Pakkaa nämä' : 'Mitä kuvissa oli?';
+    look ? 'Muista järjestys!' : v.recipient ? '📣 Huuda tontulle '+v.recipient : online ? 'Pakkaa nämä' : 'Mitä kuvissa oli?';
   el('order').textContent = v.out ? '⏳' : pictures(show ? v.own : v.clue || v.own || []) || '❓';
   el('who').textContent = online ? 'Olet tonttu '+v.num : 'Oma paketti';
   el('bag').textContent = pictures(v.got)+'○'.repeat(v.size-v.got.length);
@@ -186,7 +186,7 @@ function display(v) {
   el('status').textContent = v.out ? 'Mukana seuraavassa talossa' : show ?
     (v.correct ? '✅ ' : '❌ ')+(v.hits===v.count ? 'Kaikki perillä!' : 'Perillä '+v.hits+' / '+v.count) :
     look ? 'Katso ensin kuvat' : full ? '🎁 Pakattu!' : online ? 'Pakkaa mitä kuulet!' : 'Pakkaa järjestyksessä';
-  if (v.to && v.own && !show) el('status').textContent = 'Pakkaa '+pictures(v.own);
+  if (v.recipient && v.own && !show) el('status').textContent = 'Pakkaa '+pictures(v.own);
   for (const b of el('toys').children) b.disabled = show || look || full || v.out;
 }
 
