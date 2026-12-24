@@ -130,7 +130,11 @@ function advance(now) {
   const foot = held('red') - held('blue');
   const old = runner.time;
   while (remaining >= dt && runner.mode === 'run') {
+    const {stance, lifted} = runner;
     step(runner, foot);
+    if (lifted && !runner.lifted) window.AiPelitTausta?.effect('plant');
+    else if (runner.stance !== stance) window.AiPelitTausta?.effect('shift');
+    if (!lifted && runner.lifted) window.AiPelitTausta?.effect('lift');
     remaining -= dt;
   }
   const improved = runner.best > record;

@@ -250,7 +250,7 @@ function step(r, foot) {
   else r.v = Math.max(0, r.v - 0.3); // the same foot twice is a stumble, not a stride
   r.foot = foot;
   if (r === me) {
-    if (wet) S.play('loiskis', { vol: 0.25, rate: 1.2 + Math.random() * 0.3 }) || tone(300, 0.05, 'triangle', 0.03);
+    if (wet) window.AiPelitTausta?.effect('wet', {rate: 1.6}) || S.play('loiskis', { vol: 0.25, rate: 1.2 + Math.random() * 0.3 }) || tone(300, 0.05, 'triangle', 0.03);
     else S.play(foot === 1 ? 'askel' : 'askel2', { vol: 0.6, rate: 0.85 + 0.1 * r.v / VMAX }) || tone(foot === 1 ? 170 : 210, 0.03, 'triangle', 0.05);
   }
 }
@@ -284,6 +284,10 @@ const EPS = 1e-9;
 function move(r, dt, clock) {
   r.holdT = Math.max(0, r.holdT - dt);
   if (r.fin !== null) { r.v = Math.max(0, r.v - 3 * dt); r.x += r.v * dt; r.ph += r.v * dt * 1.5; return; }
+  if (r === me && r.card < 2 && race?.phase === 'run') {
+    const remaining = r.downT > 0 ? r.downT : r.stum;
+    if (remaining > 0 && remaining <= dt) window.AiPelitTausta?.effect('recover');
+  }
   if (r.downT > 0) { r.downT = Math.max(0, r.downT - dt); return; }
   r.stum = Math.max(0, r.stum - dt);
   const x0 = r.x;
@@ -319,6 +323,7 @@ function move(r, dt, clock) {
     else if (ev === 'in') { if (r === me) window.AiPelitTausta?.effect() || S.play('loiskis', { vol: 0.6 }) || tone(200, 0.2, 'sine', 0.05, 90); }
     else if (ev && ev.startsWith('log')) {
       const i = +ev.slice(3);
+      if (r === me) window.AiPelitTausta?.effect(r.y < CLEAR ? 'scrape' : 'clear');
       if (r.y < CLEAR) { // the height as it crosses the log, not at the end of the step
         r.down |= 1 << i; r.v *= HIT_KEEP; r.stum = STUMBLE; r.hits++; r.s += HIT_SLIP;
         if (r === me) { S.play('puu', { vol: 0.8 }) || tone(160, 0.18, 'sawtooth', 0.09, 70); texts.push({ s: 'Kompastus!', t: 0 }); }
@@ -952,7 +957,16 @@ showMenu();
 requestAnimationFrame(frame);
 </script>
 <script src="../../../scores.js" data-game="eukonkanto" data-order="low" data-corner="top-right"></script>
-<script src="../../../lib/musiikki-8/soitin.js" data-theme="piilo" data-effect="eukonkanto"></script>
+<script src="../../../lib/tausta-1/soitin.js"></script>
+<script>
+window.AiPelitTausta?.select(['../musiikki-8/piilo', 1], {
+  default: [['../tehosteet-8/eukonkanto', 2.4]],
+  wet: [['../tehosteet-3/uimahyppy', .46], ['../tehosteet-9/vauvan-syotto', 1.4]],
+  scrape: [['../tehosteet-3/pituushyppy', 1.05], ['../tehosteet-3/aitajuoksu', 1]],
+  clear: [['../tehosteet-3/keihas', .86], ['../tehosteet-8/puhelinkoppi', .92]],
+  recover: [['../tehosteet-10/bag', 1.05], ['../tehosteet-3/korkeushyppy', .92]],
+});
+</script>
 <script src="../../../back.js"></script>
 </body>
 </html>

@@ -82,7 +82,14 @@ window.THREE_LIB = import('../../../lib/three-r187/three.module.js');
 <script src="draw3d.js"></script>
 <script src="ui.js"></script>
 <script src="net.js"></script>
-<script src="../../../lib/musiikki-8/soitin.js" data-theme="piilo" data-effect="kameleontti"></script>
+<script src="../../../lib/tausta-1/soitin.js"></script>
+<script>
+window.AiPelitTausta?.select(['../musiikki-8/piilo', 1], {
+  default: [['../tehosteet-8/kameleontti', .8], ['../tehosteet-9/vauvan-syotto', 1.55]],
+  paint: [['../tehosteet-9/marjakori', 1.6], ['../tehosteet-9/piano', 1.45]],
+  found: [['../tehosteet-8/kirkkis', 1.6], ['../tehosteet-8/orava', 1.7]],
+});
+</script>
 <script src="../../../back.js"></script>
 </body>
 </html>

@@ -51,6 +51,13 @@
       "note": "Hiljainen taustamusiikki ja uusi ääni pähkinän rouskaisuun.",
       "request": "Yhteinen piiloleikkimusiikki, musiikkikytkin ja pelikohtainen äänitehoste (#736, erä 8).",
       "issue": "eerovil/ai-pelit#747"
+    },
+    {
+      "n": 8,
+      "date": "2026-12-24",
+      "note": "Kiipeily ja oksat kuuluvat metsän ja musiikin seasta.",
+      "request": "Reilusti lisää ääniä ja kuuluva musiikki kuten Unohdetut v16:ssa. Pidä pelin kulku ja tallennukset ennallaan.",
+      "issue": "eerovil/ai-pelit#798"
     }
   ]
 }
