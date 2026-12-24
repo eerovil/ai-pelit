@@ -1,4 +1,4 @@
-"""Unohdetut v14 (#749): chapters 1 and 2 of the big role-playing game.
+"""Unohdetut v16 (#786): chapters 1 and 2 of the big role-playing game.
 
 The rules (world.js, foes.js, chapters.js are plain functions) are tested in the page on games of their
 own, the rest by playing with fingers. Case numbers (A1...) are the acceptance cases on the issue."""
@@ -10,7 +10,7 @@ import pytest
 from conftest import ROOT, turn
 
 pytestmark = pytest.mark.alone
-URL = "games/unohdetut/v14/"
+URL = "games/unohdetut/v16/"
 KEY = "ai-pelit:unohdetut:"
 FINGER = """([t, id, x, y]) => document.getElementById('c').dispatchEvent(new PointerEvent(t,
   { pointerId: id, clientX: x, clientY: y, bubbles: true, pointerType: 'touch' }))"""
@@ -219,9 +219,29 @@ def test_a2_one_thumb_walks_while_the_other_hits_and_dodges(site, context):
 
 
 def test_a3_the_whole_chapter_by_fingers_and_it_holds_after_a_reload(page):
+    page.evaluate('''() => {
+      window.sounds = new Set();
+      window.themes = [];
+      const audio=AiPelitTausta, scene=audio.scene, play=S.play;
+      audio.scene=(theme,bed)=>{
+        if (themes.at(-1)?.[0] !== theme) themes.push([theme, game.t]);
+        sounds.add(theme); sounds.add(bed); scene(theme,bed);
+      };
+      S.play=(name,opts)=>{ sounds.add(name); return play(name,opts); };
+    }''')
     start(page)
     got = page.evaluate(PLAY, ["game.q === Q.LOPPU && mode === 'play'", 1500])
     assert got["ok"], str(got)
+    assert {'village','trail','fight','boss','forest','pop','lumi','kello'} <= set(page.evaluate('[...sounds]'))
+    themes = page.evaluate('themes')
+    print("themes:", themes)
+    returns = [(before, end - start) for (before, start), (after, end) in zip(themes, themes[1:])
+               if before in ('fight', 'boss') and after == 'trail']
+    # Other foes may still be fighting when the boss falls.
+    order = [name for name, t in themes]
+    for battle in ('fight', 'boss'):
+        assert 'trail' in order[order.index(battle) + 1:], themes
+    assert all(duration >= 4 for name, duration in returns), returns
     print("chapter:", {k: got[k] for k in ("s", "falls", "lvl")})
     assert set(got["areas"]) == {"kyla", "metsa", "korpi"} and got["falls"] <= 3
     assert any("Ilpo. " in w or "ääneen: Ilpo" in w for w in got["said"]) and "Luku 1 päättyy" in got["said"][-1]
@@ -415,7 +435,7 @@ def test_reconnect_during_smith_dialogue_never_grants_local_sword(site, context)
       for (let i=0;i<20;i++) { lineT=-1000; $('talk').dispatchEvent(new PointerEvent('pointerup')); }
     }""")
     assert p.evaluate("mode==='play' && !game.sword && game.q===Q.MIEKKA")
-    assert p.is_hidden('#ai-pelit-back')
+    p.wait_for_selector('#ai-pelit-back')
     assert not p.errors
 
 
@@ -1264,6 +1284,8 @@ def test_w1_bow_release_and_repeats(site, context, delay):
       player.h.path.basic=2;
       for(let i=0;i<30;i++) network();
       const launched=new Map(), starts=new Set();
+      window.releases=0;
+      AiPelitTausta.cue=name=>{ if(name==='bow') releases++; return true; };
       for(let i=0;i<170;i++){
         const held=i<16 || (i>=80 && i<132);
         WorldLink.tick({hit:held || i===45,holding:held},1/60);
@@ -1274,6 +1296,7 @@ def test_w1_bow_release_and_repeats(site, context, delay):
       return [[...starts],[...launched.keys()],[...launched.values()],player.h.draw,game.heroes[0].draw];
     }""")
     local, server, damage, world_draw, local_draw = result
+    assert p.evaluate('releases') == len(server)
     assert local == server == ['1.1', '2.1', '3.1', '3.2']
     assert damage == pytest.approx([2.4, .85, 2.4, 2.4])
     assert world_draw == local_draw == 0
@@ -1370,26 +1393,25 @@ def test_ui06_phone_panels(site,context,w,h):
     assert chip.is_visible()
     p.tap('#go')
     p.wait_for_selector('#bag')
-    assert chip.is_hidden()
-    p.touchscreen.tap(28,26)
-    assert p.is_hidden('#ai-pelit-valikko')
+    chip.tap()
+    assert p.is_visible('#ai-pelit-musiikki') and p.is_visible('#ai-pelit-takaisin')
+    chip.tap()
     for k in ['points','bag','tasks','camp','atlas']:
         p.tap('#'+k,timeout=3000)
-        assert chip.is_visible() == (k=='bag'), k
+        assert chip.is_hidden(), k
         assert p.evaluate("""() => [...journal.querySelectorAll('button')].every(b=>
           b.offsetWidth>=44 && b.offsetHeight>=44) && journal.scrollWidth<=journal.clientWidth"""),k
         if k=='points':
             assert p.locator('.branch button').count()==12
         if k=='bag':
             assert p.locator('.grid .vacant').count()==24
-            chip.tap()
-            assert p.is_visible('#ai-pelit-musiikki') and p.is_visible('#ai-pelit-takaisin')
-            chip.tap()
+            p.touchscreen.tap(28,26)
+            assert p.is_hidden('#ai-pelit-valikko') and p.is_visible('#journal')
         if k=='tasks':
             assert 'Palkinto' in p.inner_text('#journal')
             assert p.evaluate('journal.innerText.includes(Chapters.get(game.chapter).goals[game.q])')
         p.tap('#resume')
-        assert chip.is_hidden()
+        assert chip.is_visible() and p.is_hidden('#ai-pelit-valikko')
     assert not p.errors
     p.close()
 
@@ -1440,6 +1462,9 @@ def test_ui04_delayed_inspection_and_changed_item(site, context):
       act('use0').click(); $('resume').click(); $('bag').click(); advance();
       const equipped=player.h.path.worn[0];
       act('item1').click(); advance();
+      $('resume').click();
+      if ($('ai-pelit-back').getClientRects().length) throw Error('Pelit on return to bag');
+      act('item1').click();
       const old=act('use1');
       sim.change(player,()=>{player.h.path.bag[1].power--;return true});
       advance(); old.click();
@@ -1608,3 +1633,29 @@ def test_ui09_vipunen_ice_crossing(site, context, width, height):
       } finally { G3D.project=project; }
     }""")
     assert not p.errors
+
+
+def test_v16_bag_ice_and_staff(page):
+    start(page)
+    page.evaluate("""() => {
+      window.heard=[];
+      AiPelitTausta.cue=n=>{heard.push(n);return true;};
+      AiPelitTausta.scene=(theme,bed)=>heard.push(theme,bed);
+      S.play=n=>heard.push(n);
+      window.HOLD=true;
+      const h=game.heroes[0];
+      h.path.basic=3;
+      game.fx=[['swing',h.x,h.z]];
+      happened();
+      game.area='maa';
+      const original=Land.tile;
+      Land.tile=()=>'='; h.x=mid(40); h.z=mid(-10);
+      terrainSound(h,true);
+      Land.tile=original;
+    }""")
+    page.tap('#bag')
+    page.evaluate("Satchel.confirm(1,'use1',true)")
+    page.tap('#resume')
+    heard = page.evaluate("heard")
+    assert {'rune','slide','wind','ketju'} <= set(heard)
+    assert heard.count('bag') == 2

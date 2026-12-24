@@ -100,6 +100,20 @@
       "note": "Pelit-valikon saa auki repusta, aloitusruudusta ja yhteysilmoituksista, ja nuoli opastaa mutkien yli.",
       "request": "Pelit-nappi tulee piilottaa useimmissa näkymissä. Sitä tulee painettua vahingossa. Nuoli osoittaa vielä ikävästi waypointtiin liian tarkasti. Eli tässä olen juuri mennyt waypointin ohi ja se nuoli osoittaa juuri väärään suuntaan",
       "issue": "eerovil/ai-pelit#749"
+    },
+    {
+      "n": 15,
+      "date": "2026-12-24",
+      "note": "Pelit-nappi näkyy pelatessa ja piiloutuu, kun avaat repun.",
+      "request": "Se näkyy pelissä, mutta ei repussa.",
+      "issue": "eerovil/ai-pelit#749"
+    },
+    {
+      "n": 16,
+      "date": "2026-12-24",
+      "note": "Kylä, retket ja taistelut saivat omat sävelmänsä, ja nyt kuulet myös ympäristön, aseet ja repun.",
+      "request": "Part of #717: sounds\n\n**Problem.** The owner played after the generated sound rollout (#736) and likes the new sounds, but there are too few. Unohdetut has \"really few sounds\", and music \"wasn't really anywhere\". Nöyhtä felt like a good amount.\n\n**Chosen by the owner** (deck chat, 2026-12-24, speech recognition): \"Ainakin kokeillaan, että tajuaako se, että millaisia sinne kaivattaisiin esimerkiksi. Tehdään nyt vaikka yksi peli, lisätään sinne paljon ääniä sen verran, mitä se agentti ajattelee, että olisi sopivasti ja sitten katsotaan, millä se vaikuttaa.\"\n\nSo: one game, Unohdetut, plenty of sounds. You decide which ones and how many. He then plays it and judges. Other games are out of scope until he has.\n\n**What main has now** (read from v13)\n- 15 clips from `aanet-5` and one generated sword swing. Nöyhtä v2 uses 32 different sounds at about 300 places.\n- Every footstep is the same snow step. I found no sound for picking up or equipping an item, and no background sound for any area.\n- One 30 s theme shared by the seven Adventure games. `musiikki-6/seikkailu.mp3` averages -33.6 dBFS and the player multiplies it by 0.22, so it plays near -47 dBFS. The hit sound lands near -31 dBFS. Calculated from the files, not listened to on a phone, but it fits what the owner heard.\n\n**Owner on the amount** (deck chat, 2026-12-24): \"En tiedä, riittääkö 25 uutta ääntä siihen unohdettuihin. Voi olla vielä enemmänkin ehkä, mutta voidaan me lähteä liikkeelle myös 25, jos se tuntuu oikealta.\" So 25 is a starting point, not a ceiling. Make more where the game needs it.\n\n**Assumed, change freely**\n- About 25 new effects or more: weapons (sword, bow, rune staff), foes, footsteps by ground, items and bag, skills, talk and menus, and quiet background sound per area (forest, fire, wind, water).\n- About four tracks: village, exploration, battle, boss, with soft changes between them.\n- Vary repeated sounds so they do not wear out.\n\n**Done when**\n- Playing through a village, exploring, a fight, a boss and the bag, each clearly has its own fitting sounds.\n- Music can be heard on a phone at the default game volume, under the effects. Compare its level with the effects and record both.\n- The rules in `docs/agents/sound.md` still hold: no crowd noise, nothing loud, music switch works, agent listens before pushing. Note there if the old music level guidance was too quiet.\n- The final reply tells the owner in plain Finnish which sounds to listen for and where.\n\n**Overlap.** #749 (interface) is in review in #785. Work alongside it, merge main and take the next free version number. #750, #723 and #724 come later and should keep these sounds.",
+      "issue": "eerovil/ai-pelit#786"
     }
   ]
 }
