@@ -45,7 +45,7 @@ function enter(g, id, at) {
 }
 function newFoe(kind, x, z, chapter=1) {
   const giant=kind==='kanto' && Land.sites.some(s=>s.kind==='rare' && mid(s.x)===x && mid(s.z)===z);
-  const scale=giant?2:1+(chapter-1)*.4;
+  const scale=Saga.growth(chapter).hp*(giant?2:chapter>1 && KIND[kind].boss?.75:1);
   const maxHp=Math.round(KIND[kind].hp*scale);
   return { ...(giant?{giant:true}:{}), kind, chapter, maxHp, x, z, x0: x, z0: z, a: 0, hp:maxHp, st: 'idle', t: 0, dx: 0, dz: 1, hurt: 0, did: false, n: 0, awake: false, half: false }; }
 // Whether a circle fits here without touching a solid square.
@@ -231,8 +231,12 @@ function hurtFoe(g, f, dmg, dx, dz, push, owner, step, cue, chapter) {
     g.fx.push(event);
   }
 }
-function hurtHero(g, h, dmg, dx, dz) {
+function hurtHero(g, h, dmg, dx, dz, source) {
   if (h.hp <= 0 || h.dodge > 0 || h.hurt > 0) return false;
+  if(source?.chapter>1) {
+    const gap=clamp(Saga.growth(source.chapter).level-h.lvl,0,3);
+    dmg=Math.round(dmg*(1+gap*(KIND[source.kind]?.boss?.55:.05)));
+  }
   dmg=Math.max(1,dmg-2*h.path.skills[9]);
   const blocked=Math.min(h.shield||0,dmg);
   h.shield=(h.shield||0)-blocked;
@@ -293,7 +297,7 @@ function stepShots(g, dt) {
         if (caster && !caster.open && cellsOf(g.area, 'X').some(([cx, cz]) => Math.hypot(mid(cx) - s.x, mid(cz) - s.z) < 3.2)) { caster.open = true; if (caster.q === Q.RISUT) caster.q = Q.HIRVI; caster.fx.push(['burn',s.x,s.z]); }
       }
     } else {
-      for (const h of g.heroes) if (s.t > 0 && Land.permits(g.personal?.(h.id),s) && Math.hypot(h.x - s.x, h.z - s.z) < 0.7 && h.dodge <= 0 && h.hp > 0) { hurtHero(g, h, s.dmg, s.dx, s.dz); s.t = 0; }
+      for (const h of g.heroes) if (s.t > 0 && Land.permits(g.personal?.(h.id),s) && Math.hypot(h.x - s.x, h.z - s.z) < 0.7 && h.dodge <= 0 && h.hp > 0) { hurtHero(g, h, s.dmg, s.dx, s.dz,s); s.t = 0; }
       if (wall) s.t = 0;
     }
   }
@@ -370,4 +374,4 @@ function unpack(s) {
 }
 
 // The Worker imports these classic scripts as modules.
-if (typeof window === 'undefined') Object.assign(globalThis, { fits, hpAt, dmgAt, cellsOf, restAt, clamp, mid, HERO, KIND, newGame, enter, newFoe, walk, rnd, stepHero, stepShots, hurtHero, nearThings, pack, unpack, spotNear, gain });
+if (typeof window === 'undefined') Object.assign(globalThis, { fits, hpAt, dmgAt, xpFor, cellsOf, restAt, clamp, mid, HERO, KIND, newGame, enter, newFoe, walk, rnd, stepHero, stepShots, hurtHero, nearThings, pack, unpack, spotNear, gain });

@@ -24,12 +24,34 @@ const Saga = (() => {
     h.maxHp=hpAt(h.lvl)+12*b.stats[1]+5*b.coat;
     h.hp=Math.min(h.hp,h.maxHp);
   }
+  // The reference hero owns ordinary local gear, independent of the actual party.
+  const budgets=new Map();
+  function growth(n) {
+    if(!budgets.has(n)) {
+      const level=4+3*(n-1), gear=level+n-1, xp=xpFor(level-1);
+      const ref={lvl:level,hp:1,path:fresh()};
+      ref.path.weapon=ref.path.coat=gear;
+      ref.path.stats=[Math.floor((level-1)/2),Math.floor(level/2),0];
+      ref.path.skills[0]=Math.min(10,level-1);
+      derive(ref);
+      budgets.set(n,{level,gear,xp,hp:n===1?1:ref.damage/20,damage:n===1?1:ref.maxHp/100});
+    }
+    return budgets.get(n);
+  }
+  function taper(n,lvl,xp) {
+    return Math.max(1,Math.round(xp*2**-Math.max(0,lvl-growth(n).level-2)));
+  }
+  function experience(f,lvl) {
+    const k=KIND[f.kind], n=f.chapter;
+    const rate=k.boss?.1:k.heavy?.04:k.xp>10?.025:.02;
+    return taper(n,lvl,n===1?k.xp:growth(n).xp*rate);
+  }
   const fields=['weapon','coat','charm'];
   function find(level,kind,chapter) {
     const foe=KIND[kind];
     const slot=foe.charm || kind==='kanto' || kind==='uppo'?2:
       foe.coat || kind==='susi'?1:0;
-    const power=Math.max(level,chapter)+(foe.boss?4:0)+chapter-1;
+    const power=(chapter===1?Math.min(level,6):growth(chapter).gear)+(foe.boss?4:0);
     return {slot,power,chapter,rare:foe.boss?2:power>=4?1:0};
   }
   function add(b,item) {
@@ -271,6 +293,6 @@ const Saga = (() => {
       count(b.potions) && (ranks(b.quests,2)||ranks(b.quests,300)) && b.quests.every(x=>x<=4) &&
       typeof b.fires==='string' && /^(?:[0-9a-f]{2}){100,}$/.test(b.fires);
   }
-  return {piece,find,weakest,view,restore,tasks,fires,visit,fresh,valid,left,derive,loot,camp,act,reset,weapons,tree,kind,power,learn,usable,unlocked,errands:ERRANDS};
+  return {growth,taper,experience,piece,find,weakest,view,restore,tasks,fires,visit,fresh,valid,left,derive,loot,camp,act,reset,weapons,tree,kind,power,learn,usable,unlocked,errands:ERRANDS};
 })();
 if (typeof window==='undefined') globalThis.Saga=Saga;

@@ -63,9 +63,14 @@ Chapters.add(2,()=>{
       hint:'Väistä! Iske kun Turso törmää rantaan.'}
   };
   const errands=[
-    {enemy:'rapu',slot:0,name:'Katkennut siima',story:'Rapujen saksissa kiiltää Onnin uistin.',task:'Voita kaksi jättirapua',end:'Uistimessa lukee LYYLI. Kirjaimet on raaputettu pienellä naulalla.',reward:'Haukiterä'},
-    {enemy:'usva',slot:1,name:'Laulun nuotta',story:'Sumu takertuu airoihin kuin verkko. Kuka sen kutoi?',task:'Hajota kaksi usvaa',end:'Verkko on punottu mustista hiuksista. Se tuoksuu savulta.',reward:'Usvaviitta'},
-    {enemy:'uppo',slot:0,name:'Pohjan puut',story:'Uppotukit kolkuttavat jään alla. Kolme lyöntiä ja tauko.',task:'Kaada kaksi uppotukkia',end:'Vastaat samalla rytmillä. Kaukana pohjoisessa joku koputtaa takaisin.',reward:'Kaikuase'}
+    {type:'find',giver:{name:'Kalastaja',area:'2:saari',x:7.5,z:13.5},
+      targets:[{area:'2:saari',x:10.5,z:10.5,label:'Tutki siimanpää'},{area:'2:saari',x:3.5,z:6.5,label:'Nosta uistin'}],
+      enemy:'rapu',slot:0,name:'Katkennut siima',story:'Siima katkesi. Etsi Onnin uistin rannasta.',task:'Voita kaksi jättirapua',end:'Uistimessa lukee LYYLI. Kirjaimet on raaputettu pienellä naulalla.',reward:'Haukiterä'},
+    {type:'deliver',giver:{name:'Verkonkutoja',area:'2:saari',x:5.5,z:9.5},
+      targets:[{area:'2:sydan',x:7.5,z:2.5,label:'Vie lanka Vipuselle'}],
+      enemy:'usva',slot:1,name:'Laulun nuotta',story:'Vie lanka Vipuselle. Kuka kutoi nuotan?',task:'Hajota kaksi usvaa',end:'Verkko on punottu mustista hiuksista. Se tuoksuu savulta.',reward:'Usvaviitta'},
+    {type:'hunt',giver:{name:'Lautturi',area:'2:saari',x:8.5,z:5.5},repeat:['usva','rapu'],
+      targets:[{area:'2:sydan',x:3.5,z:6.5,label:'Vipusen sydän'}],enemy:'uppo',slot:0,name:'Pohjan puut',story:'Uppotukit kolkuttavat jään alla. Kolme lyöntiä ja tauko.',task:'Kaada kaksi uppotukkia',end:'Vastaat samalla rytmillä. Kaukana pohjoisessa joku koputtaa takaisin.',reward:'Kaikuase'}
   ];
   const spots=[
     {id:'vene',area:'2:saari',x:7,z:15.5,label:'Kotiin'},

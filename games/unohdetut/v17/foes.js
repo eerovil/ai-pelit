@@ -3,7 +3,7 @@
 // warning (draw3d.js paints where it will hit), `act` the attack, `rest` the opening after it.
 function stepFoe(g, f, dt) {
   const base=KIND[f.kind];
-  const k=f.chapter>1 || f.giant ? {...base,hp:f.maxHp,dmg:Math.round(base.dmg*(1+.25*(f.chapter-1)))} : base;
+  const k=f.chapter>1 || f.giant ? {...base,hp:f.maxHp,dmg:Math.round(base.dmg*Saga.growth(f.chapter).damage*(f.giant?1.5:1))} : base;
   f.hurt = Math.max(0, f.hurt - dt); f.t -= dt;
   if (f.hp <= 0) return;
   let h = null, d = 1e9;
@@ -38,7 +38,7 @@ const FOE = {
     } else if (f.st === 'wind') { if (f.t <= 0) { f.st = 'act'; f.t = 0.3; } }
     else {
       walk(g, f, f.dx * 11 * dt, f.dz * 11 * dt, k.r * 0.8);
-      if (!f.did && d < 1.1 && hurtHero(g, h, k.dmg, f.dx, f.dz)) f.did = true;
+      if (!f.did && d < 1.1 && hurtHero(g, h, k.dmg, f.dx, f.dz,f)) f.did = true;
       if (f.t <= 0) { f.st = 'rest'; f.t = 0.9; }
     }
   },
@@ -49,7 +49,7 @@ const FOE = {
       if (d > 6.5) go(g, f, ux, uz, k.v, dt); else if (d < 4) { go(g, f, -ux, -uz, k.v, dt); f.a = Math.atan2(ux, uz); }
     } else if (f.st === 'wind') {
       f.a = Math.atan2(ux, uz);
-      if (f.t <= 0) { g.shots.push({ x: f.x + ux * 0.6, z: f.z + uz * 0.6, dx: ux, dz: uz, v: 6.5, t: 2, dmg: k.dmg }); g.fx.push(['throw', f.x, f.z]); f.st = 'rest'; f.t = 1.1; }
+      if (f.t <= 0) { g.shots.push({ x: f.x + ux * 0.6, z: f.z + uz * 0.6, dx: ux, dz: uz, v: 6.5, t: 2, chapter:f.chapter,kind:f.kind,dmg: k.dmg }); g.fx.push(['throw', f.x, f.z]); f.st = 'rest'; f.t = 1.1; }
     } else f.st = 'chase';
   },
   // Slow, and slams the ground all round itself.
@@ -76,7 +76,7 @@ const FOE = {
     } else {
       const bx = f.x, bz = f.z, v = 14;
       walk(g, f, f.dx * v * dt, f.dz * v * dt, k.r * 0.8);
-      if (!f.did && d < k.r + 0.7 && hurtHero(g, h, k.dmg, f.dx, f.dz)) { f.st = 'rest'; f.t = 0.7; return; }   // only a charge that was dodged ends in a tree
+      if (!f.did && d < k.r + 0.7 && hurtHero(g, h, k.dmg, f.dx, f.dz,f)) { f.st = 'rest'; f.t = 0.7; return; }   // only a charge that was dodged ends in a tree
       if (Math.hypot(f.x - bx, f.z - bz) < v * dt * 0.75) { f.st = 'stun'; f.t = 2.4; g.fx.push(['crash', f.x, f.z]); } else if (f.t <= 0) { f.st = 'rest'; f.t = 0.6; }
     }
   },
@@ -84,7 +84,7 @@ const FOE = {
 const SLAM = 2.7, STOMP = 4.2;
 function slam(g, f, r, dmg) {
   g.fx.push(['slam', f.x, f.z, r]);
-  for (const h of g.heroes) { const dx = h.x - f.x, dz = h.z - f.z, d = Math.hypot(dx, dz); if (d < r + 0.2 && Land.permits(g.personal?.(h.id),f)) hurtHero(g, h, Math.round(dmg), dx / (d || 1), dz / (d || 1)); }
+  for (const h of g.heroes) { const dx = h.x - f.x, dz = h.z - f.z, d = Math.hypot(dx, dz); if (d < r + 0.2 && Land.permits(g.personal?.(h.id),f)) hurtHero(g, h, Math.round(dmg), dx / (d || 1), dz / (d || 1),f); }
 }
 
 // The Worker imports these classic scripts as modules.
