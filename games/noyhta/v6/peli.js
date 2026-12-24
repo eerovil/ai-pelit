@@ -1,8 +1,9 @@
 // The loop, the touches, the way from scene to scene, and the menu.
 'use strict';
 const SCENES = [sofa, room, table, fridge, pantry, hole, yard, sling, stop, ride, bakery, roof, beach, fishing, wreck, dive, belly, island,
-  frozenShore, sledge, cave, snowfight, sauna, fell];
-const CHAPTERS = ['Koti', 'Ulkona', 'Meri', 'Talvi'], PART = 6; // six scenes in each
+  frozenShore, sledge, cave, snowfight, sauna, fell,
+  launch, flight, moon, choir, lab, bridge];
+const CHAPTERS = ['Koti', 'Ulkona', 'Meri', 'Talvi', 'Avaruus'], PART = 6; // six scenes in each
 const $ = id => document.getElementById(id);
 const canvas = $('kuva'), back = $('tausta'), ctx = canvas.getContext('2d'), bctx = back.getContext('2d');
 const gagKey = (sc, id) => sc.id + ':' + id;
