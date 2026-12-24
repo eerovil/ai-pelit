@@ -37,7 +37,7 @@ function makeGround(lines, loops = [], water = []) {
   for (const { line, loop, arc } of chains) {
     for (let i = 0; i + 1 < line.length; i++) {
       const [ax, ay] = line[i], [bx, by] = line[i + 1];
-      const s = { ax, ay, dx: bx - ax, dy: by - ay, l2: (bx - ax) ** 2 + (by - ay) ** 2, loop, arc };
+      const s = { wood: line[i + 1].wood, ax, ay, dx: bx - ax, dy: by - ay, l2: (bx - ax) ** 2 + (by - ay) ** 2, loop, arc };
       if (!s.l2) continue;
       for (let c = Math.floor(Math.min(ax, bx) - 0.5); c <= Math.floor(Math.max(ax, bx) + 0.5); c++) {
         if (!cells.has(c)) cells.set(c, []);
@@ -65,7 +65,7 @@ function contacts(b, ground, x, y, r, touch) {
     if (s.loop !== undefined && (b.over[s.loop] ? 1 : 0) !== s.arc) continue;
     const t = Math.max(0, Math.min(1, ((x - s.ax) * s.dx + (y - s.ay) * s.dy) / s.l2));
     const nx = x - s.ax - t * s.dx, ny = y - s.ay - t * s.dy, d = Math.hypot(nx, ny);
-    if (d < r && d > 1e-9) touch(nx / d, ny / d, r - d);
+    if (d < r && d > 1e-9) touch(nx / d, ny / d, r - d, s.wood);
   }
 }
 
@@ -85,8 +85,9 @@ function spring(b, w, rest) {
 
 function rollWheel(b, w, ground) {
   const m = BIKE.wheelM, r = BIKE.wheelR, I = m * r * r * 0.7;
-  w.ground = false;
-  contacts(b, ground, w.x, w.y, r, (nx, ny, depth) => {
+  w.ground = false; w.wood = undefined;
+  contacts(b, ground, w.x, w.y, r, (nx, ny, depth, wood) => {
+    if (wood !== undefined) w.wood = wood;
     w.ground = true;
     w.x += nx * depth; w.y += ny * depth;
     const vn = w.vx * nx + w.vy * ny;

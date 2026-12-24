@@ -7,7 +7,7 @@ import pytest
 
 from conftest import ROOT
 
-URL = "games/crossi/v1/"
+URL = "games/crossi/v2/"
 KEY = "ai-pelit:crossi:"
 SIZES = [(360, 640), (360, 740), (390, 844), (740, 360)]
 COURSES = 12

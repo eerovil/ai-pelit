@@ -4,7 +4,7 @@ import shutil
 
 from conftest import ROOT
 
-URL = "games/kirkkis/v13/"
+URL = "games/kirkkis/v14/"
 NAMES = ["valinta", "onnistui", "tappio", "voitto", "ruoho"]
 
 # Every AiPelitAanet.play() call, with whether it played, in window.heard.
@@ -27,6 +27,7 @@ def start(site, browser, silent=False, nolib=False):
     page = ctx.new_page()
     # Exercise the original recordings when the generated cue cannot load.
     page.route("**/tehosteet-8/*", lambda route: route.abort())
+    page.route("**/aanet-5/askel*.mp3", lambda route: route.abort())
     page.errors = []
     page.on("pageerror", lambda e: page.errors.append(str(e)))
     page.goto(site.url + URL)
@@ -106,4 +107,4 @@ from test_hiljaiset_aanet import opens_and_plays_with_the_quiet_library, real  #
 
 
 def test_it_opens_and_plays_with_the_quiet_library(real, context):
-    opens_and_plays_with_the_quiet_library(real, context, "games/kirkkis/v13")
+    opens_and_plays_with_the_quiet_library(real, context, "games/kirkkis/v14")
