@@ -1,4 +1,4 @@
-"""Palikkamaa v1 (#755): a block world to dig, build and survive in.
+"""Palikkamaa v2 (#764), including the original solo rules (#755): a block world to dig, build and survive in.
 
 The acceptance list on the issue (A1-A13) is pinned here, one or more tests each. Fingers are real
 touches sent through the browser; the rules run on worlds built in the page (blocks.js, world.js and
@@ -267,8 +267,11 @@ def test_free_building(site, context):  # A11
     tap(page, 180, 370)
     page.wait_for_function("blockAt(G.w, 80, 22, 78) === B.GLASS")
     assert page.evaluate("held().id === B.GLASS && held().n") == 1  # never runs out
+    up_before = page.locator("#up").bounding_box()
     page.click("#fly")
+    page.wait_for_selector("#downB")
     box = page.locator("#up").bounding_box()
+    assert box == up_before
     touch(page, "touchStart", (1, box["x"] + 30, box["y"] + 30))
     page.wait_for_function("G.p.y > 25")
     touch(page, "touchEnd")
@@ -316,8 +319,10 @@ def test_everything_fits(site, context, size):  # A13
       return r.left < 0 || r.top < 0 || r.right > innerWidth + 0.5 || r.bottom > innerHeight + 0.5 || !(e.contains(t)); })"""
     # Both saves there: the fullest menu.
     begin(page, "#goFree")
+    up = page.locator("#up").bounding_box()
     page.click("#fly")
     page.wait_for_selector("#downB:not([hidden])")
+    assert page.locator("#up").bounding_box() == up
     assert page.evaluate(fits, ["#pause", "#fly", "#up", "#downB", "#openBag"]) == []
     page.click("#pause")
     page.click("#toMenu")
@@ -331,7 +336,7 @@ def test_everything_fits(site, context, size):  # A13
     page.click("#pause")
     assert page.evaluate(fits, ["#resume", "#toMenu"]) == []
     page.click("#toMenu")
-    assert page.evaluate(fits, ["#goSurvive", "#newSurvive", "#goFree", "#newFree"]) == []
+    assert page.evaluate(fits, ["#goSurvive", "#newSurvive", "#goFree", "#newFree", "#multi", "#wear"]) == []
     # The way back to the shelf is not under anything.
     assert page.evaluate("""() => { const h = document.querySelector('#menu h1').getBoundingClientRect(); return h.top >= 40 && h.bottom < innerHeight; }""")
     assert page.errors == []
@@ -353,3 +358,33 @@ def test_crafting_with_the_bag_open(site, context):
     page.click("#slots .slot[aria-label='Lankku']")
     page.locator("#slots .slot").nth(3).click()
     assert page.evaluate("G.bag[9].id === B.PLANK") and n != 9
+
+
+def test_shared_island(site, browser):
+    from test_rooms_lib import Relay, make_room, join
+    shutil.copytree(ROOT / "games" / "palikkamaa", site.games / "palikkamaa", dirs_exist_ok=True)
+    site.build()
+    relay = Relay()
+    pages = []
+
+    def phone(name, path):
+        ctx = browser.new_context(viewport={"width": 360, "height": 740}, is_mobile=True, has_touch=True)
+        ctx.add_init_script(f"""localStorage.setItem('ai-pelit:_pelaaja:nimi', '"{name}"')""")
+        p = ctx.new_page()
+        pages.append(p)
+        p.errors = []
+        p.on("pageerror", lambda e: p.errors.append(str(e)))
+        relay.attach(p)
+        p.goto(site.url + URL)
+        assert p.locator("#multi").count()
+        return p
+
+    host, code = make_room(phone)
+    guest = join(phone, "Sini", code)
+    host.click("#aipr-start")
+    for page in pages:
+        page.wait_for_function("screenNow==='play' && friends.size === 1")
+    assert host.evaluate("G.mode") == guest.evaluate("G.mode") == "selviytyminen"
+    for page in pages:
+        page.context.close()
+        assert not page.errors

@@ -61,3 +61,11 @@ body.land .sheet{padding-top:calc(var(--t) + 8px)}body.land .tabs{max-width:440p
 body.land #slots{grid-template-columns:repeat(12,46px)}body.land #slots .slot{width:46px;height:44px}
 body.land #recipes{grid-template-columns:1fr 1fr;max-width:none}
 #pause i{display:inline-block;width:6px;height:18px;border:solid #fff;border-width:0 6px;vertical-align:middle}
+#downB{order:-1}
+.together{display:flex;gap:6px}
+.together button{padding:10px 6px;font-size:15px;background:#643f98}
+#multi{flex:1}
+body.land #how{display:none}
+body.land #menu .big{padding:10px}
+body.land #menu .small{margin:0;padding:6px}
+body.land #menu .col{gap:5px}

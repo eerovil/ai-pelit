@@ -31,6 +31,7 @@
   <div class="col">
     <button id="goSurvive" class="big">🌲 Selviydy</button><button id="newSurvive" class="small">Uusi maailma</button>
     <button id="goFree" class="big blue">🏗️ Rakenna vapaasti</button><button id="newFree" class="small">Uusi maailma</button>
+    <div class="together"><button id="multi">👥 Pelaa kavereiden kanssa</button><button id="wear">👕 Asu</button></div>
     <p id="how">Vasen peukalo kävelee, oikea kääntää katsetta. Pidä sormea palikalla: kaivat. Napauta: asetat palikan, lyöt tai avaat.</p>
   </div>
 </div>
@@ -38,6 +39,10 @@
 <div id="wait" hidden><p>Luodaan maailmaa…</p></div>
 <script src="../../../lib/aanet-5/aanet.js"></script>
 <script src="../../../lib/grafiikka-3/grafiikka.js"></script>
+<script src="../../../rooms.js" data-game="palikkamaa" data-min="2" data-max="5" data-voice-corner="left" data-resume-stream></script>
+<script src="../../../lib/sulava-1/sulava.js"></script>
+<script src="../../../outfits.js" data-game="palikkamaa" data-share="3d"></script>
+<script src="../../../lib/asut3d-1/asut3d.js"></script>
 <script src="blocks.js"></script>
 <script src="world.js"></script>
 <script src="play.js"></script>
@@ -45,6 +50,7 @@
 window.THREE_LIB = import('../../../lib/three-r187/three.module.js');
 </script>
 <script src="draw3d.js"></script>
+<script src="friends.js"></script>
 <script src="ui.js"></script>
 <script src="../../../back.js"></script>
 </body>
