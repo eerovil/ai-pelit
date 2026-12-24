@@ -287,7 +287,10 @@ const KIND = {
 const LETTER = { w: 'susi', s: 'halla', k: 'kanto', B: 'hirvi' };
 
 const ERRANDS = [
-    {enemy:'susi',name:'Martan kadonnut sävel',story:'Sudet ulvovat äitini kehtolaulua. Tuo sävel kotiin.',task:'Kaada kaksi sutta',end:'Äiti lauloi sen sinullekin. Muistatko?',reward:'Kuuterä'},
-    {enemy:'halla',name:'Lyylin kylmät jäljet',story:'Jäässä näkyy paljaita jalanjälkiä. Kuka pakeni hallaa?',task:'Kukista kaksi hallaa',end:'Jäljet päättyvät ovesi eteen. Olitko se sinä?',reward:'Huurreviitta'}
+    {type:'hunt',giver:{name:'Martta',area:'kyla',x:12.2,z:6.4},repeat:['halla','susi'],
+      targets:[{area:'metsa',x:10,z:16,label:'Metsä'}],enemy:'susi',name:'Martan kadonnut sävel',story:'Sudet ulvovat äitini kehtolaulua. Tuo sävel kotiin.',task:'Kaada kaksi sutta',end:'Äiti lauloi sen sinullekin. Muistatko?',reward:'Kuuterä'},
+    {type:'tracks',giver:{name:'Lyyli',area:'kyla',x:5.4,z:11.4},
+      targets:[{area:'metsa',x:10.5,z:30.5,label:'Seuraa jälkiä metsän reunalle'},{area:'kyla',x:5.5,z:6.2,label:'Seuraa jälkiä pajalle'}],
+      enemy:'halla',name:'Lyylin kylmät jäljet',story:'Jäässä näkyy paljaita jalanjälkiä. Kuka pakeni hallaa?',task:'Kukista kaksi hallaa',end:'Jäljet ovat sinun kokoisesi.',reward:'Huurreviitta'}
   ];
 if (typeof window==='undefined') Object.assign(globalThis,{KIND,LETTER,ERRANDS,talk,GOAL});

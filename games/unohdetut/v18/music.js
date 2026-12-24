@@ -11,6 +11,16 @@
     page:'tehosteet-9/pasianssi', rune:'tehosteet-6/jaan-alla', slide:'tehosteet-2/suksi',
     drum:'tehosteet-6/areena', crack:'tehosteet-2/railo', arrow:'tehosteet-3/keihas'
   };
+  const marks = ['region','level','quest'];
+  const effects = ['claws','rattle','snarl','roar','birds','snow','skid','blade','string','staff','crow','surf'];
+  for (const name of marks.concat(effects)) files[name]=new URL('sounds/'+name,document.currentScript.src).href;
+  const voices = new Set();
+  let mark;
+  function silence(node) {
+    node.gain.gain.value=0;
+    node.source.stop();
+    voices.delete(node);
+  }
   const volumes = {trail:.76, village:.3, fight:.3, boss:.3,
     fire:.35, forest:.14, water:.17, wind:.055, cave:.065};
   let theme='trail', ambience;
@@ -46,6 +56,8 @@
 
   function update() {
     const visible = !document.hidden && ctx.state === 'running';
+    if (!visible) for (const voice of voices) silence(voice);
+    if (mark && (!visible || !enabled)) { silence(mark); mark=null; }
     for (const node of fading) {
       if (!visible || (!enabled && !node.ambient)) {
         node.gain.gain.cancelScheduledValues(0);
@@ -85,7 +97,7 @@
 
   function preload() {
     for (const name in files) {
-      if (enabled || !['trail','village','fight','boss'].includes(name)) load(name);
+      if (enabled || !['trail','village','fight','boss',...marks].includes(name)) load(name);
     }
   }
 
@@ -149,10 +161,32 @@
       ambience = bed;
       if (ctx) update();
     },
-    cue(name, volume, rate=1) {
+    mark(name) {
+      if (!enabled || document.hidden || !buffers.has(name) || ctx.state!=='running') return;
+      try {
+        if (mark) {
+          if (marks.indexOf(mark.name)>marks.indexOf(name)) return;
+          silence(mark);
+        }
+        const node=play(buffers.get(name),.24,false);
+        node.name=name;
+        mark=node;
+        node.source.onended=()=>{ if (mark===node) mark=null; };
+      } catch {}
+    },
+    cue(name, volume, rate=1, priority=1) {
       if (document.hidden || !buffers.has(name) || ctx.state !== 'running') return false;
       try {
-        play(buffers.get(name), volume, false).source.playbackRate.value = rate;
+        if (voices.size>=4) {
+          const first=[...voices].sort((a,b)=>a.priority-b.priority)[0];
+          if (first.priority>priority) return true;
+          silence(first);
+        }
+        const node=play(buffers.get(name),volume,false);
+        node.priority=priority;
+        voices.add(node);
+        node.source.onended=()=>voices.delete(node);
+        node.source.playbackRate.value=rate;
         return true;
       } catch { return false; }
     },

@@ -215,7 +215,7 @@ test('F1 F2 M1 five detours before the thicket, durable per hero, no map-only tr
     seen.set(x+','+z,d);
     for(const [i,j] of [[1,0],[-1,0],[0,1],[0,-1]]) queue.push([x+i,z+j,d+1]);
   }
-  const sites=Land.sites.filter(s=>s.kind!=='pack' && s.x<36);
+  const sites=Land.sites.filter(s=>s.kind!=='pack' && Land.region(s.x,s.z)==='metsa');
   assert.ok(new Set(sites.map(s=>s.kind)).size>=5);
   let seconds=0;
   for(const s of sites) {
@@ -245,7 +245,7 @@ test('F1 F2 M1 five detours before the thicket, durable per hero, no map-only tr
 
 test('E1 shared pack only at occupied sites',()=>{
   const {join,w}=setup(), a=join('a'),b=join('b');
-  const site=Land.sites.find(s=>s.kind==='pack');
+  const site=Land.sites.find(s=>s.id==='hunt');
   run(w,60*91);
   assert.ok(!w.place('maa').foes.some(f=>f.pack));
   for(const p of [a,b]) at(p,mid(site.x),mid(site.z));

@@ -46,12 +46,15 @@ const Satchel=(()=>{
     if(ok && action.startsWith('seen')) { inspected=true; return; }
     if (!ok) sfx('virhe',.14);
     else if (/^(use|basic|off|wear)/.test(action)) sfx('ketju',.19,1.3);
-    else if (/^(skill|stat)/.test(action)) sfx('nousu',.22,1.3);
+    else if (action.startsWith('skill')) cue('staff',.19,'nousu');
+    else if (action.startsWith('stat')) sfx('nousu',.2,1.3);
+    else if (/^(select|fire)/.test(action)) cue('rune',.42,'kaiku');
+    else if (/^(best|next|swap)/.test(action)) cue('bag',.35,'ketju',1.35);
+    else if (/^(job:|quest|travel)/.test(action)) { /* Confirmed by the snapshot. */ }
     else if (action==='drink') sfx('kupla',.24,.7);
-    else if (action.startsWith('travel')) sfx('kaiku',.24);
     else sfx('onnistui',.2);
     feedback=!ok?'Tilanne muuttui. Yritä uudelleen.':/^(use|basic)/.test(action)?'Varustettu':
-      /^(skill|stat)/.test(action)?'Piste jaettu':action.startsWith('quest')?'Tehtävä päivitetty':'Valmis';
+      /^(skill|stat)/.test(action)?'Piste jaettu':/^(quest|job:)/.test(action)?'Tehtävä päivitetty':'Valmis';
     until=performance.now()+2000;
     if(panel.hidden || mode!=='bag') say(feedback,2);
     else panel.querySelector('footer').animate([{opacity:.3},{opacity:1}],400);
@@ -68,7 +71,7 @@ const Satchel=(()=>{
     main.replaceChildren();
     main.scrollTop=scroll=0;
     if (i===1) cue('bag',.6,'naksu');
-    else if (i===4 || i===2) cue('page',.6,'valinta');
+    else if (i===4 || i===2) cue('page',.6,'valinta',i===4?.8:1.3);
     else sfx(i===3?'ponnistus':'seivas',.16);
     mode='bag';
     panel.hidden=false;
@@ -100,7 +103,10 @@ const Satchel=(()=>{
     const stats=Saga.left(h,'stats'), skills=Saga.left(h,'skills');
     const playing=mode==='play' && !game.down && $('network').hidden;
     const free=playing && (announce || caption<INTRO.length) && !document.hidden && $('ai-pelit-back')?.ariaExpanded!=='true' && !danger(h);
-    const points=b.refund?0:stats+skills, task=Chapters.get(game.chapter||1).goals[game.q];
+    const points=b.refund?0:stats+skills, story=Chapters.get(game.chapter||1);
+    const nearby=Saga.local(game).map(e=>Saga.job(e,b,h.lvl)).find(j=>
+      j.q!==4 && !(j.doing && j.hunt) && Saga.near(game,j.target));
+    const task=nearby && !spotNear(game,h)?'! '+nearby.text+' · Tehtävät':story.goals[game.q];
     $('gain').hidden=!free || !announce || msgT>0;
     $('caption').hidden=!free || announce || msgT>0 || caption>=INTRO.length;
     if(!$('caption').hidden) {
@@ -334,21 +340,24 @@ const Satchel=(()=>{
       }
     } else if(tab===2) {
       const n=AREAS[Land.here(game)].chapter||1;
-      group('◆ '+task).className='story';
+      group('◆ '+story.goals[game.q]).className='story';
       Saga.tasks(n).forEach(e=>{
-        const i=e.index;
-        const q=b.quests[i], ready=q===3;
-        const box=group(e.task);
+        const j=Saga.job(e,b,h.lvl);
+        const box=group(j.q===4?'Valmis':j.legacy?e.task:j.doing?j.text:e.giver.name);
         const details=document.createElement('details'), summary=document.createElement('summary');
-        summary.textContent=e.name;
-        details.append(summary,q===4?e.end:e.story);
+        summary.textContent=(j.round?'↻ ':'')+e.name;
+        details.append(summary,j.round?j.verb:j.q>=3?e.end:e.story);
         box.prepend(details);
         const reward=document.createElement('span');
-        reward.textContent='Palkinto · '+e.reward;
-        picture(reward,e.slot); box.append(reward);
-        const local=n>1 || Land.here(game)==='kyla';
-        button(box,'quest'+i,q===4?'✓ Valmis':!local?'Käy Hiljalassa':ready?'Lunasta':q?'●'.repeat(q-1)+'○'.repeat(3-q)+'  '+(q-1)+'/2':'Ota tehtävä',
-          local && (!q || ready)).className='primary';
+        reward.textContent='Palkinto · '+(j.round?'Juoma':e.reward)+' + '+j.reward+' KP';
+        if(!j.round) picture(reward,e.slot);
+        box.append(reward);
+        const local=j.legacy?n>1 || Land.here(game)==='kyla':Saga.near(game,j.target);
+        const step=j.doing && !j.hunt && e.type!=='tracks';
+        const progress='●'.repeat(j.q-1>0?j.q-1:0)+'○'.repeat(Math.max(0,3-j.q));
+        const label=j.q===4?'✓ Valmis':j.doing && !step?progress+'  '+(j.q-1)+'/2':
+          !local?j.legacy?'Käy Hiljalassa':'Etsi kartalta':step?j.text:j.q===3?'Lunasta':j.round?j.verb:'Ota tehtävä';
+        button(box,j.action,label,local && (!j.q || j.q===3 || step)).className='primary';
       });
       if(b.finds?.includes('oak')) group(b.finds.includes('song')?'Aava · Sävel palasi. Sait juoman.':'Aava · Etsi riimukivi metsän länsilaidalta.');
       if(b.finds?.includes('verse')) group('Riimu · Ensin katosi äidin ääni.');

@@ -1,4 +1,4 @@
-"""Unohdetut v16 (#786): chapters 1 and 2 of the big role-playing game.
+"""Unohdetut v18 (#794): chapters 1 and 2 of the big role-playing game.
 
 The rules (world.js, foes.js, chapters.js are plain functions) are tested in the page on games of their
 own, the rest by playing with fingers. Case numbers (A1...) are the acceptance cases on the issue."""
@@ -10,7 +10,7 @@ import pytest
 from conftest import ROOT, turn
 
 pytestmark = pytest.mark.alone
-URL = "games/unohdetut/v16/"
+URL = "games/unohdetut/v18/"
 KEY = "ai-pelit:unohdetut:"
 FINGER = """([t, id, x, y]) => document.getElementById('c').dispatchEvent(new PointerEvent(t,
   { pointerId: id, clientX: x, clientY: y, bubbles: true, pointerType: 'touch' }))"""
@@ -108,7 +108,7 @@ def simulation(page):
       const world=window.sim=new SharedWorld(db);
       let p;
       WorldLink.start=()=>{
-        p=window.player=world.join('test',pack(game),'Testi','haalari',10);
+        p=window.player=world.join('test',pack(game),'Testi','haalari',17);
         game.key='0'.repeat(32); keep();
         WorldLink.receive({...structuredClone(world.snapshot(p)),age:undefined});
       };
@@ -428,7 +428,7 @@ def test_reconnect_during_smith_dialogue_never_grants_local_sword(site, context)
     assert p.is_hidden('#ai-pelit-back')
     p.evaluate("ws.onclose({code:1006})")
     assert p.is_visible('#ai-pelit-back')
-    p.wait_for_function('sent.filter(m=>m.v===10).length===2')
+    p.wait_for_function('sent.filter(m=>m.v===17).length===2')
     assert p.evaluate("sent.at(-1).talk===null && mode==='play' && $('talk').hidden")
     p.evaluate("""() => {
       reply(); startTalk('paja');
@@ -446,13 +446,22 @@ def test_v3_choices_by_thumb(site, context):
         p.click("#go")
         assert "Taidot" not in p.evaluate("() => {game.fx.push(['level',0,0,3]); happened(); return msg}")
         p.tap("#points", timeout=2500)
-        for action in ["stat1", "stat0", "skill0", "skill6", "quest0", "quest1"]:
-            if action=="quest0":
+        for action in ["stat1", "stat0", "skill0", "skill6", "job:0:0:0", "job:1:0:0"]:
+            if action.startswith("job:"):
+                p.evaluate("""i=>{
+                  const t=Saga.tasks(1)[i].giver;
+                  Object.assign(player.h,{x:t.x*CELL,z:t.z*CELL});
+                  WorldLink.receive(structuredClone(sim.snapshot(player)));
+                }""",int(action.split(":")[1]))
+            if action=="job:0:0:0":
                 p.tap("#resume")
                 p.tap("#bag")
                 p.tap("[data-act=basic2]")
                 p.tap("#resume")
                 assert p.is_visible("#points")
+                p.tap("#tasks")
+            elif action=="job:1:0:0":
+                p.tap("#resume")
                 p.tap("#tasks")
             p.tap(f'[data-act="{action}"]')
             if action.startswith("skill"):
@@ -509,7 +518,7 @@ def test_v3_one_choice_waits_for_its_own_reply(site, context):
     }""")
     p.tap('#go')
     p.wait_for_function('window.sent.length===1')
-    assert p.evaluate('sent[0].v===10 && !sent[0].save.path')
+    assert p.evaluate('sent[0].v===17 && !sent[0].save.path')
     p.evaluate('reply()')
     p.tap('#points')
     p.tap('[data-act="stat0"]')
@@ -1285,7 +1294,7 @@ def test_w1_bow_release_and_repeats(site, context, delay):
       for(let i=0;i<30;i++) network();
       const launched=new Map(), starts=new Set();
       window.releases=0;
-      AiPelitTausta.cue=name=>{ if(name==='bow') releases++; return true; };
+      AiPelitTausta.cue=name=>{ if(['bow','string'].includes(name)) releases++; return true; };
       for(let i=0;i<170;i++){
         const held=i<16 || (i>=80 && i<132);
         WorldLink.tick({hit:held || i===45,holding:held},1/60);
@@ -1659,3 +1668,142 @@ def test_v16_bag_ice_and_staff(page):
     heard = page.evaluate("heard")
     assert {'rune','slide','wind','ketju'} <= set(heard)
     assert heard.count('bag') == 2
+
+
+@pytest.mark.parametrize("width,height", [(360, 640), (740, 360)])
+def test_g2_turso_recommendation_and_recovery(site, context, width, height):
+    p = open_game(site, context, save(q=8, lvl=5, rest=dict(area='kyla', x=17, z=17)),
+                  dict(width=width, height=height))
+    start(p)
+    p.evaluate("""() => {
+      window.HOLD=true;
+      Object.assign(player.g,{chapter:2,q:2});
+      Object.assign(player.h,{x:mid(49),z:mid(-18)});
+      player.g.ground=new Set(Land.around(player.h));
+      WorldLink.receive(structuredClone(sim.snapshot(player)));
+      game.fx=[['wake']]; happened(); Satchel.refresh();
+    }""")
+    assert "Kalastaja" in p.evaluate("msg")
+    p.tap("#tasks")
+    assert "Iku-Turso · suositus taso 7" in p.locator("body").inner_text()
+    p.tap('[data-act="job:3:0:0"]')
+    assert "Tutki siimanpää" in p.locator("body").inner_text()
+    assert not p.errors
+
+
+def test_v18_places_and_foes(page):
+    start(page)
+    result = page.evaluate("""() => {
+      const events=[], h=game.heroes[0], s={hero:h};
+      AiPelitTausta.cue=(name,volume,rate)=>{events.push([name,rate]); return true;};
+      S.play=name=>events.push([name]);
+      AiPelitTausta.mark=name=>events.push([name]);
+      let now=0;
+      performance.now=()=>now;
+      game.foes=[];
+      soundscape.reset();
+      for(const area of ['kyla','metsa','korpi','2:saari','2:sydan','2:selka']) {
+        soundscape.snapshot(s,area);
+        soundscape.outdoors(area,h);
+        now+=1300;
+        soundscape.outdoors(area,h);
+      }
+      const places=events.splice(0).map(e=>e[0]);
+      const foes=[];
+      for(const kind of ['susi','halla','kanto','hirvi','rapu','usva','uppo','turso']) {
+        const f={kind,life:kind,st:'idle',hp:5,x:h.x,z:h.z};
+        game.foes=[f];
+        soundscape.snapshot(s,'2:selka');
+        f.st='wind';
+        soundscape.snapshot(s,'2:selka');
+        soundscape.snapshot(s,'2:selka');
+        eventSound(['fell',h.x,h.z,kind]);
+        foes.push(events.splice(0));
+      }
+      return {places,foes};
+    }""")
+    assert result['places'].count('region') == 5
+    assert {'metalli', 'birds', 'crow', 'surf', 'kupla', 'crack'} <= set(result['places'])
+    assert all(len(pair) == 2 and pair[0] != pair[1] for pair in result['foes'])
+    assert len({tuple(pair[0]) for pair in result['foes']}) == 8
+
+
+def test_v18_confirmed_rewards_and_low_health(page):
+    start(page)
+    assert page.evaluate("""() => {
+      const heard=[], h=game.heroes[0], b=h.path;
+      AiPelitTausta.cue=name=>{heard.push(name); return true;};
+      AiPelitTausta.mark=name=>heard.push(name);
+      S.play=name=>heard.push(name);
+      soundscape.reset();
+      function tick(hp,phase,level=1,action=false) {
+        h.path={...b,jobs:{0:[1,phase]}};
+        soundscape.snapshot({hero:{maxHp:100,hp,lvl:level}},'kyla',action);
+      }
+      tick(100,0);
+      tick(25,1);
+      tick(20,1);
+      tick(40,3);
+      tick(24,3);
+      Satchel.confirm(1,'job:0:1:3',false);
+      tick(100,0,2,'job:0:1:3');
+      tick(100,0,2);
+      soundscape.reset();
+      tick(100,0,2);
+      return heard;
+    }""") == ['drum','page','page','drum','virhe','nousu','level','onnistui','quest']
+
+
+def test_v18_mark_mute_and_effect_limit(page):
+    page.evaluate("""() => {
+      window.played=[];
+      const start=AudioBufferSourceNode.prototype.start, connect=AudioNode.prototype.connect;
+      AudioNode.prototype.connect=function(node,...rest){this.output=node;return connect.call(this,node,...rest)};
+      AudioBufferSourceNode.prototype.start=function(...args){played.push(this);return start.apply(this,args)};
+    }""")
+    start(page)
+    page.wait_for_function("AiPelitTausta.cue('staff',.15)")
+    # Capture the exact source synchronously. An ambient loop may start before the next evaluate.
+    page.wait_for_function("""() => {
+      const index=played.length;
+      AiPelitTausta.mark('quest');
+      window.questMark=played[index];
+      return questMark && !questMark.loop && questMark.output.gain.value>.23;
+    }""")
+    assert page.evaluate("""() => {
+      const player=AiPelitTausta, mark=window.questMark;
+      player.enabled=false;
+      played.length=0;
+      player.mark('quest');
+      for(let i=0;i<6;i++) player.cue('staff',.15);
+      return [mark.output.gain.value,played.length,played.filter(n=>n.output.gain.value>0).length];
+    }""") == [0,6,4]
+
+
+def test_v18_pack_travel_and_distant_warning(page):
+    start(page)
+    result = page.evaluate("""() => {
+      const heard=[], h=game.heroes[0], s={hero:h};
+      AiPelitTausta.cue=name=>{heard.push(name); return true;};
+      AiPelitTausta.mark=name=>heard.push(name);
+      S.play=name=>heard.push(name);
+      soundscape.reset();
+      game.foes=[1,2,3].map(i=>({kind:'susi',life:'f'+i,x:h.x+i,z:h.z,st:'chase',hp:30}));
+      soundscape.snapshot(s,'metsa');
+      game.fx=game.foes.map(f=>['hit',f.x,f.z,10,false,{life:f.life}]);
+      happened();
+      const pack=heard.splice(0);
+      soundscape.snapshot(s,'metsa','travel:metsa/8/32');
+      const trip=heard.splice(0);
+      soundscape.snapshot(s,'korpi','travel:korpi/9/13');
+      const crossing=heard.splice(0);
+      const boss={kind:'hirvi',life:'boss',x:h.x+15,z:h.z,st:'chase',hp:720};
+      game.foes=[boss];
+      soundscape.snapshot(s,'korpi');
+      boss.st='wind';
+      soundscape.snapshot(s,'korpi');
+      soundscape.snapshot(s,'korpi');
+      return {hits:pack.filter(n=>n==='osuma').length, calls:pack.filter(n=>n==='snarl').length,
+        trip,crossing,warning:heard};
+    }""")
+    assert result == dict(hits=1, calls=3, trip=['kaiku'], crossing=['gongi','region'], warning=['roar'])
