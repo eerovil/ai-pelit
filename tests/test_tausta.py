@@ -30,14 +30,40 @@ def test_crossi_ride(site, context):
     page.tap('#ai-pelit-back')
     page.wait_for_function('clips.some(c=>c.loop && c.buffer.duration>29)')
     page.wait_for_function("AiPelitTausta.effect('dirt') && AiPelitTausta.effect('wood')")
-    assert page.evaluate("""() => {
+    ride = page.evaluate("""() => {
       const names = [], play = AiPelitTausta.effect;
       AiPelitTausta.effect = (name, opts) => {names.push(name); return play(name, opts)};
-      start(COURSES.findIndex(c=>c.make(pen()).end().lines.some(line=>line.some(point=>point.wood))));
-      on.kaasu = true;
-      for(let i=0;i<1800 && !S.down;i++) stepRun();
-      return names.includes('wood') && names.filter(n=>n==='dirt').length>1;
+      const course = COURSES.findIndex(c => c.name === 'Tukkitie');
+      function cross(jump) {
+        start(course);
+        names.length = 0;
+        on.kaasu = true;
+        if (jump) {
+          S.bike = makeBike(10, 2.5);
+          for (const part of [S.bike, S.bike.front, S.bike.rear]) part.vx = 12;
+        }
+        const touched = new Set();
+        // The first log spans 12–12.6 m. Stop before the next one.
+        for (let i=0; i<1800 && !S.down && S.bike.x<15; i++) {
+          stepRun();
+          for (const w of [S.bike.front, S.bike.rear]) if (w.wood) touched.add(w);
+        }
+        return [S.bike.rear.x > 13, touched.size, names.filter(n=>n==='wood').length];
+      }
+      const roll = cross(false), dirt = names.filter(n=>n==='dirt').length, jump = cross(true);
+      names.length = 0;
+      const bike = makeBike(0, 0);
+      for (const [step, log] of [[1, 4], [7, 4], [8, 13], [60, 13]]) {
+        S.steps = step;
+        bike.front.wood = log;
+        roadSound(bike, {});
+      }
+      return {roll, dirt, jump, rearmed: names};
     }""")
+    assert ride["roll"] == [True, 2, 2]
+    assert ride["dirt"] > 1
+    assert ride["jump"] == [True, 0, 0]
+    assert ride["rearmed"] == ["wood"] * 3
 
 
 def test_kirkkis_cover(site, context):

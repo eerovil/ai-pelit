@@ -123,8 +123,11 @@ function roadSound(b, input) {
   const audio = window.AiPelitTausta;
   if (!audio) return;
   for (const w of [b.front, b.rear]) {
-    if (w.wood && w.wood !== w.heardWood) audio.effect('wood');
+    if (!w.wood) continue;
+    // A tyre bounces off the same log for a few physics steps as it rolls across.
+    if (w.wood !== w.heardWood || S.steps - w.lastWoodStep > STEPS / 10) audio.effect('wood');
     w.heardWood = w.wood;
+    w.lastWoodStep = S.steps;
   }
   const moving = Math.abs(b.vx) > 1;
   if (!b.rear.ground && !b.front.ground) {
