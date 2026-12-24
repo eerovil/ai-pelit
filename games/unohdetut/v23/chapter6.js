@@ -59,10 +59,10 @@ Chapters.add(6,()=>{
     ]}
   };
   const enemies={
-    riutta:{...KIND.susi,ai:'susi',name:'Riuttarakki'},
-    ulappa:{...KIND.halla,ai:'halla',name:'Aaltosuu'},
-    huuto:{...KIND.susi,ai:'susi',name:'Kaikokita',hp:110},
-    harka:{...KIND.hirvi,ai:'hirvi',name:'Suolahärkä',hp:490,dmg:14,see:23,summon:'riutta',crust:1.6,
+    riutta:{...KIND.susi,ai:'susi',call:['snarl',1.18],name:'Riuttarakki'},
+    ulappa:{...KIND.halla,ai:'halla',call:['surf',.88],name:'Aaltosuu'},
+    huuto:{...KIND.susi,ai:'susi',call:['snarl',.76],name:'Kaikokita',hp:110},
+    harka:{...KIND.hirvi,ai:'hirvi',call:['roar',.74],name:'Suolahärkä',hp:490,dmg:14,see:23,summon:'riutta',crust:1.6,
       hint:'Väistä sivulle. Kun kuori murtuu härän alla, lyö!'}
   };
   const errands=[
@@ -107,6 +107,7 @@ Chapters.add(6,()=>{
     'Hän painaa sirut vastakkain. Rannalla kilahtaa kultahammas.'
   ];
   return {areas,enemies,errands,spots,end,last:3,boss:'harka',letters:{D:'riutta',H:'huuto',U:'ulappa',B:'harka'},
+    accents:{salmi:['surf',.12,.86],luoto:['birds',.08,.78],kari:['crack',.09,.62]},
     goals:['Tutki juuttunutta venettä','Vie tynnyri Janoluodolle','Suolahärkä · suositus taso '+Saga.growth(6).level,'Kultamyllyn jäljillä'],
     talk:(id,g)=>id==='paatti'?boat:id==='kulta'?end.map(line=>['',line]):
       g.chapter===6 && !g.q?[['meri','Vene on salmessa. Hae sieltä tynnyri.']]:fish,

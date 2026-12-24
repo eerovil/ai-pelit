@@ -60,10 +60,10 @@ Chapters.add(3,()=>{
     ]}
   };
   const enemies={
-    yosiipi:{...KIND.susi,name:'Yösiipi',ai:'susi'},
-    valkosiipi:{...KIND.susi,name:'Valkoinen Yösiipi',ai:'susi',hp:100,dmg:17},
-    kehraaja:{...KIND.halla,name:'Kuurankehrääjä',ai:'halla'},
-    louhi:{...KIND.hirvi,see:13,name:'Louhi',hint:'Valaise varjo Hohteella tai väistä sivulle!'}
+    yosiipi:{...KIND.susi,call:['claws',1.12],name:'Yösiipi',ai:'susi'},
+    valkosiipi:{...KIND.susi,call:['claws',.79],name:'Valkoinen Yösiipi',ai:'susi',hp:100,dmg:17},
+    kehraaja:{...KIND.halla,call:['staff',.92],name:'Kuurankehrääjä',ai:'halla'},
+    louhi:{...KIND.hirvi,see:13,call:['roar',.94],name:'Louhi',hint:'Valaise varjo Hohteella tai väistä sivulle!'}
   };
   const errands=[
     {type:'find',rescue:'aatos',giver:{name:'Salli',area:'3:niemi',x:12.5,z:4.5},
@@ -105,6 +105,7 @@ Chapters.add(3,()=>{
   ];
   const crack={x:mid(51),z:mid(-86)};
   return {areas,spots,errands,enemies,letters:{y:'yosiipi',V:'valkosiipi',j:'kehraaja',P:'louhi'},
+    accents:{niemi:['crow',.09,.76],sirppi:['crack',.09,.82],maki:['birds',.08,.68]},
     last:3,boss:'louhi',crack,
     rescues:b=>Saga.tasks(3).filter(e=>b.quests[e.index]===4).map(e=>e.rescue),
     court:o=>o.x>=mid(42) && o.x<=mid(61) && o.z>=mid(-101) && o.z<=mid(-93),

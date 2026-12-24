@@ -1752,6 +1752,7 @@ def test_g2_turso_recommendation_and_recovery(site, context, width, height):
 
 def test_v18_places_and_foes(page):
     start(page)
+    page.evaluate("Promise.all([3,4,5,6].map(Chapters.load)).then(()=>true)")
     result = page.evaluate("""() => {
       const events=[], h=game.heroes[0], s={hero:h};
       AiPelitTausta.cue=(name,volume,rate)=>{events.push([name,rate]); return true;};
@@ -1761,7 +1762,20 @@ def test_v18_places_and_foes(page):
       performance.now=()=>now;
       game.foes=[];
       soundscape.reset();
-      for(const area of ['kyla','metsa','korpi','2:saari','2:sydan','2:selka']) {
+      const areas=['kyla','metsa','korpi','2:saari','2:sydan','2:selka'];
+      const kinds=['susi','halla','kanto','hirvi','rapu','usva','uppo','turso'];
+      for(const n of [6,5,4,3]) {
+        const c=Chapters.get(n);
+        for(const local of Object.keys(c.areas)) {
+          if(!c.accents?.[local]) throw Error('Missing accent: '+local);
+          areas.push(n+':'+local);
+        }
+        for(const [kind,enemy] of Object.entries(c.enemies)) {
+          if(!enemy.call) throw Error('Missing call: '+kind);
+          kinds.push(kind);
+        }
+      }
+      for(const area of areas) {
         soundscape.snapshot(s,area);
         soundscape.outdoors(area,h);
         now+=1300;
@@ -1769,22 +1783,24 @@ def test_v18_places_and_foes(page):
       }
       const places=events.splice(0).map(e=>e[0]);
       const foes=[];
-      for(const kind of ['susi','halla','kanto','hirvi','rapu','usva','uppo','turso']) {
+      for(const kind of kinds) {
         const f={kind,life:kind,st:'idle',hp:5,x:h.x,z:h.z};
         game.foes=[f];
-        soundscape.snapshot(s,'2:selka');
+        soundscape.snapshot(s,areas.at(-1));
         f.st='wind';
-        soundscape.snapshot(s,'2:selka');
-        soundscape.snapshot(s,'2:selka');
+        soundscape.snapshot(s,areas.at(-1));
+        soundscape.snapshot(s,areas.at(-1));
         eventSound(['fell',h.x,h.z,kind]);
         foes.push(events.splice(0));
       }
-      return {places,foes};
+      return {places,foes,kinds,areas};
     }""")
-    assert result['places'].count('region') == 5
+    assert result['places'].count('region') == len(result['areas']) - 1
+    assert len([x for x in result['places'] if x not in ('gongi', 'region')]) == len(result['areas'])
     assert {'metalli', 'birds', 'crow', 'surf', 'kupla', 'crack'} <= set(result['places'])
     assert all(len(pair) == 2 and pair[0] != pair[1] for pair in result['foes'])
-    assert len({tuple(pair[0]) for pair in result['foes']}) == 8
+    assert len({tuple(pair[0]) for pair in result['foes']}) == len(result['kinds'])
+    assert result['foes'][result['kinds'].index('harka')][0][0] == 'roar'
 
 
 def test_v18_confirmed_rewards_and_low_health(page):
