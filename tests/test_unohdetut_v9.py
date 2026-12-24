@@ -1095,6 +1095,10 @@ def test_m4_illustrated_map(site, context, width, height):
     p.tap("#go")
     p.tap("#atlas", timeout=3500)
     assert p.locator('.placeName').filter(has_text="Hiljala").count() == 1
+    labels = p.locator(".placeName").all_text_contents()
+    assert sum(label.startswith("Tutkimatta") for label in labels) >= 3
+    for name in ("Mustanselkä", "Nukkuva saari", "Vipusen sydän"):
+        assert not any(name in label for label in labels)
     assert all(not label or "pelaaja" in label for label in p.locator('.pin .count').all_text_contents())
     # A player should see terrain even with no discoveries, including at the fogged goal.
     for action in ['home', 'goal', 'zoom']:

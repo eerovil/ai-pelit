@@ -109,7 +109,7 @@ function drawAtlas(main,button,g,fire,focus,zoom) {
         ctx.fillStyle=seen?'#38765d':'#455966';
         ctx.fillRect(x(px),y(pz),pw*9,ph*9);
       }
-      const label=pin('placeName'+(seen?'':' mist'),name,u,id==='kyla'?v:v-2);
+      const label=pin('placeName'+(seen?'':' mist'),seen?name:'Tutkimatta',u,id==='kyla'?v:v-2);
       node(label,'count',mapCount(g.population?.[id])).dataset.count=id;
     }
     const quests=(c.errands||[]).flatMap((name,i)=>{
