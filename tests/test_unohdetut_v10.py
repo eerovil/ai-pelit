@@ -113,7 +113,7 @@ def simulation(page):
         WorldLink.receive({...structuredClone(world.snapshot(p)),age:undefined});
       };
       WorldLink.tick=(inp,dt)=>{
-        world.command(p,{...inp,blocks:Land.around(p.h),tap:inp.hit,generation:p.g.generation});
+        world.command(p,{...inp,blocks:Land.around(p.h),tap:inp.hit,press:inp.hitPress,hit:inp.hit && inp.holding,generation:p.g.generation});
         world.step(dt);
         WorldLink.receive({...structuredClone(world.snapshot(p)),age:undefined});
         game.t+=dt;
@@ -1240,3 +1240,29 @@ return result;
     for weapon in (1, 2, 3):
         assert any(times[g, n, weapon, 2][i] < times[g, n, weapon, 1][i]
                    for g in (0, 1) for n in (1, 2) for i in (0, 1)), rows
+
+
+@pytest.mark.parametrize('delay', [0, 80, 200])
+def test_w1_bow_release_and_repeats(site, context, delay):
+    p = open_game(site, context, save(q=4, rest=dict(area='kyla', x=26, z=28)), simulate=False)
+    delayed_world(p, delay)
+    p.click('#go')
+    p.wait_for_function('!!window.player')
+    result = p.evaluate("""()=>{
+      player.h.path.basic=2;
+      for(let i=0;i<30;i++) network();
+      const launched=new Map(), starts=new Set();
+      for(let i=0;i<170;i++){
+        const held=i<16 || (i>=80 && i<132);
+        WorldLink.tick({hit:held || i===45,holding:held},1/60);
+        network();
+        if(game.heroes[0].swingId) starts.add(game.heroes[0].swingId);
+        for(const s of sim.places.maa.shots) if(s.mine) launched.set(s.cue,s.dmg/player.h.damage);
+      }
+      return [[...starts],[...launched.keys()],[...launched.values()],player.h.draw,game.heroes[0].draw];
+    }""")
+    local, server, damage, world_draw, local_draw = result
+    assert local == server == ['1.1', '2.1', '3.1', '3.2']
+    assert damage == pytest.approx([2.4, .85, 2.4, 2.4])
+    assert world_draw == local_draw == 0
+    assert not p.errors

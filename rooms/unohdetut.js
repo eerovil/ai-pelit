@@ -107,7 +107,10 @@ export class SharedWorld {
     this.players.delete(key);
     if (p) this.resetIfEmpty(this.place(p.g.area));
   }
+  inFlight(a) { return a.shots.some(s=>s.access); }
+  draining() { return Object.values(this.places).some(a=>this.inFlight(a)); }
   resetIfEmpty(a) {
+    if(this.inFlight(a)) return;
     for (const {g} of this.players.values()) if (g.area===a.area && !g.down) return;
     // Keep dead enemies on their respawn timers. Only surviving original
     // spawns start fresh. Summoned wolves and old projectiles disappear.
@@ -267,6 +270,7 @@ export class SharedWorld {
       // A steering update or release must not discard an unconsumed tap.
       // Deadlines use world time and never extend on a held button.
       const input=p.input={...prior,mx:axis(m.mx),mz:axis(m.mz),hit:!!m.hit && prior.hit && prior.press===m.press};
+      for(const queued of input.queue || []) if(!m.hit || queued.press!==m.press) queued.hit=false;
       for (const [key,id] of [['tap','press'],['dodge','roll'],['cast','spell']]) {
         if (!m[key] || (key==='dodge' && !p.g.sword)) continue;
         if (key==='cast' && (!(p.g.fire || Saga.usable(p.h.path)) || p.h.word<1-.2/8)) continue;
@@ -299,6 +303,7 @@ export class SharedWorld {
       if (!groups.has(a)) groups.set(a,[]);
       groups.get(a).push(p);
     }
+    for(const a of Object.values(this.places)) if(!groups.has(a) && this.inFlight(a)) groups.set(a,[]);
     for (const [a,people] of groups) this.advance(a,people,dt);
   }
   explore(p) {
@@ -358,6 +363,7 @@ export class SharedWorld {
   }
   activate(a,people,dt) {
     const active=new Set(people.flatMap(p=>Land.around(p.h)));
+    for(const shot of a.shots) if(shot.access) for(const key of Land.around(shot)) active.add(key);
     const pinned=new Set([...this.players.values()].map(p=>p.g.chapter));
     for(const key of active) for(const n of Land.needed(key)) {
       pinned.add(n);
@@ -406,6 +412,11 @@ export class SharedWorld {
       }
       a.heroes.push(h);
       const input=p.input, start=g.fx.length;
+      while(g.client>=6 && input.tap && input.tap<this.clock-dt-1e-9) {
+        p.lastHit={press:input.press,accepted:false};
+        input.tap=input.hit=false;
+        if(input.queue?.length) Object.assign(input,input.queue.shift());
+      }
       const fired=a.shots.length;
       stepHero(g,h,input.tap ? {...input,holding:input.hit,hit:true} : input,dt);
       if(h.dodge>0) { input.hit=false; input.queue=[]; }
@@ -481,7 +492,7 @@ export class SharedWorld {
       if (h.hp<=0) { g.down=2.2; h.shield=h.draw=0; p.input={}; g.fx.push(['down']); }
     }
     a.drops = a.drops.filter(d=>d.t>0);
-    if (standing && !people.some(p=>p.g.area===a.area && !p.g.down)) this.resetIfEmpty(a);
+    if ((!people.length || standing) && !people.some(p=>p.g.area===a.area && !p.g.down)) this.resetIfEmpty(a);
   }
   snapshot(p) {
     const g = p.g, a = this.place(g.area);
@@ -650,13 +661,17 @@ export class WorldSession {
     this.sockets.delete(ws);
     if (s.p) this.world.leave(s.p.key);
     try { ws.close(code,reason); } catch {}
-    if (!this.sockets.size) {
+    this.idle();
+  }
+  idle(force=false) {
+    if (!this.sockets.size && (force || !this.world.draining())) {
       clearInterval(this.timer);
       this.timer=null;
     }
   }
   stop(reason) {
     for (const ws of this.sockets.keys()) this.drop(ws,reason==='closed'?4008:4005,reason);
+    this.idle(true);
   }
   message(ws,text) {
     const s=this.sockets.get(ws);
@@ -702,6 +717,7 @@ export class WorldSession {
     this.last=now;
     const n=Math.ceil(dt*60);
     for(let i=0;i<n;i++) this.world.step(dt/n);
+    if(!this.sockets.size) return this.idle();
     if(now<this.next) return;
     this.next=now+100;
     for (const [ws,s] of this.sockets) {

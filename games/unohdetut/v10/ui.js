@@ -80,7 +80,7 @@ const strikes=[];
 let cancelled=false, hitPress=0, stick = null, taps = { hit: 0, dodge: 0, cast: 0 }, held = null;
 function letGo() { strikes.length=0; if(held!==null) cancelled=true; stick = null; held = null; taps = { hit: 0, dodge: 0, cast: 0 }; }
 function buttons() {
-  const r = LAND ? 40 : 44, x = W - SAFE.r - r - 18, y = H - SAFE.b - r - (LAND ? 18 : 40);
+  const r = LAND ? 40 : 68, x = W - SAFE.r - r - 18, y = H - SAFE.b - r - (LAND ? 18 : 40);
   const out = [{ id: 'hit', x, y, r }];
   if (game && game.sword) out.push({ id: 'dodge', x: x - r - 40, y: y + 12, r: 30 });
   if (game && (game.fire || game.heroes[0].path.special>=0)) out.push({ id: 'cast', x: x - 6, y: y - r - 40, r: 30 });
@@ -264,19 +264,24 @@ function hud(dt) {
     const {x,y,a}=lastStoryArrow;
     cx.save(); cx.translate(x,y); cx.rotate(a); cx.fillStyle = '#ffd45a'; cx.strokeStyle = 'rgba(12,16,32,.8)'; cx.lineWidth = 3; cx.beginPath(); cx.moveTo(13, 0); cx.lineTo(-8, -10); cx.lineTo(-3, 0); cx.lineTo(-8, 10); cx.closePath(); cx.stroke(); cx.fill(); cx.restore();
   }
+  for (const o of [h,...game.others || []]) {
+    const effect=o.shield?'Kilpi '+Math.ceil(o.shield):o.wordT>0?Saga.tree[o.action]?.[0]:null;
+    const at=effect && G3D.project(o.x,2.9,o.z);
+    if(at) text(effect,at[0],at[1],13,'#b1ffed','center');
+  }
   for (const o of game.others || []) {
     const at = G3D.project(o.x,2.4,o.z);
     if (at && Math.hypot(o.x-h.x,o.z-h.z)>0.5) text(o.name,at[0],at[1],13,'#b1ffed','center');
   }
   for (const f of game.foes) if (f.hp < f.maxHp && !KIND[f.kind].boss) { const q = G3D.project(f.x, 2.2, f.z); if (q) bar(q[0] - 18, q[1], 36, 4, f.hp / f.maxHp, '#ff7a5c'); }
-  if (boss) { const w = Math.min(300, W - 60), y = y0 + (LAND ? 40 : 44); text(KIND[boss.kind].name||'Hiiden hirvi', W / 2, y - 16, 14, '#d8ffe9', 'center'); bar(W / 2 - w / 2, y, w, 9, boss.hp / boss.maxHp, boss.st === 'stun' ? '#ffd45a' : '#58c98f'); }
+  if (boss) { const w = Math.min(300, W - 60), y = y0 + (LAND ? 40 : 68); text(KIND[boss.kind].name||'Hiiden hirvi', W / 2, y - 16, 14, '#d8ffe9', 'center'); bar(W / 2 - w / 2, y, w, 9, boss.hp / boss.maxHp, boss.st === 'stun' ? '#ffd45a' : '#58c98f'); }
   nums = nums.filter(n => (n.t -= dt) > 0);
   for (const n of nums) { const q = G3D.project(n.x, 2 + (0.8 - n.t) * 1.6, n.z); if (q) { cx.globalAlpha = Math.min(1, n.t * 3); text(n.s, q[0], q[1], 17, n.c, 'center', 800); cx.globalAlpha = 1; } }
   if (msgT > 0) { msgT -= dt; cx.globalAlpha = Math.min(1, msgT * 2); let s = 21; cx.font = `800 ${s}px system-ui,sans-serif`; while (s > 13 && cx.measureText(msg).width > W - 30) cx.font = `800 ${--s}px system-ui,sans-serif`; text(msg, W / 2, LAND ? H - SAFE.b - 26 : H * 0.3, s, '#ffe9a8', 'center', 800); cx.globalAlpha = 1; }
   if (stick) { cx.globalAlpha = 0.4; cx.fillStyle = '#fff'; cx.beginPath(); cx.arc(stick.x0, stick.y0, STICK * 1.25, 0, TAU); cx.fill(); cx.globalAlpha = 0.8; cx.beginPath(); cx.arc(stick.x, stick.y, 22, 0, TAU); cx.fill(); cx.globalAlpha = 1; }
   const s = spotNear(game, h);
   for (const b of buttons()) {
-    if (b.id === 'hit') { if (s && !foeClose()) round(b, '#c9962b', '', s.label); else if (game.sword) round(b, h.swing > 0 ? '#ff9a5a' : '#c9422b', Saga.kind(h.path)===2?"🏹":Saga.kind(h.path)===3?"✧":"⚔️", Saga.kind(h.path)===2?"Ammu":Saga.kind(h.path)===3?"Riimu":"Lyö"); }
+    if (b.id === 'hit') { if (s && !foeClose()) round(b, '#c9962b', '', s.label); else if (game.sword) round(b, h.swing > 0 ? '#ff9a5a' : '#c9422b', Saga.kind(h.path)===2?"🏹":Saga.kind(h.path)===3?"✧":"⚔️", Saga.kind(h.path)===2?"Ammu":Saga.kind(h.path)===3?"Riimu":"Lyö", h.draw?1-h.draw/.26:undefined); }
     else if (b.id === 'dodge') round(b, '#3e5f9e', '💨', 'Väistä', 1 - h.dodgeCd / HERO.dodgeCd);
     else {
       const row=Saga.tree[h.path.special], ok=!row || Saga.usable(h.path);

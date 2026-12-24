@@ -180,7 +180,7 @@ const Satchel=(()=>{
           grid.className='empty';
           grid.textContent='Saat varusteita taisteluista ja tehtävistä.';
         }
-        note='Napauta esinettä vertaillaksesi. Maailma ei pysähdy.';
+        note=game.sword?'Pidä jousta pohjassa vahvaan laukaukseen. Sauva osuu ryhmään.':'Napauta esinettä vertaillaksesi. Maailma ei pysähdy.';
       } else {
         const offer=selected==='offer', potion=selected==='potion';
         const x=offer?b.offer:b.bag[selected];
