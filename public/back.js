@@ -310,6 +310,22 @@
     'style="display:block;box-sizing:border-box;width:100%;margin:10px 0;padding:0;border:0;box-shadow:none;background:none;accent-color:#7cc4ff;height:28px">' +
     '<button id="ai-pelit-aani-mykista" type="button" style="' + BIG + 'padding:9px;font-size:14px;background:rgba(255,255,255,.14)"></button>' +
     '<div style="margin:8px 0 0;font-size:12px;opacity:.75">Kavereiden puhe ei hiljene.</div>';
+  var music = window.AiPelitTausta;
+  if (music) {
+    var musicBtn = document.createElement('button');
+    musicBtn.type = 'button';
+    musicBtn.id = 'ai-pelit-musiikki';
+    musicBtn.style.cssText = BIG + 'margin-top:8px;font-size:14px;background:#22546b';
+    var showMusic = function () {
+      musicBtn.textContent = music.enabled ? '♫ Musiikki päällä' : '♫ Musiikki pois';
+      musicBtn.setAttribute('aria-pressed', String(music.enabled));
+    };
+    musicBtn.onclick = function () { music.enabled = !music.enabled; showMusic(); };
+    showMusic();
+    panel.insertBefore(musicBtn, panel.lastChild);
+    panel.style.maxHeight = 'calc(100% - 60px)';
+    panel.style.overflowY = 'auto';
+  }
   var home = panel.querySelector('#ai-pelit-takaisin');
   home.href = a.href;
   box.appendChild(a);

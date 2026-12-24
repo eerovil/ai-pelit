@@ -103,8 +103,9 @@ and sharp depth (`lib/grafiikka-3`) every 3D game's next version takes, and meas
 
 ## Sound effects
 
-Recorded sounds come from the newest `public/lib/aanet-<N>/` and are played by name; only CC0,
-no crowd noise, nothing loud (#337). Connect nothing to `ctx.destination` before `back.js` has
+Recorded sounds come from the newest `public/lib/aanet-<N>/` and are played by name.
+Downloads must be CC0. Owner-approved generated effects and instrumental themes follow #736.
+No crowd noise, nothing loud (#337). Connect nothing to `ctx.destination` before `back.js` has
 run. Read [docs/agents/sound.md](docs/agents/sound.md) first.
 
 ## Before you mark the pull request ready
