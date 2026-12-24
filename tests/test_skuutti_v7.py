@@ -5,7 +5,7 @@ import pytest
 
 from conftest import ROOT, turn
 
-URL = "games/skuutti/v6/"
+URL = "games/skuutti/v7/"
 SOUNDS = ['suhahdus', 'lasku', 'onnistui', 'rima', 'voitto', 'tappio', 'rullaus']
 
 # Every AiPelitAanet.play() call, with whether it played, in window.heard.
@@ -480,4 +480,4 @@ from test_hiljaiset_aanet import opens_and_plays_with_the_quiet_library, real  #
 
 
 def test_it_opens_and_plays_with_the_quiet_library(real, context):
-    opens_and_plays_with_the_quiet_library(real, context, "games/skuutti/v6")
+    opens_and_plays_with_the_quiet_library(real, context, "games/skuutti/v7")

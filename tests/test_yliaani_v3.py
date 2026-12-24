@@ -9,7 +9,7 @@ import pytest
 
 from conftest import ROOT, turn
 
-URL = "games/yliaani/v2/"
+URL = "games/yliaani/v3/"
 KEY = "ai-pelit:yliaani:"
 # An empty course: only what a test puts there.
 EMPTY = "const empty = o => { const g = newGame(1); g.objs = []; g.made = 1e6; return Object.assign(g, o); };"

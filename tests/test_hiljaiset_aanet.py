@@ -15,13 +15,13 @@ from conftest import ROOT, Site, wait_for_worker
 
 VERSIONS = [
     "games/aitajuoksu/v14", "games/areena/v10", "games/curling/v6", "games/hiihto/v18",
-    "games/jaan-alla/v11", "games/jalkapallo/v5", "games/kaahari/v8", "games/kaaosrata/v8",
+    "games/jaan-alla/v11", "games/jalkapallo/v5", "games/kaahari/v9", "games/kaaosrata/v8",
     "games/keihas/v21", "games/kirkkis/v11", "games/korkeushyppy/v18", "games/kuula/v15",
     "games/lentopallo/v8", "games/makihyppy/v15", "games/molkky/v8", "games/moukari/v17",
     "games/orava/v8", "games/pallorata/v9", "games/pilkki/v6", "games/pituushyppy/v21",
-    "games/puhelinkoppi/v11", "games/seivashyppy/v19", "games/skuutti/v6", "games/sormiskeitti/v11",
+    "games/puhelinkoppi/v11", "games/seivashyppy/v19", "games/skuutti/v7", "games/sormiskeitti/v12",
     "games/tikka/v8", "games/trampoliini/v12", "games/voimistelu/v14", "games/vuoristorata/v5",
-    "games/yoajo/v23", "games/last-signal/v16", "games/vauvan-syotto/v5",
+    "games/yoajo/v24", "games/last-signal/v16", "games/vauvan-syotto/v5",
 ]
 
 # The field events' newest versions, whose "📣 Kannusta" chime Eero found too loud (#355).

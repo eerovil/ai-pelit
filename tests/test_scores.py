@@ -14,10 +14,10 @@ ADMIN_KEY = "avain"
 
 # The newest version of each game played here: the high-score library working in the game as it is.
 PUHELINKOPPI = "games/puhelinkoppi/v11/"
-SORMISKEITTI = "games/sormiskeitti/v11/"
+SORMISKEITTI = "games/sormiskeitti/v12/"
 HIIHTO = "games/hiihto/v18/"
 PIANO = "games/piano/v12/"
-VUORISTORATA = "games/vuoristorata/v13/"
+VUORISTORATA = "games/vuoristorata/v14/"
 
 # Plays one Sormiskeitti round synchronously through the game's own step(), so the result does not
 # hang on frame timing. `push` is frames between pushes; `trick` adds a late ollie and a let-go at the top.
