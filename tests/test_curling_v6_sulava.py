@@ -92,6 +92,37 @@ def phones(site, browser, names=("Eero", "Aino"), *, clock=False):
     return pages
 
 
+def timed_phones(site, browser, names=("Eero", "Aino"), *, controlled=True):
+    # Step all phones together. A stalled relay otherwise stretches the simulated
+    # network delay beyond the 250 ms the track can extrapolate. The Chromium
+    # pause cases still exercise the browser's native sub-millisecond clock.
+    pages = phones(site, browser, names, clock=controlled)
+    if controlled:
+        start = datetime.now(timezone.utc) + timedelta(seconds=1)
+        for p in pages:
+            p.clock.pause_at(start)
+
+    def advance(duration):
+        if not controlled:
+            pages[0].wait_for_timeout(duration)
+            return
+        for elapsed in range(0, duration, 16):
+            for p in pages:
+                p.clock.run_for(min(16, duration - elapsed))
+
+    def until(page, condition, timeout=10000):
+        if not controlled:
+            page.wait_for_function(condition, timeout=timeout)
+            return
+        for _ in range(timeout // 16):
+            advance(16)
+            if page.evaluate(condition):
+                return
+        pytest.fail(condition)
+
+    return pages, advance, until
+
+
 def glides(page, steady=False, stalls=()):
     """The speed over each two drawn frames while it moved: never far from the speed around it (a stone slows down
     as it slides), and for the dragged broom about the same throughout. With `stalls` (the host's, on its clock),
@@ -141,13 +172,13 @@ def test_a_sliding_stone_glides_on_a_guest(site, browser):
 def test_a_friends_aim_glides_on_the_host(site, browser):
     """Aino drags the broom, sending it 10 times a second: the host's screen draws it gliding, while its rules (and
     the rows it sends on) keep the newest spot she sent."""
-    host, aino = phones(site, browser)
+    (host, aino), _, until = timed_phones(site, browser)
     aino.evaluate(JITTER)
     host.evaluate("""() => { window.__rule = []; AiPelitRooms.on('message', m => {
       if (m.t === 'aim') window.__rule.push([m.x, aim.x, m.ck - aimTr.time]); }); }""")
     host.evaluate(SAMPLE, AIM)
     aino.evaluate(DRAG)
-    host.wait_for_function("window.__xs.length >= 200", timeout=20000)
+    until(host, "window.__xs.length >= 200", timeout=20000)
     aino.evaluate("drag.id = null")
     glides(host, steady=True)
     rule = host.evaluate("window.__rule")
@@ -160,12 +191,12 @@ def test_a_friends_aim_glides_on_the_host(site, browser):
 
 def test_a_friends_aim_glides_on_a_third_phone_too(site, browser):
     """The host sends Aino's aim on with her own clock, unevenly late, so Ville's phone draws it as smoothly."""
-    host, aino, ville = phones(site, browser, names=("Eero", "Aino", "Ville"))
+    (host, aino, ville), _, until = timed_phones(site, browser, names=("Eero", "Aino", "Ville"))
     host.evaluate(JITTER)
     aino.evaluate(JITTER)
     ville.evaluate(SAMPLE, AIM)
     aino.evaluate(DRAG)
-    ville.wait_for_function("window.__xs.length >= 200", timeout=20000)
+    until(ville, "window.__xs.length >= 200", timeout=20000)
     aino.evaluate("drag.id = null")
     assert ville.evaluate("aimSrc") == "f"
     glides(ville, steady=True)
@@ -261,36 +292,11 @@ DRAG_STEPS = """() => { drag.id = 99; aim.x = -1.5; const u = window.guestUpdate
 
 
 def pause_phones(site, browser, ms):
-    # Keep Chromium's native sub-millisecond clock in its cases. For the whole-ms
-    # cases step both phones together so runner stalls cannot stretch the 250 ms
-    # between pause notices beyond the track's extrapolation limit.
-    pages = phones(site, browser, clock=ms)
-    if ms:
-        start = datetime.now(timezone.utc) + timedelta(seconds=1)
-        for p in pages:
-            p.clock.pause_at(start)
-            p.evaluate(WHOLE_MS)
+    pages, advance, until = timed_phones(site, browser, controlled=ms)
     for p in pages:
+        if ms:
+            p.evaluate(WHOLE_MS)
         p.evaluate(PAUSE)
-
-    def advance(duration):
-        if not ms:
-            pages[0].wait_for_timeout(duration)
-            return
-        for elapsed in range(0, duration, 16):
-            for p in pages:
-                p.clock.run_for(min(16, duration - elapsed))
-
-    def until(page, condition):
-        if not ms:
-            page.wait_for_function(condition, timeout=10000)
-            return
-        for _ in range(10000 // 16):
-            advance(16)
-            if page.evaluate(condition):
-                return
-        pytest.fail(condition)
-
     return pages[0], pages[1], advance, until
 
 
