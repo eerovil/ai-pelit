@@ -1,8 +1,8 @@
 'use strict';
-// Kameleontti v1 (#713): the computer's players. They walk, hide, paint, look and shoot through the same
+// Kameleontti v2 (#713): the computer's players. They walk, hide, paint, look and shoot through the same
 // rules as people. A seeker does not know where anyone is: it grows suspicious of what it can see, faster
 // the worse the hider's colours match, the closer it is and the more it moves.
-const AI = { see: 2.8, prop: 0.65, move: 0.9, wrong: 26 };   // tuned with tests/test_kameleontti_v1.py's rounds
+const AI = { see: 2.8, prop: 0.65, move: 0.9, wrong: 26 };   // tuned with tests/test_kameleontti_v2.py's rounds
 function aiRound(w) {
   const r = rng(w.seed * 31 + w.round * 7 + 5), grid = newGrid(w.solids, 0.27), reach = flood(grid, START[0], START[1]), taken = [];
   const walk = i => grid[i] && reach[i] >= 0;

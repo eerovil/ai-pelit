@@ -1,5 +1,5 @@
 'use strict';
-// Kameleontti v1 (#713): the fingers, the paint view, the menus, the saves, the sounds, the 2D layer
+// Kameleontti v2 (#713): the fingers, the paint view, the menus, the saves, the sounds, the 2D layer
 // over the 3D picture and the main loop. Alone the phone runs the whole round; with friends net.js does.
 const c = document.getElementById('c'), cx = c.getContext('2d'), $ = id => document.getElementById(id);
 let W = 360, H = 640, DPR = 1, SAFE_T = 0, SAFE_B = 0, SAFE_L = 0, SAFE_R = 0, LAND = false, wasLand = null;

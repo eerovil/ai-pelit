@@ -1,4 +1,4 @@
-"""Kameleontti v1 with friends (#713): the host runs the round, each phone moves and paints its own player.
+"""Kameleontti v2 with friends (#713): the host runs the round, each phone moves and paints its own player.
 
 What the design asks of the code: the same paint and the same things on every phone, also after a
 reload; a guest's miss costs five seconds once however many times it is sent; a found guest seeks;
@@ -12,7 +12,7 @@ import pytest
 from conftest import ROOT
 from test_rooms_lib import Relay
 
-URL = "games/kameleontti/v1/"
+URL = "games/kameleontti/v2/"
 QUIET = "() => { window.aiStep = () => ({ mx: 0, mz: 0 }); }"
 
 

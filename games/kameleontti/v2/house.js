@@ -1,5 +1,5 @@
 'use strict';
-// Kameleontti v1 (#713): the house in plain numbers, with no drawing. One floor of five rooms, open
+// Kameleontti v2 (#713): the house in plain numbers, with no drawing. One floor of five rooms, open
 // above like a doll's house, full of furniture made of boxes. The colour at any point of any surface
 // comes from patColor() alone: draw3d.js paints its textures with it, a finger picks a colour with it
 // and the computer judges with it how well a hider matches, so the three can never disagree.

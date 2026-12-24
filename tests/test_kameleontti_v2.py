@@ -1,4 +1,4 @@
-"""Kameleontti v1 (#713): hide by painting yourself like the wall behind you, or in Prop hunt by
+"""Kameleontti v2 (#713): hide by painting yourself like the wall behind you, or in Prop hunt by
 turning into a thing of the house.
 
 What the owner chose is pinned here: both modes, the brush and the fill, a found hider becomes a
@@ -14,7 +14,7 @@ from PIL import Image
 
 from conftest import ROOT, turn
 
-URL = "games/kameleontti/v1/"
+URL = "games/kameleontti/v2/"
 KEY = "ai-pelit:kameleontti:"
 TOUCH = """([t, id, x, y]) => document.getElementById('c').dispatchEvent(new PointerEvent(t,
   { pointerId: id, clientX: x, clientY: y, bubbles: true, pointerType: 'touch' }))"""
