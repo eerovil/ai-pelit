@@ -2335,6 +2335,41 @@ def test_delayed_maiden_dodge(site, context):
     assert not p.errors
 
 
+def test_delayed_blade(site, context):
+    """L2 Start a hit locally and escape two sweeps using only phone warnings."""
+    p = open_game(site, context, save(q=8, lvl=25), simulate=False)
+    delayed_world(p, 200)
+    p.tap('#go')
+    p.wait_for_function('!!window.player')
+    result = p.evaluate("""async()=>{
+      await Promise.all([2,3,4,5,6,7,8].map(Chapters.load));
+      sim.change(player,()=>{
+        Object.assign(player.g,{chapter:8,q:2,first:1,seen:1});
+        Object.assign(player.h,{x:mid(51),z:mid(-356)});
+        return true;
+      });
+      const hp=player.h.hp, rolls=[], strikes=[];
+      let swung=null, previous, rolledSide;
+      for(let i=0;i<420 && strikes.length<2;i++){
+        const f=game.foes.find(o=>o.kind==='ahneus'), h=game.heroes[0];
+        const side=f?.casts?.[0]?.side;
+        const move=side && side*(h.x-f.x)>-.8;
+        const dodge=move && rolledSide!==side;
+        const hit=!!f && swung===null;
+        if(game.chapter===8) WorldLink.tick({hit,dodge:!!dodge,mx:move?-side:0},1/60);
+        if(hit) swung=h.swing>0;
+        if(dodge) { rolledSide=side; rolls.push(h.dodge>0?side:0); }
+        network();
+        const blade=sim.place('maa').foes.find(o=>o.kind==='ahneus');
+        if(previous && !blade?.casts) strikes.push([previous,hp-player.h.hp]);
+        previous=blade?.casts?.[0]?.side;
+      }
+      return {swung,rolls,strikes};
+    }""")
+    assert result == dict(swung=True, rolls=[1,-1], strikes=[[1,0],[-1,0]])
+    assert not p.errors
+
+
 @pytest.mark.parametrize("width,height", [(360,740),(740,360)])
 def test_lid_choice(site, context, width, height):
     """L1/L2/L3 Walk from the old mill through the whole chapter by touch."""
