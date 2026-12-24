@@ -49,7 +49,8 @@ function runScript(sc, dt) {
 const S = window.AiPelitAanet;
 const SOUNDS = ['tomahdys', 'osuma', 'metalli', 'puu', 'potku', 'suhahdus', 'loiskis', 'naksu', 'valinta', 'onnistui',
   'hyppy', 'boing', 'jousi', 'putoaminen', 'lasi', 'torvi', 'jaa', 'narina', 'kupla', 'pop', 'rouske', 'nams', 'royhtays',
-  'pruut', 'litsahdus', 'lusikka', 'lintu', 'jarru', 'lasku', 'askel', 'voitto', 'humina'];
+  'pruut', 'litsahdus', 'lusikka', 'lintu', 'jarru', 'lasku', 'askel', 'voitto', 'humina',
+  'hiekka', 'kuplat', 'gongi', 'ketju', 'kaiku', 'syvyys', 'halytys', 'rullaus'];
 if (S) S.load(SOUNDS);
 const heard = [];   // the last sounds asked for, so a test can see what a gag played
 function snd(name, vol = 0.6, rate = 1) {
@@ -84,7 +85,7 @@ function babble(pitch, n, up = 0) {
 
 // ---- Save: how far the player is and which gags they have found.
 const KEY = 'ai-pelit:noyhta:tallenne';
-const LAST = 11, SEEN = 'kolo:juusto'; // the last scene; the joke that ended version 1
+const LAST = 17, SEEN = [['kolo:juusto', 6], ['katto:pala', 12]]; // the last scene; the jokes that once ended the game, and the scene that now follows
 const save = { nyt: 0, auki: 0, gagit: {} };
 function loadSave() {
   try {
@@ -93,7 +94,7 @@ function loadSave() {
     const n = v => (Number.isInteger(v) ? clamp(v, 0, LAST) : 0);
     save.auki = n(d.auki); save.nyt = Math.min(n(d.nyt), save.auki);
     if (d.gagit && typeof d.gagit === 'object') for (const k in d.gagit) if (d.gagit[k] === 1) save.gagit[k] = 1;
-    if (save.gagit[SEEN] && save.auki < 6) { save.auki = 6; if (!save.nyt) save.nyt = 6; } // saw the old ending: on to the yard
+    for (const [joke, next] of SEEN) if (save.gagit[joke] && save.auki < next) { save.auki = next; if (!save.nyt) save.nyt = next; } // saw an old ending: on to the next chapter
   } catch (e) { /* a broken or missing save is a new game */ }
 }
 function writeSave() { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch (e) { /* full or blocked */ } }

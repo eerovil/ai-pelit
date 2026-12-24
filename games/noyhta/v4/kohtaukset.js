@@ -18,7 +18,8 @@ function hop(o, h, d, x = o.x, y = o.y) { const x0 = o.x, y0 = o.y; return tw(d,
 function shiver(o, a, d) { const x0 = o.x; return tw(d, k => { o.x = x0 + (k === 1 ? 0 : Math.sin(k * d * 70) * a); }, ease.lin); }
 function* land(o, k = 0.35) { yield to(o, { sx: 1 + k, sy: 1 - k }, 0.07); yield to(o, { sx: 1, sy: 1 }, 0.25, ease.back); }
 function* say(o, d, mood, n = 4) { if (mood) o.mood = mood; babble(o === G.M ? 520 : 230, n, mood === 'pelko' ? 0.8 : 0); yield tw(d, k => { o.talk = k === 1 ? 0 : k * d + 0.01; }, ease.lin); }
-function rest(n, x) { const keep = { x: x === undefined ? n.x : x, look: [0.6, 0], bald: n.bald }; Object.assign(n, newHero(), keep); n.bald = 0; }
+const ground = () => (G.sc && G.sc.floor) || FLOOR; // where the cast stands in this scene
+function rest(n, x) { const keep = { x: x === undefined ? n.x : x, y: ground(), look: [0.6, 0], bald: n.bald }; Object.assign(n, newHero(), keep); n.bald = 0; }
 function* faint(n) { n.mood = 'pyorys'; yield to(n, { rot: -1.5 * n.dir, y: FLOOR - 4 }, 0.3, ease.in); snd('tomahdys', 0.5); emit('tahti', n.x, n.y - 40, 5); yield 1; yield to(n, { rot: 0, y: FLOOR }, 0.3, ease.back); }
 // Things that cannot be done yet: no gag to collect, but the hero shows why.
 const NOPE = {
