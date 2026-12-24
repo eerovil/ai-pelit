@@ -77,13 +77,26 @@ const WorldLink = (() => {
       let name='';
       try { name=localStorage.getItem('ai-pelit:_pelaaja:nimi'); } catch {}
       seq=0; sent=''; next=0; pending={}; previousInput={};
-      const greeting={v:3,key:game.key,name,outfit:AiPelitOutfits.current()?.id,save:pack(game)};
+      const greeting={v:4,key:game.key,name,outfit:AiPelitOutfits.current()?.id,save:pack(game)};
       send({},greeting);
     };
-    ws.onmessage=e=>{
+    let latest;
+    ws.onmessage=async e=>{
       if (ws!==socket) return;
       arm(ws);
       const state=JSON.parse(e.data);
+      latest=state;
+      const n=state.save.story.chapter;
+      if(!Chapters.get(n)) {
+        ready=false;
+        notice('Ladataan lukua…');
+        try { await Chapters.load(n); }
+        catch {
+          if(socket===ws && latest===state) stop('Luku ei latautunut. Avaa peli uudelleen.');
+          return;
+        }
+        if(socket!==ws || latest!==state) return;
+      }
       ready=true; attempts=0; slow=state.slow;
       notice('');
       receive(state);
@@ -100,6 +113,7 @@ const WorldLink = (() => {
       if (!pause && inp[action] && !previousInput[action]) pending[action]=true;
     }
     previousInput=inp;
+    if (pending.finish) m.finish=pending.finish;
     if (pending.hit) m.hit=true;
     const key=JSON.stringify(m);
     if (!hello && !pending.dodge && !pending.cast && sent===key) return;
@@ -185,5 +199,5 @@ const WorldLink = (() => {
     waiting=++seq;
     socket.send(JSON.stringify({seq,action,rev:game.rev}));
   }
-  return {start,tick,draw,receive,choose,stop,get waiting(){return waiting;},get ready(){return ready;}};
+  return {start,tick,draw,receive,choose,stop,finish:id=>{if(ready) pending.finish=id;},get waiting(){return waiting;},get ready(){return ready;}};
 })();

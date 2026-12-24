@@ -14,6 +14,7 @@ const Chapters=(()=>{
         AREAS[id(n,local)]={...area,chapter:n,theme:area.theme||local,
           north:link(area.north),south:link(area.south)};
       }
+      Object.assign(KIND,chapter.enemies);
       loaded.set(n,chapter);
     }
     return loaded.get(n);
@@ -23,6 +24,27 @@ const Chapters=(()=>{
     if(key.includes(':')) get(Number(key.split(':')[0]));
     return Object.hasOwn(AREAS,key)?AREAS[key]:null;
   }
-  return {get,area,id,add:(n,factory)=>factories.set(n,factory)};
+  function unlocked(g,key) {
+    const a=area(key);
+    if(!a) return false;
+    const n=a.chapter||1;
+    return n<(g.chapter||1) || n===(g.chapter||1) && (a.requires||0)<=g.q;
+  }
+  // The phone needs the next file only at the crossing or on direct resume.
+  // Never look up a URL from a save or a socket.
+  const pending=new Map();
+  function load(n) {
+    if(get(n)) return Promise.resolve();
+    if(n!==2) return Promise.reject(Error('Unknown chapter'));
+    if(!pending.has(n)) pending.set(n,new Promise((resolve,reject)=>{
+      const script=document.createElement('script');
+      script.onload=()=>get(n)?resolve():reject(Error('Missing chapter'));
+      script.onerror=reject;
+      script.src='chapter2.js';
+      document.head.append(script);
+    }).finally(()=>pending.delete(n)));
+    return pending.get(n);
+  }
+  return {get,load,area,id,unlocked,add:(n,factory)=>factories.set(n,factory)};
 })();
 if (typeof window==='undefined') globalThis.Chapters=Chapters;

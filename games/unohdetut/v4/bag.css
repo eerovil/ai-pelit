@@ -9,7 +9,7 @@
 #journal nav button{flex:1}
 #journal button.selected,#journal #resume{background:#955028;border-color:#f2b25f;color:white}
 #journal #resume{padding-inline:10px}
-#journal main{display:grid;gap:10px}
+#journal main{display:grid;gap:10px;min-height:0;overflow-y:auto;touch-action:pan-y}
 #journal article{display:grid;gap:6px;align-content:start}
 #journal article button{text-align:left;padding-inline:12px}
 #journal p{margin:0;font:16px/1.26 Georgia;color:#ffdf99}

@@ -1,4 +1,4 @@
-"""Unohdetut v3 (#721): chapter 1 of the big role-playing game.
+"""Unohdetut v4 (#722): chapters 1 and 2 of the big role-playing game.
 
 The rules (world.js, foes.js, chapters.js are plain functions) are tested in the page on games of their
 own, the rest by playing with fingers. Case numbers (A1...) are the acceptance cases on the issue."""
@@ -10,7 +10,7 @@ import pytest
 from conftest import ROOT, turn
 
 pytestmark = pytest.mark.alone
-URL = "games/unohdetut/v3/"
+URL = "games/unohdetut/v4/"
 KEY = "ai-pelit:unohdetut:"
 FINGER = """([t, id, x, y]) => document.getElementById('c').dispatchEvent(new PointerEvent(t,
   { pointerId: id, clientX: x, clientY: y, bubbles: true, pointerType: 'touch' }))"""
@@ -33,23 +33,23 @@ function brain(g, o = {}) {
   if (o.still) return { mx: 0, mz: 0, hit: true };
   const side = (dx, dz, ox, oz) => { let s = ox * -dz + oz * dx >= 0 ? 1 : -1; if (solidAt(g, h.x - dz * s * 3, h.z + dx * s * 3)) s = -s; return { mx: -dz * s, mz: dx * s }; };
   if (o.dodge !== false) for (const f of foes) {
-    if (f.st === 'act' && f.kind === 'hirvi' && far(f) < 9 && Math.abs((h.x - f.x) * -f.dz + (h.z - f.z) * f.dx) < 2.4 && (h.x - f.x) * f.dx + (h.z - f.z) * f.dz > 0) return Object.assign(side(f.dx, f.dz, h.x - f.x, h.z - f.z), { dodge: far(f) < 6 });
+    if (f.st === 'act' && KIND[f.kind].boss && far(f) < 9 && Math.abs((h.x - f.x) * -f.dz + (h.z - f.z) * f.dx) < 2.4 && (h.x - f.x) * f.dx + (h.z - f.z) * f.dz > 0) return Object.assign(side(f.dx, f.dz, h.x - f.x, h.z - f.z), { dodge: far(f) < 6 });
     if (f.st !== 'wind' || f.t > f.t0 - react) continue;
-    const d = far(f), round = f.kind === 'kanto' ? SLAM : f.kind === 'hirvi' && f.move === 'stomp' ? STOMP : 0;
+    const d = far(f), round = (KIND[f.kind].ai||f.kind) === 'kanto' ? SLAM : KIND[f.kind].boss && f.move === 'stomp' ? STOMP : 0;
     if (round) { if (d < round + 0.8) return { mx: (h.x - f.x) / d, mz: (h.z - f.z) / d, dodge: f.t < 0.45 }; }
-    else if (f.kind === 'susi' && d < 5) return Object.assign(side(f.dx, f.dz, h.x - f.x, h.z - f.z), { dodge: f.t < 0.25 });
-    else if (f.kind === 'hirvi') return f.t < 0.32 ? Object.assign(side(f.dx, f.dz, h.x - f.x, h.z - f.z), { dodge: d < 9 }) : { mx: 0, mz: 0 };
+    else if ((KIND[f.kind].ai||f.kind) === 'susi' && d < 5) return Object.assign(side(f.dx, f.dz, h.x - f.x, h.z - f.z), { dodge: f.t < 0.25 });
+    else if (KIND[f.kind].boss) return f.t < 0.32 ? Object.assign(side(f.dx, f.dz, h.x - f.x, h.z - f.z), { dodge: d < 9 }) : { mx: 0, mz: 0 };
   }
   if (o.dodge !== false) for (const s of g.shots) if (!s.mine) { const ax = h.x - s.x, az = h.z - s.z, al = ax * s.dx + az * s.dz; if (al > 0 && al < 4 && Math.abs(ax * -s.dz + az * s.dx) < 1.2) return Object.assign(side(s.dx, s.dz, ax, az), { dodge: al < 2 }); }
   const f = foes[0];
   if (f) {
-    const d = far(f) - KIND[f.kind].r, boss = f.kind === 'hirvi';
+    const d = far(f) - KIND[f.kind].r, boss = KIND[f.kind].boss;
     if (boss && f.st !== 'stun' && o.dodge !== false) return d < 5 ? { mx: (h.x - f.x) / (d || 1), mz: (h.z - f.z) / (d || 1) } : { mx: 0, mz: 0 };
     return Object.assign(d > 1.4 ? toward(g, h, f.x, f.z) : { mx: 0, mz: 0 }, { hit: d < 1.9, cast: g.fire && (boss ? f.st === 'stun' : d > 2 && d < 7) });
   }
   if (h.hp < hpAt(h.lvl) * 0.7) { const F = cellsOf(g.area, 'F').map(([x, z]) => ({ x: mid(x), z: mid(z) })).sort((a, b) => far(a) - far(b))[0]; if (F) return far(F) < 2.1 ? { mx: 0, mz: 0 } : toward(g, h, F.x, F.z); }
   const p = goalSpot(g); if (!p) return { mx: 0, mz: 0 };
-  const s = spotNear(g, h), want = SPOTS.some(q => q.area === g.area && q.x * CELL === p.x && q.z * CELL === p.z);
+  const s = spotNear(g, h), want = Chapters.get(AREAS[g.area].chapter||1).spots.some(q => q.area === g.area && q.x * CELL === p.x && q.z * CELL === p.z);
   if (want && s && s.x * CELL === p.x && s.z * CELL === p.z) return { mx: 0, mz: 0, talk: true };
   return Object.assign(toward(g, h, p.x, p.z), { cast: g.q === Q.RISUT && g.area === 'metsa' && far(p) < 7 });
 }
@@ -72,7 +72,7 @@ function fight(g) {
 }
 const bossFight = (lvl, seed, o) => {
   const g = newGame(); Object.assign(g, { q: Q.HIRVI, sword: true, fire: true, open: true, seed });
-  const h = g.heroes[0]; h.lvl = lvl; h.hp = h.maxHp = hpAt(lvl); h.damage = dmgAt(lvl); h.word = 3; enter(g, 'korpi', { x: mid(11), z: mid(8) }); g.foes = g.foes.filter(f => f.kind === 'hirvi');
+  const h = g.heroes[0]; h.lvl = lvl; h.hp = h.maxHp = hpAt(lvl); h.damage = dmgAt(lvl); h.word = 3; enter(g, 'korpi', { x: mid(11), z: mid(8) }); g.foes = g.foes.filter(f => KIND[f.kind].boss);
   const advance=fight(g);
   for (let i = 0; i < 60 * 240; i++) { advance(brain(g,o)); if (g.q === Q.ILPO) return { won: true, s: Math.round(g.t), hp: g.hpEnd }; if (g.down > 0) return { won: false, s: Math.round(g.t), left: g.foes[0].hp }; g.fx = []; }
   return { won: false, s: 240, left: (g.foes[0] || {}).hp };
@@ -117,7 +117,7 @@ def simulation(page):
       WorldLink.choose=action=>{world.command(p,{action,rev:game.rev}); WorldLink.receive(structuredClone(world.snapshot(p)));};
       document.getElementById('talk').addEventListener('pointerup',()=>{
         if (mode==='play' && p) {
-          world.command(p,{});
+          world.command(p,{finish:p.talk});
           WorldLink.receive(structuredClone(world.snapshot(p)));
         }
       });
@@ -268,7 +268,6 @@ def test_a4_every_place_the_game_keeps_can_be_walked_away_from(page):
 def test_a5_the_boss_asks_for_dodging(page):
     got = rules(page, """return { dodge: [3, 4, 5].flatMap(l => [1, 2, 3, 4].map(s => bossFight(l, s * 77, {}))),
       hit: [3, 4, 5].flatMap(l => [1, 2, 3].map(s => bossFight(l, s * 77, { dodge: false }))), still: [3, 4, 5].map(l => bossFight(l, 7, { still: true })) };""")
-    print(got)
     assert not any(r["won"] for r in got["still"] + got["hit"]), got
     assert all(r["won"] for r in got["dodge"]), got
     assert all(20 <= r["s"] <= 150 for r in got["dodge"]), got
@@ -303,7 +302,7 @@ def test_a_new_game_over_a_save_asks_twice(site, context):
 def test_a7_turning_the_phone_keeps_the_fight(site, context):
     page = open_game(site, context, save(rest={"area": "korpi", "x": 28.75, "z": 21}))
     page.click("#go")
-    page.wait_for_function("game.foes.some(f => f.kind === 'hirvi' && f.awake)")
+    page.wait_for_function("game.foes.some(f => KIND[f.kind].boss && f.awake)")
     page.evaluate("player.h.hp = 1e5; window.same = game; window.t0 = game.t")
     for size in ({"width": 740, "height": 360}, {"width": 360, "height": 640}):
         turn(page, size)
@@ -318,7 +317,7 @@ def test_a7_turning_the_phone_keeps_the_fight(site, context):
 
 def test_a9_falling_in_the_same_step_as_the_boss_is_a_win(page):
     got = rules(page, """const g = newGame(); Object.assign(g, { q: Q.HIRVI, sword: true, fire: true, open: true }); enter(g, 'korpi', { x: mid(11), z: mid(7) });
-      const h = g.heroes[0], b = g.foes.find(f => f.kind === 'hirvi'); h.hp = 1; b.hp = 1; b.half = b.awake = true; b.x = h.x; b.z = h.z - 1.5; b.st = 'act'; b.move = 'charge'; b.t = 4; b.dx = 0; b.dz = 1;
+      const h = g.heroes[0], b = g.foes.find(f => KIND[f.kind].boss); h.hp = 1; b.hp = 1; b.half = b.awake = true; b.x = h.x; b.z = h.z - 1.5; b.st = 'act'; b.move = 'charge'; b.t = 4; b.dx = 0; b.dz = 1;
       g.shots = [{ mine: true, owner:'test', step:g.q, x: b.x, z: b.z, dx: 0, dz: 1, v: 12, t: 1, dmg: 40 }]; fight(g)({});
       return [g.fx.map(f => f[0]).includes('ouch'), g.fx.map(f => f[0]).includes('name'), g.fx.map(f => f[0]).includes('down'), g.q === Q.ILPO, h.hp === hpAt(h.lvl)];""")
     assert got == [True, True, False, True, True]
@@ -408,7 +407,7 @@ def test_reconnect_during_smith_dialogue_never_grants_local_sword(site, context)
     p.evaluate("reply(); startTalk('paja')")
     p.wait_for_function("sent.some(m=>m.talk==='paja')")
     p.evaluate("ws.onclose({code:1006})")
-    p.wait_for_function('sent.filter(m=>m.v===3).length===2')
+    p.wait_for_function('sent.filter(m=>m.v===4).length===2')
     assert p.evaluate("sent.at(-1).talk===null && mode==='play' && $('talk').hidden")
     p.evaluate("""() => {
       reply(); startTalk('paja');
@@ -478,7 +477,7 @@ def test_v3_one_choice_waits_for_its_own_reply(site, context):
     }""")
     p.tap('#go')
     p.wait_for_function('window.sent.length===1')
-    assert p.evaluate('sent[0].v===3 && !sent[0].save.path')
+    assert p.evaluate('sent[0].v===4 && !sent[0].save.path')
     p.evaluate('reply()')
     p.tap('#bag')
     p.tap('[data-act="role3"]')
@@ -487,4 +486,69 @@ def test_v3_one_choice_waits_for_its_own_reply(site, context):
     p.evaluate('reply({seq:sent.find(m=>m.action).seq,ok:true},3)')
     p.tap('[data-act="skill0"]')
     assert p.evaluate('sent.filter(m=>m.action).length') == 2
+    assert not p.errors
+
+
+def test_lake_by_fingers(site, context):
+    page = open_game(site, context, save(q=8, lvl=4, rest={"area":"kyla","x":17,"z":17}))
+    page.click("#go")
+    got = page.evaluate(PLAY, ["game.chapter===2 && game.q===3 && mode==='play'", 300])
+    assert got["ok"], got
+    assert got["areas"] == ["kyla", "2:saari", "2:sydan", "2:selka"]
+    assert any("lainatulla" in line for line in got["said"])
+    assert any("KAIKU!" in line for line in got["said"])
+    print("lake seconds, falls, level", got["s"], got["falls"], got["lvl"])
+    page.reload()
+    page.click("#go")
+    assert page.evaluate("[game.chapter,game.q,game.area]") == [2,3,"2:selka"]
+    assert not page.errors
+
+
+def test_lake_file_only_at_crossing_and_failed_resume_preserves_save(site, context):
+    p = open_game(site, context)
+    assert p.evaluate("!Chapters.get(2)")
+    raw = save(story={"chapter":2,"step":1}, rest={"area":"2:sydan","x":17,"z":26})
+    p.evaluate("([key,value])=>localStorage.setItem(key,value)", [KEY+"tallennus",raw])
+    (site.root / URL / "chapter2.js").unlink()
+    p.reload()
+    p.wait_for_function("$('note').textContent.includes('ei latautunut')", timeout=4000)
+    assert p.is_disabled("#go") and p.is_disabled("#fresh")
+    assert p.evaluate("key=>localStorage.getItem(key)", KEY+"tallennus")==raw
+    assert not p.errors
+
+
+@pytest.mark.parametrize("width,height", [(360, 640), (740, 360)])
+def test_lake_swipe_all_fires(site, context, width, height):
+    p = open_game(site, context, save(q=8, rest={"area":"kyla","x":11.25,"z":28.75}),
+                  {"width":width, "height":height})
+    p.tap("#go")
+    p.evaluate("""() => {
+      Object.assign(player.g,{chapter:2,q:2});
+      const [[x,z]]=cellsOf("kyla","F");
+      Object.assign(player.h,{x:mid(x),z:mid(z)});
+      for (const id of [...Saga.fires(1), ...Saga.fires(2)]) Saga.visit(player.h.path,id,true);
+      WorldLink.receive(structuredClone(sim.snapshot(player)));
+    }""")
+    p.tap("#bag", timeout=2500)
+    p.tap('[data-act="tab3"]')
+    fires = p.locator('[data-act^="travel:"]')
+    assert fires.count() == 8
+    box = p.locator("#journal main").bounding_box()
+    top = box["y"] + 12
+    bottom = min(height, box["y"] + box["height"]) - 12
+    cdp = context.new_cdp_session(p)
+    for i in range(11):
+        point = {"x": width//2, "y": bottom - (bottom-top)*i/10}
+        cdp.send("Input.dispatchTouchEvent", {"type":"touchMove" if i else "touchStart", "touchPoints":[point]})
+    cdp.send("Input.dispatchTouchEvent", {"type":"touchEnd", "touchPoints":[]})
+    p.wait_for_function("""() => {
+      const main=document.querySelector('#journal main'), box=main.getBoundingClientRect();
+      return main.scrollTop>0 && box.bottom<=innerHeight &&
+        [...main.querySelectorAll('button')].every(b=>b.getBoundingClientRect().bottom<=box.bottom+1);
+    }""", timeout=2500)
+    destination = "metsa" if width == 360 else "2:selka"
+    button = p.locator(f'[data-act^="travel:{destination}/"]').last
+    pos = button.bounding_box()
+    p.touchscreen.tap(pos["x"]+20, pos["y"]+20)
+    assert p.evaluate("game.area") == destination
     assert not p.errors

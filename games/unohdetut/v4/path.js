@@ -14,7 +14,7 @@ const Saga = (() => {
     ['+3 nuoleen','+1 m lentoon','10 % nopeampi palautus'],
     ['+3 riimuun','+0,3 m räjähdykseen','+8 tulen sanaan']
   ];
-  const fresh = () => ({role:0,stats:[0,0,0],skills:[0,0,0],quests:[0,0],
+  const fresh = () => ({role:0,stats:[0,0,0],skills:[0,0,0],quests:Array(300).fill(0),
     potions:0,items:[0,0],weapon:0,coat:0,fires:'00'.repeat(100)});
   const left = (h,key) => h.lvl-1-h.path[key].reduce((a,b)=>a+b,0);
   function derive(h) {
@@ -26,11 +26,19 @@ const Saga = (() => {
   function loot(h,kind,area,chapter) {
     const b=h.path;
     b.potions++;
-    const slot=['susi','kanto'].includes(kind)?1:0;
-    b.items[slot]=Math.max(b.items[slot],Math.max(h.lvl,chapter)+(kind==='hirvi'?4:0));
-    if (area==='metsa') Saga.errands.forEach(({enemy},i)=>{
+    const slot=KIND[kind].coat || ['susi','kanto'].includes(kind)?1:0;
+    b.items[slot]=Math.max(b.items[slot],Math.max(h.lvl,chapter)+(KIND[kind].boss?4:0)+chapter-1);
+    if (area==='metsa' || chapter>1) tasks(chapter).forEach(({enemy,index:i})=>{
       if (kind===enemy && [1,2].includes(b.quests[i])) b.quests[i]++;
     });
+  }
+  function restore(path) {
+    const b=structuredClone(path);
+    while(b.quests.length<300) b.quests.push(0);
+    return b;
+  }
+  function tasks(n) {
+    return (Chapters.get(n).errands||[]).map((e,i)=>({...e,index:(n-1)*3+i,slot:e.slot??i}));
   }
   function camp(g,h) {
     const [x,z]=cellsOf(g.area,'F').find(([x,z])=>Math.hypot(mid(x)-h.x,mid(z)-h.z)<=2.4)||[];
@@ -68,7 +76,7 @@ const Saga = (() => {
   function act(g,h,a) {
     const b=h.path;
     if (typeof a!=='string') return false;
-    const i=Number(a.slice(-1));
+    const i=Number(a.startsWith('quest')?a.slice(5):a.slice(-1));
     if (/^role[123]$/.test(a) && !b.role && h.lvl>=2) b.role=i;
     else if (/^stat[012]$/.test(a) && left(h,'stats')>0) b.stats[i]++;
     else if (/^skill[012]$/.test(a) && b.role && left(h,'skills')>0 && (!i || b.skills[0])) b.skills[i]++;
@@ -83,12 +91,17 @@ const Saga = (() => {
     } else if (/^wear[01]$/.test(a) && b.items[i]) {
       const field=i?'coat':'weapon';
       b[field]=b[field]===b.items[i]?0:b.items[i];
-    } else if (/^quest[01]$/.test(a) && g.area==='kyla' && [0,3].includes(b.quests[i])) {
-      if (++b.quests[i]===4) b.items[i]=Math.max(h.lvl+3,b.items[i]+1);
+    } else if (/^quest[0-9]{1,3}$/.test(a) && [0,3].includes(b.quests[i])) {
+      const n=AREAS[g.area].chapter||1;
+      const task=tasks(n).find(e=>e.index===i);
+      if(!task || n===1 && g.area!=='kyla') return false;
+      const slot=task.slot;
+      if (++b.quests[i]===4) b.items[slot]=Math.max(h.lvl+3*n,b.items[slot]+1);
     } else if (a.startsWith('travel:') && camp(g,h)) {
       const dest=a.slice(7);
       if (!visit(b,dest) || dest===camp(g,h)) return false;
       const [area,x,z]=dest.split('/');
+      if (!Chapters.unlocked(g,area)) return false;
       if (area!=='kyla' && !g.sword || area==='korpi' && !g.open) return false;
       g.rest=restAt({...g,area},+x,+z);
       enter(g,area,g.rest);
@@ -104,9 +117,9 @@ const Saga = (() => {
       ranks(b.stats,3) && ranks(b.skills,3) && left({lvl,path:b},'stats')>=0 &&
       left({lvl,path:b},'skills')>=0 && (!b.skills.some(Boolean) || b.role && b.skills[0]) &&
       ranks(b.items,2) && count(b.weapon) && b.weapon<=b.items[0] && count(b.coat) && b.coat<=b.items[1] &&
-      count(b.potions) && ranks(b.quests,2) && b.quests.every(x=>x<=4) &&
+      count(b.potions) && (ranks(b.quests,2)||ranks(b.quests,300)) && b.quests.every(x=>x<=4) &&
       typeof b.fires==='string' && /^(?:[0-9a-f]{2}){100,}$/.test(b.fires);
   }
-  return {fires,visit,fresh,valid,left,derive,loot,camp,act,roles,trees,effects,errands:ERRANDS};
+  return {restore,tasks,fires,visit,fresh,valid,left,derive,loot,camp,act,roles,trees,effects,errands:ERRANDS};
 })();
 if (typeof window==='undefined') globalThis.Saga=Saga;

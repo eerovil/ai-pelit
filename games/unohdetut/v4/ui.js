@@ -115,6 +115,11 @@ function input() {
 // ---- Talking, and the cards that tell the story ----
 let lines = [], lineAt = 0, lineT = 0, talkTo = null, afterCard = null;
 function startTalk(id) {
+  if(id==='ilpo' && game.q===Q.LOPPU && !Chapters.get(2)) {
+    Chapters.load(2).catch(()=>say('Luku ei latautunut. Yritä uudelleen.',3));
+    say('Ladataan järveä… Puhu hetken päästä uudelleen.',3);
+    return;
+  }
   letGo(); lines = talk(id, game); talkTo = id; lineAt = 0;
   if (!lines.length) return;
   mode = 'talk'; $('talk').hidden = false; sfx('valinta', 0.25); showLine();
@@ -124,13 +129,19 @@ $('talk').addEventListener('pointerup', () => {
   if (mode !== 'talk' || performance.now() - lineT < 180) return;
   if (++lineAt < lines.length) { sfx('valinta', 0.15, 1.2); showLine(); return; }
   $('talk').hidden = true; mode = 'play';
+  WorldLink.finish(talkTo);
   talkTo = null;
 });
 function storyChanged({q,fire:word,sword}) {
   if (game.sword && !sword) say('Sait miekan! Lyö, ja väistä punaista.', 5);
   if (game.fire && !word) { say('Uusi sana: TULI', 4); sfx('nousu', 0.3); }
+  if(game.chapter>1) {
+    const chapter=Chapters.get(game.chapter);
+    if(game.q!==q && game.q===chapter.last) { song(); cards(chapter.end); }
+    return;
+  }
   if (game.q !== q && game.q === Q.MIEKKA) say('Miekka… Ilpo lupasi minulle miekan!', 4);
-  if (game.q !== q && game.q === Q.LOPPU) { song(); cards(THE_END); }
+  if (game.q !== q && game.q === Q.LOPPU) { Chapters.load(2).catch(()=>{}); song(); cards(THE_END); }
 }
 function cards(list, then) {
   letGo(); mode = 'card'; lines = list; lineAt = 0; afterCard = then || null; lineT = performance.now();
@@ -148,7 +159,7 @@ function showMenu() {
   const g = readSave(); sure = false; mode = 'menu'; game = g || newGame(); kept = '';
   $('menu').hidden = false; $('go').hidden = broken; $('go').textContent = g ? 'Jatka' : 'Aloita'; $('fresh').hidden = !g && !broken;
   $('fresh').textContent = broken ? 'Aloita alusta' : 'Uusi peli';
-  $('note').textContent = broken ? 'Tallennettua peliä ei voitu lukea. Se säilyy puhelimessa, mutta seikkailu alkaa alusta.' : g ? 'Taso ' + g.heroes[0].lvl + ' · ' + GOAL[g.q] : '';
+  $('note').textContent = broken ? 'Tallennettua peliä ei voitu lukea. Se säilyy puhelimessa, mutta seikkailu alkaa alusta.' : g ? 'Taso ' + g.heroes[0].lvl + ' · ' + Chapters.get(g.chapter||1).goals[g.q] : '';
 }
 function begin(isNew) {
   $('menu').hidden = true;
@@ -187,7 +198,7 @@ function happened() {
     else if (k === 'area') { letGo(); say(AREAS[game.area].name, 2.5); keep(); }
     else if (k === 'hint') say(x, 4);
     else if (k === 'burn') { say('Risukko suli! Tie korpeen on auki.', 4); keep(); }
-    else if (k === 'wake-foe' && a === 'hirvi') { say('Hiiden hirvi', 3); sfx('karhu', 0.4, 0.6); }
+    else if (k === 'wake-foe' && KIND[a].boss) { say(KIND[a].name||'Hiiden hirvi', 3); sfx('karhu', 0.4, 0.6); }
     else if (k === 'down') say('Kaaduit. Palaat tulen ääreen.', 2.2);
     else if (k === 'wake') { letGo(); keep(); }
     else if (k === 'name') {
@@ -221,7 +232,7 @@ function hud(dt) {
   bar(bx, top + 21, bw, 5, h.xp / xpFor(h.lvl), '#ffd45a'); text('Taso ' + h.lvl, bx + bw, top + 40, 13, '#ffe9a8', 'right');
   if (mode === 'talk' || mode === 'bag') return;
   const goal = goalSpot(game), y0 = LAND ? top + 6 : top + 86;
-  text('◆ ' + GOAL[game.q], LAND ? W / 2 - 40 : W / 2, y0, 15, '#fff', 'center', 600);
+  text('◆ ' + Chapters.get(game.chapter||1).goals[game.q], LAND ? W / 2 - 40 : W / 2, y0, 15, '#fff', 'center', 600);
   // The story's next place: an arrow at the edge of the picture, a drop over it when in view.
   const boss = game.foes.find(f => KIND[f.kind].boss && f.awake), p = goal && !boss && G3D.project(goal.x, 2.7, goal.z);
   if (p) {
@@ -233,7 +244,7 @@ function hud(dt) {
     if (at && Math.hypot(o.x-h.x,o.z-h.z)>0.5) text(o.name,at[0],at[1],13,'#b1ffed','center');
   }
   for (const f of game.foes) if (f.hp < f.maxHp && !KIND[f.kind].boss) { const q = G3D.project(f.x, 2.2, f.z); if (q) bar(q[0] - 18, q[1], 36, 4, f.hp / f.maxHp, '#ff7a5c'); }
-  if (boss) { const w = Math.min(300, W - 60), y = y0 + (LAND ? 40 : 44); text('Hiiden hirvi', W / 2, y - 16, 14, '#d8ffe9', 'center'); bar(W / 2 - w / 2, y, w, 9, boss.hp / boss.maxHp, boss.st === 'stun' ? '#ffd45a' : '#58c98f'); }
+  if (boss) { const w = Math.min(300, W - 60), y = y0 + (LAND ? 40 : 44); text(KIND[boss.kind].name||'Hiiden hirvi', W / 2, y - 16, 14, '#d8ffe9', 'center'); bar(W / 2 - w / 2, y, w, 9, boss.hp / boss.maxHp, boss.st === 'stun' ? '#ffd45a' : '#58c98f'); }
   nums = nums.filter(n => (n.t -= dt) > 0);
   for (const n of nums) { const q = G3D.project(n.x, 2 + (0.8 - n.t) * 1.6, n.z); if (q) { cx.globalAlpha = Math.min(1, n.t * 3); text(n.s, q[0], q[1], 17, n.c, 'center', 800); cx.globalAlpha = 1; } }
   if (msgT > 0) { msgT -= dt; cx.globalAlpha = Math.min(1, msgT * 2); let s = 21; cx.font = `800 ${s}px system-ui,sans-serif`; while (s > 13 && cx.measureText(msg).width > W - 30) cx.font = `800 ${--s}px system-ui,sans-serif`; text(msg, W / 2, LAND ? H - SAFE.b - 26 : H * 0.3, s, '#ffe9a8', 'center', 800); cx.globalAlpha = 1; }
@@ -272,4 +283,24 @@ function frame(now) {
   }
   requestAnimationFrame(frame);
 }
-showMenu(); resize(); document.addEventListener("DOMContentLoaded",()=>requestAnimationFrame(frame));
+async function openStory() {
+  $('go').disabled=$('fresh').disabled=true;
+  let saved;
+  try {
+    saved=JSON.parse(localStorage.getItem(KEY+'maailma')??localStorage.getItem(KEY+'tallennus'));
+  } catch {} // readSave handles corrupt or unavailable storage.
+  const n=saved?.story?.chapter;
+  if(n>1 || (saved?.story?.step??saved?.q)===Q.LOPPU) {
+    try { await Chapters.load(n>1?n:2); }
+    catch {
+      $('note').textContent='Luku ei latautunut. Avaa peli uudelleen.';
+      return;
+    }
+  }
+  showMenu();
+  $('go').disabled=$('fresh').disabled=false;
+  resize();
+  requestAnimationFrame(frame);
+}
+// The first frame needs Satchel from the following script, even on a cold load.
+document.addEventListener('DOMContentLoaded',openStory);

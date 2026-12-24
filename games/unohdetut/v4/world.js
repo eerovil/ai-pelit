@@ -31,9 +31,10 @@ function enter(g, id, at) {
   g.area = id; g.shots = []; g.drops = []; g.down = 0;
   for (const h of g.heroes) Object.assign(h, { x: at.x, z: at.z, swing: 0, dodge: 0, hurt: 0, did: true });
   g.foes = [];
-  for (const l in LETTER) for (const [cx, cz] of cellsOf(id, l)) {
+  const letters=AREAS[id].chapter ? Chapters.get(AREAS[id].chapter).letters || LETTER : LETTER;
+  for (const l in letters) for (const [cx, cz] of cellsOf(id, l)) {
     if (l === 'B' && g.q > Q.HIRVI) continue;
-    g.foes.push(newFoe(LETTER[l], mid(cx), mid(cz), AREAS[id].chapter));
+    g.foes.push(newFoe(letters[l], mid(cx), mid(cz), AREAS[id].chapter));
   }
 }
 function newFoe(kind, x, z, chapter=1) {
@@ -66,8 +67,9 @@ function walk(g, o, dx, dz, r) {
 // ---- What the hero can turn to right now ----
 function spotNear(g, h) {
   let best = null, bd = 2.6;
-  for (const s of SPOTS) {
-    if (s.area !== g.area || !spotThere(s, g.q)) continue;
+  const n=AREAS[g.area].chapter;
+  for (const s of Chapters.get(n||1).spots) {
+    if (s.area !== g.area || !spotThere(s, n ? g.q : villageStep(g))) continue;
     const d = Math.hypot((s.x) * CELL - h.x, (s.z) * CELL - h.z);
     if (d < bd) { bd = d; best = s; }
   }
@@ -75,8 +77,15 @@ function spotNear(g, h) {
 }
 // Where the story wants the player next, in this place: a person, a thing or the way out.
 function goalSpot(g) {
-  const want = { [Q.HERAA]: ['lyyli'], [Q.PAJA]: ['paja'], [Q.KYSY]: ['martta', 'onni'].filter(id => !g.met.includes(id)), [Q.MIEKKA]: ['paja'], [Q.RIIMU]: ['kivi'], [Q.ILPO]: ['ilpo'] }[g.q];
+  const want = { [Q.LOPPU]: ['ilpo'], [Q.HERAA]: ['lyyli'], [Q.PAJA]: ['paja'], [Q.KYSY]: ['martta', 'onni'].filter(id => !g.met.includes(id)), [Q.MIEKKA]: ['paja'], [Q.RIIMU]: ['kivi'], [Q.ILPO]: ['ilpo'] }[g.q];
   const gate = north => { const m = AREAS[g.area].map, c = cellsOf(g.area, 'G').filter(p => north ? p[1] === 0 : p[1] === m.length - 1)[0]; return c && { x: (c[0] + 1) * CELL, z: mid(c[1]) }; };
+  if(g.chapter>1) {
+    if(!AREAS[g.area].chapter) return g.area==='kyla' ? {x:6.6*CELL,z:6.5*CELL} : gate(false);
+    const chapter=Chapters.get(g.chapter), target=chapter.target(g);
+    if(!target || target.area===g.area) return target;
+    const route=Object.keys(chapter.areas).map(local=>Chapters.id(g.chapter,local));
+    return gate(route.indexOf(target.area)>route.indexOf(g.area));
+  }
   if (want) {
     const s = SPOTS.find(o => o.id === want[0]);
     if (s.area === g.area) return { x: s.x * CELL, z: s.z * CELL };
@@ -150,7 +159,7 @@ function hurtFoe(g, f, dmg, dx, dz, push, owner, step) {
   if (f.hp<=0) return;
   const k = KIND[f.kind];
   // The boss's bark is hard, and soft only while it is dazed from running into a tree.
-  if (k.boss) { dmg *= f.st === 'stun' ? 1.8 : 0.12; if (f.st !== 'stun' && !g.hinted) { g.hinted = true; g.fx.push(['hint', 'Kuori on kova! Houkuttele hirvi päin puita.']); } }
+  if (k.boss) { dmg *= f.st === 'stun' ? 1.8 : 0.12; if (f.st !== 'stun' && !g.hinted) { g.hinted = true; g.fx.push(['hint', k.hint || 'Kuori on kova! Houkuttele hirvi päin puita.']); } }
   dmg = Math.round(dmg);
   if (owner && g.credit && dmg>0) g.credit(f,owner,step);
   f.hp -= dmg; f.hurt = 0.18; f.awake = true;
@@ -220,6 +229,11 @@ function nearThings(g, h, dt) {
   if (letterAt(g.area, Math.floor(h.x / CELL), Math.floor(h.z / CELL)) === 'G') {
     const A = AREAS[g.area], north = h.z < A.map.length * CELL / 2, to = north ? A.north : A.south;
     if (!to) return;
+    if(!Chapters.unlocked(g,to)) {
+      h.z+=CELL*.6;
+      g.fx.push(['hint','Jää sulkee tien. Kuuntele sydänkiveä.']);
+      return;
+    }
     if (!g.sword) { h.z += CELL * 0.6; g.fx.push(['hint', 'Metsään ei kannata mennä paljain käsin.']); return; }
     const m = AREAS[to].map, gate = cellsOf(to, 'G').filter(p => north ? p[1] === m.length - 1 : p[1] === 0)[0];
     if (g.shared) g.heroes = [h];
@@ -249,6 +263,7 @@ function unpack(s) {
   if (typeof s.key === "string" && /^[a-f0-9]{32}$/.test(s.key)) g.key = s.key;
   g.registered = s.registered === true;
   g.rev = num(s.rev, 0, Number.MAX_SAFE_INTEGER) ? s.rev : 0;
+  if (!Chapters.unlocked(g,g.rest.area)) return null;
   enter(g, g.rest.area, g.rest);
   if (solidAt(g, h.x, h.z)) return null;
   h.hp = h.maxHp; h.word = g.fire ? HERO.words : 0;

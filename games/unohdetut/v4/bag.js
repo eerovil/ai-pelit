@@ -84,6 +84,7 @@ const Satchel=(()=>{
     } else if(tab===1) {
       const gear=group('Varusteet · paras löytö säilyy');
       const names=[b.quests[0]===4?'Kuuterä':'Metsän ase',b.quests[1]===4?'Huurreviitta':'Sudenviitta'];
+      if(game.chapter>1) for(const e of Saga.tasks(2)) if(b.quests[e.index]===4) names[e.slot]=e.reward;
       b.items.forEach((v,i)=>{
         const worn=i?b.coat:b.weapon;
         button(gear,'wear'+i,v?(worn===v?'Riisu ':i?'Pue ':'Ota käyttöön ')+names[i]+(i?' · +'+5*v+' elämää':' · +'+v+' vahinkoa'):(i?'Ei viittaa':'Ei lisäasetta'),!!v);
@@ -92,18 +93,20 @@ const Satchel=(()=>{
       life=health.firstChild;
       button(health,'drink','Juo rohto · +40 % ('+b.potions+')',b.potions && h.hp<h.maxHp);
     } else if(tab===2) {
-      Saga.errands.forEach((e,i)=>{
+      const n=AREAS[game.area].chapter||1;
+      Saga.tasks(n).forEach(e=>{
+        const i=e.index;
         const q=b.quests[i], ready=q===3;
         const box=group(e.name+' — '+(q===4?e.end:e.story));
         button(box,'quest'+i,q===4?'Valmis · '+e.reward:ready?'Lunasta · '+e.reward:q?e.task+' · '+(q-1)+'/2':'Ota tehtävä · '+e.reward,
-          game.area==='kyla' && (!q || ready));
+          (n>1 || game.area==='kyla') && (!q || ready));
       });
-      note='Ota ja lunasta tehtävät Hiljalassa. Etsi saalis Kuusimetsästä.';
+      note=n>1?'Ota ja lunasta tehtävät järvellä.':'Ota ja lunasta tehtävät Hiljalassa. Etsi saalis Kuusimetsästä.';
     } else {
       const choices=group(fire?'Nuotion lämpö':'Astu nuotion viereen');
       button(choices,'reset','Palauta pisteet ja unohda luokka',fire && (b.role || b.stats.some(Boolean)));
       const routes=group('Matkusta tutulle nuotiolle');
-      Saga.fires(game.chapter||1).filter(id=>Saga.visit(b,id)).forEach((id,i)=>{
+      [...Saga.fires(1),...(game.chapter>1?Saga.fires(game.chapter):[])].filter(id=>Saga.visit(b,id)).forEach((id,i)=>{
         const [area,,z]=id.split('/');
         button(i<3?routes:choices,'travel:'+id,AREAS[area].name+' · '+(+z<AREAS[area].map.length/2?'pohjoinen':'etelä'),fire && fire!==id);
       });

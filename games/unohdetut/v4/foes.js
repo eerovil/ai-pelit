@@ -23,11 +23,11 @@ function stepFoe(g, f, dt) {
   }
   if (f.st === 'stun') { if (f.t <= 0) { f.st = 'chase'; f.t = 0.4; } return; }
   if (f.st === 'rest') { if (f.t <= 0) { f.st = 'chase'; f.t = 0.2 + rnd(g) * 0.5; } return; }
-  FOE[f.kind](g, f, h, d, ux, uz, dt, k);
+  FOE[k.ai||f.kind](g, f, h, d, ux, uz, dt, k);
 }
 const wind = (f, t, ux, uz) => { f.st = 'wind'; f.t = f.t0 = t; f.dx = ux; f.dz = uz; f.a = Math.atan2(ux, uz); f.did = false; };
 const go = (g, f, dx, dz, v, dt) => { f.a = Math.atan2(dx, dz); return walk(g, f, dx * v * dt, dz * v * dt, KIND[f.kind].r * 0.8); };
-const busy = g => g.foes.filter(o => o.kind === 'susi' && (o.st === 'wind' || o.st === 'act')).length;
+const busy = g => g.foes.filter(o => (KIND[o.kind].ai||o.kind) === 'susi' && (o.st === 'wind' || o.st === 'act')).length;
 const FOE = {
   // Runs up, crouches, leaps. At most two leap at a time; the others circle.
   susi(g, f, h, d, ux, uz, dt, k) {
@@ -61,7 +61,7 @@ const FOE = {
   hirvi(g, f, h, d, ux, uz, dt, k) {
     if (!f.half && f.hp < k.hp / 2) {
       f.half = true; g.fx.push(['rage', f.x, f.z]);
-      for (const s of [-1, 1]) { const w = newFoe('susi', f.x, f.z,f.chapter); walk(g, w, s * 5, 2, 0.5); w.awake = true; w.st = 'chase'; w.t = 1; g.foes.push(w); }
+      for (const s of [-1, 1]) { const w = newFoe(k.summon||'susi', f.x, f.z,f.chapter); walk(g, w, s * 5, 2, 0.5); w.awake = true; w.st = 'chase'; w.t = 1; g.foes.push(w); }
     }
     const fast = f.half ? 0.78 : 1;
     if (f.st === 'chase') {
