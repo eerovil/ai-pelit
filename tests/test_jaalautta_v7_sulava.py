@@ -5,6 +5,7 @@ any seal slides between two states are drawn at once, not glided."""
 import json
 import math
 import shutil
+from datetime import datetime, timedelta, timezone
 from statistics import mean, pstdev
 
 import pytest
@@ -48,6 +49,15 @@ SAMPLE = """(i) => { window.__xs = []; window.__got = []; window.__new = null; w
 
 @pytest.fixture
 def pair(site, browser):
+    yield from phones(site, browser, controlled=False)
+
+
+@pytest.fixture
+def timed_pair(site, browser):
+    yield from phones(site, browser, controlled=True)
+
+
+def phones(site, browser, *, controlled):
     """A host and a guest on the first floe, the erä on, the host's seal steady (STEADY)."""
     shutil.copytree(ROOT / "games" / "jaalautta", site.games / "jaalautta")
     site.build()
@@ -60,6 +70,8 @@ def pair(site, browser):
         p = ctx.new_page()
         p.errors = []
         p.on("pageerror", lambda e, p=p: p.errors.append(str(e)))
+        if controlled:
+            p.clock.install()
         relay.attach(p)
         p.goto(site.url + URL)
         p.wait_for_function("typeof mode !== 'undefined'")
@@ -232,19 +244,30 @@ PAUSE = """() => { window.__pz = false;
 
 
 @pytest.mark.parametrize("first", ["host", "guest"])
-def test_a_paused_round_holds_the_friend_s_seal_where_it_is_drawn(pair, first):
+def test_a_paused_round_holds_the_friend_s_seal_where_it_is_drawn(timed_pair, first):
     """While the room is paused the host's world stands and sends nothing; the guest's tracks wait too, so the
     seal sliding round is not guessed on beyond its last state and pulled back when the round goes on: it stands
     where it was drawn, and goes on from there at its speed. The two phones hear the pause a moment apart, in
     either order: a guest that hears it first still gets the host's last states, sent before the host stopped,
     and they go on its tracks only once the round goes on, not ahead of the drawn moment."""
-    host, guest, i = pair
+    host, guest, i = timed_pair
+    # At 4 units/s a missed 125 ms of rendering alone spans the 0.5-unit limit.
+    # Give both phones every frame, including while delayed messages are in flight.
+    start = datetime.now(timezone.utc) + timedelta(seconds=1)
+    for p in (host, guest):
+        p.clock.pause_at(start)
+
+    def advance(ms):
+        for elapsed in range(0, ms, 16):
+            for phone in (host, guest):
+                phone.clock.run_for(min(16, ms - elapsed))
+
     for p in (host, guest):
         p.evaluate(PAUSE)
     host.evaluate(JITTER)
     guest.evaluate(SAMPLE, i)
     host.evaluate("window.__run = true")
-    guest.wait_for_timeout(1500)
+    advance(1500)
     stop_host = lambda: host.evaluate("window.__pz = true")
     stop_guest = lambda: guest.evaluate("window.__pzAt = performance.now() / 1000; window.__pz = true")
     go_host = lambda: host.evaluate("window.__t0 = null; window.__pz = false")  # it slides on from where it stood
@@ -252,9 +275,9 @@ def test_a_paused_round_holds_the_friend_s_seal_where_it_is_drawn(pair, first):
     order = [(stop_host, stop_guest), (go_host, go_guest)] if first == "host" else [(stop_guest, stop_host), (go_guest, go_host)]
     for a, b in order:
         a()
-        guest.wait_for_timeout(250)  # the other phone hears it a quarter of a second later
+        advance(250)  # the other phone hears it a quarter of a second later
         b()
-        guest.wait_for_timeout(1500)
+        advance(1500)
     guest.evaluate("window.__stop = true")
     host.evaluate("window.__run = false")
     xs, pz_at, go_at = guest.evaluate("[window.__xs, window.__pzAt, window.__goAt]")
