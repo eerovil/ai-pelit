@@ -142,8 +142,33 @@ def test_a5_every_stage_can_be_driven_in_about_two_minutes(game, n):
 @pytest.mark.parametrize("n", range(STAGES))
 def test_a6_full_gas_without_steering_never_finishes(game, n):
     page = game()
-    r = page.evaluate("n => ajaPatka(stageAt(n), 0, () => ({ steer: 0, gas: 1, brake: 0, hand: false }), 180)", n)
-    assert not r["done"] and r["s"] < 500, r
+    freeze(page)
+    page.evaluate("n => { prepare(n); show('ajo'); }", n)
+    # The game's own steps, so a car lost in the forest is put back on the road as it is for a player.
+    r = page.evaluate("""() => { const real = hands; hands = () => ({ steer: 0, gas: 1, brake: 0, hand: false });
+      try { for (let i = 0; i < 120 * 180 && mode === 'ajo'; i++) stepRun(); } finally { hands = real; }
+      return { mode, s: Math.round(S.safe), finish: S.stage.finish }; }""")
+    assert r["mode"] == "ajo" and r["s"] < r["finish"] * 0.4, r
+
+
+@pytest.mark.parametrize("n", range(STAGES))
+def test_an_ordinary_thumb_stays_on_the_road(game, n):
+    """The owner could not stay on the road at all: only a perfect scripted driver could. This one sees
+    late, steers in jerks and never catches a slide; without the help it needed 12-16 returns a stage."""
+    page = game()
+    r = page.evaluate("""n => [{}, { late: 0.4, sloppy: 0.4 }, { gain: 4 }, { lift: false }].map((how, i) => ajaPeukalolla(stageAt(n), i + 1, how))""", n)
+    assert all(q["done"] and q["backs"] <= 1 and q["off"] < 6 for q in r), r
+    assert sum(q["backs"] for q in r) <= 1 and sum(q["outs"] for q in r) <= 4, r
+
+
+@pytest.mark.parametrize("n", range(STAGES))
+def test_the_first_place_can_be_reached_and_is_not_free(game, n):
+    page = game()
+    quick, careful, first = page.evaluate("""n => { const st = stageAt(n); let sum = 0;
+      for (let q = 0; q < 200; q++) sum += Math.min(...rivalTimes(q, n).map(r => r.t));
+      return [ajaPatka(st, 0.9), ajaPatka(st, 0.55), sum / 200]; }""", n)
+    assert quick["done"] and quick["off"] == 0 and quick["t"] < first * 1.03, (quick, first)
+    assert careful["t"] > first * 1.03, (careful, first)
 
 
 def test_a7_a_tree_stops_and_hurts_the_car_and_the_service_repairs_it(game):

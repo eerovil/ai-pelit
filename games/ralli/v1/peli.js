@@ -25,7 +25,7 @@ function readRally() {
 Kartturi.on = load('aani', true) !== false;
 
 // ---- The other drivers: made-up people, each as quick as the day (the seed) makes them ----
-const RIVALS = [['Vesa Vauhkonen', 0.91], ['Saara Sorala', 0.94], ['Tapio Tuisku', 0.98], ['Kerttu Kaarre', 1.02], ['Osmo Ojala', 1.07], ['Pirkko Penkka', 1.13], ['Lauri Luisu', 1.2], ['Helmi Hidas', 1.3]];
+const RIVALS = [['Vesa Vauhkonen', 0.955], ['Saara Sorala', 0.975], ['Tapio Tuisku', 0.99], ['Kerttu Kaarre', 1.01], ['Osmo Ojala', 1.05], ['Pirkko Penkka', 1.1], ['Lauri Luisu', 1.17], ['Helmi Hidas', 1.26]];
 function rivalTimes(seed, index) {
   const roll = dice(seed * 31 + index * 977 + 5);
   return RIVALS.map(([name, pace]) => ({ name, t: cent(STAGES[index].par * (pace + (roll() - 0.5) * 0.05)) }));
