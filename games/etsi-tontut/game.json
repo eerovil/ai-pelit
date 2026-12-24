@@ -1,8 +1,0 @@
-{
-  "title": "Etsi tontut",
-  "description": "Etsi jouluisiin kuviin piiloutuneet tontut rauhassa, ilman kelloa: koko perhe samalla puhelimella, yhdessä tai vuorotellen.",
-  "category": "rauhalliset",
-  "versions": [
-    {"n": 1, "date": "2026-12-24", "note": "Ensimmäinen versio: viisi joulukuvaa, joihin tontut piiloutuvat joka kerralla eri paikkoihin.", "request": "Jouluaiheinen peli jota voisi pelata myös isovanhemmat", "issue": "eerovil/ai-pelit#737"}
-  ]
-}
