@@ -455,6 +455,14 @@ def test_every_room_can_be_walked_to_by_two_ways_and_nothing_stands_in_the_way(s
     assert bad == []
 
 
+def test_nobody_starts_with_their_nose_against_a_wall(site, context):
+    page = open_game(site, context)
+    near = page.evaluate("""() => { const out = []; for (const id in MAPS) for (let seed = 1; seed <= 12; seed++) {
+      const w = newWorld(seed, 'esine', """ + FIVE + """, seed, null, id);
+      for (const k of w.ks) { const h = rayHouse(w.solids, [k.x, 0.6, k.z], aimOf(k.yaw, 0), 40); if (!h || h.t < 3 || k.look !== k.yaw) out.push([id, seed, k.id, h && h.t]); } } return out; }""")
+    assert near == []
+
+
 def test_nobody_gets_over_the_edge_of_a_map(site, context):
     page = open_game(site, context)
     assert page.evaluate("""() => { const out = []; for (const id in MAPS) for (const [mx, mz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) for (let s = 0; s < 6; s++) {

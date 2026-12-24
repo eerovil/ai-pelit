@@ -15,14 +15,20 @@ function pickSeekers(ids, n, done) {
 }
 const seekersOf = n => n >= 6 ? 2 : 1;
 
+// The way with the most open floor ahead: nobody starts with their nose against a wall.
+function openYaw(solids, x, z) {
+  let far = 0, yaw = 0;
+  for (let i = 0; i < 8; i++) { const a = wrap(i * TAU / 8), h = rayHouse(solids, [x, 0.6, z], [-Math.sin(a), 0, -Math.cos(a)], 40), t = h ? h.t : 0; if (t > far + 0.01) { far = t; yaw = a; } }
+  return yaw;
+}
 // who: [{ id, name, cpu, fit }]; round picks whose turn it is to seek; seekers: a list of ids instead; place: a map's id.
 function newWorld(seed, mode, who, round, seekers, place) {
   const map = mapOf(place), house = newHouse(map, seed), n = who.length, s = seekersOf(n);
   const w = { seed, mode, round, map, house, solids: house.solids, phase: 'hide', t: HIDE_T[mode], time: 0, ks: [], shots: [], shotN: 0, won: null, huntAt: 0 };
   who.forEach((p, i) => {
     const seek = seekers ? seekers.includes(p.id) : Array.from({ length: s }, (_, j) => (round * s + j) % n).includes(i), a = i / n * TAU;
-    const k = { id: p.id, name: p.name, cpu: !!p.cpu, fit: p.fit, role: seek ? 'etsii' : 'piilo', first: seek, x: START[0] + Math.sin(a) * 0.6, y: 0, z: START[1] + Math.cos(a) * 0.6, vy: 0, yaw: wrap(a + Math.PI), look: 0, pitch: 0, pose: 0, prop: null, ready: false, freeze: 0, cool: 0, moving: 0, ux: 0, uz: 0, foundAt: null, finds: 0, misses: 0 };
-    clearPaint(k); w.ks.push(k);
+    const k = { id: p.id, name: p.name, cpu: !!p.cpu, fit: p.fit, role: seek ? 'etsii' : 'piilo', first: seek, x: START[0] + Math.sin(a) * 0.6, y: 0, z: START[1] + Math.cos(a) * 0.6, vy: 0, yaw: 0, look: 0, pitch: 0, pose: 0, prop: null, ready: false, freeze: 0, cool: 0, moving: 0, ux: 0, uz: 0, foundAt: null, finds: 0, misses: 0 };
+    k.yaw = k.look = openYaw(w.solids, k.x, k.z); clearPaint(k); w.ks.push(k);
   });
   return w;
 }
