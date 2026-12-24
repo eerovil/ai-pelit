@@ -3,6 +3,7 @@
   "description": "Matikkapeli 1.–6. luokalle: valitse luokka, laske sumu pois metsästä ja tuo eläimet kotiin kuudella erilaisella pelillä.",
   "category": "rauhalliset",
   "versions": [
-    {"n": 1, "date": "2026-12-24", "note": "Ensimmäinen versio: kuusi luokkaa, 72 paikkaa ja kuusi tapaa harjoitella, mukana kymppiparit ja allekkainlasku.", "request": "Matematiikka peli", "issue": "eerovil/ai-pelit#819"}
+    {"n": 1, "date": "2026-12-24", "note": "Ensimmäinen versio: kuusi luokkaa, 72 paikkaa ja kuusi tapaa harjoitella, mukana kymppiparit ja allekkainlasku.", "request": "Matematiikka peli", "issue": "eerovil/ai-pelit#819"},
+    {"n": 2, "date": "2026-12-24", "note": "Jakokulmassa vähennykset kirjoitetaan nyt auki luvun alle, samoihin sarakkeisiin.", "request": "Eikös tässä kun on allekkainlaskut, niin tuo 10-7 pitäisi kirjoittaa auki tuohon alle, samoihin sarakkeisiin", "issue": "eerovil/ai-pelit#819"}
   ]
 }
