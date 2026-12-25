@@ -423,6 +423,7 @@ test('an older host page keeps the room at the game\'s seats (#869)', async () =
 
 // ---- The crown (#875): the room moves the host's role to another phone ----
 const { R, AWAY, AWAY_CARRY, SILENT, SETTLED } = await import('../../rooms/worker.js');
+const live = '1234567890';
 const L = { lead: '1', watch: '1', game: 'myrskysaari', v: '9', max: '8' };
 // A room of H (the host), A and B, all with pages that know the crown, on a clock of the test's own.
 async function crowned(t, extra = {}) {
@@ -458,17 +459,18 @@ test('a phone with no seat in the round gets the crown only when no player can',
   assert.equal(await host(), A);
 });
 
-for (const [name, r, ms] of [['a round that goes on', R.CARRY, AWAY_CARRY], ['a round that would be lost', R.ROUND, AWAY]]) {
+for (const [name, r, ms] of [['a round that goes on', R.CARRY, 2000], ['a round that would be lost', R.ROUND, AWAY]]) {
   test(`the host's connection drops in ${name}: the crown moves after ${ms / 1000} s, not before`, async (t) => {
     const { ctx, room, say, h, a, b, awake, drop, host, wait } = await crowned(t);
-    await say(h, { t: '_fit', ms: 50, r });
-    await say(a, { t: '_fit', ms: 50 });
+    await say(h, { t: '_start', round: live, carry: 1 });
+    await say(h, { t: '_fit', ms: 50, r, carry: live });
+    await say(a, { t: '_fit', ms: 50, carry: live });
     await drop(h);
     assert.equal(ctx.alarm, Date.now() + ms);
-    wait(ms - 1000); awake(a, b);
+    wait(ms - 1); awake(a, b);
     await room.alarm();
     assert.equal(await host(), H);
-    wait(1000); awake(a, b);
+    wait(1); awake(a, b);
     await room.alarm();
     assert.equal(await host(), A);
     assert.equal(ctx.alarm, null);
@@ -478,33 +480,106 @@ for (const [name, r, ms] of [['a round that goes on', R.CARRY, AWAY_CARRY], ['a 
 
 test('the host is back in time and keeps the crown', async (t) => {
   const { ctx, room, say, h, a, b, awake, drop, join, host, wait } = await crowned(t);
-  await say(h, { t: '_fit', ms: 50, r: R.CARRY });
+  await say(h, { t: '_start', round: live, carry: 1 });
+  await say(h, { t: '_fit', ms: 50, r: R.CARRY, carry: live });
+  await say(a, { t: '_fit', ms: 50, w: 0, carry: live });
   await drop(h);
-  wait(5000); awake(a, b);
+  wait(1999); awake(a, b);
   await join(H, 'Eero', true, 'KISA', L);
   assert.equal(ctx.alarm, null);
   wait(9000); awake(a, b);
   await say(a, { t: '_quiet' });
   assert.equal(await host(), H);
-  void room;
+  await room.alarm();
+  assert.equal(await host(), H);
+});
+
+test('visible again just before handover cancels it, a second absence transfers once', async t => {
+  const { ctx, room, say, h, a, b, host, wait } = await crowned(t);
+  await say(h, { t: '_start', round: live, carry: 1 });
+  const visibility = h1 => say(h, { t: '_fit', ms: 50, r: R.CARRY, carry: live, h: h1 });
+  await say(a, { t: '_fit', ms: 50, w: 0, carry: live });
+  await visibility(1);
+  wait(1999);
+  await visibility(0);
+  assert.equal(ctx.alarm, null);
+  await visibility(1);
+  wait(1999);
+  await room.alarm();
+  assert.equal(await host(), H);
+  wait(1);
+  await room.alarm();
+  await new Room(ctx, {}).alarm();
+  assert.equal(await host(), A);
+  assert.equal(b.server.sent.filter(m => m.t === 'peers' && m.host === A).length, 1);
+});
+
+test('a watcher and an unconfirmed connection keep the old fallback until a player reports', async t => {
+  const { ctx, room, say, h, a, b, host, wait, drop } = await crowned(t);
+  await say(h, { t: '_start', round: live, carry: 1 });
+  await say(h, { t: '_fit', ms: 50, r: R.CARRY, carry: live });
+  await say(a, { t: '_fit', ms: 10, w: 1 });
+  await say(b, { t: '_fit', ms: 5, w: 0 });
+  await drop(h);
+  assert.equal(ctx.alarm, Date.now() + 10000);
+  wait(3000);
+  await room.alarm();
+  assert.equal(await host(), H);
+  await say(a, { t: '_fit', ms: 50, w: 0, carry: live });
+  assert.equal(await host(), A);
+  assert.equal(b.server.last('peers').host, A);
+});
+
+test('only readiness for this round counts and withdrawal restores the original deadline', async t => {
+  const { ctx, room, say, h, a, b, host, wait, drop } = await crowned(t);
+  await say(h, { t: '_start', round: live, carry: 1 });
+  await say(h, { t: '_fit', r: R.CARRY, carry: live });
+  await say(b, { t: '_fit', ms: 5, carry: 'deadbeef01' });
+  await say(a, { t: '_fit', ms: 90, carry: live });
+  await say(h, { t: '_start', to: B, round: 'deadbeef01', over: true });
+  const start = Date.now();
+  await drop(h);
+  assert.equal(ctx.alarm, start + 2000);
+  wait(1999);
+  await say(a, { t: '_fit', ms: 90 });
+  assert.equal(ctx.alarm, start + 10000);
+  wait(8000);
+  await room.alarm();
+  assert.equal(await host(), H);
+  wait(1);
+  await room.alarm();
+  assert.equal(await host(), B);
+});
+
+test('visible report before a delayed alarm counts even with a stale ping', async t => {
+  const { ctx, room, say, h, a, awake, host, wait } = await crowned(t);
+  await say(h, { t: '_start', round: live, carry: 1 });
+  await say(a, { t: '_fit', ms: 50, carry: live });
+  await say(h, { t: '_fit', r: R.CARRY, carry: live, h: 1 });
+  wait(SILENT + 1); awake(a);
+  await say(h, { t: '_fit', r: R.CARRY, carry: live, h: 0 });
+  await room.alarm();
+  assert.equal(ctx.alarm, null);
+  assert.equal(await host(), H);
 });
 
 test('a hidden page and a phone asleep behind an open connection count as away', async (t) => {
   const { room, say, h, a, b, awake, host, wait } = await crowned(t);
-  await say(h, { t: '_fit', ms: 50, r: R.CARRY, h: 1 });
-  await say(a, { t: '_fit', ms: 50 });
+  await say(h, { t: '_start', round: live, carry: 1 });
+  await say(h, { t: '_fit', ms: 50, r: R.CARRY, carry: live, h: 1 });
+  await say(a, { t: '_fit', ms: 50, carry: live });
   wait(AWAY_CARRY); awake(h, a, b);
   await room.alarm();
   assert.equal(await host(), A);
   // A is the host now and falls silent: a guest who hears nothing asks.
-  await say(a, { t: '_fit', ms: 50, r: R.CARRY });
+  await say(a, { t: '_fit', ms: 50, r: R.CARRY, carry: live });
   awake(a);
   await say(h, { t: '_fit', ms: 900 });
   await say(b, { t: '_fit', ms: 60 });
-  wait(SILENT - 1000); awake(h, b);
+  wait(SILENT); awake(h, b);
   await say(b, { t: '_quiet' });
   assert.equal(await host(), A);
-  wait(2000); awake(h, b);
+  wait(1); awake(h, b);
   await say(b, { t: '_quiet' });
   assert.equal(await host(), B);
 });
@@ -571,13 +646,15 @@ test('an older host page: the room is as before, also when it leaves', async (t)
 
 test('the old host comes back as a player, and what it still sends as the host is dropped', async (t) => {
   const { room, say, h, a, b, awake, join, host, wait } = await crowned(t);
-  await say(h, { t: '_fit', ms: 50, r: R.CARRY, h: 1 });
-  await say(a, { t: '_fit', ms: 50 });
+  await say(h, { t: '_start', round: live, carry: 1 });
+  await say(h, { t: '_fit', ms: 50, r: R.CARRY, carry: live, h: 1 });
+  await say(a, { t: '_fit', ms: 50, carry: live });
   wait(AWAY_CARRY); awake(h, a, b);
   await room.alarm();
   assert.equal(await host(), A);
   await say(h, { t: 's', n: 7 });   // a snapshot it had on the way
-  await say(h, { t: '_fit', ms: 50, r: R.CARRY });
+  await say(h, { t: '_start', round: live, carry: 1 });
+  await say(h, { t: '_fit', ms: 50, r: R.CARRY, carry: live });
   await say(h, { t: 's', n: 8 });
   assert.equal(a.server.last('s'), undefined);
   await say(h, { t: '_fit', ms: 50 });   // it has heard
@@ -592,11 +669,13 @@ test('the old host comes back as a player, and what it still sends as the host i
 
 test('everyone gone: the room is kept for whoever comes back, and forgotten after the usual time', async (t) => {
   const { ctx, room, say, h, a, b, drop, join, host, wait } = await crowned(t);
-  await say(h, { t: '_fit', ms: 50, r: R.CARRY });
+  await say(h, { t: '_start', round: live, carry: 1 });
+  await say(h, { t: '_fit', ms: 50, r: R.CARRY, carry: live });
   for (const p of [h, a, b]) await drop(p);
   assert.equal(ctx.alarm, Date.now() + IDLE);
   wait(60e3);
-  await join(A, 'Aino', false, 'KISA', L);
+  const back = await join(A, 'Aino', false, 'KISA', L);
+  await say(back, { t: '_fit', ms: 50, w: 0, carry: live });
   assert.equal(await host(), H);
   assert.ok(ctx.alarm > Date.now());
   wait(AWAY_CARRY);

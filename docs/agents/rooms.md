@@ -151,11 +151,16 @@ crown 👑 when the host leaves, stays away or freezes, and to a clearly better 
 - **A game does nothing for it.** Without more, a round whose host is gone ends with a line that says
   why, and the next one starts by itself on the new host. So read `RM.isHost` when you need it, never
   once at the start, and draw the host's own controls again on `peers`.
-- **Going on with the same round** (Myrskysaari v9, Kameleontti v5):
+- **Going on with the same round** (Myrskysaari v10, Kameleontti v5):
   `AiPelitRooms.carry({ take, give })`. `take(oldHostId)` runs on the new host: make the last
   snapshot the real state and return the ids the computer already plays, or `false` when it cannot go on.
   The library then fires `continue` with the old host, and `back` if that phone is still here. `give()`
   runs on an old host that is still here: it is a guest from then on and waits for a snapshot.
+  For the two-second handover, send live snapshots as `{t: 's', round, seq, ph, ps: [{id, ...}]}`.
+  Use the current round ID, a finite sequence number and a roster (`ps` or `ks`) that includes the
+  receiving player's ID. Signal the end with `t: 'end'` or a snapshot with `ph: 'over'`.
+  After a host disconnects or hides the page, an awake player with a live snapshot can take over
+  after two seconds. Without one, the room keeps the ten-second fallback.
 - What a `take` must get right, each found by a test: forget the order numbers and clocks of the old
   host's snapshots; raise every player's `own`; a phone that was the host starts its shot numbers again
   under a new page id; `give` keeps the present state as the last snapshot, as the round may come
