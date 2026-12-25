@@ -127,6 +127,10 @@ The short list; every step, and what to do when one fails, is in
   the files the fix can reach. Never
   put an edit and a test run in one Bash call; run the test alone with
   `AGENTDECK_HEAVY_SLOT_HELD=1`. Leave the checkout alone while a job uses it.
+- A queued job that takes a lock names the same file: `agentdeck job submit --lock <file>`
+  (eerovil/agentdeck#6287). It then waits without holding one of this host's few job slots. Keep the lock
+  in the command too. Phone runs use `~/.cache/ai-pelit/phone-perf-<serial>.lock` (`scripts/phone_perf.py`
+  takes it), live alert trials the lock file their epic names.
 - Name the test command and its result when you report Ready: the deck trusts that. The deck merges
   when the review has passed and the pull request's CI (`npm test`, the version check and the
   build, about a minute) is green on that head.
