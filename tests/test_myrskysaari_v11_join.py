@@ -501,9 +501,9 @@ def test_room_screen_friend_availability_and_recheck(pilot):
     join.tap()
     b.wait_for_url(re.compile('/huone/'))
     h.wait_for_function('RM.members.length === 2')
- 
 
-@pytest.mark.parametrize('menu', [False, True])
+
+@pytest.mark.parametrize('menu', [False, True, 'room'])
 def test_join_hints(pilot, menu):
     import time
     phone, api, _ = pilot
@@ -515,12 +515,15 @@ def test_join_hints(pilot, menu):
     h.wait_for_function('streams.length === 1', timeout=2000)
     assert h.evaluate('streams[0].url') == h.evaluate('location.origin') + '/api/join/' + 'a'*32
     b = phone('b', game if menu else '#/kaverit', True)
-    if menu:
+    if menu == 'room':
+        b.tap('#friends')
+    elif menu:
         b.tap('#go')
         b.tap('#ai-pelit-back')
         b.tap('#ai-pelit-kaverit')
         b.once('dialog', lambda d: d.accept())
-    button = b.locator('#playingFriends button' if menu else '.friend-join')
+    button = b.locator('#aipr-playing button' if menu == 'room' else
+                       '#playingFriends button' if menu else '.friend-join')
     button.wait_for()
     start = time.monotonic()
     with b.expect_response('**/friends/watch'):
