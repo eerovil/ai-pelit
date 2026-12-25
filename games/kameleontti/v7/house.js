@@ -1,5 +1,5 @@
 'use strict';
-// Kameleontti v2 (#713): a place in plain numbers, with no drawing: one floor of rooms, open above
+// Kameleontti v7 (#713, #971): a place in plain numbers, with no drawing: one floor of rooms, open above
 // like a doll's house, full of things made of boxes. maps.js lists the places. The colour at any point of any surface
 // comes from patColor() alone: draw3d.js paints its textures with it, a finger picks a colour with it
 // and the computer judges with it how well a hider matches, so the three can never disagree.

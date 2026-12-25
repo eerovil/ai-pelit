@@ -1,5 +1,5 @@
 'use strict';
-// Kameleontti v2 (#713): the places one hides in, and their things. A new place is one more addMap().
+// Kameleontti v7 (#713, #971): the places one hides in, and their things. A new place is one more addMap().
 //
 // Every place fills the same floor (HX, HZ) and leaves START clear; every room has two ways out.
 // ---- The things: parts are [shape, x, y (bottom), z, w, h, d, pattern]; a round one is drawn round
