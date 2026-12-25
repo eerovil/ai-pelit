@@ -3438,9 +3438,14 @@ def test_elk_charge_and_fall_before_card(site, context):
       sim.award(f,area);
       player.g.fx.push(['fell',f.x,f.z,f.kind,f.life]);
       let frame=0;
-      const seen=[], fill=cx.fillText;
+      const seen=[], fill=cx.fillText, project=G3D.project;
+      // The falling body can be visible right at the edge in portrait.
+      G3D.project=(x,y,z)=>y===1?[W-1,H/2]:project(x,y,z);
       cx.fillText=function(t,...args){
-        if(t==='Ilpo') seen.push(frame);
+        if(t==='Ilpo') {
+          if(cx.getTransform().e/DPR+cx.measureText(t).width/2>W-SAFE.r) throw Error('clipped name');
+          seen.push(frame);
+        }
         return fill.call(this,t,...args);
       };
       receive();
@@ -3450,7 +3455,7 @@ def test_elk_charge_and_fall_before_card(site, context):
         IlpoScene.frame(.04); draw();
         if(frame<34 && (!card.hidden || mode!=='play')) throw Error('lost control at '+frame);
       }
-      cx.fillText=fill;
+      cx.fillText=fill; G3D.project=project;
       const tap=type=>{lineT=-1000;card.dispatchEvent(new PointerEvent('pointer'+type))};
       tap('down');
       h.path.danger=true;
@@ -4553,6 +4558,22 @@ def test_v48_speakers_and_local_night(page):
       if(!card.hidden || IlpoScene.dusk) throw Error('interrupted');
       h.path.danger=false; frame();
       if(lineAt!==1 || card.hidden) throw Error('progress');
+      const visibility=hidden=>{
+        Object.defineProperty(document,'hidden',{value:hidden,configurable:true});
+        document.dispatchEvent(new Event('visibilitychange'));
+        frame();
+      };
+      const resume=()=>{
+        if(!card.hidden || mode!=='play') throw Error('waiting for snapshot');
+        const s=structuredClone(sim.snapshot(player));
+        s.save.story.step=Q.LOPPU;
+        s.hero.path.danger=false;
+        WorldLink.receive({...s,age:undefined}); frame();
+        if(card.hidden || lines!==THE_END || lineAt!==1 || $('cardText').textContent!==THE_END[1])
+          throw Error('lost morning');
+      };
+      visibility(true); visibility(false); delete document.hidden; resume();
+      IlpoScene.reset(); resume();
       for(let i=1;i<THE_END.length;i++) read();
       if(mode!=='play' || !card.hidden || card.classList.contains('storyNight')) throw Error('exit');
     }""")

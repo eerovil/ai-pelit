@@ -29,7 +29,9 @@ const IlpoScene=(()=>{
   function reset() {
     interrupt();
     if(mode==='talk' && villageTalk()) cancelTalk();
-    accepted=flight=handoff=conversation=night=null;
+    accepted=flight=handoff=conversation=null;
+    // Keep only the reading position until a fresh village snapshot arrives.
+    if(night) night.age=0;
   }
   document.addEventListener('visibilitychange',()=>{ if(document.hidden) reset(); });
   function accept(before,resetPose,arrival) {
@@ -50,7 +52,7 @@ const IlpoScene=(()=>{
     accepted={region,id:h.id,down:game.down,pending:h.path.elkName};
     if(!h.path.elkName) flight=null;
   }
-  function ending() { night={age:0,index:0}; }
+  function ending() { night={age:0,index:0,key:game.key,id:game.heroes[0].id}; }
   function safe() {
     const h=game.heroes[0];
     return accepted && accepted.region===Land.here(game) && !stick && !foeClose() && Satchel.safeWorld(h);
@@ -63,6 +65,8 @@ const IlpoScene=(()=>{
   }
   function check() {
     const h=game.heroes[0];
+    if(night && (game.key!==night.key || h.id!==night.id || game.chapter!==1 || game.q!==Q.LOPPU ||
+       Land.here(game)!=='kyla' || game.down || h.hp<=0)) night=null;
     if(accepted && (game.down || h.hp<=0 || Land.here(game)!==accepted.region)) {
       flight=handoff=night=null;
     }
@@ -173,7 +177,9 @@ const IlpoScene=(()=>{
     if(!a || !b || (flight.age+=dt)>=.8) {flight=null;return;}
     const k=flight.age/.8;
     cx.save();cx.font=engraving;cx.textAlign='center';cx.textBaseline='middle';
-    cx.translate(a[0]+(b[0]-a[0])*k,a[1]+(b[1]-a[1])*k-54*Math.sin(k*Math.PI));
+    const edge=cx.measureText('Ilpo').width/2+4;
+    cx.translate(clamp(a[0]+(b[0]-a[0])*k,SAFE.l+edge,W-SAFE.r-edge),
+      clamp(a[1]+(b[1]-a[1])*k-54*Math.sin(k*Math.PI),SAFE.t+16,H-SAFE.b-16));
     cx.globalAlpha=Math.min(1,(1-k)*6);
     cx.lineWidth=4;cx.strokeStyle='#482c1c';cx.strokeText('Ilpo',0,0);
     cx.fillStyle='#ffe085';cx.shadowBlur=9;cx.shadowColor='#ffac32';cx.fillText('Ilpo',0,0);cx.restore();
