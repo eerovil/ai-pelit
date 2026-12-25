@@ -122,6 +122,19 @@ The host enforces limits from its own clock. Stamp live messages with the capped
 that moves the figure, send the sender's running signed angle, and add a stall test. Commit a
 counter only after the play is confirmed, and reset it per match.
 
+## Private solo rooms (Myrskysaari v10 only, #880)
+
+Call `beginSolo()` on each local start and `endSolo()` once at results. Keep simulating
+and saving locally. Clear touches before `invite()` opens Kutsu. Sending an invitation,
+asking for a code or receiving a matching Kaverit request opens the private room.
+Use `streaming` to send the local view to watchers and `detachSolo()` on menu exit.
+
+At results, call `shareNext()`. If true, wait for the usual multiplayer start. The
+worker accepts `_share` only from the current host with the current play and connected
+roster, then records the round before announcing it. If false, start solo immediately.
+With an outstanding invitation the confirmed room keeps its instance and code across
+replay. The host sends `_replay` to change the play ID so old shelf joins cannot follow.
+
 ## The crown: another phone becomes the host (#875)
 
 The room (`rooms/worker.js`) alone decides who the host is; pages follow `peers.host`. It moves the

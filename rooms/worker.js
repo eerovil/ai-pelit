@@ -159,6 +159,9 @@ export class Room {
       if (!wantsHost || !KEY.test(solo) || q.get('game') !== 'myrskysaari' || q.get('v') !== '10' || !lead)
         return refuse(4004, 'Peli ei ole saatavilla');
       if (!room && q.has('resume')) return refuse(4004, 'Huone suljettiin');
+      // Resume even if the replay message itself was lost before disconnect.
+      if (room?.solo && room.host === id && q.has('resume') && q.get('previous') === room.solo)
+        room = {...room, solo};
       if (room && (room.host !== id || (room.solo !== solo && room.first?.solo !== solo)))
         return refuse(4009, 'Koodi on jo käytössä');
       if (room?.awayAt && Date.now() >= room.awayAt + AWAY) return refuse(4004, 'Huone suljettiin');
@@ -219,6 +222,13 @@ export class Room {
     if (!room) return;
     if (room.solo || room.first || msg.t === '_share') {
       if (!this.ctx.getWebSockets().includes(ws) || !Object.hasOwn(room.members, me.id)) return;
+    }
+    if (msg.t === '_replay') {
+      if (!room.solo || me.id !== room.host || room.solo !== msg.solo || !KEY.test(msg.next)) return;
+      room.solo = msg.next;
+      await this.store(room);
+      await this.peers();
+      return;
     }
     // Commit the first shared roster before acknowledging it. If the reply is
     // lost the same host sees it again on reconnect, until it sends _start.

@@ -281,7 +281,8 @@
 
   // ---- The connection ----
   // A local round owns its world even if a private room comes and goes.
-  // Its random id also identifies its one room. No preview survives replay.
+  // The first play identifies the room. A replay changes only the play id.
+  var previousPlay = '';
   var localPlay = '', atResults = false, confirmed = false, previewView = false;
   var expected = new URLSearchParams(location.search).get('solo') || '';
   var invitation = new URLSearchParams(location.search).get('instance') || '', instance = '';
@@ -324,6 +325,7 @@
     var q = { key: myKey, name: myName(), watch: 1, lead: 1 };
     if (GAME === 'myrskysaari' && VERSION === 10) q.preview = 1;
     if (localPlay) { q.solo = localPlay; if (net.joined) q.resume = 1; }
+    if (previousPlay) q.previous = previousPlay;
     if (invitation) q.invitation = invitation;
     if (expected) q.expect = expected;
     if (myFid && cleanName(load(NAME, ''))) q.fid = myFid;
@@ -398,7 +400,7 @@
     // A guest leaving a game played in turns mid-round keeps its seat (no bye): the room stays
     // full for a newcomer, so "Palaa kierrokseen" always gets back in (#297).
     if (net.host || !needs || !racing() || watchAs) sendRaw({ t: 'bye' });
-    confirmed = false; expected = ''; invitation = ''; instance = ''; sharing = ''; clearTimeout(opening);
+    confirmed = false; previousPlay = ''; expected = ''; invitation = ''; instance = ''; sharing = ''; clearTimeout(opening);
     pendingInvites = {};
     net.on = false; net.ws = null; net.connected = false; clearTimeout(net.timer);
     if (ws) try { ws.close(1000, 'Poistui'); } catch (e) { /* gone */ }
@@ -525,6 +527,8 @@
     var missedHello = resumeStream && !net.host && net.joined && !net.listening && !hostOn();
     var was = net.hostId;
     var reconnecting = !confirmed;
+    if (previousPlay && m.solo === previousPlay && m.instance === instance) return;
+    previousPlay = '';
     var first = localPlay && m.first && m.first.solo === localPlay && m.first.round === sharing;
     if (localPlay && (m.host !== net.me || m.game !== GAME || +m.v !== VERSION ||
         (!first && m.solo !== localPlay))) return leave('Yhteyttä peliin ei saatu.');
@@ -1795,6 +1799,9 @@
     if (net.error) el.invNone.textContent = net.error;
     if (net.on && net.members.length >= MOST) el.invNone.textContent = 'Huone on täynnä.';
   }
+  function liveInvite(at) {
+    return at === 'sending' || (typeof at === 'number' && Date.now() - at < INVITE_MS);
+  }
   function flushInvites() {
     if (!confirmed) return;
     Object.keys(pendingInvites).forEach(function (pid) {
@@ -1819,7 +1826,7 @@
       var small = document.createElement('small'); small.textContent = F.doing(f); d.appendChild(small);
       var key = net.code + f.pid, at = invited[key];
       // An invite lives 10 minutes on the server; after that the friend may be invited again.
-      var live = at === 'sending' || (typeof at === 'number' && Date.now() - at < INVITE_MS);
+      var live = liveInvite(at);
       b.textContent = at === 'sending' ? 'Kutsutaan…' : live ? 'Kutsuttu ✓' : at === 'failed' ? 'Ei onnistunut' : 'Kutsu';
       b.disabled = live || (quick && net.on && (!localPlay && !confirmed || net.members.length >= MOST));
       b.addEventListener('click', function () {
@@ -2133,8 +2140,18 @@
     get sharing() { return !!sharing; },
     openSolo: openSolo,
     beginSolo: function () {
-      detachSolo();
+      var keep = localPlay && confirmed && Object.keys(invited).some(function (key) {
+        return key.indexOf(net.code) === 0 && liveInvite(invited[key]);
+      });
+      if (!keep) detachSolo();
+      previousPlay = localPlay;
       localPlay = hex(16);
+      atResults = false;
+      watchers = {};
+      if (keep) {
+        confirmed = false;
+        sendRaw({t:'_replay', solo:previousPlay, next:localPlay});
+      }
       activityChanged();
     },
     endSolo: function () {

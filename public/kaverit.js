@@ -204,7 +204,7 @@
     call('POST', 'presence', body).then(function (r) {
       if (pilot && body.publisher === publisher && r.ok) claim = null;
       if (body.solo && body.publisher === publisher && r.ok && (!r.body.publisher || r.body.publisher === publisher) &&
-          r.body.wanted === body.solo && R.soloSession === body.solo && R.soloPhase === 'play' &&
+          r.body.wanted === body.solo && R.soloSession === body.solo && (R.soloPhase === 'play' || R.soloPhase === 'results') &&
           document.visibilityState === 'visible') R.openSolo(body.solo);
       if (r.status === 404) save(K + 'lahetetty', ''); // the server does not know this phone
       take(r, sent, order);
@@ -478,8 +478,14 @@
       if (busy) return;
       busy = true;
       if (inv) {
+        if (inv.instance) return acceptInvite(inv).then(function (r) {
+          busy = false;
+          if (!r.ok) {
+            p.textContent = 'Kutsuun liittyminen ei onnistunut.';
+            yes.textContent = 'Yritä uudelleen';
+          }
+        });
         dismissed['i' + inv.id] = true;
-        if (inv.instance) return acceptInvite(inv).then(function () { busy = false; refresh(); });
         var url = 'games/' + inv.game + '/v' + inv.version + '/?huone=' + inv.room;
         call('POST', 'invites/' + inv.id + '/answer', { player: playerId() }).then(function () { busy = false; openInvite(inv.game, url); });
       } else {

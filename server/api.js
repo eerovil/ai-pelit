@@ -28,6 +28,7 @@
 //   POST /api/admin/feedback   (X-Admin-Key) {ids, issue}    -> {ok}, filed in a "Palautteet" issue
 //   GET  /api/friends?player=                                -> {friends, requests, asked, invites} (#324)
 //   POST /api/presence         {player, game?, version?, room?} -> the same, and "now playing" kept; a friend's `room` (#869)
+//   POST /api/friends/watch {player, to, solo, ticket, revision, cancel?, resolve?} -> request, cancel or resolve a solo join
 //   POST /api/friends/requests {player, to}                  -> {ok, friends}, a friend request (to: a pid)
 //   POST /api/friends/requests/answer {player, from, yes}    -> {ok}
 //   DELETE /api/friends        {player, pid}                 -> {ok}

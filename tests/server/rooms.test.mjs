@@ -647,3 +647,25 @@ test('only the current solo host can commit a matching roster once', async () =>
   await room.webSocketMessage(h.server,'{"t":"bye"}');
   assert.equal((await room.load()).host,A);
 });
+
+test('solo replay retains invitations but invalidates old shelf joins', async () => {
+  const {room,join} = setup();
+  const h = await join(H,'A',true,'KISA',preview);
+  const replay = JSON.stringify({t:'_replay',solo:preview.solo,next:key('f')});
+  await room.webSocketMessage(h.server,replay);
+  assert.equal((await room.load()).solo,key('f'));
+  assert.ok((await join(A,'B',false,'KISA',{preview:1,expect:preview.solo})).refused);
+  assert.ok((await join(A,'B',false,'KISA',{preview:1,invitation:preview.solo})).server);
+});
+
+test('only the owner can resume a replay lost before acknowledgement', async () => {
+  const {room,join} = setup();
+  await join(H,'A',true,'KISA',preview);
+  const retry = {...preview,resume:1,previous:preview.solo,solo:key('f')};
+  assert.ok((await join(A,'B',true,'KISA',retry)).refused);
+  assert.equal((await room.load()).solo,preview.solo);
+  assert.ok((await join(H,'A',true,'KISA',retry)).server);
+  assert.ok((await join(H,'A',true,'KISA',retry)).server);
+  assert.equal((await room.load()).solo,retry.solo);
+  assert.equal((await room.load()).instance,preview.solo);
+});

@@ -3,6 +3,8 @@ import json
 import re
 import shutil
 
+import pytest
+
 from conftest import ROOT
 from test_kaverit import FriendsApi
 from test_myrskysaari_v10 import KEY, TOUCH, open_game
@@ -15,6 +17,7 @@ class Pilot(FriendsApi):
         self.names = {k * 32: 'Testi' + k for k in 'abc'}
         self.friends = {frozenset(('a' * 32, k * 32)) for k in 'bc'}
         self.sessions = {}
+        self.phases = {}
         self.want = ''
 
     def answer(self, route):
@@ -26,6 +29,7 @@ class Pilot(FriendsApi):
             self.want = '' if body.get('cancel') else body['solo']
             return route.fulfill(json={'ok': True})
         if req.url.endswith('/presence'):
+            self.phases[body['player']] = body.get('phase')
             self.sessions[body['player']] = body.get('solo')
         if req.url.endswith('/invites'):
             self.instance = body['instance']
@@ -36,21 +40,24 @@ class Pilot(FriendsApi):
         for invite in s['invites']:
             invite['instance'] = self.instance
         for f in s['friends']:
+            f['phase'] = self.phases.get(self.by_pid(f['pid']))
             f['solo'] = self.sessions.get(self.by_pid(f['pid']))
         if self.want and self.sessions.get(me) == self.want:
             s['wanted'] = self.want
         return s
 
 
-def test_solo_invite_and_shelf(site, browser):
+@pytest.fixture
+def pilot(site, browser):
     shutil.copytree(ROOT / 'games/myrskysaari', site.games / 'myrskysaari')
     site.build()
     api, relay = Pilot(), Relay()
     relay.lead = True
-    errors = []
+    errors, pages = [], []
 
     def phone(k, path='', shell=False):
         page = browser.new_page(viewport={'width': 360, 'height': 740}, has_touch=True, is_mobile=True)
+        pages.append(page)
         page.set_default_timeout(9000)
         page.on('pageerror', lambda e: errors.append(e.stack))
         page.add_init_script(f"""Element.prototype.requestFullscreen = undefined; window.__aiPelitHuoneSivu = {json.dumps(shell)};
@@ -62,6 +69,66 @@ def test_solo_invite_and_shelf(site, browser):
         page.goto(site.url + path)
         return page
 
+    yield phone, api, errors
+    for page in pages:
+        page.close()
+    assert not errors
+
+
+def test_pending_shelf_join_at_results(pilot):
+    phone, api, _ = pilot
+    h = phone('a', 'games/myrskysaari/v10/', True)
+    h.tap('#go')
+    h.locator('#invite').wait_for()
+    b = phone('b', '#/kaverit', True)
+    with b.expect_response('**/friends/watch'):
+        b.tap('.friend-join')
+    assert api.want and not h.evaluate('RM.inRoom')
+    with h.expect_request(lambda r: r.url.endswith('/presence') and r.post_data_json.get('room'), timeout=4000):
+        h.evaluate('world.ph="over"; soloEnd(); showEnd()')
+    b.evaluate('AiPelitKaverit.refresh()')
+    b.wait_for_url(re.compile('/huone/'))
+    h.wait_for_function('RM.members.length === 2')
+    b.frame_locator('iframe').get_by_text('pääset mukaan seuraavaan', exact=False).wait_for()
+    h.tap('#again')
+    b.frames[-1].wait_for_function("mode === 'netplay' && !RM.watching && !!me")
+
+
+def test_invitation_survives_solo_replay(pilot):
+    phone, api, _ = pilot
+    h = phone('a', 'games/myrskysaari/v10/', True)
+    h.tap('#go')
+    h.tap('#invite')
+    h.locator('#aipr-invList li', has_text='Testic').locator('button').tap()
+    h.locator('#aipr-invList', has_text='Kutsuttu').wait_for()
+    h.tap('#aipr-invClose')
+    code = h.evaluate('RM.code')
+    h.evaluate('world.ph="over"; soloEnd(); showEnd()')
+    h.tap('#again')
+    assert h.evaluate('RM.code') == code
+    play = h.evaluate('RM.soloSession')
+    assert play != api.instance
+    c = phone('c', '#/kaverit')
+    c.locator('[data-invite] button', has_text='Liity').click()
+    c.wait_for_url(re.compile('/games/myrskysaari/'))
+    c.wait_for_function('RM.watching && !!me')
+    assert c.evaluate('RM.round') == play
+
+
+def test_failed_invitation_banner(pilot):
+    phone, api, _ = pilot
+    api.instance = 'e' * 32
+    api.invites.append(dict(id=1, to='c'*32, name='Testia', game='myrskysaari', version=10,
+                            room='KISA', **{'from': 'd'*32}))
+    c = phone('c', 'games/myrskysaari/v10/')
+    c.route('**/invites/1/answer', lambda r: r.fulfill(status=409, json={}))
+    c.locator('#aipk button', has_text='Liity').tap()
+    c.locator('#aipk p', has_text='Kutsuun liittyminen ei onnistunut.').wait_for(timeout=2000)
+    assert c.locator('#aipk button', has_text='Yritä uudelleen').is_visible()
+
+
+def test_solo_invite_and_shelf(pilot):
+    phone, api, errors = pilot
     h = phone('a', 'games/myrskysaari/v10/', True)
     h.tap('#go')
     h.locator('#invite').wait_for()
@@ -125,8 +192,6 @@ def test_solo_invite_and_shelf(site, browser):
     h.tap('#again')
     assert h.evaluate('mode === "play" && !net && !RM.inRoom')
     assert not errors
-    for p in (h, b, c):
-        p.close()
 
 
 def test_offline_start_invite_and_replay_all_modes(site, context):

@@ -116,6 +116,10 @@ class Relay:
                 room["socks"][me].send("_pong")
             return
         msg = json.loads(text)
+        if msg.get("t") == "_replay" and me == room["host"] and room.get("solo") == msg["solo"]:
+            room["solo"] = msg["next"]
+            self.peers(room)
+            return
         if msg.get("t") == "_share" and me == room["host"] and room.get("solo"):
             room["first"] = dict(solo=room.pop("solo"), round=msg["round"],
                                  players=[dict(id=i, name=room["members"][i]) for i in msg["ids"]])

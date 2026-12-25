@@ -6,6 +6,8 @@ Moved here unchanged from `AGENTS.md` (#558), which keeps a short form and links
 
 ## Online extras
 
+For Myrskysaari v10, `POST /api/friends/watch` requests, cancels or resolves a friend's join by play ID, ticket and revision. Presence can finish a pending request at results, but only active play accepts a new one (see [rooms.md](rooms.md)).
+
 The site runs on Cloudflare Pages, so `/api/` on the same address is Pages Functions
 (`functions/api/[[path]].js` → `server/api.js`) over a D1 database (`migrations/`). First use:
 high-score lists (#25), then play counts (#26).
