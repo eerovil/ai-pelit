@@ -14,6 +14,9 @@
 //   .refresh()                 reads it now; .watch(on) reads it every 10 s while on (a room screen);
 //                              .watch(on, ms, lonely) every ms, and with lonely only while this
 //                              phone has no friends (with friends, the periodic "now playing" brings it)
+//   .refresh(true)             returns null on failure unless a newer read already succeeded
+//   .watchMenu(fn)             shares the room timer and reports read success until watchMenu(null)
+//   .joinFlow(active, notify, render) manages joins for a view using .canJoin(friend, .latest(game))
 //   .on(fn)                    fn() after every change
 //   .status(pid)               'me', 'friend', 'asked', 'asks' (they asked this phone) or ''
 //   .ask(pid) .answer(pid, yes) .remove(pid) .invite(pid, {game, version, room}) -> Promise of {ok, status}
@@ -124,7 +127,7 @@
     revision = Math.max(revision, state.revision || 0);
     // Expire the offer even if the friends page loses its connection.
     state.friends.forEach(function (f) {
-      if (!f.solo || !f.at) return;
+      if ((!f.solo && !f.room) || !f.at) return;
       setTimeout(function () {
         if (state.friends.indexOf(f) === -1) return;
         f.now = false; f.room = null; f.solo = null;
@@ -152,11 +155,14 @@
     drawBanner();
     return state;
   }
-  function refresh() {
-    if (!window.fetch) return Promise.resolve(state);
+  function refresh(strict) {
+    if (!window.fetch) return Promise.resolve(strict === true ? null : state);
     var sent = load(K + 'lahetetty', '');
     var order = ++issued;
-    return call('GET', 'friends?player=' + playerId()).then(function (r) { return take(r, sent, order); });
+    return call('GET', 'friends?player=' + playerId()).then(function (r) {
+      var result = take(r, sent, order);
+      return strict === true && order >= received && (!r.ok || result !== r.body) ? null : result;
+    });
   }
   function status(pid) {
     if (!state || !pid) return '';
@@ -170,7 +176,7 @@
   // ---- What this page plays, while it is on screen ----
   var here = location.pathname.match(/\/games\/([a-z0-9-]+)\/v(\d+)\//);
   var pingTimer = 0, toldRoom = '';
-  var pilot = here && here[1] === 'myrskysaari' && here[2] === '10';
+  var pilot = here && here[1] === 'myrskysaari' && ['10', '11'].includes(here[2]);
   var publisher = '', claiming = null, claim = null, seq = 0;
   // The room this phone is in, so its friends can join it (#869); '' when none, or it is full.
   function roomNow() {
@@ -229,13 +235,19 @@
   });
 
   var watchTimer = 0, watching = false;
-  function watch(on, ms, lonely) {
+  var menuRead, roomWatch;
+  function watch(on, ms, lonely, menu) {
+    if (menu) menuRead = on ? menu : null;
+    else roomWatch = on;
     clearTimeout(watchTimer);
-    watching = !!on;
+    watching = !!(roomWatch || menuRead);
     if (!watching) return;
     (function tick() {
       if (!watching) return;
-      if (document.visibilityState !== 'hidden' && !(lonely && load(ON, false))) refresh();
+      if (document.visibilityState !== 'hidden' && !(lonely && load(ON, false))) {
+        var read = menuRead;
+        refresh(!!read).then(function (s) { if (read && menuRead === read) read(!!s); });
+      }
       watchTimer = setTimeout(tick, ms || WATCH_MS);
     })();
   }
@@ -358,16 +370,19 @@
   }
 
   // ---- Game names, from the shelf's catalog ----
-  var titles = null;
+  var titles = null, versions = Object.create(null);
   function readTitles() {
     if (titles || !window.fetch) return;
     titles = {};
     fetch(new URL('catalog.json', ROOT)).then(function (r) { return r.ok ? r.json() : null; }).then(function (c) {
-      if (!c || !Array.isArray(c.games)) return;
-      c.games.forEach(function (g) { titles[g.slug] = g.title; });
+      if (!c || !Array.isArray(c.games)) { titles = null; return; }
+      c.games.forEach(function (g) {
+        titles[g.slug] = g.title;
+        if (g.versions && g.versions.length) versions[g.slug] = g.versions[g.versions.length - 1].n;
+      });
       listeners.slice().forEach(function (fn) { try { fn(); } catch (e) {} });
       drawBanner();
-    }).catch(function () {});
+    }).catch(function () { titles = null; });
   }
   function title(slug) { readTitles(); return (titles && titles[slug]) || slug; }
 
@@ -437,10 +452,10 @@
     // Nothing of ours below: the invited game takes this page's place.
     location.replace(to.href);
   }
-  function acceptInvite(inv) {
+  function acceptInvite(inv, valid) {
     if (!inv || !inv.id || !inv.game || !/^[A-Z]{4}$/.test(inv.room)) return Promise.resolve({ ok: false });
     return call('POST', 'invites/' + inv.id + '/answer', { player: playerId(), instance:inv.instance }).then(function (r) {
-      if (r.ok) openInvite(inv.game, 'games/' + inv.game + '/v' + inv.version + '/?huone=' + inv.room +
+      if (r.ok && (!valid || valid())) openInvite(inv.game, 'games/' + inv.game + '/v' + inv.version + '/?huone=' + inv.room +
         (inv.instance ? '&instance=' + inv.instance : ''));
       return r;
     });
@@ -484,7 +499,10 @@
       if (busy) return;
       busy = true;
       if (inv) {
-        if (inv.instance) return acceptInvite(inv).then(function (r) {
+        var menu = window.AiPelitGameFriends, source = menu && menu.begin();
+        if (menu && !source) { busy = false; return; }
+        if (inv.instance || menu) return acceptInvite(inv, function () { return !menu || menu.current(source); }).then(function (r) {
+          if (menu) menu.finish(source);
           busy = false;
           if (!r.ok) {
             p.textContent = 'Kutsuun liittyminen ei onnistunut.';
@@ -500,6 +518,7 @@
       }
     });
     no.addEventListener('click', function () {
+      if (inv && busy && window.AiPelitGameFriends) return;
       if (inv) { dismissed['i' + inv.id] = true; call('POST', 'invites/' + inv.id + '/answer', { player: playerId() }); }
       else { dismissed['r' + req.pid] = true; answer(req.pid, false); }
       drawBanner();
@@ -508,7 +527,86 @@
   }
   window.addEventListener('hashchange', drawBanner);
 
+  function joinFlow(active, notify, render) {
+    var friends = window.AiPelitKaverit;
+    // The host learns of a join request on its ordinary presence update. Only this
+    // page, still waiting for that very round, may act on the reply.
+    var pendingWatch = null;
+    function cancelWatch(note) {
+      var w = pendingWatch;
+      if (!w) return;
+      pendingWatch = null;
+      clearTimeout(w.timer);
+      w.request.cancel();
+      notify(note || '');
+    }
+    function checkWatch() {
+      var w = pendingWatch;
+      if (!w || !w.ready || !active() || document.hidden) return;
+      var f = friends.state.friends.find(function (p) { return p.pid === w.friend.pid; });
+      if (Date.now() >= w.until || !f || !f.now || f.solo !== w.friend.solo ||
+          f.game !== w.friend.game || f.version !== w.friend.version) {
+        cancelWatch('Kierros ei ole enää saatavilla.');
+      } else if (f.phase !== 'play' && f.phase !== 'results') {
+        cancelWatch(f.phase === 'full' ? 'Huone on täynnä.' : 'Yhteys katkesi. Yritä uudelleen.');
+      } else if (f.room && !w.resolving) {
+        w.resolving = true;
+        w.request.resolve().then(function (r) {
+          if (pendingWatch !== w) return;
+          w.resolving = false;
+          if (!active() || document.hidden) return;
+          var latest = friends.state.friends.find(function (p) { return p.pid === f.pid; });
+          if (!r.ok || !r.body || r.body.room !== f.room || Date.now() >= w.until ||
+              !latest || !latest.now || latest.solo !== w.friend.solo || latest.room !== f.room ||
+              latest.game !== f.game || latest.version !== f.version || !['play','results'].includes(latest.phase)) {
+            cancelWatch('Kierrokseen ei pääse. Yritä uudelleen.');
+            render();
+            return;
+          }
+          cancelWatch();
+          friends.join(f);
+        });
+      }
+    }
+    function requestWatch(f) {
+      cancelWatch();
+      notify('');
+      var w = pendingWatch = {friend:f, request:friends.requestWatch(f), until:Date.now()+90000};
+      w.timer = setTimeout(function () {
+        if (pendingWatch !== w) return;
+        var visible = active();
+        cancelWatch('Yhteyttä ei saatu. Kokeile uudelleen.');
+        if (visible) render();
+      }, 90000);
+      render();
+      w.request.response.then(function (r) {
+        if (pendingWatch !== w) { if (r.ok) w.request.cancel(); return; }
+        if (!r.ok) {
+          cancelWatch(r.status === 409 ? 'Kierros ei ole enää saatavilla.' : 'Ei yhteyttä. Kokeile uudelleen.');
+          render();
+        } else {
+          w.ready = true;
+          friends.refresh();
+        }
+      });
+    }
+    return {
+      get pending() { return !!pendingWatch; },
+      check: checkWatch,
+      cancel: cancelWatch,
+      start: function (f) { if (f.solo) requestWatch(f); else friends.join(f); }
+    };
+  }
+
+  function canJoin(f, version) {
+    return !!(version && version === f.version && f.now && (f.solo ?
+      f.game === 'myrskysaari' && f.phase === 'play' : /^[A-Z]{4}$/.test(f.room)));
+  }
+
   window.AiPelitKaverit = {
+    joinFlow: joinFlow,
+    canJoin: canJoin,
+    latest: function (slug) { return versions[slug]; },
     get state() { return state; },
     id: playerId,
     name: name,
@@ -518,6 +616,7 @@
     nameNote: nameNote,
     refresh: refresh,
     watch: watch,
+    watchMenu: function (read) { watch(!!read, WATCH_MS, false, read || true); },
     activityChanged: ping,
     requestWatch: function (f) {
       var body = {player: playerId(), to: f.pid, solo: f.solo, ticket: randomId(), revision:revision++};

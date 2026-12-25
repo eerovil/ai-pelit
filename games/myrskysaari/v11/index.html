@@ -19,7 +19,15 @@
   #best,#endNote,#endHat,#closetNote{margin:0;font-size:15px;font-weight:700;color:#ffe14a;text-align:center;min-height:1em}
   .col{display:flex;flex-direction:column;gap:10px;align-items:stretch;width:100%;max-width:330px}
   button{font:700 17px system-ui,sans-serif;border:0;border-radius:14px;padding:13px 16px;color:#fff;background:rgba(43,22,80,.7);touch-action:manipulation}
-  #invite{position:fixed;top:calc(env(safe-area-inset-top,0px) + 48px);left:calc(env(safe-area-inset-left,0px) + 8px);z-index:2;font-size:14px;padding:10px 9px}
+  #friendsDialog{background:#21183c;color:white;border:1px solid #806ab0;border-radius:20px;width:min(320px,80%);max-height:75%;overflow:auto;touch-action:pan-y}
+  #friendsDialog::backdrop{background:#10072699}
+  #friendsDialog header,#playingFriends div{display:flex;align-items:center;justify-content:space-between;gap:8px}
+  #friendsDialog strong{font-size:21px}
+  #friendsDialog button{font-size:15px;padding:10px 14px;background:#6242aa}
+  #friendsDialog #invite{background:#ca3469;width:100%;margin-top:12px}
+  #playingFriends div{padding:10px 0;border-top:1px solid #ffffff30;overflow-wrap:anywhere}
+  #playingFriends b{display:block;color:#ffdf70}
+  #friendStatus{font-size:15px}
   button.big{background:#ff5a8a;font-size:21px;padding:15px;box-shadow:0 4px 0 #b52b5c}
   .modes{display:flex;flex-wrap:wrap;gap:6px}
   .modes p{flex:1 1 100%;margin:0;font-size:13px;text-align:center}
@@ -89,7 +97,12 @@
     <button id="closetDone" class="big">Valmis</button>
   </div>
 </div>
-<button id="invite" hidden>Kutsu</button>
+<dialog id="friendsDialog" aria-label="Kaverit">
+  <header><strong>Kaverit</strong><button id="closeFriends">Sulje</button></header>
+  <button id="invite" hidden>Kutsu</button>
+  <p id="friendStatus" role="status"></p>
+  <div id="playingFriends"></div>
+</dialog>
 <script src="../../../rooms.js" data-game="myrskysaari" data-min="2" data-max="8"></script>
 <script src="../../../outfits.js" data-game="myrskysaari" data-share="3d"></script>
 <script src="../../../lib/asut3d-1/asut3d.js"></script>
@@ -116,6 +129,7 @@ window.AiPelitTausta?.select(['../musiikki-5/vauhti', 0.3736], {
   storm: [['../aanet-5/tuuli', 0.0771]],
 });
 </script>
+<script src="friends.js"></script>
 <script src="../../../back.js"></script>
 </body>
 </html>

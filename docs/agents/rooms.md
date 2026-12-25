@@ -122,7 +122,7 @@ The host enforces limits from its own clock. Stamp live messages with the capped
 that moves the figure, send the sender's running signed angle, and add a stall test. Commit a
 counter only after the play is confirmed, and reset it per match.
 
-## Private solo rooms (Myrskysaari v10 only, #880)
+## Private solo rooms (Myrskysaari v10–11 only, #880)
 
 Call `beginSolo()` on each local start and `endSolo()` once at results. Keep simulating
 and saving locally. Clear touches before `invite()` opens Kutsu. Sending an invitation,
