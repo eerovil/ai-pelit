@@ -6,6 +6,7 @@ const WorldLink = (() => {
   let socket, retry, watchdog, attempts=0, seq=0, sent='', next=0, slow=false;
   let ready=false, pending={}, previousInput={}, tracks=new Map(), stopped=false;
   const notice = message => {
+    if(message) Satchel.interrupt();
     $('network').hidden=!message;
     $('network').textContent=message;
   };
@@ -33,6 +34,7 @@ const WorldLink = (() => {
     if (socket!==ws) return;
     clearTimeout(watchdog);
     socket=null;
+    Satchel.disconnect();
     waiting=0;
     ready=false;
     letGo();
@@ -432,7 +434,7 @@ const WorldLink = (() => {
     if (!keep()) game.fx=[];
     else {
       soundscape.snapshot(s,arrival,reply && s.result.ok && actionName);
-      Satchel.confirm(game.heroes[0].lvl,reply && actionName,s.result?.ok);
+      Satchel.confirm(game.heroes[0].lvl,reply && actionName,s.result?.ok,s.hero);
       storyChanged(before);
       if(reply && s.result.ok && s.result.ending && actionName?.startsWith('ending:') && actionName.endsWith(':'+s.result.ending))
         cards(Chapters.get(4).endings[s.result.ending-1].lines);
