@@ -80,7 +80,7 @@ def test_routes(site, pilot, route):
     g = follow(b)
     assert g.evaluate('[view.own,view.clue,view.phase]') == [None, None, 'pack']
     g.tap('#toys button:first-child', force=True)
-    g.evaluate('window.heard=[];sound.play=name=>heard.push(name)')
+    g.evaluate('() => {window.heard=[];sound.play=name=>heard.push(name)}')
     pack(h, [1, 1])
     g.wait_for_function('view.got.length===2')
     assert g.evaluate('heard') == ['boing', 'boing']
@@ -90,7 +90,7 @@ def test_routes(site, pilot, route):
     g.wait_for_function('innerWidth>innerHeight')
     assert g.evaluate('[round,view.got,view.own]') == [api.want, [1, 1], None]
     assert g.inner_text('#order') == '❓'
-    g.evaluate('window.heard=[];sound.play=name=>heard.push(name)')
+    g.evaluate('() => {window.heard=[];sound.play=name=>heard.push(name)}')
     h.tap('#toys button:nth-child(3)')
     g.wait_for_function("view.phase==='show' && view.score===1")
     assert g.evaluate('heard') == ['lasku', 'onnistui']
@@ -226,7 +226,7 @@ def test_connections_resume_without_old_wishes(site, pilot):
     from test_rooms_lib import close
 
     h = solo(site, pilot)
-    h.evaluate('window.tick=advance;advance=()=>{}')
+    h.evaluate('window.tick=advance;advance=()=>{game.rev++}')
     g = watch(h, pilot)
     relay = pilot[1].relay
     room = relay.rooms[h.evaluate('R.code')]
