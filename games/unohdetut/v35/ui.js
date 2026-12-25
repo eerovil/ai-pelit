@@ -419,7 +419,7 @@ function hud(dt) {
   bar(bx, top + 21, bw, 5, h.xp / xpFor(h.lvl), '#ffd45a'); text('Taso ' + h.lvl, bx + bw, top + 40, 13, '#ffe9a8', 'right');
   if (mode === 'talk' || mode === 'bag') return;
   const boss = game.foes.find(f => KIND[f.kind].boss && f.awake && Land.permits(game,f)), y0 = LAND ? top + 6 : top + 86;
-  lastStoryArrow=boss?null:storyArrow(game,y0+30,lastStoryArrow,dt);
+  lastStoryArrow=boss || game.chapter===1 && foeClose()?null:storyArrow(game,y0+30,lastStoryArrow,dt);
   const woods=game.chapter===13 && Land.here(game)==='13:lehto' && Chapters.get(13);
   if(woods) {
     const n=Chapters.noise(h),color=n<2?'#99faff':'#ffdc72';
@@ -453,9 +453,29 @@ function hud(dt) {
     if (at && Math.hypot(o.x-h.x,o.z-h.z)>0.5) text(o.name,at[0],at[1],13,'#b1ffed','center');
   }
   for (const f of game.foes) if (f.hp < f.maxHp && !KIND[f.kind].boss) { const q = G3D.project(f.x, 2.2, f.z); if (q) bar(q[0] - 18, q[1], 36, 4, f.hp / f.maxHp, '#ff7a5c'); }
+  // A throw can start beyond either short edge. Point from the hero
+  // throughout the wind-up, even if the source is behind a control.
+  if(game.chapter===1) for(const f of game.foes) {
+    if(f.st!=='wind' || !f.awake || !Land.permits(game,f) ||
+       Math.hypot(f.x-h.x,f.z-h.z)>KIND[f.kind].see) continue;
+    const source=G3D.project(f.x,1,f.z),foot=G3D.project(h.x,0,h.z);
+    if(!foot || !source) continue;
+    const angle=Math.atan2(source[1]-foot[1],source[0]-foot[0]);
+    const d=Math.min(68,Math.hypot(source[0]-foot[0],source[1]-foot[1])*.6);
+    cx.save();
+    cx.translate(foot[0]+d*Math.cos(angle),foot[1]+d*Math.sin(angle));
+    cx.rotate(angle);
+    cx.beginPath(); cx.moveTo(13,0); cx.lineTo(-7,-10); cx.lineTo(-7,10); cx.closePath();
+    cx.strokeStyle='#411428'; cx.lineWidth=4; cx.stroke();
+    cx.fillStyle='#ff4933'; cx.fill();
+    cx.restore();
+  }
   const highBar = !LAND && boss?.kind === 'louhi';
   if (boss) {
-    const w = Math.min(300, W - 60), y = highBar ? top + 104 : y0 + (LAND ? (boss.kind==='nielu'?56:40) : 68);
+    // Keep the elk's name clear of the journal and the lane clear of its health bar.
+    const elkSide=LAND && boss.kind==='hirvi';
+    const center=elkSide?bx+bw/2:W/2;
+    const w = elkSide?bw:Math.min(300, W - 60), y = elkSide?top+76:highBar ? top + 104 : y0 + (LAND ? (boss.kind==='nielu'?56:40) : 68);
     // Leave time for the snapshot to arrive and the roll to reach the world.
     if(boss.kind==='nielu' && boss.st==='wind')
       bar(W/2-w/2,y+15,w,6,Math.min(1,(boss.t0-boss.t)/(boss.t0-.2)),'#ff9348');
@@ -463,8 +483,8 @@ function hud(dt) {
       boss.st==='rest' && h.gleam?'Valo tarttui · lyö!':'Nielu · odota imaisua';
     const counter=boss.opening?(boss.side && (h.x>=boss.x?1:-1)===boss.side?'Vaihda puolta!':'Lyö nyt!'):
       boss.casts?(boss.side?'Pois punaiselta!':'Ulos kehästä!'):boss.side?'Seuraa terää':'Kehä neidon alle';
-    if (!highBar) text(KIND[boss.kind].ai==='stamp'?counter:boss.kind==='nielu'?breath:KIND[boss.kind].name||'Hiiden hirvi', W / 2, y - 16, 14, '#d8ffe9', 'center');
-    bar(W / 2 - w / 2, y, w, 9, boss.hp / boss.maxHp, boss.st === 'stun' ? '#ffd45a' : '#58c98f');
+    if (!highBar) text(KIND[boss.kind].ai==='stamp'?counter:boss.kind==='nielu'?breath:KIND[boss.kind].name||'Hiiden hirvi', center, y - 16, 14, '#d8ffe9', 'center');
+    bar(center - w / 2, y, w, 9, boss.hp / boss.maxHp, boss.st === 'stun' ? '#ffd45a' : '#58c98f');
   }
   nums = nums.filter(n => (n.t -= dt) > 0);
   for (const n of nums) { const q = G3D.project(n.x, 2 + (0.8 - n.t) * 1.6, n.z); if (q) { cx.globalAlpha = Math.min(1, n.t * 3); text(n.s, q[0], q[1], 17, n.c, 'center', 800); cx.globalAlpha = 1; } }

@@ -130,6 +130,12 @@ export class Room {
 
   async fetch(request) {
     const url = new URL(request.url);
+    if (url.pathname === '/api/admin/world-chapters') {
+      if(request.method!=='POST') return new Response(null,{status:405});
+      this.world ??= new WorldSession(this.ctx, cleanName);
+      const counts=this.world.chapters();
+      return Response.json(counts,{status:counts?200:503,headers:{'Cache-Control':'no-store'}});
+    }
     if (url.pathname === '/api/unohdetut' || url.pathname === '/api/admin/world-usage') {
       if (request.method === 'POST' && url.pathname === '/api/admin/world-usage') {
         const sample = await request.json();

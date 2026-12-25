@@ -1340,7 +1340,8 @@ async function turnUsage(env, body) {
 // The same binding as rooms, but no four-letter room code can name this object.
 async function world(request, env, ctx) {
   const url = new URL(request.url);
-  const admin = url.pathname === '/api/admin/world-usage';
+  const chapters = url.pathname === '/api/admin/world-chapters';
+  const admin = chapters || url.pathname === '/api/admin/world-usage';
   if (admin) {
     if (request.method !== 'POST' || !isAdmin(request,env)) return fail(403,'admin key needed');
   } else {
@@ -1351,6 +1352,10 @@ async function world(request, env, ctx) {
   // Branch previews share the namespace but must never join the live world.
   const preview = url.hostname.endsWith('.ai-pelit.pages.dev');
   const obj = env.ROOMS.get(env.ROOMS.idFromName(preview ? 'unohdetut-preview' : 'unohdetut-v2'));
+  if (chapters) {
+    try { return await obj.fetch(new Request(url.origin+url.pathname,{method:'POST'})); }
+    catch { return fail(503,'report unavailable'); }
+  }
   if (admin) {
     const sample = await readBody(request);
     if (!sample) return fail(400,'bad sample');
@@ -1373,7 +1378,7 @@ async function world(request, env, ctx) {
 }
 
 export async function handle(request, env, ctx) {
-  if (['/api/unohdetut','/api/admin/world-usage'].includes(new URL(request.url).pathname)) return world(request,env,ctx);
+  if (['/api/unohdetut','/api/admin/world-usage','/api/admin/world-chapters'].includes(new URL(request.url).pathname)) return world(request,env,ctx);
   if (/^\/api\/voice\/ice\/?$/.test(new URL(request.url).pathname)) return iceServers(request, env);
   if (/^\/api\/rooms\/?$/.test(new URL(request.url).pathname)) return publicRooms(request, env);
   const rooms = new URL(request.url).pathname.match(/^\/api\/rooms\/([^/]*)$/);

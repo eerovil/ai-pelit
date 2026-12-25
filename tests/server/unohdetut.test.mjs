@@ -886,3 +886,76 @@ test('A7 version probe has no player, save or write before a compatible join',()
   server.message(ws,JSON.stringify({v:24,seq:1,key:'a'.repeat(32),save:save()}));
   assert.equal(server.world.players.size,1);
 });
+
+test('Chapter reach reads only stored heroes, in batches, under the daily budget',()=>{
+  const {storage,data}=setup();
+  const session=new WorldSession({storage:{kv:storage}});
+  let reads=0;
+  storage.list=({prefix,startAfter,limit})=>{
+    reads++;
+    return [...data].filter(([k])=>k.startsWith(prefix)&&(!startAfter||k>startAfter)).sort().slice(0,limit);
+  };
+  assert.equal(session.chapters(),null);
+  assert.equal(reads,0);
+  session.update({...readings,requests:0,duration:0,at:Date.now()});
+  assert.deepEqual(session.chapters(),Array(Chapters.atlas.size).fill(0));
+  join(session.world,'a');
+  const hero=data.get('reward:a');
+  data.delete('reward:a');
+  const put=(i,n)=>{
+    const row=structuredClone(hero);
+    row.stats.story={chapter:n,step:0,...(n===4?{first:0,seen:0}:{})};
+    data.set('reward:private'+i,row);
+  };
+  [1,2,2,4].forEach((n,i)=>put(i,n));
+  assert.deepEqual(session.chapters(),[4,3,1,1,...Array(Chapters.atlas.size-4).fill(0)]);
+  put(1,3);
+  assert.deepEqual(session.chapters().slice(0,4),[4,3,2,1]);
+  for(let i=0;i<511;i++) put(i,i%2?3:1);
+  data.set('waiting:private',{stats:{story:{chapter:5}}});
+  data.set('reward:legacy',{rev:0,won:false,stats:{lvl:1,xp:0,damage:20,maxHp:100}});
+  const expected=[512,255,255,...Array(Chapters.atlas.size-3).fill(0)];
+  assert.deepEqual(session.chapters(),expected);
+  assert.ok(reads>1);
+  put(511,1);
+  assert.equal(session.chapters(),null);
+  data.delete('reward:private511');
+  put(0,999);
+  assert.equal(session.chapters(),null);
+  put(0,1);
+  const list=storage.list;
+  storage.list=()=>{throw Error('private');};
+  assert.equal(session.chapters(),null);
+  storage.list=list;
+  assert.deepEqual(session.chapters(),expected);
+  session.budget.day.cap.reads=session.budget.day.reads+1;
+  const before=structuredClone(session.budget.day);
+  assert.equal(session.chapters(),null);
+  assert.deepEqual(session.budget.day,before);
+});
+
+test('Chapter one resumes at each step and remembers either first neighbour',()=>{
+  for(let q=0;q<=Q.LOPPU;q++) {
+    const {w,storage}=setup();
+    const s={...pack(newGame()),q,story:{chapter:1,step:q},sword:q>=4,fire:q>=5,open:q>=6};
+    const p=join(w,'old',s);
+    assert.equal(p.g.q,q);
+    assert.equal(join(new SharedWorld(storage),'old',s).g.q,q);
+  }
+  for(const [a,b] of [['martta','onni'],['onni','martta']]) {
+    const {w,storage}=setup();
+    const s=pack(newGame());
+    const p=join(w,'old',s);
+    const talk=(world,hero,id)=>world.change(hero,()=>{heard(hero.g,id);return true;});
+    for(const id of ['lyyli','paja',a]) talk(w,p,id);
+    const resumed=new SharedWorld(storage),r=join(resumed,'old',s);
+    assert.deepEqual(r.g.met,[a]);
+    talk(resumed,r,a);
+    assert.equal(r.g.q,Q.KYSY);
+    talk(resumed,r,b);
+    assert.equal(r.g.q,Q.MIEKKA);
+    assert.equal(r.g.sword,false);
+    talk(resumed,r,'paja');
+    assert.equal(join(new SharedWorld(storage),'old',s).g.sword,true);
+  }
+});
