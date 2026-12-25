@@ -34,7 +34,7 @@ function setBoard() { if (window.AiPelitScores) AiPelitScores.board('taso-' + le
 
 // ---- Sounds (after the first tap; aanet-5 waits for it) ----
 const S = window.AiPelitAanet;
-if (S) S.load(['ruoho', 'onnistui', 'naksu', 'tomahdys', 'pop', 'voitto', 'tappio', 'pruut', 'valinta', 'suhahdus', 'lintu']);
+if (S) S.load(['ruoho', 'onnistui', 'naksu', 'tomahdys', 'pop', 'voitto', 'tappio', 'pruut', 'valinta', 'suhahdus', 'lintu', 'kello', 'jarru', 'nams', 'virhe']);
 const sfx = (name, vol, rate) => { if (S) S.play(name, { vol, rate: rate || 1 }); };
 let ac = null, tapped = false;
 addEventListener('pointerdown', () => { tapped = true; }, true);
@@ -56,18 +56,26 @@ function bark(i, vol) {
 }
 // What changed since the last frame, on any phone (the host's walk or a guest's copy of it).
 let seen = null, pops = [];
+// The four accidents: what is written over the dog, its sound, and the mark on the screen.
+const HURTS = { auto: ['Auto säikäytti!', 'jarru', '🚗'], pyora: ['Pyörä osui!', 'kello', '🚲'], siili: ['Ai, siili piikitti!', 'virhe', '🦔'], suklaa: ['Hyi, suklaata!', 'nams', '🍫'] };
 const PRIZE = { haju: ['+' + P_SNIFF, 'onnistui', 0.12], orava: ['Orava! +' + P_SQUIRREL, 'suhahdus', 0.25], kaveri: ['Kaveri! +' + P_GREET, 'onnistui', 0.2] };
 function changes(w) {
   if (!w) { seen = null; return; }
-  const k = w.walker, now = { w, ph: w.ph, falls: k.falls, bags: k.bags, freed: k.freed, poop: w.poopN, ev: w.dogs.map(d => d.evN), dash: w.dogs.map(d => d.dash > 0) };
+  const k = w.walker, now = { w, ph: w.ph, falls: k.falls, hearts: w.hearts, picked: w.choc.filter(h => h.done === 2).length, bell: w.bikes.some(b => { const y = bikeY(w, b); return y > k.y && y < k.y + 15; }), bags: k.bags, freed: k.freed, poop: w.poopN, ev: w.dogs.map(d => d.evN), bad: w.dogs.map(d => d.bad), dash: w.dogs.map(d => d.dash > 0) };
   if (seen && seen.w === w) {
     if (seen.ph === 'count' && w.ph === 'play') { bark(0, 0.05); sfx('lintu', 0.12); }
     if (now.falls > seen.falls) { sfx('tomahdys', 0.4); pops.push({ o: k, h: 1.4, text: 'Kops!', col: '#ffb0a0', t: 0 }); }
     if (now.bags > seen.bags) { sfx('pop', 0.3); pops.push({ o: k, h: 2.2, text: 'Kerätty! +' + P_BAG, col: '#c8ffb0', t: 0 }); }
     if (now.freed > seen.freed) { sfx('naksu', 0.4); pops.push({ o: k, h: 2.2, text: 'Hihna vapaa!', col: '#ffffff', t: 0 }); }
+    if (now.picked > seen.picked) { sfx('pop', 0.3); pops.push({ o: k, h: 2.2, text: 'Suklaa talteen!', col: '#c8ffb0', t: 0 }); }
+    if (now.bell && !seen.bell) for (const at of [0, 260]) setTimeout(() => sfx('kello', 0.16, 1.9), at);
     if (now.poop > seen.poop) sfx('pruut', 0.14, 1.3);
     w.dogs.forEach((d, i) => {
-      if (now.ev[i] > seen.ev[i] && PRIZE[d.ev]) {
+      if (now.ev[i] > seen.ev[i] && HURTS[d.ev]) {
+        const [text, snd] = HURTS[d.ev];
+        sfx(snd, 0.25); bark(i, 0.06);
+        pops.push({ o: d, h: 1.5, text: '💔 ' + text + (net && d.bad > seen.bad[i] ? ' +' + P_NAUGHTY : ''), col: '#ffb0a0', t: -0.7 });
+      } else if (now.ev[i] > seen.ev[i] && PRIZE[d.ev]) {
         const [text, snd, vol] = PRIZE[d.ev], mine = d === me || (me === k && w.dogs.length < 3);
         sfx(snd, mine ? vol : vol * 0.5, 1.1);
         if (d.ev !== 'haju') bark(i, 0.04);
@@ -98,9 +106,9 @@ function soloWalk(resume) {
   letGo(); hideAll(); keepWalk(); wake();
 }
 // The walk under way is kept about once a second, so a reload or a call goes on from there.
-function keepWalk() { if (mode === 'play' && world && !net && world.ph !== 'over') save('kesken1', packWalk(world)); }
+function keepWalk() { if (mode === 'play' && world && !net && world.ph !== 'over') save('kesken2', packWalk(world)); }
 function readWalk() {
-  const m = load('kesken1', null);
+  const m = load('kesken2', null);
   if (!m) return null;
   try {
     if (!(m.lv >= 1 && m.lv <= opened) || m.ph === 'over' || m.who.length !== LEVELS[m.lv - 1].dogs + 1) throw 0;
@@ -110,13 +118,13 @@ function readWalk() {
     // A moment to find the controls again.
     w.ph = 'count'; w.cd = COUNT_T; w.walker.hold = false;
     return w;
-  } catch (e) { drop('kesken1'); return null; }
+  } catch (e) { drop('kesken2'); return null; }
 }
 document.addEventListener('visibilitychange', () => { letGo(); if (document.hidden) keepWalk(); else wake(); });
 addEventListener('pagehide', keepWalk);
 function soloEnd() {
   const r = result = soloResult(world), n = world.level;
-  drop('kesken1');
+  drop('kesken2');
   r.level = n; r.newBest = r.score > (best[n] || 0); r.opened = 0;
   if (r.newBest) { best[n] = r.score; save('ennatys', best); }
   if (r.stars > (stars[n] || 0)) { stars[n] = r.stars; save('tahdet', stars); }
@@ -191,7 +199,7 @@ function showEnd() {
   mode = 'end'; letGo(); hideAll(); $('end').hidden = false;
   const r = result, list = $('endList'); list.innerHTML = '';
   const row = (cls, a, b) => { const li = document.createElement('li'); li.className = cls; li.innerHTML = `<span>${a}</span><span>${b}</span>`; list.appendChild(li); };
-  $('endTitle').textContent = r.home ? 'Kotona!' : 'Pimeä yllätti!';
+  $('endTitle').textContent = r.home ? 'Kotona!' : 'Sydämet loppuivat!';
   $('end').classList.toggle('net', !!r.net); $('endStars').hidden = !!r.net; $('toMenu').hidden = !!r.net;
   if (r.net) {
     $('endNote').textContent = r.next ? 'Seuraavaksi taluttaa: ' + r.next : '';
@@ -200,8 +208,8 @@ function showEnd() {
     $('again').textContent = 'Takaisin huoneeseen';
   } else {
     $('endStars').textContent = starText(r.stars);
-    $('endNote').textContent = r.opened ? '🔓 ' + LEVELS[r.opened - 1].name + ' aukesi!' : r.home ? r.score + ' p' + (r.newBest ? ' – uusi ennätys!' : ' · ennätys ' + (best[r.level] || 0) + ' p') : 'Kävele ripeämmin kohti kotia.';
-    row(r.star[0] ? 'ok' : 'no', 'Kotiin ennen pimeää', r.star[0] ? '★' : '☆');
+    $('endNote').textContent = r.opened ? '🔓 ' + LEVELS[r.opened - 1].name + ' aukesi!' : r.home ? r.score + ' p' + (r.newBest ? ' – uusi ennätys!' : ' · ennätys ' + (best[r.level] || 0) + ' p') : 'Koira lepää hetken. Pidä PIDÄ, kun näet ⚠️.';
+    row(r.star[0] ? 'ok' : 'no', r.lost ? `Koiralle sattui: ${r.lost}` : 'Koira pysyi turvassa', r.star[0] ? '★' : '☆');
     row(r.star[1] ? 'ok' : 'no', `Koirien ilo ${r.joy} / ${r.want}`, r.star[1] ? '★' : '☆');
     row(r.star[2] ? 'ok' : 'no', r.left ? `Kakkoja jäi: ${r.left}` : r.falls ? `Kaatumisia: ${r.falls}` : 'Siisti lenkki, ei kaatumisia', r.star[2] ? '★' : '☆');
     $('again').textContent = r.opened ? 'Seuraava lenkki' : 'Uudestaan';
@@ -237,15 +245,37 @@ function hint(w) {
   if (isDog()) {
     if (me.wraps.length && me.taut) return 'Hihna on puun ympärillä: kierrä takaisin';
     if (w.ph === 'count') return 'Olet koira! Nuuhki värikkäitä hajuja';
-    return me.pts < 2 && w.t < 14 ? 'Pysähdy hajun päälle, aja oravat puuhun' : '';
+    return me.pts < 2 && w.t < 16 ? 'Nuuhki, jahtaa oravia, tee pahojasi: suklaa ja siili +' + P_NAUGHTY : '';
   }
   if (w.dogs.some(d => d.wraps.length && d.taut)) return 'Hihna jumissa: mene puun viereen, pidä PIDÄ';
   if (Object.values(w.twist).some(q => q.n > 0)) return 'Hihnat sotkussa: pidä PIDÄ pohjassa';
+  // The dangers are told until the walk has been walked home once.
+  if (w.ph === 'play' && (net || !stars[w.level])) {
+    if (w.bikes.some(b => { const y = bikeY(w, b); return y > k.y && y < k.y + 15; })) return 'Pyörä tulee: PIDÄ ja väistä oikealle';
+    const road = w.roads.some(q => q.y - ROAD > k.y - 0.5 && q.y - ROAD < k.y + 7), t = w.dogs.map(d => threat(w, d)).find(Boolean);
+    if (road) return 'Tie! Pidä PIDÄ ja odota, että auto menee';
+    if (t && t.what === 'siili') return 'Siili piikittää: pidä PIDÄ ja kierrä kaukaa';
+    if (t && t.what === 'suklaa') return 'Suklaa on koiralle myrkkyä: PIDÄ ja nosta se itse';
+  }
   if (w.poops.length && k.bags < 2) return 'Kerää kakka: kävele sen päälle';
   if (!first) return '';
   if (w.ph === 'count') return 'Vedä sormella: kävele polkua kotiin';
-  if (w.t < 6) return 'Koira syöksyy? Pidä PIDÄ, ettet kaadu';
-  return w.t < 14 ? 'Anna koiran nuuhkia: se tuo ilopisteitä' : '';
+  if (w.t < 7) return 'Ei kiirettä! PIDÄ lyhentää hihnan';
+  return w.t < 16 ? 'Anna koiran nuuhkia: se tuo ilopisteitä' : '';
+}
+// The dangers just outside the picture: a car at its side of the road, a bicycle at the top.
+function drawWarnings(w) {
+  const k = w.walker, mark = (x, y, t) => {
+    const r = 17 + Math.sin(performance.now() / 90) * 2;
+    x = clamp(x, SAFE_L + 24, W - SAFE_R - 24); y = clamp(y, SAFE_T + (W > H ? 28 : 96), H - SAFE_B - 150);
+    cx.fillStyle = 'rgba(224,60,48,.9)'; cx.beginPath(); cx.arc(x, y, r, 0, TAU); cx.fill();
+    say(t, x, y + 1, 18, '#fff');
+  };
+  for (const q of w.roads) if (Math.abs(q.y - k.y) < 13) for (const c of q.cars) {
+    const x = carX(w, c), p = project(x, carY(q, c), 0.8);
+    if ((p.x < 0 || p.x > W) && (k.x - x) * c.dir > 0 && Math.abs(k.x - x) < 17) mark(p.x, p.y, '🚗');
+  }
+  for (const b of w.bikes) { const y = bikeY(w, b), p = project(bikeX(w, y), y, 1); if (y > k.y && y < k.y + 20 && p.y < SAFE_T + 100) mark(p.x, 0, '🚲'); }
 }
 function drawHUD(w, dt) {
   const k = w.walker, joy = joyOf(w);
@@ -253,9 +283,9 @@ function drawHUD(w, dt) {
   const x0 = SAFE_L + 104, x1 = LAND ? Math.min(W / 2 - 20, x0 + 260) : W - SAFE_R - 30, y = SAFE_T + 24, f = clamp(k.y / w.len, 0, 1);
   pill(x0, y - 5, x1 - x0, 10, 'rgba(16,30,22,.5)'); pill(x0, y - 5, Math.max(10, (x1 - x0) * f), 10, '#ffe14a');
   say('🏠', x1 + 8, y - 1, 20, '#fff'); say('🚶', x0 + (x1 - x0) * f, y - 2, 18, '#fff');
-  // Time, and joy alone or each dog's points in a room.
-  const left = Math.max(0, Math.ceil(w.T - w.t)), y2 = y + 28, late = left <= 15;
-  say((late ? '🌙 ' : '☀️ ') + Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0'), x0 - 4, y2, 17, late ? '#ffb0a0' : '#fff', 'left');
+  // The hearts, and joy alone or each dog's points in a room.
+  const y2 = y + 28;
+  say(w.max > 3 ? '❤️ ' + w.hearts + ' / ' + w.max : '❤️'.repeat(w.hearts) + '🤍'.repeat(w.max - w.hearts), x0 - 4, y2, 17, w.hearts < 2 ? '#ffb0a0' : '#fff', 'left');
   if (!net) say('🐾 ' + joy + ' / ' + LEVELS[w.level - 1].joy, x0 + 84, y2, 17, joy >= LEVELS[w.level - 1].joy ? '#c8ffb0' : '#fff', 'left');
   if (w.poops.length) say('💩 ' + w.poops.length, x0 + (net ? 84 : 182), y2, 17, '#fff', 'left');
   if (net) {
@@ -264,30 +294,33 @@ function drawHUD(w, dt) {
       const x = lx + i * cw;
       pill(x, ly, cw - 5, 22, o === me ? 'rgba(255,225,74,.5)' : 'rgba(16,30,22,.5)');
       cx.fillStyle = i ? LOOKS[(i - 1) % 5].own : '#fff'; cx.beginPath(); cx.arc(x + 12, ly + 11, 6, 0, TAU); cx.fill();
-      say(String(i ? o.pts : Math.max(0, k.bags - k.falls)), x + cw / 2 + 6, ly + 12, 14, '#fff');
+      say(String(i ? dogPoints(o) : Math.max(0, k.bags - k.falls)), x + cw / 2 + 6, ly + 12, 14, '#fff');
     });
   }
 
   // Over the figures: names in a room, a warning before a dash, what a dog is doing.
-  const spot = o => o.draw || o;
+  const spot = o => o.draw || o, threats = w.dogs.map(d => threat(w, d));
+  if (w.ph === 'play') drawWarnings(w);
   if (net) { const s = spot(k), p = project(s.x, s.y, 2.35); say(k === me ? '▼' : k.name, p.x, p.y, 13, k === me ? '#ffe14a' : '#fff'); }
   w.dogs.forEach((d, i) => {
     const s = spot(d), p = project(s.x, s.y, 1.55);
+    const t = w.ph === 'play' && threats[i];
+    if (t) { const m = project(t.x, t.y, 1.3); if (m.x > 0 && m.x < W) say('⚠️', clamp(m.x, SAFE_L + 20, W - SAFE_R - 20), m.y + Math.sin(performance.now() / 90) * 3, 26, '#fff'); }
     if (d.dash > DASH_T) say('❗', p.x, p.y - 14, 28, '#fff');
-    else if (d.sniff > 0.03) {
+    else if (d.sniff > 0.03 || d.eat > 0.03) {
       cx.lineWidth = 6; cx.strokeStyle = 'rgba(16,30,22,.5)'; cx.beginPath(); cx.arc(p.x, p.y, 10, 0, TAU); cx.stroke();
-      cx.lineWidth = 4; cx.strokeStyle = '#fff'; cx.beginPath(); cx.arc(p.x, p.y, 10, -Math.PI / 2, -Math.PI / 2 + TAU * Math.min(1, d.sniff)); cx.stroke();
+      cx.lineWidth = 4; cx.strokeStyle = d.eat > 0.03 ? '#ff5a4a' : '#fff'; cx.beginPath(); cx.arc(p.x, p.y, 10, -Math.PI / 2, -Math.PI / 2 + TAU * Math.min(1, d.eat > 0.03 ? d.eat : d.sniff)); cx.stroke();
     } else if (net) say(d === me ? '▼' : d.name, p.x, p.y, 13, d === me ? '#ffe14a' : LOOKS[i % 5].own);
   });
   if (k.down > 0) { const s = spot(k), p = project(s.x, s.y, 1.2); say('💫', p.x + Math.sin(k.down * 8) * 8, p.y, 24, '#fff'); }
   if (k.freeT > 0.05) { const s = spot(k), p = project(s.x, s.y, 2.6); cx.lineWidth = 6; cx.strokeStyle = '#c8ffb0'; cx.beginPath(); cx.arc(p.x, p.y, 13, -Math.PI / 2, -Math.PI / 2 + TAU * Math.min(1, k.freeT / FREE_T)); cx.stroke(); }
-  pops = pops.filter(p => (p.t += dt) < 1.3);
+  pops = pops.filter(p => (p.t += dt) < 1.3);   // t below 0: stays longer
   for (const o of pops) {
     const s = spot(o.o), p = project(s.x, s.y, o.h);
     cx.font = '800 20px system-ui,sans-serif';
     const half = cx.measureText(o.text).width / 2 + 8;
     cx.globalAlpha = Math.min(1, (1.3 - o.t) * 3);
-    say(o.text, clamp(p.x, SAFE_L + half, W - SAFE_R - half), p.y - 12 - o.t * 34, 20, o.col);
+    say(o.text, clamp(p.x, SAFE_L + half, W - SAFE_R - half), p.y - 12 - Math.max(0, o.t) * 34, 20, o.col);
     cx.globalAlpha = 1;
   }
 
@@ -311,7 +344,7 @@ function drawHUD(w, dt) {
     cx.strokeStyle = 'rgba(255,255,255,.45)'; cx.lineWidth = 3; cx.beginPath(); cx.arc(stick.x0, stick.y0, STICK, 0, TAU); cx.stroke();
     cx.fillStyle = 'rgba(255,255,255,.6)'; cx.beginPath(); cx.arc(stick.x0 + p.x * STICK * 0.7, stick.y0 - p.y * STICK * 0.7, 19, 0, TAU); cx.fill();
   }
-  const dog = isDog(), ready = !dog || (me.rest <= 0 && me.squat <= 0), alarm = !dog && !me.hold && w.dogs.some(d => d.dash > 0);
+  const dog = isDog(), ready = !dog || (me.rest <= 0 && me.squat <= 0), alarm = !dog && !me.hold && (w.dogs.some(d => d.dash > 0) || threats.some(Boolean));
   cx.fillStyle = btn !== null ? '#ffe14a' : alarm ? '#ff5a4a' : ready ? 'rgba(224,72,58,.86)' : 'rgba(70,80,80,.7)';
   cx.beginPath(); cx.arc(b.x, b.y, b.r + (alarm ? Math.sin(performance.now() / 60) * 3 : 0), 0, TAU); cx.fill();
   cx.strokeStyle = 'rgba(255,255,255,.85)'; cx.lineWidth = 4;

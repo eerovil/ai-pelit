@@ -4,7 +4,7 @@
 // home goes away from the camera, which never turns, so "up" on the stick is always onward.
 
 let THREE = null, V3 = null, no3d = false;
-const LAYER = { path: 1, mat: 2, shadow: 3 };
+const LAYER = { path: 1, road: 2, mat: 3, shadow: 4 };
 // Each dog's coat, its ears' colour and its own collar and leash colour (also its name's on screen).
 const LOOKS = [
   { fur: '#b9793d', dark: '#7a4a22', own: '#ff5a4a' }, { fur: '#3a3a42', dark: '#1f1f26', own: '#4ab8ff' },
@@ -63,24 +63,41 @@ function put(im, k, x, y, z, sx, sy) { im.setMatrixAt(k, V3.m.makeScale(sx, sy, 
 
 function buildPark(w) {
   if (V3.park) { V3.scene.remove(V3.park.g); V3.park.g.traverse(o => { if (o.geometry && !o.userData.keep) o.geometry.dispose(); }); }
-  const g = new THREE.Group(), r = rng(w.seed + 5), P = { g, trees: [], lamps: [], squirrels: [], passers: [] };
+  const g = new THREE.Group(), r = rng(w.seed + 5), P = { g, trees: [], cars: [], lamps: [], squirrels: [], passers: [] };
   const ground = part(g, new THREE.PlaneGeometry(160, w.len + 120), lambert('#74b552'), 0, 0, -w.len / 2);
   ground.rotation.x = -Math.PI / 2;
   // The path: a ribbon along pathX, from behind the gate to the door.
-  const pos = [], idx = [];
-  for (let y = -14, k = 0; y <= w.len + 2.6; y += 0.8, k++) {
-    const x = pathX(w, y);
-    pos.push(x - PATH_W, 0.02, -y, x + PATH_W, 0.02, -y);
-    if (k) { const a = k * 2 - 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+  const ribbon = (at, from, to, half) => {
+    const pos = [], idx = [];
+    for (let y = from, k = 0; y <= to; y += 0.8, k++) {
+      const x = at(y);
+      pos.push(x - half, 0.02, -y, x + half, 0.02, -y);
+      if (k) { const a = k * 2 - 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+    }
+    const rg = new THREE.BufferGeometry();
+    rg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); rg.setIndex(idx); rg.computeVertexNormals();
+    g.add(layer(new THREE.Mesh(rg, lambert('#dcc79a')), LAYER.path));
+  };
+  ribbon(y => pathX(w, y), -14, w.len + 2.6, PATH_W);
+  if (w.bikes.length) ribbon(y => bikeX(w, y), w.len - 12, w.len - 1.5, 0.8);   // where the bicycles join
+
+  // The roads across, with their cars; the bicycles, hedgehogs and chocolate.
+  const flat = (geo, col, x, y, rank) => { const m = layer(new THREE.Mesh(geo, lambert(col)), rank); m.rotation.x = -Math.PI / 2; m.position.set(x, 0.025, -y); g.add(m); };
+  for (const q of w.roads) {
+    flat(new THREE.PlaneGeometry(160, ROAD * 2), '#59606b', 0, q.y, LAYER.road);
+    for (const e of [-1, 1]) flat(new THREE.PlaneGeometry(160, 0.12), '#e8e8e8', 0, q.y + e * (ROAD - 0.25), LAYER.mat);
+    for (let x = -33; x <= 33; x += 3) flat(new THREE.PlaneGeometry(1.4, 0.14), '#e8e8e8', x, q.y, LAYER.mat);
+    q.cars.forEach((c, i) => { const m = carRig(['#e0483a', '#3a7ac8', '#f0b83a', '#8a5ac8'][(P.cars.length + w.seed) % 4]); g.add(m); P.cars.push({ m, q, c }); });
   }
-  const rg = new THREE.BufferGeometry();
-  rg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); rg.setIndex(idx); rg.computeVertexNormals();
-  g.add(layer(new THREE.Mesh(rg, lambert('#dcc79a')), LAYER.path));
+  P.bikes = w.bikes.map((_, i) => { const m = bikeRig(i); g.add(m.g); return m; });
+  P.hogs = w.hogs.map(() => { const m = hogRig(); g.add(m); return m; });
+  P.choc = w.choc.map(h => { const m = chocRig(); m.position.set(h.x, 0, -h.y); m.rotation.y = h.x * 5; g.add(m); return m; });
 
   // Trees: those of the walk, and the wood round the park to look at.
   const wood = [];
   for (let k = 0; k < w.len * 1.5; k++) wood.push({ x: (r() < 0.5 ? -1 : 1) * (HALF + 1.6 + r() * 13), y: -12 + r() * (w.len + 34), r: 0.3, kind: r() < 0.6 ? 0 : 1, s: 0.95 + r() * 0.7 });
-  const all = w.posts.filter(p => !p.lamp).concat(wood);
+  const clear = p => w.roads.every(q => Math.abs(q.y - p.y) > ROAD + 0.9) && !(w.bikes.length && p.x > 0 && p.y > w.len - 14 && Math.abs(p.x - bikeX(w, p.y)) < 1.8);
+  const all = w.posts.filter(p => !p.lamp).concat(wood.filter(clear));
   many(g, new THREE.CylinderGeometry(0.2, 0.28, 1.5, 7), lambert('#ffffff'), all.map(p => [p.x, 0.7, -p.y, p.r / 0.3, 1, p.kind ? '#e8e4d8' : '#7a5232']));
   const greens = ['#2f7f42', '#3a8a48', '#2a7050'], leaves = ['#86c84a', '#9cce4e', '#74bb48'];
   const tops = [[], []];
@@ -89,7 +106,7 @@ function buildPark(w) {
   const ball = new THREE.IcosahedronGeometry(1.05, 1); ball.translate(0, 2.25, 0);
   P.tops = [many(g, cone, lambert('#ffffff'), tops[0]), many(g, ball, lambert('#ffffff'), tops[1])];
 
-  // Lamp posts, which light up as it gets dark.
+  // Lamp posts, which light up as home comes near.
   const lamps = w.posts.filter(p => p.lamp);
   many(g, new THREE.CylinderGeometry(0.07, 0.1, 2.7, 6), lambert('#3c4450'), lamps.map(p => [p.x, 1.35, -p.y, 1, 1]));
   P.lampM = new THREE.MeshLambertMaterial({ color: 0xfff0c0, emissive: 0xffc860, emissiveIntensity: 0 });
@@ -101,7 +118,7 @@ function buildPark(w) {
   const petals = ['#ffffff', '#ffe04a', '#f58ab8', '#b79af5'], fl = [], tuft = [];
   for (let k = 0; k < w.len * 5; k++) {
     const x = (r() - 0.5) * 30, y = -8 + r() * (w.len + 10);
-    if (Math.abs(x - pathX(w, y)) < PATH_W + 0.2) continue;
+    if (Math.abs(x - pathX(w, y)) < PATH_W + 0.2 || w.roads.some(q => Math.abs(q.y - y) < ROAD + 0.2)) continue;
     if (r() < 0.4) fl.push([x, 0.12, -y, 1, 1, petals[(r() * 4) | 0]]); else tuft.push([x, 0.1, -y, 1, 0.7 + r(), '#5a9c3e']);
   }
   many(g, new THREE.SphereGeometry(0.08, 6, 4), lambert('#ffffff'), fl);
@@ -131,6 +148,57 @@ function buildPark(w) {
   for (const s of [-1, 1]) part(g, new THREE.BoxGeometry(8, 0.14, 0.08), lambert('#f4efe4'), pathX(w, -0.6) + s * (PATH_W + 4.3), 0.8, 0.6);
   V3.scene.add(g);
   V3.park = P; V3.key = w.level + ':' + w.seed; V3.focus = null;
+}
+
+// A car facing +x: its lights lead the way it drives.
+function carRig(col) {
+  const g = new THREE.Group(), paint = lambert(col), glass = lambert('#bfe0f0'), dark = lambert('#23262c');
+  part(g, new THREE.BoxGeometry(CAR_L * 2, 0.62, 1.5), paint, 0, 0.66, 0);
+  part(g, new THREE.BoxGeometry(2, 0.6, 1.3), glass, -0.2, 1.22, 0); part(g, new THREE.BoxGeometry(1.9, 0.12, 1.34), paint, -0.2, 1.56, 0);
+  const wheel = new THREE.CylinderGeometry(0.36, 0.36, 0.24, 14); wheel.rotateX(Math.PI / 2);
+  for (const x of [-1.15, 1.15]) for (const z of [-0.72, 0.72]) part(g, wheel, dark, x, 0.36, z);
+  for (const z of [-0.5, 0.5]) { part(g, new THREE.SphereGeometry(0.15, 10, 8), new THREE.MeshBasicMaterial({ color: 0xfff2b0 }), CAR_L, 0.7, z); part(g, new THREE.BoxGeometry(0.08, 0.16, 0.3), new THREE.MeshBasicMaterial({ color: 0xd02a20 }), -CAR_L, 0.75, z); }
+  const sh = blobShadow(1.5); sh.scale.set(1.5, 0.8, 1); sh.position.y = 0.05; g.add(sh);
+  return g;
+}
+// A bicycle and its rider facing +z.
+function bikeRig(i) {
+  const g = new THREE.Group(), frame = lambert('#e0483a'), dark = lambert('#23262c');
+  const tyre = new THREE.TorusGeometry(0.34, 0.05, 7, 20); tyre.rotateY(Math.PI / 2);
+  for (const z of [-0.55, 0.55]) part(g, tyre, dark, 0, 0.38, z);
+  const bar = (x0, y0, z0, x1, y1, z1) => { const n = Math.hypot(x1 - x0, y1 - y0, z1 - z0), m = part(g, new THREE.CylinderGeometry(0.035, 0.035, n, 6), frame, (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2); m.quaternion.setFromUnitVectors(V3.up, new THREE.Vector3(x1 - x0, y1 - y0, z1 - z0).normalize()); };
+  bar(0, 0.38, -0.55, 0, 0.85, -0.25); bar(0, 0.85, -0.25, 0, 0.85, 0.4); bar(0, 0.4, 0, 0, 0.85, 0.4); bar(0, 0.4, 0, 0, 0.38, -0.55); bar(0, 0.38, 0.55, 0, 1.08, 0.36); bar(-0.28, 1.08, 0.36, 0.28, 1.08, 0.36);
+  const man = window.AiPelitAsut3d ? AiPelitAsut3d.figure(THREE, { top: ['#f0b83a', '#4ab8a8'][i % 2], bottom: '#33405a' }) : new THREE.Group(), J = man.userData.joints;
+  man.position.set(0, 0.12, -0.25); g.add(man);
+  if (J) { J.body.rotation.x = 0.3; J.armL.rotation.x = J.armR.rotation.x = -1.15; }
+  const sh = blobShadow(0.7); sh.scale.set(0.6, 1.3, 1); sh.position.y = 0.05; g.add(sh);
+  return { g, J };
+}
+function hogRig() {
+  const g = new THREE.Group(), pale = lambert('#d9b48a'), dark = lambert('#1f1a18');
+  part(g, new THREE.IcosahedronGeometry(0.36, 1), lambert('#5f4632'), 0, 0.3, -0.05).scale.set(0.9, 0.8, 1.15);
+  const N = 26, spikes = new THREE.InstancedMesh(new THREE.ConeGeometry(0.04, 0.24, 5), lambert('#8a6a4a'), N), one = new THREE.Object3D();
+  for (let k = 0; k < N; k++) {
+    const a = k * 2.4, h = 0.15 + 0.85 * (k / N), q = Math.sqrt(1 - h * h * 0.98), v = new THREE.Vector3(Math.cos(a) * q, h, Math.sin(a) * q);
+    one.position.set(v.x * 0.36, 0.28 + v.y * 0.3, v.z * 0.42 - 0.08); one.quaternion.setFromUnitVectors(V3.up, v.normalize()); one.updateMatrix();
+    spikes.setMatrixAt(k, one.matrix);
+  }
+  g.add(spikes);
+  const face = new THREE.Group(); g.add(face); g.userData.face = face;
+  part(face, new THREE.ConeGeometry(0.17, 0.36, 10), pale, 0, 0.24, 0.46).rotation.x = Math.PI / 2;
+  part(face, new THREE.SphereGeometry(0.05, 8, 6), dark, 0, 0.24, 0.65);
+  for (const x of [-0.08, 0.08]) part(face, new THREE.SphereGeometry(0.03, 8, 6), dark, x, 0.32, 0.47);
+  g.scale.setScalar(1.25);
+  return g;
+}
+// A bar of chocolate, half out of its red wrapping, on a bright ring so it is seen on the grass.
+function chocRig() {
+  const g = new THREE.Group(), ring = layer(new THREE.Mesh(new THREE.RingGeometry(0.42, 0.52, 22), new THREE.MeshBasicMaterial({ color: 0xff7a5a, transparent: true, opacity: 0.8 })), LAYER.mat);
+  ring.rotation.x = -Math.PI / 2; ring.position.y = 0.03; g.add(ring);
+  part(g, new THREE.BoxGeometry(0.42, 0.1, 0.36), lambert('#d8322a'), -0.2, 0.14, 0);
+  for (const x of [0.06, 0.2, 0.34]) for (const z of [-0.09, 0.09]) part(g, new THREE.BoxGeometry(0.12, 0.13, 0.15), lambert('#5a2f1a'), x, 0.13, z);
+  g.scale.setScalar(1.25);
+  return g;
 }
 
 function squirrelRig() {
@@ -245,10 +313,10 @@ function render3d(w, mine, dt, outfit) {
   V3.t += dt;
   if (cw !== V3.w || ch !== V3.h) { V3.w = cw; V3.h = ch; R.setSize(cw, ch, false); V3.camera.aspect = cw / ch; V3.camera.fov = cw > ch ? 40 : 55; V3.camera.updateProjectionMatrix(); }
   if (!P0 || V3.key !== w.level + ':' + w.seed) buildPark(w);
-  const P = V3.park, k = w.walker, spot = o => o.draw || o;
+  const P = V3.park, k = w.walker, spot = o => o.draw || o, ks = spot(k);
 
-  // The evening: day, sunset, dusk.
-  const f = clamp(w.t / w.T, 0, 1) * 1.7, a = f < 1 ? 0 : 1, q = clamp(f - a, 0, 1), dark = clamp((w.t / w.T - 0.5) * 2, 0, 1);
+  // It is evening by the time home is near, however long the walk takes; never too dark to see.
+  const way = clamp(ks.y / w.len, 0, 1), f = way * 1.1, a = f < 1 ? 0 : 1, q = clamp(f - a, 0, 1), dark = clamp((way - 0.6) * 1.4, 0, 0.55);
   V3.scene.background.copy(V3.dayC[a]).lerp(V3.dayC[a + 1], q); V3.scene.fog.color.copy(V3.scene.background);
   V3.sun.color.copy(V3.sunC[a]).lerp(V3.sunC[a + 1], q);
   V3.hemi.intensity = 1.5 - dark * 0.55; V3.sun.intensity = 1.5 - dark * 0.8;
@@ -256,12 +324,12 @@ function render3d(w, mine, dt, outfit) {
 
   // The walker and the dogs.
   if (!V3.walker || V3.walkerFit !== (outfit || '')) { if (V3.walker) V3.scene.remove(V3.walker.g, V3.walker.shadow); V3.walker = walkerRig(outfit); V3.walkerFit = outfit || ''; }
-  const ks = spot(k);
   poseWalker(V3.walker, ks.x, ks.y, ks.face, k.down > 0 ? 0 : Math.hypot(k.vx, k.vy), dt, k);
   while (V3.dogs.length > w.dogs.length) { const r = V3.dogs.pop(); V3.scene.remove(r.g, r.shadow); }
   w.dogs.forEach((d, i) => {
     const r = V3.dogs[i] || (V3.dogs[i] = dogRig(LOOKS[i % LOOKS.length]), V3.scene.add(V3.dogs[i].g, V3.dogs[i].shadow), V3.dogs[i]), s = spot(d);
-    poseDog(r, s.x, s.y, s.face, Math.hypot(d.vx, d.vy), dt, d.squat > 0 ? 'squat' : d.dash > DASH_T ? 'warn' : d.sniff > 0.03 ? 'sniff' : '');
+    r.g.visible = !(d.hurt > 0 && w.ph === 'play' && Math.sin(V3.t * 22) > 0.55);   // blinks: safe for now
+    poseDog(r, s.x, s.y, s.face, Math.hypot(d.vx, d.vy), dt, d.eat > 0.03 ? 'sniff' : d.squat > 0 ? 'squat' : d.dash > DASH_T ? 'warn' : d.sniff > 0.03 ? 'sniff' : '');
   });
 
   // Leashes, from the hand to each collar.
@@ -273,11 +341,26 @@ function render3d(w, mine, dt, outfit) {
   P.passers.forEach((o, i) => {
     const p = w.passers[i], e = passerDog(w, p);
     o.r = o.r || { g: o.man, J: o.man.userData.joints, run: i, fall: 0 };
-    poseWalker(o.r, pathX(w, p.y) - 0.5, p.y, Math.PI, w.ph === 'play' ? 1.1 : 0, dt, null);
+    poseWalker(o.r, pathX(w, p.y) + 0.5, p.y, Math.PI, w.ph === 'play' ? 1.1 : 0, dt, null);
     poseDog(o.dog, e.x, e.y, Math.PI, w.ph === 'play' ? 1.1 : 0, dt, '');
-    rod(e.x, 0.85, -e.y - 0.4, pathX(w, p.y) - 0.2, 1.0, -p.y + 0.3, '#f4efe4');
+    rod(e.x, 0.85, -e.y - 0.4, pathX(w, p.y) + 0.8, 1.0, -p.y + 0.3, '#f4efe4');
   });
   V3.rods.count = rodN; V3.rods.instanceMatrix.needsUpdate = true; if (V3.rods.instanceColor) V3.rods.instanceColor.needsUpdate = true;
+
+  // The dangers.
+  for (const o of P.cars) { const x = carX(w, o.c); o.m.position.set(x, 0, -carY(o.q, o.c)); o.m.rotation.y = o.c.dir > 0 ? 0 : Math.PI; o.m.visible = Math.abs(x) < 23; }
+  P.bikes.forEach((o, i) => {
+    const p = bikeAt(w, w.bikes[i]), dx = bikeX(w, p.y - 0.3) - p.x, t = w.t * 7;
+    o.g.position.set(p.x, 0, -p.y); o.g.rotation.y = Math.atan2(dx, 0.3);
+    if (o.J) { o.J.legL.rotation.x = -0.9 + Math.sin(t) * 0.35; o.J.legR.rotation.x = -0.9 - Math.sin(t) * 0.35; o.J.kneeL.rotation.x = 1 - Math.sin(t) * 0.4; o.J.kneeR.rotation.x = 1 + Math.sin(t) * 0.4; }
+  });
+  P.hogs.forEach((g, i) => {
+    const h = w.hogs[i], p = hogAt(w, h);
+    g.position.set(p.x, h.done ? 0 : Math.abs(Math.sin(w.t * 6)) * 0.03, -p.y);
+    if (!h.done) g.rotation.y = Math.atan2(Math.cos(w.t * 0.45 + h.ph), Math.sin(w.t * 0.3 + h.ph));
+    g.userData.face.visible = !h.done;
+  });
+  P.choc.forEach((g, i) => { g.visible = !w.choc[i].done; });
 
   // Smells bob, and are gone once sniffed.
   w.smells.forEach((s, i) => { for (let j = 0; j < 3; j++) { const t = V3.t * 1.8 + i + j * 2.1; put(P.smells, i * 3 + j, s.x + Math.cos(t) * 0.26, 0.28 + j * 0.2 + Math.sin(t * 1.3) * 0.06, -s.y + Math.sin(t) * 0.26, s.done ? 0 : 1, s.done ? 0 : 1); } });

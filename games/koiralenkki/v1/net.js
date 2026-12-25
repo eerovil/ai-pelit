@@ -90,7 +90,9 @@ function guestState(m, from) {
   // My own figure stays where I have it, but takes the host's word at the start, after a fall or
   // when the computer has had it.
   const keep = mine && !net.fresh && w.ph === 'play' && s.ph === 'play' && !(mine === w.walker && s.k[5] > 0) ? mine : null;
+  const t = w.t;
   unpackWalk(w, s, keep);
+  if (!net.fresh && Math.abs(w.t - t) < 0.5) w.t = t + (w.t - t) * 0.15;   // so cars and bicycles do not jump
   net.mine = mine;
   if (keep) correct(keep, keep === w.walker ? s.k : s.d[keep.i], m.e && m.e[keep.id]);
   else net.past = [];
@@ -125,7 +127,7 @@ function netTick(dt) {
   const w = world, o = net.mine;
   if (w.ph === 'count') w.cd = Math.max(0, w.cd - dt);
   if (w.ph === 'play') {
-    w.t = Math.min(w.T, w.t + dt);
+    w.t += dt;
     for (const p of w.passers) p.y -= 1.1 * dt;
     if (o) for (let left = dt; left > 1e-9; left -= 1 / 60) {
       const h = Math.min(left, 1 / 60);
@@ -197,7 +199,7 @@ function hostEnd() {
   const w = world, h = JSON.parse(JSON.stringify(roomHist())), res = [];
   h.n++;
   for (const o of figures(w)) {
-    const walker = o === w.walker, pts = walker ? walkerPoints(w) : o.pts;
+    const walker = o === w.walker, pts = walker ? walkerPoints(w) : dogPoints(o);
     if (o.cpu !== 1) { const b = h.by[o.id] || (h.by[o.id] = [0, 0, 0]); if (walker) { b[0]++; b[1] = h.n; } b[2] += pts; }
     res.push({ id: o.id, n: o.name, w: walker ? 1 : 0, c: o.cpu, i: walker ? -1 : o.i, p: pts, s: o.cpu === 1 ? null : h.by[o.id][2] });
   }
@@ -224,7 +226,7 @@ function backRoom() {
   const home = result.home;
   RM.note(result.rows.map(o => (o.walker ? '🚶 ' : '🐕 ') + o.name + ' ' + o.pts + ' p').join(' · '));
   toSolo();
-  RM.backToRoom(home ? 'Kotona ennen pimeää!' : 'Pimeä yllätti lenkin', home ? 'win' : 'lose');
+  RM.backToRoom(home ? 'Koirat ovat kotona!' : 'Sydämet loppuivat kesken', home ? 'win' : 'lose');
 }
 function toSolo() {
   if (net) { net = null; world = null; me = null; brains = []; showMenu(); }

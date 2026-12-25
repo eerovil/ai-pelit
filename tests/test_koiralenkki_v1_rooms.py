@@ -14,7 +14,8 @@ PRESS = """() => { const b = button(), f = t => document.getElementById('c').dis
   { pointerId: 5, clientX: b.x, clientY: b.y, bubbles: true, pointerType: 'touch' })); f('pointerdown'); f('pointerup'); }"""
 # On the host: the computer's figures stand, and nothing is there to sniff or meet.
 QUIET = """() => { walkerThink = () => {}; dogThink = () => {}; for (const o of figures(world)) if (o.cpu) o.ix = o.iy = 0;
-  world.smells.forEach(s => { s.done = true; }); world.squirrels.forEach(s => { s.by = 9; }); world.passers = []; }"""
+  world.smells.forEach(s => { s.done = true; }); world.squirrels.forEach(s => { s.by = 9; }); world.passers = [];
+  world.roads.forEach(q => { q.cars = []; }); world.bikes = []; world.hogs.forEach(h => { h.done = true; }); world.choc.forEach(h => { h.done = 2; }); }"""
 HOME = "() => { world.walker.y = world.len - 0.01; world.walker.vy = 2; world.walker.down = 0; step(world, 0.05); }"
 
 
@@ -116,7 +117,7 @@ def test_friends_are_the_dogs_and_the_next_walk_has_another_walker(phones, n):
     assert host.evaluate("dashes") == 1
     assert "Testi2" in host.locator("#endNote").inner_text() and "sinä" in g1.locator("#endNote").inner_text()
     # Nothing of the walk alone is touched.
-    assert all(p.evaluate("['auki', 'tahdet', 'ennatys', 'kesken1'].every(k => localStorage.getItem('ai-pelit:koiralenkki:' + k) === null)") for p in pages)
+    assert all(p.evaluate("['auki', 'tahdet', 'ennatys', 'kesken2'].every(k => localStorage.getItem('ai-pelit:koiralenkki:' + k) === null)") for p in pages)
     for p in pages[1:] + [host]:
         p.click("#again")
     start(pages)
@@ -139,9 +140,10 @@ def test_a_guest_walker_holds_braces_and_gets_the_points(phones):
     host.wait_for_function(f"world.walker.y > {y} + 2", timeout=6000)
     # Where the guest sees itself is where the host has it.
     assert abs(g1.evaluate("world.walker.y") - host.evaluate("world.walker.y")) < 1
+    hearts = host.evaluate("world.hearts")
     host.evaluate(HOME)
     ended(pages)
-    assert host.evaluate("result.rows.map(o => [o.name, o.pts, o.total])")[0] == ["Testi2", 5, 5]
+    assert host.evaluate("result.rows.map(o => [o.name, o.pts, o.total])")[0] == ["Testi2", 5 + 2 * hearts, 5 + 2 * hearts]
     assert host.evaluate("result.rows.find(o => o.me).total") == 4
     assert host.errors == g1.errors == []
 
@@ -204,14 +206,16 @@ def test_the_walk_goes_on_when_its_host_leaves(phones):
     pages = host, g1, g2 = room(phones, 3)
     start(pages)
     host.evaluate(QUIET)
-    host.evaluate(f"() => {{ {his(g2)}.pts = 5; world.walker.falls = 1; }}")
-    g1.wait_for_function(f"{his(g2)}.pts === 5 && world.walker.falls === 1")
+    host.evaluate(f"() => {{ {his(g2)}.pts = 5; world.walker.falls = 1; hurt(world, {his(g2)}, 'suklaa'); }}")
+    # A hurt dog costs everyone's heart and is its player's mischief, the same on every phone.
+    for p in (host, g1, g2):
+        p.wait_for_function(f"{his(g2)}.pts === 5 && dogPoints({his(g2)}) === 8 && world.walker.falls === 1 && world.hearts === world.max - 1")
     seed, t, old = g1.evaluate("world.seed"), g1.evaluate("world.t"), his(host)
     host.evaluate("AiPelitRooms.leave()")
     g1.wait_for_function("AiPelitRooms.isHost && !AiPelitRooms.paused", timeout=15000)
     # The same walk, the leaver's walker now the computer's.
     g1.wait_for_function(f"world.t > {t} + 2 && {old}.cpu === 2", timeout=10000)
-    assert g1.evaluate(f"[world.seed, mode, {his(g2)}.pts, world.walker.falls >= 1]") == [seed, "netplay", 5, True]
+    assert g1.evaluate(f"[world.seed, mode, {his(g2)}.pts, world.walker.falls >= 1, world.hearts < world.max, dogPoints({his(g2)}) >= 8]") == [seed, "netplay", 5, True, True, True]
     g1.evaluate(QUIET)
     x = g1.evaluate(his(g2) + ".x")
     g2.evaluate(TOUCH, ["pointerdown", 7, 200, 560])
