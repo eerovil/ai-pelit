@@ -935,7 +935,7 @@ const pickAt = (cx, cy) => pickBoxes.find(b => cx >= b.x && cx <= b.x + b.w && c
 c.addEventListener('pointerdown', e => {
   e.preventDefault();
   catchUp(e);
-  if (K.ending) { K.skip(); return; }  // v3: a tap ends the ceremony, the next leaves the podium
+  if (K.ending) { meetFriends.skip(); return; }  // v3: a tap ends the ceremony, the next leaves the podium
   if (inPass(e.clientX, e.clientY)) { passPtr = e.pointerId; return; }  // acts when the finger lifts on it
   const pb = pickAt(e.clientX, e.clientY);
   if (pb) { unlock(); pickDown = { k: pb.k, id: e.pointerId }; return; }

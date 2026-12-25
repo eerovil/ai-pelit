@@ -9,6 +9,8 @@ window.installMeetFriends = (K, capture, restore, release) => {
   window.AiPelitGameFriends = installGameFriends(() => R.soloSession || R.round,
     () => !!K.comp && !K.ending && !R.watching, () => { if (!R.watching) release(); });
 
+  const phases = new Set(['wait','ready','run','aim','move','push','spin','inrun','pole','air','fly','land','done']);
+  const fields = Object.keys(capture());
   function send(to) {
     if (!(to ? R.soloSession : R.streaming) || K.comp?.mode !== 'solo') return;
     R.send({t:'pic', round:R.soloSession, n:++sent, comp:K.comp,
@@ -23,11 +25,13 @@ window.installMeetFriends = (K, capture, restore, release) => {
         !Array.isArray(c.recent) || !Array.isArray(c.throwers) || !c.throwers.length ||
         !c.throwers.every(t => t && Array.isArray(K.F.bar ? t.rec : t.marks)) ||
         (K.F.bar && !Array.isArray(c.heights)) || !m.scene ||
+        !fields.every(k => Object.hasOwn(m.scene, k)) ||
+        (fields.includes('flash') && !m.scene.flash) ||
         (received && (c.seq < K.comp.seq || (K.ending && !c.over)))) return;
     if (c.over) {
       if (!Number.isFinite(m.ending?.t) || !Array.isArray(m.ending.res) ||
           m.ending.res.length !== c.throwers.length) return;
-    } else if (m.ending || a?.seq !== c.seq || typeof a.phase !== 'string' ||
+    } else if (m.ending || a?.seq !== c.seq || !phases.has(a.phase) || !Number.isFinite(a.t) ||
                !a.id || a.id !== K.F.current(c)?.id) return;
     received = m.n;
     K.comp = m.comp;
@@ -85,6 +89,11 @@ window.installMeetFriends = (K, capture, restore, release) => {
       next = now + 1000 / 15;
       send();
     },
+    skip() {
+      if (play) return;
+      K.skip();
+      if (R.streaming) send();
+    },
     finish() {
       if (R.soloSession && finished !== R.soloSession) {
         finished = R.soloSession;
@@ -99,7 +108,7 @@ window.installMeetFriends = (K, capture, restore, release) => {
       roster = connected();
       go.disabled = multi.disabled = true;
       go.textContent = 'Odotetaan…';
-      timer = setTimeout(fallback, 8000);
+      timer = setTimeout(() => { if (pending === start) fallback(); }, 8000);
     },
     room() {
       if (pending) return;

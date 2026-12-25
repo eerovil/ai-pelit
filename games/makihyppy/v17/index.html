@@ -435,7 +435,7 @@ const K = AiPelitKisa.meet({
     spot: m => m.t === 'p' && Array.isArray(m.a) ? { x: m.a[1], y: m.a[2] }
       : m.t === 'fin' && m.r && typeof m.r.d === 'number' ? { x: landX(m), y: hillY(landX(m)) } : null },
   // The week's points go on their own high-score list (a meet saved by v1 on v1's).
-  started: () => { menu.classList.add('hidden'); scoreList(); },
+  started: () => { menu.classList.add('hidden'); if (!R.watchingSolo) scoreList(); },
   // v12 (#469): everyone in their own outfit on the podium, as in the air.
   fit: () => outfit.id,
   look: r => kit(r.fit, r.col),
@@ -1222,7 +1222,7 @@ c.addEventListener('pointerdown', e => {
   e.preventDefault();
   catchUp(e);
   unlock();
-  if (K.ending) { K.skip(); return; }
+  if (K.ending) { meetFriends.skip(); return; }
   const r = c.getBoundingClientRect();
   // v6 (#341): a tap on the scene walks a friend watching there (the library takes it only then).
   if ((land ? e.clientX - r.left >= SX && e.clientX - r.left < SX + SW : e.clientY - r.top < ctrlTop) && K.tapFans(e.clientX - r.left - SX, e.clientY - r.top)) return;

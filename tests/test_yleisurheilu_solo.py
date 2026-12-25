@@ -72,6 +72,9 @@ def test_watch_meet(site, pilot, game, route):
     b.evaluate('AiPelitKaverit.refresh()')
     g = follow(b)
     if route == 'shelf':
+        b.set_viewport_size(dict(width=740, height=360))
+        g.wait_for_function('land')
+        b.set_viewport_size(dict(width=360, height=740))
         b.reload()
         g = follow(b)
     view = 'JSON.stringify([K.comp,th])'
@@ -96,9 +99,11 @@ def test_watch_meet(site, pilot, game, route):
     assert h.evaluate('K.comp.room') == g.evaluate('K.comp.room')
     first, second = (h, g) if h.evaluate('th.mine') else (g, h)
     assert not second.evaluate('th.mine')
+    control(first, game)
     first.evaluate('K.report(th.seq,K.F.missed ?? -1)')
     second.wait_for_function('th.mine')
     first.wait_for_function('!th.mine')
+    control(second, game)
     assert not errors
 
 
@@ -142,3 +147,133 @@ def test_host_loses_connection_after_seat_confirmation(site, pilot, lost):
     g.wait_for_function('K.isNet() && !K.comp.wait && th', timeout=4000)
     assert round_id == g.evaluate('R.round') == h.evaluate('R.round')
     assert h.evaluate('starts') == 1
+
+
+def control(page, game):
+    page.wait_for_function('!R.paused && th.mine')
+    page.evaluate("for(let i=0;i<100 && th.phase==='wait';i++) step(.05)")
+    assert page.evaluate('th.phase') == 'ready'
+    if game == 'saappaanheitto':
+        page.evaluate("addEventListener('pointerup', () => window.swung = th.phase, true)")
+        pos = page.evaluate('({x:ring.cx+ring.r*.7,y:ring.cy})')
+    else:
+        pos = page.evaluate('''k => {
+          const p = pads().find(p=>p.k===k);
+          return {x:p.x+p.w/2,y:p.y+p.h/2};
+        }''', 3 if game == 'makihyppy' else 1)
+    page.locator('#c').tap(position=pos)
+    assert page.evaluate("window.swung === 'spin'" if game == 'saappaanheitto' else "th.phase !== 'ready'")
+
+
+@pytest.mark.parametrize('game', EVENTS)
+def test_resume_and_watch_at_podium(site, pilot, game):
+    phone, api, errors = pilot
+    h, url = start(site, pilot, game)
+    old = h.evaluate("K.report(th.seq,K.F.missed ?? -1); [R.soloSession, K.comp.seq]")
+    h.reload()
+    h.tap('#cont')
+    assert h.evaluate('K.comp.seq') == old[1]
+    assert h.evaluate('R.soloSession') != old[0]
+    h.evaluate('R.openSolo(R.soloSession)')
+    h.wait_for_function('R.joined')
+    res = h.evaluate(FINISH)
+    b = phone('b', url + '?huone=' + h.evaluate('R.code'), True)
+    b.frame_locator('iframe').locator('#aipr-watch').wait_for()
+    g = b.frames[-1]
+    g.wait_for_function('!!K.ending')
+    assert g.evaluate('K.ending.res') == res
+    g.evaluate('R.leave()')
+    h.wait_for_function('R.members.length === 1')
+    dismiss(h)
+    h.tap('#go')
+    assert h.evaluate("!R.inRoom && K.comp.mode === 'solo' && R.soloSession")
+
+
+def test_share_deadline_detaches_once(site, pilot):
+    h, g = watch_by_code(site, pilot, 'kuula')
+    h.evaluate(FINISH)
+    dismiss(h)
+    h.evaluate('''window.requests=0;
+      const send = WebSocket.prototype.send;
+      WebSocket.prototype.send = function(data) {
+        if (data.includes('"_share"')) { requests++; return; }
+        return send.call(this, data);
+      };
+      const later = window.setTimeout;
+      window.setTimeout = (fn, ms, ...args) =>
+        ms === 8000 ? (window.expire = fn, 12345) : later(fn, ms, ...args);
+      const button = document.querySelector('#go');
+      button.click(); button.click();
+    ''')
+    assert h.evaluate('requests===1 && R.sharing')
+    h.evaluate('expire()')
+    play = h.evaluate('R.soloSession')
+    assert play and h.evaluate("K.comp.mode==='solo' && !R.inRoom")
+    h.evaluate('expire()')
+    assert play == h.evaluate('R.soloSession')
+
+
+def test_pictures_are_complete_and_in_order(site, pilot):
+    phone, api, errors = pilot
+    h, url = start(site, pilot, 'keihas')
+    h.evaluate('R.openSolo(R.soloSession)')
+    h.wait_for_function('R.joined')
+    relay = api.relay
+    original = relay.message
+    pictures = []
+
+    def message(room, me, text):
+        if text != '_ping' and json.loads(text)['t'] == 'pic':
+            pictures.append((room, me, text))
+            return
+        original(room, me, text)
+
+    relay.message = message
+    b = phone('b', url + '?huone=' + h.evaluate('R.code'), True)
+    b.frame_locator('iframe').locator('#aipr-watch').wait_for()
+    g = b.frames[-1]
+    assert g.evaluate('K.comp.wait && !th')
+    room, me, text = pictures[0]
+    assert json.loads(text)['to'] != me
+    h.evaluate('K.report(th.seq, -1)')
+    seq = h.evaluate('K.comp.seq')
+    relay.message = original
+    g.wait_for_function('seq => th?.seq === seq', arg=seq)
+    for pic in (text, json.dumps(dict(json.loads(text), n=99999))):
+        original(room, me, pic)
+    assert g.evaluate('th.seq') == seq
+    results = h.evaluate(FINISH)
+    g.wait_for_function('!!K.ending')
+    assert g.evaluate('K.ending.res') == results
+    dismiss(h)
+    g.wait_for_function('!K.comp')
+    original(room, me, text)
+    assert g.evaluate('!K.comp')
+
+
+def test_changed_roster_retries_once(site, pilot):
+    h, g = watch_by_code(site, pilot, 'keihas')
+    phone, api, errors = pilot
+    c = phone('c', 'games/keihas/v24/?huone=' + h.evaluate('R.code'), True)
+    follow(c)
+    h.evaluate(FINISH)
+    dismiss(h)
+    relay = api.relay
+    original = relay.message
+    seats = []
+
+    def message(room, me, text):
+        if text != '_ping' and (msg := json.loads(text))['t'] == '_share':
+            seats.append(msg['ids'])
+            if len(seats) == 1:
+                departed = msg['ids'][-1]
+                del room['members'][departed], room['socks'][departed]
+                relay.peers(room)
+                room['socks'][me].send(json.dumps(dict(t='_decision', round=msg['round'])))
+                return
+        original(room, me, text)
+
+    relay.message = message
+    h.tap('#go')
+    g.wait_for_function('K.isNet() && !!th')
+    assert len(seats) == 2 and seats[1] == seats[0][:-1]

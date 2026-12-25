@@ -855,7 +855,7 @@ const onPad = (px, py) => land ? px >= W - safeR - side : py >= ctrlTop;
 c.addEventListener('pointerdown', e => {
   e.preventDefault();
   catchUp(e);
-  if (K.ending) { K.skip(); return; }
+  if (K.ending) { meetFriends.skip(); return; }
   if (!onPad(e.clientX, e.clientY)) {
     if (tapChip(e.clientX - SX, e.clientY)) return;   // v3 (#581): a chip only picks the boot
     if (K.tapFans(e.clientX - SX, e.clientY)) return;
@@ -880,7 +880,7 @@ addEventListener('pointercancel', spinEnd);
 const meetFriends = installMeetFriends(K,
   () => ({ th: { ...th, moves: [] }, pop, blend, clock }),
   scene => { ({ th, pop, blend, clock } = scene); },
-  () => { if (spinPtr !== null) { spinPtr = lastFa = null; finishSpin(); } });
+  () => { if (spinPtr !== null) { spinPtr = lastFa = null; if (th?.phase === 'spin') finishSpin(); } });
 function showMenu(result, cls) {
   meetFriends.finish();
   const r = document.getElementById('result');

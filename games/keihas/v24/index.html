@@ -887,7 +887,7 @@ function padAt(cx, cy) {
 c.addEventListener('pointerdown', e => {
   e.preventDefault();
   catchUp(e);
-  if (K.ending) { K.skip(); return; }  // v5: a tap ends the ceremony, the next leaves the podium
+  if (K.ending) { meetFriends.skip(); return; }  // v5: a tap ends the ceremony, the next leaves the podium
   if ((land ? e.clientX >= SX && e.clientX < SX + SW : e.clientY < ctrlTop) && tapChip(e.clientX - SX, e.clientY)) return;
   // v12 (#341): a tap on the scene walks a friend watching there (the library takes it only then).
   if ((land ? e.clientX >= SX && e.clientX < SX + SW : e.clientY < ctrlTop) && K.tapFans(e.clientX - SX, e.clientY)) return;
