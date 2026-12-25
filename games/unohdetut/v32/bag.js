@@ -438,7 +438,19 @@ const Satchel=(()=>{
       }
     } else if(tab===2) {
       const n=AREAS[Land.here(game)].chapter||1;
-      group('◆ '+(story.caption?.(game)??story.goals[game.q])).className='story';
+      const objective=group('◆ '+(story.caption?.(game)??story.goals[game.q]));
+      objective.className='story';
+      if((game.chapter===7 || game.chapter===8) && (game.field || game.q>=2)) {
+        const log=document.createElement('details'), title=document.createElement('summary');
+        title.textContent='Muistot';
+        log.append(title);
+        for(const s of story.sections.slice(0,game.field)) {
+          const line=document.createElement('p');
+          line.textContent=s.line;
+          log.append(line);
+        }
+        objective.append(log);
+      }
       if(game.seek!==undefined) button(group('Seuranta'),'stop','Lopeta seuranta',true,()=>{delete game.seek;last=null;});
       if(game.chapter===9 && game.q || game.chapter>9 && n===9) {
         const story=Chapters.get(9);
