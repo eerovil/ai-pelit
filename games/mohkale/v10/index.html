@@ -69,17 +69,25 @@
     <p id="end-text" class="tip"></p>
     <p id="end-score"></p>
     <p id="end-best"></p>
+    <p id="together" class="tip small" hidden>Kavereiden kanssa aloitatte tavallisen Möhkäleen päivästä 1 ilman ostoksia.</p>
     <button id="again" class="primary">Uusi möhkäle</button>
     <button id="end-menu">Valikkoon</button>
   </section>
 </div>
-<script src="../../../rooms.js" data-game="mohkale" data-min="2" data-max="4"></script>
+<div id="preview" hidden>
+  <div id="meters"></div>
+  <div id="scene"></div>
+  <div id="detail"></div>
+</div>
+<script src="../../../rooms.js" data-resume-stream data-game="mohkale" data-min="2" data-max="4"></script>
 <script src="../../../lib/sulava-1/sulava.js"></script>
 <script src="../../../lib/aanet-5/aanet.js"></script>
 <script src="world.js"></script>
 <script src="draw.js"></script>
 <script src="ship.js"></script>
 <script src="ui.js"></script>
+<script src="../../../lib/pelikaverit-1/menu.js"></script>
+<script src="watch.js"></script>
 <script src="room.js"></script>
 <script src="../../../scores.js" data-game="mohkale" data-order="high" data-corner="top-right"></script>
 <script src="../../../lib/tausta-1/soitin.js"></script>
