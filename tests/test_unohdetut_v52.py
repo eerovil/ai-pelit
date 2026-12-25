@@ -4943,6 +4943,9 @@ def test_v52_keep_walking(page):
     assert not page.is_visible('#picks button')
     page.evaluate('Satchel.refresh(4,true);Satchel.refresh(.1,true)')
     assert page.inner_text('#hint')=='Valitse taito'
+    page.evaluate("taps.cast=2;Satchel.refresh(.1,true);$('points').click()")
+    assert page.is_visible('#hint') and not page.is_visible('#lesson')
+    page.evaluate('taps.cast=0')
     page.evaluate('game.heroes[0].path.danger=true;Satchel.refresh(5,true)')
     assert not page.is_visible('#hint')
     page.evaluate('game.heroes[0].path.danger=false;Satchel.refresh(2,true);Satchel.refresh(.2,true)')

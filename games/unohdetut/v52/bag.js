@@ -56,10 +56,14 @@ const Satchel=(()=>{
   }
   function safeNow(h) { return mode==='play' && safeWorld(h); }
   function safeWorld(h) {
+    return !taps.cast && canShowHint(h);
+  }
+  // Casting at an ice gate blocks a choice, but mustn't blink a passive hint.
+  function canShowHint(h) {
     return level!==undefined && !game.down && $('network').hidden && !document.hidden &&
       $('ai-pelit-back')?.ariaExpanded!=='true' && !WorldLink.waiting &&
       h.path.danger===false && !warningActive() && !danger(h) && !(h.dodge>0) && held===null &&
-      !strikes.length && !taps.hit && !taps.dodge && !taps.cast;
+      !strikes.length && !taps.hit && !taps.dodge;
   }
   // A snapshot, rotation or threat can change the choice between down and up.
   function bind(button,act) {
@@ -455,7 +459,8 @@ const Satchel=(()=>{
     const task=instruction(h);
     const call=game.call && (b.special===-3?'Sano VASTAA, kun rengas vihertyy':'Taidot → Vastaa · valitse sana');
 
-    const safe=playing && !b.elkName && safeNow(h);
+    const peaceful=playing && !b.elkName && canShowHint(h);
+    const safe=peaceful && !taps.cast;
     if(!lesson.hidden && (!safe || (remaining-=dt)<=0 || pendingFind(b) ||
         (picks.childElementCount && (!canChoose(h) || binding!==currentChoice(h))))) dismiss();
     if(lesson.hidden) {
@@ -475,15 +480,17 @@ const Satchel=(()=>{
     }
     if(frame) present(dt,task);
     const hint=$('hint');
-    if(!hint.hidden && free && calm>=2 && !boss && msgT<=0 && !call) {
+    const showHint=peaceful && lesson.hidden && treasure.hidden && calm>=2 &&
+      !boss && msgT<=0 && !call && (!taps.cast || !pendingFind(b));
+    if(!hint.hidden && showHint) {
       if(hint.dataset.item) {
         if(pickup && String(pickup.id)===hint.dataset.item && (pickup.time-=dt)<=0) pickup=null;
       } else if(invitation) invitation.time-=dt;
     }
     hint.hidden=true;
     if(!fire || stick) stopped=false;
-    if(free && calm>=2 && !boss && msgT<=0 && !call && shown===level) {
-      if(fire && !stick && !stopped) {
+    if(showHint && shown===level) {
+      if(free && fire && !stick && !stopped) {
         stopped=true;
         if(invitation?.repeat && invitation.time<=0) invitation={time:3,repeat:false};
       }
