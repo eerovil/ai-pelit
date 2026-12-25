@@ -10,7 +10,7 @@ import pytest
 from conftest import ROOT, turn
 
 pytestmark = pytest.mark.alone
-URL = "games/unohdetut/v40/"
+URL = "games/unohdetut/v41/"
 KEY = "ai-pelit:unohdetut:"
 FINGER = """([t, id, x, y]) => document.getElementById('c').dispatchEvent(new PointerEvent(t,
   { pointerId: id, clientX: x, clientY: y, bubbles: true, pointerType: 'touch' }))"""
@@ -3418,16 +3418,22 @@ def test_companions_ribbon_and_damage_spacing(page):
       FOE.halla(game,ice,h,4,0,1,.02,KIND.halla);
       other.swing=.25; other.a=0;
       const attack=draw();
-      for(let i=0;i<6;i++)draw();
+      for(let i=0;i<3;i++)draw();
+      const aimed=Math.cos(draw().friends[0]);
+      for(let i=0;i<2;i++)draw();
       const crouch=draw().foes[0][2];
       G3D.fx(['hit',f.x,f.z,20,false,{life:'wolf'}]);
       const recoil=draw().foes[0][2];
       const strips=[];
+      h.a=0;
+      for(let i=0;i<9;i++)draw();
       for(let i=1;i<=2;i++){
-        h.swingId=i; h.swing=.28; h.a=-1;
+        h.swingId=i; h.swing=.28; h.a=i===1?-1:1;
         const first=draw();
         h.swing=.24;
-        strips.push([first.heading,first.ribbon,draw().ribbon]);
+        const ribbon=draw().ribbon;
+        draw();draw();
+        strips.push([Math.cos(first.heading-h.a),Math.cos(draw().heading-h.a),first.ribbon,ribbon]);
       }
       nums=[];game.fx=[11,22,33].map(n=>['hit',h.x,h.z,n,false]);happened();
       const xs=[],fill=cx.fillText;
@@ -3438,14 +3444,18 @@ def test_companions_ribbon_and_damage_spacing(page):
         G3D.draw(game,.05,time+=50);
         shadows.push([G3D.info().shadows,G3D.motion().shadowCount]);
       }
-      return {mid,attack,crouch,recoil,strips,xs,shadows};
+      return {mid,attack,aimed,crouch,recoil,strips,xs,shadows};
     }""")
     assert 3 < got['mid']['friends'][0] < 3.3
     assert 3 < got['mid']['foes'][0][0] < 3.3
-    assert got['attack']['friends'][0] == 0 and got['attack']['foes'][0][0] > 1.56
+    assert 3.3 < got['attack']['friends'][0] < 4.5 and got['aimed'] > .99999
+    assert got['attack']['foes'][0][0] > 1.56
     assert got['attack']['foes'][1][0] == 0
     assert got['recoil'] < got['crouch'] < -.2
-    assert got['strips'] == [[-1, 0, 6]] * 2
+    import math
+    for angle, (first, aimed, start_ribbon, next_ribbon) in zip((1, 2), got['strips'], strict=True):
+        assert math.cos(angle) < first < .999 and aimed > .99999
+        assert (start_ribbon, next_ribbon) == (0, 6)
     xs = sorted(got['xs'])
     assert len(xs) == 3 and min(b-a for a,b in zip(xs,xs[1:])) > 20
     assert all(n == 0 if real else n >= 3 for real,n in got['shadows'])
@@ -3551,3 +3561,81 @@ def test_v40_foreground_restores_after_friend_and_warning(page):
     assert result['together'] > result['alone']
     assert result['warning'] > result['before']
     assert result['after'] == result['clear'] == result['alone']
+
+
+def test_v41_recovery_and_turn(page):
+    peaks = page.evaluate("""()=>{
+      window.HOLD=true;
+      const make=AiPelitAsut3d.figure;
+      let rig;
+      AiPelitAsut3d.figure=(...args)=>rig=make(...args);
+      G3D.dress(null);
+      const hero=rig, g=newGame(), h=g.heroes[0], dt=1/60;
+      g.sword=true; g.foes=[];
+      let t=0;
+      const draw=()=>G3D.draw(g,dt,t+=1000*dt);
+      const joints=Object.values(hero.userData.joints);
+      const sample=()=>[...joints,hero.blade].map(j=>j.getWorldQuaternion(j.quaternion.clone()));
+      const result=[];
+      for(const kind of [1,2,3]){
+        h.path.basic=kind; h.a=0; h.combo=2;
+        for(let i=0;i<20;i++) draw();
+        // Last picture before a packet skips the end of the swing.
+        for(let i=0;i<=7;i++){h.swing=HERO.hit-i*dt;draw()}
+        let prev=sample(), peak=0;
+        for(let i=0;i<22;i++){
+          h.swing=i<2?.04:0; h.a=Math.PI;
+          draw();
+          const now=sample();
+          now.forEach((q,j)=>peak=Math.max(peak,q.angleTo(prev[j])));
+          prev=now;
+        }
+        result.push([peak,Math.cos(hero.rotation.y)]);
+      }
+      return result;
+    }""")
+    for peak, direction in peaks:
+        assert .1 < peak < .65 and direction < -.999, peaks
+
+
+def test_v41_elk_numbers_and_fall(page):
+    start(page)
+    result = page.evaluate("""()=>{
+      window.HOLD=true;
+      const h=game.heroes[0],f=newFoe('hirvi',h.x,h.z-3,1);
+      Object.assign(f,{life:'elk',awake:true,st:'act',move:'charge',dx:0,dz:1,t:.25});
+      game.foes=[f]; nums=[]; msgT=0;
+      G3D.draw(game,.03,100);
+      game.fx=[['wake-foe',f.x,f.z,f.kind],...[11,22,33,44].map(n=>['hit',f.x,f.z,n,false,{life:'elk'}])];
+      happened();
+      const labels={}, fill=cx.fillText;
+      cx.fillText=(s,x,y)=>{if(['11','22','33','44'].includes(s)) labels[s]=y};
+      try { hud(.05) } finally { cx.fillText=fill }
+      game.foes=[newFoe('susi',f.x-3.89,f.z+2.6,2)];
+      G3D.fx(['fell',f.x,f.z,f.kind,f.life]);
+      for(let i=0;i<16;i++) G3D.draw(game,.04,140+i*40);
+      const falling=G3D.motion().falling;
+      game.foes.push(newFoe('susi',f.x,f.z,3));
+      G3D.draw(game,.04,780);
+      return [labels,msgT,falling,G3D.motion().falling];
+    }""")
+    labels, message, falling, crowded = result
+    assert not crowded, result
+    assert message <= 0 and falling == ['elk'], result
+    assert all(labels[str(n+11)]-labels[str(n)] >= 21 for n in (11,22,33)), result
+
+
+def test_v41_windup_without_moving_neck(page):
+    pitch = page.evaluate('''async()=>{
+      window.HOLD=true;
+      for(const i of [2,3,4,5]) await Chapters.load(i);
+      const g=newGame(), h=g.heroes[0];
+      g.foes=['rapu','yosiipi','valkosiipi','musta'].map((kind,i)=>{
+        const f=newFoe(kind,h.x+i-2,h.z-3,i+1);
+        wind(f,.5,1,0); f.t=.01; f.life=kind;
+        return f;
+      });
+      for(let i=0;i<12;i++) G3D.draw(g,.04,i*40);
+      return G3D.motion().foes.map(f=>f[1]);
+    }''')
+    assert len(pitch) == 4 and min(pitch) > .33, pitch
