@@ -259,6 +259,17 @@ test('E1 shared pack only at occupied sites',()=>{
   const wolves=p=>w.snapshot(p).foes.filter(f=>f.pack);
   assert.equal(wolves(a).length,2);
   assert.deepEqual(wolves(a),wolves(b));
+  const pair=wolves(a), start=w.clock, crouch=new Map();
+  for(const f of pair) {
+    assert.ok(f.awake && f.st==='chase' && fits(a.g,f.x,f.z,KIND.susi.r));
+    assert.ok(Math.hypot(f.x-a.h.x,f.z-a.h.z)>6);
+  }
+  for(let i=0;i<150;i++) {
+    run(w,1);
+    for(const f of pair) if(f.st==='wind' && !crouch.has(f)) crouch.set(f,w.clock-start);
+  }
+  const [first,second]=crouch.values();
+  assert.ok(first>=1 && first<=1.5 && second-first>=.59 && second-first<.65,[first,second]);
   for(const p of [a,b]) at(p,mid(8),mid(7));
   run(w,1);
   assert.ok(!w.place('maa').foes.some(f=>f.pack));
@@ -567,4 +578,42 @@ test('v45 A2 one finisher throws both wolves in line regardless of list order',(
     for(const wolf of wolves) assert.ok(wolf.hp>0 && wolf.hp<500);
     assert.deepEqual(wolves.map(f=>f.x>f.x0),[true,!protectedFar]);
   }
+});
+
+test('Elk lock survives rage, a dodger and the next hero see the same stop',()=>{
+  const {w,join}=setup(),p=join('first'),q=join('second'),a=w.place('maa');
+  const x=mid(8),z=mid(-59);
+  at(p,x,z-6);
+  at(q,x,z-4);
+  run(w,1);
+  const f=Object.assign(newFoe('hirvi',x,z-10),{awake:true,st:'wind',move:'charge',t:.36});
+  a.foes=[f];
+  stepFoe(a,f,.02);
+  const target=structuredClone(f.lane);
+  assert.deepEqual(target.tree,{x,z});
+  assert.ok(JSON.stringify(target).length<120);
+  at(p,x+2,z-6);
+  f.hp=Math.floor(f.maxHp/2)-1;
+  stepFoe(a,f,.02);
+  assert.deepEqual(f.lane,target);
+  assert.equal(a.foes.length,3);
+  for(const wolf of a.foes.slice(1)) assert.ok(wolf.awake && fits(p.g,wolf.x,wolf.z,KIND.susi.r));
+  assert.deepEqual(w.snapshot(p).foes[0].lane,w.snapshot(q).foes[0].lane);
+  at(p,x,z-6);
+  p.h.dodge=1;
+  const hp=q.h.hp;
+  stepFoe(a,f,.35);
+  stepFoe(a,f,.6);
+  assert.equal(f.st,'rest');
+  assert.equal(f.z,z-6);
+  assert.equal(q.h.hp,hp-KIND.hirvi.dmg);
+  assert.ok(!a.fx.some(e=>e[0]==='crash'));
+  Object.assign(f,{st:'act',t:4,lane:target,z:z-10});
+  q.h.hurt=1;
+  stepFoe(a,f,.6);
+  assert.equal(f.st,'stun');
+  const crash=a.fx.find(e=>e[0]==='crash');
+  assert.deepEqual(crash[3],{x,z});
+  assert.equal(crash[4],f.life);
+  assert.ok(crash[5]);
 });

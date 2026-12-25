@@ -96,7 +96,7 @@ export class SharedWorld {
     if (!g || !current && (g.chapter!==1 || AREAS[g.area].chapter)) return null;
     g.sampo=sampo; g.through=through;
     if(!river && g.chapter>=4 || !sampo && g.chapter>=5 || g.chapter>through) { admit(g,true); return null; }
-    g.jobs=client===17 || client===19 || client===21 || client===22 || client===23 || client===24 || client===25 || client===26;
+    g.jobs=client===17 || client===19 || client===21 || client===22 || client===23 || client===24 || client===25 || client===26 || client===27;
     g.exploring=g.jobs || client===8 || client===10;
     if(g.exploring) client=7; // v8 uses the continuous-land movement protocol.
     g.client=client;
@@ -244,7 +244,7 @@ export class SharedWorld {
       const found=Saga.loot(h,f.kind,area.area==='maa'?Land.region(Math.floor(f.x0/CELL),Math.floor(f.z0/CELL)):area.area,
         f.chapter,hunts,f.giant,Math.random,firstElk);
       if(f.chapter===9) Chapters.get(9).victory(g,f,hunts);
-      if (found && !g.fx.some(e=>e[0]==='level')) g.fx.push(['hint',h.path.offer?'Reppu täynnä – valitse saalis':'Saalis repussa!']);
+      if(found && !h.path.offer) g.fx.push(['loot']);
       const story=Chapters.get(g.chapter||1);
       if(chapter===g.chapter && f.chapter===chapter && story.boss===f.kind && q===this.bossStep(chapter) &&
           g.q===q && (!story.canFace || story.canFace(g))) {
@@ -528,6 +528,14 @@ export class SharedWorld {
       const elapsed=(a.timers.get(s.id)||0)+dt;
       a.timers.set(s.id,elapsed);
       if(elapsed+1e-9<30) continue;
+      if(s.id==='hunt') {
+        const {h}=walkers[0], wolves=wolfPair(a,h,people.map(p=>p.h));
+        if(wolves.length<2) continue;
+        for(const wolf of wolves) { wolf.pack=s.id; a.foes.push(wolf); }
+        for(const p of walkers) if(Math.hypot(p.h.x-h.x,p.h.z-h.z)<16) p.g.fx.push(['hint',s.text,wolves.map(a.life)]);
+        a.timers.set(s.id,0);
+        continue;
+      }
       // Follow connected forest cells from a walker, within sight and loaded ground.
       const {g,h}=walkers[0], queue=[[Math.floor(h.x/CELL),Math.floor(h.z/CELL),0]];
       const seen=new Set(), spots=[];
@@ -538,13 +546,6 @@ export class SharedWorld {
         if(d<3) queue.push([x+1,z,d+1],[x-1,z,d+1],[x,z+1,d+1],[x,z-1,d+1]);
       }
       if(spots.length<s.enemies.length) continue;
-      if(s.id==='hunt') {
-        // Prefer run-ups with a tree beyond the hero, on different sides.
-        const flankScore=([x,z])=>Math.hypot(x-h.x,z-h.z)+2*Math.abs(x-h.x);
-        spots.sort((a,b)=>flankScore(b)-flankScore(a));
-        const flank=spots.findIndex(([x,z])=>Math.hypot(x-spots[0][0],z-spots[0][1])>5);
-        if(flank>1) [spots[1],spots[flank]]=[spots[flank],spots[1]];
-      }
       for(const p of walkers) if(Math.hypot(p.h.x-h.x,p.h.z-h.z)<16) p.g.fx.push(['hint',s.text]);
       s.enemies.forEach((kind,i)=>a.foes.push({...newFoe(kind,...spots[i],Land.chapter(region)),pack:s.id}));
       a.timers.set(s.id,0);
@@ -692,8 +693,8 @@ export class SharedWorld {
   }
   advance(a,people,dt) {
     const standing=people.some(p=>!p.g.down);
-    if(a.area==='maa') this.activate(a,people,dt);
     a.t=this.clock;
+    if(a.area==='maa') this.activate(a,people,dt);
     a.heroes = [];
     a.fx = [];
     for (const p of people) {
@@ -1180,10 +1181,10 @@ export class WorldSession {
     if (!Number.isSafeInteger(m.seq) || m.seq<1) return this.drop(ws,4003,'sequence');
     s.active=now;
     if (!s.p) {
-      if (m.v!==26) return this.drop(ws,m.v===24 || m.v===25?4003:4002,'version');
+      if (m.v!==27) return this.drop(ws,m.v===24 || m.v===25 || m.v===26?4003:4002,'version');
       if(m.probe===true && !s.probed) {
         s.probed=true;
-        ws.send(JSON.stringify({version:26,...(m.through>=6 && Chapters.atlas.has(m.through)?{through:m.through}:{}),...(m.sampo?{sampo:true}:{})}));
+        ws.send(JSON.stringify({version:27,...(m.through>=6 && Chapters.atlas.has(m.through)?{through:m.through}:{}),...(m.sampo?{sampo:true}:{})}));
         return;
       }
       if (typeof m.key!=='string' || !/^[a-f0-9]{32}$/.test(m.key)) return this.drop(ws,4003,'key');
