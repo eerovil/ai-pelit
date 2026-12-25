@@ -18,6 +18,18 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
   }
   GEO.fir=spruce('#103f42','#1c5a51',true);
   GEO.pine=spruce('#184b50','#2c6e67',false);
+  // Keep the elk's impact meshes independent from the taller forest.
+  function crown(dark,light) {
+    const parts=[[rod,'#5b3928',0,.59,0,.15,1.18,.15]];
+    for(let i=0;i<4;i++) {
+      const w=1.09-.22*i,y=1.75+i*.85,a=i*.81;
+      parts.push([cone,i%2?light:dark,0,y,0,w,2.1,w,0,a]);
+      if(i!==2)
+        parts.push([cone,i===3?white:blue,.038,y+.31,-.025,w*.88,1.65,w*.86,0,a,.06]);
+    }
+    return join(parts);
+  }
+  GEO.spruce=crown('#0c4141','#226858');
   GEO.windfall=join([
     [rod,'#583b33',0,.28,.32,.32,2.24,.32,0,0,1.57],
     [rod,'#ce9965',1.13,.28,.32,.25,.036,.25,0,0,1.57],
@@ -34,7 +46,11 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
     // directly behind it. The elk's isolated targets are always spruces.
     const front=open(cx,cz-1) || open(cx-1,cz-1) || open(cx+1,cz-1);
     const edge=front || open(cx-1,cz) || open(cx+1,cz) || open(cx,cz+1);
-    if(!elk && edge && r<.14) {
+    if(!elk && (r>=.06 || !edge || Land.planted(cx,cz))) {
+      (spots.spruce??=[]).push([x,z,.83+.27*r2,r2*6,1.02+.42*r]);
+      return;
+    }
+    if(!elk) {
       (spots.windfall??=[]).push([x,z,1,Math.floor(r2*4)*Math.PI/2]);
       return;
     }
@@ -127,7 +143,63 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
   }
   let visibility=1, generation;
   const v=new T.Vector3();
-  function frame(g,aim,cam,h,dt) {
+  // Compare projected trunk-to-tip segments with the actors and the
+  // full footprint of an attack, including the first frame of wind-up.
+  let cut=0;
+  function clearView(g,chunks,cam,h) {
+    cut=0;
+    const boxes=[];
+    function protect(x,z,r,height) {
+      v.set(x,0,z).project(cam);
+      const left=v.x,bottom=v.y;
+      v.set(x,height,z).project(cam);
+      const top=v.y,right=v.x;
+      v.set(x+r,height,z).project(cam);
+      const pad=Math.abs(v.x-right);
+      const vertical=pad*cam.aspect;
+      boxes.push([Math.min(left,right)-pad,Math.max(left,right)+pad,bottom-vertical,top+vertical,z,r]);
+    }
+    protect(h.x,h.z,.62,2.25);
+    for(const o of g.others||[]) protect(o.x,o.z,.62,2.25);
+    for(const f of g.foes) {
+      if(f.hp<=0 || Math.abs(f.z-h.z)>25) continue;
+      protect(f.x,f.z,KIND[f.kind].r+.25,2.25);
+      if(f.st!=='wind') continue;
+      if(f.kind==='kanto') protect(f.x,f.z,SLAM+.5,.1);
+      if(f.kind==='susi') for(let i=0;i<=4;i++) protect(f.x+i*f.dx,f.z+i*f.dz,1,.1);
+    }
+    for(const {place} of chunks.values()) for(const o of place.children) {
+      const part=o.userData.crowns;
+      if(!part || !o.visible) continue;
+      const data=o.instanceMatrix.array;
+      for(let i=0;i<part.length;i++) {
+        const [x,z,width,,height]=part[i];
+        if(Math.abs(x-h.x)>32 || Math.abs(z-h.z)>24) continue;
+        v.set(x,0,z).project(cam);
+        const base=v.y,bx=v.x;
+        v.set(x,5.4*height,z).project(cam);
+        const top=v.y,tx=v.x;
+        v.set(x+1.12*width,5.4*height,z).project(cam);
+        const pad=Math.abs(v.x-tx);
+        let amount=1;
+        const tip=top+pad*cam.aspect*.22;
+        for(const [l,r,t,b,az,radius] of boxes) {
+          if(z+width<az-radius || b<base-pad*cam.aspect || t>tip) continue;
+          const gap=Math.max(l-Math.max(tx,bx),Math.min(tx,bx)-r);
+          if(gap>=pad) continue;
+          // A branch below the sightline can stay. Perspective makes
+          // this linear fraction of projected height conservative.
+          const below=(t-base-pad*cam.aspect*.58)/Math.max(.001,tip-base);
+          amount=Math.min(amount,Math.max(below,ease((gap-pad*.78)/(.22*pad))));
+        }
+        if(amount<1) cut++;
+        const y=Math.fround(height*Math.max(.008,amount));
+        if(data[i*16+5]!==y) { data[i*16+5]=y; o.instanceMatrix.needsUpdate=true; }
+      }
+    }
+  }
+  function frame(g,aim,cam,h,dt,chunks) {
+    clearView(g,chunks,cam,h);
     snowLight(g,h);
     boughs.count=0;
     boughs.visible=false;
@@ -138,6 +210,7 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
       if(f.hp<=0) continue;
       actors.push(f);
       if(!f.awake || !(f.st==='wind' || f.st==='act' || KIND[f.kind].boss)) continue;
+      if(f.kind==='susi') for(let i=1;i<=4;i++) actors.push({x:f.x+i*f.dx,z:f.z+i*f.dz});
       v.set(f.x,1,f.z).project(cam);
       if(Math.abs(v.x)<1.2 && Math.abs(v.y)<1.2) danger=true;
     }
@@ -226,30 +299,48 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
     body.rotation.y=clamp(Math.atan2(Math.sin(a),Math.cos(a)),-.8,.8)*ease((2.4-f.t)/.1)*crash;
   }
 
-  const wool='#e93621', gold='#ffce55';
-  const scarf=join([[box,wool,0,0,-.38,.205,.075,.8],
-    [box,gold,0,0,-.66,.214,.081,.09],[box,wool,-.04,0,-.82,.12,.068,.15]]);
-  const collar=join([[box,wool,0,1.415,0,.62,.16,.47],
-    [box,'#fff0cc',0,1.323,0,.57,.047,.415],
-    [box,'#ffe9be',0,.845,0,.54,.067,.34]]);
+  const wool='#ce281a';
+  const scarf=join([[box,wool,0,0,-.08,.12,.046,.17],
+    [box,wool,0,0,-.235,.12,.046,.16],
+    [box,'#ffc554',0,0,-.33,.12,.046,.045],
+    [box,wool,0,0,-.395,.12,.046,.09]]);
+  const collar=join([[peb,'#2873cc',0,1.31,0,.37,.18,.23],
+    [rod,'#1656ac',0,.86,0,.33,.2,.215],[rod,'#733922',0,.99,0,.29,.076,.195],
+    [box,'#ffd582',0,1,.2,.092,.084,.03]]);
+  const trousers=new T.MeshStandardMaterial({color:'#233456'});
+  const sleeve=new T.SphereGeometry(1,8,6);
   function dress(f) {
     const j=f.userData.joints;
     if(!j || f.userData.outfit!=='haalari') return;
-    j.body.add(new T.Mesh(collar,solid));
-    f.scarf=new T.Mesh(scarf,solid);
-    f.scarf.position.set(.13,1.41,-.205);
-    j.body.add(f.scarf);
-    for(const joint of [j.kneeL,j.kneeR]) {
-      // Extend the existing dark soles into boots, keeping the ankle joint.
-      const sole=joint.children[1];
+    j.head.position.y=1.65;
+    j.head.scale.setScalar(.23);
+    for(const side of ['L','R']) {
+      const arm=j['arm'+side],elbow=j['elb'+side];
+      arm.position.x*=1.14;
+      arm.children[0].geometry=elbow.children[0].geometry=sleeve;
+      arm.children[0].scale.set(.127,.218,.14);
+      elbow.children[0].scale.set(.105,.18,.115);
+      j['leg'+side].children[0].material=trousers;
+      const sole=j['knee'+side].children[1];
       sole.scale.set(.215,.25,.295);
       sole.position.y=-.295;
     }
+    j.body.add(new T.Mesh(collar,solid));
+    f.scarf=new T.Mesh(scarf.clone(),solid);
+    f.scarf.position.set(.13,1.41,-.205);
+    j.body.add(f.scarf);
   }
   function flutter(f,t,run) {
     if(!f.scarf) return;
     f.scarf.position.z=f.coat.visible?-.36:-.205;
-    f.scarf.rotation.set(-.98+run*(.78+.14*Math.sin(15*t)),-.34+.23*run*Math.sin(9*t),.1,'YXZ');
+    f.scarf.rotation.set(-1.19+run*(.74+.12*Math.sin(15*t)),-.34+.23*run*Math.sin(9*t),.1,'YXZ');
+    // Delay the wave towards the tassel. Adjacent ends share the bend.
+    const src=scarf.attributes.position,dst=f.scarf.geometry.attributes.position;
+    for(let i=0;i<src.count;i++) {
+      const d=-src.getZ(i);
+      dst.setY(i,src.getY(i)+d*(.09+.18*run)*Math.sin(t*12-d*9));
+    }
+    dst.needsUpdate=true;
   }
   function limp(u,t) {
     if(u.fall.kind!=='susi') return;
@@ -299,7 +390,7 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
       }
     }
   }
-  return {clip,decorate,trees,frame,impact,glance,dress,flutter,limp,info:f=>({scarf:f.scarf?.rotation.x,branches:boughs.count,shake,visibility,
+  return {clip,decorate,trees,frame,impact,glance,dress,flutter,limp,info:f=>({cut,scarf:f.scarf?.rotation.x,branches:boughs.count,shake,visibility,
     anchors:Array.from({length:boughs.count},(_,i)=>{
       boughs.getMatrixAt(i,matrix);
       return [matrix.elements[12],matrix.elements[14]];

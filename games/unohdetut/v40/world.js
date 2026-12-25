@@ -16,8 +16,9 @@ function newGame() {
 function rnd(g) { g.seed = (g.seed * 16807) % 2147483647; return g.seed / 2147483647; }
 
 // ---- Places ----
-const letterAt = (id, cx, cz) => id==="maa"?Land.tile(cx,cz):(AREAS[id].map[cz] || '')[cx] || '#';
+const letterAt = (id, cx, cz) => id==="maa"?Land.tile(cx,cz):id==='metsa' && Land.planted(cx+Land.origins.metsa[0],cz+Land.origins.metsa[1])?'#':(AREAS[id].map[cz] || '')[cx] || '#';
 function solidCell(g, cx, cz) {
+
   const l = letterAt(g.area, cx, cz);
   if(g.area==="maa") return Land.blocked(g,l,cx,cz);
   return l === 'X' ? !g.open : SOLID.includes(l);
@@ -450,6 +451,8 @@ function unpack(s) {
   g.registered = s.registered === true;
   g.rev = num(s.rev, 0, Number.MAX_SAFE_INTEGER) ? s.rev : 0;
   if (!Chapters.unlocked(g,g.rest.area)) return null;
+  if(g.rest.area==='metsa' && ((g.open?SOLID.replace('X',''):SOLID).includes(AREAS.metsa.map[Math.floor(g.rest.z/CELL)]?.[Math.floor(g.rest.x/CELL)] ?? '#') ||
+     !Land.restore(g))) return null;
   enter(g, g.rest.area, g.rest);
   if (solidAt(g, h.x, h.z)) return null;
   h.hp = h.maxHp; h.word = g.fire ? HERO.words : 0;

@@ -14,6 +14,50 @@ function flinch(g,f) {
     }
   }
 }
+// Only route free walking, never an attack already aimed. Keep the path
+// private to the simulation and reuse it while the target stays in its cell.
+const forestRoutes=new WeakMap();
+function forestStep(g,f,target,r) {
+  if(f.chapter!==1 || KIND[f.kind].boss || (g.area!=='maa' && g.area!=='metsa')) return;
+  const cell=x=>Math.floor(x/CELL), x=cell(f.x),z=cell(f.z);
+  if(g.area==='maa' && !['metsa','kyla'].includes(Land.region(x,z))) return;
+  const view=g.area==='maa'?{area:'maa',open:g.open,gateWolf:Land.gateWolf(f),boundary:Land.boundary(f.x0,f.z0)}:g;
+  function clear(p) {
+    const dx=p.x-f.x,dz=p.z-f.z,n=Math.ceil(Math.hypot(dx,dz)/.25);
+    for(let i=1;i<=n;i++) if(!fits(view,f.x+dx*i/n,f.z+dz*i/n,r+.025)) return false;
+    return true;
+  }
+  if(clear(target)) { forestRoutes.delete(f); return; }
+  const tx=cell(target.x),tz=cell(target.z);
+  let path=forestRoutes.get(f);
+  if(!path || path.tx!==tx || path.tz!==tz || !path.steps.length) {
+    const queue=[{a:x,b:z}],seen=new Set([x+','+z]);
+    for(let i=0;i<queue.length && i<192;i++) {
+      const node=queue[i],{a,b}=node;
+      if(a===tx && b===tz) {
+        const steps=[];
+        for(let p=node;p;p=p.prev) steps.push({x:mid(p.a),z:mid(p.b)});
+        path={tx,tz,steps};
+        forestRoutes.set(f,path);
+        break;
+      }
+      for(const [u,v] of [[a+1,b],[a-1,b],[a,b+1],[a,b-1]]) {
+        const key=u+','+v;
+        if(seen.has(key)) continue;
+        seen.add(key);
+        if(fits(view,mid(u),mid(v),r)) queue.push({a:u,b:v,prev:node});
+      }
+    }
+    if(path?.tx!==tx || path.tz!==tz) return;
+  }
+  const steps=path.steps;
+  while(steps.length>1 && clear(steps[steps.length-2])) steps.pop();
+  const next=steps.at(-1);
+  if(!next) return;
+  const dx=next.x-f.x,dz=next.z-f.z,d=Math.hypot(dx,dz);
+  if(d<.08) { steps.pop(); return; }
+  return [dx/d,dz/d];
+}
 function stepFoe(g, f, dt) {
   const base=KIND[f.kind];
   const k=f.chapter>1 || f.giant ? {...base,hp:f.maxHp,dmg:Math.round(base.dmg*Saga.growth(f.chapter).damage*(f.giant?1.5:1))} : base;
@@ -45,7 +89,7 @@ function stepFoe(g, f, dt) {
     f.awake=false;
     if(d>.4 && f.t>-12) {
       f.st='home'; f.a=Math.atan2(x,z);
-      walk(g,f,x/d*k.v*dt,z/d*k.v*dt,k.r*.8);
+      go(g,f,x/d,z/d,k.v,dt,true);
       return;
     }
     f.x=f.x0; f.z=f.z0; f.hp=f.maxHp;
@@ -60,15 +104,21 @@ function stepFoe(g, f, dt) {
   if (!k.boss && d > k.see * 1.7 && f.st === 'chase') { f.awake = false; f.st = 'home'; }
   if (f.st === 'home') {
     const hx = f.x0 - f.x, hz = f.z0 - f.z, e = Math.hypot(hx, hz);
-    if (d < k.see * 0.8) { f.st = 'chase'; f.t = 0.2; } else if (e < 0.4 || f.t < -12) { f.x = f.x0; f.z = f.z0; f.hp = k.hp; f.st = 'idle'; } else { f.a = Math.atan2(hx, hz); walk(g, f, hx / e * k.v * dt, hz / e * k.v * dt, k.r * 0.8); }
+    if (d < k.see * 0.8) { f.st = 'chase'; f.t = 0.2; } else if (e < 0.4 || f.t < -12) { f.x = f.x0; f.z = f.z0; f.hp = k.hp; f.st = 'idle'; } else { f.a = Math.atan2(hx, hz); go(g,f,hx/e,hz/e,k.v,dt,true); }
     return;
   }
   if (f.st === 'stun') { if (f.t <= 0) { f.st = 'chase'; f.t = 0.4; } return; }
   if (f.st === 'rest') { if (f.t <= 0) { f.st = 'chase'; f.t = 0.2 + rnd(g) * 0.5; } return; }
+  if(f.st==='chase' && d<k.see*1.7) {
+    const turn=forestStep(g,f,h,k.r*.8);
+    if(turn) return go(g,f,...turn,k.v,dt);
+  }
   FOE[k.ai||f.kind](g, f, h, d, ux, uz, dt, k);
 }
 const wind = (f, t, ux, uz) => { f.st = 'wind'; f.t = f.t0 = t; f.dx = ux; f.dz = uz; f.a = Math.atan2(ux, uz); f.did = false; };
-const go = (g, f, dx, dz, v, dt) => { f.a = Math.atan2(dx, dz); return walk(g, f, dx * v * dt, dz * v * dt, KIND[f.kind].r * 0.8); };
+const go = (g, f, dx, dz, v, dt, home=false) => {
+  if(home) [dx,dz]=forestStep(g,f,{x:f.x0,z:f.z0},KIND[f.kind].r*.8) || [dx,dz];
+  f.a = Math.atan2(dx, dz); return walk(g, f, dx * v * dt, dz * v * dt, KIND[f.kind].r * 0.8); };
 const busy = (g,f) => g.foes.filter(o => (g.area!=='maa' || Math.hypot(o.x-f.x,o.z-f.z)<20) && (KIND[o.kind].ai||o.kind) === 'susi' && (o.st === 'wind' || o.st === 'act')).length;
 // Only heroes present for the warning can be hit. Keep references off the wire.
 const warned=new WeakMap();
