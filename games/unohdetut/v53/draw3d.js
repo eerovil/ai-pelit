@@ -1752,6 +1752,10 @@ window.THREE_LIB.then(T => {
     winter:winter.info(hero),hips:hero.userData.joints.body.position.y,
     animals:[...beasts.values()].map(({position,userData:u})=>({
       knee:u.legs[0]?.userData.knee?.rotation.x,nose:u.nose,land:u.land,
+      hind:u.legs[2]?.userData.rest && u.legs.slice(2).map(l=>[
+        l.position.distanceTo(l.userData.rest.clone().applyMatrix4(u.body.matrix)),
+        new T.Vector3(0,-1.6,0).applyMatrix4(l.matrix).distanceTo(
+          new T.Vector3(l.userData.rest.x,0,-1))]),
       x:position.x,rise:u.body.position.y,head:u.neck?.rotation.x,
       front:u.legs[0]?.rotation.x,rear:u.legs[2]?.rotation.x})),
     charge:charging.visible?charging.scale.z:0,

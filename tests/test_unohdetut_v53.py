@@ -5088,6 +5088,8 @@ def test_v53_stun_and_motion(page):
       for(let i=0;i<40;i++) draw();
       const animal=()=>G3D.motion().animals.find(a=>a.x===x);
       if(!(animal().knee>.5)) throw Error('straight knee on crash');
+      if(!animal().hind.every(([gap,error])=>gap<.01 && error<.01))
+        throw Error('detached hip or sliding hoof '+animal().hind);
       if(WorldLink.elkHit(game.foes[0])) throw Error('wolf wins aim');
       game.foes[1].x+=20;
       if(WorldLink.elkHit(game.foes[0])) throw Error('delayed wolf');

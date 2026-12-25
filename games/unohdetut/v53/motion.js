@@ -82,6 +82,7 @@ function animalStep(u,f,wind,gone,dt,mix,gallop,dazed,land) {
   for(let i=0;i<u.legs.length;i++) {
     const leg=u.legs[i];
     const front=i<2, knee=leg.userData.knee;
+    if(elk && !front) continue;
     const bend=(front?1:-1)*wind;
     const tuck=wolf?(front?.28:-.85)*wind:0;
     const plant=front?-.6*land:.35*land;
@@ -101,6 +102,23 @@ function animalStep(u,f,wind,gone,dt,mix,gallop,dazed,land) {
     const neck=u.neck,body=u.body;
     neck.position.z+=(1.01-neck.position.z)*mix;
     neck.updateMatrix(); body.updateMatrix();
+    // The rump moves forward as the chest drops. Follow its hip sockets,
+    // keeping each hind hoof planted at its standing point during stun.
+    u.plant=(u.plant||0)+(dazed-(u.plant||0))*mix;
+    for(let i=2;i<4;i++) {
+      const leg=u.legs[i], x=i===2?-.45:.45;
+      const rest=leg.userData.rest??=leg.position.clone();
+      const hip=leg.position.copy(rest).applyMatrix4(body.matrix);
+      hip.lerp(rest,1-u.plant);
+      hip.y-=.27*wind;
+      const dz=hip.z+1, dx=x-hip.x;
+      const length=Math.hypot(hip.y,dz);
+      leg.scale.y=1+(Math.hypot(length,dx)/1.6-1)*u.plant;
+      const stride=leg.userData.stride||0;
+      leg.userData.stride=stride+(leg.userData.swing-.38*wind-stride)*mix;
+      leg.rotation.x=leg.userData.stride+Math.atan2(dz,hip.y);
+      leg.rotation.z=Math.atan2(dx,length)+(i===2?-1:1)*.21*wind;
+    }
     const nose=u.tip??=neck.position.clone();
     const depth=()=>{
       let tip=-Infinity;
@@ -144,6 +162,10 @@ function fallPose(b,dt,ease,winter,hot,solid,beasts) {
       u.body.position.y=-.45*Math.sin(Math.PI*tip);
       u.legs.forEach((leg,i)=>{
         leg.rotation.x+=((i<2?-.83:.84)-leg.rotation.x)*tip;
+        if(i>=2) {
+          if(leg.userData.rest) leg.position.lerp(leg.userData.rest,tip);
+          leg.scale.y+=(1-leg.scale.y)*tip;
+        }
         if(leg.userData.knee) {
           leg.userData.knee.rotation.x*=1-tip;
           leg.position.y+=(1.6-leg.position.y)*tip;
