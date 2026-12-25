@@ -1789,7 +1789,8 @@ window.THREE_LIB.then(T => {
     if (here !== g.area || now-lastT>800) G3D.resetCombat();
     drawing++;
     elapsed=dt;
-    if(viewGame!==g || viewGeneration!==g.generation) {
+    const resetForest=viewGame!==g || viewGeneration!==g.generation;
+    if(resetForest) {
       // WorldLink already cleared old effects before delivering the new
       // snapshot. Invalidate poses without discarding its hits and falls.
       viewGame=g; viewGeneration=g.generation;
@@ -1846,7 +1847,6 @@ window.THREE_LIB.then(T => {
     sun.target.position.set(Math.round(aim.x), 0, Math.round(aim.z)); sun.position.set(sun.target.position.x - 12, 24, sun.target.position.z + 9);
 
     if(!rd.shadowMap.enabled) winter.clip(cam,chunks);
-    winter.frame(g,cam,h,chunks,dt);
     winter.impact(g,chunks);
     drawFriends(g.others,t,dt,pr<=.75);
     hero.position.set(h.x, 0, h.z); fightPose(hero,h,face);
@@ -2115,6 +2115,7 @@ window.THREE_LIB.then(T => {
     scene.matrixWorldAutoUpdate=false;
     for(const child of scene.children) if(child.visible) child.updateMatrixWorld();
     shadowCount=shadows(!rd.shadowMap.enabled,hero,friends,villagers,helpers,beasts);
+    winter.frame(g,cam,h,chunks,dt,hero,friends,beasts,[...discs,...lanes,charging,...ends],resetForest);
     rd.render(scene, cam);
   };
   G3D.ready = true; G3D.resize();

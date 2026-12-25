@@ -4770,3 +4770,39 @@ def test_v50_camera_lanes_and_surviving_dart(page):
       game.shots=[{...s,mine:true}];
       if(draw().darts.length) throw Error('friendly fire');
     }""")
+
+
+def test_v51_clear_forest(page):
+    start(page)
+    page.evaluate("""()=>{
+      window.HOLD=true;
+      const make=AiPelitAsut3d.figure;
+      let scene;
+      AiPelitAsut3d.figure=(...args)=>scene=make(...args);
+      G3D.dress(null);
+      const h=game.heroes[0],x=mid(7),z=mid(-6);
+      Object.assign(game,{sword:true,open:true,q:6,others:[],foes:[]});
+      Object.assign(h,{x,z:z-2.5});
+      game.generation++;
+      const draw=dt=>G3D.draw(game,dt,performance.now());
+      draw(.03);
+      while(scene.parent) scene=scene.parent;
+      let tree,index;
+      scene.traverseVisible(o=>o.userData.crowns?.forEach(([a,b],i)=>{
+        if(a===x && b===z) {tree=o;index=i;}
+      }));
+      const opacity=()=>tree.instanceColor.array[index*3];
+      const pair=scene.children.filter(o=>o.visible && o.geometry===tree.geometry &&
+        !o.isInstancedMesh && o.matrixWorld.elements[12]===x && o.matrixWorld.elements[14]===z);
+      if(pair.length!==2 || !pair.some(o=>o.material.transparent &&
+        !o.material.depthWrite && o.material.opacity===opacity()) ||
+        !pair.some(o=>o.material.depthWrite && !o.material.colorWrite)) throw Error('missing even blend');
+      const start=opacity();
+      h.x+=5; draw(.1);
+      if(!(opacity()>start && opacity()<1)) throw Error('did not ease');
+      h.x=x; draw(.04);
+      if(opacity()>=1) throw Error('lost re-entry');
+      h.x+=5; draw(.1); draw(.1);
+      if(opacity()!==1 || pair.some(o=>o.visible && o.matrixWorld.elements[12]===x &&
+          o.matrixWorld.elements[14]===z)) throw Error('did not restore');
+    }""")
