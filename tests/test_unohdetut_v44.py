@@ -2241,12 +2241,6 @@ def test_loot_trial_and_forge(site, context, tmp_path, width, height):
       refresh();
       refresh();
       if(bells!==1 || document.querySelectorAll('.lootLight').length!==1) throw Error('Missing or repeated find cue');
-      h.hurt=2;
-      refresh();
-      if(!$('treasure').hidden) throw Error('Card stayed open during combat');
-      h.hurt=0;
-      refresh();
-      if(bells!==1) throw Error('Repeated find sound');
     }""")
     p.wait_for_selector("#treasure:not([hidden])", timeout=4000)
     assert not p.errors
@@ -2254,9 +2248,22 @@ def test_loot_trial_and_forge(site, context, tmp_path, width, height):
     assert p.locator('#treasure small').count() == 2
     assert p.locator('#treasure small').last.inner_text().startswith('Löytö: Jousi')
     p.screenshot(path=tmp_path/f"card{width}.png")
-    p.tap("#treasure button:first-of-type")
+    p.evaluate("""()=>{
+      const h=player.h,refresh=()=>{
+        WorldLink.receive(structuredClone(sim.snapshot(player)));
+        Satchel.refresh();
+      };
+      h.hurt=2;
+      refresh();
+      if(!$('treasure').hidden) throw Error('Card stayed open during combat');
+      h.hurt=0;
+      refresh();
+      if(bells!==1) throw Error('Repeated find sound');
+    }""")
+    assert not p.is_visible('#treasure')
+    p.tap('#bag')
+    p.tap('[data-act=try1]')
     assert p.evaluate("player.h.path.skills[3]")==10
-    p.tap("#bag")
     p.screenshot(path=tmp_path/f"bag{width}.png")
     p.tap('[data-act=return]')
     assert p.evaluate("player.h.damage")==102
@@ -3888,3 +3895,119 @@ def test_tree_fade_keeps_shape(page):
       return samples;
     }""")
     assert min(result)>0
+
+
+def test_choice_returns_until_limit(page):
+    start(page)
+    page.evaluate("""()=>{
+      window.HOLD=true;
+      player.h.lvl=2; Saga.derive(player.h);
+      WorldLink.receive(structuredClone(sim.snapshot(player)));
+      msgT=0; Satchel.refresh(.1);
+      startTalk('kivi');
+    }""")
+    assert page.is_visible('#talk') and not page.is_visible('#lesson')
+    page.evaluate("$('talk').hidden=true;mode='play';msgT=0")
+    for attempt in range(4):
+        page.evaluate("Satchel.refresh(.9)")
+        assert not page.is_visible('#lesson')
+        page.evaluate("Satchel.refresh(.11)")
+        assert page.is_visible('#picks button:first-child') == (attempt<3)
+        page.evaluate("game.down=1;Satchel.refresh(.1);game.down=0")
+    assert page.inner_text('#points b')=='2'
+
+
+def test_choice_defer_after_story(page):
+    start(page)
+    page.evaluate("""()=>{
+      window.HOLD=true; player.h.lvl=2;
+      WorldLink.receive(structuredClone(sim.snapshot(player)));
+      msgT=0;Satchel.refresh(.1);cards(['Tarina']);
+    }""")
+    assert page.is_visible('#card') and not page.is_visible('#lesson')
+    page.evaluate("$('card').hidden=true;mode='play'; Satchel.refresh(1.1)")
+    assert page.is_visible('#picks button:last-child')
+    page.tap('#picks button:last-child')
+    page.evaluate('Satchel.interrupt();Satchel.refresh(2)')
+    assert not page.is_visible('#lesson')
+
+
+def test_find_folds_and_reopens_from_badge(page):
+    start(page)
+    page.evaluate("""()=>{
+      window.HOLD=true;
+      window.dropFind=()=>{
+        sim.change(player,()=>Saga.add(player.h.path,{slot:1,power:4,chapter:1,rare:2},()=>0));
+        WorldLink.receive(structuredClone(sim.snapshot(player)));
+        Satchel.refresh(.1);
+      };
+      dropFind(); Satchel.refresh(3.8)
+    }""")
+    assert page.is_visible('#treasure')
+    page.evaluate('Satchel.refresh(.3);Satchel.refresh(2)')
+    assert not page.is_visible('#treasure')
+    assert page.inner_text('#bag b')=='1'
+    page.tap('#bag')
+    assert 'Sudenviitta' in page.inner_text('#journal .detail')
+    page.tap('#resume')
+    page.tap('#resume')
+    for trigger in ["startTalk('kivi')","cards(['Tarina'])"]:
+        page.evaluate('dropFind()')
+        assert page.is_visible('#treasure')
+        page.evaluate(trigger)
+        assert not page.is_visible('#treasure')
+        page.evaluate("$('talk').hidden=$('card').hidden=true;mode='play';Satchel.refresh(2)")
+        assert not page.is_visible('#treasure')
+
+
+def test_rank_pictures_follow_local_actions(page):
+    start(page)
+    result=page.evaluate("""()=>{
+      window.HOLD=true;
+      const h=game.heroes[0], b=h.path;
+      game.sword=true;
+      let t=0;
+      const draw=()=>{G3D.draw(game,.016,t+=16);return G3D.motion().ranks};
+      const pair=shot=>[shot,{...shot,cue:undefined,x:h.x+2}];
+      const shot={mine:true,x:h.x,z:h.z-2,dx:0,dz:-1,cue:'2.1',type:2};
+      game.shots=pair(shot);
+      h.hurt=.5;
+      const base=draw();
+      for(const i of [0,3,6,9]) b.skills[i]=1;
+      const bow=draw();
+      game.shots=pair({...shot,type:undefined});
+      h.hurt=0;
+      const fire=draw();
+      game.shots=[];
+      h.swingId='2.2';
+      let sword;
+      for(let i=1;i<=9;i++) {h.swing=HERO.hit-i*.016; sword=draw()}
+      b.skills.fill(0);
+      return {base,bow,fire,sword,reset:draw()};
+    }""")
+    assert result==dict(base=[False,0,0,False],bow=[False,1,1,True],
+                        fire=[False,0,1,False],sword=[True,0,1,False],reset=[False,0,0,False])
+
+
+def test_choice_recovers_after_rejected_pick_and_reconnect(page):
+    start(page)
+    page.evaluate("""()=>{
+      window.HOLD=true;
+      player.h.lvl=2;
+      WorldLink.receive(structuredClone(sim.snapshot(player)));
+      msgT=0; Satchel.refresh(.1);
+      window.sent=0;
+      WorldLink.choose=action=>{sent++;Satchel.confirm(2,action,false)};
+    }""")
+    page.tap('[data-pick="0"]')
+    page.evaluate('Satchel.disconnect(); Satchel.refresh(2)')
+    assert not page.is_visible('#lesson')
+    page.evaluate("WorldLink.receive(structuredClone(sim.snapshot(player)));msgT=0;Satchel.refresh(1.1)")
+    assert page.is_visible('#lesson') and page.evaluate('sent')==1
+    page.evaluate("""()=>{
+      Satchel.disconnect();
+      player.h.path.skills[0]=1;
+      WorldLink.receive(structuredClone(sim.snapshot(player)));
+      Satchel.refresh(2)
+    }""")
+    assert not page.is_visible('#lesson') and page.evaluate('sent')==1
