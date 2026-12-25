@@ -339,7 +339,7 @@ window.THREE_LIB.then(T => {
         const chapter=Land.chapter(zone);
         const look=terrainLooks[chapter];
         palettes.set(zone,{
-          woodland:zone==='metsa' || zone==='korpi',
+          forest:zone==='metsa', woodland:zone==='metsa' || zone==='korpi',
           grove:chapter===13,lake:chapter===11 || chapter===12, flat:zone==='3:maki', dead:chapter===4,
           snow:new T.Color(look?.snow || (zone.includes(':')?'#96cacc':LOOK[zone].snow)),
           path:new T.Color(zone==='metsa' || zone==='korpi'?LOOK[zone].path:look?.path || L.path),
@@ -370,6 +370,15 @@ window.THREE_LIB.then(T => {
       }
       const n = hash(Math.round(x * 3), Math.round(z * 3));
       const woodland=palette?.woodland || id==='metsa';
+      if(palette?.forest && !b && !frozen) {
+        // Blend packed cells about their centres with a slow bend in
+        // world space, so both sides of a chunk seam sample the same snow.
+        const u=x/CELL-.5+.13*Math.sin(.63*z), v=z/CELL-.5+.12*Math.sin(.83*x);
+        const i=Math.floor(u),j=Math.floor(v),fx=u-i,fz=v-j;
+        const trail=(a,b)=>tiles[(b-z0+1)*stride+a-x0+1]===','?1:0;
+        a=4*clamp(((trail(i,j)*(1-fx)+trail(i+1,j)*fx)*(1-fz)+
+          (trail(i,j+1)*(1-fx)+trail(i+1,j+1)*fx)*fz)-.06,0,1);
+      }
       const trailMix=woodland ? ease(a/4)*(.79+.08*n) : a/4*(.65+n*.35);
       C.copy(snow).lerp(path,trailMix).lerp(ice, b / 4).lerp(moss, t / 4 * 0.45).multiplyScalar(0.93 + n * 0.09);
       if(palette?.woodland && !a && !b) {
@@ -533,6 +542,10 @@ window.THREE_LIB.then(T => {
     for (const [l, part] of bands) {
       const im = new T.InstancedMesh(GEO[l==='J'?'o':'LK'.includes(l)?'X':l], solid, part.length);
       part.forEach(([x, z, s, a, height=s], i) => im.setMatrixAt(i, m.compose(new T.Vector3(x, 0, z), qt.setFromAxisAngle(up, a), new T.Vector3(s, height, s))));
+      if(l==='spruce' || l==='silver') {
+        im.userData.crowns=part;
+        im.computeBoundingBox();
+      }
       im.castShadow = im.receiveShadow = l !== 'n' && !DECOR.all.includes(l); im.computeBoundingSphere(); place.add(im);
       if (l==='bridge' || 'XLKJ'.includes(l)) thicket.push([l,im]);
       else if(block && Land.chapter(Land.region(block.x0,block.z0))===1) im.userData.band=true;
@@ -1747,7 +1760,7 @@ window.THREE_LIB.then(T => {
     sun.target.position.set(Math.round(aim.x), 0, Math.round(aim.z)); sun.position.set(sun.target.position.x - 12, 24, sun.target.position.z + 9);
 
     if(!rd.shadowMap.enabled) winter.clip(cam,chunks);
-    winter.frame(g,aim,cam,h,dt);
+    winter.frame(g,aim,cam,h,dt,chunks);
     winter.impact(g,chunks);
     drawFriends(g.others,t,dt,pr<=.75);
     hero.position.set(h.x, 0, h.z); faceHero(hero,h);
