@@ -1066,6 +1066,11 @@ window.THREE_LIB.then(T => {
     // Ice throwers keep aiming after the first wind-up vector is set.
     face(b,f.a,directed);
     drawRecoil(b,f,dt,ease,hot,solid);
+    if(u.flight) {
+      const v=u.flight,w=ease(v.age/.24);
+      b.position.set(v.x*(1-w)+v.end[0]*w,b.position.y+.8*Math.sin(Math.PI*w),v.z*(1-w)+v.end[1]*w);
+      if((v.age+=dt)>=.24) u.flight=null;
+    }
     b.visible=true;
     const wind=f.st==='wind'?ease(1-f.t/f.t0):0;
     const elk=f.kind==='hirvi', wolf=f.kind==='susi' || KIND[f.kind].ai==='susi', act=f.st==='act', stun=f.st==='stun';
@@ -1674,6 +1679,10 @@ window.THREE_LIB.then(T => {
   G3D.fx = ([k, x, z, a, extra, impact]) => {
     if (k === 'hit') contact(x,z,a,extra,impact);
     else if (k === 'ouch') { burst(x, 1.1, z, 8, '#ff5a5a', 3); shake = 0.25; }
+    else if(k==='flight') {
+      const b=beasts.get(extra);
+      if(b && !b.userData.fall) b.userData.flight={x,z,end:a,age:0};
+    }
     else if (k === 'fell') {
       let b=beasts.get(extra);
       if(!b && extra && BODY[a] && KIND[a]) {
@@ -1683,7 +1692,7 @@ window.THREE_LIB.then(T => {
       if(b?.userData.fall) return;
       if(b) {
         b.userData.contact=null;
-        b.userData.fall={flight:impact,xEnd:x,zEnd:z,kind:a,age:0,x:b.position.x,z:b.position.z,a:b.facing?.yaw??b.rotation.y,scale:b.scale.x};
+        b.userData.fall={flight:impact,kind:a,age:0,x:impact?x:b.position.x,z:impact?z:b.position.z,a:b.facing?.yaw??b.rotation.y,scale:b.scale.x};
       }
       burst(x,.5,z,a==='hirvi'?36:10,a==='hirvi'?'#b78052':a==='halla'?'#9aeaff':'#7795bb',a==='hirvi'?6:3);
     }
@@ -1959,7 +1968,7 @@ window.THREE_LIB.then(T => {
       }
       const w = clamp(1 - f.t / f.t0, 0, 1), r = f.kind==='velka'?14:(KIND[f.kind].ai||f.kind) === 'kanto' ? SLAM : f.move === 'stomp' && KIND[f.kind].boss ? STOMP : 0;
       if (r && di < 4) { discs[di].visible = fills[di].visible = true; discs[di].position.set(f.x, 0.08, f.z); fills[di].position.set(f.x, 0.09, f.z); discs[di].scale.setScalar(r); fills[di++].scale.setScalar(Math.max(0.01, r * w)); }
-      else if ((KIND[f.kind].ai||f.kind) !== 'halla' && li < 4) { const o = lanes[li++], big = KIND[f.kind].boss; o.visible = true; o.position.set(f.x, 0.08, f.z); o.rotation.y = Math.atan2(f.dx, f.dz); o.scale.set(big ? 2.8 : 1.1, 1, f.kind==='hirvi' ? elkPath(g,f).length : big ? 26 : f.kind==='susi'?(Land.gateWolf(f)?10.01:8.58):3.8); o.material.opacity = 0.18 + 0.3 * w; }
+      else if ((KIND[f.kind].ai||f.kind) !== 'halla' && li < 4) { const o = lanes[li++], big = KIND[f.kind].boss; o.visible = true; o.position.set(f.x, 0.08, f.z); o.rotation.y = Math.atan2(f.dx, f.dz); o.scale.set(big ? 2.8 : f.kind==='susi'?2.2:1.1, 1, f.kind==='hirvi' ? elkPath(g,f).length : big ? 26 : f.kind==='susi'?Math.min(11*leapTime(f),foeLane(g,f,f.dx,f.dz,11*leapTime(f)).stop):3.8); o.material.opacity = 0.18 + 0.3 * w; }
     }
     let ai=0,ri=0;
     for(const pool of [arrows,runes]) for(const o of pool) o.visible=false;

@@ -70,39 +70,71 @@ function throwable(f) {
   const k=KIND[f.kind];
   return !k.heavy && !k.boss && !f.giant && (k.ai||f.kind)!=='kanto';
 }
-// A throw stops at first contact instead of sliding along the obstacle.
-function ramFoe(g,f,dx,dz,thrown=false,hit) {
-  const r=KIND[f.kind].r*.8;
-  const walls=foeWalls(g,f);
-  const region=(x,z)=>Land.region(Math.floor(x/CELL),Math.floor(z/CELL));
-  const start=g.area==='maa' && region(f.x,f.z);
-  const n=Math.ceil(Math.hypot(dx,dz)/.15);
-  for(let i=0;i<n;i++) {
-    const x=f.x+dx/n,z=f.z+dz/n;
-    if(start && region(x,z)!==start) return true;
-    if(!fits(walls,x,z,r)) {
-      if(!f.did || thrown) {
-        for(let a=Math.floor((x-r)/CELL);a<=Math.floor((x+r)/CELL);a++)
-          for(let b=Math.floor((z-r)/CELL);b<=Math.floor((z+r)/CELL);b++) {
-            if(f.resist>0 || !'#bo'.includes(letterAt(g.area,a,b)) ||
-              Math.hypot(x-clamp(x,a*CELL,(a+1)*CELL),z-clamp(z,b*CELL,(b+1)*CELL))>=r) continue;
-            f.st='stun'; f.t=1.1; f.resist=4;
-            (g.sharedFx||g.fx).push(['crash',f.x,f.z,'small']);
-          }
+// Distance along a unit ray to the first point inside a circle.
+function contactAt(x,z,ux,uz,r) {
+  const along=x*ux+z*uz, d=r*r-(x*uz-z*ux)**2;
+  if(d<=0 || along+Math.sqrt(d)<=0) return Infinity;
+  return Math.max(0,along-Math.sqrt(d));
+}
+// A moving disc meets the near face of a tile or one of its rounded corners.
+function foeLane(g,f,ux,uz,length) {
+  const r=KIND[f.kind].r*.8, walls=foeWalls(g,f);
+  const x=f.x,z=f.z,ex=x+ux*length,ez=z+uz*length;
+  const region=g.area==='maa' && Land.region(Math.floor(x/CELL),Math.floor(z/CELL));
+  let stop=Infinity,crash=false;
+  for(let a=Math.floor((Math.min(x,ex)-r)/CELL);a<=Math.floor((Math.max(x,ex)+r)/CELL);a++)
+    for(let b=Math.floor((Math.min(z,ez)-r)/CELL);b<=Math.floor((Math.max(z,ez)+r)/CELL);b++) {
+      const border=region && Land.region(a,b)!==region;
+      const solid=solidCell(walls,a,b);
+      if(!solid && !border) continue;
+      const left=a*CELL-x,top=b*CELL-z,right=left+CELL,bottom=top+CELL;
+      const radius=solid?r:0;
+      let t=Infinity;
+      if(ux) {
+        const d=(ux>0?left-radius:right+radius)/ux;
+        if(d>=0 && uz*d>=top && uz*d<=bottom) t=d;
       }
+      if(uz) {
+        const d=(uz>0?top-radius:bottom+radius)/uz;
+        if(d>=0 && ux*d>=left && ux*d<=right) t=Math.min(t,d);
+      }
+      if(radius) for(const cx of [left,right]) for(const cz of [top,bottom])
+        t=Math.min(t,contactAt(cx,cz,ux,uz,r));
+      if(t>length || t>stop) continue;
+      const known=g.area==='maa' || AREAS[g.area].map[b]?.[a];
+      const tree=!border && known && '#bo'.includes(letterAt(g.area,a,b));
+      crash=t===stop?crash && tree:tree;
+      stop=t;
+    }
+  return {stop,crash};
+}
+function ramFoe(g,f,dx,dz,thrown=false,hit) {
+  const length=Math.hypot(dx,dz);
+  if(!length) return false;
+  const ux=dx/length,uz=dz/length,r=KIND[f.kind].r*.8;
+  const {stop,crash}=foeLane(g,f,ux,uz,length);
+  const contacts=[];
+  for(const o of thrown?g.foes:g.heroes) {
+    if(o===f || o.hp<=0 || thrown && (!throwable(o) || o.resist>0 || o.st==='stun' ||
+        g.area==='maa' && Land.boundary(o.x0,o.z0)!==Land.boundary(f.x0,f.z0))) continue;
+    const d=contactAt(o.x-f.x,o.z-f.z,ux,uz,thrown?r+KIND[o.kind].r:1.1);
+    if(d<=length && d<stop) contacts.push({o,d});
+  }
+  for(const {o,d} of contacts.sort((a,b)=>a.d-b.d)) {
+    if(thrown) {
+      o.st='rest'; o.t=.32; o.awake=true; o.resist=.8;
+    } else if(hit(o)) {
+      f.x+=ux*d; f.z+=uz*d;
       return true;
     }
-    f.x=x; f.z=z;
-    if(hit?.()) return true;
-    if(thrown) for(const other of g.foes) {
-      const k=KIND[other.kind];
-      if(other===f || !throwable(other) || other.resist>0 || other.hp<=0 || other.st==='stun' ||
-         g.area==='maa' && Land.boundary(other.x0,other.z0)!==walls.boundary ||
-         Math.hypot(x-other.x,z-other.z)>r+k.r) continue;
-      other.st='rest'; other.t=.32; other.resist=.8; other.awake=true;
-    }
   }
-  return false;
+  const travel=Math.min(length,Math.max(0,stop-.0001));
+  f.x+=ux*travel; f.z+=uz*travel;
+  if(crash && !(f.resist>0)) {
+    f.st='stun'; f.t=1.1; f.resist=4.1;
+    (g.sharedFx||g.fx).push(['crash',f.x,f.z,'small',null,g.impact?.(f).id]);
+  }
+  return stop<=length;
 }
 function walk(g, o, dx, dz, r) {
   g=foeWalls(g,o);
@@ -312,14 +344,17 @@ function hurtFoe(g, f, dmg, dx, dz, push, owner, step, cue, chapter, hunts, shot
   dmg = Math.round(dmg);
   if (owner && g.credit && dmg>0) g.credit(f,owner,step,chapter??g.chapter,hunts);
   if(f.hp<=0) return;
-  const contact=[f.x,f.z];
+  const contact=[f.x,f.z],impact=dmg>0 && g.impact?.(f,cue);
   f.hp -= dmg; f.hurt = 0.18; f.awake = true;
-  if(antler) (g.sharedFx||g.fx).push(['antler',...contact]);
+  if(antler) (g.sharedFx||g.fx).push(['antler',...contact,null,null,impact?.id]);
   if (throwable(f)) {
     const committed=f.kind==='susi' && (f.st==='wind' || f.st==='act');
     if((push>1 || antler) && !(f.resist>0 && f.hp>0)) {
-      ramFoe(g,f,dx*3.6,dz*3.6,true);
+      // Keep later island fights in melee range on narrow shores.
+      const distance=f.chapter>1?1.1:3.6;
+      ramFoe(g,f,dx*distance,dz*distance,true);
       if(f.hp<=0) f.flight=contact;
+      else if(impact) (g.sharedFx||g.fx).push(['flight',...contact,[f.x,f.z],impact.life,impact.id]);
       if(f.st!=='stun') { f.st='rest'; f.t=.3; f.resist=1; }
     } else if(!committed && f.st!=='stun' && !(f.resist>0)) {
       walk(g,f,dx*push,dz*push,k.r);
@@ -328,7 +363,7 @@ function hurtFoe(g, f, dmg, dx, dz, push, owner, step, cue, chapter, hunts, shot
   }
   if(dmg>0) {
     const event=['hit',...contact,dmg,k.boss && !k.exposed && f.st!=='stun'];
-    if(g.impact) event.push(g.impact(f,cue));
+    if(impact) event.push(impact);
     g.fx.push(event);
   }
 }
@@ -515,4 +550,4 @@ function unpack(s) {
 }
 
 // The Worker imports these classic scripts as modules.
-if (typeof window === 'undefined') Object.assign(globalThis, { ramFoe, fits, solidAt, hpAt, dmgAt, xpFor, cellsOf, restAt, clamp, mid, HERO, KIND, newGame, enter, newFoe, walk, rnd, stepHero, stepShots, hurtHero, nearThings, pack, unpack, spotNear, gain });
+if (typeof window === 'undefined') Object.assign(globalThis, { foeWalls, ramFoe, fits, solidAt, hpAt, dmgAt, xpFor, cellsOf, restAt, clamp, mid, HERO, KIND, newGame, enter, newFoe, walk, rnd, stepHero, stepShots, hurtHero, nearThings, pack, unpack, spotNear, gain });

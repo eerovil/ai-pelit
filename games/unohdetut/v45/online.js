@@ -378,6 +378,7 @@ const WorldLink = (() => {
     s.fx=s.fx.filter(([kind,,,,life,impact])=>{
       if(kind==='hit') return fresh(impacts,impact?.id);
       if(kind==='fell') return fresh(falls,life);
+      if(impact!=null && ['antler','flight','crash'].includes(kind)) return fresh(impacts,kind+impact);
       return true;
     });
     const reply=waiting && s.result?.seq===waiting;

@@ -21,7 +21,7 @@ function forestStep(g,f,target,r) {
   if(f.chapter!==1 || KIND[f.kind].boss || (g.area!=='maa' && g.area!=='metsa')) return;
   const cell=x=>Math.floor(x/CELL), x=cell(f.x),z=cell(f.z);
   if(g.area==='maa' && !['metsa','kyla'].includes(Land.region(x,z))) return;
-  const view=g.area==='maa'?{area:'maa',open:g.open,gateWolf:Land.gateWolf(f),boundary:Land.boundary(f.x0,f.z0)}:g;
+  const view=foeWalls(g,f);
   function clear(p) {
     const dx=p.x-f.x,dz=p.z-f.z,n=Math.ceil(Math.hypot(dx,dz)/.25);
     for(let i=1;i<=n;i++) if(!fits(view,f.x+dx*i/n,f.z+dz*i/n,r+.025)) return false;
@@ -99,7 +99,7 @@ function stepFoe(g, f, dt, elapsed=dt) {
   if (!h) { f.st = 'idle'; f.awake = false; return; }
   const ux = (h.x - f.x) / (d || 1), uz = (h.z - f.z) / (d || 1);
   if (f.st === 'idle') {
-    if (d < k.see || f.awake) { f.awake = true; f.st = 'chase'; f.t = k.boss ? 0.8 : 0.3; g.fx.push(['wake-foe', f.x, f.z, f.kind]); }
+    if (d < (gate?11:k.see) || f.awake) { f.awake = true; f.st = 'chase'; f.t = k.boss ? 0.8 : 0.3; g.fx.push(['wake-foe', f.x, f.z, f.kind]); }
     return;
   }
   // Too far from home and from the hero: back to its place, well again.
@@ -111,6 +111,8 @@ function stepFoe(g, f, dt, elapsed=dt) {
   }
   if (f.st === 'stun') { if (f.t <= 0) { f.st = 'chase'; f.t = 0.4; } return; }
   if (f.st === 'rest') { if (f.t <= 0) { f.st = 'chase'; f.t = 0.2 + rnd(g) * 0.5; } return; }
+  // Alert at the gate, but only close in once the hero is in the forest.
+  if(gate && f.st==="chase" && d>=k.see && f.t>0) return;
   if(f.st==='chase' && d<k.see*1.7) {
     const turn=forestStep(g,f,h,k.r*.8);
     if(turn) return go(g,f,...turn,k.v,dt);
@@ -121,6 +123,8 @@ const wind = (f, t, ux, uz) => { f.st = 'wind'; f.t = f.t0 = t; f.dx = ux; f.dz 
 const go = (g, f, dx, dz, v, dt, home=false) => {
   if(home) [dx,dz]=forestStep(g,f,{x:f.x0,z:f.z0},KIND[f.kind].r*.8) || [dx,dz];
   f.a = Math.atan2(dx, dz); return walk(g, f, dx * v * dt, dz * v * dt, KIND[f.kind].r * 0.8); };
+// The gate and roaming pack have longer run-ups than summoned wolves.
+const leapTime=f=>Land.gateWolf(f) || f.pack ? .91 : .78;
 const busy = (g,f) => g.foes.filter(o => (g.area!=='maa' || Math.hypot(o.x-f.x,o.z-f.z)<20) && (KIND[o.kind].ai||o.kind) === 'susi' && (o.st === 'wind' || o.st === 'act')).length;
 // Only heroes present for the warning can be hit. Keep references off the wire.
 const warned=new WeakMap();
@@ -133,7 +137,7 @@ const FOE = {
       }
       if (d > 2.4) go(g, f, ux, uz, k.v, dt);
       else { const s = f.x0 > f.z0 ? 1 : -1; walk(g, f, -uz * s * 2 * dt, ux * s * 2 * dt, k.r * 0.8); f.a = Math.atan2(ux, uz); }
-    } else if (f.st === 'wind') { if (f.t <= 0) { f.st = 'act'; f.t += f.kind==='susi'?(Land.gateWolf(f)?.91:.78):.3; } }
+    } else if (f.st === 'wind') { if (f.t <= 0) { f.st = 'act'; f.t += f.kind==='susi'?leapTime(f):.3; } }
     else {
       if(f.kind!=='susi') {
         walk(g,f,f.dx*11*dt,f.dz*11*dt,k.r*.8);
@@ -142,11 +146,11 @@ const FOE = {
         return;
       }
       const length=11*Math.max(0,Math.min(dt,f.t+dt));
-      const hit=()=>g.heroes.some(o=>o.hp>0 && Math.hypot(o.x-f.x,o.z-f.z)<1.1 &&
+      const hit=o=>
         (g.area!=='maa' || (Land.boundary(o.x,o.z)===Land.boundary(f.x0,f.z0) &&
           (!Land.gateWolf(f) || Land.region(Math.floor(o.x/CELL),Math.floor(o.z/CELL))!=='kyla'))) &&
-        Land.permits(g.personal?.(o.id),f) && hurtHero(g,o,k.dmg,f.dx,f.dz,f));
-      const stop=hit() || ramFoe(g,f,f.dx*length,f.dz*length,false,hit);
+        Land.permits(g.personal?.(o.id),f) && hurtHero(g,o,k.dmg,f.dx,f.dz,f);
+      const stop=ramFoe(g,f,f.dx*length,f.dz*length,false,hit);
       if(f.st==='stun') return;
       if (stop || f.t <= 0 || f.did) { f.st = 'rest'; f.t = 0.9; }
     }

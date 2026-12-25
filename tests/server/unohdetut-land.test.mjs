@@ -526,3 +526,28 @@ test('v45 A4 only the arena return can reach the undiscovered home fire',()=>{
   assert.ok(g.generation>generation);
   assert.equal(go(),false);
 });
+
+test('v45 A1 a sword throw and a lethal flight each reach both phones once',()=>{
+  for(const lethal of [false,true]) {
+    const {w,join}=setup(),a=join('sword'),b=join('watch');
+    for(const p of [a,b]) at(p,mid(8),mid(-2));
+    run(w,1);
+    const area=w.place('maa'),wolf=newFoe('susi',mid(9),mid(-2));
+    area.foes=[wolf];
+    wolf.st='wind'; wolf.t=.9;
+    wolf.hp=lethal?1:50;
+    a.h.combo=1; a.h.comboT=.7;
+    w.command(a,{tap:true,press:1});
+    run(w,8);
+    const events=p=>w.snapshot(p).fx.filter(([k])=>['flight','fell','crash'].includes(k));
+    const hits=events(a);
+    assert.deepEqual(events(b),hits);
+    assert.deepEqual(hits.map(e=>e[0]),['crash',lethal?'fell':'flight']);
+    assert.equal(hits[1][4],wolf.life);
+    assert.deepEqual(lethal?hits[1][5]:hits[1].slice(1,3),[mid(9),mid(-2)]);
+    assert.ok(wolf.x<10*CELL && fits(a.g,wolf.x,wolf.z,.4));
+    assert.equal(a.h.xp,lethal?10:0);
+    assert.equal(b.h.xp,0);
+    assert.deepEqual(events(b),[]);
+  }
+});

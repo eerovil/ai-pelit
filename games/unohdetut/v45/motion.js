@@ -85,12 +85,12 @@ function animalStep(u,elk,wind,gone,dt,mix,gallop) {
 }
 
 function fallPose(b,dt,ease,winter,hot,solid,beasts) {
-  const u=b.userData, fall=u.fall, t=fall.age;
+  const u=b.userData, fall=u.fall, t=Math.max(0,fall.age-(fall.flight?.24:0));
   const elk=fall.kind==='hirvi', wolf=u.neck && !elk;
   if(t>=(elk?1.16:wolf?.62:.48)) return false;
   // Once another enemy enters the fallen silhouette, retire it for
   // good. Do not let a body flash back into view after the pack passes.
-  if(!fall.flight || t>.24) for(const other of beasts.values()) {
+  if(!fall.flight || t>0) for(const other of beasts.values()) {
     if(!other.visible || other.userData.fall) continue;
     const clearance=(elk?2.8:1.25)*fall.scale+other.userData.radius*other.scale.x;
     if(Math.hypot(other.position.x-fall.x,other.position.z-fall.z)<clearance) return false;
@@ -116,9 +116,9 @@ function fallPose(b,dt,ease,winter,hot,solid,beasts) {
     b.scale.setScalar(fall.scale*(1-sink));
   }
   if(fall.flight) {
-    const w=ease(t/.24);
-    b.position.x=fall.flight[0]*(1-w)+fall.xEnd*w;
-    b.position.z=fall.flight[1]*(1-w)+fall.zEnd*w;
+    const w=ease(fall.age/.24);
+    b.position.x=fall.flight[0]*(1-w)+fall.x*w;
+    b.position.z=fall.flight[1]*(1-w)+fall.z*w;
     b.position.y+=.8*Math.sin(Math.PI*w);
   }
   u.body.material=t<.045?hot:solid;
