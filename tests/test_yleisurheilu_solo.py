@@ -7,9 +7,9 @@ import pytest
 from conftest import ROOT
 from test_myrskysaari_v11_join import pilot  # noqa: F401
 
-EVENTS = dict(keihas=24, kuula=17, moukari=19, saappaanheitto=6, pituushyppy=24,
+EVENTS = dict(uimahyppy=5, keihas=24, kuula=17, moukari=19, saappaanheitto=6, pituushyppy=24,
               makihyppy=17, korkeushyppy=20, seivashyppy=21)
-ACTION = dict(keihas='throwNow(-1,9,36)', kuula='throwNow(1,0,38)', moukari='throwNow(0,22)',
+ACTION = dict(uimahyppy='volttiGo(th)', keihas='throwNow(-1,9,36)', kuula='throwNow(1,0,38)', moukari='throwNow(0,22)',
               saappaanheitto='throwNow(133*DEG,18,-1)', pituushyppy='jumpNow(-.1,9,24)',
               makihyppy='th.tau=0; camInit=true; takeOff()', korkeushyppy='takeOff(1.5,8)', seivashyppy='th.x=TAKEOFF; vaultNow(TAKEOFF,9,.9,.65)')
 pytestmark = pytest.mark.games(*EVENTS)
@@ -100,10 +100,22 @@ def test_watch_meet(site, pilot, game, route):
     first, second = (h, g) if h.evaluate('th.mine') else (g, h)
     assert not second.evaluate('th.mine')
     control(first, game)
-    first.evaluate('K.report(th.seq,K.F.missed ?? -1)')
+    if game == 'uimahyppy':
+        entry(first, second)
+    else:
+        first.evaluate('K.report(th.seq,K.F.missed ?? -1)')
     second.wait_for_function('th.mine')
     first.wait_for_function('!th.mine')
     control(second, game)
+    if game == 'uimahyppy':
+        entry(second, first)
+        for _ in range(8):
+            seq = h.evaluate('K.comp.seq')
+            current = h if h.evaluate('th.mine') else g
+            current.evaluate('K.report(th.seq,95)')
+            for p in (h, g):
+                p.wait_for_function('n=>K.ending || K.comp.seq>n', arg=seq)
+        assert h.evaluate('K.ending.res') == g.evaluate('K.ending.res')
     assert not errors
 
 
@@ -153,6 +165,10 @@ def control(page, game):
     page.wait_for_function('!R.paused && th.mine')
     page.evaluate("for(let i=0;i<100 && th.phase==='wait';i++) step(.05)")
     assert page.evaluate('th.phase') == 'ready'
+    if game == 'uimahyppy':
+        page.locator('[data-act=voltti]').tap()
+        assert page.evaluate("th.phase === 'dive'")
+        return
     if game == 'saappaanheitto':
         page.evaluate("addEventListener('pointerup', () => window.swung = th.phase, {capture:true, once:true})")
         pos = page.evaluate('({x:ring.cx+ring.r*.7,y:ring.cy})')
@@ -277,3 +293,39 @@ def test_changed_roster_retries_once(site, pilot):
     h.tap('#go')
     g.wait_for_function('K.isNet() && !!th')
     assert len(seats) == 2 and seats[1] == seats[0][:-1]
+
+
+def entry(diver, other):
+    seq = diver.evaluate("for(let i=0;i<80 && th.phase==='dive';i++)step(.05);th.seq")
+    other.wait_for_function("th.phase==='water'")
+    assert diver.evaluate('th.res') == other.evaluate('th.res')
+    diver.evaluate('K.report(th.seq,th.res.pts)')
+    for p in (diver, other):
+        p.wait_for_function('n=>th && th.seq>n', arg=seq)
+
+
+def test_diving_bounce_water_and_final(site, pilot):
+    h, g = watch_by_code(site, pilot, 'uimahyppy')
+    h.evaluate("""for(let i=0;i<100 && th.phase==='wait';i++)step(.05);
+      startBounce(th);step(.05);window.advance=step;step=()=>{}""")
+    g.wait_for_function("th.phase==='bounce'")
+    assert h.evaluate('th.b') == g.evaluate('th.b')
+    h.evaluate("""takeOff(th,V_HOP);
+      for(let i=0;i<80 && th.phase==='dive';i++)advance(.05)""")
+    g.wait_for_function("th.phase==='water'")
+    assert g.evaluate('th.res') == h.evaluate('th.res')
+    h.evaluate("""const scene={th:{...th,phase:'land',res:{...th.res,judges:[]}},bend,clock,pop,camY,land};
+      R.send({t:'pic',round:R.soloSession,n:99999,scene,comp:K.comp,ending:null,best:K.best});
+      advance(.05)""")
+    g.wait_for_function('v=>th.t===v', arg=h.evaluate('th.t'))
+    assert len(g.evaluate('th.res.judges')) == 5
+    h.evaluate("""K.report(th.seq,th.res.pts);K.report(th.seq,95);K.report(th.seq,95);
+      for(let i=0;i<100 && th.phase==='wait';i++)advance(.05);
+      volttiGo(th);advance(.05)""")
+    g.wait_for_function("K.comp.round===4 && th.phase==='dive'")
+    assert g.evaluate('!BOARD && K.comp.final.length===8 && BOARD_Y===7.5')
+    assert g.evaluate('K.comp.throwers[0].marks') == h.evaluate('K.comp.throwers[0].marks')
+    h.evaluate('step=advance;K.report(th.seq,95);K.report(th.seq,95)')
+    g.wait_for_function('!!K.ending')
+    assert g.evaluate('K.ending.res') == h.evaluate('K.ending.res')
+    assert not pilot[2]

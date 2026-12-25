@@ -85,10 +85,12 @@
   <p class="help side">Laudalla nosta sormi tahdissa pomppuihin, ↻ Voltti ponnistaa. Ilmassa Voltti pohjassa:
     voltit, 🌀 Kierre: kierre. Päästä ennen vettä. Viisi hyppyä, yhä korkeammalta.</p>
 </div>
-<script src="../../../rooms.js" data-game="uimahyppy" data-min="2" data-max="8"></script>
+<script src="../../../rooms.js" data-resume-stream data-game="uimahyppy" data-min="2" data-max="8"></script>
 <script src="../../../lib/yleisurheilu-11/kisa.js"></script>
 <script src="../../../lib/aanet-5/aanet.js"></script>
 <script src="../../../lib/sulava-1/sulava.js"></script>
+<script src="../../../lib/pelikaverit-1/menu.js"></script>
+<script src="../../../lib/kisakaverit-1/kisa.js"></script>
 <script src="../../../outfits.js" data-game="uimahyppy" data-share="yleisurheilu"></script>
 <script>
 'use strict';
@@ -181,6 +183,7 @@ function resize() {
   // cheer button sits there too while the pad is away).
   ctrlTop = land ? sceneB - 60 : sceneB - 82;
   frameScene();
+  if (meetFriends.viewing) camY = camAim();
 }
 addEventListener('resize', resize);
 // Fits this dive's height on the screen: S px a metre, the water's line OY when the camera is down.
@@ -251,7 +254,7 @@ const K = AiPelitKisa.meet({
   slug: 'uimahyppy', format: points(), foes: FOES, skill: base, fmt: fmtP,
   spread: [6, 4, 2, 0, -2, -4, -6, -8, -10, -12, -14], jitter: 4,
   cpu: cpuMark, turn: newTurn, clear: () => { th = null; }, menu: showMenu,
-  live: ['p', 'end'], watch: watchFrom, none: 'ei pisteitä',
+  live: ['p', 'entry'], watch: watchFrom, none: 'ei pisteitä',
   fit: () => outfit.id, started: () => menu.classList.add('hidden'),
   look: r => looks({ fit: r.fit, col: r.col }) || plain(r.col),
   chime: i => {
@@ -290,6 +293,7 @@ let pop = null;
 function say(text, col) { pop = { text, col, t: 0.9 }; }
 let clock = 0;   // seconds, the game's own, moved by step()
 function step(dt) {
+  if (meetFriends.viewing) return;
   clock += dt;
   if (pop) { pop.t -= dt; if (pop.t <= 0) pop = null; }
   if (K.step(dt)) return;
@@ -315,7 +319,7 @@ function step(dt) {
   if (isNet() && a.sendT <= 0 && (a.phase === 'bounce' || a.phase === 'dive')) {
     a.sendT = 1 / 15;
     const p = pose(a);
-    K.send({ t: 'p', s: r3(AiPelitSulava.now()), a: [r3(p.x), r3(p.y), r3(p.a), r3(p.w), r2(p.k), r3(p.d), a.phase] });
+    K.send({ t: 'p', seq:a.seq, s: r3(AiPelitSulava.now()), a: [r3(p.x), r3(p.y), r3(p.a), r3(p.w), r2(p.k), r3(p.d), a.phase] });
   }
 }
 const r2 = n => Math.round(n * 100) / 100, r3 = n => Math.round(n * 1000) / 1000;
@@ -415,7 +419,7 @@ function enter(a, res) {
   window.AiPelitTausta?.effect('default', { ...sound, family: a.mine ? 'entry' : 'visitor' }) || A.play('loiskis', sound) || tone(180, 0.3, 'triangle', 0.05, 60);
   if (res.why !== 'Aika loppui') window.AiPelitTausta?.effect('bubbles', { ...sound, delay: 0.34 });
   if (a.mine) {
-    if (isNet()) K.send({ t: 'end', r: res, a: [r3(d.x), r3(d.y), r3(d.a), r3(d.w), r2(d.k)] });
+    if (isNet()) K.send({ t: 'entry', seq:a.seq, r: res, a: [r3(d.x), r3(d.y), r3(d.a), r3(d.w), r2(d.k)] });
     if (res.why) A.play('virhe', { vol: 0.4, delay: 0.3 }) || tone(160, 0.3, 'sawtooth', 0.05, 70);
     else if (res.judges.reduce((s, v) => s + v, 0) / 5 >= 7) A.play('onnistui', { delay: 0.4, vol: 0.3 }) || tone(880, 0.12, 'sine', 0.06);
   }
@@ -466,9 +470,9 @@ function pose(a) {
   return { x: FOOT_X, y: BOARD_Y + HIP - sq * 0.22, a: 0, w: 0, k: 0, d: 0, knee: sq * 0.5, ph: 'ready' };
 }
 
-// Another phone's diver, as its phone sends it: where it is (p) and its entry with the points (end).
+// Another phone's diver, as its phone sends it: where it is (p) and its entry with the points (entry).
 function watchFrom(m) {
-  if (!th || th.mine || !K.comp || th.id !== m.id) return;
+  if (!th || th.mine || !K.comp || th.seq !== m.seq || th.id !== m.id) return;
   if (m.t === 'p' && Array.isArray(m.a) && (th.phase === 'wait' || th.phase === 'ready' || th.phase === 'bounce' || th.phase === 'dive')) {
     const [px, py, pa, pw, pk, pd, ph] = m.a;
     if (ph !== 'bounce' && ph !== 'dive') return;
@@ -477,7 +481,7 @@ function watchFrom(m) {
     th.track.push(typeof m.s === 'number' ? m.s : null, { x: px, y: py, a: pa, w: pw, k: pk, d: pd });
     th.idle = 0;
   }
-  if (m.t === 'end' && th.phase !== 'water' && m.r && typeof m.r.pts === 'number') {
+  if (m.t === 'entry' && th.phase !== 'water' && m.r && typeof m.r.pts === 'number') {
     const p = m.a || [];
     th.d = { x: +p[0] || 1.5, y: +p[1] || ENTRY_Y, a: +p[2] || 0, w: +p[3] || 0, k: +p[4] || 0 };
     enter(th, m.r);
@@ -490,6 +494,7 @@ let lastT = performance.now();
 // A tap counts at the moment the finger went down, not at the last drawn frame (#404): the game runs
 // on to the event's own time first, and the next frame takes only what is left.
 function catchUp(e) {
+  if (meetFriends.viewing) return;
   let d = e.timeStamp - lastT;
   if (d > 0 && d < 100) {
     lastT = e.timeStamp;
@@ -502,7 +507,8 @@ let idleAt = '', draws = 0;
 function frame(now) {
   const dt = Math.min(0.05, Math.max(0, now - lastT) / 1000); lastT = Math.max(lastT, now);
   step(dt);
-  camY += (camAim() - camY) * Math.min(1, dt * 5);
+  if (!meetFriends.viewing) camY += (camAim() - camY) * Math.min(1, dt * 5);
+  meetFriends.frame(now);
   const show = !!(th && th.mine && (th.phase === 'ready' || th.phase === 'bounce' || th.phase === 'dive') && !K.ending && menu.classList.contains('hidden'));
   if (show === pad.classList.contains('off')) pad.classList.toggle('off', !show);
   const still = !menu.classList.contains('hidden') && !K.ending ? W + 'x' + H + outfit.id : '';
@@ -792,7 +798,8 @@ function release(e) {
 c.addEventListener('pointerdown', e => {
   e.preventDefault();
   catchUp(e);
-  if (K.ending) { K.skip(); return; }
+  if (meetFriends.viewing) return;
+  if (K.ending) { meetFriends.skip(); return; }
   if (!th || !th.mine) { K.tapFans(e.clientX - SX, e.clientY); return; }
   press(e);
   if (ptr === e.pointerId) { try { c.setPointerCapture(e.pointerId); } catch (err) {} }
@@ -803,6 +810,7 @@ pad.querySelectorAll('button').forEach(btn => {
   const act = btn.dataset.act;
   btn.addEventListener('pointerdown', e => {
     e.preventDefault(); e.stopPropagation();
+    if (meetFriends.viewing) return;
     unlock(); catchUp(e);
     try { btn.setPointerCapture(e.pointerId); } catch (err) {}
     btn.classList.add('on');
@@ -823,7 +831,65 @@ pad.querySelectorAll('button').forEach(btn => {
 });
 
 // ---------- Menu ----------
+// The published viewer understands movement, flight and landing. Translate
+// only the detached picture, keeping the host's attempt and checkpoint intact.
+const divePhases = {wait:'wait', ready:'ready', bounce:'move', dive:'fly', water:'land'};
+function validDive(m) {
+  const c = m.comp, a = m.scene?.th;
+  const finite = n => Number.isFinite(n) && Math.abs(n) <= Number.MAX_SAFE_INTEGER;
+  const numbers = (o, keys) => keys.every(k => finite(o?.[k]));
+  const marks = t => t && typeof t.id === 'string' && typeof t.name === 'string' &&
+    typeof t.col === 'string' && Array.isArray(t.marks) && t.marks.length <= 5 &&
+    t.marks.every(v => v === null || finite(v));
+  if (typeof m.scene?.land !== 'boolean' || !numbers(m.scene, ['bend','clock','camY']) || !Array.isArray(c?.throwers) ||
+      c.throwers.length !== 12 || !c.throwers.every(marks) || c.throwers[0].p !== 'me' ||
+      !Number.isInteger(c.turn) || c.turn < 0 || !Number.isInteger(c.round) || c.round < 1 || c.round > 5) return false;
+  const ids = new Set(c.throwers.map(t => t.id));
+  const order = (list, n) => Array.isArray(list) && list.length === n &&
+    new Set(list).size === n && list.every(id => ids.has(id));
+  if (ids.size !== 12 || ids.has('') || !order(c.order0, 12) ||
+      !Array.isArray(c.recent) || !c.recent.every(id => ids.has(id)) || !order(c.order, c.round <= 3 ? 12 : 8) ||
+      (c.round <= 3 ? c.final !== null : !order(c.final, 8) || !c.order.every(id => c.final.includes(id)))) return false;
+  if (c.over) {
+    const rows = m.ending?.res;
+    return a === null && c.round === 5 && c.turn === 8 && Array.isArray(rows) &&
+      rows.every((t,i) => marks(t) && finite(t.best) && t.place === i+1) && order(rows.map(t => t.id), 12);
+  }
+  if (!a || c.turn >= c.order.length || a.hgt?.board !== heightOf(c.round).board ||
+      a.mine !== true || a.id !== c.throwers[0].id || a.hgt?.m !== heightOf(c.round).m ||
+      !Array.isArray(a.drops) || !a.drops.every(p => numbers(p,['x','y','r']))) return false;
+  if (a.phase === 'wait' || a.phase === 'ready') return !a.b && !a.d && !a.res;
+  if (a.phase === 'move') return a.hgt.board && typeof a.b?.air === 'boolean' &&
+    numbers(a.b, ['fy','dip','tc','v']);
+  if (!(a.phase === 'land' && a.res?.why === 'Aika loppui' && a.d === null) &&
+      !numbers(a.d, ['x','y','a','w','k'])) return false;
+  if (a.phase === 'fly') return !a.res;
+  return a.phase === 'land' && typeof a.leads === 'boolean' && numbers(a.ring, ['x','t','size']) &&
+    numbers(a.res, ['dd','pts']) && typeof a.res.name === 'string' &&
+    Array.isArray(a.res.judges) && a.res.judges.length === 5 && a.res.judges.every(v => finite(v) && v >= 0 && v <= 10);
+}
+// Screen packets before the companion records their sequence number.
+R.on('message', (m, from) => {
+  if (R.watchingSolo && R.watching && m.t === 'pic' && (from !== R.hostId || !validDive(m))) m.t = 'invalid';
+});
+const meetFriends = installMeetFriends(K,
+  () => ({th: th && {...th, phase:divePhases[th.phase]}, bend, clock, pop, camY, land}),
+  scene => {
+    ({th, bend, clock, pop, camY} = scene);
+    if (th) th.phase = Object.keys(divePhases).find(k => divePhases[k] === th.phase);
+    const height = heightOf(K.comp.round);
+    BOARD_Y = height.m;
+    BOARD = !!height.board;
+    frameScene();
+    if (land !== scene.land) camY = camAim();
+  },
+  () => {
+    ptr = null;
+    flipHeld = twistHeld = false;
+    pad.querySelectorAll('button').forEach(b => b.classList.remove('on'));
+  });
 function showMenu(result, cls) {
+  meetFriends.finish();
   const r = document.getElementById('result');
   r.textContent = result || ''; r.className = cls || '';
   document.getElementById('foe').textContent = 'Taso ' + K.level + ': ' + FOES[(K.level - 1) % FOES.length] + ' ja 10 muuta';
@@ -835,16 +901,15 @@ function showMenu(result, cls) {
 }
 function soloComp(saved) {
   if (saved) saved.throwers.forEach(t => { if (t.p === 'me') t.fit = outfit.id; });
-  K.solo(saved);
-  menu.classList.add('hidden');
+  meetFriends.start(saved, () => menu.classList.add('hidden'));
 }
-document.getElementById('go').addEventListener('click', () => { unlock(); K.drop('kesken'); soloComp(); });
+document.getElementById('go').addEventListener('click', () => { unlock(); soloComp(); });
 document.getElementById('cont').addEventListener('click', () => {
   unlock();
   const kept = K.kept();
   if (kept) soloComp(kept); else showMenu();
 });
-document.getElementById('multi').addEventListener('click', () => { unlock(); R.open(); });
+document.getElementById('multi').addEventListener('click', () => { unlock(); meetFriends.room(); });
 document.getElementById('asu').addEventListener('click', () => AiPelitOutfits.open());
 showAsu();
 resize();
