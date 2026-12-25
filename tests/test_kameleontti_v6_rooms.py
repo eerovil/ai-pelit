@@ -458,3 +458,19 @@ def test_the_host_leaves_while_all_hide_and_the_computer_still_hides(phones, kin
     # The next round's seeker is somebody else.
     assert g1.evaluate("f => { const ids = AiPelitRooms.members.map(p => p.id); return pickSeekers(ids, 1, new Map(seekTurn)).some(i => f.includes(i)); }", first) is False
     assert g1.errors == g2.errors == []
+
+
+def test_solo_can_be_watched(phones):
+    host = phones('Aino')
+    host.tap('#go')
+    assert host.evaluate('!!RM.soloSession')
+    play = host.evaluate('RM.soloSession')
+    host.context.set_offline(True)
+    host.evaluate("window.WebSocket = class {constructor() {throw Error('offline')}}; RM.openSolo(RM.soloSession)")
+    host.wait_for_function('world.time > .5')
+    host.evaluate('RM.leave()')
+    assert host.evaluate('[mode,RM.soloSession]') == ['play',play]
+    host.evaluate("world.phase='hunt';world.t=.01")
+    host.tap('#again')
+    assert host.evaluate("mode==='play' && !RM.inRoom && RM.soloSession !== " + json.dumps(play))
+    assert not host.errors

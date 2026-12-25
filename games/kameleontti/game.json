@@ -37,6 +37,13 @@
       "note": "Kierros jatkuu kaverin puhelimella, jos sitä pyörittävä puhelin lähtee pois tai on liian hidas.",
       "request": "On siis semmonen ongelma että jos esim. tehottomalla puhelimella tai huonolla nettiyhteydellä luo huoneen, niin toimii huonosti kaikilla. Oisko siihen jotain ideaa.\n\nOis kyllä hienoa jos voisi vaihtua myös kesken pelin. Jos host vaikka lähtee pois.",
       "issue": "eerovil/ai-pelit#875"
+    },
+    {
+      "n": 6,
+      "date": "2026-12-25",
+      "note": "Kaveri voi seurata yksin aloittamaasi kierrosta ja pelata seuraavan kanssasi.",
+      "request": "Part of #903: kameleontti\n\n**Approved for implementation** — [Owner approval and scope correction](https://github.com/eerovil/ai-pelit/issues/903#issuecomment-8068803499). Implement shared spectator joining for multiplayer games and integrate Kameleontti first. A friend watches a round started alone and plays the next round together. Games without multiplayer are excluded. Do not implement a watch-only game, add a watch-only capability or plan a solo-only pilot.\n\nFollow the [approved first release and acceptance v4](https://github.com/eerovil/ai-pelit/issues/903#issuecomment-8068490897) with that correction. Keep K1–K5 and S1. Replace S2 with a negative check that games without multiplayer do not offer joining or appear as room games. Post the updated complete acceptance and design before coding. Reuse Myrskysaari's VPS signals and private rooms. Measure discovery and tap-to-view separately, verify next-round play and outage fallback. No new spend or hosting changes. Report measured live results to the parent.\n\n**Assumed details** — The shared eligibility mechanism, game-specific view transfer and test methods in the proposal are implementation recommendations. Preserve current Myrskysaari support and ordinary room spectators. No other game rollout yet.\n\n**Estimate** — This child owns the full approved first release of 400–900 changed lines, doubled excluding tests and docs. Report scope or estimate changes to eerovil/ai-pelit#903. No combined estimate for later games.",
+      "issue": "eerovil/ai-pelit#905"
     }
   ]
 }

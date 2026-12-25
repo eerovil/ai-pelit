@@ -412,7 +412,7 @@
     // A guest leaving a game played in turns mid-round keeps its seat (no bye): the room stays
     // full for a newcomer, so "Palaa kierrokseen" always gets back in (#297).
     if (net.host || !needs || !racing() || watchAs) sendRaw({ t: 'bye' });
-    previewRoom = false; confirmed = false; previousPlay = ''; expected = ''; invitation = ''; instance = ''; sharing = ''; clearTimeout(opening);
+    net.previewPlay = ''; previewRoom = false; confirmed = false; previousPlay = ''; expected = ''; invitation = ''; instance = ''; sharing = ''; clearTimeout(opening);
     pendingInvites = {};
     net.on = false; net.ws = null; net.connected = false; clearTimeout(net.timer);
     if (ws) try { ws.close(1000, 'Poistui'); } catch (e) { /* gone */ }
@@ -2347,6 +2347,14 @@
     if (paluu) ssave(PALUU, null);
     var back = sload(HERE, null);
     if (back && (back.game !== GAME || back.v !== VERSION)) back = null;
+    // The shell clears its URL as soon as the frame loads. Reloading before
+    // confirmation must repeat the qualified attempt, never just the code.
+    if (back && back.pending && (!q || q.toUpperCase() === back.code) && !expected && !invitation) {
+      expected = back.expected; invitation = back.invitation; q = back.code;
+    }
+    if (q && (expected || invitation) && /^[A-Za-z]{4}$/.test(q)) {
+      ssave(HERE, {game:GAME, v:VERSION, code:q.toUpperCase(), pending:true, expected:expected, invitation:invitation});
+    }
     if (q) history.replaceState(history.state, '', location.pathname);
     var handoff = sload(ISANTA, null);
     if (back && back.instance && (!q || q.toUpperCase() === back.code) &&

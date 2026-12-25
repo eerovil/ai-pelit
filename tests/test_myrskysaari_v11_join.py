@@ -26,7 +26,7 @@ class Pilot(FriendsApi):
         body = json.loads(req.post_data or '{}')
         if req.url.endswith('/watch'):
             if body.get('resolve'):
-                return route.fulfill(json={'room': self.presence['a' * 32][3]})
+                return route.fulfill(json={'room': self.presence['a' * 32][3], 'pid':self.state(body['player'])['pid']})
             self.want = '' if body.get('cancel') else body['solo']
             return route.fulfill(json={'ok': True, 'hint': 'b'*32 if self.hints else None})
         if req.url.endswith('/presence'):
@@ -41,6 +41,8 @@ class Pilot(FriendsApi):
         for invite in s['invites']:
             invite['instance'] = self.instance
         for f in s['friends']:
+            if f['game'] == 'kameleontti' and self.sessions.get(self.by_pid(f['pid'])):
+                f['ready'], f['room'] = bool(f['room']), None
             f['phase'] = self.phases.get(self.by_pid(f['pid']))
             f['solo'] = self.sessions.get(self.by_pid(f['pid']))
         if self.want and self.sessions.get(me) == self.want:

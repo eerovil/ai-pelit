@@ -90,6 +90,10 @@ window.AiPelitTausta?.select(['../musiikki-8/piilo', 1], {
   found: [['../tehosteet-8/kirkkis', 1.6], ['../tehosteet-8/orava', 1.7]],
 });
 </script>
+<script src="../../../lib/pelikaverit-1/menu.js"></script>
+<script>
+window.AiPelitGameFriends = installGameFriends(() => world, () => mode === 'play' || mode === 'netplay', letGo);
+</script>
 <script src="../../../back.js"></script>
 </body>
 </html>
