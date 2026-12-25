@@ -62,3 +62,33 @@ def test_solo_friend(pilot, route):
     assert h.evaluate('RM.round') == g.evaluate('RM.round')
     assert h.evaluate('me.id') != g.evaluate('me.id')
     assert not errors
+
+
+def test_friend_leaves_before_replay(pilot):
+    phone, api, errors = pilot
+    api.hints = True
+    b = phone('b', '#/kaverit', True)
+    h = phone('a', URL, True)
+    h.evaluate(QUIET)
+    h.evaluate("pickRole='piilo'; pickMode='esine'; pickMap='koti'")
+    h.tap('#go')
+    h.wait_for_function('streams.length === 1')
+    b.evaluate('AiPelitKaverit.refresh()')
+    with b.expect_response('**/friends/watch'):
+        b.tap('.friend-join')
+    b.wait_for_function('streams.length === 1')
+    with h.expect_request(lambda r: r.url.endswith('/presence') and r.post_data_json.get('room')):
+        h.evaluate("streams[0].onmessage({data:'check'})")
+    b.evaluate("streams[0].onmessage({data:'check'})")
+    b.frame_locator('iframe').locator('#aipr-watch').wait_for()
+    g = b.frames[-1]
+    g.wait_for_function('net?.camera && me')
+    assert h.evaluate("become(world, me, 'tuoli')")
+    g.wait_for_function("me.prop === 'tuoli'")
+    assert not g.evaluate("Object.keys(localStorage).filter(k => k.startsWith('ai-pelit:kameleontti:'))")
+    g.evaluate('RM.leave()')
+    h.wait_for_function('RM.members.length === 1')
+    h.evaluate("world.phase='hunt';world.t=.01")
+    h.tap('#again')
+    assert h.evaluate('!net && !RM.inRoom && wins.piilo === 1')
+    assert not errors

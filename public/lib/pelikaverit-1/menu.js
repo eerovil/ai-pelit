@@ -9,6 +9,7 @@ window.installGameFriends = (getWorld, playing, letGo) => {
   #friendsDialog strong{font-size:21px}
   #friendsDialog button{font-size:15px;padding:10px 14px;background:#6242aa}
   #friendsDialog #invite{background:#ca3469;width:100%;margin-top:12px}
+  #playingFriends b{display:block;color:#ffdf70}
   #playingFriends div{padding:10px 0;border-top:1px solid #ffffff30;overflow-wrap:anywhere}</style>
 <dialog id="friendsDialog" aria-label="Kaverit">
   <header><strong>Kaverit</strong><button id="closeFriends">Sulje</button></header>

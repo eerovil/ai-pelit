@@ -293,7 +293,8 @@ function drawHUD(w, dt) {
   if (!me) return;
   if (noteT > 0) text(note, mid, H * (LAND ? 0.42 : 0.3), Math.min(24, W / note.length * 1.65), '#ffd54a');
   if (hiding()) {
-    if (w.mode === 'maalaus' && masked !== null) { const good = masked >= 0.8 ? '#7ee08a' : masked >= 0.55 ? '#ffd54a' : '#ff9d8a'; text('Naamio ' + Math.round(masked * 100) + ' %', LAND ? SAFE_L + 70 : mid, painting ? SAFE_T + 82 : LAND ? H - SAFE_B - 22 : H - SAFE_B - 18, 16, good); }
+    if (w.mode === 'maalaus' && masked !== null) { const good = masked >= 0.8 ? '#7ee08a' : masked >= 0.55 ? '#ffd54a' : '#ff9d8a'; text('Naamio ' + Math.round(masked * 100) + ' %', LAND ? SAFE_L + 70 : mid, painting || net?.camera ? SAFE_T + 82 : LAND ? H - SAFE_B - 22 : H - SAFE_B - 18, 16, good); }
+    if (net?.camera) return;
     if (painting) {
       const t = tool === 'täyttö' ? 'Napauta kättä, jalkaa, päätä tai vartaloa' : 'Vedä sormella hahmon päällä';
       text(lately.length ? t : 'Napauta seinää: saat sen värin', LAND ? (W - 236) / 2 : mid, LAND ? H - SAFE_B - 20 : buttons()[0].y - 18, 14);
@@ -305,6 +306,7 @@ function drawHUD(w, dt) {
     cx.strokeStyle = hitT > 0 ? '#ffd54a' : 'rgba(20,40,50,.8)'; cx.lineWidth = 5; disc(mid, H / 2, 11); cx.strokeStyle = hitT > 0 ? '#ffd54a' : '#fff'; cx.lineWidth = 2.5; disc(mid, H / 2, 11); disc(mid, H / 2, 2.2, '#fff');
     if (me.cool > 0) { cx.strokeStyle = '#ff3d8b'; cx.lineWidth = 4; cx.beginPath(); cx.arc(mid, H / 2, 17, -Math.PI / 2, -Math.PI / 2 + TAU * (1 - me.cool / RELOAD)); cx.stroke(); }
   }
+  if (net?.camera) return;
   for (const b of buttons()) drawButton(b);
   if (stick) { const [ix, iy] = stickInput(); cx.lineWidth = 3; cx.strokeStyle = 'rgba(255,255,255,.55)'; disc(stick.x0, stick.y0, STICK); disc(stick.x0 + ix * STICK, stick.y0 + iy * STICK, 20, 'rgba(255,255,255,.6)'); }
   else if (!painting && w.phase !== 'over' && w.time < 8) { text('Kävele', W * 0.22, H * 0.72, 16); text('vedä täältä', W * 0.22, H * 0.72 + 19, 12); text('Katso', W * 0.72, H * 0.5, 16); text('vedä täältä', W * 0.72, H * 0.5 + 19, 12); }
