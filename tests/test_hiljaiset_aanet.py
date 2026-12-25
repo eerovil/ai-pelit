@@ -15,7 +15,7 @@ from conftest import ROOT, Site, wait_for_worker
 
 VERSIONS = [
     "games/aitajuoksu/v17", "games/areena/v10", "games/curling/v8", "games/hiihto/v20",
-    "games/jaan-alla/v11", "games/jalkapallo/v5", "games/kaahari/v9", "games/kaaosrata/v8",
+    "games/jaan-alla/v11", "games/jalkapallo/v5", "games/kaahari/v10", "games/kaaosrata/v8",
     "games/keihas/v24", "games/kirkkis/v11", "games/korkeushyppy/v20", "games/kuula/v17",
     "games/lentopallo/v8", "games/makihyppy/v17", "games/molkky/v8", "games/moukari/v19",
     "games/orava/v8", "games/pallorata/v10", "games/pilkki/v6", "games/pituushyppy/v24",
