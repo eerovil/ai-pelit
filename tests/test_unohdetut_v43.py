@@ -10,7 +10,7 @@ import pytest
 from conftest import ROOT, turn
 
 pytestmark = pytest.mark.alone
-URL = "games/unohdetut/v42/"
+URL = "games/unohdetut/v43/"
 KEY = "ai-pelit:unohdetut:"
 FINGER = """([t, id, x, y]) => document.getElementById('c').dispatchEvent(new PointerEvent(t,
   { pointerId: id, clientX: x, clientY: y, bubbles: true, pointerType: 'touch' }))"""
@@ -3271,10 +3271,19 @@ def test_elk_lesson_and_late_credit(site, context):
 
 def test_elk_three_tries_with_one_in_four_reactions(page):
     # Keep the same world, earned levels and summons. Only skip the walk from camp.
-    rows = rules(page, """function series(lvl,rate,seed){
+    pairs = rules(page, """function series(lvl,rate,seed,equipped){
  const db=new Map(),w=new SharedWorld({get:k=>structuredClone(db.get(k)),put:(k,v)=>db.set(k,structuredClone(v))})
  const p=w.join('test',{v:1,q:6,met:[],sword:true,fire:true,open:true,lvl,xp:0,rest:{area:'korpi',x:mid(9),z:mid(13)+1.5}},'Testi','haalari')
  const g=p.g,h=p.h,a=w.place('korpi')
+ // First two actual finds on the seed-22 route. Use both pools before leaving camp.
+ if(equipped) w.change(p,()=>{
+   Saga.add(h.path,{slot:1,power:3,chapter:1,rare:0})
+   Saga.add(h.path,{slot:0,kind:1,power:2,chapter:1,rare:0})
+   for(const action of ['use0','use1',...(equipped===1?['skill0','skill0','stat0','stat0']:['skill9','skill9','stat1','stat1'])])
+     if(!Saga.act(g,h,action))throw Error(action)
+   h.hp=h.maxHp
+   return true
+ })
  a.seed=seed
  // Remove distant packs south of the arena, never the elk or its summons.
  a.foes=a.foes.filter(f=>f.kind==='hirvi');a.spawns=new Set(a.foes)
@@ -3296,9 +3305,18 @@ def test_elk_three_tries_with_one_in_four_reactions(page):
  }
  return row
 }
-return Array.from({length:48},(_,i)=>series(3,.25,(i+1)*7919));
+return [0,1,2].map(on=>Array.from({length:48},(_,i)=>series(3,.25,(i+1)*7919,on)));
 """)
-    assert sum(row[-1] > 0 for row in rows) >= 39, rows
+    for rows in pairs:
+        wins = sum(row[-1] > 0 for row in rows)
+        print("wins, first wins, attempts, total fight seconds", wins,
+              sum(row[0] > 0 for row in rows), sum(map(len, rows)),
+              sum(abs(t) for row in rows for t in row))
+        assert wins >= 39, rows
+    # More health also lengthens losing attempts. Measure difficulty by wins and retries.
+    plain, attack, defence = pairs
+    assert sum(row[-1] > 0 for row in defence) > sum(row[-1] > 0 for row in plain)
+    assert sum(map(len, defence)) < sum(map(len, plain))
 
 
 def test_walk_between_ticks_and_turn(page):
@@ -3682,3 +3700,186 @@ def test_v42_impact_gallop_and_landing(page):
     hips = result['hips']
     assert min(hips[:6]) < -.055 and max(hips[6:14]) > .12
     assert min(hips[14:19]) < -.045 and abs(hips[-1]) < .04
+
+
+@pytest.mark.parametrize('width,height,skill', [(360,640,0),(360,740,6),(740,360,9)])
+def test_first_growth(site,context,width,height,skill):
+    p=open_game(site,context,size={'width':width,'height':height})
+    start(p)
+    p.evaluate("""()=>{
+      window.HOLD=true;
+      const friend=sim.join('friend',pack(newGame()),'Toinen','haalari',21);
+      friend.h.x=player.h.x+1; friend.h.z=player.h.z;
+      window.updateGrowth=()=>{
+        WorldLink.receive(structuredClone(sim.snapshot(player)));
+        if(!game.others.length) throw Error('missing friend');
+        Satchel.refresh(.1);
+      };
+      player.g.sword=player.g.fire=true;
+      player.h.lvl=2; Saga.derive(player.h);
+      player.h.hurt=.5; updateGrowth();
+    }""")
+    assert not p.is_visible('#gain')
+    p.evaluate('player.h.hurt=0;msgT=0;updateGrowth()')
+    assert p.locator('#lesson button svg').count()==3
+    p.evaluate("""()=>{
+      sim.place(player.g.area).shots.push({mine:true,owner:'friend',cue:'1.1',type:2,
+        x:player.h.x+1,z:player.h.z,dx:1,dz:0,v:12,t:1});
+      updateGrowth()
+    }""")
+    assert p.evaluate('game.shots.some(s=>s.mine && s.cue===undefined) && !game.heroes[0].path.danger')
+    assert p.is_visible('#lesson')
+    clear="""id=>{
+      const r=$(id).getBoundingClientRect();
+      return r.top>=0 && r.bottom<=H && r.left>=0 && r.right<=W && buttons().every(b=>
+        Math.hypot(b.x-clamp(b.x,r.left,r.right),b.y-clamp(b.y,r.top,r.bottom))>b.r+9)
+    }"""
+    assert p.evaluate(clear,'lesson')
+    assert p.evaluate('''()=>{
+      const send=(type,x)=>c.dispatchEvent(new PointerEvent(type,{pointerId:6,clientX:x,clientY:H-90}));
+      send('pointerdown',60);send('pointermove',110);
+      const walking=input().mx>0;
+      send('pointerup',110);
+      return walking && mode==='play'
+    }''')
+    damage=p.evaluate('player.h.damage')
+    p.tap(f'#lesson [data-pick="{skill}"]')
+    p.evaluate("window.growthTap=performance.now()")
+    assert p.evaluate('player.h.path.skills')[skill]==1
+    assert p.evaluate('player.h.damage')==damage+{0:3,6:2,9:0}[skill]
+    p.evaluate("""()=>{
+      sim.change(player,()=>Saga.add(player.h.path,{slot:1,power:2,chapter:1,rare:0}));
+      updateGrowth()
+    }""")
+    assert p.is_visible('#treasure') and 'Sudenviitta' in p.inner_text('#treasure')
+    assert p.evaluate(clear,'treasure')
+    hp=p.evaluate('player.h.maxHp')
+    p.wait_for_function('performance.now() - window.growthTap > 300')
+    p.tap('#treasure button:first-of-type')
+    assert p.evaluate('player.h.maxHp')==hp+10
+    assert p.evaluate('''i=>{
+      const h=player.h;
+      Satchel.confirm(2,'skill'+i,true,h);
+      if(i===9) {
+        const before=h.hp;
+        hurtHero(player.g,h,10,0,0);
+        if(h.hp!==before-8)return false;
+      } else {
+        h.swingId='3.1';
+        game.fx=[['hit',0,0,h.damage,false,{cue:h.swingId}]];
+      }
+      Satchel.confirm(2,null,false,h);
+      return msg.startsWith(Saga.tree[i][0])
+    }''',skill)
+    assert not p.errors
+
+
+def test_growth_queue_and_interruption(page):
+    start(page)
+    page.evaluate("""()=>{
+      window.HOLD=true;
+      sim.change(player,()=>{
+        player.h.lvl=3; Saga.derive(player.h);
+        return Saga.add(player.h.path,{slot:0,kind:2,power:2,chapter:1,rare:0})
+      });
+      WorldLink.receive(structuredClone(sim.snapshot(player)));
+      msgT=0;
+      const h=game.heroes[0]; h.path.danger=true;
+      Satchel.refresh(.1)
+    }""")
+    assert not page.is_visible('#lesson') and not page.is_visible('#treasure')
+    page.evaluate("game.heroes[0].path.danger=false; Satchel.refresh(.1)")
+    assert 'Taso 2' in page.inner_text('#gain') and not page.is_visible('#treasure')
+    box=page.locator('#picks button').first.bounding_box()
+    page.mouse.move(box['x']+16,box['y']+16)
+    page.mouse.down()
+    page.evaluate("dispatchEvent(new Event('resize'))")
+    page.mouse.up()
+    assert not any(page.evaluate('player.h.path.skills'))
+    page.tap('#picks button:last-child')
+    page.evaluate('Satchel.refresh(.1)')
+    assert 'Kokeile' in page.inner_text('#treasure')
+    page.locator('#treasure button').first.click()
+    assert not page.evaluate('!!player.h.path.trial')
+    page.evaluate("game.shots=[{mine:true}];Satchel.refresh(.1)")
+    assert page.is_visible('#treasure')
+    page.evaluate("game.shots=[{mine:true,cue:'1.1'}];Satchel.refresh(.1)")
+    assert not page.is_visible('#treasure')
+    page.evaluate("game.shots=[];Satchel.refresh(.1)")
+    assert 'Taso 3 · Elämä +15 · Vahinko +4' in page.inner_text('#gain')
+    page.evaluate("Satchel.refresh(5); Satchel.refresh(.1)")
+    assert not page.is_visible('#lesson') and not page.is_visible('#treasure')
+    assert page.inner_text('#points b')=='4' and page.inner_text('#bag b')=='1'
+
+
+def test_growth_fire_and_jobs(page):
+    start(page)
+    page.evaluate("""()=>{
+      window.HOLD=true;
+      game.sword=true; Satchel.refresh(.1);
+    }""")
+    assert 'Martta ja Lyyli' in page.inner_text('#tasks')
+    page.evaluate("""()=>{
+      game.q=Q.HIRVI; game.foes=[]; game.shots=[]; msgT=0;
+      const h=game.heroes[0];
+      Object.assign(h,Land.point({area:'korpi',x:mid(9),z:mid(13)}));
+      h.path.danger=false;
+      Satchel.refresh(.1);
+    }""")
+    assert page.evaluate('Saga.camp(game,game.heroes[0])')=='korpi/9/13'
+    assert not page.evaluate('msgT')
+    page.evaluate("game.heroes[0].lvl=2;Satchel.refresh(.1)")
+    assert page.evaluate('msg')=='Jaa pisteet taidoissa'
+    page.evaluate("msgT=0;game.down=1;Satchel.refresh(.1);game.down=0;Satchel.refresh(.1)")
+    assert not page.evaluate('msgT')
+
+
+def test_growth_reconnect_and_later_chapter(page):
+    start(page)
+    page.evaluate("""async()=>{
+      window.HOLD=true;
+      await Chapters.load(2);
+      const h=game.heroes[0];
+      Satchel.disconnect();
+      msgT=0;
+      sim.change(player,()=>{
+        player.h.lvl=2;
+        return Saga.add(player.h.path,{slot:1,power:2,chapter:1,rare:0})
+      });
+      WorldLink.receive(structuredClone(sim.snapshot(player)));
+      Satchel.refresh(.1);
+    }""")
+    assert not page.is_visible('#lesson') and not page.is_visible('#treasure')
+    page.evaluate("""()=>{
+      const h=game.heroes[0];
+      Satchel.intro(); h.lvl=1; h.path=Saga.fresh();h.path.danger=false;
+      game.chapter=2; game.q=0; Satchel.confirm(1);
+      h.lvl=2; Saga.add(h.path,{slot:1,power:2,chapter:1,rare:0});
+      Satchel.confirm(2); Satchel.refresh(.1);
+    }""")
+    assert page.is_visible('#gain') and not page.is_visible('#treasure')
+    assert not page.locator('#picks button').count()
+
+
+def test_growth_first_item_replaced_during_press(page):
+    start(page)
+    page.evaluate("""()=>{
+      window.HOLD=true;
+      window.dropCoat=power=>{
+        sim.change(player,()=>{
+          player.h.path.bag=[];
+          return Saga.add(player.h.path,{slot:1,power,chapter:1,rare:0})
+        });
+        WorldLink.receive(structuredClone(sim.snapshot(player)));
+        Satchel.refresh(.1);
+      };
+      dropCoat(2)
+    }""")
+    box=page.locator('#treasure button').first.bounding_box()
+    page.mouse.move(box['x']+16,box['y']+16)
+    page.mouse.down()
+    page.evaluate('dropCoat(3)')
+    page.mouse.up()
+    assert not page.is_visible('#treasure')
+    assert page.evaluate('player.h.path.coat')==0
+    assert page.inner_text('#bag b')=='1'
