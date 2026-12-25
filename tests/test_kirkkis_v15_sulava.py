@@ -12,6 +12,8 @@ from conftest import ROOT
 from test_rooms_lib import Relay
 
 URL = "games/kirkkis/v15/"
+# Looking up the map (v15 walks by where the player looks), the walking thumb to the right: along x.
+EAST = "player.a = -Math.PI / 2; joy = { id: -1, ox: 100, oy: 100, x: 140, y: 100 }"
 
 # A phone network: each message leaves 0-90 ms late, in order, as on a busy mobile connection.
 JITTER = """() => { const send = AiPelitRooms.send.bind(AiPelitRooms); let free = 0, seed = 3;
@@ -109,7 +111,7 @@ def run_and_watch(host, run, watch, others):
         # screen draws it a moment back.
         host.evaluate("""(me) => { window.__rule = []; AiPelitRooms.on('message', (m, from) => {
           if (m.t === 'kme' && from === people[me].id && phase === 'count') window.__rule.push([m.x, people[me].x, m.s - people[me].tr.time]); }); }""", me)
-    run.evaluate("joy = { id: -1, ox: 100, oy: 100, x: 140, y: 100 }")
+    run.evaluate(EAST)
     watch.wait_for_function("window.__xs.length >= 200", timeout=20000)
     run.evaluate("letGo()")
     assert run.evaluate("player.x") > 8  # it really ran, not into a wall
@@ -180,7 +182,7 @@ def test_a_running_friend_tagged_stops_where_they_were_tagged(site, browser):
         p.wait_for_function(f"Math.abs(people[{me}].x - 1) < 0.05", timeout=5000)
         p.evaluate(DRAWN, me)
     aino.evaluate(JITTER)
-    aino.evaluate("joy = { id: -1, ox: 100, oy: 100, x: 140, y: 100 }")
+    aino.evaluate(EAST)
     host.wait_for_function(f"people[{me}].x > 5", timeout=5000)
     # The host, who is it, tags her where she runs: its own player jumps next to her (the rules use her newest spot).
     host.evaluate(f"(() => {{ const h = people[{me}]; Object.assign(player, {{ x: h.x - 0.3, y: h.y }}); timer = Math.max(timer, 20); phase = 'seek'; seeker.st = 'seek'; rulesTag(); }})()")
@@ -213,7 +215,7 @@ def test_a_friend_taken_over_by_the_computer_and_given_back_is_drawn_where_the_h
     aino.evaluate("Object.assign(player, { x: 1, y: 11 })")
     ville.wait_for_function(f"Math.abs(people[{me}].x - 1) < 0.05 && people[{me}].src === 'f'", timeout=5000)
     ville.evaluate(SWITCH, me)
-    aino.evaluate("joy = { id: -1, ox: 100, oy: 100, x: 140, y: 100 }")
+    aino.evaluate(EAST)
     host.wait_for_function(f"people[{me}].x > 3", timeout=5000)
     host.relay.drop(aino)
     host.wait_for_selector("#aipr-goOn", state="visible", timeout=10000)
