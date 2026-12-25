@@ -65,22 +65,54 @@ function recoverStrike(m,h,dt) {
 
 // Neck and shoulders follow opposite forelegs. Keep a little movement
 // after each foot plants, but none left over when standing still.
-function animalStep(u,elk,wind,gone,dt,mix,gallop) {
+function animalStep(u,f,wind,gone,dt,mix,gallop,dazed,land) {
+  const elk=f.kind==='hirvi', wolf=f.kind==='susi';
+  const lock=elk && f.move==='charge' && (gallop || f.st==='wind' && (f.lane || f.t<=.35*(f.half?.78:1)));
+  u.land=land;
   const speed=Math.min(1,gone/Math.max(.001,dt*3));
   u.pace=(u.pace||0)+(speed-(u.pace||0))*mix;
   const sway=Math.sin(u.walk)*u.pace;
   const nod=gallop?Math.sin(u.bound-.7):Math.sin(2*u.walk-.7)*u.pace;
   const head=u.neck.rotation;
-  head.x+=((elk && gallop?.44:(elk?.34:.24)*wind)+.13*nod-head.x)*mix;
+  const dip=elk?(lock?.61:dazed?.54*dazed:.32*wind):.24*wind+.23*land;
+  head.x+=(dip+.13*nod-head.x)*mix;
   head.y+=(-.16*sway-head.y)*mix;
   head.z+=(-.09*sway-head.z)*mix;
   if(!elk) u.body.rotation.z+=(.12*sway-u.body.rotation.z)*mix;
   for(let i=0;i<u.legs.length;i++) {
     const leg=u.legs[i];
-    const bend=(i<2?1:-1)*wind;
-    leg.position.y+=((elk?1.6:.5)-(elk?.27:.14)*wind-leg.position.y)*mix;
+    const front=i<2, knee=leg.userData.knee;
+    const bend=(front?1:-1)*wind;
+    const tuck=wolf?(front?.28:-.85)*wind:0;
+    const plant=front?-.6*land:.35*land;
+    const reach=wolf && gallop?(front?-.35:.28):0;
+    const fold=knee?.72*dazed:0;
+    const launch=wolf && gallop && leapTime(f)-f.t<.11;
+    const swing=launch?(front?-1.12:1):leg.userData.swing+.38*bend+tuck+plant+reach-fold;
+    leg.rotation.x+=(swing-leg.rotation.x)*mix;
+    if(knee) knee.rotation.x+=(2*fold-knee.rotation.x)*mix;
+    const height=(elk?1.6:.5)-(elk?.27:.14)*wind-(front?.14:.05)*land;
+    leg.position.y+=(height-leg.position.y)*mix;
+    if(knee) leg.position.y-=1.56*(1-Math.cos(knee.rotation.x/2))*mix;
     leg.rotation.z+=((i%2?1:-1)*(elk?.21:.48)*wind-leg.rotation.z)*mix;
-    leg.rotation.x+=.38*bend*mix;
+  }
+  if(elk) {
+    // Limit the transformed muzzle, including the body's pitch and recoil.
+    const neck=u.neck,body=u.body;
+    neck.position.z+=(1.01-neck.position.z)*mix;
+    neck.updateMatrix(); body.updateMatrix();
+    const nose=u.tip??=neck.position.clone();
+    const depth=()=>{
+      let tip=-Infinity;
+      for(const x of [-.2,.2]) for(const y of [.65,.99])
+        tip=Math.max(tip,nose.set(x,y,1.49).applyMatrix4(neck.matrix).applyMatrix4(body.matrix).z);
+      return tip;
+    };
+    u.nose=depth();
+    if(lock && u.nose>KIND.hirvi.r+.7) {
+      neck.position.z-=(u.nose-KIND.hirvi.r-.7)/body.matrix.elements[10];
+      neck.updateMatrix(); u.nose=depth();
+    }
   }
 }
 
@@ -110,7 +142,13 @@ function fallPose(b,dt,ease,winter,hot,solid,beasts) {
     u.neck.rotation.x+=(.33-u.neck.rotation.x)*tip;
     if(elk) {
       u.body.position.y=-.45*Math.sin(Math.PI*tip);
-      u.legs.forEach((leg,i)=>leg.rotation.x+=((i<2?-.83:.84)-leg.rotation.x)*tip);
+      u.legs.forEach((leg,i)=>{
+        leg.rotation.x+=((i<2?-.83:.84)-leg.rotation.x)*tip;
+        if(leg.userData.knee) {
+          leg.userData.knee.rotation.x*=1-tip;
+          leg.position.y+=(1.6-leg.position.y)*tip;
+        }
+      });
     } else winter.limp(u,t);
   } else {
     b.position.y=.36*tip+.24*Math.sin(Math.PI*tip)-.35*sink;
