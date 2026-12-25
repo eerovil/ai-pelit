@@ -418,10 +418,10 @@ function hud(dt) {
   bar(bx, top, bw, 13, h.hp / h.maxHp, h.hp / h.maxHp > 0.3 ? '#e2475a' : '#ff8a3c');
   bar(bx, top + 21, bw, 5, h.xp / xpFor(h.lvl), '#ffd45a'); text('Taso ' + h.lvl, bx + bw, top + 40, 13, '#ffe9a8', 'right');
   if (mode === 'talk' || mode === 'bag') return;
-  const boss = game.foes.find(f => KIND[f.kind].boss && f.awake), y0 = LAND ? top + 6 : top + 86;
+  const boss = game.foes.find(f => KIND[f.kind].boss && f.awake && Land.permits(game,f)), y0 = LAND ? top + 6 : top + 86;
   lastStoryArrow=boss?null:storyArrow(game,y0+30,lastStoryArrow,dt);
-  const doors=game.chapter===7 && game.seek===undefined && !boss && Chapters.get(7).next(game);
-  const arrows=doors.length>1 && Land.here(game)==='7:'+Chapters.get(7).scene(game).land?
+  const doors=[4,7].includes(game.chapter) && game.seek===undefined && !boss && Chapters.get(game.chapter).next(game);
+  const arrows=doors.length>1 && Land.here(game)===game.chapter+':'+Chapters.get(game.chapter).scene(game).land?
     doors.map(o=>storyArrow(game,y0+30,null,dt,o)):[lastStoryArrow];
   for(const arrow of arrows) if(arrow) {
     const {x,y,a}=arrow;

@@ -96,7 +96,7 @@ const WorldLink = (() => {
     arm(ws);
     ws.onclose=e=>offline(ws,e.code);
     ws.onopen=()=>{
-      if(updatingUntil || game.chapter>=5 || game.chapter===4 && game.q===4) ws.send(JSON.stringify({v:23,seq:1,probe:true,...(game.chapter>=5?{through:Chapters.atlas.size}:{}),...(game.chapter>=4?{sampo:true}:{})}));
+      if(updatingUntil || game.chapter>=5 || game.chapter===4 && game.q===4) ws.send(JSON.stringify({v:24,seq:1,probe:true,...(game.chapter>=5?{through:Chapters.atlas.size}:{}),...(game.chapter>=4?{sampo:true}:{})}));
       else join();
     };
     function join() {
@@ -104,7 +104,7 @@ const WorldLink = (() => {
       let name='';
       try { name=localStorage.getItem('ai-pelit:_pelaaja:nimi'); } catch {}
       seq=0; sent=''; next=0; pending={}; previousInput={};
-      const greeting={v:23,tuonela:true,through:Chapters.atlas.size,sampo:true,key:game.key,name,outfit:AiPelitOutfits.current()?.id,save:pack(game)};
+      const greeting={v:24,tuonela:true,through:Chapters.atlas.size,sampo:true,key:game.key,name,outfit:AiPelitOutfits.current()?.id,save:pack(game)};
       send({},greeting);
     };
     soundscape.reset();
@@ -114,7 +114,7 @@ const WorldLink = (() => {
       if (ws!==socket) return;
       arm(ws);
       const state=JSON.parse(e.data);
-      if(state.version===23) {
+      if(state.version===24) {
         if(game.chapter>=6 && state.through!==Chapters.atlas.size || game.chapter===5 && game.q===3 && !state.through || game.chapter>=4 && !state.sampo) { ws.close(4002); return; }
         updatingUntil=0;
         join();
@@ -183,7 +183,7 @@ const WorldLink = (() => {
     pendingAt=null;
     if(m.talk) opening??=seq;
     else {
-      if(m.finish && game.chapter>=5) m.opening=opening;
+      if(m.finish && game.chapter>=4) m.opening=opening;
       opening=undefined;
     }
     ws.send(JSON.stringify({...hello,...m,...pending,seq,generation}));
@@ -198,7 +198,7 @@ const WorldLink = (() => {
     for (const key of ['mx','mz']) out[key]=Math.round((inp[key]||0)*20)/20;
     // Tiny changes either side of one quantisation boundary can otherwise
     // send ten corrections a second on a straight glide. Predict what we send.
-    if((game.chapter>=5 && game.chapter<=8 || game.chapter===11 && Land.here(game)==='11:selka' || game.chapter===12 && Land.here(game)==='12:aamu') && Math.hypot(out.mx,out.mz)>.8 &&
+    if((game.chapter>=4 && game.chapter<=8 || game.chapter===11 && Land.here(game)==='11:selka' || game.chapter===12 && Land.here(game)==='12:aamu') && Math.hypot(out.mx,out.mz)>.8 &&
        Math.hypot(out.mx-previousInput.mx,out.mz-previousInput.mz)<.08) {
       out.mx=previousInput.mx; out.mz=previousInput.mz;
     }

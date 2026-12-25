@@ -215,6 +215,7 @@ const Land=(()=>{
   function permits(g,o) {
     if(g?.area!=='maa') return true;
     const id=region(Math.floor(o.x/CELL),Math.floor(o.z/CELL));
+    if(o.kind==='velka' && !Chapters.get(4).canFace(g)) return false;
     if((o.kind==='ahneus' || o.kind==='salpa' || o.kind==='nielu') && (g.origin ?? here(g))!==id) return false;
     if(chapter(id)>2) return Chapters.unlocked(g,id);
     if(id==='kyla') return true;

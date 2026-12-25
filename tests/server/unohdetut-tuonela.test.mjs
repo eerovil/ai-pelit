@@ -34,7 +34,7 @@ test('T1 boat, lesson, personal crossing, late return',()=>{
   assert.equal(p.g.q,0);
   at(p,54,-113);
   command(w,p,{pause:true,talk:'tytti'});
-  command(w,p,{finish:'tytti'});
+  command(w,p,{finish:'tytti',opening:p.opening});
   assert.equal(p.g.q,1);
   command(w,p,{action:'answer'});
   assert.equal(p.h.path.special,-3);
@@ -50,6 +50,7 @@ test('T1 boat, lesson, personal crossing, late return',()=>{
   w.leave('p');
   const again=join('p');
   assert.equal(again.g.q,2);
+  assert.equal(again.g.field,1);
   at(again,50,-105);
   assert.equal(spotNear(again.g,again.h).id,'muisto');
 });
@@ -296,4 +297,26 @@ test('T5 recovery around the ferry transaction and replay from a later chapter',
   command(w,p,{talk:'lautta',pause:true});
   command(w,p,{action:'ending:'+p.ferry+':1'});
   assert.deepEqual([p.g.chapter,p.g.q,p.g.first,p.g.seen],[5,1,2,3]);
+});
+
+test('R2 old steps keep their place, only a new crossing starts echoes',()=>{
+  const {w,join,rows}=setup();
+  for(let q=0;q<=4;q++){
+    const p=join('old'+q,4,Math.min(q,3));
+    w.change(p,()=>{
+      if(q===4) Object.assign(p.g,{q,first:2,seen:3});
+      p.h.path.iron=13;
+      return true;
+    });
+    const row=rows.get('reward:'+p.key);
+    w.leave(p.key);
+    const again=join(p.key);
+    assert.equal(again.g.q,q);
+    assert.ok(!river.scene(again.g));
+    assert.deepEqual(rows.get('reward:'+p.key),row);
+    assert.equal(again.h.path.iron,13);
+    if(q===4) assert.deepEqual([again.g.first,again.g.seen],[2,3]);
+  }
+  assert.equal(Chapters.validMill({chapter:4,step:2,field:river.sections.length+1}),false);
+  assert.equal(Chapters.validMill({chapter:4,step:3,field:1}),false);
 });
