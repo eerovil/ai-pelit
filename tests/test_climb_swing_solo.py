@@ -116,44 +116,7 @@ def freeze(h, game):
     h.evaluate('window.HOLD=true' if game == 'vain-ylos' else 'window.advance=tick;tick=()=>{}')
 
 
-@pytest.mark.parametrize('game', GAMES)
-def test_between_messages_and_stall(site, pilot, game):
-    h, url = start(site, pilot, game)
-    climb = game == 'vain-ylos'
-    if climb:
-        from test_vain_ylos_v5 import BOT
-        h.evaluate('() => {' + BOT + 'game=run(onThing(WORLD.route.find(o=>o.m).step),20)}')
-    else:
-        h.evaluate("world.done=2;startMission(world);webPtr=1")
-        h.wait_for_function("world.hero.st==='swing'")
-        h.evaluate("L3D.draw=()=>{}")  # Stop camera easing too for the two-packet test.
-    freeze(h, game)
-    g = watch(h, pilot, url)
-    if climb:
-        h.evaluate('movePlatform(game,game.t+.18)')
-        read = "climbView.current().t"
-    else:
-        h.evaluate("world.t+=.18;world.crooks[0].x+=6")
-        read = "world.crooks[0].x"
-    end = h.evaluate('packGame(game).t' if climb else read)
-    if climb:
-        offset = h.evaluate('game.y-WORLD.things[game.on].y')
-    else:
-        assert g.evaluate('world.hero.anchor') == h.evaluate('(({x,y,z})=>({x,y,z}))(world.hero.anchor)')
-    g.wait_for_function('end=>'+read+'>end-'+('.175' if climb else '5.95')+' && '+read+'<end-.001',arg=end)
-    if climb:
-        assert g.evaluate('climbView.current().y-WORLD.things[climbView.current().on].y') == pytest.approx(offset,abs=.003)
-    else:
-        assert g.evaluate('L3D.crookBeams()[0][3]-world.crooks[0].x') == pytest.approx(0,abs=.01)
-    g.wait_for_function('end=>Math.abs('+read+'-end)<.0001',arg=end)
-    g.evaluate('()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(true))))')
-    assert g.evaluate(read) == pytest.approx(end,abs=.001)
-
-
-@pytest.mark.parametrize('game', GAMES)
-def test_incomplete_or_old_picture(site, pilot, game):
-    h, url = start(site, pilot, game)
-    freeze(h, game)
+def hold_pictures(h, pilot, url):
     h.evaluate('AiPelitRooms.openSolo(AiPelitRooms.soloSession)')
     h.wait_for_function('AiPelitRooms.joined')
     relay = pilot[1].relay
@@ -171,6 +134,63 @@ def test_incomplete_or_old_picture(site, pilot, game):
     b.frame_locator('iframe').locator('#aipr-watch').wait_for()
     g = b.frames[-1]
     g.wait_for_function("mode==='watch'")
+    return g, relay, original, pictures
+
+
+@pytest.mark.parametrize('game', GAMES)
+def test_between_messages_and_stall(site, pilot, game):
+    h, url = start(site, pilot, game)
+    climb = game == 'vain-ylos'
+    if climb:
+        from test_vain_ylos_v5 import BOT
+        h.evaluate('() => {' + BOT + 'game=run(onThing(WORLD.route.find(o=>o.m).step),20)}')
+    else:
+        h.evaluate("world.done=2;startMission(world);webPtr=1")
+        h.wait_for_function("world.hero.st==='swing'")
+        h.evaluate("L3D.draw=()=>{}")  # Stop camera easing too for the two-packet test.
+    freeze(h, game)
+    # Arrival and rendering can be several frames apart on a busy GPU.
+    # Start the viewer clock only once both real host samples have arrived.
+    g, relay, original, pictures = hold_pictures(h, pilot, url)
+    g.evaluate("window.ms=1000; performance.now=()=>ms")
+    room, me, first = pictures[0]
+    original(room, me, json.dumps(first))
+    g.wait_for_function('!!climbView.current()' if climb else '!!world')
+    stamp = 'pos' if climb else 'w'
+    g.evaluate("""([key,t])=>AiPelitRooms.on('message',m=>{
+        if(m.t==='pic' && m.picture[key].t>t) window.received=true
+    })""", [stamp, first['picture'][stamp]['t']])
+    relay.message = original
+    if climb:
+        h.evaluate('movePlatform(game,game.t+.18)')
+        read = "climbView.current().t"
+    else:
+        h.evaluate("world.t+=.18;world.crooks[0].x+=6")
+        read = "world.crooks[0].x"
+    end = h.evaluate('packGame(game).t' if climb else read)
+    if climb:
+        offset = h.evaluate('game.y-WORLD.things[game.on].y')
+    else:
+        assert g.evaluate('world.hero.anchor') == h.evaluate('(({x,y,z})=>({x,y,z}))(world.hero.anchor)')
+    g.wait_for_function('window.received')
+    g.evaluate('ms+=180')
+    g.wait_for_function('end=>'+read+'>end-'+('.175' if climb else '5.95')+' && '+read+'<end-.001',arg=end)
+    if climb:
+        assert g.evaluate('climbView.current().y-WORLD.things[climbView.current().on].y') == pytest.approx(offset,abs=.003)
+    else:
+        assert g.evaluate('L3D.crookBeams()[0][3]-world.crooks[0].x') == pytest.approx(0,abs=.01)
+    g.evaluate('ms+=300')
+    g.wait_for_function('end=>Math.abs('+read+'-end)<.0001',arg=end)
+    g.evaluate('ms+=500')
+    g.evaluate('()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(true))))')
+    assert g.evaluate(read) == pytest.approx(end,abs=.001)
+
+
+@pytest.mark.parametrize('game', GAMES)
+def test_incomplete_or_old_picture(site, pilot, game):
+    h, url = start(site, pilot, game)
+    freeze(h, game)
+    g, relay, original, pictures = hold_pictures(h, pilot, url)
     view = viewof(game)
     assert not g.evaluate(view)
     room, me, first = pictures[0]
