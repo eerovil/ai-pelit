@@ -1,4 +1,5 @@
 import base64
+import fcntl
 import functools
 import http.server
 import json
@@ -8,6 +9,7 @@ import re
 import subprocess
 import sys
 import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -379,6 +381,54 @@ def browser(_playwright):
     b = keep_rooms_in_game(_playwright.chromium.launch(args=GPU_ARGS + AUDIO_ARGS))
     yield b
     b.close()
+
+
+# The 3D tests of every run on the host share one graphics card, and the deck's speech service keeps
+# 3.8 of its 6 GB. When it was full, WebGL ran out of memory and Chromium gave the page no new one, so
+# tests waited their 30 s for G3D.ready and failed like a broken game (eerovil/agentdeck#6290).
+# A 3D test therefore waits here, before its page opens, until the card has room.
+CARD_ROOM = 500  # MiB free that a 3D test starts with; runs passed with 339 free at the least
+CARD_WAIT = 600  # seconds, then the test fails and names the card
+CARD_LOCK = Path("/tmp") / f"ai-pelit-graphics-card-{os.getuid()}.lock"  # not TMPDIR: one file for all runs
+
+
+def card_free() -> int | None:
+    """The graphics card's free memory in MiB, or None where there is no card to ask."""
+    try:
+        run = subprocess.run(["nvidia-smi", "--query-gpu=memory.free", "--format=csv,noheader,nounits"],
+                             capture_output=True, text=True, timeout=10)
+        return int(run.stdout.split()[0])
+    except (OSError, subprocess.TimeoutExpired, ValueError, IndexError):
+        return None
+
+
+def wait_for_card(free=card_free, lock=CARD_LOCK, limit=CARD_WAIT, settle=2.0) -> None:
+    """Waits until the graphics card has room for one more 3D test. One test at a time looks; a killed
+    run's lock goes with it."""
+    end = time.monotonic() + limit
+    with open(lock, "a") as held:
+        while True:
+            try:
+                fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                room = free()
+                if room is None or room >= CARD_ROOM:
+                    if room is not None and room < 2 * CARD_ROOM:
+                        time.sleep(settle)  # let this test's own use show before the next one looks
+                    return
+                seen = f"{room} MiB free, {CARD_ROOM} needed"
+            except BlockingIOError:
+                seen = "other 3D tests are waiting for it too"
+            if time.monotonic() >= end:
+                pytest.fail(f"The graphics card stayed full for {limit:.0f} s ({seen}). This is the host, "
+                            "not the game: see nvidia-smi.", pytrace=False)
+            time.sleep(0.5)
+
+
+# For every test, not only those with a `context`: many 3D tests open their pages from `browser`.
+@pytest.fixture(autouse=True)
+def card_room(request):
+    if GPU_ARGS and request.node.get_closest_marker("alone"):
+        wait_for_card()
 
 
 @pytest.fixture
