@@ -111,9 +111,9 @@ window.THREE_LIB.then(T => {
     [peb,'#c23931',d*.25,.53,.04,.098,.12,.1],
     [peb,'#f5faff',d*.25,.6,.04,.1,.049,.1]
   ]));
-  GEO.reeds=join(Array.from({length:9},(_,i)=>
+  GEO.straw=join(Array.from({length:9},(_,i)=>
     [cone,i%2?'#b78042':'#e0b56c',.48*Math.sin(i*4),.23,.24*Math.cos(i),.068,.57+.2*Math.sin(i),.06,.3*Math.cos(i),0,.54*Math.sin(i)]));
-  DECOR.all.push('prints','rose','reeds');
+  DECOR.all.push('prints','rose','straw');
   const house = h => join([
     [box, h.wall, 0, 1.25, 0, 5.9, 2.5, 5.6], ...[0.5, 1, 1.5, 2, 2.45].map(y => [box, '#3a2a22', 0, y, 0, 5.94, 0.05, 5.64]), [box, '#5d6573', 0, 4.25, 0, 0.5, 0.16, 6.4], [box, '#4a3a30', 0, 0.12, 0, 6.2, 0.24, 5.9], [box, '#f3ede0', -1.5, 1.4, 2.82, 1.2, 1.1, 0.08], [box, '#f3ede0', 1.7, 1.4, 2.82, 1.2, 1.1, 0.08],
     [box, '#3e2c22', 0.1, 1, 2.83, 1.05, 2, 0.1], [box, h.wall, 0, 2.9, 0, 0.3, 1.4, 5.5],
@@ -530,7 +530,7 @@ window.THREE_LIB.then(T => {
           continue;
         }
         if(l==='.' && r>.61) {
-          const k=cz<-9 || cz>0?'rose':'reeds';
+          const k=cz<-9 || cz>0?'rose':'straw';
           for(let j=0;j<2;j++) (spots[k]??=[]).push([mid(cx)+.76*(j-.5),mid(cz)+.48*Math.sin(j+cx),.71+hash(j,cz)*.6,r*j]);
           continue;
         }
