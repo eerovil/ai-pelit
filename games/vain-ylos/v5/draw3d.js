@@ -115,7 +115,7 @@ window.THREE_LIB.then(T => {
     man.position.set(v.x + g.cdx * into, v.y + g.cdy * up, v.z + g.cdz * into);
     rig.face = man.rotation.y = g.face ?? face;
     if (!J) return;
-    rig.phase = phase += sp * dt * 2.1;
+    rig.phase = phase = g.stride ?? phase + sp * dt * 2.1;
     const a = Math.min(1, sp / RUN), s = Math.sin(phase) * 0.85 * a, air = !g.ground && k <= 0, drop = air && g.vy < -13, wave = Math.sin(clock * 17);
     let L = [s, -s, Math.max(0, Math.cos(phase)) * a, Math.max(0, -Math.cos(phase)) * a], A = [-s * 0.9, s * 0.9, 0.12, -0.5 * a - 0.1], lean = 0.12 * a, dy = Math.abs(Math.cos(phase)) * 0.06 * a;
     if (air) { L = [-0.8, 0.35, 1, 0.7]; A = [-1.1, -0.7, 0.7, -0.4]; lean = 0.08; dy = 0; }
@@ -183,7 +183,7 @@ window.THREE_LIB.then(T => {
       const f = [-Math.sin(v.yaw) * Math.cos(v.pitch), Math.sin(v.pitch), -Math.cos(v.yaw) * Math.cos(v.pitch)], k = g.climbT / CLIMB_T, p = [v.x + g.cdx * inLeft(k), v.y + 2 + g.cdy * upLeft(k), v.z + g.cdz * inLeft(k)];
       gather(v.x, v.y, v.z);
       // In at once when something is behind, back out gently; the line of sight stays the same.
-      const far = openWay(p, f.map(q => -q), 5.4); back = far < back ? far : Math.min(far, back + dt * 6);
+      const far = openWay(p, f.map(q => -q), 5.4); back = g.back ?? (far < back ? far : Math.min(far, back + dt * 6)); G3D.back = back;
       cam.position.set(p[0] - f[0] * back, p[1] - f[1] * back, p[2] - f[2] * back); cam.lookAt(p[0], p[1], p[2]);
     }
     cam.updateMatrixWorld();
@@ -199,7 +199,7 @@ window.THREE_LIB.then(T => {
     if (next) { const [ax, ay, az] = aimOf(next); arrow.position.set(ax, ay + 1.3 + Math.sin(clock * 4) * 0.15, az); arrow.rotation.y = clock * 2; arrow.scale.setScalar(Math.min(1, arrow.position.distanceTo(cam.position) / 8)); }
     if (!menu) {
       pose(local, g, v, dt, clock);
-      G3D.face = local.face;
+      G3D.face = local.face; G3D.stride = local.phase;
       const h = floorUnder(v), gap = Math.max(0, v.y - h);
       blob.position.set(v.x, h + 0.02, v.z); ring.position.set(v.x, h + 0.025, v.z);
       blob.material.opacity = 0.42 * Math.max(0.35, 1 - gap / 12); ring.scale.setScalar(1 + Math.min(1.6, gap * 0.1));

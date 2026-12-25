@@ -24,14 +24,14 @@ if (window.ResizeObserver) new ResizeObserver(onResize).observe(c);
 // ---- Saves (ai-pelit:vain-ylos:*) ----
 const KEY = 'ai-pelit:vain-ylos:';
 function load(k, d) { try { const v = localStorage.getItem(KEY + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }
-function save(k, v) { try { localStorage.setItem(KEY + k, JSON.stringify(v)); } catch (e) {} }
+function save(k, v) { try { localStorage.setItem(KEY + k, JSON.stringify(v)); return true; } catch (e) { return false; } }
 const num = v => typeof v === 'number' && isFinite(v) && v > 0 ? v : 0;
 let bestH = num(load('paras-korkeus', 0)), bestT = num(load('paras-aika', 0));
 let taught = !!load('osattu', false);
 let game = unpackGame(load('kiipeily', null)), mode = 'menu', saveT = 0;
 // The climb goes to the save every second, at once when a fall begins, and when the page is left.
 function keep() {
-  if (!game || climbRoom.active()) return;
+  if (!game || AiPelitRooms.watching || climbRoom.active()) return;
   save('kiipeily', packGame(game)); saveT = 0;
   if (game.best > bestH + 0.05) { bestH = game.best; save('paras-korkeus', Math.round(bestH * 100) / 100); }
 }
@@ -110,6 +110,7 @@ const clockOf = t => { t = Math.floor(t); const h = Math.floor(t / 3600), m = Ma
 // The stretch a height belongs to.
 const stretchAt = y => { let i = 0; while (i < WORLD.rests.length - 1 && y > WORLD.rests[i + 1].y - 0.5) i++; return i; };
 function play(fresh) {
+  if (!climbRoom.active() && !AiPelitRooms.soloSession && !fresh) AiPelitRooms.beginSolo();
   if (fresh || !game) game = newGame();
   mode = 'play'; last = null; acc = 0; note = null; falling = false;
   letGo(); hideAll(); keep();
@@ -202,11 +203,11 @@ $('jatka').addEventListener('click', () => { sfx('valinta', 0.3); play(false); }
 $('alusta').addEventListener('click', () => {
   sfx('valinta', 0.3);
   if (started() && !asked) { asked = true; $('alusta').textContent = 'Varmasti? Paikkasi (' + metres(game.y) + ') häviää'; return; }
-  play(true);
+  play(true); AiPelitRooms.beginSolo();
 });
-$('uudestaan').addEventListener('click', () => { sfx('valinta', 0.3); play(true); });
+$('uudestaan').addEventListener('click', () => { sfx('valinta', 0.3); climbView.replay(); });
 $('jaa').addEventListener('click', () => { sfx('valinta', 0.3); play(false); });
-$('tauko').addEventListener('click', () => { sfx('valinta', 0.3); showMenu(); });
+$('tauko').addEventListener('click', () => { sfx('valinta', 0.3); showMenu(); climbView.flush(); });
 
 // ---- The 2D layer ----
 function text(t, x, y, size, col, align) {
@@ -216,7 +217,7 @@ function text(t, x, y, size, col, align) {
 }
 const pill = (x, y, w, h, fill, r) => { cx.beginPath(); cx.roundRect(x, y, w, h, r === undefined ? h / 2 : r); cx.fillStyle = fill; cx.fill(); };
 const disc = (x, y, r, fill) => { cx.beginPath(); cx.arc(x, y, r, 0, TAU); if (fill) { cx.fillStyle = fill; cx.fill(); } else cx.stroke(); };
-function drawHUD(g) {
+function drawHUD(g, record = bestH) {
   const mid = W / 2, top = SAFE_T + 8;
   pill(mid - 58, top, 116, 46, 'rgba(16,28,60,.45)', 14);
   text(metres(g.y), mid, top + 17, 24); text(clockOf(g.won || g.t), mid, top + 36, 13, '#cfe6ff');
@@ -224,7 +225,7 @@ function drawHUD(g) {
   const x = SAFE_L + 14, y0 = SAFE_T + (LAND ? 64 : 92), h = LAND ? H - SAFE_T - SAFE_B - 84 : Math.min(300, H * 0.4), at = v => y0 + h * (1 - clamp(v / TOP, 0, 1));
   pill(x - 4, y0, 8, h, 'rgba(16,28,60,.45)'); pill(x - 4, at(g.y), 8, y0 + h - at(g.y), '#ffd23f');
   for (const q of WORLD.rests) if (q.y) { pill(x - 8, at(q.y) - 1.5, 16, 3, '#ffffff'); }
-  if (!climbRoom.active() && bestH > 1) { cx.fillStyle = '#ff7a5c'; cx.beginPath(); const b = at(Math.max(bestH, g.best)); cx.moveTo(x + 7, b); cx.lineTo(x + 16, b - 5); cx.lineTo(x + 16, b + 5); cx.fill(); }
+  if (!climbRoom.active() && record > 1) { cx.fillStyle = '#ff7a5c'; cx.beginPath(); const b = at(Math.max(record, g.best)); cx.moveTo(x + 7, b); cx.lineTo(x + 16, b - 5); cx.lineTo(x + 16, b + 5); cx.fill(); }
   cx.strokeStyle = '#fff'; cx.lineWidth = 2; disc(x, at(g.y), 6, '#e8483f'); disc(x, at(g.y), 6);
   if (note && !climbRoom.celebrating()) { const a = clamp(note.t * 2, 0, 1); cx.globalAlpha = a; text(note.big, mid, H * 0.25, note.big.length > 10 ? 32 : 38, '#ffe14a'); text(note.small, mid, H * 0.25 + 32, 17); cx.globalAlpha = 1; }
   // The next thing is out of the picture: a mark on that edge says which way to turn.
@@ -237,6 +238,7 @@ function drawHUD(g) {
       cx.lineWidth = 4; cx.strokeStyle = 'rgba(16,28,60,.65)'; cx.stroke(); cx.fillStyle = '#ffd23f'; cx.fill();
     }
   }
+  if (mode === 'watch') return;
   const b = jumpBtn(), on = jumpPtr !== null;
   disc(b.x, b.y + 4, b.r, 'rgba(16,28,60,.4)'); disc(b.x, b.y, b.r, on ? '#ffd23f' : 'rgba(232,72,63,.9)'); cx.strokeStyle = 'rgba(255,255,255,.85)'; cx.lineWidth = 3; disc(b.x, b.y, b.r);
   cx.lineWidth = 6; cx.lineCap = 'round'; cx.lineJoin = 'round'; cx.strokeStyle = '#fff'; cx.beginPath(); cx.moveTo(b.x - 13, b.y - 6); cx.lineTo(b.x, b.y - 19); cx.lineTo(b.x + 13, b.y - 6); cx.stroke(); cx.lineCap = 'butt';
@@ -257,6 +259,7 @@ function frame(now) {
   requestAnimationFrame(frame);
   const t = now / 1000, dt = clamp(t - prevT, 0, 0.1); prevT = t;
   if (G3D.failed) $('vika').hidden = false;
+  if (climbView.frame()) return;
   if (mode === 'play' && G3D.ready && !window.HOLD) {
     const delta = climbRoom.advance(dt);
     acc += delta; if (!climbRoom.active()) saveT += delta;
@@ -276,4 +279,3 @@ function frame(now) {
   if (mode === 'play') { drawHUD(g); climbRoom.hud(g); }
 }
 onResize(); showMenu();
-requestAnimationFrame(frame);
