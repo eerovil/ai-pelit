@@ -30,6 +30,13 @@
       "note": "Naamioituminen ja löytyminen saivat omat äänet ja musiikki kuuluu selvemmin.",
       "request": "Reilusti lisää ääniä ja kuuluva musiikki kuten Unohdetut v16:ssa. Pidä pelin kulku ja tallennukset ennallaan.",
       "issue": "eerovil/ai-pelit#798"
+    },
+    {
+      "n": 5,
+      "date": "2026-12-25",
+      "note": "Kierros jatkuu kaverin puhelimella, jos sitä pyörittävä puhelin lähtee pois tai on liian hidas.",
+      "request": "On siis semmonen ongelma että jos esim. tehottomalla puhelimella tai huonolla nettiyhteydellä luo huoneen, niin toimii huonosti kaikilla. Oisko siihen jotain ideaa.\n\nOis kyllä hienoa jos voisi vaihtua myös kesken pelin. Jos host vaikka lähtee pois.",
+      "issue": "eerovil/ai-pelit#875"
     }
   ]
 }

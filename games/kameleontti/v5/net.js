@@ -18,7 +18,8 @@
 // snapshot tells each player's picture number (pv); a phone that has another one asks for it. A guest
 // sends its own picture until the host confirms it, and says it is ready only after that.
 const RM = window.AiPelitRooms, SU = window.AiPelitSulava;
-const PID = Math.random().toString(36).slice(2, 8);
+const newPid = () => Math.random().toString(36).slice(2, 8);
+let PID = newPid();
 let lastEnd = null, hostSeq = 0;
 const r3 = n => Math.round(n * 1000) / 1000, num = v => Number.isFinite(+v) ? +v : 0, r3s = l => l.map(r3);
 const stampNow = () => SU ? SU.now() : performance.now() / 1000;
@@ -37,6 +38,34 @@ function hostState() {
     ks: w.ks.map(k => { const rec = net.recs.get(k.id); return { id: k.id, n: k.name, w: rec.kind === 'cpu' ? 1 : rec.drive ? 2 : 0, own: k.own, ep: rec.ep, ack: [rec.pid, rec.done, rec.pic], s: r3(k.stamp || 0), o: k.fit,
       p: r3s([k.x, k.y, k.z, k.yaw, k.look, k.pitch]), po: k.pose, pr: k.prop, r: k.role === 'etsii' ? 1 : 0, f1: k.first ? 1 : 0, rd: k.ready ? 1 : 0, fz: r3(k.freeze), fa: k.foundAt === null ? -1 : r3(k.foundAt), fi: k.finds, pv: k.pv }; }) };
 }
+// ---- The round moves to another phone (#875) ----
+// This phone runs the round from now on, from the last snapshot it got; the others go on from where
+// their own phones have them. Answers the ids the computer plays, or false with no round to go on with.
+function takeOver() {
+  const w = world, m = net.last;
+  if (!w || !m || net.res) return false;
+  hostSeq = Math.max(hostSeq, m.seq); tracks.clear(); net.recs.clear(); net.sent.clear();
+  w.ai = null; w.shotN = Math.max(0, ...w.shots.map(s => s.n));
+  for (const k of w.ks) {
+    const a = m.ks.find(o => o.id === k.id), mine = k === me;
+    k.own = a.own + 1;
+    net.recs.set(k.id, { kind: mine ? 'me' : a.w === 1 ? 'cpu' : 'net', drive: a.w === 2 && !mine, hand: false, ep: a.ep + (mine && a.w === 2 ? 1 : 0), pid: mine ? '' : a.ack[0], done: mine ? 0 : a.ack[1], pic: mine ? 0 : a.ack[2], s: -1, bud: 2, budT: w.time });
+    // Every picture goes out again under a number nobody has seen, but not one I know to be old.
+    if (mine ? k.pv : a.pv) k.pv = a.pv + (mine || (net.have.get(k.id) || 0) >= a.pv ? 100 : 0);
+  }
+  const cool = me ? me.cool : 0;
+  for (const [, o, d] of net.shots) { me.cool = 0; shoot(w, me, o, d); }   // shots of mine the old host never confirmed
+  if (me) me.cool = Math.max(cool, me.cool);
+  net.shots = []; net.cpuMine = false; net.sendT = 0; acc = 0; mode = 'netplay';
+  return w.ks.filter(k => net.recs.get(k.id).drive).map(k => k.id);
+}
+// Another phone runs it now: this one is a guest that waits for the first snapshot, and sends its own
+// paint again. The new host knows no shots of its, so they are numbered from 1.
+function giveUp() {
+  if (world) net.last = hostState();   // should the round come straight back
+  net.recs.clear(); net.shots = []; net.shotN = 0; PID = newPid(); net.h = net.ep = -1; net.from = ''; net.mine = !!(me && me.pv);
+  for (const k of world ? world.ks : []) { k.hv = k.pv; net.have.set(k.id, k.pv); }
+}
 const picture = k => Object.assign({ t: 'pic', round: net.round, id: k.id, pv: k.pv }, packPaint(k));
 function netStart(s) {
   net = { round: s.round, lastSeq: -1, recs: new Map(), sent: new Map(), have: new Map(), res: null, sendT: 0, picT: 0, needT: 1, h: -1, ep: -1, cpuMine: false, shots: [], shotN: 0, picAck: 0, mine: false };
@@ -51,13 +80,17 @@ function netStart(s) {
 
 // ---- A guest hears the host ----
 function guestState(m) {
+  if (net.from !== RM.hostId) { net.from = RM.hostId; net.lastSeq = -1; net.picAck = 0; tracks.clear(); }   // another phone's count and clock (#875)
   if (net.res || !(m.seq > net.lastSeq) || !Array.isArray(m.ks)) return;   // an older snapshot, overtaken
-  net.lastSeq = m.seq;
+  net.lastSeq = m.seq; net.last = m;
   const fresh = !world || world.seed !== m.seed;
   if (fresh) {
     world = newWorld(m.seed, m.mode === 'esine' ? 'esine' : 'maalaus', m.ks.map(a => ({ id: a.id, name: a.n, cpu: a.w === 1, fit: shortText(a.o) })), 0, m.ks.filter(a => a.f1).map(a => a.id), m.map);
     me = byId(world, RM.me) || null; mode = 'netplay'; freshRound();
     shotSeen = Math.max(0, ...m.sh.map(s => s[0]));
+    // Should I run the next round: whose turn it is to seek, and another place than this one.
+    const turn = Math.max(0, ...seekTurn.values()) + 1; for (const a of m.ks) if (a.f1) seekTurn.set(a.id, turn);
+    lastMap = m.map;
   }
   const w = world;
   w.phase = m.ph; w.t = m.left; w.time = m.time; w.huntAt = m.hunt; w.won = m.won;
@@ -193,6 +226,7 @@ function roomControls() {
 }
 if (RM) {
   RM.on('start', netStart);
+  if (RM.carry) RM.carry({ take: () => net ? takeOver() : false, give: () => { if (net) giveUp(); } });
   RM.on('message', (m, from) => {
     if (!net || !m || m.round !== net.round) return;
     if (RM.isHost) {

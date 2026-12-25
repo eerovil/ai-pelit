@@ -4,7 +4,9 @@ Each phone is its own Chromium context. The room (rooms/worker.js on Cloudflare)
 `Relay`, which answers the pages' WebSockets the same way: the host's messages to everyone (or to
 `to`), the others' to the host with `from`, and `peers` (with the host's game and version) whenever
 someone comes or goes. It keeps the list of public rooms (#50) too, read with GET /api/rooms?game=,
-and passes a voice call's setup (`_rtc`, #322) from anyone to the one phone in `to`.
+and passes a voice call's setup (`_rtc`, #322) from anyone to the one phone in `to`. With `lead` on
+it can move the crown (#875): by itself when the host leaves, else when the test calls `crown()`
+(when the room does that is tested in tests/server/rooms.test.mjs).
 """
 
 import asyncio
@@ -44,6 +46,7 @@ class Relay:
         self.slow = {}  # id -> its held hellos, for a phone whose hello is late
         self.old = False  # the room from before voice (#322): `_rtc` is routed like any message
         self.old_client = False  # joins come from pages that cannot watch a round (#869)
+        self.lead = False  # the room can move the crown (#875)
         self.lose_hi = 0  # this many voice greetings (`_rtc` hi) are lost on the way
         self.lose_rtc = {}  # voice call setup kind (offer, answer) -> how many are lost on the way
 
@@ -72,6 +75,8 @@ class Relay:
             close(ws, 1001, "")
             return
         room = self.rooms.get(code)
+        if host and self.lead and room and me in room["members"] and me != room["host"]:
+            host = False  # the crown moved while it was away
         if host and (room is None or (room["host"] != me and not room["socks"])):
             room = self.rooms[code] = {"host": me, "members": {}, "socks": {}, "game": q.get("game"),
                                        "v": int(q.get("v", 0)) or None, "max": min(8, int(q.get("max", 5)))}
@@ -106,6 +111,10 @@ class Relay:
     def message(self, room, me, text):
         if len(text) > MSG_MAX:
             return  # same silent oversize drop as rooms/worker.js
+        if text == "_ping":  # Cloudflare answers it by itself
+            if me in room["socks"]:
+                room["socks"][me].send("_pong")
+            return
         msg = json.loads(text)
         if msg.get("t") == "hello" and me in self.slow:
             self.slow[me].append((room, text))
@@ -115,6 +124,13 @@ class Relay:
         if msg.get("t") == "_list":
             if me == room["host"]:
                 room["listed"] = msg.get("on") is True
+                room["pub"] = msg.get("pub") is True
+            return
+        if msg.get("t") in ("_fit", "_quiet"):
+            if msg["t"] == "_fit":
+                room.setdefault("fits", {})[me] = msg
+                if "r" not in msg:
+                    room.get("was", set()).discard(me)
             return
         if msg.get("t") == "_rtc" and msg.get("k") == "hi" and self.lose_hi > 0:
             self.lose_hi -= 1
@@ -132,12 +148,19 @@ class Relay:
             room["members"].pop(me, None)
             room["socks"].pop(me, None)
             if room["members"]:
+                if self.lead and me == room["host"] and room["socks"]:
+                    # The first who joined, of those with a seat; the real room takes the cheapest.
+                    fits = room.get("fits", {})
+                    room["host"] = min(room["socks"], key=lambda i: fits.get(i, {}).get("w", 0))
+                    room["listed"] = False
                 self.peers(room)
             else:
                 for code, current in list(self.rooms.items()):
                     if current is room:
                         del self.rooms[code]
             return
+        if me in room.get("was", ()):
+            return  # a former host that has not heard yet
         if me == room["host"]:
             for other, ws in list(room["socks"].items()):
                 if other != me and (not msg.get("to") or msg["to"] == other):
@@ -158,8 +181,26 @@ class Relay:
             {"id": i, "name": n, "on": i in room["socks"]} for i, n in room["members"].items()]}
         if room["game"]:
             msg.update(game=room["game"], v=room["v"])
+        if self.lead:
+            msg["lead"] = 1
+            if room.get("pub"):
+                msg["pub"] = 1
         for ws in list(room["socks"].values()):
             ws.send(json.dumps(msg))
+
+    def crown(self, page):
+        """The room makes this phone the host."""
+        me = page.evaluate("AiPelitRooms.me")
+        room = next(r for r in self.rooms.values() if me in r["members"])
+        room.setdefault("was", set()).add(room["host"])
+        room["was"].discard(me)
+        room.update(host=me, listed=False)
+        self.peers(room)
+
+    def fit(self, page):
+        """What this phone last told the room of itself."""
+        me = page.evaluate("AiPelitRooms.me")
+        return next(r.get("fits", {}).get(me) for r in self.rooms.values() if me in r["members"])
 
     def drop(self, page):
         """The phone loses its connection until `back()`."""
@@ -260,7 +301,7 @@ def test_phones_meet_by_code_and_by_link(phones):
     guest.wait_for_function("document.querySelectorAll('#aipr-members button.mute').length === 1")
     assert host.locator("#aipr-members li").all_inner_texts() == ["👑 Eero (sinä)", "Aino\n🔊"]
     assert guest.locator("#aipr-members li").all_inner_texts() == ["👑 Eero\n🔊", "Aino (sinä)"]
-    assert "Huoneen tekijä valitsee seuraavan pelin" in text(guest, "info")
+    assert "Eero valitsee seuraavan pelin" in text(guest, "info")
     assert host.locator("#aipr-start").is_enabled()
     # A link joins at once, and a reload goes back to the same room.
     linked = phones("Onni", f"huonetesti/v2/?huone={code}")
