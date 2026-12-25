@@ -69,12 +69,15 @@
     <p class="help short">Ohjaa nuolilla. Pidä <b>LIUKU</b> pohjassa mutkassa ja päästä irti turboon!</p>
   </div>
 </div>
-<script src="../../../rooms.js" data-game="kaahari" data-min="2" data-max="6"></script>
+<script src="../../../rooms.js" data-resume-stream data-game="kaahari" data-min="2" data-max="6"></script>
 <!-- v5 (#337): aanet-4, without the crowd sounds (applause, shouting, "ooh", the cheer)
      and with the loudest sounds quieter -->
 <!-- v6 (#355): aanet-5, where the sounds Eero found too loud are softer or swapped for softer ones -->
 <script src="../../../lib/aanet-5/aanet.js"></script>
 <script src="../../../lib/sulava-1/sulava.js"></script>
+<script src="../../../lib/pelikaverit-1/menu.js"></script>
+<script src="../../../lib/vuorokaverit-1/view.js"></script>
+<script src="watch.js"></script>
 <script>
 'use strict';
 const R = window.AiPelitRooms;
@@ -616,6 +619,8 @@ function showResult() {
   standings().forEach((k, n) => add((n + 1) + '. ' + k.name, k.fin !== null ? fmt(k.fin) : '–', k === me ? 'me' : ''));
   add('Paras kierros', me.bestLap !== null ? fmt(me.bestLap) : '–');
   if (race.record) add('Uusi ennätys radalla!', '⭐', 'me');
+  trackFriends.finish('Maalissa! ' + standings().map((k,i) =>
+    (i+1) + '. ' + (k === me ? 'Kuljettaja' : k.name) + ' ' + fmt(k.fin)).join(' · '));
   showMenu();
 }
 
@@ -683,7 +688,16 @@ function unpack(k, a) {
 function hostState() { return { t: 's', round: race.round, st: netClock(), tr: race.tr, ph: race.phase === 'cd' ? 'cd' : 'run', cd: r2(race.cdT), clock: r2(race.t), k: race.karts.map(pack) }; }
 function shareNet(m) { if (race && race.mode === 'net') R.send(Object.assign({ round: race.round }, m)); }
 
+const trackFriends = watchKarts();
 R.on('start', s => {
+  fingers.clear(); syncInput();
+  if (trackFriends.viewing) {
+    menu.classList.add('hidden');
+    engineOn(false);
+    race = me = null;
+    return;
+  }
+  roomControls();
   const specs = s.players.map(p => ({ id: p.id, name: p.name, kind: p.id === R.me ? 'me' : 'net' }));
   for (let b = 0; specs.length < KARTS; b++) specs.push({ id: 'b' + b, name: FOES[b], kind: R.isHost ? 'cpu' : 'net', bot: true });
   document.getElementById('result').textContent = ''; document.getElementById('table').replaceChildren();
@@ -797,7 +811,8 @@ const roomEl = document.createElement('div');
 function roomControls() {
   roomEl.replaceChildren();
   roomEl.style.cssText = 'display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin-top:6px';
-  if (!R.inRoom) return;
+  if (!R.inRoom || R.soloSession || R.watchingSolo) return;
+  R.extra(roomEl);
   if (!R.isHost) { const t = document.createElement('p'); t.style.margin = '0'; t.textContent = 'Huoneen tekijä valitsee radan.'; roomEl.append(t); return; }
   TRACKS.forEach((t, n) => {
     const b = document.createElement('button');
@@ -808,7 +823,6 @@ function roomControls() {
     roomEl.append(b);
   });
 }
-R.extra(roomEl);
 R.on('peers', roomControls);
 
 // ---------- Drawing ----------
@@ -1080,7 +1094,7 @@ function syncInput() {
 c.addEventListener('pointerdown', e => {
   e.preventDefault();
   unlock();
-  if (!race || race.phase === 'over') return;
+  if (R.watching || !race || race.phase === 'over') return;
   const b = which(e.clientX, e.clientY);
   fingers.set(e.pointerId, b);
   if (b === 'item') useItem();
@@ -1175,15 +1189,23 @@ function showMenu() {
     const e = document.createElement('b'), nm = document.createElement('span'), bt = document.createElement('small');
     e.textContent = t.emoji; nm.textContent = t.name; bt.textContent = bests[t.name] ? '⏱ ' + fmt(bests[t.name]) : 'ei aikaa';
     b.append(e, nm, bt);
-    b.onclick = () => { trackNo = n; save('rata', n); if (race && race.phase === 'over') race = null; showMenu(); };
+    b.onclick = () => { if (document.getElementById('go').disabled) return; trackNo = n; save('rata', n); if (race && race.phase === 'over') race = null; showMenu(); };
     box.append(b);
   });
   document.getElementById('stats').textContent = `Taso ${level} · Voitot ${wins} / ${races} kisaa`;
   menu.classList.remove('hidden');
 }
-document.getElementById('multi').onclick = () => { unlock(); R.open(); };
-document.getElementById('go').onclick = () => { document.getElementById('result').textContent = ''; document.getElementById('table').replaceChildren(); soloRace(); };
-document.addEventListener('visibilitychange', () => { if (document.hidden) engineOn(false); else if (race && (race.phase === 'run' || race.phase === 'cd')) engineOn(true); });
+document.getElementById('multi').onclick = () => { unlock(); trackFriends.room(); };
+document.getElementById('go').onclick = () => {
+  const selected = trackNo;
+  roomTrack = selected;
+  trackFriends.start(() => {
+    document.getElementById('result').textContent = '';
+    document.getElementById('table').replaceChildren();
+    soloRace(selected);
+  });
+};
+document.addEventListener('visibilitychange', () => { if (document.hidden) engineOn(false); else if (!R.watching && race && (race.phase === 'run' || race.phase === 'cd')) engineOn(true); });
 
 // ---------- Loop ----------
 // v7 (#480): the other phones' karts are drawn gliding between the spots heard, a moment back (v6 drew each new
@@ -1197,12 +1219,13 @@ function putBack(kept) { for (const [k, x0, y0, a0, z0] of kept) { k.x = x0; k.y
 let last = performance.now();
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
-  if (race && race.phase !== 'over') {
+  if (race && !trackFriends.viewing && race.phase !== 'over') {
     tick(dt);
     if (race) engineSound();  // The last tick can return the room to the lobby.
   }
   netClock();  // sees a pause start and end as they happen
   if (race) { const kept = asDrawn(); draw(); putBack(kept); }
+  else if (trackFriends.viewing) { x.clearRect(0,0,c.width,c.height); big('Odotetaan…', '#fff', 32); }
   else idle();
   requestAnimationFrame(frame);
 }
