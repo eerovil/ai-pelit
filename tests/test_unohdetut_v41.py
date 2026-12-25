@@ -3551,3 +3551,60 @@ def test_v40_foreground_restores_after_friend_and_warning(page):
     assert result['together'] > result['alone']
     assert result['warning'] > result['before']
     assert result['after'] == result['clear'] == result['alone']
+
+
+def test_v41_recovery_and_turn(page):
+    peaks = page.evaluate("""()=>{
+      window.HOLD=true;
+      const make=AiPelitAsut3d.figure;
+      let rig;
+      AiPelitAsut3d.figure=(...args)=>rig=make(...args);
+      G3D.dress(null);
+      const hero=rig, g=newGame(), h=g.heroes[0], dt=1/60;
+      g.sword=true; g.foes=[];
+      let t=0;
+      const draw=()=>G3D.draw(g,dt,t+=1000*dt);
+      const joints=Object.values(hero.userData.joints);
+      const sample=()=>[...joints,hero.blade].map(j=>j.getWorldQuaternion(j.quaternion.clone()));
+      const result=[];
+      for(const kind of [1,2,3]){
+        h.path.basic=kind; h.a=0; h.combo=2;
+        for(let i=0;i<20;i++) draw();
+        // Last picture before a packet skips the end of the swing.
+        for(let i=0;i<=7;i++){h.swing=HERO.hit-i*dt;draw()}
+        let prev=sample(), peak=0;
+        for(let i=0;i<22;i++){
+          h.swing=i<2?.04:0; h.a=Math.PI;
+          draw();
+          const now=sample();
+          now.forEach((q,j)=>peak=Math.max(peak,q.angleTo(prev[j])));
+          prev=now;
+        }
+        result.push([peak,Math.cos(hero.rotation.y)]);
+      }
+      return result;
+    }""")
+    for peak, direction in peaks:
+        assert .1 < peak < .65 and direction < -.999, peaks
+
+
+def test_v41_elk_numbers_and_fall(page):
+    start(page)
+    result = page.evaluate("""()=>{
+      window.HOLD=true;
+      const h=game.heroes[0],f=newFoe('hirvi',h.x,h.z-3,1);
+      Object.assign(f,{life:'elk',awake:true,st:'act',move:'charge',dx:0,dz:1,t:.25});
+      game.foes=[f]; nums=[]; msgT=0;
+      G3D.draw(game,.03,100);
+      game.fx=[['wake-foe',f.x,f.z,f.kind],...[11,22,33,44].map(n=>['hit',f.x,f.z,n,false,{life:'elk'}])];
+      happened();
+      const labels={}, fill=cx.fillText;
+      cx.fillText=(s,x,y)=>{if(['11','22','33','44'].includes(s)) labels[s]=y};
+      try { hud(.05) } finally { cx.fillText=fill }
+      game.foes=[];G3D.fx(['fell',f.x,f.z,f.kind,f.life]);
+      for(let i=0;i<16;i++) G3D.draw(game,.04,140+i*40);
+      return [labels,msgT,G3D.motion().falling];
+    }""")
+    labels, message, falling = result
+    assert message <= 0 and falling == ['elk'], result
+    assert all(labels[str(n+11)]-labels[str(n)] >= 21 for n in (11,22,33)), result
