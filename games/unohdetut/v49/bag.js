@@ -772,5 +772,5 @@ const Satchel=(()=>{
     if(active) Array.from(main.querySelectorAll('button')).find(el=>el.dataset.act===active)?.focus({preventScroll:true});
     panel.querySelector('footer').textContent=WorldLink.waiting?'Tallennetaan…':feedback||note;
   }
-  return {danger,safeWorld,weaponLabel,refresh,confirm,intro,interrupt,disconnect};
+  return {reading:()=>mode==='bag' && tab===1,danger,safeWorld,weaponLabel,refresh,confirm,intro,interrupt,disconnect};
 })();

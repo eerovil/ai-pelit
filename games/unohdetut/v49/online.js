@@ -168,13 +168,14 @@ const WorldLink = (() => {
     const pause=mode!=='play';
     const m={mx:inp.mx||0,mz:inp.mz||0,
       hit:!!inp.hit && (inp.holding??true) && inp.press===activePress,pause,talk:mode==='talk'?talkTo:null};
+    if(Satchel.reading()) m.bag=true;
     if(inp.cancel) m.cancel=true;
     if(game.area==='maa') m.blocks=[...(game.ground||[])];
     if (pause || inp.cancel) { game.heroes[0].draw=0; pending={}; pendingAt=null; }
     previousInput=inp;
     if (m.hit) m.press=inp.press;
     if (pending.finish) m.finish=pending.finish;
-    const key=JSON.stringify(m);
+    const key=JSON.stringify([generation,m]);
     if (!hello && !pending.tap && !pending.dodge && !pending.cast && sent===key) return;
     // Do not batch a bow release with the next press.
     const edge=pending.finish || pending.tap || pause || m.cancel || (previousHeld && !m.hit);
@@ -525,6 +526,7 @@ const WorldLink = (() => {
     }
     if (rev!==game.rev) return say("Tilanne muuttui. Yritä uudelleen.",2);
     if (!ready || waiting || socket.readyState!==1) return;
+    if(mode==='bag') send({});
     waiting=++seq;
     deadline=performance.now()+12000;
     actionName=action;
