@@ -113,7 +113,10 @@ window.THREE_LIB.then(T => {
   ]));
   GEO.straw=join(Array.from({length:9},(_,i)=>
     [cone,i%2?'#b78042':'#e0b56c',.48*Math.sin(i*4),.23,.24*Math.cos(i),.068,.57+.2*Math.sin(i),.06,.3*Math.cos(i),0,.54*Math.sin(i)]));
-  DECOR.all.push('prints','rose','straw');
+  GEO.sedge=GEO.straw.clone();
+  const muted=new T.Color('#93927c'), blades=GEO.sedge.attributes.color;
+  for(let i=0;i<blades.count;i++) muted.toArray(blades.array,3*i);
+  DECOR.all.push('prints','rose','straw','sedge');
   const house = h => join([
     [box, h.wall, 0, 1.25, 0, 5.9, 2.5, 5.6], ...[0.5, 1, 1.5, 2, 2.45].map(y => [box, '#3a2a22', 0, y, 0, 5.94, 0.05, 5.64]), [box, '#5d6573', 0, 4.25, 0, 0.5, 0.16, 6.4], [box, '#4a3a30', 0, 0.12, 0, 6.2, 0.24, 5.9], [box, '#f3ede0', -1.5, 1.4, 2.82, 1.2, 1.1, 0.08], [box, '#f3ede0', 1.7, 1.4, 2.82, 1.2, 1.1, 0.08],
     [box, '#3e2c22', 0.1, 1, 2.83, 1.05, 2, 0.1], [box, h.wall, 0, 2.9, 0, 0.3, 1.4, 5.5],

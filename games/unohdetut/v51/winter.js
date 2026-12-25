@@ -377,20 +377,44 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
       leg.rotation.z+=((i%2?.28:-.46)-leg.rotation.z)*drop;
     });
   }
+  // Anchor groups to the actual standing scenery. Only read chapter one's
+  // permanent map, so streamed chapters and chunk arrival order cannot move them.
+  function edges(spots) {
+    for(const kind of ['spruce','fir','pine','o']) for(const [x,z] of spots[kind]||[]) {
+      const cx=Math.floor(x/CELL),cz=Math.floor(z/CELL);
+      const zone=Land.region(cx,cz);
+      if(zone!=='metsa' && zone!=='korpi') continue;
+      const r=hash(cx,cz);
+      for(const [dx,dz] of [[0,1],[1,0],[-1,0],[0,-1]]) {
+        const a=cx+dx,b=cz+dz;
+        if(Land.region(a,b)!==zone || Land.tile(a,b)!=='.' || Land.ribbon(a,b)) continue;
+        // Leave the entire approach to an encounter or rune empty.
+        let clear=!Land.sites.some(s=>Math.hypot(s.x-a,s.z-b)<2.5);
+        for(let i=a-2;clear && i<=a+2;i++) for(let j=b-2;j<=b+2;j++) {
+          if(Land.region(i,j)!==zone) continue;
+          if('RwsBkF'.includes(Land.tile(i,j))) clear=false;
+        }
+        if(!clear) continue;
+        const u=mid(cx)+dx*1.72,v=mid(cz)+dz*1.72;
+        if(!ElkTrail.bare(u,v,.85)) continue;
+        const name=kind==='o'?'sedge':'rose';
+        for(const d of [-.48,0,.48])
+          (spots[name]??=[]).push([u-dz*d+dx*(d===0?.34:0),v+dx*d+dz*(d===0?.34:0),.6+.18*r,r*6+d]);
+        break;
+      }
+    }
+  }
   function decorate(spots,id,block,x0,z0,nx,nz) {
-    // Small things on open ground, only to look at: grass through the snow, stones, twigs, lumps of snow.
+    if(block) edges(spots);
     for (let cz = z0; cz < z0+nz; cz++) for (let cx = x0; cx < x0+nx; cx++) {
       const l = letterAt(id, cx, cz); if (!'.wskB,'.includes(l)) continue;
       if(block && (Land.region(cx,cz)==='3:maki' || Land.chapter(Land.region(cx,cz))>=4)) continue;
       const zone=block?Land.region(cx,cz):id;
       if(zone==='metsa' || zone==='korpi') {
-        const r=hash(cx,cz), a=hash(cz,cx+3);
+        const r=hash(cx,cz);
         if(l===',' && r>.39) {
           const along=letterAt(id,cx,cz-1)===',' || letterAt(id,cx,cz+1)===',';
           (spots.prints??=[]).push([mid(cx),mid(cz),.85,(along?0:Math.PI/2)+.32*(r-.5)]);
-        } else if(l==='.' && r>.34) {
-          const k=r>.82?'bank':r>.72?'twig':r>.54?'rose':'straw';
-          (spots[k]??=[]).push([mid(cx)+(a-.5)*1.5,mid(cz)+Math.sin(cx+cz)*.6,.65+a*.47,r*6]);
         }
         continue;
       }
