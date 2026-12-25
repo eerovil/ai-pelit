@@ -1101,7 +1101,7 @@ window.THREE_LIB.then(T => {
       (wolf?.18:elk?-.04:-.21)*wind+.025*beat;
     if(elk) {
       winter.glance(f,u.body,crash);
-      u.body.rotation.z+=(.14*dazed*Math.sin(t*5)-u.body.rotation.z)*mix;
+      u.body.rotation.z+=(.14*dazed*Math.sin(t*5)+.055*Math.sin(u.walk)*(u.pace||0)-u.body.rotation.z)*mix;
       // The trunk recoils over the feet. Keep the root at the collision point.
       u.body.position.z=stun?-.53*Math.sin(Math.PI*clamp((2.4-f.t)/.32,0,1)):0;
     }
@@ -1627,6 +1627,7 @@ window.THREE_LIB.then(T => {
     }
     c.age+=dt;
     if(c.age>=.24) { u.contact=null; u.body.material=solid; }
+    if(u.neck) u.neck.material=u.body.material;
   }
   function finishBeasts(dt) {
     for(const [id,b] of beasts) {

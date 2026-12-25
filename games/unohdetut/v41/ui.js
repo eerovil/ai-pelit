@@ -615,12 +615,16 @@ function hud(dt) {
     // Put older hits above the latest one even if the victim moved.
     const newer=n.life==null?null:labels.findLast(l=>l.life===n.life);
     if(newer) y=Math.min(y,newer.y-(n.bark || newer.bark?38:23));
+    // Leave the stars over the stunned elk clear.
+    let center=q[0];
+    if(boss?.kind==='hirvi' && boss.st==='stun' && n.life!=null && n.life===boss.life)
+      center=newer?.x??(center+(center>r+56?-56:56));
     // Try the closest free side first, then move up a row at a busy edge.
     for(;;y-=40) {
       const row=labels.filter(l=>Math.abs(l.y-y)<(n.bark || l.bark?38:23));
-      const choices=[clamp(q[0],r,W-r)];
+      const choices=[clamp(center,r,W-r)];
       for(const l of row) choices.push(l.x+l.r+r,l.x-l.r-r);
-      choices.sort((a,b)=>Math.abs(a-q[0])-Math.abs(b-q[0]));
+      choices.sort((a,b)=>Math.abs(a-center)-Math.abs(b-center));
       x=choices.find(v=>v>=r && v<=W-r && row.every(l=>Math.abs(v-l.x)>=r+l.r-.01));
       if(x!==undefined || !row.length) break;
     }

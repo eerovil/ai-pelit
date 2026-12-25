@@ -3601,10 +3601,15 @@ def test_v41_elk_numbers_and_fall(page):
       const labels={}, fill=cx.fillText;
       cx.fillText=(s,x,y)=>{if(['11','22','33','44'].includes(s)) labels[s]=y};
       try { hud(.05) } finally { cx.fillText=fill }
-      game.foes=[];G3D.fx(['fell',f.x,f.z,f.kind,f.life]);
+      game.foes=[newFoe('susi',f.x-3.89,f.z+2.6,2)];
+      G3D.fx(['fell',f.x,f.z,f.kind,f.life]);
       for(let i=0;i<16;i++) G3D.draw(game,.04,140+i*40);
-      return [labels,msgT,G3D.motion().falling];
+      const falling=G3D.motion().falling;
+      game.foes.push(newFoe('susi',f.x,f.z,3));
+      G3D.draw(game,.04,780);
+      return [labels,msgT,falling,G3D.motion().falling];
     }""")
-    labels, message, falling = result
+    labels, message, falling, crowded = result
+    assert not crowded, result
     assert message <= 0 and falling == ['elk'], result
     assert all(labels[str(n+11)]-labels[str(n)] >= 21 for n in (11,22,33)), result

@@ -101,7 +101,7 @@ function fallPose(b,dt,ease,winter,hot,solid,beasts) {
   // good. Do not let a body flash back into view after the pack passes.
   for(const other of beasts.values()) {
     if(!other.visible || other.userData.fall) continue;
-    const clearance=(elk?4.8:1.55)*fall.scale+other.userData.radius*other.scale.x;
+    const clearance=(elk?2.8:1.25)*fall.scale+other.userData.radius*other.scale.x;
     if(Math.hypot(other.position.x-fall.x,other.position.z-fall.z)<clearance) return false;
   }
   const tip=ease(t/(elk?.66:.28));
@@ -125,6 +125,7 @@ function fallPose(b,dt,ease,winter,hot,solid,beasts) {
     b.scale.setScalar(fall.scale*(1-sink));
   }
   u.body.material=t<.045?hot:solid;
+  if(u.neck) u.neck.material=u.body.material;
   fall.age+=dt;
   return true;
 }
