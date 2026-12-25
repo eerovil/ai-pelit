@@ -40,6 +40,7 @@ function show(id) {
 
 function home() {
   G = room = null;
+  clearField(); // a round cut short leaves its animals up
   over = false;
   show('menu');
   el('best').textContent = best ? 'Oma ennätys: ' + best + ' p' : '';

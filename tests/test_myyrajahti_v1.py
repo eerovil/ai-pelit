@@ -345,3 +345,20 @@ def test_a_running_round_on_real_frames(phones):  # noqa: F811
     host.reload()
     guest.wait_for_function("!G", timeout=15000)
     assert not host.errors and not guest.errors
+
+
+def test_a_round_cut_short_leaves_no_animals_for_the_next(phones):  # noqa: F811
+    host, guest = pages = room(phones, 2)
+    move(pages, 6000)
+    old = host.evaluate("G.seed")
+    assert all(p.evaluate("holes.some(h => h.shown)") for p in pages)
+    host.evaluate("R.stopRound()")
+    for p in pages:
+        p.wait_for_function("!G")
+    begin(pages)
+    assert host.evaluate("G.seed") != old
+    for ms in range(200, 9000, 200):
+        move(pages, ms)
+        for p in pages:
+            assert p.evaluate("holes.every(h => !h.shown || G.garden.includes(h.shown))"), ms
+    assert not any(p.errors for p in pages)

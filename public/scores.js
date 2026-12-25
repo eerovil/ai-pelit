@@ -119,7 +119,7 @@
     pilkki: { order: 'high', score: function (s) { return fixed(s / 1000, 2) + ' kg'; }, level: function () { return saved('pilkki', 'taso'); } },
     // Sum of the best score from each cleared level; level: the first unopened level.
     marjakori: { order: 'high', score: function (s) { return s + ' p'; }, level: function () { return saved('marjakori', 'taso'); } },
-    // Most points in one solo minute of whacking moles (#897).
+    // Most points in one 40-second solo round of whacking moles (#897).
     myyrajahti: { order: 'high', score: function (s) { return s + ' p'; } },
     // Most points in one run down a hill, one list per hill ('maki-N'); level: hills open ('auki').
     // The game saves 'auki' only once a second hill opens, so a new player has 1 open.
