@@ -894,7 +894,7 @@ test('A7 version probe has no player, save or write before a compatible join',()
 
 test('Chapter reach reads only stored heroes, in batches, under the daily budget',()=>{
   const {storage,data}=setup();
-  const session=new WorldSession({storage:{kv:storage}});
+  const session=new WorldSession({storage:{kv:storage,transactionSync:fn=>fn()}});
   let reads=0;
   storage.list=({prefix,startAfter,limit})=>{
     reads++;
@@ -1020,10 +1020,11 @@ test('900 A3 only the fallen hero learns to withstand the elk, even across resta
   Object.assign(p.h,{hp:0});
   world.step(1/60);
   assert.equal(data.get('reward:c').rev,0);
-  world=new SharedWorld(storage,()=>{throw Error('budget')});
+  world=new SharedWorld(storage);
   const d=join(world,'d'),elk=world.place('korpi').foes.find(f=>f.kind==='hirvi');
   Object.assign(d.h,{x:elk.x,z:elk.z,hp:1});
   join(world,'e');
+  world.transaction=()=>{throw Error('budget')};
   Object.assign(elk,{st:'act',move:'charge',awake:true,t:1});
   assert.throws(()=>world.step(1/60),/budget/);
   assert.equal(data.get('reward:d').rev,0);

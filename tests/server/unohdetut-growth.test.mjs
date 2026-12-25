@@ -262,9 +262,9 @@ test('L1 L4 thirty-six repeat hand-ins keep the named prize and recycle ordinary
   assert.equal(b.bag.filter(x=>x.rare===2).length,4);
 });
 
-test('L2 mixed staff trial survives a level and reconnect, including gift and basic returns',()=>{
+test('L2 mixed staff change survives a level and reconnect, including gift and basic returns',()=>{
   for(const gift of [0,2]) {
-    const {w,hero,move,choose,join}=fixture(), p=hero(), b=p.h.path;
+    const {w,hero,move,choose,join,data}=fixture(), p=hero(), b=p.h.path;
     w.change(p,()=>{
       p.h.lvl=11;
       b.basic=gift||1; b.gift=gift; b.bonus=gift?8:0;
@@ -283,10 +283,15 @@ test('L2 mixed staff trial survives a level and reconnect, including gift and ba
     assert.deepEqual(b.skills.slice(6,10),[3,1,1,1]);
     w.change(p,()=>{gain(p.g,p.h,xpFor(11));return true});
     w.leave('a');
+    data.get('reward:a').stats.path.trial={old:0,skills:before.skills,special:before.special};
     const r=join(), saved=r.h.path;
+    assert.equal(saved.trial,undefined);
+    assert.deepEqual(saved.skills,b.skills);
+    assert.equal(saved.special,8);
+    assert.equal(saved.worn[0],0);
     move(r,Saga.tasks(1)[0].giver);
-    assert.equal(choose(r,'reset'),false);
-    assert.ok(choose(r,'return'));
+    for(const a of ['keep','return']) assert.equal(choose(r,a),false);
+    assert.ok(choose(r,'basic'+before.basic));
     assert.equal(r.h.lvl,12);
     for(const k of ['basic','gift','bonus','skills','special','worn']) assert.deepEqual(saved[k],before[k]);
     assert.equal(Saga.power(saved),before.bonus);

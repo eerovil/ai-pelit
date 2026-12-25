@@ -7,7 +7,7 @@ import pytest
 from conftest import ROOT, turn
 from test_rooms_lib import phones, join, make_room
 
-PATH = "lahjarinki/v1/"
+PATH = "lahjarinki/v2/"
 
 
 def start(pages):
