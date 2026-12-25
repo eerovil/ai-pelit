@@ -154,7 +154,7 @@ def check_actions(page, game):
           startBounce(th);
           for (const splash of [0,3]) enter({mine:true,drops:[]},{splash,halves:1,judges:[5,5,5,5,5]});
           th.mine=true; th.phase='ready'; th.d=null; timeOut();
-          th.mine=false; th.phase='ready'; watchFrom({t:'end',id:th.id,r:th.res});
+          th.mine=false; th.phase='ready'; watchFrom({t:'entry',seq:th.seq,id:th.id,r:th.res});
         """, "spring default bubbles default bubbles default default"),
         "voimistelu": ("newRoutine();release();grab(0);giant()", "release grip swing"),
     }[game]
