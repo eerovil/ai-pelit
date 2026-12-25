@@ -132,7 +132,10 @@ function wolfPair(g,h,heroes=g.heroes) {
   const others=[...heroes,...g.foes].filter(o=>o.hp>0 && Math.hypot(o.x-h.x,o.z-h.z)<12);
   for(let i=0;i<32;i++) {
     const a=i*Math.PI/16, dx=Math.sin(a), dz=Math.cos(a);
-    const limit=Math.min(9.5,foeLane(g,probe,dx,dz,10,r).stop-.001);
+    // The camera looks north. A long southern approach starts under
+    // the thumb controls, especially when the hero keeps running north.
+    const reach=dz>0?6.4:8.7;
+    const limit=Math.min(reach,foeLane(g,probe,dx,dz,10,r).stop-.001);
     for(let d=limit;d>=1.2;d-=.5) {
       const x=h.x+dx*d,z=h.z+dz*d;
       if(region && Land.region(Math.floor(x/CELL),Math.floor(z/CELL))!==region) continue;
@@ -140,7 +143,7 @@ function wolfPair(g,h,heroes=g.heroes) {
       const f=newFoe('susi',x,z);
       if(Land.gateWolf(f)) continue;
       const cover=!fits(g,x,z,1.9);
-      options.push({f,dx,dz,score:d+(cover?.8:0)-Math.abs(dx)*.8});
+      options.push({f,dx,dz,score:d+(cover?.6:0)-Math.abs(dx)*4});
       break;
     }
   }

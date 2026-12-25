@@ -617,3 +617,16 @@ test('Elk lock survives rage, a dodger and the next hero see the same stop',()=>
   assert.equal(crash[4],f.life);
   assert.ok(crash[5]);
 });
+
+test('Forest and elk approaches stay between the portrait thumb controls on the filmed route',()=>{
+  const {join}=setup(),p=join('walk');
+  for(const [x,z] of [[21.248,-47.747],[23.97,-142.842]]) {
+    at(p,x,z);
+    p.g.foes=[];
+    const wolves=wolfPair(p.g,p.h).sort((a,b)=>a.z-b.z);
+    assert.equal(wolves.length,2);
+    assert.ok(wolves.every(f=>Math.abs(f.x-x)<1));
+    assert.ok(z-wolves[0].z>8 && z-wolves[0].z<9);
+    assert.ok(wolves[1].z-z>6 && wolves[1].z-z<6.5);
+  }
+});
