@@ -43,6 +43,7 @@ class Relay:
         self.blocked = set()  # ids whose phone has no connection
         self.slow = {}  # id -> its held hellos, for a phone whose hello is late
         self.old = False  # the room from before voice (#322): `_rtc` is routed like any message
+        self.old_client = False  # joins come from pages that cannot watch a round (#869)
         self.lose_hi = 0  # this many voice greetings (`_rtc` hi) are lost on the way
         self.lose_rtc = {}  # voice call setup kind (offer, answer) -> how many are lost on the way
 
@@ -64,6 +65,8 @@ class Relay:
         url = urlparse(ws.url)
         code = url.path.rsplit("/", 1)[1].upper()
         q = {k: v[0] for k, v in parse_qs(url.query).items()}
+        if self.old_client:
+            q.pop("watch", None)
         me, name, host = hashlib.sha256(q["key"].encode()).hexdigest()[:32], q["name"], q.get("host") == "1"
         if me in self.blocked:
             close(ws, 1001, "")
@@ -77,14 +80,17 @@ class Relay:
             return
         elif host and room["host"] == me:
             capacity = min(8, int(q.get("max", room["max"])))
-            if capacity < len(room["members"]):
+            if not q.get("watch") and capacity < len(room["members"]):
                 close(ws, 4001, "Huone on täynnä")
                 return
             room.update(game=q.get("game", room["game"]), v=int(q.get("v", room["v"] or 1)), max=capacity)
         elif room is None:
             close(ws, 4004, "Huonetta ei löydy")
             return
-        if me not in room["members"] and len(room["members"]) >= room["max"]:
+        if host:
+            room["watch"] = q.get("watch") == "1"
+        seats = 8 if room["watch"] and q.get("watch") == "1" else room["max"]
+        if me not in room["members"] and len(room["members"]) >= seats:
             close(ws, 4001, "Huone on täynnä")
             return
         room["members"][me] = name
@@ -104,6 +110,8 @@ class Relay:
         if msg.get("t") == "hello" and me in self.slow:
             self.slow[me].append((room, text))
             return
+        if self.old_client:
+            msg.pop("w", None)
         if msg.get("t") == "_list":
             if me == room["host"]:
                 room["listed"] = msg.get("on") is True
@@ -436,26 +444,6 @@ def test_a_phone_reloaded_while_away_hears_the_round_before_its_end(phones):
     assert host.errors == guest.errors == third.errors == []
 
 
-def test_a_phone_that_joins_mid_round_hears_none_of_it(phones):
-    host, code = make_room(phones)
-    guest = join(phones, "Aino", code)
-    start(host, [guest])
-    late = join(phones, "Onni", code)
-    late.wait_for_function("document.getElementById('aipr-info').textContent === 'Kierros on käynnissä – pääset mukaan seuraavaan.'")
-    host.wait_for_timeout(400)  # the host keeps sending the round to everyone
-    host.evaluate("end()")
-    guest.wait_for_function("demo.results.length === 1")
-    late.wait_for_timeout(400)
-    assert late.evaluate("demo.heard") == []
-    assert late.evaluate("[demo.results.length, demo.phase]") == [0, "menu"]
-    # The next round is everyone's.
-    start(host, [guest, late])
-    late.wait_for_function("demo.heard.includes('s')")
-    host.evaluate("end()")
-    late.wait_for_function("demo.results.length === 1")
-    assert host.errors == guest.errors == late.errors == []
-
-
 def test_a_page_reloading_as_the_round_ends_still_gets_its_result(phones):
     # The host sees the phone connected again before its hello: the end it sends then reaches a
     # page that does not know the round yet. Unconfirmed, it is sent again after the hello.
@@ -575,8 +563,10 @@ def test_a_room_takes_as_many_phones_as_the_game_says(phones):
     host, code = make_room(phones, "pieni/v1/")
     guests = [join(phones, n, code, "pieni/v1/") for n in ["Aino", "Eetu"]]
     host.wait_for_function("AiPelitRooms.members.length === 3")
-    assert text(host, "info") == "3 pelaajaa – huone on täynnä."
+    assert text(host, "info") == "3 pelaajaa. Seuraavat pääsevät katsomaan."
+    # An older page cannot watch (#869), and is refused as before.
     full = phones("Kuudes", "pieni/v1/")
+    phones.relay.old_client = True
     full.click("#multi")
     full.fill("#aipr-codeIn", code)
     full.click("#aipr-joinBtn")
@@ -789,7 +779,7 @@ def test_a_round_left_in_turns_is_forgotten_when_the_host_restarts(phones):
 
 def test_a_phone_that_leaves_a_full_room_in_turns_keeps_its_seat(phones):
     """#297: in a full room, a phone that leaves a round played in turns keeps its seat, so a
-    newcomer cannot take it and "Palaa kierrokseen" still gets back in."""
+    newcomer only watches (#869) and "Palaa kierrokseen" still gets back in."""
     path = "pieni/v1/"
     host, code = make_room(phones, path)
     guest = join(phones, "Aino", code, path)
@@ -800,18 +790,15 @@ def test_a_phone_that_leaves_a_full_room_in_turns_keeps_its_seat(phones):
     aino = guest.evaluate("AiPelitRooms.me")
     guest.evaluate("AiPelitRooms.leave()")
     host.wait_for_function(f"!AiPelitRooms.members.find(m => m.id === {json.dumps(aino)}).on")
-    # A newcomer finds the room full.
-    late = phones("Ville", path)
-    late.click("#multi")
-    late.fill("#aipr-codeIn", code)
-    late.click("#aipr-joinBtn")
-    late.wait_for_function("document.getElementById('aipr-err').textContent === 'Huone on täynnä'", timeout=8000)
-    assert host.evaluate("AiPelitRooms.members.length") == 3
+    late = join(phones, "Ville", code, path)
+    late.wait_for_function("AiPelitRooms.watching && demo.phase === 'play'")
+    assert host.evaluate("AiPelitRooms.members.length") == 4
     # Aino comes back into the round.
     guest.click("#multi")
     guest.click("#aipr-again")
     guest.wait_for_function("demo.phase === 'play' && AiPelitRooms.inRoom && AiPelitRooms.players.length === 3", timeout=8000)
     assert host.errors == guest.errors == other.errors == []
+
 
 def test_host_switches_game_and_guests_follow_same_room(phones):
     host, code = make_room(phones)
@@ -833,14 +820,22 @@ def test_host_switches_game_and_guests_follow_same_room(phones):
     assert host.errors == guest.errors == []
 
 
-def test_game_picker_excludes_games_too_small_for_room(phones):
+def test_the_host_may_pick_a_game_with_fewer_seats_than_phones(phones):
+    """#869: everyone follows, and those without a seat watch."""
     host, code = make_room(phones)
     guests = [join(phones, n, code) for n in ("Aino", "Iida", "Onni")]
     host.wait_for_function("AiPelitRooms.members.length === 4")
     host.click("#aipr-switchGame")
-    assert host.locator("#aipr-gameList button[data-game='pieni']").count() == 0
-    assert host.locator("#aipr-gameList button[data-game='iso']").count() == 1
-    assert all(not p.errors for p in guests)
+    host.click("#aipr-gameList button[data-game='pieni']")
+    for p in [host, *guests]:
+        p.wait_for_url(re.compile(r"/games/pieni/v1/"))
+    host.wait_for_function("AiPelitRooms.isHost && AiPelitRooms.members.filter(m => m.on).length === 4")
+    assert text(host, "info") == "4 paikalla – 3 pelaa kerrallaan, muut katsovat."
+    host.click("#aipr-start")
+    for p in [host, *guests]:
+        p.wait_for_function("demo.phase === 'play'", timeout=8000)
+    assert [p.evaluate("AiPelitRooms.watching") for p in [host, *guests]] == [False, False, False, True]
+    assert all(not p.errors for p in [host, *guests])
 
 
 def test_last_member_explicitly_leaving_frees_code_but_dropping_does_not(phones):

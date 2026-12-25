@@ -53,9 +53,10 @@ class FriendsApi:
         for pair in self.friends:
             if me in pair:
                 other = next(p for p in pair if p != me)
-                game, version, at = self.presence.get(other, (None, None, None))
+                game, version, at, room = (*self.presence.get(other, (None, None, None)), None)[:4]
                 now = bool(at) and at > now_iso(90)
-                friends.append({"pid": pid_of(other), "name": self.names[other], "game": game, "version": version, "at": at, "now": now})
+                friends.append({"pid": pid_of(other), "name": self.names[other], "game": game, "version": version, "at": at, "now": now,
+                                "room": room if now and game else None})
         friends.sort(key=lambda f: (not f["now"], f["name"].lower()))
         return {
             "pid": mine,
@@ -93,7 +94,7 @@ class FriendsApi:
             me = body["player"]
             if me not in self.names:
                 return ok({"error": "unknown player"}, 404)
-            self.presence[me] = (body.get("game"), body.get("version"), now_iso())
+            self.presence[me] = (body.get("game"), body.get("version"), now_iso(), body.get("room"))
             return ok(self.state(me))
         if path == "friends/requests":
             me, to = body["player"], body["to"]
@@ -375,6 +376,40 @@ def test_the_shelf_lists_requests_and_shows_friends_playing_on_friends_page_only
     shelf.wait_for_function("document.querySelectorAll('.friend:not(.ask)').length === 1")
     assert frozenset((A, B)) not in phones.api.friends
     assert shelf.errors == []
+
+
+def test_a_friend_in_a_room_can_be_joined_from_the_friends_page(phones):
+    """#869: "Liity" beside a friend who is in a room, mid-round too; none beside the others."""
+    phones.api.names.update({A: "Aino", B: "Bertta", "c" * 32: "Ceci", "d" * 32: "Daavid"})
+    for other in (A, "d" * 32):
+        phones.api.friends.add(frozenset(("c" * 32, other)))
+    phones.api.presence["d" * 32] = ("huonetesti", 1, now_iso())  # playing alone
+    host, guest, code = room_of_two(phones)
+    host.click("#aipr-start")
+    guest.wait_for_function("demo.phase === 'play'")
+    host.wait_for_function("AiPelitKaverit.state && AiPelitKaverit.state.friends.length", timeout=15_000)
+    deadline = 60
+    while phones.api.presence.get(A, (None,) * 4)[3:] != (code,) and deadline:
+        host.wait_for_timeout(500)
+        deadline -= 1
+    assert phones.api.presence[A][3] == code
+    shelf = phones("Ceci", None, player="c" * 32)
+    shelf.click(".friends-link")
+    shelf.wait_for_selector(".friend-join")
+    assert shelf.locator(".friend-join").count() == 1
+    assert shelf.locator(".friend", has=shelf.locator(".friend-join")).get_attribute("data-pid") == pid_of(A)
+    assert shelf.evaluate("document.documentElement.scrollWidth") <= 360
+    shelf.click(".friend-join")
+    shelf.wait_for_url(re.compile(r"/games/huonetesti/v1/"))
+    shelf.wait_for_function("window.AiPelitRooms && AiPelitRooms.watching && demo.phase === 'play'", timeout=9000)
+    # Out of the room, the button goes too.
+    host.evaluate("AiPelitRooms.leave()")
+    deadline = 20
+    while phones.api.presence[A][3] and deadline:
+        host.wait_for_timeout(250)
+        deadline -= 1
+    assert phones.api.presence[A][3] is None
+    assert host.errors == guest.errors == shelf.errors == []
 
 
 def test_no_friends_no_network_traffic_in_a_game(phones):

@@ -10,7 +10,7 @@ import pytest
 
 from conftest import ROOT, turn
 
-URL = "games/palikkamaa/v3/"
+URL = "games/palikkamaa/v4/"
 KEY = "ai-pelit:palikkamaa:"
 # A flat grass field on stone at height 20, me in the middle looking along it (-z), nobody else about.
 FIELD = """() => { window.lurk = window.herd = () => {}; G.mobs = []; const w = G.w;
@@ -649,3 +649,70 @@ def test_shared_island(site, browser):
     for page in pages:
         page.context.close()
         assert not page.errors
+
+
+def test_a_phone_that_comes_to_watch_leaves_the_player_alone(site, browser):
+    """#869: it gets the island as it is and then what the followed player gets; the player's stream goes on."""
+    from test_rooms_lib import Relay, close, make_room, join
+    shutil.copytree(ROOT / "games" / "palikkamaa", site.games / "palikkamaa", dirs_exist_ok=True)
+    site.build()
+    relay = Relay()
+    pages = []
+
+    def phone(name, path):
+        ctx = browser.new_context(viewport={"width": 360, "height": 740}, is_mobile=True, has_touch=True)
+        ctx.add_init_script(f"""localStorage.setItem('ai-pelit:_pelaaja:nimi', '"{name}"')""")
+        p = ctx.new_page()
+        pages.append(p)
+        p.errors = []
+        p.on("pageerror", lambda e: p.errors.append(e.stack or str(e)))
+        relay.attach(p)
+        p.goto(site.url + URL)
+        return p
+
+    host, code = make_room(phone)
+    guest = join(phone, "Sini", code)
+    host.click("#aipr-start")
+    for page in pages:
+        page.wait_for_function("screenNow==='play' && friends.size === 1")
+    host.evaluate("setBlock(G.w, 70, 30, 70, 1)")
+    gen = guest.evaluate("party.gen")
+    guest.evaluate("window.__shown = []; { const real = show; show = s => { __shown.push(s); real(s); }; } 0")
+    late = join(phone, "Onni", code)
+    late.wait_for_function("rooms.watching && screenNow === 'play' && party.ready")
+    assert guest.evaluate("[party.gen, __shown]") == [gen, []]
+    same = "[...G.w.b].reduce((h, v, i) => (h * 31 + v * (i + 1)) % 1000003, 7)"
+    assert late.evaluate("party.me") == guest.evaluate("party.me")
+    assert late.evaluate(same) == host.evaluate(same)
+    # Later: a block, the player's walk and where the player looks.
+    host.evaluate("setBlock(G.w, 71, 30, 70, 1)")
+    late.wait_for_function("G.w.b[71 + 70 * WX + 30 * LAYER] === 1")
+    guest.evaluate("G.p.yaw = 1.25")
+    late.wait_for_function("Math.abs(G.p.yaw - 1.25) < .01")
+    # A pause sends the island afresh to the player; the watcher goes on with it.
+    late.evaluate("window.__same = 1")
+    relay.drop(guest)
+    host.wait_for_function("rooms.paused")
+    relay.back(guest)
+    guest.wait_for_function(f"!rooms.paused && party.gen > {gen} && party.ready", timeout=15000)
+    late.wait_for_function(f"!rooms.paused && party.gen > {gen} && party.ready", timeout=15000)
+    host.evaluate("setBlock(G.w, 72, 30, 70, 1)")
+    late.wait_for_function("G.w.b[72 + 70 * WX + 30 * LAYER] === 1")
+    assert late.evaluate("window.__same") == 1
+    # The watcher's own connection drops: its page starts over and watches on, and that is no new play.
+    plays = []
+    late.on("request", lambda r: plays.append(r.url) if "/api/plays" in r.url else None)
+    mine = host.evaluate("rooms.members.find(m => m.name === 'Onni').id")  # rooms.me there is the followed player's
+    relay.blocked.add(mine)
+    for r in relay.rooms.values():
+        close(r["socks"][mine], 1001, "")
+    late.wait_for_function("!rooms.connected")
+    host.evaluate("setBlock(G.w, 73, 30, 70, 1)")
+    host.wait_for_timeout(300)
+    assert not host.evaluate("rooms.paused")
+    relay.blocked.discard(mine)
+    late.wait_for_function("!window.__same && window.AiPelitRooms?.watching && screenNow === 'play' && party?.ready"
+                           " && G.w.b[73 + 70 * WX + 30 * LAYER] === 1", timeout=20000)
+    late.wait_for_timeout(300)
+    assert plays == []
+    assert host.errors == guest.errors == late.errors == []

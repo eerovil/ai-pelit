@@ -227,3 +227,26 @@ test('each answer tells the phone its own nickname and the admin\'s word on it',
   await call('POST', '/api/admin/players', { id: A, name: 'Aino', status: 'rejected' }, ADMIN);
   assert.deepEqual((await state(A)).me, { name: 'Aino', status: 'rejected' });
 });
+
+test('the room a friend is in: only to a friend, only while it is there (#869)', async () => {
+  const { player, state, ask, answer, call, env } = setup();
+  await player(A, 'Aino'); await player(B, 'Bertta'); await player(C, 'Ceci');
+  await ask(A, PB); await answer(B, PA, true);
+  await ask(C, PB); // asked, not accepted
+  const say = (more) => call('POST', '/api/presence', { player: B, game: 'pilkki', version: 2, ...more });
+  const room = async () => (await state(A)).friends[0].room;
+  assert.equal((await say({ room: 'KISA' })).status, 200);
+  assert.equal(await room(), 'KISA');
+  assert.equal(JSON.stringify(await state(C)).includes('KISA'), false);
+  env.DB.raw.prepare('UPDATE presence SET at = ?').run(new Date(Date.now() - PLAYING_FOR - 1000).toISOString());
+  assert.equal(await room(), null); // not heard of for a while
+  await say({ room: 'kisa1' });
+  assert.equal(await room(), null); // not a code
+  await say({ room: 'KISA' }); await say({});
+  assert.equal(await room(), null); // left the room, or an older page
+  await call('POST', '/api/presence', { player: B, room: 'KISA' });
+  assert.equal(await room(), null); // on the shelf
+  await say({ room: 'KISA' });
+  await call('DELETE', '/api/friends', { player: A, pid: PB });
+  assert.equal(JSON.stringify(await state(A)).includes('KISA'), false);
+});

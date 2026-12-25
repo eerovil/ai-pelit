@@ -111,6 +111,33 @@ def test_making_and_joining_a_room_moves_onto_the_room_page(phones):
     assert host.errors == guest.errors == []
 
 
+def test_a_third_phone_watches_in_the_frame_and_plays_the_next_round(phones):
+    """#869: joining mid-round on the room page; one connection and one call all the way through."""
+    host, code = make_room(phones)
+    guest = join(phones, "Aino", code)
+    host.wait_for_function(f"{ROOMS}.members.filter(m => m.on).length === 2")
+    game(host).locator("#aipr-start").click()
+    guest.wait_for_function(f"{DEMO}.phase === 'play'")
+    late = join(phones, "Iida", code)
+    late.wait_for_function(f"{ROOMS}?.watching && {DEMO}.phase === 'play' && {DEMO}.clock > 0")
+    assert "Katsot: Aino" in game(late).locator("#aipr-watch").inner_text()
+    late.evaluate("window.__mark = 1")
+    sockets = late.evaluate("window.__sockets")
+    host.evaluate("document.getElementById('game').contentWindow.end()")
+    late.wait_for_function(f"{ROOMS} && !{ROOMS}.watching && {ROOMS}.inRoom && {ROOMS}.connected", timeout=12_000)
+    game(host).locator("#aipr-start").click()
+    for page in (host, guest, late):
+        page.wait_for_function(f"{DEMO}?.phase === 'play' && {ROOMS}.players.length === 3")
+    assert late.evaluate("[window.__mark, window.__sockets]") == [1, sockets]
+    # The room closes while a phone watches: the game's own page says so.
+    last = join(phones, "Onni", code)
+    last.wait_for_function(f"{ROOMS}?.watching")
+    host.evaluate(f"{ROOMS}.leave()")
+    last.wait_for_url(re.compile(r"/games/huonetesti/v2/"), timeout=9000)
+    last.wait_for_function("document.getElementById('aipr-err')?.textContent === 'Huone suljettiin.'")
+    assert host.errors == guest.errors == late.errors == last.errors == []
+
+
 def test_a_switch_changes_only_the_frame_and_keeps_the_call(phones):
     host, code = make_room(phones)
     guest = join(phones, "Aino", code)
