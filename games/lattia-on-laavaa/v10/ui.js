@@ -38,7 +38,7 @@ let outfit = null;
 if (window.AiPelitAsut3d && window.AiPelitOutfits) {
   outfit = AiPelitAsut3d.setup({
     default: 'haalari', button: 'asu',
-    change(o) { outfit = o; if (me) me.o = o.id; if (typeof sendOutfit === 'function') sendOutfit(); },
+    change(o) { outfit = o; if (me && mode !== 'watch') me.o = o.id; if (typeof sendOutfit === 'function') sendOutfit(); },
   });
 } else { const b = document.getElementById('asu'); if (b) b.hidden = true; }
 const outfitId = () => outfit ? outfit.id : '';
@@ -91,6 +91,7 @@ let net = null;      // the round with friends (net.js), null alone
 let soloWon = false; // alone: every computer kid fell before me
 const FILL_TO = 6;
 function soloRound() {
+  netRoom = 0;
   const players = [{ id: 'me', name: 'Sinä', kind: 'me', col: 0, o: outfitId() }];
   for (let i = 1; i < FILL_TO; i++) players.push({ id: 'cpu' + i, name: CPU_NAMES[(i + roomN * 3) % CPU_NAMES.length], kind: 'cpu', col: i });
   world = newWorld(roomN, players, (Date.now() % 1e9) >>> 0);
@@ -228,6 +229,7 @@ let mw = null;
 function menuWorld() { if (!mw || mw.level !== roomN) { mw = newWorld(roomN, [], 1); mw.rt = -1; } return mw; }
 function showEnd() {
   mode = 'end';
+  if (!result.net) obstacleFriends.finish(lavaSummary(result));
   hideAll(); $('end').hidden = false;
   const r = result;
   if (r.net) {
@@ -251,10 +253,10 @@ function showEnd() {
   sfx(r.won ? 'voitto' : 'tappio', { vol: 0.3 });
 }
 function esc(s) { return String(s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]); }
-$('go').addEventListener('click', () => { sfx('valinta', { vol: 0.3 }); soloRound(); });
-$('again').addEventListener('click', () => { sfx('valinta', { vol: 0.3 }); if (result && result.net) backRoom(); else soloRound(); });
-$('friends').addEventListener('click', () => { sfx('valinta', { vol: 0.3 }); if (window.AiPelitRooms) AiPelitRooms.open(); });
-$('toMenu').addEventListener('click', () => { sfx('valinta', { vol: 0.3 }); showMenu(); });
+$('go').addEventListener('click', () => { sfx('valinta', { vol: 0.3 }); obstacleFriends.start(soloRound); });
+$('again').addEventListener('click', () => { sfx('valinta', { vol: 0.3 }); if (result && result.net) backRoom(); else obstacleFriends.start(soloRound); });
+$('friends').addEventListener('click', () => { sfx('valinta', { vol: 0.3 }); obstacleFriends.room(); });
+$('toMenu').addEventListener('click', () => { sfx('valinta', { vol: 0.3 }); AiPelitRooms.detachSolo(); showMenu(); });
 
 // ---- The 2D layer: time, kids left, the countdown, the stick, the buttons, names ----
 function shadowText(t, x, y, size, col, align, weight) {
@@ -325,7 +327,7 @@ function drawHUD(w, clock) {
   }
   shadowText('Töni', b.shove.x, b.shove.y, 15, '#fff', 'center', 900);
   if (tutorial && w.rt < 7) {
-    const ty = LAND ? SAFE_T + 52 : SAFE_T + 56;
+    const ty = SAFE_T + (RM.streaming ? 96 : LAND ? 52 : 56);
     shadowText('Vedä sormella: juokse', W / 2, ty, 15, '#fff', 'center', 700);
     shadowText('Hyppy: huonekalulta toiselle · Töni: tönäise', W / 2, ty + 20, 14, '#fff', 'center', 700);
   }
@@ -354,7 +356,7 @@ function draw(clock) {
     shadowText('Puhelimesi ei osaa piirtää 3D-kuvaa', W / 2, H * 0.3, 17, '#ffd166', 'center', 800);
   }
   if (mode === 'netwait') shadowText('Odotetaan muita…', W / 2, H * 0.4, 20, '#fff', 'center', 800);
-  if (world && (mode === 'play' || mode === 'netplay')) drawHUD(world, clock);
+  if (world && (mode === 'play' || mode === 'netplay' || mode === 'watch')) drawHUD(world, clock);
 }
 
 // ---- The main loop ----
@@ -372,8 +374,8 @@ function frame(now) {
     if (result) { endT += dt; if (endT > 1.2) showEnd(); }
   }
   soundsOf(mode === 'play' || mode === 'netplay' ? world : null);
-  draw(clock);
-  document.body.classList.toggle('playing', mode === 'play' || mode === 'netplay' || mode === 'netwait');
+  draw(mode === 'watch' ? world.sceneTime : clock);
+  document.body.classList.toggle('playing', mode === 'watch' || mode === 'play' || mode === 'netplay' || mode === 'netwait');
 }
 resize();
 if (window.AiPelitRooms && AiPelitRooms.inRoom) hideAll();

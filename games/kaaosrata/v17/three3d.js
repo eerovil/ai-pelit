@@ -280,10 +280,12 @@ window.K3D = { ready: false, failed: false, fail() { K3D.failed = true; const b 
         const fall = r.fall > 0, s = fall ? Math.max(0.05, 1 - r.fall * 0.85) : 1;
         o.g.position.set(r.x, r.z, -r.y); o.g.scale.setScalar(s);
         const v = Math.hypot(r.vx, r.vy);
-        if (v > 0.4) {
+        if (race.mode === 'watch') o.head = r.heading;
+        else if (v > 0.4) {
           const want = Math.atan2(-r.vx, r.vy);
           let d = want - o.head; d = Math.atan2(Math.sin(d), Math.cos(d)); o.head += d * 0.25;
         }
+        r.heading = o.head;
         o.g.rotation.y = o.head;
         o.tilt.rotation.z = r.stun > 0 ? Math.sin(r.ph * 3 + r.stun * 30) * 0.3 : Math.sin(r.ph) * 0.06;
         o.tilt.rotation.x = -Math.min(0.25, v * 0.03);
@@ -321,7 +323,9 @@ window.K3D = { ready: false, failed: false, fail() { K3D.failed = true; const b 
       const wideView = w > h;
       const tx = follow ? (follow.fall > 0 ? 0 : follow.x * 0.55) : 0;
       const th = follow ? (follow.fall > 0 ? baseAt(0, CPS[follow.cp]) : Math.max(follow.z, baseAt(follow.x, follow.y) - 0.5)) : 0;
-      cx += (tx - cx) * 0.1; ch += (th - ch) * 0.08;
+      if (race?.mode === 'watch') [cx, ch] = race.chase || [tx, th];
+      else { cx += (tx - cx) * 0.1; ch += (th - ch) * 0.08; }
+      K3D.chase = [cx, ch];
       cam.fov = wideView ? 52 : 74;
       const back = wideView ? 7.5 : 7, up = wideView ? 5.2 : 6.6;
       cam.position.set(cx, ch + up, -(camY - back));

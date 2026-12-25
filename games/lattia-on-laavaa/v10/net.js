@@ -286,9 +286,9 @@ function toSolo() {
 }
 
 // ---- The room screen: the host picks the room of the home ----
-let roomEl = null;
+let roomEl = null, roomBox = null;
 function roomControls() {
-  if (!RM || !RM.extra || !RM.inRoom) return;
+  if (!RM || !RM.extra || !RM.inRoom || RM.watchingSolo || RM.soloSession) return;
   if (!roomEl) {
     const css = document.createElement('style');
     css.textContent = '#lol-room{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin:2px 0 4px}' +
@@ -314,8 +314,9 @@ function roomControls() {
       ab.addEventListener('click', () => AiPelitOutfits.open());
       box.appendChild(ab);
     }
-    RM.extra(box);
+    roomBox = box;
   }
+  if (!roomBox.isConnected) RM.extra(roomBox);
   const pick = netRoom || roomN;
   if (RM.isHost) roomEl.innerHTML = ROOMS.map((R, i) => `<button data-r="${i + 1}"${i + 1 === pick ? ' class="on"' : ''}>${R.name}</button>`).join('');
   else {
@@ -324,8 +325,11 @@ function roomControls() {
   }
 }
 
+const obstacleFriends = installLavaFriends();
 if (RM) {
-  RM.on('start', netStart);
+  RM.on('start', s => {
+    if (!obstacleFriends.viewing) netStart(s);
+  });
   RM.on('message', (m, from) => {
     if (!net || !m || m.round !== net.round) return;   // another round's message
     if (RM.isHost) {

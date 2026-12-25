@@ -63,7 +63,10 @@
     <span class="more">Hyppää kuilujen yli ja ylemmille tasoille, ja tähtää laskeutuminen. Väistä korkeat portit ja heilurit.</span>
     Ensimmäinen maalissa voittaa!</p>
 </div>
-<script src="../../../rooms.js" data-game="kaaosrata" data-min="2" data-max="8"></script>
+<script src="../../../rooms.js" data-game="kaaosrata" data-resume-stream data-min="2" data-max="8"></script>
+<script src="../../../lib/pelikaverit-1/menu.js"></script>
+<script src="../../../lib/vuorokaverit-1/view.js"></script>
+<script src="watch.js"></script>
 <!-- v4 (#337): aanet-4, without the crowd sounds (applause, shouting, "ooh", the cheer)
      and with the loudest sounds quieter -->
 <!-- v5 (#355): aanet-5, where the sounds Eero found too loud are softer or swapped for softer ones -->
@@ -102,7 +105,7 @@ const hamX = (h,t) => HAM_A * Math.sin(h.w*t+h.ph);
 const boardId = () => course.board || course.id;
 // v10 (#493): every course's record is its own board's; v9's (the older layout's) stays shown under it.
 const recordKey = () => 'ennatys:' + boardId();
-function useCourse(id) {
+function useCourse(id, viewing = false) {
   course = RADAT.find(c => c.id === id) || RADAT[0];
   ({fin:FIN,limit:LIMIT,floors:FLOORS,mov:MOV,discs:DISCS,sweepers:SWEEPERS,pushers:PUSHERS,bumpers:BUMPERS,hammers:HAMMERS,cps:CPS,sections:SECTIONS,path:PATH,belts:BELTS,tiles:TILES} = course);
   FLOORS_FAR_FIRST = FLOORS.slice().sort((a,b) => b.y0-a.y0);
@@ -112,6 +115,7 @@ function useCourse(id) {
   for (const o of PUSHERS) o.base = baseAt(0, o.y);
   for (const o of BUMPERS) o.base = o.h ?? baseAt(o.x, o.y);
   for (const o of HAMMERS) o.base = baseAt(0, o.y);
+  if (viewing) return;
   best = load(recordKey(), null);
   if (window.AiPelitScores) AiPelitScores.board(boardId(), course.name);
 }
@@ -244,7 +248,7 @@ let outfit = window.AiPelitAsut3d ? AiPelitAsut3d.setup({ default: 'punainen', b
 if (!outfit || (window.K3D && K3D.failed)) document.getElementById('asu').hidden = true;
 // The outfit a runner wears: mine is the one picked here, a friend's the id their phone sent (the first in the set
 // until it has been heard), a computer runner's none.
-const outfitOf = r => !outfit || r.bot ? null : r === me ? outfit : AiPelitOutfits.get(r.o);
+const outfitOf = r => !outfit || r.bot ? null : r === me && race?.mode !== 'watch' ? outfit : AiPelitOutfits.get(r.o);
 
 function soloRace() {
   const skill = Math.min(1, 0.3 + 0.08 * (level - 1));
@@ -485,16 +489,18 @@ function standings() {
     .map(r => ({ id: r.id, name: r.name, fin: r.fin, color: r.color }));
 }
 // The race ends once every person is in, 30 s after the first one, or at the time limit.
-function over() {
-  const people = race.runners.filter(r => !r.bot);
-  return race.clock > LIMIT || (race.firstFin !== null && race.clock > race.firstFin + race.late) ||
-    (people.every(r => r.fin !== null) && race.clock > Math.max(...people.map(r => r.fin)) + 2.5);
+function over(state = race, limit = LIMIT, people = state.runners.filter(r => !r.bot)) {
+  return state.clock > limit || (state.firstFin !== null && state.clock > state.firstFin + state.late) ||
+    (people.every(r => r.fin !== null) && state.clock > Math.max(...people.map(r => r.fin)) + 2.5);
 }
 
 // ---------- Playing with friends ----------
 // Every phone runs its own player and sends it to the host; the host moves the bots, sends
 // everyone's players back, and ends the race. The obstacles move by the race clock alone.
+const obstacleFriends = installRaceFriends();
 R.on('start', s => {
+  if (obstacleFriends.viewing) return;
+  updateRoomCourse();
   const rs = s.players.map((p, i) => runner(p.id, p.name, COLORS[i % COLORS.length], p.id === R.me ? 'me' : 'net'));
   for (let i = rs.length, k = 0; i < 6; i++, k++) {
     rs.push(runner('b' + k, FOES[k], COLORS[i % COLORS.length], R.isHost ? 'cpu' : 'net', true, 0.45 + 0.08 * k));
@@ -560,11 +566,11 @@ R.on('message', (m, from) => {
   if (m.t === 'end') { useCourse(m.c); finish(m.res); }
 });
 R.on('hello', id => { if (race && race.mode === 'net' && race.phase !== 'done') R.send(hostState(), id); });
-R.on('continue', ids => { if (race) race.runners.forEach(r => { if (ids.includes(r.id)) r.kind = 'cpu'; }); });
-R.on('back', id => { if (race) race.runners.forEach(r => { if (r.id === id && r.kind === 'cpu') { r.kind = 'net'; r.ix = r.iy = 0; r.tr.reset(); r.ts = r.hd = null; } }); });
-R.on('lobby', () => { race = null; });
-R.on('leave', () => { race = null; showMenu(); });
-R.on('menu', () => { race = null; showMenu(); });
+R.on('continue', ids => { if (race?.mode === 'net') race.runners.forEach(r => { if (ids.includes(r.id)) r.kind = 'cpu'; }); });
+R.on('back', id => { if (race?.mode === 'net') race.runners.forEach(r => { if (r.id === id && r.kind === 'cpu') { r.kind = 'net'; r.ix = r.iy = 0; r.tr.reset(); r.ts = r.hd = null; } }); });
+R.on('lobby', () => { race = null; me = null; });
+R.on('leave', () => { race = me = null; showMenu(); });
+R.on('menu', () => { race = me = null; showMenu(); });
 
 function hostTick(dt) {
   race.sendT -= dt;
@@ -608,6 +614,7 @@ function finish(res) {
     if (t !== null && window.AiPelitScores) AiPelitScores.submit(t);
   }
   race.mine = mine; race.time = t; race.won = won;
+  if (race.mode === 'solo') obstacleFriends.finish(raceSummary(res));
 }
 function afterResults() {
   const res = race.results, mine = race.mine, t = race.time, won = race.won;
@@ -634,7 +641,7 @@ function putBack(kept) { for (const [r, x0, y0, z0, f0] of kept) { r.x = x0; r.y
 let lastT = performance.now();
 function frame(now) {
   const dt = Math.min(0.05, (now - lastT) / 1000); lastT = now;
-  if (race) tick(dt);
+  if (race && race.mode !== 'watch') tick(dt);
   const kept = asDrawn();
   draw();
   putBack(kept);
@@ -721,10 +728,11 @@ let sx, sy;
 function rr(x0, y0, w, h, r) { x.beginPath(); x.roundRect(x0, y0, w, h, r); }
 
 function draw() {
+  if (obstacleFriends.viewing && !race) { x.clearRect(0, 0, c.width, c.height); return; }
   x.setTransform(DPR, 0, 0, DPR, 0, 0);
   const t = race ? race.clock : performance.now() / 1000;
   const follow = me || (race && race.runners[0]);
-  if (follow) camY += ((follow.fall > 0 ? CPS[follow.cp] : follow.y) - camY) * 0.12;
+  if (follow && race?.mode !== 'watch') camY += ((follow.fall > 0 ? CPS[follow.cp] : follow.y) - camY) * 0.12;
   const ox = W / 2, oy = H * (wide ? 0.74 : 0.64);
   sx = wx => ox + wx * sc; sy = wy => oy - (wy - camY) * sc;
   if (window.K3D && !K3D.failed) {
@@ -906,7 +914,7 @@ function drawRunner(r) {
   if (fall) return;
   x.font = (r === me ? '800 13px' : '600 10px') + ' system-ui'; x.textAlign = 'center';
   x.lineWidth = 3; x.strokeStyle = 'rgba(0,0,0,.55)';
-  const label = r === me ? '▼ Sinä' : r.name;
+  const label = r === me ? (race.mode === 'watch' ? '▼ Pelaaja' : '▼ Sinä') : r.name;
   x.strokeText(label, px, by - bh * 1.6 - 5);
   x.fillStyle = r === me ? '#ffd166' : '#fff'; x.fillText(label, px, by - bh * 1.6 - 5);
 }
@@ -920,7 +928,7 @@ function drawNames3d() {
     if (!p || p.y < -20 || p.y > H + 20) continue;
     x.font = (r === me ? '800 13px' : '600 10px') + ' system-ui'; x.textAlign = 'center';
     x.lineWidth = 3; x.strokeStyle = 'rgba(0,0,0,.55)';
-    const label = r === me ? '▼ Sinä' : r.name;
+    const label = r === me ? (race.mode === 'watch' ? '▼ Pelaaja' : '▼ Sinä') : r.name;
     x.strokeText(label, p.x, p.y); x.fillStyle = r === me ? '#ffd166' : '#fff'; x.fillText(label, p.x, p.y);
   }
 }
@@ -1001,8 +1009,9 @@ function setStick() {
   if (m < 0.15) { dx = dy = 0; } else if (m > 1) { dx /= m; dy /= m; }
   input.x = dx; input.y = dy;
 }
-function press() { unlock(); if (race && me && race.phase !== 'done') jump(me); }
+function press() { if (R.watching) return; unlock(); if (race && me && race.phase !== 'done') jump(me); }
 c.addEventListener('pointerdown', e => {
+  if (R.watching) return;
   e.preventDefault(); unlock();
   const b = jumpBtn();
   if (Math.hypot(e.clientX - b.x, e.clientY - b.y) < b.r + 16) { press(); jumpFlash = 0.12; return; }
@@ -1026,6 +1035,7 @@ addEventListener('keydown', e => {
 addEventListener('keyup', e => { keys[e.key] = false; setStick(); });
 
 function drawControls() {
+  if (R.watching) return;
   if (!race || race.phase === 'done') return;
   const b = jumpBtn();
   jumpFlash = Math.max(0, jumpFlash - 1 / 60);
@@ -1082,8 +1092,8 @@ function showMenu(result, cls) {
   }
   menu.classList.remove('hidden');
 }
-document.getElementById('go').addEventListener('click', () => { unlock(); soloRace(); });
-document.getElementById('multi').addEventListener('click', () => { unlock(); R.open(); });
+document.getElementById('go').addEventListener('click', () => { unlock(); obstacleFriends.start(soloRace); });
+document.getElementById('multi').addEventListener('click', () => { unlock(); obstacleFriends.room(); });
 useCourse(load('rata','main'));
 resize();
 showMenu();
@@ -1100,9 +1110,15 @@ roomPrev.textContent='‹'; roomNext.textContent='›';
 roomPrev.setAttribute('aria-label','Edellinen rata'); roomNext.setAttribute('aria-label','Seuraava rata');
 roomPrev.onclick=()=>{if(R.isHost) chooseCourse(-1);}; roomNext.onclick=()=>{if(R.isHost) chooseCourse(1);};
 roomPicker.append(roomPrev,roomName,roomNext);
-function updateRoomCourse() { roomPicker.hidden = !R.isHost; roomPicker.style.display=R.isHost?'flex':'none'; roomName.textContent=course.name; }
+function updateRoomCourse() {
+  const ordinary = !R.watchingSolo && !R.soloSession;
+  if (ordinary && !roomPicker.isConnected) R.extra(roomPicker);
+  roomPicker.hidden = !ordinary || !R.isHost;
+  roomPicker.style.display = roomPicker.hidden ? 'none' : 'flex';
+  roomName.textContent = course.name;
+}
 R.on('peers',updateRoomCourse); R.on('lobby',updateRoomCourse);
-R.extra(roomPicker); updateRoomCourse();
+updateRoomCourse();
 
 requestAnimationFrame(frame);
 </script>
