@@ -1746,3 +1746,19 @@ def test_v7_a_v6_run_goes_on_once_moved_to_the_bigger_world(site, context):
     page.wait_for_function("!document.getElementById('menu').hidden")
     assert page.locator("#resume").is_hidden()
     assert page.errors == []
+
+
+def test_blocked_storage_and_web_locks_allow_memory_only_play(site, context):
+    context.add_init_script("""{
+      function denied() { throw new DOMException('Site data blocked', 'SecurityError'); }
+      Object.defineProperty(window, 'localStorage', { get: denied });
+      Object.defineProperty(navigator, 'locks', { value: { request: async () => denied() } });
+    }""")
+    page = open_game(site, context)
+    page.set_default_timeout(4000)
+    new_game(page, level=2)
+    assert page.evaluate("G.lvl === 2 && !wroteSave && !!R.soloSession")
+    page.click("#pause")
+    page.click("#continue")
+    page.wait_for_function("G.dive.t > 0 && !paused")
+    assert page.errors == []

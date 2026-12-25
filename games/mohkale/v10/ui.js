@@ -49,7 +49,8 @@ function inRoom() { return typeof NET !== 'undefined' && !!NET; }
 // Serialize competing starts, in particular two results tabs replaying
 // into the same empty slot. Never wait for a room while holding the lock.
 function claim(action) {
-  if (!navigator.locks) return action();
+  // Blocking site data can also deny Web Locks. Memory-only play has no shared slot.
+  if (slot() === undefined || !navigator.locks) return action();
   return navigator.locks.request(KEY + SAVE, action);
 }
 function slot() {
