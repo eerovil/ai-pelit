@@ -222,3 +222,43 @@ def test_the_end_reaches_both_phones_once(phones):
     host.click("#again")
     host.wait_for_function("!net && document.getElementById('aipr-start')", timeout=5000)
     assert host.errors == guest.errors == []
+
+
+def test_a_phone_that_comes_to_watch_sees_the_rally_go_on(phones):
+    """#869: no replay when it joins; then it draws the hits of both ends, the bats and the score."""
+    host, guest = room(phones)
+    # Nobody misses: both bats stand where the ball comes.
+    follow = """setInterval(() => { const f = game && game.flight; if (f && !f.over && f.by !== view && finger === null) {
+      bats[view].tx = f.ball.x; } }, 4)"""
+    code = host.evaluate("AiPelitRooms.code")
+    for p in (host, guest):
+        p.evaluate(follow)
+    server = host if host.evaluate("game.sv") == 0 else guest
+    r = host.evaluate("net.r")
+    late = phones("Testi3")
+    late.click("#friends")
+    late.fill("#aipr-codeIn", code)
+    serve(server)
+    host.wait_for_function("game.flight")
+    host.evaluate("window.replays = 0; { const real = hostReplay; hostReplay = () => { if (net.wantReplay) replays++; real(); }; } 0")
+    late.click("#aipr-joinBtn")
+    late.wait_for_function("AiPelitRooms.watching && net && net.watch && game")
+    late.evaluate("window.hits = []; { const real = takeLaunch; takeLaunch = m => { hits.push([m.by, m.n]); real(m); }; } 0")
+    # Rally after rally, until it has heard hits from both ends.
+    for _ in range(8):
+        if late.evaluate("new Set(hits.map(h => h[0])).size") == 2:
+            break
+        for p, side in ((host, 0), (guest, 1)):
+            p.evaluate(f"game && game.ph === 'serve' && game.sv === {side} && game.wait <= 0 && netCanPlay() && tryServe(view, 0)")
+        host.wait_for_timeout(700)
+    assert late.evaluate("new Set(hits.map(h => h[0])).size") == 2
+    assert host.evaluate("replays") == 0 and host.evaluate("net.r") >= r
+    # The guest's bat moves on the watcher too, and the score is the host's.
+    guest.evaluate("setInterval(() => { bats[1].tx = 0.31; }, 1)")
+    late.wait_for_function("Math.abs(bats[1].x - 0.31) < 0.02")
+    host.evaluate("hostPoint(1)")
+    score = host.evaluate("JSON.stringify(game.sc)")
+    late.wait_for_function(f"JSON.stringify(game.sc) === '{score}'")
+    assert "Sinä" not in late.evaluate("names")
+    assert not late.evaluate("netCanPlay() || judgeHere(1)")
+    assert host.errors == guest.errors == late.errors == []

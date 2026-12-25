@@ -130,6 +130,7 @@ def room(site, browser, names=("Eero", "Aino", "Ville"), saves=None, w=360, h=74
         page.evaluate(RUN)
         pages.append(page)
     host, guests = pages[0], pages[1:]
+    host.relay = relay  # for a phone that comes later (#869)
     host.click("#multi")
     host.click("#aipr-create")
     host.wait_for_function("AiPelitRooms.isHost && AiPelitRooms.members.length === 1")
@@ -1228,3 +1229,44 @@ def test_a_state_bigger_than_the_room_s_message_limit_reaches_a_friend_in_parts(
     # And the next, smaller change still arrives after it.
     host.evaluate("delete G.s.pad; G.s.crates[0].w = 'sub'; save()")
     aino.wait_for_function("!G.s.pad && G.s.crates[0].w === 'sub'")
+
+
+def watcher(browser, site, relay_page, name="Onni"):
+    """A third phone that joins the running round of relay_page's room and watches it (#869)."""
+    ctx = browser.new_context(viewport={"width": 360, "height": 740}, is_mobile=True, has_touch=True)
+    _opened.append(ctx)
+    ctx.add_init_script(f"localStorage.setItem('ai-pelit:_pelaaja:nimi', {json.dumps(json.dumps(name))})")
+    page = ctx.new_page()
+    page.errors = []
+    page.on("pageerror", lambda e: page.errors.append(str(e)))
+    relay_page.relay.attach(page)
+    page.goto(site.url + URL)
+    page.wait_for_function("window.drawn === true")
+    page.click("#multi")
+    page.fill("#aipr-codeIn", relay_page.evaluate("AiPelitRooms.code"))
+    page.click("#aipr-joinBtn")
+    return page
+
+
+def test_a_phone_that_comes_to_watch_makes_nobody_let_go(site, browser):
+    """#869: the followed player keeps the crate in hand and the helm; the watcher sees both."""
+    host, aino = room(site, browser, names=("Eero", "Aino"))
+    close_cards(host, aino)
+    host.evaluate("const c = G.s.crates[0]; c.w = 'sub'; c.x = 2.4; c.y = LOW; c.f = 0; save()")
+    aino.wait_for_function("G.s.crates[0].w === 'sub'")
+    stand(aino, "varasto")
+    aino.evaluate("crew.x = 2.4; drawHud()")
+    aino.wait_for_function("document.querySelector('#act').textContent.startsWith('📦 Nosta')")
+    aino.click("#act")
+    host.wait_for_function("G.s.crates[0].w === 'held'")
+    aino.wait_for_function("!!myCrate()")
+    me = aino.evaluate("AiPelitRooms.me")
+    host.evaluate(f"net.helm = '{me}'; window.modes = []; const o = net.others['{me}'];"
+                  "window.modeWatch = setInterval(() => modes.push(o.mode, G.s.crates[0].w, net.helm), 5)")
+    late = watcher(browser, site, host)
+    late.wait_for_function("AiPelitRooms.watching && G.s && G.mode !== 'wait' && G.s.crates[0].w === 'held'")
+    late.wait_for_function(f"net.helm === '{me}'")
+    host.wait_for_timeout(500)
+    assert host.evaluate("[...new Set(modes)].sort()") == sorted({"held", me, aino.evaluate("G.mode")})
+    assert aino.evaluate("!!myCrate()")
+    assert host.errors == aino.errors == late.errors == []

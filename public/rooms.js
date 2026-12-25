@@ -171,9 +171,10 @@
     if (!as) return sendRaw({ t: '_wait', to: id });
     sendRaw({ t: '_watch', to: id, as: as, round: net.round.id, players: net.round.players });
     // The game sends the round to a phone that says hello. Under the watcher's own id that touches
-    // nobody's player; a game that answers only a phone in the round is asked for the followed one.
+    // nobody's player, and the game hears whose view it gets; a game that answers only a phone in
+    // the round is asked for the followed one.
     askedFor = id; answered = false;
-    fire('hello', id);
+    fire('hello', id, as);
     if (!answered) fire('hello', as);
     askedFor = '';
   }

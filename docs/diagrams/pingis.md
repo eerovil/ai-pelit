@@ -61,8 +61,8 @@ flowchart TD
 
 ## Boxes
 
-- **Kone pelaa toista päätä valitulla tasolla**: `cpuBrain()`, `cpuThink()` and `cpuServes()` in `games/pingis/v3/ai.js`, with the level's reaction time, speed, aim error and misses from `LEVELS` in `world.js` (Helppo, Keskitaso, Vaikea).
-- **Huone, 2 puhelinta: tekijä on isäntä ja pitää pisteet**: `netStart()` in `games/pingis/v3/net.js`; the host is side 0, the friend side 1, and each phone's camera is behind its own end (`placeCamera()` in `draw3d.js`). The friend's bat glides through `lib/sulava-1` (`glide()`).
+- **Kone pelaa toista päätä valitulla tasolla**: `cpuBrain()`, `cpuThink()` and `cpuServes()` in `games/pingis/v9/ai.js`, with the level's reaction time, speed, aim error and misses from `LEVELS` in `world.js` (Helppo, Keskitaso, Vaikea).
+- **Huone, 2 puhelinta: tekijä on isäntä ja pitää pisteet**: `netStart()` in `games/pingis/v9/net.js`; the host is side 0, the friend side 1, and each phone's camera is behind its own end (`placeCamera()` in `draw3d.js`). The friend's bat glides through `lib/sulava-1` (`glide()`).
 - **⏸ kesken pelin?**: alone only, before the last point (`canPause()`: `mode === 'play'`, no `net`, not `game.over`), the ⏸ button in the top-right corner, or the page being hidden (`visibilitychange`), calls `pauseGame()` in `ui.js`; a saved game reopened (`readSolo()`) starts on the pause screen too: `mode` becomes `'paused'`, so `frame()` stops calling `playFrame()` and the ball stays where it was. In a room the button is not shown; the "‹ Pelit" chip is the way out there.
 - **Valikkoon, keskeneräinen peli pois, ei voittoa eikä tappiota**: `quitGame()` drops `ai-pelit:pingis:kesken` and calls `showMenu()`; `ai-pelit:pingis:voitot` is not touched. 
 - **Peli jatkuu siitä mihin jäi**: `resumeGame()` sets `mode` back to `'play'`; the ball goes on from where it stopped, and the bat jumps to the finger without a swing (`bats[view].jump`).
