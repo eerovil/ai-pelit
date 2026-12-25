@@ -4,8 +4,8 @@ function contactShadows(T,scene,layer) {
   const c=document.createElement('canvas');
   c.width=c.height=64;
   const ctx=c.getContext('2d'), gradient=ctx.createRadialGradient(32,32,0,32,32,32);
-  gradient.addColorStop(0,'rgba(24,22,44,.53)');
-  gradient.addColorStop(.58,'rgba(24,22,44,.28)');
+  gradient.addColorStop(0,'rgba(20,18,42,.65)');
+  gradient.addColorStop(.58,'rgba(20,18,42,.39)');
   gradient.addColorStop(1,'rgba(24,22,44,0)');
   ctx.fillStyle=gradient;
   ctx.fillRect(0,0,64,64);
@@ -27,7 +27,7 @@ function contactShadows(T,scene,layer) {
       scene.add(batch);
     }
     batch.count=0;
-    const add=(o,width=1.65,length=1.42)=>{
+    const add=(o,width=2.15,length=1.82)=>{
       if(!o.visible) return;
       const s=o.scale.x;
       m.makeRotationY(o.facing?.yaw||0).scale(scale.set(width*s,1,length*s));
@@ -40,7 +40,7 @@ function contactShadows(T,scene,layer) {
     for(const {actor} of helpers) add(actor);
     for(const b of beasts.values()){
       const r=b.userData.radius;
-      add(b,1+r*1.9,1.3+r*2.35);
+      add(b,1.65+r*2.45,1.8+r*2.9);
     }
     batch.visible=batch.count>0;
     batch.instanceMatrix.needsUpdate=true;

@@ -835,7 +835,7 @@ window.THREE_LIB.then(T => {
     const fall=ease(m.fall), hit=Math.sin(Math.PI*m.hit/.3)*(1-fall);
     const leap=Math.sin(Math.PI*clamp(h.dodge/HERO.dodge,0,1));
     // One half-cycle covers the planted foot's travel under the hips.
-    if(!h.dodge && distance<1) m.phase+=distance*Math.PI/(.84*f.scale.x);
+    if(!h.dodge && distance<1) m.phase+=distance*Math.PI/(.72*f.scale.x);
     m.speed+=(clamp(Math.min(move||0,distance/Math.max(.001,dt*1.6)),0,1)-m.speed)*mix;
     const run=m.speed*(1-leap)*(1-fall), stride=Math.sin(m.phase)*run;
     const breath=Math.sin(t*2.7), kind=Saga.kind(h.path||h);
@@ -847,7 +847,7 @@ window.THREE_LIB.then(T => {
     const thrust=kind===3?Math.max(attack,cast):0;
     // The staff cancels arm rotation, so smooth its own tilt between snapshots.
     m.thrust+=clamp(thrust-m.thrust,-20*dt,20*dt);
-    let pitch=.14*run+.022*breath, yaw=-.19*stride, tilt=0;
+    let pitch=.14*run+.022*breath, yaw=-.25*stride, tilt=0;
     let right=.62*stride, left=-.65*stride, rz=.12, lz=-.12;
     let elbow=-.42-.35*run, free=-.35-.35*run, brace=0;
     if(kind===2){
@@ -906,7 +906,7 @@ window.THREE_LIB.then(T => {
     for(const side of [-1,1]){
       const thigh=side>0?J.legR:J.legL, shin=side>0?J.kneeR:J.kneeL;
       const phase=m.phase+(side<0?Math.PI:0);
-      const reach=.42*run*2/Math.PI*Math.asin(Math.sin(phase));
+      const reach=.36*run*2/Math.PI*Math.asin(Math.sin(phase));
       const lift=Math.max(0,Math.cos(phase))*run;
       const knee=.08+1.24*lift+.28*brace+
         (side>0?1.52:.63)*leap+.45*hit+.48*fall;
@@ -919,7 +919,7 @@ window.THREE_LIB.then(T => {
     }
     // Pivot around the hips rather than sending the head a metre ahead.
     const p=J.body.position;
-    p.y+=(.018*breath+run*(.05-.11*Math.sin(m.phase)**2)-.07*brace+
+    p.y+=(.018*breath+run*(.07-.145*Math.sin(m.phase)**2)-.07*brace+
       .24*leap*leap-.11*leap-.12*hit+.25*fall-p.y)*mix;
     p.z=-.66*Math.sin(J.body.rotation.x)*(1-fall);
     ranged(f,kind,h,pull,kick,m.thrust,age);
@@ -1079,13 +1079,17 @@ window.THREE_LIB.then(T => {
     const recoilPose=wolf && u.contact?1-ease(u.contact.age/.21):0;
     const rock=elk && stun?.34*dazed+.23*crash:stun?.25+.05*beat:act?(wolf?-.32:.18):
       (wolf?.37:-.21)*wind+.025*beat;
-    if(elk) u.body.rotation.z+=(.14*dazed*Math.sin(t*5)-u.body.rotation.z)*mix;
-    if(wolf) u.body.position.z+=(-.28*wind-.25*recoilPose-u.body.position.z)*mix;
+    if(elk) {
+      u.body.rotation.z+=(.14*dazed*Math.sin(t*5)-u.body.rotation.z)*mix;
+      // The trunk recoils over the feet. Keep the root at the collision point.
+      u.body.position.z=stun?-.53*Math.sin(Math.PI*clamp((2.4-f.t)/.32,0,1)):0;
+    }
+    if(wolf) u.body.position.z+=(-.38*wind-.25*recoilPose-u.body.position.z)*mix;
     u.body.rotation.x+=(rock-.38*recoilPose-u.body.rotation.x)*mix;
     if(u.crack) u.crack.visible=stun;
-    const rise=(u.crack && stun?-.88:0)+(wolf && act?.19:0)-(wolf?.23:.14)*wind-.19*crash+.03*beat+.07*Math.abs(Math.sin(u.walk));
+    const rise=(u.crack && stun?-.88:0)+(wolf && act?.19:0)-(wolf?.32:.14)*wind-.19*crash+.03*beat+.07*Math.abs(Math.sin(u.walk));
     u.body.position.y+=(rise-u.body.position.y)*mix;
-    u.body.scale.y+=((1-(wolf?.23:.09)*wind-.14*crash+(act?.05:0))-u.body.scale.y)*mix;
+    u.body.scale.y+=((1-(wolf?.33:.09)*wind-.14*crash+(act?.05:0))-u.body.scale.y)*mix;
     u.legs.forEach((leg,i)=>{
       const step=Math.sin(u.walk)*(i===0 || i===3?1:-1);
       const swing=wolf && act?(i<2?-.96:.87):step*Math.min(.59,gone/Math.max(.001,dt)*.18);
@@ -1537,24 +1541,24 @@ window.THREE_LIB.then(T => {
     const age=HERO.hit-h.swing;
     if(lastSwing!==h.swingId || lastCombo!==h.combo || age<lastAge || !sword.visible || Saga.kind(h.path)>=2 || h.swing<=0) samples.length=0;
     lastSwing=h.swingId; lastCombo=h.combo; lastAge=age;
-    if(sword.visible && Saga.kind(h.path)<2 && age>.025 && age<.19) {
+    if(sword.visible && Saga.kind(h.path)<2 && age>.015 && age<.2) {
       const tip=sword.localToWorld(new T.Vector3(0,1.14,0));
-      samples.push({tip,base:sword.localToWorld(new T.Vector3(0,.68,0)),t});
+      samples.push({tip,base:sword.localToWorld(new T.Vector3(0,.21,0)),t});
     }
-    while(samples.length>12 || samples.length && t-samples[0].t>.085) samples.shift();
+    while(samples.length>12 || samples.length && t-samples[0].t>.12) samples.shift();
     samples.forEach(({tip,base},i)=>{
       vertices.setXYZ(i*2,tip.x,tip.y,tip.z);
-      V.copy(tip).lerp(base,(i+.2)/samples.length);
+      V.copy(tip).lerp(base,(i+.45)/(samples.length-.55));
       vertices.setXYZ(i*2+1,V.x,V.y,V.z);
     });
     vertices.needsUpdate=true;
     trailGeo.setDrawRange(0,6*Math.max(0,samples.length-1));
     trail.visible=samples.length>1;
-    trail.material.color.set(h.combo===2?'#ff672b':'#ffb326');
-    trail.material.opacity=.85*clamp((.26-age)/.09,0,1);
+    trail.material.color.set(h.combo===2?'#ff5525':'#ff9b0a');
+    trail.material.opacity=.96*clamp((.26-age)/.09,0,1);
   }
   // Only the rendered body reacts. Never pause input, prediction or warning clocks.
-  const hot=new T.MeshBasicMaterial({color:'#fff3ba',toneMapped:false});
+  const hot=lam({emissive:'#ffbc78',emissiveIntensity:.58});
   const glint=join(Array.from({length:8},(_,i)=>{
     const a=i*Math.PI/4, length=i%2?.44:1;
     return [cone,i%2?'#ffffff':'#ffce72',-Math.sin(a)*length*.5,Math.cos(a)*length*.5,0,.105,length,.075,0,0,a];
@@ -1568,7 +1572,7 @@ window.THREE_LIB.then(T => {
     if(u && !u.fall && !armour) u.contact={age:0,force};
     const flash=flashes.find(o=>!o.visible) || flashes[0];
     flash.visible=true;
-    flash.userData={age:0,force};
+    flash.userData={age:0,force:heavy || armour?force:.64};
     flash.position.set(b?.position.x??x,1.35,b?.position.z??z);
     flash.material.color.set(color);
     // The elk's chest hides a spark at wolf height. Put a glancing strike

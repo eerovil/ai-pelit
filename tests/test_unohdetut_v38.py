@@ -3333,7 +3333,20 @@ def test_walk_between_ticks_and_turn(page):
         frame(now+=1000/60);
         turn.push([h.x-x,h.a,G3D.motion().heading]);
       }
-      return {rates,turn};
+      const quarter=[],snaps=[];
+      WorldLink.tick=()=>{ h.a=0; };
+      for(let i=0;i<6;i++) {
+        frame(now+=1000/60);
+        quarter.push(G3D.motion().heading);
+      }
+      for(const change of [()=>h.dodge=.1,()=>h.dodge=0,()=>game.generation++,()=>h.x+=5]){
+        WorldLink.tick=()=>{h.x+=.1; change()};
+        acc=0;
+        frame(now+=20);
+        snaps.push(G3D.motion().x===h.x);
+      }
+      frame(now-4);
+      return {rates,turn,quarter,snaps,run:G3D.motion().run};
     }""")
     for pair in result["rates"]:
         for err, leg, arrow in pair:
@@ -3343,6 +3356,8 @@ def test_walk_between_ticks_and_turn(page):
     assert turn[0][0] > 0 and turn[0][1] > 1.56
     assert -1.57 < turn[0][2] < 0 and abs(turn[4][2]) < 1
     assert abs(turn[-1][2]-turn[-1][1]) < .001
+    assert .7 < result['quarter'][2] < .9 and abs(result['quarter'][-1]) < .001
+    assert all(result['snaps']) and 0 <= result['run'] <= 1
     assert not page.errors
 
 
