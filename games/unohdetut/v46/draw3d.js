@@ -1132,7 +1132,8 @@ window.THREE_LIB.then(T => {
   const flat = (geo, color, op) => layer(new T.Mesh(geo, new T.MeshBasicMaterial({ color, transparent: true, opacity: op, depthWrite: false })), 2);
   const disc = new T.CircleGeometry(1, 32).rotateX(-Math.PI / 2), lane = new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).translate(0, 0, 0.5);
   const charging=flat(lane,'#ed3328',.21);
-  scene.add(charging);
+  const ends=[0,1].map(i=>flat(new T.CircleGeometry(2,20,i?Math.PI:0,Math.PI).rotateX(-Math.PI/2),'#ed3328',.21));
+  scene.add(charging,...ends);
   const discs = pool(4, () => flat(disc, '#ff4b3e', 0.35)), fills = pool(4, () => flat(disc, '#ff4b3e', 0.35)), lanes = pool(4, () => flat(lane, '#ff4b3e', 0.35));
   // One merged mesh per target. The field only shows the next cut.
   const wheat=join(Array.from({length:7},(_,i)=>{
@@ -1699,7 +1700,7 @@ window.THREE_LIB.then(T => {
     else if (k === 'slam') { ring(x, z, a, '#ffd9a0'); burst(x, 0.2, z, 16, '#e6eefb', 5); shake = 0.3; }
     else if (k === 'blast') { ring(x, z, 1.9, '#ff9a3c'); burst(x, 0.8, z, 16, '#ff9a3c', 5); }
     else if(k==='antler') { ring(x,z,2.4,'#ffcf53'); burst(x,1,z,18,'#ffcf53',5); }
-    else if (k === 'crash') { burst(x, 1.5, z, 30, '#eef6ff', 7); shake = 0.45; }
+    else if (k === 'crash') { if(a?.x!=null) winter.strike(a,extra); burst(x, 1.5, z, 30, '#eef6ff', 7); shake = 0.45; }
     else if (k === 'burn') burst(x, 1, z, 50, '#ffb13b', 6);
     else if (k === 'level') { ring(x, z, 2.5, '#ffe14a'); burst(x, 1, z, 24, '#ffe14a', 4); }
     else if (k === 'heal') burst(x, 1, z, 8, '#7dff9a', 2);
@@ -1889,14 +1890,20 @@ window.THREE_LIB.then(T => {
         o.scale.y=grain && h.cut?1.7:1;
       }
     }
-    charging.visible=danger.visible=blade.visible=false;
+    ends[0].visible=ends[1].visible=charging.visible=danger.visible=blade.visible=false;
     let di = 0, li = 0;
     for (const f of g.foes) {
-      if(f.kind==='hirvi' && f.st==='act' && f.move==='charge' && f.t>0) {
-        charging.visible=true;
-        charging.position.set(f.x,.08,f.z);
-        charging.rotation.y=Math.atan2(f.dx,f.dz);
-        charging.scale.set(2.8,1,elkPath(g,f,14*f.t).length);
+      if(f.kind==='hirvi' && (f.st==='wind' || f.st==='act') && f.move==='charge' && f.t>0) {
+        const length=elkPath(g,f).length;
+        charging.scale.set(4,1,length);
+        for(const [i,o] of [charging,...ends].entries()) {
+          const d=i===2?length:0;
+          o.visible=true;
+          o.position.set(f.x+d*f.dx,.18,f.z+d*f.dz);
+          o.rotation.y=Math.atan2(f.dx,f.dz);
+          o.material.opacity=f.st==='act'?.32:.27+.22*(1-f.t/f.t0);
+        }
+        continue;
       }
       if (f.st !== 'wind') continue;
       if(f.kind==='tonttu') {
@@ -1978,7 +1985,7 @@ window.THREE_LIB.then(T => {
       }
       const w = clamp(1 - f.t / f.t0, 0, 1), r = f.kind==='velka'?14:(KIND[f.kind].ai||f.kind) === 'kanto' ? SLAM : f.move === 'stomp' && KIND[f.kind].boss ? STOMP : 0;
       if (r && di < 4) { discs[di].visible = fills[di].visible = true; discs[di].position.set(f.x, 0.08, f.z); fills[di].position.set(f.x, 0.09, f.z); discs[di].scale.setScalar(r); fills[di++].scale.setScalar(Math.max(0.01, r * w)); }
-      else if ((KIND[f.kind].ai||f.kind) !== 'halla' && li < 4) { const o = lanes[li++], big = KIND[f.kind].boss; o.visible = true; o.position.set(f.x, 0.08, f.z); o.rotation.y = Math.atan2(f.dx, f.dz); o.scale.set(big ? 2.8 : f.kind==='susi'?2.2:1.1, 1, f.kind==='hirvi' ? elkPath(g,f).length : big ? 26 : f.kind==='susi'?Math.min(11*leapTime(f),foeLane(g,f,f.dx,f.dz,11*leapTime(f)).stop):3.8); o.material.opacity = 0.18 + 0.3 * w; }
+      else if ((KIND[f.kind].ai||f.kind) !== 'halla' && li < 4) { const o = lanes[li++], big = KIND[f.kind].boss; o.visible = true; o.position.set(f.x, 0.08, f.z); o.rotation.y = Math.atan2(f.dx, f.dz); o.scale.set(big ? 2.8 : f.kind==='susi'?2.2:1.1, 1, big ? 26 : f.kind==='susi'?Math.min(11*leapTime(f),foeLane(g,f,f.dx,f.dz,11*leapTime(f)).stop):3.8); o.material.opacity = 0.18 + 0.3 * w; }
     }
     let ai=0,ri=0;
     for(const pool of [arrows,runes]) for(const o of pool) o.visible=false;

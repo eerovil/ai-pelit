@@ -55,7 +55,7 @@ def test_action_variants_and_mix(site, context, slug):
 
 
 def test_pillar_intercepts_only_live_arrows(site, context):
-    page = opened(site, context, 'areena/v11')
+    page = opened(site, context, 'areena/v12')
     page.tap('#go')
     assert page.evaluate("""() => {
       const cues = [];
