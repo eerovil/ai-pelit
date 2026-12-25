@@ -1711,8 +1711,11 @@ window.THREE_LIB.then(T => {
     drawing++;
     elapsed=dt;
     if(viewGame!==g || viewGeneration!==g.generation) {
+      // WorldLink already cleared old effects before delivering the new
+      // snapshot. Invalidate poses without discarding its hits and falls.
       viewGame=g; viewGeneration=g.generation;
-      G3D.resetCombat();
+      drawing++;
+      samples.length=0;
     }
     tune(now);
     const t = now / 1000;
