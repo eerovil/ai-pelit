@@ -565,7 +565,7 @@ async function friendCount(env, id) {
 
 // Everything a phone shows about its friends: the friends with what each plays, the requests
 // waiting for it, the pids it has asked, and its open invites. Old requests and invites go first.
-async function friendState(env, id, solo = null) {
+async function friendState(env, id, publication = null) {
   await env.DB.prepare('DELETE FROM friend_requests WHERE at < ?').bind(ago(REQUEST_FOR)).run();
   await env.DB.prepare('DELETE FROM invites WHERE at < ?').bind(ago(INVITE_FOR)).run();
   const pid = await pidOf(id), since = ago(PLAYING_FOR);
@@ -596,11 +596,19 @@ async function friendState(env, id, solo = null) {
   // The phone's own nickname and the admin's word on it, so the phone can offer a new name when
   // it was rejected or the server no longer knows it (null).
   const self = await env.DB.prepare('SELECT name, status FROM players WHERE id = ?').bind(id).first();
-  const activity = await env.DB.prepare('SELECT revision, publisher FROM presence WHERE player = ?').bind(id).first();
+  const activity = await env.DB.prepare('SELECT revision, publisher, seq, game, version, solo, room, phase FROM presence WHERE player = ?').bind(id).first();
+  // A conditional write may have lost, or another page may already have taken over.
+  const current = publication && usable(self) && activity &&
+    Object.keys(publication).every(k => activity[k] === publication[k]);
+  const solo = current && publication.solo;
+  const extra = {};
+  if (solo && ['play','results'].includes(activity.phase)) {
+    if (rows.some(r => r.wanted === pid + ':' + solo && r.wanted_at > since)) extra.wanted = solo;
+    if (!activity.room && friends.length) extra.hint = await listenKey('request', id, solo);
+  }
   return {
     pid, revision:activity?.revision || 0, publisher:activity?.publisher || '',
-    ...(solo && usable(self) && rows.some(r => r.wanted === pid + ':' + solo && r.wanted_at > since)
-      ? {wanted: solo} : {}),
+    ...extra,
     me: self ? { name: self.name, status: self.status } : null,
     friends,
     requests: asking.map((r) => ({ pid: r.pid, name: r.name })),
@@ -616,8 +624,25 @@ async function getFriends(env, url) {
   return json(await friendState(env, player));
 }
 
+// A read address is the digest of a separate, server-only publish key. The
+// canonical host id is private. Neither it nor a solo id goes to the relay.
+const publishKey = (kind, host, solo) => pidOf('join:' + kind + ':' + host + ':' + solo);
+async function listenKey(kind, host, solo) {
+  try { return await pidOf(await publishKey(kind, host, solo)); }
+  catch { return undefined; }
+}
+
+async function signal(kind, host, solo) {
+  try {
+    await fetch('https://pelipalvelin.vilpponen.fi/join', {
+      method:'POST', body:await publishKey(kind, host, solo),
+      redirect:'error', signal:AbortSignal.timeout(2000)
+    });
+  } catch { /* Polling continues independently of delivery. */ }
+}
+
 // "Now playing": a game and version the site has, or none (the shelf).
-async function presence(env, url, body) {
+async function presence(env, url, body, jobs) {
   const player = String(body.player || '');
   if (!ID.test(player)) return fail(400, 'bad player');
   let game = null, version = null;
@@ -636,7 +661,7 @@ async function presence(env, url, body) {
   const seq = publisher && Number.isSafeInteger(body.seq) ? body.seq : 0;
   const solo = pilot && ID.test(body.solo || '') && (await pilotVersions(env, url)).includes(version) ? body.solo : null;
   const phase = solo ? (['results','full','away'].includes(body.phase) ? body.phase : 'play') : null;
-  await env.DB.prepare(
+  const written = await env.DB.prepare(
     `INSERT INTO presence (player, game, version, room, at, solo, phase, publisher, seq) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT (player) DO UPDATE SET game = excluded.game, version = excluded.version,
      room = excluded.room, at = excluded.at, solo = excluded.solo, phase = excluded.phase,
@@ -645,7 +670,11 @@ async function presence(env, url, body) {
        (presence.publisher = excluded.publisher AND presence.seq < excluded.seq) OR
        (coalesce(presence.publisher, '') = ? AND coalesce(presence.publisher, '') != excluded.publisher)`
   ).bind(player, game, version, room, now(), solo, phase, publisher, seq, body.claim ?? null).run();
-  return json(await friendState(env, player, solo));
+  const publication = solo && written.meta.changes ? {game, version, solo, phase, room, publisher, seq} : null;
+  const state = await friendState(env, player, publication);
+  if (url.origin !== 'https://pelit.vilpponen.fi') delete state.hint;
+  else if (room && state.wanted) jobs.push(signal('ready', player, solo));
+  return json(state);
 }
 
 async function pilotVersions(env, url) {
@@ -656,7 +685,7 @@ async function pilotVersions(env, url) {
 
 // One indexed row per requester. A cancellation for an old tap cannot cancel a later one.
 // The host rechecks friendship in friendState when it receives the request.
-async function watchSolo(env, url, {player, to, solo, ticket, cancel, resolve, revision}) {
+async function watchSolo(env, url, {player, to, solo, ticket, cancel, resolve, revision}, jobs) {
   if (![player, to, solo, ticket].every(v => typeof v === 'string' && ID.test(v))) return fail(400, 'bad request');
   if (cancel) {
     // Even if cancellation arrived first, consume the observed revision.
@@ -694,7 +723,17 @@ async function watchSolo(env, url, {player, to, solo, ticket, cancel, resolve, r
      WHERE coalesce(presence.revision,0) = ? OR (presence.revision = excluded.revision AND
        presence.ticket = excluded.ticket AND presence.wanted = excluded.wanted AND presence.wanted_at > ?)`
   ).bind(player,wanted,time,ticket,revision+1,player,to,solo,since,revision,since).run();
-  return result.meta.changes ? json({ok:true}) : fail(409, 'round unavailable');
+  if (!result.meta.changes) return fail(409, 'round unavailable');
+  if (url.origin === 'https://pelit.vilpponen.fi') {
+    try {
+      const host = await env.DB.prepare('SELECT id FROM players WHERE pid = ?').bind(to).first();
+      if (host) {
+        jobs.push(signal('request', host.id, solo));
+        return json({ok:true, hint:await listenKey('ready', host.id, solo)});
+      }
+    } catch { /* The ticket is committed even if the optional lookup fails. */ }
+  }
+  return json({ok:true});
 }
 
 const usable = (p) => p && p.status !== 'rejected';
@@ -1187,11 +1226,11 @@ async function route(request, env, jobs) {
   if (path === '/api/friends' && method === 'GET') return getFriends(env, url);
   if (path === '/api/presence' && method === 'POST') {
     const body = await readPlayerBody(request, env);
-    return body ? presence(env, url, body) : fail(400, 'bad body');
+    return body ? presence(env, url, body, jobs) : fail(400, 'bad body');
   }
   if (path === '/api/friends/watch' && method === 'POST') {
     const body = await readPlayerBody(request, env);
-    return body ? watchSolo(env, url, body) : fail(400, 'bad body');
+    return body ? watchSolo(env, url, body, jobs) : fail(400, 'bad body');
   }
   if (path === '/api/friends/requests' && method === 'POST') {
     const body = await readPlayerBody(request, env);

@@ -8,12 +8,12 @@ const ADMIN = { 'x-admin-key': 'avain' };
 const A = 'a'.repeat(32), B = 'b'.repeat(32), C = 'c'.repeat(32);
 const PA = await pidOf(A), PB = await pidOf(B), PC = await pidOf(C);
 
-function setup() {
+function setup(origin = 'https://pelit.test') {
   const env = { DB: makeD1(), ADMIN_KEY: 'avain' };
   const call = async (method, path, body, headers = {}) => {
     const init = { method, headers: { 'content-type': 'application/json', ...headers } };
     if (body !== undefined) init.body = JSON.stringify(body);
-    const res = await handle(new Request('https://pelit.test' + path, init), env);
+    const res = await handle(new Request(origin + path, init), env);
     return { status: res.status, body: await res.json() };
   };
   const player = async (id, name, status) => {
@@ -331,4 +331,44 @@ test('a preview invitation opens only the invited room once', async () => {
   assert.equal((await accept('6'.repeat(32))).status,409);
   assert.equal((await accept(instance)).status,200);
   assert.equal((await accept(instance)).status,409);
+});
+
+test('only accepted watches and confirmed rooms wake their own subscribers', async t => {
+  const {player, ask, answer, call} = setup('https://pelit.vilpponen.fi');
+  const sent = [];
+  t.mock.method(globalThis, 'fetch', async (url, opts) => {
+    assert.equal(url, 'https://pelipalvelin.vilpponen.fi/join');
+    sent.push(opts.body);
+    throw Error('relay offline');
+  });
+  await player(A,'Aino'); await player(B,'Bertta'); await player(C,'Cilla');
+  await ask(A,PB); await answer(B,PA,true);
+  const solo = '1'.repeat(32), ticket = '2'.repeat(32);
+  const host = (extra={}) => call('POST','/api/presence',{player:A,game:'myrskysaari',version:11,solo,...extra});
+  const watch = (extra={}) => call('POST','/api/friends/watch',{player:B,to:PA,solo,ticket,revision:0,...extra});
+  const h = (await host({publisher:A,seq:1})).body.hint;
+  assert.match(h,/^[a-f0-9]{32}$/);
+  assert.equal((await watch({player:C})).status,409);
+  assert.equal((await watch({solo:ticket})).status,409);
+  assert.equal(sent.length,0);
+  const g = (await watch()).body.hint;
+  assert.equal(await pidOf(sent[0]),h);
+  const stale = await host({publisher:A,seq:1,room:'FAKE'});
+  assert.equal(stale.body.wanted,undefined);
+  assert.equal(stale.body.hint,undefined);
+  assert.equal(sent.length,1);
+  assert.equal((await host()).body.wanted,solo);
+  assert.equal(sent.length,1);
+  assert.equal((await host({room:'KISA'})).status,200);
+  assert.equal(await pidOf(sent[1]),g);
+  assert.notEqual(h,g);
+  assert.equal((await watch({resolve:true})).body.room,'KISA');
+  await watch({cancel:true});
+  await host({room:'KISA'});
+  assert.equal((await watch({resolve:true})).status,409);
+  assert.equal(sent.length,2);
+  for (const key of sent) {
+    assert.match(key,/^[a-f0-9]{32}$/);
+    assert.ok(![A,B,PA,PB,ticket,solo,h,g].includes(key));
+  }
 });
