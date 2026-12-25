@@ -11,7 +11,8 @@ Moved here unchanged from `AGENTS.md` (#558), which keeps a short form and links
   `rooms.js` draws the room screen (code, players, "Aloita kierros"), reconnects, rejoins
   after a reload, sends a typed code from another game or a newer version to the room's own (a room on an older one says so instead, #346), and pauses
   the round while a phone in it is away (with "Jatka ilman heitä" on the host). The game keeps the
-  game: the phone that made the room (the host) runs the round and the others draw it.
+  game: one phone (the host) runs the round and the others draw it. It is the room's maker at first;
+  the room may move the role to another phone ("The crown" below).
   - For games that stream positions live, add `data-resume-stream` to the `rooms.js` tag. A guest
     whose greeting missed the offline host repeats it when the host returns. The host resends the
     pause list after reconnecting. Games without the attribute keep their existing behavior.
@@ -120,3 +121,33 @@ pause, hello and score caps. Give throws and taps a play number and say what the
 The host enforces limits from its own clock. Stamp live messages with the capped per-frame clock
 that moves the figure, send the sender's running signed angle, and add a stall test. Commit a
 counter only after the play is confirmed, and reset it per match.
+
+## The crown: another phone becomes the host (#875)
+
+The room (`rooms/worker.js`) alone decides who the host is; pages follow `peers.host`. It moves the
+crown 👑 when the host leaves, stays away or freezes, and to a clearly better phone between rounds
+(in the middle of one too, when the game can carry it on).
+
+- **Which phone.** Each page tells the room its cost with `_fit`: the way to the room and back
+  (`_ping`, answered by Cloudflare without waking the room) plus three frames' time, and what a move
+  would do right now (`R` in the worker). A guest that hears nothing asks with `_quiet`. The limits
+  are constants at the top of the worker; they are guesses, not measured on phones.
+- **Never moved:** turn games (`needs`) mid-match and the host's own worlds (Palikkamaa, Last Signal)
+  while the host is only away; a better phone never takes over a public room, a
+  running round of a game without `carry`, or a room with a page from before #875.
+- **A game does nothing for it.** Without more, a round whose host is gone ends with a line that says
+  why, and the next one starts by itself on the new host. So read `RM.isHost` when you need it, never
+  once at the start, and draw the host's own controls again on `peers`.
+- **Going on with the same round** (Myrskysaari v9, Kameleontti v5):
+  `AiPelitRooms.carry({ take, give })`. `take(oldHostId)` runs on the new host: make the last
+  snapshot the real state and return the ids the computer already plays, or `false` when it cannot go on.
+  The library then fires `continue` with the old host, and `back` if that phone is still here. `give()`
+  runs on an old host that is still here: it is a guest from then on and waits for a snapshot.
+- What a `take` must get right, each found by a test: forget the order numbers and clocks of the old
+  host's snapshots; raise every player's `own`; a phone that was the host starts its shot numbers again
+  under a new page id; `give` keeps the present state as the last snapshot, as the round may come
+  straight back; put in what the snapshot leaves out (items' times, paint, whose turn is next).
+- Accepted: the last snapshot is the truth, so the host's last moment (about 0.1 s) may be lost, and
+  a result no other phone got is gone. A host page that reloads mid-round ends the round as before.
+- Tests: set `phones.relay.lead = True` before the room is made; `relay.crown(page)` moves the crown,
+  `relay.fit(page)` is what the phone last told. `tests/test_rooms_kruunu.py`, `tests/server/rooms.test.mjs`.
