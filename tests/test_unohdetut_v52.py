@@ -601,6 +601,7 @@ def test_v3_choices_by_thumb(site, context):
         p.click("#go")
         assert "Taidot" not in p.evaluate("() => {game.fx.push(['level',0,0,3]); happened(); return msg}")
         p.tap("#points", timeout=2500)
+        p.get_by_role('button',name='Kaikki taidot').tap(timeout=3000)
         for action in ["stat1", "stat0", "skill0", "skill6", "job:0:0:0", "job:1:0:0"]:
             if action.startswith("job:"):
                 p.evaluate("""i=>{
@@ -669,7 +670,7 @@ def test_v3_one_choice_waits_for_its_own_reply(site, context):
       };
       window.reply=(result,role=0)=>{
         const hero=structuredClone(game.heroes[0]);
-        hero.path.basic=role;
+        hero.path.basic=role; hero.path.danger=false;
         ws.onmessage({data:JSON.stringify({result,area:game.area,hero,
           save:{...pack(game),rev:(game.rev||0)+1},down:0,foes:[],shots:[],drops:[],others:[],fx:[],t:1})});
       };
@@ -679,6 +680,7 @@ def test_v3_one_choice_waits_for_its_own_reply(site, context):
     assert p.evaluate('sent[0].v===27 && !sent[0].save.path')
     p.evaluate('reply()')
     p.tap('#points')
+    p.get_by_role('button',name='Kaikki taidot').tap(timeout=3000)
     p.tap('[data-act="stat0"]')
     p.evaluate("reply(); WorldLink.choose('stat1')")
     assert p.evaluate('sent.filter(m=>m.action).map(m=>[m.action,m.rev])') == [['stat0', 1]]
@@ -790,12 +792,13 @@ def test_b1_b2_equipment(site, context, width, height):
       WorldLink.receive(structuredClone(sim.snapshot(player)));
       WorldLink.choose('use0');
     }""")
-    # Existing unread gear belongs in the bag on a fresh page. During the
-    # drop itself the badge now goes straight to the rare sword's detail.
+    # Rejoin opens the newest unread ordinary find. Back shows all slots.
     p.reload()
     p.tap("#go")
     assert not p.is_visible("#treasure")
     p.tap("#bag",timeout=3000)
+    assert 'Kantokoru' in p.inner_text('.detail')
+    p.tap('#resume')
     assert p.locator(".slots button").count()==3
     assert "Uusi" in p.inner_text('[data-act="item1"]')
     assert "Harvinainen" in p.inner_text('[data-act="item1"]')
@@ -1544,8 +1547,9 @@ def test_ui02_gains_wait_for_safety(page):
       game.heroes[0].hurt=.4; Satchel.refresh()
     }""")
     assert not page.is_visible('#gain')
+    assert page.text_content('#points b')=='2'
+    page.evaluate('game.heroes[0].hurt=0; Satchel.refresh(2,true)')
     assert page.inner_text('#points')=='2'
-    page.evaluate('game.heroes[0].hurt=0; Satchel.refresh()')
     assert '+15' in page.inner_text('#gain') and '+4' in page.inner_text('#gain')
     page.tap('#gain')
     page.wait_for_function('document.querySelector("#picks button")')
@@ -1574,6 +1578,8 @@ def test_ui06_phone_panels(site,context,w,h):
     chip.tap()
     for k in ['points','bag','tasks','camp','atlas']:
         p.tap('#'+k,timeout=3000)
+        if k=='points':
+            p.get_by_role('button',name='Kaikki taidot').tap(timeout=3000)
         assert chip.is_hidden(), k
         assert p.evaluate("""() => [...journal.querySelectorAll('button')].every(b=>
           b.offsetWidth>=44 && b.offsetHeight>=44) && journal.scrollWidth<=journal.clientWidth"""),k
@@ -1632,7 +1638,10 @@ def test_ui04_delayed_inspection_and_changed_item(site, context):
       loot('halla');loot('susi'); advance();
       const sent=[], send=ws.send.bind(ws);
       ws.send=txt=>{const m=JSON.parse(txt);if(m.action)sent.push(m.action);send(txt)};
-      $('bag').click(); act('item0').click();
+      $('bag').click();
+      if(!act('use1')) throw Error('Expected the newest cloak');
+      $('resume').click(); advance();
+      act('item0').click();
       if ($('ai-pelit-back').getClientRects().length) throw Error('Pelit in item details');
       const locked=act('use0').disabled;
       act('use0').click(); advance();
@@ -1647,18 +1656,26 @@ def test_ui04_delayed_inspection_and_changed_item(site, context):
       advance(); old.click();
       return [locked,sent,equipped,!!act('item1'),!!act('use1')];
     }""")
-    assert got == [True, ['seen0','use0','seen1'], 0, True, False]
+    assert got == [True, ['seen1','seen0','use0'], 0, True, False]
     assert not p.errors
 
 
 def test_ui04_snapshots_without_result_do_not_extend_action_deadline(site, context):
-    p = open_game(site, context, save(), simulate=False)
+    p = open_game(site, context, save(rest=dict(area="kyla",x=11.25,z=28.75)), simulate=False)
     delayed_world(p, 0)
     p.tap('#go')
     p.wait_for_function('!!window.player')
     p.evaluate("""()=>{
       for(let i=0;i<15;i++) network();
+      $('points').click();
+      if(!$('journal').hidden || $('picks').childElementCount) throw Error('Choice before terrain');
+      WorldLink.tick({},1/60);
+      for(let i=0;i<15;i++) network();
       Satchel.refresh();
+    }""")
+    p.tap('#points')
+    p.get_by_role('button',name='Kaikki taidot').tap(timeout=3000)
+    p.evaluate("""()=>{
       const receive=ws.onmessage;
       ws.onmessage=e=>{
         const state=JSON.parse(e.data);
@@ -1666,7 +1683,6 @@ def test_ui04_snapshots_without_result_do_not_extend_action_deadline(site, conte
         receive({data:JSON.stringify(state)});
       };
       window.old=ws;
-      $('points').click();
       document.querySelector('[data-act=stat0]').click();
       for(let i=0;i<735;i++) network();
       sim.leave(player.key);
@@ -2310,6 +2326,8 @@ def test_loot_equip_and_forge(site, context, tmp_path, width, height):
       WorldLink.receive(structuredClone(sim.snapshot(player)));
     }""")
     p.tap('#bag')
+    assert 'Kantokoru' in p.inner_text('.detail')
+    p.tap('#resume')
     p.wait_for_selector('[data-act=forge2]',timeout=3000)
     p.screenshot(path=tmp_path/f"forge{width}.png")
     p.tap('[data-act=forge2]')
