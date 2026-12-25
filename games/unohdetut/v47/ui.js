@@ -344,6 +344,7 @@ if (window.AiPelitAsut3d && window.AiPelitOutfits) {
 } else $('asu').hidden = true;
 
 // ---- What happened, as sounds and numbers ----
+const meltNotice='Risukko suli!';
 let msg = '', msgT = 0, nums = [], stepT = 0;
 let msgKind='', packLives;
 function warningActive() { return msgT>0 && msgKind==='pack'; }
@@ -385,7 +386,7 @@ function happened() {
     else if (k === 'area') { letGo(); say(AREAS[Land.here(game)].name, 2.5,'place'); keep(); }
     else if(k==='loot') $('bag').animate([{scale:'1'},{scale:'1.2',background:'#9d6922'},{scale:'1'}],500);
     else if(k==='hint') say(x,4,Array.isArray(z)?'pack':'',z);
-    else if (k === 'burn') { say('Risukko suli!', 1.3,'place'); keep(); }
+    else if (k === 'burn') { say(meltNotice, 1.3,'place'); keep(); }
     else if (k === 'wake-foe' && a!=='hirvi' && KIND[a]?.boss) { say(a==='louhi'?KIND[a].hint:KIND[a].name||'Hiiden hirvi', 3); }
     else if (k === 'down') {
       game.elkTip=x==='hirvi';
@@ -640,7 +641,7 @@ function hud(dt) {
       if(cx.measureText(lines.at(-1)+' '+word).width>W-30) lines.push('');
       lines[lines.length-1]+=(lines.at(-1)?' ':'')+word;
     }
-    const y=LAND?H-SAFE.b-26-(lines.length-1)*(s+3):H*(highBar?.65:game.foes.some(f=>f.kind==='susi' && f.awake)?.18:.3);
+    const y=LAND?H-SAFE.b-26-(lines.length-1)*(s+3):H*(msg===meltNotice || highBar?.65:game.foes.some(f=>f.kind==='susi' && f.awake)?.18:.3);
     lines.forEach((line,i)=>text(line,W/2,y+i*(s+3),s,'#ffe9a8','center',800));
      cx.globalAlpha = 1; }
   if (stick) { cx.globalAlpha = 0.4; cx.fillStyle = '#fff'; cx.beginPath(); cx.arc(stick.x0, stick.y0, STICK * 1.25, 0, TAU); cx.fill(); cx.globalAlpha = 0.8; cx.beginPath(); cx.arc(stick.x, stick.y, 22, 0, TAU); cx.fill(); cx.globalAlpha = 1; }

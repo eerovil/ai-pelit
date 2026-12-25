@@ -75,7 +75,9 @@ const WorldLink = (() => {
   function displayable(s) {
     const b=s.hero?.path;
     return typeof s.save?.open==='boolean' && Number.isSafeInteger(s.save.story?.step) &&
-      Number.isSafeInteger(s.save.story.chapter) && Number.isSafeInteger(s.save.rev) && s.save.rev>=(game.rev??0) &&
+      s.save.story.step>=0 && Number.isSafeInteger(s.save.story.chapter) && s.save.story.chapter>0 &&
+      (s.save.story.chapter!==1 || s.save.story.step<Q.HIRVI || s.save.open) &&
+      Number.isSafeInteger(s.save.rev) && s.save.rev>=(game.rev??0) &&
       Number.isSafeInteger(s.hero?.lvl) && s.hero.lvl>0 && s.save.story && Chapters.validMill(s.save.story) &&
       [s.fx,s.foes,s.shots,s.others,b?.quests,b?.bag,b?.worn,b?.skills,b?.stats].every(Array.isArray) &&
       b.worn.length===3 && b.stats.length===3 && b.skills.length===Saga.tree.length &&
@@ -183,6 +185,7 @@ const WorldLink = (() => {
     next=performance.now()+(slow?250:100);
     stamps.set(++seq, pendingAt ?? game.t);
     for (const id of [pending.roll,pending.spell,pending.press]) if (id) sentAt.set(id,seq);
+    if(pending.cast) castId=pending.spell;
     pendingAt=null;
     if(m.talk) opening??=seq;
     else {
@@ -195,7 +198,7 @@ const WorldLink = (() => {
   // The world clock and phone clock have unrelated origins. Anchor the
   // snapshot to the local start of the command it has been running.
   const stamps=new Map(), sentAt=new Map(), cues=new Map(), confirmed=new Set();
-  let previousHeld=false, generation=0, serial=0, press, activePress, aim=[];
+  let castId, previousHeld=false, generation=0, serial=0, press, activePress, aim=[];
   function controls(inp) {
     const out={...inp};
     for (const key of ['mx','mz']) out[key]=Math.round((inp[key]||0)*20)/20;
@@ -531,7 +534,7 @@ const WorldLink = (() => {
     socket.send(JSON.stringify({seq,action,rev,generation}));
   }
   function brush() {
-    return synced && !pending.cast && !taps.cast && !taps.dodge &&
+    return synced && !sentAt.has(castId) && !pending.cast && !taps.cast && !taps.dodge &&
       !localShots.some(s=>!s.type) && !game.shots.some(s=>s.mine && !s.type && s.cue!==undefined) &&
       aimedAtBrush(predictionView([]),game.heroes[0]);
   }

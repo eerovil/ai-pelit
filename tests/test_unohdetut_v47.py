@@ -4305,7 +4305,7 @@ def test_v47_preview_and_impact(page):
     page.evaluate("""()=>{
       for(const x of [8.5,29.5]) for(const distance of [6,12.4]) {
         const g=newGame(); Land.enterWorld(g);
-        Object.assign(g,{open:false,q:Q.RISUT,fire:true,foes:[],shots:[],fx:[]});
+        Object.assign(g,{sword:true,open:false,q:Q.RISUT,fire:true,foes:[],shots:[],fx:[]});
         const h=g.heroes[0]; Object.assign(h,{x:mid(x),z:mid(-33)+distance,a:Math.PI,word:1});
         g.ground=new Set(Land.around(h));
         const check=(expected,why)=>{
@@ -4321,7 +4321,7 @@ def test_v47_preview_and_impact(page):
         check(false,'target edge');
         g.foes=[];
         stepHero(g,h,{cast:true},1/60);
-        if(g.open || g.shots.length!==1 || h.word!==0) throw Error('premature');
+        if(g.open || g.shots.length!==1 || Math.abs(h.word-1/480)>1e-8) throw Error('premature');
         g.shots.push({...g.shots[0]});
         for(let i=0;i<60;i++) stepShots(g,1/60);
         if(!g.open || g.q!==Q.HIRVI || g.fx.filter(e=>e[0]==='burn').length!==1) throw Error('impact');
