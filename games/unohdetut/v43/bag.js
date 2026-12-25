@@ -217,7 +217,8 @@ const Satchel=(()=>{
   function danger(h) {
     return h.hp<=0 || h.hurt>0 || h.swing>0 ||
       game.foes.some(f=>f.hp>0 && !['idle','home'].includes(f.st) && Math.hypot(f.x-h.x,f.z-h.z)<KIND[f.kind].see*1.7) ||
-      game.shots.some(s=>s.mine || Math.hypot(s.x-h.x,s.z-h.z)<=s.v*s.t+1);
+      // All heroes' shots have mine set. Only our own carry the input cue.
+      game.shots.some(s=>s.mine ? s.cue!==undefined : Math.hypot(s.x-h.x,s.z-h.z)<=s.v*s.t+1);
   }
   function label(el,str) {
     if(el.textContent!==str) el.textContent=str;

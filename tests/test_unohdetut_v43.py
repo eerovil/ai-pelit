@@ -3722,6 +3722,13 @@ def test_first_growth(site,context,width,height,skill):
     assert not p.is_visible('#gain')
     p.evaluate('player.h.hurt=0;msgT=0;updateGrowth()')
     assert p.locator('#lesson button svg').count()==3
+    p.evaluate("""()=>{
+      sim.place(player.g.area).shots.push({mine:true,owner:'friend',cue:'1.1',type:2,
+        x:player.h.x+1,z:player.h.z,dx:1,dz:0,v:12,t:1});
+      updateGrowth()
+    }""")
+    assert p.evaluate('game.shots.some(s=>s.mine && s.cue===undefined) && !game.heroes[0].path.danger')
+    assert p.is_visible('#lesson')
     clear="""id=>{
       const r=$(id).getBoundingClientRect();
       return r.top>=0 && r.bottom<=H && r.left>=0 && r.right<=W && buttons().every(b=>
@@ -3795,6 +3802,8 @@ def test_growth_queue_and_interruption(page):
     page.locator('#treasure button').first.click()
     assert not page.evaluate('!!player.h.path.trial')
     page.evaluate("game.shots=[{mine:true}];Satchel.refresh(.1)")
+    assert page.is_visible('#treasure')
+    page.evaluate("game.shots=[{mine:true,cue:'1.1'}];Satchel.refresh(.1)")
     assert not page.is_visible('#treasure')
     page.evaluate("game.shots=[];Satchel.refresh(.1)")
     assert 'Taso 3 · Elämä +15 · Vahinko +4' in page.inner_text('#gain')
