@@ -10,7 +10,7 @@ import pytest
 from conftest import ROOT, turn
 
 pytestmark = pytest.mark.alone
-URL = "games/unohdetut/v35/"
+URL = "games/unohdetut/v36/"
 KEY = "ai-pelit:unohdetut:"
 FINGER = """([t, id, x, y]) => document.getElementById('c').dispatchEvent(new PointerEvent(t,
   { pointerId: id, clientX: x, clientY: y, bubbles: true, pointerType: 'touch' }))"""
@@ -3152,3 +3152,60 @@ def test_opening_camera_and_windups(page):
         assert 1.3 < ratio < 1.6
         assert len(marks)==16
         assert all(20<x<w-20 and 105<y<h-70 for x,y in marks),marks
+
+
+def test_hiljala_smoke_and_confirmed_contacts(page):
+    start(page)
+    assert page.evaluate("""()=>{
+      window.HOLD=true;
+      const draw=(t)=>{G3D.draw(game,.04,t);return G3D.motion()};
+      game.q=0;
+      const cold=draw(100);
+      game.q=Q.ILPO;
+      const warm=draw(500);
+      if(cold.chimneys!==3 || warm.chimneys!==4 || cold.plume===warm.plume) return false;
+      const h=game.heroes[0], f=newFoe('susi',h.x,h.z-2,1);
+      f.life='wolf';
+      game.foes=[f,{...f,life:'other',x:h.x+2}];
+      draw(600);
+      for(const kind of [1,2,3]){
+        h.path.basic=kind;
+        const before=JSON.stringify([h,game.foes]);
+        G3D.fx(['hit',f.x,f.z,20,false,{life:f.life}]);
+        const m=draw(650);
+        if(m.contacts.join()!=='wolf' || !m.flash || JSON.stringify([h,game.foes])!==before) return false;
+        for(let i=0;i<9;i++) draw(700+i*40);
+        if(G3D.motion().contacts.length) return false;
+      }
+      game.foes.shift();
+      for(let i=0;i<2;i++) G3D.fx(['fell',f.x,f.z,'susi',f.life]);
+      if(draw(1200).falling.join()!=='wolf') return false;
+      for(let i=0;i<16;i++) draw(1240+i*40);
+      return !G3D.motion().falling.length;
+    }""")
+
+
+def test_overlapping_falls_and_repeated_volley(site, context):
+    p = open_game(site, context, save(), simulate=False)
+    delayed_world(p, 200)
+    start(p)
+    p.wait_for_function('!!window.player')
+    got = p.evaluate("""()=>{
+      for(let i=0;i<30;i++) network();
+      const events=[], fx=G3D.fx;
+      G3D.fx=e=>{events.push(e[0]);fx(e)};
+      const send=fx=>WorldLink.receive({...structuredClone(sim.snapshot(player)),fx});
+      const volley=[1,2,3].map(id=>['hit',10,25,20,false,{id,life:'a'}]);
+      const falls=['a','b'].map(life=>['fell',10,25,'susi',life]);
+      send([...volley,...falls]);
+      send([...volley,...falls]);
+      G3D.draw(game,.03,100);
+      const first=G3D.motion().falling;
+      for(let i=0;i<20;i++) G3D.draw(game,.03,130+i*30);
+      send(falls);
+      send([['fell',10,25,'susi'],['fell',10,25,'susi','c']]);
+      G3D.draw(game,.03,740);
+      return [events,first,G3D.motion().falling];
+    }""")
+    assert got == [['hit'] * 3 + ['fell'] * 4, ['a', 'b'], ['c']]
+    assert not p.errors

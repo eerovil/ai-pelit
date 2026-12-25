@@ -1,22 +1,22 @@
 // One simulation per world. The private save key never appears in a snapshot.
-import '../games/unohdetut/v35/chapter1.js';
-import '../games/unohdetut/v35/chapters.js';
-import '../games/unohdetut/v35/chapter2.js';
-import '../games/unohdetut/v35/chapter3.js';
-import '../games/unohdetut/v35/chapter4.js';
-import '../games/unohdetut/v35/chapter5.js';
-import '../games/unohdetut/v35/chapter6.js';
-import '../games/unohdetut/v35/chapter7.js';
-import '../games/unohdetut/v35/chapter8.js';
-import '../games/unohdetut/v35/chapter9.js';
-import '../games/unohdetut/v35/chapter10.js';
-import "../games/unohdetut/v35/chapter11.js";
-import '../games/unohdetut/v35/chapter12.js';
-import '../games/unohdetut/v35/chapter13.js';
-import '../games/unohdetut/v35/world.js';
-import "../games/unohdetut/v35/land.js";
-import '../games/unohdetut/v35/path.js';
-import '../games/unohdetut/v35/foes.js';
+import '../games/unohdetut/v36/chapter1.js';
+import '../games/unohdetut/v36/chapters.js';
+import '../games/unohdetut/v36/chapter2.js';
+import '../games/unohdetut/v36/chapter3.js';
+import '../games/unohdetut/v36/chapter4.js';
+import '../games/unohdetut/v36/chapter5.js';
+import '../games/unohdetut/v36/chapter6.js';
+import '../games/unohdetut/v36/chapter7.js';
+import '../games/unohdetut/v36/chapter8.js';
+import '../games/unohdetut/v36/chapter9.js';
+import '../games/unohdetut/v36/chapter10.js';
+import "../games/unohdetut/v36/chapter11.js";
+import '../games/unohdetut/v36/chapter12.js';
+import '../games/unohdetut/v36/chapter13.js';
+import '../games/unohdetut/v36/world.js';
+import "../games/unohdetut/v36/land.js";
+import '../games/unohdetut/v36/path.js';
+import '../games/unohdetut/v36/foes.js';
 
 export class SharedWorld {
   constructor(storage, transaction=fn=>fn()) {
@@ -853,7 +853,7 @@ export class SharedWorld {
     for(const p of closed) if(p.g.open) this.change(p,()=>true);
     for (const f of a.foes) if (f.hp <= 0) {
       this.transaction(()=>this.award(f,a),this.credit.get(f)?.size || 0);
-      a.fx.push(['fell',f.x,f.z,f.kind]);
+      a.fx.push(['fell',f.x,f.z,f.kind,a.life(f)]);
       if (a.spawns.delete(f)) a.waiting.push({f,at:this.clock+25});
 
     }
@@ -1039,8 +1039,8 @@ export class WorldSession {
   }
   // Bound the entire turn as well as each KV page. One extra read detects
   // overflow. Never return partial totals or log the offending hero.
-  chapters() {
-    const counts=Array(Chapters.atlas.size).fill(0),max=512;
+  chapters(steps=false) {
+    const counts=Array(steps?Chapters.get(1).last:Chapters.atlas.size).fill(0),max=512;
     if(!this.guard(()=>this.budget.reserveReport(Date.now(),max+1))) return null;
     let startAfter,total=0;
     try {
@@ -1053,7 +1053,10 @@ export class WorldSession {
           rows++;
           const n=this.world.storedChapter(row);
           if(!n) return null;
-          counts[n-1]++;
+          // Bucket the furthest recorded milestone, then sum backwards.
+          // Openings and old rows without a story have no known step.
+          const reached=steps ? (n>1 ? counts.length : row.stats.story?.step) : n;
+          if(reached) counts[reached-1]++;
         }
         if(rows<limit) break;
       }
