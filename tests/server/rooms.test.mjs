@@ -773,6 +773,11 @@ test(game + ' binds an approved join and rejoin to one instance, retires an orph
   await room.webSocketMessage(h.server,JSON.stringify({...picture,n:2,picture:{sc:[2,1],b:[1,2]}}));
   assert.equal(a.server.last('pic').n,2);
   assert.deepEqual(a.server.last('pic').picture.b,[1,2]);
+  const terminal = {...picture,n:3,picture:{phase:'done'},result:'Voitto!'};
+  await room.webSocketMessage(h.server,JSON.stringify(terminal));
+  assert.equal(a.server.last('pic').result,terminal.result);
+  await room.webSocketMessage(h.server,JSON.stringify({t:'_wait'}));
+  assert.ok(a.server.last('_wait'));
   const race = {t:'race',round:options.solo,n:1};
   const streamsRace = ['aitajuoksu/17','eukonkanto/5'].includes(game+'/'+v);
   await room.webSocketMessage(a.server,JSON.stringify(race));

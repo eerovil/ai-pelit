@@ -470,7 +470,14 @@ window.L3D = { failed: false, build() {}, draw() {}, resize() {}, project() { re
         else { cam.fov = 64; want.set(Math.sin(clock * 0.15) * 1.2, 14.5, 10.5); }
       }
       const k = camInit ? 1 - Math.exp(-dt * 5) : 1;
-      cam.position.lerp(want, k); look.lerp(wantLook, k);
+      if (w.chase && w.chase.land === land) {
+        cam.position.fromArray(w.chase.eye);
+        look.fromArray(w.chase.target);
+      } else {
+        const blend = w.chase ? 1 : k;
+        cam.position.lerp(want, blend); look.lerp(wantLook, blend);
+      }
+      L3D.chase = {land, eye:cam.position.toArray(), target:look.toArray()};
       cam.lookAt(look);
       cam.updateProjectionMatrix();
       camInit = true;
