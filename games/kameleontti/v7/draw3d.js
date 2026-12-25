@@ -48,7 +48,7 @@ window.THREE_LIB.then(T => {
         if (!key) { b.c.push(C.r, C.g, C.b); continue; }
         // The same coordinates as colorAt() in house.js.
         const dx = x - s.ox, dz = z - s.oz, lx = dx * co - dz * si, lz = dx * si + dz * co;
-        if (Math.abs(ny) > 0.5) b.u.push(lx / pw, lz / ph); else b.u.push(((Math.abs(nx) > 0.5) !== !!(s.rot & 1) ? lz : lx) / pw, y / ph);
+        if (Math.abs(ny) > 0.5) b.u.push(lx / pw, lz / ph); else b.u.push(((Math.abs(nx) > 0.5) !== !!(s.rot & 1) ? lz : lx) / pw, (y - s.oy) / ph);
       }
     }
     for (const b of by.values()) {

@@ -317,14 +317,14 @@ function drawHUD(w, dt) {
 function placeAll(w) {
   for (const k of w.ks) {
     const s = net ? drawnSpot(k) : null, on = s || w.phase === 'over' ? 0 : acc;
-    k.dx = s ? s.x : k.x + (k.ux || 0) * on; k.dy = s ? s.y : k.y; k.dz = s ? s.z : k.z + (k.uz || 0) * on; k.dyaw = s ? s.f : k === me && k.role === 'etsii' ? view.yaw : k.yaw; k.dpitch = k.pitch;
+    k.dx = s ? s.x : k.x + (k.ux || 0) * on; k.dy = s ? s.y : k.y - (k.lift || 0); k.dz = s ? s.z : k.z + (k.uz || 0) * on; k.dyaw = s ? s.f : k === me && k.role === 'etsii' ? view.yaw : k.yaw; k.dpitch = k.pitch;
   }
 }
 // Behind the menu: the picked map, or by lot one of them.
 let menuW = null;
 function menuWorld() {
   const ids = Object.keys(MAPS), w = newWorld(7, 'maalaus', addCpus([]), 0, null, pickMap === RANDOM ? ids[Math.floor(Math.random() * ids.length)] : pickMap);
-  aiRound(w); w.ks.forEach((k, i) => { const s = w.ai.m[k.id].spot; if (s) { k.x = s.x; k.z = s.z; k.yaw = s.yaw; k.pose = s.pose; for (let g = 0; g < 6; g++) fillGroup(k, g, BOOKS[(i + g) % 5]); } else { k.x = START[0]; k.z = START[1]; } });
+  aiRound(w); w.ks.forEach((k, i) => { const s = w.ai.m[k.id].spot; if (s) { k.x = s.x; k.y = s.y; k.z = s.z; k.yaw = s.yaw; k.pose = s.pose; for (let g = 0; g < 6; g++) fillGroup(k, g, BOOKS[(i + g) % 5]); } else { k.x = START[0]; k.z = START[1]; } });
   return w;
 }
 function draw(clock, dt) {
@@ -352,7 +352,7 @@ function frame(now) {
     news();
     if (net?.camera) [view.yaw, view.pitch, painting, me.cool] = net.camera;
     // The camouflage takes many rays: only when something changed, and a few times a second at most.
-    if (hiding() && world.mode === 'maalaus' && (maskT -= dt) <= 0 && me.moving < 0.1) { const key = [me.pv, me.pose, me.yaw, me.x.toFixed(2), me.z.toFixed(2)].join(); if (key !== maskKey || masked === null) { maskKey = key; masked = camo(world, me); maskT = 0.6; } }
+    if (hiding() && world.mode === 'maalaus' && (maskT -= dt) <= 0 && me.moving < 0.1) { const key = [me.pv, me.pose, me.yaw, me.x.toFixed(2), me.y.toFixed(2), me.z.toFixed(2)].join(); if (key !== maskKey || masked === null) { maskKey = key; masked = camo(world, me); maskT = 0.6; } }
   }
   draw(clock, dt);
 }

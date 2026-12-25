@@ -2,7 +2,7 @@
 // Kameleontti v7 (#713, #971): the computer's players. They walk, hide, paint, look and shoot through the same
 // rules as people. A seeker does not know where anyone is: it grows suspicious of what it can see, faster
 // the worse the hider's colours match, the closer it is and the more it moves.
-const AI = { see: 2.8, prop: 0.65, move: 0.9, wrong: 26, keen: { koulu: [1.5, 1.2], kauppa: [1.6, 1], maatila: [1.5, 1] } };   // tuned with tests/test_kameleontti_v2.py's rounds
+const AI = { see: 2.8, prop: 0.65, move: 0.9, wrong: 26, keen: { koulu: [1.5, 1.2], kauppa: [1.6, 1], maatila: [1.5, 1], rotko: [1.5, 0.7], linna: [2, 0.75], satama: [2, 0.75] } };   // tuned with tests/test_kameleontti_v2.py's rounds
 function aiRound(w) {
   const r = rng(w.seed * 31 + w.round * 7 + 5), grid = newGrid(w.solids, 0.27), reach = flood(grid, START[0], START[1]), taken = [];
   const walk = i => grid[i] && reach[i] >= 0;
@@ -12,18 +12,29 @@ function aiRound(w) {
     if (k.cpu && k.role === 'piilo') { m.spot = (w.mode === 'maalaus' ? wallSpot : propSpot)(w, r, walk, taken); if (m.spot) taken.push(m.spot); }
   }
 }
-// A place against a wall: { x, z, yaw, pose, out: the way from the wall }.
+// How far behind (x, y, z) a wall or a rock side stands that covers a body h high, or null.
+function backing(w, x, y, z, out, h) {
+  const [a, b] = [0.12, h * 0.8].map(up => rayHouse(w.solids, [x, y + up, z], [-out[0], 0, -out[1]], 1));
+  return a && b && Math.abs(a.t - b.t) < 0.1 ? Math.min(a.t, b.t) : null;
+}
+// A place against a wall: { x, y, z, yaw, pose, out: the way from the wall }.
 function wallSpot(w, r, walk, taken) {
   for (let n = 0; n < 900; n++) {
     const room = w.map.rooms[Math.floor(r() * w.map.rooms.length)].at, side = Math.floor(r() * 4), pose = [0, 1, 2, 3, 4, 5][Math.floor(r() * 6)], f = r();
     const out = [[0, 1], [1, 0], [0, -1], [-1, 0]][side], turn = pose === 5 ? 1 : 0, yaw = wrap(Math.atan2(out[0], out[1]) + turn * Math.PI / 2 + (pose === 4 ? Math.PI : 0));
     const b = sizeOf({ pose, prop: null, yaw }), off = WALL_T + 0.02;
-    const x = side === 1 ? room[0] + off + b.w / 2 : side === 3 ? room[2] - off - b.w / 2 : room[0] + (room[2] - room[0]) * f, z = side === 0 ? room[1] + off + b.d / 2 : side === 2 ? room[3] - off - b.d / 2 : room[1] + (room[3] - room[1]) * f;
-    if (x - b.w / 2 < room[0] + WALL_T || x + b.w / 2 > room[2] - WALL_T || z - b.d / 2 < room[1] + WALL_T || z + b.d / 2 > room[3] - WALL_T) continue;
-    if (nearDoor(w.map, x, z, 0.5) || Math.hypot(x - START[0], z - START[1]) < 2 || taken.some(t => Math.hypot(t.x - x, t.z - z) < 2) || !fits(w, x, 0, z, b)) continue;
+    let x = side === 1 ? room[0] + off + b.w / 2 : side === 3 ? room[2] - off - b.w / 2 : room[0] + (room[2] - room[0]) * f, z = side === 0 ? room[1] + off + b.d / 2 : side === 2 ? room[3] - off - b.d / 2 : room[1] + (room[3] - room[1]) * f;
+    const y = evenGround(w.map, x, z, b.w, b.d);
+    if (y === null) continue;
+    if (w.map.soil.length) {   // outdoors a room's side may be open, or the rock of higher ground
+      const t = backing(w, x, y, z, out, b.h), by = t === null ? 0 : t - (side & 1 ? b.w : b.d) / 2 - 0.02;
+      if (t === null || by < 0) continue;
+      x -= out[0] * by; z -= out[1] * by;
+    } else if (x - b.w / 2 < room[0] + WALL_T || x + b.w / 2 > room[2] - WALL_T || z - b.d / 2 < room[1] + WALL_T || z + b.d / 2 > room[3] - WALL_T) continue;
+    if (nearDoor(w.map, x, z, 0.5) || Math.hypot(x - START[0], z - START[1]) < 2 || taken.some(t => Math.hypot(t.x - x, t.z - z) < 2) || !fits(w, x, y, z, b)) continue;
     // The floor in front of it can be walked, so it can be reached, seen and hit.
     if (!walk(cellOf(x + out[0] * (b.w / 2 + 0.45), z + out[1] * (b.d / 2 + 0.45))) || !walk(cellOf(x + out[0] * 1.3, z + out[1] * 1.3))) continue;
-    return { x, z, yaw, pose, out };
+    return { x, y, z, yaw, pose, out };
   }
   return null;
 }
@@ -37,10 +48,11 @@ function propSpot(w, r, walk, taken) {
     // Its back to the wall, as real furniture stands.
     const e = WALL_T + 0.04;
     if (side === 0) z = room.at[1] + e + b.d / 2; else if (side === 1) x = room.at[0] + e + b.w / 2; else if (side === 2) z = room.at[3] - e - b.d / 2; else x = room.at[2] - e - b.w / 2;
-    if (Math.hypot(x - p[1], z - p[2]) > NEAR - 0.1 || nearDoor(w.map, x, z, 0.5) || Math.hypot(x - START[0], z - START[1]) < 1.8 || taken.some(t => Math.hypot(t.x - x, t.z - z) < 1.5) || !fits(w, x, 0, z, b)) continue;
+    const y = evenGround(w.map, x, z, b.w, b.d);
+    if (y === null || Math.abs(y - p[4]) > 1.2 || Math.hypot(x - p[1], z - p[2]) > NEAR - 0.1 || nearDoor(w.map, x, z, 0.5) || Math.hypot(x - START[0], z - START[1]) < 1.8 || taken.some(t => Math.hypot(t.x - x, t.z - z) < 1.5) || !fits(w, x, y, z, b)) continue;
     const out = [[0, 1], [1, 0], [0, -1], [-1, 0]][side];
     if (!walk(cellOf(x + out[0] * (b.w / 2 + 0.45), z + out[1] * (b.d / 2 + 0.45)))) continue;
-    return { x, z, yaw: wrap(side * Math.PI / 2), pose: 0, prop: p[0], out };
+    return { x, y, z, yaw: wrap(side * Math.PI / 2), pose: 0, prop: p[0], out };
   }
   return null;
 }
@@ -51,12 +63,15 @@ function wayTo(w, m, k, x, z, near) {
   if (!m.goal || m.goal[0] !== x || m.goal[1] !== z) { m.goal = [x, z]; m.field = flood(w.ai.grid, x, z); }
   const c = cellOf(k.x, k.z), here = m.field[c];
   if (here >= 0 && here <= 1 || l < 0.4) return [dx / l, dz / l];
+  const grid = w.ai.grid, up = 1 + Math.round(k.y / LEVEL);
   let best = -1, bd = here < 0 ? 1e9 : here;
   const cx = c % GW, cy = Math.floor(c / GW), span = here < 0 ? 3 : 1;
   for (let j = -span; j <= span; j++) for (let i = -span; i <= span; i++) {
     const X = cx + i, Y = cy + j, n = X + Y * GW;
     if (X < 0 || Y < 0 || X >= GW || Y >= GH || m.field[n] < 0) continue;
-    if (i && j && span === 1 && (m.field[cx + i + cy * GW] < 0 || m.field[cx + Y * GW] < 0)) continue;   // no cutting corners
+    // No cutting corners, and neither up a rock side nor over an edge.
+    if (span === 1 ? !nextTo(grid, c, n) && n !== c : grid[n] - up > RISE / LEVEL) continue;
+    if (i && j && span === 1 && [cx + i + cy * GW, cx + Y * GW].some(o => m.field[o] < 0 || !nextTo(grid, c, o) || !nextTo(grid, o, n))) continue;
     const v = m.field[n] + (here < 0 ? Math.hypot(i, j) * 50 : 0);
     if (v < bd) { bd = v; best = n; }
   }
@@ -85,9 +100,9 @@ function aiHide(w, k, m, dt) {
     if (go && m.stuck < 1.5 && m.walk < 15) { const l = Math.hypot(s.x - k.x, s.z - k.z), v = Math.min(1, l * 6); return { mx: go[0] * v, mz: go[1] * v }; }
     m.there = true; m.i = 0;
     // A computer player only takes the last step it could have walked: stuck far away it hides where it stands.
-    if (Math.hypot(s.x - k.x, s.z - k.z) < 1 && fits(w, s.x, 0, s.z, b)) { k.x = s.x; k.z = s.z; k.yaw = s.yaw; k.pose = s.pose; if (s.prop) k.prop = s.prop; }
+    if (Math.hypot(s.x - k.x, s.z - k.z) < 1 && Math.abs(s.y - k.y) < 0.3 && fits(w, s.x, s.y, s.z, b)) { k.x = s.x; k.y = s.y; k.z = s.z; k.yaw = s.yaw; k.pose = s.pose; if (s.prop) k.prop = s.prop; }
     else if (s.prop) become(w, k, s.prop);
-    m.eye = [k.x + s.out[0] * 3, 1.5, k.z + s.out[1] * 3];
+    m.eye = [k.x + s.out[0] * 3, k.y + 1.5, k.z + s.out[1] * 3];
     return NOTHING;
   }
   if (w.mode === 'esine') { k.ready = true; return NOTHING; }
@@ -126,7 +141,7 @@ function aiSeek(w, k, m, dt) {
   // Now and then it is sure of a thing that is only a thing.
   if (!aim && (m.wrong -= dt) <= 0) {
     if (!m.fool) { const l = w.house.props.filter(p => KINDS[p[0]].hide && Math.hypot(p[1] - k.x, p[2] - k.z) < 4); m.fool = l.length ? l[Math.floor(r() * l.length)] : null; if (!m.fool) m.wrong = 2; }
-    if (m.fool) aim = [m.fool[1], KINDS[m.fool[0]].h * 0.5, m.fool[2]];
+    if (m.fool) aim = [m.fool[1], m.fool[4] + KINDS[m.fool[0]].h * 0.5, m.fool[2]];
   }
   if (aim) {
     const [y, p] = aimAt(aim), t = turn(y, p, 2.6);
