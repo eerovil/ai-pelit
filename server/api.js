@@ -28,6 +28,7 @@
 //   POST /api/admin/feedback   (X-Admin-Key) {ids, issue}    -> {ok}, filed in a "Palautteet" issue
 //   GET  /api/friends?player=                                -> {friends, requests, asked, invites} (#324)
 //   POST /api/presence         {player, game?, version?, room?} -> the same, and "now playing" kept; a friend's `room` (#869)
+//   POST /api/friends/watch {player, to, solo, ticket, revision, cancel?, resolve?} -> request, cancel or resolve a solo join
 //   POST /api/friends/requests {player, to}                  -> {ok, friends}, a friend request (to: a pid)
 //   POST /api/friends/requests/answer {player, from, yes}    -> {ok}
 //   DELETE /api/friends        {player, pid}                 -> {ok}
@@ -564,12 +565,12 @@ async function friendCount(env, id) {
 
 // Everything a phone shows about its friends: the friends with what each plays, the requests
 // waiting for it, the pids it has asked, and its open invites. Old requests and invites go first.
-async function friendState(env, id) {
+async function friendState(env, id, solo = null) {
   await env.DB.prepare('DELETE FROM friend_requests WHERE at < ?').bind(ago(REQUEST_FOR)).run();
   await env.DB.prepare('DELETE FROM invites WHERE at < ?').bind(ago(INVITE_FOR)).run();
   const pid = await pidOf(id), since = ago(PLAYING_FOR);
   const { results: rows } = await env.DB.prepare(
-    `SELECT p.pid, p.name, x.game, x.version, x.room, x.at FROM friends f
+    `SELECT p.pid, p.name, x.game, x.version, x.room, x.solo, x.phase, x.wanted, x.wanted_at, x.at FROM friends f
      JOIN players p ON p.id = CASE WHEN f.a = ? THEN f.b ELSE f.a END
      LEFT JOIN presence x ON x.player = p.id
      WHERE (f.a = ? OR f.b = ?) AND p.status != 'rejected' AND p.pid IS NOT NULL
@@ -578,7 +579,7 @@ async function friendState(env, id) {
   // The room's code only while the friend is in it: an old code may be somebody else's room by now.
   const friends = rows.map((r) => {
     const playing = !!r.at && r.at > since;
-    return { pid: r.pid, name: r.name, game: r.game, version: r.version, room: playing && r.game ? r.room : null, at: r.at, now: playing };
+    return { ...(playing && r.solo ? {solo: r.solo, phase:r.phase} : {}), pid: r.pid, name: r.name, game: r.game, version: r.version, room: playing && r.game ? r.room : null, at: r.at, now: playing };
   });
   // Playing a game first, then browsing the shelf, then the rest; by name within each.
   const rank = (f) => (f.now ? (f.game ? 0 : 1) : 2);
@@ -589,19 +590,22 @@ async function friendState(env, id) {
   ).bind(pid).all();
   const { results: asked } = await env.DB.prepare('SELECT receiver FROM friend_requests WHERE sender = ?').bind(id).all();
   const { results: invites } = await env.DB.prepare(
-    `SELECT i.id, p.pid AS sender, p.name, i.game, i.version, i.room FROM invites i JOIN players p ON p.id = i.sender
+    `SELECT i.id, p.pid AS sender, p.name, i.game, i.version, i.room, i.instance FROM invites i JOIN players p ON p.id = i.sender
      WHERE i.receiver = ? AND p.status != 'rejected' ORDER BY i.at DESC`
   ).bind(id).all();
   // The phone's own nickname and the admin's word on it, so the phone can offer a new name when
   // it was rejected or the server no longer knows it (null).
   const self = await env.DB.prepare('SELECT name, status FROM players WHERE id = ?').bind(id).first();
+  const activity = await env.DB.prepare('SELECT revision, publisher FROM presence WHERE player = ?').bind(id).first();
   return {
-    pid,
+    pid, revision:activity?.revision || 0, publisher:activity?.publisher || '',
+    ...(solo && usable(self) && rows.some(r => r.wanted === pid + ':' + solo && r.wanted_at > since)
+      ? {wanted: solo} : {}),
     me: self ? { name: self.name, status: self.status } : null,
     friends,
     requests: asking.map((r) => ({ pid: r.pid, name: r.name })),
     asked: asked.map((r) => r.receiver),
-    invites: invites.map((r) => ({ id: r.id, from: r.sender, name: r.name, game: r.game, version: r.version, room: r.room })),
+    invites: invites.map((r) => ({ ...(r.instance ? {instance:r.instance} : {}), id: r.id, from: r.sender, name: r.name, game: r.game, version: r.version, room: r.room })),
   };
 }
 
@@ -627,11 +631,69 @@ async function presence(env, url, body) {
   }
   const room = game && /^[A-Z]{4}$/.test(body.room) ? body.room : null;
   if (!(await friendSelf(env, player))) return fail(404, 'unknown player');
+  const pilot = game === 'myrskysaari' && version === 10;
+  const publisher = pilot && ID.test(body.publisher || '') ? body.publisher : null;
+  const seq = publisher && Number.isSafeInteger(body.seq) ? body.seq : 0;
+  const solo = pilot && ID.test(body.solo || '') && await pilotAvailable(env, url) ? body.solo : null;
+  const phase = solo ? (['results','full','away'].includes(body.phase) ? body.phase : 'play') : null;
   await env.DB.prepare(
-    `INSERT INTO presence (player, game, version, room, at) VALUES (?, ?, ?, ?, ?)
-     ON CONFLICT (player) DO UPDATE SET game = excluded.game, version = excluded.version, room = excluded.room, at = excluded.at`
-  ).bind(player, game, version, room, now()).run();
-  return json(await friendState(env, player));
+    `INSERT INTO presence (player, game, version, room, at, solo, phase, publisher, seq) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT (player) DO UPDATE SET game = excluded.game, version = excluded.version,
+     room = excluded.room, at = excluded.at, solo = excluded.solo, phase = excluded.phase,
+     publisher = excluded.publisher, seq = excluded.seq
+     WHERE excluded.publisher IS NULL OR
+       (presence.publisher = excluded.publisher AND presence.seq < excluded.seq) OR
+       (coalesce(presence.publisher, '') = ? AND coalesce(presence.publisher, '') != excluded.publisher)`
+  ).bind(player, game, version, room, now(), solo, phase, publisher, seq, body.claim ?? null).run();
+  return json(await friendState(env, player, solo));
+}
+
+async function pilotAvailable(env, url) {
+  const versions = await knownVersions(env, url);
+  return versions === 'any' || (versions?.get('myrskysaari')?.has(10) &&
+    Date.now() - catalogAt <= CATALOG_TTL);
+}
+
+// One indexed row per requester. A cancellation for an old tap cannot cancel a later one.
+// The host rechecks friendship in friendState when it receives the request.
+async function watchSolo(env, url, {player, to, solo, ticket, cancel, resolve, revision}) {
+  if (![player, to, solo, ticket].every(v => typeof v === 'string' && ID.test(v))) return fail(400, 'bad request');
+  if (cancel) {
+    // Even if cancellation arrived first, consume the observed revision.
+    if (!Number.isSafeInteger(revision)) return fail(400, 'bad revision');
+    await env.DB.prepare(
+      `INSERT INTO presence (player, at, revision) SELECT ?, '', ? WHERE EXISTS (SELECT 1 FROM players WHERE id = ?)
+       ON CONFLICT(player) DO UPDATE SET wanted = NULL, wanted_at = NULL, ticket = NULL,
+         revision = excluded.revision WHERE coalesce(presence.revision,0) = ? OR
+         (presence.ticket = ? AND presence.revision = excluded.revision)`
+    ).bind(player,revision+1,player,revision,ticket).run();
+    return json({ok:true});
+  }
+  if (!Number.isSafeInteger(revision) || revision < 0 || !(await pilotAvailable(env,url))) return fail(409,'round unavailable');
+  const time = now(), since = ago(PLAYING_FOR), wanted = to + ':' + solo;
+  const eligible = `FROM players h JOIN presence x ON x.player = h.id
+     JOIN players g ON g.id = ?
+     JOIN friends f ON f.a = min(g.id,h.id) AND f.b = max(g.id,h.id)
+     WHERE h.pid = ? AND h.status != 'rejected' AND g.status != 'rejected'
+       AND x.solo = ? AND x.at > ? AND x.game = 'myrskysaari' AND x.version = 10`;
+  if (resolve) {
+    const row = await env.DB.prepare(
+      `SELECT x.room ${eligible} AND x.phase IN ('play','results') AND x.room IS NOT NULL
+       AND EXISTS (SELECT 1 FROM presence WHERE player = g.id AND wanted = ? AND ticket = ?
+        AND revision = ? AND wanted_at > ?)`
+    ).bind(player,to,solo,since,wanted,ticket,revision+1,since).first();
+    return row ? json({room:row.room}) : fail(409,'round unavailable');
+  }
+  const result = await env.DB.prepare(
+    `INSERT INTO presence (player, at, wanted, wanted_at, ticket, revision)
+     SELECT ?, '', ?, ?, ?, ? ${eligible} AND x.phase = 'play'
+     ON CONFLICT(player) DO UPDATE SET wanted = excluded.wanted,
+       wanted_at = CASE WHEN presence.ticket = excluded.ticket THEN presence.wanted_at ELSE excluded.wanted_at END,
+       ticket = excluded.ticket, revision = excluded.revision
+     WHERE coalesce(presence.revision,0) = ? OR (presence.revision = excluded.revision AND
+       presence.ticket = excluded.ticket AND presence.wanted = excluded.wanted AND presence.wanted_at > ?)`
+  ).bind(player,wanted,time,ticket,revision+1,player,to,solo,since,revision,since).run();
+  return result.meta.changes ? json({ok:true}) : fail(409, 'round unavailable');
 }
 
 const usable = (p) => p && p.status !== 'rejected';
@@ -709,7 +771,12 @@ async function removeFriend(env, body) {
   const other = await env.DB.prepare('SELECT id FROM players WHERE pid = ?').bind(pid).first();
   if (other) {
     const [a, b] = pair(player, other.id);
-    await env.DB.prepare('DELETE FROM friends WHERE a = ? AND b = ?').bind(a, b).run();
+    await env.DB.batch([
+      env.DB.prepare('DELETE FROM friends WHERE a = ? AND b = ?').bind(a,b),
+      env.DB.prepare(`UPDATE presence SET wanted=NULL, ticket=NULL, wanted_at=NULL, revision=coalesce(revision,0)+1
+        WHERE (player=? AND wanted LIKE ?) OR (player=? AND wanted LIKE ?)`)
+        .bind(player, pid + ':%', other.id, (await pidOf(player)) + ':%'),
+    ]);
     await env.DB.prepare('DELETE FROM invites WHERE (sender = ? AND receiver = ?) OR (sender = ? AND receiver = ?)')
       .bind(player, other.id, other.id, player).run();
   }
@@ -731,8 +798,9 @@ async function invite(env, url, body, jobs) {
   if (!(await countSend(env, player, 'invite', INVITES_PER_HOUR))) return fail(429, 'too many invites');
   // One open invite per pair: a new one replaces the old.
   await env.DB.prepare('DELETE FROM invites WHERE sender = ? AND receiver = ?').bind(player, other.id).run();
-  await env.DB.prepare('INSERT INTO invites (sender, receiver, game, version, room, at) VALUES (?, ?, ?, ?, ?, ?)')
-    .bind(player, other.id, game, version, room, now()).run();
+  const instance = game === 'myrskysaari' && version === 10 && ID.test(body.instance || '') ? body.instance : null;
+  await env.DB.prepare('INSERT INTO invites (sender, receiver, game, version, room, at, instance) VALUES (?, ?, ?, ?, ?, ?, ?)')
+    .bind(player, other.id, game, version, room, now(), instance).run();
   // The friend's phones hear of it as a notification (#367), after this answer has gone.
   jobs.push(pushTo(env, other.id));
   return json({ ok: true });
@@ -745,9 +813,17 @@ async function answerInvite(env, id, body) {
   if (body.endpoint !== undefined) {
     const sub = await env.DB.prepare('SELECT player FROM push_subs WHERE endpoint = ?').bind(String(body.endpoint)).first();
     player = sub ? sub.player : '';
-    if (!sub) return json({ ok: true });
+    if (!sub) return body.instance ? fail(409,'invite unavailable') : json({ ok: true });
   }
   if (!ID.test(player)) return fail(400, 'bad player');
+  if (body.instance) {
+    const result = await env.DB.prepare(
+      `DELETE FROM invites WHERE id=? AND receiver=? AND instance=? AND at>?
+       AND EXISTS (SELECT 1 FROM friends JOIN players s ON s.id=invites.sender JOIN players g ON g.id=invites.receiver
+        WHERE a=min(s.id,g.id) AND b=max(s.id,g.id) AND s.status!='rejected' AND g.status!='rejected')`
+    ).bind(id,player,body.instance,ago(INVITE_FOR)).run();
+    return result.meta.changes ? json({ok:true}) : fail(409,'invite unavailable');
+  }
   await env.DB.prepare('DELETE FROM invites WHERE id = ? AND receiver = ?').bind(id, player).run();
   return json({ ok: true });
 }
@@ -806,11 +882,11 @@ async function pendingPush(env, url) {
   const sub = endpoint && await env.DB.prepare('SELECT player FROM push_subs WHERE endpoint = ?').bind(endpoint).first();
   if (!sub) return json({ invite: null });
   const r = await env.DB.prepare(
-    `SELECT i.id, p.name, i.game, i.version, i.room FROM invites i JOIN players p ON p.id = i.sender
+    `SELECT i.id, p.name, i.game, i.version, i.room, i.instance FROM invites i JOIN players p ON p.id = i.sender
      WHERE i.receiver = ? AND i.at > ? ORDER BY i.at DESC, i.id DESC LIMIT 1`
   ).bind(sub.player, ago(INVITE_FOR)).first();
   if (!r) return json({ invite: null });
-  return json({ invite: { id: r.id, name: r.name, title: await gameTitle(env, url, r.game), url: `games/${r.game}/v${r.version}/?huone=${r.room}` } });
+  return json({ invite: { id: r.id, name: r.name, title: await gameTitle(env, url, r.game), url: `games/${r.game}/v${r.version}/?huone=${r.room}${r.instance ? '&instance=' + r.instance : ''}` } });
 }
 
 let titleCache = null, titleAt = 0;
@@ -1111,6 +1187,10 @@ async function route(request, env, jobs) {
   if (path === '/api/presence' && method === 'POST') {
     const body = await readPlayerBody(request, env);
     return body ? presence(env, url, body) : fail(400, 'bad body');
+  }
+  if (path === '/api/friends/watch' && method === 'POST') {
+    const body = await readPlayerBody(request, env);
+    return body ? watchSolo(env, url, body) : fail(400, 'bad body');
   }
   if (path === '/api/friends/requests' && method === 'POST') {
     const body = await readPlayerBody(request, env);

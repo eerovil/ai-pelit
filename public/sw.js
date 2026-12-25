@@ -230,18 +230,22 @@ self.addEventListener('notificationclick', function (event) {
   var data = event.notification.data || {};
   event.notification.close();
   if (!data.url) return;
+  var instance = new URL(data.url, self.registration.scope).searchParams.get('instance') || undefined;
   var answered = self.registration.pushManager.getSubscription().then(function (sub) {
     if (!sub || !data.id) return;
     return fetch(API_PREFIX + 'invites/' + data.id + '/answer', {
-      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ endpoint: sub.endpoint }),
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ endpoint: sub.endpoint, instance: instance }),
     });
   }).catch(function () {});
-  var opened = self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (wins) {
-    var win = wins.filter(function (w) { return w.url.indexOf(self.registration.scope) === 0; })[0];
-    if (win && win.navigate) {
-      return win.focus().then(function (w) { return (w || win).navigate(data.url); }).catch(function () { return self.clients.openWindow(data.url); });
-    }
-    return self.clients.openWindow(data.url);
+  var opened = (instance ? answered : Promise.resolve()).then(function (response) {
+    var target = instance && !(response && response.ok) ? new URL('#/kaverit', self.registration.scope).href : data.url;
+    return self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (wins) {
+      var win = wins.filter(function (w) { return w.url.indexOf(self.registration.scope) === 0; })[0];
+      if (win && win.navigate) {
+        return win.focus().then(function (w) { return (w || win).navigate(target); }).catch(function () { return self.clients.openWindow(target); });
+      }
+      return self.clients.openWindow(target);
+    });
   });
   event.waitUntil(Promise.all([answered, opened]));
 });

@@ -605,3 +605,67 @@ test('everyone gone: the room is kept for whoever comes back, and forgotten afte
   await room.alarm();
   assert.equal(await host(), A);
 });
+
+const preview = {game:'myrskysaari', v:10, max:8, lead:1, watch:1, preview:1, solo:key('e')};
+test('a solo world is never listed, switched or inherited, even after worker sleep', async t => {
+  t.mock.timers.enable({apis:['Date'], now:1e12});
+  const {ctx,room,join} = setup();
+  const h = await join(H,'A',true,'KISA',preview);
+  assert.ok((await join(A,'B')).refused);
+  assert.ok((await join(A,'B',false,'KISA',{preview:1, expect:key('f')})).refused);
+  const a = await join(A,'B',false,'KISA',{preview:1, expect:preview.solo});
+  assert.ok(a.server);
+  await room.webSocketMessage(h.server, JSON.stringify({t:'_list',on:true,pub:true}));
+  assert.ok(!(await room.load()).listed);
+  assert.ok((await join(H,'A',true,'KISA',{game:'other',v:1})).refused);
+  h.server.close(1006,'');
+  await room.webSocketClose(h.server);
+  t.mock.timers.tick(AWAY + 1);
+  const awake = new Room(ctx,{});
+  await awake.alarm();
+  assert.ok(!(await awake.load()));
+  assert.ok(a.server.closed);
+  assert.ok((await join(H,'A',true,'KISA',{...preview,resume:1})).refused);
+});
+
+test('only the current solo host can commit a matching roster once', async () => {
+  const {room,join} = setup();
+  const old = await join(H,'A',true,'KISA',preview);
+  const h = await join(H,'A',true,'KISA',preview);
+  const a = await join(A,'B',false,'KISA',{preview:1,lead:1});
+  const start = {t:'_share',solo:preview.solo,round:'1234567890',ids:[H,A]};
+  await room.webSocketMessage(old.server,'{"t":"bye"}');
+  await room.webSocketMessage(a.server, JSON.stringify(start));
+  await room.webSocketMessage(h.server, JSON.stringify({...start,ids:[H]}));
+  assert.equal((await room.load()).solo, preview.solo);
+  await room.webSocketMessage(h.server, JSON.stringify(start));
+  await room.webSocketMessage(h.server, JSON.stringify({...start,round:'abcdef0123'}));
+  assert.equal((await room.load()).first.round, start.round);
+  assert.ok(!(await room.load()).solo);
+  assert.ok((await join(A,"B",false,"KISA",{invitation:key("f")})).refused);
+  assert.ok((await join(A,"B",false,"KISA",{invitation:preview.solo,lead:1})).server);
+  await room.webSocketMessage(h.server,'{"t":"bye"}');
+  assert.equal((await room.load()).host,A);
+});
+
+test('solo replay retains invitations but invalidates old shelf joins', async () => {
+  const {room,join} = setup();
+  const h = await join(H,'A',true,'KISA',preview);
+  const replay = JSON.stringify({t:'_replay',solo:preview.solo,next:key('f')});
+  await room.webSocketMessage(h.server,replay);
+  assert.equal((await room.load()).solo,key('f'));
+  assert.ok((await join(A,'B',false,'KISA',{preview:1,expect:preview.solo})).refused);
+  assert.ok((await join(A,'B',false,'KISA',{preview:1,invitation:preview.solo})).server);
+});
+
+test('only the owner can resume a replay lost before acknowledgement', async () => {
+  const {room,join} = setup();
+  await join(H,'A',true,'KISA',preview);
+  const retry = {...preview,resume:1,previous:preview.solo,solo:key('f')};
+  assert.ok((await join(A,'B',true,'KISA',retry)).refused);
+  assert.equal((await room.load()).solo,preview.solo);
+  assert.ok((await join(H,'A',true,'KISA',retry)).server);
+  assert.ok((await join(H,'A',true,'KISA',retry)).server);
+  assert.equal((await room.load()).solo,retry.solo);
+  assert.equal((await room.load()).instance,preview.solo);
+});

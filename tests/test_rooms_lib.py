@@ -78,7 +78,7 @@ class Relay:
         if host and self.lead and room and me in room["members"] and me != room["host"]:
             host = False  # the crown moved while it was away
         if host and (room is None or (room["host"] != me and not room["socks"])):
-            room = self.rooms[code] = {"host": me, "members": {}, "socks": {}, "game": q.get("game"),
+            room = self.rooms[code] = {"host": me, "solo": q.get("solo"), "instance": q.get("solo"), "members": {}, "socks": {}, "game": q.get("game"),
                                        "v": int(q.get("v", 0)) or None, "max": min(8, int(q.get("max", 5)))}
         elif host and room["host"] != me:
             close(ws, 4009, "Koodi on jo käytössä")
@@ -116,6 +116,15 @@ class Relay:
                 room["socks"][me].send("_pong")
             return
         msg = json.loads(text)
+        if msg.get("t") == "_replay" and me == room["host"] and room.get("solo") == msg["solo"]:
+            room["solo"] = msg["next"]
+            self.peers(room)
+            return
+        if msg.get("t") == "_share" and me == room["host"] and room.get("solo"):
+            room["first"] = dict(solo=room.pop("solo"), round=msg["round"],
+                                 players=[dict(id=i, name=room["members"][i]) for i in msg["ids"]])
+            self.peers(room)
+            return
         if msg.get("t") == "hello" and me in self.slow:
             self.slow[me].append((room, text))
             return
@@ -179,6 +188,9 @@ class Relay:
     def peers(self, room):
         msg = {"t": "peers", "host": room["host"], "members": [
             {"id": i, "name": n, "on": i in room["socks"]} for i, n in room["members"].items()]}
+        for field in ("solo", "first", "instance"):
+            if room.get(field):
+                msg[field] = room[field]
         if room["game"]:
             msg.update(game=room["game"], v=room["v"])
         if self.lead:

@@ -103,10 +103,12 @@ function soundsOf(w) {
 }
 
 // ---- The round ----
+const RM = window.AiPelitRooms;
 let mode = 'menu', world = null, me = null, brains = [], result = null, acc = 0, endT = 0, sight = null;
 let net = null;   // the round with friends (net.js), null alone
 const FILL_TO = 8, DANCE_T = 3.4;   // s: how long the winner dances before the list
 function soloRound() {
+  if (RM && RM.beginSolo) RM.beginSolo();
   const players = addCpus([{ id: 'me', name: 'Sinä', kind: 'me', col: 0, ...looks() }]);
   if (MODES[rules].teams) teamUp(players, false);
   world = newWorld(players, (Date.now() % 1e9) >>> 0, rules);
@@ -151,6 +153,7 @@ function soloStep(dt) {
 }
 function soloEnd() {
   if (result) return;
+  if (RM && RM.endSolo) RM.endSolo();
   const m = world.m, iWon = world.wt >= 0 ? me.tm === world.wt : world.winner === me.id, rec = !m && me.ko > bestKo;
   if (iWon) won(winKey(m));
   if (rec) { bestKo = me.ko; save('paras-pudotukset', bestKo); }
@@ -267,16 +270,33 @@ function showEnd() {
   $('endTitle').textContent = r.won || r.net || r.m ? winText(r) : 'Sijoitus ' + r.place + '.';
   $('endHat').textContent = newHat ? '🎩 Uusi hattu: ' + HATS[newHat].name + '!' : ''; newHat = 0;
   $('endNote').textContent = [r.m === 2 ? TEAMS[0].name + ' ' + r.pt[0] + ' – ' + r.pt[1] + ' ' + TEAMS[1].name : '', (r.net || r.m) && !r.won && r.place && !(r.wt >= 0) ? 'Olit ' + r.place + '.' : '', koText(r.ko || 0) + (r.rec ? ' – uusi ennätys!' : ''), r.helped ? 'Tietokone pelasi välillä puolestasi' : ''].filter(Boolean).join(' · ');
-  $('again').textContent = r.net ? 'Takaisin huoneeseen' : 'Uusi kierros';
+  $('again').textContent = r.net ? 'Takaisin huoneeseen' : 'Pelaa';
   $('toMenu').hidden = r.net;
   $('endList').innerHTML = r.rows.map(o => `<li${o.me ? ' class="me"' : ''}><span><i style="background:${COLORS[o.col % COLORS.length]}"></i>${o.place && !(r.wt >= 0) ? o.place + '. ' : ''}${esc(o.name)}${o.cpu || o.helped ? ' 🤖' : ''}</span><b>${o.place === 1 ? '🏆 ' : ''}${o.place ? '' : 'jäi peliin · '}${r.m === CROWN ? '👑 ' + o.ct + ' s · ' : ''}🎯 ${o.ko}</b></li>`).join('');
   cheer();
 }
 $('go').addEventListener('click', () => { sfx('valinta', 0.3); soloRound(); });
-$('again').addEventListener('click', () => { sfx('valinta', 0.3); if (result && result.net) backRoom(); else soloRound(); });
+$('invite').addEventListener('click', () => { letGo(); RM.invite(); });
+$('again').addEventListener('click', () => {
+  sfx('valinta', 0.3);
+  if (result && result.net) {
+    if (!aloneInRoom()) return backRoom();
+    // The room page navigates back to the standalone game on leave.
+    if (RM.inFrame) {
+      try { sessionStorage.setItem('ai-pelit:myrskysaari:solo', String(Date.now())); } catch (_) {}
+      return RM.leave();
+    }
+    RM.leave();
+  }
+  netRules = rules;
+  if (!RM || !RM.shareNext || !RM.shareNext()) soloRound();
+});
+function aloneInRoom() {
+  return RM && RM.isHost && RM.connected && !RM.members.some(p => p.on && p.id !== RM.me);
+}
 $('friends').addEventListener('click', () => { sfx('valinta', 0.3); if (window.AiPelitRooms) AiPelitRooms.open(); });
 $('toCloset').addEventListener('click', openCloset);
-$('toMenu').addEventListener('click', () => { sfx('valinta', 0.3); showMenu(); });
+$('toMenu').addEventListener('click', () => { sfx('valinta', 0.3); if (RM && RM.detachSolo) RM.detachSolo(); showMenu(); });
 
 // ---- The 2D layer ----
 function text(t, x, y, size, col, align) {
@@ -429,6 +449,7 @@ function draw(clock) {
   if (!star) drawHUD(world); else if (result) { cheer(); text(winText(result), W / 2, SAFE_T + H * 0.14, 34, '#ffe14a'); }
 }
 let last = 0, clock = 0;
+let nextView = 0;
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = last ? clamp((now - last) / 1000, 0, 0.1) : 1 / 60; last = now;
@@ -442,6 +463,18 @@ function frame(now) {
     while (acc >= STEP) { acc -= STEP; soloStep(STEP); }
     if (result && (endT += dt) > (starOf(world) ? DANCE_T : 2.2)) showEnd();
   }
+  if (mode === 'play' && !result && RM && RM.streaming && now >= nextView) {
+    nextView = now + 1000 / 15;
+    RM.send(hostState(RM.streaming));
+  }
+  $('invite').hidden = !RM || !RM.invite || RM.watching || !['play','netplay','end'].includes(mode);
+  if (mode === 'end') {
+    $('again').disabled = !!(RM && RM.sharing);
+    const friends = RM && RM.joined && RM.soloSession && RM.members.filter(p => p.on && p.id !== RM.me);
+    const label = result.net && !aloneInRoom() ? 'Takaisin huoneeseen' : RM && RM.sharing ? 'Yhdistetään…'
+      : friends && friends.length ? 'Pelaa yhdessä (' + (friends.length + 1) + ')' : 'Pelaa';
+    if ($('again').textContent !== label) $('again').textContent = label;
+  }
   const on = mode === 'play' || mode === 'netplay';
   soundsOf(on ? world : null);
   draw(clock);
@@ -449,4 +482,9 @@ function frame(now) {
 }
 onResize();
 if (window.AiPelitRooms && AiPelitRooms.inRoom) hideAll(); else showMenu();
+try {
+  const key = 'ai-pelit:myrskysaari:solo', replay = +sessionStorage.getItem(key);
+  sessionStorage.removeItem(key);
+  if (replay && Date.now() - replay < 15000 && RM && !RM.inFrame && !location.search) soloRound();
+} catch (_) {}
 requestAnimationFrame(frame);

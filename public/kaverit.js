@@ -47,12 +47,14 @@
   function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
 
   // The same id scores.js makes, made here when this phone has none yet.
+  function randomId() {
+    var b = crypto.getRandomValues(new Uint8Array(16));
+    return Array.prototype.map.call(b, function (n) { return ('0' + n.toString(16)).slice(-2); }).join('');
+  }
   function playerId() {
     var id = load(K + 'id', '');
     if (!/^[a-f0-9]{32}$/.test(id)) {
-      var b = new Uint8Array(16);
-      crypto.getRandomValues(b);
-      id = Array.prototype.map.call(b, function (n) { return (n < 16 ? '0' : '') + n.toString(16); }).join('');
+      id = randomId();
       save(K + 'id', id);
     }
     return id;
@@ -61,6 +63,7 @@
 
   function call(method, path, body) {
     var init = { method: method, cache: 'no-store' };
+    if (body && (body.cancel || body.phase === 'away')) init.keepalive = true;
     if (body) { init.headers = { 'content-type': 'application/json' }; init.body = JSON.stringify(body); }
     return fetch(new URL(path, API), init).then(function (r) {
       return r.json().catch(function () { return {}; }).then(function (b) { return { ok: r.ok, status: r.status, body: b }; });
@@ -111,11 +114,23 @@
   }
 
   // ---- The state, and who hears about it ----
-  var state = null, listeners = [];
+  var state = null, listeners = [], issued = 0, received = 0, revision = 0;
   // `sent`: the nickname the server had from this phone when the question left.
-  function take(r, sent) {
+  function take(r, sent, order) {
+    if (order && order < received) return state;
     if (!r.ok || !r.body || !Array.isArray(r.body.friends)) return state;
+    if (order) received = order;
     state = r.body;
+    revision = Math.max(revision, state.revision || 0);
+    // Expire the offer even if the friends page loses its connection.
+    state.friends.forEach(function (f) {
+      if (!f.solo || !f.at) return;
+      setTimeout(function () {
+        if (state.friends.indexOf(f) === -1) return;
+        f.now = false; f.room = null; f.solo = null;
+        listeners.slice().forEach(function (fn) { fn(); });
+      }, Math.max(0, Date.parse(f.at) + 90000 - Date.now()));
+    });
     // The server's word on this phone's nickname, the one place it is read for friends: rejected
     // later by the admin, or forgotten (sent again on the next request).
     var n = name();
@@ -140,7 +155,8 @@
   function refresh() {
     if (!window.fetch) return Promise.resolve(state);
     var sent = load(K + 'lahetetty', '');
-    return call('GET', 'friends?player=' + playerId()).then(function (r) { return take(r, sent); });
+    var order = ++issued;
+    return call('GET', 'friends?player=' + playerId()).then(function (r) { return take(r, sent, order); });
   }
   function status(pid) {
     if (!state || !pid) return '';
@@ -154,26 +170,57 @@
   // ---- What this page plays, every 30 s while it is on screen ----
   var here = location.pathname.match(/\/games\/([a-z0-9-]+)\/v(\d+)\//);
   var pingTimer = 0, toldRoom = '';
+  var pilot = here && here[1] === 'myrskysaari' && here[2] === '10';
+  var publisher = '', claiming = null, claim = null, seq = 0;
   // The room this phone is in, so its friends can join it (#869); '' when none, or it is full.
   function roomNow() {
     var R = window.AiPelitRooms;
-    return R && R.inRoom && R.connected && R.members.length < 8 && R.code || '';
+    return R && R.inRoom && R.connected && R.joined !== false && R.members.length < 8 && R.code || '';
   }
   // Coming to a room or leaving it is told at once, not up to 30 s later.
   setInterval(function () { if (here && toldRoom !== roomNow()) ping(); }, 1000);
   function ping() {
     clearTimeout(pingTimer);
     if (!load(ON, false) || !load(K + 'id', '') || document.visibilityState === 'hidden' || !window.fetch) return;
+    if (pilot && !publisher) {
+      // Observe the previous foreground page before claiming its place.
+      if (!claiming) claiming = refresh().then(function (s) {
+        claiming = null;
+        if (s && !document.hidden) { publisher = randomId(); claim = s.publisher || ''; seq = 0; ping(); }
+        else pingTimer = setTimeout(ping, PING_MS);
+      });
+      return;
+    }
+    var order = ++issued;
     var body = { player: playerId() }, sent = load(K + 'lahetetty', '');
     toldRoom = roomNow();
     if (here) { body.game = here[1]; body.version = +here[2]; if (toldRoom) body.room = toldRoom; }
+    var R = window.AiPelitRooms;
+    if (pilot) {
+      body.publisher = publisher; body.seq = ++seq;
+      if (claim !== null) body.claim = claim;
+      if (R && R.soloSession) { body.solo = R.soloSession; body.phase = R.soloPhase; }
+    }
     call('POST', 'presence', body).then(function (r) {
+      if (pilot && body.publisher === publisher && r.ok) claim = null;
+      if (body.solo && body.publisher === publisher && r.ok && (!r.body.publisher || r.body.publisher === publisher) &&
+          r.body.wanted === body.solo && R.soloSession === body.solo && (R.soloPhase === 'play' || R.soloPhase === 'results') &&
+          document.visibilityState === 'visible') R.openSolo(body.solo);
       if (r.status === 404) save(K + 'lahetetty', ''); // the server does not know this phone
-      take(r, sent);
+      take(r, sent, order);
     });
     pingTimer = setTimeout(ping, PING_MS);
   }
-  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') ping(); else clearTimeout(pingTimer); });
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden) return ping();
+    clearTimeout(pingTimer);
+    var R = window.AiPelitRooms;
+    if (publisher && R && R.soloSession) {
+      call('POST', 'presence', {player:playerId(), game:here[1], version:+here[2], publisher:publisher,
+        seq:++seq, solo:R.soloSession, phase:'away'});
+    }
+    publisher = '';
+  });
 
   var watchTimer = 0, watching = false;
   function watch(on, ms, lonely) {
@@ -215,7 +262,7 @@
   }
   function remove(pid) { return call('DELETE', 'friends', { player: playerId(), pid: pid }).then(after); }
   function invite(pid, where) {
-    return call('POST', 'invites', { player: playerId(), to: pid, game: where.game, version: where.version, room: where.room })
+    return call('POST', 'invites', { player: playerId(), to: pid, game: where.game, version: where.version, room: where.room, instance:where.instance })
       .then(function (r) { return { ok: r.ok, status: r.status }; });
   }
 
@@ -386,8 +433,9 @@
   }
   function acceptInvite(inv) {
     if (!inv || !inv.id || !inv.game || !/^[A-Z]{4}$/.test(inv.room)) return Promise.resolve({ ok: false });
-    return call('POST', 'invites/' + inv.id + '/answer', { player: playerId() }).then(function (r) {
-      if (r.ok) openInvite(inv.game, 'games/' + inv.game + '/v' + inv.version + '/?huone=' + inv.room);
+    return call('POST', 'invites/' + inv.id + '/answer', { player: playerId(), instance:inv.instance }).then(function (r) {
+      if (r.ok) openInvite(inv.game, 'games/' + inv.game + '/v' + inv.version + '/?huone=' + inv.room +
+        (inv.instance ? '&instance=' + inv.instance : ''));
       return r;
     });
   }
@@ -430,6 +478,13 @@
       if (busy) return;
       busy = true;
       if (inv) {
+        if (inv.instance) return acceptInvite(inv).then(function (r) {
+          busy = false;
+          if (!r.ok) {
+            p.textContent = 'Kutsuun liittyminen ei onnistunut.';
+            yes.textContent = 'Yritä uudelleen';
+          }
+        });
         dismissed['i' + inv.id] = true;
         var url = 'games/' + inv.game + '/v' + inv.version + '/?huone=' + inv.room;
         call('POST', 'invites/' + inv.id + '/answer', { player: playerId() }).then(function () { busy = false; openInvite(inv.game, url); });
@@ -457,13 +512,31 @@
     nameNote: nameNote,
     refresh: refresh,
     watch: watch,
+    activityChanged: ping,
+    requestWatch: function (f) {
+      var body = {player: playerId(), to: f.pid, solo: f.solo, ticket: randomId(), revision:revision++};
+      return {
+        response: call('POST', 'friends/watch', body),
+        resolve: function () { return call('POST', 'friends/watch', Object.assign({resolve:true}, body)); },
+        cancel: function () {
+          call('POST', 'friends/watch', Object.assign({cancel:true}, body)).then(function () {
+            if (revision !== body.revision + 1) return;
+            // A failed attempt may never have reached the server. Reconcile
+            // after cancellation, without rolling back a subsequent tap.
+            refresh().then(function (s) {
+              if (s && revision === body.revision + 1) revision = s.revision || 0;
+            });
+          });
+        }
+      };
+    },
     on: function (fn) { listeners.push(fn); },
     status: status,
     ask: ask,
     answer: answer,
     remove: remove,
     invite: invite,
-    join: function (f) { openInvite(f.game, 'games/' + f.game + '/v' + f.version + '/?huone=' + f.room); },
+    join: function (f) { openInvite(f.game, 'games/' + f.game + '/v' + f.version + '/?huone=' + f.room + (f.solo ? '&solo=' + f.solo : '')); },
     acceptInvite: acceptInvite,
     declineInvite: declineInvite,
     quietInvites: false,

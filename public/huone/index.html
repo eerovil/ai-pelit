@@ -68,7 +68,8 @@
   function stateOf() { return history.state && typeof history.state === 'object' ? history.state : {}; }
 
   var frame = document.getElementById('game');
-  frame.src = '../games/' + peli + '/v' + v + '/?huone=' + code;
+  frame.src = '../games/' + peli + '/v' + v + '/?huone=' + code + (q.has('solo') ? '&solo=' + encodeURIComponent(q.get('solo')) : '') +
+    (q.has('instance') ? '&instance=' + encodeURIComponent(q.get('instance')) : '');
   function remember() {
     var s = new URLSearchParams({ koodi: code, peli: peli, v: v });
     history.replaceState(history.state, '', '?' + s);

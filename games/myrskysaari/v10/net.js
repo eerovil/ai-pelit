@@ -23,7 +23,7 @@
 // The parachute (`ch`) goes only from open to gone, and the host closes it itself CHUTE_T s into the
 // round, so a phone cannot stay out of the balls' reach with it.
 // Friends' phones are trusted for the rest (where they are and what they hit).
-const RM = window.AiPelitRooms, SU = window.AiPelitSulava;
+const SU = window.AiPelitSulava;
 const newPid = () => Math.random().toString(36).slice(2, 8);
 let PID = newPid();
 const HIT_RATE = MAG / (MAG * FIRE_DT + RELOAD), HIT_CAP = MAG + 4;
@@ -51,11 +51,11 @@ function runsHere(k) {
 }
 
 // ---- The host's snapshot ----
-function hostState() {
+function hostState(solo) {
   const w = world;
-  return { t: 's', round: net.round, seq: ++hostSeq, seed: w.seed, rt: r3(w.rt), ph: w.ph, it: w.items.reduce((n, o, i) => n | (o.taken ? 1 << i : 0), 0), md: w.m, cr: w.crown ? [w.crown.by, r3(w.crown.x), r3(w.crown.y), r3(w.crown.z)] : 0, ps: w.ps.map(k => {
-    const rec = net.recs.get(k.id);
-    return { id: k.id, n: k.name, c: k.col, w: rec.kind === 'cpu' ? 1 : rec.drive ? 2 : 0, hl: rec.helped ? 1 : 0, own: k.own, ch: k.chute ? 1 : 0, ep: rec.ep, ack: [rec.pid, rec.done], s: r3(k.stamp), o: k.o, e: [k.hat, k.dance],
+  return { t: 's', round: solo || net.round, seq: ++hostSeq, seed: w.seed, rt: r3(w.rt), ph: w.ph, it: w.items.reduce((n, o, i) => n | (o.taken ? 1 << i : 0), 0), md: w.m, cr: w.crown ? [w.crown.by, r3(w.crown.x), r3(w.crown.y), r3(w.crown.z)] : 0, ps: w.ps.map(k => {
+    const rec = solo ? {kind:k.kind, ep:0, pid:'', done:0} : net.recs.get(k.id);
+    return { id: k.id, n: k.name, c: k.col, w: rec.kind === 'cpu' ? 1 : rec.drive ? 2 : 0, hl: rec.helped ? 1 : 0, own: k.own, ch: k.chute ? 1 : 0, ep: rec.ep, ack: [rec.pid, rec.done], s: r3(solo ? w.rt : k.stamp), o: k.o, e: [k.hat, k.dance],
       p: [k.x, k.y, k.z, k.vx, k.vy, k.vz, k.yaw, k.pitch].map(r3), hp: r3(k.hp), ko: k.ko, tm: k.tm, f: k.falls, ct: r3(k.ct), out: k.out ? [r3(k.outRt), k.place] : 0, by: k.by, m: k.mag, g: k.wpn, gn: k.gn, rl: r3(k.reload), sh: k.shots, d: k.dir.map(r3), j: k.jumps };
   }) };
 }
@@ -119,7 +119,7 @@ function guestState(m) {
     world = newWorld(m.ps.map(a => ({ id: a.id, name: a.n, col: a.c, kind: a.w === 1 ? 'cpu' : 'net', tm: a.tm })), m.seed, m.md);
     world.rt = m.rt; netRules = world.m;   // the next round is the same if I start it
     me = byId(world, RM.me) || null;
-    if (me) Object.assign(me, looks());   // the host may not know them yet
+    if (me && !RM.watching) Object.assign(me, looks());   // the host may not know them yet
   }
   const w = world, d = m.rt - w.rt;
   w.rt += Math.abs(d) > 0.3 ? d : d * 0.15;
@@ -128,13 +128,13 @@ function guestState(m) {
   for (const a of m.ps) {
     const k = byId(w, a.id);
     if (!k) continue;
-    if (k !== me) setLooks(k, a);
+    if (k !== me || RM.watching) setLooks(k, a);
     // Back after a knockout, even one this phone never heard of: again from the host's spot.
     const back = !a.out && (k.out || a.f > k.falls);
     if (back) { revive(k); if (k === me) net.hits = []; }
     k.hp = a.hp; k.ko = a.ko; k.by = a.by; k.own = a.own; k.stamp = a.s;
     if (k === me) {
-      net.cpuMine = a.w === 2;
+      net.cpuMine = RM.watching || a.w === 2;
       if (a.ep !== net.ep) { net.ep = a.ep; net.hits = []; net.h = -1; }
       if (a.ack[0] === PID) net.hits = net.hits.filter(h => h[0] > a.ack[1]);
       if (net.cpuMine || net.h < 0 || back) { setSpot(k, a.p); k.chute = !!a.ch; k.wpn = a.g; k.gn = a.gn; k.mag = a.m; k.reload = a.rl; }
@@ -231,7 +231,7 @@ function guestStep(dt) {
   const mine = me && net.h >= 0 && !net.cpuMine && !me.out;
   if (mine) driveMe(dt);
   stepWorld(world, dt, mine ? [me] : []);
-  if (world.ph === 'play') stepBalls(world, dt, (b, o) => { paintContact(); net.hits.push([++net.hitN, o.id, b.g]); });
+  if (world.ph === 'play') stepBalls(world, dt, (b, o) => { if (RM.watching) return; paintContact(); net.hits.push([++net.hitN, o.id, b.g]); });
 }
 
 // ---- The end ----
@@ -307,6 +307,7 @@ if (RM) {
     else if (m.t === 'end') netEnd(m);
   });
   RM.on('hello', id => {
+    if (!net && RM.streaming) return RM.send(hostState(RM.streaming), id);
     if (net && !net.res && world) {
       const k = byId(world, id), rec = net.recs.get(id);
       if (k && rec && rec.kind === 'net' && !rec.drive && !k.out) { rec.hand = true; k.own++; k.ix = k.iz = 0; k.jump = false; rec.inT = performance.now(); }

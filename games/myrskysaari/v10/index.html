@@ -19,6 +19,7 @@
   #best,#endNote,#endHat,#closetNote{margin:0;font-size:15px;font-weight:700;color:#ffe14a;text-align:center;min-height:1em}
   .col{display:flex;flex-direction:column;gap:10px;align-items:stretch;width:100%;max-width:330px}
   button{font:700 17px system-ui,sans-serif;border:0;border-radius:14px;padding:13px 16px;color:#fff;background:rgba(43,22,80,.7);touch-action:manipulation}
+  #invite{position:fixed;top:calc(env(safe-area-inset-top,0px) + 48px);left:calc(env(safe-area-inset-left,0px) + 8px);z-index:2;font-size:14px;padding:10px 9px}
   button.big{background:#ff5a8a;font-size:21px;padding:15px;box-shadow:0 4px 0 #b52b5c}
   .modes{display:flex;flex-wrap:wrap;gap:6px}
   .modes p{flex:1 1 100%;margin:0;font-size:13px;text-align:center}
@@ -64,7 +65,7 @@
   <div class="col">
     <div id="modes" class="modes"></div>
     <button id="go" class="big">Pelaa!</button>
-    <button id="friends">👥 Pelaa kavereiden kanssa</button>
+    <button id="friends">👥 Huoneet</button>
     <div class="two"><button id="asu">👕 Asu</button><button id="toCloset">🎩 Hatut ja tanssit</button></div>
   </div>
 </div>
@@ -88,6 +89,7 @@
     <button id="closetDone" class="big">Valmis</button>
   </div>
 </div>
+<button id="invite" hidden>Kutsu</button>
 <script src="../../../rooms.js" data-game="myrskysaari" data-min="2" data-max="8"></script>
 <script src="../../../outfits.js" data-game="myrskysaari" data-share="3d"></script>
 <script src="../../../lib/asut3d-1/asut3d.js"></script>
