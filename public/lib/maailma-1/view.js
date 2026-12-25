@@ -80,7 +80,7 @@ window.watchWorld = (canvas, labels, release, redraw) => {
         const h = word(i + 5), w = word(i + 7);
         if (frame || len < 8 || !w || !h || Math.max(w,h) > 660 || Math.min(w,h) > 340) return false;
         frame = true;
-      } else if (![0xdb,0xc4,0xdd,0xe0,0xe1,0xe2,0xee,0xfe].includes(type)) return false;
+      } else if (![0xdb,0xc4,0xdd,0xe0,0xe1,0xe2,0xed,0xee,0xfe].includes(type)) return false;
       i += 2 + len;
     }
     return false;

@@ -88,6 +88,29 @@ def test_watch(site, pilot, game):
     g.wait_for_function('old=>'+image+'!==old', arg=src)
 
 
+    # Keep the actual canvas JPEG and insert an APP13 segment before its frame.
+    # An overlong segment must be rejected before the browser tries decoding it.
+    g.evaluate("""() => {
+        const decode = Image.prototype.decode;
+        window.decoded = [];
+        Image.prototype.decode = function() { decoded.push(this.src); return decode.call(this); };
+    }""")
+    bad, good = h.evaluate(r"""src => {
+        const r = AiPelitRooms, bytes = atob(src.slice(23));
+        const app13 = 'Photoshop 3.0\0';
+        function send(n, length) {
+            const header = '\xff\xed' + String.fromCharCode(length >> 8, length & 255) + app13;
+            const image = src.slice(0,23) + btoa(bytes.slice(0,2) + header + bytes.slice(2));
+            r.send({t:'pic', round:r.streaming, instance:r.instance, n,
+                    picture:{image, meters:'APP13', detail:''}});
+            return image;
+        }
+        return [send(10001, 65535), send(10000, app13.length + 2)];
+    }""", src)
+    g.wait_for_function('src=>'+image+'===src', arg=good, timeout=3000)
+    assert g.evaluate('src=>!decoded.includes(src)', bad)
+
+
 @pytest.mark.parametrize('mode', ['vapaa','selviytyminen'])
 def test_island(site, pilot, mode):
     h, g, exit_guest = watch(site, pilot, 'palikkamaa', seed_guest=True)
