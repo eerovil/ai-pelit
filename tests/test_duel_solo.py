@@ -364,3 +364,91 @@ def test_promotion_and_draw(site, pilot):
     h.evaluate("result=gameStatus(derived); finish()")
     g.wait_for_function('!R.watching')
     assert 'Tasapeli' in g.locator('#aipr-extra').inner_text()
+
+
+@pytest.mark.parametrize('game', GAMES)
+def test_unpaused_and_recover_missing_start(site, pilot, game):
+    h, url = start(site, pilot, game)
+    chess = game == 'shakki'
+    if chess:
+        h.evaluate("submitMove(findMove(derived.pos,'e2e4'))")
+    g = direct(pilot, h, url)
+    if chess:
+        g.wait_for_function('derived.uci.length===2 && !thinking')
+        h.evaluate('submitMove(legalMoves(derived.pos)[0])')
+        g.wait_for_function('derived.uci.length>=3')
+    else:
+        g.wait_for_function("state==='fight' && foe.y!==60")
+        h.evaluate("window.stepMatch=step;step=()=>{};void 0")
+    finish(h, game)
+    g.wait_for_function('!R.watching')
+    relay = pilot[1].relay
+    original = relay.message
+    dropped = []
+
+    def lose_start(room, me, text):
+        if text != '_ping' and me == room['host']:
+            msg = json.loads(text)
+            if msg['t'] == '_start' or dropped:
+                dropped.append(msg)
+                return
+        original(room, me, text)
+
+    relay.message = lose_start
+    h.evaluate("window.starts=0; R.on('start',()=>starts++); void 0")
+    h.tap('#again' if chess else '#go')
+    ready = 'online && !!game && !derived.uci.length' if chess else '!!net && !net.done'
+    h.wait_for_function(ready)
+    round_id = h.evaluate('R.round')
+    assert dropped[0]['round'] == round_id
+    relay.drop(h)
+    relay.message = original
+    relay.back(h)
+    g.wait_for_function(ready)
+    assert round_id == g.evaluate('R.round') == h.evaluate('R.round')
+    assert h.evaluate('starts') == 1
+
+
+def test_chess_overflow_and_invalid_resume(site, pilot):
+    h, url = start(site, pilot, 'shakki')
+    h.tap('#toMenu')
+    h.evaluate("save('peli',{...load('peli'),moves:['e2e7']});$('resume').click()")
+    assert h.evaluate('!game && !R.soloSession')
+    begin(h, 'shakki')
+    g = direct(pilot, h, url)
+    extra = follow(pilot[0]('c', url + '?huone=' + h.evaluate('R.code'), True))
+    finish(h, 'shakki')
+    h.tap('#again')
+    for guest in (g, extra):
+        guest.wait_for_function('online && !!game && !derived.uci.length')
+        assert guest.evaluate('R.round') == h.evaluate('R.round')
+    assert sum(guest.evaluate('R.watching') for guest in (g, extra)) == 1
+
+
+def test_changed_roster_retries_once(site, pilot):
+    h, url = start(site, pilot, 'areena')
+    freeze(h, 'areena')
+    g = direct(pilot, h, url)
+    phone, api, errors = pilot
+    c = phone('c', url + '?huone=' + h.evaluate('R.code'), True)
+    follow(c)
+    finish(h, 'areena')
+    relay = api.relay
+    original = relay.message
+    seats = []
+
+    def message(room, me, text):
+        if text != '_ping' and (msg := json.loads(text))['t'] == '_share':
+            seats.append(msg['ids'])
+            if len(seats) == 1:
+                departed = msg['ids'][-1]
+                del room['members'][departed], room['socks'][departed]
+                relay.peers(room)
+                room['socks'][me].send(json.dumps(dict(t='_decision', round=msg['round'])))
+                return
+        original(room, me, text)
+
+    relay.message = message
+    h.tap('#go')
+    g.wait_for_function("!!net && fighters.length===2")
+    assert len(seats) == 2 and seats[1] == seats[0][:-1]
