@@ -271,6 +271,8 @@
   }
 
   function submit(score, deferPrompt) {
+    // A phone watching a round (rooms.js, #869) has the followed player's result, not its own.
+    if (window.AiPelitRooms && window.AiPelitRooms.watching) return;
     if (!GAME || typeof score !== 'number' || !isFinite(score)) return;
     var queue = load(QUEUE, {}), key = GAME + '|' + board, old = queue[key];
     // Whether the round brings anything new (a better score, or a higher level) is decided when it
