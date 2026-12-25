@@ -67,14 +67,14 @@
   <button id="multi" class="btn">👥 Pelaa kavereiden kanssa</button>
   <div id="free">
     <p class="sub">Vapaa heitto, ilman tietokonetta:</p>
-    <div id="frees" class="row"><button data-b="mokki" class="small">Mökkitaulu</button><button data-b="darts" class="small">Darts-taulu</button></div>
+    <div id="frees" class="row"><button id="mokkiPractice" data-b="mokki" class="small">Mökkitaulu</button><button id="dartsPractice" data-b="darts" class="small">Darts-taulu</button></div>
   </div>
   <div id="darts">
     <p class="sub">Darts-taulu:</p>
     <div class="row"><button id="kisa" class="small">Pistekisa</button><button id="go501" class="small">501</button></div>
     <p class="sub">501:n vastus:</p>
     <div id="opps" class="chips">
-      <button data-o="helppo">Helppo</button><button data-o="keski">Keskitaso</button><button data-o="kova">Kova</button><button data-o="kaveri">Kaveri</button>
+      <button id="easy" data-o="helppo">Helppo</button><button id="medium" data-o="keski">Keskitaso</button><button id="hard" data-o="kova">Kova</button><button id="local" data-o="kaveri">Kaveri</button>
     </div>
   </div>
   <p id="stats"></p>
@@ -82,13 +82,15 @@
     hetkeksi ja väsyy sitten: päästä irti, kun tähtäin on vihreä. Mökkitikassa heität 10 kierrosta,
     3 tikkaa kerrallaan: keskusta on 10 pistettä.</p>
 </div>
-<script src="../../../rooms.js" data-game="tikka" data-min="2" data-max="5"></script>
+<script src="../../../rooms.js" data-resume-stream data-game="tikka" data-min="2" data-max="5"></script>
 <!-- v5 (#337): aanet-4, without the crowd sounds (applause, shouting, "ooh", the cheer)
      and with the loudest sounds quieter -->
 <!-- v6 (#355): aanet-5, where the sounds Eero found too loud are softer or swapped for softer ones -->
 <script src="../../../lib/aanet-5/aanet.js"></script>
 <!-- v8 (#539): the thrower's sight glides on the other phones (lib/sulava-1, as in #480) -->
 <script src="../../../lib/sulava-1/sulava.js"></script>
+<script src="../../../lib/pelikaverit-1/menu.js"></script>
+<script src="../../../lib/vuorokaverit-1/view.js"></script>
 <script>
 'use strict';
 const c = document.getElementById('c'), x = c.getContext('2d');
@@ -195,7 +197,7 @@ const points = () => mode !== '501';                 // Mökkitikka, Pistekisa a
 const onMokki = () => mode === 'mokki' || (mode === 'vapaa' && freeBoard === 'mokki');
 function mine() {                                     // this phone throws now
   const p = players[cur];
-  if (!p || p.ai) return false;
+  if (turnFriends.viewing || !p || p.ai) return false;
   return !net || p.id === R.me;
 }
 function player(name, id) { return { id, name, score: mode === '501' ? 501 : 0, tens: 0, ai: null }; }
@@ -336,6 +338,7 @@ function finish(winner) {
     res.textContent = 'Voitit! Heitit ' + thrown + (thrown === 1 ? ' tikan.' : ' tikkaa.');
     res.className = 'win';
   }
+  turnFriends.finish('Tulos: ' + (points() ? players[0].score + ' p' : (players[winner].name === 'Sinä' ? 'Pelaaja' : players[winner].name) + ' voitti'));
   showMenu();
 }
 
@@ -427,7 +430,54 @@ function adopt(m) {
   if (!m.ban) banner = null;
   if (turnChanged) { seen = null; hold = null; if (mine()) aim = startAim(); }
 }
+// Only the host owns a finger and a computer turn. Send the sight as drawn,
+// including the hand's sway, without sending the computer's intended target.
+let watchedHold = null;
+const turnFriends = installTurnFriends({
+  buttons: ['go', 'kisa', 'go501', 'multi', 'mokkiPractice', 'dartsPractice', 'easy', 'medium', 'hard', 'local'],
+  playing: () => phase === 'play',
+  release() { hold = null; },
+  capture() {
+    const sight = soloSight();
+    return {
+      phase: phase === 'menu' ? 'done' : 'play', mode, freeBoard, freeTurns, freeSum, freeBest,
+      players: players.map(({name, score, tens, ai}) => ({name, score, tens, ai})), cur, round, dartsLeft,
+      turnDarts, stuck, flying, banner, held: hold && hold.t, aim:sight, pause, turnStart
+    };
+  },
+  valid(p) {
+    const natural = n => Number.isSafeInteger(n) && n >= 0;
+    const point = q => q && Number.isFinite(q.x) && Number.isFinite(q.y);
+    const dart = d => point(d) && d.p === p.cur;
+    return ['play','done'].includes(p.phase) && ['mokki','kisa','501','vapaa'].includes(p.mode) &&
+      ['mokki','darts'].includes(p.freeBoard) && [p.freeTurns,p.freeSum,p.freeBest].every(natural) &&
+      Array.isArray(p.players) && p.players.length === (p.mode === '501' ? 2 : 1) &&
+      p.players.every(a => a && typeof a.name === 'string' && natural(a.score) && natural(a.tens) &&
+        (a.ai === null || typeof a.ai === 'string' && Object.hasOwn(AIM_SIGMA, a.ai))) &&
+      natural(p.cur) && p.cur < p.players.length && natural(p.round) && p.round > 0 &&
+      Number.isFinite(p.pause) && natural(p.turnStart) && natural(p.dartsLeft) && p.dartsLeft <= 3 && point(p.aim) &&
+      (p.held === null || Number.isFinite(p.held)) &&
+      Array.isArray(p.turnDarts) && p.turnDarts.length <= 3 &&
+      p.turnDarts.every(d => d && natural(d.pts) && typeof d.label === 'string') &&
+      Array.isArray(p.stuck) && p.stuck.length === p.turnDarts.length && p.stuck.every(dart) &&
+      (p.flying === null || (dart(p.flying) && Number.isFinite(p.flying.t) && p.flying.t >= 0 && p.flying.t < 1)) &&
+      (p.banner === null || (p.banner && typeof p.banner.text === 'string' && Number.isFinite(p.banner.t)));
+  },
+  draw(p) {
+    const first = phase !== 'play' || players.length !== p.players.length;
+    ({phase, mode, freeBoard, freeTurns, freeSum, freeBest, players, cur, round, dartsLeft,
+      turnDarts, stuck, flying, banner, held:watchedHold, aim, pause, turnStart} = p);
+    if (first) resize();
+  }
+});
 R.on('start', s => {
+  if (turnFriends.viewing) {
+    menu.classList.add('hidden');
+    phase = 'wait';
+    return;
+  }
+  watchedHold = null; hold = bot = null;
+  roomControls();
   net = { round: s.round, host: R.isHost }; ownFlying = 0; stopBtn.classList.add('hidden');
   mode = R.isHost ? roomMode : 'mokki';
   players = s.players.map(p => player(p.name, p.id));
@@ -496,6 +546,10 @@ function netFinish(m) {
 let roomEl = null;
 function roomControls() {
   if (!R || !R.extra) return;
+  const shared = R.soloSession && R.members.some(p => p.on && p.id !== R.me);
+  document.getElementById('go').textContent = shared ? 'Mökkitikka yhdessä' : 'Mökkitikka';
+  document.getElementById('go501').textContent = shared ? '501 yhdessä' : '501';
+  document.getElementById('kisa').textContent = shared ? 'Pistekisa yksin' : 'Pistekisa';
   if (!roomEl) {
     roomEl = document.createElement('div'); roomEl.id = 'tk-room';
     roomEl.addEventListener('click', e => {
@@ -503,8 +557,8 @@ function roomControls() {
       if (!b || !R.isHost) return;
       roomMode = b.dataset.m; save('huonepeli', roomMode); roomControls();
     });
-    R.extra(roomEl);
   }
+  if (!R.watchingSolo && !roomEl.isConnected) R.extra(roomEl);
   if (R.isHost) {
     roomEl.innerHTML = '<div class="chips">' + [['mokki', 'Mökkitikka'], ['501', '501 (darts)']].map(([m, t]) =>
       '<button data-m="' + m + '"' + (m === roomMode ? ' class="on"' : '') + '>' + t + '</button>').join('') + '</div>';
@@ -517,6 +571,7 @@ R.on('peers', roomControls);
 
 // ---- Step ----
 function step(dt) {
+  if (turnFriends.viewing) return;
   wob += dt;
   if (banner) banner.t += dt;
   if (phase !== 'play') return;
@@ -630,17 +685,22 @@ function drawDart(px, py, p, scale) {
   x.beginPath(); x.moveTo(px + dx, py + dy); x.lineTo(px + dx - 5 * s, py + dy + 9 * s); x.lineTo(px + dx + 7 * s, py + dy + 7 * s); x.closePath(); x.fill();
   x.fillStyle = '#222'; x.beginPath(); x.arc(px, py, 1.4 * s, 0, 7); x.fill();
 }
+function soloSight() {
+  if (!hold && !bot) return aim;
+  const w = sway(hold ? hold.t : HAND.settled);
+  return {x: aim.x + w.x, y: aim.y + w.y};
+}
 function drawSight() {
   let at;
-  if (hold) { const w = sway(hold.t); at = { x: aim.x + w.x, y: aim.y + w.y }; }
+  if (!net || hold || bot) at = soloSight();
   else if (seen && !mine()) { at = seen.at(); if (!at) return; }
-  else if (bot) { const w = sway(HAND.settled); at = { x: aim.x + w.x, y: aim.y + w.y }; }
   else if (mine()) at = aim;
   else return;
   const px = sx(at.x), py = sy(at.y), r = 13;
   // Green and thicker while the hand is steady, orange while it shakes or tires.
-  const good = hold && isSteady(hold.t);
-  x.strokeStyle = good ? '#6dff8a' : hold ? '#ff8a6b' : mine() || bot ? '#fff' : PCOL[cur % PCOL.length]; x.lineWidth = good ? 3.5 : 2;
+  const held = turnFriends.viewing ? watchedHold : hold?.t;
+  const good = held != null && isSteady(held);
+  x.strokeStyle = good ? '#6dff8a' : held != null ? '#ff8a6b' : turnFriends.viewing || mine() || bot ? '#fff' : PCOL[cur % PCOL.length]; x.lineWidth = good ? 3.5 : 2;
   x.beginPath(); x.arc(px, py, r, 0, 7); x.stroke();
   x.beginPath(); x.moveTo(px - r - 6, py); x.lineTo(px - 4, py); x.moveTo(px + 4, py); x.lineTo(px + r + 6, py);
   x.moveTo(px, py - r - 6); x.lineTo(px, py - 4); x.moveTo(px, py + 4); x.lineTo(px, py + r + 6); x.stroke();
@@ -658,7 +718,7 @@ function label(str, tx, ty, size, weight, col, align, max) {
   const w = x.measureText(str).width, x0 = align === 'right' ? tx - w : tx;
   panelTexts.push({ text: str, x0, x1: x0 + w, y0: ty - size / 2, y1: ty + size / 2 });
 }
-function nameOf(p) { return net && p.id === R.me ? 'Sinä' : p.name; }
+function nameOf(p) { return turnFriends.viewing && p.name === 'Sinä' ? 'Pelaaja' : net && p.id === R.me ? 'Sinä' : p.name; }
 function textW(str, size, weight) { x.font = weight + ' ' + size + 'px system-ui,sans-serif'; return str ? x.measureText(String(str)).width : 0; }
 function drawPanel() {
   const P = PANEL;
@@ -686,7 +746,7 @@ function drawPanel() {
     dots(P.x + P.w - 46, P.y + 20);
     label(players[0].score + ' p', P.x + 14, P.y + 54, 32, 800, '#ffd166', 'left');
     label(last, P.x + 14, P.y + 88, 15, 700, '#fff', 'left');
-    const best = +load(bestKey(), 0);
+    const best = turnFriends.viewing ? 0 : +load(bestKey(), 0);
     if (LAND && best) label('Ennätys ' + best + ' p', P.x + 14, P.y + 116, 14, 600, '#c4d2df', 'left');
     return;
   }
@@ -731,6 +791,7 @@ function drawPanel() {
 function drawHint() {
   if (phase === 'wait') return hint('Odotetaan…', 0.75);
   if (phase !== 'play' || hold || flying || pause > 0 || banner) return;
+  if (turnFriends.viewing) return;
   if (net && !mine()) return hint('Vuorossa: ' + players[cur].name, 0.75);
   if (!mine()) return;
   hint(net ? 'Sinun vuorosi: paina, tähtää, päästä irti' : 'Paina ja liikuta tähtäintä, päästä irti = heitto',
@@ -779,7 +840,7 @@ function pickBoard() {
   if (mode === 'kisa') AiPelitScores.board('kisa2', 'Pistekisa'); else AiPelitScores.board('mokki2', 'Mökkitikka');
 }
 function pickOpp(o) {
-  opp = o; save('vastus', o);
+  opp = o;
   for (const b of document.querySelectorAll('#opps button')) b.classList.toggle('on', b.dataset.o === o);
 }
 function showMenu() {
@@ -794,12 +855,24 @@ function showMenu() {
   if (best) parts.push('Pistekisa ' + best + ' p');
   if (wins) parts.push('Voittoja tietokoneesta ' + wins);
   document.getElementById('stats').textContent = parts.length ? 'Ennätykset: ' + parts.join(' · ') : '';
+  roomControls();
   menu.classList.remove('hidden');
 }
-document.getElementById('go').onclick = () => { audio(); newGame('mokki'); };
-document.getElementById('kisa').onclick = () => { audio(); newGame('kisa'); };
-document.getElementById('go501').onclick = () => { audio(); newGame('501'); };
-for (const b of document.querySelectorAll('#frees button')) b.onclick = () => { audio(); freeBoard = b.dataset.b; save('vapaa', freeBoard); newGame('vapaa'); };
+function startSolo(m) {
+  audio();
+  if (m === 'kisa') R.detachSolo();
+  else if (R.soloSession && R.joined) roomMode = m;
+  turnFriends.start(() => newGame(m));
+}
+document.getElementById('go').onclick = () => startSolo('mokki');
+document.getElementById('kisa').onclick = () => startSolo('kisa');
+document.getElementById('go501').onclick = () => startSolo('501');
+for (const b of document.querySelectorAll('#frees button')) b.onclick = () => {
+  if (R.sharing) return;
+  R.detachSolo();
+  audio(); freeBoard = b.dataset.b; save('vapaa', freeBoard);
+  newGame('vapaa'); R.beginSolo();
+};
 // Vapaa heitto goes on until the player stops it; the menu then tells how it went.
 stopBtn.onclick = () => {
   if (phase !== 'play' || mode !== 'vapaa') return;
@@ -807,10 +880,12 @@ stopBtn.onclick = () => {
   const res = document.getElementById('result');
   res.textContent = freeTurns ? 'Vapaa heitto: ' + freeTurns + (freeTurns === 1 ? ' kierros' : ' kierrosta') + ', keskiarvo ' + freeAvg() + ' p, paras ' + freeBest + ' p' : '';
   res.className = '';
+  phase = 'menu';
+  turnFriends.finish(res.textContent || 'Vapaa heitto päättyi');
   showMenu();
 };
-document.getElementById('multi').onclick = () => { audio(); R.open(); roomControls(); };
-for (const b of document.querySelectorAll('#opps button')) b.onclick = () => pickOpp(b.dataset.o);
+document.getElementById('multi').onclick = () => { audio(); turnFriends.room(); roomControls(); };
+for (const b of document.querySelectorAll('#opps button')) b.onclick = () => { pickOpp(b.dataset.o); save('vastus', opp); };
 
 // ---- Sound: recorded sounds from the shared library (v4, #230), each falling back to the old
 // Web Audio beep while its file is not there yet (the first open offline). Only after the first tap.

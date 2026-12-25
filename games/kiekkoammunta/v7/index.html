@@ -497,7 +497,7 @@
       data-corner="top-right"
     ></script>
     <script
-      src="../../../rooms.js"
+      src="../../../rooms.js" data-resume-stream
       data-game="kiekkoammunta"
       data-min="2"
       data-max="6"
@@ -505,6 +505,8 @@
     ></script>
     <!-- v4 (#540): a watching phone draws the shooter's aim from lib/sulava-1, gliding -->
     <script src="../../../lib/sulava-1/sulava.js"></script>
+    <script src="../../../lib/pelikaverit-1/menu.js"></script>
+    <script src="../../../lib/vuorokaverit-1/view.js"></script>
     <script>
       "use strict";
       const $ = (id) => document.getElementById(id),
@@ -591,7 +593,7 @@
         return round.mode === "trap" ? "Trap" : "Skeet";
       }
       function keep() {
-        if (round && !online) save("kierros", {...round, shots: round.shots.filter(s => s.delay > 0)});
+        if (round && !online && !turnFriends.viewing) save("kierros", {...round, shots: round.shots.filter(s => s.delay > 0)});
       }
       function validSaved(r) {
         if (!r || !["trap", "skeet"].includes(r.mode)) return false;
@@ -690,7 +692,7 @@
       }
       function resume() {
         const s = load("kierros", null);
-        if (!validSaved(s)) return;
+        if (!validSaved(s) || s.phase === "end") return false;
         round = s;
         showPlay();
       }
@@ -702,7 +704,7 @@
         $("menu").hidden = true;
         $("result").hidden = true;
         for (const id of ["hud", "hint", "ammo", "pause"]) $(id).hidden = false;
-        $("pause").hidden = online;
+        $("pause").hidden = online || turnFriends.viewing;
         if (window.AiPelitScores) AiPelitScores.board(round.mode, title());
         hud();
         wake();
@@ -877,6 +879,7 @@
           AiPelitScores.board(round.mode, title());
           AiPelitScores.submit(count());
         }
+        turnFriends.finish(title() + " · " + count() + "/25");
         showBoard();
         wake();
       }
@@ -931,7 +934,7 @@
         hud();
       }
       function step(dt) {
-        if (screen !== "play" || !round) return;
+        if (turnFriends.viewing || screen !== "play" || !round) return;
         while (dt > 0) {
           // Consume the whole meaningful interval, but do not simulate hours of idle time.
           // A ready target does not launch until the next press.
@@ -1041,7 +1044,9 @@
             ? "vasen ensin"
             : "oikea ensin"
           : "";
-        if (round.phase === "wait") $("hint").textContent = "Vuoro ammuttu";
+        if (turnFriends.viewing)
+          $("hint").textContent = round.message || (pair ? "Tupla · " + order : "Kiekko " + (round.offset + 1) + "/25");
+        else if (round.phase === "wait") $("hint").textContent = "Vuoro ammuttu";
         else if (round.watch && round.phase !== "gap") watchHint(pair);
         else if (round.phase === "ready")
           $("hint").innerHTML =
@@ -1229,7 +1234,7 @@
       }
       function active() {
         return (
-          screen === "play" &&
+          !turnFriends.viewing && screen === "play" &&
           round &&
           (round.phase === "flight" ||
             round.phase === "gap" ||
@@ -1264,7 +1269,7 @@
         if (!raf && (active() || watchBusy()) && !document.hidden) raf = requestAnimationFrame(frame);
       }
       c.addEventListener("pointerdown", (e) => {
-        if (screen !== "play" || pointer !== null || round.phase === "gap" ||
+        if (turnFriends.viewing || screen !== "play" || pointer !== null || round.phase === "gap" ||
             round.phase === "wait" || round.watch)
           return;
         e.preventDefault();
@@ -1309,14 +1314,54 @@
         } else wake();
       });
       window.addEventListener("pagehide", keep);
-      $("trap").onclick = () => start("trap");
-      $("skeet").onclick = () => start("skeet");
-      $("resume").onclick = resume;
-      $("again").onclick = () => (online ? backToRoom() : start(round.mode));
-      $("toMenu").onclick = showMenu;
-      $("friends").onclick = () => R.open();
+      const turnFriends = installTurnFriends({
+        buttons: ["trap", "skeet", "resume", "again", "toMenu", "friends"],
+        playing: () => screen === "play",
+        release: cancel,
+        capture() {
+          const {mode, index, offset, phase, results, discs, shots, ammo, shotIndex, aim, time, gap, message} = round;
+          return {
+            round: {mode, index, offset, phase, results, discs, shots, ammo, shotIndex, aim, time, gap, message},
+            flash, effects,
+          };
+        },
+        valid(p) {
+          const r = p.round;
+          if (!validSaved(r) || typeof r.message !== "string" ||
+              !Number.isFinite(p.flash) || p.flash < 0 ||
+              !Array.isArray(p.effects) || p.effects.length > 32) return false;
+          if (r.phase !== "end") {
+            const kinds = (r.mode === "trap" ? TRAP : SKEET)[r.index][1];
+            if (r.shots.length > r.shotIndex ||
+                r.discs.some((d, i) => d.kind !== kinds[i]) ||
+                (r.phase === "gap" && (r.shots.length || r.discs.some(d => !d.done))) ||
+                (r.phase === "ready" && r.results.slice(r.offset).some(v => v !== null))) return false;
+          }
+          return p.effects.every(e => e && Number.isFinite(e.life) && e.life > 0 &&
+            (e.ring === true ? [e.yaw, e.pitch] : [e.x, e.y, e.z]).every(Number.isFinite));
+        },
+        draw(p) {
+          round = p.round;
+          if (screen !== "play") showPlay();
+          else hud();
+          effects = p.effects;
+          flash = p.flash;
+          wake();
+        },
+      });
+      function startSolo(mode) {
+        if (R.soloSession && R.joined) roomMode = mode;
+        turnFriends.start(() => start(mode));
+      }
+      $("trap").onclick = () => startSolo("trap");
+      $("skeet").onclick = () => startSolo("skeet");
+      $("resume").onclick = () => turnFriends.start(resume);
+      $("again").onclick = () => online ? backToRoom() : startSolo(round.mode);
+      $("toMenu").onclick = () => { R.detachSolo(); showMenu(); };
+      $("friends").onclick = () => turnFriends.room();
       $("pause").onclick = () => {
         keep();
+        R.detachSolo();
         showMenu();
       };
     </script>
