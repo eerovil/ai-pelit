@@ -126,7 +126,8 @@ const mineWatch = (() => {
     if (next && next.n > received) display(next);
   }
   R.on('message', (m, from) => {
-    if (!play || !R.watching || from !== R.hostId || m.t !== 'pic' || m.round !== play ||
+    if (!play || !R.watching || from !== R.hostId || (m.from !== undefined && m.from !== from) ||
+        m.t !== 'pic' || m.round !== play ||
         !Number.isSafeInteger(m.n) || m.n <= received) return;
     if (typeof m.result === 'string' && m.result && m.result.length < 150) {
       const result = document.createElement('strong');
