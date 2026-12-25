@@ -310,7 +310,7 @@ function startAuto(id) {
 // until it stands still (`G.coast`, see `stepCoast`), so no speed is left over to drift with later.
 function stopAuto(say) {
   G.auto = null; G.coast = true;
-  if (say) { toast(say, 2.4); snd('home'); if (net && net.host) R.send({ t: 're', say, sec: 2.4 }); }
+  if (say) { toast(say, 2.4); snd('home'); if (net && net.host) expeditionSend({ t: 're', say, sec: 2.4 }); }
 }
 // The glide after the autopilot, on the host (or alone) while nobody drives: the stick let go until SISU is still.
 function stepCoast(dt) {

@@ -14,20 +14,35 @@ function setupFriends() {
   choice.style.cssText = 'font:inherit;padding:9px;border-radius:8px;max-width:100%';
   const box = document.createElement('div');
   box.append(choice, document.createElement('br'), 'Saari säilyy tällä puhelimella. Kaikki pelaajat voivat muuttaa sitä.');
+  const mode = choice.cloneNode(true);
+  mode.id = 'sharedMode';
+  $('joint').prepend(mode);
+  $('pause').addEventListener('click', () => { if (G) mode.value = G.mode; });
+  $('goTogether').onclick = () => worldSave.ask(plan => prepareIsland(plan, mode.value),
+    message => $('stopNote').textContent = message);
   rooms.on('peers', () => {
+    $('joint').hidden = screenNow !== 'stop' || !!party || !rooms.prepareWorld();
     rooms.extra(rooms.isHost ? box : null);
     if (party && party.failed) rooms.stopRound();
     else if (party && rooms.paused) freezeParty();
   });
   rooms.on('start', s => {
+    if (rooms.watchingSolo && rooms.watching) return;
+    const staged = worldSave.take(s.round);
     finishParty();
+    privateWriter?.close(); privateWriter = null;
     rooms.note('');
     G = null;
     show('wait');
     $('toMenu').hidden = true;
     const r = party = { ...s, mode: choice.value, actors: new Map(), time: 0, sendIn: 0, gen: 0,
       seq: 0, moves: 0, actions: [], retry: 3, ready: false, me: rooms.me, code: rooms.code };
-    if (s.host) ownIsland(r);
+    if (staged) {
+      Object.assign(r, staged.island);
+      G = staged.state;
+      V3.reset();
+      launchIsland(r);
+    } else if (s.host) ownIsland(r);
   });
   rooms.on('message', (m, id) => {
     if (!party || m.round !== party.round) return;
@@ -60,7 +75,7 @@ function finishParty() {
   if (!party) return;
   const r = party;
   if (r.host && r.ready && !saveParty()) rooms.note('Tallennus epäonnistui. Edellinen tallennus säilyi.');
-  r.unlock?.();
+  r.writer?.close();
   party = G = null;
   V3.release?.();
   storeFull = false;
@@ -80,54 +95,88 @@ function failParty(r) {
   if (r.host) rooms.stopRound();
   else rooms.leave();
 }
-async function ownIsland(r) {
-  const prefix = 'huone:' + r.mode + ':';
+function destination(r) {
+  const prefix = KEY + 'huone:' + r.mode + ':';
+  const keys = Object.keys(localStorage).filter(k => k.startsWith(prefix));
+  if (keys.length > 1 || !/^[A-Z]{4}$/.test(r.code) ||
+      keys.length && !/^[A-Z]{4}$/.test(keys[0].slice(prefix.length))) throw Error('key');
+  return keys[0] || prefix + r.code;
+}
+async function prepareIsland(plan, mode) {
+  const source = G;
+  if (!privateWriter?.valid() || !saveGame()) throw Error('save');
+  const r = {mode, players:plan.players, me:rooms.me, actors:new Map(), code:rooms.code};
+  const writer = r.writer = await worldSave.writer(KEY + 'huone:' + mode + ':');
   try {
-    await navigator.locks.request(KEY + prefix, { ifAvailable: true }, async lock => {
-      if (party !== r) return;
-      if (!lock) throw Error('busy');
-      const keys = Object.keys(localStorage).filter(k => k.startsWith(KEY + prefix) && /^[A-Z]{4}$/.test(k.slice((KEY + prefix).length)));
-      if (keys.length > 1 || !/^[A-Z]{4}$/.test(r.code)) throw Error('key');
-      r.key = keys.length ? keys[0].slice(KEY.length) : prefix + r.code;
-      if (!keys.length) newGame(r.mode, Math.floor(Math.random() * 2147483647));
-      else {
-        const s = saved(r.key);
-        validateIsland(s, r.mode);
-        loadGame(r.mode, r.key);
-        if (packEdits(G.w) !== s.edits) throw Error('blocks');
-        G.w.flow = s.flow;
-      }
-      G.w.changes = new Set();
-      for (const player of r.players) {
-        const mine = player.id === r.me, a = mine ? G : character(r.mode, G.w);
-        if (!mine) {
-          const island = G;
-          for (const k of ['time','day','graves','mobs','shots','bits']) {
-            Object.defineProperty(a, k, { get: () => island[k], set: v => { island[k] = v; } });
-          }
-          const lane = [0,-1,1,2][[...r.actors.values()].filter(v => v !== G).length];
-          for (const [dx,dz] of [[lane,-3],[lane,-2],[lane,-1],[lane,1]]) {
-            const x = a.p.x+dx, z = a.p.z+dz, y = a.p.y;
-            if (!stands(a.w,Math.floor(x),y-1,Math.floor(z)) || bumps(a.w,x,y,z,a.p.hw,a.p.h)) continue;
-            Object.assign(a.p,{x,z,yaw:dz<0 ? Math.PI : 0});
-            break;
-          }
-          clearSpawn(a);
-        }
-        Object.assign(a, { party: true, id: player.id, controls: mine ? input : {}, events: [], active: mine,
-          outfit: mine ? costume.id : '', gen: 0, ack: 0, seq: 0 });
-        a.on = mine ? heard : (k, d) => {
-          if (k === 'dead') r.checkpoint = true;
-          if (!['bag','dead','hurt'].includes(k) && a.events.length < 24) a.events.push([k, d]);
-        };
-        r.actors.set(a.id, a);
-      }
-      r.ready = true;
-      for (const a of r.actors.values()) if (a !== G) synchronize(a);
-      wake();
-      await new Promise(resolve => { r.unlock = resolve; });
-    });
+    if (G !== source || !worldSave.busy) throw Error('cancel');
+    buildIsland(r);
+    const state = G;
+    return {island:r, state, close:writer.close,
+      text:'Oma maailma tallennettiin erikseen. Siirrytään ' + (r.fresh ? 'uudelle' : 'tallennetulle') +
+        ' yhteiselle saarelle (' + (mode === 'vapaa' ? 'vapaa rakentaminen' : 'selviytyminen') + '). Vain yhteinen saari muuttuu.',
+      valid(commit) {
+        try {
+          if (G !== source || screenNow !== 'stop' || !privateWriter?.valid() ||
+              !writer.valid() || destination(r) !== KEY + r.key) return false;
+          if (!commit || !r.fresh) return true;
+          return asPlayer(state, () => saveGame(r.key, state.graves, writer));
+        } catch { return false; }
+      }};
+  } catch (e) { writer.close(); throw e; }
+  finally { G = source; }
+}
+async function ownIsland(r) {
+  try {
+    if (!navigator.locks) throw Error('lock');
+    const writer = await worldSave.writer(KEY + 'huone:' + r.mode + ':');
+    if (party !== r) return writer.close();
+    r.writer = writer;
+    buildIsland(r);
+    launchIsland(r);
   } catch { failParty(r); }
+}
+function launchIsland(r) {
+  r.ready = true;
+  for (const a of r.actors.values()) if (a !== G) synchronize(a);
+  wake();
+}
+function buildIsland(r) {
+  const key = destination(r);
+  r.key = key.slice(KEY.length);
+  r.fresh = r.writer.read(key) === null;
+  if (r.fresh) newGame(r.mode, Math.floor(Math.random() * 2147483647));
+  else {
+    const s = saved(r.key);
+    validateIsland(s, r.mode);
+    loadGame(r.mode, r.key);
+    if (packEdits(G.w) !== s.edits) throw Error('blocks');
+    G.w.flow = s.flow;
+  }
+  G.w.changes = new Set();
+  for (const player of r.players) {
+    const mine = player.id === r.me, a = mine ? G : character(r.mode, G.w);
+    if (!mine) {
+      const island = G;
+      for (const k of ['time','day','graves','mobs','shots','bits']) {
+        Object.defineProperty(a, k, { get: () => island[k], set: v => { island[k] = v; } });
+      }
+      const lane = [0,-1,1,2][[...r.actors.values()].filter(v => v !== G).length];
+      for (const [dx,dz] of [[lane,-3],[lane,-2],[lane,-1],[lane,1]]) {
+        const x = a.p.x+dx, z = a.p.z+dz, y = a.p.y;
+        if (!stands(a.w,Math.floor(x),y-1,Math.floor(z)) || bumps(a.w,x,y,z,a.p.hw,a.p.h)) continue;
+        Object.assign(a.p,{x,z,yaw:dz<0 ? Math.PI : 0});
+        break;
+      }
+      clearSpawn(a);
+    }
+    Object.assign(a, { party: true, id: player.id, controls: mine ? input : {}, events: [], active: mine,
+      outfit: mine ? costume.id : '', gen: 0, ack: 0, seq: 0 });
+    a.on = mine ? heard : (k, d) => {
+      if (k === 'dead') r.checkpoint = true;
+      if (!['bag','dead','hurt'].includes(k) && a.events.length < 24) a.events.push([k, d]);
+    };
+    r.actors.set(a.id, a);
+  }
 }
 function validateIsland(s, mode) {
   const point = p => p && [p.x,p.y,p.z].every(Number.isFinite) && p.x >= 0 && p.x < WX && p.z >= 0 && p.z < WZ && p.y >= 0 && p.y <= (mode === 'vapaa' ? Number.MAX_SAFE_INTEGER : WY + 3);
@@ -155,7 +204,7 @@ function saveParty() {
     const items = a.bag.filter(Boolean);
     if (items.length) graves.push({ x: G.p.x, y: G.p.y, z: G.p.z, items });
   }
-  return saveGame(party.key, graves);
+  return saveGame(party.key, graves, party.writer);
 }
 function clearSpawn(a) {
   const p = a.p;

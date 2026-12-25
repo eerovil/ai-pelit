@@ -703,13 +703,28 @@ function fresh() {
 }
 // Where a v11 place is in v12's wider world: the iceberg's surroundings move with it, the rest by WX().
 function toW12(x) { return x > 2030 && x < 2460 ? x + BX : WX(x); }
-function load() {
+let expeditionWriter, openingSave;
+function validExpedition(s, current = true) {
+  const record = x => x && typeof x === 'object' && !Array.isArray(x);
+  return s?.v === 1 && Number.isInteger(s.day) && s.day >= 1 &&
+    [s.t,s.sub?.x,s.sub?.y,s.m?.food,s.m?.health,s.m?.hull].every(Number.isFinite) &&
+    [s.inv,s.up,s.known,s.flags,s.got].every(record) && Array.isArray(s.finds) &&
+    (!current || (s.w15 === 1 && Array.isArray(s.crates) && s.crates.every(c => record(c) && typeof c.id === 'string') &&
+      [s.lab,s.pack,s.areas,s.caught,s.heard,s.seen].every(record) &&
+      typeof s.chart === 'string' && typeof s.cave === 'string'));
+}
+// Only absence permits trying a lower priority key. A failed read or migration
+// leaves all of them untouched, including when hosting an ordinary room.
+function load(writer) {
   try {
-    // v12 (#300): its own save first; else v11's (or older), brought into the wider world below, its key left as it was.
-    let s = JSON.parse(localStorage.getItem(SAVE15));
-    if (!(s && s.v === 1)) s = JSON.parse(localStorage.getItem(SAVE13));
-    if (!(s && s.v === 1)) s = JSON.parse(localStorage.getItem(SAVE12));
-    if (!(s && s.v === 1)) s = JSON.parse(localStorage.getItem(KEY + 'peli'));
+    let source = null, slot;
+    for (const key of [SAVE15,SAVE13,SAVE12,KEY+'peli']) {
+      source = writer ? writer.read(key) : localStorage.getItem(key);
+      if (source !== null) { slot = key; break; }
+    }
+    if (source === null) return null;
+    const s = JSON.parse(source);
+    if (!validExpedition(s, slot === SAVE15)) return false;
     // A v1 save loads as it is (AGENTS.md rule 5); the parts v2 added start empty, v7's hose at its first level,
     // v8's fish, lab and schools empty. v9's chart starts from what the save already knows (`seedMaps`).
     if (s && s.v === 1) { const f = fresh(), o = Object.assign(f, s); o.inv = Object.assign({ kortti: 0, kala: 0, tarvike: 0, sulake: 0 }, s.inv);
@@ -763,8 +778,8 @@ function load() {
       // v13: so do Aurora's greens taken that day and not yet brought home
       o.inv.ruoka = (o.inv.ruoka || 0) + (o.tuore || 0); o.tuore = 0;
       return o; }
-  } catch (e) {}
-  return null;
+  } catch (e) { return false; }
+  return false;
 }
 // v15 (#329): a save from v14 or older in the new world. The story, the stores, the shelf and what is in SISU go on as
 // they were; SISU waits again by Aurora, the chart starts again from what the save knew (`seedMaps`), the night's finds
@@ -788,13 +803,43 @@ function toW15(o) {
   o.crates = kept.concat(sea);
   o.w15 = 1;
 }
-function save() {
+function releaseSave() {
+  openingSave = null;
+  expeditionWriter?.close();
+  expeditionWriter = null;
+}
+async function openSave(create, host = null) {
+  if (openingSave || expeditionWriter) return;
+  const token = openingSave = {};
+  try {
+    const writer = await worldSave.writer(SAVE15);
+    if (openingSave !== token || net !== host || R.watching) return writer.close();
+    expeditionWriter = writer;
+    const s = load(writer);
+    if (s === false || !s && !create && !host) throw Error('save');
+    if (create || !s) newGame(); else begin(s);
+    if (host) { host.helm = R.me; sendState(); }
+  } catch {
+    if (openingSave !== token) return;
+    releaseSave();
+    const why = 'Tallennusta ei voitu avata. Sulje muut peli-ikkunat ja tarkista tallennustila.';
+    if (host) { R.note(why); R.stopRound(); } else $('menuText').textContent = why;
+  } finally { if (openingSave === token) openingSave = null; }
+}
+function save(checkpoint = false) {
   // A friend in the host's game (v5) never saves it, so their own Last Signal save stays as it was.
-  if (!G.s || (net && !net.host)) return;
+  if (!G.s || !expeditionWriter || (net && !net.host) || (worldSave.busy && !checkpoint)) return false;
   if (net) net.dirty = true;
   G.s.sub = { x: Math.round(sub.x * 10) / 10, y: Math.round(sub.y * 10) / 10, dir: sub.dir };
-  if (G.mapNew) { G.s.cave = pack(caveSeen); G.s.chart = pack(chartSeen); G.mapNew = false; }
-  try { localStorage.setItem(SAVE15, JSON.stringify(G.s)); } catch (e) {}
+  if (G.mapNew) { G.s.cave = pack(caveSeen); G.s.chart = pack(chartSeen); }
+  try {
+    if (validExpedition(G.s) && expeditionWriter.write(SAVE15, JSON.stringify(G.s))) {
+      G.mapNew = false;
+      return true;
+    }
+  } catch { /* Leave dirty exploration available for a retry. */ }
+  toast('Tallennus epäonnistui. Tarkista tallennustila.');
+  return false;
 }
 
 // ---------- the chart (v9, #160) ----------
@@ -893,7 +938,7 @@ function sonarText(c, x, y) {
 function heardNew(c, x, y, text) {
   const t = text || sonarText(c, x, y);
   G.sonarQ.push(t);
-  if (net && net.host) R.send({ t: 'sonar', say: t });
+  if (net && net.host) expeditionSend({ t: 'sonar', say: t });
 }
 // A lamp's lit footprint on the chart: rays round its glow and across its beam, each marking the squares it passes
 // until it meets rock, ice or a wall, so no light reaches the chart through a wall.

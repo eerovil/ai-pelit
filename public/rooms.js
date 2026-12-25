@@ -285,7 +285,19 @@
   // The first play identifies the room. A replay changes only the play id.
   var previousPlay = '';
   // Only this live page still has the meet if its first broadcast was lost.
-  var firstMeet = null;
+  var firstMeet = null, proposal = null, revision;
+  function participants() {
+    return net.members.filter(m => m.on).map(m => ({id:m.id, name:m.name}));
+  }
+  function sameWorld(p) {
+    return confirmed && net.host && net.connected && p.solo === localPlay && p.instance === instance &&
+      p.revision === revision && JSON.stringify(p.members) === JSON.stringify(participants());
+  }
+  function submitWorld() {
+    var p = proposal.plan;
+    sendRaw({t:'_share', solo:p.solo, instance:p.instance, revision:p.revision, round:p.round,
+      ids:p.players.map(m => m.id), roster:p.members.map(m => m.id)});
+  }
   var localPlay = '', atResults = false, confirmed = false, previewView = false;
   var expected = new URLSearchParams(location.search).get('solo') || '';
   var invitation = new URLSearchParams(location.search).get('instance') || '', instance = '';
@@ -332,6 +344,7 @@
       if (expected || invitation) { q.game = GAME; q.v = VERSION; }
     }
     if (localPlay) { q.solo = localPlay; if (net.joined) q.resume = 1; }
+    if (proposal) q.round = sharing;
     if (previousPlay) q.previous = previousPlay;
     if (invitation) q.invitation = invitation;
     if (instance) q.rejoin = instance;
@@ -363,6 +376,7 @@
     ws.onclose = function (e) {
       if (net.ws !== ws) return;
       net.ws = null; net.connected = false; confirmed = false;
+      fire('disconnect');
       if (localPlay) activityChanged();
       if (!net.on) return;
       // A code someone else is using: a new room gets a new code.
@@ -418,7 +432,7 @@
     // A guest leaving a game played in turns mid-round keeps its seat (no bye): the room stays
     // full for a newcomer, so "Palaa kierrokseen" always gets back in (#297).
     if (net.host || !needs || !racing() || watchAs) sendRaw({ t: 'bye' });
-    firstMeet = null;
+    firstMeet = proposal = null; revision = undefined;
     net.previewPlay = ''; previewRoom = false; confirmed = false; previousPlay = ''; expected = ''; invitation = ''; instance = ''; sharing = ''; clearTimeout(opening);
     pendingInvites = {};
     net.on = false; net.ws = null; net.connected = false; clearTimeout(net.timer);
@@ -561,9 +575,11 @@
     var reconnecting = !confirmed;
     if (previousPlay && m.solo === previousPlay && m.instance === instance) return;
     previousPlay = '';
+    revision = m.revision;
+    var committed = proposal && m.receipt && m.receipt.solo === localPlay && m.receipt.round === sharing;
     var first = localPlay && m.first && m.first.solo === localPlay && m.first.round === sharing;
     if (localPlay && (m.host !== net.me || m.game !== GAME || +m.v !== VERSION ||
-        (!first && m.solo !== localPlay))) return leave('Yhteyttä peliin ei saatu.');
+        (!first && !committed && m.solo !== localPlay))) return leave('Yhteyttä peliin ei saatu.');
     if (expected && m.solo !== expected) return leave('Kierros on vaihtunut.');
     if (invitation && invitation !== m.instance) return leave('Kutsu on vanhentunut.');
     previewRoom = !!(m.solo || m.first && !net.round);
@@ -625,7 +641,22 @@
       return leave('Huone suljettiin.');
     }
     flushInvites();
-    if (first) {
+    if (proposal && (first || committed)) {
+      var p = proposal.plan, answer = committed ? m.receipt : m.first;
+      if (instance !== p.instance || answer.revision !== p.revision ||
+          JSON.stringify(answer.players) !== JSON.stringify(p.players) ||
+          JSON.stringify(answer.roster) !== JSON.stringify(p.members.map(x => x.id)) ||
+          (!committed && !sameWorld(p)) || !proposal.valid(!!committed)) return leave('Jako keskeytyi.');
+      if (!committed) {
+        sendRaw({t:'_start', round:p.round, players:p.players, over:false});
+      } else {
+        localPlay = sharing = ''; proposal = null;
+        keepHere();
+        beginRound(p.players, p.round, true);
+        participants().forEach(x => { if (x.id !== net.me) onHello(x.id, true); });
+        activityChanged();
+      }
+    } else if (first) {
       firstMeet = m.first;
       localPlay = ''; sharing = ''; atResults = false;
       keepHere();
@@ -645,7 +676,8 @@
     } else if (localPlay) {
       // A viewer still listening need not greet us again after an offline finish.
       if (atResults && reconnecting) sendRaw({t:'_wait'});
-      if (sharing && reconnecting) sendRaw({t:'_share', solo:localPlay, round:sharing, ids:seats, roster:roster});
+      if (proposal && reconnecting && sameWorld(proposal.plan) && proposal.valid()) submitWorld();
+      else if (!proposal && sharing && reconnecting) sendRaw({t:'_share', solo:localPlay, round:sharing, ids:seats, roster:roster});
       activityChanged();
     }
     if (missedHello && hostOn()) sayHello();
@@ -842,19 +874,20 @@
   }
 
   function startRound() {
+    if (localPlay) return;
     if (!net.host || !net.connected) return;
     var players = pickPlayers();
     if (!players) return;
     beginRound(players, hex(5));
   }
-  function beginRound(players, round) {
+  function beginRound(players, round, committed) {
     clearTimeout(soon); backSoon = {}; watchers = {};
     previewRoom = false;
     choosing = false;
     net.round = { id: round, players: players, over: false };
     countRound(net.round.id, players);
     net.released = {}; net.pz = []; net.played = true; net.result = '';
-    sendRaw({ t: '_start', round: net.round.id, players: players, over: false, carry: carry ? 1 : undefined });
+    if (!committed) sendRaw({ t: '_start', round: net.round.id, players: players, over: false, carry: carry ? 1 : undefined });
     show(false);
     fire('start', { round: net.round.id, players: players.slice(), host: true, over: false });
     update();
@@ -2289,6 +2322,7 @@
       if (net.on && net.joined && !confirmed) return 'away';
       return atResults ? 'results' : 'play';
     },
+    get pictureBusy() { return !net.connected || net.ws.bufferedAmount > 64000; },
     get streaming() { return localPlay && !atResults && confirmed && watchingNow().length ? localPlay : ''; },
     get sharing() { return !!sharing; },
     openSolo: openSolo,
@@ -2314,6 +2348,18 @@
       activityChanged();
     },
     detachSolo: detachSolo,
+    prepareWorld: function () {
+      var players = !sharing && net.host && confirmed && localPlay && instance && Number.isSafeInteger(revision) && pickPlayers();
+      return players && {solo:localPlay, instance, revision, members:participants(), players, round:hex(5)};
+    },
+    sameWorld: sameWorld,
+    shareWorld: function (plan, valid) {
+      if (sharing || !sameWorld(plan) || !valid()) return false;
+      proposal = {plan, valid};
+      sharing = plan.round;
+      submitWorld();
+      return true;
+    },
     shareNext: function () {
       if (sharing) return true;
       var players = confirmed && localPlay && pickPlayers();

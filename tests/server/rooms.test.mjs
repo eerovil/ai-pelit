@@ -792,6 +792,7 @@ test(game + ' binds an approved join and rejoin to one instance, retires an orph
   await room.webSocketMessage(h.server,JSON.stringify({t:'s',round:options.solo,points:10}));
   assert.equal(a.server.last('s').points,10);
   const start = {t:'_share',solo:options.solo,round:'1234567890',ids:[A,H]};
+  if (h.server.last('peers').revision) Object.assign(start,{instance:options.solo,revision:h.server.last('peers').revision,roster:[A,H]});
   await room.webSocketMessage(h.server,JSON.stringify({...start,ids:[A,A]}));
   assert.equal((await room.load()).solo,options.solo);
   await room.webSocketMessage(h.server,JSON.stringify(start));
@@ -846,3 +847,40 @@ test('five Curling phones must agree on membership and the four committed seats'
   await send({t:'_start',round,players});
   assert.equal((await room.load()).first,undefined);
 });
+
+for (const [game,v,max] of [['palikkamaa',5,5],['last-signal',21,4]]) {
+  for (const change of ['replace','join','drop','commit']) test(game+' saved world consent: '+change, async () => {
+    const {room,join} = setup();
+    const options = {...preview,game,v,max}, solo = options.solo, round = '1234567890';
+    const h = await join(H,'A',true,'KISA',options);
+    const roster = [H,A,B,await id('d'),await id('e'),await id('f')];
+    const admit = who => join(who,'Guest',false,'KISA',{watch:1,preview:1,game,v});
+    let guest;
+    for (const who of roster.slice(1)) guest = await admit(who);
+    const send = m=>room.webSocketMessage(h.server,JSON.stringify(m));
+    const share = {t:'_share',solo,instance:solo,round,ids:roster.slice(0,max),roster};
+    await send(share);
+    assert.equal((await room.load()).solo,solo);
+    const revision = h.server.last('peers').revision;
+    await send({...share,revision});
+    const {players} = (await room.load()).first;
+    for (const t of ['peers','you','_decision']) {
+      await room.webSocketMessage(guest.server,JSON.stringify({t, forged:true}));
+      assert.ok(!h.server.last(t)?.forged);
+    }
+    if (change === 'replace') await admit(roster.at(-1));
+    if (change === 'join') await admit(await id('1'));
+    if (change === 'drop') await room.webSocketMessage(guest.server,'{"t":"bye"}');
+    await send({t:'_start',round,players});
+    if (change !== 'commit') {
+      assert.ok(!guest.server.last('_start'));
+      assert.ok(!(await room.load())?.receipt);
+      return;
+    }
+    assert.deepEqual(guest.server.last('_start').players,players);
+    const retry = await join(H,'A',true,'KISA',{...options,round,rejoin:solo,resume:1});
+    assert.equal(retry.server.last('peers').receipt.round,round);
+    await room.webSocketMessage(retry.server,'{"t":"_lobby"}');
+    assert.ok(!(await room.load()).receipt);
+  });
+}
