@@ -571,12 +571,12 @@ async function friendCount(env, id) {
 
 // Everything a phone shows about its friends: the friends with what each plays, the requests
 // waiting for it, the pids it has asked, and its open invites. Old requests and invites go first.
-async function friendState(env, url, id, publication = null) {
+async function friendState(env, url, id, publication = null, recipients = null) {
   await env.DB.prepare('DELETE FROM friend_requests WHERE at < ?').bind(ago(REQUEST_FOR)).run();
   await env.DB.prepare('DELETE FROM invites WHERE at < ?').bind(ago(INVITE_FOR)).run();
   const pid = await pidOf(id), since = ago(PLAYING_FOR);
   const { results: rows } = await env.DB.prepare(
-    `SELECT p.pid, p.name, x.game, x.version, x.room, x.solo, x.phase, x.wanted, x.wanted_at, x.at FROM friends f
+    `SELECT p.id, p.pid, p.name, x.game, x.version, x.room, x.solo, x.phase, x.wanted, x.wanted_at, x.at FROM friends f
      JOIN players p ON p.id = CASE WHEN f.a = ? THEN f.b ELSE f.a END
      LEFT JOIN presence x ON x.player = p.id
      WHERE (f.a = ? OR f.b = ?) AND p.status != 'rejected' AND p.pid IS NOT NULL
@@ -611,6 +611,12 @@ async function friendState(env, url, id, publication = null) {
     Object.keys(publication).every(k => activity[k] === publication[k]);
   const solo = current && publication.solo;
   const extra = {};
+  // The address belongs to the viewer, not to any host or friendship.
+  // Never serialize the canonical ids from the accepted-friends query.
+  if (url.origin === 'https://pelit.vilpponen.fi' && usable(self) && rows.length) {
+    extra.discovery = await listenKey('friends', id, '');
+    if (recipients) recipients.push(...rows.map(row => row.id));
+  }
   if (solo && ['play','results'].includes(activity.phase)) {
     if (rows.some(r => r.wanted === pid + ':' + solo && r.wanted_at > since)) extra.wanted = solo;
     if (!activity.room && friends.length) extra.hint = await listenKey('request', id, solo);
@@ -677,7 +683,12 @@ async function presence(env, url, body, jobs) {
     room = ID.test(body.host) && ID.test(body.instance) ? [room,body.host,body.instance].join(':') : null;
   }
   const phase = solo ? (['results','full','away'].includes(body.phase) ? body.phase : 'play') : null;
-  const written = await env.DB.prepare(
+  // Read the exact predecessor in the write transaction. Comparing against
+  // a separate read can miss a short round between two identical heartbeats.
+  const at = now();
+  const [before, written] = await env.DB.batch([
+    env.DB.prepare('SELECT game, version, room, at, solo, phase FROM presence WHERE player = ?').bind(player),
+    env.DB.prepare(
     `INSERT INTO presence (player, game, version, room, at, solo, phase, publisher, seq) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT (player) DO UPDATE SET game = excluded.game, version = excluded.version,
      room = excluded.room, at = excluded.at, solo = excluded.solo, phase = excluded.phase,
@@ -685,11 +696,18 @@ async function presence(env, url, body, jobs) {
      WHERE excluded.publisher IS NULL OR
        (presence.publisher = excluded.publisher AND presence.seq < excluded.seq) OR
        (coalesce(presence.publisher, '') = ? AND coalesce(presence.publisher, '') != excluded.publisher)`
-  ).bind(player, game, version, room, now(), solo, phase, publisher, seq, body.claim ?? null).run();
+  ).bind(player, game, version, room, at, solo, phase, publisher, seq, body.claim ?? null)
+  ]);
   const publication = solo && written.meta.changes ? {game, version, solo, phase, room, publisher, seq} : null;
-  const state = await friendState(env, url, player, publication);
+  const old = before.results[0];
+  const changed = written.meta.changes && (solo || old?.solo) &&
+    (!old || old.solo !== solo || old.game !== game || old.version !== version ||
+      old.room !== room || old.phase !== phase || Date.parse(at) - Date.parse(old.at) >= PLAYING_FOR);
+  const recipients = [];
+  const state = await friendState(env, url, player, publication, changed ? recipients : null);
   if (url.origin !== 'https://pelit.vilpponen.fi') delete state.hint;
   else if (room && state.wanted) jobs.push(signal('ready', player, solo));
+  for (const id of recipients) jobs.push(signal('friends', id, ''));
   return json(state);
 }
 

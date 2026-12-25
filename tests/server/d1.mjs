@@ -14,7 +14,7 @@ export function makeD1() {
     bind: (...a) => statement(sql, a),
     first: async () => db.prepare(sql).get(...args) ?? null,
     all: async () => ({ results: db.prepare(sql).all(...args) }),
-    run: async () => ({ meta: { changes: Number(db.prepare(sql).run(...args).changes) } }),
+    run: async () => /^\s*SELECT\b/i.test(sql) ? { results: db.prepare(sql).all(...args) } : ({ meta: { changes: Number(db.prepare(sql).run(...args).changes) } }),
   });
   // batch(): every statement in one transaction, all or none, as D1 does. `queries` counts the
   // statements sent, batched or not, to check a request stays inside D1's per-request limit.
