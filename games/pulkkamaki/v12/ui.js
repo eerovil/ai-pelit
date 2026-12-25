@@ -156,6 +156,7 @@ function soloEnd() {
   // Saved at once, alone (design, #475).
   result = { rows, pts: me.points, ...saveRun(hillN, me.points) };
   showEnd();
+  winterFriends.finish(rows.map((r, i) => (i + 1) + '. ' + (r.me ? 'Laskija' : r.name) + ' ' + r.points + ' p').join(' · '));
 }
 // A run's points on hill n: the record, the next hill opened, the high-score list.
 function saveRun(n, pts) {
@@ -178,7 +179,7 @@ const pointers = new Map();
 const SWIPE = 26, HOLD = 0.2;
 function steerOf(p) { return clamp((p.x - p.x0) / (Math.min(W, H) * 0.26), -1, 1); }
 c.addEventListener('pointerdown', e => {
-  if (mode !== 'run' && mode !== 'count') return;
+  if (winterFriends.viewing || (mode !== 'run' && mode !== 'count')) return;
   e.preventDefault();
   try { c.setPointerCapture(e.pointerId); } catch (_) {}
   const p = { x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, t0: e.timeStamp, air: !!(me && me.air), used: false, grab: false };
@@ -285,16 +286,16 @@ function showEnd() {
   sfx(r.rows[0] && r.rows[0].me ? 'onnistui' : 'valinta', { vol: 0.3 });
 }
 function esc(s) { return String(s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]); }
-$('go').addEventListener('click', () => { sfx('valinta', { vol: 0.3 }); soloRun(); });
+$('go').addEventListener('click', () => { sfx('valinta', { vol: 0.3 }); winterFriends.start(soloRun); });
 $('view').addEventListener('click', () => {
   camView = camView === 'fp' ? 'back' : 'fp'; save('kamera', camView); if (V3) V3.view = camView;
   sfx('valinta', { vol: 0.3 }); viewLabel();
 });
 viewLabel();
 $('asu').addEventListener('click', () => { if (window.AiPelitOutfits) AiPelitOutfits.open(); });
-$('again').addEventListener('click', () => { sfx('valinta', { vol: 0.3 }); if (result && result.net) backRoom(); else soloRun(); });
-$('friends').addEventListener('click', () => { sfx('valinta', { vol: 0.3 }); if (window.AiPelitRooms) AiPelitRooms.open(); });
-$('toMenu').addEventListener('click', () => { sfx('valinta', { vol: 0.3 }); showMenu(); });
+$('again').addEventListener('click', () => { sfx('valinta', { vol: 0.3 }); if (result && result.net) backRoom(); else winterFriends.start(soloRun); });
+$('friends').addEventListener('click', () => { sfx('valinta', { vol: 0.3 }); winterFriends.room(); });
+$('toMenu').addEventListener('click', () => { sfx('valinta', { vol: 0.3 }); RM.detachSolo(); showMenu(); });
 
 // ---- The HUD (the 2D canvas over the 3D one) ----
 function shadowText(t, x, y, size, col, align, weight) {
@@ -352,7 +353,7 @@ function drawHUD() {
   // Nearly stopped: the hands push the sled on.
   if (mode === 'run' && runT > 1 && canPush(me, hill) && me.v < 2.2 && !(net && window.AiPelitRooms && AiPelitRooms.paused)) shadowText('Napauta: työnnä käsillä', W / 2, H * 0.62, 18, '#fff', 'center', 800);
   // The first runs teach the controls.
-  if (tutorial && mode === 'run') {
+  if (tutorial && mode === 'run' && !RM.watchingSolo) {
     let t = '';
     if (me.air && !me.trick && !me.grab && me.jump.length === 0) t = 'Pyyhkäise: temppu! Pidä sormi paikallaan: Teräsmies';
     else if (!me.air && !teach.steered && runT < 12) t = 'Vedä sormea sivulle: pulkka kääntyy';
@@ -378,6 +379,16 @@ function wake() { still = 0; if (!raf) { last = 0; raf = requestAnimationFrame(f
 function frame(now) {
   raf = 0;
   const dt = last ? Math.min(0.1, (now - last) / 1000) : 1 / 60; last = now;
+  if (window.AiPelitRooms.watchingSolo && window.AiPelitRooms.watching) {
+    if (V3 && me) {
+      V3.view = me.view;
+      V3.t = me.sceneTime;
+    }
+    render3d(hill, sleds, me, 0, false);
+    drawHUD();
+    if (!V3) wake();
+    return;
+  }
   if (lateT > 0) lateT = Math.max(0, lateT - dt);
   if (net) {
     // With friends (net.js): the host's clock, everyone's sleds.

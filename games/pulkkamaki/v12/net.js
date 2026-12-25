@@ -290,6 +290,7 @@ function toSolo() {
 // ---- The room screen: the host picks the hill ----
 let roomEl = null;
 function roomControls() {
+  if (RM?.soloSession || RM?.watchingSolo) return;
   if (!RM || !RM.extra || !RM.inRoom) return;
   if (!roomEl) {
     const css = document.createElement('style');
@@ -306,8 +307,8 @@ function roomControls() {
       if (n >= 1 && n <= open) { hillN = n; save('maki', n); hill = buildHill(n); wake(); }
       roomControls();
     });
-    RM.extra(roomEl);
   }
+  if (!roomEl.isConnected) RM.extra(roomEl);
   if (RM.isHost) {
     roomEl.innerHTML = HILLS.map((H, i) => `<button data-h="${i + 1}"${i + 1 === hillN ? ' class="on"' : ''}${i + 1 > open ? ' disabled' : ''}>${i + 1 > open ? '🔒 ' : ''}${H.name}</button>`).join('');
   } else {
@@ -316,8 +317,12 @@ function roomControls() {
   }
 }
 
+const winterFriends = installWinterFriends();
 if (RM) {
-  RM.on('start', netStart);
+  RM.on('start', s => {
+    if (winterFriends.viewing) return;
+    netStart(s);
+  });
   RM.on('message', (m, from) => {
     if (!net || m.round !== net.round) return;
     if (RM.isHost) {

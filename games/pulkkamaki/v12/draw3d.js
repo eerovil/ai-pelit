@@ -690,7 +690,8 @@ function chaseCamera(hill, me, cam, dt, still) {
   const side = Math.max(Math.abs(d.x), hill.width / 2 + 0.8), bx = clamp(bx0, -side, side);
   const want = hillPoint(hill, bs, bx, Math.max(d.y, groundAt(hill, d.s, d.x)) + up);
   want[1] = Math.max(want[1], groundAt(hill, bs, bx) + 1.4);
-  if (!V3.cam) V3.cam = want.slice();
+  if (me?.chase) V3.cam = me.chase.slice();
+  else if (!V3.cam) V3.cam = want.slice();
   const k = still ? 1 : Math.min(1, dt * 6);
   // Height follows softly, but the faster the further off it is (#517: down a drop or a steep
   // stretch the sled falls metres in a moment, and a slow camera lost it under the screen's edge).
