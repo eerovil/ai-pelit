@@ -5,7 +5,7 @@ steps its own extras down on a slow phone; the game's own tuning then lowers onl
 Since v17 (#655) it is lib/grafiikka-3, against z-fighting: Eero saw "paljon z-fighting flickeriä"."""
 import pytest
 
-from test_hiihto_v19 import open_game
+from test_hiihto_v20 import open_game
 
 
 def ready(site, context):
