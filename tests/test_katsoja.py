@@ -9,7 +9,9 @@ import pytest
 
 from test_rooms_lib import close, join, make_room, phones, start  # noqa: F401 (phones is a fixture)
 
-WATCHES = "AiPelitRooms.watching && demo.phase === 'play'"
+# A watching page loads anew when its round ends, so a wait can land before its scripts have run.
+LOADED = "window.AiPelitRooms && typeof demo !== 'undefined' && "
+WATCHES = LOADED + "AiPelitRooms.watching && demo.phase === 'play'"
 
 
 def label(page):
@@ -42,7 +44,7 @@ def test_a_phone_that_joins_mid_round_watches_it_and_plays_the_next(phones):
     assert not host.evaluate("AiPelitRooms.paused") and len(host.evaluate("demo.players")) == 2
     host.evaluate("end()")
     guest.wait_for_function("demo.results.length === 1")
-    late.wait_for_function("!AiPelitRooms.watching && AiPelitRooms.inRoom", timeout=9000)
+    late.wait_for_function(LOADED + "!AiPelitRooms.watching && AiPelitRooms.inRoom", timeout=9000)
     assert late.evaluate("demo.results") == []
     start(host, [guest, late])
     assert late.evaluate("[AiPelitRooms.watching, AiPelitRooms.players.length]") == [False, 3]
@@ -66,11 +68,11 @@ def test_more_phones_than_seats_take_turns(phones):
     sat_out = []
     for _ in range(3):
         for p in everyone:
-            p.wait_for_function("!AiPelitRooms.watching && AiPelitRooms.inRoom && AiPelitRooms.connected", timeout=9000)
+            p.wait_for_function(LOADED + "!AiPelitRooms.watching && AiPelitRooms.inRoom && AiPelitRooms.connected", timeout=9000)
         host.wait_for_function("AiPelitRooms.members.filter(m => m.on).length === 4")
         host.click("#aipr-start")
         for p in everyone:
-            p.wait_for_function("demo.phase === 'play'", timeout=9000)
+            p.wait_for_function(LOADED + "demo.phase === 'play'", timeout=9000)
         assert not host.evaluate("AiPelitRooms.watching") and host.evaluate("demo.players.length") == 3
         sat_out.append([i for i, p in enumerate(guests) if p.evaluate("AiPelitRooms.watching")])
         host.evaluate("end()")
@@ -120,7 +122,7 @@ def test_the_host_sees_who_watches_and_starts_a_new_round_with_them(phones):
     host.wait_for_timeout(900)
     host.click("#aipr-watch button")
     for p in (host, guest, late):
-        p.wait_for_function(f"demo.phase === 'play' && demo.round !== '{first}' && AiPelitRooms.players.length === 3", timeout=9000)
+        p.wait_for_function(LOADED + f"demo.phase === 'play' && demo.round !== '{first}' && AiPelitRooms.players.length === 3", timeout=9000)
         assert not p.evaluate("AiPelitRooms.watching")
     assert host.errors == guest.errors == late.errors == []
 
@@ -211,7 +213,7 @@ def test_the_followed_guest_leaves_and_another_is_followed(phones):
     assert late.evaluate("AiPelitRooms.me") == iida.evaluate("AiPelitRooms.me")
     # Nobody left to follow: the waiting text.
     iida.evaluate("AiPelitRooms.leave()")
-    late.wait_for_function("!AiPelitRooms.watching && AiPelitRooms.inRoom", timeout=9000)
+    late.wait_for_function(LOADED + "!AiPelitRooms.watching && AiPelitRooms.inRoom", timeout=9000)
     assert late.errors == []
 
 
@@ -252,7 +254,7 @@ def test_a_watcher_that_drops_or_reloads_watches_again(phones):
 def test_the_room_closing_ends_the_watching(phones):
     host, guest, late, code = three(phones)
     host.evaluate("AiPelitRooms.leave()")
-    late.wait_for_function("!AiPelitRooms.watching && !AiPelitRooms.inRoom && document.getElementById('aipr-err').textContent === 'Huone suljettiin.'", timeout=9000)
+    late.wait_for_function(LOADED + "!AiPelitRooms.watching && !AiPelitRooms.inRoom && document.getElementById('aipr-err').textContent === 'Huone suljettiin.'", timeout=9000)
     assert late.errors == []
 
 
