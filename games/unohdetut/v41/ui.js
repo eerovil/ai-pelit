@@ -360,14 +360,14 @@ function happened() {
     if (k === 'hit') {
       const bark=soft && game.foes.some(o=>o.kind==='hirvi' && o.life===f[5]?.life);
       if(bark) nums=nums.filter(n=>!n.bark);
-      nums.push({ x, z, bark, t: 0.8, s: String(a), c: soft ? '#b9c3d6' : '#ffffff' });
+      nums.push({ x, z, life:f[5]?.life, bark, t: 0.8, s: String(a), c: soft ? '#b9c3d6' : '#ffffff' });
     } else if (k === 'ouch') nums.push({ x, z, t: 0.8, s: '-' + a, c: '#ff6b6b' });
     else if (k === 'level') keep();
     else if (k === 'rest') { say('Tulen ääressä on turvallista', 2.5); keep(); }
     else if (k === 'area') { letGo(); say(AREAS[Land.here(game)].name, 2.5); keep(); }
     else if (k === 'hint') say(x, 4);
     else if (k === 'burn') { say('Risukko suli! Tie korpeen on auki.', 4); keep(); }
-    else if (k === 'wake-foe' && KIND[a]?.boss) { say(a==='louhi'?KIND[a].hint:KIND[a].name||'Hiiden hirvi', 3); }
+    else if (k === 'wake-foe' && a!=='hirvi' && KIND[a]?.boss) { say(a==='louhi'?KIND[a].hint:KIND[a].name||'Hiiden hirvi', 3); }
     else if (k === 'down') {
       game.elkTip=x==='hirvi';
       if(!game.elkTip) say('Kaaduit. Palaat tulen ääreen.', 2.2);
@@ -605,24 +605,32 @@ function hud(dt) {
   }
   nums = nums.filter(n => (n.t -= dt) > 0);
   const labels=[];
-  for(const n of nums) {
+  for(let i=nums.length-1;i>=0;i--) {
+    const n=nums[i];
     const q=G3D.project(n.x,2+(.8-n.t)*1.6,n.z);
     if(!q || q[0]<0 || q[0]>W) continue;
     cx.font='800 17px system-ui,sans-serif';
     const r=Math.max(n.bark?19:0,cx.measureText(n.s).width/2+4);
     let x,y=q[1];
+    // Put older hits above the latest one even if the victim moved.
+    const newer=n.life==null?null:labels.findLast(l=>l.life===n.life);
+    if(newer) y=Math.min(y,newer.y-(n.bark || newer.bark?38:23));
+    // Leave the stars over the stunned elk clear.
+    let center=q[0];
+    if(boss?.kind==='hirvi' && boss.st==='stun' && n.life!=null && n.life===boss.life)
+      center=newer?.x??(center+(center>r+56?-56:56));
     // Try the closest free side first, then move up a row at a busy edge.
     for(;;y-=40) {
       const row=labels.filter(l=>Math.abs(l.y-y)<(n.bark || l.bark?38:23));
-      const choices=[clamp(q[0],r,W-r)];
+      const choices=[clamp(center,r,W-r)];
       for(const l of row) choices.push(l.x+l.r+r,l.x-l.r-r);
-      choices.sort((a,b)=>Math.abs(a-q[0])-Math.abs(b-q[0]));
+      choices.sort((a,b)=>Math.abs(a-center)-Math.abs(b-center));
       x=choices.find(v=>v>=r && v<=W-r && row.every(l=>Math.abs(v-l.x)>=r+l.r-.01));
       if(x!==undefined || !row.length) break;
     }
     if(x===undefined) continue;
-    labels.push({x,y,r,bark:n.bark});
-    cx.globalAlpha=Math.min(1,n.t*3);
+    labels.push({x,y,r,bark:n.bark,life:n.life});
+    cx.globalAlpha=Math.min(1,n.t*3)*clamp((n.t-.17)*2.5,0,1);
     if(n.bark) barkShield(x,y);
     text(n.s,x,y,17,n.c,'center',800);
     cx.globalAlpha=1;
