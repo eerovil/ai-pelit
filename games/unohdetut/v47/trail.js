@@ -122,7 +122,8 @@ const ElkTrail=(()=>{
       const start=geo.attributes.position.count+position.length/3;
       position.push(x,.009,z,x+u,.009,z,x,.009,z+v);
       for(let j=0;j<3;j++) {
-        color.push(c.r,c.g,c.b);
+        const tint=j===0?snow:c;
+        color.push(tint.r,tint.g,tint.b);
         normal.push(0,1,0);
       }
       index.push(start,start+(u*v>0?2:1),start+(u*v>0?1:2));
@@ -133,9 +134,13 @@ const ElkTrail=(()=>{
       for(const a of [-1,1]) for(const b of [-1,1]) {
         const h=bank(i+a,j),v=bank(i,j+b);
         if(!h && !v) continue;
+        // Stagger the short shelves along straight banks instead of mirroring them.
+        if(h!==v && (h?b:a)<0) continue;
         const x=mid(i)+a*CELL/2,z=mid(j)+b*CELL/2,r=hash(x,z);
-        const u=h && !v?.18+.27*r:.54+.83*r,w=v && !h?.23+.17*r:1.28-.6*r;
-        wedge(x,z,-a*u,-b*w,h && v?light:r>.84?snow:dark);
+        const depth=hash(i+3*a,j+5*b),span=.38+.84*r;
+        const u=h && v?.91+.33*r:h?.12+.61*depth:span;
+        const w=h && v?1.24-.32*r:v?.15+.62*depth:span;
+        wedge(x,z,-a*u,-b*w,h && v?light:depth>.91?snow:depth>.52?light:dark);
       }
     }
     if(!index.length) return;

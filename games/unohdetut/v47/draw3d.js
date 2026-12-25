@@ -366,6 +366,14 @@ window.THREE_LIB.then(T => {
         else if('=LK'.includes(k)) frozen++;
       }
       const l=kind(x,z), palette=block && zones[index(x,z)];
+      // Vary only the water tint at forest banks. Sample in world space so
+      // neighbouring chunks agree on the colour of their shared vertices.
+      if(palette?.woodland && (b || l==='.' || l===',')) {
+        b=0;
+        for(let j=0;j<4;j++) {
+          if(kind(x+wx+(j&1?-.53:.53),z+wz+(j&2?-.53:.53))==='~') b++;
+        }
+      }
       if(palette) {
         path.copy(palette.path);
         snow.copy(palette.snow);
