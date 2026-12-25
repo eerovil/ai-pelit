@@ -63,3 +63,24 @@ def test_watch(site, pilot, game):
     src = g.evaluate(image)
     h.evaluate('G.p.yaw+=1' if game == 'palikkamaa' else 'input.x=1')
     g.wait_for_function('old=>'+image+'!==old', arg=src)
+
+
+@pytest.mark.parametrize('mode', ['vapaa','selviytyminen'])
+def test_island(site, pilot, mode):
+    h, g = watch(site, pilot, 'palikkamaa')
+    h.tap('#pause', timeout=3000)
+    h.select_option('#sharedMode', mode)
+    h.tap('#goTogether')
+    start = h.locator('#shareWorld button').last
+    start.wait_for(timeout=3000)
+    private = h.evaluate('localStorage.getItem(KEY+G.mode)')
+    h.tap('#shareWorld button:first-of-type')
+    assert h.evaluate("!party && !Object.keys(localStorage).some(k=>k.startsWith(KEY+'huone:'))")
+    h.tap('#goTogether')
+    start.tap(timeout=3000)
+    h.wait_for_function('party?.ready && screenNow==="play"', timeout=5000)
+    g.wait_for_function('party && G && !rooms.watching', timeout=5000)
+    assert h.evaluate('G.mode') == g.evaluate('G.mode') == mode
+    assert h.evaluate('G.w.seed') == g.evaluate('G.w.seed')
+    assert h.evaluate("localStorage.getItem(KEY+'selviytyminen')") == private
+    assert g.evaluate('!Object.keys(localStorage).some(k=>k.startsWith(KEY))')

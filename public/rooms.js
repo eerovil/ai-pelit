@@ -646,7 +646,7 @@
       if (instance !== p.instance || answer.revision !== p.revision ||
           JSON.stringify(answer.players) !== JSON.stringify(p.players) ||
           JSON.stringify(answer.roster) !== JSON.stringify(p.members.map(x => x.id)) ||
-          (!committed && !sameWorld(p)) || !proposal.valid()) return leave('Jako keskeytyi.');
+          (!committed && !sameWorld(p)) || !proposal.valid(!!committed)) return leave('Jako keskeytyi.');
       if (!committed) {
         sendRaw({t:'_start', round:p.round, players:p.players, over:false});
       } else {

@@ -15,8 +15,9 @@ let screenNow = 'menu', dirtyHud = true, bagTab = 'bag', picked = null, saveIn =
 // ---- Which screen ----
 function show(name) {
   if (name !== 'play') updateWind(false);
+  $('joint').hidden = name !== 'stop' || !!party || !rooms.prepareWorld();
   screenNow = name; $('menu').hidden = name !== 'menu'; $('hud').hidden = name === 'menu' || name === 'wait'; $('bag').hidden = name !== 'bag'; $('stop').hidden = name !== 'stop' && name !== 'dead'; $('wait').hidden = name !== 'wait';
-  letGo(); dirtyHud = true; if (name === 'menu') menuTexts();
+  letGo(); dirtyHud = true; if (name === 'menu') { privateWriter?.close(); privateWriter = null; menuTexts(); }
 }
 function menuTexts() {
   for (const [mode, go, fresh, title] of [['selviytyminen', 'goSurvive', 'newSurvive', '🌲 Selviydy'], ['vapaa', 'goFree', 'newFree', '🏗️ Rakenna vapaasti']]) {
@@ -24,13 +25,23 @@ function menuTexts() {
     $(fresh).hidden = !s; $(fresh).classList.remove('sure'); $(fresh).textContent = s && s.broken ? 'Vanhaa maailmaa ei voitu lukea. Tee uusi' : 'Uusi maailma';
   }
 }
-function start(mode, fresh) {
-  const s = saved(mode); if (s && s.broken && !fresh) return $('sub').textContent = 'Tallennettua maailmaa ei voitu lukea. Sitä ei ole poistettu.';
+async function start(mode, fresh) {
+  if (privateWriter || screenNow !== 'menu') return;
+  try {
+    const w = await worldSave.writer(KEY + mode);
+    if (screenNow !== 'menu' || rooms.inRoom || privateWriter) return w.close();
+    privateWriter = w;
+    w.read(KEY + mode);
+  } catch {
+    privateWriter?.close(); privateWriter = null;
+    return $('sub').textContent = 'Tarkista tallennustila ja sulje muut peli-ikkunat.';
+  }
+  const s = saved(mode); if (s && s.broken && !fresh) { privateWriter.close(); privateWriter = null; return $('sub').textContent = 'Tallennettua maailmaa ei voitu lukea. Sitä ei ole poistettu.'; }
   if (V3.failed) return $('sub').textContent = 'Tämä puhelin ei osaa piirtää 3D-pelejä.';
   G = null; show('wait');   // the world before this one must not pass for the new one
   // Two frames, so the words are on the screen before the phone gets busy.
   requestAnimationFrame(() => setTimeout(() => {
-    if (party || rooms.inRoom) return;
+    if (party || rooms.inRoom || !privateWriter?.valid()) return show('menu');
     try { if (s && !fresh) loadGame(mode); else newGame(mode, Math.floor(Math.random() * 2147483647)); }
     catch (e) { G = null; show('menu'); $('sub').textContent = 'Tallennettua maailmaa ei voitu lukea. Sitä ei ole poistettu.'; return; }
     rooms.beginSolo(); G.on = heard; saveIn = 10; if (V3.ready) V3.reset(); wake();
@@ -39,7 +50,7 @@ function start(mode, fresh) {
 function openWorld() { show('play'); if (G.dead) heard('dead'); save(); }
 // "Uusi maailma" wipes the old one, so it asks once more on the same button.
 function fresh(mode, b) { if (!b.classList.contains('sure')) { menuTexts(); b.classList.add('sure'); b.textContent = 'Vanha maailma häviää. Varmasti?'; } else start(mode, true); }
-function save() { if (!G || screenNow === 'wait' || screenNow === 'menu') return; const ok = party ? saveParty() : saveGame(); if (!ok && !storeFull) toast('Puhelimen muisti on täynnä: maailma ei tallennu'); storeFull = !ok; $('saveError').hidden = !party || ok; saveIn = 10; }
+function save() { if (worldSave.busy || !G || screenNow === 'wait' || screenNow === 'menu') return; const ok = party ? saveParty() : saveGame(); if (!ok && !storeFull) toast('Puhelimen muisti on täynnä: maailma ei tallennu'); storeFull = !ok; $('saveError').hidden = !party || ok; saveIn = 10; }
 
 // ---- What the game says ----
 const queue = [];
@@ -174,7 +185,8 @@ function pause() { if (screenNow !== 'play' && screenNow !== 'bag') return; show
 $('pause').onclick = pause;
 $('resume').onclick = () => { if (screenNow === 'dead') { if (requestAction('wake')) return; wakeUp(); show('play'); save(); } else show('play'); };
 $('toMenu').onclick = () => { if (screenNow === 'dead') wakeUp(); save(); rooms.detachSolo(); show('menu'); $('sub').textContent = 'Kaiva, rakenna ja selviä yöstä omalla palikkasaarellasi.'; };
-document.addEventListener('visibilitychange', () => { if (document.hidden) { save(); pause(); } }); addEventListener('pagehide', save);
+document.addEventListener('visibilitychange', () => { if (document.hidden) { save(); pause(); } }); addEventListener('pagehide', () => { save(); privateWriter?.close(); privateWriter = null; });
+addEventListener('pageshow', e => { if (e.persisted && G) location.reload(); });
 
 // ---- The loop: runs only while something can move ----
 let before = 0, spare = 0, running = false;
