@@ -646,12 +646,37 @@ function tick(dt) {
   if (step || (listenIn-=dt)<=0) { terrainSound(h,step); listenIn=.15; }
   if (game.fx.length) happened();
 }
+// Only these endpoints belong to the display. Never move a simulation object
+// backwards, even briefly: drawing can prepare terrain for the next tick.
+let previousStep;
+function renderStep(dt) {
+  const h=game.heroes[0], {x,z,dodge}=h;
+  const shots=new Map();
+  for(const s of game.shots) if(s.local) shots.set(s,{x:s.x,z:s.z});
+  const {area,generation,down}=game;
+  tick(dt);
+  previousStep=area!==game.area || generation!==game.generation || down || game.down ||
+    !!dodge!==!!h.dodge || Math.hypot(x-h.x,z-h.z)>.4 ? null :
+    {h,x,z,endX:h.x,endZ:h.z,shots,area,generation};
+}
+function renderFrame(d,now) {
+  const p=previousStep,h=game.heroes[0];
+  if(!p || p.h!==h || h.x!==p.endX || h.z!==p.endZ || p.area!==game.area ||
+      p.generation!==game.generation || game.down || mode!=='play') {
+    previousStep=null;
+    return G3D.draw(game,d,now);
+  }
+  const k=acc/DT;
+  const between=(o,a)=>({...o,x:a.x+(o.x-a.x)*k,z:a.z+(o.z-a.z)*k});
+  const shots=p.shots.size?game.shots.map(s=>p.shots.has(s)?between(s,p.shots.get(s)):s):game.shots;
+  G3D.draw(game,d,now,between(h,p),shots);
+}
 function frame(now) {
   if (!window.HOLD) {
-    const d = Math.min(0.1, (now - last) / 1000 || 0); last = now; acc += d;
-    while (acc >= DT) { acc -= DT; tick(DT); }
+    const d = clamp((now - last) / 1000 || 0,0,.1); last = now; acc += d;
+    while (acc >= DT) { acc -= DT; renderStep(DT); }
     WorldLink.draw();
-    if (G3D.ready) G3D.draw(game, d, now);
+    if (G3D.ready) renderFrame(d,now);
     hud(d);
     Satchel.refresh(d);
   }

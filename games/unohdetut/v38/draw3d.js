@@ -705,6 +705,29 @@ window.THREE_LIB.then(T => {
       joint.add(new T.Mesh(cache.get(name),solid));
     }
   }
+  // Keep the displayed heading independent of the action and of the Euler
+  // angles used for recoil. Hidden or reassigned models have no previous pose.
+  let drawing=0, elapsed=0, viewGame, viewGeneration;
+  function face(model,a,immediate=false) {
+    const p=model.facing??={};
+    const {x,z}=model.position;
+    const reset=p.frame!==drawing-1 || Math.hypot(x-p.x,z-p.z)>3;
+    if(reset || immediate) {
+      p.yaw=a; p.left=0;
+      if(reset) model.motion=null;
+    } else {
+      const diff=a-p.yaw;
+      const delta=Math.atan2(Math.sin(diff),Math.cos(diff));
+      if(a!==p.target) p.left=.04+.12*Math.abs(delta)/Math.PI;
+      p.yaw+=delta*(p.left>elapsed?elapsed/p.left:1);
+      p.left=Math.max(0,p.left-elapsed);
+    }
+    Object.assign(p,{frame:drawing,x,z,target:a});
+    model.rotation.set(0,p.yaw,0);
+  }
+  function faceHero(model,h) {
+    face(model,h.dodge?Math.atan2(h.dx,h.dz):h.a,h.dodge || h.swing>0 || h.draw>0 || h.wordT>0);
+  }
   function drawFriends(others,t,dt,compact) {
     for (const f of friends) f.visible=false;
     for (const o of others || []) {
@@ -724,7 +747,7 @@ window.THREE_LIB.then(T => {
       f.visible=true;
       dressGear(f,o,o.sword);
       f.position.set(o.x,0,o.z);
-      f.rotation.y=o.a;
+      faceHero(f,o);
       pose(f,t,o.move,o,dt);
     }
     for(let i=friends.length-1;i>=0;i--) if(!friends[i].visible){
@@ -789,7 +812,7 @@ window.THREE_LIB.then(T => {
   function pose(f,t,move,h,dt) {
     const J=f.userData.joints;
     if(!J) return;
-    if(!h) { J.elbL.rotation.x=J.elbR.rotation.x=-.3; return; }
+    if(!h) { face(f,f.rotation.y); J.elbL.rotation.x=J.elbR.rotation.x=-.3; return; }
     const m=f.motion??={x:h.x,z:h.z,phase:0,speed:0,thrust:0,fall:0,hit:0,hp:h.hp};
     const distance=Math.hypot(h.x-m.x,h.z-m.z);
     const mix=1-Math.exp(-22*dt);
@@ -1002,7 +1025,8 @@ window.THREE_LIB.then(T => {
     u.walk += Math.min(1, gone) * (KIND[f.kind].boss ? 1.6 : 4); u.x = f.x; u.z = f.z;
     b.scale.setScalar(f.kind==='velka'?1.6:f.kind==='salpa'?2:f.kind==='louhi'?2.35:f.kind==='valkosiipi'||f.giant?1.45:1);
     b.position.set(f.x, f.kind === 'halla' ? 0.25 + Math.sin(t * 3 + f.x0) * 0.12 : 0, f.z);
-    b.rotation.set(0, f.a, 0);
+    const directed=(f.st==='wind' || f.st==='act') && (f.dx || f.dz);
+    face(b,directed?Math.atan2(f.dx,f.dz):f.a,directed);
     recoil(b,f,dt);
     b.visible=true;
     const wind=f.st==='wind'?ease(1-f.t/f.t0):0;
@@ -1561,6 +1585,7 @@ window.THREE_LIB.then(T => {
     }
   }
   G3D.motion=()=>({
+    heading:hero.rotation.y,x:hero.position.x,run:hero.motion?.speed,arrow:arrows[0].position.x,
     chimneys:smoke.count/6,plume:smoke.instanceMatrix.array[13],
     contacts:[...beasts].filter(([,b])=>b.userData.contact).map(([id])=>id),
     falling:[...beasts].filter(([,b])=>b.userData.fall).map(([id])=>id),
@@ -1617,10 +1642,17 @@ window.THREE_LIB.then(T => {
     seen = slow = 0;
   }
   G3D.info = () => ({ pr, shadows: rd.shadowMap.enabled, calls: rd.info.render.calls, tris: rd.info.render.triangles, tier: gfx && gfx.tier() });
-  G3D.draw = (g, dt, now) => {
+  G3D.draw = (g, dt, now, h=g.heroes[0], shots=g.shots) => {
     if (here !== g.area || now-lastT>800) G3D.resetCombat();
+    drawing++;
+    elapsed=dt;
+    if(viewGame!==g || viewGeneration!==g.generation) {
+      drawing++;
+      viewGame=g; viewGeneration=g.generation;
+      G3D.resetCombat();
+    }
     tune(now);
-    const h = g.heroes[0], t = now / 1000;
+    const t = now / 1000;
     scenery(g,h);
     if (!hero) G3D.dress(null);
     // Let the view widen on approach, before a long throw or charge starts.
@@ -1648,7 +1680,7 @@ window.THREE_LIB.then(T => {
     sun.target.position.set(Math.round(aim.x), 0, Math.round(aim.z)); sun.position.set(sun.target.position.x - 12, 24, sun.target.position.z + 9);
 
     drawFriends(g.others,t,dt,pr<=.75 && ['12:aamu','13:lehto'].includes(Land.here(g)));
-    hero.position.set(h.x, 0, h.z); hero.rotation.y = h.a;
+    hero.position.set(h.x, 0, h.z); faceHero(hero,h);
     hero.blade=sword; dressGear(hero,h.path,g.sword);
     pose(hero,t,h.move,h,dt);
     bladeTrail(h,t);
@@ -1840,7 +1872,7 @@ window.THREE_LIB.then(T => {
     for(const pool of [arrows,runes]) for(const o of pool) o.visible=false;
     shards.forEach(o => { o.visible = false; }); flames.forEach(o => { o.visible = false; });
     let si = 0, fi = 0, light = null;
-    for (const s of g.shots) { const o = s.type===2?arrows[ai++]:s.type===3?runes[ri++]:s.mine ? flames[fi++] : shards[si++]; if (!o) continue; o.visible = true; o.position.set(s.x, 0.95, s.z); o.rotation.y = Math.atan2(s.dx, s.dz); if(s.type===3) o.scale.setScalar(.23); else if (!s.type && s.mine) { o.scale.setScalar(0.32 + Math.sin(t * 40) * 0.05); light = s; } }
+    for (const s of shots) { const o = s.type===2?arrows[ai++]:s.type===3?runes[ri++]:s.mine ? flames[fi++] : shards[si++]; if (!o) continue; o.visible = true; o.position.set(s.x, 0.95, s.z); o.rotation.y = Math.atan2(s.dx, s.dz); if(s.type===3) o.scale.setScalar(.23); else if (!s.type && s.mine) { o.scale.setScalar(0.32 + Math.sin(t * 40) * 0.05); light = s; } }
     berries.forEach((o, i) => { const d = g.drops[i]; o.visible = !!d && (d.t > 4 || Math.floor(t * 8) % 2 === 0); if (d) o.position.set(d.x, Math.abs(Math.sin(t * 3)) * 0.15, d.z); });
     fires.forEach((o, i) => { const w = 1 + Math.sin(t * 13 + i) * 0.12; o.scale.set(w, 1.15 + Math.sin(t * 17 + i * 2) * 0.18, w); o.rotation.y = t * 2; });
     // One lamp, for the fire nearest to the hero.

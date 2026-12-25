@@ -3292,3 +3292,52 @@ def test_elk_three_tries_with_one_in_four_reactions(page):
 return Array.from({length:48},(_,i)=>series(3,.25,(i+1)*7919));
 """)
     assert sum(row[-1] > 0 for row in rows) >= 39, rows
+
+
+def test_walk_between_ticks_and_turn(page):
+    start(page)
+    result = page.evaluate("""()=>{
+      window.requestAnimationFrame=()=>0;
+      const h=game.heroes[0], shot={local:true,type:2,dx:1,dz:0,x:3,z:4};
+      game.shots=[shot];
+      let mx=1,now=last,seed=7;
+      WorldLink.tick=(_,dt)=>{stepHero(game,h,{mx},dt);shot.x+=12*dt};
+      const rates=[];
+      for(const hz of [45,60,90,120]){
+        const rows=[];
+        for(const blocked of [false,true]){
+          Object.assign(h,{x:blocked?2*CELL+HERO.r:mid(4),z:mid(11)});
+          mx=blocked?-1:1;
+          let prev,err=0,leg=0,arrow=0;
+          for(let i=0;i<45;i++){
+            const dt=1/hz+(hz<=60?.008*((seed=seed*16807%2147483647)/2147483647-.5):0);
+            frame(now+=dt*1000);
+            const m=G3D.motion();
+            if(i>=32){
+              err=Math.max(err,Math.abs((m.x-prev.x)/dt-(blocked?0:HERO.speed)));
+              leg=Math.max(leg,Math.abs(m.run-(blocked?0:1)));
+              arrow=Math.max(arrow,Math.abs((m.arrow-prev.arrow)/dt-12));
+            }
+            prev=m;
+          }
+          rows.push([err,leg,arrow]);
+        }
+        rates.push(rows);
+      }
+      mx=1;
+      const x=h.x,turn=[];
+      for(let i=0;i<11;i++){
+        frame(now+=1000/60);
+        turn.push([h.x-x,h.a,G3D.motion().heading]);
+      }
+      return {rates,turn};
+    }""")
+    for pair in result["rates"]:
+        for err, leg, arrow in pair:
+            assert err is not None and err < .001, result
+            assert leg < .01 and arrow < .001, result
+    turn = result["turn"]
+    assert turn[0][0] > 0 and turn[0][1] > 1.56
+    assert -1.57 < turn[0][2] < 0 and abs(turn[4][2]) < 1
+    assert abs(turn[-1][2]-turn[-1][1]) < .001
+    assert not page.errors
