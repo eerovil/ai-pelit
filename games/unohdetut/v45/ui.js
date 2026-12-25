@@ -392,7 +392,10 @@ function happened() {
     game.reveal=game.elkTip=false;
     msgT=0;
     sfx('voitto', 0.25);
-    cards(NAME_FOUND, () => say('Palaa Hiljalan pajalle.', 3));
+    cards(NAME_FOUND, () => {
+      say('Palaa Hiljalan pajalle.', 3);
+      if(game.heroes[0].path.elkName) WorldLink.choose('elkName');
+    });
   }
   game.fx = [];
 }
@@ -470,7 +473,7 @@ function elkPath(g,f,remaining=null) {
 function elkLesson(f,h) {
   const gold='#ffda55', blue='#76efff';
   if(f.st==='stun') {
-    const p=G3D.project(f.x,3.8,f.z);
+    const p=G3D.project(f.x,f.kind==='hirvi'?3.8:2.8,f.z);
     if(p) for(let i=0;i<3;i++) {
       const t=game.t*4+i*TAU/3;
       text('★',p[0]+Math.cos(t)*28,p[1]+Math.sin(t)*9,20,gold,'center');
@@ -565,6 +568,7 @@ function hud(dt) {
     if (at && Math.hypot(o.x-h.x,o.z-h.z)>0.5) text(o.name,at[0],at[1],13,'#b1ffed','center');
   }
   for (const f of game.foes) if (f.hp < f.maxHp && !KIND[f.kind].boss) { const q = G3D.project(f.x, 2.2, f.z); if (q) bar(q[0] - 18, q[1], 36, 4, f.hp / f.maxHp, '#ff7a5c'); }
+  for(const f of game.foes) if(!KIND[f.kind].boss && f.st==='stun') elkLesson(f,h);
   let dodgeCue=false;
   // A throw can start beyond either short edge. Point from the hero
   // throughout the wind-up, even if the source is behind a control.

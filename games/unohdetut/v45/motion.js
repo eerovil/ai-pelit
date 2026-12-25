@@ -90,7 +90,7 @@ function fallPose(b,dt,ease,winter,hot,solid,beasts) {
   if(t>=(elk?1.16:wolf?.62:.48)) return false;
   // Once another enemy enters the fallen silhouette, retire it for
   // good. Do not let a body flash back into view after the pack passes.
-  for(const other of beasts.values()) {
+  if(!fall.flight || t>.24) for(const other of beasts.values()) {
     if(!other.visible || other.userData.fall) continue;
     const clearance=(elk?2.8:1.25)*fall.scale+other.userData.radius*other.scale.x;
     if(Math.hypot(other.position.x-fall.x,other.position.z-fall.z)<clearance) return false;
@@ -114,6 +114,12 @@ function fallPose(b,dt,ease,winter,hot,solid,beasts) {
   } else {
     b.position.y=.36*tip+.24*Math.sin(Math.PI*tip)-.35*sink;
     b.scale.setScalar(fall.scale*(1-sink));
+  }
+  if(fall.flight) {
+    const w=ease(t/.24);
+    b.position.x=fall.flight[0]*(1-w)+fall.xEnd*w;
+    b.position.z=fall.flight[1]*(1-w)+fall.zEnd*w;
+    b.position.y+=.8*Math.sin(Math.PI*w);
   }
   u.body.material=t<.045?hot:solid;
   if(u.neck) u.neck.material=u.body.material;

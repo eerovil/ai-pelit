@@ -165,7 +165,7 @@ const Satchel=(()=>{
     if(level===undefined || next<level) shown=next;
     if(baseline) {
       baseline=false;
-      for(const x of b.bag) if(x.new) presented.add(x.id);
+      for(const x of b.bag) if(x.new && !x.antler) presented.add(x.id);
     }
     if(level===1 && next>=2 && beginner()) {
       choice={openings:0,calm:0};
@@ -207,6 +207,12 @@ const Satchel=(()=>{
     last='';
   }
   bind($('gain'),()=>$('points').click());
+  $('village').onclick=()=>{
+    if(mode!=='play' || !Saga.homeFire(game,game.heroes[0]) || WorldLink.waiting) return;
+    interrupt();
+    letGo();
+    WorldLink.choose('travel:kyla/8/7');
+  };
   for(const [i,id] of ['points','bag','tasks','camp','atlas'].entries()) $(id).onclick=()=>{
     if(mode!=='play' || game.down || !$('network').hidden) return;
     interrupt();
@@ -272,7 +278,8 @@ const Satchel=(()=>{
   }
   function showFind(h,safe,dt) {
     const b=h.path, offer=b.offer;
-    const i=offer?-1:b.bag.findIndex(x=>x.new && (x.rare===2 || firstFind && x.id===1) &&
+    const prize=b.bag.findIndex(x=>x.antler && x.new && (activeFind===x.id || !presented.has(x.id)));
+    const i=offer?-1:prize>=0?prize:b.bag.findIndex(x=>x.new && (x.rare===2 || firstFind && x.id===1) &&
       (activeFind===x.id || !presented.has(x.id)) && unique(b,x.id));
     const x=offer || b.bag[i];
     if(activeFind!=null && (!safe || activeFind!==x?.id || b.trial || b.refund || (elapsed+=dt)>=4)) fold();
@@ -316,8 +323,8 @@ const Satchel=(()=>{
       });
       treasure.append(el);
     };
-    make('strong',offer?'Reppu täynnä · saalis tauolla':rarity[x.rare]+' · '+name(x));
-    if(x.fx) make('span',Saga.effects[x.fx]);
+    make('strong',offer?(x.antler?x.name+' · Reppu täynnä':'Reppu täynnä · saalis tauolla'):rarity[x.rare]+' · '+name(x));
+    if(x.fx) make('span',x.antler?'Isku lennättää vihollisen':Saga.effects[x.fx]);
     if(x.slot) make('small',compare(h,x));
     else {
       const [old,next]=compare(h,x).split(' → ');
@@ -358,7 +365,7 @@ const Satchel=(()=>{
       Chapters.atlas.get(1+Math.floor(game.seek/3)).errands[game.seek%3]:
       scene?story.caption(game)+(offer?'\n'+invitation:''):offer?invitation:nearby && !spotNear(game,h)?'! '+nearby.text+' · Tehtävät':story.caption?.(game)??story.goals[game.q];
 
-    const safe=playing && safeNow(h);
+    const safe=playing && !b.elkName && safeNow(h);
     const overflow=b.offer && unique(b,b.offer.id) && (activeFind===b.offer.id || !presented.has(b.offer.id));
     const eligible=safe && !b.trial && !b.refund && !overflow;
     if(!lesson.hidden && (!safe || (remaining-=dt)<=0 || overflow ||
@@ -367,7 +374,7 @@ const Satchel=(()=>{
     if(lesson.hidden) {
       if(choice?.openings>=4) choice=null;
       if(choice && (!eligible || msgT>0)) choice.calm=0;
-      showFind(h,safe && (!choice || overflow),dt);
+      showFind(h,safe && (!choice || overflow || b.bag.some(x=>x.antler && x.new)),dt);
       if(safe && treasure.hidden && msgT<=0) {
         if(choice) {
           if(eligible && (!choice.openings || (choice.calm+=dt)>=1)) {
@@ -398,6 +405,7 @@ const Satchel=(()=>{
     $('tools').hidden=$('tasks').hidden=!playing;
     if(playing) {
       $('camp').hidden=!fire;
+      $('village').hidden=!fire || !Saga.homeFire(game,h);
       $('quick').hidden=!b.potions || h.hp>=h.maxHp;
       $('quick').disabled=!!WorldLink.waiting;
       label($('quick'),'Juo ×'+b.potions);

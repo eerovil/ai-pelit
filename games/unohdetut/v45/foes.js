@@ -58,7 +58,9 @@ function forestStep(g,f,target,r) {
   if(d<.08) { steps.pop(); return; }
   return [dx/d,dz/d];
 }
-function stepFoe(g, f, dt) {
+function stepFoe(g, f, dt, elapsed=dt) {
+  if(f.resist>0 && f.st==='stun') dt=elapsed;
+  if(f.resist>0) f.resist=Math.max(0,f.resist-elapsed);
   const base=KIND[f.kind];
   const k=f.chapter>1 || f.giant ? {...base,hp:f.maxHp,dmg:Math.round(base.dmg*Saga.growth(f.chapter).damage*(f.giant?1.5:1))} : base;
   f.hurt = Math.max(0, f.hurt - dt); f.t -= dt;
@@ -89,7 +91,7 @@ function stepFoe(g, f, dt) {
     f.awake=false;
     if(d>.4 && f.t>-12) {
       f.st='home'; f.a=Math.atan2(x,z);
-      go(g,f,x/d,z/d,k.v,dt,true);
+      go(g,f,x/d,z/d,k.v*1.5,dt,true);
       return;
     }
     f.x=f.x0; f.z=f.z0; f.hp=f.maxHp;
@@ -126,14 +128,27 @@ const FOE = {
   // Runs up, crouches, leaps. At most two leap at a time; the others circle.
   susi(g, f, h, d, ux, uz, dt, k) {
     if (f.st === 'chase') {
-      if (d < 3 && f.t <= 0 && busy(g,f) < 2) { wind(f, 0.5, ux, uz); return; }
+      if (d < (f.kind==='susi'?4.9:3) && f.t <= 0 && busy(g,f) < 2) {
+        wind(f,f.kind==='susi'?.9:.5,ux,uz); return;
+      }
       if (d > 2.4) go(g, f, ux, uz, k.v, dt);
       else { const s = f.x0 > f.z0 ? 1 : -1; walk(g, f, -uz * s * 2 * dt, ux * s * 2 * dt, k.r * 0.8); f.a = Math.atan2(ux, uz); }
-    } else if (f.st === 'wind') { if (f.t <= 0) { f.st = 'act'; f.t = 0.3; } }
+    } else if (f.st === 'wind') { if (f.t <= 0) { f.st = 'act'; f.t += f.kind==='susi'?(Land.gateWolf(f)?.91:.78):.3; } }
     else {
-      walk(g, f, f.dx * 11 * dt, f.dz * 11 * dt, k.r * 0.8);
-      if (!f.did && d < 1.1 && hurtHero(g, h, k.dmg, f.dx, f.dz,f)) f.did = true;
-      if (f.t <= 0) { f.st = 'rest'; f.t = 0.9; }
+      if(f.kind!=='susi') {
+        walk(g,f,f.dx*11*dt,f.dz*11*dt,k.r*.8);
+        if(!f.did && d<1.1 && hurtHero(g,h,k.dmg,f.dx,f.dz,f)) f.did=true;
+        if(f.t<=0) { f.st='rest'; f.t=.9; }
+        return;
+      }
+      const length=11*Math.max(0,Math.min(dt,f.t+dt));
+      const hit=()=>g.heroes.some(o=>o.hp>0 && Math.hypot(o.x-f.x,o.z-f.z)<1.1 &&
+        (g.area!=='maa' || (Land.boundary(o.x,o.z)===Land.boundary(f.x0,f.z0) &&
+          (!Land.gateWolf(f) || Land.region(Math.floor(o.x/CELL),Math.floor(o.z/CELL))!=='kyla'))) &&
+        Land.permits(g.personal?.(o.id),f) && hurtHero(g,o,k.dmg,f.dx,f.dz,f));
+      const stop=hit() || ramFoe(g,f,f.dx*length,f.dz*length,false,hit);
+      if(f.st==='stun') return;
+      if (stop || f.t <= 0 || f.did) { f.st = 'rest'; f.t = 0.9; }
     }
   },
   // Keeps its distance and throws a slow shard of ice.

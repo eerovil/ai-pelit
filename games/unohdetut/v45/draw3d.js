@@ -1683,12 +1683,13 @@ window.THREE_LIB.then(T => {
       if(b?.userData.fall) return;
       if(b) {
         b.userData.contact=null;
-        b.userData.fall={kind:a,age:0,x:b.position.x,z:b.position.z,a:b.facing?.yaw??b.rotation.y,scale:b.scale.x};
+        b.userData.fall={flight:impact,xEnd:x,zEnd:z,kind:a,age:0,x:b.position.x,z:b.position.z,a:b.facing?.yaw??b.rotation.y,scale:b.scale.x};
       }
       burst(x,.5,z,a==='hirvi'?36:10,a==='hirvi'?'#b78052':a==='halla'?'#9aeaff':'#7795bb',a==='hirvi'?6:3);
     }
     else if (k === 'slam') { ring(x, z, a, '#ffd9a0'); burst(x, 0.2, z, 16, '#e6eefb', 5); shake = 0.3; }
     else if (k === 'blast') { ring(x, z, 1.9, '#ff9a3c'); burst(x, 0.8, z, 16, '#ff9a3c', 5); }
+    else if(k==='antler') { ring(x,z,2.4,'#ffcf53'); burst(x,1,z,18,'#ffcf53',5); }
     else if (k === 'crash') { burst(x, 1.5, z, 30, '#eef6ff', 7); shake = 0.45; }
     else if (k === 'burn') burst(x, 1, z, 50, '#ffb13b', 6);
     else if (k === 'level') { ring(x, z, 2.5, '#ffe14a'); burst(x, 1, z, 24, '#ffe14a', 4); }
@@ -1958,7 +1959,7 @@ window.THREE_LIB.then(T => {
       }
       const w = clamp(1 - f.t / f.t0, 0, 1), r = f.kind==='velka'?14:(KIND[f.kind].ai||f.kind) === 'kanto' ? SLAM : f.move === 'stomp' && KIND[f.kind].boss ? STOMP : 0;
       if (r && di < 4) { discs[di].visible = fills[di].visible = true; discs[di].position.set(f.x, 0.08, f.z); fills[di].position.set(f.x, 0.09, f.z); discs[di].scale.setScalar(r); fills[di++].scale.setScalar(Math.max(0.01, r * w)); }
-      else if ((KIND[f.kind].ai||f.kind) !== 'halla' && li < 4) { const o = lanes[li++], big = KIND[f.kind].boss; o.visible = true; o.position.set(f.x, 0.08, f.z); o.rotation.y = Math.atan2(f.dx, f.dz); o.scale.set(big ? 2.8 : 1.1, 1, f.kind==='hirvi' ? elkPath(g,f).length : big ? 26 : 3.8); o.material.opacity = 0.18 + 0.3 * w; }
+      else if ((KIND[f.kind].ai||f.kind) !== 'halla' && li < 4) { const o = lanes[li++], big = KIND[f.kind].boss; o.visible = true; o.position.set(f.x, 0.08, f.z); o.rotation.y = Math.atan2(f.dx, f.dz); o.scale.set(big ? 2.8 : 1.1, 1, f.kind==='hirvi' ? elkPath(g,f).length : big ? 26 : f.kind==='susi'?(Land.gateWolf(f)?10.01:8.58):3.8); o.material.opacity = 0.18 + 0.3 * w; }
     }
     let ai=0,ri=0;
     for(const pool of [arrows,runes]) for(const o of pool) o.visible=false;

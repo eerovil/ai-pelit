@@ -77,14 +77,15 @@ const Saga = (() => {
       (best<0 || x.power<b.bag[best].power)?i:best,-1);
   }
   function add(b,item,random=Math.random) {
-    if(b.offer) return false;
+    if(b.offer && !item.antler) return false;
     const x={...item,id:++b.serial,new:true};
     if(!x.slot) x.kind??=1;
     if(x.rare===2) x.fx=2*group(x)-(random()<.5?1:0);
     b.dry=x.rare===2?0:b.dry+1;
-    if(b.bag.length<24) b.bag.push(x);
+    if(b.offer) b.antlerDue=x;
+    else if(b.bag.length<24) b.bag.push(x);
     else {
-      const i=weakest(b);
+      const i=x.antler?-1:weakest(b);
       if(!x.quest && x.rare<2 && (i<0 || x.power<=b.bag[i].power)) {
         b.iron+=iron(x);
         return false;
@@ -197,24 +198,33 @@ const Saga = (() => {
         if(op!=='seen') b.worn[item.slot]=worn?-1:i;
       }
     }
+    if(!b.offer && b.antlerDue) {
+      if(b.bag.length<24) b.bag.push(b.antlerDue);
+      else b.offer=b.antlerDue;
+      delete b.antlerDue;
+    }
     sync(b);
     return true;
   }
   function potion(b,n=1) {
     if(b.potions<9) b.potions=Math.min(9,b.potions+n);
   }
-  function loot(h,kind,area,chapter,credit=[],giant=false,random=Math.random) {
-    const b=h.path, guaranteed=giant || KIND[kind].boss;
+  const antlers=['','Sarventerä','Sarvijousi','Sarvisauva'];
+  function loot(h,enemy,area,chapter,credit=[],giant=false,random=Math.random,firstElk=false) {
+    const b=h.path, guaranteed=giant || KIND[enemy].boss;
     if(guaranteed || random()<.15) potion(b);
-    const found=roll(h,chapter,guaranteed,random);
+    const found=firstElk ? add(b,{
+      slot:0,kind:kind(b),chapter:1,rare:2,quest:true,antler:true,
+      name:antlers[kind(b)],power:growth(1).gear+6
+    },()=>.75) : roll(h,chapter,guaranteed,random);
     if (area==='metsa' || chapter>1) tasks(chapter).forEach(e=>{
       const i=e.index;
       if(!b.jobs?.[i]) {
-        if(kind===e.enemy && [1,2].includes(b.quests[i])) b.quests[i]++;
+        if(enemy===e.enemy && [1,2].includes(b.quests[i])) b.quests[i]++;
         return;
       }
       const j=job(e,b,h.lvl);
-      if(j.doing && j.hunt && j.enemy===kind && credit.includes(i+':'+j.round)) {
+      if(j.doing && j.hunt && j.enemy===enemy && credit.includes(i+':'+j.round)) {
         b.jobs[i][1]=e.single?3:j.q+1;
         if(!j.round) b.quests[i]=b.jobs[i][1];
       }
@@ -359,6 +369,9 @@ const Saga = (() => {
         (r?q>=0 && b.quests[i]===4:q>=1 && b.quests[i]===q);
     });
   }
+  function homeFire(g,h) {
+    return h.hp>0 && g.chapter===1 && g.q===Q.ILPO && camp(g,h)==='korpi/9/13';
+  }
   function camp(g,h) {
     if(g.area==='maa') {
       const fire=Land.fires(g,h).find(([x,z])=>Math.hypot(mid(x)-h.x,mid(z)-h.z)<=2.4);
@@ -411,7 +424,8 @@ const Saga = (() => {
     if (typeof a!=='string') return false;
     if(b.trial && /^(basic|stat|skill|select|answer|glow|fire|reset|use|off|wear|try|forge)/.test(a)) return false;
     const i=Number(a.match(/[0-9]+$/)?.[0]);
-    if(a==='renewed' && b.renewed) delete b.renewed;
+    if(a==='elkName' && b.elkName) delete b.elkName;
+    else if(a==='renewed' && b.renewed) delete b.renewed;
     else if (a==='notice' && b.notice) b.notice=false;
     else if (/^basic[123]$/.test(a) && g.sword) {
       b.worn[0]=-1;
@@ -444,7 +458,7 @@ const Saga = (() => {
       }
     } else if (a.startsWith('travel:') && camp(g,h)) {
       const dest=a.slice(7);
-      if (!visit(b,dest) || dest===camp(g,h)) return false;
+      if ((!visit(b,dest) && !(dest==='kyla/8/7' && homeFire(g,h))) || dest===camp(g,h)) return false;
       const [area,x,z]=dest.split('/');
       if (!Chapters.unlocked(g,area)) return false;
       if (area!=='kyla' && !g.sword || area==='korpi' && !g.open) return false;
@@ -463,13 +477,19 @@ const Saga = (() => {
   }
   function validGear(b) {
     const all=b.offer?[...b.bag,b.offer]:b.bag;
+    if(b.antlerDue) all.push(b.antlerDue);
+    if(all.filter(x=>x.antler).length>1) return false;
     return new Set(all.map(x=>x.id)).size===all.length && all.every(x=>
+      (x.antler===undefined || x.antler===true && x.slot===0 && x.chapter===1 && x.rare===2 &&
+        [1,2,3].includes(x.kind) && x.name===antlers[x.kind]) &&
       Number.isSafeInteger(x.id) && x.id>0 && x.id<=b.serial &&
       (x.rare===2 ? [2*group(x)-1,2*group(x)].includes(x.fx) : x.fx===undefined));
   }
   function valid(b,lvl) {
     const count=x=>Number.isSafeInteger(x) && x>=0;
     const ranks=(v,n)=>Array.isArray(v) && v.length===n && v.every(count);
+    if(b && (b.antlerDue!==undefined && (!b.offer || !piece(b.antlerDue) || !b.antlerDue.antler) ||
+      b.elkName!==undefined && b.elkName!==true)) return false;
     if(b && b.bag!==undefined && !(Array.isArray(b.bag) && b.bag.length<=24 &&
       b.bag.every(piece) && Array.isArray(b.worn) && b.worn.length===3 &&
       b.worn.every((i,s)=>Number.isInteger(i) && (i===-1 || b.bag[i]?.slot===s) &&
@@ -523,6 +543,6 @@ const Saga = (() => {
     }
     return {stage,complete,count,advance};
   }
-  return {branches,hasAnswer,hasGlow,job,reachable,near,local,advanceJob,hunts,growth,taper,experience,piece,add,roll,potion,hits,multiplier,preview,effects,effect,iron,forge,cap,duplicate,portable,weakest,view,restore,tasks,fires,visit,fresh,valid,left,derive,loot,camp,act,reset,weapons,tree,kind,power,learn,usable,unlocked,errands:ERRANDS};
+  return {branches,hasAnswer,hasGlow,job,reachable,near,local,advanceJob,hunts,growth,taper,experience,piece,add,roll,potion,hits,multiplier,preview,effects,effect,iron,forge,cap,duplicate,portable,weakest,view,restore,tasks,fires,visit,fresh,valid,left,derive,loot,camp,homeFire,act,reset,weapons,tree,kind,power,learn,usable,unlocked,errands:ERRANDS};
 })();
 if (typeof window==='undefined') globalThis.Saga=Saga;
