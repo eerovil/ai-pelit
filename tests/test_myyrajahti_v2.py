@@ -6,7 +6,7 @@ import pytest
 from conftest import ROOT
 from test_rooms_lib import join, make_room, phones  # noqa: F401 (fixture)
 
-PATH = "myyrajahti/v1/"
+PATH = "myyrajahti/v2/"
 KEY = "ai-pelit:myyrajahti:paras"
 # The test runs the clock itself: no frame moves the round on.
 FREEZE = "cancelAnimationFrame(frameId); frame = () => {};"
