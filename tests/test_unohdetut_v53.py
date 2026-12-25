@@ -5105,7 +5105,18 @@ def test_v53_stun_and_motion(page):
         game.stunReceived-=3000;
         if(prompt()) throw Error('old stun');
       } finally {cx.fillText=fill}
-      send([{...elk,st:'act',move:'charge',dx:0,dz:1}]);
+      // A killing hit can arrive while the torso is still pitched forward.
+      send([elk]);
+      for(let i=0;i<30;i++) draw();
+      G3D.fx(['fell',x,z,'hirvi',elk.life]);
+      game.foes=[];
+      for(let i=0;i<60;i++) {
+        draw();
+        if(G3D.motion().animals[0].hind.some(([gap])=>gap>.01))
+          throw Error('detached leg during roll at '+i);
+      }
+      for(let i=0;i<15;i++) draw();
+      send([{...elk,life:53,st:'act',move:'charge',dx:0,dz:1}]);
       for(let i=0;i<24;i++) {
         draw();
         if(animal().nose>2.001) throw Error('charge reach');

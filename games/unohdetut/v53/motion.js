@@ -107,7 +107,7 @@ function animalStep(u,f,wind,gone,dt,mix,gallop,dazed,land) {
     u.plant=(u.plant||0)+(dazed-(u.plant||0))*mix;
     for(let i=2;i<4;i++) {
       const leg=u.legs[i], x=i===2?-.45:.45;
-      const rest=leg.userData.rest??=leg.position.clone();
+      const rest=leg.userData.rest;
       const hip=leg.position.copy(rest).applyMatrix4(body.matrix);
       hip.lerp(rest,1-u.plant);
       hip.y-=.27*wind;
@@ -160,16 +160,13 @@ function fallPose(b,dt,ease,winter,hot,solid,beasts) {
     u.neck.rotation.x+=(.33-u.neck.rotation.x)*tip;
     if(elk) {
       u.body.position.y=-.45*Math.sin(Math.PI*tip);
+      // The torso can still be pitched from a stun when the roll begins.
+      u.body.updateMatrix();
       u.legs.forEach((leg,i)=>{
+        leg.position.copy(leg.userData.rest).applyMatrix4(u.body.matrix);
         leg.rotation.x+=((i<2?-.83:.84)-leg.rotation.x)*tip;
-        if(i>=2) {
-          if(leg.userData.rest) leg.position.lerp(leg.userData.rest,tip);
-          leg.scale.y+=(1-leg.scale.y)*tip;
-        }
-        if(leg.userData.knee) {
-          leg.userData.knee.rotation.x*=1-tip;
-          leg.position.y+=(1.6-leg.position.y)*tip;
-        }
+        leg.scale.y+=(1-leg.scale.y)*tip;
+        if(leg.userData.knee) leg.userData.knee.rotation.x*=1-tip;
       });
     } else winter.limp(u,t);
   } else {

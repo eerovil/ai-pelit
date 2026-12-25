@@ -1113,7 +1113,9 @@ window.THREE_LIB.then(T => {
         lower.position.y=-.78;
         l.add(lower);
       }
-      l.position.set(x,y,z); b.add(l); return l;
+      l.position.set(x,y,z);
+      if(f.kind==='hirvi') l.userData.rest=l.position.clone();
+      b.add(l); return l;
     });
     if(wings[f.kind]) b.userData.wings=wings[f.kind].map(geo=>{
       const wing=new T.Mesh(geo,solid);
