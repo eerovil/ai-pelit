@@ -19,7 +19,7 @@ def shelf(site, context, totals):
     make_game(site.games, "orava", [game_page("v1"), game_page("v2")], dates=["2026-01-01", "2026-06-01"],
               title="Orava", category="seikkailu")
     make_game(site.games, "aita", [game_page("v1")], dates=["2026-02-01"], group="yleisurheilu", title="Aita")
-    make_game(site.games, "keihas", [game_page("v1")], dates=["2026-03-01"], group="yleisurheilu", title="Keihäs")
+    make_game(site.games, "keihastesti", [game_page("v1")], dates=["2026-03-01"], group="yleisurheilu", title="Keihäs")
     make_game(site.games, "ankka", [game_page("v1")], dates=["2026-04-01"], title="Ankka", category="pallo")
     make_game(site.games, "zorro", [game_page("v1")], dates=["2026-05-01"], title="Zorro", category="vauhti")
     site.build()
@@ -40,7 +40,7 @@ def press(page, cat):
 
 
 def test_each_button_lists_its_games_in_its_own_order(site, context):
-    page = shelf(site, context, {"orava": 20, "aita": 30, "keihas": 5, "ankka": 1})
+    page = shelf(site, context, {"orava": 20, "aita": 30, "keihastesti": 5, "ankka": 1})
     page.wait_for_selector('.shelf-row[data-slug="orava"] .plays:text("pelattu 20 kertaa")')
     # No sort menu any more: the buttons are the orders.
     assert page.locator(".top select").count() == 0
@@ -48,13 +48,13 @@ def test_each_button_lists_its_games_in_its_own_order(site, context):
         "Kaikki", "Uudet", "Päivitetyt", "Yleisurheilu", "Pallo ja maali", "Vauhti", "Seikkailu"]
     # Kaikki: every game its own row, most played first; unplayed ones newest version first.
     assert page.locator('.shelf-button[data-cat=""]').get_attribute("aria-pressed") == "true"
-    assert rows(page) == ["aita", "orava", "keihas", "ankka", "zorro"]
+    assert rows(page) == ["aita", "orava", "keihastesti", "ankka", "zorro"]
     press(page, "uudet")
-    assert rows(page) == ["zorro", "ankka", "keihas", "aita", "orava"]
+    assert rows(page) == ["zorro", "ankka", "keihastesti", "aita", "orava"]
     press(page, "paivitetyt")
-    assert rows(page) == ["orava", "zorro", "ankka", "keihas", "aita"]
+    assert rows(page) == ["orava", "zorro", "ankka", "keihastesti", "aita"]
     press(page, "yleisurheilu")
-    assert rows(page) == ["aita", "keihas"]
+    assert rows(page) == ["aita", "keihastesti"]
     press(page, "")
     assert len(rows(page)) == 5
     # A row is short: the name, version, plays and ▶, no description.
@@ -66,7 +66,7 @@ def test_each_button_lists_its_games_in_its_own_order(site, context):
 def test_new_counts_reorder_kaikki_but_not_paivitetyt(site, context):
     totals = {}
     page = shelf(site, context, totals)
-    assert rows(page) == ["orava", "zorro", "ankka", "keihas", "aita"]
+    assert rows(page) == ["orava", "zorro", "ankka", "keihastesti", "aita"]
     totals["aita"] = 9
     page.reload()
     page.wait_for_function("document.querySelector('.shelf-rows > .shelf-row')?.dataset.slug === 'aita'")
@@ -74,16 +74,16 @@ def test_new_counts_reorder_kaikki_but_not_paivitetyt(site, context):
     totals["zorro"] = 50
     page.reload()
     page.wait_for_selector('.shelf-row[data-slug="zorro"] .plays:text("pelattu 50 kertaa")')
-    assert rows(page) == ["orava", "zorro", "ankka", "keihas", "aita"]
+    assert rows(page) == ["orava", "zorro", "ankka", "keihastesti", "aita"]
 
 
 def test_search_finds_names_and_descriptions_and_lasts_until_the_app_closes(site, context):
     page = shelf(site, context, {})
     page.fill(".shelf-search", "ORA")
     assert rows(page) == ["orava"]
-    # The description too ("Peli keihas"), ignoring case.
+    # The description too ("Peli keihastesti"), ignoring case.
     page.fill(".shelf-search", "peli KEI")
-    assert rows(page) == ["keihas"]
+    assert rows(page) == ["keihastesti"]
     page.fill(".shelf-search", "xyz")
     assert rows(page) == []
     assert page.locator(".no-hits").inner_text() == "Ei osumia."
@@ -92,15 +92,15 @@ def test_search_finds_names_and_descriptions_and_lasts_until_the_app_closes(site
     # A search inside a button.
     press(page, "yleisurheilu")
     page.fill(".shelf-search", "kei")
-    assert rows(page) == ["keihas"]
+    assert rows(page) == ["keihastesti"]
     # To a game's page and back: the same list.
-    page.click('.shelf-row[data-slug="keihas"] .shelf-row-main')
+    page.click('.shelf-row[data-slug="keihastesti"] .shelf-row-main')
     page.wait_for_selector(".version")
     page.click("a.back")
     page.wait_for_selector(".shelf-search")
     assert page.input_value(".shelf-search") == "kei"
     assert page.locator('.shelf-button[data-cat="yleisurheilu"]').get_attribute("aria-pressed") == "true"
-    assert rows(page) == ["keihas"]
+    assert rows(page) == ["keihastesti"]
     # A new start shows everything.
     fresh = context.new_page()
     fresh.goto(site.url)
@@ -138,11 +138,11 @@ def test_recently_played_keeps_eight_and_skips_a_game_no_longer_listed(site, con
     page.reload()
     page.wait_for_selector(".recent-games")
     assert page.eval_on_selector_all(".recent", "ts => ts.map(t => t.dataset.slug)") == ["zorro"]
-    for slug in ("orava", "aita", "keihas", "ankka", "zorro"):
+    for slug in ("orava", "aita", "keihastesti", "ankka", "zorro"):
         page.goto(f"{site.url}games/{slug}/v{2 if slug == 'orava' else 1}/")
         page.wait_for_selector("#ai-pelit-back")
     saved = page.evaluate("JSON.parse(localStorage.getItem('ai-pelit:_hylly:viimeksi'))")
-    assert saved[:5] == ["zorro", "ankka", "keihas", "aita", "orava"] and len(saved) == 8
+    assert saved[:5] == ["zorro", "ankka", "keihastesti", "aita", "orava"] and len(saved) == 8
 
 
 def test_the_shelf_searches_offline(site, context):

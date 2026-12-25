@@ -158,7 +158,12 @@ export class Room {
 
     let room = await this.load();
     const open = this.open();
-    const q = url.searchParams, solo = q.get('solo'), expected = q.get('expect');
+    const q = url.searchParams, expected = q.get('expect');
+    // After confirmation the host has a live competition, possibly before
+    // its broadcast arrived. Resume only this instance's pending first round.
+    const pending = wantsHost && room?.first && q.has('rejoin') &&
+      room.first.round === q.get('round') && room.first.solo === q.get('handoff');
+    const solo = q.get('solo') || (pending ? room.first.solo : null);
     if (q.has('rejoin') && (room?.instance !== q.get('rejoin') || !Object.hasOwn(room.members,id)))
       return refuse(4004, 'Huone suljettiin');
     if (expected && room && soloSupport(room.game,room.v) !== 'legacy' &&
