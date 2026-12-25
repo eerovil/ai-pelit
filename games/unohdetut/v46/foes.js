@@ -96,7 +96,7 @@ function stepFoe(g, f, dt, elapsed=dt) {
     }
     f.x=f.x0; f.z=f.z0; f.hp=f.maxHp;
   }
-  if (!h) { f.st = 'idle'; f.awake = false; return; }
+  if (!h) { delete f.lane; f.st = 'idle'; f.awake = false; return; }
   const ux = (h.x - f.x) / (d || 1), uz = (h.z - f.z) / (d || 1);
   if (f.st === 'idle') {
     if (d < (gate?11:k.see) || f.awake) { f.awake = true; f.st = 'chase'; f.t = k.boss ? 0.8 : 0.3; g.fx.push(['wake-foe', f.x, f.z, f.kind]); }
@@ -109,7 +109,7 @@ function stepFoe(g, f, dt, elapsed=dt) {
     if (d < k.see * 0.8) { f.st = 'chase'; f.t = 0.2; } else if (e < 0.4 || f.t < -12) { f.x = f.x0; f.z = f.z0; f.hp = k.hp; f.st = 'idle'; } else { f.a = Math.atan2(hx, hz); go(g,f,hx/e,hz/e,k.v,dt,true); }
     return;
   }
-  if (f.st === 'stun') { if (f.t <= 0) { f.st = 'chase'; f.t = 0.4; } return; }
+  if (f.st === 'stun') { if (f.t <= 0) { delete f.lane; f.st = 'chase'; f.t = 0.4; } return; }
   if (f.st === 'rest') { if (f.t <= 0) { f.st = 'chase'; f.t = 0.2 + rnd(g) * 0.5; } return; }
   // Alert at the gate, but only close in once the hero is in the forest.
   if(gate && f.st==="chase" && d>=k.see && f.t>0) return;
@@ -123,6 +123,52 @@ const wind = (f, t, ux, uz) => { f.st = 'wind'; f.t = f.t0 = t; f.dx = ux; f.dz 
 const go = (g, f, dx, dz, v, dt, home=false) => {
   if(home) [dx,dz]=forestStep(g,f,{x:f.x0,z:f.z0},KIND[f.kind].r*.8) || [dx,dz];
   f.a = Math.atan2(dx, dz); return walk(g, f, dx * v * dt, dz * v * dt, KIND[f.kind].r * 0.8); };
+// Search clear spokes from the hero. The full wolf must fit all the way
+// back, even at a narrow corner. Prefer the far side for the second wolf.
+const partners=new WeakMap(), awaitingWolves=new WeakSet();
+function wolfPair(g,h,heroes=g.heroes) {
+  const options=[], r=KIND.susi.r, probe=newFoe('susi',h.x,h.z);
+  const region=g.area==='maa' && Land.region(Math.floor(h.x/CELL),Math.floor(h.z/CELL));
+  const others=[...heroes,...g.foes].filter(o=>o.hp>0 && Math.hypot(o.x-h.x,o.z-h.z)<12);
+  for(let i=0;i<32;i++) {
+    const a=i*Math.PI/16, dx=Math.sin(a), dz=Math.cos(a);
+    // The camera looks north. A long southern approach starts under
+    // the thumb controls, especially when the hero keeps running north.
+    const reach=dz>0?6.4:8.7;
+    const limit=Math.min(reach,foeLane(g,probe,dx,dz,10,r).stop-.001);
+    for(let d=limit;d>=1.2;d-=.5) {
+      const x=h.x+dx*d,z=h.z+dz*d;
+      if(region && Land.region(Math.floor(x/CELL),Math.floor(z/CELL))!==region) continue;
+      if(!fits(g,x,z,r) || others.some(o=>Math.hypot(o.x-x,o.z-z)<r+(KIND[o.kind]?.r||HERO.r))) continue;
+      const f=newFoe('susi',x,z);
+      if(Land.gateWolf(f)) continue;
+      const cover=!fits(g,x,z,1.9);
+      options.push({f,dx,dz,score:d+(cover?.6:0)-Math.abs(dx)*4});
+      break;
+    }
+  }
+  const first=options.sort((a,b)=>b.score-a.score)[0];
+  if(!first) return [];
+  const score=o=>o.score-3*(o.dx*first.dx+o.dz*first.dz);
+  const second=options.filter(o=>Math.hypot(o.f.x-first.f.x,o.f.z-first.f.z)>1)
+    .sort((a,b)=>score(b)-score(a))[0];
+  if(!second) return [];
+  const wolves=[first.f,second.f];
+  wolves.forEach((f,i)=>{
+    Object.assign(f,{awake:true,st:'chase',t:1.1+.6*i});
+    partners.set(f,{other:wolves[1-i],ready:g.t+1.1+.6*i});
+  });
+  return wolves;
+}
+
+// Carry the same endpoint through snapshots even when the picture lags.
+function elkLane(g,f) {
+  const {stop,wood}=foeLane(g,f,f.dx,f.dz,56);
+  // Keep the next charge outside the rounded corner despite floating-point error.
+  const length=Math.min(56,Math.max(0,stop-.0001));
+  return {x:f.x+f.dx*length,z:f.z+f.dz*length,tree:wood,wall:stop<=56};
+}
+
 // The gate and roaming pack have longer run-ups than summoned wolves.
 const leapTime=f=>Land.gateWolf(f) || f.pack ? .91 : .78;
 const busy = (g,f) => g.foes.filter(o => (g.area!=='maa' || Math.hypot(o.x-f.x,o.z-f.z)<20) && (KIND[o.kind].ai||o.kind) === 'susi' && (o.st === 'wind' || o.st === 'act')).length;
@@ -132,7 +178,13 @@ const FOE = {
   // Runs up, crouches, leaps. At most two leap at a time; the others circle.
   susi(g, f, h, d, ux, uz, dt, k) {
     if (f.st === 'chase') {
-      if (d < (f.kind==='susi'?4.9:3) && f.t <= 0 && busy(g,f) < 2) {
+      const pair=partners.get(f);
+      if (d < (f.kind==='susi'?4.9:3) && f.t <= 0 && (!pair || g.t>=pair.ready) && busy(g,f) < 2) {
+        if(pair) {
+          const other=partners.get(pair.other);
+          if(other) other.ready=Math.max(other.ready,g.t+.6);
+          partners.delete(f);
+        }
         wind(f,f.kind==='susi'?.9:.5,ux,uz); return;
       }
       if (d > 2.4) go(g, f, ux, uz, k.v, dt);
@@ -320,23 +372,61 @@ const FOE = {
   hirvi(g, f, h, d, ux, uz, dt, k) {
     if (!f.half && f.hp < k.hp / 2) {
       f.half = true; g.fx.push(['rage', f.x, f.z]);
-      for (const s of [-1, 1]) { const w = newFoe(k.summon||'susi', f.x, f.z,f.chapter); walk(g, w, s * 5, 2, 0.5); w.awake = true; w.st = 'chase'; w.t = 1; g.foes.push(w);
-        if(f.kind==='hirvi') (g.elkPack??=new WeakMap()).set(w,f);
+      if(f.kind==='hirvi') awaitingWolves.add(f);
+      else for(const s of [-1,1]) {
+        const w=newFoe(k.summon||'susi',f.x,f.z,f.chapter);
+        walk(g,w,s*5,2,.5);
+        g.foes.push(Object.assign(w,{awake:true,st:'chase',t:1}));
+      }
+    }
+    if(awaitingWolves.has(f)) {
+      const wolves=wolfPair(g,h);
+      if(wolves.length) awaitingWolves.delete(f);
+      for(const w of wolves) {
+        (g.elkPack??=new WeakMap()).set(w,f);
+        g.foes.push(w);
       }
     }
     const fast = f.half ? 0.78 : 1;
     if (f.st === 'chase') {
       if (f.t > 0) { if (d > 3) go(g, f, ux, uz, k.v, dt); return; }
+      delete f.lane;
       f.n++; f.move = d < 4 && f.n % 2 ? 'stomp' : 'charge';
       wind(f, (f.move === 'stomp' ? 0.8 : 1) * fast, ux, uz);
     } else if (f.st === 'wind') {
       // It keeps its eyes on the hero until just before it goes.
-      if (f.move === 'charge' && f.t > 0.35 * fast) {
+      if (f.move === 'charge' && !f.lane && f.t > 0.35 * fast) {
         f.dx = ux; f.dz = uz; f.a = Math.atan2(ux, uz);
-      }
+      } else if(f.kind==='hirvi' && f.move==='charge') f.lane??=elkLane(g,f);
       if (f.t > 0) return;
       if (f.move === 'stomp') { slam(g, f, STOMP, k.dmg * 0.8); f.st = 'rest'; f.t = 0.8 * fast; } else { f.st = 'act'; f.t = 4; g.fx.push(['charge', f.x, f.z]); }
     } else {
+      if(f.kind==='hirvi') {
+        const lane=f.lane??=elkLane(g,f);
+        const left=Math.hypot(lane.x-f.x,lane.z-f.z);
+        const travel=Math.min(left,14*clamp(f.t+dt,0,dt));
+        const hits=[];
+        for(const o of g.heroes) {
+          if(o.hp<=0 || !Land.permits(g.personal?.(o.id),f) ||
+             g.area==='maa' && Land.boundary(o.x,o.z)!==Land.boundary(f.x0,f.z0)) continue;
+          const hit=contactAt(o.x-f.x,o.z-f.z,f.dx,f.dz,k.r+.7);
+          if(hit<=travel && (!lane.wall || hit<left)) hits.push({o,hit});
+        }
+        for(const {o,hit} of hits.sort((a,b)=>a.hit-b.hit)) {
+          if(!hurtHero(g,o,k.dmg,f.dx,f.dz,f)) continue;
+          f.x+=f.dx*hit; f.z+=f.dz*hit;
+          f.st='rest'; f.t=.7; delete f.lane;
+          return;
+        }
+        f.x+=f.dx*travel; f.z+=f.dz*travel;
+        if(left<=travel && lane.wall) {
+          f.st='stun'; f.t=2.4;
+          const event=['crash',f.x,f.z];
+          if(lane.tree) event.push(lane.tree,g.life?.(f),g.impact?.(f).id);
+          g.fx.push(event);
+        } else if(f.t<=0 || left<=travel) { f.st='rest'; f.t=.6; delete f.lane; }
+        return;
+      }
       const bx = f.x, bz = f.z, v = 14;
       walk(g, f, f.dx * v * dt, f.dz * v * dt, k.r * 0.8);
       if (!f.did && d < k.r + 0.7 && hurtHero(g, h, k.dmg, f.dx, f.dz,f)) { f.st = 'rest'; f.t = 0.7; return; }   // only a charge that was dodged ends in a tree
@@ -351,4 +441,4 @@ function slam(g, f, r, dmg) {
 }
 
 // The Worker imports these classic scripts as modules.
-if (typeof window === 'undefined') Object.assign(globalThis, { stepFoe, flinch, wind });
+if (typeof window === 'undefined') Object.assign(globalThis, { wolfPair, stepFoe, flinch, wind });
