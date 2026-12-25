@@ -3,7 +3,7 @@ first, and only then draws fewer pixels (Eero's request). v14 (#663): lib/grafii
 "paljon z-fighting flickeriä" in the 3D games (#655). The game loads lib/three, so these tests are `alone`
 and run on the AgentDeck host."""
 from conftest import ROOT
-from test_kaaosrata_v16_asut import URL, go, open_game
+from test_kaaosrata_v17_asut import URL, go, open_game
 
 
 def ready(site, context):

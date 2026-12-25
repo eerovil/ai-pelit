@@ -470,7 +470,14 @@ window.L3D = { failed: false, build() {}, draw() {}, resize() {}, project() { re
         else { cam.fov = 64; want.set(Math.sin(clock * 0.15) * 1.2, 14.5, 10.5); }
       }
       const k = camInit ? 1 - Math.exp(-dt * 5) : 1;
-      cam.position.lerp(want, k); look.lerp(wantLook, k);
+      if (w.chase && w.chase.land === land) {
+        cam.position.fromArray(w.chase.eye);
+        look.fromArray(w.chase.target);
+      } else {
+        const blend = w.chase ? 1 : k;
+        cam.position.lerp(want, blend); look.lerp(wantLook, blend);
+      }
+      L3D.chase = {land, eye:cam.position.toArray(), target:look.toArray()};
       cam.lookAt(look);
       cam.updateProjectionMatrix();
       camInit = true;
@@ -560,7 +567,8 @@ window.L3D = { failed: false, build() {}, draw() {}, resize() {}, project() { re
       // the library dropped all its nicer graphics before the first round.
       // Only a round is measured (v5, #614's helper checks): the menu is cheap, so measured there
       // every phone looked fast and the tuning finished for good before the first round.
-      if (w.kids.length) tune(dt);
+      // The spectator clock measures picture delivery, not this phone’s frame rate.
+      if (w.kids.length && w.sceneTime === undefined) tune(dt);
       const rt = w.rt, L = lavaAt(rt, w), on = rt >= 0;
       // Koko talo: the floors above the followed kid's are cut away (the menu shows downstairs).
       let cut = 2;
