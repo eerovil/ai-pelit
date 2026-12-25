@@ -542,7 +542,7 @@ window.THREE_LIB.then(T => {
     for (const [l, part] of bands) {
       const im = new T.InstancedMesh(GEO[l==='J'?'o':'LK'.includes(l)?'X':l], solid, part.length);
       part.forEach(([x, z, s, a, height=s], i) => im.setMatrixAt(i, m.compose(new T.Vector3(x, 0, z), qt.setFromAxisAngle(up, a), new T.Vector3(s, height, s))));
-      if(l==='spruce' || l==='silver') {
+      if(l==='spruce') {
         im.userData.crowns=part;
         im.computeBoundingBox();
       }

@@ -19,18 +19,17 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
   GEO.fir=spruce('#103f42','#1c5a51',true);
   GEO.pine=spruce('#184b50','#2c6e67',false);
   // Keep the elk's impact meshes independent from the taller forest.
-  function crown(dark,light,loaded) {
+  function crown(dark,light) {
     const parts=[[rod,'#5b3928',0,.59,0,.15,1.18,.15]];
     for(let i=0;i<4;i++) {
       const w=1.09-.22*i,y=1.75+i*.85,a=i*.81;
       parts.push([cone,i%2?light:dark,0,y,0,w,2.1,w,0,a]);
-      if(i===3 || i===(loaded?1:2) || loaded && !i)
+      if(i!==2)
         parts.push([cone,i===3?white:blue,.038,y+.31,-.025,w*.88,1.65,w*.86,0,a,.06]);
     }
     return join(parts);
   }
-  GEO.spruce=crown('#0c4141','#226858',true);
-  GEO.silver=crown('#154955','#2b7069',false);
+  GEO.spruce=crown('#0c4141','#226858');
   GEO.windfall=join([
     [rod,'#583b33',0,.28,.32,.32,2.24,.32,0,0,1.57],
     [rod,'#ce9965',1.13,.28,.32,.25,.036,.25,0,0,1.57],
@@ -48,7 +47,7 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
     const front=open(cx,cz-1) || open(cx-1,cz-1) || open(cx+1,cz-1);
     const edge=front || open(cx-1,cz) || open(cx+1,cz) || open(cx,cz+1);
     if(!elk && (r>=.06 || !edge || Land.planted(cx,cz))) {
-      (spots[r>.53?'spruce':'silver']??=[]).push([x,z,.83+.27*r2,r2*6,1.02+.42*r]);
+      (spots.spruce??=[]).push([x,z,.83+.27*r2,r2*6,1.02+.42*r]);
       return;
     }
     if(!elk) {
@@ -157,7 +156,8 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
       const top=v.y,right=v.x;
       v.set(x+r,height,z).project(cam);
       const pad=Math.abs(v.x-right);
-      boxes.push([Math.min(left,right)-pad,Math.max(left,right)+pad,bottom-pad,top+pad]);
+      const vertical=pad*cam.aspect;
+      boxes.push([Math.min(left,right)-pad,Math.max(left,right)+pad,bottom-vertical,top+vertical,z,r]);
     }
     protect(h.x,h.z,.62,2.25);
     for(const o of g.others||[]) protect(o.x,o.z,.62,2.25);
@@ -182,13 +182,18 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
         v.set(x+1.12*width,5.4*height,z).project(cam);
         const pad=Math.abs(v.x-tx);
         let amount=1;
-        for(const [l,r,t,b] of boxes) {
-          if(b<base-pad || t>top+pad) continue;
+        const tip=top+pad*cam.aspect*.22;
+        for(const [l,r,t,b,az,radius] of boxes) {
+          if(z+width<az-radius || b<base-pad*cam.aspect || t>tip) continue;
           const gap=Math.max(l-Math.max(tx,bx),Math.min(tx,bx)-r);
-          if(gap<pad) amount=Math.min(amount,ease((gap-pad*.65)/(.35*pad)));
+          if(gap>=pad) continue;
+          // A branch below the sightline can stay. Perspective makes
+          // this linear fraction of projected height conservative.
+          const below=(t-base-pad*cam.aspect*.58)/Math.max(.001,tip-base);
+          amount=Math.min(amount,Math.max(below,ease((gap-pad*.78)/(.22*pad))));
         }
         if(amount<1) cut++;
-        const y=Math.fround(height*(.055+.945*amount));
+        const y=Math.fround(height*Math.max(.008,amount));
         if(data[i*16+5]!==y) { data[i*16+5]=y; o.instanceMatrix.needsUpdate=true; }
       }
     }
