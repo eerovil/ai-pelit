@@ -7,6 +7,7 @@ import shutil
 
 import pytest
 
+import build
 from conftest import ROOT, game_page, make_game, wait_for_worker
 
 SIZE = {"width": 1280, "height": 720}
@@ -313,6 +314,12 @@ PAGE = game_page("Areena", """<canvas id="c" style="position:fixed;inset:0;width
   const stick = () => { const p = [...now.values()].find(p => p.x0 < innerWidth / 2); return p && [Math.sign(Math.round(p.x - p.x0)), Math.sign(Math.round(p.y - p.y0))]; };
   const sword = () => [...now.values()].some(p => p.x0 > innerWidth / 2);
 """)
+
+
+@pytest.fixture(autouse=True)
+def no_solo_versions(monkeypatch):
+    """The small pages borrow real games' slugs with a v1 only; rooms/solo.json names those games' real versions."""
+    monkeypatch.setattr(build, "SOLO", {})
 
 
 @pytest.fixture

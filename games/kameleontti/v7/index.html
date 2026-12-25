@@ -21,7 +21,7 @@
   button{font:700 17px system-ui,sans-serif;border:0;border-radius:14px;padding:13px 16px;color:#fff;background:rgba(14,44,54,.7);touch-action:manipulation}
   button.big{background:#ff3d8b;font-size:21px;padding:15px;box-shadow:0 4px 0 #a81f58}
   .pair{display:flex;gap:8px} .pair button{flex:1;padding:12px 4px;font-size:16px;border:3px solid transparent;opacity:.8} .pair button.on{border-color:#ffd54a;opacity:1;background:#14707c}
-  #maps{gap:5px} #maps button,body.land #maps button{flex:1 0 auto;padding:5px 3px 6px;font-size:12px;border-width:2px;border-radius:11px} #maps span{display:block;font-size:20px;line-height:1.25}
+  #maps{display:grid;grid-template-columns:repeat(4,1fr);gap:5px} #maps button,body.land #maps button{padding:5px 3px 6px;font-size:12px;border-width:2px;border-radius:11px} #maps span{display:block;font-size:20px;line-height:1.25}
   #endList{list-style:none;margin:0;padding:0;max-height:44vh;overflow:auto;touch-action:pan-y;background:rgba(14,44,54,.55);border-radius:12px}
   #endList li{display:flex;justify-content:space-between;align-items:center;padding:6px 12px;font-size:16px}
   #endList li.me{background:rgba(255,213,74,.25);font-weight:700;border-radius:10px}
@@ -31,6 +31,9 @@
   body.land .head{flex:0 1 300px}
   body.land h1,body.land #endTitle{font-size:34px}
   body.land button{padding:10px 14px}
+  /* Sideways the menu's lower rows are shorter, so that all of it fits a height of 360. */
+  body.land #menu .col{flex-flow:row wrap;gap:8px;max-width:410px} body.land #menu .pair,body.land #go{flex:1 0 100%} body.land #friends{flex:1 0 auto}
+  body.land #maps button{padding:8px 0} body.land #maps span{display:inline;font-size:14px;margin-right:3px}
   body.land #endList{max-height:56vh}
   body.land #endList li{padding:3px 12px;font-size:14px}
 </style>

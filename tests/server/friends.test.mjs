@@ -255,7 +255,7 @@ function soloSetup(origin) {
   const api = setup(origin);
   api.env.ASSETS = {fetch: async () => Response.json({games:[
     {slug:'myrskysaari', room:{max:8}, solo:[10,11], versions:[{n:10},{n:11}]},
-    {slug:'kameleontti', room:{max:8}, solo:[6], versions:[{n:5},{n:6}]}
+    {slug:'kameleontti', room:{max:8}, solo:[7], versions:[{n:6},{n:7}]}
   ]})};
   return api;
 }
@@ -410,7 +410,7 @@ test('a current solo request stays bound to its phone, friendship, pair and conf
   const {player, ask, answer, call, state, env} = soloSetup();
   await player(A,'Aino'); await player(B,'Bertta'); await ask(A,PB); await answer(B,PA,true);
   const solo = '1'.repeat(32), ticket = '2'.repeat(32), key = '3'.repeat(32), host = '4'.repeat(32);
-  const game = 'kameleontti', version = 6;
+  const game = 'kameleontti', version = 7;
   const publish = (seq,more) => call('POST','/api/presence',{player:A,game,version,solo,phase:'play',
     publisher:host,seq,claim:'',...more});
   const watch = more => call('POST','/api/friends/watch',{player:B,to:PA,game,version,solo,ticket,revision:0,key,...more});
@@ -450,7 +450,7 @@ test('a current solo request stays bound to its phone, friendship, pair and conf
 test('missing catalogue cannot authorize a preview or downgrade an invitation', async () => {
   const {player,ask,answer,call,state} = setup();
   await player(A,'Aino'); await player(B,'Bertta'); await ask(A,PB); await answer(B,PA,true);
-  const data = {player:A,game:'kameleontti',version:6,room:'KISA',instance:A};
+  const data = {player:A,game:'kameleontti',version:7,room:'KISA',instance:A};
   await call('POST','/api/presence',{...data,phase:'play',solo:A});
   assert.equal((await state(B)).friends[0].room,null);
   assert.equal((await call('POST','/api/invites',{...data,to:PB})).status,409);
@@ -472,7 +472,7 @@ test('discovery only wakes current friends for committed offer changes', async t
   assert.equal((await state(device)).discovery,channel);
   assert.notEqual(channel,(await state(A)).discovery);
   assert.equal((await state(C)).discovery,undefined);
-  const base = {player:A,game:'kameleontti',version:6,solo:'1'.repeat(32),publisher:A,phase:'play'};
+  const base = {player:A,game:'kameleontti',version:7,solo:'1'.repeat(32),publisher:A,phase:'play'};
   let seq = 0;
   async function publish(fields, expected = [channel]) {
     const result = await call('POST','/api/presence',{...base,seq:++seq,...fields});
@@ -505,7 +505,7 @@ test('discovery only wakes current friends for committed offer changes', async t
   assert.equal((await state(B)).discovery,undefined);
 });
 
-for (const [game,version] of [['kameleontti',6],['myrskysaari',11]]) {
+for (const [game,version] of [['kameleontti',7],['myrskysaari',11]]) {
   test(game+' refuses both new and pending watches after removal', async () => {
     const {player, ask, answer, call, state} = soloSetup();
     await player(A,'Aino'); await player(B,'Bertta');

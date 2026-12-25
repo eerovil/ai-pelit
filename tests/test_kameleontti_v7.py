@@ -4,6 +4,7 @@ turning into a thing of the house.
 What the owner chose is pinned here: both modes, the brush and the fill, a found hider becomes a
 seeker, a miss takes 5 seconds, the hiders are small (as in MECCHA CHAMELEON), a hider may move and repaint all through the hunt, and a hider wins
 only by never being found. v2 has three more maps, the owner's pick: a school, a supermarket and a farm yard.
+v7 (#971) has three outdoor ones with more elevation, the owner's wish: a gorge, a castle and a harbour.
 A test that names no map plays at home. The rules run on fresh worlds built in the page (house.js, body.js,
 world.js and ai.js are plain functions), the rest by playing. The game loads lib/three, so these
 tests are `alone` and run on the host."""
@@ -15,11 +16,12 @@ from PIL import Image
 
 from conftest import ROOT, turn
 
-URL = "games/kameleontti/v6/"
+URL = "games/kameleontti/v7/"
 KEY = "ai-pelit:kameleontti:"
 TOUCH = """([t, id, x, y]) => document.getElementById('c').dispatchEvent(new PointerEvent(t,
   { pointerId: id, clientX: x, clientY: y, bubbles: true, pointerType: 'touch' }))"""
-PLACES = ["koti", "koulu", "kauppa", "maatila"]
+OUTDOORS = ["rotko", "linna", "satama"]      # they have high ground
+PLACES = ["koti", "koulu", "kauppa", "maatila"] + OUTDOORS
 # Everybody but me stands still from now on.
 QUIET = "() => { window.aiStep = () => ({ mx: 0, mz: 0 }); }"
 # I stand with my back to a wall in the open, the camera in front of me.
@@ -388,17 +390,34 @@ def test_who_wins(site, context):
 @pytest.mark.parametrize("kind", ["maalaus", "esine"])
 def test_every_computer_hider_can_be_reached_and_hit(site, context, kind, place):
     page = open_game(site, context)
-    bad = page.evaluate("""([kind, map]) => { const bad = [];
+    bad = page.evaluate("""([kind, map]) => { const bad = []; let high = 0;
       for (let seed = 1; seed <= 12; seed++) {
         const w = newWorld(seed * 71, kind, """ + FIVE + """, 0, null, map); let n = 0;
         while (w.phase === 'hide' && n++ < 60 * 70) { for (const k of w.ks) movePlayer(w, k, aiStep(w, k, STEP), STEP); tickClock(w, STEP); }
-        for (const h of hiders(w)) { let ok = false;
+        for (const h of hiders(w)) { let ok = false; high += h.y >= 0.9;
           for (let i = 0; i < GW * GH && !ok; i++) { const [x, z] = cellAt(i), d = Math.hypot(x - h.x, z - h.z); if (!w.ai.grid[i] || w.ai.reach[i] < 0 || d > 3.5) continue;
-            const e = [x, EYE, z], y = h.y + sizeOf(h).h / 2, v = [h.x - x, y - EYE, h.z - z], l = Math.hypot(...v), dir = v.map(c => c / l), wall = rayHouse(w.solids, e, dir, 40), hit = rayPlayer(h, e, dir, 40);
+            const e = [x, groundY(w.map.soil, x, z) + EYE, z], y = h.y + sizeOf(h).h / 2, v = [h.x - x, y - e[1], h.z - z], l = Math.hypot(...v), dir = v.map(c => c / l), wall = rayHouse(w.solids, e, dir, 40), hit = rayPlayer(h, e, dir, 40);
             ok = !!hit && (!wall || hit.t < wall.t); }
           if (!ok) bad.push([seed, h.id, h.pose, h.prop]); } }
-      return bad; }""", [kind, place])
-    assert bad == []
+      return [bad, high]; }""", [kind, place])
+    assert bad[0] == []
+    if place in OUTDOORS:      # of 48 hiders, some up on the high ground and some below
+        assert 8 <= bad[1] <= 44
+
+
+@pytest.mark.parametrize("place", OUTDOORS)
+@pytest.mark.parametrize("kind", ["maalaus", "esine"])
+def test_a_computer_hider_beside_high_ground_ends_in_its_own_place(site, context, kind, place):
+    """Beside a rock or a wall the nearest ground to stand on can be up on it: a hider climbed there and hid in the open (#971)."""
+    page = open_game(site, context)
+    hidden, lost = page.evaluate("""([kind, map]) => { const lost = []; let hidden = 0;
+      for (let seed = 1; seed <= 20; seed++) {
+        const w = newWorld(seed, kind, """ + FIVE + """, seed, null, map); let n = 0;
+        while (w.phase === 'hide' && n++ < 60 * 70) { for (const k of w.ks) movePlayer(w, k, aiStep(w, k, STEP), STEP); tickClock(w, STEP); }
+        for (const h of hiders(w)) { const s = w.ai.m[h.id].spot; hidden++;
+          if (!s || Math.hypot(s.x - h.x, s.z - h.z) > 0.02 || Math.abs(s.y - h.y) > 0.3) lost.push([seed, h.id, s && [s.x, s.y, s.z], [h.x, h.y, h.z]]); } }
+      return [hidden, lost]; }""", [kind, place])
+    assert hidden == 80 and lost == []
 
 
 @pytest.mark.parametrize("place", PLACES)
@@ -417,16 +436,18 @@ def test_paint_decides_how_soon_the_computer_finds(site, context, place):
 @pytest.mark.parametrize("place", PLACES)
 def test_prop_hunt_can_be_won_by_both_sides(site, context, place):
     page = open_game(site, context)
-    rows = page.evaluate(SIM, ["esine", list(range(1, 11)), False, place])
+    # 40 rounds, not 10: Chrome's optimiser changes the last digits of Math results, so the same
+    # seeds give other rounds from run to run and 10 rounds of v6 swung from 6 to 13 kept (#971).
+    rows = page.evaluate(SIM, ["esine", list(range(1, 41)), False, place])
     assert all(r["phase"] == "over" for r in rows)
     kept = sum(r["kept"] for r in rows)
-    assert 6 <= kept <= 34      # of 40 hiders
+    assert 24 <= kept <= 136      # of 160 hiders
 
 
-# ---- The maps (the owner's pick: a school, a supermarket and a farm yard beside the home) ----
-def test_there_are_four_maps_with_their_own_things(site, context):
+# ---- The maps (the owner's picks: a school, a supermarket and a farm yard beside the home, then outdoor places with elevation) ----
+def test_there_are_seven_maps_with_their_own_things(site, context):
     page = open_game(site, context)
-    assert page.evaluate("Object.values(MAPS).map(m => m.name)") == ["Koti", "Koulu", "Kauppa", "Maatila"]
+    assert page.evaluate("Object.values(MAPS).map(m => m.name)") == ["Koti", "Koulu", "Kauppa", "Maatila", "Rotko", "Linna", "Satama"]
     kinds = page.evaluate("Object.values(MAPS).map(m => m.kinds)")
     for i, mine in enumerate(kinds):
         others = {k for j, l in enumerate(kinds) if j != i for k in l}
@@ -443,13 +464,16 @@ def test_every_room_can_be_walked_to_by_two_ways_and_nothing_stands_in_the_way(s
       for (const p of m.furniture) { const K = KINDS[p[0]], w = p[3] & 1 ? K.d : K.w, d = p[3] & 1 ? K.w : K.d;
         const r = m.rooms.find(r => inside(r, p[1], p[2]));
         if (!r || p[1] - w / 2 < r.at[0] + 0.09 || p[1] + w / 2 > r.at[2] - 0.09 || p[2] - d / 2 < r.at[1] + 0.09 || p[2] + d / 2 > r.at[3] - 0.09) bad.push('wall ' + p);
-        if (!K.flat && m.furniture.some(q => q !== p && !KINDS[q[0]].flat && overlaps([q], p[1], p[2], w, d, -0.005))) bad.push('overlap ' + p); }
+        if (!K.flat && m.furniture.some(q => q !== p && !KINDS[q[0]].flat && overlaps([q], p[1], p[2], w, d, -0.005))) bad.push('overlap ' + p);
+        if (evenGround(m, p[1], p[2], w, d) === null) bad.push('uneven ' + p); }
       for (let seed = 1; seed <= 20; seed++) {
         const w = newWorld(seed, 'esine', """ + FIVE + """, 0, null, id), free = newGrid(w.solids, 0.27), far = flood(free, ...START);
+        // The extra things too stand on even ground, at its height.
+        for (const p of w.house.props) { const K = KINDS[p[0]], y = evenGround(m, p[1], p[2], p[3] & 1 ? K.d : K.w, p[3] & 1 ? K.w : K.d); if (y === null || y !== (p[4] || 0)) bad.push(seed + ' in the air ' + p); }
         if (!free[cellOf(...START)]) bad.push(seed + ' start'); if (!allOpen(m, w.solids)) bad.push(seed + ' shut off');
         for (const r of m.rooms) if (far.filter((f, i) => f >= 0 && inside(r, ...cellAt(i))).length < 25) bad.push(seed + ' ' + r.name);
         // With any one doorway blocked every room can still be reached.
-        for (const d of m.doors) { const shut = free.map((f, i) => { const c = cellAt(i), x = Math.abs(c[0] - d[0]), z = Math.abs(c[1] - d[1]); return f && ((d[2] === 'x' ? z : x) > 0.35 || (d[2] === 'x' ? x : z) > d[3] / 2) ? 1 : 0; }), f2 = flood(shut, ...START);
+        for (const d of m.doors) { const shut = free.map((f, i) => { const c = cellAt(i), x = Math.abs(c[0] - d[0]), z = Math.abs(c[1] - d[1]); return f && ((d[2] === 'x' ? z : x) > 0.35 || (d[2] === 'x' ? x : z) > d[3] / 2) ? f : 0; }), f2 = flood(shut, ...START);
           for (const r of m.rooms) if (f2.filter((f, i) => f >= 0 && inside(r, ...cellAt(i))).length < 15) bad.push(seed + ' one way ' + r.name + ' ' + d); }
       } return bad; }""", place)
     assert bad == []
@@ -466,15 +490,99 @@ def test_nobody_starts_with_their_nose_against_a_wall(site, context):
 def test_nobody_gets_over_the_edge_of_a_map(site, context):
     page = open_game(site, context)
     assert page.evaluate("""() => { const out = []; for (const id in MAPS) for (const [mx, mz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) for (let s = 0; s < 6; s++) {
-      const w = newWorld(s + 1, 'esine', """ + FIVE + """, 0, null, id), k = w.ks.find(k => k.role === 'piilo'); k.x = mx ? mx * (HX - 0.6) : s * 2.6 - 6.5; k.z = mz ? mz * (HZ - 0.6) : s * 2 - 5; k.y = 3; k.yaw = 0;
+      const w = newWorld(s + 1, 'esine', """ + FIVE + """, 0, null, id), k = w.ks.find(k => k.role === 'piilo'); k.x = mx ? mx * (HX - 0.6) : s * 2.6 - 6.5; k.z = mz ? mz * (HZ - 0.6) : s * 2 - 5; k.y = 3.1; k.yaw = 0;
       for (let i = 0; i < 240; i++) movePlayer(w, k, { mx, mz, jump: true }, STEP);
       if (Math.abs(k.x) > HX || Math.abs(k.z) > HZ || k.y < -0.01) out.push([id, mx, mz, k.x, k.y, k.z]); } return out; }""") == []
+
+
+# ---- High ground (#971) ----
+def test_only_the_new_places_have_high_ground_and_they_are_outdoors(site, context):
+    page = open_game(site, context)
+    tops = page.evaluate("Object.fromEntries(Object.values(MAPS).map(m => [m.id, Math.max(0, ...m.soil.map(s => s.top))]))")
+    assert all(tops[p] >= 2 for p in OUTDOORS) and all(tops[p] == 0 for p in PLACES if p not in OUTDOORS), tops
+
+
+@pytest.mark.parametrize("place", OUTDOORS)
+def test_every_height_is_walked_up_and_down_by_its_stairs(site, context, place):
+    page = open_game(site, context)
+    bad = page.evaluate("""id => { const bad = [];
+      const w = newWorld(3, 'maalaus', """ + FIVE + """, 0, null, id); aiRound(w); w.phase = 'hunt';
+      const walk = (k, x, z) => { const m = {}; let n = 0, worst = 0; for (; n < 60 * 40; n++) { const go = wayTo(w, m, k, x, z, 0.3); if (!go) break; const y = k.y; movePlayer(w, k, { mx: go[0], mz: go[1] }, STEP); worst = Math.max(worst, Math.abs(k.y - y)); } return [n < 60 * 40, worst]; };
+      for (const k of [w.ks.find(k => k.role === 'etsii'), hiders(w)[0]]) for (const r of w.map.rooms) {
+        const cx = (r.at[0] + r.at[2]) / 2, cz = (r.at[1] + r.at[3]) / 2, y = r.y || 0;
+        const c = [...w.ai.grid.keys()].filter(i => w.ai.reach[i] >= 0 && w.ai.grid[i] === 1 + Math.round(y / LEVEL)).map(cellAt)
+          .filter(([x, z]) => x > r.at[0] && x < r.at[2] && z > r.at[1] && z < r.at[3]).sort((a, b) => Math.hypot(a[0] - cx, a[1] - cz) - Math.hypot(b[0] - cx, b[1] - cz))[0];
+        Object.assign(k, { x: START[0], y: 0, z: START[1], vy: 0 });
+        const up = walk(k, ...c); if (!up[0] || Math.abs(k.y - y) > 0.01 || up[1] > STEP_UP) bad.push([k.role, r.name, 'up', k.y, ...up]);
+        const down = walk(k, ...START); if (!down[0] || k.y !== 0) bad.push([k.role, r.name, 'down', k.y, ...down]);
+      } return bad; }""", place)
+    assert bad == []
+
+
+@pytest.mark.parametrize("place", OUTDOORS)
+def test_a_high_ledge_is_dropped_from_but_never_jumped_onto(site, context, place):
+    page = open_game(site, context)
+    n, bad = page.evaluate("""id => { const bad = []; let n = 0;
+      const w = newWorld(3, 'maalaus', """ + FIVE + """, 0, null, id); aiRound(w); w.phase = 'hunt'; const g = w.ai.grid;
+      w.solids = w.map.soil;      // the ground alone: a chest or a barrel may be climbed on, and the bridge leads on
+      for (let c = 0; c < g.length; c++) if (w.ai.reach[c] >= 0) for (const [mx, mz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        // From a free cell of low ground straight at a free cell of ground 1.5 m or more above it, at most three cells on.
+        const [x, z] = cellAt(c), low = groundY(w.map.soil, x, z); let to = null;
+        for (let i = 1; i <= 4 && !to; i++) { const X = x + mx * i * CELL, Z = z + mz * i * CELL; if (Math.abs(X) < HX && Math.abs(Z) < HZ && g[cellOf(X, Z)] && groundY(w.map.soil, X, Z) >= low + 1.5) to = [X, Z]; }
+        if (!to) continue; n++; const high = groundY(w.map.soil, ...to);
+        for (const k of [w.ks.find(k => k.role === 'etsii'), hiders(w)[0]]) {
+          Object.assign(k, { x, z, y: low, vy: 0 }); let top = low;
+          for (let i = 0; i < 90; i++) { movePlayer(w, k, { mx, mz, jump: true }, STEP); top = Math.max(top, k.y); }
+          if (top > low + 1.2) bad.push(['jumped', k.role, x, z, mx, mz, low, top]);
+          Object.assign(k, { x: to[0], z: to[1], y: high, vy: 0 }); const role = k.role; let least = high;
+          for (let i = 0; i < 120; i++) { movePlayer(w, k, { mx: -mx, mz: -mz }, STEP); least = Math.min(least, k.y); }
+          if (least > high - 1 || k.role !== role || k.freeze > 0) bad.push(['stuck', k.role, ...to, high, least]);
+        } } return [n, bad]; }""", place)
+    assert n >= 20 and bad == []
+
+
+def test_the_gorges_bridge_is_walked_over_and_under(site, context):
+    page = open_game(site, context)
+    assert page.evaluate("""() => { const w = newWorld(3, 'maalaus', """ + FIVE + """, 0, null, 'rotko'), k = w.ks.find(k => k.role === 'etsii'); w.phase = 'hunt';
+      const walk = (x, y, z, mx, mz) => { Object.assign(k, { x, y, z, vy: 0 }); const ys = []; for (let i = 0; i < 60 * 4 && k.x < 4.5 && k.z < -1.8; i++) { movePlayer(w, k, { mx, mz }, STEP); ys.push(k.y); } return [k.x >= 4.5 || k.z >= -1.8, Math.min(...ys), Math.max(...ys)].map(v => typeof v === 'number' ? Math.round(v * 20) / 20 : v); };
+      return [walk(-4.4, 2, -3.2, 1, 0), walk(1.2, 0, -4.8, 0, 1)]; }""") == [[True, 2, 2], [True, 0, 0]]
+
+
+@pytest.mark.parametrize("place", OUTDOORS)
+def test_someone_found_in_a_narrow_place_up_high_grows_up_on_real_ground(site, context, place):
+    page = open_game(site, context)
+    n, bad = page.evaluate("""id => { const bad = []; let n = 0;
+      for (let seed = 1; seed <= 12; seed++) { const w = newWorld(seed, 'maalaus', """ + FIVE + """, 0, null, id); let i = 0;
+        while (w.phase === 'hide' && i++ < 60 * 70) { for (const k of w.ks) movePlayer(w, k, aiStep(w, k, STEP), STEP); tickClock(w, STEP); }
+        for (const k of hiders(w)) { found(w, k); if (k.y > 0.9) n++;
+          for (let j = 0; j < 60 * 5; j++) movePlayer(w, k, {}, STEP);
+          if (k.role !== 'etsii' || !fits(w, k.x, k.y, k.z, STAND) || k.y < groundY(w.map.soil, k.x, k.z) - 0.01) bad.push([seed, k.id, k.x, k.y, k.z]); } }
+      return [n, bad]; }""", place)
+    assert n >= 5 and bad == []
+
+
+def test_i_climb_with_my_own_thumb_and_turn_into_a_thing_up_there(site, context):
+    page = open_game(site, context)
+    go(page, "esine", place="rotko")
+    # In front of the short stairs to the camp, the camera behind me; the thumb pushes forward.
+    page.evaluate("() => { Object.assign(me, { x: -2.6, y: 0, z: 4, vy: 0 }); view.yaw = Math.PI / 2; view.pitch = -0.1; }")
+    page.evaluate(TOUCH, ["pointerdown", 1, 80, 540])
+    page.evaluate(TOUCH, ["pointermove", 1, 80, 470])
+    page.wait_for_function("me.x < -4.6", timeout=8000)
+    page.evaluate(TOUCH, ["pointerup", 1, 80, 470])
+    assert page.evaluate("me.y") == pytest.approx(1, abs=0.02)
+    page.evaluate("() => { Object.assign(me, { x: -5.4, z: 3.9, vy: 0 }); }")
+    frames(page, 5)
+    assert page.evaluate("[(nearThing(world, me) || [])[0], become(world, me), me.prop]") == ["kanto", True, "kanto"]
+    frames(page, 5)
+    assert page.evaluate("me.y") == pytest.approx(1, abs=0.02)
+    assert page.errors == []
 
 
 def test_a_random_map_is_never_the_same_twice_in_a_row(site, context):
     page = open_game(site, context)
     assert page.evaluate("pickMap") == "satunnainen"      # a first-time player needs to pick nothing
-    ids = page.evaluate("Array.from({ length: 60 }, nextMap)")
+    ids = page.evaluate("Array.from({ length: 200 }, nextMap)")
     assert set(ids) == set(PLACES) and all(a != b for a, b in zip(ids, ids[1:]))
     page.reload()
     page.wait_for_function("typeof mode !== 'undefined' && mode === 'menu'")
@@ -531,7 +639,7 @@ def test_a_win_is_saved_and_the_menu_remembers_what_i_played(site, context):
 @pytest.mark.parametrize("width,height", [(360, 640), (360, 740), (740, 360)])
 def test_everything_fits_the_screen_and_a_turn_keeps_the_round(site, context, width, height):
     page = open_game(site, context, width, height)
-    for sel in ("#go", "#friends", "#asu", "#m-esine", "#r-etsii", "#k-satunnainen", "#k-koti", "#k-maatila"):
+    for sel in ("#go", "#friends", "#asu", "#m-esine", "#r-etsii", "#k-satunnainen", *("#k-" + p for p in PLACES)):
         b = page.locator(sel).bounding_box()
         assert b["x"] >= 0 and b["y"] >= 0 and b["x"] + b["width"] <= width and b["y"] + b["height"] <= height, sel
     go(page)
