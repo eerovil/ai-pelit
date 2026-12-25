@@ -31,7 +31,7 @@ const Satchel=(()=>{
     letGo();
     if(mode==='bag') { mode='play'; refresh(); }
   }
-  let focus,fromFire,skill,shown,level,caption=3,time=0,feedback='',until=0,goal,fade;
+  let focus,fromFire,skill,shown,level,caption=3,time=0,feedback='',until=0,goal;
   const glyphs=[
     'M3 19Q14 20 21 3M5 22Q18 22 23 7M3 13L11 21',
     'M2 12H22M7 7L2 12L7 17M17 7L22 12L17 17',
@@ -104,6 +104,7 @@ const Satchel=(()=>{
     }
   }
   function disconnect() {
+    suspend();
     interrupt();
     // A reconnect may resume progress earned on a different device.
     previous=worn=labelName=null;
@@ -159,6 +160,7 @@ const Satchel=(()=>{
     picks.append(later);
   }
   function intro() {
+    goal=undefined; remainingTask=0; calm=2; FightView.reset();
     interrupt(); baseline=true; presented.clear(); folded=choice=null; learned=null; reminded=firstFind=false; displayed=serial=level=shown=undefined; nextTap=0;
     previous=worn=labelName=null;
     feedback=''; caption=time=msgT=0;
@@ -370,32 +372,51 @@ const Satchel=(()=>{
       if(!offer && x.rare===2) WorldLink.choose('seen'+i,rev);
     });
   }
-  function refresh(dt=0) {
+  // Only hud advances these clocks. Refreshes from a tap only read them.
+  let calm=2,remainingTask=0,quiet=false,boss;
+  function suspend() {
+    FightView.reset();
+    quiet=false;
+    calm=0;
+  }
+  function instruction(h) {
+    const story=Chapters.get(game.chapter||1);
+    if(game.seek!==undefined) {
+      const n=1+Math.floor(game.seek/3),i=game.seek%3;
+      const e=Chapters.loaded.has(n) && Saga.tasks(n)[i];
+      return e?Saga.job(e,h.path,h.lvl).text:Chapters.atlas.get(n)?.errands[i];
+    }
+    if(game.chapter===2 && !game.q && Land.chapter(Land.here(game))===1) return 'Ylitä jää koilliseen';
+    return story.caption?.(game)??story.goals[game.q];
+  }
+  function present(dt,task=instruction(game.heroes[0])) {
+    const h=game.heroes[0],b=h.path;
+    boss=game.foes.find(f=>KIND[f.kind].boss && f.awake && f.hp>0 && Land.permits(game,f));
+    if(document.hidden || !$('network').hidden || game.down || mode==='menu' || b.danger===undefined) {
+      suspend();
+      return;
+    }
+    quiet=b.danger===false && !danger(h) && !boss && !warningActive();
+    calm=quiet?Math.min(2,calm+dt+1e-10):0;
+    if(!task) return;
+    const key=[game.seek,task].join(':');
+    if(goal!==key) { goal=key; remainingTask=4; }
+    if(visibleTask() && !game.call)
+      remainingTask=remainingTask<=dt+1e-8?0:remainingTask-dt;
+  }
+  function visibleTask() {
+    return quiet && mode==='play' && lesson.hidden && treasure.hidden && !WorldLink.waiting &&
+      $('ai-pelit-back')?.ariaExpanded!=='true' && !(Saga.camp(game,game.heroes[0]) &&
+        game.heroes[0].path.potions && game.heroes[0].hp<game.heroes[0].maxHp);
+  }
+  function refresh(dt=0,frame=false) {
     const h=game.heroes[0], b=h.path, fire=Saga.camp(game,h);
     if (!panel.hidden && (game.down || mode!=='bag' || !$('network').hidden || tab===3 && !fire)) close();
     const stats=Saga.left(h,'stats'), skills=Saga.left(h,'skills');
     const playing=mode==='play' && !game.down && $('network').hidden;
     const points=b.refund?0:stats+skills, story=Chapters.get(game.chapter||1);
-    const local=Saga.local(game);
-    const nearby=local.map(e=>Saga.job(e,b,h.lvl)).find(j=>
-      j.q!==4 && !(j.doing && j.hunt) && Saga.near(game,j.target));
-    const offer=local.find(e=>{
-      if(!e.stake || b.quests[e.index]) return false;
-      const a=Land.point({area:e.giver.area,x:e.giver.x*CELL,z:e.giver.z*CELL});
-      return Math.hypot(h.x-a.x,h.z-a.z)<7;
-    });
-    const scene=story.scene?.(game);
-    const invitation=offer?'! '+offer.stake+' · '+offer.reward:'';
-    const forestJob=local.find(e=>e.index===game.seek && e.giver?.area==='13:lehto');
-    const smith=game.chapter===1 && game.q>=Q.ILPO && game.seek===undefined;
-    const lure=game.chapter===1 && game.q===Q.HIRVI && game.seek===undefined &&
-      game.foes.some(f=>f.kind==='hirvi' && f.awake);
-    const crossing=game.chapter===2 && !game.q && game.seek===undefined && Land.chapter(Land.here(game))===1;
-    const tracking=ElkTrail.hold>0 && ElkTrail.objective(game) && !lure;
-    const task=tracking?story.goals[game.q]:crossing?'Ylitä jää koilliseen':lure?'Houkuttele hirvi päin puuta':smith?story.goals[game.q]:forestJob?Saga.job(forestJob,b,h.lvl).text:nearby?.target?.volume?nearby.text:
-      game.call?(b.special===-3?'Sano VASTAA, kun rengas vihertyy':'Taidot → Vastaa · valitse sana'):game.seek!==undefined?
-      Chapters.atlas.get(1+Math.floor(game.seek/3)).errands[game.seek%3]:
-      scene?story.caption(game)+(offer?'\n'+invitation:''):offer?invitation:nearby && !spotNear(game,h)?'! '+nearby.text+' · Tehtävät':story.caption?.(game)??story.goals[game.q];
+    const task=instruction(h);
+    const call=game.call && (b.special===-3?'Sano VASTAA, kun rengas vihertyy':'Taidot → Vastaa · valitse sana');
 
     const safe=playing && !b.elkName && safeNow(h);
     const overflow=b.offer && unique(b,b.offer.id) && (activeFind===b.offer.id || !presented.has(b.offer.id));
@@ -434,8 +455,9 @@ const Satchel=(()=>{
       label($('caption'),INTRO[caption]);
       if((time+=dt)>=4.5) { caption++; time=0; }
     }
+    if(frame) present(dt,task);
     $('tools').hidden=!playing;
-    $('tasks').hidden=!playing || lure && game.foes.some(f=>f.kind==='hirvi' && f.st==='stun');
+    $('tasks').hidden=!playing;
     if(playing) {
       $('camp').hidden=!fire;
       $('village').hidden=!fire || !Saga.homeFire(game,h);
@@ -444,12 +466,12 @@ const Satchel=(()=>{
       label($('quick'),'Juo ×'+b.potions);
       label($('points').querySelector('b'),String(points || (b.notice?'!':'')));
       label($('bag').querySelector('b'),b.offer?'Tauko':String(b.bag.filter(x=>x.new).length || ''));
-      if(goal!==task || !stick || Math.hypot(stick.x-stick.x0,stick.y-stick.y0)<3) fade=0;
-      goal=task;
-      const jobs=game.chapter===1 && game.sword && Land.here(game)==='kyla' && game.seek===undefined &&
-        local.filter(e=>!b.quests[e.index] && !Saga.job(e,b,h.lvl).q).map(e=>e.giver.name).join(' ja ');
-      label($('tasks').querySelector('span'),jobs?task+'\n! Sivutehtävät · '+jobs:task);
-      $('tasks').classList.toggle('slim',!tracking && !jobs && !scene && !smith && !crossing && !lure && ((fade+=dt)>.6 || !$('gain').hidden || (fire && !$('quick').hidden)));
+      for(const id of ['points','bag']) {
+        const badge=$(id).querySelector('b');
+        badge.hidden=calm<2 && /^\d+$/.test(badge.textContent);
+      }
+      label($('tasks').querySelector('span'),call || task || '');
+      $('tasks').classList.toggle('slim',boss || !(call || (remainingTask>0 && visibleTask())));
     }
     if(panel.hidden) return;
     if(performance.now()>until) feedback='';
@@ -675,7 +697,9 @@ const Satchel=(()=>{
       }
     } else if(tab===2) {
       const n=AREAS[Land.here(game)].chapter||1;
-      const objective=group('◆ '+(story.caption?.(game)??story.goals[game.q]));
+      const mainTask=story.caption?.(game)??story.goals[game.q];
+      const objective=group('◆ '+(task || mainTask));
+      if(task && mainTask && task!==mainTask) objective.append(document.createElement('br'),mainTask);
       objective.className='story';
       const completed=game.chapter===4?(game.field?game.field-1:game.q>=2?story.sections.length:0):
         (game.chapter===7 || game.chapter===8) && (game.field || game.q>=2 && story.sections.length);
@@ -725,6 +749,7 @@ const Satchel=(()=>{
       Saga.tasks(n).forEach(e=>{
         const j=Saga.job(e,b,h.lvl);
         const box=group(j.q===4?'Valmis':j.legacy?e.task:j.doing?j.text:e.giver.name);
+        if(!j.q && e.stake) box.append(e.stake);
         const details=document.createElement('details'), summary=document.createElement('summary');
         summary.textContent=(j.round?'↻ ':'')+e.name;
         details.append(summary,j.round?j.verb:j.q===4?e.choices?.[b.verdicts?.[j.i]]?.end||e.end:j.q===3?e.end:e.story);
@@ -775,5 +800,6 @@ const Satchel=(()=>{
     if(active) Array.from(main.querySelectorAll('button')).find(el=>el.dataset.act===active)?.focus({preventScroll:true});
     panel.querySelector('footer').textContent=WorldLink.waiting?'Tallennetaan…':feedback||note;
   }
-  return {reading:()=>mode==='bag' && tab===1,danger,safeWorld,weaponLabel,refresh,confirm,intro,interrupt,disconnect};
+  return {present,suspend,get boss(){return boss;},get counts(){return calm>=2;},
+    get remainingTask(){return remainingTask;},reading:()=>mode==='bag' && tab===1,danger,safeWorld,weaponLabel,refresh,confirm,intro,interrupt,disconnect};
 })();
