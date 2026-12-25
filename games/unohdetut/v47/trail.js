@@ -152,5 +152,109 @@ const ElkTrail=(()=>{
     }
   }
 
-  return {routes,prints,art,show,shore,crust};
+  let confirmed,hold=0,title=false,tracking,pulse=0,eligible=false;
+  const objective=g=>g.area==='maa' && g.chapter===1 && g.q===Q.HIRVI && g.open && g.seek===undefined;
+  function reset() {
+    confirmed=struck=tracking=null;
+    hold=pulse=0;
+    title=eligible=false;
+  }
+  function accept(g,region,id) {
+    const old=confirmed;
+    const live=old && old.game===g && old.id===id && old.generation===g.generation && !g.down;
+    if(!live) reset();
+    confirmed={game:g,id,generation:g.generation,region,open:g.open};
+    const opened=live && old.open===false && g.open;
+    let burn;
+    g.fx=g.fx.filter(e=>{
+      if(e[0]!=='burn') return true;
+      if(!opened || burn || !melts(g.area,{x:e[1],z:e[2]})) return false;
+      burn=e;
+      return true;
+    });
+    if(opened) {
+      if(objective(g)) hold=4;
+      struck=burn && Land.passes.find(p=>Math.hypot((p.x+1)*CELL-burn[1],mid(p.z)-burn[2])<4.5);
+      elapsed=0;
+    }
+    if(!objective(g) || region!=='korpi') title=false;
+    if(live && old.region!==region && objective(g) && region==='korpi') title=true;
+  }
+
+  function nearest(h) {
+    let best;
+    for(const route of routes) for(const s of route) {
+      const x=h.x-s.x,z=h.z-s.z;
+      const t=clamp(x*s.dx+z*s.dz,0,s.len);
+      const distance=Math.hypot(x-t*s.dx,z-t*s.dz);
+      if(!best || distance<best.distance) best={route,distance,d:s.d+t};
+    }
+    return best;
+  }
+  function guide(h,dt,paused,width) {
+    const p=nearest(h);
+    const end=p.route.at(-1);
+    // Acquire close to a print. Leaving the corridor can't count as progress,
+    // even when moving in the right direction on a parallel path.
+    if(p.distance>=width || p.d<1 || p.d>=end.d+end.len-.1) {
+      tracking=null;
+      return 1;
+    }
+    const last=tracking;
+    if(!last || last.route!==p.route || Math.hypot(h.x-last.x,h.z-last.z)>dt*HERO.dodgeV+.35 ||
+        Math.abs(p.d-last.d)>dt*HERO.dodgeV+.55) {
+      tracking=p.distance<2.8?{...p,x:h.x,z:h.z,furthest:p.d,still:3,alpha:1}:null;
+      return 1;
+    }
+    if(paused) {
+      if(Math.hypot(h.x-last.x,h.z-last.z)>.15) tracking=null;
+      return tracking?.alpha??1;
+    }
+    if(p.distance<2.8 && last.distance<2.8 && p.d>last.furthest+.32) {
+      last.furthest=p.d;
+      last.still=0;
+    } else last.still+=dt;
+    if(p.distance>=2.8) last.furthest=p.d;
+    Object.assign(last,p,{x:h.x,z:h.z});
+    last.alpha=last.still>=3-1e-8?1:Math.max(0,last.alpha-dt*3);
+    return last.alpha;
+  }
+
+  function frame(g,h,dt) {
+    elapsed+=dt;
+    const playing=mode==='play' && !document.hidden && $('network').hidden && !g.down &&
+      $('ai-pelit-back')?.ariaExpanded!=='true' && !WorldLink.waiting;
+    const inspecting=!$('lesson').hidden || !$('treasure').hidden;
+    const aimed=playing && !inspecting && !g.open && WorldLink.brush();
+    pulse=aimed?(eligible?Math.max(0,pulse-dt):.72):0;
+    eligible=aimed;
+    if(!objective(g) || !confirmed?.open || confirmed.game!==g || g.down ||
+       g.foes.some(f=>f.kind==='hirvi' && f.awake)) {
+      hold=0;
+      title=false;
+      tracking=null;
+      return 1;
+    }
+    const danger=warningActive() || Satchel.danger(h) || h.path.danger!==false;
+    if(danger) title=false;
+    const paused=!playing || inspecting || danger;
+    if(!paused) {
+      if(hold>0) hold=Math.max(0,hold-dt);
+      else if(title && !msgT && Land.here(g)==='korpi') {
+        say(AREAS.korpi.name,2,'place');
+        title=false;
+      }
+    }
+    const x=Math.floor(h.x/CELL),z=Math.floor(h.z/CELL);
+    if(!g.ground?.has(Land.block(x,z)) || h.path.danger===undefined || !G3D.ready) {
+      tracking=null;
+      return 1;
+    }
+    const a=G3D.project(h.x,0,h.z),b=G3D.project(h.x+1,0,h.z);
+    const width=a && b && W/Math.abs(b[0]-a[0]);
+    if(!Number.isFinite(width) || !width) { tracking=null; return 1; }
+    return guide(h,dt,paused,width);
+  }
+  return {routes,prints,art,show,shore,crust,accept,reset,frame,guide,objective,
+    get hold(){return hold;},get pulse(){return pulse;},get elapsed(){return elapsed;}};
 })();

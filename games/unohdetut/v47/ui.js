@@ -385,7 +385,7 @@ function happened() {
     else if (k === 'area') { letGo(); say(AREAS[Land.here(game)].name, 2.5,'place'); keep(); }
     else if(k==='loot') $('bag').animate([{scale:'1'},{scale:'1.2',background:'#9d6922'},{scale:'1'}],500);
     else if(k==='hint') say(x,4,Array.isArray(z)?'pack':'',z);
-    else if (k === 'burn') { say('Risukko suli! Tie korpeen on auki.', 4); keep(); }
+    else if (k === 'burn') { say('Risukko suli!', 1.3,'place'); keep(); }
     else if (k === 'wake-foe' && a!=='hirvi' && KIND[a]?.boss) { say(a==='louhi'?KIND[a].hint:KIND[a].name||'Hiiden hirvi', 3); }
     else if (k === 'down') {
       game.elkTip=x==='hirvi';
@@ -514,6 +514,7 @@ function barkShield(x,y) {
 let lastStoryArrow;
 function hud(dt) {
   ageMessage(dt);
+  const guidance=game?ElkTrail.frame(game,game.heroes[0],dt):1;
   cx.setTransform(DPR, 0, 0, DPR, 0, 0); cx.clearRect(0, 0, W, H);
   if (G3D.failed) { text('Tämä puhelin ei osaa piirtää 3D:tä.', W / 2, H / 2, 17, '#fff', 'center'); return; }
   if(mode==='card' && $('card').style.opacity==='0' && !G3D.elkFalling()) {
@@ -548,7 +549,7 @@ function hud(dt) {
   if(woods && h.forest?.phase==='rush' && game.seek===undefined) arrows.length=0;
   for(const [i,arrow] of arrows.entries()) if(arrow) {
     const {x,y,a}=arrow;
-    cx.save(); cx.translate(x,y); cx.rotate(a); cx.fillStyle = woods && doors.length>1 ? ['#6cffff',doors[i].act==='d'?'#ff6155':'#ffd45a'][i] : '#ffd45a'; cx.strokeStyle = 'rgba(12,16,32,.8)'; cx.lineWidth = 3; cx.beginPath(); cx.moveTo(13, 0); cx.lineTo(-8, -10); cx.lineTo(-3, 0); cx.lineTo(-8, 10); cx.closePath(); cx.stroke(); cx.fill(); cx.restore();
+    cx.save(); cx.globalAlpha=guidance; cx.translate(x,y); cx.rotate(a); cx.fillStyle = woods && doors.length>1 ? ['#6cffff',doors[i].act==='d'?'#ff6155':'#ffd45a'][i] : '#ffd45a'; cx.strokeStyle = 'rgba(12,16,32,.8)'; cx.lineWidth = 3; cx.beginPath(); cx.moveTo(13, 0); cx.lineTo(-8, -10); cx.lineTo(-3, 0); cx.lineTo(-8, 10); cx.closePath(); cx.stroke(); cx.fill(); cx.restore();
   }
   for (const o of [h,...game.others || []]) {
     const effect=o.shield?'Kilpi '+Math.ceil(o.shield):o.wordT>0?Saga.tree[o.action]?.[0]:null;
@@ -654,6 +655,12 @@ function hud(dt) {
     if (b.id === 'hit') { if (s && !foeClose()) round(b, '#c9962b', '', s.label); else if (game.sword) round(b, h.swing > 0 ? '#ff9a5a' : '#c9422b', Saga.kind(h.path)===2?"🏹":Saga.kind(h.path)===3?"✧":"⚔️", Saga.kind(h.path)===2?"Ammu":Saga.kind(h.path)===3?"Riimu":"Lyö", h.draw?1-h.draw/.26:undefined); }
     else if (b.id === 'dodge') round(b, '#3e5f9e', '💨', 'Väistä', 1 - h.dodgeCd / HERO.dodgeCd);
     else {
+      if(ElkTrail.pulse) {
+        const k=1-ElkTrail.pulse/.72;
+        cx.save(); cx.globalAlpha=Math.sin(k*Math.PI);
+        cx.beginPath(); cx.arc(b.x,b.y,b.r+4+9*k,0,TAU);
+        cx.strokeStyle='#ffbb43'; cx.lineWidth=5; cx.stroke(); cx.restore();
+      }
       const row=Saga.tree[h.path.special], ok=!row || Saga.usable(h.path);
       round(b, ok && h.word>=1?'#d9762b':'#5a5560',h.path.special===-3?'◎':h.path.special===-2?'☀':row?.[3]||'🔥',
         ok?String(Math.floor(h.word)):Saga.weapons[row[2]],h.word>=HERO.words?1:h.word%1);

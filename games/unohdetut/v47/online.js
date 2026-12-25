@@ -74,7 +74,8 @@ const WorldLink = (() => {
   // The phone only receives the visible bag, never the private overflow rows.
   function displayable(s) {
     const b=s.hero?.path;
-    return Number.isSafeInteger(s.save?.rev) && s.save.rev>=(game.rev??0) &&
+    return typeof s.save?.open==='boolean' && Number.isSafeInteger(s.save.story?.step) &&
+      Number.isSafeInteger(s.save.story.chapter) && Number.isSafeInteger(s.save.rev) && s.save.rev>=(game.rev??0) &&
       Number.isSafeInteger(s.hero?.lvl) && s.hero.lvl>0 && s.save.story && Chapters.validMill(s.save.story) &&
       [s.fx,s.foes,s.shots,s.others,b?.quests,b?.bag,b?.worn,b?.skills,b?.stats].every(Array.isArray) &&
       b.worn.length===3 && b.stats.length===3 && b.skills.length===Saga.tree.length &&
@@ -123,7 +124,7 @@ const WorldLink = (() => {
         return;
       }
       if(!displayable(state)) {
-        soundscape.reset(); clearCombat(); latest=null; ready=false; letGo();
+        ElkTrail.reset(); soundscape.reset(); clearCombat(); latest=null; ready=false; letGo();
         notice('Pelitiedot puuttuvat. Odotetaan maailmaa…');
         return;
       }
@@ -216,6 +217,7 @@ const WorldLink = (() => {
   }
   let frames=[], localShots=[], pendingAt=null, correction=null, synced=false;
   function resetPrediction() {
+    ElkTrail.reset();
     stamps.clear(); sentAt.clear();
     cues.clear(); confirmed.clear();
     previousInput={}; pending={}; previousHeld=false; activePress=null;
@@ -410,7 +412,9 @@ const WorldLink = (() => {
       G3D.prepare(game);
       preload();
     }
-    if(!change && Land.here(game)!==previous) say(AREAS[Land.here(game)].name,2,'place');
+    arrival??=s.area==='maa'?Land.region(Math.floor(s.hero.x/CELL),Math.floor(s.hero.z/CELL)):s.area;
+    if(!change && Land.here(game)!==previous && !(ElkTrail.objective(game) && Land.here(game)==='korpi'))
+      say(AREAS[Land.here(game)].name,2,'place');
     if (Number.isFinite(s.age)) {
       generation=s.generation??0;
       settleEffects(s);
@@ -435,6 +439,8 @@ const WorldLink = (() => {
     for (const id of tracks.keys()) if (!alive.has(id)) tracks.delete(id);
     if (!keep()) game.fx=[];
     else {
+      ElkTrail.accept(game,arrival,s.hero.id);
+      s.fx=game.fx;
       soundscape.snapshot(s,arrival,reply && s.result.ok && actionName);
       Satchel.confirm(game.heroes[0].lvl,reply && actionName,s.result?.ok,s.hero);
       storyChanged(before);
@@ -524,5 +530,10 @@ const WorldLink = (() => {
     stamps.set(seq,game.t);
     socket.send(JSON.stringify({seq,action,rev,generation}));
   }
-  return {start,tick,draw,receive,choose,stop,talking:()=>send({}),finish:id=>{if(ready) { pending.finish=id; send({}); }},get waiting(){return waiting;},get ready(){return ready;}};
+  function brush() {
+    return synced && !pending.cast && !taps.cast && !taps.dodge &&
+      !localShots.some(s=>!s.type) && !game.shots.some(s=>s.mine && !s.type && s.cue!==undefined) &&
+      aimedAtBrush(predictionView([]),game.heroes[0]);
+  }
+  return {start,tick,draw,receive,choose,stop,brush,talking:()=>send({}),finish:id=>{if(ready) { pending.finish=id; send({}); }},get waiting(){return waiting;},get ready(){return ready;}};
 })();
