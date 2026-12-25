@@ -221,6 +221,7 @@ function begin(s) {
   while (subHits(sub.x, sub.y) && sub.y < 60) sub.y += 1;
   if (subHits(sub.x, sub.y)) { sub.x = 330; sub.y = 30; }  // v15: never left in the new world's rock
   G.cx = sub.x; G.cy = sub.y; G.sc = subScale(); G.mode = 'sub';
+  G.mapNew = false; syncMaps();
   show('menu', false);
   if (s.flags.end && !s.flags.ch2) chapter2();
 }

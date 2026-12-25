@@ -704,12 +704,12 @@ function fresh() {
 // Where a v11 place is in v12's wider world: the iceberg's surroundings move with it, the rest by WX().
 function toW12(x) { return x > 2030 && x < 2460 ? x + BX : WX(x); }
 let expeditionWriter, openingSave;
-function validExpedition(s) {
+function validExpedition(s, current = true) {
   const record = x => x && typeof x === 'object' && !Array.isArray(x);
   return s?.v === 1 && Number.isInteger(s.day) && s.day >= 1 &&
     [s.t,s.sub?.x,s.sub?.y,s.m?.food,s.m?.health,s.m?.hull].every(Number.isFinite) &&
     [s.inv,s.up,s.known,s.flags,s.got].every(record) && Array.isArray(s.finds) &&
-    (!s.w15 || (Array.isArray(s.crates) && s.crates.every(c => record(c) && typeof c.id === 'string') &&
+    (!current || (s.w15 === 1 && Array.isArray(s.crates) && s.crates.every(c => record(c) && typeof c.id === 'string') &&
       [s.lab,s.pack,s.areas,s.caught,s.heard,s.seen].every(record) &&
       typeof s.chart === 'string' && typeof s.cave === 'string'));
 }
@@ -717,14 +717,14 @@ function validExpedition(s) {
 // leaves all of them untouched, including when hosting an ordinary room.
 function load(writer) {
   try {
-    let source = null;
+    let source = null, slot;
     for (const key of [SAVE15,SAVE13,SAVE12,KEY+'peli']) {
       source = writer ? writer.read(key) : localStorage.getItem(key);
-      if (source !== null) break;
+      if (source !== null) { slot = key; break; }
     }
     if (source === null) return null;
     const s = JSON.parse(source);
-    if (!validExpedition(s)) return false;
+    if (!validExpedition(s, slot === SAVE15)) return false;
     // A v1 save loads as it is (AGENTS.md rule 5); the parts v2 added start empty, v7's hose at its first level,
     // v8's fish, lab and schools empty. v9's chart starts from what the save already knows (`seedMaps`).
     if (s && s.v === 1) { const f = fresh(), o = Object.assign(f, s); o.inv = Object.assign({ kortti: 0, kala: 0, tarvike: 0, sulake: 0 }, s.inv);

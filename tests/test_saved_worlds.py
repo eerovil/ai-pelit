@@ -44,14 +44,36 @@ def follow(b):
     return g
 
 
-def watch(site, pilot, game):
+def watch(site, pilot, game, seed_guest=False):
     path = build_world(site, game)
     h = pilot[0]('a', path, True)
     begin(h, game)
     h.evaluate('AiPelitRooms.openSolo(AiPelitRooms.soloSession)')
     h.wait_for_function('AiPelitRooms.joined')
-    b = pilot[0]('b', path+'?huone='+h.evaluate('AiPelitRooms.code'), True)
-    return h, follow(b)
+    url = path+'?huone='+h.evaluate('AiPelitRooms.code')
+    if not seed_guest:
+        return h, follow(pilot[0]('b', url, True))
+    b = pilot[0]('b', path, True)
+    key = h.evaluate('KEY+G.mode' if game == 'palikkamaa' else 'SAVE15')
+    raw = h.evaluate('''k => {
+        const s = JSON.parse(localStorage.getItem(k));
+        s.day = 37;
+        return JSON.stringify(s, null, 1);
+    }''', key)
+    b.evaluate('([k,s])=>localStorage.setItem(k,s)', [key, raw])
+    b.goto(site.url + url)
+    guest = follow(b)
+    def unchanged():
+        assert b.evaluate('k=>localStorage.getItem(k)', key) == raw
+    unchanged()
+
+    def exit_guest():
+        unchanged()
+        with b.expect_navigation():
+            guest.evaluate('AiPelitRooms.leave()')
+        h.wait_for_function('AiPelitRooms.members.filter(m=>m.on).length===1')
+        unchanged()
+    return h, guest, exit_guest
 
 
 @pytest.mark.parametrize('game', GAMES)
@@ -67,7 +89,7 @@ def test_watch(site, pilot, game):
 
 @pytest.mark.parametrize('mode', ['vapaa','selviytyminen'])
 def test_island(site, pilot, mode):
-    h, g = watch(site, pilot, 'palikkamaa')
+    h, g, exit_guest = watch(site, pilot, 'palikkamaa', seed_guest=True)
     h.tap('#pause', timeout=3000)
     h.select_option('#sharedMode', mode)
     h.tap('#goTogether')
@@ -83,7 +105,9 @@ def test_island(site, pilot, mode):
     assert h.evaluate('G.mode') == g.evaluate('G.mode') == mode
     assert h.evaluate('G.w.seed') == g.evaluate('G.w.seed')
     assert h.evaluate("localStorage.getItem(KEY+'selviytyminen')") == private
-    assert g.evaluate('!Object.keys(localStorage).some(k=>k.startsWith(KEY))')
+    g.evaluate('input.my=.7')
+    h.wait_for_function('[...party.actors.values()].some(a=>a!==G && a.controls.my)')
+    exit_guest()
 
 
 def lab(h):
@@ -96,7 +120,7 @@ def lab(h):
 
 
 def test_expedition(site, pilot):
-    h, g = watch(site, pilot, 'last-signal')
+    h, g, exit_guest = watch(site, pilot, 'last-signal', seed_guest=True)
     lab(h)
     h.evaluate('G.s.day=7; chartSeen[12]=1; G.mapNew=true')
     h.tap('text=Jaa tallennettu retki', timeout=3000)
@@ -104,7 +128,11 @@ def test_expedition(site, pilot):
     h.wait_for_function('net?.host', timeout=4000)
     g.wait_for_function('net && G.s?.day===7 && !R.watching', timeout=4000)
     assert h.evaluate('JSON.parse(localStorage.getItem(SAVE15)).day') == 7
-    assert g.evaluate('chartSeen[12]===1 && !localStorage.getItem(SAVE15)')
+    assert g.evaluate('chartSeen[12]===1')
+    g.tap('text=Selvä')
+    g.evaluate('walkTo(4.5,-1.2); true')
+    h.wait_for_function('Object.values(net.others).some(o=>o.tx>1)')
+    exit_guest()
 
 
 @pytest.mark.parametrize('game', GAMES)
@@ -141,7 +169,7 @@ def test_cargo_travel_and_quota(site, pilot):
     for field in ['G.coast','G.auto','G.carry[0]','G.s.pack.osa','G.s.tuore','crew.to','sub.vx']:
         assert h.evaluate(f"() => {{ const old={field}; {field}=1; const ok=docked(); {field}=old; G.carry=[]; return !ok }}")
     h.evaluate("""G.mapNew=true; chartSeen[12]=1; window.oldWrite=Storage.prototype.setItem;
-      Storage.prototype.setItem=function(k,v){if(k===SAVE15) throw Error(); oldWrite.call(this,k,v)}""")
+      Storage.prototype.setItem=function(k,v){if(k===SAVE15) throw Error(); oldWrite.call(this,k,v)}; true""")
     h.tap('text=Jaa tallennettu retki')
     h.wait_for_function("document.querySelector('#card p').textContent.includes('keskeytyi')")
     assert h.evaluate('G.mapNew && !net')

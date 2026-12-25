@@ -775,7 +775,7 @@ function step(dt) {
     if (G.mode === 'sub') { if (input.x || input.y) G.coast = false; else if (Math.hypot(sub.vx, sub.vy) < 0.3) { sub.vx = sub.vy = 0; G.coast = false; } }
     else if (net && net.helm && present(net.helm)) G.coast = false; else stepCoast(dt);
   }
-  if (net && !away) stepNet(dt);
+  if (net && G.s && !away) stepNet(dt);
   if (G.card === 'chart' && (G.chartT = (G.chartT || 0) - dt) <= 0) { G.chartT = 0.25; drawChart(); }
   // v9: alone, an open card or chart stops only the person; while the autopilot drives (or SISU glides after it), the sea, hunger,
   // saving and the chart go on. v12 (#300): no pressure on the hull any more.
