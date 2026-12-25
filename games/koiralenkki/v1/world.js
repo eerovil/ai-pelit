@@ -19,7 +19,7 @@ const wrapPi = a => { while (a > Math.PI) a -= TAU; while (a < -Math.PI) a += TA
 
 const HALF = 11, PATH_W = 1.7;
 const LEASH = 5, LEASH_SHORT = 1.5, LEASH_DROPPED = 9;
-const WALK = 2.7, WALK_HOLD = 1.5, GRASS = 0.8,   // the walker is slower off the path
+const WALK = 2.7, WALK_HOLD = 1.1, GRASS = 0.8,   // the walker is slower off the path
    RUN = 4.3, DASH = 7.6;
 const DASH_WARN = 0.3, DASH_T = 0.8, DASH_REST = 3.5;   // the warning, the dash, and the wait before the next
 const STRAIN_FALL = 0.26, DOWN_T = 1.8;                  // s of hard pulling that fells the walker, s on the ground
@@ -30,11 +30,12 @@ const P_SNIFF = 1, P_SQUIRREL = 2, P_GREET = 2, P_HOME = 5, P_BAG = 1, P_FALL = 
 
 // `cpu` of a figure: 0 a phone moves it, 1 the computer, 2 the computer for a phone that is away.
 // dogs: the computer's dogs alone. joy: the dogs' points that earn the second star.
+// wild: about how many seconds a computer's dog goes between bolting for no reason at all.
 const LEVELS = [
-  { name: 'Lähipuisto', note: 'yksi koira', len: 80, time: 85, dogs: 1, squirrels: 1, passers: 0, joy: 12 },
-  { name: 'Oravametsä', note: 'oravia joka puussa', len: 100, time: 100, dogs: 1, squirrels: 5, passers: 1, joy: 19 },
-  { name: 'Koirapuisto', note: 'kaksi koiraa', len: 115, time: 110, dogs: 2, squirrels: 4, passers: 3, joy: 27 },
-  { name: 'Koko lauma', note: 'kolme koiraa', len: 130, time: 130, dogs: 3, squirrels: 5, passers: 3, joy: 36 },
+  { name: 'Lähipuisto', note: 'yksi koira', len: 80, time: 66, dogs: 1, squirrels: 2, passers: 0, joy: 13, wild: 11 },
+  { name: 'Oravametsä', note: 'oravia joka puussa', len: 100, time: 84, dogs: 1, squirrels: 5, passers: 1, joy: 21, wild: 10 },
+  { name: 'Koirapuisto', note: 'kaksi koiraa', len: 115, time: 104, dogs: 2, squirrels: 4, passers: 3, joy: 35, wild: 14 },
+  { name: 'Koko lauma', note: 'kolme koiraa', len: 130, time: 126, dogs: 3, squirrels: 5, passers: 3, joy: 49, wild: 18 },
 ];
 const DOG_NAMES = ['Rekku', 'Musti', 'Turre', 'Peni', 'Halli'];
 

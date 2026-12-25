@@ -2,7 +2,7 @@
 // Koiran ulkoilutus v1: the computer's dogs, and the computer's walker (for a phone that is away).
 // They set the same stick (ix, iy) and buttons a thumb would, and see only what is near.
 
-function dogBrain(seed) { return { r: rng(seed), goal: null, t: 0, skip: [], bolt: 0, stuck: 0 }; }
+function dogBrain(seed) { return { r: rng(seed), goal: null, t: 0, skip: [], bolt: 0, stuck: 0, wild: -1, run: null }; }
 function toward(o, x, y, k) { const dx = x - o.x, dy = y - o.y, d = Math.hypot(dx, dy) || 1; const s = Math.min(1, d / 0.5) * k; o.ix = dx / d * s; o.iy = dy / d * s; return d; }
 // Round a trunk that stands straight in the way.
 function around(w, o, tx, ty) {
@@ -21,6 +21,16 @@ function dogThink(w, d, b, dt) {
   b.t -= dt; b.bolt -= dt;
   d.ix = d.iy = 0;
   if (w.ph !== 'play') return;
+  // Now and then it bolts for no reason, away from the walker and with the same warning as any dash.
+  if (b.run !== null && d.dash > 0) { d.ix = Math.sin(b.run); d.iy = Math.cos(b.run); return; }
+  b.run = null;
+  const every = LEVELS[w.level - 1].wild * (0.6 + 0.8 * b.r());
+  b.wild = b.wild < 0 ? every : Math.max(0, b.wild - dt);
+  if (b.wild === 0 && d.rest <= 0 && d.squat <= 0 && !d.wraps.length && k.down <= 0) {
+    b.run = Math.atan2(d.x - k.x, d.y - k.y) + (b.r() - 0.5) * 1.6; b.wild = every;
+    d.want = true; d.ix = Math.sin(b.run); d.iy = Math.cos(b.run);
+    return;
+  }
   // Caught round a post and at the end of the string: a while of pulling, then back the way it came.
   b.stuck = d.wraps.length && d.taut > 0 ? b.stuck + dt : Math.max(0, b.stuck - dt * 0.5);
   if (d.wraps.length && b.stuck > 1.6) {
@@ -82,7 +92,7 @@ function walkerThink(w, b, dt) {
   if (poop) { toward(k, poop.x, poop.y, 1); around(w, k, poop.x, poop.y); return; }
   // Waits a moment for a dog that sniffs behind the leash's end or squats, unless it gets late.
   const busy = w.dogs.some(d => (d.sniff > 0.05 || d.squat > 0) && Math.hypot(d.x - k.x, d.y - k.y) > LEASH - 1.4);
-  if (busy && (w.T - w.t) > (w.len - k.y) / WALK * 1.35) return;
+  if (busy && (w.T - w.t) > w.len - k.y) return;
   const y = k.y + 2.5, x = pathX(w, y);
   toward(k, x, y, 0.85); around(w, k, x, y);
 }

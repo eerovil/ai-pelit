@@ -61,7 +61,7 @@ def test_a_walk_home_gives_stars_and_opens_the_next(site, context):
     page.evaluate(TOUCH, ["pointerdown", 3, 120, 560])
     page.evaluate(TOUCH, ["pointermove", 3, 120, 480])
     page.wait_for_function(f"world.walker.y > {y} + 1.5", timeout=5000)
-    page.evaluate("() => { world.dogs[0].pts = 12; world.poops = []; world.walker.falls = 0; world.walker.y = world.len - 0.1; world.dogs[0].y = world.len; world.dogs[0].wraps = []; }")
+    page.evaluate("() => { world.dogs[0].pts = 13; world.poops = []; world.walker.falls = 0; world.walker.y = world.len - 0.1; world.dogs[0].y = world.len; world.dogs[0].wraps = []; }")
     page.wait_for_function("mode === 'end'", timeout=8000)
     assert page.locator("#endTitle").inner_text() == "Kotona!"
     assert page.locator("#endStars").inner_text() == "★★★"
@@ -185,6 +185,27 @@ def test_the_computer_walker_gets_home_and_standing_still_does_not(site, context
         if (plays) { home += r.home; best = Math.max(best, r.stars); } else idle += r.stars + r.home;
       } return [home, best, idle]; }""", level)
     assert got[0] >= 5 and got[1] >= 2 and got[2] == 0
+
+
+# Eero, on the first draft: "Onko tää vähän liian helppo". It gave three stars to nearly any play.
+@pytest.mark.parametrize("level", [1, 2, 3, 4])
+def test_the_walk_is_not_too_easy(site, context, level):
+    page = open_game(site, context)
+    held, three, bolts = page.evaluate("""(level) => { let held = 0, three = 0, bolts = 0;
+      for (let seed = 1; seed <= 12; seed++) for (const hold of [true, false]) {
+        const w = newWalk(level, seed * 97, soloPeople(level)), b = walkerBrain(seed), bs = newBrains(w);
+        if (!hold) w.squirrels = w.squirrels.map(s => ({ ...s, by: 0 }));   // no squirrel left to run after
+        let was = w.dogs.map(() => 0);
+        while (w.ph !== 'over') {
+          walkerThink(w, b, 1 / 30); if (hold) w.walker.hold = true;
+          w.dogs.forEach((d, i) => dogThink(w, d, bs[i], 1 / 30)); step(w, 1 / 30);
+          if (!hold) w.dogs.forEach((d, i) => { if (d.dash > 0 && !was[i]) bolts++; was[i] = d.dash > 0; });
+        }
+        if (hold) held += w.home; else three += soloResult(w).stars === 3;
+      } return [held, three, bolts / 12]; }""", level)
+    assert held == 0          # PIDÄ all the way is too slow
+    assert three <= 8         # an ordinary walker does not get three stars every time
+    assert bolts >= 3         # the dog bolts without a squirrel too
 
 
 def test_the_whole_walk_survives_packing(site, context):
