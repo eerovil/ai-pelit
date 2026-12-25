@@ -76,6 +76,11 @@ Moved here unchanged from `AGENTS.md` (#558), which keeps a short form and links
   - If live measurements need an exclusive turn, take it inside the running job just before the
     traffic-sensitive checks. Use an exit trap or `finally` to release it as soon as those checks
     end, even on failure. Keep queue waits, unrelated local checks and reporting outside the turn.
+- A queued job that takes a lock names the same file: `agentdeck job submit --lock <file>`
+  (eerovil/agentdeck#6287). It then waits without holding one of this host's few job slots. The command
+  must still take the lock, once: `scripts/phone_perf.py` takes
+  `~/.cache/ai-pelit/phone-perf-<serial>.lock` itself, so never put `flock` in front of it. Live alert
+  trials use the lock file their epic names, with `flock <file>` in the command.
 - `scripts/host-tests.sh` runs only `alone` (3D) tests, and exit code 5, nothing selected, counts as
   green. Report only the tests its output names, and its `WebGL:` line; run a 2D game's own tests
   separately. A file's name proves nothing either: `tests/test_hiljaiset_aanet.py` holds helpers and
