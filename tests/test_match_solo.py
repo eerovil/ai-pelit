@@ -298,3 +298,35 @@ def test_refusal_departure_and_offline_replay(site, pilot, game):
     h.wait_for_function('AiPelitRooms.joined')
     new = follow(pilot[0]('c', url + '?huone=' + h.evaluate('AiPelitRooms.code'), True))
     assert new.evaluate('AiPelitRooms.round') == h.evaluate('AiPelitRooms.soloSession')
+
+
+def test_hidden_pingis_publishes_pause_without_frames(site, pilot):
+    h, url = start(site, pilot, 'pingis')
+    h.add_init_script("""const request = window.requestAnimationFrame.bind(window);
+        window.suspended = false;
+        window.requestAnimationFrame = fn => request(function frame(t) {
+            if (suspended) request(frame);
+            else fn(t);
+        });
+        Object.defineProperty(document, 'hidden', {get: () => suspended});
+        window.hidePhone = hidden => {
+            suspended = hidden;
+            document.dispatchEvent(new Event('visibilitychange'));
+        };""")
+    h.reload()
+    h.tap('#resume')
+    freeze(h, 'pingis')
+    h.evaluate('AiPelitRooms.openSolo(AiPelitRooms.soloSession)')
+    h.wait_for_function('AiPelitRooms.joined')
+    b = pilot[0]('b', url + '?huone=' + h.evaluate('AiPelitRooms.code'), True)
+    g = follow(b)
+    g.wait_for_function("mode==='watch' && game.ph==='play'")
+    h.evaluate("stepMatch(.05); hidePhone(true)")
+    assert h.evaluate("mode==='paused'")
+    g.wait_for_function("mode==='watchPause'", timeout=2000)
+    view = viewof('pingis')
+    g.wait_for_function('v=>'+view+'===v', arg=h.evaluate(view))
+    h.evaluate('hidePhone(false)')
+    h.tap('#resume')
+    h.evaluate('stepMatch(.05)')
+    g.wait_for_function("v=>mode==='watch' && "+view+'===v', arg=h.evaluate(view))

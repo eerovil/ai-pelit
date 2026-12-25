@@ -321,7 +321,11 @@ $('pause').addEventListener('click', () => { sfx('valinta', { vol: 0.3 }); pause
 $('resume').addEventListener('click', () => { sfx('valinta', { vol: 0.3 }); resumeGame(); });
 $('quit').addEventListener('click', () => { sfx('valinta', { vol: 0.3 }); quitGame(); });
 // A phone put away mid-game comes back to the pause screen, not to a ball already flying.
-document.addEventListener('visibilitychange', () => { if (document.hidden) pauseGame(); });
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) return;
+  pauseGame();
+  if (mode === 'paused') matchFriends.flush();
+});
 
 // ---- Drawing on the 2D canvas ----
 function shadowText(t, x, y, size, colr, align, weight) {
