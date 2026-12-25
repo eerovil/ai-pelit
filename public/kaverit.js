@@ -1,7 +1,7 @@
 // Friends (#324), shared by the shelf and every game version. back.js loads this file in every
 // game; the shelf loads it itself. Two phones become friends in a game room (rooms.js draws
 // "➕ Kaveriksi" beside each player, the other phone accepts). A phone with friends tells the
-// server what it plays every 30 s while a page is on screen, and the answer brings back what its
+// server what it plays periodically while a page is on screen, and the answer brings back what its
 // friends play, friend requests and invites into rooms; an invite shows as a banner here, in any
 // game, with "Liity" opening that game's room.
 //
@@ -13,7 +13,7 @@
 //   AiPelitKaverit.state       {pid, friends, requests, asked, invites} or null before the first answer
 //   .refresh()                 reads it now; .watch(on) reads it every 10 s while on (a room screen);
 //                              .watch(on, ms, lonely) every ms, and with lonely only while this
-//                              phone has no friends (with friends, the 30 s "now playing" brings it)
+//                              phone has no friends (with friends, the periodic "now playing" brings it)
 //   .on(fn)                    fn() after every change
 //   .status(pid)               'me', 'friend', 'asked', 'asks' (they asked this phone) or ''
 //   .ask(pid) .answer(pid, yes) .remove(pid) .invite(pid, {game, version, room}) -> Promise of {ok, status}
@@ -41,7 +41,7 @@
   var API = new URL('api/', ROOT);
   var K = 'ai-pelit:_pelaaja:';
   var ON = 'ai-pelit:_kaverit:on'; // this phone has friends: tell what it plays
-  var PING_MS = 30e3, WATCH_MS = 10e3;
+  var PING_MS = 30e3, SOLO_PING_MS = 5e3, WATCH_MS = 10e3;
 
   function load(k, d) { try { var v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }
   function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
@@ -170,7 +170,7 @@
     return '';
   }
 
-  // ---- What this page plays, every 30 s while it is on screen ----
+  // ---- What this page plays, while it is on screen ----
   var here = location.pathname.match(/\/games\/([a-z0-9-]+)\/v(\d+)\//);
   var pingTimer = 0, toldRoom = '';
   var pilot = here && here[1] === 'myrskysaari' && ['10', '11'].includes(here[2]);
@@ -182,6 +182,12 @@
   }
   // Coming to a room or leaving it is told at once, not up to 30 s later.
   setInterval(function () { if (here && toldRoom !== roomNow()) ping(); }, 1000);
+  function schedulePing() {
+    // A friend needs the host to open a room only until a code is available.
+    var R = window.AiPelitRooms;
+    var needsRoom = pilot && R && R.soloSession && R.soloPhase === 'play' && !roomNow();
+    pingTimer = setTimeout(ping, needsRoom ? SOLO_PING_MS : PING_MS);
+  }
   function ping() {
     clearTimeout(pingTimer);
     if (!load(ON, false) || !load(K + 'id', '') || document.visibilityState === 'hidden' || !window.fetch) return;
@@ -190,7 +196,7 @@
       if (!claiming) claiming = refresh().then(function (s) {
         claiming = null;
         if (s && !document.hidden) { publisher = randomId(); claim = s.publisher || ''; seq = 0; ping(); }
-        else pingTimer = setTimeout(ping, PING_MS);
+        else if (!document.hidden) schedulePing();
       });
       return;
     }
@@ -212,7 +218,7 @@
       if (r.status === 404) save(K + 'lahetetty', ''); // the server does not know this phone
       take(r, sent, order);
     });
-    pingTimer = setTimeout(ping, PING_MS);
+    schedulePing();
   }
   document.addEventListener('visibilitychange', function () {
     if (!document.hidden) return ping();
