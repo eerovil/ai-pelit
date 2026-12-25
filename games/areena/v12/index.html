@@ -171,9 +171,9 @@ function nearest(f) {
   return best;
 }
 
-let soloClock = 0;
+let soloClock = 0, travel = 0;
 function newFight() {
-  soloClock = 0;
+  soloClock = travel = 0;
   me = fighter(AW / 2, AH - 60, playerName || 'Sankari', COLORS[0]);
   foe = fighter(AW / 2, 60, foeName(level), COLORS[1]);
   fighters = [me, foe];
@@ -407,6 +407,7 @@ function step(dt) {
     net.left = 0; net.timeUp = true; state = 'ko'; stateT = 1.6; slow = 0.3;
   }
   dt *= slow;
+  if (!net) travel += dt;
   const pi = playerInput();
   for (const f of fighters) {
     if (f.out) continue;
@@ -774,8 +775,7 @@ function drawArena() {
   x.restore();
 }
 
-function drawFighter(f) {
-  const spot = matchFriends.viewing ? f.tr.at() : f;
+function drawFighter(f, spot) {
   const [sx, sy] = W2(spot.x, spot.y);
   x.save(); x.translate(sx, sy); x.scale(scale, scale);
   // A knocked-out fighter lies faded where it fell, under the others.
@@ -812,16 +812,15 @@ function drawFighter(f) {
   x.fillStyle = f.flash > 0 ? '#fff' : '#f1c27d'; x.beginPath(); x.arc(2, 0, 7.5, 0, 7); x.fill();
   x.fillStyle = f.dark; x.beginPath(); x.arc(0, 0, 7.5, Math.PI * 0.55, Math.PI * 1.45); x.fill();
   x.restore();
-  const [nx, ny] = W2(f.x, f.y);
-  const top = ny - (f.r + 10) * scale;
+  const top = sy - (f.r + 10) * scale;
   if (f.out && state === 'fight') x.globalAlpha = 0.35;
   x.font = '700 12px system-ui'; x.textAlign = 'center'; x.lineWidth = 3; x.strokeStyle = 'rgba(0,0,0,.6)';
-  x.strokeText(f.name, nx, top); x.fillStyle = f === me ? '#d6e6ff' : '#ffd0cc'; x.fillText(f.name, nx, top);
+  x.strokeText(f.name, sx, top); x.fillStyle = f === me ? '#d6e6ff' : '#ffd0cc'; x.fillText(f.name, sx, top);
   // With more than two fighters the HUD has room for one bar only: the others' health is over their heads.
   if (fighters.length > 2 && !f.out) {
     const bw = 30, p = f.hp / f.max;
-    x.fillStyle = 'rgba(0,0,0,.5)'; x.fillRect(nx - bw / 2, top + 3, bw, 4);
-    x.fillStyle = p > 0.5 ? '#5fd068' : p > 0.25 ? '#f2c14e' : '#ef5b4c'; x.fillRect(nx - bw / 2, top + 3, bw * p, 4);
+    x.fillStyle = 'rgba(0,0,0,.5)'; x.fillRect(sx - bw / 2, top + 3, bw, 4);
+    x.fillStyle = p > 0.5 ? '#5fd068' : p > 0.25 ? '#f2c14e' : '#ef5b4c'; x.fillRect(sx - bw / 2, top + 3, bw * p, 4);
   }
   x.globalAlpha = 1;
 }
@@ -905,9 +904,16 @@ function draw() {
   drawArena();
   // The fallen first, then front to back as the screen shows them.
   const sy = f => (f.out ? -1e4 : 0) + W2(f.x, f.y)[1];
-  for (const f of fighters.slice().sort((a, b) => sy(a) - sy(b))) drawFighter(f);
+  // Sample the slowed simulation clock with the fighter, even across a knockout.
+  let back = 0;
+  for (const f of fighters.slice().sort((a, b) => sy(a) - sy(b))) {
+    const spot = matchFriends.viewing ? f.tr.at() : f;
+    if (matchFriends.viewing && f === me) back = Math.max(0, travel - spot.travel);
+    drawFighter(f, spot);
+  }
   for (const s of arrows) {
-    const [sx, sy] = W2(s.x, s.y);
+    const lag = back ? Math.min(back, 2 - s.life) : 0;
+    const [sx, sy] = W2(s.x - s.vx * lag, s.y - s.vy * lag);
     x.save(); x.translate(sx, sy); x.rotate(Math.atan2(s.vy, s.vx) + (flip() ? Math.PI : 0)); x.scale(scale, scale);
     x.strokeStyle = '#6b4423'; x.lineWidth = 2; x.beginPath(); x.moveTo(-14, 0); x.lineTo(4, 0); x.stroke();
     x.fillStyle = '#cfd6dd'; x.beginPath(); x.moveTo(8, 0); x.lineTo(2, -3.5); x.lineTo(2, 3.5); x.fill();

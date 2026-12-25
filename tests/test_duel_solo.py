@@ -452,3 +452,37 @@ def test_changed_roster_retries_once(site, pilot):
     h.tap('#go')
     g.wait_for_function("!!net && fighters.length===2")
     assert len(seats) == 2 and seats[1] == seats[0][:-1]
+
+
+def test_watched_name_and_arrow_follow_drawn_fighter(site, pilot):
+    h, url = start(site, pilot, 'areena')
+    freeze(h, 'areena')
+    g = direct(pilot, h, url)
+    # Control the viewer's render clock while the host sends another 50 ms of play.
+    g.evaluate("""stamp=>{
+        window.nowMs=10000; performance.now=()=>nowMs;
+        me.tr.snap(stamp,{x:me.x,y:me.y,travel},10);
+        window.firstX=me.x; window.firstY=arrows[0].y; nowMs+=50;
+    }""", h.evaluate('soloClock'))
+    h.evaluate("me.x+=10; stepMatch(.05)")
+    g.wait_for_function('me.x>firstX')
+    frames = g.evaluate("""() => {
+        const translate=x.translate.bind(x), text=x.strokeText.bind(x);
+        let body, label, arrow;
+        x.translate=(a,b)=>{
+            if (Math.abs(b-W2(me.x,me.y)[1])<.01) body=a;
+            if (Math.abs(a-W2(arrows[0].x,0)[0])<.01 && b<W2(0,me.y-10)[1]) arrow=b;
+            translate(a,b);
+        };
+        x.strokeText=(s,a,b)=>{if(s===me.name)label=a;text(s,a,b)};
+        return [10145,10500,10800].map(t=>{
+            nowMs=t; draw();
+            const p=(body-W2(firstX,0)[0])/((me.x-firstX)*scale);
+            return [p,(label-body)/scale,(arrow-W2(0,firstY)[1])/((arrows[0].y-firstY)*scale)];
+        });
+    }""")
+    assert 0 < frames[0][0] < 1
+    assert all(
+        abs(offset) < .001 and abs(arrow - body) < .001 for body, offset, arrow in frames), frames
+    assert frames[1][0] == pytest.approx(1)
+    assert frames[2] == pytest.approx(frames[1])
