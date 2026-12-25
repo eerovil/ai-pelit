@@ -65,13 +65,13 @@ function recoverStrike(m,h,dt) {
 
 // Neck and shoulders follow opposite forelegs. Keep a little movement
 // after each foot plants, but none left over when standing still.
-function animalStep(u,elk,wind,gone,dt,mix) {
+function animalStep(u,elk,wind,gone,dt,mix,gallop) {
   const speed=Math.min(1,gone/Math.max(.001,dt*3));
   u.pace=(u.pace||0)+(speed-(u.pace||0))*mix;
   const sway=Math.sin(u.walk)*u.pace;
-  const nod=Math.sin(2*u.walk-.7)*u.pace;
+  const nod=gallop?Math.sin(u.bound-.7):Math.sin(2*u.walk-.7)*u.pace;
   const head=u.neck.rotation;
-  head.x+=((elk?.34:.24)*wind+.13*nod-head.x)*mix;
+  head.x+=((elk && gallop?.44:(elk?.34:.24)*wind)+.13*nod-head.x)*mix;
   head.y+=(-.16*sway-head.y)*mix;
   head.z+=(-.09*sway-head.z)*mix;
   if(!elk) u.body.rotation.z+=(.12*sway-u.body.rotation.z)*mix;
@@ -119,4 +119,60 @@ function fallPose(b,dt,ease,winter,hot,solid,beasts) {
   if(u.neck) u.neck.material=u.body.material;
   fall.age+=dt;
   return true;
+}
+
+// The server identifies the victim and cue, but sends no attack vector.
+// Match the projectile from the last picture, then the closest matching
+// swing. Without a cue, use the nearest hero or oppose the animal's facing.
+function impactDirection(g,shots,x,z,cue,yaw) {
+  if(cue!=null) {
+    const shot=shots.find(s=>s.mine && s.cue===cue && Math.hypot(s.x-x,s.z-z)<3);
+    if(shot && (shot.dx || shot.dz)) {
+      const d=Math.hypot(shot.dx,shot.dz);
+      return {dx:shot.dx/d,dz:shot.dz/d};
+    }
+  }
+  let score=Infinity, dx=-Math.sin(yaw), dz=-Math.cos(yaw);
+  for(const h of [...g.heroes,...(g.others||[])]) {
+    const d=Math.hypot(x-h.x,z-h.z);
+    const rank=d+(cue!=null && h.swingId===cue && h.swing>0 ? -5 : 0);
+    if(d>.001 && rank<score) {
+      score=rank;
+      dx=(x-h.x)/d;
+      dz=(z-h.z)/d;
+    }
+  }
+  return {dx,dz};
+}
+
+function dodgePose(left,ease) {
+  const phase=1-left/HERO.dodge;
+  if(!left) return {leap:0,plant:0};
+  const leap=ease((phase-.15)/.31)*(1-ease((phase-.49)/.29));
+  const plant=ease(phase/.1)*(1-ease((phase-.14)/.16))+
+    ease((phase-.65)/.16)*(1-ease((phase-.84)/.16));
+  return {leap,plant};
+}
+
+function drawRecoil(b,f,dt,ease,hot,solid) {
+  const u=b.userData, c=u.contact;
+  if(!c) return;
+  const kick=c.force*(1-ease((c.age-.045)/.19));
+  u.body.material=c.age<.055?hot:solid;
+  // Keep an attacking creature pointed down its warning lane.
+  if(!['wind','act','stun'].includes(f.st)) {
+    b.rotateX(-.42*kick);
+    b.rotateZ(.18*kick);
+    b.position.y+=.16*kick;
+  }
+  c.age+=dt;
+  if(u.neck) {
+    // A quick impulse, then settle. The next frame starts at f.x,f.z again.
+    const pulse=ease(c.age/.065)*(1-ease((c.age-.065)/.175));
+    const travel=(f.kind==='hirvi'?.115:.34)*pulse*Math.sqrt(c.force);
+    b.position.x+=c.dx*travel;
+    b.position.z+=c.dz*travel;
+  }
+  if(c.age>=.24) { u.contact=null; u.body.material=solid; }
+  if(u.neck) u.neck.material=u.body.material;
 }

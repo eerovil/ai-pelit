@@ -39,7 +39,7 @@ window.THREE_LIB.then(T => {
     sampo:{fog:'#c47938',sky:'#ffe7ab',low:'#d69a58',sun:'#fff0cc',s:1.55,h:1.35,snow:'#b38535',path:'#f7cd86'},
     tuonela:{fog:'#201336',sky:'#dcf5ff',low:'#996899',sun:'#ffe2ae',s:1.55,h:1.4,snow:'#508187',path:'#c09a79'},
     pohjola:{fog:'#151638',sky:'#b6caff',low:'#9276ac',sun:'#d3eaff',s:1.55,h:1.45,snow:'#60749b',path:'#b1919e'},
-    kyla: { fog: '#c3d0e2', sky: '#f4f7ff', low: '#aab6cc', sun: '#ffe9cf', s: 1.9, h: 1.7, snow: '#dfe8f4', path: '#868492' },
+    kyla: { fog: '#c3d0e2', sky: '#f4f7ff', low: '#aab6cc', sun: '#ffe9cf', s: 1.9, h: 1.7, snow: '#dfe8f4', path: '#a08a6e' },
     metsa: { fog: '#8fa6c2', sky: '#d6e4fb', low: '#8297b2', sun: '#eef2ff', s: 1.7, h: 1.6, snow: '#d3dfed', path: '#868492' },
     korpi: { fog: '#4a5470', sky: '#c3cbe6', low: '#6a7690', sun: '#dfe0ff', s: 1.5, h: 1.45, snow: '#a9b6c6', path: '#767e91' },
   };
@@ -342,7 +342,7 @@ window.THREE_LIB.then(T => {
           village:zone==='kyla', forest:zone==='metsa', woodland:zone==='metsa' || zone==='korpi',
           grove:chapter===13,lake:chapter===11 || chapter===12, flat:zone==='3:maki', dead:chapter===4,
           snow:new T.Color(look?.snow || (zone.includes(':')?'#96cacc':LOOK[zone].snow)),
-          path:new T.Color(zone==='metsa' || zone==='korpi'?LOOK[zone].path:zone==='kyla'?LOOK.kyla.path:look?.path || L.path),
+          path:new T.Color(zone==='metsa' || zone==='korpi'?LOOK[zone].path:zone==='kyla'?LOOK.metsa.path:look?.path || L.path),
           ice:new T.Color(chapter===6?'#08728a':chapter===4?'#291d4b':chapter===3?'#0c1735':'#174667')
         });
       }
@@ -831,9 +831,7 @@ window.THREE_LIB.then(T => {
     m.hit=Math.max(0,m.hit-dt);
     m.fall=clamp(m.fall+(h.hp<=0?dt:-dt)*2.6,0,1);
     const fall=ease(m.fall), hit=Math.sin(Math.PI*m.hit/.3)*(1-fall);
-    // Ease back into the stride over the last half of the same dodge.
-    const dodgeLeft=clamp(h.dodge/HERO.dodge,0,1);
-    const leap=dodgeLeft<.5?ease(dodgeLeft*2):Math.sin(Math.PI*dodgeLeft);
+    const {leap,plant}=dodgePose(h.dodge,ease);
     // One half-cycle covers the planted foot's travel under the hips.
     if(!h.dodge && distance<1) m.phase+=distance*Math.PI/(.72*f.scale.x);
     m.speed+=(clamp(Math.min(move||0,distance/Math.max(.001,dt*1.6)),0,1)-m.speed)*mix;
@@ -898,7 +896,7 @@ window.THREE_LIB.then(T => {
       const q=joint.quaternion, angle=q.angleTo(target);
       if(angle>1e-6) q.rotateTowards(target,Math.min((recovering?12:26)*dt,angle*(1-Math.exp(-(recovering?22:48)*dt))));
     };
-    turn(J.body,(pitch+.91*leap-.42*hit)*(1-fall)-1.48*fall,yaw*(1-fall),tilt+.24*hit);
+    turn(J.body,(pitch+.63*leap+.23*plant-.42*hit)*(1-fall)-1.48*fall,yaw*(1-fall),tilt+.24*hit);
     turn(J.head,-.55*leap+.2*hit+.3*fall,-.68*yaw,.04*breath);
     turn(J.armR,right+.92*leap+.35*hit,0,rz+.67*fall);
     turn(J.elbR,elbow-.55*leap);
@@ -911,7 +909,7 @@ window.THREE_LIB.then(T => {
       const phase=m.phase+(side<0?Math.PI:0);
       const reach=.36*run*2/Math.PI*Math.asin(Math.sin(phase));
       const lift=Math.max(0,Math.cos(phase))*run;
-      const knee=.08+1.24*lift+.28*brace+
+      const knee=.08+.92*plant+1.24*lift+.28*brace+
         (side>0?1.52:.63)*leap+.45*hit+.48*fall;
       const hip=.84*Math.cos(knee/2);
       const forward=Math.asin(clamp(reach*Math.cos(relative)/hip,-.8,.8));
@@ -923,7 +921,7 @@ window.THREE_LIB.then(T => {
     // Pivot around the hips rather than sending the head a metre ahead.
     const p=J.body.position;
     p.y+=(.018*breath+run*(.07-.145*Math.sin(m.phase)**2)-.07*brace+
-      .24*leap*leap-.11*leap-.12*hit+.25*fall-p.y)*mix;
+      .26*leap-.23*plant-.12*hit+.25*fall-p.y)*mix;
     p.z=-.66*Math.sin(J.body.rotation.x)*(1-fall);
     ranged(f,kind,h,pull,kick,m.thrust,age);
     if(kind===2 && f.blade.geometry.userData.loaded && !cast && !hit) drawHand(f,J,recovering?dt*.5:dt);
@@ -1070,7 +1068,7 @@ window.THREE_LIB.then(T => {
     const directed=(f.st==='wind' || f.st==='act') && (f.dx || f.dz);
     // Ice throwers keep aiming after the first wind-up vector is set.
     face(b,f.a,directed);
-    recoil(b,f,dt);
+    drawRecoil(b,f,dt,ease,hot,solid);
     b.visible=true;
     const wind=f.st==='wind'?ease(1-f.t/f.t0):0;
     const elk=f.kind==='hirvi', wolf=f.kind==='susi' || KIND[f.kind].ai==='susi', act=f.st==='act', stun=f.st==='stun';
@@ -1092,10 +1090,14 @@ window.THREE_LIB.then(T => {
     }
     const crash=elk && stun?1-ease((2.4-f.t)/.26):0;
     const dazed=elk && stun?ease(f.t/.2):0;
+    const gallop=u.neck && act;
+    if(gallop) u.bound=(u.bound||0)+Math.min(gone,dt*16)*(elk?1.13:2.08);
+    else u.bound=0;
+    const drive=gallop?Math.sin(u.bound):0;
     const recoilPose=wolf && u.contact?1-ease(u.contact.age/.21):0;
     // Bodies without a separate neck telegraph the attack with the whole torso.
     const rigid=wolf && !u.neck;
-    const rock=elk && stun?.34*dazed+.23*crash:stun?.25+.05*beat:act?(wolf?-.32:.18):
+    const rock=elk && stun?.34*dazed+.23*crash:stun?.25+.05*beat:gallop?(elk?.09:-.11)+.16*drive:act?(wolf?-.32:.18):
       (rigid?.37:wolf?.18:elk?-.04:-.21)*wind+.025*beat;
     if(elk) {
       winter.glance(f,u.body,crash);
@@ -1106,12 +1108,13 @@ window.THREE_LIB.then(T => {
     if(wolf) u.body.position.z+=(-.38*wind-.25*recoilPose-u.body.position.z)*mix;
     u.body.rotation.x+=(rock-.38*recoilPose-u.body.rotation.x)*mix;
     if(u.crack) u.crack.visible=stun;
-    const rise=(u.crack && stun?-.88:0)+(wolf && act?.19:0)-(rigid?.32:wolf?.17:elk?.32:.14)*wind-.19*crash+.03*beat+.07*Math.abs(Math.sin(u.walk));
+    const rise=(u.crack && stun?-.88:0)+(gallop?.08+.15*drive:wolf && act?.19:0)-(rigid?.32:wolf?.17:elk?.32:.14)*wind-.19*crash+.03*beat+.07*Math.abs(Math.sin(u.walk));
     u.body.position.y+=(rise-u.body.position.y)*mix;
     u.body.scale.y+=((1-(rigid?.33:wolf?.19:.09)*wind-.14*crash+(act?.05:0))-u.body.scale.y)*mix;
     u.legs.forEach((leg,i)=>{
       const step=Math.sin(u.walk)*(i===0 || i===3?1:-1);
-      const swing=wolf && act?(i<2?-.96:.87):step*Math.min(.59,gone/Math.max(.001,dt)*.18);
+      const swing=gallop?(elk?.68:1.04)*Math.sin(u.bound+(i<2?0:2.45)+(i%2?.39:-.39)):
+        wolf && act?(i<2?-.96:.87):step*Math.min(.59,gone/Math.max(.001,dt)*.18);
       leg.rotation.x+=(swing-leg.rotation.x)*mix;
       if(rigid) {
         // Lower the hips with the shell or wings so the legs stay underneath.
@@ -1119,7 +1122,7 @@ window.THREE_LIB.then(T => {
         leg.rotation.z=(i%2?1:-1)*.52*wind;
       }
     });
-    if(u.neck) animalStep(u,elk,wind,gone,dt,mix);
+    if(u.neck) animalStep(u,elk,wind,gone,dt,mix,gallop);
   }
 
   // ---- The ground paint that warns, and the things that fly ----
@@ -1588,12 +1591,13 @@ window.THREE_LIB.then(T => {
     return [cone,i%2?'#ffffff':'#ffce72',-Math.sin(a)*length*.5,Math.cos(a)*length*.5,0,.105,length,.075,0,0,a];
   }));
   const flashes=pool(6,()=>new T.Mesh(glint,new T.MeshBasicMaterial({toneMapped:false,vertexColors:true})));
+  let lastShots=[];
   function contact(x,z,damage,armour,impact) {
     const b=beasts.get(impact?.life), u=b?.userData;
     // A projectile may belong to another hero. Size by confirmed damage.
     const heavy=damage>=30, color=armour?'#bddfff':heavy?'#ff9331':'#ffbe53';
     const force=armour?.68:heavy?1.35:1;
-    if(u && !u.fall && !armour) u.contact={age:0,force};
+    if(u && !u.fall && !armour) u.contact={age:0,force,...impactDirection(viewGame,lastShots,x,z,impact.cue,b.rotation.y)};
     const flash=flashes.find(o=>!o.visible) || flashes[0];
     flash.visible=true;
     flash.userData={age:0,force:armour?force:heavy?.89:.48};
@@ -1610,6 +1614,7 @@ window.THREE_LIB.then(T => {
     burst(b?.position.x??x,1,b?.position.z??z,armour?3:heavy?7:3,color,force*3);
   }
   G3D.resetCombat=()=>{
+    lastShots=[];
     drawing++;
     samples.length=0;
     for(const b of beasts.values()) scene.remove(b);
@@ -1617,21 +1622,6 @@ window.THREE_LIB.then(T => {
     for(const o of flashes) o.visible=false;
     for(const p of bit) p.t=0;
   };
-  function recoil(b,f,dt) {
-    const u=b.userData, c=u.contact;
-    if(!c) return;
-    const kick=c.force*(1-ease((c.age-.045)/.19));
-    u.body.material=c.age<.055?hot:solid;
-    // Keep an attacking creature pointed down its warning lane.
-    if(!['wind','act','stun'].includes(f.st)) {
-      b.rotateX(-.42*kick);
-      b.rotateZ(.18*kick);
-      b.position.y+=.16*kick;
-    }
-    c.age+=dt;
-    if(c.age>=.24) { u.contact=null; u.body.material=solid; }
-    if(u.neck) u.neck.material=u.body.material;
-  }
   function finishBeasts(dt) {
     for(const [id,b] of beasts) {
       if(b.visible) continue;
@@ -1660,7 +1650,10 @@ window.THREE_LIB.then(T => {
     return false;
   };
   G3D.motion=()=>({
-    winter:winter.info(hero),
+    winter:winter.info(hero),hips:hero.userData.joints.body.position.y,
+    animals:[...beasts.values()].map(({position,userData:u})=>({
+      x:position.x,rise:u.body.position.y,head:u.neck?.rotation.x,
+      front:u.legs[0]?.rotation.x,rear:u.legs[2]?.rotation.x})),
     charge:charging.visible?charging.scale.z:0,
     friends:friends.map(o=>o.rotation.y),
     foes:[...beasts.values()].map(o=>[o.facing?.yaw,o.userData.body.rotation.x,o.userData.body.position.z]),
@@ -1836,6 +1829,7 @@ window.THREE_LIB.then(T => {
       }
     }
     for(const b of beasts.values()) b.visible=false;
+    lastShots=shots;
     for (const f of g.foes) drawBeast(f, t, dt);
     finishBeasts(dt);
     const lights=g.lights||[];

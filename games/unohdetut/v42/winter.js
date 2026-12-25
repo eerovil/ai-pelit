@@ -397,7 +397,7 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
     const trail=(a,b)=>tiles[(b-z0+1)*stride+a-x0+1]===','?1:0;
     const cover=(trail(i,j)*(1-fx)+trail(i+1,j)*fx)*(1-fz)+
       (trail(i,j+1)*(1-fx)+trail(i+1,j+1)*fx)*fz;
-    return 4*clamp(cover*(.76)+.24*a/4+.14*(n-.5),0,1);
+    return 4*clamp((.76*cover+.24*a/4)*(1+.14*(n-.5)),0,1);
   }
   return {packedSnow,clip,decorate,trees,frame,impact,glance,dress,flutter,limp,info:f=>({cut,scarf:f.scarf?.rotation.x,branches:boughs.count,shake,visibility,
     anchors:Array.from({length:boughs.count},(_,i)=>{
