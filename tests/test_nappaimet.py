@@ -8,6 +8,7 @@ import shutil
 import pytest
 
 from conftest import ROOT, game_page, make_game, wait_for_worker
+import build  # conftest puts scripts/ on the path
 
 SIZE = {"width": 1280, "height": 720}
 SLUGS = re.findall(r"^    '?([a-z][a-z-]*)'?: (?:\{|jump,)", (ROOT / "public" / "nappaimet.js").read_text(encoding="utf-8")
@@ -295,6 +296,12 @@ def test_the_mouse_turns_the_view_and_a_menu_gets_the_pointer_back(slug, site, b
     turns()
     assert errors == []
     ctx.close()
+
+
+@pytest.fixture(autouse=True)
+def stand_ins_are_only_v1(monkeypatch):
+    """rooms/solo.json names real versions (areena/12), which a stand-in game with a v1 only does not have."""
+    monkeypatch.setattr(build, "SOLO", {})
 
 
 # ---- The script itself, on a small page that stands in for Areena ----
