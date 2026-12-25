@@ -1,4 +1,6 @@
 import { soloSupport } from './solo.js';
+
+const savedWorld = room => ['palikkamaa/5','last-signal/21'].includes(room.game+'/'+room.v);
 import { WorldSession } from './unohdetut.js';
 // Live game rooms (#27): one Durable Object per 4-letter room code, holding the phones of one
 // game together over WebSockets. Phones reach it through the site's own address:
@@ -118,8 +120,10 @@ export class Room {
 
   async store(room) {
     this.room = room;
-    if (room) await this.ctx.storage.put('room', room);
-    else await this.ctx.storage.delete('room');
+    try {
+      if (room) await this.ctx.storage.put('room', room);
+      else await this.ctx.storage.delete('room');
+    } catch (e) { this.room = undefined; throw e; }
   }
 
   // The open sockets, with who is on each; `except` is one closing just now.
@@ -186,7 +190,8 @@ export class Room {
       // Resume even if the replay message itself was lost before disconnect.
       if (room?.solo && room.host === id && q.has('resume') && q.get('previous') === room.solo)
         room = {...room, solo};
-      if (room && (room.host !== id || (room.solo !== solo && room.first?.solo !== solo)))
+      if (room && (room.host !== id || (room.solo !== solo && room.first?.solo !== solo &&
+          !(room.receipt?.solo === solo && room.receipt.round === q.get('round') && q.get('rejoin') === room.instance))))
         return refuse(4009, 'Koodi on jo käytössä');
       if (room?.awayAt && Date.now() >= room.awayAt + AWAY) return refuse(4004, 'Huone suljettiin');
     } else if (wantsHost && (room?.solo || room?.first && soloSupport(room.game,room.v) !== 'legacy')) return refuse(4009, 'Koodi on jo käytössä');
@@ -206,6 +211,7 @@ export class Room {
       if (!watch && (next.max || room.max || MAX_PLAYERS) < Object.keys(room.members).length) {
         return refuse(4001, 'Huone on täynnä');
       }
+      if (next.game !== room.game || next.v !== room.v) delete room.receipt;
       Object.assign(room, next);
     } else if (!room) {
       return refuse(4004, 'Huonetta ei löydy');
@@ -217,6 +223,8 @@ export class Room {
     if (!Object.hasOwn(room.members, id) && Object.keys(room.members).length >= seats) {
       return refuse(4001, 'Huone on täynnä');
     }
+    if (savedWorld(room) && (room.solo || room.first) && (id !== room.host || room.members[id] !== name))
+      room.revision = (room.revision || 0) + 1;
     room.members[id] = name;
     room.fids = room.fids || {};
     if (KEY.test(fid)) room.fids[id] = fid; else delete room.fids[id];
@@ -247,6 +255,8 @@ export class Room {
     if (room.solo || room.first || msg.t === '_share' || msg.t === '_fit' || msg.t === '_start') {
       if (!this.ctx.getWebSockets().includes(ws) || !Object.hasOwn(room.members, me.id)) return;
     }
+    const guarded = savedWorld(room);
+    if (guarded && ['peers','you','_decision'].includes(msg.t)) return;
     if (msg.t === '_replay') {
       if (!room.solo || me.id !== room.host || room.solo !== msg.solo || !KEY.test(msg.next)) return;
       room.solo = msg.next;
@@ -264,17 +274,20 @@ export class Room {
       const roster = msg.roster === undefined ? msg.ids : msg.roster;
       const capacity = room.max || MAX_PLAYERS;
       if (room.solo && msg.solo === room.solo && /^[a-f0-9]{10}$/.test(msg.round) &&
+          (!guarded || (msg.instance === room.instance && Number.isSafeInteger(room.revision) &&
+            msg.revision === room.revision && !room.pub && !room.listed)) &&
           ids.length >= 2 && (room.watch || ids.length <= capacity) &&
           Array.isArray(roster) && ids.length === roster.length && ids.every(id => roster.includes(id)) &&
           Array.isArray(msg.ids) && msg.ids.length === Math.min(capacity, ids.length) &&
           new Set(msg.ids).size === msg.ids.length && msg.ids.includes(room.host) && msg.ids.every(id => ids.includes(id))) {
         room.first = {solo: room.solo, round: msg.round, players: msg.ids.map(id => ({id, name:room.members[id]}))};
+        if (guarded) Object.assign(room.first, {revision:room.revision, roster});
         delete room.solo;
         room.r = R.ROUND;
         await this.store(room);
       }
       await this.peers();
-      send(ws, JSON.stringify({t:'_decision', round:msg.round}));
+      if (!guarded || !room.first && !room.receipt) send(ws, JSON.stringify({t:'_decision', round:msg.round}));
       return;
     }
     if ((room.solo || room.first && soloSupport(room.game,room.v) !== 'legacy') && me.id === room.host && msg.t === 'bye') return this.retirePreview();
@@ -314,7 +327,7 @@ export class Room {
       return;
     }
     if (msg.t === '_list') { // the host lists its room, or takes it off the list
-      if (me.id !== room.host || room.solo) return;
+      if (me.id !== room.host || room.solo || guarded && room.first) return;
       room.listed = msg.on === true;
       room.pub = msg.pub === true; // the switch itself, for the next host (#875)
       await this.store(room);
@@ -329,6 +342,7 @@ export class Room {
       for (const o of open) if (o.id === msg.to) send(o.ws, text);
       return;
     }
+    if (guarded && room.first && me.id !== room.host && msg.t !== 'hello') return;
     if (room.first && soloSupport(room.game,room.v) !== 'legacy' && me.id === room.host &&
         (msg.t !== '_start' || msg.round !== room.first.round || msg.to || msg.over ||
          !Array.isArray(msg.players) || msg.players.length !== room.first.players.length ||
@@ -345,7 +359,16 @@ export class Room {
       const live = msg.t === '_start' && msg.carry === 1 && !msg.over && typeof msg.round === 'string' &&
         /^[a-f0-9]{10}$/.test(msg.round) ? msg.round : undefined;
       const first = room.first && msg.t === '_start' && msg.round === room.first.round;
-      if (first || live !== room.live) {
+      // A proposal authorizes exactly the phones shown, including watchers.
+      if (first && guarded) {
+        const {roster, revision} = room.first;
+        if (revision !== room.revision || !roster || roster.length !== open.length ||
+            !roster.every(id => open.some(o => o.id === id))) return this.retirePreview();
+        room.receipt = room.first;
+      }
+      const retire = room.receipt && (msg.t === '_lobby' || msg.round !== room.receipt.round);
+      if (retire) delete room.receipt;
+      if (first || retire || live !== room.live) {
         if (first) delete room.first;
         room.live = live;
         delete room.carry;
@@ -355,6 +378,7 @@ export class Room {
     if (me.was) return; // still the round of a host that is one no more (#875)
     if (me.id === room.host) {
       for (const o of open) if (o.id !== me.id && (!msg.to || o.id === msg.to)) send(o.ws, data);
+      if (room.receipt && msg.t === '_start' && !msg.to) await this.peers();
     } else {
       msg.from = me.id;
       const text = JSON.stringify(msg);
@@ -464,6 +488,7 @@ export class Room {
       const { ws, ...att } = o;
       ws.serializeAttachment({ ...att, was: o.id !== id });
     }
+    delete room.receipt;
     room.host = id;
     room.movedAt = now;
     room.listed = false; // the new host lists it again
@@ -484,6 +509,8 @@ export class Room {
       host: room.host,
       ...(room.instance ? {instance:room.instance} : {}),
       ...(room.solo ? {solo:room.solo} : {}),
+      ...(room.receipt ? {receipt:room.receipt} : {}),
+      ...(room.revision ? {revision:room.revision} : {}),
       ...(room.first ? {first:room.first} : {}),
       ...(room.game ? { game: room.game } : {}),
       ...(room.v ? { v: room.v } : {}),

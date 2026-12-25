@@ -98,6 +98,8 @@ class Relay:
         if me not in room["members"] and len(room["members"]) >= seats:
             close(ws, 4001, "Huone on täynnä")
             return
+        if room["game"] in ("last-signal", "palikkamaa") and me != room["host"]:
+            room["revision"] = room.get("revision", 0) + 1
         room["members"][me] = name
         old = room["socks"].get(me)
         room["socks"][me] = ws
@@ -123,6 +125,8 @@ class Relay:
         if msg.get("t") == "_share" and me == room["host"] and room.get("solo"):
             room["first"] = dict(solo=room.pop("solo"), round=msg["round"],
                                  players=[dict(id=i, name=room["members"][i]) for i in msg["ids"]])
+            if "revision" in msg:
+                room["first"].update(roster=msg["roster"], revision=msg["revision"])
             self.peers(room)
             return
         if msg.get("t") == "hello" and me in self.slow:
@@ -174,6 +178,9 @@ class Relay:
             for other, ws in list(room["socks"].items()):
                 if other != me and (not msg.get("to") or msg["to"] == other):
                     ws.send(text)
+            if msg.get("t") == "_start" and "revision" in room.get("first", {}):
+                room["receipt"] = room.pop("first")
+                self.peers(room)
         else:
             msg["from"] = me
             host = room["socks"].get(room["host"])
@@ -188,7 +195,7 @@ class Relay:
     def peers(self, room):
         msg = {"t": "peers", "host": room["host"], "members": [
             {"id": i, "name": n, "on": i in room["socks"]} for i, n in room["members"].items()]}
-        for field in ("solo", "first", "instance"):
+        for field in ("solo", "first", "instance", "revision", "receipt"):
             if room.get(field):
                 msg[field] = room[field]
         if room["game"]:
