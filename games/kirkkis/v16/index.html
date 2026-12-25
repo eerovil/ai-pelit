@@ -25,7 +25,7 @@
   #vika{margin:0;font-size:14px;font-weight:700;color:#a4552a;max-width:320px}
   #vika[hidden]{display:none}
   .row button:active{transform:translateY(3px);box-shadow:none}
-  .row button.next{outline:4px solid #f2c94c;outline-offset:2px}
+  .row button.next,#multi.next{outline:4px solid #f2c94c;outline-offset:2px}
   #total{margin:4px 0 0;font-size:14px;color:#8a7658}
   .help{margin:4px 0 0;font-size:13px;line-height:1.45;color:#7d6a4c;max-width:320px}
   #maps{display:flex;gap:6px;justify-content:center;margin-top:4px}
@@ -85,7 +85,7 @@
   <p class="help long"></p>
   </div>
 </div>
-<script src="../../../rooms.js" data-game="kirkkis" data-min="2" data-max="8"></script>
+<script src="../../../rooms.js" data-game="kirkkis" data-min="2" data-max="8" data-resume-stream></script>
 <!-- v9 (#337): aanet-4, without the crowd sounds (applause, shouting, "ooh", the cheer)
      and with the loudest sounds quieter -->
 <!-- v11 (#355): aanet-5, where the sounds Eero found too loud are softer or swapped for softer ones -->
@@ -96,9 +96,17 @@
 <script src="../../../lib/grafiikka-3/grafiikka.js"></script>
 <script src="../../../lib/asut3d-1/asut3d.js"></script>
 <script src="draw3d.js"></script>
+<!-- v16 (#988): friends watch a solo round and play from the next one -->
+<script src="../../../lib/pelikaverit-1/menu.js"></script>
+<script src="../../../lib/vuorokaverit-2/view.js"></script>
+<script src="watch.js"></script>
 <script>
 'use strict';
 const R = window.AiPelitRooms; // the shared room library (public/rooms.js)
+// v16 (#988): a solo round may have a private room beside it, for friends who watch. That is no round
+// with friends: the rules, the pauses and the messages below ask these, not the room library.
+const inRound = () => R.inRoom && !R.soloSession;
+const hosting = () => R.isHost && !R.soloSession;
 const c = document.getElementById('c'), x = c.getContext('2d');
 const menu = document.getElementById('menu');
 
@@ -469,7 +477,7 @@ const gen = n => /[aeiouyäö]$/i.test(n) ? n + 'n' : n + 'in';
 
 // Something the players should hear about. The phone running the round passes it on to the others,
 // and each phone tells it from its own player's side ("Sinut nähtiin!" or "Näit Ainon!").
-function happen(ev) { if (R.isHost) events.push(ev); show(ev); }
+function happen(ev) { if (hosting()) events.push(ev); show(ev); }
 // v12 (#480): the round itself moved or stopped someone (the seeker back to the base, a tagged one frozen), so the
 // spots heard before no longer say where they are, and a friend's spots still carry the friend's last stamp until
 // their phone sends again. Forget them: the newest spot the round has is drawn as it is, and the next one starts
@@ -567,7 +575,7 @@ function setupRound(who) {
   });
   seeker.a = Math.atan2(BASE.y - seeker.y, BASE.x - seeker.x); // face the base, eyes shut
   pickSpots();
-  phase = 'count'; timer = M().count; msg = ''; msgT = 0; letGo(); prints = [];
+  phase = 'count'; timer = M().count; msg = ''; msgT = 0; letGo(); prints = []; shownNow = null;
   show(['count', 0]);
   menu.classList.add('hidden');
 }
@@ -678,7 +686,7 @@ function allSaved(h) {
 function end() {
   // As in the playground, the first one caught seeks next; in Hippa, whoever is it.
   roundOver(mode === 'hippa' ? seeker : firstCaught || seeker);
-  if (R.isHost) {
+  if (hosting()) {
     hostSend();
     // Every phone in the round gets its end, one away at the time too when it is back (deliver()).
     R.deliver(Object.assign(roundMsg('kfin'), { next: people.indexOf(nextSeeker) }));
@@ -884,7 +892,7 @@ function yardSound(distance, bush, sprinting) {
   }
 }
 // The counting seeker, the one just tagged, and a phone that cannot show the yard now stand still.
-const canMove = () => racing() && G3D.ok && !R.watching && !(R.inRoom && R.paused) && !(seeker === player && (player.st === 'count' || player.freeze > 0));
+const canMove = () => racing() && G3D.ok && !R.watching && !(inRound() && R.paused) && !(seeker === player && (player.st === 'count' || player.freeze > 0));
 function movePlayer(dt) {
   const oldX = player.x, oldY = player.y, sprinting = player.spr;
   player.moving = 0; player.spr = false;
@@ -907,7 +915,7 @@ function movePlayer(dt) {
 c.addEventListener('pointerdown', e => {
   unlock();
   // Alone, a phone that lost its 3D picture goes back to the menu with a tap.
-  if (racing() && !R.inRoom && G3D.ready && !G3D.ok) return showMenu();
+  if (racing() && !inRound() && G3D.ready && !G3D.ok) { R.detachSolo(); return showMenu(); }
   if (!racing()) return;
   const r = c.getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top;
   const f = { id: e.pointerId, ox: px, oy: py, x: px, y: py };
@@ -938,8 +946,8 @@ function step(dt) {
   if (msgT > 0) msgT -= dt;
   if (!racing()) return;
   listen(dt);
-  if (R.inRoom && !R.isHost) return guestStep(dt);
-  if (R.isHost) {
+  if (inRound() && !R.isHost) return guestStep(dt);
+  if (hosting()) {
     hostTick(dt);
     if (R.paused && phase !== 'end') return;
   }
@@ -1013,9 +1021,9 @@ const baseGame = () => mode === 'kirkkis';
 // Where a spot of the yard, h metres up, is on the screen: { x, y, d (metres away) }. Outside the
 // picture it is a place at the edge, up for ahead and down for behind, with `a` the way it points.
 function spotOn(p, h) {
-  const q = G3D.project(p.x, p.y, h);
+  const q = p.edge === undefined && G3D.project(p.x, p.y, h); // edge: all a viewer knows of a sound outside the picture (v16)
   if (q && q.x > 22 && q.x < W - 22 && q.y < H + 60) return { x: q.x, y: Math.max(safeT + 82, Math.min(H - safeB - 24, q.y)), d: q.d };
-  const a = Math.atan2(p.y - player.y, p.x - player.x) - player.a - Math.PI / 2;
+  const a = p.edge ?? Math.atan2(p.y - player.y, p.x - player.x) - player.a - Math.PI / 2;
   const top = safeT + (wide ? 92 : 140), low = H - safeB - (wide ? 62 : 110), cx = W / 2, cy = (top + low) / 2, dx = Math.cos(a), dy = Math.sin(a);
   const k = Math.min((cx - 38) / Math.max(1e-6, Math.abs(dx)), (low - top) / 2 / Math.max(1e-6, Math.abs(dy)));
   let px = cx + dx * k;
@@ -1094,10 +1102,10 @@ function drawNotice(text, sub) {
 // 3D yard hides people, no rule does. Only someone deep in a bush stays unseen, as the leaves are hollow.
 const inBush = p => bushAt(p.x, p.y) && !canSee(player, p);
 // The camera looks from above, so a low wall covers someone only where it reaches the line to their head.
-function overLow(p) {
+function overLow(p, up = 1.25) {
   const c = G3D.cam.position, n = Math.ceil(Math.hypot(p.x - c.x, p.y - c.z) / 0.1);
   for (let i = 1; i < n; i++) {
-    const t = i / n, px = c.x + (p.x - c.x) * t, py = c.z + (p.y - c.z) * t, h = c.y + (1.25 - c.y) * t;
+    const t = i / n, px = c.x + (p.x - c.x) * t, py = c.z + (p.y - c.z) * t, h = c.y + (up - c.y) * t;
     if (SOLIDS.some(s => (s.r ? Math.hypot(px - s.x, py - s.y) < s.r
       : px > s.x && px < s.x + s.w && py > s.y && py < s.y + s.h) && h <= G3D.topOf(s))) return false;
   }
@@ -1105,7 +1113,7 @@ function overLow(p) {
 }
 const cameraSees = p => !inBush(p) && spotOn(p, 1).a === undefined && overLow(p);
 const NO3D = 'Puhelimesi ei osaa piirtää 3D-kuvaa';
-let menuMap = '';
+let menuMap = '', shownNow = null; // shownNow: whose name or sign the last picture had, null before a round's first one
 function draw() {
   x.setTransform(DPR, 0, 0, DPR, 0, 0); x.clearRect(0, 0, W, H);
   const snap = camSnap, playing = racing();
@@ -1118,12 +1126,12 @@ function draw() {
   menuMap = '';
   if (!G3D.ok) {
     return drawNotice(G3D.failed ? NO3D : G3D.lost ? '3D-kuva katkesi. Palautetaan…' : 'Ladataan 3D-maailmaa…',
-      R.inRoom ? 'Muut pelaavat. Pääset pois vasemman yläkulman napista.' : G3D.ready ? 'Napauta: takaisin valikkoon' : '');
+      inRound() ? 'Muut pelaavat. Pääset pois vasemman yläkulman napista.' : G3D.ready ? 'Napauta: takaisin valikkoon' : '');
   }
   camSnap = false;
   // Everyone stands in the yard; a name and a sign are for those the player's eyes or the picture find.
-  const shown = people.filter(p => p === player || canSee(player, p) || (!snap && cameraSees(p)));
-  G3D.draw(people.filter(p => !inBush(p)), frameDt, snap, shown);
+  const shown = shownNow = soloView.viewing ? soloView.shown() : people.filter(p => p === player || canSee(player, p) || (!snap && cameraSees(p)));
+  G3D.draw(soloView.viewing ? soloView.figures() : people.filter(p => !inBush(p)), frameDt, snap, shown);
   if (phase === 'count' && seeker === player) {
     x.fillStyle = '#0c0f1a'; x.fillRect(0, 0, W, H);
     x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#fff';
@@ -1264,8 +1272,17 @@ function loading() {
   if (now === told) return;
   told = now;
   const v = document.getElementById('vika'); v.textContent = now; v.hidden = !now;
-  for (const id of ['hide', 'seek', 'multi']) document.getElementById(id).disabled = !!now;
+  for (const id of ['hide', 'seek', 'multi']) document.getElementById(id).disabled = !!now || R.sharing;
   roomControls();
+}
+// Friends who watched wait for the next round: the button for playing with friends starts it with them.
+function together() {
+  const w = soloView.waiting, b = document.getElementById('multi');
+  const now = R.sharing ? 'Yhdistetään…' : w.length ? `▶ Pelaa yhdessä: ${w.length > 1 ? w.length : w[0].name} odottaa` : '👥 Pelaa kavereiden kanssa';
+  if (b.textContent !== now) b.textContent = now;
+  // One button is lit: this one, or the part the last round names for the player.
+  for (const [id, on] of [['multi', w.length], ['hide', !w.length && played && nextSeeker && nextSeeker !== player], ['seek', !w.length && played && nextSeeker === player]])
+    document.getElementById(id).classList.toggle('next', !!on);
 }
 // Who seeks (or is it) next, in the words of the game just played.
 function nextLine() {
@@ -1276,10 +1293,8 @@ function nextLine() {
 // The parts of the menu that follow the game picked: its buttons, help and tally.
 function menuMode() {
   mode = soloMode;
-  const m = MODES[soloMode], hideB = document.getElementById('hide'), seekB = document.getElementById('seek');
-  [hideB.textContent, seekB.textContent] = m.roles;
-  hideB.classList.toggle('next', played && !!nextSeeker && nextSeeker !== player);
-  seekB.classList.toggle('next', played && nextSeeker === player);
+  const m = MODES[soloMode];
+  [document.getElementById('hide').textContent, document.getElementById('seek').textContent] = m.roles;
   document.getElementById('sub').textContent = m.sub;
   document.querySelector('.help.short').textContent = m.short;
   document.querySelector('.help.long').textContent = m.long;
@@ -1326,11 +1341,15 @@ function pickSolo(id) {
   mapButtons(mapsEl, soloMap, pickSolo);
 }
 mapButtons(mapsEl, soloMap, pickSolo);
-document.getElementById('hide').addEventListener('click', () => { unlock(); newRound('hide'); });
-document.getElementById('seek').addEventListener('click', () => { unlock(); newRound('seek'); });
+const alone = role => { unlock(); newRound(role); R.beginSolo(); };
+document.getElementById('hide').addEventListener('click', () => alone('hide'));
+document.getElementById('seek').addEventListener('click', () => alone('seek'));
 // After the end screen: the menu, or with friends the room with this phone's result.
 function afterRound() {
-  if (!R.inRoom) return showMenu();
+  if (!inRound()) {
+    phase = 'done'; soloView.finish(lastRes[0]); // the friends watching see the end too
+    return showMenu();
+  }
   phase = 'room'; letGo();
   R.note(nextLine());
   R.backToRoom(...lastRes);
@@ -1365,6 +1384,8 @@ function roundMsg(t) {
 
 R.on('start', s => {
   menu.classList.add('hidden');
+  if (soloView.viewing) { phase = 'wait'; return letGo(); } // watch.js draws what the player's phone sends
+  roomCode = R.code; // a room that grew from a solo round is not a new one at its next `peers`
   if (s.host) return hostStart(s);
   // A guest waits for the host's round (kr), or for the end of a round it missed (kfin).
   rid = s.round; overStart = s.over; castRound = ''; phase = 'wait'; letGo();
@@ -1387,13 +1408,14 @@ R.on('message', (m, from) => {
   else if (m.t === 'kfin') guestEnd(m);
 });
 // The host: a phone in the round is back (a reload, a dropped connection), and gets the round as it is.
-R.on('hello', id => { if (phase === 'count' || phase === 'seek') R.send(roundMsg('kr'), id); });
+R.on('hello', id => { if (!R.soloSession && (phase === 'count' || phase === 'seek')) R.send(roundMsg('kr'), id); });
 R.on('continue', ids => { for (const p of people) if (p.id && ids.includes(p.id) && p.ctrl === 'remote') botTakes(p); });
 R.on('back', id => {
   const p = people.find(q => q.id === id);
   if (p && p.ctrl === 'bot') { p.ctrl = 'remote'; bots = bots.filter(b => b !== p); p.tr.reset(); p.ts = null; }
 });
 R.on('peers', members => {
+  if (R.soloSession || R.watchingSolo) return;
   // A new room starts from the beginning: nobody seeks next yet.
   if (roomCode !== R.code) { roomCode = R.code; useSolo(); played = false; nextSeeker = null; }
   if (!played) R.note(members.filter(m => m.on).length < FILL ? 'Tyhjät paikat täyttävät tietokonepelaajat.' : '');
@@ -1403,7 +1425,7 @@ R.on('leave', () => {
   useSolo(); played = false; nextSeeker = null; msgT = 0; rid = castRound = roomCode = '';
   showMenu();
 });
-R.on('menu', showMenu);
+R.on('menu', () => { if (!R.soloSession) showMenu(); });
 
 // ----- On the host -----
 // The cast: the phones in the round (up to eight, v10), then computer players up to five.
@@ -1418,7 +1440,7 @@ function hostStart(s) {
   loadMap(roomMap); mode = roomMode;
   people = cast; player = cast.find(p => p.isPlayer); bots = cast.filter(p => p.ctrl === 'bot');
   // The first one caught last round seeks; the first round, a phone picked at random.
-  const next = nextSeeker && cast.find(p => (nextSeeker.id ? p.id === nextSeeker.id : !p.id && p.name === nextSeeker.name));
+  const next = nextSeeker && cast.find(p => (nextSeeker === SOLO[0] ? p === player : nextSeeker.id ? p.id === nextSeeker.id : !p.id && p.name === nextSeeker.name));
   rid = s.round; events = []; sendT = 0;
   setupRound(next || cast[Math.floor(Math.random() * humans)]);
   R.send(roundMsg('kr'));
@@ -1510,7 +1532,8 @@ const roomEl = document.createElement('div');
 function roomControls() {
   roomEl.replaceChildren();
   roomEl.style.cssText = 'display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin-top:6px';
-  if (!R.inRoom) return;
+  if (!inRound() || R.watchingSolo) return;
+  if (!roomEl.isConnected) R.extra(roomEl); // watching puts its result in this place
   if (told) { const t = document.createElement('p'); t.style.cssText = 'margin:0;width:100%;font-weight:800'; t.textContent = G3D.failed ? told + ' Joku toinen voi tehdä huoneen.' : told; roomEl.append(t); }
   if (!R.isHost) { const t = document.createElement('p'); t.style.margin = '0'; t.textContent = 'Huoneen tekijä valitsee pelin ja kentän.'; roomEl.append(t); return; }
   const modesEl = document.createElement('div'), mapsBox = document.createElement('div');
@@ -1529,19 +1552,27 @@ function roomControls() {
 }
 R.extra(roomEl);
 R.on('peers', roomControls);
-document.getElementById('multi').addEventListener('click', () => { unlock(); roomMode = soloMode; roomControls(); R.open(); });
+document.getElementById('multi').addEventListener('click', () => {
+  unlock(); roomMode = soloMode;
+  if (!soloView.waiting.length) { roomControls(); return soloView.room(); }
+  roomMap = soloMap;
+  // No shared round came of it: the menu stays, for another go or a round alone.
+  soloView.share(() => { document.getElementById('info').textContent = 'Kaverin kanssa ei päästy alkuun. Voit pelata yksin.'; told = null; return false; });
+});
 
 let last = performance.now();
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now; frameDt = dt;
   // Once the player is out, the rest of the round plays out faster (alone only: friends still play).
-  const out = !R.inRoom && phase === 'seek' && player.role === 'hider' && !active(player);
+  const out = !inRound() && phase === 'seek' && player.role === 'hider' && !active(player);
   loading();
   // Alone, the round waits for the picture. In a room it goes on for the others; but a host whose phone
   // cannot draw at all takes everyone back to the room before the first search begins.
-  if (R.inRoom || !racing() || G3D.ok) for (let i = 0; i < (out ? 3 : 1); i++) step(dt);
+  together();
+  if (soloView.viewing) soloView.frame();
+  else if (inRound() || !racing() || G3D.ok) for (let i = 0; i < (out ? 3 : 1); i++) step(dt);
   if (G3D.failed && R.isHost && phase === 'count' && seekLeft === null && R.canStop) R.stopRound();
-  if ((phase === 'count' || phase === 'seek') && !(R.inRoom && R.paused)) {
+  if ((phase === 'count' || phase === 'seek') && !(inRound() && R.paused)) {
     if (!forestLoop) forestLoop = window.AiPelitTausta?.loop('forest');
   } else {
     forestLoop?.stop(); forestLoop = null; stride = 0;

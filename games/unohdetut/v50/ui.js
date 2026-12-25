@@ -435,7 +435,11 @@ function storyArrow(g,lo,previous,dt,door) {
   const xBound=x=>clamp(x,34,W-34), yBound=y=>clamp(y,lo,H-(LAND?70:190));
   if(way===goal || way.x===goal.x && way.z===goal.z) {
     const p=G3D.project(goal.x,2.7,goal.z);
-    if(p && p[1]<=H-190 && xBound(p[0])===p[0] && yBound(p[1])===p[1])
+    // In landscape the goal can sit below the portrait cutoff, between the controls.
+    if(p && xBound(p[0])===p[0] && yBound(p[1])===p[1] &&
+       (!LAND || buttons().every(b=>Math.hypot(b.x-p[0],b.y-p[1])>b.r+24) &&
+        (!stick || Math.hypot(stick.x0-p[0],stick.y0-p[1])>STICK*1.25+24 &&
+                   Math.hypot(stick.x-p[0],stick.y-p[1])>46)))
       return {x:p[0],y:p[1]+Math.sin(g.t*4)*4,a:Math.PI/2,drop:true};
   }
   const dx=way.x-h.x,dz=way.z-h.z,len=Math.max(1,Math.hypot(dx,dz));
@@ -458,7 +462,7 @@ function elkLesson(f,h) {
   const gold='#ffda55', blue='#76efff';
   if(f.st==='stun') {
     const p=G3D.project(f.x,f.kind==='hirvi'?3.8:2.8,f.z);
-    if(p) for(let i=0;i<3;i++) {
+    if(p && !(f.kind==='hirvi' && FightView.stunMarked)) for(let i=0;i<3;i++) {
       const t=game.t*4+i*TAU/3;
       text('★',p[0]+Math.cos(t)*28,p[1]+Math.sin(t)*9,20,gold,'center');
     }
@@ -495,7 +499,7 @@ function elkLesson(f,h) {
   }
   if(f.st==='wind') return {label:'Väistä tömäys!',dodge:f.t<.42 && Math.hypot(f.x-h.x,f.z-h.z)<STOMP+.2};
   if(f.st==='act') return {label:'Ryntäys'};
-  return {label:'Hiiden hirvi · kova kuori'};
+  return {label:'Houkuttele hirvi päin puuta'};
 }
 function barkShield(x,y) {
   cx.save();
@@ -508,18 +512,20 @@ function barkShield(x,y) {
   cx.restore();
 }
 let lastStoryArrow;
-function hud(dt) {
+function hud(dt,refresh=false) {
   ageMessage(dt);
+  if(refresh) Satchel.refresh(dt,true);
+  else if(game) Satchel.present(dt);
   const guidance=game?ElkTrail.frame(game,game.heroes[0],dt):1;
   cx.setTransform(DPR, 0, 0, DPR, 0, 0); cx.clearRect(0, 0, W, H);
   if (G3D.failed) { text('Tämä puhelin ei osaa piirtää 3D:tä.', W / 2, H / 2, 17, '#fff', 'center'); return; }
   if (mode === 'menu' || mode === 'card') return;
   const h = game.heroes[0], top = SAFE.t + 16, bw = Math.min(190, W - SAFE.l - SAFE.r - 246), bx = SAFE.l + 80;
   bar(bx, top, bw, 13, h.hp / h.maxHp, h.hp / h.maxHp > 0.3 ? '#e2475a' : '#ff8a3c');
-  bar(bx, top + 21, bw, 5, h.xp / xpFor(h.lvl), '#ffd45a'); text('Taso ' + h.lvl, bx + bw, top + 40, 13, '#ffe9a8', 'right');
+  bar(bx, top + 21, bw, 5, h.xp / xpFor(h.lvl), '#ffd45a'); if(Satchel.counts) text('Taso ' + h.lvl, bx + bw, top + 40, 13, '#ffe9a8', 'right');
   if (mode === 'talk') IlpoScene.overlay(dt,h);
   if (mode === 'talk' || mode === 'bag') return;
-  const boss = game.foes.find(f => KIND[f.kind].boss && f.awake && Land.permits(game,f)), y0 = LAND ? top + 6 : top + 86;
+  const boss = Satchel.boss, y0 = LAND ? top + 6 : top + 86;
   lastStoryArrow=IlpoScene.handing || boss || game.chapter===1 && foeClose()?null:storyArrow(game,y0+30,lastStoryArrow,dt);
   IlpoScene.overlay(dt,h);
   const woods=game.chapter===13 && Land.here(game)==='13:lehto' && Chapters.get(13);
@@ -556,20 +562,20 @@ function hud(dt) {
   }
   for (const f of game.foes) if (f.hp < f.maxHp && !KIND[f.kind].boss) { const q = G3D.project(f.x, 2.2, f.z); if (q) bar(q[0] - 18, q[1], 36, 4, f.hp / f.maxHp, '#ff7a5c'); }
   for(const f of game.foes) if(!KIND[f.kind].boss && f.st==='stun') elkLesson(f,h);
-  let dodgeCue=false;
-  // A throw can start beyond either short edge. Point from the hero
-  // throughout the wind-up, even if the source is behind a control.
-  if(game.chapter===1) for(const f of game.foes) {
-    if(f.st!=='wind' || !f.awake || !Land.permits(game,f) ||
-       Math.hypot(f.x-h.x,f.z-h.z)>KIND[f.kind].see) continue;
-    if(f.kind!=='hirvi' && f.t<=.48) dodgeCue=true;
-    const source=G3D.project(f.x,1,f.z),foot=G3D.project(h.x,0,h.z);
-    if(!foot || !source) continue;
-    const angle=Math.atan2(source[1]-foot[1],source[0]-foot[0]);
-    const d=Math.min(68,Math.hypot(source[0]-foot[0],source[1]-foot[1])*.6);
+  const warnings=FightView.markers(h);
+  let dodgeCue=warnings.dodge;
+  for(const {x,y,angle,star} of warnings.marks) {
+    if(star) text('★',x,y,20,'#ffda55','center');
     cx.save();
-    cx.translate(foot[0]+d*Math.cos(angle),foot[1]+d*Math.sin(angle));
+    cx.translate(x,y);
     cx.rotate(angle);
+    if(star) {
+      cx.beginPath(); cx.moveTo(9,-7); cx.lineTo(15,0); cx.lineTo(9,7);
+      cx.strokeStyle='#411428'; cx.lineWidth=5; cx.stroke();
+      cx.strokeStyle='#ffda55'; cx.lineWidth=3; cx.stroke();
+      cx.restore();
+      continue;
+    }
     cx.beginPath(); cx.moveTo(13,0); cx.lineTo(-7,-10); cx.lineTo(-7,10); cx.closePath();
     cx.strokeStyle='#411428'; cx.lineWidth=4; cx.stroke();
     cx.fillStyle='#ff4933'; cx.fill();
@@ -713,13 +719,13 @@ function renderFrame(d,now) {
 }
 function frame(now) {
   if (!window.HOLD) {
+    if(now-last>800) { Satchel.suspend(); last=now; }
     const d = clamp((now - last) / 1000 || 0,0,.1); last = now; acc += d;
     while (acc >= DT) { acc -= DT; renderStep(DT); }
     WorldLink.draw();
     IlpoScene.frame(d);
     if (G3D.ready) renderFrame(d,now);
-    hud(d);
-    Satchel.refresh(d);
+    hud(d,true);
   }
   requestAnimationFrame(frame);
 }

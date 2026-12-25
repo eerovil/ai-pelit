@@ -107,6 +107,13 @@
       "note": "Kirkkis on nyt 3D: katsot pihaa pelaajan takaa ja käännät katsetta oikealla peukalolla.",
       "request": "Muutetaan kirkkis peli 3dksi. Sama moottori kuin uusimmissa 3d peleis",
       "issue": "eerovil/ai-pelit#973"
+    },
+    {
+      "n": 16,
+      "date": "2026-12-26",
+      "note": "Kaveri voi katsoa yksinpeliäsi ja tulla mukaan seuraavaan kierrokseen.",
+      "request": "Watch solo Kirkkis from the host's view and play the next round together. Let friends watch an ongoing solo round using Liity, then play together from the next full round.",
+      "issue": "eerovil/ai-pelit#988"
     }
   ]
 }
