@@ -41,7 +41,7 @@ class Pilot(FriendsApi):
         for invite in s['invites']:
             invite['instance'] = self.instance
         for f in s['friends']:
-            if f['game'] == 'kameleontti' and self.sessions.get(self.by_pid(f['pid'])):
+            if f['game'] in ('kameleontti', 'myyrajahti') and self.sessions.get(self.by_pid(f['pid'])):
                 f['ready'], f['room'] = bool(f['room']), None
             f['phase'] = self.phases.get(self.by_pid(f['pid']))
             f['solo'] = self.sessions.get(self.by_pid(f['pid']))
@@ -54,10 +54,12 @@ class Pilot(FriendsApi):
 
 @pytest.fixture
 def pilot(site, browser):
+    shutil.copytree(ROOT / 'games/myyrajahti', site.games / 'myyrajahti')
     shutil.copytree(ROOT / 'games/kameleontti', site.games / 'kameleontti')
     shutil.copytree(ROOT / 'games/myrskysaari', site.games / 'myrskysaari')
     site.build()
     api, relay = Pilot(), Relay()
+    api.relay = relay
     relay.lead = True
     errors, pages = [], []
 

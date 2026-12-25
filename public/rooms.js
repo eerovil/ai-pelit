@@ -624,6 +624,8 @@
       beginRound(m.first.players, m.first.round);
       activityChanged();
     } else if (localPlay) {
+      // A viewer still listening need not greet us again after an offline finish.
+      if (atResults && reconnecting) sendRaw({t:'_wait'});
       if (sharing && reconnecting) sendRaw({t:'_share', solo:localPlay, round:sharing, ids:seats});
       activityChanged();
     }
