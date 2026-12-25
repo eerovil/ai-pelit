@@ -3406,7 +3406,12 @@ def test_companions_ribbon_and_damage_spacing(page):
       draw();
       other.a=f.a=-3;
       const mid=draw();
-      f.st='wind'; f.t=.01; f.t0=.5; f.dx=1; f.dz=0;
+      wind(f,.5,1,0); f.t=.01;
+      const ice=Object.assign(newFoe('halla',h.x,h.z-4,1),{life:'ice'});
+      wind(ice,.6,1,0);
+      game.foes.push(ice);
+      draw();
+      FOE.halla(game,ice,h,4,0,1,.02,KIND.halla);
       other.swing=.25; other.a=0;
       const attack=draw();
       for(let i=0;i<6;i++)draw();
@@ -3434,9 +3439,24 @@ def test_companions_ribbon_and_damage_spacing(page):
     assert 3 < got['mid']['friends'][0] < 3.3
     assert 3 < got['mid']['foes'][0][0] < 3.3
     assert got['attack']['friends'][0] == 0 and got['attack']['foes'][0][0] > 1.56
+    assert got['attack']['foes'][1][0] == 0
     assert got['recoil'] < got['crouch'] < -.2
     assert got['strips'] == [[-1, 0, 6]] * 2
     xs = sorted(got['xs'])
     assert len(xs) == 3 and min(b-a for a,b in zip(xs,xs[1:])) > 20
     assert all(n == 0 if real else n >= 3 for real,n in got['shadows'])
     assert not got['shadows'][-1][0]
+
+
+def test_grouped_villagers_keep_casting_shadows(page):
+    start(page)
+    casters = page.evaluate("""()=>{
+      window.HOLD=true;
+      let t=performance.now();
+      for(let i=0;i<150;i++){
+        G3D.draw(game,.05,t+=50);
+        const info=G3D.info();
+        if(info.pr===.75 && info.shadows) return G3D.motion().groupedCasters;
+      }
+    }""")
+    assert casters and all(casters)

@@ -709,7 +709,9 @@ window.THREE_LIB.then(T => {
         ...m.position.toArray(),...m.scale.toArray(),m.rotation.x,m.rotation.y,m.rotation.z
       ])));
       joint.remove(...parts);
-      joint.add(new T.Mesh(cache.get(name),solid));
+      const part=new T.Mesh(cache.get(name),solid);
+      part.castShadow=parts[0].castShadow;
+      joint.add(part);
     }
   }
   // Keep the displayed heading independent of the action and of the Euler
@@ -1053,7 +1055,8 @@ window.THREE_LIB.then(T => {
     b.scale.setScalar(f.kind==='velka'?1.6:f.kind==='salpa'?2:f.kind==='louhi'?2.35:f.kind==='valkosiipi'||f.giant?1.45:1);
     b.position.set(f.x, f.kind === 'halla' ? 0.25 + Math.sin(t * 3 + f.x0) * 0.12 : 0, f.z);
     const directed=(f.st==='wind' || f.st==='act') && (f.dx || f.dz);
-    face(b,directed?Math.atan2(f.dx,f.dz):f.a,directed);
+    // Ice throwers keep aiming after the first wind-up vector is set.
+    face(b,f.a,directed);
     recoil(b,f,dt);
     b.visible=true;
     const wind=f.st==='wind'?ease(1-f.t/f.t0):0;
@@ -1649,6 +1652,8 @@ window.THREE_LIB.then(T => {
     friends:friends.map(o=>o.rotation.y),
     foes:[...beasts.values()].map(o=>[o.facing?.yaw,o.userData.body.rotation.x,o.userData.body.position.z]),
     ribbon:trail.visible?trailGeo.drawRange.count:0,
+    groupedCasters:villagers.filter(f=>f.visible && f.compact).flatMap(f=>
+      Object.values(f.userData.joints).flatMap(j=>j.children.filter(m=>m.material===solid).map(m=>m.castShadow))),
     shadowCount,heading:hero.rotation.y,x:hero.position.x,run:hero.motion?.speed,arrow:arrows[0].position.x,
     chimneys:smoke.count/6,plume:smoke.instanceMatrix.array[13],
     contacts:[...beasts].filter(([,b])=>b.userData.contact).map(([id])=>id),
