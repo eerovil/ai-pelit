@@ -134,9 +134,7 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
       cam.coordinateSystem,cam.reversedDepth);
     for(const {place} of chunks.values()) for(const o of place.children) {
       if(!o.userData.band) continue;
-      if(!o.boundingBox) {
-        o.computeBoundingBox();
-      }
+      if(!o.boundingBox) o.computeBoundingBox();
       o.visible=view.intersectsBox(o.boundingBox);
     }
   }
@@ -144,7 +142,7 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
   // Compare projected trunk-to-tip segments with the actors and the
   // full footprint of an attack, including the first frame of wind-up.
   let faded=0;
-  function clearView(g,chunks,cam,h) {
+  function clearView(g,chunks,cam,h,dt) {
     faded=0;
     const boxes=[];
     function protect(x,z,r,height) {
@@ -162,6 +160,13 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
     for(const f of g.foes) {
       if(f.hp<=0 || Math.abs(f.z-h.z)>25) continue;
       protect(f.x,f.z,KIND[f.kind].r+.25,2.25);
+      if(f.kind==='hirvi' && (f.st==='wind' || f.st==='act' && f.move==='charge' && f.t>0)) {
+        if(f.move==='stomp') protect(f.x,f.z,STOMP+.5,.1);
+        else {
+          const length=elkPath(g,f,f.st==='wind'?null:14*f.t).length;
+          for(let d=0;d<=Math.ceil(length);d++) protect(f.x+d*f.dx,f.z+d*f.dz,1.65,.1);
+        }
+      }
       if(f.st!=='wind') continue;
       if(f.kind==='kanto') protect(f.x,f.z,SLAM+.5,.1);
       if(f.kind==='susi') for(let i=0;i<=4;i++) protect(f.x+i*f.dx,f.z+i*f.dz,1,.1);
@@ -172,6 +177,10 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
       const data=o.instanceColor.array;
       for(let i=0;i<part.length;i++) {
         const [x,z,width,,height]=part[i];
+        if(Math.abs(x-h.x)>32 || Math.abs(z-h.z)>24) {
+          if(data[i*3]!==1) { data[i*3]=1; o.instanceColor.needsUpdate=true; }
+          continue;
+        }
         v.set(x,0,z).project(cam);
         const base=v.y,bx=v.x;
         v.set(x,5.4*height,z).project(cam);
@@ -189,13 +198,14 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
           amount=Math.min(amount,ease((Math.max(across,above+.78)-.72)/.28));
         }
         if(amount<1) faded++;
-        const coverage=Math.fround(.12+.88*amount);
+        // Do not delay a new warning. Ease back when its footprint vanishes.
+        const coverage=Math.fround(Math.min(.12+.88*amount,data[i*3]+dt*4));
         if(data[i*3]!==coverage) { data[i*3]=coverage; o.instanceColor.needsUpdate=true; }
       }
     }
   }
-  function frame(g,cam,h,chunks) {
-    clearView(g,chunks,cam,h);
+  function frame(g,cam,h,chunks,dt) {
+    clearView(g,chunks,cam,h,dt);
     snowLight(g,h);
   }
 
