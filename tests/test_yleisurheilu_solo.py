@@ -10,8 +10,8 @@ from test_myrskysaari_v11_join import pilot  # noqa: F401
 EVENTS = dict(keihas=24, kuula=17, moukari=19, saappaanheitto=6, pituushyppy=24,
               makihyppy=17, korkeushyppy=20, seivashyppy=21)
 ACTION = dict(keihas='throwNow(-1,9,36)', kuula='throwNow(1,0,38)', moukari='throwNow(0,22)',
-              saappaanheitto='throwNow(-.6,18,-1)', pituushyppy='jumpNow(-.1,9,24)',
-              makihyppy='takeOff()', korkeushyppy='takeOff(1.5,8)', seivashyppy='vaultNow(TAKEOFF,9,.9,.65)')
+              saappaanheitto='throwNow(133*DEG,18,-1)', pituushyppy='jumpNow(-.1,9,24)',
+              makihyppy='th.tau=0; camInit=true; takeOff()', korkeushyppy='takeOff(1.5,8)', seivashyppy='th.x=TAKEOFF; vaultNow(TAKEOFF,9,.9,.65)')
 pytestmark = pytest.mark.games(*EVENTS)
 
 
@@ -154,7 +154,7 @@ def control(page, game):
     page.evaluate("for(let i=0;i<100 && th.phase==='wait';i++) step(.05)")
     assert page.evaluate('th.phase') == 'ready'
     if game == 'saappaanheitto':
-        page.evaluate("addEventListener('pointerup', () => window.swung = th.phase, true)")
+        page.evaluate("addEventListener('pointerup', () => window.swung = th.phase, {capture:true, once:true})")
         pos = page.evaluate('({x:ring.cx+ring.r*.7,y:ring.cy})')
     else:
         pos = page.evaluate('''k => {

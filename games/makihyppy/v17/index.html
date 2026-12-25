@@ -729,6 +729,14 @@ function camera(dt) {
   }
   const sh = sceneB - hudTop;
   const wantX = tx - fx * SW / ts, wantY = ty + (fy * sh) / ts;   // camX/camY: the scene's top-left in metres
+  // Preserve the host's easing in world units. On rotation frame the
+  // jumper for the new aspect ratio instead of copying screen pixels.
+  if (meetFriends.viewing && hostCamera?.land === land && a) {
+    camS = hostCamera.zoom * sIn;
+    camX = hostCamera.x - SW / (2 * camS);
+    camY = hostCamera.y + sh / (2 * camS);
+    return camS;
+  }
   if (camInit || meetFriends.viewing) { camX = wantX; camY = wantY; camS = ts; camInit = false; }
   const k = Math.min(1, dt * 6);
   camS += (ts - camS) * k;
@@ -1252,10 +1260,12 @@ addEventListener('keyup', e => {
 });
 
 // ---------- Menu ----------
-let hostLongest;
+let hostLongest, hostCamera;
 const meetFriends = installMeetFriends(K,
-  () => ({ th, flash, pisin: K.load('pisin', 0) }),
-  scene => { ({ th, flash, pisin: hostLongest } = scene); },
+  () => ({ th, flash, pisin: K.load('pisin', 0), camera: camInit ? null : {
+    land, zoom: camS / sIn, x: camX + SW / (2 * camS), y: camY - (sceneB - hudTop) / (2 * camS)
+  } }),
+  scene => { ({ th, flash, pisin: hostLongest, camera: hostCamera } = scene); },
   () => { holding.clear(); setInput(); });
 function showMenu(result, cls) {
   meetFriends.finish();
