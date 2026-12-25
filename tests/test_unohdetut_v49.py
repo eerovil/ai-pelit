@@ -246,7 +246,13 @@ def simulation(page):
         game.t+=dt;
       };
       WorldLink.draw=()=>{};
-      WorldLink.choose=action=>{world.command(p,{seq:(p.seq||0)+1,generation:p.g.generation,action,rev:game.rev}); WorldLink.receive({...structuredClone(world.snapshot(p)),age:undefined});};
+      WorldLink.choose=(action,rev=game.rev)=>{
+        world.command(p,{seq:(p.seq||0)+1,generation:p.g.generation,action,rev});
+        const confirm=Satchel.confirm;
+        Satchel.confirm=(lvl,_,ok,h)=>confirm(lvl,action,ok,h);
+        try { WorldLink.receive({...structuredClone(world.snapshot(p)),age:undefined}); }
+        finally { Satchel.confirm=confirm; }
+      };
       WorldLink.finish=finish=>{
         world.command(p,{generation:p.g.generation,opening:p.opening,finish});
         WorldLink.receive({...structuredClone(world.snapshot(p)),age:undefined});
@@ -2224,8 +2230,8 @@ def test_tuonela_ferry_needs_a_separate_tap(site, context, width, height, tmp_pa
     assert not failures
 
 
-@pytest.mark.parametrize("width,height", [(360,740), (740,360)])
-def test_loot_trial_and_forge(site, context, tmp_path, width, height):
+@pytest.mark.parametrize("width,height", [(360,740), (360,640), (740,360)])
+def test_loot_equip_and_forge(site, context, tmp_path, width, height):
     p = open_game(site, context, save(lvl=11, rest={"area":"kyla","x":11.25,"z":28.75}),
                   {"width":width,"height":height})
     p.tap("#go")
@@ -2277,14 +2283,18 @@ def test_loot_trial_and_forge(site, context, tmp_path, width, height):
     }""")
     assert not p.is_visible('#treasure')
     p.tap('#bag')
-    p.tap('[data-act=try1]')
+    assert p.locator('.detail button').all_inner_texts() == ['Käytä']
+    p.screenshot(path=tmp_path/f"weapon{width}.png")
+    p.tap('[data-act=use1]')
     assert p.evaluate("player.h.path.skills[3]")==10
+    p.wait_for_function("!WorldLink.waiting && document.querySelector('[data-act=use0]')")
+    assert 'Koe' not in p.inner_text('#journal')
     p.screenshot(path=tmp_path/f"bag{width}.png")
-    p.tap('[data-act=return]')
+    p.get_by_role('button',name='Takaisin: Järven terä · Miekka').tap()
     assert p.evaluate("player.h.damage")==102
     p.tap('[data-act=item1]')
-    p.tap('[data-act=try1]')
-    p.tap('[data-act=return]')
+    p.tap('[data-act=use1]')
+    p.get_by_role('button',name='Takaisin: Järven terä · Miekka').tap()
     p.tap('[data-act=melt]')
     assert p.evaluate('player.h.path.iron')==7
     p.tap('#resume')
@@ -3835,7 +3845,7 @@ def test_growth_queue_and_interruption(page):
     assert not any(page.evaluate('player.h.path.skills'))
     page.tap('#picks button:last-child')
     page.evaluate('Satchel.refresh(.1)')
-    assert 'Kokeile' in page.inner_text('#treasure')
+    assert 'Käytä' in page.inner_text('#treasure')
     page.locator('#treasure button').first.click()
     assert not page.evaluate('!!player.h.path.trial')
     page.evaluate("game.shots=[{mine:true}];Satchel.refresh(.1)")
@@ -4232,8 +4242,10 @@ def test_recover_name_then_try_return_and_go_home(site, context):
     }""")
     assert 'Sarventerä' in page.inner_text('#treasure')
     page.tap('#treasure button:first-of-type')
-    assert page.evaluate('!!player.h.path.trial')
-    page.evaluate("()=>{WorldLink.choose('return');Satchel.refresh()}")
+    page.wait_for_function('player.h.path.worn[0]>=0 && !player.h.path.trial')
+    page.tap('#bag')
+    page.get_by_role('button',name='Takaisin: Miekka').tap()
+    page.tap('#resume')
     assert page.evaluate('player.h.path.worn[0]') == -1
     for width,height in [(740,360),(360,640)]:
         page.set_viewport_size({"width":width,"height":height})

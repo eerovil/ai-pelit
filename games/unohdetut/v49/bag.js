@@ -106,7 +106,7 @@ const Satchel=(()=>{
   function disconnect() {
     interrupt();
     // A reconnect may resume progress earned on a different device.
-    worn=labelName=null;
+    previous=worn=labelName=null;
     serial=undefined;
     level=shown=undefined;
     learned=null;
@@ -146,7 +146,7 @@ const Satchel=(()=>{
         Saga.tree[i][0]+'<small>'+effect+'</small>';
       bind(pick,()=>{
         const hero=game.heroes[0], path=hero.path;
-        if(lesson.hidden || game.rev!==rev || !choice || path.trial ||
+        if(lesson.hidden || game.rev!==rev || !choice ||
             !Saga.learn(path,i) || !Saga.left(hero,'skills')) return;
         interrupt();
         WorldLink.choose('skill'+i,rev);
@@ -160,10 +160,10 @@ const Satchel=(()=>{
   }
   function intro() {
     interrupt(); baseline=true; presented.clear(); folded=choice=null; learned=null; reminded=firstFind=false; displayed=serial=level=shown=undefined; nextTap=0;
-    worn=labelName=null;
+    previous=worn=labelName=null;
     feedback=''; caption=time=msgT=0;
   }
-  let worn,labelName,labelTime;
+  let previous,worn,labelName,labelTime;
   function weaponLabel(b,dt) {
     if(!labelName || mode!=='play' || !panel.hidden) return;
     text(labelName,b.x,b.y+b.r+(LAND?9:19),14,'#ffe9a8','center',800);
@@ -173,7 +173,12 @@ const Satchel=(()=>{
     const b=game.heroes[0].path;
     const weapon=b.bag[b.worn[0]], id=weapon?.id??-Saga.kind(b);
     const changed=worn!=null && worn!==id && action && ok;
-    if(worn!==id) labelName=null;
+    if(worn!==id) {
+      labelName=null;
+      previous=changed?worn:null;
+      if(changed && tab===1) main.scrollTop=scroll=0;
+    }
+    if(previous>0 && !unique(b,previous)) previous=null;
     if(changed) {
       labelName=weapon?.name || (weapon?.kind===1 && names[weapon.chapter-1]?.[0]) || Saga.weapons[Saga.kind(b)];
       labelTime=2;
@@ -245,7 +250,7 @@ const Satchel=(()=>{
     mode='bag';
     panel.hidden=false;
     refresh();
-    if(i===1 && folded!=null && !game.heroes[0].path.trial) {
+    if(i===1 && folded!=null) {
       const b=game.heroes[0].path, id=folded;
       folded=null;
       const at=b.offer?.id===id?'offer':b.bag.findIndex(x=>x.id===id && x.new);
@@ -305,13 +310,13 @@ const Satchel=(()=>{
     const i=offer?-1:prize>=0?prize:b.bag.findIndex(x=>x.new && (x.rare===2 || firstFind && x.id===1) &&
       (activeFind===x.id || !presented.has(x.id)) && unique(b,x.id));
     const x=offer || b.bag[i];
-    if(activeFind!=null && (!safe || activeFind!==x?.id || b.trial || b.refund || (elapsed+=dt)>=4)) fold();
+    if(activeFind!=null && (!safe || activeFind!==x?.id || b.refund || (elapsed+=dt)>=4)) fold();
     if(b.renewed && safe) {
       say('Reppu uudistui. Vanhat varusteet on poistettu.',4);
       WorldLink.choose('renewed');
       return;
     }
-    if(!safe || !x || b.trial || b.refund || !unique(b,x.id)) {
+    if(!safe || !x || b.refund || !unique(b,x.id)) {
       if(activeFind!=null) fold();
       return;
     }
@@ -329,8 +334,8 @@ const Satchel=(()=>{
         beam.animate([{opacity:0},{opacity:1,offset:.2},{opacity:0}],1500).onfinish=()=>beam.remove();
       }
     }
-    const rev=game.rev;
-    const key=JSON.stringify([x,rev,game.generation,i,h.lvl,b.bag[b.worn[x.slot]],Saga.kind(b),b.stats,b.skills]);
+    const rev=game.rev, generation=game.generation;
+    const key=JSON.stringify([x,rev,generation,i,h.lvl,b.bag[b.worn[x.slot]],Saga.kind(b),b.stats,b.skills]);
     if(displayed===key) return;
     press=released=null;
     displayed=key;
@@ -341,7 +346,7 @@ const Satchel=(()=>{
       el.textContent=text;
       if(click) bind(el,()=>{
         const path=game.heroes[0].path;
-        if(rev!==game.rev || treasure.hidden || !unique(path,x.id) || path.trial || path.refund ||
+        if(rev!==game.rev || generation!==game.generation || treasure.hidden || !unique(path,x.id) || path.refund ||
             (offer?path.offer:path.bag[i])?.id!==x.id) return;
         fold();
         click();
@@ -357,9 +362,9 @@ const Satchel=(()=>{
       make('small','Nyt: '+old);
       make('small','Löytö: '+next);
     }
-    make('button',offer?'Avaa reppu':x.slot?'Pue':'Kokeile asetta',()=>{
+    make('button',offer?'Avaa reppu':'Käytä',()=>{
       if(offer) $('bag').click();
-      else WorldLink.choose((x.slot?'use':'try')+i,rev);
+      else WorldLink.choose('use'+i,rev);
     });
     make('button','Myöhemmin',()=>{
       if(!offer && x.rare===2) WorldLink.choose('seen'+i,rev);
@@ -394,7 +399,7 @@ const Satchel=(()=>{
 
     const safe=playing && !b.elkName && safeNow(h);
     const overflow=b.offer && unique(b,b.offer.id) && (activeFind===b.offer.id || !presented.has(b.offer.id));
-    const eligible=safe && !b.trial && !b.refund && !overflow;
+    const eligible=safe && !b.refund && !overflow;
     if(!lesson.hidden && (!safe || (remaining-=dt)<=0 || overflow ||
         (picks.childElementCount && !eligible))) interrupt();
     if(!lesson.hidden && picks.childElementCount && binding!==[game.rev,game.generation,Saga.kind(b),points].join()) showLevel(h,points,skills,true);
@@ -417,7 +422,7 @@ const Satchel=(()=>{
     const free=safe && lesson.hidden && treasure.hidden;
     if(!reminded && game.chapter===1 && game.q===Q.HIRVI && fire==='korpi/9/13' &&
         free && msgT<=0) {
-      const gear=b.trial || b.offer || b.bag.some((x,i)=>!b.worn.includes(i) &&
+      const gear=b.offer || b.bag.some((x,i)=>!b.worn.includes(i) &&
         (x.new || x.power>[Saga.power(b),b.coat,b.charm][x.slot]));
       if(points || gear) {
         reminded=true;
@@ -438,7 +443,7 @@ const Satchel=(()=>{
       $('quick').disabled=!!WorldLink.waiting;
       label($('quick'),'Juo ×'+b.potions);
       label($('points').querySelector('b'),String(points || (b.notice?'!':'')));
-      label($('bag').querySelector('b'),b.offer?'Tauko':b.trial?'Koe':String(b.bag.filter(x=>x.new).length || ''));
+      label($('bag').querySelector('b'),b.offer?'Tauko':String(b.bag.filter(x=>x.new).length || ''));
       if(goal!==task || !stick || Math.hypot(stick.x-stick.x0,stick.y-stick.y0)<3) fade=0;
       goal=task;
       const jobs=game.chapter===1 && game.sword && Land.here(game)==='kyla' && game.seek===undefined &&
@@ -456,7 +461,7 @@ const Satchel=(()=>{
         label(node,game.population?mapCount(game.population[node.dataset.count]):'');
       main.querySelector('.you')?.follow(h);
     }
-    const key=[b.danger,Saga.forge(game),tab,focus,selected,skill,feedback,task,game.chapter,game.q,game.generation,h.lvl,rev,Land.here(game),fire,WorldLink.waiting,h.hp<h.maxHp,AiPelitOutfits.current()?.id].join();
+    const key=[previous,b.danger,Saga.forge(game),tab,focus,selected,skill,feedback,task,game.chapter,game.q,game.generation,h.lvl,rev,Land.here(game),fire,WorldLink.waiting,h.hp<h.maxHp,AiPelitOutfits.current()?.id].join();
     const hpText='Elämä '+Math.ceil(h.hp)+' / '+h.maxHp;
     if(last===key) {
       if(life) label(life,hpText);
@@ -477,7 +482,7 @@ const Satchel=(()=>{
       const el=document.createElement('button');
       el.dataset.act=act;
       el.textContent=text;
-      el.disabled=!enabled || (b.trial && /^(learn|stat|select|answer|glow|fire|reset)/.test(act)) || (!!WorldLink.waiting && act!=='back');
+      el.disabled=!enabled || (!!WorldLink.waiting && act!=='back');
       el.onclick=()=>{
         if(!el.isConnected || panel.hidden || mode!=='bag' || !$('network').hidden || game.down) return;
         if(rev!==game.rev || generation!==game.generation) { refresh(); return; }
@@ -540,8 +545,7 @@ const Satchel=(()=>{
         lastPreview=i+1;
       }
       note='Valitse taito nähdäksesi vaikutuksen.';
-      if(b.trial) note='Päätä asekokeilu repussa ennen muutoksia.';
-      else if(b.special>=0 && !Saga.usable(b)) note=Saga.tree[b.special][0]+' vaatii aseen: '+Saga.weapons[Saga.tree[b.special][2]];
+      if(b.special>=0 && !Saga.usable(b)) note=Saga.tree[b.special][0]+' vaatii aseen: '+Saga.weapons[Saga.tree[b.special][2]];
     } else if(tab===1) {
       function inspect(i) {
         scroll=main.scrollTop;
@@ -568,9 +572,11 @@ const Satchel=(()=>{
       }
       if(selected===null) {
         const equipped=group((Saga.forge(game)?'Ilpon paja':'Käytössä')+' · Rautaa '+b.iron);
-        if(b.trial) {
-          button(equipped,'return','Palaa vanhaan',!b.danger).className='primary';
-          button(equipped,'keep','Pidä uusi ase',!b.danger);
+        const prior=b.bag.findIndex(x=>x.id===previous);
+        if(previous<0 && game.sword || prior>=0 && unique(b,previous)) {
+          const basic=previous<0;
+          button(equipped,basic?'basic'+(-previous):'use'+prior,
+            'Takaisin: '+(basic?Saga.weapons[-previous]:name(b.bag[prior]))).className='primary';
         }
         if(b.offer) button(equipped,'offer','Saalis tauolla · Valitse löytö ›',true,()=>inspect('offer')).className='primary';
         const slots=document.createElement('div');
@@ -606,10 +612,10 @@ const Satchel=(()=>{
           for(const i of b.worn) if(i>=0) {
             const x=b.bag[i], full=x.power>=limit;
             button(equipped,'forge'+i,name(x)+' +'+x.power+(full?' · Täysi':' → +'+(x.power+1)+' · 3 rautaa'),
-              !full && b.iron>=3 && !b.trial && !b.danger);
+              !full && b.iron>=3 && !b.danger);
           }
         }
-        if(game.sword && !b.trial) {
+        if(game.sword) {
           const basics=group('Perusaseet');
           basics.className='forge';
           for(const k of [1,2,3]) picture(button(basics,'basic'+k,Saga.weapons[k]+' +'+(k===b.gift?b.bonus:0),
@@ -647,7 +653,7 @@ const Satchel=(()=>{
           const i=b.worn[x.slot];
           line(rarity[x.rare]+' · '+effect(x),'r'+x.rare);
           if(x.fx) line((x.antler?'Isku lennättää vihollisen · ':'')+Saga.effects[x.fx],'up');
-          if(selected!==i && !b.trial) {
+          if(selected!==i) {
             line(compare(h,x));
             if(x.kind===2) line('Alle 3 m: puolet vahingosta.');
           }
@@ -657,10 +663,8 @@ const Satchel=(()=>{
             b.bag.forEach((y,j)=>{
               if(Saga.portable(b,j)) button(card,'exchange'+j,'Ota ja sulata '+name(y)+' +'+y.power+' · +'+Saga.iron(y)+' rautaa',!b.danger);
             });
-          } else if(b.trial) line('Päätä kokeilu repussa.');
-          else {
-            if(!x.slot && selected!==i) button(card,'try'+selected,'Kokeile',!b.danger && !b.refund).className='primary';
-            button(card,(selected===i?'off':'use')+selected,selected===i?'Riisu':x.slot?'Käytä':'Käytä siirtämättä taitoja');
+          } else {
+            button(card,(selected===i?'off':'use')+selected,selected===i?'Riisu':'Käytä',unique(b,x.id)).className='primary';
           }
 
         }
