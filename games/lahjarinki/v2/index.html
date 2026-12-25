@@ -42,6 +42,14 @@ h1{font-size:40px}
 #toys span{font-size:10vmin}
 body{font-size:16px}
 }
+body.solo #aipr-watch.host{top:calc(6px + env(safe-area-inset-top));max-width:55%;white-space:nowrap}
+body.solo #aipr-watch.host span{overflow:hidden;text-overflow:ellipsis}
+body.preview main{padding-bottom:calc(65px + env(safe-area-inset-bottom))}
+body.preview section,body.preview article,body.preview aside{gap:4px}
+@media(orientation:landscape){
+body.preview #toys span{font-size:8vmin}
+body.preview #card{padding:0}
+}
 </style>
 <body>
 <main>
@@ -70,6 +78,8 @@ body{font-size:16px}
 <script src="../../../lib/aanet-5/aanet.js"></script>
 <script src="../../../rooms.js" data-game="lahjarinki" data-min="2" data-max="8" data-resume-stream data-voice-corner="top-right"></script>
 <script src="winter.js"></script>
+<script src="../../../lib/pelikaverit-1/menu.js"></script>
+<script src="../../../lib/vuorokaverit-2/view.js"></script>
 <script src="game.js"></script>
 <script src="../../../back.js"></script>
 </body></html>
