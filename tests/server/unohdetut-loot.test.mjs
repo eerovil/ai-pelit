@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {SharedWorld} from '../../rooms/unohdetut.js';
 
 const weapon=(kind,power)=>({kind,slot:0,power,rare:2,chapter:3});
-test('L2 reversible trial transfers ranks and compares real attacks',()=>{
+test('L2 weapon change transfers ranks and compares real attacks',()=>{
   const b=Saga.fresh(), h={path:b,lvl:11,hp:80};
   b.skills[0]=10;
   Saga.add(b,weapon(1,12));
@@ -14,8 +14,8 @@ test('L2 reversible trial transfers ranks and compares real attacks',()=>{
   assert.ok(Saga.act({},h,'try1'));
   assert.deepEqual(Saga.hits(h),[90,254]);
   h.lvl++;
-  assert.equal(Saga.act({},h,'reset'),false);
-  assert.ok(Saga.act({},h,'return'));
+  assert.equal(Saga.act({},h,'return'),false);
+  assert.ok(Saga.act({},h,'use0'));
   assert.deepEqual(b.skills,old);
   assert.equal(b.weapon,12);
   assert.equal(Saga.left(h,'skills'),1);
@@ -234,4 +234,31 @@ test('L1 separate dry streaks force kill ten and find twelve, hunt advances on m
   assert.deepEqual(a.path.bag.map(x=>x.rare),[...Array(11).fill(0),2]);
   assert.ok(Saga.loot(b,'hirvi','korpi',1,[],false,()=>.99));
   assert.deepEqual([b.path.serial,b.path.dry,a.path.dry],[1,1,0]);
+});
+
+test('W1 skills and special follow weaker weapons, never displace equal or stronger training',()=>{
+  for(const other of [1,5,7]) {
+    const b=Saga.fresh(), h={path:b,lvl:20,hp:80}, g={sword:true};
+    b.skills.splice(0,10,3,1,1,other,0,0,0,0,0,2);
+    b.special=2;
+    for(const k of [2,3,1,1]) Saga.add(b,weapon(k,12));
+    const original=structuredClone(b);
+    for(const i of [0,1,2,3]) {
+      const before=structuredClone(b), hits=Saga.preview(h,b.bag[i]);
+      assert.deepEqual(b,before);
+      assert.ok(Saga.act(g,h,'use'+i));
+      assert.deepEqual(Saga.hits(h),hits);
+      if(i===0 && other>=5) assert.deepEqual(b.skills,original.skills);
+      const start=3*(Saga.kind(b)-1);
+      assert.equal(b.skills.slice(start,start+3).reduce((a,v)=>a+v),Math.max(5,other));
+      assert.equal(b.skills.reduce((a,v)=>a+v),7+other);
+      assert.equal(b.special,other<5?start+2:other>5 && i>=2?8:2);
+    }
+    assert.ok(Saga.act(g,h,'skill0'));
+    assert.ok(Saga.act(g,h,'basic2'));
+    assert.equal(b.skills[3],(other>5?other:3)+1);
+    assert.ok(Saga.act(g,h,'use2'));
+    assert.equal(b.skills[0],(other>5?other:3)+1);
+    assert.ok(Saga.act(g,h,'reset'));
+  }
 });
