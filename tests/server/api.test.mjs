@@ -409,3 +409,22 @@ test('Kiekkoammunta keeps trap and skeet separate, highest first and trap on the
   assert.deepEqual((await call('GET', '/api/scores?game=kiekkoammunta&board=skeet')).body.rows.map(r => [r.name,r.score]), [['Aino',25]]);
   assert.deepEqual((await call('GET', '/api/scores/top')).body.games.kiekkoammunta, { board: 'trap', name: 'Bertta', score: 22, level: null, version: 1 });
 });
+
+test('Chapter totals need an admin POST and forward no credentials',async()=>{
+  const path='/api/admin/world-chapters', headers={'x-admin-key':ADMIN_KEY};
+  let calls=0;
+  const env={ADMIN_KEY,ROOMS:{idFromName:n=>n,get:id=>({fetch:req=>{
+    calls++;
+    assert.equal(id,calls===1?'unohdetut-v2':'unohdetut-preview');
+    assert.equal(req.headers.get('x-admin-key'),null);
+    assert.equal(new URL(req.url).pathname,path);
+    return Response.json([8,2]);
+  }})}};
+  const call=api(env);
+  for(const [method,h] of [['GET',headers],['POST',{}],['POST',{'x-admin-key':'bad'}]])
+    assert.equal((await call(method,path,undefined,h)).status,403);
+  assert.equal(calls,0);
+  assert.deepEqual(await call('POST',path,undefined,headers),{status:200,body:[8,2]});
+  const preview=await handle(new Request("https://test.ai-pelit.pages.dev"+path,{method:"POST",headers}),env);
+  assert.deepEqual(await preview.json(),[8,2]);
+});

@@ -69,9 +69,9 @@ const AREAS = {
       '#########.,,....######',
       '##########,,..########',
       '#######...,,...#######',
-      '######..w.,,....######',
+      '######....,,....######',
       '######....,,..o.######',
-      '#######..,,....#######',
+      '#######..,w....#######',
       '########F.,,..########',
       '##########,,##########',
       '##########GG##########',
@@ -139,9 +139,7 @@ const GOAL = [
 ];
 const NAMES = { meri:'Meri', aune:'Aune', vilja:'Vilja', salli:'Salli', louhi:'Louhi', tytti:'Tuonen tytti', vipunen:'Antero Vipunen', sina: 'Sinä', lyyli: 'Lyyli', martta: 'Martta', onni: 'Onni', ilpo: 'Seppä Ilpo', kivi: 'Riimukivi', '': '' };
 const INTRO = [
-  'Talvi oli pitkä. Joka yö jään yli kuului hiljainen laulu.',
-  'Ja joka laulun jälkeen kylässä oli yksi vähemmän. Kukaan ei huomannut mitään.',
-  'Kukaan paitsi sinä.',
+  'Yöllä jää lauloi. Aamulla yksi kyläläinen oli poissa. Vain sinä huomasit.',
 ];
 // The people and things one can turn to. area + square; `at` says from which steps they are there.
 const SPOTS = [
@@ -159,37 +157,21 @@ function talk(id, g) {
   if(AREAS[Land.here(g)].chapter) return Chapters.get(AREAS[Land.here(g)].chapter).talk(id,g);
   const q = villageStep(g), S = 'sina';
   if (id === 'lyyli') {
-    if (q === Q.HERAA) return [
-      [S, 'Huomenta, Lyyli. Kuulitko sinäkin yöllä laulun?'],
-      ['lyyli', '…'],
-      [S, 'Et ole sanonut sanaakaan viime talven kuumeen jälkeen. Ei se mitään, pikkusisko.'],
-      ['lyyli', '(Lyyli osoittaa pajaa. Sen piipusta ei nouse savua.)'],
-      [S, 'Outoa. Ilpohan takoo joka aamu. Käyn katsomassa.'],
-    ];
+    if (q === Q.HERAA) return [['lyyli', '(Lyyli osoittaa pajaa. Piipusta ei nouse savua.)']];
     if (q < Q.ILPO) return [['lyyli', '(Lyyli puristaa kättäsi ja katsoo metsään.)']];
     if (q === Q.ILPO) return [['lyyli', '(Lyyli katsoo Ilpoa pitkään. Hän ei hymyile.)']];
     return [['lyyli', '(Lyyli piirtää lumeen veneen. Sitten hän pyyhkii sen pois.)'], [S, 'Mistä sinä tiesit Onnin veneestä?'], ['lyyli', '…']];
   }
   if (id === 'martta') {
     if (q < Q.KYSY) return [['martta', 'Huomenta! Onpa taas hiljaista. Melkein kuin jotain puuttuisi.']];
-    if (q === Q.KYSY) return [
-      [S, 'Martta, missä seppä on?'],
-      ['martta', 'Mikä seppä? Ei Hiljalassa ole koskaan ollut seppää.'],
-      [S, 'Ilpohan takoi sinun patasi!'],
-      ['martta', 'Se pata… Kumma. En muista, mistä se on tullut.'],
-    ];
+    if (q === Q.KYSY) return [['martta', 'Mikä seppä? Ei Hiljalassa ole koskaan ollut seppää.']];
     if (q < Q.ILPO) return [['martta', 'Se laulu? Kyllä minä sen kuulin. Se tuli pohjoisesta, metsän takaa. Kaunis ääni. Nuori.']];
     if (q === Q.ILPO) return [['martta', 'Ilpo on takonut täällä kolmekymmentä vuotta. Miksi sinä sitä kysyt?']];
     return [['martta', 'Kuka Onni? Se rantatupa on ollut aina tyhjä.']];
   }
   if (id === 'onni') {
     if (q < Q.KYSY) return [['onni', 'Jää on vielä paksua. Kohta pääsee veneellä järvelle!']];
-    if (q === Q.KYSY) return [
-      [S, 'Onni, oletko nähnyt Ilpoa?'],
-      ['onni', 'Ketä? En tunne ketään Ilpoa.'],
-      [S, 'Seppää! Sinun parasta kaveriasi!'],
-      ['onni', 'Tuo paja on ollut tyhjillään niin kauan kuin muistan. Voitko sinä hyvin?'],
-    ];
+    if (q === Q.KYSY) return [['onni', 'En tunne ketään Ilpoa. Paja on aina ollut tyhjä.']];
     if (q < Q.ILPO) return [['onni', 'Pohjoisessa on Hiiden korpi. Vaari sanoi, että siellä juoksee hirvi, jonka Hiisi teki lahopuusta.']];
     return [['onni', 'Ilpo lupasi takoa veneeseen uudet hankaimet. Hyvä mies, paras kaverini!'], ['onni', 'Näin muuten unta, että joku lauloi minun nimeäni.']];
   }
@@ -208,16 +190,8 @@ function talk(id, g) {
       ['','Seuraa jäätä koilliseen tai pyydä Ilpolta venekyyti.']];
   }
   if (id === 'paja') {
-    if (q === Q.PAJA) return [
-      ['', 'Ahjo on kylmä. Pöydällä on pölyä kuin vuosien ajalta.'],
-      [S, 'Ilpo oli täällä vielä eilen! Missä kaikki hänen tavaransa ovat?'],
-      [S, 'Pitää kysyä muilta.'],
-    ];
-    if (q === Q.MIEKKA) return [
-      ['', 'Oven takana seinällä roikkuu miekka. Kahvaan on kaiverrettu sinun nimesi.'],
-      [S, 'Ilpo lupasi tämän syntymäpäivälahjaksi. Hän oli olemassa!'],
-      [S, 'Laulu tuli pohjoisesta. Jos kukaan muu ei muista, minä haen hänet takaisin.'],
-    ];
+    if (q === Q.PAJA) return [[S, 'Ahjo on kylmä. Ilpo takoi täällä eilen! Kysyn muilta.']];
+    if (q === Q.MIEKKA) return [[S, 'Miekassa on nimeni. Ilpo muisti! Seuraan laulua metsään.']];
     if (q < Q.PAJA) return [['', 'Sepän paja. Piipusta ei nouse savua.']];
     return [['', 'Paja on tyhjä. Ovi narisee tuulessa.']];
   }
@@ -225,10 +199,8 @@ function talk(id, g) {
   if (id === 'kivi') {
     if (g.fire) return [['kivi', 'TULI. Sana on nyt sinun.']];
     return [
-      ['', 'Kiveen on hakattu vanha sana. Se hehkuu, kun kosket sitä.'],
       ['kivi', 'TULI'],
-      [S, 'Sana lämmittää kättä. Uskallanko sanoa sen ääneen?'],
-      ['', 'Opit tulen sanan! Se polttaa vihollisia ja sulattaa jäisen risukon.'],
+      ['', 'Opit tulen sanan! Polta sillä vihollisia ja sulata jäinen risukko.'],
     ];
   }
   return [];

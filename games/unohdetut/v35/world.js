@@ -63,7 +63,7 @@ function restAt(g, cx, cz) {
 // A circle moved out of the solid squares round it, one axis after the other.
 function walk(g, o, dx, dz, r) {
   if(g.area==='maa' && o.kind && o.x0!==undefined)
-    g={area:g.area,boundary:Land.boundary(o.x0,o.z0),open:g.open};
+    g={area:g.area,gateWolf:Land.gateWolf(o),boundary:Land.boundary(o.x0,o.z0),open:g.open};
   let bump = false;
   const n = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 0.3));
   for (let i = 0; i < n; i++) {

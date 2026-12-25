@@ -10,7 +10,7 @@ import pytest
 from conftest import ROOT, turn
 
 pytestmark = pytest.mark.alone
-URL = "games/unohdetut/v34/"
+URL = "games/unohdetut/v35/"
 KEY = "ai-pelit:unohdetut:"
 FINGER = """([t, id, x, y]) => document.getElementById('c').dispatchEvent(new PointerEvent(t,
   { pointerId: id, clientX: x, clientY: y, bubbles: true, pointerType: 'touch' }))"""
@@ -3071,3 +3071,84 @@ def test_forest_over_link(site,context):
     assert got['s']>=245 and sent*60<=205*got['s'] and stored*60<=12.1*got['s']
     assert all(word in ' '.join(got['said']) for word in ('Mielikki','kynttä','avaa silmänsä','luku 14'))
     assert not p.errors
+
+
+def test_first_minute(page):
+    start(page)
+    result = page.evaluate(PLAY, ["game.foes.some(f=>f.kind==='susi' && f.hp<f.maxHp)", 60])
+    assert result["ok"] and not result["falls"], result
+    assert len(result["said"]) + page.evaluate("INTRO.length") <= 8
+    assert page.evaluate("game.sword && Land.here(game)==='metsa' && game.heroes[0].z>=-12.5")
+
+
+def test_village_return_prepared_during_defeat(page):
+    start(page)
+    assert page.evaluate("""()=>{
+      window.HOLD=true;
+      const h=game.heroes[0],home={x:h.x,z:h.z};
+      Object.assign(h,{x:mid(9),z:mid(-18)});
+      game.down=2;
+      for(let i=0;i<12;i++) G3D.draw(game,1/30,i*34);
+      const built=G3D.motion().builds;
+      game.down=0; game.generation++; Object.assign(h,home);
+      G3D.prepare(game); G3D.draw(game,1/30,440);
+      return built>0 && G3D.motion().builds===built && game.ground.size===9;
+    }""")
+
+
+def test_opening_camera_and_windups(page):
+    start(page)
+    page.evaluate("window.HOLD=true")
+    for w,h in [(360,740),(740,360)]:
+        page.set_viewport_size({"width":w,"height":h})
+        result=page.evaluate("""()=>{
+          resize();
+          const hero=game.heroes[0], saved=cx.fill, marks=[];
+          game.q=4; game.sword=true; game.open=true;
+          Object.assign(hero,{x:mid(9),z:mid(-17)});
+          cx.fill=function(...args){
+            if(this.fillStyle==='#ff4933') {
+              const m=this.getTransform();
+              marks.push([m.e/DPR,m.f/DPR]);
+            }
+            return saved.apply(this,args);
+          };
+          const draw=()=>{
+            G3D.draw(game,.016,performance.now());
+            return G3D.project(hero.x,0,hero.z)[1]-G3D.project(hero.x,2,hero.z)[1];
+          };
+          try {
+            game.foes=[]; game.generation++;
+            const close=draw();
+            game.foes=[newFoe('halla',hero.x+13,hero.z,1)];
+            const first=draw(),second=draw();
+            const warn=(kind,d)=>{
+              const f=newFoe(kind,hero.x+d,hero.z,1);
+              Object.assign(f,{st:'wind',t0:.6,t:.3,awake:true});
+              game.foes=[f];
+              const height=draw(); hud(.016);
+              return height;
+            };
+            const far=warn('hirvi',14.4);
+            marks.length=0;
+            warn('susi',18);
+            game.sword=false;
+            warn('susi',2);
+            game.sword=true;
+            const irrelevant=marks.splice(0).length;
+            let wide;
+            for(const [kind,d] of [['susi',2],['kanto',2],['halla',10],['hirvi',8]]) {
+              for(const [x,z] of [[d,0],[-d,0],[0,d],[0,-d]]) {
+                const f=newFoe(kind,hero.x+x,hero.z+z,1);
+                Object.assign(f,{st:'wind',t0:.6,t:.3,awake:true});
+                game.foes=[f]; wide=draw(); hud(.016);
+              }
+            }
+            return [close/wide,marks,close>first && first>second && second>wide,far/wide,irrelevant];
+          } finally {cx.fill=saved}
+        }""")
+        ratio,marks,easing,far,irrelevant=result
+        assert (easing,round(far,3),irrelevant)==(True,1,0),result
+        assert 1.3 < ratio < 1.6
+        assert len(marks)==16
+        assert all(20<x<w-20 and 105<y<h-70 for x,y in marks),marks
