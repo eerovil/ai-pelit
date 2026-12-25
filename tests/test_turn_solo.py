@@ -246,3 +246,73 @@ def test_missing_invalid_and_old_pictures(site, pilot):
     assert g.evaluate('aim.p') == .6
     h.evaluate('aim=null')
     g.wait_for_function('!aim')
+
+
+@pytest.mark.parametrize('game', GAMES)
+def test_departure_and_offline_resume(site, pilot, game):
+    h, g = watch_by_code(site, pilot, game)
+    old = h.evaluate('R.soloSession')
+    g.evaluate('R.leave()')
+    h.wait_for_function('R.members.filter(m=>m.on).length===1')
+    h.evaluate(FINISH[game])
+    h.tap('#next' if 'golf' in game else '#go')
+    assert h.evaluate('old=>!!R.soloSession && !R.inRoom && R.soloSession!==old', old)
+    key = f'ai-pelit:{game}:{KEY[game]}'
+    saved = h.evaluate('k=>localStorage.getItem(k)', key)
+    assert saved and saved != 'null'
+    h.reload()
+    h.context.set_offline(True)
+    h.tap('#resume')
+    assert h.evaluate('!!R.soloSession && !R.inRoom')
+    expected = json.loads(saved)
+    if game == 'molkky':
+        # As in the previous version, separate pins that touch after rounding.
+        expected['pins'] = h.evaluate('''pairs=>{
+          const pins=pairs.map(([x,y],i)=>pin(FORM[i][0],x,y))
+          inYard(pins)
+          return pins.map(p=>[r3(p.x),r3(p.y)])
+        }''', expected['pins'])
+    assert h.evaluate('k=>JSON.parse(localStorage.getItem(k))', key) == expected
+
+
+def test_finish_during_outage(site, pilot):
+    h, g = watch_by_code(site, pilot, 'minigolf')
+    relay = pilot[1].relay
+    relay.drop(h)
+    h.wait_for_function('!R.connected')
+    h.evaluate(FINISH['minigolf'])
+    relay.back(h)
+    g.wait_for_function('!R.watching && !round')
+    assert h.evaluate("round.phase==='end'")
+
+
+@pytest.mark.parametrize('lost', ['_start', 'setup'])
+def test_host_loses_connection_after_seat_confirmation(site, pilot, lost):
+    h, g = watch_by_code(site, pilot, 'curling')
+    h.evaluate(FINISH["curling"])
+    g.wait_for_function('!R.watching')
+    relay = pilot[1].relay
+    original = relay.message
+    dropped = []
+
+    def message(room, me, text):
+        if text != '_ping' and me == room['host']:
+            msg = json.loads(text)
+            if msg['t'] == lost or dropped:
+                dropped.append(msg)
+                return
+            if msg['t'] == '_start':
+                del room['first']
+        original(room, me, text)
+
+    relay.message = message
+    h.evaluate("window.starts = 0; R.on('start', () => starts++); document.querySelector('#go').click()")
+    h.wait_for_function('net.on')
+    round_id = h.evaluate('R.round')
+    assert dropped[0]['round'] == round_id
+    relay.drop(h)
+    relay.message = original
+    relay.back(h)
+    g.wait_for_function('net.on && phase==="aim"', timeout=4000)
+    assert round_id == g.evaluate('R.round') == h.evaluate('R.round')
+    assert h.evaluate('starts') == 1
