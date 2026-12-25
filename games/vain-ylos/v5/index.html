@@ -20,6 +20,8 @@
   .col{display:flex;flex-direction:column;gap:10px;align-items:stretch;width:100%;max-width:330px}
   button{font:700 17px system-ui,sans-serif;border:0;border-radius:14px;padding:13px 16px;color:#fff;background:rgba(16,40,90,.75);touch-action:manipulation}
   button.big{background:#e8483f;font-size:21px;padding:15px;box-shadow:0 4px 0 #a82a23}
+  body #aipr-watch.host:has(button[hidden]){top:calc(env(safe-area-inset-top,0px) + 60px);pointer-events:none}
+  body:has(.screen:not([hidden])) #aipr-watch.host:has(button[hidden]){top:calc(env(safe-area-inset-top,0px) + 8px);max-width:60vw}
   #tauko{position:fixed;top:calc(env(safe-area-inset-top,0px) + 8px);right:calc(env(safe-area-inset-right,0px) + 10px);width:46px;height:46px;padding:0;font-size:22px;background:rgba(16,28,60,.45)}
   #vika{position:fixed;left:20px;right:20px;top:45%;max-width:none}
   body.land .screen{flex-direction:row;justify-content:space-evenly;padding-top:calc(env(safe-area-inset-top,0px) + 14px);padding-bottom:calc(env(safe-area-inset-bottom,0px) + 14px)}

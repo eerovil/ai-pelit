@@ -66,6 +66,9 @@
   #together{border:none;border-radius:20px;background:#102842;color:white;width:min(78%,320px);touch-action:pan-y}
   #together::backdrop{background:#081830aa}
   #together button{margin:5px 0;width:100%}
+  body #aipr-watch.host:has(button[hidden]){top:calc(env(safe-area-inset-top,0px) + 8px);pointer-events:none;max-width:60vw}
+  body.playing #aipr-watch.host:has(button[hidden]){top:auto;bottom:calc(env(safe-area-inset-bottom,0px) + 12px);left:calc(env(safe-area-inset-left,0px) + 10px);transform:none;max-width:36vw;font-size:12px;padding:4px 8px}
+  body #aipr-watch.host:has(button[hidden]) span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   #switchCity{position:fixed;left:calc(env(safe-area-inset-left,0px) + 10px);top:calc(env(safe-area-inset-top,0px) + 48px);background:#14615b;font-size:15px;padding:8px}
   #watchCaption{position:fixed;bottom:14%;left:5%;right:5%;text-align:center;background:#081830dc;padding:14px;border-radius:16px;white-space:pre-line;font-weight:700;pointer-events:none}
 </style>
