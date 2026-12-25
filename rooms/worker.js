@@ -149,12 +149,24 @@ export class Room {
 
     let room = await this.load();
     const open = this.open();
+    const q = url.searchParams, solo = q.get('solo'), expected = q.get('expect');
+    if (expected && room?.solo !== expected) return refuse(4004, 'Kierros on vaihtunut');
+    if (room?.solo && (q.get('preview') !== '1' || (id === room.host && !wantsHost)))
+      return refuse(4004, 'Avaa peli uudelleen hyllyltä');
+    if (solo) {
+      if (!wantsHost || !KEY.test(solo) || q.get('game') !== 'myrskysaari' || q.get('v') !== '10' || !lead)
+        return refuse(4004, 'Peli ei ole saatavilla');
+      if (!room && q.has('resume')) return refuse(4004, 'Huone suljettiin');
+      if (room && (room.host !== id || (room.solo !== solo && room.first?.solo !== solo)))
+        return refuse(4009, 'Koodi on jo käytössä');
+      if (room?.awayAt && Date.now() >= room.awayAt + AWAY) return refuse(4004, 'Huone suljettiin');
+    } else if (wantsHost && room?.solo) return refuse(4009, 'Koodi on jo käytössä');
     // The crown moved while this phone was away: its page still asks to be the host, and it comes
     // back as a player (#875).
     if (wantsHost && lead && room && room.host !== id && Object.hasOwn(room.members, id)) wantsHost = false;
     if (wantsHost && (!room || (room.host !== id && !open.length))) {
       // A new room, or one everyone has left. `told` makes it clear any old listing of this code.
-      room = { host: id, members: {}, code, told: true, ...gameOf(url.searchParams) };
+      room = { ...(solo ? {solo} : {}), host: id, members: {}, code, told: true, ...gameOf(url.searchParams) };
     } else if (wantsHost && room.host !== id) {
       return refuse(4009, 'Koodi on jo käytössä');
     } else if (wantsHost && room.host === id) {
@@ -203,6 +215,27 @@ export class Room {
     const me = ws.deserializeAttachment() || {};
     const room = await this.load();
     if (!room) return;
+    if (room.solo || room.first || msg.t === '_share') {
+      if (!this.ctx.getWebSockets().includes(ws) || !Object.hasOwn(room.members, me.id)) return;
+    }
+    // Commit the first shared roster before acknowledging it. If the reply is
+    // lost the same host sees it again on reconnect, until it sends _start.
+    if (msg.t === '_share') {
+      if (me.id !== room.host) return;
+      const ids = [...new Set(this.open().map(o => o.id))];
+      if (room.solo && msg.solo === room.solo && /^[a-f0-9]{10}$/.test(msg.round) &&
+          ids.length >= 2 && Array.isArray(msg.ids) && ids.length === msg.ids.length &&
+          ids.every(id => msg.ids.includes(id))) {
+        room.first = {solo: room.solo, round: msg.round, players: ids.map(id => ({id, name:room.members[id]}))};
+        delete room.solo;
+        room.r = R.ROUND;
+        await this.store(room);
+      }
+      await this.peers();
+      send(ws, JSON.stringify({t:'_decision', round:msg.round}));
+      return;
+    }
+    if (room.solo && me.id === room.host && msg.t === 'bye') return this.retirePreview();
     if (msg.t === 'bye') { // leaving for good, not dropping off
       delete room.members[me.id];
       if (room.fids) delete room.fids[me.id];
@@ -236,7 +269,7 @@ export class Room {
       return;
     }
     if (msg.t === '_list') { // the host lists its room, or takes it off the list
-      if (me.id !== room.host) return;
+      if (me.id !== room.host || room.solo) return;
       room.listed = msg.on === true;
       room.pub = msg.pub === true; // the switch itself, for the next host (#875)
       await this.store(room);
@@ -251,6 +284,11 @@ export class Room {
       for (const o of open) if (o.id === msg.to) send(o.ws, text);
       return;
     }
+    if (room.solo && (me.id === room.host ? !['_watch','_wait','s'].includes(msg.t) : msg.t !== 'hello')) return;
+    if (room.first && me.id === room.host && msg.t === '_start' && msg.round === room.first.round) {
+      delete room.first;
+      await this.store(room);
+    }
     if (me.was) return; // still the round of a host that is one no more (#875)
     if (me.id === room.host) {
       for (const o of open) if (o.id !== me.id && (!msg.to || o.id === msg.to)) send(o.ws, data);
@@ -259,6 +297,12 @@ export class Room {
       const text = JSON.stringify(msg);
       for (const o of open) if (o.id === room.host) send(o.ws, text);
     }
+  }
+
+  async retirePreview() {
+    await this.store(null);
+    await this.ctx.storage.deleteAlarm();
+    for (const o of this.open()) try { o.ws.close(4004, 'Huone suljettiin'); } catch {}
   }
 
   async webSocketClose(ws) {
@@ -302,6 +346,19 @@ export class Room {
     if (!room) return false;
     const now = Date.now(), open = this.open(closing);
     const here = async () => { if (room.awayAt) { delete room.awayAt; await this.store(room); await this.ctx.storage.deleteAlarm(); } };
+    if (room.solo) {
+      const owner = open.find(o => o.id === room.host);
+      if (!this.gone(owner, now)) await here();
+      else {
+        const since = room.awayAt || (owner && !owner.h ? this.heard(owner) : now);
+        if (now >= since + AWAY) await this.retirePreview();
+        else if (!room.awayAt || !closing) {
+          if (!room.awayAt) { room.awayAt = since; await this.store(room); }
+          await this.ctx.storage.setAlarm(since + AWAY);
+        }
+      }
+      return false;
+    }
     if (!open.length) {
       await here();
       await this.ctx.storage.setAlarm(now + IDLE);
@@ -359,6 +416,8 @@ export class Room {
     const text = JSON.stringify({
       t: 'peers',
       host: room.host,
+      ...(room.solo ? {solo:room.solo} : {}),
+      ...(room.first ? {first:room.first} : {}),
       ...(room.game ? { game: room.game } : {}),
       ...(room.v ? { v: room.v } : {}),
       ...(room.lead ? { lead: 1 } : {}),
