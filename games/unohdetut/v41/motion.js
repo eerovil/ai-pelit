@@ -49,19 +49,10 @@ function contactShadows(T,scene,layer) {
   };
 }
 
-// Keep the attack's root aimed at its target. The visible rig can finish
-// turning underneath it, without delaying movement or the simulation.
-function fightPose(T,model,h,face) {
+// Blend only the drawn heading. The simulation aims immediately.
+function fightPose(model,h,face) {
   const aim=h.dodge && (h.dx || h.dz)?Math.atan2(h.dx,h.dz):h.a;
-  const striking=h.swing>0 || h.draw>0 || h.wordT>0;
   face(model,aim,false,h.swing>.18);
-  if(!model.turnRig) {
-    const pivot=model.turnRig=new T.Group();
-    for(const child of [...model.children]) pivot.add(child);
-    model.add(pivot);
-  }
-  if(striking && Number.isFinite(aim)) model.rotation.y=aim;
-  model.turnRig.rotation.y=model.facing.yaw-model.rotation.y;
 }
 
 // Interruptions and missing snapshots must recover from the last drawn

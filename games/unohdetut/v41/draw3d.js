@@ -753,7 +753,7 @@ window.THREE_LIB.then(T => {
       f.visible=true;
       dressGear(f,o,o.sword);
       f.position.set(o.x,0,o.z);
-      fightPose(T,f,o,face);
+      fightPose(f,o,face);
       pose(f,t,o.move,o,dt);
     }
     for(let i=friends.length-1;i>=0;i--) if(!friends[i].visible){
@@ -1097,8 +1097,10 @@ window.THREE_LIB.then(T => {
     const crash=elk && stun?1-ease((2.4-f.t)/.26):0;
     const dazed=elk && stun?ease(f.t/.2):0;
     const recoilPose=wolf && u.contact?1-ease(u.contact.age/.21):0;
+    // Bodies without a separate neck telegraph the attack with the whole torso.
+    const rigid=wolf && !u.neck;
     const rock=elk && stun?.34*dazed+.23*crash:stun?.25+.05*beat:act?(wolf?-.32:.18):
-      (wolf?.18:elk?-.04:-.21)*wind+.025*beat;
+      (rigid?.37:wolf?.18:elk?-.04:-.21)*wind+.025*beat;
     if(elk) {
       winter.glance(f,u.body,crash);
       u.body.rotation.z+=(.14*dazed*Math.sin(t*5)+.055*Math.sin(u.walk)*(u.pace||0)-u.body.rotation.z)*mix;
@@ -1108,13 +1110,18 @@ window.THREE_LIB.then(T => {
     if(wolf) u.body.position.z+=(-.38*wind-.25*recoilPose-u.body.position.z)*mix;
     u.body.rotation.x+=(rock-.38*recoilPose-u.body.rotation.x)*mix;
     if(u.crack) u.crack.visible=stun;
-    const rise=(u.crack && stun?-.88:0)+(wolf && act?.19:0)-(wolf?.17:elk?.32:.14)*wind-.19*crash+.03*beat+.07*Math.abs(Math.sin(u.walk));
+    const rise=(u.crack && stun?-.88:0)+(wolf && act?.19:0)-(rigid?.32:wolf?.17:elk?.32:.14)*wind-.19*crash+.03*beat+.07*Math.abs(Math.sin(u.walk));
     u.body.position.y+=(rise-u.body.position.y)*mix;
-    u.body.scale.y+=((1-(wolf?.19:.09)*wind-.14*crash+(act?.05:0))-u.body.scale.y)*mix;
+    u.body.scale.y+=((1-(rigid?.33:wolf?.19:.09)*wind-.14*crash+(act?.05:0))-u.body.scale.y)*mix;
     u.legs.forEach((leg,i)=>{
       const step=Math.sin(u.walk)*(i===0 || i===3?1:-1);
       const swing=wolf && act?(i<2?-.96:.87):step*Math.min(.59,gone/Math.max(.001,dt)*.18);
       leg.rotation.x+=(swing-leg.rotation.x)*mix;
+      if(rigid) {
+        // Lower the hips with the shell or wings so the legs stay underneath.
+        leg.position.y+=(.5-.4*wind-leg.position.y)*mix;
+        leg.rotation.z=(i%2?1:-1)*.52*wind;
+      }
     });
     if(u.neck) animalStep(u,elk,wind,gone,dt,mix);
   }
@@ -1764,7 +1771,7 @@ window.THREE_LIB.then(T => {
     winter.frame(g,aim,cam,h,dt,chunks);
     winter.impact(g,chunks);
     drawFriends(g.others,t,dt,pr<=.75);
-    hero.position.set(h.x, 0, h.z); fightPose(T,hero,h,face);
+    hero.position.set(h.x, 0, h.z); fightPose(hero,h,face);
     hero.blade=sword; dressGear(hero,h.path,g.sword);
     pose(hero,t,h.move,h,dt);
     bladeTrail(h,t);
