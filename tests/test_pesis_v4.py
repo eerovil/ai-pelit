@@ -1,6 +1,6 @@
 """Pesis v1 (#504): Finnish baseball from above, alone or as two teams of phones in a room.
 
-The match engine is games/pesis/v3/engine.js (globals); index.html draws it and runs the room.
+The match engine is games/pesis/v4/engine.js (globals); index.html draws it and runs the room.
 Each phone in a room test is its own Chromium context; the relay is `Relay` from test_rooms_lib.
 """
 
@@ -11,7 +11,7 @@ import pytest
 from conftest import ROOT
 from test_rooms_lib import Relay
 
-URL = "games/pesis/v3/"
+URL = "games/pesis/v4/"
 
 # Steps the match by hand, 1/60 s at a time, while cond() holds, at most max seconds.
 RUN = "() => { window.run = (cond, max = 5) => { for (let t = 0; t < max && cond(); t += 1 / 60) update(1 / 60); }; }"
