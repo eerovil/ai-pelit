@@ -90,6 +90,7 @@ def test_pending_shelf_join_at_results(pilot):
     b = phone('b', '#/kaverit', True)
     with b.expect_response('**/friends/watch'):
         b.tap('.friend-join')
+    b.get_by_text("Tämä voi kestää noin 15 sekuntia.", exact=False).wait_for()
     assert api.want and not h.evaluate('RM.inRoom')
     with h.expect_request(lambda r: r.url.endswith('/presence') and r.post_data_json.get('room'), timeout=4000):
         h.evaluate('world.ph="over"; soloEnd(); showEnd()')
