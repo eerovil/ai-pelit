@@ -1,0 +1,257 @@
+'use strict';
+// Local scenery and costume pieces. All distances are in the same metres as the map.
+function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease, burst, DECOR, layer) {
+  const white='#eaf4ff', blue='#b6cee6';
+  function spruce(dark,light,loaded) {
+    const parts=[[rod,'#603f32',0,.52,0,.19,1.15,.19]];
+    for(let i=0;i<4;i++) {
+      const w=1.12-.205*i, y=1.28+i*.74;
+      parts.push([cone,i%2?light:dark,0,y,0,w,1.68,w,0,i*.73]);
+      if(i===3 || loaded && i!==2 || !loaded && i===2)
+        parts.push([cone,i===3?white:blue,.046,y+.23,-.04,w*.83,1.29,w*.82,0,i*.73,.08]);
+      if(i<3) {
+        const a=i*2.4, x=w*.66*Math.cos(a), z=w*.66*Math.sin(a);
+        parts.push([peb,white,x,y-.41,z,w*.45,.16,w*.38,.12,a,-.12]);
+      }
+    }
+    return join(parts);
+  }
+  GEO.fir=spruce('#103f42','#1c5a51',true);
+  GEO.pine=spruce('#184b50','#2c6e67',false);
+  GEO.windfall=join([
+    [rod,'#583b33',0,.28,.32,.32,2.24,.32,0,0,1.57],
+    [rod,'#ce9965',1.13,.28,.32,.25,.036,.25,0,0,1.57],
+    [peb,white,-.16,.54,.32,1.04,.18,.31],
+    [rod,'#553b31',-.52,.46,-.46,.42,.98,.42],
+    [rod,'#d19762',-.52,.96,-.46,.38,.06,.38],
+    [peb,white,-.62,1,-.52,.38,.13,.36],
+    [peb,blue,.44,.03,-.39,.8,.39,.69]
+  ]);
+  GEO.bank=join([[peb,'#d9e7fa',0,0,0,1.4,.31,.74],[peb,white,-.46,.09,0,.92,.25,.64]]);
+  function trees(spots,cx,cz,open,r,r2,elk) {
+    const x=mid(cx), z=mid(cz);
+    // Keep the silhouette over the blocked cell where there is room to walk
+    // directly behind it. The elk's isolated targets are always spruces.
+    const front=open(cx,cz-1) || open(cx-1,cz-1) || open(cx+1,cz-1);
+    const edge=front || open(cx-1,cz) || open(cx+1,cz) || open(cx,cz+1);
+    if(!elk && edge && r<.14) {
+      (spots.windfall??=[]).push([x,z,1,Math.floor(r2*4)*Math.PI/2]);
+      return;
+    }
+    const width=edge?.72+.33*r2:1+.45*r2;
+    const height=front?.45+.16*r:edge?.79+.47*r:1.04+.62*r;
+    (spots[r>.53?'fir':'pine']??=[]).push([x,z,width,r2*6,height]);
+  }
+
+  // The gaps between solid trees can span several phone screens. A high
+  // snow-laden branch reaches in from outside the view, never a fake trunk.
+  // Rows stay anchored to the forest as the camera travels north or south.
+  const twigs=[[rod,'#463635',-.37,0,0,.059,2.38,.059,0,0,1.51]];
+  for(let i=0;i<6;i++) for(const side of [-1,1]) {
+    const x=-1.24+i*.41, w=(1.16-i*.138)*(.86+.24*hash(i,side));
+    // Flattened sprays, pointed ends beyond a broken ridge of snow.
+    const a=side*(.6+.06*i);
+    twigs.push([cone,i%2?'#11423c':'#226350',x+.19,-.09,side*w*.52,
+        .31,1.52*w,.17,1.75*side,0,-a*side],
+      [peb,i%2?white:blue,x+.04,.07,side*w*.38,.24,.14,w*.58,-side*.21,a]);
+  }
+  const boughs=new T.InstancedMesh(join(twigs),solid,16);
+  boughs.frustumCulled=false;
+  scene.add(boughs);
+  const matrix=new T.Matrix4(), scale=new T.Vector3();
+  // Dappled light stays on the snow even on phones without shadow maps.
+  // Bake one soft silhouette, then stamp it on the forest floor in world space.
+  const canvas=document.createElement('canvas');
+  canvas.width=128; canvas.height=256;
+  const ink=canvas.getContext('2d');
+  ink.fillStyle='#283957';
+  ink.filter='blur(3px)';
+  ink.beginPath();
+  ink.moveTo(64,7);
+  for(const side of [1,-1]) {
+    for(let i=0;i<12;i++) {
+      const row=side===1?i:11-i;
+      const w=10+row*4.2, y=18+row*17;
+      const points=[[.28,-13],[1,17],[.37,9]];
+      for(const [x,z] of side===1?points:points.reverse())
+        ink.lineTo(64+side*x*w,y+z);
+    }
+    if(side===1) { ink.lineTo(69,246); ink.lineTo(59,246); }
+  }
+  ink.closePath(); ink.fill();
+  const shade=layer(new T.InstancedMesh(new T.PlaneGeometry(1,1).rotateX(-Math.PI/2),
+    new T.MeshBasicMaterial({map:new T.CanvasTexture(canvas),transparent:true,opacity:.31,depthWrite:false}),64),1);
+  scene.add(shade);
+  shade.frustumCulled=false;
+  function snowLight(g,h) {
+    shade.visible=Land.here(g)==='metsa';
+    if(!shade.visible) return;
+    shade.count=0;
+    for(let i=Math.floor(h.x/7)-3;i<=Math.floor(h.x/7)+3;i++)
+      for(let j=Math.floor(h.z/7)-3;j<=Math.floor(h.z/7)+3;j++) {
+        const r=hash(i+8,j-5);
+        if(r<.28) continue;
+        const x=i*7+hash(j,i)*4,z=j*7+3*r;
+        if(Land.region(Math.floor(x/CELL),Math.floor(z/CELL))!=='metsa') continue;
+        matrix.makeRotationY(-.92+.19*r).scale(scale.set(3.2+r*2,1,6+r*4));
+        matrix.setPosition(x,.012,z);
+        shade.setMatrixAt(shade.count++,matrix);
+      }
+    shade.instanceMatrix.needsUpdate=true;
+  }
+  function frame(g,aim,cam,h) {
+    snowLight(g,h);
+    boughs.count=0;
+    boughs.visible=false;
+    if(Land.here(g)!=='metsa' || g.foes.some(f=>f.hp>0 && f.awake &&
+        (f.st==='wind' || f.st==='act' || KIND[f.kind].boss))) return;
+    const actors=[h,...(g.others||[]),...g.foes.filter(f=>f.hp>0)];
+    const y=4, v=new T.Vector3();
+    for(let i=Math.floor(aim.z/4)-4;i<=Math.floor(aim.z/4)+3;i++) for(const side of [-1,1]) {
+      const r=hash(i,side), z=i*4+r*1.6+side;
+      if(Land.region(Math.floor(h.x/CELL),Math.floor(z/CELL))!=='metsa') continue;
+      const p=v.set(aim.x+1,y,z).project(cam);
+      if(Math.abs(p.y)>1.3) continue;
+      const width=1/p.x;
+      // Withdraw at the edges near any player or enemy. Depth varies with
+      // the camera zoom, so compare in screen space, including tall heads.
+      let clear=1;
+      const row=p.y;
+      for(const a of actors) {
+        if(Math.abs(a.z-z)>9) continue;
+        v.set(a.x,1,a.z).project(cam);
+        const across=ease((.55-side*v.x)*6);
+        const along=ease((Math.abs(v.y-row)-.55)*5);
+        clear=Math.min(clear,Math.max(across,along));
+      }
+      if(!clear) continue;
+      const size=Math.min(.76+.78*r,width*.25)*clear;
+      matrix.makeRotationY((side>0?Math.PI:0)+1.86*(r-.5));
+      matrix.scale(scale.setScalar(size));
+      matrix.setPosition(aim.x+side*(width+.42+.61*Math.sin(.53*aim.x+2.7*i+side)),y,z);
+      boughs.setMatrixAt(boughs.count++,matrix);
+    }
+    boughs.visible=boughs.count>0;
+    boughs.instanceMatrix.needsUpdate=true;
+  }
+
+  // Use the very same blocked step as the aiming mark. Restore the instance
+  // before the next draw, even when the fight has ended or the map changed.
+  let recoil=null, shake=null, struck=null;
+  function impact(g,chunks) {
+    if(recoil) {
+      recoil.mesh.setMatrixAt(recoil.i,recoil.base);
+      recoil.mesh.instanceMatrix.needsUpdate=true;
+      recoil=null;
+    }
+    shake=null;
+    const elk=g.foes.find(f=>f.kind==='hirvi' && f.st==='stun' && f.t>1.92);
+    if(!elk) { struck=null; return; }
+    const tree=elkPath(g,elk).tree;
+    if(!tree) return;
+    const {x,z}=tree;
+    const place=chunks.get(g.area==='maa'?Land.block(Math.floor(x/CELL),Math.floor(z/CELL)):g.area)?.place;
+    if(!place) return;
+    for(const mesh of place.children) {
+      if(mesh.geometry!==GEO.fir && mesh.geometry!==GEO.pine) continue;
+      for(let i=0;i<mesh.count;i++) {
+        mesh.getMatrixAt(i,matrix);
+        if(matrix.elements[12]!==x || matrix.elements[14]!==z) continue;
+        const t=2.4-elk.t;
+        if(!struck) burst(x,1.55,z,22,white,2.1);
+        struck=true;
+        shake=[x,z];
+        recoil={mesh,i,base:matrix.clone()};
+        const bend=.26*Math.sin(32*t+.8)*Math.exp(-6*t);
+        matrix.elements[4]+=elk.dx*bend;
+        matrix.elements[6]+=elk.dz*bend;
+        mesh.setMatrixAt(i,matrix);
+        mesh.instanceMatrix.needsUpdate=true;
+        return;
+      }
+    }
+  }
+
+  function glance(f,body,crash) {
+    // At a glancing blow the shoulder, not the centre of the animal,
+    // clips the tile. Turn into that contact before recoiling.
+    if(!shake || !crash) { body.rotation.y=0; return; }
+    const a=Math.atan2(shake[0]-f.x,shake[1]-f.z)-f.a;
+    body.rotation.y=clamp(Math.atan2(Math.sin(a),Math.cos(a)),-.8,.8)*crash;
+  }
+
+  const wool='#e93621', gold='#ffce55';
+  const scarf=join([[box,wool,0,0,-.38,.205,.075,.8],
+    [box,gold,0,0,-.66,.214,.081,.09],[box,wool,-.04,0,-.82,.12,.068,.15]]);
+  const collar=join([[box,wool,0,1.415,0,.62,.16,.47],
+    [box,'#fff0cc',0,1.323,0,.57,.047,.415],
+    [box,'#ffe9be',0,.845,0,.54,.067,.34]]);
+  function dress(f) {
+    const j=f.userData.joints;
+    if(!j || f.userData.outfit!=='haalari') return;
+    j.body.add(new T.Mesh(collar,solid));
+    f.scarf=new T.Mesh(scarf,solid);
+    f.scarf.position.set(.13,1.41,-.205);
+    j.body.add(f.scarf);
+    for(const joint of [j.kneeL,j.kneeR]) {
+      // Extend the existing dark soles into boots, keeping the ankle joint.
+      const sole=joint.children[1];
+      sole.scale.set(.215,.25,.295);
+      sole.position.y=-.295;
+    }
+  }
+  function flutter(f,t,run) {
+    if(!f.scarf) return;
+    f.scarf.position.z=f.coat.visible?-.36:-.205;
+    f.scarf.rotation.set(-.98+run*(.78+.14*Math.sin(15*t)),-.34+.23*run*Math.sin(9*t),.1,'YXZ');
+  }
+  function limp(u,t) {
+    if(u.fall.kind!=='susi') return;
+    const sag=ease(t/.24);
+    u.body.rotation.x+=(-.31-u.body.rotation.x)*sag;
+    u.body.position.y=-.14*sag;
+    u.legs.forEach((leg,i)=>{
+      const drop=ease((t-.023*i)/.21);
+      leg.rotation.x+=((i<2?-.83:.55)-leg.rotation.x)*drop;
+      leg.rotation.z+=((i%2?.28:-.46)-leg.rotation.z)*drop;
+    });
+  }
+  function decorate(spots,id,block,x0,z0,nx,nz) {
+    // Small things on open ground, only to look at: grass through the snow, stones, twigs, lumps of snow.
+    for (let cz = z0; cz < z0+nz; cz++) for (let cx = x0; cx < x0+nx; cx++) {
+      const l = letterAt(id, cx, cz); if (!'.wskB,'.includes(l)) continue;
+      if(block && (Land.region(cx,cz)==='3:maki' || Land.chapter(Land.region(cx,cz))>=4)) continue;
+      const zone=block?Land.region(cx,cz):id;
+      if(zone==='metsa' || zone==='korpi') {
+        const r=hash(cx,cz), a=hash(cz,cx+3);
+        if(l===',' && r>.39) {
+          const along=letterAt(id,cx,cz-1)===',' || letterAt(id,cx,cz+1)===',';
+          (spots.prints??=[]).push([mid(cx),mid(cz),.85,(along?0:Math.PI/2)+.32*(r-.5)]);
+        } else if(l==='.' && r>.34) {
+          const k=r>.82?'bank':r>.72?'twig':r>.54?'rose':'straw';
+          (spots[k]??=[]).push([mid(cx)+(a-.5)*1.5,mid(cz)+Math.sin(cx+cz)*.6,.65+a*.47,r*6]);
+        }
+        continue;
+      }
+      if(block && !block.missing && cx>=-3 && cx<=16 && cz>=-16 && cz<=13) {
+        const r=hash(cx,cz);
+        if(l===',' && r>.28) {
+          const along=letterAt(id,cx,cz-1)===',' || letterAt(id,cx,cz+1)===',';
+          (spots.prints??=[]).push([mid(cx),mid(cz),1,(along?0:Math.PI/2)+.32*(r-.5)]);
+          continue;
+        }
+        if(l==='.' && r>.61) {
+          const k=cz<-9 || cz>0?'rose':'straw';
+          for(let j=0;j<2;j++) (spots[k]??=[]).push([mid(cx)+.76*(j-.5),mid(cz)+.48*Math.sin(j+cx),.71+hash(j,cz)*.6,r*j]);
+          continue;
+        }
+      }
+      for (let i = 0; i < (l === ',' ? 1 : 3); i++) {
+        const r = hash(cx * 3 + i, cz * 5), r2 = hash(cz * 7 + i, cx * 2), k = l === ',' ? 'pebble' : DECOR[AREAS[id].theme||id][Math.floor(hash(cx + i * 11, cz + 3) * DECOR[AREAS[id].theme||id].length)];
+        if (r2 < 0.25 || block && Land.chapter(Land.region(cx,cz))===3 && i>0) continue;
+        (spots[k] = spots[k] || []).push([(cx + 0.1 + r * 0.8) * CELL, (cz + 0.1 + r2 * 0.8) * CELL, 0.7 + r * 0.6, r * 6]);
+      }
+    }
+  }
+  return {decorate,trees,frame,impact,glance,dress,flutter,limp,info:f=>({scarf:f.scarf?.rotation.x,branches:boughs.count,shake})};
+}

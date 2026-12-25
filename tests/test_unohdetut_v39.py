@@ -3460,3 +3460,33 @@ def test_grouped_villagers_keep_casting_shadows(page):
       }
     }""")
     assert casters and all(casters)
+
+
+def test_spruce_path_and_impact(page):
+    start(page)
+    result = page.evaluate("""()=>{
+      window.HOLD=true;
+      const h=game.heroes[0], draw=()=>{G3D.draw(game,.03,performance.now()); return G3D.motion().winter};
+      Object.assign(game,{sword:true,open:true,q:6,others:[],foes:[]});
+      Object.assign(h,{x:mid(8),z:mid(-5),move:1});
+      game.generation++;
+      const first=draw();
+      h.z-=.15;
+      const running=draw();
+      const x=mid(8),z=mid(-59);
+      Object.assign(h,{x,z:z-5});
+      game.generation++;
+      const f=Object.assign(newFoe('hirvi',x,z-2.36),{awake:true,st:'act',move:'charge',t:.5});
+      game.foes=[f];
+      const before=draw();
+      FOE.hirvi(game,f,h,2,0,-1,1/60,KIND.hirvi);
+      const impact=draw();
+      for(let i=0;i<20;i++) {f.t-=.03;draw()}
+      const after=draw();
+      return {first,running,before,impact,after,state:f.st,tree:[x,z]};
+    }""")
+    assert result['state'] == 'stun'
+    assert result['first']['scarf'] != result['running']['scarf']
+    assert result['first']['branches'] > 0
+    assert not result['before']['shake'] and not result['after']['shake']
+    assert result['impact']['shake'] == result['tree']
