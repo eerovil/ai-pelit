@@ -80,16 +80,20 @@ def test_routes(site, pilot, route):
     g = follow(b)
     assert g.evaluate('[view.own,view.clue,view.phase]') == [None, None, 'pack']
     g.tap('#toys button:first-child', force=True)
+    g.evaluate('window.heard=[];sound.play=name=>heard.push(name)')
     pack(h, [1, 1])
     g.wait_for_function('view.got.length===2')
+    assert g.evaluate('heard') == ['boing', 'boing']
     b.reload()
     g = follow(b)
     b.set_viewport_size(dict(width=740, height=360))
     g.wait_for_function('innerWidth>innerHeight')
     assert g.evaluate('[round,view.got,view.own]') == [api.want, [1, 1], None]
     assert g.inner_text('#order') == '❓'
+    g.evaluate('window.heard=[];sound.play=name=>heard.push(name)')
     h.tap('#toys button:nth-child(3)')
     g.wait_for_function("view.phase==='show' && view.score===1")
+    assert g.evaluate('heard') == ['lasku', 'onnistui']
     assert g.evaluate('view.own') == [1, 1, 2]
     expire(h)
     g.wait_for_function("view.house===8 && view.phase==='look'")
@@ -216,3 +220,24 @@ def test_changed_roster(site, pilot):
     h.tap('#solo')
     g.wait_for_function('online && view?.house===1')
     assert len(seats) == 2 and seats[1] == seats[0][:-1]
+
+
+def test_connections_resume_without_old_wishes(site, pilot):
+    from test_rooms_lib import close
+
+    h = solo(site, pilot)
+    h.evaluate('window.tick=advance;advance=()=>{}')
+    g = watch(h, pilot)
+    relay = pilot[1].relay
+    room = relay.rooms[h.evaluate('R.code')]
+    play = h.evaluate('R.soloSession')
+    for who in [next(i for i in room['socks'] if i != room['host']), room['host']]:
+        relay.blocked.add(who)
+        close(room['socks'][who], 1001, 'disconnect')
+        g.wait_for_function("view===null && el('play').hidden && !el('order').textContent")
+        h.evaluate('game.ms=0;tick(last)')
+        relay.blocked.remove(who)
+        g.wait_for_function('phase=>view?.phase===phase', arg=h.evaluate('game.phase'))
+        assert g.evaluate('round') == play
+        assert g.inner_text('#order') == h.inner_text('#order')
+        assert not g.evaluate('!!game || online')
