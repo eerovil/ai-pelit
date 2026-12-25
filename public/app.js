@@ -638,63 +638,9 @@
       sw,
     ]);
   }
-  // The host learns of a shelf tap on its ordinary presence update. Only this
-  // page, still waiting for that very round, may act on the reply.
-  var pendingWatch = null;
-  function cancelWatch(note) {
-    var w = pendingWatch;
-    if (!w) return;
-    pendingWatch = null;
-    clearTimeout(w.timer);
-    w.request.cancel();
-    friendsNote = note || '';
-  }
-  function checkWatch() {
-    var w = pendingWatch;
-    if (!w || !w.ready || location.hash !== '#/kaverit' || document.hidden) return;
-    var f = friends.state.friends.find(function (p) { return p.pid === w.friend.pid; });
-    if (Date.now() >= w.until || !f || !f.now || f.solo !== w.friend.solo ||
-        f.game !== w.friend.game || f.version !== w.friend.version) {
-      cancelWatch('Kierros ei ole enää saatavilla.');
-    } else if (f.phase === 'full' || f.phase === 'away') {
-      cancelWatch(f.phase === 'full' ? 'Huone on täynnä.' : 'Yhteys katkesi. Yritä uudelleen.');
-    } else if (f.room && !w.resolving) {
-      w.resolving = true;
-      w.request.resolve().then(function (r) {
-        if (pendingWatch !== w) return;
-        w.resolving = false;
-        if (location.hash !== '#/kaverit' || document.hidden) return;
-        if (!r.ok || !r.body || r.body.room !== f.room || Date.now() >= w.until) {
-          cancelWatch('Kierrokseen ei pääse. Yritä uudelleen.');
-          renderFriends();
-          return;
-        }
-        cancelWatch();
-        friends.join(f);
-      });
-    }
-  }
-  function requestWatch(f) {
-    cancelWatch();
-    friendsNote = '';
-    var w = pendingWatch = {friend:f, request:friends.requestWatch(f), until:Date.now()+90000};
-    w.timer = setTimeout(function () {
-      if (pendingWatch !== w) return;
-      cancelWatch('Yhteyttä ei saatu. Kokeile uudelleen.');
-      if (location.hash === '#/kaverit') renderFriends();
-    }, 90000);
-    renderFriends();
-    w.request.response.then(function (r) {
-      if (pendingWatch !== w) { if (r.ok) w.request.cancel(); return; }
-      if (!r.ok) {
-        cancelWatch(r.status === 409 ? 'Kierros ei ole enää saatavilla.' : 'Ei yhteyttä. Kokeile uudelleen.');
-        renderFriends();
-      } else {
-        w.ready = true;
-        friends.refresh();
-      }
-    });
-  }
+  var joins = friends && friends.joinFlow(function () { return location.hash === '#/kaverit'; },
+    function (note) { friendsNote = note; }, renderFriends);
+  function cancelWatch() { if (joins) joins.cancel(); }
   window.addEventListener('hashchange', function () { if (location.hash !== '#/kaverit') cancelWatch(); });
   window.addEventListener('pagehide', function () { cancelWatch(); });
 
@@ -734,7 +680,7 @@
       if (nameError) parts.push(el('p', { class: 'friends-note friends-name-error', role: 'status', text: nameError }));
     }
     parts.push(el('p', { class: 'muted', text: 'Kaveriksi pääsee pelihuoneessa: napauta ➕ Kaveriksi toisen pelaajan nimen vieressä, ja hän hyväksyy. Kaverit näkevät, mitä pelaat, ja voivat kutsua sinut huoneeseensa.' }));
-    if (pendingWatch) {
+    if (joins.pending) {
       var cancel = el('button', {class:'button secondary cancel-watch', text:'Peruuta'});
       cancel.onclick = function () { cancelWatch(); renderFriends(); };
       parts.push(el('p', {role:'status', text:'Yhdistetään peliin… Tämä voi kestää noin 15 sekuntia.'}), cancel);
@@ -758,11 +704,11 @@
           x.disabled = true;
           friends.remove(f.pid).then(answered);
         });
-        var solo = f.solo && (!f.phase || f.phase === 'play') && friends.requestWatch && gameOf(f.game) && latest(gameOf(f.game)).n === f.version;
-        if (pendingWatch || !f.now || (!f.room && !solo) || !gameOf(f.game) || (f.solo && !solo)) return friendRow(f, x);
+        var game = gameOf(f.game);
+        if (joins.pending || !friends.canJoin(f, game && latest(game).n)) return friendRow(f, x);
         // The friend is in a room (#869): straight into it, to play or to watch until the next round.
         var go = el('button', { type: 'button', class: 'button friend-join', 'aria-label': 'Liity huoneeseen, jossa ' + f.name + ' on', text: 'Liity' });
-        go.addEventListener('click', function () { if (solo) requestWatch(f); else friends.join(f); });
+        go.addEventListener('click', function () { joins.start(f); });
         return friendRow(f, el('div', { class: 'friend-buttons' }, [go, x]));
       })));
       parts.push(pushRow());
@@ -777,7 +723,7 @@
     friends.quietRequests = true; // until render() knows the page
     friends.on(function () {
       if (!catalog) return;
-      checkWatch();
+      joins.check();
       if (location.hash === '#/kaverit') {
         // Not while a nickname is being typed: drawing the page again would drop it.
         if (!document.activeElement || !document.activeElement.classList.contains('friends-name')) renderFriends();

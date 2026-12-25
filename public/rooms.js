@@ -324,7 +324,7 @@
     var u = new URL(net.code, API);
     u.protocol = u.protocol === 'https:' ? 'wss:' : 'ws:';
     var q = { key: myKey, name: myName(), watch: 1, lead: 1 };
-    if (GAME === 'myrskysaari' && VERSION === 10) q.preview = 1;
+    if (GAME === 'myrskysaari' && [10, 11].includes(VERSION)) q.preview = 1;
     if (localPlay) { q.solo = localPlay; if (net.joined) q.resume = 1; }
     if (previousPlay) q.previous = previousPlay;
     if (invitation) q.invitation = invitation;

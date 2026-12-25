@@ -276,7 +276,6 @@ function showEnd() {
   cheer();
 }
 $('go').addEventListener('click', () => { sfx('valinta', 0.3); soloRound(); });
-$('invite').addEventListener('click', () => { letGo(); RM.invite(); });
 $('again').addEventListener('click', () => {
   sfx('valinta', 0.3);
   if (result && result.net) {
@@ -467,7 +466,6 @@ function frame(now) {
     nextView = now + 1000 / 15;
     RM.send(hostState(RM.streaming));
   }
-  $('invite').hidden = !RM || !RM.invite || RM.watching || !['play','netplay','end'].includes(mode);
   if (mode === 'end') {
     $('again').disabled = !!(RM && RM.sharing);
     const friends = RM && RM.joined && RM.soloSession && RM.members.filter(p => p.on && p.id !== RM.me);
