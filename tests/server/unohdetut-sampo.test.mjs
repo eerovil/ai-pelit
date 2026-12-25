@@ -782,3 +782,70 @@ for(const n of [5,6]) test('B private mill checkpoints survive reconnect '+n,()=
   rows.clear();
   assert.equal(w.join('traveller',old,'','',21),null);
 });
+
+for(const n of [5,6]) test('C two workers, one transaction and no spectator credit '+n,()=>{
+  const {w,rows,join}=setup(),story=Chapters.get(n),s=story.sections[0];
+  const a=join('a',n,1),b=join('b',n,1),c=join('c',n,1);
+  function work(p,i) {
+    Object.assign(p.h,s.points[i]);
+    p.origin=s.points[i];
+    p.reaped=p.bound=true;
+  }
+  for(const p of [a,b,c]) work(p,0);
+  c.menu=true;
+  const resolve=()=>story.resolve([a,b,c],(group,apply)=>w.together(group,apply));
+  resolve();
+  if(n===5) {
+    assert.deepEqual([a.h.bundle,b.h.bundle,c.h.bundle],[1,1,undefined]);
+    a.h.bundle=b.h.bundle=s.points.length-1;
+    for(const p of [a,b]) work(p,p.h.bundle);
+  } else {
+    assert.deepEqual([a.h.water,b.h.water,c.h.water],[2,2,undefined]);
+    work(a,1);work(b,2);
+    resolve();
+    assert.deepEqual([a.h.bundle,b.h.bundle],[6,6]);
+    work(a,3);work(b,4);
+  }
+  w.change(b,()=>{b.h.path.iron++;return true});
+  const old=structuredClone(rows);
+  const transaction=w.transaction;
+  w.transaction=()=>{throw Error('refused')};
+  assert.throws(resolve,/refused/);
+  assert.deepEqual(rows,old);
+  w.transaction=transaction;
+  for(const p of [a,b,c]) w.leave(p.key);
+  const group=['a','b'].map(key=>join(key,n,1));
+  for(const p of group) {
+    assert.equal(p.g.field,undefined);
+    assert.equal(p.h.bundle,undefined);
+    p.h.bundle=n===5?s.points.length-1:6;
+    if(n===6) p.h.water=1;
+    work(p,n===5?p.h.bundle:3+group.indexOf(p));
+  }
+  let commits=0;
+  w.transaction=(fn,count)=>{assert.equal(count,2);commits++;return fn()};
+  story.resolve(group,(people,apply)=>w.together(people,apply));
+  assert.equal(commits,1);
+  w.transaction=transaction;
+  for(const p of group) {
+    w.leave(p.key);
+    const restored=join(p.key,n,1),row=old.get('reward:'+p.key);
+    assert.equal(restored.g.field,1);
+    assert.equal(restored.g.rev,row.rev+1);
+    assert.deepEqual(restored.h.path,row.stats.path);
+  }
+  assert.equal(join('c',n,1).g.field,undefined);
+});
+
+for(const n of [5,6]) test('B delivered quest helps in the main scene '+n,()=>{
+  const {join}=setup(),story=Chapters.get(n),p=join('solo',n,1);
+  p.origin=story.sections[0].points[0];
+  Object.assign(p.h,p.origin);
+  p.reaped=true;
+  story.resolve([p],group=>assert.equal(group.length,0));
+  assert.equal(n===5?p.h.cut:p.h.water,n===5?1:2);
+  delete p.h.water;delete p.h.cut;
+  p.h.path.quests[n===5?13:15]=4;
+  story.resolve([p],group=>assert.equal(group.length,0));
+  assert.equal(n===5?p.h.bundle:p.h.water,n===5?1:4);
+});

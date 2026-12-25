@@ -2832,3 +2832,48 @@ def test_lake_after_chase(site,context,chapter):
     }""",chapter)
     assert sorted(visible)==['blades','opening','pike','tail','wake']
     assert not p.errors
+
+
+@pytest.mark.parametrize("chapter", [5,6])
+def test_mill_over_link(site, context, chapter):
+    p=open_game(site,context,save(q=8,lvl=16,rest=dict(area='kyla',x=17,z=17)),simulate=False)
+    delayed_world(p,200)
+    p.click('#go')
+    p.wait_for_function('!!window.player')
+    movement=p.evaluate("""async n=>{
+      await Promise.all([2,3,4,5,6,7].map(Chapters.load));
+      sim.change(player,()=>{
+        Object.assign(player.g,{chapter:n,q:0,first:1,seen:1});
+        Object.assign(player.h,Land.entry(n));
+        for(let slot=0;slot<3;slot++){
+          Saga.add(player.h.path,{slot,...(slot?{}:{kind:1}),chapter:5,power:20,rare:0});
+          Saga.act(player.g,player.h,'use'+slot);
+        }
+        player.h.hp=player.h.maxHp;
+        return true;
+      });
+      const h=game.heroes[0],delta=[];
+      for(let i=0;i<60;i++){network();WorldLink.tick({},1/60)}
+      for(let i=0;i<45;i++){
+        const z=h.z;
+        WorldLink.tick({mz:-1},1/60);network();
+        delta.push(z-h.z);
+      }
+      for(let i=0;i<60;i++){WorldLink.tick({},1/60);network()}
+      const before=messages;
+      for(let i=0;i<120;i++){WorldLink.tick({},1/60);network()}
+      return [messages-before,delta[0],Math.min(...delta),h.z-player.h.z];
+    }""",chapter)
+    assert movement[0]==0 and movement[1]>0 and movement[2]>=0 and abs(movement[3])<.01,movement
+    play=PLAY.replace("if (mode === 'play') tick(1 / 60);", """
+        if (mode === 'play') tick(1 / 60);
+        network();
+        if(game.ground?.size<9) G3D.draw(game,1/60,i*1000/60);
+    """).replace("up('talk'); continue;", "up('talk');network(); continue;")
+    p.evaluate("messages=writes=0")
+    got=p.evaluate(play,["game.q===3",450])
+    sent,stored=p.evaluate('[messages,writes]')
+    print(chapter,got['s'] if got['ok'] else got,sent,stored)
+    assert got['ok'] and not got['falls'],got
+    assert sent*60<=205*got['s'] and stored*60<=12.1*got['s']
+    assert not p.errors
