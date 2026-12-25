@@ -113,7 +113,7 @@ function soloMatch(resume) {
 }
 // Saved when a match starts and after each erä that does not end it, never mid-erä.
 function saveMatch() {
-  if (!world || net) return;
+  if (!world || net || mode === 'watch') return;
   save('kesken1', { b: world.board, era: world.ph === 'erä' ? world.era + 1 : world.era, wins: world.hares.map(h => h.wins), best: world.hares.map(h => h.best) });
 }
 // A match to go on with, or null. One that does not read, or whose wins already decide it, is
@@ -142,7 +142,12 @@ function soloRecord() {
   if (window.AiPelitScores && best > 0) { setBoard(n); AiPelitScores.submit(best); }
   result = { won, opened, best, newRec, rec: recordOf(n), rows: rowsOf(world) };
 }
-function soloEnd() { if (!result) soloRecord(); showEnd(); }
+function soloEnd() {
+  if (!result) soloRecord();
+  showEnd();
+  const names = result.rows.map(row => (row.me ? 'Pelaaja' : row.name) + ' ' + row.wins);
+  iceFriends.finish('Voittaja ja tulokset: ' + names.join(' · '));
+}
 function rowsOf(w) {
   return w.hares.slice().sort((a, b) => (b.id === w.winner) - (a.id === w.winner) || b.wins - a.wins || b.best - a.best)
     .map(h => ({ id: h.id, name: h === me ? 'Sinä' : h.name, wins: h.wins, best: h.best, col: h.col, me: h === me, cpu: h.kind === 'cpu', helped: !!h.helped }));
@@ -186,6 +191,7 @@ function myWant() { const k = stickDir(); return k >= 0 ? k : flick; }
 const $ = id => document.getElementById(id);
 function hideAll() { for (const id of ['menu', 'end']) $(id).hidden = true; }
 function showMenu() {
+  AiPelitRooms.detachSolo();
   mode = 'menu'; world = null; me = null; seen = null;
   hideAll(); $('menu').hidden = false;
   const box = $('boards'); box.innerHTML = '';
@@ -225,10 +231,10 @@ function showEnd() {
   wake();
 }
 function esc(s) { return String(s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]); }
-$('go').addEventListener('click', () => { sfx('valinta', { vol: 0.3 }); soloMatch(null); });
+$('go').addEventListener('click', () => { sfx('valinta', { vol: 0.3 }); iceFriends.start(() => soloMatch(null)); });
 $('col').addEventListener('click', () => { col = (col + 1) % COLORS.length; save('vari', col); sfx('valinta', { vol: 0.3 }); colLabel(); });
-$('again').addEventListener('click', () => { sfx('valinta', { vol: 0.3 }); if (result && result.net) backRoom(); else soloMatch(null); });
-$('friends').addEventListener('click', () => { sfx('valinta', { vol: 0.3 }); if (window.AiPelitRooms) AiPelitRooms.open(); });
+$('again').addEventListener('click', () => { sfx('valinta', { vol: 0.3 }); if (result && result.net) backRoom(); else iceFriends.start(() => soloMatch(null)); });
+$('friends').addEventListener('click', () => { sfx('valinta', { vol: 0.3 }); iceFriends.room(); });
 $('toMenu').addEventListener('click', () => { sfx('valinta', { vol: 0.3 }); showMenu(); });
 
 // ---- Drawing on the 2D canvas ----
@@ -343,7 +349,7 @@ function drawHUD(w, dt) {
     const pp = harePos(h), s = project(pp.x, pp.y, pp.z + 1.65);
     shadowText(h.name, s.x, s.y, 12, '#fff', 'center', 700);
   }
-  if (tutorial && me && w.era === 1 && w.ph === 'play' && w.t < 10) {
+  if (mode !== 'watch' && tutorial && me && w.era === 1 && w.ph === 'play' && w.t < 10) {
     // Upright under the board; sideways in the free strip right of it.
     const lines = LAND ? [['Vedä sormella:', '#fff'], ['jänis pomppii', '#fff'], ['sinne.', '#fff'], ['Pompi 💰-', '#ffe14a'], ['laatikkoon:', '#ffe14a'], ['ruudut pisteiksi!', '#ffe14a']]
       : [['Vedä sormella: jänis pomppii sinne', '#fff'], ['Pompi 💰-laatikkoon: ruudut pisteiksi!', '#ffe14a']];
@@ -376,12 +382,12 @@ function draw(dt) {
   cx.setTransform(DPR, 0, 0, DPR, 0, 0);
   cx.clearRect(0, 0, W, H);
   const w = world || menuWorld();
-  puffs = puffs.filter(f => (f.t += dt) < PUFF_T);
+  if (mode !== 'watch') puffs = puffs.filter(f => (f.t += dt) < PUFF_T);
   if (V3 && !no3d) render3d(w, me, dt);
   else draw2d(w);
   if (no3d && mode === 'menu') shadowText('Puhelimesi ei pysty piirtämään 3D-kuvaa.', W / 2, H - SAFE_B - 20, 13, '#fff', 'center', 700);
   if (mode === 'netwait') shadowText('Odotetaan muita…', W / 2, H * 0.4, 20, '#fff', 'center', 800);
-  if (world && (mode === 'play' || mode === 'netplay')) drawHUD(world, dt);
+  if (world && ['play', 'netplay', 'watch'].includes(mode)) drawHUD(world, mode === 'watch' ? 0 : dt);
 }
 
 // ---- The main loop ----
@@ -409,13 +415,24 @@ function frame(now) {
   soundsOf(mode === 'play' || mode === 'netplay' ? world : null);
   draw(dt);
   if (mode === 'play' || mode === 'netplay') tune(ms);
-  document.body.classList.toggle('playing', mode === 'play' || mode === 'netplay' || mode === 'netwait');
+  document.body.classList.toggle('playing', mode === 'watch' || mode === 'play' || mode === 'netplay' || mode === 'netwait');
   const moving = mode === 'play' || mode === 'netplay' || mode === 'netwait';
   if (moving || still++ < 3) raf = requestAnimationFrame(frame);
 }
 resize();
-const resumed = !(window.AiPelitRooms && AiPelitRooms.inRoom) ? readMatch() : null;
+const iceFriends = installIceFriends();
+// rooms.js processes links and rejoin after DOMContentLoaded. A solo start would cancel it.
+function enteringRoom() {
+  if (AiPelitRooms.inRoom || AiPelitRooms.inFrame ||
+      /^[a-z]{4}$/i.test(new URLSearchParams(location.search).get('huone') || '')) return true;
+  try {
+    const back = JSON.parse(sessionStorage.getItem('ai-pelit:_huone:nyt'));
+    return back?.game === 'pomppukeppi' && back.v === 8 && /^[A-Z]{4}$/.test(back.code);
+  } catch { return false; }
+}
+const roomEntry = enteringRoom();
+const resumed = roomEntry ? null : readMatch();
 setBoard(boardN);
-if (window.AiPelitRooms && AiPelitRooms.inRoom) hideAll();
-else if (resumed) { boardN = resumed.b; soloMatch(resumed); }
+if (roomEntry) hideAll();
+else if (resumed) { boardN = resumed.b; iceFriends.start(() => soloMatch(resumed)); }
 else showMenu();
