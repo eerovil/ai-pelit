@@ -373,7 +373,7 @@ def test_join_hints(pilot, menu):
     h.tap('#go')
     h.evaluate('brains.fill(null)')
     h.wait_for_function('streams.length === 1', timeout=2000)
-    assert h.evaluate('streams[0].url') == 'https://pelipalvelin.vilpponen.fi/join/' + 'a'*32
+    assert h.evaluate('streams[0].url') == h.evaluate('location.origin') + '/api/join/' + 'a'*32
     b = phone('b', game if menu else '#/kaverit', True)
     if menu:
         b.tap('#go')
@@ -386,7 +386,7 @@ def test_join_hints(pilot, menu):
     with b.expect_response('**/friends/watch'):
         button.tap()
     b.wait_for_function('streams.length === 1')
-    assert b.evaluate('streams[0].url') == 'https://pelipalvelin.vilpponen.fi/join/' + 'b'*32
+    assert b.evaluate('streams[0].url') == b.evaluate('location.origin') + '/api/join/' + 'b'*32
     with h.expect_request(lambda r: r.url.endswith('/presence') and r.post_data_json.get('room'), timeout=3000):
         h.evaluate("streams[0].onmessage({data:'check'})")
     h.wait_for_function('streams[0].closed')

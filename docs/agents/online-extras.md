@@ -109,8 +109,8 @@ high-score lists (#25), then play counts (#26).
 ### Immediate solo joins (#889)
 
 In production the presence and watch responses can include a private read address for
-this round and direction. The two sides of the shared join flow use EventSource at
-pelipalvelin.vilpponen.fi (eerovil/vps-config). Opening a stream or receiving a hint
+this round and direction. The two sides of the shared join flow use EventSource through
+`/api/join/<address>`, streamed from pelipalvelin.vilpponen.fi (eerovil/vps-config). Opening a stream or receiving a hint
 prompts the ordinary presence update or friends read. Only the API can approve a
 ticket. No push permission, stored subscription, room code or player identity on
 the relay. Its publisher must supply the preimage of that round's read address.

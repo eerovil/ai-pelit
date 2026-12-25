@@ -188,7 +188,7 @@
       if (address === key && stream.readyState !== 2) return;
       close();
       try {
-        var source = new EventSource('https://pelipalvelin.vilpponen.fi/join/' + key);
+        var source = new EventSource(new URL('join/' + key, API).href);
         stream = source;
         address = key;
         source.onopen = source.onmessage = function () {

@@ -1188,6 +1188,23 @@ async function route(request, env, jobs) {
   const url = new URL(request.url);
   const path = url.pathname.replace(/\/+$/, '');
   const method = request.method;
+  // Keep the game on its own /api/. Stream without buffering, forwarding
+  // neither player cookies nor arbitrary headers to the VPS.
+  const join = path.match(/^\/api\/join\/([a-f0-9]{32})$/);
+  if (join && method === 'GET' && url.origin === 'https://pelit.vilpponen.fi') {
+    try {
+      const relay = await fetch('https://pelipalvelin.vilpponen.fi/join/' + join[1], {
+        headers:{Origin:url.origin}, redirect:'error', signal:request.signal
+      });
+      if (relay.ok && relay.headers.get('content-type') === 'text/event-stream') {
+        return new Response(relay.body, {headers:{
+          'Content-Type':'text/event-stream', 'Cache-Control':'no-store, no-transform'
+        }});
+      }
+      await relay.body?.cancel();
+    } catch { /* No stream. The ordinary timers are still running. */ }
+    return new Response(null, {status:204});
+  }
   if (path === '/api/players' && method === 'POST') {
     const body = await readBody(request);
     return body ? setName(request, env, body) : fail(400, 'bad body');

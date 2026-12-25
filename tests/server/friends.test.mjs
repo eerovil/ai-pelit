@@ -372,3 +372,21 @@ test('only accepted watches and confirmed rooms wake their own subscribers', asy
     assert.ok(![A,B,PA,PB,ticket,solo,h,g].includes(key));
   }
 });
+
+test('join stream forwards only a validated address and stops on outage', async t => {
+  const origin = 'https://pelit.vilpponen.fi', env = {DB:makeD1()};
+  const read = key => handle(new Request(origin+'/api/join/'+key,{headers:{cookie:'private'}}),env);
+  const spy = t.mock.method(globalThis,'fetch',async (url, opts) => {
+    assert.equal(url, 'https://pelipalvelin.vilpponen.fi/join/'+A);
+    assert.deepEqual(opts.headers,{Origin:origin});
+    assert.equal(opts.redirect,'error');
+    return new Response('data: check\n\n',{headers:{'content-type':'text/event-stream'}});
+  });
+  assert.equal((await read('bad')).status,404);
+  assert.equal(spy.mock.callCount(),0);
+  const stream = await read(A);
+  assert.equal(stream.headers.get('content-type'),'text/event-stream');
+  assert.equal(await stream.text(),'data: check\n\n');
+  spy.mock.mockImplementation(async () => { throw Error('offline'); });
+  assert.equal((await read(A)).status,204);
+});
