@@ -7,8 +7,8 @@ pytestmark = pytest.mark.games("kaahari", "yoajo", "lentokone", "yliaani", "vuor
 
 @pytest.mark.alone
 @pytest.mark.parametrize("game,clip,old,event", [
-    ("kaahari/v9", "kaahari", "nousu", "const r = race, k = me; race = {phase:'run'}; me = {item:'turbo', fin:null, boost:0}; useItem(); race = r; me = k"),
-    pytest.param("kaahari/v9", "kaahari", "nousu", """
+    ("kaahari/v10", "kaahari", "nousu", "const r = race, k = me; race = {phase:'run'}; me = {item:'turbo', fin:null, boost:0}; useItem(); race = r; me = k"),
+    pytest.param("kaahari/v10", "kaahari", "nousu", """
         const r = race, k = me, pad = T.padsAt[0], pos = at(T, pad.s, pad.lat);
         race = {phase:'run'};
         me = {...newKart(0, 'me'), ...pos, idx:pos.i, s:pad.s};
@@ -16,7 +16,7 @@ pytestmark = pytest.mark.games("kaahari", "yoajo", "lentokone", "yliaani", "vuor
         drive(me, 1/60, 0, false);
         race = r; me = k;
     """, id="boost-pad"),
-    pytest.param("kaahari/v9", "kaahari", "nousu", """
+    pytest.param("kaahari/v10", "kaahari", "nousu", """
         const r = race, k = me;
         race = {phase:'run'};
         me = {...newKart(0, 'me'), ...at(T, 0, 0), v:100, drift:1, dTime:2.2};
@@ -26,7 +26,7 @@ pytestmark = pytest.mark.games("kaahari", "yoajo", "lentokone", "yliaani", "vuor
     ("yoajo/v24", "yoajo", "kamera", "flashSound()"),
     ("lentokone/v7", "lentokone", "lasku", "const before = p; p = {events:['touch']}; events(); p = before"),
     ("yliaani/v3", "yliaani", "rajahdys", "game.fx.push({t:'boom'}); events()"),
-    ("vuoristorata/v14", "vuoristorata", "jarru", "unlockAudio(); game.mode = 'ride'; const car = {...newCar(), brake:true, v:10}; sound(car); sound(car); game.mode = 'menu'"),
+    ("vuoristorata/v15", "vuoristorata", "jarru", "unlockAudio(); game.mode = 'ride'; const car = {...newCar(), brake:true, v:10}; sound(car); sound(car); game.mode = 'menu'"),
     ("skuutti/v7", "skuutti", "lasku", "sound('land')"),
     pytest.param("sormiskeitti/v12", "sormiskeitti", "pop",
                  "st = 'roll'; s = L + 1.4 * R; tap(); reset()", id="normal-ollie"),
@@ -150,7 +150,7 @@ def test_speed_audio(site, context, game, clip, old, event):
 
 @pytest.mark.alone
 @pytest.mark.parametrize("game,action,expected", [
-    ("kaahari/v9", """
+    ("kaahari/v10", """
         soloRace(); race.phase = 'run'; me.v = 90; me.lat = 0;
         const rival = race.karts[1];
         rival.lat = 0; rival.prog = T.L + 2; me.prog = T.L - 13; engineSound();
@@ -168,7 +168,7 @@ def test_speed_audio(site, context, game, clip, old, event):
         st = 'roll'; tap(); s = L + R * Math.PI / 2 - 1; v = 12; step(); step();
         avy = -20; step();
     """, ["push", "lip", "land"]),
-    ("vuoristorata/v14", """
+    ("vuoristorata/v15", """
         unlockAudio(); game.mode = 'ride';
         const car = {...newCar(), v:10, s:11}; sound(car);
         car.s = 13; sound(car);
