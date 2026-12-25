@@ -270,7 +270,9 @@ window.THREE_LIB.then(T => {
     rigs.set(p, rig); return rig;
   }
   function pose(p, dt) {
-    const g = rigOf(p), { J } = g, dx = p.x - g.x, dy = p.y - g.y, d = Math.hypot(dx, dy); g.x = p.x; g.y = p.y;
+    const g = rigOf(p);
+    if (p.rig) { Object.assign(g, p.rig); p.rig = null; } // v16: someone a viewer sees come into view, mid-step
+    const { J } = g, dx = p.x - g.x, dy = p.y - g.y, d = Math.hypot(dx, dy); g.x = p.x; g.y = p.y;
     if (dt > 0) g.go += ((d < 1 ? d / dt : 0) - g.go) * Math.min(1, dt * 12);
     const out = p.role === 'hider' && !active(p), back = dx * Math.cos(p.a) + dy * Math.sin(p.a) < 0 ? -1 : 1, a = Math.min(1, g.go / SPEED);
     g.phase += g.go * dt * 2.7 * back;
@@ -336,7 +338,8 @@ window.THREE_LIB.then(T => {
     for (const [p, g] of rigs) if (!people.includes(p)) { scene.remove(g.man); rigs.delete(p); }
     const dx = Math.cos(player.a), dz = Math.sin(player.a), far = wayBack(player, dx, dz);
     // In at once when something is behind, back out gently.
-    back = snap || far < back ? far : Math.min(far, back + dt * 5);
+    // A viewer's camera is as far back as the player's own (v16).
+    back = player.back !== undefined ? Math.min(far, player.back) : snap || far < back ? far : Math.min(far, back + dt * 5);
     cam.position.set(player.x - dx * back, EYE, player.y - dz * back);
     cam.lookAt(player.x + dx * 4, 1.05, player.y + dz * 4); cam.updateMatrixWorld();
     for (const [p, g] of rigs) g.man.visible = seen.includes(p);
