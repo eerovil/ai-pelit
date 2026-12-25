@@ -4806,3 +4806,32 @@ def test_v51_clear_forest(page):
       if(opacity()!==1 || pair.some(o=>o.visible && o.matrixWorld.elements[12]===x &&
           o.matrixWorld.elements[14]===z)) throw Error('did not restore');
     }""")
+
+
+def test_v51_pass_colours(page):
+    start(page)
+    result=page.evaluate("""()=>{
+      window.HOLD=true;
+      const make=AiPelitAsut3d.figure;
+      let scene;
+      AiPelitAsut3d.figure=(...args)=>scene=make(...args);
+      G3D.dress(null);
+      Object.assign(game.heroes[0],{x:mid(8),z:-83});
+      Object.assign(game,{open:true,foes:[],others:[]});
+      game.generation++;
+      G3D.draw(game,.03,performance.now());
+      while(scene.parent) scene=scene.parent;
+      const rows=[[],[]];
+      scene.traverse(o=>{
+        if(!o.userData.own || o.geometry?.type!=='PlaneGeometry') return;
+        const {position:p,color:c}=o.geometry.attributes;
+        for(let i=0;i<p.count;i++){
+          const x=p.getX(i),z=p.getZ(i);
+          if(x<12 || x>32) continue;
+          for(let j=0;j<2;j++) if(Math.abs(z+33*CELL+j*CELL/3)<.01)
+            rows[j].push(c.getX(i));
+        }
+      });
+      return rows.map(a=>a.reduce((s,n)=>s+n,0)/a.length);
+    }""")
+    assert abs(result[0]-result[1])<.08, result

@@ -338,6 +338,7 @@ window.THREE_LIB.then(T => {
     // Four jittered samples per vertex reach at most one tile outside the block.
     // Read each tile once and parse its region's colours once, including at seams.
     const stride=nx+3, tiles=[], zones=[], palettes=new Map();
+    const woods=[LOOK.metsa,LOOK.korpi].map(l=>({snow:new T.Color(l.snow),path:new T.Color(l.path)}));
     const stripe=new T.Color('#57427b'), frostBlue=new T.Color('#75b7c8');
     if(block) for(let j=z0-1;j<=z0+nz+1;j++) for(let i=x0-1;i<=x0+nx+1;i++) {
       tiles.push(letterAt(id,i,j));
@@ -385,11 +386,22 @@ window.THREE_LIB.then(T => {
       }
       const n = hash(Math.round(x * 3), Math.round(z * 3));
       const woodland=palette?.woodland || id==='metsa';
-      const packed=palette?.forest || palette?.village;
+      // Both passes cross the same palette boundary. Blend the track
+      // profile as well as the snow across it, in world coordinates.
+      const seam=palette?.woodland && Math.abs(z+33*CELL)<10;
+      const bog=seam?ease(.5-(z+33*CELL+1.6*Math.sin(x*.48))/16):0;
+      if(seam) {
+        snow.copy(woods[0].snow).lerp(woods[1].snow,bog);
+        path.copy(woods[0].path).lerp(woods[1].path,bog);
+      }
+      const packed=palette?.forest || palette?.village || seam;
+      const raw=a;
       if(packed && !b && !frozen) {
         a=winter.packedSnow(x,z,wx,wz,n,a,tiles,stride,x0,z0);
       }
-      const trailMix=packed ? a/4*(0.84+.13*(n-.5)) :
+      const trailMix=seam && !b && !frozen ?
+        (1-bog)*a/4*(.84+.13*(n-.5))+bog*ease(raw/4)*(.79+.08*n) :
+        packed ? a/4*(0.84+.13*(n-.5)) :
         woodland ? ease(a/4)*(.79+.08*n) : a/4*(.65+n*.35);
       C.copy(snow).lerp(path,trailMix).lerp(ice, b / 4).lerp(moss, t / 4 * 0.45).multiplyScalar(0.93 + n * 0.09);
       if(palette?.woodland && !a && !b) {
