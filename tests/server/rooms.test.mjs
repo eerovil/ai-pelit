@@ -767,6 +767,16 @@ test(game + ' binds an approved join and rejoin to one instance, retires an orph
   const a = await join(A,'B',false,'KISA',guest);
   await room.webSocketMessage(h.server,JSON.stringify({t:'pic',pv:4}));
   assert.equal(a.server.last('pic').pv,4);
+  const race = {t:'race',round:options.solo,n:1};
+  const streamsRace = ['aitajuoksu/17','eukonkanto/5'].includes(game+'/'+v);
+  await room.webSocketMessage(a.server,JSON.stringify(race));
+  assert.equal(h.server.last('race')?.n,undefined);
+  await room.webSocketMessage(h.server,JSON.stringify({...race,round:key('f')}));
+  assert.equal(a.server.last('race')?.n,undefined);
+  await room.webSocketMessage(h.server,JSON.stringify({...race,to:A}));
+  assert.equal(a.server.last('race')?.n,streamsRace ? 1 : undefined);
+  await room.webSocketMessage(h.server,JSON.stringify({...race,n:2}));
+  assert.equal(a.server.last('race')?.n,streamsRace ? 2 : undefined);
   assert.ok((await join(B,'C',false,'KISA',{preview:1,rejoin:options.solo})).refused);
   await room.webSocketMessage(h.server,JSON.stringify({t:'s',round:options.solo,points:10}));
   assert.equal(a.server.last('s').points,10);
