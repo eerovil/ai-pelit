@@ -1,0 +1,14 @@
+{
+  "title": "Neljä väriä",
+  "description": "Nopeus- ja muistipeli: paina neljää valonappia siinä järjestyksessä kuin ne syttyvät, aina vain nopeammin.",
+  "category": "vauhti",
+  "versions": [
+    {
+      "n": 1,
+      "date": "2026-12-25",
+      "note": "Ensimmäinen versio: neljä valonappia, kiihtyvä vauhti ja jono, joka pitää muistaa, jos jää jälkeen.",
+      "request": "Neljä väriä nopeus/muistipeli kuten vanhassa kunnon speden spelit ohjelmassa. Vain yksinpeli",
+      "issue": "eerovil/ai-pelit#898"
+    }
+  ]
+}
