@@ -122,8 +122,12 @@ def test_watch_round(site, pilot, game, route):
         g.wait_for_function("me.dash>0 && world.kids[1].out")
         view = '[world.level,world.seed,world.rt,lavaAt(world.rt,world),floatsAt(world,world.rt),me.o]'
         assert g.evaluate(view) == h.evaluate(view)
-        h.evaluate("()=>{soloStep=advance;me.y=30;fall(world,me);soloStep(STEP)}")
-        g.wait_for_function('me.out && world.rt>me.outRt')
+        # Let the normal step resolve simultaneous falls before it captures the rows.
+        # Leave one computer in motion for the camera to follow during the delay.
+        h.evaluate("""()=>{
+          soloStep=advance;me.y=-2;world.kids[2].y=30;soloStep(STEP)
+        }""")
+        g.wait_for_function('me.out && world.rt>me.outRt && !world.kids[2].out && world.kids[2].y<30')
         h.wait_for_function("mode==='end'")
     else:
         h.evaluate("""()=>{window.advance=tick;tick=()=>{};
