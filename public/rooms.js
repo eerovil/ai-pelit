@@ -1865,7 +1865,7 @@
     });
     el.invNone.textContent = left.length ? '' : 'Kaikki kaverisi ovat jo tässä huoneessa.';
   }
-  // Only games with the Pelit friends menu opt into joining from the room screen.
+  // Opted in: games with the Pelit friends menu, and Kameleontti, which has no menu (menu is undefined).
   function playingFriends(F, menu) {
     var section = document.createElement('div'), list = document.createElement('ul');
     section.id = 'aipr-playing';

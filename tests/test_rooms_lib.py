@@ -338,7 +338,8 @@ def test_the_room_screen_has_no_qr_code(phones, width, height):
     # Nobody scanned it (#354, Eero's choice): friends join by the code, a link or an invite.
     host = phones("Eero", width=width, height=height)
     host.click("#multi")
-    assert not host.is_visible("#aipr-playing")
+    host.wait_for_function("!!window.AiPelitKaverit")
+    assert host.locator("#aipr-playing").count() == 0
     host.click("#aipr-create")
     host.wait_for_function("AiPelitRooms.isHost && AiPelitRooms.members.length === 1")
     code = host.evaluate("AiPelitRooms.code")
