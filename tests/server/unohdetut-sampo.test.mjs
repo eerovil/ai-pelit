@@ -944,3 +944,32 @@ for(const n of [7,8]) for(const reverse of [false,true]) test('C lethal sword an
   w.step(.025);
   assert.deepEqual([a.g.q,b.g.q,late.g.q],[3,3,2]);
 });
+
+test('B1 two deaths in one step, separate returns in the forest and occupied hall',()=>{
+  const {w,rows,join}=setup(19),p=join('one',6),q=join('two',1,6);
+  let now=1000;
+  w.now=()=>now;
+  at(p,51,-253); at(q,8,-62);
+  w.step(.01);
+  const a=w.place('maa'),find=kind=>a.foes.find(o=>o.kind===kind);
+  for(const [kind,hero] of [['harka',p],['hirvi',q]]) {
+    const f=find(kind);
+    a.credit(f,hero.key);
+    f.hp=0;
+  }
+  w.step(.01);
+  assert.equal(Object.keys(rows.get('bosses').deaths).length,2);
+  assert.equal(p.g.q,3);
+  now+=540000;
+  w.step(.01);
+  assert.ok(!find('harka') && !find('hirvi'));
+  at(p,4,11);
+  now+=60000;
+  w.step(.01);
+  assert.ok(find('hirvi') && !find('harka'));
+  assert.equal(Object.keys(rows.get('bosses').deaths).length,1);
+  at(p,51,-253);
+  w.step(.01);
+  assert.ok(find('harka'));
+  assert.deepEqual(rows.get('bosses').deaths,{});
+});

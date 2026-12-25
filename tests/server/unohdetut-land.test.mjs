@@ -486,6 +486,7 @@ test('v45 A3 victory belongs to each contributor, survives disconnection and pre
   a.credit(elk,hero.key); a.credit(elk,friend.key);
   w.leave(friend.key);
   const old=data.get('reward:friend');
+  old.stats.path.trial={old:0,skills:[...old.stats.path.skills],special:-1};
   old.won=1;
   assert.throws(()=>w.award(elk,a),/Invalid fighter/);
   assert.equal(hero.g.q,6);
@@ -508,7 +509,9 @@ test('v45 A3 victory belongs to each contributor, survives disconnection and pre
   const restart=new SharedWorld(w.storage);
   const back=restart.join('friend',row.stats,'Testi','haalari',26);
   assert.ok(back.h.path.elkName);
-  for(const action of ['elkName','return','decline'])
+  assert.equal(r.trial,undefined);
+  assert.equal(r.worn[0],0);
+  for(const action of ['elkName','decline'])
     assert.ok(restart.change(back,()=>Saga.act(back.g,back.h,action)),action);
   assert.deepEqual(back.h.path.offer,r.antlerDue);
   assert.ok(!back.h.path.antlerDue);
@@ -663,4 +666,149 @@ test('The ice pack warning identifies both crabs',()=>{
   assert.equal(pack.length,2);
   const warning=p.g.fx.find(e=>e[1]===s.text);
   assert.deepEqual(warning[2],pack.map(a.life));
+});
+
+test('B1 B2 wall time, unload, cold start and story arrivals share one elk',()=>{
+  const {w,save,join}=setup(), winner=join('winner');
+  let now=1000;
+  w.now=()=>now;
+  const elk=w=>w.place('maa').foes.filter(f=>f.kind==='hirvi');
+  const approach=p=>at(p,mid(8),mid(-65)+7);
+  approach(winner);
+  run(w,1);
+  const f=elk(w)[0];
+  w.place('maa').credit(f,winner.key);
+  f.hp=0;
+  run(w,1);
+  assert.equal(winner.g.q,Q.ILPO);
+  w.command(winner,{pause:true,bag:true,generation:winner.g.generation});
+  now+=540000;
+  w.clock+=540;
+  run(w,1);
+  assert.equal(elk(w).length,0);
+  at(winner,mid(5),mid(5));
+  run(w,1);
+  approach(winner);
+  run(w,1);
+  assert.equal(elk(w).length,0);
+  w.leave('winner');
+  const cold=()=>{
+    const world=new SharedWorld(w.storage);
+    world.now=()=>now;
+    return world;
+  };
+  const again=(world,id)=>world.join(id,save,'Testi','haalari',7);
+  const next=cold(),p=again(next,'winner');
+  approach(p);
+  const a=again(next,'a'),b=again(next,'b');
+  run(next,1);
+  assert.equal(elk(next).length,0);
+  now+=60000;
+  run(next,1);
+  assert.equal(elk(next).length,1);
+  elk(next)[0].hp=0;
+  run(next,1);
+  at(p,f.x0,f.z0);
+  next.command(p,{pause:true,bag:true,generation:p.g.generation});
+  approach(a); approach(b);
+  now+=24999;
+  run(next,1);
+  assert.equal(elk(next).length,0);
+  now++;
+  a.g.q=5; b.g.down=1;
+  run(next,1);
+  assert.equal(elk(next).length,0);
+  a.g.q=6; b.g.down=0;
+  at(a,f.x0,f.z0);
+  run(next,1);
+  assert.equal(elk(next).length,0);
+  approach(a);
+  run(next,1);
+  assert.equal(elk(next).length,1);
+  assert.ok(p.paused);
+  assert.ok(!next.place('maa').heroes.includes(p.h));
+  const resumed=cold();
+  approach(again(resumed,'winner'));
+  run(resumed,1);
+  assert.equal(elk(resumed).length,1);
+});
+
+test('B2 bag waits for danger to clear and then protects a reader through ordinary respawn',()=>{
+  const {w,join}=setup(),p=join('reader');
+  at(p,29.8,-23);
+  run(w,1);
+  const a=w.place('maa'),wolf=a.foes.find(f=>f.x0===mid(11)&&f.z0===mid(-10));
+  p.h.hurt=.1;
+  w.command(p,{pause:true,bag:true,generation:p.g.generation});
+  assert.equal(p.paused,false);
+  wolf.hp=0;
+  run(w,1);
+  for(const f of a.foes) f.st='idle';
+  p.h.hurt=0;
+  run(w,1);
+  assert.ok(p.paused);
+  w.command(p,{seq:1,action:'basic2',rev:p.g.rev,generation:p.g.generation});
+  assert.ok(p.result.ok);
+  at(p,wolf.x0,wolf.z0+6);
+  w.clock+=24;
+  run(w,1);
+  assert.ok(a.waiting.some(o=>o.f===wolf));
+  w.clock+=1;
+  run(w,120);
+  assert.ok(!a.waiting.some(o=>o.f===wolf));
+  assert.ok(a.foes.some(o=>o.x0===wolf.x0 && o.z0===wolf.z0 && o.st==='idle'));
+  assert.equal(p.h.hp,p.h.maxHp);
+  w.command(p,{pause:false,generation:p.g.generation});
+  run(w,1);
+  assert.ok(!p.paused && a.heroes.includes(p.h));
+});
+
+test('B1 refused or interrupted boss transactions cannot publish a reward or a return',()=>{
+  const {w,data,join,save}=setup(),p=join('p');
+  let now=1000;
+  function load(world,p) {
+    world.now=()=>now;
+    at(p,mid(8),mid(-65)+7);
+    run(world,1);
+    return world.place('maa');
+  }
+  const fail=(world,expected)=>world.transaction=(fn,rows)=>{
+    assert.equal(rows,expected);
+    const before=new Map(data);
+    fn();
+    data.clear();
+    for(const [k,v] of before) data.set(k,v);
+    throw Error('commit failed');
+  };
+  const elk=a=>a.foes.find(f=>f.kind==='hirvi');
+  w.transaction=(fn,rows)=>{assert.equal(rows,1); throw Error('budget')};
+  assert.throws(()=>load(w,p),/budget/);
+  assert.ok(!elk(w.place('maa')));
+  data.set('bosses',{version:2,deaths:{}});
+  w.transaction=fn=>fn();
+  assert.throws(()=>load(w,p),/Invalid boss/);
+  data.delete('bosses');
+  const a=load(w,p),f=elk(a);
+  a.credit(f,p.key);
+  f.hp=0;
+  const before=data.get('reward:p');
+  fail(w,2);
+  assert.throws(()=>run(w,1),/commit failed/);
+  assert.deepEqual(data.get('reward:p'),before);
+  assert.deepEqual(data.get('bosses').deaths,{});
+  const restart=()=>{
+    const world=new SharedWorld(w.storage);
+    return [world,load(world,world.join('p',save,'Testi','haalari',7))];
+  };
+  const [next,b]=restart();
+  elk(b).hp=0;
+  next.transaction=(fn,rows)=>{assert.equal(rows,1);fn()};
+  run(next,1);
+  now+=600000;
+  fail(next,1);
+  assert.throws(()=>run(next,1),/commit failed/);
+  assert.ok(!elk(b));
+  assert.equal(Object.keys(data.get('bosses').deaths).length,1);
+  assert.ok(elk(restart()[1]));
+  assert.deepEqual(data.get('bosses').deaths,{});
 });

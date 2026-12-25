@@ -1,22 +1,22 @@
 // One simulation per world. The private save key never appears in a snapshot.
-import '../games/unohdetut/v48/chapter1.js';
-import '../games/unohdetut/v48/chapters.js';
-import '../games/unohdetut/v48/chapter2.js';
-import '../games/unohdetut/v48/chapter3.js';
-import '../games/unohdetut/v48/chapter4.js';
-import '../games/unohdetut/v48/chapter5.js';
-import '../games/unohdetut/v48/chapter6.js';
-import '../games/unohdetut/v48/chapter7.js';
-import '../games/unohdetut/v48/chapter8.js';
-import '../games/unohdetut/v48/chapter9.js';
-import '../games/unohdetut/v48/chapter10.js';
-import "../games/unohdetut/v48/chapter11.js";
-import '../games/unohdetut/v48/chapter12.js';
-import '../games/unohdetut/v48/chapter13.js';
-import '../games/unohdetut/v48/world.js';
-import "../games/unohdetut/v48/land.js";
-import '../games/unohdetut/v48/path.js';
-import '../games/unohdetut/v48/foes.js';
+import '../games/unohdetut/v49/chapter1.js';
+import '../games/unohdetut/v49/chapters.js';
+import '../games/unohdetut/v49/chapter2.js';
+import '../games/unohdetut/v49/chapter3.js';
+import '../games/unohdetut/v49/chapter4.js';
+import '../games/unohdetut/v49/chapter5.js';
+import '../games/unohdetut/v49/chapter6.js';
+import '../games/unohdetut/v49/chapter7.js';
+import '../games/unohdetut/v49/chapter8.js';
+import '../games/unohdetut/v49/chapter9.js';
+import '../games/unohdetut/v49/chapter10.js';
+import "../games/unohdetut/v49/chapter11.js";
+import '../games/unohdetut/v49/chapter12.js';
+import '../games/unohdetut/v49/chapter13.js';
+import '../games/unohdetut/v49/world.js';
+import "../games/unohdetut/v49/land.js";
+import '../games/unohdetut/v49/path.js';
+import '../games/unohdetut/v49/foes.js';
 
 export class SharedWorld {
   constructor(storage, transaction=fn=>fn()) {
@@ -25,16 +25,63 @@ export class SharedWorld {
     this.players = new Map();
     this.places = Object.create(null);
     this.credit = new WeakMap();
+    this.now = ()=>Date.now();
     this.clock = 0;
     this.serial = 0;
+  }
+  // One bounded record for the original boss homes, independent of the
+  // simulation clock (which stops when the last connection leaves).
+  bossHome(a,f) {
+    return [a.area,f.chapter,f.kind,f.x0,f.z0].join('/');
+  }
+  waitingBoss(a,f) {
+    if(!KIND[f.kind].boss) return false;
+    if(!this.fallen) this.transaction(()=>{
+      let row=this.storage.get('bosses');
+      if(row===undefined) {
+        row={version:1,deaths:{}};
+        this.storage.put('bosses',row);
+      }
+      if(row?.version!==1 || row.deaths?.constructor!==Object ||
+         !Object.entries(row.deaths).every(([home,t])=>
+           /^[^/]+\/\d+\/\w+\/-?\d+(?:\.\d+)?\/-?\d+(?:\.\d+)?$/.test(home) &&
+           Number.isSafeInteger(t) && t>=0)) throw Error('Invalid boss waits');
+      this.fallen=row.deaths;
+    },1);
+    const home=this.bossHome(a,f);
+    if(this.fallen[home]===undefined) return false;
+    a.waiting.push({f,home});
+    return true;
+  }
+  // Inside the same synchronous transaction as the rewards, or the return.
+  recordBoss(home,time) {
+    const row=this.storage.get('bosses');
+    if(row?.version!==1 || JSON.stringify(row.deaths)!==JSON.stringify(this.fallen))
+      throw Error('Boss waits changed');
+    const deaths={...this.fallen};
+    if(time===undefined) delete deaths[home];
+    else deaths[home]=time;
+    this.storage.put('bosses',{version:1,deaths});
+    this.fallen=deaths;
+  }
+  needsBoss({g,h,paused,menu},f) {
+    if(paused || menu || g.down || h.hp<=0 || g.chapter!==f.chapter ||
+       Math.hypot(h.x-f.x0,h.z-f.z0)>KIND[f.kind].see) return false;
+    const story=Chapters.get(f.chapter);
+    if(f.kind==='hirvi' ? g.q!==Q.HIRVI :
+       story.boss!==f.kind || g.q!==this.bossStep(f.chapter) || story.canFace && !story.canFace(g)) return false;
+    return (!story.court || story.court(h)) && (g.area!=='maa' ||
+      Land.here(g)===Land.region(Math.floor(f.x0/CELL),Math.floor(f.z0/CELL)) &&
+      Land.permits(g,{kind:f.kind,x:f.x0,z:f.z0}));
   }
   place(id) {
     if (!this.places[id]) {
       const area = newGame();
       enter(area, id, {x:0,z:0});
       area.heroes = [];
-      area.spawns = new Set(area.foes);
       area.waiting = [];
+      area.foes=area.foes.filter(f=>!this.waitingBoss(area,f));
+      area.spawns = new Set(area.foes);
       area.lights=[];
       area.waves=[];
       area.life=f=>f.life??=('f'+(++this.serial));
@@ -366,7 +413,10 @@ export class SharedWorld {
       const from=p.g.area,generation=p.g.generation;
       const ok=!p.g.down && !p.talk && m.rev===p.g.rev &&
         this.change(p,()=>Saga.act(p.g,p.h,m.action,this.fighting(p)));
-      if(generation!==p.g.generation || p.g.area!==from) p.call=p.answer=null;
+      if(generation!==p.g.generation || p.g.area!==from) {
+        p.call=p.answer=null;
+        p.reading=p.paused=false;
+      }
       p.result={seq:m.seq,ok:!!ok};
       if (p.g.area!==from) {
         this.place(p.g.area);
@@ -409,7 +459,10 @@ export class SharedWorld {
     }
     const region=Land.here(p.g);
     p.menu=!!m.pause;
-    p.paused = !!m.pause && (!!p.talk || (p.g.chapter===1 && region==='kyla' && p.g.q>=Q.ILPO) ||
+    const reading=p.menu && m.bag===true && !p.g.down && p.h.hp>0;
+    const protectedReader=reading && (p.reading && p.paused || !this.fighting(p));
+    p.reading=reading;
+    p.paused = !!m.pause && (protectedReader || !!p.talk || (p.g.chapter===1 && region==='kyla' && p.g.q>=Q.ILPO) ||
       (p.g.client===7 && p.g.chapter===1 && region==='korpi' && p.g.q===Q.ILPO) ||
       (region==='3:sirppi' && p.g.chapter===3 && p.g.q===2 &&
         Math.hypot(p.h.x-Chapters.get(3).crack.x,p.h.z-Chapters.get(3).crack.z)<2) ||
@@ -561,7 +614,7 @@ export class SharedWorld {
       pinned.add(n);
     }
     for(const f of a.foes) pinned.add(f.chapter);
-    for(const w of a.waiting) pinned.add(w.f.chapter);
+    for(const w of a.waiting) if(!w.home) pinned.add(w.f.chapter);
     for(const n of pinned) Chapters.get(n);
     Chapters.prune(pinned);
     const home=f=>Land.block(f.x0/CELL,f.z0/CELL);
@@ -575,10 +628,13 @@ export class SharedWorld {
     a.foes=a.foes.filter(keep);
     a.waves=a.waves.filter(w=>active.has(Land.block(w.x/CELL,w.z/CELL)));
     a.spawns=new Set([...a.spawns].filter(keep));
+    // Inactive boss homes reload from the world record with their block.
+    a.waiting=a.waiting.filter(w=>!w.home || active.has(home(w.f)) && !abandoned({x:w.f.x0,z:w.f.z0}));
     const present=new Set([...a.spawns,...a.waiting.map(w=>w.f)].map(f=>f.x0+','+f.z0));
     for(const key of active) for(const s of Land.get(key).spawns) {
       if(abandoned(s) || present.has(s.x+','+s.z)) continue;
       const f=newFoe(s.kind,s.x,s.z,s.chapter);
+      if(this.waitingBoss(a,f)) continue;
       a.foes.push(f);
       a.spawns.add(f);
     }
@@ -696,6 +752,8 @@ export class SharedWorld {
   advance(a,people,dt) {
     const standing=people.some(p=>!p.g.down);
     a.t=this.clock;
+    // A held menu sends no more input. Recheck before any enemy can engage.
+    for(const p of people) if(p.reading && !p.paused && !this.fighting(p)) p.paused=true;
     if(a.area==='maa') this.activate(a,people,dt);
     a.heroes = [];
     a.fx = [];
@@ -889,29 +947,42 @@ export class SharedWorld {
     }
     for(const p of closed) if(p.g.open) this.change(p,()=>true);
     for (const f of a.foes) if (f.hp <= 0) {
-      this.transaction(()=>this.award(f,a),this.credit.get(f)?.size || 0);
+      const home=a.spawns.has(f) && KIND[f.kind].boss ? this.bossHome(a,f) : null;
+      this.transaction(()=>{
+        this.award(f,a);
+        if(home) this.recordBoss(home,this.now());
+      },(this.credit.get(f)?.size || 0)+Number(!!home));
       a.fx.push(['fell',f.x,f.z,f.kind,a.life(f),...(f.flight?[f.flight]:[])]);
-      if (a.spawns.delete(f)) a.waiting.push({f,at:this.clock+25});
-
+      if (a.spawns.delete(f)) a.waiting.push(home?{f,home}:{f,at:this.clock+25});
     }
     a.foes = a.foes.filter(f=>f.hp>0);
-    a.waiting = a.waiting.filter(({f,at})=>{
-      if (at>this.clock) return true;
-      const nearby=people.filter(({h})=>Math.hypot(h.x-f.x0,h.z-f.z0)<5);
+    const blocked=new Set();
+    a.waiting = a.waiting.filter(({f,at,home})=>{
+      if(home) {
+        const elapsed=this.now()-this.fallen[home];
+        if(elapsed<25000 || elapsed<600000 && !people.some(p=>this.needsBoss(p,f))) return true;
+        if(a.area==='maa') {
+          const hall=Land.boundary(f.x0,f.z0);
+          if(!people.some(p=>!p.g.down && (!Chapters.halls.includes(hall) || Land.here(p.g)===hall) &&
+            Land.around(p.h).includes(Land.block(f.x0/CELL,f.z0/CELL)))) return true;
+        }
+      } else if(at>this.clock) return true;
+      const nearby=people.filter(p=>(!home || !p.paused && !p.g.down) && Math.hypot(p.h.x-f.x0,p.h.z-f.z0)<5);
       if (nearby.length) {
-        for (const {g} of nearby) if (KIND[f.kind].boss && !g.waitingForBoss) {
-          g.fx.push(['hint','Siirry kauemmas, jotta vastustaja palaa.']);
-          g.waitingForBoss=true;
+        if(home) for (const {g} of nearby) {
+          blocked.add(g);
+          if(!g.waitingForBoss) g.fx.push(['hint','Siirry kauemmas, jotta vastustaja palaa.']);
         }
         return true;
       }
-      if (KIND[f.kind].boss) for (const {g} of people) g.waitingForBoss=false;
-      if(a.area==='maa' && !people.some(p=>Land.around(p.h).includes(Land.block(f.x0/CELL,f.z0/CELL)))) return false;
+      if(home) this.transaction(()=>this.recordBoss(home),1);
+      else if(a.area==='maa' && !people.some(p=>Land.around(p.h).includes(Land.block(f.x0/CELL,f.z0/CELL)))) return false;
       const fresh = newFoe(f.kind,f.x0,f.z0,f.chapter);
       a.foes.push(fresh);
       a.spawns.add(fresh);
       return false;
     });
+    for(const {g} of people) g.waitingForBoss=blocked.has(g);
     a.drops = a.drops.filter(d=>(d.t-=dt)>0);
     for (const p of people) {
       const {g,h} = p;
@@ -935,6 +1006,7 @@ export class SharedWorld {
         // Victory above takes precedence. Include wolves summoned during the fight.
         const elk=g.elkDown && g.chapter===1 && g.q===Q.HIRVI;
         if(elk) this.learnElk(p);
+        p.reading=false;
         p.answer=p.call=null; g.down=2.2; h.shield=h.draw=0; p.input={};
         g.fx.push(elk?['down','hirvi']:['down']);
       }

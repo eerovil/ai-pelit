@@ -59,7 +59,7 @@ const Saga = (() => {
   const group=x=>x.slot?x.slot+3:x.kind;
   const effect=(b,s)=>b.bag?.[b.worn?.[s]]?.fx;
   const iron=x=>[1,2,5][x.rare];
-  const portable=(b,i)=>!b.worn.includes(i) && (!b.trial || b.bag[i].id!==b.trial.old);
+  const portable=(b,i)=>!b.worn.includes(i);
   const spare=(b,i)=>portable(b,i) && b.bag[i].rare<2 && !b.bag[i].quest;
   const duplicate=(b,i)=>spare(b,i) && !b.bag[i].rare &&
     b.bag.some(x=>group(x)===group(b.bag[i]) && x.power>b.bag[i].power);
@@ -115,44 +115,38 @@ const Saga = (() => {
     return add(b,x,random);
   }
   function view(b,n) {
-    const {cursor,best,shortcuts,cleanup,...rest}=b;
+    const {cursor,best,shortcuts,cleanup,trial,...rest}=b;
     return {...rest,quests:b.quests.slice(0,n===1?2:n*3)};
   }
   const multiplier=(k,charged)=>k===2?(charged?2.4:.85):k===3?1.95:charged?1.6:1;
   function hits(h) {
     return [false,true].map(c=>Math.round(h.damage*multiplier(kind(h.path),c)));
   }
-  function trial(b,i) {
-    const a=3*(kind(b)-1), z=3*(b.bag[i].kind-1);
-    b.trial={old:b.bag[b.worn[0]]?.id??0,skills:[...b.skills],special:b.special};
+  function equip(b,i,basic=b.basic) {
+    const a=3*(kind(b)-1);
+    b.worn[0]=i;
+    b.basic=basic;
+    if(i>=0) b.bag[i].new=false;
+    const z=3*(kind(b)-1), points=k=>b.skills[k]+b.skills[k+1]+b.skills[k+2];
+    if(points(z)>=points(a)) return;
     for(let j=0;j<3;j++) {
       const u=a+j,v=z+j;
       [b.skills[u],b.skills[v]]=[b.skills[v],b.skills[u]];
       if(b.special===u) b.special=v;
       else if(b.special===v) b.special=u;
     }
-    b.worn[0]=i;
-    b.bag[i].new=false;
-    sync(b);
   }
   function preview(h,x) {
     const path={...h.path,skills:[...h.path.skills],bag:[...h.path.bag],worn:[...h.path.worn],items:[...h.path.items],best:[]};
     const copy={...h,path};
     path.bag.push({...x});
-    trial(path,path.bag.length-1);
+    equip(path,path.bag.length-1);
+    sync(path);
     derive(copy);
     return hits(copy);
   }
   function equipment(b,a,g,danger) {
-    if(a==='keep' || a==='return') {
-      if(!b.trial || danger) return false;
-      if(a==='return') {
-        b.worn[0]=b.bag.findIndex(x=>x.id===b.trial.old);
-        b.skills=b.trial.skills;
-        b.special=b.trial.special;
-      }
-      delete b.trial;
-    } else if(a==='melt') {
+    if(a==='melt') {
       if(!b.bag.some((_,i)=>duplicate(b,i))) return false;
       const worn=b.worn.map(i=>b.bag[i]);
       b.bag=b.bag.filter((x,i)=>{
@@ -181,7 +175,7 @@ const Saga = (() => {
       const worn=b.worn[item.slot]===i;
       if(op==='try') {
         if(danger || b.refund || worn || item.slot) return false;
-        trial(b,i);
+        equip(b,i);
       } else if(op==='exchange') {
         if(danger || !b.offer || !portable(b,i)) return false;
         b.iron+=iron(item);
@@ -194,8 +188,8 @@ const Saga = (() => {
       } else {
         if(op==='seen'?!item.new:(op==='off')!==worn) return false;
         item.new=false;
-        if(op==='off' && item.slot===0) b.basic=1;
-        if(op!=='seen') b.worn[item.slot]=worn?-1:i;
+        if(op!=='seen' && !item.slot) equip(b,worn?-1:i,worn?1:b.basic);
+        else if(op!=='seen') b.worn[item.slot]=worn?-1:i;
       }
     }
     if(!b.offer && b.antlerDue) {
@@ -233,6 +227,7 @@ const Saga = (() => {
   }
   function restore(path) {
     const b=structuredClone(path);
+    delete b.trial;
     while(b.quests.length<300) b.quests.push(0);
     if(!b.bag) {
       b.bag=[];
@@ -422,14 +417,12 @@ const Saga = (() => {
   function act(g,h,a,danger=false) {
     const b=h.path;
     if (typeof a!=='string') return false;
-    if(b.trial && /^(basic|stat|skill|select|answer|glow|fire|reset|use|off|wear|try|forge)/.test(a)) return false;
     const i=Number(a.match(/[0-9]+$/)?.[0]);
     if(a==='elkName' && b.elkName) delete b.elkName;
     else if(a==='renewed' && b.renewed) delete b.renewed;
     else if (a==='notice' && b.notice) b.notice=false;
     else if (/^basic[123]$/.test(a) && g.sword) {
-      b.worn[0]=-1;
-      b.basic=i;
+      equip(b,-1,i);
       sync(b);
     } else if (/^stat[012]$/.test(a) && !b.refund && left(h,'stats')>0) b.stats[i]++;
     else if (/^skill([0-9]|1[01])$/.test(a) && left(h,'skills')>0 && learn(b,i)) b.skills[i]++;
