@@ -13,7 +13,7 @@ import pytest
 
 from conftest import ROOT, turn
 
-URL = "games/mohkale/v9/"
+URL = "games/mohkale/v10/"
 # A finger on an element: [selector, type, pointer id, x, y].
 TOUCH = """([sel, t, id, x, y]) => document.querySelector(sel).dispatchEvent(new PointerEvent(t,
   { pointerId: id, clientX: x, clientY: y, bubbles: true, pointerType: 'touch', isPrimary: id === 1 }))"""
@@ -1178,7 +1178,7 @@ def test_a_reload_mid_dive_goes_on_from_the_same_spot(site, context):
     page.wait_for_function("!document.getElementById('menu').hidden")
     assert page.text_content("#resume") == "Jatka (päivä 1/30)"
     page.click("#resume")
-    page.wait_for_function("G.phase === 'dive' && !document.getElementById('dig').hidden")
+    page.wait_for_function("G?.phase === 'dive' && !document.getElementById('dig').hidden")
     frozen(page)
     after = page.evaluate("() => { const d = G.dive; return [G.day, d.x, d.y, d.air, cargoCount(d), encodeGrid(), G.look]; }")
     # The way the miner looks comes back too.
@@ -1201,6 +1201,7 @@ def test_a_reload_in_the_shop_keeps_the_money_and_the_rock(site, context):
     page.evaluate("showMenu()")
     page.click("#new")
     page.locator("#lv-list button").nth(0).click()
+    page.wait_for_selector("#confirm")
     assert page.locator("#confirm").is_visible()
     page.click("#confirm-no")
     assert page.evaluate("JSON.parse(localStorage.getItem('ai-pelit:mohkale:peli3')).day") == 2
@@ -1234,7 +1235,7 @@ def test_a_stale_tab_never_writes_over_the_newer_run(site, context):
     b.goto(site.url + URL)
     b.wait_for_function("!document.getElementById('menu').hidden")
     b.click("#resume")
-    b.wait_for_function("G.phase === 'dive' && !document.getElementById('dig').hidden")
+    b.wait_for_function("G?.phase === 'dive' && !document.getElementById('dig').hidden")
     b.evaluate("() => { G.dive.cargo[5] = 6 * VOX; }")
     key = "JSON.parse(localStorage.getItem('ai-pelit:mohkale:peli3'))"
     # A's Jatka from its stale pause: it stops and shows the menu, and the save is still B's.
@@ -1744,4 +1745,20 @@ def test_v7_a_v6_run_goes_on_once_moved_to_the_bigger_world(site, context):
     page.reload()
     page.wait_for_function("!document.getElementById('menu').hidden")
     assert page.locator("#resume").is_hidden()
+    assert page.errors == []
+
+
+def test_blocked_storage_and_web_locks_allow_memory_only_play(site, context):
+    context.add_init_script("""{
+      function denied() { throw new DOMException('Site data blocked', 'SecurityError'); }
+      Object.defineProperty(window, 'localStorage', { get: denied });
+      Object.defineProperty(navigator, 'locks', { value: { request: async () => denied() } });
+    }""")
+    page = open_game(site, context)
+    page.set_default_timeout(4000)
+    new_game(page, level=2)
+    assert page.evaluate("G.lvl === 2 && !wroteSave && !!R.soloSession")
+    page.click("#pause")
+    page.click("#continue")
+    page.wait_for_function("G.dive.t > 0 && !paused")
     assert page.errors == []

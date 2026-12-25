@@ -24,14 +24,20 @@ const MOVED = 'peli2-siirretty';
 // The moved run when writing it failed: playable from memory this time, moved again next launch.
 let v6Run = null;
 function savedRun() { return load(SAVE, null) || v6Run; }
-(function takeV6Run() {
-  if (load(MOVED, false) || load(SAVE, null)) { if (!load(MOVED, false)) store(MOVED, true); return; }
+function takeV6Run() {
+  try {
+    if (localStorage.getItem(KEY + MOVED) !== null) return;
+    if (localStorage.getItem(KEY + SAVE) !== null) {
+      if (load(SAVE, null)?.v === 1) store(MOVED, true);
+      return;
+    }
+  } catch { return; }
   const old = load('peli2', null);
   if (!old) return;
   const n = fromV6(old);
-  if (n && store(SAVE, n)) store(MOVED, true);
+  if (n && store(SAVE, n) && JSON.stringify(load(SAVE, null)) === JSON.stringify(n)) store(MOVED, true);
   else v6Run = n;
-})();
+}
 // v7: the rock to play (the owner: more rocks), kept for the next new game.
 let level = LEVELS[load('taso', 0)] ? load('taso', 0) : 0;
 // Each rock has its own record; Möhkäle's stays under v1's key, and only it sends scores.
@@ -40,18 +46,32 @@ const TAB = Math.random().toString(36).slice(2) + Date.now().toString(36);
 let wroteSave = false;
 // v6: true while this phone plays a round in a live room (room.js); a room never saves the run.
 function inRoom() { return typeof NET !== 'undefined' && !!NET; }
+// Serialize competing starts, in particular two results tabs replaying
+// into the same empty slot. Never wait for a room while holding the lock.
+function claim(action) {
+  // Blocking site data can also deny Web Locks. Memory-only play has no shared slot.
+  if (slot() === undefined || !navigator.locks) return action();
+  return navigator.locks.request(KEY + SAVE, action);
+}
+function slot() {
+  try { return localStorage.getItem(KEY + SAVE); } catch { return undefined; }
+}
 function isWriter() {
   const s = load(SAVE, null);
+  if (!s && slot() != null) return false;
   // No save at all: ours if we never wrote one (or storage is blocked); else another tab ended it.
   return s ? s.writer === TAB : !wroteSave;
 }
 function saveRun() {
   if (inRoom()) return false;
   if (!G || !(G.phase === 'dive' || G.phase === 'shop') || !isWriter()) return false;
-  if (store(SAVE, snapshot())) wroteSave = true;
+  if (slot() !== undefined && store(SAVE, snapshot())) wroteSave = true;
   return true;
 }
-function takeOver() { G.writer = TAB; if (store(SAVE, snapshot())) wroteSave = true; }
+function takeOver() {
+  G.writer = TAB;
+  wroteSave = slot() !== undefined && store(SAVE, snapshot());
+}
 // Call before acting on the run: false (and the menu shown) when another tab has taken it over.
 function stillMine() {
   if (inRoom() || isWriter()) return true;
@@ -337,6 +357,7 @@ cv.addEventListener('pointerdown', () => { if (flight) flight.t = flight.T; }, t
 const panels = ['menu', 'levels', 'pause-panel', 'confirm', 'end'];
 function show(id) {
   for (const p of panels) $(p).hidden = p !== id;
+  if (id === 'pause-panel') mineWatch.refresh();
   if (id) $('lowair').style.opacity = '0';
   $('overlay').hidden = !id || id === 'ship';
   $('ship').hidden = id !== 'ship';
@@ -349,6 +370,9 @@ function show(id) {
 function showMenu() {
   stop(); paused = false; flight = null; mode = 'menu';
   $('again').hidden = false; $('end-menu').textContent = 'Valikkoon';
+  const rooms = window.AiPelitRooms;
+  if (rooms.soloSession) rooms.detachSolo();
+  if (!rooms.inFrame && !rooms.inRoom && !new URLSearchParams(location.search).has('huone')) takeV6Run();
   const saved = savedRun(), best = load('ennatys', 0);
   const ok = saved && saved.v === 1 && saved.day >= 1 && Array.isArray(saved.pads);
   $('resume').hidden = !ok;
@@ -379,12 +403,14 @@ function enterDive(snap) {
   moveCamera(0, true);
   if (snap) hint('Päivä ' + G.day + ' · törmäykseen ' + (DAYS - G.day + 1) + ' päivää', 'tip', 2);
   paused = false;
+  if (!inRoom() && R.streaming) mineWatch.refresh();
   run();
 }
 
 // The one place a day ends. Everything it changes is committed before the flight home is drawn:
 // the ship's save, or for a finished run the record, the score and the cleared save.
 function dayOver(why) {
+  if (!G || G.phase !== 'dive' || inRoom()) return;
   stop();
   if (!stillMine()) return;
   endDay(why);
@@ -402,7 +428,7 @@ function commitEnd() {
   if (res.record) store(key, res.score);
   // The high-score list is Möhkäle's alone: the other rocks are smaller or bigger.
   res.first = !G.lvl && !!(window.AiPelitScores && AiPelitScores.submit(res.score, true) === true);
-  store(SAVE, null);
+  if (wroteSave && isWriter()) store(SAVE, null);
 }
 
 function eur(n) { return n.toLocaleString('fi-FI') + ' €'; }
@@ -513,6 +539,7 @@ function upgradeGain(u, l) {
 // The end screen only shows the result: commitEnd() already stored it.
 function showEnd() {
   mode = 'end';
+  $('hint').textContent = '';
   const res = G.result;
   const name = (LEVELS[G.lvl] || LEVELS[0]).name;
   $('end-title').textContent = res.won ? name + ' hajosi! 🎉' : name + ' osui Maahan';
@@ -523,8 +550,10 @@ function showEnd() {
   $('end-best').textContent = res.record ? 'Uusi ennätys!' : res.best ? 'Ennätys: ' + res.best + ' p' : '';
   sound(res.won ? 'voitto' : 'tappio', { vol: 0.3 }, [res.won ? 660 : 200, 0.3]);
   show('end');
+  $('together').hidden = inRoom();
+  if (!inRoom()) mineWatch.finish();
   // The first score on a phone asks for a nickname: only once the result has been seen.
-  if (res.first && window.AiPelitScores) setTimeout(() => { if (!$('end').hidden) AiPelitScores.prompt(); }, 1500);
+  if (res.first && window.AiPelitScores) setTimeout(() => { if (G?.result === res && !$('end').hidden) AiPelitScores.prompt(); }, 1500);
 }
 
 function newGame() {
@@ -534,12 +563,26 @@ function newGame() {
   paintRock();
   drawBg();
   beginDive();
+  if (G) R.beginSolo();
 }
 
 // v7: "Uusi peli" opens the list of rocks; each starts from scratch.
 onTap($('new'), showLevels);
 onTap($('lv-back'), showMenu);
-onTap($('confirm-yes'), newGame);
+let replacing;
+function startSelected(confirmed) {
+  const panel = confirmed ? 'confirm' : 'levels';
+  claim(() => {
+    if ($(panel).hidden || inRoom()) return;
+    const current = slot();
+    if (current != null && (!confirmed || current !== replacing)) {
+      replacing = current;
+      return show('confirm');
+    }
+    newGame();
+  });
+}
+onTap($('confirm-yes'), () => startSelected(true));
 onTap($('confirm-no'), showLevels);
 // A little outline of a rock, from its size and shape alone, the biggest one 44 px wide.
 function levelThumb(L) {
@@ -562,25 +605,28 @@ function showLevels() {
     t.appendChild(h); t.appendChild(document.createElement('br')); t.appendChild(sm);
     b.appendChild(t);
     if (i === level) b.classList.add('primary');
-    onTap(b, () => { level = i; store('taso', i); if (savedRun()) show('confirm'); else newGame(); });
+    onTap(b, () => { level = i; store('taso', i); startSelected(false); });
     list.appendChild(b);
   });
   show('levels');
 }
-onTap($('resume'), () => {
+onTap($('resume'), () => claim(() => {
+  if ($('menu').hidden || inRoom()) return;
   const run = savedRun();
   v6Run = null;
-  if (!restore(run)) { store(SAVE, null); return showMenu(); }
+  if (!restore(run)) return showMenu();
   takeOver();
+  if (!stillMine()) return;
+  R.beginSolo();
   paintRock();
   drawBg();
   if (G.phase === 'dive') enterDive(false); else showShip(false);
-});
+}));
 onTap($('go'), beginDive);
 onTap($('where'), changePad);
 onTap($('buy'), buyHere);
 onTap($('report-ok'), () => { $('report').hidden = true; });
-onTap($('again'), newGame);
+onTap($('again'), () => mineWatch.replay());
 onTap($('end-menu'), () => { if (inRoom()) roomEndBack(); else showMenu(); });
 onTap($('pause'), () => { if (G && G.phase === 'dive' && stillMine()) { paused = true; stop(); saveRun(); show('pause-panel'); } });
 onTap($('continue'), () => { if (G && stillMine()) enterDive(false); });
