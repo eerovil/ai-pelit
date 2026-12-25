@@ -145,7 +145,8 @@ const Land=(()=>{
     if(g.rest.area!=='metsa') return true;
     const {x,z}=point(g.rest), r=HERO.r, [u,v]=origins.metsa;
     const cx=Math.floor(x/CELL),cz=Math.floor(z/CELL);
-    if(!groves.some(([a,b])=>Math.abs(a-cx)<=1 && Math.abs(b-cz)<=1)) return true;
+    if(!groves.some(([a,b])=>Math.hypot(x-clamp(x,a*CELL,(a+1)*CELL),
+                                         z-clamp(z,b*CELL,(b+1)*CELL))<r)) return true;
     const world={...g,area:'maa',client:7};
     if(fits(world,x,z,r)) return true;
     if(!fits({...world,prior:true},x,z,r)) return false;
@@ -313,7 +314,7 @@ const Land=(()=>{
     const tx=Math.floor(goal.x/CELL),tz=Math.floor(goal.z/CELL);
     const forest=here(g)==='metsa';
     if(Math.hypot(tx-x,tz-z)<3 && (!forest || tx===x && tz===z)) return goal;
-    const tag=[g.chapter,g.q,g.open,tx,tz,...Chapters.loaded.keys()].join();
+    const tag=[g.chapter,g.q,g.open,g.sword,g.through,tx,tz,...Chapters.loaded.keys()].join();
     if(tag!==routeKey) {
       routeKey=tag;
       queue=[[tx,tz]];

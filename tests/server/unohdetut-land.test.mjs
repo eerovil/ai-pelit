@@ -408,3 +408,48 @@ test('v40 keeps every surviving outdoor tile connected and the main fights wide'
   const turn=Land.guide(g,goal);
   assert.ok(turn && (turn.x<p.h.x || turn.z!==goal.z));
 });
+
+test('v40 restart recomputes a blocked rest until a normal save commits it once',()=>{
+  const {join,w,data,save}=setup();
+  join('camp',save.rest,25);
+  const old=data.get('reward:camp');
+  old.stats.rest={area:'metsa',x:mid(9),z:mid(29)};
+  const stale=structuredClone(old.stats);
+  let writes=0;
+  const storage={get:w.storage.get,put(k,v){writes++; w.storage.put(k,v)}};
+  const restart=()=>{
+    const world=new SharedWorld(storage);
+    const p=world.join('camp',stale,'Testi','haalari',25);
+    const {save}=world.snapshot(p);
+    assert.deepEqual(save.rest,p.g.rest);
+    assert.notDeepEqual(save.rest,stale.rest);
+    return {world,p,save};
+  };
+  const first=restart(),again=restart();
+  assert.deepEqual(first.save,again.save);
+  assert.equal(writes,0);
+  assert.deepEqual(old.stats,stale);
+  again.world.change(again.p,()=>true);
+  const later=restart();
+  assert.equal(writes,1);
+  assert.equal(later.save.rev,old.rev+1);
+  assert.deepEqual(later.save.rest,first.save.rest);
+  assert.deepEqual(later.p.h.path,old.stats.path);
+});
+
+test('v40 forest enemies can attack and return around either end of the grove',()=>{
+  for(const kind of ['susi','kanto','halla']) for(const side of [1,-1]) {
+    const {w,join}=setup(),p=join('walk');
+    const a=w.places.maa;
+    at(p,mid(7+side),mid(-7));
+    const f=newFoe(kind,mid(7-side),mid(-7));
+    a.heroes=[p.h]; a.foes=[f];
+    for(let i=0;i<720 && f.st!=='wind';i++) stepFoe(a,f,1/60);
+    assert.equal(f.st,'wind',kind+side);
+    Object.assign(f,{x:p.h.x,z:p.h.z,st:'home',t:0});
+    at(p,mid(17),mid(-11));
+    for(let i=0;i<719 && f.st==='home';i++) stepFoe(a,f,1/60);
+    assert.equal(f.st,'idle',kind+side);
+    assert.equal(f.x,f.x0);
+  }
+});

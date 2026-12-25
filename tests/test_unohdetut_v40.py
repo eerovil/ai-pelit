@@ -3520,3 +3520,30 @@ def test_spruce_path_and_impact(page):
     assert 0 < result['back']['visibility'] < result['wind']['visibility']
     assert result['reset']['visibility'] == 1
     assert result['distant']['visibility'] == 1
+
+
+def test_v40_foreground_restores_after_friend_and_warning(page):
+    start(page)
+    result = page.evaluate("""()=>{
+      window.HOLD=true;
+      const h=game.heroes[0], draw=()=>{G3D.draw(game,.03,performance.now()); return G3D.motion().winter.cut};
+      Object.assign(game,{sword:true,open:true,q:6,others:[],foes:[]});
+      Object.assign(h,{x:mid(8),z:mid(-5),move:1});
+      game.generation++;
+      for(let i=0;i<8;i++) draw();
+      const alone=draw(), friend={...h,x:mid(7),z:mid(-8),id:'ally',outfit:'haalari',sword:true};
+      game.others=[friend];
+      const together=draw();
+      game.others=[];
+      const clear=draw();
+      const wolf=newFoe('susi',friend.x,friend.z-4);
+      game.foes=[wolf];
+      const before=draw();
+      Object.assign(wolf,{awake:true,st:'wind',t:.5,t0:.5});
+      const warning=draw();
+      game.foes=[];
+      return {alone,together,clear,before,warning,after:draw()};
+    }""")
+    assert result['together'] > result['alone']
+    assert result['warning'] > result['before']
+    assert result['after'] == result['clear'] == result['alone']
