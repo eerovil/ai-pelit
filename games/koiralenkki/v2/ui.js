@@ -124,6 +124,7 @@ document.addEventListener('visibilitychange', () => { letGo(); if (document.hidd
 addEventListener('pagehide', keepWalk);
 function soloEnd() {
   const r = result = soloResult(world), n = world.level;
+  walkView.finish(r.home ? 'Kotona! ' + r.score + ' p' : 'Sydämet loppuivat kesken');
   drop('kesken2');
   r.level = n; r.newBest = r.score > (best[n] || 0); r.opened = 0;
   if (r.newBest) { best[n] = r.score; save('ennatys', best); }
@@ -217,15 +218,15 @@ function showEnd() {
   sfx(r.home ? 'voitto' : 'tappio', 0.3);
   wake();
 }
-$('go').addEventListener('click', () => { sfx('valinta', 0.3); soloWalk(null); });
+$('go').addEventListener('click', () => { sfx('valinta', 0.3); walkView.start(() => soloWalk(null)); });
 $('again').addEventListener('click', () => {
   sfx('valinta', 0.3);
   if (result && result.net) return backRoom();
   if (result && result.opened) { levelN = result.opened; save('lenkki', levelN); }
-  soloWalk(null);
+  walkView.start(() => soloWalk(null));
 });
-$('toMenu').addEventListener('click', () => { sfx('valinta', 0.3); showMenu(); });
-$('friends').addEventListener('click', () => { sfx('valinta', 0.3); if (window.AiPelitRooms) AiPelitRooms.open(); });
+$('toMenu').addEventListener('click', () => { sfx('valinta', 0.3); RM.detachSolo(); showMenu(); });
+$('friends').addEventListener('click', () => { sfx('valinta', 0.3); walkView.room(); });
 if (window.AiPelitAsut3d && window.AiPelitOutfits) outfit = AiPelitAsut3d.setup({ default: 'haalari', button: 'asu', change(o) { outfit = o; wake(); } });
 else $('asu').hidden = true;
 
@@ -358,10 +359,18 @@ function menuWalk() { if (!mw || mw.level !== levelN) mw = newWalk(levelN, 11, s
 function draw(dt) {
   cx.setTransform(DPR, 0, 0, DPR, 0, 0);
   cx.clearRect(0, 0, W, H);
-  const w = world || menuWalk(), fit = net && w.walker !== me ? net.o : outfit ? outfit.id : '';
+  if (mode === 'watch') {
+    walkView.check();
+    if (!world) {
+      cx.fillStyle = '#294c46'; cx.fillRect(0,0,W,H);
+      say('Odotetaan kuvaa…', W/2, H/2, 20, '#fff');
+      return;
+    }
+  }
+  const w = world || menuWalk(), fit = mode === 'watch' ? walkView.fit : net && w.walker !== me ? net.o : outfit ? outfit.id : '';
   if (V3 && !no3d) render3d(w, me, dt, fit);
   if (mode === 'netwait') say('Odotetaan muita…', W / 2, H * 0.4, 20, '#fff');
-  if (world && playing()) drawHUD(world, dt);
+  if (world && (playing() || mode === 'watch')) drawHUD(world, dt);
 }
 
 // ---- The main loop ----
@@ -382,13 +391,14 @@ function frame(now) {
   changes(playing() ? world : null);
   draw(dt);
   if (playing()) tune(ms);
-  const moving = playing() || mode === 'netwait';
+  const moving = playing() || mode === 'netwait' || mode === 'watch';
   document.body.classList.toggle('playing', moving);
   if (moving || still++ < 4) raf = requestAnimationFrame(frame);
 }
 function begin() {
   resize();
-  if (window.AiPelitRooms && AiPelitRooms.inRoom) { hideAll(); return; }
+  // Room auto-join runs after the game scripts, before any solo resume.
+  if (RM.inRoom || RM.inFrame || new URLSearchParams(location.search).has('huone')) { hideAll(); return; }
   const w = readWalk();
-  if (w) soloWalk(w); else showMenu();
+  if (w) walkView.start(() => soloWalk(w)); else showMenu();
 }

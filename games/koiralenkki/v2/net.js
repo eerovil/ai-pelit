@@ -44,7 +44,9 @@ function pickWalker(people) {
 
 // ---- The start ----
 const newRec = id => ({ id, pid: '', q: -1, st: null, at: performance.now(), x: 0, y: 0, h: false, p: 0, want: 0, o: '' });
+const walkView = installWalkView();
 function netStart(s) {
+  if (walkView.viewing) return;
   net = { round: s.round, from: '', lastSeq: -1, last: null, recs: new Map(), tracks: new Map(), past: [], res: null, sendT: 0, sent: '', sentT: 0, o: '', fresh: true };
   hideAll(); letGo();
   world = null; me = null; brains = []; wBrain = null; result = null; seen = null; pops = []; presses = 0;
@@ -236,7 +238,7 @@ function toSolo() {
 // ---- The room screen: the host picks the walk; every walk is open there ----
 let roomEl = null;
 function roomControls() {
-  if (!RM || !RM.extra || !RM.inRoom) return;
+  if (!RM || !RM.extra || !RM.inRoom || RM.soloSession || RM.watchingSolo) return;
   if (!roomEl) {
     const css = document.createElement('style');
     css.textContent = '#klk-room{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin:2px 0 4px}#klk-room p{margin:0;width:100%;text-align:center}' +
@@ -248,8 +250,8 @@ function roomControls() {
       if (!b || !RM.isHost || net) return;
       levelN = clamp(+b.dataset.n || 1, 1, LEVELS.length); wake(); roomControls();
     });
-    RM.extra(roomEl);
   }
+  if (!roomEl.isConnected) RM.extra(roomEl);
   const next = pickWalker((RM.members || []).slice()), who = next ? `<p class="small">🚶 Taluttaa: ${esc(next.id === RM.me ? 'sinä' : next.name)} · muut ovat koiria</p>` : '';
   const h = (RM.members || []).find(p => p.id === RM.hostId);
   roomEl.innerHTML = who + (RM.isHost ? LEVELS.map((L, i) => `<button data-n="${i + 1}"${i + 1 === levelN ? ' class="on"' : ''}>${L.name}</button>`).join('') : `<p class="small">${h ? esc(h.name) : 'Huoneen tekijä'} valitsee lenkin.</p>`);
@@ -277,7 +279,14 @@ if (RM) {
   });
   if (RM.carry) RM.carry({ take: takeOver, give: giveUp });
   RM.on('lobby', toSolo);
-  RM.on('leave', () => { hist = { code: '', n: 0, by: {} }; try { sessionStorage.removeItem('koiralenkki:vuorot'); } catch (e) {} levelN = clamp(levelN, 1, opened); toSolo(); });
+  RM.on('leave', () => {
+    if (hist.code) {
+      hist = { code: '', n: 0, by: {} };
+      try { sessionStorage.removeItem('koiralenkki:vuorot'); } catch (e) {}
+    }
+    levelN = clamp(levelN, 1, opened);
+    toSolo();
+  });
   RM.on('menu', () => { levelN = clamp(levelN, 1, opened); if (net) toSolo(); else showMenu(); });
   RM.on('peers', roomControls);
 }
