@@ -4131,6 +4131,25 @@ def test_forest_weapons_and_protection(page):
  next.g.foes.push(other);
  hurtFoe(next.g,next.f,100,1,0,1.1);
  if(!next.f.flight||other.st!=='rest'||other.hp!==other.maxHp)throw Error('lethal');
+for(const dodge of [0,.3]){
+ const g=newGame(),h=g.heroes[0],x=mid(11),z=mid(33);
+ enter(g,'metsa',{x:x+.7,z});h.dodge=dodge;
+ const f=newFoe('susi',x,z);g.foes=[f];
+ Object.assign(f,{st:'act',dx:1,dz:0,t:.6,awake:true});
+ stepFoe(g,f,.15);
+ if(dodge? h.hp!==100 || f.st!=='stun':h.hp===100 || f.st!=='rest')throw Error('landing '+dodge+' '+f.st+' '+h.hp);
+}
+for(const tile of ['~','H','f','#','o','b']){
+ const g=newGame();
+ g.area='lane';
+ AREAS.lane={map:['.....','.....','..'+tile+'..','.....','.....']};
+ const f=newFoe('susi',mid(1),mid(1)),behind=newFoe('susi',mid(3),mid(3));
+ g.foes=[f,behind];
+ ramFoe(g,f,7,7,true);
+ if(!fits(g,f.x,f.z,KIND.susi.r*.8)||f.x>=2*CELL||behind.st!=='idle'||
+    (f.st==='stun')!=='#bo'.includes(tile))throw Error('corner '+tile);
+ delete AREAS.lane;
+}
  return result;
 """)
     assert got == [[False, False], [True, False], [False, False], [True, False],
