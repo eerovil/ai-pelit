@@ -281,9 +281,14 @@ $('again').addEventListener('click', () => {
   sfx('valinta', 0.3);
   if (result && result.net) {
     if (!aloneInRoom()) return backRoom();
+    // The room page navigates back to the standalone game on leave.
+    if (RM.inFrame) {
+      try { sessionStorage.setItem('ai-pelit:myrskysaari:solo', String(Date.now())); } catch (_) {}
+      return RM.leave();
+    }
     RM.leave();
   }
-  netRules = rules; netSplit = false;
+  netRules = rules;
   if (!RM || !RM.shareNext || !RM.shareNext()) soloRound();
 });
 function aloneInRoom() {
@@ -465,7 +470,10 @@ function frame(now) {
   $('invite').hidden = !RM || !RM.invite || RM.watching || !['play','netplay','end'].includes(mode);
   if (mode === 'end') {
     $('again').disabled = !!(RM && RM.sharing);
-    $('again').textContent = result.net && !aloneInRoom() ? 'Takaisin huoneeseen' : RM && RM.sharing ? 'Yhdistetään…' : 'Pelaa';
+    const friends = RM && RM.joined && RM.soloSession && RM.members.filter(p => p.on && p.id !== RM.me);
+    const label = result.net && !aloneInRoom() ? 'Takaisin huoneeseen' : RM && RM.sharing ? 'Yhdistetään…'
+      : friends && friends.length ? 'Pelaa yhdessä (' + (friends.length + 1) + ')' : 'Pelaa';
+    if ($('again').textContent !== label) $('again').textContent = label;
   }
   const on = mode === 'play' || mode === 'netplay';
   soundsOf(on ? world : null);
@@ -474,4 +482,9 @@ function frame(now) {
 }
 onResize();
 if (window.AiPelitRooms && AiPelitRooms.inRoom) hideAll(); else showMenu();
+try {
+  const key = 'ai-pelit:myrskysaari:solo', replay = +sessionStorage.getItem(key);
+  sessionStorage.removeItem(key);
+  if (replay && Date.now() - replay < 15000 && RM && !RM.inFrame && !location.search) soloRound();
+} catch (_) {}
 requestAnimationFrame(frame);

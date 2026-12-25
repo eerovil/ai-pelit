@@ -259,6 +259,10 @@ test('only current friends can request the live solo session, cancel it or follo
   const host = (extra = {}) => call('POST', '/api/presence', {player: A, game:'myrskysaari', version:10, solo, ...extra});
   let revision = 0;
   const join = (extra = {}) => call('POST', '/api/friends/watch', {player:B, to:PA, solo, ticket, revision, ...extra});
+  for (const extra of [{phase:'full'}, {phase:'away'}, {version:9}, {solo:null}]) {
+    await host(extra);
+    assert.equal((await join()).status,409);
+  }
   await host();
   assert.equal((await state(B)).friends[0].solo, solo);
   assert.equal((await join({player:C})).status, 409);

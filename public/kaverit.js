@@ -63,6 +63,7 @@
 
   function call(method, path, body) {
     var init = { method: method, cache: 'no-store' };
+    if (body && (body.cancel || body.phase === 'away')) init.keepalive = true;
     if (body) { init.headers = { 'content-type': 'application/json' }; init.body = JSON.stringify(body); }
     return fetch(new URL(path, API), init).then(function (r) {
       return r.json().catch(function () { return {}; }).then(function (b) { return { ok: r.ok, status: r.status, body: b }; });
@@ -121,6 +122,15 @@
     if (order) received = order;
     state = r.body;
     revision = Math.max(revision, state.revision || 0);
+    // Expire the offer even if the friends page loses its connection.
+    state.friends.forEach(function (f) {
+      if (!f.solo || !f.at) return;
+      setTimeout(function () {
+        if (state.friends.indexOf(f) === -1) return;
+        f.now = false; f.room = null; f.solo = null;
+        listeners.slice().forEach(function (fn) { fn(); });
+      }, Math.max(0, Date.parse(f.at) + 90000 - Date.now()));
+    });
     // The server's word on this phone's nickname, the one place it is read for friends: rejected
     // later by the admin, or forgotten (sent again on the next request).
     var n = name();
@@ -161,7 +171,7 @@
   var here = location.pathname.match(/\/games\/([a-z0-9-]+)\/v(\d+)\//);
   var pingTimer = 0, toldRoom = '';
   var pilot = here && here[1] === 'myrskysaari' && here[2] === '10';
-  var publisher = '', claiming = null, seq = 0;
+  var publisher = '', claiming = null, claim = null, seq = 0;
   // The room this phone is in, so its friends can join it (#869); '' when none, or it is full.
   function roomNow() {
     var R = window.AiPelitRooms;
@@ -176,7 +186,7 @@
       // Observe the previous foreground page before claiming its place.
       if (!claiming) claiming = refresh().then(function (s) {
         claiming = null;
-        if (s) { publisher = randomId(); seq = 0; ping(); }
+        if (s && !document.hidden) { publisher = randomId(); claim = s.publisher || ''; seq = 0; ping(); }
         else pingTimer = setTimeout(ping, PING_MS);
       });
       return;
@@ -188,11 +198,12 @@
     var R = window.AiPelitRooms;
     if (pilot) {
       body.publisher = publisher; body.seq = ++seq;
-      if (seq === 1) body.claim = state.publisher || '';
+      if (claim !== null) body.claim = claim;
       if (R && R.soloSession) { body.solo = R.soloSession; body.phase = R.soloPhase; }
     }
     call('POST', 'presence', body).then(function (r) {
-      if (body.solo && r.ok && (!r.body.publisher || r.body.publisher === publisher) &&
+      if (pilot && body.publisher === publisher && r.ok) claim = null;
+      if (body.solo && body.publisher === publisher && r.ok && (!r.body.publisher || r.body.publisher === publisher) &&
           r.body.wanted === body.solo && R.soloSession === body.solo && R.soloPhase === 'play' &&
           document.visibilityState === 'visible') R.openSolo(body.solo);
       if (r.status === 404) save(K + 'lahetetty', ''); // the server does not know this phone
@@ -200,7 +211,16 @@
     });
     pingTimer = setTimeout(ping, PING_MS);
   }
-  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') ping(); else { clearTimeout(pingTimer); publisher = ''; } });
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden) return ping();
+    clearTimeout(pingTimer);
+    var R = window.AiPelitRooms;
+    if (publisher && R && R.soloSession) {
+      call('POST', 'presence', {player:playerId(), game:here[1], version:+here[2], publisher:publisher,
+        seq:++seq, solo:R.soloSession, phase:'away'});
+    }
+    publisher = '';
+  });
 
   var watchTimer = 0, watching = false;
   function watch(on, ms, lonely) {
@@ -492,7 +512,16 @@
       return {
         response: call('POST', 'friends/watch', body),
         resolve: function () { return call('POST', 'friends/watch', Object.assign({resolve:true}, body)); },
-        cancel: function () { call('POST', 'friends/watch', Object.assign({cancel:true}, body)); }
+        cancel: function () {
+          call('POST', 'friends/watch', Object.assign({cancel:true}, body)).then(function () {
+            if (revision !== body.revision + 1) return;
+            // A failed attempt may never have reached the server. Reconcile
+            // after cancellation, without rolling back a subsequent tap.
+            refresh().then(function (s) {
+              if (s && revision === body.revision + 1) revision = s.revision || 0;
+            });
+          });
+        }
       };
     },
     on: function (fn) { listeners.push(fn); },

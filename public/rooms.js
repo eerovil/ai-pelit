@@ -301,6 +301,9 @@
     localPlay = ''; atResults = false;
     activityChanged();
   }
+  window.addEventListener('pagehide', function (e) {
+    if (!e.persisted) detachSolo();
+  });
   function watchSolo(id) {
     if (atResults) return sendRaw({ t:'_wait', to:id });
     watchers[id] = 'me';
@@ -853,7 +856,7 @@
     var same = net.round && net.round.id === m.round;
     net.round = { id: String(m.round), players: m.players, over: !!m.over };
     net.wait = false;
-    if (m.over) forgetAway(net.code); else { keepAway(); net.rejoin = false; }
+    if (m.over || previewView) forgetAway(net.code); else { keepAway(); net.rejoin = false; }
     if (same) return update();
     net.played = true;
     if (!m.over) { net.result = ''; show(false); }
@@ -1618,6 +1621,7 @@
     if (!shown) return;
     if (quick) return quickPicker();
     el.shareCode.hidden = true;
+    el.inv.hidden = !inviting;
     readGames();
     renderGames();
     el.join.hidden = net.on;
@@ -1783,7 +1787,8 @@
     el.inv.hidden = false;
     el.invList.textContent = '';
     if (F && F.state && F.state.friends.length) renderInvites(F, F.state);
-    else el.invNone.textContent = F && F.state ? 'Lisää kavereita Huoneet-valikossa tai jaa koodi.' : 'Kavereita haetaan…';
+    else el.invNone.textContent = F && F.state ? 'Lisää kavereita Huoneet-valikossa tai jaa koodi.'
+      : 'Voit jakaa huonekoodin, vaikka kaverilista ei lataudu.';
     el.shareCode.hidden = false;
     el.shareCode.disabled = net.on;
     el.shareCode.textContent = !net.on ? 'Luo huonekoodi' : confirmed ? 'Huone ' + net.code : 'Yhdistetään…';
@@ -1795,6 +1800,7 @@
     Object.keys(pendingInvites).forEach(function (pid) {
       delete pendingInvites[pid];
       var key = net.code + pid;
+      invited[key] = 'sending';
       if (net.members.length >= MOST) { invited[key] = 'failed'; return; }
       friendsLib().invite(pid, {game:GAME, version:VERSION, room:net.code, instance:instance || undefined}).then(function (r) {
         invited[key] = r.ok ? Date.now() : 'failed';
@@ -1849,7 +1855,7 @@
     var text = '', small = '', cls = '';
     if (watchAs && net.on && !shown) {
       var f = net.round && net.round.players.filter(function (p) { return p.id === watchAs; })[0];
-      cls = 'me'; text = '👀 Katsot: ' + (f ? f.name : 'peliä'); small = 'Pääset mukaan seuraavaan kierrokseen.';
+      cls = 'me'; text = previewView && (!net.connected || !hostOn()) ? 'Yhteys katkesi…' : '👀 Katsot: ' + (f ? f.name : 'peliä'); small = 'Pääset mukaan seuraavaan kierrokseen.';
     } else if (!shown) {
       var who = watchingNow(), ids = who.map(function (m) { return m.id; });
       if (ids.some(function (id) { return watchSeen.indexOf(id) < 0; })) watchOpened = Date.now();
@@ -2065,6 +2071,7 @@
     leave: function () { if (net.on) leave(); else if (shown) { show(false); fire('menu'); } },
     // Going up to the shelf is an intentional departure only when this phone is alone.
     leaveIfAlone: function () {
+      if (localPlay) return detachSolo();
       if (net.on && net.members.length === 1 && net.members[0].id === net.me) leave();
     },
     // Host: to every other phone, or to one id. A guest: to the host.
@@ -2115,6 +2122,7 @@
     get inRoom() { return net.on; },
     get isHost() { return net.on && net.host; },
     get joined() { return confirmed; },
+    get inFrame() { return !!SHELL; },
     get soloSession() { return localPlay; },
     get soloPhase() {
       if (net.on && net.members.length >= MOST) return 'full';

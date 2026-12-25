@@ -4,8 +4,9 @@ import re
 import shutil
 
 from conftest import ROOT
-from test_kaverit import FriendsApi, pid_of
-from test_rooms_lib import Relay
+from test_kaverit import FriendsApi
+from test_myrskysaari_v10 import KEY, TOUCH, open_game
+from test_rooms_lib import Relay, close
 
 
 class Pilot(FriendsApi):
@@ -26,10 +27,14 @@ class Pilot(FriendsApi):
             return route.fulfill(json={'ok': True})
         if req.url.endswith('/presence'):
             self.sessions[body['player']] = body.get('solo')
+        if req.url.endswith('/invites'):
+            self.instance = body['instance']
         super().answer(route)
 
     def state(self, me):
         s = super().state(me)
+        for invite in s['invites']:
+            invite['instance'] = self.instance
         for f in s['friends']:
             f['solo'] = self.sessions.get(self.by_pid(f['pid']))
         if self.want and self.sessions.get(me) == self.want:
@@ -46,6 +51,7 @@ def test_solo_invite_and_shelf(site, browser):
 
     def phone(k, path='', shell=False):
         page = browser.new_page(viewport={'width': 360, 'height': 740}, has_touch=True, is_mobile=True)
+        page.set_default_timeout(9000)
         page.on('pageerror', lambda e: errors.append(e.stack))
         page.add_init_script(f"""Element.prototype.requestFullscreen = undefined; window.__aiPelitHuoneSivu = {json.dumps(shell)};
           localStorage.setItem('ai-pelit:_kaverit:on','true');
@@ -71,7 +77,7 @@ def test_solo_invite_and_shelf(site, browser):
     h.wait_for_function('RM.members.length === 1')
     code = h.evaluate('RM.code')
     h.tap('#invite')
-    h.locator('#aipr-invList li', has_text='Testic').locator('button').click()
+    h.locator('#aipr-invList li', has_text='Testic').locator('button').tap()
     h.tap('#aipr-invClose')
     h.wait_for_function("() => !!window.AiPelitKaverit.state")
     assert api.invites[0]['room'] == code
@@ -80,7 +86,10 @@ def test_solo_invite_and_shelf(site, browser):
     b.wait_for_url(re.compile('/huone/'))
     frame = b.frame_locator('iframe')
     frame.locator('#aipr-watch').wait_for()
-    c = phone('c', 'games/myrskysaari/v10/?huone=' + code)
+    assert api.instance == h.evaluate('RM.soloSession')
+    c = phone('c', '#/kaverit')
+    c.locator('[data-invite] button', has_text='Liity').click()
+    c.wait_for_url(re.compile('/games/myrskysaari/'))
     c.wait_for_function('RM.watching && !!me')
     h.wait_for_function('RM.members.length === 3')
     assert h.evaluate('world === original && !net')
@@ -94,13 +103,84 @@ def test_solo_invite_and_shelf(site, browser):
     h.wait_for_function('RM.members.length === 2')
     h.set_viewport_size({'width':740,'height':360})
     assert h.evaluate('world === original && !net')
-    h.evaluate('world.ph="play"; knockOut(world,me,world.rt,8)')
-    h.tap('#again', timeout=12000)
+    h.evaluate('me.ko=3; world.ph="play"; knockOut(world,me,world.rt,8)')
+    h.locator('#again').wait_for(timeout=12000)
+    assert h.evaluate(f"localStorage.getItem('{KEY}paras-pudotukset')") == '3'
+    h.tap('#again')
     h.wait_for_function("mode === 'netplay' && RM.players.length === 2")
     frame.locator('body.playing').wait_for()
     b.frames[-1].wait_for_function("mode === 'netplay' && !RM.watching && !!me")
-    b.frames[-1].evaluate('RM.leave()')
+    guest = b.frames[-1]
+    guest.evaluate(TOUCH, ['pointerdown', 1, 45, 205])
+    assert guest.evaluate('!!stick')
+    guest.evaluate("localStorage.setItem('ai-pelit:myrskysaari:voitot', '888')")
+    assert guest.evaluate("localStorage.getItem('ai-pelit:myrskysaari:voitot')") == '888'
+    guest.evaluate('RM.leave()')
     h.wait_for_function('Array.from(net.recs.values()).some(r => r.drive)')
+    h.tap('#invite')
+    h.locator('#aipr-invList li', has_text='Testib').locator('button').tap()
+    h.tap('#aipr-invClose')
+    assert api.invites[0]['room'] == code
+    h.evaluate('world.ph="over"; hostEnd(); showEnd()')
+    h.tap('#again')
+    assert h.evaluate('mode === "play" && !net && !RM.inRoom')
     assert not errors
     for p in (h, b, c):
         p.close()
+
+
+def test_offline_start_invite_and_replay_all_modes(site, context):
+    page = open_game(site, context)
+    context.set_offline(True)
+    for m in range(4):
+        page.tap(f'#modes [data-m="{m}"]')
+        page.tap('#go')
+        page.wait_for_function("mode === 'play' && !RM.inRoom && !net")
+        assert page.evaluate('world.m') == m
+        first = page.evaluate('RM.soloSession')
+        page.evaluate('world.ph="over"; soloEnd(); showEnd()')
+        page.tap('#invite')
+        page.tap('#aipr-invClose')
+        assert page.evaluate("mode==='end' && !RM.inRoom")
+        page.tap('#again')
+        assert page.evaluate('!net && !RM.inRoom && world.m') == m
+        assert page.evaluate('RM.soloSession') != first
+        page.evaluate('world.ph="over"; soloEnd(); showEnd()')
+        page.tap('#toMenu')
+        assert not page.evaluate('RM.soloSession')
+    assert not page.errors
+
+
+def test_failed_room_then_invite_at_results(site, context):
+    page = open_game(site, context)
+    class RefusingRelay(Relay):
+        refuse = True
+
+        def connect(self, ws):
+            if self.refuse:
+                return close(ws, 4004, "Huone suljettiin")
+            super().connect(ws)
+
+    relay = RefusingRelay()
+    relay.lead = True
+    relay.attach(page)
+    page.reload()
+    page.tap('#go')
+    page.evaluate('window.original = world; brains.fill(null)')
+    page.tap('#invite')
+    create = page.locator('#aipr-inv button', has_text='Luo huonekoodi')
+    create.click()
+    page.locator('#aipr-invNone', has_text='Huone suljettiin').wait_for(timeout=8000)
+    assert not page.evaluate('RM.inRoom')
+    assert page.evaluate('world === original && !net')
+    page.tap('#aipr-invClose')
+    relay.refuse = False
+    page.evaluate('world.ph="over"; soloEnd(); showEnd()')
+    page.tap('#invite')
+    create.click()
+    page.wait_for_function('RM.joined')
+    page.tap('#aipr-invClose')
+    assert page.evaluate('world === original && mode === "end" && !net')
+    page.tap('#again')
+    assert page.evaluate('mode === "play" && !RM.inRoom && !net')
+    assert not page.errors
