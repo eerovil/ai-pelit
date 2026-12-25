@@ -644,6 +644,8 @@ window.THREE_LIB.then(T => {
   });
   const folk = {};
   for (const id in FOLK) { folk[id] = shade(make(FOLK[id])); folk[id].scale.setScalar(FOLK[id].s); folk[id].visible = false; scene.add(folk[id]); }
+  const villagers=Object.values(folk), shadows=contactShadows(T,scene,layer);
+  let shadowCount=0;
   const sword = new T.Mesh(join([[box, '#e8eef6', 0, 0.62, 0, 0.09, 1.05, 0.03], [box, '#c79a3e', 0, 0.1, 0, 0.34, 0.07, 0.09], [box, '#5a3b28', 0, -0.04, 0, 0.06, 0.24, 0.06]]), solid);
   sword.castShadow = true;
   // Bake one shared mesh per draw step, including the arrow and string.
@@ -711,6 +713,7 @@ window.THREE_LIB.then(T => {
   function face(model,a,immediate=false) {
     const p=model.facing??={};
     const {x,z}=model.position;
+    if(!Number.isFinite(a)) a=p.yaw??model.rotation.y;
     const reset=p.frame!==drawing-1 || Math.hypot(x-p.x,z-p.z)>3;
     if(reset || immediate) {
       p.yaw=a; p.left=0;
@@ -726,7 +729,7 @@ window.THREE_LIB.then(T => {
     model.rotation.set(0,p.yaw,0);
   }
   function faceHero(model,h) {
-    face(model,h.dodge?Math.atan2(h.dx,h.dz):h.a,h.dodge || h.swing>0 || h.draw>0 || h.wordT>0);
+    face(model,h.dodge && (h.dx || h.dz)?Math.atan2(h.dx,h.dz):h.a,h.dodge || h.swing>0 || h.draw>0 || h.wordT>0);
   }
   function drawFriends(others,t,dt,compact) {
     for (const f of friends) f.visible=false;
@@ -757,6 +760,7 @@ window.THREE_LIB.then(T => {
   }
   let hero = null;
   G3D.dress = o => {
+    samples.length=0;
     if (hero) { scene.remove(hero); sword.clear(); }
     hero = shade(make(o || { top: '#2f6fd0' })); hero.scale.setScalar(1.05); scene.add(hero);
     const J = hero.userData.joints; if (J) { sword.position.set(0, -0.3, 0.05); sword.rotation.set(Math.PI / 2, 0, 0); J.elbR.add(sword); }
@@ -814,7 +818,7 @@ window.THREE_LIB.then(T => {
     if(!J) return;
     if(!h) { face(f,f.rotation.y); J.elbL.rotation.x=J.elbR.rotation.x=-.3; return; }
     const m=f.motion??={x:h.x,z:h.z,phase:0,speed:0,thrust:0,fall:0,hit:0,hp:h.hp};
-    const distance=Math.hypot(h.x-m.x,h.z-m.z);
+    const dx=h.x-m.x,dz=h.z-m.z, distance=Math.hypot(dx,dz);
     const mix=1-Math.exp(-22*dt);
     m.x=h.x; m.z=h.z;
     if(h.hp<m.hp) m.hit=.3;
@@ -824,8 +828,8 @@ window.THREE_LIB.then(T => {
     const fall=ease(m.fall), hit=Math.sin(Math.PI*m.hit/.3)*(1-fall);
     const leap=Math.sin(Math.PI*clamp(h.dodge/HERO.dodge,0,1));
     // One half-cycle covers the planted foot's travel under the hips.
-    if(!h.dodge && distance<1) m.phase+=distance*Math.PI/1.14;
-    m.speed+=(Math.min(move,distance/Math.max(.001,dt*1.6))-m.speed)*mix;
+    if(!h.dodge && distance<1) m.phase+=distance*Math.PI/(.84*f.scale.x);
+    m.speed+=(clamp(Math.min(move||0,distance/Math.max(.001,dt*1.6)),0,1)-m.speed)*mix;
     const run=m.speed*(1-leap)*(1-fall), stride=Math.sin(m.phase)*run;
     const breath=Math.sin(t*2.7), kind=Saga.kind(h.path||h);
     const age=HERO.hit-h.swing, cut=ease((age-.043)/.125);
@@ -836,7 +840,7 @@ window.THREE_LIB.then(T => {
     const thrust=kind===3?Math.max(attack,cast):0;
     // The staff cancels arm rotation, so smooth its own tilt between snapshots.
     m.thrust+=clamp(thrust-m.thrust,-20*dt,20*dt);
-    let pitch=.14*run+.022*breath, yaw=-.13*stride, tilt=0;
+    let pitch=.14*run+.022*breath, yaw=-.19*stride, tilt=0;
     let right=.62*stride, left=-.65*stride, rz=.12, lz=-.12;
     let elbow=-.42-.35*run, free=-.35-.35*run, brace=0;
     if(kind===2){
@@ -853,6 +857,9 @@ window.THREE_LIB.then(T => {
       brace=thrust;
     } else if(attack){
       const over=h.combo===2, sweep=(h.combo===1?-1:1)*(2*cut-1);
+      const wind=1-ease(age/.07), finish=ease((age-.13)/.07);
+      yaw+=(h.combo===1?-1:1)*(.18*wind-.21*finish)*attack;
+      pitch+=.13*finish*attack;
       right+=((over?-2.8+2.35*cut:-1.35)-right)*attack;
       rz+=((over?-.18:-sweep*1.04)-rz)*attack;
       elbow+=(-.08-elbow)*attack;
@@ -885,15 +892,27 @@ window.THREE_LIB.then(T => {
     turn(J.head,-.55*leap+.2*hit+.3*fall,-.68*yaw,.04*breath);
     turn(J.armR,right+.92*leap+.35*hit,0,rz+.67*fall);
     turn(J.elbR,elbow-.55*leap);
+    // A planted foot travels back at ground speed. The other returns with
+    // a bent knee. Counter the torso lean and twist at the hips.
+    if(distance>.0001 && distance<1) m.travel=Math.atan2(dx,dz);
+    const relative=(m.travel??f.rotation.y)-f.rotation.y;
     for(const side of [-1,1]){
-      const knee=.08+.84*Math.max(0,side*Math.cos(m.phase))*run+.28*brace+
+      const thigh=side>0?J.legR:J.legL, shin=side>0?J.kneeR:J.kneeL;
+      const phase=m.phase+(side<0?Math.PI:0);
+      const reach=.42*run*2/Math.PI*Math.asin(Math.sin(phase));
+      const lift=Math.max(0,Math.cos(phase))*run;
+      const knee=.08+1.24*lift+.28*brace+
         (side>0?1.52:.63)*leap+.45*hit+.48*fall;
-      turn(side>0?J.legR:J.legL,-.78*side*stride-knee*.52+side*(.29*brace+.81*leap),0,side*(.08+.17*brace));
-      turn(side>0?J.kneeR:J.kneeL,knee);
+      const hip=.84*Math.cos(knee/2);
+      const forward=Math.asin(clamp(reach*Math.cos(relative)/hip,-.8,.8));
+      const across=Math.asin(clamp(reach*Math.sin(relative)/hip,-.8,.8));
+      turn(thigh,-forward-knee*.5-pitch*run+side*(.29*brace+.81*leap),
+        .3*side*lift,across+side*(.06+.17*brace));
+      turn(shin,knee);
     }
     // Pivot around the hips rather than sending the head a metre ahead.
     const p=J.body.position;
-    p.y+=(.018*breath+.068*run*Math.abs(Math.sin(m.phase))-.07*brace+
+    p.y+=(.018*breath+run*(.05-.11*Math.sin(m.phase)**2)-.07*brace+
       .24*leap*leap-.11*leap-.12*hit+.25*fall-p.y)*mix;
     p.z=-.66*Math.sin(J.body.rotation.x)*(1-fall);
     ranged(f,kind,h,pull,kick,m.thrust,age);
@@ -1017,6 +1036,7 @@ window.THREE_LIB.then(T => {
       b.userData.body.add(wing);
       return wing;
     });
+    b.userData.radius=KIND[f.kind].r || .6;
     b.userData.x = f.x; b.userData.z = f.z; b.userData.walk = 0;
     scene.add(b); beasts.set(id, b); return b;
   }
@@ -1485,9 +1505,15 @@ window.THREE_LIB.then(T => {
   const N = 90, bits = new T.InstancedMesh(peb, new T.MeshBasicMaterial({ toneMapped: false }), N), bit = Array.from({ length: N }, () => ({ t: 0 }));
   bits.frustumCulled = false; for (let i = 0; i < N; i++) bits.setColorAt(i, new T.Color('#fff')); scene.add(bits);
   // The tip in world space, sampled after the joints have been posed.
-  const trailGeo=new T.BufferGeometry(), vertices=new T.BufferAttribute(new Float32Array(36),3);
+  const trailGeo=new T.BufferGeometry(), vertices=new T.BufferAttribute(new Float32Array(72),3);
   trailGeo.setAttribute('position',vertices);
-  const trail=new T.Line(trailGeo,new T.LineBasicMaterial({color:'#fff3bb',transparent:true,depthWrite:false}));
+  const strip=[];
+  for(let i=0;i<22;i+=2) strip.push(i,i+1,i+2,i+1,i+3,i+2);
+  trailGeo.setIndex(strip);
+  const trail=new T.Mesh(trailGeo,new T.MeshBasicMaterial({
+    side:T.DoubleSide,transparent:true,depthWrite:false,toneMapped:false
+  }));
+  trail.material.forceSinglePass=true;
   scene.add(trail);
   trail.frustumCulled=false;
   const samples=[];
@@ -1498,14 +1524,18 @@ window.THREE_LIB.then(T => {
     lastSwing=h.swingId; lastCombo=h.combo; lastAge=age;
     if(sword.visible && Saga.kind(h.path)<2 && age>.025 && age<.19) {
       const tip=sword.localToWorld(new T.Vector3(0,1.14,0));
-      samples.push({tip,t});
+      samples.push({tip,base:sword.localToWorld(new T.Vector3(0,.68,0)),t});
     }
     while(samples.length>12 || samples.length && t-samples[0].t>.085) samples.shift();
-    samples.forEach(({tip},i)=>vertices.setXYZ(i,tip.x,tip.y,tip.z));
+    samples.forEach(({tip,base},i)=>{
+      vertices.setXYZ(i*2,tip.x,tip.y,tip.z);
+      V.copy(tip).lerp(base,(i+.2)/samples.length);
+      vertices.setXYZ(i*2+1,V.x,V.y,V.z);
+    });
     vertices.needsUpdate=true;
-    trailGeo.setDrawRange(0,samples.length);
+    trailGeo.setDrawRange(0,6*Math.max(0,samples.length-1));
     trail.visible=samples.length>1;
-    trail.material.color.set(h.combo===2?'#ff9b36':'#fff3bb');
+    trail.material.color.set(h.combo===2?'#ff672b':'#ffb326');
     trail.material.opacity=.85*clamp((.26-age)/.09,0,1);
   }
   // Only the rendered body reacts. Never pause input, prediction or warning clocks.
@@ -1534,9 +1564,11 @@ window.THREE_LIB.then(T => {
       flash.position.y+=1.2;
       flash.position.addScaledVector(cam.getWorldDirection(V),-2);
     }
-    burst(b?.position.x??x,1,b?.position.z??z,armour?3:heavy?12:7,color,force*4);
+    burst(b?.position.x??x,1,b?.position.z??z,armour?3:heavy?12:3,color,force*4);
   }
   G3D.resetCombat=()=>{
+    drawing++;
+    samples.length=0;
     for(const b of beasts.values()) scene.remove(b);
     beasts.clear();
     for(const o of flashes) o.visible=false;
@@ -1585,7 +1617,7 @@ window.THREE_LIB.then(T => {
     }
   }
   G3D.motion=()=>({
-    heading:hero.rotation.y,x:hero.position.x,run:hero.motion?.speed,arrow:arrows[0].position.x,
+    shadowCount,heading:hero.rotation.y,x:hero.position.x,run:hero.motion?.speed,arrow:arrows[0].position.x,
     chimneys:smoke.count/6,plume:smoke.instanceMatrix.array[13],
     contacts:[...beasts].filter(([,b])=>b.userData.contact).map(([id])=>id),
     falling:[...beasts].filter(([,b])=>b.userData.fall).map(([id])=>id),
@@ -1899,6 +1931,7 @@ window.THREE_LIB.then(T => {
     // effect pools, updating each visible subtree before it is drawn.
     scene.matrixWorldAutoUpdate=!inForest;
     if(inForest) for(const child of scene.children) if(child.visible) child.updateMatrixWorld();
+    shadowCount=shadows(!rd.shadowMap.enabled,hero,friends,villagers,helpers,beasts);
     rd.render(scene, cam);
   };
   G3D.ready = true; G3D.resize();
