@@ -16,7 +16,7 @@ pytestmark = pytest.mark.games("hiihto", "jaalautta", "makihyppy", "pulkkamaki",
     """),
     ("makihyppy/v17", "hyppyri", "suhahdus", "th = {}; takeOff(); th = null"),
     ("pulkkamaki/v11", "pulkka", "lumi", "onMyEvent('land')"),
-    ("curling/v7", "kivi", "puu", "clack()"),
+    ("curling/v8", "kivi", "puu", "clack()"),
 ])
 def test_winter_audio(site, context, game, clip, old, event):
     site.build(ROOT / "games")
