@@ -59,12 +59,15 @@
   <p class="help short">11 pisteeseen, kahden pisteen ero. Seiso paikallaan: nosto. Juokse verkkoa kohti: pallo yli.
     Hyppää ja lyö ylhäältä verkon lähellä: smassi! Kolme kosketusta joukkueella.</p>
 </div>
-<script src="../../../rooms.js" data-game="lentopallo" data-min="2" data-max="4"></script>
+<script src="../../../rooms.js" data-resume-stream data-game="lentopallo" data-min="2" data-max="4"></script>
 <!-- v6 (#337): aanet-4, without the crowd sounds (applause, shouting, "ooh", the cheer)
      and with the loudest sounds quieter -->
 <!-- v7 (#355): aanet-5, where the sounds Eero found too loud are softer or swapped for softer ones -->
 <script src="../../../lib/aanet-5/aanet.js"></script>
 <script src="../../../lib/sulava-1/sulava.js"></script>
+<script src="../../../lib/pelikaverit-1/menu.js"></script>
+<script src="../../../lib/vuorokaverit-1/view.js"></script>
+<script src="../../../lib/pallokaverit-1/view.js"></script>
 <script>
 'use strict';
 const c = document.getElementById('c'), x = c.getContext('2d');
@@ -370,6 +373,8 @@ function endMatch(won) {
   save('taso', level); save('voitot', wins); save('haviot', losses);
   state = 'done';
   matchSound(won);
+  turnFriends.finish('Tulos: ' + score.join('–'));
+  turnFriends.release();
   showMenu(won ? 'Voitit ' + score[0] + '–' + score[1] + '! 🏆' : 'Hävisit ' + score[0] + '–' + score[1], won ? 'win' : 'lose');
 }
 
@@ -536,6 +541,7 @@ function steer() {
 }
 
 function update(dt) {
+  if (turnFriends.viewing) return;
   stateT += dt;
   if (!mine || state === 'menu' || state === 'done' || state === 'room') return;
   if (net.on && R.paused) return;
@@ -676,8 +682,47 @@ function finish(m) {
   R.backToRoom((won ? 'Voitto ' : 'Häviö ') + a + '–' + b + (won ? '! 🏆' : ''), won ? 'win' : 'lose');
 }
 
+// The private picture uses the host's solo layout, never the viewer's preferences.
+let watchedLevel;
+const turnFriends = installBallFriends({
+  playing: () => !['menu','room','done'].includes(state),
+  buttons: ['go', 'm1', 'm2', 'multi'],
+  release() {
+    for (const id in held) delete held[id];
+    refresh();
+  },
+  capture: () => ({ ...snapshot(), phase: state, time: stateT, lv: level, shake, spin: ball.spin }),
+  valid(s, numbers, index) {
+    return ['serve','play','point','done'].includes(s.st) && Number.isFinite(s.spin) &&
+      [2,4].includes(s.p.length) && s.p.every(q => Array.isArray(q) && q.length === 7 &&
+        numbers(q.slice(0,5), 5)) && index(s.sv, s.p.length) && (s.ls === -1 || index(s.ls, s.p.length)) &&
+      index(s.tc, 5) && [-1,0,1].includes(s.ts) && index(s.tos, 2) && index(s.b[4], 2) &&
+      (s.st !== 'serve' || (s.b[4] && !s.tos)) &&
+      (s.st === 'point' || s.st === 'done' ? index(s.m?.t, 2) && typeof s.m.s === 'string' : s.m === null);
+  },
+  draw(s, reset) {
+    if (reset) {
+      const names = ['Sinä', foeName(s.lv), BUDDY, mateName(s.lv)];
+      players = s.p.map((q, i) => player(i % 2 ? 1 : -1, i >> 1, names[i], 'shown'));
+      mine = me = players[0]; view = 1; ball = {};
+    }
+    server = players[s.sv]; last = players[s.ls] || null;
+    touches = s.tc; touchSide = s.ts; tossed = !!s.tos;
+    [ball.x, ball.y, ball.vx, ball.vy] = s.b;
+    ball.held = !!s.b[4]; ball.spin = s.spin;
+    players.forEach((p, i) => {
+      [p.x, p.y, p.arms, p.hits, p.vx] = s.p[i];
+    });
+    state = s.st; stateT = s.time; pauseT = s.pt; watchedLevel = s.lv;
+    score = s.sc; msg = s.m; shake = s.shake;
+    texts = s.tx.map(([x, y, s, c, t]) => ({x, y, s, c, t}));
+    return [...players, ball];
+  }
+});
+
 R.on('start', s => {
   menu.classList.add('hidden');
+  if (turnFriends.viewing) { state = 'room'; return; }
   // A finished match sent to a phone that missed its end: the end itself comes next.
   if (s.over) { net.round = s.round; state = 'room'; return; }
   // A guest waits for the host's setup; the same round again (a reconnect) carries on as it is.
@@ -688,6 +733,7 @@ R.on('start', s => {
   begin();
 });
 R.on('message', (m, from) => {
+  if (R.watchingSolo || R.soloSession) return;
   if (R.isHost) {
     if (m.round !== net.round) return;
     const p = players.find(q => q.id === from);
@@ -738,6 +784,7 @@ function refresh() {
   for (const id in held) { if (held[id] === 'left') input.left = true; if (held[id] === 'right') input.right = true; }
 }
 c.addEventListener('pointerdown', e => {
+  if (turnFriends.viewing) return;
   unlock();
   e.preventDefault();
   const k = buttonAt(e.clientX, e.clientY);
@@ -857,7 +904,7 @@ function drawHud() {
   x.textBaseline = 'alphabetic';
   x.font = '600 12px system-ui'; x.fillStyle = 'rgba(255,255,255,.85)'; x.textAlign = 'center';
   const two = players.length > 2 ? '2 vs 2' : '1 vs 1';
-  x.fillText((net.on ? 'Kavereiden kanssa · ' + two : 'Taso ' + level + ' · ' + two) + ' · ' + TO_WIN + ' pisteeseen', W / 2, y + 56);
+  x.fillText((net.on ? 'Kavereiden kanssa · ' + two : 'Taso ' + (turnFriends.viewing ? watchedLevel : level) + ' · ' + two) + ' · ' + TO_WIN + ' pisteeseen', W / 2, y + 56);
   // Touches used on the side that has the ball.
   if (state === 'play' && touchSide && touches > 0) {
     const cx = sx(touchSide * 2.2), cy = Math.max(sy(4.8), safeT + 84);
@@ -895,7 +942,7 @@ function drawMessages() {
     x.lineWidth = 5; x.strokeStyle = 'rgba(0,0,0,.5)';
     x.font = '900 30px system-ui'; x.strokeText(msg.s, W / 2, cy); x.fillStyle = '#fff'; x.fillText(msg.s, W / 2, cy);
     x.font = '800 18px system-ui'; x.strokeText(who, W / 2, cy + 30, W - 20); x.fillStyle = ours ? '#7ee081' : '#ff8a80'; x.fillText(who, W / 2, cy + 30, W - 20);
-  } else if (state === 'serve' && server === mine && !tossed) {
+  } else if (!turnFriends.viewing && state === 'serve' && server === mine && !tossed) {
     x.font = '700 15px system-ui'; x.lineWidth = 4; x.strokeStyle = 'rgba(0,0,0,.4)';
     const s = 'Syötä: paina Hyppää';
     x.strokeText(s, W / 2, cy); x.fillStyle = '#fff'; x.fillText(s, W / 2, cy);
@@ -909,30 +956,37 @@ function draw() {
   x.save(); x.translate(s, 0);
   drawNet(); for (const p of players) drawPlayer(p); drawBall();
   x.restore();
-  drawHud(); drawMessages(); drawControls();
+  drawHud(); drawMessages(); if (!turnFriends.viewing) drawControls();
 }
 
 let prev = 0;
 function loop(t) {
   const dt = Math.min(0.05, (t - prev) / 1000 || 0); prev = t;
-  update(dt);
-  const kept = asDrawn(); draw(); putBack(kept);
+  if (turnFriends.viewing) turnFriends.paint(draw);
+  else {
+    update(dt);
+    const kept = asDrawn(); draw(); putBack(kept);
+  }
   requestAnimationFrame(loop);
 }
 
 // ---------- Menu ----------
 function showMenu(result, cls) {
+  document.getElementById('go').textContent = result ? 'Pelaa uudelleen' : 'Pelaa yksin';
   const r = document.getElementById('result');
   r.textContent = result || ''; r.className = cls || '';
   document.getElementById('foe').textContent = 'Taso ' + level + ': vastassa ' + foeName(level);
   document.getElementById('stats').textContent = 'Voitot ' + wins + ' · Häviöt ' + losses +
     (friends.voitot + friends.haviot ? ' · Kavereita vastaan ' + friends.voitot + '–' + friends.haviot : '');
-  pickMode(mode);
+  displayMode();
   menu.classList.remove('hidden');
 }
 // 1 vs 1 or 2 vs 2 is picked first; it holds for a match alone and for a room this phone makes.
 function pickMode(m) {
-  mode = m; save('muoto', m);
+  mode = m; save('muoto', m); displayMode();
+}
+function displayMode() {
+  const m = mode;
   document.getElementById('m1').classList.toggle('on', m === '1v1');
   document.getElementById('m2').classList.toggle('on', m === '2v2');
 }
@@ -944,8 +998,8 @@ function roomNote() {
 }
 document.getElementById('m1').addEventListener('click', () => pickMode('1v1'));
 document.getElementById('m2').addEventListener('click', () => pickMode('2v2'));
-document.getElementById('go').addEventListener('click', () => { unlock(); newMatch(mode); });
-document.getElementById('multi').addEventListener('click', () => { unlock(); R.open(); roomNote(); });
+document.getElementById('go').addEventListener('click', () => { unlock(); turnFriends.start(() => newMatch(mode)); });
+document.getElementById('multi').addEventListener('click', () => { unlock(); turnFriends.room(); roomNote(); });
 R.on('peers', roomNote);
 showMenu();
 requestAnimationFrame(loop);
