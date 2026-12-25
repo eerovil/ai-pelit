@@ -538,10 +538,7 @@ window.THREE_LIB.then(T => {
     for (const [l, part] of bands) {
       const im = new T.InstancedMesh(GEO[l==='J'?'o':'LK'.includes(l)?'X':l], solid, part.length);
       part.forEach(([x, z, s, a, height=s], i) => im.setMatrixAt(i, m.compose(new T.Vector3(x, 0, z), qt.setFromAxisAngle(up, a), new T.Vector3(s, height, s))));
-      if(l==='spruce') {
-        im.userData.crowns=part;
-        im.computeBoundingBox();
-      }
+      if(l==='spruce' || l==='fir' || l==='pine') winter.canopy(im,part);
       im.castShadow = im.receiveShadow = l !== 'n' && !DECOR.all.includes(l); im.computeBoundingSphere(); place.add(im);
       if (l==='bridge' || 'XLKJ'.includes(l)) thicket.push([l,im]);
       else if(block && Land.chapter(Land.region(block.x0,block.z0))===1) im.userData.band=true;
@@ -1562,6 +1559,7 @@ window.THREE_LIB.then(T => {
   trail.material.forceSinglePass=true;
   scene.add(trail);
   trail.frustumCulled=false;
+  const ranks=RankPictures(T,pool,join,box,cone,trail,cam);
   const samples=[];
   let lastSwing,lastCombo,lastAge=0;
   function bladeTrail(h,t) {
@@ -1650,6 +1648,7 @@ window.THREE_LIB.then(T => {
     return false;
   };
   G3D.motion=()=>({
+    ranks:ranks.info(),
     winter:winter.info(hero),hips:hero.userData.joints.body.position.y,
     animals:[...beasts.values()].map(({position,userData:u})=>({
       x:position.x,rise:u.body.position.y,head:u.neck?.rotation.x,
@@ -1757,13 +1756,14 @@ window.THREE_LIB.then(T => {
     sun.target.position.set(Math.round(aim.x), 0, Math.round(aim.z)); sun.position.set(sun.target.position.x - 12, 24, sun.target.position.z + 9);
 
     if(!rd.shadowMap.enabled) winter.clip(cam,chunks);
-    winter.frame(g,aim,cam,h,dt,chunks);
+    winter.frame(g,cam,h,chunks,dt);
     winter.impact(g,chunks);
     drawFriends(g.others,t,dt,pr<=.75);
     hero.position.set(h.x, 0, h.z); fightPose(hero,h,face);
     hero.blade=sword; dressGear(hero,h.path,g.sword);
     pose(hero,t,h.move,h,dt);
     bladeTrail(h,t);
+    ranks.draw(h,shots);
 
     for(const {actor,mark} of helpers) actor.visible=mark.visible=false;
     const region=Land.here(g);
