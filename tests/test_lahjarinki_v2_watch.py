@@ -100,6 +100,7 @@ def test_routes(site, pilot, route):
     assert g.inner_text('#order') == h.inner_text('#order')
     finish(h)
     g.wait_for_selector('#aipr-extra:has-text("1 / 10")')
+    assert g.evaluate('heard.at(-1)') == 'kello'
     assert h.evaluate('localStorage.getItem(bestKey)') == '1'
     h.tap('#solo')
     shared(h, g)

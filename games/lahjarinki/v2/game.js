@@ -274,6 +274,12 @@ function watchClock(now) {
 
 R.on('start',begin);
 R.on('message',(m,id) => {
+  // Only the helper's accepted final picture puts a result in the room.
+  if (giftFriends.viewing && !over && id === R.hostId && m.round === round &&
+      m.t === 'pic' && m.result && el('aipr-extra')?.textContent === m.result) {
+    over = true;
+    cue(m.picture.score === 10 ? 'voitto' : 'kello');
+  }
   if (!online || m.round !== round) return;
   if (game) {
     if (m.t === 'pick') accept(m,id);
