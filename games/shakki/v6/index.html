@@ -16,6 +16,7 @@ button.secondary{background:#4a3a2e;color:#f4ead7;border:1px solid #7a6450}
 .name{font-weight:700;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #pa{justify-content:flex-end;padding-bottom:34px;padding-left:max(12px,env(safe-area-inset-left))}
 #pb{padding-top:36px;padding-bottom:calc(env(safe-area-inset-bottom) + 10px)}
+body:not(.land) #pb.voice{padding-left:68px}
 #status,#paStatusText{font-size:16px;font-weight:700;margin-top:6px;min-height:22px}
 #status.check,#paStatusText.check{color:#ff8a76}
 #lastMove,.lastMove{font-size:13px;color:#cdbca0;margin-top:2px;min-height:18px}
@@ -27,6 +28,7 @@ button.secondary{background:#4a3a2e;color:#f4ead7;border:1px solid #7a6450}
 body.land #pa{justify-content:flex-start;padding-top:calc(env(safe-area-inset-top) + 56px);padding-bottom:0}
 body.land #pb{padding-top:calc(env(safe-area-inset-top) + 56px);padding-right:max(12px,env(safe-area-inset-right))}
 body.land #paStatus{margin-top:auto;margin-bottom:76px}
+body.land:has(#pb.voice) #paStatus{margin-bottom:130px}
 body.land .buttons{flex-direction:column;align-items:stretch}
 #paStatus{display:none}body.land #paStatus{display:block}
 body.land #pb #status,body.land #pb #lastMove{display:none}
@@ -62,6 +64,9 @@ p{line-height:1.45;color:#dccdb4;margin:6px 0}
   h1{font-size:36px}.label{margin:6px 0 4px}.actions{margin-top:0;gap:7px}
   .actions button{min-height:40px;padding:6px 12px}
   #menu p.tip{display:none}
+}
+@media (orientation:landscape) {
+  body #aipr-watch.me {left:auto;right:8px;transform:none;max-width:calc((100vw - 100vh) / 2 - 12px);overflow-wrap:anywhere}
 }
 </style>
 </head>

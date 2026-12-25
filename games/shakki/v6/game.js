@@ -58,14 +58,15 @@ function newSoloGame(practice) {
 }
 function validSave(s) {
   return s && Array.isArray(s.moves) && (s.mine === 'w' || s.mine === 'b') && Number.isInteger(s.level) &&
-    s.level >= 0 && s.level < LEVELS.length && s.white && s.black && playGame(s.moves) !== null;
+    s.level >= 0 && s.level < LEVELS.length && typeof s.white?.name === 'string' && typeof s.black?.name === 'string' && playGame(s.moves) !== null;
 }
 // A practice game keeps its own save (#465 v3), so starting one never replaces an unfinished game.
 function soloKey(practice) { return practice ? 'harjoitus' : 'peli'; }
 function resumeSolo(practice) {
   var key = soloKey(practice === true), s = load(key, null);
   if (!validSave(s)) { forget(key); menu(); return false; }
-  if (practice === true) s.practice = true;
+  s.practice = practice === true;
+  delete s.result; // Saved solo results are derived from the moves.
   startGame(s, false);
 }
 function startGame(g, isOnline) {
@@ -231,6 +232,7 @@ function showPlay() {
   $('menu').classList.add('hidden'); $('end').classList.add('hidden'); $('promo').classList.add('hidden');
   $('pa').classList.remove('hidden'); $('pb').classList.remove('hidden');
   $('toMenu').classList.toggle('hidden', online);
+  $('pb').classList.toggle('voice', online || matchFriends.viewing);
   layout(); updateHUD(); askDraw();
 }
 function updateHUD() {
@@ -476,7 +478,7 @@ if (R) {
     drag = anim = why = pendingPromo = null; thinking = endHidden = false;
     online = !matchFriends.viewing; roomRound = s.round; roomHost = R.hostId; game = null; derived = null; result = null;
     if (matchFriends.viewing) {
-      selected = inspect = -1;
+      selected = inspect = -1; notice = '';
       $('menu').classList.add('hidden');
       $('pa').classList.remove('hidden');
       $('status').textContent = 'Odotetaan lautaa…';
