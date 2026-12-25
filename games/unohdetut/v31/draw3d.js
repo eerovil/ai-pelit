@@ -917,9 +917,9 @@ window.THREE_LIB.then(T => {
     return [[rod,'#c68b28',x,.75,x*x,.08,1.5,.08,0,0,-x*.2],
       [cone,'#ffe074',x*1.2,1.74,x*x,.28,.98,.28,0,0,-x*.2]];
   }).flat());
-  const spring=join([[ball,'#1782ac',0,.1,0,2.9,.45,2.9],[ball,'#70ffff',0,.7,0,.8,1.8,.8]]);
-  const skiff=join([[ball,'#703327',0,.4,0,2.9,.94,1.42],[box,'#f9b85c',0,.76,0,2.5,.17,1.1],
-    [rod,'#4e2319',0,1.6,0,.12,2,.12],[box,'#ffeee1',.48,2,0,1,.85,.08]]);
+  const spring=join([[ball,'#1782ac',0,.1,0,1.55,.3,1.55],[ball,'#70ffff',0,.7,0,.8,1.8,.8]]);
+  const skiff=join([[ball,'#703327',0,.4,0,1.65,.45,.82],[box,'#f9b85c',0,.76,0,2.5,.17,1.1],
+    [rod,'#4e2319',0,1.8,0,.07,2.2,.07],[box,'#ffeee1',.58,2.2,0,1.08,1.2,.09]]);
   const supplies=[wheat,spring,skiff,skiff,skiff,skiff,skiff].map(geo=>pool(1,()=>new T.Mesh(geo,solid))[0]);
   const [danger,blade]=pool(2,()=>flat(lane,'#ff3022',.46));
   blade.material.color.set('#ffed87');
@@ -1371,7 +1371,7 @@ window.THREE_LIB.then(T => {
     });
     [marks, discs, fills, lanes].forEach(p => p.forEach(o => { o.visible = false; }));
     for(const o of supplies) o.visible=false;
-    const journey=Chapters.get(g.chapter);
+    const journey=Chapters.loaded.get(g.chapter);
     if(journey?.scene?.(g)) {
       const grain=g.chapter===5,points=journey.next(g);
       for(const [i,p] of points.entries()) {

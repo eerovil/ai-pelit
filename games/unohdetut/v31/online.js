@@ -183,7 +183,7 @@ const WorldLink = (() => {
     pendingAt=null;
     if(m.talk) opening??=seq;
     else {
-      if(m.finish && game.chapter>=9) m.opening=opening;
+      if(m.finish && game.chapter>=5) m.opening=opening;
       opening=undefined;
     }
     ws.send(JSON.stringify({...hello,...m,...pending,seq,generation}));

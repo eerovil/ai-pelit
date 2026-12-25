@@ -57,11 +57,14 @@ test('F2 clues are ordered, personal and replayable',()=>{
   function talk(id,x,z,q) {
     at(p,x,z);
     command(w,p,{pause:true,talk:id});
-    command(w,p,{finish:id});
+    command(w,p,{finish:id,opening:p.opening});
     assert.equal(p.g.q,q);
   }
   talk('aitta',51,-190,0);
-  talk('vene5',46,-170,1);
+  at(p,46,-170);
+  command(w,p,{pause:true,talk:'vene5'});
+  command(w,p,{finish:'vene5',opening:p.opening-1});
+  assert.equal(p.g.q,0);
   talk('vene5',46,-170,1);
   assert.ok(solidAt(p.g,mid(51),mid(-199)));
   talk('aitta',51,-190,1);
@@ -248,7 +251,7 @@ test('S2 clues, defeat, lost victory reply and replay',()=>{
   function talk(id,x,z,step) {
     at(p,x,z);
     command(w,p,{pause:true,talk:id});
-    command(w,p,{finish:id});
+    command(w,p,{finish:id,opening:p.opening});
     assert.equal(p.g.q,step);
   }
   talk('silakka',56,-244,0);
@@ -387,7 +390,7 @@ test('G2 clues, defeat, lost victory reply and replay',()=>{
   function talk(id,x,z,step) {
     at(p,x,z);
     command(w,p,{pause:true,talk:id});
-    command(w,p,{finish:id});
+    command(w,p,{finish:id,opening:p.opening});
     assert.equal(p.g.q,step);
   }
   talk('muotti',51,-294,0);
@@ -575,7 +578,7 @@ test('L1 clues, defeat, lost victory reply and replay',()=>{
   function talk(id,x,z,step) {
     at(p,x,z);
     command(w,p,{pause:true,talk:id});
-    command(w,p,{finish:id});
+    command(w,p,{finish:id,opening:p.opening});
     assert.equal(p.g.q,step);
   }
   talk('lovi',51,-344,0);

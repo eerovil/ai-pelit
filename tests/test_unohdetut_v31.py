@@ -2230,7 +2230,7 @@ def test_sampo_walk(site, context, tmp_path, width, height):
       };
       window.talkMill=id=>{
         startTalk(id);
-        WorldLink.tick({pause:true,talk:id},.01);
+        WorldLink.tick({pause:true,talk:id,seq:(player.seq||0)+1},.01);
         const text=JSON.stringify(lines);
         for(let i=0;i<lines.length;i++){
           lineT=-1e4;

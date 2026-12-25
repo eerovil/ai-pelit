@@ -356,7 +356,7 @@ export class SharedWorld {
         const story=Chapters.get(Land.chapter(Land.here(p.g)));
         const correct=story.answer
           ? Number.isSafeInteger(p.opening) && p.opening===m.opening && p.h.hp>0 && story.answer(p.talk,m.finish)
-          : m.finish===p.talk;
+          : m.finish===p.talk && (!story.scene || p.h.hp>0 && Number.isSafeInteger(p.opening) && p.opening===m.opening);
         if(p.g.client!==3 && (!correct || p.talkRev!==p.g.rev ||
           spotNear(p.g,p.h)?.id!==p.talk || p.g.down)) return false;
         const first=p.g.chapter||1;
