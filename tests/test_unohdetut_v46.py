@@ -4252,6 +4252,9 @@ def test_v46_weapon_card_and_confirmed_name(page):
       b.bag[0].fx=2;
       Satchel.refresh(.1);
       if(line()!=='Uusi: 3. isku ympäri · Heitto') throw Error(line());
+      b.bag[1].fx=2;
+      Satchel.refresh(.1);
+      if(line()!=='Sama: 3. isku + lisäosuma · Heitto') throw Error(line());
       say('Susilauma',4,'pack',['active']);
       Satchel.refresh(.1);
       if(!card.hidden || document.querySelector('.lootLight')) throw Error('Covered pack');

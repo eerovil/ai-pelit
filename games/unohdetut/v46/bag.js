@@ -293,7 +293,7 @@ const Satchel=(()=>{
   }
   function special(b,x) {
     const old=b.bag[b.worn[x.slot]];
-    const short=['','3. isku ympäri','3. isku tuplana','Kimpoava nuoli','Sirpalenuoli','Hidastus','Laajempi tuli'];
+    const short=['','3. isku ympäri','3. isku + lisäosuma','Kimpoava nuoli','Sirpalenuoli','Hidastus','Laajempi tuli'];
     const skill=short[x.fx] || Saga.effects[x.fx];
     const part=x.fx?(old?.fx===x.fx?'Sama: ':'Uusi: ')+skill:old?.fx?'Erikoisisku poistuu':'';
     return [part,x.antler?'Heitto':old?.antler?'Ei heittoa':''].filter(Boolean).join(' · ');
