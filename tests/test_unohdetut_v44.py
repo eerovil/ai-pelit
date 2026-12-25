@@ -10,7 +10,7 @@ import pytest
 from conftest import ROOT, turn
 
 pytestmark = pytest.mark.alone
-URL = "games/unohdetut/v43/"
+URL = "games/unohdetut/v44/"
 KEY = "ai-pelit:unohdetut:"
 FINGER = """([t, id, x, y]) => document.getElementById('c').dispatchEvent(new PointerEvent(t,
   { pointerId: id, clientX: x, clientY: y, bubbles: true, pointerType: 'touch' }))"""
@@ -270,6 +270,7 @@ def open_game(site, context, raw=None, size=None, simulate=True):
     page.add_init_script("Element.prototype.requestFullscreen = () => Promise.resolve()")
     page.errors = []
     page.on("pageerror", lambda e: page.errors.append(str(e)))
+    page.on("console", lambda m: page.errors.append(m.text) if "Shader Error" in m.text else None)
     page.goto(site.url)
     if raw is not None:
         page.evaluate("([k, v]) => localStorage.setItem(k, v)", [KEY + "tallennus", raw])
@@ -776,6 +777,11 @@ def test_b1_b2_equipment(site, context, width, height):
       WorldLink.receive(structuredClone(sim.snapshot(player)));
       WorldLink.choose('use0');
     }""")
+    # Existing unread gear belongs in the bag on a fresh page. During the
+    # drop itself the badge now goes straight to the rare sword's detail.
+    p.reload()
+    p.tap("#go")
+    assert not p.is_visible("#treasure")
     p.tap("#bag",timeout=3000)
     assert p.locator(".slots button").count()==3
     assert "Uusi" in p.inner_text('[data-act="item1"]')
@@ -2241,12 +2247,6 @@ def test_loot_trial_and_forge(site, context, tmp_path, width, height):
       refresh();
       refresh();
       if(bells!==1 || document.querySelectorAll('.lootLight').length!==1) throw Error('Missing or repeated find cue');
-      h.hurt=2;
-      refresh();
-      if(!$('treasure').hidden) throw Error('Card stayed open during combat');
-      h.hurt=0;
-      refresh();
-      if(bells!==1) throw Error('Repeated find sound');
     }""")
     p.wait_for_selector("#treasure:not([hidden])", timeout=4000)
     assert not p.errors
@@ -2254,9 +2254,22 @@ def test_loot_trial_and_forge(site, context, tmp_path, width, height):
     assert p.locator('#treasure small').count() == 2
     assert p.locator('#treasure small').last.inner_text().startswith('Löytö: Jousi')
     p.screenshot(path=tmp_path/f"card{width}.png")
-    p.tap("#treasure button:first-of-type")
+    p.evaluate("""()=>{
+      const h=player.h,refresh=()=>{
+        WorldLink.receive(structuredClone(sim.snapshot(player)));
+        Satchel.refresh();
+      };
+      h.hurt=2;
+      refresh();
+      if(!$('treasure').hidden) throw Error('Card stayed open during combat');
+      h.hurt=0;
+      refresh();
+      if(bells!==1) throw Error('Repeated find sound');
+    }""")
+    assert not p.is_visible('#treasure')
+    p.tap('#bag')
+    p.tap('[data-act=try1]')
     assert p.evaluate("player.h.path.skills[3]")==10
-    p.tap("#bag")
     p.screenshot(path=tmp_path/f"bag{width}.png")
     p.tap('[data-act=return]')
     assert p.evaluate("player.h.damage")==102
@@ -3505,23 +3518,6 @@ def test_spruce_path_and_impact(page):
       const first=draw();
       h.z-=.15;
       const running=draw();
-      Object.assign(h,{x:mid(-4),z:mid(-6)});
-      game.generation++;
-      const west=draw();
-      h.x+=2;
-      for(let i=0;i<5;i++)draw();
-      const east=draw();
-      const wolf=Object.assign(newFoe('susi',h.x,h.z-2),{awake:true,st:'wind',t:.5,t0:.5});
-      game.foes=[wolf];
-      const wind=draw();
-      for(let i=0;i<5;i++)draw();
-      const hidden=draw();
-      wolf.st='rest';
-      const back=draw();
-      game.generation++;
-      const reset=draw();
-      wolf.st="wind"; wolf.x+=50;
-      const distant=draw();
       const x=mid(8),z=mid(-59);
       Object.assign(h,{x,z:z-5});
       game.generation++;
@@ -3536,29 +3532,21 @@ def test_spruce_path_and_impact(page):
       game.foes=[miss];
       FOE.hirvi(game,miss,h,4,1,0,1/60,KIND.hirvi);
       return {first,running,before,impact,after,state:f.st,tree:[x,z],miss:miss.st,
-              shake:draw().shake,west,east,wind,hidden,back,reset,distant};
+              shake:draw().shake};
     }""")
     assert result['state'] == 'stun'
     assert result['first']['scarf'] != result['running']['scarf']
-    assert result['first']['branches'] > 0
     assert not result['before']['shake'] and not result['after']['shake']
     assert result['impact']['shake'] == result['tree']
 
     assert result['miss'] == 'rest' and result['shake'] is None
-    west, east = [set(map(tuple, result[k]['anchors'])) for k in ('west', 'east')]
-    assert west & east and west != east
-    assert result['wind']['branches'] and 0 < result['wind']['visibility'] < 1
-    assert result['hidden']['branches'] == 0
-    assert 0 < result['back']['visibility'] < result['wind']['visibility']
-    assert result['reset']['visibility'] == 1
-    assert result['distant']['visibility'] == 1
 
 
 def test_v40_foreground_restores_after_friend_and_warning(page):
     start(page)
     result = page.evaluate("""()=>{
       window.HOLD=true;
-      const h=game.heroes[0], draw=()=>{G3D.draw(game,.03,performance.now()); return G3D.motion().winter.cut};
+      const h=game.heroes[0], draw=()=>{G3D.draw(game,.03,performance.now()); return G3D.motion().winter.faded};
       Object.assign(game,{sword:true,open:true,q:6,others:[],foes:[]});
       Object.assign(h,{x:mid(8),z:mid(-5),move:1});
       game.generation++;
@@ -3883,3 +3871,216 @@ def test_growth_first_item_replaced_during_press(page):
     assert not page.is_visible('#treasure')
     assert page.evaluate('player.h.path.coat')==0
     assert page.inner_text('#bag b')=='1'
+
+
+def test_tree_fade_keeps_shape(page):
+    start(page)
+    result = page.evaluate("""()=>{
+      window.HOLD=true;
+      const make=AiPelitAsut3d.figure;
+      let rig;
+      AiPelitAsut3d.figure=(...args)=>rig=make(...args);
+      G3D.dress(null);
+      const h=game.heroes[0], draw=()=>G3D.draw(game,.03,performance.now());
+      Object.assign(game,{sword:true,open:true,q:6,others:[],foes:[]});
+      const samples=[];
+      for(const [col,row,distance] of [[7,-6,2.5],[8,-59,1.6]]) {
+        Object.assign(h,{x:mid(col),z:mid(row)-distance});
+        game.generation++;
+        draw();
+        let scene=rig;
+        while(scene.parent) scene=scene.parent;
+        let faded=0;
+        scene.traverseVisible(o=>o.userData.crowns?.forEach((part,i)=>{
+          if(o.instanceMatrix.array[i*16+5]!==Math.fround(part[4])) throw Error('changed height');
+          const a=o.instanceColor?.array[i*3];
+          if(a>0 && a<1) faded++;
+        }));
+        samples.push(faded);
+      }
+      return samples;
+    }""")
+    assert min(result)>0
+
+
+def test_marked_elk_tree_stays_solid(page):
+    start(page)
+    result=page.evaluate("""()=>{
+      window.HOLD=true;
+      const make=AiPelitAsut3d.figure;
+      let rig;
+      AiPelitAsut3d.figure=(...args)=>rig=make(...args);
+      G3D.dress(null);
+      const h=game.heroes[0],x=mid(8),z=mid(-59);
+      Object.assign(game,{sword:true,open:true,q:6,others:[],foes:[]});
+      Object.assign(h,{x,z:z-1.6});
+      game.generation++;
+      function coverage(){
+        G3D.draw(game,.03,performance.now());
+        let scene=rig,value;
+        while(scene.parent) scene=scene.parent;
+        scene.traverseVisible(o=>o.userData.crowns?.forEach(([a,b],i)=>{
+          if(a===x && b===z) value=o.instanceColor.array[i*3];
+        }));
+        return value;
+      }
+      const hidden=coverage();
+      h.x=x+15;
+      game.generation++;
+      for(let i=0;i<10;i++) coverage();
+      const empty=coverage();
+      game.foes=[newFoe('susi',x,z-1.6)];
+      const distant=coverage();
+      h.x=x;
+      game.generation++;
+      coverage();
+      const f=Object.assign(newFoe('hirvi',x,z-6),{awake:true,st:'wind',move:'charge',dx:0,dz:1,t:1,t0:1});
+      game.foes=[f];
+      const target=elkPath(game,f).tree,wind=coverage();
+      Object.assign(f,{st:'act',t:.5,z:z-2.36});
+      const charge=coverage();
+      FOE.hirvi(game,f,h,2,0,-1,1/60,KIND.hirvi);
+      return {hidden,empty,distant,marked:target.x===x && target.z===z,wind,charge,state:f.st,crash:coverage()};
+    }""")
+    assert result['empty']==result['distant']==1
+    assert result['hidden']<1 and result['marked'] and result['state']=='stun'
+    assert result['wind']==result['charge']==result['crash']==1
+
+
+def test_choice_returns_until_limit(page):
+    start(page)
+    page.evaluate("""()=>{
+      window.HOLD=true;
+      player.h.lvl=2; Saga.derive(player.h);
+      WorldLink.receive(structuredClone(sim.snapshot(player)));
+      msgT=0; Satchel.refresh(.1);
+      startTalk('kivi');
+    }""")
+    assert page.is_visible('#talk') and not page.is_visible('#lesson')
+    page.evaluate("$('talk').hidden=true;mode='play';msgT=0")
+    for attempt in range(4):
+        page.evaluate("Satchel.refresh(.9)")
+        assert not page.is_visible('#lesson')
+        page.evaluate("Satchel.refresh(.11)")
+        assert page.is_visible('#picks button:first-child') == (attempt<3)
+        page.evaluate("game.down=1;Satchel.refresh(.1);game.down=0")
+    assert page.inner_text('#points b')=='2'
+
+
+def test_choice_defer_after_story(page):
+    start(page)
+    page.evaluate("""()=>{
+      window.HOLD=true; player.h.lvl=2;
+      WorldLink.receive(structuredClone(sim.snapshot(player)));
+      msgT=0;Satchel.refresh(.1);cards(['Tarina']);
+    }""")
+    assert page.is_visible('#card') and not page.is_visible('#lesson')
+    page.evaluate("$('card').hidden=true;mode='play'; Satchel.refresh(1.1)")
+    assert page.is_visible('#picks button:last-child')
+    page.tap('#picks button:last-child')
+    page.evaluate('Satchel.interrupt();Satchel.refresh(2)')
+    assert not page.is_visible('#lesson')
+
+
+def test_find_folds_and_reopens_from_badge(page):
+    start(page)
+    page.evaluate("""()=>{
+      window.HOLD=true;
+      window.dropFind=()=>{
+        sim.change(player,()=>Saga.add(player.h.path,{slot:1,power:4,chapter:1,rare:2},()=>0));
+        WorldLink.receive(structuredClone(sim.snapshot(player)));
+        Satchel.refresh(.1);
+      };
+      dropFind(); Satchel.refresh(3.8)
+    }""")
+    assert page.is_visible('#treasure')
+    page.evaluate('Satchel.refresh(.3);Satchel.refresh(2)')
+    assert not page.is_visible('#treasure')
+    assert page.inner_text('#bag b')=='1'
+    page.tap('#bag')
+    assert 'Sudenviitta' in page.inner_text('#journal .detail')
+    page.tap('#resume')
+    page.tap('#resume')
+    for trigger in ["startTalk('kivi')","cards(['Tarina'])"]:
+        page.evaluate('dropFind()')
+        assert page.is_visible('#treasure')
+        page.evaluate(trigger)
+        assert not page.is_visible('#treasure')
+        page.evaluate("$('talk').hidden=$('card').hidden=true;mode='play';Satchel.refresh(2)")
+        assert not page.is_visible('#treasure')
+
+
+def test_rank_pictures_follow_local_actions(page):
+    start(page)
+    result=page.evaluate("""()=>{
+      window.HOLD=true;
+      const h=game.heroes[0], b=h.path;
+      game.sword=true;
+      let t=0;
+      const draw=()=>{G3D.draw(game,.016,t+=16);return G3D.motion().ranks};
+      const pair=shot=>[shot,{...shot,cue:undefined,x:h.x+2}];
+      const shot={mine:true,x:h.x,z:h.z-2,dx:0,dz:-1,cue:'2.1',type:2};
+      game.shots=pair(shot);
+      h.hurt=.5;
+      const base=draw();
+      for(const i of [0,3,6,9]) b.skills[i]=1;
+      const bow=draw();
+      game.shots=pair({...shot,type:undefined});
+      h.hurt=0;
+      const fire=draw();
+      game.shots=[];
+      h.swingId='2.2';
+      let sword;
+      for(let i=1;i<=9;i++) {h.swing=HERO.hit-i*.016; sword=draw()}
+      b.skills.fill(0);
+      return {base,bow,fire,sword,reset:draw()};
+    }""")
+    assert result==dict(base=[False,0,0,False],bow=[False,1,1,True],
+                        fire=[False,0,1,False],sword=[True,0,1,False],reset=[False,0,0,False])
+
+
+def test_choice_recovers_after_rejected_pick_and_reconnect(page):
+    start(page)
+    page.evaluate("""()=>{
+      window.HOLD=true;
+      player.h.lvl=2;
+      WorldLink.receive(structuredClone(sim.snapshot(player)));
+      msgT=0; Satchel.refresh(.1);
+      window.sent=0;
+      WorldLink.choose=action=>{sent++;Satchel.confirm(2,action,false)};
+    }""")
+    page.tap('[data-pick="0"]')
+    page.evaluate('Satchel.disconnect(); Satchel.refresh(2)')
+    assert not page.is_visible('#lesson')
+    page.evaluate("WorldLink.receive(structuredClone(sim.snapshot(player)));msgT=0;Satchel.refresh(1.1)")
+    assert page.is_visible('#lesson') and page.evaluate('sent')==1
+    page.evaluate("""()=>{
+      Satchel.disconnect();
+      player.h.path.skills[0]=1;
+      WorldLink.receive(structuredClone(sim.snapshot(player)));
+      Satchel.refresh(2)
+    }""")
+    assert not page.is_visible('#lesson') and page.evaluate('sent')==1
+
+
+def test_full_bag_folds_before_choice(page):
+    start(page)
+    page.evaluate("""()=>{
+      window.HOLD=true;
+      sim.change(player,()=>{
+        const b=player.h.path;
+        player.h.lvl=2;
+        for(let i=0;i<25;i++) Saga.add(b,{slot:1,power:4,chapter:1,rare:2},()=>0);
+        return true;
+      });
+      WorldLink.receive(structuredClone(sim.snapshot(player)));
+      msgT=0; Satchel.refresh(.1);
+    }""")
+    assert 'Reppu täynnä' in page.inner_text('#treasure')
+    assert not page.is_visible('#lesson')
+    page.evaluate('Satchel.refresh(4.1);Satchel.refresh(.1)')
+    assert page.inner_text('#bag b')=='Tauko'
+    assert page.is_visible('#lesson') and not page.is_visible('#treasure')
+    page.tap('#bag')
+    assert page.is_visible('[data-act=decline]')
+    assert page.evaluate('player.h.path.offer.id')==25

@@ -14,7 +14,9 @@ it here only when every task needs it, in a line or two, and take something out 
 ## Read first
 
 - A new game or version: [docs/making-games.md](docs/making-games.md), how to make a game play
-  well (controls, difficulty, saves, layout, tests). A new phone surprise gets one line in its
+  well (controls, difficulty, saves, layout, tests), including
+  [how to have Astra watch a film of the game](docs/making-games.md#having-astra-watch-a-film-of-the-game).
+  A new phone surprise gets one line in its
   "Phone gotchas", in the same pull request (#181).
 - A new game, a new version or a "Palautteet" issue: [docs/agents/requests.md](docs/agents/requests.md).
 - Before a game's first push: [docs/agents/rules.md](docs/agents/rules.md), the rules below in full.

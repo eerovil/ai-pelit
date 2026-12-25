@@ -192,6 +192,17 @@ pointer comes back for every menu, and after Esc (Eero's choice).
 - **Play it yourself before you hand it over**, a whole round and a second one, in both
   orientations. Fix what feels wrong even if no test says so.
 
+### Having Astra watch a film of the game
+
+GPT-6.3 Astra can watch a recording and find faults we have stopped seeing. Run it in a folder with only the film: `timeout 580 codex exec -m gpt-6.3-astra -s workspace-write -C <folder> --skip-git-repo-check --ephemeral -o out.md - < prompt.txt`. It takes the frames out itself.
+
+- **Ask an open question first, in a run of its own:** "Step through every frame in order and tell me everything that looks odd, wrong, distracting or pointless, scenery and screen edges included. No limit on the number of findings." No list of topics, no word limit, no "top five", no hint of what you suspect.
+- **Give it short clips at full rate (10 to 20 s), ordinary walking included.** At one frame a second it cannot see things pop, flatten or flicker.
+- **Ask about design, ranking or a comparison of versions in a second run**, with the facts it cannot see (who plays, what is settled, what the player script does). Argue back once; its first list is not the plan.
+- Check its claims against the code and the film before you file them, and send no names, accounts or player feedback.
+
+Why: for Unohdetut v39 to v43 every prompt named its topics and limited the answer, and walking was seen at one frame a second in the last one. Trees that flattened and branches that popped up at the screen edges went unmentioned until the owner saw them. The open question found both at once.
+
 ## Phone gotchas
 
 What only showed on a real phone, never in the headless tests. When you hit a new one, add a line

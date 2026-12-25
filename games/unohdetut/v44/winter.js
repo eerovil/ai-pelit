@@ -59,26 +59,26 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
     (spots[r>.53?'fir':'pine']??=[]).push([x,z,width,r2*6,height]);
   }
 
-  // The gaps between solid trees can span several phone screens. A high
-  // snow-laden branch reaches in from outside the view, never a fake trunk.
-  // Both coordinates come from the map, even on long sideways walks.
-  const twigs=[[rod,'#463635',-.37,0,0,.059,2.38,.059,0,0,1.51]];
-  for(let i=0;i<6;i++) for(const side of [-1,1]) {
-    const x=-1.24+i*.41, w=(1.16-i*.138)*(.86+.24*hash(i,side));
-    // Flattened sprays, pointed ends beyond a broken ridge of snow.
-    const a=side*(.6+.06*i);
-    twigs.push([cone,i%2?'#11423c':'#226350',x+.19,-.09,side*w*.52,
-        .31,1.52*w,.17,1.75*side,0,-a*side],
-      [peb,i%2?white:blue,x+.04,.07,side*w*.38,.24,.14,w*.58,-side*.21,a]);
+  // Use one coverage value per instance, independent of geometry, depth
+  // sorting and the number of overlapping layers of needles. All layers
+  // leave the same pixels open, even when two trees cover one hero.
+  const foliage=solid.clone();
+  foliage.onBeforeCompile=shader=>{
+    shader.vertexShader='varying float cover;\n'+shader.vertexShader.replace(
+      '#include <color_vertex>', 'vColor = vec4(color, 1.0); cover = instanceColor.r;');
+    shader.fragmentShader='varying float cover;\n'+shader.fragmentShader.replace(
+      '#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+      if (cover < 1.0) {
+        vec2 p = floor(gl_FragCoord.xy);
+        float threshold = fract(52.982 * fract(dot(p,vec2(.06711,.005837))));
+        if (threshold >= cover) discard;
+      }`);
+  };
+  function canopy(mesh,part) {
+    mesh.userData.crowns=part;
+    mesh.material=foliage;
+    mesh.instanceColor=new T.InstancedBufferAttribute(new Float32Array(part.length*3).fill(1),3);
   }
-  // Draw before translucent warning lanes without writing depth over them.
-  const needles=solid.clone();
-  needles.transparent=true;
-  needles.depthWrite=false;
-  const boughs=new T.InstancedMesh(join(twigs).translate(.6,0,0),needles,80);
-  boughs.renderOrder=-1;
-  boughs.frustumCulled=false;
-  scene.add(boughs);
   const matrix=new T.Matrix4(), scale=new T.Vector3();
   // Dappled light stays on the snow even on phones without shadow maps.
   // Bake one soft silhouette, then stamp it on the forest floor in world space.
@@ -127,28 +127,26 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
   // Three normally culls a whole band by its bounding sphere. In portrait
   // a 30 m wide strip often passes that test even when every prop is outside.
   // Include shadow casters until real shadows turn off. The bands are static
-  // in world coordinates apart from the elk shake (allow for its full bend).
+  // in world coordinates.
   const view=new T.Frustum(), vp=new T.Matrix4();
   function clip(cam,chunks) {
     view.setFromProjectionMatrix(vp.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse),
       cam.coordinateSystem,cam.reversedDepth);
     for(const {place} of chunks.values()) for(const o of place.children) {
       if(!o.userData.band) continue;
-      if(!o.boundingBox) {
-        o.computeBoundingBox();
-        if(o.geometry===GEO.fir || o.geometry===GEO.pine) o.boundingBox.expandByScalar(1.2);
-      }
+      if(!o.boundingBox) o.computeBoundingBox();
       o.visible=view.intersectsBox(o.boundingBox);
     }
   }
-  let visibility=1, generation;
   const v=new T.Vector3();
   // Compare projected trunk-to-tip segments with the actors and the
   // full footprint of an attack, including the first frame of wind-up.
-  let cut=0;
-  function clearView(g,chunks,cam,h) {
-    cut=0;
-    const boxes=[];
+  const boxes=[];
+  let faded=0;
+  function clearView(g,chunks,cam,h,dt) {
+    faded=0;
+    boxes.length=0;
+    let target=null, minZ=Infinity,minX=Infinity,maxX=-Infinity;
     function protect(x,z,r,height) {
       v.set(x,0,z).project(cam);
       const left=v.x,bottom=v.y;
@@ -157,13 +155,31 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
       v.set(x+r,height,z).project(cam);
       const pad=Math.abs(v.x-right);
       const vertical=pad*cam.aspect;
-      boxes.push([Math.min(left,right)-pad,Math.max(left,right)+pad,bottom-vertical,top+vertical,z,r]);
+      const l=Math.min(left,right)-pad, rightEdge=Math.max(left,right)+pad;
+      if(l>1 || rightEdge< -1 || bottom-vertical>1 || top+vertical< -1) return;
+      minZ=Math.min(minZ,z-r);
+      minX=Math.min(minX,l);
+      maxX=Math.max(maxX,rightEdge);
+      boxes.push(l,rightEdge,bottom-vertical,top+vertical,z-r);
     }
     protect(h.x,h.z,.62,2.25);
     for(const o of g.others||[]) protect(o.x,o.z,.62,2.25);
     for(const f of g.foes) {
       if(f.hp<=0 || Math.abs(f.z-h.z)>25) continue;
-      protect(f.x,f.z,KIND[f.kind].r+.25,2.25);
+      if(Math.hypot(f.x-h.x,f.z-h.z)<(KIND[f.kind].boss?20:14))
+        protect(f.x,f.z,KIND[f.kind].r+.25,2.25);
+      if(f.kind==='hirvi' && f.st==='stun') target=elkPath(g,f).tree;
+      if(f.kind==='hirvi' && (f.st==='wind' || f.st==='act' && f.move==='charge' && f.t>0)) {
+        if(f.move==='stomp') protect(f.x,f.z,STOMP+.5,.1);
+        else {
+          // The ring and the crash must point to a solid obstacle, even
+          // when the warning itself or the hero overlaps the tree.
+          const lane=elkPath(g,f);
+          target=lane.tree;
+          const length=f.st==='wind'?lane.length:Math.min(lane.length,14*f.t);
+          for(let d=0;d<=Math.ceil(length);d++) protect(f.x+d*f.dx,f.z+d*f.dz,1.65,.1);
+        }
+      }
       if(f.st!=='wind') continue;
       if(f.kind==='kanto') protect(f.x,f.z,SLAM+.5,.1);
       if(f.kind==='susi') for(let i=0;i<=4;i++) protect(f.x+i*f.dx,f.z+i*f.dz,1,.1);
@@ -171,98 +187,51 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
     for(const {place} of chunks.values()) for(const o of place.children) {
       const part=o.userData.crowns;
       if(!part || !o.visible) continue;
-      const data=o.instanceMatrix.array;
+      const data=o.instanceColor.array;
+      const tipHeight=o.geometry===GEO.spruce?5.44:4.38;
       for(let i=0;i<part.length;i++) {
         const [x,z,width,,height]=part[i];
-        if(Math.abs(x-h.x)>32 || Math.abs(z-h.z)>24) continue;
+        // A tree behind every protected footprint cannot obstruct the view.
+        if(z+width<minZ && data[i*3]===1) continue;
+        if((target && x===target.x && z===target.z) || Math.abs(x-h.x)>32 || Math.abs(z-h.z)>24) {
+          if(data[i*3]!==1) { data[i*3]=1; o.instanceColor.needsUpdate=true; }
+          continue;
+        }
         v.set(x,0,z).project(cam);
         const base=v.y,bx=v.x;
-        v.set(x,5.4*height,z).project(cam);
+        v.set(x,tipHeight*height,z).project(cam);
         const top=v.y,tx=v.x;
-        v.set(x+1.12*width,5.4*height,z).project(cam);
+        v.set(x+1.12*width,tipHeight*height,z).project(cam);
         const pad=Math.abs(v.x-tx);
         let amount=1;
         const tip=top+pad*cam.aspect*.22;
-        for(const [l,r,t,b,az,radius] of boxes) {
-          if(z+width<az-radius || b<base-pad*cam.aspect || t>tip) continue;
-          const gap=Math.max(l-Math.max(tx,bx),Math.min(tx,bx)-r);
+        const left=Math.min(tx,bx), right=Math.max(tx,bx), foot=base-pad*cam.aspect;
+        // Test the whole lane once before checking its individual segments.
+        const count=right+pad<minX || left-pad>maxX ? 0 : boxes.length;
+        for(let j=0;j<count && amount>0;j+=5) {
+          const t=boxes[j+2];
+          if(z+width<boxes[j+4] || boxes[j+3]<foot || t>tip) continue;
+          const gap=Math.max(boxes[j]-right,left-boxes[j+1]);
           if(gap>=pad) continue;
-          // A branch below the sightline can stay. Perspective makes
-          // this linear fraction of projected height conservative.
-          const below=(t-base-pad*cam.aspect*.58)/Math.max(.001,tip-base);
-          amount=Math.min(amount,Math.max(below,ease((gap-pad*.78)/(.22*pad))));
+          // Fade in the margin before the silhouette reaches the actor.
+          const across=gap/pad, above=(t-top)/(pad*cam.aspect);
+          amount=Math.min(amount,ease((Math.max(across,above+.78)-.72)/.28));
         }
-        if(amount<1) cut++;
-        const y=Math.fround(height*Math.max(.008,amount));
-        if(data[i*16+5]!==y) { data[i*16+5]=y; o.instanceMatrix.needsUpdate=true; }
+        if(amount<1) faded++;
+        // Do not delay a new warning. Ease back when its footprint vanishes.
+        const coverage=Math.fround(Math.min(.12+.88*amount,data[i*3]+dt*4));
+        if(data[i*3]!==coverage) { data[i*3]=coverage; o.instanceColor.needsUpdate=true; }
       }
     }
   }
-  function frame(g,aim,cam,h,dt,chunks) {
-    clearView(g,chunks,cam,h);
+  function frame(g,cam,h,chunks,dt) {
+    clearView(g,chunks,cam,h,dt);
     snowLight(g,h);
-    boughs.count=0;
-    boughs.visible=false;
-    if(Land.here(g)!=='metsa') { generation=undefined; return; }
-    const actors=[h,...(g.others||[])];
-    let danger=false;
-    for(const f of g.foes) {
-      if(f.hp<=0) continue;
-      actors.push(f);
-      if(!f.awake || !(f.st==='wind' || f.st==='act' || KIND[f.kind].boss)) continue;
-      if(f.kind==='susi') for(let i=1;i<=4;i++) actors.push({x:f.x+i*f.dx,z:f.z+i*f.dz});
-      v.set(f.x,1,f.z).project(cam);
-      if(Math.abs(v.x)<1.2 && Math.abs(v.y)<1.2) danger=true;
-    }
-    if(generation!==g.generation) visibility=danger?0:1;
-    else visibility=clamp(visibility+(danger?-dt/.12:dt/.5),0,1);
-    generation=g.generation;
-    if(!visibility) return;
-    const y=4;
-    for(let i=Math.floor(aim.z/4)-4;i<=Math.floor(aim.z/4)+3;i++) for(const side of [-1,1]) {
-      const z=i*4+hash(i,side)*1.6+side;
-      const p=v.set(aim.x+1,y,z).project(cam);
-      if(Math.abs(p.y)>1.3) continue;
-      const width=1/p.x, row=p.y;
-      // Only scan the narrow strip at each screen edge. Five columns
-      // per side cover the largest branch and its fade into the scene.
-      const edge=aim.x+side*width;
-      for(let j=Math.floor(edge/2)-2;j<=Math.floor(edge/2)+2;j++) {
-        const r=hash(i+side*.3,j), x=j*2+r*.85;
-        if(Land.region(Math.floor(x/CELL),Math.floor(z/CELL))!=='metsa') continue;
-        const offset=side*(x-edge);
-        if(offset<=0 || offset>=3) continue;
-        // Withdraw at the edges near any player or enemy. Depth varies with
-        // the camera zoom, so compare in screen space, including tall heads.
-        let clear=1;
-        for(const a of actors) {
-          if(Math.abs(a.z-z)>9) continue;
-          v.set(a.x,1,a.z).project(cam);
-          const across=Math.max(ease((.55-side*v.x)*6),ease((side*v.x-1.25)*4));
-          const along=ease((Math.abs(v.y-row)-.55)*5);
-          clear=Math.min(clear,Math.max(across,along));
-        }
-        if(!clear) continue;
-        const size=Math.min(.76+.78*r,width*.25)*clear*ease(visibility)*ease(offset/.65);
-        matrix.makeRotationY((side>0?Math.PI:0)+1.86*(r-.5));
-        matrix.scale(scale.setScalar(size));
-        matrix.setPosition(x,y,z);
-        boughs.setMatrixAt(boughs.count++,matrix);
-      }
-    }
-    boughs.visible=boughs.count>0;
-    boughs.instanceMatrix.needsUpdate=true;
   }
 
-  // Use the very same blocked step as the aiming mark. Restore the instance
-  // before the next draw, even when the fight has ended or the map changed.
-  let recoil=null, shake=null, struck=null;
+  // Keep the snow burst and the elk's recoil, without bending the tree.
+  let shake=null, struck=null;
   function impact(g,chunks) {
-    if(recoil) {
-      recoil.mesh.setMatrixAt(recoil.i,recoil.base);
-      recoil.mesh.instanceMatrix.needsUpdate=true;
-      recoil=null;
-    }
     shake=null;
     const elk=g.foes.find(f=>f.kind==='hirvi' && f.st==='stun' && f.t>1.92);
     if(!elk) { struck=null; return; }
@@ -280,12 +249,6 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
         if(!struck) burst(x,1.55,z,22,white,2.1);
         struck=true;
         shake=[x,z];
-        recoil={mesh,i,base:matrix.clone()};
-        const bend=.26*Math.sin(32*t+.8)*Math.exp(-6*t);
-        matrix.elements[4]+=elk.dx*bend;
-        matrix.elements[6]+=elk.dz*bend;
-        mesh.setMatrixAt(i,matrix);
-        mesh.instanceMatrix.needsUpdate=true;
         return;
       }
     }
@@ -399,9 +362,6 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
       (trail(i,j+1)*(1-fx)+trail(i+1,j+1)*fx)*fz;
     return 4*clamp((.76*cover+.24*a/4)*(1+.14*(n-.5)),0,1);
   }
-  return {packedSnow,clip,decorate,trees,frame,impact,glance,dress,flutter,limp,info:f=>({cut,scarf:f.scarf?.rotation.x,branches:boughs.count,shake,visibility,
-    anchors:Array.from({length:boughs.count},(_,i)=>{
-      boughs.getMatrixAt(i,matrix);
-      return [matrix.elements[12],matrix.elements[14]];
-    })})};
+  return {packedSnow,clip,decorate,trees,canopy,frame,impact,glance,dress,flutter,limp,
+    info:f=>({faded,scarf:f.scarf?.rotation.x,shake})};
 }
