@@ -45,17 +45,21 @@ window.AiPelitGameFriends = (() => {
       joins.start(target);
     }
   }
+  let lastRows;
   function draw() {
     if (!dialog.open) return;
     $('invite').hidden = !!attempt || RM.watching || !(RM.soloSession || RM.inRoom);
     $('closeFriends').textContent = attempt ? 'Peruuta' : 'Sulje';
-    list.replaceChildren();
     status.textContent = attempt ? 'Yhdistetään peliin…' :
       note || (!navigator.onLine ? 'Ei verkkoyhteyttä.' : failed ? 'Ei yhteyttä. Avaa Kaverit uudelleen.' : !F ? 'Haetaan kavereita…' :
       !F.name() ? 'Valitse nimimerkki pelihuoneessa.' : !fresh ? 'Haetaan kavereita…' :
       !F.state.friends.length ? 'Ei vielä kavereita.' : '');
-    if (attempt || !fresh || !navigator.onLine) return;
-    for (const f of F.state.friends) {
+    const rows = attempt || !fresh || !navigator.onLine ? [] : F.state.friends;
+    const key = JSON.stringify(rows.map(f => [f.pid, f.name, F.doing(f), f.game, f.version, f.solo, f.room, available(f)]));
+    if (key === lastRows) return;
+    lastRows = key;
+    list.replaceChildren();
+    for (const f of rows) {
       const row = document.createElement('div'), label = document.createElement('span'), name = document.createElement('b');
       name.textContent = f.name;
       label.append(name, F.doing(f));

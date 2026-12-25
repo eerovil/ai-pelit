@@ -14,6 +14,9 @@
 //   .refresh()                 reads it now; .watch(on) reads it every 10 s while on (a room screen);
 //                              .watch(on, ms, lonely) every ms, and with lonely only while this
 //                              phone has no friends (with friends, the periodic "now playing" brings it)
+//   .refresh(true)             returns null on failure unless a newer read already succeeded
+//   .watchMenu(fn)             shares the room timer and reports read success until watchMenu(null)
+//   .joinFlow(active, notify, render) manages joins for a view using .canJoin(friend, .latest(game))
 //   .on(fn)                    fn() after every change
 //   .status(pid)               'me', 'friend', 'asked', 'asks' (they asked this phone) or ''
 //   .ask(pid) .answer(pid, yes) .remove(pid) .invite(pid, {game, version, room}) -> Promise of {ok, status}
@@ -158,7 +161,7 @@
     var order = ++issued;
     return call('GET', 'friends?player=' + playerId()).then(function (r) {
       var result = take(r, sent, order);
-      return strict === true && (!r.ok || result !== r.body) ? null : result;
+      return strict === true && order >= received && (!r.ok || result !== r.body) ? null : result;
     });
   }
   function status(pid) {
@@ -571,8 +574,9 @@
       var w = pendingWatch = {friend:f, request:friends.requestWatch(f), until:Date.now()+90000};
       w.timer = setTimeout(function () {
         if (pendingWatch !== w) return;
+        var visible = active();
         cancelWatch('Yhteyttä ei saatu. Kokeile uudelleen.');
-        if (active()) render();
+        if (visible) render();
       }, 90000);
       render();
       w.request.response.then(function (r) {
