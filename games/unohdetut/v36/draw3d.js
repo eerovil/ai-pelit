@@ -1495,14 +1495,22 @@ window.THREE_LIB.then(T => {
     const b=beasts.get(impact?.life), u=b?.userData;
     // A projectile may belong to another hero. Size by confirmed damage.
     const heavy=damage>=30, color=armour?'#bddfff':heavy?'#ff9331':'#ffbe53';
-    const force=armour?.45:heavy?1.35:1;
+    const force=armour?.68:heavy?1.35:1;
     if(u && !u.fall && !armour) u.contact={age:0,force};
     const flash=flashes.find(o=>!o.visible) || flashes[0];
     flash.visible=true;
     flash.userData={age:0,force};
     flash.position.set(b?.position.x??x,1.35,b?.position.z??z);
     flash.material.color.set(color);
-    burst(flash.position.x,1,flash.position.z,armour?3:heavy?12:7,color,force*4);
+    // The elk's chest hides a spark at wolf height. Put a glancing strike
+    // on the near side of the armour, clear of the lane on the ground.
+    if(armour) {
+      flash.material.color.setRGB(.52,1,1.9);
+      flash.position.z+=1.3;
+      flash.position.y+=1.2;
+      flash.position.addScaledVector(cam.getWorldDirection(V),-2);
+    }
+    burst(b?.position.x??x,1,b?.position.z??z,armour?3:heavy?12:7,color,force*4);
   }
   G3D.resetCombat=()=>{
     for(const b of beasts.values()) scene.remove(b);
