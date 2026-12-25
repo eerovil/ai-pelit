@@ -456,12 +456,13 @@ const turnFriends = installTurnFriends({
         (a.ai === null || typeof a.ai === 'string' && Object.hasOwn(AIM_SIGMA, a.ai))) &&
       natural(p.cur) && p.cur < p.players.length && natural(p.round) && p.round > 0 &&
       Number.isFinite(p.pause) && natural(p.turnStart) && natural(p.dartsLeft) && p.dartsLeft <= 3 && point(p.aim) &&
-      (p.held === null || Number.isFinite(p.held)) &&
+      (p.held === null || (Number.isFinite(p.held) && p.held >= 0)) &&
       Array.isArray(p.turnDarts) && p.turnDarts.length <= 3 &&
       p.turnDarts.every(d => d && natural(d.pts) && typeof d.label === 'string') &&
       Array.isArray(p.stuck) && p.stuck.length === p.turnDarts.length && p.stuck.every(dart) &&
+      (p.phase === 'done' || p.stuck.length + Number(!!p.flying) + p.dartsLeft === 3) &&
       (p.flying === null || (dart(p.flying) && Number.isFinite(p.flying.t) && p.flying.t >= 0 && p.flying.t < 1)) &&
-      (p.banner === null || (p.banner && typeof p.banner.text === 'string' && Number.isFinite(p.banner.t)));
+      (p.banner === null || (p.banner && typeof p.banner.text === 'string' && Number.isFinite(p.banner.t) && p.banner.t >= 0));
   },
   draw(p) {
     const first = phase !== 'play' || players.length !== p.players.length;
@@ -846,7 +847,11 @@ function pickOpp(o) {
 function showMenu() {
   phase = 'menu';
   stopBtn.classList.add('hidden');
-  if (!net) { mode = 'mokki'; players = []; resize(); }
+  if (!net) {
+    flying = hold = bot = after = banner = seen = watchedHold = null;
+    pause = 0; stuck = []; turnDarts = [];
+    mode = 'mokki'; players = []; resize();
+  }
   pickOpp(['helppo', 'keski', 'kova', 'kaveri'].includes(opp) ? opp : 'keski');
   pickBoard();
   const mk = +load('mokki2', 0), best = +load('kisa2', 0), wins = +load('voitot', 0);

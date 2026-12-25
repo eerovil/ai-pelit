@@ -944,6 +944,7 @@
           flash = Math.max(0, flash - h);
           for (const p of effects) {
             p.life -= h;
+            if (p.ring) continue;
             p.x += p.vx * h;
             p.y += p.vy * h;
             p.z += p.vz * h;
@@ -1321,7 +1322,7 @@
         capture() {
           const {mode, index, offset, phase, results, discs, shots, ammo, shotIndex, aim, time, gap, message} = round;
           return {
-            round: {mode, index, offset, phase, results, discs, shots, ammo, shotIndex, aim, time, gap, message},
+            round: {mode, index, offset, phase, results, discs: phase === "end" ? [] : discs, shots, ammo, shotIndex, aim, time, gap, message},
             flash, effects,
           };
         },
@@ -1330,7 +1331,9 @@
           if (!validSaved(r) || typeof r.message !== "string" ||
               !Number.isFinite(p.flash) || p.flash < 0 ||
               !Array.isArray(p.effects) || p.effects.length > 32) return false;
-          if (r.phase !== "end") {
+          if (r.phase === "end") {
+            if (r.discs.length || r.shots.length) return false;
+          } else {
             const kinds = (r.mode === "trap" ? TRAP : SKEET)[r.index][1];
             if (r.shots.length > r.shotIndex ||
                 r.discs.some((d, i) => d.kind !== kinds[i]) ||
@@ -1338,7 +1341,8 @@
                 (r.phase === "ready" && r.results.slice(r.offset).some(v => v !== null))) return false;
           }
           return p.effects.every(e => e && Number.isFinite(e.life) && e.life > 0 &&
-            (e.ring === true ? [e.yaw, e.pitch] : [e.x, e.y, e.z]).every(Number.isFinite));
+            (e.ring === true ? e.life <= 0.28 && [e.yaw, e.pitch].every(Number.isFinite) :
+              e.ring === undefined && e.life <= 0.65 && [e.x, e.y, e.z, e.vx, e.vy, e.vz].every(Number.isFinite)));
         },
         draw(p) {
           round = p.round;
