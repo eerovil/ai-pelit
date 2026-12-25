@@ -76,6 +76,7 @@ export const GAMES = {
   trampoliini: { order: 'high', boards: /^main$/ }, // most points in one go at a level
   orava: { order: 'high', boards: /^main$/ }, // most points in one go at a level
   skuutti: { order: 'high', boards: /^main$/ }, // most points in one minute's run
+  'nelja-varia': { order: 'high', boards: /^main$/ }, // lights answered in one round
   pomppulento: { order: 'high', boards: /^main$/ }, // longest launch, metres
   yliaani: { order: 'high', boards: /^main$/ }, // most points in one flight
   pasianssi: { order: 'low', boards: /^(veto1|veto3)$/, first: 'veto1' }, // fastest Klondike win, one- or three-card draw
