@@ -257,7 +257,7 @@ function drawHUD(w, dt) {
   const left = Math.max(0, Math.ceil(w.T - w.t)), y2 = y + 28, late = left <= 15;
   say((late ? '🌙 ' : '☀️ ') + Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0'), x0 - 4, y2, 17, late ? '#ffb0a0' : '#fff', 'left');
   if (!net) say('🐾 ' + joy + ' / ' + LEVELS[w.level - 1].joy, x0 + 84, y2, 17, joy >= LEVELS[w.level - 1].joy ? '#c8ffb0' : '#fff', 'left');
-  if (w.poops.length) say('💩 ' + w.poops.length, x0 + (net ? 84 : 168), y2, 17, '#fff', 'left');
+  if (w.poops.length) say('💩 ' + w.poops.length, x0 + (net ? 84 : 182), y2, 17, '#fff', 'left');
   if (net) {
     const list = [k].concat(w.dogs), cw = Math.min(58, (W - SAFE_L - SAFE_R - 20) / list.length), lx = LAND ? x0 : SAFE_L + 12, ly = LAND ? y2 + 14 : y2 + 16;
     list.forEach((o, i) => {
