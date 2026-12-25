@@ -39,6 +39,7 @@ function show(id) {
 }
 
 function home() {
+  clearTimeout(G?.timeout);
   G = room = null;
   clearField(); // a round cut short leaves its animals up
   over = false;
@@ -75,14 +76,33 @@ function play(players, me, seed, online, host, round) {
 }
 
 function solo() {
-  play([{id: 'solo', name: ''}], 'solo', Math.floor(Math.random() * 2 ** 32), false, true, 0);
+  clearTimeout(G?.timeout);
+  R.beginSolo();
+  play([{id: 'solo', name: ''}], 'solo', Math.floor(Math.random() * 2 ** 32), false, true, R.soloSession);
+}
+
+function connectedIds() {
+  return R.members.filter(p => p.on).map(p => p.id).join(',');
+}
+
+// Keep one deadline even if the room rejects a changed roster several times.
+function replay() {
+  if (R.sharing) return;
+  const result = G;
+  result.roster = connectedIds();
+  if (!R.shareNext()) return solo();
+  result.timeout ??= setTimeout(() => {
+    if (G !== result) return;
+    R.detachSolo();
+    solo();
+  }, 8000);
 }
 
 function frame(now) {
   if (!G || G.done) return;
   const dt = Math.min(250, Math.max(0, now - last));
   last = now;
-  if (!(G.online && R.paused)) step(dt);
+  if (!G.preview && !(G.online && R.paused)) step(dt);
   if (!G || G.done) return;
   draw();
   frameId = requestAnimationFrame(frame);
@@ -94,6 +114,7 @@ function step(dt) {
   for (const got of G.ref.settle(G.clock)) award(got);
   G.sent += dt;
   if (G.online && G.sent >= 2000) sync();
+  if (!G.online && G.sent >= 100 && R.streaming) sync();
   // The last blows of the other phones are still on their way when the time runs out.
   if (G.clock >= ROUND + (G.online ? 700 : LATE)) finish();
 }
@@ -137,13 +158,15 @@ function float(hole, text, color, back) {
 }
 
 function strike(hole) {
-  if (!G || G.done || G.clock < 0 || (G.online && (R.paused || R.watching)) || G.clock - G.huti < HUTI) return;
+  if (!G || G.done || R.watching || G.clock < 0 || (G.online && R.paused) || G.clock - G.huti < HUTI) return;
   const c = G.garden.find(c => c.hole === hole && G.clock >= c.t && G.clock <= c.t + c.up + LATE);
   const miss = !c && G.clock < ROUND;
   hammer(hole, miss);
+  if (!G.online) G.blow = {hole, miss, ms:G.clock};
   if (miss) {
     G.huti = G.clock;
     cue('ruoho', .5);
+    if (!G.online && R.streaming) sync();
   }
   if (!c || c.n in G.down) return;
   G.down[c.n] = G.clock;
@@ -157,6 +180,7 @@ function strike(hole) {
   if (!G.ref) R.send({t: 'hit', round: G.round, n: c.n, react});
   else if (G.ref.claim(G.me, c.n, react, G.clock) && !G.online)
     for (const got of G.ref.settle(G.clock)) award(got);
+  if (!G.online && R.streaming) sync();
 }
 
 function hammer(hole, miss) {
@@ -189,7 +213,7 @@ function draw() {
   }
   while (G.next < G.garden.length && G.garden[G.next].t <= ms) {
     const c = G.garden[G.next++], h = holes[c.hole];
-    if (ms > c.t + c.up) continue;
+    if (ms > c.t + c.up && !(G.down[c.n] + 340 > ms)) continue;
     h.shown = c;
     h.critter.innerHTML = ART[c.kind];
     cue('pop', .1, .9 + c.hole / 40);
@@ -231,6 +255,7 @@ function finish() {
   }
   G.done = true;
   clearField();
+  R.endSolo();
   const score = G.ref.score.solo, record = score > best, moles = G.garden.filter(c => c.kind !== 'hedgehog').length;
   if (record) {
     best = score;
@@ -279,6 +304,8 @@ function friendsEnd(m) {
 
 // ---- The room ----
 function state() {
+  if (!G.online) return {t:'s', round:G.round, seq:G.seq = (G.seq || 0) + 1,
+    seed:G.seed, ms:G.clock, points:G.score.solo, down:G.down, blow:G.blow};
   return {t: 'state', round: G.round, ms: G.clock, seed: G.seed, players: G.players.map(({id, name}) => ({id, name})),
     score: G.ref.score, taken: G.ref.taken};
 }
@@ -299,10 +326,41 @@ function follow(ms) {
   }
 }
 
+// Only the host advances this clock. Every view repairs missed blows, including zero-point hits.
+function watchGarden(m) {
+  if (m.t !== 's' || !Number.isSafeInteger(m.seq) || m.seq <= (G?.seq || 0) ||
+      !Number.isInteger(m.seed) || (G && G.seed !== m.seed) ||
+      !Number.isFinite(m.ms) || m.ms < (G?.clock ?? -COUNTDOWN) ||
+      !Number.isSafeInteger(m.points) || m.points < 0 ||
+      !m.down || typeof m.down !== 'object' || Array.isArray(m.down)) return;
+  const garden = G?.garden ?? makeGarden(m.seed, 1);
+  const taken = {};
+  let hits = 0;
+  for (const [n, time] of Object.entries(m.down)) {
+    const c = garden[n];
+    if (!c || String(c.n) !== n || !Number.isFinite(time) || time < c.t ||
+        time > c.t + c.up + LATE || time > m.ms) return;
+    taken[n] = 'solo';
+    if (c.kind !== 'hedgehog') hits++;
+  }
+  const blow = m.blow;
+  if (blow && (!Number.isInteger(blow.hole) || !holes[blow.hole] ||
+      !Number.isFinite(blow.ms) || blow.ms > m.ms)) return;
+  if (!G) {
+    play([{id:'solo', name:''}], 'solo', m.seed, false, false, m.round);
+    G.preview = true;
+  }
+  if (blow && blow.ms !== G.blow?.ms && m.ms - blow.ms < (blow.miss ? HUTI : 260))
+    hammer(blow.hole, blow.miss);
+  Object.assign(G, {seq:m.seq, clock:m.ms, score:{solo:m.points}, down:m.down, hits, taken, blow});
+  scores();
+  draw();
+}
+
 R.on('start', s => {
   home();
   el('menu').hidden = true;
-  room = s;
+  room = {...s, preview:R.watchingSolo && R.watching};
   over = !!s.over;
   if (!s.host || over) return;
   play(s.players.map(({id, name}) => ({id, name})), R.me, Math.floor(Math.random() * 2 ** 32), true, true, s.round);
@@ -315,6 +373,7 @@ R.on('message', (m, from) => {
     if (m.t === 'hit' && !G.done) G.ref.claim(from, m.n, m.react, G.clock);
     return;
   }
+  if (room.preview) return watchGarden(m);
   if (m.t === 'end') return friendsEnd(m);
   if (over || G?.done) return;
   if (m.t === 'state') {
@@ -333,8 +392,15 @@ R.on('message', (m, from) => {
   }
 });
 
-R.on('hello', id => { if (G?.ref && G.online && !G.done) R.send(state(), id); });
-for (const event of ['menu','leave','lobby']) R.on(event, home);
+R.on('hello', id => { if (G?.ref && (G.online || R.streaming) && !G.done) R.send(state(), id); });
+R.on('shareFailed', () => {
+  if (!G?.done || G.online) return;
+  // Retry only when the connected roster changed, under the original deadline.
+  if (G.roster !== connectedIds()) replay();
+});
+for (const event of ['menu','leave','lobby']) R.on(event, () => {
+  if (!R.soloSession) home();
+});
 
 // ---- Touches ----
 el('field').addEventListener('pointerdown', e => {
@@ -346,6 +412,6 @@ el('field').addEventListener('pointerdown', e => {
 });
 el('solo').onclick = solo;
 el('multi').onclick = () => R.open();
-el('home').onclick = home;
-el('again').onclick = () => G.online ? R.backToRoom(G.title, G.won ? 'win' : 'lose') : solo();
+el('home').onclick = () => { R.detachSolo(); home(); };
+el('again').onclick = () => G.online ? R.backToRoom(G.title, G.won ? 'win' : 'lose') : replay();
 home();
