@@ -75,11 +75,18 @@ def pilot(site, browser):
     assert not errors
 
 
+def open_invite(page):
+    assert not page.is_visible('#invite')
+    page.tap('#ai-pelit-back')
+    page.tap('#ai-pelit-kaverit')
+    page.tap('#invite')
+
+
 def test_pending_shelf_join_at_results(pilot):
     phone, api, _ = pilot
     h = phone('a', 'games/myrskysaari/v11/', True)
     h.tap('#go')
-    h.locator('#invite').wait_for()
+    h.wait_for_function('!!RM.soloSession')
     b = phone('b', '#/kaverit', True)
     with b.expect_response('**/friends/watch'):
         b.tap('.friend-join')
@@ -98,7 +105,7 @@ def test_invitation_survives_solo_replay(pilot):
     phone, api, _ = pilot
     h = phone('a', 'games/myrskysaari/v11/', True)
     h.tap('#go')
-    h.tap('#invite')
+    open_invite(h)
     h.locator('#aipr-invList li', has_text='Testic').locator('button').tap()
     h.locator('#aipr-invList', has_text='Kutsuttu').wait_for()
     h.tap('#aipr-invClose')
@@ -118,7 +125,7 @@ def test_invitation_survives_solo_replay(pilot):
 def test_failed_invitation_banner(pilot):
     phone, api, _ = pilot
     api.instance = 'e' * 32
-    api.invites.append(dict(id=1, to='c'*32, name='Testia', game='myrskysaari', version=10,
+    api.invites.append(dict(id=1, to='c'*32, name='Testia', game='myrskysaari', version=11,
                             room='KISA', **{'from': 'd'*32}))
     c = phone('c', 'games/myrskysaari/v11/')
     c.route('**/invites/1/answer', lambda r: r.fulfill(status=409, json={}))
@@ -131,9 +138,9 @@ def test_solo_invite_and_shelf(pilot):
     phone, api, errors = pilot
     h = phone('a', 'games/myrskysaari/v11/', True)
     h.tap('#go')
-    h.locator('#invite').wait_for()
+    h.wait_for_function('!!RM.soloSession')
     h.evaluate('window.original = world; brains.fill(null)')
-    h.tap('#invite')
+    open_invite(h)
     h.tap('#aipr-invClose')
     assert h.evaluate('world === original && !RM.inRoom')
     b = phone('b', '#/kaverit', True)
@@ -143,7 +150,7 @@ def test_solo_invite_and_shelf(pilot):
     h.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
     h.wait_for_function('RM.members.length === 1')
     code = h.evaluate('RM.code')
-    h.tap('#invite')
+    open_invite(h)
     h.locator('#aipr-invList li', has_text='Testic').locator('button').tap()
     h.tap('#aipr-invClose')
     h.wait_for_function("() => !!window.AiPelitKaverit.state")
@@ -184,7 +191,7 @@ def test_solo_invite_and_shelf(pilot):
     assert guest.evaluate("localStorage.getItem('ai-pelit:myrskysaari:voitot')") == '888'
     guest.evaluate('RM.leave()')
     h.wait_for_function('Array.from(net.recs.values()).some(r => r.drive)')
-    h.tap('#invite')
+    open_invite(h)
     h.locator('#aipr-invList li', has_text='Testib').locator('button').tap()
     h.tap('#aipr-invClose')
     assert api.invites[0]['room'] == code
@@ -204,7 +211,7 @@ def test_offline_start_invite_and_replay_all_modes(site, context):
         assert page.evaluate('world.m') == m
         first = page.evaluate('RM.soloSession')
         page.evaluate('world.ph="over"; soloEnd(); showEnd()')
-        page.tap('#invite')
+        open_invite(page)
         page.tap('#aipr-invClose')
         assert page.evaluate("mode==='end' && !RM.inRoom")
         page.tap('#again')
@@ -232,7 +239,7 @@ def test_failed_room_then_invite_at_results(site, context):
     page.reload()
     page.tap('#go')
     page.evaluate('window.original = world; brains.fill(null)')
-    page.tap('#invite')
+    open_invite(page)
     create = page.locator('#aipr-inv button', has_text='Luo huonekoodi')
     create.click()
     page.locator('#aipr-invNone', has_text='Huone suljettiin').wait_for(timeout=8000)
@@ -241,7 +248,7 @@ def test_failed_room_then_invite_at_results(site, context):
     page.tap('#aipr-invClose')
     relay.refuse = False
     page.evaluate('world.ph="over"; soloEnd(); showEnd()')
-    page.tap('#invite')
+    open_invite(page)
     create.click()
     page.wait_for_function('RM.joined')
     page.tap('#aipr-invClose')
@@ -249,3 +256,97 @@ def test_failed_room_then_invite_at_results(site, context):
     page.tap('#again')
     assert page.evaluate('mode === "play" && !RM.inRoom && !net')
     assert not page.errors
+
+
+def test_join_from_play(pilot):
+    phone, api, _ = pilot
+    h = phone('a', 'games/myrskysaari/v11/', True)
+    h.tap('#go')
+    h.evaluate('brains.fill(null)')
+    b = phone('b', 'games/myrskysaari/v11/', True)
+    b.tap('#go')
+    b.evaluate('window.original = world; brains.fill(null)')
+    assert not b.is_visible('#invite')
+    b.evaluate(TOUCH, ['pointerdown', 5, 50, 500])
+    b.evaluate(TOUCH, ['pointerdown', 6, 235, 460])
+    b.evaluate("() => {let j=jumpBtn(); c.dispatchEvent(new PointerEvent('pointerdown',{pointerId:7,clientX:j.x,clientY:j.y}))}")
+    assert b.evaluate('!!stick && !!look && jumpPtr === 7')
+    b.tap('#ai-pelit-back')
+    assert b.evaluate('!stick && !look && jumpPtr === null')
+    b.tap('#ai-pelit-kaverit')
+    b.locator('#playingFriends', has_text='Testia').wait_for()
+    assert 'Testic' not in b.inner_text('#playingFriends')
+    b.set_viewport_size(dict(width=740, height=360))
+    b.once('dialog', lambda d: d.dismiss())
+    b.tap('#playingFriends button')
+    assert not api.want
+    b.once('dialog', lambda d: d.accept())
+    with b.expect_response('**/friends/watch'):
+        b.tap('#playingFriends button')
+    assert api.want
+    with b.expect_response('**/friends/watch'):
+        b.tap('#closeFriends')
+    assert not api.want
+    b.evaluate('AiPelitKaverit.refresh()')
+    assert b.evaluate('world === original && !RM.inRoom')
+    b.tap('#ai-pelit-back')
+    b.tap('#ai-pelit-kaverit')
+    b.once('dialog', lambda d: d.accept())
+    with b.expect_response('**/friends/watch'):
+        b.tap('#playingFriends button')
+    with h.expect_request(lambda r: r.url.endswith('/presence') and r.post_data_json.get('room')):
+        h.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+    b.evaluate('AiPelitKaverit.refresh()')
+    b.wait_for_url(re.compile('/huone/'))
+    b.frame_locator('iframe').locator('#aipr-watch').wait_for()
+    watcher = b.frames[-1]
+    watcher.tap('#ai-pelit-back')
+    watcher.tap('#ai-pelit-kaverit')
+    assert not watcher.is_visible('#invite')
+    watcher.tap('#closeFriends')
+    h.evaluate('world.ph="over"; soloEnd(); showEnd()')
+    h.tap('#again')
+    b.frames[-1].wait_for_function("mode === 'netplay' && !RM.watching && !!me")
+
+
+def test_menu_existing_room_and_dismissal(pilot):
+    phone, api, _ = pilot
+    path = 'games/myrskysaari/v11/'
+    h = phone('a', path)
+    h.tap('#friends')
+    h.tap('#aipr-create')
+    h.wait_for_function('RM.joined')
+    h.evaluate('AiPelitKaverit.activityChanged()')
+    h.wait_for_function("AiPelitKaverit.state?.friends.length === 2")
+    b = phone('b', path, True)
+    b.set_viewport_size(dict(width=740, height=360))
+    b.tap('#go')
+    b.evaluate('window.original = world; brains.fill(null)')
+    b.tap('#ai-pelit-back')
+    b.touchscreen.tap(610, 190)
+    assert b.evaluate('!stick && !look && jumpPtr === null && world === original')
+    assert not b.is_visible('#ai-pelit-valikko')
+    b.tap('#ai-pelit-back')
+    b.tap('#ai-pelit-kaverit')
+    b.locator('#playingFriends button').wait_for()
+    b.route('**/friends?*', lambda r: r.fulfill(status=503, json={}))
+    b.once('dialog', lambda d: d.accept())
+    b.tap('#playingFriends button')
+    b.locator('#friendStatus', has_text='Peliin ei pääse').wait_for()
+    assert b.evaluate('!RM.inRoom && world === original')
+    b.unroute('**/friends?*')
+    b.tap('#closeFriends')
+    b.tap('#ai-pelit-back')
+    b.tap('#ai-pelit-kaverit')
+    b.once('dialog', lambda d: d.accept())
+    b.tap('#playingFriends button')
+    b.wait_for_url(re.compile('/huone/'))
+    h.wait_for_function('RM.members.length === 2')
+    h.tap('#aipr-start')
+    guest = b.frames[-1]
+    guest.wait_for_function("mode === 'netplay' && !!me")
+    guest.tap('#ai-pelit-back')
+    guest.tap('#ai-pelit-kaverit')
+    guest.locator('#playingFriends', has_text='Testia').wait_for()
+    assert guest.locator('#playingFriends button').count() == 0
+    assert guest.is_visible('#invite')
