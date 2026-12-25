@@ -298,6 +298,23 @@ def open_with_controls(b, width):
     assert b.evaluate('!stick && !look && jumpPtr === null')
 
 
+def replay_and_check_presence(h, b, api):
+    code = h.evaluate('RM.code')
+    assert code and not api.presence['b'*32][3]
+
+    def shared(response):
+        if not response.url.endswith('/presence'):
+            return False
+        body = response.request.post_data_json
+        return body.get('room') == code and not body.get('solo')
+
+    with h.expect_response(shared, timeout=5000), b.expect_response(shared, timeout=5000):
+        h.tap('#again')
+    for phone in 'ab':
+        assert api.presence[phone*32][3] == code
+        assert not api.sessions[phone*32]
+
+
 def test_join_from_play(pilot):
     phone, api, _ = pilot
     h = phone('a', 'games/myrskysaari/v11/', True)
@@ -347,7 +364,7 @@ def test_join_from_play(pilot):
     assert not watcher.is_visible('#invite')
     watcher.tap('#closeFriends')
     h.evaluate('world.ph="over"; soloEnd(); showEnd()')
-    h.tap('#again')
+    replay_and_check_presence(h, b, api)
     b.frames[-1].wait_for_function("mode === 'netplay' && !RM.watching && !!me")
 
 

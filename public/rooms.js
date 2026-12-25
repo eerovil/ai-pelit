@@ -828,6 +828,7 @@
   }
   function beginRound(players, round) {
     clearTimeout(soon); backSoon = {}; watchers = {};
+    previewRoom = false;
     choosing = false;
     net.round = { id: round, players: players, over: false };
     countRound(net.round.id, players);
@@ -877,6 +878,7 @@
   // ---- On a guest ----
   function onStart(m) {
     if (!Array.isArray(m.players)) return;
+    if (!previewView && previewRoom) { previewRoom = false; activityChanged(); }
     if (!m.over && !previewView) countRound(String(m.round), m.players);
     if (!m.players.some(function (p) { return p.id === (watchAs || net.me); })) {
       // A round without this phone (no seat was left): it asks to watch once the round is going.

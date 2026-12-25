@@ -2,7 +2,7 @@
 import pytest
 
 from test_kameleontti_v6_rooms import URL, QUIET, paint
-from test_myrskysaari_v11_join import pilot
+from test_myrskysaari_v11_join import pilot, replay_and_check_presence
 
 
 @pytest.mark.parametrize('route', ['shelf', 'menu', 'room'])
@@ -57,7 +57,7 @@ def test_solo_friend(pilot, route):
     h.evaluate("world.phase='hunt';world.t=.01")
     h.locator('#again').wait_for()
     assert h.evaluate('RM.soloSession') == play
-    h.tap('#again')
+    replay_and_check_presence(h, b, api)
     g.wait_for_function("mode === 'netplay' && !RM.watching && me && net.h >= 0")
     assert h.evaluate('RM.round') == g.evaluate('RM.round')
     assert h.evaluate('me.id') != g.evaluate('me.id')
