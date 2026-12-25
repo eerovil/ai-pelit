@@ -10,7 +10,7 @@ from yleisurheilu_glide import close_athletics_pages  # noqa: F401
 
 pytestmark = pytest.mark.games("kuula", "moukari", "saappaanheitto")
 
-GAMES = ["kuula/v16", "moukari/v18", "saappaanheitto/v5"]
+GAMES = ["kuula/v17", "moukari/v19", "saappaanheitto/v6"]
 
 
 @pytest.mark.parametrize("path", GAMES)

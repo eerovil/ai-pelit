@@ -10,8 +10,8 @@ import pytest
 from yleisurheilu_glide import even, timed_pair, watch_until
 from yleisurheilu_glide import close_athletics_pages  # noqa: F401
 
-PATH = "saappaanheitto/v5"
-URL = "games/saappaanheitto/v5/"
+PATH = "saappaanheitto/v6"
+URL = "games/saappaanheitto/v6/"
 
 
 # The phone on turn swings the boot round from the moment it hangs, with no thumb, at `plan`'s speeds ([from s, rad/s],

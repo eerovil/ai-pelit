@@ -16,10 +16,10 @@ from conftest import ROOT, Site, wait_for_worker
 VERSIONS = [
     "games/aitajuoksu/v16", "games/areena/v10", "games/curling/v7", "games/hiihto/v19",
     "games/jaan-alla/v11", "games/jalkapallo/v5", "games/kaahari/v9", "games/kaaosrata/v8",
-    "games/keihas/v23", "games/kirkkis/v11", "games/korkeushyppy/v19", "games/kuula/v16",
-    "games/lentopallo/v8", "games/makihyppy/v16", "games/molkky/v8", "games/moukari/v18",
-    "games/orava/v8", "games/pallorata/v10", "games/pilkki/v6", "games/pituushyppy/v23",
-    "games/puhelinkoppi/v11", "games/seivashyppy/v20", "games/skuutti/v7", "games/sormiskeitti/v12",
+    "games/keihas/v24", "games/kirkkis/v11", "games/korkeushyppy/v20", "games/kuula/v17",
+    "games/lentopallo/v8", "games/makihyppy/v17", "games/molkky/v8", "games/moukari/v19",
+    "games/orava/v8", "games/pallorata/v10", "games/pilkki/v6", "games/pituushyppy/v24",
+    "games/puhelinkoppi/v11", "games/seivashyppy/v21", "games/skuutti/v7", "games/sormiskeitti/v12",
     "games/tikka/v8", "games/trampoliini/v13", "games/voimistelu/v15", "games/vuoristorata/v5",
     "games/yoajo/v24", "games/last-signal/v16", "games/vauvan-syotto/v6",
 ]

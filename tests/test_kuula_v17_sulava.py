@@ -5,8 +5,8 @@ the glide ends."""
 
 from yleisurheilu_glide import SAMPLE, even, timed_pair, watch_until
 
-PATH = "kuula/v16"
-URL = "games/kuula/v16/"
+PATH = "kuula/v17"
+URL = "games/kuula/v17/"
 
 # The phone on turn spins (t runs at 1 a second for 1.4 s), pushes at the power position and lets go at 37°.
 DRIVE = """() => { const st = window.step; window.__run = true;

@@ -11,7 +11,7 @@ import pytest
 from test_rooms_lib import Relay
 from yleisurheilu_glide import pair, steady
 
-URL = "games/makihyppy/v16/"
+URL = "games/makihyppy/v17/"
 
 # On the phone watching: each frame the friend's jumper is drawn (inside drawFrame(), where the glide has been
 # swapped in), its time, x, y, phase and the snow's height under it, and when each message arrived.
@@ -38,7 +38,7 @@ def test_a_friends_jump_glides_and_lands_where_the_glide_ends(site, browser, lat
         attach(relay, page)
 
     monkeypatch.setattr(Relay, "attach", timed_phone)
-    athlete, watcher = pair(site, browser, "makihyppy/v16")
+    athlete, watcher = pair(site, browser, "makihyppy/v17")
     watcher.evaluate(PATH)
     if late:
         athlete.evaluate(LATE, late)

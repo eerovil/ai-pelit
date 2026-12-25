@@ -5,8 +5,8 @@ where the glide ends."""
 
 from yleisurheilu_glide import SAMPLE, even, timed_pair, watch_until
 
-PATH = "seivashyppy/v20"
-URL = "games/seivashyppy/v20/"
+PATH = "seivashyppy/v21"
+URL = "games/seivashyppy/v21/"
 
 # The phone on turn runs at 9 m/s from the start, with no taps, and plants the pole 0.2 m before the take-off spot.
 DRIVE = """() => { const st = window.step; window.__run = true;

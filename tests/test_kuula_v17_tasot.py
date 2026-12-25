@@ -13,7 +13,7 @@
 from test_hiljaiset_aanet import real  # noqa: F401
 from yleisurheilu_glide import pair
 
-URL = "games/kuula/v16"
+URL = "games/kuula/v17"
 
 
 def opened(real, context):
@@ -130,7 +130,7 @@ def test_each_level_draws_its_own_shot(real, context):
 
 
 def test_a_friends_phone_measures_the_put_at_the_putter_level(site, browser):
-    athlete, watcher = pair(site, browser, "kuula/v16")
+    athlete, watcher = pair(site, browser, "kuula/v17")
     athlete.wait_for_function("th && th.mine && th.phase === 'ready'", timeout=15000)
     athlete.evaluate("""() => { th.lv = pick = 'super'; const st = window.step; window.__run = true;
       window.step = dt => {
