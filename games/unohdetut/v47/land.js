@@ -115,7 +115,9 @@ const Land=(()=>{
   for(let x=-21;x<=33;x++) {
     for(let z=-35;z<=-33;z++) mark(x,z,'o');
   }
-  for(const x of [8,9,29,30]) for(let z=-36;z<=-31;z++) mark(x,z,z===-33?'X':',');
+  const passes=[8,29].map(x=>({x,z:-33}));
+  const brush=passes.flatMap(({x,z})=>[[x,z],[x+1,z]]);
+  for(const [x,row] of brush) for(let z=row-3;z<=row+2;z++) mark(x,z,z===row?'X':',');
   for(let z=-26;z<-17;z++) for(const x of [-21,-20,-14]) mark(x,z,'o');
   // Break the long straight charge down the centre of the bog.
   mark(8,-59,'#');
@@ -216,7 +218,7 @@ const Land=(()=>{
   function cells(c) {
     const key=c+!!AREAS['2:saari'];
     if(markers.has(key)) return markers.get(key);
-    if(c==='X') return [[8,-33],[9,-33],[29,-33],[30,-33]];
+    if(c==='X') return brush;
     const out=[];
     for(const id of Object.keys(AREAS)) if(outside(id) && chapter(id)<=2) {
       const [u,v]=origins[id];
@@ -385,11 +387,11 @@ const Land=(()=>{
       if(g.q===2) return g.foes.find(f=>f.kind==='turso') || {x:mid(48),z:mid(-52)};
       return {x:mid(48),z:mid(-31)};
     }
-    if(g.q===Q.RISUT) return {x:mid(h.x>20*CELL?29:8),z:mid(-33)};
+    if(g.q===Q.RISUT) return {x:mid(passes[h.x>20*CELL?1:0].x),z:mid(passes[0].z)};
     if(g.q===Q.HIRVI) return g.foes.find(f=>f.kind==='hirvi') || {x:mid(8),z:mid(-65)};
     return null;
   }
   Object.defineProperty(AREAS,'maa',{value:{name:'Pohjan polut',theme:'kyla',map:[]}});
-  return {groves,planted,restore,gateWolf,entry,crossing,boundary,sites,paths,size,register,fires,chapter,needed,origins,outside,point,region,here,around,block,get,tile,trim,cells,local,enterWorld,blocked,permits,guide,target,cache};
+  return {passes,groves,planted,restore,gateWolf,entry,crossing,boundary,sites,paths,size,register,fires,chapter,needed,origins,outside,point,region,here,around,block,get,tile,trim,cells,local,enterWorld,blocked,permits,guide,target,cache};
 })();
 if(typeof window==='undefined') globalThis.Land=Land;
