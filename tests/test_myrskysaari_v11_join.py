@@ -41,7 +41,8 @@ class Pilot(FriendsApi):
         for invite in s['invites']:
             invite['instance'] = self.instance
         for f in s['friends']:
-            if f['game'] in ('kameleontti', 'myyrajahti') and self.sessions.get(self.by_pid(f['pid'])):
+            if f['game'] in ('kameleontti', 'myyrajahti', 'keihas', 'kuula', 'moukari', 'saappaanheitto',
+                              'pituushyppy', 'makihyppy', 'korkeushyppy', 'seivashyppy') and self.sessions.get(self.by_pid(f['pid'])):
                 f['ready'], f['room'] = bool(f['room']), None
             f['phase'] = self.phases.get(self.by_pid(f['pid']))
             f['solo'] = self.sessions.get(self.by_pid(f['pid']))

@@ -68,12 +68,14 @@
   <p class="help side">Ota vauhtia reunojen jalkanapeista vuorotellen. Keltaisella alueella paina Heitä
     pohjaan ja päästä irti, kun kulma on vihreällä; keihäs lähtee itse vihreän alueen lopussa (superkeihäs ei: päästä irti itse). Valitse ensin keihäs: 🌱 helppo, tavallinen tai 💪 superkeihäs, joka lentää pisimmälle vain tarkalla heitolla. Kolme heittoa, kahdeksan parasta saa kolme lisää.</p>
 </div>
-<script src="../../../rooms.js" data-game="keihas" data-min="2" data-max="8"></script>
+<script src="../../../rooms.js" data-resume-stream data-game="keihas" data-min="2" data-max="8"></script>
 <!-- v10 (#330): yleisurheilu-6 and aanet-3, so "📣 Kannusta" cheers with a short "jee!" -->
 <!-- v12 (#341): yleisurheilu-7, so the cheering friends stand in the background and a tap walks your own -->
 <!-- v15 (#395): yleisurheilu-9, so the friends watching stand still and only slide with the background -->
 <!-- v19 (#480): the thrower on another phone glides through the run-up (lib/sulava-1, yleisurheilu-12) -->
 <script src="../../../lib/sulava-1/sulava.js"></script>
+<script src="../../../lib/pelikaverit-1/menu.js"></script>
+<script src="../../../lib/kisakaverit-1/kisa.js"></script>
 <script src="../../../lib/yleisurheilu-12/kisa.js"></script>
 <!-- v11 (#337): aanet-4, without the crowd sounds (applause, shouting, "ooh", the cheer)
      and with the loudest sounds quieter -->
@@ -254,6 +256,7 @@ function newTurn(t, mine, seq) {
 
 // ---------- One throw ----------
 function step(dt) {
+  if (meetFriends.viewing) return;
   for (const k in flash) flash[k] = Math.max(0, flash[k] - dt);
   if (K.step(dt)) return;
   if (!th || !K.comp) return;
@@ -399,6 +402,7 @@ function catchUp(e) {
 function frame(now) {
   const dt = Math.min(0.05, Math.max(0, now - lastT) / 1000); lastT = Math.max(lastT, now);
   step(dt);
+  meetFriends.frame(now);
   draw(dt);
   requestAnimationFrame(frame);
 }
@@ -902,7 +906,12 @@ addEventListener('keydown', e => {
 addEventListener('keyup', e => { if ((e.key === ' ' || e.key === 'ArrowUp') && aimPtr === 'key') { catchUp(e); release(); } });
 
 // ---------- Menu ----------
+const meetFriends = installMeetFriends(K,
+  () => ({ th, flash, blend }),
+  scene => { ({ th, flash, blend } = scene); },
+  () => { aimPtr = null; });
 function showMenu(result, cls) {
+  meetFriends.finish();
   const r = document.getElementById('result');
   r.textContent = result || ''; r.className = cls || '';
   document.getElementById('foe').textContent = 'Taso ' + K.level + ': ' + FOES[(K.level - 1) % FOES.length] + ' ja 10 muuta';
@@ -915,8 +924,7 @@ function showMenu(result, cls) {
 function soloComp(saved) {
   // A kept meet, or an outfit changed since, wears the outfit picked now (as in v2).
   if (saved) saved.throwers.forEach(t => { if (t.p === 'me') t.fit = outfit.id; });
-  K.solo(saved);
-  menu.classList.add('hidden');
+  meetFriends.start(saved, () => { menu.classList.add('hidden'); });
 }
 document.getElementById('go').addEventListener('click', () => { unlock(); K.drop('kesken'); soloComp(); });
 document.getElementById('cont').addEventListener('click', () => {
@@ -924,7 +932,7 @@ document.getElementById('cont').addEventListener('click', () => {
   const kept = K.kept();
   if (kept) soloComp(kept); else showMenu();
 });
-document.getElementById('multi').addEventListener('click', () => { unlock(); R.open(); });
+document.getElementById('multi').addEventListener('click', () => { unlock(); meetFriends.room(); });
 document.getElementById('asu').addEventListener('click', () => AiPelitOutfits.open());
 showAsu();
 resize();
