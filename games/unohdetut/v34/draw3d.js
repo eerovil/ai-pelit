@@ -1429,15 +1429,18 @@ window.THREE_LIB.then(T => {
 
     for(const {actor,mark} of helpers) actor.visible=mark.visible=false;
     const region=Land.here(g);
+    const inForest=region==='13:lehto';
     if(Chapters.loaded.has(Land.chapter(region))) Saga.local(g).forEach((e,i)=>{
       if(!e.giver || !helpers[i]) return;
       const {actor,mark}=helpers[i],j=Saga.job(e,h.path,h.lvl);
       const [u,v]=g.area==='maa'?Land.origins[region]:[0,0];
       if(e.giver.area===region && j.n>1 && e.rescue!=='aatos') {
-        actor.visible=true;
         actor.position.set((e.giver.x+u)*CELL,0,(e.giver.z+v)*CELL);
-        actor.rotation.y=Math.atan2(h.x-actor.position.x,h.z-actor.position.z);
-        pose(actor,t+i,0);
+        actor.visible=!inForest || actor.position.distanceTo(eye)<64;
+        if(actor.visible) {
+          actor.rotation.y=Math.atan2(h.x-actor.position.x,h.z-actor.position.z);
+          pose(actor,t+i,0);
+        }
       }
       const target=j.target;
       if(target?.area===region && j.q!==4 && !(j.hunt && j.doing)) {
@@ -1468,13 +1471,17 @@ window.THREE_LIB.then(T => {
     moon(g,h,t,region);
     river(g,h,now,region);
     harvest(g,region,t);
-    folk.tytti.visible=folk.lautta.visible=folk.salli.visible=false;
-    for (const s of [...SPOTS,...Chapters.loaded.get(3)?.spots||[],...Chapters.loaded.get(4)?.spots||[]]) if (folk[s.id]) {
-      const f = folk[s.id]; f.visible = (s.area === g.area || g.area==='maa') && spotThere(s, s.id==='lautta' && g.chapter<=4?g.q:villageStep(g));
-      if (!f.visible) continue;
-      const [u,v]=g.area==='maa'?Land.origins[s.area]:[0,0];
-      f.position.set((s.x+u)*CELL,0,(s.z+v)*CELL); const d = Math.hypot(h.x - f.position.x, h.z - f.position.z);
-      f.rotation.y = d < 5 ? Math.atan2(h.x - f.position.x, h.z - f.position.z) : 0; pose(f, t + s.x, 0); f.userData.joints && (f.userData.joints.body.position.y = Math.sin(t * 2 + s.x) * 0.015);
+    // The village and ferry are over a kilometre from the forest.
+    if(inForest) for(const f of Object.values(folk)) f.visible=false;
+    else {
+      folk.tytti.visible=folk.lautta.visible=folk.salli.visible=false;
+      for (const s of [...SPOTS,...Chapters.loaded.get(3)?.spots||[],...Chapters.loaded.get(4)?.spots||[]]) if (folk[s.id]) {
+        const f = folk[s.id]; f.visible = (s.area === g.area || g.area==='maa') && spotThere(s, s.id==='lautta' && g.chapter<=4?g.q:villageStep(g));
+        if (!f.visible) continue;
+        const [u,v]=g.area==='maa'?Land.origins[s.area]:[0,0];
+        f.position.set((s.x+u)*CELL,0,(s.z+v)*CELL); const d = Math.hypot(h.x - f.position.x, h.z - f.position.z);
+        f.rotation.y = d < 5 ? Math.atan2(h.x - f.position.x, h.z - f.position.z) : 0; pose(f, t + s.x, 0); f.userData.joints && (f.userData.joints.body.position.y = Math.sin(t * 2 + s.x) * 0.015);
+      }
     }
     for(const b of beasts.values()) b.visible=false;
     for (const f of g.foes) drawBeast(f, t, dt);
@@ -1616,6 +1623,10 @@ window.THREE_LIB.then(T => {
     bits.instanceMatrix.needsUpdate = true;
     for (let i = 0; i < flakeAt.count; i++) flakeAt.setXYZ(i, aim.x - 12 + 24 * wrap(seeds[i * 3] + t * 0.02 - aim.x / 24), 11 * wrap(seeds[i * 3 + 1] - t * 0.11), aim.z - 14 + 28 * wrap(seeds[i * 3 + 2] + t * 0.01 - aim.z / 28));
     flakeAt.needsUpdate = true;
+    // The scene root stays at identity. Skip the hidden actor rigs and
+    // effect pools, updating each visible subtree before it is drawn.
+    scene.matrixWorldAutoUpdate=!inForest;
+    if(inForest) for(const child of scene.children) if(child.visible) child.updateMatrixWorld();
     rd.render(scene, cam);
   };
   G3D.ready = true; G3D.resize();
