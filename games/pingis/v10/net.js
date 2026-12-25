@@ -271,7 +271,7 @@ function toSolo() {
 }
 
 if (RM) {
-  RM.on('start', netStart);
+  RM.on('start', s => { if (!matchFriends.viewing) netStart(s); });
   RM.on('message', (m, from) => {
     if (!net || !m || m.round !== net.round) return;
     if (net.host) hostHeard(m, from); else guestHeard(m);

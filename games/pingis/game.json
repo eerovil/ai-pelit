@@ -65,6 +65,13 @@
       "note": "Kesken pelin tuleva kaveri voi katsoa peliä, eikä pallottelu ala alusta.",
       "request": "Pitäs saada helpommaksi tilanne, kun 2 on pelaamassa yhdessä, ja kolmas haluaa liittyä.",
       "issue": "eerovil/ai-pelit#869"
+    },
+    {
+      "n": 10,
+      "date": "2026-12-25",
+      "note": "Kaveri voi seurata yksin aloittamaasi ottelua ja pelata seuraavan kanssasi.",
+      "request": "Part of #903: pingis-pesis\n\n**Owner choices** in [the spectator goal](https://github.com/eerovil/ai-pelit/issues/903#issuecomment-8068803499) and [the direction to continue routine batches](https://github.com/eerovil/ai-pelit/issues/903#issuecomment-8072904705). Friends tap Liity to watch a multiplayer game started alone and play the next full round together. No new spend.\n\n**Epic assumptions** in [the plan and acceptance cases](https://github.com/eerovil/ai-pelit/issues/903#issuecomment-8074391612). Implement Pingis and Pesis together in one PR. Price owner eerovil/ai-pelit#903. This part covers the full doubled estimate of 420–760 changed production lines excluding tests and docs, 200–360 for Pingis and 220–400 for Pesis. Message the epic with counts if a share is exceeded.\n\nRead the linked plan. Use new versions, shared joining and confirmed replay. Check actual worker delivery before release. Preserve earlier registrations and coordinate shared edits with #947 and #950. Coordinate timing windows with #947 and #950 using the same lock. Reuse earlier scripts where helpful. Check old version references, the test environment including Pillow and WebGL, and the correct resumed game ID before timing. Use a separate frozen checkout of the exact tested commit for long timing runs. Recheck affected measurements after changes.\n\nUse local 3D test rules for Pingis. Check the actual replay button on each results screen before the full suite. Keep full local and live two-browser trials. Keep alerts serial across Works. For polling and blocked alerts compare a serial baseline with three independent pairs only if host capacity permits. Use three at once only if capacity and timing accuracy hold. Otherwise stay serial and record why. [Previous trials](https://github.com/eerovil/ai-pelit/issues/940#issuecomment-8074195505) showed timing distortion under load. Report timings, failures, method and production line counts. Include unpaused runs and distinguish missed finishes from admission in progress.",
+      "issue": "eerovil/ai-pelit#954"
     }
   ]
 }

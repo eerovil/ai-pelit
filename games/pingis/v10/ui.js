@@ -88,6 +88,8 @@ function newBats() {
   bats = [0, 1].map(side => ({ x: 0, y: 0.15, z: sgn(side) * (HL + 0.4), vx: 0, vz: 0, swing: 0, hist: [], tx: 0, tz: sgn(side) * (HL + 0.4) }));
 }
 function soloGame(resume) {
+  matchFriends.resume();
+  finger = null;
   net = null; hooks = soloHooks; judgeHere = () => true; cpuAt = side => side === 1; view = 0;
   names = ['Sinä', 'Kone'];
   game = newGame(names);
@@ -259,6 +261,7 @@ function batHeights(ball, dt) {
 const $ = id => document.getElementById(id);
 function hideAll() { for (const id of ['menu', 'end', 'paused']) $(id).hidden = true; }
 function showMenu() {
+  AiPelitRooms.detachSolo();
   mode = 'menu'; game = null;
   hideAll(); $('menu').hidden = false;
   const box = $('levels'); box.innerHTML = '';
@@ -275,6 +278,7 @@ function showEnd() {
   mode = 'end';
   hideAll(); $('end').hidden = false;
   const r = result, me = r.net ? r.side : 0, a = r.sc[me], b = r.sc[1 - me];
+  if (!r.net) matchFriends.finish('Tulos: ' + a + '–' + b);
   $('endTitle').textContent = r.won ? 'Voitit!' : 'Hävisit';
   $('endScore').textContent = a + '–' + b;
   $('endNote').textContent = r.net ? (r.helped ? 'Tietokone pelasi puolestasi' : 'vastaan ' + r.foe) :
@@ -284,9 +288,9 @@ function showEnd() {
   sfx(r.won ? 'voitto' : 'tappio', { vol: 0.3 });
   wake();
 }
-$('go').addEventListener('click', () => { sfx('valinta', { vol: 0.3 }); soloGame(null); });
-$('again').addEventListener('click', () => { sfx('valinta', { vol: 0.3 }); if (result && result.net) backRoom(); else soloGame(null); });
-$('friends').addEventListener('click', () => { sfx('valinta', { vol: 0.3 }); if (window.AiPelitRooms) AiPelitRooms.open(); });
+$('go').addEventListener('click', () => { sfx('valinta', { vol: 0.3 }); matchFriends.start(() => soloGame(null)); });
+$('again').addEventListener('click', () => { sfx('valinta', { vol: 0.3 }); if (result && result.net) backRoom(); else matchFriends.start(() => soloGame(null)); });
+$('friends').addEventListener('click', () => { sfx('valinta', { vol: 0.3 }); matchFriends.room(); });
 $('toMenu').addEventListener('click', () => { sfx('valinta', { vol: 0.3 }); showMenu(); });
 // A game alone can be paused and quit mid-way (#531). The pause stops the ball where it is; the
 // quit drops the saved game, so the menu shows next time, and counts neither a win nor a loss.
@@ -303,6 +307,7 @@ function pauseGame() {
 }
 function resumeGame() {
   if (mode !== 'paused') return;
+  matchFriends.resume();
   hideAll(); mode = 'play';
   if (bats) bats[view].jump = true;   // no swing from where the bat was before the pause
   wake();
@@ -316,7 +321,11 @@ $('pause').addEventListener('click', () => { sfx('valinta', { vol: 0.3 }); pause
 $('resume').addEventListener('click', () => { sfx('valinta', { vol: 0.3 }); resumeGame(); });
 $('quit').addEventListener('click', () => { sfx('valinta', { vol: 0.3 }); quitGame(); });
 // A phone put away mid-game comes back to the pause screen, not to a ball already flying.
-document.addEventListener('visibilitychange', () => { if (document.hidden) pauseGame(); });
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) return;
+  pauseGame();
+  if (mode === 'paused') matchFriends.flush();
+});
 
 // ---- Drawing on the 2D canvas ----
 function shadowText(t, x, y, size, colr, align, weight) {
@@ -378,11 +387,15 @@ function drawHUD(dt) {
   cx.beginPath(); cx.arc(g.sv === me ? x0 + 54 : x0 + bw - 54, y0 + 35, 5, 0, TAU); cx.fill();
   const midY = H * (LAND ? 0.42 : 0.36);
   if (banner) {
-    banner.t += dt;
+    if (!matchFriends.viewing) banner.t += dt;
     if (banner.t > 1.4) banner = null;
     else shadowText(banner.text, W / 2, midY, 26, banner.good ? '#ffd84a' : '#fff', 'center', 900);
   }
-  if (g.ph === 'over' && !banner) shadowText(g.winner === me ? 'Voitit pelin!' : 'Peli päättyi', W / 2, midY, 28, '#fff', 'center', 900);
+  if (g.ph === 'over' && !banner) shadowText(!matchFriends.viewing && g.winner === me ? 'Voitit pelin!' : 'Peli päättyi', W / 2, midY, 28, '#fff', 'center', 900);
+  if (matchFriends.viewing) {
+    if (mode === 'watchPause') shadowText('Tauko', W / 2, midY + 40, 20, '#fff', 'center', 800);
+    return;
+  }
   // Serve hint for me, the first rallies a tutorial.
   const hintY = H - SAFE_B - (LAND ? 26 : 40);
   if (g.ph === 'serve' && g.sv === me && g.wait <= 0 && canPlay()) shadowText('Syötä: vedä mailaa nopeasti ylös', W / 2, hintY, 15, '#fff', 'center', 800);
@@ -392,6 +405,7 @@ function drawHUD(dt) {
 }
 const canPlay = () => !net || netCanPlay();
 function scene() {
+  if (matchFriends.viewing && game) return matchFriends.scene();
   let ball = null, moving = false;
   if (game) {
     const f = game.flight;
@@ -411,7 +425,7 @@ function draw(dt) {
   else draw2d(st);
   if (no3d && mode === 'menu') shadowText('Puhelimesi ei pysty piirtämään 3D-kuvaa.', W / 2, H - SAFE_B - 20, 13, '#fff', 'center', 700);
   if (mode === 'netwait') shadowText('Odotetaan…', W / 2, H * 0.4, 20, '#fff', 'center', 800);
-  if (game && (mode === 'play' || mode === 'netplay')) drawHUD(dt);
+  if (game && (matchFriends.viewing || mode === 'play' || mode === 'netplay')) drawHUD(dt);
 }
 
 // ---- The main loop ----
@@ -438,15 +452,30 @@ function frame(now) {
   if (net) netTick(dt);
   else if (mode === 'play') playFrame(dt);
   draw(dt);
-  const moving = mode === 'play' || mode === 'netplay' || mode === 'netwait';
+  const moving = matchFriends.viewing || mode === 'play' || mode === 'netplay' || mode === 'netwait';
   if (moving) tune(ms);
   document.body.classList.toggle('playing', moving);
   $('pause').hidden = !canPause();
   if (moving || still++ < 3) raf = requestAnimationFrame(frame);
 }
+const matchFriends = installPingisFriends();
 resize();
-const resumed = !(window.AiPelitRooms && AiPelitRooms.inRoom) ? readSolo() : null;
-if (window.AiPelitRooms && AiPelitRooms.inRoom) hideAll();
-// A saved game reopens on the pause screen: go on with it, or quit it.
-else if (resumed) { level = resumed.lvl; soloGame(resumed); pauseGame(); }
-else showMenu();
+// rooms.js processes links and reloads after DOMContentLoaded. A local
+// start before that would cancel admission and overwrite the viewer's save.
+function joiningRoom() {
+  if (AiPelitRooms.inRoom || AiPelitRooms.inFrame ||
+      /^[a-z]{4}$/i.test(new URLSearchParams(location.search).get('huone') || '')) return true;
+  try {
+    const back = JSON.parse(sessionStorage.getItem('ai-pelit:_huone:nyt'));
+    return back?.game === 'pingis' && location.pathname.includes('/pingis/v' + back.v + '/') && /^[A-Z]{4}$/.test(back.code);
+  } catch (_) { return false; }
+}
+if (joiningRoom()) hideAll();
+else {
+  const resumed = readSolo();
+  if (resumed) {
+    level = resumed.lvl;
+    matchFriends.start(() => soloGame(resumed));
+    pauseGame();
+  } else showMenu();
+}

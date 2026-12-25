@@ -56,9 +56,12 @@
     Kolme paloa vaihtaa vuoron. Kavereiden kanssa puhelimet jaetaan kahteen joukkueeseen, ja tietokone pelaa loput paikat.</p>
   <p class="help short">Lyö, kun pallo putoaa vihreälle. Juokse jalat vuorotellen, pesällä seis. Kentällä valitse, mihin pesään heität. Kolme paloa vaihtaa vuoron.</p>
 </div>
-<script src="../../../rooms.js" data-game="pesis" data-min="2" data-max="8"></script>
+<script src="../../../rooms.js" data-game="pesis" data-resume-stream data-min="2" data-max="8"></script>
 <script src="../../../lib/aanet-5/aanet.js"></script>
 <script src="../../../lib/sulava-1/sulava.js"></script>
+<script src="../../../lib/pelikaverit-1/menu.js"></script>
+<script src="../../../lib/vuorokaverit-1/view.js"></script>
+<script src="watch.js"></script>
 <script src="engine.js"></script>
 <script>
 'use strict';
@@ -161,6 +164,7 @@ let myTeam = 0;
 
 // A match alone: this phone plays its whole team (each batter in turn, the fielder nearest the ball).
 function newMatch(resume) {
+  keptKey = '';
   net = { on: false, round: '', sendT: 0, setup: null };
   ctrls = [{ id: 'me', name: 'Sinä', t: 0, slots: [0, 1, 2, 3, 4, 5, 6, 7, 8], fix: -1, act: -1 }];
   myTeam = 0; first = 0; level = stats.taso;
@@ -193,6 +197,7 @@ function restore(m) {
 // ---------- The frame ----------
 let lastStep = 0;
 function update(dt) {
+  if (matchFriends.viewing) return;
   if (!players.length || state === 'menu' || state === 'room' || state === 'done') return;
   if (net.on && !R.isHost) { guestUpdate(dt); return; }
   if (net.on && R.paused) {
@@ -225,6 +230,7 @@ function mode() {
 }
 // The player's actions: run here alone or on the host, sent to the host from a guest.
 function act(what, arg, e) {
+  if (matchFriends.viewing) return;
   const me = myPlayer();
   if (!me) return;
   if (what === 'bat') {
@@ -306,7 +312,7 @@ function applySnapshot(s) {
   if (jump || !ballTr.size()) ballTr.snap(st, bs); else ballTr.push(st, bs);
   runners = s.r.map(a => ({ i: a[0], at: a[1], run: !!a[2], bat: !!a[3], d: 0, wait: 0 }));
   // The pitch: a toss this phone has not heard yet starts here from the host's time.
-  if (s.pn && (!lp || lp.n !== s.pn[0]) && !s.pn[3]) lp = { n: s.pn[0], ap: s.pn[1], t0: performance.now() / 1000 - s.pn[2], tapped: 0 };
+  if (!matchFriends.viewing && s.pn && (!lp || lp.n !== s.pn[0]) && !s.pn[3]) lp = { n: s.pn[0], ap: s.pn[1], t0: performance.now() / 1000 - s.pn[2], tapped: 0 };
   pitch = s.pn ? { n: s.pn[0], ap: s.pn[1], t: s.pn[2], done: !!s.pn[3] } : null;
   events = s.ev.map(e => ({ id: e[0], x: e[1], y: e[2], s: e[3], c: e[4], k: e[5], w: e[6], t: e[7] }));
   if (creditedRuns < 0) creditedRuns = myRuns();
@@ -317,7 +323,7 @@ function guestUpdate(dt) {
 }
 // The drawn spots of everyone on a guest: a moment back, gliding between the spots heard.
 function drawnSpots() {
-  if (!net.on || R.isHost) return null;
+  if (!matchFriends.viewing && (!net.on || R.isHost)) return null;
   const kept = players.map(p => [p.x, p.y]);
   for (const p of players) { const o = p.tr && p.tr.at(); if (o) { p.x = o.x; p.y = o.y; } }
   const kb = [ball.x, ball.y, ball.z], o = ballTr && ballTr.at();
@@ -352,6 +358,7 @@ function finish(m) {
 function endMatch() {
   const a = score[myTeam], b = score[1 - myTeam];
   state = 'done';
+  matchFriends.finish('Tulos: ' + score.join('–'));
   save('ottelu', null);
   if (a > b) { stats.voitot++; stats.taso++; } else if (a < b) stats.haviot++; else stats.tasapelit++;
   level = stats.taso;
@@ -376,7 +383,9 @@ function countRuns() {
   creditedRuns = n;
 }
 
+const matchFriends = installPesisFriends();
 R.on('start', s => {
+  if (matchFriends.viewing) return;
   menu.classList.add('hidden');
   if (s.over) { net.round = s.round; state = 'room'; return; }
   if (!R.isHost) { if (s.round !== net.round) { state = 'room'; players = []; } return; }
@@ -385,6 +394,7 @@ R.on('start', s => {
   applySetup(setup);
 });
 R.on('message', (m, from) => {
+  if (R.watchingSolo || R.soloSession) return;
   if (R.isHost) {
     // Taps that come while the round is paused, or for an old pitch or play, change nothing.
     if (m.round !== net.round || R.paused) return;
@@ -463,6 +473,7 @@ function hitButton(px, py) {
 }
 const at = e => [e.clientX - box.left, e.clientY - box.top];
 c.addEventListener('pointerdown', e => {
+  if (matchFriends.viewing) return;
   unlock();
   e.preventDefault();
   if (!players.length || state === 'menu' || state === 'done' || state === 'room') return;
@@ -479,14 +490,17 @@ c.addEventListener('pointerdown', e => {
 const pressed = {};
 
 // ---------- Drawing ----------
-function follow(dt) {
+function cameraTarget(y) {
   const vh = (wide ? (viewR - viewL) : (viewBot - viewTop)) / 2 / sc;
+  const lo = vh - 5, hi = FL + 3 - vh;
+  if (lo > hi) return (FL - 2) / 2;
+  if (state === 'ready' || state === 'pitch') return lo;
+  return Math.max(lo, Math.min(hi, y));
+}
+function follow(dt) {
   // A guest's ball is only in its track between frames (drawnSpots puts it back after drawing).
   const bo = net.on && !R.isHost && ballTr ? ballTr.at() : null;
-  let ty = state === 'play' ? (bo ? bo.y : ball.y) : 8;
-  const lo = vh - 5, hi = FL + 3 - vh;
-  ty = lo > hi ? (FL - 2) / 2 : Math.max(lo, Math.min(hi, ty));
-  if (state === 'ready' || state === 'pitch') ty = lo > hi ? ty : lo;
+  const ty = cameraTarget(state === 'play' ? (bo ? bo.y : ball.y) : 8);
   const k = Math.min(1, dt * 3);
   camY += (ty - camY) * k; camX = 0;
 }
@@ -519,7 +533,7 @@ function drawPlayer(p) {
   const me = p.ctl && p.ctl === myId();
   x.globalAlpha = p.out ? 0.45 : 1;
   x.fillStyle = 'rgba(0,0,0,.25)'; x.beginPath(); x.ellipse(px + 2, py + 3, r, r * 0.8, 0, 0, 7); x.fill();
-  if (p.ctl) { x.strokeStyle = me ? '#ffd166' : 'rgba(255,255,255,.85)'; x.lineWidth = me ? 3.5 : 2; x.beginPath(); x.arc(px, py, r * 1.6, 0, 7); x.stroke(); }
+  if (p.ctl || p.highlight) { x.strokeStyle = me || p.highlight ? '#ffd166' : 'rgba(255,255,255,.85)'; x.lineWidth = me ? 3.5 : 2; x.beginPath(); x.arc(px, py, r * 1.6, 0, 7); x.stroke(); }
   const [fx, fy] = wide ? [p.fy, p.fx] : [p.fx, -p.fy];
   const moving = p.steps % 2 ? 1 : -1;
   x.fillStyle = '#222';
@@ -562,6 +576,7 @@ function drawGauge() {
   if (state === 'pitch') { x.fillStyle = '#ffe14d'; x.strokeStyle = '#7a5a00'; x.beginPath(); x.arc(gx, zy(ball.z), 7, 0, 7); x.fill(); x.stroke(); }
 }
 function teamName(t) {
+  if (matchFriends.viewing) return t === 0 ? 'Kaveri' : foeName(matchFriends.level);
   if (net.on) return t === 0 ? 'Siniset' : 'Punaiset';
   return t === myTeam ? 'Te' : foeName(level);
 }
@@ -641,6 +656,7 @@ function draw() {
   x.setTransform(DPR, 0, 0, DPR, 0, 0);
   if (!players.length || !ball || state === 'room') { x.fillStyle = '#2f6b33'; x.fillRect(0, 0, W, H); return; }
   const k = drawnSpots();
+  if (matchFriends.viewing) camY = cameraTarget(matchFriends.camera);
   drawField();
   const list = players.filter(p => !p.home || state !== 'play').slice().sort((a, b) => SP(a.x, a.y)[1] - SP(b.x, b.y)[1]);
   for (const p of list) drawPlayer(p);
@@ -649,40 +665,58 @@ function draw() {
   putBack(k);
   drawEvents();
   drawHud();
-  drawControls();
+  if (!matchFriends.viewing) drawControls();
 }
 
 let prev = 0;
 function loop(t) {
   const dt = Math.min(0.05, (t - prev) / 1000 || 0); prev = t;
-  update(dt);
-  hearEvents(); countRuns();
-  if (ball && players.length) follow(dt);
+  if (!matchFriends.viewing) {
+    update(dt);
+    hearEvents(); countRuns();
+    if (ball && players.length) follow(dt);
+  }
   draw();
   requestAnimationFrame(loop);
 }
 
 // ---------- Menu ----------
+function canResume(m) {
+  const onTeam = i => Number.isInteger(i) && Math.floor(i / 9) === m.bt;
+  return m && m.lv === stats.taso && ['queue','sc','r','out','home'].every(k => Array.isArray(m[k])) &&
+    m.sc.length === 2 && m.sc.every(n => Number.isSafeInteger(n) && n >= 0) &&
+    [0,1].includes(m.inn) && m.inn === m.bt &&
+    Number.isInteger(m.outs) && m.outs >= 0 && m.outs < OUTS &&
+    Number.isInteger(m.tries) && m.tries >= 0 && m.tries <= TRIES &&
+    (m.batter === -1 || onTeam(m.batter)) && m.queue.every(i => i === -1 || onTeam(i)) &&
+    m.r.every(r => typeof r === 'string' && /^\d{1,2}:[0-3]$/.test(r) && onTeam(parseInt(r, 10)));
+}
 function showMenu(result, cls) {
   const r = document.getElementById('result');
+  document.getElementById('go').textContent = result ? 'Uusi ottelu' : 'Pelaa yksin';
   r.textContent = result || ''; r.className = cls || '';
   document.getElementById('foe').textContent = 'Taso ' + stats.taso + ': vastassa ' + foeName(stats.taso);
   const f = stats.kaverit, fn = f.voitot + f.haviot + f.tasapelit;
   document.getElementById('stats').textContent = 'Voitot ' + stats.voitot + ' · Tasapelit ' + stats.tasapelit + ' · Häviöt ' + stats.haviot + ' · Juoksut ' + stats.juoksut +
     (fn ? ' · Kavereita vastaan ' + f.voitot + '–' + f.tasapelit + '–' + f.haviot : '');
   const m = load('ottelu', null), res = document.getElementById('resume');
-  res.hidden = !(m && m.lv === stats.taso && Array.isArray(m.queue));
+  res.hidden = !canResume(m);
   if (!res.hidden) res.textContent = 'Jatka ottelua ' + m.sc[0] + '–' + m.sc[1] + ' (' + (m.inn + 1) + '/2)';
   menu.classList.remove('hidden');
 }
 function roomNote() {
   if (R.inRoom) R.note('Puhelimet jaetaan vuorotellen siniseen ja punaiseen joukkueeseen. Lukkarin ja tyhjät paikat pelaa tietokone.');
 }
-document.getElementById('go').addEventListener('click', () => { unlock(); save('ottelu', null); newMatch(); });
-document.getElementById('resume').addEventListener('click', () => { unlock(); newMatch(load('ottelu', null)); });
-document.getElementById('multi').addEventListener('click', () => { unlock(); R.open(); roomNote(); });
+document.getElementById('go').addEventListener('click', () => { unlock(); matchFriends.start(() => { save('ottelu', null); newMatch(); }); });
+document.getElementById('resume').addEventListener('click', () => { unlock();
+  matchFriends.start(() => {
+    const m = load('ottelu', null);
+    if (!canResume(m)) { showMenu(); return false; }
+    newMatch(m);
+  }); });
+document.getElementById('multi').addEventListener('click', () => { unlock(); matchFriends.room(); roomNote(); });
 R.on('peers', roomNote);
-showMenu();
+if (R.inRoom) menu.classList.add('hidden'); else showMenu();
 requestAnimationFrame(loop);
 </script>
 <script src="../../../lib/tausta-1/soitin.js"></script>
