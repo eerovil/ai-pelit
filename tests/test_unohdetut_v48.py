@@ -309,6 +309,7 @@ PLAY = "async ([until, limit]) => {" + TOOLS + r"""
     }
     if (mode === 'talk') { said.push(document.getElementById('words').textContent); up('talk'); continue; }
     const hero=game.heroes[0], pending=hero.path.elkName;
+    ageMessage(1/60);
     if (pending && mode==='play') {
       IlpoScene.frame(1/30); G3D.draw(game,1/30,performance.now()); hud(1/30);
     }
@@ -558,7 +559,7 @@ def test_a5_only_one_tab_can_migrate_and_write(site, context):
 
 def test_reconnect_during_smith_dialogue_never_grants_local_sword(site, context):
     p = open_game(site, context, save(q=3, sword=False, fire=False, open=False,
-                                     rest=dict(area="kyla", x=11.25, z=28.75)), simulate=False)
+                                     rest=dict(area="kyla", x=13.75, z=15.5)), simulate=False)
     p.evaluate("""() => {
       window.sent=[];
       window.WebSocket=class {
@@ -1076,6 +1077,11 @@ def test_dialogue_then_reconnect_with_actions_in_flight(site,context):
       happened();
       startTalk('lyyli');
       for(let i=0;i<30;i++) network();
+      if(mode!=='play') throw Error('talk stayed open during combat');
+      for(let i=0;i<60;i++){tick(1/60);network();}
+      if(!canTalk(spotNear(game,game.heroes[0]))) throw Error('still fighting');
+      startTalk('lyyli');
+      for(let i=0;i<30;i++) network();
     }""")
     assert p.evaluate("mode==='talk' && player.paused && events.join()==='swing'")
     p.evaluate("""()=>{
@@ -1582,7 +1588,7 @@ def test_ui01_fast_talk_then_open_bag(site, context):
     p.wait_for_function('!!window.player')
     got = p.evaluate("""()=>{
       Object.assign(player.h,Land.point({area:'kyla',x:13.5,z:28.5}));
-      for(let i=0;i<30;i++) network();
+      for(let i=0;i<30;i++){tick(1/60);network();}
       const log=[], send=ws.send.bind(ws);
       ws.send=txt=>{log.push(JSON.parse(txt));send(txt)};
       startTalk('lyyli');
