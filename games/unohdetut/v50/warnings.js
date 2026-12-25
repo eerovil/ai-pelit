@@ -1,7 +1,7 @@
 // Lay out the existing chapter-one warnings in CSS pixels, after projection.
 const FightView=(()=>{
-  let previous=new Map(),world;
-  function reset() { previous.clear(); }
+  let previous=new Map(),world,stunMarked=false;
+  function reset() { previous.clear(); stunMarked=false; }
   function markers(h) {
     const key=[game.generation,game.area,W,H].join();
     if(world!==key) { reset(); world=key; }
@@ -26,14 +26,14 @@ const FightView=(()=>{
       const [sx,sy]=source,id=String(f.life??[f.kind,f.x0,f.z0].join());
       const old=previous.get(id);
       const dx=sx-foot[0],dy=sy-foot[1],k=Math.min(.6,68/(Math.hypot(dx,dy)||1));
-      const x=foot[0]+dx*k,y=foot[1]+dy*k;
+      const x=foot[0]+dx*k,y=Math.max(SAFE.t+106,foot[1]+dy*k);
       const blocks=covering(sx,sy,old?.covered?48:40);
       const covered=!!blocks.length || (star && (sy>H-25 || sy<25 || sx<25 || sx>W-25));
       if(!covered && f.st!=='wind') continue;
       if(!covered) blocks.push(...covering(x,y,old?56:48));
       pending.push({id,x,y,sx,sy,star,blocks,covered,old});
     }
-    const left=SAFE.l+17,right=W-SAFE.r-17,top=SAFE.t+75,bottom=.75*H-17;
+    const left=SAFE.l+17,right=W-SAFE.r-17,top=SAFE.t+106,bottom=.75*H-17;
     const free=(x,y)=>x>=left && x<=right && y>=top && y<=bottom &&
       !covering(x,y,39).length && marks.every(m=>Math.hypot(m.x-x,m.y-y)>=34);
     pending.sort((a,b)=>a.star-b.star || a.covered-b.covered || a.id.localeCompare(b.id));
@@ -63,8 +63,9 @@ const FightView=(()=>{
       }
       marks.push({id,x,y,star:m.star,angle:Math.atan2(sy-y,sx-x)});
     }
+    stunMarked=marks.some(m=>m.star);
     previous=next;
     return {marks,dodge};
   }
-  return {markers,reset};
+  return {markers,reset,get stunMarked(){return stunMarked;}};
 })();

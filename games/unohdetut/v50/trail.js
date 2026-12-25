@@ -162,11 +162,11 @@ const ElkTrail=(()=>{
     }
   }
 
-  let confirmed,hold=0,title=false,tracking,pulse=0,eligible=false;
+  let confirmed,title=false,tracking,pulse=0,eligible=false;
   const objective=g=>g.area==='maa' && g.chapter===1 && g.q===Q.HIRVI && g.open && g.seek===undefined;
   function reset() {
     confirmed=struck=tracking=null;
-    hold=pulse=0;
+    pulse=0;
     title=eligible=false;
   }
   function accept(g,region,id) {
@@ -183,7 +183,6 @@ const ElkTrail=(()=>{
       return true;
     });
     if(opened) {
-      if(objective(g)) hold=4;
       struck=burn && Land.passes.find(p=>Math.hypot((p.x+1)*CELL-burn[1],mid(p.z)-burn[2])<4.5);
       elapsed=0;
     }
@@ -240,7 +239,6 @@ const ElkTrail=(()=>{
     eligible=aimed;
     if(!objective(g) || !confirmed?.open || confirmed.game!==g || g.down ||
        g.foes.some(f=>f.kind==='hirvi' && f.awake)) {
-      hold=0;
       title=false;
       tracking=null;
       return 1;
@@ -249,8 +247,7 @@ const ElkTrail=(()=>{
     if(danger) title=false;
     const paused=!playing || inspecting || danger;
     if(!paused) {
-      if(hold>0) hold=hold<=dt+1e-8?0:hold-dt;
-      else if(title && !msgT && Land.here(g)==='korpi') {
+      if(!Satchel.remainingTask && title && !msgT && Land.here(g)==='korpi') {
         say(AREAS.korpi.name,2,'place');
         title=false;
       }
@@ -266,5 +263,5 @@ const ElkTrail=(()=>{
     return guide(h,dt,paused,width);
   }
   return {routes,prints,art,show,shore,crust,accept,reset,frame,guide,objective,
-    get hold(){return hold;},get pulse(){return pulse;},get elapsed(){return elapsed;}};
+    get pulse(){return pulse;},get elapsed(){return elapsed;}};
 })();

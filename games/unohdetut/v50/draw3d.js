@@ -1721,6 +1721,8 @@ window.THREE_LIB.then(T => {
     ribbon:trail.visible?trailGeo.drawRange.count:0,
     groupedCasters:villagers.filter(f=>f.visible && f.compact).flatMap(f=>
       Object.values(f.userData.joints).flatMap(j=>j.children.filter(m=>m.material===solid).map(m=>m.castShadow))),
+    darts:shards.filter(o=>o.visible).map(o=>[o.position.x,o.position.z,o.rotation.y]),
+    edged:lanes.filter(o=>o.visible && o.userData.edge?.visible).length,
     shadowCount,heading:hero.rotation.y,x:hero.position.x,run:hero.motion?.speed,arrow:arrows[0].position.x,
     chimneys:smoke.count/6,plume:smoke.instanceMatrix.array[13],
     contacts:[...beasts].filter(([,b])=>b.userData.contact).map(([id])=>id),
@@ -1827,6 +1829,10 @@ window.THREE_LIB.then(T => {
     const map = AREAS[g.area].map, wide = dist * half * cam.aspect, wx = (map[0]?.length||0) * CELL, m = CELL;
     // 16% of the projected half-height, accounting for the tilted ground plane.
     const follow=.16*half*dist/(.86-.51*.16*half);
+    // A zoom change already eases. Don't damp its framing correction twice.
+    if(g.area==='maa' && !(close && !g.q) && aim.follow!=null)
+      aim.z+=follow-aim.follow;
+    aim.follow=g.area==='maa' && !(close && !g.q)?follow:null;
     const tx = g.area==='maa'?h.x+leadX+(close && !g.q?1:0):wide * 2 > wx - m * 2 ? wx / 2 : clamp(h.x, wide + m * 0.5, wx - wide - m * 0.5), tz = g.area==='maa'?h.z+leadZ+(close && !g.q?1.4:follow):clamp(h.z + follow, 4, map.length * CELL - 4);
     const k = aim.area === g.area && aim.generation===g.generation ? 1 - Math.exp(-7 * dt) : 1; aim.area = g.area; aim.generation=g.generation; aim.x += (tx - aim.x) * k; aim.z += (tz - aim.z) * k;
     shake = Math.max(0, shake - dt); const sh = shake * 0.5;
