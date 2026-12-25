@@ -9,6 +9,13 @@
       "note": "Ensimmäinen versio: neljä lenkkiä 3D:nä yksin, ja 2–6 kaverin lenkki, jossa yksi taluttaa ja muut ovat koiria.",
       "request": "Koiran ulkoilutus peli. Jos keksit miten vois olla moninpeli niin lisää sekin",
       "issue": "eerovil/ai-pelit#886"
+    },
+    {
+      "n": 2,
+      "date": "2026-12-25",
+      "note": "Kaveri voi katsella lenkkiä ja lähteä mukaan seuraavalle lenkille.",
+      "request": "Friends tap Liity to watch a multiplayer game started alone and play the next full round together.",
+      "issue": "eerovil/ai-pelit#958"
     }
   ]
 }

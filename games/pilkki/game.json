@@ -66,6 +66,13 @@
       "note": "Hudin syy näkyy ilman päällekkäistä ilmoitusta.",
       "request": "Pilkki v10 stacks “Myöhässä” and “Ohi!” on one miss. Show the specific reason once and retain feedback on generic misses.",
       "issue": "eerovil/ai-pelit#853"
+    },
+    {
+      "n": 11,
+      "date": "2026-12-25",
+      "note": "Kaveri voi seurata pilkkikisaa ja osallistua seuraavaan kisaan.",
+      "request": "Friends tap Liity to watch a multiplayer game started alone and play the next full round together.",
+      "issue": "eerovil/ai-pelit#958"
     }
   ]
 }

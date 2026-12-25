@@ -6,6 +6,9 @@ Moved here unchanged from `AGENTS.md` (#558), which keeps a short form and links
 
 ## Before you mark the pull request ready
 
+- Before running all your selected tests or filming, inspect a still of each changed scene
+  with controls visible at 360 × 740, 360 × 640 and 740 × 360. In #945 a button covered
+  a message at 360 × 640.
 - For multi-move touch tests, wait for the full-screen resize in `back.js` to finish or disable it for the test. A resize between moves can change touch coordinates.
 - Give a test that asserts on simulated rounds enough seeds to hold reliably (9 rounds was too few, 41 held), and run long selections with `-v -rf` so a cut-off run still names the failing test.
 
@@ -36,6 +39,8 @@ Moved here unchanged from `AGENTS.md` (#558), which keeps a short form and links
     runs directly, never through the queue, with `AGENTDECK_HEAVY_SLOT_HELD=1` in front of `npm test`
     (or its `podman run`) and of pytest, or the queue hook refuses it: 77 runs under 30 seconds
     waited 103 minutes there.
+  - When both are needed, queue the final film and phone measurement together once the visuals
+    are settled. Use separate output folders and server ports so neither job has to wait for the other.
   - While a long run is queued or running, do what does not touch the checkout: the pull request
     text, the walkthrough, the issue's screenshots from pictures you already took.
 - **Many tests of 2D games run on GitHub's machines** (#837, Eero's choice). From about 100 tests up,
@@ -76,7 +81,10 @@ Moved here unchanged from `AGENTS.md` (#558), which keeps a short form and links
   separately. A file's name proves nothing either: `tests/test_hiljaiset_aanet.py` holds helpers and
   no test, so see a file collected (`python3 -m pytest --collect-only -q <file>`) before you cite it.
 - Name the test command and its result in the Ready attestation: the deck runs none itself and
-  trusts yours. It merges when the review has passed and CI is green on that head. A merge to `main`
+  trusts yours.
+- If you script the live check, prepare it during review and try it against the local build
+  before merge. A script error delayed the live check in #934.
+- The deck merges when the review has passed and CI is green on that head. A merge to `main`
   deploys at once (#65): the deploy job runs only `npm test` and the build (seconds), then the rooms
   Worker and the site.
   To wait for it, register a commit wake-on for the merge commit named `deploy-cloudflare`, never
