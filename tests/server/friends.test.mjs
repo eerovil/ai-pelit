@@ -251,8 +251,17 @@ test('the room a friend is in: only to a friend, only while it is there (#869)',
   assert.equal(JSON.stringify(await state(A)).includes('KISA'), false);
 });
 
+function soloSetup(origin) {
+  const api = setup(origin);
+  api.env.ASSETS = {fetch: async () => Response.json({games:[
+    {slug:'myrskysaari', room:{max:8}, solo:[10,11], versions:[{n:10},{n:11}]},
+    {slug:'kameleontti', room:{max:8}, solo:[6], versions:[{n:5},{n:6}]}
+  ]})};
+  return api;
+}
+
 test('only current friends can request the live solo session, cancel it or follow its room', async () => {
-  const { player, ask, answer, call, state, env } = setup();
+  const { player, ask, answer, call, state, env } = soloSetup();
   await player(A, 'Aino'); await player(B, 'Bertta'); await player(C, 'Cilla');
   await ask(A, PB); await answer(B, PA, true);
   const solo = '1'.repeat(32), ticket = '2'.repeat(32);
@@ -297,7 +306,7 @@ test('only current friends can request the live solo session, cancel it or follo
 });
 
 test('cancel overtakes creation, and only the matching live request can resolve at results', async () => {
-  const {player, ask, answer, call, state} = setup();
+  const {player, ask, answer, call, state} = soloSetup();
   await player(A,'Aino'); await player(B,'Bertta');
   await ask(A,PB); await answer(B,PA,true);
   const solo = '4'.repeat(32), ticket = '5'.repeat(32);
@@ -320,7 +329,7 @@ test('cancel overtakes creation, and only the matching live request can resolve 
 });
 
 test('a preview invitation opens only the invited room once', async () => {
-  const {player, ask, answer, call, state} = setup();
+  const {player, ask, answer, call, state} = soloSetup();
   await player(A,'Aino'); await player(B,'Bertta');
   await ask(A,PB); await answer(B,PA,true);
   const instance = '4'.repeat(32);
@@ -334,7 +343,7 @@ test('a preview invitation opens only the invited room once', async () => {
 });
 
 test('only accepted watches and confirmed rooms wake their own subscribers', async t => {
-  const {player, ask, answer, call} = setup('https://pelit.vilpponen.fi');
+  const {player, ask, answer, call} = soloSetup('https://pelit.vilpponen.fi');
   const sent = [];
   t.mock.method(globalThis, 'fetch', async (url, opts) => {
     assert.equal(url, 'https://pelipalvelin.vilpponen.fi/join');
@@ -392,4 +401,55 @@ test('join stream forwards only a validated address and stops on outage', async 
   assert.equal((await read(A)).status,204);
   spy.mock.mockImplementation(async () => { throw Error('offline'); });
   assert.equal((await read(A)).status,204);
+});
+
+test('a current solo request stays bound to its phone, friendship, pair and confirmed room until upgrade', async () => {
+  const {player, ask, answer, call, state, env} = soloSetup();
+  await player(A,'Aino'); await player(B,'Bertta'); await ask(A,PB); await answer(B,PA,true);
+  const solo = '1'.repeat(32), ticket = '2'.repeat(32), key = '3'.repeat(32), host = '4'.repeat(32);
+  const game = 'kameleontti', version = 6;
+  const publish = (seq,more) => call('POST','/api/presence',{player:A,game,version,solo,phase:'play',
+    publisher:host,seq,claim:'',...more});
+  const watch = more => call('POST','/api/friends/watch',{player:B,to:PA,game,version,solo,ticket,revision:0,key,...more});
+  await publish(1,{phase:'invalid',room:'KISA'});
+  assert.equal((await state(B)).friends[0].room,null);
+  await publish(2);
+  assert.equal((await watch({version:5})).status,409);
+  assert.equal((await watch({game:'myrskysaari',version:11})).status,409);
+  assert.equal((await watch()).status,200);
+  await publish(3,{room:'KISA',host,instance:solo,phase:'results'});
+  const [offer] = (await state(B)).friends;
+  assert.equal(offer.ready,true);
+  assert.equal(offer.room,null);
+  assert.deepEqual((await watch({resolve:true})).body,{room:'KISA',pid:PB});
+  const forwarded = [];
+  env.ROOMS = {idFromName:c=>c,get:()=>({fetch:r=>{
+    forwarded.push(new URL(r.url).searchParams);
+    return Response.json({});
+  }})};
+  const socket = more => call('GET','/api/rooms/KISA?'+new URLSearchParams({
+    game,v:version,key,expect:solo,pid:PB,to:PA,ticket,revision:0,approved:'forged',...more
+  }),undefined,{upgrade:'websocket'});
+  assert.equal((await socket({key:host})).status,409);
+  assert.equal((await socket()).status,200);
+  assert.equal(forwarded[0].get('approved'),host+':'+solo);
+  assert.ok(!forwarded[0].has('ticket'));
+  await watch({cancel:true});
+  assert.equal((await socket()).status,409);
+  await publish(4);
+  assert.equal((await watch({revision:1})).status,200);
+  await publish(5,{room:'KISA',host,instance:solo});
+  await call('DELETE','/api/friends',{player:B,pid:PA});
+  assert.equal((await socket({revision:1})).status,409);
+  assert.equal(forwarded.length,1);
+});
+
+test('missing catalogue cannot authorize a preview or downgrade an invitation', async () => {
+  const {player,ask,answer,call,state} = setup();
+  await player(A,'Aino'); await player(B,'Bertta'); await ask(A,PB); await answer(B,PA,true);
+  const data = {player:A,game:'kameleontti',version:6,room:'KISA',instance:A};
+  await call('POST','/api/presence',{...data,phase:'play',solo:A});
+  assert.equal((await state(B)).friends[0].room,null);
+  assert.equal((await call('POST','/api/invites',{...data,to:PB})).status,409);
+  assert.deepEqual((await state(B)).invites,[]);
 });

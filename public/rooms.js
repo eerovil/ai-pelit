@@ -287,6 +287,7 @@
   var localPlay = '', atResults = false, confirmed = false, previewView = false;
   var expected = new URLSearchParams(location.search).get('solo') || '';
   var invitation = new URLSearchParams(location.search).get('instance') || '', instance = '';
+  var previewRoom = false, seats = [], admission = 'ai-pelit:_huone:liity';
   var quick = false, pendingInvites = {}, opening = 0, sharing = '';
   function activityChanged() {
     var F = friendsLib();
@@ -324,11 +325,21 @@
     var u = new URL(net.code, API);
     u.protocol = u.protocol === 'https:' ? 'wss:' : 'ws:';
     var q = { key: myKey, name: myName(), watch: 1, lead: 1 };
-    if (GAME === 'myrskysaari' && [10, 11].includes(VERSION)) q.preview = 1;
+    if ((/* SOLO_PAIRS */ []).includes(GAME + '/' + VERSION)) {
+      q.preview = 1;
+      if (expected || invitation) { q.game = GAME; q.v = VERSION; }
+    }
     if (localPlay) { q.solo = localPlay; if (net.joined) q.resume = 1; }
     if (previousPlay) q.previous = previousPlay;
     if (invitation) q.invitation = invitation;
-    if (expected) q.expect = expected;
+    if (instance) q.rejoin = instance;
+    if (expected) {
+      q.expect = expected;
+      var attempt = sload(admission);
+      if (attempt && attempt.solo === expected) {
+        q.pid = attempt.pid; q.to = attempt.to; q.ticket = attempt.ticket; q.revision = attempt.revision;
+      }
+    }
     if (myFid && cleanName(load(NAME, ''))) q.fid = myFid;
     if (net.host) { q.host = '1'; q.game = GAME; q.v = VERSION; q.max = MAX; }
     u.search = new URLSearchParams(q);
@@ -401,7 +412,7 @@
     // A guest leaving a game played in turns mid-round keeps its seat (no bye): the room stays
     // full for a newcomer, so "Palaa kierrokseen" always gets back in (#297).
     if (net.host || !needs || !racing() || watchAs) sendRaw({ t: 'bye' });
-    confirmed = false; previousPlay = ''; expected = ''; invitation = ''; instance = ''; sharing = ''; clearTimeout(opening);
+    previewRoom = false; confirmed = false; previousPlay = ''; expected = ''; invitation = ''; instance = ''; sharing = ''; clearTimeout(opening);
     pendingInvites = {};
     net.on = false; net.ws = null; net.connected = false; clearTimeout(net.timer);
     if (ws) try { ws.close(1000, 'Poistui'); } catch (e) { /* gone */ }
@@ -438,7 +449,7 @@
     }
     if (m.t === 'peers') return onPeers(m);
     if (net.host) {
-      if (m.t === '_decision' && sharing && m.round === sharing) { sharing = ''; fire('peers', net.members.slice()); return; }
+      if (m.t === '_decision' && sharing && m.round === sharing) { sharing = ''; fire('peers', net.members.slice()); fire('shareFailed'); return; }
       if (m.t === 'hello') return onHello(m.from, !!m.w);
       if (m.t === '_got') return onGot(m.from, m.n);
       if (m.t && m.t.charAt(0) !== '_') fire('message', m, m.from);
@@ -548,6 +559,9 @@
         (!first && m.solo !== localPlay))) return leave('Yhteyttä peliin ei saatu.');
     if (expected && m.solo !== expected) return leave('Kierros on vaihtunut.');
     if (invitation && invitation !== m.instance) return leave('Kutsu on vanhentunut.');
+    previewRoom = !!(m.solo || m.first && !net.round);
+    if (expected) ssave(admission, null);
+    net.previewPlay = m.solo || net.previewPlay;
     instance = m.instance || m.solo || '';
     expected = ''; invitation = '';
     confirmed = true; clearTimeout(opening);
@@ -610,7 +624,7 @@
       beginRound(m.first.players, m.first.round);
       activityChanged();
     } else if (localPlay) {
-      if (sharing && reconnecting) sendRaw({t:'_share', solo:localPlay, round:sharing, ids:net.members.filter(function (p) {return p.on;}).map(function (p) {return p.id;})});
+      if (sharing && reconnecting) sendRaw({t:'_share', solo:localPlay, round:sharing, ids:seats});
       activityChanged();
     }
     if (missedHello && hostOn()) sayHello();
@@ -791,7 +805,7 @@
     if (watchers[id] === '') setTimeout(rewatch, 6000); // the result has shown for a moment
   }
 
-  function keepHere() { ssave(HERE, { game: GAME, v: VERSION, code: net.code, host: net.host, pub: net.pub }); }
+  function keepHere() { ssave(HERE, { instance:instance, play:expected || net.previewPlay, game: GAME, v: VERSION, code: net.code, host: net.host, pub: net.pub }); }
 
   // A public room is on the list while it waits in the room between rounds, its screen showing
   // on the host, not while the game's own end screen is up (the room adds: with space, and the
@@ -1927,7 +1941,7 @@
       if (message) el.err.textContent = message;
       var rows = navigator.onLine && F.state ? F.state.friends.filter(function (f) { return f.now && f.game; }) : [];
       var key = JSON.stringify(rows.map(function (f) {
-        return [f.pid, f.name, F.doing(f), f.game, f.version, f.solo, f.room, eligible(f)];
+        return [f.pid, f.name, F.doing(f), f.game, f.version, f.solo, f.phase, f.ready, f.room, eligible(f)];
       }));
       if (key === lastRows) return;
       lastRows = key;
@@ -2241,6 +2255,8 @@
     get isHost() { return net.on && net.host; },
     get joined() { return confirmed; },
     get inFrame() { return !!SHELL; },
+    get watchingSolo() { return previewRoom && !localPlay; },
+    get instance() { return instance; },
     get soloSession() { return localPlay; },
     get soloPhase() {
       if (net.on && net.members.length >= MOST) return 'full';
@@ -2277,7 +2293,8 @@
       var players = confirmed && localPlay && pickPlayers();
       if (!players) return false;
       sharing = hex(5);
-      sendRaw({t:'_share', solo:localPlay, round:sharing, ids:players.map(function (p) {return p.id;})});
+      seats = players.map(function (p) {return p.id;});
+      sendRaw({t:'_share', solo:localPlay, round:sharing, ids:seats});
       return true;
     },
     invite: function () {
@@ -2332,6 +2349,10 @@
     if (back && (back.game !== GAME || back.v !== VERSION)) back = null;
     if (q) history.replaceState(history.state, '', location.pathname);
     var handoff = sload(ISANTA, null);
+    if (back && back.instance && (!q || q.toUpperCase() === back.code) &&
+        (!expected || expected === back.play && !sload(admission)) && !invitation) {
+      instance = back.instance; expected = ''; net.previewPlay = back.play;
+    }
     if ((expected || invitation) && q && /^[A-Za-z]{4}$/.test(q)) return enter(q.toUpperCase(), false);
     if (q && /^[A-Za-z]{4}$/.test(q) && handoff && handoff.code === q.toUpperCase() &&
         handoff.at && Date.now() - handoff.at >= 0 && Date.now() - handoff.at < 60000) {

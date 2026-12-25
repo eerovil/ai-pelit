@@ -705,7 +705,7 @@
           friends.remove(f.pid).then(answered);
         });
         var game = gameOf(f.game);
-        if (joins.pending || !friends.canJoin(f, game && latest(game).n)) return friendRow(f, x);
+        if (joins.pending || !friends.canJoin(f, game && game.room && latest(game).n)) return friendRow(f, x);
         // The friend is in a room (#869): straight into it, to play or to watch until the next round.
         var go = el('button', { type: 'button', class: 'button friend-join', 'aria-label': 'Liity huoneeseen, jossa ' + f.name + ' on', text: 'Liity' });
         go.addEventListener('click', function () { joins.start(f); });
