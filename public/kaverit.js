@@ -173,6 +173,39 @@
     return '';
   }
 
+  // Hints carry no state. Recheck on open too, in case the change happened
+  // between the previous API read and registration on the relay.
+  function hints(recheck) {
+    var stream, address, timer;
+    function close() {
+      clearTimeout(timer);
+      timer = 0;
+      if (stream) stream.close();
+      stream = address = null;
+    }
+    function listen(key) {
+      if (document.hidden || !window.EventSource || !/^[a-f0-9]{32}$/.test(key)) return close();
+      if (address === key && stream.readyState !== 2) return;
+      close();
+      try {
+        var source = new EventSource(new URL('join/' + key, API).href);
+        stream = source;
+        address = key;
+        source.onopen = source.onmessage = function () {
+          if (source !== stream || document.hidden || timer) return;
+          timer = setTimeout(function () {
+            timer = 0;
+            if (source === stream && !document.hidden) recheck();
+          }, 75);
+        };
+      } catch (_) { close(); }
+    }
+    window.addEventListener('pagehide', close);
+    document.addEventListener('visibilitychange', function () { if (document.hidden) close(); });
+    return listen;
+  }
+
+  var hostHints = hints(function () { ping(true); });
   // ---- What this page plays, while it is on screen ----
   var here = location.pathname.match(/\/games\/([a-z0-9-]+)\/v(\d+)\//);
   var pingTimer = 0, toldRoom = '';
@@ -191,8 +224,8 @@
     var needsRoom = pilot && R && R.soloSession && R.soloPhase === 'play' && !roomNow();
     pingTimer = setTimeout(ping, needsRoom ? SOLO_PING_MS : PING_MS);
   }
-  function ping() {
-    clearTimeout(pingTimer);
+  function ping(hinted) {
+    if (hinted !== true) clearTimeout(pingTimer);
     if (!load(ON, false) || !load(K + 'id', '') || document.visibilityState === 'hidden' || !window.fetch) return;
     if (pilot && !publisher) {
       // Observe the previous foreground page before claiming its place.
@@ -213,15 +246,20 @@
       if (claim !== null) body.claim = claim;
       if (R && R.soloSession) { body.solo = R.soloSession; body.phase = R.soloPhase; }
     }
+    if (!body.solo || body.room || !['play','results'].includes(body.phase)) hostHints(null);
     call('POST', 'presence', body).then(function (r) {
       if (pilot && body.publisher === publisher && r.ok) claim = null;
-      if (body.solo && body.publisher === publisher && r.ok && (!r.body.publisher || r.body.publisher === publisher) &&
-          r.body.wanted === body.solo && R.soloSession === body.solo && (R.soloPhase === 'play' || R.soloPhase === 'results') &&
-          document.visibilityState === 'visible') R.openSolo(body.solo);
+      if (body.solo && body.publisher === publisher && body.seq === seq && r.ok &&
+          R.soloSession === body.solo && !document.hidden) {
+        var current = (!r.body.publisher || r.body.publisher === publisher) &&
+          (R.soloPhase === 'play' || R.soloPhase === 'results') && !roomNow();
+        hostHints(current && r.body.hint);
+        if (current && r.body.wanted === body.solo) R.openSolo(body.solo);
+      }
       if (r.status === 404) save(K + 'lahetetty', ''); // the server does not know this phone
       take(r, sent, order);
     });
-    schedulePing();
+    if (hinted !== true) schedulePing();
   }
   document.addEventListener('visibilitychange', function () {
     if (!document.hidden) return ping();
@@ -529,13 +567,19 @@
 
   function joinFlow(active, notify, render) {
     var friends = window.AiPelitKaverit;
-    // The host learns of a join request on its ordinary presence update. Only this
-    // page, still waiting for that very round, may act on the reply.
     var pendingWatch = null;
+    function waiting() {
+      return pendingWatch && pendingWatch.ready && active() && !document.hidden && Date.now() < pendingWatch.until;
+    }
+    var guestHints = hints(function () { if (waiting()) friends.refresh(); });
+    document.addEventListener('visibilitychange', function () {
+      if (waiting()) guestHints(pendingWatch.hint);
+    });
     function cancelWatch(note) {
       var w = pendingWatch;
       if (!w) return;
       pendingWatch = null;
+      guestHints(null);
       clearTimeout(w.timer);
       w.request.cancel();
       notify(note || '');
@@ -586,6 +630,8 @@
           render();
         } else {
           w.ready = true;
+          w.hint = r.body && r.body.hint;
+          if (waiting()) guestHints(w.hint);
           friends.refresh();
         }
       });
