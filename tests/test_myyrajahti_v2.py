@@ -6,7 +6,7 @@ import pytest
 from conftest import ROOT
 from test_rooms_lib import join, make_room, phones  # noqa: F401 (fixture)
 
-PATH = "myyrajahti/v1/"
+PATH = "myyrajahti/v2/"
 KEY = "ai-pelit:myyrajahti:paras"
 # The test runs the clock itself: no frame moves the round on.
 FREEZE = "cancelAnimationFrame(frameId); frame = () => {};"
@@ -40,6 +40,7 @@ def test_solo_from_shelf_to_second_round(site, page):
     page.goto(site.url)
     page.tap('.shelf-row[data-slug="myyrajahti"] a.play')
     page.wait_for_selector("#solo")
+    page.wait_for_function("!!window.AiPelitScores")
     submitted = page.evaluate("window.sent = []; AiPelitScores.submit = s => sent.push(s); sent")
     assert submitted == []
     solo(page)

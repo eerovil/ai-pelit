@@ -749,19 +749,22 @@ test('only the owner can resume a replay lost before acknowledgement', async () 
   assert.equal((await room.load()).instance,preview.solo);
 });
 
-test('Kameleontti binds an approved join and rejoin to one instance, retires an orphaned decision', async () => {
+for (const [game, v] of [['kameleontti',6], ['myyrajahti',2]])
+test(game + ' binds an approved join and rejoin to one instance, retires an orphaned decision', async () => {
   const {room,ctx,join} = setup();
-  const options = {...preview,game:'kameleontti',v:6};
-  assert.ok((await join(H,'A',true,'KISA',{...options,v:5})).refused);
+  const options = {...preview,game,v};
+  assert.ok((await join(H,'A',true,'KISA',{...options,v:v-1})).refused);
   const h = await join(H,'A',true,'KISA',options);
-  const guest = {game:options.game,v:6,preview:1,lead:1,expect:options.solo};
+  const guest = {game,v,preview:1,lead:1,expect:options.solo};
   assert.ok((await join(A,'B',false,'KISA',guest)).refused);
   guest.approved = H+':'+options.solo;
-  assert.ok((await join(A,'B',false,'KISA',{...guest,v:5})).refused);
+  assert.ok((await join(A,'B',false,'KISA',{...guest,v:v-1})).refused);
   const a = await join(A,'B',false,'KISA',guest);
   await room.webSocketMessage(h.server,JSON.stringify({t:'pic',pv:4}));
   assert.equal(a.server.last('pic').pv,4);
   assert.ok((await join(B,'C',false,'KISA',{preview:1,rejoin:options.solo})).refused);
+  await room.webSocketMessage(h.server,JSON.stringify({t:'s',round:options.solo,points:10}));
+  assert.equal(a.server.last('s').points,10);
   const start = {t:'_share',solo:options.solo,round:'1234567890',ids:[A,H]};
   await room.webSocketMessage(h.server,JSON.stringify({...start,ids:[A,A]}));
   assert.equal((await room.load()).solo,options.solo);

@@ -9,6 +9,13 @@
       "note": "Nuiji myyriä 40 sekuntia, yksin tai kavereiden kanssa.",
       "request": "Whack a mole tyylinen peli. Voisko jotenkin olla kans moninpeli",
       "issue": "eerovil/ai-pelit#897"
+    },
+    {
+      "n": 2,
+      "date": "2026-12-25",
+      "note": "Kaveri voi katsella yksinpeliäsi ja tulla mukaan seuraavalle kierrokselle.",
+      "request": "Part of #903: myyrajahti\n\n[Approved by the owner](https://github.com/eerovil/ai-pelit/issues/903#issuecomment-8069790777) for implementation. Follow the [implementation proposal](https://github.com/eerovil/ai-pelit/issues/903#issuecomment-8069763843). Implement M1 and M2 after faster friend-list updates (#906) are verified live. Report the live results on #903.\n\n**Chosen** — [Multiplayer games only](https://github.com/eerovil/ai-pelit/issues/903#issuecomment-8068803499). The first release is live. The owner selected Myyräjahti as the next game.\n\n**Assumed** — Myyräjahti is a useful next game because rounds last 40 seconds and multiplayer already shares the garden seed, clock, hits and scores. Use the shared spectator flow in its next immutable version. A friend watches a round started alone and plays the next round together. Preserve personal scores, offline play, ordinary rooms and solo replay if the viewer leaves. Test late join, missed hits, scoring, stale requests, reload, outage, ending at the join boundary and transition to two active players. Measure time to Liity, moving view and independent play through Kaverit, the in-game menu and room setup. No new hosting or spending.\n\n**Estimate** — 160–320 changed lines for this part. Both approved parts together 380–740, doubled excluding tests and docs. Report estimate changes to eerovil/ai-pelit#903. No wider rollout approved.",
+      "issue": "eerovil/ai-pelit#916"
     }
   ]
 }
