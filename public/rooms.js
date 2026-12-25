@@ -44,6 +44,13 @@
 // no results; its page loads anew when the watching ends, so nothing is left in the game's memory.
 // With more phones than seats (data-max), those who have played the most rounds in a row sit out.
 //
+// Who runs the round (#875): the host is not the room's maker for good. The room moves the crown
+// when the host leaves, stays away too long, or is clearly slower than another phone; it says so
+// in `peers`, and this file makes this phone the host or an ordinary player. Between rounds a game
+// notices nothing but `isHost`. During a round the round ends and a new one starts by itself,
+// unless the game gave carry({take, give}) and goes on with the same round. Each phone tells the
+// room what running the round on it would cost (`_fit`). "The crown" in docs/agents/rooms.md.
+//
 // The room page (#388): a phone in a room plays on /huone/ (public/huone/index.html), which stays
 // loaded while the game changes. This same file runs there with data-shell: it keeps the room's
 // WebSocket and the voice calls, and the game plays in a frame below the page's bar. Inside that
@@ -142,7 +149,7 @@
   };
   function put(m) { if (net.ws && net.ws.readyState === 1) net.ws.send(JSON.stringify(m)); }
   function sendRaw(m) {
-    if (watchAs && !/^(hello|bye|_rtc)$/.test(m.t)) return;
+    if (watchAs && !/^(hello|bye|_rtc|_fit|_quiet)$/.test(m.t)) return;
     put(m);
     if (!net.host || !m.to || m.t.charAt(0) === '_') return;
     if (m.to === askedFor) answered = true;
@@ -233,18 +240,23 @@
   // How many rounds in a row each phone has played (above 0) or sat out (below 0) in this room; kept
   // over a game switch. The longest without a seat gets one first, so nobody is left out for good.
   var STREAK = 'ai-pelit:_huone:putki';
+  function streaks() { var kept = sload(STREAK, null); return kept && kept.code === net.code ? kept : { code: net.code, n: {} }; }
+  // Every phone counts, so the next host knows them too (#875); a round is counted once.
+  function countRound(round, players) {
+    var kept = streaks(), next = {};
+    if (kept.round === round) return;
+    net.members.filter(function (m) { return m.on; }).forEach(function (m) {
+      var was = kept.n[m.id] || 0;
+      next[m.id] = players.some(function (p) { return p.id === m.id; }) ? Math.max(was, 0) + 1 : Math.min(was, 0) - 1;
+    });
+    ssave(STREAK, { code: net.code, n: next, round: round });
+  }
   function pickPlayers() {
-    var on = net.members.filter(function (m) { return m.on; });
-    var kept = sload(STREAK, null), n = kept && kept.code === net.code && kept.n || {}, next = {};
+    var on = net.members.filter(function (m) { return m.on; }), n = streaks().n;
     var order = on.filter(function (m) { return m.id !== net.me; })
       .sort(function (a, b) { return (n[a.id] || 0) - (n[b.id] || 0); }).slice(0, MAX - 1).map(function (m) { return m.id; });
     var players = on.filter(function (m) { return m.id === net.me || order.indexOf(m.id) >= 0; });
     if (players.length < MIN) return null;
-    on.forEach(function (m) {
-      var was = n[m.id] || 0;
-      next[m.id] = players.indexOf(m) >= 0 ? Math.max(was, 0) + 1 : Math.min(was, 0) - 1;
-    });
-    ssave(STREAK, { code: net.code, n: next });
     return players.map(function (m) { return { id: m.id, name: m.name }; });
   }
 
@@ -277,7 +289,7 @@
     }
     var u = new URL(net.code, API);
     u.protocol = u.protocol === 'https:' ? 'wss:' : 'ws:';
-    var q = { key: myKey, name: myName(), watch: 1 };
+    var q = { key: myKey, name: myName(), watch: 1, lead: 1 };
     if (myFid && cleanName(load(NAME, ''))) q.fid = myFid;
     if (net.host) { q.host = '1'; q.game = GAME; q.v = VERSION; q.max = MAX; }
     u.search = new URLSearchParams(q);
@@ -287,6 +299,7 @@
     ws.onopen = function () { if (net.ws === ws) { net.connected = true; listed = null; render(); } };
     ws.onmessage = function (e) {
       if (net.ws !== ws) return;
+      if (e.data === '_pong') return onPong();
       var m;
       try { m = JSON.parse(e.data); } catch (err) { return; }
       if (m && typeof m === 'object') onMessage(m);
@@ -316,6 +329,7 @@
     net.round = null; net.released = {}; net.owed = {}; net.got = {}; net.pz = []; net.played = false;
     net.result = ''; net.resultClass = ''; net.note = ''; lastPz = ''; net.rejoin = false;
     watchers = {}; canWatch = {}; clearTimeout(soon);
+    net.lead = false; lostEnd = ''; resetFit();
     voiceReset();
     if (rejoin) net.rejoin = true;
     show(true);
@@ -340,7 +354,8 @@
   function leave(why) {
     if (!net.on) return;
     var ws = net.ws;
-    if (net.host) sendRaw({ t: '_close' });
+    // The room goes on without its host when it can (#875); an older one closes for everybody.
+    if (net.host && !net.lead) sendRaw({ t: '_close' });
     // A guest leaving a game played in turns mid-round keeps its seat (no bye): the room stays
     // full for a newcomer, so "Palaa kierrokseen" always gets back in (#297).
     if (net.host || !needs || !racing() || watchAs) sendRaw({ t: 'bye' });
@@ -367,6 +382,7 @@
     if (m.t === '_rtc') return onRtc(m);
     if (m.t === 'you') {
       net.me = m.id; voiceAgain();
+      fresh = true; resetFit();
       if (net.host) { net.hostId = m.id; if (resumeStream) lastPz = ''; }
       else { net.listening = false; sayHello(); }
       return;
@@ -378,6 +394,7 @@
       if (m.t && m.t.charAt(0) !== '_') fire('message', m, m.from);
       return;
     }
+    fit.heard = Date.now();
     // The watched round is over: its end shows for a moment, and then this phone is back in the room.
     if (m.t === '_watchend') { if (watchAs && !watchOver) watchOver = setTimeout(reloadPage, 6000); return; }
     if (watchAs && (m.t === '_lobby' || m.t === '_wait' || (m.t === '_start' && m.round !== net.round.id))) return reloadPage();
@@ -388,7 +405,8 @@
       net.wait = false; net.listening = false;
       var stopped = m.stop && net.round && !net.round.over;
       if (net.round) { net.round = null; net.pz = []; net.result = ''; net.resultClass = ''; fire('lobby'); show(true); }
-      if (stopped) net.result = hostName() + ' lopetti kierroksen.';
+      if (m.moved) { net.result = CUT; net.resultClass = ''; }
+      else if (stopped) net.result = hostName() + ' lopetti kierroksen.';
       return render();
     }
     if (m.t === '_wait') { forgetAway(net.code); net.wait = true; net.listening = false; return render(); }
@@ -446,6 +464,7 @@
     var v = game.versions && game.versions[game.versions.length - 1];
     if (!v || (game.slug === GAME && v.n === VERSION)) return;
     ssave(ISANTA, { code: net.code, at: Date.now(), pub: net.pub });
+    tellFit(4);
     moveRoom(game.slug, v.n);
   }
   // Opt in for games that need a live state stream after both phones reconnect.
@@ -453,12 +472,25 @@
   var resumeStream = script.hasAttribute('data-resume-stream');
   function onPeers(m) {
     var missedHello = resumeStream && !net.host && net.joined && !net.listening && !hostOn();
+    var was = net.hostId;
     // A second peers message before the page has gone must not step back twice (#68).
     if (moving) return;
     net.members = Array.isArray(m.members) ? m.members : [];
     net.hostId = m.host;
     net.online = {};
     net.members.forEach(function (x) { if (x.on) net.online[x.id] = true; });
+    net.lead = !!m.lead;
+    // The room moved the crown (#875). A phone that gets it on another game's page goes to the
+    // room's game first, and is crowned there.
+    var mine = m.host === net.me, moved = net.joined && was && was !== m.host;
+    if (mine && !net.host) {
+      if (m.game && m.v && (m.game !== GAME || Number(m.v) !== VERSION)) return moveRoom(m.game, m.v);
+      promote(was, !!m.pub);
+      if (reloading) return;
+    } else if (!mine && net.host) demote();
+    else if (moved && isMember(m.host) && (racing() || net.wait || watchAs)) sayHello();
+    if (moved && isMember(m.host)) crownNote();
+    fresh = false;
     if (!net.joined) {
       // A room that does not say its game was made by a game from before this file (Kirkkis v2),
       // whose messages this game does not speak: leave it, and say why.
@@ -496,7 +528,136 @@
     if (missedHello && hostOn()) sayHello();
     fire('peers', net.members.slice());
     update();
+    if (net.lead && !fit.on) startFit();
   }
+
+  // ---- The crown moves (#875) ----
+  var CUT = 'Kierros keskeytyi, koska pelin pyörittäjä vaihtui.', NEXT = ' Uusi kierros alkaa…';
+  var carry = null; // the game's own way to go on with the same round: {take, give}
+  var fresh = false; // a new connection's first `peers` has not come yet
+  var lostEnd = ''; // a round that ended on the host before this one: nobody can send its result again
+  function promote(was, pub) {
+    net.host = true; net.pub = pub; net.listening = false;
+    watchers = {}; canWatch = {}; net.owed = {}; net.released = {}; net.pz = []; lastPz = ''; listed = null;
+    net.sent = Date.now(); // above every number the old host gave its deliver()ed messages
+    keepHere(); forgetAway(net.code);
+    if (watchAs) return reloadPage(); // back as the host, with nothing of the watched round
+    if (net.wait) return cutRound(); // the others play a round this phone knows nothing of
+    if (!net.round) return;
+    if (net.round.over) { lostEnd = net.round.id; return; }
+    var ids = false;
+    if (carry) try { ids = carry.take(was); } catch (e) { setTimeout(function () { throw e; }); }
+    if (!Array.isArray(ids)) return cutRound();
+    ids.forEach(function (id) { net.released[id] = true; });
+    // The computer has the old host's player until that phone says hello, at once if it is here.
+    if (inRound(was) && !net.released[was]) { net.released[was] = true; fire('continue', [was]); }
+  }
+  function cutRound() {
+    var had = !!net.round;
+    net.round = null; net.released = {}; net.wait = false;
+    sendRaw({ t: '_lobby', stop: true, moved: true });
+    if (had) fire('lobby');
+    // A match in turns, or a world that is this phone's own save, is not started unasked.
+    var auto = !needs && !OWN_WORLD.test(GAME);
+    net.result = auto ? CUT + NEXT : CUT; net.resultClass = '';
+    show(true);
+    clearTimeout(soon); backSoon = {};
+    if (!auto) return;
+    soon = setTimeout(startNow, 4000);
+  }
+  function demote() {
+    net.host = false; net.listening = false; choosing = false;
+    clearTimeout(soon); backSoon = {};
+    watchers = {}; canWatch = {}; net.owed = {}; net.released = {}; net.pz = [];
+    keepHere();
+    fit.told = null; tellFit(); // the room hears this phone again as a player
+    if (racing()) {
+      if (carry) try { carry.give(); } catch (e) { setTimeout(function () { throw e; }); }
+      else { net.round = null; fire('lobby'); net.result = CUT; net.resultClass = ''; show(true); }
+    }
+    // Not with the end screen up, unless this phone was away and may have missed a new round.
+    if (fresh || !net.round || !net.round.over) sayHello();
+  }
+  var crownEl = null, crownTimer = 0;
+  function crownNote() {
+    build();
+    if (!crownEl) { crownEl = document.createElement('div'); crownEl.id = 'aipr-crown'; document.body.appendChild(crownEl); }
+    crownEl.textContent = net.host ? '👑 Peli pyörii nyt sinun puhelimellasi' : '👑 Peliä pyörittää nyt ' + hostName();
+    crownEl.hidden = false;
+    clearTimeout(crownTimer);
+    crownTimer = setTimeout(function () { crownEl.hidden = true; }, 4000);
+  }
+
+  // What running the round on this phone would cost, in ms, smaller is better: the way to the room
+  // and back, and three frames. The room answers `_ping` by itself without waking up. Measured only
+  // in a room that can move the crown. The weights are guesses, not measured on phones.
+  var BEAT = 4000;
+  var OWN_WORLD = /^(palikkamaa|last-signal)$/; // the world is the host's own save: it stays there
+  var fit = { on: false, sent: [], rtt: [], frame: 0, cpu: 0, told: null, heard: 0, asked: 0, busy: false };
+  function resetFit() { fit.sent = []; fit.rtt = []; fit.told = null; fit.heard = Date.now(); }
+  function hidden() { return document.visibilityState === 'hidden'; }
+  function startFit() {
+    fit.on = true;
+    // Before the first round nothing heavy is drawn: a short calculation stands in for the frame.
+    var t = performance.now(), x = 1;
+    for (var i = 0; i < 1.5e6; i++) x = (x * 16807 + i) % 2147483647;
+    fit.cpu = Math.min(60, Math.max(16.7, 3 * (performance.now() - t) + (x < 0 ? 1 : 0)));
+    beat(); setTimeout(beat, 1000); setTimeout(beat, 2000);
+    setInterval(beat, BEAT);
+  }
+  function onPong() {
+    var at = fit.sent.shift();
+    if (at === undefined) return;
+    fit.rtt = fit.rtt.concat(performance.now() - at).slice(-8);
+    if (fit.rtt.length > 2) tellFit();
+  }
+  function cost() {
+    if (fit.rtt.length < 3) return 0;
+    var all = fit.rtt.slice();
+    if (fit.sent.length) all.push(Math.max(performance.now() - fit.sent[0], all[all.length - 1])); // a late answer counts already
+    all.sort(function (a, b) { return a - b; });
+    return Math.round(all[Math.round((all.length - 1) * 0.75)] + 3 * (fit.frame || fit.cpu));
+  }
+  // What a move would do right now (R in rooms/worker.js).
+  function moveNow() {
+    if (OWN_WORLD.test(GAME)) return 3;
+    if (racing()) return needs ? 3 : carry ? 2 : 1;
+    return net.round && !shown ? 5 : 0;
+  }
+  function tellFit(r) {
+    if (!net.lead || !net.on || !net.joined || !net.connected) return;
+    var m = { t: '_fit', ms: cost(), h: hidden() ? 1 : 0, w: net.wait || watchAs ? 1 : 0 }, old = fit.told;
+    if (net.host) m.r = r === undefined ? moveNow() : r;
+    var same = old && old.h === m.h && old.w === m.w && old.r === m.r;
+    if (same && Math.abs(m.ms - old.ms) <= Math.max(20, 0.3 * old.ms)) return;
+    fit.told = m;
+    sendRaw(m);
+  }
+  function beat() {
+    if (!net.lead || !net.on || !net.connected || !net.ws || hidden()) return;
+    if (net.ws.readyState === 1) { fit.sent = fit.sent.concat(performance.now()).slice(-20); net.ws.send('_ping'); }
+    sampleFrames();
+    tellFit();
+    // Nothing from the host for a while: the room looks whether its phone is still awake.
+    var now = Date.now(), quiet = racing() ? 8000 : 30000;
+    if (!net.host && now - fit.heard >= quiet && now - fit.asked >= quiet) { fit.asked = now; sendRaw({ t: '_quiet' }); }
+  }
+  function sampleFrames() {
+    if (fit.busy || !racing() || shown) return;
+    var n = 0, from = 0;
+    fit.busy = true;
+    requestAnimationFrame(function f(t) {
+      if (!n) from = t;
+      if (n++ < 40 && fit.busy) return requestAnimationFrame(f);
+      if (fit.busy && racing()) fit.frame = (t - from) / 40;
+      fit.busy = false;
+    });
+  }
+  document.addEventListener('visibilitychange', function () {
+    fit.busy = false; fit.sent = [];
+    tellFit();
+    if (!hidden()) beat();
+  });
 
   // ---- On the host ----
   // A phone connected (again): one in the round gets the round as it is, and anything delivered
@@ -508,7 +669,7 @@
     if (backSoon[id]) { delete backSoon[id]; if (!Object.keys(backSoon).length) startNow(); }
     var owed = net.owed[id] || [], started = {}, cur = net.round && net.round.id;
     sendRaw({ t: '_pz', to: id, names: waitingFor() });
-    if (!net.round) { sendRaw({ t: '_lobby', to: id }); return; }
+    if (!net.round || (net.round.over && net.round.id === lostEnd)) { sendRaw({ t: '_lobby', to: id }); return; }
     function resend(o) {
       if (!started[o.round]) {
         started[o.round] = true;
@@ -549,7 +710,7 @@
     var want = net.pub && !racing() && shown;
     if (want === listed && (!want || Date.now() - listedAt < 60e3)) return;
     listed = want; listedAt = Date.now();
-    sendRaw({ t: '_list', on: want });
+    sendRaw({ t: '_list', on: want, pub: net.pub });
   }
 
   function startRound() {
@@ -559,6 +720,7 @@
     clearTimeout(soon); backSoon = {}; watchers = {};
     choosing = false;
     net.round = { id: hex(5), players: players, over: false };
+    countRound(net.round.id, players);
     net.released = {}; net.pz = []; net.played = true; net.result = '';
     sendRaw({ t: '_start', round: net.round.id, players: players, over: false });
     show(false);
@@ -599,11 +761,13 @@
   function startNow() {
     clearTimeout(soon); backSoon = {};
     if (net.on && net.host && !net.round && shown) startRound();
+    if (!net.round && net.result === CUT + NEXT) { net.result = CUT; render(); } // nobody to play with yet
   }
 
   // ---- On a guest ----
   function onStart(m) {
     if (!Array.isArray(m.players)) return;
+    if (!m.over) countRound(String(m.round), m.players);
     if (!m.players.some(function (p) { return p.id === (watchAs || net.me); })) {
       // A round without this phone (no seat was left): it asks to watch once the round is going.
       if (!m.over) {
@@ -640,6 +804,7 @@
   }
   function update() {
     if (net.host && net.on) { tellPause(); tellList(); }
+    tellFit();
     voiceSync();
     render();
   }
@@ -1225,6 +1390,8 @@
     '#aipr-inv li small{display:block;font-size:13px;font-weight:600;color:#8a7658}',
     '#aipr-inv li button{font-size:15px;padding:7px 12px;flex:none}',
     '#aipr-watch{position:fixed;left:50%;transform:translateX(-50%);z-index:2147483641;box-sizing:border-box;max-width:calc(100vw - 20px);display:flex;align-items:center;gap:10px;padding:6px 14px;border-radius:16px;background:rgba(30,20,40,.85);color:#fff;text-align:center;font:700 14px/1.3 system-ui,sans-serif;touch-action:manipulation}',
+    '#aipr-crown{position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top,0px) + 50px);z-index:2147483641;box-sizing:border-box;width:max-content;max-width:calc(100vw - 20px);padding:7px 14px;border-radius:16px;background:rgba(30,20,40,.88);color:#fff;text-align:center;font:700 14px/1.3 system-ui,sans-serif;pointer-events:none}',
+    '#aipr-crown[hidden]{display:none}',
     '#aipr-watch[hidden],#aipr-watch [hidden]{display:none}',
     '#aipr-watch small{display:block;font-weight:600;font-size:12px;opacity:.85}',
     '#aipr-watch.me{bottom:calc(env(safe-area-inset-bottom,0px) + 10px);width:max-content;pointer-events:none}',
@@ -1361,6 +1528,7 @@
     render();
     readList();
     tellList();
+    tellFit();
   }
 
   function render() {
@@ -1411,7 +1579,7 @@
         : online === MOST && MAX === MOST ? MAX + ' pelaajaa – huone on täynnä.'
         : online === MAX ? MAX + ' pelaajaa. Seuraavat pääsevät katsomaan.'
         : online + ' paikalla – ' + MAX + ' pelaa kerrallaan, muut katsovat.';
-    } else info = net.wait ? 'Kierros on käynnissä – pääset mukaan seuraavaan.' : 'Huoneen tekijä valitsee seuraavan pelin. Odotetaan, että ' + hostName() + ' aloittaa kierroksen…';
+    } else info = net.wait ? 'Kierros on käynnissä – pääset mukaan seuraavaan.' : hostName() + ' valitsee seuraavan pelin ja aloittaa kierroksen…';
     if (net.note) info += ' ' + net.note;
     el.info.textContent = info;
     el.pubRow.hidden = !net.host;
@@ -1657,6 +1825,7 @@
     };
     ws.onmessage = function (e) {
       if (sh.ws !== ws) return;
+      if (e.data === '_pong') { if (sh.v) vsend(sh.v, e.data); return; } // the game measures (#875)
       var m;
       try { m = JSON.parse(e.data); } catch (err) { return; }
       if (!m || typeof m !== 'object') return;
@@ -1853,6 +2022,12 @@
     // Then the round waits only for those, a phone that leaves keeps its player, the host's
     // button is "Ohita vuoro" and fires 'skip' (ids), and the phone can come back to the round.
     turns: function (fn) { needs = typeof fn === 'function' ? fn : null; },
+    // The crown moves during a round (#875) and the game goes on with it. take(oldHostId), on the
+    // phone that is now the host: build what a host keeps from the last state heard, and return the
+    // ids the computer plays, or false when it cannot (the round then ends and a new one starts).
+    // 'continue' for the old host's player and a 'hello' from every phone follow. give(), on the
+    // old host when it hears of it: from now on a guest, waiting for the new host's state.
+    carry: function (o) { carry = o && o.take && o.give ? o : null; },
     // Host: the players the computer moves now (let go with "Jatka ilman heitä", or left the room).
     isReleased: function (id) { return !!net.released[id]; },
     // Voice (#322): whether it is on on this phone, this phone talking, who is heard now, and how

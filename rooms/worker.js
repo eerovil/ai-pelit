@@ -7,8 +7,8 @@ import { WorldSession } from './unohdetut.js';
 // key, sent back to it alone as {t: 'you', id}, and everyone else knows it only by that id. So
 // nobody can take another phone's place (or the host's) by copying an id from `peers`.
 //
-// The room is only a relay with a member list. The phone that made the room (the host) runs the
-// game; the room passes the host's messages on to the others (all of them, or the one named in
+// The room is only a relay with a member list. One phone, the host (at first the one that made
+// the room), runs the game; the room passes the host's messages on to the others (all of them, or the one named in
 // `to`), and everyone else's messages to the host, with `from` set to the sender's id. Whenever
 // someone comes or goes, everyone gets {t: 'peers', host, members: [{id, name, on}]}.
 //
@@ -36,6 +36,17 @@ import { WorldSession } from './unohdetut.js';
 // Friends (#324): a phone with a nickname joins with `fid`, its public friend id (a hash of its
 // secret player id, server/api.js pidOf), and the room sends it with that member in `peers`, so
 // the others can ask it to be their friend. A join without it is as before.
+//
+// The crown (#875): `room.host`, the phone that runs the round, is not the room's maker for good.
+// The room alone decides who it is, and moves it when the host leaves, stays away too long, or is
+// clearly slower than another phone. Only for pages that know how (`lead=1` in the join, the host's
+// and the new one's). Those answer to three messages of their own, never passed on:
+//   {t: '_fit', ms, h, w, r}  what running the round on this phone would cost (ms, smaller is
+//                             better), h: its page is hidden, w: it has no seat in the round, and
+//                             from the host r: what a move would do right now (R below)
+//   {t: '_quiet'}             a guest hears nothing: look whether the host is still there
+// and `_ping`, which Cloudflare answers with `_pong` without waking the room; its time also tells
+// a host whose phone froze with the connection still open.
 
 const CODE = /^[A-Z]{4}$/;
 const KEY = /^[a-f0-9]{32}$/;
@@ -48,6 +59,23 @@ export const LOBBY = 'lobby'; // the name of the object that keeps the list of p
 export const LISTED_FOR = 3 * 60e3; // the host refreshes its listing every minute (public/rooms.js)
 const LISTED_MOST = 10;
 const LISTED_ALL = 30; // the shelf's list of every game's public rooms (#203)
+// What moving the crown would do right now, as the host says it (#875).
+export const R = {
+  LOBBY: 0, // the room screen: nothing is lost
+  ROUND: 1, // the round would end
+  CARRY: 2, // the round goes on from another phone
+  KEEP: 3, // never while the host is away: a game in turns waits, or the world is the host's own save
+  MOVING: 4, // the host is changing the game
+  OVER: 5, // the end screen is up
+};
+// How long the host may be away: short when the round goes on, long when it would be lost or the
+// host may only be sending the invitation. The limits below are guesses, not measured (#875).
+export const AWAY = 30e3;
+export const AWAY_CARRY = 10e3;
+export const SILENT = 12e3; // three missed `_ping`s: the phone is asleep behind an open connection
+export const SETTLED = 60e3; // a better phone takes over at most this often
+// The host must cost this many times the best phone, and this many ms more.
+const WORSE = { [R.LOBBY]: [1.5, 60], [R.CARRY]: [2, 150] };
 
 // A phone's public id: the first 32 hex digits of SHA-256 of its secret key.
 export async function publicId(key) {
@@ -74,7 +102,10 @@ export class Room {
   constructor(ctx, env) {
     this.ctx = ctx;
     this.env = env;
-    this.room = undefined; // {host, members: {id: name}, fids?: {id: fid}, code, game?, v?, max?, listed?, told?}, read from storage on first use
+    // {host, members: {id: name}, fids?: {id: fid}, code, game?, v?, max?, listed?, told?, watch?,
+    //  lead?, r?, pub?, awayAt?, movedAt?}, read from storage on first use
+    this.room = undefined;
+    if (ctx.setWebSocketAutoResponse) ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('_ping', '_pong'));
   }
 
   async load() {
@@ -110,14 +141,17 @@ export class Room {
     if (request.headers.get('upgrade') !== 'websocket') return new Response('websocket only', { status: 426 });
     const code = (url.pathname.split('/').pop() || '').toUpperCase();
     const key = url.searchParams.get('key') || '', name = cleanName(url.searchParams.get('name'));
-    const wantsHost = url.searchParams.get('host') === '1';
+    let wantsHost = url.searchParams.get('host') === '1';
     const fid = url.searchParams.get('fid') || '';
-    const watch = url.searchParams.get('watch') === '1';
+    const watch = url.searchParams.get('watch') === '1', lead = url.searchParams.get('lead') === '1';
     if (!CODE.test(code) || !KEY.test(key) || !name) return new Response('bad code, key or name', { status: 400 });
     const id = await publicId(key);
 
     let room = await this.load();
     const open = this.open();
+    // The crown moved while this phone was away: its page still asks to be the host, and it comes
+    // back as a player (#875).
+    if (wantsHost && lead && room && room.host !== id && Object.hasOwn(room.members, id)) wantsHost = false;
     if (wantsHost && (!room || (room.host !== id && !open.length))) {
       // A new room, or one everyone has left. `told` makes it clear any old listing of this code.
       room = { host: id, members: {}, code, told: true, ...gameOf(url.searchParams) };
@@ -135,7 +169,7 @@ export class Room {
     } else if (!room) {
       return refuse(4004, 'Huonetta ei löydy');
     }
-    if (wantsHost) room.watch = watch;
+    if (wantsHost) { room.watch = watch; room.lead = lead; }
     // More phones than the game has seats: those without one watch the round (#869), when both the
     // host's page and this one know how. An older page is refused as before.
     const seats = room.watch && watch ? MOST_PLAYERS : room.max || MAX_PLAYERS;
@@ -146,15 +180,16 @@ export class Room {
     room.fids = room.fids || {};
     if (KEY.test(fid)) room.fids[id] = fid; else delete room.fids[id];
     await this.store(room);
-    await this.ctx.storage.deleteAlarm();
 
     // The same phone again (a reload, a new connection): only the newest socket stays.
     for (const o of open) if (o.id === id) try { o.ws.close(4000, 'Avattu toisaalla'); } catch (e) { /* gone */ }
 
     const pair = new WebSocketPair();
     this.ctx.acceptWebSocket(pair[1]);
-    pair[1].serializeAttachment({ id, host: id === room.host });
+    pair[1].serializeAttachment({ id, lead, at: Date.now() });
     send(pair[1], JSON.stringify({ t: 'you', id }));
+    await this.ctx.storage.deleteAlarm(); // an empty room's; settle() sets its own again
+    await this.settle();
     await this.peers();
     await this.tell();
     return new Response(null, { status: 101, webSocket: pair[0] });
@@ -181,15 +216,29 @@ export class Room {
         await this.ctx.storage.deleteAlarm();
         await this.ctx.storage.deleteAll();
       } else {
+        await this.settle(ws); // the host left: the next one before anyone hears of it
         await this.peers(ws);
         await this.tell(ws);
-        await this.maybeEmpty(ws);
       }
       return;
     }
+    if (msg.t === '_fit' || msg.t === '_quiet') { // #875
+      if (msg.t === '_fit') {
+        const ms = Number.isFinite(msg.ms) && msg.ms > 0 ? Math.min(1e5, Math.round(msg.ms)) : 0;
+        // A former host's page says `r` until it has heard that it is a player.
+        ws.serializeAttachment({ ...me, ms, h: msg.h === 1, w: msg.w === 1, was: !!me.was && msg.r !== undefined });
+        if (me.id === room.host && Object.values(R).includes(msg.r) && room.r !== msg.r) {
+          room.r = msg.r;
+          await this.store(room);
+        }
+      }
+      if (await this.settle()) { await this.peers(); await this.tell(); }
+      return;
+    }
     if (msg.t === '_list') { // the host lists its room, or takes it off the list
-      if (!me.host) return;
+      if (me.id !== room.host) return;
       room.listed = msg.on === true;
+      room.pub = msg.pub === true; // the switch itself, for the next host (#875)
       await this.store(room);
       await this.tell();
       return;
@@ -202,36 +251,103 @@ export class Room {
       for (const o of open) if (o.id === msg.to) send(o.ws, text);
       return;
     }
-    if (me.host) {
+    if (me.was) return; // still the round of a host that is one no more (#875)
+    if (me.id === room.host) {
       for (const o of open) if (o.id !== me.id && (!msg.to || o.id === msg.to)) send(o.ws, data);
     } else {
       msg.from = me.id;
       const text = JSON.stringify(msg);
-      for (const o of open) if (o.host) send(o.ws, text);
+      for (const o of open) if (o.id === room.host) send(o.ws, text);
     }
   }
 
   async webSocketClose(ws) {
+    await this.settle(ws);
     await this.peers(ws);
     await this.tell(ws);
-    await this.maybeEmpty(ws);
   }
 
   async webSocketError(ws) {
     await this.webSocketClose(ws);
   }
 
-  async maybeEmpty(closing) {
-    if (await this.load() && !this.open(closing).length) await this.ctx.storage.setAlarm(Date.now() + IDLE);
+  // One alarm for two things: an empty room is forgotten, and a host away too long is replaced.
+  async alarm() {
+    const room = await this.load();
+    if (this.open().length) {
+      if (await this.settle()) { await this.peers(); await this.tell(); }
+      return;
+    }
+    if (room && room.awayAt) { await this.settle(); return; } // emptied while waiting for the host
+    if (room) await this.tell(null, true);
+    this.room = null;
+    await this.ctx.storage.deleteAll();
   }
 
-  async alarm() {
-    if (!this.open().length) {
-      const room = await this.load();
-      if (room) await this.tell(null, true);
-      this.room = null;
-      await this.ctx.storage.deleteAll();
+  // When this phone was last heard from.
+  heard(o) {
+    const t = this.ctx.getWebSocketAutoResponseTimestamp && this.ctx.getWebSocketAutoResponseTimestamp(o.ws);
+    return Math.max(o.at || 0, t ? +t : 0);
+  }
+
+  gone(o, now) {
+    return !o || !!o.h || now - this.heard(o) > SILENT;
+  }
+
+  // Who runs the round (#875): looks at the phones here now and moves the crown if it is time.
+  // Called whenever something it looks at may have changed; `closing` is a socket closing just now.
+  // Answers whether the crown moved; the caller then tells everyone.
+  async settle(closing) {
+    const room = await this.load();
+    if (!room) return false;
+    const now = Date.now(), open = this.open(closing);
+    const here = async () => { if (room.awayAt) { delete room.awayAt; await this.store(room); await this.ctx.storage.deleteAlarm(); } };
+    if (!open.length) {
+      await here();
+      await this.ctx.storage.setAlarm(now + IDLE);
+      return false;
     }
+    if (!room.lead) return false;
+    const left = !Object.hasOwn(room.members, room.host), host = open.find((o) => o.id === room.host);
+    // The best first: one with a seat in the round, then the cheapest; a missing number is last.
+    const able = open.filter((o) => o.lead && o.id !== room.host && Object.hasOwn(room.members, o.id))
+      .sort((a, b) => !!a.w - !!b.w || (a.ms || 1e9) - (b.ms || 1e9));
+    const best = able.find((o) => !this.gone(o, now)) || (left && able[0]);
+    if (left) return best ? this.crown(room, best.id, now) : false;
+    if (this.gone(host, now)) {
+      if (room.r === R.KEEP) return false;
+      const since = room.awayAt || (host && !host.h ? this.heard(host) : now);
+      const due = since + (room.r === R.CARRY ? AWAY_CARRY : AWAY);
+      // Nobody awake to take it: looked at again when one of them wakes up.
+      if (now >= due && best) return this.crown(room, best.id, now);
+      if (room.awayAt !== since) { room.awayAt = since; await this.store(room); }
+      if (now < due) await this.ctx.storage.setAlarm(due);
+      return false;
+    }
+    await here();
+    const limit = WORSE[room.r];
+    if (!limit || !best || !best.ms || !host.ms || now - (room.movedAt || 0) < SETTLED) return false;
+    if (room.r === R.CARRY && best.w) return false;
+    if (host.ms < best.ms * limit[0] || host.ms - best.ms < limit[1]) return false;
+    // An older page would not follow a move it did not need. In a public room the faster phone may
+    // be a stranger's, and the crown is also the room's controls.
+    if (room.pub || !open.every((o) => o.lead)) return false;
+    return this.crown(room, best.id, now);
+  }
+
+  async crown(room, id, now) {
+    for (const o of this.open()) {
+      if (o.id !== room.host && !o.was) continue;
+      const { ws, ...att } = o;
+      ws.serializeAttachment({ ...att, was: o.id !== id });
+    }
+    room.host = id;
+    room.movedAt = now;
+    room.listed = false; // the new host lists it again
+    delete room.awayAt;
+    await this.store(room);
+    await this.ctx.storage.deleteAlarm();
+    return true;
   }
 
   // Tells everyone who is in the room and who is connected right now. After hibernation the
@@ -245,6 +361,8 @@ export class Room {
       host: room.host,
       ...(room.game ? { game: room.game } : {}),
       ...(room.v ? { v: room.v } : {}),
+      ...(room.lead ? { lead: 1 } : {}),
+      ...(room.lead && room.pub ? { pub: 1 } : {}),
       members: Object.entries(room.members).map(([id, name]) => ({
         id, name, on: on.has(id), ...(room.fids && room.fids[id] ? { fid: room.fids[id] } : {}),
       })),
@@ -267,7 +385,7 @@ export class Room {
       const lobby = this.env.ROOMS.get(this.env.ROOMS.idFromName(LOBBY));
       await lobby.fetch(new Request('https://rooms/lobby', { method: 'POST', body: JSON.stringify({ code: room.code, entry }) }));
     } catch (e) { return; /* the list is an extra; it catches up on the next refresh */ }
-    if (room.told !== listed && !gone) { room.told = listed; await this.store(room); }
+    if (room.told !== listed && !gone && this.room === room) { room.told = listed; await this.store(room); }
   }
 
   // The list of public rooms (only in the LOBBY object): POST {code, entry} from a room puts it on
