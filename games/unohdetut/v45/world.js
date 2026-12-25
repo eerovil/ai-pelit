@@ -299,11 +299,14 @@ function strike(g, h) {
   }
   if(!g.predict) g.contact?.(h.x,h.z,HERO.reach+.15*reach);
   const last = h.combo === 2;
+  // A stagger from this swing must not shield another direct target of it.
+  const ready=last || h.attack.antler ? new Set(g.foes.filter(f=>!(f.resist>0))) : null;
   for (const f of g.foes) {
     const dx = f.x - h.x, dz = f.z - h.z, d = Math.hypot(dx, dz);
     if (!Land.permits(g,f) || d - KIND[f.kind].r > HERO.reach + .15*reach) continue;
     const off = Math.abs(Math.atan2(Math.sin(Math.atan2(dx, dz) - h.a), Math.cos(Math.atan2(dx, dz) - h.a)));
     if (!(last && fx===1) && off > 1.25 && d > KIND[f.kind].r + 0.5) continue;
+    if(f.resist>0 && ready?.has(f) && f.st!=='stun') f.resist=0;
     hurtFoe(g, f, damage * Saga.multiplier(kind,last), dx / (d || 1), dz / (d || 1), last ? 1.1 : 0.5, h.id,g.q,h.swingId,undefined,undefined,undefined,h.attack.antler);
     if(last && fx===2) hurtFoe(g,f,damage*.6,0,0,0,h.id,g.q,h.swingId);
     if (g.fire) h.word = Math.min(HERO.words, h.word + 0.12);

@@ -551,3 +551,20 @@ test('v45 A1 a sword throw and a lethal flight each reach both phones once',()=>
     assert.deepEqual(events(b),[]);
   }
 });
+
+test('v45 A2 one finisher throws both wolves in line regardless of list order',()=>{
+  for(const reversed of [false,true]) for(const protectedFar of [false,true]) {
+    const {w,join}=setup(),p=join('sword');
+    at(p,mid(8),mid(-2));
+    run(w,1);
+    const wolves=[1.2,2.5].map(d=>Object.assign(newFoe('susi',p.h.x+d,p.h.z),
+      {st:'wind',t:.9,hp:500}));
+    if(protectedFar) wolves[1].resist=2;
+    w.place('maa').foes=reversed?[...wolves].reverse():wolves;
+    p.h.combo=1; p.h.comboT=.7;
+    w.command(p,{tap:true,press:1});
+    run(w,8);
+    for(const wolf of wolves) assert.ok(wolf.hp>0 && wolf.hp<500);
+    assert.deepEqual(wolves.map(f=>f.x>f.x0),[true,!protectedFar]);
+  }
+});
