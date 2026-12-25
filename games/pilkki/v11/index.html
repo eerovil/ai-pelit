@@ -69,12 +69,15 @@
     Kalat näkyvät vain tutkalla, ja eri kalat syövät eri syöttiä. Varo haukea: sen hampaat katkaisevat kireän siiman.</p>
   <p class="help short">Napauta jäätä: kävele. Pyöritä sormella: kairaa. Vedä alas: laske pilkki. Napauta rytmissä. Vetäise, kun kala näykkää: silloin se tarttuu. Pidä sormi ruudulla: kelaa, mutta päästä irti, kun siima kiristyy.</p>
 </div>
-<script src="../../../rooms.js" data-game="pilkki" data-min="2" data-max="8"></script>
+<script src="../../../rooms.js" data-game="pilkki" data-resume-stream data-min="2" data-max="8"></script>
 <!-- v4 (#337): aanet-4, without the crowd sounds (applause, shouting, "ooh", the cheer)
      and with the loudest sounds quieter -->
 <!-- v6 (#355): aanet-5, where the sounds Eero found too loud are softer or swapped for softer ones -->
 <script src="../../../lib/aanet-5/aanet.js"></script>
 <!-- v7 (#536): the friends on the ice glide between the spots their phones send -->
+<script src="../../../lib/pelikaverit-1/menu.js"></script>
+<script src="../../../lib/vuorokaverit-2/view.js"></script>
+<script src="watch.js"></script>
 <script src="../../../lib/sulava-1/sulava.js"></script>
 <script>
 'use strict';
@@ -90,7 +93,7 @@ function load(k, d) { try { const v = localStorage.getItem(KEY + k); return v ==
 function save(k, v) { try { localStorage.setItem(KEY + k, JSON.stringify(v)); } catch (e) {} }
 let level = load('taso', 1), best = load('ennatys', 0), biggest = load('suurin', null);
 // The level is saved from the start, so the high-score list shows it even before a first win.
-save('taso', level);
+if (!R.inFrame && !new URLSearchParams(location.search).has('huone')) save('taso', level);
 let kisat = load('kisat', { pelatut: 0, voitot: 0 }), friends = load('kaverit', { kisat: 0, voitot: 0 }), caughtAll = load('kalat', {});
 
 const CONTEST = 300;           // seconds in a contest
@@ -632,6 +635,7 @@ function newRival(name, a) { const [px, py] = shorePoint(a); return { name, g: 0
 const hole = (px, py, by, known) => ({ x: px, y: py, depth: depthAt(px, py), known: !!known || radar !== 'ei', drilled: true, by });
 
 function newContest(resume) {
+  save('taso', level);
   net = { on: false, round: '', setup: null, board: {}, sendT: 0, meT: 0, pT: 0, away: [], closing: 0, claims: {}, pending: {}, pSeq: 0, pReceived: 0, parts: null, glide: {}, atT: 0, stillT: 0 };
   menu.classList.add('hidden');
   seed = resume ? resume.seed : Math.floor(Math.random() * 1e9);
@@ -726,12 +730,13 @@ function pickBait(k) {
 }
 // The contest alone is kept every couple of seconds, so a reload or a trip to the shelf does not lose it.
 function keepContest() {
-  if (net.on || !playing()) return;
+  if (net.on || fishingView.viewing || !playing()) return;
   save(SAVE, { v: 2, left: Math.round(left), g: myG, n: myN, big: myBig, me: [r1(me.x), r1(me.y)], holes: holes.map(h => [r1(h.x), r1(h.y), h.known ? 1 : 0]), seed, lv: level,
     riv: rivals.map(r => [r.g, r.n, r1(r.x), r1(r.y), r.holes.map(h => [r1(h.x), r1(h.y)])]), pond: pondSave() });
 }
 
 function update(dt) {
+  if (fishingView.viewing) return;
   tick(dt);
   if (!playing()) return;
   if (net.on && R.paused) return;
@@ -835,7 +840,7 @@ function bottom() {
   if (!spot.known && jigD >= spot.depth - 0.12) { spot.known = true; say('Pohja ' + String(spot.depth).replace('.', ',') + ' m', '#fff'); }
 }
 // The beat follows the fish the jig is working on, or a middle pace while none looks.
-function period() { return target ? SPECIES[target.sp].tempo : 0.75; }
+function period() { return fishingView.viewing ? fishingView.tempo : target ? SPECIES[target.sp].tempo : 0.75; }
 function twitch() {
   if (phase !== 'jig' || jigD < 0.3) return;
   const P = period(), fr = beat - Math.floor(beat), err = Math.min(fr, 1 - fr) * P, since = playT - lastTwitch;
@@ -1035,7 +1040,7 @@ function cpuAnglers(dt) {
 
 // The standings: name, catch, fish, and whether it is this phone.
 function standings() {
-  if (!net.on) return [{ name: 'Sinä', g: myG, n: myN, me: true }, ...rivals.map(r => ({ name: r.name, g: r.g, n: r.n }))].sort(byCatch);
+  if (!net.on) return [{ name: fishingView.viewing ? 'Kaveri' : 'Sinä', g: myG, n: myN, me: true }, ...rivals.map(r => ({ name: r.name, g: r.g, n: r.n }))].sort(byCatch);
   return roomStandings(net.setup ? net.setup.players : [], net.board);
 }
 const byCatch = (a, b) => b.g - a.g || b.n - a.n;
@@ -1060,6 +1065,7 @@ function endContest() {
   phase = 'done';
   save(SAVE, null);
   const st = standings(), place = st.findIndex(s => s.me) + 1;
+  fishingView.finish(place + '. sija · ' + kg(myG) + ' · ' + myN + ' kpl');
   kisat.pelatut++;
   if (place === 1 && myG > 0) { kisat.voitot++; level++; save('taso', level); }
   save('kisat', kisat);
@@ -1162,8 +1168,10 @@ function finish(m) {
   R.backToRoom((place === 1 && myG > 0 ? 'Voitit! 🏆 ' : place + '. sija · ') + kg(myG) + ' · ' + top, place === 1 && myG > 0 ? 'win' : 'lose');
 }
 
+const fishingView = installFishingView();
 R.on('start', s => {
   menu.classList.add('hidden');
+  if (fishingView.viewing) return;
   if (s.over) { net.round = s.round; net.on = false; phase = 'room'; return; }
   if (!R.isHost) { if (s.round !== net.round) { phase = 'wait'; net.on = false; } return; }
   const setup = setupFor(s.round, s.players);
@@ -1172,6 +1180,7 @@ R.on('start', s => {
   S.play('pilli', { vol: 0.5 });
 });
 R.on('message', (m, from) => {
+  if (fishingView.viewing || R.soloSession || R.watchingSolo) return;
   if (R.isHost) {
     if (m.t === 'me' && net.on && m.round === net.round && net.setup && net.setup.players.some(p => p.id === from)) {
       // A guest's catch is only what the host accepted (hostFish()); its own message says where it is
@@ -1240,7 +1249,7 @@ function resize() {
   iceY = safeT + (wide ? 104 : 54 + Math.max(96, H * 0.16));
   holeX = wide ? Math.max(safeL + 210, safeL + (W - safeL - safeR) * 0.3) : W * 0.6;
   waterTop = iceY + 16;
-  meterY = H - safeB - (wide ? 22 : 40);
+  meterY = H - safeB - (fishingView.viewing ? 78 : wide ? 22 : 40);
   waterBot = meterY - (wide ? 44 : 56);
   mPx = Math.min(46, (wide ? W * 0.5 : W) / 9.5);
   // At the hole: upright the buttons sit in the sky left of the angler, sideways in the lower left corner.
@@ -1270,6 +1279,7 @@ const at = e => [e.clientX - box.left, e.clientY - box.top];
 const inBtn = (b, px, py) => b && px >= b.x - 6 && px <= b.x + b.w + 6 && py >= b.y - 6 && py <= b.y + b.h + 6;
 const augerC = () => [holeX, iceY - 58];
 c.addEventListener('pointerdown', e => {
+  if (fishingView.viewing) return;
   e.preventDefault();
   S.play('valinta', { vol: 0 });
   const [ex, ey] = at(e);
@@ -1459,6 +1469,7 @@ function drawFish(f, px, py, scale = 1, dir = 1, alpha = 1) {
 const noise = (id, k) => Math.sin(playT * (0.6 + k * 0.3) + id * (1.7 + k)) * 0.7 + Math.sin(playT * 1.9 + id * 2.9 * k) * 0.3;
 const hash = n => { const v = Math.sin(n * 127.1 + 311.7) * 43758.5453; return v - Math.floor(v); };
 function shownFish() {
+  if (fishingView.viewing) return fishingView.marks;
   if (radar === 'kaiku') return fish.filter(f => Math.abs(f.x) < 1.2 && Math.abs(f.ly - spot.y) < 1.2)
     .map(f => ({ d: f.d, size: Math.cbrt(f.g / 1000) * (0.7 + 0.6 * hash(f.id)), id: f.id }));
   if (radar === 'tutka') return fish.filter(f => !(fight && f === fight.fish))
@@ -1563,6 +1574,12 @@ function button(b, label, on = true, big = false) {
   x.fillText(label, b.x + b.w / 2, b.y + b.h / 2 + 1, b.w - 10); x.textBaseline = 'alphabetic';
 }
 function hint() {
+  if (fishingView.viewing) {
+    if (phase === 'drill') return 'Kairataan reikää…';
+    if (phase === 'bite') return 'Tärppi!';
+    if (phase === 'fight') return fight.burst > 0 && fight.fish.sp === 'hauki' ? 'Hauki syöksyy!' : fight.T > 0.85 ? 'Siima kiristyy!' : 'Kelataan…';
+    if (phase === 'jig' || phase === 'ice') return '';
+  }
   if (phase === 'drill') return 'Pyöritä sormella ympyrää: kairaa reikä';
   if (phase === 'ice') return !standing() ? '' : holeHere() ? 'Tässä on reikä' : 'Napauta jäätä: kävele sinne';
   if (phase === 'bait') return 'Vaihdetaan syöttiä: ' + BAITS[bait].name + '…';
@@ -1610,7 +1627,8 @@ function drawCatch() {
 // The view follows the angler; the lake is far bigger than the screen. Spruces on the shore, reeds
 // in the shallows by it, the holes in the ice, and the other anglers with their names.
 function drawIce() {
-  cam.x = me.x; cam.y = me.y;
+  const player = fishingView.position(0,me);
+  cam.x = player.x; cam.y = player.y;
   x.fillStyle = '#d5ddd3'; x.fillRect(0, 0, W, H);
   const [cx, cy] = iceXY(LAKE_W / 2, LAKE_H / 2);
   x.fillStyle = '#eef4f9'; x.beginPath(); x.ellipse(cx, cy, LAKE_W / 2 * icePx, LAKE_H / 2 * icePx, 0, 0, 7); x.fill();
@@ -1671,20 +1689,23 @@ function drawIce() {
   // The others, then this phone's angler on top.
   for (const o of others()) figure(o.x, o.y, o.col, o.name, false);
   if (!standing()) { const [tx, ty] = iceXY(me.tx, me.ty); x.strokeStyle = 'rgba(30,60,100,.5)'; x.lineWidth = 2; x.beginPath(); x.moveTo(tx - 6, ty - 6); x.lineTo(tx + 6, ty + 6); x.moveTo(tx + 6, ty - 6); x.lineTo(tx - 6, ty + 6); x.stroke(); }
-  figure(me.x, me.y, '#2f5d8a', '', true);
+  figure(player.x, player.y, '#2f5d8a', '', true);
   // A sounder tells the depth where the angler stands.
   if (radar !== 'ei' && standing()) {
-    const [px, py] = iceXY(me.x, me.y);
+    const [px, py] = iceXY(player.x, player.y);
     x.font = '800 14px system-ui'; x.textAlign = 'center'; x.lineWidth = 4; x.strokeStyle = 'rgba(255,255,255,.9)';
     const t = String(depthAt(me.x, me.y)).replace('.', ',') + ' m';
     x.strokeText(t, px, py + 36); x.fillStyle = '#1d4f8a'; x.fillText(t, px, py + 36);
   }
-  button(actBtn, holeHere() ? '🎣 Pilkki reikään' : '⛏ Kairaa tähän', standing(), true);
+  if (!fishingView.viewing) button(actBtn, holeHere() ? '🎣 Pilkki reikään' : '⛏ Kairaa tähän', standing(), true);
 }
 // The other anglers on the ice: the computer's alone, the friends' in a room.
 const COLS = ['#c94a3a', '#3fa65a', '#9a5cc6', '#e0a526', '#2bb3b1', '#e07ab0', '#8a6a4a'];
 function others() {
-  if (!net.on) return rivals.map((r, i) => ({ x: r.x, y: r.y, name: r.name, col: COLS[i] }));
+  if (!net.on) return rivals.map((r,i) => {
+    const {x,y} = fishingView.position(i+1,r);
+    return {x,y,name:r.name,col:COLS[i]};
+  });
   const out = [];
   (net.setup ? net.setup.players : []).forEach((p, i) => {
     const b = net.board[p.id];
@@ -1737,6 +1758,12 @@ function drawBaitPicker() {
 }
 function draw() {
   x.setTransform(DPR, 0, 0, DPR, 0, 0);
+  if (phase === 'room' && fishingView.viewing) {
+    x.fillStyle = '#294c65'; x.fillRect(0,0,W,H);
+    x.fillStyle = 'white'; x.font = '20px system-ui'; x.textAlign = 'center';
+    x.fillText('Odotetaan kuvaa…',W/2,H/2);
+    return;
+  }
   if (phase === 'ice') { drawIce(); drawHud(); drawMessages(); drawBaitPicker(); return; }
   drawScene();
   if (phase === 'menu' || phase === 'room') return;
@@ -1750,7 +1777,10 @@ function loop(t) {
   const dt = Math.min(0.1, (t - prev) / 1000 || 0); prev = t;
   acc += dt;
   const n = Math.floor(acc / DT); acc -= n * DT;
+  fishingView.check();
+  const before = phase;
   for (let i = 0; i < n; i++) { update(DT); closing(DT); }
+  if (phase !== before && playing()) fishingView.flush();
   draw();
   sound();
   requestAnimationFrame(loop);
@@ -1781,13 +1811,13 @@ function showMenu(result, cls, st) {
 function roomNote() {
   if (R.inRoom) R.note('Kaikki pilkkivät samalla järvellä, kukin omalla puhelimellaan. Viisi minuuttia: suurin saalis voittaa.');
 }
-document.getElementById('go').addEventListener('click', () => { S.play('valinta', { vol: 0.4 }); save(SAVE, null); newContest(); });
-document.getElementById('resume').addEventListener('click', () => { S.play('valinta', { vol: 0.4 }); newContest(load(SAVE, null)); });
+document.getElementById('go').addEventListener('click', () => { S.play('valinta', { vol: 0.4 }); fishingView.start(() => { save(SAVE, null); newContest(); }); });
+document.getElementById('resume').addEventListener('click', () => { S.play('valinta', { vol: 0.4 }); fishingView.start(() => newContest(load(SAVE, null))); });
 // The sounder: chosen before the contest, kept on the phone.
 function showGear() { for (const b of document.querySelectorAll('#gear button')) b.classList.toggle('on', b.dataset.t === radar); }
 for (const b of document.querySelectorAll('#gear button')) b.addEventListener('click', () => { radar = b.dataset.t; save('tutka', radar); S.play('valinta', { vol: 0.4 }); showGear(); });
 showGear();
-document.getElementById('multi').addEventListener('click', () => { R.open(); roomNote(); });
+document.getElementById('multi').addEventListener('click', () => { fishingView.room(); roomNote(); });
 R.on('peers', roomNote);
 showMenu();
 requestAnimationFrame(loop);
