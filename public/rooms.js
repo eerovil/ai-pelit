@@ -289,7 +289,7 @@
   var localPlay = '', atResults = false, confirmed = false, previewView = false;
   var expected = new URLSearchParams(location.search).get('solo') || '';
   var invitation = new URLSearchParams(location.search).get('instance') || '', instance = '';
-  var previewRoom = false, seats = [], admission = 'ai-pelit:_huone:liity';
+  var previewRoom = false, seats = [], roster, admission = 'ai-pelit:_huone:liity';
   var quick = false, pendingInvites = {}, opening = 0, sharing = '';
   function activityChanged() {
     var F = friendsLib();
@@ -645,7 +645,7 @@
     } else if (localPlay) {
       // A viewer still listening need not greet us again after an offline finish.
       if (atResults && reconnecting) sendRaw({t:'_wait'});
-      if (sharing && reconnecting) sendRaw({t:'_share', solo:localPlay, round:sharing, ids:seats});
+      if (sharing && reconnecting) sendRaw({t:'_share', solo:localPlay, round:sharing, ids:seats, roster:roster});
       activityChanged();
     }
     if (missedHello && hostOn()) sayHello();
@@ -2320,7 +2320,9 @@
       if (!players) return false;
       sharing = hex(5);
       seats = players.map(function (p) {return p.id;});
-      sendRaw({t:'_share', solo:localPlay, round:sharing, ids:seats});
+      var online = net.members.filter(function (p) { return p.on; });
+      roster = online.length > seats.length ? online.map(function (p) { return p.id; }) : undefined;
+      sendRaw({t:'_share', solo:localPlay, round:sharing, ids:seats, roster:roster});
       return true;
     },
     invite: function () {

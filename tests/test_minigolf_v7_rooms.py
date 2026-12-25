@@ -4,7 +4,7 @@ import math
 import pytest
 from conftest import ROOT
 from test_rooms_lib import Relay
-from test_minigolf_v6 import pull, PLAN
+from test_minigolf_v7 import pull, PLAN
 
 @pytest.fixture
 def golf_phones(site,browser):
@@ -14,7 +14,7 @@ def golf_phones(site,browser):
         contexts.append(ctx)
         ctx.add_init_script("localStorage.setItem('ai-pelit:_pelaaja:nimi',"+json.dumps(json.dumps(name))+")")
         p=ctx.new_page();p.errors=[];p.on('pageerror',lambda e:p.errors.append(str(e)))
-        relay.attach(p);p.goto(site.url+'games/minigolf/v6/');p.evaluate(PLAN)
+        relay.attach(p);p.goto(site.url+'games/minigolf/v7/');p.evaluate(PLAN)
         return p
     yield phone
     for c in contexts:
@@ -174,6 +174,10 @@ def test_a_friends_aim_glides_between_the_spots_heard(golf_phones,puller):
         host.evaluate("round.turn=1;round.seq++;sendState();askDraw()")
         guest.wait_for_function('round.turn===1&&mine()')
     aimer,watcher=(host,guest) if puller=='host' else (guest,host)
+    # Clearing the opening notice sends a state and redraws even a stationary aim.
+    # Observe the glide and idle frames only after both phones have that update.
+    for phone in (host,guest):
+        phone.wait_for_function("!round.notice")
     watcher.evaluate("""window.lines=[];window.heard=[];const d=drawAimLine;drawAimLine=(x,y,a,q)=>{lines.push(q);d(x,y,a,q)};
       const h=heardAim;heardAim=a=>{if(a&&a.p>0)heard.push(a.p);h(a)}""")
     aimer.mouse.move(180,370);aimer.mouse.down()

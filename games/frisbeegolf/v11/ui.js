@@ -149,6 +149,6 @@ function cancelDrag(e){
 $('scene').addEventListener('pointercancel',cancelDrag);
 $('scene').addEventListener('lostpointercapture',cancelDrag);
 $('map').onclick=()=>{if(!round||round.phase!=='aim')return;mapOpen=!mapOpen;renderUI();askDraw();};
-$('play').onclick=newRound;$('resume').onclick=resumeRound;$('friends').onclick=()=>R.open();$('scores').onclick=()=>AiPelitScores.open();$('toMenu').onclick=menu;
-$('next').onclick=()=>{if(round.phase==='hole')nextHole();else if(online)R.backToRoom('Kierros pelattu','win');else newRound();};
+$('play').onclick=()=>turnFriends.start(newRound);$('resume').onclick=()=>turnFriends.start(resumeRound);$('friends').onclick=()=>turnFriends.room();$('scores').onclick=()=>AiPelitScores.open();$('toMenu').onclick=()=>{R.detachSolo();menu();};
+$('next').onclick=()=>{if(round.phase==='hole')nextHole();else if(online)R.backToRoom('Kierros pelattu','win');else turnFriends.start(newRound);};
 menu();

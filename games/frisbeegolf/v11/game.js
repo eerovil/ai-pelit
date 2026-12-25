@@ -27,7 +27,7 @@ window.AiPelitAanet?.load(['suhahdus','puu','loiskis','metalli','onnistui','virh
 function relative(n){return n===0?'E':n>0?'+'+n:'−'+Math.abs(n);}
 function current(){return round.players[round.turn];}
 function hasTurn(){return !!(round&&round.phase==='aim'&&(!online||current().id===R.me));}
-function myTurn(){return hasTurn()&&(!online||!R.paused);}
+function myTurn(){return !turnFriends.viewing&&hasTurn()&&(!online||!R.paused);}
 function fresh(players=[{id:'me',name:'Sinä'}]){
   return {hole:0,turn:0,seq:0,phase:'aim',time:0,shot:null,notice:'',rules:5,order:players.map((_,i)=>i),
     players:players.map(p=>({id:p.id,name:p.name,lie:[0,0],strokes:0,scores:[],done:false}))};
@@ -50,14 +50,14 @@ function resetAim(){
   drag=aimDrag=null;mapOpen=false;askDraw();
 }
 function newRound(){online=false;round=fresh();flight=null;resetAim();showPlay();keepRound();}
-function resumeRound(){const r=load('kierros',null);if(!validSaved(r))return;online=false;round=r;flight=null;resetAim();if(round.phase==='hole')showCard();else showPlay();}
-function validSaved(r){return r&&Number.isInteger(r.hole)&&r.hole>=0&&r.hole<9&&['aim','hole'].includes(r.phase)&&Array.isArray(r.players)&&r.players.length===1&&r.players[0].lie?.every(Number.isFinite)&&r.players[0].scores?.length===(r.phase==='hole'?r.hole+1:r.hole)&&Number.isFinite(r.players[0].strokes);}
-function keepRound(){if(!round||online||round.phase==='end')return;
+function resumeRound(){const r=load('kierros',null);if(!validSaved(r))return false;online=false;round=r;flight=null;resetAim();if(round.phase==='hole')showCard();else showPlay();}
+function validSaved(r){return r&&Number.isInteger(r.hole)&&r.hole>=0&&r.hole<9&&['aim','hole'].includes(r.phase)&&Array.isArray(r.players)&&r.players.length===1&&vector(r.players[0]?.lie,2)&&vector(r.players[0].scores,r.phase==='hole'?r.hole+1:r.hole)&&Number.isFinite(r.players[0].strokes);}
+function keepRound(){if(borrowed||!round||online||round.phase==='end')return;
   // A reload during flight replays the uncounted throw, never loses or doubles a stroke.
   if(round.phase==='fly')return;
   save('kierros',round);
 }
-function menu(){keepRound();round=null;online=false;flight=drag=aimDrag=null;mapOpen=false;
+function menu(){keepRound();borrowed=false;round=null;online=false;flight=drag=aimDrag=null;mapOpen=false;
   $('menu').hidden=false;$('game').hidden=true;$('card').hidden=true;
   $('resume').hidden=!validSaved(load('kierros',null));
   const best=load('ennatys',null);$('best').textContent=best===null?'Ensimmäinen kierros odottaa':'Ennätys: '+relative(best)+' · '+(best+COURSE_PAR)+' heittoa';
@@ -100,7 +100,10 @@ function settleShot(){
 }
 function advance(){
   round.seq++;const next=nextThrower();
-  if(next<0){round.phase=round.hole===8?'end':'hole';if(round.phase==='end')finishRecord();showCard();}
+  if(next<0){round.phase=round.hole===8?'end':'hole';if(round.phase==='end'){
+    finishRecord();
+    if(!online)turnFriends.finish('Tulos: '+current().scores.reduce((a,b)=>a+b,0)+' heittoa');
+  }showCard();}
   else{round.turn=next;round.phase='aim';resetAim();showPlay();}
   keepRound();if(online&&R.isHost){sendState();if(round.phase==='end'){R.deliver({t:'result',round:roomRound,state:round});R.endRound();}}
 }
@@ -120,14 +123,50 @@ function finishRecord(){
   askName=round.rules===5&&window.AiPelitScores?.submit(total,true)===true;
 }
 function step(dt){
+  if(turnFriends.viewing)return;
   if(!round||round.phase!=='fly'||document.hidden||(online&&R.paused))return;
   round.time+=Math.max(0,Math.min(dt,.05));
   if(flight&&round.time>=flight.duration){if(!online||R.isHost)settleShot();else round.time=flight.duration;}
 }
 function askDraw(){if(!frame&&!document.hidden)frame=requestAnimationFrame(tick);}
-function tick(t){frame=0;if(drag?.type==='swipe'&&performance.now()-drag.lastMoved>160&&aim.power>0){aim.power=0;askDraw();renderPull();}const gap=lastFrame?t-lastFrame:0,dt=lastFrame?Math.min(gap/1000,.05):0;lastFrame=t;gfxClock+=chained&&gap>0?gap:1000/60;step(dt);
+function tick(t){frame=0;if(!borrowed&&drag?.type==='swipe'&&performance.now()-drag.lastMoved>160&&aim.power>0){aim.power=0;askDraw();renderPull();}const gap=lastFrame?t-lastFrame:0,dt=lastFrame?Math.min(gap/1000,.05):0;lastFrame=t;gfxClock+=chained&&gap>0?gap:1000/60;step(dt);
   if(scene3d)drawScene(dt);
   chained=!!(round?.phase==='fly'||drag||scene3d?.moving);if(chained)askDraw();
 }
-document.addEventListener('visibilitychange',()=>{drag=aimDrag=null;if(document.hidden){keepRound();if(frame)cancelAnimationFrame(frame);frame=0;chained=false;}else{lastFrame=0;askDraw();}});
+document.addEventListener('visibilitychange',()=>{if(!borrowed)drag=aimDrag=null;if(document.hidden){keepRound();if(frame)cancelAnimationFrame(frame);frame=0;chained=false;}else{lastFrame=0;askDraw();}});
 window.addEventListener('pagehide',keepRound);
+
+function vector(a,n){return Array.isArray(a)&&a.length===n&&a.every(Number.isFinite);}
+let borrowed=false;
+const turnFriends=installTurnFriends({
+  buttons:['next','toMenu','play','resume','friends'],
+  playing:()=>!!round&&round.phase!=='end',
+  capture:()=>({round,aim,view,mapOpen,camera:scene3d?[...scene3d.position.toArray(),...scene3d.target.toArray()]:null,
+    swipe:drag?.type==='swipe'?{x:drag.cx-drag.x,y:drag.cy-drag.y}:null}),
+  valid({round:r,aim:a,view:v,swipe:s,camera,mapOpen}) {
+    const shot=r?.shot;
+    return r?.turn===0 && Number.isInteger(r.hole)&&HOLES[r.hole]&&Array.isArray(r.players)&&r.players.length===1
+      &&Array.isArray(r.players[0]?.scores)&&r.players[0].scores.every(Number.isFinite)
+      &&vector(r.players[0].lie,2)&&[0,1,2].includes(a?.disc)&&(camera===null||vector(camera,6))
+      &&r.players[0].scores.length===r.hole+Number(['hole','end'].includes(r.phase))
+      &&[r.time,r.seq,r.players[0].strokes,a?.angle,a?.pitch,a?.power,a?.curve,v?.yaw,v?.pitch].every(Number.isFinite)
+      &&typeof mapOpen==='boolean'&&(s===null||[s?.x,s?.y].every(Number.isFinite))
+      &&(['aim','hole','end'].includes(r.phase)||r.phase==='fly'&&vector(shot?.lie,2)
+        &&((shot.velocity===undefined&&shot.origin===undefined)||(vector(shot.velocity,3)&&vector(shot.origin,3)))
+        &&(shot.releaseRotation===undefined||vector(shot.releaseRotation,4))
+        &&[...shot.lie,shot.pitch,shot.angle,shot.power,shot.curve,shot.seed].every(Number.isFinite)&&[0,1,2].includes(shot.disc));
+  },
+  draw(p) {
+    borrowed=p;
+    if(p.round.phase==='fly') {
+      if(!flight||round?.seq!==p.round.seq)flight=fly(p.round.shot,HOLES[p.round.hole]);
+    } else flight=null;
+    ({round,aim,view,mapOpen}=p);
+    drag=p.swipe?{type:'swipe',x:0,y:0,cx:p.swipe.x,cy:p.swipe.y}:null;
+    if(round.phase==='hole')showCard();else showPlay();
+  },
+  release() {
+    if(drag?.type==='swipe'){aim.power=drag.power;aim.curve=drag.curve;}
+    drag=aimDrag=null;renderPull();askDraw();
+  }
+});

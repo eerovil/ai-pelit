@@ -259,9 +259,15 @@ export class Room {
     if (msg.t === '_share') {
       if (me.id !== room.host) return;
       const ids = [...new Set(this.open().map(o => o.id))];
+      // A watch-capable host selects the seats, but must have seen everyone
+      // connected, including those sitting out. Older clients seat everyone.
+      const roster = msg.roster === undefined ? msg.ids : msg.roster;
+      const capacity = room.max || MAX_PLAYERS;
       if (room.solo && msg.solo === room.solo && /^[a-f0-9]{10}$/.test(msg.round) &&
-          ids.length >= 2 && ids.includes(room.host) && ids.length <= (room.max || MAX_PLAYERS) && Array.isArray(msg.ids) && ids.length === msg.ids.length &&
-          ids.every(id => msg.ids.includes(id))) {
+          ids.length >= 2 && (room.watch || ids.length <= capacity) &&
+          Array.isArray(roster) && ids.length === roster.length && ids.every(id => roster.includes(id)) &&
+          Array.isArray(msg.ids) && msg.ids.length === Math.min(capacity, ids.length) &&
+          new Set(msg.ids).size === msg.ids.length && msg.ids.includes(room.host) && msg.ids.every(id => ids.includes(id))) {
         room.first = {solo: room.solo, round: msg.round, players: msg.ids.map(id => ({id, name:room.members[id]}))};
         delete room.solo;
         room.r = R.ROUND;
@@ -324,7 +330,9 @@ export class Room {
       return;
     }
     if (room.first && soloSupport(room.game,room.v) !== 'legacy' && me.id === room.host &&
-        (msg.t !== '_start' || msg.round !== room.first.round || msg.to)) return;
+        (msg.t !== '_start' || msg.round !== room.first.round || msg.to || msg.over ||
+         !Array.isArray(msg.players) || msg.players.length !== room.first.players.length ||
+         room.first.players.some((p,i) => msg.players[i]?.id !== p.id || msg.players[i]?.name !== p.name))) return;
     if (room.solo) {
       if (me.id !== room.host) {
         if (msg.t !== 'hello') return;

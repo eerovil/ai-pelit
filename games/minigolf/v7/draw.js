@@ -74,11 +74,11 @@ function frame(now) {
   if(round&&['aim','roll','hole'].includes(round.phase)&&(!online||!R.paused)) {
     if(authority()) step(dt);
     if(online&&R.isHost&&now-lastSend>66){sendState();lastSend=now;}
-    if(round.phase==='roll'&&S) {if(!rollingSound)rollingSound=S.loop('rullaus',{vol:.08});var b=round.players[round.turn].ball;rollingSound.set({vol:Math.min(.12,Math.hypot(b.vx,b.vy)*.025),rate:.7+Math.hypot(b.vx,b.vy)*.15});}
+    if(!turnFriends.viewing&&round.phase==='roll'&&S) {if(!rollingSound)rollingSound=S.loop('rullaus',{vol:.08});var b=round.players[round.turn].ball;rollingSound.set({vol:Math.min(.12,Math.hypot(b.vx,b.vy)*.025),rate:.7+Math.hypot(b.vx,b.vy)*.15});}
     else stopSound();
   } else stopSound();
   draw();
-  if(round&&['aim','roll','hole'].includes(round.phase)&&(round.phase==='roll'||(round.phase==='hole'&&!online)||HOLES[round.hole].mill||aimGliding())&&(!online||!R.paused)) askDraw();
+  if(!turnFriends.viewing&&round&&['aim','roll','hole'].includes(round.phase)&&(round.phase==='roll'||(round.phase==='hole'&&!online)||HOLES[round.hole].mill||aimGliding())&&(!online||!R.paused)) askDraw();
   else lastFrame=0;
 }
 function pointer(e) { var r=canvas.getBoundingClientRect();return [e.clientX-r.left,e.clientY-r.top]; }

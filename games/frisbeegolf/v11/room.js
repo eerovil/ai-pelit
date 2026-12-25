@@ -27,7 +27,13 @@ function receive(m,from){
 if(R){
   R.turns(id=>!!(online&&round&&round.phase==='aim'&&current().id===id));
   R.on('start',s=>{
-    online=true;roomRound=s.round;roomHost=R.hostId;round=null;flight=drag=aimDrag=null;
+    if(turnFriends.viewing) {
+      round=null; online=false;
+      $('menu').hidden=true; $('game').hidden=false;
+      $('notice').textContent='Odotetaan rataa…';
+      return;
+    }
+    borrowed=false;online=true;roomRound=s.round;roomHost=R.hostId;round=null;flight=drag=aimDrag=null;
     $('menu').hidden=$('card').hidden=true;
     if(R.isHost){round=fresh(s.players);resetAim();showPlay();sendState();}
     else{$('game').hidden=false;$('notice').textContent='Odotetaan rataa…';}
