@@ -51,7 +51,7 @@ function resetAim(){
 }
 function newRound(){online=false;round=fresh();flight=null;resetAim();showPlay();keepRound();}
 function resumeRound(){const r=load('kierros',null);if(!validSaved(r))return false;online=false;round=r;flight=null;resetAim();if(round.phase==='hole')showCard();else showPlay();}
-function validSaved(r){return r&&Number.isInteger(r.hole)&&r.hole>=0&&r.hole<9&&['aim','hole'].includes(r.phase)&&Array.isArray(r.players)&&r.players.length===1&&r.players[0].lie?.every(Number.isFinite)&&r.players[0].scores?.length===(r.phase==='hole'?r.hole+1:r.hole)&&Number.isFinite(r.players[0].strokes);}
+function validSaved(r){return r&&Number.isInteger(r.hole)&&r.hole>=0&&r.hole<9&&['aim','hole'].includes(r.phase)&&Array.isArray(r.players)&&r.players.length===1&&vector(r.players[0]?.lie,2)&&vector(r.players[0].scores,r.phase==='hole'?r.hole+1:r.hole)&&Number.isFinite(r.players[0].strokes);}
 function keepRound(){if(borrowed||!round||online||round.phase==='end')return;
   // A reload during flight replays the uncounted throw, never loses or doubles a stroke.
   if(round.phase==='fly')return;
@@ -133,30 +133,33 @@ function tick(t){frame=0;if(!borrowed&&drag?.type==='swipe'&&performance.now()-d
   if(scene3d)drawScene(dt);
   chained=!!(round?.phase==='fly'||drag||scene3d?.moving);if(chained)askDraw();
 }
-document.addEventListener('visibilitychange',()=>{drag=aimDrag=null;if(document.hidden){keepRound();if(frame)cancelAnimationFrame(frame);frame=0;chained=false;}else{lastFrame=0;askDraw();}});
+document.addEventListener('visibilitychange',()=>{if(!borrowed)drag=aimDrag=null;if(document.hidden){keepRound();if(frame)cancelAnimationFrame(frame);frame=0;chained=false;}else{lastFrame=0;askDraw();}});
 window.addEventListener('pagehide',keepRound);
 
+function vector(a,n){return Array.isArray(a)&&a.length===n&&a.every(Number.isFinite);}
 let borrowed=false;
 const turnFriends=installTurnFriends({
   buttons:['next','toMenu','play','resume','friends'],
   playing:()=>!!round&&round.phase!=='end',
-  capture:()=>({round,aim,view,mapOpen,yaw:scene3d?.chaseYaw0??view.yaw,
+  capture:()=>({round,aim,view,mapOpen,camera:scene3d?[...scene3d.position.toArray(),...scene3d.target.toArray()]:null,
     swipe:drag?.type==='swipe'?{x:drag.cx-drag.x,y:drag.cy-drag.y}:null}),
-  valid({round:r,aim:a,view:v,swipe:s,yaw,mapOpen}) {
+  valid({round:r,aim:a,view:v,swipe:s,camera,mapOpen}) {
     const shot=r?.shot;
-    return r?.turn===0 && Number.isInteger(r.hole)&&HOLES[r.hole]&&r.players?.length===1
+    return r?.turn===0 && Number.isInteger(r.hole)&&HOLES[r.hole]&&Array.isArray(r.players)&&r.players.length===1
       &&Array.isArray(r.players[0]?.scores)&&r.players[0].scores.every(Number.isFinite)
-      &&r.players[0].lie?.length===2&&r.players[0].lie.every(Number.isFinite)
-      &&[r.time,r.seq,r.players[0].strokes,a?.angle,a?.pitch,a?.power,a?.curve,v?.yaw,v?.pitch,yaw].every(Number.isFinite)
+      &&vector(r.players[0].lie,2)&&[0,1,2].includes(a?.disc)&&(camera===null||vector(camera,6))
+      &&r.players[0].scores.length===r.hole+Number(['hole','end'].includes(r.phase))
+      &&[r.time,r.seq,r.players[0].strokes,a?.angle,a?.pitch,a?.power,a?.curve,v?.yaw,v?.pitch].every(Number.isFinite)
       &&typeof mapOpen==='boolean'&&(s===null||[s?.x,s?.y].every(Number.isFinite))
-      &&(['aim','hole','end'].includes(r.phase)||r.phase==='fly'&&shot?.lie?.length===2
+      &&(['aim','hole','end'].includes(r.phase)||r.phase==='fly'&&vector(shot?.lie,2)
+        &&((shot.velocity===undefined&&shot.origin===undefined)||(vector(shot.velocity,3)&&vector(shot.origin,3)))
+        &&(shot.releaseRotation===undefined||vector(shot.releaseRotation,4))
         &&[...shot.lie,shot.pitch,shot.angle,shot.power,shot.curve,shot.seed].every(Number.isFinite)&&[0,1,2].includes(shot.disc));
   },
   draw(p) {
-    borrowed=true;
+    borrowed=p;
     if(p.round.phase==='fly') {
       if(!flight||round?.seq!==p.round.seq)flight=fly(p.round.shot,HOLES[p.round.hole]);
-      if(scene3d){scene3d.chaseSeq=p.round.seq;scene3d.chaseYaw0=p.yaw;}
     } else flight=null;
     ({round,aim,view,mapOpen}=p);
     drag=p.swipe?{type:'swipe',x:0,y:0,cx:p.swipe.x,cy:p.swipe.y}:null;

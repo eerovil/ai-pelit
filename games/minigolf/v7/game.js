@@ -63,13 +63,15 @@ function newRound() {
 }
 function validSave(s) {
   return s&&Number.isInteger(s.hole)&&s.hole>=0&&s.hole<9&&['aim','roll','hole','end'].includes(s.phase)
-    &&s.players&&s.players.length===1&&s.players[0].ball&&Number.isFinite(s.players[0].ball.x)
+    &&Array.isArray(s.players)&&s.players.length===1&&s.players[0]?.ball
+    &&[s.players[0].ball.x,s.players[0].ball.y,s.players[0].ball.vx,s.players[0].ball.vy,s.time,s.shotTime,s.seq,s.players[0].strokes].every(Number.isFinite)
+    &&s.turn===0
     &&Array.isArray(s.players[0].scores)&&s.players[0].scores.every(n=>Number.isInteger(n)&&n>=1&&n<=7);
 }
 function resumeRound() {
   var s=load('kierros',null); if(!validSave(s)||s.phase==='end') return false;
   online=false; round=s; aim=dragging=null; accumulator=0;
-  if(round.phase==='end') { finishRecord(); showCard(); } else showPlay();
+  showPlay();
 }
 function menu() {
   stopSound(); if(R&&!R.watchingSolo)R.extra(null); aim=dragging=aimTrack=null; round=null; online=false;
@@ -293,6 +295,7 @@ $('next').onclick=function() {
   else if(round.phase==='end') {if(online) R.backToRoom('Kierros pelattu','win');else turnFriends.start(newRound);}
 };
 document.addEventListener('visibilitychange',function(){
+  if(turnFriends.viewing){askDraw();return;}
   var pulling=dragging&&online&&round&&round.phase==='aim';
   aim=dragging=null; if(pulling)aimNow(); if(document.hidden){keepRound();stopSound();}else{lastFrame=0;askDraw();}
 });
@@ -303,7 +306,8 @@ const turnFriends=installTurnFriends({
   playing:()=>!!round&&round.phase!=='end',
   capture:()=>({round,aim,banks}),
   valid:({round:r,aim:a,banks:b})=>validSave(r)&&r.turn===0&&Number.isFinite(b)
-    &&[r.time,r.shotTime,r.players[0].strokes,r.players[0].ball.y,r.players[0].ball.vx,r.players[0].ball.vy].every(Number.isFinite)
+    &&r.players[0].scores.length===r.hole+Number(['hole','end'].includes(r.phase))
+    &&(r.phase!=='roll'||(Array.isArray(r.origin)&&r.origin.length===2&&r.origin.every(Number.isFinite)))
     &&(a===null||[a?.a,a?.p].every(Number.isFinite)),
   draw(p) {
     round=p.round; aim=p.aim; banks=p.banks;

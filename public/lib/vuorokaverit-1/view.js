@@ -40,6 +40,8 @@ window.installTurnFriends = ({capture, valid, draw, release, playing, buttons}) 
     if (!play || !R.watching || from !== R.hostId || m.t !== 'pic' ||
         m.round !== play || !Number.isSafeInteger(m.n) || m.n <= received ||
         !m.picture || !valid(m.picture)) return;
+    const terminal = m.picture.round?.phase === 'end' || m.picture.phase === 'done';
+    if (terminal !== !!m.result || (terminal && typeof m.result !== 'string')) return;
     received = m.n;
     if (m.result) {
       const result = document.createElement('strong');
@@ -57,7 +59,7 @@ window.installTurnFriends = ({capture, valid, draw, release, playing, buttons}) 
     pending = null;
     controls.forEach(b => b.disabled = false);
   }
-  R.on('leave', reset).on('lobby', reset).on('start', s => {
+  R.on('leave', () => { reset(); R.extra(null); }).on('lobby', reset).on('start', s => {
     reset();
     R.extra(null);
     if (R.watchingSolo && R.watching) play = s.round;
