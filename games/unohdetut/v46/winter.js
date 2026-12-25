@@ -168,7 +168,7 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
       if(f.hp<=0 || Math.abs(f.z-h.z)>25) continue;
       if(Math.hypot(f.x-h.x,f.z-h.z)<(KIND[f.kind].boss?20:14))
         protect(f.x,f.z,KIND[f.kind].r+.25,2.25);
-      if(f.kind==='hirvi' && f.st==='stun') target=elkPath(g,f).tree;
+      if(f.kind==='hirvi' && f.st==='stun') target=f.lane?.tree;
       if(f.kind==='hirvi' && (f.st==='wind' || f.st==='act' && f.move==='charge' && f.t>0)) {
         if(f.move==='stomp') protect(f.x,f.z,STOMP+.5,.1);
         else {
@@ -177,7 +177,7 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
           const lane=elkPath(g,f);
           target=lane.tree;
           const length=f.st==='wind'?lane.length:Math.min(lane.length,14*f.t);
-          for(let d=0;d<=Math.ceil(length);d++) protect(f.x+d*f.dx,f.z+d*f.dz,1.65,.1);
+          for(let d=0;d<=Math.ceil(length);d++) protect(f.x+d*f.dx,f.z+d*f.dz,2,.1);
         }
       }
       if(f.st!=='wind') continue;
@@ -229,15 +229,21 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
     snowLight(g,h);
   }
 
-  // Keep the snow burst and the elk's recoil, without bending the tree.
-  let shake=null, struck=null;
+  let shake=null, pending, shifted;
+  function strike(tree,life) { pending={tree,life}; }
   function impact(g,chunks) {
-    shake=null;
-    const elk=g.foes.find(f=>f.kind==='hirvi' && f.st==='stun' && f.t>1.92);
-    if(!elk) { struck=null; return; }
-    const tree=elkPath(g,elk).tree;
-    if(!tree) return;
-    const {x,z}=tree;
+    if(shifted) {
+      const {mesh,i,original}=shifted;
+      mesh.setMatrixAt(i,original);
+      mesh.instanceMatrix.needsUpdate=true;
+    }
+    const hit=pending || shifted;
+    shifted=pending=shake=null;
+    if(!hit) return;
+    const {tree,life}=hit,{x,z}=tree;
+    const elk=g.foes.find(f=>f.kind==='hirvi' && f.life===life && f.st==='stun' &&
+      f.lane?.tree?.x===x && f.lane.tree.z===z && f.t>1.92);
+    if(!elk) return;
     const place=chunks.get(g.area==='maa'?Land.block(Math.floor(x/CELL),Math.floor(z/CELL)):g.area)?.place;
     if(!place) return;
     for(const mesh of place.children) {
@@ -246,8 +252,11 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
         mesh.getMatrixAt(i,matrix);
         if(matrix.elements[12]!==x || matrix.elements[14]!==z) continue;
         const t=2.4-elk.t;
-        if(!struck) burst(x,1.55,z,22,white,2.1);
-        struck=true;
+        if(!hit.original) burst(x,2.4,z,22,white,2.1);
+        shifted={tree,life,mesh,i,original:matrix.clone()};
+        matrix.elements[12]+=.16*Math.cos(43*t)*(1-t/.48);
+        mesh.setMatrixAt(i,matrix);
+        mesh.instanceMatrix.needsUpdate=true;
         shake=[x,z];
         return;
       }
@@ -362,6 +371,6 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
       (trail(i,j+1)*(1-fx)+trail(i+1,j+1)*fx)*fz;
     return 4*clamp((.76*cover+.24*a/4)*(1+.14*(n-.5)),0,1);
   }
-  return {packedSnow,clip,decorate,trees,canopy,frame,impact,glance,dress,flutter,limp,
+  return {packedSnow,clip,decorate,trees,canopy,frame,impact,strike,glance,dress,flutter,limp,
     info:f=>({faded,scarf:f.scarf?.rotation.x,shake})};
 }

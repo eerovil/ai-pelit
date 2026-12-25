@@ -77,14 +77,14 @@ function contactAt(x,z,ux,uz,r) {
   return Math.max(0,along-Math.sqrt(d));
 }
 // A moving disc meets the near face of a tile or one of its rounded corners.
-function foeLane(g,f,ux,uz,length) {
-  const r=KIND[f.kind].r*.8, walls=foeWalls(g,f);
+function foeLane(g,f,ux,uz,length,r=KIND[f.kind].r*.8) {
+  const walls=foeWalls(g,f);
   const x=f.x,z=f.z,ex=x+ux*length,ez=z+uz*length;
   const region=g.area==='maa' && Land.region(Math.floor(x/CELL),Math.floor(z/CELL));
-  let stop=Infinity,crash=false;
+  let stop=Infinity,crash=false,wood;
   for(let a=Math.floor((Math.min(x,ex)-r)/CELL);a<=Math.floor((Math.max(x,ex)+r)/CELL);a++)
     for(let b=Math.floor((Math.min(z,ez)-r)/CELL);b<=Math.floor((Math.max(z,ez)+r)/CELL);b++) {
-      const border=region && Land.region(a,b)!==region;
+      const border=f.kind!=='hirvi' && region && Land.region(a,b)!==region;
       const solid=solidCell(walls,a,b);
       if(!solid && !border) continue;
       const left=a*CELL-x,top=b*CELL-z,right=left+CELL,bottom=top+CELL;
@@ -104,9 +104,12 @@ function foeLane(g,f,ux,uz,length) {
       const known=g.area==='maa' || AREAS[g.area].map[b]?.[a];
       const tree=!border && known && '#bo'.includes(letterAt(g.area,a,b));
       crash=t===stop?crash && tree:tree;
+      if(t<stop) wood=undefined;
+      if(crash && letterAt(g.area,a,b)==='#') wood??={x:mid(a),z:mid(b)};
+      else wood=undefined;
       stop=t;
     }
-  return {stop,crash};
+  return {stop,crash,wood};
 }
 function ramFoe(g,f,dx,dz,thrown=false,hit) {
   const length=Math.hypot(dx,dz);
@@ -553,4 +556,4 @@ function unpack(s) {
 }
 
 // The Worker imports these classic scripts as modules.
-if (typeof window === 'undefined') Object.assign(globalThis, { foeWalls, ramFoe, fits, solidAt, hpAt, dmgAt, xpFor, cellsOf, restAt, clamp, mid, HERO, KIND, newGame, enter, newFoe, walk, rnd, stepHero, stepShots, hurtHero, nearThings, pack, unpack, spotNear, gain });
+if (typeof window === 'undefined') Object.assign(globalThis, { contactAt, foeLane, foeWalls, ramFoe, fits, solidAt, hpAt, dmgAt, xpFor, cellsOf, restAt, clamp, mid, HERO, KIND, newGame, enter, newFoe, walk, rnd, stepHero, stepShots, hurtHero, nearThings, pack, unpack, spotNear, gain });
