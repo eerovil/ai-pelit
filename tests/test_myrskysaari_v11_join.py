@@ -233,7 +233,8 @@ def test_offline_start_invite_and_replay_all_modes(site, context):
     assert not page.errors
 
 
-def test_failed_room_then_invite_at_results(site, context):
+@pytest.mark.parametrize("send", [False, True])
+def test_failed_room_then_invite_at_results(site, context, send):
     page = open_game(site, context)
     class RefusingRelay(Relay):
         refuse = True
@@ -243,6 +244,13 @@ def test_failed_room_then_invite_at_results(site, context):
                 return close(ws, 4004, "Huone suljettiin")
             super().connect(ws)
 
+    api = Pilot()
+    api.attach(context)
+    page.evaluate("""() => {
+      localStorage.setItem('ai-pelit:_kaverit:on','true');
+      localStorage.setItem('ai-pelit:_pelaaja:nimi','"Testia"');
+      localStorage.setItem('ai-pelit:_pelaaja:id', JSON.stringify('a'.repeat(32)));
+    }""")
     relay = RefusingRelay()
     relay.lead = True
     relay.attach(page)
@@ -261,11 +269,30 @@ def test_failed_room_then_invite_at_results(site, context):
     open_invite(page)
     create.click()
     page.wait_for_function('RM.joined')
+    code = page.evaluate('RM.code')
+    if send:
+        friend = page.locator('#aipr-invList li', has_text='Testic')
+        friend.locator('button').tap()
+        friend.get_by_text('Kutsuttu', exact=False).wait_for()
+        assert api.invites[0]['room'] == page.evaluate('RM.code')
     page.tap('#aipr-invClose')
     assert page.evaluate('world === original && mode === "end" && !net')
     page.tap('#again')
-    assert page.evaluate('mode === "play" && !RM.inRoom && !net')
+    assert page.evaluate('mode === "play" && !net')
+    if send:
+        assert page.evaluate('RM.code') == code
+    else:
+        assert not page.evaluate('RM.inRoom')
     assert not page.errors
+
+
+def open_with_controls(b, width):
+    b.evaluate(TOUCH, ['pointerdown', 5, 50, 210])
+    b.evaluate(TOUCH, ['pointerdown', 6, width * 0.65, 180])
+    b.evaluate("() => {let j=jumpBtn(); c.dispatchEvent(new PointerEvent('pointerdown',{pointerId:7,clientX:j.x,clientY:j.y}))}")
+    assert b.evaluate('!!stick && !!look && jumpPtr === 7')
+    b.tap('#ai-pelit-back')
+    assert b.evaluate('!stick && !look && jumpPtr === null')
 
 
 def test_join_from_play(pilot):
@@ -277,16 +304,16 @@ def test_join_from_play(pilot):
     b.tap('#go')
     b.evaluate('window.original = world; brains.fill(null)')
     assert not b.is_visible('#invite')
-    b.evaluate(TOUCH, ['pointerdown', 5, 50, 500])
-    b.evaluate(TOUCH, ['pointerdown', 6, 235, 460])
-    b.evaluate("() => {let j=jumpBtn(); c.dispatchEvent(new PointerEvent('pointerdown',{pointerId:7,clientX:j.x,clientY:j.y}))}")
-    assert b.evaluate('!!stick && !!look && jumpPtr === 7')
-    b.tap('#ai-pelit-back')
-    assert b.evaluate('!stick && !look && jumpPtr === null')
+    open_with_controls(b, 360)
     b.tap('#ai-pelit-kaverit')
     b.locator('#playingFriends', has_text='Testia').wait_for()
     assert 'Testic' not in b.inner_text('#playingFriends')
     b.set_viewport_size(dict(width=740, height=360))
+    assert b.evaluate('''async () => {
+      const button = document.querySelector('#playingFriends button');
+      await AiPelitKaverit.refresh();
+      return button.isConnected;
+    }''')
     b.once('dialog', lambda d: d.dismiss())
     b.tap('#playingFriends button')
     assert not api.want
@@ -298,16 +325,17 @@ def test_join_from_play(pilot):
     with b.expect_response('**/friends/watch'):
         b.tap('#closeFriends')
     assert not api.want
-    b.evaluate('AiPelitKaverit.refresh()')
+    open_invite(h)
+    with h.expect_request(lambda r: r.url.endswith('/presence') and r.post_data_json.get('room')):
+        h.get_by_text('Luo huonekoodi').tap()
+    h.tap('#aipr-invClose')
+    assert b.evaluate('AiPelitKaverit.refresh().then(s => s.friends[0].room)') == h.evaluate('RM.code')
     assert b.evaluate('world === original && !RM.inRoom')
     b.tap('#ai-pelit-back')
     b.tap('#ai-pelit-kaverit')
     b.once('dialog', lambda d: d.accept())
     with b.expect_response('**/friends/watch'):
         b.tap('#playingFriends button')
-    with h.expect_request(lambda r: r.url.endswith('/presence') and r.post_data_json.get('room')):
-        h.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
-    b.evaluate('AiPelitKaverit.refresh()')
     b.wait_for_url(re.compile('/huone/'))
     b.frame_locator('iframe').locator('#aipr-watch').wait_for()
     watcher = b.frames[-1]
@@ -333,7 +361,7 @@ def test_menu_existing_room_and_dismissal(pilot):
     b.set_viewport_size(dict(width=740, height=360))
     b.tap('#go')
     b.evaluate('window.original = world; brains.fill(null)')
-    b.tap('#ai-pelit-back')
+    open_with_controls(b, 740)
     b.touchscreen.tap(610, 190)
     assert b.evaluate('!stick && !look && jumpPtr === null && world === original')
     assert not b.is_visible('#ai-pelit-valikko')
@@ -361,6 +389,32 @@ def test_menu_existing_room_and_dismissal(pilot):
     guest.locator('#playingFriends', has_text='Testia').wait_for()
     assert guest.locator('#playingFriends button').count() == 0
     assert guest.is_visible('#invite')
+
+
+def test_late_menu_read_during_join(pilot):
+    phone, api, _ = pilot
+    path = 'games/myrskysaari/v11/'
+    h = phone('a', path, True)
+    h.tap('#go')
+    h.evaluate('brains.fill(null)')
+    b = phone('b', path, True)
+    b.tap('#go')
+    b.tap('#ai-pelit-back')
+    b.tap('#ai-pelit-kaverit')
+    b.locator('#playingFriends button').wait_for()
+    # Hold a menu read until the tap and its fresh check have succeeded.
+    held = []
+    b.route('**/friends?*', lambda r: held.append(r), times=1)
+    with b.expect_request('**/friends?*'):
+        b.evaluate('AiPelitKaverit.watch(true)')
+    b.once('dialog', lambda d: d.accept())
+    with b.expect_response('**/friends/watch'):
+        b.tap('#playingFriends button')
+    with b.expect_event('requestfinished', predicate=lambda r: r == held[0].request):
+        held[0].fulfill(json=api.state('b' * 32))
+    b.evaluate('AiPelitKaverit.refresh()')
+    assert b.inner_text('#friendStatus') == 'Yhdistetään peliin…'
+    assert api.want
 
 
 @pytest.mark.parametrize('menu', [False, True])
