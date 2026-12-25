@@ -27,9 +27,11 @@ v12 (#480) draws the other phones' players gliding, a moment back, between the s
 v15 (#973) shows the same round in 3D, from behind one's own player, with the shared three.js and
 graphics (`lib/three-r187`, `lib/grafiikka-3`). The rules, the computer players, the maps, the room
 messages and the saves are v14's and stay in `index.html`; `draw3d.js` (`G3D`) only draws what they say.
-The left thumb walks relative to the view and the right thumb turns it. Someone the player may not see is
-not drawn at all, so the camera behind the player gives nothing away, and what each person in sight sees is
-a fan on the ground (the seeker's is red). The camera comes closer in front of a wall, and bushes and the base post go see-through
+The left thumb walks relative to the view and the right thumb turns it. Everyone is drawn where they
+stand and only the yard hides them, so the camera may show someone round a corner (Eero's choice); just
+someone deep in a bush is left out. A name shows for those the player's eyes or the camera find
+(`cameraSees()`). Spotting, naming and the computer players still go by `canSee()`. What each person
+in sight sees is a fan on the ground (the seeker's is red). The camera comes closer in front of a wall, and bushes and the base post go see-through
 between it and the player. While the 3D loads the phone says so and nobody walks; if it cannot start or is
 lost, a round alone pauses, and a tap goes back to the menu.
 

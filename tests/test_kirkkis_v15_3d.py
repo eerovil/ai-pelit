@@ -133,8 +133,8 @@ def test_the_left_thumb_walks_by_the_view_and_the_right_one_turns_it(play, size)
     assert page.errors == []
 
 
-def test_only_who_the_player_sees_is_in_the_picture(play):
-    """A7, A8, A9"""
+def test_only_the_yard_itself_hides_people(play):
+    """A7, A8, A9, as Eero changed A7 (#973): no rule hides someone round a corner, only what stands in the way does."""
     page = play()
     page.tap("#hide")
     page.evaluate(f"""{STILL} window.wall = {{ x: 12, y: 19, w: 4, h: 1 }}; SOLIDS.length = 0; BUSHES.length = 0; SOLIDS.push(wall);
@@ -144,7 +144,17 @@ def test_only_who_the_player_sees_is_in_the_picture(play):
       Object.assign(others[0], {{ x: 14, y: 16, bt: 0 }}); player.bt = 0; others.forEach(b => b.bt = 0);""")
     name = page.evaluate("others[0].name")
     seen = words(page)
-    assert name not in seen and page.evaluate("figures()") == [page.evaluate("people.indexOf(player)")]
+    # Behind the wall: they stand there, but the wall covers them, so no name gives them away.
+    assert name not in seen and page.evaluate("figures().length") == page.evaluate("people.length")
+    # Round its corner, hidden from the player's own eyes but not from the picture: no rule hides them.
+    page.evaluate("Object.assign(player, { x: 11.7, y: 20.2 }); Object.assign(others[0], { x: 14, y: 13 }); Object.assign(wall, { x: 8, y: 19, w: 4, h: 1 })")
+    frames(page)
+    assert page.evaluate("!canSee(player, others[0]) && cameraSees(others[0])") is True, page.evaluate("[G3D.cam.position.x, G3D.cam.position.z]")
+    assert name in words(page)
+    # Someone deep in a bush still is not seen from afar.
+    page.evaluate("BUSHES.push({ x: 14, y: 13, r: 1.2 })")
+    assert name not in words(page) and page.evaluate("figures().includes(people.indexOf(others[0]))") is False
+    page.evaluate("BUSHES.length = 0; Object.assign(player, { x: 14, y: 24 }); Object.assign(others[0], { x: 14, y: 16 })")
     # The wall away: there they are, with their name.
     page.evaluate("SOLIDS.length = 0")
     assert name in words(page)

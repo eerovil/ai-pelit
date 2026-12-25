@@ -329,8 +329,8 @@ window.THREE_LIB.then(T => {
     return { x: (at.x + 1) / 2 * sizeW, y: (1 - at.y) / 2 * sizeH, d };
   };
   let back = BACK;
-  // seen: the people this phone's player may see. snap: a new round, map or place, so nothing glides.
-  function draw(seen, dt, snap) {
+  // seen: the people standing in the yard. known: those whose field of view shows on the ground too. snap: a new round, map or place, so nothing glides.
+  function draw(seen, dt, snap, known = seen) {
     if (shown !== mapId) { build(); snap = true; }
     tune(dt);
     for (const [p, g] of rigs) if (!people.includes(p)) { scene.remove(g.man); rigs.delete(p); }
@@ -343,7 +343,7 @@ window.THREE_LIB.then(T => {
     let n = 0; for (const c of cones) c.visible = false;
     for (const p of seen) {
       pose(p, dt); const g = rigs.get(p); g.man.visible = p !== player || back > 0.95;
-      if (p !== player && n < cones.length && (p === seeker ? p.st === 'seek' : active(p))) cone(cones[n++], p);
+      if (p !== player && known.includes(p) && n < cones.length && (p === seeker ? p.st === 'seek' : active(p))) cone(cones[n++], p);
     }
     reach.visible = mode === 'kirkkis'; reach.position.set(BASE.x, 0, BASE.y);
     mine.position.set(player.x, 0.03, player.y); mine.visible = seen.includes(player);

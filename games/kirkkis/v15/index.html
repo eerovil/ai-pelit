@@ -1097,6 +1097,10 @@ function drawNotice(text, sub) {
   x.font = '600 14px system-ui'; x.fillStyle = '#c9d4bd';
   if (sub) wrapText(sub, W - 40).forEach((l, i) => x.fillText(l, W / 2, H * 0.42 + 64 + i * 20));
 }
+// Does the picture itself show p, round a corner that the player stands behind (#973)? Eero's choice: the
+// 3D yard hides people, no rule does. Only someone deep in a bush stays unseen, as the leaves are hollow.
+const inBush = p => bushAt(p.x, p.y) && !canSee(player, p);
+const cameraSees = p => !inBush(p) && spotOn(p, 1).a === undefined && clearSight({ x: G3D.cam.position.x, y: G3D.cam.position.z }, p);
 const NO3D = 'Puhelimesi ei osaa piirtää 3D-kuvaa';
 let menuMap = '';
 function draw() {
@@ -1114,8 +1118,9 @@ function draw() {
       R.inRoom ? 'Muut pelaavat. Pääset pois vasemman yläkulman napista.' : G3D.ready ? 'Napauta: takaisin valikkoon' : '');
   }
   camSnap = false;
-  const shown = people.filter(p => p === player || canSee(player, p));
-  G3D.draw(shown, frameDt, snap);
+  // Everyone stands in the yard; a name and a sign are for those the player's eyes or the picture find.
+  const shown = people.filter(p => p === player || canSee(player, p) || (!snap && cameraSees(p)));
+  G3D.draw(people.filter(p => !inBush(p)), frameDt, snap, shown);
   if (phase === 'count' && seeker === player) {
     x.fillStyle = '#0c0f1a'; x.fillRect(0, 0, W, H);
     x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#fff';
@@ -1129,7 +1134,7 @@ function draw() {
   }
   taken = [];
   if (baseGame()) drawBase();
-  for (const p of people) if (glimpses(player, p)) drawGlimpse(p);
+  for (const p of people) if (!shown.includes(p) && glimpses(player, p)) drawGlimpse(p);
   x.textAlign = 'center'; x.textBaseline = 'middle';
   for (const f of prints) {
     const s = spotOn(f, 0.1); x.globalAlpha = Math.min(1, f.t * 2); x.fillStyle = '#fff';
