@@ -27,7 +27,7 @@ Chapters.add(13,()=>{
   tell(34,105,'Tapion korva',
     'Kanto kääntyy kuuntelemaan. Sen korvassa roikkuu lapsen punainen sukka.',
     'Mielikki: Tästä meni kultainen omena, metsän vanhin. Älä sano sen nimeä. Se nukkuu vielä.',
-    'Hiivi korvan ohi. Tai lyö linnun luona ja juokse läpi. Jos kaveri meluaa sivulla, pääsette molemmat.');
+    'Hiivi korvan ohi. Tai lyö linnun luona ja juokse läpi. Kun kaveri meluaa sivulla, juokse läpi, niin pääsette molemmat.');
   pass(35,100,'Korvan ohi','Sukan sisällä on käpy. Joku on purrut siihen hampaat.');
   trail('Hampaanjäljet','shrrhss',[[40,96],[46,99],[51,95],[57,99],[63,95],[60,90],[54,88]],'Kävyt on aseteltu kuin pienet lehmät hakaan.');
   tell(49,91,'Tyhjä haka',
@@ -126,7 +126,7 @@ Chapters.add(13,()=>{
   }
   function target(g) {
     const h=g.heroes[0];
-    const t=next(g).sort((a,b)=>distance(a,h)-distance(b,h))[0];
+    const t=[...next(g)].sort((a,b)=>distance(a,h)-distance(b,h))[0];
     // line() clears a three-cell-wide straight path from the crossing to Mielikki.
     if(g.chapter===13 && g.q===0 && Math.abs(h.x-t.x)<CELL && h.z>=t.z && h.z<mid(-604))
       return {...t,direct:true};

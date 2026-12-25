@@ -746,6 +746,18 @@ test('F1 all twelve histories cross the forest edge and reconnect intact',()=>{
   }
 });
 
+test('F4 forest forks keep blue for moss and red for rolling from either side',()=>{
+  const c=Chapters.get(13);
+  const forks=c.steps.flatMap((s,q)=>s.fork?[q]:[]);
+  assert.equal(forks.length,2);
+  for(const q of forks) for(const side of ['d','s']) {
+    const {x,z}=c.steps[q].points.find(t=>t.act===side);
+    const g={chapter:13,q,heroes:[{x,z}]};
+    assert.equal(c.target(g).act,side);
+    assert.deepEqual(c.next(g).map(t=>t.act),['s','d']);
+  }
+});
+
 test('F2 F4 forest solo all weapons and a pair, no optional jobs',()=>{
   const c=Chapters.get(13);
   for(const kinds of [[1],[2],[3],[1,3]]) {
