@@ -20,6 +20,8 @@ class Pilot(FriendsApi):
         req = route.request
         body = json.loads(req.post_data or '{}')
         if req.url.endswith('/watch'):
+            if body.get('resolve'):
+                return route.fulfill(json={'room': self.presence['a' * 32][3]})
             self.want = '' if body.get('cancel') else body['solo']
             return route.fulfill(json={'ok': True})
         if req.url.endswith('/presence'):

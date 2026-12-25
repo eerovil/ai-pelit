@@ -553,6 +553,7 @@
     var yes = el('button', { type: 'button', class: 'button', text: 'Liity' });
     var no = el('button', { type: 'button', class: 'secondary', text: 'Ei' });
     yes.addEventListener('click', function () {
+      cancelWatch();
       yes.disabled = no.disabled = true;
       friends.acceptInvite(inv).then(function (r) {
         if (!r.ok) { friendsNote = 'Kutsuun liittyminen ei onnistunut.'; friends.refresh(); }
@@ -655,9 +656,22 @@
     if (Date.now() >= w.until || !f || !f.now || f.solo !== w.friend.solo ||
         f.game !== w.friend.game || f.version !== w.friend.version) {
       cancelWatch('Kierros ei ole enää saatavilla.');
-    } else if (f.room) {
-      cancelWatch();
-      friends.join(f);
+    } else if (f.phase === 'full' || f.phase === 'away') {
+      cancelWatch(f.phase === 'full' ? 'Huone on täynnä.' : 'Yhteys katkesi. Yritä uudelleen.');
+    } else if (f.room && !w.resolving) {
+      w.resolving = true;
+      w.request.resolve().then(function (r) {
+        if (pendingWatch !== w) return;
+        w.resolving = false;
+        if (location.hash !== '#/kaverit' || document.hidden) return;
+        if (!r.ok || !r.body || r.body.room !== f.room || Date.now() >= w.until) {
+          cancelWatch('Kierrokseen ei pääse. Yritä uudelleen.');
+          renderFriends();
+          return;
+        }
+        cancelWatch();
+        friends.join(f);
+      });
     }
   }
   function requestWatch(f) {
@@ -744,11 +758,11 @@
           x.disabled = true;
           friends.remove(f.pid).then(answered);
         });
-        var solo = f.solo && friends.requestWatch && gameOf(f.game) && latest(gameOf(f.game)).n === f.version;
+        var solo = f.solo && (!f.phase || f.phase === 'play') && friends.requestWatch && gameOf(f.game) && latest(gameOf(f.game)).n === f.version;
         if (pendingWatch || !f.now || (!f.room && !solo) || !gameOf(f.game) || (f.solo && !solo)) return friendRow(f, x);
         // The friend is in a room (#869): straight into it, to play or to watch until the next round.
         var go = el('button', { type: 'button', class: 'button friend-join', 'aria-label': 'Liity huoneeseen, jossa ' + f.name + ' on', text: 'Liity' });
-        go.addEventListener('click', function () { if (f.room) friends.join(f); else requestWatch(f); });
+        go.addEventListener('click', function () { if (solo) requestWatch(f); else friends.join(f); });
         return friendRow(f, el('div', { class: 'friend-buttons' }, [go, x]));
       })));
       parts.push(pushRow());

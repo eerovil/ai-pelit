@@ -113,11 +113,14 @@
   }
 
   // ---- The state, and who hears about it ----
-  var state = null, listeners = [];
+  var state = null, listeners = [], issued = 0, received = 0, revision = 0;
   // `sent`: the nickname the server had from this phone when the question left.
-  function take(r, sent) {
+  function take(r, sent, order) {
+    if (order && order < received) return state;
     if (!r.ok || !r.body || !Array.isArray(r.body.friends)) return state;
+    if (order) received = order;
     state = r.body;
+    revision = Math.max(revision, state.revision || 0);
     // The server's word on this phone's nickname, the one place it is read for friends: rejected
     // later by the admin, or forgotten (sent again on the next request).
     var n = name();
@@ -142,7 +145,8 @@
   function refresh() {
     if (!window.fetch) return Promise.resolve(state);
     var sent = load(K + 'lahetetty', '');
-    return call('GET', 'friends?player=' + playerId()).then(function (r) { return take(r, sent); });
+    var order = ++issued;
+    return call('GET', 'friends?player=' + playerId()).then(function (r) { return take(r, sent, order); });
   }
   function status(pid) {
     if (!state || !pid) return '';
@@ -156,6 +160,8 @@
   // ---- What this page plays, every 30 s while it is on screen ----
   var here = location.pathname.match(/\/games\/([a-z0-9-]+)\/v(\d+)\//);
   var pingTimer = 0, toldRoom = '';
+  var pilot = here && here[1] === 'myrskysaari' && here[2] === '10';
+  var publisher = '', claiming = null, seq = 0;
   // The room this phone is in, so its friends can join it (#869); '' when none, or it is full.
   function roomNow() {
     var R = window.AiPelitRooms;
@@ -166,20 +172,35 @@
   function ping() {
     clearTimeout(pingTimer);
     if (!load(ON, false) || !load(K + 'id', '') || document.visibilityState === 'hidden' || !window.fetch) return;
+    if (pilot && !publisher) {
+      // Observe the previous foreground page before claiming its place.
+      if (!claiming) claiming = refresh().then(function (s) {
+        claiming = null;
+        if (s) { publisher = randomId(); seq = 0; ping(); }
+        else pingTimer = setTimeout(ping, PING_MS);
+      });
+      return;
+    }
+    var order = ++issued;
     var body = { player: playerId() }, sent = load(K + 'lahetetty', '');
     toldRoom = roomNow();
     if (here) { body.game = here[1]; body.version = +here[2]; if (toldRoom) body.room = toldRoom; }
     var R = window.AiPelitRooms;
-    if (here && R && R.soloSession) body.solo = R.soloSession;
+    if (pilot) {
+      body.publisher = publisher; body.seq = ++seq;
+      if (seq === 1) body.claim = state.publisher || '';
+      if (R && R.soloSession) { body.solo = R.soloSession; body.phase = R.soloPhase; }
+    }
     call('POST', 'presence', body).then(function (r) {
-      if (body.solo && r.ok && r.body.wanted === body.solo && R.soloSession === body.solo &&
+      if (body.solo && r.ok && (!r.body.publisher || r.body.publisher === publisher) &&
+          r.body.wanted === body.solo && R.soloSession === body.solo && R.soloPhase === 'play' &&
           document.visibilityState === 'visible') R.openSolo(body.solo);
       if (r.status === 404) save(K + 'lahetetty', ''); // the server does not know this phone
-      take(r, sent);
+      take(r, sent, order);
     });
     pingTimer = setTimeout(ping, PING_MS);
   }
-  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') ping(); else clearTimeout(pingTimer); });
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') ping(); else { clearTimeout(pingTimer); publisher = ''; } });
 
   var watchTimer = 0, watching = false;
   function watch(on, ms, lonely) {
@@ -221,7 +242,7 @@
   }
   function remove(pid) { return call('DELETE', 'friends', { player: playerId(), pid: pid }).then(after); }
   function invite(pid, where) {
-    return call('POST', 'invites', { player: playerId(), to: pid, game: where.game, version: where.version, room: where.room })
+    return call('POST', 'invites', { player: playerId(), to: pid, game: where.game, version: where.version, room: where.room, instance:where.instance })
       .then(function (r) { return { ok: r.ok, status: r.status }; });
   }
 
@@ -392,8 +413,9 @@
   }
   function acceptInvite(inv) {
     if (!inv || !inv.id || !inv.game || !/^[A-Z]{4}$/.test(inv.room)) return Promise.resolve({ ok: false });
-    return call('POST', 'invites/' + inv.id + '/answer', { player: playerId() }).then(function (r) {
-      if (r.ok) openInvite(inv.game, 'games/' + inv.game + '/v' + inv.version + '/?huone=' + inv.room);
+    return call('POST', 'invites/' + inv.id + '/answer', { player: playerId(), instance:inv.instance }).then(function (r) {
+      if (r.ok) openInvite(inv.game, 'games/' + inv.game + '/v' + inv.version + '/?huone=' + inv.room +
+        (inv.instance ? '&instance=' + inv.instance : ''));
       return r;
     });
   }
@@ -437,6 +459,7 @@
       busy = true;
       if (inv) {
         dismissed['i' + inv.id] = true;
+        if (inv.instance) return acceptInvite(inv).then(function () { busy = false; refresh(); });
         var url = 'games/' + inv.game + '/v' + inv.version + '/?huone=' + inv.room;
         call('POST', 'invites/' + inv.id + '/answer', { player: playerId() }).then(function () { busy = false; openInvite(inv.game, url); });
       } else {
@@ -465,9 +488,10 @@
     watch: watch,
     activityChanged: ping,
     requestWatch: function (f) {
-      var body = {player: playerId(), to: f.pid, solo: f.solo, ticket: randomId()};
+      var body = {player: playerId(), to: f.pid, solo: f.solo, ticket: randomId(), revision:revision++};
       return {
         response: call('POST', 'friends/watch', body),
+        resolve: function () { return call('POST', 'friends/watch', Object.assign({resolve:true}, body)); },
         cancel: function () { call('POST', 'friends/watch', Object.assign({cancel:true}, body)); }
       };
     },
@@ -477,7 +501,7 @@
     answer: answer,
     remove: remove,
     invite: invite,
-    join: function (f) { openInvite(f.game, 'games/' + f.game + '/v' + f.version + '/?huone=' + f.room); },
+    join: function (f) { openInvite(f.game, 'games/' + f.game + '/v' + f.version + '/?huone=' + f.room + (f.solo ? '&solo=' + f.solo : '')); },
     acceptInvite: acceptInvite,
     declineInvite: declineInvite,
     quietInvites: false,

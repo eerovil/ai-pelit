@@ -642,6 +642,8 @@ test('only the current solo host can commit a matching roster once', async () =>
   await room.webSocketMessage(h.server, JSON.stringify({...start,round:'abcdef0123'}));
   assert.equal((await room.load()).first.round, start.round);
   assert.ok(!(await room.load()).solo);
+  assert.ok((await join(A,"B",false,"KISA",{invitation:key("f")})).refused);
+  assert.ok((await join(A,"B",false,"KISA",{invitation:preview.solo,lead:1})).server);
   await room.webSocketMessage(h.server,'{"t":"bye"}');
   assert.equal((await room.load()).host,A);
 });

@@ -284,6 +284,7 @@
   // Its random id also identifies its one room. No preview survives replay.
   var localPlay = '', atResults = false, confirmed = false, previewView = false;
   var expected = new URLSearchParams(location.search).get('solo') || '';
+  var invitation = new URLSearchParams(location.search).get('instance') || '', instance = '';
   var quick = false, pendingInvites = {}, opening = 0, sharing = '';
   function activityChanged() {
     var F = friendsLib();
@@ -320,6 +321,7 @@
     var q = { key: myKey, name: myName(), watch: 1, lead: 1 };
     if (GAME === 'myrskysaari' && VERSION === 10) q.preview = 1;
     if (localPlay) { q.solo = localPlay; if (net.joined) q.resume = 1; }
+    if (invitation) q.invitation = invitation;
     if (expected) q.expect = expected;
     if (myFid && cleanName(load(NAME, ''))) q.fid = myFid;
     if (net.host) { q.host = '1'; q.game = GAME; q.v = VERSION; q.max = MAX; }
@@ -378,6 +380,7 @@
     try { if (history.state && history.state.aiPelitUp) sessionStorage.setItem(YLOS, GAME); } catch (e) {}
     var to = new URL(ROOM_PAGE.href);
     to.search = new URLSearchParams({ koodi: code, peli: GAME, v: VERSION });
+    if (invitation) to.searchParams.set('instance', invitation);
     if (expected) to.searchParams.set('solo', expected);
     location.replace(to.href);
   }
@@ -392,7 +395,7 @@
     // A guest leaving a game played in turns mid-round keeps its seat (no bye): the room stays
     // full for a newcomer, so "Palaa kierrokseen" always gets back in (#297).
     if (net.host || !needs || !racing() || watchAs) sendRaw({ t: 'bye' });
-    confirmed = false; expected = ''; sharing = ''; clearTimeout(opening);
+    confirmed = false; expected = ''; invitation = ''; instance = ''; sharing = ''; clearTimeout(opening);
     pendingInvites = {};
     net.on = false; net.ws = null; net.connected = false; clearTimeout(net.timer);
     if (ws) try { ws.close(1000, 'Poistui'); } catch (e) { /* gone */ }
@@ -523,7 +526,9 @@
     if (localPlay && (m.host !== net.me || m.game !== GAME || +m.v !== VERSION ||
         (!first && m.solo !== localPlay))) return leave('Yhteyttä peliin ei saatu.');
     if (expected && m.solo !== expected) return leave('Kierros on vaihtunut.');
-    expected = '';
+    if (invitation && invitation !== m.instance) return leave('Kutsu on vanhentunut.');
+    instance = m.instance || m.solo || '';
+    expected = ''; invitation = '';
     confirmed = true; clearTimeout(opening);
     // A second peers message before the page has gone must not step back twice (#68).
     if (moving) return;
@@ -1791,7 +1796,7 @@
       delete pendingInvites[pid];
       var key = net.code + pid;
       if (net.members.length >= MOST) { invited[key] = 'failed'; return; }
-      friendsLib().invite(pid, {game:GAME, version:VERSION, room:net.code}).then(function (r) {
+      friendsLib().invite(pid, {game:GAME, version:VERSION, room:net.code, instance:instance || undefined}).then(function (r) {
         invited[key] = r.ok ? Date.now() : 'failed';
         render();
       });
@@ -2110,7 +2115,12 @@
     get inRoom() { return net.on; },
     get isHost() { return net.on && net.host; },
     get joined() { return confirmed; },
-    get soloSession() { return !atResults && (!net.on || confirmed && net.members.length < MOST) ? localPlay : ''; },
+    get soloSession() { return localPlay; },
+    get soloPhase() {
+      if (net.on && net.members.length >= MOST) return 'full';
+      if (net.on && net.joined && !confirmed) return 'away';
+      return atResults ? 'results' : 'play';
+    },
     get streaming() { return localPlay && !atResults && confirmed && watchingNow().length ? localPlay : ''; },
     get sharing() { return !!sharing; },
     openSolo: openSolo,
@@ -2186,7 +2196,7 @@
     if (back && (back.game !== GAME || back.v !== VERSION)) back = null;
     if (q) history.replaceState(history.state, '', location.pathname);
     var handoff = sload(ISANTA, null);
-    if (expected && q && /^[A-Za-z]{4}$/.test(q)) return enter(q.toUpperCase(), false);
+    if ((expected || invitation) && q && /^[A-Za-z]{4}$/.test(q)) return enter(q.toUpperCase(), false);
     if (q && /^[A-Za-z]{4}$/.test(q) && handoff && handoff.code === q.toUpperCase() &&
         handoff.at && Date.now() - handoff.at >= 0 && Date.now() - handoff.at < 60000) {
       ssave(ISANTA, null);

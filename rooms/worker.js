@@ -150,6 +150,8 @@ export class Room {
     let room = await this.load();
     const open = this.open();
     const q = url.searchParams, solo = q.get('solo'), expected = q.get('expect');
+    if (q.has('invitation') && (room?.instance !== q.get('invitation') ||
+        room.game !== 'myrskysaari' || room.v !== 10)) return refuse(4004, 'Kutsu on vanhentunut');
     if (expected && room?.solo !== expected) return refuse(4004, 'Kierros on vaihtunut');
     if (room?.solo && (q.get('preview') !== '1' || (id === room.host && !wantsHost)))
       return refuse(4004, 'Avaa peli uudelleen hyllyltä');
@@ -166,7 +168,7 @@ export class Room {
     if (wantsHost && lead && room && room.host !== id && Object.hasOwn(room.members, id)) wantsHost = false;
     if (wantsHost && (!room || (room.host !== id && !open.length))) {
       // A new room, or one everyone has left. `told` makes it clear any old listing of this code.
-      room = { ...(solo ? {solo} : {}), host: id, members: {}, code, told: true, ...gameOf(url.searchParams) };
+      room = { ...(solo ? {solo, instance:solo} : {}), host: id, members: {}, code, told: true, ...gameOf(url.searchParams) };
     } else if (wantsHost && room.host !== id) {
       return refuse(4009, 'Koodi on jo käytössä');
     } else if (wantsHost && room.host === id) {
@@ -416,6 +418,7 @@ export class Room {
     const text = JSON.stringify({
       t: 'peers',
       host: room.host,
+      ...(room.instance ? {instance:room.instance} : {}),
       ...(room.solo ? {solo:room.solo} : {}),
       ...(room.first ? {first:room.first} : {}),
       ...(room.game ? { game: room.game } : {}),
