@@ -189,7 +189,8 @@ def test_lost_confirmation(site, pilot):
     assert play and play != old and h.evaluate('!R.inRoom && !online && view.house===1')
     h.evaluate('expire()')
     assert play == h.evaluate('R.soloSession')
-n
+
+
 def test_changed_roster(site, pilot):
     h = solo(site, pilot)
     url = 'games/' + PATH
