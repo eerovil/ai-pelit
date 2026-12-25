@@ -320,3 +320,110 @@ test('R2 old steps keep their place, only a new crossing starts echoes',()=>{
   assert.equal(Chapters.validMill({chapter:4,step:2,field:river.sections.length+1}),false);
   assert.equal(Chapters.validMill({chapter:4,step:3,field:1}),false);
 });
+
+function crossing(field=1) {
+  const {w,rows,join}=setup(),a=join('a'),b=join('b');
+  for(const p of [a,b]) {
+    w.change(p,()=>Object.assign(p.g,{field}));
+    at(p,51,-125);
+    p.origin={x:p.h.x,z:p.h.z};
+  }
+  function finish(p,i) {
+    const path=river.scene(p.g).paths[i],o=path.at(-1);
+    Object.assign(p.h,{x:o.x,z:o.z,cut:10*i+o.j});
+    Object.assign(p,{origin:o,bound:o.action==='r',reaped:o.action==='h'});
+  }
+  const resolve=(now,order=[a,b])=>river.resolve(order,(group,apply)=>w.together(group,apply),now);
+  return {a,b,w,rows,join,finish,resolve};
+}
+
+test('R3 nearby helpers get five seconds in either order, never renewed by receiving help',()=>{
+  for(const reverse of [true,false]) for(const delta of [0,5,5.001]) {
+    const {a,b,finish,resolve}=crossing();
+    const order=reverse?[b,a]:[a,b];
+    finish(a,0);
+    if(delta) resolve(0,order);
+    finish(b,1);
+    resolve(delta,order);
+    assert.deepEqual([a.h.bundle,b.h.bundle],delta>5?[1,2]:[3,3]);
+    assert.equal(a.fieldWork?.at,delta>5?undefined:0);
+  }
+  for(const block of ['other scene','menu','far']) {
+    const {a,b,finish,resolve}=crossing();
+    finish(a,0);
+    resolve(0);
+    if(block==='other scene') a.g.field++;
+    if(block==='menu') a.menu=true;
+    if(block==='far') at(a,42,-128);
+    finish(b,1);
+    resolve(1);
+    assert.equal(b.h.bundle,2);
+  }
+});
+
+test('R2 final party crossing survives stale input, rollback or loss of the reply',()=>{
+  for(const failure of ['stale','rollback','lost']) {
+    const n=river.sections.length;
+    const {a,b,w,rows,finish,resolve}=crossing(n);
+    const old=structuredClone(rows);
+    for(const p of [a,b]) p.h.bundle=4;
+    finish(a,0);finish(b,1);
+    if(failure==='stale') b.g.rev--;
+    else w.transaction=fn=>{
+      fn();
+      if(failure==='rollback') for(const [k,v] of old) rows.set(k,v);
+      throw Error('interrupted');
+    };
+    assert.throws(()=>resolve(1),failure==='stale'?/Stale/:/interrupted/);
+    const restored=new SharedWorld(w.storage);
+    for(const p of [a,b]) {
+      const row=old.get('reward:'+p.key);
+      const q=restored.join(p.key,row.stats,p.key,'',24);
+      assert.equal(q.g.rev,row.rev+(failure==='lost'?1:0));
+      assert.equal(q.g.field,failure==='lost'?undefined:n);
+      assert.equal(q.g.q,2);
+      assert.equal(q.h.xp,row.stats.xp);
+      assert.ok(!q.h.cut && !q.h.bundle);
+    }
+  }
+});
+
+test('R2 the shore stays open but a crossing hero cannot fight or inherit a shadow kill',()=>{
+  const {a,b,w,join}=crossing(),area=w.place('maa');
+  const f=newFoe('velka',mid(51),mid(-150),4);
+  w.change(b,()=>delete b.g.field);
+  at(a,51,-149);at(b,51,-149);
+  assert.ok(Chapters.unlocked(a.g,'4:suvanto'));
+  assert.ok(!Land.permits(a.g,f) && Land.permits(b.g,f));
+  w.light(area,a,f.x,f.z);
+  const light=area.lights.at(-1);
+  area.credit(f,a.key);
+  area.credit(f,b.key);
+  w.leave(a.key);
+  w.award(f,area);
+  assert.equal(b.g.q,3);
+  const again=join('a');
+  assert.deepEqual([again.g.q,again.g.field],[2,1]);
+  w.change(again,()=>delete again.g.field);
+  assert.ok(Land.permits(again.g,f) && !Land.permits(light.access,f));
+});
+
+test('R1 every trail stays on land, a miss preserves work and only Aini’s rescuer sees her shortcut',()=>{
+  for(const s of river.sections) for(const path of s.paths) for(const o of path) {
+    const tile=river.areas.ruoko.map[Math.floor(o.z/CELL)+138][Math.floor(o.x/CELL)-40];
+    assert.ok(tile && !'~o'.includes(tile),s.name+' '+o.x+' '+o.z);
+  }
+  const {a,b,w,resolve}=crossing(2);
+  for(const p of [a,b]) {
+    p.h.bundle=2;
+    at(p,45,-124);
+    p.origin={x:p.h.x,z:p.h.z};
+  }
+  resolve(0);
+  assert.ok(!a.h.cut && !b.h.cut);
+  a.h.path.quests[9]=4;
+  for(const p of [a,b]) p.echo=w.callSite(p);
+  resolve(1);
+  assert.deepEqual([a.h.cut,b.h.cut],[2,1]);
+  assert.deepEqual([a.h.bundle,b.h.bundle],[2,2]);
+});
