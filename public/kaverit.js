@@ -66,6 +66,7 @@
 
   function call(method, path, body) {
     var init = { method: method, cache: 'no-store' };
+    if (method === 'GET' && window.AbortSignal && AbortSignal.timeout) init.signal = AbortSignal.timeout(9000);
     if (body && (body.cancel || body.phase === 'away')) init.keepalive = true;
     if (body) { init.headers = { 'content-type': 'application/json' }; init.body = JSON.stringify(body); }
     return fetch(new URL(path, API), init).then(function (r) {
@@ -118,12 +119,57 @@
 
   // ---- The state, and who hears about it ----
   var state = null, listeners = [], issued = 0, received = 0, revision = 0;
+  var identity = load(K + 'id', ''), generation = 0, fresh = false, pageAway = false;
+  function notifyListeners() {
+    listeners.slice().forEach(function (fn) { try { fn(); } catch (e) { setTimeout(function () { throw e; }); } });
+  }
+  function invalidate() {
+    received = ++issued;
+    fresh = false;
+    listHints(null);
+    reading = again = false;
+  }
+  function resetIdentity(id) {
+    invalidate();
+    identity = id;
+    generation++;
+    publisher = '';
+    claiming = null;
+    hostHints(null);
+    revision = 0;
+    state = {friends:[], requests:[], asked:[], invites:[]};
+    notifyListeners();
+    drawBanner();
+  }
+  function currentPlayer() {
+    var id = playerId();
+    if (identity && identity !== id) resetIdentity(id);
+    return identity = id;
+  }
+  window.addEventListener('storage', function (e) {
+    if (e.key !== null && e.key !== K + 'id') return;
+    if (identity === load(K + 'id', '')) return;
+    resetIdentity(load(K + 'id', ''));
+    if (watching && !document.hidden) readList();
+  });
   // `sent`: the nickname the server had from this phone when the question left.
   function take(r, sent, order) {
-    if (order && order < received) return state;
-    if (!r.ok || !r.body || !Array.isArray(r.body.friends)) return state;
-    if (order) received = order;
+    if (order < received) return state;
+    received = order;
+    if (!r.ok || !r.body || !Array.isArray(r.body.friends) ||
+        !Array.isArray(r.body.invites) || !Array.isArray(r.body.requests) ||
+        r.body.friends.some(function (f) { return !f || typeof f !== 'object'; })) {
+      fresh = false;
+      if (discovering()) notifyListeners();
+      return null;
+    }
+    if (state && state.pid && r.body.pid && state.pid !== r.body.pid) {
+      resetIdentity(identity);
+      if (discovering()) readList();
+    }
     state = r.body;
+    fresh = !!(state.me && state.me.status !== 'rejected' && state.pid && !document.hidden && !pageAway);
+    listHints(discovering() && fresh && state.friends.length && state.discovery);
     revision = Math.max(revision, state.revision || 0);
     // Expire the offer even if the friends page loses its connection.
     state.friends.forEach(function (f) {
@@ -151,17 +197,23 @@
     save(ON, state.friends.length > 0);
     if (state.friends.length || state.invites.length) readTitles();
     if (!had && state.friends.length) ping();
-    listeners.slice().forEach(function (fn) { try { fn(); } catch (e) { setTimeout(function () { throw e; }); } });
+    notifyListeners();
     drawBanner();
     return state;
   }
   function refresh(strict) {
-    if (!window.fetch) return Promise.resolve(strict === true ? null : state);
+    if (!window.fetch) {
+      fresh = false;
+      if (discovering()) notifyListeners();
+      return Promise.resolve(strict === true ? null : state);
+    }
+    var id = currentPlayer(), epoch = generation, order = ++issued;
     var sent = load(K + 'lahetetty', '');
-    var order = ++issued;
-    return call('GET', 'friends?player=' + playerId()).then(function (r) {
+    return call('GET', 'friends?player=' + id).then(function (r) {
+      if (id !== currentPlayer() || epoch !== generation) return null;
       var result = take(r, sent, order);
-      return strict === true && order >= received && (!r.ok || result !== r.body) ? null : result;
+      if (strict === true && (epoch !== generation || (order < received && !fresh))) return null;
+      return strict === true ? result : result || state;
     });
   }
   function status(pid) {
@@ -228,9 +280,11 @@
   function ping(hinted) {
     if (hinted !== true) clearTimeout(pingTimer);
     if (!load(ON, false) || !load(K + 'id', '') || document.visibilityState === 'hidden' || !window.fetch) return;
+    var id = currentPlayer(), epoch = generation;
     if (pilot && !publisher) {
       // Observe the previous foreground page before claiming its place.
       if (!claiming) claiming = refresh(true).then(function (s) {
+        if (epoch !== generation) return;
         claiming = null;
         if (s && !document.hidden) { publisher = randomId(); claim = s.publisher || ''; seq = 0; ping(); }
         else if (!document.hidden) schedulePing();
@@ -238,7 +292,7 @@
       return;
     }
     var order = ++issued;
-    var body = { player: playerId() }, sent = load(K + 'lahetetty', '');
+    var body = { player: id }, sent = load(K + 'lahetetty', '');
     toldRoom = roomNow();
     if (here) { body.game = here[1]; body.version = +here[2]; if (toldRoom) body.room = toldRoom; }
     var R = window.AiPelitRooms;
@@ -249,6 +303,7 @@
     }
     if (!body.solo || body.room || !['play','results'].includes(body.phase)) hostHints(null);
     call('POST', 'presence', body).then(function (r) {
+      if (id !== currentPlayer() || epoch !== generation) return;
       if (pilot && body.publisher === publisher && r.ok) claim = null;
       if (body.solo && body.publisher === publisher && body.seq === seq && r.ok &&
           R.soloSession === body.solo && !document.hidden) {
@@ -274,30 +329,55 @@
   });
 
   var watchTimer = 0, watching = false;
-  var menuRead, roomWatch;
-  function watch(on, ms, lonely, menu) {
+  var menuRead, roomWatch, setup, reading, again;
+  function discovering() { return !!(setup || menuRead) && !document.hidden && !pageAway; }
+  var listHints = hints(function () {
+    if (!discovering()) return;
+    if (reading) again = true;
+    else readList();
+  });
+  // Only list reads share work. A tap and a host claim need their own fresh answer.
+  function readList() {
+    var read = menuRead, token = {};
+    reading = token;
+    refresh(true).then(function (s) {
+      if (reading !== token) return;
+      reading = null;
+      if (read && menuRead === read) read(!!s);
+      if (again && discovering()) { again = false; readList(); }
+    });
+  }
+  function watch(on, ms, lonely, menu, showGames) {
+    var was = discovering();
     if (menu) menuRead = on ? menu : null;
-    else roomWatch = on;
+    else {
+      roomWatch = on;
+      setup = on && !lonely && showGames !== false;
+    }
     clearTimeout(watchTimer);
     watching = !!(roomWatch || menuRead);
+    if (was !== discovering()) invalidate();
     if (!watching) return;
     (function tick() {
       if (!watching) return;
-      if (document.visibilityState !== 'hidden' && !(lonely && load(ON, false))) {
-        var read = menuRead;
-        refresh(!!read).then(function (s) { if (read && menuRead === read) read(!!s); });
-      }
+      if (!document.hidden && !pageAway && !(lonely && load(ON, false))) readList();
       watchTimer = setTimeout(tick, ms || WATCH_MS);
     })();
   }
 
-  function reconnect() {
-    if (document.hidden) return;
-    if (watching) refresh(true);
-    ping();
+  function resumeList() {
+    if (watching && !document.hidden && !pageAway && !reading) readList();
   }
-  window.addEventListener('online', reconnect);
-  document.addEventListener('visibilitychange', function () { if (!document.hidden && watching) refresh(true); });
+  window.addEventListener('online', function () { resumeList(); ping(); });
+  window.addEventListener('offline', function () { invalidate(); notifyListeners(); });
+  window.addEventListener('pagehide', function () { pageAway = true; invalidate(); });
+  window.addEventListener('pageshow', function () {
+    if (pageAway) { pageAway = false; notifyListeners(); resumeList(); }
+  });
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) invalidate();
+    else { if (discovering()) notifyListeners(); resumeList(); }
+  });
 
   // ---- Asking, answering, inviting ----
   // A 403 means the nickname is not (or no longer) usable: the refresh brings the server's word.
@@ -595,7 +675,8 @@
     }
     function checkWatch() {
       var w = pendingWatch;
-      if (!w || !w.ready || !active() || document.hidden) return;
+      if (w && w.epoch !== generation) return cancelWatch('Kierros ei ole enää saatavilla.');
+      if (!w || !w.ready || !active() || document.hidden || !fresh) return;
       var f = friends.state.friends.find(function (p) { return p.pid === w.friend.pid; });
       if (Date.now() >= w.until || !f || !f.now || f.solo !== w.friend.solo ||
           f.game !== w.friend.game || f.version !== w.friend.version) {
@@ -605,11 +686,11 @@
       } else if ((f.ready || f.room) && !w.resolving) {
         w.resolving = true;
         w.request.resolve().then(function (r) {
-          if (pendingWatch !== w) return;
+          if (pendingWatch !== w || w.epoch !== generation) return;
           w.resolving = false;
           if (!active() || document.hidden) return;
           var latest = friends.state.friends.find(function (p) { return p.pid === f.pid; });
-          if (!r.ok || !r.body || !(f.ready ? /^[A-Z]{4}$/.test(r.body.room) && r.body.pid : r.body.room === f.room) || Date.now() >= w.until ||
+          if (!fresh || identity !== load(K + 'id', '') || !r.ok || !r.body || !(f.ready ? /^[A-Z]{4}$/.test(r.body.room) && r.body.pid : r.body.room === f.room) || Date.now() >= w.until ||
               !latest || !latest.now || latest.solo !== w.friend.solo || latest.room !== f.room || latest.ready !== f.ready ||
               latest.game !== f.game || latest.version !== f.version || !['play','results'].includes(latest.phase)) {
             cancelWatch('Kierrokseen ei pääse. Yritä uudelleen.');
@@ -625,16 +706,16 @@
     function requestWatch(f) {
       cancelWatch();
       notify('');
-      var w = pendingWatch = {friend:f, request:friends.requestWatch(f), until:Date.now()+90000};
+      var w = pendingWatch = {epoch:generation, friend:f, request:friends.requestWatch(f), until:Date.now()+90000};
       w.timer = setTimeout(function () {
-        if (pendingWatch !== w) return;
+        if (pendingWatch !== w || w.epoch !== generation) return;
         var visible = active();
         cancelWatch('Yhteyttä ei saatu. Kokeile uudelleen.');
         if (visible) render();
       }, 90000);
       render();
       w.request.response.then(function (r) {
-        if (pendingWatch !== w) { if (r.ok) w.request.cancel(); return; }
+        if (pendingWatch !== w || w.epoch !== generation) { if (r.ok) w.request.cancel(); return; }
         if (!r.ok) {
           cancelWatch(r.status === 409 ? 'Kierros ei ole enää saatavilla.' : 'Ei yhteyttä. Kokeile uudelleen.');
           render();
@@ -650,12 +731,21 @@
       get pending() { return !!pendingWatch; },
       check: checkWatch,
       cancel: cancelWatch,
-      start: function (f) { if (f.solo) requestWatch(f); else friends.join(f); }
+      start: function (f) {
+        var target = state && state.friends.find(function (p) {
+          return p.pid === f.pid && p.game === f.game && p.version === f.version &&
+            p.solo === f.solo && (p.solo || p.room === f.room);
+        });
+        if (!target || !canJoin(target, f.version)) return notify('Kierros ei ole enää saatavilla.');
+        if (target.solo) requestWatch(target); else friends.join(target);
+      }
     };
   }
 
   function canJoin(f, version) {
-    return !!(version && version === f.version && f.now && (f.solo ?
+    return !!(discovering() && fresh && identity === load(K + 'id', '') && navigator.onLine && f.pid &&
+      Date.parse(f.at) + 90000 > Date.now() && version && version === f.version && f.now && (f.solo ?
+      /^[a-f0-9]{32}$/.test(f.solo) &&
       soloPairs.includes(f.game + '/' + version) && f.phase === 'play' : /^[A-Z]{4}$/.test(f.room)));
   }
 
