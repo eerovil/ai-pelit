@@ -146,7 +146,7 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
   function clearView(g,chunks,cam,h,dt) {
     faded=0;
     boxes.length=0;
-    let minZ=Infinity,minX=Infinity,maxX=-Infinity;
+    let target=null, minZ=Infinity,minX=Infinity,maxX=-Infinity;
     function protect(x,z,r,height) {
       v.set(x,0,z).project(cam);
       const left=v.x,bottom=v.y;
@@ -156,6 +156,7 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
       const pad=Math.abs(v.x-right);
       const vertical=pad*cam.aspect;
       const l=Math.min(left,right)-pad, rightEdge=Math.max(left,right)+pad;
+      if(l>1 || rightEdge< -1 || bottom-vertical>1 || top+vertical< -1) return;
       minZ=Math.min(minZ,z-r);
       minX=Math.min(minX,l);
       maxX=Math.max(maxX,rightEdge);
@@ -165,11 +166,17 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
     for(const o of g.others||[]) protect(o.x,o.z,.62,2.25);
     for(const f of g.foes) {
       if(f.hp<=0 || Math.abs(f.z-h.z)>25) continue;
-      protect(f.x,f.z,KIND[f.kind].r+.25,2.25);
+      if(Math.hypot(f.x-h.x,f.z-h.z)<(KIND[f.kind].boss?20:14))
+        protect(f.x,f.z,KIND[f.kind].r+.25,2.25);
+      if(f.kind==='hirvi' && f.st==='stun') target=elkPath(g,f).tree;
       if(f.kind==='hirvi' && (f.st==='wind' || f.st==='act' && f.move==='charge' && f.t>0)) {
         if(f.move==='stomp') protect(f.x,f.z,STOMP+.5,.1);
         else {
-          const length=elkPath(g,f,f.st==='wind'?null:14*f.t).length;
+          // The ring and the crash must point to a solid obstacle, even
+          // when the warning itself or the hero overlaps the tree.
+          const lane=elkPath(g,f);
+          target=lane.tree;
+          const length=f.st==='wind'?lane.length:Math.min(lane.length,14*f.t);
           for(let d=0;d<=Math.ceil(length);d++) protect(f.x+d*f.dx,f.z+d*f.dz,1.65,.1);
         }
       }
@@ -181,19 +188,20 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
       const part=o.userData.crowns;
       if(!part || !o.visible) continue;
       const data=o.instanceColor.array;
+      const tipHeight=o.geometry===GEO.spruce?5.44:4.38;
       for(let i=0;i<part.length;i++) {
         const [x,z,width,,height]=part[i];
         // A tree behind every protected footprint cannot obstruct the view.
         if(z+width<minZ && data[i*3]===1) continue;
-        if(Math.abs(x-h.x)>32 || Math.abs(z-h.z)>24) {
+        if((target && x===target.x && z===target.z) || Math.abs(x-h.x)>32 || Math.abs(z-h.z)>24) {
           if(data[i*3]!==1) { data[i*3]=1; o.instanceColor.needsUpdate=true; }
           continue;
         }
         v.set(x,0,z).project(cam);
         const base=v.y,bx=v.x;
-        v.set(x,5.4*height,z).project(cam);
+        v.set(x,tipHeight*height,z).project(cam);
         const top=v.y,tx=v.x;
-        v.set(x+1.12*width,5.4*height,z).project(cam);
+        v.set(x+1.12*width,tipHeight*height,z).project(cam);
         const pad=Math.abs(v.x-tx);
         let amount=1;
         const tip=top+pad*cam.aspect*.22;

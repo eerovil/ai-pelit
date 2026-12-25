@@ -3903,6 +3903,50 @@ def test_tree_fade_keeps_shape(page):
     assert min(result)>0
 
 
+def test_marked_elk_tree_stays_solid(page):
+    start(page)
+    result=page.evaluate("""()=>{
+      window.HOLD=true;
+      const make=AiPelitAsut3d.figure;
+      let rig;
+      AiPelitAsut3d.figure=(...args)=>rig=make(...args);
+      G3D.dress(null);
+      const h=game.heroes[0],x=mid(8),z=mid(-59);
+      Object.assign(game,{sword:true,open:true,q:6,others:[],foes:[]});
+      Object.assign(h,{x,z:z-1.6});
+      game.generation++;
+      function coverage(){
+        G3D.draw(game,.03,performance.now());
+        let scene=rig,value;
+        while(scene.parent) scene=scene.parent;
+        scene.traverseVisible(o=>o.userData.crowns?.forEach(([a,b],i)=>{
+          if(a===x && b===z) value=o.instanceColor.array[i*3];
+        }));
+        return value;
+      }
+      const hidden=coverage();
+      h.x=x+15;
+      game.generation++;
+      for(let i=0;i<10;i++) coverage();
+      const empty=coverage();
+      game.foes=[newFoe('susi',x,z-1.6)];
+      const distant=coverage();
+      h.x=x;
+      game.generation++;
+      coverage();
+      const f=Object.assign(newFoe('hirvi',x,z-6),{awake:true,st:'wind',move:'charge',dx:0,dz:1,t:1,t0:1});
+      game.foes=[f];
+      const target=elkPath(game,f).tree,wind=coverage();
+      Object.assign(f,{st:'act',t:.5,z:z-2.36});
+      const charge=coverage();
+      FOE.hirvi(game,f,h,2,0,-1,1/60,KIND.hirvi);
+      return {hidden,empty,distant,marked:target.x===x && target.z===z,wind,charge,state:f.st,crash:coverage()};
+    }""")
+    assert result['empty']==result['distant']==1
+    assert result['hidden']<1 and result['marked'] and result['state']=='stun'
+    assert result['wind']==result['charge']==result['crash']==1
+
+
 def test_choice_returns_until_limit(page):
     start(page)
     page.evaluate("""()=>{
