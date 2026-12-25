@@ -3505,23 +3505,6 @@ def test_spruce_path_and_impact(page):
       const first=draw();
       h.z-=.15;
       const running=draw();
-      Object.assign(h,{x:mid(-4),z:mid(-6)});
-      game.generation++;
-      const west=draw();
-      h.x+=2;
-      for(let i=0;i<5;i++)draw();
-      const east=draw();
-      const wolf=Object.assign(newFoe('susi',h.x,h.z-2),{awake:true,st:'wind',t:.5,t0:.5});
-      game.foes=[wolf];
-      const wind=draw();
-      for(let i=0;i<5;i++)draw();
-      const hidden=draw();
-      wolf.st='rest';
-      const back=draw();
-      game.generation++;
-      const reset=draw();
-      wolf.st="wind"; wolf.x+=50;
-      const distant=draw();
       const x=mid(8),z=mid(-59);
       Object.assign(h,{x,z:z-5});
       game.generation++;
@@ -3536,29 +3519,21 @@ def test_spruce_path_and_impact(page):
       game.foes=[miss];
       FOE.hirvi(game,miss,h,4,1,0,1/60,KIND.hirvi);
       return {first,running,before,impact,after,state:f.st,tree:[x,z],miss:miss.st,
-              shake:draw().shake,west,east,wind,hidden,back,reset,distant};
+              shake:draw().shake};
     }""")
     assert result['state'] == 'stun'
     assert result['first']['scarf'] != result['running']['scarf']
-    assert result['first']['branches'] > 0
     assert not result['before']['shake'] and not result['after']['shake']
     assert result['impact']['shake'] == result['tree']
 
     assert result['miss'] == 'rest' and result['shake'] is None
-    west, east = [set(map(tuple, result[k]['anchors'])) for k in ('west', 'east')]
-    assert west & east and west != east
-    assert result['wind']['branches'] and 0 < result['wind']['visibility'] < 1
-    assert result['hidden']['branches'] == 0
-    assert 0 < result['back']['visibility'] < result['wind']['visibility']
-    assert result['reset']['visibility'] == 1
-    assert result['distant']['visibility'] == 1
 
 
 def test_v40_foreground_restores_after_friend_and_warning(page):
     start(page)
     result = page.evaluate("""()=>{
       window.HOLD=true;
-      const h=game.heroes[0], draw=()=>{G3D.draw(game,.03,performance.now()); return G3D.motion().winter.cut};
+      const h=game.heroes[0], draw=()=>{G3D.draw(game,.03,performance.now()); return G3D.motion().winter.faded};
       Object.assign(game,{sword:true,open:true,q:6,others:[],foes:[]});
       Object.assign(h,{x:mid(8),z:mid(-5),move:1});
       game.generation++;
@@ -3883,3 +3858,33 @@ def test_growth_first_item_replaced_during_press(page):
     assert not page.is_visible('#treasure')
     assert page.evaluate('player.h.path.coat')==0
     assert page.inner_text('#bag b')=='1'
+
+
+def test_tree_fade_keeps_shape(page):
+    start(page)
+    result = page.evaluate("""()=>{
+      window.HOLD=true;
+      const make=AiPelitAsut3d.figure;
+      let rig;
+      AiPelitAsut3d.figure=(...args)=>rig=make(...args);
+      G3D.dress(null);
+      const h=game.heroes[0], draw=()=>G3D.draw(game,.03,performance.now());
+      Object.assign(game,{sword:true,open:true,q:6,others:[],foes:[]});
+      const samples=[];
+      for(const row of [-5,-59]) {
+        Object.assign(h,{x:mid(8),z:mid(row)-3});
+        game.generation++;
+        draw();
+        let scene=rig;
+        while(scene.parent) scene=scene.parent;
+        let faded=0;
+        scene.traverseVisible(o=>o.userData.crowns?.forEach((part,i)=>{
+          if(o.instanceMatrix.array[i*16+5]!==Math.fround(part[4])) throw Error('changed height');
+          const a=o.instanceColor?.array[i*3];
+          if(a>0 && a<1) faded++;
+        }));
+        samples.push(faded);
+      }
+      return samples;
+    }""")
+    assert min(result)>0
