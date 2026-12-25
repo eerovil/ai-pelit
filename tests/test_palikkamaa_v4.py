@@ -653,7 +653,7 @@ def test_shared_island(site, browser):
 
 def test_a_phone_that_comes_to_watch_leaves_the_player_alone(site, browser):
     """#869: it gets the island as it is and then what the followed player gets; the player's stream goes on."""
-    from test_rooms_lib import Relay, make_room, join
+    from test_rooms_lib import Relay, close, make_room, join
     shutil.copytree(ROOT / "games" / "palikkamaa", site.games / "palikkamaa", dirs_exist_ok=True)
     site.build()
     relay = Relay()
@@ -699,4 +699,20 @@ def test_a_phone_that_comes_to_watch_leaves_the_player_alone(site, browser):
     host.evaluate("setBlock(G.w, 72, 30, 70, 1)")
     late.wait_for_function("G.w.b[72 + 70 * WX + 30 * LAYER] === 1")
     assert late.evaluate("window.__same") == 1
+    # The watcher's own connection drops: its page starts over and watches on, and that is no new play.
+    plays = []
+    late.on("request", lambda r: plays.append(r.url) if "/api/plays" in r.url else None)
+    mine = host.evaluate("rooms.members.find(m => m.name === 'Onni').id")  # rooms.me there is the followed player's
+    relay.blocked.add(mine)
+    for r in relay.rooms.values():
+        close(r["socks"][mine], 1001, "")
+    late.wait_for_function("!rooms.connected")
+    host.evaluate("setBlock(G.w, 73, 30, 70, 1)")
+    host.wait_for_timeout(300)
+    assert not host.evaluate("rooms.paused")
+    relay.blocked.discard(mine)
+    late.wait_for_function("!window.__same && window.AiPelitRooms?.watching && screenNow === 'play' && party?.ready"
+                           " && G.w.b[73 + 70 * WX + 30 * LAYER] === 1", timeout=20000)
+    late.wait_for_timeout(300)
+    assert plays == []
     assert host.errors == guest.errors == late.errors == []

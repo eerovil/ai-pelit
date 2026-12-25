@@ -338,7 +338,14 @@ function sendIsland(a, players, delta, watcher) {
 }
 function refresh() {
   // A watching phone asks the host for nothing: once it has had an island, its page starts over.
-  if (rooms.watching) { if (party.gen) location.reload(); party.retry = 3; return; }
+  if (rooms.watching) {
+    if (party.gen) {
+      try { sessionStorage.setItem('ai-pelit:_jatkuu', location.pathname); } catch {} // back.js: the same visit, no new play
+      location.reload();
+    }
+    party.retry = 3;
+    return;
+  }
   party.ready = false; party.waiting = true;
   party.parts = null;
   party.retry = 2;

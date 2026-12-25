@@ -181,6 +181,24 @@ def test_watching_leaves_the_phones_saves_alone(phones):
     assert plays == []
 
 
+def test_a_watcher_sends_no_score(phones):
+    """The result on its screen is the followed player's; the same call in the room's own player goes out."""
+    host, guest, late, code = three(phones)
+    sent = {"late": [], "guest": []}
+    for name, page in (("late", late), ("guest", guest)):
+        page.on("request", lambda r, name=name: sent[name].append(r.url) if r.method == "POST" and "/api/scores" in r.url else None)
+        page.evaluate("""() => new Promise(done => { const s = document.createElement('script');
+          s.src = '../../../scores.js'; s.dataset.game = 'huonetesti'; s.onload = done; document.body.append(s); })""")
+    queue = "localStorage['ai-pelit:_tulokset:jono'] ?? null"
+    before = late.evaluate(queue)
+    for page in (late, guest):  # the server knows the nickname already, so a score would go at once
+        page.evaluate("localStorage['ai-pelit:_pelaaja:lahetetty'] = localStorage['ai-pelit:_pelaaja:nimi']")
+        page.evaluate("AiPelitScores.submit(99); 0")
+    guest.wait_for_timeout(500)
+    assert sent["late"] == [] and late.evaluate(queue) == before
+    assert len(sent["guest"]) == 1  # so the check above can fail
+
+
 def test_the_followed_guest_leaves_and_another_is_followed(phones):
     host, code = make_room(phones)
     aino, iida = join(phones, "Aino", code), join(phones, "Iida", code)

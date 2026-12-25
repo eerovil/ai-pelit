@@ -101,7 +101,8 @@ Moved here unchanged from `AGENTS.md` (#558), which keeps a short form and links
   for an unknown id is asked again with the followed guest's id, which can disturb that player: so
   answer the unknown id. On the watcher touches do nothing, `send()` and saves under
   `ai-pelit:<slug>:` are dropped, `once()` is false, no score goes out, and the page loads anew when
-  the watching ends. A game does nothing for it but that `hello`; what a phone keeps to itself and
+  the watching ends. A game that reloads its own page while watching first sets
+  `sessionStorage['ai-pelit:_jatkuu']` to `location.pathname`, or it counts as a new play. A game does nothing for it but that `hello`; what a phone keeps to itself and
   never hears back (its own camera, its own position) shows wrong on a watcher. The host sees who
   watches, with "Aloita uusi kierros". With more phones than `data-max`, the host always plays, and
   those who have sat out the longest get the seats first (`pickPlayers()`).
