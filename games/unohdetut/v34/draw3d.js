@@ -355,7 +355,7 @@ window.THREE_LIB.then(T => {
       const l = letterAt(id, cx, cz);
       if(block && cz<-604 && l==='.' && Land.chapter(Land.region(cx,cz))===13) {
         const r=hash(cx,cz);
-        if(r>.57) {
+        if(r>(pr<=.75?.85:.57)) {
           GEO.fern??=join([
             ...Array.from({length:6},(_,i)=>[cone,['#aad259','#569945','#316f46'][i%3],
               Math.cos(i)*.27,.23,Math.sin(i)*.27,.15,.98,.14,0,-i,-1.06]),
@@ -1204,38 +1204,45 @@ window.THREE_LIB.then(T => {
   }
   let grove;
   function forest(g,h,t,region,light) {
-    if(grove) for(const m of Object.values(grove)) m.visible=false;
+    if(grove) for(const m of grove.shown) m.visible=false;
     if(region==='12:aamu' && g.sun) light(mid(51),1,mid(-604),95);
     if(region!=='13:lehto') return;
     if(!grove) {
       const mesh=parts=>pool(1,()=>new T.Mesh(join(parts),solid))[0];
       const ring=()=>pool(1,()=>flat(lightEdge,'white',1))[0];
       const pair=f=>[-1,1].flatMap(f);
-      grove={
-        body:mesh([[ball,'#51312d',0,1.1,0,3.8,1.95,2.1],
+      // Each prop is built on its first scene. In particular the den is
+      // hundreds of metres away when the player first crosses the border.
+      const models={
+        body:()=>mesh([[ball,'#51312d',0,1.1,0,3.8,1.95,2.1],
           ...pair(d=>[[ball,'#372126',2.4*d,.55,1.4,.84,.59,1.4],
             ...[-1,0,1].map(i=>[cone,'#edc484',2.4*d+i*.38,.48,2.77,.16,.66,.16,1.4])])]),
-        face:mesh([[ball,'#814630',0,0,0,1.85,1.55,1.3],
+        face:()=>mesh([[ball,'#814630',0,0,0,1.85,1.55,1.3],
           ...pair(d=>[[ball,'#55302b',d*1.35,1.03,0,.62,.65,.41],[ball,'#bd7153',d*1.35,1.03,.22,.37,.43,.3],
             [ball,'#341f24',d*.77,.36,1.09,.34,.075,.09]]),
           [ball,'#e1a868',0,-.22,1.23,.99,.74,.72],[ball,'#291c24',0,.12,1.81,.49,.28,.26]]),
-        eyes:mesh(pair(d=>[[ball,'#ffcb60',d*.77,.36,1.1,.23,.26,.16],[ball,'#311620',d*.77,.34,1.23,.13,.2,.08]])),
-        stump:mesh([[rod,'#6d4032',0,.42,0,1.07,.86,1.07],[rod,'#ffc177',0,.88,0,.94,.06,.94],
+        eyes:()=>mesh(pair(d=>[[ball,'#ffcb60',d*.77,.36,1.1,.23,.26,.16],[ball,'#311620',d*.77,.34,1.23,.13,.2,.08]])),
+        stump:()=>mesh([[rod,'#6d4032',0,.42,0,1.07,.86,1.07],[rod,'#ffc177',0,.88,0,.94,.06,.94],
           ...Array.from({length:5},(_,i)=>[box,'#773429',i*.24-.5,.93,0,.09,.04,1,0,.19])]),
-        ear:mesh([[rod,'#783825',0,.86,0,.78,1.75,.78],[ball,'#ebb354',0,2,0,1,1.37,.64],
+        ear:()=>mesh([[rod,'#783825',0,.86,0,.78,1.75,.78],[ball,'#ebb354',0,2,0,1,1.37,.64],
           [ball,'#783825',0,2,.37,.67,1,.45],[ball,'#ffdf89',.2,1.76,.7,.42,.55,.24]]),
-        bird:mesh([[ball,'#19679a',0,0,0,.66,.54,1],[ball,'#46c7ea',0,.55,.49,.58],
+        bird:()=>mesh([[ball,'#19679a',0,0,0,.66,.54,1],[ball,'#46c7ea',0,.55,.49,.58],
           [cone,'#ffb32a',0,.52,1.22,.24,.68,.23,1.57],
           ...pair(d=>[[ball,'#142144',d*.31,.72,.95,.1],[ball,'#367bc0',d*.84,.24,0,.76,.14,.53,0,0,d*.52]])]),
-        axe:mesh([[rod,'#502343',0,0,0,.15,3,.15],[box,'#e3efff',.48,.93,0,1.25,.78,.36],
+        axe:()=>mesh([[rod,'#502343',0,0,0,.15,3,.15],[box,'#e3efff',.48,.93,0,1.25,.78,.36],
           [box,'#70acde',1.14,.93,0,.33,1.34,.44]]),
-        jaws:mesh(pair(d=>Array.from({length:7},(_,i)=>[cone,'#ffe5bf',.49*(i-3),.4,d*(1.6-.13*(i-3)**2),.2,.95,.21]))),
-        feather:mesh([[ball,'#7aeaff',0,0,0,.36,1,.12,0,0,-.48],[box,'#ffffff',0,-.3,.12,.07,1.95,.07,0,0,-.48]]),
-        rim:ring(),other:ring(),wave:ring(),pulse:ring()
+        jaws:()=>mesh(pair(d=>Array.from({length:7},(_,i)=>[cone,'#ffe5bf',.49*(i-3),.4,d*(1.6-.13*(i-3)**2),.2,.95,.21]))),
+        feather:()=>mesh([[ball,'#7aeaff',0,0,0,.36,1,.12,0,0,-.48],[box,'#ffffff',0,-.3,.12,.07,1.95,.07,0,0,-.48]]),
       };
+      grove={shown:new Set(),rim:ring(),other:ring(),wave:ring(),pulse:ring()};
+      for(const [key,build] of Object.entries(models)) {
+        let model;
+        Object.defineProperty(grove,key,{get:()=>model??=build()});
+      }
     }
     const a=grove,c=Chapters.get(13),s=c.scene(g),v=h.forest||{};
     function show(m,{x,z},y) {
+      a.shown.add(m);
       m.visible=true;
       m.position.set(x,y,z);
     }
@@ -1245,13 +1252,15 @@ window.THREE_LIB.then(T => {
       m.material.color.set(color);
     }
     const stump=c.point([35,6]),den={x:stump.x,z:stump.z-4};
-    const awake=g.chapter>13 || g.q===c.last;
-    const rise=(awake?2.45:1.04)+.09*Math.sin(t*2);
-    show(a.body,den,0);
-    show(a.face,{x:den.x,z:den.z+1.6},rise);
-    a.face.rotation.x=awake?-.43:.15;
-    if(awake) {show(a.eyes,a.face.position,rise);a.eyes.rotation.x=a.face.rotation.x;}
-    show(a.stump,stump,0);
+    if(Math.hypot(den.x-h.x,den.z-h.z)<36) {
+      const awake=g.chapter>13 || g.q===c.last;
+      const rise=(awake?2.45:1.04)+.09*Math.sin(t*2);
+      show(a.body,den,0);
+      show(a.face,{x:den.x,z:den.z+1.6},rise);
+      a.face.rotation.x=awake?-.43:.15;
+      if(awake) {show(a.eyes,a.face.position,rise);a.eyes.rotation.x=a.face.rotation.x;}
+      show(a.stump,stump,0);
+    }
     const volume=Chapters.noise(h);
     if(volume) circle(a.wave,h,.6+(t*1.8%1)*volume,volume===1?'#96faff':'#ffc854');
     if(!s) return;
