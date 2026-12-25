@@ -398,3 +398,25 @@ test('an intentionally empty public room disappears from the listing immediately
   assert.deepEqual(await list('pallo'), []);
 });
 
+
+test('phones past the game\'s seats may join to watch, up to eight, when host and phone both can (#869)', async () => {
+  const { room, join } = setup();
+  const seen = { watch: '1' };
+  const h = await join(H, 'Eero', true, 'KISA', { game: 'pieni', v: '1', max: '2', ...seen });
+  await join(A, 'Aino', false, 'KISA', seen);
+  assert.equal((await join(B, 'Vanha')).client.closed.code, 4001); // an older page
+  for (let i = 0; i < MOST_PLAYERS - 2; i++) assert.equal((await join(await id(String(i)), `P${i}`, false, 'KISA', seen)).refused, null);
+  assert.equal((await join(await id('9'), 'Liikaa', false, 'KISA', seen)).client.closed.code, 4001);
+  assert.equal(h.server.last('peers').members.length, MOST_PLAYERS);
+  // A game with fewer seats than phones; but not from a host page that cannot let them watch.
+  assert.equal((await join(H, 'Eero', true, 'KISA', { game: 'kaksin', v: '1', max: '2', ...seen })).refused, null);
+  assert.equal((await join(H, 'Eero', true, 'KISA', { game: 'vanha', v: '1', max: '2' })).client.closed.code, 4001);
+  assert.equal((await room.load()).game, 'kaksin');
+});
+
+test('an older host page keeps the room at the game\'s seats (#869)', async () => {
+  const { join } = setup();
+  await join(H, 'Eero', true, 'KISA', { game: 'pieni', v: '1', max: '2' });
+  await join(A, 'Aino', false, 'KISA', { watch: '1' });
+  assert.equal((await join(B, 'Iida', false, 'KISA', { watch: '1' })).client.closed.code, 4001);
+});

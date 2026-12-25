@@ -27,7 +27,7 @@
 //   GET  /api/admin/feedback?new=1|issue= (X-Admin-Key)      -> {feedback}
 //   POST /api/admin/feedback   (X-Admin-Key) {ids, issue}    -> {ok}, filed in a "Palautteet" issue
 //   GET  /api/friends?player=                                -> {friends, requests, asked, invites} (#324)
-//   POST /api/presence         {player, game?, version?}     -> the same, and "now playing" kept
+//   POST /api/presence         {player, game?, version?, room?} -> the same, and "now playing" kept; a friend's `room` (#869)
 //   POST /api/friends/requests {player, to}                  -> {ok, friends}, a friend request (to: a pid)
 //   POST /api/friends/requests/answer {player, from, yes}    -> {ok}
 //   DELETE /api/friends        {player, pid}                 -> {ok}
@@ -569,13 +569,17 @@ async function friendState(env, id) {
   await env.DB.prepare('DELETE FROM invites WHERE at < ?').bind(ago(INVITE_FOR)).run();
   const pid = await pidOf(id), since = ago(PLAYING_FOR);
   const { results: rows } = await env.DB.prepare(
-    `SELECT p.pid, p.name, x.game, x.version, x.at FROM friends f
+    `SELECT p.pid, p.name, x.game, x.version, x.room, x.at FROM friends f
      JOIN players p ON p.id = CASE WHEN f.a = ? THEN f.b ELSE f.a END
      LEFT JOIN presence x ON x.player = p.id
      WHERE (f.a = ? OR f.b = ?) AND p.status != 'rejected' AND p.pid IS NOT NULL
      ORDER BY p.name COLLATE NOCASE`
   ).bind(id, id, id).all();
-  const friends = rows.map((r) => ({ pid: r.pid, name: r.name, game: r.game, version: r.version, at: r.at, now: !!r.at && r.at > since }));
+  // The room's code only while the friend is in it: an old code may be somebody else's room by now.
+  const friends = rows.map((r) => {
+    const playing = !!r.at && r.at > since;
+    return { pid: r.pid, name: r.name, game: r.game, version: r.version, room: playing && r.game ? r.room : null, at: r.at, now: playing };
+  });
   // Playing a game first, then browsing the shelf, then the rest; by name within each.
   const rank = (f) => (f.now ? (f.game ? 0 : 1) : 2);
   friends.sort((x, y) => rank(x) - rank(y));
@@ -621,11 +625,12 @@ async function presence(env, url, body) {
     const known = await knownVersions(env, url);
     if (known && known !== 'any' && !(known.get(game) && known.get(game).has(version))) game = version = null;
   }
+  const room = game && /^[A-Z]{4}$/.test(body.room) ? body.room : null;
   if (!(await friendSelf(env, player))) return fail(404, 'unknown player');
   await env.DB.prepare(
-    `INSERT INTO presence (player, game, version, at) VALUES (?, ?, ?, ?)
-     ON CONFLICT (player) DO UPDATE SET game = excluded.game, version = excluded.version, at = excluded.at`
-  ).bind(player, game, version, now()).run();
+    `INSERT INTO presence (player, game, version, room, at) VALUES (?, ?, ?, ?, ?)
+     ON CONFLICT (player) DO UPDATE SET game = excluded.game, version = excluded.version, room = excluded.room, at = excluded.at`
+  ).bind(player, game, version, room, now()).run();
   return json(await friendState(env, player));
 }
 
