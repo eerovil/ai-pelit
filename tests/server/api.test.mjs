@@ -418,6 +418,7 @@ test('Chapter totals need an admin POST and forward no credentials',async()=>{
     assert.equal(id,calls===1?'unohdetut-v2':'unohdetut-preview');
     assert.equal(req.headers.get('x-admin-key'),null);
     assert.equal(new URL(req.url).pathname,path);
+    assert.equal(new URL(req.url).search,calls===2?'?steps=1':'');
     return Response.json([8,2]);
   }})}};
   const call=api(env);
@@ -425,6 +426,7 @@ test('Chapter totals need an admin POST and forward no credentials',async()=>{
     assert.equal((await call(method,path,undefined,h)).status,403);
   assert.equal(calls,0);
   assert.deepEqual(await call('POST',path,undefined,headers),{status:200,body:[8,2]});
-  const preview=await handle(new Request("https://test.ai-pelit.pages.dev"+path,{method:"POST",headers}),env);
+  assert.equal((await call("POST",path+"?steps=1")).status,403);
+  const preview=await handle(new Request("https://test.ai-pelit.pages.dev"+path+"?steps=1&discard=yes",{method:"POST",headers}),env);
   assert.deepEqual(await preview.json(),[8,2]);
 });
