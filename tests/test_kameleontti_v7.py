@@ -405,6 +405,21 @@ def test_every_computer_hider_can_be_reached_and_hit(site, context, kind, place)
         assert 8 <= bad[1] <= 44
 
 
+@pytest.mark.parametrize("place", OUTDOORS)
+@pytest.mark.parametrize("kind", ["maalaus", "esine"])
+def test_a_computer_hider_beside_high_ground_ends_in_its_own_place(site, context, kind, place):
+    """Beside a rock or a wall the nearest ground to stand on can be up on it: a hider climbed there and hid in the open (#971)."""
+    page = open_game(site, context)
+    hidden, lost = page.evaluate("""([kind, map]) => { const lost = []; let hidden = 0;
+      for (let seed = 1; seed <= 20; seed++) {
+        const w = newWorld(seed, kind, """ + FIVE + """, seed, null, map); let n = 0;
+        while (w.phase === 'hide' && n++ < 60 * 70) { for (const k of w.ks) movePlayer(w, k, aiStep(w, k, STEP), STEP); tickClock(w, STEP); }
+        for (const h of hiders(w)) { const s = w.ai.m[h.id].spot; hidden++;
+          if (!s || Math.hypot(s.x - h.x, s.z - h.z) > 0.02 || Math.abs(s.y - h.y) > 0.3) lost.push([seed, h.id, s && [s.x, s.y, s.z], [h.x, h.y, h.z]]); } }
+      return [hidden, lost]; }""", [kind, place])
+    assert hidden == 80 and lost == []
+
+
 @pytest.mark.parametrize("place", PLACES)
 def test_paint_decides_how_soon_the_computer_finds(site, context, place):
     page = open_game(site, context)

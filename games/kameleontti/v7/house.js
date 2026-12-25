@@ -173,14 +173,16 @@ function newGrid(solids, r) {
 // From one cell to the next one walks at most a stair up or down.
 const nextTo = (free, i, j) => free[j] && Math.abs(free[j] - free[i]) <= RISE / LEVEL + 0.01;
 // How many steps each cell is from (x, z); -1 where one cannot walk. Follow it downhill to get there.
-function flood(free, x, z) {
+// A place against a wall has no cell of its own: its way ends in the nearest one, at the height y when given, not up on the wall.
+function flood(free, x, z, y) {
   const dist = new Int16Array(GW * GH).fill(-1), q = [];
+  const ok = i => free[i] && (y === undefined || Math.abs(free[i] - 1 - y / LEVEL) <= RISE / LEVEL + 0.01);
   let s = cellOf(x, z);
-  if (!free[s]) { let bd = Infinity; for (let i = 0; i < free.length; i++) if (free[i]) { const c = cellAt(i), d = Math.hypot(c[0] - x, c[1] - z); if (d < bd) { bd = d; s = i; } } }
+  if (!ok(s)) { let bd = Infinity; for (let i = 0; i < free.length; i++) if (ok(i)) { const c = cellAt(i), d = Math.hypot(c[0] - x, c[1] - z); if (d < bd) { bd = d; s = i; } } }
   dist[s] = 0; q.push(s);
   for (let h = 0; h < q.length; h++) {
     const i = q[h], c = i % GW;
-    for (const [j, ok] of [[i - 1, c > 0], [i + 1, c < GW - 1], [i - GW, i >= GW], [i + GW, i < GW * (GH - 1)]]) if (ok && dist[j] < 0 && nextTo(free, i, j)) { dist[j] = dist[i] + 1; q.push(j); }
+    for (const [j, inside] of [[i - 1, c > 0], [i + 1, c < GW - 1], [i - GW, i >= GW], [i + GW, i < GW * (GH - 1)]]) if (inside && dist[j] < 0 && nextTo(free, i, j)) { dist[j] = dist[i] + 1; q.push(j); }
   }
   return dist;
 }

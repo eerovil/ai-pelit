@@ -57,10 +57,10 @@ function propSpot(w, r, walk, taken) {
   return null;
 }
 // The step towards (x, z) round the furniture: a unit vector, or null when there.
-function wayTo(w, m, k, x, z, near) {
+function wayTo(w, m, k, x, z, near, y) {
   const dx = x - k.x, dz = z - k.z, l = Math.hypot(dx, dz);
   if (l < near) return null;
-  if (!m.goal || m.goal[0] !== x || m.goal[1] !== z) { m.goal = [x, z]; m.field = flood(w.ai.grid, x, z); }
+  if (!m.goal || m.goal[0] !== x || m.goal[1] !== z) { m.goal = [x, z]; m.field = flood(w.ai.grid, x, z, y); }
   const c = cellOf(k.x, k.z), here = m.field[c];
   if (here >= 0 && here <= 1 || l < 0.4) return [dx / l, dz / l];
   const grid = w.ai.grid, up = 1 + Math.round(k.y / LEVEL);
@@ -95,7 +95,7 @@ function aiHide(w, k, m, dt) {
     // First to the floor in front of the place, then straight back into it.
     const b = sizeOf(k, s.pose, s.prop || null, s.yaw), fx = s.x + s.out[0] * (b.w / 2 + 0.45), fz = s.z + s.out[1] * (b.d / 2 + 0.45);
     if (!m.front && !wayTo(w, m, k, fx, fz, 0.12)) m.front = true;
-    const go = m.front ? wayTo(w, m, k, s.x, s.z, 0.05) : wayTo(w, m, k, fx, fz, 0.12);
+    const go = m.front ? wayTo(w, m, k, s.x, s.z, 0.05, s.y) : wayTo(w, m, k, fx, fz, 0.12);
     m.stuck = k.moving < 0.2 ? (m.stuck || 0) + dt : 0; m.walk = (m.walk || 0) + dt;
     if (go && m.stuck < 1.5 && m.walk < 15) { const l = Math.hypot(s.x - k.x, s.z - k.z), v = Math.min(1, l * 6); return { mx: go[0] * v, mz: go[1] * v }; }
     m.there = true; m.i = 0;
