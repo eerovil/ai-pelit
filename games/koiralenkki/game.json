@@ -1,0 +1,14 @@
+{
+  "title": "Koiran ulkoilutus",
+  "description": "Vie koira kotiin ennen pimeää: hihna kiertyy puihin, oravat houkuttavat. Kavereiden kanssa yksi taluttaa ja muut ovat koiria.",
+  "category": "kaverikaaos",
+  "versions": [
+    {
+      "n": 1,
+      "date": "2026-12-25",
+      "note": "Ensimmäinen versio: neljä lenkkiä 3D:nä yksin, ja 2–6 kaverin lenkki, jossa yksi taluttaa ja muut ovat koiria.",
+      "request": "Koiran ulkoilutus peli. Jos keksit miten vois olla moninpeli niin lisää sekin",
+      "issue": "eerovil/ai-pelit#886"
+    }
+  ]
+}

@@ -154,6 +154,7 @@
       hint: 'WASD: liiku · Välilyönti: toimi · E: toinen toiminto · Q: ping · F: harppuuna',
     },
     'lattia-on-laavaa': { sticks: stick, keys: { Space: named('jump'), KeyE: named('shove') }, hint: 'WASD: liiku · Välilyönti tai klikkaus: hyppää · E: tönäise' },
+    koiralenkki: { sticks: stick, keys: { Space: function () { return button(); } }, hint: 'WASD: liiku · Välilyönti tai klikkaus: pidä hihnasta tai syöksy' },
     lentokone: {
       sticks: [{ at: function () { return L.stickHome; } }],
       keys: {

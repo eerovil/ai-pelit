@@ -97,6 +97,7 @@ export const GAMES = {
   pulkkamaki: { order: 'high', boards: /^maki-[1-7]$/, first: 'maki-1' }, // most points in one run down a hill (#475)
   jaalautta: { order: 'high', boards: /^main$/ }, // matches won alone against the computer (#478)
   pomppukeppi: { order: 'high', boards: /^kentta-[1-3]$/, first: 'kentta-1' }, // most points in one erä alone, per board (#482)
+  koiralenkki: { order: 'high', boards: /^taso-[1-4]$/, first: 'taso-1' }, // points for one dog walk alone, per walk (#886)
   'lattia-on-laavaa': { order: 'high', boards: /^huone-[1-4]$/, first: 'huone-1' }, // longest time alone on one's feet per room, tenths of a second (#488)
   lentokone: { order: 'high', boards: /^reitti-[1-5]$/, first: 'reitti-1' }, // points for one landing, per route (#533)
   crossi: { order: 'low', boards: /^rata-([1-9]|1[0-2])$/, first: 'rata-1' }, // fastest time per course, seconds, 5 s for each sausage missed (#756)

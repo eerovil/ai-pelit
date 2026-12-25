@@ -139,6 +139,12 @@
       level: function () { return Math.max(1, saved('pomppukeppi', 'auki')); },
       levelText: function (n) { return n + (n === 1 ? ' kenttä' : ' kenttää') + ' auki'; },
     },
+    // Points for one dog walk alone, one list per walk ('taso-N', #886); level: walks open ('auki').
+    koiralenkki: {
+      order: 'high', score: function (s) { return s + ' p'; }, boards: true, boardPrefix: 'taso-', boardLast: 4,
+      level: function () { return Math.max(1, saved('koiralenkki', 'auki')); },
+      levelText: function (n) { return n + (n === 1 ? ' lenkki' : ' lenkkiä') + ' auki'; },
+    },
     // Longest time on one's feet alone, tenths of a second, one list per room ('huone-N', #488);
     // level: rooms open ('auki'), saved only once a second room opens.
     'lattia-on-laavaa': {
