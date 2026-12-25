@@ -296,11 +296,14 @@ function setOther(id, p) {
 // A part's text may double when sent (each quote escaped), so it stays under half the limit.
 const PART = 7000;
 let stateSeq = 0;
+function expeditionSend(message, to) {
+  if (net && !R.watching) R.send({...message, round:net.round}, to);
+}
 function sendState(to) {
   if (!(net && net.host && G.s)) return;
   const json = JSON.stringify(G.s), n = Math.ceil(json.length / PART), k = ++stateSeq;
-  if (n <= 1) R.send({ t: 's', s: G.s }, to);
-  else for (let i = 0; i < n; i++) R.send({ t: 'sp', k, i, n, d: json.slice(i * PART, (i + 1) * PART) }, to);
+  if (n <= 1) expeditionSend({ t: 's', s: G.s }, to);
+  else for (let i = 0; i < n; i++) expeditionSend({ t: 'sp', k, i, n, d: json.slice(i * PART, (i + 1) * PART) }, to);
   if (!to) net.dirty = false;
 }
 // A guest keeps only the newest state's parts (the room keeps their order, so a new number is a
@@ -347,8 +350,8 @@ function stepNet(dt) {
   }
   if ((net.sendT -= dt) > 0) return;
   net.sendT = 0.1;
-  if (net.host) { if (net.dirty) sendState(); R.send(snapshot()); }
-  else if (G.s && G.mode !== 'wait') R.send(G.mode === 'sub' ? { t: 'me', p: mine(), sub: subPack() } : { t: 'me', p: mine() });
+  if (net.host) { if (net.dirty) sendState(); expeditionSend(snapshot()); }
+  else if (G.s && G.mode !== 'wait') expeditionSend(G.mode === 'sub' ? { t: 'me', p: mine(), sub: subPack() } : { t: 'me', p: mine() });
 }
 // A friend's phone, once the host's game has arrived: their person starts in the control room.
 function guestBegin() {
@@ -368,7 +371,10 @@ function guestBegin() {
 }
 // Out of the game: the HUD goes, and a friend's phone forgets the host's game.
 function quiet() {
-  if (net && !net.host) G.s = null;
+  stateParts = null;
+  if (net?.host) save();
+  releaseSave();
+  G.s = null;
   net = null; G.mode = 'menu'; G.carry = []; G.held = {}; G.auto = null; G.coast = false; sub.vx = sub.vy = 0; G.sonarQ = [];  // v9: a trip ends with the round
   closeCard(); for (const id of ['hud', 'pad', 'home', 'toast', 'chart']) show(id, false);  // v9: the chart too
   CV.sel = null;
@@ -376,26 +382,28 @@ function quiet() {
 // The host takes everyone back to the room, where new friends can come in; "Aloita kierros" carries on the same save.
 function toRoom() {
   if (!net || !net.host) return;
-  save(); R.deliver({ t: 'end' }); R.endRound();
+  save(); R.deliver({ t: 'end', round:net.round }); R.endRound();
   quiet(); R.backToRoom('Retki jatkuu, kun aloitat kierroksen.');
 }
+R.on('peers', () => { if (!net && G.card === 'lab' && !worldSave.busy) labCard(); });
 R.on('start', st => {
   if (R.watchingSolo && R.watching) return;
-  quiet();
-  net = { host: st.host, others: {}, names: {}, cols: {}, helm: null, sendT: 0, dirty: true, subT: null };
+  const shared = worldSave.take(st.round);
+  if (!shared) quiet();
+  else { closeCard(); G.s = shared.state; syncMaps(); }
+  net = { round:st.round, host: st.host, others: {}, names: {}, cols: {}, helm: null, sendT: 0, dirty: true, subT: null };
   st.players.forEach((p, n) => {
     net.names[p.id] = p.name; net.cols[p.id] = COLS[n % COLS.length];
     if (p.id !== R.me) net.others[p.id] = { name: p.name, mode: 'wait', x: 0, y: 0, tx: 0, ty: 0, dir: 1, suit: false, ang: 0, walkT: 0 };
   });
   if (st.over) { quiet(); return; }
   if (st.host) {
-    const s = load();
-    if (s) begin(s); else newGame();
-    net.helm = R.me; sendState();
+    if (shared) sendState();
+    else openSave(false, net);
   } else { G.s = null; G.mode = 'wait'; show('menu', false); toast('Odotetaan huoneen tekijää…', 4); }
 });
 R.on('message', (m, from) => {
-  if (!net || !m) return;
+  if (!net || m?.round !== net.round || (!net.host && from !== R.hostId)) return;
   if (net.host) {
     if (!net.others[from] || !G.s) return;
     if (m.t === 'me') { setOther(from, m.p); if (net.helm === from && Array.isArray(m.sub) && m.p[0] === 'sub') setSubT(m.sub); }
@@ -403,7 +411,7 @@ R.on('message', (m, from) => {
       setOther(from, m.p);
       const r = doAct(from, String(m.a), m.arg);
       if (net.dirty) sendState();  // the game as it is now reaches them before the answer
-      if (r) R.send(Object.assign({ t: 're' }, r), from);
+      if (r) expeditionSend(Object.assign({ t: 're' }, r), from);
     }
     return;
   }
@@ -443,10 +451,10 @@ function letGo(id) {
 // Host: nobody drives now, so SISU stays where its driver left it, still (else its last speed would keep the airlock shut).
 function stopSub() { if (net && net.subT) setSubT([net.subT[0], net.subT[1], net.subT[2], 0, 0, net.subT[5]]); }
 R.on('hello', id => {
-  if (!net || !net.host) return;
+  if (!net || !net.host || !G.s) return;
   // v20 (#869): a phone that only watches has no person here, so nobody lets go of anything.
   if (net.others[id]) { letGo(id); net.others[id].mode = 'wait'; }
-  sendState(id); R.send(snapshot(), id);
+  sendState(id); expeditionSend(snapshot(), id);
 });
 R.on('continue', ids => { if (net && net.host) for (const id of ids) { letGo(id); delete net.others[id]; } });
 R.on('back', id => {
@@ -732,7 +740,11 @@ function stepDive(dt) {
   if (diver.air <= 0) endDive(true);
   else if (diver.air < 12 && G.warnCd <= 0) { toast('Happi vähissä!'); G.warnCd = 4; sfx('halytys', 0.6, 400, 300, 0.3, 'square', 0.05); }
 }
+addEventListener('pagehide', () => { save(); releaseSave(); });
+addEventListener('pageshow', e => { if (e.persisted) location.reload(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
 function step(dt) {
+  if (worldSave.busy) return;
   G.t += dt;
   if (G.mode !== 'sub') G.subTo = null;
   syncMaps();

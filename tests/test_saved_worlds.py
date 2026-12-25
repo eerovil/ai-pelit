@@ -84,3 +84,79 @@ def test_island(site, pilot, mode):
     assert h.evaluate('G.w.seed') == g.evaluate('G.w.seed')
     assert h.evaluate("localStorage.getItem(KEY+'selviytyminen')") == private
     assert g.evaluate('!Object.keys(localStorage).some(k=>k.startsWith(KEY))')
+
+
+def lab(h):
+    h.evaluate("""() => {
+      openHome(); closeCard(); walkTo(4.5,-1.2);
+      for(let i=0;i<180;i++) step(1/60);
+      drawHud()
+    }""")
+    h.tap('#pad button:has-text("Laboratorio")', timeout=3000)
+
+
+def test_expedition(site, pilot):
+    h, g = watch(site, pilot, 'last-signal')
+    lab(h)
+    h.evaluate('G.s.day=7; chartSeen[12]=1; G.mapNew=true')
+    h.tap('text=Jaa tallennettu retki', timeout=3000)
+    h.locator('#shareWorld button').last.tap(timeout=3000)
+    h.wait_for_function('net?.host', timeout=4000)
+    g.wait_for_function('net && G.s?.day===7 && !R.watching', timeout=4000)
+    assert h.evaluate('JSON.parse(localStorage.getItem(SAVE15)).day') == 7
+    assert g.evaluate('chartSeen[12]===1 && !localStorage.getItem(SAVE15)')
+
+
+@pytest.mark.parametrize('game', GAMES)
+def test_stale_confirmation(site, pilot, game):
+    h, g = watch(site, pilot, game)
+    if game == 'palikkamaa':
+        h.tap('#pause')
+        button = '#goTogether'
+    else:
+        lab(h)
+        button = 'text=Jaa tallennettu retki'
+    h.tap(button)
+    start = h.locator('#shareWorld button').last
+    start.wait_for()
+    path = f'games/{game}/v{GAMES[game]}/'
+    late = pilot[0]('c', path+'?huone='+h.evaluate('AiPelitRooms.code'), True)
+    follow(late)
+    start.wait_for(state='detached')
+    assert h.evaluate('!!AiPelitRooms.soloSession')
+    assert g.evaluate('AiPelitRooms.watchingSolo')
+    h.tap(button)
+    start.wait_for()
+    key = 'KEY+G.mode' if game == 'palikkamaa' else 'SAVE15'
+    h.evaluate(f"localStorage.setItem({key},'outside')")
+    start.wait_for(state='detached')
+    h.evaluate('save()')
+    assert h.evaluate(f'localStorage.getItem({key})') == 'outside'
+    assert g.evaluate('AiPelitRooms.watchingSolo')
+
+
+def test_cargo_travel_and_quota(site, pilot):
+    h, g = watch(site, pilot, 'last-signal')
+    lab(h)
+    for field in ['G.coast','G.auto','G.carry[0]','G.s.pack.osa','G.s.tuore','crew.to','sub.vx']:
+        assert h.evaluate(f"() => {{ const old={field}; {field}=1; const ok=docked(); {field}=old; G.carry=[]; return !ok }}")
+    h.evaluate("""G.mapNew=true; chartSeen[12]=1; window.oldWrite=Storage.prototype.setItem;
+      Storage.prototype.setItem=function(k,v){if(k===SAVE15) throw Error(); oldWrite.call(this,k,v)}""")
+    h.tap('text=Jaa tallennettu retki')
+    h.wait_for_function("document.querySelector('#card p').textContent.includes('keskeytyi')")
+    assert h.evaluate('G.mapNew && !net')
+    assert g.evaluate('R.watchingSolo && !G.s')
+    assert h.evaluate('Storage.prototype.setItem=oldWrite; save() && !G.mapNew')
+
+
+def test_ambiguous_island(site, pilot):
+    h, g = watch(site, pilot, 'palikkamaa')
+    h.tap('#pause')
+    h.select_option('#sharedMode','vapaa')
+    h.evaluate("""for (const k of ['ABCD','EFGH']) localStorage.setItem(KEY+'huone:vapaa:'+k,'broken')""")
+    for k in ['ABCD','EFGH']:
+        h.tap('#goTogether')
+        h.wait_for_function("document.querySelector('#stopNote').textContent.includes('keskeytyi')")
+        assert h.evaluate("!party && G && !worldSave.busy")
+        assert g.evaluate('rooms.watchingSolo')
+        h.evaluate("""k=>{ $('stopNote').textContent='';localStorage.removeItem(KEY+'huone:vapaa:'+k) }""", k)

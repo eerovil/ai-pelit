@@ -1167,7 +1167,7 @@ function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   if (!(R.watchingSolo && R.watching)) {
     if (!G.hold) step(dt);
-    draw();
+    if (!worldSave.busy) draw();
     if (R.streaming) worldView.frame();
   }
   requestAnimationFrame(frame);

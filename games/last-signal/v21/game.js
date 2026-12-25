@@ -228,7 +228,7 @@ function begin(s) {
 function chapter2() { G.s.flags.ch2 = true; save(); story('ch2'); }
 function newGame() { begin(fresh()); save(); story('intro'); }
 function menu() {
-  R.detachSolo();
+  R.detachSolo(); releaseSave(); G.s = null;
   G.mode = 'menu';
   const s = load();
   show('jatka', !!s);
@@ -237,11 +237,12 @@ function menu() {
     : s.flags.end2 ? `Päivä ${s.day}. Luku 2 on päättynyt: Lyra kuuluu yhä syvältä.`
     : s.flags.end ? `Päivä ${s.day}. Luku 2: Nordlys odottaa mannerrinteen alla.`
     : `Päivä ${s.day}. SISU odottaa siinä, mihin jäit.`;
+  if (s === false) $('menuText').textContent = 'Tallennusta ei voitu lukea. Sitä ei ole poistettu.';
   show('menu', true); show('panel', false); G.paused = false;
   if (s) { sub.x = s.sub.x; sub.y = s.sub.y; G.cx = sub.x; G.cy = sub.y; }
 }
-$('jatka').addEventListener('click', () => { audio(); begin(load()); });
-$('uusi').addEventListener('click', () => { audio(); newGame(); });
+$('jatka').addEventListener('click', () => { audio(); openSave(false); });
+$('uusi').addEventListener('click', () => { audio(); openSave(true); });
 
 // The story's moments (v5): shown on every phone in the game, each closing its own. On the host (or alone) `story`
 // shows it and sends it on; `storyFx` is what the moment does to this phone's own person.
@@ -283,7 +284,7 @@ const STORY = {
 function STORY_ch2() { STORY.ch2(); }
 function story(k, extra) {
   const m = Object.assign({ t: 'card', k }, extra);
-  if (net && net.host) { sendState(); R.send(m); }
+  if (net && net.host) { sendState(); expeditionSend(m); }
   showStory(m);
 }
 function showStory(m) {
@@ -417,7 +418,7 @@ function snd(k) { const [name, ...beep] = SND[k]; sfx(name, name === 'onnistui' 
 function me() { return net ? R.me : 'me'; }
 function act(a, arg) {
   // Where this person stands goes with the ask, so the host judges it from where they are now.
-  if (net && !net.host) { R.send({ t: 'do', a, arg, p: mine() }); return; }
+  if (net && !net.host) { expeditionSend({ t: 'do', a, arg, p: mine() }); return; }
   answer(doAct(me(), a, arg));
 }
 // What the host's answer means on the phone that asked.
@@ -789,6 +790,24 @@ function unstudied() {
   const s = G.s;
   return ITEMS.concat(ICE_ITEMS).filter(it => it.k === 'nayte' && s.got[it.id] && !s.lab[it.sample]).map(it => it.sample);
 }
+function docked() {
+  return !net && G.mode === 'home' && G.card === 'lab' && crew.room === 'kartta' &&
+    roomOf(crew.x, crew.y)?.id === 'kartta' && !crew.moving && !crew.climbing && !crew.to &&
+    !G.auto && !G.coast && !G.subTo && !sub.vx && !sub.vy && !G.carry.length &&
+    !Object.keys(G.held).length && !G.s.crates.some(c => c.w === 'held') &&
+    !Object.values(G.s.pack).some(Boolean) && !G.s.tuore;
+}
+function shareTrip() {
+  const warn = msg => $('card').querySelector('p').textContent = msg;
+  if (!docked()) return warn('Pysäytä SISU ja jätä kantamukset varastoon ennen jakoa.');
+  worldSave.ask(() => {
+    if (!docked() || !save(true)) throw Error('save');
+    const bytes = expeditionWriter.read(SAVE15);
+    return {text:'Jaat tämän tallennetun retken (päivä ' + G.s.day + '). Yhteinen peli muuttaa omaa tallennustasi tällä puhelimella.',
+      valid:() => docked() && expeditionWriter?.valid() && JSON.stringify(G.s) === bytes,
+      state:JSON.parse(bytes)};
+  }, warn);
+}
 function labCard() {
   const s = G.s, todo = unstudied(), done = Object.keys(SAMPLES).filter(k => s.lab[k]);
   const paras = [{ t: todo.length ? 'Näytteet odottavat mikroskoopin alla. Napauta tutkiaksesi.'
@@ -796,7 +815,8 @@ function labCard() {
   for (const k of done) paras.push({ t: '✓ ' + SAMPLES[k].name + ': ' + SAMPLES[k].gain, c: 'small' });
   card('🔬 Laboratorio', paras,
     todo.map(k => ({ label: '🧪 Tutki: ' + SAMPLES[k].name, fn: () => act('study', k) }))
-      .concat([{ label: '📓 Lokikirja', fn: logBook }], net && net.host ? [{ label: '👥 Huoneeseen', fn: toRoom }] : [],
+      .concat(R.prepareWorld() ? [{ label:'Jaa tallennettu retki', fn:shareTrip }] : [],
+        [{ label: '📓 Lokikirja', fn: logBook }], net && net.host ? [{ label: '👥 Huoneeseen', fn: toRoom }] : [],
         [{ label: 'Takaisin', cls: 'go', fn: closeCard }]));
   G.card = 'lab';
 }
