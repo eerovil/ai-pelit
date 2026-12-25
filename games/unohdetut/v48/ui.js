@@ -153,7 +153,7 @@ c.addEventListener('pointerdown', e => {
   e.preventDefault(); try { c.setPointerCapture(e.pointerId); } catch (_) {}
   const b = buttons().find(o => Math.hypot(e.clientX - o.x, e.clientY - o.y) < o.r + 9);
   if (b) {
-    if (b.id === 'hit') { const s = game.down <= 0 && spotNear(game, game.heroes[0]); if (s && !foeClose()) { startTalk(s.id); return; } held = e.pointerId; hitPress++; strikes.push({id:hitPress,time:.2}); }
+    if (b.id === 'hit') { const s = game.down <= 0 && spotNear(game, game.heroes[0]); if (s && canTalk(s)) { startTalk(s.id); return; } held = e.pointerId; hitPress++; strikes.push({id:hitPress,time:.2}); }
     taps[b.id] = 0.2; return;
   }
   if (!stick && e.clientX < W * 0.62) stick = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY };
@@ -170,6 +170,8 @@ function lift(e) { if (stick && e.pointerId === stick.id) stick = null; if (e.po
   } }
 c.addEventListener('pointerup', lift); c.addEventListener('pointercancel', lift);
 
+const canTalk = s => !foeClose() && (s.area!=='kyla' ||
+  (!game.heroes[0].path.danger && !Satchel.danger(game.heroes[0])));
 const foeClose = () => !!nearFoe(game, game.heroes[0], 5);
 // The taps wait up to 0.2 s, so one that comes a little early still counts. Holding goes on hitting.
 function input() {
@@ -197,6 +199,7 @@ function startTalk(id) {
 }
 function showLine() { $('who').textContent = NAMES[lines[lineAt][0]]; $('words').textContent = lines[lineAt][1]; lineT = performance.now(); }
 $('talk').addEventListener('pointerup', () => {
+  IlpoScene.check();
   if (mode !== 'talk' || performance.now() - lineT < 75) return;
   if(lineAt>=lines.length) return;
   if (++lineAt < lines.length) { cue('page',.4,'valinta'); showLine(); return; }
@@ -224,6 +227,7 @@ $('talk').addEventListener('pointerup', () => {
     return;
   }
   if(talkTo==='aamu' || talkTo==='lautta' || talkTo==='sampo' && !game.mill) return showFerry();
+  IlpoScene.lower();
   $('talk').hidden = true; mode = 'play';
   sfx('naksu',.1);
   WorldLink.finish(talkTo);
@@ -298,20 +302,21 @@ function storyChanged({chapter:previous,q,fire:word,sword}) {
     return;
   }
   if (game.q !== q && game.q === Q.MIEKKA) say('Miekka… Ilpo lupasi minulle miekan!', 4);
-  if (game.q !== q && game.q === Q.LOPPU) { Chapters.load(2).catch(()=>{}); cards(THE_END); }
+  if (game.q !== q && game.q === Q.LOPPU) { Chapters.load(2).catch(()=>{}); IlpoScene.ending(); }
 }
 function cards(list, then) {
   Satchel.interrupt();
   letGo(); mode = 'card'; lines = list; lineAt = 0; afterCard = then || null; lineT = performance.now();
-  $('card').style.opacity=list===NAME_FOUND && G3D.elkFalling?.()?'0':'';
+  $('card').classList.remove('storyNight','morning');
   $('card').hidden = false; $('cardText').textContent = list[0];
 }
-$('card').addEventListener('pointerup', () => {
-  if (mode !== 'card' || $('card').style.opacity==='0' || performance.now() - lineT < 350) return;
+$('card').addEventListener('pointerup', e => {
+  if (mode !== 'card' || !IlpoScene.release(e) || performance.now() - lineT < 350) return;
   lineT = performance.now();
   cue('page',.34,'valinta',.84);
   if (++lineAt < lines.length) { $('cardText').textContent = lines[lineAt]; return; }
-  $('card').hidden = true; mode = 'play'; if (afterCard) afterCard();
+  $('card').hidden = true; $('card').classList.remove('storyNight','morning');
+  mode = 'play'; const done=afterCard; afterCard=null; done?.();
 });
 
 // ---- The menu ----
@@ -394,26 +399,16 @@ function happened() {
     }
     else if (k === 'wake') {
       letGo(); keep();
-      if(game.elkTip || game.reveal || game.chapter===1 && game.q===Q.ILPO) continue;
+      if(game.elkTip || game.chapter===1 && game.q===Q.ILPO) continue;
       const h=game.heroes[0],n=Land.chapter(Land.here(game));
       const next=Saga.tasks(n).map(e=>Saga.job(e,h.path,h.lvl)).find(j=>
         !j.round && j.q!==4 && Saga.reachable(game,j.target));
       say(n>=10?Chapters.get(n).caption(game):n===9?Chapters.get(9).caption(game):next?'Tehtävät · '+next.text+' · '+AREAS[next.target.area].name:!game.sword?'Palaa pajalle Hiljalassa.':n===2?'Metsästä rapuja saarella.':'Metsästä susia metsässä.',5);
     }
-    else if (k === 'name') game.reveal=true;
   }
   if(game.elkTip && game.chapter===1 && game.q===Q.HIRVI) {
     say('Väistä! Hirvi osuu puuhun – lyö!',game.down?2.2:4,'steer');
     if(!game.down) game.elkTip=false;
-  }
-  if(game.reveal && !game.down) {
-    game.reveal=game.elkTip=false;
-    msgT=0; nums=[];
-    sfx('voitto', 0.25);
-    cards(NAME_FOUND, () => {
-      say('Palaa Hiljalan pajalle.', 3);
-      if(game.heroes[0].path.elkName) WorldLink.choose('elkName');
-    });
   }
   game.fx = [];
 }
@@ -518,17 +513,15 @@ function hud(dt) {
   const guidance=game?ElkTrail.frame(game,game.heroes[0],dt):1;
   cx.setTransform(DPR, 0, 0, DPR, 0, 0); cx.clearRect(0, 0, W, H);
   if (G3D.failed) { text('Tämä puhelin ei osaa piirtää 3D:tä.', W / 2, H / 2, 17, '#fff', 'center'); return; }
-  if(mode==='card' && $('card').style.opacity==='0' && !G3D.elkFalling()) {
-    $('card').style.opacity='';
-    lineT=performance.now();
-  }
   if (mode === 'menu' || mode === 'card') return;
   const h = game.heroes[0], top = SAFE.t + 16, bw = Math.min(190, W - SAFE.l - SAFE.r - 246), bx = SAFE.l + 80;
   bar(bx, top, bw, 13, h.hp / h.maxHp, h.hp / h.maxHp > 0.3 ? '#e2475a' : '#ff8a3c');
   bar(bx, top + 21, bw, 5, h.xp / xpFor(h.lvl), '#ffd45a'); text('Taso ' + h.lvl, bx + bw, top + 40, 13, '#ffe9a8', 'right');
+  if (mode === 'talk') IlpoScene.overlay(dt,h);
   if (mode === 'talk' || mode === 'bag') return;
   const boss = game.foes.find(f => KIND[f.kind].boss && f.awake && Land.permits(game,f)), y0 = LAND ? top + 6 : top + 86;
   lastStoryArrow=boss || game.chapter===1 && foeClose()?null:storyArrow(game,y0+30,lastStoryArrow,dt);
+  IlpoScene.overlay(dt,h);
   const woods=game.chapter===13 && Land.here(game)==='13:lehto' && Chapters.get(13);
   if(woods) {
     const n=Chapters.noise(h),color=n<2?'#99faff':'#ffdc72';
@@ -656,7 +649,7 @@ function hud(dt) {
       cx.beginPath(); cx.arc(b.x,b.y,b.r+5+2*Math.sin(game.t*16),0,TAU);
       cx.strokeStyle=strike?'#ffda55':'#76efff'; cx.lineWidth=4; cx.stroke();
     }
-    if (b.id === 'hit') { if (s && !foeClose()) round(b, '#c9962b', '', s.label); else if (game.sword) round(b, h.swing > 0 ? '#ff9a5a' : '#c9422b', Saga.kind(h.path)===2?"🏹":Saga.kind(h.path)===3?"✧":"⚔️", Saga.kind(h.path)===2?"Ammu":Saga.kind(h.path)===3?"Riimu":"Lyö", h.draw?1-h.draw/.26:undefined); }
+    if (b.id === 'hit') { if (s && canTalk(s)) round(b, '#c9962b', '', s.label); else if (game.sword) round(b, h.swing > 0 ? '#ff9a5a' : '#c9422b', Saga.kind(h.path)===2?"🏹":Saga.kind(h.path)===3?"✧":"⚔️", Saga.kind(h.path)===2?"Ammu":Saga.kind(h.path)===3?"Riimu":"Lyö", h.draw?1-h.draw/.26:undefined); }
     else if (b.id === 'dodge') round(b, '#3e5f9e', '💨', 'Väistä', 1 - h.dodgeCd / HERO.dodgeCd);
     else {
       if(ElkTrail.pulse) {
@@ -723,6 +716,7 @@ function frame(now) {
     const d = clamp((now - last) / 1000 || 0,0,.1); last = now; acc += d;
     while (acc >= DT) { acc -= DT; renderStep(DT); }
     WorldLink.draw();
+    IlpoScene.frame(d);
     if (G3D.ready) renderFrame(d,now);
     hud(d);
     Satchel.refresh(d);

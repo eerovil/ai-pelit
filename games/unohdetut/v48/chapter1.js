@@ -235,7 +235,7 @@ function heard(g, id) {
   }
 }
 const NAME_FOUND = [
-  'Löysit nimen! Sanot sen ääneen: Ilpo. Palaa Hiljalan pajalle.',
+  'Sanot sen ääneen: Ilpo.',
 ];
 const THE_END = [
   'Sinä yönä laulu kuului taas. Se oli lähempänä.',

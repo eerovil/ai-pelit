@@ -183,7 +183,7 @@ window.THREE_LIB.then(T => {
         obj.visible=l==='X'?!g.open:l==='bridge'?Chapters.unlocked(g,'4:ruoko'):l==='J'?!Chapters.unlocked(g,'3:maki'):l==='L'?!(g.chapter>=2):g.chapter===2 && g.q<2;
       }
       if(c.runeStone) c.runeStone.material.color.set(outdoor?(g.fire?'#8a6a55':'#ffb45a'):'#ffca76');
-      if(c.panes.paja) c.panes.paja.color.set(villageStep(g)>=Q.ILPO?'#ff8a2a':'#27303f');
+      if(c.panes.paja) c.panes.paja.color.set(villageStep(g)>=Q.ILPO?'#ff8a2a':'#27303f').multiplyScalar(1-.96*IlpoScene.dusk);
       if(c.panes.onni) c.panes.onni.color.set(villageStep(g)>=Q.LOPPU?'#27303f':'#ffc766');
     }
     let L=LOOK[AREAS[Land.here(g)]?.theme||Land.here(g)]||LOOK.kyla;
@@ -657,6 +657,31 @@ window.THREE_LIB.then(T => {
   let shadowCount=0;
   const sword = new T.Mesh(join([[box, '#e8eef6', 0, 0.62, 0, 0.09, 1.05, 0.03], [box, '#c79a3e', 0, 0.1, 0, 0.34, 0.07, 0.09], [box, '#5a3b28', 0, -0.04, 0, 0.06, 0.24, 0.06]]), solid);
   sword.castShadow = true;
+  const forge=AREAS.kyla.houses.find(o=>o.id==='paja');
+  const waitingBlade=sword.clone(false);
+  waitingBlade.position.set(mid(forge.x+1)-.46,1.56,mid(forge.z+1)+3.13);
+  waitingBlade.rotation.set(.31,0,-2.52);
+  waitingBlade.scale.setScalar(1.58);
+  waitingBlade.visible=false;
+  scene.add(waitingBlade);
+  function projected(o,y) {
+    const p=o.localToWorld(new T.Vector3(0,y,0));
+    return G3D.project(p.x,p.y,p.z);
+  }
+  G3D.guard=()=>waitingBlade.visible && projected(waitingBlade,.1);
+  G3D.hand=()=>projected(sword,0);
+  function speak(f,id,pair) {
+    const j=f.userData.joints;
+    if(!j) return;
+    const k=pair.speaker===id?clamp(pair.beat/.72,0,1):0;
+    const gesture=Math.sin(k*Math.PI);
+    j.head.rotation.set(0,id==='martta'?.78*Math.sin(4*Math.PI*k)*gesture:0,0);
+    j.armL.rotation.set(-.12-.65*gesture,0,-.12-(id==='ilpo'?1.26:.45)*gesture);
+    j.armR.rotation.set(-.12,0,.12+(id==='ilpo'?1.26:0)*gesture);
+    j.elbL.rotation.set(-.24-.55*gesture,0,0);
+    j.elbR.rotation.set(-.18,0,0);
+    if(f===hero) sword.rotation.x=2.92;
+  }
   // Bake one shared mesh per draw step, including the arrow and string.
   // Five archers still cost five weapon draws on the phone.
   const bows=new Map();
@@ -1660,14 +1685,10 @@ window.THREE_LIB.then(T => {
       if(!r) o.visible=false;
     }
   }
-  G3D.elkFalling=()=>{
-    for(const b of beasts.values()){
-      const fall=b.userData.fall;
-      if(fall?.kind!=='hirvi' || fall.age>=.4) continue;
-      const p=G3D.project(b.position.x,1,b.position.z);
-      if(p && p[0]>=0 && p[0]<vw && p[1]>=0 && p[1]<vh) return true;
-    }
-    return false;
+  G3D.elkFall=life=>{
+    const b=beasts.get(life), fall=b?.userData.fall;
+    if(fall?.kind!=='hirvi') return null;
+    return {x:b.position.x,z:b.position.z,done:fall.rolled};
   };
   G3D.motion=()=>({
     ranks:ranks.info(),
@@ -1788,8 +1809,13 @@ window.THREE_LIB.then(T => {
     const tx = g.area==='maa'?h.x+leadX+(close && !g.q?1:0):wide * 2 > wx - m * 2 ? wx / 2 : clamp(h.x, wide + m * 0.5, wx - wide - m * 0.5), tz = g.area==='maa'?h.z+leadZ+(close && !g.q?1.4:-.6):clamp(h.z - 0.6, 4, map.length * CELL - 4);
     const k = aim.area === g.area && aim.generation===g.generation ? 1 - Math.exp(-7 * dt) : 1; aim.area = g.area; aim.generation=g.generation; aim.x += (tx - aim.x) * k; aim.z += (tz - aim.z) * k;
     shake = Math.max(0, shake - dt); const sh = shake * 0.5;
-    eye.set(aim.x + (Math.random() - 0.5) * sh, dist * 0.86, aim.z + dist * 0.51 + (Math.random() - 0.5) * sh);
-    cam.position.copy(eye); cam.lookAt(aim.x, 0, aim.z); cam.updateMatrixWorld();
+    const pair=IlpoScene.pair;
+    const focus=pair?ease(pair.age/.46):0;
+    const centerX=pair?aim.x+((pair.x+h.x)/2-aim.x)*focus:aim.x;
+    const centerZ=pair?aim.z+((pair.z+h.z)/2+(LAND?1.7:.6)-aim.z)*focus:aim.z;
+    const distance=dist*(1-.23*focus);
+    eye.set(centerX + (Math.random() - 0.5) * sh, distance * 0.86, centerZ + distance * 0.51 + (Math.random() - 0.5) * sh);
+    cam.position.copy(eye); cam.lookAt(centerX, 0, centerZ); cam.updateMatrixWorld();
     sun.target.position.set(Math.round(aim.x), 0, Math.round(aim.z)); sun.position.set(sun.target.position.x - 12, 24, sun.target.position.z + 9);
 
     if(!rd.shadowMap.enabled) winter.clip(cam,chunks);
@@ -1799,6 +1825,12 @@ window.THREE_LIB.then(T => {
     hero.position.set(h.x, 0, h.z); fightPose(hero,h,face);
     hero.blade=sword; dressGear(hero,h.path,g.sword);
     pose(hero,t,h.move,h,dt);
+    waitingBlade.visible=IlpoScene.discovery(g) && IlpoScene.door;
+    if(IlpoScene.handing) sword.visible=false;
+    if(pair) {
+      hero.rotation.y=Math.atan2(pair.x-h.x,pair.z-h.z);
+      speak(hero,'sina',pair);
+    }
     bladeTrail(h,t);
     ranks.draw(h,shots);
 
@@ -1862,7 +1894,21 @@ window.THREE_LIB.then(T => {
         }
         const [u,v]=g.area==='maa'?Land.origins[s.area]:[0,0];
         f.position.set((s.x+u)*CELL,0,(s.z+v)*CELL); const d = Math.hypot(h.x - f.position.x, h.z - f.position.z);
-        f.rotation.y = d < 5 ? Math.atan2(h.x - f.position.x, h.z - f.position.z) : 0; pose(f, t + s.x, 0); greet(f,s.id,t); f.userData.joints && (f.userData.joints.body.position.y = Math.sin(t * 2 + s.x) * 0.015);
+        f.rotation.y = d < 5 ? Math.atan2(h.x - f.position.x, h.z - f.position.z) : 0; pose(f, t + s.x, 0);
+        if(pair && s.area==='kyla') {
+          f.userData.wasTalking=true;
+          f.rotation.y=Math.atan2(h.x-f.position.x,h.z-f.position.z);
+          speak(f,s.id,pair.id===s.id?pair:{beat:0});
+        } else {
+          if(f.userData.wasTalking) {
+            const j=f.userData.joints;
+            j?.armL.rotation.set(0,0,0); j?.armR.rotation.set(0,0,0);
+            j?.head.rotation.set(0,0,0);
+            f.userData.wasTalking=false;
+          }
+          greet(f,s.id,t);
+        }
+        f.userData.joints && (f.userData.joints.body.position.y = Math.sin(t * 2 + s.x) * 0.015);
       }
     }
     for(const b of beasts.values()) b.visible=false;
@@ -2009,10 +2055,12 @@ window.THREE_LIB.then(T => {
     let si = 0, fi = 0, light = null;
     for (const s of shots) { const o = s.type===2?arrows[ai++]:s.type===3?runes[ri++]:s.mine ? flames[fi++] : shards[si++]; if (!o) continue; o.visible = true; o.position.set(s.x, 0.95, s.z); o.rotation.y = Math.atan2(s.dx, s.dz); if(s.type===3) o.scale.setScalar(.23); else if (!s.type && s.mine) { o.scale.setScalar(0.32 + Math.sin(t * 40) * 0.05); light = s; } }
     berries.forEach((o, i) => { const d = g.drops[i]; o.visible = !!d && (d.t > 4 || Math.floor(t * 8) % 2 === 0); if (d) o.position.set(d.x, Math.abs(Math.sin(t * 3)) * 0.15, d.z); });
-    fires.forEach((o, i) => { const w = 1 + Math.sin(t * 13 + i) * 0.12; o.scale.set(w, 1.15 + Math.sin(t * 17 + i * 2) * 0.18, w); o.rotation.y = t * 2; });
+    const warmth=1-.91*IlpoScene.dusk;
+    fires.forEach((o, i) => { const w = 1 + Math.sin(t * 13 + i) * 0.12; o.scale.set(w, 1.15 + Math.sin(t * 17 + i * 2) * 0.18, w); o.scale.multiplyScalar(warmth); o.rotation.y = t * 2; });
     // One lamp, for the fire nearest to the hero.
     let best = 18, at = null; for (const o of fires) { const d = Math.hypot(o.position.x - h.x, o.position.z - h.z); if (d < best) { best = d; at = o.position; } }
     if (light) { lamp.position.set(light.x, 1.4, light.z); lamp.intensity = 9; } else if (at) { lamp.position.set(at.x, 1.7, at.z); lamp.intensity = 9 + Math.sin(t * 11); } else lamp.intensity = 0;
+    lamp.intensity*=warmth;
     for (const o of rings) if (o.visible) { o.userData.t -= dt; if (o.userData.t <= 0) o.visible = false; else { const w = 1 - o.userData.t / 0.4; o.scale.setScalar(o.userData.r * (0.3 + 0.7 * w)); o.material.opacity = 0.7 * (1 - w); } }
     bits.count=0;
     bit.forEach((b,i)=>{

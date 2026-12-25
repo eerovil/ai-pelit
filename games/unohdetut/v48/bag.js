@@ -54,8 +54,9 @@ const Satchel=(()=>{
     picks.replaceChildren();
     press=released=null;
   }
-  function safeNow(h) {
-    return level!==undefined && mode==='play' && !game.down && $('network').hidden && !document.hidden &&
+  function safeNow(h) { return mode==='play' && safeWorld(h); }
+  function safeWorld(h) {
+    return level!==undefined && !game.down && $('network').hidden && !document.hidden &&
       $('ai-pelit-back')?.ariaExpanded!=='true' && !WorldLink.waiting &&
       h.path.danger===false && !warningActive() && !danger(h) && !(h.dodge>0) && held===null &&
       !strikes.length && !taps.hit && !taps.dodge && !taps.cast;
@@ -767,5 +768,5 @@ const Satchel=(()=>{
     if(active) Array.from(main.querySelectorAll('button')).find(el=>el.dataset.act===active)?.focus({preventScroll:true});
     panel.querySelector('footer').textContent=WorldLink.waiting?'Tallennetaan…':feedback||note;
   }
-  return {danger,weaponLabel,refresh,confirm,intro,interrupt,disconnect};
+  return {danger,safeWorld,weaponLabel,refresh,confirm,intro,interrupt,disconnect};
 })();

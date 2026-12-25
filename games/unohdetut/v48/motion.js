@@ -96,6 +96,7 @@ function fallPose(b,dt,ease,winter,hot,solid,beasts) {
     if(Math.hypot(other.position.x-fall.x,other.position.z-fall.z)<clearance) return false;
   }
   const tip=ease(t/(elk?.66:.28));
+  if(elk) fall.rolled=tip===1;
   const sink=elk?ease((t-.78)/.38):wolf?ease((t-.37)/.25):ease((t-.28)/.2);
   b.visible=true;
   b.rotation.set(-.27*(1-tip),fall.a,1.48*tip,'YXZ');
