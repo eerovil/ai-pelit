@@ -11,19 +11,19 @@ pytestmark = pytest.mark.games(
 
 # Each with the key that makes the judged action, and the function that judges it.
 GAMES = [
-    ("games/moukari/v18", "ArrowLeft", "press"),
-    ("games/seivashyppy/v20", "ArrowLeft", "press"),
-    ("games/pituushyppy/v23", "ArrowLeft", "press"),
-    ("games/kuula/v16", "ArrowLeft", "press"),
-    ("games/korkeushyppy/v19", "ArrowLeft", "press"),
-    ("games/keihas/v23", "ArrowLeft", "press"),
-    ("games/makihyppy/v16", " ", "action"),
+    ("games/moukari/v19", "ArrowLeft", "press"),
+    ("games/seivashyppy/v21", "ArrowLeft", "press"),
+    ("games/pituushyppy/v24", "ArrowLeft", "press"),
+    ("games/kuula/v17", "ArrowLeft", "press"),
+    ("games/korkeushyppy/v20", "ArrowLeft", "press"),
+    ("games/keihas/v24", "ArrowLeft", "press"),
+    ("games/makihyppy/v17", " ", "action"),
 ]
 LETTING_GO = [
-    ("games/seivashyppy/v20", "holdPtr", "letGo"),
-    ("games/pituushyppy/v23", "aimPtr", "release"),
-    ("games/kuula/v16", "aimPtr", "release"),
-    ("games/keihas/v23", "aimPtr", "release"),
+    ("games/seivashyppy/v21", "holdPtr", "letGo"),
+    ("games/pituushyppy/v24", "aimPtr", "release"),
+    ("games/kuula/v17", "aimPtr", "release"),
+    ("games/keihas/v24", "aimPtr", "release"),
 ]
 
 
@@ -169,7 +169,7 @@ def test_piano_a_long_frame_is_run_through_whole(real, context):
 
 
 def test_makihyppy_a_short_hold_steers_until_the_finger_lifts(real, context):
-    page = opened(real, context, "games/makihyppy/v16", "typeof catchUp === 'function'")
+    page = opened(real, context, "games/makihyppy/v17", "typeof catchUp === 'function'")
     got = page.evaluate(
         """() => {
           requestAnimationFrame = () => 0;

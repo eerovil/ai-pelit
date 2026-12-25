@@ -90,15 +90,15 @@ def test_the_shelf_shows_how_many_play_now_and_nothing_offline(site, context):
 
 def test_each_event_shows_its_own_count(site, context):
     # #523: no group card adds them up any more; each athletics event is its own row.
-    make_game(site.games, "keihas", [game_page("v1")], group="yleisurheilu")
-    make_game(site.games, "kuula", [game_page("v1")], group="yleisurheilu")
+    make_game(site.games, "keihastesti", [game_page("v1")], group="yleisurheilu")
+    make_game(site.games, "kuulatesti", [game_page("v1")], group="yleisurheilu")
     site.build()
     fake = playing_on(context)
-    fake.now = {"keihas": 1, "kuula": 3}
+    fake.now = {"keihastesti": 1, "kuulatesti": 3}
     page = context.new_page()
     page.goto(site.url)
-    page.wait_for_selector('.shelf-row[data-slug="kuula"] .now:text("● 3")')
-    assert page.locator('.shelf-row[data-slug="keihas"] .now').inner_text() == "● 1"
+    page.wait_for_selector('.shelf-row[data-slug="kuulatesti"] .now:text("● 3")')
+    assert page.locator('.shelf-row[data-slug="keihastesti"] .now').inner_text() == "● 1"
 
 
 def test_a_page_hidden_and_shown_again_says_it_left_and_is_back(site, context):

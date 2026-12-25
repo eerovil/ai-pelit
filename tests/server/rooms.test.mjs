@@ -1,6 +1,7 @@
 // rooms/worker.js (the live game room) against stand-ins for Cloudflare's Durable Object state
 // and WebSockets: node --test tests/server/
 import test from 'node:test';
+import pairs from '../../rooms/solo.json' with {type:'json'};
 import assert from 'node:assert/strict';
 
 class FakeSocket {
@@ -749,7 +750,11 @@ test('only the owner can resume a replay lost before acknowledgement', async () 
   assert.equal((await room.load()).instance,preview.solo);
 });
 
-for (const [game, v] of [['kameleontti',6], ['myyrajahti',2]])
+const current = Object.keys(pairs).filter(pair => pairs[pair] === 'current').map(pair => {
+  const [game, v] = pair.split('/');
+  return [game, Number(v)];
+});
+for (const [game, v] of current)
 test(game + ' binds an approved join and rejoin to one instance, retires an orphaned decision', async () => {
   const {room,ctx,join} = setup();
   const options = {...preview,game,v};
@@ -775,4 +780,24 @@ test(game + ' binds an approved join and rejoin to one instance, retires an orph
   assert.ok((await join(A,'B',false,'KISA',{rejoin:options.solo})).server);
   await awake.webSocketMessage(h.server,'{"t":"bye"}');
   assert.equal(await awake.load(),null);
+});
+
+
+test('only the live first meet can recover a lost broadcast after confirmation', async () => {
+  const {room,join} = setup();
+  const options = {...preview,game:'keihas',v:24};
+  const h = await join(H,'A',true,'KISA',options);
+  const a = await join(A,'B',false,'KISA',{game:'keihas',v:24,preview:1});
+  const round = '1234567890';
+  await room.webSocketMessage(h.server,JSON.stringify({t:'_share',solo:options.solo,round,ids:[H,A]}));
+  const resume = {game:'keihas',v:24,lead:1,rejoin:options.solo,handoff:options.solo,round};
+  for (const bad of [{round:'0000000000'}, {handoff:key('a')}, {rejoin:key('a')}, {v:23}])
+    assert.ok((await join(H,'A',true,'KISA',{...resume,...bad})).refused);
+  assert.ok((await join(A,'B',true,'KISA',resume)).refused);
+  const live = await join(H,'A',true,'KISA',resume);
+  const players = (await room.load()).first.players;
+  await room.webSocketMessage(live.server,JSON.stringify({t:'_start',round,players}));
+  assert.deepEqual(a.server.last('_start').players,players);
+  assert.equal((await room.load()).first,undefined);
+  assert.ok((await join(H,'A',true,'KISA',resume)).server);
 });

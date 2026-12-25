@@ -14,7 +14,7 @@ pytestmark = pytest.mark.games("hiihto", "jaalautta", "makihyppy", "pulkkamaki",
         soundsOf({seals: [], warn: [1]});
         soundsOf(null);
     """),
-    ("makihyppy/v16", "hyppyri", "suhahdus", "th = {}; takeOff(); th = null"),
+    ("makihyppy/v17", "hyppyri", "suhahdus", "th = {}; takeOff(); th = null"),
     ("pulkkamaki/v11", "pulkka", "lumi", "onMyEvent('land')"),
     ("curling/v7", "kivi", "puu", "clack()"),
 ])

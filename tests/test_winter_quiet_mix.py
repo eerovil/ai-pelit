@@ -63,7 +63,7 @@ def test_curling_guest_hears_only_new_events(site, context):
 def test_landing_quality_replaces_thumps_unless_unavailable(site, context):
     site.build(ROOT / "games")
     page = context.new_page()
-    page.goto(site.url + "games/makihyppy/v16/")
+    page.goto(site.url + "games/makihyppy/v17/")
     assert page.evaluate("""() => {
       const heard = [];
       S.play = key => { heard.push(key); return true };

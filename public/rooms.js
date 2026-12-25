@@ -284,6 +284,8 @@
   // A local round owns its world even if a private room comes and goes.
   // The first play identifies the room. A replay changes only the play id.
   var previousPlay = '';
+  // Only this live page still has the meet if its first broadcast was lost.
+  var firstMeet = null;
   var localPlay = '', atResults = false, confirmed = false, previewView = false;
   var expected = new URLSearchParams(location.search).get('solo') || '';
   var invitation = new URLSearchParams(location.search).get('instance') || '', instance = '';
@@ -333,6 +335,10 @@
     if (previousPlay) q.previous = previousPlay;
     if (invitation) q.invitation = invitation;
     if (instance) q.rejoin = instance;
+    if (net.host && firstMeet && net.round && net.round.id === firstMeet.round) {
+      q.handoff = firstMeet.solo;
+      q.round = firstMeet.round;
+    }
     if (expected) {
       q.expect = expected;
       var attempt = sload(admission);
@@ -412,6 +418,7 @@
     // A guest leaving a game played in turns mid-round keeps its seat (no bye): the room stays
     // full for a newcomer, so "Palaa kierrokseen" always gets back in (#297).
     if (net.host || !needs || !racing() || watchAs) sendRaw({ t: 'bye' });
+    firstMeet = null;
     net.previewPlay = ''; previewRoom = false; confirmed = false; previousPlay = ''; expected = ''; invitation = ''; instance = ''; sharing = ''; clearTimeout(opening);
     pendingInvites = {};
     net.on = false; net.ws = null; net.connected = false; clearTimeout(net.timer);
@@ -619,10 +626,22 @@
     }
     flushInvites();
     if (first) {
+      firstMeet = m.first;
       localPlay = ''; sharing = ''; atResults = false;
       keepHere();
       beginRound(m.first.players, m.first.round);
       activityChanged();
+    } else if (firstMeet && net.host && net.round && net.round.id === firstMeet.round) {
+      // A lost _start leaves the worker waiting for this exact broadcast.
+      // Even if it got through, the following competition state may not have.
+      if (reconnecting) {
+        if (m.first && m.first.round === firstMeet.round && m.first.solo === firstMeet.solo)
+          sendRaw({t:'_start', round:firstMeet.round, players:firstMeet.players, over:false, carry:carry ? 1 : undefined});
+        firstMeet.players.forEach(function (p) {
+          if (p.id !== net.me && net.online[p.id]) onHello(p.id, canWatch[p.id]);
+        });
+      }
+      if (reconnecting && !m.first) firstMeet = null;
     } else if (localPlay) {
       // A viewer still listening need not greet us again after an offline finish.
       if (atResults && reconnecting) sendRaw({t:'_wait'});
