@@ -41,7 +41,7 @@ const WorldLink = (() => {
       talkTo=null;
       mode='play';
     }
-    impacts.clear();
+    clearCombat();
     tracks.clear();
     resetPrediction();
     const permanent={
@@ -108,7 +108,7 @@ const WorldLink = (() => {
       send({},greeting);
     };
     soundscape.reset();
-    impacts.clear();
+    clearCombat();
     let latest;
     ws.onmessage=async e=>{
       if (ws!==socket) return;
@@ -121,14 +121,14 @@ const WorldLink = (() => {
         return;
       }
       if(!displayable(state)) {
-        soundscape.reset(); latest=null; ready=false; letGo();
+        soundscape.reset(); clearCombat(); latest=null; ready=false; letGo();
         notice('Pelitiedot puuttuvat. Odotetaan maailmaa…');
         return;
       }
       if(state.save.story.chapter===4 && state.save.q===4 && !state.sampo) { ws.close(4002); return; }
       if(state.save.story.chapter>=6 && state.through!==Chapters.atlas.size) { ws.close(4002); return; }
       if(state.save.story.chapter===5 && state.save.q===3 && !state.through) { ws.close(4002); return; }
-      if(latest && latest.generation===state.generation) {
+      if(latest && latest.area===state.area && latest.generation===state.generation) {
         state.fx=latest.fx.concat(state.fx);
         state.result??=latest.result;
       }
@@ -357,20 +357,31 @@ const WorldLink = (() => {
       say('Maasto ei latautunut. Yritetään uudelleen…',3);
     }).finally(()=>{loadingLand=false;});
   }
-  const impacts=new Set();
+  const impacts=new Set(), falls=new Set();
+  function clearCombat() {
+    impacts.clear();
+    falls.clear();
+    G3D.resetCombat?.();
+  }
+  function fresh(history,id) {
+    if(id==null) return true;
+    if(history.has(id)) return false;
+    history.add(id);
+    if(history.size>256) history.delete(history.values().next().value);
+    return true;
+  }
   function receive(s,arrival) {
-    s.fx=s.fx.filter(([kind,,,,,impact])=>{
-      if(kind!=='hit' || !impact) return true;
-      if(impacts.has(impact.id)) return false;
-      impacts.add(impact.id);
-      if(impacts.size>256) impacts.delete(impacts.values().next().value);
+    const change=game.area!==s.area || (s.generation??0)!==generation;
+    if(game.area!==s.area || game.generation!==s.generation) clearCombat();
+    s.fx=s.fx.filter(([kind,,,,life,impact])=>{
+      if(kind==='hit') return fresh(impacts,impact?.id);
+      if(kind==='fell') return fresh(falls,life);
       return true;
     });
     const reply=waiting && s.result?.seq===waiting;
     if(reply) { waiting=0; arm(socket); }
     const previous=Land.here(game);
     if(s.area==='maa') game.client=7;
-    const change=game.area!==s.area || (s.generation??0)!==generation;
     // Only the server can complete a conversation.
     const before={chapter:game.chapter,q:game.q,fire:game.fire,sword:game.sword};
     const {story:{step:q},met,sword,fire,open,rest,rev}=s.save;

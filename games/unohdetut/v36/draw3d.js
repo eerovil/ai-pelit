@@ -61,6 +61,7 @@ window.THREE_LIB.then(T => {
     return out;
   }
   const box = new T.BoxGeometry(1, 1, 1), ball = new T.IcosahedronGeometry(1, 1), cone = new T.ConeGeometry(1, 1, 7), rod = new T.CylinderGeometry(1, 1, 1, 7);
+  const peb=new T.IcosahedronGeometry(1,0);
   const GEO = {
     rib:join([[ball,'#763f49',0,.3,0,1.7,1.2,1.7],[cone,'#f4cb9b',0,1,0,.7,2,.7]]),
     '#': join([[rod, '#5b4334', 0, 0.35, 0, 0.16, 0.8, 0.16], [cone, '#2c5a4a', 0, 1.35, 0, 1.15, 1.7, 1.15], [cone, '#34685a', 0, 2.3, 0, 0.88, 1.5, 0.88], [cone, '#3b7365', 0, 3.15, 0, 0.6, 1.3, 0.6], [cone, '#f3f8ff', 0, 3.45, 0, 0.42, 0.8, 0.42], [cone, '#e6eefb', 0.12, 2.56, 0.1, 0.62, 1, 0.62]]),
@@ -74,8 +75,8 @@ window.THREE_LIB.then(T => {
   };
   Object.assign(GEO, {
     tuft: join([0, 1, 2, 3, 4].map(i => [cone, i % 2 ? '#b59a5c' : '#8f8450', Math.cos(i * 1.3) * 0.12, 0.2, Math.sin(i * 1.3) * 0.12, 0.05, 0.5, 0.05, Math.sin(i * 1.3) * 0.5, 0, -Math.cos(i * 1.3) * 0.5])),
-    pebble: join([[ball, '#7b8290', 0, 0.05, 0, 0.17, 0.12, 0.14], [ball, '#8d949f', 0.25, 0.04, 0.1, 0.1, 0.08, 0.1]]),
-    lump: join([[ball, '#f1f6fd', 0, 0, 0, 0.55, 0.22, 0.42], [ball, '#f1f6fd', 0.4, 0, 0.15, 0.3, 0.14, 0.3]]),
+    pebble: join([[peb, '#7b8290', 0, 0.05, 0, 0.17, 0.12, 0.14], [peb, '#8d949f', 0.25, 0.04, 0.1, 0.1, 0.08, 0.1]]),
+    lump: join([[peb, '#f1f6fd', 0, 0, 0, 0.55, 0.22, 0.42], [peb, '#f1f6fd', 0.4, 0, 0.15, 0.3, 0.14, 0.3]]),
     twig: join([[rod, '#5d4635', 0, 0.06, 0, 0.04, 0.9, 0.04, 0, 0, Math.PI / 2], [rod, '#5d4635', 0.2, 0.07, 0.12, 0.03, 0.4, 0.03, 0.9, 0, Math.PI / 2]]),
     sapling: join([[cone, '#3c7a63', 0, 0.35, 0, 0.3, 0.6, 0.3], [cone, '#4a8a72', 0, 0.65, 0, 0.2, 0.45, 0.2], [cone, '#f3f8ff', 0, 0.82, 0, 0.1, 0.2, 0.1]]),
     shroom: join([[rod, '#d9d3c4', 0, 0.12, 0, 0.05, 0.25, 0.05], [ball, '#49d6c0', 0, 0.27, 0, 0.17, 0.1, 0.17], [rod, '#d9d3c4', 0.22, 0.08, 0.08, 0.03, 0.16, 0.03], [ball, '#6ff0d8', 0.22, 0.18, 0.08, 0.1, 0.07, 0.1]]),
@@ -101,6 +102,18 @@ window.THREE_LIB.then(T => {
   GEO.bridge=join(Array.from({length:5},(_,i)=>[box,i%2?'#b88359':'#a57552',0,.045,i*.5-1,2.52,.11,.44]));
   const DECOR = { kyla: ['lump', 'tuft', 'lump', 'pebble'], metsa: ['tuft', 'lump', 'twig', 'sapling', 'lump'], korpi: ['twig', 'shroom', 'lump', 'tuft', 'lump', 'pebble'] };
   DECOR.all = Object.values(DECOR).flat();
+  // Staggered boot prints in packed snow, berry canes and straw above the drifts.
+  GEO.prints=join(Array.from({length:4},(_,i)=>
+    [peb,'#927764',i%2?.15:-.15,.016,i*.58-.87,.113,.034,.225,0,i%2?.21:-.21]));
+  GEO.rose=join([-1,0,1].flatMap(d=>[
+    [box,'#71452c',d*.12,.25,0,.045,.58,.045,0,0,-.52*d],
+    [peb,'#536857',d*.22,.31,.06,.21,.084,.16,0,0,d*.5],
+    [peb,'#c23931',d*.25,.53,.04,.098,.12,.1],
+    [peb,'#f5faff',d*.25,.6,.04,.1,.049,.1]
+  ]));
+  GEO.reeds=join(Array.from({length:9},(_,i)=>
+    [cone,i%2?'#b78042':'#e0b56c',.48*Math.sin(i*4),.23,.24*Math.cos(i),.068,.57+.2*Math.sin(i),.06,.3*Math.cos(i),0,.54*Math.sin(i)]));
+  DECOR.all.push('prints','rose','reeds');
   const house = h => join([
     [box, h.wall, 0, 1.25, 0, 5.9, 2.5, 5.6], ...[0.5, 1, 1.5, 2, 2.45].map(y => [box, '#3a2a22', 0, y, 0, 5.94, 0.05, 5.64]), [box, '#5d6573', 0, 4.25, 0, 0.5, 0.16, 6.4], [box, '#4a3a30', 0, 0.12, 0, 6.2, 0.24, 5.9], [box, '#f3ede0', -1.5, 1.4, 2.82, 1.2, 1.1, 0.08], [box, '#f3ede0', 1.7, 1.4, 2.82, 1.2, 1.1, 0.08],
     [box, '#3e2c22', 0.1, 1, 2.83, 1.05, 2, 0.1], [box, h.wall, 0, 2.9, 0, 0.3, 1.4, 5.5],
@@ -326,6 +339,7 @@ window.THREE_LIB.then(T => {
         const chapter=Land.chapter(zone);
         const look=terrainLooks[chapter];
         palettes.set(zone,{
+          woodland:zone==="metsa",
           grove:chapter===13,lake:chapter===11 || chapter===12, flat:zone==='3:maki', dead:chapter===4,
           snow:new T.Color(look?.snow || (zone.includes(':')?'#96cacc':LOOK[zone].snow)),
           path:new T.Color(look?.path || L.path),
@@ -355,6 +369,11 @@ window.THREE_LIB.then(T => {
       }
       const n = hash(Math.round(x * 3), Math.round(z * 3));
       C.copy(snow).lerp(path, a / 4 * (0.65 + n * 0.35)).lerp(ice, b / 4).lerp(moss, t / 4 * 0.45).multiplyScalar(0.93 + n * 0.09);
+      if(palette?.woodland && !a && !b) {
+        const bank=Math.sin(.69*x+.29*z+Math.sin(z*.53))+.68*Math.sin(z*.77-x*.32);
+        C.lerp(ice,.19*ease((bank+.6)*.52));
+        if(z<-22 && z>-40) C.lerp(moss,.38*ease(-bank-.1));
+      }
       if(palette?.grove) C.multiplyScalar(.94+.12*Math.sin(z*.39+x*.52)+.1*Math.sin(z*.21-x*.44));
       if(frozen) {
         const frost=Math.pow(.5+.5*Math.sin(x*2+Math.sin(z*1.6)+z*3),9);
@@ -503,6 +522,19 @@ window.THREE_LIB.then(T => {
     for (let cz = z0; cz < z0+nz; cz++) for (let cx = x0; cx < x0+nx; cx++) {
       const l = letterAt(id, cx, cz); if (!'.wskB,'.includes(l)) continue;
       if(block && (Land.region(cx,cz)==='3:maki' || Land.chapter(Land.region(cx,cz))>=4)) continue;
+      if(block && !block.missing && cx>=-3 && cx<=16 && cz>=-16 && cz<=13) {
+        const r=hash(cx,cz);
+        if(l===',' && r>.28) {
+          const along=letterAt(id,cx,cz-1)===',' || letterAt(id,cx,cz+1)===',';
+          (spots.prints??=[]).push([mid(cx),mid(cz),1,(along?0:Math.PI/2)+.32*(r-.5)]);
+          continue;
+        }
+        if(l==='.' && r>.61) {
+          const k=cz<-9 || cz>0?'rose':'reeds';
+          for(let j=0;j<2;j++) (spots[k]??=[]).push([mid(cx)+.76*(j-.5),mid(cz)+.48*Math.sin(j+cx),.71+hash(j,cz)*.6,r*j]);
+          continue;
+        }
+      }
       for (let i = 0; i < (l === ',' ? 1 : 3); i++) {
         const r = hash(cx * 3 + i, cz * 5), r2 = hash(cz * 7 + i, cx * 2), k = l === ',' ? 'pebble' : DECOR[AREAS[id].theme||id][Math.floor(hash(cx + i * 11, cz + 3) * DECOR[AREAS[id].theme||id].length)];
         if (r2 < 0.25 || block && Land.chapter(Land.region(cx,cz))===3 && i>0) continue;
@@ -528,6 +560,69 @@ window.THREE_LIB.then(T => {
     }
   }
 
+  // All four chimneys share one transparent draw, including on the slow phone.
+  const smoke=new T.InstancedMesh(peb,
+    new T.MeshBasicMaterial({color:'#8994a9',transparent:true,opacity:.32,depthWrite:false}),24);
+  smoke.frustumCulled=false;
+  scene.add(smoke);
+  function chimneys(g,t) {
+    smoke.count=0;
+    if(g.area==='kyla' || g.area==='maa') for(const home of AREAS.kyla.houses) {
+      if(home.id==='paja' && villageStep(g)<Q.ILPO || home.id==='onni' && villageStep(g)>=Q.LOPPU) continue;
+      const c=chunks.get(g.area==='maa'?Land.block(home.x,home.z):g.area);
+      if(!c?.panes[home.id] || c.block?.missing) continue;
+      const x=(home.x+1.5)*CELL+1.5,z=(home.z+1.5)*CELL-1;
+      for(let j=0;j<6;j++) {
+        const a=wrap(t*.36+j/6+home.x*.31);
+        const r=(.25+.55*a)*(1-ease((a-.66)/.34));
+        M.makeScale(r,r*.85,r);
+        M.setPosition(x+2.6*a*a+.14*Math.sin(t*3+j),4.66+a*2.7,z+.22*Math.sin(6*a+t));
+        smoke.setMatrixAt(smoke.count++,M);
+      }
+    }
+    smoke.visible=!!smoke.count;
+    if(smoke.visible) smoke.instanceMatrix.needsUpdate=true;
+  }
+  // Bullfinches hop between two patches of seed by the fence.
+  const flock=new T.InstancedMesh(join([
+    [ball,'#e94323',0,.26,0,.24,.25,.32],
+    [peb,'#202139',0,.46,.18,.21,.19,.21],
+    [peb,'#ffb13b',0,.43,.38,.09,.07,.13],
+    [box,'#24263b',0,.24,-.36,.19,.07,.42,.3],
+    ...[-1,1].map(d=>[peb,'#46526b',d*.17,.32,-.09,.12,.17,.29,.45])
+  ]),solid,2);
+  flock.frustumCulled=false;
+  scene.add(flock);
+  function birds(g,t) {
+    flock.visible=g.area==='kyla' || g.area==='maa' && chunks.get(Land.block(4,12))?.block?.missing===false;
+    if(!flock.visible) return;
+    for(let i=0;i<2;i++) {
+      const phase=wrap(.23*t+i*.38), outward=phase<.5;
+      const hop=Math.min(1,(phase%.5)*4);
+      const x=mid(4)-2+i*3+1.35*(outward?hop:1-hop);
+      M.makeRotationY((outward?1:-1)*1.12+.35*Math.sin(7*t+i));
+      M.multiply(peck.makeRotationX(hop===1?.49*Math.sin(9*t+i):-.2));
+      M.setPosition(x,.41*Math.abs(Math.sin(2*Math.PI*hop)),mid(12)-.81-i*.22);
+      flock.setMatrixAt(i,M.scale(S.setScalar(.81)));
+    }
+    flock.instanceMatrix.needsUpdate=true;
+  }
+  const peck=new T.Matrix4();
+  function greet(f,id,t) {
+    const j=f.userData.joints;
+    if(!j || !FOLK[id]) return;
+    const wave=ease((Math.sin(t*1.52)-.1)/.55);
+    if(id==='lyyli') {
+      j.armR.rotation.z=.1+wave*1.86;
+      j.elbR.rotation.z=wave*(.63+.48*Math.sin(10*t));
+      j.head.rotation.z=-.19*wave;
+    } else if(id==='ilpo') {
+      j.armR.rotation.x=-.8-.93*Math.abs(Math.sin(t*2.3));
+    } else {
+      j.head.rotation.y=.56*Math.sin(t*1.7);
+      j.armL.rotation.x=-wave*1.2;
+    }
+  }
   // ---- People: the shared figure, with a sword for the hero ----
   const FOLK = {
     tytti:{top:'#44ccd2',bottom:'#2d2149',skin:'#fde7d5',hair:'#251836',s:1.1},
@@ -908,6 +1003,7 @@ window.THREE_LIB.then(T => {
     b.scale.setScalar(f.kind==='velka'?1.6:f.kind==='salpa'?2:f.kind==='louhi'?2.35:f.kind==='valkosiipi'||f.giant?1.45:1);
     b.position.set(f.x, f.kind === 'halla' ? 0.25 + Math.sin(t * 3 + f.x0) * 0.12 : 0, f.z);
     b.rotation.set(0, f.a, 0);
+    recoil(b,f,dt);
     b.visible=true;
     const wind=f.st==='wind'?ease(1-f.t/f.t0):0;
     const wolf=f.kind==='susi', act=f.st==='act', stun=f.st==='stun';
@@ -1362,7 +1458,7 @@ window.THREE_LIB.then(T => {
   const runes=pool(24,()=>new T.Mesh(ball,new T.MeshBasicMaterial({color:'#69eeff'})));
   const shards = pool(8, () => new T.Mesh(join([[cone, '#bdeaff', 0, 0, 0, 0.2, 0.9, 0.2, Math.PI / 2]]), fireMat)), flames = pool(4, () => new T.Mesh(ball, new T.MeshBasicMaterial({ color: '#ff9a3c', toneMapped: false })));
   const berries = pool(8, () => new T.Mesh(join([[ball, '#d8263b', -0.14, 0.2, 0, 0.17], [ball, '#e8364b', 0.14, 0.2, 0.05, 0.17], [ball, '#c81f33', 0, 0.4, 0, 0.17], [box, '#4c8a4a', 0.05, 0.6, 0, 0.28, 0.05, 0.16]]), solid));
-  const N = 90, bits = new T.InstancedMesh(ball, new T.MeshBasicMaterial({ toneMapped: false }), N), bit = Array.from({ length: N }, () => ({ t: 0 }));
+  const N = 90, bits = new T.InstancedMesh(peb, new T.MeshBasicMaterial({ toneMapped: false }), N), bit = Array.from({ length: N }, () => ({ t: 0 }));
   bits.frustumCulled = false; for (let i = 0; i < N; i++) bits.setColorAt(i, new T.Color('#fff')); scene.add(bits);
   // The tip in world space, sampled after the joints have been posed.
   const trailGeo=new T.BufferGeometry(), vertices=new T.BufferAttribute(new Float32Array(36),3);
@@ -1385,19 +1481,105 @@ window.THREE_LIB.then(T => {
     vertices.needsUpdate=true;
     trailGeo.setDrawRange(0,samples.length);
     trail.visible=samples.length>1;
+    trail.material.color.set(h.combo===2?'#ff9b36':'#fff3bb');
     trail.material.opacity=.85*clamp((.26-age)/.09,0,1);
   }
-  G3D.motion=()=>({points:samples.length,arm:hero.userData.joints.armR.rotation.toArray().slice(0,3),
+  // Only the rendered body reacts. Never pause input, prediction or warning clocks.
+  const hot=new T.MeshBasicMaterial({color:'#fff3ba',toneMapped:false});
+  const glint=join(Array.from({length:8},(_,i)=>{
+    const a=i*Math.PI/4, length=i%2?.44:1;
+    return [cone,i%2?'#ffffff':'#ffce72',-Math.sin(a)*length*.5,Math.cos(a)*length*.5,0,.105,length,.075,0,0,a];
+  }));
+  const flashes=pool(6,()=>new T.Mesh(glint,new T.MeshBasicMaterial({toneMapped:false,vertexColors:true})));
+  function contact(x,z,damage,armour,impact) {
+    const b=beasts.get(impact?.life), u=b?.userData;
+    // A projectile may belong to another hero. Size by confirmed damage.
+    const heavy=damage>=30, color=armour?'#bddfff':heavy?'#ff9331':'#ffbe53';
+    const force=armour?.45:heavy?1.35:1;
+    if(u && !u.fall && !armour) u.contact={age:0,force};
+    const flash=flashes.find(o=>!o.visible) || flashes[0];
+    flash.visible=true;
+    flash.userData={age:0,force};
+    flash.position.set(b?.position.x??x,1.35,b?.position.z??z);
+    flash.material.color.set(color);
+    burst(flash.position.x,1,flash.position.z,armour?3:heavy?12:7,color,force*4);
+  }
+  G3D.resetCombat=()=>{
+    for(const b of beasts.values()) scene.remove(b);
+    beasts.clear();
+    for(const o of flashes) o.visible=false;
+    for(const p of bit) p.t=0;
+  };
+  function recoil(b,f,dt) {
+    const u=b.userData, c=u.contact;
+    if(!c) return;
+    const kick=c.force*(1-ease((c.age-.045)/.19));
+    u.body.material=c.age<.055?hot:solid;
+    // Keep an attacking creature pointed down its warning lane.
+    if(!['wind','act','stun'].includes(f.st)) {
+      b.rotateX(-.42*kick);
+      b.rotateZ(.18*kick);
+      b.position.y+=.16*kick;
+    }
+    c.age+=dt;
+    if(c.age>=.24) { u.contact=null; u.body.material=solid; }
+  }
+  function finishBeasts(dt) {
+    for(const [id,b] of beasts) {
+      if(b.visible) continue;
+      const u=b.userData;
+      if(u.fall && u.fall.age<.48) {
+        const t=u.fall.age;
+        b.visible=true;
+        const tip=ease(t/.28), fade=ease((t-.28)/.2);
+        b.rotation.set(-.27*(1-tip),u.fall.a,1.48*tip,'YXZ');
+        b.position.y=.36*tip+.24*Math.sin(Math.PI*tip)-.35*fade;
+        b.scale.setScalar(u.fall.scale*(1-fade));
+        u.body.material=t<.045?hot:solid;
+        u.fall.age+=dt;
+      } else {
+        scene.remove(b);
+        beasts.delete(id);
+      }
+    }
+    for(const o of flashes) if(o.visible) {
+      const c=o.userData;
+      o.quaternion.copy(cam.quaternion);
+      o.rotateZ(.48+c.age*1.7);
+      const r=c.force*(1-ease(c.age/.17));
+      o.scale.setScalar(r);
+      c.age+=dt;
+      if(!r) o.visible=false;
+    }
+  }
+  G3D.motion=()=>({
+    chimneys:smoke.count/6,plume:smoke.instanceMatrix.array[13],
+    contacts:[...beasts].filter(([,b])=>b.userData.contact).map(([id])=>id),
+    falling:[...beasts].filter(([,b])=>b.userData.fall).map(([id])=>id),
+    flash:flashes.some(o=>o.visible),
+    points:samples.length,arm:hero.userData.joints.armR.rotation.toArray().slice(0,3),
     lake:Object.keys(school||{}).filter(key=>school[key].visible),
     body:hero.userData.joints.body.rotation.toArray().slice(0,3),builds,blocks:chunks.size,geometries:rd.info.memory.geometries});
   const rings = pool(4, () => flat(new T.RingGeometry(0.82, 1, 36).rotateX(-Math.PI / 2), '#ffffff', 0.7));
   let nextBit = 0, shake = 0;
-  function burst(x, y, z, n, color, v) { for (let i = 0; i < n; i++) { const k = nextBit++ % N, a = Math.random() * TAU, s = v * (0.4 + Math.random()); bit[k] = { x, y, z, vx: Math.cos(a) * s, vy: 1.5 + Math.random() * v, vz: Math.sin(a) * s, t: 0.6, r: 0.07 + Math.random() * 0.09 }; bits.setColorAt(k, new T.Color(color)); } bits.instanceColor.needsUpdate = true; }
+  function burst(x, y, z, n, color, v) { for (let i = 0; i < n; i++) { const k = nextBit++ % N, a = Math.random() * TAU, s = v * (0.4 + Math.random()); bit[k] = { color:new T.Color(color), x, y, z, vx: Math.cos(a) * s, vy: 1.5 + Math.random() * v, vz: Math.sin(a) * s, t: 0.6, r: 0.07 + Math.random() * 0.09 }; } }
   function ring(x, z, r, color) { const o = rings.find(q => !q.visible) || rings[0]; o.visible = true; o.position.set(x, 0.09, z); o.userData = { t: 0.4, r }; o.material.color.set(color); }
-  G3D.fx = ([k, x, z, a]) => {
-    if (k === 'hit') burst(x, 1, z, 7, '#ffffff', 3);
+  G3D.fx = ([k, x, z, a, extra, impact]) => {
+    if (k === 'hit') contact(x,z,a,extra,impact);
     else if (k === 'ouch') { burst(x, 1.1, z, 8, '#ff5a5a', 3); shake = 0.25; }
-    else if (k === 'fell') burst(x, 0.8, z, a === 'hirvi' ? 60 : 16, a === 'halla' ? '#c8efff' : a === 'susi' ? '#8795ab' : '#a07c58', a === 'hirvi' ? 7 : 4);
+    else if (k === 'fell') {
+      let b=beasts.get(extra);
+      if(!b && extra && BODY[a] && KIND[a]) {
+        b=beast({kind:a,life:extra,x,z});
+        b.position.set(x,0,z);
+      }
+      if(b?.userData.fall) return;
+      if(b) {
+        b.userData.contact=null;
+        b.userData.fall={age:0,a:b.rotation.y,scale:b.scale.x};
+      }
+      burst(x,.5,z,a==='hirvi'?36:10,a==='halla'?'#9aeaff':'#7795bb',a==='hirvi'?6:3);
+    }
     else if (k === 'slam') { ring(x, z, a, '#ffd9a0'); burst(x, 0.2, z, 16, '#e6eefb', 5); shake = 0.3; }
     else if (k === 'blast') { ring(x, z, 1.9, '#ff9a3c'); burst(x, 0.8, z, 16, '#ff9a3c', 5); }
     else if (k === 'crash') { burst(x, 1.5, z, 30, '#eef6ff', 7); shake = 0.45; }
@@ -1428,7 +1610,7 @@ window.THREE_LIB.then(T => {
   }
   G3D.info = () => ({ pr, shadows: rd.shadowMap.enabled, calls: rd.info.render.calls, tris: rd.info.render.triangles, tier: gfx && gfx.tier() });
   G3D.draw = (g, dt, now) => {
-    if (here !== g.area) { for (const b of beasts.values()) scene.remove(b); beasts.clear(); }
+    if (here !== g.area || now-lastT>800) G3D.resetCombat();
     tune(now);
     const h = g.heroes[0], t = now / 1000;
     scenery(g,h);
@@ -1507,6 +1689,8 @@ window.THREE_LIB.then(T => {
     moon(g,h,t,region);
     river(g,h,now,region);
     harvest(g,region,t);
+    chimneys(g,t);
+    birds(g,t);
     // The village and ferry are over a kilometre from the forest.
     if(inForest) for(const f of Object.values(folk)) f.visible=false;
     else {
@@ -1516,12 +1700,12 @@ window.THREE_LIB.then(T => {
         if (!f.visible) continue;
         const [u,v]=g.area==='maa'?Land.origins[s.area]:[0,0];
         f.position.set((s.x+u)*CELL,0,(s.z+v)*CELL); const d = Math.hypot(h.x - f.position.x, h.z - f.position.z);
-        f.rotation.y = d < 5 ? Math.atan2(h.x - f.position.x, h.z - f.position.z) : 0; pose(f, t + s.x, 0); f.userData.joints && (f.userData.joints.body.position.y = Math.sin(t * 2 + s.x) * 0.015);
+        f.rotation.y = d < 5 ? Math.atan2(h.x - f.position.x, h.z - f.position.z) : 0; pose(f, t + s.x, 0); greet(f,s.id,t); f.userData.joints && (f.userData.joints.body.position.y = Math.sin(t * 2 + s.x) * 0.015);
       }
     }
     for(const b of beasts.values()) b.visible=false;
     for (const f of g.foes) drawBeast(f, t, dt);
-    for (const [f, b] of beasts) if (!b.visible) { scene.remove(b); beasts.delete(f); }
+    finishBeasts(dt);
     const lights=g.lights||[];
     while(halos.length<lights.length) halos.push(...pool(1,()=>flat(lightEdge,'#9bffff',.95)));
     halos.forEach((o,i)=>{
@@ -1655,8 +1839,20 @@ window.THREE_LIB.then(T => {
     let best = 18, at = null; for (const o of fires) { const d = Math.hypot(o.position.x - h.x, o.position.z - h.z); if (d < best) { best = d; at = o.position; } }
     if (light) { lamp.position.set(light.x, 1.4, light.z); lamp.intensity = 9; } else if (at) { lamp.position.set(at.x, 1.7, at.z); lamp.intensity = 9 + Math.sin(t * 11); } else lamp.intensity = 0;
     for (const o of rings) if (o.visible) { o.userData.t -= dt; if (o.userData.t <= 0) o.visible = false; else { const w = 1 - o.userData.t / 0.4; o.scale.setScalar(o.userData.r * (0.3 + 0.7 * w)); o.material.opacity = 0.7 * (1 - w); } }
-    bit.forEach((b, i) => { if (b.t > 0) { b.t -= dt; b.vy -= 12 * dt; b.x += b.vx * dt; b.y = Math.max(0.05, b.y + b.vy * dt); b.z += b.vz * dt; } const r = b.t > 0 ? b.r * Math.min(1, b.t * 4) : 0; bits.setMatrixAt(i, M.compose(V.set(b.x || 0, b.y || 0, b.z || 0), QI, S.set(r, r, r))); });
-    bits.instanceMatrix.needsUpdate = true;
+    bits.count=0;
+    bit.forEach((b,i)=>{
+      if(b.t<=0) return;
+      b.t-=dt;
+      b.vy-=12*dt;
+      b.x+=b.vx*dt;
+      b.y=Math.max(.05,b.y+b.vy*dt);
+      b.z+=b.vz*dt;
+      const r=b.r*clamp(b.t*4,0,1);
+      bits.setMatrixAt(bits.count,M.makeScale(r,r,r).setPosition(b.x,b.y,b.z));
+      bits.setColorAt(bits.count++,b.color);
+    });
+    bits.visible=bits.count>0;
+    if(bits.visible) bits.instanceMatrix.needsUpdate=bits.instanceColor.needsUpdate=true;
     for (let i = 0; i < flakeAt.count; i++) flakeAt.setXYZ(i, aim.x - 12 + 24 * wrap(seeds[i * 3] + t * 0.02 - aim.x / 24), 11 * wrap(seeds[i * 3 + 1] - t * 0.11), aim.z - 14 + 28 * wrap(seeds[i * 3 + 2] + t * 0.01 - aim.z / 28));
     flakeAt.needsUpdate = true;
     // The scene root stays at identity. Skip the hidden actor rigs and

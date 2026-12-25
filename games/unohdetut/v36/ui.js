@@ -65,7 +65,7 @@ const sfx = (n, vol, rate=1) => S?.play(n, { vol, rate: rate * (.94 + Math.rando
 const cue = (name, vol, fallback, rate=1) =>
   window.AiPelitTausta?.cue(name,vol,rate*(.95+Math.random()*.1)) || sfx(fallback,.18);
 const SOUND = {
-  hit:['osuma',.35], ouch:['potku',.35,.8], dodge:['suhahdus',.16,.9],
+  ouch:['potku',.35,.8], dodge:['suhahdus',.16,.9],
   answer:['kupla',.3,1.3], cast:['suhahdus',.25,.6], blast:['tomahdys',.35,1.2], slam:['tomahdys',.4,.7],
   crash:['puu',.45,.6], burn:['jaa',.35], throw:['jaa',.16,1.6], level:['nousu',.3],
   hint:['kaiku',.12], heal:['nams',.26], rest:['onnistui',.25], charge:['karhu',.35,.7], rage:['karhu',.4,.6],
@@ -89,6 +89,7 @@ function eventSound(event) {
     return sfx('narina',.22,.75);
   }
   if (k==='hit' && armour) return sfx('metalli',.24,.7);
+  if (k==='hit') return sfx('osuma',.35,a>=30?.76:1);
   if (k==='fell' && a==='halla') return sfx('lasi',.16,.82);
   if (k==='fell' && a==='susi') return sfx('lyonti',.24,.65);
   if (k==='cast' && Saga.usable(b)) {
