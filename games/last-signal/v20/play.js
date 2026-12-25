@@ -359,6 +359,7 @@ function guestBegin() {
   Object.assign(crew, { x: 0.6, y: UP, dir: 1, suit: false, to: null, moving: false, climbing: false });
   enterRoom(true);
   show('menu', false); show('toast', false); G.toastT = 0;
+  if (R.watching) return;  // v20 (#869): how to play is for a player
   card('Mukana SISUssa', [
     { t: `SISU ja sen tallennus ovat huoneen tekijän (${nameOf(R.hostId)}). Sinä tulit auttamaan – omaan peliisi tämä ei koske.` },
     { t: 'Kävele huoneesta toiseen, pue puku ja sukella ilmalukosta. Ruorissa on yksi kerrallaan: kuka ehtii ensin.', c: 'msg' },
@@ -441,8 +442,9 @@ function letGo(id) {
 // Host: nobody drives now, so SISU stays where its driver left it, still (else its last speed would keep the airlock shut).
 function stopSub() { if (net && net.subT) setSubT([net.subT[0], net.subT[1], net.subT[2], 0, 0, net.subT[5]]); }
 R.on('hello', id => {
-  if (!net || !net.host || !net.others[id]) return;
-  letGo(id); net.others[id].mode = 'wait';
+  if (!net || !net.host) return;
+  // v20 (#869): a phone that only watches has no person here, so nobody lets go of anything.
+  if (net.others[id]) { letGo(id); net.others[id].mode = 'wait'; }
   sendState(id); R.send(snapshot(), id);
 });
 R.on('continue', ids => { if (net && net.host) for (const id of ids) { letGo(id); delete net.others[id]; } });

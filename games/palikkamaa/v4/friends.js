@@ -34,9 +34,13 @@ function setupFriends() {
     if (party.host) receiveControls(m, party.actors.get(id));
     else if (m.t === 'island') receiveIsland(m);
   });
-  rooms.on('hello', id => {
-    const a = party?.actors.get(id);
-    if (a && party.ready) synchronize(a);
+  // A phone that only watches (#869) gets the followed player's island as it is now; that player's
+  // next revisions reach it as copies. Nothing changes for the player.
+  rooms.on('hello', (id, as) => {
+    if (!party?.ready) return;
+    const a = party.actors.get(id), followed = party.actors.get(as);
+    if (a) synchronize(a);
+    else if (followed) sendIsland(followed, roster(), null, id);
   });
   rooms.on('continue', ids => {
     for (const id of ids) {
@@ -321,18 +325,27 @@ function synchronize(a) {
 function roster() {
   return living().map(a => ({ id:a.id, outfit:a.outfit, warp:a.warp, x:a.p.x,y:a.p.y,z:a.p.z,yaw:a.p.yaw }));
 }
-function sendIsland(a, players, delta) {
+function sendIsland(a, players, delta, watcher) {
   const { p,bag,sel,fly,dead,why,dig,swing,done,bed,rest } = a;
-  const data = { stamp:party.time, players, events:a.events.splice(0), ack:a.ack,
+  const data = { stamp:party.time, players, events:watcher ? [] : a.events.splice(0), ack:a.ack,
     self:{ warp:a.warp, p,bag,sel,fly,dead,why,dig,swing,done,bed,rest },
     time:G.time, day:G.day, mobs:G.mobs, shots:G.shots, graves:G.graves.map(({x,y,z}) => ({x,y,z})), delta };
   if (!delta) Object.assign(data,{ mode:G.mode, seed:G.w.seed, gen:GEN, edits:packEdits(G.w) });
   const str = JSON.stringify(data), size = 28000, count = Math.ceil(str.length/size);
-  const seq = ++a.seq;
+  const seq = watcher ? a.seq : ++a.seq;
   for (let i=0; i<count; i++) rooms.send({ t:'island', round:party.round, gen:a.gen, seq, i, count,
-    chunk:str.slice(i*size,(i+1)*size) },a.id);
+    chunk:str.slice(i*size,(i+1)*size) },watcher || a.id);
 }
 function refresh() {
+  // A watching phone asks the host for nothing: once it has had an island, its page starts over.
+  if (rooms.watching) {
+    if (party.gen) {
+      try { sessionStorage.setItem('ai-pelit:_jatkuu', location.pathname); } catch {} // back.js: the same visit, no new play
+      location.reload();
+    }
+    party.retry = 3;
+    return;
+  }
   party.ready = false; party.waiting = true;
   party.parts = null;
   party.retry = 2;
@@ -349,6 +362,7 @@ function receiveIsland(m) {
     r.waiting = false; r.gen = m.gen; r.received = 0; r.parts = null; r.actions = []; r.moves = 0;
   }
   if (r.waiting || m.seq <= r.received) return;
+  if (rooms.watching && !r.received) r.received = m.seq-1;
   if (m.seq !== r.received+1) return refresh();
   if (!r.parts) { r.parts = []; r.count = m.count; }
   if (r.count !== m.count) return refresh();
@@ -360,7 +374,7 @@ function receiveIsland(m) {
   try {
     const d = JSON.parse(r.parts.join(''));
     r.parts = null; r.received = m.seq;
-    if (m.seq === 1) {
+    if (!d.delta) {
       if (d.gen !== GEN || !Number.isInteger(d.seed) || !['selviytyminen','vapaa'].includes(d.mode)) throw Error('world');
       const w = makeWorld(d.seed);
       unpackEdits(w,d.edits);
@@ -377,7 +391,7 @@ function receiveIsland(m) {
         setBlock(G.w,i%WX,Math.floor(i/LAYER),Math.floor(i/WX)%WZ,id);
       }
       G.w.flow.length = 0;
-      d.self.p.yaw = G.p.yaw; d.self.p.pitch = G.p.pitch;
+      if (!rooms.watching) { d.self.p.yaw = G.p.yaw; d.self.p.pitch = G.p.pitch; }
     }
     const previous = JSON.stringify([G.bag,G.sel,G.fly,G.done]);
     Object.assign(G,d.self,{ time:d.time,day:d.day,mobs:d.mobs,shots:d.shots,graves:d.graves });
@@ -391,7 +405,7 @@ function receiveIsland(m) {
       if (!G.dead && screenNow === 'dead') show('play');
       for (const [k,v] of d.events) heard(k,v);
     }
-    trackGuest(d.stamp, m.seq === 1);
+    trackGuest(d.stamp, !d.delta);
     trackFriends(d.players,d.stamp);
   } catch { refresh(); }
 }
@@ -433,7 +447,7 @@ function partyStep(dt) {
     letGo();
     if (r.host) {
       for (const a of r.actors.values()) if (a !== G && !a.away) synchronize(a);
-    } else return refresh();
+    } else if (!rooms.watching) return refresh();
   }
   r.sendIn -= dt;
   if (!r.host) {

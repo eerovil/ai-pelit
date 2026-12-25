@@ -17,6 +17,7 @@
 //   .on(fn)                    fn() after every change
 //   .status(pid)               'me', 'friend', 'asked', 'asks' (they asked this phone) or ''
 //   .ask(pid) .answer(pid, yes) .remove(pid) .invite(pid, {game, version, room}) -> Promise of {ok, status}
+//   .join(friend)              into the room the friend is in (friend.room, #869), uninvited
 //   .name()                    the phone's nickname ('' when none)
 //   .setName(name)             -> Promise of {ok, status}: kept only once the server took it (or
 //                              there was no network, when it is sent later); a name taken by
@@ -152,12 +153,20 @@
 
   // ---- What this page plays, every 30 s while it is on screen ----
   var here = location.pathname.match(/\/games\/([a-z0-9-]+)\/v(\d+)\//);
-  var pingTimer = 0;
+  var pingTimer = 0, toldRoom = '';
+  // The room this phone is in, so its friends can join it (#869); '' when none, or it is full.
+  function roomNow() {
+    var R = window.AiPelitRooms;
+    return R && R.inRoom && R.connected && R.members.length < 8 && R.code || '';
+  }
+  // Coming to a room or leaving it is told at once, not up to 30 s later.
+  setInterval(function () { if (here && toldRoom !== roomNow()) ping(); }, 1000);
   function ping() {
     clearTimeout(pingTimer);
     if (!load(ON, false) || !load(K + 'id', '') || document.visibilityState === 'hidden' || !window.fetch) return;
     var body = { player: playerId() }, sent = load(K + 'lahetetty', '');
-    if (here) { body.game = here[1]; body.version = +here[2]; }
+    toldRoom = roomNow();
+    if (here) { body.game = here[1]; body.version = +here[2]; if (toldRoom) body.room = toldRoom; }
     call('POST', 'presence', body).then(function (r) {
       if (r.status === 404) save(K + 'lahetetty', ''); // the server does not know this phone
       take(r, sent);
@@ -454,6 +463,7 @@
     answer: answer,
     remove: remove,
     invite: invite,
+    join: function (f) { openInvite(f.game, 'games/' + f.game + '/v' + f.version + '/?huone=' + f.room); },
     acceptInvite: acceptInvite,
     declineInvite: declineInvite,
     quietInvites: false,

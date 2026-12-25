@@ -112,6 +112,7 @@ export class Room {
     const key = url.searchParams.get('key') || '', name = cleanName(url.searchParams.get('name'));
     const wantsHost = url.searchParams.get('host') === '1';
     const fid = url.searchParams.get('fid') || '';
+    const watch = url.searchParams.get('watch') === '1';
     if (!CODE.test(code) || !KEY.test(key) || !name) return new Response('bad code, key or name', { status: 400 });
     const id = await publicId(key);
 
@@ -126,14 +127,19 @@ export class Room {
       // The original host may rejoin on another game without changing the room code.
       // Never shrink the capacity below the members already in the room.
       const next = gameOf(url.searchParams);
-      if ((next.max || room.max || MAX_PLAYERS) < Object.keys(room.members).length) {
+      // A host whose page lets the extra ones watch (#869) may.
+      if (!watch && (next.max || room.max || MAX_PLAYERS) < Object.keys(room.members).length) {
         return refuse(4001, 'Huone on täynnä');
       }
       Object.assign(room, next);
     } else if (!room) {
       return refuse(4004, 'Huonetta ei löydy');
     }
-    if (!Object.hasOwn(room.members, id) && Object.keys(room.members).length >= (room.max || MAX_PLAYERS)) {
+    if (wantsHost) room.watch = watch;
+    // More phones than the game has seats: those without one watch the round (#869), when both the
+    // host's page and this one know how. An older page is refused as before.
+    const seats = room.watch && watch ? MOST_PLAYERS : room.max || MAX_PLAYERS;
+    if (!Object.hasOwn(room.members, id) && Object.keys(room.members).length >= seats) {
       return refuse(4001, 'Huone on täynnä');
     }
     room.members[id] = name;

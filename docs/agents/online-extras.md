@@ -68,7 +68,9 @@ high-score lists (#25), then play counts (#26).
   friends plays every 30 s while a page is on screen, shows invites ("Liity") and requests as a
   banner, and the room screen's "📨 Kutsu kaveri" invites a friend into the room. The shelf has
   the friends page at `#/kaverit`; pending invites and friend requests are on the shelf's
-  front page, and friends' game activity appears only on the friends page (#354). A game needs
+  front page, and friends' game activity appears only on the friends page (#354). A friend who is
+  in a room has "Liity" there (#869): the phone tells its room's code with what it plays, and the
+  server gives it to accepted friends only, for as long as the friend is playing. A game needs
   nothing for it. Phones know each other only by a friend id, a hash of the secret player id
   (`pidOf()` in `server/api.js`), which a phone with a nickname sends to the room as `fid`.
   An invite also comes as a phone notification (#367), with the site closed, once the phone has

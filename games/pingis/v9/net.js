@@ -28,6 +28,9 @@
 //   plays that bat, and the guest only draws the host's launches and bats. `back` gives the bat
 //   back at the next rally, never in the middle of one.
 // - A host reload ends the game: rooms.js sends every phone to the room screen (`_lobby`).
+// - v9 (#869): a phone that only watches follows the guest. It gets the latest rally and joins in
+//   at the next hit, with no replay; it judges and serves nothing, draws both bats from the
+//   host's messages, and the host passes the guest's launches on to it.
 // - The end goes out with `deliver`, and each phone counts its win or loss once (`once()`).
 const RM = window.AiPelitRooms;
 const SU = window.AiPelitSulava;
@@ -53,9 +56,10 @@ function netStart(s) {
     round: s.round, host, r: -1, p: 0, g: 'p', gNext: 'p', stale: false, wasP: false, wantReplay: false,
     names: people.map(p => p.name || 'Pelaaja'), guest: people[1] ? people[1].id : null,
     res: null, foeO: null, served: false, sendT: 0, tracks: [null, null], helped: false, note: null, lastRally: null,
+    watch: !!RM.watching, watchers: new Set(),
   };
   hooks = { launched: netLaunched, point: netPoint, next: netNext };
-  judgeHere = side => net.host ? (side === 0 || net.g === 'c') : (side === 1 && net.g === 'p' && !net.stale);
+  judgeHere = side => net.host ? (side === 0 || net.g === 'c') : (side === 1 && net.g === 'p' && !net.stale && !net.watch);
   cpuAt = side => net.host && side === 1 && net.g === 'c';
   newBats();
   brains = [null, null];
@@ -70,8 +74,8 @@ function netStart(s) {
   } else mode = 'netwait';
   wake();
 }
-function setNames() { names = net.names.slice(); names[view] = 'Sinä'; }
-function netCanPlay() { return !!net && !RM.paused && !net.stale && (net.host || net.g === 'p'); }
+function setNames() { names = net.names.slice(); if (!net.watch) names[view] = 'Sinä'; }
+function netCanPlay() { return !!net && !RM.paused && !net.stale && !net.watch && (net.host || net.g === 'p'); }
 
 // ---- Rallies ----
 // The host's new rally after a point: the score goes up, `r` with it, and `back` takes effect.
@@ -156,6 +160,7 @@ function hostHeard(m, from) {
       if (net.served || game.over || game.sv !== 1) return;   // rally r has its serve already
     } else if (!f || f.over || f.by !== 0 || m.n !== f.n + 1) return;
     takeLaunch(m);
+    for (const w of net.watchers) RM.send({ t: 'l', round: net.round, r: m.r, n: m.n, by: 1, s: m.s, a: m.a }, w);
     return;
   }
   if (m.t === 'pt' && (m.w === 0 || m.w === 1) && f && !f.over && f.by === 0 && m.n === f.n) hostPoint(m.w);
@@ -168,13 +173,13 @@ function guestHeard(m) {
     if (typeof m.o === 'string') net.foeO = m.o;
     if (!Array.isArray(m.a)) return;
     glide(0, m.st, m.a[0], m.a[1]);
-    if (net.g === 'c') glide(1, m.st, m.a[2], m.a[3]);
+    if (net.g === 'c' || net.watch) glide(1, m.st, m.a[2], m.a[3]);
     return;
   }
   if (m.t === 'l' && m.r === net.r && !net.res && goodLaunch(m.a) && (m.by === 0 || m.by === 1)) {
     const f = game.flight;
-    if (m.n === 0 ? net.served || game.over : !f || m.n <= f.n) return;
-    if (m.by === 1 && net.g === 'p') return;   // my own launches are mine; the host never sends them
+    if (m.n === 0 ? net.served || game.over : f ? m.n <= f.n : !net.watch) return;
+    if (m.by === 1 && net.g === 'p' && !net.watch) return;   // my own launches are mine; the host never sends them
     takeLaunch(m);
   }
 }
@@ -200,7 +205,7 @@ function netTick(dt) {
   if (P) return;
   if (net.host && net.wantReplay) hostReplay();
   // My bat follows my finger, unless the computer has it.
-  const mine = net.host || net.g === 'p';
+  const mine = net.host || (net.g === 'p' && !net.watch);
   if (mine) {
     myBat(dt);
     const b = bats[view];
@@ -275,6 +280,7 @@ if (RM) {
     if (net && net.host && !net.res && game) {
       // The phone is back: it gets the latest rally; a rally in play is replayed, not continued.
       if (net.lastRally) RM.send(net.lastRally, id);
+      if (id !== net.guest) { net.watchers.add(id); return; }
       if (game.flight && game.ph === 'play') net.wantReplay = true;
     }
   });

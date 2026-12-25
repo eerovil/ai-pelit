@@ -692,7 +692,11 @@
           x.disabled = true;
           friends.remove(f.pid).then(answered);
         });
-        return friendRow(f, x);
+        if (!f.now || !f.room || !gameOf(f.game)) return friendRow(f, x);
+        // The friend is in a room (#869): straight into it, to play or to watch until the next round.
+        var go = el('button', { type: 'button', class: 'button friend-join', 'aria-label': 'Liity huoneeseen, jossa ' + f.name + ' on', text: 'Liity' });
+        go.addEventListener('click', function () { friends.join(f); });
+        return friendRow(f, el('div', { class: 'friend-buttons' }, [go, x]));
       })));
       parts.push(pushRow());
     }
