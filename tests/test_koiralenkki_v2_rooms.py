@@ -7,7 +7,7 @@ import pytest
 from conftest import ROOT
 from test_rooms_lib import Relay
 
-URL = "games/koiralenkki/v1/"
+URL = "games/koiralenkki/v2/"
 TOUCH = """([t, id, x, y]) => document.getElementById('c').dispatchEvent(new PointerEvent(t,
   { pointerId: id, clientX: x, clientY: y, bubbles: true, pointerType: 'touch' }))"""
 PRESS = """() => { const b = button(), f = t => document.getElementById('c').dispatchEvent(new PointerEvent(t,
