@@ -27,9 +27,11 @@ Moved here unchanged from `AGENTS.md` (#558), which keeps a short form and links
     room order), `s.round`, `s.host`, `s.over` (a finished round sent to a phone that missed it).
   - `send(msg, to)` (host: to all or one id; a guest: to the host) and `on('message', (msg, from) => …)`.
     A message's `t` must not start with `_`; `you`, `peers`, `hello`, `bye` are taken too. A phone
-    that is not in the round (it joined late) hears none of its messages. A code typed for a room
+    that is not in the round watches it (below). A code typed for a room
     made by Kirkkis v2 (which names no game) is refused with "Huone on toisessa pelissä.".
-  - Host: `on('hello', id => …)` sends a returning phone the round as it is; `deliver(msg)` sends the
+  - Host: `on('hello', id => …)` sends a returning phone the round as it is. The id may also be a
+    phone that is only watching, in no round: send it the same, and change nothing for any player.
+    `deliver(msg)` sends the
     round's end to every phone in it; each phone confirms it, and one that has not (away, or its
     page reloading) gets it again when it is back; `endRound()`. `on('continue', ids)`
     and `on('back', id)`: the computer takes over, and gives back, a phone's player.
@@ -92,8 +94,20 @@ Moved here unchanged from `AGENTS.md` (#558), which keeps a short form and links
   `sulava-2/`. Last Signal v17 is the model; the other room games with moving players follow, most-played
   first (Eero's choice).
 
+- **Watching a round (#869).** A phone can always join, up to 8 in a room. One that is not in the
+  running round watches it until the next: the game itself runs there as one guest of the round
+  (`R.me` is that guest's id, `R.watching` is true). The host's page calls `on('hello', id)` with the
+  watcher's own id, and then copies to it whatever it sends to that guest. A game that sends nothing
+  for an unknown id is asked again with the followed guest's id, which can disturb that player: so
+  answer the unknown id. On the watcher touches do nothing, `send()` and saves under
+  `ai-pelit:<slug>:` are dropped, `once()` is false, no score goes out, and the page loads anew when
+  the watching ends. A game does nothing for it but that `hello`; what a phone keeps to itself and
+  never hears back (its own camera, its own position) shows wrong on a watcher. The host sees who
+  watches, with "Aloita uusi kierros". With more phones than `data-max`, the host always plays, and
+  those who have sat out the longest get the seats first (`pickPlayers()`).
+  Tests: `tests/test_katsoja.py`.
 - **Switching games in one room (#354).** Between rounds the host can choose a new game from
-  `catalog.json`; only games whose `room.max` fits every member are offered. Every phone follows
+  `catalog.json`, also one with fewer seats than phones (the extra ones watch). Every phone follows
   into the new game with the same room code and friend identity (no `bye` when switching), and a
   short sessionStorage handoff tells the next page that its phone is the host. A room is deleted
   immediately when its final member deliberately leaves (including with the "‹ Pelit" chip);
