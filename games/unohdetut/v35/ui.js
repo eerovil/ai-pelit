@@ -456,7 +456,8 @@ function hud(dt) {
   // A throw can start beyond either short edge. Point from the hero
   // throughout the wind-up, even if the source is behind a control.
   if(game.chapter===1) for(const f of game.foes) {
-    if(f.st!=='wind' || !f.awake) continue;
+    if(f.st!=='wind' || !f.awake || !Land.permits(game,f) ||
+       Math.hypot(f.x-h.x,f.z-h.z)>KIND[f.kind].see) continue;
     const source=G3D.project(f.x,1,f.z),foot=G3D.project(h.x,0,h.z);
     if(!foot || !source) continue;
     const angle=Math.atan2(source[1]-foot[1],source[0]-foot[0]);

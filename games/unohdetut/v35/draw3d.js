@@ -1435,11 +1435,19 @@ window.THREE_LIB.then(T => {
     if (!hero) G3D.dress(null);
     // Let the view widen on approach, before a long throw or charge starts.
     const close=g.chapter===1 && g.area==='maa';
-    const ranged=close && (g.shots.some(s=>!s.mine) || g.foes.some(f=>(f.kind==='halla' || KIND[f.kind].boss) &&
-      f.hp>0 && Math.hypot(f.x-h.x,f.z-h.z)<14));
+    let ranged=close && g.shots.some(s=>!s.mine);
+    let snap=!close || aim.generation!==g.generation || !aim.scale || aim.aspect!==cam.aspect || ranged;
+    if(close) for(const f of g.foes) {
+      const boss=KIND[f.kind].boss;
+      if(f.hp<=0 || (!boss && f.kind!=='halla')) continue;
+      const distance=Math.hypot(f.x-h.x,f.z-h.z);
+      if(distance>=(boss?20:14)) continue;
+      ranged=true;
+      if(f.st==='wind' || distance<9) snap=true;
+    }
     const scale=close && !ranged ? 1/1.4 : 1;
-    aim.scale=aim.generation===g.generation && aim.scale && aim.scale>scale ?
-      aim.scale+(scale-aim.scale)*(1-Math.exp(-6*dt)) : scale;
+    aim.aspect=cam.aspect;
+    aim.scale=snap ? scale : aim.scale+(scale-aim.scale)*(1-Math.exp(-6*dt));
     const half = Math.tan(cam.fov * Math.PI / 360), dist = aim.scale * Math.max(20, Math.min(30, 12.5 / (2 * half * cam.aspect)));
     const map = AREAS[g.area].map, wide = dist * half * cam.aspect, wx = (map[0]?.length||0) * CELL, m = CELL;
     const tx = g.area==='maa'?h.x+(close && !g.q?1:0):wide * 2 > wx - m * 2 ? wx / 2 : clamp(h.x, wide + m * 0.5, wx - wide - m * 0.5), tz = g.area==='maa'?h.z+(close && !g.q?1.4:-.6):clamp(h.z - 0.6, 4, map.length * CELL - 4);

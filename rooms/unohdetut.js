@@ -1040,7 +1040,7 @@ export class WorldSession {
   // Bound the entire turn as well as each KV page. One extra read detects
   // overflow. Never return partial totals or log the offending hero.
   chapters() {
-    const counts=Array(Chapters.atlas.size).fill(0),max=256;
+    const counts=Array(Chapters.atlas.size).fill(0),max=512;
     if(!this.guard(()=>this.budget.reserveReport(Date.now(),max+1))) return null;
     let startAfter,total=0;
     try {

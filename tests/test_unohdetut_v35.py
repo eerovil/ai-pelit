@@ -3104,7 +3104,8 @@ def test_opening_camera_and_windups(page):
         result=page.evaluate("""()=>{
           resize();
           const hero=game.heroes[0], saved=cx.fill, marks=[];
-          game.q=4; game.sword=true;
+          game.q=4; game.sword=true; game.open=true;
+          Object.assign(hero,{x:mid(9),z:mid(-17)});
           cx.fill=function(...args){
             if(this.fillStyle==='#ff4933') {
               const m=this.getTransform();
@@ -3119,6 +3120,22 @@ def test_opening_camera_and_windups(page):
           try {
             game.foes=[]; game.generation++;
             const close=draw();
+            game.foes=[newFoe('halla',hero.x+13,hero.z,1)];
+            const first=draw(),second=draw();
+            const warn=(kind,d)=>{
+              const f=newFoe(kind,hero.x+d,hero.z,1);
+              Object.assign(f,{st:'wind',t0:.6,t:.3,awake:true});
+              game.foes=[f];
+              const height=draw(); hud(.016);
+              return height;
+            };
+            const far=warn('hirvi',14.4);
+            marks.length=0;
+            warn('susi',18);
+            game.sword=false;
+            warn('susi',2);
+            game.sword=true;
+            const irrelevant=marks.splice(0).length;
             let wide;
             for(const [kind,d] of [['susi',2],['kanto',2],['halla',10],['hirvi',8]]) {
               for(const [x,z] of [[d,0],[-d,0],[0,d],[0,-d]]) {
@@ -3127,10 +3144,11 @@ def test_opening_camera_and_windups(page):
                 game.foes=[f]; wide=draw(); hud(.016);
               }
             }
-            return [close/wide,marks];
+            return [close/wide,marks,close>first && first>second && second>wide,far/wide,irrelevant];
           } finally {cx.fill=saved}
         }""")
-        ratio,marks=result
+        ratio,marks,easing,far,irrelevant=result
+        assert (easing,round(far,3),irrelevant)==(True,1,0),result
         assert 1.3 < ratio < 1.6
         assert len(marks)==16
         assert all(20<x<w-20 and 105<y<h-70 for x,y in marks),marks
