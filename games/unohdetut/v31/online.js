@@ -96,7 +96,7 @@ const WorldLink = (() => {
     arm(ws);
     ws.onclose=e=>offline(ws,e.code);
     ws.onopen=()=>{
-      if(updatingUntil || game.chapter>=5 || game.chapter===4 && game.q===4) ws.send(JSON.stringify({v:21,seq:1,probe:true,...(game.chapter>=5?{through:Chapters.atlas.size}:{}),...(game.chapter>=4?{sampo:true}:{})}));
+      if(updatingUntil || game.chapter>=5 || game.chapter===4 && game.q===4) ws.send(JSON.stringify({v:22,seq:1,probe:true,...(game.chapter>=5?{through:Chapters.atlas.size}:{}),...(game.chapter>=4?{sampo:true}:{})}));
       else join();
     };
     function join() {
@@ -104,7 +104,7 @@ const WorldLink = (() => {
       let name='';
       try { name=localStorage.getItem('ai-pelit:_pelaaja:nimi'); } catch {}
       seq=0; sent=''; next=0; pending={}; previousInput={};
-      const greeting={v:21,tuonela:true,through:Chapters.atlas.size,sampo:true,key:game.key,name,outfit:AiPelitOutfits.current()?.id,save:pack(game)};
+      const greeting={v:22,tuonela:true,through:Chapters.atlas.size,sampo:true,key:game.key,name,outfit:AiPelitOutfits.current()?.id,save:pack(game)};
       send({},greeting);
     };
     soundscape.reset();
@@ -114,7 +114,7 @@ const WorldLink = (() => {
       if (ws!==socket) return;
       arm(ws);
       const state=JSON.parse(e.data);
-      if(state.version===21) {
+      if(state.version===22) {
         if(game.chapter>=6 && state.through!==Chapters.atlas.size || game.chapter===5 && game.q===3 && !state.through || game.chapter>=4 && !state.sampo) { ws.close(4002); return; }
         updatingUntil=0;
         join();
@@ -147,7 +147,7 @@ const WorldLink = (() => {
         }
         if(socket!==ws || latest!==state) return;
       }
-      if(!Chapters.validKeys(state.save.story,state.hero.path)) {
+      if(!Chapters.validMill(state.save.story) || !Chapters.validKeys(state.save.story,state.hero.path)) {
         ws.close(4002);
         return;
       }
@@ -198,7 +198,7 @@ const WorldLink = (() => {
     for (const key of ['mx','mz']) out[key]=Math.round((inp[key]||0)*20)/20;
     // Tiny changes either side of one quantisation boundary can otherwise
     // send ten corrections a second on a straight glide. Predict what we send.
-    if((game.chapter===11 && Land.here(game)==='11:selka' || game.chapter===12 && Land.here(game)==='12:aamu') && Math.hypot(out.mx,out.mz)>.8 &&
+    if((game.chapter===5 || game.chapter===6 || game.chapter===11 && Land.here(game)==='11:selka' || game.chapter===12 && Land.here(game)==='12:aamu') && Math.hypot(out.mx,out.mz)>.8 &&
        Math.hypot(out.mx-previousInput.mx,out.mz-previousInput.mz)<.08) {
       out.mx=previousInput.mx; out.mz=previousInput.mz;
     }
@@ -225,7 +225,7 @@ const WorldLink = (() => {
   }
   function reconcile(s,reset) {
     const h=game.heroes[0], at=stamps.get(s.seq);
-    delete h.caught; delete h.tow;
+    delete h.caught; delete h.tow; delete h.bundle; delete h.water; delete h.cut;
     if (reset || !synced || !Number.isFinite(s.age)) {
       Object.assign(h,s.hero);
       if (reset) { resetPrediction(); stamps.set(seq,game.t); }
@@ -373,7 +373,7 @@ const WorldLink = (() => {
     // Only the server can complete a conversation.
     const before={chapter:game.chapter,q:game.q,fire:game.fire,sword:game.sword};
     const {story:{step:q},met,sword,fire,open,rest,rev}=s.save;
-    Object.assign(game,{chapter:s.save.story.chapter,q,met:met||[],sword,fire,open});
+    Object.assign(game,{chapter:s.save.story.chapter,field:s.save.story.field,q,met:met||[],sword,fire,open});
     Object.assign(game,{through:s.through,sampo:s.sampo,sun:s.save.story.sun,mill:s.save.story.mill,first:s.save.story.first,seen:s.save.story.seen,ferry:s.ferry,call:s.call,
       waves:s.waves||[],serverTime:s.t,received:performance.now()});
     // Advance continuously between snapshots. Ease packet jitter rather than

@@ -171,8 +171,12 @@ const Satchel=(()=>{
     const points=b.refund?0:stats+skills, story=Chapters.get(game.chapter||1);
     const nearby=Saga.local(game).map(e=>Saga.job(e,b,h.lvl)).find(j=>
       j.q!==4 && !(j.doing && j.hunt) && Saga.near(game,j.target));
+    const offer=Saga.local(game).find(e=>e.stake && !b.quests[e.index] && (() => {
+      const a=Land.point({area:e.giver.area,x:e.giver.x*CELL,z:e.giver.z*CELL});
+      return Math.hypot(h.x-a.x,h.z-a.z)<7;
+    })());
     const task=game.call?(b.special===-3?'Sano VASTAA, kun rengas osuu jalkoihin':'Taidot → Vastaa · valitse sana'):game.seek!==undefined?
-      Chapters.atlas.get(1+Math.floor(game.seek/3)).errands[game.seek%3]:nearby && !spotNear(game,h)?'! '+nearby.text+' · Tehtävät':story.caption?.(game)??story.goals[game.q];
+      Chapters.atlas.get(1+Math.floor(game.seek/3)).errands[game.seek%3]:offer?'! '+offer.stake+' · '+offer.reward:nearby && !spotNear(game,h)?'! '+nearby.text+' · Tehtävät':story.caption?.(game)??story.goals[game.q];
     $('gain').hidden=!free || !announce || msgT>0;
     $('caption').hidden=!free || announce || msgT>0 || caption>=INTRO.length;
     if(!$('caption').hidden) {
@@ -429,7 +433,7 @@ const Satchel=(()=>{
       }
     } else if(tab===2) {
       const n=AREAS[Land.here(game)].chapter||1;
-      group('◆ '+story.goals[game.q]).className='story';
+      group('◆ '+(story.caption?.(game)??story.goals[game.q])).className='story';
       if(game.seek!==undefined) button(group('Seuranta'),'stop','Lopeta seuranta',true,()=>{delete game.seek;last=null;});
       if(game.chapter===9 && game.q || game.chapter>9 && n===9) {
         const story=Chapters.get(9);

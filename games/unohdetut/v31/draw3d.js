@@ -911,6 +911,16 @@ window.THREE_LIB.then(T => {
   const flat = (geo, color, op) => layer(new T.Mesh(geo, new T.MeshBasicMaterial({ color, transparent: true, opacity: op, depthWrite: false })), 2);
   const disc = new T.CircleGeometry(1, 32).rotateX(-Math.PI / 2), lane = new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).translate(0, 0, 0.5);
   const discs = pool(4, () => flat(disc, '#ff4b3e', 0.35)), fills = pool(4, () => flat(disc, '#ff4b3e', 0.35)), lanes = pool(4, () => flat(lane, '#ff4b3e', 0.35));
+  // One merged mesh per target. The field only shows the next cut.
+  const wheat=join(Array.from({length:7},(_,i)=>{
+    const x=(i-3)*.28;
+    return [[rod,'#c68b28',x,.75,x*x,.08,1.5,.08,0,0,-x*.2],
+      [cone,'#ffe074',x*1.2,1.74,x*x,.28,.98,.28,0,0,-x*.2]];
+  }).flat());
+  const spring=join([[ball,'#1782ac',0,.1,0,2.9,.45,2.9],[ball,'#70ffff',0,.7,0,.8,1.8,.8]]);
+  const skiff=join([[ball,'#703327',0,.4,0,2.9,.94,1.42],[box,'#f9b85c',0,.76,0,2.5,.17,1.1],
+    [rod,'#4e2319',0,1.6,0,.12,2,.12],[box,'#ffeee1',.48,2,0,1,.85,.08]]);
+  const supplies=[wheat,spring,skiff,skiff,skiff,skiff,skiff].map(geo=>pool(1,()=>new T.Mesh(geo,solid))[0]);
   const [danger,blade]=pool(2,()=>flat(lane,'#ff3022',.46));
   blade.material.color.set('#ffed87');
   blade.material.opacity=.95;
@@ -1360,10 +1370,33 @@ window.THREE_LIB.then(T => {
       if(l) o.position.set(l.x,.055,l.z);
     });
     [marks, discs, fills, lanes].forEach(p => p.forEach(o => { o.visible = false; }));
+    for(const o of supplies) o.visible=false;
+    const journey=Chapters.get(g.chapter);
+    if(journey?.scene?.(g)) {
+      const grain=g.chapter===5,points=journey.next(g);
+      for(const [i,p] of points.entries()) {
+        if(Math.hypot(h.x-p.x,h.z-p.z)>22) continue;
+        const ice=journey.scene(g).ice;
+        const o=supplies[grain?0:h.water || ice?2+i:1];
+        o.visible=true;
+        o.position.set(p.x,ice?-.48:.08,p.z);
+        o.rotation.y=.18*Math.sin(t*3+i);
+        o.scale.y=grain && h.cut?1.7:1;
+      }
+    }
     danger.visible=blade.visible=false;
     let di = 0, li = 0;
     for (const f of g.foes) {
       if (f.st !== 'wind') continue;
+      if(f.kind==='tonttu') {
+        for(const [i,o] of [danger,blade].entries()) {
+          o.visible=true;
+          o.position.set(f.x,.38,f.z);
+          o.rotation.y=f.angle+i*Math.PI;
+          o.scale.set(1.3,1,10);
+        }
+        continue;
+      }
       if(f.casts) {
         if(f.casts[0]?.side) {
           const {x,side}=f.casts[0];

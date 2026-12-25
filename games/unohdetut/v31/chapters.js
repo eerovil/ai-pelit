@@ -103,7 +103,111 @@ const Chapters=(()=>{
     }).finally(()=>pending.delete(n)));
     return pending.get(n);
   }
-  function validMill({chapter,step,mill,sun}) {
+  // Only whole scenes go in the save. A stroke, a sip and a marked boat
+  // belong to the current session, not to the inventory or the terrain.
+  function journey(n,sections,spots) {
+    const grain=n===5;
+    for(const s of sections) {
+      const [x,z]=atlas.get(n).land[s.land];
+      s.points=s.cells.map(([a,b])=>({x:(x+a+.5)*CELL,z:(z+b+.5)*CELL}));
+    }
+    const scene=g=>g.chapter===n && g.q===1 && sections[g.field||0];
+    const ready=g=>g.field===sections.length;
+    spots[0].active=g=>!scene(g);
+    spots[1].active=g=>g.chapter>n || g.q>1 || ready(g);
+    const helped=h=>h.path.quests[grain?13:15]>=3;
+    function next(g) {
+      const s=scene(g);
+      if(!s) return [];
+      const h=g.heroes[0], done=h.bundle||0;
+      if(grain) return [s.points[done]];
+      // A spring and four crews. Players may choose either shore first.
+      if(!s.ice && !h.water) return [s.points[0]];
+      return s.points.filter((_,i)=>(i || s.ice) && !(done & 1<<i));
+    }
+    function aim(g) {
+      const h=g.heroes[0],d=o=>Math.hypot(o.x-h.x,o.z-h.z);
+      return next(g).sort((a,b)=>d(a)-d(b))[0];
+    }
+    function caption(g) {
+      const s=scene(g),h=g.heroes[0];
+      if(!s) return;
+      if(grain) {
+        const i=h.bundle||0;
+        const task=i===s.points.length-1?'Sido · väistä':
+          s.carry && i>=2?(i%2?'Suojaa · väistä':'Kanna lyhde'):h.cut?'Leikkaa uudestaan':'Niitä · lyö';
+        return s.name+' '+(i+1)+'/'+s.points.length+' · '+task;
+      }
+      const left=s.points.filter((_,i)=>(i || s.ice) && !(h.bundle & 1<<i)).length;
+      if(s.ice) return s.name+' · Murra jää · lyö ×'+left;
+      return s.name+' · '+(h.water?'💧'+h.water+' · veneitä '+left:'Lyö lähdettä · '+left);
+    }
+    function heard(g,id) {
+      if(g.chapter!==n) return;
+      if(!g.q && id===spots[0].id) g.q=1;
+      else if(g.q===1 && ready(g) && id===spots[1].id) {
+        delete g.field;
+        g.q=2;
+      }
+    }
+    function work(p) {
+      const {g,h,origin}=p,s=scene(g);
+      if(!s || !origin || p.menu || h.hp<=0 || Land.here(g)!==n+':'+s.land) return;
+      const dx=h.x-origin.x,dz=h.z-origin.z;
+      const contact=o=>{
+        const t=clamp(((o.x-origin.x)*dx+(o.z-origin.z)*dz)/(dx*dx+dz*dz||1),0,1);
+        return Math.hypot(origin.x+dx*t-o.x,origin.z+dz*t-o.z)<1.9;
+      };
+      const target=next(g).find(contact);
+      if(!target) return;
+      const i=s.points.indexOf(target);
+      if(grain) {
+        if(i===s.points.length-1 || s.carry && i>=2) {
+          if(i%2 && !p.bound) return;
+        } else if(!p.reaped) return;
+      } else if(s.ice) {
+        if(!p.reaped) return;
+      } else if(!i) {
+        if(p.reaped) h.water=helped(h)?4:2;
+        return;
+      }
+      return {p,s,i,done:h.bundle||0};
+    }
+    function resolve(people,save) {
+      const actions=people.map(work).filter(Boolean),finished=[];
+      for(const {p,s,i} of actions) {
+        const {g,h}=p;
+        if(grain) {
+          if(i<s.points.length-1 && (!s.carry || i<2) && !h.cut && !helped(h) &&
+              !actions.some(a=>a.s===s && a.i===i && a.p!==p)) {
+            h.cut=1;
+            g.fx.push(['hint','Se kasvoi takaisin! Lyö vielä.']);
+            continue;
+          }
+          delete h.cut;
+          h.bundle=i+1;
+          if(h.bundle<s.points.length) continue;
+        } else {
+          if(!s.ice) h.water--;
+          // Share the crews already served when two active routes meet.
+          for(const a of actions) if(a.s===s) h.bundle=(h.bundle||0)|a.done|1<<a.i;
+          if(h.bundle!==(1<<s.points.length)-(s.ice?1:2)) continue;
+        }
+        finished.push(p);
+      }
+      save(finished,p=>{
+        const {g,h}=p;
+        g.fx.push(['hint',scene(g).line]);
+        g.field=(g.field||0)+1;
+        delete h.bundle;
+        delete h.water;
+      });
+    }
+    return {sections,scene,ready,next,aim,caption,heard,resolve};
+  }
+  function validMill({chapter,step,mill,sun,field}) {
+    if(field!==undefined && (chapter!==5 && chapter!==6 || step!==1 || !Number.isInteger(field) ||
+        field<1 || field>(get(chapter)?.sections.length??Infinity))) return false;
     if(chapter===12 && (!Number.isInteger(step) || step<0 || step>18)) return false;
     const morning=chapter>12 || chapter===12 && step===18;
     if(morning ? sun!==1 && sun!==2 : sun!==undefined) return false;
@@ -121,6 +225,6 @@ const Chapters=(()=>{
     return q<5?m===undefined:Number.isInteger(m) && m>0 && m<=31 &&
       (m&done)===m && v.filter((_,i)=>m&1<<i).length>=3;
   }
-  return {validKeys,validMill,halls,atlas,loaded,prune,get,load,area,id,unlocked,add:(n,factory)=>factories.set(n,factory)};
+  return {journey,validKeys,validMill,halls,atlas,loaded,prune,get,load,area,id,unlocked,add:(n,factory)=>factories.set(n,factory)};
 })();
 if (typeof window==='undefined') globalThis.Chapters=Chapters;

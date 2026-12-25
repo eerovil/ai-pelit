@@ -35,6 +35,23 @@ function toward(g, h, tx, tz) {
 function brain(g, o = {}) {
   const h = g.heroes[0], far = p => Math.hypot(p.x - h.x, p.z - h.z), react = o.react || 0.3;
   const foes = g.foes.filter(f => f.awake && f.st !== 'home' && f.st !== 'idle' && far(f) < 20).sort((a, b) => far(a) - KIND[a.kind].r - far(b) + KIND[b.kind].r);
+  const mill=foes.find(f=>KIND[f.kind].ai==='mill');
+  if(mill && !o.still) {
+    const f=mill,d=far(f)||1, mx=(f.x-h.x)/d,mz=(f.z-h.z)/d;
+    if(f.st==='stun') return {mx:d>1.8?mx:0,mz:d>1.8?mz:0,hit:true};
+    if(f.kind==='harka') {
+      if(f.st==='wind' && f.t<1.4 && f.casts.some(c=>far(c)<4))
+        return {mx:f.casts[0].x<mid(51)?1:-1,mz:0,dodge:true};
+      return d>4?{mx,mz}:{};
+    }
+    if(f.st==='wind') {
+      const a=Math.atan2(-mx,-mz)-f.angle;
+      const arc=(a%Math.PI+Math.PI)%Math.PI;
+      if(arc<.21+.65/d && !h.dodgeCd) return {mx:mz,mz:-mx,dodge:true};
+      return {};
+    }
+    return d>5?{mx,mz}:{};
+  }
   const thief=foes.find(f=>f.kind==='nielu');
   if(thief) {
     if(thief.st==='wind' && thief.t<.19) return {dodge:true,mx:1,mz:0};
@@ -85,6 +102,12 @@ function brain(g, o = {}) {
     if(s.action==='r') return {...run,dodge:true};
     if(s.action==='h') return {...run,hit:h.swing<=0 && !h.draw};
     return run;
+  }
+  if((g.chapter===5 || g.chapter===6) && Chapters.get(g.chapter).scene(g)) {
+    if(far(p)>1.55) return toward(g,h,p.x,p.z);
+    const s=Chapters.get(g.chapter).scene(g);
+    if(g.chapter===5 && (h.bundle===s.points.length-1 || s.carry && h.bundle===3)) return {dodge:true,mx:0,mz:-1};
+    return {hit:true};
   }
   if(g.chapter===10 && far(p)<1.75) {
     const action=Chapters.get(10).steps[g.q]?.action;
@@ -449,7 +472,7 @@ def test_a3_idle_and_a7_update(site,context):
     }""")
     assert 'Maailmaa päivitetään' in p.inner_text('#network')
     p.evaluate('retryWorld()')
-    assert p.evaluate('sent.at(-1)')=={'v':21,'seq':1,'probe':True}
+    assert p.evaluate('sent.at(-1)')=={'v':22,'seq':1,'probe':True}
     p.evaluate('advanceTime();ws.onclose({code:4002})')
     assert "Päivitä" in p.inner_text('#network')
     assert not p.errors
@@ -488,7 +511,7 @@ def test_reconnect_during_smith_dialogue_never_grants_local_sword(site, context)
     assert p.is_hidden('#ai-pelit-back')
     p.evaluate("ws.onclose({code:1006})")
     assert p.is_visible('#ai-pelit-back')
-    p.wait_for_function('sent.filter(m=>m.v===21).length===2')
+    p.wait_for_function('sent.filter(m=>m.v===22).length===2')
     assert p.evaluate("sent.at(-1).talk===null && mode==='play' && $('talk').hidden")
     p.evaluate("""() => {
       reply(); startTalk('paja');
@@ -578,7 +601,7 @@ def test_v3_one_choice_waits_for_its_own_reply(site, context):
     }""")
     p.tap('#go')
     p.wait_for_function('window.sent.length===1')
-    assert p.evaluate('sent[0].v===21 && !sent[0].save.path')
+    assert p.evaluate('sent[0].v===22 && !sent[0].save.path')
     p.evaluate('reply()')
     p.tap('#points')
     p.tap('[data-act="stat0"]')
@@ -2225,6 +2248,8 @@ def test_sampo_walk(site, context, tmp_path, width, height):
     assert "Ompelin" in p.evaluate("talkMill('vene5')")
     p.evaluate("atMill(51,-189)")
     p.screenshot(path=tmp_path/f"rye{width}.png")
+    assert p.evaluate("spotNear(game,game.heroes[0])") is None
+    p.evaluate("()=>{sim.change(player,()=>Object.assign(player.g,{field:Chapters.get(5).sections.length}));atMill(51,-189)}")
     assert "sirppiä" in p.evaluate("talkMill('aitta')")
     assert p.evaluate("game.q") == 2
     p.evaluate("atMill(51,-205)")
@@ -2260,7 +2285,7 @@ def test_salt_crossing_to_gold(site, context, width, height):
       });
       WorldLink.tick({},.01);
     }""")
-    got=p.evaluate(PLAY,["game.chapter===6 && game.q===3",90])
+    got=p.evaluate(PLAY,["game.chapter===6 && game.q===3",450])
     assert got["ok"], got
     assert set(got["areas"]) >= {"6:salmi","6:luoto","6:kari"}
     assert all(word in " ".join(got["said"]) for word in ("juomavesi","makeaa","Väistä"))
@@ -2288,8 +2313,8 @@ def test_save_never_sent_to_older_worker(site,context,chapter,ceiling):
     }""")
     p.tap('#go')
     p.wait_for_function('sent.length===1')
-    p.evaluate("through=>ws.onmessage({data:JSON.stringify({version:21,sampo:true,through})})",ceiling)
-    assert p.evaluate("[reason,sent]")==[4002,[{"v":21,"probe":True,"seq":1,"sampo":True,"through":12}]]
+    p.evaluate("through=>ws.onmessage({data:JSON.stringify({version:22,sampo:true,through})})",ceiling)
+    assert p.evaluate("[reason,sent]")==[4002,[{"v":22,"probe":True,"seq":1,"sampo":True,"through":12}]]
     assert not p.errors
 
 @pytest.mark.parametrize("width,height", [(360,740),(740,360)])
