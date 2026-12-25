@@ -1910,7 +1910,6 @@
     wait.oncancel = function () { finish(); };
     window.addEventListener('pagehide', function () { finish(); });
     window.addEventListener('offline', draw);
-    window.addEventListener('online', function () { if (shown && !net.on) F.refresh(); });
     document.addEventListener('visibilitychange', function () { if (document.hidden) finish(); });
 
     function eligible(f) { return F.canJoin(f, F.latest(f.game)); }
@@ -1977,7 +1976,11 @@
       drawPlaying = playingFriends(F, window.AiPelitGameFriends);
     if (drawPlaying) drawPlaying();
     var want = !!(shown && (net.on || quick || drawPlaying));
-    if (want !== watchingFriends) { watchingFriends = want; F.watch(want); }
+    var mode = want && (net.on || quick ? 'lobby' : 'setup');
+    if (mode !== watchingFriends) {
+      watchingFriends = mode;
+      F.watch(want, undefined, false, null, mode === 'setup');
+    }
   }
   window.addEventListener('aipelitkaverit', function () { hookFriends(); render(); });
 

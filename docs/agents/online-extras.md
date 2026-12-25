@@ -122,3 +122,12 @@ To roll back the fast path, omit the hint fields and signal jobs, or stop the
 VPS unit. Check both Kaverit and the in-game Pelit menu with a fresh solo round
 and an accepted friend. Time Liity to the spectator overlay. Watch for a presence
 update, a room report, a fresh friends read and final ticket resolution.
+
+While Kaverit, the Pelit friends menu or room setup shows playing friends, one
+additional stream listens on the viewer's own opaque discovery address (#906).
+Each committed solo change sends one prompt per accepted friend, even if they
+are not listening. A presence batch reads one extra row to skip unchanged
+heartbeats. Four sends run at a time. Opening or reconnecting checks once,
+then messages prompt a fresh friends read without moving the ten-second poll.
+No history or delivery guarantee. Remove the discovery address and sends in
+the friends response path to disable this independently of ticket alerts.
