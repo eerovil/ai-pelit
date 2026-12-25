@@ -1205,8 +1205,10 @@ window.THREE_LIB.then(T => {
   let grove;
   function forest(g,h,t,region,light) {
     if(grove) for(const m of grove.shown) m.visible=false;
-    if(region==='12:aamu' && g.sun) light(mid(51),1,mid(-604),95);
-    if(region!=='13:lehto') return;
+    const approach=region==='12:aamu' && g.sun;
+    if(approach) light(mid(51),1,mid(-604),95);
+    // Prepare the sound rings while the crossing beacon is visible.
+    if(region!=='13:lehto' && !(approach && h.z<mid(-590))) return;
     if(!grove) {
       const mesh=parts=>pool(1,()=>new T.Mesh(join(parts),solid))[0];
       const ring=()=>pool(1,()=>flat(lightEdge,'white',1))[0];
@@ -1240,6 +1242,7 @@ window.THREE_LIB.then(T => {
         Object.defineProperty(grove,key,{get:()=>model??=build()});
       }
     }
+    if(approach) return;
     const a=grove,c=Chapters.get(13),s=c.scene(g),v=h.forest||{};
     function show(m,{x,z},y) {
       a.shown.add(m);

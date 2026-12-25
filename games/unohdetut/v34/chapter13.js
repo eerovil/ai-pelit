@@ -126,7 +126,11 @@ Chapters.add(13,()=>{
   }
   function target(g) {
     const h=g.heroes[0];
-    return next(g).sort((a,b)=>distance(a,h)-distance(b,h))[0];
+    const t=next(g).sort((a,b)=>distance(a,h)-distance(b,h))[0];
+    // line() clears a three-cell-wide straight path from the crossing to Mielikki.
+    if(g.chapter===13 && g.q===0 && Math.abs(h.x-t.x)<CELL && h.z>=t.z && h.z<mid(-604))
+      return {...t,direct:true};
+    return t;
   }
   const cue={s:'Hiivi',r:'Juokse',d:'Väistä',h:'Lyö',pass:'Hiivi tai herätä lintu',e:'Juokse kehään'};
   function caption(g) {
