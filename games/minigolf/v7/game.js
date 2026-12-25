@@ -37,10 +37,10 @@ function heardAim(a) {
 // Frames run only while the glide can still move: the longest delay (0.25 s) after the newest aim, with room for the drawn moment to catch up.
 function aimGliding() { return !!(aimTrack&&aim&&aim.p>0&&round&&round.phase==='aim'&&performance.now()-aimHeard<600); }
 function shownAim() { var s=aimTrack&&aim&&!mine()?aimTrack.at():null; return s?{a:s.a,p:s.p}:aim; }
-function keepRound() { if(round&&!online) save('kierros',round); }
+function keepRound() { if(round&&!online&&!turnFriends.viewing) save('kierros',round); }
 function mine() { return round&&(!online||round.players[round.turn].id===R.me); }
-function authority() { return !online||R.isHost; }
-function canAim() { return round&&round.phase==='aim'&&mine()&&(!online||!R.paused); }
+function authority() { return !turnFriends.viewing&&(!online||R.isHost); }
+function canAim() { return !turnFriends.viewing&&round&&round.phase==='aim'&&mine()&&(!online||!R.paused); }
 function nextId(ring,id) { var i=ring.indexOf(id);return ring[(i+1+ring.length)%ring.length]; }
 function roomRotation(players) {
   var ids=players.map(p=>p.id),saved=load('aloittaja:'+R.code,null);
@@ -67,12 +67,12 @@ function validSave(s) {
     &&Array.isArray(s.players[0].scores)&&s.players[0].scores.every(n=>Number.isInteger(n)&&n>=1&&n<=7);
 }
 function resumeRound() {
-  var s=load('kierros',null); if(!validSave(s)) return;
+  var s=load('kierros',null); if(!validSave(s)||s.phase==='end') return false;
   online=false; round=s; aim=dragging=null; accumulator=0;
   if(round.phase==='end') { finishRecord(); showCard(); } else showPlay();
 }
 function menu() {
-  stopSound(); if(R)R.extra(null); aim=dragging=aimTrack=null; round=null; online=false;
+  stopSound(); if(R&&!R.watchingSolo)R.extra(null); aim=dragging=aimTrack=null; round=null; online=false;
   $('menu').style.display='flex'; $('card').style.display='none';
   $('hud').classList.add('hidden'); $('bottom').classList.add('hidden'); $('notice').textContent='';
   var best=load('paras',null); $('best').textContent=Number.isFinite(best)?'Paras: '+best+' lyöntiä ('+relative(best-PAR)+')':'Radan par on '+PAR+'.';
@@ -181,6 +181,7 @@ function advance() {
     round.phase=round.hole===8?'end':'hole';
     if(round.phase==='end') {
       finishRecord(); keepRound();
+      if(!online) turnFriends.finish('Tulos: '+total(round.players[0])+' lyöntiä');
       if(online) { R.deliver({t:'result',round:roomRound,state:round}); R.endRound(); }
     } else {round.holeTime=0;keepRound();}
     if(online||round.phase==='end')showCard();else {updateHUD();askDraw();}
@@ -262,7 +263,13 @@ function receive(m,from) {
 }
 if(R) {
   R.turns(id=>!!(round&&online&&round.phase==='aim'&&round.players[round.turn].id===id));
-  R.on('start',function(s) {
+  R.on('start',s=>{
+    if(turnFriends.viewing) {
+      round=null; online=false;
+      $('menu').style.display='none';
+      $('notice').textContent='Odotetaan rataa…';
+      return;
+    }
     R.extra(null);online=true;banks=0;roomRound=s.round;roomHost=R.hostId;round=null;aim=dragging=aimTrack=null;accumulator=0; stopSound();
     if(R.isHost) { round=fresh(s.players,roomRotation(s.players));keepNextStarter(round);showPlay();sendState(); }
     else { $('menu').style.display='none';$('card').style.display='none';$('notice').textContent='Odotetaan rataa…'; }
@@ -277,16 +284,30 @@ if(R) {
   R.on('lobby',menu); R.on('menu',menu);
   R.on('leave',menu);
 }
-$('play').onclick=newRound; $('resume').onclick=resumeRound;
-$('friends').onclick=()=>R.open(); $('scores').onclick=()=>AiPelitScores.open();
-$('toMenu').onclick=menu;
+$('play').onclick=()=>turnFriends.start(newRound); $('resume').onclick=()=>turnFriends.start(resumeRound);
+$('friends').onclick=()=>turnFriends.room(); $('scores').onclick=()=>AiPelitScores.open();
+$('toMenu').onclick=()=>{R.detachSolo();menu();};
 $('next').onclick=function() {
   if(!round) return;
   if(round.phase==='hole') nextHole();
-  else if(round.phase==='end') {if(online) R.backToRoom('Kierros pelattu','win');else newRound();}
+  else if(round.phase==='end') {if(online) R.backToRoom('Kierros pelattu','win');else turnFriends.start(newRound);}
 };
 document.addEventListener('visibilitychange',function(){
   var pulling=dragging&&online&&round&&round.phase==='aim';
   aim=dragging=null; if(pulling)aimNow(); if(document.hidden){keepRound();stopSound();}else{lastFrame=0;askDraw();}
 });
 window.addEventListener('pagehide',keepRound);
+
+const turnFriends=installTurnFriends({
+  buttons:['next','toMenu','play','resume','friends'],
+  playing:()=>!!round&&round.phase!=='end',
+  capture:()=>({round,aim,banks}),
+  valid:({round:r,aim:a,banks:b})=>validSave(r)&&r.turn===0&&Number.isFinite(b)
+    &&[r.time,r.shotTime,r.players[0].strokes,r.players[0].ball.y,r.players[0].ball.vx,r.players[0].ball.vy].every(Number.isFinite)
+    &&(a===null||[a?.a,a?.p].every(Number.isFinite)),
+  draw(p) {
+    round=p.round; aim=p.aim; banks=p.banks;
+    showPlay();
+  },
+  release() { dragging=aim=null; aimNow(); askDraw(); }
+});

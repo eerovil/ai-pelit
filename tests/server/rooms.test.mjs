@@ -801,3 +801,27 @@ test('only the live first meet can recover a lost broadcast after confirmation',
   assert.equal((await room.load()).first,undefined);
   assert.ok((await join(H,'A',true,'KISA',resume)).server);
 });
+
+test('five Curling phones must agree on membership and the four committed seats', async () => {
+  const {room,join} = setup();
+  const options = {...preview,game:'curling',v:8,max:4};
+  const h = await join(H,'A',true,'KISA',options);
+  const roster = [H,A,B,await id('d'),await id('e')];
+  for (const player of roster.slice(1))
+    assert.ok((await join(player,'Guest',false,'KISA',{watch:1,preview:1,game:'curling',v:8})).server);
+  const ids = roster.slice(0,4), round='1234567890';
+  const send = m=>room.webSocketMessage(h.server,JSON.stringify(m));
+  const share = {t:'_share',solo:options.solo,round,ids,roster};
+  for (const wrong of [{roster:undefined},{roster:[...ids,await id('f')]},{ids:ids.slice(1)},
+                       {ids:roster.slice(1)},{ids:[H,A,B,A]},{ids:roster}]) {
+    await send({...share,...wrong});
+    assert.equal((await room.load()).solo,options.solo);
+  }
+  await send(share);
+  const players = (await room.load()).first.players;
+  assert.deepEqual(players.map(p=>p.id),ids);
+  await send({t:'_start',round,players:[...players].reverse()});
+  assert.ok((await room.load()).first);
+  await send({t:'_start',round,players});
+  assert.equal((await room.load()).first,undefined);
+});

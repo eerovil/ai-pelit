@@ -17,7 +17,9 @@
 <div id="bottom" class="hidden"><span id="hint"></span></div>
 <section id="menu" class="overlay"><div class="panel"><div><div class="flag">⛳</div><div class="eyebrow">Pieni rata · tarkka lyönti</div><h1>Minigolf</h1><p>Yhdeksän reikää, yksi tavoite:<br>mahdollisimman vähän lyöntejä.</p><p class="tip">Vedä mistä tahansa taaksepäin ja päästä irti. Lyhyt veto on kevyt putti.</p><div id="best" class="best"></div></div><div class="actions"><button id="play">Pelaa</button><button id="resume" class="secondary hidden">Jatka kierrosta</button><button id="friends" class="secondary">👥 Pelaa kavereiden kanssa</button><button id="scores" class="secondary">🏆 Tuloslista</button><p class="tip">Enintään 6 lyöntiä / reikä.<br>Jos pallo ei uppoa, tulos on 7.</p></div><div id="menuBoard"></div></div></section>
 <section id="card" class="overlay"><div class="panel"><div id="cardInfo"><div class="eyebrow" id="cardTag"></div><h2 id="cardTitle"></h2><p id="summary"></p><div id="cardNames"></div><div class="actions"><button id="next"></button><button id="toMenu" class="secondary">Valikkoon</button></div><div id="board"></div></div><div id="cardTable"><table id="scoreRows"></table></div></div></section>
-<script src="../../../rooms.js" data-game="minigolf" data-min="2" data-max="6" data-voice-corner="left"></script>
+<script src="../../../lib/pelikaverit-1/menu.js"></script>
+<script src="../../../lib/vuorokaverit-1/view.js"></script>
+<script src="../../../rooms.js" data-resume-stream data-game="minigolf" data-min="2" data-max="6" data-voice-corner="left"></script>
 <script src="../../../scores.js" data-game="minigolf" data-order="low" data-corner="bottom-right"></script>
 <script src="../../../lib/aanet-5/aanet.js"></script>
 <script src="../../../lib/sulava-1/sulava.js"></script>
