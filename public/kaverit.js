@@ -47,12 +47,14 @@
   function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
 
   // The same id scores.js makes, made here when this phone has none yet.
+  function randomId() {
+    var b = crypto.getRandomValues(new Uint8Array(16));
+    return Array.prototype.map.call(b, function (n) { return ('0' + n.toString(16)).slice(-2); }).join('');
+  }
   function playerId() {
     var id = load(K + 'id', '');
     if (!/^[a-f0-9]{32}$/.test(id)) {
-      var b = new Uint8Array(16);
-      crypto.getRandomValues(b);
-      id = Array.prototype.map.call(b, function (n) { return (n < 16 ? '0' : '') + n.toString(16); }).join('');
+      id = randomId();
       save(K + 'id', id);
     }
     return id;
@@ -157,7 +159,7 @@
   // The room this phone is in, so its friends can join it (#869); '' when none, or it is full.
   function roomNow() {
     var R = window.AiPelitRooms;
-    return R && R.inRoom && R.connected && R.members.length < 8 && R.code || '';
+    return R && R.inRoom && R.connected && R.joined !== false && R.members.length < 8 && R.code || '';
   }
   // Coming to a room or leaving it is told at once, not up to 30 s later.
   setInterval(function () { if (here && toldRoom !== roomNow()) ping(); }, 1000);
@@ -167,7 +169,11 @@
     var body = { player: playerId() }, sent = load(K + 'lahetetty', '');
     toldRoom = roomNow();
     if (here) { body.game = here[1]; body.version = +here[2]; if (toldRoom) body.room = toldRoom; }
+    var R = window.AiPelitRooms;
+    if (here && R && R.soloSession) body.solo = R.soloSession;
     call('POST', 'presence', body).then(function (r) {
+      if (body.solo && r.ok && r.body.wanted === body.solo && R.soloSession === body.solo &&
+          document.visibilityState === 'visible') R.openSolo(body.solo);
       if (r.status === 404) save(K + 'lahetetty', ''); // the server does not know this phone
       take(r, sent);
     });
@@ -457,6 +463,14 @@
     nameNote: nameNote,
     refresh: refresh,
     watch: watch,
+    activityChanged: ping,
+    requestWatch: function (f) {
+      var body = {player: playerId(), to: f.pid, solo: f.solo, ticket: randomId()};
+      return {
+        response: call('POST', 'friends/watch', body),
+        cancel: function () { call('POST', 'friends/watch', Object.assign({cancel:true}, body)); }
+      };
+    },
     on: function (fn) { listeners.push(fn); },
     status: status,
     ask: ask,

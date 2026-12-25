@@ -194,7 +194,7 @@
       else if (net.online[w] && !net.owed[w] && (watchers[w] ? !followable(watchers[w]) : net.round.players.some(function (p) { return net.online[p.id] && followable(p.id); }))) letWatch(w);
     });
   }
-  function watchingNow() { return net.host && racing() ? net.members.filter(function (m) { return m.on && m.id in watchers; }) : []; }
+  function watchingNow() { return net.on && net.host && (racing() || localPlay) ? net.members.filter(function (m) { return m.on && m.id in watchers; }) : []; }
   function endWatch() {
     Object.keys(watchers).forEach(function (w) { if (watchers[w]) sendRaw({ t: '_watchend', to: w }); });
     watchers = {};
@@ -206,12 +206,13 @@
   function startWatch(m) {
     if (watchAs && (watchAs !== m.as || !net.round || net.round.id !== m.round)) return reloadPage();
     if (!watchAs) {
+      previewView = !!m.solo;
       watchAs = String(m.as);
       // The game's saves stay as they are: its results here are the followed player's.
       ['setItem', 'removeItem', 'clear'].forEach(function (k) {
         var real = Storage.prototype[k];
         Storage.prototype[k] = function (key) {
-          if (this === window.localStorage && !/^ai-pelit:_/.test(key)) return;
+          if (watchAs && this === window.localStorage && !/^ai-pelit:_/.test(key)) return;
           return real.apply(this, arguments);
         };
       });
@@ -279,6 +280,33 @@
   }
 
   // ---- The connection ----
+  // A local round owns its world even if a private room comes and goes.
+  // Its random id also identifies its one room. No preview survives replay.
+  var localPlay = '', atResults = false, confirmed = false, previewView = false;
+  var expected = new URLSearchParams(location.search).get('solo') || '';
+  var quick = false, pendingInvites = {}, opening = 0, sharing = '';
+  function activityChanged() {
+    var F = friendsLib();
+    if (F && F.activityChanged) F.activityChanged();
+  }
+  function openSolo(id) {
+    if (!localPlay || localPlay !== id || net.on) return;
+    opening = setTimeout(function () { if (!confirmed) leave('Ei yhteyttä. Yritä uudelleen.'); }, 15000);
+    enter(newCode(), true);
+  }
+  function detachSolo() {
+    if (!localPlay) return;
+    if (net.on) leave();
+    localPlay = ''; atResults = false;
+    activityChanged();
+  }
+  function watchSolo(id) {
+    if (atResults) return sendRaw({ t:'_wait', to:id });
+    watchers[id] = 'me';
+    sendRaw({t:'_watch', to:id, solo:true, as:'me', round:localPlay, players:[{id:'me', name:myName()}]});
+    fire('hello', id);
+    renderWatch();
+  }
   function connect() {
     clearTimeout(net.timer);
     findFid();
@@ -290,6 +318,9 @@
     var u = new URL(net.code, API);
     u.protocol = u.protocol === 'https:' ? 'wss:' : 'ws:';
     var q = { key: myKey, name: myName(), watch: 1, lead: 1 };
+    if (GAME === 'myrskysaari' && VERSION === 10) q.preview = 1;
+    if (localPlay) { q.solo = localPlay; if (net.joined) q.resume = 1; }
+    if (expected) q.expect = expected;
     if (myFid && cleanName(load(NAME, ''))) q.fid = myFid;
     if (net.host) { q.host = '1'; q.game = GAME; q.v = VERSION; q.max = MAX; }
     u.search = new URLSearchParams(q);
@@ -306,7 +337,8 @@
     };
     ws.onclose = function (e) {
       if (net.ws !== ws) return;
-      net.ws = null; net.connected = false;
+      net.ws = null; net.connected = false; confirmed = false;
+      if (localPlay) activityChanged();
       if (!net.on) return;
       // A code someone else is using: a new room gets a new code.
       if (e.code === 4009 && net.host && !net.joined) { net.code = newCode(); return connect(); }
@@ -321,7 +353,7 @@
   function newCode() { var c = ''; for (var i = 0; i < 4; i++) c += LETTERS[Math.floor(Math.random() * LETTERS.length)]; return c; }
 
   function enter(code, host, pub, rejoin) {
-    if (PAGE) return toRoomPage(code, host, pub, rejoin);
+    if (PAGE && !localPlay) return toRoomPage(code, host, pub, rejoin);
     clearTimeout(net.timer);
     choosing = false;
     net.on = true; net.host = host; net.code = code; net.joined = false; net.tries = 0; net.pub = !!(host && pub); listed = null;
@@ -332,7 +364,7 @@
     net.lead = false; lostEnd = ''; resetFit();
     voiceReset();
     if (rejoin) net.rejoin = true;
-    show(true);
+    show(localPlay ? quick : true);
     connect();
   }
   // A game page of its own takes the room page's place, with this game in its frame (#388). The
@@ -346,6 +378,7 @@
     try { if (history.state && history.state.aiPelitUp) sessionStorage.setItem(YLOS, GAME); } catch (e) {}
     var to = new URL(ROOM_PAGE.href);
     to.search = new URLSearchParams({ koodi: code, peli: GAME, v: VERSION });
+    if (expected) to.searchParams.set('solo', expected);
     location.replace(to.href);
   }
 
@@ -359,6 +392,8 @@
     // A guest leaving a game played in turns mid-round keeps its seat (no bye): the room stays
     // full for a newcomer, so "Palaa kierrokseen" always gets back in (#297).
     if (net.host || !needs || !racing() || watchAs) sendRaw({ t: 'bye' });
+    confirmed = false; expected = ''; sharing = ''; clearTimeout(opening);
+    pendingInvites = {};
     net.on = false; net.ws = null; net.connected = false; clearTimeout(net.timer);
     if (ws) try { ws.close(1000, 'Poistui'); } catch (e) { /* gone */ }
     ssave(HERE, null);
@@ -367,6 +402,11 @@
     net.round = null; net.pz = [];
     voiceReset();
     update();
+    if (localPlay) {
+      net.error = why || ''; net.members = []; net.code = ''; watchers = {};
+      show(quick && !!why); activityChanged();
+      return;
+    }
     fire('leave', why || '');
     if (why) { net.error = why; show(true); } else { show(false); fire('menu'); }
     // Out of the room: the room page gives its place back to this game alone.
@@ -389,6 +429,7 @@
     }
     if (m.t === 'peers') return onPeers(m);
     if (net.host) {
+      if (m.t === '_decision' && sharing && m.round === sharing) { sharing = ''; fire('peers', net.members.slice()); return; }
       if (m.t === 'hello') return onHello(m.from, !!m.w);
       if (m.t === '_got') return onGot(m.from, m.n);
       if (m.t && m.t.charAt(0) !== '_') fire('message', m, m.from);
@@ -397,6 +438,10 @@
     fit.heard = Date.now();
     // The watched round is over: its end shows for a moment, and then this phone is back in the room.
     if (m.t === '_watchend') { if (watchAs && !watchOver) watchOver = setTimeout(reloadPage, 6000); return; }
+    if (previewView && (m.t === '_start' || m.t === '_wait')) {
+      previewView = false; watchAs = '';
+      if (m.t === '_wait') { net.round = null; fire('lobby'); show(true); }
+    }
     if (watchAs && (m.t === '_lobby' || m.t === '_wait' || (m.t === '_start' && m.round !== net.round.id))) return reloadPage();
     if (m.t === '_watch') return startWatch(m);
     if (m.t === '_start') return onStart(m);
@@ -473,6 +518,13 @@
   function onPeers(m) {
     var missedHello = resumeStream && !net.host && net.joined && !net.listening && !hostOn();
     var was = net.hostId;
+    var reconnecting = !confirmed;
+    var first = localPlay && m.first && m.first.solo === localPlay && m.first.round === sharing;
+    if (localPlay && (m.host !== net.me || m.game !== GAME || +m.v !== VERSION ||
+        (!first && m.solo !== localPlay))) return leave('Yhteyttä peliin ei saatu.');
+    if (expected && m.solo !== expected) return leave('Kierros on vaihtunut.');
+    expected = '';
+    confirmed = true; clearTimeout(opening);
     // A second peers message before the page has gone must not step back twice (#68).
     if (moving) return;
     net.members = Array.isArray(m.members) ? m.members : [];
@@ -501,10 +553,10 @@
         return leave('Huone on pelin vanhemmassa versiossa. Pyydä huoneen tekijää avaamaan peli hyllyltä uudelleen.');
       }
       net.joined = true;
-      keepHere();
+      if (!localPlay) keepHere();
       // A host that comes back without its round (a reload) sends everyone back to the room. Only
       // then: after an ordinary round each phone goes back on its own, keeping its result.
-      if (net.host && !net.round) sendRaw({ t: '_lobby' });
+      if (net.host && !net.round && !localPlay) sendRaw({ t: '_lobby' });
     }
     // A host can change games after everyone has joined. Move guests already in
     // the room as well as newcomers; all keep their member identity (#354).
@@ -524,6 +576,16 @@
     } else if (!net.members.some(function (x) { return x.id === net.hostId; })) {
       forgetAway(net.code);
       return leave('Huone suljettiin.');
+    }
+    flushInvites();
+    if (first) {
+      localPlay = ''; sharing = ''; atResults = false;
+      keepHere();
+      beginRound(m.first.players, m.first.round);
+      activityChanged();
+    } else if (localPlay) {
+      if (sharing && reconnecting) sendRaw({t:'_share', solo:localPlay, round:sharing, ids:net.members.filter(function (p) {return p.on;}).map(function (p) {return p.id;})});
+      activityChanged();
     }
     if (missedHello && hostOn()) sayHello();
     fire('peers', net.members.slice());
@@ -667,6 +729,7 @@
   // reaches it before its messages, so a reloaded page knows the round before it hears how it
   // ended. Earlier rounds first, so the phone ends up in the latest one.
   function onHello(id, w) {
+    if (localPlay) return watchSolo(id);
     canWatch[id] = w;
     if (backSoon[id]) { delete backSoon[id]; if (!Object.keys(backSoon).length) startNow(); }
     var owed = net.owed[id] || [], started = {}, cur = net.round && net.round.id;
@@ -719,9 +782,12 @@
     if (!net.host || !net.connected) return;
     var players = pickPlayers();
     if (!players) return;
+    beginRound(players, hex(5));
+  }
+  function beginRound(players, round) {
     clearTimeout(soon); backSoon = {}; watchers = {};
     choosing = false;
-    net.round = { id: hex(5), players: players, over: false };
+    net.round = { id: round, players: players, over: false };
     countRound(net.round.id, players);
     net.released = {}; net.pz = []; net.played = true; net.result = '';
     sendRaw({ t: '_start', round: net.round.id, players: players, over: false });
@@ -769,7 +835,7 @@
   // ---- On a guest ----
   function onStart(m) {
     if (!Array.isArray(m.players)) return;
-    if (!m.over) countRound(String(m.round), m.players);
+    if (!m.over && !previewView) countRound(String(m.round), m.players);
     if (!m.players.some(function (p) { return p.id === (watchAs || net.me); })) {
       // A round without this phone (no seat was left): it asks to watch once the round is going.
       if (!m.over) {
@@ -1480,7 +1546,11 @@
     el.back.addEventListener('click', function () { if (net.on) leave(); else { show(false); fire('menu'); } });
     el.goOn.addEventListener('click', goOn);
     el.voice.addEventListener('change', function () { setVoice(el.voice.checked); });
-    el.invClose.addEventListener('click', function () { inviting = false; render(); });
+    el.shareCode = document.createElement('button');
+    el.shareCode.hidden = true;
+    el.inv.insertBefore(el.shareCode, el.invClose);
+    el.shareCode.onclick = function () { openSolo(localPlay); };
+    el.invClose.addEventListener('click', function () { if (quick) return show(false); inviting = false; render(); });
   }
   function takeName() {
     var n = cleanName(el.name.value);
@@ -1498,7 +1568,7 @@
   // the first answer (or with no connection) the list is not shown at all.
   var openRooms = null, reading = false;
   function readList() {
-    if (!shown || net.on || reading || !GAME || !window.fetch) return;
+    if (!shown || quick || net.on || reading || !GAME || !window.fetch) return;
     reading = true;
     fetch(LIST, { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; })
       .then(function (d) { reading = false; if (d && Array.isArray(d.rooms)) { openRooms = d.rooms; render(); } })
@@ -1524,7 +1594,7 @@
   function show(on) {
     build();
     shown = on;
-    if (!on) { inviting = false; choosing = false; }
+    if (!on) { quick = false; inviting = false; choosing = false; }
     root.hidden = !on;
     if (on) el.name.value = myName();
     render();
@@ -1541,6 +1611,8 @@
     renderPause();
     renderWatch();
     if (!shown) return;
+    if (quick) return quickPicker();
+    el.shareCode.hidden = true;
     readGames();
     renderGames();
     el.join.hidden = net.on;
@@ -1701,6 +1773,30 @@
     });
     return out;
   }
+  function quickPicker() {
+    var F = friendsLib();
+    el.inv.hidden = false;
+    el.invList.textContent = '';
+    if (F && F.state && F.state.friends.length) renderInvites(F, F.state);
+    else el.invNone.textContent = F && F.state ? 'Lisää kavereita Huoneet-valikossa tai jaa koodi.' : 'Kavereita haetaan…';
+    el.shareCode.hidden = false;
+    el.shareCode.disabled = net.on;
+    el.shareCode.textContent = !net.on ? 'Luo huonekoodi' : confirmed ? 'Huone ' + net.code : 'Yhdistetään…';
+    if (net.error) el.invNone.textContent = net.error;
+    if (net.on && net.members.length >= MOST) el.invNone.textContent = 'Huone on täynnä.';
+  }
+  function flushInvites() {
+    if (!confirmed) return;
+    Object.keys(pendingInvites).forEach(function (pid) {
+      delete pendingInvites[pid];
+      var key = net.code + pid;
+      if (net.members.length >= MOST) { invited[key] = 'failed'; return; }
+      friendsLib().invite(pid, {game:GAME, version:VERSION, room:net.code}).then(function (r) {
+        invited[key] = r.ok ? Date.now() : 'failed';
+        render();
+      });
+    });
+  }
   function renderInvites(F, st) {
     var here = {};
     net.members.forEach(function (m) { if (m.fid) here[m.fid] = true; });
@@ -1714,10 +1810,14 @@
       // An invite lives 10 minutes on the server; after that the friend may be invited again.
       var live = at === 'sending' || (typeof at === 'number' && Date.now() - at < INVITE_MS);
       b.textContent = at === 'sending' ? 'Kutsutaan…' : live ? 'Kutsuttu ✓' : at === 'failed' ? 'Ei onnistunut' : 'Kutsu';
-      b.disabled = live;
+      b.disabled = live || (quick && net.on && (!localPlay && !confirmed || net.members.length >= MOST));
       b.addEventListener('click', function () {
-        invited[key] = 'sending'; render();
-        F.invite(f.pid, { game: GAME, version: VERSION, room: net.code }).then(function (r) { invited[key] = r.ok ? Date.now() : 'failed'; render(); });
+        if (!net.on) openSolo(localPlay);
+        if (!net.on) return;
+        invited[net.code + f.pid] = 'sending';
+        pendingInvites[f.pid] = true;
+        flushInvites();
+        render();
       });
       li.appendChild(d); li.appendChild(b);
       el.invList.appendChild(li);
@@ -1731,7 +1831,7 @@
     var F = friendsLib();
     if (!F) return;
     if (!hooked) { hooked = true; F.on(render); }
-    var want = !!(shown && net.on);
+    var want = !!(shown && (net.on || quick));
     if (want !== watchingFriends) { watchingFriends = want; F.watch(want); }
   }
   window.addEventListener('aipelitkaverit', function () { hookFriends(); render(); });
@@ -1762,7 +1862,7 @@
     el.watch.className = cls;
     el.watchText.textContent = text;
     if (small) { var s = document.createElement('small'); s.textContent = small; el.watchText.appendChild(s); }
-    el.watchNew.hidden = cls !== 'host';
+    el.watchNew.hidden = !!localPlay || cls !== 'host';
   }
 
   var pauseShown = '';
@@ -2009,6 +2109,35 @@
     },
     get inRoom() { return net.on; },
     get isHost() { return net.on && net.host; },
+    get joined() { return confirmed; },
+    get soloSession() { return !atResults && (!net.on || confirmed && net.members.length < MOST) ? localPlay : ''; },
+    get streaming() { return localPlay && !atResults && confirmed && watchingNow().length ? localPlay : ''; },
+    get sharing() { return !!sharing; },
+    openSolo: openSolo,
+    beginSolo: function () {
+      detachSolo();
+      localPlay = hex(16);
+      activityChanged();
+    },
+    endSolo: function () {
+      atResults = true;
+      if (confirmed) sendRaw({t:'_wait'});
+      watchers = {};
+      activityChanged();
+    },
+    detachSolo: detachSolo,
+    shareNext: function () {
+      if (sharing) return true;
+      var players = confirmed && localPlay && pickPlayers();
+      if (!players) return false;
+      sharing = hex(5);
+      sendRaw({t:'_share', solo:localPlay, round:sharing, ids:players.map(function (p) {return p.id;})});
+      return true;
+    },
+    invite: function () {
+      if (watchAs || (!localPlay && !net.on)) return;
+      quick = true; show(true);
+    },
     get connected() { return net.connected; },
     // While watching (#869): the followed player's, so the game draws the round as that phone does.
     get me() { return watchAs || net.me; },
@@ -2046,6 +2175,7 @@
   // A join link (?huone=KOOD) joins at once; a reload goes back to the room this tab was in. After
   // the game's own script has run, so its handlers hear it.
   function autoJoin() {
+    if (localPlay) return;
     // The room page let this phone go, with a reason (the room closed): the room screen says it.
     var why = sload(VIRHE, null);
     if (why) { ssave(VIRHE, null); net.error = String(why); show(true); return; }
@@ -2056,6 +2186,7 @@
     if (back && (back.game !== GAME || back.v !== VERSION)) back = null;
     if (q) history.replaceState(history.state, '', location.pathname);
     var handoff = sload(ISANTA, null);
+    if (expected && q && /^[A-Za-z]{4}$/.test(q)) return enter(q.toUpperCase(), false);
     if (q && /^[A-Za-z]{4}$/.test(q) && handoff && handoff.code === q.toUpperCase() &&
         handoff.at && Date.now() - handoff.at >= 0 && Date.now() - handoff.at < 60000) {
       ssave(ISANTA, null);
