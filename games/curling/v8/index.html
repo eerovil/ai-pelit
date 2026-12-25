@@ -56,7 +56,9 @@
     Pesän keskustaa lähimmät kivet tuovat pisteet. Kolme päätä, neljä kiveä kummallekin.</p>
   <p class="help short">Vedä kiveä taakse ja päästä irti. Valitse kierre. Kun kivi liukuu, hankaa ruutua: harjaus vie pidemmälle. Lähimmät kivet keskustaa tuovat pisteet.</p>
 </div>
-<script src="../../../rooms.js" data-game="curling" data-min="2" data-max="4"></script>
+<script src="../../../lib/pelikaverit-1/menu.js"></script>
+<script src="../../../lib/vuorokaverit-1/view.js"></script>
+<script src="../../../rooms.js" data-resume-stream data-game="curling" data-min="2" data-max="4"></script>
 <!-- v3 (#337): aanet-4, without the crowd sounds (applause, shouting, "ooh", the cheer)
      and with the loudest sounds quieter -->
 <!-- v4 (#355): aanet-5, where the sounds Eero found too loud are softer or swapped for softer ones -->
@@ -248,7 +250,7 @@ function throwerName() {
   const ph = net.setup.teams[t], p = ph[Math.floor(throwN / 2) % ph.length];
   return p ? p.name : '';
 }
-const myTurn = () => phase === 'aim' && thrower() === myId();
+const myTurn = () => !turnFriends.viewing && phase === 'aim' && thrower() === myId();
 const foeLevel = () => recorded ? recorded.lv : level;
 const teamName = t => net.on ? (t === 0 ? 'Keltaiset' : 'Punaiset') : t === 0 ? 'Te' : foeName(foeLevel());
 
@@ -351,6 +353,7 @@ function endMatch() {
   recorded = null;
   const a = score[0], b = score[1];
   S.play(a > b ? 'voitto' : 'tappio', { vol: 0.6 });
+  turnFriends.finish('Tulos: '+a+'–'+b);
   showMenu(a > b ? 'Voitit ' + a + '–' + b + '! 🏆' : 'Hävisit ' + a + '–' + b, a > b ? 'win' : 'lose');
 }
 // The computer aims: a moment to look, the broom moving to its spot, then the throw.
@@ -371,6 +374,7 @@ function cpuTurn(dt) {
 }
 
 function update(dt) {
+  if (turnFriends.viewing) return;
   phaseT += dt;
   tick(dt);
   if (phase === 'menu' || phase === 'done' || phase === 'room' || phase === 'wait') return;
@@ -539,7 +543,38 @@ function finish(m) {
   R.backToRoom((a > b ? 'Voitto ' : 'Häviö ') + a + '–' + b + (a > b ? '! 🏆' : ''), a > b ? 'win' : 'lose');
 }
 
+const pair = a=>Array.isArray(a)&&a.length===2&&a.every(Number.isFinite);
+function playable(m) {
+  return m?.lv===level && pair(m.sc) && Number.isSafeInteger(m.n) && m.n>=0
+    && m.n<2*STONES && [0,1].includes(m.h) && Number.isInteger(m.e) && m.e>0
+    && Array.isArray(m.en) && m.en.length===m.e-1 && m.en.every(pair)
+    && Array.isArray(m.st) && m.st.every(q=>Array.isArray(q)&&[0,1].includes(q[0])&&pair(q.slice(1)));
+}
+const turnFriends = installTurnFriends({
+  buttons:['go','resume','multi'],
+  playing:()=>!['menu','room','done'].includes(phase),
+  release() { drag.id=null; if(phase==='aim'&&myTurn()) aimShown=false; rub.id=null; rub.n=sweep=0; },
+  capture:()=>({phase,phaseT:myTurn()?0:phaseT,score,throwN,aim,aimShown,stones,end,ends,hammer,sweep,endMsg,texts,camMode,camY,lv:foeLevel()}),
+  valid(p) {
+    return pair(p.score)&&Number.isSafeInteger(p.throwN)&&p.throwN>=0&&Number.isFinite(p.phaseT)&&p.phaseT>=0
+      &&Number.isFinite(p.aim?.x)&&typeof p.aimShown==='boolean'&&['aim','slide','endshow','done'].includes(p.phase)&&[0,1].includes(p.hammer)
+      &&['house','stone'].includes(p.camMode)&&p.throwN<=2*STONES
+      &&(p.phase!=='endshow'||([-1,0,1].includes(p.endMsg?.t)&&Number.isFinite(p.endMsg.n)))
+      &&Number.isInteger(p.end)&&p.end>0&&Array.isArray(p.ends)&&p.ends.every(pair)
+      &&[p.sweep,p.aim.w,p.aim.spin,p.camY,p.lv].every(Number.isFinite)&&Array.isArray(p.texts)
+      &&p.texts.every(t=>t&&[t.x,t.y,t.t].every(Number.isFinite))
+      &&Array.isArray(p.stones)&&(p.phase!=='slide'||p.stones.length>0)
+      &&p.stones.every(s=>s&&[s.x,s.y,s.rot,s.fade,s.vx,s.vy].every(Number.isFinite)&&[0,1].includes(s.t));
+  },
+  draw(p) {
+    ({phase,phaseT,score,throwN,aim,aimShown,stones,end,ends,hammer,sweep,endMsg,texts,camMode}=p);
+    camY=p.camY; recorded={lv:p.lv};
+  }
+});
+
 R.on('start', s => {
+  if (turnFriends.viewing) { menu.classList.add('hidden'); phase='wait'; return; }
+  recorded=null;
   heardThrow = null;
   menu.classList.add('hidden');
   if (s.over) { net.round = s.round; phase = 'room'; return; }
@@ -552,6 +587,7 @@ R.on('start', s => {
   startEnd();
 });
 R.on('message', (m, from) => {
+  if (turnFriends.viewing) return;
   if (R.isHost) {
     if (m.round !== net.round || !net.setup) return;
     if (m.t === 'sw') {
@@ -679,6 +715,7 @@ function dragAim() {
   return { pull: back, x: Math.max(-2.2, Math.min(2.2, -side / pad.side * 2.2)), w: Math.max(0, Math.min(1, back / pad.pull)) };
 }
 c.addEventListener('pointerdown', e => {
+  if (turnFriends.viewing) return;
   e.preventDefault();
   S.play('valinta', { vol: 0 });
   if (phase === 'endshow' && (!net.on || R.isHost) && phaseT > 1) { nextEnd(); return; }
@@ -738,7 +775,7 @@ const rumble = S.loop('rullaus', { vol: 0 });
 function sound() {
   let v = 0;
   for (const s of stones) if (!s.out) v = Math.max(v, Math.hypot(s.vx, s.vy));
-  if (phase !== 'slide') v = 0;
+  if (turnFriends.viewing || phase !== 'slide') v = 0;
   rumble.set({ vol: Math.min(0.45, v / 9), rate: 0.6 + Math.min(0.5, v / 12) });
 }
 
@@ -963,7 +1000,7 @@ function loop(t) {
   const n = Math.floor(acc / DT); acc -= n * DT;
   if (n) update(n * DT);
   const kept = stonesDrawn();
-  follow(dt);
+  if (!turnFriends.viewing) follow(dt);
   draw();
   for (const [s, sx, sy, sr] of kept) { s.x = sx; s.y = sy; s.rot = sr; }
   sound();
@@ -980,16 +1017,16 @@ function showMenu(result, cls) {
     (f ? ' · Kavereita vastaan ' + friends.voitot + '–' + friends.haviot : '');
   // A match left unfinished can be carried on.
   const m = load('ottelu', null), res = document.getElementById('resume');
-  res.hidden = !(m && m.lv === level && m.st);
+  res.hidden = !playable(m);
   if (!res.hidden) res.textContent = 'Jatka ottelua ' + m.sc[0] + '–' + m.sc[1] + ' (pää ' + Math.min(m.e, ENDS + 1) + ')';
   menu.classList.remove('hidden');
 }
 function roomNote() {
   if (R.inRoom) R.note('Puhelimet jaetaan vuorotellen keltaisiin ja punaisiin. Joukkueen puhelimet heittävät vuorotellen, ja kaikki joukkueen puhelimet voivat harjata.');
 }
-document.getElementById('go').addEventListener('click', () => { S.play('valinta', { vol: 0.4 }); save('ottelu', null); newMatch(); });
-document.getElementById('resume').addEventListener('click', () => { S.play('valinta', { vol: 0.4 }); newMatch(load('ottelu', null)); });
-document.getElementById('multi').addEventListener('click', () => { R.open(); roomNote(); });
+document.getElementById('go').addEventListener('click', () => { S.play('valinta', { vol: 0.4 }); turnFriends.start(()=>newMatch()); });
+document.getElementById('resume').addEventListener('click', () => { S.play('valinta', { vol: 0.4 }); const saved=load('ottelu',null); if(playable(saved)) turnFriends.start(()=>newMatch(saved)); });
+document.getElementById('multi').addEventListener('click', () => { turnFriends.room(); roomNote(); });
 R.on('peers', roomNote);
 showMenu();
 requestAnimationFrame(loop);

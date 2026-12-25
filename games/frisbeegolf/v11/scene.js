@@ -28,7 +28,7 @@ function initScene(T){
     if(gfx){sky.visible=false;gfx.now=()=>gfxClock;}
     scene3d={T,renderer,scene,camera,sun,sky,gfx,heldDisc,heldFace,heldRim,hole:-1,group:null,
       position:new T.Vector3(),target:new T.Vector3(),moving:true,samples:0,elapsed:0,tuned:0,ghostKey:''};
-    const observer=new ResizeObserver(()=>{const c=$('scene');renderer.setSize(c.clientWidth,c.clientHeight,false);camera.aspect=c.clientWidth/c.clientHeight;camera.updateProjectionMatrix();drag=aimDrag=null;askDraw();});observer.observe($('scene'));
+    const observer=new ResizeObserver(()=>{const c=$('scene');renderer.setSize(c.clientWidth,c.clientHeight,false);camera.aspect=c.clientWidth/c.clientHeight;camera.updateProjectionMatrix();if(!borrowed)drag=aimDrag=null;askDraw();});observer.observe($('scene'));
     buildHole(round?round.hole:0);askDraw();
   }catch(e){$('error').hidden=false;}
 }
@@ -292,6 +292,9 @@ function drawScene(dt){
   // v8 (#660 review, Eero's choice): the camera drawn is kept clear of the trunks too, on every frame
   // of its glide; steerRound above takes it round a trunk in the way instead of through it.
   if(!mapOpen)clearTrunks(h,v.position);
+  if(borrowed.camera){
+    v.position.fromArray(borrowed.camera);v.target.fromArray(borrowed.camera,3);v.moving=false;
+  }
   camera.position.copy(v.position);camera.lookAt(v.target);camera.updateMatrixWorld();v.sky.position.copy(v.position);
   // v7 (#619): at its step 3 the library draws no sky, so the game's own dome comes back.
   v.sky.visible=!v.gfx||v.gfx.tier()>=3;

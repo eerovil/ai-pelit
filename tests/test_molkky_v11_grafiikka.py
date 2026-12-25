@@ -6,7 +6,7 @@ games): reversed depth into a float depth buffer, the near plane at 0.3 m, and w
 as the library's layers."""
 import pytest
 
-from test_molkky_v10 import open_game
+from test_molkky_v11 import open_game
 
 
 def ready(site, context):
