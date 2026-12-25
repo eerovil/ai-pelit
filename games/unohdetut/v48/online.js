@@ -6,7 +6,7 @@ const WorldLink = (() => {
   let socket, retry, watchdog, attempts=0, seq=0, sent='', next=0, slow=false;
   let ready=false, pending={}, previousInput={}, tracks=new Map(), stopped=false;
   const notice = message => {
-    if(message) Satchel.interrupt();
+    if(message) { Satchel.interrupt(); IlpoScene.reset(); }
     $('network').hidden=!message;
     $('network').textContent=message;
   };
@@ -106,8 +106,7 @@ const WorldLink = (() => {
     };
     function join() {
       if (ws!==socket) return;
-      let name='';
-      try { name=localStorage.getItem('ai-pelit:_pelaaja:nimi'); } catch {}
+      const name=IlpoScene.playerName();
       seq=0; sent=''; next=0; pending={}; previousInput={};
       const greeting={v:27,tuonela:true,through:Chapters.atlas.size,sampo:true,key:game.key,name,outfit:AiPelitOutfits.current()?.id,save:pack(game)};
       send({},greeting);
@@ -446,13 +445,13 @@ const WorldLink = (() => {
       s.fx=game.fx;
       soundscape.snapshot(s,arrival,reply && s.result.ok && actionName);
       Satchel.confirm(game.heroes[0].lvl,reply && actionName,s.result?.ok,s.hero);
+      IlpoScene.accept(before,reset,arrival);
       storyChanged(before);
       if(reply && s.result.ok && s.result.ending && actionName?.startsWith('ending:') && actionName.endsWith(':'+s.result.ending))
         cards(Chapters.get(4).endings[s.result.ending-1].lines);
       if(mode==='talk' && (talkTo==='aamu' || talkTo==='lautta' || talkTo==='sampo' && !game.mill) && lineAt>=lines.length) showFerry();
-      if(game.heroes[0].path.elkName && mode==='play' && !waiting && !game.fx.some(e=>e[0]==='name'))
-        game.fx.push(['name']);
-      if (game.fx.length) happened();
+      if (game.fx.length) { happened(); IlpoScene.observe(); }
+      IlpoScene.check();
     }
   }
   function advanceLake(dt) {
