@@ -31,7 +31,7 @@ def start(site, pilot, game, alternate=False):
     h = pilot[0]('a', url, True)
     if alternate:
         if game == 'hiihto':
-            h.evaluate("setStyle('luistelu')")
+            h.evaluate("level=maxLevel=3;setStyle('luistelu')")
         else:
             h.tap('#view')
     begin(h, game)
@@ -122,8 +122,10 @@ def test_watch_race(site, pilot, game, route):
     b.touchscreen.tap(155, 210)
     if ski:
         assert g.evaluate('!touches.size && style') == h.evaluate('style')
-        h.evaluate("say(npcs[0],'Moi'); P.fallT=1.5; falls++; P.road='edge'")
-        g.wait_for_function("bubbles.some(b=>b.text==='Moi') && P.fallT>0 && falls && P.road==='edge'")
+        h.evaluate("""say(npcs[0],'Moi');
+          if(course.road){P.z=course.road.z0-1.2;P.v=6}
+          else {P.fallT=1.5;falls++}""")
+        g.wait_for_function("bubbles.some(b=>b.text==='Moi') && P.fallT>0 && falls && (!course.road || P.road==='edge')")
     else:
         assert g.evaluate('!pointers.size && sleds.length===4 && me===sleds[0] && me.view') == h.evaluate('camView')
         h.evaluate("me.air=true;me.y+=20;me.trick={type:'front',t:0};me.gifts=[0];me.points=20")

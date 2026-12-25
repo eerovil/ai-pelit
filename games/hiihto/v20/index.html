@@ -1243,7 +1243,7 @@ function pose(r, o) {
   // v9 (#103): the poses blend into each other instead of jumping (`r.sm`), the
   // stride swings on from one kick to the next, the knees give at each kick (`o.bob`), and a
   // skater's weight moves over the gliding ski.
-  const dt = winterFriends.viewing ? 1 : V3.dt || 1 / 60, sm = r.sm || (r.sm = { tuck: 0, fall: 0, vee: 0, skate: o.skate ? 1 : 0, ph });
+  const dt = winterFriends.viewing ? (o.blend ? 0 : 1) : V3.dt || 1 / 60, sm = r.sm || (r.sm = { tuck: 0, fall: 0, vee: 0, skate: o.skate ? 1 : 0, ph });
   const ease = (k, to, rate) => (sm[k] += (to - sm[k]) * Math.min(1, dt * rate));
   const tu = ease('tuck', o.tuck ? 1 : 0, 7), fa = ease('fall', o.fall ? 1 : 0, 9), ve = ease('vee', o.vee ? 1 : 0, 8), sk8 = ease('skate', o.skate ? 1 : 0, 8);
   const p = ease('ph', ph, 16), bob = (o.bob || 0) * (1 - tu);
@@ -1430,6 +1430,7 @@ function skiers3d() {
     used.add(obj);
     o.toward = !!toward;
     o.g = gradeAt(z) * (toward ? -1 : 1);
+    if (winterFriends.viewing && obj.blend) r.sm = o.blend = obj.blend;
     pose(r, o); placeRig(r, z, xl, toward);
     // Blinking while nobody can knock the skier down again; shadows only near the camera.
     r.root.visible = !(o.blink && Math.floor(clock * 10) % 2);
