@@ -853,7 +853,7 @@ export class SharedWorld {
     for(const p of closed) if(p.g.open) this.change(p,()=>true);
     for (const f of a.foes) if (f.hp <= 0) {
       this.transaction(()=>this.award(f,a),this.credit.get(f)?.size || 0);
-      a.fx.push(['fell',f.x,f.z,f.kind]);
+      a.fx.push(['fell',f.x,f.z,f.kind,a.life(f)]);
       if (a.spawns.delete(f)) a.waiting.push({f,at:this.clock+25});
 
     }
@@ -1039,8 +1039,8 @@ export class WorldSession {
   }
   // Bound the entire turn as well as each KV page. One extra read detects
   // overflow. Never return partial totals or log the offending hero.
-  chapters() {
-    const counts=Array(Chapters.atlas.size).fill(0),max=512;
+  chapters(steps=false) {
+    const counts=Array(steps?Chapters.get(1).last:Chapters.atlas.size).fill(0),max=512;
     if(!this.guard(()=>this.budget.reserveReport(Date.now(),max+1))) return null;
     let startAfter,total=0;
     try {
@@ -1053,7 +1053,10 @@ export class WorldSession {
           rows++;
           const n=this.world.storedChapter(row);
           if(!n) return null;
-          counts[n-1]++;
+          // Bucket the furthest recorded milestone, then sum backwards.
+          // Openings and old rows without a story have no known step.
+          const reached=steps ? (n>1 ? counts.length : row.stats.story?.step) : n;
+          if(reached) counts[reached-1]++;
         }
         if(rows<limit) break;
       }
