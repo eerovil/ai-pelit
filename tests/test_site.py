@@ -114,20 +114,20 @@ def test_an_event_is_its_own_row_and_the_groups_old_address_picks_its_button(sit
     # #523: no group card or group page any more. #/yleisurheilu (a link, a home-screen
     # shortcut) is the shelf with the Yleisurheilu button on, and an event's page goes back to it.
     make_game(site.games, "vanha", [game_page("v1")], dates=["2026-01-01"])
-    make_game(site.games, "keihas", [game_page("v1")], dates=["2026-02-01"], group="yleisurheilu", title="Keihäs")
+    make_game(site.games, "keihastesti", [game_page("v1")], dates=["2026-02-01"], group="yleisurheilu", title="Keihäs")
     make_game(site.games, "hyppy", [game_page("v1")], dates=["2026-03-01"], group="yleisurheilu", title="Hyppy")
     site.build()
     page = context.new_page()
     page.goto(site.url)
     page.wait_for_selector(".shelf-row")
     assert sorted(page.eval_on_selector_all(".shelf-rows > .shelf-row", "cs => cs.map(c => c.dataset.slug)")) == [
-        "hyppy", "keihas", "vanha"]
+        "hyppy", "keihastesti", "vanha"]
     page.goto(f"{site.url}#/yleisurheilu")
     page.wait_for_url(f"{site.url}#/")
     page.wait_for_selector('.shelf-button[data-cat="yleisurheilu"][aria-pressed="true"]')
     assert sorted(page.eval_on_selector_all(".shelf-rows > .shelf-row", "cs => cs.map(c => c.dataset.slug)")) == [
-        "hyppy", "keihas"]
-    page.click('.shelf-row[data-slug="keihas"] .shelf-row-main')
+        "hyppy", "keihastesti"]
+    page.click('.shelf-row[data-slug="keihastesti"] .shelf-row-main')
     page.wait_for_selector(".version")
     assert page.locator("a.back").inner_text() == "‹ Kaikki pelit"
     page.click("a.back")
@@ -159,12 +159,12 @@ def test_the_shelf_fits_a_small_phone(site, context, width):
 
 
 def test_a_game_joining_a_category_moves_to_its_button_on_an_open_shelf(site, context):
-    make_game(site.games, "keihas", [game_page("v1")], group="yleisurheilu")
+    make_game(site.games, "keihastesti", [game_page("v1")], group="yleisurheilu")
     make_game(site.games, "hyppy", [game_page("v1")])
     site.build()
     page = context.new_page()
     page.goto(f"{site.url}#/yleisurheilu")
-    page.wait_for_selector('.shelf-row[data-slug="keihas"]')
+    page.wait_for_selector('.shelf-row[data-slug="keihastesti"]')
     assert page.locator('.shelf-row[data-slug="hyppy"]').count() == 0
     make_game(site.games, "hyppy", [game_page("v1")], group="yleisurheilu")
     site.build()
