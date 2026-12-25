@@ -4275,3 +4275,133 @@ def test_v46_weapon_card_and_confirmed_name(page):
         if(labels.join()!=='Sarventerä,Metsän terä') throw Error(labels);
       } finally { cx.fillText=fill; }
     }""")
+
+
+def test_v47_every_step_and_print_has_clearance(page):
+    page.evaluate("""()=>{
+      const g=newGame(); Land.enterWorld(g); g.open=true;
+      if(ElkTrail.routes.length!==2) throw Error('missing approach');
+      function clear(x,z,r) {
+        if(!fits(g,x,z,r)) throw Error('blocked '+[x/CELL-.5,z/CELL-.5,r]);
+      }
+      for(const path of ElkTrail.routes) {
+        for(const s of path) for(let d=0;d<=s.len;d+=.05)
+          clear(s.x+s.dx*d,s.z+s.dz*d,HERO.r);
+        const first=path[0];
+        const near=ElkTrail.prints.filter(([x,z])=>Math.hypot(x-first.x,z-first.z)<11);
+        if(near.length<4 || near[0][2]<=1 || near[1][1]-near[2][1]<5) throw Error('ice gap');
+      }
+      for(const [x,z,size,a] of ElkTrail.prints) {
+        if(ElkTrail.crust(x,z)) throw Error('hoof on ice');
+        for(const side of [-1,1]) for(const d of [-.32,0,.32]) {
+          const u=side*.19*size,v=d*size;
+          clear(x+u*Math.cos(a)+v*Math.sin(a),z-u*Math.sin(a)+v*Math.cos(a),.18*size);
+        }
+      }
+    }""")
+
+
+def test_v47_preview_and_impact(page):
+    page.evaluate("""()=>{
+      for(const x of [8.5,29.5]) for(const distance of [6,12.4]) {
+        const g=newGame(); Land.enterWorld(g);
+        Object.assign(g,{open:false,q:Q.RISUT,fire:true,foes:[],shots:[],fx:[]});
+        const h=g.heroes[0]; Object.assign(h,{x:mid(x),z:mid(-33)+distance,a:Math.PI,word:1});
+        g.ground=new Set(Land.around(h));
+        const check=(expected,why)=>{
+          const before=JSON.stringify(g);
+          if(aimedAtBrush(g,h)!==expected || JSON.stringify(g)!==before) throw Error(why+' '+[x,distance]);
+        };
+        check(true,'valid');
+        for(const [obj,k,val] of [[g,'fire',false],[h,'word',.99],[h,'wordT',.1],[h,'dodge',.1],
+            [h.path,'special',2],[h,'a',0],[h,'a',Math.PI-.55],[g,'ground',new Set()],[g,'open',true]]) {
+          const old=obj[k]; obj[k]=val; check(false,k); obj[k]=old;
+        }
+        g.foes=[newFoe('susi',h.x,h.z+10+KIND.susi.r/2)];
+        check(false,'target edge');
+        g.foes=[];
+        stepHero(g,h,{cast:true},1/60);
+        if(g.open || g.shots.length!==1 || h.word!==0) throw Error('premature');
+        g.shots.push({...g.shots[0]});
+        for(let i=0;i<60;i++) stepShots(g,1/60);
+        if(!g.open || g.q!==Q.HIRVI || g.fx.filter(e=>e[0]==='burn').length!==1) throw Error('impact');
+      }
+    }""")
+
+
+def test_v47_confirmation_and_readable_time(page):
+    page.evaluate("""()=>{
+      window.HOLD=true; game=newGame(); Land.enterWorld(game);
+      Object.assign(game,{client:7,chapter:1,generation:0,others:[],q:Q.RISUT,sword:true,
+        open:false,fire:true,foes:[],shots:[],key:'0'.repeat(32)});
+      $('menu').hidden=$('network').hidden=true; mode='play';
+      const h=game.heroes[0]; Object.assign(h,{x:mid(8.5),z:mid(-30.6),a:Math.PI,word:3});
+      h.path.danger=false;
+      const burn=['burn',h.x,mid(-33)];
+      const snap=(open,fx=[])=>{
+        const save=pack(game); save.open=open; save.story.step=open?Q.HIRVI:Q.RISUT;
+        WorldLink.receive({area:'maa',generation:0,hero:structuredClone(h),save,
+          foes:[],others:[],drops:[],shots:[],fx,t:0,down:0});
+      };
+      snap(false); hud(.1);
+      if(!ElkTrail.pulse) throw Error('ready');
+      for(let i=0;i<10;i++) hud(.1);
+      if(ElkTrail.pulse) throw Error('continuous pulse');
+      h.word=0; hud(.1); h.word=1; hud(.1);
+      if(!ElkTrail.pulse) throw Error('no rearm');
+      h.a=0; hud(.1);
+      if(ElkTrail.pulse) throw Error('turned away');
+      h.z=mid(-34); h.move=1;
+      snap(true,[burn,burn]);
+      if(msg!=='Risukko suli!' || ElkTrail.hold!==4) throw Error('missing live opening');
+      const root={userData:{pass:Land.passes[0]},children:[]};
+      for(let i=0;i<4;i++) {
+        ElkTrail.show(root,true);
+        if(!root.visible) throw Error('early fold');
+        hud(.1);
+      }
+      ElkTrail.show(root,true);
+      if(root.visible) throw Error('late fold');
+      msgT=0; snap(true,[burn]);
+      if(msgT || ElkTrail.hold>3.61) throw Error('replay');
+      $('treasure').hidden=false;
+      for(let i=0;i<50;i++) hud(.1);
+      $('treasure').hidden=true;
+      for(let i=0;i<35;i++) hud(.1);
+      if(ElkTrail.hold<=0 || msgT) throw Error('lost reading time');
+      hud(.1); hud(.1);
+      if(ElkTrail.hold || msg!==AREAS.korpi.name || !msgT) throw Error('missing deferred title '+msg);
+      msgT=0; hud(.1); ElkTrail.reset(); snap(true,[burn]); hud(.1);
+      if(msgT || ElkTrail.hold) throw Error('rejoined');
+      game.seek=0;
+      if(ElkTrail.objective(game)) throw Error('errand');
+      delete game.seek; game.q++;
+      if(ElkTrail.objective(game)) throw Error('past elk');
+    }""")
+
+
+def test_v47_follow_stop_backtrack_and_recover(page):
+    page.evaluate("""()=>{
+      for(const route of ElkTrail.routes) {
+        ElkTrail.reset();
+        const h={x:route[0].x,z:route[0].z-1.1};
+        const go=(dx=0,dz=0,pause=false)=>{
+          h.x+=dx; h.z+=dz;
+          return ElkTrail.guide(h,.05,pause,8);
+        };
+        if(go()!==1) throw Error('start');
+        for(let i=0;i<10;i++) go(0,-.2);
+        if(go()>.01) throw Error('still visible');
+        for(let i=0;i<80;i++) if(go(0,0,true)>.01) throw Error('paused');
+        for(let i=0;i<50;i++) if(go(0,i%2?.1:-.1)>.01) throw Error('too early');
+        for(let i=0;i<10;i++) go(0,.1);
+        if(go()!==1) throw Error('late recovery');
+        for(let i=0;i<6;i++) if(go(0,-.15)!==1) throw Error('retracing');
+        for(let i=0;i<12;i++) go(0,-.2);
+        if(go()>.01 || go(10)!==1 || go(-10)!==1) throw Error('jump');
+        for(let i=0;i<12;i++) go(0,-.15);
+        for(let i=0;i<24;i++) go(.18);
+        for(let i=0;i<65;i++) go(0,-.05);
+        if(go()!==1) throw Error('parallel');
+      }
+    }""")

@@ -5,7 +5,7 @@ const ElkTrail=(()=>{
   const bends=[
     [[8.5,-36],[8,-37],[8.8,-39],[9.8,-41],[9.6,-43],[7,-45],[5,-47],[5.3,-48.5],
       [7.6,-50.5],[7.8,-52],[6.5,-53.6],[7,-55],[8.5,-56.5],[9,-58],[9,-60.4]],
-    [[29.5,-36],[29,-39],[28,-42],[24,-43.5],[20.6,-46],[21,-48],[23.6,-52],
+    [[29.5,-36],[29,-39],[26.7,-41.8],[24,-43.5],[20.6,-46],[21,-48],[23.6,-52],
       [25,-55.7],[23,-57.8],[19,-60.5],[15,-62],[12,-62]]
   ];
   const routes=Land.passes.map(({x,z},i)=>{
@@ -58,10 +58,13 @@ const ElkTrail=(()=>{
       pieces[0].push([box,'#57332a',x-.19,y/2,z,.17,y+.25,.18,0,0,-.39],
         [box,'#824529',x-.19,y-.18,z,.12,.87,.13,0,0,.8],
         [box,'#633422',x,y-.35,z,.12,1.3,.14,.4,0,-1.1]);
-      pieces[1].push([ball,'#f5fcff',x,y,z,.48,.23,.39],
+      const lean=i%2?1:-1;
+      pieces[0].push([box,'#653623',x,.65,.42,.13,1.64,.15,.17,0,lean*.93],
+        [box,'#924b2c',x+lean*.42,.63,.54,.093,.82,.11,0,0,-lean*.74]);
+      pieces[1].push([ball,'#e1f3ff',x-lean*.55,1.13,.53,.27,.15,.22],[ball,'#f5fcff',x,y,z,.48,.23,.39],
         [ball,'#dbedff',x-.39,y-.01,z,.3,.16,.29]);
-      pieces[2].push([cone,'#75caff',x,y-.52,z+.25,.135,.96,.135,Math.PI],
-        [cone,'#bdecff',x-.21,y-.36,z+.23,.088,.67,.088,Math.PI]);
+      pieces[2].push([cone,'#389ffd',x,y-.47,.71,.157,1.1,.157,Math.PI],
+        [cone,'#bdecff',x-.21,y-.36,.68,.088,.67,.088,Math.PI]);
     }
     const parts=pieces.map(join);
     function hedge(pass) {
@@ -85,8 +88,9 @@ const ElkTrail=(()=>{
         thicket.push(['hedge',root]);
       }
       const batch=prints.filter(([x,z])=>owns(Math.floor(x/CELL),Math.floor(z/CELL)));
+      for(const key of ['prints','straw','twig','rose']) if(spots[key])
+        spots[key]=spots[key].filter(([x,z])=>!crust(x,z) && nearest({x,z}).distance>(key==='prints'?2.35:1.2));
       if(!batch.length) return;
-      if(spots.prints) spots.prints=spots.prints.filter(([x,z])=>!prints.some(([u,v])=>Math.hypot(x-u,z-v)<1.9));
       const mesh=new T.InstancedMesh(hoof,solid,batch.length);
       const pose=new T.Object3D();
       batch.forEach(([x,z,size,a],i)=>{
@@ -142,7 +146,7 @@ const ElkTrail=(()=>{
     geo.setIndex([...geo.index.array,...index]);
   }
   function show(root,open) {
-    const t=open?(root.userData.pass===struck?Math.min(1,elapsed/.4):1):0;
+    const t=open?(root.userData.pass===struck?Math.min(1,(elapsed+1e-8)/.4):1):0;
     root.visible=t<1;
     if(!root.visible) return;
     for(const wing of root.children) {
@@ -214,7 +218,7 @@ const ElkTrail=(()=>{
       last.furthest=p.d;
       last.still=0;
     } else last.still+=dt;
-    if(p.distance>=2.8) last.furthest=p.d;
+    if(p.distance>=2.8 || last.distance>=2.8) last.furthest=Math.max(last.furthest,p.d);
     Object.assign(last,p,{x:h.x,z:h.z});
     last.alpha=last.still>=3-1e-8?1:Math.max(0,last.alpha-dt*3);
     return last.alpha;
@@ -239,7 +243,7 @@ const ElkTrail=(()=>{
     if(danger) title=false;
     const paused=!playing || inspecting || danger;
     if(!paused) {
-      if(hold>0) hold=Math.max(0,hold-dt);
+      if(hold>0) hold=hold<=dt+1e-8?0:hold-dt;
       else if(title && !msgT && Land.here(g)==='korpi') {
         say(AREAS.korpi.name,2,'place');
         title=false;
