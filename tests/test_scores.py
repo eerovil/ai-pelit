@@ -15,7 +15,7 @@ ADMIN_KEY = "avain"
 # The newest version of each game played here: the high-score library working in the game as it is.
 PUHELINKOPPI = "games/puhelinkoppi/v11/"
 SORMISKEITTI = "games/sormiskeitti/v12/"
-HIIHTO = "games/hiihto/v19/"
+HIIHTO = "games/hiihto/v20/"
 PIANO = "games/piano/v13/"
 VUORISTORATA = "games/vuoristorata/v15/"
 

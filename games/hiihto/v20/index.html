@@ -16,8 +16,11 @@
 <canvas id="g"></canvas>
 <canvas id="c"></canvas>
 <div id="safe"></div>
-<script src="../../../rooms.js" data-game="hiihto" data-min="2" data-max="6"></script>
+<script src="../../../rooms.js" data-game="hiihto" data-resume-stream data-min="2" data-max="6"></script>
 <!-- v14 (#570): the outfit every 3D game shares (#568), and the library that builds its 3D pieces -->
+<script src="../../../lib/pelikaverit-1/menu.js"></script>
+<script src="../../../lib/vuorokaverit-1/view.js"></script>
+<script src="watch.js"></script>
 <script src="../../../outfits.js" data-game="hiihto" data-share="3d"></script>
 <script src="../../../lib/asut3d-1/asut3d.js"></script>
 <!-- v11 (#337): aanet-4, without the crowd sounds (applause, shouting, "ooh", the cheer)
@@ -411,6 +414,7 @@ function steer(d) { if ((mode === 'race' || mode === 'count') && !onRoad(P)) P.l
 
 // ---- Step: everything that moves ----
 function step(dt) {
+  if (winterFriends.viewing) return;
   clock += dt;
   if (net && RM.paused) return;   // a phone in the race is away: everyone waits for it
   const n = Math.max(1, Math.ceil(dt / (1 / 120))), h = dt / n;
@@ -452,6 +456,7 @@ function finish() {
     : P.grip < 0.8 ? 'Voide oli liian kova: pito ei riittänyt.' : P.drag > 0.04 ? 'Voide oli liian pehmeä: lunta tarttui pohjaan.' : 'Voitelu osui nappiin!';
   result = { t, stars: s, passed: s > 0, record, note };
   if (net) { const k = meK(); k.fin = Math.round(t * 100) / 100; k.z = P.z; if (RM.isHost) arrive(k); net.sendT = 0; }
+  if (!net) winterFriends.finish(`Maali! ${fmtTime(t)} · ${s} ★ · ${s ? "Taso läpi" : "Aikaraja ylittyi"}`);
   // The tune says whether the level was passed.
   SFX.play(s > 0 ? 'voitto' : 'tappio', { vol: 0.6 }) || (beep(s > 0 ? 784 : 330, 0.18, 'triangle', 0.1), s > 0 && setTimeout(() => beep(1047, 0.3, 'triangle', 0.1), 160));
 }
@@ -460,7 +465,18 @@ function applyWax(i) {
   const f = fitOf(style, i, course.weather.T);
   P.wax = i; P.grip = f.grip; P.drag = f.drag;
 }
+// A friend can finish joining while the host is already back on the wax screen.
+let pendingWax = null;
 function chooseWax(i) {
+  if (net) return waxStart(i);
+  if (winterFriends.viewing || RM.sharing) return;
+  pendingWax = i;
+  winterFriends.start(() => {
+    pendingWax = null;
+    waxStart(i);
+  });
+}
+function waxStart(i) {
   applyWax(i);
   SFX.play('valinta', { vol: 0.7 }) || beep(520, 0.1, 'sine', 0.08);
   // With friends, the start waits until everyone has waxed.
@@ -694,6 +710,7 @@ function toSolo() {
 // The host's course and style, in the room under the players; the others see what was picked.
 let roomEl = null;
 function roomControls() {
+  if (RM?.soloSession || RM?.watchingSolo) return;
   if (!RM || !RM.extra) return;
   if (!roomEl) {
     const css = document.createElement('style');
@@ -713,8 +730,8 @@ function roomControls() {
       if (b.dataset.s) setStyle(b.dataset.s);
       roomControls();
     });
-    RM.extra(roomEl);
   }
+  if (!roomEl.isConnected) RM.extra(roomEl);
   if (RM.isHost) {
     roomEl.innerHTML = `<div><button data-d="-1"${level > 1 ? '' : ' disabled'}>‹</button><b>Taso ${level}</b><button data-d="1"${level < maxLevel ? '' : ' disabled'}>›</button></div>` +
       `<div>${['perinteinen', 'luistelu'].map(s => `<button data-s="${s}"${s === style ? ' class="on"' : ''}>${STYLE_NAME[s]}</button>`).join('')}</div>`;
@@ -723,8 +740,14 @@ function roomControls() {
     roomEl.innerHTML = `<p class="small">Radan ja tyylin valitsee ${h ? '👑 ' + h.name.replace(/[<>&]/g, '') : 'huoneen tekijä'}.</p>`;
   }
 }
+const winterFriends = installWinterFriends();
 if (RM) {
-  RM.on('start', netStart);
+  RM.on('start', s => {
+    if (winterFriends.viewing) return;
+    netStart(s);
+    if (s.host && pendingWax !== null) waxStart(pendingWax);
+    pendingWax = null;
+  });
   RM.on('message', (m, from) => {
     if (!net || m.round !== net.round) return;
     if (RM.isHost) {
@@ -772,6 +795,7 @@ function skatePads() {
 function inRect(r, px, py) { return r && px >= r.x && px <= r.x + r.w && py >= r.y && py <= r.y + r.h; }
 function held() { for (const t of touches.values()) if (!t.swiped && !t.v && clock - t.t0 > 0.2) return true; return false; }
 function down(id, px, py) {
+  if (winterFriends.viewing || RM.sharing) return;
   if (mode === 'wax') {
     const i = ui.wax.findIndex(r => inRect(r, px, py)), st = ui.styles.find(r => inRect(r, px, py));
     if (i >= 0) chooseWax(i);
@@ -789,7 +813,11 @@ function down(id, px, py) {
   if (mode === 'ready' || mode === 'netwait') return;
   if (mode === 'done') {
     if (net) { if (net.res && resultT > 0.8) backRoom(); return; }
-    if (resultT > 0.8) { if (result.passed) level = Math.min(maxLevel, level + 1); newRace(); }
+    if (resultT > 0.8) {
+      if (result.passed) level = Math.min(maxLevel, level + 1);
+      // Wax choice starts the local clock and presence, never the menu.
+      winterFriends.start(() => { newRace(); return false; });
+    }
     return;
   }
   if (mode === 'race' && onRoad(P)) { roadFx(roadTap(P)); return; }
@@ -819,12 +847,14 @@ function up(id, px, py) {
   touches.delete(id);
   if (asuTap === id && mode === 'wax' && inRect(ui.asu, px, py) && asuOn()) AiPelitOutfits.open();
   if (asuTap === id) asuTap = null;
-  if (friendsTap === id && mode === 'wax' && !net && inRect(ui.friends, px, py) && RM) { RM.open(); roomControls(); }
+  if (friendsTap === id && mode === 'wax' && !net && inRect(ui.friends, px, py) && RM) { winterFriends.room(); roomControls(); }
   if (friendsTap === id) friendsTap = null;
 }
 c.addEventListener('pointerdown', e => { e.preventDefault(); unlock(); down(e.pointerId, ...at(e)); });
 c.addEventListener('pointermove', e => move(e.pointerId, ...at(e)));
 c.addEventListener('pointerup', e => up(e.pointerId, ...at(e)));
+// The synthetic click after a canvas tap can hit Takaisin in the newly opened room.
+c.addEventListener('touchend', e => e.preventDefault(), { passive: false });
 c.addEventListener('pointercancel', e => up(e.pointerId));
 
 // ---- Sound ----
@@ -1213,7 +1243,7 @@ function pose(r, o) {
   // v9 (#103): the poses blend into each other instead of jumping (`r.sm`), the
   // stride swings on from one kick to the next, the knees give at each kick (`o.bob`), and a
   // skater's weight moves over the gliding ski.
-  const dt = V3.dt || 1 / 60, sm = r.sm || (r.sm = { tuck: 0, fall: 0, vee: 0, skate: o.skate ? 1 : 0, ph });
+  const dt = winterFriends.viewing ? (o.blend ? 0 : 1) : V3.dt || 1 / 60, sm = r.sm || (r.sm = { tuck: 0, fall: 0, vee: 0, skate: o.skate ? 1 : 0, ph });
   const ease = (k, to, rate) => (sm[k] += (to - sm[k]) * Math.min(1, dt * rate));
   const tu = ease('tuck', o.tuck ? 1 : 0, 7), fa = ease('fall', o.fall ? 1 : 0, 9), ve = ease('vee', o.vee ? 1 : 0, 8), sk8 = ease('skate', o.skate ? 1 : 0, 8);
   const p = ease('ph', ph, 16), bob = (o.bob || 0) * (1 - tu);
@@ -1400,6 +1430,7 @@ function skiers3d() {
     used.add(obj);
     o.toward = !!toward;
     o.g = gradeAt(z) * (toward ? -1 : 1);
+    if (winterFriends.viewing && obj.blend) r.sm = o.blend = obj.blend;
     pose(r, o); placeRig(r, z, xl, toward);
     // Blinking while nobody can knock the skier down again; shadows only near the camera.
     r.root.visible = !(o.blink && Math.floor(clock * 10) % 2);
@@ -1414,7 +1445,8 @@ function skiers3d() {
   const since = P.t - P.lastKick, phP = P.side * -Math.cos(Math.PI * clamp(since / 0.32, 0, 1)) * clamp(1 - (since - 0.8) * 1.5, 0, 1);
   const bobP = since < 0.35 ? Math.sin(Math.PI * since / 0.35) : 0, colP = net ? meK().color : '#1f4fa8';
   const walk = P.road === 'walk' || P.road === 'skison' || P.road === 'clog';
-  const lookP = outfit ? outfitLook(outfit) : { coat: colP, pants: '#16233f', hat: '#ffffff', pom: colP };
+  const worn = winterFriends.viewing ? friendOutfit(P) : outfit;
+  const lookP = worn ? outfitLook(worn) : { coat: colP, pants: '#16233f', hat: '#ffffff', pom: colP };
   want(P, P.z, P.x, { ...lookP, ph: phP, bob: bobP, tuck: P.hold && !P.vMode && P.fallT <= 0 && !onRoad(P), vee: P.vMode, skate: skating() && !onRoad(P) && !(P.hold && P.fallT <= 0), fall: P.fallT > 0, blink: P.invT > 0 && P.fallT <= 0, noSkis: walk, snowy: P.road === 'clog' });
   for (const s of npcs) {
     const ph = Math.sin(s.ph * TAU);
@@ -1446,7 +1478,7 @@ function render3d() {
     cm.updateProjectionMatrix();
   }
   // The camera behind the skier, a little to the side the skier is on, looking down the trail.
-  cam.lat = lerp(cam.lat, P.x * 0.55 + 0.25, 0.2);
+  if (!winterFriends.viewing) cam.lat = lerp(cam.lat, P.x * 0.55 + 0.25, 0.2);
   const cz = P.z - CAM_BACK3, lz = P.z + LOOK;
   cm.position.set(centreAt(cz)[0] + cam.lat, Math.max(heightAt(P.z), heightAt(cz)) + CAM_UP, -cz);
   cm.lookAt(centreAt(lz)[0] + cam.lat * 0.7, heightAt(lz) + 0.2, -lz);
@@ -1506,6 +1538,10 @@ function screenOf(z, l, up) {
 function draw() {
   x.setTransform(DPR, 0, 0, DPR, 0, 0);
   x.clearRect(0, 0, W, H);
+  if (winterFriends.viewing && mode === 'netwait') {
+    x.fillStyle = '#283b55'; x.fillRect(0, 0, W, H);
+    return drawWait();
+  }
   const wx = course.weather;
   if (!render3d()) {
     // Before three.js is ready, or on a phone that cannot draw 3D: a plain winter day.
