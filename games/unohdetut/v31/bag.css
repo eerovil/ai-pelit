@@ -48,6 +48,7 @@ button:active:enabled{filter:brightness(1.3)}
 #tools #camp:not([hidden])+#quick{left:calc(75px + var(--left))}
 #tasks{position:fixed;display:flex;top:calc(66px + var(--top));max-width:calc(100% - 90px - var(--left) - var(--right));padding:5px 9px;color:white}
 #tasks svg{flex:none;color:var(--gold)}
+#tasks span{white-space:pre-line}
 #tasks.slim span{display:none}
 #caption,#gain{position:fixed;top:calc(122px + var(--top));left:50%;transform:translateX(-50%);width:min(90%,420px);text-align:center;box-sizing:border-box;padding:10px;font-size:15px;text-wrap:balance}
 #caption{pointer-events:none}

@@ -57,13 +57,18 @@ test('F2 clues are ordered, personal and replayable',()=>{
   function talk(id,x,z,q) {
     at(p,x,z);
     command(w,p,{pause:true,talk:id});
-    command(w,p,{finish:id});
+    command(w,p,{finish:id,opening:p.opening});
     assert.equal(p.g.q,q);
   }
   talk('aitta',51,-190,0);
-  talk('vene5',46,-170,1);
+  at(p,46,-170);
+  command(w,p,{pause:true,talk:'vene5'});
+  command(w,p,{finish:'vene5',opening:p.opening-1});
+  assert.equal(p.g.q,0);
   talk('vene5',46,-170,1);
   assert.ok(solidAt(p.g,mid(51),mid(-199)));
+  talk('aitta',51,-190,1);
+  w.change(p,()=>Object.assign(p.g,{field:Chapters.get(5).sections.length}));
   talk('aitta',51,-190,2);
   assert.ok(!solidAt(p.g,mid(51),mid(-199)));
   const a=w.place('maa'),f=newFoe('tonttu',mid(51),mid(-207),5);
@@ -104,7 +109,7 @@ for(const n of [5,6]) for(const step of [0,3]) test('F3/S3 job weapons, stale ha
   }
   assert.deepEqual(join('p').h.path.quests.slice(3*n-3,3*n),[4,4,4]);
 });
-for(const n of [5,6]) test('F4/S4 dodge and punish a missed charge in chapter '+n,()=>{
+for(const n of [5,6]) test('F4/S4 avoid the mill and punish the opening in chapter '+n,()=>{
   const results=[];
   for(const kind of [1,2,3]) for(const moving of [false,true]) {
     const {w,join}=setup(Saga.growth(n).level),p=join('fighter',n),h=p.h,b=h.path;
@@ -117,13 +122,16 @@ for(const n of [5,6]) test('F4/S4 dodge and punish a missed charge in chapter '+
     const f=w.place('maa').foes.find(o=>o.kind===Chapters.get(n).boss);
     let stunned=false,i=0;
     for(;i<3600 && f.hp>0 && h.hp>0;i++) {
-      const wind=f.st==='wind' && f.move==='charge';
-      const dodge=moving && !h.dodgeCd && wind && f.t<.12;
+      const dx=f.x-h.x,dz=f.z-h.z,d=Math.hypot(dx,dz)||1;
+      const arc=((Math.atan2(-dx,-dz)-f.angle)%Math.PI+Math.PI)%Math.PI;
+      const evade=moving && f.st==='wind' && (n===5?arc<.21+.65/d:
+        f.t<1.4 && f.casts.some(c=>Math.hypot(c.x-h.x,c.z-h.z)<4));
+      const dodge=evade && !h.dodgeCd;
       const attack=i%36===0 && !dodge || kind!==2 && i%36===18;
-      const dx=f.x-h.x,dz=f.z-h.z,d=Math.hypot(dx,dz);
-      const chase=moving && f.st==='stun' && d>(kind===1?2:5);
-      command(w,p,{dodge,roll:i+1,angle:h.x>mid(51)?-Math.PI/2:Math.PI/2,
-        mx:chase?dx/d:0,mz:chase?dz/d:0,tap:attack,hit:kind===2,press:kind===2?1+Math.floor(i/36):i+1});
+      const chase=moving && d>(f.st==='stun'?1.8:5) && (n===6 || f.st!=='wind');
+      const mx=evade?(n===5?dz/d:f.casts[0].x<mid(51)?1:-1):chase?dx/d:0;
+      const mz=evade?(n===5?-dx/d:0):chase?dz/d:0;
+      command(w,p,{dodge,roll:i+1,angle:Math.atan2(mx,mz),mx,mz,tap:attack,hit:kind===2,press:kind===2?1+Math.floor(i/36):i+1});
       w.step(1/60);
       stunned ||= f.st==='stun';
     }
@@ -243,12 +251,14 @@ test('S2 clues, defeat, lost victory reply and replay',()=>{
   function talk(id,x,z,step) {
     at(p,x,z);
     command(w,p,{pause:true,talk:id});
-    command(w,p,{finish:id});
+    command(w,p,{finish:id,opening:p.opening});
     assert.equal(p.g.q,step);
   }
   talk('silakka',56,-244,0);
   talk('paatti',46,-221,1);
   assert.ok(solidAt(p.g,mid(51),mid(-249)));
+  talk('silakka',56,-244,1);
+  w.change(p,()=>Object.assign(p.g,{field:Chapters.get(6).sections.length}));
   talk('silakka',56,-244,2);
   assert.ok(!solidAt(p.g,mid(51),mid(-249)));
   const a=w.place('maa'),f=newFoe('harka',mid(51),mid(-257),6);
@@ -261,7 +271,7 @@ test('S2 clues, defeat, lost victory reply and replay',()=>{
   assert.equal(p.h.xp,xp);
 });
 
-test('S5 a locked charge misses, two fighters earn the ending, a witness does not',()=>{
+test('S5 locked salt patches miss, two fighters earn the ending, a witness does not',()=>{
   const {w,join}=setup(19),a=w.place('maa');
   const p=join('one',6),q=join('two',6),r=join('three',6);
   at(p,51,-253); at(q,55,-252); at(r,46,-253);
@@ -269,12 +279,11 @@ test('S5 a locked charge misses, two fighters earn the ending, a witness does no
   const f=a.foes.find(o=>o.kind==='harka');
   assert.equal(w.snapshot(p).others.length,2);
   for(let i=0;i<100 && !(f.st==='wind' && f.t<.25);i++) w.step(.025);
-  assert.equal(f.move,'charge');
-  const stop=f.z+f.breakAt;
-  at(p,48,-251); at(q,53,-255);
+  assert.ok(f.casts.some(c=>c.x===p.h.x && c.z===p.h.z));
+  at(p,49,-255); at(q,53,-255);
   for(let i=0;i<50 && f.st!=='stun';i++) w.step(.025);
   assert.equal(f.st,'stun');
-  assert.ok(Math.abs(f.z-stop)<.01);
+  assert.equal(f.casts,undefined);
   for(const hero of [p,q]) {
     hero.h.x=f.x; hero.h.z=f.z+1;
     command(w,hero,{tap:true,press:1});
@@ -381,7 +390,7 @@ test('G2 clues, defeat, lost victory reply and replay',()=>{
   function talk(id,x,z,step) {
     at(p,x,z);
     command(w,p,{pause:true,talk:id});
-    command(w,p,{finish:id});
+    command(w,p,{finish:id,opening:p.opening});
     assert.equal(p.g.q,step);
   }
   talk('muotti',51,-294,0);
@@ -569,7 +578,7 @@ test('L1 clues, defeat, lost victory reply and replay',()=>{
   function talk(id,x,z,step) {
     at(p,x,z);
     command(w,p,{pause:true,talk:id});
-    command(w,p,{finish:id});
+    command(w,p,{finish:id,opening:p.opening});
     assert.equal(p.g.q,step);
   }
   talk('lovi',51,-344,0);
@@ -752,4 +761,120 @@ test('A1 waking at a distant fire loads its map before the first snapshot',()=>{
   assert.equal(w.snapshot(p).down,0);
   assert.deepEqual([p.g.chapter,p.g.q,p.g.generation,p.h.hp],[7,2,before+1,p.h.maxHp]);
   w.step(.02);
+});
+
+for(const n of [5,6]) test('B private mill checkpoints survive reconnect '+n,()=>{
+  const {w,rows,join}=setup(),story=Chapters.get(n);
+  let p=join('traveller',n,1);
+  const old=pack(p.g),before=structuredClone(p.h.path);
+  for(const field of [-1,0,1.5,story.sections.length+1,null]) {
+    assert.equal(unpack({...old,story:{...old.story,field}}),null);
+  }
+  for(const step of [0,2,3])
+    assert.equal(unpack({...old,story:{...old.story,step,field:1}}),null);
+  for(let field=1;field<=story.sections.length;field++) {
+    w.change(p,()=>Object.assign(p.g,{field}));
+    w.leave(p.key);
+    p=w.join('traveller',old,'','',21);
+    assert.equal(w.snapshot(p).save.story.field,field);
+    assert.deepEqual(p.h.path,before);
+  }
+  w.leave(p.key);
+  rows.get('reward:traveller').stats.story.field=-1;
+  assert.equal(w.join('traveller',old,'','',21),null);
+  rows.clear();
+  assert.equal(w.join('traveller',old,'','',21),null);
+});
+
+for(const n of [5,6]) test('C two workers, one transaction and no spectator credit '+n,()=>{
+  const {w,rows,join}=setup(),story=Chapters.get(n),s=story.sections[0];
+  const a=join('a',n,1),b=join('b',n,1),c=join('c',n,1);
+  function work(p,i) {
+    Object.assign(p.h,s.points[i]);
+    p.origin=s.points[i];
+    p.reaped=p.bound=true;
+  }
+  for(const p of [a,b,c]) work(p,0);
+  c.menu=true;
+  const resolve=()=>story.resolve([a,b,c],(group,apply)=>w.together(group,apply));
+  resolve();
+  if(n===5) {
+    assert.deepEqual([a.h.bundle,b.h.bundle,c.h.bundle],[1,1,undefined]);
+    a.h.bundle=b.h.bundle=s.points.length-1;
+    for(const p of [a,b]) work(p,p.h.bundle);
+  } else {
+    assert.deepEqual([a.h.water,b.h.water,c.h.water],[2,2,undefined]);
+    work(a,1);work(b,2);
+    resolve();
+    assert.deepEqual([a.h.bundle,b.h.bundle],[6,6]);
+    work(a,3);work(b,4);
+  }
+  w.change(b,()=>{b.h.path.iron++;return true});
+  const old=structuredClone(rows);
+  const transaction=w.transaction;
+  w.transaction=()=>{throw Error('refused')};
+  assert.throws(resolve,/refused/);
+  assert.deepEqual(rows,old);
+  w.transaction=transaction;
+  for(const p of [a,b,c]) w.leave(p.key);
+  const group=['a','b'].map(key=>join(key,n,1));
+  for(const p of group) {
+    assert.equal(p.g.field,undefined);
+    assert.equal(p.h.bundle,undefined);
+    p.h.bundle=n===5?s.points.length-1:6;
+    if(n===6) p.h.water=1;
+    work(p,n===5?p.h.bundle:3+group.indexOf(p));
+  }
+  let commits=0;
+  w.transaction=(fn,count)=>{assert.equal(count,2);commits++;return fn()};
+  story.resolve(group,(people,apply)=>w.together(people,apply));
+  assert.equal(commits,1);
+  w.transaction=transaction;
+  for(const p of group) {
+    w.leave(p.key);
+    const restored=join(p.key,n,1),row=old.get('reward:'+p.key);
+    assert.equal(restored.g.field,1);
+    assert.equal(restored.g.rev,row.rev+1);
+    assert.deepEqual(restored.h.path,row.stats.path);
+  }
+  assert.equal(join('c',n,1).g.field,undefined);
+});
+
+for(const n of [5,6]) test('B delivered quest helps in the main scene '+n,()=>{
+  const {join}=setup(),story=Chapters.get(n),p=join('solo',n,1);
+  p.origin=story.sections[0].points[0];
+  Object.assign(p.h,p.origin);
+  p.reaped=true;
+  story.resolve([p],group=>assert.equal(group.length,0));
+  assert.equal(n===5?p.h.cut:p.h.water,n===5?1:2);
+  delete p.h.water;delete p.h.cut;
+  p.h.path.quests[n===5?13:15]=4;
+  story.resolve([p],group=>assert.equal(group.length,0));
+  assert.equal(n===5?p.h.bundle:p.h.water,n===5?1:4);
+});
+
+for(const n of [5,6]) for(const delay of [12,120,360,'menu','death']) test('C staggered work '+n+' / '+delay,()=>{
+  const {w,join}=setup(),s=Chapters.get(n).sections[0];
+  const a=join('a',n,1),b=join('b',n,1),watch=join('c',n,1);
+  function place(p,i) {
+    Object.assign(p.h,s.points[i]);
+    p.g.ground=new Set(Land.around(p.h));
+  }
+  for(const p of [a,b,watch]) place(p,0);
+  if(n===6) {
+    a.h.water=b.h.water=2;
+    place(a,1);
+  } else command(w,a,{tap:true,press:1});
+  w.step(1/60);
+  assert.equal(n===5?a.h.cut:a.h.bundle,n===5?1:2);
+  if(delay==='menu') command(w,a,{pause:true});
+  if(delay==='death') { a.g.down=2; a.h.hp=0; }
+  for(let i=1;i<delay;i++) w.step(1/60);
+  if(n===6) place(b,2);
+  else command(w,b,{tap:true,press:1});
+  w.step(1/60);
+  const shared=n===5?[1,1]:[6,6];
+  assert.deepEqual([a.h.bundle,b.h.bundle],delay<360?shared:n===5?[undefined,undefined]:[delay==='death'?undefined:2,4]);
+  assert.equal(watch.h.bundle,undefined);
+  if(n===6) assert.deepEqual([a.h.water,b.h.water],[delay==='death'?undefined:1,1]);
 });

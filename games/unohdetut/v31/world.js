@@ -234,7 +234,8 @@ function strike(g, h) {
 }
 function hurtFoe(g, f, dmg, dx, dz, push, owner, step, cue, chapter, hunts, shot) {
   // Credit simultaneous lethal hits until the world settles this slice once.
-  if (f.hp<=0 && f.kind!=='nielu') return;
+  if (f.hp<=0 && f.kind!=='nielu' && KIND[f.kind].ai!=='mill') return;
+  if(KIND[f.kind].ai==='mill' && f.st!=='stun') return;
   const k = KIND[f.kind];
   if(f.kind==='nielu') {
     const h=(g.personal?.(owner)||g).heroes.find(o=>o.id===owner);
@@ -392,7 +393,7 @@ function nearThings(g, h, dt) {
 // ---- What is kept (ui.js writes it) ----
 const SAVE_V = 1;
 // Completed mill saves use story.step alone to keep future chapters within the save budget.
-function pack(g) { const h = g.heroes[0]; return { v: SAVE_V, story: {chapter: g.chapter || 1, step:g.q,...(g.sun?{sun:g.sun}:{}),...(g.mill?{mill:g.mill}:{}),...(g.chapter>=4?{first:g.first,seen:g.seen}:{})}, rev: g.rev || 0, registered: !!g.registered, maxHp: h.maxHp, damage: h.damage, gear: h.gear, ...(g.mill?{}:{q:g.q}), ...(g.sun && !g.met.length?{}:{met:g.met}), sword: g.sword, fire: g.fire, open: g.open, rest: g.rest, lvl: h.lvl, xp: h.xp }; }
+function pack(g) { const h = g.heroes[0]; return { v: SAVE_V, story: {chapter: g.chapter || 1, step:g.q,...(g.field?{field:g.field}:{}),...(g.sun?{sun:g.sun}:{}),...(g.mill?{mill:g.mill}:{}),...(g.chapter>=4?{first:g.first,seen:g.seen}:{})}, rev: g.rev || 0, registered: !!g.registered, maxHp: h.maxHp, damage: h.damage, gear: h.gear, ...(g.mill?{}:{q:g.q}), ...(g.sun && !g.met.length?{}:{met:g.met}), sword: g.sword, fire: g.fire, open: g.open, rest: g.rest, lvl: h.lvl, xp: h.xp }; }
 // The game a save holds, or null when it cannot be read as one.
 function unpack(s) {
   const num = (v, a, b) => Number.isInteger(v) && v >= a && v <= b;
@@ -407,6 +408,7 @@ function unpack(s) {
   if (!s || s.v !== SAVE_V || !num(s.q, 0, Chapters.get(s.story?.chapter??1).last) || !num(s.lvl, 1, Number.MAX_SAFE_INTEGER) || !num(s.xp, 0, xpFor(s.lvl)-1) || !Array.isArray(s.met) || !s.rest || typeof s.rest.area !== 'string' || s.rest.area==='maa' || !Chapters.area(s.rest.area) || !Number.isFinite(s.rest.x) || !Number.isFinite(s.rest.z)) return null;
   const g = newGame(), h = g.heroes[0];
   Object.assign(g, { chapter:s.story?.chapter??1, q: s.q, met: s.met.filter(m => m === 'martta' || m === 'onni'), sword: !!s.sword, fire: !!s.fire, open: !!s.open, rest: { area: s.rest.area, x: s.rest.x, z: s.rest.z } });
+  if(s.story?.field) g.field=s.story.field;
   if(g.chapter>=4) {
     if(s.story.sun) g.sun=s.story.sun;
     if(s.story.mill) g.mill=s.story.mill;

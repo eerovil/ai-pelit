@@ -1,21 +1,21 @@
 // One simulation per world. The private save key never appears in a snapshot.
-import '../games/unohdetut/v30/chapter1.js';
-import '../games/unohdetut/v30/chapters.js';
-import '../games/unohdetut/v30/chapter2.js';
-import '../games/unohdetut/v30/chapter3.js';
-import '../games/unohdetut/v30/chapter4.js';
-import '../games/unohdetut/v30/chapter5.js';
-import '../games/unohdetut/v30/chapter6.js';
-import '../games/unohdetut/v30/chapter7.js';
-import '../games/unohdetut/v30/chapter8.js';
-import '../games/unohdetut/v30/chapter9.js';
-import '../games/unohdetut/v30/chapter10.js';
-import "../games/unohdetut/v30/chapter11.js";
-import '../games/unohdetut/v30/chapter12.js';
-import '../games/unohdetut/v30/world.js';
-import "../games/unohdetut/v30/land.js";
-import '../games/unohdetut/v30/path.js';
-import '../games/unohdetut/v30/foes.js';
+import '../games/unohdetut/v31/chapter1.js';
+import '../games/unohdetut/v31/chapters.js';
+import '../games/unohdetut/v31/chapter2.js';
+import '../games/unohdetut/v31/chapter3.js';
+import '../games/unohdetut/v31/chapter4.js';
+import '../games/unohdetut/v31/chapter5.js';
+import '../games/unohdetut/v31/chapter6.js';
+import '../games/unohdetut/v31/chapter7.js';
+import '../games/unohdetut/v31/chapter8.js';
+import '../games/unohdetut/v31/chapter9.js';
+import '../games/unohdetut/v31/chapter10.js';
+import "../games/unohdetut/v31/chapter11.js";
+import '../games/unohdetut/v31/chapter12.js';
+import '../games/unohdetut/v31/world.js';
+import "../games/unohdetut/v31/land.js";
+import '../games/unohdetut/v31/path.js';
+import '../games/unohdetut/v31/foes.js';
 
 export class SharedWorld {
   constructor(storage, transaction=fn=>fn()) {
@@ -86,7 +86,7 @@ export class SharedWorld {
     if (!g || !current && (g.chapter!==1 || AREAS[g.area].chapter)) return null;
     g.sampo=sampo; g.through=through;
     if(!river && g.chapter>=4 || !sampo && g.chapter>=5 || g.chapter>through) { admit(g,true); return null; }
-    g.jobs=client===17 || client===19 || client===21;
+    g.jobs=client===17 || client===19 || client===21 || client===22;
     g.exploring=g.jobs || client===8 || client===10;
     if(g.exploring) client=7; // v8 uses the continuous-land movement protocol.
     g.client=client;
@@ -190,7 +190,7 @@ export class SharedWorld {
       const rows=group.map(p=>{
         const row=this.storage.get('reward:'+p.key);
         if(this.players.get(p.key)!==p || !this.validRow(row) || row.rev!==p.g.rev ||
-           row.stats.story.chapter!==p.g.chapter || row.stats.story.step!==p.g.q)
+           row.stats.story.chapter!==p.g.chapter || row.stats.story.step!==p.g.q || row.stats.story.field!==p.g.field)
           throw Error('Stale party member');
         return row;
       });
@@ -356,7 +356,7 @@ export class SharedWorld {
         const story=Chapters.get(Land.chapter(Land.here(p.g)));
         const correct=story.answer
           ? Number.isSafeInteger(p.opening) && p.opening===m.opening && p.h.hp>0 && story.answer(p.talk,m.finish)
-          : m.finish===p.talk;
+          : m.finish===p.talk && (!story.scene || p.h.hp>0 && Number.isSafeInteger(p.opening) && p.opening===m.opening);
         if(p.g.client!==3 && (!correct || p.talkRev!==p.g.rev ||
           spotNear(p.g,p.h)?.id!==p.talk || p.g.down)) return false;
         const first=p.g.chapter||1;
@@ -635,6 +635,9 @@ export class SharedWorld {
         p.resolved=p.seq;
         p.inputStart=this.clock-dt;
       }
+      if(g.down || g.q!==1) {
+        delete h.bundle; delete h.water; delete h.cut; delete p.fieldWork;
+      }
       p.origin=null;
       if(g.chapter===11 && (p.paused || g.down || Land.here(g)!=='11:selka')) {
         p.glide=0;
@@ -696,6 +699,10 @@ export class SharedWorld {
       if(cast && h.action===-2) this.light(a,p,cast[1],cast[2]);
       // Only the start interrupts attacks. Later presses can arrive before the roll ends.
       const rolled=g.fx.slice(start).some(f=>f[0]==='dodge');
+      if(g.chapter===5 || g.chapter===6) {
+        p.bound=rolled;
+        p.reaped=g.fx.slice(start).some(e=>e[0]==='swing');
+      }
       if(rolled) { input.hit=false; input.queue=[]; }
       // A departing archer leaves the shot in its original space, with
       // the permissions it had at launch. Never send these flags to peers.
@@ -715,6 +722,10 @@ export class SharedWorld {
           }
         }
       }
+    }
+    for(const n of [5,6]) {
+      const workers=people.filter(p=>p.g.chapter===n && p.g.q===1);
+      if(workers.length) Chapters.get(n).resolve(workers,(group,apply)=>this.together(group,apply),this.clock);
     }
     // Resolve shared light after everybody has moved, independent of join order.
     for(const p of people) {
@@ -1026,10 +1037,10 @@ export class WorldSession {
     if (!Number.isSafeInteger(m.seq) || m.seq<1) return this.drop(ws,4003,'sequence');
     s.active=now;
     if (!s.p) {
-      if (m.v!==21) return this.drop(ws,4002,'version');
+      if (m.v!==22) return this.drop(ws,4002,'version');
       if(m.probe===true && !s.probed) {
         s.probed=true;
-        ws.send(JSON.stringify({version:21,...(m.through>=6 && Chapters.atlas.has(m.through)?{through:m.through}:{}),...(m.sampo?{sampo:true}:{})}));
+        ws.send(JSON.stringify({version:22,...(m.through>=6 && Chapters.atlas.has(m.through)?{through:m.through}:{}),...(m.sampo?{sampo:true}:{})}));
         return;
       }
       if (typeof m.key!=='string' || !/^[a-f0-9]{32}$/.test(m.key)) return this.drop(ws,4003,'key');

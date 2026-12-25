@@ -33,6 +33,9 @@ function stepFoe(g, f, dt) {
     if(f.kind==='velka') g.waves=g.waves.filter(w=>w.source!==f);
     else g.shots=g.shots.filter(s=>!s.court);
   }
+  if(!h && k.ai==='mill') {
+    delete f.angle; delete f.casts; warned.delete(f);
+  }
   if (!h) { f.st = 'idle'; f.awake = false; return; }
   const ux = (h.x - f.x) / (d || 1), uz = (h.z - f.z) / (d || 1);
   if (f.st === 'idle') {
@@ -84,6 +87,43 @@ const FOE = {
   kanto(g, f, h, d, ux, uz, dt, k) {
     if (f.st === 'chase') { if (d < 2.4 && f.t <= 0) wind(f, 0.85, ux, uz); else if (d > 1.5) go(g, f, ux, uz, k.v, dt); }
     else { if (f.t <= 0) { slam(g, f, SLAM, k.dmg); f.st = 'rest'; f.t = 1.3; } }
+  },
+  mill(g,f,h,d,ux,uz,dt,k) {
+    const sweep=f.kind==='tonttu',hall=Land.boundary(f.x0,f.z0);
+    if(f.st==='chase') {
+      if(f.t>0) return;
+      wind(f,sweep?4:1.75,ux,uz);
+      const players=g.heroes.filter(o=>Land.boundary(o.x,o.z)===hall && Land.permits(g.personal(o.id),f));
+      warned.set(f,new Map(players.map(o=>[o,{x:o.x,z:o.z}])));
+      if(sweep) f.angle=f.a-Math.PI/2;
+      else f.casts=players.map(({x,z})=>({x,z}));
+      return;
+    }
+    const marks=warned.get(f);
+    // Opposed arms turn half a revolution. Resolve once per fighter,
+    // including the last fraction of the arc, even on a slow server tick.
+    const before=f.angle;
+    if(sweep) f.angle=f.a-Math.PI/2+Math.PI*clamp(1-f.t/f.t0,0,1);
+    for(const o of g.heroes) {
+      const mark=marks?.get(o);
+      if(!mark || mark.done || Land.boundary(o.x,o.z)!==hall || !Land.permits(g.personal(o.id),f)) continue;
+      const dx=o.x-f.x,dz=o.z-f.z,r=Math.hypot(dx,dz);
+      if(Math.hypot(o.x-mark.x,o.z-mark.z)>1.5) mark.moved=true;
+      if(sweep) {
+        const a=Math.atan2(dx,dz)-before;
+        const arc=(a%Math.PI+Math.PI)%Math.PI;
+        if(r>10 || r>1 && arc>f.angle-before+.65/r && arc<Math.PI-.65/r) continue;
+      } else if(f.t>1e-9 || !f.casts.some(c=>Math.hypot(c.x-o.x,c.z-o.z)<k.radius)) continue;
+      mark.done=true;
+      mark.hit=hurtHero(g,o,k.dmg,sweep?0:dx/(r||1),sweep?0:dz/(r||1),f);
+    }
+    if(f.t>1e-9) return;
+    delete f.casts;
+    delete f.angle;
+    if([...marks.values()].some(m=>!m.hit && (m.moved || m.done))) {
+      f.st='stun'; f.t+=3.8;
+      g.fx.push(['crash',f.x,f.z]);
+    } else { f.st='chase'; f.t+=.55; }
   },
   nielu(g,f,h,d,ux,uz,dt,k) {
     if(f.st==='chase') {
@@ -197,37 +237,11 @@ const FOE = {
       // It keeps its eyes on the hero until just before it goes.
       if (f.move === 'charge' && f.t > 0.35 * fast) {
         f.dx = ux; f.dz = uz; f.a = Math.atan2(ux, uz);
-        if(k.crust) {
-          const wall={area:g.area,boundary:Land.boundary(f.x0,f.z0)};
-          let reach=0;
-          while(reach<d+k.crust) {
-            const next=Math.min(reach+.25,d+k.crust);
-            if(!fits(wall,f.x+ux*next,f.z+uz*next,k.r*.8)) break;
-            reach=next;
-          }
-          f.breakAt=reach;
-        }
       }
       if (f.t > 0) return;
       if (f.move === 'stomp') { slam(g, f, STOMP, k.dmg * 0.8); f.st = 'rest'; f.t = 0.8 * fast; } else { f.st = 'act'; f.t = 4; g.fx.push(['charge', f.x, f.z]); }
     } else {
       const bx = f.x, bz = f.z, v = 14;
-      if(k.crust) {
-        // Use the warned line even if a different hero is now nearest.
-        const side=Land.boundary(f.x0,f.z0);
-        let remaining=Math.min(v*dt,f.breakAt);
-        do {
-          const stride=Math.min(.2,remaining);
-          f.x+=f.dx*stride; f.z+=f.dz*stride;
-          remaining-=stride; f.breakAt-=stride;
-          for(const hero of g.heroes) {
-            if(Land.boundary(hero.x,hero.z)!==side || Math.hypot(hero.x-f.x,hero.z-f.z)>k.r+.7) continue;
-            if(hurtHero(g,hero,k.dmg,f.dx,f.dz,f)) { f.st='rest'; f.t=.7; return; }
-          }
-        } while(remaining>0);
-        if(f.breakAt<1e-6) { f.st='stun'; f.t=2.4; g.fx.push(['crash',f.x,f.z]); }
-        return;
-      }
       walk(g, f, f.dx * v * dt, f.dz * v * dt, k.r * 0.8);
       if (!f.did && d < k.r + 0.7 && hurtHero(g, h, k.dmg, f.dx, f.dz,f)) { f.st = 'rest'; f.t = 0.7; return; }   // only a charge that was dodged ends in a tree
       if (Math.hypot(f.x - bx, f.z - bz) < v * dt * 0.75) { f.st = 'stun'; f.t = 2.4; g.fx.push(['crash', f.x, f.z]); } else if (f.t <= 0) { f.st = 'rest'; f.t = 0.6; }
