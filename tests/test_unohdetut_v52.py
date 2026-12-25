@@ -3809,7 +3809,6 @@ def test_first_growth(site,context,width,height,skill):
     p.tap('#points')
     damage=p.evaluate('player.h.damage')
     p.tap(f'#lesson [data-pick="{skill}"]')
-    p.evaluate("window.growthTap=performance.now()")
     assert p.evaluate('player.h.path.skills')[skill]==1
     assert p.evaluate('player.h.damage')==damage+{0:3,6:2,9:0}[skill]
     p.evaluate("""()=>{

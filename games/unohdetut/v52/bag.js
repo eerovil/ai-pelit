@@ -86,7 +86,7 @@ const Satchel=(()=>{
       const p=released;
       released=null;
       if(p?.button!==button || !button.isConnected || p.rev!==game.rev || p.generation!==game.generation || !safeNow(game.heroes[0])) return;
-      nextTap=performance.now()+300;
+      if(button!==$('gain')) nextTap=performance.now()+300;
       act();
     };
   }
