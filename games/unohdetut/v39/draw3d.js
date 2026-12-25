@@ -535,6 +535,7 @@ window.THREE_LIB.then(T => {
       part.forEach(([x, z, s, a, height=s], i) => im.setMatrixAt(i, m.compose(new T.Vector3(x, 0, z), qt.setFromAxisAngle(up, a), new T.Vector3(s, height, s))));
       im.castShadow = im.receiveShadow = l !== 'n' && !DECOR.all.includes(l); im.computeBoundingSphere(); place.add(im);
       if (l==='bridge' || 'XLKJ'.includes(l)) thicket.push([l,im]);
+      else if(block && Land.chapter(Land.region(block.x0,block.z0))===1) im.userData.band=true;
       if (l === 'F') for (const [x, z] of part) { const f = new T.Mesh(flame, fireMat); f.position.set(x, 0.1, z); place.add(f); fires.push(f); }
       if (l === 'R') { runeStone = new T.Mesh(box, new T.MeshBasicMaterial({ color: '#ff9a3c', toneMapped: false })); const [x, z] = part[0]; runeStone.position.set(x, 1.25, z + 0.33); runeStone.scale.set(0.12, 1.1, 0.06); const t = runeStone.clone(); t.position.set(0, 0.25, 0); t.scale.set(4.5, 0.12, 1); t.rotation.z = 0.5; runeStone.add(t); place.add(runeStone); }
     }
@@ -1744,6 +1745,7 @@ window.THREE_LIB.then(T => {
     cam.position.copy(eye); cam.lookAt(aim.x, 0, aim.z); cam.updateMatrixWorld();
     sun.target.position.set(Math.round(aim.x), 0, Math.round(aim.z)); sun.position.set(sun.target.position.x - 12, 24, sun.target.position.z + 9);
 
+    if(!rd.shadowMap.enabled) winter.clip(cam,chunks);
     winter.frame(g,aim,cam,h);
     winter.impact(g,chunks);
     drawFriends(g.others,t,dt,pr<=.75);

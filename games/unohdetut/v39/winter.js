@@ -83,9 +83,13 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
     new T.MeshBasicMaterial({map:new T.CanvasTexture(canvas),transparent:true,opacity:.31,depthWrite:false}),64),1);
   scene.add(shade);
   shade.frustumCulled=false;
+  let patch;
   function snowLight(g,h) {
     shade.visible=Land.here(g)==='metsa';
     if(!shade.visible) return;
+    const key=Math.floor(h.x/7)+':'+Math.floor(h.z/7);
+    if(patch===key) return;
+    patch=key;
     shade.count=0;
     for(let i=Math.floor(h.x/7)-3;i<=Math.floor(h.x/7)+3;i++)
       for(let j=Math.floor(h.z/7)-3;j<=Math.floor(h.z/7)+3;j++) {
@@ -98,6 +102,23 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
         shade.setMatrixAt(shade.count++,matrix);
       }
     shade.instanceMatrix.needsUpdate=true;
+  }
+  // Three normally culls a whole band by its bounding sphere. In portrait
+  // a 30 m wide strip often passes that test even when every prop is outside.
+  // Include shadow casters until real shadows turn off. The bands are static
+  // in world coordinates apart from the elk shake (allow for its full bend).
+  const view=new T.Frustum(), vp=new T.Matrix4();
+  function clip(cam,chunks) {
+    view.setFromProjectionMatrix(vp.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse),
+      cam.coordinateSystem,cam.reversedDepth);
+    for(const {place} of chunks.values()) for(const o of place.children) {
+      if(!o.userData.band) continue;
+      if(!o.boundingBox) {
+        o.computeBoundingBox();
+        if(o.geometry===GEO.fir || o.geometry===GEO.pine) o.boundingBox.expandByScalar(1.2);
+      }
+      o.visible=view.intersectsBox(o.boundingBox);
+    }
   }
   function frame(g,aim,cam,h) {
     snowLight(g,h);
@@ -253,5 +274,5 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
       }
     }
   }
-  return {decorate,trees,frame,impact,glance,dress,flutter,limp,info:f=>({scarf:f.scarf?.rotation.x,branches:boughs.count,shake})};
+  return {clip,decorate,trees,frame,impact,glance,dress,flutter,limp,info:f=>({scarf:f.scarf?.rotation.x,branches:boughs.count,shake})};
 }
