@@ -256,7 +256,7 @@ test('only current friends can request the live solo session, cancel it or follo
   await player(A, 'Aino'); await player(B, 'Bertta'); await player(C, 'Cilla');
   await ask(A, PB); await answer(B, PA, true);
   const solo = '1'.repeat(32), ticket = '2'.repeat(32);
-  const host = (extra = {}) => call('POST', '/api/presence', {player: A, game:'myrskysaari', version:10, solo, ...extra});
+  const host = (extra = {}) => call('POST', '/api/presence', {player: A, game:'myrskysaari', version:11, solo, ...extra});
   let revision = 0;
   const join = (extra = {}) => call('POST', '/api/friends/watch', {player:B, to:PA, solo, ticket, revision, ...extra});
   for (const extra of [{phase:'full'}, {phase:'away'}, {version:9}, {solo:null}]) {

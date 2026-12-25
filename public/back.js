@@ -340,6 +340,22 @@
     panel.style.maxHeight = 'calc(100% - 60px)';
     panel.style.overflowY = 'auto';
   }
+  var gameFriends = window.AiPelitGameFriends;
+  if (gameFriends) {
+    var friendsBtn = document.createElement('button');
+    friendsBtn.id = 'ai-pelit-kaverit';
+    friendsBtn.textContent = 'Kaverit';
+    friendsBtn.style.cssText = BIG + 'background:#6744ae;margin-top:8px';
+    friendsBtn.onclick = function () { openPanel(false); gameFriends.open(); };
+    panel.insertBefore(friendsBtn, panel.querySelector('#ai-pelit-lopeta'));
+    box.appendChild(gameFriends.dialog);
+    var shield = document.createElement('div');
+    shield.style.cssText = 'display:none;position:fixed;inset:0;z-index:2147483646';
+    shield.onclick = function () { openPanel(false); };
+    box.appendChild(shield);
+    a.style.position = 'relative';
+    a.style.zIndex = '2147483647';
+  }
   var home = panel.querySelector('#ai-pelit-takaisin');
   home.href = a.href;
   box.appendChild(a);
@@ -394,6 +410,8 @@
   });
   function openPanel(open) {
     stopAsk = false;
+    if (gameFriends) shield.style.display = open ? 'block' : 'none';
+    if (open && gameFriends) gameFriends.release();
     if (open) drawStop();
     panel.style.display = open ? 'block' : 'none';
     a.setAttribute('aria-expanded', open ? 'true' : 'false');

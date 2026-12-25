@@ -631,10 +631,10 @@ async function presence(env, url, body) {
   }
   const room = game && /^[A-Z]{4}$/.test(body.room) ? body.room : null;
   if (!(await friendSelf(env, player))) return fail(404, 'unknown player');
-  const pilot = game === 'myrskysaari' && version === 10;
+  const pilot = game === 'myrskysaari' && [10, 11].includes(version);
   const publisher = pilot && ID.test(body.publisher || '') ? body.publisher : null;
   const seq = publisher && Number.isSafeInteger(body.seq) ? body.seq : 0;
-  const solo = pilot && ID.test(body.solo || '') && await pilotAvailable(env, url) ? body.solo : null;
+  const solo = pilot && ID.test(body.solo || '') && (await pilotVersions(env, url)).includes(version) ? body.solo : null;
   const phase = solo ? (['results','full','away'].includes(body.phase) ? body.phase : 'play') : null;
   await env.DB.prepare(
     `INSERT INTO presence (player, game, version, room, at, solo, phase, publisher, seq) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -648,10 +648,10 @@ async function presence(env, url, body) {
   return json(await friendState(env, player, solo));
 }
 
-async function pilotAvailable(env, url) {
+async function pilotVersions(env, url) {
   const versions = await knownVersions(env, url);
-  return versions === 'any' || (versions?.get('myrskysaari')?.has(10) &&
-    Date.now() - catalogAt <= CATALOG_TTL);
+  return [10, 11].filter(v => versions === 'any' ||
+    (versions?.get('myrskysaari')?.has(v) && Date.now() - catalogAt <= CATALOG_TTL));
 }
 
 // One indexed row per requester. A cancellation for an old tap cannot cancel a later one.
@@ -669,13 +669,14 @@ async function watchSolo(env, url, {player, to, solo, ticket, cancel, resolve, r
     ).bind(player,revision+1,player,revision,ticket).run();
     return json({ok:true});
   }
-  if (!Number.isSafeInteger(revision) || revision < 0 || !(await pilotAvailable(env,url))) return fail(409,'round unavailable');
+  const allowed = await pilotVersions(env, url);
+  if (!Number.isSafeInteger(revision) || revision < 0 || !allowed.length) return fail(409,'round unavailable');
   const time = now(), since = ago(PLAYING_FOR), wanted = to + ':' + solo;
   const eligible = `FROM players h JOIN presence x ON x.player = h.id
      JOIN players g ON g.id = ?
      JOIN friends f ON f.a = min(g.id,h.id) AND f.b = max(g.id,h.id)
      WHERE h.pid = ? AND h.status != 'rejected' AND g.status != 'rejected'
-       AND x.solo = ? AND x.at > ? AND x.game = 'myrskysaari' AND x.version = 10`;
+       AND x.solo = ? AND x.at > ? AND x.game = 'myrskysaari' AND x.version IN (${allowed.join(',')})`;
   if (resolve) {
     const row = await env.DB.prepare(
       `SELECT x.room ${eligible} AND x.phase IN ('play','results') AND x.room IS NOT NULL
@@ -798,7 +799,7 @@ async function invite(env, url, body, jobs) {
   if (!(await countSend(env, player, 'invite', INVITES_PER_HOUR))) return fail(429, 'too many invites');
   // One open invite per pair: a new one replaces the old.
   await env.DB.prepare('DELETE FROM invites WHERE sender = ? AND receiver = ?').bind(player, other.id).run();
-  const instance = game === 'myrskysaari' && version === 10 && ID.test(body.instance || '') ? body.instance : null;
+  const instance = game === 'myrskysaari' && [10, 11].includes(version) && ID.test(body.instance || '') ? body.instance : null;
   await env.DB.prepare('INSERT INTO invites (sender, receiver, game, version, room, at, instance) VALUES (?, ?, ?, ?, ?, ?, ?)')
     .bind(player, other.id, game, version, room, now(), instance).run();
   // The friend's phones hear of it as a notification (#367), after this answer has gone.

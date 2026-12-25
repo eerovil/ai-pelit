@@ -153,12 +153,12 @@ export class Room {
     const open = this.open();
     const q = url.searchParams, solo = q.get('solo'), expected = q.get('expect');
     if (q.has('invitation') && (room?.instance !== q.get('invitation') ||
-        room.game !== 'myrskysaari' || room.v !== 10)) return refuse(4004, 'Kutsu on vanhentunut');
+        room.game !== 'myrskysaari' || ![10, 11].includes(room.v))) return refuse(4004, 'Kutsu on vanhentunut');
     if (expected && room?.solo !== expected) return refuse(4004, 'Kierros on vaihtunut');
     if (room?.solo && (q.get('preview') !== '1' || (id === room.host && !wantsHost)))
       return refuse(4004, 'Avaa peli uudelleen hyllyltä');
     if (solo) {
-      if (!wantsHost || !KEY.test(solo) || q.get('game') !== 'myrskysaari' || q.get('v') !== '10' || !lead)
+      if (!wantsHost || !KEY.test(solo) || q.get('game') !== 'myrskysaari' || !['10', '11'].includes(q.get('v')) || !lead)
         return refuse(4004, 'Peli ei ole saatavilla');
       if (!room && q.has('resume')) return refuse(4004, 'Huone suljettiin');
       // Resume even if the replay message itself was lost before disconnect.
