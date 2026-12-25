@@ -381,18 +381,18 @@ def test_letting_go_between_frames_counts_at_its_own_moment(real, context):
 
 
 def test_a_watching_phone_draws_the_same_dive(real, context):
-    # In a room the diver's phone sends `p` while bouncing and diving and `end` with the judges' points;
+    # In a room the diver's phone sends `p` while bouncing and diving and `entry` with the judges' points;
     # a phone watching draws the dive and shows the same points.
     page, errors = open_game(real, context)
     my_turn(page)
     r = page.evaluate("""() => {
       th.mine = false; th.track = AiPelitSulava.track({ keys: ['x', 'y', 'a', 'w', 'k', 'd'] });
-      watchFrom({ t: 'p', id: th.id, s: 1, a: [0.3, 4.5, 1.2, 0, 1, 0, 'dive'] });
-      watchFrom({ t: 'p', id: 'someone-else', s: 1, a: [0, 0, 0, 0, 0, 0, 'bounce'] });   // another phone's: ignored
+      watchFrom({ seq: th.seq, t: 'p', id: th.id, s: 1, a: [0.3, 4.5, 1.2, 0, 1, 0, 'dive'] });
+      watchFrom({ seq: th.seq, t: 'p', id: 'someone-else', s: 1, a: [0, 0, 0, 0, 0, 0, 'bounce'] });   // another phone's: ignored
       const seen = { phase: th.phase, pose: pose(th) };
       const res = judge(3 * Math.PI, 0, 0, HMAX, () => 0.25);
-      watchFrom({ t: 'end', id: th.id, r: res, a: [1.5, 0.15, 3 * Math.PI, 0, 0] });
-      watchFrom({ t: 'p', id: th.id, s: 2, a: [0, 4, 0, 0, 0, 0, 'dive'] });   // late: does not pull it back
+      watchFrom({ seq: th.seq, t: 'entry', id: th.id, r: res, a: [1.5, 0.15, 3 * Math.PI, 0, 0] });
+      watchFrom({ seq: th.seq, t: 'p', id: th.id, s: 2, a: [0, 4, 0, 0, 0, 0, 'dive'] });   // late: does not pull it back
       return { seen, phase: th.phase, pts: th.res.pts, want: res.pts };
     }""")
     assert r["seen"]["phase"] == "dive"
