@@ -228,7 +228,7 @@ def test_refusal_departure_and_offline_replay(site, pilot, game):
     h.wait_for_function('AiPelitRooms.members.filter(m=>m.on).length===1')
     finish(h, game)
     h.context.set_offline(True)
-    begin(h, game)
+    h.tap('#go' if game == 'kaahari' else '#uudestaan')
     assert h.evaluate("id=>!!AiPelitRooms.soloSession && AiPelitRooms.soloSession!==id && (typeof race!=='undefined' ? race.mode==='solo' : !net) && !AiPelitRooms.inRoom", old)
     h.context.set_offline(False)
     h.reload()
