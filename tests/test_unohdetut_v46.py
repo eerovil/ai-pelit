@@ -4210,6 +4210,8 @@ def test_v46_danger_and_fade(page):
       const warning=Land.sites.find(s=>s.id==='hunt').text;
       say('Kuusimetsä',2,'place'); hud(.01);
       if(msgT) throw Error('Place in combat');
+      game.fx=[['rest']]; happened(); hud(.01);
+      if(msgT) throw Error('Campfire safety during combat');
       game.fx=[['hint',warning,['wolf']],['loot']];
       happened();
       hud(.01);

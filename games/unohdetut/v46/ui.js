@@ -379,7 +379,7 @@ function happened() {
       nums.push({ x, z, life:f[5]?.life, bark, t: 0.8, s: String(a), c: soft ? '#b9c3d6' : '#ffffff' });
     } else if (k === 'ouch') nums.push({ x, z, t: 0.8, s: '-' + a, c: '#ff6b6b' });
     else if (k === 'level') keep();
-    else if (k === 'rest') { say('Tulen ääressä on turvallista', 2.5); keep(); }
+    else if (k === 'rest') { say('Tulen ääressä on turvallista', 2.5,'place'); keep(); }
     else if (k === 'area') { letGo(); say(AREAS[Land.here(game)].name, 2.5,'place'); keep(); }
     else if(k==='loot') $('bag').animate([{scale:'1'},{scale:'1.2',background:'#9d6922'},{scale:'1'}],500);
     else if(k==='hint') say(x,4,Array.isArray(z)?'pack':'',z);
