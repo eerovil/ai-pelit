@@ -172,9 +172,22 @@ def test_missing_invalid_and_old_pictures(site, pilot, game):
     broken = dict(rt=1e15) if lava else dict(runners=[*pic['runners'][:7], None])
     for changes in (dict(picture={}), dict(round='other'), dict(picture=dict(pic, **broken))):
         original(room, me, json.dumps(dict(first, n=99999, **changes)))
+    bad_end = dict(pic, phase='done')
+    if not lava:
+        runners = pic['runners']
+        bad_end['order'] = [r['id'] for r in sorted(runners, key=lambda r: -r['best'])]
+        bad_cp = dict(pic, runners=[dict(runners[0], cp=999), *runners[1:]])
+        original(room, me, json.dumps(dict(first, n=99998, picture=bad_cp)))
+    original(room, me, json.dumps(dict(first, n=99999, picture=bad_end, result='Ei vielä')))
     original(room, me, json.dumps(first))
     g.wait_for_function("!!me")
     assert g.evaluate('!net' if lava else "race.mode==='watch'")
+    # A frozen host picture must survive several repaints without local camera easing.
+    camera = "L3D.chase" if lava else "K3D.chase"
+    g.wait_for_function(camera)
+    frozen = g.evaluate(camera)
+    g.evaluate("()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done(true))))")
+    assert g.evaluate(camera) == frozen
     relay.message = original
     h.evaluate('world.rt=-.01' if lava else 'race.cdT=2.99')
     moving = "world.rt>0" if lava else "race.clock>0"
@@ -248,6 +261,7 @@ def test_refusal_departure_and_offline_replay(site, pilot, game):
     h.route_web_socket('**/api/rooms/**', refuse_once)
     h.evaluate('AiPelitRooms.openSolo(AiPelitRooms.soloSession)')
     h.wait_for_function('!AiPelitRooms.inRoom')
+    assert h.evaluate("mode==='play' && !!world" if game == LAVA else "race?.mode==='solo'")
     assert attempts and h.evaluate("(typeof net==='undefined' || !net) && !!AiPelitRooms.soloSession")
 
     h.evaluate('AiPelitRooms.openSolo(AiPelitRooms.soloSession)')

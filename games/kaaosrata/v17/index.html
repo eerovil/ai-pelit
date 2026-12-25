@@ -489,10 +489,9 @@ function standings() {
     .map(r => ({ id: r.id, name: r.name, fin: r.fin, color: r.color }));
 }
 // The race ends once every person is in, 30 s after the first one, or at the time limit.
-function over() {
-  const people = race.runners.filter(r => !r.bot);
-  return race.clock > LIMIT || (race.firstFin !== null && race.clock > race.firstFin + race.late) ||
-    (people.every(r => r.fin !== null) && race.clock > Math.max(...people.map(r => r.fin)) + 2.5);
+function over(state = race, limit = LIMIT, people = state.runners.filter(r => !r.bot)) {
+  return state.clock > limit || (state.firstFin !== null && state.clock > state.firstFin + state.late) ||
+    (people.every(r => r.fin !== null) && state.clock > Math.max(...people.map(r => r.fin)) + 2.5);
 }
 
 // ---------- Playing with friends ----------
@@ -567,11 +566,11 @@ R.on('message', (m, from) => {
   if (m.t === 'end') { useCourse(m.c); finish(m.res); }
 });
 R.on('hello', id => { if (race && race.mode === 'net' && race.phase !== 'done') R.send(hostState(), id); });
-R.on('continue', ids => { if (race) race.runners.forEach(r => { if (ids.includes(r.id)) r.kind = 'cpu'; }); });
-R.on('back', id => { if (race) race.runners.forEach(r => { if (r.id === id && r.kind === 'cpu') { r.kind = 'net'; r.ix = r.iy = 0; r.tr.reset(); r.ts = r.hd = null; } }); });
+R.on('continue', ids => { if (race?.mode === 'net') race.runners.forEach(r => { if (ids.includes(r.id)) r.kind = 'cpu'; }); });
+R.on('back', id => { if (race?.mode === 'net') race.runners.forEach(r => { if (r.id === id && r.kind === 'cpu') { r.kind = 'net'; r.ix = r.iy = 0; r.tr.reset(); r.ts = r.hd = null; } }); });
 R.on('lobby', () => { race = null; me = null; });
-R.on('leave', () => { race = null; showMenu(); });
-R.on('menu', () => { race = null; showMenu(); });
+R.on('leave', () => { race = me = null; showMenu(); });
+R.on('menu', () => { race = me = null; showMenu(); });
 
 function hostTick(dt) {
   race.sendT -= dt;
@@ -754,7 +753,7 @@ function draw() {
     const px = (k * 97.3 % 1) * W, py = ((k * 0.618 % 1) * H * 1.5 + camY * sc * 0.35) % (H * 1.5) - H * 0.25;
     x.beginPath(); x.arc((px + k * 53) % W, py, 1.5 + (k % 3), 0, 7); x.fill();
   }
-  if (race) race.runners.forEach(r => { if (r.fall > 0) drawRunner(r); });
+  if (race?.mode === 'net') race.runners.forEach(r => { if (r.fall > 0) drawRunner(r); });
   drawCourse(t);
   // Low things first, then the players nearest the bottom last, then the high hammers.
   drawSweepers(t);
@@ -915,7 +914,7 @@ function drawRunner(r) {
   if (fall) return;
   x.font = (r === me ? '800 13px' : '600 10px') + ' system-ui'; x.textAlign = 'center';
   x.lineWidth = 3; x.strokeStyle = 'rgba(0,0,0,.55)';
-  const label = r === me ? '▼ Sinä' : r.name;
+  const label = r === me ? (race.mode === 'watch' ? '▼ Pelaaja' : '▼ Sinä') : r.name;
   x.strokeText(label, px, by - bh * 1.6 - 5);
   x.fillStyle = r === me ? '#ffd166' : '#fff'; x.fillText(label, px, by - bh * 1.6 - 5);
 }
@@ -929,7 +928,7 @@ function drawNames3d() {
     if (!p || p.y < -20 || p.y > H + 20) continue;
     x.font = (r === me ? '800 13px' : '600 10px') + ' system-ui'; x.textAlign = 'center';
     x.lineWidth = 3; x.strokeStyle = 'rgba(0,0,0,.55)';
-    const label = r === me ? '▼ Sinä' : r.name;
+    const label = r === me ? (race.mode === 'watch' ? '▼ Pelaaja' : '▼ Sinä') : r.name;
     x.strokeText(label, p.x, p.y); x.fillStyle = r === me ? '#ffd166' : '#fff'; x.fillText(label, p.x, p.y);
   }
 }

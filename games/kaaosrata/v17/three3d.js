@@ -323,7 +323,7 @@ window.K3D = { ready: false, failed: false, fail() { K3D.failed = true; const b 
       const wideView = w > h;
       const tx = follow ? (follow.fall > 0 ? 0 : follow.x * 0.55) : 0;
       const th = follow ? (follow.fall > 0 ? baseAt(0, CPS[follow.cp]) : Math.max(follow.z, baseAt(follow.x, follow.y) - 0.5)) : 0;
-      if (race?.chase) [cx, ch] = race.chase;
+      if (race?.mode === 'watch') [cx, ch] = race.chase || [tx, th];
       else { cx += (tx - cx) * 0.1; ch += (th - ch) * 0.08; }
       K3D.chase = [cx, ch];
       cam.fov = wideView ? 52 : 74;

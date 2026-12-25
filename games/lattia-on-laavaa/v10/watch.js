@@ -25,7 +25,7 @@ function installLavaFriends() {
     if (!Number.isInteger(p.level) || !ROOMS[p.level-1] ||
         !Number.isInteger(p.seed) || p.seed < 0 || p.seed >= 1e9 ||
         !finite(p.rt) || p.rt < -COUNT || p.rt > 86400 ||
-        !finite(p.sceneTime) || !finite(p.wonT) || typeof p.soloWon !== 'boolean' ||
+        !finite(p.sceneTime) || p.sceneTime < 0 || !finite(p.wonT) || p.wonT < 0 || typeof p.soloWon !== 'boolean' ||
         (p.chase !== null && !(typeof p.chase?.land === 'boolean' &&
           point(p.chase.eye) && point(p.chase.target)))) return false;
     if (world && (world.level !== p.level || world.seed !== p.seed || p.rt < world.rt ||
@@ -41,8 +41,13 @@ function installLavaFriends() {
       return p.rows === null && p.phase === (p.rt < 0 ? 'count' : 'play');
     }
     return ['play','done'].includes(p.phase) && Array.isArray(p.rows) && p.rows.length === FILL_TO &&
-      p.kids.every(k => p.rows.some(r => r?.id === k.id && r.name === k.name &&
-        (r.t === null ? !k.out || k.outRt > p.kids[0].outRt : k.out && r.t === k.outRt)));
+      p.rows.every((row,i) => {
+        const k = p.kids.find(k => k.id === row?.id);
+        if (!k || row.name !== k.name || row.me !== (k.id === 'me') ||
+            p.rows.findIndex(r => r?.id === k.id) !== i) return false;
+        const t = k.out && k.outRt <= p.kids[0].outRt ? k.outRt : null;
+        return row.t === t && (!i || (p.rows[i-1].t ?? Infinity) >= (t ?? Infinity));
+      });
   }
   function display(p) {
     const first = !world;
