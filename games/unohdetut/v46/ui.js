@@ -347,7 +347,9 @@ if (window.AiPelitAsut3d && window.AiPelitOutfits) {
 let msg = '', msgT = 0, nums = [], stepT = 0;
 let msgKind='', packLives;
 function warningActive() { return msgT>0 && msgKind==='pack'; }
+function hidePlace(h) { return h.path.danger!==false || Satchel.danger(h); }
 function say(t,s,kind='',lives) {
+  if(kind==='place' && game && hidePlace(game.heroes[0])) return;
   if(warningActive() && kind!=='pack' && !game.down) return;
   msg=t; msgT=s; msgKind=kind; packLives=lives;
 }
@@ -355,7 +357,7 @@ function ageMessage(dt) {
   msgT=Math.max(0,msgT-dt);
   if(!msgT || !game) return;
   const h=game.heroes[0];
-  if(msgKind==='place' && (h.path.danger!==false || Satchel.danger(h))) msgT=0;
+  if(msgKind==='place' && hidePlace(h)) msgT=0;
   if(msgKind==='pack' && (game.down || h.hp<=0 || !game.foes.some(f=>packLives.includes(f.life) && f.hp>0 && f.awake &&
      f.st!=='home' && Math.hypot(f.x-h.x,f.z-h.z)<KIND[f.kind].see*1.7))) msgT=0;
   if(msgKind==='steer' && game.foes.some(f=>f.kind==='hirvi' && f.st==='stun')) msgT=0;

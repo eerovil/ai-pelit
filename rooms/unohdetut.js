@@ -546,8 +546,10 @@ export class SharedWorld {
         if(d<3) queue.push([x+1,z,d+1],[x-1,z,d+1],[x,z+1,d+1],[x,z-1,d+1]);
       }
       if(spots.length<s.enemies.length) continue;
-      for(const p of walkers) if(Math.hypot(p.h.x-h.x,p.h.z-h.z)<16) p.g.fx.push(['hint',s.text]);
-      s.enemies.forEach((kind,i)=>a.foes.push({...newFoe(kind,...spots[i],Land.chapter(region)),pack:s.id}));
+      const spawned=s.enemies.map((kind,i)=>({...newFoe(kind,...spots[i],Land.chapter(region)),pack:s.id}));
+      a.foes.push(...spawned);
+      const lives=spawned.map(a.life);
+      for(const p of walkers) if(Math.hypot(p.h.x-h.x,p.h.z-h.z)<16) p.g.fx.push(['hint',s.text,lives]);
       a.timers.set(s.id,0);
     }
   }

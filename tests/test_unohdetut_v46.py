@@ -4212,6 +4212,8 @@ def test_v46_danger_and_fade(page):
       if(msgT) throw Error('Place in combat');
       game.fx=[['rest']]; happened(); hud(.01);
       if(msgT) throw Error('Campfire safety during combat');
+      say('Väistä!',2,'steer'); say('Kuusimetsä',2,'place'); hud(.01);
+      if(msg!=='Väistä!' || !msgT) throw Error('Lost elk advice');
       game.fx=[['hint',warning,['wolf']],['loot']];
       happened();
       hud(.01);

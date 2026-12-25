@@ -164,7 +164,8 @@ function wolfPair(g,h,heroes=g.heroes) {
 // Carry the same endpoint through snapshots even when the picture lags.
 function elkLane(g,f) {
   const {stop,wood}=foeLane(g,f,f.dx,f.dz,56);
-  const length=Math.min(56,stop);
+  // Keep the next charge outside the rounded corner despite floating-point error.
+  const length=Math.min(56,Math.max(0,stop-.0001));
   return {x:f.x+f.dx*length,z:f.z+f.dz*length,tree:wood,wall:stop<=56};
 }
 

@@ -630,3 +630,37 @@ test('Forest and elk approaches stay between the portrait thumb controls on the 
     assert.ok(wolves[1].z-z>6 && wolves[1].z-z<6.5);
   }
 });
+
+test('Elk corner retreat clears the tree on the next charge',()=>{
+  const {w,join}=setup(),p=join('walk'),a=w.place('maa');
+  const angle=240*Math.PI/1500,dx=Math.sin(angle),dz=Math.cos(angle);
+  const x=mid(8),z=mid(-59);
+  at(p,x-5*dx,z-5*dz);
+  run(w,1);
+  const f=Object.assign(newFoe('hirvi',p.h.x,p.h.z),{awake:true,st:'act',move:'charge',t:4,dx,dz});
+  a.foes=[f];
+  p.h.dodge=1;
+  stepFoe(a,f,.2);
+  assert.equal(f.st,'stun');
+  assert.deepEqual(f.lane.tree,{x,z});
+  const start={x:f.x,z:f.z};
+  at(p,f.x-2.2*dx,f.z-2.2*dz);
+  stepFoe(a,f,2.41);
+  Object.assign(f,{st:'wind',move:'charge',t:.01,dx:-dx,dz:-dz});
+  stepFoe(a,f,.02);
+  stepFoe(a,f,.05);
+  assert.ok(Math.hypot(f.x-start.x,f.z-start.z)>.6);
+  assert.equal(a.fx.filter(e=>e[0]==='crash').length,1);
+});
+
+test('The ice pack warning identifies both crabs',()=>{
+  const {w,join}=setup(),p=join('walk'),a=w.place('maa');
+  const s=Land.sites.find(s=>s.id==='shoal');
+  Object.assign(p.g,{chapter:2,q:2});
+  at(p,mid(s.x),mid(s.z));
+  w.encounters(a,[p],30);
+  const pack=a.foes.filter(f=>f.pack===s.id);
+  assert.equal(pack.length,2);
+  const warning=p.g.fx.find(e=>e[1]===s.text);
+  assert.deepEqual(warning[2],pack.map(a.life));
+});
