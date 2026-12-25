@@ -105,3 +105,20 @@ high-score lists (#25), then play counts (#26).
   deploy a preview: `npx wrangler pages deploy _site --project-name ai-pelit --branch <branch>`
   serves `https://<branch>.ai-pelit.pages.dev` on the `ai-pelit-preview` database. There is no
   Node on this host; run it in `podman run … docker.io/library/node:22`.
+
+### Immediate solo joins (#889)
+
+In production the presence and watch responses can include a private read address for
+this round and direction. The two sides of the shared join flow use EventSource through
+`/api/join/<address>`, streamed from pelipalvelin.vilpponen.fi (eerovil/vps-config). Opening a stream or receiving a hint
+prompts the ordinary presence update or friends read. Only the API can approve a
+ticket. No push permission, stored subscription, room code or player identity on
+the relay. Its publisher must supply the preimage of that round's read address.
+Only Pages calculates the publishing key from the canonical host id, direction and
+round. The relay has no directory of rounds and stores only connected listeners.
+
+Offline, in previews, or with the relay stopped, the existing polling remains.
+To roll back the fast path, omit the hint fields and signal jobs, or stop the
+VPS unit. Check both Kaverit and the in-game Pelit menu with a fresh solo round
+and an accepted friend. Time Liity to the spectator overlay. Watch for a presence
+update, a room report, a fresh friends read and final ticket resolution.
