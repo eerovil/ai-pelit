@@ -74,6 +74,46 @@ def watch(h, pilot, url):
 
 
 @pytest.mark.parametrize('game', GAMES)
+@pytest.mark.parametrize('route', ['shelf', 'menu', 'room'])
+def test_routes(site, pilot, game, route):
+    h, url = start(site, pilot, game)
+    freeze(h, game)
+    b = pilot[0]('b', '#/kaverit' if route == 'shelf' else url, True)
+    climb = game == 'vain-ylos'
+    prefix = f'ai-pelit:{game}:'
+    key = prefix + ('paras-korkeus' if climb else 'tehtavat')
+    b.evaluate("k=>localStorage.setItem(k,'123')", key)
+    if route == 'menu':
+        b.tap('#ai-pelit-back')
+        b.tap('#ai-pelit-kaverit')
+    elif route == 'room':
+        b.tap('#multi' if climb else '#friends')
+    join = b.locator(dict(shelf='.friend-join', menu='#playingFriends button', room='#aipr-playing button')[route])
+    join.wait_for()
+    saves = 'p=>Object.fromEntries(Object.entries(localStorage).filter(([k])=>k.startsWith(p)))'
+    before = b.evaluate(saves, prefix)
+    with b.expect_response('**/friends/watch'):
+        join.tap()
+    assert pilot[1].want == h.evaluate('AiPelitRooms.soloSession')
+    with h.expect_response(lambda r: r.url.endswith('/presence') and r.request.post_data_json.get('room')):
+        h.evaluate('AiPelitKaverit.activityChanged()')
+    b.evaluate('AiPelitKaverit.refresh()')
+    g = follow(b)
+    if route == 'shelf':
+        b.reload()
+        g = follow(b)
+        b.set_viewport_size(dict(width=740, height=360))
+        g.wait_for_function('innerWidth>innerHeight')
+    assert g.evaluate('AiPelitRooms.round') == pilot[1].want
+    b.touchscreen.tap(155, 210)
+    g.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+    assert g.evaluate(viewof(game)) == h.evaluate(viewof(game))
+    assert b.evaluate(saves, prefix) == before
+    finish(h, game)
+    shared(h, g, game)
+
+
+@pytest.mark.parametrize('game', GAMES)
 def test_result(site, pilot, game):
     h, url = start(site, pilot, game)
     climb = game == 'vain-ylos'
