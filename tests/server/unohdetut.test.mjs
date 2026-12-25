@@ -30,6 +30,8 @@ test('A1 A2 A5 shared boss credits each fighter once across disconnect and resta
       w.leave('a');
     }
   }
+  assert.deepEqual(w.snapshot(b).fx.filter(e=>e[0]==='fell'),[['fell',boss.x,boss.z,'hirvi',boss.life]]);
+  assert.ok(boss.life);
   assert.equal(c.g.q,6);
   assert.equal(c.h.xp,12);
   assert.equal(c.h.path.potions,0);
@@ -907,8 +909,23 @@ test('Chapter reach reads only stored heroes, in batches, under the daily budget
     row.stats.story={chapter:n,step:0,...(n===4?{first:0,seen:0}:{})};
     data.set('reward:private'+i,row);
   };
+  [0,1,3,8].forEach((step,i)=>{
+    put(i,1);
+    data.get('reward:private'+i).stats.story.step=step;
+  });
+  put(4,2);
+  data.set('reward:legacy',{rev:0,won:true,stats:{lvl:1,xp:0,damage:20,maxHp:100}});
+  assert.deepEqual(session.chapters(true),[4,3,3,2,2,2,2,2]);
+  assert.deepEqual(session.chapters().slice(0,2),[6,1]);
+  data.delete('reward:legacy');
+  data.delete('reward:private4');
+  delete data.get('reward:private0').stats.story.step;
+  assert.equal(session.chapters(true),null);
   [1,2,2,4].forEach((n,i)=>put(i,n));
   assert.deepEqual(session.chapters(),[4,3,1,1,...Array(Chapters.atlas.size-4).fill(0)]);
+  assert.deepEqual(session.chapters(true),Array(8).fill(3));
+  data.get('reward:private0').stats.story.step=4;
+  assert.deepEqual(session.chapters(true),[4,4,4,4,3,3,3,3]);
   put(1,3);
   assert.deepEqual(session.chapters().slice(0,4),[4,3,2,1]);
   for(let i=0;i<511;i++) put(i,i%2?3:1);
@@ -916,21 +933,28 @@ test('Chapter reach reads only stored heroes, in batches, under the daily budget
   data.set('reward:legacy',{rev:0,won:false,stats:{lvl:1,xp:0,damage:20,maxHp:100}});
   const expected=[512,255,255,...Array(Chapters.atlas.size-3).fill(0)];
   assert.deepEqual(session.chapters(),expected);
+  assert.deepEqual(session.chapters(true),Array(8).fill(255));
   assert.ok(reads>1);
   put(511,1);
+  assert.equal(session.chapters(true),null);
   assert.equal(session.chapters(),null);
   data.delete('reward:private511');
   put(0,999);
   assert.equal(session.chapters(),null);
   put(0,1);
   const list=storage.list;
-  storage.list=()=>{throw Error('private');};
+  storage.list=opts=>{if(opts.startAfter) throw Error('private'); return list(opts);};
+  assert.equal(session.chapters(true),null);
   assert.equal(session.chapters(),null);
   storage.list=list;
+  put(0,2);
+  assert.deepEqual(session.chapters(true),Array(8).fill(256));
+  put(0,1);
   assert.deepEqual(session.chapters(),expected);
   session.budget.day.cap.reads=session.budget.day.reads+1;
   const before=structuredClone(session.budget.day);
   assert.equal(session.chapters(),null);
+  assert.equal(session.chapters(true),null);
   assert.deepEqual(session.budget.day,before);
 });
 

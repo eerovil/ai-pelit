@@ -133,7 +133,7 @@ export class Room {
     if (url.pathname === '/api/admin/world-chapters') {
       if(request.method!=='POST') return new Response(null,{status:405});
       this.world ??= new WorldSession(this.ctx, cleanName);
-      const counts=this.world.chapters();
+      const counts=this.world.chapters(url.searchParams.get('steps')==='1');
       return Response.json(counts,{status:counts?200:503,headers:{'Cache-Control':'no-store'}});
     }
     if (url.pathname === '/api/unohdetut' || url.pathname === '/api/admin/world-usage') {

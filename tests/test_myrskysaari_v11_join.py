@@ -52,6 +52,7 @@ class Pilot(FriendsApi):
 
 @pytest.fixture
 def pilot(site, browser):
+    shutil.copytree(ROOT / 'games/kameleontti', site.games / 'kameleontti')
     shutil.copytree(ROOT / 'games/myrskysaari', site.games / 'myrskysaari')
     site.build()
     api, relay = Pilot(), Relay()
@@ -417,10 +418,11 @@ def test_late_menu_read_during_join(pilot):
     assert api.want
 
 
-def test_join_solo_from_room_screen(pilot):
+@pytest.mark.games('myrskysaari', 'kameleontti')
+@pytest.mark.parametrize('path', ['games/myrskysaari/v11/', 'games/kameleontti/v5/'])
+def test_join_solo_from_room_screen(pilot, path):
     phone, api, _ = pilot
-    path = 'games/myrskysaari/v11/'
-    h = phone('a', path, True)
+    h = phone('a', 'games/myrskysaari/v11/', True)
     h.tap('#go')
     h.evaluate('brains.fill(null)')
     b = phone('b', path, True)
@@ -460,16 +462,19 @@ def test_join_solo_from_room_screen(pilot):
     b.frames[-1].wait_for_function("mode === 'netplay' && !RM.watching && !!me")
 
 
-def test_room_screen_friend_availability_and_recheck(pilot):
+@pytest.mark.games('myrskysaari', 'kameleontti')
+@pytest.mark.parametrize('path', ['games/myrskysaari/v11/', 'games/kameleontti/v5/'])
+def test_room_screen_friend_availability_and_recheck(pilot, path):
     from test_kaverit import now_iso
     phone, api, _ = pilot
-    path = 'games/myrskysaari/v11/'
     b = phone('a', path, True)
     b.tap('#friends')
     b.locator('#aipr-open').wait_for()
     assert not b.is_visible('#aipr-playing')
+    _, slug, v, _ = path.split('/')
+    version = int(v[1:])
     api.presence['c'*32] = ('myrskysaari', 11, now_iso(100), 'KISA')
-    api.presence['b'*32] = ('myrskysaari', 11, now_iso(), None)
+    api.presence['b'*32] = (slug, version, now_iso(), None)
     b.evaluate('AiPelitKaverit.refresh()')
     row = b.locator('#aipr-playing li')
     row.wait_for()
@@ -487,7 +492,7 @@ def test_room_screen_friend_availability_and_recheck(pilot):
     join.tap()
     b.locator('#aipr-err', has_text='Yritä uudelleen').wait_for()
     assert b.is_visible('#aipr-create') and not b.evaluate('RM.inRoom')
-    api.presence['b'*32] = ('myrskysaari', 11, now_iso(), None)
+    api.presence['b'*32] = (slug, version, now_iso(), None)
     join.tap()
     join.wait_for(state='detached')
     assert b.is_visible('#aipr-codeIn')

@@ -1410,7 +1410,8 @@ async function world(request, env, ctx) {
   const preview = url.hostname.endsWith('.ai-pelit.pages.dev');
   const obj = env.ROOMS.get(env.ROOMS.idFromName(preview ? 'unohdetut-preview' : 'unohdetut-v2'));
   if (chapters) {
-    try { return await obj.fetch(new Request(url.origin+url.pathname,{method:'POST'})); }
+    const query=url.searchParams.get('steps')==='1'?'?steps=1':'';
+    try { return await obj.fetch(new Request(url.origin+url.pathname+query,{method:'POST'})); }
     catch { return fail(503,'report unavailable'); }
   }
   if (admin) {
