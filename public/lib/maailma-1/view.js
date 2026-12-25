@@ -4,6 +4,19 @@ window.watchWorld = (canvas, labels, release, redraw) => {
   const R = AiPelitRooms;
   window.AiPelitGameFriends = installGameFriends(() => R.soloSession || R.round,
     () => !R.watching && !!(R.soloSession || R.round), release);
+  // Keep the watching badge off both the host's hints and the viewer's meters.
+  const layout = document.createElement('style');
+  layout.textContent = `
+    body:has(#worldPreview:not([hidden])) #aipr-watch.me {
+      bottom:auto;top:calc(env(safe-area-inset-top,0px) + 8px);left:auto;right:8px;
+      transform:none;max-width:calc(100vw - 90px);overflow-wrap:anywhere;
+    }
+    body:has(#worldPreview:not([hidden])) #aipr-watch.me small {display:none}
+    #aipr-watch.host {top:calc(env(safe-area-inset-top,0px) + 104px)}
+    @media (orientation:landscape) {
+      #aipr-watch.host {left:8px;transform:none;max-width:26vw;overflow-wrap:anywhere}
+    }`;
+  document.head.append(layout);
   const panel = document.createElement('div');
   panel.id = 'worldPreview';
   panel.style.cssText = 'position:fixed;inset:0;background:#08121b;z-index:100000;color:white;text-align:center;pointer-events:none';

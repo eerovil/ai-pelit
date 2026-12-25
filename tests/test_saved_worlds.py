@@ -101,7 +101,8 @@ def test_island(site, pilot, mode):
     h.tap('#goTogether')
     start.tap(timeout=3000)
     h.wait_for_function('party?.ready && screenNow==="play"', timeout=5000)
-    g.wait_for_function('party && G && !rooms.watching', timeout=5000)
+    # Opening the rendered world releases all controls carried over from the preview.
+    g.wait_for_function('party && G && !rooms.watching && screenNow==="play"', timeout=5000)
     assert h.evaluate('G.mode') == g.evaluate('G.mode') == mode
     assert h.evaluate('G.w.seed') == g.evaluate('G.w.seed')
     assert h.evaluate("localStorage.getItem(KEY+'selviytyminen')") == private
