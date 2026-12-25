@@ -435,7 +435,11 @@ function storyArrow(g,lo,previous,dt,door) {
   const xBound=x=>clamp(x,34,W-34), yBound=y=>clamp(y,lo,H-(LAND?70:190));
   if(way===goal || way.x===goal.x && way.z===goal.z) {
     const p=G3D.project(goal.x,2.7,goal.z);
-    if(p && p[1]<=H-190 && xBound(p[0])===p[0] && yBound(p[1])===p[1])
+    // In landscape the goal can sit below the portrait cutoff, between the controls.
+    if(p && xBound(p[0])===p[0] && yBound(p[1])===p[1] &&
+       (!LAND || buttons().every(b=>Math.hypot(b.x-p[0],b.y-p[1])>b.r+24) &&
+        (!stick || Math.hypot(stick.x0-p[0],stick.y0-p[1])>STICK*1.25+24 &&
+                   Math.hypot(stick.x-p[0],stick.y-p[1])>46)))
       return {x:p[0],y:p[1]+Math.sin(g.t*4)*4,a:Math.PI/2,drop:true};
   }
   const dx=way.x-h.x,dz=way.z-h.z,len=Math.max(1,Math.hypot(dx,dz));
