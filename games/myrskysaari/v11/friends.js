@@ -50,7 +50,7 @@ window.AiPelitGameFriends = (() => {
     $('invite').hidden = !!attempt || RM.watching || !(RM.soloSession || RM.inRoom);
     $('closeFriends').textContent = attempt ? 'Peruuta' : 'Sulje';
     list.replaceChildren();
-    status.textContent = attempt ? 'Yhdistetään peliin… Tämä voi kestää noin 40 sekuntia.' :
+    status.textContent = attempt ? 'Yhdistetään peliin…' :
       note || (!navigator.onLine ? 'Ei verkkoyhteyttä.' : failed ? 'Ei yhteyttä. Avaa Kaverit uudelleen.' : !F ? 'Haetaan kavereita…' :
       !F.name() ? 'Valitse nimimerkki pelihuoneessa.' : !fresh ? 'Haetaan kavereita…' :
       !F.state.friends.length ? 'Ei vielä kavereita.' : '');

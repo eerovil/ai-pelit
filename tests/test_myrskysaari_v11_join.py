@@ -284,6 +284,7 @@ def test_join_from_play(pilot):
     with b.expect_response('**/friends/watch'):
         b.tap('#playingFriends button')
     assert api.want
+    assert b.inner_text('#friendStatus') == 'Yhdistetään peliin…'
     with b.expect_response('**/friends/watch'):
         b.tap('#closeFriends')
     assert not api.want
