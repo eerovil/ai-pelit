@@ -19,7 +19,7 @@ const FightView=(()=>{
     for(const f of game.foes) {
       const star=f.kind==='hirvi' && f.st==='stun';
       if(!(star || f.st==='wind' || f.st==='act') || !f.awake || f.hp<=0 ||
-         !Land.permits(game,f) || Math.hypot(f.x-h.x,f.z-h.z)>KIND[f.kind].see) continue;
+         !Land.permits(game,f) || (!star && Math.hypot(f.x-h.x,f.z-h.z)>KIND[f.kind].see)) continue;
       if(f.st==='wind' && f.kind!=='hirvi' && f.t<=.48) dodge=true;
       const source=G3D.project(f.x,1,f.z);
       if(!foot || !source || !source.every(Number.isFinite)) continue;

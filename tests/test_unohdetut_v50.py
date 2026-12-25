@@ -4702,6 +4702,7 @@ def test_v50_thumb_warnings_and_quiet_time(page):
         game.foes.pop();
         Object.assign(game.foes[0],{kind:'hirvi',st:'stun'});
         if(!FightView.markers(h).marks[0].star) throw Error('missing elk');
+        game.foes[0].z=h.z+18;
         for(const [sx,sy] of [[180,-30],[180,700],[180,-30],[400,270]]) {
           G3D.project=x=>x===h.x?[180,270]:[sx,sy];
           const m=FightView.markers(h).marks[0];
