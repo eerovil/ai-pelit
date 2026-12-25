@@ -1,4 +1,5 @@
 """Two real phone pages with a private solo race and a confirmed shared replay."""
+import json
 import shutil
 
 import pytest
@@ -145,4 +146,45 @@ def test_pending_at_race_results(site, pilot):
     b.frame_locator('iframe').get_by_text('pääset mukaan seuraavaan', exact=False).wait_for()
     h.tap('#go')
     control(h, b.frames[-1])
+    assert not pilot[2]
+
+
+@pytest.mark.parametrize('changed', [False, True])
+def test_replay_rejection_only_retries_with_changed_seats(site, pilot, changed):
+    h, url = start(site, pilot, 'eukonkanto')
+    h.evaluate('R.openSolo(R.soloSession)')
+    h.wait_for_function('R.joined')
+    invite = url + '?huone=' + h.evaluate('R.code')
+    h.evaluate("race.phase='run'; me.fin=12; me.finClock=0;race.clock=17;advance(.01)")
+    g = follow(pilot[0]('b', invite, True))
+    assert g.evaluate('race.results') == h.evaluate('race.results')
+    if changed:
+        follow(pilot[0]('c', invite, True))
+    h.evaluate('tick=advance;tick(4)')
+    g.wait_for_function('!R.watching && !race')
+    relay = pilot[1].relay
+    original = relay.message
+    requests = []
+
+    def reject(room, me, text):
+        if text != '_ping' and (msg := json.loads(text))['t'] == '_share':
+            requests.append(msg['ids'])
+            if len(requests) == 1:
+                if changed:
+                    departed = msg['ids'][-1]
+                    del room['members'][departed], room['socks'][departed]
+                    relay.peers(room)
+                room['socks'][me].send(json.dumps(dict(t='_decision', round=msg['round'])))
+                return
+        original(room, me, text)
+
+    relay.message = reject
+    old = h.evaluate('R.soloSession')
+    h.tap('#go')
+    if changed:
+        g.wait_for_function("race?.mode==='net'")
+        assert len(requests) == 2 and requests[1] == requests[0][:-1]
+    else:
+        h.wait_for_function("race?.mode==='solo' && !R.inRoom")
+        assert len(requests) == 1 and h.evaluate('R.soloSession') != old
     assert not pilot[2]
