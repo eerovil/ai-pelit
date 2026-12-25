@@ -23,6 +23,7 @@ from pathlib import Path
 from removed_games import REMOVED
 
 ROOT = Path(__file__).resolve().parent.parent
+SOLO = json.loads((ROOT / "rooms/solo.json").read_text())
 BACK_SCRIPT = '<script src="../../../back.js"></script>'
 # The chip may sit in another corner: <script src="../../../back.js" data-corner="bottom-left">.
 BACK_SCRIPT_RE = re.compile(r'<script src="\.\./\.\./\.\./back\.js"[^>]*></script>')
@@ -149,7 +150,16 @@ def load_game(game_dir: Path, lib_dir: Path = LIB_DIR) -> dict:
         raise GameError(f"{slug}: game.json needs a category, one of {', '.join(CATEGORIES)} (CATEGORIES in scripts/build.py)")
     if not isinstance(category, str) or category not in CATEGORIES:
         raise GameError(f"{slug}: game.json names an unknown category {category!r} (CATEGORIES in scripts/build.py)")
+    declared = {key for key in SOLO if key.startswith(slug + "/")}
+    if declared - {f"{slug}/{v['n']}" for v in versions} or any(
+        SOLO[key] not in ("legacy", "current", "disabled") for key in declared
+    ):
+        raise GameError(f"{slug}: unknown solo version or setting")
+    solo = [v["n"] for v in versions if SOLO.get(f"{slug}/{v['n']}") in ("legacy", "current")]
+    if declared and not room_script:
+        raise GameError(f"{slug}: solo joining requires multiplayer")
     return {
+        **({"solo": solo} if solo else {}),
         "slug": slug,
         "title": meta["title"],
         "description": meta["description"],
@@ -198,6 +208,10 @@ def added_at(game_dir: Path) -> float:
 
 def build_catalog(games_dir: Path, lib_dir: Path = LIB_DIR, removed=REMOVED) -> dict:
     games = [load_game(d, lib_dir=lib_dir) for d in sorted(games_dir.iterdir()) if d.is_dir()]
+    if games_dir.resolve() == ROOT / "games":
+        unknown = set(SOLO) - {f"{g['slug']}/{v['n']}" for g in games for v in g["versions"]}
+        if unknown:
+            raise GameError(f"unknown solo game or version: {sorted(unknown)}")
     back = {g["slug"] for g in games} & set(removed)
     if back:
         raise GameError(f"{', '.join(sorted(back))}: a removed game (scripts/removed_games.py) cannot come back; "
@@ -251,6 +265,12 @@ def build(games_dir: Path, public_dir: Path, out_dir: Path, removed=REMOVED) -> 
     if out_dir.exists():
         shutil.rmtree(out_dir)
     shutil.copytree(public_dir, out_dir)
+    # Classic scripts also run offline, before any catalogue fetch.
+    offers = sorted(key for key in SOLO if SOLO[key] != "disabled")
+    for script in ("rooms.js", "kaverit.js"):
+        target = out_dir / script
+        if target.exists():
+            target.write_text(target.read_text().replace("/* SOLO_PAIRS */ []", json.dumps(sorted(SOLO) if script == "rooms.js" else offers)))
     newest = {g["slug"]: f"v{g['versions'][-1]['n']}" for g in catalog["games"]}
 
     def skip(folder, names):
@@ -269,6 +289,7 @@ def build(games_dir: Path, public_dir: Path, out_dir: Path, removed=REMOVED) -> 
     (out_dir / "catalog.json").write_text(catalog_text)
 
     digest = hashlib.sha256(catalog_text.encode())
+    digest.update(json.dumps(SOLO, sort_keys=True).encode())
     for path in sorted(public_dir.rglob("*")):
         if path.is_file():
             digest.update(path.relative_to(public_dir).as_posix().encode())

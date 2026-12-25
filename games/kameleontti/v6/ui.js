@@ -56,6 +56,8 @@ function soloRound() {
   const who = addCpus([{ id: 'me', name: 'Sinä', fit: outfitId() }]), seed = (Date.now() % 1e9) >>> 0;
   world = newWorld(seed, pickMode, who, 0, pickRole === 'etsii' ? ['me'] : ['cpu' + seed % (SPOTS - 1)], nextMap());
   me = world.ks[0]; mode = 'play'; freshRound();
+  soloView.sent.clear(); soloView.paintAt = 0;
+  RM?.beginSolo?.();
 }
 function say(t, s) { note = t; noteT = s || 2; }
 // My own player for one step.
@@ -74,6 +76,8 @@ function soloStep(dt) {
   tickClock(world, dt);
 }
 function soloEnd() {
+  if (result) return;
+  RM?.endSolo?.();
   const won = wonOf(world, me), role = me.first ? 'etsii' : 'piilo';
   if (won) { wins[role]++; save(role === 'etsii' ? 'voitot-etsija' : 'voitot-piilo', wins[role]); }
   result = { net: false, won, side: world.won, rows: resultOf(world) };
@@ -99,7 +103,7 @@ function news() {
     if (s.n <= shotSeen) continue;
     shotSeen = s.n;
     const mine = me && s.by === me.id, by = byId(w, s.by), hit = s.hit && byId(w, s.hit), far = me && !mine ? clamp(1 - Math.hypot(s.o[0] - me.x, s.o[2] - me.z) / 12, 0.1, 1) : 1;
-    if (!(mine && net && !AiPelitRooms.isHost)) { sfx('kupla', 0.3 * far, 1.4); showShot(s, mine); }
+    if (!(mine && net && !net.camera && !AiPelitRooms.isHost)) { sfx('kupla', 0.3 * far, 1.4); showShot(s, mine); }
     if (hit) window.AiPelitTausta?.effect('found', {
       vol: far, family: mine ? 'localHit' : 'remoteHit'
     });
@@ -167,7 +171,7 @@ function press(id) {
 const STICK = 50, LOOK = 0.0062, TAP = 10;
 let stick = null, look = null, held = null, heldPtr = null;
 function letGo() { stick = look = held = heldPtr = stroke = null; }
-const playing = () => (mode === 'play' || mode === 'netplay') && world && me && !G3D.failed && !(net && (AiPelitRooms.paused || net.cpuMine));
+const playing = () => (mode === 'play' || mode === 'netplay') && world && me && !G3D.failed && !(net && (AiPelitRooms.paused || net.camera || net.cpuMine));
 c.addEventListener('pointerdown', e => {
   if (!playing()) return;
   e.preventDefault();
@@ -236,9 +240,18 @@ for (const id of MAP_PICKS) {
   click(b.id, () => { pickMap = id; save('kentta', id); menuW = menuWorld(); showPicks(); });
 }
 click('go', soloRound);
-click('again', () => { if (result && result.net) backRoom(); else soloRound(); });
+// A lost decision cannot strand the local player on the results screen.
+function replay() {
+  if (result?.net) return backRoom();
+  if (!RM?.shareNext?.()) return soloRound();
+  const previous = result;
+  setTimeout(() => {
+    if (previous === result && mode === 'end') { RM.detachSolo(); soloRound(); }
+  }, 8000);
+}
+click('again', replay);
 click('friends', () => { if (window.AiPelitRooms) AiPelitRooms.open(); });
-click('toMenu', showMenu);
+click('toMenu', () => { RM?.detachSolo?.(); showMenu(); });
 for (const m of ['maalaus', 'esine']) click('m-' + m, () => { pickMode = m; save('tila', m); showPicks(); });
 for (const r of ['piilo', 'etsii']) click('r-' + r, () => { pickRole = r; save('rooli', r); showPicks(); });
 
@@ -272,7 +285,7 @@ function drawHUD(w, dt) {
   text(w.phase === 'hide' ? 'Piiloutumisaika · ' + w.map.name : w.phase === 'hunt' ? hiding() ? 'Pysy piilossa' : 'Etsi piiloutujat' : '', mid, SAFE_T + 57, 13, '#ffe9a8');
   if (missT > 0) { cx.globalAlpha = Math.min(1, missT * 2); text('−' + missN + ' s', mid - 32, SAFE_T + 84 - missT * 12, 22, '#ff6b6b'); cx.globalAlpha = 1; }
   feed = feed.filter(f => (f.t -= dt) > 0); feed.slice(-3).forEach((f, i) => text(f.s, SAFE_L + 12, SAFE_T + (LAND ? 74 : 130) + i * 19, 13, '#fff', 'left'));
-  if (net) for (const o of w.ks) {   // names over the seekers one can see; a hider's name would give it away
+  if (net && !net.camera) for (const o of w.ks) {   // names over the seekers one can see; a hider's name would give it away
     if (o === me || o.role !== 'etsii' || !me) continue;
     const p = G3D.project(o.dx, o.dy + 2, o.dz), e = [o.dx, o.dy + EYE, o.dz], q = hiding() ? [me.x, me.y + sizeOf(me).h, me.z] : eyeOf(me), d = e.map((v, i) => v - q[i]), l = Math.hypot(...d) || 1;
     if (p && !rayHouse(w.solids, q, d.map(v => v / l), l)) text(o.name, p[0], p[1], 12);
@@ -280,7 +293,8 @@ function drawHUD(w, dt) {
   if (!me) return;
   if (noteT > 0) text(note, mid, H * (LAND ? 0.42 : 0.3), Math.min(24, W / note.length * 1.65), '#ffd54a');
   if (hiding()) {
-    if (w.mode === 'maalaus' && masked !== null) { const good = masked >= 0.8 ? '#7ee08a' : masked >= 0.55 ? '#ffd54a' : '#ff9d8a'; text('Naamio ' + Math.round(masked * 100) + ' %', LAND ? SAFE_L + 70 : mid, painting ? SAFE_T + 82 : LAND ? H - SAFE_B - 22 : H - SAFE_B - 18, 16, good); }
+    if (w.mode === 'maalaus' && masked !== null) { const good = masked >= 0.8 ? '#7ee08a' : masked >= 0.55 ? '#ffd54a' : '#ff9d8a'; text('Naamio ' + Math.round(masked * 100) + ' %', LAND ? SAFE_L + 70 : mid, painting || net?.camera ? SAFE_T + 82 : LAND ? H - SAFE_B - 22 : H - SAFE_B - 18, 16, good); }
+    if (net?.camera) return;
     if (painting) {
       const t = tool === 'täyttö' ? 'Napauta kättä, jalkaa, päätä tai vartaloa' : 'Vedä sormella hahmon päällä';
       text(lately.length ? t : 'Napauta seinää: saat sen värin', LAND ? (W - 236) / 2 : mid, LAND ? H - SAFE_B - 20 : buttons()[0].y - 18, 14);
@@ -292,6 +306,7 @@ function drawHUD(w, dt) {
     cx.strokeStyle = hitT > 0 ? '#ffd54a' : 'rgba(20,40,50,.8)'; cx.lineWidth = 5; disc(mid, H / 2, 11); cx.strokeStyle = hitT > 0 ? '#ffd54a' : '#fff'; cx.lineWidth = 2.5; disc(mid, H / 2, 11); disc(mid, H / 2, 2.2, '#fff');
     if (me.cool > 0) { cx.strokeStyle = '#ff3d8b'; cx.lineWidth = 4; cx.beginPath(); cx.arc(mid, H / 2, 17, -Math.PI / 2, -Math.PI / 2 + TAU * (1 - me.cool / RELOAD)); cx.stroke(); }
   }
+  if (net?.camera) return;
   for (const b of buttons()) drawButton(b);
   if (stick) { const [ix, iy] = stickInput(); cx.lineWidth = 3; cx.strokeStyle = 'rgba(255,255,255,.55)'; disc(stick.x0, stick.y0, STICK); disc(stick.x0 + ix * STICK, stick.y0 + iy * STICK, 20, 'rgba(255,255,255,.6)'); }
   else if (!painting && w.phase !== 'over' && w.time < 8) { text('Kävele', W * 0.22, H * 0.72, 16); text('vedä täältä', W * 0.22, H * 0.72 + 19, 12); text('Katso', W * 0.72, H * 0.5, 16); text('vedä täältä', W * 0.72, H * 0.5 + 19, 12); }
@@ -330,10 +345,12 @@ function frame(now) {
   else if (mode === 'play') {
     acc += dt;
     while (acc >= STEP && !result) { acc -= STEP; soloStep(STEP); if (world.phase === 'over') soloEnd(); }
+    if (!result && RM?.streaming) sendSoloView(dt);
     if (result && (endT += dt) > 2) showEnd();
   }
   if (world && (mode === 'play' || mode === 'netplay')) {
     news();
+    if (net?.camera) [view.yaw, view.pitch, painting, me.cool] = net.camera;
     // The camouflage takes many rays: only when something changed, and a few times a second at most.
     if (hiding() && world.mode === 'maalaus' && (maskT -= dt) <= 0 && me.moving < 0.1) { const key = [me.pv, me.pose, me.yaw, me.x.toFixed(2), me.z.toFixed(2)].join(); if (key !== maskKey || masked === null) { maskKey = key; masked = camo(world, me); maskT = 0.6; } }
   }

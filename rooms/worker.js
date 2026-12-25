@@ -1,3 +1,4 @@
+import { soloSupport } from './solo.js';
 import { WorldSession } from './unohdetut.js';
 // Live game rooms (#27): one Durable Object per 4-letter room code, holding the phones of one
 // game together over WebSockets. Phones reach it through the site's own address:
@@ -158,13 +159,23 @@ export class Room {
     let room = await this.load();
     const open = this.open();
     const q = url.searchParams, solo = q.get('solo'), expected = q.get('expect');
+    if (q.has('rejoin') && (room?.instance !== q.get('rejoin') || !Object.hasOwn(room.members,id)))
+      return refuse(4004, 'Huone suljettiin');
+    if (expected && room && soloSupport(room.game,room.v) !== 'legacy' &&
+        (q.get('approved') !== room.host + ':' + room.instance || !open.some(o => o.id === room.host && !this.gone(o,Date.now()))))
+      return refuse(4004, 'Kierros ei ole saatavilla');
     if (q.has('invitation') && (room?.instance !== q.get('invitation') ||
-        room.game !== 'myrskysaari' || ![10, 11].includes(room.v))) return refuse(4004, 'Kutsu on vanhentunut');
+        !soloSupport(room.game, room.v))) return refuse(4004, 'Kutsu on vanhentunut');
+    if (room && (solo || expected || q.has('invitation')) &&
+        (q.has('game') || q.has('v') || soloSupport(room.game, room.v) !== 'legacy') &&
+        (q.get('game') !== room.game || q.get('v') !== String(room.v)))
+      return refuse(4004, 'Peli on vaihtunut');
     if (expected && room?.solo !== expected) return refuse(4004, 'Kierros on vaihtunut');
     if (room?.solo && (q.get('preview') !== '1' || (id === room.host && !wantsHost)))
       return refuse(4004, 'Avaa peli uudelleen hyllyltä');
     if (solo) {
-      if (!wantsHost || !KEY.test(solo) || q.get('game') !== 'myrskysaari' || !['10', '11'].includes(q.get('v')) || !lead)
+      if (!room && soloSupport(q.get('game'),q.get('v')) === 'disabled') return refuse(4004, 'Peli ei ole saatavilla');
+      if (!wantsHost || !KEY.test(solo) || !soloSupport(q.get('game'), q.get('v')) || !lead)
         return refuse(4004, 'Peli ei ole saatavilla');
       if (!room && q.has('resume')) return refuse(4004, 'Huone suljettiin');
       // Resume even if the replay message itself was lost before disconnect.
@@ -173,7 +184,7 @@ export class Room {
       if (room && (room.host !== id || (room.solo !== solo && room.first?.solo !== solo)))
         return refuse(4009, 'Koodi on jo käytössä');
       if (room?.awayAt && Date.now() >= room.awayAt + AWAY) return refuse(4004, 'Huone suljettiin');
-    } else if (wantsHost && room?.solo) return refuse(4009, 'Koodi on jo käytössä');
+    } else if (wantsHost && (room?.solo || room?.first && soloSupport(room.game,room.v) !== 'legacy')) return refuse(4009, 'Koodi on jo käytössä');
     // The crown moved while this phone was away: its page still asks to be the host, and it comes
     // back as a player (#875).
     if (wantsHost && lead && room && room.host !== id && Object.hasOwn(room.members, id)) wantsHost = false;
@@ -244,9 +255,9 @@ export class Room {
       if (me.id !== room.host) return;
       const ids = [...new Set(this.open().map(o => o.id))];
       if (room.solo && msg.solo === room.solo && /^[a-f0-9]{10}$/.test(msg.round) &&
-          ids.length >= 2 && Array.isArray(msg.ids) && ids.length === msg.ids.length &&
+          ids.length >= 2 && ids.includes(room.host) && ids.length <= (room.max || MAX_PLAYERS) && Array.isArray(msg.ids) && ids.length === msg.ids.length &&
           ids.every(id => msg.ids.includes(id))) {
-        room.first = {solo: room.solo, round: msg.round, players: ids.map(id => ({id, name:room.members[id]}))};
+        room.first = {solo: room.solo, round: msg.round, players: msg.ids.map(id => ({id, name:room.members[id]}))};
         delete room.solo;
         room.r = R.ROUND;
         await this.store(room);
@@ -255,7 +266,7 @@ export class Room {
       send(ws, JSON.stringify({t:'_decision', round:msg.round}));
       return;
     }
-    if (room.solo && me.id === room.host && msg.t === 'bye') return this.retirePreview();
+    if ((room.solo || room.first && soloSupport(room.game,room.v) !== 'legacy') && me.id === room.host && msg.t === 'bye') return this.retirePreview();
     if (msg.t === 'bye') { // leaving for good, not dropping off
       delete room.members[me.id];
       if (room.fids) delete room.fids[me.id];
@@ -307,7 +318,9 @@ export class Room {
       for (const o of open) if (o.id === msg.to) send(o.ws, text);
       return;
     }
-    if (room.solo && (me.id === room.host ? !['_watch','_wait','s'].includes(msg.t) : msg.t !== 'hello')) return;
+    if (room.first && soloSupport(room.game,room.v) !== 'legacy' && me.id === room.host &&
+        (msg.t !== '_start' || msg.round !== room.first.round || msg.to)) return;
+    if (room.solo && (me.id === room.host ? !['_watch','_wait','s','pic'].includes(msg.t) : msg.t !== 'hello')) return;
     // Only the broadcast starts a new round. A targeted replay can be an older result.
     if (me.id === room.host && !msg.to && (msg.t === '_start' || msg.t === '_lobby')) {
       const live = msg.t === '_start' && msg.carry === 1 && !msg.over && typeof msg.round === 'string' &&
@@ -377,7 +390,7 @@ export class Room {
     if (!room) return false;
     const now = Date.now(), open = this.open(closing);
     const here = async () => { if (room.awayAt) { delete room.awayAt; await this.store(room); await this.ctx.storage.deleteAlarm(); } };
-    if (room.solo) {
+    if (room.solo || room.first && soloSupport(room.game,room.v) !== 'legacy') {
       const owner = open.find(o => o.id === room.host);
       if (!this.gone(owner, now)) await here();
       else {

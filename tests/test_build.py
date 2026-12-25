@@ -472,3 +472,24 @@ def test_main_compares_with_the_merge_base(repo, monkeypatch, capsys):
     assert "merge base" in capsys.readouterr().out
     (repo / "games" / "peli" / "v1" / "index.html").write_text(game_page("muutettu"))
     assert check_immutable.main() == 1
+
+
+def test_solo_declaration_needs_a_real_multiplayer_version(tmp_path, monkeypatch):
+    base = game_page("a")
+    marker = '<script src="../../../back.js"></script>'
+    make_game(tmp_path, "iso", [base.replace(marker,
+        '<script src="../../../rooms.js" data-game="iso" data-min="2" data-max="8"></script>\n' + marker)])
+    make_game(tmp_path, "yksin", [base])
+    monkeypatch.setitem(build.SOLO, 'iso/1', 'current')
+    games = {g["slug"]: g for g in build.build_catalog(tmp_path)["games"]}
+    assert games["iso"]["solo"] == [1]
+    assert "solo" not in games["yksin"] and "room" not in games["yksin"]
+    monkeypatch.setitem(build.SOLO, 'iso/1', 'disabled')
+    assert "solo" not in build.load_game(tmp_path / "iso")
+    monkeypatch.setitem(build.SOLO, 'iso/2', 'current')
+    with pytest.raises(build.GameError, match="unknown"):
+        build.load_game(tmp_path / "iso")
+    monkeypatch.delitem(build.SOLO, 'iso/2')
+    monkeypatch.setitem(build.SOLO, 'yksin/1', 'current')
+    with pytest.raises(build.GameError, match="multiplayer"):
+        build.load_game(tmp_path / "yksin")
