@@ -3295,7 +3295,7 @@ def test_elk_lesson_and_late_credit(site, context):
       G3D.draw(game,.016,performance.now());
       const labels=[],rings=[],fill=cx.fillText,stroke=cx.stroke;
       cx.fillText=function(s,...args){labels.push(s);return fill.call(this,s,...args)};
-      cx.stroke=function(...args){rings.push(this.strokeStyle);return stroke.apply(this,args)};
+      cx.stroke=function(...args){if(this.strokeStyle!=='#ffda55' || this.lineWidth===4) rings.push(this.strokeStyle);return stroke.apply(this,args)};
       const scene=()=>{
         labels.length=rings.length=0;
         hud(.016);
@@ -3328,7 +3328,7 @@ def test_elk_lesson_and_late_credit(site, context):
       } finally {cx.fillText=fill;cx.stroke=stroke}
     }""")
     assert "Väistä sivuun!" in result["wind"][0] and "#76efff" in result["wind"][1]
-    assert "Lyö nyt!" in result["stun"][0] and "#ffda55" in result["stun"][1]
+    assert "Hirvi" in result["stun"][0] and "Lyö nyt!" not in result["stun"][0] and "#ffda55" not in result["stun"][1]
     assert "Lyö nyt!" not in result["bark"][0] and "3" in result["bark"][0]
     assert "#bcf3ff" in result["bark"][1]
     assert "#76efff" in result["wolf"][1]
@@ -5070,3 +5070,123 @@ def test_v52_camp_stop(page):
     }""")
     assert not page.is_visible('#lesson')
     assert not any(page.evaluate('player.h.path.skills'))
+
+
+def test_v53_stun_and_motion(page):
+    start(page)
+    page.evaluate("""()=>{
+      window.HOLD=true;
+      const h=game.heroes[0],x=mid(8),z=mid(-65);
+      const elk=Object.assign(newFoe('hirvi',x,z,1),{life:51,awake:true,st:'stun',t:2.4,t0:1});
+      const wolf=Object.assign(newFoe('susi',x+.5,z-2,1),{life:52,awake:true,st:'wind',t:.2,t0:.9});
+      const s=structuredClone(sim.snapshot(player));
+      Object.assign(s.hero,{x,z:z-2,swing:0,dodge:0});
+      s.save.sword=true; s.save.open=true; s.save.story.step=Q.HIRVI;
+      const send=foes=>WorldLink.receive(structuredClone({...s,foes,age:undefined}));
+      send([elk,wolf]);
+      const draw=()=>G3D.draw(game,1/60,performance.now());
+      for(let i=0;i<40;i++) draw();
+      const animal=()=>G3D.motion().animals.find(a=>a.x===x);
+      if(!(animal().knee>.5)) throw Error('straight knee on crash');
+      if(WorldLink.elkHit(game.foes[0])) throw Error('wolf wins aim');
+      game.foes[1].x+=20;
+      if(WorldLink.elkHit(game.foes[0])) throw Error('delayed wolf');
+      send([elk]);
+      if(!WorldLink.elkHit(game.foes[0])) throw Error('reachable elk');
+      const labels=[],fill=cx.fillText;
+      cx.fillText=function(s,...args){labels.push(s);return fill.call(this,s,...args)};
+      const prompt=()=>{labels.length=0;draw();hud(.016,true);return labels.includes('Lyö nyt!')};
+      try {
+        if(prompt() || !prompt()) throw Error('two frames '+labels);
+        send([{...elk,st:'rest'}]); send([elk]);
+        if(prompt()) throw Error('new stun');
+        game.received-=3000;
+        if(prompt()) throw Error('old stun');
+      } finally {cx.fillText=fill}
+      send([{...elk,st:'act',move:'charge',dx:0,dz:1}]);
+      for(let i=0;i<24;i++) {
+        draw();
+        if(animal().nose>2.001) throw Error('charge reach');
+      }
+      if(animal().knee>.1) throw Error('false crash');
+      const pose=(st,t,n)=>{
+        send([{...wolf,st,t}]);
+        for(let i=0;i<n;i++) draw();
+        return G3D.motion().animals[0];
+      };
+      const gather=pose('wind',.09,12);
+      if(gather.rear>-.6 || gather.rise>-.05) throw Error('no crouch');
+      if(pose('rest',.9,1).land) throw Error('cancelled leap');
+      pose('wind',.09,8);
+      const launch=pose('act',leapTime(wolf),6);
+      if(launch.front>-.5 || launch.rear<.4) throw Error('no extension');
+      if(!pose('rest',.89,1).land || pose('rest',.5,8).land) throw Error('plant');
+    }""")
+    assert not page.errors
+
+
+def test_v53_attack_window(page):
+    start(page)
+    page.evaluate("""()=>{
+      window.HOLD=true;
+      const x=mid(8),z=mid(-65),s=structuredClone(sim.snapshot(player));
+      Object.assign(s.hero,{x,z,swing:0,dodge:0});
+      s.save.sword=true; s.save.open=true; s.save.story.step=Q.HIRVI;
+      const elk=Object.assign(newFoe('hirvi',x,z+2,1),{life:1,awake:true,st:'stun',t:2.4});
+      const test=(kind,d,extra={},more=[])=>{
+        Object.assign(s.hero.path,{basic:kind}); s.hero.path.worn[0]=-1;
+        WorldLink.receive(structuredClone({...s,foes:[{...elk,z:z+d},...more],age:undefined,...extra}));
+        return WorldLink.elkHit(game.foes.find(f=>f.life===1));
+      };
+      if(test(1,3.55)) throw Error('short sword');
+      s.hero.path.skills[1]=2;
+      if(!test(1,3.55) || test(1,3.75)) throw Error('upgraded reach');
+      if(test(1,2,{waitingHit:3})) throw Error('pending attack');
+      const twin={...elk,x:x+2,z,life:2};
+      if(!test(1,2,{},[twin]) || test(1,2,{foes:[twin,elk]})) throw Error('tie order');
+      for(const [kind,d,hold] of [[1,2,false],[2,4,false],[2,4,true],[3,4,false]]) {
+        if(test(kind,d,{foes:[{...elk,t:.15}]})) throw Error('too late');
+        if(!test(kind,d)) throw Error('missing prompt '+kind);
+        const h=structuredClone(game.heroes[0]),f={...game.foes[0]};
+        const g={...game,heroes:[h],foes:[f],fx:[],shots:[]};
+        for(let i=0;i<36 && f.hp===elk.hp;i++) {
+          stepHero(g,h,{hit:i===0,holding:hold,press:1},1/60);
+          stepShots(g,1/60);
+          f.t-=1/60;
+        }
+        if(!(f.hp<elk.hp && f.t>0)) throw Error('missed '+kind);
+      }
+      const wall=Land.blocked;
+      try {
+        Land.blocked=()=>true;
+        if(test(2,4) || test(3,4)) throw Error('shot through wall');
+      } finally {Land.blocked=wall}
+    }""")
+    assert not page.errors
+
+
+def test_v53_antler_edges(page):
+    start(page)
+    page.evaluate("""()=>{
+      window.HOLD=true;
+      const h=game.heroes[0],project=G3D.project,bounds=G3D.elkBounds;
+      const f=Object.assign(newFoe('hirvi',h.x+50,h.z,1),{awake:true,life:5,st:'stun',t:2});
+      game.foes=[f]; game.sword=true;
+      const hit=buttons()[0];
+      try {
+        G3D.elkBounds=()=>null;
+        for(const [x,y] of [[-90,300],[W+90,300],[150,-10],[150,H+10],
+            [-40,-40],[W+40,-40],[-40,H+40],[W+40,H+40],[hit.x,hit.y]]) {
+          G3D.project=a=>a===h.x?[W/2,H*.42]:[x,y];
+          const {icon,strike}=FightView.markers(h,f);
+          if(strike || !icon?.pinned || icon.x<icon.r || icon.x>W-icon.r ||
+             icon.y>H*.75-27 || icon.y<194+27 ||
+             Math.abs(icon.angle-Math.atan2(y-icon.y,x-icon.x))>.001 ||
+             Math.hypot(hit.x-icon.x,hit.y-icon.y)<hit.r+39)
+            throw Error('edge '+JSON.stringify([x,y,icon]));
+        }
+        G3D.project=()=>null;
+        if(FightView.markers(h,f).icon) throw Error('false direction');
+      } finally {G3D.project=project;G3D.elkBounds=bounds}
+    }""")
+    assert not page.errors
