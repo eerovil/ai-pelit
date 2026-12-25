@@ -373,6 +373,7 @@ def test_the_host_leaves_and_the_hunt_goes_on_from_a_guests_phone(phones):
     paint(g2, "#123456")
     sees(g1, g2, "#123456")
     hunt(pages)
+    assert phones.relay.fit(host)["carry"] == phones.relay.fit(g1)["carry"] == host.evaluate("net.round")
     seed, left = g1.evaluate("[world.seed, world.time + world.t]")
     old, k2 = his(host), his(g2)
     g2.evaluate("() => { me.x = 2; me.z = 1; }")
