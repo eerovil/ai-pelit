@@ -10,7 +10,7 @@ import pytest
 from conftest import ROOT, turn
 
 pytestmark = pytest.mark.alone
-URL = "games/unohdetut/v31/"
+URL = "games/unohdetut/v32/"
 KEY = "ai-pelit:unohdetut:"
 FINGER = """([t, id, x, y]) => document.getElementById('c').dispatchEvent(new PointerEvent(t,
   { pointerId: id, clientX: x, clientY: y, bubbles: true, pointerType: 'touch' }))"""
@@ -35,6 +35,20 @@ function toward(g, h, tx, tz) {
 function brain(g, o = {}) {
   const h = g.heroes[0], far = p => Math.hypot(p.x - h.x, p.z - h.z), react = o.react || 0.3;
   const foes = g.foes.filter(f => f.awake && f.st !== 'home' && f.st !== 'idle' && far(f) < 20).sort((a, b) => far(a) - KIND[a.kind].r - far(b) + KIND[b.kind].r);
+  const smith=foes.find(f=>KIND[f.kind].ai==='stamp');
+  if(smith && !o.still) {
+    const f=smith,d=far(f)||1,mx=(f.x-h.x)/d,mz=(f.z-h.z)/d;
+    if(f.casts) {
+      if(f.t>f.t0-react) return {};
+      if(f.kind==='neito') {
+        if(f.casts.some(c=>far(c)<2.7)) return {mx:h.x>f.x?-1:1,mz:0,dodge:true};
+        return {};
+      }
+      const side=f.casts[0].side;
+      return side*(h.x-f.x)>-.65?{mx:-side,mz:0}:{};
+    }
+    return {...(d>1.8?{mx,mz}:{}),hit:f.opening && d<2.6 && h.swing<=0};
+  }
   const mill=foes.find(f=>KIND[f.kind].ai==='mill');
   if(mill && !o.still) {
     const f=mill,d=far(f)||1, mx=(f.x-h.x)/d,mz=(f.z-h.z)/d;
@@ -102,6 +116,17 @@ function brain(g, o = {}) {
     if(s.action==='r') return {...run,dodge:true};
     if(s.action==='h') return {...run,hit:h.swing<=0 && !h.draw};
     return run;
+  }
+  if((g.chapter===7 || g.chapter===8) && Chapters.get(g.chapter).scene(g)) {
+    const s=Chapters.get(g.chapter).scene(g);
+    if(g.chapter===7 && h.cut && s.lock==='knock') {
+      return {mx:p.x<mid(51)?1:-1,mz:p.z<mid(s.land==="portti"?-270:-289)?1:-1};
+    }
+    if(far(p)>1.55) return toward(g,h,p.x,p.z);
+    if(g.chapter===8 && h.cut && (h.x-p.x)*h.cut>-.4) return {mx:-h.cut,mz:0};
+    const roll=g.chapter===7?(h.cut?s.lock==='chain':s.lock==='bar'):s.pattern[s.points.indexOf(p)]==='~';
+    if(roll) return {dodge:true,mx:(p.x-h.x)/(far(p)||1),mz:(p.z-h.z)/(far(p)||1)};
+    return {hit:h.swing<=0 && !h.dodge};
   }
   if((g.chapter===5 || g.chapter===6) && Chapters.get(g.chapter).scene(g)) {
     if(far(p)>1.55) return toward(g,h,p.x,p.z);
@@ -472,7 +497,7 @@ def test_a3_idle_and_a7_update(site,context):
     }""")
     assert 'Maailmaa päivitetään' in p.inner_text('#network')
     p.evaluate('retryWorld()')
-    assert p.evaluate('sent.at(-1)')=={'v':22,'seq':1,'probe':True}
+    assert p.evaluate('sent.at(-1)')=={'v':23,'seq':1,'probe':True}
     p.evaluate('advanceTime();ws.onclose({code:4002})')
     assert "Päivitä" in p.inner_text('#network')
     assert not p.errors
@@ -511,7 +536,7 @@ def test_reconnect_during_smith_dialogue_never_grants_local_sword(site, context)
     assert p.is_hidden('#ai-pelit-back')
     p.evaluate("ws.onclose({code:1006})")
     assert p.is_visible('#ai-pelit-back')
-    p.wait_for_function('sent.filter(m=>m.v===22).length===2')
+    p.wait_for_function('sent.filter(m=>m.v===23).length===2')
     assert p.evaluate("sent.at(-1).talk===null && mode==='play' && $('talk').hidden")
     p.evaluate("""() => {
       reply(); startTalk('paja');
@@ -601,7 +626,7 @@ def test_v3_one_choice_waits_for_its_own_reply(site, context):
     }""")
     p.tap('#go')
     p.wait_for_function('window.sent.length===1')
-    assert p.evaluate('sent[0].v===22 && !sent[0].save.path')
+    assert p.evaluate('sent[0].v===23 && !sent[0].save.path')
     p.evaluate('reply()')
     p.tap('#points')
     p.tap('[data-act="stat0"]')
@@ -2313,8 +2338,8 @@ def test_save_never_sent_to_older_worker(site,context,chapter,ceiling):
     }""")
     p.tap('#go')
     p.wait_for_function('sent.length===1')
-    p.evaluate("through=>ws.onmessage({data:JSON.stringify({version:22,sampo:true,through})})",ceiling)
-    assert p.evaluate("[reason,sent]")==[4002,[{"v":22,"probe":True,"seq":1,"sampo":True,"through":12}]]
+    p.evaluate("through=>ws.onmessage({data:JSON.stringify({version:23,sampo:true,through})})",ceiling)
+    assert p.evaluate("[reason,sent]")==[4002,[{"v":23,"probe":True,"seq":1,"sampo":True,"through":12}]]
     assert not p.errors
 
 @pytest.mark.parametrize("width,height", [(360,740),(740,360)])
@@ -2338,7 +2363,7 @@ def test_gold_crossing_to_lid(site, context, width, height):
       });
       for(let i=0;i<30;i++) WorldLink.tick({mz:-1},.025);
     }""")
-    got=p.evaluate(PLAY,["game.chapter===7 && game.q===3",90])
+    got=p.evaluate(PLAY,["game.chapter===7 && game.q===3",450])
     assert got["ok"], got
     assert set(got["areas"]) >= {"7:portti","7:tori","7:paja"}
     assert all(word in " ".join(got["said"]) for word in ("kultahammas","morsiamen","solkesi"))
@@ -2463,7 +2488,7 @@ def test_lid_choice(site, context, width, height):
       });
       for(let i=0;i<30;i++) WorldLink.tick({mz:-1},.025);
     }""")
-    got=p.evaluate(PLAY,["game.chapter===8 && mode==='talk' && !$('routes').hidden",100])
+    got=p.evaluate(PLAY,["game.chapter===8 && mode==='talk' && !$('routes').hidden",450])
     assert got["ok"] and not got["falls"],got
     assert set(got["areas"]) >= {"8:sola","8:holvi","8:sali"}
     assert all(word in " ".join(got["said"]) for word in
@@ -2834,14 +2859,14 @@ def test_lake_after_chase(site,context,chapter):
     assert not p.errors
 
 
-@pytest.mark.parametrize("chapter", [5,6])
+@pytest.mark.parametrize("chapter", [5,6,7,8])
 def test_mill_over_link(site, context, chapter):
     p=open_game(site,context,save(q=8,lvl=16,rest=dict(area='kyla',x=17,z=17)),simulate=False)
     delayed_world(p,200)
     p.click('#go')
     p.wait_for_function('!!window.player')
     movement=p.evaluate("""async n=>{
-      await Promise.all([2,3,4,5,6,7].map(Chapters.load));
+      await Promise.all([2,3,4,5,6,7,8,9].map(Chapters.load));
       sim.change(player,()=>{
         Object.assign(player.g,{chapter:n,q:0,first:1,seen:1});
         Object.assign(player.h,Land.entry(n));
@@ -2875,6 +2900,7 @@ def test_mill_over_link(site, context, chapter):
     sent,stored=p.evaluate('[messages,writes]')
     print(chapter,got['s'] if got['ok'] else got,sent,stored)
     assert got['ok'] and not got['falls'],got
+    if chapter in (7,8): assert got["s"]>=200
     assert sent*60<=205*got['s'] and stored*60<=12.1*got['s']
     assert not p.errors
 

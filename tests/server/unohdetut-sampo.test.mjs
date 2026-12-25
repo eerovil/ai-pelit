@@ -396,6 +396,8 @@ test('G2 clues, defeat, lost victory reply and replay',()=>{
   talk('muotti',51,-294,0);
   talk('hammas',46,-271,1);
   assert.ok(solidAt(p.g,mid(51),mid(-299)));
+  talk('muotti',51,-294,1);
+  w.change(p,()=>Object.assign(p.g,{field:Chapters.get(7).sections.length}));
   talk('muotti',51,-294,2);
   assert.ok(!solidAt(p.g,mid(51),mid(-299)));
   const a=w.place('maa'),f=newFoe('neito',mid(51),mid(-307),7);
@@ -459,7 +461,7 @@ test('G3 all three weapons need movement against the maiden',()=>{
     const f=w.place('maa').foes.find(o=>o.kind==='neito');
     let i=0;
     for(;i<3600 && f.hp>0 && h.hp>0;i++) {
-      const dodge=moving && !h.dodgeCd && f.st==='wind' && f.t<.22;
+      const dodge=moving && !h.dodgeCd && f.st==='wind' && f.t<.3;
       const attack=i%36===0 && !dodge || kind!==2 && i%36===18;
       const dx=f.x-h.x,dz=f.z-h.z,d=Math.hypot(dx,dz);
       const chase=moving && f.st!=='wind' && d>1.8;
@@ -471,7 +473,7 @@ test('G3 all three weapons need movement against the maiden',()=>{
     results.push({kind,moving,seconds:+(i/60).toFixed(2),hp:h.hp,left:f.hp});
   }
   console.log(results);
-  assert.ok(results.every(r=>r.moving?r.left<=0 && r.hp>0:r.hp<=0));
+  assert.ok(results.every(r=>r.moving?r.seconds>=30 && r.left<=0 && r.hp>0:r.hp<=0));
 });
 
 test('G3 shared frozen warning, overlapping marks, absent fighter and witness',()=>{
@@ -584,6 +586,8 @@ test('L1 clues, defeat, lost victory reply and replay',()=>{
   talk('lovi',51,-344,0);
   talk('jalki',46,-321,1);
   assert.ok(solidAt(p.g,mid(51),mid(-349)));
+  talk('lovi',51,-344,1);
+  w.change(p,()=>Object.assign(p.g,{field:Chapters.get(8).sections.length}));
   talk('lovi',51,-344,2);
   assert.ok(!solidAt(p.g,mid(51),mid(-349)));
   const a=w.place('maa'),f=newFoe('ahneus',mid(51),mid(-357),8);
@@ -624,7 +628,7 @@ test('L2 all three weapons need movement against the blade',()=>{
     results.push({kind,moving,seconds:+(i/60).toFixed(2),hp:h.hp,left:f.hp});
   }
   console.log(results);
-  assert.ok(results.every(r=>r.moving?r.left<=0 && r.hp>0:r.hp<=0));
+  assert.ok(results.every(r=>r.moving?r.seconds>=30 && r.left<=0 && r.hp>0:r.hp<=0));
 });
 
 for(const verdict of [0,1]) test('L4 binding shelter verdict '+verdict,()=>{
@@ -763,7 +767,7 @@ test('A1 waking at a distant fire loads its map before the first snapshot',()=>{
   w.step(.02);
 });
 
-for(const n of [5,6]) test('B private mill checkpoints survive reconnect '+n,()=>{
+for(const n of [5,6,7,8]) test('B private mill checkpoints survive reconnect '+n,()=>{
   const {w,rows,join}=setup(),story=Chapters.get(n);
   let p=join('traveller',n,1);
   const old=pack(p.g),before=structuredClone(p.h.path);
@@ -877,4 +881,66 @@ for(const n of [5,6]) for(const delay of [12,120,360,'menu','death']) test('C st
   assert.deepEqual([a.h.bundle,b.h.bundle],delay<360?shared:n===5?[undefined,undefined]:[delay==='death'?undefined:2,4]);
   assert.equal(watch.h.bundle,undefined);
   if(n===6) assert.deepEqual([a.h.water,b.h.water],[delay==='death'?undefined:1,1]);
+});
+
+for(const n of [7,8]) test('B quests simplify the seal or double notch for that hero only '+n,()=>{
+  const {join}=setup(),story=Chapters.get(n),a=join('a',n,1),b=join('b',n,1);
+  a.h.path.quests[n===7?20:21]=n===7?3:4;
+  for(const p of [a,b]) {
+    if(n===8) p.g.field=1;
+    p.origin=story.scene(p.g).points[0];
+    Object.assign(p.h,p.origin);
+    p.reaped=true;
+    story.resolve([p],group=>assert.equal(group.length,0));
+  }
+  assert.equal(a.h.bundle,1);
+  assert.equal(b.h.cut,1);
+  assert.equal(b.h.bundle,undefined);
+  b.reaped=false;
+  b.h.x+=4.1;
+  b.origin={x:b.h.x,z:b.h.z};
+  story.resolve([b],()=>{});
+  assert.equal(n===7?b.h.bundle:b.h.cut,n===7?1:undefined);
+});
+
+for(const n of [7,8]) for(const delay of [0,5,5.01,'pause']) test('C share a checkpoint once '+n+' / '+delay,()=>{
+  const {w,join,rows}=setup(),story=Chapters.get(n),s=story.sections[0];
+  const a=join('a',n,1),b=join('b',n,1);
+  const last=s.points.length-1, contact=(p,i)=>{
+    p.origin=s.points[i];
+    Object.assign(p.h,p.origin);
+    p.bound=p.reaped=true;
+    p.h.bundle=(1<<i)-1;
+    if(n===7) p.h.water=i+1;
+  };
+  const save=(group,apply)=>w.together(group,apply);
+  contact(a,last-1);
+  story.resolve([a],save,0);
+  a.reaped=a.bound=false;
+  a.paused=delay==='pause';
+  contact(b,last);
+  story.resolve([b,a],save,delay==='pause'?1:delay);
+  assert.equal(rows.get('reward:b').stats.story.field,1);
+  assert.equal(rows.get('reward:a').stats.story.field,delay<=5?1:undefined);
+});
+
+for(const n of [7,8]) for(const reverse of [false,true]) test('C lethal sword and arrow share the final link '+n+' / '+reverse,()=>{
+  const {w,join}=setup(25),[a,b]= (reverse?['bow','sword']:['sword','bow']).map(key=>join(key,n));
+  const z=n===7?-307:-357;
+  for(const p of [a,b]) at(p,52,z);
+  for(let i=0;i<36;i++) w.step(.025);
+  const area=w.place('maa'),f=area.foes.find(o=>o.kind===Chapters.get(n).boss);
+  const late=join('late',n);
+  for(const p of [a,b,late]) at(p,50,z);
+  while(f.casts) w.step(.025);
+  assert.ok(f.opening);
+  assert.equal(w.snapshot(late).foes.find(o=>o.kind===f.kind).opening,false);
+  f.hp=1;
+  command(w,w.players.get('sword'),{tap:true,press:1});
+  for(let i=0;i<3;i++) w.step(.025);
+  const bow=w.players.get('bow');
+  area.shots.push({mine:true,owner:'bow',type:2,step:2,x:f.x,z:f.z,dx:1,dz:0,dmg:100,t:.2,v:10,
+    access:{area:'maa',chapter:n,q:2,session:bow.id,generation:bow.g.generation,origin:Land.here(bow.g)}});
+  w.step(.025);
+  assert.deepEqual([a.g.q,b.g.q,late.g.q],[3,3,2]);
 });

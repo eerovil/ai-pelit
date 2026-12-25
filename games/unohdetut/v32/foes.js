@@ -33,7 +33,8 @@ function stepFoe(g, f, dt) {
     if(f.kind==='velka') g.waves=g.waves.filter(w=>w.source!==f);
     else g.shots=g.shots.filter(s=>!s.court);
   }
-  if(!h && k.ai==='mill') {
+  if(!h && (k.ai==='mill' || k.ai==='stamp')) {
+    delete f.opening;
     delete f.angle; delete f.casts; warned.delete(f);
   }
   if (!h) { f.st = 'idle'; f.awake = false; return; }
@@ -168,11 +169,12 @@ const FOE = {
     if(f.t>1e-9) return;
     const inside=o=>o.hp>0 && Land.boundary(o.x,o.z)===Land.boundary(f.x0,f.z0) && Land.permits(g.personal?.(o.id),f);
     if(f.st==='chase') {
-      wind(f,f.hp<k.hp/2?.9:1.2,ux,uz);
+      delete f.opening;
+      wind(f,f.hp<k.hp/2?1.12:1.4,ux,uz);
+      warned.set(f,new WeakMap(g.heroes.filter(inside).map(o=>[o,o.x>=f.x?1:-1])));
       if(k.sweep) {
         f.side=f.side===1?-1:1;
         f.casts=[{x:f.x,z:f.z,side:f.side}];
-        warned.set(f,new WeakSet(g.heroes.filter(inside)));
         return;
       }
       f.casts=g.heroes.filter(inside).map(({x,z})=>({x,z}));
@@ -184,12 +186,22 @@ const FOE = {
           (hero.x>=f.x?1:-1)===f.side) hurtHero(g,hero,k.dmg,0,0,f);
     } else {
       for(const {x,z} of f.casts) g.fx.push(['slam',x,z,k.radius]);
-      for(const hero of g.heroes) if(inside(hero) && f.casts.some(({x,z})=>Math.hypot(hero.x-x,hero.z-z)<k.radius)) {
+      for(const hero of g.heroes) if(inside(hero) && warned.get(f).has(hero) && f.casts.some(({x,z})=>Math.hypot(hero.x-x,hero.z-z)<k.radius)) {
         hurtHero(g,hero,k.dmg,0,0,f);
       }
     }
+    // A stamp over the forge cracks its casing. The blade leaves its
+    // opposite flank exposed. One link breaks per counter, even in a crowd.
+    const clear=o=>k.sweep?(o.x>=f.x?1:-1)!==f.side:
+      !f.casts.some(c=>Math.hypot(c.x-o.x,c.z-o.z)<k.radius);
+    const safe=g.heroes.filter(o=>inside(o) && warned.get(f).has(o) && clear(o) &&
+      (!k.sweep || warned.get(f).get(o)===f.side));
+    if(safe.length && (k.sweep || f.casts.some(c=>Math.hypot(c.x-f.x,c.z-f.z)<4))) {
+      f.opening=true;
+      Object.defineProperty(f,'counters',{value:new WeakSet(safe),configurable:true});
+    }
     f.casts=null;
-    f.st='rest'; f.t+=.55;
+    f.st='rest'; f.t+=.75;
   },
   velka(...args) { Chapters.get(4).shadow(...args); },
   louhi(g,f,h,d,ux,uz,dt,k) {

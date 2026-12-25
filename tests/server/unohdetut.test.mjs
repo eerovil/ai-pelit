@@ -120,7 +120,7 @@ function session() {
   const {storage,data}=setup();
   const server=new WorldSession({storage:{kv:storage,transactionSync:f=>f()},abort(){ throw Error('abort'); }},x=>x);
   server.update({...readings,at:Date.now(),requests:0,duration:0});
-  function open(id,version=22) {
+  function open(id,version=23) {
     const ws={close(code){ this.code=code; }};
     server.sockets.set(ws,{since:Date.now()});
     server.message(ws,JSON.stringify({key:id.toString(16).padStart(32,'0'),v:version,save:save(),seq:1}));
@@ -132,7 +132,7 @@ function session() {
 test('A3 A7 A8 replace at capacity, stale input, old protocol, flood and release',()=>{
   const {server,open}=session();
   assert.equal(open(1,1).code,4002);
-  for(let v=2;v<22;v++) assert.equal(open(1,v).code,4002);
+  for(let v=2;v<23;v++) assert.equal(open(1,v).code,4002);
   const clients=Array.from({length:50},(_,i)=>open(i));
   assert.equal(server.world.players.size,50);
   assert.equal(open(51).code,4001);
@@ -879,10 +879,10 @@ test('A7 version probe has no player, save or write before a compatible join',()
   const ws={send(data){this.reply=JSON.parse(data);}};
   const before=data.size;
   server.sockets.set(ws,{since:Date.now()});
-  server.message(ws,JSON.stringify({v:22,seq:1,probe:true}));
-  assert.deepEqual(ws.reply,{version:22});
+  server.message(ws,JSON.stringify({v:23,seq:1,probe:true}));
+  assert.deepEqual(ws.reply,{version:23});
   assert.equal(server.world.players.size,0);
   assert.equal(data.size,before);
-  server.message(ws,JSON.stringify({v:22,seq:1,key:'a'.repeat(32),save:save()}));
+  server.message(ws,JSON.stringify({v:23,seq:1,key:'a'.repeat(32),save:save()}));
   assert.equal(server.world.players.size,1);
 });

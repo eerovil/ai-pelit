@@ -388,10 +388,10 @@ function round(b, fill, icon, label, k) {
 }
 // Project a short step at foot height. A distant bend can be behind the
 // camera, and projecting above the ground changes the apparent bearing.
-function storyArrow(g,lo,previous,dt) {
-  const goal=goalSpot(g);
+function storyArrow(g,lo,previous,dt,door) {
+  const goal=door||goalSpot(g);
   if(!goal) return null;
-  const h=g.heroes[0], way=Land.guide(g,goal);
+  const h=g.heroes[0], way=door||Land.guide(g,goal);
   if(!way) return null;
   const xBound=x=>clamp(x,34,W-34), yBound=y=>clamp(y,lo,H-(LAND?70:190));
   if(way===goal || way.x===goal.x && way.z===goal.z) {
@@ -420,8 +420,11 @@ function hud(dt) {
   if (mode === 'talk' || mode === 'bag') return;
   const boss = game.foes.find(f => KIND[f.kind].boss && f.awake), y0 = LAND ? top + 6 : top + 86;
   lastStoryArrow=boss?null:storyArrow(game,y0+30,lastStoryArrow,dt);
-  if(lastStoryArrow) {
-    const {x,y,a}=lastStoryArrow;
+  const doors=game.chapter===7 && game.seek===undefined && !boss && Chapters.get(7).next(game);
+  const arrows=doors.length>1 && Land.here(game)==='7:'+Chapters.get(7).scene(game).land?
+    doors.map(o=>storyArrow(game,y0+30,null,dt,o)):[lastStoryArrow];
+  for(const arrow of arrows) if(arrow) {
+    const {x,y,a}=arrow;
     cx.save(); cx.translate(x,y); cx.rotate(a); cx.fillStyle = '#ffd45a'; cx.strokeStyle = 'rgba(12,16,32,.8)'; cx.lineWidth = 3; cx.beginPath(); cx.moveTo(13, 0); cx.lineTo(-8, -10); cx.lineTo(-3, 0); cx.lineTo(-8, 10); cx.closePath(); cx.stroke(); cx.fill(); cx.restore();
   }
   for (const o of [h,...game.others || []]) {
@@ -442,12 +445,22 @@ function hud(dt) {
       bar(W/2-w/2,y+15,w,6,Math.min(1,(boss.t0-boss.t)/(boss.t0-.2)),'#ff9348');
     const breath=boss.st==='wind'?(boss.t<.5?'VÄISTÄ!':LAND?'Väistä kun palkki täyttyy':'Nielu · väistä palkin täyttyessä'):
       boss.st==='rest' && h.gleam?'Valo tarttui · lyö!':'Nielu · odota imaisua';
-    if (!highBar) text(boss.kind==='nielu'?breath:KIND[boss.kind].name||'Hiiden hirvi', W / 2, y - 16, 14, '#d8ffe9', 'center');
+    const counter=boss.opening?(boss.side && (h.x>=boss.x?1:-1)===boss.side?'Vaihda puolta!':'Lyö nyt!'):
+      boss.casts?(boss.side?'Pois punaiselta!':'Ulos kehästä!'):boss.side?'Seuraa terää':'Kehä neidon alle';
+    if (!highBar) text(KIND[boss.kind].ai==='stamp'?counter:boss.kind==='nielu'?breath:KIND[boss.kind].name||'Hiiden hirvi', W / 2, y - 16, 14, '#d8ffe9', 'center');
     bar(W / 2 - w / 2, y, w, 9, boss.hp / boss.maxHp, boss.st === 'stun' ? '#ffd45a' : '#58c98f');
   }
   nums = nums.filter(n => (n.t -= dt) > 0);
   for (const n of nums) { const q = G3D.project(n.x, 2 + (0.8 - n.t) * 1.6, n.z); if (q) { cx.globalAlpha = Math.min(1, n.t * 3); text(n.s, q[0], q[1], 17, n.c, 'center', 800); cx.globalAlpha = 1; } }
-  if (msgT > 0) { msgT -= dt; cx.globalAlpha = Math.min(1, msgT * 2); let s = 21; cx.font = `800 ${s}px system-ui,sans-serif`; while (s > 13 && cx.measureText(msg).width > W - 30) cx.font = `800 ${--s}px system-ui,sans-serif`; text(msg, W / 2, LAND ? H - SAFE.b - 26 : H * (highBar ? 0.65 : 0.3), s, '#ffe9a8', 'center', 800); cx.globalAlpha = 1; }
+  if (msgT > 0) { msgT -= dt; cx.globalAlpha = Math.min(1, msgT * 2); let s = 21; cx.font = `800 ${s}px system-ui,sans-serif`; while (s > 13 && cx.measureText(msg).width > W - 30) cx.font = `800 ${--s}px system-ui,sans-serif`;
+    const lines=[''];
+    for(const word of msg.split(' ')) {
+      if(cx.measureText(lines.at(-1)+' '+word).width>W-30) lines.push('');
+      lines[lines.length-1]+=(lines.at(-1)?' ':'')+word;
+    }
+    const y=LAND?H-SAFE.b-26-(lines.length-1)*(s+3):H*(highBar?.65:.3);
+    lines.forEach((line,i)=>text(line,W/2,y+i*(s+3),s,'#ffe9a8','center',800));
+     cx.globalAlpha = 1; }
   if (stick) { cx.globalAlpha = 0.4; cx.fillStyle = '#fff'; cx.beginPath(); cx.arc(stick.x0, stick.y0, STICK * 1.25, 0, TAU); cx.fill(); cx.globalAlpha = 0.8; cx.beginPath(); cx.arc(stick.x, stick.y, 22, 0, TAU); cx.fill(); cx.globalAlpha = 1; }
   const s = spotNear(game, h);
   for (const b of buttons()) {
