@@ -4694,6 +4694,15 @@ def test_v50_thumb_warnings_and_quiet_time(page):
       try {
         game.foes=[1,2].map(i=>Object.assign(newFoe('susi',h.x+i,h.z),
           {life:i,awake:true,st:'act',t:.2}));
+        const hiddenWolves=G3D.project;
+        G3D.project=x=>x===h.x?[180,270]:[x===h.x+1?159:201,143];
+        for(const f of game.foes) f.st='wind';
+        const [left,right]=FightView.markers(h).marks;
+        if(!right || Math.hypot(left.x-right.x,left.y-right.y)<34 ||
+           [left,right].some(m=>Math.hypot(m.x-180,m.y-270)>100))
+          throw Error('crowded wind-up left the hero');
+        G3D.project=hiddenWolves;
+        for(const f of game.foes) f.st='act';
         const first=FightView.markers(h), [a,b]=first.marks;
         if(first.dodge || !b || Math.hypot(a.x-b.x,a.y-b.y)<34 ||
            Math.max(a.y,b.y)>=H*.75) throw Error('covered leap');
@@ -4725,6 +4734,13 @@ def test_v50_thumb_warnings_and_quiet_time(page):
       if(!Satchel.counts || slim() || !$('tasks').textContent.includes('hankaimet')) throw Error('restore');
       paint(1);
       if(!slim() || FightView.markers(h).marks.length) throw Error('expiry');
+      h.path.danger=true; paint(1);
+      h.path.danger=false; paint(19);
+      $('network').hidden=false; paint(30);
+      $('network').hidden=true; paint(19);
+      if(Satchel.counts || !slim()) throw Error('reconnect carried calm or replayed task');
+      paint(1);
+      if(!Satchel.counts) throw Error('counts missing after reconnect');
     }""")
 
 

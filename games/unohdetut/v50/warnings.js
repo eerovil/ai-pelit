@@ -43,14 +43,17 @@ const FightView=(()=>{
       const {id,sx,sy,old,blocks}=m;
       let {x,y}=m;
       if(m.covered || blocks.length || !free(x,y)) {
-        const base=clamp(sx,left,right);
+        // Separate visible wind-ups beside the hero, not along the controls.
+        const crowded=!m.covered && !blocks.length;
+        const base=clamp(crowded?x:sx,left,right);
         // A clipped elk can be on any edge. Anchor its cue to that edge,
         // below the stun meter, even when no button covers the elk.
         const meterBottom=LAND?(base<SAFE.l+290?133:106):212;
         const limit=m.star?Math.min(bottom,SAFE.t+meterBottom):top;
-        const row=Math.min(m.star?clamp(sy,limit,bottom):bottom,...blocks.map(b=>b.y-b.r-40));
+        const row=crowded?clamp(y,limit,bottom):
+          Math.min(m.star?clamp(sy,limit,bottom):bottom,...blocks.map(b=>b.y-b.r-40));
         let found=false;
-        if(old && free(old.x,old.y) && old.y<=row+8 && Math.abs(old.x-base)<52 &&
+        if(!crowded && old && free(old.x,old.y) && old.y<=row+8 && Math.abs(old.x-base)<52 &&
            (!m.star || (old.y>=limit && old.y>=row-8))) {
           x=old.x; y=old.y; found=true;
         }
@@ -66,7 +69,7 @@ const FightView=(()=>{
         for(let at=row;!found && at>=limit;at-=34) found=scan(at);
         for(let at=limit;!found && at<=bottom;at+=34) found=scan(at);
         if(!found) continue;
-        next.set(id,{x,y,covered:m.covered});
+        if(!crowded) next.set(id,{x,y,covered:m.covered});
       }
       marks.push({id,x,y,star:m.star,angle:Math.atan2(sy-y,sx-x)});
     }
