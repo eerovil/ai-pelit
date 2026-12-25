@@ -1877,10 +1877,12 @@
     wait.innerHTML = '<p>Yhdistetään peliin…</p><button>Peruuta</button>';
     root.appendChild(wait);
     var source, lastRows, message = '';
-    function active() { return shown && !net.on && !quick && wait.open && menu.current(source); }
+    // A setup-only game has no round to abandon. The modal blocks new banner taps.
+    function active() { return shown && !net.on && !quick && wait.open && !document.hidden && (!menu || menu.current(source)); }
     function finish(note) {
       if (!source) return;
-      menu.finish(source);
+      if (menu) menu.finish(source);
+      else clearTimeout(source.timer);
       source = null;
       wait.close();
       flow.cancel();
@@ -1897,10 +1899,13 @@
 
     function eligible(f) { return F.canJoin(f, F.latest(f.game)); }
     function join(f) {
-      if (source) return;
-      var attempt = menu.begin();
+      if (source || F.answeringBanner) return;
+      var attempt = menu ? menu.begin() : {};
       if (!attempt) return;
       source = attempt;
+      if (!menu) attempt.timer = setTimeout(function () {
+        if (source === attempt) finish('Yhteyttä ei saatu. Kokeile uudelleen.');
+      }, 90000);
       takeName();
       wait.showModal();
       F.refresh(true).then(function (state) {
@@ -1952,7 +1957,7 @@
     var F = friendsLib();
     if (!F) return;
     if (!hooked) { hooked = true; F.on(render); }
-    if (root && !drawPlaying && window.AiPelitGameFriends && F.joinFlow)
+    if (root && !drawPlaying && (window.AiPelitGameFriends || GAME === 'kameleontti') && F.joinFlow)
       drawPlaying = playingFriends(F, window.AiPelitGameFriends);
     if (drawPlaying) drawPlaying();
     var want = !!(shown && (net.on || quick || drawPlaying));

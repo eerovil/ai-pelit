@@ -650,6 +650,7 @@
   }
 
   window.AiPelitKaverit = {
+    get answeringBanner() { return busy; },
     joinFlow: joinFlow,
     canJoin: canJoin,
     latest: function (slug) { return versions[slug]; },
