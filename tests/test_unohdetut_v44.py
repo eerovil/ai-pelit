@@ -777,6 +777,11 @@ def test_b1_b2_equipment(site, context, width, height):
       WorldLink.receive(structuredClone(sim.snapshot(player)));
       WorldLink.choose('use0');
     }""")
+    # Existing unread gear belongs in the bag on a fresh page. During the
+    # drop itself the badge now goes straight to the rare sword's detail.
+    p.reload()
+    p.tap("#go")
+    assert not p.is_visible("#treasure")
     p.tap("#bag",timeout=3000)
     assert p.locator(".slots button").count()==3
     assert "Uusi" in p.inner_text('[data-act="item1"]')
