@@ -33,6 +33,7 @@ window.installBallFriends = options => {
   }
   R.on('start', clear).on('lobby', clear).on('leave', clear);
   return Object.assign(friends, {
+    release: options.release,
     // Smooth only between received poses. Restore the exact latest values
     // afterwards so a missing packet never advances the match.
     paint(draw) {

@@ -374,6 +374,7 @@ function endMatch(won) {
   state = 'done';
   matchSound(won);
   turnFriends.finish('Tulos: ' + score.join('–'));
+  turnFriends.release();
   showMenu(won ? 'Voitit ' + score[0] + '–' + score[1] + '! 🏆' : 'Hävisit ' + score[0] + '–' + score[1], won ? 'win' : 'lose');
 }
 

@@ -236,3 +236,23 @@ def test_no_mode_write_or_unconfirmed_replay(site, pilot):
     assert play and h.evaluate("!net.on && !R.inRoom")
     h.evaluate('expire()')
     assert play == h.evaluate('R.soloSession')
+
+
+@pytest.mark.parametrize('game', GAMES)
+def test_friends_and_local_replay_release_controls(site, pilot, game):
+    h, _ = start(site, pilot, game, 'room')
+    football = game == 'jalkapallo'
+    hold = ("held[2]='shoot'; stick.id=1; input.jx=1; input.shootT=10; myCtrl().input.shootDown=true"
+            if football else "held[2]='right'; refresh()")
+    released = ("!Object.keys(held).length && " +
+                ("stick.id===null && !input.jx && input.shootT===-1 && !myCtrl().input.shootDown"
+                 if football else "!input.right"))
+    h.evaluate(hold)
+    h.tap('#ai-pelit-back')
+    h.tap('#ai-pelit-kaverit')
+    assert h.evaluate(released)
+    h.tap('#closeFriends')
+    h.evaluate(hold)
+    finish(h, football)
+    h.tap('#go')
+    assert h.evaluate(released)

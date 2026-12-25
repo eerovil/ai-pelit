@@ -638,6 +638,7 @@ function endMatch() {
   if (a > b) { wins++; level++; } else if (a < b) losses++; else draws++;
   save('taso', level); save('voitot', wins); save('haviot', losses); save('tasapelit', draws);
   turnFriends.finish('Tulos: ' + score.join('–'));
+  turnFriends.release();
   showMenu(a > b ? 'Voitit ' + a + '–' + b + '! 🏆' : a < b ? 'Hävisit ' + a + '–' + b : 'Tasapeli ' + a + '–' + b, a > b ? 'win' : a < b ? 'lose' : 'draw');
 }
 
