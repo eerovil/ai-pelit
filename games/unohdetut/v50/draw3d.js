@@ -1172,7 +1172,20 @@ window.THREE_LIB.then(T => {
   const pool = (n, mk) => Array.from({ length: n }, () => { const m = mk(); m.visible = false; scene.add(m); return m; });
   const flat = (geo, color, op) => layer(new T.Mesh(geo, new T.MeshBasicMaterial({ color, transparent: true, opacity: op, depthWrite: false })), 2);
   const disc = new T.CircleGeometry(1, 32).rotateX(-Math.PI / 2), lane = new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).translate(0, 0, 0.5);
+  // Borders inherit the exact clipped attack footprint, including its end time.
+  function border(parts,width) {
+    return join([-1,1].flatMap(side=>Array.from({length:parts},(_,i)=>
+      [box,'#fff',side*(.5-width/2),.012,(i+.5)/parts,width,.006,(parts===1?1:.6)/parts])));
+  }
+  const wolfEdge=border(8,.045);
+  function edge(parent,geo,color) {
+    const mesh=flat(geo,color,.85);
+    mesh.renderOrder=3;
+    parent.add(mesh);
+    return mesh;
+  }
   const charging=flat(lane,'#ed3328',.21);
+  edge(charging,border(1,.026),'#8f173b');
   const ends=[0,1].map(i=>flat(new T.CircleGeometry(2,20,i?Math.PI:0,Math.PI).rotateX(-Math.PI/2),'#ed3328',.21));
   scene.add(charging,...ends);
   const discs = pool(4, () => flat(disc, '#ff4b3e', 0.35)), fills = pool(4, () => flat(disc, '#ff4b3e', 0.35)), lanes = pool(4, () => flat(lane, '#ff4b3e', 0.35));
@@ -1590,7 +1603,13 @@ window.THREE_LIB.then(T => {
   const arrows=pool(24,()=>new T.Mesh(join([[box,'#ffcf74',0,0,0,.08,.08,1.1],
     [cone,'#edfaff',0,0,.6,.15,.32,.15,Math.PI/2]]),fireMat));
   const runes=pool(24,()=>new T.Mesh(ball,new T.MeshBasicMaterial({color:'#69eeff'})));
-  const shards = pool(8, () => new T.Mesh(join([[cone, '#bdeaff', 0, 0, 0, 0.2, 0.9, 0.2, Math.PI / 2]]), fireMat)), flames = pool(4, () => new T.Mesh(ball, new T.MeshBasicMaterial({ color: '#ff9a3c', toneMapped: false })));
+  const diamond=new T.OctahedronGeometry(1);
+  const iceDart=join([
+    [diamond,'#211955',0,0,0,.2,.14,.45],
+    [diamond,'#64ffff',0,.095,0,.112,.085,.24],
+    ...[-1,1].map(side=>[cone,'#33267c',side*.096,0,-.335,.06,.36,.06,-Math.PI/2,-side*.22])
+  ]);
+  const shards=pool(8,()=>new T.Mesh(iceDart,fireMat)), flames = pool(4, () => new T.Mesh(ball, new T.MeshBasicMaterial({ color: '#ff9a3c', toneMapped: false })));
   const berries = pool(8, () => new T.Mesh(join([[ball, '#d8263b', -0.14, 0.2, 0, 0.17], [ball, '#e8364b', 0.14, 0.2, 0.05, 0.17], [ball, '#c81f33', 0, 0.4, 0, 0.17], [box, '#4c8a4a', 0.05, 0.6, 0, 0.28, 0.05, 0.16]]), solid));
   const N = 90, bits = new T.InstancedMesh(peb, new T.MeshBasicMaterial({ toneMapped: false }), N), bit = Array.from({ length: N }, () => ({ t: 0 }));
   bits.frustumCulled = false; for (let i = 0; i < N; i++) bits.setColorAt(i, new T.Color('#fff')); scene.add(bits);
@@ -1806,7 +1825,9 @@ window.THREE_LIB.then(T => {
     aim.scale=snap ? scale : aim.scale+(scale-aim.scale)*(1-Math.exp(-6*dt));
     const half = Math.tan(cam.fov * Math.PI / 360), dist = aim.scale * Math.max(20, Math.min(30, 12.5 / (2 * half * cam.aspect)));
     const map = AREAS[g.area].map, wide = dist * half * cam.aspect, wx = (map[0]?.length||0) * CELL, m = CELL;
-    const tx = g.area==='maa'?h.x+leadX+(close && !g.q?1:0):wide * 2 > wx - m * 2 ? wx / 2 : clamp(h.x, wide + m * 0.5, wx - wide - m * 0.5), tz = g.area==='maa'?h.z+leadZ+(close && !g.q?1.4:-.6):clamp(h.z - 0.6, 4, map.length * CELL - 4);
+    // 16% of the projected half-height, accounting for the tilted ground plane.
+    const follow=.16*half*dist/(.86-.51*.16*half);
+    const tx = g.area==='maa'?h.x+leadX+(close && !g.q?1:0):wide * 2 > wx - m * 2 ? wx / 2 : clamp(h.x, wide + m * 0.5, wx - wide - m * 0.5), tz = g.area==='maa'?h.z+leadZ+(close && !g.q?1.4:follow):clamp(h.z + follow, 4, map.length * CELL - 4);
     const k = aim.area === g.area && aim.generation===g.generation ? 1 - Math.exp(-7 * dt) : 1; aim.area = g.area; aim.generation=g.generation; aim.x += (tx - aim.x) * k; aim.z += (tz - aim.z) * k;
     shake = Math.max(0, shake - dt); const sh = shake * 0.5;
     const pair=IlpoScene.pair;
@@ -2047,7 +2068,12 @@ window.THREE_LIB.then(T => {
       }
       const w = clamp(1 - f.t / f.t0, 0, 1), r = f.kind==='velka'?14:(KIND[f.kind].ai||f.kind) === 'kanto' ? SLAM : f.move === 'stomp' && KIND[f.kind].boss ? STOMP : 0;
       if (r && di < 4) { discs[di].visible = fills[di].visible = true; discs[di].position.set(f.x, 0.08, f.z); fills[di].position.set(f.x, 0.09, f.z); discs[di].scale.setScalar(r); fills[di++].scale.setScalar(Math.max(0.01, r * w)); }
-      else if ((KIND[f.kind].ai||f.kind) !== 'halla' && li < 4) { const o = lanes[li++], big = KIND[f.kind].boss; o.visible = true; o.position.set(f.x, 0.08, f.z); o.rotation.y = Math.atan2(f.dx, f.dz); o.scale.set(big ? 2.8 : f.kind==='susi'?2.2:1.1, 1, big ? 26 : f.kind==='susi'?Math.min(11*leapTime(f),foeLane(g,f,f.dx,f.dz,11*leapTime(f)).stop):3.8); o.material.opacity = 0.18 + 0.3 * w; }
+      else if ((KIND[f.kind].ai||f.kind) !== 'halla' && li < 4) { const o = lanes[li++], big = KIND[f.kind].boss; o.visible = true;
+        if(f.kind==='susi' && g.chapter===1) {
+          o.userData.edge??=edge(o,wolfEdge,'#ffcb83');
+          o.userData.edge.visible=true;
+        } else if(o.userData.edge) o.userData.edge.visible=false;
+        o.position.set(f.x, 0.08, f.z); o.rotation.y = Math.atan2(f.dx, f.dz); o.scale.set(big ? 2.8 : f.kind==='susi'?2.2:1.1, 1, big ? 26 : f.kind==='susi'?Math.min(11*leapTime(f),foeLane(g,f,f.dx,f.dz,11*leapTime(f)).stop):3.8); o.material.opacity = 0.18 + 0.3 * w; }
     }
     let ai=0,ri=0;
     for(const pool of [arrows,runes]) for(const o of pool) o.visible=false;

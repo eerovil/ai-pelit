@@ -556,19 +556,12 @@ function hud(dt) {
   }
   for (const f of game.foes) if (f.hp < f.maxHp && !KIND[f.kind].boss) { const q = G3D.project(f.x, 2.2, f.z); if (q) bar(q[0] - 18, q[1], 36, 4, f.hp / f.maxHp, '#ff7a5c'); }
   for(const f of game.foes) if(!KIND[f.kind].boss && f.st==='stun') elkLesson(f,h);
-  let dodgeCue=false;
-  // A throw can start beyond either short edge. Point from the hero
-  // throughout the wind-up, even if the source is behind a control.
-  if(game.chapter===1) for(const f of game.foes) {
-    if(f.st!=='wind' || !f.awake || !Land.permits(game,f) ||
-       Math.hypot(f.x-h.x,f.z-h.z)>KIND[f.kind].see) continue;
-    if(f.kind!=='hirvi' && f.t<=.48) dodgeCue=true;
-    const source=G3D.project(f.x,1,f.z),foot=G3D.project(h.x,0,h.z);
-    if(!foot || !source) continue;
-    const angle=Math.atan2(source[1]-foot[1],source[0]-foot[0]);
-    const d=Math.min(68,Math.hypot(source[0]-foot[0],source[1]-foot[1])*.6);
+  const warnings=FightView.markers(h);
+  let dodgeCue=warnings.dodge;
+  for(const {x,y,angle,star} of warnings.marks) {
+    if(star) { text('★',x,y,24,'#ffda55','center'); continue; }
     cx.save();
-    cx.translate(foot[0]+d*Math.cos(angle),foot[1]+d*Math.sin(angle));
+    cx.translate(x,y);
     cx.rotate(angle);
     cx.beginPath(); cx.moveTo(13,0); cx.lineTo(-7,-10); cx.lineTo(-7,10); cx.closePath();
     cx.strokeStyle='#411428'; cx.lineWidth=4; cx.stroke();
