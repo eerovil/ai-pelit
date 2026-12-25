@@ -1424,6 +1424,13 @@
     '#aipr-result.win{color:#3f8a3a}#aipr-result.lose{color:#c4432f}',
     '#aipr-info,#aipr-err{margin:0;font-size:14px;font-weight:600;color:#6a5638;max-width:300px}',
     '#aipr-err{color:#c4432f}',
+    '#aipr-playing{width:min(280px,80vw);margin-top:6px}',
+    '#aipr #aipr-playing ul{display:flex;margin-top:6px;gap:7px}',
+    '#aipr-playing li{justify-content:space-between;text-align:left;padding:7px 10px;overflow-wrap:anywhere}',
+    '#aipr-playing small{display:block;color:#6a5638;font-size:13px;font-weight:500}',
+    '#aipr-playing button{flex:none;font-size:16px;padding:8px 16px;margin-bottom:4px}',
+    '#aipr-wait{border:none;border-radius:16px;background:#f6f1e6;color:#2b2416;padding:10px 24px 24px}',
+    '#aipr-wait::backdrop{background:#21183c88}',
     '#aipr-open{gap:6px;margin-top:6px}',
     '#aipr-rooms{display:flex;flex-direction:column;gap:6px}',
     '#aipr-rooms button{font-size:16px;padding:8px 16px;background:#3f8ad8;box-shadow:0 4px 0 #2a5f99}',
@@ -1635,6 +1642,7 @@
     if (SHELL_MODE) return shellChanged();
     renderVoice();
     if (!root) return;
+    el.err.textContent = net.on ? '' : net.error;
     hookFriends();
     renderPause();
     renderWatch();
@@ -1647,7 +1655,6 @@
     el.join.hidden = net.on;
     el.room.hidden = !net.on;
     el.back.textContent = net.on ? 'Poistu huoneesta' : 'Takaisin';
-    el.err.textContent = net.on ? '' : net.error;
     if (!net.on) { var a = awayRound(); el.again.hidden = !a; if (a) el.again.textContent = '↩ Palaa kierrokseen ' + a.code; return renderList(); }
     if (el.code.textContent !== net.code) el.code.textContent = net.code;
     el.result.textContent = net.result;
@@ -1858,14 +1865,97 @@
     });
     el.invNone.textContent = left.length ? '' : 'Kaikki kaverisi ovat jo tässä huoneessa.';
   }
-  // Read the friends while the room screen shows a room, every 10 s; and draw again when
-  // kaverit.js has loaded or has news.
-  var watchingFriends = false, hooked = false;
+  // Only games with the Pelit friends menu opt into joining from the room screen.
+  function playingFriends(F, menu) {
+    var section = document.createElement('div'), list = document.createElement('ul');
+    section.id = 'aipr-playing';
+    section.innerHTML = '<p class="small"><b>Pelaavat kaverit</b></p>';
+    section.appendChild(list);
+    el.join.insertBefore(section, el.open);
+    var wait = document.createElement('dialog');
+    wait.id = 'aipr-wait';
+    wait.innerHTML = '<p>Yhdistetään peliin…</p><button>Peruuta</button>';
+    root.appendChild(wait);
+    var source, lastRows, message = '';
+    function active() { return shown && !net.on && !quick && wait.open && menu.current(source); }
+    function finish(note) {
+      if (!source) return;
+      menu.finish(source);
+      source = null;
+      wait.close();
+      flow.cancel();
+      el.err.textContent = message = note || '';
+      if (message) el.err.scrollIntoView({block:'nearest'});
+    }
+    var flow = F.joinFlow(active, function (note) { if (note) finish(note); }, draw);
+    wait.querySelector('button').onclick = function () { finish(); };
+    wait.oncancel = function () { finish(); };
+    window.addEventListener('pagehide', function () { finish(); });
+    window.addEventListener('offline', draw);
+    window.addEventListener('online', function () { if (shown && !net.on) F.refresh(); });
+    document.addEventListener('visibilitychange', function () { if (document.hidden) finish(); });
+
+    function eligible(f) { return F.canJoin(f, F.latest(f.game)); }
+    function join(f) {
+      if (source) return;
+      var attempt = menu.begin();
+      if (!attempt) return;
+      source = attempt;
+      takeName();
+      wait.showModal();
+      F.refresh(true).then(function (state) {
+        if (source !== attempt) return;
+        var target = state && state.friends.find(function (p) {
+          return p.pid === f.pid && p.game === f.game && p.version === f.version &&
+            p.solo === f.solo && (p.solo || p.room === f.room);
+        });
+        if (!active() || !target || !eligible(target)) return finish('Peliin ei pääse. Yritä uudelleen.');
+        // The shared watch owns the deadline from here, as in the Pelit menu.
+        clearTimeout(attempt.timer);
+        flow.start(target);
+      });
+    }
+    function draw() {
+      if (source && (!active() || !navigator.onLine)) finish();
+      if (!shown || net.on || quick) { message = ''; return; }
+      flow.check();
+      if (message) el.err.textContent = message;
+      var rows = navigator.onLine && F.state ? F.state.friends.filter(function (f) { return f.now && f.game; }) : [];
+      var key = JSON.stringify(rows.map(function (f) {
+        return [f.pid, f.name, F.doing(f), f.game, f.version, f.solo, f.room, eligible(f)];
+      }));
+      if (key === lastRows) return;
+      lastRows = key;
+      section.hidden = !rows.length;
+      list.replaceChildren();
+      rows.forEach(function (f) {
+        var row = document.createElement('li'), label = document.createElement('span');
+        label.textContent = f.name;
+        var game = document.createElement('small');
+        game.textContent = F.doing(f);
+        label.appendChild(game);
+        row.appendChild(label);
+        if (eligible(f)) {
+          var button = document.createElement('button');
+          button.textContent = 'Liity';
+          button.onclick = function () { join(f); };
+          row.appendChild(button);
+        }
+        list.appendChild(row);
+      });
+    }
+    return draw;
+  }
+
+  var watchingFriends = false, hooked = false, drawPlaying;
   function hookFriends() {
     var F = friendsLib();
     if (!F) return;
     if (!hooked) { hooked = true; F.on(render); }
-    var want = !!(shown && (net.on || quick));
+    if (root && !drawPlaying && window.AiPelitGameFriends && F.joinFlow)
+      drawPlaying = playingFriends(F, window.AiPelitGameFriends);
+    if (drawPlaying) drawPlaying();
+    var want = !!(shown && (net.on || quick || drawPlaying));
     if (want !== watchingFriends) { watchingFriends = want; F.watch(want); }
   }
   window.addEventListener('aipelitkaverit', function () { hookFriends(); render(); });
