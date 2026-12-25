@@ -1,5 +1,6 @@
 """Private solo viewing and explicit handoff of the host's world (#987)."""
 import shutil
+import json
 
 import pytest
 
@@ -259,3 +260,44 @@ def test_bad_newest_expedition_cannot_overwrite_legacy(site, context):
     h.wait_for_function("document.querySelector('#menuText').textContent.includes('ei voitu avata')")
     assert h.evaluate('!G.s && localStorage.getItem(SAVE15)==="{}"')
     assert h.evaluate("JSON.parse(localStorage.getItem(KEY+'peli'))") == save_with()
+
+
+def test_interrupted_lab_start(site, pilot):
+    relay = pilot[1].relay
+    deliver = relay.message
+    held, sent = [], []
+
+    def interrupt(room, me, text):
+        if me == room["host"] and text.startswith("{"):
+            kind = json.loads(text)["t"]
+            sent.append(kind)
+            if kind == "_start":
+                held.append((room, me, text))
+                return
+        deliver(room, me, text)
+
+    relay.message = interrupt
+    h, g = watch(site, pilot, 'last-signal')
+    lab(h)
+    h.evaluate('G.s.day=9')
+    h.tap('text=Jaa tallennettu retki')
+    start = h.locator('#shareWorld button').last
+    start.wait_for()
+    checkpoint = h.evaluate('localStorage.getItem(SAVE15)')
+    assert json.loads(checkpoint)['day'] == 9
+    h.evaluate('''() => {
+        const send = WebSocket.prototype.send;
+        WebSocket.prototype.send = function(text) {
+            if (text.startsWith('{') && JSON.parse(text).t === '_start') window.startSent = true;
+            return send.call(this, text);
+        };
+    }''')
+    start.evaluate('button=>{button.click(); button.click()}')
+    h.wait_for_function('window.startSent && document.querySelector("#shareWorld button:last-child").disabled')
+    # A returned peers message with the pending start is not a commit.
+    assert g.evaluate('!G.s && AiPelitRooms.watching')
+    h.tap('#shareWorld button:first-of-type')
+    assert len(held) == sent.count('_share') == 1
+    assert 'pic' in sent and not {'s', 'sp', 'f'}.intersection(sent)
+    assert h.evaluate('!!R.soloSession && !net && !worldSave.busy && G.s.day===9')
+    assert h.evaluate('localStorage.getItem(SAVE15)') == checkpoint
