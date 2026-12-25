@@ -12,9 +12,12 @@ window.watchWorld = (canvas, labels, release, redraw) => {
       transform:none;max-width:calc(100vw - 90px);overflow-wrap:anywhere;
     }
     body:has(#worldPreview:not([hidden])) #aipr-watch.me small {display:none}
-    #aipr-watch.host {top:calc(env(safe-area-inset-top,0px) + 104px)}
+    #shareWorld button {min-height:44px;padding:8px 12px;font:700 16px system-ui;border:0;border-radius:9px;color:white;background:#254662}
+    #shareWorld button:last-child {color:#172538;background:#ffd65a}
+    body #aipr-watch.host {top:calc(env(safe-area-inset-top,0px) + 110px)}
+    body:has(#sonarMsg) #aipr-watch.host {top:calc(env(safe-area-inset-top,0px) + 164px)}
     @media (orientation:landscape) {
-      #aipr-watch.host {left:8px;transform:none;max-width:26vw;overflow-wrap:anywhere}
+      body #aipr-watch.host {left:8px;transform:none;max-width:26vw;overflow-wrap:anywhere}
     }`;
   document.head.append(layout);
   const panel = document.createElement('div');
