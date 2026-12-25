@@ -288,6 +288,13 @@ def test_a_round_with_friends_shows_each_from_behind_their_own_player(site, brow
     # The host's own figure and, close by at the base, the counting friend's.
     host.evaluate("Object.assign(player, { x: seeker.x + 1.2, y: seeker.y + 1.2 }); player.a = Math.atan2(-1, -1)")
     host.wait_for_function("[...G3D.rigs].filter(([, g]) => g.man.visible).some(([p]) => p === seeker)")
+    # A phone that only watches this guest moves nobody itself: it follows where the host says the guest is.
+    host.evaluate("startSeek()")
+    aino.wait_for_function("phase === 'seek'")
+    aino.evaluate("Object.defineProperty(R, 'watching', { get: () => true }); player.x = 1; player.y = 1")
+    aino.wait_for_function("Math.hypot(player.x - 1, player.y - 1) > 2")
+    frames(aino)
+    assert aino.evaluate(where)
     errors = [e for p in (host, aino) for e in p.errors]
     assert not errors, errors
     for p in (host, aino):

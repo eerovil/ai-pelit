@@ -23,11 +23,16 @@ const topOf = s => s.k in TALL ? TALL[s.k][0] + TALL[s.k][1] : 99;
 
 // ---------- The camera: behind the player, looking the way they look ----------
 const BACK = 3.6, EYE = 2.15, HEAD = 1.2, CLEAR = 0.25;
-// How far back the camera can go before something solid stands between it and the player's head.
+// How far back the camera can go before something solid stands between it and the player's head. The
+// thin post at the base does not stop it: it turns see-through (draw()), as every chase ends there.
 function wayBack(p, dx, dz) {
+  let t = openBack(p, dx, dz);
+  while (t > 0.3 && Math.hypot(p.x - dx * t - BASE.x, p.y - dz * t - BASE.y) < BASE_POLE + CLEAR) t -= 0.08;
+  return t;
+}
+function openBack(p, dx, dz) {
   for (let t = 0.3; t < BACK; t += 0.08) {
     const px = p.x - dx * t, pz = p.y - dz * t, h = HEAD + (EYE - HEAD) * t / BACK;
-    if (Math.hypot(px - BASE.x, pz - BASE.y) < BASE_POLE + CLEAR) return t - 0.08;
     for (const s of SOLIDS) {
       if (h > topOf(s)) continue;
       if (s.r ? Math.hypot(px - s.x, pz - s.y) < s.r + CLEAR
@@ -189,7 +194,7 @@ window.THREE_LIB.then(T => {
   }
 
   // ---------- A map ----------
-  let shown = '', yard = null, bushes = [];
+  let shown = '', yard = null, seeThrough = [];
   const flat = new T.MeshLambertMaterial({ color: '#ffffff' }), leafy = new T.MeshLambertMaterial({ vertexColors: true, transparent: true });
   function groundPicture() {
     const cv = document.createElement('canvas'), k = 26, g = cv.getContext('2d'), r = rng(7);
@@ -203,7 +208,7 @@ window.THREE_LIB.then(T => {
   }
   function build() {
     if (yard) { scene.remove(yard); yard.traverse(m => { if (m.isMesh) { m.geometry.dispose(); if (m.material !== paint && m.material !== flat) { m.material.map?.dispose(); m.material.dispose(); } } }); }
-    shown = mapId; yard = new T.Group(); scene.add(yard); bushes = [];
+    shown = mapId; yard = new T.Group(); scene.add(yard); seeThrough = [];
     const parts = [], r = rng(40 + WW + WH);
     const put = (geo, color, at, size, rot) => parts.push({ geo: GEO[geo], color, at, size, rot }), box = (c, x, y, z, w, h, d) => put('box', c, [x, y, z], [w, h, d]);
     for (const s of SOLIDS) solidParts(s, put, box);
@@ -222,19 +227,20 @@ window.THREE_LIB.then(T => {
       if (solidNear(px, pz, 0.2)) continue;
       if (i % 4) put('cone', '#4f8f3a', [px, 0.09, pz], [0.05, 0.2, 0.05]); else { put('cyl', '#4f8f3a', [px, 0.08, pz], [0.012, 0.16, 0.012]); put('ball', ['#ffffff', '#f2c94c', '#e88ab0'][i % 3], [px, 0.18, pz], [0.055, 0.035, 0.055]); }
     }
-    // The post where a round starts.
-    put('cyl', '#7a4e2a', [BASE.x, 1.1, BASE.y], [BASE_POLE * 0.8, 2.2, BASE_POLE * 0.8]); put('ball', '#e3bd3c', [BASE.x, 2.3, BASE.y], [0.2, 0.2, 0.2]); put('cyl', '#f4f1ea', [BASE.x, 1.5, BASE.y], [BASE_POLE * 0.84, 0.25, BASE_POLE * 0.84]);
     const all = new T.Mesh(fuse(parts), paint); all.castShadow = all.receiveShadow = true;
     const ground = new T.Mesh(new T.PlaneGeometry(WW, WH), new T.MeshLambertMaterial({ map: groundPicture() }));
     ground.rotation.x = -Math.PI / 2; ground.position.set(WW / 2, 0, WH / 2); ground.receiveShadow = true;
     flat.color.set(MAP.ground).multiplyScalar(0.72);
     const outside = new T.Mesh(new T.PlaneGeometry(400, 400), flat); outside.rotation.x = -Math.PI / 2; outside.position.set(WW / 2, -0.06, WH / 2);
     yard.add(all, ground, outside);
+    const fading = (ps, b) => { const m = new T.Mesh(fuse(ps), leafy.clone()); m.position.set(b.x, 0, b.y); m.castShadow = m.receiveShadow = true; m.userData.b = b; yard.add(m); seeThrough.push(m); };
+    // The post where a round starts.
+    fading([{ geo: GEO.cyl, color: '#7a4e2a', at: [0, 1.1, 0], size: [BASE_POLE * 0.8, 2.2, BASE_POLE * 0.8] }, { geo: GEO.ball, color: '#e3bd3c', at: [0, 2.3, 0], size: [0.2, 0.2, 0.2] },
+      { geo: GEO.cyl, color: '#f4f1ea', at: [0, 1.5, 0], size: [BASE_POLE * 0.84, 0.25, BASE_POLE * 0.84] }], { x: BASE.x, y: BASE.y, r: BASE_POLE });
     for (const b of BUSHES) {
       const ps = [{ geo: GEO.ball, color: '#56a845', at: [0, 0.95, 0], size: [b.r * 0.6, 0.7, b.r * 0.6] }];
       for (let i = 0; i < 8; i++) { const a = i / 8 * TAU; ps.push({ geo: GEO.ball, color: i % 2 ? '#3d8a33' : '#479a3b', at: [Math.cos(a) * b.r * 0.55, 0.62 + i % 3 * 0.12, Math.sin(a) * b.r * 0.55], size: [b.r * 0.48, 0.72, b.r * 0.48] }); }
-      const m = new T.Mesh(fuse(ps), leafy.clone()); m.position.set(b.x, 0, b.y); m.castShadow = m.receiveShadow = true; m.userData.b = b;
-      yard.add(m); bushes.push(m);
+      fading(ps, b);
     }
   }
   const clear = (c, o) => new T.MeshBasicMaterial({ color: c, transparent: true, opacity: o, depthWrite: false, side: T.DoubleSide });
@@ -341,8 +347,8 @@ window.THREE_LIB.then(T => {
     }
     reach.visible = mode === 'kirkkis'; reach.position.set(BASE.x, 0, BASE.y);
     mine.position.set(player.x, 0.03, player.y); mine.visible = seen.includes(player);
-    // A bush lets one see through while the player is in it or it stands before the camera.
-    for (const m of bushes) {
+    // A bush, and the post, let one see through while the player is in it or it stands before the camera.
+    for (const m of seeThrough) {
       const b = m.userData.b, t = clamp((player.x - b.x) * dx + (player.y - b.y) * dz, 0, back);
       const near = Math.hypot(player.x - dx * t - b.x, player.y - dz * t - b.y) < b.r + 0.15, to = near ? 0.38 : 1;
       m.material.opacity += (to - m.material.opacity) * (snap ? 1 : Math.min(1, dt * 9)); m.material.depthWrite = m.material.opacity > 0.9;
