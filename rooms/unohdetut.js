@@ -1,21 +1,21 @@
 // One simulation per world. The private save key never appears in a snapshot.
-import '../games/unohdetut/v31/chapter1.js';
-import '../games/unohdetut/v31/chapters.js';
-import '../games/unohdetut/v31/chapter2.js';
-import '../games/unohdetut/v31/chapter3.js';
-import '../games/unohdetut/v31/chapter4.js';
-import '../games/unohdetut/v31/chapter5.js';
-import '../games/unohdetut/v31/chapter6.js';
-import '../games/unohdetut/v31/chapter7.js';
-import '../games/unohdetut/v31/chapter8.js';
-import '../games/unohdetut/v31/chapter9.js';
-import '../games/unohdetut/v31/chapter10.js';
-import "../games/unohdetut/v31/chapter11.js";
-import '../games/unohdetut/v31/chapter12.js';
-import '../games/unohdetut/v31/world.js';
-import "../games/unohdetut/v31/land.js";
-import '../games/unohdetut/v31/path.js';
-import '../games/unohdetut/v31/foes.js';
+import '../games/unohdetut/v32/chapter1.js';
+import '../games/unohdetut/v32/chapters.js';
+import '../games/unohdetut/v32/chapter2.js';
+import '../games/unohdetut/v32/chapter3.js';
+import '../games/unohdetut/v32/chapter4.js';
+import '../games/unohdetut/v32/chapter5.js';
+import '../games/unohdetut/v32/chapter6.js';
+import '../games/unohdetut/v32/chapter7.js';
+import '../games/unohdetut/v32/chapter8.js';
+import '../games/unohdetut/v32/chapter9.js';
+import '../games/unohdetut/v32/chapter10.js';
+import "../games/unohdetut/v32/chapter11.js";
+import '../games/unohdetut/v32/chapter12.js';
+import '../games/unohdetut/v32/world.js';
+import "../games/unohdetut/v32/land.js";
+import '../games/unohdetut/v32/path.js';
+import '../games/unohdetut/v32/foes.js';
 
 export class SharedWorld {
   constructor(storage, transaction=fn=>fn()) {
@@ -86,7 +86,7 @@ export class SharedWorld {
     if (!g || !current && (g.chapter!==1 || AREAS[g.area].chapter)) return null;
     g.sampo=sampo; g.through=through;
     if(!river && g.chapter>=4 || !sampo && g.chapter>=5 || g.chapter>through) { admit(g,true); return null; }
-    g.jobs=client===17 || client===19 || client===21 || client===22;
+    g.jobs=client===17 || client===19 || client===21 || client===22 || client===23;
     g.exploring=g.jobs || client===8 || client===10;
     if(g.exploring) client=7; // v8 uses the continuous-land movement protocol.
     g.client=client;
@@ -699,7 +699,7 @@ export class SharedWorld {
       if(cast && h.action===-2) this.light(a,p,cast[1],cast[2]);
       // Only the start interrupts attacks. Later presses can arrive before the roll ends.
       const rolled=g.fx.slice(start).some(f=>f[0]==='dodge');
-      if(g.chapter===5 || g.chapter===6) {
+      if(g.chapter>=5 && g.chapter<=8) {
         p.bound=rolled;
         p.reaped=g.fx.slice(start).some(e=>e[0]==='swing');
       }
@@ -723,7 +723,7 @@ export class SharedWorld {
         }
       }
     }
-    for(const n of [5,6]) {
+    for(const n of [5,6,7,8]) {
       const workers=people.filter(p=>p.g.chapter===n && p.g.q===1);
       if(workers.length) Chapters.get(n).resolve(workers,(group,apply)=>this.together(group,apply),this.clock);
     }
@@ -766,6 +766,13 @@ export class SharedWorld {
         skaters.includes(p) && Chapters.get(11).contact(p,this.clock,s.x,s.z,.25);
     };
     stepShots(a,dt);
+    for(const f of a.foes) if(f.counter) {
+      f.hp-=f.counter;
+      f.hurt=.18;
+      a.fx.push(['hit',f.x,f.z,f.counter,false]);
+      delete f.opening;
+      delete f.counter;
+    }
     delete a.contactShot;
     if(skaters.length) {
       const lake=Chapters.get(11);
@@ -873,7 +880,7 @@ export class SharedWorld {
     return {...timing,result:p.result,t:this.clock,area:g.area,save:pack(g),down:g.down,
       hero:{...p.h,id:'me',path:{...Saga.view(p.h.path,g.chapter||1),danger:this.fighting(p)}},others,
       lights:a.lights.filter(nearby).map(({id,x,z,start,end})=>({id,x,z,start,end})),
-      foes:a.foes.filter(nearby),shots:a.shots.filter(nearby).map(({owner,step,cue,access,pierced,...s})=>g.client>=6 && owner===p.key ? {...s,cue} : {...s,shot:access && cue && access.session+"."+cue}),drops:a.drops.filter(nearby),fx:g.fx.splice(0)};
+      foes:a.foes.filter(nearby).map(f=>f.opening && !f.counters.has(p.h)?{...f,opening:false}:f),shots:a.shots.filter(nearby).map(({owner,step,cue,access,pierced,...s})=>g.client>=6 && owner===p.key ? {...s,cue} : {...s,shot:access && cue && access.session+"."+cue}),drops:a.drops.filter(nearby),fx:g.fx.splice(0)};
   }
 }
 
@@ -1037,10 +1044,10 @@ export class WorldSession {
     if (!Number.isSafeInteger(m.seq) || m.seq<1) return this.drop(ws,4003,'sequence');
     s.active=now;
     if (!s.p) {
-      if (m.v!==22) return this.drop(ws,4002,'version');
+      if (m.v!==23) return this.drop(ws,4002,'version');
       if(m.probe===true && !s.probed) {
         s.probed=true;
-        ws.send(JSON.stringify({version:22,...(m.through>=6 && Chapters.atlas.has(m.through)?{through:m.through}:{}),...(m.sampo?{sampo:true}:{})}));
+        ws.send(JSON.stringify({version:23,...(m.through>=6 && Chapters.atlas.has(m.through)?{through:m.through}:{}),...(m.sampo?{sampo:true}:{})}));
         return;
       }
       if (typeof m.key!=='string' || !/^[a-f0-9]{32}$/.test(m.key)) return this.drop(ws,4003,'key');

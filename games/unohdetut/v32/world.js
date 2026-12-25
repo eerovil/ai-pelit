@@ -237,6 +237,18 @@ function hurtFoe(g, f, dmg, dx, dz, push, owner, step, cue, chapter, hunts, shot
   if (f.hp<=0 && f.kind!=='nielu' && KIND[f.kind].ai!=='mill') return;
   if(KIND[f.kind].ai==='mill' && f.st!=='stun') return;
   const k = KIND[f.kind];
+  if(k.ai==='stamp') {
+    const personal=g.personal?.(owner)||g,h=personal.heroes.find(o=>o.id===owner);
+    if(!f.opening || !f.counters?.has(h) || h.hp<=0 || !Land.permits(personal,f) ||
+        Land.boundary(h.x,h.z)!==Land.boundary(f.x0,f.z0) ||
+        shot && (shot.session!==personal.session || shot.generation!==personal.generation) ||
+        k.sweep && (h.x>=f.x?1:-1)===f.side) return;
+    // Keep the link intact through the rest of this slice for simultaneous
+    // arrows, strikes and spells. All contributors get credit, one link falls.
+    g.credit?.(f,owner,step,chapter??personal.chapter,hunts);
+    f.counter=Math.min(f.hp,Math.ceil(f.maxHp/15));
+    return;
+  }
   if(f.kind==='nielu') {
     const h=(g.personal?.(owner)||g).heroes.find(o=>o.id===owner);
     if(!h?.gleam || f.st!=='rest' || shot && (!shot.gleam ||

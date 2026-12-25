@@ -920,6 +920,14 @@ window.THREE_LIB.then(T => {
   const spring=join([[ball,'#1782ac',0,.1,0,1.55,.3,1.55],[ball,'#70ffff',0,.7,0,.8,1.8,.8]]);
   const skiff=join([[ball,'#703327',0,.4,0,1.65,.45,.82],[box,'#f9b85c',0,.76,0,2.5,.17,1.1],
     [rod,'#4e2319',0,1.8,0,.07,2.2,.07],[box,'#ffeee1',.58,2.2,0,1.08,1.2,.09]]);
+  const shutter=join([[box,'#682c26',0,1,0,1.8,2,.34],[cone,'#ed9236',0,2.4,0,1.55,1,1],
+    ...[-1,1].map(d=>[box,'#e1a533',d*.82,1,.2,.17,2,.16]),
+    [box,'#ffdc67',0,1,.24,1.9,.26,.12],[ball,'#ffe493',0,1,.42,.4,.4,.22]]);
+  const anvil=join([[box,'#345066',0,.52,0,1.7,1,1.2],[box,'#aacbdf',0,1.1,0,2.4,.4,1.5],
+    [box,'#ffb739',0,1.34,0,.24,.1,1.55],[rod,'#ac6034',0,2,0,.11,1.4,.11,0,0,-.6],
+    [box,'#ffdb6e',.38,2.56,0,1,.55,.5,0,0,-.6]]);
+  const frost=join([-1,0,1].map(d=>[cone,d?'#80dfff':'#cfffff',d*.68,.95,0,.76,2.5,.76,0,0,-d*.42]));
+  const gates=pool(4,()=>new T.Mesh(shutter,solid));
   const supplies=[wheat,spring,skiff,skiff,skiff,skiff,skiff].map(geo=>pool(1,()=>new T.Mesh(geo,solid))[0]);
   const [danger,blade]=pool(2,()=>flat(lane,'#ff3022',.46));
   blade.material.color.set('#ffed87');
@@ -963,6 +971,7 @@ window.THREE_LIB.then(T => {
     [ball,'white',d*.26,.11,d*.21,.19,.04,.39],
     [ball,'white',d*.26,.11,d*.21+.46,.17,.04,.15]
   ])),fireMat));
+  const threshold=pool(1,()=>flat(lightEdge,'#ffe056',1))[0];
   const ripples=pool(5,()=>flat(lightEdge,'white',1));
   const wake=pool(1,()=>flat(lane,'#1c1027',.85))[0];
   function river(g,h,now,region) {
@@ -1371,11 +1380,26 @@ window.THREE_LIB.then(T => {
     });
     [marks, discs, fills, lanes].forEach(p => p.forEach(o => { o.visible = false; }));
     for(const o of supplies) o.visible=false;
+    threshold.visible=false;
+    for(const o of gates) o.visible=false;
     const journey=Chapters.loaded.get(g.chapter);
     if(journey?.scene?.(g)) {
       const grain=g.chapter===5,points=journey.next(g);
       for(const [i,p] of points.entries()) {
         if(Math.hypot(h.x-p.x,h.z-p.z)>22) continue;
+        if(g.chapter>=7) {
+          const s=journey.scene(g),o=gates[i];
+          o.geometry=g.chapter===7?shutter:s.pattern[s.points.indexOf(p)]==='~'?frost:anvil;
+          o.visible=true;
+          o.position.set(p.x,.08,p.z);
+          o.rotation.y=g.chapter===7 && h.cut?1.15:0;
+          if(h.cut && (s.lock==='knock' || g.chapter===8)) {
+            threshold.visible=true;
+            threshold.position.set(p.x-(g.chapter===8?h.cut*1.1:0),.14,p.z);
+            threshold.scale.setScalar(g.chapter===8?.22:4/3);
+          }
+          continue;
+        }
         const ice=journey.scene(g).ice;
         const o=supplies[grain?0:h.water || ice?2+i:1];
         o.visible=true;

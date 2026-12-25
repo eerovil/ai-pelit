@@ -105,7 +105,7 @@ const Chapters=(()=>{
   }
   // Only whole scenes go in the save. A stroke, a sip and a marked boat
   // belong to the current session, not to the inventory or the terrain.
-  function journey(n,sections,spots) {
+  function journey(n,sections,spots,craft) {
     const grain=n===5;
     for(const s of sections) {
       const [x,z]=atlas.get(n).land[s.land];
@@ -120,6 +120,7 @@ const Chapters=(()=>{
       const s=scene(g);
       if(!s) return [];
       const h=g.heroes[0], done=h.bundle||0;
+      if(craft) return craft.next(s,h,done);
       if(grain) return [s.points[done]];
       // A spring and four crews. Players may choose either shore first.
       if(!s.ice && !h.water) return [s.points[0]];
@@ -132,6 +133,7 @@ const Chapters=(()=>{
     function caption(g) {
       const s=scene(g),h=g.heroes[0];
       if(!s) return;
+      if(craft) return craft.caption(s,h,aim(g));
       if(grain) {
         const i=h.bundle||0;
         const task=i===s.points.length-1?'Sido · väistä':
@@ -152,12 +154,20 @@ const Chapters=(()=>{
     }
     function work(p) {
       const {g,h,origin}=p,s=scene(g);
-      if(!s || !origin || p.menu || h.hp<=0 || Land.here(g)!==n+':'+s.land) return;
+      if(!s || !origin || p.menu || p.paused || h.hp<=0 || Land.here(g)!==n+':'+s.land) {
+        if(craft) delete h.cut;
+        return;
+      }
       const dx=h.x-origin.x,dz=h.z-origin.z;
       const contact=o=>{
         const t=clamp(((o.x-origin.x)*dx+(o.z-origin.z)*dz)/(dx*dx+dz*dz||1),0,1);
         return Math.hypot(origin.x+dx*t-o.x,origin.z+dz*t-o.z)<1.9;
       };
+      if(craft) {
+        const i=craft.act(s,p,contact);
+        if(i!==undefined) return {p,s,i,done:h.bundle||0};
+        return;
+      }
       const target=next(g).find(contact);
       if(!target) return;
       const i=s.points.indexOf(target);
@@ -205,12 +215,13 @@ const Chapters=(()=>{
           h.bundle=i+1;
           if(h.bundle<s.points.length) continue;
         } else {
-          if(!s.ice && !action.previous) h.water--;
+          if(!craft && !s.ice && !action.previous) h.water--;
           // Share the crews already served when two active routes meet.
           h.bundle=action.done|1<<i;
           for(const a of actions) if(partners(action,a) && !(action.previous && a.previous))
             h.bundle|=a.done|1<<a.i;
-          if(h.bundle!==(1<<s.points.length)-(s.ice?1:2)) continue;
+          if(craft && (!action.previous || h.bundle!==action.done)) craft.clear(h);
+          if(h.bundle!==(1<<s.points.length)-(craft || s.ice?1:2)) continue;
         }
         finished.push(p);
       }
@@ -226,7 +237,7 @@ const Chapters=(()=>{
     return {sections,scene,ready,next,aim,caption,heard,resolve};
   }
   function validMill({chapter,step,mill,sun,field}) {
-    if(field!==undefined && (chapter!==5 && chapter!==6 || step!==1 || !Number.isInteger(field) ||
+    if(field!==undefined && (![5,6,7,8].includes(chapter) || step!==1 || !Number.isInteger(field) ||
         field<1 || field>(get(chapter)?.sections.length??Infinity))) return false;
     if(chapter===12 && (!Number.isInteger(step) || step<0 || step>18)) return false;
     const morning=chapter>12 || chapter===12 && step===18;
