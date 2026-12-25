@@ -251,7 +251,9 @@ const FOE = {
   hirvi(g, f, h, d, ux, uz, dt, k) {
     if (!f.half && f.hp < k.hp / 2) {
       f.half = true; g.fx.push(['rage', f.x, f.z]);
-      for (const s of [-1, 1]) { const w = newFoe(k.summon||'susi', f.x, f.z,f.chapter); walk(g, w, s * 5, 2, 0.5); w.awake = true; w.st = 'chase'; w.t = 1; g.foes.push(w); }
+      for (const s of [-1, 1]) { const w = newFoe(k.summon||'susi', f.x, f.z,f.chapter); walk(g, w, s * 5, 2, 0.5); w.awake = true; w.st = 'chase'; w.t = 1; g.foes.push(w);
+        if(f.kind==='hirvi') (g.elkPack??=new WeakMap()).set(w,f);
+      }
     }
     const fast = f.half ? 0.78 : 1;
     if (f.st === 'chase') {

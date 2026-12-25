@@ -235,15 +235,13 @@ function heard(g, id) {
   }
 }
 const NAME_FOUND = [
-  'Hirvi hajoaa lahopuuksi ja oksiksi. Sen sisällä hehkuu yksi sana.',
-  'Se on nimi. Sanot sen ääneen: Ilpo.',
-  'Kaukana Hiljalassa syttyy ahjo.',
+  'Löysit nimen! Sanot sen ääneen: Ilpo. Palaa Hiljalan pajalle.',
 ];
 const THE_END = [
   'Sinä yönä laulu kuului taas. Se oli lähempänä.',
   'Aamulla Onnin rantatupa oli tyhjä. Kukaan ei muistanut Onnia.',
   'Paitsi sinä. Ja ehkä Lyyli, joka ei sano mitään.',
-  'Luku 1 päättyy. Hae Ilpolta veneen hankaimet.',
+  'Luku 1 päättyy. Puhu Ilpolle uudelleen, niin saat hankaimet.',
 ];
 
 // The Worker imports these classic scripts as modules.

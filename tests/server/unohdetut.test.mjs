@@ -983,3 +983,80 @@ test('Chapter one resumes at each step and remembers either first neighbour',()=
     assert.equal(join(new SharedWorld(storage),'old',s).g.sword,true);
   }
 });
+
+test('900 A3 only the fallen hero learns to withstand the elk, even across restarts',()=>{
+  Chapters.get(2);
+  const {w,storage,data}=setup();
+  let world=w;
+  function damage(p,source) {
+    Object.assign(p.h,{hp:100,hurt:0});
+    hurtHero(world.place('korpi'),p.h,26,0,0,source);
+    return 100-p.h.hp;
+  }
+  for(const falls of [0,1,2,2]) {
+    const a=join(world,'a',{...save(),elkFalls:2}),b=join(world,'b');
+    const f=world.place('korpi').foes.find(f=>f.kind==='hirvi');
+    assert.equal(damage(b,f),26);
+    assert.equal(damage(a,newFoe('turso',0,0,2)),damage(b,newFoe('turso',0,0,2)));
+    assert.equal(damage(a,f),[26,17,7][falls]);
+    Object.assign(f,{st:'act',move:'charge',awake:true,t:1,dx:1,dz:0});
+    Object.assign(a.h,{x:f.x,z:f.z,hp:1,hurt:0});
+    if(falls===1) {
+      f.hp=300; f.st='chase';
+      world.step(1/60);
+      const wolf=world.place('korpi').foes.at(-1);
+      Object.assign(wolf,{x:a.h.x,z:a.h.z,st:'act',t:.2});
+    }
+    world.step(1/60);
+    assert.ok(a.g.down);
+    assert.equal(data.get('reward:a').rev,Math.min(falls+1,2));
+    assert.equal(data.get('reward:b').rev,0);
+    world=new SharedWorld(storage);
+  }
+  const p=join(world,'c');
+  Object.assign(p.h,{hp:0});
+  world.step(1/60);
+  assert.equal(data.get('reward:c').rev,0);
+  world=new SharedWorld(storage,()=>{throw Error('budget')});
+  const d=join(world,'d'),elk=world.place('korpi').foes.find(f=>f.kind==='hirvi');
+  Object.assign(d.h,{x:elk.x,z:elk.z,hp:1});
+  join(world,'e');
+  Object.assign(elk,{st:'act',move:'charge',awake:true,t:1});
+  assert.throws(()=>world.step(1/60),/budget/);
+  assert.equal(data.get('reward:d').rev,0);
+});
+
+test('900 A3 disconnected rewards preserve help, stale bindings and invalid saves cannot grant it',()=>{
+  const {w,storage,data}=setup();
+  const a=join(w,'a'), area=w.place('korpi');
+  const wolf=newFoe('susi',a.h.x,a.h.z,1);
+  area.credit(wolf,'a',6,1);
+  w.learnElk(a);
+  assert.equal(w.snapshot(a).save.elkFalls,undefined);
+  w.leave('a');
+  w.award(wolf,area);
+  assert.equal(data.get('reward:a').elkFalls,1);
+  const resumed=join(w,'a');
+  assert.equal(resumed.g.elkFalls,1);
+  assert.ok(resumed.h.xp>a.h.xp);
+  assert.throws(()=>w.learnElk(a),/Stale/);
+  const row=data.get('reward:a');
+  for(const elkFalls of [null,-1,3,'1',.5]) {
+    data.set('reward:a',{...row,elkFalls});
+    assert.equal(join(new SharedWorld(storage),'a'),null);
+  }
+  data.delete('reward:a');
+  assert.equal(join(new SharedWorld(storage),'a',row.stats),null);
+});
+
+test('900 A3 an ordinary wolf beside an awake elk does not earn retry help',()=>{
+  const {w,data}=setup();
+  const a=join(w,'a'), area=w.place('korpi');
+  const elk=area.foes.find(f=>f.kind==='hirvi');
+  Object.assign(elk,{awake:true,st:'rest',t:1});
+  Object.assign(a.h,{x:elk.x,z:elk.z,hp:1});
+  area.foes.push(Object.assign(newFoe('susi',elk.x,elk.z,1),{awake:true,st:'act',t:.2}));
+  w.step(1/60);
+  assert.ok(a.g.down);
+  assert.equal(data.get('reward:a').rev,0);
+});
