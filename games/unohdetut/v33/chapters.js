@@ -111,10 +111,13 @@ const Chapters=(()=>{
       const [x,z]=atlas.get(n).land[s.land];
       s.points=s.cells.map(([a,b])=>({x:(x+a+.5)*CELL,z:(z+b+.5)*CELL}));
     }
-    const scene=g=>g.chapter===n && g.q===1 && sections[g.field||0];
+    // Step 2 without a field is a pre-v33 crossing or a finished river.
+    const scene=g=>g.chapter===n && (n===4?g.q===2 && sections[g.field-1]:g.q===1 && sections[g.field||0]);
     const ready=g=>g.field===sections.length;
-    spots[0].active=g=>!scene(g);
-    spots[1].active=g=>g.chapter>n || g.q>1 || ready(g);
+    if(n!==4) {
+      spots[0].active=g=>!scene(g);
+      spots[1].active=g=>g.chapter>n || g.q>1 || ready(g);
+    }
     const helped=h=>h.path.quests[grain?13:15]>=3;
     function next(g) {
       const s=scene(g);
@@ -155,7 +158,7 @@ const Chapters=(()=>{
     function work(p) {
       const {g,h,origin}=p,s=scene(g);
       if(!s || !origin || p.menu || p.paused || h.hp<=0 || Land.here(g)!==n+':'+s.land) {
-        if(craft) delete h.cut;
+        if(craft && n!==4) delete h.cut;
         return;
       }
       const dx=h.x-origin.x,dz=h.z-origin.z;
@@ -228,7 +231,9 @@ const Chapters=(()=>{
       save(finished,p=>{
         const {g,h}=p;
         g.fx.push(['hint',scene(g).line]);
-        g.field=(g.field||0)+1;
+        if(n===4 && ready(g)) delete g.field;
+        else g.field=(g.field||0)+1;
+        if(n===4) delete h.cut;
         delete p.fieldWork;
         delete h.bundle;
         delete h.water;
@@ -237,7 +242,7 @@ const Chapters=(()=>{
     return {sections,scene,ready,next,aim,caption,heard,resolve};
   }
   function validMill({chapter,step,mill,sun,field}) {
-    if(field!==undefined && (![5,6,7,8].includes(chapter) || step!==1 || !Number.isInteger(field) ||
+    if(field!==undefined && (![4,5,6,7,8].includes(chapter) || step!==(chapter===4?2:1) || !Number.isInteger(field) ||
         field<1 || field>(get(chapter)?.sections.length??Infinity))) return false;
     if(chapter===12 && (!Number.isInteger(step) || step<0 || step>18)) return false;
     const morning=chapter>12 || chapter===12 && step===18;

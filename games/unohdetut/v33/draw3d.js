@@ -967,12 +967,12 @@ window.THREE_LIB.then(T => {
       o.position.set(mid(x)+.4*Math.sin(i),.25+.13*Math.cos(i+t*6),mid(-170-20*Math.max(0,u-.2)/.8));
     });
   }
-  const traces=pool(1,()=>new T.Mesh(join([-1,1].flatMap(d=>[
+  const traces=pool(3,()=>new T.Mesh(join([-1,1].flatMap(d=>[
     [ball,'white',d*.26,.11,d*.21,.19,.04,.39],
     [ball,'white',d*.26,.11,d*.21+.46,.17,.04,.15]
   ])),fireMat));
   const threshold=pool(1,()=>flat(lightEdge,'#ffe056',1))[0];
-  const ripples=pool(5,()=>flat(lightEdge,'white',1));
+  const ripples=pool(6,()=>flat(lightEdge,'white',1));
   const wake=pool(1,()=>flat(lane,'#1c1027',.85))[0];
   function river(g,h,now,region) {
     const time=g.serverTime+Math.min(.25,(now-g.received)/1000);
@@ -982,6 +982,7 @@ window.THREE_LIB.then(T => {
       swan.position.set(mid(free?53:60),.1*Math.sin(now*.002),mid(free?-160:-150));
       swan.rotation.y=-1+.23*Math.sin(now*.001);
     }
+    for(const o of traces) o.visible=false;
     const foot=traces[0];
     foot.visible=region==='4:laituri' && g.chapter===4 && g.q===1;
     if(foot.visible) foot.position.set(mid(51),0,mid(-118));
@@ -996,9 +997,17 @@ window.THREE_LIB.then(T => {
       o.scale.setScalar(r/3);
       o.material.color.set(color);
     }
+    if(region==='4:ruoko' && g.chapter===4 && g.field) {
+      for(const [i,p] of Chapters.get(4).next(g).entries()) {
+        const o=traces[i];
+        o.visible=true;
+        o.position.set(p.x,.07,p.z);
+        rim(p,1.42,({a:'#fff9dc',h:'#ff8464',r:'#6ee4ff',t:'#ffd65c'})[p.action]);
+      }
+    }
     if(g.call) {
       rim(g.call,.7,'#250d42');
-      rim(g.call,.6+Math.max(0,g.call.at-time)*2.1,'#ffec92');
+      rim(g.call,.6+Math.max(0,g.call.at-time)*2.1,g.call.at-time<=.52?'#5aff94':'#ffec92');
     }
     if(h.action===-3 && h.wordT>0) rim(h,.7+h.wordT,'#65ffed');
     for(const w of g.waves||[]) {
@@ -1383,7 +1392,7 @@ window.THREE_LIB.then(T => {
     threshold.visible=false;
     for(const o of gates) o.visible=false;
     const journey=Chapters.loaded.get(g.chapter);
-    if(journey?.scene?.(g)) {
+    if(g.chapter!==4 && journey?.scene?.(g)) {
       const grain=g.chapter===5,points=journey.next(g);
       for(const [i,p] of points.entries()) {
         if(Math.hypot(h.x-p.x,h.z-p.z)>22) continue;

@@ -179,7 +179,7 @@ const Satchel=(()=>{
     });
     const scene=story.scene?.(game);
     const invitation=offer?'! '+offer.stake+' · '+offer.reward:'';
-    const task=game.call?(b.special===-3?'Sano VASTAA, kun rengas osuu jalkoihin':'Taidot → Vastaa · valitse sana'):game.seek!==undefined?
+    const task=game.call?(b.special===-3?'Sano VASTAA, kun rengas vihertyy':'Taidot → Vastaa · valitse sana'):game.seek!==undefined?
       Chapters.atlas.get(1+Math.floor(game.seek/3)).errands[game.seek%3]:
       scene?story.caption(game)+(offer?'\n'+invitation:''):offer?invitation:nearby && !spotNear(game,h)?'! '+nearby.text+' · Tehtävät':story.caption?.(game)??story.goals[game.q];
     $('gain').hidden=!free || !announce || msgT>0;
@@ -440,16 +440,38 @@ const Satchel=(()=>{
       const n=AREAS[Land.here(game)].chapter||1;
       const objective=group('◆ '+(story.caption?.(game)??story.goals[game.q]));
       objective.className='story';
-      if((game.chapter===7 || game.chapter===8) && (game.field || game.q>=2)) {
+      const completed=game.chapter===4?(game.field?game.field-1:game.q>=2?story.sections.length:0):
+        (game.chapter===7 || game.chapter===8) && (game.field || game.q>=2 && story.sections.length);
+      if(completed) {
         const log=document.createElement('details'), title=document.createElement('summary');
         title.textContent='Muistot';
         log.append(title);
-        for(const s of story.sections.slice(0,game.field)) {
+        for(const s of story.sections.slice(0,completed)) {
           const line=document.createElement('p');
           line.textContent=s.line;
           log.append(line);
         }
         objective.append(log);
+      }
+      if(game.chapter===4 || game.chapter>4 && n===4) {
+        const names=Chapters.get(4).choir(game);
+        if(!names) group('Laulun tiedot puuttuvat');
+        else if(!names.missing.length) group('Laulu · 8/8 ääntä');
+        else {
+          const box=document.createElement('details'), title=document.createElement('summary');
+          title.textContent='Laulu · '+names.count+'/8 ääntä · Näytä puuttuvat';
+          box.append(title);
+          objective.append(box);
+          for(const {name,index} of names.missing) {
+            const chapter=1+Math.floor(index/3),a=Chapters.atlas.get(chapter);
+            const e=Chapters.loaded.has(chapter) && Saga.tasks(chapter)[index%3];
+            const j=e && Saga.job(e,b,h.lvl);
+            const place=j?.target?a.names[j.target.area.split(':')[1]]:a.name;
+            button(box,'voice'+index,name+' · '+place+' · '+(j?.text||a.errands[index%3]),true,()=>{
+              game.seek=index;close();
+            });
+          }
+        }
       }
       if(game.seek!==undefined) button(group('Seuranta'),'stop','Lopeta seuranta',true,()=>{delete game.seek;last=null;});
       if(game.chapter===9 && game.q || game.chapter>9 && n===9) {
@@ -481,7 +503,7 @@ const Satchel=(()=>{
           return;
         }
         if(j.target?.answer) {
-          box.append('Valitse VASTAA ja lausu se, kun rengas osuu jalkoihin.');
+          box.append('Valitse VASTAA ja lausu se, kun rengas vihertyy.');
           return;
         }
         if(j.target?.glow) {

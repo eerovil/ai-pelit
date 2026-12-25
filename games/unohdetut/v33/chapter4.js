@@ -26,11 +26,11 @@ Chapters.add(4,()=>{
       '~~~..,W..~~~~~~..,,...~~',
       '~~.h,,..~~~~~~~~..,v..~~',
       '~~..,..~~~~~~~~~~.,..~~~',
-      '~~..,.~~~~~~~~~~~.,..~~~',
+      '~~..,.===========.,..~~~',
       '~~~.==~~~~~~~~~~~.==.~~~',
       '~~~.==~~~~~~~~~~~.==.~~~',
       '~~..,,.~~~~~~~~~..,,..~~',
-      '~....,..~~~~~~~..v.,...~',
+      '~....,..=======..v.,...~',
       '~..o.,..~~~~~~~....,.o.~',
       '~~...,,..~~~~~~...,,..~~',
       '~~~...,,,......,,,..~~~~',
@@ -99,8 +99,10 @@ Chapters.add(4,()=>{
     ['sina','Paljonko olen velkaa?'],
     ['tytti','Yhden nimen joka yö. Kunnes kukaan ei muista kysyä.'],
     ['sina','Entä jos joku vastaa?'],
+    ['tytti','Kahdeksan ääntä voi laulaa yhdessä. Tehtävistä näet, ketkä puuttuvat ja mistä etsiä.'],
+    ['tytti','Saat valita lautalla ilman lauluakin. Voit palata myöhemmin.'],
     ['tytti','Kokeile. Valitse Taidoista VASTAA. Seiso valkealla jäljellä.'],
-    ['','Sano VASTAA, kun rengas osuu jalkoihin.']
+    ['','Sano VASTAA, kun rengas vihertyy.']
   ];
   const ferry=[
     ['','Joutsen avaa nokkansa. Sieltä kuuluu Lyylin ääni.'],
@@ -212,9 +214,82 @@ Chapters.add(4,()=>{
       g.fx.push(['crash',f.x,f.z]);
     }
   }
+  // Each reed holds a different fragment. Answer any of the white footprints,
+  // then carry that echo along its own trail before starting another.
+  function verse(first,name,line,...trails) {
+    return {land:'ruoko',first,name,line,trails,cells:trails.map(t=>t[1])};
+  }
+  const verses=[
+    verse('a','Pohjavuoto','Kuulet oman äänesi veneen alta. ”Ota minut sen sijaan.”',
+      ['hr',[8,14],[4,12],[7,15]],
+      ['rh',[12,13],[15,15],[19,12]],
+      ['hr',[18,14],[14,13],[10,15]]),
+    verse('a','Kintaan lanka','Lanka kiristyy ranteesi ympärille. Toinen pää on lapsen kädessä.',
+      ['trh',[5,14],[3,12],[5,9],[7,11]],
+      ['htr',[11,15],[15,13],[18,10],[20,12]],
+      ['rth',[17,13],[13,15],[9,14],[6,12]]),
+    verse('h','Hiljaiset airot','Kaksi airoa, kolme loiskahdusta. Joku ui veneen alla.',
+      ['rtr',[4,10],[7,12],[10,10],[13,10]],
+      ['hth',[18,11],[21,10],[18,8],[15,10]],
+      ['trh',[12,10],[16,10],[19,12],[17,9]]),
+    verse('a','Pinnan alla','Lyylin ääni: ”Päästä irti. Osaan jo uida.”',
+      ['thr',[6,10],[4,8],[3,5],[6,4]],
+      ['rht',[17,10],[19,8],[18,5],[16,3]],
+      ['htr',[11,10],[8,10],[5,9],[4,6]]),
+    verse('r','Koiran jäljet','Koira ravistaa vettä turkistaan. Pisarat jäävät ilmaan kuin nuotit.',
+      ['rt',[4,7],[6,5],[9,6]],
+      ['hr',[13,6],[17,6],[19,4]],
+      ['tr',[18,7],[15,6],[11,6]]),
+    verse('a','Viimeinen säe','”Minä vastaan itse.” Lyyli vetää langan varjon läpi. Tie on auki.',
+      ['rht',[6,3],[9,1],[13,2],[16,2]],
+      ['thr',[19,3],[16,1],[12,2],[9,1]],
+      ['hrt',[8,2],[11,1],[14,2],[11,0]])
+  ];
+  for(const s of verses) s.paths=s.trails.map(([pattern,...cells],i)=>
+    cells.map(([x,z],j)=>({x:mid(40+x),z:mid(-138+z),action:j?pattern[j-1]:s.first,i,j})));
+  // The tens digit selects the trail, the units digit its next footprint.
+  const active=(s,h)=>h.cut && s.paths[Math.floor(h.cut/10)][h.cut%10];
+  const craft={
+    next(s,h,done) {
+      const o=active(s,h);
+      return o?[o]:s.paths.flatMap(([p],i)=>done & 1<<i?[]:[p]);
+    },
+    caption(s,h) {
+      const o=active(s,h);
+      const action=o?.action||s.first;
+      const task={t:'Kulje jäljen yli',r:'Väistä jäljellä',h:'Lyö solmu auki',
+        a:h.path.special!==-3?'Taidot → Vastaa':'Vastaa jäljellä'}[action];
+      const count=o?o.j+'/'+(s.paths[o.i].length-1):'×'+craft.next(s,h,h.bundle).length;
+      return s.name+' · '+task+' · '+count;
+    },
+    act(s,p,contact) {
+      const h=p.h,o=active(s,h);
+      if(!o) {
+        const choices=craft.next(s,h,h.bundle);
+        const start=s.first==='a'?choices.find(point=>point===p.echo):
+          (s.first==='r'?p.bound:p.reaped) && choices.find(contact);
+        if(start) {
+          h.cut=start.i*10+1;
+          if(h.path.quests[9]===4 && s.paths[start.i][1].action==='t') {
+            h.cut++;
+            p.g.fx.push(['hint','Aini näyttää oikotien.']);
+          }
+        }
+        return;
+      }
+      if(!contact(o) || o.action==='r' && !p.bound || o.action==='h' && !p.reaped) return;
+      if(o.j+1===s.paths[o.i].length) return o.i;
+      h.cut++;
+    },
+    clear(h) {
+      if(h.cut && h.bundle & 1<<Math.floor(h.cut/10)) delete h.cut;
+    }
+  };
+  const route=Chapters.journey(4,verses,spots,craft);
   const footprint={x:mid(51),z:mid(-118)};
-  return {areas,spots,errands,enemies,letters:{h:'suohukka',W:'kellohukka',v:'virvatuli',D:'velka'},
+  return {...route,areas,spots,errands,enemies,letters:{h:'suohukka',W:'kellohukka',v:'virvatuli',D:'velka'},
     accents:{laituri:['surf',.12,.73],ruoko:['birds',.08,.64],suvanto:['kupla',.10,.52]},
+    canFace:g=>g.chapter!==4 || g.q>=2 && !g.field,
     last:4,boss:'velka',bossStep:2,choir,validEnding,selection,court,shadow,footprint,voices,endings,
     goals:['Puhu Tuonen tyttärelle','Vastaa Mustalaiturin kutsuun',
       'Velan varjo · suositus taso '+Saga.growth(4).level,'Palaa Tuonen tyttären luo','Kulje pohjoiseen Akanrantaan'],
@@ -225,6 +300,7 @@ Chapters.add(4,()=>{
     target(g) {
       if(!g.q) return {x:mid(54),z:mid(-113)};
       if(g.q===1) return footprint;
+      if(route.scene(g)) return route.aim(g);
       if(g.q===2) return g.foes.find(f=>f.kind==='velka')||{x:mid(51),z:mid(-150)};
       if(g.q===3) return {x:mid(51),z:mid(-160)};
       return Land.entry(5);

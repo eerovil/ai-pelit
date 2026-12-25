@@ -10,7 +10,7 @@ import pytest
 from conftest import ROOT, turn
 
 pytestmark = pytest.mark.alone
-URL = "games/unohdetut/v32/"
+URL = "games/unohdetut/v33/"
 KEY = "ai-pelit:unohdetut:"
 FINGER = """([t, id, x, y]) => document.getElementById('c').dispatchEvent(new PointerEvent(t,
   { pointerId: id, clientX: x, clientY: y, bubbles: true, pointerType: 'touch' }))"""
@@ -34,7 +34,22 @@ function toward(g, h, tx, tz) {
 }
 function brain(g, o = {}) {
   const h = g.heroes[0], far = p => Math.hypot(p.x - h.x, p.z - h.z), react = o.react || 0.3;
+  if(g.chapter===4 && g.call && !g.foes.some(f=>f.awake && f.st!=="home" && f.st!=="idle" && far(f)<14)) return {cast:g.call.at-g.serverTime<.37 && h.wordT<=0};
+  if(g.chapter===4 && g.field && !g.foes.some(f=>f.awake && f.st!=="home" && f.st!=="idle" && far(f)<14)) {
+    const p=goalSpot(g);
+    if(far(p)>1.25) return toward(g,h,p.x,p.z);
+    if(p.action==='h') return {hit:h.swing<=0 && !h.draw};
+    if(p.action==='r') return {dodge:true,mx:(p.x-h.x)/(far(p)||1),mz:(p.z-h.z)/(far(p)||1)};
+    return {};
+  }
   const foes = g.foes.filter(f => f.awake && f.st !== 'home' && f.st !== 'idle' && far(f) < 20).sort((a, b) => far(a) - KIND[a.kind].r - far(b) + KIND[b.kind].r);
+  const queen=foes.find(f=>f.kind==='velka');
+  if(queen){
+    const f=queen,d=far(f),wind=f.st==='wind',wave=g.waves?.[0];
+    const dodge=!h.dodgeCd && (wind&&f.t<.18||wave&&far(wave)-(g.t-wave.start)*9<1.6);
+    if(dodge)return {mx:h.x>mid(51)?-1:1,mz:0,dodge:true};
+    return {mx:d>2&&!wind?(f.x-h.x)/d:0,mz:d>2&&!wind?(f.z-h.z)/d:0,hit:true,cast:wind&&f.move==='dive'&&f.t<.45};
+  }
   const smith=foes.find(f=>KIND[f.kind].ai==='stamp');
   if(smith && !o.still) {
     const f=smith,d=far(f)||1,mx=(f.x-h.x)/d,mz=(f.z-h.z)/d;
@@ -92,9 +107,13 @@ function brain(g, o = {}) {
   if (f) {
     const d = far(f) - KIND[f.kind].r, boss = KIND[f.kind].boss;
     if (boss && !KIND[f.kind].exposed && f.st !== 'stun' && o.dodge !== false) return d < 5 ? { mx: (h.x - f.x) / (d || 1), mz: (h.z - f.z) / (d || 1) } : { mx: 0, mz: 0 };
-    return Object.assign(d > 1.4 ? toward(g, h, f.x, f.z) : { mx: 0, mz: 0 }, { hit: d < 1.9, cast: g.fire && (boss ? f.st === 'stun' : d > 2 && d < 7) });
+    return Object.assign(d > 1.4 ? toward(g, h, f.x, f.z) : { mx: 0, mz: 0 }, { hit: d < 1.9, cast: g.chapter!==4 && g.fire && (boss ? f.st === 'stun' : d > 2 && d < 7) });
   }
-  if (h.hp < hpAt(h.lvl) * 0.7) { const F = cellsOf(g.area, 'F').map(([x, z]) => ({ x: mid(x), z: mid(z) })).sort((a, b) => far(a) - far(b))[0]; if (F) return far(F) < 2.1 ? { mx: 0, mz: 0 } : toward(g, h, F.x, F.z); }
+  if(g.chapter===4 && g.q===2 && !g.field && h.hp<h.maxHp*.85 && h.z>=mid(-143)) {
+    const fire={x:mid(49),z:mid(-141)};
+    return far(fire)<1.9?{}:toward(g,h,fire.x,fire.z);
+  }
+  if (g.chapter!==4 && h.hp < hpAt(h.lvl) * 0.7) { const F = cellsOf(g.area, 'F').map(([x, z]) => ({ x: mid(x), z: mid(z) })).sort((a, b) => far(a) - far(b))[0]; if (F) return far(F) < 2.1 ? { mx: 0, mz: 0 } : toward(g, h, F.x, F.z); }
   const p = goalSpot(g); if (!p) return { mx: 0, mz: 0 };
   if(g.chapter===12 && Land.here(g)==='12:aamu') {
     const s=Chapters.get(12).steps[g.q],d=far(p);
@@ -497,7 +516,7 @@ def test_a3_idle_and_a7_update(site,context):
     }""")
     assert 'Maailmaa päivitetään' in p.inner_text('#network')
     p.evaluate('retryWorld()')
-    assert p.evaluate('sent.at(-1)')=={'v':23,'seq':1,'probe':True}
+    assert p.evaluate('sent.at(-1)')=={'v':24,'seq':1,'probe':True}
     p.evaluate('advanceTime();ws.onclose({code:4002})')
     assert "Päivitä" in p.inner_text('#network')
     assert not p.errors
@@ -536,7 +555,7 @@ def test_reconnect_during_smith_dialogue_never_grants_local_sword(site, context)
     assert p.is_hidden('#ai-pelit-back')
     p.evaluate("ws.onclose({code:1006})")
     assert p.is_visible('#ai-pelit-back')
-    p.wait_for_function('sent.filter(m=>m.v===23).length===2')
+    p.wait_for_function('sent.filter(m=>m.v===24).length===2')
     assert p.evaluate("sent.at(-1).talk===null && mode==='play' && $('talk').hidden")
     p.evaluate("""() => {
       reply(); startTalk('paja');
@@ -626,7 +645,7 @@ def test_v3_one_choice_waits_for_its_own_reply(site, context):
     }""")
     p.tap('#go')
     p.wait_for_function('window.sent.length===1')
-    assert p.evaluate('sent[0].v===23 && !sent[0].save.path')
+    assert p.evaluate('sent[0].v===24 && !sent[0].save.path')
     p.evaluate('reply()')
     p.tap('#points')
     p.tap('[data-act="stat0"]')
@@ -2007,7 +2026,7 @@ def river_walk(p, tmp_path):
       };
       window.talkRiver=id=>{
         startTalk(id);
-        WorldLink.tick({pause:true,talk:id},.01);
+        WorldLink.tick({seq:(player.seq||0)+1,pause:true,talk:id},.01);
         for(let i=0;i<lines.length;i++){
           lineT=-1e4;
           $('talk').dispatchEvent(new PointerEvent('pointerup'));
@@ -2023,6 +2042,14 @@ def river_walk(p, tmp_path):
     }""")
     assert p.evaluate("[game.chapter,game.q]") == [4,1]
     assert "Taidot → Vastaa" in p.inner_text("#tasks")
+    p.tap('#tasks')
+    p.get_by_text("Laulu · 1/8",exact=False).tap(timeout=2500)
+    assert 'Mustalaituri' in p.inner_text('[data-act=voice9]')
+    assert 'Onni' in p.inner_text('[data-act=voice3]')
+    assert p.locator('[data-act^=voice]').count()==7
+    p.tap('[data-act=voice9]')
+    assert p.evaluate("game.seek===9 && goalSpot(game).x===mid(46)")
+    p.evaluate("delete game.seek")
     p.tap('#points')
     p.tap('[data-act=answer]',timeout=2500)
     p.tap('#resume',timeout=2000)
@@ -2039,6 +2066,9 @@ def river_walk(p, tmp_path):
     }""")
     assert p.evaluate("game.q") == 2
     p.evaluate("""() => {
+      // Resume at the old step 2 for the original boss and ferry checks.
+      if(game.field!==1) throw Error('missing first echo');
+      sim.change(player,()=>{delete player.g.field;return true});
       atRiver(51,-147);
       const f=sim.place('maa').foes.find(f=>f.kind==='velka');
       Object.assign(f,{st:'wind',move:'wave',awake:true,t:.1,t0:1.25});
@@ -2338,8 +2368,8 @@ def test_save_never_sent_to_older_worker(site,context,chapter,ceiling):
     }""")
     p.tap('#go')
     p.wait_for_function('sent.length===1')
-    p.evaluate("through=>ws.onmessage({data:JSON.stringify({version:23,sampo:true,through})})",ceiling)
-    assert p.evaluate("[reason,sent]")==[4002,[{"v":23,"probe":True,"seq":1,"sampo":True,"through":12}]]
+    p.evaluate("through=>ws.onmessage({data:JSON.stringify({version:24,sampo:true,through})})",ceiling)
+    assert p.evaluate("[reason,sent]")==[4002,[{"v":24,"probe":True,"seq":1,"sampo":True,"through":12}]]
     assert not p.errors
 
 @pytest.mark.parametrize("width,height", [(360,740),(740,360)])
@@ -2938,3 +2968,49 @@ def test_spring_offer(site, context, tmp_path):
           return r.left>=0 && r.right<=innerWidth && r.top>=0 && r.bottom<=innerHeight &&
             el.scrollWidth<=el.clientWidth && el.scrollHeight<=el.clientHeight;
         }""")
+
+
+def test_river_over_link(site, context):
+    p=open_game(site,context,save(q=8,lvl=16,rest=dict(area='kyla',x=17,z=17)),simulate=False)
+    delayed_world(p,200)
+    p.click('#go')
+    p.wait_for_function('!!window.player')
+    movement=p.evaluate("""async ()=>{
+      await Promise.all([2,3,4,5].map(Chapters.load));
+      sim.change(player,()=>{
+        Object.assign(player.g,{chapter:4,q:1,first:0,seen:0});
+        Object.assign(player.h,{x:mid(51),z:mid(-113)});
+        for(let slot=0;slot<3;slot++){
+          Saga.add(player.h.path,{slot,...(slot?{}:{kind:1}),chapter:5,power:20,rare:0});
+          Saga.act(player.g,player.h,'use'+slot);
+        }
+        Saga.act(player.g,player.h,'answer');
+        player.h.hp=player.h.maxHp;
+        return true;
+      });
+      const h=game.heroes[0],delta=[];
+      for(let i=0;i<60;i++){network();WorldLink.tick({},1/60)}
+      for(let i=0;i<45;i++){
+        const z=h.z;
+        WorldLink.tick({mz:-1},1/60);network();
+        delta.push(z-h.z);
+      }
+      for(let i=0;i<60;i++){WorldLink.tick({},1/60);network()}
+      const before=messages;
+      for(let i=0;i<120;i++){WorldLink.tick({},1/60);network()}
+      return [messages-before,delta[0],Math.min(...delta),h.z-player.h.z];
+    }""")
+    assert movement[0]==0 and movement[1]>0 and movement[2]>=0 and abs(movement[3])<.01,movement
+    play=PLAY.replace("if (mode === 'play') tick(1 / 60);", """
+        if (mode === 'play') tick(1 / 60);
+        network();
+        if(game.ground?.size<9) G3D.draw(game,1/60,i*1000/60);
+    """).replace('b.cast && i % 30','b.cast && i % 6')
+    p.evaluate("messages=writes=0")
+    got=p.evaluate(play,["game.q===3 || game.down>0",450])
+    sent,stored=p.evaluate('[messages,writes]')
+    print(got,sent,stored)
+    assert p.evaluate('game.q===3 && !game.down')
+    assert got['ok'] and not got['falls'] and got['s']>=200,got
+    assert sent*60<=205*got['s'] and stored*60<=12.1*got['s']
+    assert not p.errors
