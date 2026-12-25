@@ -4330,6 +4330,8 @@ def test_v47_preview_and_impact(page):
 
 
 def test_v47_confirmation_and_readable_time(page):
+    page.set_viewport_size({"width": 360, "height": 640})
+    page.wait_for_function("W===360 && H===640")
     page.evaluate("""()=>{
       window.HOLD=true; game=newGame(); Land.enterWorld(game);
       Object.assign(game,{client:7,chapter:1,generation:0,others:[],q:Q.RISUT,sword:true,
@@ -4355,11 +4357,19 @@ def test_v47_confirmation_and_readable_time(page):
       snap(true,[burn,burn]);
       if(msg!=='Risukko suli!' || ElkTrail.hold!==4) throw Error('missing live opening');
       const root={userData:{pass:Land.passes[0]},children:[]};
+      const draw=cx.fillText, cast=buttons().find(b=>b.id==='cast');
+      let noticeY=Infinity;
+      cx.fillText=function(line,x,y,...args){
+        if(line==='Risukko suli!') noticeY=y;
+        draw.call(this,line,x,y,...args);
+      };
       for(let i=0;i<4;i++) {
         ElkTrail.show(root,true);
         if(!root.visible) throw Error('early fold');
         hud(.1);
       }
+      cx.fillText=draw;
+      if(noticeY+14>cast.y-cast.r) throw Error('fire button covers notice');
       ElkTrail.show(root,true);
       if(root.visible) throw Error('late fold');
       msgT=0; snap(true,[burn]);
