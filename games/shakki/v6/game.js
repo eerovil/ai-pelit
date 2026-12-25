@@ -58,14 +58,15 @@ function newSoloGame(practice) {
 }
 function validSave(s) {
   return s && Array.isArray(s.moves) && (s.mine === 'w' || s.mine === 'b') && Number.isInteger(s.level) &&
-    s.level >= 0 && s.level < LEVELS.length && s.white && s.black && playGame(s.moves) !== null;
+    s.level >= 0 && s.level < LEVELS.length && typeof s.white?.name === 'string' && typeof s.black?.name === 'string' && playGame(s.moves) !== null;
 }
 // A practice game keeps its own save (#465 v3), so starting one never replaces an unfinished game.
 function soloKey(practice) { return practice ? 'harjoitus' : 'peli'; }
 function resumeSolo(practice) {
   var key = soloKey(practice === true), s = load(key, null);
-  if (!validSave(s)) { forget(key); menu(); return; }
-  if (practice === true) s.practice = true;
+  if (!validSave(s)) { forget(key); menu(); return false; }
+  s.practice = practice === true;
+  delete s.result; // Saved solo results are derived from the moves.
   startGame(s, false);
 }
 function startGame(g, isOnline) {
@@ -80,7 +81,7 @@ function startGame(g, isOnline) {
   if (result) finish(true); else { keepSolo(); maybeComputer(); }
 }
 function keepSolo() {
-  if (online || !game) return;
+  if (online || matchFriends.viewing || !game) return;
   // An ended practice game stays saved, so it can still be undone after a reload.
   if (result && !game.practice) forget(soloKey(false));
   else save(soloKey(game.practice), { moves: derived.uci, mine: game.mine, level: game.level, white: game.white, black: game.black, practice: !!game.practice });
@@ -127,6 +128,7 @@ function tryMove(m) {
   return submitMove(m);
 }
 function submitMove(m) {
+  if (matchFriends.viewing) return false;
   if (!myTurn()) return false;
   var ply = derived.uci.length;
   play(m);
@@ -185,6 +187,7 @@ function finish(again) {
   } else keepSolo();
   if (!again) sound(t.kind === 'win' ? 'voitto' : t.kind === 'lose' ? 'tappio' : 'onnistui', t.kind === 'draw' ? 0.2 : 0.3);
   showEnd();
+  if (!online) matchFriends.outcome();
 }
 function bump(key, kind) {
   var s = load(key, null); if (!s || typeof s !== 'object') s = { v: 0, h: 0, t: 0 };
@@ -196,7 +199,7 @@ function statsText(s) {
   return s.v + ' voittoa · ' + s.h + ' tappiota · ' + s.t + ' tasapeliä';
 }
 function resign() {
-  if (!game || result) return;
+  if (matchFriends.viewing || !game || result) return;
   if (online && !R.isHost) { R.send({ t: 'resign', round: roomRound }); return; }
   result = { over: true, result: game.mine === 'w' ? '0-1' : '1-0', why: 'luovutus', winner: other(game.mine) };
   keepSolo(); finish(); updateHUD(); askDraw();
@@ -205,7 +208,8 @@ function resign() {
 // ---- Screens ----
 function menu() {
   clearTimeout(aiTimer); thinking = false;
-  if (R) R.extra(null);
+  if (R.soloSession) R.detachSolo();
+  if (!R.watchingSolo) R.extra(null);
   game = null; derived = null; result = null; online = false; selected = -1; drag = null; anim = null; pendingPromo = null;
   why = null; clearTimeout(whyTimer); inspect = -1;
   $('menu').classList.remove('hidden'); $('end').classList.add('hidden'); $('promo').classList.add('hidden');
@@ -228,6 +232,7 @@ function showPlay() {
   $('menu').classList.add('hidden'); $('end').classList.add('hidden'); $('promo').classList.add('hidden');
   $('pa').classList.remove('hidden'); $('pb').classList.remove('hidden');
   $('toMenu').classList.toggle('hidden', online);
+  $('pb').classList.toggle('voice', online || matchFriends.viewing);
   layout(); updateHUD(); askDraw();
 }
 function updateHUD() {
@@ -241,6 +246,12 @@ function updateHUD() {
   else if (thinking) st = 'Kone miettii…';
   else if (pos.turn === game.mine) st = inCheck(pos) ? 'Shakki! Sinun vuorosi' : 'Sinun vuorosi';
   else st = (inCheck(pos) ? 'Shakki! ' : '') + (online ? opp.name + ' miettii…' : 'Vastustajan vuoro');
+  if (matchFriends.viewing) {
+    $('meName').textContent = game.mine === 'w' ? '⚪ Valkea' : '⚫ Musta';
+    if (result) st = watchedOutcome();
+    else if (game.promotion) st = 'Sotilaan korotus…';
+    else if (!thinking) st = (inCheck(pos) ? 'Shakki! ' : '') + (pos.turn === 'w' ? 'Valkean vuoro' : 'Mustan vuoro');
+  }
   $('status').textContent = st;
   $('status').classList.toggle('check', !result && inCheck(pos) && pos.turn === game.mine);
   var n = derived.texts.length;
@@ -254,8 +265,8 @@ function updateHUD() {
   a.className = $('status').className; a.textContent = $('status').textContent; b.textContent = $('lastMove').textContent;
   a.id = 'paStatusText'; b.className = whyLine ? 'lastMove why' : info ? 'lastMove info' : 'lastMove'; $('paStatus').replaceChildren(a, b);
   $('resign').textContent = resignArmed > Date.now() ? 'Varmasti?' : 'Luovuta';
-  $('resign').classList.toggle('hidden', !!result || !!game.practice);
-  $('undo').classList.toggle('hidden', !game.practice);
+  $('resign').classList.toggle('hidden', matchFriends.viewing || !!result || !!game.practice);
+  $('undo').classList.toggle('hidden', matchFriends.viewing || !game.practice);
   $('undo').disabled = !canUndo();
   $('meName').textContent += game.practice ? ' · 🎓 Harjoitus' : '';
   $('showEnd').classList.toggle('hidden', !result || !endHidden);
@@ -297,7 +308,7 @@ function askPromotion(m) {
 // ---- Touch on the board ----
 function pointXY(e) { var r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
 canvas.addEventListener('pointerdown', function (e) {
-  if (!game) return;
+  if (!game || matchFriends.viewing) return;
   if (result) { if (endHidden) { endHidden = false; showEnd(); } return; }
   var xy = pointXY(e), sq = squareAt(xy[0], xy[1]);
   // Practice: a tap on any piece shows who threatens and guards it; the opponent's piece is only looked at.
@@ -327,14 +338,14 @@ canvas.addEventListener('pointerdown', function (e) {
   updateHUD(); askDraw();
 });
 canvas.addEventListener('pointermove', function (e) {
-  if (!drag) return;
+  if (!drag || matchFriends.viewing) return;
   var xy = pointXY(e);
   drag.x = xy[0]; drag.y = xy[1];
   if (Math.hypot(drag.x - drag.sx, drag.y - drag.sy) > view.cell * 0.3) drag.moved = true;
   if (drag.moved) askDraw();
 });
 function endDrag(e) {
-  if (!drag) return;
+  if (!drag || matchFriends.viewing) return;
   var d = drag; drag = null;
   if (d.moved && game && !result) {
     var xy = pointXY(e), sq = squareAt(xy[0], xy[1]);
@@ -356,7 +367,7 @@ function undoTarget() {
   return k < mineFirst ? n : k;
 }
 function undo() {
-  if (!canUndo()) return;
+  if (matchFriends.viewing || R.sharing || !canUndo()) return;
   clearTimeout(aiTimer); thinking = false;
   game.moves = derived.uci.slice(0, undoTarget());
   derived = playGame(game.moves); result = null; ended = false; endHidden = false;
@@ -458,11 +469,22 @@ function hearState(g) {
   else if (!result) { $('end').classList.add('hidden'); }
   updateHUD(); askDraw();
 }
+var matchFriends = installChessFriends();
+document.addEventListener('visibilitychange', () => matchFriends.flush());
 if (R) {
   R.turns(function (id) { return !!(online && game && !result && sideId() === id); });
   R.on('start', function (s) {
-    R.extra(null); clearTimeout(aiTimer);
-    online = true; roomRound = s.round; roomHost = R.hostId; game = null; derived = null; result = null;
+    R.extra(null); clearTimeout(aiTimer); clearTimeout(whyTimer);
+    drag = anim = why = pendingPromo = null; thinking = endHidden = false;
+    online = !matchFriends.viewing; roomRound = s.round; roomHost = R.hostId; game = null; derived = null; result = null;
+    if (matchFriends.viewing) {
+      selected = inspect = -1; notice = '';
+      $('menu').classList.add('hidden');
+      $('pa').classList.remove('hidden');
+      $('status').textContent = 'Odotetaan lautaa…';
+      askDraw();
+      return;
+    }
     if (R.isHost) {
       // White changes from round to round: the host remembers per room who had it last.
       var a = s.players[0], b = s.players[1] || s.players[0], last = load('valkea:' + R.code, '');
@@ -508,12 +530,12 @@ Array.prototype.forEach.call(document.querySelectorAll('#levels button'), functi
 Array.prototype.forEach.call(document.querySelectorAll('#colors button'), function (b) {
   b.onclick = function () { save('vari', b.dataset.c); sound('valinta', 0.12); menu(); };
 });
-$('play').onclick = function () { newSoloGame(false); };
-$('practice').onclick = function () { newSoloGame(true); };
+$('play').onclick = function () { matchFriends.start(() => newSoloGame(false)); };
+$('practice').onclick = function () { matchFriends.start(() => newSoloGame(true)); };
 $('undo').onclick = undo; $('endUndo').onclick = undo;
-$('resume').onclick = function () { resumeSolo(false); };
-$('resumePractice').onclick = function () { resumeSolo(true); };
-$('friends').onclick = function () { if (R) R.open(); };
+$('resume').onclick = function () { matchFriends.start(() => resumeSolo(false)); };
+$('resumePractice').onclick = function () { matchFriends.start(() => resumeSolo(true)); };
+$('friends').onclick = function () { matchFriends.room(); };
 $('toMenu').onclick = function () { keepSolo(); menu(); };
 $('resign').onclick = function () {
   if (resignArmed > Date.now()) { resignArmed = 0; resign(); return; }
@@ -522,7 +544,7 @@ $('resign').onclick = function () {
 };
 $('again').onclick = function () {
   if (online) { var t = resultText(result, game.mine); R.backToRoom(t.title + ' ' + t.sub, t.kind === 'draw' ? '' : t.kind); }
-  else newSoloGame(!!game.practice);
+  else matchFriends.start(() => newSoloGame(!!game.practice));
 };
 $('endMenu').onclick = menu;
 $('peek').onclick = function () { endHidden = true; $('end').classList.add('hidden'); updateHUD(); };
