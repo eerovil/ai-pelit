@@ -1,22 +1,22 @@
 // One simulation per world. The private save key never appears in a snapshot.
-import '../games/unohdetut/v44/chapter1.js';
-import '../games/unohdetut/v44/chapters.js';
-import '../games/unohdetut/v44/chapter2.js';
-import '../games/unohdetut/v44/chapter3.js';
-import '../games/unohdetut/v44/chapter4.js';
-import '../games/unohdetut/v44/chapter5.js';
-import '../games/unohdetut/v44/chapter6.js';
-import '../games/unohdetut/v44/chapter7.js';
-import '../games/unohdetut/v44/chapter8.js';
-import '../games/unohdetut/v44/chapter9.js';
-import '../games/unohdetut/v44/chapter10.js';
-import "../games/unohdetut/v44/chapter11.js";
-import '../games/unohdetut/v44/chapter12.js';
-import '../games/unohdetut/v44/chapter13.js';
-import '../games/unohdetut/v44/world.js';
-import "../games/unohdetut/v44/land.js";
-import '../games/unohdetut/v44/path.js';
-import '../games/unohdetut/v44/foes.js';
+import '../games/unohdetut/v45/chapter1.js';
+import '../games/unohdetut/v45/chapters.js';
+import '../games/unohdetut/v45/chapter2.js';
+import '../games/unohdetut/v45/chapter3.js';
+import '../games/unohdetut/v45/chapter4.js';
+import '../games/unohdetut/v45/chapter5.js';
+import '../games/unohdetut/v45/chapter6.js';
+import '../games/unohdetut/v45/chapter7.js';
+import '../games/unohdetut/v45/chapter8.js';
+import '../games/unohdetut/v45/chapter9.js';
+import '../games/unohdetut/v45/chapter10.js';
+import "../games/unohdetut/v45/chapter11.js";
+import '../games/unohdetut/v45/chapter12.js';
+import '../games/unohdetut/v45/chapter13.js';
+import '../games/unohdetut/v45/world.js';
+import "../games/unohdetut/v45/land.js";
+import '../games/unohdetut/v45/path.js';
+import '../games/unohdetut/v45/foes.js';
 
 export class SharedWorld {
   constructor(storage, transaction=fn=>fn()) {
@@ -62,7 +62,7 @@ export class SharedWorld {
 
   validRow(row) {
     const s=row?.stats;
-    return (row?.elkFalls===undefined || [0,1,2].includes(row.elkFalls)) && [3,5,8,10,17,21].includes(row?.schema) && !!s?.path &&
+    return typeof row?.won==='boolean' && (row?.elkFalls===undefined || [0,1,2].includes(row.elkFalls)) && [3,5,8,10,17,21].includes(row?.schema) && !!s?.path &&
       (row.schema>=10)===(s.path.role===undefined) &&
       (row.schema===21 ? Number.isSafeInteger(s.path.serial) : (row.schema===17)===(s.path.jobs!==undefined)) && s?.registered && s.story && Chapters.validMill(s.story) &&
       Chapters.validKeys(s.story,s.path) &&
@@ -96,7 +96,7 @@ export class SharedWorld {
     if (!g || !current && (g.chapter!==1 || AREAS[g.area].chapter)) return null;
     g.sampo=sampo; g.through=through;
     if(!river && g.chapter>=4 || !sampo && g.chapter>=5 || g.chapter>through) { admit(g,true); return null; }
-    g.jobs=client===17 || client===19 || client===21 || client===22 || client===23 || client===24 || client===25;
+    g.jobs=client===17 || client===19 || client===21 || client===22 || client===23 || client===24 || client===25 || client===26;
     g.exploring=g.jobs || client===8 || client===10;
     if(g.exploring) client=7; // v8 uses the continuous-land movement protocol.
     g.client=client;
@@ -224,17 +224,25 @@ export class SharedWorld {
     return true;
   }
   award(f,area) {
-    for (const [key,{q,chapter,hunts}] of this.credit.get(f) || []) {
-      const p = this.players.get(key);
-      const old = this.storage.get('reward:'+key);
-      const won = f.kind === 'hirvi' && chapter===1 && q === Q.HIRVI;
-      if (!old) throw Error('Missing fighter');
+    const fighters=Array.from(this.credit.get(f) || [],([key,{q,chapter,hunts}])=>{
+      const p=this.players.get(key);
+      const old=this.storage.get('reward:'+key);
+      if(!old) throw Error('Missing fighter');
+      if(!this.validRow(old)) throw Error('Invalid fighter');
       const g=p?.g || unpack(old.stats);
-      if (!g || !this.validRow(old) || (p && p.g.rev!==old.rev) || (g.rev||0)!==old.rev) throw Error('Invalid fighter');
+      if(!g || (g.rev||0)!==old.rev || g.chapter!==old.stats.story.chapter ||
+          g.q!==old.stats.story.step) throw Error('Invalid fighter');
+      const won=f.kind==='hirvi' && chapter===1 && q===Q.HIRVI;
+      return {p,key,g,old,won,hunts,chapter,q};
+    });
+    for(const {p,key,g,old,won,hunts,chapter,q} of fighters) {
       const h=g.heroes[0];
       if (!p) { h.path=Saga.restore(old.stats.path); Saga.derive(h); }
       gain(g,h,Saga.experience(f,h.lvl));
-      const found=Saga.loot(h,f.kind,area.area==='maa'?Land.region(Math.floor(f.x0/CELL),Math.floor(f.z0/CELL)):area.area,f.chapter,hunts,f.giant);
+      const firstElk=won && !old.won && g.chapter===1 && g.q===Q.HIRVI;
+      if(firstElk) h.path.elkName=true;
+      const found=Saga.loot(h,f.kind,area.area==='maa'?Land.region(Math.floor(f.x0/CELL),Math.floor(f.z0/CELL)):area.area,
+        f.chapter,hunts,f.giant,Math.random,firstElk);
       if(f.chapter===9) Chapters.get(9).victory(g,f,hunts);
       if (found && !g.fx.some(e=>e[0]==='level')) g.fx.push(['hint',h.path.offer?'Reppu täynnä – valitse saalis':'Saalis repussa!']);
       const story=Chapters.get(g.chapter||1);
@@ -247,6 +255,7 @@ export class SharedWorld {
       if (won && g.q===Q.HIRVI && !(g.chapter>1)) {
         // The elk's original 100 XP includes its one-time story reward.
         gain(g,h,KIND.hirvi.xp-Math.round(Saga.growth(1).xp*.1));
+        if(!p && area.area==='maa') g.client=7;
         this.win(p || {g,h});
       }
       g.rev=old.rev+1;
@@ -529,6 +538,13 @@ export class SharedWorld {
         if(d<3) queue.push([x+1,z,d+1],[x-1,z,d+1],[x,z+1,d+1],[x,z-1,d+1]);
       }
       if(spots.length<s.enemies.length) continue;
+      if(s.id==='hunt') {
+        // Prefer run-ups with a tree beyond the hero, on different sides.
+        const flankScore=([x,z])=>Math.hypot(x-h.x,z-h.z)+2*Math.abs(x-h.x);
+        spots.sort((a,b)=>flankScore(b)-flankScore(a));
+        const flank=spots.findIndex(([x,z])=>Math.hypot(x-spots[0][0],z-spots[0][1])>5);
+        if(flank>1) [spots[1],spots[flank]]=[spots[flank],spots[1]];
+      }
       for(const p of walkers) if(Math.hypot(p.h.x-h.x,p.h.z-h.z)<16) p.g.fx.push(['hint',s.text]);
       s.enemies.forEach((kind,i)=>a.foes.push({...newFoe(kind,...spots[i],Land.chapter(region)),pack:s.id}));
       a.timers.set(s.id,0);
@@ -683,7 +699,7 @@ export class SharedWorld {
     for (const p of people) {
       const {g,h} = p;
       g.elkDown=false;
-      Object.assign(g,{foes:a.foes,shots:a.shots,drops:a.drops,credit:a.credit,impact:g.client===7?a.impact:null});
+      Object.assign(g,{sharedFx:a.fx,foes:a.foes,shots:a.shots,drops:a.drops,credit:a.credit,impact:g.client===7?a.impact:null});
       if (g.client>=6 && p.resolved!==p.seq) {
         p.resolved=p.seq;
         p.inputStart=this.clock-dt;
@@ -813,7 +829,7 @@ export class SharedWorld {
     for (const f of a.foes) {
       f.slow=Math.max(0,(f.slow||0)-dt);
       if(a.lights.length) flinch(a,f);
-      stepFoe(a,f,f.slow && f.kind!=='louhi' && !f.casts?dt*.5:dt);
+      stepFoe(a,f,f.slow && f.kind!=='louhi' && !f.casts?dt*.5:dt,dt);
       if(a.lights.length) flinch(a,f);
       if (f.st==='idle' && f.hp===f.maxHp) this.credit.delete(f);
     }
@@ -871,7 +887,7 @@ export class SharedWorld {
     for(const p of closed) if(p.g.open) this.change(p,()=>true);
     for (const f of a.foes) if (f.hp <= 0) {
       this.transaction(()=>this.award(f,a),this.credit.get(f)?.size || 0);
-      a.fx.push(['fell',f.x,f.z,f.kind,a.life(f)]);
+      a.fx.push(['fell',f.x,f.z,f.kind,a.life(f),...(f.flight?[f.flight]:[])]);
       if (a.spawns.delete(f)) a.waiting.push({f,at:this.clock+25});
 
     }
@@ -1164,10 +1180,10 @@ export class WorldSession {
     if (!Number.isSafeInteger(m.seq) || m.seq<1) return this.drop(ws,4003,'sequence');
     s.active=now;
     if (!s.p) {
-      if (m.v!==25) return this.drop(ws,m.v===24?4003:4002,'version');
+      if (m.v!==26) return this.drop(ws,m.v===24 || m.v===25?4003:4002,'version');
       if(m.probe===true && !s.probed) {
         s.probed=true;
-        ws.send(JSON.stringify({version:25,...(m.through>=6 && Chapters.atlas.has(m.through)?{through:m.through}:{}),...(m.sampo?{sampo:true}:{})}));
+        ws.send(JSON.stringify({version:26,...(m.through>=6 && Chapters.atlas.has(m.through)?{through:m.through}:{}),...(m.sampo?{sampo:true}:{})}));
         return;
       }
       if (typeof m.key!=='string' || !/^[a-f0-9]{32}$/.test(m.key)) return this.drop(ws,4003,'key');
