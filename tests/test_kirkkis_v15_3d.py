@@ -309,3 +309,19 @@ def test_a_round_with_friends_shows_each_from_behind_their_own_player(site, brow
     assert not errors, errors
     for p in (host, aino):
         p.context.close()
+
+
+def test_no_stray_glow_for_someone_moving_beside_the_player(play):
+    """The white glow at the screen's edge is gone (#973): the 2D layer draws the same with and without them."""
+    page = play()
+    page.tap("#hide")
+    page.evaluate(f"""{STILL} SOLIDS.length = 0; BUSHES.length = 0; startSeek(); step = () => {{}}; msgT = 0;
+      Object.assign(player, {{ x: 14, y: 24, a: -Math.PI / 2, bt: 0 }}); prints.length = 0;
+      bots.forEach((b, i) => Object.assign(b, {{ x: 27, y: 38 - i, a: Math.PI / 2, moving: 0, bt: 0 }}));
+      window.pic = () => {{ draw(); return c.toDataURL(); }}; Object.assign(bots[0], {{ x: 20, y: 24.6 }});""")
+    frames(page)
+    still = page.evaluate("pic()")
+    page.evaluate("bots[0].moving = 2")
+    assert page.evaluate("glimpses(player, bots[0])")
+    assert page.evaluate("pic()") == still
+    assert page.errors == []

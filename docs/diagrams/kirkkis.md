@@ -30,7 +30,9 @@ messages and the saves are v14's and stay in `index.html`; `draw3d.js` (`G3D`) o
 The left thumb walks relative to the view and the right thumb turns it. Everyone is drawn where they
 stand and only the yard hides them, so the camera may show someone round a corner (Eero's choice); just
 someone deep in a bush is left out. A name shows for those the player's eyes or the camera find
-(`cameraSees()`). Spotting, naming and the computer players still go by `canSee()`. What each person
+(`cameraSees()`). Spotting, naming and the computer players still go by `canSee()`.
+The soft shape for someone moving at the side of the eye is no longer drawn, as in 3D it looked like a stray
+light; the computer players still notice such movement (`glimpses()`). What each person
 in sight sees is a fan on the ground (the seeker's is red). The camera comes closer in front of a wall, and bushes and the base post go see-through
 between it and the player. While the 3D loads the phone says so and nobody walks; if it cannot start or is
 lost, a round alone pauses, and a tap goes back to the menu.
@@ -46,7 +48,7 @@ flowchart TD
   E --> D
   C --> V[Ohjaus kahdella peukalolla: vasen kävelee, oikea katsoo; pitkä työntö spurttaa ⚡]
   C --> W{Liikkuuko joku sivunäössä tai kaukana?}
-  W -- Kyllä --> X[Epätarkka hahmo näkyy; tietokone-etsijä menee katsomaan]
+  W -- Kyllä --> X[Tietokone-etsijä menee katsomaan]
   X --> D
   C --> S{Juokseeko joku lähellä näkymättömissä?}
   S -- Kyllä --> T[Askeleet 👣 kuuluvat; tietokone-etsijä menee katsomaan]
@@ -101,7 +103,7 @@ flowchart TD
 - **Valitse leikki: Kirkkis, Piilosta tai Hippa**: `games/kirkkis/v15/index.html` `MODES` (v7, #137): each game's count, time, button words and help; `mode` is the game in play. Alone the menu's buttons pick it (`pickMode()`, saved in `ai-pelit:kirkkis:moodi`); with friends the host picks it under the player list (`roomControls()`), and `kr`/`kfin` carry it (`mode`). Picking another game clears the last round's result and who goes next (`pickMode()`). Each game keeps its own tally: `tilasto` (Kirkkis, as in v1–v6), `tilasto-piilosta`, `tilasto-hippa`. Only Kirkkis has a base to reach: its ring and the arrow to it are drawn only there (`baseGame()`); the post stands in every game.
 - **Ohjaus kahdella peukalolla: vasen kävelee, oikea katsoo; pitkä työntö spurttaa ⚡**: v7 `movePlayer()` and the pointer handlers: a finger on the left half is the walking stick (`joy`), on the right half the eyes (`eye`); with no eye finger one looks the way one walks. Pushing past `PUSH` (84 px, the dashed ring) sprints: `SPRINT` 1.5× for `BREATH` 3 s, back in `REST` 5 s (`breathe()`, a bar under the player). Computer players sprint when racing, chasing or fleeing (`steer(…, fast)`). Picked by Eero from three tried in a prototype. The camera shows 17 × 27 m and leads the eyes by nearly half the screen (`draw()`).
 - **Liikkuuko joku sivunäössä tai kaukana?**: `glimpses()` (v7): within `WIDE` 200° but outside the sharp 110° view, in the open and moving faster than `STIR` 1 m/s. Sight has no length since v7 (`RANGE` 60 m, was 10): only walls and things stop it, but the seeker tells who someone is only from `KNOW` 10 m in Kirkkis (`FIND` 6 m in Piilosta); a seeking player sees ❔ over a hider farther off (`unknown()`). The fog is half clear in the side vision, and the sharp view fades to half clear beyond `KNOW` (a radial gradient in `draw()`). The camera glides at a frame-rate-independent pace and jumps only on a new round, map or screen size (`camSnap`).
-- **Epätarkka hahmo näkyy; tietokone-etsijä menee katsomaan**: drawn over the fog as a soft grey shape with no colour or name; `seekerBot()` goes to look when it is someone running within `KNOW` (as it does for steps it hears; someone sneaking goes unnoticed), and a Hippa runner flees it (`runnerBot()`).
+- **Tietokone-etsijä menee katsomaan**: v7–v14 also drew a soft grey shape with no colour or name, gone in v15 (#973); `seekerBot()` goes to look when it is someone running within `KNOW` (as it does for steps it hears; someone sneaking goes unnoticed), and a Hippa runner flees it (`runnerBot()`).
 - **Näkeekö etsijä piiloutujan alle 6 m:n päästä?**: `rulesHide()`: `canSee()` within `FIND` (6 m); farther off it is only a shape. The computer seeker walks up to someone it sees farther off (`seekerBot()`): someone moving at once, someone keeping still only within `KNOW` and after `NOTICE` (1.5 s) in its sight.
 - **Löysin Ainon! Ei pesää eikä kilpajuoksua**: the `found` event in `show()`; the found one waits by the base.
 - **Piiloutuja hiipii hiljaa uuteen piiloon**: `hideBot()`: a computer hider that sees the seeker within 12 m goes to a place farther away that the seeker cannot see: dashing if the seeker looks its way, else creeping slower than the eye notices from afar.

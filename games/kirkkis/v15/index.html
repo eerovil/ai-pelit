@@ -1082,13 +1082,6 @@ function drawSeen(p) {
   if (p.bt > 0) drawBubble(p, s.x, s.y - (low ? 14 : sign ? 24 : 0));
   else label(unknown(p) ? '❔' : p.name, s.x, s.y + low, `600 ${s.d < 9 ? 13 : 11}px system-ui`, '#fff');
 }
-// Someone moving at the side of the eye: a soft grey shape, no colour, no name, no arrow.
-function drawGlimpse(p) {
-  const s = spotOn(p, 0.7), r = s.a === undefined ? Math.max(12, Math.min(70, H / s.d * 0.6)) : 26;
-  const g = x.createRadialGradient(s.x, s.y, 0, s.x, s.y, r);
-  g.addColorStop(0, 'rgba(225,230,240,0.85)'); g.addColorStop(0.45, 'rgba(225,230,240,0.45)'); g.addColorStop(1, 'rgba(225,230,240,0)');
-  x.fillStyle = g; x.beginPath(); x.arc(s.x, s.y, r, 0, 7); x.fill();
-}
 // Why there is no yard to show, in the middle of the screen.
 function drawNotice(text, sub) {
   x.fillStyle = '#24351c'; x.fillRect(0, 0, W, H);
@@ -1134,7 +1127,6 @@ function draw() {
   }
   taken = [];
   if (baseGame()) drawBase();
-  for (const p of people) if (!shown.includes(p) && glimpses(player, p)) drawGlimpse(p);
   x.textAlign = 'center'; x.textBaseline = 'middle';
   for (const f of prints) {
     const s = spotOn(f, 0.1); x.globalAlpha = Math.min(1, f.t * 2); x.fillStyle = '#fff';
