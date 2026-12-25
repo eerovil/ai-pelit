@@ -3,8 +3,10 @@ import json
 import shutil
 
 import pytest
+from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 
 from conftest import ROOT
+from moving_view import check_moving_view
 from test_myrskysaari_v11_join import pilot  # noqa: F401
 
 GAMES = {'koiralenkki': 2, 'pilkki': 11}
@@ -100,6 +102,32 @@ def shared(h, g, game, shot=None):
     h.evaluate('world.hearts=0' if dog else 'left=.01')
     for p in (h, g):
         p.wait_for_function("mode==='end'" if dog else "phase==='done'")
+
+
+@pytest.mark.parametrize('game', GAMES)
+def test_moving_view(site, pilot, game):
+    phone, api, _ = pilot
+    h, _ = start(site, pilot, game)
+    b = phone('b', '#/kaverit', True)
+    session = h.evaluate('AiPelitRooms.soloSession')
+    with b.expect_response('**/friends/watch'):
+        b.tap('.friend-join')
+    assert session and api.want == session
+    with h.expect_request(lambda r: r.url.endswith('/presence') and r.post_data_json.get('room')):
+        h.evaluate('AiPelitKaverit.activityChanged()')
+    b.evaluate('AiPelitKaverit.refresh()')
+    g = follow(b)
+    assert g.evaluate('AiPelitRooms.round') == session
+    check_moving_view(h, g, clock='world.t' if game == 'koiralenkki' else 'left',
+                      view=viewof(game), freeze=lambda: freeze(h, game))
+
+
+def test_stuck_viewer(browser):
+    with browser.new_page() as page:
+        page.set_default_timeout(500)
+        with pytest.raises(PlaywrightTimeoutError):
+            check_moving_view(page, page, clock='42', view='JSON.stringify([42])',
+                              freeze=lambda: pytest.fail('Froze before the viewer moved'))
 
 
 @pytest.mark.parametrize('game', GAMES)
