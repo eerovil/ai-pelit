@@ -1158,10 +1158,18 @@ cv.addEventListener('pointerup', e => {
 });
 
 let last = performance.now();
+const worldView = watchWorld(cv, () => {
+  const m = G.s.m;
+  return ['Päivä ' + G.s.day + ' · ❤ ' + Math.ceil(m.health) + ' · Ruoka ' + Math.ceil(m.food) + ' · Runko ' + Math.ceil(m.hull),
+    G.paused ? 'Tauko' : G.mode === 'dive' ? 'Sukellus · Ilma ' + Math.ceil(diver.air) : G.mode === 'ice' ? 'Jäällä' : 'SISU'];
+}, () => { $('stick').dispatchEvent(new Event('pointercancel')); G.subTo = null; }, () => {});
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
-  if (!G.hold) step(dt);
-  draw();
+  if (!(R.watchingSolo && R.watching)) {
+    if (!G.hold) step(dt);
+    draw();
+    if (R.streaming) worldView.frame();
+  }
   requestAnimationFrame(frame);
 }
 menu();

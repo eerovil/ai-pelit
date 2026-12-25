@@ -20,6 +20,7 @@ function setupFriends() {
     else if (party && rooms.paused) freezeParty();
   });
   rooms.on('start', s => {
+    if (rooms.watchingSolo && rooms.watching) return;
     finishParty();
     rooms.note('');
     G = null;

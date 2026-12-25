@@ -363,6 +363,7 @@
     ws.onclose = function (e) {
       if (net.ws !== ws) return;
       net.ws = null; net.connected = false; confirmed = false;
+      fire('disconnect');
       if (localPlay) activityChanged();
       if (!net.on) return;
       // A code someone else is using: a new room gets a new code.
@@ -2289,6 +2290,7 @@
       if (net.on && net.joined && !confirmed) return 'away';
       return atResults ? 'results' : 'play';
     },
+    get pictureBusy() { return !net.connected || net.ws.bufferedAmount > 64000; },
     get streaming() { return localPlay && !atResults && confirmed && watchingNow().length ? localPlay : ''; },
     get sharing() { return !!sharing; },
     openSolo: openSolo,

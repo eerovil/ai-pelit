@@ -211,6 +211,7 @@ function storyCard(key, then) {
 
 // ---------- the round ----------
 function begin(s) {
+  if (!net) R.beginSolo();
   G.s = s; G.carry = []; G.held = {}; G.lastGoal = ''; G.auto = null; G.coast = false; G.sonarQ = [];
   // v12: a crate someone held when the page closed falls where they were; the hints the save has earned are on the chart
   for (const c of s.crates) if (c.w === 'held') dropCrate(c, c.hw || 'sub', c.x, c.y);
@@ -227,6 +228,7 @@ function begin(s) {
 function chapter2() { G.s.flags.ch2 = true; save(); story('ch2'); }
 function newGame() { begin(fresh()); save(); story('intro'); }
 function menu() {
+  R.detachSolo();
   G.mode = 'menu';
   const s = load();
   show('jatka', !!s);

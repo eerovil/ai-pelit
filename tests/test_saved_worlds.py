@@ -32,3 +32,34 @@ def test_private_start(site, context, game):
     page.goto(site.url + build_world(site, game))
     begin(page, game)
     assert page.evaluate('!!AiPelitRooms.soloSession && !AiPelitRooms.inRoom')
+
+
+from test_myrskysaari_v11_join import pilot  # noqa: F401
+
+
+def follow(b):
+    b.frame_locator('iframe').locator('#worldPreview img').wait_for()
+    g = b.frames[-1]
+    assert g.evaluate('AiPelitRooms.watching && AiPelitRooms.watchingSolo')
+    return g
+
+
+def watch(site, pilot, game):
+    path = build_world(site, game)
+    h = pilot[0]('a', path, True)
+    begin(h, game)
+    h.evaluate('AiPelitRooms.openSolo(AiPelitRooms.soloSession)')
+    h.wait_for_function('AiPelitRooms.joined')
+    b = pilot[0]('b', path+'?huone='+h.evaluate('AiPelitRooms.code'), True)
+    return h, follow(b)
+
+
+@pytest.mark.parametrize('game', GAMES)
+def test_watch(site, pilot, game):
+    h, g = watch(site, pilot, game)
+    assert h.evaluate('AiPelitRooms.soloSession') == g.evaluate('AiPelitRooms.round')
+    assert g.evaluate('!party && !G' if game == 'palikkamaa' else '!net && !G.s')
+    image = "document.querySelector('#worldPreview img').src"
+    src = g.evaluate(image)
+    h.evaluate('G.p.yaw+=1' if game == 'palikkamaa' else 'input.x=1')
+    g.wait_for_function('old=>'+image+'!==old', arg=src)

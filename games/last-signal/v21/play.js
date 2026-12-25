@@ -380,6 +380,7 @@ function toRoom() {
   quiet(); R.backToRoom('Retki jatkuu, kun aloitat kierroksen.');
 }
 R.on('start', st => {
+  if (R.watchingSolo && R.watching) return;
   quiet();
   net = { host: st.host, others: {}, names: {}, cols: {}, helm: null, sendT: 0, dirty: true, subT: null };
   st.players.forEach((p, n) => {
@@ -451,9 +452,9 @@ R.on('continue', ids => { if (net && net.host) for (const id of ids) { letGo(id)
 R.on('back', id => {
   if (net && net.host && net.names[id]) net.others[id] = { name: net.names[id], mode: 'wait', x: 0, y: 0, tx: 0, ty: 0, dir: 1, suit: false, ang: 0, walkT: 0 };
 });
-R.on('lobby', () => { quiet(); });
-R.on('leave', () => { quiet(); menu(); });
-R.on('menu', () => { quiet(); menu(); });
+R.on('lobby', () => { if (R.soloSession) return; quiet(); });
+R.on('leave', () => { if (R.soloSession) return; quiet(); menu(); });
+R.on('menu', () => { if (R.soloSession) return; quiet(); menu(); });
 $('multi').addEventListener('click', () => { audio(); R.open(); });
 
 // ---------- every frame ----------

@@ -33,7 +33,7 @@ function start(mode, fresh) {
     if (party || rooms.inRoom) return;
     try { if (s && !fresh) loadGame(mode); else newGame(mode, Math.floor(Math.random() * 2147483647)); }
     catch (e) { G = null; show('menu'); $('sub').textContent = 'Tallennettua maailmaa ei voitu lukea. Sitä ei ole poistettu.'; return; }
-    G.on = heard; saveIn = 10; if (V3.ready) V3.reset(); wake();
+    rooms.beginSolo(); G.on = heard; saveIn = 10; if (V3.ready) V3.reset(); wake();
   }, 30));
 }
 function openWorld() { show('play'); if (G.dead) heard('dead'); save(); }
@@ -173,7 +173,7 @@ $('newSurvive').onclick = e => fresh('selviytyminen', e.target); $('newFree').on
 function pause() { if (screenNow !== 'play' && screenNow !== 'bag') return; show('stop'); $('stopTitle').textContent = 'Tauko'; $('stopNote').textContent = party ? 'Peli jatkuu taustalla. Poistu huoneesta Pelit-valikosta.' : 'Maailma on tallessa tässä puhelimessa.'; $('resume').textContent = 'Jatka'; save(); if (storeFull) $('stopNote').textContent = 'Puhelimen muisti on täynnä: maailma ei tallentunut.'; }
 $('pause').onclick = pause;
 $('resume').onclick = () => { if (screenNow === 'dead') { if (requestAction('wake')) return; wakeUp(); show('play'); save(); } else show('play'); };
-$('toMenu').onclick = () => { if (screenNow === 'dead') wakeUp(); save(); show('menu'); $('sub').textContent = 'Kaiva, rakenna ja selviä yöstä omalla palikkasaarellasi.'; };
+$('toMenu').onclick = () => { if (screenNow === 'dead') wakeUp(); save(); rooms.detachSolo(); show('menu'); $('sub').textContent = 'Kaiva, rakenna ja selviä yöstä omalla palikkasaarellasi.'; };
 document.addEventListener('visibilitychange', () => { if (document.hidden) { save(); pause(); } }); addEventListener('pagehide', save);
 
 // ---- The loop: runs only while something can move ----
@@ -207,4 +207,8 @@ new ResizeObserver(() => { fit(); if (G && V3.ready && screenNow !== 'wait' && s
 const goOn = show; show = name => { goOn(name); if (name === 'play' || name === 'wait') wake(); };
 fit(); show('menu');
 
+const worldView = watchWorld($('g'), () => [
+  $('clock').textContent + (free() ? ' · Vapaa' : ' · ❤ ' + G.p.hp + ' · Ruoka ' + G.p.food + (G.p.under ? ' · Ilma ' + Math.ceil(G.p.air) : '')),
+  screenNow === 'play' ? '' : screenNow === 'dead' ? 'Herääminen' : 'Tauko'
+], letGo, () => { if (G && !running && V3.ready) V3.draw(performance.now()); });
 setupFriends();
