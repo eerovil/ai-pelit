@@ -5,7 +5,7 @@ import shutil
 import pytest
 
 from conftest import ROOT
-from test_myrskysaari_v11_join import pilot  # noqa: F401
+from test_myrskysaari_v11_join import open_invite, pilot  # noqa: F401
 
 D, S = 'tikka', 'kiekkoammunta'
 GAMES = {D: 11, S: 7}
@@ -364,3 +364,28 @@ def test_stop_first_throw(site, pilot):
     h.tap('#multi')
     assert h.evaluate('!R.soloSession')
     h.locator('#tk-room').wait_for(state='attached')
+
+
+@pytest.mark.parametrize('game', GAMES)
+def test_invitation_survives_local_replay(site, pilot, game):
+    h, _ = start(site, pilot, game)
+    open_invite(h)
+    h.locator('#aipr-invList li', has_text='Testic').locator('button').tap()
+    h.locator('#aipr-invList', has_text='Kutsuttu').wait_for()
+    h.tap('#aipr-invClose')
+    code, old = h.evaluate('[R.code, R.soloSession]')
+    h.evaluate(FINISH[game])
+    h.tap('#kisa' if game == D else '#again')
+    assert code and h.evaluate('R.code') == code
+    play = h.evaluate('R.soloSession')
+    assert play and play != old
+    friend = pilot[0]('c', '#/kaverit', True)
+    friend.locator('[data-invite] button', has_text='Liity').tap()
+    g = follow(friend, game)
+    assert g.evaluate('R.round') == play
+    if game == D:
+        assert g.evaluate('mode') == 'kisa'
+        h.evaluate(FINISH[D])
+        g.wait_for_function('!R.watching')
+        h.tap('#kisa')
+        assert h.evaluate("!net && !R.inRoom && mode==='kisa' && !!R.soloSession")

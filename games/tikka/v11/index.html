@@ -545,9 +545,10 @@ function netFinish(m) {
 }
 // In a room the host picks the game under the players; the others see who picks.
 let roomEl = null;
+function friendWaiting() { return R.members.some(p => p.on && p.id !== R.me); }
 function roomControls() {
   if (!R || !R.extra) return;
-  const shared = R.soloSession && R.members.some(p => p.on && p.id !== R.me);
+  const shared = R.soloSession && friendWaiting();
   document.getElementById('go').textContent = shared ? 'Mökkitikka yhdessä' : 'Mökkitikka';
   document.getElementById('go501').textContent = shared ? '501 yhdessä' : '501';
   document.getElementById('kisa').textContent = shared ? 'Pistekisa yksin' : 'Pistekisa';
@@ -865,8 +866,10 @@ function showMenu() {
 }
 function startSolo(m) {
   audio();
-  if (m === 'kisa') R.detachSolo();
-  else if (R.soloSession && R.joined) roomMode = m;
+  if (m === 'kisa') {
+    // Solo only. Let an unanswered invitation follow the new play.
+    if (friendWaiting()) R.detachSolo();
+  } else if (R.soloSession && R.joined) roomMode = m;
   turnFriends.start(() => newGame(m));
 }
 document.getElementById('go').onclick = () => startSolo('mokki');
