@@ -427,3 +427,25 @@ test('R1 every trail stays on land, a miss preserves work and only Aini’s resc
   assert.deepEqual([a.h.cut,b.h.cut],[2,1]);
   assert.deepEqual([a.h.bundle,b.h.bundle],[2,2]);
 });
+
+test('T3 opening the bag stops neither the wave nor an answer already spoken',()=>{
+  for(const answer of [false,true]) {
+    const {w,p,a,f}=court(),hp=p.h.hp;
+    Object.assign(f,{st:'wind',move:'wave',awake:true,t:.01,t0:1.25});
+    w.step(.01);
+    const wave=a.waves[0];
+    const when=wave.start+Math.hypot(wave.x-p.h.x,wave.z-p.h.z)/wave.speed;
+    while(w.clock<when-.2) w.step(.01);
+    if(answer) {
+      command(w,p,{action:'answer'});
+      command(w,p,{cast:true,spell:1});
+      w.step(.01);
+    }
+    command(w,p,{pause:true});
+    assert.ok(p.menu && !p.paused);
+    while(w.clock<when+.01) w.step(.01);
+    assert.equal(p.h.hp,answer?hp:hp-wave.damage);
+    assert.ok(wave.hit.has(p.key));
+    if(answer) assert.equal(f.st,'stun');
+  }
+});

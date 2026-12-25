@@ -972,7 +972,7 @@ window.THREE_LIB.then(T => {
     [ball,'white',d*.26,.11,d*.21+.46,.17,.04,.15]
   ])),fireMat));
   const threshold=pool(1,()=>flat(lightEdge,'#ffe056',1))[0];
-  const ripples=pool(5,()=>flat(lightEdge,'white',1));
+  const ripples=pool(6,()=>flat(lightEdge,'white',1));
   const wake=pool(1,()=>flat(lane,'#1c1027',.85))[0];
   function river(g,h,now,region) {
     const time=g.serverTime+Math.min(.25,(now-g.received)/1000);

@@ -565,8 +565,8 @@ export class SharedWorld {
     const start=this.clock-dt,events=[];
     for(const p of people) {
       const {g,h}=p;
-      if(!p.origin || p.paused || p.menu || g.down || h.hp<=0) { p.call=p.answer=null; continue; }
-      const site=this.callSite(p);
+      if(!p.origin || p.paused || g.down || h.hp<=0) { p.call=p.answer=null; continue; }
+      const site=!p.menu && this.callSite(p);
       if(!site || Math.hypot(site.x-h.x,site.z-h.z)>1.45) p.call=null;
       else {
         if(!p.call || p.call.z!==site.z || p.call.x!==site.x ||
