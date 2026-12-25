@@ -61,10 +61,83 @@ function restAt(g, cx, cz) {
   const x = mid(cx), z = mid(cz), [dx, dz] = [[0, 1.5], [0, -1.5], [1.5, 0], [-1.5, 0]].find(([a, b]) => fits(g, x + a, z + b, HERO.r)) || [0, 0];
   return { area: g.area, x: x + dx, z: z + dz };
 }
-// A circle moved out of the solid squares round it, one axis after the other.
+function foeWalls(g,o) {
+  return g.area==='maa' && o.kind && o.x0!==undefined
+    ? {area:g.area,gateWolf:Land.gateWolf(o),boundary:Land.boundary(o.x0,o.z0),open:g.open}
+    : g;
+}
+function throwable(f) {
+  const k=KIND[f.kind];
+  return !k.heavy && !k.boss && !f.giant && (k.ai||f.kind)!=='kanto';
+}
+// Distance along a unit ray to the first point inside a circle.
+function contactAt(x,z,ux,uz,r) {
+  const along=x*ux+z*uz, d=r*r-(x*uz-z*ux)**2;
+  if(d<=0 || along+Math.sqrt(d)<=0) return Infinity;
+  return Math.max(0,along-Math.sqrt(d));
+}
+// A moving disc meets the near face of a tile or one of its rounded corners.
+function foeLane(g,f,ux,uz,length) {
+  const r=KIND[f.kind].r*.8, walls=foeWalls(g,f);
+  const x=f.x,z=f.z,ex=x+ux*length,ez=z+uz*length;
+  const region=g.area==='maa' && Land.region(Math.floor(x/CELL),Math.floor(z/CELL));
+  let stop=Infinity,crash=false;
+  for(let a=Math.floor((Math.min(x,ex)-r)/CELL);a<=Math.floor((Math.max(x,ex)+r)/CELL);a++)
+    for(let b=Math.floor((Math.min(z,ez)-r)/CELL);b<=Math.floor((Math.max(z,ez)+r)/CELL);b++) {
+      const border=region && Land.region(a,b)!==region;
+      const solid=solidCell(walls,a,b);
+      if(!solid && !border) continue;
+      const left=a*CELL-x,top=b*CELL-z,right=left+CELL,bottom=top+CELL;
+      const radius=solid?r:0;
+      let t=Infinity;
+      if(ux) {
+        const d=(ux>0?left-radius:right+radius)/ux;
+        if(d>=0 && uz*d>=top && uz*d<=bottom) t=d;
+      }
+      if(uz) {
+        const d=(uz>0?top-radius:bottom+radius)/uz;
+        if(d>=0 && ux*d>=left && ux*d<=right) t=Math.min(t,d);
+      }
+      if(radius) for(const cx of [left,right]) for(const cz of [top,bottom])
+        t=Math.min(t,contactAt(cx,cz,ux,uz,r));
+      if(t>length || t>stop) continue;
+      const known=g.area==='maa' || AREAS[g.area].map[b]?.[a];
+      const tree=!border && known && '#bo'.includes(letterAt(g.area,a,b));
+      crash=t===stop?crash && tree:tree;
+      stop=t;
+    }
+  return {stop,crash};
+}
+function ramFoe(g,f,dx,dz,thrown=false,hit) {
+  const length=Math.hypot(dx,dz);
+  if(!length) return false;
+  const ux=dx/length,uz=dz/length,r=KIND[f.kind].r*.8;
+  const {stop,crash}=foeLane(g,f,ux,uz,length);
+  const contacts=[];
+  for(const o of thrown?g.foes:g.heroes) {
+    if(o===f || o.hp<=0 || thrown && (!throwable(o) || o.resist>0 || o.st==='stun' ||
+        g.area==='maa' && Land.boundary(o.x0,o.z0)!==Land.boundary(f.x0,f.z0))) continue;
+    const d=contactAt(o.x-f.x,o.z-f.z,ux,uz,thrown?r+KIND[o.kind].r:1.1);
+    if(d<=length && d<stop) contacts.push({o,d});
+  }
+  for(const {o,d} of contacts.sort((a,b)=>a.d-b.d)) {
+    if(thrown) {
+      o.st='rest'; o.t=.32; o.awake=true; o.resist=.8;
+    } else if(hit(o)) {
+      f.x+=ux*d; f.z+=uz*d;
+      return true;
+    }
+  }
+  const travel=Math.min(length,Math.max(0,stop-.0001));
+  f.x+=ux*travel; f.z+=uz*travel;
+  if(crash && !(f.resist>0)) {
+    f.st='stun'; f.t=1.1; f.resist=4.1;
+    (g.sharedFx||g.fx).push(['crash',f.x,f.z,'small',null,g.impact?.(f).id]);
+  }
+  return stop<=length;
+}
 function walk(g, o, dx, dz, r) {
-  if(g.area==='maa' && o.kind && o.x0!==undefined)
-    g={area:g.area,gateWolf:Land.gateWolf(o),boundary:Land.boundary(o.x0,o.z0),open:g.open};
+  g=foeWalls(g,o);
   let bump = false;
   const n = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 0.3));
   for (let i = 0; i < n; i++) {
@@ -155,7 +228,7 @@ function stepHero(g, h, inp, dt) {
   h.recovery=Math.max(0,(h.recovery||0)-dt);
   if(inp.cancel) h.draw=0;
   if (inp.hit && g.sword && !h.draw && h.recovery<1e-9 && h.swing <= 0.08+1e-9) {
-    h.attack={kind,fx:Saga.effect(b,0),damage:h.damage,reach:b.skills[1],range:b.skills[4]};
+    h.attack={antler:b.bag[b.worn[0]]?.antler,kind,fx:Saga.effect(b,0),damage:h.damage,reach:b.skills[1],range:b.skills[4]};
     if(g.forestCycle) h.attack.cycle=g.forestCycle;
     h.draw=kind===2?.26:0;
     h.recovery=kind===3?.48:kind===2?.26:0;
@@ -221,22 +294,25 @@ function strike(g, h) {
     const bow=kind===2, v=bow?17:12;
     g.shots.push({mine:true,cycle:h.attack.cycle,cue:h.swingId,type:kind,owner:h.id,step:g.q,x:h.x,z:h.z,
       dx:Math.sin(h.a),dz:Math.cos(h.a),v,t:(bow?9+.5*range:7)/v,
-      fx,ice:fx===5?2:0,radius:bow?0:fx===6?2.5:1,dmg:damage*Saga.multiplier(kind,full),distance:0});
+      full,primary:true,antler:h.attack.antler,fx,ice:fx===5?2:0,radius:bow?0:fx===6?2.5:1,dmg:damage*Saga.multiplier(kind,full),distance:0});
     return;
   }
   if(!g.predict) g.contact?.(h.x,h.z,HERO.reach+.15*reach);
   const last = h.combo === 2;
+  // A stagger from this swing must not shield another direct target of it.
+  const ready=last || h.attack.antler ? new Set(g.foes.filter(f=>!(f.resist>0))) : null;
   for (const f of g.foes) {
     const dx = f.x - h.x, dz = f.z - h.z, d = Math.hypot(dx, dz);
     if (!Land.permits(g,f) || d - KIND[f.kind].r > HERO.reach + .15*reach) continue;
     const off = Math.abs(Math.atan2(Math.sin(Math.atan2(dx, dz) - h.a), Math.cos(Math.atan2(dx, dz) - h.a)));
     if (!(last && fx===1) && off > 1.25 && d > KIND[f.kind].r + 0.5) continue;
-    hurtFoe(g, f, damage * Saga.multiplier(kind,last), dx / (d || 1), dz / (d || 1), last ? 1.1 : 0.5, h.id,g.q,h.swingId);
+    if(f.resist>0 && ready?.has(f) && f.st!=='stun') f.resist=0;
+    hurtFoe(g, f, damage * Saga.multiplier(kind,last), dx / (d || 1), dz / (d || 1), last ? 1.1 : 0.5, h.id,g.q,h.swingId,undefined,undefined,undefined,h.attack.antler);
     if(last && fx===2) hurtFoe(g,f,damage*.6,0,0,0,h.id,g.q,h.swingId);
     if (g.fire) h.word = Math.min(HERO.words, h.word + 0.12);
   }
 }
-function hurtFoe(g, f, dmg, dx, dz, push, owner, step, cue, chapter, hunts, shot) {
+function hurtFoe(g, f, dmg, dx, dz, push, owner, step, cue, chapter, hunts, shot, antler) {
   // Credit simultaneous lethal hits until the world settles this slice once.
   if (f.hp<=0 && f.kind!=='nielu' && KIND[f.kind].ai!=='mill') return;
   if(KIND[f.kind].ai==='mill' && f.st!=='stun') return;
@@ -267,15 +343,30 @@ function hurtFoe(g, f, dmg, dx, dz, push, owner, step, cue, chapter, hunts, shot
   }
   // The boss's bark is hard, and soft only while it is dazed from running into a tree.
   if (k.boss && !k.exposed) { dmg *= f.st === 'stun' ? 1.8 : 0.12; if (f.kind!=='hirvi' && f.st !== 'stun' && !g.hinted) { g.hinted = true; g.fx.push(['hint', k.hint || 'Kuori on kova! Houkuttele hirvi päin puita.']); } }
+  if(!k.boss && f.st==='stun') dmg*=1.5;
   dmg = Math.round(dmg);
   if (owner && g.credit && dmg>0) g.credit(f,owner,step,chapter??g.chapter,hunts);
   if(f.hp<=0) return;
-  const contact=[f.x,f.z];
+  const contact=[f.x,f.z],impact=dmg>0 && g.impact?.(f,cue);
   f.hp -= dmg; f.hurt = 0.18; f.awake = true;
-  if (!k.heavy) { walk(g, f, dx * push, dz * push, k.r); if (f.st !== 'act') { f.st = 'rest'; f.t = Math.max(f.t, 0.3); } }
+  if(antler) (g.sharedFx||g.fx).push(['antler',...contact,null,null,impact?.id]);
+  if (throwable(f)) {
+    const committed=f.kind==='susi' && (f.st==='wind' || f.st==='act');
+    if((push>1 || antler) && !(f.resist>0 && f.hp>0)) {
+      // Keep later island fights in melee range on narrow shores.
+      const distance=f.chapter>1?1.1:3.6;
+      ramFoe(g,f,dx*distance,dz*distance,true);
+      if(f.hp<=0) f.flight=contact;
+      else if(impact) (g.sharedFx||g.fx).push(['flight',...contact,[f.x,f.z],impact.life,impact.id]);
+      if(f.st!=='stun') { f.st='rest'; f.t=.3; f.resist=1; }
+    } else if(!committed && f.st!=='stun' && !(f.resist>0)) {
+      walk(g,f,dx*push,dz*push,k.r);
+      f.st='rest'; f.t=Math.max(f.t,.3);
+    }
+  }
   if(dmg>0) {
     const event=['hit',...contact,dmg,k.boss && !k.exposed && f.st!=='stun'];
-    if(g.impact) event.push(g.impact(f,cue));
+    if(impact) event.push(impact);
     g.fx.push(event);
   }
 }
@@ -346,7 +437,9 @@ function stepShots(g, dt) {
         if (!g.predict) for(const f of g.foes) if(f===target || (Land.permits(owner,f) && s.radius && Math.hypot(f.x-s.x,f.z-s.z)<KIND[f.kind].r+s.radius))
         {
           if(s.ice) f.slow=Math.max(f.slow||0,s.ice);
-          hurtFoe(g,f,s.type===2 && s.distance<3?s.dmg*.5:s.dmg,s.dx,s.dz,.2,s.owner,s.step,s.cue,owner?.chapter,owner?.hunts,s.access);
+          hurtFoe(g,f,s.type===2 && s.distance<3?s.dmg*.5:s.dmg,
+            s.dx,s.dz,f===target && s.primary && (s.full || s.type===3)?1.1:.2,
+            s.owner,s.step,s.cue,owner?.chapter,owner?.hunts,s.access,f===target && s.antler);
         }
         s.t=0;
         break;
@@ -460,4 +553,4 @@ function unpack(s) {
 }
 
 // The Worker imports these classic scripts as modules.
-if (typeof window === 'undefined') Object.assign(globalThis, { fits, solidAt, hpAt, dmgAt, xpFor, cellsOf, restAt, clamp, mid, HERO, KIND, newGame, enter, newFoe, walk, rnd, stepHero, stepShots, hurtHero, nearThings, pack, unpack, spotNear, gain });
+if (typeof window === 'undefined') Object.assign(globalThis, { foeWalls, ramFoe, fits, solidAt, hpAt, dmgAt, xpFor, cellsOf, restAt, clamp, mid, HERO, KIND, newGame, enter, newFoe, walk, rnd, stepHero, stepShots, hurtHero, nearThings, pack, unpack, spotNear, gain });
