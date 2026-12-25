@@ -529,7 +529,7 @@ def test_a3_idle_and_a7_update(site,context):
     }""")
     assert 'Maailmaa päivitetään' in p.inner_text('#network')
     p.evaluate('retryWorld()')
-    assert p.evaluate('sent.at(-1)')=={'v':24,'seq':1,'probe':True}
+    assert p.evaluate('sent.at(-1)')=={'v':25,'seq':1,'probe':True}
     p.evaluate('advanceTime();ws.onclose({code:4002})')
     assert "Päivitä" in p.inner_text('#network')
     assert not p.errors
@@ -568,7 +568,7 @@ def test_reconnect_during_smith_dialogue_never_grants_local_sword(site, context)
     assert p.is_hidden('#ai-pelit-back')
     p.evaluate("ws.onclose({code:1006})")
     assert p.is_visible('#ai-pelit-back')
-    p.wait_for_function('sent.filter(m=>m.v===24).length===2')
+    p.wait_for_function('sent.filter(m=>m.v===25).length===2')
     assert p.evaluate("sent.at(-1).talk===null && mode==='play' && $('talk').hidden")
     p.evaluate("""() => {
       reply(); startTalk('paja');
@@ -658,7 +658,7 @@ def test_v3_one_choice_waits_for_its_own_reply(site, context):
     }""")
     p.tap('#go')
     p.wait_for_function('window.sent.length===1')
-    assert p.evaluate('sent[0].v===24 && !sent[0].save.path')
+    assert p.evaluate('sent[0].v===25 && !sent[0].save.path')
     p.evaluate('reply()')
     p.tap('#points')
     p.tap('[data-act="stat0"]')
@@ -2381,8 +2381,8 @@ def test_save_never_sent_to_older_worker(site,context,chapter,ceiling):
     }""")
     p.tap('#go')
     p.wait_for_function('sent.length===1')
-    p.evaluate("through=>ws.onmessage({data:JSON.stringify({version:24,sampo:true,through})})",ceiling)
-    assert p.evaluate("[reason,sent]")==[4002,[{"v":24,"probe":True,"seq":1,"sampo":True,"through":13}]]
+    p.evaluate("through=>ws.onmessage({data:JSON.stringify({version:25,sampo:true,through})})",ceiling)
+    assert p.evaluate("[reason,sent]")==[4002,[{"v":25,"probe":True,"seq":1,"sampo":True,"through":13}]]
     assert not p.errors
 
 @pytest.mark.parametrize("width,height", [(360,740),(740,360)])

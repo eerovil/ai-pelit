@@ -119,6 +119,61 @@ const Land=(()=>{
   for(let z=-26;z<-17;z++) for(const x of [-21,-20,-14]) mark(x,z,'o');
   // Break the long straight charge down the centre of the bog.
   mark(8,-59,'#');
+  // Plant after the ribbons, in outdoor coordinates. Retain the old floor
+  // under each new tree for checking saves made before this pass.
+  const groves=[
+    [6,-1],[7,-2],[10,-1],[10,-2],[11,-2],
+    [6,-5],[7,-6],[6,-6],[7,-7],[10,-5],[11,-5],[12,-6],
+    [9,-11],[10,-11],[9,-12],[12,-12],
+    [1,-13],[1,-17],[6,-18],[6,-19],[10,-16],[11,-18],[12,-18],
+    [2,-21],[3,-22],[2,-22],[6,-24],[7,-24],[6,-23],
+    [10,-24],[11,-24],[10,-23],[13,-21],[14,-21],[15,-24],
+    [-2,-8],[-1,-8],[1,-7],[2,-7],[3,-3],[4,-3],[0,-4],
+    [13,-4],[14,-4],[15,-5],[18,-9],[19,-9],[18,-5],[19,-5]
+  ];
+  const floor=new Map();
+  for(const [x,z] of groves) {
+    const old=marks.get(block(x,z))?.get(x+','+z) ?? AREAS.metsa.map[z-origins.metsa[1]]?.[x-origins.metsa[0]];
+    if(old!=='.' && old!==',') throw Error('Occupied spruce site');
+    floor.set(x+','+z,old);
+    mark(x,z,'#');
+  }
+  function planted(x,z) {
+    return floor.has(x+','+z);
+  }
+  function restore(g) {
+    if(g.rest.area!=='metsa') return true;
+    const {x,z}=point(g.rest), r=HERO.r, [u,v]=origins.metsa;
+    const cx=Math.floor(x/CELL),cz=Math.floor(z/CELL);
+    if(!groves.some(([a,b])=>Math.abs(a-cx)<=1 && Math.abs(b-cz)<=1)) return true;
+    const world={...g,area:'maa',client:7};
+    if(fits(world,x,z,r)) return true;
+    if(!fits({...world,prior:true},x,z,r)) return false;
+    // Project on the exposed edges and rounded corners of the union.
+    // Test in both coordinate systems, after the metres round-trip.
+    let best, distance=Infinity;
+    function offer(a,b) {
+      const rest={area:'metsa',x:a-u*CELL,z:b-v*CELL};
+      const pt=point(rest),d=Math.hypot(pt.x-x,pt.z-z);
+      if(d>=distance || region(Math.floor(a/CELL),Math.floor(b/CELL))!=='metsa' ||
+         !fits(world,pt.x,pt.z,r) || !fits({area:'metsa'},rest.x,rest.z,r)) return;
+      best=rest; distance=d;
+    }
+    const pad=r+.00001;
+    for(let i=cx-3;i<=cx+3;i++) for(let j=cz-3;j<=cz+3;j++) {
+      const a=i*CELL,b=j*CELL,dx=x-a,dz=z-b,len=Math.hypot(dx,dz);
+      if(len) offer(a+dx*pad/len,b+dz*pad/len);
+      for(const sign of [-1,1]) {
+        offer(a+sign*pad,z);
+        offer(x,b+sign*pad);
+        offer(a+sign*pad,b+pad);
+        offer(a+sign*pad,b-pad);
+      }
+    }
+    if(!best) return false;
+    g.rest=best;
+    return true;
+  }
   const cache=new Map();
   function make(key) {
     const [i,j]=key.split(':').map(Number),x0=i*size,z0=j*size;
@@ -207,6 +262,7 @@ const Land=(()=>{
   const [wolfX,wolfZ]=cellsOf('metsa','w').at(-1);
   const gateWolf=f=>f.kind==='susi' && f.x0===mid(wolfX+origins.metsa[0]) && f.z0===mid(wolfZ+origins.metsa[1]);
   function blocked(g,c,x,z) {
+    if(g.prior && planted(x,z)) c=floor.get(x+','+z);
     if(g.gateWolf && region(x,z)==='kyla') return true;
     if(g.boundary!==undefined && boundary(mid(x),mid(z))!==g.boundary) return true;
     if(c==='?' || g.ground && !g.ground.has(block(x,z))) return true;
@@ -255,7 +311,8 @@ const Land=(()=>{
       if(from>n && to<=n) goal=entry(n+1);
     }
     const tx=Math.floor(goal.x/CELL),tz=Math.floor(goal.z/CELL);
-    if(Math.hypot(tx-x,tz-z)<3) return goal;
+    const forest=here(g)==='metsa';
+    if(Math.hypot(tx-x,tz-z)<3 && (!forest || tx===x && tz===z)) return goal;
     const tag=[g.chapter,g.q,g.open,tx,tz,...Chapters.loaded.keys()].join();
     if(tag!==routeKey) {
       routeKey=tag;
@@ -282,7 +339,7 @@ const Land=(()=>{
       trim(new Set(around(h)));
     }
     const next=steps.get(cell);
-    if(!next) return goal;
+    if(!next) return forest ? null : goal;
     // Aim beyond grid turns on open ground. Work back from the farthest
     // step so the arrow still follows narrow bends around trees and water.
     const ahead=[next];
@@ -320,6 +377,6 @@ const Land=(()=>{
     return null;
   }
   Object.defineProperty(AREAS,'maa',{value:{name:'Pohjan polut',theme:'kyla',map:[]}});
-  return {gateWolf,entry,crossing,boundary,sites,paths,size,register,fires,chapter,needed,origins,outside,point,region,here,around,block,get,tile,trim,cells,local,enterWorld,blocked,permits,guide,target,cache};
+  return {groves,planted,restore,gateWolf,entry,crossing,boundary,sites,paths,size,register,fires,chapter,needed,origins,outside,point,region,here,around,block,get,tile,trim,cells,local,enterWorld,blocked,permits,guide,target,cache};
 })();
 if(typeof window==='undefined') globalThis.Land=Land;

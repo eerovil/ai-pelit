@@ -339,3 +339,72 @@ test('First forest wolf cannot follow or hit either hero in Hiljala',()=>{
   assert.equal(f.awake,false);
   assert.ok(f.z<=f.z0+.5);
 });
+
+test('v40 restores the old rest at the nearest edge and walks around the grove',()=>{
+  const {join,w,data,save}=setup();
+  const rest={area:'metsa',x:10*CELL-.1,z:mid(29)};
+  const before=join('old');
+  const row=data.get('reward:old');
+  row.stats.rest=rest;
+  const p=join('old',save.rest,24);
+  assert.equal(Land.tile(7,-6),'#');
+  assert.ok(Math.abs(p.h.x-(8*CELL+HERO.r))<.001);
+  assert.equal(p.h.z,mid(-6));
+  assert.equal(p.g.rev,before.g.rev);
+  assert.deepEqual(pack(unpack(pack(p.g))).rest,p.g.rest);
+  assert.equal(join('bad',{area:'metsa',x:0,z:0}),null);
+  const a=w.places.maa;
+  at(p,mid(8),mid(-6));
+  const f=newFoe('susi',mid(5),mid(-6));
+  a.heroes=[p.h]; a.foes=[f];
+  let hit=false;
+  for(let i=0;i<240;i++) {
+    stepFoe(a,f,1/60);
+    assert.ok(fits(a,f.x,f.z,.4));
+    if(f.st==='wind') { hit=true; break; }
+  }
+  assert.ok(hit);
+});
+
+test('v40 keeps every surviving outdoor tile connected and the main fights wide',()=>{
+  const {join}=setup(),p=join('walk');
+  for(let n=2;n<=13;n++) Chapters.get(n);
+  function flood(state,prior) {
+    const g={...p.g,ground:null,...state,prior};
+    const q=[[4,11]],seen=new Set();
+    for(const [x,z] of q) {
+      const key=x+','+z;
+      if(seen.has(key) || !fits(g,mid(x),mid(z),HERO.r)) continue;
+      seen.add(key);
+      if(Land.tile(x,z)!=='G') q.push([x+1,z],[x-1,z],[x,z+1],[x,z-1]);
+    }
+    return seen;
+  }
+  for(const state of [{sword:false,open:false},{open:false},{},{chapter:2,q:0},{chapter:2,q:2},{chapter:13,q:6}]) {
+    const old=flood(state,true),now=flood(state,false);
+    for(const [x,z] of Land.groves) {
+      assert.equal(Land.tile(x,z),'#');
+      assert.equal(Land.region(x,z),'metsa');
+      if(state.sword!==false) assert.ok(old.delete(x+','+z),[x,z].join());
+    }
+    assert.deepEqual(now,old);
+  }
+  for(const [x,z] of Land.groves) {
+    const rest={area:'metsa',x:mid(x+2),z:mid(z+35)};
+    const g=unpack({...pack(p.g),rest});
+    if(!'.,'.includes(AREAS.metsa.map[z+35]?.[x+2]??'#')) { assert.equal(g,null); continue; }
+    assert.ok(g && fits(g,g.heroes[0].x,g.heroes[0].z,HERO.r),[x,z].join());
+    Land.enterWorld(g);
+    assert.ok(fits(g,g.heroes[0].x,g.heroes[0].z,HERO.r));
+  }
+  const g={...p.g,ground:null};
+  for(let z=-30;z<=-1;z++) {
+    const x=z>=-13 && z<=-10?7:8;
+    assert.ok(fits(g,mid(x)+.4,mid(z),1.6),z+'');
+  }
+  for(let x=1;x<8;x++) assert.ok(fits(g,mid(x),mid(-15),1.4));
+  at(p,mid(6),mid(-7));
+  const goal={x:mid(8),z:mid(-7)};
+  const turn=Land.guide(g,goal);
+  assert.ok(turn && (turn.x<p.h.x || turn.z!==goal.z));
+});
