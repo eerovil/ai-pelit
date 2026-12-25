@@ -53,7 +53,7 @@ const IlpoScene=(()=>{
   function ending() { night={age:0,index:0}; }
   function safe() {
     const h=game.heroes[0];
-    return accepted && !stick && !foeClose() && Satchel.safeWorld(h);
+    return accepted && accepted.region===Land.here(game) && !stick && !foeClose() && Satchel.safeWorld(h);
   }
   function villageTalk() {
     return SPOTS.some(s=>s.id===talkTo && s.area==='kyla');
@@ -111,7 +111,8 @@ const IlpoScene=(()=>{
       const s=SPOTS.find(s=>s.id===talkTo && ['lyyli','martta','onni','ilpo'].includes(s.id));
       if(!s || !spotThere(s,villageStep(game))) { conversation=null; return; }
       if(conversation?.id!==s.id) conversation={id:s.id,age:0,x:s.x*CELL,z:s.z*CELL};
-      const speaker=lines[lineAt]?.[0];
+      const line=lines[lineAt];
+      const speaker=line && !line[1].startsWith('(')?line[0]:'';
       if(conversation.speaker!==speaker) Object.assign(conversation,{speaker,beat:0});
       conversation.age+=dt;
       conversation.beat+=dt;

@@ -4548,3 +4548,46 @@ def test_v48_speakers_and_local_night(page):
       for(let i=1;i<THE_END.length;i++) read();
       if(mode!=='play' || !card.hidden || card.classList.contains('storyNight')) throw Error('exit');
     }""")
+
+
+def test_v48_pending_reading_follows_the_hero_without_replaying_the_fall(site, context):
+    page = open_game(site, context, save())
+    start(page)
+    page.evaluate("""()=>{
+      window.HOLD=true;
+      const area=sim.place('maa'), h=player.h;
+      area.foes=[]; area.shots=[];
+      Object.assign(h,{x:mid(6),z:mid(-56)});
+      const elk=newFoe('hirvi',h.x,h.z-2,1);
+      const receive=(fx=[],danger=false,down=0)=>{
+        const s=structuredClone(sim.snapshot(player));
+        s.hero.path.danger=danger;
+        WorldLink.receive({...s,age:undefined,fx,down});
+      };
+      receive();
+      const fell=['fell',elk.x,elk.z,'hirvi','other'];
+      receive([fell]);
+      if(mode!=='play') throw Error('spectator');
+      area.credit(elk,player.key);
+      sim.award(elk,area);
+      receive([['name'],[...fell.slice(0,4),'mine']],true);
+      receive([],true,1);
+      if(mode!=='play') throw Error('reading while down');
+      Object.assign(h,{x:mid(8),z:mid(9)});
+      receive([['wake']],null);
+      if(mode!=='play') throw Error('unknown danger');
+      stick={id:1};
+      receive();
+      if(mode!=='play') throw Error('interrupted steering');
+      stick=null; IlpoScene.frame(.01);
+      if(mode!=='card' || lines!==NAME_FOUND) throw Error('lost reading');
+      IlpoScene.reset();
+      if(!$('card').hidden || !h.path.elkName) throw Error('disconnect acknowledged');
+      receive([['name'],fell]);
+      if(mode!=='card') throw Error('stale flight');
+      lineT=-1000;
+      for(const type of ['pointerdown','pointerup']) $('card').dispatchEvent(new PointerEvent(type));
+      IlpoScene.reset(); receive([['name']]);
+      if(mode!=='play' || h.path.elkName || msgT && msg.includes('pajalle')) throw Error('replay');
+    }""")
+    assert not page.errors
