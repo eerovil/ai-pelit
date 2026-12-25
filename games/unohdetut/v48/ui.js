@@ -520,7 +520,7 @@ function hud(dt) {
   if (mode === 'talk') IlpoScene.overlay(dt,h);
   if (mode === 'talk' || mode === 'bag') return;
   const boss = game.foes.find(f => KIND[f.kind].boss && f.awake && Land.permits(game,f)), y0 = LAND ? top + 6 : top + 86;
-  lastStoryArrow=boss || game.chapter===1 && foeClose()?null:storyArrow(game,y0+30,lastStoryArrow,dt);
+  lastStoryArrow=IlpoScene.handing || boss || game.chapter===1 && foeClose()?null:storyArrow(game,y0+30,lastStoryArrow,dt);
   IlpoScene.overlay(dt,h);
   const woods=game.chapter===13 && Land.here(game)==='13:lehto' && Chapters.get(13);
   if(woods) {

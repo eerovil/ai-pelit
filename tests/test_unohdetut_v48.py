@@ -3412,6 +3412,7 @@ def test_elk_charge_and_fall_before_card(site, context):
       const area=sim.place('maa');
       area.foes=[]; area.shots=[];
       Object.assign(player.h,{x:mid(6),z:mid(-56)});
+      player.g.ground=new Set(Land.around(player.h));
       const receive=()=>WorldLink.receive({...structuredClone(sim.snapshot(player)),age:undefined});
       receive();
       const h=game.heroes[0], f=newFoe('hirvi',h.x,h.z-2,1);
@@ -4199,6 +4200,7 @@ def test_recover_name_then_try_return_and_go_home(site, context):
       window.HOLD=true;
       const a=sim.place('maa'),elk=newFoe('hirvi',mid(8),mid(-65));
       Object.assign(player.h,{x:mid(6),z:mid(-56)});
+      player.g.ground=new Set(Land.around(player.h));
       a.foes=[];a.shots=[];
       a.credit(elk,player.key);
       sim.award(elk,a);

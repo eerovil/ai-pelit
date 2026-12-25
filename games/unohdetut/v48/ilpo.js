@@ -130,7 +130,7 @@ const IlpoScene=(()=>{
     const k=handoff?handoff.age/.45:0;
     const top=handoff?.top??$('speech').getBoundingClientRect().top;
     const end=G3D.hand?.() || G3D.project(h.x,1,h.z) || [W/2,H/2];
-    const y=(SAFE.t+68+top)/2;
+    const y=SAFE.t+68+(top-SAFE.t-68)*(LAND?.45:.36);
     const scale=Math.min(1.35,(W-SAFE.l-SAFE.r-28)/320,(top-SAFE.t-70)/110);
     const size=Math.max(.15,scale)*(1-.86*k);
     cx.save();
