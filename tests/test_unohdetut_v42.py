@@ -10,7 +10,7 @@ import pytest
 from conftest import ROOT, turn
 
 pytestmark = pytest.mark.alone
-URL = "games/unohdetut/v41/"
+URL = "games/unohdetut/v42/"
 KEY = "ai-pelit:unohdetut:"
 FINGER = """([t, id, x, y]) => document.getElementById('c').dispatchEvent(new PointerEvent(t,
   { pointerId: id, clientX: x, clientY: y, bubbles: true, pointerType: 'touch' }))"""
@@ -3639,3 +3639,46 @@ def test_v41_windup_without_moving_neck(page):
       return G3D.motion().foes.map(f=>f[1]);
     }''')
     assert len(pitch) == 4 and min(pitch) > .33, pitch
+
+
+def test_v42_impact_gallop_and_landing(page):
+    start(page)
+    result = page.evaluate("""()=>{
+      window.HOLD=true;
+      const h=game.heroes[0], dt=1/60;
+      let t=0;
+      const draw=()=>{G3D.draw(game,dt,t+=1000*dt);return G3D.motion()};
+      const peaks=[];
+      for(const [kind,sign] of [['susi',1],['hirvi',-1]]){
+        const f=newFoe(kind,h.x+2*sign,h.z,1);
+        Object.assign(f,{life:kind,st:kind==='susi'?'wind':'stun',t:.5,t0:1,dx:-sign,dz:0});
+        game.foes=[f]; draw();
+        const hit=(life,armour)=>G3D.fx(['hit',f.x,f.z,20,armour,{life}]);
+        hit(kind,true); hit('absent',false);
+        if(draw().contacts.length) throw Error('spurious recoil');
+        const before=JSON.stringify([h,f]);
+        hit(kind,false);
+        const offsets=Array.from({length:16},()=>sign*(draw().animals[0].x-f.x));
+        if(before!==JSON.stringify([h,f]) || Math.abs(offsets.at(-1))>1e-6) throw Error('drift');
+        Object.assign(f,{st:'act',move:'charge'});
+        const run=Array.from({length:kind==='susi'?18:30},()=>{f.x-=sign*dt*(kind==='susi'?11:14);return draw().animals[0]});
+        peaks.push([Math.max(...offsets),run]);
+      }
+      game.foes=[];
+      const hips=Array.from({length:25},(_,i)=>{
+        h.dodge=Math.max(0,HERO.dodge-i*dt);
+        return draw().hips;
+      });
+      return {peaks,hips};
+    }""")
+    wolf, elk = result['peaks']
+    assert .23 < wolf[0] < .55 and .07 < elk[0] < .18
+    for _, run in (wolf, elk):
+        assert max(p['rise'] for p in run)-min(p['rise'] for p in run) > .09
+        for leg in ('front', 'rear'):
+            assert min(p[leg] for p in run) < -.2 and max(p[leg] for p in run) > .2
+        assert any(p['front']*p['rear'] < -.08 for p in run)
+    assert min(p['head'] for p in elk[1][6:]) > .2
+    hips = result['hips']
+    assert min(hips[:6]) < -.055 and max(hips[6:14]) > .12
+    assert min(hips[14:19]) < -.045 and abs(hips[-1]) < .04

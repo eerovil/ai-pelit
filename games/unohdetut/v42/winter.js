@@ -390,7 +390,16 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
       }
     }
   }
-  return {clip,decorate,trees,frame,impact,glance,dress,flutter,limp,info:f=>({cut,scarf:f.scarf?.rotation.x,branches:boughs.count,shake,visibility,
+  function packedSnow(x,z,wx,wz,n,a,tiles,stride,x0,z0) {
+    // Sample a softly bent trail in world space, including across chunk edges.
+    const u=x/CELL-.5+.13*Math.sin(.63*z)+.045*wx, v=z/CELL-.5+.12*Math.sin(.83*x)+.06*wz;
+    const i=Math.floor(u),j=Math.floor(v),fx=u-i,fz=v-j;
+    const trail=(a,b)=>tiles[(b-z0+1)*stride+a-x0+1]===','?1:0;
+    const cover=(trail(i,j)*(1-fx)+trail(i+1,j)*fx)*(1-fz)+
+      (trail(i,j+1)*(1-fx)+trail(i+1,j+1)*fx)*fz;
+    return 4*clamp((.76*cover+.24*a/4)*(1+.14*(n-.5)),0,1);
+  }
+  return {packedSnow,clip,decorate,trees,frame,impact,glance,dress,flutter,limp,info:f=>({cut,scarf:f.scarf?.rotation.x,branches:boughs.count,shake,visibility,
     anchors:Array.from({length:boughs.count},(_,i)=>{
       boughs.getMatrixAt(i,matrix);
       return [matrix.elements[12],matrix.elements[14]];
