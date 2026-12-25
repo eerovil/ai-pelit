@@ -66,7 +66,7 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
       '#include <color_vertex>', 'vColor = vec4(color, 1.0); cover = instanceColor.r;');
     shader.fragmentShader='varying float cover;\n'+shader.fragmentShader.replace(
       '#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
-      if (cover < 1.0) discard;`);
+      if (cover < .9999) discard;`);
   };
   function canopy(mesh,part) {
     mesh.userData.crowns=part;
@@ -151,7 +151,7 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
   function actor(cam,o,r,height) {
     if(!o.visible) return;
     const {x,y,z}=o.position;
-    for(const level of [.22,.5,.75,.9])
+    for(const level of [.04,.22,.5,.75,.9])
       for(const side of [0,-.7,.7])
         sample(cam,x+side*r,y+level*height,z);
   }
