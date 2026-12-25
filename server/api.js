@@ -636,7 +636,7 @@ async function signal(kind, host, solo) {
   try {
     await fetch('https://pelipalvelin.vilpponen.fi/join', {
       method:'POST', body:await publishKey(kind, host, solo),
-      redirect:'error', signal:AbortSignal.timeout(2000)
+      redirect:'manual', signal:AbortSignal.timeout(2000)
     });
   } catch { /* Polling continues independently of delivery. */ }
 }
@@ -1194,7 +1194,7 @@ async function route(request, env, jobs) {
   if (join && method === 'GET' && url.origin === 'https://pelit.vilpponen.fi') {
     try {
       const relay = await fetch('https://pelipalvelin.vilpponen.fi/join/' + join[1], {
-        headers:{Origin:url.origin}, redirect:'error', signal:request.signal
+        headers:{Origin:url.origin}, redirect:'manual', signal:request.signal
       });
       if (relay.ok && relay.headers.get('content-type') === 'text/event-stream') {
         return new Response(relay.body, {headers:{

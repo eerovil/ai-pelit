@@ -338,6 +338,7 @@ test('only accepted watches and confirmed rooms wake their own subscribers', asy
   const sent = [];
   t.mock.method(globalThis, 'fetch', async (url, opts) => {
     assert.equal(url, 'https://pelipalvelin.vilpponen.fi/join');
+    assert.equal(opts.redirect,'manual');
     sent.push(opts.body);
     throw Error('relay offline');
   });
@@ -379,7 +380,7 @@ test('join stream forwards only a validated address and stops on outage', async 
   const spy = t.mock.method(globalThis,'fetch',async (url, opts) => {
     assert.equal(url, 'https://pelipalvelin.vilpponen.fi/join/'+A);
     assert.deepEqual(opts.headers,{Origin:origin});
-    assert.equal(opts.redirect,'error');
+    assert.equal(opts.redirect,'manual');
     return new Response('data: check\n\n',{headers:{'content-type':'text/event-stream'}});
   });
   assert.equal((await read('bad')).status,404);
@@ -387,6 +388,8 @@ test('join stream forwards only a validated address and stops on outage', async 
   const stream = await read(A);
   assert.equal(stream.headers.get('content-type'),'text/event-stream');
   assert.equal(await stream.text(),'data: check\n\n');
+  spy.mock.mockImplementation(async () => Response.redirect('https://example.org'));
+  assert.equal((await read(A)).status,204);
   spy.mock.mockImplementation(async () => { throw Error('offline'); });
   assert.equal((await read(A)).status,204);
 });
