@@ -467,6 +467,9 @@ test('discovery only wakes current friends for committed offer changes', async t
   await player(A,'Aino'); await player(B,'Bertta'); await player(C,'Cilla');
   await ask(A,PB); await answer(B,PA,true); await ask(C,PA);
   const channel = (await state(B)).discovery;
+  const device = '9'.repeat(32);
+  env.DB.raw.prepare("INSERT INTO devices VALUES(?,?,?,datetime('now'))").run(device,await pidOf(device),B);
+  assert.equal((await state(device)).discovery,channel);
   assert.notEqual(channel,(await state(A)).discovery);
   assert.equal((await state(C)).discovery,undefined);
   const base = {player:A,game:'kameleontti',version:6,solo:'1'.repeat(32),publisher:A,phase:'play'};
@@ -496,6 +499,30 @@ test('discovery only wakes current friends for committed offer changes', async t
   await publish({game:'myrskysaari',version:11},[channel,(await state(C)).discovery]);
   await call('DELETE','/api/friends',{player:B,pid:PA});
   await publish({solo:null,phase:null},[(await state(C)).discovery]);
+  env.DB.raw.prepare("UPDATE players SET status='rejected' WHERE id=?").run(C);
+  await publish({},[]);
   await publish({solo:null,phase:null},[]);
   assert.equal((await state(B)).discovery,undefined);
 });
+
+for (const [game,version] of [['kameleontti',6],['myrskysaari',11]]) {
+  test(game+' refuses both new and pending watches after removal', async () => {
+    const {player, ask, answer, call, state} = soloSetup();
+    await player(A,'Aino'); await player(B,'Bertta');
+    await ask(A,PB); await answer(B,PA,true);
+    const solo = '1'.repeat(32);
+    const host = {player:A,game,version,solo,phase:'play',publisher:A,seq:1};
+    const request = {player:B,to:PA,game,version,solo,ticket:C,key:B,revision:0};
+    const watch = more => call('POST','/api/friends/watch',{...request,...more});
+    await call('POST','/api/presence',host);
+    assert.equal((await state(B)).discovery,undefined);
+    assert.equal((await watch()).status,200);
+    // Publishing the guest's own round over a ticket-only row preserves the request.
+    await call('POST','/api/presence',{...host,player:B,publisher:B,solo:C});
+    await call('POST','/api/presence',{...host,seq:2,room:'KISA',host:A,instance:solo});
+    assert.equal((await watch({resolve:true})).status,200);
+    await call('DELETE','/api/friends',{player:A,pid:PB});
+    assert.equal((await watch({resolve:true})).status,409);
+    assert.equal((await watch({revision:1})).status,409);
+  });
+}

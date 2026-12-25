@@ -649,10 +649,11 @@ async function listenKey(kind, host, solo) {
 
 async function signal(kind, host, solo) {
   try {
-    await fetch('https://pelipalvelin.vilpponen.fi/join', {
+    const response = await fetch('https://pelipalvelin.vilpponen.fi/join', {
       method:'POST', body:await publishKey(kind, host, solo),
       redirect:'manual', signal:AbortSignal.timeout(2000)
     });
+    await response.body?.cancel();
   } catch { /* Polling continues independently of delivery. */ }
 }
 
@@ -688,15 +689,14 @@ async function presence(env, url, body, jobs) {
   const at = now();
   const [before, written] = await env.DB.batch([
     env.DB.prepare('SELECT game, version, room, at, solo, phase FROM presence WHERE player = ?').bind(player),
-    env.DB.prepare(
-    `INSERT INTO presence (player, game, version, room, at, solo, phase, publisher, seq) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    env.DB.prepare(`INSERT INTO presence (player, game, version, room, at, solo, phase, publisher, seq) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT (player) DO UPDATE SET game = excluded.game, version = excluded.version,
      room = excluded.room, at = excluded.at, solo = excluded.solo, phase = excluded.phase,
      publisher = excluded.publisher, seq = excluded.seq
      WHERE excluded.publisher IS NULL OR
        (presence.publisher = excluded.publisher AND presence.seq < excluded.seq) OR
        (coalesce(presence.publisher, '') = ? AND coalesce(presence.publisher, '') != excluded.publisher)`
-  ).bind(player, game, version, room, at, solo, phase, publisher, seq, body.claim ?? null)
+    ).bind(player, game, version, room, at, solo, phase, publisher, seq, body.claim ?? null)
   ]);
   const publication = solo && written.meta.changes ? {game, version, solo, phase, room, publisher, seq} : null;
   const old = before.results[0];
@@ -707,7 +707,11 @@ async function presence(env, url, body, jobs) {
   const state = await friendState(env, url, player, publication, changed ? recipients : null);
   if (url.origin !== 'https://pelit.vilpponen.fi') delete state.hint;
   else if (room && state.wanted) jobs.push(signal('ready', player, solo));
-  for (const id of recipients) jobs.push(signal('friends', id, ''));
+  // Leave connections for ticket traffic even when the relay is slow.
+  async function deliver() {
+    while (recipients.length) await signal('friends', recipients.pop(), '');
+  }
+  for (let i = 0, n = Math.min(4, recipients.length); i < n; i++) jobs.push(deliver());
   return json(state);
 }
 
