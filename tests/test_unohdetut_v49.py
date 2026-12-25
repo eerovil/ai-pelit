@@ -624,11 +624,14 @@ def test_v3_choices_by_thumb(site, context):
             assert p.evaluate("journal.scrollHeight<=journal.clientHeight")
         turn(p, {"width": h, "height": w})
         p.tap("#resume")
-        assert p.evaluate("game.heroes[0].path.skills")==[1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0]
+        # The sword rank follows the switch to basic2. The staff rank stays put.
+        ranks = [0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0]
+        assert p.evaluate("game.heroes[0].path.skills") == ranks
         assert p.evaluate("game.heroes[0].path.quests")==[1, 1]
         p.reload()
         p.click("#go")
         assert p.evaluate("game.heroes[0].path.basic")==2
+        assert p.evaluate("game.heroes[0].path.skills") == ranks
         p.evaluate("window.HOLD=true; localStorage.removeItem(KEY+'maailma')")
         assert not p.errors
         p.close()
