@@ -419,6 +419,16 @@ export class SharedWorld {
     p.seq = m.seq;
   }
   step(dt) {
+    for(const p of this.players.values()) {
+      const v=p.h.forest;
+      if(v?.phase!=='rush') continue;
+      const left=v.until-this.clock;
+      if(left>1e-9 && left<dt-1e-9) {
+        this.step(left);
+        this.step(dt-left);
+        return;
+      }
+    }
     // Split at the locked impact. An input coming off cooldown after
     // this instant must not affect it, even in a long frame.
     for(const f of this.places.maa?.foes||[]) {
@@ -726,6 +736,7 @@ export class SharedWorld {
       if(cast && h.action===-2) this.light(a,p,cast[1],cast[2]);
       // Only the start interrupts attacks. Later presses can arrive before the roll ends.
       const rolled=g.fx.slice(start).some(f=>f[0]==='dodge');
+      if(g.chapter===13) p.swing=g.fx.slice(start).some(e=>e[0]==='swing');
       if(g.chapter>=4 && g.chapter<=8) {
         p.bound=rolled;
         p.reaped=g.fx.slice(start).some(e=>e[0]==='swing');

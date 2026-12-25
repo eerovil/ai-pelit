@@ -772,7 +772,9 @@ test('F2 F4 forest solo all weapons and a pair, no optional jobs',()=>{
           continue;
         }
         const rush=h.forest?.phase==='rush',hit=caller || t.act==='h' || h.forest?.phase==='open';
-        const k=rush?(d<5?-1:0):hit && d<1.6?0:t.act==='s' && d<4?.45:1;
+        if(rush && d===.01) {command(w,p,{mz:-1}); continue;}
+        const wait=s.gate && !caller && !h.forest?.open && d<5;
+        const k=wait?0:rush?(d<5?-1:0):hit && d<1.6?0:t.act==='s' && d<4?.45:1;
         if(caller && d<1.6) calls++;
         command(w,p,{mx:k*dx/d,mz:k*dz/d,blocks:Land.around(h),
           dodge:t.act==='d' && d<1.7,roll:i+1,tap:hit && d<1.6 && i%4===0,press:i+1});
@@ -784,5 +786,147 @@ test('F2 F4 forest solo all weapons and a pair, no optional jobs',()=>{
     for(const {g,h} of party)
       assert.equal(g.q,c.last,JSON.stringify([kinds,g.q,h.forest,h.x/CELL,h.z/CELL,c.target(g)]));
     assert.ok(w.clock-began>=245 && calls);
+    const [hero]=party;
+    const earned=structuredClone(hero.h.path);
+    w.leave(hero.key);
+    const back=join(hero.key);
+    assert.equal(back.g.q,c.last);
+    assert.deepEqual(back.h.path,earned);
+    assert.ok(c.spots.find(s=>s.id==='muistopuu').active(back.g));
+    assert.equal(c.heard(back.g,c.stump.id),false);
   }
+});
+
+const wood=Chapters.get(13);
+const passage=wood.steps.findIndex(s=>s.gate);
+function byEar(w,p,dx=0,dz=5) {
+  w.change(p,()=>p.g.q=passage);
+  Object.assign(p.h,wood.steps[passage].gate);
+  p.h.x+=dx; p.h.z+=dz;
+  p.g.ground=new Set(Land.around(p.h));
+}
+
+test('F2 forest listens before crossings, shares once and forgets departing helpers',()=>{
+  for(const order of ['abcd','dcba']) for(const drop of ['stay','pause','leave','death','rollback']) {
+    const {w,rows,join}=setup(40);
+    const {a,b,c,d}=Object.fromEntries([...order].map(k=>[k,grove(w,join,k)]));
+    for(const p of [a,b]) {
+      byEar(w,p);
+      command(w,p,{mz:-1});
+    }
+    byEar(w,c,-8,0);
+    command(w,c,{tap:true,press:1});
+    byEar(w,d);
+    w.step(.05);
+    assert.deepEqual(a.h.forest.helpers,[c.id]);
+    if(drop==='leave') w.leave(c.key);
+    if(drop==='death') c.h.hp=0;
+    if(drop==='pause') command(w,c,{pause:true});
+    const revs=[a,b,c,d].map(p=>p.g.rev);
+    if(drop==='rollback') {
+      const put=w.storage.put;
+      let writes=0;
+      w.storage.put=(key,value)=>{
+        if(++writes===2) throw Error('disk');
+        put(key,value);
+      };
+      w.transaction=(fn,count)=>{
+        const snap=structuredClone(rows);
+        try { return fn(); }
+        catch(e) {
+          assert.equal(count,3);
+          for(const [k,v] of snap) rows.set(k,v);
+          throw e;
+        }
+      };
+      assert.throws(()=>{for(let i=0;i<14;i++) w.step(.05);},/disk/);
+      assert.equal(writes,2);
+    } else for(let i=0;i<14;i++) w.step(.05);
+    for(const [i,p] of [a,b,c,d].entries()) {
+      const credit=Number(i<3 && drop==='stay');
+      const row=rows.get('reward:'+p.key);
+      assert.equal(row.stats.story.step,passage+credit,order+drop+p.key);
+      assert.equal(row.rev,revs[i]+credit);
+      w.leave(p.key);
+      assert.equal(join(p.key).g.q,passage+credit);
+    }
+  }
+});
+
+test('F2 forest quiet pass never credits onlookers, loud approach has a local retry',()=>{
+  const {w,join}=setup(40),a=grove(w,join),b=grove(w,join,'b');
+  byEar(w,a);
+  byEar(w,b,-8,0);
+  command(w,a,{mz:-1});
+  for(let i=0;i<15;i++) w.step(.05);
+  assert.ok(a.h.forest.alert);
+  assert.equal(a.g.q,passage);
+  command(w,a,{mz:1});
+  for(let i=0;i<15;i++) w.step(.05);
+  command(w,b,{tap:true,press:1});
+  command(w,a,{mz:-.5});
+  for(let i=0;i<30;i++) w.step(.05);
+  assert.deepEqual([a.g.q,b.g.q],[passage+1,passage]);
+});
+
+test('F3 forest errands check volume even with a direct action and a rejoin',()=>{
+  const {w,join}=setup(40);
+  let p=grove(w,join);
+  for(const e of Saga.tasks(13)) {
+    for(let i=0;i<4;i++) {
+      const j=Saga.job(e,p.h.path,p.h.lvl);
+      assert.equal(j.q,i);
+      at(p,16+Math.floor(j.target.x),-736+Math.floor(j.target.z));
+      command(w,p,{action:j.action});
+      if(j.doing) {
+        const broken=structuredClone(p.h.path);
+        delete broken.jobs[e.index];
+        assert.equal(Saga.valid(broken,p.h.lvl),false);
+        const quiet=j.target.volume.includes(1);
+        command(w,p,{mx:quiet?1:.4});
+        w.step(.05);
+        assert.equal(p.h.path.quests[e.index],i);
+        command(w,p,{mx:quiet?.4:1});
+        w.step(.05);
+        w.leave(p.key);
+        p=join(p.key);
+      }
+    }
+    assert.equal(p.h.path.quests[e.index],4);
+    assert.ok(p.h.path.bag.some(o=>o.name===e.reward));
+  }
+  byEar(w,p);
+  command(w,p,{mz:-1});
+  for(let i=0;i<15;i++) w.step(.05);
+  assert.equal(p.g.q,passage+1);
+});
+
+test('F4 forest echo punishes stationary attacks and discards an earlier opening',()=>{
+  const {w,join}=setup(40),p=grove(w,join);
+  const q=wood.steps.findIndex(s=>s.points[0].act==='e');
+  w.change(p,()=>p.g.q=q);
+  const t=wood.target(p.g);
+  Object.assign(p.h,t);
+  p.g.ground=new Set(Land.around(p.h));
+  const hp=p.h.hp;
+  command(w,p,{tap:true,hit:true,press:1});
+  for(let i=0;i<42;i++) w.step(.05);
+  assert.ok(p.h.hp<hp && p.g.q===q);
+  command(w,p,{mx:1});
+  for(let i=0;i<26;i++) w.step(.05);
+  command(w,p,{});
+  for(let i=0;i<15;i++) w.step(.05);
+  assert.equal(p.h.forest.phase,'open');
+  const cycle=p.cycle;
+  for(let i=0;i<90;i++) w.step(.05);
+  Object.assign(p.h,t);
+  command(w,p,{mx:-.7});
+  for(let i=0;i<41;i++) w.step(.05);
+  assert.equal(p.h.forest.phase,'open');
+  assert.equal(wood.contact(p,t.x,t.z,1,cycle),false);
+  p.h.hp=0;
+  w.step(.05);
+  assert.ok(!p.h.forest && p.g.down);
+  w.leave(p.key);
+  assert.equal(join(p.key).g.q,q);
 });

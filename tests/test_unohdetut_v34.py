@@ -120,6 +120,7 @@ function brain(g, o = {}) {
     const t=s.gate && !v.open?s.bird:c.next(g)[0],d=far(t);
     if(s.lines && d<1.6) return {talk:true};
     if((t===s.bird || t.act==='h' || v.phase==='open') && d<1.6) return {hit:true};
+    if(v.phase==='rush' && d<.05) return {mx:0,mz:-1};
     const speed=v.phase==='rush'?(d<5?-1:0):t.act==='s' && d<4?.45:1;
     return {mx:speed*(t.x-h.x)/(d||1),mz:speed*(t.z-h.z)/(d||1),dodge:t.act==='d' && d<1.7};
   }
@@ -2363,9 +2364,9 @@ def test_salt_crossing_to_gold(site, context, width, height):
     assert not p.errors
 
 
-@pytest.mark.parametrize("chapter,ceiling", [(6, None), (7, 6), (8, 7), (9, 8), (10, 9), (11, 10), (12, 11)])
+@pytest.mark.parametrize("chapter,ceiling", [(6, None), (7, 6), (8, 7), (9, 8), (10, 9), (11, 10), (12, 11), (13, 12)])
 def test_save_never_sent_to_older_worker(site,context,chapter,ceiling):
-    p=open_game(site,context,save(q=2,lvl=19,story={"chapter":chapter,"step":2,"first":1,"seen":1,**({"mill":1} if chapter>=9 else {})}),
+    p=open_game(site,context,save(q=2,lvl=19,story={"chapter":chapter,"step":2,"first":1,"seen":1,**({"mill":1} if chapter>=9 else {}),**({"sun":1} if chapter>=13 else {})}),
                 simulate=False)
     p.evaluate("""()=>{
       window.sent=[];
@@ -2378,7 +2379,7 @@ def test_save_never_sent_to_older_worker(site,context,chapter,ceiling):
     p.tap('#go')
     p.wait_for_function('sent.length===1')
     p.evaluate("through=>ws.onmessage({data:JSON.stringify({version:24,sampo:true,through})})",ceiling)
-    assert p.evaluate("[reason,sent]")==[4002,[{"v":24,"probe":True,"seq":1,"sampo":True,"through":12}]]
+    assert p.evaluate("[reason,sent]")==[4002,[{"v":24,"probe":True,"seq":1,"sampo":True,"through":13}]]
     assert not p.errors
 
 @pytest.mark.parametrize("width,height", [(360,740),(740,360)])
@@ -3036,6 +3037,8 @@ def test_forest_over_link(site,context):
     p.click('#go')
     p.wait_for_function('!!window.player')
     p.evaluate(FOREST_START.split('for(let i=0;i<30;i++) WorldLink.tick')[0]+"""
+      for(let i=0;i<30;i++) {WorldLink.tick({},1/60);network()}
+      while(mode==="card") {lineT=-1e4;$("card").dispatchEvent(new PointerEvent("pointerup",{bubbles:true}))}
       for(let i=0;i<60;i++) {WorldLink.tick({mz:-1},1/60);network()}
       for(let i=0;i<90;i++) {WorldLink.tick({},1/60);network()}
     }""")
@@ -3050,6 +3053,7 @@ def test_forest_over_link(site,context):
       }
       return [idle,delta[0],Math.min(...delta)];
     }""")
+    assert p.evaluate('game.chapter===13 && player.g.chapter===13')
     assert movement[0]==0 and movement[1]>0 and movement[2]>=0,movement
     # PLAY holds the animation loop. Render incomplete terrain as the phone does
     # so a snapshot alone cannot make three new blocks passable at once.

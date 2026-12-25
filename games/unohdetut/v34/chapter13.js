@@ -98,14 +98,14 @@ Chapters.add(13,()=>{
     for(const t of next) {
       for(const a of previous) line(a,t);
       line(t,t,t.act==='e'?3:2);
-      if(!s.fork) previous=[t];
+      if(!s.fork) previous=t===s.bird?[...previous,t]:[t];
     }
     if(s.fork) previous=next;
   }
   for(const e of errands) for(const t of e.targets)
     line(point([e.giver.x-.5,e.giver.z-.5]),point([t.x-.5,t.z-.5]),2);
   const map=Array.from({length:132},(_,z)=>Array.from({length:72},(_,x)=>{
-    if(z>=129 && (x===35 || x===36)) return ',';
+    if(z>=129 && Math.abs(x-35)<=5) return ',';
     if(x<2 || x>69 || z<2 || z>=130) return '#';
     if(x===35 && (z===126 || z===7) || x===15 && z===82 || x===55 && z===44) return 'F';
     if(x===4 && z%24===0) return 'W';
@@ -121,7 +121,8 @@ Chapters.add(13,()=>{
     const s=scene(g);
     if(!s) return [];
     if(s.fork) return s.points;
-    return [s.points[state(g).i||0]];
+    if(state(g).lock) return [state(g).lock];
+    return [s.points[state(g).i||0] || s.points[0]];
   }
   function target(g) {
     const h=g.heroes[0];
@@ -133,9 +134,10 @@ Chapters.add(13,()=>{
     if(!s) return 'Odotus · Tehtävät tai vanhat tulet';
     if(s.lines || Land.here(g)!==area) return s.label;
     if(s.fork) return 'Sininen · hiivi / punainen · väistä';
-    if(s.gate) return v.open?'Korva kuulee linnun · juokse!':v.alert?'Kuuli! Hiivi tai lyö linnun luona':cue.pass;
+    if(s.gate && !v.entered && distance(g.heroes[0],s.gate)<3.5) return 'Ota muutama askel taaksepäin';
+    if(s.gate) return v.open?'Korva kääntyi · juokse!':v.alert?'Kuuli! Hiivi tai lyö linnun luona':cue.pass;
     const t=target(g);
-    const action=v.phase==='rush'?'Pois kehästä!':v.phase==='open'?'Lyö kaikua!':cue[t.act];
+    const action=v.phase==='rush'?(distance(g.heroes[0],v.lock)<v.radius?'Pois kehästä!':'Turvassa · iske kohta'):v.phase==='open'?'Lyö kaikua!':cue[t.act];
     return s.label+' · '+action+(s.points.length>1?' '+((v.i||0)+1)+'/'+s.points.length:'');
   }
   function strikeTarget(g) {
@@ -159,26 +161,30 @@ Chapters.add(13,()=>{
   function reset(p) {
     delete p.h.forest;
     delete p.birdCall;
+    delete p.source;
     delete p.callUntil;
     delete p.struck;
     p.cycle=(p.cycle||0)+1;
   }
   function echo(p,t,d,now) {
     const {g,h}=p,v=h.forest;
-    if(v.phase==='rush' && now>=v.until) {
-      g.fx.push(['slam',t.x,t.z,3.8]);
+    if(v.phase==='rush' && now+1e-9>=v.until) {
+      g.fx.push(['slam',t.x,t.z,v.radius]);
       p.cycle++;
-      if(d<3.8) {
+      if(d<v.radius) {
         hurtHero(g,h,115,0,0);
-        delete v.phase;
+        delete v.phase; delete v.lock;
       } else {
         v.phase='open'; v.until=now+4;
       }
     } else if(v.phase==='open') {
       if(p.struck && now<=v.until) return true;
-      if(now>v.until) { delete v.phase; p.cycle++; }
+      if(now>v.until) { delete v.phase; delete v.lock; p.cycle++; }
     } else if(!v.phase && d<2 && Chapters.noise(h)>=2) {
-      v.phase='rush'; v.until=now+1.9;
+      v.lock={x:h.x,z:h.z,act:'e'};
+      v.radius=3.1+(g.q%3)*.65;
+      v.delay=1.9-(g.q%6)*.11;
+      v.phase='rush'; v.until=now+v.delay;
     }
     return false;
   }
@@ -194,11 +200,12 @@ Chapters.add(13,()=>{
       const volume=Chapters.noise(h);
       if(s.gate) {
         const d=distance(h,s.gate);
-        if(d>15) { delete p.callUntil; delete v.entered; }
-        else if((distance(h,s.bird)<2.6 && h.swing>0) ||
+        if(d>15) { delete p.callUntil; delete p.birdCall; delete v.entered; }
+        else if((distance(h,s.bird)<2.6 && p.swing) ||
           (d>5 && d<11 && volume>=2 && Math.abs(h.x-s.gate.x)>4)) {
           p.callUntil=now+5;
-          if(distance(h,s.bird)<2.6 && h.swing>0) p.birdCall=now+5;
+          p.source={x:h.x,z:h.z};
+          if(distance(h,s.bird)<2.6 && p.swing) p.birdCall=now+5;
         }
         active.push(p);
         continue;
@@ -223,11 +230,13 @@ Chapters.add(13,()=>{
     // Read all calls before advancing anyone. Two crossings can share a caller.
     for(const p of active) {
       const {h,g}=p,s=scene(g),v=h.forest,d=distance(h,s.gate),volume=Chapters.noise(h);
-      const helpers=active.filter(o=>o.g.q===g.q && o.callUntil>=now);
-      v.open=helpers.some(o=>o!==p || p.birdCall>=now) || h.path.quests[36]===4;
+      const helpers=active.filter(o=>o.g.q===g.q && o.callUntil>=now && (o!==p || p.birdCall>=now));
+      v.open=helpers.length>0 || h.path.quests[36]===4;
+      v.source=helpers[0]?.source;
       v.helpers=helpers.map(o=>o.id);
       v.alert=!v.open && d<7 && volume>=2;
       if(d>=3.5 && d<=7 && volume) v.entered=true;
+      if(d<3.5 && volume>=2 && !v.open) delete v.entered;
       if(d>7) delete v.entered;
       if(v.entered && d<=1.8 && volume && (v.open || volume===1)) {
         done.add(p);
@@ -239,7 +248,12 @@ Chapters.add(13,()=>{
   return {areas:{lehto:{name:'Tapion metsä',theme:'lehto',map}},spots,steps,errands,last,stump,end,
     goals:steps.map(s=>s.label).concat('Mesikämmen odottaa'),letters:{W:'susi'},enemies:{},
     scene,next,target,caption,resolve,contact,strikeTarget,point,
-    talk(id) { return spots.find(s=>s.id===id).lines.map(t=>['',t]); },
+    talk(id,g) {
+      const lines=spots.find(s=>s.id===id).lines.slice();
+      if(id==='puu0') lines.unshift(g.sun===2?'Verkko pitää laulun takanaan. Puolivalossa puut näyttävät kasvavan alaspäin.':
+        'Auringossa sukkulan varjo pitenee. Jostakin kuuluu kiurun ääni.');
+      return lines.map(t=>['',t]);
+    },
     answer:(id,finish)=>id===finish,
     heard(g,id) {
       if(!scene(g)?.lines || !spots.some(s=>s.id===id && s.q===g.q)) return false;
