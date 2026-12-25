@@ -19,6 +19,7 @@ class Pilot(FriendsApi):
         self.sessions = {}
         self.phases = {}
         self.want = ''
+        self.hints = False
 
     def answer(self, route):
         req = route.request
@@ -27,7 +28,7 @@ class Pilot(FriendsApi):
             if body.get('resolve'):
                 return route.fulfill(json={'room': self.presence['a' * 32][3]})
             self.want = '' if body.get('cancel') else body['solo']
-            return route.fulfill(json={'ok': True})
+            return route.fulfill(json={'ok': True, 'hint': 'b'*32 if self.hints else None})
         if req.url.endswith('/presence'):
             self.phases[body['player']] = body.get('phase')
             self.sessions[body['player']] = body.get('solo')
@@ -44,6 +45,8 @@ class Pilot(FriendsApi):
             f['solo'] = self.sessions.get(self.by_pid(f['pid']))
         if self.want and self.sessions.get(me) == self.want:
             s['wanted'] = self.want
+        if self.hints and me == 'a'*32:
+            s['hint'] = 'a'*32
         return s
 
 
@@ -64,6 +67,12 @@ def pilot(site, browser):
           localStorage.setItem('ai-pelit:_kaverit:on','true');
           localStorage.setItem('ai-pelit:_pelaaja:nimi','"Testi{k}"');
           localStorage.setItem('ai-pelit:_pelaaja:id','"{k*32}"');""")
+        if api.hints:
+            page.add_init_script("""window.streams = [];
+              window.EventSource = class {
+                constructor(url) { this.url=url; streams.push(this) }
+                close() { this.closed=true }
+              }""")
         api.attach(page.context)
         relay.attach(page)
         page.goto(site.url + path)
@@ -406,3 +415,124 @@ def test_late_menu_read_during_join(pilot):
     b.evaluate('AiPelitKaverit.refresh()')
     assert b.inner_text('#friendStatus') == 'Yhdistetään peliin…'
     assert api.want
+
+
+def test_join_solo_from_room_screen(pilot):
+    phone, api, _ = pilot
+    path = 'games/myrskysaari/v11/'
+    h = phone('a', path, True)
+    h.tap('#go')
+    h.evaluate('brains.fill(null)')
+    b = phone('b', path, True)
+    b.tap('#friends')
+    b.fill('#aipr-codeIn', 'AB')
+    row = b.locator('#aipr-playing li')
+    row.wait_for()
+    assert 'Testia' in row.inner_text() and 'Myrskysaari' in row.inner_text()
+    assert b.locator('#aipr-playing').bounding_box()['y'] < b.locator('#aipr-open').bounding_box()['y']
+    assert b.evaluate("""async () => {
+      const button = document.querySelector('#aipr-playing button');
+      await AiPelitKaverit.refresh();
+      return button.isConnected;
+    }""")
+    b.set_viewport_size(dict(width=740, height=360))
+    assert row.locator('button').evaluate('''button => {
+      const range = document.createRange();
+      range.selectNodeContents(button);
+      return range.getClientRects().length === 1;
+    }''')
+    with b.expect_response('**/friends/watch'):
+        row.get_by_text('Liity').tap()
+    with b.expect_response('**/friends/watch'):
+        b.get_by_role('button', name='Peruuta', exact=True).tap()
+    assert not api.want
+    open_invite(h)
+    with h.expect_request(lambda r: r.url.endswith('/presence') and r.post_data_json.get('room')):
+        h.get_by_text('Luo huonekoodi').tap()
+    h.tap('#aipr-invClose')
+    b.evaluate('AiPelitKaverit.refresh()')
+    assert b.input_value('#aipr-codeIn') == 'AB' and not b.evaluate('RM.inRoom')
+    row.get_by_text('Liity').tap()
+    b.wait_for_url(re.compile('/huone/'))
+    b.frame_locator('iframe').locator('#aipr-watch').wait_for()
+    h.evaluate('world.ph="over"; soloEnd(); showEnd()')
+    h.tap('#again')
+    b.frames[-1].wait_for_function("mode === 'netplay' && !RM.watching && !!me")
+
+
+def test_room_screen_friend_availability_and_recheck(pilot):
+    from test_kaverit import now_iso
+    phone, api, _ = pilot
+    path = 'games/myrskysaari/v11/'
+    b = phone('a', path, True)
+    b.tap('#friends')
+    b.locator('#aipr-open').wait_for()
+    assert not b.is_visible('#aipr-playing')
+    api.presence['c'*32] = ('myrskysaari', 11, now_iso(100), 'KISA')
+    api.presence['b'*32] = ('myrskysaari', 11, now_iso(), None)
+    b.evaluate('AiPelitKaverit.refresh()')
+    row = b.locator('#aipr-playing li')
+    row.wait_for()
+    assert 'Testib' in row.inner_text() and row.locator('button').count() == 0
+    h = phone('b', path)
+    h.tap('#friends')
+    h.tap('#aipr-create')
+    h.wait_for_function('RM.joined')
+    with h.expect_response('**/presence'):
+        h.evaluate('AiPelitKaverit.activityChanged()')
+    b.evaluate('AiPelitKaverit.refresh()')
+    join = row.get_by_text('Liity')
+    join.wait_for()
+    b.route('**/friends?*', lambda r: r.fulfill(status=503, json={}), times=1)
+    join.tap()
+    b.locator('#aipr-err', has_text='Yritä uudelleen').wait_for()
+    assert b.is_visible('#aipr-create') and not b.evaluate('RM.inRoom')
+    api.presence['b'*32] = ('myrskysaari', 11, now_iso(), None)
+    join.tap()
+    join.wait_for(state='detached')
+    assert b.is_visible('#aipr-codeIn')
+    b.context.set_offline(True)
+    b.locator('#aipr-playing').wait_for(state='hidden')
+    assert b.is_visible('#aipr-create')
+    b.context.set_offline(False)
+    with h.expect_response('**/presence'):
+        h.evaluate('AiPelitKaverit.activityChanged()')
+    b.evaluate('AiPelitKaverit.refresh()')
+    join.tap()
+    b.wait_for_url(re.compile('/huone/'))
+    h.wait_for_function('RM.members.length === 2')
+
+
+@pytest.mark.parametrize('menu', [False, True, 'room'])
+def test_join_hints(pilot, menu):
+    import time
+    phone, api, _ = pilot
+    api.hints = True
+    game = 'games/myrskysaari/v11/'
+    h = phone('a', game, True)
+    h.tap('#go')
+    h.evaluate('brains.fill(null)')
+    h.wait_for_function('streams.length === 1', timeout=2000)
+    assert h.evaluate('streams[0].url') == h.evaluate('location.origin') + '/api/join/' + 'a'*32
+    b = phone('b', game if menu else '#/kaverit', True)
+    if menu == 'room':
+        b.tap('#friends')
+    elif menu:
+        b.tap('#go')
+        b.tap('#ai-pelit-back')
+        b.tap('#ai-pelit-kaverit')
+        b.once('dialog', lambda d: d.accept())
+    button = b.locator('#aipr-playing button' if menu == 'room' else
+                       '#playingFriends button' if menu else '.friend-join')
+    button.wait_for()
+    start = time.monotonic()
+    with b.expect_response('**/friends/watch'):
+        button.tap()
+    b.wait_for_function('streams.length === 1')
+    assert b.evaluate('streams[0].url') == b.evaluate('location.origin') + '/api/join/' + 'b'*32
+    with h.expect_request(lambda r: r.url.endswith('/presence') and r.post_data_json.get('room'), timeout=3000):
+        h.evaluate("streams[0].onmessage({data:'check'})")
+    h.wait_for_function('streams[0].closed')
+    b.evaluate("streams[0].onopen()" if menu else "streams[0].onmessage({data:'check'})")
+    b.frame_locator('iframe').locator('#aipr-watch').wait_for(timeout=3000)
+    print('Tap to watcher (mock network)', menu, time.monotonic() - start)

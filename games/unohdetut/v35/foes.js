@@ -22,7 +22,9 @@ function stepFoe(g, f, dt) {
   const queen=f.kind==='louhi' || f.kind==='velka';
   let h = null, d = 1e9;
   const side=g.area==='maa'?Land.boundary(f.x0,f.z0):null;
+  const gate=side!==null && Land.gateWolf(f);
   for (const o of g.heroes) {
+    if(gate && Land.region(Math.floor(o.x/CELL),Math.floor(o.z/CELL))==='kyla') continue;
     const e=Math.hypot(o.x-f.x,o.z-f.z);
     if(o.hp<=0 || e>=d || queen && !Chapters.get(f.chapter).court(o)) continue;
     if(side!==null && Land.boundary(o.x,o.z)!==side || !Land.permits(g.personal?.(o.id),f)) continue;
@@ -36,6 +38,17 @@ function stepFoe(g, f, dt) {
   if(!h && (k.ai==='mill' || k.ai==='stamp')) {
     delete f.opening;
     delete f.angle; delete f.casts; warned.delete(f);
+  }
+  if(!h && gate && (f.awake || f.st==='home')) {
+    const x=f.x0-f.x,z=f.z0-f.z,d=Math.hypot(x,z);
+    if(f.st!=='home') f.t=0;
+    f.awake=false;
+    if(d>.4 && f.t>-12) {
+      f.st='home'; f.a=Math.atan2(x,z);
+      walk(g,f,x/d*k.v*dt,z/d*k.v*dt,k.r*.8);
+      return;
+    }
+    f.x=f.x0; f.z=f.z0; f.hp=f.maxHp;
   }
   if (!h) { f.st = 'idle'; f.awake = false; return; }
   const ux = (h.x - f.x) / (d || 1), uz = (h.z - f.z) / (d || 1);

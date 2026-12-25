@@ -203,7 +203,11 @@ const Land=(()=>{
     const edge=entry(n);
     return mid(z)===edge.z && (mid(x)===edge.x || mid(x)===edge.x+CELL);
   }
+  // The southernmost forest wolf shares the village gate with unarmed heroes.
+  const [wolfX,wolfZ]=cellsOf('metsa','w').at(-1);
+  const gateWolf=f=>f.kind==='susi' && f.x0===mid(wolfX+origins.metsa[0]) && f.z0===mid(wolfZ+origins.metsa[1]);
   function blocked(g,c,x,z) {
+    if(g.gateWolf && region(x,z)==='kyla') return true;
     if(g.boundary!==undefined && boundary(mid(x),mid(z))!==g.boundary) return true;
     if(c==='?' || g.ground && !g.ground.has(block(x,z))) return true;
     if(index.has(block(x,z)) && !Chapters.unlocked(g,region(x,z)) && (g.client || g.session) && !crossing(g,x,z)) return true;
@@ -316,6 +320,6 @@ const Land=(()=>{
     return null;
   }
   Object.defineProperty(AREAS,'maa',{value:{name:'Pohjan polut',theme:'kyla',map:[]}});
-  return {entry,crossing,boundary,sites,paths,size,register,fires,chapter,needed,origins,outside,point,region,here,around,block,get,tile,trim,cells,local,enterWorld,blocked,permits,guide,target,cache};
+  return {gateWolf,entry,crossing,boundary,sites,paths,size,register,fires,chapter,needed,origins,outside,point,region,here,around,block,get,tile,trim,cells,local,enterWorld,blocked,permits,guide,target,cache};
 })();
 if(typeof window==='undefined') globalThis.Land=Land;
