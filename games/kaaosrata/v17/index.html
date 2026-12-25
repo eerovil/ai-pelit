@@ -753,7 +753,7 @@ function draw() {
     const px = (k * 97.3 % 1) * W, py = ((k * 0.618 % 1) * H * 1.5 + camY * sc * 0.35) % (H * 1.5) - H * 0.25;
     x.beginPath(); x.arc((px + k * 53) % W, py, 1.5 + (k % 3), 0, 7); x.fill();
   }
-  if (race?.mode === 'net') race.runners.forEach(r => { if (r.fall > 0) drawRunner(r); });
+  if (race) race.runners.forEach(r => { if (r.fall > 0) drawRunner(r); });
   drawCourse(t);
   // Low things first, then the players nearest the bottom last, then the high hammers.
   drawSweepers(t);
