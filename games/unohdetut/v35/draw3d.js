@@ -112,7 +112,8 @@ window.THREE_LIB.then(T => {
   // ---- One place at a time ----
   let here = null, place = null, fires = [], thicket = null, panes = {}, runeStone = null;
   const hash = (a, b) => { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return s - Math.floor(s); };
-  const chunks=new Map();
+  const chunks=new Map(), readyAtFire=new Map();
+  let builds=0;
   function dispose(group) {
     scene.remove(group);
     group.traverse(o=>{
@@ -131,6 +132,26 @@ window.THREE_LIB.then(T => {
     // On fast ice a whole row appears at once. Build its distant blocks
     // over successive frames, keeping the centre and full restores synchronous.
     const stagger=outdoor && chunks.size>=6 && chunks.has(keys[4]) && ['12:aamu','13:lehto'].includes(Land.here(g));
+    // Spend the 2.2 seconds on the ground preparing one distant block per
+    // frame. Detached groups never enter the walkable set or light the scene.
+    const arrival=outdoor && g.down && g.rest ? Land.around(Land.point(g.rest)) : [];
+    for(const [key,c] of readyAtFire) {
+      if(keys.includes(key) && !chunks.has(key)) {
+        scene.add(c.place);
+        chunks.set(key,c);
+      } else if(arrival.includes(key)) continue;
+      else dispose(c.place);
+      readyAtFire.delete(key);
+    }
+    if(!prepare) for(const key of arrival) {
+      if(chunks.has(key) || readyAtFire.has(key)) continue;
+      const block=Land.get(key);
+      if(block.missing) continue;
+      build(g.area,block);
+      scene.remove(place);
+      readyAtFire.set(key,{block,place,fires,thicket,panes,runeStone});
+      break;
+    }
     for(const key of keys) if(!chunks.has(key)) {
       // Several snapshots can arrive before one draw. Only the draw builds the next block.
       if(stagger && prepare) break;
@@ -161,6 +182,7 @@ window.THREE_LIB.then(T => {
   }
   G3D.prepare=g=>scenery(g,g.heroes[0],true);
   function build(id,block) {
+    builds++;
     place=new T.Group(); scene.add(place); fires=[]; panes={}; thicket=[]; runeStone=null; here=id;
     const area=AREAS[id],x0=block?.x0||0,z0=block?.z0||0;
     const contains=(x,z)=>!block || Land.block(x,z)===block.key;
@@ -789,8 +811,8 @@ window.THREE_LIB.then(T => {
         });
       }).flat()]),
 
-    susi: join([[box, '#5f6b7d', 0, 0.62, -0.05, 0.42, 0.42, 1.05], [box, '#79869a', 0, 0.78, 0.25, 0.5, 0.45, 0.5], [box, '#6b778a', 0, 0.98, 0.68, 0.34, 0.32, 0.4], [box, '#3b4352', 0, 0.9, 0.95, 0.18, 0.16, 0.26], [cone, '#4a5464', -0.12, 1.24, 0.6, 0.08, 0.22, 0.08], [cone, '#4a5464', 0.12, 1.24, 0.6, 0.08, 0.22, 0.08], [box, '#9fe8ff', -0.1, 1.04, 0.89, 0.07, 0.06, 0.04], [box, '#9fe8ff', 0.1, 1.04, 0.89, 0.07, 0.06, 0.04], [cone, '#5f6b7d', 0, 0.75, -0.8, 0.13, 0.7, 0.13, -1.9]]),
-    halla: join([[cone, '#bfe6fb', 0, 0.75, 0, 0.42, 1.2, 0.42, Math.PI], [ball, '#e8f8ff', 0, 1.45, 0, 0.32], [box, '#1c3b57', -0.11, 1.48, 0.28, 0.07, 0.11, 0.06], [box, '#1c3b57', 0.11, 1.48, 0.28, 0.07, 0.11, 0.06], [cone, '#8fd0f2', 0, 1.9, 0, 0.13, 0.5, 0.13], [cone, '#8fd0f2', 0.22, 1.8, 0, 0.1, 0.4, 0.1, 0, 0, -0.5], [cone, '#8fd0f2', -0.22, 1.8, 0, 0.1, 0.4, 0.1, 0, 0, 0.5]]),
+    susi: join([[box, '#29324a', 0, 0.62, -0.05, 0.42, 0.42, 1.05], [box, '#46516a', 0, 0.78, 0.25, 0.5, 0.45, 0.5], [box, '#37405a', 0, 0.98, 0.68, 0.34, 0.32, 0.4], [box, '#3b4352', 0, 0.9, 0.95, 0.18, 0.16, 0.26], [cone, '#4a5464', -0.12, 1.24, 0.6, 0.08, 0.22, 0.08], [cone, '#4a5464', 0.12, 1.24, 0.6, 0.08, 0.22, 0.08], [box, '#9fe8ff', -0.1, 1.04, 0.89, 0.07, 0.06, 0.04], [box, '#9fe8ff', 0.1, 1.04, 0.89, 0.07, 0.06, 0.04], [cone, '#29324a', 0, 0.75, -0.8, 0.13, 0.7, 0.13, -1.9]]),
+    halla: join([[cone, '#21428e', 0, 0.75, 0, 0.42, 1.2, 0.42, Math.PI], [ball, '#3972be', 0, 1.45, 0, 0.32], [box, '#c6ffff', -0.11, 1.48, 0.28, 0.07, 0.11, 0.06], [box, '#c6ffff', 0.11, 1.48, 0.28, 0.07, 0.11, 0.06], [cone, '#18a3d8', 0, 1.9, 0, 0.13, 0.5, 0.13], [cone, '#18a3d8', 0.22, 1.8, 0, 0.1, 0.4, 0.1, 0, 0, -0.5], [cone, '#18a3d8', -0.22, 1.8, 0, 0.1, 0.4, 0.1, 0, 0, 0.5]]),
     kanto: join([[rod, '#6a5040', 0, 0.95, 0, 0.72, 1.4, 0.65], [rod, '#c9a877', 0, 1.67, 0, 0.62, 0.06, 0.56], [ball, '#5f7d4c', -0.4, 1.5, 0.3, 0.3, 0.2, 0.3], [box, '#ffcf5a', -0.24, 1.2, 0.62, 0.15, 0.13, 0.08], [box, '#ffcf5a', 0.24, 1.2, 0.62, 0.15, 0.13, 0.08], [box, '#2b1f18', 0, 0.85, 0.63, 0.5, 0.12, 0.08], [rod, '#5a4234', -0.85, 0.9, 0.15, 0.18, 1.1, 0.18, 0.3, 0, -0.4], [rod, '#5a4234', 0.85, 0.9, 0.15, 0.18, 1.1, 0.18, 0.3, 0, 0.4]]),
     hirvi: join([[rod, '#5b4636', 0, 2, -0.1, 0.75, 2.6, 0.7, Math.PI / 2], [ball, '#4d6a44', 0, 2.65, -0.4, 0.6, 0.25, 0.9], [ball, '#6d5441', 0, 2.2, 0.9, 0.85, 0.85, 0.7], [rod, '#5b4636', 0, 2.8, 1.35, 0.4, 1.3, 0.4, 0.6], [box, '#6d5441', 0, 3.3, 1.9, 0.5, 0.5, 1], [box, '#2b1f18', 0, 3.2, 2.4, 0.4, 0.34, 0.2], [box, '#8affc4', -0.26, 3.42, 1.95, 0.06, 0.14, 0.2], [box, '#8affc4', 0.26, 3.42, 1.95, 0.06, 0.14, 0.2],
       ...[-1, 1].flatMap(s => [[rod, '#b79f7c', s * 0.75, 3.9, 1.5, 0.09, 1.5, 0.09, 0, 0, -s * 1], [rod, '#b79f7c', s * 1.35, 4.6, 1.5, 0.07, 1, 0.07, 0, 0, -s * 0.2], [rod, '#b79f7c', s * 0.95, 4.5, 1.6, 0.06, 0.9, 0.06, 0.3, 0, s * 0.1], [rod, '#b79f7c', s * 1.6, 4.3, 1.7, 0.06, 0.8, 0.06, 0.6, 0, -s * 0.9]])]),
@@ -1367,7 +1389,7 @@ window.THREE_LIB.then(T => {
   }
   G3D.motion=()=>({points:samples.length,arm:hero.userData.joints.armR.rotation.toArray().slice(0,3),
     lake:Object.keys(school||{}).filter(key=>school[key].visible),
-    body:hero.userData.joints.body.rotation.toArray().slice(0,3),blocks:chunks.size,geometries:rd.info.memory.geometries});
+    body:hero.userData.joints.body.rotation.toArray().slice(0,3),builds,blocks:chunks.size,geometries:rd.info.memory.geometries});
   const rings = pool(4, () => flat(new T.RingGeometry(0.82, 1, 36).rotateX(-Math.PI / 2), '#ffffff', 0.7));
   let nextBit = 0, shake = 0;
   function burst(x, y, z, n, color, v) { for (let i = 0; i < n; i++) { const k = nextBit++ % N, a = Math.random() * TAU, s = v * (0.4 + Math.random()); bit[k] = { x, y, z, vx: Math.cos(a) * s, vy: 1.5 + Math.random() * v, vz: Math.sin(a) * s, t: 0.6, r: 0.07 + Math.random() * 0.09 }; bits.setColorAt(k, new T.Color(color)); } bits.instanceColor.needsUpdate = true; }
@@ -1411,10 +1433,16 @@ window.THREE_LIB.then(T => {
     const h = g.heroes[0], t = now / 1000;
     scenery(g,h);
     if (!hero) G3D.dress(null);
-    // The camera: far enough that at least 11 m fit across, a little ahead (north) of the hero.
-    const half = Math.tan(cam.fov * Math.PI / 360), dist = Math.max(20, Math.min(30, 12.5 / (2 * half * cam.aspect)));
+    // Let the view widen on approach, before a long throw or charge starts.
+    const close=g.chapter===1 && g.area==='maa';
+    const ranged=close && (g.shots.some(s=>!s.mine) || g.foes.some(f=>(f.kind==='halla' || KIND[f.kind].boss) &&
+      f.hp>0 && Math.hypot(f.x-h.x,f.z-h.z)<14));
+    const scale=close && !ranged ? 1/1.4 : 1;
+    aim.scale=aim.generation===g.generation && aim.scale && aim.scale>scale ?
+      aim.scale+(scale-aim.scale)*(1-Math.exp(-6*dt)) : scale;
+    const half = Math.tan(cam.fov * Math.PI / 360), dist = aim.scale * Math.max(20, Math.min(30, 12.5 / (2 * half * cam.aspect)));
     const map = AREAS[g.area].map, wide = dist * half * cam.aspect, wx = (map[0]?.length||0) * CELL, m = CELL;
-    const tx = g.area==='maa'?h.x:wide * 2 > wx - m * 2 ? wx / 2 : clamp(h.x, wide + m * 0.5, wx - wide - m * 0.5), tz = g.area==='maa'?h.z-.6:clamp(h.z - 0.6, 4, map.length * CELL - 4);
+    const tx = g.area==='maa'?h.x+(close && !g.q?1:0):wide * 2 > wx - m * 2 ? wx / 2 : clamp(h.x, wide + m * 0.5, wx - wide - m * 0.5), tz = g.area==='maa'?h.z+(close && !g.q?1.4:-.6):clamp(h.z - 0.6, 4, map.length * CELL - 4);
     const k = aim.area === g.area && aim.generation===g.generation ? 1 - Math.exp(-7 * dt) : 1; aim.area = g.area; aim.generation=g.generation; aim.x += (tx - aim.x) * k; aim.z += (tz - aim.z) * k;
     shake = Math.max(0, shake - dt); const sh = shake * 0.5;
     eye.set(aim.x + (Math.random() - 0.5) * sh, dist * 0.86, aim.z + dist * 0.51 + (Math.random() - 0.5) * sh);

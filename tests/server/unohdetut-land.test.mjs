@@ -320,3 +320,22 @@ for(const retreat of [true,false]) test('E1 '+(retreat?'backing away keeps the f
   run(w,1);
   assert.equal(wolves().length,2);
 });
+
+test('First forest wolf cannot follow or hit either hero in Hiljala',()=>{
+  const {w,join}=setup(),a=join('armed'),b=join('new');
+  b.g.sword=false;
+  at(a,mid(8),-1);
+  at(b,mid(8),.6);
+  run(w,1);
+  const f=w.places.maa.foes.find(o=>o.kind==='susi' && o.z0===mid(-4));
+  assert.equal(f.st,'chase');
+  at(a,mid(8),.6);
+  Object.assign(f,{x:mid(8),z:-.45,st:'act',dx:0,dz:1,t:.25,did:false});
+  walk(a.g,f,0,1,.4);
+  assert.ok(f.z<0);
+  run(w,130);
+  assert.equal(a.h.hp,a.h.maxHp);
+  assert.equal(b.h.hp,b.h.maxHp);
+  assert.equal(f.awake,false);
+  assert.ok(f.z<=f.z0+.5);
+});

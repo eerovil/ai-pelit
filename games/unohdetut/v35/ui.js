@@ -419,7 +419,7 @@ function hud(dt) {
   bar(bx, top + 21, bw, 5, h.xp / xpFor(h.lvl), '#ffd45a'); text('Taso ' + h.lvl, bx + bw, top + 40, 13, '#ffe9a8', 'right');
   if (mode === 'talk' || mode === 'bag') return;
   const boss = game.foes.find(f => KIND[f.kind].boss && f.awake && Land.permits(game,f)), y0 = LAND ? top + 6 : top + 86;
-  lastStoryArrow=boss?null:storyArrow(game,y0+30,lastStoryArrow,dt);
+  lastStoryArrow=boss || game.chapter===1 && foeClose()?null:storyArrow(game,y0+30,lastStoryArrow,dt);
   const woods=game.chapter===13 && Land.here(game)==='13:lehto' && Chapters.get(13);
   if(woods) {
     const n=Chapters.noise(h),color=n<2?'#99faff':'#ffdc72';
@@ -453,6 +453,22 @@ function hud(dt) {
     if (at && Math.hypot(o.x-h.x,o.z-h.z)>0.5) text(o.name,at[0],at[1],13,'#b1ffed','center');
   }
   for (const f of game.foes) if (f.hp < f.maxHp && !KIND[f.kind].boss) { const q = G3D.project(f.x, 2.2, f.z); if (q) bar(q[0] - 18, q[1], 36, 4, f.hp / f.maxHp, '#ff7a5c'); }
+  // A throw can start beyond either short edge. Point from the hero
+  // throughout the wind-up, even if the source is behind a control.
+  if(game.chapter===1) for(const f of game.foes) {
+    if(f.st!=='wind' || !f.awake) continue;
+    const source=G3D.project(f.x,1,f.z),foot=G3D.project(h.x,0,h.z);
+    if(!foot || !source) continue;
+    const angle=Math.atan2(source[1]-foot[1],source[0]-foot[0]);
+    const d=Math.min(68,Math.hypot(source[0]-foot[0],source[1]-foot[1])*.6);
+    cx.save();
+    cx.translate(foot[0]+d*Math.cos(angle),foot[1]+d*Math.sin(angle));
+    cx.rotate(angle);
+    cx.beginPath(); cx.moveTo(13,0); cx.lineTo(-7,-10); cx.lineTo(-7,10); cx.closePath();
+    cx.strokeStyle='#411428'; cx.lineWidth=4; cx.stroke();
+    cx.fillStyle='#ff4933'; cx.fill();
+    cx.restore();
+  }
   const highBar = !LAND && boss?.kind === 'louhi';
   if (boss) {
     const w = Math.min(300, W - 60), y = highBar ? top + 104 : y0 + (LAND ? (boss.kind==='nielu'?56:40) : 68);

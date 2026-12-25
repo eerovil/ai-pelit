@@ -3071,3 +3071,26 @@ def test_forest_over_link(site,context):
     assert got['s']>=245 and sent*60<=205*got['s'] and stored*60<=12.1*got['s']
     assert all(word in ' '.join(got['said']) for word in ('Mielikki','kynttä','avaa silmänsä','luku 14'))
     assert not p.errors
+
+
+def test_first_minute(page):
+    start(page)
+    result = page.evaluate(PLAY, ["game.foes.some(f=>f.kind==='susi' && f.hp<f.maxHp)", 60])
+    assert result["ok"] and not result["falls"], result
+    assert len(result["said"]) + page.evaluate("INTRO.length") <= 8
+    assert page.evaluate("game.sword && Land.here(game)==='metsa' && game.heroes[0].z>=-12.5")
+
+
+def test_village_return_prepared_during_defeat(page):
+    start(page)
+    assert page.evaluate("""()=>{
+      window.HOLD=true;
+      const h=game.heroes[0],home={x:h.x,z:h.z};
+      Object.assign(h,{x:mid(9),z:mid(-18)});
+      game.down=2;
+      for(let i=0;i<12;i++) G3D.draw(game,1/30,i*34);
+      const built=G3D.motion().builds;
+      game.down=0; game.generation++; Object.assign(h,home);
+      G3D.prepare(game); G3D.draw(game,1/30,440);
+      return built>0 && G3D.motion().builds===built && game.ground.size===9;
+    }""")
