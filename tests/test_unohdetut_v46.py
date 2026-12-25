@@ -10,7 +10,7 @@ import pytest
 from conftest import ROOT, turn
 
 pytestmark = pytest.mark.alone
-URL = "games/unohdetut/v45/"
+URL = "games/unohdetut/v46/"
 KEY = "ai-pelit:unohdetut:"
 FINGER = """([t, id, x, y]) => document.getElementById('c').dispatchEvent(new PointerEvent(t,
   { pointerId: id, clientX: x, clientY: y, bubbles: true, pointerType: 'touch' }))"""
@@ -536,7 +536,7 @@ def test_a3_idle_and_a7_update(site,context):
     }""")
     assert 'Maailmaa päivitetään' in p.inner_text('#network')
     p.evaluate('retryWorld()')
-    assert p.evaluate('sent.at(-1)')=={'v':26,'seq':1,'probe':True}
+    assert p.evaluate('sent.at(-1)')=={'v':27,'seq':1,'probe':True}
     p.evaluate('advanceTime();ws.onclose({code:4002})')
     assert "Päivitä" in p.inner_text('#network')
     assert not p.errors
@@ -575,7 +575,7 @@ def test_reconnect_during_smith_dialogue_never_grants_local_sword(site, context)
     assert p.is_hidden('#ai-pelit-back')
     p.evaluate("ws.onclose({code:1006})")
     assert p.is_visible('#ai-pelit-back')
-    p.wait_for_function('sent.filter(m=>m.v===26).length===2')
+    p.wait_for_function('sent.filter(m=>m.v===27).length===2')
     assert p.evaluate("sent.at(-1).talk===null && mode==='play' && $('talk').hidden")
     p.evaluate("""() => {
       reply(); startTalk('paja');
@@ -665,7 +665,7 @@ def test_v3_one_choice_waits_for_its_own_reply(site, context):
     }""")
     p.tap('#go')
     p.wait_for_function('window.sent.length===1')
-    assert p.evaluate('sent[0].v===26 && !sent[0].save.path')
+    assert p.evaluate('sent[0].v===27 && !sent[0].save.path')
     p.evaluate('reply()')
     p.tap('#points')
     p.tap('[data-act="stat0"]')
@@ -2400,8 +2400,8 @@ def test_save_never_sent_to_older_worker(site,context,chapter,ceiling):
     }""")
     p.tap('#go')
     p.wait_for_function('sent.length===1')
-    p.evaluate("through=>ws.onmessage({data:JSON.stringify({version:26,sampo:true,through})})",ceiling)
-    assert p.evaluate("[reason,sent]")==[4002,[{"v":26,"probe":True,"seq":1,"sampo":True,"through":13}]]
+    p.evaluate("through=>ws.onmessage({data:JSON.stringify({version:27,sampo:true,through})})",ceiling)
+    assert p.evaluate("[reason,sent]")==[4002,[{"v":27,"probe":True,"seq":1,"sampo":True,"through":13}]]
     assert not p.errors
 
 @pytest.mark.parametrize("width,height", [(360,740),(740,360)])
@@ -3527,6 +3527,8 @@ def test_spruce_path_and_impact(page):
       game.foes=[f];
       const before=draw();
       FOE.hirvi(game,f,h,2,0,-1,1/60,KIND.hirvi);
+      if(draw().shake) throw Error('Shake without crash');
+      game.fx.splice(0).forEach(e=>G3D.fx(e));
       const impact=draw();
       for(let i=0;i<20;i++) {f.t-=.03;draw()}
       const after=draw();
@@ -3941,6 +3943,7 @@ def test_marked_elk_tree_stays_solid(page):
       const target=elkPath(game,f).tree,wind=coverage();
       Object.assign(f,{st:'act',t:.5,z:z-2.36});
       const charge=coverage();
+      h.dodge=.3;
       FOE.hirvi(game,f,h,2,0,-1,1/60,KIND.hirvi);
       return {hidden,empty,distant,marked:target.x===x && target.z===z,wind,charge,state:f.st,crash:coverage()};
     }""")
@@ -4196,3 +4199,79 @@ def test_recover_name_then_try_return_and_go_home(site, context):
     page.tap('#village')
     assert page.evaluate('Land.here(game)') == 'kyla'
     assert not page.errors
+
+
+def test_v46_danger_and_fade(page):
+    start(page)
+    page.evaluate("""()=>{
+      window.HOLD=true;
+      const h=game.heroes[0], f=Object.assign(newFoe('susi',h.x+5,h.z),{pack:'hunt',st:'chase',awake:true,life:'wolf'});
+      game.foes=[f];
+      const warning=Land.sites.find(s=>s.id==='hunt').text;
+      say('Kuusimetsä',2,'place'); hud(.01);
+      if(msgT) throw Error('Place in combat');
+      game.fx=[['rest']]; happened(); hud(.01);
+      if(msgT) throw Error('Campfire safety during combat');
+      say('Väistä!',2,'steer'); say('Kuusimetsä',2,'place'); hud(.01);
+      if(msg!=='Väistä!' || !msgT) throw Error('Lost elk advice');
+      game.fx=[['hint',warning,['wolf']],['loot']];
+      happened();
+      hud(.01);
+      say('Kuusimetsä',2,'place');
+      if(!$('bag').getAnimations().length) throw Error('No pulse');
+      if(msg!==warning || msgT<=0) throw Error('lost warning');
+      f.hp=0; hud(.01);
+      if(msgT>0) throw Error('obsolete warning');
+      const fill=cx.fillText;
+      let calls=0;
+      cx.fillText=function(t,...a){if(t==='fade') calls++;return fill.call(this,t,...a)};
+      try { say('fade',.001); hud(.02); } finally { cx.fillText=fill; }
+      if(calls || msgT!==0) throw Error('flash');
+    }""")
+
+
+def test_v46_weapon_card_and_confirmed_name(page):
+    start(page)
+    page.evaluate("""()=>{
+      window.HOLD=true;
+      const h=game.heroes[0], b=h.path, card=$('treasure');
+      Object.assign(b,{danger:false,best:[0,0,0]});
+      game.foes=[]; game.shots=[];
+      Satchel.confirm(1);
+      const sword={slot:0,kind:1,chapter:1,power:4};
+      Saga.add(b,{...sword,rare:0});
+      Satchel.confirm(1);
+      Satchel.refresh(.1);
+      if(card.hidden || document.querySelector('.lootLight')) throw Error('First ordinary find');
+      Satchel.interrupt();
+      b.bag[0].new=false; b.worn[0]=0;
+      Object.assign(b.bag[0],{rare:2,fx:1});
+      Satchel.confirm(1);
+      Saga.add(b,{...sword,rare:2,name:'Sarventerä',antler:true},()=>0);
+      Satchel.refresh(.1);
+      const line=()=>card.querySelector('span').innerText;
+      if(card.hidden || !document.querySelector('.lootLight') || line()!=='Sama: 3. isku ympäri · Heitto') throw Error(card.innerText);
+      b.bag[0].fx=2;
+      Satchel.refresh(.1);
+      if(line()!=='Uusi: 3. isku ympäri · Heitto') throw Error(line());
+      b.bag[1].fx=2;
+      Satchel.refresh(.1);
+      if(line()!=='Sama: 3. isku + lisäosuma · Heitto') throw Error(line());
+      say('Susilauma',4,'pack',['active']);
+      Satchel.refresh(.1);
+      if(!card.hidden || document.querySelector('.lootLight')) throw Error('Covered pack');
+      msgT=0;
+      const labels=[], fill=cx.fillText;
+      cx.fillText=(s)=>labels.push(s);
+      try {
+        const draw=()=>Satchel.weaponLabel(buttons()[0],.1);
+        Satchel.confirm(1,'try1',false); draw();
+        if(labels.length) throw Error('Rejected');
+        b.worn[0]=1;
+        Satchel.confirm(1,'try1',true); draw();
+        b.worn[0]=0;
+        Satchel.confirm(1,'return',true); draw();
+        Satchel.disconnect(); draw();
+        if(labels.join()!=='Sarventerä,Metsän terä') throw Error(labels);
+      } finally { cx.fillText=fill; }
+    }""")

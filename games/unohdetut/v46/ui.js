@@ -325,7 +325,7 @@ function begin(isNew) {
   $('menu').hidden = true;
   if (window.AiPelitOutfits && AiPelitOutfits.isOpen && AiPelitOutfits.isOpen()) AiPelitOutfits.close();
   sfx('valinta',.25,isNew?1.2:.85);
-  if (!isNew) { mode = 'play'; WorldLink.start(); say(AREAS[Land.here(game)].name, 2.5); return; }
+  if (!isNew) { mode = 'play'; WorldLink.start(); say(AREAS[Land.here(game)].name, 2.5,'place'); return; }
   game = newGame(); mode='play'; Satchel.intro(); WorldLink.start();
 }
 $('go').addEventListener('click', () => { if (mode === 'menu') begin($('go').textContent === 'Aloita'); });
@@ -345,7 +345,23 @@ if (window.AiPelitAsut3d && window.AiPelitOutfits) {
 
 // ---- What happened, as sounds and numbers ----
 let msg = '', msgT = 0, nums = [], stepT = 0;
-function say(t, s) { msg = t; msgT = s; }
+let msgKind='', packLives;
+function warningActive() { return msgT>0 && msgKind==='pack'; }
+function hidePlace(h) { return h.path.danger!==false || Satchel.danger(h); }
+function say(t,s,kind='',lives) {
+  if(kind==='place' && game && hidePlace(game.heroes[0])) return;
+  if(warningActive() && kind!=='pack' && !game.down) return;
+  msg=t; msgT=s; msgKind=kind; packLives=lives;
+}
+function ageMessage(dt) {
+  msgT=Math.max(0,msgT-dt);
+  if(!msgT || !game) return;
+  const h=game.heroes[0];
+  if(msgKind==='place' && hidePlace(h)) msgT=0;
+  if(msgKind==='pack' && (game.down || h.hp<=0 || !game.foes.some(f=>packLives.includes(f.life) && f.hp>0 && f.awake &&
+     f.st!=='home' && Math.hypot(f.x-h.x,f.z-h.z)<KIND[f.kind].see*1.7))) msgT=0;
+  if(msgKind==='steer' && game.foes.some(f=>f.kind==='hirvi' && f.st==='stun')) msgT=0;
+}
 function happened() {
   const heard=new Set();
   for (const f of game.fx) {
@@ -365,9 +381,10 @@ function happened() {
       nums.push({ x, z, life:f[5]?.life, bark, t: 0.8, s: String(a), c: soft ? '#b9c3d6' : '#ffffff' });
     } else if (k === 'ouch') nums.push({ x, z, t: 0.8, s: '-' + a, c: '#ff6b6b' });
     else if (k === 'level') keep();
-    else if (k === 'rest') { say('Tulen ääressä on turvallista', 2.5); keep(); }
-    else if (k === 'area') { letGo(); say(AREAS[Land.here(game)].name, 2.5); keep(); }
-    else if (k === 'hint') say(x, 4);
+    else if (k === 'rest') { say('Tulen ääressä on turvallista', 2.5,'place'); keep(); }
+    else if (k === 'area') { letGo(); say(AREAS[Land.here(game)].name, 2.5,'place'); keep(); }
+    else if(k==='loot') $('bag').animate([{scale:'1'},{scale:'1.2',background:'#9d6922'},{scale:'1'}],500);
+    else if(k==='hint') say(x,4,Array.isArray(z)?'pack':'',z);
     else if (k === 'burn') { say('Risukko suli! Tie korpeen on auki.', 4); keep(); }
     else if (k === 'wake-foe' && a!=='hirvi' && KIND[a]?.boss) { say(a==='louhi'?KIND[a].hint:KIND[a].name||'Hiiden hirvi', 3); }
     else if (k === 'down') {
@@ -385,7 +402,7 @@ function happened() {
     else if (k === 'name') game.reveal=true;
   }
   if(game.elkTip && game.chapter===1 && game.q===Q.HIRVI) {
-    say('Väistä! Hirvi osuu puuhun – lyö!',game.down?2.2:4);
+    say('Väistä! Hirvi osuu puuhun – lyö!',game.down?2.2:4,'steer');
     if(!game.down) game.elkTip=false;
   }
   if(game.reveal && !game.down) {
@@ -435,40 +452,11 @@ function storyArrow(g,lo,previous,dt,door) {
   }
   return {x:xBound(hero[0]+64*Math.cos(a)),y:yBound(hero[1]+64*Math.sin(a)),a,generation:g.generation};
 }
-// The warning follows terrain, not players. A hero in the way can still stop the charge.
-// The aim often stays fixed through several snapshots. Never reuse across lives or maps.
-let lastElkLane;
-function elkPath(g,f,remaining=null) {
-  const limit=remaining===null?26:Math.min(26,remaining);
-  const prev=remaining===null && lastElkLane;
-  if(prev && prev.life===f.life && prev.generation===g.generation && prev.area===g.area &&
-     prev.x===f.x && prev.z===f.z && prev.dx===f.dx && prev.dz===f.dz) return prev.path;
-  const probe={...f}, step=14/60, path={length:limit};
-  let straight=true;
-  for(let i=0;i*step<limit;i++) {
-    const x=probe.x,z=probe.z;
-    const bump=walk(g,probe,f.dx*step,f.dz*step,KIND.hirvi.r*.8);
-    if(!bump) continue;
-    if(straight) path.length=Math.max(.1,i*step);
-    if(remaining!==null) break;
-    straight=false;
-    if(Math.hypot(probe.x-x,probe.z-z)<step*.75) {
-      // Only mark a known forest edge, never an unloaded block.
-      const r=KIND.hirvi.r*.8;
-      for(const [dx,dz] of [[f.dx*step,0],[0,f.dz*step]]) {
-        const px=x+dx,pz=z+dz;
-        for(let a=Math.floor((px-r)/CELL);a<=Math.floor((px+r)/CELL);a++)
-          for(let b=Math.floor((pz-r)/CELL);b<=Math.floor((pz+r)/CELL);b++)
-            if(letterAt(g.area,a,b)==='#' &&
-                Math.hypot(px-clamp(px,a*CELL,(a+1)*CELL),pz-clamp(pz,b*CELL,(b+1)*CELL))<r)
-              path.tree={x:mid(a),z:mid(b)};
-      }
-      break;
-    }
-  }
-  if(remaining===null && (straight || path.tree)) lastElkLane={life:f.life,generation:g.generation,area:g.area,
-    x:f.x,z:f.z,dx:f.dx,dz:f.dz,path};
-  return path;
+// The preview follows aim. Only the server can lock a tree.
+function elkPath(g,f) {
+  const end=f.lane||elkLane(g,f);
+  const remaining=f.st==='act' && !f.lane?14*f.t:56;
+  return {length:Math.min(remaining,Math.hypot(end.x-f.x,end.z-f.z)),tree:end.tree};
 }
 function elkLesson(f,h) {
   const gold='#ffda55', blue='#76efff';
@@ -480,14 +468,17 @@ function elkLesson(f,h) {
     }
     return {label:'Lyö nyt!'};
   }
-  if(f.st==='wind' && f.move==='charge') {
-    const locked=f.t<=.35*(f.half?.78:1);
-    const tree=elkPath(game,f).tree;
+  if((f.st==='wind' || f.st==='act') && f.move==='charge') {
+    const locked=!!f.lane || f.t<=.35*(f.half?.78:1);
+    const tree=f.lane?.tree;
     const mark=tree && G3D.project(tree.x,1.5,tree.z);
     if(mark && mark[0]>-24 && mark[0]<W+24 && mark[1]>100 && mark[1]<H-100)
       text('◎',clamp(mark[0],20,W-20),mark[1],32,locked?gold:'#fff','center');
     const x=h.x-f.x,z=h.z-f.z;
-    if(x*f.dx+z*f.dz<0 || Math.abs(x*f.dz-z*f.dx)>2.1) return {label:'Ryntäys'};
+    if(f.st==='act') return {label:'Ryntäys'};
+    const along=x*f.dx+z*f.dz;
+    const t=clamp(along,0,elkPath(game,f).length);
+    const threatened=Math.hypot(x-f.dx*t,z-f.dz*t)<2;
     const p=G3D.project(h.x,1,h.z), q=G3D.project(h.x-f.dz,1,h.z+f.dx);
     if(p && q) {
       cx.save();
@@ -504,7 +495,7 @@ function elkLesson(f,h) {
       cx.strokeStyle=locked?blue:'#fff'; cx.lineWidth=5; cx.stroke();
       cx.restore();
     }
-    return {label:locked?'Väistä sivuun!':'Ohjaa kohti puuta',dodge:locked};
+    return {label:locked?'Väistä sivuun!':'Ohjaa kohti puuta',dodge:locked && threatened};
   }
   if(f.st==='wind') return {label:'Väistä tömäys!',dodge:f.t<.42 && Math.hypot(f.x-h.x,f.z-h.z)<STOMP+.2};
   if(f.st==='act') return {label:'Ryntäys'};
@@ -522,6 +513,7 @@ function barkShield(x,y) {
 }
 let lastStoryArrow;
 function hud(dt) {
+  ageMessage(dt);
   cx.setTransform(DPR, 0, 0, DPR, 0, 0); cx.clearRect(0, 0, W, H);
   if (G3D.failed) { text('Tämä puhelin ei osaa piirtää 3D:tä.', W / 2, H / 2, 17, '#fff', 'center'); return; }
   if(mode==='card' && $('card').style.opacity==='0' && !G3D.elkFalling()) {
@@ -641,7 +633,7 @@ function hud(dt) {
     text(n.s,x,y,17,n.c,'center',800);
     cx.globalAlpha=1;
   }
-  if (msgT > 0) { msgT -= dt; cx.globalAlpha = Math.min(1, msgT * 2); let s = 21; cx.font = `800 ${s}px system-ui,sans-serif`; while (s > 13 && cx.measureText(msg).width > W - 30) cx.font = `800 ${--s}px system-ui,sans-serif`;
+  if (msgT > 0) { cx.globalAlpha = Math.min(1, msgT * 2); let s = 21; cx.font = `800 ${s}px system-ui,sans-serif`; while (s > 13 && cx.measureText(msg).width > W - 30) cx.font = `800 ${--s}px system-ui,sans-serif`;
     const lines=[''];
     for(const word of msg.split(' ')) {
       if(cx.measureText(lines.at(-1)+' '+word).width>W-30) lines.push('');
@@ -653,6 +645,7 @@ function hud(dt) {
   if (stick) { cx.globalAlpha = 0.4; cx.fillStyle = '#fff'; cx.beginPath(); cx.arc(stick.x0, stick.y0, STICK * 1.25, 0, TAU); cx.fill(); cx.globalAlpha = 0.8; cx.beginPath(); cx.arc(stick.x, stick.y, 22, 0, TAU); cx.fill(); cx.globalAlpha = 1; }
   const s = spotNear(game, h);
   for (const b of buttons()) {
+    if(b.id==='hit') Satchel.weaponLabel(b,dt);
     const strike=boss?.kind==='hirvi' && boss.st==='stun' && b.id==='hit';
     if(!game.down && (strike || dodgeCue && !h.dodgeCd && b.id==='dodge')) {
       cx.beginPath(); cx.arc(b.x,b.y,b.r+5+2*Math.sin(game.t*16),0,TAU);
