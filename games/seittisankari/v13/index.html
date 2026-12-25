@@ -63,6 +63,14 @@
   body.land #cutTap{margin-bottom:12px}
   body.land #cutLine{max-width:440px;padding:8px 12px;font-size:16px}
   body.land #quit{top:calc(env(safe-area-inset-top,0px) + 44px)}
+  #together{border:none;border-radius:20px;background:#102842;color:white;width:min(78%,320px);touch-action:pan-y}
+  #together::backdrop{background:#081830aa}
+  #together button{margin:5px 0;width:100%}
+  body #aipr-watch.host:has(button[hidden]){top:calc(env(safe-area-inset-top,0px) + 8px);pointer-events:none;max-width:60vw}
+  body.playing #aipr-watch.host:has(button[hidden]){top:auto;bottom:calc(env(safe-area-inset-bottom,0px) + 12px);left:calc(env(safe-area-inset-left,0px) + 10px);transform:none;max-width:36vw;font-size:12px;padding:4px 8px}
+  body #aipr-watch.host:has(button[hidden]) span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #switchCity{position:fixed;left:calc(env(safe-area-inset-left,0px) + 10px);top:calc(env(safe-area-inset-top,0px) + 48px);background:#14615b;font-size:15px;padding:8px}
+  #watchCaption{position:fixed;bottom:14%;left:5%;right:5%;text-align:center;background:#081830dc;padding:14px;border-radius:16px;white-space:pre-line;font-weight:700;pointer-events:none}
 </style>
 </head>
 <body>
@@ -116,13 +124,20 @@
   <div id="cutLine"><span id="cutAv"></span><div><b id="cutWho"></b><span id="cutText"></span></div></div>
   <p id="cutTap"></p>
 </div>
-<script src="../../../rooms.js" data-game="seittisankari" data-min="2" data-max="8"></script>
+<script src="../../../rooms.js" data-game="seittisankari" data-min="2" data-max="8" data-resume-stream></script>
 <script src="../../../lib/sulava-1/sulava.js"></script>
 <script src="../../../lib/aanet-5/aanet.js"></script>
 <script src="../../../outfits.js" data-game="seittisankari" data-share="3d"></script>
 <script src="../../../lib/asut3d-1/asut3d.js"></script>
 <!-- v10 (#671): lib/grafiikka-3, the same and sharp depth: no more flicker where one surface lies on another -->
 <script src="../../../lib/grafiikka-3/grafiikka.js"></script>
+<button hidden id="switchCity">👥 Pelaa yhdessä</button>
+<dialog id="together">
+  <strong>Tallenna ja pelaa yhdessä</strong>
+  <div id="cityModes"></div>
+  <button id="cancelCity">Peruuta</button>
+</dialog>
+<div hidden id="watchCaption"></div>
 <script src="world.js"></script>
 <script src="round.js"></script>
 <script>
@@ -130,9 +145,12 @@
 window.S3D_LIB = import('../../../lib/three-r187/three.module.js');
 </script>
 <script src="draw3d.js"></script>
+<script src="../../../lib/pelikaverit-1/menu.js"></script>
+<script src="../../../lib/vuorokaverit-2/view.js"></script>
 <script src="ui.js"></script>
 <script src="story.js"></script>
 <script src="net.js"></script>
+<script src="watch.js"></script>
 <script src="../../../lib/tausta-1/soitin.js"></script>
 <script>
 window.AiPelitTausta?.select(['../musiikki-7/loikka', 0.65], {

@@ -3,7 +3,7 @@ first, and only then draws fewer pixels (Eero's request). v9 (#628): the graphic
 which steps itself down on a slow phone; the game's own step does not fight it. v10 (#671):
 lib/grafiikka-3, against z-fighting (#655: "3d peleissä paljon z-fighting flickeriä"). The game loads
 lib/three, so these tests are `alone` and run on the AgentDeck host."""
-from test_seittisankari_v12 import go, open_game
+from test_seittisankari_v13 import go, open_game
 
 
 def pin_clock(page):
