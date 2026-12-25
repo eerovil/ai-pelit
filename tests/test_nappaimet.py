@@ -50,6 +50,7 @@ CASES = {
     "jaalautta": ([GO], "mode === 'play' && world.ph === 'play'", [RIGHT, UP, ("Space", "lungeFlash > 0 || me.want > 0 || me.lunges > 0", None)]),
     "jalkapallo": ([GO], "state === 'play' || state === 'kickoff'", [
         ("KeyD", "stick.id !== null && stick.dx > 40", "stick.id === null"), ("Space", *held("shoot")), ("KeyE", *held("pass"))]),
+    "koiralenkki": ([GO], "mode === 'play' && world.ph === 'play'", [RIGHT, UP, ("Space", "btn !== null && me.hold", "btn === null && !me.hold")]),
     "kaahari": ([GO], "race && race.phase === 'run'", [
         ("KeyA", "input.left", "!input.left"), ("ArrowRight", "input.right", "!input.right"), ("Space", "input.drift", "!input.drift"),
         ("KeyE", "[...fingers.values()].includes('item')", "fingers.size === 0")]),
@@ -168,7 +169,7 @@ def test_keys_work_the_games_controls(slug, site, browser):
 
 
 # Where Space presses a button of the game, a click in the middle of the play area does the same.
-CLICKS = ["areena", "crossi", "jaalautta", "jalkapallo", "kaahari", "koulupako", "lattia-on-laavaa", "lentopallo", "mohkale",
+CLICKS = ["areena", "crossi", "jaalautta", "jalkapallo", "kaahari", "koiralenkki", "koulupako", "lattia-on-laavaa", "lentopallo", "mohkale",
           "myrskysaari", "orava", "pesis", "unohdetut", "vain-ylos", "vuoristorata"]
 
 
