@@ -271,6 +271,18 @@ def test_the_host_picks_the_map_in_the_room_and_every_phone_plays_it_also_after_
     assert host.errors == guest.errors == []
 
 
+def test_a_guest_up_high_is_as_high_on_every_phone_also_after_a_reload(phones):
+    pages = host, g1, g2 = room(phones, 3, place="linna")
+    g1.evaluate("() => { Object.assign(me, { x: 6.4, y: 3, z: -5, vy: 0 }); }")      # up in the main tower
+    for p in (host, g2):
+        p.wait_for_function(f"Math.abs({his(g1)}.y - 3) < 0.02 && {his(g1)}.x > 6", timeout=8000)
+    g1.reload()
+    playing([g1])
+    assert g1.evaluate("me.y") == pytest.approx(3, abs=0.02)
+    assert host.evaluate(f"{his(g1)}.y") == pytest.approx(3, abs=0.02)
+    assert all(p.errors == [] for p in pages)
+
+
 def test_a_new_room_shows_what_the_host_picked_in_the_menu_after_leaving_the_last_one(phones):
     host = phones("Testi1")
     lit = "[...document.querySelectorAll('#aipr-extra [aria-pressed=true]')].map(b => b.textContent.split(' ').slice(1).join(' '))"
