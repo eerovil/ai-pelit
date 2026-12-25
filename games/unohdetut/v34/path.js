@@ -296,6 +296,7 @@ const Saga = (() => {
       const j=job(e,b,h.lvl);
       if(j.legacy || j.q===4 || !near(g,j.target)) continue;
       if((j.target.answer?'answer':!!j.target.glow)!==cast) continue;
+      if(j.doing && j.target.volume && !j.target.volume.includes(Chapters.noise(h))) continue;
       const automatic=cast || j.doing && e.type==='tracks';
       const choices=j.q===3 && e.choices;
       const choice=choices?choices.findIndex((_,i)=>action===j.action+':'+i):-1;

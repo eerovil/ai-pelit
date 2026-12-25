@@ -12,6 +12,7 @@ import '../games/unohdetut/v34/chapter9.js';
 import '../games/unohdetut/v34/chapter10.js';
 import "../games/unohdetut/v34/chapter11.js";
 import '../games/unohdetut/v34/chapter12.js';
+import '../games/unohdetut/v34/chapter13.js';
 import '../games/unohdetut/v34/world.js';
 import "../games/unohdetut/v34/land.js";
 import '../games/unohdetut/v34/path.js';
@@ -695,11 +696,20 @@ export class SharedWorld {
         g.catchTarget=dawn.strikeTarget(g);
         if(g.catchTarget) g.contact=(x,z,r)=>dawn.contact(p,x,z,r);
       }
+      if(g.chapter===13 && Land.here(g)==='13:lehto') {
+        const forest=Chapters.get(13);
+        p.struck=false;
+        p.cycle??=1;
+        g.forestCycle=p.cycle;
+        g.catchTarget=forest.strikeTarget(g);
+        g.contact=(x,z,r)=>forest.contact(p,x,z,r,h.attack.cycle);
+      }
       stepHero(g,h,input.tap ? {...input,holding:input.hit,hit:true} : input,dt);
-      delete g.contact; delete g.catchTarget;
+      delete g.forestCycle; delete g.contact; delete g.catchTarget;
       if(g.area==='maa' && Land.crossing(g,Math.floor(h.x/CELL),Math.floor(h.z/CELL))) {
         this.change(p,()=>{
           g.chapter++; g.q=0;
+          if(g.chapter===13) g.rest={area:'13:lehto',x:mid(35),z:mid(126)};
           if(g.chapter===12) g.rest={area:'12:aamu',x:mid(35),z:mid(74)};
           if(g.chapter===10) g.rest={area:'10:tie',x:mid(17),z:mid(35)};
           if(g.chapter===11) g.rest={area:"11:selka",x:mid(26),z:mid(49)};
@@ -773,6 +783,7 @@ export class SharedWorld {
     const closed=a.shots.length ? people.filter(p=>!p.g.open) : [];
     if(a.waves.length || a.shots.some(s=>!s.mine) || people.some(p=>p.g.chapter>=4))
       this.contacts(a,people,dt);
+    const forest=people.filter(p=>p.g.chapter===13);
     const singers=people.filter(p=>p.g.chapter===4 && p.g.field);
     if(singers.length) {
       Chapters.get(4).resolve(singers,(group,apply)=>this.together(group,apply),this.clock);
@@ -780,9 +791,11 @@ export class SharedWorld {
     }
     const skaters=people.filter(p=>p.origin && p.g.chapter===11 && Land.here(p.g)==='11:selka');
     const weavers=people.filter(p=>p.origin && !p.menu && p.g.chapter===12 && Land.here(p.g)==='12:aamu');
-    if(skaters.length || weavers.length) a.contactShot=s=>{
+    if(skaters.length || weavers.length || forest.length) a.contactShot=s=>{
       const p=this.players.get(s.owner);
       if(!p || p.id!==s.access?.session || s.access.generation!==p.g.generation || p.g.q!==s.step) return false;
+      if(s.access.chapter===13) return s.access.origin==='13:lehto' && p.g.chapter===13 &&
+        Land.here(p.g)==='13:lehto' && Chapters.get(13).contact(p,s.x,s.z,.25,s.cycle);
       if(s.access.chapter===12) return weavers.includes(p) && Chapters.get(12).contact(p,s.x,s.z,.25);
       return s.access.chapter===11 &&
         skaters.includes(p) && Chapters.get(11).contact(p,this.clock,s.x,s.z,.25);
@@ -796,6 +809,7 @@ export class SharedWorld {
       delete f.counter;
     }
     delete a.contactShot;
+    if(forest.length) Chapters.get(13).resolve(forest,this.clock,(group,apply)=>this.together(group,apply));
     if(skaters.length) {
       const lake=Chapters.get(11);
       this.together(lake.play(skaters,this.clock,dt),p=>lake.finish(p,this.clock));

@@ -58,7 +58,7 @@ Chapters.add(12,()=>{
       'Kuutar antaa värttinän Paulalle. Päivätär istuu rannalla ja opettelee perkaamaan muikkuja.']}
   ];
   for(const e of endings) e.lines.push('Lapsi puhaltaa purut sukkulasta. Nimen alla on toinenkin nimi.',
-    'Auringon tarina päättyy. Vanhoilla tulilla odottavat vielä ihmiset, löydöt ja kesken jääneet työt.');
+    'Sukkulasta tihkuu pihkaa. Se tuoksuu Tapion metsältä. Seuraa tuoksua pohjoiseen.');
   const errands=[
     {type:'tracks',slot:1,giver:{area,x:32.5,z:52.5,name:'Äiti'},
       name:'Askeleet',story:'En tunne hänen kasvojaan. Näytä, miten pieni hän oli.',
@@ -81,6 +81,7 @@ Chapters.add(12,()=>{
   }
   for(const e of errands) for(const t of [e.giver,...e.targets]) clear(t.x,t.z,2);
   const map=Array.from({length:80},(_,z)=>Array.from({length:72},(_,x)=>{
+    if(z<4 && (x===35 || x===36)) return ',';
     if(z>=78 && (x===35 || x===36)) return ',';
     if(x<2 || x>69 || z<2 || z>=78) return z>52?'o':'#';
     if(x===35 && [74,49,8].includes(z)) return 'F';
@@ -96,10 +97,10 @@ Chapters.add(12,()=>{
     return Math.abs(x-35-9*Math.sin(z*.18))<1.6 || z%16===0?',':'.';
   }).join(''));
   const point=s=>Land.point({area,x:s.x*CELL,z:s.z*CELL});
-  const goals=steps.map(s=>s.label).concat('Aamu · vapaa matka');
+  const goals=steps.map(s=>s.label).concat('Seuraa pihkan tuoksua pohjoiseen');
   function target(g) {
     const s=steps[g.q];
-    if(!s) return;
+    if(!s) return Land.entry(13);
     const p=point(s);
     if(s.action==='spin') {
       const a=(g.heroes[0].turns||0)*Math.PI/2;
