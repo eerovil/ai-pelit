@@ -51,7 +51,7 @@ def freeze(h, game):
 
 def viewof(game):
     if game == 'koiralenkki':
-        return 'JSON.stringify(packWalk(world))'
+        return '(world && JSON.stringify(packWalk(world)))'
     return ('JSON.stringify([phase,seed,me.x,me.y,left,myG,myN,radar,bait,baitOpen,drill,'
             'beat,jigD,nib,fight?.T,landed,snapWhy,rivals.map(r=>[r.x,r.y,r.g])])')
 
@@ -138,7 +138,7 @@ def test_solo(site, pilot, game, route):
     assert g.evaluate(view) == h.evaluate(view)
     if dog:
         moves = ["world.ph='play';world.cd=0;world.walker.y+=1;world.t+=2;world.dogs[0].pts++;"
-                 "world.dogs[0].wraps.push({p:world.posts[0],side:1,bend:.5})"]
+                 "world.dogs[0].wraps.push({p:world.posts[0],side:1,bend:.5});relast(world,world.dogs[0])"]
     else:
         moves = ["radar='ei';iceAction();turnAuger(9)", "radar='kaiku';turnAuger(40);baitOpen=true",
                  "baitOpen=false;jigD=2;nib=.4;radar='tutka';bite(pond[0])",
