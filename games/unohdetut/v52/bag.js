@@ -47,7 +47,7 @@ const Satchel=(()=>{
     'M12 2L21 6Q21 17 12 22Q3 17 3 6ZM8 12L11 15L16 9'
   ];
   const lesson=$('lesson'), picks=$('picks');
-  let remaining=0, reminded=false, serial, firstFind=false;
+  let remaining=0, reminded=false, serial, invitation, pickup, stopped=false;
   let press, released, binding, nextTap=0, learned;
   function dismiss() {
     lesson.hidden=$('gain').hidden=true;
@@ -108,11 +108,24 @@ const Satchel=(()=>{
     interrupt();
     // A reconnect may resume progress earned on a different device.
     previous=worn=labelName=null;
-    serial=undefined;
+    serial=invitation=pickup=folded=undefined;
+    baseline=true;
+    presented.clear();
     level=shown=undefined;
     learned=null;
   }
-  let choice=null;
+  function needsChoice(h) {
+    return beginner() && !h.path.refund && Saga.left(h,'skills')>0 && !h.path.skills.some(Boolean);
+  }
+  function canChoose(h) {
+    return !stick && safeNow(h) && needsChoice(h) && !h.path.elkName && treasure.hidden && !pendingFind(h.path);
+  }
+  function currentChoice(h) {
+    return [game.rev,game.generation,game.area,Saga.kind(h.path),h.path.worn[0],Saga.left(h,'skills')].join();
+  }
+  function moving() {
+    if(picks.childElementCount) dismiss();
+  }
   const presented=new Set();
   let activeFind, folded, light, elapsed, baseline=true;
   function fold() {
@@ -124,22 +137,28 @@ const Satchel=(()=>{
     press=released=null;
   }
   function interrupt() {
-    if(choice) choice.calm=0;
+    $('hint').hidden=true;
     if(!lesson.hidden) dismiss();
     fold();
   }
-  function showLevel(h,points,skills,first=false) {
-    const rev=game.rev, b=h.path;
-    const rank=first?2:shown;
-    const growth='Taso '+rank+' · Elämä +'+(hpAt(rank)-hpAt(rank-1))+' · Vahinko +'+(dmgAt(rank)-dmgAt(rank-1));
-    picks.replaceChildren();
-    binding=[rev,game.generation,Saga.kind(b),points].join();
+  function announce(points) {
+    const growth='Taso '+level+' · Elämä +'+(hpAt(level)-hpAt(shown))+' · Vahinko +'+(dmgAt(level)-dmgAt(shown));
+    shown=level;
     lesson.hidden=$('gain').hidden=false;
-    lesson.classList.toggle('first',!!first);
-    remaining=first?Infinity:4;
-    label($('gain'),growth+'\n'+(first?'Valitse taito':points?'Jaa '+points+(points===1?' piste':' pistettä'):'Taidot'));
-    if(!first) return;
-    for(const i of [Saga.kind(b)===2?3:0,6,9]) {
+    lesson.classList.remove('first');
+    remaining=4;
+    label($('gain'),growth+'\n'+(points?'Jaa '+points+(points===1?' piste':' pistettä'):'Taidot'));
+  }
+  function chooseSkill(h) {
+    const rev=game.rev, b=h.path;
+    interrupt();
+    binding=currentChoice(h);
+    lesson.hidden=$('gain').hidden=false;
+    lesson.classList.add('first');
+    remaining=Infinity;
+    label($('gain'),'Valitse taito · '+Saga.left(h,'skills'));
+    const weapon=Saga.kind(b);
+    for(const i of weapon===3?[6,9]:[weapon===2?3:0,6,9]) {
       const pick=document.createElement('button');
       pick.dataset.pick=i;
       const effect=i===9?'−2 saatuun vahinkoon':i===6?'+2 aseisiin':i===0?'+3 miekkaan':'+3 nuoleen';
@@ -147,21 +166,25 @@ const Satchel=(()=>{
         Saga.tree[i][0]+'<small>'+effect+'</small>';
       bind(pick,()=>{
         const hero=game.heroes[0], path=hero.path;
-        if(lesson.hidden || game.rev!==rev || !choice ||
+        if(lesson.hidden || game.rev!==rev || !canChoose(hero) || binding!==currentChoice(hero) ||
             !Saga.learn(path,i) || !Saga.left(hero,'skills')) return;
         interrupt();
         WorldLink.choose('skill'+i,rev);
       });
       picks.append(pick);
     }
+    const tree=document.createElement('button');
+    tree.textContent='Kaikki taidot';
+    bind(tree,()=>{ if(canChoose(game.heroes[0]) && binding===currentChoice(game.heroes[0])) openTab(0); });
+    picks.append(tree);
     const later=document.createElement('button');
     later.textContent='Myöhemmin';
-    bind(later,()=>{ choice=null; dismiss(); });
+    bind(later,dismiss);
     picks.append(later);
   }
   function intro() {
     goal=undefined; remainingTask=0; calm=2; FightView.reset();
-    interrupt(); baseline=true; presented.clear(); folded=choice=null; learned=null; reminded=firstFind=false; displayed=serial=level=shown=undefined; nextTap=0;
+    interrupt(); baseline=true; presented.clear(); stopped=false; folded=invitation=pickup=null; learned=null; reminded=false; displayed=serial=level=shown=undefined; nextTap=0;
     previous=worn=labelName=null;
     feedback=''; caption=time=msgT=0;
   }
@@ -187,24 +210,23 @@ const Satchel=(()=>{
     }
     worn=id;
     if(level===undefined || next<level) shown=next;
-    if(baseline) {
-      baseline=false;
-      for(const x of b.bag) if(x.new && !x.antler) presented.add(x.id);
-    }
-    if(level===1 && next>=2 && beginner()) {
-      choice={openings:0,calm:0};
-      shown=2;
-    }
+    if(level===1 && next>=2 && needsChoice(game.heroes[0]))
+      invitation={time:3,repeat:true};
+    if(!Saga.left(game.heroes[0],'skills') || b.refund) invitation=null;
+    if(next!==level && !lesson.hidden) dismiss();
     level=next;
-    if(choice && (!Saga.left(game.heroes[0],'skills') || b.skills.some(Boolean))) {
-      choice=null;
-      if(picks.childElementCount) dismiss();
+    for(const x of b.bag) {
+      if(!x.new || x.antler || !unique(b,x.id)) continue;
+      if(baseline) presented.add(x.id);
+      else if(x.id>serial && !priority(b,x)) {
+        // Later equipment changes must not turn an old pickup into a new offer.
+        presented.add(x.id);
+        if(!pickup || x.id>pickup.id) pickup={id:x.id,time:2};
+      }
     }
-    if(serial===0 && b.serial>0 && beginner()) {
-      firstFind=true;
-    }
+    baseline=false;
     serial=b.serial;
-    if(firstFind && (!beginner() || !b.bag.some(x=>x.id===1 && x.new))) firstFind=false;
+    if(picks.childElementCount && (!canChoose(game.heroes[0]) || binding!==currentChoice(game.heroes[0]))) dismiss();
     if(ok && action && action.startsWith('skill') && mode==='play' && beginner())
       learned=Number(action.slice(5));
     if(hero && mode==='play') combatCue(hero);
@@ -229,7 +251,7 @@ const Satchel=(()=>{
     else panel.querySelector('footer').animate([{opacity:.3},{opacity:1}],400);
     last='';
   }
-  bind($('gain'),()=>$('points').click());
+  bind($('gain'),()=>{ if(!picks.childElementCount) $('points').click(); });
   $('village').onclick=()=>{
     if(mode!=='play' || !Saga.homeFire(game,game.heroes[0]) || WorldLink.waiting) return;
     interrupt();
@@ -238,8 +260,15 @@ const Satchel=(()=>{
   };
   for(const [i,id] of ['points','bag','tasks','camp','atlas'].entries()) $(id).onclick=()=>{
     if(mode!=='play' || game.down || !$('network').hidden) return;
+    const h=game.heroes[0];
+    if(!i && needsChoice(h)) {
+      if(canChoose(h)) chooseSkill(h);
+      return;
+    }
+    openTab(i);
+  };
+  function openTab(i) {
     interrupt();
-    if(!i) shown=level;
     fromFire=false; skill=null; lastPreview=0;
     letGo();
     tab=i; focus=Land.chapter(Land.here(game));
@@ -252,8 +281,9 @@ const Satchel=(()=>{
     mode='bag';
     panel.hidden=false;
     refresh();
-    if(i===1 && folded!=null) {
-      const b=game.heroes[0].path, id=folded;
+    if(i===1 && !WorldLink.waiting) {
+      const b=game.heroes[0].path, id=b.offer?.id ?? folded ??
+        b.bag.reduce((id,x)=>x.new && !priority(b,x) && x.id>id?x.id:id,0);
       folded=null;
       const at=b.offer?.id===id?'offer':b.bag.findIndex(x=>x.id===id && x.new);
       if(unique(b,id) && at!==-1) main.querySelector('[data-act="'+(at==='offer'?at:'item'+at)+'"]')?.click();
@@ -297,7 +327,7 @@ const Satchel=(()=>{
   }
   function unique(b,id) {
     return Number.isSafeInteger(id) && id>0 &&
-      b.bag.reduce((n,x)=>n+(x.id===id),Number(b.offer?.id===id))===1;
+      b.bag.reduce((n,x)=>n+(x.id===id),Number(b.offer?.id===id)+Number(b.antlerDue?.id===id))===1;
   }
   function special(b,x) {
     const old=b.bag[b.worn[x.slot]];
@@ -306,10 +336,17 @@ const Satchel=(()=>{
     const part=x.fx?(old?.fx===x.fx?'Sama: ':'Uusi: ')+skill:old?.fx?'Erikoisisku poistuu':'';
     return [part,x.antler?'Heitto':old?.antler?'Ei heittoa':''].filter(Boolean).join(' · ');
   }
+  function priority(b,x) {
+    return x.antler || x.rare===2 || (!x.slot && (x.name || x.power>Saga.power(b)));
+  }
+  function pendingFind(b) {
+    if(b.offer) return !presented.has(b.offer.id);
+    return b.bag.some(x=>x.new && priority(b,x) && !presented.has(x.id) && unique(b,x.id));
+  }
   function showFind(h,safe,dt) {
     const b=h.path, offer=b.offer;
     const prize=b.bag.findIndex(x=>x.antler && x.new && (activeFind===x.id || !presented.has(x.id)));
-    const i=offer?-1:prize>=0?prize:b.bag.findIndex(x=>x.new && (x.rare===2 || firstFind && x.id===1) &&
+    const i=offer?-1:prize>=0?prize:b.bag.findIndex(x=>x.new && priority(b,x) &&
       (activeFind===x.id || !presented.has(x.id)) && unique(b,x.id));
     const x=offer || b.bag[i];
     if(activeFind!=null && (!safe || activeFind!==x?.id || b.refund || (elapsed+=dt)>=4)) fold();
@@ -366,10 +403,10 @@ const Satchel=(()=>{
     }
     make('button',offer?'Avaa reppu':'Käytä',()=>{
       if(offer) $('bag').click();
-      else WorldLink.choose('use'+i,rev);
+      else { folded=null; WorldLink.choose('use'+i,rev); }
     });
     make('button','Myöhemmin',()=>{
-      if(!offer && x.rare===2) WorldLink.choose('seen'+i,rev);
+      if(!offer) { folded=null; WorldLink.choose('seen'+i,rev); }
     });
   }
   // Only hud advances these clocks. Refreshes from a tap only read them.
@@ -419,43 +456,58 @@ const Satchel=(()=>{
     const call=game.call && (b.special===-3?'Sano VASTAA, kun rengas vihertyy':'Taidot → Vastaa · valitse sana');
 
     const safe=playing && !b.elkName && safeNow(h);
-    const overflow=b.offer && unique(b,b.offer.id) && (activeFind===b.offer.id || !presented.has(b.offer.id));
-    const eligible=safe && !b.refund && !overflow;
-    if(!lesson.hidden && (!safe || (remaining-=dt)<=0 || overflow ||
-        (picks.childElementCount && !eligible))) interrupt();
-    if(!lesson.hidden && picks.childElementCount && binding!==[game.rev,game.generation,Saga.kind(b),points].join()) showLevel(h,points,skills,true);
+    if(!lesson.hidden && (!safe || (remaining-=dt)<=0 || pendingFind(b) ||
+        (picks.childElementCount && (!canChoose(h) || binding!==currentChoice(h))))) dismiss();
     if(lesson.hidden) {
-      if(choice?.openings>=4) choice=null;
-      if(choice && (!eligible || msgT>0)) choice.calm=0;
-      showFind(h,safe && (!choice || overflow || b.bag.some(x=>x.antler && x.new)),dt);
-      if(safe && treasure.hidden && msgT<=0) {
-        if(choice) {
-          if(eligible && (!choice.openings || (choice.calm+=dt)>=1)) {
-            choice.openings++;
-            showLevel(h,points,skills,true);
-          }
-        } else if(shown<level) {
-          shown++;
-          showLevel(h,points,skills);
-        }
-      }
+      showFind(h,safe,dt);
+      if(safe && treasure.hidden && msgT<=0 && shown<level) announce(points);
     }
     const free=safe && lesson.hidden && treasure.hidden;
     if(!reminded && game.chapter===1 && game.q===Q.HIRVI && fire==='korpi/9/13' &&
         free && msgT<=0) {
       const gear=b.offer || b.bag.some((x,i)=>!b.worn.includes(i) &&
         (x.new || x.power>[Saga.power(b),b.coat,b.charm][x.slot]));
-      if(points || gear) {
+      const advise=invitation?stats:points;
+      if(advise || gear) {
         reminded=true;
-        say(points && gear?'Jaa pisteet ja tarkista reppu':points?'Jaa pisteet taidoissa':'Tarkista varusteet repusta',3);
+        say(advise && gear?'Jaa pisteet ja tarkista reppu':advise?'Jaa pisteet taidoissa':'Tarkista varusteet repusta',3);
       }
     }
-    $('caption').hidden=!free || !!choice || shown<level || msgT>0 || caption>=INTRO.length;
+    if(frame) present(dt,task);
+    const hint=$('hint');
+    if(!hint.hidden && free && calm>=2 && !boss && msgT<=0 && !call) {
+      if(hint.dataset.item) {
+        if(pickup && String(pickup.id)===hint.dataset.item && (pickup.time-=dt)<=0) pickup=null;
+      } else if(invitation) invitation.time-=dt;
+    }
+    hint.hidden=true;
+    if(!fire || stick) stopped=false;
+    if(free && calm>=2 && !boss && msgT<=0 && !call && shown===level) {
+      if(fire && !stick && !stopped) {
+        stopped=true;
+        if(invitation?.repeat && invitation.time<=0) invitation={time:3,repeat:false};
+      }
+      const item=pickup && b.bag.find(x=>x.id===pickup.id && x.new);
+      if(item && unique(b,item.id)) {
+        if(hint.dataset.item!==String(item.id)) {
+          hint.dataset.item=item.id;
+          hint.textContent=name(item);
+          picture(hint,image(item));
+        }
+        hint.hidden=false;
+
+      } else if(invitation?.time>0) {
+        delete hint.dataset.item;
+        label(hint,'Valitse taito');
+        hint.hidden=false;
+
+      }
+    }
+    $('caption').hidden=!free || !hint.hidden || shown<level || msgT>0 || caption>=INTRO.length;
     if(!$('caption').hidden) {
       label($('caption'),INTRO[caption]);
       if((time+=dt)>=4.5) { caption++; time=0; }
     }
-    if(frame) present(dt,task);
     $('tools').hidden=!playing;
     $('tasks').hidden=!playing;
     if(playing) {
@@ -471,12 +523,12 @@ const Satchel=(()=>{
         badge.hidden=calm<2 && /^\d+$/.test(badge.textContent);
       }
       label($('tasks').querySelector('span'),call || task || '');
-      $('tasks').classList.toggle('slim',boss || !(call || (remainingTask>0 && visibleTask())));
+      $('tasks').classList.toggle('slim',!hint.hidden || boss || !(call || (remainingTask>0 && visibleTask())));
     }
     if(panel.hidden) return;
     if(performance.now()>until) feedback='';
     const rev=game.rev, generation=game.generation;
-    if((selected==='offer' && !b.offer) || (typeof selected==='number' && (!b.bag[selected] || shownItem!==identity(b.bag[selected])))) selected=null;
+    if((selected==='offer' && !b.offer) || (typeof selected==='number' && (!b.bag[selected] || !unique(b,b.bag[selected].id) || shownItem!==identity(b.bag[selected])))) selected=null;
     const map=tab===4;
     if(map && last) {
       for(const node of main.querySelectorAll('[data-count]'))
@@ -576,7 +628,10 @@ const Satchel=(()=>{
         scroll=main.scrollTop;
         selected=i;
         if(b.bag[i]) { shownItem=identity(b.bag[i]); if(!b.bag[i].new) inspected=true; }
-        if(b.bag[i]?.new) WorldLink.choose('seen'+i,rev);
+        if(b.bag[i]?.new && unique(b,b.bag[i].id) && !WorldLink.waiting) {
+          refresh();
+          if(selected===i && game.rev===rev) WorldLink.choose('seen'+i,rev);
+        }
       }
       function tile(parent,i,slot) {
         const x=b.bag[i];
@@ -800,6 +855,6 @@ const Satchel=(()=>{
     if(active) Array.from(main.querySelectorAll('button')).find(el=>el.dataset.act===active)?.focus({preventScroll:true});
     panel.querySelector('footer').textContent=WorldLink.waiting?'Tallennetaan…':feedback||note;
   }
-  return {present,suspend,get boss(){return boss;},get counts(){return calm>=2;},
+  return {moving,present,suspend,get boss(){return boss;},get counts(){return calm>=2;},
     get remainingTask(){return remainingTask;},reading:()=>mode==='bag' && tab===1,danger,safeWorld,weaponLabel,refresh,confirm,intro,interrupt,disconnect};
 })();

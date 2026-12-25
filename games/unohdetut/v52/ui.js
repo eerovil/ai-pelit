@@ -150,6 +150,7 @@ function buttons() {
 }
 c.addEventListener('pointerdown', e => {
   if (mode !== 'play' || game.down || !$('network').hidden) return;
+  Satchel.moving();
   e.preventDefault(); try { c.setPointerCapture(e.pointerId); } catch (_) {}
   const b = buttons().find(o => Math.hypot(e.clientX - o.x, e.clientY - o.y) < o.r + 9);
   if (b) {
