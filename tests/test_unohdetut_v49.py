@@ -4214,7 +4214,7 @@ for(const tile of ['~','H','f','#','o','b']){
                    [True, False], [True, True], [True, True], [True, True]]
 
 
-def test_recover_name_then_try_return_and_go_home(site, context):
+def test_recover_name_then_equip_return_and_go_home(site, context):
     page = open_game(site, context, save(), size={"width": 360, "height": 640})
     start(page)
     page.evaluate("""()=>{
@@ -4631,4 +4631,32 @@ def test_v48_pending_reading_follows_the_hero_without_replaying_the_fall(site, c
       IlpoScene.reset(); receive([['name']]);
       if(mode!=='play' || h.path.elkName || msgT && msg.includes('pajalle')) throw Error('replay');
     }""")
+    assert not page.errors
+
+
+def test_bag_input_before_immediate_choice_and_no_heartbeat(site, context):
+    page = open_game(site, context, save(rest=dict(area="kyla", x=11.25, z=28.75)), simulate=False)
+    delayed_world(page, 80)
+    page.tap('#go')
+    page.wait_for_function('!!window.player')
+    result = page.evaluate("""()=>{
+      function wait(){ for(let i=0;i<60;i++) network(); Satchel.refresh(); }
+      wait();
+      $('points').click();
+      wait();
+      const skills=!!player.reading;
+      $('resume').click();
+      $('bag').click();
+      document.querySelector('[data-act=basic2]').click();
+      wait();
+      const reader=player.reading && player.paused, start=messages;
+      const back=document.querySelector('[data-act=basic1]').innerText;
+      wait();
+      const extra=messages-start;
+      $('resume').click();
+      WorldLink.tick({},1/60);
+      wait();
+      return [skills,reader,back,extra,player.reading,player.paused];
+    }""")
+    assert result == [False, True, 'Takaisin: Miekka', 0, False, False]
     assert not page.errors

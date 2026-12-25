@@ -762,3 +762,53 @@ test('B2 bag waits for danger to clear and then protects a reader through ordina
   run(w,1);
   assert.ok(!p.paused && a.heroes.includes(p.h));
 });
+
+test('B1 refused or interrupted boss transactions cannot publish a reward or a return',()=>{
+  const {w,data,join,save}=setup(),p=join('p');
+  let now=1000;
+  function load(world,p) {
+    world.now=()=>now;
+    at(p,mid(8),mid(-65)+7);
+    run(world,1);
+    return world.place('maa');
+  }
+  const fail=(world,expected)=>world.transaction=(fn,rows)=>{
+    assert.equal(rows,expected);
+    const before=new Map(data);
+    fn();
+    data.clear();
+    for(const [k,v] of before) data.set(k,v);
+    throw Error('commit failed');
+  };
+  const elk=a=>a.foes.find(f=>f.kind==='hirvi');
+  w.transaction=(fn,rows)=>{assert.equal(rows,1); throw Error('budget')};
+  assert.throws(()=>load(w,p),/budget/);
+  assert.ok(!elk(w.place('maa')));
+  data.set('bosses',{version:2,deaths:{}});
+  w.transaction=fn=>fn();
+  assert.throws(()=>load(w,p),/Invalid boss/);
+  data.delete('bosses');
+  const a=load(w,p),f=elk(a);
+  a.credit(f,p.key);
+  f.hp=0;
+  const before=data.get('reward:p');
+  fail(w,2);
+  assert.throws(()=>run(w,1),/commit failed/);
+  assert.deepEqual(data.get('reward:p'),before);
+  assert.deepEqual(data.get('bosses').deaths,{});
+  const restart=()=>{
+    const world=new SharedWorld(w.storage);
+    return [world,load(world,world.join('p',save,'Testi','haalari',7))];
+  };
+  const [next,b]=restart();
+  elk(b).hp=0;
+  next.transaction=(fn,rows)=>{assert.equal(rows,1);fn()};
+  run(next,1);
+  now+=600000;
+  fail(next,1);
+  assert.throws(()=>run(next,1),/commit failed/);
+  assert.ok(!elk(b));
+  assert.equal(Object.keys(data.get('bosses').deaths).length,1);
+  assert.ok(elk(restart()[1]));
+  assert.deepEqual(data.get('bosses').deaths,{});
+});

@@ -481,11 +481,14 @@ const Satchel=(()=>{
     function button(parent,act,text,enabled=true,click) {
       const el=document.createElement('button');
       el.dataset.act=act;
+      const slot=/^(?:use|off)(\d+)$/.exec(act)?.[1], item=b.bag[slot]?.id;
       el.textContent=text;
       el.disabled=!enabled || (!!WorldLink.waiting && act!=='back');
       el.onclick=()=>{
         if(!el.isConnected || panel.hidden || mode!=='bag' || !$('network').hidden || game.down) return;
         if(rev!==game.rev || generation!==game.generation) { refresh(); return; }
+        const current=game.heroes[0].path;
+        if(slot && (current.bag[slot]?.id!==item || !unique(current,item))) return;
         if(click) { sfx('naksu',.14); click(); }
         else {
           WorldLink.choose(act,rev);

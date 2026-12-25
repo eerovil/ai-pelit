@@ -135,7 +135,6 @@ const Saga = (() => {
       if(b.special===u) b.special=v;
       else if(b.special===v) b.special=u;
     }
-
   }
   function preview(h,x) {
     const path={...h.path,skills:[...h.path.skills],bag:[...h.path.bag],worn:[...h.path.worn],items:[...h.path.items],best:[]};

@@ -614,7 +614,7 @@ export class SharedWorld {
       pinned.add(n);
     }
     for(const f of a.foes) pinned.add(f.chapter);
-    for(const w of a.waiting) pinned.add(w.f.chapter);
+    for(const w of a.waiting) if(!w.home) pinned.add(w.f.chapter);
     for(const n of pinned) Chapters.get(n);
     Chapters.prune(pinned);
     const home=f=>Land.block(f.x0/CELL,f.z0/CELL);
@@ -628,6 +628,8 @@ export class SharedWorld {
     a.foes=a.foes.filter(keep);
     a.waves=a.waves.filter(w=>active.has(Land.block(w.x/CELL,w.z/CELL)));
     a.spawns=new Set([...a.spawns].filter(keep));
+    // Inactive boss homes reload from the world record with their block.
+    a.waiting=a.waiting.filter(w=>!w.home || active.has(home(w.f)) && !abandoned({x:w.f.x0,z:w.f.z0}));
     const present=new Set([...a.spawns,...a.waiting.map(w=>w.f)].map(f=>f.x0+','+f.z0));
     for(const key of active) for(const s of Land.get(key).spawns) {
       if(abandoned(s) || present.has(s.x+','+s.z)) continue;
