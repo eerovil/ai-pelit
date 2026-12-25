@@ -103,7 +103,7 @@
     },
     {
       "n": 15,
-      "date": "2026-12-25",
+      "date": "2026-12-26",
       "note": "Kirkkis on nyt 3D: katsot pihaa pelaajan takaa ja käännät katsetta oikealla peukalolla.",
       "request": "Muutetaan kirkkis peli 3dksi. Sama moottori kuin uusimmissa 3d peleis",
       "issue": "eerovil/ai-pelit#973"
