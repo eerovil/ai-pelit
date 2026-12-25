@@ -32,10 +32,6 @@ Moved here unchanged from `AGENTS.md` (#558), which keeps a short form and links
     `AGENTDECK_HEAVY_SLOT_HELD=1 python3 -m pytest --collect-only -q <files>`. It
     takes seconds and finds a file that still imports a test module you renamed
     (`from test_hiihto_v18 import …`); two such runs went on for 8 and 12 minutes and had to be redone.
-  - After a red run, fix every failure it names, run those tests, then rerun only the files your fix
-    can reach: that game's files for a fix in one game, the files that use it for a shared file or
-    test helper. Files that passed and that the fix cannot reach stay green. When unsure, rerun the
-    file. Name each run and what it covered when you report Ready.
   - A check that takes seconds (`npm test`, the build, `check_immutable.py`, one short test file)
     runs directly, never through the queue, with `AGENTDECK_HEAVY_SLOT_HELD=1` in front of `npm test`
     (or its `podman run`) and of pytest, or the queue hook refuses it: 77 runs under 30 seconds
@@ -68,6 +64,13 @@ Moved here unchanged from `AGENTS.md` (#558), which keeps a short form and links
   that takes seconds. Read
   `~/agentdeck/.venv/bin/agentdeck job list` first and reuse a green run of the same tests on this
   head. Leave the checkout alone while a job uses it.
+  - After a failed run, fix every failure and rerun those tests first. Then rerun only the files
+    the fix can affect (all that game's files or all users of a shared file or test helper).
+    Even across commits, keep passing results for files no change can affect. When unsure, rerun
+    the file. Keep any required full rerun. Name each run and its coverage at Ready.
+  - If live measurements need an exclusive turn, take it inside the running job just before the
+    traffic-sensitive checks. Use an exit trap or `finally` to release it as soon as those checks
+    end, even on failure. Keep queue waits, unrelated local checks and reporting outside the turn.
 - `scripts/host-tests.sh` runs only `alone` (3D) tests, and exit code 5, nothing selected, counts as
   green. Report only the tests its output names, and its `WebGL:` line; run a 2D game's own tests
   separately. A file's name proves nothing either: `tests/test_hiljaiset_aanet.py` holds helpers and
