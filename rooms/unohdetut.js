@@ -1,22 +1,22 @@
 // One simulation per world. The private save key never appears in a snapshot.
-import '../games/unohdetut/v51/chapter1.js';
-import '../games/unohdetut/v51/chapters.js';
-import '../games/unohdetut/v51/chapter2.js';
-import '../games/unohdetut/v51/chapter3.js';
-import '../games/unohdetut/v51/chapter4.js';
-import '../games/unohdetut/v51/chapter5.js';
-import '../games/unohdetut/v51/chapter6.js';
-import '../games/unohdetut/v51/chapter7.js';
-import '../games/unohdetut/v51/chapter8.js';
-import '../games/unohdetut/v51/chapter9.js';
-import '../games/unohdetut/v51/chapter10.js';
-import "../games/unohdetut/v51/chapter11.js";
-import '../games/unohdetut/v51/chapter12.js';
-import '../games/unohdetut/v51/chapter13.js';
-import '../games/unohdetut/v51/world.js';
-import "../games/unohdetut/v51/land.js";
-import '../games/unohdetut/v51/path.js';
-import '../games/unohdetut/v51/foes.js';
+import '../games/unohdetut/v52/chapter1.js';
+import '../games/unohdetut/v52/chapters.js';
+import '../games/unohdetut/v52/chapter2.js';
+import '../games/unohdetut/v52/chapter3.js';
+import '../games/unohdetut/v52/chapter4.js';
+import '../games/unohdetut/v52/chapter5.js';
+import '../games/unohdetut/v52/chapter6.js';
+import '../games/unohdetut/v52/chapter7.js';
+import '../games/unohdetut/v52/chapter8.js';
+import '../games/unohdetut/v52/chapter9.js';
+import '../games/unohdetut/v52/chapter10.js';
+import "../games/unohdetut/v52/chapter11.js";
+import '../games/unohdetut/v52/chapter12.js';
+import '../games/unohdetut/v52/chapter13.js';
+import '../games/unohdetut/v52/world.js';
+import "../games/unohdetut/v52/land.js";
+import '../games/unohdetut/v52/path.js';
+import '../games/unohdetut/v52/foes.js';
 
 export class SharedWorld {
   constructor(storage, transaction=fn=>fn()) {
