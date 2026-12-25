@@ -1,5 +1,5 @@
 'use strict';
-// Kameleontti v2 (#713): the house and the players in 3D on the WebGL canvas #g, under the 2D canvas #c.
+// Kameleontti v7 (#713, #971): the house and the players in 3D on the WebGL canvas #g, under the 2D canvas #c.
 // It only reads the world. Everything is lit by the same plain light and no edge glow or sky light is
 // added (tier 3 of lib/grafiikka): a body painted like the wall must look like the wall.
 window.G3D = { failed: false, draw() {}, resize() {}, ray() { return null; }, project() { return null; }, puff() {}, tracer() {} };
@@ -48,7 +48,7 @@ window.THREE_LIB.then(T => {
         if (!key) { b.c.push(C.r, C.g, C.b); continue; }
         // The same coordinates as colorAt() in house.js.
         const dx = x - s.ox, dz = z - s.oz, lx = dx * co - dz * si, lz = dx * si + dz * co;
-        if (Math.abs(ny) > 0.5) b.u.push(lx / pw, lz / ph); else b.u.push(((Math.abs(nx) > 0.5) !== !!(s.rot & 1) ? lz : lx) / pw, y / ph);
+        if (Math.abs(ny) > 0.5) b.u.push(lx / pw, lz / ph); else b.u.push(((Math.abs(nx) > 0.5) !== !!(s.rot & 1) ? lz : lx) / pw, (y - s.oy) / ph);
       }
     }
     for (const b of by.values()) {
