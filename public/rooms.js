@@ -136,8 +136,9 @@
   // ---- What the game sees ----
   var handlers = {};
   function fire(type) {
-    var args = Array.prototype.slice.call(arguments, 1);
-    (handlers[type] || []).slice().forEach(function (fn) { try { fn.apply(null, args); } catch (e) { setTimeout(function () { throw e; }); } });
+    var args = Array.prototype.slice.call(arguments, 1), ok = true;
+    (handlers[type] || []).slice().forEach(function (fn) { try { fn.apply(null, args); } catch (e) { ok = false; setTimeout(function () { throw e; }); } });
+    return ok;
   }
 
   var net = {
@@ -462,7 +463,7 @@
       else if (stopped) net.result = hostName() + ' lopetti kierroksen.';
       return render();
     }
-    if (m.t === '_wait') { forgetAway(net.code); net.wait = true; net.listening = false; return render(); }
+    if (m.t === '_wait') { forgetAway(net.code); net.wait = true; net.listening = false; tellFit(); return render(); }
     if (m.t === '_pz') { net.pz = Array.isArray(m.names) ? m.names : []; return update(); }
     if (m.t === '_close') { forgetAway(net.code); return leave('Huone suljettiin.'); }
     if (!net.listening || !m.t || m.t.charAt(0) === '_') return;
@@ -478,7 +479,20 @@
       // behind the room screen (the game goes back to the room after it, with backToRoom()).
       if (net.rejoin && net.round && net.round.over && String(key.split(':')[0]) === net.round.id) { net.rejoin = false; show(false); }
     }
-    fire('message', m, net.hostId);
+    var handled = fire('message', m, net.hostId);
+    // Both games with carry need their first live snapshot before take() can succeed.
+    if (carry && racing() && m.round === net.round.id && !watchAs && !net.wait && inRound(net.me)) {
+      if (m.t === 'end' || (m.t === 's' && m.ph === 'over')) {
+        net.round.ready = false;
+        tellFit();
+      } else if (handled && !net.round.ready && m.t === 's' && Number.isFinite(m.seq)) {
+        var roster = m.ps || m.ks;
+        if (Array.isArray(roster) && roster.some(function (p) { return p && p.id === net.me; })) {
+          net.round.ready = true;
+          tellFit();
+        }
+      }
+    }
   }
 
   // `w`: this phone can watch the round it is not in (#869).
@@ -646,6 +660,7 @@
     clearTimeout(soon); backSoon = {};
     watchers = {}; canWatch = {}; net.owed = {}; net.released = {}; net.pz = [];
     keepHere();
+    if (net.round) net.round.ready = false;
     fit.told = null; tellFit(); // the room hears this phone again as a player
     if (racing()) {
       if (carry) try { carry.give(); } catch (e) { setTimeout(function () { throw e; }); }
@@ -704,7 +719,8 @@
     if (!net.lead || !net.on || !net.joined || !net.connected) return;
     var m = { t: '_fit', ms: cost(), h: hidden() ? 1 : 0, w: net.wait || watchAs ? 1 : 0 }, old = fit.told;
     if (net.host) m.r = r === undefined ? moveNow() : r;
-    var same = old && old.h === m.h && old.w === m.w && old.r === m.r;
+    if (carry && racing() && !roundEnded() && !m.w && (net.host ? m.r === 2 : net.round.ready)) m.carry = net.round.id;
+    var same = old && old.carry === m.carry && old.h === m.h && old.w === m.w && old.r === m.r;
     if (same && Math.abs(m.ms - old.ms) <= Math.max(20, 0.3 * old.ms)) return;
     fit.told = m;
     sendRaw(m);
@@ -802,7 +818,7 @@
     net.round = { id: round, players: players, over: false };
     countRound(net.round.id, players);
     net.released = {}; net.pz = []; net.played = true; net.result = '';
-    sendRaw({ t: '_start', round: net.round.id, players: players, over: false });
+    sendRaw({ t: '_start', round: net.round.id, players: players, over: false, carry: carry ? 1 : undefined });
     show(false);
     fire('start', { round: net.round.id, players: players.slice(), host: true, over: false });
     update();
@@ -851,14 +867,14 @@
     if (!m.players.some(function (p) { return p.id === (watchAs || net.me); })) {
       // A round without this phone (no seat was left): it asks to watch once the round is going.
       if (!m.over) {
-        net.wait = true; net.listening = false; render();
+        net.wait = true; net.listening = false; tellFit(); render();
         setTimeout(function () { if (net.on && net.wait && !net.listening && net.connected) sayHello(); }, 1500);
       }
       return;
     }
     net.listening = true;
     var same = net.round && net.round.id === m.round;
-    net.round = { id: String(m.round), players: m.players, over: !!m.over };
+    net.round = { id: String(m.round), players: m.players, over: !!m.over, ready: same && net.round.ready };
     net.wait = false;
     if (m.over || previewView) forgetAway(net.code); else { keepAway(); net.rejoin = false; }
     if (same) return update();
