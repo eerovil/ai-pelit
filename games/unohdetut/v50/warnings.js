@@ -28,7 +28,9 @@ const FightView=(()=>{
       const dx=sx-foot[0],dy=sy-foot[1],k=Math.min(.6,68/(Math.hypot(dx,dy)||1));
       const x=foot[0]+dx*k,y=Math.max(SAFE.t+106,foot[1]+dy*k);
       const blocks=covering(sx,sy,old?.covered?48:40);
-      const covered=!!blocks.length || (star && (sy>H-25 || sy<25 || sx<25 || sx>W-25));
+      const crown=star && G3D.project(f.x,3.8,f.z);
+      const covered=!!blocks.length || (star && (sy>H-25 || sy<25 || sx<25 || sx>W-25 ||
+        !crown || crown[1]<25));
       if(!covered && f.st!=='wind') continue;
       if(!covered) blocks.push(...covering(x,y,old?56:48));
       pending.push({id,x,y,sx,sy,star,blocks,covered,old});
@@ -42,9 +44,14 @@ const FightView=(()=>{
       let {x,y}=m;
       if(m.covered || blocks.length || !free(x,y)) {
         const base=clamp(sx,left,right);
-        const row=Math.min(bottom,...blocks.map(b=>b.y-b.r-40));
+        // A clipped elk can be on any edge. Anchor its cue to that edge,
+        // below the stun meter, even when no button covers the elk.
+        const meterBottom=LAND?(base<SAFE.l+290?133:106):212;
+        const limit=m.star?Math.min(bottom,SAFE.t+meterBottom):top;
+        const row=Math.min(m.star?clamp(sy,limit,bottom):bottom,...blocks.map(b=>b.y-b.r-40));
         let found=false;
-        if(old && free(old.x,old.y) && old.y<=row+8 && Math.abs(old.x-base)<52) {
+        if(old && free(old.x,old.y) && old.y<=row+8 && Math.abs(old.x-base)<52 &&
+           (!m.star || (old.y>=limit && old.y>=row-8))) {
           x=old.x; y=old.y; found=true;
         }
         // Search along the clear edge, then higher. A high stick may leave
@@ -56,8 +63,8 @@ const FightView=(()=>{
           }
           return false;
         }
-        for(let at=row;!found && at>=top;at-=34) found=scan(at);
-        for(let at=top;!found && at<=bottom;at+=34) found=scan(at);
+        for(let at=row;!found && at>=limit;at-=34) found=scan(at);
+        for(let at=limit;!found && at<=bottom;at+=34) found=scan(at);
         if(!found) continue;
         next.set(id,{x,y,covered:m.covered});
       }

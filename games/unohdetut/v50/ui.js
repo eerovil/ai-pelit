@@ -565,10 +565,17 @@ function hud(dt,refresh=false) {
   const warnings=FightView.markers(h);
   let dodgeCue=warnings.dodge;
   for(const {x,y,angle,star} of warnings.marks) {
-    if(star) { text('★',x,y,24,'#ffda55','center'); continue; }
+    if(star) text('★',x,y,20,'#ffda55','center');
     cx.save();
     cx.translate(x,y);
     cx.rotate(angle);
+    if(star) {
+      cx.beginPath(); cx.moveTo(9,-7); cx.lineTo(15,0); cx.lineTo(9,7);
+      cx.strokeStyle='#411428'; cx.lineWidth=5; cx.stroke();
+      cx.strokeStyle='#ffda55'; cx.lineWidth=3; cx.stroke();
+      cx.restore();
+      continue;
+    }
     cx.beginPath(); cx.moveTo(13,0); cx.lineTo(-7,-10); cx.lineTo(-7,10); cx.closePath();
     cx.strokeStyle='#411428'; cx.lineWidth=4; cx.stroke();
     cx.fillStyle='#ff4933'; cx.fill();

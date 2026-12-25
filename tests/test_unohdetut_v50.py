@@ -4702,6 +4702,13 @@ def test_v50_thumb_warnings_and_quiet_time(page):
         game.foes.pop();
         Object.assign(game.foes[0],{kind:'hirvi',st:'stun'});
         if(!FightView.markers(h).marks[0].star) throw Error('missing elk');
+        for(const [sx,sy] of [[180,-30],[180,700],[180,-30],[400,270]]) {
+          G3D.project=x=>x===h.x?[180,270]:[sx,sy];
+          const m=FightView.markers(h).marks[0];
+          if(!m?.star || (sy<0 && m.y>=270) || (sy>H && m.y<=270) ||
+             (sx>W && (m.x<=180 || Math.abs(m.y-sy)>8)) ||
+             Math.abs(m.angle-Math.atan2(sy-m.y,sx-m.x))>.01) throw Error('wrong elk edge');
+        }
         paint(1);
         if($('tasks').hidden || Satchel.counts) throw Error('boss priority');
       } finally { G3D.project=p; }
