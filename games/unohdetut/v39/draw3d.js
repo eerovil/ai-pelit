@@ -40,8 +40,8 @@ window.THREE_LIB.then(T => {
     tuonela:{fog:'#201336',sky:'#dcf5ff',low:'#996899',sun:'#ffe2ae',s:1.55,h:1.4,snow:'#508187',path:'#c09a79'},
     pohjola:{fog:'#151638',sky:'#b6caff',low:'#9276ac',sun:'#d3eaff',s:1.55,h:1.45,snow:'#60749b',path:'#b1919e'},
     kyla: { fog: '#c3d0e2', sky: '#f4f7ff', low: '#aab6cc', sun: '#ffe9cf', s: 1.9, h: 1.7, snow: '#dfe8f4', path: '#a08a6e' },
-    metsa: { fog: '#8fa6c2', sky: '#d6e4fb', low: '#8297b2', sun: '#eef2ff', s: 1.7, h: 1.6, snow: '#d3dfed', path: '#ac9b8c' },
-    korpi: { fog: '#4a5470', sky: '#c3cbe6', low: '#6a7690', sun: '#dfe0ff', s: 1.5, h: 1.45, snow: '#a9b6c6', path: '#6b6660' },
+    metsa: { fog: '#8fa6c2', sky: '#d6e4fb', low: '#8297b2', sun: '#eef2ff', s: 1.7, h: 1.6, snow: '#d3dfed', path: '#ad9f92' },
+    korpi: { fog: '#4a5470', sky: '#c3cbe6', low: '#6a7690', sun: '#dfe0ff', s: 1.5, h: 1.45, snow: '#a9b6c6', path: '#767e91' },
   };
 
   const terrainLooks={3:LOOK.pohjola,4:LOOK.tuonela,5:LOOK.sampo,6:LOOK.salt,7:LOOK.gold,8:LOOK.lid,9:LOOK.dusk,10:LOOK.moon,11:LOOK.lake,12:LOOK.dawn,13:LOOK.lehto};
@@ -339,10 +339,10 @@ window.THREE_LIB.then(T => {
         const chapter=Land.chapter(zone);
         const look=terrainLooks[chapter];
         palettes.set(zone,{
-          woodland:zone==="metsa",
+          woodland:zone==='metsa' || zone==='korpi',
           grove:chapter===13,lake:chapter===11 || chapter===12, flat:zone==='3:maki', dead:chapter===4,
           snow:new T.Color(look?.snow || (zone.includes(':')?'#96cacc':LOOK[zone].snow)),
-          path:new T.Color(zone==='metsa'?LOOK.metsa.path:look?.path || L.path),
+          path:new T.Color(zone==='metsa' || zone==='korpi'?LOOK[zone].path:look?.path || L.path),
           ice:new T.Color(chapter===6?'#08728a':chapter===4?'#291d4b':chapter===3?'#0c1735':'#174667')
         });
       }
@@ -353,8 +353,9 @@ window.THREE_LIB.then(T => {
     for (let i = 0; i < p.count; i++) {
       const x = p.getX(i), z = p.getZ(i); let a = 0, b = 0, t = 0, frozen=0;
       const wx = Math.sin(z * 1.9) * 0.35 + Math.sin(z * 4.3 + x) * 0.2, wz = Math.sin(x * 1.7) * 0.35 + Math.sin(x * 3.9 + z) * 0.2;
+      const jitter=block && zones[index(x,z)].woodland ? .44 : 1;
       for(let j=0;j<4;j++) {
-        const k=kind(x+(wx+(j&1?-.3:.3)),z+(wz+(j&2?-.3:.3)));
+        const k=kind(x+(jitter*wx+(j&1?-.3:.3)),z+(jitter*wz+(j&2?-.3:.3)));
         if(k===',' || k==='G' || k==='X') a++;
         else if(k==='~') b++;
         else if(k==='#') t++;
@@ -369,9 +370,7 @@ window.THREE_LIB.then(T => {
       }
       const n = hash(Math.round(x * 3), Math.round(z * 3));
       const woodland=palette?.woodland || id==='metsa';
-      // Concentrate snow along the edge and leave packed streaks in the track.
-      const packed=woodland && a ? .28*ease(Math.sin(x*3.1+Math.sin(z*1.6))+.3*n) : 0;
-      const trailMix=woodland ? ease(a/4)*(.93-packed) : a/4*(.65+n*.35);
+      const trailMix=woodland ? ease(a/4)*(.79+.08*n) : a/4*(.65+n*.35);
       C.copy(snow).lerp(path,trailMix).lerp(ice, b / 4).lerp(moss, t / 4 * 0.45).multiplyScalar(0.93 + n * 0.09);
       if(palette?.woodland && !a && !b) {
         const bank=Math.sin(.69*x+.29*z+Math.sin(z*.53))+.68*Math.sin(z*.77-x*.32);
@@ -388,7 +387,7 @@ window.THREE_LIB.then(T => {
       }
       if(l==='?') C.copy(ice);
       C.toArray(col, i * 3);
-      if(palette?.flat) continue;
+      if(palette?.flat || palette?.woodland) continue;
       if (!b && !a) p.setY(i, (n - 0.5) * 0.16);
     }
     geo.setAttribute('color', new T.BufferAttribute(col, 3)); geo.computeVertexNormals();
@@ -517,42 +516,26 @@ window.THREE_LIB.then(T => {
       const open = (x, z) => !'#'.includes(letterAt(id, x, z));
       let near = false; for (let a = -3; a <= 3; a++) for (let b = -3; b <= 3; b++) near = near || open(cx + a, cz + b);
       if (l === '#' && !near) continue;
+      const zone=block?Land.region(cx,cz):id;
+      if(l==='#' && (zone==='metsa' || zone==='korpi')) {
+        winter.trees(spots,cx,cz,open,hash(cx,cz),hash(cz+9,cx),zone==='korpi');
+        continue;
+      }
       const r = hash(cx, cz), r2 = hash(cz + 9, cx), free = 'FRXfn'.includes(l), low = l === '#' && open(cx, cz - 1);
       const s = free ? 1 : l === '#' ? (low ? 0.6 : 0.85) + r * 0.3 : 0.85 + r * 0.3;
       (spots[l] = spots[l] || []).push([mid(cx) + (free ? 0 : (r - 0.5) * 0.8), mid(cz) + (free ? 0 : (r2 - 0.5) * 0.8), s, free ? 0 : r2 * 6]);
       if (l === '#' && r2 > 0.4) spots[l].push([mid(cx) + (r2 - 0.7) * 2.4, mid(cz) + (r - 0.5) * 2.2, s * 0.72, r * 6]);
     }
-    // Small things on open ground, only to look at: grass through the snow, stones, twigs, lumps of snow.
-    for (let cz = z0; cz < z0+nz; cz++) for (let cx = x0; cx < x0+nx; cx++) {
-      const l = letterAt(id, cx, cz); if (!'.wskB,'.includes(l)) continue;
-      if(block && (Land.region(cx,cz)==='3:maki' || Land.chapter(Land.region(cx,cz))>=4)) continue;
-      if(block && !block.missing && cx>=-3 && cx<=16 && cz>=-16 && cz<=13) {
-        const r=hash(cx,cz);
-        if(l===',' && r>.28) {
-          const along=letterAt(id,cx,cz-1)===',' || letterAt(id,cx,cz+1)===',';
-          (spots.prints??=[]).push([mid(cx),mid(cz),1,(along?0:Math.PI/2)+.32*(r-.5)]);
-          continue;
-        }
-        if(l==='.' && r>.61) {
-          const k=cz<-9 || cz>0?'rose':'straw';
-          for(let j=0;j<2;j++) (spots[k]??=[]).push([mid(cx)+.76*(j-.5),mid(cz)+.48*Math.sin(j+cx),.71+hash(j,cz)*.6,r*j]);
-          continue;
-        }
-      }
-      for (let i = 0; i < (l === ',' ? 1 : 3); i++) {
-        const r = hash(cx * 3 + i, cz * 5), r2 = hash(cz * 7 + i, cx * 2), k = l === ',' ? 'pebble' : DECOR[AREAS[id].theme||id][Math.floor(hash(cx + i * 11, cz + 3) * DECOR[AREAS[id].theme||id].length)];
-        if (r2 < 0.25 || block && Land.chapter(Land.region(cx,cz))===3 && i>0) continue;
-        (spots[k] = spots[k] || []).push([(cx + 0.1 + r * 0.8) * CELL, (cz + 0.1 + r2 * 0.8) * CELL, 0.7 + r * 0.6, r * 6]);
-      }
-    }
+    winter.decorate(spots,id,block,x0,z0,nx,nz);
     const m = new T.Matrix4(), qt = new T.Quaternion(), up = new T.Vector3(0, 1, 0);
     // In bands from north to south, so only what is in view is drawn.
     const bands = Object.entries(spots).flatMap(([l, all]) => Object.values(Object.groupBy ? Object.groupBy(all, o => Math.floor(o[1] / 14)) : { all }).map(part => [l, part]));
     for (const [l, part] of bands) {
       const im = new T.InstancedMesh(GEO[l==='J'?'o':'LK'.includes(l)?'X':l], solid, part.length);
-      part.forEach(([x, z, s, a], i) => im.setMatrixAt(i, m.compose(new T.Vector3(x, 0, z), qt.setFromAxisAngle(up, a), new T.Vector3(s, s, s))));
+      part.forEach(([x, z, s, a, height=s], i) => im.setMatrixAt(i, m.compose(new T.Vector3(x, 0, z), qt.setFromAxisAngle(up, a), new T.Vector3(s, height, s))));
       im.castShadow = im.receiveShadow = l !== 'n' && !DECOR.all.includes(l); im.computeBoundingSphere(); place.add(im);
       if (l==='bridge' || 'XLKJ'.includes(l)) thicket.push([l,im]);
+      else if(block && Land.chapter(Land.region(block.x0,block.z0))===1) im.userData.band=true;
       if (l === 'F') for (const [x, z] of part) { const f = new T.Mesh(flame, fireMat); f.position.set(x, 0.1, z); place.add(f); fires.push(f); }
       if (l === 'R') { runeStone = new T.Mesh(box, new T.MeshBasicMaterial({ color: '#ff9a3c', toneMapped: false })); const [x, z] = part[0]; runeStone.position.set(x, 1.25, z + 0.33); runeStone.scale.set(0.12, 1.1, 0.06); const t = runeStone.clone(); t.position.set(0, 0.25, 0); t.scale.set(4.5, 0.12, 1); t.rotation.z = 0.5; runeStone.add(t); place.add(runeStone); }
     }
@@ -772,9 +755,15 @@ window.THREE_LIB.then(T => {
     samples.length=0;
     if (hero) { scene.remove(hero); sword.clear(); }
     hero = shade(make(o || { top: '#2f6fd0' })); hero.scale.setScalar(1.05); scene.add(hero);
+    winter.dress(hero);
+    if(hero.scarf) {
+      hero.outfit='hero:haalari';
+      batchOutfit(hero);
+    }
     const J = hero.userData.joints; if (J) { sword.position.set(0, -0.3, 0.05); sword.rotation.set(Math.PI / 2, 0, 0); J.elbR.add(sword); }
   };
   const ease=x=>{ x=clamp(x,0,1); return x*x*(3-2*x); };
+  const winter=WinterWood(T,scene,GEO,join,solid,box,cone,rod,peb,hash,ease,burst,DECOR,layer);
   const target=new T.Quaternion(), angles=new T.Euler();
   const spark=new T.MeshBasicMaterial({color:0x9fffff,toneMapped:false});
 
@@ -835,11 +824,14 @@ window.THREE_LIB.then(T => {
     m.hit=Math.max(0,m.hit-dt);
     m.fall=clamp(m.fall+(h.hp<=0?dt:-dt)*2.6,0,1);
     const fall=ease(m.fall), hit=Math.sin(Math.PI*m.hit/.3)*(1-fall);
-    const leap=Math.sin(Math.PI*clamp(h.dodge/HERO.dodge,0,1));
+    // Ease back into the stride over the last half of the same dodge.
+    const dodgeLeft=clamp(h.dodge/HERO.dodge,0,1);
+    const leap=dodgeLeft<.5?ease(dodgeLeft*2):Math.sin(Math.PI*dodgeLeft);
     // One half-cycle covers the planted foot's travel under the hips.
     if(!h.dodge && distance<1) m.phase+=distance*Math.PI/(.72*f.scale.x);
     m.speed+=(clamp(Math.min(move||0,distance/Math.max(.001,dt*1.6)),0,1)-m.speed)*mix;
     const run=m.speed*(1-leap)*(1-fall), stride=Math.sin(m.phase)*run;
+    winter.flutter(f,t,run);
     const breath=Math.sin(t*2.7), kind=Saga.kind(h.path||h);
     const age=HERO.hit-h.swing, cut=ease((age-.043)/.125);
     const attack=h.swing>0?ease(age/.08)*(1-ease((age-.165)/.092)):0;
@@ -1083,6 +1075,7 @@ window.THREE_LIB.then(T => {
     const rock=elk && stun?.34*dazed+.23*crash:stun?.25+.05*beat:act?(wolf?-.32:.18):
       (wolf?.37:-.21)*wind+.025*beat;
     if(elk) {
+      winter.glance(f,u.body,crash);
       u.body.rotation.z+=(.14*dazed*Math.sin(t*5)-u.body.rotation.z)*mix;
       // The trunk recoils over the feet. Keep the root at the collision point.
       u.body.position.z=stun?-.53*Math.sin(Math.PI*clamp((2.4-f.t)/.32,0,1)):0;
@@ -1620,8 +1613,10 @@ window.THREE_LIB.then(T => {
         const tip=ease(t/.28), fade=ease((t-.28)/.2);
         b.rotation.set(-.27*(1-tip),u.fall.a,1.48*tip,'YXZ');
         b.position.y=.36*tip+.24*Math.sin(Math.PI*tip)-.35*fade;
-        b.scale.setScalar(u.fall.scale*(1-fade));
+        if(u.fall.kind==='susi') b.position.y-=1.4*fade;
+        else b.scale.setScalar(u.fall.scale*(1-fade));
         u.body.material=t<.045?hot:solid;
+        winter.limp(u,t);
         u.fall.age+=dt;
       } else {
         scene.remove(b);
@@ -1648,6 +1643,7 @@ window.THREE_LIB.then(T => {
     return false;
   };
   G3D.motion=()=>({
+    winter:winter.info(hero),
     charge:charging.visible?charging.scale.z:0,
     friends:friends.map(o=>o.rotation.y),
     foes:[...beasts.values()].map(o=>[o.facing?.yaw,o.userData.body.rotation.x,o.userData.body.position.z]),
@@ -1750,6 +1746,9 @@ window.THREE_LIB.then(T => {
     cam.position.copy(eye); cam.lookAt(aim.x, 0, aim.z); cam.updateMatrixWorld();
     sun.target.position.set(Math.round(aim.x), 0, Math.round(aim.z)); sun.position.set(sun.target.position.x - 12, 24, sun.target.position.z + 9);
 
+    if(!rd.shadowMap.enabled) winter.clip(cam,chunks);
+    winter.frame(g,aim,cam,h,dt);
+    winter.impact(g,chunks);
     drawFriends(g.others,t,dt,pr<=.75);
     hero.position.set(h.x, 0, h.z); faceHero(hero,h);
     hero.blade=sword; dressGear(hero,h.path,g.sword);
