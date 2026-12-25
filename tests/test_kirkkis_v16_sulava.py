@@ -11,7 +11,7 @@ import pytest
 from conftest import ROOT
 from test_rooms_lib import Relay
 
-URL = "games/kirkkis/v15/"
+URL = "games/kirkkis/v16/"
 # Looking up the map (v15 walks by where the player looks), the walking thumb to the right: along x.
 EAST = "player.a = -Math.PI / 2; joy = { id: -1, ox: 100, oy: 100, x: 140, y: 100 }"
 
