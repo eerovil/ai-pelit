@@ -210,11 +210,19 @@ def test_a_rescue_is_the_same_game(solo, pilot):  # noqa: F811
     b, g = by_code(h, pilot)
     session = h.evaluate('AiPelitRooms.soloSession')
     h.evaluate(SEEK + ';' + HOLD)
-    h.evaluate("show(['all']); void 0")
+    h.evaluate('allSaved(hiders()[0]); void 0')
     g.wait_for_function("msg.includes('pelastettu')")
+    g.wait_for_function("phase === 'count' && seekLeft !== null")
+    same(h, g)
     assert h.evaluate('AiPelitRooms.soloSession') == session and h.evaluate('AiPelitRooms.soloPhase') == 'play'
     assert g.evaluate('AiPelitRooms.watching && soloView.viewing')
-    assert not h.is_visible('#multi')
+    for p in (h, g):
+        assert not p.is_visible('#multi') and not p.is_visible('#aipr-extra'), 'no start button and no result'
+    # The recount runs out and the same round goes on.
+    h.evaluate(SEEK + ';' + HOLD)
+    g.wait_for_function("phase === 'seek' && seekLeft === null")
+    same(h, g)
+    assert h.evaluate('AiPelitRooms.soloSession') == session == g.evaluate('AiPelitRooms.round')
 
 
 @pytest.mark.parametrize('mode,map', [('kirkkis', 'metsa'), ('piilosta', 'koulu'), ('hippa', 'kirkko')])
