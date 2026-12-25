@@ -271,8 +271,8 @@ function roomControls() {
       if (NET_MODES.some(o => o.key === b.dataset.m)) netMode = b.dataset.m;
       roomControls();
     });
-    RM.extra(roomEl);
   }
+  if (!roomEl.isConnected) RM.extra(roomEl);
   if (RM.isHost) roomEl.innerHTML = NET_MODES.map(o => `<button data-m="${o.key}"${o.key === netMode ? ' class="on"' : ''}>${o.name}</button>`).join('');
   else {
     const h = (RM.members || []).find(m => m.id === RM.hostId);
@@ -282,7 +282,7 @@ function roomControls() {
 function esc(s) { return String(s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]); }
 
 if (RM) {
-  RM.on('start', netStart);
+  RM.on('start', s => { if (!RM.watchingSolo) netStart(s); });
   RM.on('message', (m, from) => {
     if (!net || !m || m.round !== net.round) return;
     if (RM.isHost) {
@@ -299,8 +299,8 @@ if (RM) {
     if (net && net.ready && !net.res) RM.send(hostState(), id);
     else if (lastEnd && lastEnd.round === RM.round) RM.send(lastEnd, id);
   });
-  RM.on('lobby', toSolo);
-  RM.on('leave', toSolo);
-  RM.on('menu', () => { if (net) toSolo(); else showMenu(); });
+  RM.on('lobby', () => { if (!RM.soloSession) toSolo(); });
+  RM.on('leave', () => { if (net) toSolo(); });
+  RM.on('menu', () => { if (RM.soloSession) return; if (net) toSolo(); else showMenu(); });
   RM.on('peers', roomControls);
 }

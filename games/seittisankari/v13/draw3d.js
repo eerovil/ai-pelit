@@ -261,7 +261,7 @@ window.L3D = { failed: false, ready: false, draw() {}, resize() {}, project() { 
         tmpC.crossVectors(tmpA, tmpB);
         basis.makeBasis(tmpC, tmpA, tmpB); m.g.quaternion.setFromRotationMatrix(basis);
         const v = Math.hypot(h.vx, h.vy, h.vz), k = clamp(0.55 + v / 35, 0.55, 1);   // faster, tighter tuck
-        m.phase += dt * 2.2;
+        m.phase = h.stride ?? m.phase + dt * 2.2;
         const kick = Math.sin(m.phase) * 0.12;
         set('armR', Math.PI, 0, -0.05); set('elbR', 0.05);
         set('armL', -0.5, 0, -1.1); set('elbL', -0.7);
@@ -273,7 +273,7 @@ window.L3D = { failed: false, ready: false, draw() {}, resize() {}, project() { 
         if (h.st === 'wall') {
           // Climbing: hands and feet in turn, knees out to the sides, the body rocking with the steps.
           const moving = Math.hypot(h.vx, h.vy, h.vz);
-          m.phase += dt * moving * 1.3;
+          m.phase = h.stride ?? m.phase + dt * moving * 1.3;
           const s = Math.sin(m.phase), c = Math.cos(m.phase), still = moving < 0.3;
           const a = still ? 0.15 : 0.5;
           // Arms up and forward onto the wall (-x), hands bent in toward it (Eero, #529).
@@ -284,7 +284,7 @@ window.L3D = { failed: false, ready: false, draw() {}, resize() {}, project() { 
           bodyPz = 0.05; bodyY = -0.15 + Math.abs(c) * (still ? 0 : 0.06); bodyZ = still ? 0 : s * 0.08;
           rate = 18;
         } else if (h.st === 'ground') {
-          m.phase += dt * sp * 1.1;
+          m.phase = h.stride ?? m.phase + dt * sp * 1.1;
           const r = Math.min(1, sp / 6), s = Math.sin(m.phase) * r;
           set('legL', s * 0.8); set('kneeL', Math.max(0, -Math.cos(m.phase)) * 1.3 * r + 0.05);
           set('legR', -s * 0.8); set('kneeR', Math.max(0, Math.cos(m.phase)) * 1.3 * r + 0.05);
@@ -310,6 +310,7 @@ window.L3D = { failed: false, ready: false, draw() {}, resize() {}, project() { 
       // so friends' heroes flip on every phone too.
       if ((m.lastSt === 'swing' || m.lastSt === 'pull') && h.st === 'air') m.flip = 0;   // a jump off a Veto pull too
       if (h.st !== 'air') m.flip = -1;
+      if (h.flip != null) m.flip = h.flip;
       m.lastSt = h.st;
       const flipping = m.flip >= 0;
       if (flipping) {                         // tucked: knees to the chest, arms round the shins
@@ -328,7 +329,7 @@ window.L3D = { failed: false, ready: false, draw() {}, resize() {}, project() { 
       B.x += (bodyX - B.x) * f; B.z += (bodyZ - B.z) * f; B.py += (bodyY - B.py) * f; B.pz += (bodyPz - B.pz) * f;
       br.set(B.x, 0, B.z); bp.set(0, B.py, B.pz);
       if (flipping) {
-        m.flip += dt;
+        if (h.flip == null) m.flip += dt;
         const p = Math.min(1, m.flip / FLIP_T), e = p * p * (3 - 2 * p), a = -TAU * e, c = 0.9;   // round the hips, head back first
         br.x += a; bp.y += c - c * Math.cos(a); bp.z -= c * Math.sin(a);
         if (p >= 1) m.flip = -1;
@@ -490,6 +491,8 @@ window.L3D = { failed: false, ready: false, draw() {}, resize() {}, project() { 
       aimK += ((aiming ? 1 : 0) - aimK) * Math.min(1, dt * 10);
       const wantD = aiming ? 4.5 : h.st === 'wall' ? 8.5 : h.st === 'swing' || h.st === 'pull' ? 9 : 7;
       camDist += (wantD - camDist) * Math.min(1, dt * (aiming ? 8 : 3));
+      if (cv.distance != null) { camDist = cv.distance; aimK = cv.aim; }
+      L3D.distance = camDist; L3D.aim = aimK;
       const p = cv.pitch, cp = Math.cos(p);
       const e = aimEye(h, cv.yaw, aimK);
       look.set(e.x, h.y + 1.5, e.z);
@@ -530,9 +533,10 @@ window.L3D = { failed: false, ready: false, draw() {}, resize() {}, project() { 
         if (m && m.look !== lookOf(o.o || o.col)) { dropHero(m); heroes.delete(o.id); m = null; }
         if (!m) { m = makeHero(o.o || o.col); heroes.set(o.id, m); }
         poseHero(m, o.h, dt); seen.add(o.id);
+        if (o.id === 'me') { L3D.stride = m.phase; L3D.flip = m.flip ?? -1; }
       }
       for (const [id, m] of heroes) if (!seen.has(id)) { m.g.visible = false; m.shadow.visible = false; m.web.visible = false; }
-      const w = s.w, now = performance.now() / 1000;
+      const w = s.w, now = s.clock ?? performance.now() / 1000;
       // v5: Varjo's bomb blinks on its roof instead of the flag; the money bag sits on its roof,
       // then rides along with the hero.
       const kind = w && w.kind;
