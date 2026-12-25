@@ -25,6 +25,16 @@ function dogThink(w, d, b, dt) {
   if (b.run !== null && d.dash > 0) { d.ix = Math.sin(b.run); d.iy = Math.cos(b.run); return; }
   b.run = null;
   if (d.hurt > 0.5) { b.lure = null; toward(d, k.x + 0.6, k.y - 0.4, 0.8); around(w, d, k.x, k.y); return; }   // frightened: by the walker's feet
+  // The walker has stood a while: the dog sniffs what is near on this side of a road, or sits by the walker.
+  if (resting(w)) {
+    b.lure = null;
+    const ok = s => !s.done && Math.hypot(s.x - k.x, s.y - k.y) < reach && !w.roads.some(q => (q.y - k.y) * (q.y - s.y) < 0 || Math.abs(q.y - s.y) < ROAD + 0.8)
+      && !w.choc.concat(w.hogs).some(h => !h.done && Math.hypot(h.x - s.x, h.y - s.y) < 2);
+    const s = d.wraps.length ? null : w.smells.find(ok), x = k.x + (d.i - (w.dogs.length - 1) / 2) * 0.9, y = k.y - 0.2;
+    if (s) { toward(d, s.x, s.y, Math.hypot(s.x - d.x, s.y - d.y) < 0.45 ? 0 : 0.7); around(w, d, s.x, s.y); }
+    else if (Math.hypot(x - d.x, y - d.y) > 0.4) { toward(d, x, y, 0.6); around(w, d, x, y); }
+    return;
+  }
   const every = LEVELS[w.level - 1].wild * (0.6 + 0.8 * b.r());
   b.wild = b.wild < 0 ? every : Math.max(0, b.wild - dt);
   if (b.wild === 0 && d.rest <= 0 && d.squat <= 0 && !d.wraps.length && k.down <= 0) {

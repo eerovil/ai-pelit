@@ -34,6 +34,7 @@ const P_SNIFF = 1, P_SQUIRREL = 2, P_GREET = 2, P_HOME = 5, P_BAG = 1, P_FALL = 
 const HEARTS = 3, HURT_T = 3;                           // hearts of a walk; s all the dogs are left alone after a hurt
 const ROAD = 2.6, LANE = 1, CAR_V = 7, CAR_L = 1.9;   // half a road, a lane's middle, m/s, half a car
 const BIKE_V = 3.4, BIKE_X = -0.8, BIKE_R = 0.7;        // a bicycle comes towards the walker on the left side of the path
+const REST_T = 8;                                       // s without a step, and the walk is at rest: time alone hurts nobody
 const HOG_R = 0.75, CHOC_R = 0.65, EAT_T = 1.3;
 
 // `cpu` of a figure: 0 a phone moves it, 1 the computer, 2 the computer for a phone that is away.
@@ -41,9 +42,9 @@ const HOG_R = 0.75, CHOC_R = 0.65, EAT_T = 1.3;
 // wild: about how many seconds a computer's dog goes between bolting for no reason at all.
 // roads: where on the walk (0-1); lanes and gap: cars' lanes and the seconds between two cars.
 const LEVELS = [
-  { name: 'Lähipuisto', note: 'yksi koira, yksi tie', len: 80, dogs: 1, squirrels: 2, passers: 0, joy: 14, wild: 16, roads: [0.55], lanes: 1, gap: 7, bikes: 0, hogs: 1, choc: 2 },
-  { name: 'Oravametsä', note: 'oravia ja pyöräilijöitä', len: 100, dogs: 1, squirrels: 5, passers: 1, joy: 21, wild: 14, roads: [0.5], lanes: 1, gap: 7, bikes: 1, hogs: 2, choc: 3 },
-  { name: 'Koirapuisto', note: 'kaksi koiraa, kaksi tietä', len: 115, dogs: 2, squirrels: 4, passers: 3, joy: 32, wild: 18, roads: [0.33, 0.7], lanes: 2, gap: 7, bikes: 1, hogs: 2, choc: 3 },
+  { name: 'Lähipuisto', note: 'yksi koira, yksi tie', len: 80, dogs: 1, squirrels: 2, passers: 0, joy: 14, wild: 16, roads: [0.55], lanes: 1, gap: 6, bikes: 0, hogs: 2, choc: 2 },
+  { name: 'Oravametsä', note: 'oravia, pyöriä ja kaksi tietä', len: 100, dogs: 1, squirrels: 5, passers: 1, joy: 17, wild: 14, roads: [0.3, 0.7], lanes: 2, gap: 6, bikes: 2, hogs: 3, choc: 2 },
+  { name: 'Koirapuisto', note: 'kaksi koiraa', len: 115, dogs: 2, squirrels: 4, passers: 3, joy: 32, wild: 18, roads: [0.33, 0.7], lanes: 2, gap: 7, bikes: 1, hogs: 2, choc: 3 },
   { name: 'Koko lauma', note: 'kolme koiraa', len: 130, dogs: 3, squirrels: 5, passers: 3, joy: 38, wild: 22, roads: [0.3, 0.68], lanes: 2, gap: 6.5, bikes: 1, hogs: 3, choc: 4 },
 ];
 const DOG_NAMES = ['Rekku', 'Musti', 'Turre', 'Peni', 'Halli'];
@@ -55,7 +56,8 @@ function newWalk(level, seed, people) {
   const more = Math.max(0, people.filter(p => p.role === 'dog').length - L.dogs);   // friends beyond the walk's own dogs
   const w = { level, seed, len: L.len, hearts: HEARTS + more, t: 0, cd: COUNT_T, ph: 'count', home: false, bend: r() * TAU, posts: [], smells: [], squirrels: [], passers: [], poops: [], poopN: 0, dogs: [], walker: null, twist: {}, roads: [], bikes: [], hogs: [], choc: [] };
   w.max = w.hearts;
-  w.roads = L.roads.map(f => ({ y: w.len * f, cars: Array.from({ length: L.lanes }, (_, i) => ({ dir: i ? -1 : 1, gap: L.gap, ph: r() * 0.6 })) }));
+  // Both lanes' cars pass the path at about the same time, so every road leaves time for a slow crossing.
+  w.roads = L.roads.map(f => ({ y: w.len * f, cars: Array.from({ length: L.lanes }, (_, i) => ({ dir: i ? -1 : 1, gap: L.gap, ph: (i ? -1 : 1) * pathX(w, w.len * f) / CAR_V + r() * 0.6 + L.gap })) }));
   const offRoad = (y, m) => w.roads.every(q => Math.abs(q.y - y) > ROAD + m);
   for (let k = 0; k < L.bikes; k++) w.bikes.push({ ph: (w.len + 30) * (k + 0.5) / L.bikes });
   const offBike = (x, y) => !w.bikes.length || y < w.len - 14 || Math.abs(x - bikeX(w, y)) > 1.2;
@@ -93,7 +95,7 @@ function newWalk(level, seed, people) {
   }
   for (let k = 0; k < L.passers; k++) w.passers.push({ y: w.len * (0.45 + 0.75 * k / Math.max(1, L.passers)) + 8, met: [], coat: k });
   const wk = people.find(p => p.role === 'walker');
-  w.walker = { id: wk.id, name: wk.name, cpu: wk.cpu || 0, x: pathX(w, 1.5), y: 1.5, vx: 0, vy: 0, face: 0, ix: 0, iy: 0, hold: false, down: 0, strain: 0, pull: 0, falls: 0, bags: 0, freeT: 0, freed: 0 };
+  w.walker = { id: wk.id, name: wk.name, cpu: wk.cpu || 0, x: pathX(w, 1.5), y: 1.5, vx: 0, vy: 0, face: 0, ix: 0, iy: 0, hold: false, still: 0, down: 0, strain: 0, pull: 0, falls: 0, bags: 0, freeT: 0, freed: 0 };
   people.filter(p => p.role === 'dog').forEach((p, i, all) => {
     const x = w.walker.x + (i - (all.length - 1) / 2) * 1.1;
     w.dogs.push({ i, id: p.id, name: p.name, cpu: p.cpu || 0, x, y: 3 - Math.abs(i - (all.length - 1) / 2) * 0.3, vx: 0, vy: 0, face: 0, ix: 0, iy: 0, dash: 0, rest: 0, want: false, hurt: 0, eat: 0, bad: 0, sniff: 0, greet: 0, belly: 0, squat: 0, pts: 0, evN: 0, ev: '', leash: LEASH, wraps: [], taut: 0 });
@@ -115,7 +117,16 @@ function carIn(w, c, x) {
 // Bicycles join from the right just before the door and ride the path down to the gate, over and over.
 function bikeX(w, y) { return pathX(w, y) + BIKE_X + Math.max(0, y - (w.len - 14)) ** 2 * 0.16; }
 function bikeY(w, b) { const span = w.len + 30; return w.len - 2 - (BIKE_V * w.t + b.ph) % span; }
-const bikeAt = (w, b) => { const y = bikeY(w, b); return { x: bikeX(w, y), y }; };
+const resting = w => w.walker.still >= REST_T;
+// How far the riders go round the walker, 0-1: all the way when every leash is short, or at rest.
+function room(w) {
+  const long = Math.max(...w.dogs.map(d => d.leash));
+  return Math.max(clamp((LEASH_SHORT + 1.8 - long) / 1.5, 0, 1), clamp(w.walker.still - REST_T + 1, 0, 1));
+}
+function bikeAt(w, b) {
+  const y = bikeY(w, b), x = bikeX(w, y), k = w.walker, near = clamp((6 - Math.abs(y - k.y)) / 3.5, 0, 1);
+  return { x: x + Math.min(0, k.x - 2.6 - x) * near * room(w), y };
+}
 const hogAt = (w, h) => h.done ? h : { x: h.x + Math.sin(w.t * 0.45 + h.ph) * 0.7, y: h.y + Math.cos(w.t * 0.3 + h.ph) * 0.4 };
 // The danger a dog is about to get into, as { what, x, y, n: metres }; null when all is well. The mark on
 // the screen, the red button and the computer's walker go by it.
@@ -124,7 +135,7 @@ function threat(w, d) {
   let best = null;
   const see = (what, x, y, n) => { if (!best || n < best.n) best = { what, x, y, n }; };
   for (const q of w.roads) if (Math.abs(q.y - d.y) < ROAD + 1.2) for (const c of q.cars) if (carIn(w, c, d.x) < 2) see('auto', carX(w, c), carY(q, c), Math.abs(carY(q, c) - d.y));
-  for (const b of w.bikes) { const p = bikeAt(w, b); if (p.y > d.y - 0.5 && p.y < d.y + 9 && Math.abs(d.x - bikeX(w, d.y)) < 1.6) see('pyora', p.x, p.y, (p.y - d.y) / 3); }
+  if (room(w) < 1) for (const b of w.bikes) { const p = bikeAt(w, b); if (p.y > d.y - 0.5 && p.y < d.y + 9 && Math.abs(d.x - bikeX(w, d.y)) < 1.6) see('pyora', p.x, p.y, (p.y - d.y) / 3); }
   for (const h of w.hogs) if (!h.done) { const p = hogAt(w, h), n = Math.hypot(p.x - d.x, p.y - d.y); if (n < 3.4) see('siili', p.x, p.y, n); }
   for (const h of w.choc) if (!h.done) { const n = Math.hypot(h.x - d.x, h.y - d.y); if (n < 3.4) see('suklaa', h.x, h.y, n); }
   return best;
@@ -149,7 +160,7 @@ function dangers(w, dt) {
   }
   for (const b of w.bikes) {
     const p = bikeAt(w, b);
-    for (const d of w.dogs) if (Math.hypot(d.x - p.x, d.y - p.y) < BIKE_R) hurt(w, d, 'pyora');
+    if (!resting(w)) for (const d of w.dogs) if (Math.hypot(d.x - p.x, d.y - p.y) < BIKE_R) hurt(w, d, 'pyora');
     if (Math.hypot(k.x - p.x, k.y - p.y) < BIKE_R) fall(k);
   }
   for (const h of w.hogs) if (!h.done) {
@@ -301,6 +312,7 @@ function tick(w, dt) {
   w.t += dt;
   const was = { x: k.x, y: k.y }, dogWas = w.dogs.map(d => ({ x: d.x, y: d.y }));
   k.down = Math.max(0, k.down - dt);
+  k.still = Math.hypot(k.ix, k.iy) > 0.1 ? Math.max(0, Math.min(k.still, REST_T) - REST_T * dt) : k.still + dt;
   moveWalker(w, k, dt);
   for (const d of w.dogs) {
     dashClock(d, dt);
@@ -397,7 +409,7 @@ function packWalk(w) {
   return {
     lv: w.level, sd: w.seed, ph: w.ph, cd: r2(w.cd), tt: r2(w.t), hm: w.home ? 1 : 0, pn: w.poopN, he: w.hearts, hg: w.hogs.map(h => h.done ? [r2(h.x), r2(h.y)] : 0), ch: w.choc.map(h => h.done),
     who: [k].concat(w.dogs).map(o => [o.id, o.name, o.cpu]),
-    k: [k.x, k.y, k.vx, k.vy, k.face, k.down, k.strain, k.pull, k.falls, k.bags, k.freeT, k.freed, k.hold ? 1 : 0].map(r2),
+    k: [k.x, k.y, k.vx, k.vy, k.face, k.down, k.strain, k.pull, k.falls, k.bags, k.freeT, k.freed, k.hold ? 1 : 0, Math.min(k.still, REST_T)].map(r2),
     d: w.dogs.map(d => [d.x, d.y, d.vx, d.vy, d.face, d.dash, d.rest, d.sniff, d.greet, d.belly, d.squat, d.pts, d.evN, d.leash, d.taut, d.hurt, d.eat, d.bad].map(r2).concat([d.ev, d.wraps.map(q => [w.posts.indexOf(q.p), q.side, r2(q.bend)])])),
     sm: w.smells.map(s => s.done ? 1 : 0).join(''), sq: w.squirrels.map(s => [s.by, r2(s.up)]),
     pa: w.passers.map(p => [r2(p.y), p.met]), po: w.poops.map(p => [r2(p.x), r2(p.y), p.n]),
@@ -414,6 +426,7 @@ function unpackWalk(w, m, keep) {
   place(k, a);
   [k.down, k.strain, k.pull, k.falls, k.bags, k.freeT, k.freed] = a.slice(5);
   if (k !== keep) k.hold = !!a[12];
+  k.still = a[13];
   k.cpu = m.who[0][2];
   w.dogs.forEach((d, i) => {
     const b = m.d[i]; place(d, b);

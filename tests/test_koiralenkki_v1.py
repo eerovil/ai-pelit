@@ -160,11 +160,33 @@ def test_three_sniffs_make_a_poop_to_pick_up(site, context):
 
 
 # ---- A5: no hurry (Eero: "ei olisi niinkään kiire") ----
-def test_standing_still_never_ends_a_walk(site, context):
+# On the real walks, with the computer's dogs: from the gate and from places all along the walk.
+@pytest.mark.parametrize("hold", [False, True])
+@pytest.mark.parametrize("level", [1, 2, 3, 4])
+def test_standing_still_never_ends_a_walk(site, context, level, hold):
     page = open_game(site, context)
-    assert page.evaluate("""() => { const w = lawn(1); w.hearts = 3; for (let i = 0; i < 600 * 30; i++) step(w, 1 / 30);
-      const at = [w.ph, w.home, w.hearts, w.t > 599]; w.walker.y = w.len - 0.001; w.walker.vy = 2.7; w.walker.iy = 1; step(w, 0.05);
-      return at.concat(w.home, soloResult(w).star[0]); }""") == ["play", False, 3, True, True, True]
+    got = page.evaluate("""([level, hold]) => { const out = [];
+      for (let n = 0; n < 12; n++) {
+        const w = newWalk(level, (n + 1) * 97, soloPeople(level)), bs = newBrains(w), k = w.walker;
+        if (n > 2) { k.y = 6 + (w.len - 14) * n / 12; k.x = pathX(w, k.y); w.dogs.forEach((d, i) => { d.x = k.x + i * 0.8; d.y = k.y + 1; }); }
+        k.hold = hold;
+        let late = w.hearts;
+        while (w.ph !== 'over' && w.t < 600) { w.dogs.forEach((d, i) => dogThink(w, d, bs[i], 1 / 30)); step(w, 1 / 30); if (w.t < 60) late = w.hearts; }
+        out.push([w.ph, w.home, w.t >= 600, n > 2 || w.hearts === w.max, late === w.hearts]);
+      } return out; }""", [level, hold])
+    # At the gate nothing is lost at all, elsewhere at most in the first moments, and nothing after a minute.
+    assert got == [["play", False, True, True, True]] * 12
+
+
+def test_a_rest_is_no_free_pass_beside_a_road(site, context):
+    page = open_game(site, context)
+    assert page.evaluate("""() => { const w = lawn(1), k = w.walker, d = w.dogs[0]; w.bikes = [{ ph: 0 }];
+      for (let i = 0; i < 60 * 120; i++) { Object.assign(d, { x: bikeX(w, 31), y: 31 }); step(w, 1 / 60); }   // in the bicycle's way
+      const bike = w.max - w.hearts;
+      w.roads = [{ y: 33, cars: [{ dir: 1, gap: 4, ph: 0 }] }];
+      for (let i = 0; i < 60 * 5 && w.hearts === w.max; i++) { Object.assign(d, { x: 0, y: 32 }); step(w, 1 / 60); }
+      const car = w.max - w.hearts; k.iy = 1; for (let i = 0; i < 70; i++) step(w, 1 / 60);
+      return [bike, car, resting(w)]; }""") == [0, 1, False]
 
 
 # ---- A10: the dangers (Eero: "pitäisi se koira pois vaaroista") ----
@@ -202,6 +224,23 @@ def test_a_danger_costs_one_heart_and_a_short_leash_prevents_it(site, context, w
     assert held["seen"] == [] and held["lost"] == 0
 
 
+def test_a_bicycle_goes_round_a_walker_who_holds(site, context):
+    page = open_game(site, context)
+    got = page.evaluate("""() => [true, false].map(hold => { const w = lawn(3), k = w.walker; w.bikes = [{ ph: 30 }];
+      k.hold = hold; k.x = bikeX(w, 30);   // right in its way, and stays there
+      for (let i = 0; i < 60 * 7; i++) { k.x = bikeX(w, 30); step(w, 1 / 60); }
+      return [w.max - w.hearts, k.falls]; })""")
+    assert got[0] == [0, 0] and sum(got[1]) >= 1        # else it knocks the walker over, or hits the dog
+
+
+def test_every_road_leaves_time_for_a_slow_crossing(site, context):
+    page = open_game(site, context)
+    assert page.evaluate("""() => { let least = 9;
+      for (let level = 1; level <= 4; level++) for (let seed = 1; seed <= 40; seed++) { const w = newWalk(level, seed * 97, soloPeople(level));
+        for (const q of w.roads) { let best = 0; for (w.t = 0; w.t < 8; w.t += 0.1) best = Math.max(best, Math.min(...q.cars.map(c => carIn(w, c, pathX(w, q.y))))); least = Math.min(least, best); } }
+      return least > (2 * ROAD + 2) / WALK_HOLD; }""")
+
+
 def test_a_hurt_costs_no_second_heart_at_once_and_the_walker_can_pick_the_chocolate(site, context):
     page = open_game(site, context)
     assert page.evaluate("""() => { const w = lawn(3), h = w.hearts; hurt(w, w.dogs[0], 'siili');
@@ -229,8 +268,8 @@ def test_the_last_heart_ends_the_walk_and_it_starts_over(site, context):
 @pytest.mark.parametrize("level", [1, 2, 3, 4])
 def test_care_gets_home_and_carelessness_costs(site, context, level):
     page = open_game(site, context)
-    got = page.evaluate("""(level) => { const out = { home: 0, best: 0, three: 0, held: 0, rushed: 0, late: 0 };
-      for (let seed = 1; seed <= 12; seed++) for (const how of ['care', 'hold', 'rush']) {
+    got = page.evaluate("""(level) => { const out = { home: 0, best: 0, three: 0, held: 0, rushed: 0, late: 0, ran: 0, hurts: 0 };
+      for (let seed = 1; seed <= 40; seed++) for (const how of seed > 12 ? ['rush'] : ['care', 'hold', 'rush']) {
         const w = newWalk(level, seed * 97, soloPeople(level)), b = walkerBrain(seed), bs = newBrains(w), k = w.walker;
         while (w.ph !== 'over' && w.t < 400) {
           if (how === 'care') walkerThink(w, b, 1 / 30);
@@ -238,13 +277,17 @@ def test_care_gets_home_and_carelessness_costs(site, context, level):
           w.dogs.forEach((d, i) => dogThink(w, d, bs[i], 1 / 30)); step(w, 1 / 30);
         }
         const r = soloResult(w);
+        if (how === 'rush') { out.ran += r.home; out.hurts += r.lost; }
         if (how === 'care') { out.home += r.home; out.best = Math.max(out.best, r.stars); out.three += r.stars === 3; out.late += w.t >= 400; }
         else out[how === 'hold' ? 'held' : 'rushed'] = Math.max(out[how === 'hold' ? 'held' : 'rushed'], r.stars);
       } return out; }""", level)
-    # Measured over 100 walks each: 100, 99, 95 and 77 % get home.
+    # Measured over 100 walks each: 100, 93, 99 and 96 % get home with care, 92, 28, 7 and 0 % without.
     assert got["home"] >= (6 if level == 4 else 10) and got["best"] >= 2 and got["late"] == 0
     assert got["three"] <= 6                              # not every ordinary walk is a perfect one
-    assert got["held"] <= 1 and got["rushed"] <= 1        # PIDÄ all the way, or never, is no way to walk
+    # PIDÄ all the way, or never, is no way to walk. The first walk is for practice, and kinder.
+    assert got["held"] <= (2 if level == 1 else 1) and got["rushed"] <= 1
+    # A11: who ignores the dangers seldom gets home; on the first walk it costs hearts, more than one a walk.
+    assert got["ran"] <= {1: 40, 2: 14, 3: 6, 4: 2}[level] and got["hurts"] >= 40
 
 
 def test_the_whole_walk_survives_packing(site, context):

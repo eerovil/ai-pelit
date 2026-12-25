@@ -251,7 +251,7 @@ function hint(w) {
   if (Object.values(w.twist).some(q => q.n > 0)) return 'Hihnat sotkussa: pidä PIDÄ pohjassa';
   // The dangers are told until the walk has been walked home once.
   if (w.ph === 'play' && (net || !stars[w.level])) {
-    if (w.bikes.some(b => { const y = bikeY(w, b); return y > k.y && y < k.y + 15; })) return 'Pyörä tulee: PIDÄ ja väistä oikealle';
+    if (w.bikes.some(b => { const y = bikeY(w, b); return y > k.y && y < k.y + 15; })) return 'Pyörä tulee: PIDÄ, niin se väistää';
     const road = w.roads.some(q => q.y - ROAD > k.y - 0.5 && q.y - ROAD < k.y + 7), t = w.dogs.map(d => threat(w, d)).find(Boolean);
     if (road) return 'Tie! Pidä PIDÄ ja odota, että auto menee';
     if (t && t.what === 'siili') return 'Siili piikittää: pidä PIDÄ ja kierrä kaukaa';

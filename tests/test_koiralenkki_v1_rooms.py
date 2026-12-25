@@ -16,6 +16,8 @@ PRESS = """() => { const b = button(), f = t => document.getElementById('c').dis
 QUIET = """() => { walkerThink = () => {}; dogThink = () => {}; for (const o of figures(world)) if (o.cpu) o.ix = o.iy = 0;
   world.smells.forEach(s => { s.done = true; }); world.squirrels.forEach(s => { s.by = 9; }); world.passers = [];
   world.roads.forEach(q => { q.cars = []; }); world.bikes = []; world.hogs.forEach(h => { h.done = true; }); world.choc.forEach(h => { h.done = 2; }); }"""
+# What the dangers have cost, the same on every phone.
+DANGERS = "[world.hearts, world.dogs.map(d => [d.id, dogPoints(d), d.bad]), world.choc.map(h => h.done), world.hogs.map(h => h.done)]"
 HOME = "() => { world.walker.y = world.len - 0.01; world.walker.vy = 2; world.walker.down = 0; step(world, 0.05); }"
 
 
@@ -178,9 +180,11 @@ def test_a_guest_that_reloads_gets_its_dog_back(phones):
     pages = host, g1, g2 = room(phones, 3)
     start(pages)
     host.evaluate(QUIET)
-    host.evaluate(f"() => {{ {his(g1)}.pts = 6; }}")
+    host.evaluate(f"() => {{ {his(g1)}.pts = 6; world.choc[0].done = 0; world.choc[1].done = 1; hurt(world, {his(g1)}, 'siili'); }}")
     g1.reload()
     g1.wait_for_function("mode === 'netplay' && me && !AiPelitRooms.paused && me.pts === 6", timeout=20000)
+    assert [p.evaluate(DANGERS) for p in (g1, g2)] == [host.evaluate(DANGERS)] * 2
+    assert g1.evaluate("[world.max - world.hearts, dogPoints(me), world.choc[0].done, world.choc[1].done]") == [1, 9, 0, 1]
     host.wait_for_function("!AiPelitRooms.paused")
     x = host.evaluate(his(g1) + ".x")
     g1.evaluate(TOUCH, ["pointerdown", 7, 200, 560])
@@ -206,7 +210,7 @@ def test_the_walk_goes_on_when_its_host_leaves(phones):
     pages = host, g1, g2 = room(phones, 3)
     start(pages)
     host.evaluate(QUIET)
-    host.evaluate(f"() => {{ {his(g2)}.pts = 5; world.walker.falls = 1; hurt(world, {his(g2)}, 'suklaa'); }}")
+    host.evaluate(f"() => {{ {his(g2)}.pts = 5; world.walker.falls = 1; world.choc[0].done = 1; world.choc[1].done = 0; hurt(world, {his(g2)}, 'suklaa'); }}")
     # A hurt dog costs everyone's heart and is its player's mischief, the same on every phone.
     for p in (host, g1, g2):
         p.wait_for_function(f"{his(g2)}.pts === 5 && dogPoints({his(g2)}) === 8 && world.walker.falls === 1 && world.hearts === world.max - 1")
@@ -216,6 +220,9 @@ def test_the_walk_goes_on_when_its_host_leaves(phones):
     # The same walk, the leaver's walker now the computer's.
     g1.wait_for_function(f"world.t > {t} + 2 && {old}.cpu === 2", timeout=10000)
     assert g1.evaluate(f"[world.seed, mode, {his(g2)}.pts, world.walker.falls >= 1, world.hearts < world.max, dogPoints({his(g2)}) >= 8]") == [seed, "netplay", 5, True, True, True]
+    # The eaten chocolate stays eaten, on both phones.
+    for p in (g1, g2):
+        assert p.evaluate("world.choc[0].done") == 1
     g1.evaluate(QUIET)
     x = g1.evaluate(his(g2) + ".x")
     g2.evaluate(TOUCH, ["pointerdown", 7, 200, 560])

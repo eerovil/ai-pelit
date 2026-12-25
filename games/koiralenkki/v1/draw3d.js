@@ -350,7 +350,8 @@ function render3d(w, mine, dt, outfit) {
   // The dangers.
   for (const o of P.cars) { const x = carX(w, o.c); o.m.position.set(x, 0, -carY(o.q, o.c)); o.m.rotation.y = o.c.dir > 0 ? 0 : Math.PI; o.m.visible = Math.abs(x) < 23; }
   P.bikes.forEach((o, i) => {
-    const p = bikeAt(w, w.bikes[i]), dx = bikeX(w, p.y - 0.3) - p.x, t = w.t * 7;
+    const p = bikeAt(w, w.bikes[i]), dx = clamp(p.x - (o.x ?? p.x), -0.1, 0.1) * 3, t = w.t * 7;
+    o.x = p.x;
     o.g.position.set(p.x, 0, -p.y); o.g.rotation.y = Math.atan2(dx, 0.3);
     if (o.J) { o.J.legL.rotation.x = -0.9 + Math.sin(t) * 0.35; o.J.legR.rotation.x = -0.9 - Math.sin(t) * 0.35; o.J.kneeL.rotation.x = 1 - Math.sin(t) * 0.4; o.J.kneeR.rotation.x = 1 + Math.sin(t) * 0.4; }
   });
