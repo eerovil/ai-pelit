@@ -117,7 +117,7 @@ const WorldLink = (() => {
     ws.onmessage=async e=>{
       if (ws!==socket) return;
       arm(ws);
-      const state=JSON.parse(e.data);
+      const received=performance.now(), state=JSON.parse(e.data);
       if(state.version===27) {
         if(game.chapter>=6 && state.through!==Chapters.atlas.size || game.chapter===5 && game.q===3 && !state.through || game.chapter>=4 && !state.sampo) { ws.close(4002); return; }
         updatingUntil=0;
@@ -159,7 +159,7 @@ const WorldLink = (() => {
       latest=null;
       ready=true; attempts=0; slow=state.slow;
       notice('');
-      receive(state,arrival);
+      receive(state,arrival,received);
     };
   }
   let opening;
@@ -381,9 +381,10 @@ const WorldLink = (() => {
     return true;
   }
   let unsettled=true;
-  function receive(s,arrival) {
+  function receive(s,arrival,received=performance.now()) {
     unsettled=document.hidden || s.waitingHit || s.waitingRoll || s.waitingSpell;
-    if(unsettled || performance.now()-game.received>350) FightView.cancel();
+    if(unsettled || received-game.stunReceived>350) FightView.cancel();
+    game.stunReceived=received;
     const change=game.area!==s.area || (s.generation??0)!==generation;
     if(game.area!==s.area || game.generation!==s.generation) clearCombat();
     s.fx=s.fx.filter(([kind,,,,life,impact])=>{
@@ -551,7 +552,7 @@ const WorldLink = (() => {
   }
   // Tracks move the drawn animals. Aim still uses the ordered server positions.
   function elkHit(boss) {
-    const h=game.heroes[0], age=(performance.now()-game.received)/1000;
+    const h=game.heroes[0], age=(performance.now()-game.stunReceived)/1000;
     if(unsettled || !$('network').hidden || !synced || waiting || mode!=='play' || !(age>=0 && age<.35) ||
        boss.life==null || game.down || h.hp<=0 || h.dodge || h.draw || h.wordT ||
        held!==null || strikes.length || taps.cast || taps.dodge || pendingAt!=null ||

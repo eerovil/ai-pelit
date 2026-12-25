@@ -4,7 +4,7 @@ const FightView=(()=>{
   function cancel() { valid=null; }
   function reset() { previous.clear(); cancel(); }
   function remaining(f) {
-    const age=Math.max(0,(performance.now()-game?.received)/1000 || 0);
+    const age=Math.max(0,(performance.now()-game?.stunReceived)/1000 || 0);
     return Math.max(0,f.t-age+(f.resist>0?0:.5*Math.min(age,f.slow||0)));
   }
   function antlers(f,foot,disks,marks) {

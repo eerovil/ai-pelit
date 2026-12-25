@@ -901,7 +901,7 @@ window.THREE_LIB.then(T => {
     // The staff cancels arm rotation, so smooth its own tilt between snapshots.
     const rate=recovering?11:20;
     m.thrust+=clamp(thrust-m.thrust,-rate*dt,rate*dt);
-    let pitch=.14*run+.022*breath, yaw=-(kind===1?Math.PI/30:.25)*stride, tilt=0;
+    let pitch=.14*run+.022*breath, yaw=-(kind===1 && !cast && !h.dodge?Math.PI/30:.25)*stride, tilt=0;
     let right=.62*stride, left=-.65*stride, rz=.12, lz=-.12;
     let elbow=-.42-.35*run, free=-.35-.35*run, brace=0;
     if(kind===2){

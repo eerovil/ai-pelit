@@ -5100,7 +5100,7 @@ def test_v53_stun_and_motion(page):
         if(prompt() || !prompt()) throw Error('two frames '+labels);
         send([{...elk,st:'rest'}]); send([elk]);
         if(prompt()) throw Error('new stun');
-        game.received-=3000;
+        game.stunReceived-=3000;
         if(prompt()) throw Error('old stun');
       } finally {cx.fillText=fill}
       send([{...elk,st:'act',move:'charge',dx:0,dz:1}]);
@@ -5188,5 +5188,35 @@ def test_v53_antler_edges(page):
         G3D.project=()=>null;
         if(FightView.markers(h,f).icon) throw Error('false direction');
       } finally {G3D.project=project;G3D.elkBounds=bounds}
+    }""")
+    assert not page.errors
+
+
+def test_v53_sword_shoulders(page):
+    start(page)
+    page.evaluate("""()=>{
+      window.HOLD=true;
+      const h=game.heroes[0],dt=1/60;
+      Object.assign(h,{swing:0,move:1});
+      const draw=()=>{
+        G3D.draw(game,dt,performance.now());
+        return G3D.motion().body[1];
+      };
+      const stride=Array.from({length:42},()=>{h.x+=.04;return draw()});
+      if(Math.min(...stride)>-.09 || Math.max(...stride)<.09 ||
+          Math.max(...stride.map(Math.abs))>Math.PI/30+.001) throw Error('counter-turn');
+      h.move=0;
+      for(let i=0;i<30;i++) draw();
+      for(const combo of [0,1,2]) {
+        h.combo=combo;
+        const yaw=Array.from({length:21},(_,i)=>{h.swing=HERO.hit-i*dt;return draw()});
+        const side=combo===1?-1:1;
+        if(side*(yaw[5]-yaw[6])<.045 || side*(yaw[6]-yaw[7])<.045 ||
+           side*yaw[8]>-.2 || Math.abs(yaw[20])>.06)
+          throw Error('contact or recovery '+yaw);
+      }
+      h.swing=0;
+      for(let i=0;i<30;i++) draw();
+      if(Math.abs(draw())>.001) throw Error('residual turn');
     }""")
     assert not page.errors
