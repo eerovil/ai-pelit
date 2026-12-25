@@ -24,7 +24,8 @@
 // round, so a phone cannot stay out of the balls' reach with it.
 // Friends' phones are trusted for the rest (where they are and what they hit).
 const RM = window.AiPelitRooms, SU = window.AiPelitSulava;
-const PID = Math.random().toString(36).slice(2, 8);
+const newPid = () => Math.random().toString(36).slice(2, 8);
+let PID = newPid();
 const HIT_RATE = MAG / (MAG * FIRE_DT + RELOAD), HIT_CAP = MAG + 4;
 const CHUTE_T = 15;
 let lastEnd = null, hostSeq = 0;
@@ -54,9 +55,34 @@ function hostState() {
   const w = world;
   return { t: 's', round: net.round, seq: ++hostSeq, seed: w.seed, rt: r3(w.rt), ph: w.ph, it: w.items.reduce((n, o, i) => n | (o.taken ? 1 << i : 0), 0), md: w.m, cr: w.crown ? [w.crown.by, r3(w.crown.x), r3(w.crown.y), r3(w.crown.z)] : 0, ps: w.ps.map(k => {
     const rec = net.recs.get(k.id);
-    return { id: k.id, n: k.name, c: k.col, w: rec.kind === 'cpu' ? 1 : rec.drive ? 2 : 0, own: k.own, ch: k.chute ? 1 : 0, ep: rec.ep, ack: [rec.pid, rec.done], s: r3(k.stamp), o: k.o, e: [k.hat, k.dance],
+    return { id: k.id, n: k.name, c: k.col, w: rec.kind === 'cpu' ? 1 : rec.drive ? 2 : 0, hl: rec.helped ? 1 : 0, own: k.own, ch: k.chute ? 1 : 0, ep: rec.ep, ack: [rec.pid, rec.done], s: r3(k.stamp), o: k.o, e: [k.hat, k.dance],
       p: [k.x, k.y, k.z, k.vx, k.vy, k.vz, k.yaw, k.pitch].map(r3), hp: r3(k.hp), ko: k.ko, tm: k.tm, f: k.falls, ct: r3(k.ct), out: k.out ? [r3(k.outRt), k.place] : 0, by: k.by, m: k.mag, g: k.wpn, gn: k.gn, rl: r3(k.reload), sh: k.shots, d: k.dir.map(r3), j: k.jumps };
   }) };
+}
+// ---- The round moves to another phone (#875) ----
+// This phone runs the round from now on, from the last snapshot it got: the others go on from where
+// their own phones have them. What the snapshot does not tell (the computer's plans, when a thing was
+// taken) starts anew. Answers the ids the computer plays, or false when there is no round to go on with.
+function takeOver() {
+  const w = world, m = net.last;
+  if (!w || !m || net.res || w.ph === 'over') return false;
+  hostSeq = Math.max(hostSeq, m.seq); tracks.clear(); net.recs.clear();
+  brains = w.ps.map((k, i) => {
+    const a = m.ps.find(o => o.id === k.id), mine = k === me, kind = mine ? 'me' : a.w === 1 ? 'cpu' : 'net', drive = a.w === 2 && !mine;
+    k.kind = kind; k.own = a.own + 1; k.up = k.chute ? w.rt : 0;
+    net.recs.set(k.id, { kind, drive, hand: false, silent: false, helped: a.w === 2 || !!a.hl, inT: performance.now(), ep: a.ep + (mine && a.w === 2 ? 1 : 0), pid: mine ? '' : a.ack[0], done: mine ? 0 : a.ack[1], s: -1, bud: HIT_CAP, budT: w.rt,
+      pow: WPN.map((g, n) => n && n === k.wpn ? g.mag * g.n : 0) });
+    return kind === 'cpu' || drive ? cpuBrain(1, w.seed + i * 31 + 7) : null;
+  });
+  for (const o of w.items) if (o.taken) o.gone = w.rt;
+  for (const [, id, g] of net.hits) { const o = byId(w, id); if (o && o !== me) hurt(w, o, WPN[g].dmg, me); }   // hits of mine the old host never confirmed
+  net.cpuMine = false; net.hits = []; net.sendT = 0; acc = 0; mode = 'netplay';
+  return w.ps.filter(k => net.recs.get(k.id).drive).map(k => k.id);
+}
+// Another phone runs it now: this one is a guest that waits for the first snapshot.
+function giveUp() {
+  if (world) net.last = hostState();   // should the round come straight back
+  net.recs.clear(); brains = []; net.hits = []; net.hitN = 0; PID = newPid(); net.h = net.ep = -1; net.from = '';
 }
 function setSpot(k, p) { [k.x, k.y, k.z, k.vx, k.vy, k.vz, k.yaw, k.pitch] = p.map(num); }
 // Another phone's shot: a ball to look at only.
@@ -85,12 +111,13 @@ function netStart(s) {
 
 // ---- A guest hears the host ----
 function guestState(m) {
+  if (net.from !== RM.hostId) { net.from = RM.hostId; net.lastSeq = -1; tracks.clear(); }   // another phone's count and clock (#875)
   if (net.res || !(m.seq > net.lastSeq) || !Array.isArray(m.ps)) return;   // an older snapshot, overtaken
-  net.lastSeq = m.seq;
+  net.lastSeq = m.seq; net.last = m;
   const fresh = !world || world.seed !== m.seed;
   if (fresh) {
     world = newWorld(m.ps.map(a => ({ id: a.id, name: a.n, col: a.c, kind: a.w === 1 ? 'cpu' : 'net', tm: a.tm })), m.seed, m.md);
-    world.rt = m.rt;
+    world.rt = m.rt; netRules = world.m;   // the next round is the same if I start it
     me = byId(world, RM.me) || null;
     if (me) Object.assign(me, looks());   // the host may not know them yet
   }
@@ -266,11 +293,12 @@ function roomControls() {
     RM.extra(box);
   }
   const html = RM.isHost ? modeButtons(netRules) + (MODES[netRules].teams ? [['0', 'Kaverit vastaan kone'], ['1', 'Kaksi joukkuetta']].map(([s, t]) => `<button type="button" data-s="${s}"${(s === '1') === netSplit ? ' class="on"' : ''}>${t}</button>`).join('') + '<p>Jos kavereita on yli neljä, heistä tehdään kaksi joukkuetta.</p>' : '')
-    : '<p>Huoneen tekijä valitsee pelitavan.</p>';
+    : '<p>Pelitavan valitsee se, jolla on 👑.</p>';
   if (roomEl.innerHTML !== html) roomEl.innerHTML = html;
 }
 if (RM) {
   RM.on('start', netStart);
+  if (RM.carry) RM.carry({ take: () => net ? takeOver() : false, give: () => { if (net) giveUp(); } });
   RM.on('message', (m, from) => {
     if (!net || !m || m.round !== net.round) return;
     if (RM.isHost) { if (m.t === 'p' && world && !net.res) hostSpot(m, from); }

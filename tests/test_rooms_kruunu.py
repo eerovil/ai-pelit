@@ -213,3 +213,22 @@ def test_an_old_room_hears_nothing_new_from_the_phones(phones):  # noqa: F811
     start(host, [aino])
     assert phones.relay.fit(host) is None and phones.relay.fit(aino) is None
     assert "Huone" not in aino.evaluate("document.querySelector('#aipr-crown')?.textContent || ''")
+
+
+def test_an_end_screen_still_up_when_the_host_leaves_is_not_cut_short(lead):
+    host, code = make_room(lead)
+    aino, iida = join(lead, "Aino", code), join(lead, "Iida", code)
+    for p in (aino, iida):
+        p.evaluate("() => { finish = m => { R.once(m.round); demo.phase = 'end'; }; }")
+    start(host, [aino, iida])
+    host.evaluate("end()")
+    for p in (aino, iida):
+        p.wait_for_function("demo.phase === 'end'")
+    host.evaluate("AiPelitRooms.leave()")
+    settled(aino, iida)
+    aino.wait_for_timeout(4500)
+    for p in (aino, iida):
+        assert p.evaluate("demo.phase") == "end"
+        p.evaluate("R.backToRoom('Kierros valmis', 'win')")
+        assert "Kierros valmis" in p.locator("#aipr").inner_text()
+    start(aino, [iida])

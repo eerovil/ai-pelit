@@ -12,7 +12,7 @@ import pytest
 from conftest import ROOT
 from test_rooms_lib import Relay
 
-URL = "games/kameleontti/v4/"
+URL = "games/kameleontti/v5/"
 QUIET = "() => { window.aiStep = () => ({ mx: 0, mz: 0 }); }"
 
 
@@ -363,3 +363,97 @@ def test_bad_words_from_a_phone_do_nothing(phones):
       return [same, world.shotN - n <= 3]; }""", guest.evaluate("AiPelitRooms.me"))
     assert r == [True, True]
     assert host.errors == []
+
+
+# ---- The round moves to another phone (#875) ----
+def test_the_host_leaves_and_the_hunt_goes_on_from_a_guests_phone(phones):
+    phones.relay.lead = True
+    pages = host, g1, g2 = room(phones, 3)
+    paint(host, "#445566")
+    paint(g2, "#123456")
+    sees(g1, g2, "#123456")
+    hunt(pages)
+    seed, left = g1.evaluate("[world.seed, world.time + world.t]")
+    old, k2 = his(host), his(g2)
+    g2.evaluate("() => { me.x = 2; me.z = 1; }")
+    g1.wait_for_function(f"Math.hypot({k2}.x - 2, {k2}.z - 1) < 0.1")
+    host.evaluate("AiPelitRooms.leave()")
+    g1.wait_for_function("AiPelitRooms.isHost && !AiPelitRooms.paused")
+    assert g1.evaluate(f"[world.seed, mode, world.phase, {old}.role, net.recs.get({old}.id).drive]") == [seed, "netplay", "hunt", "etsii", True]
+    t = g2.evaluate("world.t")
+    g2.wait_for_function(f"world.t < {t} - 0.7 && net.h >= 0")
+    # The clock is the same one; each miss of the computer's seekers since then has cost its five seconds.
+    assert abs(g1.evaluate("world.time + world.t + MISS * world.ks.reduce((n, k) => n + k.misses, 0)") - left) < 0.5
+    # The paint is as it was, also on a phone that loads again, and a new stroke goes through.
+    assert g1.evaluate(f"{k2}.pal.includes('#123456')")
+    paint(g2, "#00ff00", 4)
+    sees(g1, g2, "#00ff00")
+    g2.reload()
+    playing_on(g2)
+    g2.wait_for_function("me.pal.includes('#123456') && me.pal.includes('#00ff00')", timeout=8000)
+    g1.evaluate("() => { for (const h of hiders(world)) found(world, h); }")
+    for p in (g1, g2):
+        p.wait_for_function("mode === 'end'", timeout=10000)
+    assert g1.evaluate("result.rows") == g2.evaluate("result.rows")
+    assert g1.errors == g2.errors == []
+
+
+def playing_on(p):
+    p.wait_for_function("mode === 'netplay' && me && world && (AiPelitRooms.isHost || net.h >= 0)", timeout=20000)
+
+
+def test_a_seekers_shots_count_once_when_the_round_moves_and_the_old_host_plays_on(phones):
+    phones.relay.lead = True
+    pages = host, g1, g2 = room(phones, 3, seeker=1)
+    paint(host, "#abcdef")
+    hunt(pages)
+    # A miss the old host has judged, and one it never heard: the new host is the seeker itself.
+    g1.evaluate("() => { view.pitch = 0.8; fire(); }")
+    host.wait_for_function("world.shotN === 1")
+    g1.wait_for_function("net.shots.length === 0 && world.shots.length === 1 && me.cool === 0")
+    end = g1.evaluate("world.time + world.t")
+    host.evaluate("() => { window.hears = hostSpot; hostSpot = () => {}; }")
+    g1.evaluate("() => { fire(); }")
+    assert g1.evaluate("net.shots.length") == 1
+    phones.relay.crown(g1)
+    g1.wait_for_function("AiPelitRooms.isHost && !AiPelitRooms.paused")
+    assert g1.evaluate("[world.shotN, world.shots.length, net.shots.length]") == [2, 2, 0]
+    assert abs(end - g1.evaluate("world.time + world.t") - 5) < 0.3
+    # The old host hides on as itself, in its own paint.
+    host.wait_for_function("!AiPelitRooms.isHost && net.h >= 0 && !net.cpuMine", timeout=8000)
+    g1.wait_for_function(f"!{rec(host)}.drive && !{rec(host)}.hand")
+    host.evaluate("() => { me.x = 2; me.z = 1; }")
+    for p in (g1, g2):
+        p.wait_for_function(f"Math.hypot({his(host)}.x - 2, {his(host)}.z - 1) < 0.1")
+    paint(host, "#010203", 3)
+    for p in (g1, g2):
+        sees(p, host, "#abcdef")
+        sees(p, host, "#010203")
+    # And the round moves back.
+    host.evaluate("() => { hostSpot = window.hears; }")
+    phones.relay.crown(host)
+    host.wait_for_function(f"AiPelitRooms.isHost && !{rec(g1)}.drive && !{rec(g1)}.hand", timeout=8000)
+    g1.wait_for_function("net.h >= 0 && me.role === 'etsii' && me.cool === 0")
+    n = host.evaluate("world.shotN")
+    g1.evaluate("() => { view.pitch = 0.8; fire(); }")
+    host.wait_for_function(f"world.shotN === {n} + 1")
+    assert [p.errors for p in pages] == [[], [], []]
+
+
+@pytest.mark.parametrize("kind", ["maalaus", "esine"])
+def test_the_host_leaves_while_all_hide_and_the_computer_still_hides(phones, kind):
+    phones.relay.lead = True
+    host, g1, g2 = room(phones, 3, kind)
+    if kind == "esine":
+        thing = g2.evaluate("() => { me.x = START[0]; me.z = START[1] - 1; become(world, me, 'tuoli') || become(world, me, world.map.kinds[0]); return me.prop; }")
+        g1.wait_for_function(f"{his(g2)}.prop === '{thing}'")
+    first = g1.evaluate("world.ks.filter(k => k.first).map(k => k.id)")
+    host.evaluate("AiPelitRooms.leave()")
+    g1.wait_for_function("AiPelitRooms.isHost && !AiPelitRooms.paused")
+    assert g1.evaluate("world.phase") == "hide"
+    g1.wait_for_function("world.ks.filter(k => k.cpu && k.role === 'piilo').every(k => k.ready)", timeout=30000)
+    if kind == "esine":
+        assert g1.evaluate(f"{his(g2)}.prop") == thing
+    # The next round's seeker is somebody else.
+    assert g1.evaluate("f => { const ids = AiPelitRooms.members.map(p => p.id); return pickSeekers(ids, 1, new Map(seekTurn)).some(i => f.includes(i)); }", first) is False
+    assert g1.errors == g2.errors == []

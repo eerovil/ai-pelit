@@ -488,7 +488,7 @@
       promote(was, !!m.pub);
       if (reloading) return;
     } else if (!mine && net.host) demote();
-    else if (moved && isMember(m.host) && (racing() || net.wait || watchAs)) sayHello();
+    else if (moved && isMember(m.host) && (!net.round || !roundEnded()) && (racing() || net.wait || watchAs)) sayHello();
     if (moved && isMember(m.host)) crownNote();
     fresh = false;
     if (!net.joined) {
@@ -536,6 +536,8 @@
   var carry = null; // the game's own way to go on with the same round: {take, give}
   var fresh = false; // a new connection's first `peers` has not come yet
   var lostEnd = ''; // a round that ended on the host before this one: nobody can send its result again
+  var ended = ''; // the round whose result this phone has shown; its end screen may still be up
+  function roundEnded() { return !!net.round && (net.round.over || net.round.id === ended); }
   function promote(was, pub) {
     net.host = true; net.pub = pub; net.listening = false;
     watchers = {}; canWatch = {}; net.owed = {}; net.released = {}; net.pz = []; lastPz = ''; listed = null;
@@ -544,7 +546,7 @@
     if (watchAs) return reloadPage(); // back as the host, with nothing of the watched round
     if (net.wait) return cutRound(); // the others play a round this phone knows nothing of
     if (!net.round) return;
-    if (net.round.over) { lostEnd = net.round.id; return; }
+    if (roundEnded()) { net.round.over = true; lostEnd = net.round.id; return; }
     var ids = false;
     if (carry) try { ids = carry.take(was); } catch (e) { setTimeout(function () { throw e; }); }
     if (!Array.isArray(ids)) return cutRound();
@@ -576,7 +578,7 @@
       else { net.round = null; fire('lobby'); net.result = CUT; net.resultClass = ''; show(true); }
     }
     // Not with the end screen up, unless this phone was away and may have missed a new round.
-    if (fresh || !net.round || !net.round.over) sayHello();
+    if (fresh || !roundEnded()) sayHello();
   }
   var crownEl = null, crownTimer = 0;
   function crownNote() {
@@ -1999,6 +2001,7 @@
     // again after a reload) is saved once.
     once: function (round) {
       if (watchAs) return false;
+      ended = String(round);
       var key = net.code + ':' + round, seen = sload(COUNTED, []);
       if (seen.indexOf(key) >= 0) return false;
       seen.push(key); ssave(COUNTED, seen.slice(-20));
