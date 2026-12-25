@@ -116,12 +116,13 @@ def test_solo(site, pilot, game, route):
             localStorage.setItem(key+k, JSON.stringify(v));
     }""", game)
     saves = "game=>Object.fromEntries(Object.entries(localStorage).filter(([k])=>k.startsWith('ai-pelit:'+game+':')))"
-    before = b.evaluate(saves, game)
     if route == 'menu':
         b.tap('#ai-pelit-back')
         b.tap('#ai-pelit-kaverit')
     elif route == 'room':
         b.tap('#friends' if chess else '#multi')
+    # Opening Areena room setup saves the fighter name before joining.
+    before = b.evaluate(saves, game)
     with b.expect_response('**/friends/watch'):
         b.tap(dict(menu='#playingFriends button', shelf='.friend-join', room='#aipr-playing button')[route])
     assert api.want == h.evaluate('AiPelitRooms.soloSession')
