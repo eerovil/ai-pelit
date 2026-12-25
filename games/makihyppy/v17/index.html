@@ -65,7 +65,7 @@
     Mäkiviikko: kaksi mäkeä, kussakin kaksi kierrosta, ja kymmenen parasta pääsee toiselle.
     Pisteet lasketaan yhteen kaikista hypyistä.</p>
 </div>
-<script src="../../../rooms.js" data-game="makihyppy" data-min="2" data-max="8"></script>
+<script src="../../../rooms.js" data-resume-stream data-game="makihyppy" data-min="2" data-max="8"></script>
 <!-- v12 (#469): outfits, the athletics events' one shared choice -->
 <script src="../../../outfits.js" data-game="makihyppy" data-share="yleisurheilu"></script>
 <!-- v4 (#330): yleisurheilu-6 and aanet-3, so "📣 Kannusta" cheers with a short "jee!" -->
@@ -73,6 +73,8 @@
 <!-- v10 (#395): yleisurheilu-9, so the friends watching stand still and only slide with the background -->
 <!-- v14 (#480): the jumper on another phone glides down the in-run and through the air (lib/sulava-1, yleisurheilu-12) -->
 <script src="../../../lib/sulava-1/sulava.js"></script>
+<script src="../../../lib/pelikaverit-1/menu.js"></script>
+<script src="../../../lib/kisakaverit-1/kisa.js"></script>
 <script src="../../../lib/yleisurheilu-12/kisa.js"></script>
 <!-- v5 (#337): aanet-4, without the crowd sounds (applause, shouting, "ooh", the cheer)
      and with the loudest sounds quieter -->
@@ -487,6 +489,7 @@ function newTurn(t, mine, seq) {
 
 // ---------- One jump ----------
 function step(dt) {
+  if (meetFriends.viewing) return;
   for (const k in flash) flash[k] = Math.max(0, flash[k] - dt);
   if (K.step(dt)) return;
   if (!th || !K.comp) return;
@@ -678,6 +681,7 @@ function frame(now) {
   const dt = Math.min(0.05, Math.max(0, now - lastT) / 1000); lastT = Math.max(lastT, now);
   fitCheck();
   step(dt);
+  meetFriends.frame(now);
   loops();
   draw(dt);
   requestAnimationFrame(frame);
@@ -725,7 +729,7 @@ function camera(dt) {
   }
   const sh = sceneB - hudTop;
   const wantX = tx - fx * SW / ts, wantY = ty + (fy * sh) / ts;   // camX/camY: the scene's top-left in metres
-  if (camInit) { camX = wantX; camY = wantY; camS = ts; camInit = false; }
+  if (camInit || meetFriends.viewing) { camX = wantX; camY = wantY; camS = ts; camInit = false; }
   const k = Math.min(1, dt * 6);
   camS += (ts - camS) * k;
   const wx = tx - fx * SW / camS, wy = ty + (fy * sh) / camS;
@@ -837,7 +841,7 @@ function lines(sx, sy, s) {
       if (need > 40 && need < 170) beam(need, '#4ade80', 'Johtoon ' + fmtM(metresOf(need)), sx, sy, s, 0);
     }
   }
-  const best = K.load('pisin', 0);
+  const best = meetFriends.viewing ? hostLongest : K.load('pisin', 0);
   if (best > 0 && a && a.mine) beam(best, '#ffd166', 'Ennätys', sx, sy, s, 16);
 }
 function beam(d, col, label, sx, sy, s, up) {
@@ -1248,7 +1252,13 @@ addEventListener('keyup', e => {
 });
 
 // ---------- Menu ----------
+let hostLongest;
+const meetFriends = installMeetFriends(K,
+  () => ({ th, flash, pisin: K.load('pisin', 0) }),
+  scene => { ({ th, flash, pisin: hostLongest } = scene); },
+  () => { holding.clear(); setInput(); });
 function showMenu(result, cls) {
+  meetFriends.finish();
   const r = document.getElementById('result');
   r.textContent = result || ''; r.className = cls || '';
   document.getElementById('foe').textContent = 'Taso ' + K.level + ': ' + FOES[(K.level - 1) % FOES.length] + ' ja 10 muuta';
@@ -1262,7 +1272,7 @@ function showMenu(result, cls) {
 function soloComp(saved) {
   // A kept week, or an outfit changed since, wears the outfit picked now (v12, #469).
   if (saved) saved.throwers.forEach(t => { if (t.p === 'me') t.fit = outfit.id; });
-  K.solo(saved); menu.classList.add('hidden'); scoreList();
+  meetFriends.start(saved, () => { menu.classList.add('hidden'); scoreList(); });
 }
 // The high-score list: the week's from the start (the menu's 🏆 too), v1's for a meet saved by v1.
 // Set again at each turn, so a guest's list follows the host's meet once it arrives. v9 (#387):
@@ -1273,13 +1283,13 @@ function scoreList() {
   else if (isWeek()) AiPelitScores.board('viikko2', 'Mäkiviikko'); else AiPelitScores.board('main', '');
 }
 addEventListener('load', scoreList);
-document.getElementById('go').addEventListener('click', () => { unlock(); K.drop('kesken'); soloComp(); });
+document.getElementById('go').addEventListener('click', () => { unlock(); soloComp(); });
 document.getElementById('cont').addEventListener('click', () => {
   unlock();
   const kept = K.kept();
   if (kept) soloComp(kept); else showMenu();
 });
-document.getElementById('multi').addEventListener('click', () => { unlock(); R.open(); });
+document.getElementById('multi').addEventListener('click', () => { unlock(); meetFriends.room(); });
 document.getElementById('asu').addEventListener('click', () => AiPelitOutfits.open());
 showAsu();
 resize();

@@ -11,6 +11,9 @@ from test_myrskysaari_v11 import KEY, TOUCH, open_game
 from test_rooms_lib import Relay, close
 
 
+SOLO = json.loads((ROOT / 'rooms/solo.json').read_text())
+
+
 class Pilot(FriendsApi):
     def __init__(self):
         super().__init__()
@@ -41,8 +44,7 @@ class Pilot(FriendsApi):
         for invite in s['invites']:
             invite['instance'] = self.instance
         for f in s['friends']:
-            if f['game'] in ('kameleontti', 'myyrajahti', 'keihas', 'kuula', 'moukari', 'saappaanheitto',
-                              'pituushyppy', 'makihyppy', 'korkeushyppy', 'seivashyppy') and self.sessions.get(self.by_pid(f['pid'])):
+            if SOLO.get(f"{f['game']}/{f['version']}") == 'current' and self.sessions.get(self.by_pid(f['pid'])):
                 f['ready'], f['room'] = bool(f['room']), None
             f['phase'] = self.phases.get(self.by_pid(f['pid']))
             f['solo'] = self.sessions.get(self.by_pid(f['pid']))

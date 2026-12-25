@@ -70,11 +70,13 @@
     pyörähdystä. Paina Irti!, kun moukari on keltaisella IRTI-kaarella. Valitse ensin moukari: 🌱 helppo, tavallinen tai
     💪 supermoukari, jonka vihreä kohta vaihtaa paikkaa. Kolme heittoa, kahdeksan parasta saa kolme lisää.</p>
 </div>
-<script src="../../../rooms.js" data-game="moukari" data-min="2" data-max="8"></script>
+<script src="../../../rooms.js" data-resume-stream data-game="moukari" data-min="2" data-max="8"></script>
 <!-- v7 (#330): yleisurheilu-6 and aanet-3, so "📣 Kannusta" cheers with a short "jee!" -->
 <!-- v9 (#341): yleisurheilu-7, so the cheering friends stand in the background and a tap walks your own -->
 <!-- v15 (#480): the thrower on another phone spins on smoothly between the spots it sends (lib/sulava-1, yleisurheilu-12) -->
 <script src="../../../lib/sulava-1/sulava.js"></script>
+<script src="../../../lib/pelikaverit-1/menu.js"></script>
+<script src="../../../lib/kisakaverit-1/kisa.js"></script>
 <script src="../../../lib/yleisurheilu-12/kisa.js"></script>
 <script src="../../../outfits.js" data-game="moukari" data-share="yleisurheilu"></script>
 <!-- v8 (#337): aanet-4, without the crowd sounds (applause, shouting, "ooh", the cheer)
@@ -315,6 +317,7 @@ function newTurn(t, mine, seq) {
 let pop = null;
 function say(text, col) { pop = { text, col, t: 0.7 }; }
 function step(dt) {
+  if (meetFriends.viewing) return;
   for (const k in flash) flash[k] = Math.max(0, flash[k] - dt);
   if (pop) { pop.t -= dt; if (pop.t <= 0) pop = null; }
   if (K.step(dt)) return;
@@ -488,6 +491,7 @@ function catchUp(e) {
 function frame(now) {
   const dt = Math.min(0.05, Math.max(0, now - lastT) / 1000); lastT = Math.max(lastT, now);
   step(dt);
+  meetFriends.frame(now);
   draw(dt);
   requestAnimationFrame(frame);
 }
@@ -519,6 +523,7 @@ function drawFrame(dt) {
 }
 // The camera: close on the circle while throwing, out over the whole sector while it flies.
 function camera(dt) {
+  if (meetFriends.viewing) dt = 0;
   const fly = th && (th.phase === 'fly' || th.phase === 'land') && th.jav;
   blend = fly ? Math.min(1, blend + dt * 1.2) : Math.max(0, blend - dt * 3);
   const e = blend * blend * (3 - 2 * blend);
@@ -563,7 +568,7 @@ function drawScene(dt) {
     }
   }
   // The leader's mark and the player's own record, as arcs across the sector.
-  const comp = K.comp, best = K.best;
+  const comp = K.comp, best = meetFriends.best;
   if (comp && comp.throwers.length) {
     const lead = K.standings()[0], lb = K.bestOf(lead);
     if (lb > 0) markArc(lb, '#ffd166', '1. ' + (lead.p === K.me ? 'Sinä' : lead.name), -1);
@@ -930,7 +935,12 @@ addEventListener('keydown', e => {
 });
 
 // ---------- Menu ----------
+const meetFriends = installMeetFriends(K,
+  () => ({ th, flash, blend, pop }),
+  scene => { ({ th, flash, blend, pop } = scene); },
+  () => {  });
 function showMenu(result, cls) {
+  meetFriends.finish();
   const r = document.getElementById('result');
   r.textContent = result || ''; r.className = cls || '';
   document.getElementById('foe').textContent = 'Taso ' + K.level + ': ' + FOES[(K.level - 1) % FOES.length] + ' ja 10 muuta';
@@ -943,16 +953,15 @@ function showMenu(result, cls) {
 function soloComp(saved) {
   // A kept meet, or an outfit changed since, wears the outfit picked now.
   if (saved) saved.throwers.forEach(t => { if (t.p === 'me') t.fit = outfit.id; });
-  K.solo(saved);
-  menu.classList.add('hidden');
+  meetFriends.start(saved, () => { menu.classList.add('hidden'); });
 }
-document.getElementById('go').addEventListener('click', () => { unlock(); K.drop('kesken'); soloComp(); });
+document.getElementById('go').addEventListener('click', () => { unlock(); soloComp(); });
 document.getElementById('cont').addEventListener('click', () => {
   unlock();
   const kept = K.kept();
   if (kept) soloComp(kept); else showMenu();
 });
-document.getElementById('multi').addEventListener('click', () => { unlock(); R.open(); });
+document.getElementById('multi').addEventListener('click', () => { unlock(); meetFriends.room(); });
 document.getElementById('asu').addEventListener('click', () => AiPelitOutfits.open());
 showAsu();
 resize();

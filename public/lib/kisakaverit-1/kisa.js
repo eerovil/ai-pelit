@@ -4,33 +4,41 @@ window.installMeetFriends = (K, capture, restore, release) => {
   const R = window.AiPelitRooms;
   const go = document.getElementById('go'), multi = document.getElementById('multi');
   const label = go.textContent;
-  let play = '', received = 0, sent = 0, next = 0, ownBest;
+  let play = '', received = 0, sent = 0, next = 0, hostBest, phase, finished;
   let pending = null, timer, roster;
-  window.AiPelitGameFriends = installGameFriends(() => K.comp, () => !!K.comp && !K.ending, release);
+  window.AiPelitGameFriends = installGameFriends(() => R.soloSession || R.round,
+    () => !!K.comp && !K.ending && !R.watching, () => { if (!R.watching) release(); });
 
   function send(to) {
-    if (!R.streaming || K.comp?.mode !== 'solo') return;
-    R.send({t:'meet', round:R.streaming, n:++sent, comp:K.comp,
+    if (!(to ? R.soloSession : R.streaming) || K.comp?.mode !== 'solo') return;
+    R.send({t:'pic', round:R.soloSession, n:++sent, comp:K.comp,
       ending:K.ending, best:K.best, scene:capture()}, to);
   }
   R.on('hello', send);
   R.on('message', m => {
-    if (!play || !R.watching || m.t !== 'meet' || m.round !== play ||
-        !Number.isSafeInteger(m.n) || m.n <= received || m.comp?.mode !== 'solo' ||
-        !Array.isArray(m.comp.throwers) || !m.scene ||
-        (received && m.comp.seq < K.comp.seq) ||
-        (m.comp.over ? !m.ending : m.scene.th?.seq !== m.comp.seq)) return;
+    const c = m.comp, a = m.scene?.th;
+    if (!play || !R.watching || m.t !== 'pic' || m.round !== play ||
+        !Number.isSafeInteger(m.n) || m.n <= received || c?.mode !== 'solo' ||
+        !Number.isSafeInteger(c.seq) || c.seq < 0 || !Array.isArray(c.order) ||
+        !Array.isArray(c.recent) || !Array.isArray(c.throwers) || !c.throwers.length ||
+        !c.throwers.every(t => t && Array.isArray(K.F.bar ? t.rec : t.marks)) ||
+        (K.F.bar && !Array.isArray(c.heights)) || !m.scene ||
+        (received && (c.seq < K.comp.seq || (K.ending && !c.over)))) return;
+    if (c.over) {
+      if (!Number.isFinite(m.ending?.t) || !Array.isArray(m.ending.res) ||
+          m.ending.res.length !== c.throwers.length) return;
+    } else if (m.ending || a?.seq !== c.seq || typeof a.phase !== 'string' ||
+               !a.id || a.id !== K.F.current(c)?.id) return;
     received = m.n;
     K.comp = m.comp;
     K.ending = m.ending;
-    K.best = m.best;
+    hostBest = m.best;
     // The height format also keeps the meet for its best-height calculation.
     if (K.F.bar) K.F.c = K.comp;
     restore(m.scene);
   });
 
   function reset() {
-    if (play) K.best = ownBest;
     play = '';
     received = 0;
     clearTimeout(timer);
@@ -42,7 +50,6 @@ window.installMeetFriends = (K, capture, restore, release) => {
     reset();
     if (R.watchingSolo && R.watching) {
       play = s.round;
-      ownBest = K.best;
     }
   });
 
@@ -68,14 +75,21 @@ window.installMeetFriends = (K, capture, restore, release) => {
   });
 
   return {
+    get best() { return play ? hostBest : K.best; },
     get viewing() { return !!play; },
     frame(now) {
-      if (!R.streaming || now < next) return;
+      if (!R.streaming) return;
+      const key = K.comp.seq + ':' + (K.ending ? 'podium' : capture().th?.phase);
+      if (now < next && phase === key) return;
+      phase = key;
       next = now + 1000 / 15;
       send();
     },
     finish() {
-      if (R.soloSession) R.endSolo();
+      if (R.soloSession && finished !== R.soloSession) {
+        finished = R.soloSession;
+        R.endSolo();
+      }
     },
     start(saved, show) {
       if (pending) return;
@@ -88,6 +102,7 @@ window.installMeetFriends = (K, capture, restore, release) => {
       timer = setTimeout(fallback, 8000);
     },
     room() {
+      if (pending) return;
       R.detachSolo();
       R.open();
     }
