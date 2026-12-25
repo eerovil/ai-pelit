@@ -7,7 +7,7 @@ import pytest
 
 from conftest import ROOT
 from test_kaverit import FriendsApi
-from test_myrskysaari_v10 import KEY, TOUCH, open_game
+from test_myrskysaari_v11 import KEY, TOUCH, open_game
 from test_rooms_lib import Relay, close
 
 
@@ -77,7 +77,7 @@ def pilot(site, browser):
 
 def test_pending_shelf_join_at_results(pilot):
     phone, api, _ = pilot
-    h = phone('a', 'games/myrskysaari/v10/', True)
+    h = phone('a', 'games/myrskysaari/v11/', True)
     h.tap('#go')
     h.locator('#invite').wait_for()
     b = phone('b', '#/kaverit', True)
@@ -96,7 +96,7 @@ def test_pending_shelf_join_at_results(pilot):
 
 def test_invitation_survives_solo_replay(pilot):
     phone, api, _ = pilot
-    h = phone('a', 'games/myrskysaari/v10/', True)
+    h = phone('a', 'games/myrskysaari/v11/', True)
     h.tap('#go')
     h.tap('#invite')
     h.locator('#aipr-invList li', has_text='Testic').locator('button').tap()
@@ -120,7 +120,7 @@ def test_failed_invitation_banner(pilot):
     api.instance = 'e' * 32
     api.invites.append(dict(id=1, to='c'*32, name='Testia', game='myrskysaari', version=10,
                             room='KISA', **{'from': 'd'*32}))
-    c = phone('c', 'games/myrskysaari/v10/')
+    c = phone('c', 'games/myrskysaari/v11/')
     c.route('**/invites/1/answer', lambda r: r.fulfill(status=409, json={}))
     c.locator('#aipk button', has_text='Liity').tap()
     c.locator('#aipk p', has_text='Kutsuun liittyminen ei onnistunut.').wait_for(timeout=2000)
@@ -129,7 +129,7 @@ def test_failed_invitation_banner(pilot):
 
 def test_solo_invite_and_shelf(pilot):
     phone, api, errors = pilot
-    h = phone('a', 'games/myrskysaari/v10/', True)
+    h = phone('a', 'games/myrskysaari/v11/', True)
     h.tap('#go')
     h.locator('#invite').wait_for()
     h.evaluate('window.original = world; brains.fill(null)')
