@@ -10,7 +10,7 @@ import pytest
 from conftest import ROOT, turn
 
 pytestmark = pytest.mark.alone
-URL = "games/unohdetut/v47/"
+URL = "games/unohdetut/v48/"
 KEY = "ai-pelit:unohdetut:"
 FINGER = """([t, id, x, y]) => document.getElementById('c').dispatchEvent(new PointerEvent(t,
   { pointerId: id, clientX: x, clientY: y, bubbles: true, pointerType: 'touch' }))"""
@@ -297,7 +297,7 @@ def save(**over):
 PLAY = "async ([until, limit]) => {" + TOOLS + r"""
   window.HOLD = true; const el = document.getElementById('c'), done = new Function('return ' + until);
   const send = (t, id, x, y) => el.dispatchEvent(new PointerEvent(t, { pointerId: id, clientX: x, clientY: y, bubbles: true, pointerType: 'touch' }));
-  const up = id => { lineT = -1e4; document.getElementById(id).dispatchEvent(new PointerEvent('pointerup', { bubbles: true })); };
+  const up = id => { lineT = -1e4; document.getElementById(id).dispatchEvent(new PointerEvent('pointerdown')); document.getElementById(id).dispatchEvent(new PointerEvent('pointerup', { bubbles: true })); };
   const tap = id => { const b = buttons().find(o => o.id === id); send('pointerdown', 2, b.x, b.y); send('pointerup', 2, b.x, b.y); };
   const said = [], seen = new Set(); let falls = 0;
   for (let i = 0; i < limit * 60; i++) {
@@ -308,11 +308,13 @@ PLAY = "async ([until, limit]) => {" + TOOLS + r"""
       continue;
     }
     if (mode === 'talk') { said.push(document.getElementById('words').textContent); up('talk'); continue; }
-    if (mode === 'card' && $('card').style.opacity==='0') {
-      G3D.draw(game,1/60,performance.now()); hud(1/60); continue;
+    const hero=game.heroes[0], pending=hero.path.elkName;
+    ageMessage(1/60);
+    if (pending && mode==='play') {
+      IlpoScene.frame(1/30); G3D.draw(game,1/30,performance.now()); hud(1/30);
     }
     if (mode === 'card') { said.push(document.getElementById('cardText').textContent); up('card'); continue; }
-    const b = brain(game), was = game.down;
+    const b = pending && !hero.path.danger && !foeClose() ? {} : brain(game), was = game.down;
     if (b.mx || b.mz) { if (!stick) send('pointerdown', 1, 90, H - 180); send('pointermove', 1, stick.x0 + b.mx * STICK, stick.y0 + b.mz * STICK); } else if (stick) send('pointerup', 1, stick.x, stick.y);
     if (b.talk || (b.hit && i % 6 === 0)) tap('hit'); if (b.dodge && game.heroes[0].dodgeCd <= 0) tap('dodge'); if (b.cast && i % 30 === 0) tap('cast');
     if (mode === 'play') tick(1 / 60);
@@ -557,7 +559,7 @@ def test_a5_only_one_tab_can_migrate_and_write(site, context):
 
 def test_reconnect_during_smith_dialogue_never_grants_local_sword(site, context):
     p = open_game(site, context, save(q=3, sword=False, fire=False, open=False,
-                                     rest=dict(area="kyla", x=11.25, z=28.75)), simulate=False)
+                                     rest=dict(area="kyla", x=13.75, z=15.5)), simulate=False)
     p.evaluate("""() => {
       window.sent=[];
       window.WebSocket=class {
@@ -1075,6 +1077,11 @@ def test_dialogue_then_reconnect_with_actions_in_flight(site,context):
       happened();
       startTalk('lyyli');
       for(let i=0;i<30;i++) network();
+      if(mode!=='play') throw Error('talk stayed open during combat');
+      for(let i=0;i<60;i++){tick(1/60);network();}
+      if(!canTalk(spotNear(game,game.heroes[0]))) throw Error('still fighting');
+      startTalk('lyyli');
+      for(let i=0;i<30;i++) network();
     }""")
     assert p.evaluate("mode==='talk' && player.paused && events.join()==='swing'")
     p.evaluate("""()=>{
@@ -1581,7 +1588,7 @@ def test_ui01_fast_talk_then_open_bag(site, context):
     p.wait_for_function('!!window.player')
     got = p.evaluate("""()=>{
       Object.assign(player.h,Land.point({area:'kyla',x:13.5,z:28.5}));
-      for(let i=0;i<30;i++) network();
+      for(let i=0;i<30;i++){tick(1/60);network();}
       const log=[], send=ws.send.bind(ws);
       ws.send=txt=>{log.push(JSON.parse(txt));send(txt)};
       startTalk('lyyli');
@@ -3267,9 +3274,14 @@ def test_elk_lesson_and_late_credit(site, context):
         const fall=msg;
         game.seek=0; game.q=Q.ILPO;
         storyChanged({chapter:1,q:Q.HIRVI,sword:true,fire:true});
-        game.fx=[['name']]; happened();
+        h.path.elkName=true;
+        const update=()=>{IlpoScene.accept({chapter:1,q:Q.ILPO},true,'korpi'); IlpoScene.check()};
+        game.fx=[['name']]; happened(); update();
         const down=mode;
         game.down=0; game.fx=[['wake']]; happened();
+        update();
+        if(mode!=='play') throw Error('The wolf is still attacking');
+        game.foes=[]; h.path.danger=false; update();
         return {wind,stun,bark,wolf,fall,down,mode,lines,story:game.seek===undefined};
       } finally {cx.fillText=fill;cx.stroke=stroke}
     }""")
@@ -3280,7 +3292,7 @@ def test_elk_lesson_and_late_credit(site, context):
     assert "#76efff" in result["wolf"][1]
     assert "puuhun" in result["fall"] and result["down"] == "play"
     assert result["story"] and result["mode"] == "card" and len(result["lines"]) == 1
-    assert "Ilpo" in result["lines"][0] and "pajalle" in result["lines"][0]
+    assert "Ilpo" in result["lines"][0] and len(result["lines"][0]) < 30
     assert not page.errors
 
 
@@ -3398,10 +3410,17 @@ def test_walk_between_ticks_and_turn(page):
     assert not page.errors
 
 
-def test_elk_charge_and_fall_before_card(page):
+def test_elk_charge_and_fall_before_card(site, context):
+    page = open_game(site, context, save())
     start(page)
     got = page.evaluate("""()=>{
       window.HOLD=true;
+      const area=sim.place('maa');
+      area.foes=[]; area.shots=[];
+      Object.assign(player.h,{x:mid(6),z:mid(-56)});
+      player.g.ground=new Set(Land.around(player.h));
+      const receive=()=>WorldLink.receive({...structuredClone(sim.snapshot(player)),age:undefined});
+      receive();
       const h=game.heroes[0], f=newFoe('hirvi',h.x,h.z-2,1);
       Object.assign(f,{life:'elk',st:'act',move:'charge',dx:0,dz:1,t:.1});
       game.foes=[f];
@@ -3415,20 +3434,46 @@ def test_elk_charge_and_fall_before_card(page):
       const bent=draw().foes[0][1];
       for(let i=5;i>=0;i--){f.t=i*.04;draw()}
       const up=draw().foes[0][1];
-      game.foes=[];
-      game.fx=[['name'],['fell',f.x,f.z,f.kind,f.life]];
-      happened();
-      const card=$('card');
-      const hidden=card.style.opacity;
-      lineT=-1000;card.dispatchEvent(new PointerEvent('pointerup'));
-      const early=mode;
-      for(let i=0;i<12;i++) draw();
-      return {lane,stop,bent,up,early,hidden,visible:getComputedStyle(card).opacity,mode};
+      area.credit(f,player.key);
+      sim.award(f,area);
+      player.g.fx.push(['fell',f.x,f.z,f.kind,f.life]);
+      let frame=0;
+      const seen=[], fill=cx.fillText, project=G3D.project;
+      // The falling body can be visible right at the edge in portrait.
+      G3D.project=(x,y,z)=>y===1?[W-1,H/2]:project(x,y,z);
+      cx.fillText=function(t,...args){
+        if(t==='Ilpo') {
+          if(cx.getTransform().e/DPR+cx.measureText(t).width/2>W-SAFE.r) throw Error('clipped name');
+          seen.push(frame);
+        }
+        return fill.call(this,t,...args);
+      };
+      receive();
+      const card=$('card'), early=mode;
+      for(;frame<41;frame++) {
+        if(frame===8) receive();
+        IlpoScene.frame(.04); draw();
+        if(frame<34 && (!card.hidden || mode!=='play')) throw Error('lost control at '+frame);
+      }
+      cx.fillText=fill; G3D.project=project;
+      const tap=type=>{lineT=-1000;card.dispatchEvent(new PointerEvent('pointer'+type))};
+      tap('down');
+      h.path.danger=true;
+      tap('up');
+      if(!card.hidden || mode!=='play' || !player.h.path.elkName) throw Error('unsafe dismissal');
+      h.path.danger=false;
+      IlpoScene.frame(.01);
+      tap('up');
+      const reopened=mode;
+      tap('down'); tap('up');
+      return {lane,stop,bent,up,early,seen,reopened,mode,pending:!!player.h.path.elkName};
     }""")
     assert 0 < got["lane"] <= 1.401 and got["stop"] == 0
     assert got["bent"] > .3 and got["up"] < .12
-    assert got["early"] == got["mode"] == "card"
-    assert got["hidden"] == "0" and got["visible"] == "1"
+    assert got["early"] == got["mode"] == "play"
+    assert got["reopened"] == "card" and not got["pending"]
+    assert got["seen"][0] >= 15 and 19 <= len(got["seen"]) <= 21
+    assert not page.errors
 
 
 def test_companions_ribbon_and_damage_spacing(page):
@@ -4166,6 +4211,7 @@ def test_recover_name_then_try_return_and_go_home(site, context):
       window.HOLD=true;
       const a=sim.place('maa'),elk=newFoe('hirvi',mid(8),mid(-65));
       Object.assign(player.h,{x:mid(6),z:mid(-56)});
+      player.g.ground=new Set(Land.around(player.h));
       a.foes=[];a.shots=[];
       a.credit(elk,player.key);
       sim.award(elk,a);
@@ -4179,6 +4225,7 @@ def test_recover_name_then_try_return_and_go_home(site, context):
     page.evaluate("""()=>{
       for(let i=0;i<5 && mode==='card';i++){
         lineT=-1000;
+        $('card').dispatchEvent(new PointerEvent('pointerdown'));
         $('card').dispatchEvent(new PointerEvent('pointerup'));
       }
       Satchel.refresh();
@@ -4440,3 +4487,136 @@ def test_v47_follow_stop_backtrack_and_recover(page):
         if(go()!==1) throw Error('parallel');
       }
     }""")
+
+
+def test_v48_forge_inspection_rotation_and_lost_finish(page):
+    start(page)
+    page.evaluate("""()=>{
+      window.HOLD=true;
+      const h=game.heroes[0];
+      Object.assign(h,{x:5.5*CELL,z:6.5*CELL});
+      window.paint=()=>{IlpoScene.frame(.05); G3D.draw(game,.05,performance.now()); hud(.05)};
+      game.q=Q.PAJA; paint();
+      if(G3D.guard()) throw Error('early sword');
+      game.q=Q.MIEKKA; paint();
+      if(!G3D.guard()) throw Error('missing sword');
+      startTalk('paja');
+      const fill=cx.fillText;
+      cx.fillText=function(t,x,y,width){
+        if(width) window.label=[t,this.getTransform().f,$('speech').getBoundingClientRect().top];
+        return fill.call(this,t,x,y,width);
+      };
+    }""")
+    for w,h,name in [(360,640,'Aino'),(740,360,'Pitkä nimi '*5),(360,740,'   ')]:
+        page.set_viewport_size(dict(width=w,height=h))
+        label,y,top=page.evaluate("""name=>{
+          localStorage.setItem('ai-pelit:_pelaaja:nimi',name);
+          resize(); paint();
+          if(G3D.guard()) throw Error('duplicate sword');
+          return label;
+        }""",name)
+        assert label == (name.strip() or '◇  ◆  ◇')
+        assert 60 < y < top-30
+    assert page.evaluate("""()=>{
+      let finishes=0;
+      WorldLink.finish=()=>finishes++;
+      lineT=-1000; $('talk').dispatchEvent(new PointerEvent('pointerup')); paint();
+      const lowering=IlpoScene.handing;
+      for(let i=0;i<12;i++) paint();
+      return [lowering,!!G3D.guard(),game.sword,finishes];
+    }""") == [True,True,False,1]
+
+
+def test_v48_speakers_and_local_night(page):
+    start(page)
+    page.evaluate("""()=>{
+      window.HOLD=true;
+      const h=game.heroes[0], heading=h.a;
+      Object.assign(h,{x:6.6*CELL+1,z:6.5*CELL});
+      Object.assign(game,{q:Q.ILPO,sword:true});
+      startTalk('ilpo');
+      const frame=()=>{IlpoScene.frame(.1); G3D.draw(game,.1,performance.now()); hud(.1)};
+      const next=()=>{lineT=-1000; $('talk').dispatchEvent(new PointerEvent('pointerup')); frame()};
+      frame();
+      if(IlpoScene.pair.speaker!=='ilpo' || Math.abs(G3D.motion().heading+Math.PI/2)>.01 ||
+          h.a!==heading) throw Error('facing');
+      next();
+      if(IlpoScene.pair.speaker!=='sina') throw Error('hero');
+      next(); frame(); next();
+      if(IlpoScene.pair.beat<.29 || IlpoScene.pair.speaker!=='ilpo') throw Error('gesture restarted');
+      h.path.danger=true; frame();
+      if(mode!=='play' || IlpoScene.pair || !$('talk').hidden) throw Error('stale talk');
+      h.path.danger=false; game.q=Q.LOPPU;
+      storyChanged({chapter:1,q:Q.ILPO,sword:true,fire:game.fire});
+      for(let i=0;i<7;i++) frame();
+      const card=$('card');
+      if(!card.classList.contains('storyNight') || IlpoScene.dusk!==1) throw Error('night');
+      const read=()=>{lineT=-1000; for(const t of ['pointerdown','pointerup']) card.dispatchEvent(new PointerEvent(t))};
+      read(); frame();
+      if(!card.classList.contains('morning') || IlpoScene.dusk>=1) throw Error('morning');
+      h.path.danger=true; frame();
+      if(!card.hidden || IlpoScene.dusk) throw Error('interrupted');
+      h.path.danger=false; frame();
+      if(lineAt!==1 || card.hidden) throw Error('progress');
+      const visibility=hidden=>{
+        Object.defineProperty(document,'hidden',{value:hidden,configurable:true});
+        document.dispatchEvent(new Event('visibilitychange'));
+        frame();
+      };
+      const resume=()=>{
+        if(!card.hidden || mode!=='play') throw Error('waiting for snapshot');
+        const s=structuredClone(sim.snapshot(player));
+        s.save.story.step=Q.LOPPU;
+        s.hero.path.danger=false;
+        WorldLink.receive({...s,age:undefined}); frame();
+        if(card.hidden || lines!==THE_END || lineAt!==1 || $('cardText').textContent!==THE_END[1])
+          throw Error('lost morning');
+      };
+      visibility(true); visibility(false); delete document.hidden; resume();
+      IlpoScene.reset(); resume();
+      for(let i=1;i<THE_END.length;i++) read();
+      if(mode!=='play' || !card.hidden || card.classList.contains('storyNight')) throw Error('exit');
+    }""")
+
+
+def test_v48_pending_reading_follows_the_hero_without_replaying_the_fall(site, context):
+    page = open_game(site, context, save())
+    start(page)
+    page.evaluate("""()=>{
+      window.HOLD=true;
+      const area=sim.place('maa'), h=player.h;
+      area.foes=[]; area.shots=[];
+      Object.assign(h,{x:mid(6),z:mid(-56)});
+      const elk=newFoe('hirvi',h.x,h.z-2,1);
+      const receive=(fx=[],danger=false,down=0)=>{
+        const s=structuredClone(sim.snapshot(player));
+        s.hero.path.danger=danger;
+        WorldLink.receive({...s,age:undefined,fx,down});
+      };
+      receive();
+      const fell=['fell',elk.x,elk.z,'hirvi','other'];
+      receive([fell]);
+      if(mode!=='play') throw Error('spectator');
+      area.credit(elk,player.key);
+      sim.award(elk,area);
+      receive([['name'],[...fell.slice(0,4),'mine']],true);
+      receive([],true,1);
+      if(mode!=='play') throw Error('reading while down');
+      Object.assign(h,{x:mid(8),z:mid(9)});
+      receive([['wake']],null);
+      if(mode!=='play') throw Error('unknown danger');
+      stick={id:1};
+      receive();
+      if(mode!=='play') throw Error('interrupted steering');
+      stick=null; IlpoScene.frame(.01);
+      if(mode!=='card' || lines!==NAME_FOUND) throw Error('lost reading');
+      IlpoScene.reset();
+      if(!$('card').hidden || !h.path.elkName) throw Error('disconnect acknowledged');
+      receive([['name'],fell]);
+      if(mode!=='card') throw Error('stale flight');
+      lineT=-1000;
+      for(const type of ['pointerdown','pointerup']) $('card').dispatchEvent(new PointerEvent(type));
+      IlpoScene.reset(); receive([['name']]);
+      if(mode!=='play' || h.path.elkName || msgT && msg.includes('pajalle')) throw Error('replay');
+    }""")
+    assert not page.errors
