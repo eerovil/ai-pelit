@@ -4900,3 +4900,83 @@ def test_v51_pass_colours(page):
       return rows.map(a=>a.reduce((s,n)=>s+n,0)/a.length);
     }""")
     assert abs(result[0]-result[1])<.08, result
+
+
+def test_v52_keep_walking(page):
+    start(page)
+    page.evaluate("""()=>{
+      window.HOLD=true;
+      player.h.lvl=3; Saga.derive(player.h);
+      WorldLink.receive(structuredClone(sim.snapshot(player)));
+      msgT=0; Satchel.refresh(.1,true);
+    }""")
+    assert 'Taso 3 · Elämä +30 · Vahinko +8' in page.inner_text('#gain')
+    assert not page.is_visible('#picks button')
+    page.evaluate('Satchel.refresh(4,true);Satchel.refresh(.1,true)')
+    assert page.inner_text('#hint')=='Valitse taito'
+    page.evaluate('game.heroes[0].path.danger=true;Satchel.refresh(5,true)')
+    assert not page.is_visible('#hint')
+    page.evaluate('game.heroes[0].path.danger=false;Satchel.refresh(2,true);Satchel.refresh(.2,true)')
+    assert page.is_visible('#hint')
+    page.evaluate('Satchel.refresh(3,true);Satchel.refresh(.1,true)')
+    assert not page.is_visible('#hint')
+    page.tap('#points')
+    assert page.inner_text('#gain')=='Valitse taito · 2'
+    page.tap('#picks button:last-child')
+    page.evaluate('window.deferred=performance.now()')
+    page.tap('#points')
+    page.wait_for_function('performance.now()-window.deferred>300')
+    page.tap('[data-pick="0"]')
+    page.tap('#points')
+    assert 'Taidot · 1' in page.inner_text('#journal')
+    assert page.evaluate('player.h.path.stats')==[0,0,0]
+
+
+def test_v52_unread(page):
+    start(page)
+    page.evaluate("""()=>{
+      window.HOLD=true;
+      sim.change(player,()=>{
+        const b=player.h.path;
+        for(const slot of [1,2]) Saga.add(b,{slot,power:2,chapter:1,rare:0});
+        b.bag.reverse();
+        return true;
+      });
+      WorldLink.receive(structuredClone(sim.snapshot(player)));
+      msgT=0; Satchel.refresh(.1,true);
+    }""")
+    assert not page.is_visible('#treasure')
+    assert 'Kantokoru' in page.inner_text('#hint')
+    assert page.evaluate('player.h.path.worn')==[-1,-1,-1]
+    page.tap('#bag')
+    assert 'Kantokoru' in page.inner_text('#journal .detail')
+    page.tap('#resume')
+    assert not page.is_visible('#journal .detail')
+    page.tap('#resume')
+    page.tap('#bag')
+    assert 'Sudenviitta' in page.inner_text('#journal .detail')
+    assert page.evaluate('player.h.path.bag.every(x=>!x.new)')
+
+
+def test_v52_view(page):
+    start(page)
+    scales=page.evaluate("""()=>{
+      window.HOLD=true;
+      const h=game.heroes[0], wolf=newFoe('susi',h.x+8,h.z,1);
+      Object.assign(wolf,{awake:true,hp:20,x:h.x+8,z:h.z});
+      let t=performance.now();
+      function draw(dt,near=false) {
+        game.foes=near?[wolf]:[];
+        G3D.draw(game,dt,t+=dt*1000);
+        return G3D.motion().scale;
+      }
+      return [draw(.01),draw(.1,true),draw(.2),draw(3.8),draw(.1,true),draw(5.4),
+              draw(.05,true),draw(.25,true),draw(5),draw(.8)];
+    }""")
+    close=1/1.4
+    assert scales[0]==pytest.approx(close)
+    assert .84 < scales[1] < 1
+    assert scales[2:5]==[1]*3
+    assert close < scales[5] < scales[6] < 1
+    assert scales[7:9]==[1,1]
+    assert scales[9]==pytest.approx(close)
