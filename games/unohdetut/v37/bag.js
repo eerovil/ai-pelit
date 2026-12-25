@@ -180,7 +180,11 @@ const Satchel=(()=>{
     const scene=story.scene?.(game);
     const invitation=offer?'! '+offer.stake+' · '+offer.reward:'';
     const forestJob=local.find(e=>e.index===game.seek && e.giver?.area==='13:lehto');
-    const task=forestJob?Saga.job(forestJob,b,h.lvl).text:nearby?.target?.volume?nearby.text:
+    const smith=game.chapter===1 && game.q>=Q.ILPO && game.seek===undefined;
+    const lure=game.chapter===1 && game.q===Q.HIRVI && game.seek===undefined &&
+      game.foes.some(f=>f.kind==='hirvi' && f.awake);
+    const crossing=game.chapter===2 && !game.q && game.seek===undefined && Land.chapter(Land.here(game))===1;
+    const task=crossing?'Ylitä jää koilliseen':lure?'Houkuttele hirvi päin puuta':smith?story.goals[game.q]:forestJob?Saga.job(forestJob,b,h.lvl).text:nearby?.target?.volume?nearby.text:
       game.call?(b.special===-3?'Sano VASTAA, kun rengas vihertyy':'Taidot → Vastaa · valitse sana'):game.seek!==undefined?
       Chapters.atlas.get(1+Math.floor(game.seek/3)).errands[game.seek%3]:
       scene?story.caption(game)+(offer?'\n'+invitation:''):offer?invitation:nearby && !spotNear(game,h)?'! '+nearby.text+' · Tehtävät':story.caption?.(game)??story.goals[game.q];
@@ -202,7 +206,7 @@ const Satchel=(()=>{
       if(goal!==task || !stick || Math.hypot(stick.x-stick.x0,stick.y-stick.y0)<3) fade=0;
       goal=task;
       label($('tasks').querySelector('span'),task);
-      $('tasks').classList.toggle('slim',!scene && ((fade+=dt)>.6 || !$('gain').hidden || (fire && !$('quick').hidden)));
+      $('tasks').classList.toggle('slim',!scene && !smith && !crossing && !lure && ((fade+=dt)>.6 || !$('gain').hidden || (fire && !$('quick').hidden)));
     }
     if(panel.hidden) return;
     if(performance.now()>until) feedback='';

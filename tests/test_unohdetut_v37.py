@@ -3209,3 +3209,86 @@ def test_overlapping_falls_and_repeated_volley(site, context):
     }""")
     assert got == [['hit'] * 3 + ['fell'] * 4, ['a', 'b'], ['c']]
     assert not p.errors
+
+
+def test_elk_lesson_and_late_credit(site, context):
+    page = open_game(site, context, save())
+    start(page)
+    result = page.evaluate("""()=>{
+      window.HOLD=true;
+      const h=game.heroes[0],x=mid(8),z=mid(-65);
+      Object.assign(h,{x,z:z+5});
+      const f=newFoe('hirvi',x,z,1);
+      Object.assign(f,{life:'elk',awake:true,st:'wind',move:'charge',dx:0,dz:1,t:.25,t0:1});
+      game.foes=[f]; game.generation++;
+      G3D.draw(game,.016,performance.now());
+      const labels=[],rings=[],fill=cx.fillText,stroke=cx.stroke;
+      cx.fillText=function(s,...args){labels.push(s);return fill.call(this,s,...args)};
+      cx.stroke=function(...args){rings.push(this.strokeStyle);return stroke.apply(this,args)};
+      const scene=()=>{
+        labels.length=rings.length=0;
+        hud(.016);
+        return [labels.slice(),rings.slice()];
+      };
+      try {
+        const wind=scene();
+        const lane=elkPath(game,{...f,x:mid(5),dx:-1,dz:0});
+        if(lane.tree?.x!==mid(1) || lane.length>=mid(5)-mid(1)) throw Error('charge through tree');
+        f.st='stun'; f.t=2.4;
+        const stun=scene();
+        f.st='rest';
+        game.fx=[['hit',x,z,3,true,{life:'elk'}]]; happened();
+        const bark=scene();
+        game.foes=[Object.assign(newFoe('susi',x,h.z-2,1),{awake:true,st:'wind',t:.2,t0:.5})];
+        const wolf=scene();
+        game.down=2; game.fx=[['down','hirvi']]; happened();
+        const fall=msg;
+        game.seek=0; game.q=Q.ILPO;
+        storyChanged({chapter:1,q:Q.HIRVI,sword:true,fire:true});
+        game.fx=[['name']]; happened();
+        const down=mode;
+        game.down=0; game.fx=[['wake']]; happened();
+        return {wind,stun,bark,wolf,fall,down,mode,lines,story:game.seek===undefined};
+      } finally {cx.fillText=fill;cx.stroke=stroke}
+    }""")
+    assert "Väistä sivuun!" in result["wind"][0] and "#76efff" in result["wind"][1]
+    assert "Lyö nyt!" in result["stun"][0] and "#ffda55" in result["stun"][1]
+    assert "Lyö nyt!" not in result["bark"][0] and "3" in result["bark"][0]
+    assert "#bcf3ff" in result["bark"][1]
+    assert "#76efff" in result["wolf"][1]
+    assert "puuhun" in result["fall"] and result["down"] == "play"
+    assert result["story"] and result["mode"] == "card" and len(result["lines"]) == 1
+    assert "Ilpo" in result["lines"][0] and "pajalle" in result["lines"][0]
+    assert not page.errors
+
+
+def test_elk_three_tries_with_one_in_four_reactions(page):
+    # Keep the same world, earned levels and summons. Only skip the walk from camp.
+    rows = rules(page, """function series(lvl,rate,seed){
+ const db=new Map(),w=new SharedWorld({get:k=>structuredClone(db.get(k)),put:(k,v)=>db.set(k,structuredClone(v))})
+ const p=w.join('test',{v:1,q:6,met:[],sword:true,fire:true,open:true,lvl,xp:0,rest:{area:'korpi',x:mid(9),z:mid(13)+1.5}},'Testi','haalari')
+ const g=p.g,h=p.h,a=w.place('korpi')
+ a.seed=seed
+ // Remove distant packs south of the arena, never the elk or its summons.
+ a.foes=a.foes.filter(f=>f.kind==='hirvi');a.spawns=new Set(a.foes)
+ const row=[]
+ for(let attempt=0;attempt<3;attempt++){
+  while(g.down) w.step(1/60)
+  h.x=mid(11);h.z=mid(8)
+  let rand=(seed+1009*attempt)*48271%2147483647,n=0,react=true
+  for(let i=0;i<60*240;i++){
+   const elk=a.foes.find(f=>f.kind==='hirvi')
+   if(elk.n!==n){ n=elk.n;rand=rand*16807%2147483647;react=rand/2147483647<rate }
+   g.foes=a.foes;g.shots=a.shots
+   w.command(p,brain(g,{dodge:rate>0 && (react || !['wind','act'].includes(elk.st))}))
+   w.step(1/60);g.fx=[]
+   if(g.q===Q.ILPO){row.push((i+1)/60);return row}
+   if(g.down){row.push(-(i+1)/60);break}
+  }
+  if(!g.down)throw Error('timeout')
+ }
+ return row
+}
+return Array.from({length:48},(_,i)=>series(3,.25,(i+1)*7919));
+""")
+    assert sum(row[-1] > 0 for row in rows) >= 39, rows

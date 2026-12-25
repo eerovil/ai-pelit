@@ -265,7 +265,7 @@ function hurtFoe(g, f, dmg, dx, dz, push, owner, step, cue, chapter, hunts, shot
     if(dmg<=0) return;
   }
   // The boss's bark is hard, and soft only while it is dazed from running into a tree.
-  if (k.boss && !k.exposed) { dmg *= f.st === 'stun' ? 1.8 : 0.12; if (f.st !== 'stun' && !g.hinted) { g.hinted = true; g.fx.push(['hint', k.hint || 'Kuori on kova! Houkuttele hirvi päin puita.']); } }
+  if (k.boss && !k.exposed) { dmg *= f.st === 'stun' ? 1.8 : 0.12; if (f.kind!=='hirvi' && f.st !== 'stun' && !g.hinted) { g.hinted = true; g.fx.push(['hint', k.hint || 'Kuori on kova! Houkuttele hirvi päin puita.']); } }
   dmg = Math.round(dmg);
   if (owner && g.credit && dmg>0) g.credit(f,owner,step,chapter??g.chapter,hunts);
   if(f.hp<=0) return;
@@ -287,11 +287,20 @@ function hurtHero(g, h, dmg, dx, dz, source) {
   dmg=Math.max(1,dmg-2*h.path.skills[9]);
   if(Saga.effect(h.path,1)===8 && source?.hp>0 && g.foes.includes(source))
     hurtFoe(g,source,Math.ceil(h.damage*.5),0,0,0,h.id,g.personal?.(h.id)?.q);
+  const personal=g.personal?.(h.id)||g;
+  const elkStep=personal.chapter===1 && personal.q===Q.HIRVI;
+  if(elkStep && source?.kind==='hirvi' && personal.elkFalls)
+    dmg=Math.max(1,Math.round(dmg*(personal.elkFalls===1?.65:.27)));
   const blocked=Math.min(h.shield||0,dmg);
   h.shield=(h.shield||0)-blocked;
   dmg-=blocked;
   h.hp = Math.max(0, h.hp - dmg); h.hurt = 0.6;
-  walk(g.personal?.(h.id)||g, h, dx * 0.7, dz * 0.7, HERO.r);
+  if(!h.hp && elkStep) {
+    const elk=g.elkPack?.get(source);
+    personal.elkDown=source?.kind==='hirvi' || !!(elk?.awake && g.foes.includes(elk) &&
+      Math.hypot(elk.x-h.x,elk.z-h.z)<KIND.hirvi.see);
+  }
+  walk(personal, h, dx * 0.7, dz * 0.7, HERO.r);
   g.fx.push(['ouch', h.x, h.z, dmg]);
   return true;
 }
