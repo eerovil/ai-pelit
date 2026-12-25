@@ -202,6 +202,42 @@ function goalSpot(g) {
   return null;
 }
 
+function canCast(g,h,action) {
+  return h.word>=1 && h.wordT<=0 && (action===-3?Saga.hasAnswer(g):action===-2?Saga.hasGlow(g):
+    action===-1?g.fire:Saga.usable(h.path));
+}
+function fireShot(h) {
+  return {x:h.x,z:h.z,dx:Math.sin(h.a),dz:Math.cos(h.a),v:12,t:.85};
+}
+function fireNear(g,s) {
+  return g.foes.some(f=>Math.hypot(f.x-s.x,f.z-s.z)<KIND[f.kind].r+.4);
+}
+function melts(area,s) {
+  return cellsOf(area,'X').some(([cx,cz])=>Math.hypot(mid(cx)-s.x,mid(cz)-s.z)<3.2);
+}
+// Read-only, from the same un-interpolated actors as the next predicted cast.
+// Don't advertise splash off an enemy or another wall even if it might work.
+function aimedAtBrush(g,h) {
+  if(g.area!=='maa' || g.open!==false || !g.ground || h.hp<=0 || h.dodge>0 ||
+      h.path.special!==-1 || !canCast(g,h,-1) ||
+      !Land.passes.some(p=>Math.hypot((p.x+1)*CELL-h.x,mid(p.z)-h.z)<15) ||
+      nearFoe(g,h,10)) return false;
+  const s=fireShot(h);
+  for(let i=1;i<=51;i++) {
+    s.x+=s.dx*s.v/60;
+    s.z+=s.dz*s.v/60;
+    const x=Math.floor(s.x/CELL),z=Math.floor(s.z/CELL);
+    if(!g.ground.has(Land.block(x,z)) || fireNear(g,s)) return false;
+    const wall=solidAt(g,s.x,s.z);
+    if(wall || i===51) {
+      if(wall && Land.tile(x,z)!=='X' || !Land.permits(g,s) || !melts(g.area,s)) return false;
+      // The server can split a tick. Require a little room at expiry.
+      if(!wall) return melts(g.area,{x:s.x-.2*s.dx,z:s.z-.2*s.dz});
+      return true;
+    }
+  }
+}
+
 function stepHero(g, h, inp, dt) {
   for (const k of ['hurt', 'dodgeCd', 'comboT', 'wordT']) h[k] = Math.max(0, h[k] - dt);
   if (h.hp <= 0) return;
@@ -258,7 +294,7 @@ function stepHero(g, h, inp, dt) {
     }
   }
   const action=b.special;
-  if (inp.cast && (action===-3?Saga.hasAnswer(g):action===-2?Saga.hasGlow(g):action===-1?g.fire:Saga.usable(b)) && h.word >= 1 && h.wordT <= 0) {
+  if (inp.cast && canCast(g,h,action)) {
     h.action=action; h.word -= 1; h.wordT = action===-3?.6:.45;
     const f = nearFoe(g, h, 10);
     if (f) h.a = Math.atan2(f.x - h.x, f.z - h.z);
@@ -274,7 +310,7 @@ function stepHero(g, h, inp, dt) {
       g.shots.push({mine:true,cue:inp.spell,type:action===5?2:3,owner:h.id,step:g.q,x:h.x,z:h.z,
         dx:Math.sin(h.a),dz:Math.cos(h.a),v:15,t:.8,dmg:h.damage*(1+.15*rank),
         ...(action===5?{pierced:new Set()}:{radius:2,ice:1+.3*rank})});
-    } else if(action===-1) g.shots.push({ mine: true, cue:inp.spell, owner: h.id, step:g.q, x: h.x, z: h.z, dx: Math.sin(h.a), dz: Math.cos(h.a), v: 12, t: 0.85, dmg: 40 + 6 * (h.lvl - 1) + (h.path.charm||0) + 5*h.path.stats[2] + 8*b.skills[7] });
+    } else if(action===-1) g.shots.push({ mine: true, cue:inp.spell, owner: h.id, step:g.q, ...fireShot(h), dmg: 40 + 6 * (h.lvl - 1) + (h.path.charm||0) + 5*h.path.stats[2] + 8*b.skills[7] });
     g.fx.push(['cast', h.x, h.z, inp.spell]);
   }
   const slow = h.swing > 0 ? 0.35 : 1;
@@ -455,7 +491,7 @@ function stepShots(g, dt) {
     if(!s.mine && s.boundary!==undefined && (wall || Land.boundary(s.x,s.z)!==s.boundary ||
         s.court && !Chapters.get(3).court(s))) { s.t=0; continue; }
     if (s.mine) {
-      const near = g.foes.some(f => Math.hypot(f.x - s.x, f.z - s.z) < KIND[f.kind].r + 0.4);
+      const near = fireNear(g,s);
       if (near || wall || s.t <= 0) {
         s.t = 0;
         if (g.predict || !Land.permits(owner,s)) continue;
@@ -463,7 +499,7 @@ function stepShots(g, dt) {
         for (const f of g.foes) { const d = Math.hypot(f.x - s.x, f.z - s.z); if (Land.permits(owner,f) && d < KIND[f.kind].r + 1.9) hurtFoe(g, f, s.dmg, (f.x - s.x) / (d || 1), (f.z - s.z) / (d || 1), 0.8, s.owner, s.step,s.cue,owner?.chapter,owner?.hunts,s.access); }
         const caster = g.personal ? g.personal(s.owner) : g;
         if(s.access && (caster?.session!==s.access.session || caster.generation!==s.access.generation)) continue;
-        if (caster && !caster.open && cellsOf(g.area, 'X').some(([cx, cz]) => Math.hypot(mid(cx) - s.x, mid(cz) - s.z) < 3.2)) { caster.open = true; if (caster.q === Q.RISUT) caster.q = Q.HIRVI; caster.fx.push(['burn',s.x,s.z]); }
+        if (caster && !caster.open && melts(g.area,s)) { caster.open = true; if (caster.q === Q.RISUT) caster.q = Q.HIRVI; caster.fx.push(['burn',s.x,s.z]); }
       }
     } else {
       for (const h of g.heroes) if (s.t > 0 && Land.permits(g.personal?.(h.id),s) && Math.hypot(h.x - s.x, h.z - s.z) < 0.7 && h.dodge <= 0 && h.hp > 0) { hurtHero(g, h, s.dmg, s.dx, s.dz,s); s.t = 0; }

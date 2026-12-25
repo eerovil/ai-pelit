@@ -385,7 +385,8 @@ const Satchel=(()=>{
     const lure=game.chapter===1 && game.q===Q.HIRVI && game.seek===undefined &&
       game.foes.some(f=>f.kind==='hirvi' && f.awake);
     const crossing=game.chapter===2 && !game.q && game.seek===undefined && Land.chapter(Land.here(game))===1;
-    const task=crossing?'Ylitä jää koilliseen':lure?'Houkuttele hirvi päin puuta':smith?story.goals[game.q]:forestJob?Saga.job(forestJob,b,h.lvl).text:nearby?.target?.volume?nearby.text:
+    const tracking=ElkTrail.hold>0 && ElkTrail.objective(game) && !lure;
+    const task=tracking?story.goals[game.q]:crossing?'Ylitä jää koilliseen':lure?'Houkuttele hirvi päin puuta':smith?story.goals[game.q]:forestJob?Saga.job(forestJob,b,h.lvl).text:nearby?.target?.volume?nearby.text:
       game.call?(b.special===-3?'Sano VASTAA, kun rengas vihertyy':'Taidot → Vastaa · valitse sana'):game.seek!==undefined?
       Chapters.atlas.get(1+Math.floor(game.seek/3)).errands[game.seek%3]:
       scene?story.caption(game)+(offer?'\n'+invitation:''):offer?invitation:nearby && !spotNear(game,h)?'! '+nearby.text+' · Tehtävät':story.caption?.(game)??story.goals[game.q];
@@ -442,7 +443,7 @@ const Satchel=(()=>{
       const jobs=game.chapter===1 && game.sword && Land.here(game)==='kyla' && game.seek===undefined &&
         local.filter(e=>!b.quests[e.index] && !Saga.job(e,b,h.lvl).q).map(e=>e.giver.name).join(' ja ');
       label($('tasks').querySelector('span'),jobs?task+'\n! Sivutehtävät · '+jobs:task);
-      $('tasks').classList.toggle('slim',!jobs && !scene && !smith && !crossing && !lure && ((fade+=dt)>.6 || !$('gain').hidden || (fire && !$('quick').hidden)));
+      $('tasks').classList.toggle('slim',!tracking && !jobs && !scene && !smith && !crossing && !lure && ((fade+=dt)>.6 || !$('gain').hidden || (fire && !$('quick').hidden)));
     }
     if(panel.hidden) return;
     if(performance.now()>until) feedback='';

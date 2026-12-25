@@ -104,7 +104,7 @@ window.THREE_LIB.then(T => {
   DECOR.all = Object.values(DECOR).flat();
   // Staggered boot prints in packed snow, berry canes and straw above the drifts.
   GEO.prints=join(Array.from({length:4},(_,i)=>
-    [peb,'#656980',i%2?.15:-.15,.016,i*.58-.87,.128,.038,.236,0,i%2?.21:-.21]));
+    [peb,'#a9b5c5',i%2?.15:-.15,.016,i*.58-.87,.128,.038,.236,0,i%2?.21:-.21]));
   GEO.rose=join([-1,0,1].flatMap(d=>[
     [box,'#71452c',d*.12,.25,0,.045,.58,.045,0,0,-.52*d],
     [peb,'#536857',d*.22,.31,.06,.21,.084,.16,0,0,d*.5],
@@ -177,7 +177,11 @@ window.THREE_LIB.then(T => {
     fires=[];
     for(const c of chunks.values()) {
       fires.push(...c.fires);
-      for(const [l,obj] of c.thicket) obj.visible=l==='X'?!g.open:l==='bridge'?Chapters.unlocked(g,'4:ruoko'):l==='J'?!Chapters.unlocked(g,'3:maki'):l==='L'?!(g.chapter>=2):g.chapter===2 && g.q<2;
+      for(const [l,obj] of c.thicket) {
+        if(l==='hedge') { ElkTrail.show(obj,g.open); continue; }
+        if(l==='hoof') { obj.visible=!!g.open; continue; }
+        obj.visible=l==='X'?!g.open:l==='bridge'?Chapters.unlocked(g,'4:ruoko'):l==='J'?!Chapters.unlocked(g,'3:maki'):l==='L'?!(g.chapter>=2):g.chapter===2 && g.q<2;
+      }
       if(c.runeStone) c.runeStone.material.color.set(outdoor?(g.fire?'#8a6a55':'#ffb45a'):'#ffca76');
       if(c.panes.paja) c.panes.paja.color.set(villageStep(g)>=Q.ILPO?'#ff8a2a':'#27303f');
       if(c.panes.onni) c.panes.onni.color.set(villageStep(g)>=Q.LOPPU?'#27303f':'#ffc766');
@@ -362,6 +366,14 @@ window.THREE_LIB.then(T => {
         else if('=LK'.includes(k)) frozen++;
       }
       const l=kind(x,z), palette=block && zones[index(x,z)];
+      // Vary only the water tint at forest banks. Sample in world space so
+      // neighbouring chunks agree on the colour of their shared vertices.
+      if(palette?.woodland && (b || l==='.' || l===',')) {
+        b=0;
+        for(let j=0;j<4;j++) {
+          if(kind(x+wx+(j&1?-.53:.53),z+wz+(j&2?-.53:.53))==='~') b++;
+        }
+      }
       if(palette) {
         path.copy(palette.path);
         snow.copy(palette.snow);
@@ -390,12 +402,14 @@ window.THREE_LIB.then(T => {
           C.lerp(frostBlue,.12+.12*n+.14*frost+(vein<.07?.57:0));
         } else C.lerp(ice.copy(frostBlue).lerp(snow,.09+n*.14+frost*.24),frozen/4);
       }
+      if(palette?.woodland && l===',' && ElkTrail.crust(x,z)) C.lerp(frostBlue,.54+.4*n);
       if(l==='?') C.copy(ice);
       C.toArray(col, i * 3);
       if(palette?.flat || palette?.woodland) continue;
       if (!b && !a) p.setY(i, (n - 0.5) * 0.16);
     }
     geo.setAttribute('color', new T.BufferAttribute(col, 3)); geo.computeVertexNormals();
+    if(block && z0>=-72 && z0<=0) ElkTrail.shore(T,geo,block,hash);
     const ground = new T.Mesh(geo, solid); ground.receiveShadow = true; ground.userData.own = true; place.add(ground);
     // Things on squares, each kind in one instanced mesh. Trees right south of open ground stay low,
     // so they never hide the hero.
@@ -517,7 +531,7 @@ window.THREE_LIB.then(T => {
         (spots[l] ||= []).push([mid(cx),mid(cz),1,0]);
         continue;
       }
-      if (!GEO[l]) continue;
+      if (!GEO[l] || block && l==='X') continue;
       const open = (x, z) => !'#'.includes(letterAt(id, x, z));
       let near = false; for (let a = -3; a <= 3; a++) for (let b = -3; b <= 3; b++) near = near || open(cx + a, cz + b);
       if (l === '#' && !near) continue;
@@ -532,6 +546,7 @@ window.THREE_LIB.then(T => {
       if (l === '#' && r2 > 0.4) spots[l].push([mid(cx) + (r2 - 0.7) * 2.4, mid(cz) + (r - 0.5) * 2.2, s * 0.72, r * 6]);
     }
     winter.decorate(spots,id,block,x0,z0,nx,nz);
+    if(block && z0>=-72 && z0<=-33) buildTrail(block,place,spots,thicket);
     const m = new T.Matrix4(), qt = new T.Quaternion(), up = new T.Vector3(0, 1, 0);
     // In bands from north to south, so only what is in view is drawn.
     const bands = Object.entries(spots).flatMap(([l, all]) => Object.values(Object.groupBy ? Object.groupBy(all, o => Math.floor(o[1] / 14)) : { all }).map(part => [l, part]));
@@ -767,6 +782,7 @@ window.THREE_LIB.then(T => {
     const J = hero.userData.joints; if (J) { sword.position.set(0, -0.3, 0.05); sword.rotation.set(Math.PI / 2, 0, 0); J.elbR.add(sword); }
   };
   const ease=x=>{ x=clamp(x,0,1); return x*x*(3-2*x); };
+  const buildTrail=ElkTrail.art(T,join,box,ball,cone,solid,gfx);
   const winter=WinterWood(T,scene,GEO,join,solid,box,cone,rod,peb,hash,ease,burst,DECOR,layer);
   const target=new T.Quaternion(), angles=new T.Euler();
   const spark=new T.MeshBasicMaterial({color:0x9fffff,toneMapped:false});
