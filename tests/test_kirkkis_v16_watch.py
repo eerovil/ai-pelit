@@ -397,8 +397,8 @@ def test_a_refused_room_keeps_the_solo_round(solo, pilot):  # noqa: F811
     assert relay
 
 
-def test_more_friends_than_seats(solo, pilot):  # noqa: F811
-    """A10: eight seats; a ninth phone is refused or watches as the room library decides, and the round starts."""
+def test_several_friends_share_the_round(solo, pilot):  # noqa: F811
+    """A10: each phone gets a place and computer players fill the rest."""
     h = solo('hide')
     views = [by_code(h, pilot, k)[1] for k in 'bcd']
     finish(h)
@@ -408,3 +408,59 @@ def test_more_friends_than_seats(solo, pilot):  # noqa: F811
         p.wait_for_function("inRound() && phase === 'count'")
     assert h.evaluate("people.filter(p => p.ctrl === 'remote').length") == 3
     assert h.evaluate('people.length') == 5
+
+
+def test_a_friend_who_drops_out_during_the_tap(solo, pilot):  # noqa: F811
+    """A11: the round starts with those left."""
+    h = solo('hide')
+    b, g = by_code(h, pilot)
+    by_code(h, pilot, 'c')
+    finish(h, g)
+    h.wait_for_function("document.getElementById('multi').textContent.includes('2 odottaa')")
+    relay = pilot[1].relay
+    original, seats = relay.message, []
+
+    def message(room, me, text):
+        if text != '_ping' and (msg := json.loads(text))['t'] == '_share':
+            seats.append(msg['ids'])
+            if len(seats) == 1:
+                gone = msg['ids'][-1]
+                del room['members'][gone], room['socks'][gone]
+                relay.peers(room)
+                room['socks'][me].send(json.dumps(dict(t='_decision', round=msg['round'])))
+                return
+        original(room, me, text)
+    relay.message = message
+    h.tap('#multi')
+    for p in (h, g):
+        p.wait_for_function("inRound() && !AiPelitRooms.watching && phase === 'count'")
+    assert len(seats) == 2 and seats[1] == seats[0][:-1]
+    assert h.evaluate("people.filter(p => p.ctrl === 'remote').length") == 1
+
+
+def test_the_start_survives_a_dropped_connection(solo, pilot):  # noqa: F811
+    """A12: the seats are agreed, and the player's phone drops before anyone hears of the round."""
+    h = solo('hide')
+    b, g = by_code(h, pilot)
+    finish(h, g)
+    h.wait_for_function("document.getElementById('multi').textContent.includes('odottaa')")
+    relay = pilot[1].relay
+    original, lost = relay.message, []
+
+    def message(room, me, text):
+        if text != '_ping' and me == room['host'] and (lost or json.loads(text)['t'] == 'kr'):
+            lost.append(1)
+            return
+        original(room, me, text)
+    relay.message = message
+    h.evaluate("window.starts = 0; AiPelitRooms.on('start', () => starts++); void 0")
+    h.tap('#multi')
+    h.wait_for_function("inRound() && phase === 'count'")
+    assert lost
+    relay.drop(h)
+    h.wait_for_function('!AiPelitRooms.connected')
+    relay.message = original
+    relay.back(h)
+    g.wait_for_function("inRound() && !AiPelitRooms.watching && phase === 'count' && player.name === 'Testib'")
+    assert h.evaluate("starts === 1 && player.name === 'Testia' && phase === 'count'")
+    assert h.evaluate('AiPelitRooms.round') == g.evaluate('AiPelitRooms.round')

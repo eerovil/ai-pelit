@@ -37,6 +37,13 @@ in sight sees is a fan on the ground (the seeker's is red). The camera comes clo
 between it and the player. While the 3D loads the phone says so and nobody walks; if it cannot start or is
 lost, a round alone pauses, and a tap goes back to the menu.
 
+v16 (#988) lets friends watch a solo round and play from the next one (`watch.js`). The player's phone sends
+what its screen shows, not the round: a hider behind a wall, outside the picture or deep in a bush has no place
+in the message (`pictured()`), nor has anyone while the player counts with eyes shut, and steps heard outside
+the picture send only their direction. The watcher's phone runs no rules; it draws those figures with the same
+`draw()` and the camera as far back as the player's. The private room beside a solo round is no round with
+friends: ask `inRound()` and `hosting()`, never `R.inRoom` or `R.isHost`, before room messages or room rules.
+
 ```mermaid
 flowchart TD
   L0[Valitse leikki: Kirkkis, Piilosta tai Hippa] --> K0
