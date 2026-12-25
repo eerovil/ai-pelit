@@ -4991,3 +4991,42 @@ def test_v52_view(page):
     assert close < scales[5] < scales[6] < 1
     assert scales[7:9]==[1,1]
     assert scales[9]==pytest.approx(close)
+
+
+def test_v52_camp_stop(page):
+    start(page)
+    page.evaluate("""()=>{
+      window.HOLD=true;
+      player.h.lvl=2; Saga.derive(player.h);
+      WorldLink.receive(structuredClone(sim.snapshot(player)));
+      const h=game.heroes[0];
+      game.foes=[]; game.shots=[]; msgT=0;
+      h.path.danger=false;
+      window.stopAtFire=()=>{
+        Object.assign(h,Land.point({area:'korpi',x:mid(9),z:mid(13)}));
+        if(!Saga.camp(game,h)) throw Error('missing camp');
+        Satchel.refresh(.1,true);
+      };
+      Satchel.refresh(.1,true); Satchel.refresh(4,true);
+      Satchel.refresh(3.1,true);
+      stick={x:20,y:90,x0:10,y0:90};
+      stopAtFire();
+      $('points').click();
+    }""")
+    assert page.evaluate("!!stick && mode==='play' && $('lesson').hidden && $('hint').hidden")
+    page.evaluate('stick=null; stopAtFire()')
+    assert page.is_visible('#hint') and page.inner_text('#hint')=='Valitse taito'
+    page.evaluate("""()=>{
+      Satchel.refresh(3.1,true);
+      stick={x:20,y:90,x0:10,y0:90};stopAtFire();
+      stick=null;stopAtFire()
+    }""")
+    assert not page.is_visible('#hint')
+    page.tap('#points')
+    page.evaluate("""()=>{
+      const b=buttons().find(x=>x.id==='hit');
+      for(const type of ['pointerdown','pointerup'])
+        c.dispatchEvent(new PointerEvent(type,{pointerId:5,clientX:b.x,clientY:b.y}));
+    }""")
+    assert not page.is_visible('#lesson')
+    assert not any(page.evaluate('player.h.path.skills'))
