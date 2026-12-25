@@ -174,6 +174,10 @@ def test_a_friends_aim_glides_between_the_spots_heard(golf_phones,puller):
         host.evaluate("round.turn=1;round.seq++;sendState();askDraw()")
         guest.wait_for_function('round.turn===1&&mine()')
     aimer,watcher=(host,guest) if puller=='host' else (guest,host)
+    # Clearing the opening notice sends a state and redraws even a stationary aim.
+    # Observe the glide and idle frames only after both phones have that update.
+    for phone in (host,guest):
+        phone.wait_for_function("!round.notice")
     watcher.evaluate("""window.lines=[];window.heard=[];const d=drawAimLine;drawAimLine=(x,y,a,q)=>{lines.push(q);d(x,y,a,q)};
       const h=heardAim;heardAim=a=>{if(a&&a.p>0)heard.push(a.p);h(a)}""")
     aimer.mouse.move(180,370);aimer.mouse.down()
