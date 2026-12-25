@@ -40,7 +40,7 @@ window.THREE_LIB.then(T => {
     tuonela:{fog:'#201336',sky:'#dcf5ff',low:'#996899',sun:'#ffe2ae',s:1.55,h:1.4,snow:'#508187',path:'#c09a79'},
     pohjola:{fog:'#151638',sky:'#b6caff',low:'#9276ac',sun:'#d3eaff',s:1.55,h:1.45,snow:'#60749b',path:'#b1919e'},
     kyla: { fog: '#c3d0e2', sky: '#f4f7ff', low: '#aab6cc', sun: '#ffe9cf', s: 1.9, h: 1.7, snow: '#dfe8f4', path: '#a08a6e' },
-    metsa: { fog: '#8fa6c2', sky: '#d6e4fb', low: '#8297b2', sun: '#eef2ff', s: 1.7, h: 1.6, snow: '#d3dfed', path: '#8b8676' },
+    metsa: { fog: '#8fa6c2', sky: '#d6e4fb', low: '#8297b2', sun: '#eef2ff', s: 1.7, h: 1.6, snow: '#d3dfed', path: '#ac9b8c' },
     korpi: { fog: '#4a5470', sky: '#c3cbe6', low: '#6a7690', sun: '#dfe0ff', s: 1.5, h: 1.45, snow: '#a9b6c6', path: '#6b6660' },
   };
 
@@ -342,7 +342,7 @@ window.THREE_LIB.then(T => {
           woodland:zone==="metsa",
           grove:chapter===13,lake:chapter===11 || chapter===12, flat:zone==='3:maki', dead:chapter===4,
           snow:new T.Color(look?.snow || (zone.includes(':')?'#96cacc':LOOK[zone].snow)),
-          path:new T.Color(look?.path || L.path),
+          path:new T.Color(zone==='metsa'?LOOK.metsa.path:look?.path || L.path),
           ice:new T.Color(chapter===6?'#08728a':chapter===4?'#291d4b':chapter===3?'#0c1735':'#174667')
         });
       }
@@ -368,7 +368,11 @@ window.THREE_LIB.then(T => {
         ice.copy(palette.dead && Math.sin(4*z+Math.sin(2*x))>.75?stripe:palette.ice);
       }
       const n = hash(Math.round(x * 3), Math.round(z * 3));
-      C.copy(snow).lerp(path, a / 4 * (0.65 + n * 0.35)).lerp(ice, b / 4).lerp(moss, t / 4 * 0.45).multiplyScalar(0.93 + n * 0.09);
+      const woodland=palette?.woodland || id==='metsa';
+      // Concentrate snow along the edge and leave packed streaks in the track.
+      const packed=woodland && a ? .28*ease(Math.sin(x*3.1+Math.sin(z*1.6))+.3*n) : 0;
+      const trailMix=woodland ? ease(a/4)*(.93-packed) : a/4*(.65+n*.35);
+      C.copy(snow).lerp(path,trailMix).lerp(ice, b / 4).lerp(moss, t / 4 * 0.45).multiplyScalar(0.93 + n * 0.09);
       if(palette?.woodland && !a && !b) {
         const bank=Math.sin(.69*x+.29*z+Math.sin(z*.53))+.68*Math.sin(z*.77-x*.32);
         C.lerp(ice,.19*ease((bank+.6)*.52));
@@ -638,6 +642,7 @@ window.THREE_LIB.then(T => {
   // Three visible jobs per region. Reuse actors and gold markers on chapter changes.
   const helpers=Object.values(FOLK).slice(-3).map(style=>{
     const actor=shade(make(style));
+    actor.helper=true;
     const mark=new T.Mesh(new T.OctahedronGeometry(.23),new T.MeshBasicMaterial({color:0xffd24b}));
     scene.add(actor,mark);
     return {actor,mark};
@@ -714,10 +719,12 @@ window.THREE_LIB.then(T => {
     const p=model.facing??={};
     const {x,z}=model.position;
     if(!Number.isFinite(a)) a=p.yaw??model.rotation.y;
-    const reset=p.frame!==drawing-1 || Math.hypot(x-p.x,z-p.z)>3;
+    const reset=p.frame!==drawing-1 || Math.hypot(x-p.x,z-p.z)>3 ||
+      (model.helper && (x!==p.x || z!==p.z));
     if(reset || immediate) {
       p.yaw=a; p.left=0;
       if(reset) model.motion=null;
+      if(reset && model===hero) samples.length=0;
     } else {
       const diff=a-p.yaw;
       const delta=Math.atan2(Math.sin(diff),Math.cos(diff));
@@ -1050,7 +1057,7 @@ window.THREE_LIB.then(T => {
     recoil(b,f,dt);
     b.visible=true;
     const wind=f.st==='wind'?ease(1-f.t/f.t0):0;
-    const wolf=f.kind==='susi', act=f.st==='act', stun=f.st==='stun';
+    const elk=f.kind==='hirvi', wolf=f.kind==='susi' || KIND[f.kind].ai==='susi', act=f.st==='act', stun=f.st==='stun';
     const mix=1-Math.exp(-17*dt), beat=Math.sin(t*3+f.x0);
     if(u.wings) {
       const queen=f.kind==='louhi';
@@ -1067,17 +1074,23 @@ window.THREE_LIB.then(T => {
         wing.rotation.y=side*(queen?.14:wind*.95);
       });
     }
-    const rock=stun?.25+.05*beat:act?(wolf?-.32:.18):
-      (wolf?.29:-.21)*wind+.025*beat;
-    u.body.rotation.x+=(rock-u.body.rotation.x)*mix;
+    const crash=elk && stun?1-ease((2.4-f.t)/.26):0;
+    const dazed=elk && stun?ease(f.t/.2):0;
+    const recoilPose=wolf && u.contact?1-ease(u.contact.age/.21):0;
+    const rock=elk && stun?.34*dazed+.23*crash:stun?.25+.05*beat:act?(wolf?-.32:.18):
+      (wolf?.37:-.21)*wind+.025*beat;
+    if(elk) u.body.rotation.z+=(.14*dazed*Math.sin(t*5)-u.body.rotation.z)*mix;
+    if(wolf) u.body.position.z+=(-.28*wind-.25*recoilPose-u.body.position.z)*mix;
+    u.body.rotation.x+=(rock-.38*recoilPose-u.body.rotation.x)*mix;
     if(u.crack) u.crack.visible=stun;
-    const rise=(u.crack && stun?-.88:0)+(wolf && act?.19:0)-.14*wind+.03*beat+.07*Math.abs(Math.sin(u.walk));
+    const rise=(u.crack && stun?-.88:0)+(wolf && act?.19:0)-(wolf?.23:.14)*wind-.19*crash+.03*beat+.07*Math.abs(Math.sin(u.walk));
     u.body.position.y+=(rise-u.body.position.y)*mix;
-    u.body.scale.y+=((1-.09*wind+(act?.05:0))-u.body.scale.y)*mix;
+    u.body.scale.y+=((1-(wolf?.23:.09)*wind-.14*crash+(act?.05:0))-u.body.scale.y)*mix;
     u.legs.forEach((leg,i)=>{
       const step=Math.sin(u.walk)*(i===0 || i===3?1:-1);
       const swing=wolf && act?(i<2?-.96:.87):step*Math.min(.59,gone/Math.max(.001,dt)*.18);
       leg.rotation.x+=(swing-leg.rotation.x)*mix;
+      if(wolf) leg.rotation.z=(i%2?1:-1)*.52*wind;
     });
   }
 
@@ -1085,6 +1098,8 @@ window.THREE_LIB.then(T => {
   const pool = (n, mk) => Array.from({ length: n }, () => { const m = mk(); m.visible = false; scene.add(m); return m; });
   const flat = (geo, color, op) => layer(new T.Mesh(geo, new T.MeshBasicMaterial({ color, transparent: true, opacity: op, depthWrite: false })), 2);
   const disc = new T.CircleGeometry(1, 32).rotateX(-Math.PI / 2), lane = new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).translate(0, 0, 0.5);
+  const charging=flat(lane,'#ed3328',.21);
+  scene.add(charging);
   const discs = pool(4, () => flat(disc, '#ff4b3e', 0.35)), fills = pool(4, () => flat(disc, '#ff4b3e', 0.35)), lanes = pool(4, () => flat(lane, '#ff4b3e', 0.35));
   // One merged mesh per target. The field only shows the next cut.
   const wheat=join(Array.from({length:7},(_,i)=>{
@@ -1616,7 +1631,20 @@ window.THREE_LIB.then(T => {
       if(!r) o.visible=false;
     }
   }
+  G3D.elkFalling=()=>{
+    for(const b of beasts.values()){
+      const fall=b.userData.fall;
+      if(fall?.kind!=='hirvi' || fall.age>=.4) continue;
+      const p=G3D.project(b.position.x,1,b.position.z);
+      if(p && p[0]>=0 && p[0]<vw && p[1]>=0 && p[1]<vh) return true;
+    }
+    return false;
+  };
   G3D.motion=()=>({
+    charge:charging.visible?charging.scale.z:0,
+    friends:friends.map(o=>o.rotation.y),
+    foes:[...beasts.values()].map(o=>[o.facing?.yaw,o.userData.body.rotation.x,o.userData.body.position.z]),
+    ribbon:trail.visible?trailGeo.drawRange.count:0,
     shadowCount,heading:hero.rotation.y,x:hero.position.x,run:hero.motion?.speed,arrow:arrows[0].position.x,
     chimneys:smoke.count/6,plume:smoke.instanceMatrix.array[13],
     contacts:[...beasts].filter(([,b])=>b.userData.contact).map(([id])=>id),
@@ -1641,9 +1669,9 @@ window.THREE_LIB.then(T => {
       if(b?.userData.fall) return;
       if(b) {
         b.userData.contact=null;
-        b.userData.fall={age:0,a:b.rotation.y,scale:b.scale.x};
+        b.userData.fall={kind:a,age:0,a:b.rotation.y,scale:b.scale.x};
       }
-      burst(x,.5,z,a==='hirvi'?36:10,a==='halla'?'#9aeaff':'#7795bb',a==='hirvi'?6:3);
+      burst(x,.5,z,a==='hirvi'?36:10,a==='hirvi'?'#b78052':a==='halla'?'#9aeaff':'#7795bb',a==='hirvi'?6:3);
     }
     else if (k === 'slam') { ring(x, z, a, '#ffd9a0'); burst(x, 0.2, z, 16, '#e6eefb', 5); shake = 0.3; }
     else if (k === 'blast') { ring(x, z, 1.9, '#ff9a3c'); burst(x, 0.8, z, 16, '#ff9a3c', 5); }
@@ -1679,7 +1707,6 @@ window.THREE_LIB.then(T => {
     drawing++;
     elapsed=dt;
     if(viewGame!==g || viewGeneration!==g.generation) {
-      drawing++;
       viewGame=g; viewGeneration=g.generation;
       G3D.resetCombat();
     }
@@ -1815,9 +1842,15 @@ window.THREE_LIB.then(T => {
         o.scale.y=grain && h.cut?1.7:1;
       }
     }
-    danger.visible=blade.visible=false;
+    charging.visible=danger.visible=blade.visible=false;
     let di = 0, li = 0;
     for (const f of g.foes) {
+      if(f.kind==='hirvi' && f.st==='act' && f.move==='charge' && f.t>0) {
+        charging.visible=true;
+        charging.position.set(f.x,.08,f.z);
+        charging.rotation.y=Math.atan2(f.dx,f.dz);
+        charging.scale.set(2.8,1,elkPath(g,f,14*f.t).length);
+      }
       if (f.st !== 'wind') continue;
       if(f.kind==='tonttu') {
         for(const [i,o] of [danger,blade].entries()) {

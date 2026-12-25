@@ -301,6 +301,9 @@ PLAY = "async ([until, limit]) => {" + TOOLS + r"""
       continue;
     }
     if (mode === 'talk') { said.push(document.getElementById('words').textContent); up('talk'); continue; }
+    if (mode === 'card' && $('card').style.opacity==='0') {
+      G3D.draw(game,1/60,performance.now()); hud(1/60); continue;
+    }
     if (mode === 'card') { said.push(document.getElementById('cardText').textContent); up('card'); continue; }
     const b = brain(game), was = game.down;
     if (b.mx || b.mz) { if (!stick) send('pointerdown', 1, 90, H - 180); send('pointermove', 1, stick.x0 + b.mx * STICK, stick.y0 + b.mz * STICK); } else if (stick) send('pointerup', 1, stick.x, stick.y);
@@ -3341,3 +3344,84 @@ def test_walk_between_ticks_and_turn(page):
     assert -1.57 < turn[0][2] < 0 and abs(turn[4][2]) < 1
     assert abs(turn[-1][2]-turn[-1][1]) < .001
     assert not page.errors
+
+
+def test_elk_charge_and_fall_before_card(page):
+    start(page)
+    got = page.evaluate("""()=>{
+      window.HOLD=true;
+      const h=game.heroes[0], f=newFoe('hirvi',h.x,h.z-2,1);
+      Object.assign(f,{life:'elk',st:'act',move:'charge',dx:0,dz:1,t:.1});
+      game.foes=[f];
+      let time=performance.now();
+      const draw=()=>{G3D.draw(game,.04,time+=40);hud(.04);return G3D.motion()};
+      const lane=draw().charge;
+      f.st='rest';
+      const stop=draw().charge;
+      f.st='stun'; f.t=2.4;
+      for(let i=0;i<8;i++)draw();
+      const bent=draw().foes[0][1];
+      for(let i=5;i>=0;i--){f.t=i*.04;draw()}
+      const up=draw().foes[0][1];
+      game.foes=[];
+      game.fx=[['name'],['fell',f.x,f.z,f.kind,f.life]];
+      happened();
+      const card=$('card');
+      const hidden=card.style.opacity;
+      lineT=-1000;card.dispatchEvent(new PointerEvent('pointerup'));
+      const early=mode;
+      for(let i=0;i<12;i++) draw();
+      return {lane,stop,bent,up,early,hidden,visible:getComputedStyle(card).opacity,mode};
+    }""")
+    assert 0 < got["lane"] <= 1.401 and got["stop"] == 0
+    assert got["bent"] > .3 and got["up"] < .12
+    assert got["early"] == got["mode"] == "card"
+    assert got["hidden"] == "0" and got["visible"] == "1"
+
+
+def test_companions_ribbon_and_damage_spacing(page):
+    start(page)
+    got = page.evaluate("""()=>{
+      window.HOLD=true;
+      let time=performance.now();
+      const draw=()=>{G3D.draw(game,.02,time+=20);return G3D.motion()};
+      const h=game.heroes[0], other={...h,id:'b',outfit:'haalari',x:h.x+1,a:3,sword:true,name:''};
+      const f=Object.assign(newFoe('susi',h.x,h.z-2,1),{life:'wolf',a:3});
+      game.sword=true; game.others=[other]; game.foes=[f];
+      draw();
+      other.a=f.a=-3;
+      const mid=draw();
+      f.st='wind'; f.t=.01; f.t0=.5; f.dx=1; f.dz=0;
+      other.swing=.25; other.a=0;
+      const attack=draw();
+      for(let i=0;i<6;i++)draw();
+      const crouch=draw().foes[0][2];
+      G3D.fx(['hit',f.x,f.z,20,false,{life:'wolf'}]);
+      const recoil=draw().foes[0][2];
+      const strips=[];
+      for(let i=1;i<=2;i++){
+        h.swingId=i; h.swing=.28; h.a=-1;
+        const first=draw();
+        h.swing=.24;
+        strips.push([first.heading,first.ribbon,draw().ribbon]);
+      }
+      nums=[];game.fx=[11,22,33].map(n=>['hit',h.x,h.z,n,false]);happened();
+      const xs=[],fill=cx.fillText;
+      cx.fillText=(s,x)=>{if(['11','22','33'].includes(s)) xs.push(x)};
+      try { hud(.01) } finally { cx.fillText=fill }
+      const shadows=[];
+      for(let i=0;i<160;i++){
+        G3D.draw(game,.05,time+=50);
+        shadows.push([G3D.info().shadows,G3D.motion().shadowCount]);
+      }
+      return {mid,attack,crouch,recoil,strips,xs,shadows};
+    }""")
+    assert 3 < got['mid']['friends'][0] < 3.3
+    assert 3 < got['mid']['foes'][0][0] < 3.3
+    assert got['attack']['friends'][0] == 0 and got['attack']['foes'][0][0] > 1.56
+    assert got['recoil'] < got['crouch'] < -.2
+    assert got['strips'] == [[-1, 0, 6]] * 2
+    xs = sorted(got['xs'])
+    assert len(xs) == 3 and min(b-a for a,b in zip(xs,xs[1:])) > 20
+    assert all(n == 0 if real else n >= 3 for real,n in got['shadows'])
+    assert not got['shadows'][-1][0]

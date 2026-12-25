@@ -301,10 +301,11 @@ function storyChanged({chapter:previous,q,fire:word,sword}) {
 }
 function cards(list, then) {
   letGo(); mode = 'card'; lines = list; lineAt = 0; afterCard = then || null; lineT = performance.now();
+  $('card').style.opacity=list===NAME_FOUND && G3D.elkFalling?.()?'0':'';
   $('card').hidden = false; $('cardText').textContent = list[0];
 }
 $('card').addEventListener('pointerup', () => {
-  if (mode !== 'card' || performance.now() - lineT < 350) return;
+  if (mode !== 'card' || $('card').style.opacity==='0' || performance.now() - lineT < 350) return;
   lineT = performance.now();
   cue('page',.34,'valinta',.84);
   if (++lineAt < lines.length) { $('cardText').textContent = lines[lineAt]; return; }
@@ -432,17 +433,19 @@ function storyArrow(g,lo,previous,dt,door) {
 // The warning follows terrain, not players. A hero in the way can still stop the charge.
 // The aim often stays fixed through several snapshots. Never reuse across lives or maps.
 let lastElkLane;
-function elkPath(g,f) {
-  const prev=lastElkLane;
+function elkPath(g,f,remaining=null) {
+  const limit=remaining===null?26:Math.min(26,remaining);
+  const prev=remaining===null && lastElkLane;
   if(prev && prev.life===f.life && prev.generation===g.generation && prev.area===g.area &&
      prev.x===f.x && prev.z===f.z && prev.dx===f.dx && prev.dz===f.dz) return prev.path;
-  const probe={...f}, step=14/60, path={length:26};
+  const probe={...f}, step=14/60, path={length:limit};
   let straight=true;
-  for(let i=0;i*step<26;i++) {
+  for(let i=0;i*step<limit;i++) {
     const x=probe.x,z=probe.z;
     const bump=walk(g,probe,f.dx*step,f.dz*step,KIND.hirvi.r*.8);
     if(!bump) continue;
     if(straight) path.length=Math.max(.1,i*step);
+    if(remaining!==null) break;
     straight=false;
     if(Math.hypot(probe.x-x,probe.z-z)<step*.75) {
       // Only mark a known forest edge, never an unloaded block.
@@ -458,7 +461,7 @@ function elkPath(g,f) {
       break;
     }
   }
-  if(straight || path.tree) lastElkLane={life:f.life,generation:g.generation,area:g.area,
+  if(remaining===null && (straight || path.tree)) lastElkLane={life:f.life,generation:g.generation,area:g.area,
     x:f.x,z:f.z,dx:f.dx,dz:f.dz,path};
   return path;
 }
@@ -516,6 +519,10 @@ let lastStoryArrow;
 function hud(dt) {
   cx.setTransform(DPR, 0, 0, DPR, 0, 0); cx.clearRect(0, 0, W, H);
   if (G3D.failed) { text('Tämä puhelin ei osaa piirtää 3D:tä.', W / 2, H / 2, 17, '#fff', 'center'); return; }
+  if(mode==='card' && $('card').style.opacity==='0' && !G3D.elkFalling()) {
+    $('card').style.opacity='';
+    lineT=performance.now();
+  }
   if (mode === 'menu' || mode === 'card') return;
   const h = game.heroes[0], top = SAFE.t + 16, bw = Math.min(190, W - SAFE.l - SAFE.r - 246), bx = SAFE.l + 80;
   bar(bx, top, bw, 13, h.hp / h.maxHp, h.hp / h.maxHp > 0.3 ? '#e2475a' : '#ff8a3c');
@@ -597,7 +604,29 @@ function hud(dt) {
     bar(center - w / 2, y, w, 9, boss.hp / boss.maxHp, boss.st === 'stun' ? '#ffd45a' : '#58c98f');
   }
   nums = nums.filter(n => (n.t -= dt) > 0);
-  for (const n of nums) { const q = G3D.project(n.x, 2 + (0.8 - n.t) * 1.6, n.z); if (q) { cx.globalAlpha = Math.min(1, n.t * 3); if(n.bark) barkShield(q[0],q[1]); text(n.s, q[0], q[1], 17, n.c, 'center', 800); cx.globalAlpha = 1; } }
+  const labels=[];
+  for(const n of nums) {
+    const q=G3D.project(n.x,2+(.8-n.t)*1.6,n.z);
+    if(!q || q[0]<0 || q[0]>W) continue;
+    cx.font='800 17px system-ui,sans-serif';
+    const r=Math.max(n.bark?19:0,cx.measureText(n.s).width/2+4);
+    let x,y=q[1];
+    // Try the closest free side first, then move up a row at a busy edge.
+    for(;;y-=40) {
+      const row=labels.filter(l=>Math.abs(l.y-y)<(n.bark || l.bark?38:23));
+      const choices=[clamp(q[0],r,W-r)];
+      for(const l of row) choices.push(l.x+l.r+r,l.x-l.r-r);
+      choices.sort((a,b)=>Math.abs(a-q[0])-Math.abs(b-q[0]));
+      x=choices.find(v=>v>=r && v<=W-r && row.every(l=>Math.abs(v-l.x)>=r+l.r-.01));
+      if(x!==undefined || !row.length) break;
+    }
+    if(x===undefined) continue;
+    labels.push({x,y,r,bark:n.bark});
+    cx.globalAlpha=Math.min(1,n.t*3);
+    if(n.bark) barkShield(x,y);
+    text(n.s,x,y,17,n.c,'center',800);
+    cx.globalAlpha=1;
+  }
   if (msgT > 0) { msgT -= dt; cx.globalAlpha = Math.min(1, msgT * 2); let s = 21; cx.font = `800 ${s}px system-ui,sans-serif`; while (s > 13 && cx.measureText(msg).width > W - 30) cx.font = `800 ${--s}px system-ui,sans-serif`;
     const lines=[''];
     for(const word of msg.split(' ')) {
