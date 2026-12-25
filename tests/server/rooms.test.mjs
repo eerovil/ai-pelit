@@ -765,11 +765,14 @@ test(game + ' binds an approved join and rejoin to one instance, retires an orph
   guest.approved = H+':'+options.solo;
   assert.ok((await join(A,'B',false,'KISA',{...guest,v:v-1})).refused);
   const a = await join(A,'B',false,'KISA',guest);
-  const picture = {t:'pic',round:options.solo,picture:{phase:'play'}};
-  await room.webSocketMessage(h.server,JSON.stringify({...picture,n:1,to:A}));
+  const picture = {t:'pic',round:options.solo,n:1,picture:{sc:[2,1],b:[0,1]}};
+  await room.webSocketMessage(a.server,JSON.stringify(picture));
+  assert.equal(h.server.last('pic')?.n,undefined);
+  await room.webSocketMessage(h.server,JSON.stringify({...picture,to:A}));
   assert.deepEqual(a.server.last('pic').picture,picture.picture);
-  await room.webSocketMessage(h.server,JSON.stringify({...picture,n:2,pv:4}));
-  assert.equal(a.server.last('pic').pv,4);
+  await room.webSocketMessage(h.server,JSON.stringify({...picture,n:2,picture:{sc:[2,1],b:[1,2]}}));
+  assert.equal(a.server.last('pic').n,2);
+  assert.deepEqual(a.server.last('pic').picture.b,[1,2]);
   const race = {t:'race',round:options.solo,n:1};
   const streamsRace = ['aitajuoksu/17','eukonkanto/5'].includes(game+'/'+v);
   await room.webSocketMessage(a.server,JSON.stringify(race));

@@ -56,12 +56,15 @@
     Kavereiden kanssa 2–6 puhelinta jaetaan kahteen joukkueeseen. Tyhjät paikat pelaa tietokone.</p>
   <p class="help short">3 vs 3, kolme minuuttia. Vasen peukalo juoksuttaa. Syötä antaa kaverille, Laukaise: pidä pohjassa, niin laukaus kovenee. Ilman palloa napit taklaavat.</p>
 </div>
-<script src="../../../rooms.js" data-game="jalkapallo" data-min="2" data-max="6"></script>
+<script src="../../../rooms.js" data-resume-stream data-game="jalkapallo" data-min="2" data-max="6"></script>
 <!-- v3 (#337): aanet-4, without the crowd sounds (applause, shouting, "ooh", the cheer)
      and with the loudest sounds quieter -->
 <!-- v4 (#355): aanet-5, where the sounds Eero found too loud are softer or swapped for softer ones -->
 <script src="../../../lib/aanet-5/aanet.js"></script>
 <script src="../../../lib/sulava-1/sulava.js"></script>
+<script src="../../../lib/pelikaverit-1/menu.js"></script>
+<script src="../../../lib/vuorokaverit-1/view.js"></script>
+<script src="../../../lib/pallokaverit-1/view.js"></script>
 <script>
 'use strict';
 const c = document.getElementById('c'), x = c.getContext('2d');
@@ -577,6 +580,7 @@ function goal(t) {
 function say(wx, wy, s, col) { texts.push({ x: wx, y: wy, s, c: col, t: 0.9 }); }
 
 function update(dt) {
+  if (turnFriends.viewing) return;
   stateT += dt;
   if (!players.length || state === 'menu' || state === 'done' || state === 'room') return;
   netClock();
@@ -633,6 +637,8 @@ function endMatch() {
   save('ottelu', null);
   if (a > b) { wins++; level++; } else if (a < b) losses++; else draws++;
   save('taso', level); save('voitot', wins); save('haviot', losses); save('tasapelit', draws);
+  turnFriends.finish('Tulos: ' + score.join('–'));
+  turnFriends.release();
   showMenu(a > b ? 'Voitit ' + a + '–' + b + '! 🏆' : a < b ? 'Hävisit ' + a + '–' + b : 'Tasapeli ' + a + '–' + b, a > b ? 'win' : a < b ? 'lose' : 'draw');
 }
 
@@ -883,8 +889,53 @@ function finish(m) {
   R.backToRoom((a > b ? 'Voitto ' : a < b ? 'Häviö ' : 'Tasapeli ') + a + '–' + b + (a > b ? '! 🏆' : ''), a > b ? 'win' : a < b ? 'lose' : '');
 }
 
+// The private picture uses the host's solo layout, never the viewer's preferences.
+let watchedLevel;
+const turnFriends = installBallFriends({
+  playing: () => !['menu','room','done'].includes(state),
+  buttons: ['go', 'resume', 'multi'],
+  release() {
+    for (const id in held) delete held[id];
+    stick.id = null; stick.dx = stick.dy = 0;
+    input.jx = input.jy = 0; input.shootT = -1;
+    const k = myCtrl();
+    if (k) k.input = newInput();
+  },
+  capture: () => ({ ...snapshot(), phase: state, time: stateT, lv: level, shake,
+    cl: clock, kickoffTeam, marker: players.indexOf(myPlayer()),
+    velocity: players.map(p => [p.vx, p.vy]) }),
+  valid(s, numbers, index) {
+    return ['kickoff','play','goal','full','done'].includes(s.st) &&
+      Number.isFinite(s.cl) && s.cl >= 0 && index(s.kickoffTeam, 2) &&
+      (s.o === -1 || index(s.o, 6)) && (s.st !== 'kickoff' || s.o >= 0) &&
+      (s.marker === -1 || index(s.marker, 3)) &&
+      s.p.length === 6 && s.p.every(q => numbers(q, 6)) &&
+      Array.isArray(s.velocity) && s.velocity.length === 6 && s.velocity.every(q => numbers(q, 2)) &&
+      (s.st === 'goal' ? index(s.m?.t, 2) && typeof s.m.who === 'string' &&
+        typeof s.m.by === 'string' : s.st === 'full' || s.st === 'done' ? s.m?.t === -1 : s.m === null);
+  },
+  draw(s, reset) {
+    if (reset) {
+      players = [...MATES, ...FOE_NAMES].map((name, i) => player(i < 3 ? 0 : 1, i % 3, name, ROOM_LEVEL));
+      ball = {}; ctrls = []; myTeam = 0; view = 1;
+    }
+    clock = s.cl; kickoffTeam = s.kickoffTeam; owner = players[s.o] || null;
+    [ball.x, ball.y, ball.z, ball.vx, ball.vy] = s.b;
+    players.forEach((p, i) => {
+      [p.x, p.y, p.fx, p.fy, p.kicks, p.lunge] = s.p[i];
+      [p.vx, p.vy] = s.velocity[i];
+      p.ctl = i === s.marker ? 'me' : '';
+    });
+    state = s.st; stateT = s.time; pauseT = s.pt; watchedLevel = s.lv;
+    score = s.sc; msg = s.m; shake = s.shake;
+    texts = s.tx.map(([x, y, s, c, t]) => ({x, y, s, c, t}));
+    return [...players, ball];
+  }
+});
+
 R.on('start', s => {
   menu.classList.add('hidden');
+  if (turnFriends.viewing) { state = 'room'; return; }
   // A finished match sent to a phone that missed its end: the end itself comes next.
   if (s.over) { net.round = s.round; state = 'room'; return; }
   // A guest waits for the host's setup; the same round again (a reconnect) carries on as it is.
@@ -895,6 +946,7 @@ R.on('start', s => {
   begin();
 });
 R.on('message', (m, from) => {
+  if (R.watchingSolo || R.soloSession) return;
   if (R.isHost) {
     if (m.round !== net.round) return;
     const k = ctrls.find(q => q.id === from && !q.away);
@@ -966,6 +1018,7 @@ function act(what, pw) {
 // A touch's place on the canvas.
 const at = e => [e.clientX - box.left, e.clientY - box.top];
 c.addEventListener('pointerdown', e => {
+  if (turnFriends.viewing) return;
   unlock();
   e.preventDefault();
   if (state !== 'play' && state !== 'kickoff' && state !== 'goal') return;
@@ -1097,7 +1150,7 @@ function drawBall() {
 }
 function teamName(t) {
   if (net.on) return t === 0 ? 'Siniset' : 'Punaiset';
-  return t === myTeam ? 'Te' : foeName(level);
+  return t === myTeam ? 'Te' : foeName(turnFriends.viewing ? watchedLevel : level);
 }
 function clockText() { const s = Math.ceil(clock); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
 function drawHud() {
@@ -1162,7 +1215,7 @@ function drawMessages() {
   } else if (state === 'full') {
     x.font = '900 30px system-ui'; x.strokeText('Loppuvihellys', W / 2, cy); x.fillStyle = '#fff'; x.fillText('Loppuvihellys', W / 2, cy);
   } else if (state === 'kickoff') {
-    const s = owner && owner.ctl === myId() ? 'Aloitus: syötä tai lähde juoksemaan' : 'Aloitus';
+    const s = !turnFriends.viewing && owner && owner.ctl === myId() ? 'Aloitus: syötä tai lähde juoksemaan' : 'Aloitus';
     x.font = '800 18px system-ui'; x.strokeText(s, W / 2, cy, W - 20); x.fillStyle = '#fff'; x.fillText(s, W / 2, cy, W - 20);
   }
 }
@@ -1176,20 +1229,28 @@ function draw() {
   for (const p of players.slice().sort((a, b) => P(a.x, a.y)[1] - P(b.x, b.y)[1])) drawPlayer(p);
   drawBall();
   x.restore();
-  drawHud(); drawMessages(); drawControls();
+  drawHud(); drawMessages(); if (!turnFriends.viewing) drawControls();
 }
 
 let prev = 0;
 function loop(t) {
   const dt = Math.min(0.05, (t - prev) / 1000 || 0); prev = t;
-  update(dt);
-  if (ball && players.length) follow(dt);
-  draw();
+  if (turnFriends.viewing) turnFriends.paint(() => { follow(1); draw(); });
+  else {
+    update(dt);
+    if (ball && players.length) follow(dt);
+    draw();
+  }
   requestAnimationFrame(loop);
 }
 
 // ---------- Menu ----------
+function resumable(m) {
+  return m && m.lv === level && Number.isFinite(m.cl) && m.cl > 0 && Array.isArray(m.sc) &&
+    m.sc.length === 2 && m.sc.every(v => Number.isSafeInteger(v) && v >= 0);
+}
 function showMenu(result, cls) {
+  document.getElementById('go').textContent = result ? 'Pelaa uudelleen' : 'Pelaa yksin';
   const r = document.getElementById('result');
   r.textContent = result || ''; r.className = cls || '';
   document.getElementById('foe').textContent = 'Taso ' + level + ': vastassa ' + foeName(level);
@@ -1198,16 +1259,23 @@ function showMenu(result, cls) {
     (f ? ' · Kavereita vastaan ' + friends.voitot + '–' + (friends.tasapelit || 0) + '–' + friends.haviot : '');
   // A match left unfinished can be carried on.
   const m = load('ottelu', null), res = document.getElementById('resume');
-  res.hidden = !(m && m.lv === level && m.cl > 0);
+  res.hidden = !resumable(m);
   if (!res.hidden) res.textContent = 'Jatka ottelua ' + m.sc[0] + '–' + m.sc[1] + ' (' + Math.floor(m.cl / 60) + ':' + String(m.cl % 60).padStart(2, '0') + ')';
   menu.classList.remove('hidden');
 }
 function roomNote() {
   if (R.inRoom) R.note('Puhelimet jaetaan vuorotellen siniseen ja punaiseen joukkueeseen. Tyhjät paikat pelaa tietokone.');
 }
-document.getElementById('go').addEventListener('click', () => { unlock(); save('ottelu', null); newMatch(); });
-document.getElementById('resume').addEventListener('click', () => { unlock(); newMatch(load('ottelu', null)); });
-document.getElementById('multi').addEventListener('click', () => { unlock(); R.open(); roomNote(); });
+document.getElementById('go').addEventListener('click', () => { unlock(); turnFriends.start(() => { save('ottelu', null); newMatch(); }); });
+document.getElementById('resume').addEventListener('click', () => {
+  unlock();
+  turnFriends.start(() => {
+    const m = load('ottelu', null);
+    if (!resumable(m)) { showMenu(); return false; }
+    newMatch(m);
+  });
+});
+document.getElementById('multi').addEventListener('click', () => { unlock(); turnFriends.room(); roomNote(); });
 R.on('peers', roomNote);
 showMenu();
 requestAnimationFrame(loop);
