@@ -62,7 +62,6 @@ const Satchel=(()=>{
   }
   // A snapshot, rotation or threat can change the choice between down and up.
   function bind(button,act) {
-
     button.onpointerdown=e=>{
       released=null;
       if(press || e.button!==0 || performance.now()<nextTap || !safeNow(game.heroes[0])) return;
@@ -77,7 +76,7 @@ const Satchel=(()=>{
       const p=press;
       if(p?.id!==e.pointerId || p.button!==button) return;
       press=released=null;
-      if(p.rev!==game.rev || p.generation!==game.generation || !safeNow(game.heroes[0]) ||
+      if(Math.hypot(e.clientX-p.x,e.clientY-p.y)>12 || p.rev!==game.rev || p.generation!==game.generation || !safeNow(game.heroes[0]) ||
           !button.contains(document.elementFromPoint(e.clientX,e.clientY))) return;
       released=p;
     };
@@ -112,10 +111,10 @@ const Satchel=(()=>{
   }
   let choice=null;
   const presented=new Set();
-  let active, folded, light, elapsed, baseline=true;
+  let activeFind, folded, light, elapsed, baseline=true;
   function fold() {
-    if(active!=null) folded=active;
-    active=null;
+    if(activeFind!=null) folded=activeFind;
+    activeFind=null;
     treasure.hidden=true;
     light?.remove();
     light=null;
@@ -131,7 +130,7 @@ const Satchel=(()=>{
     const rank=first?2:shown;
     const growth='Taso '+rank+' · Elämä +'+(hpAt(rank)-hpAt(rank-1))+' · Vahinko +'+(dmgAt(rank)-dmgAt(rank-1));
     picks.replaceChildren();
-    binding=rev;
+    binding=[rev,game.generation,Saga.kind(b),points].join();
     lesson.hidden=$('gain').hidden=false;
     lesson.classList.toggle('first',!!first);
     remaining=first?Infinity:4;
@@ -173,7 +172,7 @@ const Satchel=(()=>{
       shown=2;
     }
     level=next;
-    if(choice && (next<2 || b.skills.some(Boolean))) {
+    if(choice && (!Saga.left(game.heroes[0],'skills') || b.skills.some(Boolean))) {
       choice=null;
       if(picks.childElementCount) dismiss();
     }
@@ -225,7 +224,7 @@ const Satchel=(()=>{
     panel.hidden=false;
     refresh();
     if(i===1 && folded!=null && !game.heroes[0].path.trial) {
-      const b=game.heroes[0].path, id=b.offer?.id??folded;
+      const b=game.heroes[0].path, id=folded;
       folded=null;
       const at=b.offer?.id===id?'offer':b.bag.findIndex(x=>x.id===id && x.new);
       if(unique(b,id) && at!==-1) main.querySelector('[data-act="'+(at==='offer'?at:'item'+at)+'"]')?.click();
@@ -274,22 +273,22 @@ const Satchel=(()=>{
   function showFind(h,safe,dt) {
     const b=h.path, offer=b.offer;
     const i=offer?-1:b.bag.findIndex(x=>x.new && (x.rare===2 || firstFind && x.id===1) &&
-      (active===x.id || !presented.has(x.id)) && unique(b,x.id));
+      (activeFind===x.id || !presented.has(x.id)) && unique(b,x.id));
     const x=offer || b.bag[i];
-    if(active!=null && (!safe || active!==x?.id || b.trial || b.refund || (elapsed+=dt)>=4)) fold();
+    if(activeFind!=null && (!safe || activeFind!==x?.id || b.trial || b.refund || (elapsed+=dt)>=4)) fold();
     if(b.renewed && safe) {
       say('Reppu uudistui. Vanhat varusteet on poistettu.',4);
       WorldLink.choose('renewed');
       return;
     }
     if(!safe || !x || b.trial || b.refund || !unique(b,x.id)) {
-      if(active!=null) fold();
+      if(activeFind!=null) fold();
       return;
     }
-    if(active==null) {
+    if(activeFind==null) {
       if(presented.has(x.id)) return;
       presented.add(x.id);
-      active=x.id;
+      activeFind=x.id;
       elapsed=0;
       treasure.hidden=false;
       sfx('kello',.19,1.35);
@@ -312,7 +311,7 @@ const Satchel=(()=>{
         const path=game.heroes[0].path;
         if(rev!==game.rev || treasure.hidden || !unique(path,x.id) || path.trial || path.refund ||
             (offer?path.offer:path.bag[i])?.id!==x.id) return;
-        fold(); folded=null;
+        fold();
         click();
       });
       treasure.append(el);
@@ -326,7 +325,7 @@ const Satchel=(()=>{
       make('small','Löytö: '+next);
     }
     make('button',offer?'Valitse':x.slot?'Pue':'Kokeile',()=>{
-      if(offer) { $('bag').click(); main.querySelector('[data-act=offer]')?.click(); }
+      if(offer) $('bag').click();
       else WorldLink.choose((x.slot?'use':'try')+i,rev);
     });
     make('button','Myöhemmin',()=>{
@@ -360,11 +359,11 @@ const Satchel=(()=>{
       scene?story.caption(game)+(offer?'\n'+invitation:''):offer?invitation:nearby && !spotNear(game,h)?'! '+nearby.text+' · Tehtävät':story.caption?.(game)??story.goals[game.q];
 
     const safe=playing && safeNow(h);
-    const overflow=b.offer && unique(b,b.offer.id) && (active===b.offer.id || !presented.has(b.offer.id));
+    const overflow=b.offer && unique(b,b.offer.id) && (activeFind===b.offer.id || !presented.has(b.offer.id));
     const eligible=safe && !b.trial && !b.refund && !overflow;
     if(!lesson.hidden && (!safe || (remaining-=dt)<=0 || overflow ||
         (picks.childElementCount && !eligible))) interrupt();
-    if(!lesson.hidden && picks.childElementCount && binding!==game.rev) showLevel(h,points,skills,true);
+    if(!lesson.hidden && picks.childElementCount && binding!==[game.rev,game.generation,Saga.kind(b),points].join()) showLevel(h,points,skills,true);
     if(lesson.hidden) {
       if(choice?.openings>=4) choice=null;
       if(choice && (!eligible || msgT>0)) choice.calm=0;

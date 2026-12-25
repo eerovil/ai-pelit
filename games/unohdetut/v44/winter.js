@@ -65,7 +65,7 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
   const foliage=solid.clone();
   foliage.onBeforeCompile=shader=>{
     shader.vertexShader='varying float cover;\n'+shader.vertexShader.replace(
-      '#include <color_vertex>', 'vColor = color; cover = instanceColor.r;');
+      '#include <color_vertex>', 'vColor = vec4(color, 1.0); cover = instanceColor.r;');
     shader.fragmentShader='varying float cover;\n'+shader.fragmentShader.replace(
       '#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
       if (cover < 1.0) {

@@ -270,6 +270,7 @@ def open_game(site, context, raw=None, size=None, simulate=True):
     page.add_init_script("Element.prototype.requestFullscreen = () => Promise.resolve()")
     page.errors = []
     page.on("pageerror", lambda e: page.errors.append(str(e)))
+    page.on("console", lambda m: page.errors.append(m.text) if "Shader Error" in m.text else None)
     page.goto(site.url)
     if raw is not None:
         page.evaluate("([k, v]) => localStorage.setItem(k, v)", [KEY + "tallennus", raw])
@@ -3878,8 +3879,8 @@ def test_tree_fade_keeps_shape(page):
       const h=game.heroes[0], draw=()=>G3D.draw(game,.03,performance.now());
       Object.assign(game,{sword:true,open:true,q:6,others:[],foes:[]});
       const samples=[];
-      for(const row of [-5,-59]) {
-        Object.assign(h,{x:mid(8),z:mid(row)-3});
+      for(const [col,row,distance] of [[7,-6,2.5],[8,-59,1.6]]) {
+        Object.assign(h,{x:mid(col),z:mid(row)-distance});
         game.generation++;
         draw();
         let scene=rig;
@@ -4011,3 +4012,26 @@ def test_choice_recovers_after_rejected_pick_and_reconnect(page):
       Satchel.refresh(2)
     }""")
     assert not page.is_visible('#lesson') and page.evaluate('sent')==1
+
+
+def test_full_bag_folds_before_choice(page):
+    start(page)
+    page.evaluate("""()=>{
+      window.HOLD=true;
+      sim.change(player,()=>{
+        const b=player.h.path;
+        player.h.lvl=2;
+        for(let i=0;i<25;i++) Saga.add(b,{slot:1,power:4,chapter:1,rare:2},()=>0);
+        return true;
+      });
+      WorldLink.receive(structuredClone(sim.snapshot(player)));
+      msgT=0; Satchel.refresh(.1);
+    }""")
+    assert 'Reppu täynnä' in page.inner_text('#treasure')
+    assert not page.is_visible('#lesson')
+    page.evaluate('Satchel.refresh(4.1);Satchel.refresh(.1)')
+    assert page.inner_text('#bag b')=='Tauko'
+    assert page.is_visible('#lesson') and not page.is_visible('#treasure')
+    page.tap('#bag')
+    assert page.is_visible('[data-act=decline]')
+    assert page.evaluate('player.h.path.offer.id')==25
