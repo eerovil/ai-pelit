@@ -10,6 +10,7 @@ function installWinterFriends() {
   const pose = ['z','v','lane','x','lastKick','t','fallT','invT','slipT','sameT','kickAnim','side','grip','drag','clog'];
   function capture() {
     return {phase:mode, level, style, clock, countT, lat:cam.lat, passes, falls,
+      stars:result?.stars ?? null,
       skier:{...P, o:outfit?.id || null}, snow, popups, bubbles,
       traffic:npcs.filter(s => s.z >= P.z - 30 && s.z <= P.z + 170)};
   }
@@ -21,6 +22,7 @@ function installWinterFriends() {
         typeof p.vMode !== 'boolean' || typeof p.hold !== 'boolean' ||
         !(p.o === null || typeof p.o === 'string') ||
         !Number.isInteger(p.wax) || !waxList(w.style)[p.wax]) return false;
+    if (w.phase === 'done' ? !Number.isInteger(w.stars) || w.stars < 0 || w.stars > 3 : w.stars !== null) return false;
     if (mode !== 'netwait' && (w.level !== level || w.style !== style || w.clock < clock ||
         p.t < P.t || phases.indexOf(w.phase) < phases.indexOf(mode))) return false;
     return w.snow?.length === 70 && list(w.snow, s => Array.isArray(s) && s.length === 3 &&
@@ -66,7 +68,7 @@ function installWinterFriends() {
     playing:() => !!net || mode === 'race' || mode === 'count'
   });
   RM.on('leave', restore).on('lobby', restore).on('start', () => {
-    if (!friends.viewing) return restore();
+    if (!friends.viewing) { release(); return restore(); }
     home = {level, style};
     release();
     mode = 'netwait';

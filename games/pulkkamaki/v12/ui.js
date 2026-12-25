@@ -353,11 +353,12 @@ function drawHUD() {
   // Nearly stopped: the hands push the sled on.
   if (mode === 'run' && runT > 1 && canPush(me, hill) && me.v < 2.2 && !(net && window.AiPelitRooms && AiPelitRooms.paused)) shadowText('Napauta: työnnä käsillä', W / 2, H * 0.62, 18, '#fff', 'center', 800);
   // The first runs teach the controls.
-  if (tutorial && mode === 'run' && !RM.watchingSolo) {
+  const lesson = me.lesson || teach;
+  if ((me.lesson?.tutorial ?? tutorial) && mode === 'run') {
     let t = '';
     if (me.air && !me.trick && !me.grab && me.jump.length === 0) t = 'Pyyhkäise: temppu! Pidä sormi paikallaan: Teräsmies';
-    else if (!me.air && !teach.steered && runT < 12) t = 'Vedä sormea sivulle: pulkka kääntyy';
-    else if (!me.air && runT < 30 && !teach.swiped) t = 'Osu hyppyriin, ilmassa pyyhkäise ↑ ↓ ← →';
+    else if (!me.air && !lesson.steered && runT < 12) t = 'Vedä sormea sivulle: pulkka kääntyy';
+    else if (!me.air && runT < 30 && !lesson.swiped) t = 'Osu hyppyriin, ilmassa pyyhkäise ↑ ↓ ← →';
     if (t) shadowText(t, W / 2, H - SAFE_B - 70, 15, '#fff', 'center', 700);
   }
   if (mode === 'count') {

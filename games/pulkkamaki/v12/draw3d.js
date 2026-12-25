@@ -276,6 +276,7 @@ function trailFor(sl) {
 }
 function layTrail(hill, sl) {
   const tr = trailFor(sl);
+  if (window.AiPelitRooms.watchingSolo && tr.last && sl.s - tr.last[0] > 6) tr.gap = true;
   if (sl.air || sl.s < 1 || sl.fin && sl.v < 0.5) { tr.gap = true; return; }
   if (!tr.gap && tr.last && Math.hypot(sl.s - tr.last[0], sl.x - tr.last[1]) < TRAIL_STEP) return;
   if (tr.n >= TRAIL_MAX - 3) return;
