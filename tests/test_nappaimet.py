@@ -7,7 +7,9 @@ import shutil
 
 import pytest
 
+import build
 from conftest import ROOT, game_page, make_game, wait_for_worker
+import build  # conftest puts scripts/ on the path
 
 SIZE = {"width": 1280, "height": 720}
 SLUGS = re.findall(r"^    '?([a-z][a-z-]*)'?: (?:\{|jump,)", (ROOT / "public" / "nappaimet.js").read_text(encoding="utf-8")
@@ -241,6 +243,7 @@ def test_a_click_in_the_block_world_is_a_finger_not_a_jump(slug, site, browser):
 # Where each game keeps its view, and what opens and closes something that needs the pointer.
 VIEWS = {
     "kameleontti": ("view.yaw", "painting = true", "painting = false"),
+    "kirkkis": ("player.a", "phase = 'end'; endT = 99", "phase = 'count'; timer = 60"),
     "koulupako": ("game.yaw", "mode = 'menu'; document.querySelector('#menu').hidden = false", "document.querySelector('#menu').hidden = true; mode = 'play'"),
     "labyrintti": ("game.yaw", "document.querySelector('#menu').hidden = false", "document.querySelector('#menu').hidden = true"),
     "myrskysaari": ("me.yaw", "document.querySelector('#menu').hidden = false", "document.querySelector('#menu').hidden = true"),
@@ -296,6 +299,12 @@ def test_the_mouse_turns_the_view_and_a_menu_gets_the_pointer_back(slug, site, b
     ctx.close()
 
 
+@pytest.fixture(autouse=True)
+def stand_ins_are_only_v1(monkeypatch):
+    """rooms/solo.json names real versions (areena/12), which a stand-in game with a v1 only does not have."""
+    monkeypatch.setattr(build, "SOLO", {})
+
+
 # ---- The script itself, on a small page that stands in for Areena ----
 PAGE = game_page("Areena", """<canvas id="c" style="position:fixed;inset:0;width:100%;height:100%"></canvas><input id="nimi">
 <button id="nappi" style="position:fixed;right:10px;top:10px">Nappi</button>""", """
@@ -313,6 +322,12 @@ PAGE = game_page("Areena", """<canvas id="c" style="position:fixed;inset:0;width
   const stick = () => { const p = [...now.values()].find(p => p.x0 < innerWidth / 2); return p && [Math.sign(Math.round(p.x - p.x0)), Math.sign(Math.round(p.y - p.y0))]; };
   const sword = () => [...now.values()].some(p => p.x0 > innerWidth / 2);
 """)
+
+
+@pytest.fixture(autouse=True)
+def no_solo_versions(monkeypatch):
+    """The small pages borrow real games' slugs with a v1 only; rooms/solo.json names those games' real versions."""
+    monkeypatch.setattr(build, "SOLO", {})
 
 
 @pytest.fixture

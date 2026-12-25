@@ -1,5 +1,5 @@
 'use strict';
-// Kameleontti v2 (#713): the rules, with no drawing. White hiders paint themselves like the wall behind
+// Kameleontti v7 (#713, #971): the rules, with no drawing. White hiders paint themselves like the wall behind
 // them ("maalaus") or turn into a thing of the place ("esine", Prop hunt); then the seekers come with
 // a paint blaster. A hit hider becomes a seeker (Eero's choice), a miss takes 5 seconds off the clock.
 const STEP = 1 / 60;
@@ -16,9 +16,9 @@ function pickSeekers(ids, n, done) {
 const seekersOf = n => n >= 6 ? 2 : 1;
 
 // The way with the most open floor ahead: nobody starts with their nose against a wall.
-function openYaw(solids, x, z) {
+function openYaw(solids, x, z, y = 0) {
   let far = 0, yaw = 0;
-  for (let i = 0; i < 8; i++) { const a = wrap(i * TAU / 8), h = rayHouse(solids, [x, 0.6, z], [-Math.sin(a), 0, -Math.cos(a)], 40), t = h ? h.t : 0; if (t > far + 0.01) { far = t; yaw = a; } }
+  for (let i = 0; i < 8; i++) { const a = wrap(i * TAU / 8), h = rayHouse(solids, [x, y + 0.6, z], [-Math.sin(a), 0, -Math.cos(a)], 40), t = h ? h.t : 0; if (t > far + 0.01) { far = t; yaw = a; } }
   return yaw;
 }
 // who: [{ id, name, cpu, fit }]; round picks whose turn it is to seek; seekers: a list of ids instead; place: a map's id.
@@ -28,7 +28,7 @@ function newWorld(seed, mode, who, round, seekers, place) {
   who.forEach((p, i) => {
     const seek = seekers ? seekers.includes(p.id) : Array.from({ length: s }, (_, j) => (round * s + j) % n).includes(i), a = i / n * TAU;
     const k = { id: p.id, name: p.name, cpu: !!p.cpu, fit: p.fit, role: seek ? 'etsii' : 'piilo', first: seek, x: START[0] + Math.sin(a) * 0.6, y: 0, z: START[1] + Math.cos(a) * 0.6, vy: 0, yaw: 0, look: 0, pitch: 0, pose: 0, prop: null, ready: false, freeze: 0, cool: 0, moving: 0, ux: 0, uz: 0, foundAt: null, finds: 0, misses: 0 };
-    k.yaw = k.look = openYaw(w.solids, k.x, k.z); clearPaint(k); w.ks.push(k);
+    k.y = groundY(map.soil, k.x, k.z); k.yaw = k.look = openYaw(w.solids, k.x, k.z, k.y); clearPaint(k); w.ks.push(k);
   });
   return w;
 }
@@ -78,7 +78,9 @@ function movePlayer(w, k, inp, dt) {
   k.vy -= GRAV * dt;
   let y = k.y + k.vy * dt;
   if (k.vy > 0) for (const s of w.solids) if (s.y >= k.y + b.h - 0.01 && s.y < y + b.h && Math.abs(k.x - s.x) < (s.w + b.w) / 2 && Math.abs(k.z - s.z) < (s.d + b.d) / 2) { y = s.y - b.h; k.vy = 0; }
-  if (y <= floor) { y = floor; k.vy = 0; }
+  // A step up is taken at once; `lift` is what the eye and the picture still lag behind it, so stairs do not jolt.
+  k.lift = (k.lift || 0) * Math.max(0, 1 - dt * 12);
+  if (y <= floor) { if (floor > k.y + 0.01) k.lift = Math.min(STEP_UP, k.lift + floor - k.y); y = floor; k.vy = 0; }
   k.y = y;
   k.ux = (k.x - ox) / dt; k.uz = (k.z - oz) / dt; k.moving = Math.hypot(k.ux, k.uz);
 }
@@ -99,7 +101,7 @@ function nextPose(w, k) { for (let i = 1; i <= POSES.length; i++) if (takePose(w
 function nearThing(w, k) {
   let best = null, bd = NEAR;
   if (w.mode !== 'esine' || k.role !== 'piilo') return null;
-  for (const p of w.house.props) { const d = Math.hypot(p[1] - k.x, p[2] - k.z); if (KINDS[p[0]].hide && p[0] !== k.prop && d < bd) { bd = d; best = p; } }
+  for (const p of w.house.props) { const d = Math.hypot(p[1] - k.x, p[2] - k.z); if (KINDS[p[0]].hide && p[0] !== k.prop && d < bd && Math.abs((p[4] || 0) - k.y) < 1.3) { bd = d; best = p; } }
   return best;
 }
 function become(w, k, kind = (nearThing(w, k) || [])[0]) {
@@ -111,7 +113,7 @@ function become(w, k, kind = (nearThing(w, k) || [])[0]) {
 }
 
 // ---- The blaster ----
-const eyeOf = k => [k.x, k.y + EYE, k.z];
+const eyeOf = k => [k.x, k.y - (k.lift || 0) + EYE, k.z];
 const aimOf = (yaw, pitch) => [-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)];
 function rayPlayer(k, o, d, len) {
   if (!k.prop) return hitBody(k, o, d, len, SHOT_SLACK);
@@ -142,9 +144,9 @@ function found(w, k) {
 // A small hider that stands up as a seeker may not fit there: the nearest place that does.
 function unstick(w, k) {
   if (fits(w, k.x, k.y, k.z, STAND)) return;
-  let best = null, bd = Infinity;
-  for (let i = 0; i < GW * GH; i++) { const [x, z] = cellAt(i), d = Math.hypot(x - k.x, z - k.z); if (d < bd && fits(w, x, 0, z, STAND)) { bd = d; best = [x, z]; } }
-  if (best) { [k.x, k.z] = best; k.y = 0; }
+  let best = null, bd = Infinity;   // [x, z, y]
+  for (let i = 0; i < GW * GH; i++) { const [x, z] = cellAt(i), y = groundY(w.map.soil, x, z), d = Math.hypot(x - k.x, y - k.y, z - k.z); if (d < bd && fits(w, x, y, z, STAND)) { bd = d; best = [x, z, y]; } }
+  if (best) { [k.x, k.z, k.y] = best; }
 }
 
 // ---- The clock. Shots of a step are judged before this, so the last one still counts. ----
@@ -177,7 +179,7 @@ function camo(w, k) {
   for (let i = 0; i < 8; i++) {
     const a = i / 8 * TAU, d = [Math.sin(a), 0, Math.cos(a)], o = [k.x, k.y + 1.2, k.z], h = rayHouse(w.solids, o, d, 2.8);
     if (h && h.t < 1.4) continue;
-    const e = at(o, d, (h ? h.t : 2.8) - 0.2), b = blendFrom(w, k, [e[0], EYE, e[2]], 50);
+    const e = at(o, d, (h ? h.t : 2.8) - 0.2), b = blendFrom(w, k, [e[0], groundY(w.map.soil, e[0], e[2]) + EYE, e[2]], 50);
     if (b.vis > 0.1) { sum += b.blend * b.vis; n += b.vis; }
   }
   return n ? sum / n : 1;

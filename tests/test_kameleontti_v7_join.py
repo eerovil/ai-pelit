@@ -1,7 +1,7 @@
 """A friend follows a local Kameleontti round and plays the next (#905)."""
 import pytest
 
-from test_kameleontti_v6_rooms import URL, QUIET, paint
+from test_kameleontti_v7_rooms import URL, QUIET, paint
 from test_myrskysaari_v11_join import pilot, replay_and_check_presence
 
 

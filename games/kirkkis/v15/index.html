@@ -7,7 +7,8 @@
 <title>Kirkkis</title>
 <style>
   html,body{margin:0;height:100%;overflow:hidden;background:#24351c;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;font-family:system-ui,sans-serif;color:#2b2416}
-  canvas{display:block;width:100vw;height:100dvh;touch-action:none}
+  canvas{position:fixed;left:0;top:0;display:block;width:100%;height:100%;touch-action:none}
+  #g{pointer-events:none}
   #safe{position:fixed;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}
   #menu{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:calc(env(safe-area-inset-top,0px) + 48px) 24px calc(env(safe-area-inset-bottom,0px) + 24px);box-sizing:border-box;background:rgba(246,239,220,.94);text-align:center;touch-action:manipulation}
   #menu.hidden{display:none}
@@ -20,6 +21,9 @@
   .row button{font:800 20px system-ui,sans-serif;padding:13px 14px;border:0;border-radius:16px;color:#fff;min-width:130px;white-space:nowrap}
   #hide{background:#4f9a3a;box-shadow:0 4px 0 #2f6a22}
   #seek{background:#d0533b;box-shadow:0 4px 0 #8f3020}
+  .row button:disabled,#multi:disabled{opacity:.45}
+  #vika{margin:0;font-size:14px;font-weight:700;color:#a4552a;max-width:320px}
+  #vika[hidden]{display:none}
   .row button:active{transform:translateY(3px);box-shadow:none}
   .row button.next{outline:4px solid #f2c94c;outline-offset:2px}
   #total{margin:4px 0 0;font-size:14px;color:#8a7658}
@@ -60,6 +64,7 @@
 </style>
 </head>
 <body>
+<canvas id="g"></canvas>
 <canvas id="c"></canvas>
 <div id="safe"></div>
 <div id="menu">
@@ -72,6 +77,7 @@
   </div>
   <div class="col">
   <div class="row"><button id="hide">🙈 Piiloudu</button><button id="seek">👀 Etsi</button></div>
+  <p id="vika" role="status"></p>
   <div id="maps"></div>
   <button id="multi">👥 Pelaa kavereiden kanssa</button>
   <p id="total"></p>
@@ -85,11 +91,15 @@
 <!-- v11 (#355): aanet-5, where the sounds Eero found too loud are softer or swapped for softer ones -->
 <script src="../../../lib/aanet-5/aanet.js"></script>
 <script src="../../../lib/sulava-1/sulava.js"></script>
+<!-- v15 (#973): the yard in 3D, with the engine of the newest 3D games -->
+<script>window.THREE_LIB = import('../../../lib/three-r187/three.module.js');</script>
+<script src="../../../lib/grafiikka-3/grafiikka.js"></script>
+<script src="../../../lib/asut3d-1/asut3d.js"></script>
+<script src="draw3d.js"></script>
 <script>
 'use strict';
 const R = window.AiPelitRooms; // the shared room library (public/rooms.js)
 const c = document.getElementById('c'), x = c.getContext('2d');
-const fog = document.createElement('canvas'), fx = fog.getContext('2d');
 const menu = document.getElementById('menu');
 
 // Saves: shared by every version of this game.
@@ -465,7 +475,7 @@ function happen(ev) { if (R.isHost) events.push(ev); show(ev); }
 // their phone sends again. Forget them: the newest spot the round has is drawn as it is, and the next one starts
 // the glide again, on the host and on every guest.
 function restart(p) {
-  if (!p || p === player) return;
+  if (!p || (p === player && !R.watching)) return;
   // On a guest the spot in the message that brought the event says where they are now: draw it from this frame on.
   // The host draws its own newest spot (`p.x`) while the track is empty.
   const k = p.heard;
@@ -561,10 +571,11 @@ function setupRound(who) {
   show(['count', 0]);
   menu.classList.add('hidden');
 }
-// Someone's place in the ring around the base where a round starts.
+// Someone's place in the ring around the base where a round starts, facing out but a bit aside, so
+// that the camera behind them does not start against the post (v15).
 function toBase(p, i) {
   const a = i / people.length * Math.PI * 2;
-  p.x = BASE.x + Math.cos(a) * 1.1; p.y = BASE.y + Math.sin(a) * 1.1; p.a = a;
+  p.x = BASE.x + Math.cos(a) * 1.1; p.y = BASE.y + Math.sin(a) * 1.1; p.a = wrap(a - 0.9);
   if (p === seeker) p.a = Math.atan2(BASE.y - p.y, BASE.x - p.x);
 }
 // Each hiding bot picks its own place, away from the others'; the seeker forgets where it looked.
@@ -852,12 +863,13 @@ function runnerBot(p, dt) {
   else turnTo(p, Math.atan2(it.y - p.y, it.x - p.x) + Math.sin(time * 0.9 + p.x) * 0.9, 3, dt);
 }
 
-// ---------- The player's finger ----------
-// Two thumbs (v7, #137; Eero picked it from three tried in a prototype): the left half of the screen
-// walks, and pushing that stick past its outer ring sprints; the right half turns the eyes, so one can
-// walk one way and look another, or back away watching the seeker. Alone, the left thumb turns the
-// eyes too, the way one walks, as in v1–v6.
+// ---------- The player's fingers ----------
+// Two thumbs (v7, #137). The left half of the screen walks: up is the way the player looks, sideways
+// steps aside, down backs away, and pushing past the outer ring sprints. The right half turns the
+// player (v15, #973): dragging turns by as much as the thumb moves, and a still thumb turns nothing.
+// The camera has no angle of its own: it looks where the player does, as that is what they see.
 const STICK = 46, PUSH = 84; // the stick's ring, and how far a push sprints
+const LOOK = 0.01; // radians turned per pixel dragged
 let joy = null, eye = null; // the walking finger, and the looking finger
 let forestLoop, stride = 0;
 function yardSound(distance, bush, sprinting) {
@@ -871,21 +883,17 @@ function yardSound(distance, bush, sprinting) {
     audio.effect('step', {family: 'self', vol: player.spr ? .7 : .43, rate: player.spr ? 1.16 : 1});
   }
 }
+// The counting seeker, the one just tagged, and a phone that cannot show the yard now stand still.
+const canMove = () => racing() && G3D.ok && !R.watching && !(R.inRoom && R.paused) && !(seeker === player && (player.st === 'count' || player.freeze > 0));
 function movePlayer(dt) {
   const oldX = player.x, oldY = player.y, sprinting = player.spr;
   player.moving = 0; player.spr = false;
   if (player.freeze > 0) player.freeze -= dt;
   if (player.noBack > 0) player.noBack -= dt;
-  const still = (seeker === player && (player.st === 'count' || player.freeze > 0)) || !racing();
-  if (eye && !still) {
-    const dx = eye.x - eye.ox, dy = eye.y - eye.oy;
-    if (Math.hypot(dx, dy) > 8) turnTo(player, Math.atan2(dy, dx), 14, dt);
-  }
-  if (joy && !still) {
+  if (joy && canMove()) {
     const dx = joy.x - joy.ox, dy = joy.y - joy.oy, d = Math.hypot(dx, dy);
     if (d >= 6) {
-      const a = Math.atan2(dy, dx);
-      if (!eye) turnTo(player, a, 12, dt);
+      const a = player.a + Math.atan2(dy, dx) + Math.PI / 2;
       let s = SPEED * Math.min(1, Math.max(0, (d - 10) / 40));
       if (d > PUSH && s > SPEED * 0.6 && canSprint(player)) { s *= SPRINT; player.spr = true; }
       player.x += Math.cos(a) * s * dt; player.y += Math.sin(a) * s * dt; collide(player);
@@ -898,6 +906,8 @@ function movePlayer(dt) {
 }
 c.addEventListener('pointerdown', e => {
   unlock();
+  // Alone, a phone that lost its 3D picture goes back to the menu with a tap.
+  if (racing() && !R.inRoom && G3D.ready && !G3D.ok) return showMenu();
   if (!racing()) return;
   const r = c.getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top;
   const f = { id: e.pointerId, ox: px, oy: py, x: px, y: py };
@@ -906,14 +916,19 @@ c.addEventListener('pointerdown', e => {
 });
 c.addEventListener('pointermove', e => {
   const r = c.getBoundingClientRect();
-  for (const f of [joy, eye]) if (f && e.pointerId === f.id) { f.x = e.clientX - r.left; f.y = e.clientY - r.top; }
+  for (const f of [joy, eye]) if (f && e.pointerId === f.id) {
+    const px = e.clientX - r.left;
+    if (f === eye && canMove()) player.a = wrap(player.a + (px - f.x) * LOOK);
+    f.x = px; f.y = e.clientY - r.top;
+  }
 });
 const lift = e => {
   if (joy && e.pointerId === joy.id) joy = null;
   if (eye && e.pointerId === eye.id) eye = null;
 };
-c.addEventListener('pointerup', lift); c.addEventListener('pointercancel', lift);
+for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) c.addEventListener(type, lift);
 const letGo = () => { joy = eye = null; };
+document.addEventListener('visibilitychange', () => { if (document.hidden) letGo(); });
 
 // ---------- One step of the game ----------
 // Alone, and on the phone that made the room, this runs the round. A guest phone runs guestStep().
@@ -979,126 +994,50 @@ const sfx = {
 };
 
 // ---------- Drawing ----------
-const LEAD = 0.45; // how far the camera leads the player's eyes, as a share of half the screen
-let W, H, DPR, S, safeT = 0, safeB = 0, safeL = 0, safeR = 0, wide = false, camX = BASE.x, camY = BASE.y;
+// draw3d.js draws the yard and the people on #g; this is what lies over it on #c: names, words,
+// signs at the edge for what is seen or heard outside the picture, the clock and the fingers.
+let W, H, DPR, safeT = 0, safeB = 0, safeR = 0, wide = false;
 function resize() {
-  camSnap = true;
+  camSnap = true; letGo();
   DPR = window.devicePixelRatio || 1;
-  W = innerWidth; H = innerHeight;
-  c.width = fog.width = W * DPR; c.height = fog.height = H * DPR;
-  // Upright 17 m across and 27 m down (v7, #137: farther than v6's 12 × 19); sideways (#95) the same
-  // turned, so things are the same size.
+  W = c.clientWidth || innerWidth; H = c.clientHeight || innerHeight;
+  c.width = W * DPR; c.height = H * DPR;
   wide = W > H;
-  S = wide ? Math.min(W / 27, H / 17) : Math.min(W / 17, H / 27); // pixels per metre
   const cs = getComputedStyle(document.getElementById('safe'));
-  safeT = parseFloat(cs.paddingTop) || 0; safeB = parseFloat(cs.paddingBottom) || 0;
-  safeL = parseFloat(cs.paddingLeft) || 0; safeR = parseFloat(cs.paddingRight) || 0;
+  safeT = parseFloat(cs.paddingTop) || 0; safeB = parseFloat(cs.paddingBottom) || 0; safeR = parseFloat(cs.paddingRight) || 0;
+  G3D.resize();
 }
 addEventListener('resize', resize); resize();
-const sx = px => (px - camX) * S + W / 2, sy = py => (py - camY) * S + H / 2;
-function world(ctx) { ctx.setTransform(DPR * S, 0, 0, DPR * S, DPR * (W / 2 - camX * S), DPR * (H / 2 - camY * S)); }
 function rrect(ctx, a, b, w, h, r) { ctx.beginPath(); ctx.roundRect ? ctx.roundRect(a, b, w, h, r) : ctx.rect(a, b, w, h); }
-
-function drawYard() {
-  x.setTransform(DPR, 0, 0, DPR, 0, 0);
-  x.fillStyle = '#24351c'; x.fillRect(0, 0, W, H);
-  world(x);
-  x.fillStyle = MAP.ground; x.fillRect(0, 0, WW, WH);
-  x.fillStyle = 'rgba(255,255,255,0.05)';
-  for (let i = 0; i < WW; i += 3) x.fillRect(i, 0, 1.5, WH);
-  MAP.decor(x);
-  x.strokeStyle = '#8a6a3c'; x.lineWidth = 0.25; x.strokeRect(0.1, 0.1, WW - 0.2, WH - 0.2);
-  for (const s of SOLIDS) drawSolid(s);
-  // The post where a round starts (it stands in every game, and is walked round).
-  x.fillStyle = '#7a4e2a'; x.beginPath(); x.arc(BASE.x, BASE.y, BASE_POLE, 0, 7); x.fill();
-  // Only Kirkkis has a base to reach: its ring, and the arrow to it (v7: not in Piilosta or Hippa).
-  if (!baseGame()) return;
-  x.strokeStyle = 'rgba(122,59,143,0.5)'; x.lineWidth = 0.08; x.setLineDash([0.3, 0.2]);
-  x.beginPath(); x.arc(BASE.x, BASE.y, BASE_REACH, 0, 7); x.stroke(); x.setLineDash([]);
-}
 const baseGame = () => mode === 'kirkkis';
-function drawSolid(s) {
-  const k = s.k;
-  if (s.r) {
-    if (k === 'kivi') { x.fillStyle = '#9a9a96'; x.beginPath(); x.arc(s.x, s.y, s.r, 0, 7); x.fill(); x.fillStyle = '#b8b8b2'; x.beginPath(); x.arc(s.x - 0.3, s.y - 0.3, s.r * 0.55, 0, 7); x.fill(); return; }
-    if (k === 'kuusi') { // a spruce: a dark star of branches
-      for (const [r, c] of [[s.r + 0.6, '#1f4f26'], [s.r * 0.75, '#2a6331']]) {
-        x.fillStyle = c; x.beginPath();
-        for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2, d = i % 2 ? r * 0.7 : r; x.lineTo(s.x + Math.cos(a) * d, s.y + Math.sin(a) * d); }
-        x.fill();
-      }
-      return;
-    }
-    const leaf = k === 'koivu' ? ['#5f9e3a', '#86bf52'] : ['#2f6b2a', '#3f8a35'];
-    x.fillStyle = leaf[0]; x.beginPath(); x.arc(s.x, s.y, s.r + 0.5, 0, 7); x.fill();
-    x.fillStyle = leaf[1]; x.beginPath(); x.arc(s.x - 0.25, s.y - 0.25, s.r * 0.9, 0, 7); x.fill();
-    if (k === 'koivu') { x.fillStyle = '#f3f0e6'; x.beginPath(); x.arc(s.x, s.y, 0.22, 0, 7); x.fill(); } // the white trunk
-    return;
-  }
-  const col = { talo: ['#c85b45', '#a7432f'], sauna: ['#6b4a35', '#55392a'], vaja: ['#b3382c', '#8f2a20'], maja: ['#e6b84a', '#c99a2e'],
-                halot: ['#9a6a3a', '#7a4e2a'], aita: ['#2f6b2a', '#255522'], auto: ['#3f7fd0', '#2c5fa0'],
-                koulu: ['#d9a35a', '#b07f3a'], sali: ['#9a8f86', '#7a7068'], katos: ['#4f7fa0', '#3a5f78'], teline: ['#e05a3a', '#b0402a'],
-                liuku: ['#f2c94c', '#c9a032'], roskis: ['#6a8a5a', '#4d6a40'], penkki: ['#a87a4a', '#7a5530'],
-                laavu: ['#8a6440', '#6a4a2e'], kelo: ['#a89a84', '#857a68'], kirkko: ['#f4f1ea', '#cfc8b8'], tapuli: ['#a8382c', '#80281f'],
-                muuri: ['#a7a59e', '#85837c'], hauta: ['#8c8c94', '#6c6c74'] }[k];
-  const round = k === 'auto' ? 0.5 : k === 'kelo' ? 0.4 : 0.15;
-  x.fillStyle = col[1]; rrect(x, s.x, s.y, s.w, s.h, round); x.fill();
-  x.fillStyle = col[0]; rrect(x, s.x + 0.12, s.y + 0.12, Math.max(0.05, s.w - 0.24), Math.max(0.05, s.h - 0.24), Math.max(0, round - 0.05)); x.fill();
-  if (k === 'kirkko') { // a cross on the roof
-    x.fillStyle = '#c9a032'; x.fillRect(s.x + s.w / 2 - 0.2, s.y + s.h / 2 - 1.6, 0.4, 3.2); x.fillRect(s.x + s.w / 2 - 1, s.y + s.h / 2 - 0.8, 2, 0.4);
-  }
-  if (k === 'teline') { // the bars of the climbing frame
-    x.strokeStyle = '#8f2a1c'; x.lineWidth = 0.1; x.beginPath();
-    for (let i = 0.5; i < s.w; i += 0.5) { x.moveTo(s.x + i, s.y + 0.15); x.lineTo(s.x + i, s.y + s.h - 0.15); }
-    x.stroke();
-  }
-  if (k === 'muuri') { // stones in the wall
-    x.fillStyle = 'rgba(0,0,0,0.15)';
-    for (let i = 0.3; i < s.w; i += 0.9) x.fillRect(s.x + i, s.y + 0.15, 0.06, s.h - 0.3);
-  }
-  if (k === 'talo' || k === 'sauna' || k === 'vaja' || k === 'maja' || k === 'koulu' || k === 'sali' || k === 'laavu' || k === 'tapuli' || k === 'katos') { // a roof ridge
-    x.strokeStyle = 'rgba(0,0,0,0.25)'; x.lineWidth = 0.12; x.beginPath();
-    if (s.w > s.h) { x.moveTo(s.x + 0.3, s.y + s.h / 2); x.lineTo(s.x + s.w - 0.3, s.y + s.h / 2); }
-    else { x.moveTo(s.x + s.w / 2, s.y + 0.3); x.lineTo(s.x + s.w / 2, s.y + s.h - 0.3); }
-    x.stroke();
-  }
-  if (k === 'auto') { x.fillStyle = '#bfe0f5'; x.fillRect(s.x + 0.35, s.y + 0.9, s.w - 0.7, 0.7); x.fillRect(s.x + 0.35, s.y + s.h - 1.3, s.w - 0.7, 0.5); }
-  if (k === 'halot') { x.fillStyle = '#d8b07a'; for (let i = 0.35; i < s.w; i += 0.5) { x.beginPath(); x.arc(s.x + i, s.y + s.h / 2, 0.2, 0, 7); x.fill(); } }
+// Where a spot of the yard, h metres up, is on the screen: { x, y, d (metres away) }. Outside the
+// picture it is a place at the edge, up for ahead and down for behind, with `a` the way it points.
+function spotOn(p, h) {
+  const q = G3D.project(p.x, p.y, h);
+  if (q && q.x > 22 && q.x < W - 22 && q.y < H + 60) return { x: q.x, y: Math.max(safeT + 82, Math.min(H - safeB - 24, q.y)), d: q.d };
+  const a = Math.atan2(p.y - player.y, p.x - player.x) - player.a - Math.PI / 2;
+  const top = safeT + (wide ? 92 : 140), low = H - safeB - (wide ? 62 : 110), cx = W / 2, cy = (top + low) / 2, dx = Math.cos(a), dy = Math.sin(a);
+  const k = Math.min((cx - 38) / Math.max(1e-6, Math.abs(dx)), (low - top) / 2 / Math.max(1e-6, Math.abs(dy)));
+  let px = cx + dx * k;
+  if (wide && dy > 0 && Math.abs(px - cx) < 74) px = cx + (dx < 0 ? -74 : 74); // sideways the player's own figure stands there
+  return { x: px, y: cy + dy * k, d: dist(p, player), a };
 }
-function drawBushes() {
-  for (const b of BUSHES) {
-    x.globalAlpha = bushAt(player.x, player.y) === b ? 0.55 : 0.96;
-    x.fillStyle = '#3d8a33';
-    for (let i = 0; i < 7; i++) { const a = i / 7 * Math.PI * 2; x.beginPath(); x.arc(b.x + Math.cos(a) * b.r * 0.45, b.y + Math.sin(a) * b.r * 0.45, b.r * 0.6, 0, 7); x.fill(); }
-    x.fillStyle = '#56a845'; x.beginPath(); x.arc(b.x - 0.2, b.y - 0.2, b.r * 0.55, 0, 7); x.fill();
-  }
-  x.globalAlpha = 1;
+// Two signs never lie on each other: a later one moves down, or up at the bottom.
+let taken = [];
+function room(s, r) {
+  const step = s.y > H * 0.6 ? -8 : 8;
+  for (let i = 0; i < 30 && taken.some(q => Math.abs(q.x - s.x) < r + q.r && Math.abs(q.y - s.y) < (r + q.r) * 0.8); i++) s.y += step;
+  taken.push({ x: s.x, y: s.y, r });
+  return s;
 }
-function drawCone(p, fill) {
-  const pts = viewPoly(p);
-  x.fillStyle = fill; x.beginPath(); x.moveTo(p.x, p.y);
-  for (let i = 0; i < pts.length; i += 2) x.lineTo(pts[i], pts[i + 1]);
-  x.closePath(); x.fill();
+function pointer(s, color, r) {
+  x.save(); x.translate(s.x, s.y); x.rotate(s.a); x.fillStyle = color;
+  x.beginPath(); x.moveTo(r + 11, 0); x.lineTo(r - 3, -9); x.lineTo(r - 3, 9); x.fill(); x.restore();
 }
-function drawPerson(p) {
-  const out = !active(p) && p.role === 'hider';
-  x.globalAlpha = out ? 0.6 : 1;
-  x.fillStyle = 'rgba(0,0,0,0.2)'; x.beginPath(); x.arc(p.x + 0.08, p.y + 0.1, BODY, 0, 7); x.fill();
-  x.fillStyle = p.color; x.beginPath(); x.arc(p.x, p.y, BODY, 0, 7); x.fill();
-  x.lineWidth = p.isPlayer ? 0.1 : 0.06; x.strokeStyle = p.isPlayer ? '#fff' : 'rgba(0,0,0,0.4)'; x.stroke();
-  if (p.role === 'seeker') { x.strokeStyle = '#d0302a'; x.lineWidth = 0.12; x.beginPath(); x.arc(p.x, p.y, BODY * 0.72, p.a + 1.2, p.a + 5.1); x.stroke(); }
-  // Eyes look where the field of view points; shut while counting.
-  const ex = Math.cos(p.a), ey = Math.sin(p.a), nx = -ey, ny = ex;
-  for (const side of [-1, 1]) {
-    const px = p.x + ex * 0.18 + nx * side * 0.12, py = p.y + ey * 0.18 + ny * side * 0.12;
-    if (p.st === 'count') { x.strokeStyle = '#222'; x.lineWidth = 0.05; x.beginPath(); x.moveTo(px - nx * 0.05, py - ny * 0.05); x.lineTo(px + nx * 0.05, py + ny * 0.05); x.stroke(); }
-    else { x.fillStyle = '#fff'; x.beginPath(); x.arc(px, py, 0.08, 0, 7); x.fill(); x.fillStyle = '#222'; x.beginPath(); x.arc(px + ex * 0.03, py + ey * 0.03, 0.045, 0, 7); x.fill(); }
-  }
-  x.globalAlpha = 1;
-}
-function label(p, text, y, font, color) {
+function label(text, lx, y, font, color) {
   x.font = font; x.textAlign = 'center'; x.textBaseline = 'middle';
-  x.lineWidth = 3; x.strokeStyle = 'rgba(0,0,0,0.5)'; x.strokeText(text, sx(p.x), y); x.fillStyle = color; x.fillText(text, sx(p.x), y);
+  const w = x.measureText(text).width / 2 + 4; lx = Math.max(w, Math.min(W - w, lx));
+  x.lineWidth = 3; x.strokeStyle = 'rgba(0,0,0,0.6)'; x.strokeText(text, lx, y); x.fillStyle = color; x.fillText(text, lx, y);
 }
 // Splits text into lines no wider than max in the current font: after a comma when it can
 // ("Ainon nimet, / Eetun nimet!"), else at spaces.
@@ -1117,102 +1056,114 @@ function wrapText(text, max) {
 const LINE = 17;
 // The seeking player sees a hider too far off to tell who it is: a ❔, not a name, until closer.
 const unknown = p => seeker === player && mode !== 'hippa' && p.st === 'hiding' && dist(player, p) > (mode === 'piilosta' ? FIND : KNOW);
-function drawBubble(p) {
+function drawBubble(p, px, py) { // its tip at (px, py)
   x.font = '700 14px system-ui'; x.textAlign = 'center'; x.textBaseline = 'middle';
   // A long call ("Ainon nimet, Eetun nimet, …") goes on more lines, so it stays on the screen.
   const lines = wrapText(p.bubble, W - 24), extra = (lines.length - 1) * LINE;
-  const w = Math.max(...lines.map(l => x.measureText(l).width)) + 16, bx = Math.max(4, Math.min(W - w - 4, sx(p.x) - w / 2)), by = sy(p.y) - BODY * S - 34 - extra;
+  const w = Math.max(...lines.map(l => x.measureText(l).width)) + 16, bx = Math.max(4, Math.min(W - w - 4, px - w / 2)), by = Math.max(safeT + 66, py - 30 - extra);
+  px = Math.max(bx + 14, Math.min(bx + w - 14, px));
   x.globalAlpha = Math.min(1, p.bt * 3);
   x.fillStyle = '#fff'; rrect(x, bx, by, w, 24 + extra, 10); x.fill();
-  x.beginPath(); x.moveTo(sx(p.x) - 5, by + extra + 23); x.lineTo(sx(p.x) + 5, by + extra + 23); x.lineTo(sx(p.x), by + extra + 30); x.fill();
+  x.beginPath(); x.moveTo(px - 5, by + extra + 23); x.lineTo(px + 5, by + extra + 23); x.lineTo(px, by + extra + 30); x.fill();
   x.fillStyle = '#2b2416'; lines.forEach((l, i) => x.fillText(l, bx + w / 2, by + 12 + i * LINE));
   x.globalAlpha = 1;
 }
 
+// Someone this phone's player sees: a name over them, or at the edge a sign with their colour.
+function drawSeen(p) {
+  const s = spotOn(p, 1.55), sign = p.st === 'spotted' && phase !== 'count' ? '❗' : '';
+  if (s.a !== undefined) {
+    room(s, 20); pointer(s, p === seeker ? '#d0302a' : '#ffffff', 13);
+    x.fillStyle = p.color; x.strokeStyle = p === seeker ? '#d0302a' : '#fff'; x.lineWidth = 3;
+    x.beginPath(); x.arc(s.x, s.y, 12, 0, 7); x.fill(); x.stroke();
+  }
+  const low = s.a === undefined ? 0 : 23;
+  if (sign) label(sign, s.x, s.a === undefined ? s.y - 17 : s.y, '700 18px system-ui', '#ffd23a');
+  if (p.bt > 0) drawBubble(p, s.x, s.y - (low ? 14 : sign ? 24 : 0));
+  else label(unknown(p) ? '❔' : p.name, s.x, s.y + low, `600 ${s.d < 9 ? 13 : 11}px system-ui`, '#fff');
+}
+// Why there is no yard to show, in the middle of the screen.
+function drawNotice(text, sub) {
+  x.fillStyle = '#24351c'; x.fillRect(0, 0, W, H);
+  x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#fff'; x.font = '800 18px system-ui';
+  wrapText(text, W - 40).forEach((l, i) => x.fillText(l, W / 2, H * 0.42 + i * 24));
+  x.font = '600 14px system-ui'; x.fillStyle = '#c9d4bd';
+  if (sub) wrapText(sub, W - 40).forEach((l, i) => x.fillText(l, W / 2, H * 0.42 + 64 + i * 20));
+}
+// Does the picture itself show p, round a corner that the player stands behind (#973)? Eero's choice: the
+// 3D yard hides people, no rule does. Only someone deep in a bush stays unseen, as the leaves are hollow.
+const inBush = p => bushAt(p.x, p.y) && !canSee(player, p);
+// The camera looks from above, so a low wall covers someone only where it reaches the line to their head.
+function overLow(p) {
+  const c = G3D.cam.position, n = Math.ceil(Math.hypot(p.x - c.x, p.y - c.z) / 0.1);
+  for (let i = 1; i < n; i++) {
+    const t = i / n, px = c.x + (p.x - c.x) * t, py = c.z + (p.y - c.z) * t, h = c.y + (1.25 - c.y) * t;
+    if (SOLIDS.some(s => (s.r ? Math.hypot(px - s.x, py - s.y) < s.r
+      : px > s.x && px < s.x + s.w && py > s.y && py < s.y + s.h) && h <= G3D.topOf(s))) return false;
+  }
+  return true;
+}
+const cameraSees = p => !inBush(p) && spotOn(p, 1).a === undefined && overLow(p);
+const NO3D = 'Puhelimesi ei osaa piirtää 3D-kuvaa';
+let menuMap = '';
 function draw() {
-  // The camera follows the player but stays over the yard. v7 (#137): it leads a little the way the
-  // player looks, so more of the field of view is on the screen, and glides there.
-  // Along each axis it leads by nearly half the screen, so most of the screen is ahead of the player.
-  const hw = W / 2 / S, hh = H / 2 / S, on = racing() && player.st !== 'count';
-  const lead = h => on ? h * LEAD : 0;
-  const tx = WW > 2 * hw ? Math.max(hw, Math.min(WW - hw, player.x + Math.cos(player.a) * lead(hw))) : WW / 2;
-  const ty = WH > 2 * hh ? Math.max(hh - 1.5, Math.min(WH - hh + 1.5, player.y + Math.sin(player.a) * lead(hh))) : WH / 2;
-  // It glides at the same pace whatever the frame rate (v7: v6 jumped when the target moved far, which
-  // the bigger lead made happen on every quick turn); only a new round, map or screen size jumps.
-  const k = camSnap ? 1 : 1 - Math.exp(-frameDt * 4);
+  x.setTransform(DPR, 0, 0, DPR, 0, 0); x.clearRect(0, 0, W, H);
+  const snap = camSnap, playing = racing();
+  if (!playing) {
+    // The yard behind the menu stands still, so it is drawn once for each map, with nobody in it.
+    if (phase === 'wait') { menuMap = ''; return drawNotice('Odotetaan kierrosta…'); }
+    if (G3D.ok && (snap || menuMap !== mapId)) { menuMap = mapId; camSnap = false; G3D.draw([], 0, true); }
+    return;
+  }
+  menuMap = '';
+  if (!G3D.ok) {
+    return drawNotice(G3D.failed ? NO3D : G3D.lost ? '3D-kuva katkesi. Palautetaan…' : 'Ladataan 3D-maailmaa…',
+      R.inRoom ? 'Muut pelaavat. Pääset pois vasemman yläkulman napista.' : G3D.ready ? 'Napauta: takaisin valikkoon' : '');
+  }
   camSnap = false;
-  camX += (tx - camX) * k; camY += (ty - camY) * k;
-  drawYard();
-  const playing = racing();
-  const shown = people.filter(p => p === player || (playing && canSee(player, p)));
-  for (const p of shown) if (p !== player && (p === seeker ? p.st === 'seek' : active(p))) drawCone(p, p === seeker ? 'rgba(220,40,30,0.16)' : 'rgba(255,255,255,0.08)');
-  for (const p of shown) if (p !== player) drawPerson(p);
-  drawBushes();
-  drawPerson(player);
-  // The player's breath for sprinting, under them, while it is not full.
-  if (playing && player.breath < 1) {
-    x.fillStyle = 'rgba(0,0,0,0.35)'; rrect(x, player.x - 0.5, player.y + BODY + 0.18, 1, 0.16, 0.08); x.fill();
-    x.fillStyle = player.winded ? '#e0703a' : '#f2c94c'; rrect(x, player.x - 0.5, player.y + BODY + 0.18, Math.max(0.02, player.breath), 0.16, 0.08); x.fill();
-  }
-
-  // The fog: only what the player sees is clear.
-  fx.setTransform(DPR, 0, 0, DPR, 0, 0);
-  fx.globalCompositeOperation = 'source-over'; fx.clearRect(0, 0, W, H);
-  fx.fillStyle = 'rgba(10,16,30,0.66)'; fx.fillRect(0, 0, W, H);
-  if (player.st !== 'count') {
-    world(fx); fx.globalCompositeOperation = 'destination-out';
-    // The blur at the sides and far off is half clear, the sharp view wholly.
-    fx.fillStyle = 'rgba(0,0,0,0.42)';
-    const wide = viewPoly(player, WIDE, FAR, 180);
-    fx.beginPath(); fx.moveTo(player.x, player.y);
-    for (let i = 0; i < wide.length; i += 2) fx.lineTo(wide[i], wide[i + 1]);
-    fx.closePath(); fx.fill();
-    // Sharp up close, and blurring with distance (v7): wholly clear to KNOW, half clear far off.
-    const far = fx.createRadialGradient(player.x, player.y, 0, player.x, player.y, KNOW + 10);
-    far.addColorStop(0, '#000'); far.addColorStop(KNOW / (KNOW + 10), '#000'); far.addColorStop(1, 'rgba(0,0,0,0.5)');
-    fx.fillStyle = far;
-    const pts = viewPoly(player, FOV, RANGE, 160);
-    fx.beginPath(); fx.moveTo(player.x, player.y);
-    for (let i = 0; i < pts.length; i += 2) fx.lineTo(pts[i], pts[i + 1]);
-    fx.closePath(); fx.fill();
-    fx.beginPath(); fx.arc(player.x, player.y, NEAR, 0, 7); fx.fill();
-  }
-  x.setTransform(1, 0, 0, 1, 0, 0); x.drawImage(fog, 0, 0);
-  x.setTransform(DPR, 0, 0, DPR, 0, 0);
-  x.font = '18px system-ui'; x.textAlign = 'center'; x.textBaseline = 'middle';
-  for (const f of prints) { x.globalAlpha = Math.min(1, f.t * 2); x.fillText('👣', sx(f.x), sy(f.y)); }
-  x.globalAlpha = 1;
-  // Someone moving in the blur: a soft shape, no colour, no name.
-  if (playing) for (const p of people) {
-    if (!glimpses(player, p)) continue;
-    const g = x.createRadialGradient(sx(p.x), sy(p.y), 0, sx(p.x), sy(p.y), BODY * S * 2.2);
-    g.addColorStop(0, 'rgba(225,230,240,0.75)'); g.addColorStop(0.45, 'rgba(225,230,240,0.4)'); g.addColorStop(1, 'rgba(225,230,240,0)');
-    x.fillStyle = g; x.beginPath(); x.arc(sx(p.x), sy(p.y), BODY * S * 2.2, 0, 7); x.fill();
-  }
-
-  x.setTransform(DPR, 0, 0, DPR, 0, 0);
-  for (const p of shown) {
-    if (p !== player && p.st === 'spotted' && phase !== 'count') label(p, '❗', sy(p.y) - BODY * S - 12, '700 18px system-ui', '#ffd23a');
-    if (p.bt > 0) drawBubble(p);
-    else if (p !== player) label(p, unknown(p) ? '❔' : p.name, sy(p.y) + BODY * S + 10, '600 11px system-ui', '#fff');
-  }
-  if (player.bt > 0 && !shown.includes(player)) drawBubble(player);
-  // Words from the seeker are heard even when the seeker is out of sight.
-  if (playing && seeker !== player && seeker.bt > 0 && !shown.includes(seeker)) {
-    x.font = '700 14px system-ui'; x.textAlign = 'center'; x.fillStyle = 'rgba(255,255,255,0.9)';
-    const lines = wrapText(`${seeker.name}: ${seeker.bubble}`, W - 24);
-    lines.forEach((l, i) => x.fillText(l, W / 2, H - safeB - 64 - (lines.length - 1 - i) * LINE));
-  }
-  if (playing) { if (baseGame()) drawBaseArrow(); drawHud(); drawFingers(); }
+  // Everyone stands in the yard; a name and a sign are for those the player's eyes or the picture find.
+  const shown = people.filter(p => p === player || canSee(player, p) || (!snap && cameraSees(p)));
+  G3D.draw(people.filter(p => !inBush(p)), frameDt, snap, shown);
   if (phase === 'count' && seeker === player) {
-    x.fillStyle = 'rgba(8,10,20,0.92)'; x.fillRect(0, 0, W, H);
+    x.fillStyle = '#0c0f1a'; x.fillRect(0, 0, W, H);
     x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#fff';
     // Sideways the words sit lower, clear of the message under the HUD.
     const ys = wide ? [0.43, 0.61, 0.77] : [0.36, 0.5, 0.62];
     x.font = '800 26px system-ui'; x.fillText('Silmät kiinni!', W / 2, H * ys[0]);
     x.font = '800 80px system-ui'; x.fillText(Math.ceil(timer), W / 2, H * ys[1]);
     x.font = '600 15px system-ui'; x.fillStyle = '#c9c4d8'; x.fillText(mode === 'hippa' ? 'Olet hippa – muut pakenevat…' : 'Muut piiloutuvat…', W / 2, H * ys[2]);
+    drawHud(); drawToast();
+    return;
   }
+  taken = [];
+  if (baseGame()) drawBase();
+  x.textAlign = 'center'; x.textBaseline = 'middle';
+  for (const f of prints) {
+    const s = spotOn(f, 0.1); x.globalAlpha = Math.min(1, f.t * 2); x.fillStyle = '#fff';
+    x.font = `${s.a === undefined ? Math.round(Math.max(18, Math.min(40, 170 / s.d))) : 24}px system-ui`; x.fillText('👣', s.x, s.y);
+  }
+  x.globalAlpha = 1;
+  // The nearest first: they keep their place when the signs make room for each other.
+  for (const p of shown.filter(q => q !== player).sort((a, b) => dist(player, a) - dist(player, b))) drawSeen(p);
+  if (player.bt > 0) { const s = spotOn(player, 1.5); drawBubble(player, s.a === undefined ? s.x : W / 2, s.a === undefined ? s.y : H * 0.6); }
+  // Words from the seeker are heard even when the seeker is out of sight.
+  if (seeker !== player && seeker.bt > 0 && !shown.includes(seeker)) {
+    // Sideways they are at the left, as the player stands low in the middle.
+    x.font = '700 14px system-ui';
+    const lines = wrapText(`${seeker.name}: ${seeker.bubble}`, (wide ? W * 0.4 : W) - 24);
+    lines.forEach((l, i) => label(l, W * (wide ? 0.22 : 0.5), (wide ? H * 0.6 : H - safeB - 84) - (lines.length - 1 - i) * LINE, '700 14px system-ui', '#fff'));
+  }
+  drawBreath(); drawHud(); drawFingers(); drawToast();
+}
+// The player's breath for sprinting, low in the middle, while it is not full.
+function drawBreath() {
+  if (player.breath >= 1) return;
+  const y = H - safeB - 60;
+  x.fillStyle = 'rgba(0,0,0,0.45)'; rrect(x, W / 2 - 52, y, 104, 12, 6); x.fill();
+  x.fillStyle = player.winded ? '#e0703a' : '#f2c94c'; rrect(x, W / 2 - 50, y + 2, Math.max(4, 100 * player.breath), 8, 4); x.fill();
+  x.font = '14px system-ui'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('⚡', W / 2 - 63, y + 6);
+}
+function drawToast() {
   if (msgT > 0) {
     x.globalAlpha = Math.min(1, msgT * 3);
     x.font = '800 20px system-ui'; x.textAlign = 'center'; x.textBaseline = 'middle';
@@ -1236,28 +1187,19 @@ function drawFingers() {
     const k = d > PUSH ? PUSH / d : 1;
     x.fillStyle = player.spr ? 'rgba(242,201,76,0.9)' : 'rgba(255,255,255,0.6)'; x.beginPath(); x.arc(joy.ox + dx * k, joy.oy + dy * k, 18, 0, 7); x.fill();
   }
-  if (eye) { // the eyes' stick: an arrow the way one looks
-    x.strokeStyle = 'rgba(190,220,255,0.5)'; x.lineWidth = 3; x.beginPath(); x.arc(eye.ox, eye.oy, STICK, 0, 7); x.stroke();
-    x.save(); x.translate(eye.ox, eye.oy); x.rotate(player.a);
-    x.fillStyle = 'rgba(190,220,255,0.75)'; x.beginPath(); x.moveTo(STICK - 4, 0); x.lineTo(14, -12); x.lineTo(14, 12); x.fill();
-    x.restore();
-    x.font = '20px system-ui'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('👀', eye.ox, eye.oy);
-  } else if (!joy && phase !== 'end') { // a hint where the two thumbs go
-    x.font = '700 12px system-ui'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = 'rgba(255,255,255,0.55)';
-    x.fillText('🕹️ kävele · ⚡ työnnä pitkälle', W * 0.25, H - safeB - 26); x.fillText('👀 katso', W * 0.75, H - safeB - 26);
+  if (eye) { // the looking thumb: which way a drag turns
+    x.font = '800 22px system-ui'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = 'rgba(190,220,255,0.75)';
+    x.fillText('◀', eye.x - 44, eye.y); x.fillText('▶', eye.x + 44, eye.y);
+  } else if (!joy && phase !== 'end' && !R.watching) { // a hint where the two thumbs go
+    label('🕹️ kävele · ⚡ työnnä pitkälle', W * 0.27, H - safeB - 26, '700 12px system-ui', '#fff'); label('👀 vedä: käänny', W * 0.77, H - safeB - 26, '700 12px system-ui', '#fff');
   }
 }
-// An arrow on the screen's edge toward the base when it is out of view.
-function drawBaseArrow() {
-  const bx = sx(BASE.x), by = sy(BASE.y), m = 34;
-  if (bx > m && bx < W - m && by > safeT + 80 && by < H - safeB - m) return;
-  const a = Math.atan2(by - H / 2, bx - W / 2);
-  const k = Math.min((W / 2 - m) / Math.abs(Math.cos(a) || 1e-6), (H / 2 - m - 40) / Math.abs(Math.sin(a) || 1e-6));
-  const ax = W / 2 + Math.cos(a) * k, ay = H / 2 + Math.sin(a) * k;
-  x.save(); x.translate(ax, ay); x.rotate(a);
-  x.fillStyle = 'rgba(122,59,143,0.85)'; x.beginPath(); x.moveTo(16, 0); x.lineTo(-6, -11); x.lineTo(-6, 11); x.fill();
-  x.restore();
-  x.font = '18px system-ui'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('⛪', ax - Math.cos(a) * 22, ay - Math.sin(a) * 22);
+// The base: a sign over the post, seen through everything, or an arrow at the edge toward it.
+function drawBase() {
+  const s = room(spotOn(BASE, 2.75), 13);
+  if (s.a !== undefined) pointer(s, 'rgba(122,59,143,0.95)', 12);
+  x.fillStyle = 'rgba(122,59,143,0.9)'; x.beginPath(); x.arc(s.x, s.y, 13, 0, 7); x.fill();
+  x.font = '15px system-ui'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#fff'; x.fillText('⛪', s.x, s.y);
 }
 function drawHud() {
   // Upright across the top beside the back chip; sideways a panel in the top-right corner, or in a
@@ -1312,8 +1254,18 @@ function showMenu() {
     [res.textContent, res.className] = lastRes;
     info.textContent = nextLine();
   }
-  menuMode();
+  menuMode(); loading();
   menu.classList.remove('hidden');
+}
+// A round starts only once this phone can draw it. frame() looks again until that is settled.
+let told = '';
+function loading() {
+  const now = G3D.failed ? NO3D + '.' : G3D.ok ? '' : 'Ladataan 3D-maailmaa…';
+  if (now === told) return;
+  told = now;
+  const v = document.getElementById('vika'); v.textContent = now; v.hidden = !now;
+  for (const id of ['hide', 'seek', 'multi']) document.getElementById(id).disabled = !!now;
+  roomControls();
 }
 // Who seeks (or is it) next, in the words of the game just played.
 function nextLine() {
@@ -1520,7 +1472,7 @@ function guestState(m, snap) {
     const p = people[i];
     p.st = q[3];
     if (Number.isFinite(q[5]) && (snap || p !== player)) p.freeze = q[5];
-    if (p === player && !snap) return; // this phone moves its own player
+    if (p === player && !snap && !R.watching) return; // this phone moves its own player; one that watches moves nobody
     p.moving = q[4];
     // A spot is stamped by the phone that moved it: a friend's own (forwarded by the host) or the host's.
     // When that changes (the computer takes over a friend, or gives them back) the clocks differ: start again.
@@ -1547,7 +1499,7 @@ function guestStep(dt) {
   if (seekLeft !== null) seekLeft = Math.max(0, seekLeft - dt);
   movePlayer(dt);
   // The others glide between the spots heard, a moment back (v12, #480; v11 chased the newest one).
-  for (const p of people) if (p !== player) { const o = p.tr.at(); if (o) { p.x = o.x; p.y = o.y; p.a = o.a; } }
+  for (const p of people) if (p !== player || R.watching) { const o = p.tr.at(); if (o) { p.x = o.x; p.y = o.y; p.a = o.a; } }
   if ((meT -= dt) <= 0) {
     meT = 0.1;
     R.send({ t: 'kme', round: rid, s: AiPelitSulava.now(), x: r2(player.x), y: r2(player.y), a: r2(player.a), m: r2(player.moving) });
@@ -1559,6 +1511,7 @@ function roomControls() {
   roomEl.replaceChildren();
   roomEl.style.cssText = 'display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin-top:6px';
   if (!R.inRoom) return;
+  if (told) { const t = document.createElement('p'); t.style.cssText = 'margin:0;width:100%;font-weight:800'; t.textContent = G3D.failed ? told + ' Joku toinen voi tehdä huoneen.' : told; roomEl.append(t); }
   if (!R.isHost) { const t = document.createElement('p'); t.style.margin = '0'; t.textContent = 'Huoneen tekijä valitsee pelin ja kentän.'; roomEl.append(t); return; }
   const modesEl = document.createElement('div'), mapsBox = document.createElement('div');
   modesEl.style.cssText = mapsBox.style.cssText = 'display:flex;gap:6px;justify-content:center;flex-wrap:wrap;width:100%';
@@ -1583,7 +1536,11 @@ function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now; frameDt = dt;
   // Once the player is out, the rest of the round plays out faster (alone only: friends still play).
   const out = !R.inRoom && phase === 'seek' && player.role === 'hider' && !active(player);
-  for (let i = 0; i < (out ? 3 : 1); i++) step(dt);
+  loading();
+  // Alone, the round waits for the picture. In a room it goes on for the others; but a host whose phone
+  // cannot draw at all takes everyone back to the room before the first search begins.
+  if (R.inRoom || !racing() || G3D.ok) for (let i = 0; i < (out ? 3 : 1); i++) step(dt);
+  if (G3D.failed && R.isHost && phase === 'count' && seekLeft === null && R.canStop) R.stopRound();
   if ((phase === 'count' || phase === 'seek') && !(R.inRoom && R.paused)) {
     if (!forestLoop) forestLoop = window.AiPelitTausta?.loop('forest');
   } else {
@@ -1592,8 +1549,7 @@ function frame(now) {
   // v12 (#480): the host's rules keep a friend's newest spot, but the screen draws it smoothly, a moment back.
   const kept = R.isHost ? people.filter(p => p.ctrl === 'remote' && p.tr.size()).map(p => {
     const k = [p, p.x, p.y, p.a], o = p.tr.at(); p.x = o.x; p.y = o.y; p.a = o.a; return k; }) : [];
-  draw();
-  for (const [p, x, y, a] of kept) { p.x = x; p.y = y; p.a = a; }
+  try { draw(); } finally { for (const [p, x, y, a] of kept) { p.x = x; p.y = y; p.a = a; } }
   requestAnimationFrame(frame);
 }
 showMenu();
