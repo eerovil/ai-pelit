@@ -3094,3 +3094,43 @@ def test_village_return_prepared_during_defeat(page):
       G3D.prepare(game); G3D.draw(game,1/30,440);
       return built>0 && G3D.motion().builds===built && game.ground.size===9;
     }""")
+
+
+def test_opening_camera_and_windups(page):
+    start(page)
+    page.evaluate("window.HOLD=true")
+    for w,h in [(360,740),(740,360)]:
+        page.set_viewport_size({"width":w,"height":h})
+        result=page.evaluate("""()=>{
+          resize();
+          const hero=game.heroes[0], saved=cx.fill, marks=[];
+          game.q=4; game.sword=true;
+          cx.fill=function(...args){
+            if(this.fillStyle==='#ff4933') {
+              const m=this.getTransform();
+              marks.push([m.e/DPR,m.f/DPR]);
+            }
+            return saved.apply(this,args);
+          };
+          const draw=()=>{
+            G3D.draw(game,.016,performance.now());
+            return G3D.project(hero.x,0,hero.z)[1]-G3D.project(hero.x,2,hero.z)[1];
+          };
+          try {
+            game.foes=[]; game.generation++;
+            const close=draw();
+            let wide;
+            for(const [kind,d] of [['susi',2],['kanto',2],['halla',10],['hirvi',8]]) {
+              for(const [x,z] of [[d,0],[-d,0],[0,d],[0,-d]]) {
+                const f=newFoe(kind,hero.x+x,hero.z+z,1);
+                Object.assign(f,{st:'wind',t0:.6,t:.3,awake:true});
+                game.foes=[f]; wide=draw(); hud(.016);
+              }
+            }
+            return [close/wide,marks];
+          } finally {cx.fill=saved}
+        }""")
+        ratio,marks=result
+        assert 1.3 < ratio < 1.6
+        assert len(marks)==16
+        assert all(20<x<w-20 and 105<y<h-70 for x,y in marks),marks

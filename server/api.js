@@ -1351,7 +1351,10 @@ async function world(request, env, ctx) {
   // Branch previews share the namespace but must never join the live world.
   const preview = url.hostname.endsWith('.ai-pelit.pages.dev');
   const obj = env.ROOMS.get(env.ROOMS.idFromName(preview ? 'unohdetut-preview' : 'unohdetut-v2'));
-  if (chapters) return obj.fetch(new Request(url.origin+url.pathname,{method:'POST'}));
+  if (chapters) {
+    try { return await obj.fetch(new Request(url.origin+url.pathname,{method:'POST'})); }
+    catch { return fail(503,'report unavailable'); }
+  }
   if (admin) {
     const sample = await readBody(request);
     if (!sample) return fail(400,'bad sample');
