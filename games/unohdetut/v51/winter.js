@@ -62,11 +62,12 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
   // Suppress only the ordinary colour pass. Shadow casters stay intact.
   const foliage=solid.clone();
   foliage.onBeforeCompile=shader=>{
-    shader.vertexShader='varying float cover;\n'+shader.vertexShader.replace(
-      '#include <color_vertex>', 'vColor = vec4(color, 1.0); cover = instanceColor.r;');
-    shader.fragmentShader='varying float cover;\n'+shader.fragmentShader.replace(
-      '#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
-      if (cover < .9999) discard;`);
+    // Clip replaced instances before rasterisation so opaque trees keep
+    // early depth rejection on mobile GPUs. The shadow shader is unchanged.
+    shader.vertexShader=shader.vertexShader.replace(
+      '#include <color_vertex>', 'vColor = vec4(color, 1.0);').replace(
+      '#include <project_vertex>', `#include <project_vertex>
+      if (instanceColor.r < 1.0) gl_Position = vec4(2.,2.,2.,1.);`);
   };
   function canopy(mesh,part) {
     mesh.userData.crowns=part;
@@ -137,12 +138,16 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
   const probe=new T.Mesh(GEO.spruce,solid), ray=new T.Raycaster(), hits=[];
   const point=new T.Vector3(), screen=new T.Vector3(), samples=[];
   const pairs=[], active=[];
+  // The entire eye-to-subject fan bounds the possible blockers. Reject
+  // trees outside it before testing any of the many charge-lane rays.
+  const fan=new T.Box3();
   let faded=0, used=0;
   function sample(cam,x,y,z,transform) {
     point.set(x,y,z);
     if(transform) point.applyMatrix4(transform);
     screen.copy(point).project(cam);
     if(Math.abs(screen.x)>1 || Math.abs(screen.y)>1) return;
+    fan.expandByPoint(point);
     const s=samples[used++]??={dir:new T.Vector3()};
     s.dir.copy(point).sub(cam.position);
     s.far=s.dir.length();
@@ -180,6 +185,7 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
     probe.geometry=o.geometry;
     if(!probe.geometry.boundingBox) probe.geometry.computeBoundingBox();
     bounds.copy(probe.geometry.boundingBox).applyMatrix4(probe.matrixWorld);
+    if(!bounds.intersectsBox(fan)) return 0;
     let count=0;
     for(let j=0;j<used;j++) {
       const s=samples[j];
@@ -213,6 +219,7 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
   function frame(g,cam,h,chunks,dt,hero,friends,beasts,paint,reset) {
     snowLight(g,h);
     used=faded=0;
+    fan.makeEmpty().expandByPoint(cam.position);
     active.length=0;
     for(const pair of pairs) for(const mesh of pair) mesh.visible=false;
     actor(cam,hero,.42,2.1);
