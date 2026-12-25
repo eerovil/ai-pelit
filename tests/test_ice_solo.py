@@ -191,3 +191,41 @@ def test_share_deadline_detaches_once(site, pilot, game):
     assert play and h.evaluate("!net && !RM.inRoom")
     h.evaluate('expire()')
     assert play == h.evaluate('RM.soloSession')
+
+
+@pytest.mark.parametrize('game', GAMES)
+def test_refusal_departure_and_offline_replay(site, pilot, game):
+    from test_rooms_lib import close
+
+    h, url = start(site, pilot, game)
+    old = h.evaluate("window.original = world; RM.soloSession")
+    saved = h.evaluate("load('kesken1')")
+    relay = pilot[1].relay
+    attempts = []
+
+    def refuse_once(ws):
+        if not attempts:
+            attempts.append(True)
+            return close(ws, 4004, 'Huone suljettiin')
+        relay.connect(ws)
+
+    h.route_web_socket('**/api/rooms/**', refuse_once)
+    h.evaluate('RM.openSolo(RM.soloSession)')
+    h.wait_for_function('!RM.inRoom')
+    assert attempts and h.evaluate("original===world && mode==='play'")
+    assert saved == h.evaluate("load('kesken1')")
+    h.evaluate('RM.openSolo(RM.soloSession)')
+    h.wait_for_function('RM.joined')
+    g = follow(pilot[0]('b', url + '?huone=' + h.evaluate('RM.code'), True))
+    g.evaluate('RM.leave()')
+    h.wait_for_function('RM.members.filter(m=>m.on).length===1')
+    finish(h, game)
+    h.context.set_offline(True)
+    h.tap('#again')
+    assert h.evaluate("id=>!!RM.soloSession && RM.soloSession!==id && !net && !RM.inRoom && load('kesken1').era===1", old)
+    h.context.set_offline(False)
+    h.reload()
+    h.evaluate('RM.openSolo(RM.soloSession)')
+    h.wait_for_function('RM.joined')
+    new = follow(pilot[0]('c', url + '?huone=' + h.evaluate('RM.code'), True))
+    assert new.evaluate('RM.round') == h.evaluate('RM.soloSession')
