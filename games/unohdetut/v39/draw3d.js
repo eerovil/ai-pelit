@@ -824,9 +824,9 @@ window.THREE_LIB.then(T => {
     m.hit=Math.max(0,m.hit-dt);
     m.fall=clamp(m.fall+(h.hp<=0?dt:-dt)*2.6,0,1);
     const fall=ease(m.fall), hit=Math.sin(Math.PI*m.hit/.3)*(1-fall);
-    // Ease back into the stride over the last half of the same dodge.
+    // Ease back into the stride over the last two thirds of the same dodge.
     const dodgeLeft=clamp(h.dodge/HERO.dodge,0,1);
-    const leap=dodgeLeft<.5?ease(dodgeLeft*2):Math.sin(Math.PI*dodgeLeft);
+    const leap=dodgeLeft<2/3?ease(dodgeLeft*1.5):ease((1-dodgeLeft)*3);
     // One half-cycle covers the planted foot's travel under the hips.
     if(!h.dodge && distance<1) m.phase+=distance*Math.PI/(.72*f.scale.x);
     m.speed+=(clamp(Math.min(move||0,distance/Math.max(.001,dt*1.6)),0,1)-m.speed)*mix;
@@ -1613,7 +1613,8 @@ window.THREE_LIB.then(T => {
         const tip=ease(t/.28), fade=ease((t-.28)/.2);
         b.rotation.set(-.27*(1-tip),u.fall.a,1.48*tip,'YXZ');
         b.position.y=.36*tip+.24*Math.sin(Math.PI*tip)-.35*fade;
-        b.scale.setScalar(u.fall.scale*(1-fade));
+        if(u.fall.kind==='susi') b.position.y-=1.4*fade;
+        else b.scale.setScalar(u.fall.scale*(1-fade));
         u.body.material=t<.045?hot:solid;
         winter.limp(u,t);
         u.fall.age+=dt;

@@ -198,7 +198,7 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
     // clips the tile. Turn into that contact before recoiling.
     if(!shake || !crash) { body.rotation.y=0; return; }
     const a=Math.atan2(shake[0]-f.x,shake[1]-f.z)-f.a;
-    body.rotation.y=clamp(Math.atan2(Math.sin(a),Math.cos(a)),-.8,.8)*crash;
+    body.rotation.y=clamp(Math.atan2(Math.sin(a),Math.cos(a)),-.8,.8)*ease((2.4-f.t)/.1)*crash;
   }
 
   const wool='#e93621', gold='#ffce55';
