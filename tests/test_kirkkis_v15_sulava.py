@@ -100,6 +100,11 @@ def test_a_friend_running_glides_on_a_third_phone_too(site, browser):
 
 
 def run_and_watch(host, run, watch, others):
+    # What is measured is where the friend is drawn, not how fast one graphics card draws three phones' yards at
+    # once: a frame over 50 ms slows the runner itself down (step's dt), which no phone's smoothing can undo.
+    for p in {run, watch, host, *others}:
+        p.wait_for_function("G3D.ok")
+        p.evaluate("G3D.draw = () => {}")
     me = run.evaluate("people.indexOf(player)")
     run.evaluate(JITTER)
     # Out in the open, running straight along the yard at three quarters of full speed (no sprint).
