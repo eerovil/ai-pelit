@@ -1093,7 +1093,17 @@ function drawNotice(text, sub) {
 // Does the picture itself show p, round a corner that the player stands behind (#973)? Eero's choice: the
 // 3D yard hides people, no rule does. Only someone deep in a bush stays unseen, as the leaves are hollow.
 const inBush = p => bushAt(p.x, p.y) && !canSee(player, p);
-const cameraSees = p => !inBush(p) && spotOn(p, 1).a === undefined && clearSight({ x: G3D.cam.position.x, y: G3D.cam.position.z }, p);
+// The camera looks from above, so a low wall covers someone only where it reaches the line to their head.
+function overLow(p) {
+  const c = G3D.cam.position, n = Math.ceil(Math.hypot(p.x - c.x, p.y - c.z) / 0.1);
+  for (let i = 1; i < n; i++) {
+    const t = i / n, px = c.x + (p.x - c.x) * t, py = c.z + (p.y - c.z) * t, h = c.y + (1.25 - c.y) * t;
+    if (SOLIDS.some(s => (s.r ? Math.hypot(px - s.x, py - s.y) < s.r
+      : px > s.x && px < s.x + s.w && py > s.y && py < s.y + s.h) && h <= G3D.topOf(s))) return false;
+  }
+  return true;
+}
+const cameraSees = p => !inBush(p) && spotOn(p, 1).a === undefined && overLow(p);
 const NO3D = 'Puhelimesi ei osaa piirtää 3D-kuvaa';
 let menuMap = '';
 function draw() {

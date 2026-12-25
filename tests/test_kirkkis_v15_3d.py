@@ -151,6 +151,13 @@ def test_only_the_yard_itself_hides_people(play):
     frames(page)
     assert page.evaluate("!canSee(player, others[0]) && cameraSees(others[0])") is True, page.evaluate("[G3D.cam.position.x, G3D.cam.position.z]")
     assert name in words(page)
+    # A gravestone is low: someone well behind it shows over it, with the name; someone right behind it does not.
+    page.evaluate("""Object.assign(player, { x: 14, y: 24 }); Object.assign(wall, { x: 12, y: 19, w: 4, h: 0.35, k: 'hauta' });
+      Object.assign(others[0], { x: 14, y: 13 })""")
+    assert name in words(page) and page.evaluate("canSee(player, others[0])") is False
+    page.evaluate("others[0].y = 18.5")
+    assert name not in words(page)
+    page.evaluate("delete wall.k; others[0].y = 13")
     # Someone deep in a bush still is not seen from afar.
     page.evaluate("BUSHES.push({ x: 14, y: 13, r: 1.2 })")
     assert name not in words(page) and page.evaluate("figures().includes(people.indexOf(others[0]))") is False
@@ -325,3 +332,17 @@ def test_no_stray_glow_for_someone_moving_beside_the_player(play):
     assert page.evaluate("glimpses(player, bots[0])")
     assert page.evaluate("pic()") == still
     assert page.errors == []
+
+
+def test_a_host_that_cannot_draw_takes_everyone_back_to_the_room(site, browser):
+    """A14, in a room: the host's 3D fails once the round has started, in the first count."""
+    host, aino = phones(site, browser, seeker=1)
+    host.evaluate("G3D.failed = true")
+    for p in (host, aino):
+        p.wait_for_function("!racing() && AiPelitRooms.inRoom", timeout=8000)
+    host.locator("#aipr-start").wait_for(state="visible")
+    assert aino.evaluate("AiPelitRooms.members.filter(m => m.on).length") == 2
+    errors = [e for p in (host, aino) for e in p.errors]
+    assert not errors, errors
+    for p in (host, aino):
+        p.context.close()
