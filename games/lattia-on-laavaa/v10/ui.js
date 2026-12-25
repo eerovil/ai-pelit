@@ -327,7 +327,7 @@ function drawHUD(w, clock) {
   }
   shadowText('Töni', b.shove.x, b.shove.y, 15, '#fff', 'center', 900);
   if (tutorial && w.rt < 7) {
-    const ty = LAND ? SAFE_T + 52 : SAFE_T + 56;
+    const ty = SAFE_T + (RM.streaming ? 96 : LAND ? 52 : 56);
     shadowText('Vedä sormella: juokse', W / 2, ty, 15, '#fff', 'center', 700);
     shadowText('Hyppy: huonekalulta toiselle · Töni: tönäise', W / 2, ty + 20, 14, '#fff', 'center', 700);
   }
