@@ -67,6 +67,13 @@ function hostState() {
 
 // ---- The start ----
 function netStart(s) {
+  if (iceFriends.viewing) {
+    hideAll();
+    world = me = net = result = stick = seen = null;
+    mode = 'netwait';
+    wake();
+    return;
+  }
   net = { round: s.round, lastSeq: -1, recs: [], res: null, sendT: 0, myOwn: -1, myL: 0, hx: 0, hy: 0 };
   hideAll();
   world = null; me = null; brains = []; result = null; stick = null; seen = null;
@@ -340,7 +347,7 @@ function backRoom() {
   RM.backToRoom(text, won ? 'win' : 'lose');
 }
 function toSolo() {
-  if (!net) return;
+  if (!net && mode !== 'watch' && mode !== 'netwait') return;
   net = null; world = null; me = null; brains = [];
   showMenu();
   roomControls();
@@ -349,7 +356,7 @@ function toSolo() {
 // ---- The room screen: the host picks the floe ----
 let roomEl = null;
 function roomControls() {
-  if (!RM || !RM.extra || !RM.inRoom) return;
+  if (!RM || !RM.extra || !RM.inRoom || RM.soloSession || RM.watchingSolo) return;
   if (!roomEl) {
     const css = document.createElement('style');
     css.textContent = '#jaa-room{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin:2px 0 4px}' +
@@ -360,13 +367,13 @@ function roomControls() {
     roomEl = document.createElement('div'); roomEl.id = 'jaa-room';
     roomEl.addEventListener('click', e => {
       const b = e.target.closest('button');
-      if (!b || !RM.isHost || net) return;
+      if (!b || !RM.isHost || net || RM.soloSession) return;
       const n = +b.dataset.f;
       if (n >= 1 && n <= open) { floeN = n; save('lautta', n); wake(); }
       roomControls();
     });
-    RM.extra(roomEl);
   }
+  if (!roomEl.isConnected) RM.extra(roomEl);
   if (RM.isHost) {
     roomEl.innerHTML = FLOES.map((F, i) => `<button data-f="${i + 1}"${i + 1 === floeN ? ' class="on"' : ''}${i + 1 > open ? ' disabled' : ''}>${i + 1 > open ? '🔒 ' : ''}${F.name}</button>`).join('');
   } else {

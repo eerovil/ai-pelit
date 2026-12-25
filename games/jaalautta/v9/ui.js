@@ -105,7 +105,7 @@ function soloMatch(resume) {
   startPlay();
 }
 function saveMatch() {
-  if (!world || net) return;
+  if (!world || net || mode === 'watch') return;
   // Between erät the next one is the one a reload plays.
   save('kesken1', { f: world.floe, era: world.ph === 'erä' ? world.era + 1 : world.era, stars: world.seals.map(s => s.stars) });
 }
@@ -135,7 +135,12 @@ function soloRecord() {
   }
   result = { won, opened, rows: rowsOf(world), wins };
 }
-function soloEnd() { if (!result) soloRecord(); showEnd(); }
+function soloEnd() {
+  if (!result) soloRecord();
+  showEnd();
+  const names = result.rows.map(row => (row.me ? 'Pelaaja' : row.name) + ' ' + row.stars);
+  iceFriends.finish('Voittaja ja tulokset: ' + names.join(' · '));
+}
 function rowsOf(w) {
   return w.seals.slice().sort((a, b) => (b.id === w.winner) - (a.id === w.winner) || b.stars - a.stars)
     .map(s => ({ id: s.id, name: s === me ? 'Sinä' : s.name, stars: s.stars, hat: s.hat, me: s === me, cpu: s.kind === 'cpu', helped: !!s.helped }));
@@ -202,6 +207,7 @@ $('quit').addEventListener('click', () => { sfx('valinta', { vol: 0.3 }); drop('
 // Leaving the app mid-erä pauses too, so the seal is not pushed in while the phone is away.
 document.addEventListener('visibilitychange', () => { if (document.hidden) pauseGame(); });
 function showMenu() {
+  AiPelitRooms.detachSolo();
   mode = 'menu'; world = null; me = null; seen = null;
   hideAll(); $('menu').hidden = false;
   const box = $('floes'); box.innerHTML = '';
@@ -240,10 +246,10 @@ function showEnd() {
   wake();
 }
 function esc(s) { return String(s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]); }
-$('go').addEventListener('click', () => { sfx('valinta', { vol: 0.3 }); soloMatch(null); });
+$('go').addEventListener('click', () => { sfx('valinta', { vol: 0.3 }); iceFriends.start(() => soloMatch(null)); });
 $('hat').addEventListener('click', () => { hat = (hat + 1) % HATS.length; save('hattu', hat); sfx('valinta', { vol: 0.3 }); hatLabel(); });
-$('again').addEventListener('click', () => { sfx('valinta', { vol: 0.3 }); if (result && result.net) backRoom(); else soloMatch(null); });
-$('friends').addEventListener('click', () => { sfx('valinta', { vol: 0.3 }); if (window.AiPelitRooms) AiPelitRooms.open(); });
+$('again').addEventListener('click', () => { sfx('valinta', { vol: 0.3 }); if (result && result.net) backRoom(); else iceFriends.start(() => soloMatch(null)); });
+$('friends').addEventListener('click', () => { sfx('valinta', { vol: 0.3 }); iceFriends.room(); });
 $('toMenu').addEventListener('click', () => { sfx('valinta', { vol: 0.3 }); showMenu(); });
 
 // ---- Drawing ----
@@ -491,7 +497,7 @@ function drawHUD(w) {
   if (w.ph === 'play' && w.t >= SUDDEN_AT && w.t < SUDDEN_AT + 2.5)
     shadowText('Lautta sulaa!', W / 2, LAND ? midY - 80 : top + (n > 4 ? 66 : 46), 26, '#ff9d42', 'center', 900);
   // Wobbling: in the water just above the button it means, never over the floe.
-  if (me && me.teeter > 0 && w.ph === 'play') {
+  if (mode !== 'watch' && me && me.teeter > 0 && w.ph === 'play') {
     const b = button();
     shadowText('Hakkaa Töniä!', LAND ? Math.min(b.x, W - SAFE_R - 92) : W / 2, b.y - b.r - 26, LAND ? 19 : 26, '#ffd84a', 'center', 900);
   }
@@ -505,7 +511,7 @@ function drawHUD(w) {
     cx.fillStyle = 'rgba(255,255,255,.5)'; cx.beginPath(); cx.arc(stick.x0 + ix * STICK, stick.y0 + iy * STICK, 20, 0, TAU); cx.fill();
   }
   // The button, its ring filling back over the cooldown.
-  if (me && (w.ph === 'play' || w.ph === 'count')) {
+  if (mode !== 'watch' && me && (w.ph === 'play' || w.ph === 'count')) {
     const b = button(), tee = me.teeter > 0, ready = (me.cd <= 0 || tee) && !me.out;
     cx.fillStyle = lungeFlash > 0 ? '#ffd84a' : ready ? 'rgba(224,40,58,.9)' : 'rgba(120,60,70,.7)';
     // Wobbling, the button throbs: press it again and again.
@@ -516,7 +522,7 @@ function drawHUD(w) {
     }
     shadowText('Töni', b.x, b.y, 20, '#fff', 'center', 900);
   }
-  if (tutorial && me && w.ph === 'play' && w.t < 8 && w.era === 1) {
+  if (mode !== 'watch' && tutorial && me && w.ph === 'play' && w.t < 8 && w.era === 1) {
     // Above the floe upright, in the top bar sideways: never under a thumb or the button.
     const ty = LAND ? SAFE_T + 14 : SAFE_T + 46;
     shadowText('Vedä sormella: hylje liukuu', W / 2, ty, 15, '#fff', 'center', 700);
@@ -549,8 +555,9 @@ function draw(dt) {
     for (const sl of w.seals) if (sl.out) drawSeal(w, sl);
     for (const sl of w.seals) if (!sl.out) drawSeal(w, sl);
   }
+  if (mode === 'watch' && world.paused) shadowText('Tauko', W / 2, H * 0.6, 24, '#fff', 'center', 900);
   if (mode === 'netwait') shadowText('Odotetaan muita…', W / 2, H * 0.4, 20, '#fff', 'center', 800);
-  if (world && (mode === 'play' || mode === 'netplay')) drawHUD(world);
+  if (world && ['play', 'netplay', 'watch'].includes(mode)) drawHUD(world);
 }
 let mw = null;
 function menuWorld() { if (!mw || mw.floe !== floeN) mw = newWorld(floeN, [], 1); return mw; }
@@ -561,7 +568,7 @@ function wake() { still = 0; if (!raf) { last = 0; raf = requestAnimationFrame(f
 function frame(now) {
   raf = 0;
   const dt = last ? Math.min(0.1, (now - last) / 1000) : 1 / 60; last = now;
-  clock += dt;
+  if (mode !== 'watch') clock += dt;
   if (lungeFlash > 0) lungeFlash -= dt;
   if (net) netTick(dt);
   else if (mode === 'play' && world) {
@@ -576,21 +583,32 @@ function frame(now) {
     if (tutorial && me.lunges > 0 && world.ph !== 'count') { tutorial = false; save('osattu', true); }
     if (world.over) { endT += dt; if (endT > 0.3) soloEnd(); }
   }
-  if (me) { if (me.got !== gotSeen) { gotSeen = me.got; me.gotT = 0; } me.gotT = (me.gotT || 0) + dt; }
+  if (mode !== 'watch' && me) { if (me.got !== gotSeen) { gotSeen = me.got; me.gotT = 0; } me.gotT = (me.gotT || 0) + dt; }
   soundsOf(mode === 'play' || mode === 'netplay' ? world : null);
   // v3 (#480): on a guest the other seals are drawn where their tracks glide (net.js), then put back
   // at the newest spot heard.
   const kept = net && typeof asDrawn === 'function' ? asDrawn() : null;
   draw(dt);
   if (kept) putBack(kept);
-  document.body.classList.toggle('playing', mode === 'play' || mode === 'pause' || mode === 'netplay' || mode === 'netwait');
+  document.body.classList.toggle('playing', mode === 'watch' || mode === 'play' || mode === 'pause' || mode === 'netplay' || mode === 'netwait');
   document.body.classList.toggle('solo', mode === 'play' && !net);
   const moving = mode === 'play' || mode === 'netplay' || mode === 'netwait' || mode === 'menu' || mode === 'end';
   if (moving || still++ < 2) raf = requestAnimationFrame(frame);
 }
 let gotSeen = 0;
 resize();
-const resumed = !(window.AiPelitRooms && AiPelitRooms.inRoom) ? readMatch() : null;
-if (window.AiPelitRooms && AiPelitRooms.inRoom) hideAll();
-else if (resumed) { floeN = resumed.f; soloMatch(resumed); }
+const iceFriends = installIceFriends();
+// rooms.js processes links and rejoin after DOMContentLoaded. A solo start would cancel it.
+function enteringRoom() {
+  if (AiPelitRooms.inRoom || AiPelitRooms.inFrame ||
+      /^[a-z]{4}$/i.test(new URLSearchParams(location.search).get('huone') || '')) return true;
+  try {
+    const back = JSON.parse(sessionStorage.getItem('ai-pelit:_huone:nyt'));
+    return back?.game === 'jaalautta' && back.v === 9 && /^[A-Z]{4}$/.test(back.code);
+  } catch { return false; }
+}
+const roomEntry = enteringRoom();
+const resumed = roomEntry ? null : readMatch();
+if (roomEntry) hideAll();
+else if (resumed) { floeN = resumed.f; iceFriends.start(() => soloMatch(resumed)); }
 else showMenu();

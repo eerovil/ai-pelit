@@ -62,6 +62,13 @@ function hostState() {
 
 // ---- The start ----
 function netStart(s) {
+  if (iceFriends.viewing) {
+    hideAll();
+    world = me = net = result = stick = seen = null;
+    mode = 'netwait';
+    wake();
+    return;
+  }
   net = { round: s.round, lastSeq: -1, recs: [], res: null, sendT: 0, myOwn: -1, hist: [], tracks: [], sentD: -2, sentF: -2, sentT: 0 };
   hideAll();
   world = null; me = null; brains = []; result = null; stick = null; flick = -1; seen = null; pops = []; puffs = [];
@@ -288,7 +295,7 @@ function backRoom() {
   RM.backToRoom(text, won ? 'win' : 'lose');
 }
 function toSolo() {
-  if (!net) return;
+  if (!net && mode !== 'watch' && mode !== 'netwait') return;
   net = null; world = null; me = null; brains = [];
   showMenu();
   roomControls();
@@ -297,7 +304,7 @@ function toSolo() {
 // ---- The room screen: the host picks the board ----
 let roomEl = null;
 function roomControls() {
-  if (!RM || !RM.extra || !RM.inRoom) return;
+  if (!RM || !RM.extra || !RM.inRoom || RM.soloSession || RM.watchingSolo) return;
   if (!roomEl) {
     const css = document.createElement('style');
     css.textContent = '#ppk-room{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin:2px 0 4px}' +
@@ -308,13 +315,13 @@ function roomControls() {
     roomEl = document.createElement('div'); roomEl.id = 'ppk-room';
     roomEl.addEventListener('click', e => {
       const b = e.target.closest('button');
-      if (!b || !RM.isHost || net) return;
+      if (!b || !RM.isHost || net || RM.soloSession) return;
       const n = +b.dataset.b;
       if (n >= 1 && n <= open) { boardN = n; save('kentta', n); wake(); }
       roomControls();
     });
-    RM.extra(roomEl);
   }
+  if (!roomEl.isConnected) RM.extra(roomEl);
   if (RM.isHost) {
     roomEl.innerHTML = BOARDS.map((B, i) => `<button data-b="${i + 1}"${i + 1 === boardN ? ' class="on"' : ''}${i + 1 > open ? ' disabled' : ''}>${i + 1 > open ? '🔒 ' : ''}${B.name}</button>`).join('');
   } else {
