@@ -71,6 +71,8 @@ def selection(tmp_path, *changes: str | tuple[str, str]) -> tuple[list[str], str
     repo = tmp_path / "repo"
     (repo / "tests").mkdir(parents=True)
     (repo / "scripts").mkdir()
+    (repo / "rooms").mkdir()
+    (repo / "rooms/solo.json").write_text("{}")
     shutil.copy(ROOT / "tests" / "conftest.py", repo / "tests")
     shutil.copy(ROOT / "scripts" / "build.py", repo / "scripts")
     shutil.copy(ROOT / "scripts" / "removed_games.py", repo / "scripts")
