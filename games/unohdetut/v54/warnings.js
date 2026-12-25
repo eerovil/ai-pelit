@@ -1,6 +1,6 @@
 // Lay out the existing chapter-one warnings in CSS pixels, after projection.
 const FightView=(()=>{
-  let previous=new Map(),world,valid;
+  let previous=new Map(),world,valid,sighted;
   function cancel() { valid=null; }
   function reset() { previous.clear(); cancel(); }
   function remaining(f) {
@@ -12,16 +12,18 @@ const FightView=(()=>{
     if(!target || !foot || ![...target,...foot].every(Number.isFinite)) return;
     const [sx,sy]=target, [hx,hy]=foot;
     const task=$('tasks').getBoundingClientRect();
-    const top=SAFE.t+(LAND?52:194),bottom=Math.min(.75*H,H-SAFE.b);
-    const clear=(x,y,w,h)=>x-w>=SAFE.l && x+w<=W-SAFE.r && y-h>=top && y+h<=bottom &&
-      (!LAND || x-w>SAFE.l+276 || x+w<SAFE.l+74 || y-h>SAFE.t+116) &&
+    const top=FightFrame.top(),bottom=Math.min(.75*H,H-SAFE.b);
+    const clear=(x,y,w,h,gap=39)=>FightFrame.shown(x,y,w,h) && y+h<=bottom &&
       (!task.width || x+w<task.left-4 || x-w>task.right+4 || y-h>task.bottom+4) &&
-      disks.every(d=>Math.hypot(Math.max(0,Math.abs(x-d.x)-w),Math.max(0,Math.abs(y-d.y)-h))>d.r+39) &&
+      disks.every(d=>Math.hypot(Math.max(0,Math.abs(x-d.x)-w),Math.max(0,Math.abs(y-d.y)-h))>d.r+gap) &&
       marks.every(m=>Math.abs(x-m.x)>w+17 || Math.abs(y-m.y)>h+17);
     const bounds=G3D.elkBounds(f);
     if(bounds) {
       const {x,y,w,h}=bounds;
-      if(clear(x,y,w+4,h+4) && clear(x,y-h-19,17,14)) return {star:true,x,y:y-h-19,r:17};
+      // The antlers over a stunned elk. An awake one in plain sight needs no sign.
+      const above=Math.max(y-h-19,LAND?SAFE.t+18:0);
+      if(f.st!=='stun') { if(FightFrame.shown(x,y,w/2,h/2)) return; }
+      else if(clear(x,y,w,h,4) && clear(x,above,17,14,4)) return {star:true,x,y:above,r:17};
     }
     cx.font='700 13px system-ui,sans-serif';
     const r=Math.max(27,cx.measureText('Hirvi').width/2+5);
@@ -76,6 +78,8 @@ const FightView=(()=>{
     if(stick) disks.push({x:stick.x0,y:stick.y0,r:STICK*1.25},{x:stick.x,y:stick.y,r:22});
     const covering=(x,y,pad)=>disks.filter(b=>Math.hypot(b.x-x,b.y-y)<b.r+pad);
     const pending=[],next=new Map();
+    // Leave the elk's strip alone during its fight.
+    const upper=boss?.kind==='hirvi' && !LAND?FightFrame.top()+17:SAFE.t+106;
     for(const f of game.foes) {
       if(game.chapter!==1) break;
       if(!(f.st==='wind' || f.st==='act') || !f.awake || f.hp<=0 ||
@@ -86,17 +90,19 @@ const FightView=(()=>{
       const [sx,sy]=source,id=String(f.life??[f.kind,f.x0,f.z0].join());
       const old=previous.get(id);
       const dx=sx-foot[0],dy=sy-foot[1],k=Math.min(.6,68/(Math.hypot(dx,dy)||1));
-      const x=foot[0]+dx*k,y=Math.max(SAFE.t+106,foot[1]+dy*k);
+      const x=foot[0]+dx*k,y=Math.max(upper,foot[1]+dy*k);
       const blocks=covering(sx,sy,old?.covered?48:40);
       const covered=!!blocks.length;
       if(!covered && f.st!=='wind') continue;
       if(!covered) blocks.push(...covering(x,y,old?56:48));
-      pending.push({id,x,y,sx,sy,blocks,covered,old});
+      pending.push({id,x,y,sx,sy,blocks,covered,old,place:FightFrame.place(f)});
     }
-    const left=SAFE.l+17,right=W-SAFE.r-17,top=SAFE.t+106,bottom=.75*H-17;
+    const left=SAFE.l+17,right=W-SAFE.r-17,top=upper,bottom=.75*H-17;
+    let gap=34;
     const free=(x,y)=>x>=left && x<=right && y>=top && y<=bottom &&
-      !covering(x,y,39).length && marks.every(m=>Math.hypot(m.x-x,m.y-y)>=34);
-    pending.sort((a,b)=>a.covered-b.covered || a.id.localeCompare(b.id));
+      !covering(x,y,gap+5).length && marks.every(m=>Math.hypot(m.x-x,m.y-y)>=gap);
+    // The danger that lands first gets the best place.
+    pending.sort((a,b)=>b.place-a.place || a.covered-b.covered || a.id.localeCompare(b.id));
     for(const m of pending) {
       const {id,sx,sy,old,blocks}=m;
       let {x,y}=m;
@@ -118,22 +124,30 @@ const FightView=(()=>{
           }
           return false;
         }
-        for(let at=row;!found && at>=top;at-=34) found=scan(at);
-        for(let at=top;!found && at<=bottom;at+=34) found=scan(at);
-        if(!found) continue;
+        // A full screen packs the marks closer. It never drops one.
+        for(gap of [34,20]) {
+          for(let at=row;!found && at>=top;at-=gap) found=scan(at);
+          for(let at=top;!found && at<=bottom;at+=gap) found=scan(at);
+        }
+        gap=34;
+        if(!found) { x=base; y=Math.max(top,row); }
         if(!crowded) next.set(id,{x,y,covered:m.covered});
       }
-      marks.push({id,x,y,angle:Math.atan2(sy-y,sx-x)});
+      marks.push({id,x,y,angle:Math.atan2(sy-y,sx-x),later:m.place<0});
     }
     previous=next;
-    const elk=boss?.kind==='hirvi' && boss.st==='stun' && boss;
+    const elk=boss?.kind==='hirvi' && boss;
+    const body=elk && G3D.elkBounds(elk);
+    if(body && FightFrame.shown(body.x,body.y,0,0)) sighted=elk.life;
     const icon=elk && antlers(elk,foot,disks,marks);
     if(icon) marks.push(icon);
-    const candidate=icon && !icon.pinned && WorldLink.elkHit(elk)
+    const candidate=icon && elk.st==='stun' && !icon.pinned && WorldLink.elkHit(elk)
       ? [elk.life,h.path.worn[0],Saga.kind(h.path),game.rev].join() : null;
     const strike=!!candidate && valid===candidate;
     valid=candidate;
     return {marks,dodge,strike,icon};
   }
-  return {markers,reset,cancel,paint,remaining};
+    // The elk's strip waits until this elk has really been in the picture.
+  const met=f=>f.kind!=='hirvi' || sighted!==undefined && sighted===f.life;
+  return {markers,reset,cancel,paint,remaining,met};
 })();

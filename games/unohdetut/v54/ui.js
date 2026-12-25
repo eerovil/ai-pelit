@@ -513,6 +513,46 @@ function barkShield(x,y) {
   cx.restore();
 }
 let lastStoryArrow;
+function bossTitle(f,h) {
+  if(KIND[f.kind].ai!=='stamp') return KIND[f.kind].name||'Hiiden hirvi';
+  return f.opening?(f.side && (h.x>=f.x?1:-1)===f.side?'Vaihda puolta!':'Lyö nyt!'):
+    f.casts?(f.side?'Pois punaiselta!':'Ulos kehästä!'):f.side?'Seuraa terää':'Kehä neidon alle';
+}
+// The free row between the potion and journal buttons. Sideways it is under the hero's health.
+function stripSpace() {
+  const top=SAFE.t+66;
+  if(LAND) return {x:SAFE.l+80,w:Math.min(190,W-SAFE.l-SAFE.r-246),y:top+3};
+  const edge=id=>$(id).getBoundingClientRect();
+  const left=Math.max(SAFE.l,...['camp','quick','village'].map(id=>edge(id).right))+10;
+  const x=left,right=(edge('tasks').left||W-SAFE.r)-10;
+  return right-x>=100?{x,w:right-x,y:top+1}:null;
+}
+function bossStrip(f,h,{x,w,y},lesson,strike,dodge) {
+  const elk=f.kind==='hirvi',middle=x+w/2;
+  cx.fillStyle='rgba(12,20,34,.55)';
+  cx.beginPath(); cx.roundRect(x-6,y-1,w+12,elk?46:34,9); cx.fill();
+  text(bossTitle(f,h),middle,y+9,13,'#d8ffe9','center');
+  bar(x+2,y+19,w-4,7,f.hp/f.maxHp,!elk && f.st==='stun'?'#ffd45a':'#58c98f');
+  if(!elk) return;
+  if(f.st==='stun') {
+    // Six gold seeds of 0.4 seconds. The health stays green beside them.
+    const left=FightView.remaining(f)/.4,start=middle+(strike?w*.24:0)-32.5;
+    if(strike) text('Lyö nyt!',x+w*.27,y+37,13,'#ffda55','center',800);
+    for(let i=0;i<6;i++) {
+      cx.beginPath(); cx.arc(start+i*13,y+37,4,0,TAU);
+      cx.fillStyle='rgba(12,16,32,.8)'; cx.fill();
+      const k=clamp(left-i,0,1);
+      if(k) { cx.beginPath(); cx.arc(start+i*13,y+37,4*Math.sqrt(k),0,TAU); cx.fillStyle='#ffda55'; cx.fill(); }
+    }
+    return;
+  }
+  // The help goes first when the row is short.
+  let size=13;
+  const fits=()=>{ cx.font=`700 ${size}px system-ui,sans-serif`; return cx.measureText(lesson.label).width<=w; };
+  if(!lesson) return;
+  while(!fits() && size>11) size--;
+  if(fits()) text(lesson.label,middle,y+37,size,dodge?'#76efff':'#fff','center');
+}
 function hud(dt,refresh=false) {
   if(mode!=='play') FightView.cancel();
   ageMessage(dt);
@@ -528,7 +568,7 @@ function hud(dt,refresh=false) {
   if (mode === 'talk') IlpoScene.overlay(dt,h);
   if (mode === 'talk' || mode === 'bag') return;
   const boss = Satchel.boss, y0 = LAND ? top + 6 : top + 86;
-  lastStoryArrow=IlpoScene.handing || boss || game.chapter===1 && foeClose()?null:storyArrow(game,y0+30,lastStoryArrow,dt);
+  lastStoryArrow=IlpoScene.handing || IlpoScene.naming || G3D.elkFall() || boss || game.chapter===1 && foeClose()?null:storyArrow(game,y0+30,lastStoryArrow,dt);
   IlpoScene.overlay(dt,h);
   const woods=game.chapter===13 && Land.here(game)==='13:lehto' && Chapters.get(13);
   if(woods) {
@@ -566,37 +606,31 @@ function hud(dt,refresh=false) {
   for(const f of game.foes) if(!KIND[f.kind].boss && f.st==='stun') elkLesson(f,h);
   const warnings=FightView.markers(h,boss);
   let dodgeCue=warnings.dodge;
-  for(const {x,y,angle,star} of warnings.marks) {
+  for(const {x,y,angle,star,later} of warnings.marks) {
     if(star) { FightView.paint(warnings.icon); continue; }
     cx.save();
     cx.translate(x,y);
     cx.rotate(angle);
+    if(later) { cx.globalAlpha=.75; cx.scale(.75,.75); }
     cx.beginPath(); cx.moveTo(13,0); cx.lineTo(-7,-10); cx.lineTo(-7,10); cx.closePath();
     cx.strokeStyle='#411428'; cx.lineWidth=4; cx.stroke();
     cx.fillStyle='#ff4933'; cx.fill();
     cx.restore();
   }
   const highBar = !LAND && boss?.kind === 'louhi';
-  if (boss) {
-    // Keep the elk's name clear of the journal and the lane clear of its health bar.
-    const elkSide=LAND && boss.kind==='hirvi';
-    const center=elkSide?bx+bw/2:W/2;
-    const w = elkSide?bw:Math.min(300, W - 60), y = elkSide?top+76:highBar ? top + 104 : y0 + (LAND ? (boss.kind==='nielu'?56:40) : 68);
+  // The elk's ground cues never wait for its strip.
+  const lesson=boss?.kind==='hirvi' && !game.down && elkLesson(boss,h);
+  if(lesson) dodgeCue ||= lesson.dodge;
+  const strip=boss && !highBar && boss.kind!=='nielu' && (!LAND || boss.kind==='hirvi') && stripSpace();
+  if (boss && !strip) {
+    const w = Math.min(300, W - 60), y = highBar ? top + 104 : y0 + (LAND ? (boss.kind==='nielu'?56:40) : 68);
     // Leave time for the snapshot to arrive and the roll to reach the world.
     if(boss.kind==='nielu' && boss.st==='wind')
       bar(W/2-w/2,y+15,w,6,Math.min(1,(boss.t0-boss.t)/(boss.t0-.2)),'#ff9348');
     const breath=boss.st==='wind'?(boss.t<.5?'VÄISTÄ!':LAND?'Väistä kun palkki täyttyy':'Nielu · väistä palkin täyttyessä'):
       boss.st==='rest' && h.gleam?'Valo tarttui · lyö!':'Nielu · odota imaisua';
-    const counter=boss.opening?(boss.side && (h.x>=boss.x?1:-1)===boss.side?'Vaihda puolta!':'Lyö nyt!'):
-      boss.casts?(boss.side?'Pois punaiselta!':'Ulos kehästä!'):boss.side?'Seuraa terää':'Kehä neidon alle';
-    const lesson=boss.kind==='hirvi' && !game.down && (boss.st==='stun'
-      ? {label:warnings.strike?'Lyö nyt!':warnings.icon?.pinned?'':'Hirvi'} : elkLesson(boss,h));
-    if(lesson) {
-      dodgeCue ||= lesson.dodge;
-      text(lesson.label,center,y-16,14,boss.st==='stun'?'#ffda55':dodgeCue?'#76efff':'#fff','center');
-      if(boss.st==='stun') bar(center-w/2,y+14,w,4,FightView.remaining(boss)/2.4,'#ffda55');
-    } else if (!highBar) text(KIND[boss.kind].ai==='stamp'?counter:boss.kind==='nielu'?breath:KIND[boss.kind].name||'Hiiden hirvi', center, y - 16, 14, '#d8ffe9', 'center');
-    bar(center - w / 2, y, w, 9, boss.hp / boss.maxHp, boss.st === 'stun' ? '#ffd45a' : '#58c98f');
+    if(!highBar) text(boss.kind==='nielu'?breath:bossTitle(boss,h),W/2,y-16,14,'#d8ffe9','center');
+    bar(W/2-w/2,y,w,9,boss.hp/boss.maxHp,boss.st==='stun'?'#ffd45a':'#58c98f');
   }
   nums = nums.filter(n => (n.t -= dt) > 0);
   const labels=[];
@@ -632,6 +666,7 @@ function hud(dt,refresh=false) {
     text(n.s,x,y,17,n.c,'center',800);
     cx.globalAlpha=1;
   }
+  if(strip && FightView.met(boss)) bossStrip(boss,h,strip,lesson,warnings.strike,dodgeCue);
   if (msgT > 0) { cx.globalAlpha = Math.min(1, msgT * 2); let s = 21; cx.font = `800 ${s}px system-ui,sans-serif`; while (s > 13 && cx.measureText(msg).width > W - 30) cx.font = `800 ${--s}px system-ui,sans-serif`;
     const lines=[''];
     for(const word of msg.split(' ')) {
@@ -642,7 +677,7 @@ function hud(dt,refresh=false) {
     const y=LAND ? H-SAFE.b-26-(lines.length-1)*(s+3)
       : warnings.icon ? Math.min(H*.65,buttons()[0].y-buttons()[0].r-s)
       : cast ? Math.min(H*.65,cast.y-cast.r-s)
-      : H*(highBar?.65:game.foes.some(f=>f.kind==='susi' && f.awake)?.18:.3);
+      : H*(highBar?.65:game.foes.some(f=>f.kind==='susi' && f.awake)?strip?.23:.18:.3);
     lines.forEach((line,i)=>text(line,W/2,y+i*(s+3),s,'#ffe9a8','center',800));
      cx.globalAlpha = 1; }
   if (stick) { cx.globalAlpha = 0.4; cx.fillStyle = '#fff'; cx.beginPath(); cx.arc(stick.x0, stick.y0, STICK * 1.25, 0, TAU); cx.fill(); cx.globalAlpha = 0.8; cx.beginPath(); cx.arc(stick.x, stick.y, 22, 0, TAU); cx.fill(); cx.globalAlpha = 1; }

@@ -42,10 +42,7 @@ const IlpoScene=(()=>{
        game.q===Q.ILPO && region==='korpi' && h.path.elkName && !accepted.pending &&
        game.fx.some(e=>e[0]==='name')) {
       const falls=game.fx.filter(e=>e[0]==='fell' && e[3]==='hirvi');
-      if(falls.length===1 && falls[0][4]!=null) {
-        const [,,,,life]=falls[0];
-        flight={life,age:0};
-      }
+      flight={life:falls.length===1?falls[0][4]:null,age:0};
       sfx('voitto',.25);
     }
     if(document.hidden) return;
@@ -156,13 +153,11 @@ const IlpoScene=(()=>{
     cx.fillText(cx.measureText(name).width>0?name:'◇  ◆  ◇',16,1,193);
     cx.restore();
   }
-  function observe() {
-    if(!flight || flight.age) return;
-    const body=G3D.elkFall?.(flight.life);
-    if(!body) return;
-    const p=G3D.project(body.x,1,body.z);
-    if(p && p[0]>=0 && p[0]<W && p[1]>=0 && p[1]<H) flight.origin=body;
-    return !body.done;
+  // The name waits while the falling elk is in the picture. The body's own
+  // removal ends the wait, so it cannot last longer than the fall.
+  function falling() {
+    const body=!flight.age && G3D.elkFall?.(flight.life), p=body && G3D.project(body.x,.6,body.z);
+    return !!p && p[0]>=0 && p[0]<W && p[1]>=0 && p[1]<H;
   }
   function overlay(dt,h) {
     if(inspecting() || handoff) inspect(h);
@@ -171,21 +166,20 @@ const IlpoScene=(()=>{
       glint(...p);
       if(lastStoryArrow?.drop && game.seek===undefined) lastStoryArrow=null;
     }
-    if(!flight || observe()) return;
-    const a=flight.origin && G3D.project(flight.origin.x,1,flight.origin.z);
-    const b=G3D.project(h.x,1.8,h.z);
-    if(!a || !b || (flight.age+=dt)>=.8) {flight=null;return;}
-    const k=flight.age/.8;
+    if(!flight || falling()) return;
+    const at=G3D.project(h.x,2.5,h.z);
+    if(!at || (flight.age+=dt)>=1.1) {flight=null;return;}
+    const k=flight.age/1.1;
     cx.save();cx.font=engraving;cx.textAlign='center';cx.textBaseline='middle';
     const edge=cx.measureText('Ilpo').width/2+4;
-    cx.translate(clamp(a[0]+(b[0]-a[0])*k,SAFE.l+edge,W-SAFE.r-edge),
-      clamp(a[1]+(b[1]-a[1])*k-54*Math.sin(k*Math.PI),SAFE.t+16,H-SAFE.b-16));
-    cx.globalAlpha=Math.min(1,(1-k)*6);
+    cx.translate(clamp(at[0],SAFE.l+edge,W-SAFE.r-edge),
+      clamp(at[1]-12-34*(1-(1-k)**2),SAFE.t+130,H-SAFE.b-16));
+    cx.globalAlpha=Math.min(1,k*8,(1-k)*6);
     cx.lineWidth=4;cx.strokeStyle='#482c1c';cx.strokeText('Ilpo',0,0);
     cx.fillStyle='#ffe085';cx.shadowBlur=9;cx.shadowColor='#ffac32';cx.fillText('Ilpo',0,0);cx.restore();
   }
-  return {playerName,discovery,lower,accept,observe,reset,ending,release,frame,check,overlay,
-    get pair(){return conversation;},get handing(){return !!handoff;},
+  return {playerName,discovery,lower,accept,reset,ending,release,frame,check,overlay,
+    get pair(){return conversation;},get handing(){return !!handoff;},get naming(){return !!flight;},
     get door(){return !inspecting() && !handoff;},
     get dusk(){return guarded() && lines===THE_END?night?.age||0:0;}};
 })();
