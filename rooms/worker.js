@@ -333,7 +333,13 @@ export class Room {
         (msg.t !== '_start' || msg.round !== room.first.round || msg.to || msg.over ||
          !Array.isArray(msg.players) || msg.players.length !== room.first.players.length ||
          room.first.players.some((p,i) => msg.players[i]?.id !== p.id || msg.players[i]?.name !== p.name))) return;
-    if (room.solo && (me.id === room.host ? !['_watch','_wait','s','pic'].includes(msg.t) : msg.t !== 'hello')) return;
+    if (room.solo) {
+      if (me.id !== room.host) {
+        if (msg.t !== 'hello') return;
+      } else if (msg.t === 'race') {
+        if (msg.round !== room.solo || !['aitajuoksu/17','eukonkanto/5'].includes(room.game+'/'+room.v)) return;
+      } else if (!['_watch','_wait','s','pic'].includes(msg.t)) return;
+    }
     // Only the broadcast starts a new round. A targeted replay can be an older result.
     if (me.id === room.host && !msg.to && (msg.t === '_start' || msg.t === '_lobby')) {
       const live = msg.t === '_start' && msg.carry === 1 && !msg.over && typeof msg.round === 'string' &&
