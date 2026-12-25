@@ -61,6 +61,7 @@ const climbRoom = (() => {
       rows: list.map(p => ({ id: p.id, spot: p.spot, done: p.done })) }, to);
   }
   R.on('start', s => {
+    if (R.watchingSolo) return;
     if (s.over) { leave(); return; }
     hush();
     if (!active()) solo = game;
@@ -167,6 +168,5 @@ const climbRoom = (() => {
     text('Perillä ' + finished() + '/' + present().length, W - SAFE_R - 12, SAFE_T + 28, 15, '#fff', 'right');
     if (celebrating()) text('★ ' + news[0].name + ' perillä!', W / 2, SAFE_T + 72, 17, '#ffe14a');
   }
-  document.getElementById('multi').onclick = () => R.open();
-  return { active, advance, send, friends, hud, finished, clock, celebrating };
+  return { sample, active, advance, send, friends, hud, finished, clock, celebrating };
 })();

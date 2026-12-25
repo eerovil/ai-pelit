@@ -127,6 +127,7 @@ function saveStoryRound() {
 
 // ---- The chapter list ----
 function showChapters() {
+  RM.detachSolo();
   mode = 'menu'; world = null;
   hideAll(); $('chapters').hidden = false;
   story = storyLoad();
@@ -161,6 +162,7 @@ function goPlay() {
   saveRound();
 }
 function playChapter(i) {
+  if (!RM.soloSession) RM.beginSolo();
   const cur = story.curs[i];
   if (cur) {
     // Going on where the player left: the same step and clocks; a marked roof (and how many of a

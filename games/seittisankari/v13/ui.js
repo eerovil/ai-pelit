@@ -24,7 +24,8 @@ document.addEventListener('fullscreenchange', resize);
 // ---- Saves (ai-pelit:seittisankari:*) ----
 const KEY = 'ai-pelit:seittisankari:';
 function load(k, d) { try { const v = localStorage.getItem(KEY + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }
-function save(k, v) { try { if (v === null) localStorage.removeItem(KEY + k); else localStorage.setItem(KEY + k, JSON.stringify(v)); } catch (e) {} }
+let citySaveFailed = false;
+function save(k, v) { try { if (v === null) localStorage.removeItem(KEY + k); else localStorage.setItem(KEY + k, JSON.stringify(v)); } catch (e) { citySaveFailed = true; } }
 // ---- Sounds (aanet-5, quiet: #337, #355) ----
 const S = window.AiPelitAanet;
 if (S) S.load(['suhahdus', 'tomahdys', 'pop', 'valinta', 'voitto', 'tappio']);
@@ -63,6 +64,7 @@ const cam = { yaw: 0, pitch: 0.3, manualT: 9 };
 // Into the city: where the hero was last time, if a spot is saved (a reload or a turn of the
 // phone goes on, rule 5).
 function startFree() {
+  AiPelitRooms.beginSolo();
   world = newWorld();
   // v2 keeps its round under its own key, so a cached v1 (which writes `kierros` as {h}) can
   // never overwrite the marked roof; v1's spot is read only when v2 has saved none.
@@ -232,12 +234,13 @@ const $ = id => document.getElementById(id);
 function hideAll() { for (const id of ['menu', 'end', 'chapters', 'card', 'cut']) $(id).hidden = true; }
 const fmt = t => { t = Math.max(0, t); const m = Math.floor(t / 60), s = t - m * 60; return m + ':' + (s < 10 ? '0' : '') + s.toFixed(1).replace('.', ','); };
 function showMenu() {
+  window.AiPelitRooms?.detachSolo();
   mode = 'menu'; world = null;
   hideAll(); $('menu').hidden = false;
   $('friends').hidden = !window.AiPelitRooms;
   if (typeof storyLabel === 'function') $('story').textContent = storyLabel();
 }
-$('friends').addEventListener('click', () => { sfx('valinta', { vol: 0.3 }); if (window.AiPelitRooms) AiPelitRooms.open(); });
+$('friends').addEventListener('click', () => { sfx('valinta', { vol: 0.3 }); cityView.room(); });
 $('free').addEventListener('click', () => { sfx('valinta', { vol: 0.3 }); startFree(); });
 $('toMenu').addEventListener('click', () => { sfx('valinta', { vol: 0.3 }); if (result && result.net) backRoom(); else showMenu(); });
 $('quit').addEventListener('click', () => { sfx('valinta', { vol: 0.3 }); saveRound(); showMenu(); });
@@ -352,7 +355,7 @@ function drawAim(h) {
       cx.beginPath(); cx.moveTo(a[0], a[1]); cx.lineTo(b[0], b[1]); cx.stroke(); cx.globalAlpha = 1;
     }
   }
-  if (!pullPtr || !window.L3D || !L3D.project) return;
+  if (!(mode === 'watch' ? cityView.aiming : pullPtr) || !window.L3D || !L3D.project) return;
   // A crook in the aim: the ring turns red on him (v4, #561).
   const crook = world && aimCrook(h, cam.yaw, cam.pitch, world.crooks);
   const hit = crook ? null : aimPull(h, cam.yaw, cam.pitch), r = aimRay(h, cam.yaw, cam.pitch);
@@ -445,6 +448,7 @@ const menuHero = newHero(LX(2) + 20, 0, LX(2) + 20, 0);
 let menuT = 0;
 function frame(now) {
   requestAnimationFrame(frame);
+  if (cityView.frame()) { last = now; return; }
   const dt = last ? Math.min(0.1, (now - last) / 1000) : 1 / 60; last = now;
   if (jumpFlash > 0) jumpFlash -= dt;
   if (mode === 'play' && world) {
@@ -493,7 +497,7 @@ function draw(dt) {
     aimNow = h.st !== 'swing' && playing() ? aimAnchor(h, fx, fz) : null;
     const heroes = mode === 'netplay' && net ? netHeroes(dt) : [{ id: 'me', col: '#1fb5a8', o: outfit, h }];
     s = { w: world, hero: h, heroes, cam, playing: playing(), aiming: !!pullPtr };
-    if (mode === 'cut' && typeof cutView === 'function') { const c = cutView(dt); if (c) { s.cut = c; s.heroes = []; } }
+    if (mode === 'cut' && typeof cutView === 'function') { const c = cityView.scene = cutView(dt); if (c) { s.cut = c; s.heroes = []; } }
   } else {
     // Behind the menu: the city turning slowly.
     menuT += dt; cam.yaw = menuT * 0.08; cam.pitch = 0.5;
@@ -511,4 +515,3 @@ function draw(dt) {
 }
 resize();
 showMenu();
-requestAnimationFrame(frame);
