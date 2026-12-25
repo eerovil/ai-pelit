@@ -212,6 +212,7 @@ window.THREE_LIB.then(T => {
     for (const e of secs) { const on = dist2(e.x - p.x, e.z - p.z) < U.uFar.value + 12; for (const m of e.m) if (m) m.visible = on; }
     crack.visible = frame.visible = !!d; if (d) { crack.position.set(d.x + 0.5, d.y + 0.5, d.z + 0.5); frame.position.copy(crack.position); crack.visible = d.t > 0.05; crack.material.map = crackTex[Math.min(3, Math.floor(d.t / d.need * 4)) || 0]; }
     rd.render(scene, camera); tune(now);
+    if (rooms.streaming) worldView.frame();
   };
   Object.assign(V3, { reset, gfx, info: () => ({ calls: rd.info.render.calls, tris: rd.info.render.triangles, pr, view: V3.view, tier: gfx && gfx.tier() }) });
   V3.resize(); V3.ready = true;

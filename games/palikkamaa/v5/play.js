@@ -342,13 +342,14 @@ function step(dt) {
 
 // ---- Saving: one world for each mode, under its own key ----
 const KEY = 'ai-pelit:palikkamaa:';
-function saved(mode) { const t = localStorage.getItem(KEY + mode); if (!t) return null; try { const s = JSON.parse(t); if (s.gen !== GEN || !Number.isInteger(s.seed) || !s.p) throw 0; return s; } catch (e) { return { broken: true }; } }
+let privateWriter;
+function saved(mode) { try { const t = localStorage.getItem(KEY + mode); if (t === null) return null; const s = JSON.parse(t); if (s.gen !== GEN || !Number.isInteger(s.seed) || !s.p) throw 0; return s; } catch (e) { return { broken: true }; } }
 // False when the phone has no room left (the old save is still there then).
-function saveGame(key = G.mode, graves = G.graves) {
+function saveGame(key = G.mode, graves = G.graves, writer = privateWriter) {
   const p = G.p, r = v => Math.round(v * 100) / 100;
   try {
-    localStorage.setItem(KEY + key, JSON.stringify({ v: 1, ...(G.party ? {mode:G.mode,flow:G.w.flow} : {}), gen: GEN, seed: G.w.seed, edits: packEdits(G.w), p: { x: r(p.x), y: Math.ceil(p.y * 1000) / 1000, z: r(p.z), yaw: r(p.yaw), pitch: r(p.pitch), hp: p.hp, food: p.food, air: r(p.air) },
-      bag: G.bag, sel: G.sel, time: G.time, day: G.day, bed: G.bed, graves, done: G.done, dead: G.dead, fly: !!G.fly })); return true;
+    return writer.write(KEY + key, JSON.stringify({ v: 1, ...(G.party ? {mode:G.mode,flow:G.w.flow} : {}), gen: GEN, seed: G.w.seed, edits: packEdits(G.w), p: { x: r(p.x), y: Math.ceil(p.y * 1000) / 1000, z: r(p.z), yaw: r(p.yaw), pitch: r(p.pitch), hp: p.hp, food: p.food, air: r(p.air) },
+      bag: G.bag, sel: G.sel, time: G.time, day: G.day, bed: G.bed, graves, done: G.done, dead: G.dead, fly: !!G.fly }));
   } catch (e) { return false; }
 }
 // Throws when the save makes no sense; the save itself is not touched.

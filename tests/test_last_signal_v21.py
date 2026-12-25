@@ -15,7 +15,7 @@ import pytest
 from conftest import ROOT
 from test_rooms_lib import Relay
 
-URL = "games/last-signal/v20/"
+URL = "games/last-signal/v21/"
 SAVE = "ai-pelit:last-signal:peli"
 SAVE12 = SAVE + "12"
 SAVE13 = SAVE + "13"
@@ -67,6 +67,7 @@ def open_game(site, browser, w=360, h=740, save=None):
 
 def new_game(page):
     page.click("#uusi")
+    page.wait_for_selector("#card button:has-text('Aloita')")
     assert "selviä huomiseen" in page.inner_text("#card")
     page.click("#card button:has-text('Aloita')")
     page.evaluate("G.hold = true; input.x = input.y = 0; drawHud()")
@@ -175,6 +176,7 @@ def game(site, browser, w=360, h=740, save=None, **flags):
     page = open_game(site, browser, w, h, save=save)
     if save:
         page.click("#jatka")
+        page.wait_for_function("G.s && G.mode !== 'menu'")
         page.evaluate("G.hold = true; input.x = input.y = 0; closeCard()")
     else:
         new_game(page)
@@ -538,6 +540,7 @@ def test_a_reload_with_a_crate_in_hand_leaves_it_on_the_deck_and_packed_goods_ba
     page.wait_for_function("window.drawn === true")
     page.evaluate(RUN)
     page.click("#jatka")
+    page.wait_for_function("G.s && G.mode !== 'menu'")
     page.evaluate("G.hold = true; run(() => true, 2)")
     assert page.evaluate("[G.s.crates[0].w, Math.abs(G.s.crates[0].y - LOW) < 0.01, G.s.inv.ruoka, G.s.pack.ruoka || 0]") == ["sub", True, 2, 0]
     assert page.errors == []
@@ -715,6 +718,7 @@ def test_a_reload_in_aurora_with_the_pump_in_hand_leaves_it_on_that_floor(site, 
     page.wait_for_function("window.drawn === true")
     page.evaluate(RUN)
     page.click("#jatka")
+    page.wait_for_function("G.s && G.mode !== 'menu'")
     page.evaluate("G.hold = true; closeCard(); run(() => true, 3)")
     c = page.evaluate("(() => { const c = G.s.crates.find(c => c.k === 'pumppu'); return [c.w, Math.abs(c.y - AUR.floors[1]) < 0.05, c.x > AUR.x0 && c.x < AUR.x1]; })()")
     assert c == ["ice", True, True]
@@ -749,6 +753,7 @@ def test_greens_not_yet_brought_home_go_into_the_stores_after_a_reload(site, bro
     page.wait_for_function("window.drawn === true")
     page.evaluate(RUN)
     page.click("#jatka")
+    page.wait_for_function("G.s && G.mode !== 'menu'")
     page.evaluate("G.hold = true; closeCard()")
     assert page.evaluate("[G.s.inv.ruoka, G.s.tuore]") == [food + 2, 0]
     # brought home the normal way, they count once
@@ -786,6 +791,7 @@ def test_a_crate_the_player_left_at_v12_s_shelf_station_moves_into_aurora_s_stor
     page = open_game(site, browser)
     page.evaluate(f"localStorage.setItem('{SAVE12}', {json.dumps(json.dumps(v12_save(crates)))}); menu()")
     page.click("#jatka")
+    page.wait_for_function("G.s && G.mode !== 'menu'")
     page.evaluate("G.hold = true; closeCard(); run(() => G.s.crates.some(c => c.f), 10)")
     got = page.evaluate("""(() => { const c = id => G.s.crates.find(c => c.id === id);
       return [[c('pinta:c1').n, bldAt(c('pinta:c1').x) === AUR, c('pinta:c1').y <= AUR.floors[0] + 0.01 && c('pinta:c1').y > AUR.floors[1] && !c('pinta:c1').f],
@@ -1095,6 +1101,7 @@ def test_a_v13_save_far_into_the_story_finds_aurora_lit_and_the_nomads_moved_in(
             c["k"] = "pumppu"
     page.evaluate(f"localStorage.setItem('{SAVE13}', {json.dumps(json.dumps(s))}); menu()")
     page.click("#jatka")
+    page.wait_for_function("G.s && G.mode !== 'menu'")
     page.evaluate("G.hold = true; closeCard()")
     assert page.evaluate("[G.s.flags.sahko, G.s.flags.suoja, sub.x, sub.y]") == [1, 1, 330, 30]
     assert page.evaluate("!subHits(sub.x, sub.y)")
@@ -1110,6 +1117,7 @@ def test_a_v13_save_at_the_start_finds_aurora_dark(site, browser):
     page = open_game(site, browser)
     page.evaluate(f"localStorage.setItem('{SAVE13}', {json.dumps(json.dumps(s))}); menu()")
     page.click("#jatka")
+    page.wait_for_function("G.s && G.mode !== 'menu'")
     page.evaluate("G.hold = true; closeCard(); drawHud()")
     assert page.evaluate("[G.s.flags.sahko || 0, G.s.flags.suoja || 0, goalNow().target]") == [0, 0, "railo0"]
     assert page.errors == []
@@ -1162,6 +1170,7 @@ def test_a_reload_keeps_aurora_lit_the_nomads_in_and_the_pump_on_the_shelf(site,
     page.reload()
     page.wait_for_function("window.drawn === true")
     page.click("#jatka")
+    page.wait_for_function("G.s && G.mode !== 'menu'")
     page.evaluate("closeCard(); drawHud()")
     assert page.evaluate("[G.s.flags.sahko, G.s.flags.suoja, crateById('aurora:14,6').w]") == [1, 1, "shelf"]
     assert page.evaluate("goalNow().text").startswith("Vie pumppu")
@@ -1192,6 +1201,7 @@ def test_a_v13_save_with_saukko_s_junk_on_the_shelf_still_finds_the_pump(site, b
             c["k"] = "pumppu"
     page.evaluate(f"localStorage.setItem('{SAVE13}', {json.dumps(json.dumps(s))}); menu()")
     page.click("#jatka")
+    page.wait_for_function("G.s && G.mode !== 'menu'")
     page.evaluate("G.hold = true; closeCard()")
     got = page.evaluate("G.s.crates.filter(c => c.id.startsWith('aurora:14,6')).map(c => [c.id, c.k, c.w]).sort()")
     assert got == [["aurora:14,6", "pumppu", "sea"], ["aurora:14,6:v13", "romu", "shelf"]]
@@ -1215,7 +1225,7 @@ from test_hiljaiset_aanet import opens_and_plays_with_the_quiet_library, real  #
 
 def test_it_opens_and_plays_with_the_quiet_library(real, context):
     # #355: on aanet-5, the sounds Eero found too loud softer.
-    opens_and_plays_with_the_quiet_library(real, context, "games/last-signal/v20")
+    opens_and_plays_with_the_quiet_library(real, context, "games/last-signal/v21")
 
 
 def test_a_state_bigger_than_the_room_s_message_limit_reaches_a_friend_in_parts(site, browser):
