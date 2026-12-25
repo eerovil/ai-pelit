@@ -242,3 +242,57 @@ def test_connections_resume_without_old_wishes(site, pilot):
         assert g.evaluate('round') == play
         assert g.inner_text('#order') == h.inner_text('#order')
         assert not g.evaluate('!!game || online')
+
+
+def test_resume_reveal_without_repeating_sound(site, pilot):
+    h = solo(site, pilot)
+    h.evaluate('window.tick=advance;advance=()=>{}')
+    g = watch(h, pilot)
+    g.evaluate('() => {window.heard=[];sound.play=name=>heard.push(name)}')
+    h.evaluate('game.ms=0;tick(last);game.ms=0;tick(last)')
+    g.wait_for_function("view?.phase==='show'")
+    assert g.evaluate('heard') == ['kello', 'virhe']
+    g.evaluate('clearPreview()')
+    h.evaluate('game.ms-=50;publish()')
+    g.wait_for_function('view?.ms===2550')
+    assert g.evaluate('heard') == ['kello', 'virhe']
+
+
+def test_host_leaves_preview(site, pilot):
+    h = solo(site, pilot)
+    g = watch(h, pilot)
+    play = h.evaluate('R.soloSession')
+    h.evaluate('R.leave()')
+    g.wait_for_function("!R.watching && el('play').hidden && !el('order').textContent")
+    assert h.evaluate('game && R.soloSession') == play
+
+
+def test_lost_first_start(site, pilot):
+    h = solo(site, pilot)
+    g = watch(h, pilot)
+    finish(h)
+    g.wait_for_function('!R.watching')
+    relay = pilot[1].relay
+    original = relay.message
+    dropped = []
+
+    def message(room, me, text):
+        if text != '_ping' and me == room['host']:
+            msg = json.loads(text)
+            if msg['t'] == '_start' or dropped:
+                dropped.append(msg)
+                return
+        original(room, me, text)
+
+    relay.message = message
+    h.evaluate("() => {window.starts=0; R.on('start', () => starts++)}")
+    h.tap('#solo')
+    h.wait_for_function('online')
+    round_id = h.evaluate('R.round')
+    assert dropped[0]['round'] == round_id
+    relay.drop(h)
+    relay.message = original
+    relay.back(h)
+    g.wait_for_function("online && view?.phase==='pack' && view.house===1", timeout=4000)
+    assert round_id == g.evaluate('R.round') == h.evaluate('R.round')
+    assert h.evaluate('starts') == 1

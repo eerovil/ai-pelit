@@ -168,8 +168,8 @@ function bar(ms) {
   el('bar').style.transform = 'scaleX('+ms/(view.phase==='look'?2800:view.phase==='show'?2600:15000)+')';
 }
 
-function display(v) {
-  const changed = view?.house !== v.house || view.phase !== v.phase;
+function display(v, previous = view) {
+  const changed = previous?.house !== v.house || previous.phase !== v.phase;
   if (changed) {
     held = null;
     if (v.phase === 'show') cue(v.correct ? 'onnistui' : 'virhe',.29);
@@ -251,8 +251,9 @@ const giftFriends = installTurnFriends({
       for (const toy of v.got.slice(view.got.length)) cue(noises[toy],.42);
     }
     received = performance.now();
+    // A gap hides the view but does not restart the phase or its cue.
+    display(v, previousParcel);
     previousParcel = v;
-    display(v);
   }
 });
 
