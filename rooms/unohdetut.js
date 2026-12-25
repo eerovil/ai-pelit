@@ -1,22 +1,22 @@
 // One simulation per world. The private save key never appears in a snapshot.
-import '../games/unohdetut/v36/chapter1.js';
-import '../games/unohdetut/v36/chapters.js';
-import '../games/unohdetut/v36/chapter2.js';
-import '../games/unohdetut/v36/chapter3.js';
-import '../games/unohdetut/v36/chapter4.js';
-import '../games/unohdetut/v36/chapter5.js';
-import '../games/unohdetut/v36/chapter6.js';
-import '../games/unohdetut/v36/chapter7.js';
-import '../games/unohdetut/v36/chapter8.js';
-import '../games/unohdetut/v36/chapter9.js';
-import '../games/unohdetut/v36/chapter10.js';
-import "../games/unohdetut/v36/chapter11.js";
-import '../games/unohdetut/v36/chapter12.js';
-import '../games/unohdetut/v36/chapter13.js';
-import '../games/unohdetut/v36/world.js';
-import "../games/unohdetut/v36/land.js";
-import '../games/unohdetut/v36/path.js';
-import '../games/unohdetut/v36/foes.js';
+import '../games/unohdetut/v37/chapter1.js';
+import '../games/unohdetut/v37/chapters.js';
+import '../games/unohdetut/v37/chapter2.js';
+import '../games/unohdetut/v37/chapter3.js';
+import '../games/unohdetut/v37/chapter4.js';
+import '../games/unohdetut/v37/chapter5.js';
+import '../games/unohdetut/v37/chapter6.js';
+import '../games/unohdetut/v37/chapter7.js';
+import '../games/unohdetut/v37/chapter8.js';
+import '../games/unohdetut/v37/chapter9.js';
+import '../games/unohdetut/v37/chapter10.js';
+import "../games/unohdetut/v37/chapter11.js";
+import '../games/unohdetut/v37/chapter12.js';
+import '../games/unohdetut/v37/chapter13.js';
+import '../games/unohdetut/v37/world.js';
+import "../games/unohdetut/v37/land.js";
+import '../games/unohdetut/v37/path.js';
+import '../games/unohdetut/v37/foes.js';
 
 export class SharedWorld {
   constructor(storage, transaction=fn=>fn()) {
@@ -62,7 +62,7 @@ export class SharedWorld {
 
   validRow(row) {
     const s=row?.stats;
-    return [3,5,8,10,17,21].includes(row?.schema) && !!s?.path &&
+    return (row?.elkFalls===undefined || [0,1,2].includes(row.elkFalls)) && [3,5,8,10,17,21].includes(row?.schema) && !!s?.path &&
       (row.schema>=10)===(s.path.role===undefined) &&
       (row.schema===21 ? Number.isSafeInteger(s.path.serial) : (row.schema===17)===(s.path.jobs!==undefined)) && s?.registered && s.story && Chapters.validMill(s.story) &&
       Chapters.validKeys(s.story,s.path) &&
@@ -108,6 +108,7 @@ export class SharedWorld {
     }
     const h=g.heroes[0];
     if (current) {
+      g.elkFalls=row.elkFalls||0;
       h.path=Saga.restore(row.stats.path);
       if(row.schema!==21) {
         const b=h.path, basic=Saga.kind(b);
@@ -140,7 +141,7 @@ export class SharedWorld {
     else if(continued) this.change(p,()=>true);
     if (!current) {
       if (row?.won && g.q===Q.HIRVI) this.win(p);
-      this.store(key,g,!!row?.won);
+      this.store(key,g,null,!!row?.won);
     }
     this.place(g.area);
     this.players.set(key,p);
@@ -189,7 +190,7 @@ export class SharedWorld {
       const old=this.storage.get('reward:'+p.key);
       if (!this.validRow(old) || (schema?old.schema!==schema:old.schema<10) || old.rev!==(p.g.rev||0)) throw Error('Missing hero');
       p.g.rev=old.rev+1;
-      this.store(p.key,p.g,old.won);
+      this.store(p.key,p.g,old);
       return true;
     },1);
     return true;
@@ -207,7 +208,7 @@ export class SharedWorld {
       group.forEach((p,i)=>{
         apply(p);
         p.g.rev++;
-        this.store(p.key,p.g,rows[i].won);
+        this.store(p.key,p.g,rows[i]);
       });
       return true;
     },group.length);
@@ -249,16 +250,32 @@ export class SharedWorld {
         this.win(p || {g,h});
       }
       g.rev=old.rev+1;
-      this.store(key,g,won || old.won);
+      this.store(key,g,old,won);
     }
   }
-  store(key,g,won) {
+  store(key,g,old,victory=false) {
     const path=g.heroes[0].path;
     path.seen??=[];
     path.finds??=[];
     const stats={...pack(g),path};
     if(!Number.isSafeInteger(g.rev) || !Saga.valid(path,stats.lvl)) throw Error('Invalid inventory');
-    this.storage.put('reward:'+key,{schema:21,rev:g.rev,won,stats});
+    // Offline contributors have only packed stats. Keep private progress on the row.
+    const elkFalls=old?.elkFalls, won=victory || !!old?.won;
+    this.storage.put('reward:'+key,{schema:21,rev:g.rev,won,stats,...(elkFalls?{elkFalls}:{})});
+  }
+  learnElk(p) {
+    const {key,g}=p;
+    const falls=g.elkFalls||0;
+    if(falls>=2) return;
+    this.transaction(()=>{
+      const old=this.storage.get('reward:'+key);
+      if(this.players.get(key)!==p || !this.validRow(old) || old.rev!==g.rev || old.won ||
+         (old.elkFalls||0)!==falls || old.stats.story.chapter!==1 || old.stats.story.step!==Q.HIRVI)
+        throw Error('Stale elk fight');
+      this.storage.put('reward:'+key,{...old,elkFalls:falls+1,rev:g.rev+1,stats:{...old.stats,rev:g.rev+1}});
+    },1);
+    g.rev++;
+    g.elkFalls=falls+1;
   }
   cleanup(p) {
     const b=p.h.path;
@@ -315,14 +332,14 @@ export class SharedWorld {
         if(prompt==='aamu') {
           if(s.story.chapter!==12 || s.story.step!==Chapters.get(12).last-1 || s.story.sun || ending>2) return;
           Object.assign(g,{sun:ending,q:Chapters.get(12).last,rev:g.rev+1});
-          this.store(p.key,g,old.won);
+          this.store(p.key,g,old);
           p.result={seq:m.seq,ok:true,sun:ending};
           return;
         }
         if(prompt==='sampo') {
           if(s.story.chapter!==8 || s.story.step!==3 || ending>2) return;
           Object.assign(g,{mill:ending,q:4,rev:g.rev+1});
-          this.store(p.key,g,old.won);
+          this.store(p.key,g,old);
           p.result={seq:m.seq,ok:true,mill:ending};
           return;
         }
@@ -330,7 +347,7 @@ export class SharedWorld {
         if(!patch) return;
         if(patch.seen) {
           Object.assign(g,patch,{rev:g.rev+1});
-          this.store(p.key,g,old.won);
+          this.store(p.key,g,old);
         }
         p.result={seq:m.seq,ok:true,ending};
       },1);
@@ -665,6 +682,7 @@ export class SharedWorld {
     a.fx = [];
     for (const p of people) {
       const {g,h} = p;
+      g.elkDown=false;
       Object.assign(g,{foes:a.foes,shots:a.shots,drops:a.drops,credit:a.credit,impact:g.client===7?a.impact:null});
       if (g.client>=6 && p.resolved!==p.seq) {
         p.resolved=p.seq;
@@ -894,7 +912,13 @@ export class SharedWorld {
         return true;
       });
       if (g.area !== a.area) p.input = {};
-      if (h.hp<=0) { p.answer=p.call=null; g.down=2.2; h.shield=h.draw=0; p.input={}; g.fx.push(['down']); }
+      if (h.hp<=0) {
+        // Victory above takes precedence. Include wolves summoned during the fight.
+        const elk=g.elkDown && g.chapter===1 && g.q===Q.HIRVI;
+        if(elk) this.learnElk(p);
+        p.answer=p.call=null; g.down=2.2; h.shield=h.draw=0; p.input={};
+        g.fx.push(elk?['down','hirvi']:['down']);
+      }
     }
     a.drops = a.drops.filter(d=>d.t>0);
     if ((!people.length || standing) && !people.some(p=>p.g.area===a.area && !p.g.down)) this.resetIfEmpty(a);
