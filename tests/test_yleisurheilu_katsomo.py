@@ -5,7 +5,7 @@ figure there on every phone.
 The events' versions (on yleisurheilu-9 from #395, Moukarinheitto still on yleisurheilu-7):
 games/pituushyppy/v24, games/keihas/v24, games/kuula/v17, games/korkeushyppy/v20,
 games/seivashyppy/v21, games/moukari/v19, games/makihyppy/v17, games/saappaanheitto/v6,
-games/uimahyppy/v4.
+games/uimahyppy/v5.
 """
 
 import json
@@ -23,7 +23,7 @@ EVENTS = {
     "moukari/v19": "drawThrower",
     "makihyppy/v17": "drawJumper",
     "saappaanheitto/v6": "drawAthlete",
-    "uimahyppy/v4": "drawDiverAt",
+    "uimahyppy/v5": "drawDiverAt",
 }
 # The events in a stadium: the friends stand behind the boards in front of the stands.
 STADIUM = {"pituushyppy/v24", "keihas/v24", "kuula/v17", "korkeushyppy/v20", "seivashyppy/v21"}

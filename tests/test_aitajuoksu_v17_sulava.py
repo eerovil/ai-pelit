@@ -13,7 +13,7 @@ from conftest import ROOT
 from test_rooms_lib import Relay
 from yleisurheilu_glide import close_athletics_pages  # noqa: F401
 
-URL = "games/aitajuoksu/v16/"
+URL = "games/aitajuoksu/v17/"
 
 # A phone network: each message leaves 0-90 ms late, in order, as on a busy mobile connection.
 JITTER = """() => { const send = AiPelitRooms.send.bind(AiPelitRooms); let free = 0, seed = 3;

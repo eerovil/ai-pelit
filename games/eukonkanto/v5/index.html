@@ -59,7 +59,9 @@
   <p class="help">Kanna eukko 253,5 metrin radan läpi: paina jalkoja vuorotellen, hyppää hirsien yli ja kahlaa vesiesteen läpi.
     Kun eukko alkaa luisua, paina ✋ Pidä kiinni. Pudotus maksaa 15 sekuntia.</p>
 </div>
-<script src="../../../rooms.js" data-game="eukonkanto" data-min="2" data-max="6"></script>
+<script src="../../../rooms.js" data-resume-stream data-game="eukonkanto" data-min="2" data-max="6"></script>
+<script src="../../../lib/pelikaverit-1/menu.js"></script>
+<script src="../../../lib/juoksukaverit-1/race.js"></script>
 <script src="../../../outfits.js" data-game="eukonkanto" data-share="yleisurheilu"></script>
 <script src="../../../lib/aanet-5/aanet.js"></script>
 <script src="../../../lib/sulava-1/sulava.js"></script>
@@ -189,6 +191,14 @@ function aiHoldAt(r) {
   const miss = race && race.mode === 'solo' ? Math.max(0.006, 0.025 - 0.003 * (level - 1)) : 0.015;
   return Math.random() < miss ? 1.5 : 0.32 + Math.random() * 0.5;
 }
+
+const raceFriends = installRaceFriends(
+  () => ({race, flash, texts, warn}),
+  scene => {
+    ({race, flash, texts, warn} = scene);
+    me = race.runners[1];
+    layout();
+  }, soloRace, true);
 
 // Solo: you in lane 2 against three couples of your level.
 function soloRace() {
@@ -381,6 +391,11 @@ function standings(clock) {
 // The host runs the gun and the computer's couples and sends everyone the race; each phone runs
 // its own couple and sends it to the host. Others are drawn from lib/sulava-1, a moment back.
 R.on('start', s => {
+  if (R.watchingSolo && R.watching) {
+    race = me = null;
+    menu.classList.add('hidden');
+    return;
+  }
   const rs = s.players.map((p, i) => runner(p.id, p.name, COLORS[i % COLORS.length], i % WIVES.length, p.id === R.me ? 'me' : 'net', 7.6, p.id === R.me ? outfit.id : null));
   newRace('net', s.round, rs);
   race.adopt = !R.isHost; // a guest reloaded mid-race takes its couple back from the host
@@ -444,9 +459,9 @@ function giveBack(id) { if (race) race.runners.forEach(r => { if (r.id === id &&
 R.on('continue', takeOver);
 R.on('back', giveBack);
 // The host lost the round (it reloaded) or ended it: the race is gone for everyone, nothing saved.
-R.on('lobby', () => { race = null; });
-R.on('leave', () => { race = null; showMenu(); });
-R.on('menu', () => { race = null; showMenu(); });
+R.on('lobby', () => { race = me = null; });
+R.on('leave', () => { race = me = null; showMenu(); });
+R.on('menu', () => { race = me = null; showMenu(); });
 
 function hostTick(dt) {
   race.sendT -= dt;
@@ -510,15 +525,17 @@ let lastT = performance.now(), idle = 0, drawnW = 0, drawnH = 0;
 function frame(now) {
   const dt = Math.min(0.05, Math.max(0, now - lastT) / 1000); lastT = Math.max(lastT, now);
   if (race) tick(dt);
+  raceFriends.frame(now);
   // With no race on (the menu, the room screen) the scene stands still: draw it once, not every frame.
   // (and again when the screen turns or changes size).
-  if (race || idle < 2 || W !== drawnW || H !== drawnH) { draw(); drawnW = W; drawnH = H; }
+  if (race || R.watchingSolo || idle < 2 || W !== drawnW || H !== drawnH) { draw(); drawnW = W; drawnH = H; }
   idle = race ? 0 : idle + 1;
   requestAnimationFrame(frame);
 }
 // A tap is judged at its own moment (#404): the race is run on to the event's time first, so a jump
 // pressed just before a log counts where the couple was then, not at the last frame drawn.
 function catchUp(e) {
+  if (R.watchingSolo && R.watching) return;
   let d = e.timeStamp - lastT;
   if (race && d > 0 && d < 100) {
     lastT = e.timeStamp;
@@ -526,6 +543,7 @@ function catchUp(e) {
   }
 }
 function tick(dt) {
+  if (R.watchingSolo && R.watching) return;
   for (const k in flash) flash[k] = Math.max(0, flash[k] - dt);
   warn = Math.max(0, warn - dt);
   texts.forEach(t => { t.t += dt; }); texts = texts.filter(t => t.t < 1.4);
@@ -651,6 +669,7 @@ function drawScene() {
   }
   drawHud();
   if (race && race.phase === 'done') drawResults();
+  if (!race && R.watchingSolo && R.watching) big('Odotetaan…', '#fff');
 }
 function label(s, px) {
   if (px < -60 || px > SW + 60) return;
@@ -916,6 +935,7 @@ function drawResults() {
 
 // ---------- Input ----------
 function press(k) {
+  if (R.watching) return;
   unlock();
   if (!race || !me || race.phase === 'done') return;
   if (!padOn(k)) return;
@@ -945,6 +965,7 @@ addEventListener('keydown', e => {
 
 // ---------- Menu ----------
 function showMenu(result, cls) {
+  raceFriends.finish();
   const r = document.getElementById('result');
   r.textContent = result || ''; r.className = cls || '';
   document.getElementById('foe').textContent = 'Taso ' + level + ': ' + FOES[(level - 1) % FOES.length] + ' ja muut';
@@ -952,8 +973,8 @@ function showMenu(result, cls) {
   document.getElementById('stats').textContent = 'Juoksut ' + races + ' · Voitot ' + wins + (best !== null ? ' · Ennätys ' + fmt(best) : '');
   menu.classList.remove('hidden');
 }
-document.getElementById('go').addEventListener('click', () => { unlock(); soloRace(); });
-document.getElementById('multi').addEventListener('click', () => { unlock(); R.open(); });
+document.getElementById('go').addEventListener('click', () => { unlock(); raceFriends.start(); });
+document.getElementById('multi').addEventListener('click', () => { unlock(); raceFriends.room(); });
 document.getElementById('asu').addEventListener('click', () => AiPelitOutfits.open());
 resize();
 showAsu();
