@@ -1747,7 +1747,7 @@ window.THREE_LIB.then(T => {
     sun.target.position.set(Math.round(aim.x), 0, Math.round(aim.z)); sun.position.set(sun.target.position.x - 12, 24, sun.target.position.z + 9);
 
     if(!rd.shadowMap.enabled) winter.clip(cam,chunks);
-    winter.frame(g,aim,cam,h);
+    winter.frame(g,aim,cam,h,dt);
     winter.impact(g,chunks);
     drawFriends(g.others,t,dt,pr<=.75);
     hero.position.set(h.x, 0, h.z); faceHero(hero,h);
