@@ -824,9 +824,9 @@ window.THREE_LIB.then(T => {
     m.hit=Math.max(0,m.hit-dt);
     m.fall=clamp(m.fall+(h.hp<=0?dt:-dt)*2.6,0,1);
     const fall=ease(m.fall), hit=Math.sin(Math.PI*m.hit/.3)*(1-fall);
-    // Ease back into the stride over the last two thirds of the same dodge.
+    // Ease back into the stride over the last half of the same dodge.
     const dodgeLeft=clamp(h.dodge/HERO.dodge,0,1);
-    const leap=dodgeLeft<2/3?ease(dodgeLeft*1.5):ease((1-dodgeLeft)*3);
+    const leap=dodgeLeft<.5?ease(dodgeLeft*2):Math.sin(Math.PI*dodgeLeft);
     // One half-cycle covers the planted foot's travel under the hips.
     if(!h.dodge && distance<1) m.phase+=distance*Math.PI/(.72*f.scale.x);
     m.speed+=(clamp(Math.min(move||0,distance/Math.max(.001,dt*1.6)),0,1)-m.speed)*mix;
