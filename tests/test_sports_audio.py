@@ -212,7 +212,7 @@ def test_music_switch_retries_failed_theme(site, context):
       };
     }""")
     page.route("**/kentta.mp3", lambda route: route.fulfill(status=503), times=1)
-    page.goto(site.url + "games/jalkapallo/v7/")
+    page.goto(site.url + "games/jalkapallo/v8/")
     with page.expect_response("**/kentta.mp3") as first:
         page.tap("#ai-pelit-back")
     assert first.value.status == 503
