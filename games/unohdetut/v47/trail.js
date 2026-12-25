@@ -52,6 +52,7 @@ const ElkTrail=(()=>{
     toe.quadraticCurveTo(-.17,-.05,0,-.37);
     const half=new T.ShapeGeometry(toe,5);
     const hoof=join([-1,1].map(s=>[half,'#332637',s*.176,.026,0,1,1,1,-Math.PI/2,0,-s*.145]));
+    const hoofMat=solid.clone(); // Layer offsets must never reach the terrain.
     const pieces=[[],[],[]];
     for(let i=0;i<5;i++) {
       const x=.21+i*.49,y=1.28+.46*Math.sin(i*4+.6),z=.28*Math.cos(i*3);
@@ -91,7 +92,7 @@ const ElkTrail=(()=>{
       for(const key of ['prints','straw','twig','rose']) if(spots[key])
         spots[key]=spots[key].filter(([x,z])=>!crust(x,z) && nearest({x,z}).distance>(key==='prints'?2.35:1.2));
       if(!batch.length) return;
-      const mesh=new T.InstancedMesh(hoof,solid,batch.length);
+      const mesh=new T.InstancedMesh(hoof,hoofMat,batch.length);
       const pose=new T.Object3D();
       batch.forEach(([x,z,size,a],i)=>{
         pose.position.set(x,0,z);

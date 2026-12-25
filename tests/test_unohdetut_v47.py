@@ -4277,6 +4277,31 @@ def test_v46_weapon_card_and_confirmed_name(page):
     }""")
 
 
+def test_v47_hoof_layer_leaves_ground_depth_unchanged(page):
+    start(page)
+    page.evaluate("""()=>{
+      window.HOLD=true;
+      const make=AiPelitAsut3d.figure;
+      let scene;
+      AiPelitAsut3d.figure=(...args)=>scene=make(...args);
+      G3D.dress(null);
+      Object.assign(game,{sword:true,open:true,q:6,others:[],foes:[]});
+      for(const x of [8.5,29.5]) {
+        Object.assign(game.heroes[0],{x:mid(x),z:mid(-35)});
+        game.generation++;
+        G3D.draw(game,.03,performance.now());
+        while(scene.parent) scene=scene.parent;
+        const grounds=[];
+        scene.traverse(o=>{
+          if(o.userData.own && o.geometry?.type==='PlaneGeometry' && o.receiveShadow)
+            grounds.push(o.material);
+        });
+        if(!grounds.length) throw Error('missing terrain');
+        if(grounds.some(m=>m.polygonOffset)) throw Error('offset applied to ground');
+      }
+    }""")
+
+
 def test_v47_every_step_and_print_has_clearance(page):
     page.evaluate("""()=>{
       const g=newGame(); Land.enterWorld(g); g.open=true;
