@@ -106,6 +106,10 @@ function brain(g, o = {}) {
   const f = foes[0];
   if (f) {
     const d = far(f) - KIND[f.kind].r, boss = KIND[f.kind].boss;
+    // The new route to the lake changes which shore Turso hits. Follow
+    // the charge after he passes, so we reach him during the short stun.
+    if (f.kind==='turso' && f.st==='act' && (h.x-f.x)*f.dx+(h.z-f.z)*f.dz<0)
+      return toward(g,h,f.x,f.z);
     if (boss && !KIND[f.kind].exposed && f.st !== 'stun' && o.dodge !== false) return d < 5 ? { mx: (h.x - f.x) / (d || 1), mz: (h.z - f.z) / (d || 1) } : { mx: 0, mz: 0 };
     return Object.assign(d > 1.4 ? toward(g, h, f.x, f.z) : { mx: 0, mz: 0 }, { hit: d < 1.9, cast: g.chapter!==4 && g.fire && (boss ? f.st === 'stun' : d > 2 && d < 7) });
   }

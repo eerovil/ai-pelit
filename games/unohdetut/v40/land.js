@@ -313,7 +313,19 @@ const Land=(()=>{
     }
     const tx=Math.floor(goal.x/CELL),tz=Math.floor(goal.z/CELL);
     const forest=here(g)==='metsa';
-    if(Math.hypot(tx-x,tz-z)<3 && (!forest || tx===x && tz===z)) return goal;
+    if(Math.hypot(tx-x,tz-z)<3) {
+      if(!forest || tx===x && tz===z) return goal;
+      // The thicket is itself solid. Show its marker once a straight
+      // approach reaches casting distance without crossing another obstacle.
+      const dx=goal.x-h.x,dz=goal.z-h.z,d=Math.hypot(dx,dz);
+      const stop=tile(tx,tz)==='X'?2:0, view={...g,ground:null};
+      let clear=true;
+      for(let s=0;s<d-stop;s+=.25) {
+        const t=Math.min(s+.25,d-stop)/d;
+        if(!fits(view,h.x+dx*t,h.z+dz*t,HERO.r+.03)) { clear=false; break; }
+      }
+      if(clear) return goal;
+    }
     const tag=[g.chapter,g.q,g.open,g.sword,g.through,tx,tz,...Chapters.loaded.keys()].join();
     if(tag!==routeKey) {
       routeKey=tag;
