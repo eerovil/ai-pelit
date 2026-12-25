@@ -4785,7 +4785,7 @@ def test_v51_clear_forest(page):
       Object.assign(h,{x,z:z-2.5});
       game.generation++;
       const draw=dt=>G3D.draw(game,dt,performance.now());
-      draw(.03);
+      draw(1/60);
       while(scene.parent) scene=scene.parent;
       let tree,index;
       scene.traverseVisible(o=>o.userData.crowns?.forEach(([a,b],i)=>{
@@ -4797,14 +4797,41 @@ def test_v51_clear_forest(page):
       if(pair.length!==2 || !pair.some(o=>o.material.transparent &&
         !o.material.depthWrite && o.material.opacity===opacity()) ||
         !pair.some(o=>o.material.depthWrite && !o.material.colorWrite)) throw Error('missing even blend');
+      // All three materials opt out of grafiikka-3's tier 0–2 colour grade.
+      for(const o of [tree,...pair]) {
+        if(o.material.customProgramCacheKey().startsWith('grafiikka-3:'))
+          throw Error('different lighting on replacement');
+      }
+      if(!(opacity()>.8 && opacity()<1)) throw Error('snapped on opening');
+      for(let j=0;j<12;j++) draw(1/60);
       const start=opacity();
+      if(start>.4) throw Error('still obscured');
       h.x+=5; draw(.1);
       if(!(opacity()>start && opacity()<1)) throw Error('did not ease');
-      h.x=x; draw(.04);
-      if(opacity()>=1) throw Error('lost re-entry');
+      const halfway=opacity();
+      h.x=x; draw(1/60);
+      if(!(opacity()<halfway && halfway-opacity()<.2)) throw Error('snapped on re-entry');
       h.x+=5; draw(.1); draw(.1);
       if(opacity()!==1 || pair.some(o=>o.visible && o.matrixWorld.elements[12]===x &&
           o.matrixWorld.elements[14]===z)) throw Error('did not restore');
+    }""")
+
+
+def test_v51_reading_protects_rune(page):
+    start(page)
+    page.evaluate("""()=>{
+      window.HOLD=true;
+      const a=SPOTS.find(s=>s.id==='kivi'),s=Land.point({...a,x:a.x*CELL,z:a.z*CELL});
+      Object.assign(game,{sword:true,fire:true,others:[],foes:[]});
+      Object.assign(game.heroes[0],{x:s.x-1,z:s.z-1.6});
+      game.generation++;
+      const draw=()=>{G3D.draw(game,.03,performance.now()); return G3D.motion().winter.faded};
+      talkTo='kivi'; mode='play';
+      const before=draw();
+      mode='talk';
+      if(draw()<=before) throw Error('no protection for dimmed rune');
+      mode='play';
+      if(draw()!==before) throw Error('still protecting rune after reading');
     }""")
 
 

@@ -179,7 +179,7 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
         sample(cam,i*.24,0,j/(rows||1),o.matrixWorld);
     }
   }
-  function blocks(cam,o,i) {
+  function blocks(cam,o,i,warningCount) {
     o.getMatrixAt(i,probe.matrixWorld);
     probe.matrixWorld.premultiply(o.matrixWorld);
     probe.geometry=o.geometry;
@@ -194,7 +194,9 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
       if(!ray.ray.intersectBox(bounds,point) || point.distanceTo(cam.position)>=s.far) continue;
       hits.length=0;
       probe.raycast(ray,hits);
-      if(hits.length && ++count===3) break;
+      if(!hits.length) continue;
+      if(j<warningCount) return 4; // Open immediately for visible attack paint.
+      if(++count===3) break;
     }
     return count;
   }
@@ -203,6 +205,8 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
   // Render after the translucent warnings, in stable far-to-near order.
   function replacement(i) {
     const depth=solid.clone(), colour=solid.clone();
+    // Like foliage, bypass the optional graphics grade at tiers 0–2.
+    depth.onBeforeCompile=colour.onBeforeCompile=()=>{};
     depth.colorWrite=false;
     colour.depthFunc=T.EqualDepth;
     colour.depthWrite=false;
@@ -222,6 +226,8 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
     fan.makeEmpty().expandByPoint(cam.position);
     active.length=0;
     for(const pair of pairs) for(const mesh of pair) mesh.visible=false;
+    for(const o of paint) warning(cam,o);
+    const warningCount=used;
     actor(cam,hero,.42,2.1);
     for(const friend of friends) actor(cam,friend,.42,2.1);
     let target;
@@ -236,7 +242,6 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
       else if(f.move==='charge' && (f.st==='wind'||f.st==='act') && f.t>0)
         target=elkPath(g,f).tree;
     }
-    for(const o of paint) warning(cam,o);
     if(mode==='talk' && talkTo==='kivi') for(const {runeStone} of chunks.values())
       runeStone?.traverseVisible(o=>{
         for(const y of [-.45,0,.45]) for(const x of [-.45,0,.45])
@@ -253,10 +258,12 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
         const marked=target && x===target.x && z===target.z;
         let opacity=1;
         if(!marked && o.visible && Math.abs(x-h.x)<32 && Math.abs(z-h.z)<24) {
-          const n=blocks(cam,o,i);
+          const n=blocks(cam,o,i,warningCount);
           if(n) {
             faded++;
-            opacity=[1,.32,.18,.1][n];
+            // Start from the last displayed value, even halfway through recovery.
+            const from=reset?1:data[i*3], goal=[1,.32,.18,.1,.1][n];
+            opacity=n===4?goal:from+(goal-from)*(1-Math.exp(-14*dt));
             recovery.set(i,{opacity,time:0});
           }
         }
