@@ -19,7 +19,10 @@ Moved here unchanged from `AGENTS.md` (#558), which keeps a short form and links
     origin/main` (the changed game opens without errors);
   - a shared file: the files that test it, and one game that uses it. `grep` `tests/` for its name
     and for the functions and CSS classes you changed. When unsure, add a file.
-  Run them on four workers, `-n 4 --dist loadfile`: on one worker the same tests took 20 minutes
+  Run them on four workers, `-n 4 --dist loadfile`. Only for Unohdetut's own
+  `tests/test_unohdetut_v<N>.py`, use `-n 4 --dist load` to spread that file across the workers
+  (#933). If a failure passes with loadfile, use loadfile for that run and tell the coordinator
+  which test failed. On one worker the same tests took 20 minutes
   instead of 5 to 8. Never the full suite (#65), and not the whole `--changed-since` selection: it
   adds about 450 shared tests that a change to one game cannot break. After a review fix or a merge
   of `origin/main`, rerun only what that can reach.
