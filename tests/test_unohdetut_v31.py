@@ -2877,3 +2877,38 @@ def test_mill_over_link(site, context, chapter):
     assert got['ok'] and not got['falls'],got
     assert sent*60<=205*got['s'] and stored*60<=12.1*got['s']
     assert not p.errors
+
+
+def test_spring_offer(site, context, tmp_path):
+    p = open_game(site, context, save(q=8, lvl=16, rest={"area":"kyla","x":17,"z":17}),
+                  size={"width":360,"height":640})
+    p.tap('#go')
+    p.evaluate("""async () => {
+      window.HOLD=true;
+      await Promise.all([2,3,4,5,6].map(Chapters.load));
+      sim.change(player,()=>{
+        Object.assign(player.g,{chapter:6,q:1,field:1,first:1,seen:1});
+        Object.assign(player.h,Chapters.get(6).sections[1].points[0]);
+        return true;
+      });
+      window.spring=inputs=>{
+        WorldLink.tick(inputs,.02);
+        msgT=0;
+        for(let i=0;i<15;i++) G3D.draw(game,.12,performance.now());
+        hud(.03); Satchel.refresh(.03);
+      };
+      spring({});
+    }""")
+    task = p.locator('#tasks span')
+    for stage, expected in [('empty','Lyö lähdettä'), ('filled','💧2 · veneitä 4')]:
+        if stage == 'filled':
+            p.evaluate('spring({hit:true,hitPress:1})')
+        p.screenshot(path=tmp_path/f'spring-{stage}.png')
+        assert task.is_visible()
+        for word in [expected,'Vettä lapsille','Pisaranterä']:
+            assert word in task.inner_text()
+        assert task.evaluate("""el=>{
+          const r=el.getBoundingClientRect();
+          return r.left>=0 && r.right<=innerWidth && r.top>=0 && r.bottom<=innerHeight &&
+            el.scrollWidth<=el.clientWidth && el.scrollHeight<=el.clientHeight;
+        }""")

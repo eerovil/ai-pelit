@@ -237,37 +237,11 @@ const FOE = {
       // It keeps its eyes on the hero until just before it goes.
       if (f.move === 'charge' && f.t > 0.35 * fast) {
         f.dx = ux; f.dz = uz; f.a = Math.atan2(ux, uz);
-        if(k.crust) {
-          const wall={area:g.area,boundary:Land.boundary(f.x0,f.z0)};
-          let reach=0;
-          while(reach<d+k.crust) {
-            const next=Math.min(reach+.25,d+k.crust);
-            if(!fits(wall,f.x+ux*next,f.z+uz*next,k.r*.8)) break;
-            reach=next;
-          }
-          f.breakAt=reach;
-        }
       }
       if (f.t > 0) return;
       if (f.move === 'stomp') { slam(g, f, STOMP, k.dmg * 0.8); f.st = 'rest'; f.t = 0.8 * fast; } else { f.st = 'act'; f.t = 4; g.fx.push(['charge', f.x, f.z]); }
     } else {
       const bx = f.x, bz = f.z, v = 14;
-      if(k.crust) {
-        // Use the warned line even if a different hero is now nearest.
-        const side=Land.boundary(f.x0,f.z0);
-        let remaining=Math.min(v*dt,f.breakAt);
-        do {
-          const stride=Math.min(.2,remaining);
-          f.x+=f.dx*stride; f.z+=f.dz*stride;
-          remaining-=stride; f.breakAt-=stride;
-          for(const hero of g.heroes) {
-            if(Land.boundary(hero.x,hero.z)!==side || Math.hypot(hero.x-f.x,hero.z-f.z)>k.r+.7) continue;
-            if(hurtHero(g,hero,k.dmg,f.dx,f.dz,f)) { f.st='rest'; f.t=.7; return; }
-          }
-        } while(remaining>0);
-        if(f.breakAt<1e-6) { f.st='stun'; f.t=2.4; g.fx.push(['crash',f.x,f.z]); }
-        return;
-      }
       walk(g, f, f.dx * v * dt, f.dz * v * dt, k.r * 0.8);
       if (!f.did && d < k.r + 0.7 && hurtHero(g, h, k.dmg, f.dx, f.dz,f)) { f.st = 'rest'; f.t = 0.7; return; }   // only a charge that was dodged ends in a tree
       if (Math.hypot(f.x - bx, f.z - bz) < v * dt * 0.75) { f.st = 'stun'; f.t = 2.4; g.fx.push(['crash', f.x, f.z]); } else if (f.t <= 0) { f.st = 'rest'; f.t = 0.6; }

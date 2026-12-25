@@ -636,7 +636,7 @@ export class SharedWorld {
         p.inputStart=this.clock-dt;
       }
       if(g.down || g.q!==1) {
-        delete h.bundle; delete h.water; delete h.cut;
+        delete h.bundle; delete h.water; delete h.cut; delete p.fieldWork;
       }
       p.origin=null;
       if(g.chapter===11 && (p.paused || g.down || Land.here(g)!=='11:selka')) {
@@ -725,7 +725,7 @@ export class SharedWorld {
     }
     for(const n of [5,6]) {
       const workers=people.filter(p=>p.g.chapter===n && p.g.q===1);
-      if(workers.length) Chapters.get(n).resolve(workers,(group,apply)=>this.together(group,apply));
+      if(workers.length) Chapters.get(n).resolve(workers,(group,apply)=>this.together(group,apply),this.clock);
     }
     // Resolve shared light after everybody has moved, independent of join order.
     for(const p of people) {

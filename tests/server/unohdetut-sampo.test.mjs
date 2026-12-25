@@ -852,3 +852,29 @@ for(const n of [5,6]) test('B delivered quest helps in the main scene '+n,()=>{
   story.resolve([p],group=>assert.equal(group.length,0));
   assert.equal(n===5?p.h.bundle:p.h.water,n===5?1:4);
 });
+
+for(const n of [5,6]) for(const delay of [12,120,360,'menu','death']) test('C staggered work '+n+' / '+delay,()=>{
+  const {w,join}=setup(),s=Chapters.get(n).sections[0];
+  const a=join('a',n,1),b=join('b',n,1),watch=join('c',n,1);
+  function place(p,i) {
+    Object.assign(p.h,s.points[i]);
+    p.g.ground=new Set(Land.around(p.h));
+  }
+  for(const p of [a,b,watch]) place(p,0);
+  if(n===6) {
+    a.h.water=b.h.water=2;
+    place(a,1);
+  } else command(w,a,{tap:true,press:1});
+  w.step(1/60);
+  assert.equal(n===5?a.h.cut:a.h.bundle,n===5?1:2);
+  if(delay==='menu') command(w,a,{pause:true});
+  if(delay==='death') { a.g.down=2; a.h.hp=0; }
+  for(let i=1;i<delay;i++) w.step(1/60);
+  if(n===6) place(b,2);
+  else command(w,b,{tap:true,press:1});
+  w.step(1/60);
+  const shared=n===5?[1,1]:[6,6];
+  assert.deepEqual([a.h.bundle,b.h.bundle],delay<360?shared:n===5?[undefined,undefined]:[delay==='death'?undefined:2,4]);
+  assert.equal(watch.h.bundle,undefined);
+  if(n===6) assert.deepEqual([a.h.water,b.h.water],[delay==='death'?undefined:1,1]);
+});

@@ -173,24 +173,43 @@ const Chapters=(()=>{
       }
       return {p,s,i,done:h.bundle||0};
     }
-    function resolve(people,save) {
-      const actions=people.map(work).filter(Boolean),finished=[];
-      for(const {p,s,i} of actions) {
+    function resolve(people,save,now=0) {
+      const fresh=[],recent=[],finished=[];
+      // A partner has five seconds to help. Receiving help never renews the window.
+      for(const p of people) {
+        const a=work(p),last=p.fieldWork;
+        if(a) {
+          fresh.push(a);
+          p.fieldWork={s:a.s,i:a.i,at:now};
+        } else if(last) {
+          if(!p.origin || p.menu || p.paused || p.h.hp<=0 || p.g.down || now-last.at>5 ||
+              scene(p.g)!==last.s || Land.here(p.g)!==n+':'+last.s.land) delete p.fieldWork;
+          else recent.push({p,s:last.s,i:last.i,done:p.h.bundle||0,previous:true});
+        }
+      }
+      const partners=(a,b)=>a.p!==b.p && a.s===b.s && (!grain || a.i===b.i) &&
+        Math.hypot(a.p.h.x-b.p.h.x,a.p.h.z-b.p.h.z)<=34;
+      const actions=fresh.concat(recent.filter(a=>fresh.some(b=>partners(a,b))));
+      for(const action of actions) {
+        const {p,s,i}=action;
         const {g,h}=p;
         if(grain) {
           if(i<s.points.length-1 && (!s.carry || i<2) && !h.cut && !helped(h) &&
-              !actions.some(a=>a.s===s && a.i===i && a.p!==p)) {
+              !actions.some(a=>partners(a,action))) {
             h.cut=1;
             g.fx.push(['hint','Se kasvoi takaisin! Lyö vielä.']);
             continue;
           }
+          delete p.fieldWork;
           delete h.cut;
           h.bundle=i+1;
           if(h.bundle<s.points.length) continue;
         } else {
-          if(!s.ice) h.water--;
+          if(!s.ice && !action.previous) h.water--;
           // Share the crews already served when two active routes meet.
-          for(const a of actions) if(a.s===s) h.bundle=(h.bundle||0)|a.done|1<<a.i;
+          h.bundle=action.done|1<<i;
+          for(const a of actions) if(partners(action,a) && !(action.previous && a.previous))
+            h.bundle|=a.done|1<<a.i;
           if(h.bundle!==(1<<s.points.length)-(s.ice?1:2)) continue;
         }
         finished.push(p);
@@ -199,6 +218,7 @@ const Chapters=(()=>{
         const {g,h}=p;
         g.fx.push(['hint',scene(g).line]);
         g.field=(g.field||0)+1;
+        delete p.fieldWork;
         delete h.bundle;
         delete h.water;
       });
