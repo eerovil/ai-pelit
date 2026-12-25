@@ -40,7 +40,7 @@ window.THREE_LIB.then(T => {
     tuonela:{fog:'#201336',sky:'#dcf5ff',low:'#996899',sun:'#ffe2ae',s:1.55,h:1.4,snow:'#508187',path:'#c09a79'},
     pohjola:{fog:'#151638',sky:'#b6caff',low:'#9276ac',sun:'#d3eaff',s:1.55,h:1.45,snow:'#60749b',path:'#b1919e'},
     kyla: { fog: '#c3d0e2', sky: '#f4f7ff', low: '#aab6cc', sun: '#ffe9cf', s: 1.9, h: 1.7, snow: '#dfe8f4', path: '#a08a6e' },
-    metsa: { fog: '#8fa6c2', sky: '#d6e4fb', low: '#8297b2', sun: '#eef2ff', s: 1.7, h: 1.6, snow: '#d3dfed', path: '#ad9f92' },
+    metsa: { fog: '#8fa6c2', sky: '#d6e4fb', low: '#8297b2', sun: '#eef2ff', s: 1.7, h: 1.6, snow: '#d3dfed', path: '#99846e' },
     korpi: { fog: '#4a5470', sky: '#c3cbe6', low: '#6a7690', sun: '#dfe0ff', s: 1.5, h: 1.45, snow: '#a9b6c6', path: '#767e91' },
   };
 
@@ -376,8 +376,8 @@ window.THREE_LIB.then(T => {
         const u=x/CELL-.5+.13*Math.sin(.63*z), v=z/CELL-.5+.12*Math.sin(.83*x);
         const i=Math.floor(u),j=Math.floor(v),fx=u-i,fz=v-j;
         const trail=(a,b)=>tiles[(b-z0+1)*stride+a-x0+1]===','?1:0;
-        a=4*clamp(((trail(i,j)*(1-fx)+trail(i+1,j)*fx)*(1-fz)+
-          (trail(i,j+1)*(1-fx)+trail(i+1,j+1)*fx)*fz)-.06,0,1);
+        a=4*clamp(1.7*((trail(i,j)*(1-fx)+trail(i+1,j)*fx)*(1-fz)+
+          (trail(i,j+1)*(1-fx)+trail(i+1,j+1)*fx)*fz)-.63+.22*(n-.5),0,1);
       }
       const trailMix=woodland ? ease(a/4)*(.79+.08*n) : a/4*(.65+n*.35);
       C.copy(snow).lerp(path,trailMix).lerp(ice, b / 4).lerp(moss, t / 4 * 0.45).multiplyScalar(0.93 + n * 0.09);
@@ -713,7 +713,7 @@ window.THREE_LIB.then(T => {
   // Keep the displayed heading independent of the action and of the Euler
   // angles used for recoil. Hidden or reassigned models have no previous pose.
   let drawing=0, elapsed=0, viewGame, viewGeneration;
-  function face(model,a,immediate=false) {
+  function face(model,a,immediate=false,striking=false) {
     const p=model.facing??={};
     const {x,z}=model.position;
     if(!Number.isFinite(a)) a=p.yaw??model.rotation.y;
@@ -727,14 +727,12 @@ window.THREE_LIB.then(T => {
       const diff=a-p.yaw;
       const delta=Math.atan2(Math.sin(diff),Math.cos(diff));
       if(a!==p.target) p.left=.04+.12*Math.abs(delta)/Math.PI;
+      if(striking) p.left=Math.min(p.left,.1);
       p.yaw+=delta*(p.left>elapsed?elapsed/p.left:1);
       p.left=Math.max(0,p.left-elapsed);
     }
     Object.assign(p,{frame:drawing,x,z,target:a});
     model.rotation.set(0,p.yaw,0);
-  }
-  function faceHero(model,h) {
-    face(model,h.dodge && (h.dx || h.dz)?Math.atan2(h.dx,h.dz):h.a,h.dodge || h.swing>0 || h.draw>0 || h.wordT>0);
   }
   function drawFriends(others,t,dt,compact) {
     for (const f of friends) f.visible=false;
@@ -755,7 +753,7 @@ window.THREE_LIB.then(T => {
       f.visible=true;
       dressGear(f,o,o.sword);
       f.position.set(o.x,0,o.z);
-      faceHero(f,o);
+      fightPose(T,f,o,face);
       pose(f,t,o.move,o,dt);
     }
     for(let i=friends.length-1;i>=0;i--) if(!friends[i].visible){
@@ -846,14 +844,16 @@ window.THREE_LIB.then(T => {
     const run=m.speed*(1-leap)*(1-fall), stride=Math.sin(m.phase)*run;
     winter.flutter(f,t,run);
     const breath=Math.sin(t*2.7), kind=Saga.kind(h.path||h);
+    const recovering=recoverStrike(m,h,dt);
     const age=HERO.hit-h.swing, cut=ease((age-.043)/.125);
-    const attack=h.swing>0?ease(age/.08)*(1-ease((age-.165)/.092)):0;
+    const attack=h.swing>0?ease(age/.08)*(1-ease((age-.165)/.135)):0;
     const pull=h.draw>0?clamp(1-h.draw/.26,0,1):0;
     const kick=h.swing>0 && !h.draw?1-ease(age/.21):0;
     const cast=h.wordT>0?ease((.45-h.wordT)/.105)*ease(h.wordT/.23):0;
     const thrust=kind===3?Math.max(attack,cast):0;
     // The staff cancels arm rotation, so smooth its own tilt between snapshots.
-    m.thrust+=clamp(thrust-m.thrust,-20*dt,20*dt);
+    const rate=recovering?11:20;
+    m.thrust+=clamp(thrust-m.thrust,-rate*dt,rate*dt);
     let pitch=.14*run+.022*breath, yaw=-.25*stride, tilt=0;
     let right=.62*stride, left=-.65*stride, rz=.12, lz=-.12;
     let elbow=-.42-.35*run, free=-.35-.35*run, brace=0;
@@ -900,7 +900,7 @@ window.THREE_LIB.then(T => {
     const turn=(joint,x,y=0,z=0)=>{
       target.setFromEuler(angles.set(x,y,z));
       const q=joint.quaternion, angle=q.angleTo(target);
-      if(angle>1e-6) q.rotateTowards(target,Math.min(26*dt,angle*(1-Math.exp(-48*dt))));
+      if(angle>1e-6) q.rotateTowards(target,Math.min((recovering?12:26)*dt,angle*(1-Math.exp(-(recovering?22:48)*dt))));
     };
     turn(J.body,(pitch+.91*leap-.42*hit)*(1-fall)-1.48*fall,yaw*(1-fall),tilt+.24*hit);
     turn(J.head,-.55*leap+.2*hit+.3*fall,-.68*yaw,.04*breath);
@@ -909,7 +909,7 @@ window.THREE_LIB.then(T => {
     // A planted foot travels back at ground speed. The other returns with
     // a bent knee. Counter the torso lean and twist at the hips.
     if(distance>.0001 && distance<1) m.travel=Math.atan2(dx,dz);
-    const relative=(m.travel??f.rotation.y)-f.rotation.y;
+    const relative=(m.travel??f.facing.yaw)-f.facing.yaw;
     for(const side of [-1,1]){
       const thigh=side>0?J.legR:J.legL, shin=side>0?J.kneeR:J.kneeL;
       const phase=m.phase+(side<0?Math.PI:0);
@@ -930,7 +930,7 @@ window.THREE_LIB.then(T => {
       .24*leap*leap-.11*leap-.12*hit+.25*fall-p.y)*mix;
     p.z=-.66*Math.sin(J.body.rotation.x)*(1-fall);
     ranged(f,kind,h,pull,kick,m.thrust,age);
-    if(kind===2 && f.blade.geometry.userData.loaded && !cast && !hit) drawHand(f,J,dt);
+    if(kind===2 && f.blade.geometry.userData.loaded && !cast && !hit) drawHand(f,J,recovering?dt*.5:dt);
     else {
       turn(J.armL,left-.54*leap,0,lz-.82*fall-.5*hit);
       turn(J.elbL,free-.5*hit);
@@ -941,6 +941,13 @@ window.THREE_LIB.then(T => {
   const eyes = [-1,1].flatMap(s=>[
     [ball,'#ffe78e',s*.24,.85,.48,.13],[ball,'#182633',s*.24,.85,.59,.06]
   ]);
+  const necks=new Map();
+  function animal(parts,start,end,y,z) {
+    const neck=join(parts.splice(start,end-start)).translate(0,-y,-z);
+    const body=join(parts);
+    necks.set(body,{neck,y,z});
+    return body;
+  }
   const BODY = {
     rapu:join([[ball,'#aa4036',0,.52,0,.68,.38,.53],...eyes,
       ...[-1,1].flatMap(s=>[[ball,'#f77b47',s*.7,.6,.54,.24,.31,.38],
@@ -962,11 +969,11 @@ window.THREE_LIB.then(T => {
         });
       }).flat()]),
 
-    susi: join([[box, '#29324a', 0, 0.62, -0.05, 0.42, 0.42, 1.05], [box, '#46516a', 0, 0.78, 0.25, 0.5, 0.45, 0.5], [box, '#37405a', 0, 0.98, 0.68, 0.34, 0.32, 0.4], [box, '#3b4352', 0, 0.9, 0.95, 0.18, 0.16, 0.26], [cone, '#4a5464', -0.12, 1.24, 0.6, 0.08, 0.22, 0.08], [cone, '#4a5464', 0.12, 1.24, 0.6, 0.08, 0.22, 0.08], [box, '#9fe8ff', -0.1, 1.04, 0.89, 0.07, 0.06, 0.04], [box, '#9fe8ff', 0.1, 1.04, 0.89, 0.07, 0.06, 0.04], [cone, '#29324a', 0, 0.75, -0.8, 0.13, 0.7, 0.13, -1.9]]),
+    susi: animal([[box, '#29324a', 0, 0.62, -0.05, 0.42, 0.42, 1.05], [box, '#46516a', 0, 0.78, 0.25, 0.5, 0.45, 0.5], [box, '#37405a', 0, 0.98, 0.68, 0.34, 0.32, 0.4], [box, '#3b4352', 0, 0.9, 0.95, 0.18, 0.16, 0.26], [cone, '#4a5464', -0.12, 1.24, 0.6, 0.08, 0.22, 0.08], [cone, '#4a5464', 0.12, 1.24, 0.6, 0.08, 0.22, 0.08], [box, '#9fe8ff', -0.1, 1.04, 0.89, 0.07, 0.06, 0.04], [box, '#9fe8ff', 0.1, 1.04, 0.89, 0.07, 0.06, 0.04], [cone, '#29324a', 0, 0.75, -0.8, 0.13, 0.7, 0.13, -1.9]],2,8,.81,.41),
     halla: join([[cone, '#21428e', 0, 0.75, 0, 0.42, 1.2, 0.42, Math.PI], [ball, '#3972be', 0, 1.45, 0, 0.32], [box, '#c6ffff', -0.11, 1.48, 0.28, 0.07, 0.11, 0.06], [box, '#c6ffff', 0.11, 1.48, 0.28, 0.07, 0.11, 0.06], [cone, '#18a3d8', 0, 1.9, 0, 0.13, 0.5, 0.13], [cone, '#18a3d8', 0.22, 1.8, 0, 0.1, 0.4, 0.1, 0, 0, -0.5], [cone, '#18a3d8', -0.22, 1.8, 0, 0.1, 0.4, 0.1, 0, 0, 0.5]]),
     kanto: join([[rod, '#6a5040', 0, 0.95, 0, 0.72, 1.4, 0.65], [rod, '#c9a877', 0, 1.67, 0, 0.62, 0.06, 0.56], [ball, '#5f7d4c', -0.4, 1.5, 0.3, 0.3, 0.2, 0.3], [box, '#ffcf5a', -0.24, 1.2, 0.62, 0.15, 0.13, 0.08], [box, '#ffcf5a', 0.24, 1.2, 0.62, 0.15, 0.13, 0.08], [box, '#2b1f18', 0, 0.85, 0.63, 0.5, 0.12, 0.08], [rod, '#5a4234', -0.85, 0.9, 0.15, 0.18, 1.1, 0.18, 0.3, 0, -0.4], [rod, '#5a4234', 0.85, 0.9, 0.15, 0.18, 1.1, 0.18, 0.3, 0, 0.4]]),
-    hirvi: join([[rod, '#5b4636', 0, 2, -0.1, 0.75, 2.6, 0.7, Math.PI / 2], [ball, '#4d6a44', 0, 2.65, -0.4, 0.6, 0.25, 0.9], [ball, '#6d5441', 0, 2.2, 0.9, 0.85, 0.85, 0.7], [rod, '#5b4636', 0, 2.8, 1.35, 0.4, 1.3, 0.4, 0.6], [box, '#6d5441', 0, 3.3, 1.9, 0.5, 0.5, 1], [box, '#2b1f18', 0, 3.2, 2.4, 0.4, 0.34, 0.2], [box, '#8affc4', -0.26, 3.42, 1.95, 0.06, 0.14, 0.2], [box, '#8affc4', 0.26, 3.42, 1.95, 0.06, 0.14, 0.2],
-      ...[-1, 1].flatMap(s => [[rod, '#b79f7c', s * 0.75, 3.9, 1.5, 0.09, 1.5, 0.09, 0, 0, -s * 1], [rod, '#b79f7c', s * 1.35, 4.6, 1.5, 0.07, 1, 0.07, 0, 0, -s * 0.2], [rod, '#b79f7c', s * 0.95, 4.5, 1.6, 0.06, 0.9, 0.06, 0.3, 0, s * 0.1], [rod, '#b79f7c', s * 1.6, 4.3, 1.7, 0.06, 0.8, 0.06, 0.6, 0, -s * 0.9]])]),
+    hirvi: animal([[rod, '#5b4636', 0, 2, -0.1, 0.75, 2.6, 0.7, Math.PI / 2], [ball, '#4d6a44', 0, 2.65, -0.4, 0.6, 0.25, 0.9], [ball, '#6d5441', 0, 2.2, 0.9, 0.85, 0.85, 0.7], [rod, '#5b4636', 0, 2.8, 1.35, 0.4, 1.3, 0.4, 0.6], [box, '#6d5441', 0, 3.3, 1.9, 0.5, 0.5, 1], [box, '#2b1f18', 0, 3.2, 2.4, 0.4, 0.34, 0.2], [box, '#8affc4', -0.26, 3.42, 1.95, 0.06, 0.14, 0.2], [box, '#8affc4', 0.26, 3.42, 1.95, 0.06, 0.14, 0.2],
+      ...[-1, 1].flatMap(s => [[rod, '#b79f7c', s * 0.75, 3.9, 1.5, 0.09, 1.5, 0.09, 0, 0, -s * 1], [rod, '#b79f7c', s * 1.35, 4.6, 1.5, 0.07, 1, 0.07, 0, 0, -s * 0.2], [rod, '#b79f7c', s * 0.95, 4.5, 1.6, 0.06, 0.9, 0.06, 0.3, 0, s * 0.1], [rod, '#b79f7c', s * 1.6, 4.3, 1.7, 0.06, 0.8, 0.06, 0.6, 0, -s * 0.9]])],3,16,2.38,1.01),
   };
   // The wings pivot about their shoulders independently of the breast.
   const wings={};
@@ -1043,6 +1050,11 @@ window.THREE_LIB.then(T => {
     if(f.kind==='harka') b.add(b.userData.crack=new T.Mesh(fracture,solid));
     if(f.kind==='kellohukka' || f.kind==='huuto') b.userData.body.add(new T.Mesh(join([[ball,'#ffcf49',0,.61,.66,.23]]),fireMat));
     const gait=KIND[f.kind].ai==='susi'?'susi':f.kind;
+    const head=necks.get(BODY[f.kind]);
+    if(head) {
+      const neck=b.userData.neck=shade(new T.Mesh(head.neck,solid));
+      neck.position.set(0,head.y,head.z); b.userData.body.add(neck);
+    }
     b.userData.legs = (LEGS[gait] || []).map(([x, y, z]) => { const l = new T.Mesh(LEG[gait], solid); l.position.set(x, y, z); l.castShadow = true; b.add(l); return l; });
     if(wings[f.kind]) b.userData.wings=wings[f.kind].map(geo=>{
       const wing=new T.Mesh(geo,solid);
@@ -1086,7 +1098,7 @@ window.THREE_LIB.then(T => {
     const dazed=elk && stun?ease(f.t/.2):0;
     const recoilPose=wolf && u.contact?1-ease(u.contact.age/.21):0;
     const rock=elk && stun?.34*dazed+.23*crash:stun?.25+.05*beat:act?(wolf?-.32:.18):
-      (wolf?.37:-.21)*wind+.025*beat;
+      (wolf?.18:elk?-.04:-.21)*wind+.025*beat;
     if(elk) {
       winter.glance(f,u.body,crash);
       u.body.rotation.z+=(.14*dazed*Math.sin(t*5)-u.body.rotation.z)*mix;
@@ -1096,15 +1108,15 @@ window.THREE_LIB.then(T => {
     if(wolf) u.body.position.z+=(-.38*wind-.25*recoilPose-u.body.position.z)*mix;
     u.body.rotation.x+=(rock-.38*recoilPose-u.body.rotation.x)*mix;
     if(u.crack) u.crack.visible=stun;
-    const rise=(u.crack && stun?-.88:0)+(wolf && act?.19:0)-(wolf?.32:.14)*wind-.19*crash+.03*beat+.07*Math.abs(Math.sin(u.walk));
+    const rise=(u.crack && stun?-.88:0)+(wolf && act?.19:0)-(wolf?.17:elk?.32:.14)*wind-.19*crash+.03*beat+.07*Math.abs(Math.sin(u.walk));
     u.body.position.y+=(rise-u.body.position.y)*mix;
-    u.body.scale.y+=((1-(wolf?.33:.09)*wind-.14*crash+(act?.05:0))-u.body.scale.y)*mix;
+    u.body.scale.y+=((1-(wolf?.19:.09)*wind-.14*crash+(act?.05:0))-u.body.scale.y)*mix;
     u.legs.forEach((leg,i)=>{
       const step=Math.sin(u.walk)*(i===0 || i===3?1:-1);
       const swing=wolf && act?(i<2?-.96:.87):step*Math.min(.59,gone/Math.max(.001,dt)*.18);
       leg.rotation.x+=(swing-leg.rotation.x)*mix;
-      if(wolf) leg.rotation.z=(i%2?1:-1)*.52*wind;
     });
+    if(u.neck) animalStep(u,elk,wind,gone,dt,mix);
   }
 
   // ---- The ground paint that warns, and the things that fly ----
@@ -1581,7 +1593,7 @@ window.THREE_LIB.then(T => {
     if(u && !u.fall && !armour) u.contact={age:0,force};
     const flash=flashes.find(o=>!o.visible) || flashes[0];
     flash.visible=true;
-    flash.userData={age:0,force:heavy || armour?force:.64};
+    flash.userData={age:0,force:armour?force:heavy?.89:.48};
     flash.position.set(b?.position.x??x,1.35,b?.position.z??z);
     flash.material.color.set(color);
     // The elk's chest hides a spark at wolf height. Put a glancing strike
@@ -1592,7 +1604,7 @@ window.THREE_LIB.then(T => {
       flash.position.y+=1.2;
       flash.position.addScaledVector(cam.getWorldDirection(V),-2);
     }
-    burst(b?.position.x??x,1,b?.position.z??z,armour?3:heavy?12:3,color,force*4);
+    burst(b?.position.x??x,1,b?.position.z??z,armour?3:heavy?7:3,color,force*3);
   }
   G3D.resetCombat=()=>{
     drawing++;
@@ -1620,20 +1632,8 @@ window.THREE_LIB.then(T => {
     for(const [id,b] of beasts) {
       if(b.visible) continue;
       const u=b.userData;
-      if(u.fall && u.fall.age<.48) {
-        const t=u.fall.age;
-        b.visible=true;
-        const tip=ease(t/.28), fade=ease((t-.28)/.2);
-        b.rotation.set(-.27*(1-tip),u.fall.a,1.48*tip,'YXZ');
-        b.position.y=.36*tip+.24*Math.sin(Math.PI*tip)-.35*fade;
-        if(u.fall.kind==='susi') b.position.y-=1.4*fade;
-        else b.scale.setScalar(u.fall.scale*(1-fade));
-        u.body.material=t<.045?hot:solid;
-        winter.limp(u,t);
-        u.fall.age+=dt;
-      } else {
-        scene.remove(b);
-        beasts.delete(id);
+      if(!u.fall || !fallPose(b,dt,ease,winter,hot,solid,beasts)) {
+        scene.remove(b); beasts.delete(id);
       }
     }
     for(const o of flashes) if(o.visible) {
@@ -1687,7 +1687,7 @@ window.THREE_LIB.then(T => {
       if(b?.userData.fall) return;
       if(b) {
         b.userData.contact=null;
-        b.userData.fall={kind:a,age:0,a:b.rotation.y,scale:b.scale.x};
+        b.userData.fall={kind:a,age:0,x:b.position.x,z:b.position.z,a:b.facing?.yaw??b.rotation.y,scale:b.scale.x};
       }
       burst(x,.5,z,a==='hirvi'?36:10,a==='hirvi'?'#b78052':a==='halla'?'#9aeaff':'#7795bb',a==='hirvi'?6:3);
     }
@@ -1763,7 +1763,7 @@ window.THREE_LIB.then(T => {
     winter.frame(g,aim,cam,h,dt,chunks);
     winter.impact(g,chunks);
     drawFriends(g.others,t,dt,pr<=.75);
-    hero.position.set(h.x, 0, h.z); faceHero(hero,h);
+    hero.position.set(h.x, 0, h.z); fightPose(T,hero,h,face);
     hero.blade=sword; dressGear(hero,h.path,g.sword);
     pose(hero,t,h.move,h,dt);
     bladeTrail(h,t);
