@@ -10,7 +10,7 @@ import pytest
 from conftest import ROOT, turn
 
 pytestmark = pytest.mark.alone
-URL = "games/unohdetut/v37/"
+URL = "games/unohdetut/v38/"
 KEY = "ai-pelit:unohdetut:"
 FINGER = """([t, id, x, y]) => document.getElementById('c').dispatchEvent(new PointerEvent(t,
   { pointerId: id, clientX: x, clientY: y, bubbles: true, pointerType: 'touch' }))"""
@@ -301,6 +301,9 @@ PLAY = "async ([until, limit]) => {" + TOOLS + r"""
       continue;
     }
     if (mode === 'talk') { said.push(document.getElementById('words').textContent); up('talk'); continue; }
+    if (mode === 'card' && $('card').style.opacity==='0') {
+      G3D.draw(game,1/60,performance.now()); hud(1/60); continue;
+    }
     if (mode === 'card') { said.push(document.getElementById('cardText').textContent); up('card'); continue; }
     const b = brain(game), was = game.down;
     if (b.mx || b.mz) { if (!stick) send('pointerdown', 1, 90, H - 180); send('pointermove', 1, stick.x0 + b.mx * STICK, stick.y0 + b.mz * STICK); } else if (stick) send('pointerup', 1, stick.x, stick.y);
@@ -3292,3 +3295,168 @@ def test_elk_three_tries_with_one_in_four_reactions(page):
 return Array.from({length:48},(_,i)=>series(3,.25,(i+1)*7919));
 """)
     assert sum(row[-1] > 0 for row in rows) >= 39, rows
+
+
+def test_walk_between_ticks_and_turn(page):
+    start(page)
+    result = page.evaluate("""()=>{
+      window.requestAnimationFrame=()=>0;
+      const h=game.heroes[0], shot={local:true,type:2,dx:1,dz:0,x:3,z:4};
+      game.shots=[shot];
+      let mx=1,now=last,seed=7;
+      WorldLink.tick=(_,dt)=>{stepHero(game,h,{mx},dt);shot.x+=12*dt};
+      const rates=[];
+      for(const hz of [45,60,90,120]){
+        const rows=[];
+        for(const blocked of [false,true]){
+          Object.assign(h,{x:blocked?2*CELL+HERO.r:mid(4),z:mid(11)});
+          mx=blocked?-1:1;
+          let prev,err=0,leg=0,arrow=0;
+          for(let i=0;i<45;i++){
+            const dt=1/hz+(hz<=60?.008*((seed=seed*16807%2147483647)/2147483647-.5):0);
+            frame(now+=dt*1000);
+            const m=G3D.motion();
+            if(i>=32){
+              err=Math.max(err,Math.abs((m.x-prev.x)/dt-(blocked?0:HERO.speed)));
+              leg=Math.max(leg,Math.abs(m.run-(blocked?0:1)));
+              arrow=Math.max(arrow,Math.abs((m.arrow-prev.arrow)/dt-12));
+            }
+            prev=m;
+          }
+          rows.push([err,leg,arrow]);
+        }
+        rates.push(rows);
+      }
+      mx=1;
+      const x=h.x,turn=[];
+      for(let i=0;i<11;i++){
+        frame(now+=1000/60);
+        turn.push([h.x-x,h.a,G3D.motion().heading]);
+      }
+      const quarter=[],snaps=[];
+      WorldLink.tick=()=>{ h.a=0; };
+      for(let i=0;i<6;i++) {
+        frame(now+=1000/60);
+        quarter.push(G3D.motion().heading);
+      }
+      for(const change of [()=>h.dodge=.1,()=>h.dodge=0,()=>game.generation++,()=>h.x+=5]){
+        WorldLink.tick=()=>{h.x+=.1; change()};
+        acc=0;
+        frame(now+=20);
+        snaps.push(G3D.motion().x===h.x);
+      }
+      frame(now-4);
+      return {rates,turn,quarter,snaps,run:G3D.motion().run};
+    }""")
+    for pair in result["rates"]:
+        for err, leg, arrow in pair:
+            assert err is not None and err < .001, result
+            assert leg < .01 and arrow < .001, result
+    turn = result["turn"]
+    assert turn[0][0] > 0 and turn[0][1] > 1.56
+    assert -1.57 < turn[0][2] < 0 and abs(turn[4][2]) < 1
+    assert abs(turn[-1][2]-turn[-1][1]) < .001
+    assert .7 < result['quarter'][2] < .9 and abs(result['quarter'][-1]) < .001
+    assert all(result['snaps']) and 0 <= result['run'] <= 1
+    assert not page.errors
+
+
+def test_elk_charge_and_fall_before_card(page):
+    start(page)
+    got = page.evaluate("""()=>{
+      window.HOLD=true;
+      const h=game.heroes[0], f=newFoe('hirvi',h.x,h.z-2,1);
+      Object.assign(f,{life:'elk',st:'act',move:'charge',dx:0,dz:1,t:.1});
+      game.foes=[f];
+      let time=performance.now();
+      const draw=()=>{G3D.draw(game,.04,time+=40);hud(.04);return G3D.motion()};
+      const lane=draw().charge;
+      f.st='rest';
+      const stop=draw().charge;
+      f.st='stun'; f.t=2.4;
+      for(let i=0;i<8;i++)draw();
+      const bent=draw().foes[0][1];
+      for(let i=5;i>=0;i--){f.t=i*.04;draw()}
+      const up=draw().foes[0][1];
+      game.foes=[];
+      game.fx=[['name'],['fell',f.x,f.z,f.kind,f.life]];
+      happened();
+      const card=$('card');
+      const hidden=card.style.opacity;
+      lineT=-1000;card.dispatchEvent(new PointerEvent('pointerup'));
+      const early=mode;
+      for(let i=0;i<12;i++) draw();
+      return {lane,stop,bent,up,early,hidden,visible:getComputedStyle(card).opacity,mode};
+    }""")
+    assert 0 < got["lane"] <= 1.401 and got["stop"] == 0
+    assert got["bent"] > .3 and got["up"] < .12
+    assert got["early"] == got["mode"] == "card"
+    assert got["hidden"] == "0" and got["visible"] == "1"
+
+
+def test_companions_ribbon_and_damage_spacing(page):
+    start(page)
+    got = page.evaluate("""()=>{
+      window.HOLD=true;
+      let time=performance.now();
+      const draw=()=>{G3D.draw(game,.02,time+=20);return G3D.motion()};
+      const h=game.heroes[0], other={...h,id:'b',outfit:'haalari',x:h.x+1,a:3,sword:true,name:''};
+      const f=Object.assign(newFoe('susi',h.x,h.z-2,1),{life:'wolf',a:3});
+      game.sword=true; game.others=[other]; game.foes=[f];
+      draw();
+      other.a=f.a=-3;
+      const mid=draw();
+      wind(f,.5,1,0); f.t=.01;
+      const ice=Object.assign(newFoe('halla',h.x,h.z-4,1),{life:'ice'});
+      wind(ice,.6,1,0);
+      game.foes.push(ice);
+      draw();
+      FOE.halla(game,ice,h,4,0,1,.02,KIND.halla);
+      other.swing=.25; other.a=0;
+      const attack=draw();
+      for(let i=0;i<6;i++)draw();
+      const crouch=draw().foes[0][2];
+      G3D.fx(['hit',f.x,f.z,20,false,{life:'wolf'}]);
+      const recoil=draw().foes[0][2];
+      const strips=[];
+      for(let i=1;i<=2;i++){
+        h.swingId=i; h.swing=.28; h.a=-1;
+        const first=draw();
+        h.swing=.24;
+        strips.push([first.heading,first.ribbon,draw().ribbon]);
+      }
+      nums=[];game.fx=[11,22,33].map(n=>['hit',h.x,h.z,n,false]);happened();
+      const xs=[],fill=cx.fillText;
+      cx.fillText=(s,x)=>{if(['11','22','33'].includes(s)) xs.push(x)};
+      try { hud(.01) } finally { cx.fillText=fill }
+      const shadows=[];
+      for(let i=0;i<160;i++){
+        G3D.draw(game,.05,time+=50);
+        shadows.push([G3D.info().shadows,G3D.motion().shadowCount]);
+      }
+      return {mid,attack,crouch,recoil,strips,xs,shadows};
+    }""")
+    assert 3 < got['mid']['friends'][0] < 3.3
+    assert 3 < got['mid']['foes'][0][0] < 3.3
+    assert got['attack']['friends'][0] == 0 and got['attack']['foes'][0][0] > 1.56
+    assert got['attack']['foes'][1][0] == 0
+    assert got['recoil'] < got['crouch'] < -.2
+    assert got['strips'] == [[-1, 0, 6]] * 2
+    xs = sorted(got['xs'])
+    assert len(xs) == 3 and min(b-a for a,b in zip(xs,xs[1:])) > 20
+    assert all(n == 0 if real else n >= 3 for real,n in got['shadows'])
+    assert not got['shadows'][-1][0]
+
+
+def test_grouped_villagers_keep_casting_shadows(page):
+    start(page)
+    casters = page.evaluate("""()=>{
+      window.HOLD=true;
+      let t=performance.now();
+      for(let i=0;i<150;i++){
+        G3D.draw(game,.05,t+=50);
+        const info=G3D.info();
+        if(info.pr===.75 && info.shadows) return G3D.motion().groupedCasters;
+      }
+    }""")
+    assert casters and all(casters)

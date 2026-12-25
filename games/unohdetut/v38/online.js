@@ -421,7 +421,7 @@ const WorldLink = (() => {
     const alive=new Set();
     function track(id,body) {
       alive.add(id);
-      if (!tracks.has(id)) tracks.set(id,AiPelitSulava.track({keys:['x','z'],angles:['a'],jump:4}));
+      if (!tracks.has(id)) tracks.set(id,AiPelitSulava.track({keys:['x','z'],jump:4}));
       const tr=tracks.get(id);
       tr.push(s.t,body);
       tr.body=body;
