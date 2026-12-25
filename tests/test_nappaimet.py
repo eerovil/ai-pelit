@@ -241,6 +241,7 @@ def test_a_click_in_the_block_world_is_a_finger_not_a_jump(slug, site, browser):
 # Where each game keeps its view, and what opens and closes something that needs the pointer.
 VIEWS = {
     "kameleontti": ("view.yaw", "painting = true", "painting = false"),
+    "kirkkis": ("player.a", "phase = 'end'; endT = 99", "phase = 'count'; timer = 60"),
     "koulupako": ("game.yaw", "mode = 'menu'; document.querySelector('#menu').hidden = false", "document.querySelector('#menu').hidden = true; mode = 'play'"),
     "labyrintti": ("game.yaw", "document.querySelector('#menu').hidden = false", "document.querySelector('#menu').hidden = true"),
     "myrskysaari": ("me.yaw", "document.querySelector('#menu').hidden = false", "document.querySelector('#menu').hidden = true"),

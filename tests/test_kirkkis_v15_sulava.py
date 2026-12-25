@@ -140,6 +140,7 @@ def drawn_since(page, n):
 def drawn_from_event(page, x, y):
     """From the first frame after the message that told of it, a guest draws the person at (x, y)."""
     page.wait_for_function("window.__ev !== null", timeout=2000)
+    page.wait_for_function("window.__at.length > window.__ev + 10", timeout=5000)
     page.wait_for_timeout(500)
     at = page.evaluate("window.__at.slice(window.__ev)")
     assert len(at) > 10
@@ -161,6 +162,7 @@ def test_a_friend_seeking_goes_back_to_the_base_at_once_on_every_phone(site, bro
     n, bx, by = host.evaluate(f"phase = 'seek'; allSaved(player); [window.__at.length, people[{me}].x, people[{me}].y]")
     assert abs(bx - 3) + abs(by - 30) > 5  # the base is far from where she stood
     # The host from its next frame, Ville from the first frame after the message that told him.
+    host.wait_for_function(f"window.__at.length > {n} + 10", timeout=5000)
     host.wait_for_timeout(500)
     at = drawn_since(host, n)
     assert len(at) > 10 and all(abs(x - bx) < 0.05 and abs(y - by) < 0.05 for x, y in at), (bx, by, at[:5])
@@ -189,6 +191,7 @@ def test_a_running_friend_tagged_stops_where_they_were_tagged(site, browser):
     assert host.evaluate(f"seeker === people[{me}] && people[{me}].freeze > 0")
     n, tx, ty = host.evaluate(f"[window.__at.length, people[{me}].x, people[{me}].y]")
     # Every frame from the tag on (on Ville from the message that told him) draws her where she was tagged.
+    host.wait_for_function(f"window.__at.length > {n} + 10", timeout=5000)
     host.wait_for_timeout(500)
     at = drawn_since(host, n)
     assert len(at) > 10 and all(abs(x - tx) < 0.05 and abs(y - ty) < 0.05 for x, y in at), (tx, ty, at[:5], at[-5:])
