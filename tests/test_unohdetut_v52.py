@@ -1548,6 +1548,8 @@ def test_ui02_gains_wait_for_safety(page):
     page.evaluate('game.heroes[0].hurt=0; Satchel.refresh()')
     assert '+15' in page.inner_text('#gain') and '+4' in page.inner_text('#gain')
     page.tap('#gain')
+    page.wait_for_function('document.querySelector("#picks button")')
+    page.tap('#picks button:nth-last-child(2)')
     page.tap('[data-act=stat0]')
     page.tap('[data-act=skill6]')
     page.tap('[data-act=learn]')
@@ -3780,6 +3782,8 @@ def test_first_growth(site,context,width,height,skill):
     }""")
     assert not p.is_visible('#gain')
     p.evaluate('player.h.hurt=0;msgT=0;updateGrowth()')
+    assert '+15' in p.inner_text('#gain') and not p.is_visible('#picks button')
+    p.tap('#points')
     assert p.locator('#lesson button svg').count()==3
     p.evaluate("""()=>{
       sim.place(player.g.area).shots.push({mine:true,owner:'friend',cue:'1.1',type:2,
@@ -3801,6 +3805,8 @@ def test_first_growth(site,context,width,height,skill):
       send('pointerup',110);
       return walking && mode==='play'
     }''')
+    assert not p.is_visible('#lesson')
+    p.tap('#points')
     damage=p.evaluate('player.h.damage')
     p.tap(f'#lesson [data-pick="{skill}"]')
     p.evaluate("window.growthTap=performance.now()")
@@ -3810,11 +3816,12 @@ def test_first_growth(site,context,width,height,skill):
       sim.change(player,()=>Saga.add(player.h.path,{slot:1,power:2,chapter:1,rare:0}));
       updateGrowth()
     }""")
-    assert p.is_visible('#treasure') and 'Sudenviitta' in p.inner_text('#treasure')
-    assert p.evaluate(clear,'treasure')
+    assert not p.is_visible('#treasure')
+    p.tap('#bag')
+    assert 'Sudenviitta' in p.inner_text('#journal .detail')
     hp=p.evaluate('player.h.maxHp')
-    p.wait_for_function('performance.now() - window.growthTap > 300')
-    p.tap('#treasure button:first-of-type')
+    p.tap('[data-act=use0]')
+    p.tap('#resume')
     assert p.evaluate('player.h.maxHp')==hp+10
     assert p.evaluate('''i=>{
       const h=player.h;
@@ -3848,7 +3855,14 @@ def test_growth_queue_and_interruption(page):
     }""")
     assert not page.is_visible('#lesson') and not page.is_visible('#treasure')
     page.evaluate("game.heroes[0].path.danger=false; Satchel.refresh(.1)")
-    assert 'Taso 2' in page.inner_text('#gain') and not page.is_visible('#treasure')
+    assert 'Käytä' in page.inner_text('#treasure')
+    page.evaluate("game.shots=[{mine:true}];Satchel.refresh(.1)")
+    assert page.is_visible('#treasure')
+    page.evaluate("game.shots=[{mine:true,cue:'1.1'}];Satchel.refresh(.1)")
+    assert not page.is_visible('#treasure')
+    page.evaluate("game.shots=[];Satchel.refresh(.1)")
+    assert 'Taso 3 · Elämä +30 · Vahinko +8' in page.inner_text('#gain')
+    page.tap('#points')
     box=page.locator('#picks button').first.bounding_box()
     page.mouse.move(box['x']+16,box['y']+16)
     page.mouse.down()
@@ -3856,16 +3870,6 @@ def test_growth_queue_and_interruption(page):
     page.mouse.up()
     assert not any(page.evaluate('player.h.path.skills'))
     page.tap('#picks button:last-child')
-    page.evaluate('Satchel.refresh(.1)')
-    assert 'Käytä' in page.inner_text('#treasure')
-    page.locator('#treasure button').first.click()
-    assert not page.evaluate('!!player.h.path.trial')
-    page.evaluate("game.shots=[{mine:true}];Satchel.refresh(.1)")
-    assert page.is_visible('#treasure')
-    page.evaluate("game.shots=[{mine:true,cue:'1.1'}];Satchel.refresh(.1)")
-    assert not page.is_visible('#treasure')
-    page.evaluate("game.shots=[];Satchel.refresh(.1)")
-    assert 'Taso 3 · Elämä +15 · Vahinko +4' in page.inner_text('#gain')
     page.evaluate("Satchel.refresh(5); Satchel.refresh(.1)")
     assert not page.is_visible('#lesson') and not page.is_visible('#treasure')
     assert page.inner_text('#points b')=='4' and page.inner_text('#bag b')=='1'
@@ -3937,11 +3941,14 @@ def test_growth_first_item_replaced_during_press(page):
       };
       dropCoat(2)
     }""")
-    box=page.locator('#treasure button').first.bounding_box()
+    page.tap('#bag')
+    box=page.locator('[data-act=use0]').bounding_box()
     page.mouse.move(box['x']+16,box['y']+16)
     page.mouse.down()
     page.evaluate('dropCoat(3)')
     page.mouse.up()
+    assert not page.is_visible('#journal .detail')
+    page.tap('#resume')
     assert not page.is_visible('#treasure')
     assert page.evaluate('player.h.path.coat')==0
     assert page.inner_text('#bag b')=='1'
@@ -4022,7 +4029,7 @@ def test_marked_elk_tree_stays_solid(page):
     assert result['wind']==result['charge']==result['crash']==1
 
 
-def test_choice_returns_until_limit(page):
+def test_choice_never_reopens(page):
     start(page)
     page.evaluate("""()=>{
       window.HOLD=true;
@@ -4037,7 +4044,7 @@ def test_choice_returns_until_limit(page):
         page.evaluate("Satchel.refresh(.9)")
         assert not page.is_visible('#lesson')
         page.evaluate("Satchel.refresh(.11)")
-        assert page.is_visible('#picks button:first-child') == (attempt<3)
+        assert not page.is_visible('#picks button:first-child')
         page.evaluate("game.down=1;Satchel.refresh(.1);game.down=0")
     assert page.inner_text('#points b')=='2'
 
@@ -4051,6 +4058,8 @@ def test_choice_defer_after_story(page):
     }""")
     assert page.is_visible('#card') and not page.is_visible('#lesson')
     page.evaluate("$('card').hidden=true;mode='play'; Satchel.refresh(1.1)")
+    assert not page.is_visible('#picks button:last-child')
+    page.tap('#points')
     assert page.is_visible('#picks button:last-child')
     page.tap('#picks button:last-child')
     page.evaluate('Satchel.interrupt();Satchel.refresh(2)')
@@ -4124,10 +4133,13 @@ def test_choice_recovers_after_rejected_pick_and_reconnect(page):
       window.sent=0;
       WorldLink.choose=action=>{sent++;Satchel.confirm(2,action,false)};
     }""")
+    page.tap('#points')
     page.tap('[data-pick="0"]')
     page.evaluate('Satchel.disconnect(); Satchel.refresh(2)')
     assert not page.is_visible('#lesson')
     page.evaluate("WorldLink.receive(structuredClone(sim.snapshot(player)));msgT=0;Satchel.refresh(1.1)")
+    assert not page.is_visible('#lesson')
+    page.tap('#points')
     assert page.is_visible('#lesson') and page.evaluate('sent')==1
     page.evaluate("""()=>{
       Satchel.disconnect();

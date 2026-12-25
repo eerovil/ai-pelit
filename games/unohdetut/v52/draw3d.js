@@ -1725,7 +1725,7 @@ window.THREE_LIB.then(T => {
     return {x:b.position.x,z:b.position.z,done:fall.rolled};
   };
   G3D.motion=()=>({
-    ranks:ranks.info(),
+    scale:aim.scale,ranks:ranks.info(),
     winter:winter.info(hero),hips:hero.userData.joints.body.position.y,
     animals:[...beasts.values()].map(({position,userData:u})=>({
       x:position.x,rise:u.body.position.y,head:u.neck?.rotation.x,
@@ -1800,7 +1800,34 @@ window.THREE_LIB.then(T => {
     seen = slow = 0;
   }
   G3D.info = () => ({ pr, shadows: rd.shadowMap.enabled, calls: rd.info.render.calls, tris: rd.info.render.triangles, tier: gfx && gfx.tier() });
+  // Keep the fight framing through short gaps, independently of dialogue zoom.
+  let clearFor=0, widening=0, fromScale=1;
+  function fightScale(close,trigger,urgent,reset,known,dt) {
+    const near=1/1.4;
+    if(!close || reset || urgent) {
+      clearFor=close && !trigger && known?5.8:0;
+      widening=0;
+      return clearFor?near:1;
+    }
+    if(trigger && !widening && aim.scale<1) {
+      fromScale=aim.scale;
+      widening=.3;
+    }
+    if(!known && !trigger && !widening) {
+      if(aim.scale>near) { fromScale=aim.scale; widening=.3; }
+      else return near;
+    }
+    clearFor=trigger || !known?0:Math.min(5.8,clearFor+dt);
+    if(widening>0) {
+      widening=Math.max(0,widening-dt);
+      if(widening>0) return 1-(1-fromScale)*(widening/.3)**2;
+    }
+    if(!known && !trigger) return aim.scale;
+    const t=clamp((clearFor-5)/.8,0,1);
+    return 1-(1-near)*t*t*(3-2*t);
+  }
   G3D.draw = (g, dt, now, h=g.heroes[0], shots=g.shots) => {
+    const interrupted=now-lastT>800 && dt<.8;
     if (here !== g.area || now-lastT>800) G3D.resetCombat();
     drawing++;
     elapsed=dt;
@@ -1819,7 +1846,7 @@ window.THREE_LIB.then(T => {
     // Let the view widen on approach, before a long throw or charge starts.
     const close=g.chapter===1 && g.area==='maa';
     let ranged=close && g.shots.some(s=>!s.mine);
-    let snap=!close || aim.generation!==g.generation || !aim.scale || aim.aspect!==cam.aspect || ranged;
+    let snap=ranged;
     let leadX=0,leadZ=0;
     if(close) for(const f of g.foes) {
       if(f.kind==='susi' && f.awake && f.hp>0 && Math.hypot(f.x-h.x,f.z-h.z)<12) {
@@ -1838,9 +1865,8 @@ window.THREE_LIB.then(T => {
       ranged=true;
       if(f.st==='wind' || distance<9) snap=true;
     }
-    const scale=close && !ranged ? 1/1.4 : 1;
-    aim.aspect=cam.aspect;
-    aim.scale=snap ? scale : aim.scale+(scale-aim.scale)*(1-Math.exp(-6*dt));
+    const known=!interrupted && !document.hidden && $('network').hidden && !g.down && typeof h.path.danger==='boolean';
+    aim.scale=fightScale(close,ranged,snap,resetForest || aim.area!==g.area || !aim.scale,known,dt);
     const half = Math.tan(cam.fov * Math.PI / 360), dist = aim.scale * Math.max(20, Math.min(30, 12.5 / (2 * half * cam.aspect)));
     const map = AREAS[g.area].map, wide = dist * half * cam.aspect, wx = (map[0]?.length||0) * CELL, m = CELL;
     // 16% of the projected half-height, accounting for the tilted ground plane.
