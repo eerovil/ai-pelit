@@ -109,7 +109,7 @@ const Land=(()=>{
     }
   }
   for(const [x,z,c] of [[-10,-12,'w'],[-11,-20,'s'],[22,-12,'w'],[21,-18,'k'],
-    [30,-18,'s'],[-11,-48,'k'],[22,-51,'s'],[59,-20,'r'],[61,-28,'a'],[58,-47,'u']]) mark(x,z,c);
+    [30,-18,'s'],[16,-61,'w'],[18,-62,'w'],[-11,-48,'k'],[22,-51,'s'],[59,-20,'r'],[61,-28,'a'],[58,-47,'u']]) mark(x,z,c);
   // A rocky gorge borders the river. Leave only the two-cell thicket pass
   // and a second pass on the eastern ridge. Both melt for the same hero.
   for(let x=-21;x<=33;x++) {

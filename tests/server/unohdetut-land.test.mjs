@@ -461,3 +461,110 @@ test('v40 forest enemies can attack and return around either end of the grove',(
     assert.equal(f.x,f.x0);
   }
 });
+
+test('v45 A3 victory belongs to each contributor, survives disconnection and preserves a blocked offer',()=>{
+  const {w,data,join}=setup(),a=w.place('maa'),elk=newFoe('hirvi',mid(8),mid(-65));
+  const hero=join('fighter'),friend=join('friend'),watch=join('watch');
+  w.change(hero,()=>Saga.act(hero.g,hero.h,'basic2'));
+  w.change(friend,()=>{
+    const b=friend.h.path;
+    for(let i=0;i<25;i++) Saga.add(b,{slot:0,kind:3,chapter:1,rare:2,power:4});
+    return Saga.act(friend.g,friend.h,'try0');
+  });
+  const saved=structuredClone(friend.g.rest),pending=friend.h.path.offer;
+  a.credit(elk,hero.key); a.credit(elk,friend.key);
+  w.leave(friend.key);
+  const old=data.get('reward:friend');
+  old.won=1;
+  assert.throws(()=>w.award(elk,a),/Invalid fighter/);
+  assert.equal(hero.g.q,6);
+  old.won=false;
+  w.award(elk,a);
+  assert.equal(watch.h.path.bag.length,0);
+  const b=hero.h.path;
+  assert.equal(b.bag[0].name,'Sarvijousi');
+  assert.equal(b.elkName,true);
+  assert.equal(hero.g.q,7);
+  const row=data.get('reward:friend'),r=row.stats.path;
+  assert.deepEqual(row.stats.rest,saved);
+  assert.deepEqual(r.offer,pending);
+  assert.equal(r.antlerDue.name,'Sarvisauva');
+  assert.equal(r.antlerDue.id,26);
+  assert.ok(w.validRow(row));
+  const bad=structuredClone(row);
+  bad.stats.path.antlerDue.id=pending.id;
+  assert.equal(w.validRow(bad),false);
+  const restart=new SharedWorld(w.storage);
+  const back=restart.join('friend',row.stats,'Testi','haalari',26);
+  assert.ok(back.h.path.elkName);
+  for(const action of ['elkName','return','decline'])
+    assert.ok(restart.change(back,()=>Saga.act(back.g,back.h,action)),action);
+  assert.deepEqual(back.h.path.offer,r.antlerDue);
+  assert.ok(!back.h.path.antlerDue);
+  w.award(elk,a);
+  assert.equal(b.bag.filter(x=>x.antler).length,1);
+  assert.ok(!data.get('reward:friend').stats.path.antlerDue);
+});
+
+test('v45 A4 only the arena return can reach the undiscovered home fire',()=>{
+  const {w,join}=setup(),p=join('walker'),g=p.g,h=p.h;
+  const go=()=>Saga.act(g,h,'travel:kyla/8/7');
+  at(p,mid(6),mid(-56));
+  h.path.fires='';
+  assert.equal(Saga.camp(g,h),'korpi/9/13');
+  assert.equal(go(),false);
+  g.q=7;
+  h.hp=0;
+  assert.equal(go(),false);
+  h.hp=h.maxHp;
+  at(p,mid(8),mid(-56));
+  assert.equal(go(),false);
+  at(p,mid(6),mid(-56));
+  const generation=g.generation||0;
+  assert.ok(go());
+  assert.equal(g.rest.area,'kyla');
+  assert.ok(g.generation>generation);
+  assert.equal(go(),false);
+});
+
+test('v45 A1 a sword throw and a lethal flight each reach both phones once',()=>{
+  for(const lethal of [false,true]) {
+    const {w,join}=setup(),a=join('sword'),b=join('watch');
+    for(const p of [a,b]) at(p,mid(8),mid(-2));
+    run(w,1);
+    const area=w.place('maa'),wolf=newFoe('susi',mid(9),mid(-2));
+    area.foes=[wolf];
+    wolf.st='wind'; wolf.t=.9;
+    wolf.hp=lethal?1:50;
+    a.h.combo=1; a.h.comboT=.7;
+    w.command(a,{tap:true,press:1});
+    run(w,8);
+    const events=p=>w.snapshot(p).fx.filter(([k])=>['flight','fell','crash'].includes(k));
+    const hits=events(a);
+    assert.deepEqual(events(b),hits);
+    assert.deepEqual(hits.map(e=>e[0]),['crash',lethal?'fell':'flight']);
+    assert.equal(hits[1][4],wolf.life);
+    assert.deepEqual(lethal?hits[1][5]:hits[1].slice(1,3),[mid(9),mid(-2)]);
+    assert.ok(wolf.x<10*CELL && fits(a.g,wolf.x,wolf.z,.4));
+    assert.equal(a.h.xp,lethal?10:0);
+    assert.equal(b.h.xp,0);
+    assert.deepEqual(events(b),[]);
+  }
+});
+
+test('v45 A2 one finisher throws both wolves in line regardless of list order',()=>{
+  for(const reversed of [false,true]) for(const protectedFar of [false,true]) {
+    const {w,join}=setup(),p=join('sword');
+    at(p,mid(8),mid(-2));
+    run(w,1);
+    const wolves=[1.2,2.5].map(d=>Object.assign(newFoe('susi',p.h.x+d,p.h.z),
+      {st:'wind',t:.9,hp:500}));
+    if(protectedFar) wolves[1].resist=2;
+    w.place('maa').foes=reversed?[...wolves].reverse():wolves;
+    p.h.combo=1; p.h.comboT=.7;
+    w.command(p,{tap:true,press:1});
+    run(w,8);
+    for(const wolf of wolves) assert.ok(wolf.hp>0 && wolf.hp<500);
+    assert.deepEqual(wolves.map(f=>f.x>f.x0),[true,!protectedFar]);
+  }
+});
