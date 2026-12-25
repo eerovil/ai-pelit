@@ -10,13 +10,15 @@ let best = 0;
 try { best = Number(localStorage.getItem(bestKey)) || 0; } catch {}
 
 let game, view, round, online, over, pending, held;
-let last, frozen, heartbeat;
+let last, frozen, heartbeat, received, previousParcel;
 const me = () => online ? R.me : 'solo';
 const mine = () => game.players.find(p => p.id === me());
 const exact = p => p.want.length === p.got.length && p.want.every((n,i) => n === p.got[i]);
 const pictures = list => list.map(n => toys[n]).join(' ');
 
 function home() {
+  document.body.classList.remove('solo','preview');
+  previousParcel = null;
   game = view = round = pending = held = null;
   online = over = false;
   el('menu').hidden = el('multi').hidden = false;
@@ -28,7 +30,8 @@ function home() {
 
 function begin(s) {
   home();
-  online = !!s;
+  online = !!s && !giftFriends.viewing;
+  if (!online) document.body.classList.add(s ? 'preview' : 'solo');
   round = s ? s.round : 'solo';
   over = !!s?.over;
   if (s && !s.host) {
@@ -88,6 +91,7 @@ function publish() {
   if (online) for (const p of game.players)
     if (p !== mine() && !p.away) R.send(snapshot(p),p.id);
   display(snapshot(mine()));
+  if (!online && game.rev > 1) giftFriends.flush();
 }
 
 function finish() {
@@ -116,6 +120,7 @@ function resultScreen(m) {
     try { localStorage.setItem(bestKey,String(best)); } catch {}
     el('best').textContent = 'Uusi ennätys!';
   }
+  if (!online) giftFriends.finish(text);
 }
 
 // Only the host advances time. A suspended tab cannot spend an entire house.
@@ -163,8 +168,8 @@ function bar(ms) {
   el('bar').style.transform = 'scaleX('+ms/(view.phase==='look'?2800:view.phase==='show'?2600:15000)+')';
 }
 
-function display(v) {
-  const changed = view?.house !== v.house || view.phase !== v.phase;
+function display(v, previous = view) {
+  const changed = previous?.house !== v.house || previous.phase !== v.phase;
   if (changed) {
     held = null;
     if (v.phase === 'show') cue(v.correct ? 'onnistui' : 'virhe',.29);
@@ -194,7 +199,7 @@ toys.forEach((toy,i) => {
   const b = document.createElement('button');
   b.innerHTML = '<span>'+toy+'</span>'+names[i];
   b.onpointerdown = () => {
-    held = !pending && !R.paused && view?.phase === 'pack' ?
+    held = !R.watching && !pending && !R.paused && view?.phase === 'pack' ?
       {t:'pick',round,house:view.house,slot:view.got.length,toy:i} : null;
   };
   b.onclick = () => {
@@ -212,8 +217,70 @@ toys.forEach((toy,i) => {
   el('toys').append(b);
 });
 
+// The room carries only the host's filtered view, never the player graph.
+function validParcel(v) {
+  const {house, phase, score, total, ms, got, own, size} = v;
+  if (!Number.isInteger(score) || score < 0 || score > total) return false;
+  if (phase === 'done') return total === 10;
+  const phases = ['look','pack','show'];
+  const index = phases.indexOf(phase);
+  const list = a => Array.isArray(a) && a.every(i => Number.isInteger(i) && i >= 0 && i < toys.length);
+  if (!Number.isInteger(house) || house < 1 || house > 10 || index < 0 ||
+      total !== house - (phase === 'show' ? 0 : 1) ||
+      !Number.isFinite(ms) || ms < 0 || ms > [2800,15000,2600][index] ||
+      size !== Math.min(3, Math.ceil(house/3)) || !list(got) || got.length > size ||
+      v.clue !== null || v.recipient !== null || v.out !== false || v.count !== 1 ||
+      (phase === 'pack' ? own !== null || got.length === size : !list(own) || own.length !== size) ||
+      (phase === 'look' && got.length) ||
+      (phase === 'show' && (v.correct !== exact({want:own,got}) || v.hits !== Number(v.correct)))) return false;
+  const old = previousParcel;
+  if (!old) return true;
+  if (house !== old.house) return house > old.house;
+  return index >= phases.indexOf(old.phase) && old.got.every((toy,i) => got[i] === toy) &&
+    (phase !== old.phase || ms <= old.ms);
+}
+
+const giftFriends = installTurnFriends({
+  buttons:['solo','multi'],
+  playing:() => !!view && view.phase !== 'done',
+  release:() => { held = null; },
+  capture:() => view.phase === 'done' ? {phase:'done',score:game.score,total:game.total} : snapshot(mine()),
+  valid:validParcel,
+  draw(v) {
+    if (view?.house === v.house) {
+      for (const toy of v.got.slice(view.got.length)) cue(noises[toy],.42);
+    }
+    received = performance.now();
+    // A gap hides the view but does not restart the phase or its cue.
+    display(v, previousParcel);
+    previousParcel = v;
+  }
+});
+
+function clearPreview() {
+  if (!giftFriends.viewing) return;
+  el('play').hidden = true;
+  el('order').textContent = '';
+  view = null;
+}
+document.addEventListener('visibilitychange', clearPreview);
+
+// Never advance a house on the viewer. Coast briefly across delivery gaps.
+function watchClock(now) {
+  const age = now - received;
+  if (R.paused || age > 1000) return clearPreview();
+  bar(Math.max(0, view.ms - Math.min(200, age)));
+  if (view.phase === 'look' && age >= view.ms) el('order').textContent = '❓';
+}
+
 R.on('start',begin);
 R.on('message',(m,id) => {
+  // Only the helper's accepted final picture puts a result in the room.
+  if (giftFriends.viewing && !over && id === R.hostId && m.round === round &&
+      m.t === 'pic' && m.result && el('aipr-extra')?.textContent === m.result) {
+    over = true;
+    cue(m.picture.score === 10 ? 'voitto' : 'kello');
+  }
   if (!online || m.round !== round) return;
   if (game) {
     if (m.t === 'pick') accept(m,id);
@@ -221,6 +288,7 @@ R.on('message',(m,id) => {
   else if (m.t === 'parcel' && !over && view?.phase !== 'done' && m.rev > (view?.rev ?? -1)) display(m);
 });
 R.on('hello',id => {
+  if (!online) return;
   const p = game?.players.find(q => q.id === id);
   if (!p) return;
   if (view.phase === 'done') R.send({t:'result',round,score:game.score,total:game.total},id);
@@ -239,13 +307,16 @@ R.on('back',id => {
   const p = game?.players.find(q => q.id === id);
   if (p) p.away = false;
 });
-for (const event of ['menu','leave','lobby']) R.on(event,home);
-el('multi').onclick = () => R.open();
-el('solo').onclick = () => online ? R.backToRoom(el('intro').textContent) : begin();
+for (const event of ['menu','leave','lobby']) R.on(event, () => {
+  if (!R.soloSession) home();
+});
+el('multi').onclick = () => giftFriends.room();
+el('solo').onclick = () => online ? R.backToRoom(el('intro').textContent) : giftFriends.start(begin);
 function frame() {
   if (view && view.phase !== 'done') {
     if (R.paused) pending = held = null;
-    if (game) advance(performance.now());
+    if (giftFriends.viewing) watchClock(performance.now());
+    else if (game) advance(performance.now());
     else if (pending && performance.now()-pending.at > 1200) pending = null;
   }
   requestAnimationFrame(frame);
