@@ -125,15 +125,16 @@ counter only after the play is confirmed, and reset it per match.
 ## The crown: another phone becomes the host (#875)
 
 The room (`rooms/worker.js`) alone decides who the host is; pages follow `peers.host`. It moves the
-crown 👑 when the host leaves, stays away or freezes, and between rounds to a clearly better phone.
+crown 👑 when the host leaves, stays away or freezes, and to a clearly better phone between rounds
+(in the middle of one too, when the game can carry it on).
 
 - **Which phone.** Each page tells the room its cost with `_fit`: the way to the room and back
   (`_ping`, answered by Cloudflare without waking the room) plus three frames' time, and what a move
   would do right now (`R` in the worker). A guest that hears nothing asks with `_quiet`. The limits
   are constants at the top of the worker; they are guesses, not measured on phones.
 - **Never moved:** turn games (`needs`) mid-match and the host's own worlds (Palikkamaa, Last Signal)
-  while the host is only away; a better phone never takes over a public room, a running round, or
-  a room with a page from before #875.
+  while the host is only away; a better phone never takes over a public room, a
+  running round of a game without `carry`, or a room with a page from before #875.
 - **A game does nothing for it.** Without more, a round whose host is gone ends with a line that says
   why, and the next one starts by itself on the new host. So read `RM.isHost` when you need it, never
   once at the start, and draw the host's own controls again on `peers`.
