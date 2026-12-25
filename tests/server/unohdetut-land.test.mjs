@@ -438,6 +438,14 @@ test('v40 restart recomputes a blocked rest until a normal save commits it once'
 });
 
 test('v40 forest enemies can attack and return around either end of the grove',()=>{
+  // The detour past the gate spruce crosses the village row before turning north.
+  const {w,join}=setup(),p=join('gate'),a=w.places.maa;
+  at(p,7.5*CELL,-.8*CELL);
+  const f=newFoe('kanto',5.4*CELL,-CELL);
+  a.heroes=[p.h]; a.foes=[f];
+  for(let i=0;i<900 && f.st!=='wind';i++) stepFoe(a,f,1/60);
+  assert.equal(f.st,'wind','kanto at the village gate');
+
   for(const kind of ['susi','kanto','halla']) for(const side of [1,-1]) {
     const {w,join}=setup(),p=join('walk');
     const a=w.places.maa;

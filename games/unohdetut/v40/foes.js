@@ -20,7 +20,7 @@ const forestRoutes=new WeakMap();
 function forestStep(g,f,target,r) {
   if(f.chapter!==1 || KIND[f.kind].boss || (g.area!=='maa' && g.area!=='metsa')) return;
   const cell=x=>Math.floor(x/CELL), x=cell(f.x),z=cell(f.z);
-  if(g.area==='maa' && Land.region(x,z)!=='metsa') return;
+  if(g.area==='maa' && !['metsa','kyla'].includes(Land.region(x,z))) return;
   const view=g.area==='maa'?{area:'maa',open:g.open,gateWolf:Land.gateWolf(f),boundary:Land.boundary(f.x0,f.z0)}:g;
   function clear(p) {
     const dx=p.x-f.x,dz=p.z-f.z,n=Math.ceil(Math.hypot(dx,dz)/.25);
