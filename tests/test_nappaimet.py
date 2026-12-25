@@ -78,6 +78,8 @@ CASES = {
     "mohkale": ([click("#new"), click("#lv-list button"), "flight.t = flight.T"], "mode === 'dive' && !flight", [
         ("KeyD", "ctl.sx > 0.9", "ctl.sx === 0"), ("KeyS", "ctl.sy > 0.9", "ctl.sy === 0"), ("Space", "ctl.dig", "!ctl.dig")]),
     "myrskysaari": ([GO], "playing()", [RIGHT, UP, ("Space", "jumpPtr !== null", "jumpPtr === null")]),
+    "nelja-varia": ([click("#aloita")], "mode === 'peli'", [
+        (key, f"[...down.values()].includes({i})", "down.size === 0", "game.next = 1e9") for i, key in enumerate(["KeyA", "KeyS", "KeyD", "KeyF"])]),
     "orava": ([GO], "S && S.mode", [
         ("KeyD", "input.right", "!input.right"), ("ArrowUp", "input.up", "!input.up"), ("Space", "document.querySelector('#jump').classList.contains('on')", "!document.querySelector('#jump').classList.contains('on')")]),
     "palikkamaa": ([click("#goSurvive")], "screenNow === 'play'", [

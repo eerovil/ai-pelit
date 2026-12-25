@@ -166,6 +166,10 @@
     lentopallo: { keys: { Left: court('left'), Right: court('right'), Up: court('jump'), Space: court('jump') }, hint: 'A D: liiku · Välilyönti tai klikkaus: hyppää' },
     mohkale: { sticks: stick, keys: { Space: '#dig', Enter: { at: '#leave', click: true } }, hint: 'WASD: liiku · Välilyönti tai klikkaus: kaiva · Enter: lähde' },
     myrskysaari: { sticks: stick, keys: jump.keys, hint: jump.hint, look: { on: function () { return playing(); }, mine: lookFinger } },
+    'nelja-varia': {
+      keys: { KeyA: '.nappi[data-i="0"]', KeyS: '.nappi[data-i="1"]', KeyD: '.nappi[data-i="2"]', KeyF: '.nappi[data-i="3"]' },
+      hint: 'A S D F: punainen, keltainen, vihreä, sininen',
+    },
     orava: { sticks: [{ at: '#stick' }], keys: { Space: '#jump' }, hint: 'WASD: liiku · Välilyönti tai klikkaus: hyppää' },
     palikkamaa: {
       sticks: [{ at: function () { return home(); } }],
