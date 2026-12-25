@@ -73,6 +73,15 @@ export class SharedWorld {
       (row.schema<8 || ['seen','finds'].every(k=>Array.isArray(s.path[k]) &&
         s.path[k].every(id=>typeof id==='string'))) && Saga.valid(s.path,s.lvl);
   }
+  storedChapter(row) {
+    if(!row || !Number.isSafeInteger(row.rev) || row.rev<0 || typeof row.won!=='boolean') return null;
+    const s=row.stats;
+    if(!s || ![s.lvl,s.xp,s.damage,s.maxHp].every(Number.isSafeInteger)) return null;
+    if(row.schema===undefined) return s.path || s.registered || s.story ? null : 1;
+    const {chapter,step}=s.story || {};
+    return Chapters.atlas.has(chapter) && Number.isInteger(step) && step>=0 &&
+      step<=Chapters.get(chapter).last && this.validRow(row) ? chapter : null;
+  }
   join(key, save, name, outfit, client=4, admit=()=>true, river=true,sampo=true,through=100) {
     if (!unpack(save) || !Number.isSafeInteger(save.rev??0) || (save.rev??0)<0) return null;
     const row=this.storage.get('reward:'+key);
@@ -978,13 +987,26 @@ export class Budget {
   balance(k,now) {
     return k==='ms'?Math.max(0,(this.free.ms||0)-now):this.free[k]||0;
   }
-  check(now,units,rows=0) {
+  // A report may spend spare capacity but must never slow or close play.
+  reserveReport(now,reads) {
+    const trial=Object.create(Budget.prototype);
+    let dirty=false;
+    trial.db={put:()=>{dirty=true;}};
+    trial.day=structuredClone(this.day);
+    trial.free={...this.free};
+    if(trial.check(now,20,0,reads+2)!=='ok') return false;
+    if(dirty) this.db.put('day',trial.day);
+    this.day=trial.day;
+    this.free=trial.free;
+    return true;
+  }
+  check(now,units,rows=0,reads=0) {
     const d=this.day;
     if (!d || d.date!==Math.floor(now/DAY) || !valid(d.at) || now<d.at || now-d.at>3600000 ||
         !resources.every(k=>valid(d[k]) && valid(d.cap?.[k]))) return 'unknown';
     if (d.closed) return 'closed';
     // Count cleanup deletes as full indexed writes as well.
-    const cost={units,ms:1000,workers:units===20?1:0,reads:rows*4,writes:rows*4,bytes:rows*16384};
+    const cost={units,ms:1000,workers:units===20?1:0,reads:rows*4+reads,writes:rows*4,bytes:rows*16384};
     const block={units:1000,ms:60000,workers:50,reads:200,writes:200,bytes:102400};
     let dirty=false;
     for (const k of resources) {
@@ -1014,6 +1036,30 @@ export class WorldSession {
       ctx.storage.transactionSync(fn);
     });
     this.budget=new Budget(ctx.storage.kv);
+  }
+  // Bound the entire turn as well as each KV page. One extra read detects
+  // overflow. Never return partial totals or log the offending hero.
+  chapters() {
+    const counts=Array(Chapters.atlas.size).fill(0),max=256;
+    if(!this.guard(()=>this.budget.reserveReport(Date.now(),max+1))) return null;
+    let startAfter,total=0;
+    try {
+      for(;;) {
+        const limit=Math.min(64,max+1-total);
+        let rows=0;
+        for(const [key,row] of this.ctx.storage.kv.list({prefix:'reward:',startAfter,limit})) {
+          if(++total>max || startAfter && key<=startAfter) return null;
+          startAfter=key;
+          rows++;
+          const n=this.world.storedChapter(row);
+          if(!n) return null;
+          counts[n-1]++;
+        }
+        if(rows<limit) break;
+      }
+    } catch { return null; }
+    for(let i=counts.length-1;i>0;i--) counts[i-1]+=counts[i];
+    return counts;
   }
   update(sample) {
     return this.guard(()=>{
