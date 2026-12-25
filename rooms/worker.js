@@ -41,9 +41,10 @@ import { WorldSession } from './unohdetut.js';
 // The room alone decides who it is, and moves it when the host leaves, stays away too long, or is
 // clearly slower than another phone. Only for pages that know how (`lead=1` in the join, the host's
 // and the new one's). Those answer to three messages of their own, never passed on:
-//   {t: '_fit', ms, h, w, r}  what running the round on this phone would cost (ms, smaller is
-//                             better), h: its page is hidden, w: it has no seat in the round, and
-//                             from the host r: what a move would do right now (R below)
+//   {t: '_fit', ms, h, w, r, carry}  ms estimates the cost of running the round (lower is better).
+//     h marks a hidden page, w a phone without a seat. The host's r says what a move would do.
+//     A broadcast _start with carry: 1 names the live round. The optional _fit field carry holds
+//     that round's ID on the host while r is CARRY and on a guest once it has a live snapshot.
 //   {t: '_quiet'}             a guest hears nothing: look whether the host is still there
 // and `_ping`, which Cloudflare answers with `_pong` without waking the room; its time also tells
 // a host whose phone froze with the connection still open.
@@ -71,7 +72,8 @@ export const R = {
 // How long the host may be away: short when the round goes on, long when it would be lost or the
 // host may only be sending the invitation. The limits below are guesses, not measured (#875).
 export const AWAY = 30e3;
-export const AWAY_CARRY = 10e3;
+export const AWAY_CARRY = 2e3;
+const CARRY_FALLBACK = 10e3;
 export const SILENT = 12e3; // three missed `_ping`s: the phone is asleep behind an open connection
 export const SETTLED = 60e3; // a better phone takes over at most this often
 // The host must cost this many times the best phone, and this many ms more.
@@ -220,7 +222,7 @@ export class Room {
     const me = ws.deserializeAttachment() || {};
     const room = await this.load();
     if (!room) return;
-    if (room.solo || room.first || msg.t === '_share') {
+    if (room.solo || room.first || msg.t === '_share' || msg.t === '_fit' || msg.t === '_start') {
       if (!this.ctx.getWebSockets().includes(ws) || !Object.hasOwn(room.members, me.id)) return;
     }
     if (msg.t === '_replay') {
@@ -271,9 +273,12 @@ export class Room {
       if (msg.t === '_fit') {
         const ms = Number.isFinite(msg.ms) && msg.ms > 0 ? Math.min(1e5, Math.round(msg.ms)) : 0;
         // A former host's page says `r` until it has heard that it is a player.
-        ws.serializeAttachment({ ...me, ms, h: msg.h === 1, w: msg.w === 1, was: !!me.was && msg.r !== undefined });
-        if (me.id === room.host && Object.values(R).includes(msg.r) && room.r !== msg.r) {
+        const carry = msg.carry && msg.carry === room.live ? msg.carry : undefined;
+        ws.serializeAttachment({ ...me, ms, at: Date.now(), carry, h: msg.h === 1, w: msg.w === 1,
+          was: !!me.was && msg.r !== undefined });
+        if (me.id === room.host && Object.values(R).includes(msg.r) && (room.r !== msg.r || room.carry !== carry)) {
           room.r = msg.r;
+          room.carry = carry;
           await this.store(room);
         }
       }
@@ -297,9 +302,17 @@ export class Room {
       return;
     }
     if (room.solo && (me.id === room.host ? !['_watch','_wait','s'].includes(msg.t) : msg.t !== 'hello')) return;
-    if (room.first && me.id === room.host && msg.t === '_start' && msg.round === room.first.round) {
-      delete room.first;
-      await this.store(room);
+    // Only the broadcast starts a new round. A targeted replay can be an older result.
+    if (me.id === room.host && !msg.to && (msg.t === '_start' || msg.t === '_lobby')) {
+      const live = msg.t === '_start' && msg.carry === 1 && !msg.over && typeof msg.round === 'string' &&
+        /^[a-f0-9]{10}$/.test(msg.round) ? msg.round : undefined;
+      const first = room.first && msg.t === '_start' && msg.round === room.first.round;
+      if (first || live !== room.live) {
+        if (first) delete room.first;
+        room.live = live;
+        delete room.carry;
+        await this.store(room);
+      }
     }
     if (me.was) return; // still the round of a host that is one no more (#875)
     if (me.id === room.host) {
@@ -386,14 +399,17 @@ export class Room {
     if (this.gone(host, now)) {
       if (room.r === R.KEEP) return false;
       const since = room.awayAt || (host && !host.h ? this.heard(host) : now);
-      const due = since + (room.r === R.CARRY ? AWAY_CARRY : AWAY);
+      // A seat alone does not mean the phone has received a snapshot yet.
+      const player = room.r === R.CARRY && room.carry && able.find(o =>
+        !o.was && !o.w && o.carry === room.carry && !this.gone(o, now));
+      const due = since + (room.r !== R.CARRY ? AWAY : player ? AWAY_CARRY : CARRY_FALLBACK);
       // Nobody awake to take it: looked at again when one of them wakes up.
-      if (now >= due && best) return this.crown(room, best.id, now);
+      if (now >= due && best) return this.crown(room, (player || best).id, now);
       if (room.awayAt !== since) { room.awayAt = since; await this.store(room); }
       if (now < due) await this.ctx.storage.setAlarm(due);
       return false;
     }
-    await here();
+    if (room.awayAt) { await here(); return false; }
     const limit = WORSE[room.r];
     if (!limit || !best || !best.ms || !host.ms || now - (room.movedAt || 0) < SETTLED) return false;
     if (room.r === R.CARRY && best.w) return false;

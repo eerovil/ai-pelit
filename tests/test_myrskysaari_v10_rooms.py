@@ -269,6 +269,7 @@ def test_a_live_host_that_gives_the_round_away_plays_on_and_can_get_it_back(phon
     face(host, guest)
     host.evaluate("() => { world.ps.forEach(k => { k.hp = 1e5; }); }")
     guest.wait_for_function("me.hp === 1e5")
+    assert phones.relay.fit(host)["carry"] == phones.relay.fit(guest)["carry"] == host.evaluate("net.round")
     for new, old in ((guest, host), (host, guest)):
         k, r = his(old), rec(old)
         phones.relay.crown(new)
