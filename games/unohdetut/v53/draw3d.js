@@ -1177,7 +1177,7 @@ window.THREE_LIB.then(T => {
     const recoilPose=wolf && u.contact?1-ease(u.contact.age/.21):0;
     // Bodies without a separate neck telegraph the attack with the whole torso.
     const rigid=wolf && !u.neck;
-    const rock=elk && stun?.21*dazed+.12*crash:stun?.25+.05*beat:gallop?(elk?.09:-.11)+.16*drive:act?(wolf?-.32:.18):
+    const rock=elk && stun?.34*dazed+.12*crash:stun?.25+.05*beat:gallop?(elk?.09:-.11)+.16*drive:act?(wolf?-.32:.18):
       (rigid?.37:wolf?.18:elk?-.04:-.21)*wind+.025*beat;
     if(elk) {
       winter.glance(f,u.body,crash);

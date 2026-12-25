@@ -74,7 +74,7 @@ function animalStep(u,f,wind,gone,dt,mix,gallop,dazed,land) {
   const sway=Math.sin(u.walk)*u.pace;
   const nod=gallop?Math.sin(u.bound-.7):Math.sin(2*u.walk-.7)*u.pace;
   const head=u.neck.rotation;
-  const dip=elk?(lock?.61:dazed?.54*dazed:.32*wind):.24*wind+.23*land;
+  const dip=elk?(lock?.61:dazed?.41*dazed:.32*wind):.24*wind+.23*land;
   head.x+=(dip+.13*nod-head.x)*mix;
   head.y+=(-.16*sway-head.y)*mix;
   head.z+=(-.09*sway-head.z)*mix;
