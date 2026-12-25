@@ -71,6 +71,8 @@
     orava: { order: 'high', score: function (s) { return s + ' p'; }, level: function () { return saved('orava', 'taso'); } },
     // Most points in one minute's run; no levels.
     skuutti: { order: 'high', score: function (s) { return s + ' p'; } },
+    // Lights answered in one round; no levels.
+    'nelja-varia': { order: 'high', score: function (s) { return s + ' p'; } },
     // Longest launch in metres; no levels.
     pomppulento: { order: 'high', score: function (s) { return s + ' m'; } },
     // Most points in one flight; no levels.

@@ -1,0 +1,313 @@
+<!doctype html>
+<html lang="fi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Neljä väriä</title>
+<style>
+*{box-sizing:border-box;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:#0d1330;color:#fff4d8;font:600 16px/1.35 system-ui,sans-serif}
+.hidden{display:none!important}
+#peli{position:fixed;top:0;bottom:0;left:0;right:0;display:flex;flex-direction:column;
+  background:radial-gradient(90% 60% at 50% 12%,#3a4690,#1a2256 55%,#0d1330)}
+#yla{flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;
+  padding:calc(52px + env(safe-area-inset-top)) 12px 10px}
+#naytto{background:#1a0505;border:5px solid #c9a55a;border-radius:14px;padding:12px 18px;box-shadow:0 6px 18px #0008,inset 0 0 18px #000}
+#naytto svg{display:block;height:clamp(64px,15vh,120px);width:auto}
+#naytto polygon{fill:#3a0f0d}
+#naytto polygon.on{fill:#ff4a33}
+#jono{display:flex;gap:6px;align-items:center}
+#jono i{width:13px;height:13px;border-radius:50%;background:#ffffff1c;border:1px solid #ffffff30}
+#jono i.on{background:#ffe08a;border-color:#fff}
+#jono.kiire i.on{background:#ff6a4d}
+#viesti{min-height:1.35em;font-size:17px;text-align:center}
+/* The machine: each column takes a press over its whole height, so a hurried thumb still hits. */
+#kone{height:52%;display:flex;background:linear-gradient(#8d5a2e,#5b3417);border-top:6px solid #c9a55a;
+  padding:0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+.nappi{flex:1;min-width:0;border:0;margin:0;padding:0;background:none;border-right:2px solid #0003;display:flex;align-items:center;justify-content:center}
+.nappi:last-child{border-right:0}
+.kupu{position:relative;width:min(21vw,34vh,150px);aspect-ratio:1;border-radius:50%;background:var(--pois);
+  border:5px solid #2a1a0e;box-shadow:0 7px 0 #2a1a0e,inset 0 -10px 18px #0006,inset 0 6px 10px #fff3}
+.nappi.alas .kupu{transform:translateY(6px);box-shadow:0 1px 0 #2a1a0e,inset 0 -10px 18px #0006,inset 0 6px 10px #fff3}
+.nappi.palaa .kupu,.nappi.oikea .kupu{background:radial-gradient(circle at 50% 42%,#fff 0 12%,var(--valo) 52%);border-color:#fff;
+  box-shadow:0 7px 0 #2a1a0e,0 0 34px 12px var(--valo)}
+.nappi.palaa.alas .kupu{box-shadow:0 1px 0 #2a1a0e,0 0 34px 12px var(--valo)}
+.nappi.oikea .kupu{animation:vilkku .34s steps(2,jump-none) infinite alternate}
+@keyframes vilkku{to{filter:brightness(.45)}}
+.nappi.vaara .kupu::after{content:"✕";position:absolute;inset:0;display:grid;place-items:center;font-size:min(14vw,90px);line-height:1;color:#fff;text-shadow:0 2px 6px #000}
+.levy{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:#0a0e25b0;
+  padding:calc(48px + env(safe-area-inset-top)) 14px calc(12px + env(safe-area-inset-bottom))}
+.kortti{width:100%;max-width:400px;background:#1c2559;border:3px solid #c9a55a;border-radius:20px;padding:18px;text-align:center;box-shadow:0 12px 40px #000a}
+h1{margin:0 0 8px;font-size:32px;line-height:1.1}
+.kortti p{margin:8px 0}
+#tulos{font-size:60px;font-weight:900;line-height:1;color:#ffe08a}
+.kortti button{display:block;width:100%;margin-top:12px;min-height:54px;border:0;border-radius:14px;font:800 20px system-ui,sans-serif;color:#1d1405;background:#ffce4a}
+.kortti button.toinen{background:#3a4690;color:#fff;font-size:17px;min-height:46px}
+.pisteet{color:#ffe08a}
+@media (orientation:landscape){
+  #yla{flex-direction:row;flex-wrap:wrap;align-content:center;gap:4px 18px;padding:calc(6px + env(safe-area-inset-top)) 110px 4px}
+  #naytto{padding:6px 12px;border-width:4px}
+  #naytto svg{height:clamp(44px,15vh,110px)}
+  #viesti{width:100%;font-size:15px}
+  #kone{height:60%}
+  .levy{padding:8px 100px}
+  .kortti{max-width:520px;padding:12px 18px}
+  h1{font-size:26px;margin-bottom:4px}
+  .kortti p{margin:5px 0}
+  #tulos{font-size:44px}
+  .kortti button{margin-top:8px;min-height:48px}
+}
+</style>
+</head>
+<body>
+<div id="peli">
+  <div id="yla">
+    <div id="naytto" aria-label="Pisteet"></div>
+    <div id="jono" aria-label="Painamatta olevat valot"></div>
+    <div id="viesti"></div>
+  </div>
+  <div id="kone">
+    <button class="nappi" data-i="0" aria-label="Punainen" style="--pois:#7d1f1c;--valo:#ff3b30"><span class="kupu"></span></button>
+    <button class="nappi" data-i="1" aria-label="Keltainen" style="--pois:#85691a;--valo:#ffd60a"><span class="kupu"></span></button>
+    <button class="nappi" data-i="2" aria-label="Vihreä" style="--pois:#1b5e2d;--valo:#30e060"><span class="kupu"></span></button>
+    <button class="nappi" data-i="3" aria-label="Sininen" style="--pois:#1b3f85;--valo:#2f8bff"><span class="kupu"></span></button>
+  </div>
+  <div id="alku" class="levy"><div class="kortti">
+    <h1>Neljä väriä</h1>
+    <p>Paina valoja samassa järjestyksessä kuin ne syttyvät. Vauhti kiihtyy koko ajan.</p>
+    <p>Jos jäät jälkeen, muista jono ulkoa. Väärä väri tai yli 10 valon jono päättää pelin.</p>
+    <p id="alkuEnnatys" class="pisteet"></p>
+    <button id="aloita">Aloita</button>
+  </div></div>
+  <div id="tauko" class="levy hidden"><div class="kortti">
+    <h1>Tauko</h1>
+    <p id="taukoPisteet"></p>
+    <p>Painamatta jääneet valot unohdetaan, ja vauhti jatkuu samasta.</p>
+    <button id="jatka">Jatka</button>
+    <button id="alusta" class="toinen">Aloita alusta</button>
+  </div></div>
+  <div id="loppu" class="levy hidden"><div class="kortti">
+    <h1 id="syy"></h1>
+    <div id="tulos"></div>
+    <p id="ennatysRivi" class="pisteet"></p>
+    <p id="vauhtiRivi"></p>
+    <button id="uudestaan">Uudestaan</button>
+  </div></div>
+</div>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const NAMES = ['punainen', 'keltainen', 'vihreä', 'sininen'];
+const TONES = [330, 440, 554, 740];
+const napit = [...document.querySelectorAll('.nappi')];
+
+// ---- Rules, all times in milliseconds of the round's own clock ----
+const MAX_BEHIND = 10;    // one more light than this unanswered ends the round
+const FIRST_LIGHT = 1300;
+const UNSEEN = 120;       // nobody reacts this fast: a wrong press now was meant for no light at all
+const STALL = 250;        // a frozen page shows no lights, so the round skips the rest of the freeze
+// The gap after the n-th light: 0.9 s at first, 0.31 s at 100 lights, 0.18 s at 150.
+function gap(n) { return Math.max(110, 900 * Math.pow(0.9895, n)); }
+function litTime(n) { return Math.min(450, gap(n) * 0.7); }
+// Never the same colour twice in a row: at speed that would look like one long light.
+function pick(last) { return last < 0 ? Math.floor(Math.random() * 4) : (last + 1 + Math.floor(Math.random() * 3)) % 4; }
+
+// ---- Saves ----
+const BEST = 'ai-pelit:nelja-varia:paras', ROUND = 'ai-pelit:nelja-varia:kierros';
+function load(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }
+function save(k, v) { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+function count(v) { return Number.isInteger(v) && v >= 0 ? v : 0; }
+let best = count(load(BEST));
+
+// ---- Sound ----
+let ac = null;
+function wake() {
+  try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state !== 'running') ac.resume(); } catch (e) {}
+}
+function tone(freq, ms, vol, type, delay) {
+  if (!ac || ac.state !== 'running') return;
+  const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + (delay || 0) / 1000, end = t + ms / 1000;
+  o.type = type || 'triangle';
+  o.frequency.value = freq;
+  g.gain.setValueAtTime(0, t);
+  g.gain.linearRampToValueAtTime(vol, t + 0.008);
+  g.gain.setValueAtTime(vol, Math.max(t + 0.01, end - 0.03));
+  g.gain.linearRampToValueAtTime(0, end);
+  o.connect(g).connect(ac.destination);
+  o.start(t);
+  o.stop(end + 0.02);
+}
+
+// ---- The round ----
+let mode = 'alku';        // 'alku' menu, 'peli', 'tauko', 'virhe' the mistake is shown, 'loppu'
+let game = null;
+let lastStamp = 0, endTimer = 0;
+
+function newGame(score, shown) {
+  return { t: 0, next: FIRST_LIGHT, shown, score, last: -1, queue: [], lit: null, bestBefore: best };
+}
+function begin(from) {
+  wake();
+  clearTimeout(endTimer);
+  game = newGame(from ? from.score : 0, from ? from.shown : 0);
+  if (from) game.bestBefore = from.bestBefore;
+  save(ROUND, null);
+  napit.forEach(n => n.classList.remove('oikea', 'vaara'));
+  mode = 'peli';
+  lastStamp = performance.now();
+  screens();
+  draw();
+  requestAnimationFrame(frame);
+}
+function light() {
+  const c = pick(game.last);
+  game.last = c;
+  game.queue.push({ c, t: game.next });
+  game.lit = { c, until: game.next + litTime(game.shown) };
+  tone(TONES[c], litTime(game.shown), 0.13);
+  game.next += gap(game.shown);
+  game.shown++;
+  if (game.queue.length > MAX_BEHIND) finish('hidas', -1);
+}
+// Moves the round on; the lights that fall in the step come one by one, one exactly at its end too.
+function advance(ms) {
+  if (mode !== 'peli') return;
+  const to = game.t + ms;
+  while (mode === 'peli' && game.next <= to) { game.t = game.next; light(); }
+  if (mode === 'peli') game.t = to;
+}
+function catchUp(stamp) {
+  const ms = stamp - lastStamp;
+  if (ms <= 0) return;    // a tap can carry a time a little before the last frame's
+  lastStamp = stamp;
+  advance(Math.min(ms, STALL));
+}
+function press(c) {
+  if (mode !== 'peli') return;
+  tone(150, 25, 0.05, 'square');
+  const first = game.queue[0];
+  if (!first) return;     // nothing to answer: a double tap does no harm
+  const unseen = game.queue.length === 1 && game.t - first.t < UNSEEN;
+  if (unseen && first.early) return;   // or drumming all four at once would answer every light
+  if (first.c !== c) {
+    if (unseen) { first.early = true; return; }
+    finish('vaara', c);
+    return;
+  }
+  game.queue.shift();
+  game.score++;
+  if (game.score > best) { best = game.score; save(BEST, best); }
+}
+function finish(why, pressed) {
+  mode = 'virhe';
+  game.why = why;
+  game.right = game.queue[0].c;
+  game.lit = null;
+  save(ROUND, null);
+  tone(196, 220, 0.12);
+  tone(131, 420, 0.12, 'triangle', 230);
+  napit[game.right].classList.add('oikea');
+  if (pressed >= 0) napit[pressed].classList.add('vaara');
+  // The hands are still tapping: the result, its button and the score list's question about a
+  // nickname come once they have stopped.
+  endTimer = setTimeout(showResult, 1600);
+}
+function showResult() {
+  if (mode !== 'virhe') return;
+  clearTimeout(endTimer);
+  mode = 'loppu';
+  napit.forEach(n => n.classList.remove('oikea', 'vaara'));
+  $('syy').textContent = game.why === 'hidas' ? 'Jäit jälkeen!' : 'Väärä väri!';
+  $('tulos').textContent = game.score;
+  const record = game.score > game.bestBefore;
+  $('ennatysRivi').textContent = record ? '🏆 Uusi ennätys!' : 'Ennätys ' + best;
+  $('vauhtiRivi').textContent = 'Vuorossa oli ' + NAMES[game.right] + '. Vauhti lopussa: ' +
+    (1000 / gap(Math.max(0, game.shown - 1))).toFixed(1).replace('.', ',') + ' valoa sekunnissa.';
+  if (record) [523, 659, 784].forEach((f, i) => tone(f, 130, 0.09, 'triangle', i * 120));
+  screens();
+  if (game.score > 0 && window.AiPelitScores) AiPelitScores.submit(game.score);
+}
+function pause() {
+  showResult();             // left while the mistake is shown: the score is not lost
+  if (mode !== 'peli') return;
+  mode = 'tauko';
+  save(ROUND, { score: game.score, shown: game.shown, bestBefore: game.bestBefore });
+  screens();
+  draw();
+}
+
+// ---- Drawing: page elements, touched only when something changes ----
+const SEGMENTS = ['12,4 48,4 42,12 18,12', '50,6 50,48 42,43 42,14', '50,52 50,94 42,86 42,57', '12,96 48,96 42,88 18,88',
+  '10,52 10,94 18,86 18,57', '10,6 10,48 18,43 18,14', '14,50 19,46 41,46 46,50 41,54 19,54'];
+const DIGITS = ['012345', '12', '01643', '01623', '5612', '05623', '056432', '012', '0123456', '012356'];
+$('naytto').innerHTML = '<svg viewBox="0 0 180 100">' + [0, 1, 2].map(d => `<g transform="translate(${d * 60})">` +
+  SEGMENTS.map(p => `<polygon points="${p}"/>`).join('') + '</g>').join('') + '</svg>';
+$('jono').innerHTML = '<i></i>'.repeat(MAX_BEHIND);
+const digitEls = [...document.querySelectorAll('#naytto g')].map(g => [...g.children]);
+const dots = [...$('jono').children];
+let drawn = '';
+function draw() {
+  const lit = game && mode === 'peli' && game.lit && game.t < game.lit.until ? game.lit.c : -1;
+  const score = game ? game.score : 0, behind = game ? game.queue.length : 0;
+  const text = mode === 'peli' && !game.queue.length && game.last < 0 ? 'Valmiina…' : '';
+  const now = [lit, score, behind, text].join();
+  if (now === drawn) return;
+  drawn = now;
+  napit.forEach((n, i) => n.classList.toggle('palaa', i === lit));
+  String(Math.min(999, score)).padStart(3, '0').split('').forEach((ch, d) =>
+    digitEls[d].forEach((el, s) => el.classList.toggle('on', DIGITS[ch].includes(s))));
+  dots.forEach((el, i) => el.classList.toggle('on', i < behind));
+  $('jono').classList.toggle('kiire', behind >= 7);
+  $('viesti').textContent = text;
+}
+function screens() {
+  $('alku').classList.toggle('hidden', mode !== 'alku');
+  $('tauko').classList.toggle('hidden', mode !== 'tauko');
+  $('loppu').classList.toggle('hidden', mode !== 'loppu');
+  $('alkuEnnatys').textContent = best ? 'Ennätys ' + best : '';
+  if (mode === 'tauko') $('taukoPisteet').textContent = 'Pisteet ' + game.score;
+}
+function frame(now) {
+  catchUp(now);
+  draw();
+  if (mode === 'peli') requestAnimationFrame(frame);
+}
+
+// ---- Fingers ----
+const down = new Map();   // pointer id -> button
+function showDown() { napit.forEach((n, i) => n.classList.toggle('alas', [...down.values()].includes(i))); }
+$('kone').addEventListener('pointerdown', e => {
+  const n = e.target.closest('.nappi');
+  if (!n) return;
+  e.preventDefault();
+  const c = +n.dataset.i;
+  down.set(e.pointerId, c);
+  showDown();
+  wake();
+  catchUp(e.timeStamp);   // the lights up to the tap's own moment come first
+  press(c);
+  draw();
+});
+['pointerup', 'pointercancel'].forEach(type => window.addEventListener(type, e => { if (down.delete(e.pointerId)) showDown(); }));
+$('aloita').addEventListener('click', () => begin());
+$('uudestaan').addEventListener('click', () => begin());
+$('alusta').addEventListener('click', () => begin());
+$('jatka').addEventListener('click', () => begin(game));
+document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+window.addEventListener('pagehide', pause);
+document.addEventListener('contextmenu', e => e.preventDefault());
+
+// A round cut off by a reload waits on the pause screen.
+const cut = load(ROUND);
+if (cut && count(cut.score) && count(cut.shown) >= cut.score) {
+  game = newGame(cut.score, cut.shown);
+  game.bestBefore = count(cut.bestBefore);
+  mode = 'tauko';
+}
+screens();
+draw();
+</script>
+<script src="../../../scores.js" data-game="nelja-varia" data-order="high" data-corner="top-right"></script>
+<script src="../../../back.js"></script>
+</body>
+</html>
