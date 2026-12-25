@@ -1,0 +1,14 @@
+{
+  "title": "Myyräjahti",
+  "description": "Kopauta myyrät takaisin koloihinsa ja varo siilejä: yksin ennätystä vastaan tai 2–8 kaverin kanssa samalla pihalla.",
+  "category": "kaverikaaos",
+  "versions": [
+    {
+      "n": 1,
+      "date": "2026-12-25",
+      "note": "Nuiji myyriä minuutin ajan, yksin tai kavereiden kanssa.",
+      "request": "Whack a mole tyylinen peli. Voisko jotenkin olla kans moninpeli",
+      "issue": "eerovil/ai-pelit#897"
+    }
+  ]
+}

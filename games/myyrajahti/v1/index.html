@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="fi">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Myyräjahti</title>
+<style>
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;overflow:hidden;color:#fff;background:#4f9a35;font:700 17px system-ui;text-align:center;-webkit-user-select:none;user-select:none}
+main{--mine:#e2574c;--s:100px;position:fixed;inset:0;overflow:hidden;touch-action:none;
+padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+background:radial-gradient(circle at 20% 30%,#8fd35644 0 9%,transparent 10%),radial-gradient(circle at 82% 62%,#8fd35644 0 12%,transparent 13%),
+repeating-linear-gradient(100deg,#6dbb42 0 52px,#64b03b 52px 104px)}
+h1,h2,p,ol{margin:0;padding:0}
+main button{border:0;border-radius:18px;padding:15px 18px;width:100%;font:800 18px system-ui;color:#4a2a10;background:#ffd84d;box-shadow:0 5px #b9811b;touch-action:manipulation}
+main button:active{transform:translateY(4px);box-shadow:0 1px #b9811b}
+main button.friends{background:#fff;color:#2b5a1a;box-shadow:0 5px #a9c79a}
+
+#play{position:absolute;inset:0;padding:inherit;display:flex;flex-direction:column}
+#top{height:48px;flex:none;display:flex;align-items:center;justify-content:center;gap:14px;font-size:22px;text-shadow:0 2px #2c5c1a}
+#time{min-width:62px}
+#time.low{color:#ffe14d}
+#points{background:#2c5c1a;border-radius:14px;padding:3px 14px;min-width:74px}
+/* The room's 🎤 floats at the right end of the names. */
+#names{flex:none;min-height:60px;display:grid;grid-template-columns:repeat(3,1fr);align-content:center;gap:4px;padding:0 64px 0 6px}
+#names span{display:flex;gap:3px;min-width:0;padding:3px 7px;border-radius:9px;font-size:13px;text-shadow:0 1px #0008}
+#names span.me{outline:2.5px solid #fff}
+#names i{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;text-align:left;font-style:normal}
+#field{flex:1;min-height:0;display:grid;grid-template:repeat(4,1fr)/repeat(3,1fr);padding:2px 6px 8px;position:relative}
+.cell{display:flex;align-items:center;justify-content:center;min-width:0;min-height:0}
+.hole{position:relative;width:var(--s);height:var(--s);pointer-events:none}
+.hole:before{content:"";position:absolute;left:0;right:0;top:54%;height:45%;border-radius:50%;background:#a86f3f;box-shadow:inset 0 -5px #7d4c27,0 5px #3f7f2788}
+.hole:after{content:"";position:absolute;left:9%;right:9%;top:60%;height:30%;border-radius:50%;background:#331a10;box-shadow:inset 0 6px #1b0c07}
+.mask{position:absolute;z-index:1;left:9%;right:9%;top:-22%;bottom:10%;overflow:hidden;border-radius:0 0 50% 50%/0 0 14% 14%}
+.critter{position:absolute;left:3%;right:3%;top:19%;transform:translateY(135%);will-change:transform}
+.critter svg{display:block;width:100%;overflow:visible}
+.stars,.dizzy .eyes{display:none}
+.dizzy .stars{display:inline}
+.dizzy svg{transform:scale(1.12,.78);transform-origin:50% 100%}
+.float{position:absolute;z-index:4;left:-30%;right:-30%;top:-8%;font-size:22px;font-weight:900;text-shadow:0 0 4px #000,0 2px 2px #000;animation:rise .8s ease-out both}
+.float.small{font-size:15px}
+@keyframes rise{from{transform:translateY(12px) scale(.6)}25%{transform:scale(1.15)}to{transform:translateY(-22px);opacity:0}}
+#hammer{position:absolute;z-index:5;width:calc(var(--s)*.95);left:0;top:0;pointer-events:none;visibility:hidden}
+#hammer svg{display:block;transform-origin:88% 88%}
+#hammer.hit svg{animation:blow .2s ease-in both}
+#hammer.huti{opacity:.55}
+@keyframes blow{from{transform:rotate(42deg)}45%{transform:rotate(-14deg)}to{transform:rotate(0)}}
+#big{position:absolute;z-index:6;inset:0;display:flex;align-items:center;justify-content:center;font-size:84px;font-weight:900;text-shadow:0 5px #2c5c1a,0 0 14px #0007;pointer-events:none}
+
+#menu,#end{position:absolute;inset:0;z-index:7;padding:54px 18px 58px;display:flex;align-items:center;justify-content:center;gap:22px;flex-direction:column}
+#end{background:#17340ed9}
+.col{width:100%;max-width:350px;display:flex;flex-direction:column;gap:14px;align-items:center}
+h1{font-size:46px;line-height:1;letter-spacing:-1px;text-shadow:0 4px #2c5c1a}
+#menu p,#best{text-shadow:0 1px 3px #1c3d10}
+#guide{display:flex;width:100%;justify-content:space-around;background:#2c5c1acc;border-radius:20px;padding:20px 8px 10px}
+#guide div{width:29%;font-size:21px}
+#guide svg{height:92px;overflow:visible;display:block;margin:0 auto 14px}
+#guide small{display:block;font-size:13px;font-weight:600}
+#ranks{list-style:none;width:100%;display:flex;flex-direction:column;gap:5px}
+#ranks li{display:flex;gap:9px;border-radius:11px;padding:6px 12px;text-shadow:0 1px #0008}
+#ranks li.me{outline:3px solid #fff}
+#ranks i{flex:1;text-align:left;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-style:normal}
+#result{font-size:58px;line-height:1.05;color:#ffe14d}
+body.plain #ai-pelit-tulokset-nappi{display:none!important}
+@media(orientation:landscape){
+#field{grid-template:repeat(3,1fr)/repeat(4,1fr);padding:0 10px 6px}
+#names{min-height:0;grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:1fr}
+#menu,#end{flex-direction:row;padding:44px 40px 20px}
+#guide svg{height:70px}
+#guide{padding-top:16px}
+#ranks{gap:3px}
+#ranks li{padding:3px 12px}
+#ranks.many{display:grid;grid-template:repeat(4,auto)/1fr 1fr;grid-auto-flow:column;gap:5px}
+#ranks.many li{padding:5px 8px;gap:5px;font-size:15px;min-width:0}
+}
+</style>
+<body>
+<main>
+<div id="play" hidden>
+<div id="top"><span id="time"></span><span id="points"></span></div>
+<div id="names"></div>
+<div id="field"><div id="hammer"></div></div>
+<div id="big"></div>
+</div>
+<div id="menu">
+<div class="col"><h1>Myyräjahti</h1><div id="guide"></div><p>Napauta, kun joku nousee kolosta!</p></div>
+<div class="col"><button id="solo">Pelaa yksin</button><button class="friends" id="multi">👥 Pelaa kavereiden kanssa</button><small id="best"></small></div>
+</div>
+<div id="end" hidden>
+<div class="col"><h2 id="title"></h2><div id="result"></div><p id="detail"></p><ol id="ranks"></ol></div>
+<div class="col"><button id="again"></button><button class="friends" id="home">Valikkoon</button></div>
+</div>
+</main>
+<script src="../../../lib/aanet-5/aanet.js"></script>
+<script src="../../../lib/tausta-1/soitin.js"></script>
+<script src="../../../scores.js" data-game="myyrajahti" data-order="high" data-corner="bottom-right"></script>
+<script src="../../../rooms.js" data-game="myyrajahti" data-min="2" data-max="8" data-resume-stream data-voice-corner="top-right"></script>
+<script src="world.js"></script>
+<script src="art.js"></script>
+<script src="game.js"></script>
+<script src="../../../back.js"></script>
+</body>
+</html>
