@@ -41,9 +41,10 @@ import { WorldSession } from './unohdetut.js';
 // The room alone decides who it is, and moves it when the host leaves, stays away too long, or is
 // clearly slower than another phone. Only for pages that know how (`lead=1` in the join, the host's
 // and the new one's). Those answer to three messages of their own, never passed on:
-//   {t: '_fit', ms, h, w, r}  what running the round on this phone would cost (ms, smaller is
-//                             better), h: its page is hidden, w: it has no seat in the round, and
-//                             from the host r: what a move would do right now (R below)
+//   {t: '_fit', ms, h, w, r, carry}  ms estimates the cost of running the round (lower is better).
+//     h marks a hidden page, w a phone without a seat. The host's r says what a move would do.
+//     A broadcast _start with carry: 1 names the live round. The optional _fit field carry holds
+//     that round's ID on the host while r is CARRY and on a guest once it has a live snapshot.
 //   {t: '_quiet'}             a guest hears nothing: look whether the host is still there
 // and `_ping`, which Cloudflare answers with `_pong` without waking the room; its time also tells
 // a host whose phone froze with the connection still open.
