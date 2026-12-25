@@ -1,4 +1,6 @@
 """Private solo round and handoff through the room page (#916)."""
+import json
+
 import pytest
 
 from test_myrskysaari_v11_join import pilot  # noqa: F401
@@ -143,6 +145,47 @@ def test_offline_and_stale(pilot):
     h.evaluate(TO, 41000)
     h.tap('#home')
     assert h.evaluate('!R.soloSession && !R.inRoom')
+
+
+@pytest.mark.parametrize('count', [2, 3])
+def test_leave_during_confirmation(pilot, count):
+    phone, api, _ = pilot
+    h = start(phone)
+    h.evaluate('R.openSolo(R.soloSession)')
+    h.wait_for_function('R.joined')
+    url = URL + '?huone=' + h.evaluate('R.code')
+    viewers = []
+    for key in 'bc'[:count - 1]:
+        viewer = phone(key, url, True)
+        viewer.frame_locator('iframe').locator('#aipr-watch').wait_for()
+        viewers.append(viewer)
+    h.evaluate(TO, 41000)
+    initial = h.evaluate('R.members.map(p => p.id)')
+    relay = api.relay
+    original = relay.message
+    proposals = []
+
+    def message(room, me, text):
+        if text != '_ping' and (msg := json.loads(text)).get('t') == '_share':
+            proposals.append(msg['ids'])
+            if len(proposals) == 1:
+                # The last viewer leaves after the tap but before the worker commits.
+                del room['members'][initial[-1]]
+                del room['socks'][initial[-1]]
+                relay.peers(room)
+                room['socks'][me].send(json.dumps(dict(t='_decision', round=msg['round'])))
+                return
+        original(room, me, text)
+
+    relay.message = message
+    if count == 2:
+        h.tap('#again')
+        h.wait_for_function('G && !G.done && !G.online && !R.inRoom && !R.sharing', timeout=3000)
+        assert proposals == [initial]
+    else:
+        play_together(h, viewers[0])
+        assert not h.evaluate('R.sharing')
+        assert proposals == [initial, initial[:-1]]
 
 
 @pytest.mark.parametrize('action', ['leave', 'timeout', 'menu'])

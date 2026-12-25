@@ -40,6 +40,7 @@ def test_solo_from_shelf_to_second_round(site, page):
     page.goto(site.url)
     page.tap('.shelf-row[data-slug="myyrajahti"] a.play')
     page.wait_for_selector("#solo")
+    page.wait_for_function("!!window.AiPelitScores")
     submitted = page.evaluate("window.sent = []; AiPelitScores.submit = s => sent.push(s); sent")
     assert submitted == []
     solo(page)
