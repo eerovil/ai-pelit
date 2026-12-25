@@ -1655,7 +1655,7 @@ window.THREE_LIB.then(T => {
 
     for(const {actor,mark} of helpers) actor.visible=mark.visible=false;
     const region=Land.here(g);
-    const inForest=region==='13:lehto';
+    const inForest=region==='13:lehto' || region==='korpi';
     if(Chapters.loaded.has(Land.chapter(region))) Saga.local(g).forEach((e,i)=>{
       if(!e.giver || !helpers[i]) return;
       const {actor,mark}=helpers[i],j=Saga.job(e,h.path,h.lvl);
@@ -1699,7 +1699,7 @@ window.THREE_LIB.then(T => {
     harvest(g,region,t);
     chimneys(g,t);
     birds(g,t);
-    // The village and ferry are over a kilometre from the forest.
+    // The village and ferry are out of sight in both forests.
     if(inForest) for(const f of Object.values(folk)) f.visible=false;
     else {
       folk.tytti.visible=folk.lautta.visible=folk.salli.visible=false;
