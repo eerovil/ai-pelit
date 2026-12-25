@@ -100,3 +100,45 @@ def test_watch_meet(site, pilot, game, route):
     second.wait_for_function('th.mine')
     first.wait_for_function('!th.mine')
     assert not errors
+
+
+def watch_by_code(site, pilot, game):
+    phone, api, errors = pilot
+    h, url = start(site, pilot, game)
+    h.evaluate('R.openSolo(R.soloSession)')
+    h.wait_for_function('R.joined')
+    b = phone('b', url + '?huone=' + h.evaluate('R.code'), True)
+    return h, follow(b)
+
+
+@pytest.mark.parametrize('lost', ['_start', 'c'])
+def test_host_loses_connection_after_seat_confirmation(site, pilot, lost):
+    h, g = watch_by_code(site, pilot, 'keihas')
+    h.evaluate(FINISH)
+    dismiss(h)
+    g.wait_for_function('!R.watching')
+    relay = pilot[1].relay
+    original = relay.message
+    dropped = []
+
+    def message(room, me, text):
+        if text != '_ping' and me == room['host']:
+            msg = json.loads(text)
+            if msg['t'] == lost or dropped:
+                dropped.append(msg)
+                return
+            if msg['t'] == '_start':
+                del room['first']
+        original(room, me, text)
+
+    relay.message = message
+    h.evaluate("window.starts = 0; R.on('start', () => starts++); document.querySelector('#go').click()")
+    h.wait_for_function('K.isNet()')
+    round_id = h.evaluate('R.round')
+    assert dropped[0]['round'] == round_id
+    relay.drop(h)
+    relay.message = original
+    relay.back(h)
+    g.wait_for_function('K.isNet() && !K.comp.wait && th', timeout=4000)
+    assert round_id == g.evaluate('R.round') == h.evaluate('R.round')
+    assert h.evaluate('starts') == 1
