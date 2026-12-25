@@ -20,7 +20,7 @@
 //     player's part of it), 'ack' (a dig's n and the bag as counted), 'f' (everyone's miners and
 //     who the round waits for, ~10 Hz; also the host's heartbeat), 'sh' (a day shell), 'end'.
 
-const R = window.AiPelitRooms;
+
 const NET_GAP = 0.1;          // s between a phone's miner messages
 const SILENT = 15;            // host: a miner unheard this long (room not paused) is done for the day
 const DAY_SPARE = 45;         // host: the day's limit is the longest air time plus this
@@ -97,6 +97,7 @@ function dropCells(list) {
 // ---- Joining a round ----
 
 R.on('start', st => {
+  if (R.watchingSolo && R.watching) return;
   quitRoom(true);
   NET = { host: st.host, round: st.round, names: {}, cols: {}, others: {}, v: 0, wait: [], view: 'wait',
     sendT: 0, heard: performance.now(), digN: 0, cut: [], base: zeros(), pend: [], q: 0, asked: {}, st: null,
@@ -122,7 +123,7 @@ function quitRoom(quiet) {
   stop(); flight = null; G = null; debris = []; shells = []; events.length = 0;
   if (!quiet) showMenu();
 }
-R.on('lobby', () => quitRoom());
+R.on('lobby', () => { if (!R.watchingSolo) quitRoom(); });
 R.on('leave', () => quitRoom());
 R.on('menu', () => quitRoom());
 
