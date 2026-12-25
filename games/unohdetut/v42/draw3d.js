@@ -39,8 +39,8 @@ window.THREE_LIB.then(T => {
     sampo:{fog:'#c47938',sky:'#ffe7ab',low:'#d69a58',sun:'#fff0cc',s:1.55,h:1.35,snow:'#b38535',path:'#f7cd86'},
     tuonela:{fog:'#201336',sky:'#dcf5ff',low:'#996899',sun:'#ffe2ae',s:1.55,h:1.4,snow:'#508187',path:'#c09a79'},
     pohjola:{fog:'#151638',sky:'#b6caff',low:'#9276ac',sun:'#d3eaff',s:1.55,h:1.45,snow:'#60749b',path:'#b1919e'},
-    kyla: { fog: '#c3d0e2', sky: '#f4f7ff', low: '#aab6cc', sun: '#ffe9cf', s: 1.9, h: 1.7, snow: '#dfe8f4', path: '#a08a6e' },
-    metsa: { fog: '#8fa6c2', sky: '#d6e4fb', low: '#8297b2', sun: '#eef2ff', s: 1.7, h: 1.6, snow: '#d3dfed', path: '#99846e' },
+    kyla: { fog: '#c3d0e2', sky: '#f4f7ff', low: '#aab6cc', sun: '#ffe9cf', s: 1.9, h: 1.7, snow: '#dfe8f4', path: '#868492' },
+    metsa: { fog: '#8fa6c2', sky: '#d6e4fb', low: '#8297b2', sun: '#eef2ff', s: 1.7, h: 1.6, snow: '#d3dfed', path: '#868492' },
     korpi: { fog: '#4a5470', sky: '#c3cbe6', low: '#6a7690', sun: '#dfe0ff', s: 1.5, h: 1.45, snow: '#a9b6c6', path: '#767e91' },
   };
 
@@ -104,7 +104,7 @@ window.THREE_LIB.then(T => {
   DECOR.all = Object.values(DECOR).flat();
   // Staggered boot prints in packed snow, berry canes and straw above the drifts.
   GEO.prints=join(Array.from({length:4},(_,i)=>
-    [peb,'#927764',i%2?.15:-.15,.016,i*.58-.87,.113,.034,.225,0,i%2?.21:-.21]));
+    [peb,'#656980',i%2?.15:-.15,.016,i*.58-.87,.128,.038,.236,0,i%2?.21:-.21]));
   GEO.rose=join([-1,0,1].flatMap(d=>[
     [box,'#71452c',d*.12,.25,0,.045,.58,.045,0,0,-.52*d],
     [peb,'#536857',d*.22,.31,.06,.21,.084,.16,0,0,d*.5],
@@ -339,10 +339,10 @@ window.THREE_LIB.then(T => {
         const chapter=Land.chapter(zone);
         const look=terrainLooks[chapter];
         palettes.set(zone,{
-          forest:zone==='metsa', woodland:zone==='metsa' || zone==='korpi',
+          village:zone==='kyla', forest:zone==='metsa', woodland:zone==='metsa' || zone==='korpi',
           grove:chapter===13,lake:chapter===11 || chapter===12, flat:zone==='3:maki', dead:chapter===4,
           snow:new T.Color(look?.snow || (zone.includes(':')?'#96cacc':LOOK[zone].snow)),
-          path:new T.Color(zone==='metsa' || zone==='korpi'?LOOK[zone].path:look?.path || L.path),
+          path:new T.Color(zone==='metsa' || zone==='korpi'?LOOK[zone].path:zone==='kyla'?LOOK.kyla.path:look?.path || L.path),
           ice:new T.Color(chapter===6?'#08728a':chapter===4?'#291d4b':chapter===3?'#0c1735':'#174667')
         });
       }
@@ -370,16 +370,12 @@ window.THREE_LIB.then(T => {
       }
       const n = hash(Math.round(x * 3), Math.round(z * 3));
       const woodland=palette?.woodland || id==='metsa';
-      if(palette?.forest && !b && !frozen) {
-        // Blend packed cells about their centres with a slow bend in
-        // world space, so both sides of a chunk seam sample the same snow.
-        const u=x/CELL-.5+.13*Math.sin(.63*z), v=z/CELL-.5+.12*Math.sin(.83*x);
-        const i=Math.floor(u),j=Math.floor(v),fx=u-i,fz=v-j;
-        const trail=(a,b)=>tiles[(b-z0+1)*stride+a-x0+1]===','?1:0;
-        a=4*clamp(1.7*((trail(i,j)*(1-fx)+trail(i+1,j)*fx)*(1-fz)+
-          (trail(i,j+1)*(1-fx)+trail(i+1,j+1)*fx)*fz)-.63+.22*(n-.5),0,1);
+      const packed=palette?.forest || palette?.village;
+      if(packed && !b && !frozen) {
+        a=winter.packedSnow(x,z,wx,wz,n,a,tiles,stride,x0,z0);
       }
-      const trailMix=woodland ? ease(a/4)*(.79+.08*n) : a/4*(.65+n*.35);
+      const trailMix=packed ? a/4*(0.84+.13*(n-.5)) :
+        woodland ? ease(a/4)*(.79+.08*n) : a/4*(.65+n*.35);
       C.copy(snow).lerp(path,trailMix).lerp(ice, b / 4).lerp(moss, t / 4 * 0.45).multiplyScalar(0.93 + n * 0.09);
       if(palette?.woodland && !a && !b) {
         const bank=Math.sin(.69*x+.29*z+Math.sin(z*.53))+.68*Math.sin(z*.77-x*.32);
