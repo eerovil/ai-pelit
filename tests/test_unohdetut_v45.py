@@ -192,6 +192,8 @@ function fight(g) {
   h.id=p.key;
   g.shared=true; g.registered=p.g.registered;
   p.g=g; p.h=h;
+  g.chapter??=1;
+  world.store(p.key,g,null);
   const a=world.place(g.area);
   Object.assign(a,{foes:g.foes,spawns:new Set(g.foes),shots:g.shots,seed:g.seed});
   return input=>{
@@ -534,7 +536,7 @@ def test_a3_idle_and_a7_update(site,context):
     }""")
     assert 'Maailmaa päivitetään' in p.inner_text('#network')
     p.evaluate('retryWorld()')
-    assert p.evaluate('sent.at(-1)')=={'v':25,'seq':1,'probe':True}
+    assert p.evaluate('sent.at(-1)')=={'v':26,'seq':1,'probe':True}
     p.evaluate('advanceTime();ws.onclose({code:4002})')
     assert "Päivitä" in p.inner_text('#network')
     assert not p.errors
@@ -2399,7 +2401,7 @@ def test_save_never_sent_to_older_worker(site,context,chapter,ceiling):
     p.tap('#go')
     p.wait_for_function('sent.length===1')
     p.evaluate("through=>ws.onmessage({data:JSON.stringify({version:26,sampo:true,through})})",ceiling)
-    assert p.evaluate("[reason,sent]")==[4002,[{"v":25,"probe":True,"seq":1,"sampo":True,"through":13}]]
+    assert p.evaluate("[reason,sent]")==[4002,[{"v":26,"probe":True,"seq":1,"sampo":True,"through":13}]]
     assert not p.errors
 
 @pytest.mark.parametrize("width,height", [(360,740),(740,360)])
@@ -4084,3 +4086,94 @@ def test_full_bag_folds_before_choice(page):
     page.tap('#bag')
     assert page.is_visible('[data-act=decline]')
     assert page.evaluate('player.h.path.offer.id')==25
+
+
+def test_forest_weapons_and_protection(page):
+    got = rules(page, """
+ const result=[];
+ function scene(kind='susi'){
+   const g=newGame(),h=g.heroes[0];
+   g.sword=true;g.chapter=1;g.q=4;
+   enter(g,'metsa',{x:mid(10),z:mid(31)});
+   const f=newFoe(kind,mid(11),mid(31));g.foes=[f];
+   return {g,h,f};
+ }
+ for(const [kind,full,last,antler] of [[1,false,false],[1,false,true],[2,false],[2,true],[3,false],[1,false,false,true],[2,false,false,true],[3,false,false,true]]){
+   const {g,h,f}=scene();
+   h.a=Math.PI/2;h.combo=last?2:0;
+   h.attack={kind,full,damage:5,reach:0,range:0,antler};
+   const x=f.x;
+   strike(g,h);stepShots(g,.3);
+   result.push([f.x>x+1,g.fx.some(e=>e[0]==='antler')]);
+ }
+ for(const kind of ['hirvi','kanto']){
+   const {g,f}=scene(kind),x=f.x;
+   hurtFoe(g,f,4,1,0,1.1);
+   if(x!==f.x)throw Error(kind);
+ }
+ const {g,h,f}=scene();
+ Object.assign(f,{st:'chase',awake:true,x:h.x+4,z:h.z});
+ stepFoe(g,f,1/60);
+ const x=f.x;
+ hurtFoe(g,f,5,1,0,.5);
+ if(f.st!=='wind'||f.t!==.9||x!==f.x)throw Error('warning');
+ Object.assign(f,{x:mid(11),z:mid(33),hp:100});
+ hurtFoe(g,f,10,1,0,1.1);
+ if(f.st!=='stun'||!fits(g,f.x,f.z,.4))throw Error('tree');
+ const stop=f.x;
+ hurtFoe(g,f,10,1,0,1.1);
+ if(f.hp!==75||f.t!==1.1||f.x!==stop)throw Error('stars');
+ for(let i=0;i<70;i++)stepFoe(g,f,1/120,1/60);
+ const recovered=f.x;
+ hurtFoe(g,f,10,1,0,1.1);
+ if(f.hp!==65||f.st==='stun'||f.x!==recovered)throw Error('protection');
+ const next=scene(),other=newFoe('susi',next.f.x+1,next.f.z);
+ next.g.foes.push(other);
+ hurtFoe(next.g,next.f,100,1,0,1.1);
+ if(!next.f.flight||other.st!=='rest'||other.hp!==other.maxHp)throw Error('lethal');
+ return result;
+""")
+    assert got == [[False, False], [True, False], [False, False], [True, False],
+                   [True, False], [True, True], [True, True], [True, True]]
+
+
+def test_recover_name_then_try_return_and_go_home(site, context):
+    page = open_game(site, context, save(), size={"width": 360, "height": 640})
+    start(page)
+    page.evaluate("""()=>{
+      window.HOLD=true;
+      const a=sim.place('maa'),elk=newFoe('hirvi',mid(8),mid(-65));
+      Object.assign(player.h,{x:mid(6),z:mid(-56)});
+      a.foes=[];a.shots=[];
+      a.credit(elk,player.key);
+      sim.award(elk,a);
+      // The name event itself was lost before the next snapshot.
+      player.g.fx=[];
+      WorldLink.receive(structuredClone(sim.snapshot(player)));
+      Satchel.refresh();
+    }""")
+    assert page.is_visible('#card')
+    assert not page.is_visible('#treasure')
+    page.evaluate("""()=>{
+      for(let i=0;i<5 && mode==='card';i++){
+        lineT=-1000;
+        $('card').dispatchEvent(new PointerEvent('pointerup'));
+      }
+      Satchel.refresh();
+    }""")
+    assert 'Sarventerä' in page.inner_text('#treasure')
+    page.tap('#treasure button:first-of-type')
+    assert page.evaluate('!!player.h.path.trial')
+    page.evaluate("()=>{WorldLink.choose('return');Satchel.refresh()}")
+    assert page.evaluate('player.h.path.worn[0]') == -1
+    for width,height in [(740,360),(360,640)]:
+        page.set_viewport_size({"width":width,"height":height})
+        page.evaluate('()=>{G3D.draw(game,1/30,performance.now());hud(1/30);Satchel.refresh()}')
+        for button in ['camp','village']:
+            assert page.evaluate("""id=>{
+              const el=document.getElementById(id),r=el.getBoundingClientRect();
+              return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+            }""",button)
+    page.tap('#village')
+    assert page.evaluate('Land.here(game)') == 'kyla'
+    assert not page.errors

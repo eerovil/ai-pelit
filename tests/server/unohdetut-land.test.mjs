@@ -461,3 +461,68 @@ test('v40 forest enemies can attack and return around either end of the grove',(
     assert.equal(f.x,f.x0);
   }
 });
+
+test('v45 A3 victory belongs to each contributor, survives disconnection and preserves a blocked offer',()=>{
+  const {w,data,join}=setup(),a=w.place('maa'),elk=newFoe('hirvi',mid(8),mid(-65));
+  const hero=join('fighter'),friend=join('friend'),watch=join('watch');
+  w.change(hero,()=>Saga.act(hero.g,hero.h,'basic2'));
+  w.change(friend,()=>{
+    const b=friend.h.path;
+    for(let i=0;i<25;i++) Saga.add(b,{slot:0,kind:3,chapter:1,rare:2,power:4});
+    return Saga.act(friend.g,friend.h,'try0');
+  });
+  const saved=structuredClone(friend.g.rest),pending=friend.h.path.offer;
+  a.credit(elk,hero.key); a.credit(elk,friend.key);
+  w.leave(friend.key);
+  const old=data.get('reward:friend');
+  old.won=1;
+  assert.throws(()=>w.award(elk,a),/Invalid fighter/);
+  assert.equal(hero.g.q,6);
+  old.won=false;
+  w.award(elk,a);
+  assert.equal(watch.h.path.bag.length,0);
+  const b=hero.h.path;
+  assert.equal(b.bag[0].name,'Sarvijousi');
+  assert.equal(b.elkName,true);
+  assert.equal(hero.g.q,7);
+  const row=data.get('reward:friend'),r=row.stats.path;
+  assert.deepEqual(row.stats.rest,saved);
+  assert.deepEqual(r.offer,pending);
+  assert.equal(r.antlerDue.name,'Sarvisauva');
+  assert.equal(r.antlerDue.id,26);
+  assert.ok(w.validRow(row));
+  const bad=structuredClone(row);
+  bad.stats.path.antlerDue.id=pending.id;
+  assert.equal(w.validRow(bad),false);
+  const restart=new SharedWorld(w.storage);
+  const back=restart.join('friend',row.stats,'Testi','haalari',26);
+  assert.ok(back.h.path.elkName);
+  for(const action of ['elkName','return','decline'])
+    assert.ok(restart.change(back,()=>Saga.act(back.g,back.h,action)),action);
+  assert.deepEqual(back.h.path.offer,r.antlerDue);
+  assert.ok(!back.h.path.antlerDue);
+  w.award(elk,a);
+  assert.equal(b.bag.filter(x=>x.antler).length,1);
+  assert.ok(!data.get('reward:friend').stats.path.antlerDue);
+});
+
+test('v45 A4 only the arena return can reach the undiscovered home fire',()=>{
+  const {w,join}=setup(),p=join('walker'),g=p.g,h=p.h;
+  const go=()=>Saga.act(g,h,'travel:kyla/8/7');
+  at(p,mid(6),mid(-56));
+  h.path.fires='';
+  assert.equal(Saga.camp(g,h),'korpi/9/13');
+  assert.equal(go(),false);
+  g.q=7;
+  h.hp=0;
+  assert.equal(go(),false);
+  h.hp=h.maxHp;
+  at(p,mid(8),mid(-56));
+  assert.equal(go(),false);
+  at(p,mid(6),mid(-56));
+  const generation=g.generation||0;
+  assert.ok(go());
+  assert.equal(g.rest.area,'kyla');
+  assert.ok(g.generation>generation);
+  assert.equal(go(),false);
+});

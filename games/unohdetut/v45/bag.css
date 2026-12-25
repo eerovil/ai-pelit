@@ -44,9 +44,11 @@ button:active:enabled{filter:brightness(1.3)}
 #tools svg,#tasks svg{width:27px;height:27px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 #tools b{position:absolute;top:-5px;right:-5px;padding:1px 5px;border-radius:12px;background:var(--gold);color:#321f13}
 #tools :is(#camp,#quick){position:fixed;left:calc(7px + var(--left));top:calc(66px + var(--top))}
-#tools #village{position:fixed;left:calc(7px + var(--left));top:calc(118px + var(--top));background:#713e19}
+#tools #village{position:fixed;left:calc(75px + var(--left));top:calc(66px + var(--top));background:#713e19}
 #tools #quick{background:#812943;color:white}
 #tools #camp:not([hidden])+#quick{left:calc(75px + var(--left))}
+#tools #village:not([hidden])~#quick{left:calc(7px + var(--left));top:calc(118px + var(--top))}
+body:has(#village:not([hidden])) #tasks{max-width:calc(100% - 150px - var(--left) - var(--right))}
 #tasks{position:fixed;display:flex;top:calc(66px + var(--top));max-width:calc(100% - 90px - var(--left) - var(--right));padding:5px 9px;color:white}
 #tasks svg{flex:none;color:var(--gold)}
 #tasks span{white-space:pre-line}

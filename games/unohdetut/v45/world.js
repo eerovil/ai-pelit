@@ -99,7 +99,7 @@ function ramFoe(g,f,dx,dz,thrown=false,hit) {
       if(other===f || !throwable(other) || other.resist>0 || other.hp<=0 || other.st==='stun' ||
          g.area==='maa' && Land.boundary(other.x0,other.z0)!==walls.boundary ||
          Math.hypot(x-other.x,z-other.z)>r+k.r) continue;
-      other.st='rest'; other.t=.32; other.awake=true;
+      other.st='rest'; other.t=.32; other.resist=.8; other.awake=true;
     }
   }
   return false;
@@ -316,11 +316,11 @@ function hurtFoe(g, f, dmg, dx, dz, push, owner, step, cue, chapter, hunts, shot
   f.hp -= dmg; f.hurt = 0.18; f.awake = true;
   if(antler) (g.sharedFx||g.fx).push(['antler',...contact]);
   if (throwable(f)) {
-    const committed=(k.ai||f.kind)==='susi' && (f.st==='wind' || f.st==='act');
+    const committed=f.kind==='susi' && (f.st==='wind' || f.st==='act');
     if((push>1 || antler) && !(f.resist>0 && f.hp>0)) {
       ramFoe(g,f,dx*3.6,dz*3.6,true);
       if(f.hp<=0) f.flight=contact;
-      if(f.st!=='stun') { f.st='rest'; f.t=.3; }
+      if(f.st!=='stun') { f.st='rest'; f.t=.3; f.resist=1; }
     } else if(!committed && f.st!=='stun' && !(f.resist>0)) {
       walk(g,f,dx*push,dz*push,k.r);
       f.st='rest'; f.t=Math.max(f.t,.3);

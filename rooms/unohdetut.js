@@ -540,14 +540,8 @@ export class SharedWorld {
       if(spots.length<s.enemies.length) continue;
       if(s.id==='hunt') {
         // Prefer run-ups with a tree beyond the hero, on different sides.
-        const score=([x,z])=>{
-          const d=Math.hypot(x-h.x,z-h.z);
-          const probe=newFoe('susi',x,z);
-          ramFoe({area:'maa',open:g.open,fx:[]},probe,(h.x-x)*(1+3.5/d),(h.z-z)*(1+3.5/d));
-          return d+(probe.st==='stun' && Math.hypot(probe.x-x,probe.z-z)>d+1?6:0);
-        };
-        const scores=new Map(spots.map(p=>[p,score(p)]));
-        spots.sort((a,b)=>scores.get(b)-scores.get(a));
+        const flankScore=([x,z])=>Math.hypot(x-h.x,z-h.z)+2*Math.abs(x-h.x);
+        spots.sort((a,b)=>flankScore(b)-flankScore(a));
         const flank=spots.findIndex(([x,z])=>Math.hypot(x-spots[0][0],z-spots[0][1])>5);
         if(flank>1) [spots[1],spots[flank]]=[spots[flank],spots[1]];
       }

@@ -618,7 +618,7 @@ const Satchel=(()=>{
         } else {
           const i=b.worn[x.slot];
           line(rarity[x.rare]+' · '+effect(x),'r'+x.rare);
-          if(x.fx) line(Saga.effects[x.fx],'up');
+          if(x.fx) line((x.antler?'Isku lennättää vihollisen · ':'')+Saga.effects[x.fx],'up');
           if(selected!==i && !b.trial) {
             line(compare(h,x));
             if(x.kind===2) line('Alle 3 m: puolet vahingosta.');
