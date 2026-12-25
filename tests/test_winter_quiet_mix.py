@@ -24,7 +24,7 @@ def test_all_mixes():
 def test_same_number_of_ice_warnings_can_include_a_new_edge(site, context):
     site.build(ROOT / "games")
     page = context.new_page()
-    page.goto(site.url + "games/jaalautta/v8/")
+    page.goto(site.url + "games/jaalautta/v9/")
     assert page.evaluate("""() => {
       const heard = [];
       AiPelitTausta.effect = (key = 'crack') => { heard.push(key); return true };
@@ -96,7 +96,7 @@ def test_repeated_winter_cues_vary_without_random_draws(site, context):
     page = context.new_page()
     for game, action in [
         ("curling/v8", "clack(); clack()"),
-        ("jaalautta/v8", "soundsOf(null); for (const i of [1,2,3]) soundsOf({seals:[],warn:[{p:0,i}]})"),
+        ("jaalautta/v9", "soundsOf(null); for (const i of [1,2,3]) soundsOf({seals:[],warn:[{p:0,i}]})"),
         ("pulkkamaki/v11", "onMyEvent('land'); onMyEvent('land')"),
         ("pilkki/v10", "phase='drill'; drill=0; turnAuger(3.15); turnAuger(3.15)"),
         ("hiihto/v19", "P.slipT=0; swish(); swish(); P.slipT=1; swish()"),

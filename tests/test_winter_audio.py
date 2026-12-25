@@ -8,7 +8,7 @@ pytestmark = pytest.mark.games("hiihto", "jaalautta", "makihyppy", "pulkkamaki",
 @pytest.mark.alone
 @pytest.mark.parametrize("game,clip,old,event", [
     ("hiihto/v19", "suksi", "lumi", "swish()"),
-    ("jaalautta/v8", "railo", "jaa", """
+    ("jaalautta/v9", "railo", "jaa", """
         soundsOf(null);
         soundsOf({seals: [], warn: []});
         soundsOf({seals: [], warn: [1]});
