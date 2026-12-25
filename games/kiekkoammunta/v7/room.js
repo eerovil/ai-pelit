@@ -375,8 +375,8 @@ function roomControls() {
       save("huonelaji", roomMode);
       roomControls();
     });
-    R.extra(roomEl);
   }
+  if (!R.watchingSolo && !roomEl.isConnected) R.extra(roomEl);
   if (R.isHost) {
     const row = document.createElement("div");
     row.className = "chips";
@@ -399,7 +399,10 @@ function roomControls() {
 if (R) {
   R.turns((id) => !!(online && match && !match.over && cur().id === id));
   R.on("start", (s) => {
+    if (turnFriends.viewing) return roomWait();
+    roomControls();
     online = true;
+    flash = 0;
     roomRound = s.round;
     roomHost = R.hostId;
     match = null;
