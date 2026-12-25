@@ -57,7 +57,10 @@
   </div>
 </div>
 <!-- v7 (#369): a room takes 2-8 phones; with more than two it is everyone against everyone -->
-<script src="../../../rooms.js" data-game="areena" data-min="2" data-max="8"></script>
+<script src="../../../rooms.js" data-resume-stream data-game="areena" data-min="2" data-max="8"></script>
+<script src="../../../lib/pelikaverit-1/menu.js"></script>
+<script src="../../../lib/vuorokaverit-2/view.js"></script>
+<script src="watch.js"></script>
 <!-- v6 (#337): aanet-4, without the crowd sounds (applause, shouting, "ooh", the cheer)
      and with the loudest sounds quieter -->
 <!-- v8 (#355): aanet-5, where the sounds Eero found too loud are softer or swapped for softer ones -->
@@ -165,7 +168,9 @@ function nearest(f) {
   return best;
 }
 
+let soloClock = 0;
 function newFight() {
+  soloClock = 0;
   me = fighter(AW / 2, AH - 60, playerName || 'Sankari', COLORS[0]);
   foe = fighter(AW / 2, 60, foeName(level), COLORS[1]);
   fighters = [me, foe];
@@ -352,7 +357,7 @@ function padHome() {
   return { x: Math.max(80, W * 0.22), y: ctrlTop + (H - safeB - ctrlTop) / 2 }; }
 c.addEventListener('pointerdown', e => {
   e.preventDefault(); unlock();
-  if (state === 'over' || state === 'menu' || state === 'room') return;
+  if (matchFriends.viewing || state === 'over' || state === 'menu' || state === 'room') return;
   for (const b of buttons()) {
     if (Math.hypot(e.clientX - b.x, e.clientY - b.y) < b.r + 12) { held[b.k] = e.pointerId; if (b.k === 'dash') held.dashTap = true; return; }
   }
@@ -384,9 +389,10 @@ function playerInput() {
 
 // ---------- Game step ----------
 function step(dt) {
-  if (state === 'menu' || state === 'over' || state === 'room') return;
+  if (matchFriends.viewing || state === 'menu' || state === 'over' || state === 'room') return;
   if (net && R.paused) return;
   if (net && !net.host) return guestStep(dt);
+  if (!net) soloClock += dt;
   texts.forEach(t => { t.t -= dt; t.dy -= 30 * dt; }); texts = texts.filter(t => t.t > 0);
   puffs.forEach(p => p.t -= dt); puffs = puffs.filter(p => p.t > 0);
   shake *= Math.exp(-10 * dt);
@@ -428,9 +434,11 @@ function step(dt) {
 
 function endFight() {
   const won = foe.hp <= 0 && me.hp > 0;
+  matchFriends.flush();
+  state = 'over';
+  matchFriends.finish((won ? me : foe).name + ' voitti!');
   if (won) { wins++; level++; } else losses++;
   save('taso', level); save('voitot', wins); save('haviot', losses);
-  state = 'over';
   sfx.end(won);
   showMenu(won ? `🏆 ${me.name} voitti!` : `💀 ${foe.name} voitti`, won ? 'win' : 'lose');
 }
@@ -448,10 +456,12 @@ document.getElementById('go').addEventListener('click', () => {
   unlock();
   nameIn.blur();
   nameFromMenu();
-  menu.classList.add('hidden');
-  pad.id = null; for (const k in held) delete held[k];
-  net = null;
-  newFight();
+  matchFriends.start(() => {
+    menu.classList.add('hidden');
+    releaseControls();
+    net = null;
+    newFight();
+  });
 });
 nameIn.addEventListener('keydown', e => { if (e.key === 'Enter') document.getElementById('go').click(); });
 
@@ -548,7 +558,7 @@ function trackNeeds(f) {
 function flip() { return !!(net && net.flip); }
 function nameFromMenu() { playerName = nameIn.value.trim().slice(0, 14); save('nimi', playerName); }
 document.getElementById('multi').addEventListener('click', () => {
-  unlock(); nameIn.blur(); nameFromMenu(); R.open();
+  unlock(); nameIn.blur(); nameFromMenu(); matchFriends.room();
   // The room screen asks for a name too: offer the fighter's, so the room lists the same name.
   const f = document.getElementById('aipr-name');
   if (f && playerName) f.value = playerName;
@@ -583,7 +593,20 @@ function onlineFight(s) {
 }
 // A round that ended while this phone was away (or reloading) comes back as over, followed by its
 // end message: set the fight up only to show that result.
+function releaseControls() {
+  pad.id = null;
+  for (const k in held) delete held[k];
+}
+const matchFriends = installArenaFriends();
+document.addEventListener('visibilitychange', () => matchFriends.flush());
 R.on('start', s => {
+  if (matchFriends.viewing) {
+    menu.classList.add('hidden');
+    net = me = foe = null;
+    fighters = [];
+    state = 'room';
+    return;
+  }
   unlock(); onlineFight(s);
   if (s.over) state = 'room';
 });
@@ -713,7 +736,10 @@ function finishOnline(m) {
   const lost = `💀 ${w ? w.name : 'Vastustaja'} voitti` + after;
   R.backToRoom(won ? `🏆 ${me.name} voitti!` : lost, won ? 'win' : 'lose');
 }
-R.on('lobby', () => { if (net) state = 'room'; });
+R.on('lobby', () => {
+  state = 'room';
+  if (!net) { me = foe = null; fighters = []; }
+});
 R.on('leave', () => { net = null; state = 'menu'; showMenu(); });
 R.on('menu', () => { net = null; state = 'menu'; showMenu(); });
 
@@ -746,7 +772,8 @@ function drawArena() {
 }
 
 function drawFighter(f) {
-  const [sx, sy] = W2(f.x, f.y);
+  const spot = matchFriends.viewing ? f.tr.at() : f;
+  const [sx, sy] = W2(spot.x, spot.y);
   x.save(); x.translate(sx, sy); x.scale(scale, scale);
   // A knocked-out fighter lies faded where it fell, under the others.
   if (f.out && state === 'fight') x.globalAlpha = 0.35;
@@ -810,6 +837,7 @@ function standing(X, Y) {
   x.fillText(`Pystyssä ${fighters.filter(f => !f.out).length}/${fighters.length}`, X, Y + 13);
 }
 function hudLabel() {
+  if (matchFriends.viewing) return 'Taso ' + matchFriends.level + ' · Nuolet ' + me.ammo;
   if (!net) return 'Taso ' + level;
   const s = Math.ceil(net.left), clock = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
   return (foe ? 'Kaksintaistelu' : 'Kaikki vastaan kaikki') + ' · ' + clock;
@@ -898,7 +926,7 @@ function draw() {
   }
   x.globalAlpha = 1;
   x.restore();
-  drawHud(); drawControls();
+  drawHud(); if (!matchFriends.viewing) drawControls();
   const cx = W / 2, cy = oy + AH * scale / 2;
   x.textAlign = 'center'; x.lineWidth = 5; x.strokeStyle = 'rgba(0,0,0,.6)';
   if (state === 'count') {
