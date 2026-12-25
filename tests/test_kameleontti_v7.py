@@ -421,10 +421,12 @@ def test_paint_decides_how_soon_the_computer_finds(site, context, place):
 @pytest.mark.parametrize("place", PLACES)
 def test_prop_hunt_can_be_won_by_both_sides(site, context, place):
     page = open_game(site, context)
-    rows = page.evaluate(SIM, ["esine", list(range(1, 11)), False, place])
+    # 40 rounds, not 10: Chrome's optimiser changes the last digits of Math results, so the same
+    # seeds give other rounds from run to run and 10 rounds of v6 swung from 6 to 13 kept (#971).
+    rows = page.evaluate(SIM, ["esine", list(range(1, 41)), False, place])
     assert all(r["phase"] == "over" for r in rows)
     kept = sum(r["kept"] for r in rows)
-    assert 6 <= kept <= 34      # of 40 hiders
+    assert 24 <= kept <= 136      # of 160 hiders
 
 
 # ---- The maps (the owner's picks: a school, a supermarket and a farm yard beside the home, then outdoor places with elevation) ----

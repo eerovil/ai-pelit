@@ -101,7 +101,7 @@ function nextPose(w, k) { for (let i = 1; i <= POSES.length; i++) if (takePose(w
 function nearThing(w, k) {
   let best = null, bd = NEAR;
   if (w.mode !== 'esine' || k.role !== 'piilo') return null;
-  for (const p of w.house.props) { const d = Math.hypot(p[1] - k.x, p[2] - k.z); if (KINDS[p[0]].hide && p[0] !== k.prop && d < bd && Math.abs(p[4] - k.y) < 1.3) { bd = d; best = p; } }
+  for (const p of w.house.props) { const d = Math.hypot(p[1] - k.x, p[2] - k.z); if (KINDS[p[0]].hide && p[0] !== k.prop && d < bd && Math.abs((p[4] || 0) - k.y) < 1.3) { bd = d; best = p; } }
   return best;
 }
 function become(w, k, kind = (nearThing(w, k) || [])[0]) {
