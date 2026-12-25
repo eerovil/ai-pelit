@@ -52,7 +52,7 @@ def test_an_open_game_follows_a_pick_made_in_another_3d_game(site, context):
     go(page)
     page.wait_for_function("L3D.ready && L3D.looks().me === 'sankari'", timeout=20000)
     other = context.new_page()
-    other.goto(site.url + "games/pulkkamaki/v11/")
+    other.goto(site.url + "games/pulkkamaki/v12/")
     other.wait_for_function("window.AiPelitOutfits && outfit")
     other.evaluate("AiPelitOutfits.open()")
     other.tap("[data-asu=muumio]")

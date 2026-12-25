@@ -7,7 +7,7 @@ snow drawn as layers."""
 import pytest
 
 from conftest import turn
-from test_pulkkamaki_v11 import go, open_game
+from test_pulkkamaki_v12 import go, open_game
 
 
 HOT = """(() => { const lamps = [];
