@@ -250,3 +250,85 @@ test('the room a friend is in: only to a friend, only while it is there (#869)',
   await call('DELETE', '/api/friends', { player: A, pid: PB });
   assert.equal(JSON.stringify(await state(A)).includes('KISA'), false);
 });
+
+test('only current friends can request the live solo session, cancel it or follow its room', async () => {
+  const { player, ask, answer, call, state, env } = setup();
+  await player(A, 'Aino'); await player(B, 'Bertta'); await player(C, 'Cilla');
+  await ask(A, PB); await answer(B, PA, true);
+  const solo = '1'.repeat(32), ticket = '2'.repeat(32);
+  const host = (extra = {}) => call('POST', '/api/presence', {player: A, game:'myrskysaari', version:10, solo, ...extra});
+  let revision = 0;
+  const join = (extra = {}) => call('POST', '/api/friends/watch', {player:B, to:PA, solo, ticket, revision, ...extra});
+  for (const extra of [{phase:'full'}, {phase:'away'}, {version:9}, {solo:null}]) {
+    await host(extra);
+    assert.equal((await join()).status,409);
+  }
+  await host();
+  assert.equal((await state(B)).friends[0].solo, solo);
+  assert.equal((await join({player:C})).status, 409);
+  assert.equal((await join({solo:ticket})).status, 409);
+  assert.equal((await join()).status, 200);
+  assert.equal((await join()).status, 200);
+  assert.equal((await host()).body.wanted, solo);
+  await join({cancel:true, ticket:solo});
+  assert.equal((await host()).body.wanted, solo);
+  await join({cancel:true});
+  assert.ok(!(await host()).body.wanted);
+  revision++;
+  await join();
+  env.DB.raw.prepare("UPDATE presence SET wanted_at = '2000'").run();
+  assert.ok(!(await host()).body.wanted);
+  revision++;
+  await join({ticket:'3'.repeat(32)});
+  await host({room:'ABCD'});
+  assert.equal((await state(B)).friends[0].room, 'ABCD');
+  assert.equal((await state(B)).friends[0].solo, solo);
+  await host({solo:null});
+  assert.equal((await join()).status, 409);
+  await host();
+  env.DB.raw.prepare("UPDATE presence SET at = '2000'").run();
+  assert.equal((await join()).status, 409);
+  await host();
+  revision++;
+  assert.equal((await join()).status,200);
+  await call('DELETE','/api/friends',{player:B,pid:PA});
+  assert.ok(!(await host()).body.wanted);
+  assert.equal((await join()).status, 409);
+});
+
+test('cancel overtakes creation, and only the matching live request can resolve at results', async () => {
+  const {player, ask, answer, call, state} = setup();
+  await player(A,'Aino'); await player(B,'Bertta');
+  await ask(A,PB); await answer(B,PA,true);
+  const solo = '4'.repeat(32), ticket = '5'.repeat(32);
+  const host = (seq, extra={}) => call('POST','/api/presence',{player:A,game:'myrskysaari',version:10,solo,seq,publisher:A,...extra});
+  const watch = (extra={}) => call('POST','/api/friends/watch',{player:B,to:PA,solo,ticket,revision:0,...extra});
+  await host(1);
+  await watch({cancel:true});
+  assert.equal((await watch()).status,409);
+  const next = {ticket:'6'.repeat(32),revision:1};
+  assert.equal((await watch(next)).status,200);
+  assert.equal((await watch({...next,resolve:true})).status,409);
+  await host(3,{room:'KISA',phase:'results'});
+  await host(2,{room:'LAMA'});
+  assert.equal((await watch({...next,resolve:true})).body.room,'KISA');
+  assert.equal((await watch({revision:2})).status,409);
+  await call('DELETE','/api/friends',{player:B,pid:PA});
+  await ask(A,PB); await answer(B,PA,true);
+  assert.equal((await watch({...next,resolve:true})).status,409);
+  assert.equal((await state(B)).friends[0].phase,'results');
+});
+
+test('a preview invitation opens only the invited room once', async () => {
+  const {player, ask, answer, call, state} = setup();
+  await player(A,'Aino'); await player(B,'Bertta');
+  await ask(A,PB); await answer(B,PA,true);
+  const instance = '4'.repeat(32);
+  await call('POST','/api/invites',{player:A,to:PB,game:'myrskysaari',version:10,room:'KISA',instance});
+  const [inv] = (await state(B)).invites;
+  assert.equal(inv.instance,instance);
+  const accept = instance => call('POST','/api/invites/'+inv.id+'/answer',{player:B,instance});
+  assert.equal((await accept('6'.repeat(32))).status,409);
+  assert.equal((await accept(instance)).status,200);
+  assert.equal((await accept(instance)).status,409);
+});

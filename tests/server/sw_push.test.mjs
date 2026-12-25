@@ -78,3 +78,10 @@ test('a tap with the site already open takes that window to the room', async () 
   assert.deepEqual(went, [SCOPE + 'games/pilkki/v4/?huone=ABCD']);
   assert.deepEqual(w.opened, []);
 });
+
+test('a failed private invitation opens friends without entering a stale room', async () => {
+  const w = worker({ subscribed: false });
+  const data = {id: 7, url: SCOPE + 'games/myrskysaari/v10/?huone=ABCD&instance=dead'};
+  await w.fire('notificationclick', { notification: { data, close() {} } });
+  assert.deepEqual(w.opened, [SCOPE + '#/kaverit']);
+});
