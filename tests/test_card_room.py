@@ -1,5 +1,4 @@
 """A 3D test waits for room on the host's graphics card before its page opens (eerovil/agentdeck#6290)."""
-import signal
 import subprocess
 import sys
 import time
@@ -8,70 +7,105 @@ from types import SimpleNamespace
 import conftest
 import pytest
 
+ROOM, EACH = conftest.CARD_ROOM, conftest.CARD_EACH
+Failed = pytest.fail.Exception
 HOLD = "import fcntl,sys,time; f=open(sys.argv[1],'a'); fcntl.flock(f,fcntl.LOCK_EX); print('held',flush=True); time.sleep(60)"
 
 
 @pytest.fixture
-def lock(tmp_path):
-    return tmp_path / "card.lock"
+def hold(tmp_path):
+    """hold(name): another run's process that has that lock."""
+    held = []
+
+    def start(name):
+        held.append(p := subprocess.Popen([sys.executable, "-c", HOLD, str(tmp_path / name)],
+                                          stdout=subprocess.PIPE, text=True))
+        assert p.stdout.readline() == "held\n"
+        return p
+
+    yield start
+    for p in held:
+        p.kill()
+        p.wait()
 
 
-@pytest.fixture
-def holder(lock):
-    """Another run's process that has the lock."""
-    p = subprocess.Popen([sys.executable, "-c", HOLD, str(lock)], stdout=subprocess.PIPE, text=True)
-    assert p.stdout.readline() == "held\n"
-    yield p
-    p.kill()
-    p.wait()
-
-
-def test_starts_at_once_with_room(lock):
+def test_starts_at_once_with_room(tmp_path):
     reads = []
     start = time.monotonic()
-    conftest.wait_for_card(lambda: reads.append(1) or 1700, lock)
+    conftest.wait_for_card(lambda: reads.append(1) or 1700, tmp_path).close()
     assert len(reads) == 1 and time.monotonic() - start < 0.4
 
 
-def test_waits_until_there_is_room(lock):
-    rooms = [100, conftest.CARD_ROOM - 1, 900]
-    conftest.wait_for_card(lambda: rooms.pop(0), lock, settle=0)
+def test_waits_until_there_is_room(tmp_path):
+    rooms = [ROOM - 1, 900]
+    conftest.wait_for_card(lambda: rooms.pop(0), tmp_path).close()
     assert rooms == []
 
 
-def test_a_tight_start_keeps_the_next_one_waiting(lock):
-    start = time.monotonic()
-    conftest.wait_for_card(lambda: conftest.CARD_ROOM, lock, settle=0.3)
-    assert time.monotonic() - start >= 0.3
+def test_tests_starting_together_count_before_their_memory_shows(tmp_path):
+    """The reading never changes, as when nobody has drawn yet: only as many start as fit."""
+    claims = [conftest.wait_for_card(lambda: ROOM + 2 * EACH, tmp_path, limit=0) for _ in range(3)]
+    with pytest.raises(Failed, match="with 3 other 3D tests running"):
+        conftest.wait_for_card(lambda: ROOM + 2 * EACH, tmp_path, limit=0)
+    claims[1].close()  # a gap in the middle
+    conftest.wait_for_card(lambda: ROOM + 2 * EACH, tmp_path, limit=0).close()
+    for c in claims:
+        c.close()
 
 
-def test_a_full_card_fails_by_name(lock):
-    with pytest.raises(pytest.fail.Exception, match="graphics card stayed full.*100 MiB free"):
-        conftest.wait_for_card(lambda: 100, lock, limit=0)
+@pytest.mark.parametrize("name, why", [("decision.lock", "another test was looking"), ("0.lock", "1 other 3D test")])
+def test_another_runs_lock_counts_until_it_is_killed(tmp_path, hold, name, why):
+    other = hold(name)
+    with pytest.raises(Failed, match=why):
+        conftest.wait_for_card(lambda: ROOM, tmp_path, limit=0)
+    other.kill()
+    other.wait()
+    conftest.wait_for_card(lambda: ROOM, tmp_path, limit=0).close()
 
 
-def test_another_run_looks_first_and_a_killed_one_lets_go(lock, holder):
-    def never():
-        raise AssertionError("looked while another run had the lock")
-
-    with pytest.raises(pytest.fail.Exception, match="other 3D tests"):
-        conftest.wait_for_card(never, lock, limit=0)
-    holder.send_signal(signal.SIGKILL)
-    holder.wait()
-    conftest.wait_for_card(lambda: 1700, lock, limit=5)
+def test_a_full_card_fails_by_name(tmp_path):
+    with pytest.raises(Failed, match="graphics card had no room.*100 MiB free"):
+        conftest.wait_for_card(lambda: 100, tmp_path, limit=0)
 
 
-def test_no_card_no_wait(lock, monkeypatch):
-    conftest.wait_for_card(lambda: None, lock, limit=0)
-    monkeypatch.setenv("PATH", "")
+def test_no_card_no_wait_but_a_broken_reading_is_not_room(tmp_path, monkeypatch):
+    monkeypatch.setenv("PATH", str(tmp_path))
     assert conftest.card_free() is None
+    conftest.wait_for_card(locks=tmp_path / "a", limit=0).close()
+    smi = tmp_path / "nvidia-smi"
+    for says in ("echo driver mismatch; exit 9", "echo 900; echo 800", "true"):
+        smi.write_text(f"#!/bin/sh\n{says}\n")
+        smi.chmod(0o755)
+        with pytest.raises(Failed, match="nvidia-smi said"):
+            conftest.wait_for_card(locks=tmp_path / "a", limit=0)
+    smi.write_text("#!/bin/sh\necho 900\n")
+    assert conftest.card_free() == 900
 
 
 @pytest.mark.parametrize("args, alone, waits", [(["--gpu"], True, 1), (["--gpu"], False, 0), ([], True, 0)])
-def test_only_3d_tests_on_the_host_wait(monkeypatch, args, alone, waits):
-    calls = []
+def test_only_3d_tests_on_the_host_claim_and_let_go(monkeypatch, tmp_path, args, alone, waits):
+    claims = []
     monkeypatch.setattr(conftest, "GPU_ARGS", args)
-    monkeypatch.setattr(conftest, "wait_for_card", lambda: calls.append(1))
+    monkeypatch.setattr(conftest, "wait_for_card", lambda limit: claims.append(open(tmp_path / "c", "a")) or claims[-1])
     node = SimpleNamespace(get_closest_marker=lambda name: alone and name == "alone")
-    conftest.card_room.__wrapped__(SimpleNamespace(node=node))
-    assert len(calls) == waits
+    run = conftest.card_room.__wrapped__(SimpleNamespace(node=node))
+    next(run)
+    assert [c.closed for c in claims] == [False] * waits
+    run.close()  # what pytest does last, whatever the test did
+    assert all(c.closed for c in claims)
+
+
+def test_after_one_full_wait_the_next_tests_fail_fast(monkeypatch):
+    limits = []
+
+    def full(limit):
+        limits.append(limit)
+        pytest.fail("full")
+
+    monkeypatch.setattr(conftest, "GPU_ARGS", ["--gpu"])
+    monkeypatch.setattr(conftest, "wait_for_card", full)
+    monkeypatch.setattr(conftest, "card_gave_up", False)
+    for _ in range(2):
+        with pytest.raises(Failed):
+            next(conftest.card_room.__wrapped__(SimpleNamespace(node=SimpleNamespace(get_closest_marker=lambda n: True))))
+    assert limits == [conftest.CARD_WAIT, 5]

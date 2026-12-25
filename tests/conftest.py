@@ -388,47 +388,97 @@ def browser(_playwright):
 # tests waited their 30 s for G3D.ready and failed like a broken game (eerovil/agentdeck#6290).
 # A 3D test therefore waits here, before its page opens, until the card has room.
 CARD_ROOM = 500  # MiB free that a 3D test starts with; runs passed with 339 free at the least
+CARD_EACH = 100  # and this much more for each 3D test already running, whose use may not show yet
 CARD_WAIT = 600  # seconds, then the test fails and names the card
-CARD_LOCK = Path("/tmp") / f"ai-pelit-graphics-card-{os.getuid()}.lock"  # not TMPDIR: one file for all runs
+CARD_LOCKS = Path.home() / ".cache" / "ai-pelit" / "graphics-card"  # one place for every run on the host
+CARD_CLAIMS = 40  # more than a 6 GB card can admit
 
 
 def card_free() -> int | None:
-    """The graphics card's free memory in MiB, or None where there is no card to ask."""
+    """The graphics card's free memory in MiB; None on a machine without one. ValueError if it can't say."""
+    if not shutil.which("nvidia-smi"):
+        return None
     try:
         run = subprocess.run(["nvidia-smi", "--query-gpu=memory.free", "--format=csv,noheader,nounits"],
                              capture_output=True, text=True, timeout=10)
-        return int(run.stdout.split()[0])
-    except (OSError, subprocess.TimeoutExpired, ValueError, IndexError):
+    except (OSError, subprocess.TimeoutExpired) as e:
+        raise ValueError(f"nvidia-smi failed: {e}") from e
+    if run.returncode or not run.stdout.strip().isdigit():
+        raise ValueError(f"nvidia-smi said {(run.stdout + run.stderr).strip()[:200]!r}")
+    return int(run.stdout)
+
+
+def try_lock(path: Path):
+    """The open file, locked for as long as it stays open, or None when another test has it."""
+    held = open(path, "a")
+    try:
+        fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return held
+    except BlockingIOError:
+        held.close()
         return None
 
 
-def wait_for_card(free=card_free, lock=CARD_LOCK, limit=CARD_WAIT, settle=2.0) -> None:
-    """Waits until the graphics card has room for one more 3D test. One test at a time looks; a killed
-    run's lock goes with it."""
-    end = time.monotonic() + limit
-    with open(lock, "a") as held:
-        while True:
-            try:
-                fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                room = free()
-                if room is None or room >= CARD_ROOM:
-                    if room is not None and room < 2 * CARD_ROOM:
-                        time.sleep(settle)  # let this test's own use show before the next one looks
-                    return
-                seen = f"{room} MiB free, {CARD_ROOM} needed"
-            except BlockingIOError:
-                seen = "other 3D tests are waiting for it too"
-            if time.monotonic() >= end:
-                pytest.fail(f"The graphics card stayed full for {limit:.0f} s ({seen}). This is the host, "
-                            "not the game: see nvidia-smi.", pytrace=False)
-            time.sleep(0.5)
+def claim_card(free, locks: Path):
+    """(claim, None) when the card has room for one more 3D test, else (None, why not)."""
+    decision = try_lock(locks / "decision.lock")  # one test on the host decides at a time
+    if not decision:
+        return None, "another test was looking"
+    with decision:
+        try:
+            room = free()
+        except ValueError as e:
+            return None, str(e)
+        mine, running = None, 0
+        for n in range(CARD_CLAIMS):
+            held = try_lock(locks / f"{n}.lock")
+            if not held:
+                running += 1
+            elif mine:
+                held.close()
+            else:
+                mine = held
+        need = CARD_ROOM + CARD_EACH * running
+        if mine and (room is None or room >= need):
+            return mine, None
+        if mine:
+            mine.close()
+        return None, f"{room} MiB free, {need} needed with {running} other 3D tests running"
+
+
+def wait_for_card(free=card_free, locks=CARD_LOCKS, limit=CARD_WAIT):
+    """Waits until the graphics card has room for one more 3D test and returns its claim: close it when
+    the test ends. The locks of a killed run go with it."""
+    locks.mkdir(parents=True, exist_ok=True)
+    start = time.monotonic()
+    while True:
+        claim, why = claim_card(free, locks)
+        if claim:
+            return claim
+        if time.monotonic() - start >= limit:
+            pytest.fail(f"The graphics card had no room in {limit:.0f} s ({why}). This is the host, not the "
+                        "game: see nvidia-smi.", pytrace=False)
+        time.sleep(0.5)
+
+
+card_gave_up = False  # after one full wait, this worker's later tests ask for 5 s only, not 10 min each
 
 
 # For every test, not only those with a `context`: many 3D tests open their pages from `browser`.
 @pytest.fixture(autouse=True)
 def card_room(request):
-    if GPU_ARGS and request.node.get_closest_marker("alone"):
-        wait_for_card()
+    global card_gave_up
+    if not GPU_ARGS or not request.node.get_closest_marker("alone"):
+        yield
+        return
+    try:
+        claim = wait_for_card(limit=5 if card_gave_up else CARD_WAIT)
+    except pytest.fail.Exception:
+        card_gave_up = True
+        raise
+    card_gave_up = False
+    with claim:
+        yield
 
 
 @pytest.fixture
