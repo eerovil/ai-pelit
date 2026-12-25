@@ -182,6 +182,7 @@ function actButton(id, a) {
   el.disabled = !!a.off;
 }
 // A card: a title, paragraphs ({t, c}) and buttons ({label, fn, cls, off}); `grid` puts the buttons two to a row.
+let cardTimer = 0;
 function card(title, paras, buttons, grid) {
   const el = $('card');
   el.innerHTML = '';
@@ -198,6 +199,9 @@ function card(title, paras, buttons, grid) {
   el.appendChild(txt); el.appendChild(btns);
   show('panel', true);
   G.paused = true; G.card = '';
+  // v20 (#869): a phone that only watches cannot tap a card away, so it closes by itself.
+  clearTimeout(cardTimer);
+  if (R && R.watching) cardTimer = setTimeout(closeCard, 8000);
 }
 function closeCard() { show('panel', false); G.paused = false; G.card = ''; }
 function storyCard(key, then) {

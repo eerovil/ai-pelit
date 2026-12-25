@@ -359,6 +359,7 @@ function guestBegin() {
   Object.assign(crew, { x: 0.6, y: UP, dir: 1, suit: false, to: null, moving: false, climbing: false });
   enterRoom(true);
   show('menu', false); show('toast', false); G.toastT = 0;
+  if (R.watching) return;  // v20 (#869): how to play is for a player
   card('Mukana SISUssa', [
     { t: `SISU ja sen tallennus ovat huoneen tekijän (${nameOf(R.hostId)}). Sinä tulit auttamaan – omaan peliisi tämä ei koske.` },
     { t: 'Kävele huoneesta toiseen, pue puku ja sukella ilmalukosta. Ruorissa on yksi kerrallaan: kuka ehtii ensin.', c: 'msg' },

@@ -1267,6 +1267,13 @@ def test_a_phone_that_comes_to_watch_makes_nobody_let_go(site, browser):
     late.wait_for_function("AiPelitRooms.watching && G.s && G.mode !== 'wait' && G.s.crates[0].w === 'held'")
     late.wait_for_function(f"net.helm === '{me}'")
     host.wait_for_timeout(500)
+    # No card it could not tap away: not the greeting, and a story card closes by itself.
+    assert late.locator("#panel").is_hidden()
+    late.clock.install()
+    host.evaluate("story('ch2')")
+    late.locator("#panel").wait_for(state="visible")
+    late.clock.fast_forward(8100)
+    late.locator("#panel").wait_for(state="hidden")
     assert host.evaluate("[...new Set(modes)].sort()") == sorted({"held", me, aino.evaluate("G.mode")})
     assert aino.evaluate("!!myCrate()")
     assert host.errors == aino.errors == late.errors == []
