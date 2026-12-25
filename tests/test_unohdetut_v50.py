@@ -10,7 +10,7 @@ import pytest
 from conftest import ROOT, turn
 
 pytestmark = pytest.mark.alone
-URL = "games/unohdetut/v49/"
+URL = "games/unohdetut/v50/"
 KEY = "ai-pelit:unohdetut:"
 FINGER = """([t, id, x, y]) => document.getElementById('c').dispatchEvent(new PointerEvent(t,
   { pointerId: id, clientX: x, clientY: y, bubbles: true, pointerType: 'touch' }))"""
@@ -3011,10 +3011,19 @@ def test_spring_offer(site, context, tmp_path):
     for stage, expected in [('empty','Lyö lähdettä'), ('filled','💧2 · veneitä 4')]:
         if stage == 'filled':
             p.evaluate('spring({hit:true,hitPress:1})')
+            assert not task.is_visible()  # The swing is still active.
+            p.evaluate("""()=>{
+              for(let i=0;i<100 && game.heroes[0].path.danger;i++) WorldLink.tick({},.02);
+              spring({});
+            }""")
         p.screenshot(path=tmp_path/f'spring-{stage}.png')
         assert task.is_visible()
+        assert expected in task.inner_text()
+        assert 'Vettä lapsille' not in task.inner_text()
+        p.tap('#tasks')
         for word in [expected,'Vettä lapsille','Pisaranterä']:
-            assert word in task.inner_text()
+            assert word in p.inner_text('#journal')
+        p.tap('#resume')
         assert task.evaluate("""el=>{
           const r=el.getBoundingClientRect();
           return r.left>=0 && r.right<=innerWidth && r.top>=0 && r.bottom<=innerHeight &&
@@ -3868,7 +3877,10 @@ def test_growth_fire_and_jobs(page):
       window.HOLD=true;
       game.sword=true; Satchel.refresh(.1);
     }""")
-    assert 'Martta ja Lyyli' in page.inner_text('#tasks')
+    assert 'Sivutehtävät' not in page.inner_text('#tasks')
+    page.tap('#tasks')
+    assert all(name in page.inner_text('#journal') for name in ['Martta','Lyyli'])
+    page.tap('#resume')
     page.evaluate("""()=>{
       game.q=Q.HIRVI; game.foes=[]; game.shots=[]; msgT=0;
       const h=game.heroes[0];
@@ -4442,7 +4454,7 @@ def test_v47_confirmation_and_readable_time(page):
       if(ElkTrail.pulse) throw Error('turned away');
       h.z=mid(-34); h.move=1;
       snap(true,[burn,burn]);
-      if(msg!=='Risukko suli!' || ElkTrail.hold!==4) throw Error('missing live opening');
+      if(msg!=='Risukko suli!') throw Error('missing live opening');
       const root={userData:{pass:Land.passes[0]},children:[]};
       const draw=cx.fillText, cast=buttons().find(b=>b.id==='cast');
       let noticeY=Infinity;
@@ -4460,16 +4472,16 @@ def test_v47_confirmation_and_readable_time(page):
       ElkTrail.show(root,true);
       if(root.visible) throw Error('late fold');
       msgT=0; snap(true,[burn]);
-      if(msgT || ElkTrail.hold>3.61) throw Error('replay');
+      if(msgT || Math.abs(Satchel.remainingTask-3.6)>1e-6) throw Error('replay');
       $('treasure').hidden=false;
       for(let i=0;i<50;i++) hud(.1);
       $('treasure').hidden=true;
       for(let i=0;i<35;i++) hud(.1);
-      if(ElkTrail.hold<=0 || msgT) throw Error('lost reading time');
+      if(Satchel.remainingTask<=0 || msgT) throw Error('lost reading time');
       hud(.1); hud(.1);
-      if(ElkTrail.hold || msg!==AREAS.korpi.name || !msgT) throw Error('missing deferred title '+msg);
+      if(Satchel.remainingTask || msg!==AREAS.korpi.name || !msgT) throw Error('missing deferred title '+msg);
       msgT=0; hud(.1); ElkTrail.reset(); snap(true,[burn]); hud(.1);
-      if(msgT || ElkTrail.hold) throw Error('rejoined');
+      if(msgT || Satchel.remainingTask) throw Error('rejoined');
       game.seek=0;
       if(ElkTrail.objective(game)) throw Error('errand');
       delete game.seek; game.q++;
@@ -4663,3 +4675,98 @@ def test_bag_input_before_immediate_choice_and_no_heartbeat(site, context):
     }""")
     assert result == [False, True, 'Takaisin: Miekka', 0, False, False]
     assert not page.errors
+
+
+def test_v50_thumb_warnings_and_quiet_time(page):
+    page.set_viewport_size(dict(width=360,height=640))
+    start(page)
+    page.evaluate("""()=>{
+      window.HOLD=true; resize();
+      const h=game.heroes[0];
+      Object.assign(game,{q:Q.HIRVI,sword:true,open:true,fire:true,shots:[],foes:[]});
+      h.path.danger=false; msgT=0;
+      const paint=n=>{for(let i=0;i<n;i++) hud(.1,true)};
+      paint(41);
+      const slim=()=>$('tasks').classList.contains('slim');
+      if(!slim()) throw Error('repeated task');
+      const p=G3D.project, hit=buttons()[0];
+      G3D.project=(x,y,z)=>x===h.x?[180,270]:[hit.x+x-h.x,hit.y];
+      try {
+        game.foes=[1,2].map(i=>Object.assign(newFoe('susi',h.x+i,h.z),
+          {life:i,awake:true,st:'act',t:.2}));
+        const hiddenWolves=G3D.project;
+        G3D.project=x=>x===h.x?[180,270]:[x===h.x+1?159:201,143];
+        for(const f of game.foes) f.st='wind';
+        const [left,right]=FightView.markers(h).marks;
+        if(!right || Math.hypot(left.x-right.x,left.y-right.y)<34 ||
+           [left,right].some(m=>Math.hypot(m.x-180,m.y-270)>100))
+          throw Error('crowded wind-up left the hero');
+        G3D.project=hiddenWolves;
+        for(const f of game.foes) f.st='act';
+        const first=FightView.markers(h), [a,b]=first.marks;
+        if(first.dodge || !b || Math.hypot(a.x-b.x,a.y-b.y)<34 ||
+           Math.max(a.y,b.y)>=H*.75) throw Error('covered leap');
+        game.foes.reverse();
+        if(JSON.stringify(first)!==JSON.stringify(FightView.markers(h))) throw Error('unstable');
+        game.foes.pop();
+        Object.assign(game.foes[0],{kind:'hirvi',st:'stun'});
+        if(!FightView.markers(h).marks[0].star) throw Error('missing elk');
+        game.foes[0].z=h.z+18;
+        for(const [sx,sy] of [[180,-30],[180,700],[180,-30],[400,270]]) {
+          G3D.project=x=>x===h.x?[180,270]:[sx,sy];
+          const m=FightView.markers(h).marks[0];
+          if(!m?.star || (sy<0 && m.y>=270) || (sy>H && m.y<=270) ||
+             (sx>W && (m.x<=180 || Math.abs(m.y-sy)>8)) ||
+             Math.abs(m.angle-Math.atan2(sy-m.y,sx-m.x))>.01) throw Error('wrong elk edge');
+        }
+        paint(1);
+        if($('tasks').hidden || Satchel.counts) throw Error('boss priority');
+      } finally { G3D.project=p; }
+      game.foes=[]; h.path.danger=true;
+      game.q=Q.ILPO; paint(1); game.q=Q.LOPPU; paint(1);
+      h.path.danger=false; paint(19);
+      if(Satchel.counts || slim()) throw Error('early counts or lost task');
+      h.path.danger=true; paint(1);
+      if(!slim()) throw Error('combat');
+      h.path.danger=false; paint(19);
+      if(Satchel.counts) throw Error('interrupted calm');
+      paint(1);
+      if(!Satchel.counts || slim() || !$('tasks').textContent.includes('hankaimet')) throw Error('restore');
+      paint(1);
+      if(!slim() || FightView.markers(h).marks.length) throw Error('expiry');
+      h.path.danger=true; paint(1);
+      h.path.danger=false; paint(19);
+      $('network').hidden=false; paint(30);
+      $('network').hidden=true; paint(19);
+      if(Satchel.counts || !slim()) throw Error('reconnect carried calm or replayed task');
+      paint(1);
+      if(!Satchel.counts) throw Error('counts missing after reconnect');
+    }""")
+
+
+def test_v50_camera_lanes_and_surviving_dart(page):
+    start(page)
+    page.evaluate("""()=>{
+      window.HOLD=true;
+      const h=game.heroes[0];
+      Object.assign(game,{q:Q.HIRVI,sword:true,open:true,fire:true,shots:[],foes:[]});
+      const draw=()=>{
+        G3D.draw(game,.016,performance.now());
+        if(Math.abs(G3D.project(h.x,0,h.z)[1]/H-.42)>.005) throw Error('feet');
+        return G3D.motion();
+      };
+      game.generation++;
+      draw();
+      game.foes=[-1,1].map(side=>Object.assign(newFoe('susi',h.x+side,h.z+2),
+        {awake:true,st:'wind',t:.2,t0:.5,dx:-side*.6,dz:-.8}));
+      if(draw().edged!==2) throw Error('crossing');
+      game.foes[0].st='rest';
+      if(draw().edged!==1) throw Error('stale edge');
+      game.foes=[];
+      const s={x:h.x+1,z:h.z-2,dx:1,dz:0,v:6.5,t:.8};
+      game.shots=[s];
+      const [[x,z,a]]=draw().darts;
+      if(x!==s.x || z!==s.z || a!==Math.PI/2 || s.t!==.8 || s.v!==6.5) throw Error('dart drift');
+      game.shots=[{...s,mine:true}];
+      if(draw().darts.length) throw Error('friendly fire');
+    }""")
