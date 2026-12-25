@@ -10,7 +10,7 @@ import pytest
 from conftest import ROOT, turn
 
 pytestmark = pytest.mark.alone
-URL = "games/unohdetut/v39/"
+URL = "games/unohdetut/v40/"
 KEY = "ai-pelit:unohdetut:"
 FINGER = """([t, id, x, y]) => document.getElementById('c').dispatchEvent(new PointerEvent(t,
   { pointerId: id, clientX: x, clientY: y, bubbles: true, pointerType: 'touch' }))"""
@@ -106,6 +106,10 @@ function brain(g, o = {}) {
   const f = foes[0];
   if (f) {
     const d = far(f) - KIND[f.kind].r, boss = KIND[f.kind].boss;
+    // The new route to the lake changes which shore Turso hits. Follow
+    // the charge after he passes, so we reach him during the short stun.
+    if (f.kind==='turso' && f.st==='act' && (h.x-f.x)*f.dx+(h.z-f.z)*f.dz<0)
+      return toward(g,h,f.x,f.z);
     if (boss && !KIND[f.kind].exposed && f.st !== 'stun' && o.dodge !== false) return d < 5 ? { mx: (h.x - f.x) / (d || 1), mz: (h.z - f.z) / (d || 1) } : { mx: 0, mz: 0 };
     return Object.assign(d > 1.4 ? toward(g, h, f.x, f.z) : { mx: 0, mz: 0 }, { hit: d < 1.9, cast: g.chapter!==4 && g.fire && (boss ? f.st === 'stun' : d > 2 && d < 7) });
   }
@@ -529,7 +533,7 @@ def test_a3_idle_and_a7_update(site,context):
     }""")
     assert 'Maailmaa päivitetään' in p.inner_text('#network')
     p.evaluate('retryWorld()')
-    assert p.evaluate('sent.at(-1)')=={'v':24,'seq':1,'probe':True}
+    assert p.evaluate('sent.at(-1)')=={'v':25,'seq':1,'probe':True}
     p.evaluate('advanceTime();ws.onclose({code:4002})')
     assert "Päivitä" in p.inner_text('#network')
     assert not p.errors
@@ -568,7 +572,7 @@ def test_reconnect_during_smith_dialogue_never_grants_local_sword(site, context)
     assert p.is_hidden('#ai-pelit-back')
     p.evaluate("ws.onclose({code:1006})")
     assert p.is_visible('#ai-pelit-back')
-    p.wait_for_function('sent.filter(m=>m.v===24).length===2')
+    p.wait_for_function('sent.filter(m=>m.v===25).length===2')
     assert p.evaluate("sent.at(-1).talk===null && mode==='play' && $('talk').hidden")
     p.evaluate("""() => {
       reply(); startTalk('paja');
@@ -658,7 +662,7 @@ def test_v3_one_choice_waits_for_its_own_reply(site, context):
     }""")
     p.tap('#go')
     p.wait_for_function('window.sent.length===1')
-    assert p.evaluate('sent[0].v===24 && !sent[0].save.path')
+    assert p.evaluate('sent[0].v===25 && !sent[0].save.path')
     p.evaluate('reply()')
     p.tap('#points')
     p.tap('[data-act="stat0"]')
@@ -2381,8 +2385,8 @@ def test_save_never_sent_to_older_worker(site,context,chapter,ceiling):
     }""")
     p.tap('#go')
     p.wait_for_function('sent.length===1')
-    p.evaluate("through=>ws.onmessage({data:JSON.stringify({version:24,sampo:true,through})})",ceiling)
-    assert p.evaluate("[reason,sent]")==[4002,[{"v":24,"probe":True,"seq":1,"sampo":True,"through":13}]]
+    p.evaluate("through=>ws.onmessage({data:JSON.stringify({version:25,sampo:true,through})})",ceiling)
+    assert p.evaluate("[reason,sent]")==[4002,[{"v":25,"probe":True,"seq":1,"sampo":True,"through":13}]]
     assert not p.errors
 
 @pytest.mark.parametrize("width,height", [(360,740),(740,360)])
@@ -3520,3 +3524,30 @@ def test_spruce_path_and_impact(page):
     assert 0 < result['back']['visibility'] < result['wind']['visibility']
     assert result['reset']['visibility'] == 1
     assert result['distant']['visibility'] == 1
+
+
+def test_v40_foreground_restores_after_friend_and_warning(page):
+    start(page)
+    result = page.evaluate("""()=>{
+      window.HOLD=true;
+      const h=game.heroes[0], draw=()=>{G3D.draw(game,.03,performance.now()); return G3D.motion().winter.cut};
+      Object.assign(game,{sword:true,open:true,q:6,others:[],foes:[]});
+      Object.assign(h,{x:mid(8),z:mid(-5),move:1});
+      game.generation++;
+      for(let i=0;i<8;i++) draw();
+      const alone=draw(), friend={...h,x:mid(7),z:mid(-8),id:'ally',outfit:'haalari',sword:true};
+      game.others=[friend];
+      const together=draw();
+      game.others=[];
+      const clear=draw();
+      const wolf=newFoe('susi',friend.x,friend.z-4);
+      game.foes=[wolf];
+      const before=draw();
+      Object.assign(wolf,{awake:true,st:'wind',t:.5,t0:.5});
+      const warning=draw();
+      game.foes=[];
+      return {alone,together,clear,before,warning,after:draw()};
+    }""")
+    assert result['together'] > result['alone']
+    assert result['warning'] > result['before']
+    assert result['after'] == result['clear'] == result['alone']

@@ -339,3 +339,125 @@ test('First forest wolf cannot follow or hit either hero in Hiljala',()=>{
   assert.equal(f.awake,false);
   assert.ok(f.z<=f.z0+.5);
 });
+
+test('v40 restores the old rest at the nearest edge and walks around the grove',()=>{
+  const {join,w,data,save}=setup();
+  const rest={area:'metsa',x:10*CELL-.1,z:mid(29)};
+  const before=join('old');
+  const row=data.get('reward:old');
+  row.stats.rest=rest;
+  const p=join('old',save.rest,24);
+  assert.equal(Land.tile(7,-6),'#');
+  assert.ok(Math.abs(p.h.x-(8*CELL+HERO.r))<.001);
+  assert.equal(p.h.z,mid(-6));
+  assert.equal(p.g.rev,before.g.rev);
+  assert.deepEqual(pack(unpack(pack(p.g))).rest,p.g.rest);
+  assert.equal(join('bad',{area:'metsa',x:0,z:0}),null);
+  const a=w.places.maa;
+  at(p,mid(8),mid(-6));
+  const f=newFoe('susi',mid(5),mid(-6));
+  a.heroes=[p.h]; a.foes=[f];
+  let hit=false;
+  for(let i=0;i<240;i++) {
+    stepFoe(a,f,1/60);
+    assert.ok(fits(a,f.x,f.z,.4));
+    if(f.st==='wind') { hit=true; break; }
+  }
+  assert.ok(hit);
+});
+
+test('v40 keeps every surviving outdoor tile connected and the main fights wide',()=>{
+  const {join}=setup(),p=join('walk');
+  for(let n=2;n<=13;n++) Chapters.get(n);
+  function flood(state,prior) {
+    const g={...p.g,ground:null,...state,prior};
+    const q=[[4,11]],seen=new Set();
+    for(const [x,z] of q) {
+      const key=x+','+z;
+      if(seen.has(key) || !fits(g,mid(x),mid(z),HERO.r)) continue;
+      seen.add(key);
+      if(Land.tile(x,z)!=='G') q.push([x+1,z],[x-1,z],[x,z+1],[x,z-1]);
+    }
+    return seen;
+  }
+  for(const state of [{sword:false,open:false},{open:false},{},{chapter:2,q:0},{chapter:2,q:2},{chapter:13,q:6}]) {
+    const old=flood(state,true),now=flood(state,false);
+    for(const [x,z] of Land.groves) {
+      assert.equal(Land.tile(x,z),'#');
+      assert.equal(Land.region(x,z),'metsa');
+      if(state.sword!==false) assert.ok(old.delete(x+','+z),[x,z].join());
+    }
+    assert.deepEqual(now,old);
+  }
+  for(const [x,z] of Land.groves) {
+    const rest={area:'metsa',x:mid(x+2),z:mid(z+35)};
+    const g=unpack({...pack(p.g),rest});
+    if(!'.,'.includes(AREAS.metsa.map[z+35]?.[x+2]??'#')) { assert.equal(g,null); continue; }
+    assert.ok(g && fits(g,g.heroes[0].x,g.heroes[0].z,HERO.r),[x,z].join());
+    Land.enterWorld(g);
+    assert.ok(fits(g,g.heroes[0].x,g.heroes[0].z,HERO.r));
+  }
+  const g={...p.g,ground:null};
+  for(let z=-30;z<=-1;z++) {
+    const x=z>=-13 && z<=-10?7:8;
+    assert.ok(fits(g,mid(x)+.4,mid(z),1.6),z+'');
+  }
+  for(let x=1;x<8;x++) assert.ok(fits(g,mid(x),mid(-15),1.4));
+  at(p,mid(6),mid(-7));
+  const goal={x:mid(8),z:mid(-7)};
+  const turn=Land.guide(g,goal);
+  assert.ok(turn && (turn.x<p.h.x || turn.z!==goal.z));
+});
+
+test('v40 restart recomputes a blocked rest until a normal save commits it once',()=>{
+  const {join,w,data,save}=setup();
+  join('camp',save.rest,25);
+  const old=data.get('reward:camp');
+  old.stats.rest={area:'metsa',x:mid(9),z:mid(29)};
+  const stale=structuredClone(old.stats);
+  let writes=0;
+  const storage={get:w.storage.get,put(k,v){writes++; w.storage.put(k,v)}};
+  const restart=()=>{
+    const world=new SharedWorld(storage);
+    const p=world.join('camp',stale,'Testi','haalari',25);
+    const {save}=world.snapshot(p);
+    assert.deepEqual(save.rest,p.g.rest);
+    assert.notDeepEqual(save.rest,stale.rest);
+    return {world,p,save};
+  };
+  const first=restart(),again=restart();
+  assert.deepEqual(first.save,again.save);
+  assert.equal(writes,0);
+  assert.deepEqual(old.stats,stale);
+  again.world.change(again.p,()=>true);
+  const later=restart();
+  assert.equal(writes,1);
+  assert.equal(later.save.rev,old.rev+1);
+  assert.deepEqual(later.save.rest,first.save.rest);
+  assert.deepEqual(later.p.h.path,old.stats.path);
+});
+
+test('v40 forest enemies can attack and return around either end of the grove',()=>{
+  // The detour past the gate spruce crosses the village row before turning north.
+  const {w,join}=setup(),p=join('gate'),a=w.places.maa;
+  at(p,7.5*CELL,-.8*CELL);
+  const f=newFoe('kanto',5.4*CELL,-CELL);
+  a.heroes=[p.h]; a.foes=[f];
+  for(let i=0;i<900 && f.st!=='wind';i++) stepFoe(a,f,1/60);
+  assert.equal(f.st,'wind','kanto at the village gate');
+
+  for(const kind of ['susi','kanto','halla']) for(const side of [1,-1]) {
+    const {w,join}=setup(),p=join('walk');
+    const a=w.places.maa;
+    at(p,mid(7+side),mid(-7));
+    const f=newFoe(kind,mid(7-side),mid(-7));
+    a.heroes=[p.h]; a.foes=[f];
+    for(let i=0;i<720 && f.st!=='wind';i++) stepFoe(a,f,1/60);
+    assert.equal(f.st,'wind',kind+side);
+    Object.assign(f,{x:p.h.x,z:p.h.z,st:'home',t:0});
+    at(p,mid(17),mid(-11));
+    for(let i=0;i<719 && f.st==='home';i++) stepFoe(a,f,1/60);
+    assert.equal(f.st,'idle',kind+side);
+    assert.equal(f.x,f.x0);
+  }
+});
