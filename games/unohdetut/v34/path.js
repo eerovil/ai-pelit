@@ -296,6 +296,7 @@ const Saga = (() => {
       const j=job(e,b,h.lvl);
       if(j.legacy || j.q===4 || !near(g,j.target)) continue;
       if((j.target.answer?'answer':!!j.target.glow)!==cast) continue;
+      if(j.doing && j.target.volume && !j.target.volume.includes(Chapters.noise(h))) continue;
       const automatic=cast || j.doing && e.type==='tracks';
       const choices=j.q===3 && e.choices;
       const choice=choices?choices.findIndex((_,i)=>action===j.action+':'+i):-1;
@@ -343,6 +344,8 @@ const Saga = (() => {
       const v=verdicts?.[i];
       if(b.quests[i]===4 ? !Number.isInteger(v) || !choices[v] : v!==undefined) return false;
     }
+    // Forest errands never used the legacy proximity-only stages.
+    for(const i of [36,37]) if(b.quests[i]>0 && b.quests[i]<4 && !b.jobs?.[i]) return false;
     if(b.jobs===undefined) return true;
     if(!b.jobs || typeof b.jobs!=='object' || Array.isArray(b.jobs)) return false;
     return Object.entries(b.jobs).every(([key,v])=>{

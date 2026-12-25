@@ -155,6 +155,7 @@ function stepHero(g, h, inp, dt) {
   if(inp.cancel) h.draw=0;
   if (inp.hit && g.sword && !h.draw && h.recovery<1e-9 && h.swing <= 0.08+1e-9) {
     h.attack={kind,fx:Saga.effect(b,0),damage:h.damage,reach:b.skills[1],range:b.skills[4]};
+    if(g.forestCycle) h.attack.cycle=g.forestCycle;
     h.draw=kind===2?.26:0;
     h.recovery=kind===3?.48:kind===2?.26:0;
     h.combo = kind===1 && h.comboT > 0 ? (h.combo + 1) % 3 : 0;
@@ -204,7 +205,9 @@ function stepHero(g, h, inp, dt) {
     if(!h.draw) h.swing -= dt;
     if (!h.did && h.swing <= HERO.hit - 0.1) { h.did = true; if (!g.predict || h.attack.kind>=2) strike(g, h); }
   } else if (m > 0.1) h.a = Math.atan2(mx, mz);
+  const x=h.x,z=h.z;
   walk(g, h, mx * speed * slow * dt, mz * speed * slow * dt, HERO.r);
+  if(g.chapter===13 && x===h.x && z===h.z && Land.here(g)==='13:lehto') h.move=0;
 }
 function nearFoe(g, h, far) {
   let best = null;
@@ -215,7 +218,7 @@ function strike(g, h) {
   const {kind,damage,reach,range,full,fx}=h.attack;
   if (kind>=2) {
     const bow=kind===2, v=bow?17:12;
-    g.shots.push({mine:true,cue:h.swingId,type:kind,owner:h.id,step:g.q,x:h.x,z:h.z,
+    g.shots.push({mine:true,cycle:h.attack.cycle,cue:h.swingId,type:kind,owner:h.id,step:g.q,x:h.x,z:h.z,
       dx:Math.sin(h.a),dz:Math.cos(h.a),v,t:(bow?9+.5*range:7)/v,
       fx,ice:fx===5?2:0,radius:bow?0:fx===6?2.5:1,dmg:damage*Saga.multiplier(kind,full),distance:0});
     return;

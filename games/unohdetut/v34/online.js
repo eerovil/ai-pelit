@@ -198,7 +198,7 @@ const WorldLink = (() => {
     for (const key of ['mx','mz']) out[key]=Math.round((inp[key]||0)*20)/20;
     // Tiny changes either side of one quantisation boundary can otherwise
     // send ten corrections a second on a straight glide. Predict what we send.
-    if((game.chapter>=4 && game.chapter<=8 || game.chapter===11 && Land.here(game)==='11:selka' || game.chapter===12 && Land.here(game)==='12:aamu') && Math.hypot(out.mx,out.mz)>.8 &&
+    if((game.chapter>=4 && game.chapter<=8 || game.chapter===11 && Land.here(game)==='11:selka' || game.chapter===13 && Land.here(game)==='13:lehto' || game.chapter===12 && Land.here(game)==='12:aamu') && Math.hypot(out.mx,out.mz)>.8 &&
        Math.hypot(out.mx-previousInput.mx,out.mz-previousInput.mz)<.08) {
       out.mx=previousInput.mx; out.mz=previousInput.mz;
     }
@@ -225,7 +225,7 @@ const WorldLink = (() => {
   }
   function reconcile(s,reset) {
     const h=game.heroes[0], at=stamps.get(s.seq);
-    delete h.caught; delete h.tow; delete h.bundle; delete h.water; delete h.cut;
+    delete h.forest; delete h.caught; delete h.tow; delete h.bundle; delete h.water; delete h.cut;
     if (reset || !synced || !Number.isFinite(s.age)) {
       Object.assign(h,s.hero);
       if (reset) { resetPrediction(); stamps.set(seq,game.t); }
@@ -272,6 +272,7 @@ const WorldLink = (() => {
     const view={...game,foes:aim,predict:true,shots,fx:[]};
     const lake=game.chapter===11 && Land.here(game)==='11:selka' && Chapters.get(11);
     if(game.chapter===12 && Land.here(game)==='12:aamu') view.catchTarget=Chapters.get(12).strikeTarget(game);
+    if(game.chapter===13 && Land.here(game)==='13:lehto') view.catchTarget=Chapters.get(13).strikeTarget(game);
     if(lake && lake.steps[game.q]?.action==='h') view.catchTarget=lake.course(game.lakeTime);
     return view;
   }

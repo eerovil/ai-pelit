@@ -28,6 +28,7 @@ window.THREE_LIB.then(T => {
   }
   const layer = (m, n) => gfx ? gfx.layer(m, n) : m;
   const LOOK = {
+    lehto:{fog:'#225754',sky:'#cfede4',low:'#8f8285',sun:'#ffda90',s:1.75,h:1.52,snow:'#548669',path:'#bbaa63'},
     dawn:{fog:'#201735',sky:'#7b94dd',low:'#723271',sun:'#ff916a',s:.75,h:.9,snow:'#b2c4dc',path:'#e5b683'},
     lake:{fog:'#225081',sky:'#ffb38a',low:'#493478',sun:'#ffe8be',s:1.55,h:1.6,snow:'#20568a',path:'#f7c391'},
     moon:{fog:'#151939',sky:'#a6e2ff',low:'#544187',sun:'#b9ccff',s:1.55,h:1.6,snow:'#434a67',path:'#a59ba7'},
@@ -43,7 +44,7 @@ window.THREE_LIB.then(T => {
     korpi: { fog: '#4a5470', sky: '#c3cbe6', low: '#6a7690', sun: '#dfe0ff', s: 1.5, h: 1.45, snow: '#a9b6c6', path: '#6b6660' },
   };
 
-  const terrainLooks={3:LOOK.pohjola,4:LOOK.tuonela,5:LOOK.sampo,6:LOOK.salt,7:LOOK.gold,8:LOOK.lid,9:LOOK.dusk,10:LOOK.moon,11:LOOK.lake,12:LOOK.dawn};
+  const terrainLooks={3:LOOK.pohjola,4:LOOK.tuonela,5:LOOK.sampo,6:LOOK.salt,7:LOOK.gold,8:LOOK.lid,9:LOOK.dusk,10:LOOK.moon,11:LOOK.lake,12:LOOK.dawn,13:LOOK.lehto};
 
   // ---- Shapes joined into one with their colours baked in: one draw call for a tree or a wolf ----
   const lam = o => new T.MeshLambertMaterial(Object.assign({ vertexColors: true }, o)), solid = lam();
@@ -129,7 +130,7 @@ window.THREE_LIB.then(T => {
     }
     // On fast ice a whole row appears at once. Build its distant blocks
     // over successive frames, keeping the centre and full restores synchronous.
-    const stagger=outdoor && chunks.size>=6 && chunks.has(keys[4]) && Land.here(g)==='12:aamu';
+    const stagger=outdoor && chunks.size>=6 && chunks.has(keys[4]) && ['12:aamu','13:lehto'].includes(Land.here(g));
     for(const key of keys) if(!chunks.has(key)) {
       // Several snapshots can arrive before one draw. Only the draw builds the next block.
       if(stagger && prepare) break;
@@ -303,7 +304,7 @@ window.THREE_LIB.then(T => {
         const chapter=Land.chapter(zone);
         const look=terrainLooks[chapter];
         palettes.set(zone,{
-          lake:chapter===11 || chapter===12, flat:zone==='3:maki', dead:chapter===4,
+          grove:chapter===13,lake:chapter===11 || chapter===12, flat:zone==='3:maki', dead:chapter===4,
           snow:new T.Color(look?.snow || (zone.includes(':')?'#96cacc':LOOK[zone].snow)),
           path:new T.Color(look?.path || L.path),
           ice:new T.Color(chapter===6?'#08728a':chapter===4?'#291d4b':chapter===3?'#0c1735':'#174667')
@@ -332,6 +333,7 @@ window.THREE_LIB.then(T => {
       }
       const n = hash(Math.round(x * 3), Math.round(z * 3));
       C.copy(snow).lerp(path, a / 4 * (0.65 + n * 0.35)).lerp(ice, b / 4).lerp(moss, t / 4 * 0.45).multiplyScalar(0.93 + n * 0.09);
+      if(palette?.grove) C.multiplyScalar(.94+.12*Math.sin(z*.39+x*.52)+.1*Math.sin(z*.21-x*.44));
       if(frozen) {
         const frost=Math.pow(.5+.5*Math.sin(x*2+Math.sin(z*1.6)+z*3),9);
         if(palette?.lake) {
@@ -351,6 +353,17 @@ window.THREE_LIB.then(T => {
     const spots = {};
     for (let cz = block?z0:-2; cz < z0+nz+(block?0:3); cz++) for (let cx = block?x0:-3; cx < x0+nx+(block?0:3); cx++) {
       const l = letterAt(id, cx, cz);
+      if(block && cz<-604 && l==='.' && Land.chapter(Land.region(cx,cz))===13) {
+        const r=hash(cx,cz);
+        if(r>(pr<=.75?.85:.57)) {
+          GEO.fern??=join([
+            ...Array.from({length:6},(_,i)=>[cone,['#aad259','#569945','#316f46'][i%3],
+              Math.cos(i)*.27,.23,Math.sin(i)*.27,.15,.98,.14,0,-i,-1.06]),
+            [rod,'#f1cea0',.7,.16,.28,.09,.38,.09],[cone,'#ed5c2e',.7,.44,.28,.31,.25,.31],
+            [cone,'#f8bc54',.55,.18,.59,.22,.21,.22]]);
+          (spots.fern||=[]).push([mid(cx)+hash(cz,cx),mid(cz)+Math.sin(cx),.6+hash(cz,cx)*.6,r*13]);
+        }
+      }
       if(block && cz<-524 && Land.chapter(Land.region(cx,cz))===12) {
         const r=hash(cx,cz);
         if(l==='.' && r>.59) (spots.reeds||=[]).push([mid(cx),mid(cz),.28+hash(cz,cx)*.38,r*6]);
@@ -1189,6 +1202,91 @@ window.THREE_LIB.then(T => {
     }
     if(s.action!=='hush' && s.action!=='roll') light(goal.x,.7,goal.z,100);
   }
+  let grove;
+  function forest(g,h,t,region,light) {
+    if(grove) for(const m of grove.shown) m.visible=false;
+    const approach=region==='12:aamu' && g.sun;
+    if(approach) light(mid(51),1,mid(-604),95);
+    // Prepare the sound rings while the crossing beacon is visible.
+    if(region!=='13:lehto' && !(approach && h.z<mid(-590))) return;
+    if(!grove) {
+      const mesh=parts=>pool(1,()=>new T.Mesh(join(parts),solid))[0];
+      const ring=()=>pool(1,()=>flat(lightEdge,'white',1))[0];
+      const pair=f=>[-1,1].flatMap(f);
+      // Each prop is built on its first scene. In particular the den is
+      // hundreds of metres away when the player first crosses the border.
+      const models={
+        body:()=>mesh([[ball,'#51312d',0,1.1,0,3.8,1.95,2.1],
+          ...pair(d=>[[ball,'#372126',2.4*d,.55,1.4,.84,.59,1.4],
+            ...[-1,0,1].map(i=>[cone,'#edc484',2.4*d+i*.38,.48,2.77,.16,.66,.16,1.4])])]),
+        face:()=>mesh([[ball,'#814630',0,0,0,1.85,1.55,1.3],
+          ...pair(d=>[[ball,'#55302b',d*1.35,1.03,0,.62,.65,.41],[ball,'#bd7153',d*1.35,1.03,.22,.37,.43,.3],
+            [ball,'#341f24',d*.77,.36,1.09,.34,.075,.09]]),
+          [ball,'#e1a868',0,-.22,1.23,.99,.74,.72],[ball,'#291c24',0,.12,1.81,.49,.28,.26]]),
+        eyes:()=>mesh(pair(d=>[[ball,'#ffcb60',d*.77,.36,1.1,.23,.26,.16],[ball,'#311620',d*.77,.34,1.23,.13,.2,.08]])),
+        stump:()=>mesh([[rod,'#6d4032',0,.42,0,1.07,.86,1.07],[rod,'#ffc177',0,.88,0,.94,.06,.94],
+          ...Array.from({length:5},(_,i)=>[box,'#773429',i*.24-.5,.93,0,.09,.04,1,0,.19])]),
+        ear:()=>mesh([[rod,'#783825',0,.86,0,.78,1.75,.78],[ball,'#ebb354',0,2,0,1,1.37,.64],
+          [ball,'#783825',0,2,.37,.67,1,.45],[ball,'#ffdf89',.2,1.76,.7,.42,.55,.24]]),
+        bird:()=>mesh([[ball,'#19679a',0,0,0,.66,.54,1],[ball,'#46c7ea',0,.55,.49,.58],
+          [cone,'#ffb32a',0,.52,1.22,.24,.68,.23,1.57],
+          ...pair(d=>[[ball,'#142144',d*.31,.72,.95,.1],[ball,'#367bc0',d*.84,.24,0,.76,.14,.53,0,0,d*.52]])]),
+        axe:()=>mesh([[rod,'#502343',0,0,0,.15,3,.15],[box,'#e3efff',.48,.93,0,1.25,.78,.36],
+          [box,'#70acde',1.14,.93,0,.33,1.34,.44]]),
+        jaws:()=>mesh(pair(d=>Array.from({length:7},(_,i)=>[cone,'#ffe5bf',.49*(i-3),.4,d*(1.6-.13*(i-3)**2),.2,.95,.21]))),
+        feather:()=>mesh([[ball,'#7aeaff',0,0,0,.36,1,.12,0,0,-.48],[box,'#ffffff',0,-.3,.12,.07,1.95,.07,0,0,-.48]]),
+      };
+      grove={shown:new Set(),rim:ring(),other:ring(),wave:ring(),pulse:ring()};
+      for(const [key,build] of Object.entries(models)) {
+        let model;
+        Object.defineProperty(grove,key,{get:()=>model??=build()});
+      }
+    }
+    if(approach) return;
+    const a=grove,c=Chapters.get(13),s=c.scene(g),v=h.forest||{};
+    function show(m,{x,z},y) {
+      a.shown.add(m);
+      m.visible=true;
+      m.position.set(x,y,z);
+    }
+    function circle(m,p,r,color) {
+      show(m,p,.13);
+      m.scale.setScalar(r/3);
+      m.material.color.set(color);
+    }
+    const stump=c.point([35,6]),den={x:stump.x,z:stump.z-4};
+    if(Math.hypot(den.x-h.x,den.z-h.z)<36) {
+      const awake=g.chapter>13 || g.q===c.last;
+      const rise=(awake?2.45:1.04)+.09*Math.sin(t*2);
+      show(a.body,den,0);
+      show(a.face,{x:den.x,z:den.z+1.6},rise);
+      a.face.rotation.x=awake?-.43:.15;
+      if(awake) {show(a.eyes,a.face.position,rise);a.eyes.rotation.x=a.face.rotation.x;}
+      show(a.stump,stump,0);
+    }
+    const volume=Chapters.noise(h);
+    if(volume) circle(a.wave,h,.6+(t*1.8%1)*volume,volume===1?'#96faff':'#ffc854');
+    if(!s) return;
+    for(const [i,p] of c.next(g).entries()) {
+      const danger=v.phase==='rush',blue=v.phase==='open' || p.act==='s' || p.act==='pass';
+      circle(i?a.other:a.rim,p,danger?v.radius:2.08,danger || p.act==='d'?'#ff4339':blue?'#68faff':'#ffe267');
+      if(p.act==='e') {
+        const left=Math.max(0,v.until-g.lakeTime);
+        show(a.axe,p,danger?1+left*1.6:blue?.38:2+.2*Math.sin(t*3));
+        a.axe.rotation.z=blue?1.6:danger?-1.4+left:.45;
+        if(danger) circle(a.pulse,p,v.radius*Math.min(1,left/v.delay),'#ff9983');
+      } else if(p.act==='d') show(a.jaws,p,0);
+      else if(p.act==='s') show(a.feather,p,1.4+.22*Math.sin(t*4));
+      else if(p.act==='h') show(a.stump,p,0);
+      else if(s.gate) {
+        const ear={x:p.x,z:p.z-2.65},source=v.source || (v.open?s.bird:h);
+        show(a.ear,ear,0);
+        a.ear.rotation.y=Math.atan2(source.x-ear.x,source.z-ear.z);
+        show(a.bird,s.bird,1.4+.3*Math.sin(t*6));
+        if(v.open || v.alert) circle(a.pulse,source,1+t*3%3,v.open?'#84ff95':'#ff5949');
+      } else light(p.x,1.25,p.z,94);
+    }
+  }
   function moon(g,h,t,region) {
     posts.forEach(o=>o.visible=false);
     for(const {glow,fire} of lightsOnRoad) glow.visible=fire.visible=false;
@@ -1206,6 +1304,7 @@ window.THREE_LIB.then(T => {
     }
     lake(g,h,t,region,light);
     morning(g,h,t,region,light);
+    forest(g,h,t,region,light);
     // Lead the hero north and warm up the glow shader before the crossing.
     if(region==='9:pesä' && (g.chapter>9 || g.q===5)) light(mid(51),1.2,mid(-414),58);
     if(Land.chapter(region)!==10) return;
@@ -1322,7 +1421,7 @@ window.THREE_LIB.then(T => {
     cam.position.copy(eye); cam.lookAt(aim.x, 0, aim.z); cam.updateMatrixWorld();
     sun.target.position.set(Math.round(aim.x), 0, Math.round(aim.z)); sun.position.set(sun.target.position.x - 12, 24, sun.target.position.z + 9);
 
-    drawFriends(g.others,t,dt,pr<=.75 && Land.here(g)==='12:aamu');
+    drawFriends(g.others,t,dt,pr<=.75 && ['12:aamu','13:lehto'].includes(Land.here(g)));
     hero.position.set(h.x, 0, h.z); hero.rotation.y = h.a;
     hero.blade=sword; dressGear(hero,h.path,g.sword);
     pose(hero,t,h.move,h,dt);
@@ -1330,15 +1429,18 @@ window.THREE_LIB.then(T => {
 
     for(const {actor,mark} of helpers) actor.visible=mark.visible=false;
     const region=Land.here(g);
+    const inForest=region==='13:lehto';
     if(Chapters.loaded.has(Land.chapter(region))) Saga.local(g).forEach((e,i)=>{
       if(!e.giver || !helpers[i]) return;
       const {actor,mark}=helpers[i],j=Saga.job(e,h.path,h.lvl);
       const [u,v]=g.area==='maa'?Land.origins[region]:[0,0];
       if(e.giver.area===region && j.n>1 && e.rescue!=='aatos') {
-        actor.visible=true;
         actor.position.set((e.giver.x+u)*CELL,0,(e.giver.z+v)*CELL);
-        actor.rotation.y=Math.atan2(h.x-actor.position.x,h.z-actor.position.z);
-        pose(actor,t+i,0);
+        actor.visible=!inForest || actor.position.distanceTo(eye)<64;
+        if(actor.visible) {
+          actor.rotation.y=Math.atan2(h.x-actor.position.x,h.z-actor.position.z);
+          pose(actor,t+i,0);
+        }
       }
       const target=j.target;
       if(target?.area===region && j.q!==4 && !(j.hunt && j.doing)) {
@@ -1369,13 +1471,17 @@ window.THREE_LIB.then(T => {
     moon(g,h,t,region);
     river(g,h,now,region);
     harvest(g,region,t);
-    folk.tytti.visible=folk.lautta.visible=folk.salli.visible=false;
-    for (const s of [...SPOTS,...Chapters.loaded.get(3)?.spots||[],...Chapters.loaded.get(4)?.spots||[]]) if (folk[s.id]) {
-      const f = folk[s.id]; f.visible = (s.area === g.area || g.area==='maa') && spotThere(s, s.id==='lautta' && g.chapter<=4?g.q:villageStep(g));
-      if (!f.visible) continue;
-      const [u,v]=g.area==='maa'?Land.origins[s.area]:[0,0];
-      f.position.set((s.x+u)*CELL,0,(s.z+v)*CELL); const d = Math.hypot(h.x - f.position.x, h.z - f.position.z);
-      f.rotation.y = d < 5 ? Math.atan2(h.x - f.position.x, h.z - f.position.z) : 0; pose(f, t + s.x, 0); f.userData.joints && (f.userData.joints.body.position.y = Math.sin(t * 2 + s.x) * 0.015);
+    // The village and ferry are over a kilometre from the forest.
+    if(inForest) for(const f of Object.values(folk)) f.visible=false;
+    else {
+      folk.tytti.visible=folk.lautta.visible=folk.salli.visible=false;
+      for (const s of [...SPOTS,...Chapters.loaded.get(3)?.spots||[],...Chapters.loaded.get(4)?.spots||[]]) if (folk[s.id]) {
+        const f = folk[s.id]; f.visible = (s.area === g.area || g.area==='maa') && spotThere(s, s.id==='lautta' && g.chapter<=4?g.q:villageStep(g));
+        if (!f.visible) continue;
+        const [u,v]=g.area==='maa'?Land.origins[s.area]:[0,0];
+        f.position.set((s.x+u)*CELL,0,(s.z+v)*CELL); const d = Math.hypot(h.x - f.position.x, h.z - f.position.z);
+        f.rotation.y = d < 5 ? Math.atan2(h.x - f.position.x, h.z - f.position.z) : 0; pose(f, t + s.x, 0); f.userData.joints && (f.userData.joints.body.position.y = Math.sin(t * 2 + s.x) * 0.015);
+      }
     }
     for(const b of beasts.values()) b.visible=false;
     for (const f of g.foes) drawBeast(f, t, dt);
@@ -1392,7 +1498,7 @@ window.THREE_LIB.then(T => {
     threshold.visible=false;
     for(const o of gates) o.visible=false;
     const journey=Chapters.loaded.get(g.chapter);
-    if(g.chapter!==4 && journey?.scene?.(g)) {
+    if(g.chapter!==4 && g.chapter!==13 && journey?.scene?.(g)) {
       const grain=g.chapter===5,points=journey.next(g);
       for(const [i,p] of points.entries()) {
         if(Math.hypot(h.x-p.x,h.z-p.z)>22) continue;
@@ -1517,6 +1623,10 @@ window.THREE_LIB.then(T => {
     bits.instanceMatrix.needsUpdate = true;
     for (let i = 0; i < flakeAt.count; i++) flakeAt.setXYZ(i, aim.x - 12 + 24 * wrap(seeds[i * 3] + t * 0.02 - aim.x / 24), 11 * wrap(seeds[i * 3 + 1] - t * 0.11), aim.z - 14 + 28 * wrap(seeds[i * 3 + 2] + t * 0.01 - aim.z / 28));
     flakeAt.needsUpdate = true;
+    // The scene root stays at identity. Skip the hidden actor rigs and
+    // effect pools, updating each visible subtree before it is drawn.
+    scene.matrixWorldAutoUpdate=!inForest;
+    if(inForest) for(const child of scene.children) if(child.visible) child.updateMatrixWorld();
     rd.render(scene, cam);
   };
   G3D.ready = true; G3D.resize();

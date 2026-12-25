@@ -420,12 +420,28 @@ function hud(dt) {
   if (mode === 'talk' || mode === 'bag') return;
   const boss = game.foes.find(f => KIND[f.kind].boss && f.awake && Land.permits(game,f)), y0 = LAND ? top + 6 : top + 86;
   lastStoryArrow=boss?null:storyArrow(game,y0+30,lastStoryArrow,dt);
-  const doors=[4,7].includes(game.chapter) && game.seek===undefined && !boss && Chapters.get(game.chapter).next(game);
-  const arrows=doors.length>1 && Land.here(game)===game.chapter+':'+Chapters.get(game.chapter).scene(game).land?
+  const woods=game.chapter===13 && Land.here(game)==='13:lehto' && Chapters.get(13);
+  if(woods) {
+    const n=Chapters.noise(h),color=n<2?'#99faff':'#ffdc72';
+    const x=SAFE.l+81,y=top+40;
+    text(['Hiljaa','Hiivin','Juoksen','Melu'][n],x,y,12,color,'left');
+    const v=h.forest,scene=woods.scene(game);
+    if(scene?.gate) {
+      const o=v?.helpers?.find(id=>game.others?.some(a=>a.id===id));
+      const name=game.others?.find(a=>a.id===o)?.name;
+      const at=G3D.project(scene.gate.x,3.8,scene.gate.z-2.65);
+      if(at) text(v?.alert?'Kuuli sinut!':v?.open?'Kuulee: '+(name||'käki'):'Kuuntelee',at[0],at[1],14,
+        v?.alert?'#ff8b76':v?.open?'#89ffab':'#fff2c5','center');
+    }
+  }
+  const doors=[4,7,13].includes(game.chapter) && game.seek===undefined && !boss && Chapters.get(game.chapter).next(game);
+  if(woods && doors && woods.scene(game)?.bird && !h.forest?.open) doors.push(woods.scene(game).bird);
+  const arrows=doors.length>1 && (woods || Land.here(game)===game.chapter+':'+Chapters.get(game.chapter).scene(game).land)?
     doors.map(o=>storyArrow(game,y0+30,null,dt,o)):[lastStoryArrow];
-  for(const arrow of arrows) if(arrow) {
+  if(woods && h.forest?.phase==='rush' && game.seek===undefined) arrows.length=0;
+  for(const [i,arrow] of arrows.entries()) if(arrow) {
     const {x,y,a}=arrow;
-    cx.save(); cx.translate(x,y); cx.rotate(a); cx.fillStyle = '#ffd45a'; cx.strokeStyle = 'rgba(12,16,32,.8)'; cx.lineWidth = 3; cx.beginPath(); cx.moveTo(13, 0); cx.lineTo(-8, -10); cx.lineTo(-3, 0); cx.lineTo(-8, 10); cx.closePath(); cx.stroke(); cx.fill(); cx.restore();
+    cx.save(); cx.translate(x,y); cx.rotate(a); cx.fillStyle = woods && doors.length>1 ? ['#6cffff',doors[i].act==='d'?'#ff6155':'#ffd45a'][i] : '#ffd45a'; cx.strokeStyle = 'rgba(12,16,32,.8)'; cx.lineWidth = 3; cx.beginPath(); cx.moveTo(13, 0); cx.lineTo(-8, -10); cx.lineTo(-3, 0); cx.lineTo(-8, 10); cx.closePath(); cx.stroke(); cx.fill(); cx.restore();
   }
   for (const o of [h,...game.others || []]) {
     const effect=o.shield?'Kilpi '+Math.ceil(o.shield):o.wordT>0?Saga.tree[o.action]?.[0]:null;

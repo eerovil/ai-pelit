@@ -179,7 +179,9 @@ const Satchel=(()=>{
     });
     const scene=story.scene?.(game);
     const invitation=offer?'! '+offer.stake+' · '+offer.reward:'';
-    const task=game.call?(b.special===-3?'Sano VASTAA, kun rengas vihertyy':'Taidot → Vastaa · valitse sana'):game.seek!==undefined?
+    const forestJob=local.find(e=>e.index===game.seek && e.giver?.area==='13:lehto');
+    const task=forestJob?Saga.job(forestJob,b,h.lvl).text:nearby?.target?.volume?nearby.text:
+      game.call?(b.special===-3?'Sano VASTAA, kun rengas vihertyy':'Taidot → Vastaa · valitse sana'):game.seek!==undefined?
       Chapters.atlas.get(1+Math.floor(game.seek/3)).errands[game.seek%3]:
       scene?story.caption(game)+(offer?'\n'+invitation:''):offer?invitation:nearby && !spotNear(game,h)?'! '+nearby.text+' · Tehtävät':story.caption?.(game)??story.goals[game.q];
     $('gain').hidden=!free || !announce || msgT>0;

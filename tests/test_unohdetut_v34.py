@@ -10,7 +10,7 @@ import pytest
 from conftest import ROOT, turn
 
 pytestmark = pytest.mark.alone
-URL = "games/unohdetut/v33/"
+URL = "games/unohdetut/v34/"
 KEY = "ai-pelit:unohdetut:"
 FINGER = """([t, id, x, y]) => document.getElementById('c').dispatchEvent(new PointerEvent(t,
   { pointerId: id, clientX: x, clientY: y, bubbles: true, pointerType: 'touch' }))"""
@@ -115,10 +115,20 @@ function brain(g, o = {}) {
   }
   if (g.chapter!==4 && h.hp < hpAt(h.lvl) * 0.7) { const F = cellsOf(g.area, 'F').map(([x, z]) => ({ x: mid(x), z: mid(z) })).sort((a, b) => far(a) - far(b))[0]; if (F) return far(F) < 2.1 ? { mx: 0, mz: 0 } : toward(g, h, F.x, F.z); }
   const p = goalSpot(g); if (!p) return { mx: 0, mz: 0 };
+  if(g.chapter===13 && Land.here(g)==='13:lehto') {
+    const c=Chapters.get(13),s=c.scene(g),v=h.forest||{};
+    const t=s.gate && !v.open?s.bird:c.next(g)[0],d=far(t);
+    if(s.lines && d<1.6) return {talk:true};
+    if((t===s.bird || t.act==='h' || v.phase==='open') && d<1.6) return {hit:true};
+    if(v.phase==='rush' && d<.05) return {mx:0,mz:-1};
+    const speed=v.phase==='rush'?(d<5?-1:0):t.act==='s' && d<4?.45:1;
+    return {mx:speed*(t.x-h.x)/(d||1),mz:speed*(t.z-h.z)/(d||1),dodge:t.act==='d' && d<1.7};
+  }
   if(g.chapter===12 && Land.here(g)==='12:aamu') {
     const s=Chapters.get(12).steps[g.q],d=far(p);
     const run={mx:(p.x-h.x)/(d||1),mz:(p.z-h.z)/(d||1)};
     if(d>1.65) return run;
+    if(!s) return run;
     if(s.action==='talk'||s.action==='choose') return {talk:true};
     if(s.action==='hush') return {};
     if(s.action==='hit') return {hit:true};
@@ -2354,9 +2364,9 @@ def test_salt_crossing_to_gold(site, context, width, height):
     assert not p.errors
 
 
-@pytest.mark.parametrize("chapter,ceiling", [(6, None), (7, 6), (8, 7), (9, 8), (10, 9), (11, 10), (12, 11)])
+@pytest.mark.parametrize("chapter,ceiling", [(6, None), (7, 6), (8, 7), (9, 8), (10, 9), (11, 10), (12, 11), (13, 12)])
 def test_save_never_sent_to_older_worker(site,context,chapter,ceiling):
-    p=open_game(site,context,save(q=2,lvl=19,story={"chapter":chapter,"step":2,"first":1,"seen":1,**({"mill":1} if chapter>=9 else {})}),
+    p=open_game(site,context,save(q=2,lvl=19,story={"chapter":chapter,"step":2,"first":1,"seen":1,**({"mill":1} if chapter>=9 else {}),**({"sun":1} if chapter>=13 else {})}),
                 simulate=False)
     p.evaluate("""()=>{
       window.sent=[];
@@ -2369,7 +2379,7 @@ def test_save_never_sent_to_older_worker(site,context,chapter,ceiling):
     p.tap('#go')
     p.wait_for_function('sent.length===1')
     p.evaluate("through=>ws.onmessage({data:JSON.stringify({version:24,sampo:true,through})})",ceiling)
-    assert p.evaluate("[reason,sent]")==[4002,[{"v":24,"probe":True,"seq":1,"sampo":True,"through":12}]]
+    assert p.evaluate("[reason,sent]")==[4002,[{"v":24,"probe":True,"seq":1,"sampo":True,"through":13}]]
     assert not p.errors
 
 @pytest.mark.parametrize("width,height", [(360,740),(740,360)])
@@ -3013,4 +3023,51 @@ def test_river_over_link(site, context):
     assert p.evaluate('game.q===3 && !game.down')
     assert got['ok'] and not got['falls'] and got['s']>=200,got
     assert sent*60<=205*got['s'] and stored*60<=12.1*got['s']
+    assert not p.errors
+
+
+FOREST_START = DAWN_START.replace('11,12]', '11,12,13]').replace(
+    'chapter:11,q:38','chapter:12,q:18,sun:1').replace('mid(-524)','mid(-604)')
+FOREST_END = "game.chapter===13 && game.q===Chapters.get(13).last && mode==='play'"
+
+
+def test_forest_over_link(site,context):
+    p=open_game(site,context,save(q=8,lvl=37,rest={'area':'kyla','x':17,'z':17}),simulate=False)
+    delayed_world(p,200)
+    p.click('#go')
+    p.wait_for_function('!!window.player')
+    p.evaluate(FOREST_START.split('for(let i=0;i<30;i++) WorldLink.tick')[0]+"""
+      for(let i=0;i<30;i++) {WorldLink.tick({},1/60);network()}
+      while(mode==="card") {lineT=-1e4;$("card").dispatchEvent(new PointerEvent("pointerup",{bubbles:true}))}
+      for(let i=0;i<60;i++) {WorldLink.tick({mz:-1},1/60);network()}
+      for(let i=0;i<90;i++) {WorldLink.tick({},1/60);network()}
+    }""")
+    movement=p.evaluate("""()=>{
+      const h=game.heroes[0],before=messages;
+      for(let i=0;i<120;i++){WorldLink.tick({},1/60);network()}
+      const idle=messages-before,delta=[];
+      for(let i=0;i<90;i++){
+        const x=h.x;
+        WorldLink.tick({mx:1},1/60); network();
+        delta.push(h.x-x);
+      }
+      return [idle,delta[0],Math.min(...delta)];
+    }""")
+    assert p.evaluate('game.chapter===13 && player.g.chapter===13')
+    assert movement[0]==0 and movement[1]>0 and movement[2]>=0,movement
+    # PLAY holds the animation loop. Render incomplete terrain as the phone does
+    # so a snapshot alone cannot make three new blocks passable at once.
+    play=PLAY.replace("if (mode === 'play') tick(1 / 60);", """
+        if (mode === 'play') tick(1 / 60);
+        network();
+        if(game.ground?.size<9) G3D.draw(game,1/60,i*1000/60);
+    """).replace(
+        "up('talk'); continue;", "up('talk');network(); continue;")
+    p.evaluate("messages=writes=0")
+    got=p.evaluate(play,[FOREST_END,510])
+    assert got['ok'] and not got['falls'],got
+    sent,stored=p.evaluate('[messages,writes]')
+    print('Forest',got['s'],sent,stored)
+    assert got['s']>=245 and sent*60<=205*got['s'] and stored*60<=12.1*got['s']
+    assert all(word in ' '.join(got['said']) for word in ('Mielikki','kynttä','avaa silmänsä','luku 14'))
     assert not p.errors

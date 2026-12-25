@@ -1,21 +1,22 @@
 // One simulation per world. The private save key never appears in a snapshot.
-import '../games/unohdetut/v33/chapter1.js';
-import '../games/unohdetut/v33/chapters.js';
-import '../games/unohdetut/v33/chapter2.js';
-import '../games/unohdetut/v33/chapter3.js';
-import '../games/unohdetut/v33/chapter4.js';
-import '../games/unohdetut/v33/chapter5.js';
-import '../games/unohdetut/v33/chapter6.js';
-import '../games/unohdetut/v33/chapter7.js';
-import '../games/unohdetut/v33/chapter8.js';
-import '../games/unohdetut/v33/chapter9.js';
-import '../games/unohdetut/v33/chapter10.js';
-import "../games/unohdetut/v33/chapter11.js";
-import '../games/unohdetut/v33/chapter12.js';
-import '../games/unohdetut/v33/world.js';
-import "../games/unohdetut/v33/land.js";
-import '../games/unohdetut/v33/path.js';
-import '../games/unohdetut/v33/foes.js';
+import '../games/unohdetut/v34/chapter1.js';
+import '../games/unohdetut/v34/chapters.js';
+import '../games/unohdetut/v34/chapter2.js';
+import '../games/unohdetut/v34/chapter3.js';
+import '../games/unohdetut/v34/chapter4.js';
+import '../games/unohdetut/v34/chapter5.js';
+import '../games/unohdetut/v34/chapter6.js';
+import '../games/unohdetut/v34/chapter7.js';
+import '../games/unohdetut/v34/chapter8.js';
+import '../games/unohdetut/v34/chapter9.js';
+import '../games/unohdetut/v34/chapter10.js';
+import "../games/unohdetut/v34/chapter11.js";
+import '../games/unohdetut/v34/chapter12.js';
+import '../games/unohdetut/v34/chapter13.js';
+import '../games/unohdetut/v34/world.js';
+import "../games/unohdetut/v34/land.js";
+import '../games/unohdetut/v34/path.js';
+import '../games/unohdetut/v34/foes.js';
 
 export class SharedWorld {
   constructor(storage, transaction=fn=>fn()) {
@@ -418,6 +419,16 @@ export class SharedWorld {
     p.seq = m.seq;
   }
   step(dt) {
+    for(const p of this.players.values()) {
+      const v=p.h.forest;
+      if(v?.phase!=='rush') continue;
+      const left=v.until-this.clock;
+      if(left>1e-9 && left<dt-1e-9) {
+        this.step(left);
+        this.step(dt-left);
+        return;
+      }
+    }
     // Split at the locked impact. An input coming off cooldown after
     // this instant must not affect it, even in a long frame.
     for(const f of this.places.maa?.foes||[]) {
@@ -695,11 +706,20 @@ export class SharedWorld {
         g.catchTarget=dawn.strikeTarget(g);
         if(g.catchTarget) g.contact=(x,z,r)=>dawn.contact(p,x,z,r);
       }
+      if(g.chapter===13 && Land.here(g)==='13:lehto') {
+        const forest=Chapters.get(13);
+        p.struck=false;
+        p.cycle??=1;
+        g.forestCycle=p.cycle;
+        g.catchTarget=forest.strikeTarget(g);
+        g.contact=(x,z,r)=>forest.contact(p,x,z,r,h.attack.cycle);
+      }
       stepHero(g,h,input.tap ? {...input,holding:input.hit,hit:true} : input,dt);
-      delete g.contact; delete g.catchTarget;
+      delete g.forestCycle; delete g.contact; delete g.catchTarget;
       if(g.area==='maa' && Land.crossing(g,Math.floor(h.x/CELL),Math.floor(h.z/CELL))) {
         this.change(p,()=>{
           g.chapter++; g.q=0;
+          if(g.chapter===13) g.rest={area:'13:lehto',x:mid(35),z:mid(126)};
           if(g.chapter===12) g.rest={area:'12:aamu',x:mid(35),z:mid(74)};
           if(g.chapter===10) g.rest={area:'10:tie',x:mid(17),z:mid(35)};
           if(g.chapter===11) g.rest={area:"11:selka",x:mid(26),z:mid(49)};
@@ -716,6 +736,7 @@ export class SharedWorld {
       if(cast && h.action===-2) this.light(a,p,cast[1],cast[2]);
       // Only the start interrupts attacks. Later presses can arrive before the roll ends.
       const rolled=g.fx.slice(start).some(f=>f[0]==='dodge');
+      if(g.chapter===13) p.swing=g.fx.slice(start).some(e=>e[0]==='swing');
       if(g.chapter>=4 && g.chapter<=8) {
         p.bound=rolled;
         p.reaped=g.fx.slice(start).some(e=>e[0]==='swing');
@@ -773,6 +794,7 @@ export class SharedWorld {
     const closed=a.shots.length ? people.filter(p=>!p.g.open) : [];
     if(a.waves.length || a.shots.some(s=>!s.mine) || people.some(p=>p.g.chapter>=4))
       this.contacts(a,people,dt);
+    const forest=people.filter(p=>p.g.chapter===13);
     const singers=people.filter(p=>p.g.chapter===4 && p.g.field);
     if(singers.length) {
       Chapters.get(4).resolve(singers,(group,apply)=>this.together(group,apply),this.clock);
@@ -780,9 +802,11 @@ export class SharedWorld {
     }
     const skaters=people.filter(p=>p.origin && p.g.chapter===11 && Land.here(p.g)==='11:selka');
     const weavers=people.filter(p=>p.origin && !p.menu && p.g.chapter===12 && Land.here(p.g)==='12:aamu');
-    if(skaters.length || weavers.length) a.contactShot=s=>{
+    if(skaters.length || weavers.length || forest.length) a.contactShot=s=>{
       const p=this.players.get(s.owner);
       if(!p || p.id!==s.access?.session || s.access.generation!==p.g.generation || p.g.q!==s.step) return false;
+      if(s.access.chapter===13) return s.access.origin==='13:lehto' && p.g.chapter===13 &&
+        Land.here(p.g)==='13:lehto' && Chapters.get(13).contact(p,s.x,s.z,.25,s.cycle);
       if(s.access.chapter===12) return weavers.includes(p) && Chapters.get(12).contact(p,s.x,s.z,.25);
       return s.access.chapter===11 &&
         skaters.includes(p) && Chapters.get(11).contact(p,this.clock,s.x,s.z,.25);
@@ -796,6 +820,7 @@ export class SharedWorld {
       delete f.counter;
     }
     delete a.contactShot;
+    if(forest.length) Chapters.get(13).resolve(forest,this.clock,(group,apply)=>this.together(group,apply));
     if(skaters.length) {
       const lake=Chapters.get(11);
       this.together(lake.play(skaters,this.clock,dt),p=>lake.finish(p,this.clock));

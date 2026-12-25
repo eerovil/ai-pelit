@@ -53,6 +53,9 @@ const Chapters=(()=>{
   atlas.set(12,{name:'Aamu',entry:[51,-525],names:{aamu:'Aamun laakso'},
     fires:['12:aamu/35/8','12:aamu/35/49','12:aamu/35/74'],file:'chapter12.js',errands:['Askeleet','Kuudes nimi'],
     land:{aamu:[16,-604,72,80]}});
+  atlas.set(13,{name:'Kuuleva metsä',entry:[51,-605],names:{lehto:'Tapion metsä'},
+    fires:['13:lehto/35/126','13:lehto/15/82','13:lehto/55/44','13:lehto/35/7'],
+    file:'chapter13.js',errands:['Käen laina','Hiljainen varsa'],land:{lehto:[16,-736,72,132]}});
   const factories=new Map();
   function prune(active) {
     for(const [n,c] of loaded) {
@@ -244,6 +247,7 @@ const Chapters=(()=>{
   function validMill({chapter,step,mill,sun,field}) {
     if(field!==undefined && (![4,5,6,7,8].includes(chapter) || step!==(chapter===4?2:1) || !Number.isInteger(field) ||
         field<1 || field>(get(chapter)?.sections.length??Infinity))) return false;
+    if(chapter===13 && (!Number.isInteger(step) || step<0 || step>get(13).last)) return false;
     if(chapter===12 && (!Number.isInteger(step) || step<0 || step>18)) return false;
     const morning=chapter>12 || chapter===12 && step===18;
     if(morning ? sun!==1 && sun!==2 : sun!==undefined) return false;
@@ -261,6 +265,10 @@ const Chapters=(()=>{
     return q<5?m===undefined:Number.isInteger(m) && m>0 && m<=31 &&
       (m&done)===m && v.filter((_,i)=>m&1<<i).length>=3;
   }
-  return {journey,validKeys,validMill,halls,atlas,loaded,prune,get,load,area,id,unlocked,add:(n,factory)=>factories.set(n,factory)};
+  // A single threshold for the predicted cue, the shared world and side jobs.
+  function noise(h) {
+    return h.dodge>0 || h.swing>0 || h.draw>0 ? 3 : h.move>.6 ? 2 : h.move>0 ? 1 : 0;
+  }
+  return {noise,journey,validKeys,validMill,halls,atlas,loaded,prune,get,load,area,id,unlocked,add:(n,factory)=>factories.set(n,factory)};
 })();
 if (typeof window==='undefined') globalThis.Chapters=Chapters;
