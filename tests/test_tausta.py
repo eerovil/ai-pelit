@@ -67,7 +67,7 @@ def test_crossi_ride(site, context):
 
 
 def test_kirkkis_cover(site, context):
-    page = opened(site, context, 'kirkkis/v14')
+    page = opened(site, context, 'kirkkis/v15')
     page.tap('#hide')
     assert page.evaluate('typeof AiPelitTausta.loop === "function"')
     page.wait_for_function("AiPelitTausta.effect('step') && clips.some(c=>c.loop && c.buffer.duration<10)")
@@ -105,7 +105,7 @@ def test_berry_chain(site, context):
 
 
 def test_expired_decode_and_stopped_loop(site, context):
-    page = opened(site, context, 'kirkkis/v14')
+    page = opened(site, context, 'kirkkis/v15')
     page.evaluate("""() => {
       const decode = AudioContext.prototype.decodeAudioData, timeout = window.setTimeout;
       window.timers = [];
@@ -158,7 +158,7 @@ def test_expired_decode_and_stopped_loop(site, context):
 
 
 def test_variants_guest_duplicates_and_master(site, context):
-    page = opened(site, context, 'kirkkis/v14')
+    page = opened(site, context, 'kirkkis/v15')
     page.tap('#hide')
     page.wait_for_function("""() => {
       const a=AiPelitTausta;
