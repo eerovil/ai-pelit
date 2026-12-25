@@ -567,7 +567,8 @@ window.L3D = { failed: false, build() {}, draw() {}, resize() {}, project() { re
       // the library dropped all its nicer graphics before the first round.
       // Only a round is measured (v5, #614's helper checks): the menu is cheap, so measured there
       // every phone looked fast and the tuning finished for good before the first round.
-      if (w.kids.length) tune(dt);
+      // The spectator clock measures picture delivery, not this phone’s frame rate.
+      if (w.kids.length && w.sceneTime === undefined) tune(dt);
       const rt = w.rt, L = lavaAt(rt, w), on = rt >= 0;
       // Koko talo: the floors above the followed kid's are cut away (the menu shows downstairs).
       let cut = 2;

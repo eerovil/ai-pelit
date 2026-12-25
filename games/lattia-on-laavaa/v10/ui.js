@@ -375,7 +375,7 @@ function frame(now) {
   }
   soundsOf(mode === 'play' || mode === 'netplay' ? world : null);
   draw(mode === 'watch' ? world.sceneTime : clock);
-  document.body.classList.toggle('playing', mode === 'play' || mode === 'netplay' || mode === 'netwait');
+  document.body.classList.toggle('playing', mode === 'watch' || mode === 'play' || mode === 'netplay' || mode === 'netwait');
 }
 resize();
 if (window.AiPelitRooms && AiPelitRooms.inRoom) hideAll();

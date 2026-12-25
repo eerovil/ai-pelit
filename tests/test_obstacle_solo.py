@@ -106,6 +106,26 @@ def test_watch_round(site, pilot, game, route):
         h.evaluate('AiPelitKaverit.activityChanged()')
     b.evaluate('AiPelitKaverit.refresh()')
     g = follow(b)
+    roster = ('world.kids' if lava else 'race.runners') + '.map(p=>[p.id,p.name])'
+    players = h.evaluate(roster)
+    assert len(players) == (6 if lava else 8)
+    assert g.evaluate(roster) == players
+    if lava:
+        g.wait_for_function('!!window.L3D?.draw')
+        if route == 'menu':
+            # Nine seconds of 60 Hz draws with a new host picture every third frame.
+            quality = g.evaluate("""() => {
+                L3D.gfx.tier(3); L3D.tuneReset(1.5);
+                const rd = L3D.renderer, render = rd.render;
+                rd.render = () => {};
+                try {
+                    for (let i=0; i<540; i++)
+                        L3D.draw(world, me, world.sceneTime + Math.floor(i/3)/20);
+                    return [rd.getPixelRatio(), rd.shadowMap.enabled];
+                } finally { rd.render = render; }
+            }""")
+            assert quality == [1.5, True]
+        g.locator('#ai-pelit-tulokset-nappi').wait_for(state='hidden')
     if route == 'shelf':
         b.reload()
         g = follow(b)
