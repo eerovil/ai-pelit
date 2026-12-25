@@ -8,7 +8,7 @@ games. Reversed depth into a float depth buffer, a near distance of 30 cm, and e
 another surface a layer of the library."""
 import pytest
 
-from test_pingis_v8 import go, open_game
+from test_pingis_v9 import go, open_game
 
 
 def ready(site, context, **kw):
