@@ -1745,7 +1745,7 @@ window.THREE_LIB.then(T => {
     cam.position.copy(eye); cam.lookAt(aim.x, 0, aim.z); cam.updateMatrixWorld();
     sun.target.position.set(Math.round(aim.x), 0, Math.round(aim.z)); sun.position.set(sun.target.position.x - 12, 24, sun.target.position.z + 9);
 
-    drawFriends(g.others,t,dt,pr<=.75 && ['12:aamu','13:lehto'].includes(Land.here(g)));
+    drawFriends(g.others,t,dt,pr<=.75);
     hero.position.set(h.x, 0, h.z); faceHero(hero,h);
     hero.blade=sword; dressGear(hero,h.path,g.sword);
     pose(hero,t,h.move,h,dt);
@@ -1804,6 +1804,11 @@ window.THREE_LIB.then(T => {
       for (const s of [...SPOTS,...Chapters.loaded.get(3)?.spots||[],...Chapters.loaded.get(4)?.spots||[]]) if (folk[s.id]) {
         const f = folk[s.id]; f.visible = (s.area === g.area || g.area==='maa') && spotThere(s, s.id==='lautta' && g.chapter<=4?g.q:villageStep(g));
         if (!f.visible) continue;
+        if(pr<=.75 && !f.compact && f.userData.joints) {
+          f.compact=true;
+          f.outfit='villager:'+s.id;
+          batchOutfit(f);
+        }
         const [u,v]=g.area==='maa'?Land.origins[s.area]:[0,0];
         f.position.set((s.x+u)*CELL,0,(s.z+v)*CELL); const d = Math.hypot(h.x - f.position.x, h.z - f.position.z);
         f.rotation.y = d < 5 ? Math.atan2(h.x - f.position.x, h.z - f.position.z) : 0; pose(f, t + s.x, 0); greet(f,s.id,t); f.userData.joints && (f.userData.joints.body.position.y = Math.sin(t * 2 + s.x) * 0.015);
@@ -1969,8 +1974,8 @@ window.THREE_LIB.then(T => {
     flakeAt.needsUpdate = true;
     // The scene root stays at identity. Skip the hidden actor rigs and
     // effect pools, updating each visible subtree before it is drawn.
-    scene.matrixWorldAutoUpdate=!inForest;
-    if(inForest) for(const child of scene.children) if(child.visible) child.updateMatrixWorld();
+    scene.matrixWorldAutoUpdate=false;
+    for(const child of scene.children) if(child.visible) child.updateMatrixWorld();
     shadowCount=shadows(!rd.shadowMap.enabled,hero,friends,villagers,helpers,beasts);
     rd.render(scene, cam);
   };
