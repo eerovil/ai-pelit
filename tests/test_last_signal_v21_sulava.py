@@ -4,7 +4,7 @@ when a friend drives it, and it stops where they let go."""
 
 from statistics import mean, pstdev
 
-from test_last_signal_v20 import _close_pages, room  # noqa: F401
+from test_last_signal_v21 import _close_pages, room  # noqa: F401
 
 # Records, on every frame, the time and where this phone draws `what` (a JS expression), and when a message
 # from another phone arrived, so a stall of the test machine (no message for a while) can be told from a jerk.
