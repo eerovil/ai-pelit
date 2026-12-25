@@ -882,3 +882,70 @@ def test_an_invite_shows_on_the_front_page_without_a_reload_on_a_390_px_phone(ph
     shelf.wait_for_url(re.compile(r".*/games/huonetesti/v1/.*"))
     assert phones.api.invites == []
 
+
+
+def test_solo_presence_cadence(context):
+    """Only a joinable solo phone without a published room needs faster checks."""
+    from conftest import ROOT
+
+    page = context.new_page()
+    page.route("https://game.test/**", lambda route: route.fulfill(content_type="text/html", body="<body>"))
+    page.goto("https://game.test/games/myrskysaari/v10/")
+    page.clock.install(time=1_800_000_000)
+    page.clock.pause_at(1_800_000_001)
+    page.evaluate("""() => {
+      localStorage.setItem('ai-pelit:_kaverit:on', 'true');
+      localStorage.setItem('ai-pelit:_pelaaja:id', JSON.stringify('a'.repeat(32)));
+      window.AiPelitRooms = {soloSession:'b'.repeat(32), soloPhase:'play'};
+      window.sent = [];
+      window.lookups = 0;
+      window.fetch = async (url, opts) => {
+        if (url.pathname.endsWith('/friends') && ++lookups === 1) throw Error('offline');
+        if (url.pathname.endsWith('/presence')) {
+          sent.push(JSON.parse(opts.body));
+          if (sent.length === 2) throw Error('offline');
+        }
+        return Response.json({friends:[{}], invites:[], requests:[]});
+      };
+    }""")
+    page.route("**/kaverit.js", lambda route: route.fulfill(path=ROOT / "public/kaverit.js"))
+    page.add_script_tag(url="/kaverit.js")
+    page.clock.run_for(4999)
+    assert page.evaluate("[lookups, sent.length]") == [1, 0]
+    page.clock.run_for(1)
+    assert page.evaluate("[lookups, sent.length]") == [2, 1]
+
+    def check_interval(ms):
+        before = page.evaluate("sent.length")
+        page.clock.run_for(ms - 1)
+        assert page.evaluate("sent.length") == before
+        page.clock.run_for(1)
+        assert page.evaluate("sent.length") == before + 1
+
+    assert page.evaluate("sent[0].phase") == "play"
+    check_interval(5000)
+    check_interval(5000)  # second request failed
+    for phase in ("results", "full", "away"):
+        page.evaluate("p => { AiPelitRooms.soloPhase = p; AiPelitKaverit.activityChanged(); }", phase)
+        assert page.evaluate("sent.at(-1).phase") == phase
+        check_interval(30000)
+    page.evaluate("""() => {
+      Object.assign(AiPelitRooms, {soloPhase:'play', inRoom:true, connected:true,
+                                  joined:true, members:[], code:'ABCD'});
+      AiPelitKaverit.activityChanged();
+    }""")
+    assert page.evaluate("sent.at(-1).room") == "ABCD"
+    check_interval(30000)
+    page.evaluate("""() => {
+      Object.defineProperty(document, 'visibilityState', {value:'hidden', configurable:true});
+      Object.defineProperty(document, 'hidden', {value:true, configurable:true});
+      document.dispatchEvent(new Event('visibilitychange'));
+    }""")
+    before = page.evaluate("sent.length")
+    page.clock.run_for(30000)
+    assert page.evaluate("sent.length") == before
+    page.evaluate("""() => {
+      delete document.visibilityState; delete document.hidden;
+      document.dispatchEvent(new Event('visibilitychange'));
+    }""")
+    assert page.evaluate("sent.length") == before + 1

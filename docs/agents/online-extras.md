@@ -67,7 +67,7 @@ high-score lists (#25), then play counts (#26).
 - **Friends (#324).** Two phones become friends in a game room: `rooms.js` shows "➕ Kaveriksi"
   beside each other player who has a nickname, and the other phone accepts. `public/kaverit.js`
   (loaded by `back.js` in every game, and by the shelf) tells the server what a phone with
-  friends plays every 30 s while a page is on screen, shows invites ("Liity") and requests as a
+  friends plays every 30 s while a page is on screen (every 5 s during joinable solo play without a room code), shows invites ("Liity") and requests as a
   banner, and the room screen's "📨 Kutsu kaveri" invites a friend into the room. The shelf has
   the friends page at `#/kaverit`; pending invites and friend requests are on the shelf's
   front page, and friends' game activity appears only on the friends page (#354). A friend who is
