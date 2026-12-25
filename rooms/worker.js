@@ -71,7 +71,8 @@ export const R = {
 // How long the host may be away: short when the round goes on, long when it would be lost or the
 // host may only be sending the invitation. The limits below are guesses, not measured (#875).
 export const AWAY = 30e3;
-export const AWAY_CARRY = 10e3;
+export const AWAY_CARRY = 2e3;
+const CARRY_FALLBACK = 10e3;
 export const SILENT = 12e3; // three missed `_ping`s: the phone is asleep behind an open connection
 export const SETTLED = 60e3; // a better phone takes over at most this often
 // The host must cost this many times the best phone, and this many ms more.
@@ -386,9 +387,12 @@ export class Room {
     if (this.gone(host, now)) {
       if (room.r === R.KEEP) return false;
       const since = room.awayAt || (host && !host.h ? this.heard(host) : now);
-      const due = since + (room.r === R.CARRY ? AWAY_CARRY : AWAY);
+      // A watcher would lose the round. Keep the old grace period until someone reports
+      // a seat (_fit sets w to false; a newly opened socket has no w yet).
+      const player = room.r === R.CARRY && able.find(o => o.w === false && !this.gone(o, now));
+      const due = since + (room.r !== R.CARRY ? AWAY : player ? AWAY_CARRY : CARRY_FALLBACK);
       // Nobody awake to take it: looked at again when one of them wakes up.
-      if (now >= due && best) return this.crown(room, best.id, now);
+      if (now >= due && best) return this.crown(room, (player || best).id, now);
       if (room.awayAt !== since) { room.awayAt = since; await this.store(room); }
       if (now < due) await this.ctx.storage.setAlarm(due);
       return false;
