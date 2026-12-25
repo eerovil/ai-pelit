@@ -390,7 +390,7 @@ function happened() {
   }
   if(game.reveal && !game.down) {
     game.reveal=game.elkTip=false;
-    msgT=0;
+    msgT=0; nums=[];
     sfx('voitto', 0.25);
     cards(NAME_FOUND, () => {
       say('Palaa Hiljalan pajalle.', 3);
@@ -647,7 +647,7 @@ function hud(dt) {
       if(cx.measureText(lines.at(-1)+' '+word).width>W-30) lines.push('');
       lines[lines.length-1]+=(lines.at(-1)?' ':'')+word;
     }
-    const y=LAND?H-SAFE.b-26-(lines.length-1)*(s+3):H*(highBar?.65:.3);
+    const y=LAND?H-SAFE.b-26-(lines.length-1)*(s+3):H*(highBar?.65:game.foes.some(f=>f.kind==='susi' && f.awake)?.18:.3);
     lines.forEach((line,i)=>text(line,W/2,y+i*(s+3),s,'#ffe9a8','center',800));
      cx.globalAlpha = 1; }
   if (stick) { cx.globalAlpha = 0.4; cx.fillStyle = '#fff'; cx.beginPath(); cx.arc(stick.x0, stick.y0, STICK * 1.25, 0, TAU); cx.fill(); cx.globalAlpha = 0.8; cx.beginPath(); cx.arc(stick.x, stick.y, 22, 0, TAU); cx.fill(); cx.globalAlpha = 1; }

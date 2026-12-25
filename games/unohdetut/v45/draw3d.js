@@ -1745,7 +1745,17 @@ window.THREE_LIB.then(T => {
     const close=g.chapter===1 && g.area==='maa';
     let ranged=close && g.shots.some(s=>!s.mine);
     let snap=!close || aim.generation!==g.generation || !aim.scale || aim.aspect!==cam.aspect || ranged;
+    let leadX=0,leadZ=0;
     if(close) for(const f of g.foes) {
+      if(f.kind==='susi' && f.awake && f.hp>0 && Math.hypot(f.x-h.x,f.z-h.z)<12) {
+        ranged=true;
+        // Hold both ends of the first warning above the thumb controls.
+        if(Land.gateWolf(f) && ['wind','act','stun'].includes(f.st)) {
+          const ahead=f.st==='wind'?5:f.st==='act'?5*f.t:0;
+          leadX=clamp((f.x+ahead*f.dx-h.x)*.46,-2.5,2.5);
+          leadZ=clamp((f.z+ahead*f.dz-h.z)*.46,-2.5,3);
+        }
+      }
       const boss=KIND[f.kind].boss;
       if(f.hp<=0 || (!boss && f.kind!=='halla')) continue;
       const distance=Math.hypot(f.x-h.x,f.z-h.z);
@@ -1758,7 +1768,7 @@ window.THREE_LIB.then(T => {
     aim.scale=snap ? scale : aim.scale+(scale-aim.scale)*(1-Math.exp(-6*dt));
     const half = Math.tan(cam.fov * Math.PI / 360), dist = aim.scale * Math.max(20, Math.min(30, 12.5 / (2 * half * cam.aspect)));
     const map = AREAS[g.area].map, wide = dist * half * cam.aspect, wx = (map[0]?.length||0) * CELL, m = CELL;
-    const tx = g.area==='maa'?h.x+(close && !g.q?1:0):wide * 2 > wx - m * 2 ? wx / 2 : clamp(h.x, wide + m * 0.5, wx - wide - m * 0.5), tz = g.area==='maa'?h.z+(close && !g.q?1.4:-.6):clamp(h.z - 0.6, 4, map.length * CELL - 4);
+    const tx = g.area==='maa'?h.x+leadX+(close && !g.q?1:0):wide * 2 > wx - m * 2 ? wx / 2 : clamp(h.x, wide + m * 0.5, wx - wide - m * 0.5), tz = g.area==='maa'?h.z+leadZ+(close && !g.q?1.4:-.6):clamp(h.z - 0.6, 4, map.length * CELL - 4);
     const k = aim.area === g.area && aim.generation===g.generation ? 1 - Math.exp(-7 * dt) : 1; aim.area = g.area; aim.generation=g.generation; aim.x += (tx - aim.x) * k; aim.z += (tz - aim.z) * k;
     shake = Math.max(0, shake - dt); const sh = shake * 0.5;
     eye.set(aim.x + (Math.random() - 0.5) * sh, dist * 0.86, aim.z + dist * 0.51 + (Math.random() - 0.5) * sh);
