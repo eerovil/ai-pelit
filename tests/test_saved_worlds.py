@@ -188,3 +188,73 @@ def test_ambiguous_island(site, pilot):
         assert h.evaluate("!party && G && !worldSave.busy")
         assert g.evaluate('rooms.watchingSolo')
         h.evaluate("""k=>{ $('stopNote').textContent='';localStorage.removeItem(KEY+'huone:vapaa:'+k) }""", k)
+
+
+@pytest.mark.parametrize('mode', ['vapaa', 'selviytyminen'])
+def test_existing_island_from_another_code(site, pilot, mode):
+    path = build_world(site, 'palikkamaa')
+    h = pilot[0]('a', path, True)
+    h.wait_for_function('window.V3 && V3.ready')
+    h.tap('#goFree' if mode == 'vapaa' else '#goSurvive')
+    h.wait_for_function("screenNow==='play'")
+    h.evaluate('rooms.openSolo(rooms.soloSession)')
+    h.wait_for_function('rooms.joined')
+    h.tap('#pause')
+    g = follow(pilot[0]('b', path+'?huone='+h.evaluate('rooms.code'), True))
+    h.select_option('#sharedMode', mode)
+    key = h.evaluate("""()=>{
+      const k=KEY+'huone:'+G.mode+':'+(rooms.code==='ABCD'?'EFGH':'ABCD');
+      save();
+      const island=JSON.parse(localStorage.getItem(KEY+G.mode));
+      Object.assign(island,{day:21,mode:G.mode,flow:[],seed:123456});
+      localStorage.setItem(k,JSON.stringify(island));
+      return k;
+    }""")
+    h.tap('#goTogether')
+    h.locator('#shareWorld button').last.wait_for()
+    assert 'tallennetulle' in h.inner_text('#shareWorld')
+    private = h.evaluate('localStorage.getItem(KEY+G.mode)')
+    h.locator('#shareWorld button').last.tap()
+    g.wait_for_function('party && G && G.w.seed===123456')
+    assert h.evaluate('G.day') == 21
+    h.evaluate('G.day++; save()')
+    assert h.evaluate('k=>JSON.parse(localStorage.getItem(k)).day', key) == 22
+    assert h.evaluate('localStorage.getItem(KEY+G.mode)') == private
+    assert h.evaluate("Object.keys(localStorage).filter(k=>k.startsWith(KEY+'huone:'))") == [key]
+
+
+@pytest.mark.parametrize('game', GAMES)
+def test_second_tab_blocks_confirmation(site, pilot, game):
+    h, g = watch(site, pilot, game)
+    with h.expect_popup() as popup:
+        h.evaluate("window.open(location.pathname, '_blank'); true")
+    other = popup.value
+    other.wait_for_function("""async () => (await navigator.locks.query()).held
+        .filter(l=>l.name.startsWith('ai-pelit:peli:')).length===2""")
+    if game == 'palikkamaa':
+        h.tap('#pause')
+        h.tap('#goTogether')
+        note = '#stopNote'
+    else:
+        lab(h)
+        h.tap('text=Jaa tallennettu retki')
+        note = '#card p'
+    h.wait_for_function("sel=>document.querySelector(sel).textContent.includes('keskeytyi')", arg=note)
+    assert h.evaluate('!worldSave.busy && !!AiPelitRooms.soloSession')
+    assert g.evaluate('AiPelitRooms.watchingSolo')
+    other.close()
+
+
+def test_bad_newest_expedition_cannot_overwrite_legacy(site, context):
+    from test_last_signal_v21 import save_with
+    h = context.new_page()
+    h.goto(site.url + build_world(site, 'last-signal'))
+    h.evaluate("""s=>{localStorage.setItem(KEY+'peli',JSON.stringify(s));
+                      localStorage.setItem(SAVE15,'{}')}""", save_with())
+    h.reload()
+    h.wait_for_function('window.drawn')
+    assert not h.is_visible('#jatka')
+    h.tap('#uusi')
+    h.wait_for_function("document.querySelector('#menuText').textContent.includes('ei voitu avata')")
+    assert h.evaluate('!G.s && localStorage.getItem(SAVE15)==="{}"')
+    assert h.evaluate("JSON.parse(localStorage.getItem(KEY+'peli'))") == save_with()
