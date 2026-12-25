@@ -26,7 +26,7 @@ class Pilot(FriendsApi):
         body = json.loads(req.post_data or '{}')
         if req.url.endswith('/watch'):
             if body.get('resolve'):
-                return route.fulfill(json={'room': self.presence['a' * 32][3]})
+                return route.fulfill(json={'room': self.presence['a' * 32][3], 'pid':self.state(body['player'])['pid']})
             self.want = '' if body.get('cancel') else body['solo']
             return route.fulfill(json={'ok': True, 'hint': 'b'*32 if self.hints else None})
         if req.url.endswith('/presence'):
@@ -41,6 +41,8 @@ class Pilot(FriendsApi):
         for invite in s['invites']:
             invite['instance'] = self.instance
         for f in s['friends']:
+            if f['game'] == 'kameleontti' and self.sessions.get(self.by_pid(f['pid'])):
+                f['ready'], f['room'] = bool(f['room']), None
             f['phase'] = self.phases.get(self.by_pid(f['pid']))
             f['solo'] = self.sessions.get(self.by_pid(f['pid']))
         if self.want and self.sessions.get(me) == self.want:
@@ -296,6 +298,23 @@ def open_with_controls(b, width):
     assert b.evaluate('!stick && !look && jumpPtr === null')
 
 
+def replay_and_check_presence(h, b, api):
+    code = h.evaluate('RM.code')
+    assert code and not api.presence['b'*32][3]
+
+    def shared(response):
+        if not response.url.endswith('/presence'):
+            return False
+        body = response.request.post_data_json
+        return body.get('room') == code and not body.get('solo')
+
+    with h.expect_response(shared, timeout=5000), b.expect_response(shared, timeout=5000):
+        h.tap('#again')
+    for phone in 'ab':
+        assert api.presence[phone*32][3] == code
+        assert not api.sessions[phone*32]
+
+
 def test_join_from_play(pilot):
     phone, api, _ = pilot
     h = phone('a', 'games/myrskysaari/v11/', True)
@@ -345,7 +364,7 @@ def test_join_from_play(pilot):
     assert not watcher.is_visible('#invite')
     watcher.tap('#closeFriends')
     h.evaluate('world.ph="over"; soloEnd(); showEnd()')
-    h.tap('#again')
+    replay_and_check_presence(h, b, api)
     b.frames[-1].wait_for_function("mode === 'netplay' && !RM.watching && !!me")
 
 
@@ -419,7 +438,7 @@ def test_late_menu_read_during_join(pilot):
 
 
 @pytest.mark.games('myrskysaari', 'kameleontti')
-@pytest.mark.parametrize('path', ['games/myrskysaari/v11/', 'games/kameleontti/v5/'])
+@pytest.mark.parametrize('path', ['games/myrskysaari/v11/', 'games/kameleontti/v6/'])
 def test_join_solo_from_room_screen(pilot, path):
     phone, api, _ = pilot
     h = phone('a', 'games/myrskysaari/v11/', True)
@@ -463,7 +482,7 @@ def test_join_solo_from_room_screen(pilot, path):
 
 
 @pytest.mark.games('myrskysaari', 'kameleontti')
-@pytest.mark.parametrize('path', ['games/myrskysaari/v11/', 'games/kameleontti/v5/'])
+@pytest.mark.parametrize('path', ['games/myrskysaari/v11/', 'games/kameleontti/v6/'])
 def test_room_screen_friend_availability_and_recheck(pilot, path):
     from test_kaverit import now_iso
     phone, api, _ = pilot

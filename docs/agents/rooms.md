@@ -122,7 +122,23 @@ The host enforces limits from its own clock. Stamp live messages with the capped
 that moves the figure, send the sender's running signed angle, and add a stall test. Commit a
 counter only after the play is confirmed, and reset it per match.
 
-## Private solo rooms (Myrskysaari v10–11 only, #880)
+## Private solo rooms (Myrskysaari v10–11 and Kameleontti v6, #880, #905)
+
+Only for multiplayer games. After testing the view below, declare the exact
+`slug/version` as `current` in `rooms/solo.json`. This feeds both workers and the
+build, which checks the room script and supplies the shelf and offline scripts.
+Use `disabled` to stop new offers without breaking rejoin. Leave the two
+`legacy` entries for older phones. Deploy the room worker before Pages.
+
+For the Pelit menu see Kameleontti's `installGameFriends` callbacks. Pass the
+current world, whether leaving loses a round and how to release held touches.
+Send a complete view on every hello and bounded updates while streaming. Include
+the camera, hide secret state, and send changed pictures after state. The watcher
+borrows id `me`. Render each host pose without predicting motion or advancing the
+simulation, writing saves or sending input. Test all three lists through the room
+page, late join, reload, results, replay with and without a watcher, and offline
+play. On `shareFailed` reconsider the connected players. Bound the wait and
+detach before falling back to local play on timeout.
 
 Call `beginSolo()` on each local start and `endSolo()` once at results. Keep simulating
 and saving locally. Clear touches before `invite()` opens Kutsu. Sending an invitation,

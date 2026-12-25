@@ -1,3 +1,4 @@
+import { soloSupport } from '../rooms/solo.js';
 // The online parts of AI-pelit: high-score lists and the nicknames on them (#25).
 //
 // Every game still plays fully offline; these routes are an extra that public/scores.js talks
@@ -383,7 +384,7 @@ async function list(env, url) {
 // Eero's choice: a row is game, version, UTC day and a number, nothing about the phone.
 const SLUG = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const CATALOG_TTL = 60e3;
-let catalog = null, catalogAt = 0;
+let catalog = null, catalogAt = 0, soloPairs = [];
 
 // The games and versions the site has, from its own catalog.json, so a made-up game gets no
 // row. Without env.ASSETS (the tests) any well-formed slug and version is taken. When the
@@ -396,6 +397,8 @@ async function knownVersions(env, url) {
       if (!res.ok) return catalog;
       const data = await res.json();
       catalog = new Map(data.games.map((g) => [g.slug, new Set(g.versions.map((v) => v.n))]));
+      soloPairs = data.games.flatMap(g => Number.isInteger(g.room?.max) && g.room.max >= 2 && Array.isArray(g.solo) ?
+        g.versions.filter(v => Number.isInteger(v.n) && g.solo.includes(v.n) && ['current','legacy'].includes(soloSupport(g.slug, v.n))).map(v => [g.slug, v.n]) : []);
       catalogAt = Date.now();
     } catch (e) {
       return catalog;
@@ -568,7 +571,7 @@ async function friendCount(env, id) {
 
 // Everything a phone shows about its friends: the friends with what each plays, the requests
 // waiting for it, the pids it has asked, and its open invites. Old requests and invites go first.
-async function friendState(env, id, publication = null) {
+async function friendState(env, url, id, publication = null) {
   await env.DB.prepare('DELETE FROM friend_requests WHERE at < ?').bind(ago(REQUEST_FOR)).run();
   await env.DB.prepare('DELETE FROM invites WHERE at < ?').bind(ago(INVITE_FOR)).run();
   const pid = await pidOf(id), since = ago(PLAYING_FOR);
@@ -580,9 +583,12 @@ async function friendState(env, id, publication = null) {
      ORDER BY p.name COLLATE NOCASE`
   ).bind(id, id, id).all();
   // The room's code only while the friend is in it: an old code may be somebody else's room by now.
+  const pairs = rows.some(r => r.solo) ? await availablePairs(env, url) : [];
   const friends = rows.map((r) => {
     const playing = !!r.at && r.at > since;
-    return { ...(playing && r.solo ? {solo: r.solo, phase:r.phase} : {}), pid: r.pid, name: r.name, game: r.game, version: r.version, room: playing && r.game ? r.room : null, at: r.at, now: playing };
+    const offer = playing && r.solo && pairs.some(([g,v]) => g === r.game && v === r.version);
+    const privateRoom = r.solo && soloSupport(r.game,r.version) !== 'legacy';
+    return { ...(offer ? {solo: r.solo, phase:r.phase, ...(privateRoom ? {ready:!!r.room} : {})} : {}), pid: r.pid, name: r.name, game: r.game, version: r.version, room: playing && r.game && !privateRoom && (!r.solo || offer) ? r.room : null, at: r.at, now: playing };
   });
   // Playing a game first, then browsing the shelf, then the rest; by name within each.
   const rank = (f) => (f.now ? (f.game ? 0 : 1) : 2);
@@ -624,7 +630,7 @@ async function getFriends(env, url) {
   const player = await mainPlayer(env, url.searchParams.get('player') || '');
   if (!ID.test(player)) return fail(400, 'bad player');
   await friendSelf(env, player);
-  return json(await friendState(env, player));
+  return json(await friendState(env, url, player));
 }
 
 // A read address is the digest of a separate, server-only publish key. The
@@ -657,12 +663,19 @@ async function presence(env, url, body, jobs) {
     const known = await knownVersions(env, url);
     if (known && known !== 'any' && !(known.get(game) && known.get(game).has(version))) game = version = null;
   }
-  const room = game && /^[A-Z]{4}$/.test(body.room) ? body.room : null;
+  let room = game && /^[A-Z]{4}$/.test(body.room) ? body.room : null;
   if (!(await friendSelf(env, player))) return fail(404, 'unknown player');
-  const pilot = game === 'myrskysaari' && [10, 11].includes(version);
+  const pilot = soloSupport(game, version);
   const publisher = pilot && ID.test(body.publisher || '') ? body.publisher : null;
   const seq = publisher && Number.isSafeInteger(body.seq) ? body.seq : 0;
-  const solo = pilot && ID.test(body.solo || '') && (await pilotVersions(env, url)).includes(version) ? body.solo : null;
+  const solo = pilot && (pilot === 'legacy' || publisher && seq > 0) && ID.test(body.solo || '') && (await availablePairs(env, url))
+    .some(([slug, v]) => slug === game && v === version) &&
+    (['play','results','full','away'].includes(body.phase) || (pilot === 'legacy' && body.phase == null)) ? body.solo : null;
+  // A failed catalogue read must not turn a private offer into an ordinary room link.
+  if ((body.solo != null || body.phase != null) && !solo) room = null;
+  if (solo && room && pilot !== 'legacy') {
+    room = ID.test(body.host) && ID.test(body.instance) ? [room,body.host,body.instance].join(':') : null;
+  }
   const phase = solo ? (['results','full','away'].includes(body.phase) ? body.phase : 'play') : null;
   const written = await env.DB.prepare(
     `INSERT INTO presence (player, game, version, room, at, solo, phase, publisher, seq) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -674,22 +687,26 @@ async function presence(env, url, body, jobs) {
        (coalesce(presence.publisher, '') = ? AND coalesce(presence.publisher, '') != excluded.publisher)`
   ).bind(player, game, version, room, now(), solo, phase, publisher, seq, body.claim ?? null).run();
   const publication = solo && written.meta.changes ? {game, version, solo, phase, room, publisher, seq} : null;
-  const state = await friendState(env, player, publication);
+  const state = await friendState(env, url, player, publication);
   if (url.origin !== 'https://pelit.vilpponen.fi') delete state.hint;
   else if (room && state.wanted) jobs.push(signal('ready', player, solo));
   return json(state);
 }
 
-async function pilotVersions(env, url) {
+async function availablePairs(env, url) {
   const versions = await knownVersions(env, url);
-  return [10, 11].filter(v => versions === 'any' ||
-    (versions?.get('myrskysaari')?.has(v) && Date.now() - catalogAt <= CATALOG_TTL));
+  return versions instanceof Map && Date.now() - catalogAt <= CATALOG_TTL ? soloPairs : [];
 }
 
 // One indexed row per requester. A cancellation for an old tap cannot cancel a later one.
 // The host rechecks friendship in friendState when it receives the request.
-async function watchSolo(env, url, {player, to, solo, ticket, cancel, resolve, revision}, jobs) {
+async function watchSolo(env, url, {player, to, solo, ticket, cancel, resolve, revision, game, version, key}, jobs, socket = false) {
   if (![player, to, solo, ticket].every(v => typeof v === 'string' && ID.test(v))) return fail(400, 'bad request');
+  const current = soloSupport(game,version) === 'current';
+  if (current) {
+    if (!ID.test(key)) return fail(400,'bad phone');
+    ticket = await pidOf([ticket,game,version,key].join(':'));
+  }
   if (cancel) {
     // Even if cancellation arrived first, consume the observed revision.
     if (!Number.isSafeInteger(revision)) return fail(400, 'bad revision');
@@ -701,21 +718,27 @@ async function watchSolo(env, url, {player, to, solo, ticket, cancel, resolve, r
     ).bind(player,revision+1,player,revision,ticket).run();
     return json({ok:true});
   }
-  const allowed = await pilotVersions(env, url);
+  const allowed = (await availablePairs(env, url)).filter(([slug, v]) =>
+    game === undefined && version === undefined ? soloSupport(slug, v) === 'legacy' :
+      slug === game && v === version);
   if (!Number.isSafeInteger(revision) || revision < 0 || !allowed.length) return fail(409,'round unavailable');
   const time = now(), since = ago(PLAYING_FOR), wanted = to + ':' + solo;
   const eligible = `FROM players h JOIN presence x ON x.player = h.id
      JOIN players g ON g.id = ?
      JOIN friends f ON f.a = min(g.id,h.id) AND f.b = max(g.id,h.id)
      WHERE h.pid = ? AND h.status != 'rejected' AND g.status != 'rejected'
-       AND x.solo = ? AND x.at > ? AND x.game = 'myrskysaari' AND x.version IN (${allowed.join(',')})`;
+       AND x.solo = ? AND x.at > ? AND (${allowed.map(() => '(x.game = ? AND x.version = ?)').join(' OR ')})`;
   if (resolve) {
     const row = await env.DB.prepare(
       `SELECT x.room ${eligible} AND x.phase IN ('play','results') AND x.room IS NOT NULL
        AND EXISTS (SELECT 1 FROM presence WHERE player = g.id AND wanted = ? AND ticket = ?
         AND revision = ? AND wanted_at > ?)`
-    ).bind(player,to,solo,since,wanted,ticket,revision+1,since).first();
-    return row ? json({room:row.room}) : fail(409,'round unavailable');
+    ).bind(player,to,solo,since,...allowed.flat(),wanted,ticket,revision+1,since).first();
+    if (!row) return fail(409,'round unavailable');
+    if (!current) return json({room:row.room});
+    const [room,host,instance] = row.room.split(':');
+    if (!ID.test(host) || !ID.test(instance)) return fail(409,'round unavailable');
+    return json(socket ? {room,host,instance} : {room,pid:await pidOf(player)});
   }
   const result = await env.DB.prepare(
     `INSERT INTO presence (player, at, wanted, wanted_at, ticket, revision)
@@ -725,7 +748,7 @@ async function watchSolo(env, url, {player, to, solo, ticket, cancel, resolve, r
        ticket = excluded.ticket, revision = excluded.revision
      WHERE coalesce(presence.revision,0) = ? OR (presence.revision = excluded.revision AND
        presence.ticket = excluded.ticket AND presence.wanted = excluded.wanted AND presence.wanted_at > ?)`
-  ).bind(player,wanted,time,ticket,revision+1,player,to,solo,since,revision,since).run();
+  ).bind(player,wanted,time,ticket,revision+1,player,to,solo,since,...allowed.flat(),revision,since).run();
   if (!result.meta.changes) return fail(409, 'round unavailable');
   if (url.origin === 'https://pelit.vilpponen.fi') {
     try {
@@ -838,10 +861,12 @@ async function invite(env, url, body, jobs) {
   const me = await friendSelf(env, player);
   const other = await env.DB.prepare('SELECT id FROM players WHERE pid = ?').bind(to).first();
   if (!usable(me) || !other || !(await areFriends(env, player, other.id))) return fail(403, 'friends only');
+  const instance = body.instance ?? null;
+  if (instance !== null && (!ID.test(instance) || !(await availablePairs(env,url)).some(
+    ([g,v]) => g === game && v === version))) return fail(409,'invite unavailable');
   if (!(await countSend(env, player, 'invite', INVITES_PER_HOUR))) return fail(429, 'too many invites');
   // One open invite per pair: a new one replaces the old.
   await env.DB.prepare('DELETE FROM invites WHERE sender = ? AND receiver = ?').bind(player, other.id).run();
-  const instance = game === 'myrskysaari' && [10, 11].includes(version) && ID.test(body.instance || '') ? body.instance : null;
   await env.DB.prepare('INSERT INTO invites (sender, receiver, game, version, room, at, instance) VALUES (?, ?, ?, ?, ?, ?, ?)')
     .bind(player, other.id, game, version, room, now(), instance).run();
   // The friend's phones hear of it as a notification (#367), after this answer has gone.
@@ -851,7 +876,7 @@ async function invite(env, url, body, jobs) {
 
 // The invite is answered by its friend: the player id from a page, or the push endpoint from the
 // service worker when the notification is tapped (#367).
-async function answerInvite(env, id, body) {
+async function answerInvite(env, url, id, body) {
   let player = String(body.player || '');
   if (body.endpoint !== undefined) {
     const sub = await env.DB.prepare('SELECT player FROM push_subs WHERE endpoint = ?').bind(String(body.endpoint)).first();
@@ -860,11 +885,13 @@ async function answerInvite(env, id, body) {
   }
   if (!ID.test(player)) return fail(400, 'bad player');
   if (body.instance) {
+    const pairs = await availablePairs(env,url);
+    if (!pairs.length) return fail(409,'invite unavailable');
     const result = await env.DB.prepare(
-      `DELETE FROM invites WHERE id=? AND receiver=? AND instance=? AND at>?
+      `DELETE FROM invites WHERE id=? AND receiver=? AND instance=? AND at>? AND (${pairs.map(() => '(game=? AND version=?)').join(' OR ')})
        AND EXISTS (SELECT 1 FROM friends JOIN players s ON s.id=invites.sender JOIN players g ON g.id=invites.receiver
         WHERE a=min(s.id,g.id) AND b=max(s.id,g.id) AND s.status!='rejected' AND g.status!='rejected')`
-    ).bind(id,player,body.instance,ago(INVITE_FOR)).run();
+    ).bind(id,player,body.instance,ago(INVITE_FOR),...pairs.flat()).run();
     return result.meta.changes ? json({ok:true}) : fail(409,'invite unavailable');
   }
   await env.DB.prepare('DELETE FROM invites WHERE id = ? AND receiver = ?').bind(id, player).run();
@@ -1277,7 +1304,7 @@ async function route(request, env, jobs) {
   const inv = path.match(/^\/api\/invites\/([1-9][0-9]{0,15})\/answer$/);
   if (inv && method === 'POST') {
     const body = await readPlayerBody(request, env);
-    return body ? answerInvite(env, Number(inv[1]), body) : fail(400, 'bad body');
+    return body ? answerInvite(env, url, Number(inv[1]), body) : fail(400, 'bad body');
   }
   if (path === '/api/admin/feedback') {
     if (!isAdmin(request, env)) return fail(403, 'admin key needed');
@@ -1310,11 +1337,27 @@ async function route(request, env, jobs) {
 
 // A live game room: the WebSocket goes on to the room's Durable Object in the ai-pelit-rooms
 // Worker, bound to the Pages project as ROOMS. One object per code, so a room's phones meet.
-function room(request, env, code) {
+async function room(request, env, code) {
   if (!env.ROOMS) return fail(503, 'no rooms');
   if (!/^[A-Z]{4}$/.test(code)) return fail(400, 'bad room code');
   if (request.headers.get('upgrade') !== 'websocket') return fail(426, 'websocket only');
-  return env.ROOMS.get(env.ROOMS.idFromName(code)).fetch(request);
+  const url = new URL(request.url), q = url.searchParams;
+  q.delete('approved');
+  // The ticket stays in the tab until the first peers response. Only Pages
+  // can vouch for a live friendship and bind it to this phone and room.
+  if (q.has('expect') && soloSupport(q.get('game'),q.get('v')) === 'current') {
+    const guest = await env.DB.prepare('SELECT id FROM players WHERE pid = ?').bind(q.get('pid') || '').first();
+    if (!guest || !q.has('revision')) return fail(403,'round unavailable');
+    const check = await watchSolo(env,url,{player:guest.id, to:q.get('to'), ticket:q.get('ticket'),
+      solo:q.get('expect'), revision:Number(q.get('revision')), game:q.get('game'), version:Number(q.get('v')),
+      key:q.get('key'), resolve:true}, [], true);
+    if (!check.ok) return check;
+    const binding = await check.json();
+    if (binding.room !== code) return fail(403,'round unavailable');
+    q.set('approved',binding.host + ':' + binding.instance);
+    for (const k of ['pid','to','ticket','revision']) q.delete(k);
+  }
+  return env.ROOMS.get(env.ROOMS.idFromName(code)).fetch(new Request(url,request));
 }
 
 // The public rooms of one game (#50), or with no game every game's (the shelf, #203), from the one

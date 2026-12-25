@@ -209,12 +209,13 @@
   // ---- What this page plays, while it is on screen ----
   var here = location.pathname.match(/\/games\/([a-z0-9-]+)\/v(\d+)\//);
   var pingTimer = 0, toldRoom = '';
-  var pilot = here && here[1] === 'myrskysaari' && ['10', '11'].includes(here[2]);
+  var soloPairs = /* SOLO_PAIRS */ [];
+  var pilot = here && soloPairs.includes(here[1] + '/' + here[2]);
   var publisher = '', claiming = null, claim = null, seq = 0;
   // The room this phone is in, so its friends can join it (#869); '' when none, or it is full.
   function roomNow() {
     var R = window.AiPelitRooms;
-    return R && R.inRoom && R.connected && R.joined !== false && R.members.length < 8 && R.code || '';
+    return R && !R.watchingSolo && R.inRoom && R.connected && R.joined !== false && R.members.length < 8 && R.code || '';
   }
   // Coming to a room or leaving it is told at once, not up to 30 s later.
   setInterval(function () { if (here && toldRoom !== roomNow()) ping(); }, 1000);
@@ -229,7 +230,7 @@
     if (!load(ON, false) || !load(K + 'id', '') || document.visibilityState === 'hidden' || !window.fetch) return;
     if (pilot && !publisher) {
       // Observe the previous foreground page before claiming its place.
-      if (!claiming) claiming = refresh().then(function (s) {
+      if (!claiming) claiming = refresh(true).then(function (s) {
         claiming = null;
         if (s && !document.hidden) { publisher = randomId(); claim = s.publisher || ''; seq = 0; ping(); }
         else if (!document.hidden) schedulePing();
@@ -244,7 +245,7 @@
     if (pilot) {
       body.publisher = publisher; body.seq = ++seq;
       if (claim !== null) body.claim = claim;
-      if (R && R.soloSession) { body.solo = R.soloSession; body.phase = R.soloPhase; }
+      if (R && R.soloSession) { body.solo = R.soloSession; body.phase = R.soloPhase; if (body.room) { body.host = R.me; body.instance = R.instance; } }
     }
     if (!body.solo || body.room || !['play','results'].includes(body.phase)) hostHints(null);
     call('POST', 'presence', body).then(function (r) {
@@ -289,6 +290,14 @@
       watchTimer = setTimeout(tick, ms || WATCH_MS);
     })();
   }
+
+  function reconnect() {
+    if (document.hidden) return;
+    if (watching) refresh(true);
+    ping();
+  }
+  window.addEventListener('online', reconnect);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden && watching) refresh(true); });
 
   // ---- Asking, answering, inviting ----
   // A 403 means the nickname is not (or no longer) usable: the refresh brings the server's word.
@@ -416,7 +425,7 @@
       if (!c || !Array.isArray(c.games)) { titles = null; return; }
       c.games.forEach(function (g) {
         titles[g.slug] = g.title;
-        if (g.versions && g.versions.length) versions[g.slug] = g.versions[g.versions.length - 1].n;
+        if (g.room && g.versions && g.versions.length) versions[g.slug] = g.versions[g.versions.length - 1].n;
       });
       listeners.slice().forEach(function (fn) { try { fn(); } catch (e) {} });
       drawBanner();
@@ -575,13 +584,13 @@
     document.addEventListener('visibilitychange', function () {
       if (waiting()) guestHints(pendingWatch.hint);
     });
-    function cancelWatch(note) {
+    function cancelWatch(note, keep) {
       var w = pendingWatch;
       if (!w) return;
       pendingWatch = null;
       guestHints(null);
       clearTimeout(w.timer);
-      w.request.cancel();
+      if (!keep) w.request.cancel();
       notify(note || '');
     }
     function checkWatch() {
@@ -593,22 +602,23 @@
         cancelWatch('Kierros ei ole enää saatavilla.');
       } else if (f.phase !== 'play' && f.phase !== 'results') {
         cancelWatch(f.phase === 'full' ? 'Huone on täynnä.' : 'Yhteys katkesi. Yritä uudelleen.');
-      } else if (f.room && !w.resolving) {
+      } else if ((f.ready || f.room) && !w.resolving) {
         w.resolving = true;
         w.request.resolve().then(function (r) {
           if (pendingWatch !== w) return;
           w.resolving = false;
           if (!active() || document.hidden) return;
           var latest = friends.state.friends.find(function (p) { return p.pid === f.pid; });
-          if (!r.ok || !r.body || r.body.room !== f.room || Date.now() >= w.until ||
-              !latest || !latest.now || latest.solo !== w.friend.solo || latest.room !== f.room ||
+          if (!r.ok || !r.body || !(f.ready ? /^[A-Z]{4}$/.test(r.body.room) && r.body.pid : r.body.room === f.room) || Date.now() >= w.until ||
+              !latest || !latest.now || latest.solo !== w.friend.solo || latest.room !== f.room || latest.ready !== f.ready ||
               latest.game !== f.game || latest.version !== f.version || !['play','results'].includes(latest.phase)) {
             cancelWatch('Kierrokseen ei pääse. Yritä uudelleen.');
             render();
             return;
           }
-          cancelWatch();
-          friends.join(f);
+          if (f.ready && !w.request.transfer(r.body.pid)) return cancelWatch('Yhteyttä ei saatu.');
+          cancelWatch('', f.ready);
+          friends.join(Object.assign({}, f, {room:r.body.room}));
         });
       }
     }
@@ -646,7 +656,7 @@
 
   function canJoin(f, version) {
     return !!(version && version === f.version && f.now && (f.solo ?
-      f.game === 'myrskysaari' && f.phase === 'play' : /^[A-Z]{4}$/.test(f.room)));
+      soloPairs.includes(f.game + '/' + version) && f.phase === 'play' : /^[A-Z]{4}$/.test(f.room)));
   }
 
   window.AiPelitKaverit = {
@@ -666,8 +676,19 @@
     watchMenu: function (read) { watch(!!read, WATCH_MS, false, read || true); },
     activityChanged: ping,
     requestWatch: function (f) {
-      var body = {player: playerId(), to: f.pid, solo: f.solo, ticket: randomId(), revision:revision++};
+      var body = {player: playerId(), to: f.pid, game:f.game, version:f.version, solo: f.solo, ticket: randomId(), revision:revision++};
+      var key = 'ai-pelit:_huone:avain';
+      body.key = load(key, '') || randomId();
+      save(key, body.key);
       return {
+        transfer: function (pid) {
+          try {
+            sessionStorage.setItem('ai-pelit:_huone:liity', JSON.stringify({
+              pid:pid, to:body.to, ticket:body.ticket, revision:body.revision, solo:body.solo
+            }));
+            return true;
+          } catch (e) { return false; }
+        },
         response: call('POST', 'friends/watch', body),
         resolve: function () { return call('POST', 'friends/watch', Object.assign({resolve:true}, body)); },
         cancel: function () {
@@ -675,7 +696,7 @@
             if (revision !== body.revision + 1) return;
             // A failed attempt may never have reached the server. Reconcile
             // after cancellation, without rolling back a subsequent tap.
-            refresh().then(function (s) {
+            refresh(true).then(function (s) {
               if (s && revision === body.revision + 1) revision = s.revision || 0;
             });
           });

@@ -31,17 +31,18 @@ function drawnSpot(k) { if (!world || runsHere(k)) return null; const t = tracks
 function runsHere(k) { if (k === me) return !net.cpuMine; const rec = RM.isHost && net.recs.get(k.id); return !!rec && (rec.kind === 'cpu' || rec.drive || rec.hand); }
 
 // ---- The host's snapshot ----
-function hostState() {
+function hostState(source = net) {
   const w = world;
-  return { t: 's', round: net.round, seq: ++hostSeq, seed: w.seed, map: w.map.id, mode: w.mode, ph: w.phase, left: r3(w.t), time: r3(w.time), hunt: r3(w.huntAt), won: w.won,
+  return { t: 's', round: source.round, seq: ++hostSeq, seed: w.seed, map: w.map.id, mode: w.mode, ph: w.phase, left: r3(w.t), time: r3(w.time), hunt: r3(w.huntAt), won: w.won,
     sh: w.shots.map(s => [s.n, s.by, r3s(s.o), r3s(s.p), s.hit, s.miss ? 1 : 0, s.ax]),
-    ks: w.ks.map(k => { const rec = net.recs.get(k.id); return { id: k.id, n: k.name, w: rec.kind === 'cpu' ? 1 : rec.drive ? 2 : 0, own: k.own, ep: rec.ep, ack: [rec.pid, rec.done, rec.pic], s: r3(k.stamp || 0), o: k.fit,
+    ks: w.ks.map(k => { const rec = source.recs.get(k.id) || {kind:k.cpu ? 'cpu' : 'me'}; return { id: k.id, n: k.name, w: rec.kind === 'cpu' ? 1 : rec.drive ? 2 : 0, own: k.own, ep: rec.ep, ack: [rec.pid, rec.done, rec.pic], s: r3(source === net ? k.stamp || 0 : w.time), o: k.fit,
       p: r3s([k.x, k.y, k.z, k.yaw, k.look, k.pitch]), po: k.pose, pr: k.prop, r: k.role === 'etsii' ? 1 : 0, f1: k.first ? 1 : 0, rd: k.ready ? 1 : 0, fz: r3(k.freeze), fa: k.foundAt === null ? -1 : r3(k.foundAt), fi: k.finds, pv: k.pv }; }) };
 }
 // ---- The round moves to another phone (#875) ----
 // This phone runs the round from now on, from the last snapshot it got; the others go on from where
 // their own phones have them. Answers the ids the computer plays, or false with no round to go on with.
 function takeOver() {
+  if (net.camera || RM.watching) return false;
   const w = world, m = net.last;
   if (!w || !m || net.res) return false;
   hostSeq = Math.max(hostSeq, m.seq); tracks.clear(); net.recs.clear(); net.sent.clear();
@@ -66,7 +67,29 @@ function giveUp() {
   net.recs.clear(); net.shots = []; net.shotN = 0; PID = newPid(); net.h = net.ep = -1; net.from = ''; net.mine = !!(me && me.pv);
   for (const k of world ? world.ks : []) { k.hv = k.pv; net.have.set(k.id, k.pv); }
 }
-const picture = k => Object.assign({ t: 'pic', round: net.round, id: k.id, pv: k.pv }, packPaint(k));
+const picture = (k, round = net.round) => Object.assign({ t: 'pic', round, id: k.id, pv: k.pv }, packPaint(k));
+
+// No multiplayer ownership or input in the local simulation. A watcher cannot
+// ask for missing pictures, so every greeting includes a complete baseline.
+const soloView = {recs:new Map(), sent:new Map(), next:0, paintAt:0};
+function sendSoloView(dt, to) {
+  if (!to && (soloView.next -= dt) > 0) return;
+  soloView.next = 1 / 15;
+  soloView.round = RM.streaming;
+  const state = hostState(soloView);
+  state.camera = [view.yaw, view.pitch, painting, me.cool];
+  const blind = me.role === 'etsii' && world.phase === 'hide';
+  if (blind) state.ks = state.ks.filter(k => k.id === me.id);
+  RM.send(state, to);
+  if (blind || world.mode !== 'maalaus' || (!to && world.time < soloView.paintAt)) return;
+  if (!to) soloView.paintAt = world.time + 0.35;
+  for (const k of world.ks) {
+    if (!k.pv || (!to && soloView.sent.get(k.id) === k.pv)) continue;
+    RM.send(picture(k, state.round), to);
+    if (!to) soloView.sent.set(k.id, k.pv);
+  }
+}
+
 function netStart(s) {
   net = { round: s.round, lastSeq: -1, recs: new Map(), sent: new Map(), have: new Map(), res: null, sendT: 0, picT: 0, needT: 1, h: -1, ep: -1, cpuMine: false, shots: [], shotN: 0, picAck: 0, mine: false };
   tracks.clear(); world = me = null; mode = 'netwait'; freshRound();
@@ -83,7 +106,12 @@ function guestState(m) {
   if (net.from !== RM.hostId) { net.from = RM.hostId; net.lastSeq = -1; net.picAck = 0; tracks.clear(); }   // another phone's count and clock (#875)
   if (net.res || !(m.seq > net.lastSeq) || !Array.isArray(m.ks)) return;   // an older snapshot, overtaken
   net.lastSeq = m.seq; net.last = m;
-  const fresh = !world || world.seed !== m.seed;
+  const watchingSolo = RM.watching && RM.me === 'me';
+  if (watchingSolo) {
+    if (!Array.isArray(m.camera) || !m.ks.some(k => k.id === 'me')) return;
+    net.camera = m.camera;
+  }
+  const fresh = !world || world.seed !== m.seed || (watchingSolo && world.ks.length !== m.ks.length);
   if (fresh) {
     world = newWorld(m.seed, m.mode === 'esine' ? 'esine' : 'maalaus', m.ks.map(a => ({ id: a.id, name: a.n, cpu: a.w === 1, fit: shortText(a.o) })), 0, m.ks.filter(a => a.f1).map(a => a.id), m.map);
     me = byId(world, RM.me) || null; mode = 'netplay'; freshRound();
@@ -101,6 +129,10 @@ function guestState(m) {
     k.own = a.own; k.stamp = a.s; k.finds = a.fi; k.foundAt = a.fa < 0 ? null : a.fa; k.hv = a.pv;
     const role = a.r ? 'etsii' : 'piilo', spot = () => { [k.x, k.y, k.z, k.yaw, k.look, k.pitch] = a.p.map(num); k.pose = a.po; k.prop = a.pr; k.ready = !!a.rd; k.freeze = a.fz; };
     if (k !== me) { k.fit = shortText(a.o); k.role = role; const x = k.x, z = k.z; spot(); k.moving = fresh ? 0 : Math.hypot(k.x - x, k.z - z) * 15; pushSpot(k); continue; }
+    if (watchingSolo) {
+      k.role = role; k.fit = shortText(a.o); spot();
+      continue;
+    }
     net.cpuMine = a.w === 2;
     if (a.ep !== net.ep) { net.ep = a.ep; net.shots = []; net.h = -1; }
     if (a.ack[0] === PID) { net.shots = net.shots.filter(s => s[0] > a.ack[1]); net.picAck = Math.max(net.picAck, a.ack[2]); }
@@ -111,6 +143,7 @@ function guestState(m) {
 }
 function guestPicture(m) {
   const k = world && byId(world, m.id);
+  if (net.camera && (!Number.isSafeInteger(m.pv) || m.pv !== k?.hv)) return;
   if (!k || (net.have.get(k.id) || 0) >= m.pv) return;
   if (k === me && net.mine) return;   // I have painted since: mine is the newer one
   if (unpackPaint(k, m)) { net.have.set(k.id, m.pv); k.pv++; if (k === me) net.picAck = k.pv; }
@@ -164,7 +197,7 @@ function hostPicture(m, from) {
 
 // ---- Each frame, in a room ----
 function netTick(dt) {
-  if (!net || net.res || !world || RM.paused) return;
+  if (!net || net.camera || net.res || !world || RM.paused) return;
   const host = RM.isHost;
   acc += dt;
   while (acc >= STEP) {
@@ -226,6 +259,7 @@ function roomControls() {
 }
 if (RM) {
   RM.on('start', netStart);
+  RM.on('shareFailed', () => { if (mode === 'end' && !result?.net) replay(); });
   if (RM.carry) RM.carry({ take: () => net ? takeOver() : false, give: () => { if (net) giveUp(); } });
   RM.on('message', (m, from) => {
     if (!net || !m || m.round !== net.round) return;
@@ -237,6 +271,7 @@ if (RM) {
     else if (m.t === 's') guestState(m); else if (m.t === 'pic') guestPicture(m); else if (m.t === 'end') netEnd(m);
   });
   RM.on('hello', id => {
+    if (!net && RM.streaming && world) return sendSoloView(0, id);
     if (net && !net.res && world) { const k = byId(world, id), rec = net.recs.get(id); if (k && rec && rec.kind === 'net' && !rec.drive) k.own++; RM.send(hostState(), id); }
     else if (lastEnd && lastEnd.round === RM.round) RM.send(lastEnd, id);
   });

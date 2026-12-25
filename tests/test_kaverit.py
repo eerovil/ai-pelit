@@ -884,9 +884,9 @@ def test_an_invite_shows_on_the_front_page_without_a_reload_on_a_390_px_phone(ph
 
 
 
-def test_solo_presence_cadence(context):
+def test_solo_presence_cadence(context, site):
     """Only a joinable solo phone without a published room needs faster checks."""
-    from conftest import ROOT
+    site.build()
 
     page = context.new_page()
     page.route("https://game.test/**", lambda route: route.fulfill(content_type="text/html", body="<body>"))
@@ -908,7 +908,7 @@ def test_solo_presence_cadence(context):
         return Response.json({friends:[{}], invites:[], requests:[]});
       };
     }""")
-    page.route("**/kaverit.js", lambda route: route.fulfill(path=ROOT / "public/kaverit.js"))
+    page.route("**/kaverit.js", lambda route: route.fulfill(path=site.out / "kaverit.js"))
     page.add_script_tag(url="/kaverit.js")
     page.clock.run_for(4999)
     assert page.evaluate("[lookups, sent.length]") == [1, 0]
