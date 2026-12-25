@@ -397,9 +397,9 @@ function starsOf() { return load('tahdet', {}); }
 
 // In a room the host's level is ridden even if this phone has not unlocked it (it stays locked
 // for riding alone).
-function setLevel(n, any) {
+function setLevel(n, any, remember = true) {
   game.level = any ? Math.max(1, n) : clamp(n, 1, maxLevel);
-  if (!net) save('valittu', game.level);
+  if (!net && remember) save('valittu', game.level);
   game.track = makeLevel(game.level);
   game.car = newCar();
   game.demo = 0;
@@ -432,10 +432,12 @@ function finishRide() {
   quiet();
   sfx('voitto', 0.8) || (beep(784, 0.18, 'triangle', 0.1), setTimeout(() => beep(1047, 0.3, 'triangle', 0.1), 160));
   if (net) { const k = meK(); k.fin = Math.round(t * 100) / 100; k.s = game.car.s; if (RM.isHost) arrive(k); net.sendT = 0; toast('Maalissa! Odotetaan muita…'); return; }
+  trackFriends.finish('Maalissa! Taso ' + lv + ' · ' + fmtTime(t) + ' · ' + starText(st));
   endScreen();
 }
 
 function step(dt) {
+  if (trackFriends.viewing) return;
   if (net && RM.paused) return;   // a phone in the race is away: everyone waits for it
   const car = game.car;
   if (game.mode === 'menu' || game.mode === 'netwait') {
@@ -478,9 +480,12 @@ function go() {
 function crash(why) {
   game.mode = 'crash'; game.crashT = 0; game.crashWhy = why;
   game.crashFrom = { s: game.car.s, v: game.car.v };
-  toast(why === 'loop' ? 'Liian hiljaa silmukkaan!' : why === 'air' ? 'Liian kovaa mäen harjalle!' : 'Liian kovaa mutkaan!');
+  crashNotice(why);
   quiet();
   sfx('kolari', 0.9) || noise(0.5);
+}
+function crashNotice(why) {
+  toast(why === 'loop' ? 'Liian hiljaa silmukkaan!' : why === 'air' ? 'Liian kovaa mäen harjalle!' : 'Liian kovaa mutkaan!');
 }
 
 // ---- Input: two held buttons, any number of fingers ----
@@ -498,7 +503,7 @@ function releaseControls() {
   $('jarru')?.classList.remove('down');
 }
 function bindHold(el, which) {
-  const on = e => { e.preventDefault(); unlockAudio(); held[which].add(e.pointerId); el.classList.add('down'); el.setPointerCapture?.(e.pointerId); };
+  const on = e => { if (RM.watching) return; e.preventDefault(); unlockAudio(); held[which].add(e.pointerId); el.classList.add('down'); el.setPointerCapture?.(e.pointerId); };
   const off = e => { held[which].delete(e.pointerId); if (!held[which].size) el.classList.remove('down'); };
   el.addEventListener('pointerdown', on);
   el.addEventListener('pointerup', off);
@@ -666,14 +671,30 @@ const crashState = () => game.mode === 'crash'
     r2(game.crashFrom?.s ?? game.car.s), r2(game.crashFrom?.v ?? game.car.v)]
   : null;
 
+const trackFriends = watchRide();
+let nextLevel = null;
+function requestRide(n) {
+  if (RM.sharing || RM.watching) return;
+  nextLevel = n;
+  trackFriends.start(() => {
+    nextLevel = null;
+    if (game.level !== n) setLevel(n);
+    startRide();
+  });
+}
+
 function netStart(s) {
+  if (trackFriends.viewing) return;
+  const level = nextLevel ?? game.level;
+  nextLevel = null;
+  roomControls();
   net = { round: s.round, cfg: null, phase: 'cd', sendT: 0, clock: 0, firstFin: null, res: null, order: '',
     soloLevel: net ? net.soloLevel : game.level, heard: false,
     cars: s.players.map((p, i) => ({ id: p.id, name: p.name, color: COLORS[i % COLORS.length], kind: p.id === RM.me ? 'me' : 'net',
       s: 4, v: 0, fin: null, at: null, energy: 1, took: [], over: 0, check: 4, crash: null,
       tr: AiPelitSulava.track({ keys: ['s'], jump: 30 }), ts: null, src: '', held: null, lag: null })) };
   show(null);
-  if (s.host && !s.over) { net.cfg = { level: game.level }; netLevel(); startRide(); }
+  if (s.host && !s.over) { net.cfg = { level }; netLevel(); startRide(); }
   else { game.mode = 'netwait'; $('odota').classList.remove('hidden'); document.body.classList.add('riding'); }
   window.dispatchEvent(new Event('rata'));
 }
@@ -887,7 +908,7 @@ const esc = s => String(s).replace(/[<>&"]/g, c => ({ '<': '&lt;', '>': '&gt;', 
 // The host's level, in the room under the players; the others see who picks.
 let roomEl = null;
 function roomControls() {
-  if (!RM || !RM.extra) return;
+  if (!RM || !RM.extra || RM.soloSession || RM.watchingSolo) return;
   if (!roomEl) {
     const css = document.createElement('style');
     css.textContent = '#vr-room{display:flex;gap:8px;align-items:center;justify-content:center;margin:2px 0 4px}' +
@@ -896,12 +917,12 @@ function roomControls() {
     roomEl = document.createElement('div'); roomEl.id = 'vr-room';
     roomEl.addEventListener('click', e => {
       const b = e.target.closest('button');
-      if (!b || !RM.isHost || net) return;
+      if (!b || !RM.isHost || net || RM.soloSession) return;
       setLevel(game.level + +b.dataset.d);
       roomControls();
     });
-    RM.extra(roomEl);
   }
+  RM.extra(roomEl);
   if (RM.isHost) {
     roomEl.innerHTML = `<button data-d="-1"${game.level > 1 ? '' : ' disabled'}>‹</button><b>Taso ${game.level}</b><button data-d="1"${game.level < maxLevel ? '' : ' disabled'}>›</button>`;
   } else {
@@ -955,18 +976,18 @@ if (RM) {
 
 // ---- Wiring ----
 function wire() {
-  $('aja').addEventListener('click', startRide);
+  $('aja').addEventListener('click', () => requestRide(game.level));
   $('edel').addEventListener('click', () => setLevel(game.level - 1));
   $('seur').addEventListener('click', () => setLevel(game.level + 1));
-  $('uudestaan').addEventListener('click', startRide);
-  $('seuraava').addEventListener('click', () => { setLevel(game.level + 1); startRide(); });
-  $('valikkoon').addEventListener('click', () => { if (net && net.res) return backRoom(); quiet(); game.mode = 'menu'; setLevel(game.level); show('menu'); });
+  $('uudestaan').addEventListener('click', () => requestRide(game.level));
+  $('seuraava').addEventListener('click', () => requestRide(game.level + 1));
+  $('valikkoon').addEventListener('click', () => { if (net && net.res) return backRoom(); RM.detachSolo(); quiet(); game.mode = 'menu'; setLevel(game.level); show('menu'); });
   $('huoneeseen').addEventListener('click', backRoom);
-  $('kaverit').addEventListener('click', () => { unlockAudio(); RM && RM.open(); roomControls(); });
+  $('kaverit').addEventListener('click', () => { unlockAudio(); trackFriends.room(); roomControls(); });
   if (!RM) $('kaverit').classList.add('hidden');
   bindHold($('vauhti'), 'boost');
   bindHold($('jarru'), 'brake');
-  setLevel(game.level);
+  setLevel(game.level, false, false);
   show('menu');
   let last = performance.now();
   // The rules run on their own timer, so the round goes on even where 3D cannot be drawn.

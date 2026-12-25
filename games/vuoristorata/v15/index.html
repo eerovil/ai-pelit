@@ -92,12 +92,15 @@
     #lahto { top: 26%; }
   }
 </style>
-<script src="../../../rooms.js" data-game="vuoristorata" data-min="2" data-max="6"></script>
+<script src="../../../rooms.js" data-resume-stream data-game="vuoristorata" data-min="2" data-max="6"></script>
 <!-- v3 (#337): aanet-4, without the crowd sounds (applause, shouting, "ooh", the cheer)
      and with the loudest sounds quieter -->
 <!-- v4 (#355): aanet-5, where the sounds Eero found too loud are softer or swapped for softer ones -->
 <script src="../../../lib/aanet-5/aanet.js"></script>
 <script src="../../../lib/sulava-1/sulava.js"></script>
+<script src="../../../lib/pelikaverit-1/menu.js"></script>
+<script src="../../../lib/vuorokaverit-1/view.js"></script>
+<script src="watch.js"></script>
 <!-- v9 (#574): the shared 3D outfit -->
 <script src="../../../outfits.js" data-game="vuoristorata" data-share="3d"></script>
 <script src="../../../lib/asut3d-1/asut3d.js"></script>
@@ -494,7 +497,7 @@ if (renderer) {
       look.copy(P).addScaledVector(F, f.v * t).addScaledVector(U, 1.25);
       look.y -= 0.5 * 9.81 * t * t * 0.6;
       camera.position.copy(look);
-      crashSpin += dt * 3;
+      crashSpin = trackFriends.viewing ? t * 3 : crashSpin + dt * 3;
       camera.up.copy(U).applyAxisAngle(F, crashSpin);
       camera.lookAt(look.addScaledVector(F, 10));
       document.getElementById('valko').style.opacity = Math.min(1, Math.max(0, (t - 0.5) / 0.8));
