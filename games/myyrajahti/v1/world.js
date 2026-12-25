@@ -1,7 +1,7 @@
 'use strict';
 // The garden's rules in plain numbers, no page in sight. Every phone in a room makes the same
 // garden from the same seed, so only the seed, the clock and the hits travel between them.
-const HOLES = 12, ROUND = 60000, COUNTDOWN = 3000;
+const HOLES = 12, ROUND = 40000, COUNTDOWN = 3000;
 const POINTS = {mole: 10, gold: 30, hedgehog: -20};
 const LATE = 120;      // a blow this long after the critter ducked still counts
 const HUTI = 350;      // a blow on an empty hole keeps the hammer down this long

@@ -19,12 +19,12 @@ const holes = [];
 for (let i = 0; i < HOLES; i++) {
   const cell = document.createElement('div');
   cell.className = 'cell';
-  cell.innerHTML = '<div class="hole"><div class="mask"><div class="critter"></div></div></div>';
+  cell.innerHTML = '<div class="hole"><div class="mask"><div class="critter"></div></div><b>ÄLÄ LYÖ!</b></div>';
   el('field').append(cell);
   holes.push({cell, box: cell.firstChild, critter: cell.querySelector('.critter'), shown: null, y: null, dizzy: false});
 }
 el('hammer').innerHTML = HAMMER;
-el('guide').innerHTML = [['mole','+10','Myyrä'],['gold','+30','Kultamyyrä'],['hedgehog','−20','Siili, älä lyö!']]
+el('guide').innerHTML = [['mole','+10','Myyrä'],['gold','+30','Kultamyyrä'],['hedgehog','−20','ÄLÄ LYÖ!']]
   .map(([k, p, t]) => `<div>${ART[k]}${p}<small>${t}</small></div>`).join('');
 
 function layout() {
@@ -48,6 +48,7 @@ function home() {
 // ---- A round ----
 function play(players, me, seed, online, host, round) {
   const garden = makeGarden(seed, players.length);
+  for (const c of garden.filter(c => c.kind === 'hedgehog').slice(0, 3)) c.early = true; // says ÄLÄ LYÖ!
   G = {online, host, round, players, me, seed, garden, clock: -COUNTDOWN, score: {}, down: {}, taken: {},
     ref: host ? new Referee(garden, players.map(p => p.id), online ? DECIDE : 0) : null,
     next: 0, huti: -1e9, hits: 0, sent: 0, done: false, count: null};
@@ -111,8 +112,17 @@ function taken({n, id, pts}, score) {
   scores();
   if (id === G.me) {
     if (c.kind !== 'hedgehog') G.hits++;
-    float(c.hole, c.kind === 'hedgehog' ? 'Voi siiliä! ' + (pts || '') : '+' + pts, c.kind === 'hedgehog' ? '#ff9c8f' : '#ffe14d');
+    else ouch();
+    float(c.hole, c.kind !== 'hedgehog' ? '+' + pts : pts ? '−' + -pts : 'Voi siiliä!', c.kind === 'hedgehog' ? '#fff' : '#ffe14d');
   } else float(c.hole, tried ? G.players[i].name + ' ehti!' : G.players[i].name, '#fff', COLORS[i]);
+}
+
+// The whole screen blinks red on the phone that hit a hedgehog.
+function ouch() {
+  const p = el('play');
+  p.classList.remove('ouch');
+  void p.offsetWidth;
+  p.classList.add('ouch');
 }
 
 function float(hole, text, color, back) {
@@ -188,13 +198,18 @@ function draw() {
     const up = !c ? 0 : hit === undefined ? height(c, ms) : Math.max(0, Math.min(.8, 1 - (ms - hit - 180) / 160));
     const y = Math.round(DOWN - up * DOWN), dizzy = !!c && hit !== undefined;
     if (y !== h.y) h.critter.style.transform = `translateY(${h.y = y}%)`;
+    const no = up > 0 && c.kind === 'hedgehog' && !dizzy;
+    h.box.classList.toggle('no', no);
+    h.box.classList.toggle('tell', no && !!c.early);
     if (dizzy !== h.dizzy) h.critter.classList.toggle('dizzy', h.dizzy = dizzy);
   }
   if (el('hammer').gone < performance.now()) el('hammer').style.visibility = 'hidden';
 }
 
 function clearField() {
+  el('play').classList.remove('ouch');
   for (const h of holes) {
+    h.box.classList.remove('no', 'tell');
     h.shown = null;
     h.y = DOWN;
     h.critter.style.transform = `translateY(${DOWN}%)`;

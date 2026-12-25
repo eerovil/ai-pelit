@@ -89,6 +89,27 @@ def test_hedgehog_never_takes_below_zero_and_an_empty_hole_holds_the_hammer(site
     assert page.evaluate("G.score.solo") == 10
 
 
+def test_a_hedgehog_says_hands_off_and_a_round_is_forty_seconds(site, page):
+    """Eero: it was not clear enough that the hedgehog must not be hit, and the round was too long."""
+    page.goto(site.url + "games/" + PATH)
+    assert "ÄLÄ LYÖ!" in page.inner_text("#guide") and "älä osu siiliin" in page.inner_text("#menu")
+    solo(page)
+    page.evaluate("draw()")
+    assert page.inner_text("#time") == "⏱ 40"
+    hogs = page.evaluate("G.garden.filter(c => c.kind === 'hedgehog')")
+    for i, hog in enumerate(hogs[:4]):
+        page.evaluate(TO, hog["t"] + 300)
+        hole = page.locator(".hole").nth(hog["hole"])
+        assert "no" in hole.get_attribute("class").split()
+        assert hole.locator("b").is_visible() == (i < 3)
+        # No other hole carries the red ring unless a hedgehog is up in it.
+        assert page.evaluate("""holes.every((h, i) => h.box.classList.contains('no') === G.garden.some(c =>
+            c.kind === 'hedgehog' && c.hole === i && G.clock > c.t && G.clock < c.t + c.up))""")
+    whack(page, hog["hole"])
+    page.evaluate("draw()")
+    assert page.evaluate("[el('play').classList.contains('ouch'), holes[%d].box.classList.contains('no')]" % hog["hole"]) == [True, False]
+
+
 def test_lazy_play_does_not_pay(site, page):
     """Nothing 0; hammering every hole far less than a person who looks, over many gardens."""
     page.goto(site.url + "games/" + PATH)
@@ -139,7 +160,7 @@ def test_gardens_are_fair_for_every_count(site, page):
           if (c.n !== i || c.t <= until[c.hole] || c.up < 550 || c.t + c.up > ROUND || (i && c.t < g[i - 1].t)) bad.push([players, seed, i]);
           until[c.hole] = c.t + c.up;
         });
-        if (g.length < 90) bad.push(['few', players, g.length]);
+        if (g.length < 60) bad.push(['few', players, g.length]);
       }
       return bad.slice(0, 5);
     }""")

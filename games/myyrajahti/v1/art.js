@@ -26,16 +26,18 @@ const SPIKES = (() => {
   return d + 'L92 125H8z';
 })();
 
+// The hedgehog must read as "hands off" at a glance: red spikes, a frown and a no-entry sign.
 const ART = {
   mole: moleArt('#7a5340', '#46291d', '#c79a7b'),
   gold: moleArt('#ffc928', '#a86b00', '#fff0a8',
     '<path d="M31 14l-3-17 12 8L50-9l10 14 12-8-3 17z" fill="#ff5d6c" stroke="#9c2338" stroke-width="2.4" stroke-linejoin="round"/>'),
-  hedgehog: `<svg viewBox="0 0 100 120"><path d="${SPIKES}" fill="#4a4f63" stroke="#23263a" stroke-width="3" stroke-linejoin="round"/>
-<g stroke="#a9b0c8" stroke-width="2.500" stroke-linecap="round"><path d="M50 12v9M30 17l4 8M70 17l-4 8M15 33l8 5M85 33l-8 5M9 54l9 1M91 54l-9 1"/></g>
+  hedgehog: `<svg viewBox="0 0 100 120"><path d="${SPIKES}" fill="#d92b2b" stroke="#6d0f14" stroke-width="3" stroke-linejoin="round"/>
+<g stroke="#ffb3a6" stroke-width="2.500" stroke-linecap="round"><path d="M50 12v9M30 17l4 8M70 17l-4 8M15 33l8 5M85 33l-8 5M9 54l9 1M91 54l-9 1"/></g>
 <path d="M22 125V66c0-20 13-31 28-31s28 11 28 31v59z" fill="#ffe3bd" stroke="#b98f5f" stroke-width="2"/>
 <g fill="#ff9d8a" opacity=".7"><circle cx="31" cy="72" r="5.500"/><circle cx="69" cy="72" r="5.500"/></g>
-<ellipse cx="50" cy="66" rx="6.500" ry="5.500" fill="#23263a"/><path d="M42 77q8 7 16 0" fill="none" stroke="#7a5433" stroke-width="2.600" stroke-linecap="round"/>
-${EYES(38, 62, 56)}</svg>`,
+<ellipse cx="50" cy="66" rx="6.500" ry="5.500" fill="#23263a"/><g stroke="#6d0f14" stroke-width="3.4" stroke-linecap="round"><path d="M30 44l13 5M70 44l-13 5"/></g>
+${EYES(38, 62, 56)}
+<circle cx="50" cy="95" r="21" fill="#e01b24" stroke="#fff" stroke-width="4"/><rect x="36" y="90" width="28" height="10" rx="2" fill="#fff"/></svg>`,
 };
 
 const HAMMER = `<svg viewBox="0 0 120 120"><path d="M56 58l50 50" stroke="#6b3f1d" stroke-width="15" stroke-linecap="round"/><path d="M56 58l50 50" stroke="#c98647" stroke-width="9" stroke-linecap="round"/>
