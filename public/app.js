@@ -737,7 +737,7 @@
     if (pendingWatch) {
       var cancel = el('button', {class:'button secondary cancel-watch', text:'Peruuta'});
       cancel.onclick = function () { cancelWatch(); renderFriends(); };
-      parts.push(el('p', {role:'status', text:'Yhdistetään peliin… Tämä voi kestää noin 40 sekuntia.'}), cancel);
+      parts.push(el('p', {role:'status', text:'Yhdistetään peliin… Tämä voi kestää noin 15 sekuntia.'}), cancel);
     }
     if (friendsNote) parts.push(el('p', { class: 'friends-note', role: 'status', text: friendsNote }));
     if (!st) {
