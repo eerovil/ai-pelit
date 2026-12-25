@@ -141,10 +141,12 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
   const v=new T.Vector3();
   // Compare projected trunk-to-tip segments with the actors and the
   // full footprint of an attack, including the first frame of wind-up.
+  const boxes=[];
   let faded=0;
   function clearView(g,chunks,cam,h,dt) {
     faded=0;
-    const boxes=[];
+    boxes.length=0;
+    let minZ=Infinity,minX=Infinity,maxX=-Infinity;
     function protect(x,z,r,height) {
       v.set(x,0,z).project(cam);
       const left=v.x,bottom=v.y;
@@ -153,7 +155,11 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
       v.set(x+r,height,z).project(cam);
       const pad=Math.abs(v.x-right);
       const vertical=pad*cam.aspect;
-      boxes.push([Math.min(left,right)-pad,Math.max(left,right)+pad,bottom-vertical,top+vertical,z,r]);
+      const l=Math.min(left,right)-pad, rightEdge=Math.max(left,right)+pad;
+      minZ=Math.min(minZ,z-r);
+      minX=Math.min(minX,l);
+      maxX=Math.max(maxX,rightEdge);
+      boxes.push(l,rightEdge,bottom-vertical,top+vertical,z-r);
     }
     protect(h.x,h.z,.62,2.25);
     for(const o of g.others||[]) protect(o.x,o.z,.62,2.25);
@@ -177,6 +183,8 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
       const data=o.instanceColor.array;
       for(let i=0;i<part.length;i++) {
         const [x,z,width,,height]=part[i];
+        // A tree behind every protected footprint cannot obstruct the view.
+        if(z+width<minZ && data[i*3]===1) continue;
         if(Math.abs(x-h.x)>32 || Math.abs(z-h.z)>24) {
           if(data[i*3]!==1) { data[i*3]=1; o.instanceColor.needsUpdate=true; }
           continue;
@@ -189,9 +197,13 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
         const pad=Math.abs(v.x-tx);
         let amount=1;
         const tip=top+pad*cam.aspect*.22;
-        for(const [l,r,t,b,az,radius] of boxes) {
-          if(z+width<az-radius || b<base-pad*cam.aspect || t>tip) continue;
-          const gap=Math.max(l-Math.max(tx,bx),Math.min(tx,bx)-r);
+        const left=Math.min(tx,bx), right=Math.max(tx,bx), foot=base-pad*cam.aspect;
+        // Test the whole lane once before checking its individual segments.
+        const count=right+pad<minX || left-pad>maxX ? 0 : boxes.length;
+        for(let j=0;j<count && amount>0;j+=5) {
+          const t=boxes[j+2];
+          if(z+width<boxes[j+4] || boxes[j+3]<foot || t>tip) continue;
+          const gap=Math.max(boxes[j]-right,left-boxes[j+1]);
           if(gap>=pad) continue;
           // Fade in the margin before the silhouette reaches the actor.
           const across=gap/pad, above=(t-top)/(pad*cam.aspect);
