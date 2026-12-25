@@ -192,6 +192,7 @@ function startTalk(id) {
   delete game.ferry;
   letGo(); lines = talk(id, game); talkTo = id; lineAt = 0;
   if (!lines.length) return;
+  Satchel.interrupt();
   mode = 'talk'; WorldLink.talking(); $('talk').hidden = false; sfx('pop',.15,.85); showLine();
 }
 function showLine() { $('who').textContent = NAMES[lines[lineAt][0]]; $('words').textContent = lines[lineAt][1]; lineT = performance.now(); }
@@ -300,6 +301,7 @@ function storyChanged({chapter:previous,q,fire:word,sword}) {
   if (game.q !== q && game.q === Q.LOPPU) { Chapters.load(2).catch(()=>{}); cards(THE_END); }
 }
 function cards(list, then) {
+  Satchel.interrupt();
   letGo(); mode = 'card'; lines = list; lineAt = 0; afterCard = then || null; lineT = performance.now();
   $('card').style.opacity=list===NAME_FOUND && G3D.elkFalling?.()?'0':'';
   $('card').hidden = false; $('cardText').textContent = list[0];
