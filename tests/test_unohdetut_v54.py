@@ -5314,13 +5314,15 @@ def test_v54_hero_and_elk_share_the_view(page, width, height):
     assert not page.errors
 
 
-def test_v54_view_moves_calmly(page):
-    fight54(page)
+@pytest.mark.parametrize("width,height", [(360,740),(360,640),(740,360)])
+def test_v54_view_moves_calmly(page, width, height):
+    fight54(page, width, height)
     page.evaluate("""()=>{
       // Both in view: a small step by the elk moves nothing.
-      fresh(-3,-4); const rest=view(90);
+      const up=W>H?-2:-4;  // the sideways picture is lower
+      fresh(-3,up); const rest=view(90);
       for(let i=0;i<30;i++) {
-        scene(-3+.2*Math.sin(i),-4+.2*Math.cos(i));
+        scene(-3+.2*Math.sin(i),up+.2*Math.cos(i));
         const l=view();
         if(Math.hypot(l.x-rest.x,l.z-rest.z)>.001) throw Error('view follows a small step');
       }
@@ -5350,21 +5352,24 @@ def test_v54_lean_hides_no_other_danger(page, width, height):
     got = page.evaluate("""()=>{
       const out=[];
       const shows=o=>{const p=G3D.project(o.x,.8,o.z);return !!p && p[0]>=0 && p[0]<=W && p[1]>=0 && p[1]<=H};
-      for(const kind of ['susi','halla','shot']) for(let i=0;i<8;i++) {
-        const a=i*TAU/8,x=Math.sin(a),z=Math.cos(a);
-        let seen=0,lost=0;
+      // 'wind': the wolf comes to four metres and winds up its leap there.
+      for(const kind of ['susi','halla','shot','wind']) for(let i=0;i<8;i++) {
+        const a=i*TAU/8,x=Math.sin(a),z=Math.cos(a),winds=kind==='wind';
+        let seen=0,lost=0,ready=0;
         fresh(-8*x,-8*z,{t:9}); view(90);
-        for(let i=0;i<150;i++) {
-          const d=20-7*i/60;
-          scene(-8*x,-8*z,{t:9},kind==='shot'?[]:[[kind,x*d,z*d,{st:'chase'}]]);
+        for(let i=0;i<(winds?192:150);i++) {
+          const d=winds?Math.max(4,20-7*i/60):20-7*i/60,wind=winds && i>=138;
+          scene(-8*x,-8*z,{t:9},kind==='shot'?[]:[[winds?'susi':kind,x*d,z*d,
+            wind?{st:'wind',t:(192-i)/60,t0:.9}:{st:'chase'}]]);
           const h=game.heroes[0];
           if(kind==='shot') game.shots=[{x:h.x+x*d,z:h.z+z*d,dx:-x,dz:-z,v:6.5,t:3}];
           const danger=kind==='shot'?game.shots[0]:game.foes[1];
           view(); const now=shows(danger);
           // The same moment again as v53 showed it.
           plain();
-          if(shows(danger)) { seen++; if(!now) lost++; }
+          if(shows(danger)) { seen++; ready+=wind; if(!now) lost++; }
         }
+        if(winds && ready<54) throw Error('no wind-up in view '+[i,ready]);
         out.push([kind,i,seen,lost]);
       }
       return out;
@@ -5584,6 +5589,27 @@ def test_v54_first_danger_stands_out(page):
       if(FightFrame.strength(by(20),.3)<.42 || Math.abs(FightFrame.strength(by(7),.3)-.18)>.001) throw Error('strength');
       const m=marks();
       if(m.length!==3 || m.filter(a=>!a.later).length!==1) throw Error('markers '+JSON.stringify(m));
+      // The tree target and the dodge arrows are as quiet as their charge is.
+      const cues=()=>{
+        const got={},fillText=cx.fillText,stroke=cx.stroke;
+        cx.fillText=function(t,...a){if(t==='◎') got.target=cx.globalAlpha;return fillText.call(this,t,...a)};
+        // Width 5 is the arrows; the ring around the dodge button is thinner.
+        cx.stroke=function(...a){if(cx.strokeStyle==='#76efff' && cx.lineWidth===5) got.arrows=cx.globalAlpha;return stroke.apply(this,a)};
+        try {paint()} finally {cx.fillText=fillText;cx.stroke=stroke}
+        return got;
+      };
+      const locked=()=>{const {x,z}=h();return {...elk,lane:{x:x+1,z:z+2,tree:{x:x+1,z:z+2}}}};
+      const cue=(name,want)=>{
+        const got=cues();
+        if(got.target!==want || got.arrows!==want) throw Error(name+' '+JSON.stringify(got));
+        if(cx.globalAlpha!==1) throw Error('left faint');
+      };
+      fresh(-3,-5,locked(),[wolf(3,-3,.2)]); view(60); check('wolf, then charge',[-1,1,null]);
+      cue('quiet cues',.5);
+      by(20).st='rest'; view(); cue('charge alone',1);
+      fresh(-3,-5,{...locked(),t:.1},[wolf(3,-3,.7)]); view(60); check('charge, then wolf',[1,-1,null]);
+      cue('charge first',1);
+      fresh(-3,-5,elk,[wolf(3,-3,.2),wolf(4,2,.7)]); view(60);
       // The first one gives up: the next takes its place at once.
       by(20).st='rest'; view(); check('next',[-1,0,1]);
       if(marks().length!==2) throw Error('lost marker');

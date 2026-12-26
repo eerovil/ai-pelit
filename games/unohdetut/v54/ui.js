@@ -477,8 +477,14 @@ function elkLesson(f,h) {
     const locked=!!f.lane || f.t<=.35*(f.half?.78:1);
     const tree=f.lane?.tree;
     const mark=tree && G3D.project(tree.x,1.5,tree.z);
-    if(mark && mark[0]>-24 && mark[0]<W+24 && mark[1]>100 && mark[1]<H-100)
+    // Quiet while another danger lands first.
+    const quiet=FightFrame.place(f)<0;
+    if(mark && mark[0]>-24 && mark[0]<W+24 && mark[1]>100 && mark[1]<H-100) {
+      cx.save();
+      if(quiet) cx.globalAlpha=.5;
       text('◎',clamp(mark[0],20,W-20),mark[1],32,locked?gold:'#fff','center');
+      cx.restore();
+    }
     const x=h.x-f.x,z=h.z-f.z;
     if(f.st==='act') return {label:'Ryntäys'};
     const along=x*f.dx+z*f.dz;
@@ -487,6 +493,7 @@ function elkLesson(f,h) {
     const p=G3D.project(h.x,1,h.z), q=G3D.project(h.x-f.dz,1,h.z+f.dx);
     if(p && q) {
       cx.save();
+      if(quiet) cx.globalAlpha=.5;
       cx.translate(...p);
       cx.rotate(Math.atan2(q[1]-p[1],q[0]-p[0]));
       if(!locked) cx.scale(.72,.72);
