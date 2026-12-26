@@ -75,7 +75,7 @@ def test_p1_the_first_level_that_leaves_room_to_play_is_chosen_before_play(phone
     start(p)
     p.evaluate(OWN)
     p.evaluate(HIDE, True)
-    assert kept(p) == {"v": 63, "n": level}
+    assert kept(p) == {"v": 64, "n": level}
 
 
 @pytest.mark.parametrize("cost,level", [((5, 5, 5, 5), 0), ((25, 5, 5, 5), 1)])
@@ -120,13 +120,13 @@ def test_p3_play_starts_at_once_and_keeps_the_level_it_began_with(phone):
 
 @pytest.mark.parametrize("n,look", [(0, [1, True, 0]), (1, [1, True, 1]), (2, [1, False, 3]), (3, [.75, False, 3])])
 def test_p4_a_remembered_level_is_there_from_the_first_picture(phone, n, look):
-    p = phone((1e6,) * 4, kept=json.dumps({"v": 63, "n": n}))
+    p = phone((1e6,) * 4, kept=json.dumps({"v": 64, "n": n}))
     got = found(p)
     assert got == [n, True, *look], got
     assert p.evaluate("LOOKED") == []
 
 
-@pytest.mark.parametrize("junk", ["{", "null", "7", '{"v":62,"n":0}', '{"v":63,"n":9}', '{"v":63,"n":"1"}', '{"v":63}'])
+@pytest.mark.parametrize("junk", ["{", "null", "7", '{"v":63,"n":0}', '{"v":64,"n":9}', '{"v":64,"n":"1"}', '{"v":64}'])
 def test_p4_anything_else_that_is_kept_counts_as_nothing(phone, junk):
     assert found(phone((25, 0, 0, 0), kept=junk))[:2] == [1, True]
 
@@ -141,7 +141,7 @@ def test_p4_storage_that_refuses_everything_changes_nothing_else(phone):
 
 
 def test_p5_a_phone_with_two_gigabytes_is_never_measured(phone):
-    p = phone(before="Object.defineProperty(navigator,'deviceMemory',{get:()=>2});", kept='{"v":63,"n":0}')
+    p = phone(before="Object.defineProperty(navigator,'deviceMemory',{get:()=>2});", kept='{"v":64,"n":0}')
     got = found(p)
     assert got == [3, False, .75, False, 3]
     assert p.evaluate("LOOKED") == []
@@ -191,7 +191,7 @@ VISIT = """()=>{
 
 
 def test_p7_ten_minutes_of_play_leave_the_picture_alone(phone):
-    p = phone(kept='{"v":63,"n":0}')
+    p = phone(kept='{"v":64,"n":0}')
     first = found(p)
     start(p)
     p.evaluate(VISIT)
@@ -243,7 +243,7 @@ PLAY = "([fast,slow])=>{ let t=1e6; const go=(n,gap)=>{ for(const end=t+n*1000;t
     (0, 0, 6, 0),    # too short a visit to tell
 ])
 def test_p8_a_slow_visit_is_one_step_lighter_next_time_and_only_one(phone, first, fast, slow, after):
-    p = phone(kept=json.dumps({"v": 63, "n": first}))
+    p = phone(kept=json.dumps({"v": 64, "n": first}))
     found(p)
     start(p)
     p.evaluate(OWN)
@@ -252,7 +252,7 @@ def test_p8_a_slow_visit_is_one_step_lighter_next_time_and_only_one(phone, first
         p.evaluate(HIDE, True)
         p.evaluate(HIDE, False)
     p.evaluate("dispatchEvent(new Event('pagehide'))")
-    assert kept(p) == {"v": 63, "n": after}
+    assert kept(p) == {"v": 64, "n": after}
     assert p.evaluate("Picture.level") == first
     p.reload()
     assert found(p)[0] == after
@@ -265,7 +265,7 @@ def test_p8_a_phone_too_slow_to_measure_is_lighter_after_one_slow_visit(phone):
     p.evaluate(OWN)
     p.evaluate(PLAY, [0, 60])
     p.evaluate(HIDE, True)
-    assert kept(p) == {"v": 63, "n": 3}
+    assert kept(p) == {"v": 64, "n": 3}
 
 
 def test_p8_a_phone_that_shows_thirty_pictures_a_second_by_choice_is_not_slow(phone):
@@ -278,22 +278,22 @@ def test_p8_a_phone_that_shows_thirty_pictures_a_second_by_choice_is_not_slow(ph
     p.evaluate("()=>{ window.HOLD=true; let t=1e6; for(let i=0;i<1800;i++) Picture.played(t+=1000/30,true); }")
     assert p.evaluate("Picture.slow[0]") == 0 and p.evaluate("Picture.slow[1]") >= 50
     p.evaluate(HIDE, True)
-    assert kept(p) == {"v": 63, "n": 0}
+    assert kept(p) == {"v": 64, "n": 0}
 
 
 def test_p8_a_tab_that_was_not_allowed_to_play_says_nothing(phone):
-    p = phone(kept='{"v":63,"n":0}')
+    p = phone(kept='{"v":64,"n":0}')
     found(p)
     start(p)
     p.evaluate(OWN)
     p.evaluate("window.OWNER=false")
     p.evaluate(PLAY, [0, 60])
     p.evaluate(HIDE, True)
-    assert kept(p) == {"v": 63, "n": 0}
+    assert kept(p) == {"v": 64, "n": 0}
 
 
 def test_p9_the_level_is_no_part_of_the_save(phone):
-    p = phone(kept='{"v":63,"n":1}')
+    p = phone(kept='{"v":64,"n":1}')
     found(p)
     own = p.evaluate("head=>Object.keys(localStorage).filter(k=>k.startsWith(head))", KEY)
     assert own and not any("kuva" in k for k in own) and not KEPT.startswith(KEY)

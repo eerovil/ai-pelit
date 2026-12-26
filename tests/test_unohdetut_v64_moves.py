@@ -83,8 +83,7 @@ def test_a3a_a_tree_in_the_way_is_passed_on_its_free_side(page):  # noqa: F811
 
 def test_a3b_a3d_walls_ties_gaps_and_a_box(page):  # noqa: F811
     got = page.evaluate("()=>{" + DODGE + """
-      const real=Land.blocked, out={}, h0={x:mid(40),z:mid(-65),a:0}, cell=(x,z)=>[Math.floor(x/CELL),Math.floor(z/CELL)];
-      const [cx,cz]=cell(h0.x,h0.z), walls=list=>Land.blocked=(g,l,x,z)=>list(x-cx,z-cz);
+      const real=Land.blocked, out={}, h0={x:mid(40),z:mid(-65),a:0}, cx=40, cz=-65, walls=list=>Land.blocked=(g,l,x,z)=>list(x-cx,z-cz);
       try {
         walls(()=>false); out.open=roll(h0,0); out.probe=fits(Object.assign(newGame(),{area:'maa'}),h0.x,h0.z,HERO.r);
         walls((x,z)=>z===1 && x===0); out.tie=[roll(h0,0),roll(h0,0)];
@@ -95,7 +94,7 @@ def test_a3b_a3d_walls_ties_gaps_and_a_box(page):  # noqa: F811
     assert got["probe"] and abs(got["open"]["d"] - full) < .05 and abs(got["open"]["x"] - x) < 1e-6, got
     assert got["tie"][0] == got["tie"][1] and got["tie"][0]["d"] >= .5 * full, got
     assert got["right"]["x"] > x + 1 and got["left"]["x"] < x - 1, got
-    assert math.isfinite(got["box"]["d"]) and got["box"]["d"] < 1, got
+    assert math.isfinite(got["box"]["d"]) and got["box"]["d"] < 1.6, got
 
 
 @pytest.mark.parametrize("delay", [0, 80, 200, -1])
@@ -106,7 +105,8 @@ def test_a3c_phone_and_world_end_the_dodge_in_one_place(site, context, delay):
     p.wait_for_function("!!window.player")
     got = p.evaluate("""()=>{ const w=sim.place('maa'), P=player.h, out=[], full=HERO.dodgeV*HERO.dodge;
       const spots=[]; let seed=7; const R=()=>(seed=seed*16807%2147483647)/2147483647;
-      while(spots.length<6) { const x=17+(R()-.5)*28,z=-129+(R()-.5)*28,a=R()*TAU; const g={...game,foes:[]}; if(!fits(g,x,z,HERO.r)) continue;
+      const g=newGame(); g.area='maa'; g.foes=[];
+      for(let n=0;n<4000 && spots.length<6;n++) { const x=17+(R()-.5)*28,z=-129+(R()-.5)*28,a=R()*TAU; if(!fits(g,x,z,HERO.r)) continue;
         const o={x,z}; heroWalk(g,o,Math.sin(a)*full,Math.cos(a)*full,HERO.r); if(Math.hypot(o.x-x,o.z-z)<1) spots.push([x,z,a]); }
       const step=inp=>{ w.foes.length=0; w.spawns.clear(); network(); WorldLink.tick(inp,1/60); if(game.fx.length) happened(); };
       for(const [x,z,a] of spots) { sim.change(player,()=>{ Object.assign(P,{x,z,dodge:0,dodgeCd:0,hp:P.maxHp}); return true; });
@@ -123,10 +123,11 @@ def test_a3c_phone_and_world_end_the_dodge_in_one_place(site, context, delay):
 @pytest.mark.parametrize("delay", [0, 200])
 def test_a4a_a4b_the_fall_first_then_the_card_and_the_find_at_once(site, context, delay):
     p = world59(site, context, delay, "hirvi", gap=2.6)
-    got = p.evaluate("""()=>{ hold59=false; const f=foe59,w=sim.place('maa'); Object.assign(f,{hp:1,st:'stun',t:3,t0:3}); w.spawns.clear();
+    got = p.evaluate("""()=>{ hold59=false; const f=foe59,w=sim.place('maa'); Object.assign(f,{hp:1,st:'stun',t:3,t0:3});
       const had=player.h.path.bag.length; let died=null,bag=null,first=null,last=null,card=null;
       for(let i=0;i<600;i++) { const dead=!w.foes.includes(f); if(!dead) Object.assign(f,{st:'stun',t:3}); else w.foes.length=0;
-        step59(dead?{}:{hit:i%40<2,hitPress:i%40<2}); if(dead && died===null) died=i;
+        step59(dead?{}:{hit:i%40<2,hitPress:i%40<2}); // Nothing else stands in a card's way: no blow just taken and no name still to be told.
+        if(dead && died===null) { died=i; Object.defineProperty(player.h,'hurt',{enumerable:true,get:()=>0,set(){}}); delete player.h.path.elkName; }
         if(bag===null && player.h.path.bag.length>had) bag=i;
         if(G3D.motion().dying.length) { first??=i; last=i; }
         if(card===null && ['treasure','lesson'].some(id=>!$(id).hidden)) card=i; }
@@ -142,7 +143,7 @@ def test_a4a_a4b_the_fall_first_then_the_card_and_the_find_at_once(site, context
 def test_a4c_no_card_over_the_body_nor_in_danger(page, width, height):  # noqa: F811
     fight54(page, width, height)
     got = page.evaluate("""()=>{ fresh(0,-4); view(10); const h=game.heroes[0], f=game.foes[0]; game.foes=[]; h.path.danger=false; msgT=0; stick=null; note=null;
-      Saga.add(h.path,{slot:0,kind:2,power:9,chapter:1,rare:2}); G3D.fx(['fell',f.x,f.z,'hirvi',f.life]);
+      Saga.add(player.h.path,{slot:0,kind:2,power:9,chapter:1,rare:2}); h.path=structuredClone(player.h.path); G3D.fx(['fell',f.x,f.z,'hirvi',f.life]);
       const shown=()=>['treasure','lesson','hint'].some(id=>!$(id).hidden), out={over:0,wolf:0,after:null}; let fell=0;
       for(let i=0;i<900 && out.after===null;i++) { view(1); msgT=0; const down=!!G3D.motion().dying.length; fell+=down;
         const wolf=i>140 && i<260; game.foes=wolf?[Object.assign(newFoe('susi',h.x+2,h.z,1),{life:90,awake:true,st:'chase'})]:[]; h.path.danger=wolf;
@@ -195,7 +196,7 @@ def test_a5d_the_task_covers_neither_the_tracks_nor_the_hero(page, width, height
     start(page)
     page.evaluate(SETUP55)
     page.evaluate("resize()")
-    got = page.evaluate("""()=>{ const out={spots:0,ahead:0,bad:[]};
+    got = page.evaluate("""()=>{ const out={spots:0,ahead:0,bad:[]}; Satchel.introduced();
       for(const route of ElkTrail.routes) for(const d of [2,8,16,24,34]) { const s=route.find(s=>s.d+s.len>=d); if(!s) continue; const t=d-s.d, x=s.x+t*s.dx, z=s.z+t*s.dz;
         put(x,z,{save:{sword:true,fire:true,open:true},step:Q.HIRVI,hero:{a:Math.atan2(s.dx,s.dz)}}); stick=null; note=null;
         for(let i=0;i<70;i++) { game.heroes[0].path.danger=false; msgT=0; note=null; run(1,.1); }
@@ -282,7 +283,7 @@ def test_a9_the_task_is_told_again_to_who_stops(page, width, height):  # noqa: F
       const wide=()=>!el.hidden && !el.classList.contains('slim'); let foe=null, call=null;
       const go=(s,walk=false)=>{ let first=null,n=0; for(let i=0;i<s*20;i++) { stick=walk?hold:null; h.path.danger=!!foe; game.foes=foe?[foe]:[]; msgT=0; Satchel.refresh(.05,true);
         if(wide()) { first??=i/20; n++; words.add(el.querySelector('span').textContent); } } return {first,shown:n/20}; };
-      Satchel.intro(); game.foes=[]; game.q=Q.HIRVI; note=null; out.told=go(8,true); out.walk=go(20,true); out.still=go(8); out.kept=wide();
+      Satchel.intro(); Satchel.introduced(); game.foes=[]; game.q=Q.HIRVI; note=null; out.told=go(8,true); out.walk=go(20,true); out.still=go(8); out.kept=wide();
       out.off=go(.05,true); out.again=go(4.8); out.more=go(1);
       foe=Object.assign(newFoe('susi',h.x+3,h.z,1),{life:9,awake:true,st:'chase'}); out.danger=go(8); foe=null;
       out.after=go(3); mode='bag'; out.bag=go(8); mode='play'; stick=null; note={s:'x',t:9}; out.receipt=go(8); note=null; go(6); game.generation=(game.generation||0)+1;

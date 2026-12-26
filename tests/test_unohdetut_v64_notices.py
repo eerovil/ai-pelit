@@ -70,15 +70,17 @@ def test_b1_b2_everything_at_once_comes_one_at_a_time(hero):
     p = hero(lvl=1)
     got = p.evaluate("""()=>{
       sim.change(player,()=>{ player.g.fire=true; player.g.q=Q.HIRVI; player.h.lvl=4; Saga.derive(player.h); return give(); });
-      run(26); return {said:said(),crowd};
+      run(26); return {said:said(),crowd,gap:diary.slice(diary.findIndex(d=>d[0]==='task')+1)};
     }""")
-    said = got["said"]
+    said, again = got["said"][:5], got["said"][5:]
     assert got["crowd"] == [], got
     assert [n for n, _ in said] == ["news", "level", "find", "choose", "task"], got
     times = dict(said)
     assert times["news"] >= 1.9 and times["choose"] >= 2.5, got
     for name in ("level", "find", "task"):
         assert 3.9 <= times[name] <= 4.1, got
+    # The hero stands still all along: five seconds after the task has gone it is told again (v64).
+    assert [n for n, _ in again] == ["task"] and got["gap"][0][0] == "" and 4.9 <= got["gap"][0][1] <= 5.1, got
 
 
 def test_b1_a_find_during_the_level_waits_for_it(hero):

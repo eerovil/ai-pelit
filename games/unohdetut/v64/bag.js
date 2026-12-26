@@ -447,6 +447,7 @@ const Satchel=(()=>{
   const AGAIN=180, told=new Set();
   let lastText;
   // Who stands still in peace for a while is told the task again, until the next step.
+  // The wait begins once the task has been read and has left the screen.
   const PAUSE=5;
   let reading=false,cut=false,still=0,stood=0;
   function suspend() {
@@ -486,7 +487,7 @@ const Satchel=(()=>{
     const first=canShowHint(h) && (shown<level || headlines.length || !b.refund && pendingFind(b));
     reading=visibleTask() && !game.call && remainingTask>0 && (reading && !fresh || !first);
     if(reading) remainingTask=remainingTask<=dt+1e-8?0:remainingTask-dt;
-    stood=quiet && !fresh && !stick && !note && mode==='play' && caption>=INTRO.length?Math.min(PAUSE,stood+dt+1e-10):0;
+    stood=visibleTask() && !remainingTask && !fresh && !stick && !note && caption>=INTRO.length?Math.min(PAUSE,stood+dt+1e-10):0;
   }
   function visibleTask() {
     return quiet && mode==='play' && !Stage.quiet && lesson.hidden && treasure.hidden && !hinting && msgT<=0 && !WorldLink.waiting &&
