@@ -3,7 +3,7 @@ import json
 import shutil
 
 from conftest import ROOT
-from test_myrskysaari_v11_join import pilot  # noqa: F401
+from test_myrskysaari_v13_join import pilot  # noqa: F401
 
 URL = 'games/mohkale/v10/'
 
@@ -196,13 +196,12 @@ def test_pending_at_impact(site, pilot):
 
 
 def test_invited_replay(site, pilot):
-    from test_myrskysaari_v11_join import open_invite
+    from test_myrskysaari_v13_join import old_invite, open_invite
     h = open_host(site, pilot)
     begin(h, 3)
     open_invite(h)
-    h.locator('#aipr-invList li', has_text='Testic').locator('button').tap()
-    h.locator('#aipr-invList', has_text='Kutsuttu').wait_for()
-    h.tap('#aipr-invClose')
+    old_invite(h, pilot[1], 'c')
+    h.tap('#aipr-back')
     code = h.evaluate('R.code')
     finish(h)
     h.tap('#again')

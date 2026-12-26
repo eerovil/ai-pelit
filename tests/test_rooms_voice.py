@@ -360,7 +360,7 @@ def test_two_talking_at_once_are_both_heard(phones):
 def test_the_chip_and_label_fit_a_phone(phones, width, height):
     host = phones("Eero", width=width, height=height)
     host.click("#multi")
-    host.click("#aipr-create")
+    host.evaluate("AiPelitRooms.create()")
     host.wait_for_function("AiPelitRooms.isHost && AiPelitRooms.code")
     code = host.evaluate("AiPelitRooms.code")
     a = join(phones, "Aino", code)
@@ -383,7 +383,7 @@ def test_a_chip_with_no_one_to_hear_never_opens_the_microphone(phones):
     page.evaluate("""(() => { window.__mic = 0; const gum = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
       navigator.mediaDevices.getUserMedia = (c) => { window.__mic++; return gum(c); }; })()""")
     page.click("#multi")
-    page.click("#aipr-create")
+    page.evaluate("AiPelitRooms.create()")
     page.wait_for_function("AiPelitRooms.isHost && AiPelitRooms.code")
     assert page.locator("#aipr-mic").get_attribute("class") == "none mid"
     hold(page)
@@ -413,7 +413,7 @@ def test_candidates_that_arrive_while_the_servers_are_read_are_kept(phones):
     # it has made its call: they wait, and are added once the offer is in.
     host = phones("Eero", init=SLOW_ICE)
     host.click("#multi")
-    host.click("#aipr-create")
+    host.evaluate("AiPelitRooms.create()")
     host.wait_for_function("AiPelitRooms.isHost && AiPelitRooms.code")
     a = phones("Aino", f"huonetesti/v2/?huone={host.evaluate('AiPelitRooms.code')}", init=SLOW_ICE)
     for p in (host, a):
@@ -443,7 +443,7 @@ def test_the_tap_to_hear_hint_shows_whole_on_a_narrow_phone(phones, width, heigh
     # #333: "🔊 Aino – napauta ruutua" was cut to "napauta ru…" at 360 px wide.
     host = phones("Eero", width=width, height=height, init=HOLD_SOUND)
     host.click("#multi")
-    host.click("#aipr-create")
+    host.evaluate("AiPelitRooms.create()")
     host.wait_for_function("AiPelitRooms.isHost && AiPelitRooms.code")
     a = join(phones, "Aino", host.evaluate("AiPelitRooms.code"))
     for p in (host, a):
@@ -471,7 +471,7 @@ def test_two_talking_with_the_sound_held_back_still_fit_and_a_tap_clears_the_hin
         "Object.defineProperty(HTMLMediaElement.prototype, 'paused', { get() { return window.__held || d.get.call(this); } });"
     host = phones("Eero", width=width, height=height, init=unblock)
     host.click("#multi")
-    host.click("#aipr-create")
+    host.evaluate("AiPelitRooms.create()")
     host.wait_for_function("AiPelitRooms.isHost && AiPelitRooms.code")
     code = host.evaluate("AiPelitRooms.code")
     a = join(phones, "Aino", code)

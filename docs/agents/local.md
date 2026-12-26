@@ -22,4 +22,6 @@ reloads the page (a 404 was not enough: Chrome kept the old worker), and sends
 shows the cached copy; the page then reloads itself with the new one. It listens on 127.0.0.1 only, so give `tailscale serve` a
 different port (`--https=8190 http://127.0.0.1:8191`): a server on all addresses takes the
 tailnet's port itself, and the phone gets a TLS error.
+It also adds a recorder to every game (`scripts/nauhuri.js`, #1036): see
+[having Astra watch a film](../making-games.md#having-astra-watch-a-film-of-the-game).
 `scripts/make_icons.py` redraws the app icons (needs Pillow); the PNGs are committed.

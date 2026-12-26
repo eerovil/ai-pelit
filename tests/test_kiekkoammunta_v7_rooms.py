@@ -47,7 +47,7 @@ def phones(site, browser):
 def room(phone, n, mode=None, size=(360, 740)):
     host = phone('Testi1', size)
     host.click('#friends')
-    host.click('#aipr-create')
+    host.evaluate('AiPelitRooms.create()')
     host.wait_for_function('R.isHost&&R.members.length===1', polling=50)
     code = host.evaluate('R.code')
     pages = [host]
@@ -394,7 +394,7 @@ def test_the_game_plays_alone_after_a_room_with_its_saved_round(phones):
 
 def room_only(p):
     p.click('#friends')
-    p.click('#aipr-create')
+    p.evaluate('AiPelitRooms.create()')
     p.wait_for_function('R.isHost&&R.members.length===1', polling=50)
     return True
 
@@ -419,7 +419,7 @@ def test_the_game_plays_in_the_room_pages_frame(site, browser):
             p.fill('#aipr-codeIn', code)
             p.click('#aipr-joinBtn')
         else:
-            p.click('#aipr-create')
+            p.evaluate('AiPelitRooms.create()')
         p.wait_for_url('**/huone/**')
         p.wait_for_function("document.getElementById('game')?.contentWindow?.AiPelitRooms?.inRoom")
         f = next(x for x in p.frames if x != p.main_frame and 'kiekkoammunta' in x.url)
@@ -450,7 +450,7 @@ def test_six_long_names_and_the_menu_fit(phones, size):
     assert box['y'] + box['height'] <= size[1] and box['x'] + box['width'] <= size[0]
     assert p.evaluate("document.querySelector('.panel').scrollHeight<=innerHeight")
     p.click('#friends')
-    p.click('#aipr-create')
+    p.evaluate('AiPelitRooms.create()')
     p.wait_for_function('R.isHost&&R.members.length===1', polling=50)
     p.evaluate("""() => {
       online=true;

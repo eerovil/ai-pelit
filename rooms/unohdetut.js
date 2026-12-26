@@ -1,22 +1,26 @@
 // One simulation per world. The private save key never appears in a snapshot.
-import '../games/unohdetut/v53/chapter1.js';
-import '../games/unohdetut/v53/chapters.js';
-import '../games/unohdetut/v53/chapter2.js';
-import '../games/unohdetut/v53/chapter3.js';
-import '../games/unohdetut/v53/chapter4.js';
-import '../games/unohdetut/v53/chapter5.js';
-import '../games/unohdetut/v53/chapter6.js';
-import '../games/unohdetut/v53/chapter7.js';
-import '../games/unohdetut/v53/chapter8.js';
-import '../games/unohdetut/v53/chapter9.js';
-import '../games/unohdetut/v53/chapter10.js';
-import "../games/unohdetut/v53/chapter11.js";
-import '../games/unohdetut/v53/chapter12.js';
-import '../games/unohdetut/v53/chapter13.js';
-import '../games/unohdetut/v53/world.js';
-import "../games/unohdetut/v53/land.js";
-import '../games/unohdetut/v53/path.js';
-import '../games/unohdetut/v53/foes.js';
+import '../games/unohdetut/v68/chapter1.js';
+import '../games/unohdetut/v68/chapters.js';
+import '../games/unohdetut/v68/chapter2.js';
+import '../games/unohdetut/v68/chapter3.js';
+import '../games/unohdetut/v68/chapter4.js';
+import '../games/unohdetut/v68/chapter5.js';
+import '../games/unohdetut/v68/chapter6.js';
+import '../games/unohdetut/v68/chapter7.js';
+import '../games/unohdetut/v68/chapter8.js';
+import '../games/unohdetut/v68/chapter9.js';
+import '../games/unohdetut/v68/chapter10.js';
+import "../games/unohdetut/v68/chapter11.js";
+import '../games/unohdetut/v68/chapter12.js';
+import '../games/unohdetut/v68/chapter13.js';
+import '../games/unohdetut/v68/world.js';
+import "../games/unohdetut/v68/land.js";
+import '../games/unohdetut/v68/path.js';
+import '../games/unohdetut/v68/foes.js';
+
+// Our own live checks (scripts/unohdetut_live.py) make their hero's key begin like this. Keys are
+// otherwise random, so it marks nobody else, and it sorts last: the count below stops before it.
+export const TEST_HERO='fffe57';
 
 export class SharedWorld {
   constructor(storage, transaction=fn=>fn()) {
@@ -25,6 +29,7 @@ export class SharedWorld {
     this.players = new Map();
     this.places = Object.create(null);
     this.credit = new WeakMap();
+    this.hitters = new WeakMap();
     this.now = ()=>Date.now();
     this.clock = 0;
     this.serial = 0;
@@ -33,6 +38,14 @@ export class SharedWorld {
   // simulation clock (which stops when the last connection leaves).
   bossHome(a,f) {
     return [a.area,f.chapter,f.kind,f.x0,f.z0].join('/');
+  }
+  // The shooter alone learns which of their own blows an arrow belongs to. The
+  // others are told only that somebody else hit.
+  told(event,key) {
+    const impact=event[0]==='hit' && event[5];
+    if(!impact || this.hitters.get(impact)===key) return event;
+    const {cue,...rest}=impact;
+    return [...event.slice(0,5),{...rest,remote:true}];
   }
   waitingBoss(a,f) {
     if(!KIND[f.kind].boss) return false;
@@ -85,7 +98,11 @@ export class SharedWorld {
       area.lights=[];
       area.waves=[];
       area.life=f=>f.life??=('f'+(++this.serial));
-      area.impact=(f,cue)=>({id:++this.serial,life:area.life(f),cue});
+      area.impact=(f,cue,owner)=>{
+        const impact={id:++this.serial,life:area.life(f),cue};
+        this.hitters.set(impact,owner);
+        return impact;
+      };
       area.credit = (f, key, step, chapter, hunts) => {
         if (!this.credit.has(f)) this.credit.set(f, new Map());
 
@@ -129,7 +146,7 @@ export class SharedWorld {
     return Chapters.atlas.has(chapter) && Number.isInteger(step) && step>=0 &&
       step<=Chapters.get(chapter).last && this.validRow(row) ? chapter : null;
   }
-  join(key, save, name, outfit, client=4, admit=()=>true, river=true,sampo=true,through=100) {
+  join(key, save, name, outfit, client=4, admit=()=>true, river=true,sampo=true,through=100,solid=false,early=false) {
     if (!unpack(save) || !Number.isSafeInteger(save.rev??0) || (save.rev??0)<0) return null;
     const row=this.storage.get('reward:'+key);
     if (row!==undefined && (!row || row.schema===undefined && (row.stats?.path || row.stats?.registered))) return null;
@@ -141,7 +158,7 @@ export class SharedWorld {
     const current=row?.schema!==undefined;
     const g=unpack(current ? row.stats : {...save,...row?.stats});
     if (!g || !current && (g.chapter!==1 || AREAS[g.area].chapter)) return null;
-    g.sampo=sampo; g.through=through;
+    g.sampo=sampo; g.through=through; g.solid=solid; g.early=early;
     if(!river && g.chapter>=4 || !sampo && g.chapter>=5 || g.chapter>through) { admit(g,true); return null; }
     g.jobs=client===17 || client===19 || client===21 || client===22 || client===23 || client===24 || client===25 || client===26 || client===27;
     g.exploring=g.jobs || client===8 || client===10;
@@ -479,13 +496,19 @@ export class SharedWorld {
       for(const queued of input.queue || []) if(!m.hit || queued.press!==m.press) queued.hit=false;
       for (const [key,id] of [['tap','press'],['dodge','roll'],['cast','spell']]) {
         if (!m[key] || (key==='dodge' && !p.g.sword)) continue;
-        if(key==='cast' && p.h.path.special<=-2 && (!Number.isSafeInteger(m.spell) || m.spell<=0)) continue;
+        const word=key==='cast' && m.word;
+        if(key==='cast' && (word || p.h.path.special<=-2) && (!Number.isSafeInteger(m.spell) || m.spell<=0)) continue;
         if(Number.isSafeInteger(m[id])) {
           const seen=p.seenInputs??={};
           if(m[id]<=(seen[id]||0)) continue;
           seen[id]=m[id];
         }
-        if(key==='cast') {
+        // The button was the mark's own word. Off the mark it is dropped, never turned into a skill.
+        if(word) {
+          if(Saga.wanted(p.g,p.h)?.word!==word) continue;
+          Object.assign(input,{word,selection:undefined});
+        } else if(key==='cast') {
+          delete input.word;
           if(!(p.g.fire || Saga.hasGlow(p.g) || Saga.usable(p.h.path)) || p.h.word<1-.2/8) continue;
           if(p.h.path.special===-3 && (input.cast || p.h.wordT>1e-9 || p.h.word<1 || !Saga.hasAnswer(p.g))) continue;
           input.selection=p.h.path.special;
@@ -662,16 +685,14 @@ export class SharedWorld {
     return t>=0 && t<=dt+1e-9?t:null;
   }
   callSite({g,h}) {
-    if(g.chapter<4 || !Saga.hasAnswer(g) || g.area!=='maa') return;
-    if(g.chapter===4 && g.q===1 && Land.here(g)==='4:laituri') return Chapters.get(4).footprint;
-    if(Land.here(g)!=='4:ruoko') return;
-    if(g.chapter===4 && g.field && !h.cut) {
-      const o=Chapters.get(4).next(g).find(o=>o.action==='a' && Math.hypot(o.x-h.x,o.z-h.z)<=1.45);
-      if(o) return o;
-    }
-    if(!h.path.jobs?.[9]) return;
-    const j=Saga.job(Saga.tasks(4)[0],h.path,h.lvl);
-    if(j.target?.answer) return Land.point({...j.target,x:j.target.x*CELL,z:j.target.z*CELL});
+    const want=Saga.wanted(g,h);
+    return want?.word===-3?want.site:undefined;
+  }
+  // The call at a mark has been answered: the reed carries the echo on, the others open the way.
+  answered(p,site) {
+    if(site.action==='a') p.echo=site;
+    else this.change(p,()=>site===Chapters.get(4).footprint ? Object.assign(p.g,{q:2,field:1}) : Saga.advanceJob(p.g,p.h,null,'answer'));
+    p.call=null;
   }
   contacts(a,people,dt) {
     const start=this.clock-dt,events=[];
@@ -716,17 +737,7 @@ export class SharedWorld {
         g.fx.push(['answer',h.x,h.z]);
       }
       if(site) {
-        if(site.action==='a') {
-          if(caught) {
-            p.echo=site;
-            p.call=null;
-          }
-          continue;
-        }
-        if(caught) {
-          this.change(p,()=>site===Chapters.get(4).footprint ? Object.assign(g,{q:2,field:1}) : Saga.advanceJob(g,h,null,'answer'));
-          p.call=null;
-        }
+        if(caught) this.answered(p,site);
         continue;
       }
       if(wave) {
@@ -835,8 +846,17 @@ export class SharedWorld {
         this.change(p,()=>Chapters.get(9).play(p,dt,g.fx.slice(start)));
       const cast=g.fx.slice(start).find(e=>e[0]==='cast');
       // River calls lend a word, including on a mistimed answer.
-      if(cast && h.action===-3 && p.call?.action==='a' && this.callSite(p)?.i===p.call.i) h.word=Math.min(HERO.words,h.word+1);
+      if(cast && !input.word && h.action===-3 && p.call?.action==='a' && this.callSite(p)?.i===p.call.i) h.word=Math.min(HERO.words,h.word+1);
       if(cast && h.action===-3) p.answer={generation:g.generation,start:this.clock-dt,end:this.clock-dt+.6};
+      // Pressed in the green, or a moment after it as far as the phone could know: answered at once.
+      if(cast && input.word===-3 && p.call) {
+        const left=p.call.at-this.clock, site=this.callSite(p);
+        if(site && (left<=Saga.GREEN+.15 || left>=2.15)) {
+          p.answer=null;
+          g.fx.push(['answer',h.x,h.z]);
+          this.answered(p,site);
+        }
+      }
       if(cast && h.action===-2) this.light(a,p,cast[1],cast[2]);
       // Only the start interrupts attacks. Later presses can arrive before the roll ends.
       const rolled=g.fx.slice(start).some(f=>f[0]==='dodge');
@@ -988,7 +1008,7 @@ export class SharedWorld {
       const {g,h} = p;
       for(const event of a.fx) if(a.area!=='maa' || !Number.isFinite(event[1]) ||
         Math.hypot(event[1]-h.x,event[2]-h.z)<34 &&
-        (g.through>=Chapters.atlas.size || Land.chapter(Land.region(Math.floor(event[1]/CELL),Math.floor(event[2]/CELL)))<=g.through)) g.fx.push(event);
+        (g.through>=Chapters.atlas.size || Land.chapter(Land.region(Math.floor(event[1]/CELL),Math.floor(event[2]/CELL)))<=g.through)) g.fx.push(this.told(event,p.key));
       if(h.path.refund && !p.talk && !this.fighting(p)) this.change(p,()=>Saga.reset(h));
       if (p.paused || g.down) continue;
       g.drops = a.drops;
@@ -1028,6 +1048,10 @@ export class SharedWorld {
     if(g.client===7) for(const f of a.foes) a.life(f);
     const timing={seq:p.seq};
     if(g.sampo && g.chapter>=4) timing.sampo=true;
+    // The phone goes round fires and people only when this world does.
+    if(g.solid) timing.solid=true;
+    // The smithy gives the sword at once, only when phone and world both know that order.
+    if(g.early && g.chapter===1) timing.early=true;
     if(g.through>=6 && g.chapter>=5) timing.through=g.through;
     if(p.ferry) timing.ferry=p.ferry;
     if(p.call) timing.call=p.call;
@@ -1152,32 +1176,45 @@ export class WorldSession {
     });
     this.budget=new Budget(ctx.storage.kv);
   }
-  // Bound the entire turn as well as each KV page. One extra read detects
-  // overflow. Never return partial totals or log the offending hero.
+  // Bound the entire turn as well as each KV page. One extra read detects overflow: then the
+  // count is of the first 512 heroes, a fair sample because their keys are random, and `all`
+  // says so. Never log or name a hero.
+  // `elk` is about the heroes whose task is the elk. `placed` ones were put at that step by a
+  // test's own save. Playing there saves at least four changes: the sword, the way into the forest,
+  // the rune stone and the melted hedge, and one more for each neighbour asked. `falls` are those of
+  // the others by 0, 1 and 2 or more falls to the elk (falls before v37 were not kept), and
+  // `forest` those who ever came to the elk's forest.
   chapters(steps=false) {
     const counts=Array(steps?Chapters.get(1).last:Chapters.atlas.size).fill(0),max=512;
+    const elk={placed:0,falls:[0,0,0],forest:0};
     if(!this.guard(()=>this.budget.reserveReport(Date.now(),max+1))) return null;
-    let startAfter,total=0;
+    let startAfter,heroes=0,all=true;
     try {
-      for(;;) {
-        const limit=Math.min(64,max+1-total);
+      while(all) {
+        const limit=Math.min(64,max+1-heroes);
         let rows=0;
-        for(const [key,row] of this.ctx.storage.kv.list({prefix:'reward:',startAfter,limit})) {
-          if(++total>max || startAfter && key<=startAfter) return null;
+        for(const [key,row] of this.ctx.storage.kv.list({prefix:'reward:',end:'reward:'+TEST_HERO,startAfter,limit})) {
+          if(startAfter && key<=startAfter) return null;
+          if(heroes===max) { all=false; break; }
+          heroes++;
           startAfter=key;
           rows++;
           const n=this.world.storedChapter(row);
           if(!n) return null;
           // Bucket the furthest recorded milestone, then sum backwards.
           // Openings and old rows without a story have no known step.
-          const reached=steps ? (n>1 ? counts.length : row.stats.story?.step) : n;
+          const step=row.stats.story?.step, reached=steps ? (n>1 ? counts.length : step) : n;
           if(reached) counts[reached-1]++;
+          if(n>1 || step!==Q.HIRVI) continue;
+          if(row.rev<4+row.stats.met.length) { elk.placed++; continue; }
+          elk.falls[row.elkFalls||0]++;
+          if(row.stats.path.seen?.includes('korpi')) elk.forest++;
         }
         if(rows<limit) break;
       }
     } catch { return null; }
     for(let i=counts.length-1;i>0;i--) counts[i-1]+=counts[i];
-    return counts;
+    return {heroes,all,counts,elk};
   }
   update(sample) {
     return this.guard(()=>{
@@ -1278,7 +1315,7 @@ export class WorldSession {
       };
       if(this.slow) return this.drop(ws,4001,'full');
       const outfit=typeof m.outfit==='string' && /^[a-z0-9_-]{1,48}$/i.test(m.outfit) ? m.outfit : 'haalari';
-      s.p=this.world.join(m.key,m.save,this.cleanName(m.name)||'Kulkija',outfit,m.v,admit,m.tuonela===true,m.sampo===true,m.through>=6 && Chapters.atlas.has(m.through)?m.through:5);
+      s.p=this.world.join(m.key,m.save,this.cleanName(m.name)||'Kulkija',outfit,m.v,admit,m.tuonela===true,m.sampo===true,m.through>=6 && Chapters.atlas.has(m.through)?m.through:5,m.solid===true,m.early===true);
       if (!s.p && this.sockets.has(ws)) return this.drop(ws,4003,'save');
       if(!s.p) return;
     }

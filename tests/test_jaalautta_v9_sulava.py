@@ -78,7 +78,7 @@ def phones(site, browser, *, controlled):
         p.click("#friends")
         pages.append(p)
     host, guest = pages
-    host.click("#aipr-create")
+    host.evaluate("AiPelitRooms.create()")
     host.wait_for_function("AiPelitRooms.isHost && AiPelitRooms.members.length === 1")
     guest.fill("#aipr-codeIn", host.evaluate("AiPelitRooms.code"))
     guest.click("#aipr-joinBtn")

@@ -138,7 +138,7 @@ def test_three_phones_follow_host_course_reload_and_next_round(site, browser):
         relay.attach(page); page.goto(site.url + URL)
         return page
     try:
-        host = phone('Testi A');host.click('#multi');host.click('#aipr-create')
+        host = phone('Testi A');host.click('#multi');host.evaluate('AiPelitRooms.create()')
         host.wait_for_function('R.isHost && R.members.length===1')
         code = host.evaluate('R.code')
         guests = [phone('Testi B'), phone('Testi C')]

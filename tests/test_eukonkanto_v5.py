@@ -366,7 +366,7 @@ def gid(page):
 def race_with(phone, n=2):
     host = phone("Testi1")
     host.click("#multi")
-    host.click("#aipr-create")
+    host.evaluate("AiPelitRooms.create()")
     host.wait_for_function("AiPelitRooms.isHost && AiPelitRooms.members.length === 1")
     code = host.evaluate("AiPelitRooms.code")
     pages = [host]

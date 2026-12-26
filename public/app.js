@@ -521,20 +521,20 @@
       else friends.watch(!m && !!friends.name(), 30e3, true);
     }
     if (m && m[1] === 'kaverit' && friends) return renderFriends();
-    pushNow = null; pushError = ''; // the friends page reads the notification switch again
     if (m) renderGame(m[1]); else renderShelf();
   }
 
-  // Friends (#324), from public/kaverit.js: the friends page (#/kaverit), and on the shelf's
-  // front page the friends playing right now. Friends are made in a game room; this page shows
-  // them, the requests waiting for this phone, and removes a friend.
+  // Friends (#324), from public/kaverit.js: the page "Liity kaverin peliin" (#/kaverit, #1024): the
+  // friends playing right now, a field for a friend's code, then the other friends and the requests
+  // waiting for this phone. Friends are made in a game room. The header's link to it is grey while
+  // this phone knows that no friend plays.
   var friends = window.AiPelitKaverit || null;
   function gameOf(slug) { return catalog.games.filter(function (g) { return g.slug === slug; })[0]; }
   function friendRow(f, extra) {
     var game = f.now && f.game && gameOf(f.game);
     return el('li', { class: 'friend' + (f.now && f.game ? ' in-game' : ''), 'data-pid': f.pid }, [
       game ? thumb(game, 'thumb small', 36, 48) : el('span', { class: 'friend-face', text: '👤' }),
-      el('div', {}, [el('h3', { text: f.name }), el('p', { class: 'muted meta', text: friends.doing(f) })]),
+      el('div', {}, [el('h3', { text: f.name }), el('p', { class: 'muted meta', text: friends.doing(f) + (f.now && f.game && !f.solo && !f.room ? ' – ei vielä aloittanut' : '') })]),
       extra,
     ]);
   }
@@ -604,40 +604,39 @@
   }
   window.addEventListener('pointerup', nameRelease, true);
   window.addEventListener('pointercancel', nameRelease, true);
-  // Invites as phone notifications (#367): the switch, its state read once per visit to the page.
-  var pushNow = null, pushError = '', pushBusy = false;
-  // An answer about the switch redraws only its own row (#443): redrawing the whole page swapped the
-  // nickname form under a finger about to tap "Tallenna", and took the focus from a nickname being typed.
-  function drawPushRow() {
-    var row = location.hash === '#/kaverit' && view.querySelector('.push-row');
-    if (row) row.replaceWith(pushRow());
-  }
-  function pushRow() {
-    if (pushNow === null) {
-      pushNow = 'wait';
-      friends.push.state().then(function (st) { pushNow = st; drawPushRow(); });
-    }
-    var on = pushNow === 'on', can = pushNow === 'on' || pushNow === 'off';
-    var sw = el('button', { type: 'button', role: 'switch', class: 'push-switch' + (on ? ' on' : ''), 'aria-checked': on ? 'true' : 'false',
-      'aria-label': 'Ilmoitukset kutsuista', text: on ? 'Päällä' : 'Pois' });
-    sw.disabled = pushBusy || !can;
-    sw.addEventListener('click', function () {
-      pushBusy = true; pushError = '';
-      drawPushRow();
-      friends.push.set(!on).then(function (r) {
-        pushBusy = false; pushNow = r.state; pushError = r.error;
-        drawPushRow();
+  // A friend's code (#1024). The form is made once, so a redraw keeps what was typed. The room is
+  // asked for its game before leaving this page, so a wrong code is told here.
+  var codeIn = el('input', { class: 'friends-code', maxlength: '4', placeholder: 'KOOD', 'aria-label': 'Kaverin koodi', autocapitalize: 'characters', autocomplete: 'off', enterkeyhint: 'go' });
+  var codeGo = el('button', { type: 'button', class: 'button secondary', text: 'Liity' });
+  var codeForm = el('div', { class: 'friends-form' }, [codeIn, codeGo]);
+  var codeNote = el('p', { class: 'friends-note friends-code-note', role: 'status' });
+  codeForm.addEventListener('pointerdown', function () { namePress = true; });
+  function joinCode() {
+    var code = codeIn.value.trim().toUpperCase();
+    if (codeGo.disabled) return;
+    if (!/^[A-Z]{4}$/.test(code)) { codeNote.textContent = 'Koodissa on neljä kirjainta.'; return; }
+    codeNote.textContent = '';
+    codeGo.disabled = true;
+    fetch('api/rooms/' + code, { cache: 'no-store' }).then(function (r) {
+      if (r.status === 404) return 'Peliä ei löydy tällä koodilla. Tarkista koodi kaverilta.';
+      if (!r.ok) throw new Error('room ' + r.status);
+      return r.json().then(function (room) {
+        var game = gameOf(room.game);
+        if (!game) return 'Tätä peliä ei ole hyllyssäsi. Avaa sivu uudelleen.';
+        // Still here: the player has not gone elsewhere while the answer was on its way.
+        if (location.hash === '#/kaverit') friends.join({ game: game.slug, version: latest(game).n, room: code });
+        return '';
       });
-    });
-    var problem = pushError || friends.push.note(pushNow);
-    var note = problem ||
-      (on ? 'Puhelin ilmoittaa, kun kaveri kutsuu sinut pelaamaan, vaikka pelit olisivat kiinni.' : 'Saat ilmoituksen, kun kaveri kutsuu sinut pelaamaan, vaikka pelit olisivat kiinni.');
-    return el('div', { class: 'push-row' }, [
-      el('span', { class: 'friend-face', text: '🔔' }),
-      el('div', {}, [el('h3', { text: 'Ilmoitukset kutsuista' }), el('p', { class: 'muted meta push-note' + (problem ? ' warn' : ''), role: 'status', text: note })]),
-      sw,
-    ]);
+    }).catch(function () { return navigator.onLine ? 'Ei yhteyttä. Yritä uudelleen.' : 'Ei verkkoyhteyttä.'; })
+      .then(function (note) { codeGo.disabled = false; codeNote.textContent = note; });
   }
+  codeGo.addEventListener('click', joinCode);
+  codeIn.addEventListener('keydown', function (e) { if (e.key === 'Enter') joinCode(); });
+  function drawLink() {
+    var link = document.querySelector('.friends-link');
+    if (link && friends) link.classList.toggle('none', friends.playing === 0);
+  }
+
   var joins = friends && friends.joinFlow(function () { return location.hash === '#/kaverit'; },
     function (note) { friendsNote = note; }, renderFriends);
   function cancelWatch() { if (joins) joins.cancel(); }
@@ -647,10 +646,10 @@
   function renderFriends() {
     // Every redraw waits while the nickname form is pressed (see namePress).
     if (namePress) { nameRedraw = true; return; }
-    document.title = 'Kaverit · AI-pelit';
-    var st = friends.state, parts = [
+    document.title = 'Liity kaverin peliin · AI-pelit';
+    var st = friends.state, form = [], parts = [
       el('a', { class: 'back', href: '#/', text: '‹ Kaikki pelit' }),
-      el('h1', { text: '👫 Kaverit' }),
+      el('h1', { text: 'Liity kaverin peliin' }),
     ];
     // The nickname field while there is none, or the kept one is taken or rejected; it stays
     // until the server takes a name.
@@ -674,46 +673,52 @@
           return friends.refresh();
         }).then(done, done);
       });
-      var form = el('div', { class: 'friends-form' }, [input, save]);
-      form.addEventListener('pointerdown', function () { namePress = true; });
-      parts.push(el('p', { class: 'muted', text: problem || 'Valitse nimimerkki, niin kaverit tunnistavat sinut.' }), form);
-      if (nameError) parts.push(el('p', { class: 'friends-note friends-name-error', role: 'status', text: nameError }));
+      var row = el('div', { class: 'friends-form' }, [input, save]);
+      row.addEventListener('pointerdown', function () { namePress = true; });
+      form.push(el('p', { class: 'muted', text: problem || 'Valitse nimimerkki, niin kaverit tunnistavat sinut.' }), row);
+      if (nameError) form.push(el('p', { class: 'friends-note friends-name-error', role: 'status', text: nameError }));
     }
-    parts.push(el('p', { class: 'muted', text: 'Kaveriksi pääsee pelihuoneessa: napauta ➕ Kaveriksi toisen pelaajan nimen vieressä, ja hän hyväksyy. Kaverit näkevät, mitä pelaat, ja voivat kutsua sinut huoneeseensa.' }));
     if (joins.pending) {
       var cancel = el('button', {class:'button secondary cancel-watch', text:'Peruuta'});
       cancel.onclick = function () { cancelWatch(); renderFriends(); };
       parts.push(el('p', {role:'status', text:'Yhdistetään peliin… Tämä voi kestää noin 15 sekuntia.'}), cancel);
     }
     if (friendsNote) parts.push(el('p', { class: 'friends-note', role: 'status', text: friendsNote }));
-    if (!st) {
-      parts.push(el('p', { class: 'muted friends-wait', text: 'Haetaan kavereita…' }));
-    } else {
+    var now = [], others = [];
+    if (st) st.friends.forEach(function (f) { (f.now && f.game ? now : others).push(f); });
+    if (now.length) parts.push(el('ul', { class: 'friends' }, now.map(friendItem)));
+    else if (!navigator.onLine) parts.push(el('p', { class: 'muted', text: 'Ei verkkoyhteyttä.' }));
+    else if (!st) parts.push(el('p', { class: 'muted friends-wait', text: 'Haetaan kavereita…' }));
+    else parts.push(el('p', { class: 'muted friends-nobody', text: 'Kukaan kaveri ei pelaa juuri nyt. Aloita itse peli, niin kaverit voivat liittyä siihen.' }));
+    parts.push(el('h2', { text: 'Eikö kaveri näy? Kirjoita hänen koodinsa' }), codeForm, codeNote);
+    if (st) {
       if (st.invites.length) {
         parts.push(el('h2', { text: 'Kutsut' }), el('ul', { class: 'friends' }, st.invites.map(inviteRow)));
       }
       if (st.requests.length) {
         parts.push(el('h2', { text: 'Kaveripyynnöt' }), el('ul', { class: 'friends' }, st.requests.map(requestRow)));
       }
-      parts.push(el('h2', { text: st.friends.length ? 'Kaverisi (' + st.friends.length + ')' : 'Kaverisi' }));
+      if (others.length || !now.length) parts.push(el('h2', { text: now.length ? 'Muut kaverisi' : 'Kaverisi' }));
       if (!st.friends.length) parts.push(el('p', { class: 'muted friends-none', text: 'Ei vielä kavereita.' }));
-      else parts.push(el('ul', { class: 'friends' }, st.friends.map(function (f) {
-        var x = el('button', { type: 'button', class: 'secondary friend-remove', 'aria-label': 'Poista ' + f.name + ' kavereista', text: '✕' });
-        x.addEventListener('click', function () {
-          if (!window.confirm('Poistetaanko ' + f.name + ' kavereista?')) return;
-          x.disabled = true;
-          friends.remove(f.pid).then(answered);
-        });
-        var game = gameOf(f.game);
-        if (joins.pending || !friends.canJoin(f, game && game.room && latest(game).n)) return friendRow(f, x);
-        // The friend is in a room (#869): straight into it, to play or to watch until the next round.
-        var go = el('button', { type: 'button', class: 'button friend-join', 'aria-label': 'Liity huoneeseen, jossa ' + f.name + ' on', text: 'Liity' });
-        go.addEventListener('click', function () { joins.start(f); });
-        return friendRow(f, el('div', { class: 'friend-buttons' }, [go, x]));
-      })));
-      parts.push(pushRow());
+      if (others.length) parts.push(el('ul', { class: 'friends' }, others.map(friendItem)));
     }
+    parts = parts.concat(form);
+    parts.push(el('p', { class: 'muted', text: 'Kaveriksi pääsee pelaamalla yhdessä: napauta ➕ Kaveriksi toisen pelaajan nimen vieressä, ja hän hyväksyy. Kaverit näkevät, mitä pelaat, ja voivat liittyä peliisi.' }));
     view.replaceChildren.apply(view, parts);
+  }
+  function friendItem(f) {
+    var x = el('button', { type: 'button', class: 'secondary friend-remove', 'aria-label': 'Poista ' + f.name + ' kavereista', text: '✕' });
+    x.addEventListener('click', function () {
+      if (!window.confirm('Poistetaanko ' + f.name + ' kavereista?')) return;
+      x.disabled = true;
+      friends.remove(f.pid).then(answered);
+    });
+    var game = gameOf(f.game);
+    if (joins.pending || !friends.canJoin(f, game && game.room && latest(game).n)) return friendRow(f, x);
+    // Straight into the friend's game (#869), to play or to watch until the next round.
+    var go = el('button', { type: 'button', class: 'button friend-join', 'aria-label': 'Liity peliin, jota ' + f.name + ' pelaa', text: 'Liity' });
+    go.addEventListener('click', function () { joins.start(f); });
+    return friendRow(f, el('div', { class: 'friend-buttons' }, [go, x]));
   }
   function answered(r) {
     friendsNote = friends.friendError(r);
@@ -722,15 +727,19 @@
   if (friends) {
     friends.quietRequests = true; // until render() knows the page
     friends.on(function () {
+      drawLink();
       if (!catalog) return;
       joins.check();
       if (location.hash === '#/kaverit') {
-        // Not while a nickname is being typed: drawing the page again would drop it.
-        if (!document.activeElement || !document.activeElement.classList.contains('friends-name')) renderFriends();
+        // Not while a nickname or a code is being typed: drawing the page again would close the keyboard.
+        if (!document.activeElement || !document.activeElement.matches('.friends-name,.friends-code')) renderFriends();
       } else drawPlaying();
     });
     // Only a phone with a nickname can have friends or requests: no request for the others.
     if (friends.name()) friends.refresh();
+    drawLink();
+    window.addEventListener('online', drawLink);
+    window.addEventListener('offline', drawLink);
   }
 
   // Network first, every time the shelf is opened or comes back on screen, so a new

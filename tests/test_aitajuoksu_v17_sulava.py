@@ -56,7 +56,7 @@ def phones(site, browser, names=("Testi A", "Testi B"), *, paced=False):
         page.click("#multi")
         pages.append(page)
     host, guests = pages[0], pages[1:]
-    host.click("#aipr-create")
+    host.evaluate("AiPelitRooms.create()")
     host.wait_for_function("AiPelitRooms.isHost && AiPelitRooms.members.length === 1")
     for n, guest in enumerate(guests, 2):
         guest.fill("#aipr-codeIn", host.evaluate("AiPelitRooms.code"))

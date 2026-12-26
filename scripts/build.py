@@ -238,14 +238,26 @@ def build_catalog(games_dir: Path, lib_dir: Path = LIB_DIR, removed=REMOVED) -> 
     return {"games": games, "groups": groups, "categories": categories, "removed": sorted(removed)}
 
 
+REDIRECT_LIMIT = 2000  # Cloudflare Pages' own, for the lines without a *
+
+
 def redirects(catalog: dict) -> str:
     """Cloudflare Pages' `_redirects`: an older version's address goes to the game's newest (#346).
 
     A link, a home-screen shortcut, a room code or a friend's invite may still name an old one.
     Only the page itself is sent on, as static lines: Pages allows 2000 of those but only 100
     with a `*`, and a phone that has the old page cached has its files cached with it. The query
-    (`?huone=`) goes along. 302, because the newest moves on with each version."""
+    (`?huone=`) goes along. 302, because the newest moves on with each version.
+
+    Pages drops every line past the 2000th without a word, so the ones in use come first: removed
+    games, then `/v<N>/`, the only form the site itself writes. The two others get what is left.
+    The lines with a `*` go last: Pages counts every line after the first of them, with a `*` or
+    not, towards those 100 (v58's first deploy lost nearly every old link that way, #1002)."""
     lines = ["# Written by scripts/build.py: each game's older versions go to its newest (#346)."]
+    # A removed game's every address goes to the shelf (#469): a link or a home-screen shortcut.
+    removed = catalog.get("removed", [])
+    lines += [f"/games/{slug} / 302" for slug in removed]
+    pages, spare = [], []
     for g in sorted(catalog["games"], key=lambda g: g["slug"]):
         last = g["versions"][-1]["n"]
         to = f"/games/{g['slug']}/v{last}/"
@@ -253,18 +265,21 @@ def redirects(catalog: dict) -> str:
         # published before they went).
         for n in range(1, last):
             at = f"/games/{g['slug']}/v{n}"
-            lines += [f"{at} {to} 302", f"{at}/ {to} 302", f"{at}/index.html {to} 302"]
-    # A removed game's every address goes to the shelf (#469): a link or a home-screen shortcut.
-    for slug in catalog.get("removed", []):
-        lines += [f"/games/{slug} / 302", f"/games/{slug}/* / 302"]
+            pages.append(f"{at}/ {to} 302")
+            spare.append((last - n, f"{at} {to} 302", f"{at}/index.html {to} 302"))
+    spare.sort()  # the most recent versions first
+    lines += pages + [a for _, a, _ in spare] + [b for _, _, b in spare]
+    lines = lines[:1 + REDIRECT_LIMIT] + [f"/games/{slug}/* / 302" for slug in removed]
     return "\n".join(lines) + "\n"
 
 
-def build(games_dir: Path, public_dir: Path, out_dir: Path, removed=REMOVED) -> dict:
+def build(games_dir: Path, public_dir: Path, out_dir: Path, removed=REMOVED, with_lib=True) -> dict:
+    """with_lib=False leaves lib/ out, for the tests, whose server reads it from public/ (tests/conftest.py)."""
     catalog = build_catalog(games_dir, public_dir / "lib", removed)
     if out_dir.exists():
         shutil.rmtree(out_dir)
-    shutil.copytree(public_dir, out_dir)
+    shutil.copytree(public_dir, out_dir, ignore=lambda folder, names: (
+        ["lib"] if not with_lib and Path(folder) == public_dir else []))
     # Classic scripts also run offline, before any catalogue fetch.
     offers = sorted(key for key in SOLO if SOLO[key] != "disabled")
     for script in ("rooms.js", "kaverit.js"):

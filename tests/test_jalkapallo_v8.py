@@ -254,7 +254,7 @@ def room(site, browser):
     def play(*names):
         host = phone(names[0])
         host.click("#multi")
-        host.click("#aipr-create")
+        host.evaluate("AiPelitRooms.create()")
         host.wait_for_function("AiPelitRooms.isHost && AiPelitRooms.members.length === 1")
         code = host.evaluate("AiPelitRooms.code")
         guests = []

@@ -6,6 +6,11 @@ Moved here unchanged from `AGENTS.md` (#558), which keeps a short form and links
 
 ## Before you mark the pull request ready
 
+- **Update the guides, every time** (#1044, Eero's wish). Go back over what Eero asked, corrected or
+  chose in this Work, what review found and what surprised you, and follow
+  [lessons.md](../lessons.md#keeping-the-guides-up-to-date). The pull request's text ends with
+  `Guides: <file: what changed>` or `Guides: nothing new, <why>`. Do it again if he asks for more
+  changes after that. A reviewer who finds the line missing, or a lesson left out, says so.
 - Before running all your selected tests or filming, inspect a still of each changed scene
   with controls visible at 360 × 740, 360 × 640 and 740 × 360. In #945 a button covered
   a message at 360 × 640.
@@ -29,12 +34,20 @@ Moved here unchanged from `AGENTS.md` (#558), which keeps a short form and links
   instead of 5 to 8. Never the full suite (#65), and not the whole `--changed-since` selection: it
   adds about 450 shared tests that a change to one game cannot break. After a review fix or a merge
   of `origin/main`, rerun only what that can reach.
+- **`No module named 'pytest'` (or `playwright`)** means a system upgrade gave this host a new Python,
+  about once a year (eerovil/agentdeck#6309). Reinstall for every chat, once, instead of building an
+  environment of your own, whose versions the other runs do not share:
+
+      python3 -m pip install --user -r requirements-dev.txt
+      PLAYWRIGHT_SKIP_BROWSER_GC=1 python3 -m playwright install chromium
+
 - **Do not wait for tests twice** (#837; on 2026-12-24 waiting for tests took as long as writing the
   games). None of this drops a test: every file you picked is green on the code you ship.
   - Before a long run, collect the same files:
     `AGENTDECK_HEAVY_SLOT_HELD=1 python3 -m pytest --collect-only -q <files>`. It
     takes seconds and finds a file that still imports a test module you renamed
     (`from test_hiihto_v18 import …`); two such runs went on for 8 and 12 minutes and had to be redone.
+  - `-k v57` also matches the file name and runs the whole file; write `-k test_v57`.
   - A check that takes seconds (`npm test`, the build, `check_immutable.py`, one short test file)
     runs directly, never through the queue, with `AGENTDECK_HEAVY_SLOT_HELD=1` in front of `npm test`
     (or its `podman run`) and of pytest, or the queue hook refuses it: 77 runs under 30 seconds
@@ -63,10 +76,19 @@ Moved here unchanged from `AGENTS.md` (#558), which keeps a short form and links
   the processor (#248: `GPU_ARGS` in `tests/conftest.py`); a run with 3D tests ends with a `WebGL:`
   line naming the card, or SwiftShader when it fell back to software. Each 3D test first waits
   until the card has room (`wait_for_card`, eerovil/agentdeck#6290); "The graphics card had
-  no room" is the host's fault, not the game's. `scripts/host-tests.sh` is a
+  no room" is the host's fault, not the game's. A run with 100 or more 3D tests, queued or direct,
+  also waits before its first test until the one before it on this host ends
+  (`wait_for_turn`, eerovil/agentdeck#6304): side by side they finish no sooner and hit time limits. Queue
+  it with `agentdeck job submit --lock ~/.cache/ai-pelit/graphics-card/whole-run.lock`, so it waits
+  without holding a job slot; pytest takes the lock itself, so put no `flock` in front.
+  `scripts/host-tests.sh` is a
   shortcut that runs the 3D tests of every game you changed.
   When you change a shared file (`public/back.js`, `rooms.js`, `scores.js`...), play a game that
   uses it yourself, and grep every game's tests for counts of what it shows.
+- Two ways a browser test fails without a fault in the game (#1047). `page.click` is a mouse: in a game that turns its
+  camera with the mouse, `nappaimet.js` holds the pointer up to 0.1 s after the round, and a click then goes to the
+  canvas; a test that plays a phone adds `delete Element.prototype.requestPointerLock` as an init script. And several
+  runs of an eight-phone 3D test at once can make Chromium refuse 3D to the page: `G3D.failed`, and every tap does nothing.
 - Queue anything long with `agentdeck job submit`; run directly only a single test file or a check
   that takes seconds. Read
   `~/agentdeck/.venv/bin/agentdeck job list` first and reuse a green run of the same tests on this
@@ -126,7 +148,9 @@ Moved here unchanged from `AGENTS.md` (#558), which keeps a short form and links
   tests do not pick it up.
 - Play it yourself at 360 × 740 in Playwright, and attach screenshots of the shelf and the game
   mid-play to the issue, as AgentDeck's evidence rule says.
-  For a 3D game, launch Chromium with `tests/conftest.py`'s `GPU_ARGS`, so it draws on the card.
+  For a 3D game, launch Chromium with `tests/conftest.py`'s `GPU_ARGS`, so it draws on the card, inside
+  `with wait_for_card(size=FILM):` from `scripts/graphics_card.py`: tests and films share the card, and a
+  script that does not wait makes others' tests fail (eerovil/agentdeck#6290).
 - `games/<slug>/thumb.webp` shows the current version mid-play.
 - The use-case walkthrough is: open the shelf, open the game, play one round, go back.
 

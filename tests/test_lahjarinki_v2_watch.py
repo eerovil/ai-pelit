@@ -6,7 +6,7 @@ import pytest
 
 from conftest import ROOT
 from test_lahjarinki_v2 import PATH, expire, pack
-from test_myrskysaari_v11_join import pilot  # noqa: F401
+from test_myrskysaari_v13_join import pilot  # noqa: F401
 
 
 def follow(b):
@@ -67,7 +67,7 @@ def test_routes(site, pilot, route):
         b.tap('#ai-pelit-kaverit')
     elif route == 'room':
         b.tap('#multi')
-    join = b.locator(dict(shelf='.friend-join', menu='#playingFriends button', room='#aipr-playing button')[route])
+    join = b.locator(dict(shelf='.friend-join', menu='#aipr-playing button', room='#aipr-playing button')[route])
     join.wait_for()
     saves = "Object.entries(localStorage).filter(([k])=>k.startsWith('ai-pelit:lahjarinki:'))"
     before = b.evaluate(saves)

@@ -99,7 +99,7 @@ def test_a_joined_phone_takes_the_name_and_friend_id_from_the_shelf(phones):  # 
     assert page.evaluate("JSON.parse(localStorage.getItem('ai-pelit:_pelaaja:id'))") == B
     page.goto(f"{phones.site.url}games/huonetesti/v1/")
     page.click("#multi")
-    page.click("#aipr-create")
+    page.evaluate("AiPelitRooms.create()")
     page.wait_for_function("AiPelitRooms.members.length === 1 && AiPelitRooms.members[0].fid")
     assert page.evaluate("AiPelitRooms.members[0].fid") == pid_of(A)
     assert page.errors == []

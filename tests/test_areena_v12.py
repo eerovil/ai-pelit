@@ -324,7 +324,7 @@ def test_three_phones_fight_in_one_room_and_all_hear_the_result(site, browser):
     try:
         host = phone("Eero")
         host.click("#multi")
-        host.click("#aipr-create")
+        host.evaluate("AiPelitRooms.create()")
         host.wait_for_function("AiPelitRooms.isHost && AiPelitRooms.members.length === 1")
         code = host.evaluate("AiPelitRooms.code")
         guests = []

@@ -8,7 +8,7 @@ import pytest
 from conftest import ROOT
 from moving_view import check_moving_view
 from test_kirkkis_v16_3d import FINGER, MAPS, SPY, frames
-from test_myrskysaari_v11_join import pilot  # noqa: F401
+from test_myrskysaari_v13_join import pilot  # noqa: F401
 from test_rooms_lib import close
 
 pytestmark = [pytest.mark.games('kirkkis'), pytest.mark.alone]
@@ -100,7 +100,7 @@ def test_every_way_in_shows_the_moving_picture(solo, pilot, route):  # noqa: F81
         b.tap('#multi')
     saves = b.evaluate(ODD)
     with b.expect_response('**/friends/watch'):
-        b.tap(dict(menu='#playingFriends button', shelf='.friend-join', room='#aipr-playing button')[route])
+        b.tap(dict(menu='#aipr-playing button', shelf='.friend-join', room='#aipr-playing button')[route])
     assert api.want == session
     with h.expect_request(lambda r: r.url.endswith('/presence') and r.post_data_json.get('room')):
         h.evaluate('AiPelitKaverit.activityChanged()')
@@ -277,6 +277,23 @@ def test_the_next_round_is_played_together(solo, pilot, mode, map):  # noqa: F81
     h.locator('#aipr-extra button[data-map]').first.wait_for()
 
 
+@pytest.mark.parametrize('way', ['#aipr-watch button', '#ai-pelit-uusikierros'])
+def test_the_host_starts_a_new_round_while_a_friend_watches(solo, pilot, way):  # noqa: F811
+    """The owner's report on #1024: a friend joined midway, and the host had no "Aloita uusi kierros"."""
+    h = solo('hide')
+    b, g = by_code(h, pilot)
+    h.evaluate(SEEK)
+    if way.startswith('#ai-pelit'):
+        h.tap('#ai-pelit-back')
+    assert 'Aloita uusi kierros' in h.locator(way).inner_text()
+    h.wait_for_timeout(1100)  # the bar takes a tap in its first second as an accident
+    h.tap(way)
+    for p in (h, g):
+        p.wait_for_function("inRound() && !AiPelitRooms.watching && AiPelitRooms.players.length === 2 && phase === 'count'")
+    assert h.evaluate("people.filter(p => p.ctrl === 'remote').length") == 1
+    assert not h.evaluate('AiPelitRooms.soloSession')
+
+
 def test_playing_alone_is_still_a_choice(solo, pilot):  # noqa: F811
     """A6, A8"""
     h = solo('hide')
@@ -297,15 +314,13 @@ def test_playing_alone_is_still_a_choice(solo, pilot):  # noqa: F811
     h.context.set_offline(False)
 
 
-def test_an_invitation_still_opens_the_next_solo_round(solo, pilot):  # noqa: F811
-    """A1 (invitation)"""
+def test_a_shown_code_still_opens_the_next_solo_round(solo, pilot):  # noqa: F811
+    """A1 (the code told to somebody, #1024)"""
     h = solo('hide')
     h.tap('#ai-pelit-back')
     h.tap('#ai-pelit-kaverit')
-    h.tap('#invite')
-    h.locator('#aipr-invList li', has_text='Testib').locator('button').tap()
-    h.locator('#aipr-invList', has_text='Kutsuttu').wait_for()
-    h.tap('#aipr-invClose')
+    h.wait_for_function('AiPelitRooms.joined')
+    h.tap('#aipr-back')
     code = h.evaluate('AiPelitRooms.code')
     finish(h)
     h.tap('#seek')
@@ -331,7 +346,7 @@ def test_no_answer_leaves_the_menu(solo, pilot):  # noqa: F811
     frames(h, 5)
     assert 'Voit pelata yksin' in h.inner_text('#info')
     assert h.evaluate("phase === 'menu' && !AiPelitRooms.inRoom && !AiPelitRooms.soloSession")
-    assert h.inner_text('#multi') == '👥 Pelaa kavereiden kanssa'
+    assert h.inner_text('#multi') == '👥 Liity kaverin peliin'
     h.tap('#hide')
     assert h.evaluate("phase === 'count' && !!AiPelitRooms.soloSession")
 
@@ -346,9 +361,9 @@ def test_a_friend_who_left_is_not_offered(solo, pilot):  # noqa: F811
     g.evaluate('AiPelitRooms.leave()')
     h.wait_for_function("document.getElementById('multi').textContent === '▶ Pelaa yhdessä: Testic odottaa'")
     g2.evaluate('AiPelitRooms.leave()')
-    h.wait_for_function("document.getElementById('multi').textContent === '👥 Pelaa kavereiden kanssa'")
+    h.wait_for_function("document.getElementById('multi').textContent === '👥 Liity kaverin peliin'")
     h.tap('#multi')
-    h.wait_for_selector('#aipr-create')
+    h.wait_for_selector('#aipr-codeIn')
 
 
 def test_lost_connection_and_bad_pictures(solo, pilot):  # noqa: F811

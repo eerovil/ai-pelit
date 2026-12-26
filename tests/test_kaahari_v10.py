@@ -146,7 +146,7 @@ def room_of_two(site, browser):
         pages.append(page)
     host, guest = pages
     host.click("#multi")
-    host.click("#aipr-create")
+    host.evaluate("AiPelitRooms.create()")
     host.wait_for_function("AiPelitRooms.isHost && AiPelitRooms.members.length === 1")
     code = host.evaluate("AiPelitRooms.code")
     guest.click("#multi")

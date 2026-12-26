@@ -1,5 +1,10 @@
 # Moninpeli: playing with friends in one room
 
+> **Since #1024** there is one way in, "👥 Liity kaverin peliin" (a game's friends button and the
+> shelf's header link). "Tee huone", "📨 Kutsu kaveri", the room screen's own list of public rooms and
+> "🔔 Ilmoitukset kutsuista" are gone: to host, start the game normally. The parts below that name
+> them tell how it was; [rooms.md](../agents/rooms.md) tells how it is.
+
 How 2–8 phones play one game together. One phone makes a room and runs the game; every phone
 moves its own player and draws the game from its own side. The room on Cloudflare only passes
 messages between the phones. Everything a game needs for a room is one shared script,

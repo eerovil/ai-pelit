@@ -2,11 +2,13 @@
 import pytest
 
 from test_kaverit import now_iso
-from test_myrskysaari_v11_join import pilot
+from test_myrskysaari_v13_join import SOLO, pilot
 pytestmark = [pytest.mark.alone, pytest.mark.games("myrskysaari", "kameleontti")]
+# The versions whose solo rounds friends can watch now, so that a new version needs no change here.
+NOW = {slug: int(n) for slug, n in (k.split('/') for k in SOLO)}
 
 
-def viewer(pilot, route='shelf', game='myrskysaari', version=11):
+def viewer(pilot, route='shelf', game='myrskysaari', version=NOW['myrskysaari']):
     phone, api, _ = pilot
     api.hints = True
     original = api.state
@@ -22,7 +24,6 @@ def viewer(pilot, route='shelf', game='myrskysaari', version=11):
     if route == 'room':
         b.tap('#friends')
     elif route == 'menu':
-        b.tap('#go')
         b.tap('#ai-pelit-back')
         b.tap('#ai-pelit-kaverit')
     b.wait_for_function("streams.some(s => s.url.endsWith('d'.repeat(32)))", timeout=2000)
@@ -30,11 +31,11 @@ def viewer(pilot, route='shelf', game='myrskysaari', version=11):
     api.presence['a'*32] = (game, version, now_iso(), None)
     api.sessions['a'*32] = '1'*32
     api.phases['a'*32] = 'play'
-    return b, api, b.locator({'room':'#aipr-playing button', 'menu':'#playingFriends button',
+    return b, api, b.locator({'room':'#aipr-playing button', 'menu':'#aipr-playing button',
                               'shelf':'.friend-join'}[route])
 
 
-@pytest.mark.parametrize('game,version', [('kameleontti',7), ('myrskysaari',11)])
+@pytest.mark.parametrize('game,version', [(g, NOW[g]) for g in ('kameleontti', 'myrskysaari')])
 @pytest.mark.parametrize('route', ['shelf','menu','room'])
 def test_discovery(pilot, route, game, version):
     b, api, button = viewer(pilot, route, game, version)
@@ -54,7 +55,7 @@ def test_discovery(pilot, route, game, version):
     b.evaluate("window.dispatchEvent(new Event('online'))")
     button.wait_for(timeout=2000)
     if route == 'menu':
-        b.tap('#closeFriends')
+        b.tap('#aipr-back')
     elif route == 'shelf':
         b.tap('.back')
     else:

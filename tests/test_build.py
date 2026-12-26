@@ -1,6 +1,8 @@
 import base64
 import json
 import subprocess
+import urllib.error
+import urllib.request
 
 import pytest
 
@@ -159,6 +161,30 @@ def test_the_real_games_build(tmp_path):
     assert any(g["slug"] == "sormiskeitti" for g in catalog["games"])
     sw = (tmp_path / "out" / "sw.js").read_text()
     assert "__BUILD_ID__" not in sw
+    # The published site carries every library file; only the tests' own build leaves them out.
+    lib = ROOT / "public" / "lib"
+    assert [p for p in lib.rglob("*") if p.is_file()
+            and not (tmp_path / "out" / "lib" / p.relative_to(lib)).is_file()] == []
+
+
+def test_the_tests_site_serves_lib_from_public_or_from_its_own_copy(site):
+    """(eerovil/agentdeck#6314)"""
+    def get(path):
+        try:
+            return urllib.request.urlopen(site.url + path).read()
+        except urllib.error.HTTPError as e:
+            return e.code
+
+    name = "lib/three-r187/LICENSE"
+    source = ROOT / "public" / name
+    site.build()
+    assert not (site.out / "lib").exists()
+    assert get(name) == source.read_bytes()
+    assert get("lib/three-r187/missing.js") == 404
+    (site.own_lib() / "three-r187" / "LICENSE").unlink()
+    assert get(name) == 404 and source.is_file()
+    site.build()
+    assert get(name) == source.read_bytes()
 
 
 def test_the_site_is_ready_for_cloudflare_pages(tmp_path):
@@ -369,10 +395,26 @@ def test_a_skipped_number_goes_to_the_newest_too(tmp_path):
 def test_the_real_redirects_fit_cloudflare_pages(tmp_path):
     build.build(ROOT / "games", ROOT / "public", tmp_path / "out")
     rules = [line.split() for line in (tmp_path / "out" / "_redirects").read_text().splitlines() if not line.startswith("#")]
-    assert 0 < len(rules) <= 2000
+    # Pages counts every line from the first with a * on towards its 100, so those are the last ones.
+    star = next(i for i, r in enumerate(rules) if "*" in r[0])
+    assert 0 < star <= 2000 and len(rules) - star <= 100
+    assert all("*" in r[0] for r in rules[star:])
     # Puhelinkoppi's withdrawn v3 and v4 were published once, so they go to the newest too.
     assert ["/games/puhelinkoppi/v3/", "/games/puhelinkoppi/v11/", "302"] in rules
     assert ["/games/puhelinkoppi/v4/", "/games/puhelinkoppi/v11/", "302"] in rules
+    # The address the site itself writes is there for every old version of every game.
+    sources = {r[0] for r in rules}
+    for g in json.loads((tmp_path / "out" / "catalog.json").read_text())["games"]:
+        for n in range(1, g["versions"][-1]["n"]):
+            assert f"/games/{g['slug']}/v{n}/" in sources
+
+
+def test_past_the_limit_the_addresses_in_use_stay(monkeypatch):
+    monkeypatch.setattr(build, "REDIRECT_LIMIT", 9)
+    catalog = {"games": [{"slug": s, "versions": [{"n": 4}]} for s in ("a", "b")], "removed": ["c"]}
+    rules = [line.split()[0] for line in build.redirects(catalog).splitlines()[1:]]
+    assert rules == ["/games/c"] + [f"/games/{s}/v{n}/" for s in "ab" for n in (1, 2, 3)] + [
+        "/games/a/v3", "/games/b/v3", "/games/c/*"]
 
 
 def test_rewriting_a_published_entry_fails(repo):

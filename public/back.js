@@ -76,6 +76,16 @@
       localStorage.setItem(RECENT, JSON.stringify(recent));
     } catch (e) {}
   }
+  // What this phone alone has found out about itself for this game, such as how fine a picture it can
+  // draw (#1017). It is not part of a save, so siirto.js never moves it to a joined phone. Both
+  // answer null or false instead of failing.
+  if (slug) {
+    var DEVICE = 'ai-pelit:_laite:' + slug + ':';
+    window.AiPelitLaite = {
+      get: function (name) { try { return JSON.parse(localStorage.getItem(DEVICE + name)); } catch (e) { return null; } },
+      set: function (name, value) { try { localStorage.setItem(DEVICE + name, JSON.stringify(value)); return true; } catch (e) { return false; } },
+    };
+  }
   // Playing right now (#325): while this page is on screen it says so every 45 seconds, and says it
   // left when it is hidden, so the shelf can show how many play each game now. The id is random
   // per page open, kept only in this page. A game inside another page's frame is not counted
@@ -340,15 +350,20 @@
     panel.style.maxHeight = 'calc(100% - 60px)';
     panel.style.overflowY = 'auto';
   }
-  var gameFriends = window.AiPelitGameFriends;
-  if (gameFriends) {
+  // Who may join the running game, or joining a friend's (rooms.js friends(), #1024). A phone with an
+  // older rooms.js in its cache still gets the game's own friends menu.
+  var gameFriends = window.AiPelitGameFriends, R = window.AiPelitRooms;
+  if (gameFriends || (R && R.friends)) {
     var friendsBtn = document.createElement('button');
     friendsBtn.id = 'ai-pelit-kaverit';
     friendsBtn.textContent = 'Kaverit';
     friendsBtn.style.cssText = BIG + 'background:#6744ae;margin-top:8px';
-    friendsBtn.onclick = function () { openPanel(false); gameFriends.open(); };
+    friendsBtn.onclick = function () {
+      openPanel(false);
+      if (R && R.friends) R.friends(); else gameFriends.open();
+    };
     panel.insertBefore(friendsBtn, panel.querySelector('#ai-pelit-lopeta'));
-    box.appendChild(gameFriends.dialog);
+    if (gameFriends) box.appendChild(gameFriends.dialog);
     var shield = document.createElement('div');
     shield.style.cssText = 'display:none;position:fixed;inset:0;z-index:2147483646';
     shield.onclick = function () { openPanel(false); };
@@ -396,21 +411,35 @@
   // An end for everyone is asked twice: the first tap only asks.
   var stopBtn = panel.querySelector('#ai-pelit-lopeta'), stopAsk = false;
   function rooms() { return window.AiPelitRooms && typeof window.AiPelitRooms.stopRound === 'function' ? window.AiPelitRooms : null; }
+  // A new round with everybody here (#1024). It asks twice when it cuts friends' round short; a
+  // friend who came in the middle of one's own only watches it.
+  var newBtn = document.createElement('button'), newAsk = false;
+  newBtn.id = 'ai-pelit-uusikierros';
+  newBtn.style.cssText = BIG + 'background:#2f7d4f;margin-top:8px';
+  panel.insertBefore(newBtn, stopBtn);
+  newBtn.addEventListener('click', function () {
+    var R = rooms();
+    if (R && R.canRestart && R.canStop && !newAsk) { newAsk = true; stopAsk = false; drawStop(); return; }
+    if (R && R.canRestart) R.restart();
+    openPanel(false);
+  });
   function drawStop() {
     var R = rooms();
+    newBtn.style.display = R && R.canRestart ? 'block' : 'none';
+    newBtn.textContent = newAsk ? '✓ Kyllä, aloita uusi' : '🔄 Aloita uusi kierros';
     stopBtn.style.display = R && R.canStop ? 'block' : 'none';
     stopBtn.textContent = stopAsk ? '✓ Kyllä, lopeta kaikilta' : '⏹ Lopeta kierros kaikilta';
   }
   stopBtn.addEventListener('click', function () {
     var R = rooms();
     if (!R || !R.canStop) { openPanel(false); return; }
-    if (!stopAsk) { stopAsk = true; drawStop(); return; }
+    if (!stopAsk) { stopAsk = true; newAsk = false; drawStop(); return; }
     R.stopRound();
     openPanel(false);
   });
   function openPanel(open) {
-    stopAsk = false;
-    if (gameFriends) shield.style.display = open ? 'block' : 'none';
+    stopAsk = newAsk = false;
+    if (shield) shield.style.display = open ? 'block' : 'none';
     if (open && gameFriends) gameFriends.release();
     if (open) drawStop();
     panel.style.display = open ? 'block' : 'none';

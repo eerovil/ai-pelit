@@ -20,6 +20,7 @@ import { soloSupport } from '../rooms/solo.js';
 //   POST /api/playing          {id, game} | {id, gone: true} -> {ok}, a game page still open (#325)
 //   GET  /api/playing                                        -> {games: {<slug>: open now}}
 //   GET  /api/rooms/<CODE>     (WebSocket)                   -> a live game room (#27, rooms/worker.js)
+//   GET  /api/rooms/<CODE>                                   -> {game, v}, what that room plays (#1024)
 //   GET  /api/rooms?game=                                    -> {rooms: [{code, v, n, max}]}, public rooms (#50)
 //   GET  /api/rooms                                          -> {rooms: [{code, game, v, n, max}]}, every game's (#203)
 //   GET  /api/voice/ice                                      -> {iceServers}, for voice in rooms (#322)
@@ -1362,7 +1363,10 @@ async function route(request, env, jobs) {
 async function room(request, env, code) {
   if (!env.ROOMS) return fail(503, 'no rooms');
   if (!/^[A-Z]{4}$/.test(code)) return fail(400, 'bad room code');
-  if (request.headers.get('upgrade') !== 'websocket') return fail(426, 'websocket only');
+  if (request.headers.get('upgrade') !== 'websocket') {
+    if (request.method !== 'GET') return fail(426, 'websocket only');
+    return env.ROOMS.get(env.ROOMS.idFromName(code)).fetch(new Request(new URL('/api/rooms/' + code, request.url)));
+  }
   const url = new URL(request.url), q = url.searchParams;
   q.delete('approved');
   // The ticket stays in the tab until the first peers response. Only Pages

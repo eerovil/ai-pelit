@@ -5,7 +5,7 @@ import shutil
 import pytest
 
 from conftest import ROOT
-from test_myrskysaari_v11_join import pilot  # noqa: F401
+from test_myrskysaari_v13_join import pilot  # noqa: F401
 
 GAMES = {'jalkapallo': 8, 'lentopallo': 11}
 pytestmark = pytest.mark.games(*GAMES)
@@ -62,7 +62,7 @@ def test_solo(site, pilot, game, route):
     elif route == 'room':
         b.tap('#multi')
     with b.expect_response('**/friends/watch'):
-        b.tap(dict(menu='#playingFriends button', shelf='.friend-join', room='#aipr-playing button')[route])
+        b.tap(dict(menu='#aipr-playing button', shelf='.friend-join', room='#aipr-playing button')[route])
     assert api.want == h.evaluate('R.soloSession')
     with h.expect_request(lambda r: r.url.endswith('/presence') and r.post_data_json.get('room')):
         h.evaluate('AiPelitKaverit.activityChanged()')
@@ -251,7 +251,7 @@ def test_friends_and_local_replay_release_controls(site, pilot, game):
     h.tap('#ai-pelit-back')
     h.tap('#ai-pelit-kaverit')
     assert h.evaluate(released)
-    h.tap('#closeFriends')
+    h.tap('#aipr-back')
     h.evaluate(hold)
     finish(h, football)
     h.tap('#go')
