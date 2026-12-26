@@ -54,10 +54,14 @@ def test_b3_no_arrow_without_a_safe_and_timely_way(page):  # noqa: F811
       out.resting=n(open,0,5,{},{},[{x:2.6,z:-4,w:{...leap,st:'rest'}}]);
       // The near step is free, but the roll would end in the leap.
       out.end=n(open,0,5,{},{},[{x:3.6,z:-4,w:leap}]); out.foot=n(open,0,6,{},{dodgeCd:.6},[{x:3.6,z:-4,w:leap}]);
+      // A shot that will reach the end of a roll takes that side; the hero's own and a spent one do not.
+      const fly=more=>ground(open,()=>{ const f=lone(), h=game.heroes[0]; game.shots=[{x:h.x+3.4,z:h.z-4,dx:0,dz:1,v:6.5,t:2,...more}];
+          try { return ways(f).map(w=>Math.round(w[0])).sort((a,b)=>a-b); } finally { game.shots=[]; } });
+      out.shot=fly({}); out.own=fly({mine:true}); out.spent=fly({t:0});
       return out; }""")
     assert got["walls"] == got["late"] == got["rolling"] == got["both"] == [], got
-    assert got["roll"] == got["resting"] == got["foot"] == [-1, 1], got
-    assert got["wolf"] == got["asleep"] == got["end"] == [-1], got
+    assert got["roll"] == got["resting"] == got["foot"] == got["own"] == got["spent"] == [-1, 1], got
+    assert got["wolf"] == got["asleep"] == got["end"] == got["shot"] == [-1], got
 
 
 def test_b1_following_an_arrow_never_ends_in_danger(page):  # noqa: F811
