@@ -1,5 +1,5 @@
 'use strict';
-// Kameleontti v10 (#713, #971, #1033, #1040, #1047): the rules, with no drawing. White hiders paint themselves like the wall behind
+// Kameleontti v11 (#713, #971, #1033, #1040, #1047): the rules, with no drawing. White hiders paint themselves like the wall behind
 // them ("maalaus") or turn into a thing of the place ("esine", Prop hunt); then the seekers come with
 // a paint blaster. A hit hider becomes a seeker (Eero's choice), a miss takes 5 seconds off the clock.
 const STEP = 1 / 60;
