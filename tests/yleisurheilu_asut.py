@@ -121,7 +121,7 @@ def friends_see_each_others_outfits(site, browser, url):
         pages.append(page)
     host, aino = pages
     host.click("#multi")
-    host.click("#aipr-create")
+    host.evaluate("AiPelitRooms.create()")
     host.wait_for_function("AiPelitRooms.isHost && AiPelitRooms.members.length === 1")
     aino.click("#multi")
     aino.fill("#aipr-codeIn", host.evaluate("AiPelitRooms.code"))

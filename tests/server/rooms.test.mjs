@@ -228,7 +228,11 @@ test('/api/rooms/<code> goes on to the room named by its code', async () => {
   assert.equal(r.status, 101);
   assert.deepEqual(asked, [['obj:KISA', '?id=x']]);
   assert.equal((await handle(new Request('https://pelit.test/api/rooms/KIS4', ws), { ROOMS })).status, 400);
-  assert.equal((await handle(new Request('https://pelit.test/api/rooms/KISA'), { ROOMS })).status, 426);
+  assert.equal((await handle(new Request('https://pelit.test/api/rooms/KISA', { method: 'POST', body: '{}' }), { ROOMS })).status, 426);
+  assert.equal(asked.length, 1);
+  // Asked without a WebSocket (#1024): only the code goes on, nothing else of the address.
+  await handle(new Request('https://pelit.test/api/rooms/kisa?key=x&approved=y'), { ROOMS });
+  assert.deepEqual(asked[1], ['obj:KISA', '']);
   assert.equal((await handle(new Request('https://pelit.test/api/rooms/KISA', ws), {})).status, 503);
 });
 
@@ -687,7 +691,7 @@ test('everyone gone: the room is kept for whoever comes back, and forgotten afte
 });
 
 const preview = {game:'myrskysaari', v:10, max:8, lead:1, watch:1, preview:1, solo:key('e')};
-test('a solo world is never listed, switched or inherited, even after worker sleep', async t => {
+test('a saved world is never listed, a solo game never switched or inherited, even after worker sleep', async t => {
   t.mock.timers.enable({apis:['Date'], now:1e12});
   const {ctx,room,join} = setup();
   const h = await join(H,'A',true,'KISA',{...preview,v:11});
@@ -696,7 +700,12 @@ test('a solo world is never listed, switched or inherited, even after worker sle
   const a = await join(A,'B',false,'KISA',{preview:1, expect:preview.solo});
   assert.ok(a.server);
   await room.webSocketMessage(h.server, JSON.stringify({t:'_list',on:true,pub:true}));
-  assert.ok(!(await room.load()).listed);
+  assert.equal((await room.load()).listed, true); // its own round is not a saved world (#1024)
+  for (const [game, v] of current.filter(([g]) => g === 'palikkamaa' || g === 'last-signal')) {
+    const w = setup(), own = await w.join(H,'A',true,'KISA',{...preview,game,v});
+    await w.room.webSocketMessage(own.server, JSON.stringify({t:'_list',on:true,pub:true}));
+    assert.ok(!(await w.room.load()).listed, game);
+  }
   assert.ok((await join(H,'A',true,'KISA',{game:'other',v:1})).refused);
   h.server.close(1006,'');
   await room.webSocketClose(h.server);
@@ -884,3 +893,46 @@ for (const [game,v,max] of [['palikkamaa',5,5],['last-signal',21,4]]) {
     assert.ok(!(await room.load()).receipt);
   });
 }
+
+// "Liity kaverin peliin" (#1024): a typed code is asked for its game, and a game started alone can
+// be made public.
+test('a code tells which game its room plays, and nothing about who is in', async () => {
+  const { ROOMS, make } = world(), KISA = make('KISA');
+  const ask = async (code) => { const r = await handle(new Request('https://pelit.test/api/rooms/' + code), { ROOMS }); return [r.status, await r.json()]; };
+  assert.deepEqual(await ask('KISA'), [404, { error: 'no such room' }]);
+  const h = await KISA.join(H, 'Eero', true, 'KISA', { ...preview, game: 'kirkkis', v: 16 });
+  assert.deepEqual(await ask('kisa'), [200, { game: 'kirkkis', v: 16 }]);
+  await KISA.room.webSocketMessage(h.server, '{"t":"bye"}');
+  assert.deepEqual(await ask('KISA'), [404, { error: 'no such room' }]);
+});
+
+test('a game started alone is listed while its host keeps it public, a code guest gets in, and closing it clears the list', async () => {
+  const { make, list } = world(), KISA = make('KISA');
+  const h = await KISA.join(H, 'Eero', true, 'KISA', { ...preview, game: 'kirkkis', v: 16 });
+  const say = (s, m) => KISA.room.webSocketMessage(s, JSON.stringify(m));
+  assert.deepEqual(await list('kirkkis'), []);
+  await say(h.server, { t: '_list', on: true, pub: true });
+  assert.deepEqual(await list('kirkkis'), [{ code: 'KISA', v: 16, n: 1, max: 8 }]);
+  const a = await KISA.join(A, 'Aino', false, 'KISA', { preview: 1, lead: 1, watch: 1 });
+  assert.equal(a.refused, null);
+  await say(a.server, { t: '_list', on: false }); // only the host's word counts
+  assert.equal((await list('kirkkis'))[0].n, 2);
+  await say(h.server, { t: '_list', on: false, pub: false });
+  assert.deepEqual(await list('kirkkis'), []);
+  await say(h.server, { t: '_list', on: true, pub: true });
+  await say(h.server, { t: 'bye' });
+  assert.deepEqual(await list('kirkkis'), []);
+});
+
+test('a slowly arriving message to the list does not undo another room\'s', async () => {
+  const { ROOMS, list } = world();
+  const told = (code) => ({ code, entry: { game: 'pallo', v: 1, n: 1, max: 5 } });
+  const tell = (body) => ROOMS.get('lobby').fetch({ method: 'POST', url: 'https://rooms/lobby', headers: new Headers(), json: () => body });
+  let arrive;
+  const slow = tell(new Promise((done) => { arrive = () => done(told('KISA')); }));
+  await new Promise(setImmediate);
+  await tell(told('PELI'));
+  arrive();
+  await slow;
+  assert.deepEqual((await list('pallo')).map((r) => r.code).sort(), ['KISA', 'PELI']);
+});

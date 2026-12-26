@@ -52,7 +52,7 @@ def room(phone, n=2, kind="maalaus", seeker=0, place="koti"):
     host.evaluate(QUIET)
     host.evaluate(f"pickMode = '{kind}'; pickMap = 'koti'")
     host.click("#friends")
-    host.click("#aipr-create")
+    host.evaluate("AiPelitRooms.create()")
     host.wait_for_function("AiPelitRooms.isHost && AiPelitRooms.members.length === 1")
     if place != "koti":   # the host's own buttons on the room page
         host.locator("button:not([data-map])", has_text=place.capitalize()).click()
@@ -289,7 +289,7 @@ def test_a_new_room_shows_what_the_host_picked_in_the_menu_after_leaving_the_las
 
     def make():
         host.click("#friends")
-        host.click("#aipr-create")
+        host.evaluate("AiPelitRooms.create()")
         host.wait_for_function("AiPelitRooms.isHost && AiPelitRooms.members.length === 1")
         return host.evaluate(lit)
 

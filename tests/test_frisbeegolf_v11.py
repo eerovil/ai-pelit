@@ -352,7 +352,7 @@ def phones(site, browser):
 
 def make_room(phone, n):
     host = phone('Testi1')
-    host.click('#friends'); host.click('#aipr-create')
+    host.click('#friends'); host.evaluate('AiPelitRooms.create()')
     host.wait_for_function('R.isHost&&R.members.length===1')
     code, pages = host.evaluate('R.code'), [host]
     for i in range(1, n):
@@ -441,7 +441,7 @@ def test_farthest_disc_throws_first_and_offline_continues(site, browser):
 def test_real_room_page_frame_can_play(phones, size):
     phone, relay = phones
     host = phone('Testi1', shell=True, size=size)
-    host.click('#friends'); host.click('#aipr-create')
+    host.click('#friends'); host.evaluate('AiPelitRooms.create()')
     host.wait_for_url('**/huone/**')
     host.wait_for_function("document.getElementById('game')?.contentWindow?.AiPelitRooms?.isHost")
     hf = host.frame_locator('#game')
@@ -513,7 +513,7 @@ def test_room_speaking_label_clears_landscape_roster(site, _playwright):
         p.click('#friends')
         return p
     try:
-        host = phone('Testi1'); host.click('#aipr-create'); host.wait_for_url('**/huone/**')
+        host = phone('Testi1'); host.evaluate('AiPelitRooms.create()'); host.wait_for_url('**/huone/**')
         host.wait_for_function("document.getElementById('game')?.contentWindow?.AiPelitRooms?.isHost")
         code = host.locator('#code b').inner_text()
         guest = phone('Testi2'); guest.fill('#aipr-codeIn', code); guest.click('#aipr-joinBtn')

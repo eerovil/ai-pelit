@@ -67,16 +67,17 @@ high-score lists (#25), then play counts (#26).
 - **Friends (#324).** Two phones become friends in a game room: `rooms.js` shows "➕ Kaveriksi"
   beside each other player who has a nickname, and the other phone accepts. `public/kaverit.js`
   (loaded by `back.js` in every game, and by the shelf) tells the server what a phone with
-  friends plays every 30 s while a page is on screen (every 5 s during joinable solo play without a room code), shows invites ("Liity") and requests as a
-  banner, and the room screen's "📨 Kutsu kaveri" invites a friend into the room. The shelf has
-  the friends page at `#/kaverit`; pending invites and friend requests are on the shelf's
+  friends plays every 30 s while a page is on screen (every 5 s during joinable solo play without a room code), and shows requests as a
+  banner. Nobody sends invites any more (#1024); one sent by a phone with older pages still shows
+  ("Liity"). The shelf has the friends page "Liity kaverin peliin" at `#/kaverit`, with a field for a
+  friend's code (`GET /api/rooms/<code>` tells the room's game first); pending invites and friend requests are on the shelf's
   front page, and friends' game activity appears only on the friends page (#354). A friend who is
   in a room has "Liity" there (#869): the phone tells its room's code with what it plays, and the
   server gives it to accepted friends only, for as long as the friend is playing. A game needs
   nothing for it. Phones know each other only by a friend id, a hash of the secret player id
   (`pidOf()` in `server/api.js`), which a phone with a nickname sends to the room as `fid`.
-  An invite also comes as a phone notification (#367), with the site closed, once the phone has
-  switched on "🔔 Ilmoitukset kutsuista" on the friends page (on iPhone only in the installed app):
+  An invite also comes as a phone notification (#367) on a phone that switched them on; the switch
+  itself is gone (#1024):
   the server sends an empty web push (`push_subs`, signed with the `VAPID_PRIVATE_KEY` secret,
   whose public half is in `server/api.js` and `kaverit.js`; the pair is kept on this host in
   `~/.local/share/ai-pelit/vapid.env`), and `public/sw.js` asks `GET /api/push/pending` what it was.

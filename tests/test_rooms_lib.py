@@ -46,6 +46,7 @@ class Relay:
         self.slow = {}  # id -> its held hellos, for a phone whose hello is late
         self.old = False  # the room from before voice (#322): `_rtc` is routed like any message
         self.old_client = False  # joins come from pages that cannot watch a round (#869)
+        self.fids = {}  # id -> friend id (test_kaverit's relay fills it, #324)
         self.lead = False  # the room can move the crown (#875)
         self.lose_hi = 0  # this many voice greetings (`_rtc` hi) are lost on the way
         self.lose_rtc = {}  # voice call setup kind (offer, answer) -> how many are lost on the way
@@ -53,6 +54,7 @@ class Relay:
     def attach(self, page):
         page.route_web_socket(re.compile(r".*/api/rooms/.*"), self.connect)
         page.route(re.compile(r".*/api/rooms\?.*"), self.listing)
+        page.route(re.compile(r".*/api/rooms/[A-Za-z]{4}$"), self.lookup)
         # Voice (#322): no STUN or TURN server; the test's phones reach each other directly.
         page.route(re.compile(r".*/api/voice/ice$"), lambda route: route.fulfill(
             status=200, content_type="application/json", body='{"iceServers": []}'))
@@ -63,6 +65,12 @@ class Relay:
                  for code, r in reversed(self.rooms.items())
                  if r.get("listed") and r["game"] == game and r["host"] in r["socks"] and len(r["members"]) < r["max"]]
         route.fulfill(status=200, content_type="application/json", body=json.dumps({"rooms": rooms}))
+
+    def lookup(self, route):  # which game a typed code plays (#1024)
+        room = self.rooms.get(route.request.url.rsplit("/", 1)[1].upper())
+        found = room and {"game": room["game"], "v": room["v"]}
+        route.fulfill(status=200 if found else 404, content_type="application/json",
+                      body=json.dumps(found or {"error": "no such room"}))
 
     def connect(self, ws):
         url = urlparse(ws.url)
@@ -194,7 +202,8 @@ class Relay:
 
     def peers(self, room):
         msg = {"t": "peers", "host": room["host"], "members": [
-            {"id": i, "name": n, "on": i in room["socks"]} for i, n in room["members"].items()]}
+            {"id": i, "name": n, "on": i in room["socks"], **({"fid": self.fids[i]} if i in self.fids else {})}
+            for i, n in room["members"].items()]}
         for field in ("solo", "first", "instance", "revision", "receipt"):
             if room.get(field):
                 msg[field] = room[field]
@@ -279,7 +288,7 @@ def text(page, id_):
 def make_room(phone, path="huonetesti/v2/"):
     host = phone("Eero", path)
     host.click("#multi")
-    host.click("#aipr-create")
+    host.evaluate("AiPelitRooms.create()")
     host.wait_for_function("AiPelitRooms.isHost && AiPelitRooms.members.length === 1")
     return host, host.evaluate("AiPelitRooms.code")
 
@@ -346,8 +355,8 @@ def test_the_room_screen_has_no_qr_code(phones, width, height):
     host = phones("Eero", width=width, height=height)
     host.click("#multi")
     host.wait_for_function("!!window.AiPelitKaverit")
-    assert host.locator("#aipr-playing").count() == 0
-    host.click("#aipr-create")
+    assert host.locator("#aipr canvas").count() == 0
+    host.evaluate("AiPelitRooms.create()")
     host.wait_for_function("AiPelitRooms.isHost && AiPelitRooms.members.length === 1")
     code = host.evaluate("AiPelitRooms.code")
     # A reload keeps the room and still draws no QR code.
@@ -652,7 +661,7 @@ def test_the_name_is_the_phones_one_nickname(phones):
     assert page.evaluate("localStorage.getItem('ai-pelit:_pelaaja:nimi')") is None
     # A typed name is the phone's nickname, for the high-score lists too.
     page.fill("#aipr-name", "  Pikku   Myy ")
-    page.click("#aipr-create")
+    page.evaluate("AiPelitRooms.create()")
     page.wait_for_function("AiPelitRooms.members.length === 1")
     assert page.locator("#aipr-members li").all_inner_texts() == ["👑 Pikku Myy (sinä)"]
     assert page.evaluate("JSON.parse(localStorage.getItem('ai-pelit:_pelaaja:nimi'))") == "Pikku Myy"
@@ -661,7 +670,7 @@ def test_the_name_is_the_phones_one_nickname(phones):
 def test_the_room_screen_fits_a_small_phone(phones):
     host = phones("Eero", height=640)
     host.click("#multi")
-    host.click("#aipr-create")
+    host.evaluate("AiPelitRooms.create()")
     host.wait_for_function("AiPelitRooms.members.length === 1")
     code = host.evaluate("AiPelitRooms.code")
     for n in ["Aino", "Eetu", "Iida", "Onni"]:
@@ -695,7 +704,7 @@ def test_the_room_screen_fits_a_phone_on_its_side(phones, width, height):
     # A full room of eight, with the game's own host controls, still fits without scrolling.
     host = phones("Eero", "iso/v1/", width=width, height=height)
     host.click("#multi")
-    host.click("#aipr-create")
+    host.evaluate("AiPelitRooms.create()")
     host.wait_for_function("AiPelitRooms.members.length === 1")
     host.evaluate(EXTRA)
     code = host.evaluate("AiPelitRooms.code")
@@ -726,44 +735,39 @@ def test_the_room_screen_fits_a_phone_on_its_side(phones, width, height):
     guest.wait_for_function("demo.phase === 'play'")
 
 
-def test_a_public_room_is_listed_for_the_game_and_joined_with_a_tap(phones):
+def test_a_public_room_stays_listed_through_rounds_and_a_reload(phones):
+    """The shelf's front page lists it (tests/test_shelf_rooms.py); who joins mid-round watches (#1024)."""
     host, code = make_room(phones)
-    stranger = phones("Aino", "huonetesti/v1/")
-    stranger.click("#multi")
-    stranger.wait_for_function("!document.getElementById('aipr-none').hidden")
-    assert text(stranger, "none") == "Ei avoimia huoneita juuri nyt."
-    # The host makes the room public; a phone on another version of the game sees it.
+    room = phones.relay.rooms[code]
+
+    def listed(want):
+        host.wait_for_function("AiPelitRooms.inRoom")
+        for _ in range(100):
+            if bool(room.get("listed")) == want:
+                return
+            host.wait_for_timeout(50)
+        raise AssertionError(f"listed is not {want}")
+
+    assert not room.get("listed")
     host.check("#aipr-pub")
-    stranger.wait_for_selector("#aipr-rooms button", timeout=8000)
-    assert stranger.locator("#aipr-rooms button").all_inner_texts() == [f"{code} · 1/5 pelaajaa"]
-    # A phone on another game does not.
-    other = phones("Iida", "pieni/v1/")
-    other.click("#multi")
-    other.wait_for_function("!document.getElementById('aipr-none').hidden")
-    # One tap joins, in the room's own version; a guest has no switch.
-    stranger.click("#aipr-rooms button")
-    stranger.wait_for_url(re.compile(r".*/huonetesti/v2/$"))
-    stranger.wait_for_function("AiPelitRooms.inRoom && AiPelitRooms.members.length === 2")
-    assert stranger.locator("#aipr-pubRow").is_hidden()
-    # While a round runs the room is off the list, and back on once it ends.
-    watcher = phones("Onni")
-    watcher.click("#multi")
-    watcher.wait_for_selector("#aipr-rooms button", timeout=8000)
-    start(host, [stranger])
-    watcher.wait_for_function("!document.querySelector('#aipr-rooms button')", timeout=8000)
-    # A round over while the game's own end screen is up: still off until the room shows again.
-    host.evaluate("AiPelitRooms.endRound()")
+    listed(True)
+    guest = join(phones, "Aino", code)
+    assert guest.locator("#aipr-pubRow").is_hidden()
+    start(host, [guest])
     host.wait_for_timeout(300)
-    assert phones.relay.rooms[code]["listed"] is False
+    assert room["listed"] is True
+    host.evaluate("AiPelitRooms.endRound()")
     host.evaluate("end()")
-    watcher.wait_for_selector("#aipr-rooms button", timeout=8000)
+    host.wait_for_timeout(300)
+    assert room["listed"] is True
     # A host reload keeps the room public; switched off, it leaves the list.
     host.reload()
     host.wait_for_function("AiPelitRooms.isHost && AiPelitRooms.members.length === 2")
     assert host.locator("#aipr-pub").is_checked()
+    listed(True)
     host.uncheck("#aipr-pub")
-    watcher.wait_for_function("!document.querySelector('#aipr-rooms button')", timeout=8000)
-    assert host.errors == stranger.errors == watcher.errors == other.errors == []
+    listed(False)
+    assert host.errors == guest.errors == []
 
 
 def test_a_game_in_turns_waits_only_for_the_phone_on_turn(phones):

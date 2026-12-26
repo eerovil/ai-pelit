@@ -44,7 +44,7 @@ def room(site, browser, path, names):
     pages = [new_phone(site, browser, relay, path, n) for n in names]
     host = pages[0]
     host.click("#multi")
-    host.click("#aipr-create")
+    host.evaluate("AiPelitRooms.create()")
     host.wait_for_function("AiPelitRooms.isHost && AiPelitRooms.members.length === 1")
     code = host.evaluate("AiPelitRooms.code")
     for guest in pages[1:]:

@@ -87,7 +87,7 @@ def test_drive(site, pilot, game, route):
     elif route == 'room':
         b.tap('#multi' if kart else '#kaverit')
     with b.expect_response('**/friends/watch'):
-        b.tap(dict(menu='#playingFriends button', shelf='.friend-join', room='#aipr-playing button')[route])
+        b.tap(dict(menu='#aipr-playing button', shelf='.friend-join', room='#aipr-playing button')[route])
     with h.expect_request(lambda r: r.url.endswith('/presence') and r.post_data_json.get('room')):
         h.evaluate('AiPelitKaverit.activityChanged()')
     b.evaluate('AiPelitKaverit.refresh()')

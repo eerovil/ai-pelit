@@ -145,7 +145,6 @@ class RelayWithFids(Relay):
     def connect(self, ws):
         q = {k: v[0] for k, v in parse_qs(urlparse(ws.url).query).items()}
         me = hashlib.sha256(q["key"].encode()).hexdigest()[:32]
-        self.fids = getattr(self, "fids", {})
         self.joins = getattr(self, "joins", [])
         self.joins.append((q["name"], q.get("fid")))
         if re.fullmatch(r"[a-f0-9]{32}", q.get("fid", "")):
@@ -153,15 +152,6 @@ class RelayWithFids(Relay):
         else:
             self.fids.pop(me, None)
         super().connect(ws)
-
-    def peers(self, room):
-        msg = {"t": "peers", "host": room["host"], "members": [
-            {"id": i, "name": n, "on": i in room["socks"], **({"fid": self.fids[i]} if i in getattr(self, "fids", {}) else {})}
-            for i, n in room["members"].items()]}
-        if room["game"]:
-            msg.update(game=room["game"], v=room["v"])
-        for ws in list(room["socks"].values()):
-            ws.send(json.dumps(msg))
 
 
 @pytest.fixture
@@ -206,7 +196,7 @@ A, B = "a" * 32, "b" * 32
 def room_of_two(phones, b_name="Bertta"):
     host = phones("Aino", player=A)
     host.click("#multi")
-    host.click("#aipr-create")
+    host.evaluate("AiPelitRooms.create()")
     host.wait_for_function("AiPelitRooms.isHost && AiPelitRooms.members.length === 1")
     code = host.evaluate("AiPelitRooms.code")
     guest = phones(b_name, player=B)
@@ -240,7 +230,7 @@ def test_a_friend_is_made_in_the_room_and_accepted(phones):
 def test_no_nickname_asks_for_one_first(phones):
     host = phones(None, player=A)
     host.click("#multi")
-    host.click("#aipr-create")
+    host.evaluate("AiPelitRooms.create()")
     host.wait_for_function("AiPelitRooms.isHost && AiPelitRooms.members.length === 1")
     code = host.evaluate("AiPelitRooms.code")
     guest = phones("Bertta", player=B)
@@ -265,6 +255,12 @@ def test_no_nickname_asks_for_one_first(phones):
     assert guest.locator("#aipr-members li", has_text="Aino").locator(".frs").inner_text() == "Pyytää kaveriksi"
 
 
+def old_invite(api, code):
+    """An invitation from Aino to Bertta sent by a phone that still has the old scripts."""
+    api.invites.append({"id": 1, "sender": A, "to": B, "from": pid_of(A), "name": "Aino",
+                        "game": "huonetesti", "version": 1, "room": code})
+
+
 def test_an_invite_reaches_a_friend_in_another_game_and_joins_the_room(phones):
     phones.api.names.update({A: "Aino", B: "Bertta"})
     phones.api.friends.add(frozenset((A, B)))
@@ -276,14 +272,10 @@ def test_an_invite_reaches_a_friend_in_another_game_and_joins_the_room(phones):
     assert phones.api.presence[B][:2] == ("toinen", 1)
     host = phones("Aino", player=A)
     host.click("#multi")
-    host.click("#aipr-create")
+    host.evaluate("AiPelitRooms.create()")
     host.wait_for_function("AiPelitRooms.isHost && AiPelitRooms.members.length === 1")
     code = host.evaluate("AiPelitRooms.code")
-    host.locator("#aipr-friends button", has_text="Kutsu kaveri").click()
-    row = host.locator("#aipr-invList li", has_text="Bertta")
-    assert "Pelaa: Toinen peli" in row.inner_text()
-    row.locator("button").click()
-    host.wait_for_function("document.querySelector('#aipr-invList button').textContent === 'Kutsuttu ✓'")
+    old_invite(phones.api, host.evaluate("AiPelitRooms.code"))
     # Bertta's next "now playing" brings the invite; the banner's Liity opens the room.
     bertta.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
     bertta.wait_for_selector("#aipk")
@@ -292,8 +284,6 @@ def test_an_invite_reaches_a_friend_in_another_game_and_joins_the_room(phones):
     bertta.wait_for_url(re.compile(r".*/games/huonetesti/v1/.*"))
     host.wait_for_function("AiPelitRooms.members.length === 2")
     assert phones.api.invites == []
-    host.locator("#aipr-invClose").click()
-    assert host.locator("#aipr-inv").is_hidden()
     # Back goes up from the invited game, never into the game Bertta was playing: the chip to the
     # invited game's page (through its menu, #336), then the phone's back to the shelf.
     bertta.wait_for_function("AiPelitRooms.inRoom")
@@ -318,11 +308,9 @@ def test_an_invite_into_another_game_opened_from_the_shelf_keeps_the_way_up(phon
     bertta.wait_for_function("window.AiPelitKaverit && AiPelitKaverit.state")
     host = phones("Aino", player=A)
     host.click("#multi")
-    host.click("#aipr-create")
+    host.evaluate("AiPelitRooms.create()")
     host.wait_for_function("AiPelitRooms.isHost && AiPelitRooms.members.length === 1")
-    host.locator("#aipr-friends button", has_text="Kutsu kaveri").click()
-    host.locator("#aipr-invList li", has_text="Bertta").locator("button").click()
-    host.wait_for_function("document.querySelector('#aipr-invList button').textContent === 'Kutsuttu ✓'")
+    old_invite(phones.api, host.evaluate("AiPelitRooms.code"))
     bertta.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
     bertta.wait_for_selector("#aipk")
     bertta.locator("#aipk button", has_text="Liity").click()
@@ -347,9 +335,8 @@ def test_the_room_screen_with_friends_fits_a_phone_both_ways(phones):
     for size in ({"width": 360, "height": 740}, {"width": 390, "height": 844}, {"width": 740, "height": 360}):
         host = phones("Aino", player=A, **size)
         host.click("#multi")
-        host.click("#aipr-create")
+        host.evaluate("AiPelitRooms.create()")
         host.wait_for_selector("#aipr-friends .ask")
-        host.wait_for_selector("#aipr-friends > button")
         box = host.evaluate("[document.getElementById('aipr').scrollHeight, innerHeight, document.documentElement.scrollWidth, innerWidth]")
         assert box[0] <= box[1] and box[2] <= box[3], size
 
@@ -455,7 +442,7 @@ def test_the_shelf_does_not_show_friend_playing_status(phones):
 def test_the_very_first_join_carries_the_friend_id(phones):
     host = phones("Aino", player=A)
     host.click("#multi")
-    host.click("#aipr-create")
+    host.evaluate("AiPelitRooms.create()")
     host.wait_for_function("AiPelitRooms.isHost && AiPelitRooms.members.length === 1")
     code = host.evaluate("AiPelitRooms.code")
     # A room link opens the game straight into the room.
@@ -525,41 +512,19 @@ def test_a_request_on_a_games_page_comes_as_a_banner(phones):
     assert shelf.locator("#aipk").count() == 0
 
 
-def test_an_old_invite_can_be_sent_again_while_the_room_is_open(phones):
-    phones.api.names.update({A: "Aino", B: "Bertta"})
-    phones.api.friends.add(frozenset((A, B)))
-    host = phones("Aino", player=A, clock=True)
-    host.click("#multi")
-    host.click("#aipr-create")
-    host.wait_for_function("AiPelitRooms.isHost && AiPelitRooms.members.length === 1")
-    host.locator("#aipr-friends button", has_text="Kutsu kaveri").click()
-    button = host.locator("#aipr-invList li", has_text="Bertta").locator("button")
-    button.click()
-    host.wait_for_function("document.querySelector('#aipr-invList button').textContent === 'Kutsuttu ✓'")
-    assert button.is_disabled()
-    # Ten minutes later the server has dropped the unanswered invite: it may be sent again.
-    host.clock.fast_forward(10 * 60_000 + 1000)
-    host.locator("#aipr-invClose").click()
-    host.locator("#aipr-friends button", has_text="Kutsu kaveri").click()
-    host.wait_for_function("document.querySelector('#aipr-invList button').textContent === 'Kutsu'")
-    button.click()
-    host.wait_for_function("document.querySelector('#aipr-invList button').textContent === 'Kutsuttu ✓'")
-    assert len([c for c in phones.api.calls if c[1] == "invites"]) == 2
-
-
 def test_a_taken_nickname_on_the_friends_page_keeps_the_field(phones):
     phones.api.taken.add("aino")
     shelf = phones(None, None, player=A)
     shelf.wait_for_selector(".shelf-row")
     shelf.click(".friends-link")
     shelf.fill(".friends-name", "Aino")
-    shelf.locator(".friends-form button").click()
+    shelf.locator(".friends-form:has(.friends-name) button").click()
     shelf.wait_for_selector(".friends-name-error")
     assert shelf.locator(".friends-name-error").inner_text() == "Nimimerkki Aino on jo käytössä. Valitse toinen."
     assert shelf.locator(".friends-name").is_visible()
     assert shelf.evaluate("localStorage.getItem('ai-pelit:_pelaaja:nimi')") is None
     shelf.fill(".friends-name", "Aino2")
-    shelf.locator(".friends-form button").click()
+    shelf.locator(".friends-form:has(.friends-name) button").click()
     shelf.wait_for_function("!document.querySelector('.friends-name')")
     assert phones.api.names[A] == "Aino2"
     assert shelf.locator(".friends-name-error").count() == 0
@@ -567,8 +532,8 @@ def test_a_taken_nickname_on_the_friends_page_keeps_the_field(phones):
 
 def press_save_across_a_refresh(page):
     """Tap "Tallenna" with the friends list's answer landing between press and release (#431)."""
-    box = page.locator(".friends-form button").bounding_box()
-    page.evaluate("window.__saveBtn = document.querySelector('.friends-form button')")
+    box = page.locator(".friends-form:has(.friends-name) button").bounding_box()
+    page.evaluate("window.__saveBtn = document.querySelector('.friends-form:has(.friends-name) button')")
     page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
     page.mouse.down()
     page.evaluate("AiPelitKaverit.refresh()")
@@ -596,31 +561,6 @@ def test_a_refresh_mid_tap_keeps_the_nickname_save(phones):
     assert shelf.locator(".friends-name-error").count() == 0
 
 
-def test_a_late_notification_state_keeps_the_nickname_form(phones):
-    """The switch's state waits on the service worker; when it lands late, it redraws only its row (#443)."""
-    shelf = phones(None, None, player=A)
-    shelf.wait_for_selector(".shelf-row")
-    shelf.evaluate("""() => {
-      const real = navigator.serviceWorker.ready;
-      const late = new Promise(ok => { window.__pushGo = () => real.then(ok); });
-      Object.defineProperty(navigator.serviceWorker, 'ready', { get: () => late });
-    }""")
-    shelf.click(".friends-link")
-    shelf.wait_for_selector(".friends-none")
-    shelf.fill(".friends-name", "Aino")
-    shelf.evaluate("window.__saveBtn = document.querySelector('.friends-form button')")
-    note = shelf.locator(".push-note").inner_text()
-    shelf.evaluate("window.__pushGo()")
-    shelf.wait_for_function("!document.querySelector('.push-switch').disabled || document.querySelector('.push-note.warn')")
-    assert shelf.evaluate("window.__saveBtn.isConnected")
-    assert shelf.evaluate("document.activeElement.classList.contains('friends-name')")
-    assert shelf.locator(".friends-name").input_value() == "Aino"
-    assert note
-    press_save_across_a_refresh(shelf)
-    shelf.wait_for_function("!document.querySelector('.friends-name')")
-    assert phones.api.names[A] == "Aino"
-
-
 def hold_name_saves(page):
     """Holds each POST /api/players until released; the context's fake server then answers it."""
     held = []
@@ -637,21 +577,21 @@ def test_a_refresh_while_the_nickname_saves_keeps_the_form(phones):
     held = hold_name_saves(shelf)
     for name in ("Aino", "Aino2"):
         shelf.fill(".friends-name", name)
-        shelf.locator(".friends-form button").click()
-        shelf.wait_for_function("document.querySelector('.friends-form button').disabled")
+        shelf.locator(".friends-form:has(.friends-name) button").click()
+        shelf.wait_for_function("document.querySelector('.friends-form:has(.friends-name) button').disabled")
         while not held:
             shelf.wait_for_timeout(20)
         # The friends list answers while the server has not yet answered the name.
         shelf.evaluate("AiPelitKaverit.refresh()")
         assert shelf.locator(".friends-name").input_value() == name
-        assert shelf.locator(".friends-form button").is_disabled()
+        assert shelf.locator(".friends-form:has(.friends-name) button").is_disabled()
         # A second tap on the redrawn button sends nothing more.
-        shelf.locator(".friends-form button").click(force=True)
+        shelf.locator(".friends-form:has(.friends-name) button").click(force=True)
         held.pop().fallback()
         if name == "Aino":
             shelf.wait_for_selector(".friends-name-error")
             assert shelf.locator(".friends-name").input_value() == "Aino"
-            assert shelf.locator(".friends-form button").is_enabled()
+            assert shelf.locator(".friends-form:has(.friends-name) button").is_enabled()
     shelf.wait_for_function("!document.querySelector('.friends-name')")
     assert phones.api.names[A] == "Aino2"
     assert len([c for c in phones.api.calls if c[:2] == ("POST", "players")]) == 2
@@ -664,29 +604,6 @@ def touch(page, kind, box=None):
     cdp.send("Input.dispatchTouchEvent", {"type": kind, "touchPoints": points})
 
 
-def test_a_late_notification_state_mid_touch_on_a_390_px_phone_keeps_the_nickname_save(phones):
-    """The switch's late answer lands while a finger is on "Tallenna": the tap still saves (#443)."""
-    shelf = phones(None, None, player=A, width=390, height=844)
-    shelf.wait_for_selector(".shelf-row")
-    shelf.evaluate("""() => {
-      const real = navigator.serviceWorker.ready;
-      const late = new Promise(ok => { window.__pushGo = () => real.then(ok); });
-      Object.defineProperty(navigator.serviceWorker, 'ready', { get: () => late });
-    }""")
-    shelf.click(".friends-link")
-    shelf.wait_for_selector(".friends-none")
-    shelf.fill(".friends-name", "Aino")
-    box = shelf.locator(".friends-form button").bounding_box()
-    shelf.evaluate("window.__saveBtn = document.querySelector('.friends-form button')")
-    touch(shelf, "touchStart", box)
-    shelf.evaluate("window.__pushGo()")
-    shelf.wait_for_function("!document.querySelector('.push-switch').disabled || document.querySelector('.push-note.warn')")
-    assert shelf.evaluate("window.__saveBtn.isConnected")
-    touch(shelf, "touchEnd")
-    shelf.wait_for_function("!document.querySelector('.friends-name')")
-    assert phones.api.names[A] == "Aino"
-
-
 def test_a_refresh_mid_touch_on_a_390_px_phone_keeps_the_nickname_save(phones):
     phones.api.taken.add("aino")
     shelf = phones(None, None, player=A, width=390, height=844)
@@ -695,8 +612,8 @@ def test_a_refresh_mid_touch_on_a_390_px_phone_keeps_the_nickname_save(phones):
     shelf.wait_for_selector(".friends-none")
     for name in ("Aino", "Aino2"):
         shelf.fill(".friends-name", name)
-        box = shelf.locator(".friends-form button").bounding_box()
-        shelf.evaluate("window.__saveBtn = document.querySelector('.friends-form button')")
+        box = shelf.locator(".friends-form:has(.friends-name) button").bounding_box()
+        shelf.evaluate("window.__saveBtn = document.querySelector('.friends-form:has(.friends-name) button')")
         touch(shelf, "touchStart", box)
         shelf.evaluate("AiPelitKaverit.refresh()")
         assert shelf.evaluate("window.__saveBtn.isConnected")
@@ -713,7 +630,7 @@ def test_a_redraw_held_by_a_cancelled_touch_still_comes(phones):
     shelf.wait_for_selector(".shelf-row")
     shelf.click(".friends-link")
     shelf.wait_for_selector(".friends-none")
-    box = shelf.locator(".friends-form button").bounding_box()
+    box = shelf.locator(".friends-form:has(.friends-name) button").bounding_box()
     # A friend request arrives while a finger rests on the form, then the touch is cancelled.
     phones.api.names[B] = "Bertta"
     phones.api.requests.add((B, pid_of(A)))
@@ -729,7 +646,7 @@ def test_a_taken_nickname_in_the_room_asks_again_and_sends_nothing(phones):
     phones.api.taken.add("aino")
     host = phones(None, player=A)
     host.click("#multi")
-    host.click("#aipr-create")
+    host.evaluate("AiPelitRooms.create()")
     host.wait_for_function("AiPelitRooms.isHost && AiPelitRooms.members.length === 1")
     code = host.evaluate("AiPelitRooms.code")
     guest = phones("Bertta", player=B)
@@ -774,7 +691,7 @@ def test_a_name_rejected_while_the_friends_page_is_open_offers_a_new_one(phones)
     shelf.wait_for_selector(".friends-name", timeout=15_000)
     assert "Ylläpitäjä ei hyväksynyt nimimerkkiä Aino" in shelf.locator("main").inner_text()
     shelf.fill(".friends-name", "Aino2")
-    shelf.locator(".friends-form button").click()
+    shelf.locator(".friends-form:has(.friends-name) button").click()
     shelf.wait_for_function("!document.querySelector('.friends-name')")
     assert phones.api.names[A] == "Aino2" and phones.api.status[A] == "pending"
 
@@ -804,7 +721,7 @@ def test_joining_by_an_invite_leaves_the_room_the_phone_was_in(phones):
     # Ceci hosts a room in Toinen peli, and Bertta is in it.
     ceci = phones("Ceci", "toinen/v1/", player=c)
     ceci.click("#multi")
-    ceci.click("#aipr-create")
+    ceci.evaluate("AiPelitRooms.create()")
     ceci.wait_for_function("AiPelitRooms.isHost && AiPelitRooms.members.length === 1")
     old = ceci.evaluate("AiPelitRooms.code")
     bertta = phones("Bertta", f"toinen/v1/?huone={old}", player=B)
@@ -813,11 +730,9 @@ def test_joining_by_an_invite_leaves_the_room_the_phone_was_in(phones):
     # Aino invites Bertta into her room in Huonetesti.
     host = phones("Aino", player=A)
     host.click("#multi")
-    host.click("#aipr-create")
+    host.evaluate("AiPelitRooms.create()")
     host.wait_for_function("AiPelitRooms.isHost && AiPelitRooms.members.length === 1")
-    host.locator("#aipr-friends button", has_text="Kutsu kaveri").click()
-    host.locator("#aipr-invList li", has_text="Bertta").locator("button").click()
-    host.wait_for_function("document.querySelector('#aipr-invList button').textContent === 'Kutsuttu ✓'")
+    old_invite(phones.api, host.evaluate("AiPelitRooms.code"))
     bertta.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
     bertta.wait_for_selector("#aipk")
     bertta.locator("#aipk button", has_text="Liity").click()

@@ -25,12 +25,16 @@ import { WorldSession } from './unohdetut.js';
 // move to the right one. A join without them (Kirkkis v2) works as before: 5 phones.
 //
 // Public rooms (#50): the host may list its room for anyone playing the same game. It sends
-// {t: '_list', on} (not passed on to anyone): on while the room is public and waits between rounds.
+// {t: '_list', on} (not passed on to anyone): on while the room is public. A game started alone can
+// be public too (#1024), except the two whose world is the host's own save (savedWorld).
 // The room is listed only while that is on, the host is connected and there is space. The list is
 // one more object of this same class, named LOBBY (no room code can be that name); each room tells
 // it its state, and phones read it with GET /api/rooms?game=<slug> (server/api.js), or every game's
 // with GET /api/rooms, which the shelf's front page shows (#203). A listing not
 // refreshed for LISTED_FOR is dropped, so a room that vanished without saying so leaves the list.
+//
+// A typed code (#1024): a plain GET of a room, without a WebSocket, says which game it plays,
+// {game, v}, so the shelf can open the right page. It says nothing about who is in.
 //
 // Voice (#322): a {t: '_rtc', to} message, the setup of a voice call between two phones, goes from
 // any phone, a guest too, to the one phone named in `to`, with `from` set to the sender. The sound
@@ -135,6 +139,14 @@ export class Room {
 
   async fetch(request) {
     const url = new URL(request.url);
+    if (request.method === 'GET' && /^\/api\/rooms\/[A-Za-z]{4}$/.test(url.pathname) && request.headers.get('upgrade') !== 'websocket') {
+      const room = await this.load();
+      const found = room && room.game && room.v;
+      return new Response(JSON.stringify(found ? { game: room.game, v: room.v } : { error: 'no such room' }), {
+        status: found ? 200 : 404,
+        headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
+      });
+    }
     if (url.pathname === '/api/admin/world-chapters') {
       if(request.method!=='POST') return new Response(null,{status:405});
       this.world ??= new WorldSession(this.ctx, cleanName);
@@ -327,7 +339,7 @@ export class Room {
       return;
     }
     if (msg.t === '_list') { // the host lists its room, or takes it off the list
-      if (me.id !== room.host || room.solo || guarded && room.first) return;
+      if (me.id !== room.host || guarded && (room.solo || room.first)) return;
       room.listed = msg.on === true;
       room.pub = msg.pub === true; // the switch itself, for the next host (#875)
       await this.store(room);
@@ -387,6 +399,7 @@ export class Room {
   }
 
   async retirePreview() {
+    await this.tell(null, true);
     await this.store(null);
     await this.ctx.storage.deleteAlarm();
     for (const o of this.open()) try { o.ws.close(4004, 'Huone suljettiin'); } catch {}
@@ -545,11 +558,12 @@ export class Room {
   // the list or (entry null) takes it off; GET ?game= reads one game's rooms, newest first, and
   // GET with no game every game's, each naming its game.
   async lobby(request, url) {
+    let body;
+    // Read the message before the list: two rooms telling at once must not undo each other.
+    if (request.method === 'POST') try { body = await request.json(); } catch (e) { return new Response('bad body', { status: 400 }); }
     const now = Date.now();
     const list = ((await this.ctx.storage.get('lobby')) || []).filter((r) => now - r.at < LISTED_FOR);
     if (request.method === 'POST') {
-      let body;
-      try { body = await request.json(); } catch (e) { return new Response('bad body', { status: 400 }); }
       if (!body || !CODE.test(body.code)) return new Response('bad code', { status: 400 });
       // A room new on the list goes first; one already there keeps its place.
       const e = body.entry, at = list.findIndex((r) => r.code === body.code);
