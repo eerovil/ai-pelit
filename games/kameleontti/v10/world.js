@@ -191,16 +191,18 @@ function givePoints(w, dt) {
 
 // ---- How well a hider matches what is behind, seen from `eye`: { blend 0..1, vis: how much of it shows, at } ----
 function blendFrom(w, k, eye, samples = 60) {
-  let sum = 0, seen = 0, all = 0, mid = [0, 0, 0];
+  let sum = 0, all = 0; const seen = [];
   const skip = Math.max(1, Math.floor(POINTS / samples / 2)) | 1;
   for (let i = 7; i < POINTS; i += skip) {
     const p = pointOf(k, i), n = normalOf(k, i), v = [p[0] - eye[0], p[1] - eye[1], p[2] - eye[2]], l = Math.hypot(...v), d = v.map(c => c / l);
     if (n[0] * d[0] + n[1] * d[1] + n[2] * d[2] > -0.1) continue;
     all++;
     if (rayHouse(w.solids, eye, d, l - 0.03)) continue;
-    seen++; sum += alike(k.pal[k.col[i]], seenColor(w.solids, p, d)); mid = mid.map((c, j) => c + p[j]);
+    seen.push(p); sum += alike(k.pal[k.col[i]], seenColor(w.solids, p, d));
   }
-  return { blend: seen ? sum / seen : 1, vis: all ? seen / all : 0, at: seen ? mid.map(c => c / seen) : pointOf(k, 0) };
+  // Where to aim: the seen point nearest the middle of them all. The middle itself may be behind a thing that shows me on both its sides (#1047).
+  const n = seen.length, mid = [0, 1, 2].map(j => seen.reduce((t, p) => t + p[j], 0) / n), off = p => Math.hypot(p[0] - mid[0], p[1] - mid[1], p[2] - mid[2]);
+  return { blend: n ? sum / n : 1, vis: all ? n / all : 0, at: n ? seen.reduce((a, b) => off(b) < off(a) ? b : a) : pointOf(k, 0) };
 }
 // The camouflage as the player reads it: from the places around where a seeker could stand and see.
 function camo(w, k) {
