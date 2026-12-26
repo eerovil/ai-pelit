@@ -219,13 +219,14 @@ const ElkTrail=(()=>{
   const lift=([x,z],y)=>[x,y,z];
 
   // The way is open in the same picture, so everything upright is down in it too. The
-  // fire covers the drop. What is left lies below the knee and sinks into the meltwater.
+  // fire covers the drop. What is left has sunk
+  // into the meltwater before the hero gets there.
   const MELT=1.2;
   function show(root,open) {
     const age=open?(root.userData.pass===struck?elapsed+1e-8:MELT):0;
     root.visible=age<MELT;
     if(!root.visible) return;
-    const fall=age>0?1:0, rest=clamp((age-.35)/.6,0,1);
+    const fall=age>0?1:0, rest=clamp((age-.1)/.35,0,1);
     for(const wing of root.children) {
       if(wing===root.userData.wet) {
         wing.visible=age>0;

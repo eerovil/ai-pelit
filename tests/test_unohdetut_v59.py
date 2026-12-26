@@ -7875,8 +7875,7 @@ def test_v59_the_skill_page_uses_its_space(page, width, height):
     print("skill page", width, height, plain, chosen)
     for got in (plain, chosen):
         assert got["n"] == 12 and got["font"] >= 14 and not got["cut"], got
-        # Sideways v58 already scrolls ten points once a skill is chosen.
-        assert max(got["scroll"]) <= (10 if width > height and got is chosen else 0), got
+        assert max(got["scroll"]) <= 0, got
     assert plain["used"] > .88, plain
     page.set_viewport_size({"width": height, "height": width})
     assert page.locator("[data-act=skill0][aria-pressed=true]").count() == 1
@@ -7934,6 +7933,7 @@ def test_v59_burnt_brushwood_does_not_stand_round_the_hero(page, width, height):
       const rows=[]; for(let i=0;i<30;i++) { run(1,1/60); rows.push(+twigs().toFixed(2)); } return {before,rows}; }""")
     assert got["before"] > .9, got
     assert max(got["rows"]) <= .35, got
+    assert max(got["rows"][27:]) <= .02, got  # all of it has sunk before he can walk there
 
 
 def test_v59_the_fight_itself_is_v58s(page):
