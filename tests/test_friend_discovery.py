@@ -33,7 +33,7 @@ def viewer(pilot, route='shelf', game='myrskysaari', version=13):
                               'shelf':'.friend-join'}[route])
 
 
-@pytest.mark.parametrize('game,version', [('kameleontti',9), ('myrskysaari',13)])
+@pytest.mark.parametrize('game,version', [('kameleontti',10), ('myrskysaari',13)])
 @pytest.mark.parametrize('route', ['shelf','menu','room'])
 def test_discovery(pilot, route, game, version):
     b, api, button = viewer(pilot, route, game, version)

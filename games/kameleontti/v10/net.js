@@ -1,5 +1,5 @@
 'use strict';
-// Kameleontti v9 (#713, #971, #1033, #1040): the round with friends, 2-8 phones in one room (design on #713).
+// Kameleontti v10 (#713, #971, #1033, #1040, #1047): the round with friends, 2-8 phones in one room (design on #713).
 //
 // The host's phone runs the round: the clock, the roles, the computer's players and every shot. Each
 // phone moves its own player and sends its spot, pose and thing 15 times a second; the host sends the
@@ -36,7 +36,7 @@ function hostState(source = net) {
   return { t: 's', round: source.round, seq: ++hostSeq, seed: w.seed, map: w.map.id, mode: w.mode, ph: w.phase, left: r3(w.t), time: r3(w.time), hunt: r3(w.huntAt), won: w.won,
     sh: w.shots.map(s => [s.n, s.by, r3s(s.o), r3s(s.p), s.hit, s.miss ? 1 : 0, s.ax]),
     ks: w.ks.map(k => { const rec = source.recs.get(k.id) || {kind:k.cpu ? 'cpu' : 'me'}; return { id: k.id, n: k.name, w: rec.kind === 'cpu' ? 1 : rec.drive ? 2 : 0, own: k.own, ep: rec.ep, ack: [rec.pid, rec.done, rec.pic], s: r3(source === net ? k.stamp || 0 : w.time), o: k.fit,
-      p: r3s([k.x, k.y, k.z, k.yaw, k.look, k.pitch]), po: k.pose, pr: k.prop, r: k.role === 'etsii' ? 1 : 0, f1: k.first ? 1 : 0, rd: k.ready ? 1 : 0, fz: r3(k.freeze), fa: k.foundAt === null ? -1 : r3(k.foundAt), fi: k.finds, pv: k.pv }; }) };
+      p: r3s([k.x, k.y, k.z, k.yaw, k.look, k.pitch]), po: k.pose, pr: k.prop, r: k.role === 'etsii' ? 1 : 0, f1: k.first ? 1 : 0, rd: k.ready ? 1 : 0, fz: r3(k.freeze), fa: k.foundAt === null ? -1 : r3(k.foundAt), fi: k.finds, pt: [r3(k.pts), r3(k.watch)], pv: k.pv }; }) };
 }
 // ---- The round moves to another phone (#875) ----
 // This phone runs the round from now on, from the last snapshot it got; the others go on from where
@@ -126,7 +126,7 @@ function guestState(m) {
   for (const a of m.ks) {
     const k = byId(w, a.id);
     if (!k) continue;
-    k.own = a.own; k.stamp = a.s; k.finds = a.fi; k.foundAt = a.fa < 0 ? null : a.fa; k.hv = a.pv;
+    k.own = a.own; k.stamp = a.s; k.finds = a.fi; k.foundAt = a.fa < 0 ? null : a.fa; k.hv = a.pv; [k.pts, k.watch] = Array.isArray(a.pt) ? a.pt.map(num) : [0, 0];
     const role = a.r ? 'etsii' : 'piilo', spot = () => { [k.x, k.y, k.z, k.yaw, k.look, k.pitch] = a.p.map(num); k.pose = a.po; k.prop = a.pr; k.ready = !!a.rd; k.freeze = a.fz; };
     if (k !== me) { k.fit = shortText(a.o); k.role = role; const x = k.x, z = k.z; spot(); k.moving = fresh ? 0 : Math.hypot(k.x - x, k.z - z) * 15; pushSpot(k); continue; }
     if (watchingSolo) {
@@ -168,12 +168,12 @@ function hostSpot(m, from) {
   if (m.s > rec.s && !(k.role === 'etsii' && world.phase === 'hide')) {
     const dt = Math.max(0.03, num(m.s) - rec.s), x = k.x, z = k.z;
     rec.s = num(m.s); k.stamp = rec.s; [k.x, k.y, k.z, k.yaw, k.look, k.pitch] = m.p;
-    k.x = clamp(k.x, -HX + 0.2, HX - 0.2); k.z = clamp(k.z, -HZ + 0.2, HZ - 0.2); k.y = clamp(k.y, 0, 6); k.moving = Math.hypot(k.x - x, k.z - z) / dt;
     if (k.role === 'piilo') {
       if (world.mode === 'maalaus') k.pose = POSES[m.po] ? m.po : 0;
       else if (world.map.kinds.includes(m.pr)) k.prop = m.pr;
       k.ready = m.rd === 1;
     }
+    keepIn(k, sizeOf(k)); k.y = clamp(k.y, 0, 6); k.moving = Math.hypot(k.x - x, k.z - z) / dt;   // by its box in the new pose
     pushSpot(k);
   }
   if (RM.paused || !Array.isArray(m.shots)) return;   // while the room waits, shots wait too: the phone sends them again

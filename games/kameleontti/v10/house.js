@@ -1,5 +1,5 @@
 'use strict';
-// Kameleontti v9 (#713, #971, #1033, #1040): a place in plain numbers, with no drawing: rooms side by side, open above
+// Kameleontti v10 (#713, #971, #1033, #1040, #1047): a place in plain numbers, with no drawing: rooms side by side, open above
 // like a doll's house, full of things made of boxes. A room outdoors may lie higher than the next one:
 // its ground is then a block ('maa') with stairs up to it, and nobody's ground lies over somebody
 // else's. maps.js lists the places. The colour at any point of any surface comes from patColor()
@@ -126,6 +126,17 @@ function allOpen(map, solids) {
 }
 
 // ---- Rays ----
+// Where the ray meets a round solid as it is drawn, a ball or an upright cylinder (#1047): [t, axis], or null.
+// The axis is the one draw3d.js lays the pattern by there: 1 on top, else 0 or 2 by which way the side faces.
+function meetRound(s, o, d) {
+  const x = (o[0] - s.x) / s.w * 2, z = (o[2] - s.z) / s.d * 2, dx = d[0] / s.w * 2, dz = d[2] / s.d * 2, ball = s.shape === 'ball';
+  const y = (o[1] - s.y) / s.h * 2 - 1, dy = d[1] / s.h * 2, side = v => Math.abs(v) > 0.5 ? 0 : 2;   // the solid is now 1 in radius, y from -1 to 1
+  if (!ball && Math.abs(y) > 1 && y * dy < 0) { const t = (Math.sign(y) - y) / dy; if (Math.hypot(x + dx * t, z + dz * t) <= 1) return [t, 1]; }
+  const a = dx * dx + dz * dz + (ball ? dy * dy : 0), b = x * dx + z * dz + (ball ? y * dy : 0), c = x * x + z * z + (ball ? y * y : 0) - 1, q = b * b - a * c;
+  if (c <= 0 || a < 1e-12 || q < 0) return null;   // c <= 0: from inside it one sees out, as from inside a box
+  const t = (-b - Math.sqrt(q)) / a, up = y + dy * t;
+  return t < 0 || !ball && Math.abs(up) > 1 ? null : [t, ball && Math.abs(up) > 0.5 ? 1 : side(x + dx * t)];
+}
 // The first solid a ray from o along d (a unit vector) meets within len: { t metres, s, ax the hit side's axis }, or null.
 function rayHouse(solids, o, d, len) {
   let best = len, hit = null, ax = 0;
@@ -141,7 +152,8 @@ function rayHouse(solids, o, d, len) {
       if (q < t1) t1 = q;
       ok = t0 <= t1;
     }
-    if (ok && a >= 0 && t0 < best) { best = t0; hit = s; ax = a; }
+    if (ok && s.shape !== 'box') { const m = meetRound(s, o, d); if (m && m[0] < best) { best = m[0]; hit = s; ax = m[1]; } }
+    else if (ok && a >= 0 && t0 < best) { best = t0; hit = s; ax = a; }
   }
   return hit && { t: best, s: hit, ax };
 }

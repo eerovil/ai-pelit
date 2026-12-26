@@ -7,7 +7,9 @@ only by never being found. v2 has three more maps, the owner's pick: a school, a
 v7 (#971) has three outdoor ones with more elevation, the owner's wish: a gorge, a castle and a harbour.
 A test that names no map plays at home. The rules run on fresh worlds built in the page (house.js, body.js,
 world.js and ai.js are plain functions), the rest by playing. The game loads lib/three, so these
-tests are `alone` and run on the host."""
+tests are `alone` and run on the host.
+v10 (#1047): points while a seeker looks towards a hider, the right colour beside a round
+thing, the pose back, no pose that floats, and a body that gets right up against walls and things."""
 import io
 import shutil
 
@@ -16,7 +18,7 @@ from PIL import Image
 
 from conftest import ROOT, turn
 
-URL = "games/kameleontti/v9/"
+URL = "games/kameleontti/v10/"
 KEY = "ai-pelit:kameleontti:"
 TOUCH = """([t, id, x, y]) => document.getElementById('c').dispatchEvent(new PointerEvent(t,
   { pointerId: id, clientX: x, clientY: y, bubbles: true, pointerType: 'touch' }))"""
@@ -893,4 +895,291 @@ def test_the_end_says_why_i_won_or_lost(site, context, width, height, role, mine
     assert all(b["x"] >= 0 and b["y"] >= 0 and b["x"] + b["width"] <= width and b["y"] + b["height"] <= height for b in boxes)
     if height > width:
         assert all(a["y"] + a["height"] <= b["y"] for a, b in zip(boxes, boxes[1:]))
+    assert page.errors == []
+
+
+# ---- v10 (#1047) ----
+# An open world of my own: me hidden at the start of the round's middle, one seeker, nobody else near.
+def alone_with_a_seeker(page, kind="maalaus"):
+    go(page, kind)
+    if kind == "esine":
+        assert page.evaluate("become(world, me, 'jakkara')")
+    hunt(page)
+    page.evaluate("""() => { Object.assign(me, { x: START[0], z: START[1], y: 0, pts: 0 });
+      hiders(world).filter(k => k !== me).forEach((k, i) => { k.x = -HX + 1 + i * 0.6; k.z = -HZ + 1; });
+      window.eyes = world.ks.find(k => k.first);
+      // The seeker d metres from me, looking `off` radians away from me; the points I get in a second of steps.
+      window.second = (d, off = 0, set = {}) => { Object.assign(eyes, { x: me.x + Math.sin(openAt) * d, z: me.z + Math.cos(openAt) * d, y: 0, freeze: 0, pitch: 0 }, set); eyes.look = wrap(openAt + off);
+        const was = me.pts; world.watchT = 0; world.t = 60; for (let i = 0; i < 60; i++) tickClock(world, STEP); return me.pts - was; };
+      window.openAt = wrap(openYaw(world.solids, me.x, me.z) + Math.PI);
+      { const h = rayHouse(world.solids, [me.x, EYE, me.z], [Math.sin(openAt), 0, Math.cos(openAt)], 40); if (!h || h.t < 3) throw new Error('no room ' + (h && h.t)); } }""")
+
+
+@pytest.mark.parametrize("kind", ["maalaus", "esine"])
+def test_points_come_while_a_seeker_looks_towards_me_and_faster_the_closer_it_is(site, context, kind):
+    page = open_game(site, context)
+    alone_with_a_seeker(page, kind)
+    near, far = page.evaluate("[second(1.5), second(2.8)]")
+    assert near > far > 3
+    # It looks the other way, or up at the sky, or stands still as somebody just found.
+    assert page.evaluate("[second(2, Math.PI), second(2, 1), second(2, 0, { pitch: 0.9 }), second(2, 0, { freeze: 9 })]") == [0, 0, 0, 0]
+    # While I fly around my body still gets them.
+    push(page, "lennä")
+    assert page.evaluate("[!!fly, second(1.5) > 3]") == [True, True]
+    # Found: what I had stays, and no more comes.
+    assert page.evaluate("(() => { const had = me.pts; found(world, me); return [had > 0, second(1.5), me.pts === had, resultOf(world).find(r => r.id === 'me').p === Math.round(had)]; })()") == [True, 0, True, True]
+    assert page.errors == []
+
+
+def test_no_points_through_a_wall_too_far_or_before_the_hunt(site, context):
+    page = open_game(site, context)
+    got = page.evaluate("""() => { const w = newWorld(3, 'maalaus', """ + FIVE + """, 0, ['c0'], 'koti'), s = w.ks[0], h = w.ks[1];
+      const run = () => { const was = h.pts; w.watchT = 0; w.t = 60; for (let i = 0; i < 60; i++) tickClock(w, STEP); return h.pts - was; };
+      const face = () => { s.look = Math.atan2(-(h.x - s.x), -(h.z - s.z)); s.pitch = 0; };
+      w.solids = []; h.x = 0; h.z = 0; h.y = 0; s.x = 0; s.z = 3; s.y = 0; face();
+      const out = { hide: run() }; w.phase = 'hunt'; out.open = run();
+      addBox(w.solids, 0, 0, 1.5, 6, 2.7, 0.1, '#ffffff', 'wall'); out.wall = run();
+      w.solids = []; h.z = -6; s.z = 6; face(); out.far = run(); s.z = 4; face(); out.closer = run();
+      // Two seekers looking: both count.
+      h.z = 0; s.z = 3; face(); const one = run(), t = w.ks[2]; t.role = 'etsii'; Object.assign(t, { x: 0, z: -3, y: 0, look: Math.PI, pitch: 0 }); out.two = run() / one;
+      // The clock stops at the round's end, and so do the points.
+      const was = h.pts; w.watchT = 0; w.t = 0.005; tickClock(w, STEP); out.end = [w.phase, h.pts - was <= 0.005 * 2 * PTS * 1.6]; return out; }""")
+    assert got["hide"] == got["wall"] == got["far"] == 0
+    assert got["open"] > got["closer"] > 0
+    assert got["two"] == pytest.approx(2, abs=0.01)
+    assert got["end"] == ["over", True]
+
+
+def test_the_points_run_on_the_screen_with_a_quiet_sound_and_the_end_lists_every_hiders(site, context):
+    page = open_game(site, context)
+    alone_with_a_seeker(page)
+    page.evaluate("""() => { window.heard = []; window.words = []; const s = sfx; window.play0 = s; AiPelitAanet.play = (n, o) => { heard.push([n, o.vol]); return true; };
+      const f = cx.fillText.bind(cx); cx.fillText = (t, ...a) => { words.push(t); f(t, ...a); }; second(1.5); me.pts = 40; }""")
+    page.wait_for_function("me.pts > 62")
+    heard = page.evaluate("heard")
+    ticks = [v for n, v in heard if n == "valinta"]
+    assert len(ticks) >= 2 and max(ticks) <= 0.15
+    words = page.evaluate("words")
+    assert "Sinua katsotaan!" in words and len({w for w in words if w.startswith("👁 ")}) > 10
+    page.evaluate("() => { eyes.look = wrap(eyes.look + Math.PI); hiders(world).filter(k => k !== me)[0].pts = 77.4; }")
+    page.wait_for_function("me.watch === 0")
+    page.evaluate("() => { words.length = 0; }")
+    frames(page)
+    assert "Sinua katsotaan!" not in page.evaluate("words")
+    page.evaluate("() => { world.t = 0.01; }")
+    page.wait_for_function("mode === 'end'", timeout=6000)
+    rows = page.evaluate("result.rows")
+    text = page.locator("#endList li").all_inner_texts()
+    assert len(text) == 5
+    for r, t in zip(rows, text):
+        assert ("👁 %d p" % r["p"] in t) == (not r["s"]), t
+    assert 77 in [r["p"] for r in rows]
+    # The points only show: I won by never being found.
+    assert page.evaluate("[result.won, result.rows.filter(r => r.w).length]") == [True, 4]
+    assert page.errors == []
+
+
+def test_the_computers_hiders_get_points_in_a_round_of_their_own(site, context):
+    page = open_game(site, context)
+    got = page.evaluate("""() => { let all = [];
+      for (let seed = 1; seed < 9; seed++) { const w = newWorld(seed, 'maalaus', """ + FIVE + """, seed, null, 'koti'); let n = 0;
+        while (w.phase !== 'over' && n++ < 60 * 260) { for (const k of w.ks) { const a = aiStep(w, k, STEP); movePlayer(w, k, a, STEP); if (a.fire) shoot(w, k, eyeOf(k), aimOf(k.look, k.pitch)); } tickClock(w, STEP); }
+        all.push(...resultOf(w)); } return all; }""")
+    assert all(r["p"] == 0 for r in got if r["s"])
+    assert sum(r["p"] > 0 for r in got if not r["s"]) > 16
+
+
+def test_beside_a_round_thing_a_tap_gives_the_colour_the_screen_shows(site, context):
+    """The owner tapped brown floor four times beside a pumpkin and got orange. Every round shape, from the side and
+    from above: the pixel under the finger decides."""
+    page = open_game(site, context)
+    go(page)
+    page.evaluate("""() => { world.ks.forEach((k, i) => { if (k !== me) { k.x = -HX + 1 + i * 0.4; k.z = -HZ + 1; } });
+      const keep = world.solids.filter(s => s.kind === 'floor'); for (const s of keep) s.pat = '#8a5a2b';
+      keep.push({ shape: 'ball', x: 0, y: 0, z: 0, w: 0.8, h: 0.6, d: 0.8, top: 0.6, pat: '#ff8a1e', ox: 0, oy: 0, oz: 0, rot: 0, kind: 'k' },
+        { shape: 'cyl', x: 1.2, y: 0, z: 0, w: 0.7, h: 0.5, d: 0.7, top: 0.5, pat: '#2255dd', ox: 0, oy: 0, oz: 0, rot: 0, kind: 'k' });
+      world = Object.assign({}, world, { solids: keep, phase: 'hide' });
+      Object.assign(me, { x: 0.6, z: 1.6, y: 0, yaw: 0 }); view.yaw = 0; view.pitch = -0.7; }""")
+    page.wait_for_timeout(900)
+    # Two rows of taps across each thing; what G3D drew is read from its own canvas.
+    got = page.evaluate("""() => new Promise(done => requestAnimationFrame(() => { const g = document.getElementById('g'), q = document.createElement('canvas'); q.width = W; q.height = H;
+      const w = world, draw = G3D.draw; draw(w, { k: me, yaw: view.yaw, pitch: view.pitch, near: false, zoom, fly }, clock);
+      const x2 = q.getContext('2d'); x2.drawImage(g, 0, 0, W, H); const px = x2.getImageData(0, 0, W, H).data, kinds = { '#8a5a2b': 'floor', '#ff8a1e': 'ball', '#2255dd': 'cyl' }, out = { n: 0, bad: [], was: 0, floor: 0, ball: 0, cyl: 0 };
+      const hue = (r, g, b) => { const m = Math.max(r, g, b); return b === m ? 'cyl' : r > 1.75 * g || r / (b + 1) > 5 ? (r > 200 ? 'ball' : 'floor') : 'floor'; };
+      for (let y = 60; y < H - 60; y += 5) for (let x = 10; x < W - 10; x += 5) {
+        const r = G3D.ray(x, y); if (bodyAt(x, y)) continue; const h = rayHouse(w.solids, r.o, r.d, 40); if (!h) continue;
+        // An edge pixel is a mix of two colours: only where the neighbours agree.
+        const same = [[-3, 0], [3, 0], [0, -3], [0, 3]].every(([a, b]) => { const s = G3D.ray(x + a, y + b); return seenColor(w.solids, s.o, s.d) === seenColor(w.solids, r.o, r.d); }); if (!same) continue;
+        const i = (y * W + x) * 4, want = kinds[seenColor(w.solids, r.o, r.d)], drawn = [px[i], px[i + 1], px[i + 2]]; if (!want) continue;
+        const boxed = rayHouse(w.solids.map(s => Object.assign({}, s, { shape: 'box' })), r.o, r.d, 40);
+        out.n++; out[want]++; if (boxed && kinds[boxed.s.pat] !== want) out.was++;
+        const like = Object.keys(kinds).map(c => { const a = rgbOf(c), la = Math.hypot(...a), lb = Math.hypot(...drawn) || 1; return [a.reduce((n, v, j) => n + v * drawn[j], 0) / la / lb, kinds[c]]; }).sort((a, b) => b[0] - a[0])[0][1];
+        if (like !== want) out.bad.push([x, y, want, like, drawn]); }
+      done(out); }))""")
+    assert got["ball"] > 30 and got["cyl"] > 30 and got["floor"] > 300
+    assert got["was"] > 20          # the places v9 got wrong are among them
+    assert len(got["bad"]) <= got["n"] * 0.005, got["bad"][:8]
+    assert page.errors == []
+
+
+def test_the_pattern_and_the_edges_of_a_round_thing(site, context):
+    page = open_game(site, context)
+    got = page.evaluate("""() => { const ball = [{ shape: 'ball', x: 0, y: 1, z: 0, w: 2, h: 2, d: 2, top: 3, pat: '#111111' }], cyl = [{ shape: 'cyl', x: 0, y: 0, z: 0, w: 2, h: 1, d: 2, top: 1, pat: '#111111' }];
+      const r = (l, o, d) => { const n = Math.hypot(...d), h = rayHouse(l, o, d.map(v => v / n), 40); return h && [+h.t.toFixed(3), h.ax]; };
+      return { front: r(ball, [0, 2, 5], [0, 0, -1]), side: r(ball, [5, 2, 0], [-1, 0, 0]), top: r(ball, [0, 9, 0], [0, -1, 0]), corner: r(ball, [0.9, 9, 0.9], [0, -1, 0]), from: r(ball, [0, 2, 0], [0, 0, -1]), away: r(ball, [0, 2, 5], [0, 0, 1]),
+        lid: r(cyl, [0.5, 5, 0], [0, -1, 0]), off: r(cyl, [0.9, 5, 0.9], [0, -1, 0]), round: r(cyl, [0, 0.5, 5], [0, 0, -1]), over: r(cyl, [0, 1.2, 5], [0, 0, -1]), past: r(cyl, [0.95, 0.5, 5], [0.01, 0, -1]) }; }""")
+    assert got == {"front": [4, 2], "side": [4, 0], "top": [6, 1], "corner": None, "from": None, "away": None,
+                   "lid": [4, 1], "off": None, "round": [4, 2], "over": None, "past": got["past"]}
+
+
+def test_camouflage_is_judged_by_the_colour_that_shows_beside_a_round_thing(site, context):
+    page = open_game(site, context)
+    got = page.evaluate("""() => { const w = newWorld(3, 'maalaus', """ + FIVE + """, 0, ['c0'], 'koti'), h = w.ks[1]; w.solids = [];
+      addBox(w.solids, 0, 0, -1, 8, 3, 0.1, '#3366aa', 'wall'); Object.assign(h, { x: 0, y: 0, z: 0, pose: 0 }); for (let g = 0; g < 6; g++) fillGroup(h, g, '#3366aa');
+      const alone = blendFrom(w, h, [0, 1, 3]).blend;
+      // A big ball behind me: the empty corner of its box is behind my body, its round side is not.
+      w.solids.push({ shape: 'ball', x: 2, y: 0.4, z: -0.55, w: 4, h: 4, d: 0.6, top: 4.4, pat: '#ff8a1e', ox: 0, oy: 0, oz: 0, rot: 0 });
+      const now = blendFrom(w, h, [0, 1, 3]).blend; for (const s of w.solids) s.shape = 'box'; return [now - alone, blendFrom(w, h, [0, 1, 3]).blend - alone]; }""")
+    assert got[0] == 0 and got[1] < -0.05
+
+
+@pytest.mark.parametrize("width,height", [(360, 640), (740, 360)])
+def test_the_pose_goes_on_and_back(site, context, width, height):
+    page = open_game(site, context, width, height)
+    go(page)
+    page.evaluate("() => { Object.assign(me, { x: START[0], z: START[1], pose: 0 }); }")
+    last = page.evaluate("POSES.length - 1")
+    for paint in (False, True):
+        if paint:
+            push(page, "maalaa")
+        push(page, "asento"), push(page, "asento")
+        assert page.evaluate("me.pose") == 2
+        push(page, "asento-")
+        assert page.evaluate("me.pose") == 1
+        push(page, "asento-")
+        assert page.evaluate("me.pose") == 0
+        push(page, "asento-")
+        assert page.evaluate("me.pose") == last
+        push(page, "asento")
+        assert page.evaluate("me.pose") == 0
+    assert page.errors == []
+
+
+# The owner played v9: "esim selällään ukko leijuu", and beside a wall or a thing "ei pääse ihan siihen kiinni".
+# In metres: how far the lowest point of every body part is from the floor, in every pose.
+LOWEST = """() => POSES.map(p => { const o = {}; for (const { bone, from, n } of PARTS) for (let i = from; i < from + n; i++) o[bone] = Math.min(bone in o ? o[bone] : 9, p.pos[i * 3 + 1]); return o; })"""
+LEGS, ARMS = ["kneeL", "kneeR"], ["elbL", "elbR"]
+ON_FLOOR = [LEGS, LEGS, LEGS, ARMS + ["legL", "legR"], ["hip", "legL", "legR"] + LEGS + ARMS,
+            ["hip", "head", "armL", "armR", "legL", "legR"] + LEGS + ARMS, LEGS]
+
+
+def test_no_pose_floats(site, context):
+    page = open_game(site, context)
+    poses = page.evaluate(LOWEST)
+    assert len(poses) == len(ON_FLOOR)
+    for n, (low, parts) in enumerate(zip(poses, ON_FLOOR)):
+        assert max(low[p] for p in parts) <= 0.005, (n, low)
+        assert min(low.values()) >= (-0.07 if n == 3 else -0.001), (n, low)     # curled up, the toes go into the floor
+    assert page.errors == []
+
+
+# A hider walks up to one thing alone on a floor and tries every pose there: how far its drawn body is from the
+# thing, and how deep in it the deepest point is, both in metres.
+AGAINST = """([shape, slant]) => { const w = newWorld(1, 'maalaus', [{ id: 'a' }, { id: 'b' }], 0, ['b'], 'koti'), k = byId(w, 'a'), out = [];
+  const s = { shape, x: 0, y: 0, z: 0, w: shape === 'box' ? 3 : 1, h: 1.3, d: shape === 'box' ? 0.1 : 1, top: 1.3, pat: '#888888', ox: 0, oy: 0, oz: 0, rot: 0, kind: 'x' };
+  w.solids = [s];
+  const look = () => { const P = POSES[k.pose].pos, c = Math.cos(k.yaw), n = Math.sin(k.yaw); let gap = 9, deep = 0;
+    for (let i = 0; i < P.length; i += 3) { const x = k.x + P[i] * c + P[i + 2] * n, z = k.z - P[i] * n + P[i + 2] * c;
+      const far = shape === 'box' ? Math.max(z - s.d / 2, Math.abs(x) - s.w / 2) : Math.hypot(x, z) - s.w / 2; gap = Math.min(gap, far); deep = Math.max(deep, -far); }
+    out.push([k.pose, Math.max(0, gap), deep, fits(w, k.x, k.y, k.z, sizeOf(k))]); };
+  for (const x of shape === 'box' ? [0] : [0, 0.2, 0.35]) for (let first = 0; first < POSES.length; first++) {
+    Object.assign(k, { x: x - slant * 0.7, y: 0, z: 0.9, vy: 0, yaw: 2, pose: 0, from: null });
+    for (let i = 0; i < 90; i++) movePlayer(w, k, { mx: slant && i < 14 ? slant : 0, mz: -1 }, STEP);
+    look(); takePose(w, k, first); look();
+    for (let p = 0; p < POSES.length; p++) { nextPose(w, k); look(); }
+  }
+  return out; }"""
+
+
+@pytest.mark.parametrize("slant", [0, 1])
+@pytest.mark.parametrize("shape,most", [("box", 0.01), ("cyl", 0.025)])
+def test_a_hider_gets_right_up_against_a_wall_and_a_round_thing_in_every_pose(site, context, shape, most, slant):
+    page = open_game(site, context)
+    seen = page.evaluate(AGAINST, [shape, slant])
+    assert {p for p, *_ in seen} == set(range(7))
+    for pose, gap, deep, free in seen:
+        assert free and gap <= (0.01 if pose in (0, 5) else most), (pose, gap, deep)
+        assert deep <= 0.07, (pose, gap, deep)       # a hand or a foot may sink in, and nothing comes out behind a 10 cm wall
+    assert page.errors == []
+
+
+# The whole body stays to be seen and hit: of the trunk and the head nearly everything is outside every solid.
+@pytest.mark.parametrize("place", PLACES)
+def test_nobody_hides_inside_a_wall_or_gets_stuck_by_one(site, context, place):
+    page = open_game(site, context)
+    r = page.evaluate("""place => { const w = newWorld(3, 'maalaus', [{ id: 'a' }, { id: 'b' }], 0, ['b'], place), k = byId(w, 'a'), R = rng(11), out = { n: 0, inside: 0, stuck: 0, hidden: 0 };
+      const free = []; for (let i = 0; i < GW * GH; i++) { const [x, z] = cellAt(i), y = groundY(w.map.soil, x, z); if (Math.abs(x) < 8.7 && Math.abs(z) < 6.2 && fits(w, x, y, z, STAND)) free.push([x, y, z]); }
+      const core = []; for (const { bone, from, n } of PARTS) if (bone === 'hip' || bone === 'head') for (let i = from; i < from + n; i++) core.push(i);
+      while (out.n < 250) { const [x, y, z] = free[Math.floor(R() * free.length)], a = R() * TAU; Object.assign(k, { x, y, z, vy: 0, yaw: R() * TAU, pose: 0, from: null });
+        for (let i = 0; i < 80; i++) movePlayer(w, k, { mx: Math.sin(a), mz: Math.cos(a) }, STEP);
+        for (let p = 0; p < 1 + out.n % 7; p++) nextPose(w, k);
+        out.n++; if (!fits(w, k.x, k.y, k.z, sizeOf(k))) out.inside++;
+        const P = POSES[k.pose].pos, c = Math.cos(k.yaw), n = Math.sin(k.yaw);
+        const sunk = core.filter(i => { const q = [k.x + P[i * 3] * c + P[i * 3 + 2] * n, k.y + P[i * 3 + 1], k.z - P[i * 3] * n + P[i * 3 + 2] * c]; return w.solids.some(s => s.shape === 'box' && q[1] > s.y + 0.01 && q[1] < s.top - 0.01 && Math.abs(q[0] - s.x) < s.w / 2 - 0.01 && Math.abs(q[2] - s.z) < s.d / 2 - 0.01); }).length / core.length;
+        out.hidden = Math.max(out.hidden, sunk);
+        // Out again: as it is, or after standing up.
+        const at = [k.x, k.z]; let far = 0;
+        for (let q = 0; q < 16 && far < 0.3; q++) { if (q === 8) takePose(w, k, 0); const was = { x: k.x, y: k.y, z: k.z, yaw: k.yaw }; for (let i = 0; i < 40; i++) movePlayer(w, k, { mx: Math.sin(q * TAU / 8), mz: Math.cos(q * TAU / 8) }, STEP); far = Math.max(far, Math.hypot(k.x - at[0], k.z - at[1])); Object.assign(k, was); }
+        if (far < 0.3) out.stuck++; }
+      return out; }""", place)
+    assert r["inside"] == 0 and r["stuck"] == 0, r
+    assert r["hidden"] <= 0.05, r
+    assert page.errors == []
+
+
+# Past a round thing at every offset, then in towards it from beside it, and on along it: whoever walks, no more than
+# the edge of its box is ever inside the thing, and its middle never (#1047, the review of v10).
+PAST = """([shape, size, who]) => { const w = newWorld(1, 'maalaus', [{ id: 'a' }, { id: 'b' }], 0, ['b'], 'koti'), k = byId(w, who < 0 ? 'b' : 'a'), out = { n: 0, met: 0, deep: 0, mid: 9 };
+  w.phase = 'hunt';
+  w.solids = [{ shape, x: 0, y: 0, z: 0, w: size, h: 0.6, d: size, top: 0.6, pat: '#888888', ox: 0, oy: 0, oz: 0, rot: 0, kind: 'x' }];
+  const go = (mx, mz, n) => { for (let i = 0; i < n; i++) { movePlayer(w, k, { mx, mz, look: 0, pitch: 0 }, STEP); const b = sizeOf(k);
+    const deep = size / 2 - Math.hypot(Math.max(0, Math.abs(k.x) - b.w / 2), Math.max(0, Math.abs(k.z) - b.d / 2));
+    out.deep = Math.max(out.deep, deep); out.mid = Math.min(out.mid, Math.hypot(k.x, k.z)); if (deep > -0.02) out.met++; } };
+  for (let off = -0.8; off <= 0.8; off += 0.02) for (const stop of [0, 0.1, 0.2, 0.3, 0.45]) for (const side of [0, 1]) for (const yaw of [0, Math.PI / 2]) {
+    Object.assign(k, { x: side ? off : -1, y: 0, z: side ? -1 : off, vy: 0, yaw, pose: Math.max(0, who), freeze: 0, from: null });
+    const v = who < 0 ? RUN : who ? SLOW : WALK, n = m => Math.ceil(m / v / STEP), into = -Math.sign(off);
+    if (side) { go(0, 1, n(1 + stop)); go(into, 0, n(0.9)); go(0, -1, n(0.5)); } else { go(1, 0, n(1 + stop)); go(0, into, n(0.9)); go(-1, 0, n(0.5)); }
+    out.n++; }
+  return out; }"""
+
+
+@pytest.mark.parametrize("shape,size", [("cyl", 0.46), ("cyl", 1), ("ball", 0.5)])
+def test_nobody_walks_into_a_round_thing_from_any_side(site, context, shape, size):
+    page = open_game(site, context)
+    for who in range(-1, 7):       # the seeker, then a hider in every pose
+        r = page.evaluate(PAST, [shape, size, who])
+        assert r["n"] > 1500 and r["met"] > 5000, (who, r)
+        assert r["deep"] <= 0.07 and r["mid"] >= size / 2, (who, r)
+    assert page.errors == []
+
+
+# The same on the real maps: walks that push at a random round thing and change their way every now and then.
+@pytest.mark.parametrize("place", PLACES)
+def test_nobody_ends_up_inside_a_round_thing_on_any_map(site, context, place):
+    page = open_game(site, context)
+    r = page.evaluate("""place => { const out = {}, R = rng(12), w = newWorld(12, 'maalaus', [{ id: 'a' }, { id: 'b' }], 0, ['b'], place); w.phase = 'hunt';
+      const round = w.solids.filter(s => s.shape !== 'box' && s.y < groundY(w.map.soil, s.x, s.z) + 0.8);
+      for (let who = -1; who < 7; who++) { const k = byId(w, who < 0 ? 'b' : 'a'), o = out[who] = { n: 0, deep: 0, mid: 0 };
+        for (let t = 0; t < 200; t++) { const s = round[Math.floor(R() * round.length)], a = R() * TAU;
+          Object.assign(k, { x: s.x + Math.cos(a) * 1.1, z: s.z + Math.sin(a) * 1.1, vy: 0, yaw: R() * TAU, pose: Math.max(0, who), freeze: 0, from: null }); if (k.pose) k.yaw = snapYaw(k.yaw);
+          k.y = groundY(w.map.soil, k.x, k.z); if (!fits(w, k.x, k.y, k.z, sizeOf(k)) || Math.abs(k.x) > 8.7 || Math.abs(k.z) > 6.2) continue;
+          o.n++; let tx = 0, tz = 0;
+          for (let i = 0; i < 150; i++) {
+            if (i % 25 === 0) { tx = s.x + (R() - 0.5) * s.w * 1.6 - k.x; tz = s.z + (R() - 0.5) * s.w * 1.6 - k.z; if (R() < 0.4) { if (Math.abs(tx) > Math.abs(tz)) tz = 0; else tx = 0; } const l = Math.hypot(tx, tz) || 1; tx /= l; tz /= l; }
+            movePlayer(w, k, { mx: tx, mz: tz, look: 0, pitch: 0 }, STEP); const b = sizeOf(k);
+            for (const q of round) { if (q.top <= k.y + STEP_UP || q.y >= k.y + b.h) continue;
+              o.deep = Math.max(o.deep, q.w / 2 - Math.hypot(Math.max(0, Math.abs(k.x - q.x) - b.w / 2), Math.max(0, Math.abs(k.z - q.z) - b.d / 2))); if (Math.hypot(k.x - q.x, k.z - q.z) < q.w / 2) o.mid++; } } } }
+      return out; }""", place)
+    for who, o in r.items():
+        assert o["n"] > 60 and o["deep"] <= 0.07 and o["mid"] == 0, (who, o)
     assert page.errors == []

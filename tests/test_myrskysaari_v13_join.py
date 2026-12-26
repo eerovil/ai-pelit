@@ -435,7 +435,7 @@ def test_late_menu_read_during_join(pilot):
 
 
 @pytest.mark.games('myrskysaari', 'kameleontti')
-@pytest.mark.parametrize('path', ['games/myrskysaari/v13/', 'games/kameleontti/v9/'])
+@pytest.mark.parametrize('path', ['games/myrskysaari/v13/', 'games/kameleontti/v10/'])
 def test_join_solo_from_room_screen(pilot, path):
     phone, api, _ = pilot
     h = phone('a', 'games/myrskysaari/v13/', True)
@@ -478,7 +478,7 @@ def test_join_solo_from_room_screen(pilot, path):
 
 
 @pytest.mark.games('myrskysaari', 'kameleontti')
-@pytest.mark.parametrize('path', ['games/myrskysaari/v13/', 'games/kameleontti/v9/'])
+@pytest.mark.parametrize('path', ['games/myrskysaari/v13/', 'games/kameleontti/v10/'])
 def test_room_screen_friend_availability_and_recheck(pilot, path):
     from test_kaverit import now_iso
     phone, api, _ = pilot
