@@ -725,11 +725,14 @@ window.THREE_LIB.then(T => {
     // The hand that carries the sword stays down.
     const left=side>0 || me && sword.visible, out=left?1:-1;
     const near=left?j.armL:j.armR, elbow=left?j.elbL:j.elbR, far=left?j.armR:j.armL;
-    const both=f===folk.ilpo?1:me && sword.visible?0:.3;
+    // Ilpo has the longest talks: both hands, then the near one, then the far one, over his own lines.
+    const turnOf=f===folk.ilpo?lines.slice(0,pair?.line).filter(l=>l[0]==='ilpo').length%3:-1, one=turnOf===2?.15:1;
+    const both=turnOf===1?.1:turnOf>=0?1:me && sword.visible?0:.3;
     const set=(o,x,y,z)=>o.rotation.set(o.rotation.x+(x-o.rotation.x)*k,o.rotation.y+(y-o.rotation.y)*k,o.rotation.z+(z-o.rotation.z)*k);
     set(j.head,nod,side*.35+martta,0);
-    set(near,-.1-1.15*stroke,0,out*(-.1-.45*stroke));
-    set(elbow,-.2-.7*up,0,0);
+    set(near,-.1-1.15*stroke*one,0,out*(-.1-.45*stroke*one));
+    set(elbow,-.2-.7*up*one,0,0);
+    if(turnOf===2) set(left?j.elbR:j.elbL,-.2-.7*up,0,0);
     set(far,-.1-1.15*stroke*both,0,out*(.1+.45*stroke*both));
     // Nobody points a sword at the one they talk to.
     if(me) sword.rotation.x+=.65*k;
@@ -2125,7 +2128,7 @@ window.THREE_LIB.then(T => {
     drawFriends(stage?.empty || stage?.alone?[]:g.others,t,dt,pr<=.75);
     const placed=stage?.hx===undefined?h:{...h,x:stage.x,z:stage.z};
     hero.position.set(placed.x, 0, placed.z); fightPose(hero,h,face);
-    hero.blade=sword; dressGear(hero,h.path,g.sword);
+    hero.blade=sword; dressGear(hero,h.path,g.sword && mode!=='talk'); // Empty hands in a talk.
     pose(hero,t,placed!==h && stage.k<1?1:h.move,placed,dt);
     waitingBlade.visible=IlpoScene.discovery(g) && IlpoScene.door;
     if(stage) act(hero,stage,-stage.side,true,t);
