@@ -328,6 +328,8 @@ PLAY = "async ([until, limit]) => {" + TOOLS + r"""
     const b = pending && !hero.path.danger && !foeClose() ? {} : brain(game), was = game.down;
     if (b.mx || b.mz) { if (!stick) send('pointerdown', 1, 90, H - 180); send('pointermove', 1, stick.x0 + b.mx * STICK, stick.y0 + b.mz * STICK); } else if (stick) send('pointerup', 1, stick.x, stick.y);
     if (b.talk || (b.hit && i % 6 === 0)) tap('hit'); if (b.dodge && game.heroes[0].dodgeCd <= 0) tap('dodge'); if (b.cast && i % 30 === 0) tap('cast');
+    // The pause after a talk is on the real clock. Here it passes with the game's own time.
+    if (spoken.at) spoken.at -= 1000 / 60;
     if (mode === 'play') tick(1 / 60);
     if (game.down > 0 && was <= 0) falls++;
     if (i % 600 === 0) await new Promise(r => setTimeout(r));
@@ -2629,7 +2631,7 @@ def test_locks_by_touch(site,context):
     start(p)
     p.evaluate(LOCK_START)
     got=p.evaluate(PLAY,["game.chapter===9 && game.q===5",360])
-    assert got["ok"] and not got["falls"],got
+    assert got["ok"] and not got["falls"],str(got)
     assert got["s"]>=152
     assert all(word in " ".join(got["said"]) for word in
                ("Päivätär","siimansa","vasarallaan","kellon","Kehto","Kuun talo"))
