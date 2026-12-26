@@ -369,7 +369,10 @@ def test_a_skipped_number_goes_to_the_newest_too(tmp_path):
 def test_the_real_redirects_fit_cloudflare_pages(tmp_path):
     build.build(ROOT / "games", ROOT / "public", tmp_path / "out")
     rules = [line.split() for line in (tmp_path / "out" / "_redirects").read_text().splitlines() if not line.startswith("#")]
-    assert 0 < len(rules) <= 2000
+    # Pages counts every line from the first with a * on towards its 100, so those are the last ones.
+    star = next(i for i, r in enumerate(rules) if "*" in r[0])
+    assert 0 < star <= 2000 and len(rules) - star <= 100
+    assert all("*" in r[0] for r in rules[star:])
     # Puhelinkoppi's withdrawn v3 and v4 were published once, so they go to the newest too.
     assert ["/games/puhelinkoppi/v3/", "/games/puhelinkoppi/v11/", "302"] in rules
     assert ["/games/puhelinkoppi/v4/", "/games/puhelinkoppi/v11/", "302"] in rules
@@ -381,10 +384,11 @@ def test_the_real_redirects_fit_cloudflare_pages(tmp_path):
 
 
 def test_past_the_limit_the_addresses_in_use_stay(monkeypatch):
-    monkeypatch.setattr(build, "REDIRECT_LIMIT", 8)
-    catalog = {"games": [{"slug": s, "versions": [{"n": 4}]} for s in ("a", "b")], "removed": []}
+    monkeypatch.setattr(build, "REDIRECT_LIMIT", 9)
+    catalog = {"games": [{"slug": s, "versions": [{"n": 4}]} for s in ("a", "b")], "removed": ["c"]}
     rules = [line.split()[0] for line in build.redirects(catalog).splitlines()[1:]]
-    assert rules == [f"/games/{s}/v{n}/" for s in "ab" for n in (1, 2, 3)] + ["/games/a/v3", "/games/b/v3"]
+    assert rules == ["/games/c"] + [f"/games/{s}/v{n}/" for s in "ab" for n in (1, 2, 3)] + [
+        "/games/a/v3", "/games/b/v3", "/games/c/*"]
 
 
 def test_rewriting_a_published_entry_fails(repo):
