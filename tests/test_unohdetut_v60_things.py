@@ -232,3 +232,24 @@ def test_b9_after_a_talk_the_button_is_for_hitting_until_there_is_more_to_say(he
     }""")
     assert got == {"first": "Puhu", "talks": "talk", "closed": "play", "blow": 0, "at": "play",
                    "after": "Lyö", "hits": 1, "still": "play", "back": "Puhu"}
+
+
+def test_b9_ilpo_gives_the_boat_ride_without_walking_away_first(hero):  # noqa: F811
+    p = hero(q=8, fire=True, open=True)
+    p.evaluate("()=>Chapters.load(2)")
+    p.evaluate("()=>{" + SCENE + r"""
+      window.put=put; const ilpo=Chapters.get(1).spots.find(s=>s.id==='ilpo');
+      sim.change(player,()=>{ player.g.q=Q.LOPPU; return put(ilpo.area,ilpo.x,ilpo.z+1); }); run(.3);
+      window.tap=()=>{ const b=buttons().find(b=>b.id==='hit'); for(const type of ['pointerdown','pointerup'])
+        c.dispatchEvent(new PointerEvent(type,{pointerId:4,clientX:b.x,clientY:b.y,bubbles:true})); };
+      window.read=()=>{ for(let i=0;i<30 && mode==='talk';i++) { lineT=-1e9; $('talk').dispatchEvent(new PointerEvent('pointerup',{bubbles:true})); } };
+      tap(); window.out={first:mode+talkTo}; read();
+    }""")
+    p.evaluate("window.HOLD=false")
+    p.wait_for_function("!Stage.quiet")
+    p.evaluate("window.HOLD=true")
+    got = p.evaluate("""()=>{
+      run(.3); out.story=[game.chapter,game.q,mode]; spoken.at-=1500; hud(1/30,true);
+      tap(); out.again=mode+talkTo; return out;
+    }""")
+    assert got == {"first": "talkilpo", "story": [2, 0, "play"], "again": "talkilpo"}, got

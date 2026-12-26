@@ -210,6 +210,13 @@ const Satchel=(()=>{
     text(labelName,b.x,b.y+b.r+(LAND?9:19),14,'#ffe9a8','center',800);
     if((labelTime-=dt)<=0) labelName=null;
   }
+  // Another place: what still waited stays behind. What comes with the move itself is newer than the serial.
+  function moved() {
+    interrupt();
+    shown=level; pickup=null; rest=0; forgetNews();
+    const b=game.heroes[0].path;
+    for(const x of [...b.bag,b.offer]) if(x && (x.new || x===b.offer) && x.id<=serial) presented.add(x.id);
+  }
   function confirm(next,action,ok,hero) {
     const b=game.heroes[0].path;
     const weapon=b.bag[b.worn[0]], id=weapon?.id??-Saga.kind(b);
@@ -232,7 +239,7 @@ const Satchel=(()=>{
     if(!Saga.left(game.heroes[0],'skills') || b.refund) invitation=null;
     level=next;
     for(const x of b.bag) {
-      if(!x.new || x.antler || !unique(b,x.id)) continue;
+      if(!x.new || !unique(b,x.id)) continue;
       if(baseline) presented.add(x.id);
       else if(x.id>serial && !priority(b,x)) {
         // Later equipment changes must not turn an old pickup into a new offer.
@@ -240,6 +247,7 @@ const Satchel=(()=>{
         if(!pickup || x.id>pickup.id) pickup={id:x.id,time:2};
       }
     }
+    if(baseline && b.offer) presented.add(b.offer.id);
     // A fall puts everything still waiting away: the bag and the level are there to look at.
     if(game.down) {
       shown=level; pickup=null; forgetNews();
@@ -904,5 +912,5 @@ const Satchel=(()=>{
     panel.querySelector('footer').textContent=WorldLink.waiting?'Tallennetaan…':feedback||note;
   }
   return {moving,present,suspend,get boss(){return boss;},get counts(){return calm>=2;},get busy(){return !lesson.hidden || !treasure.hidden;},
-    introduced(){caption=INTRO.length;},get remainingTask(){return remainingTask;},reading:()=>mode==='bag' && tab===1,danger,safeWorld,weaponLabel,refresh,confirm,intro,interrupt,disconnect};
+    introduced(){caption=INTRO.length;},get remainingTask(){return remainingTask;},reading:()=>mode==='bag' && tab===1,danger,safeWorld,weaponLabel,refresh,confirm,moved,intro,interrupt,disconnect};
 })();

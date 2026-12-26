@@ -199,6 +199,8 @@ let spoken = {};
 function talkedOut(s) {
   if(s.id!==spoken.id) return false;
   if(performance.now()-spoken.at<1000) return true;
+  // Ilpo gives the boat ride he offers, however soon it is asked for.
+  if(s.id==='ilpo' && game.chapter>1) return false;
   const goal=s.label==='Puhu' && goalSpot(game);
   return !!goal && Math.hypot(goal.x-s.x*CELL,goal.z-s.z*CELL)>CELL*2 &&
     JSON.stringify(talk(s.id,game))===spoken.words;

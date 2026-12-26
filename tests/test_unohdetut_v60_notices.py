@@ -183,6 +183,46 @@ def test_b7_a_new_hero_and_a_fall_empty_the_line(hero):
     assert got["fresh"] == 0 and got["left"] == [] and "uutinen" not in got["msg"], got
 
 
+@pytest.mark.parametrize("card", ["antler", "offer"])
+def test_b6_a_find_already_seen_stays_away_after_reconnecting(hero, card):
+    p = hero()
+    got = p.evaluate("""card=>{
+      sim.change(player,()=>{ const b=player.h.path;
+        if(card==='antler') return give({kind:1,quest:true,name:'Sarventerä',antler:true});
+        while(b.bag.length<24) give({slot:1,power:1});
+        for(const x of b.bag) x.new=false;
+        return give({slot:1,power:99,rare:2}); });
+      run(9); const first=said(), out=[];
+      const b=game.heroes[0].path, there=card==='offer'?!!b.offer:b.bag.some(x=>x.antler && x.new);
+      for(let i=0;i<2;i++) {
+        Satchel.disconnect(); WorldLink.receive({...structuredClone(sim.snapshot(player)),age:undefined});
+        diary=[]; run(9); out.push(said().filter(d=>d[0]==='find'));
+      }
+      return {there,first,out};
+    }""", card)
+    assert got["there"] and "find" in [n for n, _ in got["first"]], got
+    assert got["out"] == [[], []], got
+
+
+def test_b7_another_region_empties_the_line(hero):
+    p = hero()
+    got = p.evaluate("""()=>{
+      const go=(area,x,z,more)=>sim.change(player,()=>{ const o=Land.origins[area];
+        Object.assign(player.h,{x:(x+o[0])*CELL,z:(z+o[1])*CELL}); more?.(); return true; });
+      tell('Vanha uutinen',4); tell('Toinen',4);
+      sim.change(player,()=>{player.h.lvl=4; Saga.derive(player.h); return give();}); run(.3);
+      const before=shows();
+      go('korpi',10.5,20); run(.3); const same=shows().concat(headlines.map(n=>n.t));
+      go('kyla',8.5,8.5); diary=[]; run(16); const after=said(), left=headlines.length;
+      // What is found in the very step over the border is news.
+      go('korpi',9.5,20,()=>give({power:12})); diary=[]; run(9);
+      return {before,same,after,left,withMove:said()};
+    }""")
+    assert got["before"] == ["news"] and got["same"] == ["news", "Toinen"], got
+    assert not {"news", "level", "find"} & {n for n, _ in got["after"]} and got["left"] == 0, got
+    assert "find" in [n for n, _ in got["withMove"]] and "level" not in [n for n, _ in got["withMove"]], got
+
+
 def test_b8_the_arrow_rests_in_a_fight_and_stays_off_the_hat(hero):
     p = hero(q=8, open=True, fire=True)
     got = p.evaluate("""()=>{

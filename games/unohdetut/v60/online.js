@@ -5,6 +5,7 @@ const WorldLink = (() => {
   let unlock, waiting=0, deadline=0, actionName;
   let updatingUntil=0;
   let socket, retry, watchdog, attempts=0, seq=0, sent='', next=0, slow=false;
+  let stood; // The region the hero was last seen in.
   let ready=false, pending={}, previousInput={}, tracks=new Map(), stopped=false;
   const notice = message => {
     if(message) { Satchel.interrupt(); IlpoScene.reset(); }
@@ -468,6 +469,8 @@ const WorldLink = (() => {
       if(reply?!s.result.ok:change) Arrival.cancel();
       s.fx=game.fx;
       soundscape.snapshot(s,arrival,reply && s.result.ok && actionName);
+      if(change || arrival!==stood) Satchel.moved();
+      stood=arrival;
       Satchel.confirm(game.heroes[0].lvl,reply && actionName,s.result?.ok,s.hero);
       IlpoScene.accept(before,reset,arrival);
       storyChanged(before);
