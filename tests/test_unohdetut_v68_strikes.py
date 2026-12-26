@@ -15,6 +15,9 @@ STRIKE = r"""()=>{
     return [180,720].map(size=>{ const o=out.find(o=>o.geometry.attributes.position.count===size), p=o.geometry.attributes.position, n=o.geometry.drawRange.count;
       const at=[...new Set(Array.from(o.geometry.index.array.slice(0,n)))].map(k=>[p.getX(k),p.getY(k),p.getZ(k)]);
       return {on:o.visible,n,at}; }); };
+  const limb=n=>one.userData.joints[n], V=scene.position.constructor;
+  window.limbs=()=>{ const h=game.heroes[0], at=n=>{ const o=limb(n); o.updateWorldMatrix(true,false); return o.localToWorld(new V(0,-.3,0)); };
+    return {free:at('elbL').sub(new V(h.x,0,h.z)),feet:at('kneeR').z-at('kneeL').z}; };
   window.press=100;
   window.swing=(combo,each,dt=1/60,h=game.heroes[0])=>{ h.swingId='s'+(++press); h.combo=combo; h.swing=HERO.hit;
     while((h.swing-=dt)>0) { view(1,dt); each?.(HERO.hit-h.swing); } h.swing=0; view(1,dt); };
@@ -38,6 +41,24 @@ def test_each_strike_leaves_an_arc_on_the_enemys_side(page, width, height):  # n
       return {...out,front:out.front/out.all,sides:[...out.sides],after:sheets()[0].on}; })""")
     for one in got:
         assert one["seen"] >= 8 and one["head"] > .3 and one["front"] > .5 and one["reach"] > 1.4 and not one["after"], got
+
+
+def test_the_three_strikes_differ_and_move_the_whole_body_at_once(page):  # noqa: F811
+    fight(page)
+    got = page.evaluate("""()=>[0,1,2].map(combo=>{ const h=game.heroes[0]; h.a=0; h.move=0; view(40);
+      const rest=G3D.motion(), far=(a,b)=>Math.max(...a.map((v,i)=>Math.abs(v-b[i])));
+      const out={first:null,yaw:[],lean:0,free:0,feet:0,big:0}; let from=null;
+      const area=()=>{ const s=sheets()[0]; if(!s.on) return 0; const ys=s.at.map(p=>p[1]); return Math.max(...ys)-Math.min(...ys); };
+      swing(combo,()=>{ const m=G3D.motion(); out.first??=far(m.arm,rest.arm); out.yaw.push(m.body[1]); out.lean=Math.max(out.lean,m.body[0]-rest.body[0]);
+        out.high=Math.max(out.high||0,area()); const l=limbs(); from??=l; out.free=Math.max(out.free,l.free.distanceTo(from.free));
+        out.feet=Math.max(out.feet,Math.abs(l.feet)); });
+      return out; })""")
+    one, two, three = got
+    assert all(g["first"] > .05 and g["free"] > .3 and g["feet"] > .3 for g in got), got
+    # The first turns one way, the second back, and the third comes from above, higher and deeper.
+    at = [g["yaw"][9] - g["yaw"][3] for g in got]
+    assert at[0] < -.3 and at[1] > .3, got
+    assert three["high"] > 1.3 * max(one["high"], two["high"]) and three["lean"] > 1.2 * max(one["lean"], two["lean"]), got
 
 
 def test_the_blade_shows_every_hit_the_rule_gives(page):  # noqa: F811
