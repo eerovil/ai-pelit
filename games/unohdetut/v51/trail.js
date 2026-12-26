@@ -90,7 +90,7 @@ const ElkTrail=(()=>{
       }
       const batch=prints.filter(([x,z])=>owns(Math.floor(x/CELL),Math.floor(z/CELL)));
       for(const key of ['prints','straw','twig','rose']) if(spots[key])
-        spots[key]=spots[key].filter(([x,z])=>!crust(x,z) && nearest({x,z}).distance>(key==='prints'?2.35:1.2));
+        spots[key]=spots[key].filter(([x,z])=>bare(x,z,0,key==='prints'?2.35:1.2));
       if(!batch.length) return;
       const mesh=new T.InstancedMesh(hoof,hoofMat,batch.length);
       const pose=new T.Object3D();
@@ -190,6 +190,11 @@ const ElkTrail=(()=>{
     if(live && old.region!==region && objective(g) && region==='korpi') title=true;
   }
 
+  function bare(x,z,radius,margin=1.2) {
+    if(nearest({x,z}).distance<=margin+radius) return false;
+    return !crust(x,z) && (!radius || !Land.passes.some(p=>
+      Math.abs(x-(p.x+1)*CELL)<CELL+radius && Math.abs(z-mid(p.z-2))<1.78+radius));
+  }
   function nearest(h) {
     let best;
     for(const route of routes) for(const s of route) {
@@ -262,6 +267,6 @@ const ElkTrail=(()=>{
     if(!Number.isFinite(width) || !width) { tracking=null; return 1; }
     return guide(h,dt,paused,width);
   }
-  return {routes,prints,art,show,shore,crust,accept,reset,frame,guide,objective,
+  return {routes,prints,art,show,shore,crust,bare,accept,reset,frame,guide,objective,
     get pulse(){return pulse;},get elapsed(){return elapsed;}};
 })();

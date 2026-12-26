@@ -10,7 +10,7 @@ import pytest
 from conftest import ROOT, turn
 
 pytestmark = pytest.mark.alone
-URL = "games/unohdetut/v50/"
+URL = "games/unohdetut/v51/"
 KEY = "ai-pelit:unohdetut:"
 FINGER = """([t, id, x, y]) => document.getElementById('c').dispatchEvent(new PointerEvent(t,
   { pointerId: id, clientX: x, clientY: y, bubbles: true, pointerType: 'touch' }))"""
@@ -4770,3 +4770,133 @@ def test_v50_camera_lanes_and_surviving_dart(page):
       game.shots=[{...s,mine:true}];
       if(draw().darts.length) throw Error('friendly fire');
     }""")
+
+
+def test_v51_clear_forest(page):
+    start(page)
+    page.evaluate("""()=>{
+      window.HOLD=true;
+      const make=AiPelitAsut3d.figure;
+      let scene;
+      AiPelitAsut3d.figure=(...args)=>scene=make(...args);
+      G3D.dress(null);
+      const h=game.heroes[0],x=mid(7),z=mid(-6);
+      Object.assign(game,{sword:true,open:true,q:6,others:[],foes:[]});
+      Object.assign(h,{x,z:z-2.5});
+      game.generation++;
+      const draw=dt=>G3D.draw(game,dt,performance.now());
+      draw(1/60);
+      while(scene.parent) scene=scene.parent;
+      let tree,index;
+      scene.traverseVisible(o=>o.userData.crowns?.forEach(([a,b],i)=>{
+        if(a===x && b===z) {tree=o;index=i;}
+      }));
+      const opacity=()=>tree.instanceColor.array[index*3];
+      const pair=scene.children.filter(o=>o.visible && o.geometry===tree.geometry &&
+        !o.isInstancedMesh && o.matrixWorld.elements[12]===x && o.matrixWorld.elements[14]===z);
+      if(pair.length!==2 || !pair.some(o=>o.material.transparent &&
+        !o.material.depthWrite && o.material.opacity===opacity()) ||
+        !pair.some(o=>o.material.depthWrite && !o.material.colorWrite)) throw Error('missing even blend');
+      // All three materials opt out of grafiikka-3's tier 0–2 colour grade.
+      for(const o of [tree,...pair]) {
+        if(o.material.customProgramCacheKey().startsWith('grafiikka-3:'))
+          throw Error('different lighting on replacement');
+      }
+      if(!(opacity()>.8 && opacity()<1)) throw Error('snapped on opening');
+      for(let j=0;j<12;j++) draw(1/60);
+      const start=opacity();
+      if(start>.4) throw Error('still obscured');
+      h.x+=5; draw(.1);
+      if(!(opacity()>start && opacity()<1)) throw Error('did not ease');
+      const halfway=opacity();
+      h.x=x; draw(1/60);
+      if(!(opacity()<halfway && halfway-opacity()<.2)) throw Error('snapped on re-entry');
+      h.x+=5; draw(.1); draw(.1);
+      if(opacity()!==1 || pair.some(o=>o.visible && o.matrixWorld.elements[12]===x &&
+          o.matrixWorld.elements[14]===z)) throw Error('did not restore');
+    }""")
+
+
+def test_v51_lane_to_wolf(page):
+    page.set_viewport_size(dict(width=360,height=740))
+    start(page)
+    page.evaluate("""()=>{
+      window.HOLD=true;
+      const make=AiPelitAsut3d.figure;
+      let scene;
+      AiPelitAsut3d.figure=(...args)=>scene=make(...args);
+      G3D.dress(null);
+      const h=game.heroes[0],wolf=newFoe('susi',16.55,-7.67);
+      Object.assign(game,{sword:true,q:4,others:[],foes:[wolf]});
+      Object.assign(h,{x:21.44,z:-9.53});
+      Object.assign(wolf,{x0:13.75,z0:-8.75,awake:true,st:'wind',t:.1,t0:.5,dx:.87025,dz:.49261});
+      game.generation++;
+      const draw=()=>G3D.draw(game,1/30,performance.now());
+      draw();
+      while(scene.parent) scene=scene.parent;
+      let opacity;
+      scene.traverseVisible(o=>o.userData.crowns?.forEach(([x,z],i)=>{
+        if(x===18.75 && z===-3.75) opacity=()=>o.instanceColor.array[i*3];
+      }));
+      if(opacity()>.11) throw Error('lane hidden');
+      // Recreate the first charge with three clear draws, then cross the crown.
+      wolf.st='act'; wolf.t=.91+1/60;
+      for(const [x,hx,hz] of [[16.71,21.62,-9.85],[17.03,21.8,-10.16],[17.35,21.64,-10.22],
+                              [17.67,21.49,-10.28],[17.98,21.33,-10.33]]) {
+        h.x=hx; h.z=hz;
+        wolf.t-=1/30; wolf.x=x; wolf.z=-7.67+(x-16.55)*wolf.dz/wolf.dx;
+        draw();
+        if(opacity()>.2) throw Error('flashed at '+x+' opacity '+opacity());
+      }
+      if(!G3D.motion().winter.faded) throw Error('wolf did not cross');
+      game.foes=[];
+      for(let i=0;i<6;i++) draw();
+      if(opacity()!==1) throw Error('lingering fade');
+    }""")
+
+
+def test_v51_reading_protects_rune(page):
+    start(page)
+    page.evaluate("""()=>{
+      window.HOLD=true;
+      const a=SPOTS.find(s=>s.id==='kivi'),s=Land.point({...a,x:a.x*CELL,z:a.z*CELL});
+      Object.assign(game,{sword:true,fire:true,others:[],foes:[]});
+      Object.assign(game.heroes[0],{x:s.x-1,z:s.z-1.6});
+      game.generation++;
+      const draw=()=>{G3D.draw(game,.03,performance.now()); return G3D.motion().winter.faded};
+      talkTo='kivi'; mode='play';
+      const before=draw();
+      mode='talk';
+      if(draw()<=before) throw Error('no protection for dimmed rune');
+      mode='play';
+      if(draw()!==before) throw Error('still protecting rune after reading');
+    }""")
+
+
+def test_v51_pass_colours(page):
+    start(page)
+    result=page.evaluate("""()=>{
+      window.HOLD=true;
+      const make=AiPelitAsut3d.figure;
+      let scene;
+      AiPelitAsut3d.figure=(...args)=>scene=make(...args);
+      G3D.dress(null);
+      Object.assign(game.heroes[0],{x:mid(8),z:-83});
+      Object.assign(game,{open:true,foes:[],others:[]});
+      game.generation++;
+      G3D.draw(game,.03,performance.now());
+      while(scene.parent) scene=scene.parent;
+      const rows=[[],[]];
+      scene.traverse(o=>{
+        if(!o.userData.own || o.geometry?.type!=='PlaneGeometry') return;
+        const {position:p,color:c}=o.geometry.attributes;
+        for(let i=0;i<p.count;i++){
+          const x=p.getX(i),z=p.getZ(i);
+          if(x<12 || x>32) continue;
+          for(let j=0;j<2;j++) if(Math.abs(z+33*CELL+j*CELL/3)<.01)
+            rows[j].push(c.getX(i));
+        }
+      });
+      return rows.map(a=>a.reduce((s,n)=>s+n,0)/a.length);
+    }""")
+    assert abs(result[0]-result[1])<.08, result

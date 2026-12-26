@@ -108,6 +108,7 @@ const Land=(()=>{
         if(Math.hypot(a-x,b-z)<=r) mark(a,b,letter);
     }
   }
+  const ribbon=(x,z)=>marks.get(block(x,z))?.has(x+','+z) || false;
   for(const [x,z,c] of [[-10,-12,'w'],[-11,-20,'s'],[22,-12,'w'],[21,-18,'k'],
     [30,-18,'s'],[16,-61,'w'],[18,-62,'w'],[-11,-48,'k'],[22,-51,'s'],[59,-20,'r'],[61,-28,'a'],[58,-47,'u']]) mark(x,z,c);
   // A rocky gorge borders the river. Leave only the two-cell thicket pass
@@ -392,6 +393,6 @@ const Land=(()=>{
     return null;
   }
   Object.defineProperty(AREAS,'maa',{value:{name:'Pohjan polut',theme:'kyla',map:[]}});
-  return {passes,groves,planted,restore,gateWolf,entry,crossing,boundary,sites,paths,size,register,fires,chapter,needed,origins,outside,point,region,here,around,block,get,tile,trim,cells,local,enterWorld,blocked,permits,guide,target,cache};
+  return {passes,groves,planted,restore,gateWolf,entry,crossing,boundary,sites,paths,ribbon,size,register,fires,chapter,needed,origins,outside,point,region,here,around,block,get,tile,trim,cells,local,enterWorld,blocked,permits,guide,target,cache};
 })();
 if(typeof window==='undefined') globalThis.Land=Land;

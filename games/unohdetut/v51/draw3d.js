@@ -113,7 +113,10 @@ window.THREE_LIB.then(T => {
   ]));
   GEO.straw=join(Array.from({length:9},(_,i)=>
     [cone,i%2?'#b78042':'#e0b56c',.48*Math.sin(i*4),.23,.24*Math.cos(i),.068,.57+.2*Math.sin(i),.06,.3*Math.cos(i),0,.54*Math.sin(i)]));
-  DECOR.all.push('prints','rose','straw');
+  GEO.sedge=GEO.straw.clone();
+  const muted=new T.Color('#93927c'), blades=GEO.sedge.attributes.color;
+  for(let i=0;i<blades.count;i++) muted.toArray(blades.array,3*i);
+  DECOR.all.push('prints','rose','straw','sedge');
   const house = h => join([
     [box, h.wall, 0, 1.25, 0, 5.9, 2.5, 5.6], ...[0.5, 1, 1.5, 2, 2.45].map(y => [box, '#3a2a22', 0, y, 0, 5.94, 0.05, 5.64]), [box, '#5d6573', 0, 4.25, 0, 0.5, 0.16, 6.4], [box, '#4a3a30', 0, 0.12, 0, 6.2, 0.24, 5.9], [box, '#f3ede0', -1.5, 1.4, 2.82, 1.2, 1.1, 0.08], [box, '#f3ede0', 1.7, 1.4, 2.82, 1.2, 1.1, 0.08],
     [box, '#3e2c22', 0.1, 1, 2.83, 1.05, 2, 0.1], [box, h.wall, 0, 2.9, 0, 0.3, 1.4, 5.5],
@@ -335,6 +338,7 @@ window.THREE_LIB.then(T => {
     // Four jittered samples per vertex reach at most one tile outside the block.
     // Read each tile once and parse its region's colours once, including at seams.
     const stride=nx+3, tiles=[], zones=[], palettes=new Map();
+    const woods=[LOOK.metsa,LOOK.korpi].map(l=>({snow:new T.Color(l.snow),path:new T.Color(l.path)}));
     const stripe=new T.Color('#57427b'), frostBlue=new T.Color('#75b7c8');
     if(block) for(let j=z0-1;j<=z0+nz+1;j++) for(let i=x0-1;i<=x0+nx+1;i++) {
       tiles.push(letterAt(id,i,j));
@@ -382,11 +386,22 @@ window.THREE_LIB.then(T => {
       }
       const n = hash(Math.round(x * 3), Math.round(z * 3));
       const woodland=palette?.woodland || id==='metsa';
-      const packed=palette?.forest || palette?.village;
+      // Both passes cross the same palette boundary. Blend the track
+      // profile as well as the snow across it, in world coordinates.
+      const seam=palette?.woodland && Math.abs(z+33*CELL)<10;
+      const bog=seam?ease(.5-(z+33*CELL+1.6*Math.sin(x*.48))/16):0;
+      if(seam) {
+        snow.copy(woods[0].snow).lerp(woods[1].snow,bog);
+        path.copy(woods[0].path).lerp(woods[1].path,bog);
+      }
+      const packed=palette?.forest || palette?.village || seam;
+      const raw=a;
       if(packed && !b && !frozen) {
         a=winter.packedSnow(x,z,wx,wz,n,a,tiles,stride,x0,z0);
       }
-      const trailMix=packed ? a/4*(0.84+.13*(n-.5)) :
+      const trailMix=seam && !b && !frozen ?
+        (1-bog)*a/4*(.84+.13*(n-.5))+bog*ease(raw/4)*(.79+.08*n) :
+        packed ? a/4*(0.84+.13*(n-.5)) :
         woodland ? ease(a/4)*(.79+.08*n) : a/4*(.65+n*.35);
       C.copy(snow).lerp(path,trailMix).lerp(ice, b / 4).lerp(moss, t / 4 * 0.45).multiplyScalar(0.93 + n * 0.09);
       if(palette?.woodland && !a && !b) {
@@ -1789,7 +1804,8 @@ window.THREE_LIB.then(T => {
     if (here !== g.area || now-lastT>800) G3D.resetCombat();
     drawing++;
     elapsed=dt;
-    if(viewGame!==g || viewGeneration!==g.generation) {
+    const resetForest=viewGame!==g || viewGeneration!==g.generation;
+    if(resetForest) {
       // WorldLink already cleared old effects before delivering the new
       // snapshot. Invalidate poses without discarding its hits and falls.
       viewGame=g; viewGeneration=g.generation;
@@ -1846,7 +1862,6 @@ window.THREE_LIB.then(T => {
     sun.target.position.set(Math.round(aim.x), 0, Math.round(aim.z)); sun.position.set(sun.target.position.x - 12, 24, sun.target.position.z + 9);
 
     if(!rd.shadowMap.enabled) winter.clip(cam,chunks);
-    winter.frame(g,cam,h,chunks,dt);
     winter.impact(g,chunks);
     drawFriends(g.others,t,dt,pr<=.75);
     hero.position.set(h.x, 0, h.z); fightPose(hero,h,face);
@@ -2115,6 +2130,7 @@ window.THREE_LIB.then(T => {
     scene.matrixWorldAutoUpdate=false;
     for(const child of scene.children) if(child.visible) child.updateMatrixWorld();
     shadowCount=shadows(!rd.shadowMap.enabled,hero,friends,villagers,helpers,beasts);
+    winter.frame(g,cam,h,chunks,dt,hero,friends,beasts,[...discs,...lanes,charging,...ends],resetForest);
     rd.render(scene, cam);
   };
   G3D.ready = true; G3D.resize();
