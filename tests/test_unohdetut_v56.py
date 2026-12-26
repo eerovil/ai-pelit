@@ -6256,6 +6256,7 @@ def test_v56_woods_vary_and_small_things_are_few(page):
       const out={};
       for(const [k,a] of Object.entries(r)) out[k]={small:(a.small||[]).length,
         trees:new Set((a.tree||[]).map(o=>o.n)).size, stones:new Set((a.stone||[]).map(o=>o.n)).size,
+        rows:(a.tree||[]).filter(o=>Math.abs(o.e[12]-mid(o.cx))<.1 && Math.abs(o.e[14]-mid(o.cz))<.1).length, wood:(a.tree||[]).length,
         // How many stones stand exactly in the middle of a cell with the same turn, as in a grid.
         grid:(a.stone||[]).filter(o=>Math.abs(o.e[12]-mid(o.cx))<.02 && Math.abs(o.e[14]-mid(o.cz))<.02).length, n:(a.stone||[]).length};
       return out;
@@ -6264,6 +6265,8 @@ def test_v56_woods_vary_and_small_things_are_few(page):
     for name, before in (("kyla", 345), ("metsa", 96), ("korpi", 102)):
         assert 0 < got[name]["small"] <= .4 * before, got
     assert got["metsa"]["trees"] >= 4 and got["korpi"]["trees"] >= 4, got
+    # In v55 every tree stood in the middle of its cell, so a dense wood showed as rows.
+    assert got["metsa"]["rows"] < .35 * got["metsa"]["wood"], got
     for name in ("metsa", "korpi"):
         assert got[name]["stones"] >= 2 and got[name]["grid"] < .1 * got[name]["n"], got
 

@@ -147,9 +147,9 @@ function Woods(T, GEO, join, {box,ball,cone,rod,peb}, hash) {
     const west=solid(cx-1,cz),east=solid(cx+1,cz),north=solid(cx,cz-1),south=solid(cx,cz+1);
     const alone=!west && !east && !north && !south;
     // Lean towards other stones, never out over open ground.
-    const pull=(a,b,t)=>(t-.5)*(a && b?.9:a || b?.5:.3)+(b && !a?.2:a && !b?-.2:0);
+    const pull=(a,b,t)=>(t-.5)*(a && b?.9:a || b?.7:.3)+(b && !a?.3:a && !b?-.3:0);
     const x=mid(cx)+pull(west,east,r2),z=mid(cz)+pull(north,south,r3);
-    const s=alone?1.08+.1*r:.8+.32*r;
+    const s=alone?1.08+.1*r:.72+.4*r;
     // Only a stone with more stone behind it may stand high.
     const tall=north && solid(cx,cz-2)?.85+.65*r3:.8+.24*r3;
     add(spots,r2>.52?'crag':'rock',x,z,s,r3*6.28,s*tall);
@@ -172,7 +172,13 @@ function Woods(T, GEO, join, {box,ball,cone,rod,peb}, hash) {
     } else if(r>=.06 || !edge || Land.planted(cx,cz)) {
       // The slim ones are the same spruce drawn narrow and tall.
       const pick=hash(cx*7,cz+3),slim=pick<.33;
-      add(spots,pick<.66?'spruce':'broad',x,z,slim?.7+.12*r2:.85+.25*r2,r2*6,(1.02+.42*r)*(slim?1.04:1),shade);
+      // Rows would show in a dense wood, so each leans towards other trees, never towards open
+      // ground, nor up to ground behind that it would then hide.
+      const lean=(a,b,t)=>a && b?0:a?.55*t:b?-.55*t:1.1*(t-.5);
+      let u=lean(open(cx-1,cz),open(cx+1,cz),hash(cx+13,cz*5));
+      const v=lean(open(cx,cz-1) || open(cx,cz-2),open(cx,cz+1),hash(cx*3,cz+23));
+      if(open(cx+Math.sign(u),cz+Math.sign(v))) u=0;
+      add(spots,pick<.66?'spruce':'broad',x+u,z+v,slim?.7+.12*r2:.85+.25*r2,r2*6,(1.02+.42*r)*(slim?1.04:1),shade);
     } else add(spots,'windfall',x,z,1,Math.floor(r2*4)*Math.PI/2);
   }
   function camp(spots,cx,cz) {
