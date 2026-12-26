@@ -1,7 +1,7 @@
 """A wolf's lane from the first warning to the landing, and the arrow for what is out of sight (#1014, C1-C5)."""
 import pytest
 
-from test_unohdetut_v66 import fight54, page, start  # noqa: F401  (page is a fixture)
+from test_unohdetut_v67 import fight54, page, start  # noqa: F401  (page is a fixture)
 
 pytestmark = pytest.mark.games("unohdetut")
 

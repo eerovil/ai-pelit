@@ -5,7 +5,7 @@ import statistics
 import pytest
 from PIL import Image
 
-from test_unohdetut_v66 import SCENE56, open_game, save, start
+from test_unohdetut_v67 import SCENE56, open_game, save, start
 
 pytestmark = pytest.mark.games("unohdetut")
 

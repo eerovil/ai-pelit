@@ -4,7 +4,7 @@ import math
 
 import pytest
 
-from test_unohdetut_v66 import (  # noqa: F401  (page is a fixture)
+from test_unohdetut_v67 import (  # noqa: F401  (page is a fixture)
     DELAYS59, delayed_world, fight54, open_game, page, save)
 
 pytestmark = pytest.mark.games("unohdetut")
