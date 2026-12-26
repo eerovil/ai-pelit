@@ -3,7 +3,7 @@ import math
 
 import pytest
 
-from tests.test_unohdetut_v65 import fight54, first_steps, page, start  # noqa: F401
+from tests.test_unohdetut_v65 import SETUP55, STAGE58, fight54, first_steps, open_game, page, save, start  # noqa: F401
 from tests.test_unohdetut_v65_view import HELP
 
 pytestmark = [pytest.mark.alone, pytest.mark.games('unohdetut')]
@@ -29,6 +29,28 @@ def test_a1_the_story_opens_close_and_the_view_stands_still(site, context, width
         tall = got['foot'][1] - got['head'][1]
         assert tall > (50 if width > height else 75), got
         assert all(10 < got[k][0] < width - 10 for k in ('head', 'lyyli')) and got['head'][1] > 40 and got['foot'][1] < got['words'], got
+    assert not p.errors
+
+
+@SIZES
+@pytest.mark.parametrize('who,step', [('lyyli', 1), ('martta', 0), ('onni', 0), ('ilpo', 7)])
+def test_a2_the_view_stands_still_through_a_whole_talk(site, context, who, step, width, height):
+    """A line of two rows and a line of three have the same picture above them."""
+    p = open_game(site, context, save(q=4), {'width': width, 'height': height})
+    start(p)
+    p.evaluate(SETUP55)
+    p.evaluate(STAGE58)
+    got = p.evaluate("""([id,step])=>{
+      const s=SPOTS.find(s=>s.id===id), save={sword:step>3,fire:step>4,open:step>5}, x=s.x*CELL, z=s.z*CELL+1.7;
+      put(x,z,{save,step}); run(6); startTalk(id); run(40);
+      const out=[];
+      for(let i=0;i<lines.length;i++) {
+        lineAt=i; $('words').textContent=lines[i][1]; $('who').textContent=NAMES[lines[i][0]]||''; run(10);
+        out.push([...G3D.project(x,0,z-4),...G3D.project(x+2,0,z)]);
+      }
+      return out; }""", [who, step])
+    print(who, len(got))
+    assert max(abs(a - b) for row in got for a, b in zip(row, got[0])) < 2, got
     assert not p.errors
 
 
