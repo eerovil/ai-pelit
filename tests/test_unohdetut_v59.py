@@ -7728,6 +7728,28 @@ def test_v59_the_flash_keeps_the_elks_shape(page, width, height):
     assert got["flash"][1] > .75 * got["calm"][1], got
 
 
+def test_v59_the_bark_sparks_where_the_blow_landed(page):
+    """C1, C2: on the side the hero or the arrow came from, not always at the face."""
+    fight54(page)
+    sides = page.evaluate("""()=>[[4,0],[-4,0],[0,4],[0,-4]].map(([x,z])=>{
+      fresh(x,z); view(60); const f=game.foes[0],h=game.heroes[0]; G3D.fx(['hit',f.x,f.z,5,true,{id:'b'+x+z,life:f.life}]);
+      const [sx,,sz]=G3D.motion().sparks[0], d=Math.hypot(h.x-f.x,h.z-f.z); view(60);
+      return ((sx-f.x)*(h.x-f.x)+(sz-f.z)*(h.z-f.z))/d; })""")
+    assert all(1 < s < 1.5 for s in sides), sides
+
+
+def test_v59_the_elks_sign_does_not_jump_to_the_edge(page):
+    """D1: something passing by for a few pictures leaves the sign, and so "Lyö nyt!", in place."""
+    fight54(page)
+    got = page.evaluate("""()=>{ fresh(0,-3,{st:'stun',t:2,t0:2}); view(60);
+      const icon=()=>{ const i=FightView.markers(game.heroes[0],game.foes[0]).icon; return i?i.pinned?'edge':'over':'none'; };
+      const was=icon(), shown=FightFrame.shown, t=game.t; let after;
+      FightFrame.shown=(x,y,w,h)=>w>0 && (w!==17 || h!==14) && w<27 || w>=27 && y<H/2 && x>W/4 && x<W*3/4 ? false : shown(x,y,w,h);
+      try { const brief=[]; for(let i=1;i<=6;i++) { game.t=t+i/60; brief.push(icon()); } game.t=t+.6; after=icon(); return {was,brief,after}; }
+      finally { FightFrame.shown=shown; } }""")
+    assert got["was"] == "over" and set(got["brief"]) == {"over"} and got["after"] != "over", got
+
+
 @SIZES59
 def test_v59_the_white_ring_is_as_large_as_the_red_area(page, width, height):
     """C10, and the other rings still grow."""
@@ -7773,20 +7795,21 @@ def test_v59_the_elk_has_shoulders_a_rump_and_hanging_moss(page):
 def test_v59_the_elks_death_is_a_moment(page, width, height):
     """B1, B5: forelegs, hind legs, it lies, then moss and snow. The picture alone decides nothing."""
     fight54(page, width, height)
-    got = page.evaluate("""()=>{ fresh(0,-6); view(20); const f=game.foes[0], fell=['fell',f.x,f.z,'hirvi',f.life], rows=[];
+    got = page.evaluate("""()=>{ fresh(0,-6); view(20); const f=game.foes[0], fell=['fell',f.x,f.z,'hirvi',f.life], rows=[]; let high=-9;
       const at=()=>G3D.motion().dying?.[0]; game.foes=[]; G3D.fx(fell);
-      for(let i=0;i<400 && (i<2||at());i++) { view(1); if(at()) rows.push([i/60,at().front,at().hind,at().lie,at().moss,at().snow]); }
+      for(let i=0;i<400 && (i<2||at());i++) { view(1); if(at()) rows.push([i/60,at().front,at().hind,at().lie,at().moss,at().snow]); if(at()?.lie>.98 && at().moss<.02) high=Math.max(high,...G3D.motion().animals[0].hooves); }
       G3D.fx(fell); view(2); const again=!!at();
       // Another enemy walks into the body half way down.
       fresh(0,-6,{life:8}); view(20); const g=game.foes[0]; game.foes=[]; G3D.fx(['fell',g.x,g.z,'hirvi',8]); view(30);
       const before=at(); game.foes=[Object.assign(newFoe('susi',g.x,g.z,1),{life:77,awake:true})]; view(1); const met=at(); view(12); const soon=at();
       let back=0,gone=false; for(let i=0;i<120;i++) { view(1); if(!at()) gone=true; else if(gone) back++; }
-      return {rows,again,before,met,soon,back,gone}; }""")
+      return {rows,high,again,before,met,soon,back,gone}; }""")
     rows = got["rows"]
     assert rows, "the elk's fall is not described"
     half = [next(t for t, *v in rows if v[k] >= .5) for k in range(5)]
     assert half == sorted(half) and half[1] - half[0] > .1, half
     assert sum(1 for t, *v in rows if v[2] > .98 and v[3] < .02) / 60 >= .3, "it lies still for a while"
+    assert -1 < got["high"] < .9, "a leg sticks up from the lying elk"
     assert 1.8 <= rows[-1][0] <= 3.5 and not got["again"], rows[-1]
     assert got["met"] and got["soon"]["moss"] > got["before"]["moss"], got
     assert got["gone"] and not got["back"], got

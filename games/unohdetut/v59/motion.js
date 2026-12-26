@@ -134,8 +134,8 @@ function animalStep(u,f,wind,gone,dt,mix,gallop,dazed,land) {
   }
 }
 
-// The elk goes down in turns: forelegs, hind legs, over on its side, a still
-// moment, then moss and snow in its place. Seconds from the last blow.
+// The elk goes down in turns: forelegs, hind legs, a heavy lean to one side with
+// the legs folded under it, a still moment, then moss and snow in its place. Seconds from the last blow.
 const ELK={moss:1.65,end:2.55};
 function elkStages(t,ease) {
   const part=(from,time)=>ease((t-from)/time);
@@ -144,10 +144,10 @@ function elkStages(t,ease) {
 function elkDown(b,t,ease) {
   const u=b.userData,fall=u.fall,{body,neck}=u,s=elkStages(t,ease);
   const from=fall.from??={y:body.position.y,x:body.rotation.x,z:body.position.z};
-  const a=fall.a,shift=.95*Math.sin(1.4*s.lie)*fall.scale;
+  const a=fall.a,lean=.5*s.lie,shift=.5*Math.sin(lean)*fall.scale;
   b.visible=!fall.broken && s.moss<1;
-  b.rotation.set(0,a,1.4*s.lie,'YXZ');
-  b.position.set(fall.x+Math.cos(a)*shift,fall.scale*(.55*s.lie-2.7*s.moss**2),fall.z-Math.sin(a)*shift);
+  b.rotation.set(0,a,lean,'YXZ');
+  b.position.set(fall.x+Math.cos(a)*shift,fall.scale*(.12*s.lie-2.7*s.moss**2),fall.z-Math.sin(a)*shift);
   u.weight=1-s.moss;
   // Each pair of legs lets its own end of the trunk down.
   const low=1.22,ends=(s.front+s.hind)/2;
@@ -156,20 +156,20 @@ function elkDown(b,t,ease) {
   body.rotation.x=from.x*(1-s.front)+.42*(s.front-s.hind);
   body.position.z=from.z*(1-s.front)-.5*(s.front-s.hind);
   body.rotation.z*=1-s.front;
-  neck.rotation.x+=(.5*(s.front-s.hind)+.3*s.lie-neck.rotation.x)*s.front;
-  neck.rotation.y*=1-s.front; neck.rotation.z*=1-s.front;
+  neck.rotation.x+=(.5*(s.front-s.hind)+.8*s.lie-neck.rotation.x)*s.front;
+  neck.rotation.y*=1-s.front; neck.rotation.z+=(.35*s.lie-neck.rotation.z)*s.front;
   body.updateMatrix();
   u.legs.forEach((leg,i)=>{
     const front=i<2,side=i%2?1:-1,go=front?s.front:s.hind;
     leg.position.copy(leg.userData.rest).applyMatrix4(body.matrix);
     // The hoof stays on the ground while the joint above it comes down.
     const bend=Math.acos(Math.max(.1,Math.min(1,leg.position.y/1.6)));
-    const turn=(front?-bend:-.85*bend)*(1-s.lie)+(front?-1:.7)*s.lie;
+    const turn=front?-bend:-.85*bend-.2*s.lie;
     leg.rotation.x+=(turn-leg.rotation.x)*go;
     leg.rotation.z+=(side*.22*(1-s.lie)-leg.rotation.z)*go;
     leg.scale.y+=(1-leg.scale.y)*go;
     const knee=leg.userData.knee;
-    if(knee) knee.rotation.x+=(2*bend*(1-s.lie)+1.1*s.lie-knee.rotation.x)*go;
+    if(knee) knee.rotation.x+=(2*bend-knee.rotation.x)*go;
   });
 }
 const fallTime=fall=>({hirvi:ELK.end,halla:.8,kanto:.8})[fall.kind]||(fall.wolf?.62:.48);

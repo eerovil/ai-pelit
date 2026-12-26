@@ -1,8 +1,8 @@
 // Lay out the existing chapter-one warnings in CSS pixels, after projection.
 const FightView=(()=>{
-  let previous=new Map(),world,valid,sighted,signed;
+  let previous=new Map(),world,valid,sighted,signed,over;
   function cancel() { valid=null; }
-  function reset() { previous.clear(); signed=false; cancel(); }
+  function reset() { previous.clear(); signed=false; over=null; cancel(); }
   function remaining(f) {
     const age=Math.max(0,(performance.now()-game?.stunReceived)/1000 || 0);
     return Math.max(0,f.t-age+(f.resist>0?0:.5*Math.min(age,f.slow||0)));
@@ -24,7 +24,11 @@ const FightView=(()=>{
       const {x,y,w,h}=bounds;
       // The antlers over a stunned elk. An awake one in plain sight needs no sign.
       const above=Math.max(y-h-19,(LAND?SAFE.t+4:top)+14);
-      if(f.st==='stun' && clear(x,y,w,h,4) && clear(x,above,17,14,4)) return {star:true,x,y:above,r:17};
+      const free=f.st==='stun' && clear(x,y,w,h,4) && clear(x,above,17,14,4);
+      if(free) over={life:f.life,t:game.t};
+      // Something passing by for a moment does not send the sign to the edge and back.
+      const passing=f.st==='stun' && seen && over?.life===f.life && Math.abs(game.t-over.t)<.4 && FightFrame.shown(x,above,17,14);
+      if(free || passing) return {star:true,x,y:above,r:17};
     }
     cx.font='700 13px system-ui,sans-serif';
     const r=Math.max(27,cx.measureText('Hirvi').width/2+5);

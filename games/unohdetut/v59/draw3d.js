@@ -1830,24 +1830,20 @@ window.THREE_LIB.then(T => {
     // A projectile may belong to another hero. Size by confirmed damage.
     const heavy=damage>=30, color=armour?'#bddfff':heavy?'#ff9331':'#fff1e4';
     const remote=!!impact?.remote, force=(armour?.68:heavy?1.35:1)*(remote?.6:1);
-    const way=u && !u.fall && !armour && impactDirection(viewGame,lastShots,x,z,impact.cue,b.rotation.y);
-    if(way && !(remote && u.contact)) u.contact={age:0,force,...way};
+    const way=u && !u.fall && impactDirection(viewGame,lastShots,x,z,impact.cue,b.rotation.y);
+    if(way && !armour && !(remote && u.contact)) u.contact={age:0,force,...way};
     const flash=flashes.find(o=>!o.visible) || flashes[0];
     flash.visible=true;
     flash.userData={age:0,force:armour?force:(heavy?.89:.48)*(remote?.7:1)};
     flash.position.set(b?.position.x??x,1.35,b?.position.z??z);
     // On the side the blow came from, not inside the body.
-    if(way) { const r=u.radius*b.scale.x*.6; flash.position.x-=way.dx*r; flash.position.z-=way.dz*r; }
+    if(way) { const r=u.radius*b.scale.x*(armour?.95:.6); flash.position.x-=way.dx*r; flash.position.z-=way.dz*r; }
     flash.material.color.set(color);
-    // The elk's chest hides a spark at wolf height. Put a glancing strike
-    // on the near side of the armour, clear of the lane on the ground.
-    if(armour) {
-      flash.material.color.setRGB(.52,1,1.9);
-      flash.position.z+=1.3;
-      flash.position.y+=1.2;
-      flash.position.addScaledVector(cam.getWorldDirection(V),-2);
-    }
-    burst(b?.position.x??x,1,b?.position.z??z,armour?3:heavy?7:3,color,force*3);
+    // Bark turns the blow away where it landed. The big body never hides that spark.
+    flash.material.depthTest=!armour; flash.renderOrder=armour?9:0;
+    if(armour) flash.material.color.setRGB(.52,1,1.9);
+    const from=armour?flash.position:b?.position;
+    burst(from?.x??x,1,from?.z??z,armour?3:heavy?7:3,color,force*3);
   }
   G3D.touch=contact;
   G3D.bodyAt=life=>{ const b=beasts.get(life); return b && {x:b.position.x,z:b.position.z}; };
@@ -1912,6 +1908,7 @@ window.THREE_LIB.then(T => {
         l.position.distanceTo(l.userData.rest.clone().applyMatrix4(u.body.matrix)),
         new T.Vector3(0,-1.6,0).applyMatrix4(l.matrix).distanceTo(
           new T.Vector3(l.userData.rest.x,0,-1))]),
+      hooves:u.legs.map(l=>(l.userData.knee||l).localToWorld(new T.Vector3(0,l.userData.knee?-.8:-1.6,0)).y),
       x:position.x,rise:u.body.position.y,head:u.neck?.rotation.x,
       front:u.legs[0]?.rotation.x,rear:u.legs[2]?.rotation.x})),
     charge:charging.visible?charging.scale.z:0,
