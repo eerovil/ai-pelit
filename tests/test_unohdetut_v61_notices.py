@@ -1,7 +1,7 @@
 """The calm top of the screen and one notice at a time (#1006, acceptance A1-A6, B1-B13)."""
 import pytest
 
-from test_unohdetut_v60 import (  # noqa: F401  (page is a fixture)
+from test_unohdetut_v61 import (  # noqa: F401  (page is a fixture)
     open_game, page, save, start)
 
 pytestmark = pytest.mark.games("unohdetut")
