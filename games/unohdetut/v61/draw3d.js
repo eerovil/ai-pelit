@@ -571,12 +571,13 @@ window.THREE_LIB.then(T => {
     }
     winter.decorate(spots,id,block,x0,z0,nx,nz);
     if(block && z0>=-72 && z0<=-33) buildTrail(block,place,spots,thicket);
-    const small=wild.plants(spots,block && wildlife);
-    if(small) {
-      const o=new T.Mesh(small.geo,solid);
-      Object.assign(o.userData,{own:true,band:!!block && Land.chapter(Land.region(block.x0,block.z0))===1,plants:small});
+    const early=!!block && Land.chapter(Land.region(block.x0,block.z0))===1;
+    // The animals need the trees, so the tracks come before the trees are drawn.
+    for(const piece of [block && wild.tracks(spots,wildlife),wild.plants(spots)]) if(piece) {
+      const o=new T.Mesh(piece.geo,solid);
+      Object.assign(o.userData,{own:true,band:early,piece});
       place.add(o);
-      if(small.animal) { place.userData.wild=o; wildlife.fold(o); }
+      if(piece.animal) { place.userData.wild=o; wildlife.fold(o); }
     }
     const m = new T.Matrix4(), qt = new T.Quaternion(), up = new T.Vector3(0, 1, 0);
     // In bands from north to south, so only what is in view is drawn.
@@ -1952,7 +1953,7 @@ window.THREE_LIB.then(T => {
     points:samples.length,arm:hero.userData.joints.armR.rotation.toArray().slice(0,3),
     lake:Object.keys(school||{}).filter(key=>school[key].visible),
     body:hero.userData.joints.body.rotation.toArray().slice(0,3),builds,blocks:chunks.size,animal:wildlife.running,
-    homes:[...chunks.values()].flatMap(c=>c.place.userData.wild?.userData.plants.animal||[]),geometries:rd.info.memory.geometries});
+    homes:[...chunks.values()].flatMap(c=>c.place.userData.wild?.userData.piece.animal||[]),geometries:rd.info.memory.geometries});
   const rings = pool(4, () => flat(new T.RingGeometry(0.82, 1, 36).rotateX(-Math.PI / 2), '#ffffff', 0.7));
   let nextBit = 0, shake = 0;
   function burst(x, y, z, n, color, v) { for (let i = 0; i < n; i++) { const k = nextBit++ % N, a = Math.random() * TAU, s = v * (0.4 + Math.random()); bit[k] = { color:new T.Color(color), x, y, z, vx: Math.cos(a) * s, vy: 1.5 + Math.random() * v, vz: Math.sin(a) * s, t: 0.6, r: 0.07 + Math.random() * 0.09 }; } }

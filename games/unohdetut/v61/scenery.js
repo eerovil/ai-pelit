@@ -324,9 +324,9 @@ function Woods(T, GEO, join, {box,ball,cone,rod,peb}, hash) {
     const [dx,dz]=side,kind=letter(cx-dx,cz-dz)==='H'?'sprig':'grass';
     cluster(spots,kind,mid(cx)-dx*.8,mid(cz)-dz*.8,dx,dz,cx,cz,()=>true);
   }
-  // All small plants of a block, and the tracks of its hare, are one drawn shape. Which plant stands
+  // All small plants of a block are one drawn shape. Which plant stands
   // where goes by the cell, so that neighbours differ, and each has its own height, width, lean and shade.
-  function plants(spots,wildlife) {
+  function plants(spots) {
     const parts=[],shades=[],boxes=[],list=[];
     for(const [n,kind] of ['sprig','grass'].entries()) {
       const box=new T.Box3();
@@ -341,18 +341,36 @@ function Woods(T, GEO, join, {box,ball,cone,rod,peb}, hash) {
     }
     delete spots.sprig; delete spots.grass;
     if(!parts.length) return null;
-    const animal=wildlife?.plan(spots,boxes,top(GEO.spruce)),count=parts.map(([g])=>g.attributes.position.count);
-    if(animal) parts.push(...animal.prints.map(p=>[wildlife.flat,'#8f9fc0',...p]),...wildlife.parts(animal));
+    const count=parts.map(([g])=>g.attributes.position.count);
     const geo=join(parts),c=geo.attributes.color;
     let at=0;
     count.forEach((n,k)=>{ for(const end=at+n;at<end;at++) c.setXYZ(at,c.getX(at)*shades[k],c.getY(at)*shades[k],c.getZ(at)*shades[k]); });
-    geo.computeBoundingBox();
-    if(animal) animal.from=geo.attributes.position.count-wildlife.parts(animal).reduce((n,[g])=>n+g.attributes.position.count,0);
-    return {geo,boxes,list,animal};
+    return {geo,boxes,list};
   }
+  // The footprints of a block, and of its hare, with the animal itself. One drawn shape as before.
+  // The underside of a print is in the snow, so leaving it out changes nothing in the picture.
+  function tracks(spots,wildlife) {
+    if(!spots.prints?.length) return null;
+    if(!sole) {
+      const at=GEO.prints.attributes,keep=[];
+      for(let i=0;i<at.position.count;i+=3) if(at.normal.getY(i)>0) keep.push(i,i+1,i+2);
+      sole=new T.BufferGeometry();
+      for(const k of ['position','normal','color']) sole.setAttribute(k,new T.Float32BufferAttribute(keep.flatMap(i=>[at[k].getX(i),at[k].getY(i),at[k].getZ(i)]),3));
+    }
+    const box=new T.Box3(), parts=spots.prints.map(([x,z,s,a])=>{
+      box.expandByPoint(new T.Vector3(x-s,0,z-s)).expandByPoint(new T.Vector3(x+s,.06,z+s)); return [sole,'',x,0,z,s,s,s,0,a]; });
+    delete spots.prints;
+    const animal=wildlife.plan(spots,box,k=>top(GEO[k]));
+    if(!animal) return {geo:join(parts),boxes:[box]};
+    parts.push(...animal.prints.map(p=>[wildlife.flat,'#8f9fc0',...p]),...wildlife.parts(animal));
+    const geo=join(parts);
+    animal.from=geo.attributes.position.count-wildlife.parts(animal).reduce((n,[g])=>n+g.attributes.position.count,0);
+    return {geo,boxes:[box],animal};
+  }
+  let sole;
   const top=geo=>{ if(!geo.boundingBox) geo.computeBoundingBox(); return geo.boundingBox.max.y; };
 
-  return {blaze,burn,plants,canopies,targets,sites,house,stone,tree,camp,undergrowth,garden,floor,add,
+  return {blaze,burn,plants,tracks,canopies,targets,sites,house,stone,tree,camp,undergrowth,garden,floor,add,
     small:['log','boards','skirt','drift'],
     // How deep a strip is drawn at once, in metres. A block is 30: light things take all of it.
     depth:kind=>['log','boards','prints','rock','crag',...Object.keys(LANDMARKS)].includes(kind)?30:kind==='spruce' || kind==='broad'?15:14};

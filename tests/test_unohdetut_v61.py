@@ -6289,7 +6289,7 @@ SCENE56 = r"""()=>{
       if(cx>35 || cz<-73 || !['kyla','metsa','korpi'].includes(Land.region(cx,cz))) continue;
       all.set([name(m.geometry),...e.map(n=>n.toFixed(3)),m.instanceColor?m.instanceColor.array[i*3+1].toFixed(3):''].join(),{cx,cz,e,g:m.geometry,n:name(m.geometry),shadow:m.castShadow,band:!!m.userData.band}); } });
     // Since v61 a block's small plants are one shape, with a list of what stands in it (#1011).
-    scene.traverse(m=>{ for(const {geo,x,z,wide:w,tall,a} of m.userData.plants?.list||[]) { const cx=Math.floor(x/CELL),cz=Math.floor(z/CELL),c=w*Math.cos(a),k=w*Math.sin(a);
+    scene.traverse(m=>{ for(const {geo,x,z,wide:w,tall,a} of m.userData.piece?.list||[]) { const cx=Math.floor(x/CELL),cz=Math.floor(z/CELL),c=w*Math.cos(a),k=w*Math.sin(a);
       if(cx>35 || cz<-73 || !['kyla','metsa','korpi'].includes(Land.region(cx,cz))) continue;
       all.set('plant'+[x,z,w,tall,a].map(n=>n.toFixed(3)),{cx,cz,e:[c,0,-k,0,0,tall,0,0,k,0,c,0,x,0,z,1],g:geo,n:name(geo),shadow:false,band:!!m.userData.band}); } }); return all; };
   window.walls=c=>'#bonfHX~?'.includes(c);

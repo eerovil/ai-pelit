@@ -1,7 +1,7 @@
 'use strict';
 // Now and then a hare bolts or birds take off when the hero comes near (#1011). Only a picture on
 // this phone: nothing is sent, nothing can touch them. Each is a part of the same drawn shape as the
-// small plants of its piece of forest, so it adds no drawing. It starts hidden inside a tree and
+// footprints of its piece of forest, so it adds no drawing. It starts hidden inside a tree and
 // goes on until it is inside another one or out of the picture.
 function Wildlife(T, join, peb, hash) {
   const bit=new T.OctahedronGeometry(1), flat=new T.PlaneGeometry(1,1).rotateX(-Math.PI/2);
@@ -11,46 +11,49 @@ function Wildlife(T, join, peb, hash) {
   const BIRD=join([[bit,'#53617f',0,0,0,.09,.08,.2],[bit,'#dfe6f2',0,-.03,.07,.07,.06,.1]]);
   // A wing is a flat piece that flaps; it is moved apart from the body.
   const WING=join([[bit,'#3d4966',.2,0,-.02,.2,.012,.1]]);
-  const M=new T.Matrix4(), W=new T.Matrix4(), E=new T.Euler(), Q=new T.Quaternion(), ONE=new T.Vector3(1,1,1), at=new T.Vector3(), N=new T.Matrix3();
+  const M=new T.Matrix4(), W=new T.Matrix4(), E=new T.Euler(), Q=new T.Quaternion(), ONE=new T.Vector3(1,1,1), BIG=new T.Vector3(1.5,1.5,1.5), at=new T.Vector3(), N=new T.Matrix3();
   const pieces={hare:[HARE],birds:[0,1,2].flatMap(()=>[BIRD,WING,WING])};
   let run=null;
 
   const cell=v=>Math.floor(v/CELL), tile=(x,z)=>Land.tile(cell(x),cell(z));
   // From one tree straight to another over open ground, away from anything the player looks for.
-  function open(a,b) {
+  function open(a,b,inside,things) {
     const d=Math.hypot(b.x-a.x,b.z-a.z);
     for(let s=0;s<=d;s+=.4) {
       const x=a.x+(b.x-a.x)*s/d,z=a.z+(b.z-a.z)*s/d;
-      if(!'.,'.includes(tile(x,z)) && !(tile(x,z)==='#' && Math.min(s,d-s)<1.7)) return false;
+      if(!inside({x,z}) || things.some(([u,v])=>Math.hypot(u-x,v-z)<2)) return false;
+      if(!'.,wsk'.includes(tile(x,z)) && !(tile(x,z)==='#' && Math.min(s,d-s)<1.7)) return false;
       if(!ElkTrail.bare(x,z,.5)) return false;
-      for(const u of [-CELL,0,CELL]) for(const v of [-CELL,0,CELL]) if('RFXsB'.includes(tile(x+u,z+v))) return false;
+      for(const u of [-CELL,0,CELL]) for(const v of [-CELL,0,CELL]) if('RFXB'.includes(tile(x+u,z+v))) return false;
     }
     return true;
   }
-  // What lives in this piece of forest, if it has a place to hide. The way lies within the
-  // bounds of the plants, so wherever it is in the picture the shape is drawn anyway.
-  function plan(spots,boxes,top) {
-    const inside=p=>boxes.some(b=>p.x>b.min.x && p.x<b.max.x && p.z>b.min.z && p.z<b.max.z);
-    const trees=['spruce','broad'].flatMap(k=>spots[k]||[]).filter(([,,s,,tall])=>s>.82 && tall>.95)
-      .map(([x,z,,,tall])=>({x,z,top:top*tall,r:hash(x*1.7,z)})).filter(inside).sort((a,b)=>a.r-b.r);
+  // What lives in this piece of forest, if it has a place to hide. The hare's way lies within the
+  // bounds of the footprints, so wherever it is in the picture the shape is drawn anyway.
+  function plan(spots,box,high) {
+    const inside=p=>p.x>box.min.x && p.x<box.max.x && p.z>box.min.z && p.z<box.max.z;
+    const trees=['spruce','broad','stout'].flatMap(k=>(spots[k]||[]).filter(([,,s,,tall])=>s>.72 && tall>.82)
+      // Behind the trunk, where the boughs reach over it.
+      .map(([x,z,,,tall])=>({x,z:z-.75,top:high(k)*tall,r:hash(x*1.7,z)}))).filter(inside).sort((a,b)=>a.r-b.r);
+    const things=Object.entries(spots).flatMap(([k,all])=>['prints','sprig','grass','spruce','broad','stout'].includes(k)?[]:all);
     if(!trees.length) return null;
     const from=trees[0];
     if(hash(from.x,from.z*1.3)<.7) for(const a of trees) for(const b of trees) {
       const d=Math.hypot(a.x-b.x,a.z-b.z);
-      if(d<5.5 || d>11 || !boxes.some(o=>[a,b].every(p=>p.x>o.min.x && p.x<o.max.x && p.z>o.min.z && p.z<o.max.z)) || !open(a,b)) continue;
+      if(d<5 || d>13 || !open(a,b,inside,things)) continue;
       // The tracks come from the far tree and end where the hare rests.
       const prints=[],dx=(a.x-b.x)/d,dz=(a.z-b.z)/d,turn=Math.atan2(dx,dz);
       for(let s=1.5;s<d-1.1;s+=1.05) for(const [u,v,w] of [[-.13,.2,.13],[.13,.2,.13],[.02,-.12,.09],[-.03,-.34,.09]])
         prints.push([b.x+dx*(s+v)+dz*u,.016,b.z+dz*(s+v)-dx*u,w,1,w*2,0,turn,0]);
       return {kind:'hare',a,b,d,prints};
     }
-    const a=trees.find(t=>[[0,1],[1,0],[-1,0]].some(([u,v])=>'.,'.includes(tile(t.x+u*CELL,t.z+v*CELL))));
+    const a=trees.find(t=>[[0,1],[1,0],[-1,0]].some(([u,v])=>'.,'.includes(tile(t.x+u*CELL,t.z+.75+v*CELL))));
     return a?{kind:'birds',a,prints:[]}:null;
   }
 
   // Moves one piece of the animal by M, or folds it away when there is none.
   function put(o,k,matrix) {
-    const w=o.userData.plants.animal,g=pieces[w.kind][k],n=g.attributes.position.count,geo=o.geometry;
+    const w=o.userData.piece.animal,g=pieces[w.kind][k],n=g.attributes.position.count,geo=o.geometry;
     let i=w.from;
     for(let j=0;j<k;j++) i+=pieces[w.kind][j].attributes.position.count;
     if(matrix) N.getNormalMatrix(matrix);
@@ -65,7 +68,7 @@ function Wildlife(T, join, peb, hash) {
       to.needsUpdate=true;
     }
   }
-  function fold(o) { pieces[o.userData.plants.animal.kind].forEach((_,k)=>put(o,k)); o.frustumCulled=true; }
+  function fold(o) { pieces[o.userData.piece.animal.kind].forEach((_,k)=>put(o,k)); o.frustumCulled=true; }
   function stop() { if(run) fold(run.o); run=null; }
 
   const alive=f=>f.hp>0;
@@ -74,19 +77,22 @@ function Wildlife(T, join, peb, hash) {
   function starts(w,g,h,look) {
     const {a,b}=w,d=Math.hypot(a.x-h.x,a.z-h.z);
     if(d<3.2 || d>7.5 || seen(a,h) || !look(a.x,1,a.z,0)) return false;
-    if(!b) return true;
+    if(!b) return look(a.x,.4*a.top+.4,a.z+.75,-25);
     // Away from the hero, and never across the way in front.
-    return Math.hypot(b.x-h.x,b.z-h.z)>d+2 && !seen(b,h) && look((a.x+b.x)/2,0,(a.z+b.z)/2,0);
+    const len=w.d,t=Math.max(0,Math.min(len,((h.x-a.x)*(b.x-a.x)+(h.z-a.z)*(b.z-a.z))/len));
+    if(Math.hypot(a.x+(b.x-a.x)*t/len-h.x,a.z+(b.z-a.z)*t/len-h.z)<2.5) return false;
+    return !seen(b,h) && look((a.x+b.x)/2,0,(a.z+b.z)/2,0);
   }
   function frame(g,h,chunks,dt,calm,look) {
     const threat=g.foes.some(f=>alive(f) && f.awake && Math.hypot(f.x-h.x,f.z-h.z)<30) || g.shots.length;
     if(run && (threat || g.down || ![...chunks.values()].some(c=>c.place===run.o.parent))) stop();
     if(!run && calm && !threat && !g.down && !g.foes.some(f=>alive(f) && Math.hypot(f.x-h.x,f.z-h.z)<14))
       for(const {place} of chunks.values()) {
-        const o=place.userData.wild,w=o?.userData.plants.animal;
+        const o=place.userData.wild,w=o?.userData.piece.animal;
         if(!w || w.done || !o.visible || !starts(w,g,h,look)) continue;
         w.done=true; o.frustumCulled=false;
-        run={o,w,t:0,side:Math.sign(w.a.x-h.x)||1};
+        // Across the picture, on the tree's side of the hero.
+        run={o,w,t:0,side:Math.sign(h.x-w.a.x)||1,up:w.a.z<h.z};
         break;
       }
     if(!run) return;
@@ -100,11 +106,11 @@ function Wildlife(T, join, peb, hash) {
     }
     let left=0;
     for(let i=0;i<3;i++) {
-      const t=Math.max(0,run.t-.13*i),v=6.2+.7*i,turn=run.side*(1.15+.3*i);
-      const x=a.x+Math.sin(turn)*v*t+.12*(i-1),z=a.z-Math.abs(Math.cos(turn))*v*t,y=.45*a.top+2.6*(1-Math.exp(-t))+.08*Math.sin(9*t);
+      const t=Math.max(0,run.t-.13*i),v=4.3+.5*i,turn=run.side*(run.up?1.5+.25*i:1.1-.3*i);
+      const x=a.x+Math.sin(turn)*v*t+.12*(i-1),z=a.z+.75+Math.cos(turn)*v*t,y=.4*a.top+1.5*(1-Math.exp(-t))+.08*Math.sin(9*t);
       const out=t>.4 && !look(x,y,z,30);
       if(!out) left++;
-      M.compose(at.set(x,y,z),Q.setFromEuler(E.set(-.25,Math.PI-turn,0,'YXZ')),ONE);
+      M.compose(at.set(x,y,z),Q.setFromEuler(E.set(-.2,turn,0,'YXZ')),BIG);
       if(t && !out) put(o,i*3,M); else put(o,i*3);
       for(const d of [0,1]) {
         W.makeRotationZ(.75*Math.sin(26*run.t+i)).premultiply(d?flip:same).premultiply(M);
