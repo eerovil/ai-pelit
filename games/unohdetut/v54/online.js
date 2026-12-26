@@ -460,7 +460,7 @@ const WorldLink = (() => {
       if(reply && s.result.ok && s.result.ending && actionName?.startsWith('ending:') && actionName.endsWith(':'+s.result.ending))
         cards(Chapters.get(4).endings[s.result.ending-1].lines);
       if(mode==='talk' && (talkTo==='aamu' || talkTo==='lautta' || talkTo==='sampo' && !game.mill) && lineAt>=lines.length) showFerry();
-      if (game.fx.length) { happened(); IlpoScene.observe(); }
+      if (game.fx.length) happened();
       IlpoScene.check();
     }
   }

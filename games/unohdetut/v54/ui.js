@@ -454,8 +454,12 @@ function storyArrow(g,lo,previous,dt,door) {
   return {x:xBound(hero[0]+64*Math.cos(a)),y:yBound(hero[1]+64*Math.sin(a)),a,generation:g.generation};
 }
 // The preview follows aim. Only the server can lock a tree.
+// Several parts of one picture ask for the same path, and the search is slow on a phone.
+let pathOf=[],pathEnd;
 function elkPath(g,f) {
-  const end=f.lane||elkLane(g,f);
+  const now=[g,g.t,f,f.x,f.z,f.dx,f.dz];
+  if(!f.lane && now.some((v,i)=>v!==pathOf[i])) { pathEnd=elkLane(g,f); pathOf=now; }
+  const end=f.lane||pathEnd;
   const remaining=f.st==='act' && !f.lane?14*f.t:56;
   return {length:Math.min(remaining,Math.hypot(end.x-f.x,end.z-f.z)),tree:end.tree};
 }
@@ -473,8 +477,14 @@ function elkLesson(f,h) {
     const locked=!!f.lane || f.t<=.35*(f.half?.78:1);
     const tree=f.lane?.tree;
     const mark=tree && G3D.project(tree.x,1.5,tree.z);
-    if(mark && mark[0]>-24 && mark[0]<W+24 && mark[1]>100 && mark[1]<H-100)
+    // Quiet while another danger lands first.
+    const quiet=FightFrame.place(f)<0;
+    if(mark && mark[0]>-24 && mark[0]<W+24 && mark[1]>100 && mark[1]<H-100) {
+      cx.save();
+      if(quiet) cx.globalAlpha=.5;
       text('◎',clamp(mark[0],20,W-20),mark[1],32,locked?gold:'#fff','center');
+      cx.restore();
+    }
     const x=h.x-f.x,z=h.z-f.z;
     if(f.st==='act') return {label:'Ryntäys'};
     const along=x*f.dx+z*f.dz;
@@ -483,6 +493,7 @@ function elkLesson(f,h) {
     const p=G3D.project(h.x,1,h.z), q=G3D.project(h.x-f.dz,1,h.z+f.dx);
     if(p && q) {
       cx.save();
+      if(quiet) cx.globalAlpha=.5;
       cx.translate(...p);
       cx.rotate(Math.atan2(q[1]-p[1],q[0]-p[0]));
       if(!locked) cx.scale(.72,.72);
@@ -513,6 +524,81 @@ function barkShield(x,y) {
   cx.restore();
 }
 let lastStoryArrow;
+function bossTitle(f,h) {
+  if(KIND[f.kind].ai!=='stamp') return KIND[f.kind].name||'Hiiden hirvi';
+  return f.opening?(f.side && (h.x>=f.x?1:-1)===f.side?'Vaihda puolta!':'Lyö nyt!'):
+    f.casts?(f.side?'Pois punaiselta!':'Ulos kehästä!'):f.side?'Seuraa terää':'Kehä neidon alle';
+}
+// The free row between the potion and journal buttons. Sideways it is under the hero's health.
+// Measuring the page is slow on a phone: again only when a button or the screen
+// changes, and a few times a second in case a button's own size does.
+let stripAt,stripKey,stripAge=0;
+function stripSpace() {
+  const key=[W,H,SAFE.t,SAFE.l,SAFE.r,$('tasks').className,
+    ...['tools','camp','quick','village','tasks'].map(id=>$(id).hidden)].join();
+  if(key!==stripKey || ++stripAge>=15) { stripAt=measureStrip(); stripKey=key; stripAge=0; }
+  return stripAt;
+}
+function measureStrip() {
+  const top=SAFE.t+66;
+  const edge=id=>$(id).getBoundingClientRect();
+  const left=Math.max(SAFE.l,...['camp','quick','village'].map(id=>edge(id).right))+10;
+  if(LAND) {
+    const x=Math.max(SAFE.l+80,left);
+    return {x,w:SAFE.l+80+Math.min(190,W-SAFE.l-SAFE.r-246)-x,y:top+3};
+  }
+  const x=left,right=(edge('tasks').left||W-SAFE.r)-10;
+  return right-x>=100?{x,w:right-x,y:top+1}:null;
+}
+// Letters are the slow part on a phone. The dark strip and its words are painted
+// once and copied until they change. Plain letters: an outline costs more yet.
+const signboard=document.createElement('canvas');
+let signKey;
+// The six seeds sit in the middle, or as far right as "Lyö nyt!" before them needs.
+const seedsAt=(x,w)=>x+Math.min(w-67,Math.max(w/2-32.5,72));
+function stripWords(x,y,w,h,title,label,color,strike) {
+  const left=Math.floor((x-6)*DPR)/DPR,up=Math.floor((y-1)*DPR)/DPR;
+  const key=[x,y,w,h,DPR,title,label,color,strike].join('|');
+  if(key!==signKey) {
+    signKey=key; signboard.words=[title];
+    signboard.width=Math.ceil((w+14)*DPR); signboard.height=Math.ceil((h+2)*DPR);
+    const to=signboard.getContext('2d'),middle=x+w/2;
+    to.setTransform(DPR,0,0,DPR,-left*DPR,-up*DPR);
+    to.fillStyle='rgba(12,20,34,.72)';
+    to.beginPath(); to.roundRect(x-6,y-1,w+12,h,9); to.fill();
+    const face=(size,weight=700)=>{ to.font=`${weight} ${size}px system-ui,sans-serif`; };
+    const text=(s,at,down)=>to.fillText(s,at,down);
+    to.textAlign='center'; to.textBaseline='middle';
+    face(13); to.fillStyle='#d8ffe9'; text(title,middle,y+9);
+    to.fillStyle=color;
+    if(strike) { face(13,800); to.textAlign='right'; text(label,seedsAt(x,w)-10,y+37); }
+    // The help goes first when the row is short.
+    else for(let size=13;label && size>10;size--) {
+      face(size);
+      if(to.measureText(label).width>w) { if(size===11) label=''; continue; }
+      text(label,middle,y+37); break;
+    }
+    if(label) signboard.words.push(label);
+  }
+  cx.drawImage(signboard,left,up,signboard.width/DPR,signboard.height/DPR);
+}
+function bossStrip(f,h,{x,w,y},lesson,strike,dodge) {
+  const elk=f.kind==='hirvi',stun=f.st==='stun';
+  const help=!elk?'':stun?(strike?'Lyö nyt!':''):lesson?.label||'';
+  stripWords(x,y,w,elk?46:34,bossTitle(f,h),help,stun?'#ffda55':dodge?'#76efff':'#fff',stun && strike);
+  bar(x+2,y+19,w-4,7,f.hp/f.maxHp,!elk && f.st==='stun'?'#ffd45a':'#58c98f');
+  if(elk && stun) {
+    // Six gold seeds of 0.4 seconds. The health stays green beside them, and they
+    // keep one place whether or not "Lyö nyt!" is there.
+    const left=FightView.remaining(f)/.4,start=seedsAt(x,w);
+    for(let i=0;i<6;i++) {
+      cx.beginPath(); cx.arc(start+i*13,y+37,4,0,TAU);
+      cx.fillStyle='rgba(12,16,32,.8)'; cx.fill();
+      const k=clamp(left-i,0,1);
+      if(k) { cx.beginPath(); cx.arc(start+i*13,y+37,4*Math.sqrt(k),0,TAU); cx.fillStyle='#ffda55'; cx.fill(); }
+    }
+  }
+}
 function hud(dt,refresh=false) {
   if(mode!=='play') FightView.cancel();
   ageMessage(dt);
@@ -528,7 +614,7 @@ function hud(dt,refresh=false) {
   if (mode === 'talk') IlpoScene.overlay(dt,h);
   if (mode === 'talk' || mode === 'bag') return;
   const boss = Satchel.boss, y0 = LAND ? top + 6 : top + 86;
-  lastStoryArrow=IlpoScene.handing || boss || game.chapter===1 && foeClose()?null:storyArrow(game,y0+30,lastStoryArrow,dt);
+  lastStoryArrow=IlpoScene.handing || IlpoScene.naming || G3D.elkFall() || boss || game.chapter===1 && foeClose()?null:storyArrow(game,y0+30,lastStoryArrow,dt);
   IlpoScene.overlay(dt,h);
   const woods=game.chapter===13 && Land.here(game)==='13:lehto' && Chapters.get(13);
   if(woods) {
@@ -566,37 +652,31 @@ function hud(dt,refresh=false) {
   for(const f of game.foes) if(!KIND[f.kind].boss && f.st==='stun') elkLesson(f,h);
   const warnings=FightView.markers(h,boss);
   let dodgeCue=warnings.dodge;
-  for(const {x,y,angle,star} of warnings.marks) {
+  for(const {x,y,angle,star,later} of warnings.marks) {
     if(star) { FightView.paint(warnings.icon); continue; }
     cx.save();
     cx.translate(x,y);
     cx.rotate(angle);
+    if(later) { cx.globalAlpha=.75; cx.scale(.75,.75); }
     cx.beginPath(); cx.moveTo(13,0); cx.lineTo(-7,-10); cx.lineTo(-7,10); cx.closePath();
     cx.strokeStyle='#411428'; cx.lineWidth=4; cx.stroke();
     cx.fillStyle='#ff4933'; cx.fill();
     cx.restore();
   }
   const highBar = !LAND && boss?.kind === 'louhi';
-  if (boss) {
-    // Keep the elk's name clear of the journal and the lane clear of its health bar.
-    const elkSide=LAND && boss.kind==='hirvi';
-    const center=elkSide?bx+bw/2:W/2;
-    const w = elkSide?bw:Math.min(300, W - 60), y = elkSide?top+76:highBar ? top + 104 : y0 + (LAND ? (boss.kind==='nielu'?56:40) : 68);
+  // The elk's ground cues never wait for its strip.
+  const lesson=boss?.kind==='hirvi' && !game.down && elkLesson(boss,h);
+  if(lesson) dodgeCue ||= lesson.dodge;
+  const strip=boss && !highBar && boss.kind!=='nielu' && (!LAND || boss.kind==='hirvi') && stripSpace();
+  if (boss && !strip) {
+    const w = Math.min(300, W - 60), y = highBar ? top + 104 : y0 + (LAND ? (boss.kind==='nielu'?56:40) : 68);
     // Leave time for the snapshot to arrive and the roll to reach the world.
     if(boss.kind==='nielu' && boss.st==='wind')
       bar(W/2-w/2,y+15,w,6,Math.min(1,(boss.t0-boss.t)/(boss.t0-.2)),'#ff9348');
     const breath=boss.st==='wind'?(boss.t<.5?'VÄISTÄ!':LAND?'Väistä kun palkki täyttyy':'Nielu · väistä palkin täyttyessä'):
       boss.st==='rest' && h.gleam?'Valo tarttui · lyö!':'Nielu · odota imaisua';
-    const counter=boss.opening?(boss.side && (h.x>=boss.x?1:-1)===boss.side?'Vaihda puolta!':'Lyö nyt!'):
-      boss.casts?(boss.side?'Pois punaiselta!':'Ulos kehästä!'):boss.side?'Seuraa terää':'Kehä neidon alle';
-    const lesson=boss.kind==='hirvi' && !game.down && (boss.st==='stun'
-      ? {label:warnings.strike?'Lyö nyt!':warnings.icon?.pinned?'':'Hirvi'} : elkLesson(boss,h));
-    if(lesson) {
-      dodgeCue ||= lesson.dodge;
-      text(lesson.label,center,y-16,14,boss.st==='stun'?'#ffda55':dodgeCue?'#76efff':'#fff','center');
-      if(boss.st==='stun') bar(center-w/2,y+14,w,4,FightView.remaining(boss)/2.4,'#ffda55');
-    } else if (!highBar) text(KIND[boss.kind].ai==='stamp'?counter:boss.kind==='nielu'?breath:KIND[boss.kind].name||'Hiiden hirvi', center, y - 16, 14, '#d8ffe9', 'center');
-    bar(center - w / 2, y, w, 9, boss.hp / boss.maxHp, boss.st === 'stun' ? '#ffd45a' : '#58c98f');
+    if(!highBar) text(boss.kind==='nielu'?breath:bossTitle(boss,h),W/2,y-16,14,'#d8ffe9','center');
+    bar(W/2-w/2,y,w,9,boss.hp/boss.maxHp,boss.st==='stun'?'#ffd45a':'#58c98f');
   }
   nums = nums.filter(n => (n.t -= dt) > 0);
   const labels=[];
@@ -632,6 +712,7 @@ function hud(dt,refresh=false) {
     text(n.s,x,y,17,n.c,'center',800);
     cx.globalAlpha=1;
   }
+  if(strip && FightView.met(boss)) bossStrip(boss,h,strip,lesson,warnings.strike,dodgeCue);
   if (msgT > 0) { cx.globalAlpha = Math.min(1, msgT * 2); let s = 21; cx.font = `800 ${s}px system-ui,sans-serif`; while (s > 13 && cx.measureText(msg).width > W - 30) cx.font = `800 ${--s}px system-ui,sans-serif`;
     const lines=[''];
     for(const word of msg.split(' ')) {
@@ -640,9 +721,9 @@ function hud(dt,refresh=false) {
     }
     const cast=msg===meltNotice && !LAND && buttons().find(b=>b.id==='cast');
     const y=LAND ? H-SAFE.b-26-(lines.length-1)*(s+3)
-      : warnings.icon ? Math.min(H*.65,buttons()[0].y-buttons()[0].r-s)
+      : boss?.kind==='hirvi' || warnings.icon ? Math.min(H*.65,buttons()[0].y-buttons()[0].r-s)
       : cast ? Math.min(H*.65,cast.y-cast.r-s)
-      : H*(highBar?.65:game.foes.some(f=>f.kind==='susi' && f.awake)?.18:.3);
+      : H*(highBar?.65:game.foes.some(f=>f.kind==='susi' && f.awake)?strip?.23:.18:.3);
     lines.forEach((line,i)=>text(line,W/2,y+i*(s+3),s,'#ffe9a8','center',800));
      cx.globalAlpha = 1; }
   if (stick) { cx.globalAlpha = 0.4; cx.fillStyle = '#fff'; cx.beginPath(); cx.arc(stick.x0, stick.y0, STICK * 1.25, 0, TAU); cx.fill(); cx.globalAlpha = 0.8; cx.beginPath(); cx.arc(stick.x, stick.y, 22, 0, TAU); cx.fill(); cx.globalAlpha = 1; }

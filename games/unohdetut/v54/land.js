@@ -212,8 +212,11 @@ const Land=(()=>{
     const b=get(block(x,z));
     return b.rows[z-b.z0][x-b.x0];
   }
-  function trim(keys) {
-    for(const k of cache.keys()) if(!keys.has(k)) cache.delete(k);
+  // The elk's charge looks further than the blocks being drawn. The phone keeps
+  // a few spare ones, or every picture would build the same blocks again.
+  function trim(keys,spare=0) {
+    const old=[...cache.keys()].filter(k=>!keys.has(k));
+    for(const k of old.slice(0,Math.max(0,old.length-spare))) cache.delete(k);
   }
   const markers=new Map();
   function cells(c) {
@@ -352,7 +355,7 @@ const Land=(()=>{
           queue.push([a,b]);
         }
       }
-      trim(new Set(around(h)));
+      trim(new Set(around(h)),16);
     }
     const next=steps.get(cell);
     if(!next) return forest ? null : goal;

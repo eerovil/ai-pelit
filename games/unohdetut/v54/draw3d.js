@@ -2,7 +2,7 @@
 // Unohdetut v3 (#721): the world in 3D on the WebGL canvas #g, seen from high up. It only reads the
 // game. Without WebGL, G3D.failed is set and ui.js says so in Finnish.
 // A snapshot can arrive before Three loads. The first draw builds the latest scenery.
-window.G3D = { failed: false, ready: false, prepare() {}, draw() {}, resize() {}, fx() {}, dress() {}, project() { return null; } };
+window.G3D = { failed: false, ready: false, prepare() {}, draw() {}, resize() {}, fx() {}, elkFall() {}, elkBounds() {}, dress() {}, project() { return null; } };
 window.THREE_LIB.then(T => {
   const el = document.getElementById('g');
   let rd;
@@ -140,7 +140,7 @@ window.THREE_LIB.then(T => {
   }
   function scenery(g,h,prepare=false) {
     const outdoor=g.area==='maa', keys=outdoor?Land.around(h):[g.area];
-    if(outdoor) Land.trim(new Set(keys));
+    if(outdoor) Land.trim(new Set(keys),16);
     for(const [key,c] of chunks) if(!keys.includes(key) || c.block?.missing && !Land.get(key).missing) {
       dispose(c.place);
       chunks.delete(key);
@@ -1745,12 +1745,12 @@ window.THREE_LIB.then(T => {
     }
   }
   G3D.elkFall=life=>{
-    const b=beasts.get(life), fall=b?.userData.fall;
-    if(fall?.kind!=='hirvi') return null;
-    return {x:b.position.x,z:b.position.z,done:fall.rolled};
+    // Without a life, any elk still going down. The body is there until the snow has it.
+    const b=life==null?[...beasts.values()].find(b=>b.userData.fall?.kind==='hirvi'):beasts.get(life);
+    return b?.userData.fall?.kind==='hirvi'?{x:b.position.x,z:b.position.z}:null;
   };
   G3D.motion=()=>({
-    scale:aim.scale,ranks:ranks.info(),
+    scale:aim.scale,lean:FightFrame.lean,ranks:ranks.info(),
     winter:winter.info(hero),hips:hero.userData.joints.body.position.y,
     animals:[...beasts.values()].map(({position,userData:u})=>({
       knee:u.legs[0]?.userData.knee?.rotation.x,nose:u.nose,land:u.land,
@@ -1914,7 +1914,9 @@ window.THREE_LIB.then(T => {
     }
     const known=!interrupted && !document.hidden && $('network').hidden && !g.down && typeof h.path.danger==='boolean';
     aim.scale=fightScale(close,ranged,snap,resetForest || aim.area!==g.area || !aim.scale,known,dt);
-    const half = Math.tan(cam.fov * Math.PI / 360), dist = aim.scale * Math.max(20, Math.min(30, 12.5 / (2 * half * cam.aspect)));
+    const half = Math.tan(cam.fov * Math.PI / 360), usual = Math.max(20, Math.min(30, 12.5 / (2 * half * cam.aspect))), dist = aim.scale * FightFrame.wide * usual;
+    // The wider view sees through the same mist.
+    scene.fog.near=34+usual*(FightFrame.wide-1); scene.fog.far=scene.fog.near+28;
     const map = AREAS[g.area].map, wide = dist * half * cam.aspect, wx = (map[0]?.length||0) * CELL, m = CELL;
     // 16% of the projected half-height, accounting for the tilted ground plane.
     const follow=.16*half*dist/(.86-.51*.16*half);
@@ -1930,9 +1932,18 @@ window.THREE_LIB.then(T => {
     const centerX=pair?aim.x+((pair.x+h.x)/2-aim.x)*focus:aim.x;
     const centerZ=pair?aim.z+((pair.z+h.z)/2+(LAND?1.7:.6)-aim.z)*focus:aim.z;
     const distance=dist*(1-.23*focus);
-    eye.set(centerX + (Math.random() - 0.5) * sh, distance * 0.86, centerZ + distance * 0.51 + (Math.random() - 0.5) * sh);
-    cam.position.copy(eye); cam.lookAt(centerX, 0, centerZ); cam.updateMatrixWorld();
-    sun.target.position.set(Math.round(aim.x), 0, Math.round(aim.z)); sun.position.set(sun.target.position.x - 12, 24, sun.target.position.z + 9);
+    // Start from the usual view, then lean towards an awake elk nearby.
+    eye.set(centerX,distance*.86,centerZ+distance*.51);
+    cam.position.copy(eye); cam.lookAt(centerX,0,centerZ); cam.updateMatrixWorld();
+    FightFrame.rank(g,h);
+    const elk=close && !pair && !g.down && g.foes.find(f=>f.kind==='hirvi' && f.awake && f.hp>0 &&
+      f.st!=='home' && Land.permits(g,f) && Math.hypot(f.x-h.x,f.z-h.z)<(f.st==='stun' || f.st==='act'?26:20));
+    const {x:leanX,z:leanZ}=FightFrame.follow(cam,g,h,elk,!elk && !pair && G3D.elkFall() || interrupted || !$('network').hidden,
+      resetForest || k===1,dt);
+    const viewX=centerX+leanX,viewZ=centerZ+leanZ;
+    eye.set(viewX+(Math.random()-.5)*sh,distance*.86,viewZ+distance*.51+(Math.random()-.5)*sh);
+    cam.position.copy(eye); cam.lookAt(viewX, 0, viewZ); cam.updateMatrixWorld();
+    sun.target.position.set(Math.round(aim.x+leanX), 0, Math.round(aim.z+leanZ)); sun.position.set(sun.target.position.x - 12, 24, sun.target.position.z + 9);
 
     if(!rd.shadowMap.enabled) winter.clip(cam,chunks);
     winter.impact(g,chunks);
@@ -2038,6 +2049,7 @@ window.THREE_LIB.then(T => {
       if(l) o.position.set(l.x,.055,l.z);
     });
     [marks, discs, fills, lanes].forEach(p => p.forEach(o => { o.visible = false; }));
+    for(const o of [...discs,...fills]) o.material.opacity=.35;
     for(const o of supplies) o.visible=false;
     threshold.visible=false;
     for(const o of gates) o.visible=false;
@@ -2078,7 +2090,7 @@ window.THREE_LIB.then(T => {
           o.visible=true;
           o.position.set(f.x+d*f.dx,.18,f.z+d*f.dz);
           o.rotation.y=Math.atan2(f.dx,f.dz);
-          o.material.opacity=f.st==='act'?.32:.27+.22*(1-f.t/f.t0);
+          o.material.opacity=FightFrame.strength(f,f.st==='act'?.32:.27+.22*(1-f.t/f.t0));
         }
         continue;
       }
@@ -2161,13 +2173,13 @@ window.THREE_LIB.then(T => {
         continue;
       }
       const w = clamp(1 - f.t / f.t0, 0, 1), r = f.kind==='velka'?14:(KIND[f.kind].ai||f.kind) === 'kanto' ? SLAM : f.move === 'stomp' && KIND[f.kind].boss ? STOMP : 0;
-      if (r && di < 4) { discs[di].visible = fills[di].visible = true; discs[di].position.set(f.x, 0.08, f.z); fills[di].position.set(f.x, 0.09, f.z); discs[di].scale.setScalar(r); fills[di++].scale.setScalar(Math.max(0.01, r * w)); }
+      if (r && di < 4) { discs[di].visible = fills[di].visible = true; discs[di].position.set(f.x, 0.08, f.z); fills[di].position.set(f.x, 0.09, f.z); discs[di].scale.setScalar(r); discs[di].material.opacity=fills[di].material.opacity=FightFrame.strength(f,.35); fills[di++].scale.setScalar(Math.max(0.01, r * w)); }
       else if ((KIND[f.kind].ai||f.kind) !== 'halla' && li < 4) { const o = lanes[li++], big = KIND[f.kind].boss; o.visible = true;
         if(f.kind==='susi' && g.chapter===1) {
           o.userData.edge??=edge(o,wolfEdge,'#ffcb83');
           o.userData.edge.visible=true;
         } else if(o.userData.edge) o.userData.edge.visible=false;
-        o.position.set(f.x, 0.08, f.z); o.rotation.y = Math.atan2(f.dx, f.dz); o.scale.set(big ? 2.8 : f.kind==='susi'?2.2:1.1, 1, big ? 26 : f.kind==='susi'?Math.min(11*leapTime(f),foeLane(g,f,f.dx,f.dz,11*leapTime(f)).stop):3.8); o.material.opacity = 0.18 + 0.3 * w; }
+        o.position.set(f.x, 0.08, f.z); o.rotation.y = Math.atan2(f.dx, f.dz); o.scale.set(big ? 2.8 : f.kind==='susi'?2.2:1.1, 1, big ? 26 : f.kind==='susi'?Math.min(11*leapTime(f),foeLane(g,f,f.dx,f.dz,11*leapTime(f)).stop):3.8); o.material.opacity = FightFrame.strength(f,0.18 + 0.3 * w); }
     }
     let ai=0,ri=0;
     for(const pool of [arrows,runes]) for(const o of pool) o.visible=false;
@@ -2196,7 +2208,7 @@ window.THREE_LIB.then(T => {
     });
     bits.visible=bits.count>0;
     if(bits.visible) bits.instanceMatrix.needsUpdate=bits.instanceColor.needsUpdate=true;
-    for (let i = 0; i < flakeAt.count; i++) flakeAt.setXYZ(i, aim.x - 12 + 24 * wrap(seeds[i * 3] + t * 0.02 - aim.x / 24), 11 * wrap(seeds[i * 3 + 1] - t * 0.11), aim.z - 14 + 28 * wrap(seeds[i * 3 + 2] + t * 0.01 - aim.z / 28));
+    for (let i = 0; i < flakeAt.count; i++) flakeAt.setXYZ(i, viewX - 12 + 24 * wrap(seeds[i * 3] + t * 0.02 - viewX / 24), 11 * wrap(seeds[i * 3 + 1] - t * 0.11), viewZ - 14 + 28 * wrap(seeds[i * 3 + 2] + t * 0.01 - viewZ / 28));
     flakeAt.needsUpdate = true;
     // The scene root stays at identity. Skip the hidden actor rigs and
     // effect pools, updating each visible subtree before it is drawn.

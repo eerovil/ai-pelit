@@ -10,7 +10,7 @@ import pytest
 from conftest import ROOT, turn
 
 pytestmark = pytest.mark.alone
-URL = "games/unohdetut/v53/"
+URL = "games/unohdetut/v54/"
 KEY = "ai-pelit:unohdetut:"
 FINGER = """([t, id, x, y]) => document.getElementById('c').dispatchEvent(new PointerEvent(t,
   { pointerId: id, clientX: x, clientY: y, bubbles: true, pointerType: 'touch' }))"""
@@ -3219,7 +3219,8 @@ def test_opening_camera_and_windups(page):
           } finally {cx.fill=saved}
         }""")
         ratio,marks,easing,far,irrelevant=result
-        assert (easing,round(far,3),irrelevant)==(True,1,0),result
+        # The lean may tilt the measured height a little; the zoom stays.
+        assert easing and abs(far-1)<.02 and not irrelevant,result
         assert 1.3 < ratio < 1.6
         assert len(marks)==16
         assert all(20<x<w-20 and 105<y<h-70 for x,y in marks),marks
@@ -3295,6 +3296,8 @@ def test_elk_lesson_and_late_credit(site, context):
       G3D.draw(game,.016,performance.now());
       const labels=[],rings=[],fill=cx.fillText,stroke=cx.stroke;
       cx.fillText=function(s,...args){labels.push(s);return fill.call(this,s,...args)};
+      const image=cx.drawImage;
+      cx.drawImage=function(img,...args){labels.push(...img.words||[]);return image.call(this,img,...args)};
       cx.stroke=function(...args){if(this.strokeStyle!=='#ffda55' || this.lineWidth===4) rings.push(this.strokeStyle);return stroke.apply(this,args)};
       const scene=()=>{
         labels.length=rings.length=0;
@@ -3325,10 +3328,10 @@ def test_elk_lesson_and_late_credit(site, context):
         if(mode!=='play') throw Error('The wolf is still attacking');
         game.foes=[]; h.path.danger=false; update();
         return {wind,stun,bark,wolf,fall,down,mode,lines,story:game.seek===undefined};
-      } finally {cx.fillText=fill;cx.stroke=stroke}
+      } finally {cx.fillText=fill;cx.stroke=stroke;cx.drawImage=image}
     }""")
     assert "Väistä sivuun!" in result["wind"][0] and "#76efff" in result["wind"][1]
-    assert "Hirvi" in result["stun"][0] and "Lyö nyt!" not in result["stun"][0] and "#ffda55" not in result["stun"][1]
+    assert "Hiiden hirvi" in result["stun"][0] and "Lyö nyt!" not in result["stun"][0] and "#ffda55" not in result["stun"][1]
     assert "Lyö nyt!" not in result["bark"][0] and "3" in result["bark"][0]
     assert "#bcf3ff" in result["bark"][1]
     assert "#76efff" in result["wolf"][1]
@@ -3481,8 +3484,9 @@ def test_elk_charge_and_fall_before_card(site, context):
       player.g.fx.push(['fell',f.x,f.z,f.kind,f.life]);
       let frame=0;
       const seen=[], fill=cx.fillText, project=G3D.project;
-      // The falling body can be visible right at the edge in portrait.
-      G3D.project=(x,y,z)=>y===1?[W-1,H/2]:project(x,y,z);
+      // The hero can stand right at the edge when the name rises.
+      G3D.project=(x,y,z)=>y===2.5?[W-1,H/2]:project(x,y,z);
+      let gone;
       cx.fillText=function(t,...args){
         if(t==='Ilpo') {
           if(cx.getTransform().e/DPR+cx.measureText(t).width/2>W-SAFE.r) throw Error('clipped name');
@@ -3492,10 +3496,10 @@ def test_elk_charge_and_fall_before_card(site, context):
       };
       receive();
       const card=$('card'), early=mode;
-      for(;frame<41;frame++) {
+      for(;frame<90 && card.hidden;frame++) {
         if(frame===8) receive();
         IlpoScene.frame(.04); draw();
-        if(frame<34 && (!card.hidden || mode!=='play')) throw Error('lost control at '+frame);
+        if(!G3D.elkFall()) gone??=frame;
       }
       cx.fillText=fill; G3D.project=project;
       const tap=type=>{lineT=-1000;card.dispatchEvent(new PointerEvent('pointer'+type))};
@@ -3508,13 +3512,14 @@ def test_elk_charge_and_fall_before_card(site, context):
       tap('up');
       const reopened=mode;
       tap('down'); tap('up');
-      return {lane,stop,bent,up,early,seen,reopened,mode,pending:!!player.h.path.elkName};
+      return {lane,stop,bent,up,early,seen,gone,reopened,mode,pending:!!player.h.path.elkName};
     }""")
     assert 0 < got["lane"] <= 1.401 and got["stop"] == 0
     assert got["bent"] > .3 and got["up"] < .12
     assert got["early"] == got["mode"] == "play"
     assert got["reopened"] == "card" and not got["pending"]
-    assert got["seen"][0] >= 15 and 19 <= len(got["seen"]) <= 21
+    # The name waits for the body, rises for 1.1 s, and only then comes the card.
+    assert got["seen"][0] >= got["gone"] >= 20 and 25 <= len(got["seen"]) <= 29
     assert not page.errors
 
 
@@ -5097,6 +5102,8 @@ def test_v53_stun_and_motion(page):
       if(!WorldLink.elkHit(game.foes[0])) throw Error('reachable elk');
       const labels=[],fill=cx.fillText;
       cx.fillText=function(s,...args){labels.push(s);return fill.call(this,s,...args)};
+      const image=cx.drawImage;
+      cx.drawImage=function(img,...args){labels.push(...img.words||[]);return image.call(this,img,...args)};
       const prompt=()=>{labels.length=0;draw();hud(.016,true);return labels.includes('Lyö nyt!')};
       try {
         if(prompt() || !prompt()) throw Error('two frames '+labels);
@@ -5104,7 +5111,7 @@ def test_v53_stun_and_motion(page):
         if(prompt()) throw Error('new stun');
         game.stunReceived-=3000;
         if(prompt()) throw Error('old stun');
-      } finally {cx.fillText=fill}
+      } finally {cx.fillText=fill;cx.drawImage=image}
       // A killing hit can arrive while the torso is still pitched forward.
       send([elk]);
       for(let i=0;i<30;i++) draw();
@@ -5193,7 +5200,7 @@ def test_v53_antler_edges(page):
           G3D.project=a=>a===h.x?[W/2,H*.42]:[x,y];
           const {icon,strike}=FightView.markers(h,f);
           if(strike || !icon?.pinned || icon.x<icon.r || icon.x>W-icon.r ||
-             icon.y>H*.75-27 || icon.y<194+27 ||
+             icon.y>H*.75-27 || icon.y<FightFrame.top()+27 ||
              Math.abs(icon.angle-Math.atan2(y-icon.y,x-icon.x))>.001 ||
              Math.hypot(hit.x-icon.x,hit.y-icon.y)<hit.r+39)
             throw Error('edge '+JSON.stringify([x,y,icon]));
@@ -5233,3 +5240,449 @@ def test_v53_sword_shoulders(page):
       if(Math.abs(draw())>.001) throw Error('residual turn');
     }""")
     assert not page.errors
+
+
+# One held picture of the elk's fight. scene() places the foes around the hero.
+V54_SCENE = r"""()=>{
+  window.HOLD=true;
+  let x=mid(8),z=mid(-65);
+  const s=structuredClone(sim.snapshot(player));
+  window.put=(a,b)=>{x=a;z=b;Object.assign(s.hero,{x,z})};
+  // One picture as v53 framed it: no lean and never wider.
+  window.plain=()=>{
+    const {follow}=FightFrame,wide=Object.getOwnPropertyDescriptor(FightFrame,'wide');
+    FightFrame.follow=()=>({x:0,z:0}); Object.defineProperty(FightFrame,'wide',{value:1,configurable:true});
+    view(1,0); FightFrame.follow=follow; Object.defineProperty(FightFrame,'wide',wide);
+  };
+  s.save.sword=s.save.fire=s.save.open=true; s.save.story.step=Q.HIRVI;
+  Object.assign(s.hero,{x,z,swing:0,dodge:0}); s.hero.path.elkName=false;
+  window.now54=performance.now();
+  window.scene=(dx,dz,elk={},more=[])=>{
+    const d=Math.hypot(dx,dz)||1;
+    const f=Object.assign(newFoe('hirvi',x+dx,z+dz,1),{life:7,awake:true,st:'stun',t:2.4,t0:1,
+      move:'charge',dx:-dx/d,dz:-dz/d,a:Math.atan2(-dx,-dz)},elk);
+    const foes=[f,...more.map(([kind,a,b,e],i)=>{
+      const l=Math.hypot(a,b);
+      return Object.assign(newFoe(kind,x+a,z+b,1),{life:20+i,awake:true,dx:-a/l,dz:-b/l},e);
+    })];
+    WorldLink.receive(structuredClone({...s,foes,age:undefined})); msgT=0;
+  };
+  window.fresh=(...a)=>{s.generation=(s.generation??0)+1;scene(...a)};
+  window.view=(n=1,dt=1/60)=>{for(let i=0;i<n;i++) G3D.draw(game,dt,now54+=dt*1000);return G3D.motion().lean};
+  window.paint=(n=1)=>{for(let i=0;i<n;i++) hud(1/60,true)};
+  window.heroClear=()=>[0,2].every(y=>FightFrame.clear(...G3D.project(game.heroes[0].x,y,game.heroes[0].z)));
+  window.elkAt=()=>G3D.elkBounds(game.foes.find(f=>f.kind==='hirvi'));
+  // The words and the colours drawn during one frame.
+  window.drawn=()=>{
+    const words=[],colours=[],fillText=cx.fillText,fill=cx.fill,image=cx.drawImage;
+    cx.drawImage=function(i,...a){words.push(...(i.words||[]));return image.call(this,i,...a)};
+    cx.fillText=function(t,...a){words.push(String(t));return fillText.call(this,t,...a)};
+    cx.fill=function(...a){colours.push(String(cx.fillStyle));return fill.apply(this,a)};
+    try {paint()} finally {cx.fillText=fillText;cx.fill=fill;cx.drawImage=image}
+    return {words,colours};
+  };
+}"""
+
+
+def fight54(page, width=360, height=740):
+    page.set_viewport_size(dict(width=width, height=height))
+    start(page)
+    page.evaluate("resize()")
+    page.evaluate(V54_SCENE)
+
+
+@pytest.mark.parametrize("width,height", [(360,740),(360,640),(740,360)])
+def test_v54_hero_and_elk_share_the_view(page, width, height):
+    fight54(page, width, height)
+    got = page.evaluate("""()=>{
+      const out=[];
+      for(const r of [4,8,12]) for(let i=0;i<8;i++) {
+        const a=i*TAU/8;
+        fresh(Math.sin(a)*r,Math.cos(a)*r); view(90);
+        const b=elkAt(),m=FightView.markers(game.heroes[0],game.foes[0]);
+        out.push({r,i,hero:heroClear(),elk:!!b && FightFrame.shown(b.x,b.y,b.w,b.h),
+          marked:!!m.icon,pinned:!!m.icon?.pinned});
+      }
+      return out;
+    }""")
+    assert all(g["hero"] for g in got), got
+    # Sideways the picture is too low for eight metres straight up.
+    need = lambda g: g["r"] == 4 or g["r"] == 8 and width < height
+    assert all(g["elk"] for g in got if need(g)), got
+    assert sum(g["elk"] for g in got if g["r"] == 8) >= 6, got
+    assert all(g["marked"] for g in got), got
+    assert not page.errors
+
+
+@pytest.mark.parametrize("width,height", [(360,740),(360,640),(740,360)])
+def test_v54_view_moves_calmly(page, width, height):
+    fight54(page, width, height)
+    page.evaluate("""()=>{
+      // Both in view: a small step by the elk moves nothing.
+      const up=W>H?-2:-4;  // the sideways picture is lower
+      fresh(-3,up); const rest=view(90);
+      for(let i=0;i<30;i++) {
+        scene(-3+.2*Math.sin(i),up+.2*Math.cos(i));
+        const l=view();
+        if(Math.hypot(l.x-rest.x,l.z-rest.z)>.001) throw Error('view follows a small step');
+      }
+      // One charge past the hero turns the view at most once.
+      for(const [dx,dz] of [[1,0],[0,1],[.7,.7],[-1,0],[0,-1]]) {
+        const at=k=>[dx*k+dz*2.5,dz*k-dx*2.5];
+        fresh(...at(-8),{st:'act',t:1}); let last=view(90),turns=0,way=null;
+        for(let i=0;i<=69;i++) {
+          scene(...at(-8+14*i/60),{st:'act',t:1,dx,dz});
+          const l=view(),x=l.x-last.x,z=l.z-last.z,d=Math.hypot(x,z);
+          if(d>6/60+.001) throw Error('jump '+d);
+          if(d>.01) {
+            if(way && x*way[0]+z*way[1]<0) turns++;
+            if(!way || x*way[0]+z*way[1]<0) way=[x,z];
+          }
+          last=l;
+        }
+        if(turns>1) throw Error('swing '+[dx,dz,turns]);
+      }
+    }""")
+    assert not page.errors
+
+
+@pytest.mark.parametrize("width,height", [(360,740),(360,640),(740,360)])
+def test_v54_lean_hides_no_other_danger(page, width, height):
+    fight54(page, width, height)
+    got = page.evaluate("""()=>{
+      const out=[];
+      const shows=o=>{const p=G3D.project(o.x,.8,o.z);return !!p && p[0]>=0 && p[0]<=W && p[1]>=0 && p[1]<=H};
+      // 'wind': the wolf comes to four metres and winds up its leap there.
+      for(const kind of ['susi','halla','shot','wind']) for(let i=0;i<8;i++) {
+        const a=i*TAU/8,x=Math.sin(a),z=Math.cos(a),winds=kind==='wind';
+        let seen=0,lost=0,ready=0;
+        fresh(-8*x,-8*z,{t:9}); view(90);
+        for(let i=0;i<(winds?192:150);i++) {
+          const d=winds?Math.max(4,20-7*i/60):20-7*i/60,wind=winds && i>=138;
+          scene(-8*x,-8*z,{t:9},kind==='shot'?[]:[[winds?'susi':kind,x*d,z*d,
+            wind?{st:'wind',t:(192-i)/60,t0:.9}:{st:'chase'}]]);
+          const h=game.heroes[0];
+          if(kind==='shot') game.shots=[{x:h.x+x*d,z:h.z+z*d,dx:-x,dz:-z,v:6.5,t:3}];
+          const danger=kind==='shot'?game.shots[0]:game.foes[1];
+          view(); const now=shows(danger);
+          // The same moment again as v53 showed it.
+          plain();
+          if(shows(danger)) { seen++; ready+=wind; if(!now) lost++; }
+        }
+        if(winds && ready<54) throw Error('no wind-up in view '+[i,ready]);
+        out.push([kind,i,seen,lost]);
+      }
+      return out;
+    }""")
+    assert all(seen > 20 and not lost for _, _, seen, lost in got), got
+    assert not page.errors
+
+
+@pytest.mark.parametrize("width,height", [(360,740),(360,640)])
+def test_v54_view_widens_for_an_elk_stunned_far_away(page, width, height):
+    fight54(page, width, height)
+    got = page.evaluate("""()=>{
+      const out=[], mid=()=>{const b=elkAt();return !!b && FightFrame.shown(b.x,b.y,0,0)};
+      for(const r of [11,15,18]) for(let i=0;i<8;i++) {
+        const a=i*TAU/8;
+        fresh(Math.sin(a)*r,Math.cos(a)*r); view(1);
+        let seen=0,most=1,last=FightFrame.wide;
+        for(let n=0;n<144;n++) {
+          view(); seen+=mid();
+          if(Math.abs(FightFrame.wide/last-1)>.045) throw Error('zoom jump');
+          last=FightFrame.wide; most=Math.max(most,last);
+          if(!heroClear()) throw Error('hero hidden '+[r,i,n]);
+        }
+        const marked=!!FightView.markers(game.heroes[0],game.foes[0]).icon;
+        // Back to the usual size once the elk stands near again.
+        scene(3,-3,{st:'chase'}); view(300);
+        out.push({r,i,marked,seen:+(seen/60).toFixed(2),most:+most.toFixed(2),after:FightFrame.wide});
+      }
+      return out;
+    }""")
+    assert all(g["after"] == 1 for g in got), got
+    assert all(g["most"] <= 1.5 for g in got), got
+    assert all(g["marked"] for g in got), got
+    late = [(g["r"], g["i"], g["seen"]) for g in got if g["seen"] <= 1]
+    assert not [g for g in late if g[0] < 18], late
+    # Eighteen metres straight up or to the side is the phone's limit: the antlers point the way.
+    assert len(late) <= 3, late
+    assert not page.errors
+
+
+@pytest.mark.parametrize("width,height", [(360,740),(740,360)])
+def test_v54_wider_view_stays_on_the_built_map(page, width, height):
+    fight54(page, width, height)
+    assert page.evaluate("""()=>{
+      const side=12*CELL,over=new Map();
+      // The hero stands in each corner of a map block; the elk lies far off, every way.
+      const x0=Math.floor(mid(8)/side)*side,z0=Math.floor(mid(-65)/side)*side;
+      for(const [u,v] of [[.02,.02],[.98,.02],[.02,.98],[.98,.98]]) {
+        put(x0+u*side,z0+v*side);
+        for(let i=0;i<8;i++) {
+          const a=i*TAU/8;
+          fresh(Math.sin(a)*17,Math.cos(a)*17); view(144);
+          for(let k=0;k<=60;k++) for(const [x,z] of [[-1+k/20,-1],[-1+k/20,2],[-1,-1+k/20],[2,-1+k/20]]) {
+            const p=G3D.project(x0+x*side,0,z0+z*side);
+            if(p && p[0]>0 && p[0]<W && p[1]>0 && p[1]<H) {
+              const at=[u,v,i].join(),deep=Math.min(p[0],W-p[0],p[1],H-p[1]);
+              over.set(at,Math.max(over.get(at)||0,Math.round(deep)));
+            }
+          }
+        }
+      }
+      return [...over].map(String);
+    }""") == []
+    assert not page.errors
+
+
+def test_v54_view_comes_back_without_a_jump(page):
+    fight54(page)
+    page.evaluate("""()=>{
+      const away=()=>{fresh(-7,-5);const l=view(90);if(Math.hypot(l.x,l.z)<1) throw Error('no lean');return l};
+      const home=(name,change)=>{
+        let last=away(); change();
+        for(let i=0;i<240;i++) {
+          const l=view();
+          if(Math.hypot(l.x-last.x,l.z-last.z)>6/60+.001) throw Error('jump '+name);
+          last=l;
+        }
+        if(Math.hypot(last.x,last.z)>.05) throw Error('stuck '+name);
+      };
+      home('asleep',()=>{game.foes[0].awake=false});
+      home('gone',()=>{game.foes=[]});
+      home('walks home',()=>{game.foes[0].st='home'});
+      home('hero down',()=>{game.down=true}); game.down=false;
+      // A lost link holds the picture still.
+      const held=away(); $('network').hidden=false;
+      const l=view(60); $('network').hidden=true;
+      if(Math.hypot(l.x-held.x,l.z-held.z)>.001) throw Error('moves without a link');
+      // A new place starts from the hero.
+      away(); fresh(0,0); game.foes=[];
+      const first=view(1);
+      if(first.x || first.z) throw Error('old lean in a new place');
+    }""")
+    page.evaluate("fresh(-7,-5);view(90)")
+    page.set_viewport_size(dict(width=740,height=360))
+    assert page.evaluate("()=>{resize();view(90);return heroClear() && !!FightView.markers(game.heroes[0],game.foes[0]).icon}")
+    assert not page.errors
+
+
+@pytest.mark.parametrize("width,height", [(360,740),(360,640),(740,360)])
+def test_v54_elk_strip(page, width, height):
+    fight54(page, width, height)
+    page.evaluate("""()=>{
+      const name='Hiiden hirvi',has=w=>drawn().words.includes(w);
+      // Nothing before this elk has been in the picture.
+      fresh(0,-30,{st:'walk',life:31}); view(30);
+      if(has(name)) throw Error('strip before first sight');
+      fresh(-3,-4,{st:'wind',t:.6,life:31}); view(60);
+      if(!has(name)) throw Error('no strip');
+      if(!has('Ohjaa kohti puuta')) throw Error('no help');
+      // Health stays green in the stun, and the seeds follow its time.
+      const seeds=t=>{
+        fresh(-3,-4,{t}); view(60); game.stunReceived=performance.now();
+        return drawn().colours.filter(c=>c==='#ffda55').length;
+      };
+      const [full,half,last]=[2.4,1.19,.3].map(seeds);
+      if(!(full>half && half>last)) throw Error('seeds '+[full,half,last]);
+      // They keep one place when "Lyö nyt!" comes and goes.
+      const first=strike=>{
+        const xs=[],arc=cx.arc,hit=WorldLink.elkHit;
+        WorldLink.elkHit=()=>strike;
+        fresh(-3,-4); view(60); game.stunReceived=performance.now();
+        cx.arc=function(x,y,r,...a){if(r===4) xs.push(x);return arc.call(this,x,y,r,...a)};
+        try {paint()} finally {cx.arc=arc;WorldLink.elkHit=hit}
+        return [Math.min(...xs),has('Lyö nyt!')];
+      };
+      if(first(true)[0]!==first(false)[0]) throw Error('seeds jump');
+      fresh(-3,-4,{hp:40}); view(60);
+      const {words,colours}=drawn();
+      if(!words.includes(name) || !colours.includes('#58c98f') || colours.includes('#ffd45a') && colours.filter(c=>c==='#ffd45a').length>1)
+        throw Error('health colour '+colours);
+      // The strip keeps off every button, whichever of them are showing.
+      for(const shown of [[],['quick'],['quick','camp'],['village']]) {
+        const all=['camp','quick','village'],old=all.map(id=>$(id).hidden);
+        all.forEach(id=>$(id).hidden=!shown.includes(id));
+        const s=stripSpace(),box=[s.x-6,s.y-1,s.x+s.w+6,s.y+45];
+        for(const b of document.querySelectorAll('button')) {
+          const r=b.getBoundingClientRect();
+          if(r.width && getComputedStyle(b).visibility!=='hidden' &&
+             box[0]<r.right && box[2]>r.left && box[1]<r.bottom && box[3]>r.top)
+            throw Error('covers '+b.id+' with '+shown);
+        }
+        if(box[0]<0 || box[2]>W || box[3]>FightFrame.top() && !LAND) throw Error('out '+box);
+        all.forEach((id,i)=>$(id).hidden=old[i]);
+      }
+    }""")
+    assert not page.errors
+
+
+@pytest.mark.parametrize("width,height", [(360,740),(360,640),(740,360)])
+def test_v54_elk_name_stays_off_a_visible_elk(page, width, height):
+    fight54(page, width, height)
+    got = page.evaluate("""()=>{
+      const out=[];
+      for(const st of ['stun','walk']) for(const r of [3,6,9,12,15]) for(let i=0;i<16;i++) {
+        const a=i*TAU/16;
+        fresh(Math.sin(a)*r,Math.cos(a)*r,{st}); view(60);
+        const b=elkAt(),m=FightView.markers(game.heroes[0],game.foes[0]).icon;
+        const seen=!!b && FightFrame.shown(b.x,b.y,0,0);
+        out.push({st,r,i,seen,icon:!!m,over:seen && !!m?.pinned &&
+          Math.abs(m.x-b.x)<b.w+m.r && Math.abs(m.y-b.y)<b.h+27});
+      }
+      return out;
+    }""")
+    assert not [g for g in got if g["over"]]
+    # Out of sight the name still shows the way, and in sight an awake elk has no sign.
+    assert all(g["icon"] for g in got if not g["seen"]), [g for g in got if not g["seen"] and not g["icon"]]
+    assert not [g for g in got if g["seen"] and g["st"] == "walk" and g["icon"]]
+    assert {g["seen"] for g in got} == {True, False}
+    assert not page.errors
+
+
+@pytest.mark.parametrize("width,height", [(360,740),(360,640),(740,360)])
+def test_v54_signs_rest_while_the_elk_is_at_the_edge(page, width, height):
+    fight54(page, width, height)
+    got = page.evaluate("""()=>{
+      const real=G3D.elkBounds,fill=cx.fillText,out=[]; let at,heights=[];
+      cx.fillText=function(t,...a){ if(t==='Koe') heights.push(Math.round(cx.getTransform().f/DPR+a[1])); return fill.call(this,t,...a); };
+      try {
+        for(const st of ['chase','stun']) for(const start of [6,-6]) {
+          fresh(-6,0,{st}); view(60); say('Koe',9);
+          // The elk's middle trembles over the left edge of the clear area.
+          G3D.elkBounds=()=>({x:SAFE.l+at,y:.5*H,w:30,h:30});
+          const icons=[]; heights=[];
+          for(let i=0;i<20;i++) {
+            at=i%2?start:-start; paint();
+            icons.push(!!FightView.markers(game.heroes[0],game.foes[0]).icon);
+          }
+          at=60; paint();
+          const back=!!FightView.markers(game.heroes[0],game.foes[0]).icon;
+          G3D.elkBounds=real;
+          out.push({st,start,back,heights:[...new Set(heights)],changes:icons.filter((v,i)=>i && v!==icons[i-1]).length});
+        }
+      } finally { G3D.elkBounds=real; cx.fillText=fill; }
+      return out;
+    }""")
+    # A message that is up keeps its place, and the antlers do not blink.
+    assert all(len(g["heights"]) == 1 for g in got), got
+    assert all(g["changes"] <= 1 for g in got), got
+    assert not [g for g in got if g["st"] == "chase" and g["back"]], got
+    assert not page.errors
+
+
+def test_v54_first_danger_stands_out(page):
+    fight54(page)
+    page.evaluate("""()=>{
+      const h=()=>game.heroes[0],by=id=>game.foes.find(f=>f.life===id);
+      const wolf=(a,b,t)=>['susi',a,b,{st:'wind',t,t0:.9}];
+      const places=()=>[7,20,21].map(id=>by(id)&&FightFrame.place(by(id)));
+      const check=(name,want)=>{
+        const got=JSON.stringify(places());
+        if(got!==JSON.stringify(want)) throw Error(name+' '+got);
+      };
+      const marks=()=>FightView.markers(h(),by(7)).marks.filter(m=>!m.star);
+      const elk={st:'wind',t:.8,t0:1};
+      fresh(-3,-5,elk,[wolf(3,-3,.2),wolf(4,2,.7)]); view(60);
+      check('wolf first',[-1,1,-1]);
+      if(FightFrame.strength(by(20),.3)<.42 || Math.abs(FightFrame.strength(by(7),.3)-.18)>.001) throw Error('strength');
+      const m=marks();
+      if(m.length!==3 || m.filter(a=>!a.later).length!==1) throw Error('markers '+JSON.stringify(m));
+      // The tree target and the dodge arrows are as quiet as their charge is.
+      const cues=()=>{
+        const got={},fillText=cx.fillText,stroke=cx.stroke;
+        cx.fillText=function(t,...a){if(t==='◎') got.target=cx.globalAlpha;return fillText.call(this,t,...a)};
+        // Width 5 is the arrows; the ring around the dodge button is thinner.
+        cx.stroke=function(...a){if(cx.strokeStyle==='#76efff' && cx.lineWidth===5) got.arrows=cx.globalAlpha;return stroke.apply(this,a)};
+        try {paint()} finally {cx.fillText=fillText;cx.stroke=stroke}
+        return got;
+      };
+      const locked=()=>{const {x,z}=h();return {...elk,lane:{x:x+1,z:z+2,tree:{x:x+1,z:z+2}}}};
+      const cue=(name,want)=>{
+        const got=cues();
+        if(got.target!==want || got.arrows!==want) throw Error(name+' '+JSON.stringify(got));
+        if(cx.globalAlpha!==1) throw Error('left faint');
+      };
+      fresh(-3,-5,locked(),[wolf(3,-3,.2)]); view(60); check('wolf, then charge',[-1,1,null]);
+      cue('quiet cues',.5);
+      by(20).st='rest'; view(); cue('charge alone',1);
+      fresh(-3,-5,{...locked(),t:.1},[wolf(3,-3,.7)]); view(60); check('charge, then wolf',[1,-1,null]);
+      cue('charge first',1);
+      fresh(-3,-5,elk,[wolf(3,-3,.2),wolf(4,2,.7)]); view(60);
+      // The first one gives up: the next takes its place at once.
+      by(20).st='rest'; view(); check('next',[-1,0,1]);
+      if(marks().length!==2) throw Error('lost marker');
+      fresh(-3,-5,{...elk,t:.1},[wolf(3,-3,.7),wolf(4,2,.8)]); view(60);
+      check('elk first',[1,-1,-1]);
+      // Equal moments are equally strong, and one danger alone looks as before.
+      fresh(-9,0,{st:'stun'},[wolf(3,0,.4),wolf(-3,0,.4)]); view(60);
+      check('together',[0,1,1]);
+      fresh(-3,-5,elk); view(60); check('alone',[0,null,null]);
+      if(FightFrame.strength(by(7),.3)!==.3) throw Error('alone changed');
+      // Without an elk the wolves look as before.
+      fresh(-3,-5,{awake:false},[wolf(3,-3,.2),wolf(4,2,.7)]); view(60);
+      check('no elk',[0,0,0]);
+    }""")
+    assert not page.errors
+
+
+def test_v54_name_waits_until_the_elk_is_gone(page):
+    fight54(page)
+    got = page.evaluate("""()=>{
+      const out=[];
+      for(const [dx,dz] of [[-3,-4],[0,-14]]) {
+        IlpoScene.reset?.();
+        fresh(dx,dz); view(60); paint();
+        const s=structuredClone(sim.snapshot(player)),f=game.foes[0],h=game.heroes[0];
+        s.save.sword=s.save.fire=s.save.open=true; s.save.story.step=Q.ILPO;
+        Object.assign(s.hero,{x:h.x,z:h.z}); s.hero.path.elkName=true;
+        WorldLink.receive(structuredClone({...s,foes:[],shots:[],age:undefined,
+          fx:[['fell',f.x,f.z,'hirvi',f.life],['name',f.x,f.z]]}));
+        const run={with:0,name:0,arrow:0,off:0,first:-1,gone:-1};
+        for(let i=0;i<240 && $('card').hidden;i++) {
+          IlpoScene.frame(1/30); view(1,1/30);
+          const body=!!G3D.elkFall(),{words}=drawn(),name=words.includes('Ilpo');
+          if(!body && run.gone<0) run.gone=i;
+          if(name) { run.name++; if(run.first<0) run.first=i; if(body) run.with++; }
+          if((body || name) && lastStoryArrow) run.arrow++;
+        }
+        run.card=!$('card').hidden;
+        out.push(run);
+        $('card').hidden=true; mode='play';
+      }
+      return out;
+    }""")
+    for run in got:
+        assert run["name"] >= 25 and not run["arrow"] and run["card"], got
+    assert not got[0]["with"] and got[0]["first"] >= got[0]["gone"] > 0, got
+    assert not page.errors
+
+
+def test_v54_fight_builds_each_map_block_once(page):
+    # The far end of a charge lies outside the nine drawn blocks. Building it
+    # again for every picture cost a slow phone frames.
+    fight54(page)
+    assert page.evaluate("""() => {
+      const h=game.heroes[0];
+      fresh(-3,-4); view(3);
+      const far=Land.block(Math.floor(h.x/CELL),Math.floor(h.z/CELL)-26);
+      if(Land.around(h).includes(far)) throw Error('not far');
+      const kept=Land.get(far);
+      view(5);
+      const same=Land.get(far)===kept;
+      Land.trim(new Set(Land.around(h)));
+      return same && !Land.cache.has(far);
+    }""")
+
+
+def test_v54_fight_draws_before_the_3d_part_has_loaded(site, context):
+    # A thumb can press start while a slow phone is still loading three.js.
+    page = open_game(site, context)
+    page.add_init_script("Object.defineProperty(window,'THREE_LIB',{get:()=>new Promise(()=>{}),set() {}})")
+    page.reload()
+    start(page)
+    page.evaluate(V54_SCENE)
+    assert page.evaluate("() => {fresh(-3,-4); paint(3); game.foes=[]; paint(3); return !G3D.ready}")
+    assert not page.errors
+    page.close()
