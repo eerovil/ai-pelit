@@ -13,11 +13,11 @@ it here only when every task needs it, in a line or two, and take something out 
 
 ## Read first
 
-- A new game or version: [docs/making-games.md](docs/making-games.md), how to make a game play
-  well (controls, difficulty, saves, layout, tests), including
-  [how to have Astra watch a film of the game](docs/making-games.md#having-astra-watch-a-film-of-the-game).
-  A new phone surprise gets one line in its
-  "Phone gotchas", in the same pull request (#181).
+- A new game, or a change to how one plays: [docs/game-design.md](docs/game-design.md), what makes
+  it good. What Eero's polish teaches for other games too: a row in
+  [docs/lessons.md](docs/lessons.md), same pull request (#1044).
+- A new game or version: [docs/making-games.md](docs/making-games.md), how to build it (controls,
+  saves, tests, a film for Astra). A new phone surprise: a line in its "Phone gotchas" (#181).
 - A new game, a new version or a "Palautteet" issue: [docs/agents/requests.md](docs/agents/requests.md).
 - Before a game's first push: [docs/agents/rules.md](docs/agents/rules.md), the rules below in full.
 - Before the first test run, before `gh pr ready`, on a failing test, after a review or a merge,
