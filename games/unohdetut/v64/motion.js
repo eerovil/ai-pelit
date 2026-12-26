@@ -74,11 +74,12 @@ function animalStep(u,f,wind,gone,dt,mix,gallop,dazed,land) {
   const sway=Math.sin(u.walk)*u.pace;
   const nod=gallop?Math.sin(u.bound-.7):Math.sin(2*u.walk-.7)*u.pace;
   const head=u.neck.rotation;
-  const dip=elk?(lock?.61:dazed?.41*dazed:.32*wind):.24*wind+.23*land;
+  const fall=wolf?u.stumble||0:0, side=f.x0>f.z0?1:-1;
+  const dip=elk?(lock?.61:dazed?.41*dazed:.32*wind):.24*wind+.23*land+.42*fall;
   head.x+=(dip+.13*nod-head.x)*mix;
   head.y+=(-.16*sway-head.y)*mix;
   head.z+=(-.09*sway-head.z)*mix;
-  if(!elk) u.body.rotation.z+=(.12*sway-u.body.rotation.z)*mix;
+  if(!elk) u.body.rotation.z+=(.12*sway+side*fall*(.5+.1*Math.sin(f.t*21))-u.body.rotation.z)*mix;
   for(let i=0;i<u.legs.length;i++) {
     const leg=u.legs[i];
     const front=i<2, knee=leg.userData.knee;
@@ -89,7 +90,8 @@ function animalStep(u,f,wind,gone,dt,mix,gallop,dazed,land) {
     const reach=wolf && gallop?(front?-.35:.28):0;
     const fold=knee?.72*dazed:0;
     const launch=wolf && gallop && leapTime(f)-f.t<.11;
-    const swing=launch?(front?-1.12:1):leg.userData.swing+.38*bend+tuck+plant+reach-fold;
+    const swing=launch?(front?-1.12:1):leg.userData.swing+.38*bend+tuck+plant+reach-fold+
+      fall*(front?((i?1:-1)===side?.95:-.55):.3);
     leg.rotation.x+=(swing-leg.rotation.x)*mix;
     if(knee) knee.rotation.x+=(2*fold-knee.rotation.x)*mix;
     const height=(elk?1.6:.5)-(elk?.27:.14)*wind-(front?.14:.05)*land;
