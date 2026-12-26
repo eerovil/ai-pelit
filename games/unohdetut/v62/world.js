@@ -690,4 +690,4 @@ function unpack(s) {
 }
 
 // The Worker imports these classic scripts as modules.
-if (typeof window === 'undefined') Object.assign(globalThis, { contactAt, foeLane, foeWalls, ramFoe, fits, solidAt, hpAt, dmgAt, xpFor, cellsOf, restAt, clamp, mid, HERO, KIND, newGame, enter, newFoe, walk, heroWalk, rnd, stepHero, stepShots, hurtHero, nearThings, pack, unpack, spotNear, gain });
+if (typeof window === 'undefined') Object.assign(globalThis, { contactAt, foeLane, foeWalls, ramFoe, fits, solidAt, solidCell, letterAt, hpAt, dmgAt, xpFor, cellsOf, restAt, clamp, mid, HERO, KIND, newGame, enter, newFoe, walk, heroWalk, rnd, stepHero, stepShots, hurtHero, nearThings, pack, unpack, spotNear, gain });
