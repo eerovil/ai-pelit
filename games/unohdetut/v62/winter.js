@@ -169,6 +169,9 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
           sample(cam,r*Math.cos(a),0,-r*Math.sin(a),o.matrixWorld);
         }
       }
+    } else if(o.userData.sweep!==undefined) {
+      const length=o.userData.sweep+1.6, rows=Math.ceil(length/.4);
+      for(let j=0;j<=rows;j++) for(let i=-2;i<=2;i++) sample(cam,i*.42,0,j/rows*length-.8,o.matrixWorld);
     } else {
       const rows=Math.ceil(o.scale.z/.4);
       for(let j=0;j<=rows;j++) for(let i=-2;i<=2;i++)

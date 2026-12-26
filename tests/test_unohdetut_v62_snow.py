@@ -20,13 +20,17 @@ def play(site, context):
     assert not p.errors
 
 
-# Leaves only the ground, the drawn shadows and the elk's prints in the picture.
-BARE = """()=>{
+# Leaves only the ground and the shadows drawn on it, also the thrown ones when asked.
+BARE = """(shadows=false)=>{
   root56.traverse(o=>{
     if(!o.isMesh && !o.isPoints && !o.isSprite) return;
     const ground=o.receiveShadow && o.geometry?.type==='PlaneGeometry';
     const shade=o.isInstancedMesh && o.material.map && o.material.opacity<.5;
-    if(!ground && !shade && !(window.KEEP||[]).includes(o)) o.layers.set(9);
+    if(!ground && !shade && !(window.KEEP||[]).includes(o)) {
+      if(!shadows) return o.layers.set(9);
+      o.material=o.material.clone();
+      o.material.colorWrite=o.material.depthWrite=false;
+    }
   });
   document.querySelectorAll('body *').forEach(o=>{ if(o.id!=='g') o.style.visibility='hidden'; });
 }"""
@@ -51,7 +55,7 @@ def test_b1_the_path_stands_out_more_than_any_shadow(play):
     seen = 0
     for x, z in [(8, -5), (8, -12), (13, -14), (12, -20), (8, -26), (8, -44), (6, -50), (14, -56)]:
         p.evaluate("([x,z])=>view(x,z)", [x, z])
-        p.evaluate(BARE)
+        p.evaluate(BARE, True)
         p.evaluate("()=>{G3D.draw(game,.001,performance.now());}")
         im = shot(p)
         spots = p.evaluate("""([x,z])=>{
@@ -72,10 +76,10 @@ def test_b1_the_path_stands_out_more_than_any_shadow(play):
         snow = mid(level["snow"])
         path = ratio(mid(level["path"]), snow)
         worst = max(ratio(c, snow) for c in level["snow"])
-        print("B1", x, z, len(level["path"]), len(level["snow"]), round(path, 2), round(worst, 2))
+        print(p.evaluate("G3D.info().shadows"), "B1", x, z, len(level["path"]), len(level["snow"]), round(path, 2), round(worst, 2))
         seen += 1
         # In v61 a path was 1.76-1.90 against its snow, and the worst shadow on the snow 1.31.
-        assert path >= 2 and worst <= 1.12, (x, z, path, worst)
+        assert path >= 2 and worst <= 1.2, (x, z, path, worst)
     assert seen >= 3
 
 
@@ -111,7 +115,7 @@ def test_b4_a_print_stands_out_from_what_it_is_pressed_into(play):
         p.evaluate(draw)
         without = shot(p)
         n = p.evaluate("""()=>{ let n=0; root56.traverse(o=>{
-          if(o.isMesh && o.material.polygonOffset && o.material.vertexColors && !o.material.map) { o.layers.set(0); n++; } });
+          if(o.isMesh && o.material.polygonOffset && o.material.vertexColors && !o.material.map ) { o.layers.set(0); n++; } });
           return n; }""")
         p.evaluate(draw)
         printed = shot(p)

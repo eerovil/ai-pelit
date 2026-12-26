@@ -171,10 +171,10 @@ const FightView=(()=>{
       const x=foot[0]+dx*k,y=Math.max(upper,foot[1]+dy*k);
       const blocks=covering(sx,sy,old?.covered?48:40);
       const covered=!!blocks.length;
-      if(!covered && f.st!=='wind') continue;
-      // The charge in sight has its lane and the ways to step. An arrow inside the lane
-      // pointed back at the elk and read as the way it runs.
-      if(!covered && f.kind==='hirvi' && f.move==='charge' && FightFrame.shown(sx,sy,14,14)) continue;
+      // The arrow says one thing: there is an attacker you cannot see, that way. One in plain
+      // sight has its own mark on the snow.
+      const low=sx>14 && sx<W-14 && sy>FightFrame.bottom()-14 && sy<H-14;
+      if(!covered && (low || FightFrame.shown(sx,sy,14,14))) continue;
       if(!covered) blocks.push(...covering(x,y,old?56:48));
       pending.push({id,x,y,sx,sy,blocks,covered,old,place:FightFrame.place(f)});
     }

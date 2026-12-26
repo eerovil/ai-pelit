@@ -619,10 +619,12 @@ function elkLesson(f,h) {
       // Not into a tree, and not into the way of another who strikes at the same time.
       const open=[-1,1].filter(sign=>{
         const at={x:h.x-f.dz*sign*2.2,z:h.z+f.dx*sign*2.2};
-        return !solidAt(game,at.x,at.z) && !solidAt(game,(at.x+h.x)/2,(at.z+h.z)/2) &&
+        const seen=G3D.project(at.x,1,at.z);
+        return seen && seen[0]>12 && seen[0]<W-12 && seen[1]>12 && seen[1]<H-12 &&
+          !solidAt(game,at.x,at.z) && !solidAt(game,(at.x+h.x)/2,(at.z+h.z)/2) &&
           !game.foes.some(o=>o!==f && o.hp>0 && o.awake && (o.st==='wind' || o.st==='act') && (FightFrame.landing(game,o,at)??9)<1.2);
       });
-      for(const sign of open.length?open:[-1,1]) {
+      for(const sign of open) {
         cx.moveTo(sign*42,0); cx.lineTo(sign*64,0);
         cx.moveTo(sign*55,-9); cx.lineTo(sign*64,0); cx.lineTo(sign*55,9);
       }

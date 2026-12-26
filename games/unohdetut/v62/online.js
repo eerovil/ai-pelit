@@ -429,6 +429,8 @@ const WorldLink = (() => {
     // Only two news in a row can show what a friend's sword did.
     if(!change && synced && received-heard<350 && !document.hidden) game.fx.push(...Touch.unseen(aim,game));
     heard=received;
+    // Before the picture smooths where the wolf stands.
+    for(const f of game.foes) if(f.kind==='susi' && (f.st==='wind' || f.st==='act')) f.end=leapEnd(game,f);
     aim=game.foes.map(f=>({...f}));
     const reset=change || s.down || s.fx.some(f=>f[0]==='wake');
     if (reset) game.fx=game.fx.filter(([k,,,id])=>!['dodge','swing','cast'].includes(k) || !cues.has(id));
