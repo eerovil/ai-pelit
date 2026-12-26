@@ -238,7 +238,8 @@ def test_a5d_the_task_covers_neither_the_tracks_nor_the_hero(page, width, height
     got = page.evaluate("""()=>{ const out={spots:0,ahead:0,bad:[]}; Satchel.introduced();
       for(const route of ElkTrail.routes) for(const d of [2,8,16,24,34]) { const s=route.find(s=>s.d+s.len>=d); if(!s) continue; const t=d-s.d, x=s.x+t*s.dx, z=s.z+t*s.dz;
         put(x,z,{save:{sword:true,fire:true,open:true},step:Q.HIRVI,hero:{a:Math.atan2(s.dx,s.dz)}}); stick=null; note=null;
-        for(let i=0;i<70;i++) { game.heroes[0].path.danger=false; msgT=0; note=null; run(1,.1); }
+        // Stands until the view has settled and the task is on the screen: told at once, or again after a while (4 s shown, 5 s away).
+        for(let i=0;i<140 && (i<40 || $('tasks').hidden || $('tasks').classList.contains('slim'));i++) { game.heroes[0].path.danger=false; msgT=0; note=null; run(1,.1); }
         const span=$('tasks').querySelector('span'), r=span.getBoundingClientRect(); if(!r.width || $('tasks').classList.contains('slim')) { out.bad.push(['hidden',d]); continue; }
         out.spots++; const over=(x,y,m=0)=>x>r.left-m && x<r.right+m && y>r.top-m && y<r.bottom+m;
         if(r.left<0 || r.right>W || r.top<0 || r.bottom>H) out.bad.push(['out',d,r.top,r.bottom]);
