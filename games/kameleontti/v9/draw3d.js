@@ -1,5 +1,5 @@
 'use strict';
-// Kameleontti v8 (#713, #971, #1033): the house and the players in 3D on the WebGL canvas #g, under the 2D canvas #c.
+// Kameleontti v9 (#713, #971, #1033, #1040): the house and the players in 3D on the WebGL canvas #g, under the 2D canvas #c.
 // It only reads the world. Everything is lit by the same plain light and no edge glow or sky light is
 // added (tier 3 of lib/grafiikka): a body painted like the wall must look like the wall.
 window.G3D = { failed: false, draw() {}, resize() {}, ray() { return null; }, project() { return null; }, puff() {}, tracer() {}, eye() { return [0, 2, 0]; } };
@@ -182,10 +182,24 @@ window.THREE_LIB.then(T => {
   G3D.ray = (x, y) => { cam.updateMatrixWorld(); V.set(x / el.clientWidth * 2 - 1, 1 - y / el.clientHeight * 2, 0.5).unproject(cam).sub(P.setFromMatrixPosition(cam.matrixWorld)).normalize(); return { o: P.toArray(), d: V.toArray() }; };
   G3D.project = (x, y, z) => { V.set(x, y, z).applyMatrix4(cam.matrixWorldInverse); if (V.z > -cam.near) return null; V.applyMatrix4(cam.projectionMatrix); return Math.abs(V.x) > 1 ? null : [(V.x + 1) / 2 * el.clientWidth, (1 - V.y) / 2 * el.clientHeight]; };
   G3D.resize();
-  // Somebody between a hider's camera and the hider itself is left out: while everyone hides all the way, in the hunt only right at the camera.
-  function blocks(w, k, p) {
+  const REACH = 1.3, GHOST = 0.3;
+  // While everyone hides, somebody at the camera, in front of the hider or close by is see-through, and the hider is painted over them:
+  // players walk through each other, and a seeker is twice as big with arms that reach far (#1040).
+  function inWay(k, p) {
     const x = p.dx - cam.position.x, z = p.dz - cam.position.z, kx = k.dx - cam.position.x, kz = k.dz - cam.position.z, l = Math.hypot(kx, kz) || 1, on = (x * kx + z * kz) / l;
-    return Math.hypot(x, z) < 0.8 || (w.phase === 'hide' && on > 0 && on < l - 0.3 && Math.abs(x * kz - z * kx) / l < 0.8);
+    return on > -REACH && on < l + REACH && Math.abs(x * kz - z * kx) / l < REACH;
+  }
+  // A player's own materials, or copies of them: 'top' is drawn after every see-through one, a number is how solid a see-through one is.
+  function wear(u, how) {
+    if (u.how === how) return;
+    const kind = how === 1 ? 'own' : how === 'top' ? 'top' : 'ghost'; u.how = how;
+    u.g.traverse(m => {
+      if (!m.isMesh) return;
+      const w = m.userData.wear || (m.userData.wear = { own: m.material });
+      if (!w[kind]) { w[kind] = w.own.clone(); w[kind].transparent = true; w[kind].depthWrite = kind === 'top'; }
+      if (kind === 'ghost') w.ghost.opacity = how;
+      m.material = w[kind]; m.renderOrder = kind === 'top' ? 1 : 0;
+    });
   }
   // view: { k: who looks, yaw, pitch, near: the paint view, zoom: how close in it, fly: where a watching hider's eye is }, or null for the menu's turning map.
   G3D.draw = (w, view, clock) => {
@@ -205,12 +219,20 @@ window.THREE_LIB.then(T => {
       if (view.near) { const vw = el.clientWidth, vh = el.clientHeight, z = view.zoom; cam.setViewOffset(vw * z.s, vh * z.s, vw * (((LAND ? 0.12 : 0) + z.x) * z.s - 0.5), vh * (((LAND ? 0 : 0.085) + z.y) * z.s - 0.5), vw, vh); }
     } else { const a = 0.5 + Math.sin(clock * 0.1) * 0.7; cam.position.set(Math.sin(a) * 14, 14, Math.cos(a) * 14 + 1); cam.lookAt(0, -1.5, 0); }
     if (!(k && !first && !eye && view.near) && cam.view && cam.view.enabled) cam.clearViewOffset();
+    let ghosts = false;
     for (const p of w.ks) {
       let u = people.get(p.id);
       if (u && u.look !== lookOf(p)) { drop(u); people.delete(p.id); u = null; }
       if (!u) { people.set(p.id, u = model(p)); shade = true; }
-      dress(u, p, dt); u.g.visible = p === k ? !first : !k || first || eye || !blocks(w, k, p);
+      dress(u, p, dt);
+      const behind = k && !first && !eye && p !== k;   // the camera is behind a hider, and this is somebody else
+      u.g.visible = p === k ? !first : !behind || w.phase === 'hide' || Math.hypot(p.dx - cam.position.x, p.dz - cam.position.z) >= 0.8;
+      if (p === k) continue;
+      const to = behind && w.phase === 'hide' && inWay(k, p) ? GHOST : 1;
+      u.solid = u.solid === undefined ? to : to < u.solid ? Math.max(to, u.solid - dt * 4) : Math.min(to, u.solid + dt * 4);
+      wear(u, u.solid); if (u.solid < 1) ghosts = true;
     }
+    if (k) wear(people.get(k.id), ghosts ? 'top' : 1);
     hand.visible = !!first; kick = Math.max(0, kick - dt * 7); mine.position.z = -0.42 + kick * 0.07; mine.rotation.x = -kick * 0.12;
     fly(dt);
     if (shade && sun.castShadow) { rd.shadowMap.needsUpdate = true; shade = false; }

@@ -1,5 +1,5 @@
 'use strict';
-// Kameleontti v8 (#713, #971, #1033): the white hider's body in plain numbers: its points, its poses and the paint
+// Kameleontti v9 (#713, #971, #1033, #1040): the white hider's body in plain numbers: its points, its poses and the paint
 // on it. Its front is -z. draw3d.js draws exactly these points, and a finger or a shot meets them too.
 // Paint is one colour per point (a number into the hider's own palette), so a painted body is a short
 // text that fits in a room message.

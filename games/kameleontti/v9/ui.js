@@ -1,5 +1,5 @@
 'use strict';
-// Kameleontti v8 (#713, #971, #1033): the fingers, the paint view, the menus, the saves, the sounds, the 2D layer
+// Kameleontti v9 (#713, #971, #1033, #1040): the fingers, the paint view, the menus, the saves, the sounds, the 2D layer
 // over the 3D picture and the main loop. Alone the phone runs the whole round; with friends net.js does.
 const c = document.getElementById('c'), cx = c.getContext('2d'), $ = id => document.getElementById(id);
 let W = 360, H = 640, DPR = 1, SAFE_T = 0, SAFE_B = 0, SAFE_L = 0, SAFE_R = 0, LAND = false, wasLand = null;
@@ -269,13 +269,12 @@ function showPicks() {
 }
 function showMenu() { mode = 'menu'; menuW = menuWorld(); world = me = result = null; painting = false; letGo(); hideAll(); $('menu').hidden = false; showPicks(); }
 const esc = s => String(s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
-const mmss = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
 function showEnd() {
   const r = result; mode = 'end'; painting = false; hideAll(); letGo(); $('end').hidden = false;
   $('endTitle').textContent = r.won ? 'Voitit!' : 'Hävisit';
-  $('endNote').textContent = r.side === 'etsii' ? 'Kaikki löydettiin' : 'Aika loppui – joku jäi piiloon';
   $('again').textContent = r.net ? 'Takaisin huoneeseen' : 'Uusi kierros'; $('toMenu').hidden = r.net;
-  const mine = net ? AiPelitRooms.me : 'me';
+  const mine = net ? AiPelitRooms.me : 'me', words = endWords(r.rows.find(o => o.id === mine), r.side, r.rows);
+  $('endWhy').textContent = words.why; $('endWhy').hidden = !words.why; $('endNote').textContent = words.round;
   $('endList').innerHTML = r.rows.map(o => `<li${o.id === mine ? ' class="me"' : ''}><span>${o.w ? '🏆 ' : ''}${o.id === mine ? 'Sinä' : esc(o.n)}${o.b ? ' 🤖' : ''}</span><b>${o.s ? '🔎 löysi ' + o.f : o.at < 0 ? 'Ei löytynyt!' : 'Löytyi ' + mmss(o.at) + (o.f ? ' · 🔎 ' + o.f : '')}</b></li>`).join('');
   sfx(r.won ? 'voitto' : 'tappio', 0.3);
 }

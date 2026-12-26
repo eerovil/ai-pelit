@@ -1,5 +1,5 @@
 'use strict';
-// Kameleontti v8 (#713, #971, #1033): the rules, with no drawing. White hiders paint themselves like the wall behind
+// Kameleontti v9 (#713, #971, #1033, #1040): the rules, with no drawing. White hiders paint themselves like the wall behind
 // them ("maalaus") or turn into a thing of the place ("esine", Prop hunt); then the seekers come with
 // a paint blaster. A hit hider becomes a seeker (Eero's choice), a miss takes 5 seconds off the clock.
 const STEP = 1 / 60;
@@ -32,6 +32,7 @@ function newWorld(seed, mode, who, round, seekers, place) {
   });
   return w;
 }
+const mmss = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
 const byId = (w, id) => w.ks.find(k => k.id === id);
 const hiders = w => w.ks.filter(k => k.role === 'piilo');
 const quarter = yaw => Math.round(yaw / (Math.PI / 2)) & 3;
@@ -186,6 +187,12 @@ function camo(w, k) {
 }
 
 // ---- The end: a hider wins by never being found, the first seekers by finding everyone ----
+// What the end says to the player of row o (null: only watched): why it ended so for them, and how the round went (#1040).
+function endWords(o, side, rows) {
+  const left = rows.filter(q => !q.s && q.at < 0).length;
+  return { why: !o || o.s ? '' : o.at < 0 ? 'Sinua ei löydetty!' : 'Sinut löydettiin ajassa ' + mmss(o.at),
+    round: side === 'etsii' ? 'Etsijät löysivät kaikki' : 'Aika loppui – ' + (left === 1 ? '1 piiloutuja' : left + ' piiloutujaa') + ' jäi löytymättä' };
+}
 const wonOf = (w, k) => k.first ? w.won === 'etsii' : k.foundAt === null;
 function resultOf(w) {
   const rank = k => k.first ? 1 : k.foundAt === null ? 0 : 2;

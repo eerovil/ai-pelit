@@ -12,7 +12,7 @@ import pytest
 from conftest import ROOT
 from test_rooms_lib import Relay
 
-URL = "games/kameleontti/v8/"
+URL = "games/kameleontti/v9/"
 QUIET = "() => { window.aiStep = () => ({ mx: 0, mz: 0 }); }"
 
 
@@ -249,8 +249,15 @@ def test_a_found_guest_becomes_a_seeker_who_finds_the_rest_and_all_see_one_resul
     assert [p.evaluate("result.won") for p in pages] == [True, False, False]
     assert [r["f"] for r in rows[0] if not r["b"]].count(1) == 2
     for p in pages:
+        # A found hider reads on every phone why it lost, on the end screen and in the room after it (#1040).
+        why = p.evaluate("(r => r.s ? '' : 'Sinut löydettiin ajassa ' + mmss(r.at))(result.rows.find(r => r.id === AiPelitRooms.me))")
+        assert bool(why) == (p is not host)
+        assert p.locator("#endWhy").inner_text() == why
+        assert p.locator("#endNote").inner_text() == "Etsijät löysivät kaikki"
         p.click("#again")
         p.wait_for_function("AiPelitRooms.inRoom && !net")
+        said = "Voitit! Etsijät löysivät kaikki" if p is host else why + " · Etsijät löysivät kaikki"
+        p.wait_for_function("t => document.body.innerText.includes(t)", arg=said)
         assert p.errors == []
 
 
