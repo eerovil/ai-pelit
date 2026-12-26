@@ -3296,6 +3296,8 @@ def test_elk_lesson_and_late_credit(site, context):
       G3D.draw(game,.016,performance.now());
       const labels=[],rings=[],fill=cx.fillText,stroke=cx.stroke;
       cx.fillText=function(s,...args){labels.push(s);return fill.call(this,s,...args)};
+      const image=cx.drawImage;
+      cx.drawImage=function(img,...args){labels.push(...img.words||[]);return image.call(this,img,...args)};
       cx.stroke=function(...args){if(this.strokeStyle!=='#ffda55' || this.lineWidth===4) rings.push(this.strokeStyle);return stroke.apply(this,args)};
       const scene=()=>{
         labels.length=rings.length=0;
@@ -3326,7 +3328,7 @@ def test_elk_lesson_and_late_credit(site, context):
         if(mode!=='play') throw Error('The wolf is still attacking');
         game.foes=[]; h.path.danger=false; update();
         return {wind,stun,bark,wolf,fall,down,mode,lines,story:game.seek===undefined};
-      } finally {cx.fillText=fill;cx.stroke=stroke}
+      } finally {cx.fillText=fill;cx.stroke=stroke;cx.drawImage=image}
     }""")
     assert "Väistä sivuun!" in result["wind"][0] and "#76efff" in result["wind"][1]
     assert "Hiiden hirvi" in result["stun"][0] and "Lyö nyt!" not in result["stun"][0] and "#ffda55" not in result["stun"][1]
@@ -5100,6 +5102,8 @@ def test_v53_stun_and_motion(page):
       if(!WorldLink.elkHit(game.foes[0])) throw Error('reachable elk');
       const labels=[],fill=cx.fillText;
       cx.fillText=function(s,...args){labels.push(s);return fill.call(this,s,...args)};
+      const image=cx.drawImage;
+      cx.drawImage=function(img,...args){labels.push(...img.words||[]);return image.call(this,img,...args)};
       const prompt=()=>{labels.length=0;draw();hud(.016,true);return labels.includes('Lyö nyt!')};
       try {
         if(prompt() || !prompt()) throw Error('two frames '+labels);
@@ -5107,7 +5111,7 @@ def test_v53_stun_and_motion(page):
         if(prompt()) throw Error('new stun');
         game.stunReceived-=3000;
         if(prompt()) throw Error('old stun');
-      } finally {cx.fillText=fill}
+      } finally {cx.fillText=fill;cx.drawImage=image}
       // A killing hit can arrive while the torso is still pitched forward.
       send([elk]);
       for(let i=0;i<30;i++) draw();
@@ -5477,6 +5481,16 @@ def test_v54_elk_strip(page, width, height):
       };
       const [full,half,last]=[2.4,1.19,.3].map(seeds);
       if(!(full>half && half>last)) throw Error('seeds '+[full,half,last]);
+      // They keep one place when "Lyö nyt!" comes and goes.
+      const first=strike=>{
+        const xs=[],arc=cx.arc,hit=WorldLink.elkHit;
+        WorldLink.elkHit=()=>strike;
+        fresh(-3,-4); view(60); game.stunReceived=performance.now();
+        cx.arc=function(x,y,r,...a){if(r===4) xs.push(x);return arc.call(this,x,y,r,...a)};
+        try {paint()} finally {cx.arc=arc;WorldLink.elkHit=hit}
+        return [Math.min(...xs),has('Lyö nyt!')];
+      };
+      if(first(true)[0]!==first(false)[0]) throw Error('seeds jump');
       fresh(-3,-4,{hp:40}); view(60);
       const {words,colours}=drawn();
       if(!words.includes(name) || !colours.includes('#58c98f') || colours.includes('#ffd45a') && colours.filter(c=>c==='#ffd45a').length>1)

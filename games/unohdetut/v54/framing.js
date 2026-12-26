@@ -3,7 +3,7 @@
 // and which danger lands first. Looks only: nothing here reaches the rules.
 const FightFrame=(()=>{
   const speed=6;
-  let lean={x:0,z:0}, wide=1, moving=false, order=new Map();
+  let lean={x:0,z:0}, wide=1, moving=false, order=new Map(), aim=null;
   // The boss strip owns the row above top() whether or not it is showing.
   const top=()=>SAFE.t+(LAND?56:116);
   const bottom=()=>.75*H;
@@ -80,8 +80,15 @@ const FightFrame=(()=>{
     wide+=(goal-wide)*(1-Math.exp(-(goal>wide?5:1.5)*dt));
     if(Math.abs(goal-wide)<.002) wide=goal;
   }
+  // The view eases towards its aim, so a new aim every second picture looks the
+  // same and costs a slow phone half. A new state or a jump gets a new one at once.
+  function aimed(elk) {
+    const old=aim; aim=null;
+    return old && old.id===(elk.life??elk) && old.st===elk.st && old.move===elk.move && !old.lane===!elk.lane &&
+      Math.hypot(elk.x-old.x,elk.z-old.z)<.5 && old;
+  }
   function follow(cam,g,h,elk,hold,reset,dt) {
-    if(reset) { lean.x=lean.z=0; wide=1; moving=false; return lean; }
+    if(reset) { lean.x=lean.z=0; wide=1; moving=false; aim=null; return lean; }
     if(hold) return lean;
     if(!elk) widen(null,0,0,dt);
     if(!elk && !lean.x && !lean.z) return lean;
@@ -93,6 +100,7 @@ const FightFrame=(()=>{
     const hard=[...others,...hero];
     const goal={x:0,z:0};
     if(elk) {
+      const old=aimed(elk);
       const fit=(pad,at)=>at.flatMap(p=>elkBody(elk,p)).flatMap(p=>limits(cam,lines,p,pad));
       const solve=(...at)=>{
         const o={...lean},body=fit(16,at),all=[...body,...hard];
@@ -109,10 +117,10 @@ const FightFrame=(()=>{
       };
       const crash=elk.lane?.wall && (elk.st==='wind' || elk.st==='act') && elk.lane;
       const rests=(...at)=>!moving && fit(4,at).every(l=>miss(l,lean)<=0);
-      let o={...lean},left=0;
+      let o=old?old.o:{...lean},left=old?old.left:0;
       // Go a little further than needed, then rest: small steps don't move the view.
       // A resting view is the usual one, and costs a slow phone next to nothing.
-      if(!(crash?rests(elk,crash):rests(elk))) {
+      if(!old && !(crash?rests(elk,crash):rests(elk))) {
         let ends=[elk]; [o,left]=solve(elk);
         // A locked charge into a tree: frame the crash too when both ends fit.
         if(crash) {
@@ -121,6 +129,7 @@ const FightFrame=(()=>{
         }
         if(crash && rests(...ends)) { o={...lean}; left=0; }
       }
+      if(!old) aim={id:elk.life??elk,st:elk.st,move:elk.move,lane:elk.lane,x:elk.x,z:elk.z,o,left};
       moving=Math.hypot(o.x-lean.x,o.z-lean.z)>.05;
       widen(elk,Math.hypot(elk.x-h.x,elk.z-h.z),left,dt);
       // Too far to fit: come back towards the hero, and the antlers point the way.

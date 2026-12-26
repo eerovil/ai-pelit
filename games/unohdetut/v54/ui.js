@@ -579,8 +579,9 @@ function bossStrip(f,h,{x,w,y},lesson,strike,dodge) {
   stripWords(x,y,w,elk?46:34,bossTitle(f,h),help,stun?'#ffda55':dodge?'#76efff':'#fff',stun && strike);
   bar(x+2,y+19,w-4,7,f.hp/f.maxHp,!elk && f.st==='stun'?'#ffd45a':'#58c98f');
   if(elk && stun) {
-    // Six gold seeds of 0.4 seconds. The health stays green beside them.
-    const left=FightView.remaining(f)/.4,start=middle+(strike?w*.24:0)-32.5;
+    // Six gold seeds of 0.4 seconds. The health stays green beside them, and they
+    // keep one place whether or not "Lyö nyt!" is there.
+    const left=FightView.remaining(f)/.4,start=middle+w*.24-32.5;
     for(let i=0;i<6;i++) {
       cx.beginPath(); cx.arc(start+i*13,y+37,4,0,TAU);
       cx.fillStyle='rgba(12,16,32,.8)'; cx.fill();
