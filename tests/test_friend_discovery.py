@@ -2,11 +2,13 @@
 import pytest
 
 from test_kaverit import now_iso
-from test_myrskysaari_v13_join import pilot
+from test_myrskysaari_v13_join import SOLO, pilot
 pytestmark = [pytest.mark.alone, pytest.mark.games("myrskysaari", "kameleontti")]
+# The versions whose solo rounds friends can watch now, so that a new version needs no change here.
+NOW = {slug: int(n) for slug, n in (k.split('/') for k in SOLO)}
 
 
-def viewer(pilot, route='shelf', game='myrskysaari', version=13):
+def viewer(pilot, route='shelf', game='myrskysaari', version=NOW['myrskysaari']):
     phone, api, _ = pilot
     api.hints = True
     original = api.state
@@ -33,7 +35,7 @@ def viewer(pilot, route='shelf', game='myrskysaari', version=13):
                               'shelf':'.friend-join'}[route])
 
 
-@pytest.mark.parametrize('game,version', [('kameleontti',10), ('myrskysaari',13)])
+@pytest.mark.parametrize('game,version', [(g, NOW[g]) for g in ('kameleontti', 'myrskysaari')])
 @pytest.mark.parametrize('route', ['shelf','menu','room'])
 def test_discovery(pilot, route, game, version):
     b, api, button = viewer(pilot, route, game, version)

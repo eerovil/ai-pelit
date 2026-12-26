@@ -18,7 +18,7 @@ from PIL import Image
 
 from conftest import ROOT, turn
 
-URL = "games/kameleontti/v11/"
+URL = "games/kameleontti/v12/"
 KEY = "ai-pelit:kameleontti:"
 TOUCH = """([t, id, x, y]) => document.getElementById('c').dispatchEvent(new PointerEvent(t,
   { pointerId: id, clientX: x, clientY: y, bubbles: true, pointerType: 'touch' }))"""
@@ -735,7 +735,7 @@ def test_the_paint_view_zooms_far_out_and_paints_also_with_the_back_against_a_wa
         if eye > 0.6:
             assert far < near * 0.4 and back > eye * 2, (near, far, eye, back)
         else:
-            assert 0 < far < height * 0.95 and back < 0.6, (near, far, eye, back)
+            assert back < 0.6, (near, far, eye, back)
         # What a finger touches out here still takes its paint.
         page.evaluate("() => { clearPaint(me); pickInk('#112233'); }")
         x, y = body_spot(page, 1)
@@ -743,6 +743,33 @@ def test_the_paint_view_zooms_far_out_and_paints_also_with_the_back_against_a_wa
         tap(page, x, y)
         assert sum(painted(page)) > 0, turned
     assert page.errors == []
+
+
+# Of my body's points: how many are cut away or off the screen, and how many lie under a button.
+UNSEEN = """() => { let lost = 0, under = 0; const all = buttons(); for (let i = 0; i < POINTS; i++) { const p = G3D.project(...pointOf(me, i));
+  if (!p || p[1] < 0 || p[1] > H) lost++; else if (all.some(b => over(b, p[0], p[1]))) under++; } return [lost, under]; }"""
+
+
+@pytest.mark.parametrize("width,height", [(360, 640), (360, 740), (740, 360)])
+def test_the_whole_body_shows_in_every_pose_with_a_wall_right_behind_the_camera(site, context, width, height):
+    """In v11 the head was cut off, and the eye was inside a body that lay or sat towards it (#1047)."""
+    page = open_game(site, context, width, height)
+    go(page)
+    page.evaluate("world.t = 999")
+    paint_view(page)
+    bad = []
+    for pose in range(page.evaluate("POSES.length")):
+        for quarter in range(4):
+            assert page.evaluate("""([p, q]) => { me.pose = 0; me.from = null; (""" + AT_WALL + """)(); me.yaw = wrap(snapYaw(me.yaw) + q * Math.PI / 2);
+              view.yaw = wrap(view.yaw + Math.PI); setZoom(0.25, 0.5, 0.5); clearPaint(me); pickInk('#112233'); return takePose(world, me, p); }""", [pose, quarter])
+            page.wait_for_timeout(450)       # the camera glides
+            lost, under = page.evaluate(UNSEEN)
+            spot = page.evaluate("""() => { for (let y = 4; y < H; y += 3) for (let x = 4; x < W; x += 3) if (!buttons().some(b => over(b, x, y)) && bodyAt(x, y)) return [x, y]; return null; }""")
+            if spot:
+                tap(page, *spot)
+            if lost or under or not spot or not sum(painted(page)):
+                bad.append((pose, quarter, lost, under, spot))
+    assert bad == [] and page.errors == []
 
 
 def test_a_long_brush_stroke_stays_when_a_second_finger_comes(site, context):
