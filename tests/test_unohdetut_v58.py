@@ -241,7 +241,7 @@ def simulation(page):
       const world=window.sim=new SharedWorld(db);
       let p;
       // This synchronous world never says it is ready, so the staged opening would wait for it.
-      Stage.begin=()=>{};
+      if(!window.OPENING) Stage.begin=()=>{};
       WorldLink.start=()=>{
         p=window.player=world.join('test',pack(game),'Testi','haalari',21);
         game.key='0'.repeat(32); keep();
@@ -921,6 +921,7 @@ def test_local_moves_through_old_snapshots(site,context,delay):
 def test_delayed_first_chapter(site,context):
     p=open_game(site,context,simulate=False)
     delayed_world(p,200)
+    p.evaluate('Stage.begin=()=>{};0')
     p.click('#go')
     p.evaluate("""()=>{
       while(mode==='card'){ lineT=-1e4; $('card').dispatchEvent(new PointerEvent('pointerup')); }
@@ -6003,23 +6004,25 @@ def test_v55_found_sword_leaves_the_hero_in_sight(page, width, height, name):
     page.evaluate("n=>localStorage.setItem('ai-pelit:_pelaaja:nimi',n)", name)
     start(page)
     page.evaluate(SETUP55)
+    page.evaluate(STAGE58)
     page.evaluate("""()=>{
       resize(); put(5.5*CELL,6.5*CELL,{save:{sword:false},step:Q.MIEKKA}); run(2); startTalk('paja'); run(10);
     }""")
     turn(page, {"width": width, "height": height})
-    got = page.evaluate("""()=>{
-      resize(); run(30);
-      const corners=[],fill=cx.fill,write=cx.fillText; let word='',tall=0,wide=0;
-      cx.fillText=function(t,...a){const m=this.getTransform(); if(Math.abs(m.b)>.01) {word=t;const k=Math.hypot(m.a,m.b)/DPR,w=this.measureText(t).width;tall=22*k*Math.min(1,193/w);wide=Math.min(w,193);} return write.call(this,t,...a)};
-      cx.fill=function(...a){const m=this.getTransform(); if(Math.abs(m.b)>.01) for(const x of [-155,155]) for(const y of [-22,22]) corners.push([(m.a*x+m.c*y+m.e)/DPR,(m.b*x+m.d*y+m.f)/DPR]); return fill.call(this,...a)};
-      try { hud(.001,true); } finally { cx.fill=fill; cx.fillText=write; }
-      const h=game.heroes[0], xs=corners.map(c=>c[0]), ys=corners.map(c=>c[1]);
-      return {left:Math.min(...xs),right:Math.max(...xs),top:Math.min(...ys),bottom:Math.max(...ys),head:G3D.project(h.x,2.1,h.z)[1],feet:G3D.project(h.x,0,h.z)[1],speech:$('speech').getBoundingClientRect().top,n:corners.length,word,tall};
+    got = page.evaluate("""async()=>{
+      const T=await THREE_LIB;
+      resize(); run(40);
+      let stage=hero58; while(stage.parent) stage=stage.parent;
+      const corners=(o,b)=>{ const out=[]; for(const x of [b.min.x,b.max.x]) for(const y of [b.min.y,b.max.y]) for(const z of [b.min.z,b.max.z]) out.push(G3D.project(...o.localToWorld(new T.Vector3(x,y,z)).toArray())); return out; };
+      let name; stage.traverseVisible(o=>{ if(o.material?.map?.image?.height===64 && o.material.map.image.name===IlpoScene.playerName()) name=o; });
+      const all=[]; name.parent.traverseVisible(o=>{ if(o.isMesh) { o.geometry.computeBoundingBox(); all.push(...corners(o,o.geometry.boundingBox)); } });
+      const word=corners(name,name.geometry.boundingBox).map(c=>c[0]), xs=all.map(c=>c[0]), ys=all.map(c=>c[1]), h=game.heroes[0];
+      return {left:Math.min(...xs),right:Math.max(...xs),top:Math.min(...ys),bottom:Math.max(...ys),name:Math.max(...word)-Math.min(...word),
+        face:G3D.project(h.x,1.9,h.z)[1],feet:G3D.project(h.x,0,h.z)[1],speech:$('speech').getBoundingClientRect().top};
     }""")
-    assert got["n"] and got["left"] >= 0 and got["right"] <= width and got["top"] >= 0, got
-    assert got["right"] - got["left"] >= 110, got
-    assert got["bottom"] <= got["head"] + 1 and got["feet"] < got["speech"], got
-    assert got["word"] == (name or '◇  ◆  ◇') and got["tall"] >= 8, got
+    assert got["left"] >= 0 and got["right"] <= width and got["top"] >= 0, got
+    assert got["name"] >= 80, got
+    assert got["bottom"] <= got["face"] and got["feet"] < got["speech"], got
     assert not page.errors
 
 
@@ -6027,6 +6030,7 @@ def test_v55_found_sword_leaves_the_hero_in_sight(page, width, height, name):
 def test_v55_quick_taps_do_not_start_a_talk_over(site, context, delay):
     p = open_game(site, context, None, simulate=False)
     delayed_world(p, delay)
+    p.evaluate('Stage.begin=()=>{};0')
     p.click('#go')
     p.wait_for_function('!!window.player')
     got = p.evaluate("""()=>{
@@ -7056,7 +7060,7 @@ STAGE58 = """async()=>{
 @SIZES55
 @pytest.mark.parametrize("who,step", [("lyyli",1),("martta",0),("onni",0),("ilpo",7)])
 def test_v58_two_people_stand_side_by_side(site, context, who, step, width, height):
-    page = open_game(site, context, save(q=2), {"width": width, "height": height})
+    page = open_game(site, context, save(q=4), {"width": width, "height": height})
     start(page)
     page.evaluate(SETUP55)
     page.evaluate(STAGE58)
@@ -7224,7 +7228,12 @@ def test_v58_no_buttons_between_ilpo_and_the_night(site, context, delay):
       startTalk('ilpo'); step(80);
       if(lost) window.ws.send=()=>{};
       while(mode==='talk') { lineT=-1e4; $('talk').dispatchEvent(new PointerEvent('pointerup')); if(mode==='talk') step(4); }
-      let bare=0,i=0; for(;i<120 && mode!=='card';i++) { step(); if(mode==='play' && !Stage.quiet) bare++; }
+      let bare=0,i=0; for(;i<120 && mode!=='card';i++) {
+        // Taps go on after the last line, on the hidden buttons and beside them.
+        if(!lost && i%6===0) for(const [x,y] of [...buttons().filter(b=>['hit','dodge'].includes(b.id)).map(b=>[b.x,b.y]),[90,H-180]])
+          for(const type of ['pointerdown','pointerup']) c.dispatchEvent(new PointerEvent(type,{pointerId:2,clientX:x,clientY:y,bubbles:true,pointerType:'touch'}));
+        step(); if(mode==='play' && (!Stage.quiet || msgKind==='region' && msgT>0)) bare++;
+      }
       return [bare,i,mode];
     }""", delay is None)
     if delay is None:
@@ -7234,11 +7243,13 @@ def test_v58_no_buttons_between_ilpo_and_the_night(site, context, delay):
     assert not p.errors
 
 
-def test_v58_touching_ends_the_wait_for_the_night(page):
+def test_v58_walking_ends_the_wait_for_the_night_and_a_tap_does_not(page):
     start(page)
     page.evaluate(SETUP55)
     page.evaluate("()=>{ put(26,28,{step:Q.ILPO}); run(3); Stage.finished(); run(1); if(!Stage.quiet) throw Error('no wait'); }")
     page.evaluate(FINGER, ['pointerdown',1,90,300]); page.evaluate("run(1)")
+    assert page.evaluate("Stage.quiet") is True
+    page.evaluate(FINGER, ['pointermove',1,130,300]); page.evaluate("run(1)")
     assert page.evaluate("Stage.quiet") is False
 
 

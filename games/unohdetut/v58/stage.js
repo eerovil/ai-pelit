@@ -74,7 +74,7 @@ const Stage=(()=>{
     return {eye,look:[x,0,eye[2]-eye[1]/Math.tan(slope)]};
   }
   // The closing text: the smithy at night, Onni's cabin by the shore, Lyyli.
-  const SHOTS=[[5.6,1.6,5.6,LAND=>LAND?14:19,0],[14.6,0,12.5,LAND=>LAND?22:31,1],[5.4,.8,11.4,()=>8.5,0]];
+  const shots=()=>[[5.6,1.6,5.6,LAND?14:19],LAND?[15,0,10.2,17]:[15,0,12.3,33],[5.4,.8,11.4,8.5]];
 
   function speech(dt) {
     if(mode!=='talk' || $('speech').hidden || !cast) { pair=null; return; }
@@ -82,6 +82,7 @@ const Stage=(()=>{
     if(pair?.id!==cast.id || pair.line!==lineAt) pair={id:cast.id,line:lineAt,speaker,beat:0};
     pair.beat+=dt;
   }
+  const walks=()=>!!stick && Math.hypot(stick.x-stick.x0,stick.y-stick.y0)>.18*STICK;
   function begin() { opening='waiting'; patience=3; hold=0; cast=null; k=0; }
   function leave() {
     if(opening==='shown') { $('talk').hidden=true; $('talk').classList.remove('opening'); }
@@ -100,13 +101,13 @@ const Stage=(()=>{
       $('talk').classList.add('opening'); $('talk').hidden=false;
     }
     Arrival.known();
-    if(mode!=='play' || !calm(h) || stick && Math.hypot(stick.x-stick.x0,stick.y-stick.y0)>.18*STICK) leave();
+    if(mode!=='play' || !calm(h) || walks()) leave();
   }
-  // A touch on the picture while the buttons rest: true keeps it from the hidden ones.
+  // While the buttons rest, true keeps a touch from the hidden ones: whoever taps
+  // fast through a talk taps once more after its last line.
   function press(e) {
-    hold=0;
     if(opening==='shown') touch={id:e.pointerId,x:e.clientX,y:e.clientY};
-    return !!opening;
+    return !!opening || hold>0;
   }
   // A tap goes on. A drag, or a touch that something cut off, does not.
   function release(e) {
@@ -123,16 +124,16 @@ const Stage=(()=>{
     if(opening) introduce(g,h,people,dt);
     const safe=calm(h), shot=IlpoScene.shot;
     if(!safe) { cast=pair=null; k=hold=0; }
-    if(stick || held!==null) hold=0;
+    if(walks()) hold=0;
     hold=mode==='play'?Math.max(0,hold-dt):0;
     if(safe && mode==='talk' && cast?.id!==talkTo) { cast=arrange(g,h,people,talkTo); k=0; }
     speech(dt);
     const wanted=!!cast && (mode==='talk' || opening==='shown' || hold>0 || shot>=0);
     k=clamp(k+(wanted?dt/.4:-dt/.3),0,1);
     if(!k && !wanted) cast=null;
-    if(safe && shot>=0 && SHOTS[shot]) {
-      const [x,y,z,far,i]=SHOTS[shot],[u,v]=g.area==='maa'?Land.origins.kyla:[0,0];
-      return {k:0,part:1,empty:!shot,alone:shot===2,...view(fov,(x+u)*CELL,y,(z+v)*CELL,far(LAND),SLOPES[i])};
+    if(safe && shot>=0 && shot<3) {
+      const [x,y,z,far]=shots()[shot],[u,v]=g.area==='maa'?Land.origins.kyla:[0,0];
+      return {k:0,part:1,empty:!shot,alone:shot===2,...view(fov,(x+u)*CELL,y,(z+v)*CELL,far,SLOPES[0])};
     }
     if(!cast || !k) return null;
     const part=ease(k), lift=IlpoScene.inspecting;
@@ -145,6 +146,6 @@ const Stage=(()=>{
   }
   return {frame,begin,press,release,tapped,finished(){hold=HOLD;},settled(){hold=0;},
     get pair(){return pair;},get cast(){return cast;},get opening(){return opening;},
-    // While true the play buttons rest. They still answer a touch.
+    // While true the play buttons rest. Walking or danger brings them back.
     get quiet(){return !!opening || hold>0;}};
 })();
