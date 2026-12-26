@@ -3994,7 +3994,7 @@ def test_tree_fade_keeps_shape(page):
       const h=game.heroes[0], draw=()=>G3D.draw(game,.03,performance.now());
       Object.assign(game,{sword:true,open:true,q:6,others:[],foes:[]});
       const samples=[];
-      for(const [col,row,distance] of [[7,-6,2.5],[8,-59,1.6]]) {
+      for(const [col,row,distance] of [[6,-6,2.5],[8,-59,1.6]]) {
         Object.assign(h,{x:mid(col),z:mid(row)-distance});
         game.generation++;
         draw();
@@ -4822,7 +4822,7 @@ def test_v51_clear_forest(page):
       let scene;
       AiPelitAsut3d.figure=(...args)=>scene=make(...args);
       G3D.dress(null);
-      const h=game.heroes[0],x=mid(7),z=mid(-6);
+      const h=game.heroes[0],x=mid(6),z=mid(-6);
       Object.assign(game,{sword:true,open:true,q:6,others:[],foes:[]});
       Object.assign(h,{x,z:z-2.5});
       game.generation++;
@@ -6183,3 +6183,120 @@ def test_v55_connection_lost_during_a_trip(site, context):
     assert got['dark'] > 0 and got['cut'] == 0 and got['tint'] == 0, got
     assert len(got['sends']) == 1 and got['ready'] and got['fresh'] and got['mode'] == 'play', got
     assert not p.errors
+
+
+# Every instance standing in chapter one, told apart by its geometry's colours and size.
+SCENE56 = r"""()=>{
+  window.HOLD=true;
+  let scene; const make=AiPelitAsut3d.figure;
+  AiPelitAsut3d.figure=(...a)=>scene=make(...a); G3D.dress(null); AiPelitAsut3d.figure=make;
+  const h=game.heroes[0]; Object.assign(game,{sword:true,open:true,fire:true,q:6,others:[],foes:[]});
+  window.view=(x,z)=>{ Object.assign(h,{x:mid(x),z:mid(z),move:0}); game.generation++; for(let i=0;i<25;i++) G3D.draw(game,.05,performance.now()+i*50); while(scene.parent) scene=scene.parent; };
+  const ids=new Map(), name=g=>{ if(!ids.has(g)) { const c=g.attributes.color?.array||[],p=g.attributes.position.array; let s=p.length; for(let i=0;i<p.length;i+=7) s=(s*31+Math.round(1e3*(p[i]+(c[i]||0))))%1e9; ids.set(g,s); } return ids.get(g); };
+  // key -> {cell, mesh kind, matrix, geometry}
+  window.stand=(all=new Map())=>{ scene.traverse(m=>{ if(!m.isInstancedMesh || !m.geometry.attributes.color) return;
+    for(let i=0;i<m.count;i++) { const e=[...m.instanceMatrix.array.slice(i*16,i*16+16)], x=e[12],z=e[14],cx=Math.floor(x/CELL),cz=Math.floor(z/CELL);
+      if(cx>35 || cz<-73 || !['kyla','metsa','korpi'].includes(Land.region(cx,cz))) continue;
+      all.set([name(m.geometry),...e.map(n=>n.toFixed(3)),m.instanceColor?m.instanceColor.array[i*3+1].toFixed(3):''].join(),{cx,cz,e,g:m.geometry,n:name(m.geometry),shadow:m.castShadow}); } }); return all; };
+  window.walls=c=>'#bonfHX~?'.includes(c);
+}"""
+
+
+def test_v56_things_stand_where_nobody_walks(page):
+    start(page)
+    page.evaluate(SCENE56)
+    got = page.evaluate("""()=>{
+      const all=new Map();
+      for(const at of [[8,7],[8,-12],[22,-12],[8,-26],[8,-42],[20,-44],[8,-56],[20,-60]]) { view(...at); stand(all); }
+      const tall=[],bare=[],cells=new Map(),out={wood:0,village:0};
+      for(const o of all.values()) {
+        const key=o.cx+','+o.cz,p=o.g.attributes.position; let top=0;
+        for(let i=0;i<p.count;i++) top=Math.max(top,o.e[1]*p.getX(i)+o.e[5]*p.getY(i)+o.e[9]*p.getZ(i));
+        if(top<.75 || !o.shadow) continue;
+        cells.set(key,(cells.get(key)||0)+1);
+        if(!walls(Land.tile(o.cx,o.cz))) { if(!'FR'.includes(Land.tile(o.cx,o.cz))) tall.push([key,top]); continue; }
+        // What a hero could walk into, below the lowest boughs.
+        for(let i=0;i<p.count;i++) { const [x,y,z]=[p.getX(i),p.getY(i),p.getZ(i)], e=o.e;
+          const wx=e[0]*x+e[4]*y+e[8]*z+e[12],wy=e[1]*x+e[5]*y+e[9]*z,wz=e[2]*x+e[6]*y+e[10]*z+e[14];
+          if(wy>1 || walls(Land.tile(Math.floor(wx/CELL),Math.floor(wz/CELL)))) continue;
+          const at=Land.region(o.cx,o.cz)==='kyla'?'village':'wood'; out[at]=Math.max(out[at],Math.hypot(Math.max(o.cx*CELL-wx,0,wx-(o.cx+1)*CELL),Math.max(o.cz*CELL-wz,0,wz-(o.cz+1)*CELL))); }
+      }
+      for(let x=0;x<16;x++) for(let z=-58;z<12;z++) if('#o'.includes(Land.tile(x,z)) && Land.region(x,z)!=='kyla' && !cells.get(x+','+z)) bare.push([x,z,Land.tile(x,z)]);
+      return {n:all.size,tall:tall.slice(0,5),bare:bare.slice(0,9),out};
+    }""")
+    # As in v55: its round stones reached .195 m past their cells, a village spruce by the fence .316 m.
+    assert got["n"] > 900 and not got["tall"] and not got["bare"] and got["out"]["wood"] < .19 and got["out"]["village"] < .32, got
+    assert not page.errors
+
+
+def test_v56_the_same_wood_from_every_direction(page):
+    start(page)
+    page.evaluate(SCENE56)
+    got = page.evaluate("""()=>{
+      const near=()=>[...stand()].filter(([k,o])=>Math.abs(o.cx-8)<7 && Math.abs(o.cz+18)<7).map(([k])=>k).sort();
+      view(8,-18); const first=near();
+      view(8,-56); view(8,-34); view(8,-18); const north=near();
+      view(8,8); view(24,-12); view(8,-18); const east=near();
+      return {n:first.length,same:first.join()===north.join() && first.join()===east.join()};
+    }""")
+    assert got["n"] > 60 and got["same"], got
+
+
+def test_v56_woods_vary_and_small_things_are_few(page):
+    start(page)
+    page.evaluate(SCENE56)
+    got = page.evaluate("""()=>{
+      const all=new Map();
+      for(const at of [[8,7],[24,7],[8,-12],[22,-12],[8,-28],[22,-24],[8,-42],[20,-44],[8,-56],[20,-60],[-6,-20],[-6,-50]]) { view(...at); stand(all); }
+      const r={}; const add=(o,k)=>{const a=r[Land.region(o.cx,o.cz)]??={};(a[k]??=[]).push(o)};
+      for(const o of all.values()) { const p=o.g.attributes.position; let top=0,red=0;
+        for(let i=0;i<p.count;i++) top=Math.max(top,p.getY(i));
+        const t=Land.tile(o.cx,o.cz);
+        add(o,t==='#' && top>1.5?'tree':t==='o'?'stone':o.shadow?'other':top>.2?'small':'flat'); }
+      const out={};
+      for(const [k,a] of Object.entries(r)) out[k]={small:(a.small||[]).length,
+        trees:new Set((a.tree||[]).map(o=>o.n)).size, stones:new Set((a.stone||[]).map(o=>o.n)).size,
+        // How many stones stand exactly in the middle of a cell with the same turn, as in a grid.
+        grid:(a.stone||[]).filter(o=>Math.abs(o.e[12]-mid(o.cx))<.02 && Math.abs(o.e[14]-mid(o.cz))<.02).length, n:(a.stone||[]).length};
+      return out;
+    }""")
+    # v55 had 345, 96 and 102 shrubs, twigs, lumps and pebbles on the same ground.
+    for name, before in (("kyla", 345), ("metsa", 96), ("korpi", 102)):
+        assert 0 < got[name]["small"] <= .4 * before, got
+    assert got["metsa"]["trees"] >= 4 and got["korpi"]["trees"] >= 4, got
+    for name in ("metsa", "korpi"):
+        assert got[name]["stones"] >= 2 and got[name]["grid"] < .1 * got[name]["n"], got
+
+
+def test_v56_camps_leave_room_for_the_fire_and_the_hero(page):
+    start(page)
+    page.evaluate(SCENE56)
+    got = page.evaluate("""()=>{
+      const camps=[];
+      for(const [x,z] of [[8,7],[6,-3],[7,-31],[6,-37],[6,-56]]) {
+        if(Land.tile(x,z)!=='F') throw Error('no fire '+[x,z]);
+        view(x+1,z); const wake=Land.tile(x,z+1),logs=[...stand().values()].filter(o=>{const p=o.g.attributes.position;let w=0,t=0;
+          for(let i=0;i<p.count;i++){w=Math.max(w,Math.abs(p.getX(i)));t=Math.max(t,p.getY(i))} return w<.8 && w>.7 && t<.35 && Math.hypot(o.e[12]-mid(x),o.e[14]-mid(z))<1.6});
+        const spot='#bonfH'.includes(wake)?-1.5:1.5;
+        camps.push({n:logs.length,gap:Math.min(...logs.map(o=>Math.hypot(o.e[12]-mid(x),o.e[14]-mid(z)))),
+          wake:Math.min(...logs.map(o=>Math.hypot(o.e[12]-mid(x),o.e[14]-mid(z)-spot))),turns:logs.map(o=>o.e[0].toFixed(1)).join()});
+      }
+      return camps;
+    }""")
+    assert all(c["n"] >= 1 and c["gap"] > .95 and c["wake"] > 1 for c in got), got
+    assert len({(c["n"], c["turns"]) for c in got}) >= 3, got
+
+
+def test_v56_a_landmark_shakes_when_the_elk_hits_it(page):
+    start(page)
+    got = page.evaluate("""()=>{
+      window.HOLD=true; const h=game.heroes[0],x=mid(5),z=mid(-42),draw=()=>{G3D.draw(game,.03,performance.now()); return G3D.motion().winter};
+      Object.assign(game,{sword:true,open:true,q:6,others:[]}); Object.assign(h,{x:x+6,z,move:0}); game.generation++;
+      const f=Object.assign(newFoe('hirvi',x+2.36,z),{awake:true,st:'act',move:'charge',t:.5,dx:-1,dz:0}); game.foes=[f]; draw();
+      const marked=elkPath(game,f).tree;
+      FOE.hirvi(game,f,h,2,1,0,1/60,KIND.hirvi); game.fx.splice(0).forEach(e=>G3D.fx(e));
+      const shake=draw().shake; for(let i=0;i<20;i++) {f.t-=.03;draw()}
+      return {state:f.st,at:[x,z],marked:marked&&[marked.x,marked.z],shake,after:draw().shake};
+    }""")
+    assert got["state"] == "stun" and got["marked"] == got["shake"] == got["at"] and not got["after"], got
+    assert not page.errors

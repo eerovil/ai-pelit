@@ -82,8 +82,9 @@ function Woods(T, GEO, join, {box,ball,cone,rod,peb}, hash) {
   };
   for(const name in LANDMARKS) GEO[name]=join(LANDMARKS[name]);
   const canopies=new Set(['spruce','broad','stout','snag',...Object.keys(LANDMARKS)]);
-  const targets=new Set([GEO.stout,GEO.snag]);
-  // Two for each stretch of the walk. None is a tree the elk can reach.
+  // Whatever stands in the elk's forest shakes when it is hit.
+  const targets=new Set(['stout','snag','roots','leaning','shelter'].map(k=>GEO[k]));
+  // Two for each stretch of the walk, beside its path.
   const sites=new Map([['7,-6','sledge'],['10,-15','fallen'],['6,-18','split'],['5,-32','stump'],
     ['5,-42','roots'],['12,-40','leaning'],['5,-36','shelter']]);
 
@@ -159,7 +160,7 @@ function Woods(T, GEO, join, {box,ball,cone,rod,peb}, hash) {
   }
   function tree(spots,cx,cz,open,r,r2,elk) {
     const x=mid(cx),z=mid(cz),site=sites.get(cx+','+cz);
-    if(site) { add(spots,site,x,z,1,site==='shelter'?.9:0); return; }
+    if(site) { add(spots,site,x,z,1,site==='shelter'?.9:0,1); return; }
     // Keep the silhouette over the blocked cell where there is room to walk directly behind it.
     const front=open(cx,cz-1) || open(cx-1,cz-1) || open(cx+1,cz-1);
     const edge=front || open(cx-1,cz) || open(cx+1,cz) || open(cx,cz+1);
@@ -171,7 +172,7 @@ function Woods(T, GEO, join, {box,ball,cone,rod,peb}, hash) {
     } else if(r>=.06 || !edge || Land.planted(cx,cz)) {
       // The slim ones are the same spruce drawn narrow and tall.
       const pick=hash(cx*7,cz+3),slim=pick<.33;
-      add(spots,pick<.66?'spruce':'broad',x,z,slim?.7+.12*r2:.85+.25*r2,r2*6,(front?.94+.32*r:.98+.44*r)*(slim?1.06:1),shade);
+      add(spots,pick<.66?'spruce':'broad',x,z,slim?.7+.12*r2:.85+.25*r2,r2*6,(1.02+.42*r)*(slim?1.04:1),shade);
     } else add(spots,'windfall',x,z,1,Math.floor(r2*4)*Math.PI/2);
   }
   function camp(spots,cx,cz) {
