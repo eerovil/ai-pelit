@@ -109,6 +109,7 @@ def test_damage_numbers_cover_no_bar_no_sign_and_no_other_number(page, width, he
 
 # What the hud says about shots: the signs as drawn, and where the hero is on the screen.
 SHOTS = r"""()=>{
+  WorldLink.silence=()=>0;
   window.signs=()=>{ const m=FightView.markers(game.heroes[0]).marks; return m.filter(o=>o.shot).map(o=>({x:o.x,y:o.y,a:o.angle,thrown:o.thrown})); };
   window.shot61=(x,z,e={})=>{ const h=game.heroes[0],d=Math.hypot(x,z); return {x:h.x+x,z:h.z+z,dx:-x/d,dz:-z/d,v:6.5,t:2,dmg:9,kind:'halla',chapter:1,...e}; };
   window.calm61=()=>{ fresh(30,30); game.foes=[]; game.shots=[]; view(30); };
@@ -164,7 +165,7 @@ def test_a_thrower_outside_the_picture_is_shown_while_it_draws_back(page, chapte
         out.thrown=thrown.length; out.jump=Math.hypot(thrown[0].x-wind[0].x,thrown[0].y-wind[0].y);
         // Chapter one's red arrow and the sign never say the same thing twice.
         one({}); out.marks=FightView.markers(h).marks.length;
-        const real=performance.now()-400; game.stunReceived=real; out.old=signs().length;
+        WorldLink.silence=()=>.4; out.old=signs().length; WorldLink.silence=()=>0;
         return out;
       } finally { Land.permits=permits; Land.blocked=blocked; } }""", [chapter, kind, extra])
     assert got.pop("jump") < 12, got
