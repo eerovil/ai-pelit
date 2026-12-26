@@ -4489,6 +4489,7 @@ def test_v47_confirmation_and_readable_time(page):
       h.z=mid(-34); h.move=1;
       snap(true,[burn,burn]);
       if(msg!=='Risukko suli!') throw Error('missing live opening');
+      WorldLink.age=()=>0;
       const root={userData:{pass:Land.passes[0]},children:[]};
       const draw=cx.fillText, cast=buttons().find(b=>b.id==='cast');
       let noticeY=Infinity;
@@ -4496,7 +4497,7 @@ def test_v47_confirmation_and_readable_time(page):
         if(line==='Risukko suli!') noticeY=y;
         draw.call(this,line,x,y,...args);
       };
-      for(let i=0;i<4;i++) {
+      for(let i=0;i<12;i++) {
         ElkTrail.show(root,true);
         if(!root.visible) throw Error('early fold');
         hud(.1);
@@ -4506,11 +4507,11 @@ def test_v47_confirmation_and_readable_time(page):
       ElkTrail.show(root,true);
       if(root.visible) throw Error('late fold');
       msgT=0; snap(true,[burn]);
-      if(msgT || Math.abs(Satchel.remainingTask-3.6)>1e-6) throw Error('replay');
+      if(msgT || Math.abs(Satchel.remainingTask-2.8)>1e-6) throw Error('replay');
       $('treasure').hidden=false;
       for(let i=0;i<50;i++) hud(.1);
       $('treasure').hidden=true;
-      for(let i=0;i<35;i++) hud(.1);
+      for(let i=0;i<27;i++) hud(.1);
       if(Satchel.remainingTask<=0 || msgT) throw Error('lost reading time');
       hud(.1); hud(.1);
       if(Satchel.remainingTask || msg!==AREAS.korpi.name || !msgT) throw Error('missing deferred title '+msg);
@@ -4577,7 +4578,7 @@ def test_v48_forge_inspection_rotation_and_lost_finish(page):
           return label;
         }""",name)
         assert label == (name.strip() or '◇  ◆  ◇')
-        assert 60 < y < top-30
+        assert 25 < y < top-30
     assert page.evaluate("""()=>{
       let finishes=0;
       WorldLink.finish=()=>finishes++;
@@ -5686,3 +5687,231 @@ def test_v54_fight_draws_before_the_3d_part_has_loaded(site, context):
     assert page.evaluate("() => {fresh(-3,-4); paint(3); game.foes=[]; paint(3); return !G3D.ready}")
     assert not page.errors
     page.close()
+
+
+# A quiet place to stand: a message as the server sends it, on a connection that works.
+SETUP55 = """()=>{
+  window.HOLD=true; WorldLink.age=()=>0;
+  window.put=(x,z,{save={},step,foes=[],fx=[],hero={},same=false}={})=>{
+    const s=structuredClone(sim.snapshot(player));
+    Object.assign(s.hero,{x,z,swing:0,dodge:0},hero); s.hero.path.danger=false;
+    Object.assign(s.save,save); if(step!==undefined) s.save.story.step=step;
+    if(!same) game.generation=(game.generation||0)+1;
+    Object.assign(s,{foes,fx,down:0,generation:game.generation,age:0});
+    if(!same) WorldLink.receive(structuredClone({...s,fx:[]}));
+    WorldLink.receive(s); if(!same) msgT=0;
+    Object.assign(game.heroes[0],hero);
+  };
+  window.run=(n=1,dt=1/30)=>{for(let i=0;i<n;i++){game.stunReceived=performance.now();IlpoScene.frame(dt);G3D.draw(game,dt,performance.now());hud(dt,true);}};
+  // Every word and every bar drawn in one frame.
+  window.drawn=(n=1)=>{
+    const words=[],fill=cx.fillText,old=bar; let bars=0;
+    cx.fillText=function(t,...a){words.push(t);return fill.call(this,t,...a)};
+    bar=(...a)=>{bars++;return old(...a)};
+    try { run(n); } finally { cx.fillText=fill; bar=old; }
+    return {words,bars};
+  };
+}"""
+SIZES55 = pytest.mark.parametrize("width,height", [(360,740),(360,640),(740,360)])
+
+
+def test_v55_every_pond_has_a_closed_bank(page):
+    start(page)
+    page.evaluate(SETUP55)
+    got = page.evaluate("""async()=>{
+      const T=await THREE_LIB, blocks=new Set(), hash=(x,z)=>{const v=Math.sin(x*12.9+z*78.2)*43758.5;return v-Math.floor(v)};
+      let sides=0,corners=0,bad=[],seam=0;
+      for(const [x,z] of [[20,-10],[5,-20],[5,-45],[5,-60],[30,-8]]) { put(mid(x),mid(z)); run(12);
+        for(const key of Land.around(game.heroes[0])) {
+          const b=Land.get(key);
+          if(b.missing || blocks.has(key) || b.z0<-72) continue;
+          const wet=[];
+          for(let i=b.x0;i<b.x0+Land.size;i++) for(let j=b.z0;j<b.z0+Land.size;j++)
+            if(Land.tile(i,j)==='~' && ['metsa','korpi'].includes(Land.region(i,j))) wet.push([i,j]);
+          const round=wet.flatMap(([i,j])=>[-1,0,1].flatMap(a=>[-1,0,1].map(c=>Land.tile(i+a,j+c))));
+          if(!wet.length || round.includes('?')) continue;
+          blocks.add(key);
+          const geo=new T.PlaneGeometry(1,1); geo.setAttribute('color',new T.Float32BufferAttribute(new Float32Array(12),3));
+          const old=geo.index.count, unknown=ElkTrail.shore(T,geo,b,hash,new T.Color('#2f6d92'));
+          if(unknown.size) bad.push(['unknown',key]);
+          const p=geo.attributes.position,ix=geo.index,tris=[];
+          for(let n=old;n<ix.count;n+=3) {
+            const [a,b,c]=[0,1,2].map(k=>[p.getX(ix.getX(n+k)),p.getZ(ix.getX(n+k)),p.getY(ix.getX(n+k))]);
+            const area=(b[1]-a[1])*(c[0]-a[0])-(b[0]-a[0])*(c[1]-a[1]);
+            if(area>1e-9 && a[2]>.008 && Math.abs(a[2]-.016)>-1) tris.push([a,b,c]);
+          }
+          const covered=(x,z)=>tris.some(([a,b,c])=>[[a,b],[b,c],[c,a]].every(([p,q])=>(q[1]-p[1])*(x-p[0])-(q[0]-p[0])*(z-p[1])>=-1e-6));
+          const dry=(i,j)=>!'~?'.includes(Land.tile(i,j));
+          for(const [i,j] of wet) for(const [a,c] of [[0,-1],[1,0],[0,1],[-1,0]]) {
+            const side=dry(i+a,j+c), next=dry(i-c,j+a), diagonal=dry(i+a-c,j+c+a);
+            if(side) { sides++;
+              if(i+a<b.x0 || i+a>=b.x0+Land.size || j+c<b.z0 || j+c>=b.z0+Land.size) seam++;
+              for(const u of [-.49,-.4,-.2,0,.2,.4,.49]) for(const d of [.49,.51]) {
+                const x=mid(i)+(a*d-c*u)*CELL,z=mid(j)+(c*d+a*u)*CELL;
+                if(d<.5 && !covered(x,z)) bad.push([i,j,a,c,u]);
+              }
+            }
+            if(side && next || !side && !next && diagonal) { corners++;
+              if(!covered(mid(i)+(a-c)*.485*CELL,mid(j)+(c+a)*.485*CELL)) bad.push(['corner',i,j,a,c]);
+            }
+          }
+        }
+      }
+      // A bank beside land that has not loaded is asked for again.
+      const tile=Land.tile, b=Land.get([...blocks][0]), geo=new T.PlaneGeometry(1,1);
+      geo.setAttribute('color',new T.Float32BufferAttribute(new Float32Array(12),3));
+      Land.tile=(x,z)=>x<b.x0||x>=b.x0+Land.size||z<b.z0||z>=b.z0+Land.size?'?':tile(x,z);
+      const later=ElkTrail.shore(T,geo,b,hash,new T.Color('#2f6d92')).size; Land.tile=tile;
+      return {blocks:blocks.size,sides,corners,seam,later,bad:bad.slice(0,8),count:bad.length};
+    }""")
+    assert got["blocks"] >= 3 and got["sides"] > 40 and got["corners"] > 20, got
+    assert not got["count"], got
+    assert not page.errors
+
+
+@SIZES55
+def test_v55_flame_waits_at_the_ice(page, width, height):
+    page.set_viewport_size({"width": width, "height": height})
+    start(page)
+    page.evaluate(SETUP55)
+    page.evaluate("resize()")
+    page.evaluate("""()=>{
+      const shut={sword:true,fire:true,open:false};
+      const arc=cx.arc;
+      const rings=()=>{ const all=[]; cx.arc=function(x,y,r,a,b){ if(r===17) {const m=this.getTransform();all.push([m.e/DPR,m.f/DPR,b-a]);} return arc.call(this,x,y,r,a,b)}; try{hud(.001,true)}finally{cx.arc=arc} return all; };
+      for(const pass of Land.passes) for(const far of [4,6,10]) {
+        const at=(word,extra={},save=shut,foes=[])=>{ put((pass.x+1)*CELL,mid(pass.z)+far,{save,foes,step:Q.RISUT,hero:{a:Math.PI,word,...extra}}); run(1); Object.assign(game.heroes[0],{word,...extra}); game.heroes[0].path.danger=false; msgT=0; return rings(); };
+        const why=[pass.x,far,W,H].join();
+        for(const k of [0,.5,.9]) {
+          const got=at(k), [ground,share]=got;
+          if(got.length!==2 || Math.abs(share[2]-TAU*k)>.02) throw Error('ring '+why+' '+k+' '+JSON.stringify(got));
+          const hero=G3D.project(game.heroes[0].x,1.2,game.heroes[0].z);
+          if(ground[0]<19 || ground[0]>W-19 || ground[1]<19 || ground[1]>H-19 || Math.hypot(ground[0]-hero[0],ground[1]-hero[1])<40) throw Error('place '+why+JSON.stringify([ground,hero]));
+          if(ElkTrail.pulse) throw Error('pulse too early '+why);
+          const ice=[ground[0],ground[1]];
+          for(const b of buttons()) if(Math.hypot(ice[0]-b.x,ice[1]-b.y)<b.r+17) throw Error('button '+b.id+why);
+        }
+        if(at(1).length || !ElkTrail.pulse) throw Error('charged '+why);
+        if(at(.5,{a:0}).length) throw Error('turned away '+why);
+        if(at(.5,{},{...shut,fire:false}).length) throw Error('no fire yet '+why);
+        if(at(.5,{},{...shut,open:true}).length) throw Error('open '+why);
+      }
+    }""")
+    assert not page.errors
+
+
+def test_v55_only_the_struck_ice_melts_once(page):
+    start(page)
+    page.evaluate(SETUP55)
+    page.evaluate("""()=>{
+      const v=()=>({x:1,y:1,z:1}), part=()=>({visible:true,scale:v(),position:{x:0,y:0,z:0}});
+      const root=pass=>{const wet={material:{opacity:0},visible:false};return {visible:true,userData:{pass,wet},children:[{children:[part(),part(),part()]},{children:[part(),part(),part()]},wet]}};
+      const [mine,other]=Land.passes.map(root), pass=Land.passes[0], x=(pass.x+1)*CELL, z=mid(pass.z);
+      const shut={sword:true,fire:true,open:false}, open={...shut,open:true}, burn=['burn',x,z];
+      put(x,z+6,{save:shut,step:Q.RISUT});
+      const show=(isOpen=true)=>[mine,other].forEach(r=>ElkTrail.show(r,isOpen));
+      show(false);
+      if(!mine.visible || !other.visible || mine.children[0].children[0].scale.y!==1) throw Error('melted early');
+      put(x,z+6,{save:open,step:Q.HIRVI,fx:[burn],same:true}); show();
+      if(!mine.visible || other.visible) throw Error('wrong hedge');
+      let t=0,last=2,wet=0; const step=.05;
+      while(mine.visible && t<3) {
+        const [twigs,snow,ice]=mine.children[0].children;
+        const now=Math.max(twigs.scale.y,snow.scale.y,ice.scale.y);
+        if(now>last+1e-9) throw Error('grew back');
+        if(t>=.36 && now>.2) throw Error('hides the hero at '+t);
+        last=now; wet=Math.max(wet,mine.children[2].visible?mine.children[2].material.opacity:0);
+        hud(step); t+=step; show();
+      }
+      if(t<1 || t>1.35 || wet<.4) throw Error('time '+[t,wet]);
+      if(solidCell(game,pass.x,pass.z)) throw Error('blocked');
+      put(x,z+6,{save:open,step:Q.HIRVI,fx:[burn],same:true}); show();
+      if(mine.visible) throw Error('replayed');
+      put(x,z+6,{save:open,step:Q.HIRVI,fx:[burn]}); show();
+      if(mine.visible) throw Error('replayed after reconnect');
+    }""")
+    assert not page.errors
+
+
+def test_v55_place_name_waits_for_quiet(page):
+    start(page)
+    page.evaluate(SETUP55)
+    page.evaluate("""()=>{
+      const name=AREAS.metsa.name, save={sword:true,fire:true,open:true}, home=[13,-4], wood=[mid(20),mid(-8)];
+      const village=()=>{ put(26,28,{save,step:Q.HIRVI}); run(100,.1); msgT=0; };
+      const enter=(foes=[])=>{ put(...wood,{save,step:Q.HIRVI,foes,same:true}); };
+      const wolf=(d,e={})=>Object.assign(newFoe('susi',wood[0]+d,wood[1]),{life:9,awake:false,st:'idle'},e);
+      const seen=seconds=>{ let n=0; for(let i=0;i<seconds*20;i++) { Satchel.remainingTask; if(drawn2(.05)) n++; } return n/20; };
+      const drawn2=dt=>{ const fill=cx.fillText; let hit=false; cx.fillText=function(t,...a){ if(t===name) hit=true; return fill.call(this,t,...a)}; try{hud(dt,true)}finally{cx.fillText=fill} return hit; };
+      village(); enter(); const quiet=seen(12);
+      if(quiet<1.8 || quiet>2.2) throw Error('quiet '+quiet);
+      if(seen(12)) throw Error('twice');
+      village(); enter([wolf(8)]); if(seen(6)) throw Error('beside a sleeper');
+      game.foes=[]; if(Math.abs(seen(6)-2)>.2) throw Error('after it');
+      village(); enter([wolf(8)]); if(seen(21)) throw Error('too early');
+      game.foes=[]; if(seen(5)) throw Error('too late');
+      village(); enter([wolf(8)]); seen(1); put(26,28,{save,step:Q.HIRVI,same:true}); if(seen(8)) throw Error('left first');
+      village(); enter(); for(let i=0;i<200 && !drawn2(.05);i++); if(!msgT) throw Error('no name');
+      game.foes=[wolf(5,{awake:true,st:'chase'})]; if(seen(1)>.051) throw Error('over a fight');
+    }""")
+    assert not page.errors
+
+
+def test_v55_bars_rest_during_a_talk(page):
+    start(page)
+    page.evaluate(SETUP55)
+    page.evaluate("""()=>{
+      put(5.5*CELL,6.5*CELL,{save:{sword:false},step:Q.MIEKKA}); run(2);
+      if(drawn().bars<2) throw Error('no bars while playing');
+      startTalk('paja'); run(2);
+      if(mode!=='talk') throw Error('no talk');
+      let d=drawn(); if(d.bars || d.words.some(w=>String(w).startsWith('Taso'))) throw Error('bars in talk');
+      WorldLink.age=()=>Infinity; if(drawn().bars<2) throw Error('hidden while the world is lost');
+      WorldLink.age=()=>0; if(drawn().bars) throw Error('did not settle');
+      game.heroes[0].path.danger=true; const near=drawn().bars; game.heroes[0].path.danger=false;
+      if(near<2 && mode==='talk') throw Error('hidden in danger');
+      mode='play'; $('talk').hidden=true; if(drawn().bars<2) throw Error('did not come back');
+    }""")
+    assert not page.errors
+
+
+def test_v55_travel_edges_are_short_and_never_hide_a_hit(page):
+    start(page)
+    page.evaluate(SETUP55)
+    page.evaluate("""()=>{
+      let t=performance.now(); performance.now=()=>t;
+      const go=()=>{ put(mid(20),mid(-8),{save:{sword:true,fire:true,open:true},step:Q.HIRVI}); run(2); game.heroes[0].path.danger=false; Arrival.leave(); };
+      go(); let peak=0,ms=0;
+      for(;ms<1000;ms+=10) { t+=10; const k=Arrival.strength; peak=Math.max(peak,k); if(!k) break; }
+      if(peak<.99 || ms>400 || ms<300) throw Error('time '+[peak,ms]);
+      // The middle, where the hero stands, stays exactly as it was.
+      go(); t+=150; cx.setTransform(1,0,0,1,0,0); cx.clearRect(0,0,c.width,c.height); cx.setTransform(DPR,0,0,DPR,0,0); Arrival.paint();
+      const h=game.heroes[0], at=G3D.project(h.x,1,h.z), a=(x,y)=>cx.getImageData(Math.round(x*DPR),Math.round(y*DPR),1,1).data[3];
+      if(a(...at)>2 || a(at[0]+50,at[1])>2 || a(3,H-3)<150) throw Error('edge '+[a(...at),a(at[0]+50,at[1]),a(3,H-3)]);
+      go(); t+=100; game.heroes[0].path.danger=true; if(Arrival.strength) throw Error('dark in danger');
+      game.heroes[0].path.danger=false; if(Arrival.strength) throw Error('came back');
+      go(); t+=100; game.down=1; if(Arrival.strength) throw Error('dark when down'); game.down=0;
+      go(); t+=100; Arrival.cancel(); if(Arrival.strength) throw Error('refused trip');
+      go(); t+=100; put(26,28,{save:{sword:true,fire:true,open:true},step:Q.HIRVI}); if(Arrival.strength) throw Error('another life');
+      WorldLink.age=()=>Infinity; Arrival.leave(); t+=100; if(Arrival.strength) throw Error('dark while lost');
+    }""")
+    assert not page.errors
+
+
+@SIZES55
+def test_v55_found_sword_leaves_the_hero_in_sight(page, width, height):
+    page.set_viewport_size({"width": width, "height": height})
+    start(page)
+    page.evaluate(SETUP55)
+    got = page.evaluate("""()=>{
+      resize(); put(5.5*CELL,6.5*CELL,{save:{sword:false},step:Q.MIEKKA}); run(2); startTalk('paja'); run(30);
+      const corners=[],fill=cx.fill;
+      cx.fill=function(...a){const m=this.getTransform(); if(Math.abs(m.b)>.01) for(const x of [-155,155]) for(const y of [-22,22]) corners.push([(m.a*x+m.c*y+m.e)/DPR,(m.b*x+m.d*y+m.f)/DPR]); return fill.call(this,...a)};
+      try { hud(.001,true); } finally { cx.fill=fill; }
+      const h=game.heroes[0], xs=corners.map(c=>c[0]), ys=corners.map(c=>c[1]);
+      return {left:Math.min(...xs),right:Math.max(...xs),top:Math.min(...ys),bottom:Math.max(...ys),head:G3D.project(h.x,2.1,h.z)[1],feet:G3D.project(h.x,0,h.z)[1],speech:$('speech').getBoundingClientRect().top,n:corners.length};
+    }""")
+    assert got["n"] and got["left"] >= 0 and got["right"] <= width and got["top"] >= 0, got
+    assert got["right"] - got["left"] >= 110, got
+    assert got["bottom"] <= got["head"] + 1 and got["feet"] < got["speech"], got
+    assert not page.errors

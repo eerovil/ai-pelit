@@ -133,9 +133,8 @@ const IlpoScene=(()=>{
     if(!head) return null;
     const top=SAFE.t+14, floor=Math.min(head[1],$('speech').getBoundingClientRect().top)-6;
     // The tilted sword is about 300 wide and 130 high before scaling.
-    const scale=Math.min(.67,(floor-top)/130);
-    if(!(scale>.2)) return null;
-    return {x:clamp(head[0],SAFE.l+10+155*scale,W-SAFE.r-10-155*scale),y:floor-65*scale,scale};
+    const scale=clamp((floor-top)/130,.3,.67);
+    return {x:clamp(head[0],SAFE.l+10+155*scale,W-SAFE.r-10-155*scale),y:Math.max(top+65*scale,floor-65*scale),scale};
   }
   function inspect(h) {
     const k=handoff?handoff.age/.45:0;

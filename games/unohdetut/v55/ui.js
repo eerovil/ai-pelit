@@ -603,8 +603,8 @@ function bossStrip(f,h,{x,w,y},lesson,strike,dodge) {
 function fireComing({x,z,k},h) {
   const cast=buttons().find(b=>b.id==='cast'), r=19;
   if(!cast) return;
-  const ice=G3D.project(x,3,z), hero=G3D.project(h.x,1.2,h.z);
-  let at=ice && [ice[0],ice[1]-r];
+  const ice=G3D.project(x,0,z+1.6), hero=G3D.project(h.x,1.2,h.z);
+  let at=ice && [ice[0],ice[1]+r];
   if(!at || at[0]<SAFE.l+r+6 || at[0]>W-SAFE.r-r-6 || at[1]<SAFE.t+110 || at[1]>H-SAFE.b-150 ||
      hero && Math.hypot(at[0]-hero[0],at[1]-hero[1])<56) at=[cast.x,cast.y-cast.r-r-8];
   cx.save(); cx.translate(...at);

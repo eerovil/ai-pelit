@@ -158,9 +158,9 @@ const ElkTrail=(()=>{
           strips.push(round);
           const corner=vertex(...lift(at(0,0),.012),snow);
           const edge=round.map(p=>vertex(...lift(p(0),.012),snow));
-          for(let n=1;n<edge.length;n++) index.push(corner,edge[n],edge[n-1]);
+          for(let n=1;n<edge.length;n++) index.push(corner,edge[n-1],edge[n]);
         } else if(!open[k] && !open[before] && dry(i+nx+px,j+nz+pz))
-          strips.push(arc.map(a=>d=>at(d*Math.sin(a),d*Math.cos(a))));
+          strips.push(arc.map(a=>d=>at(Math.max(0,d)*Math.sin(a),Math.max(0,d)*Math.cos(a))));
         if(open[k]) {
           const from=open[before]?R:0,to=open[after]?S-R:S;
           strips.push(Array.from({length:6},(_,n)=>{
@@ -183,8 +183,10 @@ const ElkTrail=(()=>{
         let last;
         for(const place of strip) {
           const [x,z]=place(0), lip=.14+.24*wave(x,z), rim=lip+.12+.16*wave(z+4,x);
-          const now=[[0,snow],[lip,shade],[lip,ice],[rim,shallow]].map(([d,c])=>vertex(...lift(place(d),.012),c));
-          if(last) for(const n of [0,2]) quad(last[n],last[n+1],now[n],now[n+1]);
+          // The lip bulges out over the ground, so the bank does not follow the grid.
+          const out=.05+.4*wave(1.9*z-x,1.6*x);
+          const now=[[-out,.018,snow],[0,.016,snow],[lip,.012,shade],[lip,.012,ice],[rim,.012,shallow]].map(([d,y,c])=>vertex(...lift(place(d),y),c));
+          if(last) for(const n of [0,1,3]) quad(last[n],last[n+1],now[n],now[n+1]);
           last=now;
         }
       }

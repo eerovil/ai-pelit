@@ -21,7 +21,7 @@ const Arrival=(()=>{
     return game.foes.some(f=>f.hp>0 && Math.hypot(f.x-h.x,f.z-h.z)<wakeReach(f)+SHOW*HERO.speed);
   }
   function quiet(h) {
-    return mode==='play' && !document.hidden && !game.down && !left && !msgT && !WorldLink.waiting &&
+    return mode==='play' && !document.hidden && !game.down && !left && !msgT && !Satchel.remainingTask && !WorldLink.waiting &&
       ['lesson','treasure','caption','hint'].every(id=>$(id).hidden) &&
       $('ai-pelit-back')?.ariaExpanded!=='true' && WorldLink.age()<.35 &&
       Land.here(game)===pending.region && calm(h) && !sleepers(h);
