@@ -196,6 +196,9 @@ pointer comes back for every menu, and after Esc (Eero's choice).
 
 GPT-6.3 Astra can watch a recording and find faults we have stopped seeing. Run it in a folder with only the film: `timeout 580 codex exec -m gpt-6.3-astra -s workspace-write -C <folder> --skip-git-repo-check --ephemeral -o out.md - < prompt.txt`. It takes the frames out itself.
 
+Unohdetut has its scenes ready: `python3 scripts/unohdetut_film.py <version> [walk elk wolves ice talk …]` films them
+to `/var/mnt/ssd/tmp/unohdetut-film/`, `whole` plays the first chapter, `--stills 5.9,6` saves single pictures.
+
 - **Ask an open question first, in a run of its own:** "Step through every frame in order and tell me everything that looks odd, wrong, distracting or pointless, scenery and screen edges included. No limit on the number of findings." No list of topics, no word limit, no "top five", no hint of what you suspect.
 - **Give it short clips at full rate (10 to 20 s), ordinary walking included.** At one frame a second it cannot see things pop, flatten or flicker.
 - **Ask about design, ranking or a comparison of versions in a second run**, with the facts it cannot see (who plays, what is settled, what the player script does). Argue back once; its first list is not the plan.
