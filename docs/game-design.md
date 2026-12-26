@@ -43,7 +43,7 @@ that comes to mind if the shelf already has its like. Pick the one whose five li
   hidastempoinen". Smaller planets, more fuel and simpler steering made short trips. Keep the part
   of the real thing people dream about and drop the rest.
 - **Easy to start, long to master.** One or two controls whose timing, order and combinations give
-  room to improve. Voimistelu is Eero's favourite: at level 20 he asked for more.
+  room to improve. Voimistelu v7: "lemppari pelini", from a player at level 20 asking for more.
 - **Do not take the skill away to make a game easier.** Vuoristorata v5 let the train drive itself,
   and v6 had to bring back the throttle, brake and speed limits. Make the skill easier to learn.
 - **Points teach the player how to play.** Whatever scores is what people do, so score the fun and
