@@ -44,8 +44,9 @@ that comes to mind if the shelf already has its like. Pick the one whose five li
   of the real thing people dream about and drop the rest.
 - **Easy to start, long to master.** One or two controls whose timing, order and combinations give
   room to improve. Voimistelu v7: "lemppari pelini", from a player at level 20 asking for more.
-- **Do not take the skill away to make a game easier.** Vuoristorata v5 let the train drive itself,
-  and v6 had to bring back the throttle, brake and speed limits. Make the skill easier to learn.
+- **Do not take the skill away to fix a game that is not fun.** Vuoristorata v5 let the train drive
+  itself, and v6 had to bring back the throttle, brake and speed limits. Make the skill more fun or
+  easier to learn.
 - **Points teach the player how to play.** Whatever scores is what people do, so score the fun and
   skilful way. Yöajo v4: nothing rewarded the high beams and a dangerous overtake gave points, so
   one was ignored and the other paid off. Look for the dullest way to win and close it.
@@ -170,7 +171,7 @@ sure of, and ask the owner to try that. Astra can judge a film
 
 ## Keep this alive
 
-Before each game pull request is ready, update the guides as [lessons.md](lessons.md) says. A lesson
+Before each pull request is ready, update the guides as [lessons.md](lessons.md) says. A lesson
 about what is fun becomes a line here, with the game and version, or replaces the general point it
 proves or disproves. Keep this file short enough to read whole.
 

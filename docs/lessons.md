@@ -6,7 +6,7 @@ Eero's wish). General advice lives in [game-design.md](game-design.md) and
 
 ## Keeping the guides up to date
 
-Before every game pull request is ready, ask what this work taught that the next agent should know,
+Before every pull request is ready, ask what this work taught that the next agent should know,
 and write it where that agent will look, in the same pull request:
 
 | What you learned | Where it goes |
@@ -54,7 +54,7 @@ checked for them.
 | Lesson | From | Look in | Checked |
 |---|---|---|---|
 | The end screen says why this player lost, not only that they did. | Kameleontti v9, 2026-12-26 | every game with an end screen, room games most | not yet |
-| Give the player the main tool at once and start the first real action within half a minute. | Unohdetut v67, 2026-12-26 | story and adventure games | not yet |
+| Give the player the main tool at once and start the first real action within half a minute. (Eero asked for a better first 30 seconds; this way of doing it was assumed.) | Unohdetut v67, 2026-12-26 | story and adventure games | not yet |
 | Guidance still helps after a mistake: it says how to get back, not "wait". | Raketti v5, 2026-11-23 | games with missions or step-by-step hints | not yet |
 | A jump that falls slightly short grabs the edge and climbs up. | Lattia on laavaa v2, 2026-11-21 | games with jumping between platforms | not yet |
 | The weakest and the strongest push of a control both work, whatever the aim shows. | Minigolf v3, 2026-11-08 | games with a pull or a power meter | not yet |
