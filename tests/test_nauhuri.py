@@ -89,6 +89,25 @@ def test_a_game_films_itself(server, browser, ends):
     assert float(sound.split("max_volume: ")[1].split(" dB")[0]) > -20
 
 
+# The first context is the game's, the second the recorder's: its sound wakes 0.6 s late, as on a phone.
+LATE = """{const C=AudioContext;let n=0;window.AudioContext=class extends C{constructor(...a){super(...a);
+if(n++==1){this.late=true;super.suspend();setTimeout(()=>{this.late=false;super.resume()},600)}}
+resume(){return this.late?new Promise(()=>{}):super.resume()}}}
+{const M=MediaRecorder,begin=M.prototype.start;M.prototype.start=function(...a){window.soundRan=!recorderSound.late;return begin.apply(this,a)}}"""
+
+
+def test_the_film_waits_for_a_late_sound(server, browser):
+    context = browser.new_context(viewport=dict(width=360, height=640), has_touch=True, is_mobile=True)
+    page = context.new_page()
+    page.add_init_script(LATE.replace("this.late=true;", "this.late=true;window.recorderSound=this;"))
+    page.goto(f"{server.url}/games/koe/v1/")
+    page.touchscreen.tap(180, 300)
+    page.wait_for_function("window.soundRan !== undefined")
+    ran = page.evaluate("[soundRan, recorderSound.currentTime]")
+    context.close()
+    assert ran[0] and ran[1] >= 0.1, "an mp4 film would have its sounds too early"
+
+
 def test_nothing_follows_a_lost_piece(server, browser):
     context = browser.new_context(viewport=dict(width=360, height=640), has_touch=True, is_mobile=True)
     page, sent = context.new_page(), []

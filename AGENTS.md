@@ -13,11 +13,10 @@ it here only when every task needs it, in a line or two, and take something out 
 
 ## Read first
 
-- A new game or version: [docs/making-games.md](docs/making-games.md), how to make a game play
-  well (controls, difficulty, saves, layout, tests), including
-  [how to have Astra watch a film of the game](docs/making-games.md#having-astra-watch-a-film-of-the-game).
-  A new phone surprise gets one line in its
-  "Phone gotchas", in the same pull request (#181).
+- A new game, or a change to how one plays: [docs/game-design.md](docs/game-design.md), what makes
+  it good.
+- A new game or version: [docs/making-games.md](docs/making-games.md), how to build it (controls,
+  saves, tests, a film for Astra). A new phone surprise: a line in its "Phone gotchas" (#181).
 - A new game, a new version or a "Palautteet" issue: [docs/agents/requests.md](docs/agents/requests.md).
 - Before a game's first push: [docs/agents/rules.md](docs/agents/rules.md), the rules below in full.
 - Before the first test run, before `gh pr ready`, on a failing test, after a review or a merge,
@@ -115,6 +114,8 @@ run. Read [docs/agents/sound.md](docs/agents/sound.md) first.
 The short list; every step, and what to do when one fails, is in
 [docs/agents/pull-requests.md](docs/agents/pull-requests.md).
 
+- Update the guides with what this work taught, and end the pull request's text with a `Guides:` line:
+  what you updated, or why nothing. How: [docs/lessons.md](docs/lessons.md) (#1044, Eero's wish).
 - You pick the tests that show your change works and breaks nothing near it, and run them here
   (eerovil/agentdeck#6204): named test files, never the full suite or the whole `--changed-since`
   selection. GitHub CI runs no browser tests, so yours are the only ones before the merge. A game's

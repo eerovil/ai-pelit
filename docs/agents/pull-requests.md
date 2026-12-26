@@ -6,6 +6,11 @@ Moved here unchanged from `AGENTS.md` (#558), which keeps a short form and links
 
 ## Before you mark the pull request ready
 
+- **Update the guides, every time** (#1044, Eero's wish). Go back over what Eero asked, corrected or
+  chose in this Work, what review found and what surprised you, and follow
+  [lessons.md](../lessons.md#keeping-the-guides-up-to-date). The pull request's text ends with
+  `Guides: <file: what changed>` or `Guides: nothing new, <why>`. Do it again if he asks for more
+  changes after that. A reviewer who finds the line missing, or a lesson left out, says so.
 - Before running all your selected tests or filming, inspect a still of each changed scene
   with controls visible at 360 × 740, 360 × 640 and 740 × 360. In #945 a button covered
   a message at 360 × 640.
