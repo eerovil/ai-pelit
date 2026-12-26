@@ -38,8 +38,34 @@ const Arrival=(()=>{
   // The way there. The middle stays clear: the world never stops for a trip,
   // so nothing that can hit the hero may be hidden, not even for a moment.
   const safe=()=>calm(game.heroes[0]) && !game.down && !document.hidden && WorldLink.age()<.35;
-  function leave() { left=safe()?{at:performance.now()}:null; }
-  function cancel() { left=null; }
+  let going=false;
+  function leave() { left=safe()?{at:performance.now()}:null; going=!!left; blend=null; }
+  function cancel() { left=blend=null; }
+  // The last picture before the trip opens into the first one after it. Kept only
+  // while the answer is awaited, taken right after the 3D is drawn.
+  const OPEN=.3, last=document.createElement('canvas');
+  let blend=null, kept=0;
+  function keep() {
+    if(!going || !WorldLink.waiting || !safe()) { if(!blend) kept=0; return; }
+    const from=$('g');
+    if(last.width!==from.width || last.height!==from.height) { last.width=from.width; last.height=from.height; }
+    last.getContext('2d').drawImage(from,0,0);
+    kept=performance.now();
+  }
+  // The world said yes to the trip this phone asked for.
+  function arrived() {
+    blend=going && performance.now()-kept<350?{size:W+'x'+H,h:game.heroes[0].hp}:null;
+    going=false;
+  }
+  function open() {
+    if(!blend) return;
+    const h=game.heroes[0], now=performance.now();
+    blend.at??=now;
+    const k=1-(now-blend.at)/1000/OPEN;
+    if(k<=0 || stick || threat(h) || game.down || h.hp<blend.h || document.hidden || !G3D.ready ||
+       WorldLink.age()>=.35 || blend.size!==W+'x'+H) { blend=null; return; }
+    cx.save(); cx.globalAlpha=ease(k); cx.drawImage(last,0,0,W,H); cx.restore();
+  }
   function strength() {
     if(!left) return 0;
     const age=(performance.now()-left.at)/1000;
@@ -49,6 +75,7 @@ const Arrival=(()=>{
     return age<RISE?ease(age/RISE):ease((RISE+FADE-age)/FADE);
   }
   function paint() {
+    open();
     const k=strength();
     if(!k) return;
     const at=G3D.project(game.heroes[0].x,1,game.heroes[0].z)||[W/2,H/2], far=Math.hypot(W,H)/2;
@@ -58,5 +85,5 @@ const Arrival=(()=>{
   }
   // The opening already says where this is.
   function known() { pending=null; }
-  return {accept,known,frame,leave,cancel,paint,get pending(){return pending?.region;},get strength(){return strength();}};
+  return {accept,known,frame,leave,cancel,paint,keep,arrived,get opening(){return !!blend;},get pending(){return pending?.region;},get strength(){return strength();}};
 })();

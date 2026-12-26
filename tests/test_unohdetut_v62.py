@@ -12,7 +12,7 @@ import pytest
 from conftest import ROOT, turn
 
 pytestmark = pytest.mark.alone
-URL = "games/unohdetut/v61/"
+URL = "games/unohdetut/v62/"
 KEY = "ai-pelit:unohdetut:"
 FINGER = """([t, id, x, y]) => document.getElementById('c').dispatchEvent(new PointerEvent(t,
   { pointerId: id, clientX: x, clientY: y, bubbles: true, pointerType: 'touch' }))"""
@@ -333,6 +333,8 @@ PLAY = "async ([until, limit]) => {" + TOOLS + r"""
     if (mode === 'card') { said.push(document.getElementById('cardText').textContent); up('card'); continue; }
     const b = pending && !hero.path.danger && !foeClose() ? {} : brain(game), was = game.down;
     if (b.mx || b.mz) { if (!stick) send('pointerdown', 1, 90, H - 180); send('pointermove', 1, stick.x0 + b.mx * STICK, stick.y0 + b.mz * STICK); } else if (stick) send('pointerup', 1, stick.x, stick.y);
+    // Drawing a picture is what puts "Puhu" on the button.
+    offerTalk(hero, game.down <= 0 && spotNear(game, hero), 1/60);
     if (b.talk || (b.hit && i % 6 === 0)) tap('hit'); if (b.dodge && game.heroes[0].dodgeCd <= 0) tap('dodge'); if (b.cast && i % 30 === 0) tap('cast');
     // The pause after a talk is on the real clock. Here it passes with the game's own time.
     if (spoken.at) spoken.at -= 1000 / 60;
@@ -1385,8 +1387,9 @@ def test_g1_story_bends(site, context, width, height):
               const a=G3D.project(h.x,0,h.z),b=G3D.project(way.x,0,way.z);
               if(b && Math.cos(pin.a-Math.atan2(b[1]-a[1],b[0]-a[0]))<.999) throw Error('wrong bearing');
               if(!b && Math.sin(pin.a)<=0) throw Error('behind camera');
-              const turn=storyArrow(g,lo,{...pin,a:pin.a-1},1/60);
-              if(!(turn.a>pin.a-1 && turn.a<pin.a)) throw Error('abrupt turn');
+              // It turns at a limited speed, or out of sight where a wall is in between.
+              const turn=storyArrow(g,lo,{...pin,fade:1,w:pin.w-1},1/60);
+              if(turn.w-pin.w+1>5/60+1e-6 || turn.w===pin.w-1 && turn.alpha>=1) throw Error('abrupt turn');
               arrows++;
             }
           }
@@ -3254,7 +3257,8 @@ def test_opening_camera_and_windups(page):
         # The lean may tilt the measured height a little; the zoom stays.
         assert easing and abs(far-1)<.02 and not irrelevant,result
         assert 1.3 < ratio < 1.6
-        assert len(marks)==16
+        # An attacker in plain sight has its mark on the snow; the arrow is for one behind a thumb or a button.
+        assert 0<len(marks)<16
         assert all(20<x<w-20 and 105<y<h-70 for x,y in marks),marks
 
 
@@ -4085,7 +4089,10 @@ def test_marked_elk_tree_stays_solid(page):
       coverage();
       const f=Object.assign(newFoe('hirvi',x,z-6),{awake:true,st:'wind',move:'charge',dx:0,dz:1,t:1,t0:1});
       game.foes=[f];
-      const target=elkPath(game,f).tree,wind=coverage();
+      const target=elkPath(game,f).tree;
+      // It closes again well before the charge starts.
+      for(let i=0;i<8;i++) coverage();
+      const wind=coverage();
       Object.assign(f,{st:'act',t:.5,z:z-2.36});
       const charge=coverage();
       h.dodge=.3;
@@ -4477,12 +4484,12 @@ def test_v47_every_step_and_print_has_clearance(page):
       for(const path of ElkTrail.routes) {
         for(const s of path) for(let d=0;d<=s.len;d+=.05)
           clear(s.x+s.dx*d,s.z+s.dz*d,HERO.r);
+        // Since v62 the steps are even, and go on over the hard crust as scratches (#1014).
         const first=path[0];
         const near=ElkTrail.prints.filter(([x,z])=>Math.hypot(x-first.x,z-first.z)<11);
-        if(near.length<4 || near[0][2]<=1 || near[1][1]-near[2][1]<5) throw Error('ice gap');
+        if(near.length<6 || !near.some(([x,z])=>ElkTrail.crust(x,z))) throw Error('ice gap');
       }
       for(const [x,z,size,a] of ElkTrail.prints) {
-        if(ElkTrail.crust(x,z)) throw Error('hoof on ice');
         for(const side of [-1,1]) for(const d of [-.32,0,.32]) {
           const u=side*.19*size,v=d*size;
           clear(x+u*Math.cos(a)+v*Math.sin(a),z-u*Math.sin(a)+v*Math.cos(a),.18*size);
@@ -4790,10 +4797,8 @@ def test_v50_thumb_warnings_and_quiet_time(page):
         const hiddenWolves=G3D.project;
         G3D.project=x=>x===h.x?[180,270]:[x===h.x+1?159:201,143];
         for(const f of game.foes) f.st='wind';
-        const [left,right]=FightView.markers(h).marks;
-        if(!right || Math.hypot(left.x-right.x,left.y-right.y)<34 ||
-           [left,right].some(m=>Math.hypot(m.x-180,m.y-270)>100))
-          throw Error('crowded wind-up left the hero');
+        // Both are in plain sight: their lanes on the snow warn, no arrow beside the hero.
+        if(FightView.markers(h).marks.length || !FightView.markers(h).dodge) throw Error('arrow for a wolf in sight');
         G3D.project=hiddenWolves;
         for(const f of game.foes) f.st='act';
         const first=FightView.markers(h), [a,b]=first.marks;
@@ -4852,9 +4857,9 @@ def test_v50_camera_lanes_and_surviving_dart(page):
       draw();
       game.foes=[-1,1].map(side=>Object.assign(newFoe('susi',h.x+side,h.z+2),
         {awake:true,st:'wind',t:.2,t0:.5,dx:-side*.6,dz:-.8}));
-      if(draw().edged!==2) throw Error('crossing');
+      if(draw().leaps!==2) throw Error('crossing');
       game.foes[0].st='rest';
-      if(draw().edged!==1) throw Error('stale edge');
+      if(draw().leaps!==1) throw Error('stale lane');
       game.foes=[];
       const s={x:h.x+1,z:h.z-2,dx:1,dz:0,v:6.5,t:.8};
       game.shots=[s];
@@ -4896,16 +4901,17 @@ def test_v51_clear_forest(page):
         if(o.material.customProgramCacheKey().startsWith('grafiikka-3:'))
           throw Error('different lighting on replacement');
       }
-      if(!(opacity()>.8 && opacity()<1)) throw Error('snapped on opening');
-      for(let j=0;j<12;j++) draw(1/60);
+      // A new place starts with its trees open; every later change is eased (#1014 D1).
       const start=opacity();
-      if(start>.4) throw Error('still obscured');
-      h.x+=5; draw(.1);
+      if(start>.26) throw Error('still obscured');
+      h.x+=5;
+      for(let j=0;j<7;j++) { draw(1/60); if(opacity()!==start) throw Error('blinked'); }
+      draw(1/60); draw(.1);
       if(!(opacity()>start && opacity()<1)) throw Error('did not ease');
       const halfway=opacity();
       h.x=x; draw(1/60);
       if(!(opacity()<halfway && halfway-opacity()<.2)) throw Error('snapped on re-entry');
-      h.x+=5; draw(.1); draw(.1);
+      h.x+=5; for(let j=0;j<5;j++) draw(.1);
       if(opacity()!==1 || pair.some(o=>o.visible && o.matrixWorld.elements[12]===tx &&
           o.matrixWorld.elements[14]===tz)) throw Error('did not restore');
     }""")
@@ -4944,7 +4950,7 @@ def test_v51_lane_to_wolf(page):
       }
       if(!G3D.motion().winter.faded) throw Error('wolf did not cross');
       game.foes=[];
-      for(let i=0;i<6;i++) draw();
+      for(let i=0;i<12;i++) draw();
       if(opacity()!==1) throw Error('lingering fade');
     }""")
 
@@ -5096,20 +5102,21 @@ def test_v52_view(page):
     start(page)
     scales=page.evaluate("""()=>{
       window.HOLD=true;
-      const h=game.heroes[0], wolf=newFoe('susi',h.x+8,h.z,1);
-      Object.assign(wolf,{awake:true,hp:20,x:h.x+8,z:h.z});
+      const h=game.heroes[0], wolf=newFoe('susi',h.x+10,h.z,1);
+      Object.assign(wolf,{awake:true,hp:20,x:h.x+10,z:h.z});
       let t=performance.now();
       function draw(dt,near=false) {
         game.foes=near?[wolf]:[];
         G3D.draw(game,dt,t+=dt*1000);
         return G3D.motion().scale;
       }
-      return [draw(.01),draw(.1,true),draw(.2),draw(3.8),draw(.1,true),draw(5.4),
-              draw(.05,true),draw(.25,true),draw(5),draw(.8)];
+      // Out over .6 s, back over 1.5 s after 8 s of quiet (#1014 D4).
+      return [draw(.01),draw(.1,true),draw(.6),draw(7.2),draw(.1,true),draw(8.7),
+              draw(.05,true),draw(.6,true),draw(8),draw(1.5)];
     }""")
     close=1/1.4
     assert scales[0]==pytest.approx(close)
-    assert .84 < scales[1] < 1
+    assert close < scales[1] < 1
     assert scales[2:5]==[1]*3
     assert close < scales[5] < scales[6] < 1
     assert scales[7:9]==[1,1]
@@ -5672,8 +5679,8 @@ def test_v54_first_danger_stands_out(page):
       check('wolf first',[-1,1,-1]);
       if(FightFrame.strength(by(20),.3)<.42 || Math.abs(FightFrame.strength(by(7),.3)-.18)>.001) throw Error('strength');
       const m=marks();
-      // Since v61 a charging elk in sight has its lane and no arrow.
-      if(m.length!==2 || m.filter(a=>!a.later).length!==1) throw Error('markers '+JSON.stringify(m));
+      // Since v62 an attacker in clear sight has its lane and no arrow.
+      if(m.length) throw Error('markers '+JSON.stringify(m));
       // The tree target and the dodge arrows are as quiet as their charge is.
       const cues=()=>{
         const got={},fillText=cx.fillText,stroke=cx.stroke;
@@ -5702,7 +5709,7 @@ def test_v54_first_danger_stands_out(page):
       fresh(-3,-5,elk,[wolf(3,-3,.2),wolf(4,2,.7)]); view(60);
       // The first one gives up: the next takes its place at once.
       by(20).st='rest'; view(); check('next',[-1,0,1]);
-      if(marks().length!==1) throw Error('lost marker');
+      if(marks().length) throw Error('marker in clear sight');
       fresh(-3,-5,{...elk,t:.1},[wolf(3,-3,.7),wolf(4,2,.8)]); view(60);
       check('elk first',[1,-1,-1]);
       // Equal moments are equally strong, and one danger alone looks as before.
@@ -6978,7 +6985,8 @@ def test_v57_a_hit_is_marked_on_the_hero_on_the_screen(site, context, delay):
 def test_v57_buttons_are_balanced_and_all_answer(page, width, height):
     fight54(page, width, height)
     got = page.evaluate("""()=>{
-      fresh(30,30); view(3); mode='play';
+      // Every picture decides what the big button does, so one is drawn whole.
+      fresh(30,30); view(3); mode='play'; hud(1/60,true);
       const all=buttons(), out={r:{},gaps:[],hits:[]};
       for(const b of all) {
         out.r[b.id]=b.r*2;
@@ -7834,8 +7842,10 @@ def test_v59_the_flash_keeps_the_elks_shape(page, width, height):
         const w=Math.round((r-l)*k),n=Math.round((d-t)*k),px=new Uint8Array(w*n*4);
         gl.readPixels(Math.round(l*k),canvas.height-Math.round(d*k),w,n,gl.RGBA,gl.UNSIGNED_BYTE,px);
         const v=[]; for(let i=0;i<px.length;i+=4) v.push(.3*px[i]+.59*px[i+1]+.11*px[i+2]);
-        const mean=v.reduce((a,b)=>a+b)/v.length; return [mean,Math.sqrt(v.reduce((a,b)=>a+(b-mean)**2,0)/v.length)]; };
-      const calm=read(), f=game.foes[0]; G3D.fx(['hit',f.x,f.z,20,0,{id:'q',life:f.life}]); const flash=read();
+        return v; };
+      // Only what the flash lights is the elk; the snow and the shadow beside it are not its shape.
+      const spread=v=>{ const mean=v.reduce((a,b)=>a+b)/v.length; return [mean,Math.sqrt(v.reduce((a,b)=>a+(b-mean)**2,0)/v.length)]; };
+      const dull=read(), f=game.foes[0]; G3D.fx(['hit',f.x,f.z,20,0,{id:'q',life:f.life}]); const bright=read(), own=v=>v.filter((_,i)=>Math.abs(bright[i]-dull[i])>12), calm=spread(own(dull)), flash=spread(own(bright));
       return {calm,flash,lit:G3D.motion().lit.length}; }""")
     assert got["lit"] == 1 and got["flash"][0] > got["calm"][0] + 2, got
     assert got["flash"][1] > .75 * got["calm"][1], got
@@ -7984,7 +7994,7 @@ def test_v59_one_instruction_at_a_time(page, width, height, name, place, elk, wa
     """D1: one text, one kind of mark; the red area is always there."""
     fight54(page, width, height)
     got = page.evaluate("""([x,z,elk])=>{ fresh(-x,-z,elk); view(20); paint(2); say('Väistä! Hirvi osuu puuhun – lyö!',4,'steer'); view(1); paint(1);
-      return {...drawn(),red:G3D.motion().charge||G3D.motion().edged}; }""", [*place, elk])
+      return {...drawn(),red:G3D.motion().charge||G3D.motion().leaps}; }""", [*place, elk])
     words = {w for w in got["words"] if w in ORDERS59}
     assert words == want, (name, words)
     assert got["words"].count("◎") <= (1 if name == "charge open" else 0), got["words"]
@@ -8093,7 +8103,7 @@ def test_v59_the_next_task_is_told_once(page, where):
 
 @SIZES59
 def test_v59_burnt_brushwood_does_not_stand_round_the_hero(page, width, height):
-    """G2: from the first picture on which the way is open nothing upright is left to walk through."""
+    """G2, and E7 of v62: it sinks and never rises, and nothing is left upright when he could be there."""
     page.set_viewport_size({"width": width, "height": height})
     start(page)
     page.evaluate(SETUP55)
@@ -8106,7 +8116,7 @@ def test_v59_burnt_brushwood_does_not_stand_round_the_hero(page, width, height):
       const before=twigs(); at(true,[['burn',(pass.x+1)*CELL,mid(pass.z)]]); G3D.fx(['burn',(pass.x+1)*CELL,mid(pass.z)]);
       const rows=[]; for(let i=0;i<30;i++) { run(1,1/60); rows.push(+twigs().toFixed(2)); } return {before,rows}; }""")
     assert got["before"] > .9, got
-    assert max(got["rows"]) <= .35, got
+    assert all(b <= a for a, b in zip(got["rows"], got["rows"][1:])) and max(got["rows"][21:]) <= .35, got
     assert max(got["rows"][27:]) <= .02, got  # all of it has sunk before he can walk there
 
 

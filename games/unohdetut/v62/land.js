@@ -294,92 +294,124 @@ const Land=(()=>{
   }
   // The destination may be behind a wood or across the bay. Cache the
   // walking directions until a quest, an obstacle or the target changes.
-  let routeKey,steps,queue,cursor;
+  const searches=new Map();
+  const letter=(g,x,z)=>g.area==='maa'?tile(x,z):letterAt(g.area,x,z);
+  // Whether a hero can walk straight from one point to another, stopping short of it by
+  // the given distance. A fire or a person is no obstacle to somebody walking up to them.
+  function straight(g,rings,p,to,stop=0) {
+    const dx=to.x-p.x,dz=to.z-p.z,d=Math.hypot(dx,dz),far=d-stop;
+    if(far<=0) return true;
+    const tx=Math.floor(to.x/CELL),tz=Math.floor(to.z/CELL);
+    const near=rings.filter(c=>!stop || Math.hypot(c.x-to.x,c.z-to.z)>=c.r).map(c=>({...c,r:Math.min(c.r,Math.hypot(p.x-c.x,p.z-c.z))-1e-6}));
+    // Cover the corner between samples (0.45² > HERO.r² + 0.15²).
+    const n=Math.ceil(far/.3);
+    for(let j=1;j<=n;j++) {
+      const u=p.x+dx/d*far*j/n,v=p.z+dz/d*far*j/n,a=Math.floor(u/CELL),b=Math.floor(v/CELL);
+      if(!fits(g,u,v,HERO.r+.03) || (a!==tx || b!==tz) && letter(g,a,b)==='G') return false;
+      if(near.some(c=>Math.hypot(u-c.x,v-c.z)<c.r)) return false;
+    }
+    return true;
+  }
+  const open=g=>g.ground?{...g,ground:null}:g;
+  const ringsAt=(g,h,reach)=>g.solid?roundsNear(g,h.x,h.z,reach):[];
+  // Whether the next steps this way are free. The arrow asks before it turns past a wall.
+  function free(g,h,dx,dz,d) {
+    const view=open(g);
+    return straight(view,ringsAt(view,h,d),h,{x:h.x+dx*d,z:h.z+dz*d});
+  }
+  // Round a person or a fire that stands on the way, by the shorter open side.
+  function beside(g,rings,h,ahead) {
+    const inside=p=>rings.some(c=>Math.hypot(c.x-p.x,c.z-p.z)<c.r), onward=ahead.filter(p=>!inside(p));
+    let best,cost=Infinity;
+    for(const c of rings) for(const side of [-1,1]) {
+      const from=Math.atan2(h.z-c.z,h.x-c.x),r=c.r+.12;
+      let p=h,first;
+      for(let k=1;k<=6 && k<cost;k++) {
+        const a=from+side*k*Math.PI/6,q={x:c.x+Math.cos(a)*r,z:c.z+Math.sin(a)*r};
+        if(!straight(g,rings,p,q)) break;
+        if(!first || straight(g,rings,h,q)) first=q;
+        p=q;
+        if(onward.some(to=>straight(g,rings,q,to))) { best=first; cost=k; }
+      }
+    }
+    return best;
+  }
+  // The next place to walk towards, or the goal itself once the way to it is straight.
+  // Nothing while the search is unfinished or no way is known: a guess would lie.
   function guide(g,goal) {
-    if(!goal || g.area!=='maa') return goal;
+    if(!goal) return null;
     const h=g.heroes[0],x=Math.floor(h.x/CELL),z=Math.floor(h.z/CELL);
-    if(goal.direct && (here(g)==="11:selka" || here(g)==="13:lehto")) return goal;
-    // Route to the near bank while the middle chapter is still unloaded.
-    if(g.chapter>=4 && !Chapters.loaded.has(3)) {
-      const from=chapter(region(x,z)),to=chapter(region(Math.floor(goal.x/CELL),Math.floor(goal.z/CELL)));
-      if(from<=2 && to>=4) goal={x:mid(47),z:mid(-56)};
-      if(from>=4 && to<=2) goal={x:mid(51),z:mid(-107)};
-    }
-    if(g.chapter>=5 && !Chapters.loaded.has(4)) {
-      const from=chapter(region(x,z)),to=chapter(region(Math.floor(goal.x/CELL),Math.floor(goal.z/CELL)));
-      if(from<=3 && to>=5) goal={x:mid(52),z:mid(-106)};
-      // A route to older errands may already point at the far bank in Tuonela.
-      if(from>=5 && to<=4) goal=entry(5);
-    }
-    // Stop guidance at the nearest unloaded stretch of the island chain.
-    for(let n=5;n<g.chapter;n++) if(!Chapters.loaded.has(n)) {
-      const from=chapter(region(x,z)),to=chapter(region(Math.floor(goal.x/CELL),Math.floor(goal.z/CELL)));
-      if(from<n && to>n) goal={...entry(n),z:entry(n).z+CELL};
-      if(from>n && to<=n) goal=entry(n+1);
+    const view=open(g),rings=ringsAt(view,h,16);
+    if(g.area==='maa') {
+      if(goal.direct && (here(g)==="11:selka" || here(g)==="13:lehto")) {
+        const d=Math.max(1,Math.hypot(goal.x-h.x,goal.z-h.z)),k=Math.min(1,4/d);
+        if(straight(view,rings,h,{x:h.x+(goal.x-h.x)*k,z:h.z+(goal.z-h.z)*k})) return goal;
+      }
+      // Route to the near bank while the middle chapter is still unloaded.
+      if(g.chapter>=4 && !Chapters.loaded.has(3)) {
+        const from=chapter(region(x,z)),to=chapter(region(Math.floor(goal.x/CELL),Math.floor(goal.z/CELL)));
+        if(from<=2 && to>=4) goal={x:mid(47),z:mid(-56)};
+        if(from>=4 && to<=2) goal={x:mid(51),z:mid(-107)};
+      }
+      if(g.chapter>=5 && !Chapters.loaded.has(4)) {
+        const from=chapter(region(x,z)),to=chapter(region(Math.floor(goal.x/CELL),Math.floor(goal.z/CELL)));
+        if(from<=3 && to>=5) goal={x:mid(52),z:mid(-106)};
+        // A route to older errands may already point at the far bank in Tuonela.
+        if(from>=5 && to<=4) goal=entry(5);
+      }
+      // Stop guidance at the nearest unloaded stretch of the island chain.
+      for(let n=5;n<g.chapter;n++) if(!Chapters.loaded.has(n)) {
+        const from=chapter(region(x,z)),to=chapter(region(Math.floor(goal.x/CELL),Math.floor(goal.z/CELL)));
+        if(from<n && to>n) goal={...entry(n),z:entry(n).z+CELL};
+        if(from>n && to<=n) goal=entry(n+1);
+      }
     }
     const tx=Math.floor(goal.x/CELL),tz=Math.floor(goal.z/CELL);
-    const forest=here(g)==='metsa';
-    if(Math.hypot(tx-x,tz-z)<3) {
-      if(!forest || tx===x && tz===z) return goal;
-      // The thicket is itself solid. Show its marker once a straight
-      // approach reaches casting distance without crossing another obstacle.
-      const dx=goal.x-h.x,dz=goal.z-h.z,d=Math.hypot(dx,dz);
-      const stop=tile(tx,tz)==='X'?2:0, view={...g,ground:null};
-      let clear=true;
-      for(let s=0;s<d-stop;s+=.25) {
-        const t=Math.min(s+.25,d-stop)/d;
-        if(!fits(view,h.x+dx*t,h.z+dz*t,HERO.r+.03)) { clear=false; break; }
-      }
-      if(clear) return goal;
-    }
-    const tag=[g.chapter,g.q,g.open,g.sword,g.through,tx,tz,...Chapters.loaded.keys()].join();
-    if(tag!==routeKey) {
-      routeKey=tag;
-      queue=[[tx,tz]];
-      cursor=0;
-      steps=new Map([[tx+','+tz,null]]);
-    }
-    // A distant goal used to flood up to 4096 tiles in a single frame,
-    // even for a hero standing just three tiles away. Extend only as needed.
-    const cell=x+','+z;
-    if(!steps.has(cell) && cursor<queue.length && cursor<4096) {
-      const view={...g,ground:null},end=g.chapter>=10?Math.min(cursor+160,4096):4096;
-      while(cursor<queue.length && cursor<end && !steps.has(cell)) {
-        const [u,v]=queue[cursor++];
+    // A thicket, a door or a stone is itself solid: it is reached from casting distance.
+    // Anything else, a person too, is reached from beside it.
+    const stop=solidCell(view,tx,tz)?2:1;
+    if(Math.hypot(tx-x,tz-z)<3 && straight(view,rings,h,goal,stop)) return goal;
+    // Each goal keeps its own search, so several arrows never start each other over.
+    const tag=[g.area,g.chapter,g.q,g.open,g.sword,g.through,tx,tz,...Chapters.loaded.keys()].join();
+    let s=searches.get(tag);
+    if(s) searches.delete(tag);
+    else s={queue:[[tx,tz,0]],cursor:0,steps:new Map([[tx+','+tz,null]])};
+    searches.set(tag,s);
+    if(searches.size>6) searches.delete(searches.keys().next().value);
+    const {steps,queue}=s,cell=x+','+z;
+    // A distant goal used to flood up to 4096 tiles in a single frame, even for a hero
+    // standing just three tiles away. Extend only as needed, and keep four steps in hand
+    // so that a hero walking away never outruns the search.
+    const short=()=>s.cursor<queue.length && s.cursor<16384 &&
+      (!steps.has(cell) || queue[s.cursor][2]<(steps.get(cell)?.[2]??-1)+5);
+    if(short()) {
+      const end=g.chapter<10 && s.cursor<4096?4096:s.cursor+160;
+      while(s.cursor<end && short()) {
+        const from=queue[s.cursor++],[u,v,n]=from;
         for(const [a,b] of [[u-1,v],[u+1,v],[u,v-1],[u,v+1]]) {
           const key=a+','+b;
           if(steps.has(key)) continue;
-          const c=tile(a,b);
-          if(c==='G' || blocked(view,c,a,b)) continue;
-          steps.set(key,queue[cursor-1]);
-          queue.push([a,b]);
+          if(letter(g,a,b)==='G' || solidCell(view,a,b)) continue;
+          steps.set(key,from);
+          queue.push([a,b,n+1]);
         }
       }
-      trim(new Set(around(h)),16);
+      if(g.area==='maa') trim(new Set(around(h)),16);
     }
     const next=steps.get(cell);
-    if(!next) return forest ? null : goal;
+    if(next===undefined) return null;
     // Aim beyond grid turns on open ground. Work back from the farthest
     // step so the arrow still follows narrow bends around trees and water.
-    const ahead=[next];
-    for(let i=0;i<5;i++) {
-      const p=steps.get(ahead[i].join(','));
+    const ahead=next?[next]:[[x,z]];
+    for(let i=0;next && i<5;i++) {
+      const p=steps.get(ahead[i][0]+','+ahead[i][1]);
       if(!p) break;
       ahead.push(p);
     }
-    const view=g.ground?{...g,ground:null}:g;
-    for(let i=ahead.length-1;i>=0;i--) {
-      const [a,b]=ahead[i],dx=mid(a)-h.x,dz=mid(b)-h.z;
-      // Cover the corner between samples (0.45² > HERO.r² + 0.15²).
-      const n=Math.ceil(Math.hypot(dx,dz)/0.3);
-      let j=1;
-      for(;j<=n;j++) {
-        const u=h.x+dx*j/n,v=h.z+dz*j/n;
-        if(!fits(view,u,v,HERO.r+0.03) || tile(Math.floor(u/CELL),Math.floor(v/CELL))==='G') break;
-      }
-      if(j>n) return {x:mid(a),z:mid(b)};
-    }
-    return {x:mid(x),z:mid(z)};
+    const points=ahead.map(([a,b])=>({x:mid(a),z:mid(b)}));
+    for(let i=points.length-1;i>=0;i--) if(straight(view,rings,h,points[i])) return points[i];
+    const middle={x:mid(x),z:mid(z)};
+    return beside(view,rings,h,points) || (Math.hypot(middle.x-h.x,middle.z-h.z)>.3?middle:null);
   }
   function target(g) {
     const h=g.heroes[0];
@@ -391,11 +423,11 @@ const Land=(()=>{
       if(g.q===2) return g.foes.find(f=>f.kind==='turso') || {x:mid(48),z:mid(-52)};
       return {x:mid(48),z:mid(-31)};
     }
-    if(g.q===Q.RISUT) return {x:mid(passes[h.x>20*CELL?1:0].x),z:mid(passes[0].z)};
+    if(g.q===Q.RISUT) return {x:(passes[h.x>20*CELL?1:0].x+1)*CELL,z:mid(passes[0].z)};
     if(g.q===Q.HIRVI) return g.foes.find(f=>f.kind==='hirvi') || {x:mid(8),z:mid(-65)};
     return null;
   }
   Object.defineProperty(AREAS,'maa',{value:{name:'Pohjan polut',theme:'kyla',map:[]}});
-  return {passes,groves,planted,restore,gateWolf,entry,crossing,boundary,sites,paths,ribbon,size,register,fires,chapter,needed,origins,outside,point,region,here,around,block,get,tile,trim,cells,local,enterWorld,blocked,permits,guide,target,cache};
+  return {passes,groves,planted,restore,gateWolf,entry,crossing,boundary,sites,paths,ribbon,size,register,fires,chapter,needed,origins,outside,point,region,here,around,block,get,tile,trim,cells,local,enterWorld,blocked,permits,guide,free,target,cache};
 })();
 if(typeof window==='undefined') globalThis.Land=Land;
