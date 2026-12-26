@@ -51,6 +51,13 @@
       "note": "Kolme uutta ulkokenttää, joissa kiivetään: rotko, linna ja satama.",
       "request": "Kameleonttipeliin uusia kenttiä missä on enemmän elevaatiota, ja ulkotiloja",
       "issue": "eerovil/ai-pelit#971"
+    },
+    {
+      "n": 8,
+      "date": "2026-12-26",
+      "note": "Maalatessa voi zoomata nipistämällä, ja piilosta voi lähteä lentelemään katsojana.",
+      "request": "Lisätään kameleonttipeliin silleen, että maalaustilassa pystyy pinch zoomaamaan. Ja sitten toinen juttu on semmonen, että kun oot maalannu ihteisiä ja oot piilossaan, niin pystyt menee niinku spektaattoriksi lentelemään ympäriinsä.",
+      "issue": "eerovil/ai-pelit#1033"
     }
   ]
 }

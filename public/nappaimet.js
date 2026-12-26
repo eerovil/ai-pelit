@@ -137,9 +137,9 @@
     },
     kameleontti: {
       sticks: stick,
-      keys: { Space: id('hyppy'), KeyE: first(id('ammu'), id('maalaa'), id('muutu')), KeyR: id('asento'), Enter: first(id('sulje'), id('valmis')), Mouse: id('ammu') },
+      keys: { Space: first(id('hyppy'), id('ylös')), KeyE: first(id('ammu'), id('maalaa'), id('muutu')), KeyR: first(id('asento'), id('alas')), KeyQ: first(id('lennä'), id('takaisin')), Enter: first(id('sulje'), id('valmis')), Mouse: id('ammu') },
       look: { on: function () { return playing() && !painting; }, mine: lookFinger },
-      hint: 'WASD: liiku · Välilyönti: hyppää · E: ammu, maalaa tai muutu · R: asento · Enter: valmis' + mouse,
+      hint: 'WASD: liiku · Välilyönti: hyppää · E: ammu, maalaa tai muutu · R: asento · Q: lennä · Enter: valmis' + mouse,
     },
     kirjasto: { sticks: stick, keys: { Space: '#toimi' }, hint: 'WASD: liiku · Välilyönti tai klikkaus: toimi' },
     kirkkis: { sticks: [{ at: LEFT, reach: 60, fast: 110 }], hint: 'WASD: liiku · Vaihto: juokse' + mouse, look: { on: function () { return racing() && phase !== 'end' && G3D.ok; }, mine: function () { return eye; } } },

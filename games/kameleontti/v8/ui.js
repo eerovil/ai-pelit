@@ -1,5 +1,5 @@
 'use strict';
-// Kameleontti v7 (#713, #971): the fingers, the paint view, the menus, the saves, the sounds, the 2D layer
+// Kameleontti v8 (#713, #971, #1033): the fingers, the paint view, the menus, the saves, the sounds, the 2D layer
 // over the 3D picture and the main loop. Alone the phone runs the whole round; with friends net.js does.
 const c = document.getElementById('c'), cx = c.getContext('2d'), $ = id => document.getElementById(id);
 let W = 360, H = 640, DPR = 1, SAFE_T = 0, SAFE_B = 0, SAFE_L = 0, SAFE_R = 0, LAND = false, wasLand = null;
@@ -51,7 +51,7 @@ const sfx = (name, vol, rate) => { if (S) S.play(name, { vol, rate: rate || 1 })
 // ---- The round ----
 let mode = 'menu', world = null, me = null, net = null, result = null, acc = 0, endT = 0, seekTurn = new Map();
 let view = { yaw: 0, pitch: -0.25 }, painting = false, shotSeen = 0, phaseSeen = '', roleSeen = '', missT = 0, missN = 0, hitT = 0, feed = [], note = '', noteT = 0;
-function freshRound() { acc = 0; endT = 0; result = null; painting = false; shotSeen = 0; phaseSeen = ''; roleSeen = ''; feed = []; noteT = missT = hitT = 0; masked = null; letGo(); hideAll(); if (me) { view.yaw = me.yaw; view.pitch = -0.25; } }
+function freshRound() { fly = null; acc = 0; endT = 0; result = null; painting = false; shotSeen = 0; phaseSeen = ''; roleSeen = ''; feed = []; noteT = missT = hitT = 0; masked = null; letGo(); hideAll(); if (me) { view.yaw = me.yaw; view.pitch = -0.25; } }
 function soloRound() {
   const who = addCpus([{ id: 'me', name: 'Sinä', fit: outfitId() }]), seed = (Date.now() % 1e9) >>> 0;
   world = newWorld(seed, pickMode, who, 0, pickRole === 'etsii' ? ['me'] : ['cpu' + seed % (SPOTS - 1)], nextMap());
@@ -62,6 +62,7 @@ function soloRound() {
 function say(t, s) { note = t; noteT = s || 2; }
 // My own player for one step.
 function driveMe(dt) {
+  if (fly) { movePlayer(world, me, { mx: 0, mz: 0 }, dt); return; }   // the body stays where it hides
   const [sx, sy] = painting ? [0, 0] : stickInput(), cy = Math.cos(view.yaw), sn = Math.sin(view.yaw);
   movePlayer(world, me, { mx: cy * sx + sn * sy, mz: -sn * sx + cy * sy, jump: held === 'hyppy', look: view.yaw, pitch: view.pitch }, dt);
 }
@@ -96,7 +97,7 @@ function news() {
     phaseSeen = w.phase;
   }
   if (me && roleSeen !== me.role) {
-    if (roleSeen) { painting = false; letGo(); view.yaw = me.look; view.pitch = 0; sfx('nousu', 0.35); }
+    if (roleSeen) { painting = false; fly = null; letGo(); view.yaw = me.look; view.pitch = 0; sfx('nousu', 0.35); }
     roleSeen = me.role; if (!me.freeze) view.pitch = me.role === 'etsii' ? 0 : -0.25;
   }
   for (const s of w.shots) {
@@ -130,6 +131,37 @@ function tapAt(x, y) {
   if (r) { pickInk(seenColor(world.solids, r.o, r.d)); dot = { x, y, t: 0.7 }; }
 }
 
+// ---- Closer in the paint view: two fingers (#1033) ----
+// s: how many times larger; x, y: the place of the unzoomed picture that is in the middle of the screen, 0..1.
+const ZOOM_MIN = 0.7, ZOOM_MAX = 5, fingers = new Map();
+let zoom = { s: 1, x: 0.5, y: 0.5 }, pinch = null;
+function setZoom(s, x, y) {
+  const room = Math.max(0, 0.5 - 0.5 / s);   // the middle stays where the unzoomed picture still fills the screen
+  zoom = { s, x: clamp(x, 0.5 - room, 0.5 + room), y: clamp(y, 0.5 - room, 0.5 + room) };
+}
+function pinchNow() { const [a, b] = [...fingers.values()]; return { d: Math.max(20, Math.hypot(a.x - b.x, a.y - b.y)), x: (a.x + b.x) / 2 / W - 0.5, y: (a.y + b.y) / 2 / H - 0.5 }; }
+function startPinch() {
+  // The first finger of a pinch may have painted before the second one came: that paint was not meant.
+  if (stroke && stroke.was && (stroke.far <= TAP || performance.now() - stroke.at < 300)) { me.col = stroke.was.col; me.pal = stroke.was.pal; me.pv++; }
+  stroke = null; const p = pinchNow();
+  pinch = { d: p.d / zoom.s, x: zoom.x + p.x / zoom.s, y: zoom.y + p.y / zoom.s };   // the place between the fingers stays between them
+}
+function movePinch() { const p = pinchNow(), s = clamp(p.d / pinch.d, ZOOM_MIN, ZOOM_MAX); setZoom(s, pinch.x - p.x / s, pinch.y - p.y / s); }
+
+// ---- A hidden player flies around and watches (#1033) ----
+// Only the picture flies: the body stays in its place, on every phone, and can be found there.
+const FLY = 5, FLY_LIFT = 3, FLY_OUT = 5, FLY_TOP = 12;
+let fly = null;   // { x, y, z, yaw, pitch: the view to come back to }
+const mayFly = () => hiding() && (world.phase === 'hunt' || me.ready);
+function takeOff() { const [x, y, z] = G3D.eye(); fly = { x, y, z, yaw: view.yaw, pitch: view.pitch }; letGo(); say('Hahmosi jää piiloon', 2); }
+function comeBack() { if (!fly) return; view.yaw = fly.yaw; view.pitch = fly.pitch; fly = null; letGo(); }
+function flyStep(dt) {
+  const [sx, sy] = stickInput(), f = aimOf(view.yaw, view.pitch), v = FLY * dt, up = held === 'ylös' ? 1 : held === 'alas' ? -1 : 0;
+  fly.x = clamp(fly.x + (Math.cos(view.yaw) * sx - f[0] * sy) * v, -HX - FLY_OUT, HX + FLY_OUT);
+  fly.z = clamp(fly.z + (-Math.sin(view.yaw) * sx - f[2] * sy) * v, -HZ - FLY_OUT, HZ + FLY_OUT);
+  fly.y = clamp(fly.y - f[1] * sy * v + up * FLY_LIFT * dt, groundY(world.map.soil, fly.x, fly.z) + 0.3, FLY_TOP);
+}
+
 // ---- The buttons: round ones in play, rows of them in the paint view ----
 const hiding = () => me && me.role === 'piilo';
 function buttons() {
@@ -147,7 +179,9 @@ function buttons() {
   }
   const round = (id, t, x, y, r, col) => out.push({ id, t, cx: x, cy: y, r, col });
   if (!hiding()) { if (world.phase === 'hunt') { round('ammu', 'Ammu', R - 44, B - 48, 44, '#ff3d8b'); round('hyppy', 'Hyppy', R - 124, B - 32, 30); } return out; }
+  if (fly) { round('ylös', 'Ylös', R - 32, B - 112, 32); round('alas', 'Alas', R - 32, B - 32, 32); round('takaisin', 'Takaisin', R - 112, B - 106, 36, '#ff3d8b'); return out; }
   round('hyppy', 'Hyppy', R - 32, B - 32, 32);
+  if (mayFly()) round('lennä', 'Lennä', R - 112, B - 108, 32, '#18a058');
   if (world.mode === 'maalaus') { round('maalaa', 'Maalaa', R - 38, B - 112, 38, '#ff3d8b'); round('asento', 'Asento', R - 108, B - 34, 34); }
   else { const n = nearThing(world, me); round('muutu', 'Muutu', R - 38, B - 112, 38, n ? '#ff3d8b' : null); }
   if (world.phase === 'hide') out.push({ id: 'valmis', t: me.ready ? 'Valmis ✓' : 'Olen piilossa', x: W / 2 - 74, y: SAFE_T + 74, w: 148, h: 40, on: me.ready });
@@ -156,7 +190,9 @@ function buttons() {
 const over = (b, x, y) => b.r ? Math.hypot(x - b.cx, y - b.cy) < b.r + 6 : x >= b.x - 2 && x <= b.x + b.w + 2 && y >= b.y - 2 && y <= b.y + b.h + 2;
 function press(id) {
   if (id === 'ammu') fire();
-  else if (id === 'maalaa') { painting = true; letGo(); if (me.pose === 0) me.yaw = snapYaw(me.yaw); }
+  else if (id === 'lennä') takeOff();
+  else if (id === 'takaisin') comeBack();
+  else if (id === 'maalaa') { painting = true; setZoom(1, 0.5, 0.5); letGo(); if (me.pose === 0) me.yaw = snapYaw(me.yaw); }
   else if (id === 'sulje') { painting = false; letGo(); }
   else if (id === 'asento') { if (nextPose(world, me)) sfx('naksu', 0.25); else { sfx('virhe', 0.2); say('Tähän ei mahdu', 1.2); } }
   else if (id === 'käänny') { me.yaw = wrap(me.yaw + Math.PI); sfx('naksu', 0.25, 1.2); }
@@ -170,7 +206,7 @@ function press(id) {
 // ---- The fingers: the left half walks, the right half looks ----
 const STICK = 50, LOOK = 0.0062, TAP = 10;
 let stick = null, look = null, held = null, heldPtr = null;
-function letGo() { stick = look = held = heldPtr = stroke = null; }
+function letGo() { stick = look = held = heldPtr = stroke = pinch = null; fingers.clear(); }
 const playing = () => (mode === 'play' || mode === 'netplay') && world && me && !G3D.failed && !(net && (AiPelitRooms.paused || net.camera || net.cpuMine));
 c.addEventListener('pointerdown', e => {
   if (!playing()) return;
@@ -178,25 +214,35 @@ c.addEventListener('pointerdown', e => {
   try { c.setPointerCapture(e.pointerId); } catch (_) {}
   const x = e.clientX, y = e.clientY, b = buttons().find(q => over(q, x, y));
   if (b) { if (heldPtr === null) { held = b.id; heldPtr = e.pointerId; } press(b.id); if (!painting && !look && b.r) look = { id: e.pointerId, x, y }; return; }
-  if (painting) { if (!stroke) { stroke = { id: e.pointerId, x0: x, y0: y, x, y, far: 0, body: !!bodyAt(x, y) }; if (stroke.body && tool === 'sivellin') paintAt(x, y); } return; }
+  if (painting) {
+    if (fingers.size >= 2) return;
+    fingers.set(e.pointerId, { x, y });
+    if (fingers.size === 2) { startPinch(); return; }
+    stroke = { id: e.pointerId, x0: x, y0: y, x, y, far: 0, body: !!bodyAt(x, y), at: performance.now(), was: null };
+    if (stroke.body && tool === 'sivellin') { stroke.was = { col: me.col.slice(), pal: me.pal.slice() }; paintAt(x, y); }
+    return;
+  }
   if (!stick && x < W / 2) { stick = { id: e.pointerId, x0: x, y0: y, x, y }; return; }
   if (!look) look = { id: e.pointerId, x, y };
 });
-function turnView(dx, dy, s) { view.yaw = wrap(view.yaw - dx * s); view.pitch = clamp(view.pitch - dy * s * 0.8, hiding() ? -1.3 : -1.1, hiding() ? 0.35 : 0.9); }
+function turnView(dx, dy, s) { view.yaw = wrap(view.yaw - dx * s); view.pitch = clamp(view.pitch - dy * s * 0.8, hiding() ? -1.3 : -1.1, hiding() && !fly ? 0.35 : 0.9); }
 c.addEventListener('pointermove', e => {
-  const x = e.clientX, y = e.clientY;
-  if (stick && e.pointerId === stick.id) {
+  const x = e.clientX, y = e.clientY, f = fingers.get(e.pointerId);
+  if (f) { f.x = x; f.y = y; }
+  if (f && pinch) { if (playing()) movePinch(); }
+  else if (stick && e.pointerId === stick.id) {
     stick.x = x; stick.y = y;
     const dx = x - stick.x0, dy = y - stick.y0, d = Math.hypot(dx, dy), m = STICK * 1.5;
     if (d > m) { stick.x0 = x - dx / d * m; stick.y0 = y - dy / d * m; }
   } else if (look && e.pointerId === look.id) { if (playing()) turnView(x - look.x, y - look.y, LOOK); look.x = x; look.y = y; }
   else if (stroke && e.pointerId === stroke.id && playing()) {
     stroke.far = Math.max(stroke.far, Math.hypot(x - stroke.x0, y - stroke.y0));
-    if (stroke.body) { if (tool === 'sivellin') paintLine(stroke.x, stroke.y, x, y); } else if (stroke.far > TAP) turnView(x - stroke.x, y - stroke.y, LOOK * 1.2);
+    if (stroke.body) { if (tool === 'sivellin') paintLine(stroke.x, stroke.y, x, y); } else if (stroke.far > TAP) turnView(x - stroke.x, y - stroke.y, LOOK * 1.2 / Math.max(1, zoom.s));
     stroke.x = x; stroke.y = y;
   }
 });
 function lift(e, lost) {
+  if (fingers.delete(e.pointerId)) pinch = null;   // the finger left behind neither paints nor picks: it waits for the other
   if (stick && e.pointerId === stick.id) stick = null;
   if (look && e.pointerId === look.id) look = null;
   if (e.pointerId === heldPtr) held = heldPtr = null;
@@ -285,22 +331,23 @@ function drawHUD(w, dt) {
   text(w.phase === 'hide' ? 'Piiloutumisaika · ' + w.map.name : w.phase === 'hunt' ? hiding() ? 'Pysy piilossa' : 'Etsi piiloutujat' : '', mid, SAFE_T + 57, 13, '#ffe9a8');
   if (missT > 0) { cx.globalAlpha = Math.min(1, missT * 2); text('−' + missN + ' s', mid - 32, SAFE_T + 84 - missT * 12, 22, '#ff6b6b'); cx.globalAlpha = 1; }
   feed = feed.filter(f => (f.t -= dt) > 0); feed.slice(-3).forEach((f, i) => text(f.s, SAFE_L + 12, SAFE_T + (LAND ? 74 : 130) + i * 19, 13, '#fff', 'left'));
-  if (net && !net.camera) for (const o of w.ks) {   // names over the seekers one can see; a hider's name would give it away
+  if ((net || fly) && !net?.camera) for (const o of w.ks) {   // names over the seekers one can see; a hider's name would give it away
     if (o === me || o.role !== 'etsii' || !me) continue;
-    const p = G3D.project(o.dx, o.dy + 2, o.dz), e = [o.dx, o.dy + EYE, o.dz], q = hiding() ? [me.x, me.y + sizeOf(me).h, me.z] : eyeOf(me), d = e.map((v, i) => v - q[i]), l = Math.hypot(...d) || 1;
+    const p = G3D.project(o.dx, o.dy + 2, o.dz), e = [o.dx, o.dy + EYE, o.dz], q = fly ? [fly.x, fly.y, fly.z] : hiding() ? [me.x, me.y + sizeOf(me).h, me.z] : eyeOf(me), d = e.map((v, i) => v - q[i]), l = Math.hypot(...d) || 1;
     if (p && !rayHouse(w.solids, q, d.map(v => v / l), l)) text(o.name, p[0], p[1], 12);
   }
   if (!me) return;
   if (noteT > 0) text(note, mid, H * (LAND ? 0.42 : 0.3), Math.min(24, W / note.length * 1.65), '#ffd54a');
   if (hiding()) {
-    if (w.mode === 'maalaus' && masked !== null) { const good = masked >= 0.8 ? '#7ee08a' : masked >= 0.55 ? '#ffd54a' : '#ff9d8a'; text('Naamio ' + Math.round(masked * 100) + ' %', LAND ? SAFE_L + 70 : mid, painting || net?.camera ? SAFE_T + 82 : LAND ? H - SAFE_B - 22 : H - SAFE_B - 18, 16, good); }
+    if (w.mode === 'maalaus' && masked !== null && !fly) { const good = masked >= 0.8 ? '#7ee08a' : masked >= 0.55 ? '#ffd54a' : '#ff9d8a'; text('Naamio ' + Math.round(masked * 100) + ' %', LAND ? SAFE_L + 70 : mid, painting || net?.camera ? SAFE_T + 82 : LAND ? H - SAFE_B - 22 : H - SAFE_B - 18, 16, good); }
     if (net?.camera) return;
     if (painting) {
       const t = tool === 'täyttö' ? 'Napauta kättä, jalkaa, päätä tai vartaloa' : 'Vedä sormella hahmon päällä';
       text(lately.length ? t : 'Napauta seinää: saat sen värin', LAND ? (W - 236) / 2 : mid, LAND ? H - SAFE_B - 20 : buttons()[0].y - 18, 14);
-      if (!lately.length) { /* the tip above comes first */ } else if (LAND ? 0 : H > 600) text('Napauta huonetta: uusi väri', mid, buttons()[0].y - 38, 12, '#d8f0f0');
+      if (!lately.length) { /* the tip above comes first */ } else if (LAND ? 0 : H > 600) text('Napauta huonetta: uusi väri · nipistä: zoomaa', mid, buttons()[0].y - 38, 12, '#d8f0f0');
       if (dot && (dot.t -= dt) > 0) { cx.lineWidth = 6; cx.strokeStyle = '#fff'; disc(dot.x, dot.y, 20); cx.lineWidth = 3; cx.strokeStyle = ink; disc(dot.x, dot.y, 20); }
-    } else if (w.phase === 'hide' && noteT <= 0) text(w.mode === 'maalaus' ? 'Etsi paikka, ota asento ja maalaa itsesi' : me.prop ? 'Etsi paikka, johon ' + KINDS[me.prop].name + ' sopii' : 'Mene esineen viereen ja paina Muutu', LAND ? mid : mid, SAFE_T + 132, W < 380 ? 14 : 15);
+    } else if (fly) { const p = G3D.project(me.dx, me.dy + sizeOf(me).h + 0.25, me.dz); if (p) text('Sinä ▼', p[0], p[1], 13, '#ffd54a'); }
+    else if (w.phase === 'hide' && noteT <= 0) text(w.mode === 'maalaus' ? 'Etsi paikka, ota asento ja maalaa itsesi' : me.prop ? 'Etsi paikka, johon ' + KINDS[me.prop].name + ' sopii' : 'Mene esineen viereen ja paina Muutu', LAND ? mid : mid, SAFE_T + 132, W < 380 ? 14 : 15);
   } else if (w.phase === 'hunt') {
     if (me.freeze > 0 && me.foundAt !== null) { text('Sinut löydettiin!', mid, H * 0.36, 28, '#ff8fbc'); text('Olet nyt etsijä', mid, H * 0.36 + 32, 19); }
     cx.strokeStyle = hitT > 0 ? '#ffd54a' : 'rgba(20,40,50,.8)'; cx.lineWidth = 5; disc(mid, H / 2, 11); cx.strokeStyle = hitT > 0 ? '#ffd54a' : '#fff'; cx.lineWidth = 2.5; disc(mid, H / 2, 11); disc(mid, H / 2, 2.2, '#fff');
@@ -309,7 +356,7 @@ function drawHUD(w, dt) {
   if (net?.camera) return;
   for (const b of buttons()) drawButton(b);
   if (stick) { const [ix, iy] = stickInput(); cx.lineWidth = 3; cx.strokeStyle = 'rgba(255,255,255,.55)'; disc(stick.x0, stick.y0, STICK); disc(stick.x0 + ix * STICK, stick.y0 + iy * STICK, 20, 'rgba(255,255,255,.6)'); }
-  else if (!painting && w.phase !== 'over' && w.time < 8) { text('Kävele', W * 0.22, H * 0.72, 16); text('vedä täältä', W * 0.22, H * 0.72 + 19, 12); text('Katso', W * 0.72, H * 0.5, 16); text('vedä täältä', W * 0.72, H * 0.5 + 19, 12); }
+  else if (!painting && !fly && w.phase !== 'over' && w.time < 8) { text('Kävele', W * 0.22, H * 0.72, 16); text('vedä täältä', W * 0.22, H * 0.72 + 19, 12); text('Katso', W * 0.72, H * 0.5, 16); text('vedä täältä', W * 0.72, H * 0.5 + 19, 12); }
   if (net && AiPelitRooms.paused) text('Odotetaan kaveria…', mid, H * 0.44, 18);
   if (net && net.cpuMine) text('Tietokone pelaa puolestasi…', mid, H * 0.44, 16);
 }
@@ -331,7 +378,7 @@ function draw(clock, dt) {
   cx.setTransform(DPR, 0, 0, DPR, 0, 0); cx.clearRect(0, 0, W, H);
   const w = world || menuW || (menuW = menuWorld()), live = world && (mode === 'play' || mode === 'netplay');
   placeAll(w);
-  if (!(live && me && me.role === 'etsii' && w.phase === 'hide')) G3D.draw(w, live && me ? { k: me, yaw: view.yaw, pitch: view.pitch, near: painting } : null, clock);
+  if (!(live && me && me.role === 'etsii' && w.phase === 'hide')) G3D.draw(w, live && me ? { k: me, yaw: view.yaw, pitch: view.pitch, near: painting, zoom, fly } : null, clock);
   if (G3D.failed) { cx.fillStyle = '#123640'; cx.fillRect(0, 0, W, H); text('Puhelimesi ei osaa piirtää 3D-kuvaa', W / 2, H * 0.2, 17, '#ffd54a'); }
   if (mode === 'netwait') text('Odotetaan muita…', W / 2, H * 0.4, 20);
   if (live) drawHUD(world, dt);
@@ -350,7 +397,8 @@ function frame(now) {
   }
   if (world && (mode === 'play' || mode === 'netplay')) {
     news();
-    if (net?.camera) [view.yaw, view.pitch, painting, me.cool] = net.camera;
+    if (net?.camera) [view.yaw, view.pitch, painting, me.cool, fly = null, zoom = zoom] = net.camera;
+    else if (fly && playing()) flyStep(dt);
     // The camouflage takes many rays: only when something changed, and a few times a second at most.
     if (hiding() && world.mode === 'maalaus' && (maskT -= dt) <= 0 && me.moving < 0.1) { const key = [me.pv, me.pose, me.yaw, me.x.toFixed(2), me.y.toFixed(2), me.z.toFixed(2)].join(); if (key !== maskKey || masked === null) { maskKey = key; masked = camo(world, me); maskT = 0.6; } }
   }

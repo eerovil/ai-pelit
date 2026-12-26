@@ -3,6 +3,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { handle, pidOf, FRIENDS_MAX, ASKS_PER_HOUR, INVITES_PER_HOUR, PLAYING_FOR } from '../../server/api.js';
 import { makeD1 } from './d1.mjs';
+import { readFileSync } from 'node:fs';
+
+// Kameleontti's one version, from the list the server itself reads.
+const KAM = +Object.keys(JSON.parse(readFileSync(new URL('../../rooms/solo.json', import.meta.url))))
+  .find(k => k.startsWith('kameleontti/')).split('/')[1];
 
 const ADMIN = { 'x-admin-key': 'avain' };
 const A = 'a'.repeat(32), B = 'b'.repeat(32), C = 'c'.repeat(32);
@@ -255,7 +260,7 @@ function soloSetup(origin) {
   const api = setup(origin);
   api.env.ASSETS = {fetch: async () => Response.json({games:[
     {slug:'myrskysaari', room:{max:8}, solo:[10,11], versions:[{n:10},{n:11}]},
-    {slug:'kameleontti', room:{max:8}, solo:[7], versions:[{n:6},{n:7}]}
+    {slug:'kameleontti', room:{max:8}, solo:[KAM], versions:[{n:KAM-1},{n:KAM}]}
   ]})};
   return api;
 }
@@ -410,7 +415,7 @@ test('a current solo request stays bound to its phone, friendship, pair and conf
   const {player, ask, answer, call, state, env} = soloSetup();
   await player(A,'Aino'); await player(B,'Bertta'); await ask(A,PB); await answer(B,PA,true);
   const solo = '1'.repeat(32), ticket = '2'.repeat(32), key = '3'.repeat(32), host = '4'.repeat(32);
-  const game = 'kameleontti', version = 7;
+  const game = 'kameleontti', version = KAM;
   const publish = (seq,more) => call('POST','/api/presence',{player:A,game,version,solo,phase:'play',
     publisher:host,seq,claim:'',...more});
   const watch = more => call('POST','/api/friends/watch',{player:B,to:PA,game,version,solo,ticket,revision:0,key,...more});
@@ -450,7 +455,7 @@ test('a current solo request stays bound to its phone, friendship, pair and conf
 test('missing catalogue cannot authorize a preview or downgrade an invitation', async () => {
   const {player,ask,answer,call,state} = setup();
   await player(A,'Aino'); await player(B,'Bertta'); await ask(A,PB); await answer(B,PA,true);
-  const data = {player:A,game:'kameleontti',version:7,room:'KISA',instance:A};
+  const data = {player:A,game:'kameleontti',version:KAM,room:'KISA',instance:A};
   await call('POST','/api/presence',{...data,phase:'play',solo:A});
   assert.equal((await state(B)).friends[0].room,null);
   assert.equal((await call('POST','/api/invites',{...data,to:PB})).status,409);
@@ -472,7 +477,7 @@ test('discovery only wakes current friends for committed offer changes', async t
   assert.equal((await state(device)).discovery,channel);
   assert.notEqual(channel,(await state(A)).discovery);
   assert.equal((await state(C)).discovery,undefined);
-  const base = {player:A,game:'kameleontti',version:7,solo:'1'.repeat(32),publisher:A,phase:'play'};
+  const base = {player:A,game:'kameleontti',version:KAM,solo:'1'.repeat(32),publisher:A,phase:'play'};
   let seq = 0;
   async function publish(fields, expected = [channel]) {
     const result = await call('POST','/api/presence',{...base,seq:++seq,...fields});
@@ -505,7 +510,7 @@ test('discovery only wakes current friends for committed offer changes', async t
   assert.equal((await state(B)).discovery,undefined);
 });
 
-for (const [game,version] of [['kameleontti',7],['myrskysaari',11]]) {
+for (const [game,version] of [['kameleontti',KAM],['myrskysaari',11]]) {
   test(game+' refuses both new and pending watches after removal', async () => {
     const {player, ask, answer, call, state} = soloSetup();
     await player(A,'Aino'); await player(B,'Bertta');
