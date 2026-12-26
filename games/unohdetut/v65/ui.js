@@ -596,6 +596,35 @@ function elkPath(g,f) {
   const remaining=f.st==='act' && !f.lane?14*f.t:56;
   return {length:Math.min(remaining,Math.hypot(end.x-f.x,end.z-f.z)),tree:end.tree};
 }
+// The one tree a turning elk is led to. It is chosen once for each charge and kept while
+// the aim sweeps past gaps between the trees, so the mark neither jumps nor blinks.
+let guide=null;
+const inSight=t=>{ const p=G3D.project(t.x,1.5,t.z); return p && p[0]>24 && p[0]<W-24 && p[1]>110 && p[1]<H-110 && p; };
+const chargeLocked=f=>f.st==='act' || !!f.lane || f.t<=.35*(f.half?.78:1);
+function elkGuide(g,f) {
+  if(f.st!=='wind' || f.move!=='charge' || chargeLocked(f) || f.hp<=0 || g.down) { guide=null; return null; }
+  if(!guide || guide.f!==f.life || guide.g!==g.generation || f.t>guide.t+.2 || Math.abs(g.t-guide.at)>.5) guide={f:f.life,g:g.generation,turn:0,tree:null};
+  guide.t=f.t; guide.at=g.t;
+  // The aim's own tree first. If it is out of the picture or there is none, look to both
+  // sides, a little further in each picture: every candidate is one a charge that way hits.
+  for(let i=0;i<2 && !guide.tree && guide.turn<25;i++) {
+    const n=guide.turn++, a=(n%2?1:-1)*Math.ceil(n/2)*.09, s=Math.sin(a), c=Math.cos(a);
+    const {tree}=n?elkLane(g,{...f,dx:f.dx*c-f.dz*s,dz:f.dx*s+f.dz*c}):elkPath(g,f);
+    if(tree && inSight(tree)) guide.tree=tree;
+  }
+  return guide.tree;
+}
+// Shown only beside the words that explain it.
+function guideMark(f) {
+  const tree=signboard.words.includes(STEER) && elkGuide(game,f), p=tree && inSight(tree);
+  if(!p) return;
+  cx.save();
+  // Quiet while another danger lands first.
+  if(FightFrame.place(f)<0) cx.globalAlpha=.5;
+  text('◎',p[0],p[1],32,'#ffda55','center');
+  cx.restore();
+}
+const STEER='Ohjaa kohti puuta';
 function elkLesson(f,h) {
   const gold='#ffda55', blue='#76efff';
   if(f.st==='stun') {
@@ -607,20 +636,12 @@ function elkLesson(f,h) {
     return {label:'Lyö nyt!'};
   }
   if((f.st==='wind' || f.st==='act') && f.move==='charge') {
-    const locked=f.st==='act' || !!f.lane || f.t<=.35*(f.half?.78:1);
+    if(!chargeLocked(f)) return {label:STEER};
     // One thing at a time: a tree to aim at while the elk still turns, then which way
     // to step, until the elk can no longer reach the hero.
-    const path=elkPath(game,f),tree=!locked && path.tree;
-    const mark=tree && G3D.project(tree.x,1.5,tree.z);
+    const path=elkPath(game,f);
     // Quiet while another danger lands first.
     const quiet=FightFrame.place(f)<0;
-    if(mark && mark[0]>-24 && mark[0]<W+24 && mark[1]>100 && mark[1]<H-100) {
-      cx.save();
-      if(quiet) cx.globalAlpha=.5;
-      text('◎',clamp(mark[0],20,W-20),mark[1],32,gold,'center');
-      cx.restore();
-    }
-    if(!locked) return {label:'Ohjaa kohti puuta'};
     // The same reach as in the world, from where the elk has run to by now.
     const ran=f.st==='act'?Math.min(path.length,14*Math.min(.35,Math.max(0,WorldLink.silence()||0))):0;
     const hit=contactAt(h.x-f.x-f.dx*ran,h.z-f.z-f.dz*ran,f.dx,f.dz,KIND[f.kind].r+.7);
@@ -883,6 +904,7 @@ function hud(dt,refresh=false) {
   }
   if(strip && FightView.met(boss)) {
     bossStrip(boss,h,strip,lesson,warnings.strike,lesson?.dodge);
+    if(lesson) guideMark(boss);
     spots.push({x:strip.x+strip.w/2,y:strip.y+22,w:strip.w/2+6,h:23});
   }
   const row=SAFE.l+75+(W-SAFE.l-SAFE.r-84)/2, taken=!$('tasks').classList.contains('slim');
