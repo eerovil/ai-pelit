@@ -213,7 +213,8 @@ def test_b5_no_steps_on_water_ice_or_rock(play):
         }
         for(const s of G3D.motion().winter.steps) {
           n++; const l=Land.tile(Math.floor(s.x/CELL),Math.floor(s.z/CELL));
-          if(!('.,'.includes(l) || LETTER[l]) || ElkTrail.crust(s.x,s.z)) bad.push([s.x,s.z,l]);
+          // The square of an open thicket is trodden snow (#1023).
+          if(!('.,X'.includes(l) || LETTER[l]) || ElkTrail.crust(s.x,s.z)) bad.push([s.x,s.z,l]);
         }
       }
       return {n,bad}; }""")

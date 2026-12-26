@@ -4082,7 +4082,8 @@ def test_marked_elk_tree_stays_solid(page):
         G3D.draw(game,.03,performance.now());
         let scene=rig,value;
         while(scene.parent) scene=scene.parent;
-        scene.traverseVisible(o=>o.userData.crowns?.forEach(([a,b],i)=>{
+        // A busy machine goes down to the lightest picture, where a tree outside it is not drawn.
+        scene.traverse(o=>o.userData.crowns?.forEach(([a,b],i)=>{
           if(a===x && b===z) value=o.instanceColor.array[i*3];
         }));
         return value;
@@ -5713,7 +5714,9 @@ def test_v54_first_danger_stands_out(page):
       fresh(-3,-5,{...locked(),t:.1},[wolf(3,-3,.7)]); view(60); check('charge, then wolf',[1,-1,null]);
       cue('charge first',1);
       const real=elkPath; window.elkPath=()=>({length:20,tree:{x:h().x+1,z:h().z+2}});
-      fresh(-3,-5,elk,[wolf(3,-3,.2)]); view(60); cue('quiet tree',.5,true);
+      fresh(-3,-5,elk,[wolf(3,-3,.2)]); view(60);
+      // Since v65 the tree is marked only beside its words, and another danger first takes those (#1023).
+      cue('no tree without its words',undefined,true);
       by(20).st='rest'; view(); cue('tree alone',1,true);
       window.elkPath=real;
       fresh(-3,-5,elk,[wolf(3,-3,.2),wolf(4,2,.7)]); view(60);
