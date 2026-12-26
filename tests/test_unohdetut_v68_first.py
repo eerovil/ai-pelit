@@ -54,6 +54,21 @@ def test_nothing_else_moves_the_view(page):  # noqa: F811
     assert max(got.values()) < 1e-6, got
 
 
+@SIZES
+def test_the_thrower_wins_the_view_from_a_stunned_wolf_and_it_never_turns_back(page, width, height):  # noqa: F811
+    forest(page, width, height)
+    got = page.evaluate("""()=>{ const out=[], wind={st:'wind',t:.9,t0:.9}, stun={st:'stun',t:2.2,t0:2.2};
+      for(let i=0;i<8;i++) { const x=Math.sin(i*TAU/8), z=Math.cos(i*TAU/8), kinds=new Set(), along=[];
+        foes(['halla',x*7,z*7,wind],['susi',-x*4,-z*4,stun]);
+        for(let k=0;k<45;k++) { const l=view(1); kinds.add(FightFrame.prey(game,game.heroes[0])?.kind); along.push(l.x*x+l.z*z); }
+        out.push({i,kinds:[...kinds],least:Math.min(...along),back:Math.max(...along.map((v,k)=>k?along[k-1]-v:0)),end:along.at(-1)});
+      } return out; }""")
+    assert all(o["kinds"] == ["halla"] for o in got), got
+    # A millimetre: the view stops solving at half of one.
+    assert all(o["least"] > -.001 and o["back"] < .001 for o in got), got
+    assert max(o["end"] for o in got) > .5, got
+
+
 def test_a_notice_a_fight_keeps_cutting_is_owed_until_it_has_been_read(hero):  # noqa: F811
     p = hero(lvl=1)
     got = p.evaluate("""()=>{
