@@ -167,8 +167,8 @@ function Woods(T, GEO, join, {box,ball,cone,rod,peb}, hash) {
     const shade=.84+.3*hash(cx+5,cz+17);
     if(elk) {
       // Here and there one it has broken before; elsewhere low enough to see over.
-      if(front && r>.5) add(spots,'snag',x,z,.95+.2*r2,r2*6,.88+.2*r,shade);
-      else add(spots,'stout',x,z,edge?.78+.28*r2:1+.4*r2,r2*6,front?.48+.16*r:edge?.79+.45*r:1.04+.6*r,shade);
+      if(front && r>.5) add(spots,'snag',x,z,.9+.15*r2,r2*6,.64+.14*r,shade);
+      else add(spots,'stout',x,z,edge?.78+.28*r2:1+.4*r2,r2*6,front?.4+.06*r:open(cx,cz-2) || open(cx,cz-3)?.8+.14*r:edge?.79+.45*r:1.04+.6*r,shade);
     } else if(r>=.06 || !edge || Land.planted(cx,cz)) {
       // The slim ones are the same spruce drawn narrow and tall.
       const pick=hash(cx*7,cz+3),slim=pick<.33;
@@ -226,5 +226,7 @@ function Woods(T, GEO, join, {box,ball,cone,rod,peb}, hash) {
     cluster(spots,kind,mid(cx)-dx*.8,mid(cz)-dz*.8,dx,dz,cx,cz,()=>true);
   }
   return {canopies,targets,sites,house,stone,tree,camp,undergrowth,garden,add,
-    small:['sprig','grass','log','skirt','drift']};
+    small:['sprig','grass','log','skirt','drift'],
+    // How deep a strip is drawn at once, in metres. A block is 30: light things take all of it.
+    depth:kind=>['sprig','grass','log','prints','rock','crag',...Object.keys(LANDMARKS)].includes(kind)?30:kind==='spruce' || kind==='broad'?15:14};
 }

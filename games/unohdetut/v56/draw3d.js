@@ -569,7 +569,7 @@ window.THREE_LIB.then(T => {
     if(block && z0>=-72 && z0<=-33) buildTrail(block,place,spots,thicket);
     const m = new T.Matrix4(), qt = new T.Quaternion(), up = new T.Vector3(0, 1, 0);
     // In bands from north to south, so only what is in view is drawn.
-    const bands = Object.entries(spots).flatMap(([l, all]) => Object.values(Object.groupBy ? Object.groupBy(all, o => Math.floor(o[1] / 14)) : { all }).map(part => [l, part]));
+    const bands = Object.entries(spots).flatMap(([l, all]) => Object.values(Object.groupBy ? Object.groupBy(all, o => Math.floor(o[1] / wild.depth(l))) : { all }).map(part => [l, part]));
     for (const [l, part] of bands) {
       const im = new T.InstancedMesh(GEO[l==='J'?'o':'LK'.includes(l)?'X':l], solid, part.length);
       part.forEach(([x, z, s, a, height=s], i) => im.setMatrixAt(i, m.compose(new T.Vector3(x, 0, z), qt.setFromAxisAngle(up, a), new T.Vector3(s, height, s))));
