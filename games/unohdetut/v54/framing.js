@@ -102,14 +102,20 @@ const FightFrame=(()=>{
         }
         return [o,Math.max(0,...body.map(l=>miss(l,o)))];
       };
-      let ends=[elk],[o,left]=solve(elk);
-      // A locked charge into a tree: frame the crash too when both ends fit.
-      if(elk.lane?.wall && (elk.st==='wind' || elk.st==='act')) {
-        const both=solve(elk,elk.lane);
-        if(both[1]<.05) { [o,left]=both; ends=[elk,elk.lane]; }
-      }
+      const crash=elk.lane?.wall && (elk.st==='wind' || elk.st==='act') && elk.lane;
+      const rests=(...at)=>!moving && fit(4,at).every(l=>miss(l,lean)<=0);
+      let o={...lean},left=0;
       // Go a little further than needed, then rest: small steps don't move the view.
-      if(!moving && fit(4,ends).every(l=>miss(l,lean)<=0)) { o={...lean}; left=0; }
+      // A resting view is the usual one, and costs a slow phone next to nothing.
+      if(!(crash?rests(elk,crash):rests(elk))) {
+        let ends=[elk]; [o,left]=solve(elk);
+        // A locked charge into a tree: frame the crash too when both ends fit.
+        if(crash) {
+          const both=solve(elk,crash);
+          if(both[1]<.05) { [o,left]=both; ends=[elk,crash]; }
+        }
+        if(crash && rests(...ends)) { o={...lean}; left=0; }
+      }
       moving=Math.hypot(o.x-lean.x,o.z-lean.z)>.05;
       widen(elk,Math.hypot(elk.x-h.x,elk.z-h.z),left,dt);
       // Too far to fit: come back towards the hero, and the antlers point the way.

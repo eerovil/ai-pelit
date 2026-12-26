@@ -678,7 +678,7 @@ function hud(dt,refresh=false) {
     }
     const cast=msg===meltNotice && !LAND && buttons().find(b=>b.id==='cast');
     const y=LAND ? H-SAFE.b-26-(lines.length-1)*(s+3)
-      : warnings.icon ? Math.min(H*.65,buttons()[0].y-buttons()[0].r-s)
+      : boss?.kind==='hirvi' || warnings.icon ? Math.min(H*.65,buttons()[0].y-buttons()[0].r-s)
       : cast ? Math.min(H*.65,cast.y-cast.r-s)
       : H*(highBar?.65:game.foes.some(f=>f.kind==='susi' && f.awake)?strip?.23:.18:.3);
     lines.forEach((line,i)=>text(line,W/2,y+i*(s+3),s,'#ffe9a8','center',800));

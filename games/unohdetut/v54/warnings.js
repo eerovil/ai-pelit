@@ -1,8 +1,8 @@
 // Lay out the existing chapter-one warnings in CSS pixels, after projection.
 const FightView=(()=>{
-  let previous=new Map(),world,valid,sighted;
+  let previous=new Map(),world,valid,sighted,signed;
   function cancel() { valid=null; }
-  function reset() { previous.clear(); cancel(); }
+  function reset() { previous.clear(); signed=false; cancel(); }
   function remaining(f) {
     const age=Math.max(0,(performance.now()-game?.stunReceived)/1000 || 0);
     return Math.max(0,f.t-age+(f.resist>0?0:.5*Math.min(age,f.slow||0)));
@@ -22,7 +22,8 @@ const FightView=(()=>{
       const {x,y,w,h}=bounds;
       // The antlers over a stunned elk. An awake one in plain sight needs no sign.
       const above=Math.max(y-h-19,(LAND?SAFE.t+4:top)+14);
-      if(f.st!=='stun') { if(seen) return; }
+      // Once shown, the sign stays until the elk is properly back: no blinking at the edge.
+      if(f.st!=='stun') { if(seen && (!signed || FightFrame.shown(bounds.x,bounds.y,14,14))) return; }
       else if(clear(x,y,w,h,4) && clear(x,above,17,14,4)) return {star:true,x,y:above,r:17};
     }
     cx.font='700 13px system-ui,sans-serif';
@@ -142,6 +143,7 @@ const FightView=(()=>{
     const body=elk && G3D.elkBounds(elk);
     if(body && FightFrame.shown(body.x,body.y,0,0)) sighted=elk.life;
     const icon=elk && antlers(elk,foot,disks,marks);
+    signed=!!icon;
     if(icon) marks.push(icon);
     const candidate=icon && elk.st==='stun' && !icon.pinned && WorldLink.elkHit(elk)
       ? [elk.life,h.path.worn[0],Saga.kind(h.path),game.rev].join() : null;

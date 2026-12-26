@@ -5521,6 +5521,37 @@ def test_v54_elk_name_stays_off_a_visible_elk(page, width, height):
     assert not page.errors
 
 
+@pytest.mark.parametrize("width,height", [(360,740),(360,640),(740,360)])
+def test_v54_signs_rest_while_the_elk_is_at_the_edge(page, width, height):
+    fight54(page, width, height)
+    got = page.evaluate("""()=>{
+      const real=G3D.elkBounds,fill=cx.fillText,out=[]; let at,heights=[];
+      cx.fillText=function(t,...a){ if(t==='Koe') heights.push(Math.round(cx.getTransform().f/DPR+a[1])); return fill.call(this,t,...a); };
+      try {
+        for(const st of ['chase','stun']) for(const start of [6,-6]) {
+          fresh(-6,0,{st}); view(60); say('Koe',9);
+          // The elk's middle trembles over the left edge of the clear area.
+          G3D.elkBounds=()=>({x:SAFE.l+at,y:.5*H,w:30,h:30});
+          const icons=[]; heights=[];
+          for(let i=0;i<20;i++) {
+            at=i%2?start:-start; paint();
+            icons.push(!!FightView.markers(game.heroes[0],game.foes[0]).icon);
+          }
+          at=60; paint();
+          const back=!!FightView.markers(game.heroes[0],game.foes[0]).icon;
+          G3D.elkBounds=real;
+          out.push({st,start,back,heights:[...new Set(heights)],changes:icons.filter((v,i)=>i && v!==icons[i-1]).length});
+        }
+      } finally { G3D.elkBounds=real; cx.fillText=fill; }
+      return out;
+    }""")
+    # A message that is up keeps its place, and the antlers do not blink.
+    assert all(len(g["heights"]) == 1 for g in got), got
+    assert all(g["changes"] <= 1 for g in got), got
+    assert not [g for g in got if g["st"] == "chase" and g["back"]], got
+    assert not page.errors
+
+
 def test_v54_first_danger_stands_out(page):
     fight54(page)
     page.evaluate("""()=>{
