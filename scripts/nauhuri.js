@@ -93,9 +93,11 @@
     }
   }
 
-  // The pieces go one after another; one that fails is tried again.
+  // The pieces go one after another; one that fails is tried again. After one lost for good none follows:
+  // the film ends there, with no jump in it.
   async function send(f, blob, last) {
     f.line = f.line.then(async () => {
+      if (f.lost) return;
       for (let n = 0; n < 5; n++) {
         try {
           const r = await fetch(`/nauhoitus?film=${f.name}&n=${f.sent}${last ? '&last=1' : ''}`, { method: 'POST', body: blob });
@@ -104,6 +106,7 @@
         await new Promise(r => setTimeout(r, 1000 * (n + 1)));
       }
       f.lost = true;
+      if (film === f) stop();
     });
     return f.line;
   }

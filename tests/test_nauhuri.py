@@ -89,6 +89,24 @@ def test_a_game_films_itself(server, browser, ends):
     assert float(sound.split("max_volume: ")[1].split(" dB")[0]) > -20
 
 
+def test_nothing_follows_a_lost_piece(server, browser):
+    context = browser.new_context(viewport=dict(width=360, height=640), has_touch=True, is_mobile=True)
+    page, sent = context.new_page(), []
+    page.add_init_script("{const wait=setTimeout;window.setTimeout=(f,t,...a)=>wait(f,t>=1000?t/10:t,...a)}")  # quick retries
+
+    def piece(route):
+        sent.append(route.request.url.split("&n=")[1])
+        route.abort() if 2 <= len(sent) <= 6 else route.continue_()  # the second piece fails five times, then the network is back
+
+    page.route("**/nauhoitus?*", piece)
+    page.goto(f"{server.url}/games/koe/v1/")
+    page.touchscreen.tap(180, 300)
+    page.wait_for_timeout(11000)
+    context.close()
+    assert sent == ["0"] + ["1"] * 5
+    assert film_of(server).exists()
+
+
 def test_the_pieces_are_kept_in_order(server):
     assert post(server, f"film={NAME}&n=0", b"a") == 200
     assert post(server, f"film={NAME}&n=0", b"a") == 200  # sent again
