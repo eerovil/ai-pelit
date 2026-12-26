@@ -80,7 +80,8 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
       // does not come back after the fight.
       for(const p of steps) p.out??=0;
       walked=0;
-    } else if((walked+=d)>.3 && gait && Math.floor(gait.phase/Math.PI)!==trod) {
+    // The stage of a talk walks the drawn hero while the real one stands still: no way to point a print then.
+    } else if((walked+=d)>.3 && d>.001 && gait && Math.floor(gait.phase/Math.PI)!==trod) {
       // The foot that is on the ground right now, straight under the hips.
       side=Math.floor(gait.phase/Math.PI)%2?1:-1;
       const x=h.x+dz/d*side*.15, z=h.z-dx/d*side*.15, cx=Math.floor(x/CELL), cz=Math.floor(z/CELL), l=Land.tile(cx,cz);

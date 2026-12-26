@@ -140,3 +140,39 @@ def test_a_thumb_already_down_goes_on_when_the_world_answers(site, context):
     touch('touchEnd')
     p.wait_for_function("stick===null", timeout=5000)
     assert not p.errors
+
+
+@pytest.mark.parametrize('who,area,chapter', [('martta', 'kyla', 1), ('salli', '3:niemi', 3)])
+def test_a_talk_begun_in_the_middle_of_a_step_does_not_stop_the_picture(site, context, who, area, chapter):
+    """The stage walks the drawn hero into place while the real one stands still: no print then."""
+    p = open_game(site, context, save(q=4 if chapter == 1 else 8, met=[], lvl=10, rest={'area': 'kyla', 'x': 26, 'z': 28}),
+                  size={'width': 360, 'height': 740}, simulate=False)
+    delayed_world(p, 0)
+    p.click('#go')
+    p.wait_for_function('!!window.player')
+    got = p.evaluate("""async ([who,area,chapter])=>{
+      const step=(n,inp={})=>{ for(let i=0;i<n;i++) { network(); if(WorldLink.ready) WorldLink.tick(inp,1/60);
+        IlpoScene.frame(1/60); G3D.draw(game,1/60,performance.now()); hud(1/60,true); } };
+      if(chapter>1) { await Promise.all([Chapters.load(2),Chapters.load(3)]); sim.change(player,()=>Object.assign(player.g,{chapter,q:0})); }
+      const s=Chapters.get(chapter).spots.find(s=>s.id===who), o=Land.point({area,x:s.x*CELL,z:s.z*CELL});
+      Object.assign(player.h,{x:o.x,z:o.z+2}); step(90);
+      let talks=0; const modes=new Set();
+      const ways=[[0,1],[1,0],[-1,0],[0,-1]].filter(([x,z])=>[4.6,3.6,2.6].every(d=>fits(game,o.x+x*d,o.z+z*d,HERO.r)));
+      if(!ways.length) throw Error('no way up to '+who+' '+JSON.stringify([o,game.area,Land.here(game)]));
+      for(let k=0;k<24;k++) {
+        // Three metres of walking up to the person, stopped at a different part of a step each time.
+        // Half of them lift the thumb first, so that the real hero stands quite still.
+        const [x,z]=ways[k%ways.length], at={x:o.x+x*4.6,z:o.z+z*4.6};
+        spoken={}; Object.assign(player.h,at); step(40); Object.assign(game.heroes[0],at); step(5);
+        step(26+k%12,{mx:-x,mz:-z}); if(k>11) step(20);
+        if(spotNear(game,game.heroes[0])?.id!==who) continue;
+        startTalk(who); modes.add(mode); step(75); talks++;
+        $('talk').hidden=true; mode='play'; talkTo=null; WorldLink.finish('x'); step(30);
+        const before=G3D.motion().steps; step(40,{mx:x,mz:z});
+        if(!(G3D.motion().steps>before)) throw Error('the picture stands still');
+      }
+      return {talks,modes:[...modes],ways:ways.length};
+    }""", [who, area, chapter])
+    print(got)
+    assert got['talks'] >= 8 and got['modes'] == ['talk'], got
+    assert not p.errors
