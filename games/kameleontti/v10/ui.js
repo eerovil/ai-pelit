@@ -173,7 +173,7 @@ function buttons() {
     const pw = LAND ? 236 : Math.min(W - SAFE_L - SAFE_R - 16, 420), px = LAND ? W - SAFE_R - pw - 8 : (W - pw) / 2, rh = LAND ? 42 : 44, rows = [
       Array.from({ length: 6 }, (_, i) => ({ id: 'väri' + i, ink: lately[i] })),
       [{ id: 'sivellin', t: '🖌 Sivellin', on: tool === 'sivellin' }, { id: 'täyttö', t: '🪣 Täyttö', on: tool === 'täyttö' }],
-      [0, 1, 2].map(i => ({ id: 'koko' + i, size: i, on: brush === i && tool === 'sivellin' })).concat({ id: 'käänny', t: '↻ Käänny', wide: 1.6 }),
+      [0, 1, 2].map(i => ({ id: 'koko' + i, size: i, on: brush === i && tool === 'sivellin' })).concat({ id: 'käänny', t: '↻ Käänny', wide: 2 }),
       [{ id: 'asento-', t: '‹ Asento' }, { id: 'asento', t: 'Asento ›' }, { id: 'sulje', t: '✓ Valmis', big: 1 }]];
     let y = B - rows.length * (rh + 5) + (LAND ? 10 : 26);
     for (const row of rows) { const one = (pw - (row.length - 1) * 6) / row.reduce((n, b) => n + (b.wide || 1), 0); let x = px; for (const b of row) { const w = one * (b.wide || 1); out.push(Object.assign(b, { x, y, w, h: rh })); x += w + 6; } y += rh + 5; }

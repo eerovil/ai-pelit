@@ -1036,10 +1036,11 @@ def test_camouflage_is_judged_by_the_colour_that_shows_beside_a_round_thing(site
     page = open_game(site, context)
     got = page.evaluate("""() => { const w = newWorld(3, 'maalaus', """ + FIVE + """, 0, ['c0'], 'koti'), h = w.ks[1]; w.solids = [];
       addBox(w.solids, 0, 0, -1, 8, 3, 0.1, '#3366aa', 'wall'); Object.assign(h, { x: 0, y: 0, z: 0, pose: 0 }); for (let g = 0; g < 6; g++) fillGroup(h, g, '#3366aa');
-      // A big ball behind me whose box, but not whose round side, is behind my body.
-      w.solids.push({ shape: 'ball', x: 1, y: -0.2, z: -0.55, w: 1.6, h: 1.6, d: 0.6, top: 1.4, pat: '#ff8a1e', ox: 0, oy: 0, oz: 0, rot: 0 });
-      const now = blendFrom(w, h, [0, 1, 3]).blend; for (const s of w.solids) s.shape = 'box'; return [now, blendFrom(w, h, [0, 1, 3]).blend]; }""")
-    assert got[0] > 0.97 and got[1] < got[0] - 0.05
+      const alone = blendFrom(w, h, [0, 1, 3]).blend;
+      // A big ball behind me: the empty corner of its box is behind my body, its round side is not.
+      w.solids.push({ shape: 'ball', x: 2, y: 0.4, z: -0.55, w: 4, h: 4, d: 0.6, top: 4.4, pat: '#ff8a1e', ox: 0, oy: 0, oz: 0, rot: 0 });
+      const now = blendFrom(w, h, [0, 1, 3]).blend; for (const s of w.solids) s.shape = 'box'; return [now - alone, blendFrom(w, h, [0, 1, 3]).blend - alone]; }""")
+    assert got[0] == 0 and got[1] < -0.05
 
 
 @pytest.mark.parametrize("width,height", [(360, 640), (740, 360)])
