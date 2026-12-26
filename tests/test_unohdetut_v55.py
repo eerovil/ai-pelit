@@ -5925,6 +5925,39 @@ def test_v55_found_sword_leaves_the_hero_in_sight(page, width, height):
 
 
 @pytest.mark.parametrize('delay', [0, 80, 200])
+def test_v55_quick_taps_do_not_start_a_talk_over(site, context, delay):
+    p = open_game(site, context, None, simulate=False)
+    delayed_world(p, delay)
+    p.click('#go')
+    p.wait_for_function('!!window.player')
+    got = p.evaluate("""()=>{
+      const step=()=>{ if(mode==='play') tick(1/60); network(); hud(1/60); };
+      const press=()=>{ const b=buttons().find(o=>o.id==='hit');
+        for(const type of ['pointerdown','pointerup'])
+          c.dispatchEvent(new PointerEvent(type,{pointerId:2,clientX:b.x,clientY:b.y,bubbles:true,pointerType:'touch'})); };
+      for(let i=0;i<60;i++) step();
+      const read=[], q=game.q; let was='', confirmed=null, over=0;
+      // One tap every tenth of a second: through the lines, and on after the last one.
+      for(let i=0;i<240 && over<54;i++) {
+        if(i%6===0) mode==='talk' ? $('talk').dispatchEvent(new PointerEvent('pointerup',{bubbles:true})) : press();
+        if(mode==='talk' && $('words').textContent!==was) read.push(was=$('words').textContent);
+        if(mode!=='talk') was='';
+        if(read.length && mode==='play') over++;
+        step();
+        if(confirmed===null && game.q!==q) confirmed=i;
+      }
+      const lines=read.length, unique=new Set(read).size;
+      // A second later the same person answers again.
+      for(let i=0;i<30;i++) step();
+      const near=spotNear(game,game.heroes[0]); press();
+      return {lines,unique,confirmed:confirmed!==null,near:!!near,again:mode==='talk'};
+    }""")
+    assert got['lines'] and got['lines'] == got['unique'], got
+    assert got['confirmed'] and got['near'] and got['again'], got
+    assert not p.errors
+
+
+@pytest.mark.parametrize('delay', [0, 80, 200])
 def test_v55_trip_through_the_real_connection(site, context, delay):
     p = open_game(site, context, save(q=6, rest={"area": "kyla", "x": 11.25, "z": 28.75}), simulate=False)
     delayed_world(p, delay)

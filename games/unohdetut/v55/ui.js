@@ -154,7 +154,7 @@ c.addEventListener('pointerdown', e => {
   e.preventDefault(); try { c.setPointerCapture(e.pointerId); } catch (_) {}
   const b = buttons().find(o => Math.hypot(e.clientX - o.x, e.clientY - o.y) < o.r + 9);
   if (b) {
-    if (b.id === 'hit') { const s = game.down <= 0 && spotNear(game, game.heroes[0]); if (s && canTalk(s)) { startTalk(s.id); return; } held = e.pointerId; hitPress++; strikes.push({id:hitPress,time:.2}); }
+    if (b.id === 'hit') { const s = game.down <= 0 && spotNear(game, game.heroes[0]); if (s && canTalk(s)) { if (s.id !== spoken.id || performance.now() - spoken.at >= 1000) startTalk(s.id); return; } held = e.pointerId; hitPress++; strikes.push({id:hitPress,time:.2}); }
     taps[b.id] = 0.2; return;
   }
   if (!stick && e.clientX < W * 0.62) stick = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY };
@@ -184,6 +184,8 @@ function input() {
 
 // ---- Talking, and the cards that tell the story ----
 let lines = [], lineAt = 0, lineT = 0, talkTo = null, afterCard = null;
+// The world needs a moment to answer a finished talk. A tap too many in that second must not start it over.
+let spoken = {};
 function startTalk(id) {
   if(id==='ilpo' && game.q===Q.LOPPU && !Chapters.get(2)) {
     Chapters.load(2).catch(()=>say('Luku ei latautunut. Yritä uudelleen.',3));
@@ -232,6 +234,7 @@ $('talk').addEventListener('pointerup', () => {
   $('talk').hidden = true; mode = 'play';
   sfx('naksu',.1);
   WorldLink.finish(talkTo);
+  spoken = { id: talkTo, at: performance.now() };
   talkTo = null;
 });
 function showFerry() {
