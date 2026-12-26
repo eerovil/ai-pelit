@@ -2,7 +2,7 @@
 out of one hiding place, leave through another or the picture's edge, and never disturb a fight."""
 import pytest
 
-from test_unohdetut_v62 import (  # noqa: F401  (page is a fixture)
+from test_unohdetut_v63 import (  # noqa: F401  (page is a fixture)
     SCENE56, open_game, page, save, start)
 
 pytestmark = pytest.mark.games("unohdetut")

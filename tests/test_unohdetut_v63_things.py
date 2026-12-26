@@ -1,9 +1,9 @@
 """The lamp, the rune stone, helpers, passages and talking (#1006, acceptance B9, C6, D1-D4, E2, E4, E8, F3)."""
 import pytest
 
-from test_unohdetut_v62_notices import SIZES, hero  # noqa: F401  (hero is a fixture)
-from test_unohdetut_v62 import page  # noqa: F401  (page is a fixture)
-from test_unohdetut_v62_solid import world
+from test_unohdetut_v63_notices import SIZES, hero  # noqa: F401  (hero is a fixture)
+from test_unohdetut_v63 import page  # noqa: F401  (page is a fixture)
+from test_unohdetut_v63_solid import world
 
 pytestmark = pytest.mark.games("unohdetut")
 

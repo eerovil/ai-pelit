@@ -3,8 +3,8 @@ import json
 
 import pytest
 
-from test_unohdetut_v62 import delayed_world, open_game, page, save, start  # noqa: F401  (page is a fixture)
-from test_unohdetut_v62_notices import QUIET, SIZES
+from test_unohdetut_v63 import delayed_world, open_game, page, save, start  # noqa: F401  (page is a fixture)
+from test_unohdetut_v63_notices import QUIET, SIZES
 
 pytestmark = pytest.mark.games("unohdetut")
 
