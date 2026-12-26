@@ -178,14 +178,14 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
         sample(cam,i*.24,0,j/(rows||1),o.matrixWorld);
     }
   }
-  function blocks(cam,o,i,warningCount) {
+  // 2 in front of an attack or an attacker, 1 in front of a hero, 0 out of the way.
+  function blocks(cam,o,i,first) {
     o.getMatrixAt(i,probe.matrixWorld);
     probe.matrixWorld.premultiply(o.matrixWorld);
     probe.geometry=o.geometry;
     if(!probe.geometry.boundingBox) probe.geometry.computeBoundingBox();
     bounds.copy(probe.geometry.boundingBox).applyMatrix4(probe.matrixWorld);
     if(!bounds.intersectsBox(fan)) return 0;
-    let count=0;
     for(let j=0;j<used;j++) {
       const s=samples[j];
       ray.set(cam.position,s.dir);
@@ -193,11 +193,9 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
       if(!ray.ray.intersectBox(bounds,point) || point.distanceTo(cam.position)>=s.far) continue;
       hits.length=0;
       probe.raycast(ray,hits);
-      if(!hits.length) continue;
-      if(j<warningCount) return 4; // Open immediately for visible attack paint.
-      if(++count===3) break;
+      if(hits.length) return j<first?2:1;
     }
-    return count;
+    return 0;
   }
   const bounds=new T.Box3();
   // Each pair writes just the front depth, then colours that surface once.
@@ -227,9 +225,6 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
     active.length=0;
     for(const pair of pairs) for(const mesh of pair) mesh.visible=false;
     for(const o of paint) warning(cam,o);
-    const warningCount=used;
-    actor(cam,hero,.42,2.1);
-    for(const friend of friends) actor(cam,friend,.42,2.1);
     let target;
     for(const f of g.foes) {
       if(f.hp<=0) continue;
@@ -242,6 +237,11 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
       else if(f.move==='charge' && (f.st==='wind'||f.st==='act') && f.t>0)
         target=elkPath(g,f).tree;
     }
+    // A shot on its way, and where it flies next.
+    for(const s of g.shots) if(!s.mine) for(const on of [0,.6,1.2]) sample(cam,s.x+s.dx*on,.8,s.z+s.dz*on);
+    const first=used;
+    actor(cam,hero,.42,2.1);
+    for(const friend of friends) actor(cam,friend,.42,2.1);
     if(mode==='talk' && talkTo==='kivi') for(const {runeStone} of chunks.values())
       runeStone?.traverseVisible(o=>{
         for(const y of [-.45,0,.45]) for(const x of [-.45,0,.45])
@@ -251,33 +251,27 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
       const part=o.userData.crowns;
       if(!part) continue;
       const data=o.instanceColor.array;
-      const recovery=o.userData.recovery??=new Map();
-      if(reset) recovery.clear();
+      // Trees that are open: how long each still stays open after nothing is behind it.
+      const held=o.userData.held??=new Map();
+      if(reset) held.clear();
       for(let i=0;i<part.length;i++) {
         const [x,z]=part[i];
         const marked=target && x===target.x && z===target.z;
-        let opacity=1;
-        if(!marked && o.visible && Math.abs(x-h.x)<32 && Math.abs(z-h.z)<24) {
-          const n=blocks(cam,o,i,warningCount);
-          if(n) {
-            faded++;
-            // Start from the last displayed value, even halfway through recovery.
-            const from=reset?1:data[i*3], goal=[1,.32,.18,.1,.1][n];
-            opacity=n===4?goal:from+(goal-from)*(1-Math.exp(-14*dt));
-            // Bridge the gap between a disappearing lane and its charging wolf.
-            recovery.set(i,{opacity,time:0,hold:n===4 ? .1 : 0});
-          }
+        let opacity=reset?1:data[i*3], goal=1;
+        const n=!marked && o.visible && Math.abs(x-h.x)<32 && Math.abs(z-h.z)<24?blocks(cam,o,i,first):0;
+        if(n) {
+          faded++;
+          goal=n===2?.1:.25;
+          held.set(i,{goal,left:.12});
+        } else if(!marked && held.has(i)) {
+          // Stays open a moment longer, so that a step does not make it blink.
+          const old=held.get(i);
+          goal=old.goal;
+          if((old.left-=dt)<=0) held.delete(i);
         }
-        if(marked) recovery.delete(i);
-        const prev=recovery.get(i);
-        if(prev && opacity===1) {
-          prev.time+=dt;
-          if(prev.time>=.2-1e-8) recovery.delete(i);
-          else {
-            const t=Math.max(0,prev.time-prev.hold)/(.2-prev.hold);
-            opacity=prev.opacity+(1-prev.opacity)*ease(t);
-          }
-        }
+        // Eased both ways from what the picture shows now. A new place starts with its trees open.
+        if(reset) opacity=goal;
+        else opacity=opacity>goal?Math.max(goal,opacity-.9*dt/.12):Math.min(goal,opacity+.9*dt/.25);
         opacity=Math.fround(opacity);
         if(opacity<1 && o.visible) active.push({o,i,x,z,opacity});
         if(data[i*3]!==opacity) {

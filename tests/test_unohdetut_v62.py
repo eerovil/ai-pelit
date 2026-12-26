@@ -4087,7 +4087,10 @@ def test_marked_elk_tree_stays_solid(page):
       coverage();
       const f=Object.assign(newFoe('hirvi',x,z-6),{awake:true,st:'wind',move:'charge',dx:0,dz:1,t:1,t0:1});
       game.foes=[f];
-      const target=elkPath(game,f).tree,wind=coverage();
+      const target=elkPath(game,f).tree;
+      // It closes again well before the charge starts.
+      for(let i=0;i<8;i++) coverage();
+      const wind=coverage();
       Object.assign(f,{st:'act',t:.5,z:z-2.36});
       const charge=coverage();
       h.dodge=.3;
@@ -4896,16 +4899,17 @@ def test_v51_clear_forest(page):
         if(o.material.customProgramCacheKey().startsWith('grafiikka-3:'))
           throw Error('different lighting on replacement');
       }
-      if(!(opacity()>.8 && opacity()<1)) throw Error('snapped on opening');
-      for(let j=0;j<12;j++) draw(1/60);
+      // A new place starts with its trees open; every later change is eased (#1014 D1).
       const start=opacity();
-      if(start>.4) throw Error('still obscured');
-      h.x+=5; draw(.1);
+      if(start>.26) throw Error('still obscured');
+      h.x+=5;
+      for(let j=0;j<7;j++) { draw(1/60); if(opacity()!==start) throw Error('blinked'); }
+      draw(1/60); draw(.1);
       if(!(opacity()>start && opacity()<1)) throw Error('did not ease');
       const halfway=opacity();
       h.x=x; draw(1/60);
       if(!(opacity()<halfway && halfway-opacity()<.2)) throw Error('snapped on re-entry');
-      h.x+=5; draw(.1); draw(.1);
+      h.x+=5; for(let j=0;j<5;j++) draw(.1);
       if(opacity()!==1 || pair.some(o=>o.visible && o.matrixWorld.elements[12]===tx &&
           o.matrixWorld.elements[14]===tz)) throw Error('did not restore');
     }""")
@@ -4944,7 +4948,7 @@ def test_v51_lane_to_wolf(page):
       }
       if(!G3D.motion().winter.faded) throw Error('wolf did not cross');
       game.foes=[];
-      for(let i=0;i<6;i++) draw();
+      for(let i=0;i<12;i++) draw();
       if(opacity()!==1) throw Error('lingering fade');
     }""")
 
@@ -5096,20 +5100,21 @@ def test_v52_view(page):
     start(page)
     scales=page.evaluate("""()=>{
       window.HOLD=true;
-      const h=game.heroes[0], wolf=newFoe('susi',h.x+8,h.z,1);
-      Object.assign(wolf,{awake:true,hp:20,x:h.x+8,z:h.z});
+      const h=game.heroes[0], wolf=newFoe('susi',h.x+10,h.z,1);
+      Object.assign(wolf,{awake:true,hp:20,x:h.x+10,z:h.z});
       let t=performance.now();
       function draw(dt,near=false) {
         game.foes=near?[wolf]:[];
         G3D.draw(game,dt,t+=dt*1000);
         return G3D.motion().scale;
       }
-      return [draw(.01),draw(.1,true),draw(.2),draw(3.8),draw(.1,true),draw(5.4),
-              draw(.05,true),draw(.25,true),draw(5),draw(.8)];
+      // Out over .6 s, back over 1.5 s after 8 s of quiet (#1014 D4).
+      return [draw(.01),draw(.1,true),draw(.6),draw(7.2),draw(.1,true),draw(8.7),
+              draw(.05,true),draw(.6,true),draw(8),draw(1.5)];
     }""")
     close=1/1.4
     assert scales[0]==pytest.approx(close)
-    assert .84 < scales[1] < 1
+    assert close < scales[1] < 1
     assert scales[2:5]==[1]*3
     assert close < scales[5] < scales[6] < 1
     assert scales[7:9]==[1,1]
