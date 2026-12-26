@@ -5727,7 +5727,7 @@ def test_v55_every_pond_has_a_closed_bank(page):
     page.evaluate(SETUP55)
     got = page.evaluate("""async()=>{
       const T=await THREE_LIB, blocks=new Set(), hash=(x,z)=>{const v=Math.sin(x*12.9+z*78.2)*43758.5;return v-Math.floor(v)};
-      let sides=0,corners=0,bad=[],seam=0;
+      let sides=0,corners=0,bad=[],seam=0,diagonals=0;
       for(const [x,z] of [[20,-10],[5,-20],[5,-45],[5,-60],[30,-8]]) { put(mid(x),mid(z)); run(12);
         for(const key of Land.around(game.heroes[0])) {
           const b=Land.get(key);
@@ -5749,6 +5749,15 @@ def test_v55_every_pond_has_a_closed_bank(page):
           }
           const covered=(x,z)=>tris.some(([a,b,c])=>[[a,b],[b,c],[c,a]].every(([p,q])=>(q[1]-p[1])*(x-p[0])-(q[0]-p[0])*(z-p[1])>=-1e-6));
           const dry=(i,j)=>!'~?'.includes(Land.tile(i,j));
+          // Nothing loose: every piece lies in the water, or laps at most half a metre over its bank.
+          for(const t of tris) {
+            const [x,z]=[0,1].map(k=>(t[0][k]+t[1][k]+t[2][k])/3);
+            if(![-.5,0,.5].some(a=>[-.5,0,.5].some(c=>Land.tile(Math.floor((x+a)/CELL),Math.floor((z+c)/CELL))==='~'))) bad.push(['loose',x,z]);
+          }
+          for(const [i,j] of wet) {
+            if(!solidCell(game,i,j)) bad.push(['walkable water',i,j]);
+            for(const [a,c] of [[1,1],[-1,1]]) if(Land.tile(i+a,j+c)==='~' && dry(i+a,j) && dry(i,j+c)) diagonals++;
+          }
           for(const [i,j] of wet) for(const [a,c] of [[0,-1],[1,0],[0,1],[-1,0]]) {
             const side=dry(i+a,j+c), next=dry(i-c,j+a), diagonal=dry(i+a-c,j+c+a);
             if(side) { sides++;
@@ -5769,7 +5778,7 @@ def test_v55_every_pond_has_a_closed_bank(page):
       geo.setAttribute('color',new T.Float32BufferAttribute(new Float32Array(12),3));
       Land.tile=(x,z)=>x<b.x0||x>=b.x0+Land.size||z<b.z0||z>=b.z0+Land.size?'?':tile(x,z);
       const later=ElkTrail.shore(T,geo,b,hash,new T.Color('#2f6d92')).size; Land.tile=tile;
-      return {blocks:blocks.size,sides,corners,seam,later,bad:bad.slice(0,8),count:bad.length};
+      return {blocks:blocks.size,sides,corners,seam,later,diagonals,bad:bad.slice(0,8),count:bad.length};
     }""")
     assert got["blocks"] >= 3 and got["sides"] > 40 and got["corners"] > 20, got
     assert not got["count"], got
@@ -5802,14 +5811,47 @@ def test_v55_flame_waits_at_the_ice(page, width, height):
         if(at(.5,{a:0}).length) throw Error('turned away '+why);
         if(at(.5,{},{...shut,fire:false}).length) throw Error('no fire yet '+why);
         if(at(.5,{},{...shut,open:true}).length) throw Error('open '+why);
+        const h=()=>game.heroes[0];
+        at(.5); h().path.special=0; if(rings().length) throw Error('another spell '+why); h().path.special=-1;
+        if(rings().length!==2) throw Error('spell back '+why);
+        const tile=Land.tile, from=Math.floor(h().z/CELL); at(.5);
+        Land.tile=(x,z)=>z===from-1?'#':tile(x,z);
+        try { if(rings().length) throw Error('something in the way '+why); } finally { Land.tile=tile; }
+        if(at(.5,{},shut,[Object.assign(newFoe('susi',(pass.x+1)*CELL,mid(pass.z)+far+5),{life:9,awake:false,st:'idle'})]).length) throw Error('an animal near '+why);
       }
     }""")
     assert not page.errors
 
 
-def test_v55_only_the_struck_ice_melts_once(page):
+def test_v55_banks_return_with_the_land(page):
     start(page)
     page.evaluate(SETUP55)
+    got = page.evaluate("""()=>{
+      // What the drawing itself builds: go there, go away until it is thrown out, come back.
+      const shore=ElkTrail.shore, last=new Map(), times=new Map();
+      ElkTrail.shore=(T,geo,b,...rest)=>{
+        const old=geo.index.count, unknown=shore(T,geo,b,...rest), key=Land.block(b.x0,b.z0);
+        last.set(key,[geo.index.count-old,unknown.size]); times.set(key,(times.get(key)||0)+1);
+        return unknown;
+      };
+      const visit=(x,z)=>{ put(mid(x),mid(z)); run(40); return Object.fromEntries(last); };
+      const here=[...Land.around({x:mid(20),z:mid(-10)})];
+      visit(20,-10); const before=visit(20,-10), first=Object.fromEntries(times);
+      visit(5,-60); visit(5,-66);
+      const after=visit(20,-10), again=here.filter(k=>times.get(k)>first[k]);
+      return {again:again.length,banks:again.filter(k=>after[k][0]).length,
+        bad:again.filter(k=>after[k][0]!==before[k][0] || after[k][1]>before[k][1]).map(k=>[k,before[k],after[k]])};
+    }""")
+    assert got["again"] and got["banks"] and not got["bad"], got
+    assert not page.errors
+
+
+@SIZES55
+def test_v55_only_the_struck_ice_melts_once(page, width, height):
+    page.set_viewport_size({"width": width, "height": height})
+    start(page)
+    page.evaluate(SETUP55)
+    page.evaluate("resize()")
     page.evaluate("""()=>{
       const v=()=>({x:1,y:1,z:1}), part=()=>({visible:true,scale:v(),position:{x:0,y:0,z:0}});
       const root=pass=>{const wet={material:{opacity:0},visible:false};return {visible:true,userData:{pass,wet},children:[{children:[part(),part(),part()]},{children:[part(),part(),part()]},wet]}};
@@ -5829,6 +5871,8 @@ def test_v55_only_the_struck_ice_melts_once(page):
         if(t>=.36 && now>.2) throw Error('hides the hero at '+t);
         last=now; wet=Math.max(wet,mine.children[2].visible?mine.children[2].material.opacity:0);
         hud(step); t+=step; show();
+        const h=game.heroes[0]; run(1,.0001);
+        for(const y of [0,2]) { const p=G3D.project(h.x,y,h.z); if(p[0]<0 || p[0]>W || p[1]<0 || p[1]>H) throw Error('hero out '+p); }
       }
       if(t<1 || t>1.35 || wet<.4) throw Error('time '+[t,wet]);
       if(solidCell(game,pass.x,pass.z)) throw Error('blocked');
@@ -5836,20 +5880,28 @@ def test_v55_only_the_struck_ice_melts_once(page):
       if(mine.visible) throw Error('replayed');
       put(x,z+6,{save:open,step:Q.HIRVI,fx:[burn]}); show();
       if(mine.visible) throw Error('replayed after reconnect');
+      // A friend's fire on this very hedge, while it is still closed for me.
+      put(x,z+6,{save:shut,step:Q.RISUT}); put(x,z+6,{save:shut,step:Q.RISUT,fx:[burn],same:true}); show(false);
+      if(!mine.visible || mine.children[0].children[0].scale.y!==1 || !solidCell(game,pass.x,pass.z)) throw Error('friend opened mine');
+      // The phone comes back with it open, and hears the old fire only now.
+      put(x,z+6,{save:open,step:Q.HIRVI}); show(); if(mine.visible) throw Error('melted on return');
     }""")
     assert not page.errors
 
 
-def test_v55_place_name_waits_for_quiet(page):
+@SIZES55
+def test_v55_place_name_waits_for_quiet(page, width, height):
+    page.set_viewport_size({"width": width, "height": height})
     start(page)
     page.evaluate(SETUP55)
+    page.evaluate("resize()")
     page.evaluate("""()=>{
       const name=AREAS.metsa.name, save={sword:true,fire:true,open:true}, home=[13,-4], wood=[mid(20),mid(-8)];
       const village=()=>{ put(26,28,{save,step:Q.HIRVI}); run(100,.1); msgT=0; };
       const enter=(foes=[])=>{ put(...wood,{save,step:Q.HIRVI,foes,same:true}); };
       const wolf=(d,e={})=>Object.assign(newFoe('susi',wood[0]+d,wood[1]),{life:9,awake:false,st:'idle'},e);
       const seen=seconds=>{ let n=0; for(let i=0;i<seconds*20;i++) { Satchel.remainingTask; if(drawn2(.05)) n++; } return n/20; };
-      const drawn2=dt=>{ const fill=cx.fillText; let hit=false; cx.fillText=function(t,...a){ if(t===name) hit=true; return fill.call(this,t,...a)}; try{hud(dt,true)}finally{cx.fillText=fill} return hit; };
+      const drawn2=dt=>{ const fill=cx.fillText; let hit=false; cx.fillText=function(t,...a){ if(t===name) { hit=true; const m=this.getTransform(),x=(m.a*a[0]+m.e)/DPR,y=(m.d*a[1]+m.f)/DPR,w=this.measureText(t).width/2; if(x-w<0 || x+w>W || y<20 || y>H-20) throw Error('name out of the picture '+[x,y,w]); } return fill.call(this,t,...a)}; try{hud(dt,true)}finally{cx.fillText=fill} return hit; };
       village(); enter(); const quiet=seen(12);
       if(quiet<1.8 || quiet>2.2) throw Error('quiet '+quiet);
       if(seen(12)) throw Error('twice');
@@ -5864,9 +5916,12 @@ def test_v55_place_name_waits_for_quiet(page):
     assert not page.errors
 
 
-def test_v55_bars_rest_during_a_talk(page):
+@SIZES55
+def test_v55_bars_rest_during_a_talk(page, width, height):
+    page.set_viewport_size({"width": width, "height": height})
     start(page)
     page.evaluate(SETUP55)
+    page.evaluate("resize()")
     page.evaluate("""()=>{
       put(5.5*CELL,6.5*CELL,{save:{sword:false},step:Q.MIEKKA}); run(2);
       if(drawn().bars<2) throw Error('no bars while playing');
@@ -5877,14 +5932,33 @@ def test_v55_bars_rest_during_a_talk(page):
       WorldLink.age=()=>0; if(drawn().bars) throw Error('did not settle');
       game.heroes[0].path.danger=true; const near=drawn().bars; game.heroes[0].path.danger=false;
       if(near<2 && mode==='talk') throw Error('hidden in danger');
-      mode='play'; $('talk').hidden=true; if(drawn().bars<2) throw Error('did not come back');
+      // Every line to the last tap, then the ordinary way out.
+      const quiet=why=>{ const d=drawn(); if(d.bars || d.words.some(w=>String(w).startsWith('Taso'))) throw Error('bars '+why); };
+      const page=()=>{ lineT=-1e4; $('talk').dispatchEvent(new PointerEvent('pointerup',{bubbles:true})); };
+      put(5.5*CELL,6.5*CELL,{save:{sword:false},step:Q.MIEKKA}); run(2); mode='play'; $('talk').hidden=true; startTalk('paja'); lines=[['lyyli','Yksi'],['sina','Kaksi'],['lyyli','Kolme']]; showLine();
+      let read=0; for(;mode==='talk' && read<20;read++) { quiet('line '+read); page(); }
+      if(read!==3 || mode!=='play' || drawn().bars<2) throw Error('did not come back '+read);
+      // The finger's circle goes with the finger, and when a talk starts under it.
+      const touch=(type,x,y)=>c.dispatchEvent(new PointerEvent(type,{pointerId:4,clientX:x,clientY:y,bubbles:true,pointerType:'touch'}));
+      const circles=()=>{ const arc=cx.arc; let n=0; cx.arc=function(x,y,r,...a){ if(r===STICK*1.25) n++; return arc.call(this,x,y,r,...a)}; try { hud(.001,true); } finally { cx.arc=arc; } return n; };
+      touch('pointerdown',90,H-120); touch('pointermove',110,H-120); if(!circles()) throw Error('no circle');
+      touch('pointerup',110,H-120); if(circles()) throw Error('circle stayed');
+      touch('pointerdown',90,H-120); if(!circles()) throw Error('no second circle');
+      startTalk('paja'); if(circles()) throw Error('circle in a talk'); touch('pointerup',90,H-120);
+      // The world takes the talk away: another life, or the connection.
+      put(5.5*CELL,6.5*CELL,{save:{sword:false},step:Q.MIEKKA}); run(2); mode='play'; $('talk').hidden=true;
+      startTalk('paja'); quiet('second talk');
+      put(26,28,{save:{sword:false},step:Q.MIEKKA}); if(mode==='talk' || drawn().bars<2) throw Error('hidden after another life');
     }""")
     assert not page.errors
 
 
-def test_v55_travel_edges_are_short_and_never_hide_a_hit(page):
+@SIZES55
+def test_v55_travel_edges_are_short_and_never_hide_a_hit(page, width, height):
+    page.set_viewport_size({"width": width, "height": height})
     start(page)
     page.evaluate(SETUP55)
+    page.evaluate("resize()")
     page.evaluate("""()=>{
       let t=performance.now(); performance.now=()=>t;
       const go=()=>{ put(mid(20),mid(-8),{save:{sword:true,fire:true,open:true},step:Q.HIRVI}); run(2); game.heroes[0].path.danger=false; Arrival.leave(); };
@@ -5899,7 +5973,8 @@ def test_v55_travel_edges_are_short_and_never_hide_a_hit(page):
       // for danger keeps a trip from darkening at all.
       for(const [on,off] of [
         [()=>game.heroes[0].hurt=.3,()=>game.heroes[0].hurt=0],
-        [()=>{const h=game.heroes[0]; game.foes.push(Object.assign(newFoe('susi',h.x+3,h.z,1),{st:'chase',awake:true}))},()=>game.foes.pop()]]) {
+        [()=>{const h=game.heroes[0]; game.foes.push(Object.assign(newFoe('susi',h.x+3,h.z,1),{st:'chase',awake:true}))},()=>game.foes.pop()],
+        [()=>{const h=game.heroes[0]; game.shots=[{x:h.x+3,z:h.z,dx:-1,dz:0,v:8,t:1,type:0}]},()=>game.shots=[]]]) {
         go(); t+=100; if(!Arrival.strength) throw Error('no edges'); on(); if(Arrival.strength) throw Error('dark in danger '+on);
         off(); if(Arrival.strength) throw Error('came back');
       }
@@ -5913,21 +5988,30 @@ def test_v55_travel_edges_are_short_and_never_hide_a_hit(page):
 
 
 @SIZES55
-def test_v55_found_sword_leaves_the_hero_in_sight(page, width, height):
-    page.set_viewport_size({"width": width, "height": height})
+@pytest.mark.parametrize('name', ['Testi', '', 'Pitkänimisin Sankari'])
+def test_v55_found_sword_leaves_the_hero_in_sight(page, width, height, name):
+    # The talk starts with the phone the other way round, and is turned during it.
+    page.set_viewport_size({"width": height, "height": width})
+    page.evaluate("n=>localStorage.setItem('ai-pelit:_pelaaja:nimi',n)", name)
     start(page)
     page.evaluate(SETUP55)
+    page.evaluate("""()=>{
+      resize(); put(5.5*CELL,6.5*CELL,{save:{sword:false},step:Q.MIEKKA}); run(2); startTalk('paja'); run(10);
+    }""")
+    turn(page, {"width": width, "height": height})
     got = page.evaluate("""()=>{
-      resize(); put(5.5*CELL,6.5*CELL,{save:{sword:false},step:Q.MIEKKA}); run(2); startTalk('paja'); run(30);
-      const corners=[],fill=cx.fill;
+      resize(); run(30);
+      const corners=[],fill=cx.fill,write=cx.fillText; let word='',tall=0,wide=0;
+      cx.fillText=function(t,...a){const m=this.getTransform(); if(Math.abs(m.b)>.01) {word=t;const k=Math.hypot(m.a,m.b)/DPR,w=this.measureText(t).width;tall=22*k*Math.min(1,193/w);wide=Math.min(w,193);} return write.call(this,t,...a)};
       cx.fill=function(...a){const m=this.getTransform(); if(Math.abs(m.b)>.01) for(const x of [-155,155]) for(const y of [-22,22]) corners.push([(m.a*x+m.c*y+m.e)/DPR,(m.b*x+m.d*y+m.f)/DPR]); return fill.call(this,...a)};
-      try { hud(.001,true); } finally { cx.fill=fill; }
+      try { hud(.001,true); } finally { cx.fill=fill; cx.fillText=write; }
       const h=game.heroes[0], xs=corners.map(c=>c[0]), ys=corners.map(c=>c[1]);
-      return {left:Math.min(...xs),right:Math.max(...xs),top:Math.min(...ys),bottom:Math.max(...ys),head:G3D.project(h.x,2.1,h.z)[1],feet:G3D.project(h.x,0,h.z)[1],speech:$('speech').getBoundingClientRect().top,n:corners.length};
+      return {left:Math.min(...xs),right:Math.max(...xs),top:Math.min(...ys),bottom:Math.max(...ys),head:G3D.project(h.x,2.1,h.z)[1],feet:G3D.project(h.x,0,h.z)[1],speech:$('speech').getBoundingClientRect().top,n:corners.length,word,tall};
     }""")
     assert got["n"] and got["left"] >= 0 and got["right"] <= width and got["top"] >= 0, got
     assert got["right"] - got["left"] >= 110, got
     assert got["bottom"] <= got["head"] + 1 and got["feet"] < got["speech"], got
+    assert got["word"] == (name or '◇  ◆  ◇') and got["tall"] >= 8, got
     assert not page.errors
 
 
@@ -6013,4 +6097,87 @@ def test_v55_trip_through_the_real_connection(site, context, delay):
       return names;
     }""")
     print(got)
+    assert not p.errors
+
+
+@SIZES55
+def test_v55_choices_keep_the_bars_away(site, context, width, height):
+    p = open_game(site, context, save(q=8, lvl=13), {"width": width, "height": height}, simulate=False)
+    delayed_world(p, 80)
+    p.tap('#go')
+    p.wait_for_function('!!window.player')
+    p.evaluate("async()=>{await Chapters.load(4);" + SETUP55[5:-1] + """
+      sim.change(player,()=>Object.assign(player.g,{chapter:4,q:3,first:0,seen:0}));
+      Object.assign(player.h,{x:mid(51),z:mid(-160)});
+      window.frames=n=>{for(let i=0;i<n;i++) network()};
+      frames(36); startTalk('lautta'); frames(36);
+      for(let i=0;i<lines.length;i++) { lineT=-1e4; $('talk').dispatchEvent(new PointerEvent('pointerup')); }
+    }""")
+    p.locator('#routes button').first.wait_for(timeout=3000)
+    choices = p.evaluate("()=>{WorldLink.age=()=>0; game.heroes[0].path.danger=false; const d=drawn(); return [mode,d.bars,d.words.filter(w=>String(w).startsWith('Taso')).length]}")
+    p.get_by_text('Palaan vielä', exact=True).tap(timeout=3000)
+    after = p.evaluate("()=>{frames(30); return [mode,drawn().bars]}")
+    assert choices == ['talk', 0, 0] and after[0] == 'play' and after[1] >= 1, (choices, after)
+    assert not p.errors
+
+
+@SIZES55
+def test_v55_trips_by_the_button_and_by_the_map(site, context, width, height):
+    p = open_game(site, context, save(q=7), {"width": width, "height": height}, simulate=False)
+    delayed_world(p, 80)
+    p.tap('#go')
+    p.wait_for_function('!!window.player')
+    p.evaluate("""()=>{
+      window.step=(n=1)=>{ for(let i=0;i<n;i++) { WorldLink.tick({},1/60); if(game.fx.length) happened(); network(); hud(1/60); } };
+      window.still=n=>{ for(let i=0;i<n;i++) { for(const a of Object.values(sim.places)) { a.foes.length=0; a.shots.length=0; } step(); } };
+      window.fire=(area,x,z)=>Land.fires(player.g,{x:mid(x),z:mid(z)}).find(f=>f[2]===area);
+      window.rest=([x,z])=>{ Object.assign(player.h,{x:mid(x),z:mid(z)+1.5}); still(200); Satchel.refresh(); };
+      window.trip=meet=>{ let peak=0,dark=0,out=0,arrived=-1; const from=Land.here(game), from0=player.h.z;
+        for(let i=0;i<120;i++) { const k=Arrival.strength; peak=Math.max(peak,k); if(k) { dark=i+1;
+            const h=game.heroes[0]; G3D.draw(game,1/60,performance.now()); const at=G3D.project(h.x,1,h.z); if(!at || at[0]<0 || at[0]>W || at[1]<0 || at[1]>H) out++; }
+          if(arrived<0 && Land.here(game)!==from) arrived=i;
+          // `meet`: a wolf already hunts at the fire of arrival.
+          if(meet && Math.abs(player.h.z-from0)>10) { const f=sim.place('maa').foes; if(!f.some(o=>o.met)) f.push(Object.assign(newFoe('susi',player.h.x+7,player.h.z),{met:true,awake:true,st:'chase',t:9})); step(); }
+          else still(1); }
+        return {peak,dark,out,arrived,to:Land.here(game)}; };
+      still(60); rest(fire('kyla',8,7)); rest(fire('metsa',20,-10)); rest(fire('korpi',9,13));
+    }""")
+    p.tap('#village', timeout=3000)
+    trips = [p.evaluate("trip()")]
+    for area, x, z in [('metsa', 20, -10), ('kyla', 8, 7), ('korpi', 9, 13)]:
+        p.evaluate("()=>{still(60);Satchel.refresh()}")
+        p.tap('#camp', timeout=3000)
+        p.locator('[data-act="atlas"]').tap(timeout=3000)
+        p.locator('[data-act="travel:' + p.evaluate("([a,x,z])=>fire(a,x,z).slice(2).join('/')", [area, x, z]) + '"]').tap(timeout=3000)
+        trips.append(p.evaluate("meet=>trip(meet)", area == 'korpi'))
+    assert [t['to'] for t in trips] == ['kyla', 'metsa', 'kyla', 'korpi'], trips
+    # A wolf hunts at the last fire: the edges clear as it comes into view.
+    met = trips.pop()
+    assert 0 < met['dark'] <= met['arrived'] + 2, met
+    for t in trips:
+        assert t['peak'] > .9 and 20 <= t['dark'] <= 25 and not t['out'] and t['arrived'] >= 0, trips
+    assert not p.errors
+
+
+def test_v55_connection_lost_during_a_trip(site, context):
+    p = open_game(site, context, save(q=7), simulate=False)
+    delayed_world(p, 80)
+    p.click('#go')
+    p.wait_for_function('!!window.player')
+    got = p.evaluate("""async()=>{
+      const step=n=>{ for(let i=0;i<n;i++) { WorldLink.tick({},1/60); if(game.fx.length) happened(); network(); hud(1/60); } };
+      const fire=(area,x,z)=>Land.fires(player.g,{x:mid(x),z:mid(z)}).find(f=>f[2]===area);
+      const rest=([x,z])=>{ Object.assign(player.h,{x:mid(x),z:mid(z)+1.5}); step(200); };
+      step(60); rest(fire('korpi',9,13)); rest(fire('kyla',8,7));
+      const sends=[], send=WebSocket.prototype.send; WebSocket.prototype.send=function(t){ const m=JSON.parse(t); if(m.action) sends.push(m.action); return send.call(this,t); };
+      const old=ws; WorldLink.choose('travel:'+fire('kyla',8,7).slice(2).join('/').replace('kyla/8/7','korpi/9/13'));
+      step(2); const dark=Arrival.strength;
+      const later=window.setTimeout; let again; window.setTimeout=f=>{ again=f; return 0; };
+      old.onclose({code:1006}); window.setTimeout=later;
+      const cut=Arrival.strength; again(); await Promise.resolve();
+      let tint=0; for(let i=0;i<120;i++) { step(1); if(Arrival.strength) tint++; }
+      return {dark,cut,tint,sends,ready:WorldLink.ready,fresh:ws!==old,mode};
+    }""")
+    assert got['dark'] > 0 and got['cut'] == 0 and got['tint'] == 0, got
+    assert len(got['sends']) == 1 and got['ready'] and got['fresh'] and got['mode'] == 'play', got
     assert not p.errors
