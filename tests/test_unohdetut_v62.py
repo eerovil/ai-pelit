@@ -333,6 +333,8 @@ PLAY = "async ([until, limit]) => {" + TOOLS + r"""
     if (mode === 'card') { said.push(document.getElementById('cardText').textContent); up('card'); continue; }
     const b = pending && !hero.path.danger && !foeClose() ? {} : brain(game), was = game.down;
     if (b.mx || b.mz) { if (!stick) send('pointerdown', 1, 90, H - 180); send('pointermove', 1, stick.x0 + b.mx * STICK, stick.y0 + b.mz * STICK); } else if (stick) send('pointerup', 1, stick.x, stick.y);
+    // Drawing a picture is what puts "Puhu" on the button.
+    offerTalk(hero, game.down <= 0 && spotNear(game, hero), 1/60);
     if (b.talk || (b.hit && i % 6 === 0)) tap('hit'); if (b.dodge && game.heroes[0].dodgeCd <= 0) tap('dodge'); if (b.cast && i % 30 === 0) tap('cast');
     // The pause after a talk is on the real clock. Here it passes with the game's own time.
     if (spoken.at) spoken.at -= 1000 / 60;
