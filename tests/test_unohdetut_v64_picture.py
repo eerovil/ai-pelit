@@ -5,8 +5,8 @@ import json
 
 import pytest
 
-import test_unohdetut_v63_snow as snow
-from test_unohdetut_v63 import KEY, SCENE56, SETUP55, STAGE58, open_game, save, start
+import test_unohdetut_v64_snow as snow
+from test_unohdetut_v64 import KEY, SCENE56, SETUP55, STAGE58, open_game, save, start
 
 KEPT = "ai-pelit:_laite:unohdetut:kuva"
 SIZES = pytest.mark.parametrize("width,height", [(360, 740), (360, 640), (740, 360)])
