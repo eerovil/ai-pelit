@@ -1597,8 +1597,9 @@ window.THREE_LIB.then(T => {
       }
     }
     if(g.call) {
-      rim(g.call,.7,'#250d42');
-      rim(g.call,.6+Math.max(0,g.call.at-time)*2.1,g.call.at-time<=.52?'#5aff94':'#ffec92');
+      const left=g.call.at-time, green=left<=Saga.GREEN;
+      rim(g.call,.7,green?'#5aff94':'#250d42');
+      rim(g.call,.6+Math.max(0,left)*2.1,green?'#5aff94':'#ffec92');
     }
     if(h.action===-3 && h.wordT>0) rim(h,.7+h.wordT,'#65ffed');
     for(const w of g.waves||[]) {

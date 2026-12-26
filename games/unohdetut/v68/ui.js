@@ -146,6 +146,8 @@ function buttonAt(x,y) {
   const edge=o=>Math.hypot(x-o.x,y-o.y)-o.r;
   return buttons().filter(o=>edge(o)<9).sort((a,b)=>edge(a)-edge(b))[0];
 }
+// A call can be answered while its ring is green, and that is when the button is green too.
+const callGreen=()=>!!game.call && game.call.at-game.serverTime-Math.min(.25,(performance.now()-game.received)/1000)<=Saga.GREEN;
 function buttons() {
   // A strike and a dodge weigh the same in a fight. The gaps leave room for their
   // flashing rings, so no two of them ever touch.
@@ -163,6 +165,7 @@ c.addEventListener('pointerdown', e => {
   Satchel.moving();
   if (b) {
     if (b.id === 'hit') { const s = game.down <= 0 && spotNear(game, game.heroes[0]); if (s && canTalk(s) && (offer===s.id || !game.sword)) return startTalk(s.id); if (offer) return; if (s && s.id === spoken.id && performance.now() - spoken.at < 1000) return; held = e.pointerId; hitPress++; strikes.push({id:hitPress,time:.2}); }
+    if (b.id==='cast' && Saga.wanted(game,game.heroes[0],.15)?.word===-3 && !callGreen()) return say('Odota vihreää',1.2);
     taps[b.id] = 0.2; return;
   }
   steer(e);
@@ -346,7 +349,7 @@ function storyChanged({chapter:previous,q,fire:word,sword,known}) {
     if(game.chapter===12 && game.sun && (previous!==12 || q!==game.q)) return cards(chapter.endings[game.sun-1].lines);
     if(game.chapter===8 && game.q===4 && q!==4) return cards(chapter.endings[game.mill-1].lines);
     if(game.chapter===4 && game.q!==q) {
-      if(game.q===1) tell('Uusi sana: VASTAA · valitse Taidoista',4,()=>game.heroes[0].path.special!==-3);
+      if(game.q===1) tell('Uusi sana: VASTAA',4,()=>game.q===1);
       if(game.q===2) tell('Pitkospuut nousevat vedestä.',3);
       if(game.q===3) tell('Joutsen on vapaa. Tytti odottaa pohjoisessa.',4,()=>game.q===3);
     }
@@ -1038,6 +1041,13 @@ function hud(dt,refresh=false) {
         cx.save(); cx.globalAlpha=Math.sin(k*Math.PI);
         cx.beginPath(); cx.arc(b.x,b.y,b.r+4+9*k,0,TAU);
         cx.strokeStyle='#ffbb43'; cx.lineWidth=5; cx.stroke(); cx.restore();
+      }
+      const want=Saga.wanted(game,h,.15);
+      if(want) {
+        const glow=want.word===-2, go=glow || callGreen();
+        if(go) { cx.beginPath(); cx.arc(b.x,b.y,b.r+5+2*Math.sin(game.t*16),0,TAU); cx.strokeStyle='#5aff94'; cx.lineWidth=4; cx.stroke(); }
+        round(b,go?'#17804a':'#7d6420',glow?'☀':'◎',glow?'Hohde':'Vastaa');
+        continue;
       }
       const row=Saga.tree[h.path.special], ok=!row || Saga.usable(h.path);
       // Grey with a dim sign: not yet. Orange: a use is ready. A whole gold rim as well: full.

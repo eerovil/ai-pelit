@@ -73,7 +73,7 @@ Chapters.add(3,()=>{
       task:'Etsi veneen airo',end:'Aatos souti yhdellä kädellä.',reward:'Airoterä'},
     {type:'find',rescue:'helmi',giver:{name:'Kelloseppä',area:'3:sirppi',x:7.5,z:4.5},
       targets:[{area:'3:sirppi',x:5.5,z:7.5,label:'Tutki kelloa'},
-        {area:'3:sirppi',x:5.5,z:8.5,label:'Lausu Hohde',glow:true}],
+        {area:'3:sirppi',x:5.5,z:8.5,label:'Valaise kello Hohteella',glow:true}],
       enemy:'kehraaja',slot:0,kind:2,name:'Äänetön kello',story:'Varjo heiluu. Kello ei. Salli opettaa Hohteen.',
       task:'Valaise kellon kuva',end:'Helmi! Sinähän soitit aamun.',reward:'Kajonkaari'},
     {type:'hunt',single:true,rescue:'otso',giver:{name:'Metsästäjä',area:'3:sirppi',x:21.5,z:13.5},
@@ -91,7 +91,7 @@ Chapters.add(3,()=>{
     ['salli','Sinä. Viime talvena. Kannoit lasta.'],
     ['salli','Auta kyläläisiä. Heidän äänensä kantavat Tuonelaan asti.'],
     ['salli','Sano HOHDE. Jää muistaa.'],
-    ['','Valitse Taidoista Hohde. Valaise Kuunsirpin halkeama.']
+    ['','Astu Kuunsirpin halkeamalle. Paina Hohde.']
   ];
   const memory=[
     ['louhi','Kätkin päivän ja kuun. Laulu kulkee valoa pitkin.'],
@@ -110,7 +110,7 @@ Chapters.add(3,()=>{
     rescues:b=>Saga.tasks(3).filter(e=>b.quests[e.index]===4).map(e=>e.rescue),
     court:o=>o.x>=mid(42) && o.x<=mid(61) && o.z>=mid(-101) && o.z<=mid(-93),
     landing:h=>({x:h.x,z:h.z}),
-    goals:['Seuraa punaista lankaa','Taidot → Hohde · valaise halkeama','Louhi · suositus taso '+Saga.growth(3).level,'Vene odottaa mustalla purolla'],
+    goals:['Seuraa punaista lankaa','Valaise Kuunsirpin halkeama','Louhi · suositus taso '+Saga.growth(3).level,'Vene odottaa mustalla purolla'],
     crossing:['Jäässä kannat liikkumatonta lasta.','Jäljet vievät pohjoiseen. Takaisin tulee kaksi paria.'],
     get end(){return memory.map(([who,line])=>who?NAMES[who]+': '+line:line);},
     talk:(id,g)=>id==='vene4'?[['','Vene irtoaa rannasta. Musta virta vie kohti Tuonelaa.']]:id==='muisto'?memory:g.chapter===3 && g.q===0?teaching:teaching.slice(-2),

@@ -299,6 +299,25 @@ const Saga = (() => {
   function local(g) {
     return tasks(Land.chapter(Land.here(g)));
   }
+  // The word that the mark under the hero asks for. There the skill button is that word: it
+  // needs no choice, no charge and costs none. The phone asks a step closer in (`slack`)
+  // than the world, so that the world always agrees with a button already on the screen.
+  const GREEN=.9;
+  function wanted(g,h,slack=0) {
+    if(!(g.chapter>=3) || g.area!=='maa' || h.hp<=0) return null;
+    const region=Land.here(g), at=(o,word,r=1.45)=>o && Math.hypot(o.x-h.x,o.z-h.z)<=r-slack?{site:o,word}:null;
+    let found=null;
+    if(region==='3:sirppi' && g.chapter===3 && g.q===1) found=at(Chapters.get(3)?.crack,-2);
+    else if(region==='4:laituri' && g.chapter===4 && g.q===1) found=at(Chapters.get(4)?.footprint,-3);
+    else if(region==='4:ruoko' && g.chapter===4 && g.field && !h.cut)
+      for(const o of Chapters.get(4)?.next(g)||[]) if(o.action==='a') found??=at(o,-3);
+    if(!found && h.path.jobs && ['3:sirppi','4:ruoko'].includes(region)) for(const e of local(g)) {
+      const t=job(e,h.path,h.lvl).target;
+      if(!(t?.answer?hasAnswer(g):t?.glow && hasGlow(g)) || !near(g,t)) continue;
+      found??=at(Land.point({...t,x:t.x*CELL,z:t.z*CELL}),t.answer?-3:-2,t.answer?1.45:3);
+    }
+    return found;
+  }
   function advanceJob(g,h,action,cast=false) {
     if(!g.jobs || h.hp<=0) return false;
     const b=h.path;
@@ -543,6 +562,6 @@ const Saga = (() => {
     }
     return {stage,complete,count,advance};
   }
-  return {branches,hasAnswer,hasGlow,job,reachable,near,local,advanceJob,hunts,growth,taper,experience,piece,add,roll,potion,hits,pace,multiplier,preview,effects,effect,iron,forge,cap,duplicate,portable,weakest,view,restore,tasks,fires,visit,fresh,valid,left,derive,loot,camp,homeFire,act,reset,weapons,tree,kind,power,learn,usable,unlocked,errands:ERRANDS};
+  return {branches,wanted,GREEN,hasAnswer,hasGlow,job,reachable,near,local,advanceJob,hunts,growth,taper,experience,piece,add,roll,potion,hits,pace,multiplier,preview,effects,effect,iron,forge,cap,duplicate,portable,weakest,view,restore,tasks,fires,visit,fresh,valid,left,derive,loot,camp,homeFire,act,reset,weapons,tree,kind,power,learn,usable,unlocked,errands:ERRANDS};
 })();
 if (typeof window==='undefined') globalThis.Saga=Saga;

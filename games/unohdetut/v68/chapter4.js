@@ -71,7 +71,7 @@ Chapters.add(4,()=>{
     kellohukka:{...KIND.susi,ai:'susi',name:'Kellokaulainen suohukka',coat:true,call:['rattle',.93]},
     virvatuli:{...KIND.halla,ai:'halla',name:'Virvatuli',call:['staff',.74]},
     velka:{...KIND.hirvi,hp:355,dmg:11,name:'Velan varjo',see:13,call:['roar',.65],
-      hint:'Väistä vanaa. Sano Vastaa, kun aalto osuu jalkoihin.'}
+      hint:'Väistä vanaa ja aaltoa.'}
   };
   const errands=[
     {type:'find',rescue:'aini',giver:{name:'Pillintekijä',area:'4:laituri',x:6.5,z:7.5},
@@ -101,8 +101,8 @@ Chapters.add(4,()=>{
     ['sina','Entä jos joku vastaa?'],
     ['tytti','Kahdeksan ääntä voi laulaa yhdessä. Tehtävistä näet, ketkä puuttuvat ja mistä etsiä.'],
     ['tytti','Saat valita lautalla ilman lauluakin. Voit palata myöhemmin.'],
-    ['tytti','Kokeile. Valitse Taidoista VASTAA. Seiso valkealla jäljellä.'],
-    ['','Sano VASTAA, kun rengas vihertyy.']
+    ['tytti','Kokeile. Seiso valkealla jäljellä.'],
+    ['','Paina Vastaa, kun rengas vihertyy.']
   ];
   const ferry=[
     ['','Joutsen avaa nokkansa. Sieltä kuuluu Lyylin ääni.'],
@@ -258,7 +258,7 @@ Chapters.add(4,()=>{
       const o=active(s,h);
       const action=o?.action||s.first;
       const task={t:'Kulje jäljen yli',r:'Väistä jäljellä',h:'Lyö solmu auki',
-        a:h.path.special!==-3?'Taidot → Vastaa':'Vastaa jäljellä'}[action];
+        a:'Vastaa jäljellä'}[action];
       const count=o?o.j+'/'+(s.paths[o.i].length-1):'×'+craft.next(s,h,h.bundle).length;
       return s.name+' · '+task+' · '+count;
     },

@@ -1924,11 +1924,11 @@ def test_pohjola_hohde_and_turn_mid_dive(site, context, tmp_path):
       paintNorth();
       msgT=0; paintNorth(); paintNorth();
     }""")
-    assert "Taidot → Hohde" in p.inner_text("#tasks")
-    p.tap('#points')
-    p.tap('[data-act=glow]',timeout=2500)
-    p.tap('#resume',timeout=1500)
+    # From v68 the mark lends its word: no visit to the bag, and no charge is needed (#1031).
+    assert p.inner_text("#tasks").strip().endswith("Paina Hohde")
+    assert p.evaluate("game.heroes[0].path.special") == -1
     p.evaluate("""() => {
+      player.h.word=0;
       WorldLink.tick({cast:true,spell:1},.01);
       paintNorth();
     }""")
@@ -1939,6 +1939,8 @@ def test_pohjola_hohde_and_turn_mid_dive(site, context, tmp_path):
         lineT=-1e4;
         document.getElementById('card').dispatchEvent(new PointerEvent('pointerup'));
       }
+      sim.change(player,()=>Saga.act(player.g,player.h,'glow'));
+      player.h.word=3;
       moveNorth(51,-95);
       WorldLink.tick({},.81);
       WorldLink.tick({cast:true,spell:2},.01);
@@ -2151,7 +2153,7 @@ def river_walk(p, tmp_path):
       paintRiver();
     }""")
     assert p.evaluate("[game.chapter,game.q]") == [4,1]
-    assert "Taidot → Vastaa" in p.inner_text("#tasks")
+    assert "Paina Vastaa, kun rengas vihertyy" in p.inner_text("#tasks")
     p.tap('#tasks')
     p.get_by_text("Laulu · 1/8",exact=False).tap(timeout=2500)
     assert 'Mustalaituri' in p.inner_text('[data-act=voice9]')
@@ -2160,6 +2162,7 @@ def river_walk(p, tmp_path):
     p.tap('[data-act=voice9]')
     assert p.evaluate("game.seek===9 && goalSpot(game).x===mid(46)")
     p.evaluate("delete game.seek")
+    # The wave of the later boss still takes the word that the player has chosen.
     p.tap('#points')
     p.tap('[data-act=answer]',timeout=2500)
     p.tap('#resume',timeout=2000)

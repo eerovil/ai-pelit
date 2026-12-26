@@ -220,7 +220,10 @@ const WorldLink = (() => {
       out.angle=previousInput.dodge ? previousInput.angle :
         dodgeWay(game,game.heroes[0],Math.hypot(out.mx,out.mz)>.1 ? Math.atan2(out.mx,out.mz) : game.heroes[0].a);
     }
-    if (inp.cast) out.spell=previousInput.cast ? previousInput.spell : ++serial;
+    if (inp.cast) {
+      out.spell=previousInput.cast ? previousInput.spell : ++serial;
+      out.word=Saga.wanted(game,game.heroes[0],.15)?.word;
+    }
     return out;
   }
   let frames=[], localShots=[], pendingAt=null, correction=null, synced=false;
@@ -305,7 +308,7 @@ const WorldLink = (() => {
     // earlier can use up the world's entire buffer in transit under jitter.
     for (const [kind] of view.fx) {
       if (kind==='dodge') Object.assign(pending,{dodge:true,angle:inp.angle,roll:inp.roll});
-      if (kind==='cast') Object.assign(pending,{cast:true,spell:inp.spell});
+      if (kind==='cast') Object.assign(pending,{cast:true,spell:inp.spell,word:inp.word});
       if (kind==='swing' && activePress!==inp.press) {
         activePress=inp.press;
         Object.assign(pending,{tap:true,press:inp.press});

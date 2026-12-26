@@ -408,9 +408,10 @@ function stepHero(g, h, inp, dt) {
       strike(g,h);
     }
   }
-  const action=b.special;
-  if (inp.cast && canCast(g,h,action)) {
-    h.action=action; h.word -= 1; h.wordT = action===-3?.6:.45;
+  // A word that a mark asks for is lent: it waits for no charge and costs none.
+  const action=inp.word??b.special;
+  if (inp.cast && (inp.word?h.wordT<=0:canCast(g,h,action))) {
+    h.action=action; if(!inp.word) h.word -= 1; h.wordT = action===-3?.6:.45;
     const f = nearFoe(g, h, 10);
     if (f) h.a = Math.atan2(f.x - h.x, f.z - h.z);
     const rank=b.skills[action];

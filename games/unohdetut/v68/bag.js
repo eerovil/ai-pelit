@@ -485,7 +485,7 @@ const Satchel=(()=>{
     if(reading && !quiet && remainingTask) { if(cut) remainingTask=0; cut=true; }
     // A task being read is read to its end, but a new one lets what matters more go first.
     const first=canShowHint(h) && (shown<level || headlines.length || !b.refund && pendingFind(b));
-    reading=visibleTask() && !game.call && remainingTask>0 && (reading && !fresh || !first);
+    reading=visibleTask() && !Saga.wanted(game,h,.15) && remainingTask>0 && (reading && !fresh || !first);
     if(reading) remainingTask=remainingTask<=dt+1e-8?0:remainingTask-dt;
     stood=visibleTask() && !remainingTask && !fresh && !stick && !note && caption>=INTRO.length?Math.min(PAUSE,stood+dt+1e-10):0;
   }
@@ -501,7 +501,7 @@ const Satchel=(()=>{
     const playing=mode==='play' && !game.down && $('network').hidden && !Stage.quiet;
     const points=b.refund?0:stats+skills, story=Chapters.get(game.chapter||1);
     const task=instruction(h);
-    const call=game.call && (b.special===-3?'Sano VASTAA, kun rengas vihertyy':'Taidot → Vastaa · valitse sana');
+    const want=Saga.wanted(game,h,.15), call=want && (want.word===-2?'Paina Hohde':'Paina Vastaa, kun rengas vihertyy');
 
     // One notice at a time, the most important first: a fight's own words, a new word or
     // sword, a level, a find, a skill to choose, the task, and then places and tips.
@@ -886,11 +886,11 @@ const Satchel=(()=>{
           return;
         }
         if(j.target?.answer) {
-          box.append('Valitse VASTAA ja lausu se, kun rengas vihertyy.');
+          box.append('Seiso renkaassa ja paina Vastaa, kun rengas vihertyy.');
           return;
         }
         if(j.target?.glow) {
-          box.append(Saga.hasGlow(game)?'Valitse Hohde ja lausu se kohteen luona.':'Opi Hohde Sallilta Neulaniemessä.');
+          box.append(Saga.hasGlow(game)?'Mene kohteen luo ja paina Hohde.':'Opi Hohde Sallilta Neulaniemessä.');
           return;
         }
         const step=j.doing && !j.hunt && e.type!=='tracks';
