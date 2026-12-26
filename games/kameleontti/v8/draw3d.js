@@ -1,5 +1,5 @@
 'use strict';
-// Kameleontti v7 (#713, #971): the house and the players in 3D on the WebGL canvas #g, under the 2D canvas #c.
+// Kameleontti v8 (#713, #971, #1033): the house and the players in 3D on the WebGL canvas #g, under the 2D canvas #c.
 // It only reads the world. Everything is lit by the same plain light and no edge glow or sky light is
 // added (tier 3 of lib/grafiikka): a body painted like the wall must look like the wall.
 window.G3D = { failed: false, draw() {}, resize() {}, ray() { return null; }, project() { return null; }, puff() {}, tracer() {} };

@@ -16,7 +16,7 @@ from PIL import Image
 
 from conftest import ROOT, turn
 
-URL = "games/kameleontti/v7/"
+URL = "games/kameleontti/v8/"
 KEY = "ai-pelit:kameleontti:"
 TOUCH = """([t, id, x, y]) => document.getElementById('c').dispatchEvent(new PointerEvent(t,
   { pointerId: id, clientX: x, clientY: y, bubbles: true, pointerType: 'touch' }))"""
