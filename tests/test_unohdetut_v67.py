@@ -890,7 +890,7 @@ def delayed_world(p, delay):
         send(text){
           messages++;
           const m=JSON.parse(text);
-          if(m.key) window.player=world.join(m.key,m.save,'Testi','haalari',m.v,undefined,true,true,m.through,m.solid===true && !window.OLD_WORLD);
+          if(m.key) window.player=world.join(m.key,m.save,'Testi','haalari',m.v,undefined,true,true,m.through,m.solid===true && !window.OLD_WORLD,m.early===true && !window.OLD_WORLD);
           up.push([frame+lag(),m]);
         }
         close(){}

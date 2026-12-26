@@ -977,16 +977,19 @@ test('The count at the elk tells falls, test saves and live checks apart, and na
   join(session.world,'a');
   const hero=data.get('reward:a');
   data.delete('reward:a');
-  const put=(key,rev,{step=6,falls,seen=[]}={})=>{
+  const put=(key,rev,{step=6,falls,seen=[],met=[]}={})=>{
     const row=structuredClone(hero);
     row.rev=row.stats.rev=rev;
     row.stats.story={chapter:1,step};
     row.stats.path.seen=seen;
+    row.stats.met=met;
     if(falls) row.elkFalls=falls;
     data.set('reward:'+key,row);
   };
   put('0a',0);                                  // a test's own save, never played
-  put('0b',5,{seen:['metsa']});
+  put('0b',5,{seen:['metsa'],met:['martta','onni']});
+  put('0c',3);
+  put('0d',4,{seen:['metsa']});                 // #1028: the shortest way, sword at the first visit
   put('1a',6);
   put('1b',9,{seen:['metsa','korpi']});
   put('1c',9,{falls:1,seen:['korpi']});
@@ -997,8 +1000,8 @@ test('The count at the elk tells falls, test saves and live checks apart, and na
   put(live,9,{falls:1});
   const before=structuredClone([...data].filter(([k])=>k.startsWith('reward:')));
   const report=session.chapters(true);
-  assert.deepEqual(report,{heroes:8,all:true,counts:[8,8,8,8,8,7,1,0],
-    elk:{placed:2,falls:[2,1,1],forest:3}});
+  assert.deepEqual(report,{heroes:10,all:true,counts:[10,10,10,10,10,9,1,0],
+    elk:{placed:3,falls:[3,1,1],forest:3}});
   assert.deepEqual([...data].filter(([k])=>k.startsWith('reward:')),before);
   assert.match(live,/^[a-f0-9]{32}$/);
 });

@@ -1177,7 +1177,8 @@ export class WorldSession {
   // count is of the first 512 heroes, a fair sample because their keys are random, and `all`
   // says so. Never log or name a hero.
   // `elk` is about the heroes whose task is the elk. `placed` ones were put at that step by a
-  // test's own save: playing there takes at least one saved change a step. `falls` are those of
+  // test's own save. Playing there saves at least four changes: the sword, the way into the forest,
+  // the rune stone and the melted hedge, and one more for each neighbour asked. `falls` are those of
   // the others by 0, 1 and 2 or more falls to the elk (falls before v37 were not kept), and
   // `forest` those who ever came to the elk's forest.
   chapters(steps=false) {
@@ -1202,7 +1203,7 @@ export class WorldSession {
           const step=row.stats.story?.step, reached=steps ? (n>1 ? counts.length : step) : n;
           if(reached) counts[reached-1]++;
           if(n>1 || step!==Q.HIRVI) continue;
-          if(row.rev<Q.HIRVI) { elk.placed++; continue; }
+          if(row.rev<4+row.stats.met.length) { elk.placed++; continue; }
           elk.falls[row.elkFalls||0]++;
           if(row.stats.path.seen?.includes('korpi')) elk.forest++;
         }
