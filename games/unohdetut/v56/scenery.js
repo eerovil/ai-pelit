@@ -1,0 +1,223 @@
+'use strict';
+// The look of chapter one's outdoors (#998): stones, trees, camps, landmarks and the few small
+// plants. Everything is chosen from a cell's own place on the map, never from the camera, the hero
+// or the order blocks load in, and all of it stands in a blocked cell or can be walked over.
+function Woods(T, GEO, join, {box,ball,cone,rod,peb}, hash) {
+  const white='#eef5fd', blue='#bfd0e6';
+  const trunk=new T.CylinderGeometry(.8,1,1,6,1,true), blade=new T.ConeGeometry(1,1,3,1,true);
+  const bead=new T.OctahedronGeometry(1), dome=new T.SphereGeometry(1,10,4,0,2*Math.PI,0,Math.PI/2);
+  // Blown snow at the foot of something: low, with an uneven edge.
+  const mound=new T.SphereGeometry(1,10,2,0,2*Math.PI,0,Math.PI/2);
+  for(let i=0,p=mound.attributes.position;i<p.count;i++) {
+    const x=p.getX(i),z=p.getZ(i),a=Math.atan2(z,x),k=.8+.13*Math.sin(3*a+1)+.07*Math.sin(5*a);
+    p.setXYZ(i,x*k,p.getY(i),z*k);
+  }
+
+  // ---- Stones: about 1.1 m from the middle to the farthest corner ----
+  GEO.rock=join([[peb,'#717b8b',0,.36,0,.98,.74,.82,.2,.4,.12],[peb,'#626b7b',.42,.22,.38,.55,.48,.5,.5,1.1,0],
+    [peb,white,-.16,.83,-.14,.66,.27,.52,.1,.7,.16]]);
+  GEO.crag=join([[peb,'#7b8391',-.12,.5,-.05,.76,.98,.66,.1,.9,-.24],[peb,'#687182',.5,.26,.2,.52,.56,.56,0,.3,.5],
+    [peb,white,-.1,1.2,-.16,.42,.22,.4,0,.2,-.36],[peb,blue,.52,.66,.12,.33,.13,.32,.1,.5,.2]]);
+
+  // ---- Trees. One list says which take part in fading and which the elk can crash into ----
+  // A tier is [height of its middle, width, tall, colour, turn, snow], snow being
+  // [sideways, depth, width, tilt, colour] or nothing for a bare branch.
+  function fir(bark,wide,tiers,extra=[]) {
+    const parts=[[trunk,bark,0,.8,0,wide,1.6,wide]];
+    for(const [y,w,h,color,a,snow] of tiers) {
+      parts.push([cone,color,0,y,0,w,h,w,0,a]);
+      if(snow) parts.push([cone,snow[4]||white,snow[0],y+.17*h,snow[1],w*snow[2],h*.76,w*snow[2],snow[3],a+.35,-snow[3]]);
+    }
+    return join(parts.concat(extra));
+  }
+  Object.assign(GEO,{
+    spruce:fir('#5f3d2b',.2,[[1.98,1.1,2,'#0f4543',0],[2.8,.9,1.9,'#1d5d52',.8,[.08,-.12,.9,.07,blue]],
+      [3.62,.66,1.8,'#154f49',1.7,[-.09,-.03,.84,-.06]],[4.5,.42,1.7,'#266a5b',2.5,[.03,-.05,.95,.05]]]),
+    broad:fir('#54382a',.24,[[1.86,1.17,1.9,'#0d3d42',.5,[-.13,-.1,.86,.09]],[2.72,.98,1.8,'#184f50',1.4,[.12,-.09,.72,-.1,blue]],
+      [3.62,.72,1.9,'#114749',2.2]],[[peb,white,.3,3.3,.32,.34,.13,.28,.4,0,-.4],[cone,white,-.03,4.06,-.05,.46,1.14,.46,.07,.4,.04]]),
+    // Heavy trunks, bare for the lowest metre: these stop an elk.
+    stout:fir('#7a4f38',.36,[[2.04,1.12,1.8,'#12444a',.2,[.12,-.12,.84,.08,blue]],[2.74,.93,1.6,'#1f5d58',1.1],
+      [3.42,.7,1.5,'#174f50',1.9,[-.1,-.04,.88,-.08]],[4,.44,1.3,'#276864',2.7,[.02,-.04,.94,.04]]],
+      [[cone,'#5d3b2c',.34,.2,.2,.2,.6,.2,.3,0,.6],[cone,'#5d3b2c',-.36,.2,.16,.2,.6,.2,.3,0,-.6],[peb,white,.46,.02,.36,.46,.2,.34,0,.4],[peb,white,-.5,.02,.24,.36,.16,.4]]),
+    snag:join([[trunk,'#7a4f38',.02,1.05,0,.31,2.1,.31],[trunk,'#5d3b2c',0,.2,0,.46,.42,.44],
+      [blade,'#d3a069',.12,2.36,.02,.22,.9,.2,0,.4,-.12],[blade,'#c08a58',-.12,2.2,-.05,.2,.62,.2,0,1.3,.14],
+      [cone,'#1a514d',.5,1.18,.12,.4,.95,.2,.25,0,-1.25],[cone,'#174a49',-.5,1.5,.05,.36,.95,.18,.1,0,1.2],
+      [cone,'#22605a',.05,1.34,-.45,.36,.9,.18,-1.2,0,0],[cone,'#5d3b2c',.36,1.86,.1,.07,.8,.07,.3,0,-1],
+      [peb,white,.48,1.34,.1,.36,.1,.17,0,0,.28],[peb,white,-.48,1.64,.03,.32,.1,.16,0,0,-.3],[peb,white,.05,1.52,-.45,.17,.1,.3],
+      [peb,white,.44,.02,.34,.5,.2,.36,0,.4],[peb,white,-.48,.02,.2,.4,.17,.44]])
+  });
+  const LANDMARKS={
+    // A sledge on its side, one runner snapped.
+    sledge:[[box,'#8a4a2f',0,.62,-.1,1.7,.1,.95,.95,.1,0],...[-.6,0,.6].map(d=>[box,'#b06a3e',d,.6,-.06,.16,.16,1.05,.95,.1,0]),
+      [box,'#d9a05c',-.05,1.12,.2,2.2,.12,.12,0,.1,.06],[box,'#d9a05c',-.55,.16,.5,1.1,.12,.12,0,.3,.12],
+      [box,'#d9a05c',.95,.3,.78,.7,.11,.12,0,-.7,.4],[ball,'#7c2f33',.7,.3,-.62,.45,.36,.4],
+      [mound,'#d3deec',0,0,0,1.35,.3,1.05,0,.3],[peb,white,-.35,1.02,-.46,.72,.14,.34,.5]],
+    // A long trunk with its roots towards the path; the far end lies among the trees.
+    fallen:[[rod,'#6b4634',.62,.5,.05,.36,3.1,.36,0,.12,1.5],[peb,'#4a3029',-.98,.66,.2,.26,.86,.8],
+      ...[-1,-.3,.4,1.2].map((a,i)=>[cone,'#5d3b2c',-1.1,.7+.62*Math.sin(a+.6),.2+.7*Math.cos(a+.6),.1,.7,.1,Math.PI/2-a-.6,0,i%2?.4:.2]),
+      [cone,'#5d3b2c',1.1,1,.1,.09,.9,.09,.3,0,-.3],[peb,white,.5,.86,0,1.15,.13,.27,0,.12],[mound,'#d3deec',-.1,0,.1,1.25,.26,.95]],
+    // A lightning-split pine, two halves leaning apart.
+    split:[[rod,'#5a4038',0,.7,0,.42,1.5,.42],[rod,'#5a4038',.38,2.1,0,.21,2,.24,0,0,-.3],[rod,'#5a4038',-.42,1.9,.04,.2,1.5,.24,0,0,.42],
+      [box,'#e0ad72',.2,1.92,.16,.13,1.7,.1,0,0,-.28],[box,'#e0ad72',-.22,1.75,.18,.12,1.2,.1,0,0,.4],[box,'#241d22',0,1.05,.4,.13,.9,.08],
+      [cone,'#5a4038',.9,2.7,0,.09,1,.09,0,0,-1.2],[cone,'#e0ad72',.7,3.3,0,.16,.7,.16,0,0,-.3],
+      [peb,white,.98,2.8,-.04,.34,.1,.16,0,0,-.2],[peb,white,-.72,2.62,0,.24,.13,.24],[mound,'#d3deec',0,0,.05,1.15,.28,1]],
+    // An old stump, broad enough to sit six.
+    stump:[[rod,'#6b4634',0,.48,0,.82,.96,.78],[rod,'#d3a069',0,.98,0,.76,.06,.72],[rod,'#a87349',.06,1.02,.03,.42,.03,.4],
+      ...[.3,1.7,3.2,4.7].map(a=>[cone,'#5d3b2c',.86*Math.cos(a),.24,.82*Math.sin(a),.3,.9,.3,Math.sin(a)*1.1,0,-Math.cos(a)*1.1]),
+      [peb,white,-.28,1.04,-.24,.54,.15,.42],[mound,'#d3deec',-.1,0,-.05,1.3,.2,1.15]],
+    // Roots and frozen earth torn up by a fallen tree.
+    roots:[[peb,'#463129',0,.95,0,1.02,1.05,.36,-.2],[peb,'#5b4236',.12,.8,.18,.7,.74,.3,-.2],
+      ...[0,.75,1.5,2.2,3.1].map(a=>[cone,'#7a5540',1.02*Math.cos(a),.98+.98*Math.sin(a),.05,.1,.8,.1,0,0,a-1.57]),
+      [rod,'#6b4634',.1,.7,-.75,.3,1.1,.3,1.45],[peb,white,-.1,1.86,-.12,.6,.16,.26,0,0,.1],[mound,'#d3deec',0,0,0,1.25,.28,1]],
+    // A dead pine leaning on nothing.
+    leaning:[[rod,'#8b7468',.3,1.75,0,.2,3.6,.2,0,0,-.26],[rod,'#6f594f',-.12,.2,0,.42,.46,.42],
+      ...[[1.5,1.2],[2.1,-1.35],[2.7,1.1],[3.1,-1.5]].map(([y,a],i)=>[cone,'#6f594f',.27*y-.17-.34*Math.sin(a),y+.1,0,.07,.95-.1*i,.07,.2,0,a]),
+      [cone,'#8b7468',.88,3.75,0,.14,.7,.14,0,0,-.26],[peb,white,.02,1.82,-.02,.3,.08,.12],[peb,white,.92,2.98,0,.26,.08,.12],
+      [mound,'#d3deec',0,0,.05,1.15,.28,1]],
+    // Three poles and spruce boughs, open towards the fire on its right.
+    shelter:[...[-.8,0,.8].map(d=>[rod,'#7a4f38',-.1,.85,d,.06,2.2,.06,0,0,-.86]),[rod,'#6b4634',.72,.75,-.92,.07,1.5,.07],
+      [rod,'#6b4634',.72,.75,.92,.07,1.5,.07],[rod,'#7a4f38',.72,1.5,0,.07,2.1,.07,Math.PI/2],
+      [box,'#1c5a51',-.2,.93,0,2,.12,2,0,0,.71],[box,'#2c6e67',-.05,1,.45,1.5,.13,.5,0,.1,.71],
+      [peb,white,-.35,.98,-.25,.95,.16,.74,0,0,.71],[peb,white,-.9,.08,0,.42,.3,1.1],[peb,'#b0874f',.45,.04,0,.6,.1,.75]]
+  };
+  for(const name in LANDMARKS) GEO[name]=join(LANDMARKS[name]);
+  const canopies=new Set(['spruce','broad','stout','snag',...Object.keys(LANDMARKS)]);
+  const targets=new Set([GEO.stout,GEO.snag]);
+  // Two for each stretch of the walk. None is a tree the elk can reach.
+  const sites=new Map([['7,-6','sledge'],['10,-15','fallen'],['6,-18','split'],['5,-32','stump'],
+    ['5,-42','roots'],['12,-40','leaning'],['5,-36','shelter']]);
+
+  // ---- Village ----
+  // Three cells of bank are one soft drift: wind-packed on the far side, scooped on the near one.
+  GEO.drift=join([[dome,'#d3deec',0,0,0,3.65,.62,1.15],[dome,'#e6eef8',-1.6,0,-.1,1.95,.95,1.05],[dome,white,1.1,0,-.16,2.3,.84,.98],
+    [dome,white,-.4,.1,-.3,1.5,.98,.72],[dome,'#c5d3e6',2.5,0,.35,1.1,.4,.72]]);
+  GEO.skirt=join([[dome,'#d8e2ef',0,0,-.12,1.3,.27,.42],[dome,white,.35,0,-.2,.8,.36,.32]]);
+  // Leans against a wall or a fence, a little different on every side.
+  const drift=(x,z,w,d,h)=>[dome,white,x,0,z,w,h,d];
+  function house(h) {
+    const forge=h.id==='paja', top=forge?'#dfe8f3':h.roof, board='#3b2b2c';
+    const parts=[[box,h.wall,0,1.25,0,5.9,2.5,5.6],...[.5,1,1.5,2,2.45].map(y=>[box,'#3a2a22',0,y,0,5.94,.05,5.64]),
+      [box,'#4a3a30',0,.12,0,6.2,.24,5.9],[box,'#f3ede0',-1.5,1.4,2.82,1.2,1.1,.08],[box,'#f3ede0',1.7,1.4,2.82,1.2,1.1,.08],
+      [box,'#3e2c22',.1,1,2.83,1.05,2,.1],[box,h.wall,0,2.9,0,.3,1.4,5.5],[box,'#7a6a62',1.5,3.9,-1,.8,1.6,.8],
+      [box,white,1.5,4.73,-1,.74,.1,.74]];
+    for(const s of [-1,1]) {
+      // u runs down the slope from the middle of the slab and n out of it.
+      const slab=(color,u,n,z,w,t,l)=>parts.push([box,color,s*(1.6+u*Math.cos(.5)+n*Math.sin(.5)),
+        3.15-u*Math.sin(.5)+n*Math.cos(.5),z,w,t,l,0,0,-.5*s]);
+      slab(forge?h.roof:'#54434a',0,0,0,3.8,.2,6.2);
+      for(const z of [-3.12,3.12]) slab(board,0,.05,z,3.86,.3,.16);
+      slab(board,1.86,.03,0,.16,.28,6.4);
+      // Strips of different length leave an uneven edge short of the eaves.
+      const melt=forge?[0,1.5,.9,0,1.9,1.2]:[3.3,3.52,3.15,3.46,3.58,3.24];
+      melt.forEach((len,i)=>{
+        const w=forge && s<0?melt[(i+2)%6]:len;
+        if(w) slab(top,w/2-1.78,.17,-2.52+i*1.005,w,.18,1.01);
+      });
+    }
+    parts.push([box,board,0,4.12,0,.34,.2,6.5],[box,white,.03,4.24,-1.2,.3,.1,2.6],[box,white,-.02,4.24,1.7,.28,.1,1.7]);
+    // Snow against the walls, inside the blocked strip and clear of the door.
+    parts.push(drift(-3.05,-.6,.58,1.9,.62),drift(-2.6,2.98,.95,.62,.4),drift(1.9,2.98,1.05,.55,.3),drift(3.08,.9,.55,1.6,.46));
+    if(forge) {
+      parts.push([rod,'#6b4634',2.45,.3,3.32,.28,.6,.28],[box,'#39424f',2.42,.74,3.32,.62,.14,.26],[box,'#39424f',2.45,.65,3.32,.3,.12,.2],
+        [cone,'#4d5866',2.02,.76,3.32,.09,.34,.09,0,0,1.57],[box,'#a87349',2.62,.88,3.3,.07,.08,.5,0,.5],[box,'#59626f',2.72,.88,3.12,.2,.13,.13,0,.5]);
+      for(const [x,y] of [[3.16,.17],[3.46,.17],[3.31,.43],[3.16,.69],[3.46,.6]])
+        parts.push([rod,y>.5?'#8a5b3f':'#7a4f38',x,y,-1.35,.16,1.9,.16,Math.PI/2],[rod,'#dcae78',x,y,-.39,.13,.04,.13,Math.PI/2]);
+      parts.push([peb,white,3.3,.82,-1.45,.38,.15,.85]);
+    }
+    return parts;
+  }
+
+  // ---- Small things: an uneven lingonberry shrub and winter grass ----
+  GEO.sprig=join([...[[0,.42,0],[.16,.3,.5],[-.15,.34,-.4],[.05,.26,1]].map(([x,h,a])=>[blade,'#6b4430',x,h/2,.05*a,.03,h,.03,.3*a,0,-1.6*x]),
+    [peb,'#3f5a49',.02,.3,0,.24,.13,.2,0,.4,.2],[peb,'#53705a',.24,.2,.12,.17,.09,.14,.2,0,-.3],[peb,'#48634f',-.22,.22,-.08,.16,.08,.15],
+    ...[[.08,.44,.08],[.27,.31,.17],[-.2,.33,.02],[-.06,.36,.17]].map(([x,y,z])=>[bead,'#c8372f',x,y,z,.065])]);
+  GEO.grass=join(Array.from({length:9},(_,i)=>[blade,['#a99a72','#8d8466','#bcae85'][i%3],.17*Math.sin(i*2.4)*(1+i%2),.2+.03*(i%4),
+    .13*Math.cos(i*2.4),.035,.42+.08*(i%4),.035,.35*Math.cos(i*2.4),0,-.42*Math.sin(i*2.4)]));
+  // A log to sit on, snow brushed off one end.
+  GEO.log=join([[rod,'#7a4f38',0,.14,0,.14,1.5,.14,0,0,Math.PI/2],...[-1,1].map(d=>[rod,'#d3a069',d*.755,.14,0,.115,.02,.115,0,0,Math.PI/2]),
+    [peb,white,.28,.245,-.03,.42,.045,.1]]);
+
+  const add=(spots,kind,...at)=>(spots[kind]??=[]).push(at);
+  const early=(x,z)=>x<36 && z>-73 && ['kyla','metsa','korpi'].includes(Land.region(x,z));
+  // Ground that stays blocked for everybody, whatever has loaded.
+  const solid=(x,z)=>early(x,z) && '#bonfH'.includes(Land.tile(x,z));
+  function stone(spots,cx,cz) {
+    const r=hash(cx,cz),r2=hash(cz+9,cx),r3=hash(cx+31,cz*3);
+    const west=solid(cx-1,cz),east=solid(cx+1,cz),north=solid(cx,cz-1),south=solid(cx,cz+1);
+    const alone=!west && !east && !north && !south;
+    // Lean towards other stones, never out over open ground.
+    const pull=(a,b,t)=>(t-.5)*(a && b?.9:a || b?.5:.3)+(b && !a?.2:a && !b?-.2:0);
+    const x=mid(cx)+pull(west,east,r2),z=mid(cz)+pull(north,south,r3);
+    const s=alone?1.08+.1*r:.8+.32*r;
+    // Only a stone with more stone behind it may stand high.
+    const tall=north && solid(cx,cz-2)?.85+.65*r3:.8+.24*r3;
+    add(spots,r2>.52?'crag':'rock',x,z,s,r3*6.28,s*tall);
+    if(!alone && r>.55 && r3>.25) {
+      const side=west && !east?-1:east && !west?1:r2>.5?-1:1;
+      add(spots,r2>.52?'rock':'crag',x+side*.78,z+(south?.5:-.2)*(r3-.1),.42+.2*r2,r*6.28);
+    }
+  }
+  function tree(spots,cx,cz,open,r,r2,elk) {
+    const x=mid(cx),z=mid(cz),site=sites.get(cx+','+cz);
+    if(site) { add(spots,site,x,z,1,site==='shelter'?.9:0); return; }
+    // Keep the silhouette over the blocked cell where there is room to walk directly behind it.
+    const front=open(cx,cz-1) || open(cx-1,cz-1) || open(cx+1,cz-1);
+    const edge=front || open(cx-1,cz) || open(cx+1,cz) || open(cx,cz+1);
+    const shade=.84+.3*hash(cx+5,cz+17);
+    if(elk) {
+      // Here and there one it has broken before; elsewhere low enough to see over.
+      if(front && r>.5) add(spots,'snag',x,z,.95+.2*r2,r2*6,.88+.2*r,shade);
+      else add(spots,'stout',x,z,edge?.78+.28*r2:1+.4*r2,r2*6,front?.48+.16*r:edge?.79+.45*r:1.04+.6*r,shade);
+    } else if(r>=.06 || !edge || Land.planted(cx,cz)) {
+      // The slim ones are the same spruce drawn narrow and tall.
+      const pick=hash(cx*7,cz+3),slim=pick<.33;
+      add(spots,pick<.66?'spruce':'broad',x,z,slim?.7+.12*r2:.85+.25*r2,r2*6,(front?.94+.32*r:.98+.44*r)*(slim?1.06:1),shade);
+    } else add(spots,'windfall',x,z,1,Math.floor(r2*4)*Math.PI/2);
+  }
+  function camp(spots,cx,cz) {
+    const x=mid(cx),z=mid(cz),r=hash(cx,cz);
+    // The rested hero wakes on the south side, or on the north one where that is blocked.
+    const back=solid(cx,cz+1)?1:-1;
+    add(spots,'log',x+.1,z+back*1.1,1,.3*(r-.5));
+    if(![-1,0,1].some(d=>sites.has((cx+d)+','+(cz+1))) && r>.4) {
+      const side=Land.tile(cx+1,cz)===','?-1:1;
+      add(spots,'log',x+side*1.13,z-.12,.86,Math.PI/2-side*.3);
+    }
+  }
+  // A few uneven plants at (x,z), spread along a (dx,dz) edge.
+  function cluster(spots,kind,x,z,dx,dz,cx,cz,fits) {
+    const n=1+Math.floor(3*hash(cx+3,cz*7));
+    for(let i=0;i<n;i++) {
+      const a=1.5*(hash(cx*5+i,cz)-.5),b=.5*(hash(cx,cz*5+i)-.35);
+      const u=x+dz*a+dx*b,v=z+dx*a+dz*b,s=.7+.65*hash(cx+i,cz-i);
+      if(fits(u,v,.35*s)) add(spots,kind,u,v,s,6*hash(i,cx+cz));
+    }
+  }
+  const sides=[[0,1],[1,0],[-1,0],[0,-1]];
+  // Forest plants belong to the tree or stone of a cell, wherever the cell's mesh was moved.
+  function undergrowth(spots,cx,cz,kind) {
+    const zone=Land.region(cx,cz);
+    if(!early(cx,cz) || zone==='kyla' || hash(cx+11,cz+4)>.46) return;
+    for(const [dx,dz] of sides) {
+      const a=cx+dx,b=cz+dz;
+      if(Land.region(a,b)!==zone || Land.tile(a,b)!=='.' || Land.ribbon(a,b)) continue;
+      // Leave the entire approach to an encounter or rune empty.
+      let clear=!Land.sites.some(s=>Math.hypot(s.x-a,s.z-b)<2.5);
+      for(let i=a-2;clear && i<=a+2;i++) for(let j=b-2;j<=b+2;j++)
+        if(Land.region(i,j)===zone && 'RwsBkF'.includes(Land.tile(i,j))) clear=false;
+      if(!clear) continue;
+      cluster(spots,kind,mid(cx)+dx*1.6,mid(cz)+dz*1.6,dx,dz,cx,cz,(x,z,r)=>ElkTrail.bare(x,z,r));
+      return;
+    }
+  }
+  // Village plants grow by walls, fences and trees; a doorway stays clear.
+  function garden(spots,cx,cz,letter) {
+    if(hash(cx+11,cz+4)>.4 || AREAS.kyla.houses.some(h=>cx===h.x+1 && cz===h.z+3)) return;
+    const side=sides.find(([dx,dz])=>'Hf#b'.includes(letter(cx-dx,cz-dz)));
+    if(!side) return;
+    const [dx,dz]=side,kind=letter(cx-dx,cz-dz)==='H'?'sprig':'grass';
+    cluster(spots,kind,mid(cx)-dx*.8,mid(cz)-dz*.8,dx,dz,cx,cz,()=>true);
+  }
+  return {canopies,targets,sites,house,stone,tree,camp,undergrowth,garden,add,
+    small:['sprig','grass','log','skirt','drift']};
+}

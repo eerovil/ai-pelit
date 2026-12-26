@@ -98,7 +98,7 @@ const ElkTrail=(()=>{
         thicket.push(['hedge',root]);
       }
       const batch=prints.filter(([x,z])=>owns(Math.floor(x/CELL),Math.floor(z/CELL)));
-      for(const key of ['prints','straw','twig','rose']) if(spots[key])
+      for(const key of ['prints']) if(spots[key])
         spots[key]=spots[key].filter(([x,z])=>bare(x,z,0,key==='prints'?2.35:1.2));
       if(!batch.length) return;
       const mesh=new T.InstancedMesh(hoof,hoofMat,batch.length);
