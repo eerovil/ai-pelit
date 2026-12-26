@@ -1914,7 +1914,9 @@ window.THREE_LIB.then(T => {
     }
     const known=!interrupted && !document.hidden && $('network').hidden && !g.down && typeof h.path.danger==='boolean';
     aim.scale=fightScale(close,ranged,snap,resetForest || aim.area!==g.area || !aim.scale,known,dt);
-    const half = Math.tan(cam.fov * Math.PI / 360), dist = aim.scale * Math.max(20, Math.min(30, 12.5 / (2 * half * cam.aspect)));
+    const half = Math.tan(cam.fov * Math.PI / 360), usual = Math.max(20, Math.min(30, 12.5 / (2 * half * cam.aspect))), dist = aim.scale * FightFrame.wide * usual;
+    // The wider view sees through the same mist.
+    scene.fog.near=34+usual*(FightFrame.wide-1); scene.fog.far=scene.fog.near+28;
     const map = AREAS[g.area].map, wide = dist * half * cam.aspect, wx = (map[0]?.length||0) * CELL, m = CELL;
     // 16% of the projected half-height, accounting for the tilted ground plane.
     const follow=.16*half*dist/(.86-.51*.16*half);
@@ -1935,7 +1937,7 @@ window.THREE_LIB.then(T => {
     cam.position.copy(eye); cam.lookAt(centerX,0,centerZ); cam.updateMatrixWorld();
     FightFrame.rank(g,h);
     const elk=close && !pair && !g.down && g.foes.find(f=>f.kind==='hirvi' && f.awake && f.hp>0 &&
-      f.st!=='home' && Land.permits(g,f) && Math.hypot(f.x-h.x,f.z-h.z)<20);
+      f.st!=='home' && Land.permits(g,f) && Math.hypot(f.x-h.x,f.z-h.z)<(f.st==='stun' || f.st==='act'?26:20));
     const {x:leanX,z:leanZ}=FightFrame.follow(cam,g,h,elk,!elk && !pair && G3D.elkFall() || interrupted || !$('network').hidden,
       resetForest || k===1,dt);
     const viewX=centerX+leanX,viewZ=centerZ+leanZ;

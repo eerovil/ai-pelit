@@ -5241,7 +5241,15 @@ def test_v53_sword_shoulders(page):
 # One held picture of the elk's fight. scene() places the foes around the hero.
 V54_SCENE = r"""()=>{
   window.HOLD=true;
-  const x=mid(8),z=mid(-65),s=structuredClone(sim.snapshot(player));
+  let x=mid(8),z=mid(-65);
+  const s=structuredClone(sim.snapshot(player));
+  window.put=(a,b)=>{x=a;z=b;Object.assign(s.hero,{x,z})};
+  // One picture as v53 framed it: no lean and never wider.
+  window.plain=()=>{
+    const {follow}=FightFrame,wide=Object.getOwnPropertyDescriptor(FightFrame,'wide');
+    FightFrame.follow=()=>({x:0,z:0}); Object.defineProperty(FightFrame,'wide',{value:1,configurable:true});
+    view(1,0); FightFrame.follow=follow; Object.defineProperty(FightFrame,'wide',wide);
+  };
   s.save.sword=s.save.fire=s.save.open=true; s.save.story.step=Q.HIRVI;
   Object.assign(s.hero,{x,z,swing:0,dodge:0}); s.hero.path.elkName=false;
   window.now54=performance.now();
@@ -5335,7 +5343,7 @@ def test_v54_view_moves_calmly(page):
 def test_v54_lean_hides_no_other_danger(page, width, height):
     fight54(page, width, height)
     got = page.evaluate("""()=>{
-      const lean=FightFrame.follow, out=[];
+      const out=[];
       const shows=o=>{const p=G3D.project(o.x,.8,o.z);return !!p && p[0]>=0 && p[0]<=W && p[1]>=0 && p[1]<=H};
       for(const kind of ['susi','halla','shot']) for(let i=0;i<8;i++) {
         const a=i*TAU/8,x=Math.sin(a),z=Math.cos(a);
@@ -5348,8 +5356,8 @@ def test_v54_lean_hides_no_other_danger(page, width, height):
           if(kind==='shot') game.shots=[{x:h.x+x*d,z:h.z+z*d,dx:-x,dz:-z,v:6.5,t:3}];
           const danger=kind==='shot'?game.shots[0]:game.foes[1];
           view(); const now=shows(danger);
-          // The same moment again without the lean.
-          FightFrame.follow=()=>({x:0,z:0}); view(1,0); FightFrame.follow=lean;
+          // The same moment again as v53 showed it.
+          plain();
           if(shows(danger)) { seen++; if(!now) lost++; }
         }
         out.push([kind,i,seen,lost]);
@@ -5357,6 +5365,64 @@ def test_v54_lean_hides_no_other_danger(page, width, height):
       return out;
     }""")
     assert all(seen > 20 and not lost for _, _, seen, lost in got), got
+    assert not page.errors
+
+
+@pytest.mark.parametrize("width,height", [(360,740),(360,640)])
+def test_v54_view_widens_for_an_elk_stunned_far_away(page, width, height):
+    fight54(page, width, height)
+    got = page.evaluate("""()=>{
+      const out=[], mid=()=>{const b=elkAt();return !!b && FightFrame.shown(b.x,b.y,0,0)};
+      for(const r of [11,15,18]) for(let i=0;i<8;i++) {
+        const a=i*TAU/8;
+        fresh(Math.sin(a)*r,Math.cos(a)*r); view(1);
+        let seen=0,most=1,last=FightFrame.wide;
+        for(let n=0;n<144;n++) {
+          view(); seen+=mid();
+          if(Math.abs(FightFrame.wide/last-1)>.045) throw Error('zoom jump');
+          last=FightFrame.wide; most=Math.max(most,last);
+          if(!heroClear()) throw Error('hero hidden '+[r,i,n]);
+        }
+        const marked=!!FightView.markers(game.heroes[0],game.foes[0]).icon;
+        // Back to the usual size once the elk stands near again.
+        scene(3,-3,{st:'chase'}); view(300);
+        out.push({r,i,marked,seen:+(seen/60).toFixed(2),most:+most.toFixed(2),after:FightFrame.wide});
+      }
+      return out;
+    }""")
+    assert all(g["after"] == 1 for g in got), got
+    assert all(g["most"] <= 1.5 for g in got), got
+    assert all(g["marked"] for g in got), got
+    late = [(g["r"], g["i"], g["seen"]) for g in got if g["seen"] <= 1]
+    assert not [g for g in late if g[0] < 18], late
+    # Eighteen metres straight up or to the side is the phone's limit: the antlers point the way.
+    assert len(late) <= 3, late
+    assert not page.errors
+
+
+@pytest.mark.parametrize("width,height", [(360,740),(740,360)])
+def test_v54_wider_view_stays_on_the_built_map(page, width, height):
+    fight54(page, width, height)
+    assert page.evaluate("""()=>{
+      const side=12*CELL,over=new Map();
+      // The hero stands in each corner of a map block; the elk lies far off, every way.
+      const x0=Math.floor(mid(8)/side)*side,z0=Math.floor(mid(-65)/side)*side;
+      for(const [u,v] of [[.02,.02],[.98,.02],[.02,.98],[.98,.98]]) {
+        put(x0+u*side,z0+v*side);
+        for(let i=0;i<8;i++) {
+          const a=i*TAU/8;
+          fresh(Math.sin(a)*17,Math.cos(a)*17); view(144);
+          for(let k=0;k<=60;k++) for(const [x,z] of [[-1+k/20,-1],[-1+k/20,2],[-1,-1+k/20],[2,-1+k/20]]) {
+            const p=G3D.project(x0+x*side,0,z0+z*side);
+            if(p && p[0]>0 && p[0]<W && p[1]>0 && p[1]<H) {
+              const at=[u,v,i].join(),deep=Math.min(p[0],W-p[0],p[1],H-p[1]);
+              over.set(at,Math.max(over.get(at)||0,Math.round(deep)));
+            }
+          }
+        }
+      }
+      return [...over].map(String);
+    }""") == []
     assert not page.errors
 
 

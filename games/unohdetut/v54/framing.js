@@ -3,7 +3,7 @@
 // and which danger lands first. Looks only: nothing here reaches the rules.
 const FightFrame=(()=>{
   const speed=6;
-  let lean={x:0,z:0}, moving=false, order=new Map();
+  let lean={x:0,z:0}, wide=1, moving=false, order=new Map();
   // The boss strip owns the row above top() whether or not it is showing.
   const top=()=>SAFE.t+(LAND?56:116);
   const bottom=()=>.75*H;
@@ -70,9 +70,21 @@ const FightFrame=(()=>{
     }
     return points;
   }
+  // A charge can carry the elk further than the view reaches. The view widens
+  // for it then, and narrows slowly once the elk is near again.
+  // Sideways the corners already reach far: any wider would show past the built map.
+  const most=()=>LAND?1.2:1.5;
+  function widen(elk,far,left,dt) {
+    const away=elk && (elk.st==='stun' || elk.st==='act' && far>6);
+    const goal=away && left>.05?most():away || elk && far>9?wide:1;
+    wide+=(goal-wide)*(1-Math.exp(-(goal>wide?5:1.5)*dt));
+    if(Math.abs(goal-wide)<.002) wide=goal;
+  }
   function follow(cam,g,h,elk,hold,reset,dt) {
-    if(reset) { lean.x=lean.z=0; moving=false; return lean; }
-    if(hold || !elk && !lean.x && !lean.z) return lean;
+    if(reset) { lean.x=lean.z=0; wide=1; moving=false; return lean; }
+    if(hold) return lean;
+    if(!elk) widen(null,0,0,dt);
+    if(!elk && !lean.x && !lean.z) return lean;
     const lines=edges(),screen=[[1,0,0],[-1,0,-W],[0,1,0],[0,-1,-H]];
     const hero=[...limits(cam,lines,[h.x,0,h.z],16,14),...limits(cam,lines,[h.x,2.1,h.z],16,14)];
     const others=watched(g,h,elk).flatMap(p=>guard(cam,lines,screen,p));
@@ -99,13 +111,14 @@ const FightFrame=(()=>{
       // Go a little further than needed, then rest: small steps don't move the view.
       if(!moving && fit(4,ends).every(l=>miss(l,lean)<=0)) { o={...lean}; left=0; }
       moving=Math.hypot(o.x-lean.x,o.z-lean.z)>.05;
+      widen(elk,Math.hypot(elk.x-h.x,elk.z-h.z),left,dt);
       // Too far to fit: come back towards the hero, and the antlers point the way.
-      const k=clamp((7-left)/4,0,1);
+      const k=clamp((7+12*(most()-wide)-left)/4,0,1);
       goal.x=o.x*k; goal.z=o.z*k;
     }
     const dx=goal.x-lean.x,dz=goal.z-lean.z,d=Math.hypot(dx,dz);
     if(d>.0001) {
-      const step=Math.min(speed*dt,d<.01?d:d*(1-Math.exp(-9*dt)));
+      const step=Math.min((elk?.st==='stun'?2:1)*speed*dt,d<.01?d:d*(1-Math.exp(-9*dt)));
       lean.x+=dx/d*step; lean.z+=dz/d*step;
     }
     // The hero and the warnings win over a smooth ride.
@@ -114,7 +127,9 @@ const FightFrame=(()=>{
       if(m>1e-6 && l.room>=0) { lean.x+=l.x*m; lean.z+=l.z*m; }
     }
     // Only the nine map blocks around the hero are built.
-    let k=Math.min(1,(LAND?4:7.5)/(Math.hypot(lean.x,lean.z)||1));
+    // Upwards the picture reaches furthest, so the wider view leans no further there.
+    const size=Math.hypot(lean.x,lean.z)||1;
+    let k=Math.min(1,(LAND?4:7.5*(1+(wide-1)*clamp(1+lean.z/size,0,1)))/size);
     for(const l of hard) if(l.room>=0 && miss(l,lean)>.001) k=Math.min(k,l.room/(l.room+miss(l,lean)));
     lean.x*=k; lean.z*=k;
     return lean;
@@ -156,5 +171,5 @@ const FightFrame=(()=>{
   const place=f=>order.get(f.life??f)||0;
   // First at least as strong as a warning about to land, later ones at 60 %.
   const strength=(f,opacity)=>place(f)>0?Math.max(.42,opacity):place(f)<0?.6*opacity:opacity;
-  return {top,bottom,edges,clear,shown,follow,rank,place,strength,get lean(){return {...lean};}};
+  return {top,bottom,edges,clear,shown,follow,rank,place,strength,get lean(){return {...lean};},get wide(){return wide;}};
 })();
