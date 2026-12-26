@@ -371,6 +371,7 @@ const WorldLink = (() => {
     if(warningActive()) msgT=0;
     impacts.clear();
     falls.clear();
+    G3D.ends.forget();
     G3D.resetCombat?.();
   }
   function fresh(history,id) {
@@ -417,6 +418,8 @@ const WorldLink = (() => {
     aim=game.foes.map(f=>({...f}));
     const reset=change || s.down || s.fx.some(f=>f[0]==='wake');
     if (reset) game.fx=game.fx.filter(([k,,,id])=>!['dodge','swing','cast'].includes(k) || !cues.has(id));
+    if(reset || document.hidden) G3D.ends.forget();
+    for(const {x,z} of G3D.ends.accept(s.t,s.shots,s.hero)) G3D.fx?.(['splinter',x,z]);
     reconcile(s,reset);
     game.generation=s.generation;
     if(game.area==='maa') {

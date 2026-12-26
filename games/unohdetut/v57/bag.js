@@ -106,7 +106,7 @@ const Satchel=(()=>{
     const hit=h.swingId && game.fx.some(e=>e[0]==='hit' && e[5]?.cue===h.swingId);
     if(i===9?h.hurt>0:hit && (i===6 || Saga.kind(b)===(i===0?1:2))) {
       learned=null;
-      say(Saga.tree[i].join(' · '),1.6);
+      jot(Saga.tree[i].join(' · '),1.6);
     }
   }
   function disconnect() {
@@ -189,7 +189,7 @@ const Satchel=(()=>{
     picks.append(later);
   }
   function intro() {
-    goal=undefined; remainingTask=0; calm=2; FightView.reset();
+    goal=undefined; note=null; remainingTask=still=0; calm=2; FightView.reset();
     interrupt(); baseline=true; presented.clear(); stopped=false; folded=invitation=pickup=null; learned=null; reminded=false; displayed=serial=level=shown=undefined; nextTap=0;
     previous=worn=labelName=null;
     feedback=''; caption=time=msgT=0;
@@ -253,7 +253,7 @@ const Satchel=(()=>{
     feedback=!ok?'Tilanne muuttui. Yritä uudelleen.':/^(use|basic)/.test(action)?'Varustettu':
       /^(skill|stat)/.test(action)?'Piste jaettu':/^(quest|job:)/.test(action)?'Tehtävä päivitetty':'Valmis';
     until=performance.now()+2000;
-    if(panel.hidden || mode!=='bag') { if(!changed) say(feedback,2); }
+    if(panel.hidden || mode!=='bag') { if(!changed) jot(feedback,2); }
     else panel.querySelector('footer').animate([{opacity:.3},{opacity:1}],400);
     last='';
   }
@@ -418,6 +418,10 @@ const Satchel=(()=>{
   }
   // Only hud advances these clocks. Refreshes from a tap only read them.
   let calm=2,remainingTask=0,quiet=false,boss;
+  // A task is said once. A fight may cut it short once and it finishes after, and
+  // three minutes of play without a step forward bring it back.
+  const AGAIN=180, told=new Set();
+  let reading=false,cut=false,still=0;
   function suspend() {
     FightView.reset();
     quiet=false;
@@ -443,10 +447,13 @@ const Satchel=(()=>{
     quiet=b.danger===false && !danger(h) && !boss && !warningActive();
     calm=quiet?Math.min(2,calm+dt+1e-10):0;
     if(!task) return;
-    const key=[game.seek,task].join(':');
-    if(goal!==key) { goal=key; remainingTask=4; }
-    if(visibleTask() && !game.call)
-      remainingTask=remainingTask<=dt+1e-8?0:remainingTask-dt;
+    const step=[game.seek,game.seek===undefined?[game.chapter,game.q]:b.jobs?.[game.seek]??b.quests[game.seek]].join(':');
+    if(goal!==step) { goal=step; told.clear(); }
+    if(!told.has(task)) { told.add(task); still=0; cut=false; remainingTask=4; }
+    else if(mode==='play' && (still+=dt)>=AGAIN) { still=0; cut=false; remainingTask=4; }
+    if(reading && !quiet && remainingTask) { if(cut) remainingTask=0; cut=true; }
+    reading=visibleTask() && !game.call && remainingTask>0;
+    if(reading) remainingTask=remainingTask<=dt+1e-8?0:remainingTask-dt;
   }
   function visibleTask() {
     return quiet && mode==='play' && lesson.hidden && treasure.hidden && !WorldLink.waiting &&

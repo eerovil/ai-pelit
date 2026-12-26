@@ -2,7 +2,7 @@
 // Unohdetut v3 (#721): the world in 3D on the WebGL canvas #g, seen from high up. It only reads the
 // game. Without WebGL, G3D.failed is set and ui.js says so in Finnish.
 // A snapshot can arrive before Three loads. The first draw builds the latest scenery.
-window.G3D = { failed: false, ready: false, prepare() {}, draw() {}, resize() {}, fx() {}, elkFall() {}, elkBounds() {}, dress() {}, project() { return null; } };
+window.G3D = { ends: ShotEnds(), failed: false, ready: false, prepare() {}, draw() {}, resize() {}, fx() {}, elkFall() {}, elkBounds() {}, dress() {}, project() { return null; } };
 window.THREE_LIB.then(T => {
   const el = document.getElementById('g');
   let rd;
@@ -1123,6 +1123,7 @@ window.THREE_LIB.then(T => {
       if(f.kind==='hirvi') l.userData.rest=l.position.clone();
       b.add(l); return l;
     });
+    if(f.kind==='halla') spirit.dress(b);
     if(wings[f.kind]) b.userData.wings=wings[f.kind].map(geo=>{
       const wing=new T.Mesh(geo,solid);
       wing.position.y=.84;
@@ -1212,10 +1213,14 @@ window.THREE_LIB.then(T => {
       }
     });
     if(u.neck) animalStep(u,f,wind,distance,dt,mix,gallop,dazed,land);
+    if(u.frost) spirit.pose(u,f,t,dt,wind,mix);
   }
 
   // ---- The ground paint that warns, and the things that fly ----
   const pool = (n, mk) => Array.from({ length: n }, () => { const m = mk(); m.visible = false; scene.add(m); return m; });
+  // The bodies of later chapters copied the old spirit above and keep it.
+  const spirit=FrostPictures(T,{scene,pool,join,box,ball,cone,rod,peb,solid,fireMat,ease});
+  BODY.halla=spirit.body;
   const flat = (geo, color, op) => layer(new T.Mesh(geo, new T.MeshBasicMaterial({ color, transparent: true, opacity: op, depthWrite: false })), 2);
   const disc = new T.CircleGeometry(1, 32).rotateX(-Math.PI / 2), lane = new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).translate(0, 0, 0.5);
   // Borders inherit the exact clipped attack footprint, including its end time.
@@ -1649,13 +1654,7 @@ window.THREE_LIB.then(T => {
   const arrows=pool(24,()=>new T.Mesh(join([[box,'#ffcf74',0,0,0,.08,.08,1.1],
     [cone,'#edfaff',0,0,.6,.15,.32,.15,Math.PI/2]]),fireMat));
   const runes=pool(24,()=>new T.Mesh(ball,new T.MeshBasicMaterial({color:'#69eeff'})));
-  const diamond=new T.OctahedronGeometry(1);
-  const iceDart=join([
-    [diamond,'#211955',0,0,0,.2,.14,.45],
-    [diamond,'#64ffff',0,.095,0,.112,.085,.24],
-    ...[-1,1].map(side=>[cone,'#33267c',side*.096,0,-.335,.06,.36,.06,-Math.PI/2,-side*.22])
-  ]);
-  const shards=pool(8,()=>new T.Mesh(iceDart,fireMat)), flames = pool(4, () => new T.Mesh(ball, new T.MeshBasicMaterial({ color: '#ff9a3c', toneMapped: false })));
+  const shards=pool(8,()=>new T.Mesh(spirit.dart,fireMat)), flames = pool(4, () => new T.Mesh(ball, new T.MeshBasicMaterial({ color: '#ff9a3c', toneMapped: false })));
   const berries = pool(8, () => new T.Mesh(join([[ball, '#d8263b', -0.14, 0.2, 0, 0.17], [ball, '#e8364b', 0.14, 0.2, 0.05, 0.17], [ball, '#c81f33', 0, 0.4, 0, 0.17], [box, '#4c8a4a', 0.05, 0.6, 0, 0.28, 0.05, 0.16]]), solid));
   const N = 90, bits = new T.InstancedMesh(peb, new T.MeshBasicMaterial({ toneMapped: false }), N), bit = Array.from({ length: N }, () => ({ t: 0 }));
   bits.frustumCulled = false; for (let i = 0; i < N; i++) bits.setColorAt(i, new T.Color('#fff')); scene.add(bits);
@@ -1698,14 +1697,14 @@ window.THREE_LIB.then(T => {
   const hot=lam({emissive:'#ffbc78',emissiveIntensity:.58});
   const glint=join(Array.from({length:8},(_,i)=>{
     const a=i*Math.PI/4, length=i%2?.44:1;
-    return [cone,i%2?'#ffffff':'#ffce72',-Math.sin(a)*length*.5,Math.cos(a)*length*.5,0,.105,length,.075,0,0,a];
+    return [cone,i%2?'#ffffff':'#ffe6d4',-Math.sin(a)*length*.5,Math.cos(a)*length*.5,0,.105,length,.075,0,0,a];
   }));
   const flashes=pool(6,()=>new T.Mesh(glint,new T.MeshBasicMaterial({toneMapped:false,vertexColors:true})));
   let lastShots=[];
   function contact(x,z,damage,armour,impact) {
     const b=beasts.get(impact?.life), u=b?.userData;
     // A projectile may belong to another hero. Size by confirmed damage.
-    const heavy=damage>=30, color=armour?'#bddfff':heavy?'#ff9331':'#ffbe53';
+    const heavy=damage>=30, color=armour?'#bddfff':heavy?'#ff9331':'#fff1e4';
     const force=armour?.68:heavy?1.35:1;
     if(u && !u.fall && !armour) u.contact={age:0,force,...impactDirection(viewGame,lastShots,x,z,impact.cue,b.rotation.y)};
     const flash=flashes.find(o=>!o.visible) || flashes[0];
@@ -1740,6 +1739,7 @@ window.THREE_LIB.then(T => {
         scene.remove(b); beasts.delete(id);
       }
     }
+    spirit.crumble([...beasts.values()].map(b=>b.userData.fall).filter(f=>f && spirit.breaks(f.kind)));
     for(const o of flashes) if(o.visible) {
       const c=o.userData;
       o.quaternion.copy(cam.quaternion);
@@ -1750,6 +1750,11 @@ window.THREE_LIB.then(T => {
       if(!r) o.visible=false;
     }
   }
+  // Seconds a fallen enemy can still be seen. Its last numbers go with it.
+  G3D.fallLeft=life=>{
+    const fall=beasts.get(life)?.userData.fall;
+    return fall?fallTime(fall)+(fall.flight?.24:0)-fall.age:0;
+  };
   G3D.elkFall=life=>{
     // Without a life, any elk still going down. The body is there until the snow has it.
     const b=life==null?[...beasts.values()].find(b=>b.userData.fall?.kind==='hirvi'):beasts.get(life);
@@ -1778,14 +1783,15 @@ window.THREE_LIB.then(T => {
     chimneys:smoke.count/6,plume:smoke.instanceMatrix.array[13],
     contacts:[...beasts].filter(([,b])=>b.userData.contact).map(([id])=>id),
     falling:[...beasts].filter(([,b])=>b.userData.fall).map(([id])=>id),
-    flash:flashes.some(o=>o.visible),
+    flash:flashes.some(o=>o.visible),broken:spirit.info(),rings:rings.filter(o=>o.visible).map(o=>[o.position.x,o.position.z,o.material.color.getHexString()]),
+    frost:[...beasts.values()].filter(b=>b.userData.frost && !b.userData.fall).map(({userData:{frost:s}})=>[s.arms[0].rotation.x,s.ice.visible,s.skirt.rotation.y]),
     points:samples.length,arm:hero.userData.joints.armR.rotation.toArray().slice(0,3),
     lake:Object.keys(school||{}).filter(key=>school[key].visible),
     body:hero.userData.joints.body.rotation.toArray().slice(0,3),builds,blocks:chunks.size,geometries:rd.info.memory.geometries});
   const rings = pool(4, () => flat(new T.RingGeometry(0.82, 1, 36).rotateX(-Math.PI / 2), '#ffffff', 0.7));
   let nextBit = 0, shake = 0;
   function burst(x, y, z, n, color, v) { for (let i = 0; i < n; i++) { const k = nextBit++ % N, a = Math.random() * TAU, s = v * (0.4 + Math.random()); bit[k] = { color:new T.Color(color), x, y, z, vx: Math.cos(a) * s, vy: 1.5 + Math.random() * v, vz: Math.sin(a) * s, t: 0.6, r: 0.07 + Math.random() * 0.09 }; } }
-  function ring(x, z, r, color) { const o = rings.find(q => !q.visible) || rings[0]; o.visible = true; o.position.set(x, 0.09, z); o.userData = { t: 0.4, r }; o.material.color.set(color); }
+  function ring(x, z, r, color, own) { const o = rings.find(q => !q.visible) || rings[0]; o.visible = true; o.position.set(x, 0.09, z); o.userData = { t: 0.4, r, own }; o.material.color.set(color); }
   G3D.fx = ([k, x, z, a, extra, impact]) => {
     if (k === 'hit') contact(x,z,a,extra,impact);
     else if (k === 'ouch') { burst(x, 1.1, z, 8, '#ff5a5a', 3); shake = 0.25; }
@@ -1795,6 +1801,8 @@ window.THREE_LIB.then(T => {
     }
     else if (k === 'fell') {
       let b=beasts.get(extra);
+      // Pieces need a body somebody saw. The others may still lie down unseen.
+      if(!b && spirit.breaks(a)) return;
       if(!b && extra && BODY[a] && KIND[a]) {
         b=beast({kind:a,life:extra,x,z});
         b.position.set(x,0,z);
@@ -1802,19 +1810,21 @@ window.THREE_LIB.then(T => {
       if(b?.userData.fall) return;
       if(b) {
         b.userData.contact=null;
-        b.userData.fall={flight:impact,kind:a,age:0,x:impact?x:b.position.x,z:impact?z:b.position.z,a:b.facing?.yaw??b.rotation.y,scale:b.scale.x};
+        b.userData.fall={wolf:!!b.userData.neck,flight:impact,kind:a,age:0,x:impact?x:b.position.x,z:impact?z:b.position.z,a:b.facing?.yaw??b.rotation.y,scale:b.scale.x};
       }
-      burst(x,.5,z,a==='hirvi'?36:10,a==='hirvi'?'#b78052':a==='halla'?'#9aeaff':'#7795bb',a==='hirvi'?6:3);
+      if(!spirit.breaks(a)) burst(x,.5,z,a==='hirvi'?36:10,a==='hirvi'?'#b78052':'#7795bb',a==='hirvi'?6:3);
     }
-    else if (k === 'slam') { ring(x, z, a, '#ffd9a0'); burst(x, 0.2, z, 16, '#e6eefb', 5); shake = 0.3; }
+    else if (k === 'slam') { ring(x, z, a, '#ffffff'); burst(x, 0.2, z, 10, '#e6eefb', 5); burst(x,.2,z,6,'#6e4d36',5); shake = 0.3; }
+    else if(k==='throw') spirit.threw(beasts,x,z);
+    else if(k==='splinter') { burst(x,.95,z,4,'#ffffff',2); burst(x,.95,z,3,'#5b2bb0',2); }
     else if (k === 'blast') { ring(x, z, 1.9, '#ff9a3c'); burst(x, 0.8, z, 16, '#ff9a3c', 5); }
-    else if(k==='antler') { ring(x,z,2.4,'#ffcf53'); burst(x,1,z,18,'#ffcf53',5); }
+    else if(k==='antler') { ring(x,z,2.4,'#d5ecff'); burst(x,1,z,18,'#e8dcc8',5); }
     else if (k === 'crash') { if(a?.x!=null) winter.strike(a,extra); burst(x, 1.5, z, 30, '#eef6ff', 7); shake = 0.45; }
     else if (k === 'burn') {
       burst(x,1,z,8,'#ffb13b',3);
       for(const [d,y] of [[-2,.9],[-1,1.4],[0,1.1],[1,1.5],[2,.8]]) burst(x+d*.8,y,z,5,'#bfe6f7',1);
     }
-    else if (k === 'level') { ring(x, z, 2.5, '#ffe14a'); burst(x, 1, z, 24, '#ffe14a', 4); }
+    else if (k === 'level') { ring(x, z, 1.5, '#ffe14a', true); burst(x, 1, z, 24, '#ffe14a', 4); }
     else if (k === 'heal') burst(x, 1, z, 8, '#7dff9a', 2);
     else if (k === 'dodge') burst(x, 0.1, z, 6, '#f4f8ff', 2);
   };
@@ -2194,6 +2204,10 @@ window.THREE_LIB.then(T => {
     for(const pool of [arrows,runes]) for(const o of pool) o.visible=false;
     shards.forEach(o => { o.visible = false; }); flames.forEach(o => { o.visible = false; });
     let si = 0, fi = 0, light = null;
+    // More spikes than pictures: the nearest ones are the danger.
+    const threats=shots.filter(s=>!s.mine && !s.type);
+    if(threats.length>shards.length) shots=[...threats.sort((a,b)=>Math.hypot(a.x-h.x,a.z-h.z)-Math.hypot(b.x-h.x,b.z-h.z)),...shots.filter(s=>s.mine || s.type)];
+    G3D.ends.drew(threats);
     for (const s of shots) { const o = s.type===2?arrows[ai++]:s.type===3?runes[ri++]:s.mine ? flames[fi++] : shards[si++]; if (!o) continue; o.visible = true; o.position.set(s.x, 0.95, s.z); o.rotation.y = Math.atan2(s.dx, s.dz); if(s.type===3) o.scale.setScalar(.23); else if (!s.type && s.mine) { o.scale.setScalar(0.32 + Math.sin(t * 40) * 0.05); light = s; } }
     berries.forEach((o, i) => { const d = g.drops[i]; o.visible = !!d && (d.t > 4 || Math.floor(t * 8) % 2 === 0); if (d) o.position.set(d.x, Math.abs(Math.sin(t * 3)) * 0.15, d.z); });
     const warmth=1-.91*IlpoScene.dusk;
@@ -2202,7 +2216,7 @@ window.THREE_LIB.then(T => {
     let best = 18, at = null; for (const o of fires) { const d = Math.hypot(o.position.x - h.x, o.position.z - h.z); if (d < best) { best = d; at = o.position; } }
     if (light) { lamp.position.set(light.x, 1.4, light.z); lamp.intensity = 9; } else if (at) { lamp.position.set(at.x, 1.7, at.z); lamp.intensity = 9 + Math.sin(t * 11); } else lamp.intensity = 0;
     lamp.intensity*=warmth;
-    for (const o of rings) if (o.visible) { o.userData.t -= dt; if (o.userData.t <= 0) o.visible = false; else { const w = 1 - o.userData.t / 0.4; o.scale.setScalar(o.userData.r * (0.3 + 0.7 * w)); o.material.opacity = 0.7 * (1 - w); } }
+    for (const o of rings) if (o.visible) { o.userData.t -= dt; if (o.userData.t <= 0) o.visible = false; else { if(o.userData.own) o.position.set(hero.position.x,.09,hero.position.z); const w = 1 - o.userData.t / 0.4; o.scale.setScalar(o.userData.r * (0.3 + 0.7 * w)); o.material.opacity = 0.7 * (1 - w); } }
     bits.count=0;
     bit.forEach((b,i)=>{
       if(b.t<=0) return;
