@@ -31,6 +31,7 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
+from graphics_card import FILM, wait_for_card
 from unohdetut_live import CHROME, LOOK, OPENING, TRIPS, Fingers
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -261,7 +262,7 @@ def main():
     base = f"http://127.0.0.1:{server.server_port}/"
     width, height = map(int, args.size.split("x"))
     failed = False
-    with sync_playwright() as pw:
+    with wait_for_card(size=FILM), sync_playwright() as pw:
         browser = pw.chromium.launch(args=CHROME)
         for name in args.scenes or SCENES:
             context = browser.new_context(viewport=dict(width=width, height=height), has_touch=True, is_mobile=True,

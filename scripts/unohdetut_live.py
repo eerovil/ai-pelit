@@ -30,6 +30,8 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
+from graphics_card import FILM, wait_for_card
+
 ROOT = Path(__file__).resolve().parent.parent
 CHROME = ["--use-angle=vulkan", "--enable-features=Vulkan", "--enable-gpu", "--ignore-gpu-blocklist",
           "--disable-audio-output"]
@@ -263,6 +265,7 @@ def main():
                 subprocess.run(adb + ["--remove", f"tcp:{port}"], check=False)
             return
         width, height = map(int, args.size.split("x"))
+        room = wait_for_card(size=FILM)
         context = pw.chromium.launch_persistent_context(
             str(args.profile or tempfile.mkdtemp()), args=CHROME, viewport=dict(width=width, height=height),
             has_touch=True, is_mobile=True, service_workers="block")
@@ -276,6 +279,7 @@ def main():
             play(page, args, tools)
         finally:
             context.close()
+            room.close()
 
 
 if __name__ == "__main__":

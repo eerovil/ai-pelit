@@ -148,7 +148,9 @@ Moved here unchanged from `AGENTS.md` (#558), which keeps a short form and links
   tests do not pick it up.
 - Play it yourself at 360 × 740 in Playwright, and attach screenshots of the shelf and the game
   mid-play to the issue, as AgentDeck's evidence rule says.
-  For a 3D game, launch Chromium with `tests/conftest.py`'s `GPU_ARGS`, so it draws on the card.
+  For a 3D game, launch Chromium with `tests/conftest.py`'s `GPU_ARGS`, so it draws on the card, inside
+  `with wait_for_card(size=FILM):` from `scripts/graphics_card.py`: tests and films share the card, and a
+  script that does not wait makes others' tests fail (eerovil/agentdeck#6290).
 - `games/<slug>/thumb.webp` shows the current version mid-play.
 - The use-case walkthrough is: open the shelf, open the game, play one round, go back.
 
