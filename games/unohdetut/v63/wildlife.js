@@ -35,7 +35,7 @@ function Wildlife(T, join, peb, hash) {
     const trees=['spruce','broad','stout'].flatMap(k=>(spots[k]||[]).filter(([,,s,,tall])=>s>.72 && tall>.82)
       // Behind the trunk, where the boughs reach over it.
       .map(([x,z,,,tall])=>({x,z:z-.75,top:high(k)*tall,r:hash(x*1.7,z)}))).filter(inside).sort((a,b)=>a.r-b.r);
-    const things=Object.entries(spots).flatMap(([k,all])=>['prints','sprig','grass','spruce','broad','stout'].includes(k)?[]:all);
+    const things=Object.entries(spots).flatMap(([k,all])=>['prints','sprig','grass','spruce','broad','stout','low'].includes(k)?[]:all);
     if(!trees.length) return null;
     const from=trees[0];
     if(hash(from.x,from.z*1.3)<.7) for(const a of trees) for(const b of trees) {
