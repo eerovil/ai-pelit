@@ -75,8 +75,10 @@ function buildIsland(T, scene, layer) {
         if (!f) continue;
         const ms = v.o.material;
         if (!ms[i]) {
-          const o = { transparent: true, forceSinglePass: true };
-          ms[i] = Object.assign(ms[0].clone(), o, { colorWrite: false }); ms[i + 1] = Object.assign(ms[0].clone(), o, { depthWrite: false });
+          // Without lighting: these may cover the whole screen, and lit they cost a cheap phone 4 of 38 frames a second.
+          const o = { transparent: true, forceSinglePass: true, side: ms[0].side };
+          ms[i] = new T.MeshBasicMaterial({ ...o, colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+          ms[i + 1] = new T.MeshBasicMaterial({ ...o, vertexColors: true, depthWrite: false });
         }
         ms[i + 1].opacity = 1 - f * (1 - SEEN);
         if (s.from > at) g.addGroup(at, s.from - at, 0);

@@ -12,7 +12,7 @@ Moved here unchanged from `AGENTS.md` (#558), which keeps a short form and links
 - In a third-person game, stand with your back to a wall, in a corner and under a tree: a camera that only
   comes closer ends up inside the figure or the leaves. Myrskysaari v13 keeps it at least 2.8 m back and
   fades what is between (`see()` in `island.js`: parts of the fused meshes, so nothing extra is drawn
-  otherwise). Judge the aim from the old spot, so the look does not change what a shot hits.
+  otherwise). Draw the faded part without lighting (`MeshBasicMaterial`): it can cover the whole screen. Judge the aim from the old spot, so the look does not change what a shot hits.
 
 A game that wants real 3D (a camera, lights, solid shapes) uses three.js from the site's shared
 folder (#99), not hand-made projection maths:
