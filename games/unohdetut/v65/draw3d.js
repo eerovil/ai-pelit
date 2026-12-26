@@ -1917,16 +1917,17 @@ window.THREE_LIB.then(T => {
   const flashes=pool(6,()=>new T.Mesh(glint,new T.MeshBasicMaterial({toneMapped:false,vertexColors:true})));
   let lastShots=[];
   // The corner of the drawn skin nearest to the blade's last sweep, a little towards the eye.
+  // Never the antlers round or behind the hero.
   function bladeOn(b) {
-    const sweep=samples.slice(-4).flatMap(({tip,base})=>[0,.3,.6,.8,1].map(k=>base.clone().lerp(tip,k)));
+    const sweep=samples.slice(-4).flatMap(({tip,base})=>[.5,.75,1].map(k=>base.clone().lerp(tip,k)));
     let best=Infinity;
-    const at=new T.Vector3(), p=new T.Vector3();
+    const at=new T.Vector3(), p=new T.Vector3(), away=Math.hypot(hero.position.x-b.position.x,hero.position.z-b.position.z)-.6;
     b.updateWorldMatrix(true,true);
     if(sweep.length) b.userData.body.traverseVisible(o=>{
       const corners=o.isMesh && o.geometry.attributes.position;
       if(corners) for(let i=0;i<corners.count;i++) {
         p.fromBufferAttribute(corners,i).applyMatrix4(o.matrixWorld);
-        for(const s of sweep) { const d=p.distanceToSquared(s); if(d<best) { best=d; at.copy(p); } }
+        if(Math.hypot(p.x-b.position.x,p.z-b.position.z)<Math.max(away,1)) for(const s of sweep) { const d=p.distanceToSquared(s); if(d<best) { best=d; at.copy(p); } }
       }
     });
     return best<Infinity && at.add(p.copy(cam.position).sub(at).setLength(.25));

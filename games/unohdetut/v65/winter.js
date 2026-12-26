@@ -484,7 +484,8 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
       });
       lines.push(...walk);
     }
-    return walks;
+    // Between two pieces of ice a pair of prints would lead nowhere.
+    return walks=walks.filter(p=>walks.filter(q=>Math.hypot(p[0]-q[0],p[1]-q[1])<5).length>2);
   }
   function tread(spots,id,block) {
     const [u,v]=block?[0,0]:Land.origins[id]||[0,0];
