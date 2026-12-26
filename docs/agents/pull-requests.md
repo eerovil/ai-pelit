@@ -91,6 +91,8 @@ Moved here unchanged from `AGENTS.md` (#558), which keeps a short form and links
   - If live measurements need an exclusive turn, take it inside the running job just before the
     traffic-sensitive checks. Use an exit trap or `finally` to release it as soon as those checks
     end, even on failure. Keep queue waits, unrelated local checks and reporting outside the turn.
+- Write films, copies and test folders (`--basetemp`) under `/var/mnt/ssd/tmp/`, not `/tmp`: `/tmp` on this
+  host lives in memory, and a nearly full one killed a test run (#1017).
 - A queued job that takes a lock names the same file: `agentdeck job submit --lock <file>`
   (eerovil/agentdeck#6287). It then waits without holding one of this host's few job slots. The command
   must still take the lock, once: `scripts/phone_perf.py` takes
