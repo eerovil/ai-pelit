@@ -1941,6 +1941,7 @@ window.THREE_LIB.then(T => {
     });
     return best<Infinity && at.add(p.copy(cam.position).sub(at).setLength(.25));
   }
+  let metSwing,metAt=0;
   function contact(x,z,damage,armour,impact) {
     const b=beasts.get(impact?.life), u=b?.userData;
     // A projectile may belong to another hero. Size by confirmed damage.
@@ -1957,6 +1958,13 @@ window.THREE_LIB.then(T => {
     const met=way && !remote && u.radius>1 && impact.cue && impact.cue===viewGame.heroes[0].swingId && bladeOn(b);
     if(met) flash.position.copy(met);
     else if(way) { const r=u.radius*b.scale.x*(armour?.95:.6); flash.position.x-=way.dx*r; flash.position.z-=way.dz*r; }
+    if(impact?.cue!=null) {
+      if(landed.size>60) landed.clear();
+      landed.set(blow(impact),flash.position.clone());
+      // The rest of this swing turns to the first one it met.
+      const me=viewGame.heroes[0];
+      if(b && !remote && impact.cue===me.swingId && metSwing!==me.swingId && me.attack?.kind<2) { metSwing=me.swingId; metAt=Math.atan2(b.position.x-hero.position.x,b.position.z-hero.position.z); }
+    }
     flash.material.color.set(color);
     // Bark turns the blow away where it landed. The big body never hides that spark.
     flash.material.depthTest=!armour; flash.renderOrder=armour?9:0;
@@ -1965,6 +1973,9 @@ window.THREE_LIB.then(T => {
     burst((met||from)?.x??x,met?met.y:1,(met||from)?.z??z,armour?3:heavy?7:3,color,force*3);
   }
   G3D.touch=contact;
+  // Where on the picture a blow landed, for its number. The spark may have been drawn before the world's word.
+  const landed=new Map(), blow=i=>i.life+'|'+String(i.cue).split('.')[0];
+  G3D.landed=impact=>impact?.cue==null?null:landed.get(blow(impact));
   G3D.bodyAt=life=>{ const b=beasts.get(life); return b && {x:b.position.x,z:b.position.z}; };
   const downed=new Set(); // An elk dies once.
   G3D.resetCombat=()=>{
@@ -1986,7 +1997,7 @@ window.THREE_LIB.then(T => {
         burst(fall.x,.7,fall.z,16,'#6f8a55',4);
         burst(fall.x,.7,fall.z,18,'#f4f9ff',4);
       }
-      if(!fall || !fallPose(b,dt,ease,winter,hot,solid,beasts)) {
+      if(!fall || !fallPose(b,dt,ease,winter,hot,solid,beasts,[viewGame.heroes[0],...viewGame.others||[]].filter(o=>o.hp>0))) {
         scene.remove(b); beasts.delete(id);
       }
     }
@@ -2239,7 +2250,7 @@ window.THREE_LIB.then(T => {
     winter.impact(g,chunks,resetForest);
     drawFriends(stage?.empty || stage?.alone?[]:g.others,t,dt,pr<=.75);
     const placed=stage?.hx===undefined?h:{...h,x:stage.x,z:stage.z};
-    hero.position.set(placed.x, 0, placed.z); fightPose(hero,h,face);
+    hero.position.set(placed.x, 0, placed.z); fightPose(hero,h.swing>0 && metSwing===h.swingId && h.attack?.kind<2?{...h,a:metAt}:h,face);
     hero.blade=sword; dressGear(hero,h.path,g.sword && mode!=='talk'); // Empty hands in a talk.
     pose(hero,t,placed!==h && stage.k<1?1:h.move,placed,dt);
     waitingBlade.visible=IlpoScene.discovery(g) && IlpoScene.door;

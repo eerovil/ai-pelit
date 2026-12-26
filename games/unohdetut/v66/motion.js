@@ -175,7 +175,7 @@ function elkDown(b,t,ease) {
   });
 }
 const fallTime=fall=>({hirvi:ELK.end,halla:.8,kanto:.8})[fall.kind]||(fall.wolf?.62:.48);
-function fallPose(b,dt,ease,winter,hot,solid,beasts) {
+function fallPose(b,dt,ease,winter,hot,solid,beasts,people=[]) {
   const u=b.userData, fall=u.fall, t=Math.max(0,fall.age-(fall.flight?.24:0));
   const elk=fall.kind==='hirvi', wolf=u.neck && !elk;
   if(t>=fallTime(fall)) return false;
@@ -189,6 +189,10 @@ function fallPose(b,dt,ease,winter,hot,solid,beasts) {
       // The elk is seen to go down first. Then it goes straight to moss, once.
       if(!fall.broken && t>=ELK.down) { fall.broken=true; fall.age=Math.max(fall.age,ELK.moss+(fall.flight?.24:0)); }
     }
+  }
+  // Somebody standing behind the fallen elk is not kept hidden by it.
+  if(elk && !fall.broken && t>=ELK.down && people.some(o=>Math.abs(o.x-fall.x)<2.4*fall.scale && fall.z-o.z>-.4 && fall.z-o.z<3.4*fall.scale)) {
+    fall.broken=true; fall.age=Math.max(fall.age,ELK.moss+(fall.flight?.24:0));
   }
   if(fall.kind==='halla' || fall.kind==='kanto') {
     // A thrown body comes down whole. Then only its pieces are drawn.
