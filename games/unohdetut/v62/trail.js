@@ -111,6 +111,7 @@ const ElkTrail=(()=>{
       // One drawn shape for the block, whatever the prints are pressed into.
       const mesh=new T.Mesh(join(batch.map(([x,z,size,a])=>
         [crust(x,z)?scratch:hoof,'',x,0,z,size,size,size,0,a+Math.PI])),hoofMat);
+      mesh.userData.own=true; // Freed with its ground.
       gfx?.layer(mesh,1);
       place.add(mesh);
       thicket.push(['hoof',mesh]);

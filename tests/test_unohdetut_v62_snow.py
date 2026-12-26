@@ -211,3 +211,15 @@ def test_b5_no_steps_on_water_ice_or_rock(play):
       return {n,bad}; }""")
     print(got)
     assert got["n"] > 20 and not got["bad"], got
+
+
+def test_b2_the_prints_are_freed_with_their_ground(play):
+    # The ground round the elk's trail is built again on every visit; nothing of the last one may stay.
+    counts = play.evaluate("""()=>{
+      const h=game.heroes[0], at=(x,z)=>{ h.x=mid(x); h.z=mid(z); for(let i=0;i<12;i++) G3D.draw(game,1/60,500); };
+      const o=Land.origins.kyla, out=[];
+      for(let i=0;i<8;i++) { at(o[0]+12,o[1]+9); at(8,-50); out.push(G3D.motion().geometries); }
+      return out;
+    }""")
+    print(counts)
+    assert counts[-1] <= counts[2], counts
