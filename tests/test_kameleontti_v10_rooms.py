@@ -255,9 +255,10 @@ def test_a_found_guest_becomes_a_seeker_who_finds_the_rest_and_all_see_one_resul
         assert p.locator("#endWhy").inner_text() == why
         assert p.locator("#endNote").inner_text() == "Etsijät löysivät kaikki"
         p.click("#again")
-        p.wait_for_function("AiPelitRooms.inRoom && !net")
+        # True as soon as the button is pressed. A wait would need animation frames, which a busy machine can hold back.
+        assert p.evaluate("AiPelitRooms.inRoom && !net")
         said = "Voitit! Etsijät löysivät kaikki" if p is host else why + " · Etsijät löysivät kaikki"
-        p.wait_for_function("t => document.body.innerText.includes(t)", arg=said)
+        assert said in p.evaluate("document.body.innerText")
         assert p.errors == []
 
 
