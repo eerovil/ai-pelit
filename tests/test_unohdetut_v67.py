@@ -597,8 +597,10 @@ def test_a5_only_one_tab_can_migrate_and_write(site, context):
     assert not first.errors and not second.errors
 
 
-def test_reconnect_during_smith_dialogue_never_grants_local_sword(site, context):
-    p = open_game(site, context, save(q=3, sword=False, fire=False, open=False,
+# #1028: with `early` the first visit to the smithy gives the sword; without it, the old order.
+@pytest.mark.parametrize('q,early', [(3, False), (0, True), (3, True)])
+def test_reconnect_during_smith_dialogue_never_grants_local_sword(site, context, q, early):
+    p = open_game(site, context, save(q=q, sword=False, fire=False, open=False,
                                      rest=dict(area="kyla", x=13.75, z=15.5)), simulate=False)
     p.evaluate("""() => {
       window.sent=[];
@@ -608,8 +610,9 @@ def test_reconnect_during_smith_dialogue_never_grants_local_sword(site, context)
         close(){}
       };
       window.reply=()=>ws.onmessage({data:JSON.stringify({area:game.area,hero:game.heroes[0],
-        save:pack(game),down:0,foes:[],shots:[],drops:[],others:[],fx:[],t:1})});
+        save:pack(game),down:0,foes:[],shots:[],drops:[],others:[],fx:[],t:1,early:window.early})});
     }""")
+    p.evaluate('e=>{window.early=e}', early)
     p.click('#go')
     p.wait_for_function('sent.length===1')
     p.evaluate("reply(); startTalk('paja')")
@@ -623,8 +626,11 @@ def test_reconnect_during_smith_dialogue_never_grants_local_sword(site, context)
       reply(); startTalk('paja');
       for (let i=0;i<20;i++) { lineT=-1000; $('talk').dispatchEvent(new PointerEvent('pointerup')); }
     }""")
-    assert p.evaluate("mode==='play' && !game.sword && game.q===Q.MIEKKA")
+    assert p.evaluate("q=>mode==='play' && !game.sword && game.q===q", q)
     p.wait_for_selector('#ai-pelit-back')
+    # The order asked for was the one played, and the smithy can be used again.
+    assert p.evaluate("e=>!!game.early===e", early)
+    assert p.evaluate("startTalk('paja'), mode==='talk'")
     assert not p.errors
 
 
