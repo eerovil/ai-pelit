@@ -4832,7 +4832,7 @@ def test_v51_clear_forest(page):
       let tree,index,tx,tz;
       scene.traverseVisible(o=>o.userData.crowns?.forEach(([a,b],i)=>{
         // The tree of this cell, wherever in it the tree stands.
-        if(Math.floor(a/CELL)===6 && Math.floor(b/CELL)===-6) {tree=o;index=i;tx=a;tz=b;}
+        if(Math.floor(a/CELL)===6 && Math.floor(b/CELL)===-6) {tree=o;index=i;tx=Math.fround(a);tz=Math.fround(b);}
       }));
       const opacity=()=>tree.instanceColor.array[index*3];
       const pair=scene.children.filter(o=>o.visible && o.geometry===tree.geometry &&
