@@ -487,7 +487,8 @@
     if (m.t === '_watchend') { if (watchAs && !watchOver) watchOver = setTimeout(reloadPage, 6000); return; }
     if (previewView && (m.t === '_start' || m.t === '_wait')) {
       previewView = false; watchAs = '';
-      if (m.t === '_wait') { net.round = null; fire('lobby'); showRoom(); }
+      // No seat in the round together: it watches that one, and must not play the watched round meanwhile.
+      if (m.t === '_wait' || !m.over && Array.isArray(m.players) && !m.players.some(function (p) { return p.id === net.me; })) { net.round = null; fire('lobby'); showRoom(); }
     }
     if (watchAs && (m.t === '_lobby' || m.t === '_wait' || (m.t === '_start' && m.round !== net.round.id))) return reloadPage();
     if (m.t === '_watch') return startWatch(m);
