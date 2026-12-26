@@ -521,9 +521,12 @@ function bossTitle(f,h) {
 // The free row between the potion and journal buttons. Sideways it is under the hero's health.
 function stripSpace() {
   const top=SAFE.t+66;
-  if(LAND) return {x:SAFE.l+80,w:Math.min(190,W-SAFE.l-SAFE.r-246),y:top+3};
   const edge=id=>$(id).getBoundingClientRect();
   const left=Math.max(SAFE.l,...['camp','quick','village'].map(id=>edge(id).right))+10;
+  if(LAND) {
+    const x=Math.max(SAFE.l+80,left);
+    return {x,w:SAFE.l+80+Math.min(190,W-SAFE.l-SAFE.r-246)-x,y:top+3};
+  }
   const x=left,right=(edge('tasks').left||W-SAFE.r)-10;
   return right-x>=100?{x,w:right-x,y:top+1}:null;
 }

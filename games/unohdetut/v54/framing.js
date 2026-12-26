@@ -3,7 +3,7 @@
 // and which danger lands first. Looks only: nothing here reaches the rules.
 const FightFrame=(()=>{
   const speed=6;
-  let lean={x:0,z:0}, order=new Map();
+  let lean={x:0,z:0}, moving=false, order=new Map();
   // The boss strip owns the row above top() whether or not it is showing.
   const top=()=>SAFE.t+(LAND?56:116);
   function bottom() {
@@ -51,15 +51,13 @@ const FightFrame=(()=>{
   // leaves the lean time to go back before it enters the picture.
   function guard(cam,lines,screen,p) {
     const near=limits(cam,lines,p),far=limits(cam,screen,p);
-    return near.map((l,i)=>{
-      const out=far[Math.min(i,3)].room;
-      return {...l,room:l.room>=0?l.room:out>=0?Math.min(-.75*l.room,out):-.75*out};
-    });
+    return [...near.map(l=>({...l,room:l.room>=0?l.room:-.75*l.room})),
+      ...far.map(l=>({...l,room:.75*Math.abs(l.room)}))];
   }
   function watched(g,h,elk) {
     const points=[];
     for(const f of [...g.foes,...g.shots]) {
-      const shot=f.v!==undefined && f.kind!==undefined && f.hp===undefined;
+      const shot=f.hp===undefined;
       if(f===elk || f.mine || !shot && (f.hp<=0 || !f.awake || !Land.permits(g,f))) continue;
       const x=h.x-f.x,z=h.z-f.z;
       if(Math.hypot(x,z)>20) continue;
@@ -71,7 +69,7 @@ const FightFrame=(()=>{
     return points;
   }
   function follow(cam,g,h,elk,hold,reset,dt) {
-    if(reset) { lean.x=lean.z=0; return lean; }
+    if(reset) { lean.x=lean.z=0; moving=false; return lean; }
     if(hold || !elk && !lean.x && !lean.z) return lean;
     const lines=edges(),screen=[[1,0,0],[-1,0,-W],[0,1,0],[0,-1,-H]];
     const hero=[...limits(cam,lines,[h.x,0,h.z],16,0,14),...limits(cam,lines,[h.x,2.1,h.z],16,0,14)];
@@ -79,22 +77,24 @@ const FightFrame=(()=>{
     const hard=[...others,...hero];
     const goal={x:0,z:0};
     if(elk) {
-      const fit=(...at)=>at.flatMap(p=>elkBody(elk,p)).flatMap(p=>limits(cam,lines,p,4,34));
-      const solve=body=>{
-        const o={...lean};
+      const fit=(pad,at)=>at.flatMap(p=>elkBody(elk,p)).flatMap(p=>limits(cam,lines,p,pad,34));
+      const solve=(...at)=>{
+        const o={...lean},body=fit(16,at);
         for(let i=0;i<24;i++) for(const l of [...body,...hard]) {
           const d=miss(l,o);
           if(d>0) { o.x+=l.x*d; o.z+=l.z*d; }
         }
         return [o,Math.max(0,...body.map(l=>miss(l,o)))];
       };
-      const body=fit(elk);
-      let [o,left]=solve(body);
+      let ends=[elk],[o,left]=solve(elk);
       // A locked charge into a tree: frame the crash too when both ends fit.
       if(elk.lane?.wall && (elk.st==='wind' || elk.st==='act')) {
-        const [both,short]=solve([...body,...fit(elk.lane)]);
-        if(short<.05) { o=both; left=0; }
+        const both=solve(elk,elk.lane);
+        if(both[1]<.05) { [o,left]=both; ends=[elk,elk.lane]; }
       }
+      // Go a little further than needed, then rest: small steps don't move the view.
+      if(!moving && fit(4,ends).every(l=>miss(l,lean)<=0)) { o={...lean}; left=0; }
+      moving=Math.hypot(o.x-lean.x,o.z-lean.z)>.05;
       // Too far to fit: come back towards the hero, and the antlers point the way.
       const k=clamp((7-left)/4,0,1);
       goal.x=o.x*k; goal.z=o.z*k;
