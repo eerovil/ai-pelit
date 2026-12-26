@@ -5270,10 +5270,11 @@ V54_SCENE = r"""()=>{
   window.elkAt=()=>G3D.elkBounds(game.foes.find(f=>f.kind==='hirvi'));
   // The words and the colours drawn during one frame.
   window.drawn=()=>{
-    const words=[],colours=[],fillText=cx.fillText,fill=cx.fill;
+    const words=[],colours=[],fillText=cx.fillText,fill=cx.fill,image=cx.drawImage;
+    cx.drawImage=function(i,...a){words.push(...(i.words||[]));return image.call(this,i,...a)};
     cx.fillText=function(t,...a){words.push(String(t));return fillText.call(this,t,...a)};
     cx.fill=function(...a){colours.push(String(cx.fillStyle));return fill.apply(this,a)};
-    try {paint()} finally {cx.fillText=fillText;cx.fill=fill}
+    try {paint()} finally {cx.fillText=fillText;cx.fill=fill;cx.drawImage=image}
     return {words,colours};
   };
 }"""

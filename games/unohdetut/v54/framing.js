@@ -95,10 +95,15 @@ const FightFrame=(()=>{
     if(elk) {
       const fit=(pad,at)=>at.flatMap(p=>elkBody(elk,p)).flatMap(p=>limits(cam,lines,p,pad));
       const solve=(...at)=>{
-        const o={...lean},body=fit(16,at);
-        for(let i=0;i<24;i++) for(const l of [...body,...hard]) {
-          const d=miss(l,o);
-          if(d>0) { o.x+=l.x*d; o.z+=l.z*d; }
+        const o={...lean},body=fit(16,at),all=[...body,...hard];
+        for(let i=0;i<24;i++) {
+          const {x,z}=o;
+          for(const l of all) {
+            const d=miss(l,o);
+            if(d>0) { o.x+=l.x*d; o.z+=l.z*d; }
+          }
+          // Settled: more rounds change nothing.
+          if(Math.abs(o.x-x)+Math.abs(o.z-z)<.0005) break;
         }
         return [o,Math.max(0,...body.map(l=>miss(l,o)))];
       };

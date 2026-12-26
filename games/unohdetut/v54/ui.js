@@ -527,8 +527,8 @@ function bossTitle(f,h) {
 // changes, and a few times a second in case a button's own size does.
 let stripAt,stripKey,stripAge=0;
 function stripSpace() {
-  const key=[W,H,SAFE.t,SAFE.l,SAFE.r,$('tools').hidden,
-    ...['camp','quick','village','tasks'].flatMap(id=>[$(id).hidden,$(id).className,$(id).textContent])].join();
+  const key=[W,H,SAFE.t,SAFE.l,SAFE.r,$('tasks').className,
+    ...['tools','camp','quick','village','tasks'].map(id=>$(id).hidden)].join();
   if(key!==stripKey || ++stripAge>=15) { stripAt=measureStrip(); stripKey=key; stripAge=0; }
   return stripAt;
 }
@@ -543,36 +543,51 @@ function measureStrip() {
   const x=left,right=(edge('tasks').left||W-SAFE.r)-10;
   return right-x>=100?{x,w:right-x,y:top+1}:null;
 }
+// Letters are the slow part on a phone. The dark strip and its words are painted
+// once and copied until they change. Plain letters: an outline costs more yet.
+const signboard=document.createElement('canvas');
+let signKey;
+function stripWords(x,y,w,h,title,label,color,strike) {
+  const left=Math.floor((x-6)*DPR)/DPR,up=Math.floor((y-1)*DPR)/DPR;
+  const key=[x,y,w,h,DPR,title,label,color,strike].join('|');
+  if(key!==signKey) {
+    signKey=key; signboard.words=[title];
+    signboard.width=Math.ceil((w+14)*DPR); signboard.height=Math.ceil((h+2)*DPR);
+    const to=signboard.getContext('2d'),middle=x+w/2;
+    to.setTransform(DPR,0,0,DPR,-left*DPR,-up*DPR);
+    to.fillStyle='rgba(12,20,34,.72)';
+    to.beginPath(); to.roundRect(x-6,y-1,w+12,h,9); to.fill();
+    const face=(size,weight=700)=>{ to.font=`${weight} ${size}px system-ui,sans-serif`; };
+    const text=(s,at,down)=>to.fillText(s,at,down);
+    to.textAlign='center'; to.textBaseline='middle';
+    face(13); to.fillStyle='#d8ffe9'; text(title,middle,y+9);
+    to.fillStyle=color;
+    if(strike) { face(13,800); text(label,x+w*.27,y+37); }
+    // The help goes first when the row is short.
+    else for(let size=13;label && size>10;size--) {
+      face(size);
+      if(to.measureText(label).width>w) { if(size===11) label=''; continue; }
+      text(label,middle,y+37); break;
+    }
+    if(label) signboard.words.push(label);
+  }
+  cx.drawImage(signboard,left,up,signboard.width/DPR,signboard.height/DPR);
+}
 function bossStrip(f,h,{x,w,y},lesson,strike,dodge) {
-  // Plain letters on the dark strip: an outline on every picture costs a slow phone frames.
-  const text=(s,x,y,size,color,weight=700)=>{
-    cx.font=`${weight} ${size}px system-ui,sans-serif`; cx.textAlign='center'; cx.textBaseline='middle';
-    cx.fillStyle=color; cx.fillText(s,x,y);
-  };
-  const elk=f.kind==='hirvi',middle=x+w/2;
-  cx.fillStyle='rgba(12,20,34,.72)';
-  cx.beginPath(); cx.roundRect(x-6,y-1,w+12,elk?46:34,9); cx.fill();
-  text(bossTitle(f,h),middle,y+9,13,'#d8ffe9');
+  const elk=f.kind==='hirvi',middle=x+w/2,stun=f.st==='stun';
+  const help=!elk?'':stun?(strike?'Lyö nyt!':''):lesson?.label||'';
+  stripWords(x,y,w,elk?46:34,bossTitle(f,h),help,stun?'#ffda55':dodge?'#76efff':'#fff',stun && strike);
   bar(x+2,y+19,w-4,7,f.hp/f.maxHp,!elk && f.st==='stun'?'#ffd45a':'#58c98f');
-  if(!elk) return;
-  if(f.st==='stun') {
+  if(elk && stun) {
     // Six gold seeds of 0.4 seconds. The health stays green beside them.
     const left=FightView.remaining(f)/.4,start=middle+(strike?w*.24:0)-32.5;
-    if(strike) text('Lyö nyt!',x+w*.27,y+37,13,'#ffda55',800);
     for(let i=0;i<6;i++) {
       cx.beginPath(); cx.arc(start+i*13,y+37,4,0,TAU);
       cx.fillStyle='rgba(12,16,32,.8)'; cx.fill();
       const k=clamp(left-i,0,1);
       if(k) { cx.beginPath(); cx.arc(start+i*13,y+37,4*Math.sqrt(k),0,TAU); cx.fillStyle='#ffda55'; cx.fill(); }
     }
-    return;
   }
-  // The help goes first when the row is short.
-  let size=13;
-  const fits=()=>{ cx.font=`700 ${size}px system-ui,sans-serif`; return cx.measureText(lesson.label).width<=w; };
-  if(!lesson) return;
-  while(!fits() && size>11) size--;
-  if(fits()) text(lesson.label,middle,y+37,size,dodge?'#76efff':'#fff');
 }
 function hud(dt,refresh=false) {
   if(mode!=='play') FightView.cancel();
