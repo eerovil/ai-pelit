@@ -312,7 +312,7 @@ const WorldLink = (() => {
     if (pending.tap || pending.dodge || pending.cast) pendingAt ??=game.t;
     game.fx.push(...view.fx.filter(f=>!cues.has(f[3])));
     for (const f of view.fx) if (f[3]) cues.set(f[3],game.t);
-    view.touched=Touch.arrow;
+    view.touched=Touch.shot;
     stepShots(view,dt);
     localShots=view.shots;
     game.shots=game.shots.filter(s=>!s.local);

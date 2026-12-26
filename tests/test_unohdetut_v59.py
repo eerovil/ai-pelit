@@ -7600,6 +7600,32 @@ def test_v59_a_hit_shows_when_the_blade_or_the_arrow_arrives(site, context, dela
         own.close()
 
 
+@DELAYS59
+@pytest.mark.parametrize("weapon", ["fire","staff"])
+def test_v59_fire_and_staff_shots_burst_as_they_arrive(site, context, delay, weapon):
+    """The ball never vanishes and leaves the enemy untouched while the world answers."""
+    p = world59(site, context, delay, "susi", False, 5)
+    p.evaluate("""staff=>{
+      const P=player.h;
+      if(staff) { P.path.bag=[]; Saga.add(P.path,{slot:0,kind:3,chapter:1,power:1,rare:0}); Saga.act(player.g,P,'use0'); }
+      else { player.g.fire=true; P.word=3; P.path.special=-1; }
+      for(let i=0;i<120;i++) step59();
+      nums=[];
+    }""", weapon == "staff")
+    rows = p.evaluate("""staff=>Array.from({length:110},(_,i)=>{
+      const r=step59(staff?{hit:i<2,hitPress:i<2}:{cast:i<2});
+      return {...r,flying:game.shots.some(s=>s.local)};
+    })""", weapon == "staff")
+    flew = [i for i, r in enumerate(rows) if r["flying"]]
+    assert flew, "the shot never flew"
+    end = flew[-1] + 1 if delay else rises(rows, "sparks")[0]
+    for shown in ("sparks", "lit", "contacts"):
+        assert len(rises(rows, shown)) == 1 and abs(rises(rows, shown)[0] - end) <= 2, (shown, end, rises(rows, shown))
+    numbers = {(s, life) for r in rows for s, life, _ in r["nums"]}
+    assert [s for s, _ in numbers] == [str(rows[-1]["hp"][0])] and rows[-1]["hp"][0] > 0, numbers
+    assert not p.errors
+
+
 @pytest.mark.parametrize("delay", [80,200])
 def test_v59_a_touch_the_world_refuses_gives_no_number(site, context, delay):
     """C4: the enemy had already left in the world. The spark goes out and nothing else happens."""

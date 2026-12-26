@@ -1,5 +1,5 @@
 'use strict';
-// When a hit is seen. The blade's sweep and the arrow's flight on this phone
+// When a hit is seen. The blade's sweep and the shot's flight on this phone
 // show the touch at once; the world's word adds the number and the sound.
 // Looks only: nothing here reaches the world, and a wrong guess just burns out.
 const Touch = (() => {
@@ -13,11 +13,11 @@ const Touch = (() => {
   }
   // Some enemies decide themselves which blows count. The world tells about those.
   const plain=f=>f.life!=null && f.hp>0 && f.awake && !['stamp','mill'].includes(KIND[f.kind].ai) && !['nielu','salpa'].includes(f.kind);
-  function show(h,f,cue,charged) {
+  function show(h,f,cue,charged,own) {
     if(cue==null || marks.has(key(f.life,cue)) || !WorldLink.live() || h.hp<=0 || game.down) return;
     mark(f.life,cue,'seen');
     const k=KIND[f.kind],dazed=f.st==='stun' && f.t>WorldLink.silence()+.1,bark=!!k.boss && !k.exposed && !dazed;
-    const damage=h.attack.damage*Saga.multiplier(h.attack.kind,charged)*(bark?.12:!dazed?1:k.boss?1.8:1.5);
+    const damage=(own ?? h.attack.damage*Saga.multiplier(h.attack.kind,charged))*(bark?.12:!dazed?1:k.boss?1.8:1.5);
     G3D.touch(f.x,f.z,damage,bark,{life:f.life,cue});
   }
   // tip: the end of the drawn sword this picture. The blow reaches as far as the
@@ -41,10 +41,11 @@ const Touch = (() => {
       }
     }
   }
-  function arrow(f,s) {
+  // Arrows, staff shots and the fire word alike.
+  function shot(f,s) {
     // Aim uses the world's last positions. The spark belongs on the drawn animal.
     const drawn=game.foes.find(o=>o.life===f.life);
-    if(drawn && plain(drawn) && game.heroes[0].attack) show(game.heroes[0],drawn,s.cue,s.full);
+    if(drawn && plain(drawn) && (s.type!==2 || game.heroes[0].attack)) show(game.heroes[0],drawn,s.cue,s.full,s.type===2?undefined:s.dmg);
   }
   // Has this blow been shown already? Phone and world may count a held button's
   // repeats differently, so a waiting guess of the same press also answers.
@@ -70,5 +71,5 @@ const Touch = (() => {
     }
     return out;
   }
-  return {blade,arrow,told,unseen,reset() { marks.clear(); last=null; }};
+  return {blade,shot,told,unseen,reset() { marks.clear(); last=null; }};
 })();
