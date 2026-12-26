@@ -494,10 +494,10 @@ function text(s, x, y, size, color, align, weight) {
   cx.lineWidth = Math.max(3, size / 5); cx.lineJoin = 'round'; cx.strokeStyle = 'rgba(12,16,32,.75)'; cx.strokeText(s, x, y); cx.fillStyle = color; cx.fillText(s, x, y);
 }
 function bar(x, y, w, h, k, color) { cx.fillStyle = 'rgba(12,16,32,.7)'; cx.beginPath(); cx.roundRect(x - 2, y - 2, w + 4, h + 4, h / 2 + 2); cx.fill(); if (k > 0) { cx.fillStyle = color; cx.beginPath(); cx.roundRect(x, y, Math.max(h, w * clamp(k, 0, 1)), h, h / 2); cx.fill(); } }
-function round(b, fill, icon, label, k) {
+function round(b, fill, icon, label, k, dim) {
   cx.globalAlpha = 0.85; cx.fillStyle = fill; cx.beginPath(); cx.arc(b.x, b.y, b.r, 0, TAU); cx.fill(); cx.globalAlpha = 1;
   if (k !== undefined && k < 1) { cx.strokeStyle = '#fff'; cx.lineWidth = 4; cx.beginPath(); cx.arc(b.x, b.y, b.r - 2, -TAU / 4, -TAU / 4 + TAU * k); cx.stroke(); }
-  if (icon) { cx.font = b.r * 0.72 + 'px system-ui'; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillStyle = '#fff'; cx.fillText(icon, b.x, b.y - (label ? 5 : 0)); }
+  if (icon) { cx.font = b.r * 0.72 + 'px system-ui'; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillStyle = '#fff'; cx.globalAlpha = dim ? .35 : 1; cx.fillText(icon, b.x, b.y - (label ? 5 : 0)); cx.globalAlpha = 1; }
   if (label) text(label, b.x, b.y + (icon ? b.r * 0.58 : 0), icon ? 12 : 17, '#fff', 'center');
 }
 // The fire's charges as a ring in three parts: a full part is one use, the next one fills.
@@ -724,25 +724,6 @@ function bossStrip(f,h,{x,w,y},lesson,strike,dodge) {
     }
   }
 }
-// The same ring as on the fire button, where the player is looking: at the ice.
-function fireComing({x,z,k},h) {
-  const cast=buttons().find(b=>b.id==='cast'), r=19;
-  if(!cast) return;
-  const ice=G3D.project(x,0,z+1.6), hero=G3D.project(h.x,1.2,h.z);
-  let at=ice && [ice[0],ice[1]+r];
-  if(!at || at[0]<SAFE.l+r+6 || at[0]>W-SAFE.r-r-6 || at[1]<SAFE.t+110 || at[1]>H-SAFE.b-150 ||
-     hero && Math.hypot(at[0]-hero[0],at[1]-hero[1])<56) at=[cast.x,cast.y-cast.r-r-8];
-  cx.save(); cx.translate(...at);
-  cx.fillStyle='rgba(20,26,46,.82)'; cx.beginPath(); cx.arc(0,0,r,0,TAU); cx.fill();
-  // The flame grows with the charge and lights up from below.
-  const s=.55+.45*k, flame=cx.createLinearGradient(0,10,0,-13);
-  flame.addColorStop(0,'#ffe27a'); flame.addColorStop(clamp(k,.01,.99),'#ff8a2e'); flame.addColorStop(1,'#a2563c');
-  cx.scale(s,s); cx.fillStyle=flame; cx.beginPath(); cx.moveTo(0,-14);
-  cx.bezierCurveTo(3,-7,10,-3,9,4); cx.bezierCurveTo(8,12,-8,12,-9,4);
-  cx.bezierCurveTo(-9,0,-6,-2,-5,-6); cx.bezierCurveTo(-3,-4,-1,-6,0,-14); cx.fill();
-  cx.scale(1/s,1/s); charges(0,0,r-2,k);
-  cx.restore();
-}
 // Someone out of the picture throws: an arrow to where it comes from, and the shard
 // itself once it is on its way. Until then the thrower still takes aim.
 function shotSign(x,y,angle,thrown) {
@@ -880,7 +861,6 @@ function hud(dt,refresh=false) {
     cx.fillStyle='#ff4933'; cx.fill();
     cx.restore();
   }
-  if(ElkTrail.waiting && !warnings.icon && !warnings.marks.length && !warnings.busy) fireComing(ElkTrail.waiting,h);
   const highBar = !LAND && boss?.kind === 'louhi';
   // The elk's ground cues never wait for its strip.
   const lesson=boss?.kind==='hirvi' && !game.down && elkLesson(boss,h);
@@ -952,9 +932,12 @@ function hud(dt,refresh=false) {
         cx.strokeStyle='#ffbb43'; cx.lineWidth=5; cx.stroke(); cx.restore();
       }
       const row=Saga.tree[h.path.special], ok=!row || Saga.usable(h.path);
-      round(b, ok && h.word>=1?'#d9762b':'#5a5560',h.path.special===-3?'◎':h.path.special===-2?'☀':row?.[3]||'🔥',
-        ok?'':Saga.weapons[row[2]]);
+      // Grey with a dim sign: not yet. Orange: a use is ready. A whole gold rim as well: full.
+      const ready=ok && h.word>=1, full=ready && h.word>=HERO.words;
+      round(b, ready?'#e0761f':'#454a5c',h.path.special===-3?'◎':h.path.special===-2?'☀':row?.[3]||'🔥',
+        ok?'':Saga.weapons[row[2]],undefined,!ready);
       charges(b.x,b.y,b.r-3,h.word);
+      if(full) { cx.beginPath(); cx.arc(b.x,b.y,b.r+2,0,TAU); cx.strokeStyle='#ffe27a'; cx.lineWidth=5; cx.stroke(); }
     }
   }
 }

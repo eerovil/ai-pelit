@@ -251,7 +251,7 @@ const ElkTrail=(()=>{
     }
   }
 
-  let confirmed,tracking,pulse=0,eligible=false,waiting=null;
+  let confirmed,tracking,pulse=0,eligible=false;
   const objective=g=>g.area==='maa' && g.chapter===1 && g.q===Q.HIRVI && g.open && g.seek===undefined;
   // A melt nobody saw is over when the player comes back.
   document.addEventListener('visibilitychange',()=>{ if(document.hidden) struck=null; });
@@ -259,7 +259,6 @@ const ElkTrail=(()=>{
     confirmed=struck=tracking=null;
     pulse=0;
     eligible=false;
-    waiting=null;
   }
   function accept(g,region,id) {
     const old=confirmed;
@@ -332,9 +331,6 @@ const ElkTrail=(()=>{
     const aimed=playing && !inspecting && !g.open && WorldLink.brush();
     pulse=aimed?(eligible?Math.max(0,pulse-dt):.72):0;
     eligible=aimed;
-    const near=playing && !inspecting && !g.open && !aimed && h.word<1 && !msgT && !Satchel.danger(h) &&
-      WorldLink.brush(false) && Land.passes.find(p=>Math.hypot((p.x+1)*CELL-h.x,mid(p.z)-h.z)<15);
-    waiting=near?{x:(near.x+1)*CELL,z:mid(near.z),k:h.word}:null;
     if(!objective(g) || !confirmed?.open || confirmed.game!==g || g.down ||
        g.foes.some(f=>f.kind==='hirvi' && f.awake)) {
       tracking=null;
@@ -353,5 +349,5 @@ const ElkTrail=(()=>{
     return guide(h,dt,paused,width);
   }
   return {routes,prints,art,show,shore,crust,bare,accept,reset,frame,guide,objective,
-    get pulse(){return pulse;},get waiting(){return waiting;},get elapsed(){return elapsed;}};
+    get pulse(){return pulse;},get elapsed(){return elapsed;}};
 })();
