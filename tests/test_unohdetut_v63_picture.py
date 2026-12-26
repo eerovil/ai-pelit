@@ -323,6 +323,19 @@ def test_t2_the_low_trees_before_the_elk_stand_in_the_middle_and_differ(wood):
         assert .75 <= k["wide"][0] < k["wide"][1] <= 1.2 and k["tops"][1] - k["tops"][0] > .1, got
 
 
+def test_t4_the_smoke_camp_has_logs_and_stones_under_its_flame(wood):
+    # It was an orange cone with four balls over it, floating in the snow.
+    got = wood.evaluate("""()=>{ view(20,-9); const out=[];
+      root56.traverse(o=>{ if(o.isMesh && !o.isInstancedMesh && o.position.x===mid(23) && o.position.z===mid(-10)) {
+        const p=o.geometry.attributes.position; let low=0,wide=0,top=0;
+        for(let i=0;i<p.count;i++) { const r=Math.hypot(p.getX(i),p.getZ(i)); if(p.getY(i)<.45 && r>.7) { low++; wide=Math.max(wide,r); } top=Math.max(top,p.getY(i)); }
+        out.push([low,wide,top]); } });
+      return out; }""")
+    assert len(got) == 1, got
+    low, wide, top = got[0]
+    assert low > 100 and .8 < wide < 1.6 and top > 4.5, got
+
+
 # ---- I: Ilpo's talk ----
 
 @SIZES

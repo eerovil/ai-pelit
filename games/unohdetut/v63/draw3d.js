@@ -229,7 +229,8 @@ window.THREE_LIB.then(T => {
           [cone,'#d33e37',.55,.8,0,.62,1.8,.62],[ball,'#ffd3a3',.55,1.64,0,.32,.36,.32]],
         rune:[[box,stone,0,1,0,1.4,2.6,.7],...[1,-1].map(d=>[box,'#88ffff',0,1.5,.38,.1,1.3,.1,0,0,d*.64])],
         loot:[[box,'#a75525',0,.35,0,1.3,.8,.8],...[1,-1].map(d=>[box,gold,.4*d,.4,0,.15,.86,.88])],
-        camp:[[cone,'#ff6426',0,.65,0,.65,2,.65],...[0,1,2,3].map(i=>[ball,'#b4a4a1',i*.3,2+i,0,.42+i*.14,.64,.53])],
+        // The same logs, stones and flame as a village fire, with a wisp that thins as it rises.
+        camp:[[GEO.F,'',0,0,0,1.2],[wild.blaze,'',0,.1,0,1.5],...[0,1,2,3].map(i=>[ball,'#c3c8d6',.32*i+.16*Math.sin(2*i),2.3+.85*i,.1*Math.cos(3*i),[.3,.4,.36,.24][i],.5,[.28,.36,.32,.2][i]])],
         rare:[[box,stone,0,4,-1,4.5,.8,1],...[-1,1].map(d=>[box,stone,1.7*d,2,-1,1,4,1])],
         light:[[cone,'#58eeff',0,1,0,.62,3,.62],[ball,'#fffcd4',0,3,0,.66,.66,.66]]
       };
