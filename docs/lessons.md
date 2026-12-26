@@ -4,9 +4,29 @@ What polishing one game taught, kept so the other games can be checked against i
 Eero's wish). General advice lives in [game-design.md](game-design.md) and
 [making-games.md](making-games.md); this list remembers **which other games may need the same**.
 
+## Keeping the guides up to date
+
+Before every game pull request is ready, ask what this work taught that the next agent should know,
+and write it where that agent will look, in the same pull request:
+
+| What you learned | Where it goes |
+|---|---|
+| Other games may need the same change | a row below |
+| What makes a game fun, clear or fair | [game-design.md](game-design.md) |
+| Controls, saves, layout, testing | [making-games.md](making-games.md) |
+| Only a real phone showed it | "Phone gotchas" in making-games.md |
+| 3D, sound, rooms, scores, pull requests | that subject's file in [agents/](agents/) |
+
+- **Correct before you add.** A line that proved wrong or out of date is changed or removed. A line
+  that already says it gets your game's name, not a twin.
+- **When Eero had to say something a guide already says,** the line was missed or unclear: make it
+  clearer or move it up, rather than adding another.
+- **Nothing new is a fine answer.** Say so in the `Guides:` line with the reason; do not invent a
+  lesson. Keep each one to a sentence or two.
+
 ## Adding a row
 
-Add one in the same pull request when Eero asked for a change, in the issue or while trying a
+Add one when Eero asked for a change, in the issue or while trying a
 draft, and another game could have the same fault or gain from the same idea. Not for a bug only
 that game can have. If a row already says it, add your game to that row instead.
 

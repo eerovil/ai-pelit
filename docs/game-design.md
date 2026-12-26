@@ -170,10 +170,9 @@ sure of, and ask the owner to try that. Astra can judge a film
 
 ## Keep this alive
 
-When Eero polishes a game, write down what it taught in [lessons.md](lessons.md), in the same pull
-request. That page says how, and how the other games are checked later. A lesson that holds for any
-game also becomes a line here, with the game and version, or replaces the general point it proves or
-disproves. Keep this file short enough to read whole.
+Before each game pull request is ready, update the guides as [lessons.md](lessons.md) says. A lesson
+about what is fun becomes a line here, with the game and version, or replaces the general point it
+proves or disproves. Keep this file short enough to read whole.
 
 ## Sources
 

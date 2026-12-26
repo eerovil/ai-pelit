@@ -14,8 +14,7 @@ it here only when every task needs it, in a line or two, and take something out 
 ## Read first
 
 - A new game, or a change to how one plays: [docs/game-design.md](docs/game-design.md), what makes
-  it good. What Eero's polish teaches for other games too: a row in
-  [docs/lessons.md](docs/lessons.md), same pull request (#1044).
+  it good.
 - A new game or version: [docs/making-games.md](docs/making-games.md), how to build it (controls,
   saves, tests, a film for Astra). A new phone surprise: a line in its "Phone gotchas" (#181).
 - A new game, a new version or a "Palautteet" issue: [docs/agents/requests.md](docs/agents/requests.md).
@@ -115,6 +114,8 @@ run. Read [docs/agents/sound.md](docs/agents/sound.md) first.
 The short list; every step, and what to do when one fails, is in
 [docs/agents/pull-requests.md](docs/agents/pull-requests.md).
 
+- Update the guides with what this work taught, and end the pull request's text with a `Guides:` line:
+  what you updated, or why nothing. How: [docs/lessons.md](docs/lessons.md) (#1044, Eero's wish).
 - You pick the tests that show your change works and breaks nothing near it, and run them here
   (eerovil/agentdeck#6204): named test files, never the full suite or the whole `--changed-since`
   selection. GitHub CI runs no browser tests, so yours are the only ones before the merge. A game's
