@@ -36,8 +36,9 @@
   body.land #cardText{max-width:560px}
   body.land #talk div{min-height:92px}
   #talk.opening{pointer-events:none}
+  #talk.early{visibility:hidden}
   /* A quick first connection needs no notice. */
-  #network.first{animation:late .01s .4s both}
+  #network.first,body:has(#network.first:not([hidden])) #ai-pelit-kulma{animation:late .01s .4s both!important}
   @keyframes late{from{visibility:hidden}to{visibility:visible}}
   #network{background:#10182be6;text-align:center;justify-content:center;font-size:19px;line-height:1.55}
   body #card.storyNight{justify-content:flex-end;background:linear-gradient(#07143744,#0b102344 45%,#060c1afa 82%),#07133588;transition:background-color .65s}

@@ -56,7 +56,7 @@ const Stage=(()=>{
       });
     }
     // Lyyli's first line is about the smithy, so the whole way there is in the picture.
-    return {...best,id,actor,side:best.hx<best.x?-1:1,wide:id==='lyyli' && g.chapter===1 && !g.q};
+    return {...best,id,actor,side:best.hx<best.x?-1:1,wide:id==='lyyli' && (g.chapter||1)===1 && !g.q};
   }
 
   // The open part of the picture is what the words leave above them.
@@ -84,22 +84,30 @@ const Stage=(()=>{
     pair.beat+=dt;
   }
   const walks=()=>!!stick && Math.hypot(stick.x-stick.x0,stick.y-stick.y0)>.18*STICK;
-  function begin() { opening='waiting'; patience=3; hold=0; cast=null; k=0; }
+  // The words are laid out unseen while the world answers, so that the picture
+  // already stands where it will be when they show.
+  function begin() {
+    opening='waiting'; patience=3; hold=0; cast=null; k=0;
+    $('who').textContent=AREAS.kyla.name; $('words').textContent=INTRO[0];
+    $('routes').hidden=true; $('speech').hidden=false;
+    $('talk').classList.add('opening','early'); $('talk').hidden=false;
+  }
   function leave() {
-    if(opening==='shown') { $('talk').hidden=true; $('talk').classList.remove('opening'); }
+    if(opening && mode!=='talk') $('talk').hidden=true;
+    $('talk').classList.remove('opening','early');
     opening=''; touch=null;
   }
   // A new hero first reads what happened. Walking leaves it at once, a tap goes on.
   function introduce(g,h,people,dt) {
     if(opening==='waiting') {
-      if(!WorldLink.ready || mode==='play' && !stick && !calm(h) && (patience-=dt)>0) return;
-      if(mode!=='play' || !calm(h) || g.chapter!==1 || g.q || stick) return leave();
-      cast=arrange(g,h,people,'lyyli');
+      const early=mode==='play' && (!WorldLink.ready || !stick && !calm(h) && (patience-=dt)>0);
+      if(!early && (mode!=='play' || !calm(h) || g.chapter!==1 || g.q || stick)) return leave();
+      // The world's answer may move the village on the map.
+      if(!early || cast?.area!==g.area) cast=arrange(g,h,people,'lyyli');
+      if(cast) { cast.area=g.area; k=1; }
+      if(early) return;
       if(!cast) return leave();
-      opening='shown'; k=1;
-      $('who').textContent=AREAS.kyla.name; $('words').textContent=INTRO[0];
-      $('routes').hidden=true; $('speech').hidden=false;
-      $('talk').classList.add('opening'); $('talk').hidden=false;
+      opening='shown'; $('talk').classList.remove('early');
     }
     Arrival.known();
     if(mode!=='play' || !calm(h) || walks()) leave();
@@ -123,13 +131,13 @@ const Stage=(()=>{
 
   function frame(g,h,dt,people,fov) {
     if(opening) introduce(g,h,people,dt);
-    const safe=calm(h), shot=IlpoScene.shot;
+    const safe=calm(h) || opening==='waiting' && !game.down && !foeClose(), shot=IlpoScene.shot;
     if(!safe) { cast=pair=null; k=hold=0; }
     if(walks()) hold=0;
     hold=mode==='play'?Math.max(0,hold-dt):0;
     if(safe && mode==='talk' && cast?.id!==talkTo) { cast=arrange(g,h,people,talkTo); k=0; }
     speech(dt);
-    const wanted=!!cast && (mode==='talk' || opening==='shown' || hold>0 || shot>=0);
+    const wanted=!!cast && (mode==='talk' || !!opening || hold>0 || shot>=0);
     k=clamp(k+(wanted?dt/.4:-dt/.3),0,1);
     if(!k && !wanted) cast=null;
     if(safe && shot>=0 && shot<3) {

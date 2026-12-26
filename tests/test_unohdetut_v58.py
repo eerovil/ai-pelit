@@ -3248,7 +3248,7 @@ def test_hiljala_smoke_and_confirmed_contacts(page):
       const cold=draw(100);
       game.q=Q.ILPO;
       const warm=draw(500);
-      if(cold.chimneys!==3 || warm.chimneys!==4 || cold.plume===warm.plume) return false;
+      if(cold.chimneys!==2 || warm.chimneys!==4 || cold.plume===warm.plume) return false;
       const h=game.heroes[0], f=newFoe('susi',h.x,h.z-2,1);
       f.life='wolf';
       game.foes=[f,{...f,life:'other',x:h.x+2}];
@@ -7190,6 +7190,75 @@ def test_v58_the_line_comes_first_then_lyyli_and_the_smithy(site, context, width
     # Neither the line nor the village's name comes again while the hero looks around.
     assert p.evaluate("""()=>{ let n=0; for(let i=0;i<20*30;i++) { step(2,{mx:i%60<30?.5:-.5}); if(i%6===0 && words58().includes('Hiljala')) n++; } return n; }""") == 0
     assert p.is_hidden('#caption') and not p.errors
+
+
+@SIZES55
+def test_v58_the_opening_is_one_picture_from_the_first(site, context, width, height):
+    p = open_game(site, context, size={"width": width, "height": height}, simulate=False)
+    delayed_world(p, 200)
+    p.evaluate("()=>{ const f=Stage.frame; window.last58=null; Stage.frame=(...a)=>last58=f(...a); }")
+    p.click('#go')
+    p.wait_for_function('!!window.player')
+    got = p.evaluate("""()=>{
+      const seen=[], chip=[], areas=new Set();
+      for(let i=0;i<300 && (Stage.opening!=='shown' || seen.length<60);i++) {
+        network(); if(WorldLink.ready) WorldLink.tick({},1/60);
+        IlpoScene.frame(1/60); G3D.draw(game,1/60,performance.now()); hud(1/60,true);
+        if(!last58) throw Error('usual view at '+i);
+        areas.add(game.area);
+        const [u,v]=game.area==='maa'?Land.origins.kyla:[0,0], at=(x,y,z)=>G3D.project(x+u*CELL,y,z+v*CELL);
+        const o=AREAS.kyla.houses.find(o=>o.id==='koti');
+        seen.push([...at((o.x+1.5)*CELL,0,(o.z+3)*CELL),...G3D.project(last58.x,0,last58.z)]);
+        const back=getComputedStyle(document.getElementById('ai-pelit-kulma'));
+        if(back.display!=='none' && back.visibility==='visible') chip.push(i);
+        if((getComputedStyle($('talk')).visibility==='visible' && !$('talk').hidden)!==(Stage.opening==='shown')) throw Error('words at '+i);
+      }
+      return {jump:Math.max(...seen.map(s=>Math.max(...s.map((a,i)=>Math.abs(a-seen[0][i]))))),chip,areas:areas.size,opening:Stage.opening};
+    }""")
+    assert got["opening"] == 'shown' and got["jump"] < 2 and not got["chip"], got
+    # Both the phone's own first pictures and the world's were measured.
+    assert got["areas"] == 2, got
+    p.wait_for_function("!$('network').classList.contains('first')")
+    assert not p.errors
+
+
+def test_v58_the_back_button_stays_when_the_world_does_not_answer(site, context):
+    p = open_game(site, context, simulate=False)
+    p.evaluate("window.WebSocket=class{constructor(){this.readyState=0} close(){}};0")
+    p.click('#go')
+    p.wait_for_function("getComputedStyle(document.getElementById('ai-pelit-kulma')).visibility==='visible' && getComputedStyle($('network')).visibility==='visible'", timeout=3000)
+    assert p.evaluate("getComputedStyle(document.getElementById('ai-pelit-kulma')).display") != 'none'
+
+
+@pytest.mark.parametrize("place", [(-1.2,0),(1.2,0),(0,1.2),(-.8,.9)])
+def test_v58_the_lowered_sword_never_meets_the_head(page, place):
+    start(page)
+    page.evaluate(SETUP55)
+    page.evaluate(STAGE58)
+    got = page.evaluate("""async([dx,dz])=>{
+      const T=await THREE_LIB;
+      put(5.5*CELL+dx,6.5*CELL+dz,{save:{sword:false},step:Q.MIEKKA}); run(2); startTalk('paja'); run(40);
+      let stage=hero58; while(stage.parent) stage=stage.parent;
+      let name; stage.traverseVisible(o=>{ if(o.material?.map?.image?.height===64 && o.material.map.image.name===IlpoScene.playerName()) name=o; });
+      const found=name.parent, blade=found.children.find(o=>o!==name), points=blade.geometry.index?blade.geometry.toNonIndexed():blade.geometry, head=hero58.userData.joints.head;
+      let steps=0,near=9;
+      const look=()=>{
+        const box=new T.Box3();
+        head.traverseVisible(o=>{ if(o.isMesh) box.expandByObject(o,true); });
+        const p=points.attributes.position, v=new T.Vector3(); blade.updateWorldMatrix(true,false);
+        for(let i=0;i+2<p.count;i+=3) for(const [a,b] of [[0,1],[1,2],[2,0]]) for(let k=0;k<1;k+=.1) {
+          v.fromBufferAttribute(p,i+a).lerp(new T.Vector3().fromBufferAttribute(p,i+b),k).applyMatrix4(blade.matrixWorld);
+          near=Math.min(near,box.distanceToPoint(v));
+        }
+      };
+      WorldLink.finish=()=>{}; look(); const held=near; near=9;
+      while(mode==='talk') { lineT=-1e4; $('talk').dispatchEvent(new PointerEvent('pointerup')); }
+      const back=[];
+      for(let i=0;i<40 && IlpoScene.handing;i++) { run(1,1/60); if(!found.visible) break; steps++; near=9; look(); back.push(+near.toFixed(2)); }
+      return {held,steps,near:Math.min(...back),back};
+    }""", place)
+    assert got["steps"] >= 12 and got["near"] > .02, got
+    assert not page.errors
 
 
 def test_v58_walking_leaves_the_opening_at_once(site, context):

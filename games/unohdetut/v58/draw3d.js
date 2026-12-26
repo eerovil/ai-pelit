@@ -320,7 +320,7 @@ window.THREE_LIB.then(T => {
     // The ground: its colours sit in the corners, so nothing lies on top of it to flicker.
     const K = 3, M2 = block?0:4, geo = new T.PlaneGeometry((nx + M2 * 2) * CELL, (nz + M2 * 2) * CELL, (nx + M2 * 2) * K, (nz + M2 * 2) * K);
     geo.rotateX(-Math.PI / 2); geo.translate((x0+nx/2)*CELL,0,(z0+nz/2)*CELL);
-    const p = geo.attributes.position, col = new Float32Array(p.count * 3), C = new T.Color(), snow = new T.Color(area.cave?'#b1786e':area.chapter?'#96cacc':L.snow), path = new T.Color(area.cave?'#fbad7c':L.path), ice = new T.Color(area.chapter?'#175678':'#6fa3c7'), moss = new T.Color('#4f6354');
+    const p = geo.attributes.position, col = new Float32Array(p.count * 3), C = new T.Color(), snow = new T.Color(area.cave?'#b1786e':area.chapter?'#96cacc':L.snow), path = new T.Color(area.cave?'#fbad7c':id==='kyla'?LOOK.metsa.path:L.path), ice = new T.Color(area.chapter?'#175678':'#6fa3c7'), moss = new T.Color('#4f6354');
     // Four jittered samples per vertex reach at most one tile outside the block.
     // Read each tile once and parse its region's colours once, including at seams.
     const stride=nx+3, tiles=[], zones=[], palettes=new Map();
@@ -391,7 +391,8 @@ window.THREE_LIB.then(T => {
       }
       const trailMix=seam && !b && !frozen ?
         (1-bog)*a/4*(.84+.13*(n-.5))+bog*ease(raw/4)*(.79+.08*n) :
-        packed ? a/4*(0.84+.13*(n-.5)) :
+        // The village a new hero sees before the world answers looks the same after it.
+        packed || id==='kyla' ? a/4*(0.84+.13*(n-.5)) :
         woodland ? ease(a/4)*(.79+.08*n) : a/4*(.65+n*.35);
       C.copy(snow).lerp(path,trailMix).lerp(palette?.pond?pond:ice, b / 4).lerp(moss, t / 4 * 0.45).multiplyScalar(0.93 + n * 0.09);
       if(palette?.woodland && !a && !b) {
@@ -590,6 +591,8 @@ window.THREE_LIB.then(T => {
   }
 
   // All four chimneys share one transparent draw, including on the slow phone.
+  // Lyyli says no smoke rises, so the house nearest to that line has none either
+  // until the smithy's own fire burns.
   const smoke=new T.InstancedMesh(peb,
     new T.MeshBasicMaterial({color:'#8994a9',transparent:true,opacity:.32,depthWrite:false}),24);
   smoke.frustumCulled=false;
@@ -597,7 +600,7 @@ window.THREE_LIB.then(T => {
   function chimneys(g,t) {
     smoke.count=0;
     if(g.area==='kyla' || g.area==='maa') for(const home of AREAS.kyla.houses) {
-      if(home.id==='paja' && villageStep(g)<Q.ILPO || home.id==='onni' && villageStep(g)>=Q.LOPPU) continue;
+      if((home.id==='paja' || home.id==='koti') && villageStep(g)<Q.ILPO || home.id==='onni' && villageStep(g)>=Q.LOPPU) continue;
       const c=chunks.get(g.area==='maa'?Land.block(home.x,home.z):g.area);
       if(!c?.panes[home.id] || c.block?.missing) continue;
       const x=(home.x+1.5)*CELL+1.5,z=(home.z+1.5)*CELL-1;
@@ -751,8 +754,18 @@ window.THREE_LIB.then(T => {
     if(!k) return;
     sword.updateWorldMatrix(true,false); sword.matrixWorld.decompose(P,R,Z);
     // The held-up blade lies along x, the carried one along y.
-    R.multiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0,0,1),Math.PI/2));
-    found.position.lerp(P,k); found.quaternion.slerp(R,k); found.scale.setScalar(1-.35*k);
+    R.multiply(new T.Quaternion().setFromAxisAngle(Z.set(0,0,1),Math.PI/2));
+    // The grip leads: over the head to the hand's side with the point up, then
+    // down along the side. The blade never crosses the face.
+    const to=P.clone().add(Z.set(-.04,0,0).applyQuaternion(R));
+    const grip=Z.set(-.38,0,0).applyQuaternion(found.quaternion).add(found.position).clone();
+    const side=new T.Vector3(to.x-hero.position.x,0,to.z-hero.position.z).normalize().multiplyScalar(.95).add(hero.position).setY(1.75);
+    const up=ease(clamp(k/.5,0,1)), down=ease(clamp((k-.5)/.5,0,1));
+    grip.lerp(side,up); grip.y+=.45*Math.sin(Math.PI*up);
+    grip.lerp(to,down);
+    found.quaternion.slerp(new T.Quaternion().setFromAxisAngle(Z.set(0,0,1),Math.PI/2),up).slerp(R,down);
+    found.scale.setScalar(1-.3*Math.min(1,1.6*up));
+    found.position.copy(grip).sub(Z.set(-.38*found.scale.x,0,0).applyQuaternion(found.quaternion));
   }
   // Bake one shared mesh per draw step, including the arrow and string.
   // Five archers still cost five weapon draws on the phone.
