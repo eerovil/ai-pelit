@@ -194,15 +194,25 @@ pointer comes back for every menu, and after Esc (Eero's choice).
 
 ### Having Astra watch a film of the game
 
-GPT-6.3 Astra can watch a recording and find faults we have stopped seeing. Run it in a folder with only the film: `timeout 580 codex exec -m gpt-6.3-astra -s workspace-write -C <folder> --skip-git-repo-check --ephemeral -o out.md - < prompt.txt`. It takes the frames out itself.
+GPT-6.3 Astra can watch and hear a recording and find faults we have stopped seeing. One command films any game's newest version with its sound and asks (it spends the owner's Codex quota):
 
-Unohdetut has its scenes ready: `python3 scripts/unohdetut_film.py <version> [walk elk wolves ice talk …]` films them
-to `/var/mnt/ssd/tmp/unohdetut-film/`, `whole` plays the first chapter, `--stills 5.9,6` saves single pictures.
+    python3 scripts/playtest.py film <slug>          # film it, then look at the .jpg it names: did the script really play?
+    python3 scripts/playtest.py film <slug> --ask    # film it and ask; report.md has the answers
+    python3 scripts/playtest.py ask phone.mp4 --game <slug>   # a film you already have, such as a phone recording of a real player
+
+Queue a run that asks with `agentdeck job submit`: a background command dies with the chat's session, and Astra's answers with it (#1036).
+
+Without a play script it presses start and wanders about, which shows looks but hardly the game. Write `scripts/plays/<slug>.py` for a real round, a function for each scene (Kameleontti's is the example); the script's docstring lists what it can do. Nobody on such a film plays like a person: for ease of use and excitement, a recording of a real player tells more.
+
+Astra answers in runs that do not see each other: everything odd in each 15 s, its own ideas with no topics given, and a stand on each area (looks, level design, ease of use, clarity, smoothness, feel, excitement, sound). Add your own with `--question`, and what it cannot see (who plays, what is settled) with `--facts`. If you write a prompt of your own:
 
 - **Ask an open question first, in a run of its own:** "Step through every frame in order and tell me everything that looks odd, wrong, distracting or pointless, scenery and screen edges included. No limit on the number of findings." No list of topics, no word limit, no "top five", no hint of what you suspect.
 - **Give it short clips at full rate (10 to 20 s), ordinary walking included.** At one frame a second it cannot see things pop, flatten or flicker.
-- **Ask about design, ranking or a comparison of versions in a second run**, with the facts it cannot see (who plays, what is settled, what the player script does). Argue back once; its first list is not the plan.
-- Check its claims against the code and the film before you file them, and send no names, accounts or player feedback.
+- **Ask about design, ranking or a comparison of versions in another run**, with the facts it cannot see (who plays, what is settled, what the player script does). Argue back once; its first list is not the plan.
+- **Say what the film cannot show**: that a script plays, where your own cuts are, what is off without a network. Kameleontti's first run (#1036) blamed the game for a cut, and for a missing sound only the script had skipped; told so, the next run did not. A play script presses the game's own buttons, or their sound and effect are not on the film.
+- Check its claims against the code and the film before you file them (sounds most of all: it named five of six test sounds right), and send no names, accounts or player feedback.
+
+Unohdetut has a film script of its own, with its scenes and a whole chapter: `python3 scripts/unohdetut_film.py <version> [walk elk wolves ice talk …]` films to `/var/mnt/ssd/tmp/unohdetut-film/`, `whole` plays the first chapter, `--stills 5.9,6` saves single pictures. Give its films to `playtest.py ask`.
 
 Why: for Unohdetut v39 to v43 every prompt named its topics and limited the answer, and walking was seen at one frame a second in the last one. Trees that flattened and branches that popped up at the screen edges went unmentioned until the owner saw them. The open question found both at once.
 
