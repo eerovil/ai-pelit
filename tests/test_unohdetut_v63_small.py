@@ -18,6 +18,9 @@ SEE = """()=>{
 @pytest.fixture
 def village(page):  # noqa: F811
     start(page)
+    # The world calls a place dangerous until the phone has told it what ground is there, and the talk
+    # button waits a moment after danger. Held before that, the game stays in that moment (#1017).
+    page.wait_for_function("offer === 'lyyli'")
     page.evaluate(SETUP55)
     page.evaluate(STAGE58)
     page.evaluate(SEE)
