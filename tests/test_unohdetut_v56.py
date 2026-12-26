@@ -4829,13 +4829,14 @@ def test_v51_clear_forest(page):
       const draw=dt=>G3D.draw(game,dt,performance.now());
       draw(1/60);
       while(scene.parent) scene=scene.parent;
-      let tree,index;
+      let tree,index,tx,tz;
       scene.traverseVisible(o=>o.userData.crowns?.forEach(([a,b],i)=>{
-        if(a===x && b===z) {tree=o;index=i;}
+        // The tree of this cell, wherever in it the tree stands.
+        if(Math.floor(a/CELL)===6 && Math.floor(b/CELL)===-6) {tree=o;index=i;tx=a;tz=b;}
       }));
       const opacity=()=>tree.instanceColor.array[index*3];
       const pair=scene.children.filter(o=>o.visible && o.geometry===tree.geometry &&
-        !o.isInstancedMesh && o.matrixWorld.elements[12]===x && o.matrixWorld.elements[14]===z);
+        !o.isInstancedMesh && o.matrixWorld.elements[12]===tx && o.matrixWorld.elements[14]===tz);
       if(pair.length!==2 || !pair.some(o=>o.material.transparent &&
         !o.material.depthWrite && o.material.opacity===opacity()) ||
         !pair.some(o=>o.material.depthWrite && !o.material.colorWrite)) throw Error('missing even blend');
@@ -4854,8 +4855,8 @@ def test_v51_clear_forest(page):
       h.x=x; draw(1/60);
       if(!(opacity()<halfway && halfway-opacity()<.2)) throw Error('snapped on re-entry');
       h.x+=5; draw(.1); draw(.1);
-      if(opacity()!==1 || pair.some(o=>o.visible && o.matrixWorld.elements[12]===x &&
-          o.matrixWorld.elements[14]===z)) throw Error('did not restore');
+      if(opacity()!==1 || pair.some(o=>o.visible && o.matrixWorld.elements[12]===tx &&
+          o.matrixWorld.elements[14]===tz)) throw Error('did not restore');
     }""")
 
 
@@ -4903,7 +4904,8 @@ def test_v51_reading_protects_rune(page):
       window.HOLD=true;
       const a=SPOTS.find(s=>s.id==='kivi'),s=Land.point({...a,x:a.x*CELL,z:a.z*CELL});
       Object.assign(game,{sword:true,fire:true,others:[],foes:[]});
-      Object.assign(game.heroes[0],{x:s.x-1,z:s.z-1.6});
+      // From here a tree stands before the rune.
+      Object.assign(game.heroes[0],{x:s.x+2,z:s.z});
       game.generation++;
       const draw=()=>{G3D.draw(game,.03,performance.now()); return G3D.motion().winter.faded};
       talkTo='kivi'; mode='play';
