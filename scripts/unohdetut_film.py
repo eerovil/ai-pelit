@@ -9,7 +9,7 @@
     python3 scripts/unohdetut_film.py 61 elk --checkout ../old --stills 5.9,6
 
 Without scene names it films all of them but `whole`, the first chapter from the shelf to the
-morning by touch, which takes about two minutes. The films go to `--out` as
+morning by touch, at 10 pictures a second, in about two minutes. The films go to `--out` as
 <scene>-v<version>-<size>.mp4. `--stills` saves pictures of those seconds instead. An older
 version is filmed from a checkout that still has its folder and its tests (`--checkout`).
 
@@ -248,6 +248,8 @@ def main():
     checkout, out = args.checkout.resolve(), args.out.resolve()
     if out.is_relative_to("/tmp"):
         ap.error("/tmp is in memory: give --out a folder on the disk")
+    if not (checkout / f"tests/test_unohdetut_v{args.version}.py").exists():
+        ap.error(f"{checkout} has no version {args.version}: give --checkout one that still has it")
     (out / "tmp").mkdir(parents=True, exist_ok=True)
     os.environ["TMPDIR"] = str(out / "tmp")  # the browser's profile too
     subprocess.run([sys.executable, checkout / "scripts/build.py"], check=True, stdout=subprocess.DEVNULL)
