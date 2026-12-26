@@ -362,7 +362,7 @@ function Woods(T, GEO, join, {box,ball,cone,rod,peb}, hash) {
     delete spots.prints;
     const animal=wildlife.plan(spots,box,k=>top(GEO[k]));
     if(!animal) return {geo:join(parts),boxes:[box]};
-    parts.push(...animal.prints.map(p=>[wildlife.flat,'#8f9fc0',...p]),...wildlife.parts(animal));
+    parts.push(...animal.prints.map(p=>[wildlife.flat,'#9fb1d2',...p]),...wildlife.parts(animal));
     const geo=join(parts);
     animal.from=geo.attributes.position.count-wildlife.parts(animal).reduce((n,[g])=>n+g.attributes.position.count,0);
     return {geo,boxes:[box],animal};

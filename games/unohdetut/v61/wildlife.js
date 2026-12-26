@@ -4,7 +4,7 @@
 // footprints of its piece of forest, so it adds no drawing. It starts hidden inside a tree and
 // goes on until it is inside another one or out of the picture.
 function Wildlife(T, join, peb, hash) {
-  const bit=new T.OctahedronGeometry(1), flat=new T.PlaneGeometry(1,1).rotateX(-Math.PI/2);
+  const bit=new T.OctahedronGeometry(1), flat=new T.PlaneGeometry(1,1).rotateX(-Math.PI/2).rotateY(Math.PI/4);
   // Both look towards +z. Their brown and blue-grey are no colour of an enemy or a warning.
   const HARE=join([[peb,'#8f7460',0,.24,0,.15,.16,.27,-.1],[peb,'#a08470',0,.4,.26,.1,.1,.13],[bit,'#7f6553',.09,.17,-.17,.09,.15,.15],[bit,'#7f6553',-.09,.17,-.17,.09,.15,.15],
     [bit,'#f2f6fb',0,.3,-.29,.07],...[-1,1].map(d=>[bit,'#6d5648',d*.055,.58,.17,.035,.17,.05,-.45,0,d*-.12])]);
@@ -43,8 +43,10 @@ function Wildlife(T, join, peb, hash) {
       if(d<5 || d>13 || !open(a,b,inside,things)) continue;
       // The tracks come from the far tree and end where the hare rests.
       const prints=[],dx=(a.x-b.x)/d,dz=(a.z-b.z)/d,turn=Math.atan2(dx,dz);
-      for(let s=1.5;s<d-1.1;s+=1.05) for(const [u,v,w] of [[-.13,.2,.13],[.13,.2,.13],[.02,-.12,.09],[-.03,-.34,.09]])
-        prints.push([b.x+dx*(s+v)+dz*u,.016,b.z+dz*(s+v)-dx*u,w,1,w*2,0,turn,0]);
+      for(let s=1.5;s<d-1.1;s+=.95+.4*hash(s,d)) for(const [u,v,w] of [[-.13,.2,.13],[.13,.24,.13],[.03,-.12,.09],[-.04,-.36,.09]]) {
+        const side=u+.16*(hash(d,s)-.5);
+        prints.push([b.x+dx*(s+v)+dz*side,.016,b.z+dz*(s+v)-dx*side,w,1,w*2,0,turn,0]);
+      }
       return {kind:'hare',a,b,d,prints};
     }
     const a=trees.find(t=>[[0,1],[1,0],[-1,0]].some(([u,v])=>'.,'.includes(tile(t.x+u*CELL,t.z+.75+v*CELL))));
