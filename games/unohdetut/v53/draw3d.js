@@ -901,7 +901,7 @@ window.THREE_LIB.then(T => {
     // The staff cancels arm rotation, so smooth its own tilt between snapshots.
     const rate=recovering?11:20;
     m.thrust+=clamp(thrust-m.thrust,-rate*dt,rate*dt);
-    let pitch=.14*run+.022*breath, yaw=-.25*stride, tilt=0;
+    let pitch=.14*run+.022*breath, yaw=-(kind===1 && !cast && !h.dodge?Math.PI/30:.25)*stride, tilt=0;
     let right=.62*stride, left=-.65*stride, rz=.12, lz=-.12;
     let elbow=-.42-.35*run, free=-.35-.35*run, brace=0;
     if(kind===2){
@@ -919,7 +919,8 @@ window.THREE_LIB.then(T => {
     } else if(attack){
       const over=h.combo===2, sweep=(h.combo===1?-1:1)*(2*cut-1);
       const wind=1-ease(age/.07), finish=ease((age-.13)/.07);
-      yaw+=(h.combo===1?-1:1)*(.18*wind-.21*finish)*attack;
+      const drive=ease((age-.045)/.09);
+      yaw+=(h.combo===1?-1:1)*(.32*wind-.39*drive+.12*finish)*attack;
       pitch+=.13*finish*attack;
       right+=((over?-2.8+2.35*cut:-1.35)-right)*attack;
       rz+=((over?-.18:-sweep*1.04)-rz)*attack;
@@ -1086,6 +1087,8 @@ window.THREE_LIB.then(T => {
     ...[-1,1].flatMap(d=>[[ball,'#ffb854',d*.25,1.86,.55,.09],
       ...Array.from({length:6},(_,i)=>[cone,i%2?'#23686d':'#1f163c',d*(.66+i*.23),1.48+i*.13,-i*.18,.36,2.25-i*.12,.34,0,0,-d*.48])])]);
   const LEG = { susi: join([[box, '#4a5464', 0, -0.25, 0, 0.13, 0.5, 0.15]]), hirvi: join([[rod, '#4a382c', 0, -0.75, 0, 0.17, 1.6, 0.17], [box, '#2b1f18', 0, -1.5, 0.05, 0.34, 0.2, 0.4]]) };
+  const thigh=join([[rod,'#4a382c',0,-.36,0,.17,.82,.17]]);
+  const shin=join([[rod,'#4a382c',0,-.36,0,.17,.82,.17],[box,'#2b1f18',0,-.72,.05,.34,.2,.4]]);
   const LEGS = { susi: [[-0.15, 0.5, 0.35], [0.15, 0.5, 0.35], [-0.15, 0.5, -0.4], [0.15, 0.5, -0.4]], hirvi: [[-0.45, 1.6, 0.8], [0.45, 1.6, 0.8], [-0.45, 1.6, -1], [0.45, 1.6, -1]] };
   const beasts = new Map();
   function beast(f) {
@@ -1102,7 +1105,18 @@ window.THREE_LIB.then(T => {
       const neck=b.userData.neck=shade(new T.Mesh(head.neck,solid));
       neck.position.set(0,head.y,head.z); b.userData.body.add(neck);
     }
-    b.userData.legs = (LEGS[gait] || []).map(([x, y, z]) => { const l = new T.Mesh(LEG[gait], solid); l.position.set(x, y, z); l.castShadow = true; b.add(l); return l; });
+    b.userData.legs = (LEGS[gait] || []).map(([x,y,z],i)=>{
+      const front=f.kind==='hirvi' && i<2;
+      const l=shade(new T.Mesh(front?thigh:LEG[gait],solid));
+      if(front) {
+        const lower=l.userData.knee=shade(new T.Mesh(shin,solid));
+        lower.position.y=-.78;
+        l.add(lower);
+      }
+      l.position.set(x,y,z);
+      if(f.kind==='hirvi') l.userData.rest=l.position.clone();
+      b.add(l); return l;
+    });
     if(wings[f.kind]) b.userData.wings=wings[f.kind].map(geo=>{
       const wing=new T.Mesh(geo,solid);
       wing.position.y=.84;
@@ -1115,7 +1129,9 @@ window.THREE_LIB.then(T => {
   }
   function drawBeast(f, t, dt) {
     const b = beast(f), u = b.userData, gone = Math.hypot(f.x - u.x, f.z - u.z);
-    u.walk += Math.min(1, gone) * (KIND[f.kind].boss ? 1.6 : 4); u.x = f.x; u.z = f.z;
+    const jump=gone>=4, distance=jump || u.flight?0:gone;
+    if(jump) {u.walk=u.bound=u.pace=0; u.launched=u.gallop=false;}
+    u.walk += Math.min(1, distance) * (KIND[f.kind].boss ? 1.6 : 4); u.x = f.x; u.z = f.z;
     b.scale.setScalar(f.kind==='velka'?1.6:f.kind==='salpa'?2:f.kind==='louhi'?2.35:f.kind==='valkosiipi'||f.giant?1.45:1);
     b.position.set(f.x, f.kind === 'halla' ? 0.25 + Math.sin(t * 3 + f.x0) * 0.12 : 0, f.z);
     const directed=(f.st==='wind' || f.st==='act') && (f.dx || f.dz);
@@ -1146,33 +1162,42 @@ window.THREE_LIB.then(T => {
         wing.rotation.y=side*(queen?.14:wind*.95);
       });
     }
-    const crash=elk && stun?1-ease((2.4-f.t)/.26):0;
-    const dazed=elk && stun?ease(f.t/.2):0;
-    const gallop=u.neck && act;
-    if(gallop) u.bound=(u.bound||0)+Math.min(gone,dt*16)*(elk?1.13:2.08);
-    else u.bound=0;
+    const remaining=elk && stun?FightView.remaining(f):0;
+    const crash=elk && stun?1-ease((2.4-remaining)/.26):0;
+    const dazed=elk && stun?ease(remaining/.2):0;
+    const spring=f.kind==='susi' && !u.flight;
+    if(!spring || !['act','rest'].includes(f.st)) u.launched=false;
+    if(spring && act && !jump) u.launched=true;
+    const land=u.launched && f.st==='rest'?ease((f.t-.63)/.27):0;
+    const gallop=u.neck && act && !u.flight;
+    if(gallop && elk && f.lane) u.bound=-Math.hypot(f.lane.x-f.x,f.lane.z-f.z)*1.13;
+    else if(gallop && spring && !u.gallop) u.bound=Math.max(0,leapTime(f)-f.t)*11*2.08;
+    u.gallop=gallop;
+    if(!gallop) u.bound=0;
+    else if(!elk || !f.lane) u.bound=(u.bound||0)+Math.min(distance,dt*16)*(elk?1.13:2.08);
     const drive=gallop?Math.sin(u.bound):0;
     const recoilPose=wolf && u.contact?1-ease(u.contact.age/.21):0;
     // Bodies without a separate neck telegraph the attack with the whole torso.
     const rigid=wolf && !u.neck;
-    const rock=elk && stun?.34*dazed+.23*crash:stun?.25+.05*beat:gallop?(elk?.09:-.11)+.16*drive:act?(wolf?-.32:.18):
+    const rock=elk && stun?.34*dazed+.12*crash:stun?.25+.05*beat:gallop?(elk?.09:-.11)+.16*drive:act?(wolf?-.32:.18):
       (rigid?.37:wolf?.18:elk?-.04:-.21)*wind+.025*beat;
     if(elk) {
       winter.glance(f,u.body,crash);
       u.body.rotation.z+=(.14*dazed*Math.sin(t*5)+.055*Math.sin(u.walk)*(u.pace||0)-u.body.rotation.z)*mix;
       // The trunk recoils over the feet. Keep the root at the collision point.
-      u.body.position.z=stun?-.53*Math.sin(Math.PI*clamp((2.4-f.t)/.32,0,1)):0;
+      u.body.position.z=stun?-.53*Math.sin(Math.PI*clamp((2.4-remaining)/.32,0,1)):0;
     }
     if(wolf) u.body.position.z+=(-.38*wind-.25*recoilPose-u.body.position.z)*mix;
     u.body.rotation.x+=(rock-.38*recoilPose-u.body.rotation.x)*mix;
     if(u.crack) u.crack.visible=stun;
-    const rise=(u.crack && stun?-.88:0)+(gallop?.08+.15*drive:wolf && act?.19:0)-(rigid?.32:wolf?.17:elk?.32:.14)*wind-.19*crash+.03*beat+.07*Math.abs(Math.sin(u.walk));
+    const rise=-.15*land-.34*dazed+(u.crack && stun?-.88:0)+(gallop?.08+.15*drive:wolf && act?.19:0)-(rigid?.32:wolf?.17:elk?.32:.14)*wind-.19*crash+.03*beat+.07*Math.abs(Math.sin(u.walk));
     u.body.position.y+=(rise-u.body.position.y)*mix;
     u.body.scale.y+=((1-(rigid?.33:wolf?.19:.09)*wind-.14*crash+(act?.05:0))-u.body.scale.y)*mix;
     u.legs.forEach((leg,i)=>{
       const step=Math.sin(u.walk)*(i===0 || i===3?1:-1);
       const swing=gallop?(elk?.68:1.04)*Math.sin(u.bound+(i<2?0:2.45)+(i%2?.39:-.39)):
-        wolf && act?(i<2?-.96:.87):step*Math.min(.59,gone/Math.max(.001,dt)*.18);
+        wolf && act?(i<2?-.96:.87):step*Math.min(.59,distance/Math.max(.001,dt)*.18);
+      if(u.neck) {leg.userData.swing=swing;return;}
       leg.rotation.x+=(swing-leg.rotation.x)*mix;
       if(rigid) {
         // Lower the hips with the shell or wings so the legs stay underneath.
@@ -1180,7 +1205,7 @@ window.THREE_LIB.then(T => {
         leg.rotation.z=(i%2?1:-1)*.52*wind;
       }
     });
-    if(u.neck) animalStep(u,elk,wind,gone,dt,mix,gallop);
+    if(u.neck) animalStep(u,f,wind,distance,dt,mix,gallop,dazed,land);
   }
 
   // ---- The ground paint that warns, and the things that fly ----
@@ -1728,6 +1753,11 @@ window.THREE_LIB.then(T => {
     scale:aim.scale,ranks:ranks.info(),
     winter:winter.info(hero),hips:hero.userData.joints.body.position.y,
     animals:[...beasts.values()].map(({position,userData:u})=>({
+      knee:u.legs[0]?.userData.knee?.rotation.x,nose:u.nose,land:u.land,
+      hind:u.legs[2]?.userData.rest && u.legs.slice(2).map(l=>[
+        l.position.distanceTo(l.userData.rest.clone().applyMatrix4(u.body.matrix)),
+        new T.Vector3(0,-1.6,0).applyMatrix4(l.matrix).distanceTo(
+          new T.Vector3(l.userData.rest.x,0,-1))]),
       x:position.x,rise:u.body.position.y,head:u.neck?.rotation.x,
       front:u.legs[0]?.rotation.x,rear:u.legs[2]?.rotation.x})),
     charge:charging.visible?charging.scale.z:0,
@@ -1784,6 +1814,23 @@ window.THREE_LIB.then(T => {
   const eye = new T.Vector3(), V = new T.Vector3(), M = new T.Matrix4(), QI = new T.Quaternion(), S = new T.Vector3(), aim = { x: 0, z: 0, area: null };
   let vw = 1, vh = 1;
   G3D.resize = () => { vw = el.clientWidth || innerWidth; vh = el.clientHeight || innerHeight; rd.setPixelRatio(pr); rd.setSize(vw, vh, false); cam.aspect = vw / vh; cam.updateProjectionMatrix(); };
+  G3D.elkBounds=f=>{
+    const b=beasts.get(f.life);
+    if(!b?.visible || !b.userData.neck || b.userData.fall) return;
+    let l=Infinity,r=-Infinity,t=Infinity,d=-Infinity;
+    // Sample the torso and head separately. A box around the whole rack
+    // would include empty sky, particularly with the camera looking down.
+    const {body,neck}=b.userData;
+    for(const [mesh,x,y,z] of [[body,0,2,-1.4],[body,0,2.4,.9],[body,-.75,2,0],[body,.75,2,0],
+        [neck,0,.82,1.49],[neck,-.25,1,.9],[neck,.25,1,.9]]) {
+      V.set(x,y,z).applyMatrix4(mesh.matrixWorld);
+      const point=G3D.project(V.x,V.y,V.z);
+      if(!point) return;
+      l=Math.min(l,point[0]); r=Math.max(r,point[0]);
+      t=Math.min(t,point[1]); d=Math.max(d,point[1]);
+    }
+    return {x:(l+r)/2,y:(t+d)/2,w:(r-l)/2,h:(d-t)/2};
+  };
   G3D.project = (x, y, z) => { V.set(x, y, z).applyMatrix4(cam.matrixWorldInverse); if (V.z > -0.5) return null; V.applyMatrix4(cam.projectionMatrix); return [(V.x + 1) / 2 * vw, (1 - V.y) / 2 * vh]; };
   // Pixels first, then the shadows, when the frames come slowly (as Hiihto v7's tune()).
   let slow = 0, seen = 0, lastT = 0;

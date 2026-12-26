@@ -238,6 +238,22 @@ function aimedAtBrush(g,h) {
   }
 }
 
+function primaryReady(g,h) {
+  return g.sword && !h.draw && (h.recovery||0)<1e-9 && h.swing<=.08+1e-9;
+}
+function primaryRange(kind,rank) { return kind===2?9+.5*rank:7; }
+function primarySpeed(kind) { return kind===2?17:12; }
+function primaryTarget(g,h,kind,b) {
+  return g.catchTarget || nearFoe(g,h,kind>=2?primaryRange(kind,b.skills[4]):3.4+.15*b.skills[1]);
+}
+function meleeContact(h,f,reach,spin,d=Math.hypot(f.x-h.x,f.z-h.z)) {
+  const dx=f.x-h.x,dz=f.z-h.z,r=KIND[f.kind].r;
+  const angle=Math.atan2(dx,dz)-h.a;
+  return d-r<=HERO.reach+.15*reach && (spin || d<=r+.5 || Math.abs(Math.atan2(Math.sin(angle),Math.cos(angle)))<=1.25);
+}
+function shotContact(g,owner,s) {
+  return g.foes.find(f=>(f.hp>0 || f.kind==='nielu') && Land.permits(owner,f) && Math.hypot(f.x-s.x,f.z-s.z)<KIND[f.kind].r+.25);
+}
 function stepHero(g, h, inp, dt) {
   for (const k of ['hurt', 'dodgeCd', 'comboT', 'wordT']) h[k] = Math.max(0, h[k] - dt);
   if (h.hp <= 0) return;
@@ -266,7 +282,7 @@ function stepHero(g, h, inp, dt) {
   const b=h.path, kind=Saga.kind(b);
   h.recovery=Math.max(0,(h.recovery||0)-dt);
   if(inp.cancel) h.draw=0;
-  if (inp.hit && g.sword && !h.draw && h.recovery<1e-9 && h.swing <= 0.08+1e-9) {
+  if (inp.hit && primaryReady(g,h)) {
     h.attack={antler:b.bag[b.worn[0]]?.antler,kind,fx:Saga.effect(b,0),damage:h.damage,reach:b.skills[1],range:b.skills[4]};
     if(g.forestCycle) h.attack.cycle=g.forestCycle;
     h.draw=kind===2?.26:0;
@@ -275,7 +291,7 @@ function stepHero(g, h, inp, dt) {
     // Carry fractional step time across uninterrupted held swings.
     const repeat=inp.press && h.press===inp.press && h.swing>0;
     h.swing = HERO.hit - (repeat ? .08-h.swing : 0); h.comboT = kind===1?.75:0; h.did = kind===2;
-    const f = g.catchTarget || nearFoe(g, h, kind===2?9+.5*b.skills[4]:kind===3?7:3.4+.15*b.skills[1]);   // the blow turns towards an enemy near by
+    const f = primaryTarget(g,h,kind,b);   // the blow turns towards an enemy near by
     if (f) h.a = Math.atan2(f.x - h.x, f.z - h.z); else if (m > 0.1) h.a = Math.atan2(mx, mz);
     if (inp.press) {
       h.repeat=h.press===inp.press ? h.repeat+1 : 1;
@@ -330,9 +346,9 @@ function nearFoe(g, h, far) {
 function strike(g, h) {
   const {kind,damage,reach,range,full,fx}=h.attack;
   if (kind>=2) {
-    const bow=kind===2, v=bow?17:12;
+    const bow=kind===2, v=primarySpeed(kind);
     g.shots.push({mine:true,cycle:h.attack.cycle,cue:h.swingId,type:kind,owner:h.id,step:g.q,x:h.x,z:h.z,
-      dx:Math.sin(h.a),dz:Math.cos(h.a),v,t:(bow?9+.5*range:7)/v,
+      dx:Math.sin(h.a),dz:Math.cos(h.a),v,t:primaryRange(kind,range)/v,
       full,primary:true,antler:h.attack.antler,fx,ice:fx===5?2:0,radius:bow?0:fx===6?2.5:1,dmg:damage*Saga.multiplier(kind,full),distance:0});
     return;
   }
@@ -342,9 +358,7 @@ function strike(g, h) {
   const ready=last || h.attack.antler ? new Set(g.foes.filter(f=>!(f.resist>0))) : null;
   for (const f of g.foes) {
     const dx = f.x - h.x, dz = f.z - h.z, d = Math.hypot(dx, dz);
-    if (!Land.permits(g,f) || d - KIND[f.kind].r > HERO.reach + .15*reach) continue;
-    const off = Math.abs(Math.atan2(Math.sin(Math.atan2(dx, dz) - h.a), Math.cos(Math.atan2(dx, dz) - h.a)));
-    if (!(last && fx===1) && off > 1.25 && d > KIND[f.kind].r + 0.5) continue;
+    if (!Land.permits(g,f) || !meleeContact(h,f,reach,last && fx===1,d)) continue;
     if(f.resist>0 && ready?.has(f) && f.st!=='stun') f.resist=0;
     hurtFoe(g, f, damage * Saga.multiplier(kind,last), dx / (d || 1), dz / (d || 1), last ? 1.1 : 0.5, h.id,g.q,h.swingId,undefined,undefined,undefined,h.attack.antler);
     if(last && fx===2) hurtFoe(g,f,damage*.6,0,0,0,h.id,g.q,h.swingId);
@@ -462,7 +476,7 @@ function stepShots(g, dt) {
           }
           continue;
         }
-        const target=g.foes.find(f=>(f.hp>0 || f.kind==='nielu') && Land.permits(owner,f) && Math.hypot(f.x-s.x,f.z-s.z)<KIND[f.kind].r+.25);
+        const target=shotContact(g,owner,s);
         if (!target) continue;
         if(!g.predict && (s.fx===3 || s.fx===4)) {
           let left=s.fx===3?1:2;
