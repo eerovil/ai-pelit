@@ -22,10 +22,6 @@ import '../games/unohdetut/v62/foes.js';
 // otherwise random, so it marks nobody else, and it sorts last: the count below stops before it.
 export const TEST_HERO='fffe57';
 
-// Our own live checks (scripts/unohdetut_live.py) make their hero's key begin like this. Keys are
-// otherwise random, so it marks nobody else, and it sorts last: the count below stops before it.
-export const TEST_HERO='fffe57';
-
 export class SharedWorld {
   constructor(storage, transaction=fn=>fn()) {
     this.transaction=transaction;
