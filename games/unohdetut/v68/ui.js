@@ -165,7 +165,7 @@ c.addEventListener('pointerdown', e => {
   Satchel.moving();
   if (b) {
     if (b.id === 'hit') { const s = game.down <= 0 && spotNear(game, game.heroes[0]); if (s && canTalk(s) && (offer===s.id || !game.sword)) return startTalk(s.id); if (offer) return; if (s && s.id === spoken.id && performance.now() - spoken.at < 1000) return; held = e.pointerId; hitPress++; strikes.push({id:hitPress,time:.2}); }
-    if (b.id==='cast' && Saga.wanted(game,game.heroes[0],.15)?.word===-3 && !callGreen()) return say('Odota vihreää',1.2);
+    if (b.id==='cast' && Saga.wanted(game,game.heroes[0],.15)?.word===-3 && !callGreen()) return say('Odota vihreää',1.2,'wait');
     taps[b.id] = 0.2; return;
   }
   steer(e);
@@ -460,6 +460,7 @@ function ageMessage(dt) {
   if(['place','region'].includes(msgKind) && hidePlace(h) || msgKind==='region' && mode!=='play') msgT=0;
   if(msgKind==='pack' && (game.down || h.hp<=0 || !game.foes.some(f=>packLives.includes(f.life) && f.hp>0 && f.awake &&
      f.st!=='home' && Math.hypot(f.x-h.x,f.z-h.z)<KIND[f.kind].see*1.7))) msgT=0;
+  if(msgKind==='wait' && callGreen()) msgT=0;
   if(msgKind==='steer' && game.foes.some(f=>f.kind==='hirvi' && f.st==='stun')) msgT=0;
 }
 function happened() {
@@ -726,8 +727,11 @@ function bodyBox(h) {
   const top=G3D.project(h.x,2.1,h.z), foot=G3D.project(h.x,0,h.z);
   return top && foot && {x:(top[0]+foot[0])/2,y:(top[1]+foot[1])/2,w:16,h:Math.abs(foot[1]-top[1])/2};
 }
+// Where an enemy's body is in the picture: a blow that throws it back moves it there little by little.
+const bodyOf=f=>G3D.bodyAt?.(f.life)||f;
 // The stars of a stunned enemy: over its back, on the side away from the hero, and never on the hero.
 function dizzy(f,h) {
+  f=bodyOf(f);
   const d=Math.hypot(f.x-h.x,f.z-h.z)||1, k=.6/d;
   const p=G3D.project(f.x+(f.x-h.x)*k,1.9,f.z+(f.z-h.z)*k), b=p && bodyBox(h);
   if(!b) return p;
@@ -973,7 +977,7 @@ function hud(dt,refresh=false) {
   }
   // What the damage numbers go round: the bars and the words, by middle and half size.
   const spots=[{x:bx+bw/2,y:SAFE.t+29,w:bw/2+4,h:22}];
-  for (const f of game.foes) if (f.hp < f.maxHp && !KIND[f.kind].boss) { const q = G3D.project(f.x, f.kind==='halla'?3.1:2.2, f.z); if (q) { health(f.life,q[0]-18,q[1],36,4,f,'#ff7a5c'); spots.push({x:q[0],y:q[1]+2,w:20,h:4}); } }
+  for (const f of game.foes) if (f.hp < f.maxHp && !KIND[f.kind].boss) { const at=bodyOf(f), q = G3D.project(at.x, f.kind==='halla'?3.1:2.2, at.z); if (q) { health(f.life,q[0]-18,q[1],36,4,f,'#ff7a5c'); spots.push({x:q[0],y:q[1]+2,w:20,h:4}); } }
   for(const f of game.foes) if(!KIND[f.kind].boss && f.st==='stun') elkLesson(f,h);
   const warnings=FightView.markers(h,boss);
   let dodgeCue=warnings.dodge;

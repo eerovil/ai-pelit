@@ -92,6 +92,9 @@ const FightView=(()=>{
     const p=G3D.project(x,1,z);
     return !p || !p.every(Number.isFinite) || p[0]<pad || p[0]>W-pad || p[1]<pad || p[1]>H-pad;
   };
+  const throwing=f=>{ const type=KIND[f.kind].ai||f.kind; return type==='halla' || type==='salpa' || type==='louhi' && f.move==='fan'; };
+  // Since when each thrower has been just outside the picture.
+  let edging=new Map();
   const paths=new WeakMap();
   // Seconds until this shot reaches the hero, or nothing when it flies past or into a wall.
   function coming(s,h,wide) {
@@ -127,10 +130,8 @@ const FightView=(()=>{
       if(at!==undefined) list.push({angle,due:at,life:o.hp===undefined?null:o.life,thrown:o.hp===undefined});
     }
     for(const f of game.foes) {
-      const type=KIND[f.kind].ai||f.kind;
-      if(f.st!=='wind' || !f.awake || f.hp<=0 || !Land.permits(game,f) ||
-         !(type==='halla' || type==='salpa' || type==='louhi' && f.move==='fan')) continue;
-      add(f,(old,d)=>remaining(f)+d/(SPEED[type]||6.5));
+      if(f.st!=='wind' || !f.awake || f.hp<=0 || !Land.permits(game,f) || !throwing(f)) continue;
+      add(f,(old,d)=>remaining(f)+d/(SPEED[KIND[f.kind].ai||f.kind]||6.5));
     }
     for(const s of game.shots) if(!s.mine && Land.permits(game,s)) add(s,old=>coming(s,h,old?2.2:1.6));
     list.sort((a,b)=>a.due-b.due);
@@ -152,7 +153,7 @@ const FightView=(()=>{
     const disks=buttons();
     if(stick) disks.push({x:stick.x0,y:stick.y0,r:STICK*1.25},{x:stick.x,y:stick.y,r:22});
     const covering=(x,y,pad)=>disks.filter(b=>Math.hypot(b.x-x,b.y-y)<b.r+pad);
-    const pending=[],next=new Map();
+    const pending=[],next=new Map(),hidden=new Map();
     // Leave the elk's strip alone during its fight.
     const upper=boss?.kind==='hirvi' && !LAND?FightFrame.top()+17:SAFE.t+106;
     const throwers=shooters(h,foot);
@@ -176,6 +177,12 @@ const FightView=(()=>{
       // sight has its own mark on the snow.
       const low=sx>14 && sx<W-14 && sy>FightFrame.bottom()-14 && sy<H-14;
       if(!covered && (low || FightFrame.shown(sx,sy,14,14))) continue;
+      // The view leans to one who throws at the very edge. An arrow for a picture or two would only blink.
+      if(!covered && throwing(f)) {
+        const from=edging.get(id)??game.t;
+        hidden.set(id,from);
+        if(game.t-from<.15) continue;
+      }
       if(!covered) blocks.push(...covering(x,y,old?56:48));
       pending.push({id,x,y,sx,sy,blocks,covered,old,place:FightFrame.place(f)});
     }
@@ -226,7 +233,7 @@ const FightView=(()=>{
       }
       marks.push({id,x,y,angle:m.shot??Math.atan2(sy-y,sx-x),later:m.place<0,shot:m.shot!==undefined,thrown:m.thrown});
     }
-    previous=next;
+    previous=next; edging=hidden;
     const elk=boss?.kind==='hirvi' && boss;
     const body=elk && G3D.elkBounds(elk);
     if(body && FightFrame.shown(body.x,body.y,0,0)) sighted=elk.life;

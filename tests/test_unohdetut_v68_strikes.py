@@ -96,3 +96,18 @@ def test_stars_and_numbers_never_cover_the_hero(page, width, height):  # noqa: F
       return out; }""")
     for one in got:
         assert one["stars"] == 60 and one["digits"] > 5 and one["covered"] == 0 and one["far"] < 95, got
+
+
+def test_the_bar_and_the_stars_stay_with_a_body_thrown_back(page):  # noqa: F811
+    """The world moves a wolf at once; the picture carries it there in a quarter of a second."""
+    fight(page)
+    got = page.evaluate("""()=>{ const h=game.heroes[0], f=newFoe('susi',h.x+1.5,h.z,1), bars=[], stars=[], fill=cx.fillText, real=health;
+      Object.assign(f,{life:'thrown',awake:true,hp:9,maxHp:20,st:'stun',t:2}); game.foes=[f]; view(5);
+      const from=[f.x,f.z]; f.x+=3; G3D.fx(['flight',...from,[f.x,f.z],f.life,1]);
+      const at=()=>{ const b=G3D.bodyAt(f.life); return G3D.project(b.x,2.2,b.z)[0]; };
+      health=(...a)=>{ if(a[5]===f) bars.push(a[1]+18-at()); return real(...a); };
+      cx.fillText=function(t,x,...r) { if(t==='★') stars.push(Math.abs(x-at())); return fill.call(this,t,x,...r); };
+      const way=[]; try { for(let i=0;i<20;i++) { view(1); way.push(G3D.bodyAt(f.life).x-from[0]); game.t+=1/60; hud(1/60,true); } } finally { health=real; cx.fillText=fill; }
+      return {bars,far:Math.max(...stars),n:stars.length,way}; }""")
+    assert got["way"][0] < .5 and abs(got["way"][-1] - 3) < .01, got
+    assert len(got["bars"]) == 20 and max(map(abs, got["bars"])) < .01 and got["n"] == 60 and got["far"] < 60, got

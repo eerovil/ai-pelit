@@ -211,7 +211,9 @@ function Woods(T, GEO, join, {box,ball,cone,rod,peb}, hash) {
   {
     const at=[],tint=[],c=new T.Color(),n=48;
     const row=i=>{
-      const x=WEST+(EAST-WEST)*i/n,w=breadth(x),z=bed(x),lip=.2+.09*Math.sin(x*2.3);
+      const x=WEST+(EAST-WEST)*i/n,z=bed(x);
+      // Both ends close to a point, so neither is a straight cut in the open snow.
+      const end=Math.sqrt(Math.max(0,Math.min(1,(x-WEST)/2.6,(EAST-x)/2.6))),w=breadth(x)*end,lip=(.2+.09*Math.sin(x*2.3))*end;
       return [[-w-lip,.014,white],[-w,.02,'#d3deec'],[-w,.012,'#7f9cc4'],[-w*.55,.012,'#9dbbdb'],[w*.6,.012,'#b4cfe6'],[w,.012,'#90aed1'],[w,.02,white],[w+lip,.014,white]]
         .map(([d,y,color])=>[x,y,z+d,color]);
     };

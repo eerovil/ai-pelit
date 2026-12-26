@@ -271,7 +271,8 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
     for(const s of g.shots) if(!s.mine) for(const on of [0,.6,1.2]) sample(cam,s.x+s.dx*on,.8,s.z+s.dz*on);
     const first=used;
     for(const friend of friends) actor(cam,friend,.42,2.1);
-    if(mode==='talk' && talkTo==='kivi') for(const {runeStone} of chunks.values())
+    // Until the view is back from the stone, the trees before it stay open.
+    if((mode==='talk'?talkTo:Stage.cast?.id)==='kivi') for(const {runeStone} of chunks.values())
       runeStone?.traverseVisible(o=>{
         for(const y of [-.45,0,.45]) for(const x of [-.45,0,.45])
           sample(cam,x,y,.5,o.matrixWorld);

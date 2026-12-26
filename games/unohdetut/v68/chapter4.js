@@ -101,7 +101,7 @@ Chapters.add(4,()=>{
     ['sina','Entä jos joku vastaa?'],
     ['tytti','Kahdeksan ääntä voi laulaa yhdessä. Tehtävistä näet, ketkä puuttuvat ja mistä etsiä.'],
     ['tytti','Saat valita lautalla ilman lauluakin. Voit palata myöhemmin.'],
-    ['tytti','Kokeile. Seiso valkealla jäljellä.'],
+    ['tytti','Kokeile. Seiso valkean jäljen päällä.'],
     ['','Paina Vastaa, kun rengas vihertyy.']
   ];
   const ferry=[
@@ -257,8 +257,8 @@ Chapters.add(4,()=>{
     caption(s,h) {
       const o=active(s,h);
       const action=o?.action||s.first;
-      const task={t:'Kulje jäljen yli',r:'Väistä jäljellä',h:'Lyö solmu auki',
-        a:'Vastaa jäljellä'}[action];
+      const task={t:'Kulje jäljen yli',r:'Väistä jäljen päällä',h:'Lyö solmu auki',
+        a:'Vastaa jäljen päällä'}[action];
       const count=o?o.j+'/'+(s.paths[o.i].length-1):'×'+craft.next(s,h,h.bundle).length;
       return s.name+' · '+task+' · '+count;
     },

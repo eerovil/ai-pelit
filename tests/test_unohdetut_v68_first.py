@@ -3,6 +3,7 @@ import pytest
 
 from test_unohdetut_v68 import fight54, page, start  # noqa: F401  (page is a fixture)
 from test_unohdetut_v68_notices import hero  # noqa: F401  (hero is a fixture)
+from test_unohdetut_v68_things import RUNE
 
 pytestmark = pytest.mark.games("unohdetut")
 SIZES = pytest.mark.parametrize("width,height", [(360, 740), (360, 640), (740, 360)])
@@ -98,12 +99,14 @@ def test_the_skill_button_is_the_word_the_mark_asks_for(hero, width, height):  #
       go(3,1,{x:crack.x+1,z:crack.z}); out.crack=words(); out.crackLine=$('tasks').innerText+$('hint').innerText;
       go(4,1,footprint); out.wait=words(); out.waitLine=$('tasks').innerText+$('hint').innerText;
       msgT=0; game.call={...(game.call||{}),at:game.serverTime+9}; out.early=press(); out.said=msg;
-      game.received=performance.now(); game.call.at=game.serverTime+.4; out.green=words(); out.pressed=press();
+      game.received=performance.now(); ageMessage(.01); out.wait0=msgT; game.call.at=game.serverTime+.4; ageMessage(.01); out.wait1=msgT; out.green=words(); out.pressed=press();
       go(4,1,{x:footprint.x+4,z:footprint.z}); out.away=words();
       return out; }""")
     assert "Hohde" in got["crack"] and "Vastaa" in got["wait"] and "Vastaa" in got["green"], got
     assert "Paina Hohde" in got["crackLine"] and "kun rengas vihertyy" in got["waitLine"], got
     assert not got["early"] and got["said"] == "Odota vihreää" and got["pressed"], got
+    # The word to wait goes the moment the ring is green.
+    assert got["wait0"] > 0 and got["wait1"] == 0, got
     assert not {"Hohde", "Vastaa"} & set(got["away"]), got
 
 
@@ -119,3 +122,30 @@ def test_the_next_ground_is_made_before_the_hero_gets_there(page):  # noqa: F811
       for(let k=0;k<4;k++) for(let i=0;i<60;i++) { h.a=k%2?Math.PI:0; h.z+=(k%2?-1:1)*6/60; view(1); }
       out.again=G3D.motion().builds-still; return out; }""")
     assert got["most"] == 1 and got["blocks"] == 9 and got["again"] <= 3, got
+
+
+def test_a_thrower_at_the_very_edge_brings_no_blinking_arrow(page):  # noqa: F811
+    forest(page)
+    got = page.evaluate("""()=>{ const h=game.heroes[0], wind={st:'wind',t:.9,t0:.9}; foes(['halla',3,0,wind]); plain(); let x=0;
+      const arrows=()=>FightView.markers(h).marks.filter(m=>!m.star && !m.shot).length, f=game.foes[0];
+      // The strip where it is in the picture, but not yet whole.
+      for(let d=1;d<12 && !x;d+=.05) { const p=G3D.project(h.x+d,1,h.z); if(p[0]>W-13 && p[0]<W-5) x=d; }
+      f.x=h.x+x; const out=[x]; for(const t of [0,.03,.1,.1]) { game.t+=t; out.push(arrows()); }
+      f.x=h.x+3; out.push(arrows()); f.x=h.x+x; out.push(arrows());
+      // A wolf's arrow waits for nothing.
+      Object.assign(f,{kind:'susi'}); out.push(arrows()); return out; }""")
+    assert got[0] > 0 and got[1:] == [0, 0, 0, 1, 0, 0, 1], got
+
+
+def test_the_trees_let_the_stone_be_seen_until_the_view_is_back(hero):  # noqa: F811
+    p = hero(360, 740, q=4, open=True, lvl=1)
+    got = p.evaluate("()=>{" + RUNE + r"""
+      WorldLink.age=()=>.05; sim.change(player,()=>put(spot.area,spot.x+1.8/CELL,spot.z+.4/CELL)); run(.3); game.foes=[]; draw(60);
+      const trees=()=>{ const m=new Map(); scene.traverse(o=>{ if(o.userData.crowns && o.visible) for(let i=0;i<o.count;i++) m.set(o.id+':'+i,o.instanceColor.getX(i)); }); return m; };
+      const most=keys=>Math.max(...keys.map(k=>trees().get(k))), out={before:Math.min(...trees().values()),n:0};
+      startTalk('kivi'); draw(60); const open=[...trees()].filter(([,a])=>a<.5).map(([k])=>k); out.open=open.length;
+      $('talk').hidden=true; mode='play'; talkTo=null; Stage.finished();
+      do { draw(1); if(Stage.cast && ++out.n===15) out.back=most(open); } while(Stage.cast && out.n<200);
+      draw(60); out.after=Math.min(...open.map(k=>trees().get(k))); return out; }""")
+    # What opened for the words is still open half a second after the last of them.
+    assert got["open"] and got["before"] == got["after"] == 1 and got["n"] > 15 and got["back"] < .5, got
