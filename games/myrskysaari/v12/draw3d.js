@@ -22,7 +22,7 @@ window.THREE_LIB.then(T => {
   const mat = (color, o) => new T.MeshLambertMaterial(Object.assign({ color }, o));
   const add = (geo, m, x, y, z, par) => { const o = new T.Mesh(geo, m); o.position.set(x, y, z); (par || scene).add(o); return o; };
   const M = new T.Matrix4(), Q = new T.Quaternion(), Q0 = new T.Quaternion(), V = new T.Vector3(), Sc = new T.Vector3(), C = new T.Color(), Z1 = new T.Vector3(0, 0, 1);
-  const tideAt = buildIsland(T, scene, layer), paintOf = col => COLORS[col % COLORS.length];
+  const paintOf = col => COLORS[col % COLORS.length];
 
   // ---- The storm: a purple wall, and a white ring where it stops next ----
   const wallTex = (g => {
@@ -101,12 +101,48 @@ window.THREE_LIB.then(T => {
   const crownBeam = add(new T.CylinderGeometry(0.35, 0.35, 40, 14, 1, true), shine(gold, 0.35, { side: T.DoubleSide }), 0, 20, 0, crown);
   scene.add(crown);
 
+  // ---- The two flags: a pole with a waving cloth, on its base, on the ground or on a back ----
+  const cloth = new T.PlaneGeometry(1.25, 0.8, 10, 1).translate(0.66, 0, 0), clothP = cloth.attributes.position;
+  const flags = TEAMS.map(m => {
+    const g = new T.Group(), col = COLORS[m.col], lean = new T.Group(); g.add(lean);
+    add(fuse(T, [{ geo: new T.CylinderGeometry(0.045, 0.045, 2.5, 10), at: [0, 1.25, 0], color: '#ffffff' }, { geo: new T.SphereGeometry(0.1, 12, 9), at: [0, 2.55, 0], color: '#ffe14a' }]), toyMat, 0, 0, 0, lean);
+    add(cloth, mat(col, { side: T.DoubleSide, emissive: col, emissiveIntensity: 0.25 }), 0, 2.05, 0, lean).castShadow = true;
+    const ray = add(new T.CylinderGeometry(0.3, 0.3, 34, 14, 1, true), shine(col, 0.3, { side: T.DoubleSide }), 0, 17, 0, g); ray.renderOrder = 4;
+    g.visible = false; scene.add(g);
+    return { g, lean, ray };
+  });
+  function drawFlags(w, k, clock, near) {
+    if (w.flags) { for (let i = 0; i < clothP.count; i++) { const x = clothP.getX(i); clothP.setZ(i, Math.sin(x * 5 - clock * 7) * 0.13 * x); } clothP.needsUpdate = true; }
+    flags.forEach((u, t) => {
+      u.g.visible = !!w.flags;
+      if (!w.flags) return;
+      const q = flagAt(w, t), f = q.k ? fwd(q.k.dyaw, 0) : [0, 0, 0], mine = !!k && q.k === k;
+      u.g.position.set(q.x - f[0] * 0.36, q.y + (mine ? 0.95 : q.k ? 0.75 : 0), q.z - f[2] * 0.36);
+      u.g.rotation.y = q.k ? q.k.dyaw : 0.5; u.g.scale.setScalar(mine ? 0.55 : q.k ? 0.8 : 1);
+      u.lean.rotation.x = q.k ? 0.3 : w.flags[t].home ? 0 : 0.5;
+      u.ray.visible = !mine; u.lean.visible = !(mine && near);
+    });
+  }
+
   // ---- The pads: a striped cushion in a ring, that springs up when it throws someone ----
   const padGeo = fuse(T, [{ geo: new T.TorusGeometry(PAD_R, 0.13, 8, 32).rotateX(Math.PI / 2), at: [0, 0.12, 0], color: '#5b2fb0' },
     ...[[1.02, '#ff5a8a'], [0.72, '#ffffff'], [0.42, '#ff5a8a']].map(([r, color], i) => ({ geo: new T.CylinderGeometry(r, r, 0.06, 28), at: [0, 0.15 + i * 0.03, 0], color }))]);
-  const pads = PADS.map(([x, z]) => ({ x, z, t: 0, m: add(padGeo, toyMat, x, groundAt(x, z), z) }));
+  // The island and the rectangle, each built when it is first seen; only the one in use is drawn.
+  const lands = [];
+  let land = null;
+  function showLand(n) {
+    useField(n);
+    if (land && land === lands[n]) return;
+    if (land) land.g.visible = false;
+    if (!lands[n]) {
+      const g = new T.Group(); scene.add(g);
+      lands[n] = { g, tide: buildIsland(T, g, layer), pads: PADS.map(([x, z]) => ({ x, z, t: 0, m: add(padGeo, toyMat, x, groundAt(x, z), z, g) })) };
+    }
+    land = lands[n]; land.g.visible = true;
+  }
+  showLand(0);
   function springPads(w, dt) {
-    for (const p of pads) {
+    for (const p of land.pads) {
       if (w.ps.some(k => !k.out && k.vy > PAD_V * 0.8 && Math.hypot(k.dx - p.x, k.dz - p.z) < 2)) p.t = 1;
       p.t = Math.max(0, p.t - dt * 2.5); p.m.scale.y = 1 + Math.abs(Math.sin(p.t * 14)) * 2.2 * p.t;
     }
@@ -137,6 +173,7 @@ window.THREE_LIB.then(T => {
     h.scale.setScalar(headSize(o));
     return h;
   }
+  const shield1 = shine('#bfe9ff', 0.35);   // round one just back at the base
   function model(k) {
     const g = new T.Group(), all = window.AiPelitOutfits, was = all && (all.get(k.o || 'haalari') || all.get('haalari')), o = was && k.hat ? underHat(was) : was;
     let j = null;
@@ -167,13 +204,15 @@ window.THREE_LIB.then(T => {
     beam.visible = false;
     const chute = add(canopy(col), silk, 0, 0, 0, g);
     g.traverse(m => { if (m.isMesh) m.castShadow = true; });
+    const shield = add(bubbleGeo, shield1, 0, 0.95, 0, g); shield.scale.setScalar(1.55); shield.visible = false;
     scene.add(g);
-    return { g, j, gun, more, flash, beam, chute, hat, o: k.o, hatN: k.hat, outAt: -1, ph: 0, shots: k.shots, kick: 0 };
+    return { g, j, gun, more, flash, beam, chute, shield, hat, o: k.o, hatN: k.hat, outAt: -1, ph: 0, shots: k.shots, kick: 0 };
   }
   function drop(u) { scene.remove(u.g, u.beam); u.beam.geometry.dispose(); u.beam.material.dispose(); }
   function pose(u, k, w, clock, dt, hide) {
     const sp = Math.hypot(k.vx, k.vz);
     let y = k.dy, spin = 0;
+    u.shield.visible = !k.out && safe(w, k);
     u.chute.visible = k.chute && !k.out; u.chute.rotation.z = Math.sin(clock * 1.7 + k.col) * 0.05;
     if (k.out) {
       if (u.outAt < 0) u.outAt = clock;
@@ -270,6 +309,7 @@ window.THREE_LIB.then(T => {
   G3D.draw = (w, k, clock, star, shift) => {
     if (cam.view && cam.view.enabled) cam.clearViewOffset();
     if (star) k = null; else starOf = null;
+    showLand(fieldOf(w));
     if (built !== w) build(w);
     const dt = Math.min(0.1, clock - prev); prev = clock;
     if (k) tune(dt);
@@ -299,6 +339,7 @@ window.THREE_LIB.then(T => {
       pose(u, p, w, clock, dt, p === k && near);
     }
     springPads(w, dt);
+    drawFlags(w, k, clock, near);
     crown.visible = !!w.crown;
     if (w.crown) {
       const q = crownAt(w), mine = !!k && q.k === k, u = q.k && dances(w, q.k) ? people.get(q.k.id) : null;
@@ -308,9 +349,9 @@ window.THREE_LIB.then(T => {
     }
     spot.visible = !!k && k.chute && !k.out; if (spot.visible) spot.position.set(k.dx, topAt(k.dx, k.dz) + 0.12, k.dz);
     const st = stormAt(w, w.rt);
-    storm.visible = st.r > 0.05; storm.position.x = st.x; storm.position.z = st.z; storm.scale.set(Math.max(0.05, st.r), 1, Math.max(0.05, st.r));
+    storm.visible = st.r > 0.05 && !w.flags; storm.position.x = st.x; storm.position.z = st.z; storm.scale.set(Math.max(0.05, st.r), 1, Math.max(0.05, st.r));
     wallTex.offset.x = clock * 0.05;
-    ring.visible = !!k && st.next.r > 0; if (ring.visible) layRing(st.next);
+    ring.visible = !!k && st.next.r > 0 && !w.flags; if (ring.visible) layRing(st.next);
     items.forEach((u, i) => { u.g.visible = itemOn(w, w.items[i]); u.turn.rotation.y = clock * 1.6 + i; u.turn.position.y = Math.sin(clock * 2.2 + i) * 0.12; });
     balls.count = Math.min(N_BALL, w.balls.length);   // only what is there is drawn
     for (let i = 0; i < balls.count; i++) { const b = w.balls[i]; Q.setFromUnitVectors(Z1, V.set(...b.d).normalize()); put(balls, i, b.x, b.y, b.z, WPN[b.g].size, WPN[b.g].size, Math.max(0.3, WPN[b.g].size), paintOf(b.col), Q); }
@@ -320,7 +361,7 @@ window.THREE_LIB.then(T => {
       p.vy -= 14 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
       const s = 0.13 * p.t; put(drops, drops.count++, p.x, Math.max(groundAt(p.x, p.z), p.y), p.z, s, s, s, p.col);
     }
-    tideAt(clock);
+    land.tide(clock);
     w.fx.length = 0;
     rd.render(scene, cam);
   };

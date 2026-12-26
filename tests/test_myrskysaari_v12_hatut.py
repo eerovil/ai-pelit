@@ -4,8 +4,8 @@ import json
 
 import pytest
 
-from test_myrskysaari_v11 import KEY, TOUCH, open_game
-from test_myrskysaari_v11_rooms import phones, room  # noqa: F401
+from test_myrskysaari_v12 import KEY, TOUCH, open_game
+from test_myrskysaari_v12_rooms import phones, room  # noqa: F401
 
 WIN = "() => { brains = brains.map(() => null); if (MODES[world.m].back || MODES[world.m].teams) finish(world, MODES[world.m].teams ? me.tm : -1); else world.ps.slice(1).forEach(k => { k.chute = false; hurt(world, k, 1e9, null); }); }"
 
@@ -24,14 +24,14 @@ def start(page, m=0):
     page.evaluate("() => { world.ps.forEach(k => { k.chute = false; }); if (world.crown) me.ct = 9; }")
 
 
-@pytest.mark.parametrize("m", [0, 1, 2, 3])
+@pytest.mark.parametrize("m", [0, 1, 2, 3, 4])
 def test_a_win_in_any_way_earns_a_hat_and_the_winner_dances_before_the_list(site, context, m):   # H1, D1
     page = open_game(site, context)
     start(page, m)
     page.evaluate(WIN)
     page.wait_for_function("result && starOf(world) === me")
     page.wait_for_timeout(600)
-    assert page.evaluate("[mode, $('end').hidden, winsAll(), world.ps.filter(k => dances(world, k)).length]") == ["play", True, 1, 4 if m in (1, 2) else 1]
+    assert page.evaluate("[mode, $('end').hidden, winsAll(), world.ps.filter(k => dances(world, k)).length]") == ["play", True, 1, 4 if m in (1, 2, 4) else 1]
     page.wait_for_function("mode === 'end'", timeout=6000)
     assert "Juhlahattu" in page.locator("#endHat").inner_text()
     page.click("#again")
@@ -170,7 +170,7 @@ def test_the_page_fits_and_leaves_the_figure_in_sight(site, context, size):   # 
     boxes = page.evaluate("[...document.querySelectorAll('#menu button')].filter(b => b.offsetWidth).map(b => { const r = b.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; })")
     page.click("#toCloset")
     boxes += page.evaluate("[...document.querySelectorAll('#closet button')].map(b => { const r = b.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; })")
-    assert len(boxes) == 8 + 14
+    assert len(boxes) == 9 + 14
     assert all(l >= 0 and t >= 0 and r <= size[0] and b <= size[1] for l, t, r, b in boxes), boxes
 
 

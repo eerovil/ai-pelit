@@ -1,8 +1,8 @@
 """Myrskysaari v6 (eerovil/eeron-omat-taskit#534): the owner asked for a sprint; how it is done
 (the stick pushed far forward, a breath that runs out) is ours."""
-from test_myrskysaari_v11 import FACE, SIX, open_game, go
-from test_myrskysaari_v11_aseet import WORLD
-from test_myrskysaari_v11_rooms import QUIET, his, phones, room  # noqa: F401
+from test_myrskysaari_v12 import FACE, SIX, open_game, go
+from test_myrskysaari_v12_aseet import WORLD
+from test_myrskysaari_v12_rooms import QUIET, his, phones, room  # noqa: F401
 
 
 def finger(page, *points):

@@ -182,6 +182,9 @@ pointer comes back for every menu, and after Esc (Eero's choice).
 - **Set up by state, play by real controls.** A test may place the scene, but proves a game can be
   played only through the taps a player makes, and it asserts the game's own decision, never a
   state it forced.
+- **A countdown or an end dance runs in game time.** A frame counts for at most 0.1 s, so on a loaded
+  machine 3 s took over 8 s (Myrskysaari v12). Leave Playwright's 30 s limit on such a wait. Do not
+  slow a 3D game's browser on purpose (`setCPUThrottlingRate`): its memory grows by gigabytes.
 - **A flaky test wants a signal, not a longer wait.** Wait on observable state with a predicate that
   returns a boolean (an async helper's Promise is always truthy), such as the guest's first snapshot
   before the host acts. Run a tightly timed change in one `page.evaluate`, seed randomness, and

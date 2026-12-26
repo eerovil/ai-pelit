@@ -1,6 +1,6 @@
 'use strict';
 // Myrskysaari v6: what the island looks like. Everything is built once from MAP and painted
-// textures; shapes that share a material are fused into one mesh, so the phone draws a few big
+// textures (the island, or the rectangle of flags.js when that is in use); shapes that share a material are fused into one mesh, so the phone draws a few big
 // things instead of hundreds. The rules never read anything here.
 //
 // softBox: a box with rounded edges. fuse: many shapes in one, each with its own colour; `base` is
@@ -47,9 +47,26 @@ function buildIsland(T, scene, layer) {
   const grey = (a, b) => { const v = Math.round(a + R() * (b - a)); return `rgb(${v},${v},${v})`; };
 
   // ---- The ground: one painted picture of grass, worn paths, shade under the trees and the beach ----
-  const G = ISLE_R + 1, ground = tex(1536, (g, S) => {
-    const s = S / (2 * G), at = v => (v + G) * s;
+  const G = FIELD ? FZ + 2 : ISLE_R + 1, s = 1536 / (2 * G), at = v => (v + G) * s;
+  // A soft dark foot under everything that stands: it sits on the ground instead of floating.
+  function feet(g, S, blob) {
+    for (const b of MAP) { const t = b.kind === 'tree'; blob(b.x, b.z, t ? 2.6 : 1, '#1d5a35', t ? 0.4 : 0); if (!t) { g.fillStyle = 'rgba(40,60,40,.16)'; for (const q of [0.45, 0.25, 0.1]) g.fillRect(at(b.x - b.w / 2 - q), at(b.z - b.d / 2 - q), (b.w + 2 * q) * s, (b.d + 2 * q) * s); } }
+    for (let i = 0; i < 18000; i++) { g.fillStyle = i % 2 ? 'rgba(255,255,200,.10)' : 'rgba(10,50,20,.10)'; g.fillRect(R() * S, R() * S, 2, 2); }
+  }
+  // The rectangle: mown stripes, white lines, and each end in its team's colour.
+  function pitch(g, S, blob) {
+    const box = (x, z, w, d, c) => { g.fillStyle = c; g.fillRect(at(x), at(z), w * s, d * s); };
+    box(-G, -G, 2 * G, 2 * G, '#f0d794');
+    for (let i = 0; i < 16; i++) box(-FX, -FZ + i * 4, 2 * FX, 4, i % 2 ? '#6fbd49' : '#5fae40');
+    BASES.forEach((b, t) => { for (const x of [-12, 0, 12]) blob(x, b.z, 13, COLORS[TEAMS[t].col], 0.3); });
+    g.strokeStyle = 'rgba(255,255,255,.85)'; g.lineWidth = 0.22 * s;
+    g.strokeRect(at(-FX + 0.3), at(-FZ + 0.3), (2 * FX - 0.6) * s, (2 * FZ - 0.6) * s);
+    g.beginPath(); g.moveTo(at(-FX), at(0)); g.lineTo(at(FX), at(0)); g.stroke();
+    BASES.forEach((b, t) => { g.beginPath(); g.arc(at(b.x), at(b.z), BASE_R * s, 0, TAU); g.fillStyle = COLORS[TEAMS[t].col]; g.fill(); g.lineWidth = 0.3 * s; g.stroke(); });
+  }
+  const ground = tex(1536, (g, S) => {
     const blob = (x, z, r, c, a) => { const q = g.createRadialGradient(at(x), at(z), 0, at(x), at(z), r * s); q.addColorStop(0, c); q.addColorStop(1, c.slice(0, 7) + '00'); g.globalAlpha = a; g.fillStyle = q; g.fillRect(at(x - r), at(z - r), 2 * r * s, 2 * r * s); g.globalAlpha = 1; };
+    if (FIELD) { pitch(g, S, blob); feet(g, S, blob); return; }
     g.fillStyle = '#d9b877'; g.fillRect(0, 0, S, S);
     const shore = (r, c) => { g.beginPath(); for (let i = 0; i <= 120; i++) { const a = i / 120 * TAU, q = r + Math.sin(a * 5 + 1) * 0.45 + Math.sin(a * 11) * 0.25; g.lineTo(at(Math.cos(a) * q), at(Math.sin(a) * q)); } g.fillStyle = c; g.fill(); };
     shore(ISLE_R, '#f6dfa0'); shore(ISLE_R - 3.2, '#d8cf7c'); shore(ISLE_R - 3.6, '#63b244');
@@ -61,27 +78,26 @@ function buildIsland(T, scene, layer) {
       for (const p of [[14, -8, 9, -4.6, 0.6, -5.6], [-14, 8, -8, 4.8, -0.4, 5.6], [0.6, -5.6, 0.7, 0, -0.4, 5.6], [-0.4, 5.6, 6, 12, 14, 26], [0.6, -5.6, -6, -14, -13, -26], [14, 26, 12, 31, 4, 32], [14, -8, 22, -6, 32.5, -3], [32.5, -3, 33, 2, 31.5, 7], [-14, 8, -24, 14, -30, 18], [-13, -26, -24, -20, -31, -12]]) { g.beginPath(); g.moveTo(at(p[0]), at(p[1])); g.quadraticCurveTo(at(p[2]), at(p[3]), at(p[4]), at(p[5])); g.stroke(); }
     }
     g.restore();
-    // A soft dark foot under everything that stands: it sits on the ground instead of floating.
-    for (const b of MAP) { const t = b.kind === 'tree'; blob(b.x, b.z, t ? 2.6 : 1, '#1d5a35', t ? 0.4 : 0); if (!t) { g.fillStyle = 'rgba(40,60,40,.16)'; for (const q of [0.45, 0.25, 0.1]) g.fillRect(at(b.x - b.w / 2 - q), at(b.z - b.d / 2 - q), (b.w + 2 * q) * s, (b.d + 2 * q) * s); } }
-    for (let i = 0; i < 18000; i++) { g.fillStyle = i % 2 ? 'rgba(255,255,200,.10)' : 'rgba(10,50,20,.10)'; g.fillRect(R() * S, R() * S, 2, 2); }
+    feet(g, S, blob);
   });
   // Rings close enough to follow the hills; steep sides show dry earth, tops are a little lighter.
-  const turf = new T.RingGeometry(0, G, 200, 88), tp = turf.attributes.position, tc = [], earth = new T.Color('#c9a26a'), hue = new T.Color();
+  const turf = FIELD ? new T.PlaneGeometry(2 * FX + 4, 2 * FZ + 4, 88, 136) : new T.RingGeometry(0, G, 200, 88), tp = turf.attributes.position, tc = [], earth = new T.Color('#c9a26a'), hue = new T.Color();
   for (let i = 0; i < tp.count; i++) {
     const x = tp.getX(i), z = -tp.getY(i), y = groundAt(x, z), steep = Math.hypot(groundAt(x + 0.3, z) - groundAt(x - 0.3, z), groundAt(x, z + 0.3) - groundAt(x, z - 0.3)) / 0.6;
+    if (FIELD) turf.attributes.uv.setXY(i, (x / G + 1) / 2, (1 - z / G) / 2);
     tp.setZ(i, y); hue.set('#ffffff').lerp(earth, clamp(steep * 0.75, 0, 0.6)).multiplyScalar(1 + y * 0.035); tc.push(hue.r, hue.g, hue.b);
   }
   turf.setAttribute('color', new T.Float32BufferAttribute(tc, 3)); turf.computeVertexNormals();
   const land = add(turf, lit({ map: ground })); land.rotation.x = -Math.PI / 2; land.castShadow = false;
-  add(new T.CylinderGeometry(G, G + 4, 1.3, 64, 1, true).translate(0, -0.65, 0), new T.MeshLambertMaterial({ color: '#dcbc7c' }), false);
+  add(FIELD ? new T.BoxGeometry(2 * FX + 4, 1.3, 2 * FZ + 4).translate(0, -0.67, 0) : new T.CylinderGeometry(G, G + 4, 1.3, 64, 1, true).translate(0, -0.65, 0), new T.MeshLambertMaterial({ color: '#dcbc7c' }), false);
 
   // ---- The sea: light by the shore, with slow glints and a line of foam ----
   const waves = tex(256, (g, S) => { g.fillStyle = '#e4e4e4'; g.fillRect(0, 0, S, S); g.lineWidth = 3; for (let i = 0; i < 46; i++) { const x = R() * S, y = R() * S, w = 14 + R() * 26; g.strokeStyle = i % 3 ? 'rgba(255,255,255,.8)' : 'rgba(170,190,205,.6)'; for (const o of [-S, 0, S]) { g.beginPath(); g.moveTo(x + o, y); g.quadraticCurveTo(x + o + w / 2, y - 7, x + o + w, y); g.stroke(); } } }, true);
-  const seaGeo = new T.RingGeometry(ISLE_R - 2, 200, 64, 12), sp = seaGeo.attributes.position, sc = [], C = new T.Color(), C2 = new T.Color('#1f86cf');
-  for (let i = 0; i < sp.count; i++) { C.set('#6fe3dc').lerp(C2, clamp((Math.hypot(sp.getX(i), sp.getY(i)) - G - 1) / 20, 0, 1)); sc.push(C.r, C.g, C.b); seaGeo.attributes.uv.setXY(i, sp.getX(i) / 9, sp.getY(i) / 9); }
+  const seaGeo = new T.RingGeometry(FIELD ? 8 : ISLE_R - 2, 200, 64, FIELD ? 40 : 12), sp = seaGeo.attributes.position, sc = [], C = new T.Color(), C2 = new T.Color('#1f86cf');
+  for (let i = 0; i < sp.count; i++) { C.set('#6fe3dc').lerp(C2, clamp((FIELD ? Math.hypot(Math.max(0, Math.abs(sp.getX(i)) - FX - 2), Math.max(0, Math.abs(sp.getY(i)) - FZ - 2)) - 1 : Math.hypot(sp.getX(i), sp.getY(i)) - G - 1) / 20, 0, 1)); sc.push(C.r, C.g, C.b); seaGeo.attributes.uv.setXY(i, sp.getX(i) / 9, sp.getY(i) / 9); }
   seaGeo.setAttribute('color', new T.Float32BufferAttribute(sc, 3));
   const sea = add(seaGeo, lit({ map: waves }), false); sea.rotation.x = -Math.PI / 2; sea.position.y = -0.7;
-  const foam = layer(add(new T.RingGeometry(0.975, 1, 72), new T.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.6, depthWrite: false }), false), 1); foam.rotation.x = -Math.PI / 2; foam.position.y = -0.69;
+  const foam = layer(add(new T.RingGeometry(0.975, 1, 72), new T.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.6, depthWrite: false }), false), 1); foam.rotation.x = -Math.PI / 2; foam.position.y = -0.69; foam.visible = !FIELD;
 
   // ---- Things made by hand: containers, crates, huts and low walls ----
   const ribs = tex(128, (g, S) => { for (let i = 0; i < 4; i++) { const q = g.createLinearGradient(i * 32, 0, i * 32 + 32, 0); q.addColorStop(0, '#fff'); q.addColorStop(0.4, '#f4f4f4'); q.addColorStop(0.55, '#a9a9b4'); q.addColorStop(0.9, '#c9c9d2'); q.addColorStop(1, '#fff'); g.fillStyle = q; g.fillRect(i * 32, 0, 32, S); } }, true);
@@ -105,6 +121,13 @@ function buildIsland(T, scene, layer) {
   add(fuse(T, of('wall').concat(of('low')).map(b => Object.assign(boxy(b, 0.06, b.kind === 'wall' ? '#ffe2bd' : ['#d9c7f2', '#ffc9b5'][Math.abs(b.x) > 12 ? 1 : 0], 1.8), { paint: deeper }))), lit({ map: brick }));
   // A coping on every wall, and a coloured rail that says from afar which hut it is.
   for (const b of of('wall').concat(of('low'))) trim.push({ base: b.y, geo: softBox(T, b.w + 0.14, 0.16, b.d + 0.14, 0.06), at: [b.x, b.h - 0.02, b.z], color: b.kind === 'low' ? '#fff3e6' : b.x < 0 ? '#ff8a5c' : '#3fb8b0' });
+  // Round the rectangle a fence, each half in its team's colour.
+  if (FIELD) {
+    const X = FX + 0.4, Z = FZ + 0.4, col = z => COLORS[TEAMS[z > 0 ? 0 : 1].col], bar = (w, d, x, y, z) => trim.push({ geo: softBox(T, w, 0.14, d, 0.05), at: [x, y, z], color: col(z) });
+    for (const q of [-1, 1]) for (const y of [0.45, 0.9]) { bar(2 * X, 0.12, 0, y, q * Z); for (const p of [-1, 1]) bar(0.12, Z, p * X, y, q * Z / 2); }
+    const post = (x, z) => trim.push({ geo: softBox(T, 0.26, 1.15, 0.26, 0.08), at: [x, 0.57, z], color: '#ffffff' });
+    for (let i = 0; i <= 16; i++) for (const p of [-1, 1]) { post(p * X, -Z + i * Z / 8); if (i && i < 10) post(-X + i * X / 5, p * Z); }
+  }
   add(fuse(T, trim), lit()).castShadow = false;   // its shadow falls inside the box's own
 
   // ---- Ledges: layered rock with a thick lid of grass, and stones at the foot ----
@@ -127,7 +150,7 @@ function buildIsland(T, scene, layer) {
   // ---- Trees: a round leafy crown, light above and dark below; palms by the beach ----
   const leaf = bumpy(2, 0.7), bark = [], crown = [];
   of('tree').forEach((b, i) => {
-    if (Math.hypot(b.x, b.z) > ISLE_R - 6) {
+    if (!FIELD && Math.hypot(b.x, b.z) > ISLE_R - 6) {
       const lean = Math.atan2(b.x, b.z);
       for (let s = 0; s < 6; s++) { const o = s * s * 0.035; bark.push({ base: b.y, geo: new T.CylinderGeometry(0.17 - s * 0.012, 0.23 - s * 0.012, 0.86, 9), at: [b.x + Math.sin(lean) * o, 0.4 + s * 0.78, b.z + Math.cos(lean) * o], rot: [Math.cos(lean) * s * 0.07, 0, -Math.sin(lean) * s * 0.07], color: s % 2 ? '#b98a55' : '#a87a48' }); }
       const X = b.x + Math.sin(lean) * 1.1, Z = b.z + Math.cos(lean) * 1.1;
@@ -147,7 +170,7 @@ function buildIsland(T, scene, layer) {
   add(fuse(T, bark), lit()); add(fuse(T, crown), lit({ side: T.DoubleSide }));
 
   // ---- Grass and flowers where nothing stands ----
-  const free = (x, z) => Math.hypot(x, z) < ISLE_R - 4.2 && !padAt(x, z) && MAP.every(b => Math.abs(x - b.x) > b.w / 2 + 0.2 || Math.abs(z - b.z) > b.d / 2 + 0.2);
+  const free = (x, z) => inField(x, z, FIELD ? 0.8 : 4.2) && !(FIELD && BASES.some(b => Math.hypot(x - b.x, z - b.z) < BASE_R + 0.4)) && !padAt(x, z) && MAP.every(b => Math.abs(x - b.x) > b.w / 2 + 0.2 || Math.abs(z - b.z) > b.d / 2 + 0.2);
   const tufts = [], blade = new T.BufferGeometry();
   blade.setAttribute('position', new T.Float32BufferAttribute([-0.05, 0, 0, 0.05, 0, 0, 0.02, 1, 0], 3)); blade.setAttribute('normal', new T.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0], 3));
   const tips = (C, x, y) => C.multiplyScalar(0.5 + y * 1.1);

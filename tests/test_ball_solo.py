@@ -5,7 +5,7 @@ import shutil
 import pytest
 
 from conftest import ROOT
-from test_myrskysaari_v11_join import pilot  # noqa: F401
+from test_myrskysaari_v12_join import pilot  # noqa: F401
 
 GAMES = {'jalkapallo': 8, 'lentopallo': 11}
 pytestmark = pytest.mark.games(*GAMES)

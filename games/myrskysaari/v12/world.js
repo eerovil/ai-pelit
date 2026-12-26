@@ -5,6 +5,7 @@
 // them, and better blasters to pick up. v4: a bigger island with a village and a harbour, pads that
 // throw one up, and a start by parachute.
 // v5: teams, and rounds where one comes back: Team battle and Crown hunt.
+// v12: capture the flag, on a field of its own (flags.js).
 // v6: hats earned by winning and a dance for the winner (hats.js); they change nothing in the rules.
 //
 // Space: x to the right, z towards the viewer, y up, metres; yaw 0 looks along -z and grows to the
@@ -47,6 +48,7 @@ const MODES = [
   { name: 'Joukkueet', goal: 'Viimeinen joukkue saarella voittaa', teams: true, back: false },
   { name: 'Joukkuetaisto', goal: 'Ensin 20 pudotusta voittaa', teams: true, back: true },
   { name: 'Kruununryöstö', goal: 'Pidä kruunua 40 sekuntia', teams: false, back: true },
+  { name: 'Lipunryöstö', goal: 'Hae vastustajien lippu!', teams: true, back: true, flag: true },
 ];
 const TEAMS = [{ name: 'Siniset', col: 2 }, { name: 'Punaiset', col: 1 }], CROWN = 3;
 const BACK_T = 3, BACK_Y = 22, POINTS = 20, HOLD_T = 40, END_T = 180, LAST_T = 240, ITEM_BACK = 20;
@@ -63,18 +65,33 @@ function rng(seed) {
   return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 }
 
+// ---- The field in use: the island, or the rectangle of flags.js. Everything below reads these ----
+const FIELDS = [];
+let FIELD = 0, HILLS, HILL_TOP, MAP, PADS, SPOTS;
+function useField(n) {
+  FIELD = n; ({ HILLS, MAP, PADS, SPOTS } = FIELDS[n]);
+  HILL_TOP = Math.max(...HILLS.map(h => h.h));
+}
+const fieldOf = w => MODES[w.m].flag ? 1 : 0;
+const inField = (x, z, pad) => FIELD ? Math.abs(x) < FX - pad && Math.abs(z) < FZ - pad : Math.hypot(x, z) < ISLE_R - pad;
+// Nobody gets past the edge.
+function keepIn(k) {
+  if (FIELD) { k.x = clamp(k.x, BODY_R - FX, FX - BODY_R); k.z = clamp(k.z, BODY_R - FZ, FZ - BODY_R); return; }
+  const r = Math.hypot(k.x, k.z);
+  if (r > ISLE_R) { k.x *= ISLE_R / r; k.z *= ISLE_R / r; }
+}
+
 // ---- The ground: flat at 0, with round hills that can be run up from every side ----
-const HILLS = [   // flat to `top` metres from the middle, down to 0 at `foot`
+const ISLE_HILLS = [   // flat to `top` metres from the middle, down to 0 at `foot`
   { x: -14, z: 11, h: 3, top: 5.4, foot: 11.5 },    // a hut stands on this one
   { x: 16, z: 15, h: 5, top: 2.6, foot: 11 },
   { x: -9, z: -18, h: 3.6, top: 2.6, foot: 9 },
   { x: 2, z: -32, h: 7, top: 3, foot: 12 },         // the highest: with a pad, or run up
   { x: -33, z: 9, h: 4, top: 4, foot: 10.5 },
 ];
-const HILL_TOP = Math.max(...HILLS.map(h => h.h));
-function groundAt(x, z) {
+function groundAt(x, z, hills) {
   let y = 0;
-  for (const h of HILLS) {
+  for (const h of hills || HILLS) {
     const d = Math.hypot(x - h.x, z - h.z);
     if (d >= h.foot) continue;
     const t = d <= h.top ? 1 : (h.foot - d) / (h.foot - h.top);
@@ -84,11 +101,15 @@ function groundAt(x, z) {
 }
 
 // ---- The island: every solid is a box, h tall, on the lowest ground under it (y); top = y + h ----
-const MAP = (() => {
-  const out = [], add = (kind, x, z, w, d, h) => {
-    const y = Math.min(...[-1, 0, 1].flatMap(i => [-1, 0, 1].map(j => groundAt(x + i * w / 2, z + j * d / 2))));
+function mapOf(hills, fill) {
+  const out = [];
+  fill((kind, x, z, w, d, h) => {
+    const y = Math.min(...[-1, 0, 1].flatMap(i => [-1, 0, 1].map(j => groundAt(x + i * w / 2, z + j * d / 2, hills))));
     out.push({ kind, x, z, w, d, h, y, top: y + h });
-  };
+  });
+  return out;
+}
+const ISLE_MAP = mapOf(ISLE_HILLS, add => {
   // The middle: two containers and the crates that lead up onto them.
   add('container', -2.6, 0, 2.6, 7, 2.4); add('container', 4, -2.2, 6, 2.6, 2.4);
   add('crate', -4.7, 2.4, 1.2, 1.2, 1.2); add('crate', 4.6, -0.2, 1.2, 1.2, 1.2); add('crate', 1.6, 4.4, 1.2, 1.2, 1.2);
@@ -109,10 +130,9 @@ const MAP = (() => {
   for (const [x, z, w, d] of [[-13, 3, 4, 0.5], [13, -1, 4, 0.5], [0, 13, 5, 0.5], [0, -13, 5, 0.5], [-9, -9, 0.5, 4], [9, 9, 0.5, 4], [-20, -4, 0.5, 4], [20, 4, 0.5, 4], [-24, 27, 4, 0.5], [26, -26, 4, 0.5], [-14, 34, 0.5, 4], [18, -33, 0.5, 4], [-30, -6, 4, 0.5], [21, 30, 0.5, 4]]) add('low', x, z, w, d, 1.15);
   for (const [x, z, s] of [[-7, 18, 2.6], [8, -19, 2.4], [22, 12, 2.2], [-23, -12, 2.4], [-10, -19, 1.8], [17, 17, 1.8], [-22, -29, 2.6], [15, 38, 2.2], [39, -18, 2.2], [-41, -4, 2.4], [-30, 28, 2.4], [38, 15, 2]]) add('rock', x, z, s, s, s * 0.7);
   for (const [x, z] of [[-6, 8], [7, -8], [-18, -2], [18, 0], [4, 20], [-4, -21], [-24, 4], [25, -3], [10, 14], [-11, -14], [-15, 19], [20, -18], [2, 27], [-2, -28], [27, 8], [-28, -5], [-20, 24], [-27, -22], [-16, -34], [14, -26], [30, -22], [24, 22], [-36, 21], [-9, 29], [42, -3], [41, 11], [36, -25], [27, 34], [16, -40], [-14, -40], [-34, -26], [-42, 3], [-35, 27], [-17, 39], [10, 42]]) add('tree', x, z, 0.6, 0.6, 5);
-  return out;
-})();
+});
 // The pads that throw one up, on flat open ground.
-const PADS = [[3, -18], [-7, -6], [5, 8], [-26, -1], [29, 14.5], [30, 2.5], [-19, -23], [-1.5, 31], [24, -13], [-20, 30], [15, -28]];
+const ISLE_PADS = [[3, -18], [-7, -6], [5, 8], [-26, -1], [29, 14.5], [30, 2.5], [-19, -23], [-1.5, 31], [24, -13], [-20, 30], [15, -28]];
 const padAt = (x, z) => PADS.some(p => Math.hypot(x - p[0], z - p[1]) < PAD_R);
 // Where a segment first goes under the ground: its share 0..1, or Infinity.
 function groundHit(ax, ay, az, dx, dy, dz) {
@@ -164,6 +184,7 @@ function stormCircles(seed) {
 // At the end the whole island is storm (r -1), so a round always ends.
 // { x, z, r } now, `next` circle, `closing`, `left` s of this wait or closing, `dmg` a second outside.
 function stormAt(w, rt) {
+  if (MODES[w.m].flag) return { x: 0, z: 0, r: 999, next: { x: 0, z: 0, r: 999 }, closing: false, still: true, left: 0, dmg: 0 };   // no storm there
   let t = Math.max(0, rt);
   if (MODES[w.m].back && t >= STORM[0].hold + STORM[0].shrink) { const c = w.circles[1]; return { x: c.x, z: c.z, r: c.r, next: c, closing: false, still: true, left: 0, dmg: STORM[0].dmg }; }
   for (let i = 0; i < STORM.length; i++) {
@@ -180,13 +201,17 @@ function stormAt(w, rt) {
 // ---- Blasters to pick up: eleven from the start, mostly high up, and two later inside the storm's
 // next circles. Where, which and when come from the seed, so every phone has the same ones; who got
 // one is decided only by the phone that runs the round (takeItems). ----
-const SPOTS = [[-14, 11], [16, 14.4], [-7.8, -17], [-15.9, -3.5], [12, 3.75], [4, -2.2], [-2.6, -1.5], [14, -11], [0, 9.5], [1, -21], [2, -32], [-33, 9], [36, -10], [36, 5], [3.5, 37], [-37.9, -16.5], [32.5, 25.25], [-24, -37]];
+const ISLE_SPOTS = [[-14, 11], [16, 14.4], [-7.8, -17], [-15.9, -3.5], [12, 3.75], [4, -2.2], [-2.6, -1.5], [14, -11], [0, 9.5], [1, -21], [2, -32], [-33, 9], [36, -10], [36, 5], [3.5, 37], [-37.9, -16.5], [32.5, 25.25], [-24, -37]];
+FIELDS[0] = { HILLS: ISLE_HILLS, MAP: ISLE_MAP, PADS: ISLE_PADS, SPOTS: ISLE_SPOTS };
+useField(0);
 const LATE = [[38, 2], [64, 3]];   // s of the round, and the circle it lands in
 function topAt(x, z) { return MAP.reduce((y, s) => Math.abs(x - s.x) < s.w / 2 && Math.abs(z - s.z) < s.d / 2 ? Math.max(y, s.top) : y, groundAt(x, z)); }
 const roomAt = (x, z, r) => MAP.every(s => Math.hypot(x - clamp(x, s.x - s.w / 2, s.x + s.w / 2), z - clamp(z, s.z - s.d / 2, s.z + s.d / 2)) > r);
 function newItems(seed, circles) {
   const r = rng(seed ^ 0x17e3), spots = SPOTS.slice(), first = Math.floor(r() * 3), out = [];
   const put = (x, z, at) => out.push({ x, z, y: topAt(x, z), g: 1 + (first + out.length) % 3, at, taken: false });
+  // The rectangle has all of its places in use, the two of a pair alike.
+  if (FIELD) return spots.map(([x, z], i) => ({ x, z, y: topAt(x, z), g: 1 + (first + Math.ceil(i / 2)) % 3, at: 0, taken: false }));
   while (out.length < 11) put(...spots.splice(Math.floor(r() * spots.length), 1)[0], 0);
   for (const [at, i] of LATE) {
     const c = circles[i];
@@ -212,6 +237,7 @@ function takeItems(w, onTake) {
 
 // ---- A round ----
 function newWorld(players, seed, m) {
+  useField(MODES[m] && MODES[m].flag ? 1 : 0);
   const w = { seed, m: MODES[m] ? m : 0, wt: -1, crown: null, rt: -COUNT, ph: 'count', winner: null, circles: stormCircles(seed), balls: [], fx: [], feed: [] };
   w.items = newItems(seed, w.circles);
   const turn = Math.floor(rng(seed ^ 0x51)() * 8), n = players.length;
@@ -224,6 +250,10 @@ function newWorld(players, seed, m) {
       ix: 0, iz: 0, jump: false, sprint: false, breath: 1, tired: false, chute: true, ground: false, thrown: 0, jumps: 0, hp: HP, ko: 0, out: false, outRt: -1, place: 0, by: '',
       hat: p.hat || 0, dance: p.dance || 0, wpn: 0, gn: 0, mag: MAG, fireT: 0, reload: 0, idle: 0, shots: 0, dir: [0, 0, -1], own: 0, stamp: 0 };
   });
+  if (fieldOf(w)) {
+    w.flags = newFlags(); w.caps = [0, 0];
+    for (const t of [0, 1]) w.ps.filter(k => k.tm === t).forEach((k, n) => { atBase(k, n); Object.assign(k, { dx: k.x, dy: k.y, dz: k.z, dyaw: k.yaw, dpitch: k.pitch }); });
+  }
   if (w.m === CROWN) { w.crown = { by: '', x: 0, y: 0, z: 0, t: 0 }; layCrown(w, ...openPlace(w.circles[1], rng(seed ^ 0xc0))); }
   return w;
 }
@@ -251,8 +281,7 @@ function move(k, dt) {
     const gx = s.w / 2 + BODY_R - Math.abs(k.x - s.x), gz = s.d / 2 + BODY_R - Math.abs(k.z - s.z);
     if (gx < gz) k.x += (k.x < s.x ? -gx : gx); else k.z += (k.z < s.z ? -gz : gz);
   }
-  const r = Math.hypot(k.x, k.z);
-  if (r > ISLE_R) { k.x *= ISLE_R / r; k.z *= ISLE_R / r; }
+  keepIn(k);
   let floor = groundAt(k.x, k.z);
   for (const s of MAP) if (k.y >= s.top - STEP_UP && Math.abs(k.x - s.x) < s.w / 2 + 0.2 && Math.abs(k.z - s.z) < s.d / 2 + 0.2) floor = Math.max(floor, s.top);
   k.y += k.vy * dt;
@@ -276,7 +305,7 @@ function inSight(w, k, eye, f, wide) {
   let best = null, bp = Infinity;
   const m = muzzle(k);
   for (const o of w.ps) {
-    if (o === k || mates(o, k) || o.out || o.chute || Math.hypot(o.dx - k.dx, o.dz - k.dz) > RANGE) continue;
+    if (o === k || mates(o, k) || o.out || o.chute || safe(w, o) || Math.hypot(o.dx - k.dx, o.dz - k.dz) > RANGE) continue;
     let perp = Infinity;
     for (const h of [0.4, 0.95, 1.5]) {
       const v = [o.dx - eye[0], o.dy + h - eye[1], o.dz - eye[2]], al = v[0] * f[0] + v[1] * f[1] + v[2] * f[2];
@@ -293,7 +322,7 @@ function blaster(w, k, o, spread, dt, rnd) {
   if (k.reload > 0) { k.reload -= dt; if (k.reload <= 0) { k.reload = 0; k.mag = MAG; } return null; }
   if (!o) { k.idle += dt; if (k.idle > 1.2 && !k.wpn && k.mag < MAG) k.reload = RELOAD; return null; }
   k.idle = 0;
-  if (k.fireT > 0 || w.ph !== 'play' || k.out || k.chute) return null;
+  if (k.fireT > 0 || w.ph !== 'play' || k.out || k.chute || safe(w, k)) return null;
   const m = muzzle(k), p = openSpot(m, o);
   if (!p) return null;
   // Aimed at where a steady runner will be when the ball gets there: turning dodges it.
@@ -328,7 +357,7 @@ function stepBalls(w, dt, onHit) {
     let t = rayHit(ax, ay, az, bx, by, bz), who = null;
     const ux = bx - ax, uz = bz - az, L = ux * ux + uz * uz || 1e-9;
     for (const o of w.ps) {
-      if (o.out || o.chute || o.id === b.by || mates(o, b)) continue;   // a ball flies through a teammate
+      if (o.out || o.chute || safe(w, o) || o.id === b.by || mates(o, b)) continue;   // a ball flies through a teammate
       const s = clamp(((o.dx - ax) * ux + (o.dz - az) * uz) / L, 0, 1), y = ay + (by - ay) * s;
       if (s < t && Math.hypot(ax + ux * s - o.dx, az + uz * s - o.dz) < g.hit && y > o.dy - 0.05 - (g.hit - HIT_R) && y < o.dy + BODY_H + 0.1 + (g.hit - HIT_R)) { t = s; who = o; }
     }
@@ -347,14 +376,14 @@ function stepBalls(w, dt, onHit) {
 // The round is over the moment one is left, so whatever comes after in the same step takes nothing.
 // A shooter who is already out takes nothing either: a ball in the air, or a late word from a phone.
 function hurt(w, k, amount, by) {
-  if (w.ph !== 'play' || k.out || (by && (by.out || k.chute || by.chute || mates(by, k)))) return false;
+  if (w.ph !== 'play' || k.out || (by && (by.out || k.chute || by.chute || safe(w, k) || mates(by, k)))) return false;
   k.hp = Math.max(0, k.hp - amount); k.by = by ? by.id : '';
   if (k.hp > 0) return true;
   knockOut(w, k, w.rt, alive(w).length);
   if (by) by.ko++;
   w.feed.push({ rt: w.rt, by: by ? by.name : '', who: k.name });
   const left = alive(w), M = MODES[w.m];
-  if (M.back) { if (M.teams) for (const t of [0, 1]) if (points(w, t) >= POINTS) finish(w, t); }
+  if (M.back) { if (M.teams && !M.flag) for (const t of [0, 1]) if (points(w, t) >= POINTS) finish(w, t); }
   else if (M.teams) { if (left.every(o => o.tm === left[0].tm)) finish(w, left[0].tm); }
   else if (left.length === 1) { left[0].place = 1; w.winner = left[0].id; w.ph = 'over'; }
   return true;
@@ -362,6 +391,7 @@ function hurt(w, k, amount, by) {
 function knockOut(w, k, rt, place) {
   k.out = true; k.outRt = rt; k.hp = 0; k.place = MODES[w.m].teams || MODES[w.m].back ? 0 : place; k.falls++;
   if (w.crown && w.crown.by === k.id) layCrown(w, k.x, k.z);
+  dropFlag(w, k);
   w.balls = w.balls.filter(b => b.by !== k.id);
 }
 function stormHurt(w, dt, times) {
@@ -372,10 +402,10 @@ function stormHurt(w, dt, times) {
 }
 
 // ---- Teams, coming back and the crown: like health, alone the phone, in a room only the host ----
-// Points of a team: how often the others were knocked out, by whomever or the storm.
-const points = (w, t) => w.ps.reduce((n, k) => n + (k.tm >= 0 && k.tm !== t ? k.falls : 0), 0);
+// Points of a team: its flags, or how often the others were knocked out, by whomever or the storm.
+const points = (w, t) => w.caps ? w.caps[t] : w.ps.reduce((n, k) => n + (k.tm >= 0 && k.tm !== t ? k.falls : 0), 0);
 function finish(w, team) {
-  const best = w.ps.slice().sort((a, b) => (team < 0 ? b.ct - a.ct : (b.tm === team) - (a.tm === team)) || b.ko - a.ko || a.falls - b.falls);
+  const best = w.ps.slice().sort((a, b) => (team < 0 ? b.ct - a.ct : (b.tm === team) - (a.tm === team) || (w.flags ? b.ct - a.ct : 0)) || b.ko - a.ko || a.falls - b.falls);
   best.forEach((k, i) => { k.place = team < 0 ? i + 1 : k.tm === team ? 1 : 2; });
   w.wt = team; w.winner = best[0].id; w.ph = 'over';
 }
@@ -395,6 +425,7 @@ function layCrown(w, x, z) {
 }
 // Back under a parachute, inside the storm's circle, where the nearest opponent is farthest.
 function bringBack(w, k) {
+  if (w.flags) { revive(k); atBase(k, Math.floor(Math.random() * 4), true); k.up = w.rt; k.own++; return; }
   const c = stormAt(w, w.rt).next, foes = w.ps.filter(o => o !== k && !o.out && !mates(o, k));
   let at = null, far = -1;
   for (let i = 0; i < 8; i++) {
@@ -423,10 +454,12 @@ function modeStep(w, dt) {
     // Out in the storm, or where nobody gets to it: to a new place.
     else if (d(s) > s.r || c.t > 15) layCrown(w, ...openPlace(s.next, Math.random));
   }
-  if (w.rt < END_T) return;
+  if (w.flags) { flagStep(w, dt); if (w.ph !== 'play') return; }
+  const [end, last] = endOf(w);
+  if (w.rt < end) return;
   if (!M.teams) return finish(w, -1);
-  // Level at the end: the next knockout decides, and at LAST_T the health left.
-  const lead = points(w, 0) - points(w, 1) || (w.rt < LAST_T ? 0 : w.ps.reduce((n, k) => n + (k.tm ? -k.hp : k.hp), 0) || 1);
+  // Level at the end: the next knockout or flag decides, and at `last` the health left.
+  const lead = points(w, 0) - points(w, 1) || (w.rt < last ? 0 : w.ps.reduce((n, k) => n + (k.tm ? -k.hp : k.hp), 0) || 1);
   if (lead) finish(w, lead > 0 ? 0 : 1);
 }
 // The clock, then the players this phone moves.
