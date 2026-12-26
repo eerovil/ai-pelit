@@ -56,7 +56,7 @@ function hostState(solo) {
   return { t: 's', round: solo || net.round, seq: ++hostSeq, seed: w.seed, rt: r3(w.rt), ph: w.ph, it: w.items.reduce((n, o, i) => n | (o.taken ? 1 << i : 0), 0), md: w.m, cr: w.crown ? [w.crown.by, r3(w.crown.x), r3(w.crown.y), r3(w.crown.z)] : 0, fl: w.flags ? w.flags.map(f => [f.by, r3(f.x), r3(f.y), r3(f.z), f.home ? 1 : 0]) : 0, cp: w.caps || 0, ps: w.ps.map(k => {
     const rec = solo ? {kind:k.kind, ep:0, pid:'', done:0} : net.recs.get(k.id);
     return { id: k.id, n: k.name, c: k.col, w: rec.kind === 'cpu' ? 1 : rec.drive ? 2 : 0, hl: rec.helped ? 1 : 0, own: k.own, ch: k.chute ? 1 : 0, ep: rec.ep, ack: [rec.pid, rec.done], s: r3(solo ? w.rt : k.stamp), o: k.o, e: [k.hat, k.dance],
-      p: [k.x, k.y, k.z, k.vx, k.vy, k.vz, k.yaw, k.pitch].map(r3), hp: r3(k.hp), ko: k.ko, tm: k.tm, f: k.falls, ct: r3(k.ct), out: k.out ? [r3(k.outRt), k.place] : 0, by: k.by, m: k.mag, g: k.wpn, gn: k.gn, rl: r3(k.reload), sh: k.shots, d: k.dir.map(r3), j: k.jumps };
+      p: [k.x, k.y, k.z, k.vx, k.vy, k.vz, k.yaw, k.pitch].map(r3), hp: r3(k.hp), ko: k.ko, tm: k.tm, f: k.falls, ct: r3(k.ct), out: k.out ? [r3(k.outRt), k.place] : 0, by: k.by, sb: k.shotBy, sn: k.shotN, m: k.mag, g: k.wpn, gn: k.gn, rl: r3(k.reload), sh: k.shots, d: k.dir.map(r3), j: k.jumps };
   }) };
 }
 // ---- The round moves to another phone (#875) ----
@@ -94,7 +94,7 @@ function showShots(k, n, dir) {
 function netStart(s) {
   net = { round: s.round, lastSeq: -1, recs: new Map(), res: null, sendT: 0, h: -1, ep: -1, cpuMine: false, hits: [], hitN: 0 };
   hideAll(); letGo(); tracks.clear();
-  world = null; me = null; brains = []; result = null; seen = null; acc = 0; sight = null;
+  world = null; me = null; brains = []; result = null; seen = null; acc = landed = 0; sight = null; shots = [];
   mode = 'netwait';
   if (!s.host || s.over) return;
   const players = addCpus(s.players.slice(0, 8).map((p, i) => ({ id: p.id, name: p.name, kind: p.id === RM.me ? 'me' : 'net', col: i, ...(p.id === RM.me ? looks() : { o: '' }) })));
@@ -132,7 +132,7 @@ function guestState(m) {
     // Back after a knockout, even one this phone never heard of: again from the host's spot.
     const back = !a.out && (k.out || a.f > k.falls);
     if (back) { revive(k); k.up = w.rt; if (k === me) net.hits = []; }
-    k.hp = a.hp; k.ko = a.ko; k.by = a.by; k.own = a.own; k.stamp = a.s;
+    k.hp = a.hp; k.ko = a.ko; k.by = a.by; k.shotBy = a.sb; k.shotN = a.sn; k.own = a.own; k.stamp = a.s;
     if (k === me) {
       net.cpuMine = RM.watching || a.w === 2;
       if (a.ep !== net.ep) { net.ep = a.ep; net.hits = []; net.h = -1; }

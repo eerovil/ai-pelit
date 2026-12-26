@@ -694,7 +694,7 @@ const preview = {game:'myrskysaari', v:10, max:8, lead:1, watch:1, preview:1, so
 test('a saved world is never listed, a solo game never switched or inherited, even after worker sleep', async t => {
   t.mock.timers.enable({apis:['Date'], now:1e12});
   const {ctx,room,join} = setup();
-  const h = await join(H,'A',true,'KISA',{...preview,v:12});
+  const h = await join(H,'A',true,'KISA',{...preview,v:13});
   assert.ok((await join(A,'B')).refused);
   assert.ok((await join(A,'B',false,'KISA',{preview:1, expect:key('f')})).refused);
   const a = await join(A,'B',false,'KISA',{preview:1, expect:preview.solo});

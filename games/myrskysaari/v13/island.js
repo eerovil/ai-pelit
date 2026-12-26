@@ -16,8 +16,11 @@ function softBox(T, w, h, d, r) {
   return g;
 }
 function fuse(T, parts) {
-  const pos = [], nor = [], uv = [], col = [], C = new T.Color(), v = new T.Vector3(), M = new T.Matrix4(), N = new T.Matrix3();
-  for (const { geo, color, at, rot, size, paint, tile, base = 0 } of parts) {
+  const pos = [], nor = [], uv = [], col = [], spans = [], C = new T.Color(), v = new T.Vector3(), M = new T.Matrix4(), N = new T.Matrix3();
+  for (const { geo, color, at, rot, size, paint, tile, base = 0, box } of parts) {
+    // `box`: the solid of the MAP a part belongs to, so that one can be told apart in the whole.
+    const from = pos.length / 3, last = spans[spans.length - 1], span = last && last.box === box ? last : { box, from, n: 0 };
+    if (span !== last) spans.push(span);
     M.compose(new T.Vector3(...(at || [0, 0, 0])), new T.Quaternion().setFromEuler(new T.Euler(...(rot || [0, 0, 0]))), new T.Vector3(...(size || [1, 1, 1]))); N.getNormalMatrix(M);
     const g = geo.index ? geo.toNonIndexed() : geo, P = g.attributes.position, Q = g.attributes.normal, U = g.attributes.uv;
     for (let i = 0; i < P.count; i++) {
@@ -28,8 +31,9 @@ function fuse(T, parts) {
       else uv.push(U ? U.getX(i) : 0, U ? U.getY(i) : 0);
       C.set(color || '#ffffff'); if (paint) paint(C, x, y, z, v); col.push(C.r, C.g, C.b); nor.push(v.x, v.y, v.z);   // paint may bend the normal
     }
+    span.n = pos.length / 3 - span.from;
   }
-  const out = new T.BufferGeometry();
+  const out = new T.BufferGeometry(); out.userData.spans = spans;
   for (const [k, a, n] of [['position', pos, 3], ['normal', nor, 3], ['uv', uv, 2], ['color', col, 3]]) out.setAttribute(k, new T.Float32BufferAttribute(a, n));
   return out;
 }
@@ -37,13 +41,61 @@ function fuse(T, parts) {
 function buildIsland(T, scene, layer) {
   const R = rng(20), of = kind => MAP.filter(b => b.kind === kind), lit = o => new T.MeshLambertMaterial(Object.assign({ vertexColors: true }, o));
   const add = (geo, m, shadow) => { const o = new T.Mesh(geo, m); o.castShadow = o.receiveShadow = shadow !== false; scene.add(o); return o; };
+  // ---- See-through: a solid between the camera and my own figure fades, whole, to a tint. The solids
+  // are fused into a few meshes, so the fading one is drawn apart as groups of the same mesh: first its
+  // depth alone, then its colour, so leaves behind leaves do not add up. Nothing in the way costs nothing. ----
+  const SEEN = 0.2, solids = MAP, fades = new Map(), leaves = new Map(), veiled = [];   // solid -> 0..1; tree -> its crown
+  function veil(parts, m, shadow) {
+    const o = add(fuse(T, parts), [m], shadow), all = o.geometry.attributes.position.count;
+    o.geometry.addGroup(0, all, 0); veiled.push({ o, all, spans: o.geometry.userData.spans });
+    return o;
+  }
+  function inWay(b, eye, p) {
+    const c = leaves.get(b);
+    if (throughBox(b, eye, p)) return true;
+    if (!c) return false;
+    // The nearest spot of the line to the crown's middle, in a space where the crown is a ball of 1.
+    const a = [(eye[0] - c.x) / c.r, (eye[1] - c.y) / c.h, (eye[2] - c.z) / c.r], d = [(p[0] - eye[0]) / c.r, (p[1] - eye[1]) / c.h, (p[2] - eye[2]) / c.r];
+    const t = clamp(-(a[0] * d[0] + a[1] * d[1] + a[2] * d[2]) / (d[0] * d[0] + d[1] * d[1] + d[2] * d[2] || 1), 0, 1);
+    return Math.hypot(a[0] + d[0] * t, a[1] + d[1] * t, a[2] + d[2] * t) < 1;
+  }
+  // `spots`: what must be seen from `eye`; none when nobody is followed.
+  function see(eye, spots, dt) {
+    for (const b of solids) {
+      const was = fades.get(b) || 0, on = spots.some(p => inWay(b, eye, p)), f = clamp(was + (on ? 8 : -4) * dt, 0, 1);
+      if (f) fades.set(b, f); else fades.delete(b);
+    }
+    for (const v of veiled) {
+      const g = v.o.geometry;
+      if (!fades.size && g.groups.length === 1) continue;
+      g.clearGroups();
+      let at = 0, i = 1;
+      for (const s of v.spans) {
+        const f = fades.get(s.box);
+        if (!f) continue;
+        const ms = v.o.material;
+        if (!ms[i]) {
+          // Without lighting: these may cover the whole screen, and lit they cost a cheap phone 4 of 38 frames a second.
+          const o = { transparent: true, forceSinglePass: true, side: ms[0].side };
+          ms[i] = new T.MeshBasicMaterial({ ...o, colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+          ms[i + 1] = new T.MeshBasicMaterial({ ...o, vertexColors: true, depthWrite: false });
+        }
+        ms[i + 1].opacity = 1 - f * (1 - SEEN);
+        if (s.from > at) g.addGroup(at, s.from - at, 0);
+        g.addGroup(s.from, s.n, i); g.addGroup(s.from, s.n, i + 1);
+        at = s.from + s.n; i += 2;
+      }
+      if (v.all > at) g.addGroup(at, v.all - at, 0);
+      v.o.renderOrder = i > 1 ? 5 : 0;   // over the rays and rings behind it
+    }
+  }
   function tex(size, paint, repeat) {
     const v = document.createElement('canvas'); v.width = v.height = size; paint(v.getContext('2d'), size);
     const t = new T.CanvasTexture(v); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4;
     if (repeat) t.wrapS = t.wrapT = T.RepeatWrapping;
     return t;
   }
-  const on = (b, ...parts) => parts.map(p => Object.assign(p, { base: b.y }));
+  const on = (b, ...parts) => parts.map(p => Object.assign(p, { base: b.y, box: b }));
   const grey = (a, b) => { const v = Math.round(a + R() * (b - a)); return `rgb(${v},${v},${v})`; };
 
   // ---- The ground: one painted picture of grass, worn paths, shade under the trees and the beach ----
@@ -108,19 +160,19 @@ function buildIsland(T, scene, layer) {
     g.fillStyle = '#b9a999'; g.fillRect(0, 0, S, S);
     for (let y = 0; y < 8; y++) for (let x = -1; x < 4; x++) { const w = S / 4, h = S / 8, X = x * w + (y % 2) * w / 2; R(); g.fillStyle = grey(212, 255); for (const o of x < 0 ? [0, S] : [0]) { g.beginPath(); g.roundRect(X + o + 3, y * h + 3, w - 6, h - 6, 6); g.fill(); } g.fillStyle = 'rgba(255,255,255,.35)'; g.fillRect(X + 8, y * h + 5, w - 16, 4); }
   }, true);
-  const boxy = (b, r, color, tile) => ({ geo: softBox(T, b.w, b.h, b.d, r), at: [b.x, b.h / 2, b.z], color, tile, base: b.y });
+  const boxy = (b, r, color, tile) => ({ geo: softBox(T, b.w, b.h, b.d, r), at: [b.x, b.h / 2, b.z], color, tile, base: b.y, box: b });
   const deeper = (C, x, y) => C.multiplyScalar(0.72 + 0.28 * clamp(y / 0.9, 0, 1));   // darker by the ground
   const steel = ['#ff6b4a', '#2f9bf0'], trim = [], frame = (b, i) => {
     for (const x of [-1, 1]) for (const z of [-1, 1]) trim.push(...on(b, { geo: softBox(T, 0.2, b.h + 0.04, 0.2, 0.04), at: [b.x + x * (b.w / 2 - 0.06), b.h / 2, b.z + z * (b.d / 2 - 0.06)], color: ['#c8432a', '#1c6fbe'][i % 2] }));
     for (const y of [0.09, b.h - 0.07]) { for (const s of [-1, 1]) { trim.push(...on(b, { geo: softBox(T, b.w, 0.18, 0.16, 0.04), at: [b.x, y, b.z + s * (b.d / 2 - 0.05)], color: ['#c8432a', '#1c6fbe'][i % 2] }, { geo: softBox(T, 0.16, 0.18, b.d, 0.04), at: [b.x + s * (b.w / 2 - 0.05), y, b.z], color: ['#c8432a', '#1c6fbe'][i % 2] })); } }
   };
   of('container').forEach(frame);
-  add(fuse(T, of('container').map((b, i) => Object.assign(boxy(b, 0.04, steel[i % 2], 1.3), { paint: deeper }))), lit({ map: ribs }));
-  add(fuse(T, of('crate').map((b, i) => Object.assign(boxy(b, 0.05, ['#e8ab58', '#d9924a'][i % 2]), { paint: deeper }))), lit({ map: wood }));
+  veil(of('container').map((b, i) => Object.assign(boxy(b, 0.04, steel[i % 2], 1.3), { paint: deeper })), lit({ map: ribs }));
+  veil(of('crate').map((b, i) => Object.assign(boxy(b, 0.05, ['#e8ab58', '#d9924a'][i % 2]), { paint: deeper })), lit({ map: wood }));
   for (const b of of('crate')) for (const x of [-1, 1]) for (const z of [-1, 1]) { trim.push(...on(b, { geo: softBox(T, 0.17, b.h + 0.03, 0.17, 0.03), at: [b.x + x * 0.55, b.h / 2, b.z + z * 0.55], color: '#a8672f' })); if (x === z) for (const y of [0.1, b.h - 0.08]) trim.push(...on(b, { geo: softBox(T, 1.24, 0.16, 0.12, 0.03), at: [b.x, y, b.z + z * 0.57], color: '#b87436' }, { geo: softBox(T, 0.12, 0.16, 1.24, 0.03), at: [b.x + x * 0.57, y, b.z], color: '#b87436' })); }
-  add(fuse(T, of('wall').concat(of('low')).map(b => Object.assign(boxy(b, 0.06, b.kind === 'wall' ? '#ffe2bd' : ['#d9c7f2', '#ffc9b5'][Math.abs(b.x) > 12 ? 1 : 0], 1.8), { paint: deeper }))), lit({ map: brick }));
+  veil(of('wall').concat(of('low')).map(b => Object.assign(boxy(b, 0.06, b.kind === 'wall' ? '#ffe2bd' : ['#d9c7f2', '#ffc9b5'][Math.abs(b.x) > 12 ? 1 : 0], 1.8), { paint: deeper })), lit({ map: brick }));
   // A coping on every wall, and a coloured rail that says from afar which hut it is.
-  for (const b of of('wall').concat(of('low'))) trim.push({ base: b.y, geo: softBox(T, b.w + 0.14, 0.16, b.d + 0.14, 0.06), at: [b.x, b.h - 0.02, b.z], color: b.kind === 'low' ? '#fff3e6' : b.x < 0 ? '#ff8a5c' : '#3fb8b0' });
+  for (const b of of('wall').concat(of('low'))) trim.push({ base: b.y, box: b, geo: softBox(T, b.w + 0.14, 0.16, b.d + 0.14, 0.06), at: [b.x, b.h - 0.02, b.z], color: b.kind === 'low' ? '#fff3e6' : b.x < 0 ? '#ff8a5c' : '#3fb8b0' });
   // Round the rectangle a fence, each half in its team's colour.
   if (FIELD) {
     const X = FX + 0.4, Z = FZ + 0.4, col = z => COLORS[TEAMS[z > 0 ? 0 : 1].col], bar = (w, d, x, y, z) => trim.push({ geo: softBox(T, w, 0.14, d, 0.05), at: [x, y, z], color: col(z) });
@@ -128,46 +180,48 @@ function buildIsland(T, scene, layer) {
     const post = (x, z) => trim.push({ geo: softBox(T, 0.26, 1.15, 0.26, 0.08), at: [x, 0.57, z], color: '#ffffff' });
     for (let i = 0; i <= 16; i++) for (const p of [-1, 1]) { post(p * X, -Z + i * Z / 8); if (i && i < 10) post(-X + i * X / 5, p * Z); }
   }
-  add(fuse(T, trim), lit()).castShadow = false;   // its shadow falls inside the box's own
+  veil(trim, lit(), false).receiveShadow = true;   // its shadow falls inside the box's own
 
   // ---- Ledges: layered rock with a thick lid of grass, and stones at the foot ----
   const layers = (C, x, y) => C.multiplyScalar(0.74 + 0.2 * clamp(y / 2, 0, 1) + 0.06 * Math.sin(y * 9));
-  const slab = (b, y0, y1, out, color) => ({ geo: softBox(T, b.w + out * 2, y1 - y0, b.d + out * 2, 0.12), at: [b.x, (y0 + y1) / 2, b.z], color, base: b.y, paint: layers });
-  add(fuse(T, of('ledge').flatMap(b => {
+  const slab = (b, y0, y1, out, color) => ({ geo: softBox(T, b.w + out * 2, y1 - y0, b.d + out * 2, 0.12), at: [b.x, (y0 + y1) / 2, b.z], color, base: b.y, box: b, paint: layers });
+  veil(of('ledge').flatMap(b => {
     const n = Math.round(b.h / 0.65), parts = [];
     for (let i = 0; i < n; i++) parts.push(slab(b, i * b.h / n - 0.05, (i + 1) * b.h / n, i % 2 ? -0.07 : 0.02, ['#b9a68e', '#a8957f', '#c4b299'][i % 3]));
-    parts.push({ geo: softBox(T, b.w + 0.16, 0.26, b.d + 0.16, 0.1), at: [b.x, b.h - 0.12, b.z], color: '#74c24a', base: b.y });
+    parts.push({ geo: softBox(T, b.w + 0.16, 0.26, b.d + 0.16, 0.1), at: [b.x, b.h - 0.12, b.z], color: '#74c24a', base: b.y, box: b });
     return parts;
-  })), lit());
+  }), lit());
 
   // ---- Rocks: chipped and mossy on top ----
   const lump = (x, y, z) => 1 + 0.13 * Math.sin(x * 5 + z * 3) + 0.1 * Math.sin(y * 7 + x * 4);
   function bumpy(detail, k) { const g = new T.IcosahedronGeometry(1, detail), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), q = 1 + (lump(x, y, z) - 1) * k; p.setXYZ(i, x * q, y * q, z * q); } g.computeVertexNormals(); return g; }
   const stone = bumpy(2, 1), moss = new T.Color('#79b84e'), mossy = (C, x, y, z, n) => { C.multiplyScalar(0.8 + 0.2 * clamp(y, 0, 1)); if (n.y > 0.72) C.lerp(moss, 0.75); };
-  add(fuse(T, of('rock').map((b, i) => ({ geo: stone, at: [b.x, b.h * 0.38, b.z], rot: [0, i * 1.7, 0], size: [b.w * 0.58, b.h * 0.6, b.d * 0.58], color: ['#a7adbb', '#b5aea6'][i % 2], paint: mossy, base: b.y }))
-    .concat([[59, -27, 5], [-68, 18, 6], [-38, -58, 4], [32, 62, 5], [76, 38, 8]].map(([x, z, s], i) => ({ geo: stone, at: [x, -0.6, z], rot: [0, i, 0], size: [s, s * 0.55, s * 0.8], color: '#a59f9a', paint: mossy })))), lit());
+  veil(of('rock').map((b, i) => ({ geo: stone, at: [b.x, b.h * 0.38, b.z], rot: [0, i * 1.7, 0], size: [b.w * 0.58, b.h * 0.6, b.d * 0.58], color: ['#a7adbb', '#b5aea6'][i % 2], paint: mossy, base: b.y, box: b }))
+    .concat([[59, -27, 5], [-68, 18, 6], [-38, -58, 4], [32, 62, 5], [76, 38, 8]].map(([x, z, s], i) => ({ geo: stone, at: [x, -0.6, z], rot: [0, i, 0], size: [s, s * 0.55, s * 0.8], color: '#a59f9a', paint: mossy }))), lit());
 
   // ---- Trees: a round leafy crown, light above and dark below; palms by the beach ----
   const leaf = bumpy(2, 0.7), bark = [], crown = [];
   of('tree').forEach((b, i) => {
     if (!FIELD && Math.hypot(b.x, b.z) > ISLE_R - 6) {
       const lean = Math.atan2(b.x, b.z);
-      for (let s = 0; s < 6; s++) { const o = s * s * 0.035; bark.push({ base: b.y, geo: new T.CylinderGeometry(0.17 - s * 0.012, 0.23 - s * 0.012, 0.86, 9), at: [b.x + Math.sin(lean) * o, 0.4 + s * 0.78, b.z + Math.cos(lean) * o], rot: [Math.cos(lean) * s * 0.07, 0, -Math.sin(lean) * s * 0.07], color: s % 2 ? '#b98a55' : '#a87a48' }); }
+      for (let s = 0; s < 6; s++) { const o = s * s * 0.035; bark.push({ base: b.y, box: b, geo: new T.CylinderGeometry(0.17 - s * 0.012, 0.23 - s * 0.012, 0.86, 9), at: [b.x + Math.sin(lean) * o, 0.4 + s * 0.78, b.z + Math.cos(lean) * o], rot: [Math.cos(lean) * s * 0.07, 0, -Math.sin(lean) * s * 0.07], color: s % 2 ? '#b98a55' : '#a87a48' }); }
       const X = b.x + Math.sin(lean) * 1.1, Z = b.z + Math.cos(lean) * 1.1;
+      leaves.set(b, { x: X, y: b.y + 4.3, z: Z, r: 2.8, h: 1.4 });
       for (let f = 0; f < 8; f++) {
         const a = f / 8 * TAU + i, g = new T.PlaneGeometry(0.75, 2.7, 2, 7).rotateX(-Math.PI / 2).translate(0, 0, 1.35), p = g.attributes.position;
         for (let q = 0; q < p.count; q++) { const z = p.getZ(q), t = z / 2.7; p.setX(q, p.getX(q) * Math.sin(Math.PI * (0.12 + 0.86 * t))); p.setY(q, 0.75 * Math.sin(t * 2.2) - 1.7 * t * t - Math.abs(p.getX(q)) * 0.5); }
-        g.computeVertexNormals(); crown.push({ base: b.y, geo: g, at: [X, 4.55, Z], rot: [0, a, 0], color: f % 2 ? '#5fbf4a' : '#3fa548' });
+        g.computeVertexNormals(); crown.push({ base: b.y, box: b, geo: g, at: [X, 4.55, Z], rot: [0, a, 0], color: f % 2 ? '#5fbf4a' : '#3fa548' });
       }
-      for (let q = 0; q < 3; q++) bark.push({ base: b.y, geo: new T.SphereGeometry(0.15, 8, 6), at: [X + Math.sin(q * 2.1) * 0.2, 4.4, Z + Math.cos(q * 2.1) * 0.2], color: '#7a4a26' });
+      for (let q = 0; q < 3; q++) bark.push({ base: b.y, box: b, geo: new T.SphereGeometry(0.15, 8, 6), at: [X + Math.sin(q * 2.1) * 0.2, 4.4, Z + Math.cos(q * 2.1) * 0.2], color: '#7a4a26' });
       return;
     }
-    bark.push({ base: b.y, geo: new T.CylinderGeometry(0.2, 0.3, 3.2, 10), at: [b.x, 1.6, b.z], color: '#96643c', paint: deeper }, { base: b.y, geo: new T.CylinderGeometry(0.28, 0.5, 0.45, 10), at: [b.x, 0.2, b.z], color: '#7d5231' });
+    bark.push({ base: b.y, box: b, geo: new T.CylinderGeometry(0.2, 0.3, 3.2, 10), at: [b.x, 1.6, b.z], color: '#96643c', paint: deeper }, { base: b.y, box: b, geo: new T.CylinderGeometry(0.28, 0.5, 0.45, 10), at: [b.x, 0.2, b.z], color: '#7d5231' });
     const s = 1 + (i % 3) * 0.1, hue = ['#4fb545', '#6cc343', '#38a257'][i % 3], heart = [b.x, 3.7, b.z];
+    leaves.set(b, { x: b.x, y: b.y + 4.3, z: b.z, r: 2.3 * s, h: 1.8 * s });
     const shade = (C, x, y, z, n) => { C.multiplyScalar(0.62 + 0.5 * clamp((y - 2.7) / 2.8, 0, 1)); n.set(x - heart[0], (y - heart[1]) * 1.2, z - heart[2]).normalize(); };
-    for (const [x, y, z, r] of [[0, 4.6, 0, 1.35], [1, 3.8, 0.3, 1.05], [-0.8, 3.9, 0.7, 1.1], [-0.4, 3.75, -1, 1.1], [0.5, 3.6, 1, 0.85]]) { const c = Math.cos(i), q = Math.sin(i); crown.push({ base: b.y, geo: leaf, at: [b.x + (x * c + z * q) * s, y, b.z + (z * c - x * q) * s], size: [r * s, r * 0.85 * s, r * s], rot: [0, x * 3 + i, 0], color: hue, paint: shade }); }
+    for (const [x, y, z, r] of [[0, 4.6, 0, 1.35], [1, 3.8, 0.3, 1.05], [-0.8, 3.9, 0.7, 1.1], [-0.4, 3.75, -1, 1.1], [0.5, 3.6, 1, 0.85]]) { const c = Math.cos(i), q = Math.sin(i); crown.push({ base: b.y, box: b, geo: leaf, at: [b.x + (x * c + z * q) * s, y, b.z + (z * c - x * q) * s], size: [r * s, r * 0.85 * s, r * s], rot: [0, x * 3 + i, 0], color: hue, paint: shade }); }
   });
-  add(fuse(T, bark), lit()); add(fuse(T, crown), lit({ side: T.DoubleSide }));
+  veil(bark, lit()); veil(crown, lit({ side: T.DoubleSide }));
 
   // ---- Grass and flowers where nothing stands ----
   const free = (x, z) => inField(x, z, FIELD ? 0.8 : 4.2) && !(FIELD && BASES.some(b => Math.hypot(x - b.x, z - b.z) < BASE_R + 0.4)) && !padAt(x, z) && MAP.every(b => Math.abs(x - b.x) > b.w / 2 + 0.2 || Math.abs(z - b.z) > b.d / 2 + 0.2);
@@ -182,5 +236,5 @@ function buildIsland(T, scene, layer) {
     if (i % 5 === 0) tufts.push({ base, geo: new T.OctahedronGeometry(0.075), at: [x, 0.3, z], size: [1.2, 0.6, 1.2], color: ['#ffffff', '#ffd94a', '#ff8ac0', '#b58cff'][i / 5 % 4] });
   }
   add(fuse(T, tufts), new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide }), false);
-  return clock => { waves.offset.set(clock * 0.012, clock * 0.02); foam.scale.setScalar(ISLE_R + 5 + Math.sin(clock * 0.9) * 0.35); };
+  return { see, tide: clock => { waves.offset.set(clock * 0.012, clock * 0.02); foam.scale.setScalar(ISLE_R + 5 + Math.sin(clock * 0.9) * 0.35); } };
 }

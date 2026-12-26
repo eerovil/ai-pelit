@@ -58,10 +58,13 @@ function addCpus(players) {
 
 // ---- Sounds (aanet-5): only after the first tap, quiet ----
 const S = window.AiPelitAanet;
-if (S) S.load(['naksu', 'kupla', 'osuma', 'tomahdys', 'nousu', 'hyppy', 'gongi', 'valinta', 'voitto', 'tappio']);
+if (S) S.load(['naksu', 'kupla', 'osuma', 'tomahdys', 'nousu', 'hyppy', 'gongi', 'valinta', 'voitto', 'tappio', 'onnistui', 'putoaminen']);
 const sfx = (name, vol, rate) => { if (S) S.play(name, { vol, rate: rate || 1 }); };
 let news = '', newsT = 0;   // what just happened to a flag
+const HINT_T = 9;   // s the first hints show
 let landed = 0;   // s of the round when my parachute went
+const SHOT_T = 1.2;   // s
+let shots = [];   // where the last hits on me came from: { x, z, t }, shown while t > 0
 let seen = null, hurtT = 0, hitT = 0, gotT = 0;   // gotT: the name of a blaster just picked up shows
 // What changed since the last frame, on any phone.
 function paintContact() {
@@ -81,10 +84,11 @@ function soundsOf(w) {
     stormWind?.set({ vol });
   }
   if (!w) { seen = null; return; }
-  const st = stormAt(w, w.rt), now = { seed: w.seed, ph: w.ph, closing: st.closing, fl: w.flags && w.flags.map(f => ({ by: f.by, home: f.home })), cp: w.caps && w.caps.slice(), k: w.ps.map(k => ({ id: k.id, out: k.out, s: k.shots, j: k.jumps, hp: k.hp, rl: k.reload > 0, gn: k.gn, th: k.thrown, ch: k.chute })) };
+  const st = stormAt(w, w.rt), now = { seed: w.seed, ph: w.ph, closing: st.closing, cr: w.crown && w.crown.by, fl: w.flags && w.flags.map(f => ({ by: f.by, home: f.home })), cp: w.caps && w.caps.slice(), k: w.ps.map(k => ({ id: k.id, out: k.out, s: k.shots, j: k.jumps, hp: k.hp, sn: k.shotN, rl: k.reload > 0, gn: k.gn, th: k.thrown, ch: k.chute })) };
   if (seen && seen.seed === w.seed) {
     if (seen.ph === 'count' && w.ph === 'play') window.AiPelitTausta?.effect() || sfx('gongi', 0.25);
     if (!seen.closing && st.closing) sfx('gongi', 0.2, 0.7);
+    if (me && now.cr !== seen.cr) { if (now.cr === me.id) sfx('onnistui', 0.3); else if (seen.cr === me.id) sfx('putoaminen', 0.3); }
     if (now.fl && seen.fl) flagNews(w, seen, now);
     now.k.forEach((s, i) => {
       const o = seen.k.find(prev => prev.id === s.id);
@@ -99,6 +103,10 @@ function soundsOf(w) {
       if (mine && s.rl !== o.rl) window.AiPelitTausta?.effect('reload', { rate: s.rl ? 0.8 : 1.2 }) || sfx('naksu', 0.25, s.rl ? 0.8 : 1.2);
       if (mine && s.gn > o.gn) { gotT = 2.2; sfx('valinta', 0.4, 1.3); }
       if (mine && s.hp < o.hp - 3) { hurtT = 0.35; sfx('tomahdys', 0.25, 1.3); }
+      if (mine && s.sn > o.sn) {   // counted hits: on a guest's phone one snapshot can carry a lot of the storm's damage
+        const by = byId(w, k.shotBy);
+        if (by) shots = shots.filter(q => q.id !== by.id).concat({ id: by.id, x: by.dx, z: by.dz, t: SHOT_T });
+      }
     });
   }
   seen = now;
@@ -129,8 +137,9 @@ function soloRound() {
   me = world.ps[0];
   brains = world.ps.map((k, i) => k.kind === 'cpu' ? cpuBrain(levelOf(winsOf(rules)), world.seed + i * 31) : null);
   mode = 'play'; result = null; acc = 0; endT = 0; seen = null;
-  gotT = newsT = landed = 0; letGo(); hideAll();
+  gotT = newsT = landed = 0; shots = []; letGo(); hideAll();
 }
+function learned() { if (tutorial) { tutorial = false; save('osattu', true); } }
 // My own player for one step: the fingers, then the blaster if the sight is on someone.
 function driveMe(dt) {
   const [sx, sy] = stickInput(), cy = Math.cos(me.yaw), sn = Math.sin(me.yaw);
@@ -171,7 +180,7 @@ function soloEnd() {
   const m = world.m, iWon = world.wt >= 0 ? me.tm === world.wt : world.winner === me.id, rec = !m && me.ko > bestKo;
   if (iWon) won(winKey(m));
   if (rec) { bestKo = me.ko; save('paras-pudotukset', bestKo); }
-  if (tutorial) { tutorial = false; save('osattu', true); }
+  learned();
   // Those still in when I went out have no place yet: they come first, as they are.
   result = { net: false, early: world.ph !== 'over', won: iWon, m, wt: world.wt, pt: [points(world, 0), points(world, 1)], winnerName: (byId(world, world.winner) || {}).name, place: me.place, ko: me.ko, rec, rows: world.ps.slice().sort((a, b) => (a.place || 0) - (b.place || 0) || b.ko - a.ko).map(k => ({ name: k.name, col: k.col, place: k.place, tm: k.tm, ct: Math.floor(k.ct), ko: k.ko, me: k === me, cpu: k !== me })) };
 }
@@ -394,21 +403,44 @@ function drawScore(w, x, y) {
     [0, 1].forEach(t => { const px = x - 62 + t * 66; pill(px, y, 58, 28, COLORS[TEAMS[t].col]); if (me && me.tm === t) { cx.strokeStyle = '#fff'; cx.lineWidth = 2.5; cx.stroke(); } text(String(M.back ? points(w, t) : alive(w).filter(k => k.tm === t).length), px + 29, y + 14.5, 18); });
     return;
   }
-  pill(x - 62, y, 58, 28, 'rgba(30,16,66,.55)'); pill(x + 4, y, 58, 28, 'rgba(30,16,66,.55)');
   if (w.crown) {
-    const top = Math.max(0, ...w.ps.filter(k => k !== me).map(k => k.ct));
-    text('👑', x - 46, y + 14.5, 14); text(String(Math.floor(me ? me.ct : 0)), x - 21, y + 14.5, 17, '#ffe14a'); text('muut', x + 21, y + 14.5, 11); text(String(Math.floor(top)), x + 47, y + 14.5, 17);
+    const top = Math.max(0, ...w.ps.filter(k => k !== me).map(k => k.ct)), of = '/' + HOLD_T;
+    pill(x - 80, y, 80, 28, 'rgba(30,16,66,.55)'); pill(x + 4, y, 76, 28, 'rgba(30,16,66,.55)');
+    text('👑', x - 66, y + 14.5, 14); text(Math.floor(me ? me.ct : 0) + of, x - 29, y + 14.5, 16, '#ffe14a'); text('muut', x + 20, y + 14.5, 11); text(Math.floor(top) + of, x + 56, y + 14.5, 14);
     return;
   }
+  pill(x - 62, y, 58, 28, 'rgba(30,16,66,.55)'); pill(x + 4, y, 58, 28, 'rgba(30,16,66,.55)');
   cx.fillStyle = '#fff'; disc(x - 46, y + 9, 4, '#fff'); cx.beginPath(); cx.roundRect(x - 52, y + 14, 12, 9, [6, 6, 2, 2]); cx.fill();
   text(String(alive(w).length), x - 21, y + 14.5, 17); text('🎯', x + 20, y + 14.5, 14); text(String(me ? me.ko : 0), x + 44, y + 14.5, 17);
 }
 const mmss = t => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
+// Which way (x, z) is from k on the screen: up is straight ahead.
+const wayTo = (k, x, z) => -Math.PI / 2 - wrap(Math.atan2(k.dx - x, k.dz - z) - k.dyaw);
+// In the storm: an arrow the shortest way to the white circle, and how far it is.
+function drawWayOut(st, k, x, y) {
+  const far = Math.hypot(k.dx - st.next.x, k.dz - st.next.z) - st.next.r;
+  if (st.r <= 0 || far <= 0) return;   // the storm is everywhere: no way out
+  cx.save(); cx.translate(x, y); cx.rotate(wayTo(k, st.next.x, st.next.z));
+  cx.lineJoin = 'round'; cx.lineWidth = 5; cx.strokeStyle = 'rgba(40,16,90,.8)'; cx.fillStyle = '#fff';
+  cx.beginPath(); cx.moveTo(22, 0); cx.lineTo(2, -17); cx.lineTo(2, -7); cx.lineTo(-20, -7); cx.lineTo(-20, 7); cx.lineTo(2, 7); cx.lineTo(2, 17); cx.closePath(); cx.stroke(); cx.fill(); cx.restore();
+  text(Math.ceil(far) + ' m', x + 46, y, 14);
+}
+// Round the sight: an arc on the side each hit came from, fading out.
+function drawShots(x, y) {
+  cx.lineCap = 'round';
+  for (const s of shots) {
+    const a = wayTo(me, s.x, s.z);
+    cx.globalAlpha = Math.min(1, s.t / 0.5);
+    for (const [col, lw] of [['rgba(60,0,20,.6)', 11], ['#ff4d6d', 7]]) { cx.strokeStyle = col; cx.lineWidth = lw; cx.beginPath(); cx.arc(x, y, 52, a - 0.42, a + 0.42); cx.stroke(); }
+  }
+  cx.globalAlpha = 1; cx.lineCap = 'butt';
+}
 function drawHUD(w) {
   const k = viewed(w), st = stormAt(w, w.rt), midX = W / 2, midY = H / 2, topX = LAND ? SAFE_L + 150 : midX - 12;
   if (k && w.ph === 'play' && !k.out && Math.hypot(k.dx - st.x, k.dz - st.z) > st.r) {
     cx.fillStyle = 'rgba(130,50,210,.28)'; cx.fillRect(0, 0, W, H);
     text('Olet myrskyssä!', midX, midY - 96, 22, '#ffd8ff'); text('Juokse valkoiseen ympyrään', midX, midY - 72, 15);
+    drawWayOut(st, k, midX, midY - 132);
   }
   if (hurtT > 0) { cx.strokeStyle = 'rgba(255,60,90,' + hurtT * 2 + ')'; cx.lineWidth = 16; cx.strokeRect(0, 0, W, H); }
   drawMap(w, st, k);
@@ -453,6 +485,7 @@ function drawHUD(w) {
   disc(midX, midY, 1.8, cx.strokeStyle);
   }
   if (me.reload > 0) { cx.strokeStyle = '#ffe14a'; cx.lineWidth = 4; cx.beginPath(); cx.arc(midX, midY, 17, -Math.PI / 2, -Math.PI / 2 + TAU * (1 - me.reload / RELOAD)); cx.stroke(); text('Ladataan', midX, midY + 32, 12, '#ffe14a'); }
+  drawShots(midX, midY);
   if (hitT > 0) { cx.strokeStyle = '#fff'; cx.lineWidth = 3; for (const [a, b] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) { cx.beginPath(); cx.moveTo(midX + a * 12, midY + b * 12); cx.lineTo(midX + a * 19, midY + b * 19); cx.stroke(); } }
   // Health and balls left, in the middle of the bottom.
   const bw = LAND ? 180 : 150, bx = midX - bw / 2, by = H - SAFE_B - 32, full = clamp(me.hp / HP, 0, 1);
@@ -473,8 +506,8 @@ function drawHUD(w) {
   cx.lineWidth = 6; cx.lineCap = cx.lineJoin = 'round'; cx.strokeStyle = '#fff'; cx.beginPath(); cx.moveTo(b.x - 13, b.y - 6); cx.lineTo(b.x, b.y - 19); cx.lineTo(b.x + 13, b.y - 6); cx.stroke(); cx.lineCap = 'butt';
   text(me.chute ? 'Syöksy' : 'Hyppy', b.x, b.y + 13, 14);
   if (stick) { const [ix, iy] = stickInput(); cx.strokeStyle = 'rgba(255,255,255,.45)'; disc(stick.x0, stick.y0, STICK); disc(stick.x0 + ix * STICK, stick.y0 + iy * STICK, 20, me.sprint && !me.tired ? '#ffe14a' : 'rgba(255,255,255,.55)'); if (!me.chute) breathRing(); }
-  else if (tutorial && w.rt < landed + 9) { text(me.chute ? 'Ohjaa' : 'Juokse', W * 0.2, H * 0.72, 17); text('vedä täältä', W * 0.2, H * 0.72 + 20, 13); }
-  if (tutorial && !me.chute && w.rt < landed + 9) { text('Katso', W * 0.74, H * 0.62, 17); text('vedä täältä', W * 0.74, H * 0.62 + 20, 13); text('Ase ampuu itse, kun tähtäin on vastustajassa', midX, LAND ? H * 0.77 : midY + 56, 13, '#ffe14a'); }
+  else if (tutorial && w.rt < landed + HINT_T) { text(me.chute ? 'Ohjaa' : 'Juokse', W * 0.2, H * 0.72, 17); text('vedä täältä', W * 0.2, H * 0.72 + 20, 13); }
+  if (tutorial && !me.chute && w.rt < landed + HINT_T) { text('Katso', W * 0.74, H * 0.62, 17); text('vedä täältä', W * 0.74, H * 0.62 + 20, 13); text('Ase ampuu itse, kun tähtäin on vastustajassa', midX, LAND ? H * 0.77 : midY + 56, 13, '#ffe14a'); }
 }
 // Round the stick: two arrows ahead where to push for a sprint, and the breath left.
 function breathRing() {
@@ -511,7 +544,9 @@ let nextView = 0;
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = last ? clamp((now - last) / 1000, 0, 0.1) : 1 / 60; last = now;
-  clock += dt; hurtT = Math.max(0, hurtT - dt); hitT = Math.max(0, hitT - dt); gotT = Math.max(0, gotT - dt); newsT = Math.max(0, newsT - dt);
+  // The hints are for the first landing only, on this phone for good. A guest who is out does not drive.
+  if (world && me && landed && (me.out || world.rt > landed + HINT_T)) learned();
+  clock += dt; hurtT = Math.max(0, hurtT - dt); hitT = Math.max(0, hitT - dt); gotT = Math.max(0, gotT - dt); newsT = Math.max(0, newsT - dt); shots = shots.filter(q => (q.t -= dt) > 0);
   if (net) {
     netTick(dt);
     if (net.res && mode === 'netplay' && (endT += dt) > DANCE_T) showEnd();

@@ -9,6 +9,10 @@ Moved here unchanged from `AGENTS.md` (#558), which keeps a short form and links
 - To see how a 3D game plays, film it and have Astra watch: `python3 scripts/playtest.py film <slug> --ask` ([making-games.md](../making-games.md#having-astra-watch-a-film-of-the-game)).
 - While the view turns by itself, keep the runner's heading until the thumb moves. Otherwise a held thumb steers the game and makes it too easy.
 - Test camera and movement with real simultaneous touches (stick held plus jump held). A jump thumb counted as looking froze the camera unnoticed.
+- In a third-person game, stand with your back to a wall, in a corner and under a tree: a camera that only
+  comes closer ends up inside the figure or the leaves. Myrskysaari v13 keeps it at least 2.8 m back and
+  fades what is between (`see()` in `island.js`: parts of the fused meshes, so nothing extra is drawn
+  otherwise). Draw the faded part without lighting (`MeshBasicMaterial`): it can cover the whole screen. Judge the aim from the old spot, so the look does not change what a shot hits.
 
 A game that wants real 3D (a camera, lights, solid shapes) uses three.js from the site's shared
 folder (#99), not hand-made projection maths:
