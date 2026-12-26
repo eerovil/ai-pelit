@@ -138,7 +138,7 @@ function animalStep(u,f,wind,gone,dt,mix,gallop,dazed,land) {
 
 // The elk goes down in turns: forelegs, hind legs, a heavy lean to one side with
 // the legs folded under it, a still moment, then moss and snow in its place. Seconds from the last blow.
-const ELK={moss:1.65,end:2.55};
+const ELK={down:1.14,moss:1.65,end:2.55};
 function elkStages(t,ease) {
   const part=(from,time)=>ease((t-from)/time);
   return {front:part(0,.44),hind:part(.32,.44),lie:part(.68,.46),moss:part(ELK.moss,.36),snow:part(1.95,.3),sink:part(2.2,.35)};
@@ -147,7 +147,7 @@ function elkDown(b,t,ease) {
   const u=b.userData,fall=u.fall,{body,neck}=u,s=elkStages(t,ease);
   const from=fall.from??={y:body.position.y,x:body.rotation.x,z:body.position.z};
   const a=fall.a,lean=.5*s.lie,shift=.5*Math.sin(lean)*fall.scale;
-  b.visible=!fall.broken && s.moss<1;
+  b.visible=s.moss<1;
   b.rotation.set(0,a,lean,'YXZ');
   b.position.set(fall.x+Math.cos(a)*shift,fall.scale*(.12*s.lie-2.7*s.moss**2),fall.z-Math.sin(a)*shift);
   u.weight=1-s.moss;
@@ -186,8 +186,8 @@ function fallPose(b,dt,ease,winter,hot,solid,beasts) {
     const clearance=(elk?2.8:1.25)*fall.scale+other.userData.radius*other.scale.x;
     if(Math.hypot(other.position.x-fall.x,other.position.z-fall.z)<clearance) {
       if(!elk) return false;
-      // The elk goes straight to moss, once.
-      if(!fall.broken) { fall.broken=true; fall.age=Math.max(fall.age,ELK.moss+(fall.flight?.24:0)); }
+      // The elk is seen to go down first. Then it goes straight to moss, once.
+      if(!fall.broken && t>=ELK.down) { fall.broken=true; fall.age=Math.max(fall.age,ELK.moss+(fall.flight?.24:0)); }
     }
   }
   if(fall.kind==='halla' || fall.kind==='kanto') {
