@@ -76,8 +76,8 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
       walked%=.72;
       side=-side;
       const x=h.x+dz/d*side*.15, z=h.z-dx/d*side*.15, cx=Math.floor(x/CELL), cz=Math.floor(z/CELL), l=Land.tile(cx,cz);
-      // An enemy's home square is snow like any other.
-      const snow=('.,'.includes(l) || LETTER[l]) && ['kyla','metsa','korpi'].includes(Land.region(cx,cz)) &&
+      // An enemy's home square is snow like any other, and so is the square of an open thicket.
+      const snow=('.,X'.includes(l) || LETTER[l]) && ['kyla','metsa','korpi'].includes(Land.region(cx,cz)) &&
         !ElkTrail.crust(x,z);
       if(snow && !(h.dodge>0)) steps.push({x,z,a:Math.atan2(dx,dz),age:0});
       if(steps.length>STEPS) steps.shift();

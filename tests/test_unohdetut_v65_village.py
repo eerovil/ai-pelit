@@ -237,6 +237,21 @@ def test_c2_a_fall_a_jump_or_a_lost_line_leaves_no_steps(page, cut):
     assert got[0] > 1 and got[1] == 0, got
 
 
+def test_c4_own_steps_go_on_through_an_open_thicket(page):
+    """On the way to the elk the hero crosses the square where the thicket stood."""
+    start(page)
+    page.evaluate(HELP)
+    got = page.evaluate("""()=>{
+      const pass=Land.passes[0]; game.foes=[]; game.open=true; game.q=6;
+      Object.assign(h,{x:mid(8.5),z:mid(pass.z+2),move:1}); draw();
+      for(let i=0;i<120;i++) { h.z-=5/60; draw(); }
+      const z=G3D.motion().winter.steps.map(p=>p.z).sort((a,b)=>a-b), from=mid(pass.z)-CELL/2;
+      return {square:z.filter(v=>v>from && v<from+CELL).length,
+        gap:Math.max(...z.slice(1).map((v,i)=>v>from-.8 ? v-z[i] : 0)),n:z.length}; }""")
+    print(got)
+    assert got['square'] >= 3 and got['gap'] < 1.2, got
+
+
 def test_d1_no_path_ends_at_land_that_has_not_come_yet(page):
     """The soft edge reads the squares round it. None of them can be unknown, so a block never changes later."""
     got = page.evaluate("""()=>{
