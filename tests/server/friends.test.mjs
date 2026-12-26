@@ -259,7 +259,7 @@ test('the room a friend is in: only to a friend, only while it is there (#869)',
 function soloSetup(origin) {
   const api = setup(origin);
   api.env.ASSETS = {fetch: async () => Response.json({games:[
-    {slug:'myrskysaari', room:{max:8}, solo:[10,11], versions:[{n:10},{n:11}]},
+    {slug:'myrskysaari', room:{max:8}, solo:[10,12], versions:[{n:10},{n:12}]},
     {slug:'kameleontti', room:{max:8}, solo:[KAM], versions:[{n:KAM-1},{n:KAM}]}
   ]})};
   return api;
