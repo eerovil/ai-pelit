@@ -110,7 +110,7 @@ const WorldLink = (() => {
       if (ws!==socket) return;
       const name=IlpoScene.playerName();
       seq=0; sent=''; next=0; pending={}; previousInput={};
-      const greeting={v:27,tuonela:true,through:Chapters.atlas.size,sampo:true,key:game.key,name,outfit:AiPelitOutfits.current()?.id,save:pack(game)};
+      const greeting={v:27,tuonela:true,through:Chapters.atlas.size,sampo:true,solid:true,key:game.key,name,outfit:AiPelitOutfits.current()?.id,save:pack(game)};
       send({},greeting);
     };
     soundscape.reset();
@@ -269,7 +269,7 @@ const WorldLink = (() => {
     // dodge. Packet jitter changes its apparent phase, never its length.
     const landing=body=>{
       const end={x:body.x,z:body.z};
-      if (body.dodge>0) walk(game,end,body.dx*body.dodge*HERO.dodgeV,body.dz*body.dodge*HERO.dodgeV,HERO.r);
+      if (body.dodge>0) heroWalk(game,end,body.dx*body.dodge*HERO.dodgeV,body.dz*body.dodge*HERO.dodgeV,HERO.r);
       return end;
     };
     const a=landing(h), b=landing(target);
@@ -319,8 +319,10 @@ const WorldLink = (() => {
     for (const shot of localShots) { shot.local=true; game.shots.push(shot); }
     if (correction && h.dodge<=0) {
       const k=1-Math.exp(-dt*15);
-      walk(game,h,correction.x*k,correction.z*k,HERO.r);
-      correction.x*=1-k; correction.z*=1-k;
+      const {x,z}=h;
+      // Round a fire or a person the way is longer: only what was really walked is done.
+      if (heroWalk(game,h,correction.x*k,correction.z*k,HERO.r)) { correction.x-=h.x-x; correction.z-=h.z-z; }
+      else { correction.x*=1-k; correction.z*=1-k; }
     }
   }
   function settleEffects(s) {
@@ -406,7 +408,7 @@ const WorldLink = (() => {
     const before={chapter:game.chapter,q:game.q,fire:game.fire,sword:game.sword};
     const {story:{step:q},met,sword,fire,open,rest,rev}=s.save;
     Object.assign(game,{chapter:s.save.story.chapter,field:s.save.story.field,q,met:met||[],sword,fire,open});
-    Object.assign(game,{through:s.through,sampo:s.sampo,sun:s.save.story.sun,mill:s.save.story.mill,first:s.save.story.first,seen:s.save.story.seen,ferry:s.ferry,call:s.call,
+    Object.assign(game,{through:s.through,sampo:s.sampo,solid:s.solid,sun:s.save.story.sun,mill:s.save.story.mill,first:s.save.story.first,seen:s.save.story.seen,ferry:s.ferry,call:s.call,
       waves:s.waves||[],serverTime:s.t,received:performance.now()});
     // Advance continuously between snapshots. Ease packet jitter rather than
     // jumping back on each arrival. A new connection can have a new epoch.
@@ -601,7 +603,7 @@ const WorldLink = (() => {
     }
     const bow=kind===2, moving=!!(mx || mz);
     for(let i=0;i<=(bow?16:6);i++) {
-      if(i && moving) walk(g,origin,mx*step,mz*step,HERO.r);
+      if(i && moving) heroWalk(g,origin,mx*step,mz*step,HERO.r);
       if(bow && (moving || !i) && !direct(moving?i/60:.27)) return false;
       if(!bow && i>=5 && !(kind===3?direct(.1):time>.1 && meleeContact(origin,f,b.skills[1],false))) return false;
     }

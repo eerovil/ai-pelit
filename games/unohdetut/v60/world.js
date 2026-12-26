@@ -150,6 +150,66 @@ function walk(g, o, dx, dz, r) {
   return bump;
 }
 
+// ---- What a hero goes round: fires and people ----
+// The distance kept between the hero's middle and theirs. Only heroes keep it: the squares,
+// enemies, shots and saves know nothing of these circles. A hero found inside one (an old
+// save, somebody who just arrived) may walk out any way, but not further in.
+const ROUND = { fire: 1.17, person: .72 };
+const PERSONS = new Set(['lyyli', 'martta', 'onni', 'ilpo', 'salli', 'tytti', 'lautta']);
+const personThere = (g, s) => PERSONS.has(s.id) && spotThere(s, s.id==='lautta' && g.chapter<=4 ? g.q : villageStep(g));
+const hearths = new WeakMap();
+function roundsNear(g, x, z, reach) {
+  const far = ROUND.fire + reach, ids = new Set(), out = [];
+  if (g.area!=='maa') ids.add(g.area);
+  else for (const [a, b] of [[0,0],[-far,-far],[far,-far],[-far,far],[far,far]])
+    ids.add(Land.region(Math.floor((x+a) / CELL), Math.floor((z+b) / CELL)));
+  for (const id of ids) {
+    const area = AREAS[id];
+    if (!area) continue;
+    const [u, v] = g.area==='maa' ? Land.origins[id] : [0, 0];
+    if (!hearths.has(area.map)) hearths.set(area.map, cellsOf(id, 'F'));
+    const add = (cx, cz, r) => { if (Math.hypot(cx-x, cz-z) < r+reach) out.push({ x: cx, z: cz, r }); };
+    for (const [cx, cz] of hearths.get(area.map)) add(mid(cx+u), mid(cz+v), ROUND.fire);
+    for (const s of Chapters.loaded.get(area.chapter||1)?.spots || [])
+      if (s.area===id && personThere(g, s)) add((s.x+u)*CELL, (s.z+v)*CELL, ROUND.person);
+  }
+  return out;
+}
+// Moves a hero. True when a fire or a person was near enough to matter.
+function heroWalk(g, h, dx, dz, r) {
+  const far = Math.hypot(dx, dz), near = g.solid && far ? roundsNear(g, h.x, h.z, far) : [];
+  if (!near.length) { walk(g, h, dx, dz, r); return false; }
+  const n = Math.ceil(far / .1);
+  for (let i = 0; i < n; i++) goRound(g, h, dx/n, dz/n, r, near);
+  return true;
+}
+function goRound(g, h, dx, dz, r, near) {
+  const to = { x: h.x, z: h.z };
+  walk(g, to, dx, dz, r);
+  const enters = (c, p) => Math.hypot(p.x-c.x, p.z-c.z) < Math.min(c.r, Math.hypot(h.x-c.x, h.z-c.z)) - 1e-9;
+  const c = near.find(o => enters(o, to));
+  if (!c) { h.x = to.x; h.z = to.z; return; }
+  // What is left of the step after reaching the circle goes along its edge.
+  const ex = to.x-h.x, ez = to.z-h.z, d = Math.hypot(h.x-c.x, h.z-c.z), edge = Math.min(c.r, d);
+  const from = Math.atan2(h.z-c.z, h.x-c.x), left = Math.hypot(ex, ez) - (d-edge);
+  const on = a => ({ x: c.x + Math.cos(a)*edge, z: c.z + Math.sin(a)*edge });
+  const free = p => fits(g, p.x, p.z, r) && !near.some(o => o!==c && enters(o, p));
+  // Whether this way round is open until the hero's own direction leads away again.
+  const open = side => {
+    const turn = side * Math.min(.4, .15/edge);
+    for (let a = from+turn; Math.abs(a-from) < Math.PI; a += turn) {
+      if (!free(on(a))) return false;
+      if (ex*Math.cos(a) + ez*Math.sin(a) >= 0) break;
+    }
+    return true;
+  };
+  // Straight at the middle always goes the same way, so the phone and the server agree.
+  const nearer = ez*Math.cos(from) - ex*Math.sin(from) > -1e-6 ? 1 : -1;
+  const side = !open(nearer) && open(-nearer) ? -nearer : nearer;
+  const p = on(from + side*left/edge);
+  if (free(p)) { h.x = p.x; h.z = p.z; }
+}
+
 // ---- What the hero can turn to right now ----
 function spotNear(g, h) {
   if(g.area==='maa') {
@@ -276,8 +336,8 @@ function stepHero(g, h, inp, dt) {
     const distance = HERO.dodgeV * Math.min(dt,h.dodge);
     const rest=dt-h.dodge;
     h.dodge = h.dodge-dt < 1e-9 ? 0 : h.dodge-dt;
-    walk(g,h,h.dx*distance,h.dz*distance,HERO.r);
-    if (rest>1e-9) walk(g,h,mx*speed*rest,mz*speed*rest,HERO.r);
+    heroWalk(g,h,h.dx*distance,h.dz*distance,HERO.r);
+    if (rest>1e-9) heroWalk(g,h,mx*speed*rest,mz*speed*rest,HERO.r);
     return;
   }
   const b=h.path, kind=Saga.kind(b);
@@ -336,7 +396,7 @@ function stepHero(g, h, inp, dt) {
     if (!h.did && h.swing <= HERO.hit - 0.1) { h.did = true; if (!g.predict || h.attack.kind>=2) strike(g, h); }
   } else if (m > 0.1) h.a = Math.atan2(mx, mz);
   const x=h.x,z=h.z;
-  walk(g, h, mx * speed * slow * dt, mz * speed * slow * dt, HERO.r);
+  heroWalk(g, h, mx * speed * slow * dt, mz * speed * slow * dt, HERO.r);
   if(g.chapter===13 && x===h.x && z===h.z && Land.here(g)==='13:lehto') h.move=0;
 }
 function nearFoe(g, h, far) {
@@ -446,7 +506,7 @@ function hurtHero(g, h, dmg, dx, dz, source) {
     personal.elkDown=source?.kind==='hirvi' || !!(elk?.awake && g.foes.includes(elk) &&
       Math.hypot(elk.x-h.x,elk.z-h.z)<KIND.hirvi.see);
   }
-  walk(personal, h, dx * 0.7, dz * 0.7, HERO.r);
+  heroWalk(personal, h, dx * 0.7, dz * 0.7, HERO.r);
   g.fx.push(['ouch', h.x, h.z, dmg]);
   return true;
 }
@@ -610,4 +670,4 @@ function unpack(s) {
 }
 
 // The Worker imports these classic scripts as modules.
-if (typeof window === 'undefined') Object.assign(globalThis, { contactAt, foeLane, foeWalls, ramFoe, fits, solidAt, hpAt, dmgAt, xpFor, cellsOf, restAt, clamp, mid, HERO, KIND, newGame, enter, newFoe, walk, rnd, stepHero, stepShots, hurtHero, nearThings, pack, unpack, spotNear, gain });
+if (typeof window === 'undefined') Object.assign(globalThis, { contactAt, foeLane, foeWalls, ramFoe, fits, solidAt, hpAt, dmgAt, xpFor, cellsOf, restAt, clamp, mid, HERO, KIND, newGame, enter, newFoe, walk, heroWalk, rnd, stepHero, stepShots, hurtHero, nearThings, pack, unpack, spotNear, gain });

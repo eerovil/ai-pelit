@@ -243,7 +243,7 @@ def simulation(page):
       // This synchronous world never says it is ready, so the staged opening would wait for it.
       if(!window.OPENING) Stage.begin=()=>{};
       WorldLink.start=()=>{
-        p=window.player=world.join('test',pack(game),'Testi','haalari',21);
+        p=window.player=world.join('test',pack(game),'Testi','haalari',21,undefined,true,true,100,true);
         game.key='0'.repeat(32); keep();
         WorldLink.receive({...structuredClone(world.snapshot(p)),age:undefined});
       };
@@ -872,7 +872,7 @@ def delayed_world(p, delay):
         send(text){
           messages++;
           const m=JSON.parse(text);
-          if(m.key) window.player=world.join(m.key,m.save,'Testi','haalari',m.v,undefined,true,true,m.through);
+          if(m.key) window.player=world.join(m.key,m.save,'Testi','haalari',m.v,undefined,true,true,m.through,m.solid===true && !window.OLD_WORLD);
           up.push([frame+lag(),m]);
         }
         close(){}
