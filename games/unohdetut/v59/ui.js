@@ -389,6 +389,8 @@ function happened() {
   const heard=new Set();
   for (const f of game.fx) {
     const [k, x, z, a, soft] = f;
+    // A friend's hit is seen on the enemy. The number and the sound are the friend's.
+    if(k==='hit' && f[5]?.remote) { G3D.fx(f); continue; }
     const key=k==='hit' ? f[5]?.life ?? k : ['fell','wake-foe'].includes(k) ? k+a : k;
     if (!heard.has(key)) {
       // Keep each foe's voice, but play the shared impact only once per update.
@@ -730,6 +732,8 @@ function hud(dt,refresh=false) {
   const labels=[];
   for(let i=nums.length-1;i>=0;i--) {
     const n=nums[i];
+    // The number stays with the enemy it belongs to.
+    if(n.life!=null) Object.assign(n,G3D.bodyAt(n.life));
     const q=G3D.project(n.x,2+(.8-n.t)*1.6,n.z);
     if(!q || q[0]<0 || q[0]>W) continue;
     cx.font='800 17px system-ui,sans-serif';

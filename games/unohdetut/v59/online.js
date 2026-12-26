@@ -312,6 +312,7 @@ const WorldLink = (() => {
     if (pending.tap || pending.dodge || pending.cast) pendingAt ??=game.t;
     game.fx.push(...view.fx.filter(f=>!cues.has(f[3])));
     for (const f of view.fx) if (f[3]) cues.set(f[3],game.t);
+    view.touched=Touch.arrow;
     stepShots(view,dt);
     localShots=view.shots;
     game.shots=game.shots.filter(s=>!s.local);
@@ -371,7 +372,7 @@ const WorldLink = (() => {
   const impacts=new Set(), falls=new Set();
   function clearCombat() {
     if(warningActive()) msgT=0;
-    impacts.clear();
+    impacts.clear(); Touch.reset();
     falls.clear();
     // A restarted world counts its enemies from one again.
     nums=nums.filter(n=>!dead.has(n.life)); dead.clear();
@@ -385,7 +386,7 @@ const WorldLink = (() => {
     if(history.size>256) history.delete(history.values().next().value);
     return true;
   }
-  let unsettled=true;
+  let unsettled=true, heard=-Infinity;
   function receive(s,arrival,received=performance.now()) {
     unsettled=document.hidden || s.waitingHit || s.waitingRoll || s.waitingSpell;
     if(unsettled || received-game.stunReceived>350) FightView.cancel();
@@ -419,6 +420,9 @@ const WorldLink = (() => {
     const elk=game.foes.find(f=>f.kind==='hirvi' && f.st==='stun');
     if(!elk || change || s.down || !aim.some(f=>f.life===elk.life && f.st==='stun' && f.t>=elk.t))
       FightView.cancel();
+    // Only two news in a row can show what a friend's sword did.
+    if(!change && synced && received-heard<350 && !document.hidden) game.fx.push(...Touch.unseen(aim,game));
+    heard=received;
     aim=game.foes.map(f=>({...f}));
     const reset=change || s.down || s.fx.some(f=>f[0]==='wake');
     if (reset) game.fx=game.fx.filter(([k,,,id])=>!['dodge','swing','cast'].includes(k) || !cues.has(id));
@@ -560,6 +564,9 @@ const WorldLink = (() => {
       !localShots.some(s=>!s.type) && !game.shots.some(s=>s.mine && !s.type && s.cue!==undefined) &&
       aimedAtBrush(predictionView([]),game.heroes[0],ready);
   }
+  const silence=()=>(performance.now()-game.stunReceived)/1000;
+  // May the phone guess what its own blow touches?
+  const live=()=>ready && synced && !document.hidden && $('network').hidden && silence()<.35;
   // How long ago the world last told us anything we can still trust.
   function age() {
     const s=(performance.now()-game.stunReceived)/1000;
@@ -600,5 +607,5 @@ const WorldLink = (() => {
     }
     return true;
   }
-  return {elkHit,age,start,tick,draw,receive,choose,stop,brush,talking:()=>send({}),finish:id=>{if(ready) { pending.finish=id; send({}); answer=seq; }},get waiting(){return waiting;},get ready(){return ready;}};
+  return {elkHit,live,silence,age,start,tick,draw,receive,choose,stop,brush,talking:()=>send({}),finish:id=>{if(ready) { pending.finish=id; send({}); answer=seq; }},get waiting(){return waiting;},get ready(){return ready;}};
 })();

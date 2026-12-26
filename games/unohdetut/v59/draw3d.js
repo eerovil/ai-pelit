@@ -1801,7 +1801,9 @@ window.THREE_LIB.then(T => {
     const age=HERO.hit-h.swing;
     if(lastSwing!==h.swingId || lastCombo!==h.combo || age<lastAge || !sword.visible || Saga.kind(h.path)>=2 || h.swing<=0) samples.length=0;
     lastSwing=h.swingId; lastCombo=h.combo; lastAge=age;
-    if(sword.visible && Saga.kind(h.path)<2 && age>.015 && age<.2) {
+    if(!sword.visible || Saga.kind(h.path)>=2) return void(trail.visible=false);
+    if(age<.3) Touch.blade(viewGame,h,sword.localToWorld(V.set(0,1.14,0)));
+    if(age>.015 && age<.2) {
       const tip=sword.localToWorld(new T.Vector3(0,1.14,0));
       samples.push({tip,base:sword.localToWorld(new T.Vector3(0,.21,0)),t});
     }
@@ -1818,7 +1820,8 @@ window.THREE_LIB.then(T => {
     trail.material.opacity=.96*clamp((.26-age)/.09,0,1);
   }
   // Only the rendered body reacts. Never pause input, prediction or warning clocks.
-  const hot=lam({emissive:'#ffbc78',emissiveIntensity:.58});
+  // A lightened skin: eyes, moss and antlers can still be told apart.
+  const hot=lam({emissive:'#ffd9a8',emissiveIntensity:.1}); hot.color.setRGB(2.5,2.3,2);
   const glint=join(Array.from({length:8},(_,i)=>{
     const a=i*Math.PI/4, length=i%2?.44:1;
     return [cone,i%2?'#ffffff':'#ffe6d4',-Math.sin(a)*length*.5,Math.cos(a)*length*.5,0,.105,length,.075,0,0,a];
@@ -1829,12 +1832,15 @@ window.THREE_LIB.then(T => {
     const b=beasts.get(impact?.life), u=b?.userData;
     // A projectile may belong to another hero. Size by confirmed damage.
     const heavy=damage>=30, color=armour?'#bddfff':heavy?'#ff9331':'#fff1e4';
-    const force=armour?.68:heavy?1.35:1;
-    if(u && !u.fall && !armour) u.contact={age:0,force,...impactDirection(viewGame,lastShots,x,z,impact.cue,b.rotation.y)};
+    const remote=!!impact?.remote, force=(armour?.68:heavy?1.35:1)*(remote?.6:1);
+    const way=u && !u.fall && !armour && impactDirection(viewGame,lastShots,x,z,impact.cue,b.rotation.y);
+    if(way && !(remote && u.contact)) u.contact={age:0,force,...way};
     const flash=flashes.find(o=>!o.visible) || flashes[0];
     flash.visible=true;
-    flash.userData={age:0,force:armour?force:heavy?.89:.48};
+    flash.userData={age:0,force:armour?force:(heavy?.89:.48)*(remote?.7:1)};
     flash.position.set(b?.position.x??x,1.35,b?.position.z??z);
+    // On the side the blow came from, not inside the body.
+    if(way) { const r=u.radius*b.scale.x*.6; flash.position.x-=way.dx*r; flash.position.z-=way.dz*r; }
     flash.material.color.set(color);
     // The elk's chest hides a spark at wolf height. Put a glancing strike
     // on the near side of the armour, clear of the lane on the ground.
@@ -1846,7 +1852,11 @@ window.THREE_LIB.then(T => {
     }
     burst(b?.position.x??x,1,b?.position.z??z,armour?3:heavy?7:3,color,force*3);
   }
+  G3D.touch=contact;
+  G3D.bodyAt=life=>{ const b=beasts.get(life); return b && {x:b.position.x,z:b.position.z}; };
+  const downed=new Set(); // An elk dies once.
   G3D.resetCombat=()=>{
+    downed.clear();
     lastShots=[];
     drawing++;
     samples.length=0;
@@ -1891,6 +1901,12 @@ window.THREE_LIB.then(T => {
     return b?.userData.fall?.kind==='hirvi'?{x:b.position.x,z:b.position.z}:null;
   };
   G3D.motion=()=>({
+    sparks:flashes.filter(o=>o.visible).map(o=>[...o.position.toArray(),o.scale.x]),
+    lit:[...beasts].filter(([,b])=>b.userData.body.material===hot).map(([id])=>id),
+    waves:rings.filter(o=>o.visible).map(o=>[o.scale.x,o.material.opacity]),
+    blade:sword.visible?[.21,1.14].map(y=>{sword.updateWorldMatrix(true,false);return sword.localToWorld(new T.Vector3(0,y,0)).toArray()}):null,
+    bodies:[...beasts].map(([id,b])=>[id,b.position.x,b.position.z,b.visible]),
+    arrowsAt:arrows.filter(o=>o.visible).map(o=>[o.position.x,o.position.z]),
     scale:aim.scale,lean:FightFrame.lean,ranks:ranks.info(),
     winter:winter.info(hero),hips:hero.userData.joints.body.position.y,
     animals:[...beasts.values()].map(({position,userData:u})=>({
@@ -1922,9 +1938,11 @@ window.THREE_LIB.then(T => {
   const rings = pool(4, () => flat(new T.RingGeometry(0.82, 1, 36).rotateX(-Math.PI / 2), '#ffffff', 0.7));
   let nextBit = 0, shake = 0;
   function burst(x, y, z, n, color, v) { for (let i = 0; i < n; i++) { const k = nextBit++ % N, a = Math.random() * TAU, s = v * (0.4 + Math.random()); bit[k] = { color:new T.Color(color), x, y, z, vx: Math.cos(a) * s, vy: 1.5 + Math.random() * v, vz: Math.sin(a) * s, t: 0.6, r: 0.07 + Math.random() * 0.09 }; } }
-  function ring(x, z, r, color, own) { const o = rings.find(q => !q.visible) || rings[0]; o.visible = true; o.position.set(x, 0.09, z); o.userData = { t: 0.4, r, own }; o.material.color.set(color); }
+  // 'whole' stands at its full size from the start: the area the blow really covered.
+  function ring(x, z, r, color, own, whole) { const o = rings.find(q => !q.visible) || rings[0]; o.visible = true; o.position.set(x, 0.09, z); o.userData = { t: 0.4, r, own, whole }; o.material.color.set(color); }
   G3D.fx = ([k, x, z, a, extra, impact]) => {
-    if (k === 'hit') contact(x,z,a,extra,impact);
+    // A second amount from the same blow, or a touch already seen, starts nothing anew.
+    if (k === 'hit') { if(!Touch.told(impact)) contact(x,z,a,extra,impact); }
     else if (k === 'ouch') { burst(x, 1.1, z, 8, '#ff5a5a', 3); shake = 0.25; }
     else if(k==='flight') {
       const b=beasts.get(extra);
@@ -1938,14 +1956,15 @@ window.THREE_LIB.then(T => {
         b=beast({kind:a,life:extra,x,z});
         b.position.set(x,0,z);
       }
-      if(b?.userData.fall) return;
+      if(b?.userData.fall || a==='hirvi' && downed.has(extra)) return;
+      if(a==='hirvi' && extra!=null) downed.add(extra);
       if(b) {
         b.userData.contact=null;
         b.userData.fall={wolf:!!b.userData.neck,flight:impact,kind:a,age:0,x:impact?x:b.position.x,z:impact?z:b.position.z,a:b.facing?.yaw??b.rotation.y,scale:b.scale.x};
       }
       if(!spirit.breaks(a) && a!=='hirvi') burst(x,.5,z,10,'#7795bb',3);
     }
-    else if (k === 'slam') { ring(x, z, a, '#ffffff'); burst(x, 0.2, z, 10, '#e6eefb', 5); burst(x,.2,z,6,'#6e4d36',5); shake = 0.3; }
+    else if (k === 'slam') { ring(x, z, a, '#ffffff', false, true); burst(x, 0.2, z, 10, '#e6eefb', 5); burst(x,.2,z,6,'#6e4d36',5); shake = 0.3; }
     else if(k==='throw') spirit.threw(beasts,x,z);
     else if(k==='splinter') { burst(x,.95,z,4,'#ffffff',2); burst(x,.95,z,3,'#5b2bb0',2); }
     else if (k === 'blast') { ring(x, z, 1.9, '#ff9a3c'); burst(x, 0.8, z, 16, '#ff9a3c', 5); }
@@ -2349,7 +2368,7 @@ window.THREE_LIB.then(T => {
     let best = 18, at = null; for (const o of fires) { const d = Math.hypot(o.position.x - h.x, o.position.z - h.z); if (d < best) { best = d; at = o.position; } }
     if (light) { lamp.position.set(light.x, 1.4, light.z); lamp.intensity = 9; } else if (at) { lamp.position.set(at.x, 1.7, at.z); lamp.intensity = 9 + Math.sin(t * 11); } else lamp.intensity = 0;
     lamp.intensity*=warmth;
-    for (const o of rings) if (o.visible) { o.userData.t -= dt; if (o.userData.t <= 0) o.visible = false; else { if(o.userData.own) o.position.set(hero.position.x,.09,hero.position.z); const w = 1 - o.userData.t / 0.4; o.scale.setScalar(o.userData.r * (0.3 + 0.7 * w)); o.material.opacity = 0.7 * (1 - w); } }
+    for (const o of rings) if (o.visible) { o.userData.t -= dt; if (o.userData.t <= 0) o.visible = false; else { if(o.userData.own) o.position.set(hero.position.x,.09,hero.position.z); const w = 1 - o.userData.t / 0.4; o.scale.setScalar(o.userData.r * (o.userData.whole ? 1 : 0.3 + 0.7 * w)); o.material.opacity = 0.7 * (1 - w); } }
     bits.count=0;
     bit.forEach((b,i)=>{
       if(b.t<=0) return;
