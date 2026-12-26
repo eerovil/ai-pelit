@@ -29,6 +29,8 @@ def test_c5_no_dodge_arrow_into_water_or_out_of_the_picture(page):  # noqa: F811
     fight54(page)
     got = page.evaluate("""()=>{
       const arrows=(f,h)=>{ const move=cx.moveTo, k=[]; cx.moveTo=function(x,y){ if(y===0 && Math.abs(x)===42) k.push(Math.sign(x)); return move.call(this,x,y); };
+        // The arrows hide when the server has been quiet for .35 s, and pictures on a busy computer can take that long.
+        game.stunReceived=performance.now();
         try { elkLesson(f,h); } finally { cx.moveTo=move; } return k; };
       const out={shores:0,one:0,bad:[]};
       // Every shore of the forest with open ground on the hero's other side.

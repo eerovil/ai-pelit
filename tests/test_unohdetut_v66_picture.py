@@ -361,10 +361,12 @@ def test_t1_a_path_stands_out_as_well_at_the_lightest_level(wood):
 
 
 def test_t1_going_back_to_drawn_shadows_brings_back_what_casts_them(wood):
-    got = wood.evaluate("""()=>{ view(8,-26);
+    # A busy computer starts the game at a lighter level, so ask for the drawn shadows.
+    got = wood.evaluate("""()=>{ const began=G3D.info().shadows; G3D.look(0); view(8,-26);
       const count=()=>{ let on=0; root56.traverse(o=>{ if(o.userData.band && o.visible) on++; }); return on; };
-      const first=count(); G3D.look(3); view(8,-26); const light=count(); G3D.look(0); view(8,-26); return [first,light,count()]; }""")
-    assert got[0] == got[2] >= got[1], got
+      const first=count(); G3D.look(3); view(8,-26); const light=count(); G3D.look(0); view(8,-26); return [first,light,count(),began]; }""")
+    print("began with shadows:", got[3])
+    assert got[0] == got[2] > got[1], got
 
 
 def test_t2_the_low_trees_before_the_elk_stand_in_the_middle_and_differ(wood):

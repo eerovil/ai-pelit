@@ -207,3 +207,55 @@ def test_f1_the_brook_runs_under_the_boards_and_the_hero_steps_up(page, width, h
       return {n:ice.length,top:b.max.y,west:at(b.min.x),east:at(b.max.x),up:Math.max(...ys),ends:[ys[0],ys.at(-1)],jump:Math.max(...ys.map((y,i)=>i?Math.abs(y-ys[i-1]):0)),walk:floor.every(Boolean),near}; }""")
     assert got["n"] == 1 and got["top"] < .08 and got["west"] == got["east"] == "#" and got["walk"], got
     assert .05 < got["up"] < .08 and got["ends"] == [0, 0] and got["jump"] < .03, got
+
+
+def test_a1_every_tree_that_can_stop_the_elk_is_the_red_pine(page):  # noqa: F811
+    """And the pine stands nowhere else, so it always means the same thing."""
+    fight54(page)
+    page.evaluate(ROOT)
+    got = page.evaluate("""()=>{ fresh(0,-5); view(20); const h=game.heroes[0], out={edge:0,pines:0,other:[],astray:[]};
+      // The kinds that shake and lose their snow when hit, asked once from each kind.
+      let life=300; const pine=new Set(), asked=new Set(), seen=new Map();
+      const look=()=>root.traverse(m=>{ if(!m.isInstancedMesh || !m.instanceColor) return;
+        for(let i=0;i<m.count;i++) { const e=m.instanceMatrix.array.slice(i*16,i*16+16),cx=Math.floor(e[12]/CELL),cz=Math.floor(e[14]/CELL);
+          if(!['metsa','korpi'].includes(Land.region(cx,cz))) continue; const key=cx+','+cz; if(!seen.has(key)) seen.set(key,new Set());
+          seen.get(key).add(m.geometry); if(e[12]!==mid(cx) || e[14]!==mid(cz) || asked.has(m.geometry) || Land.tile(cx,cz)!=='#') continue;
+          asked.add(m.geometry); out.ask=[...(out.ask||[]),[cx,cz,m.geometry]]; } });
+      game.foes=[]; for(let z=-70;z<=-3;z+=8) for(const x of [4,14]) { Object.assign(h,{x:mid(x),z:mid(z)}); game.generation++; view(25); look();
+        for(const [cx,cz,g] of out.ask||[]) if(crash(cx,cz,0,++life).some(s=>s.bare)) pine.add(g); out.ask=[]; }
+      const free=(x,z)=>Land.tile(x,z)!=='#' && Land.region(x,z)==='korpi';
+      for(const [key,kinds] of seen) { const [cx,cz]=key.split(',').map(Number), is=[...kinds].some(g=>pine.has(g));
+        if(Land.tile(cx,cz)==='#' && Land.region(cx,cz)==='korpi') { if([-1,0,1].some(a=>[-1,0,1].some(b=>free(cx+a,cz+b)))) { out.edge++; if(!is) out.other.push(key); } }
+        else if(is) out.astray.push(key); }
+      out.pines=pine.size; delete out.ask; return out; }""")
+    print(got)
+    assert got["pines"] == 5 and got["edge"] > 100 and not got["other"] and not got["astray"], got
+
+
+def test_d2_the_swing_turns_to_what_it_hit(page):  # noqa: F811
+    fight54(page)
+    got = page.evaluate("""()=>{ const out=[]; for(const [k,[dx,dz]] of [[0,1.6],[1.6,0],[0,-1.6],[-1.6,0]].entries()) { fresh(0,-9,{st:'rest',t:9}); view(20);
+        const h=game.heroes[0], f=Object.assign(newFoe('susi',h.x+dx,h.z+dz,1),{life:70+k,awake:true,st:'rest',t:9}); game.foes=[f]; view(5); h.move=0;
+        const to=Math.atan2(dx,dz), off=()=>Math.abs(Math.atan2(Math.sin(G3D.motion().heading-to),Math.cos(G3D.motion().heading-to)));
+        const swing=hit=>{ Object.assign(h,{a:to+.7,swing:0}); view(30); Object.assign(h,{swing:.3,swingId:'s'+k+hit,attack:{kind:0}});
+          if(hit) G3D.fx(['hit',f.x,f.z,9,0,{id:900+k,life:f.life,cue:h.swingId}]); view(4); return off(); };
+        out.push([swing(0),swing(1)]); } return out; }""")
+    print(got)
+    # A miss goes where it was aimed, a hit where it met something.
+    assert len(got) == 4 and all(miss > .5 and hit < .2 for miss, hit in got), got
+
+
+@SIZES
+def test_d3_a_beaten_elk_hides_nobody_for_long(page, width, height):  # noqa: F811
+    fight54(page, width, height)
+    got = page.evaluate("""()=>{ const frames=who=>{ fresh(0,-9); view(20); const h=game.heroes[0], f=game.foes[0], at={x:f.x,z:f.z}; h.x=at.x+6; h.z=at.z+4; view(5);
+        G3D.fx(['fell',at.x,at.z,'hirvi',f.life]); game.foes=[]; let n=0,back=0,moss=0;
+        for(let i=0;i<300;i++) { if(who==='hero') Object.assign(h,{x:at.x+.5,z:at.z-1.6}); if(who==='friend') game.others=[{...structuredClone(h),id:'f',x:at.x+.5,z:at.z-1.6}];
+          if(who==='wolf') game.foes=[Object.assign(newFoe('susi',at.x+.5,at.z-1.6,1),{life:88,awake:true,st:'rest',t:9})];
+          view(1); const d=G3D.motion().dying[0]; if(!d) break; n++; if(d.lie<1 && d.moss>0) back++; if(d.moss>=1) moss++; }
+        game.others=[]; game.foes=[]; return {n,back}; };
+      return {none:frames(),hero:frames('hero'),friend:frames('friend'),wolf:frames('wolf')}; }""")
+    print(got)
+    alone = got.pop("none")
+    # It is seen to go down first, whoever is there; then it goes about half a second sooner.
+    assert alone["back"] == 0 and all(o["back"] == 0 and 20 <= alone["n"] - o["n"] <= 40 for o in got.values()), got
