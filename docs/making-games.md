@@ -204,6 +204,13 @@ Queue a run that asks with `agentdeck job submit`: a background command dies wit
 
 Without a play script it presses start and wanders about, which shows looks but hardly the game. Write `scripts/plays/<slug>.py` for a real round, a function for each scene (Kameleontti's is the example); the script's docstring lists what it can do. Nobody on such a film plays like a person: for ease of use and excitement, a recording of a real player tells more.
 
+When the owner attaches a recording of their own play to the chat (the deck takes 100 MB a file):
+
+1. Copy it at once to `/var/mnt/ssd/tmp/playtest/<slug>/` with a name that ends in `.mp4`: the deck deletes the attachment after a day.
+2. Look through it yourself first. Cut out messages, notifications and players' names, and the time before and after the game (`ffmpeg -ss <from> -to <to> -i in.mp4 out.mp4`): the film goes to OpenAI. Something to cut in the middle: save the parts before and after it as films of their own, with different names, and give them all to one `ask`. Do not join them: Astra would take the jump for the game's fault. A minute is plenty: each 15 s is a run of its own on the owner's quota.
+3. `ask` it, with the owner's own questions as `--question` and the version they played in `--facts`. Without a `.txt` beside the film Astra is told that a person plays.
+4. Answer in the chat with what you checked against the film and the code, not with the whole report.
+
 Astra answers in runs that do not see each other: everything odd in each 15 s, its own ideas with no topics given, and a stand on each area (looks, level design, ease of use, clarity, smoothness, feel, excitement, sound). Add your own with `--question`, and what it cannot see (who plays, what is settled) with `--facts`. If you write a prompt of your own:
 
 - **Ask an open question first, in a run of its own:** "Step through every frame in order and tell me everything that looks odd, wrong, distracting or pointless, scenery and screen edges included. No limit on the number of findings." No list of topics, no word limit, no "top five", no hint of what you suspect.

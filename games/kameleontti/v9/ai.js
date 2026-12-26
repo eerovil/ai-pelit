@@ -1,5 +1,5 @@
 'use strict';
-// Kameleontti v8 (#713, #971, #1033): the computer's players. They walk, hide, paint, look and shoot through the same
+// Kameleontti v9 (#713, #971, #1033, #1040): the computer's players. They walk, hide, paint, look and shoot through the same
 // rules as people. A seeker does not know where anyone is: it grows suspicious of what it can see, faster
 // the worse the hider's colours match, the closer it is and the more it moves.
 const AI = { see: 2.8, prop: 0.65, move: 0.9, wrong: 26, keen: { koulu: [1.5, 1.2], kauppa: [1.6, 1], maatila: [1.5, 1], rotko: [1.5, 0.7], linna: [2, 0.75], satama: [2, 0.75] } };   // tuned with tests/test_kameleontti_v2.py's rounds
