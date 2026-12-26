@@ -3509,7 +3509,7 @@ def test_elk_charge_and_fall_before_card(site, context):
       };
       receive();
       const card=$('card'), early=mode;
-      for(;frame<90 && card.hidden;frame++) {
+      for(;frame<130 && card.hidden;frame++) {
         if(frame===8) receive();
         IlpoScene.frame(.04); draw();
         if(!G3D.elkFall()) gone??=frame;
@@ -3732,9 +3732,11 @@ def test_v41_elk_numbers_and_fall(page):
       const falling=G3D.motion().falling;
       game.foes.push(newFoe('susi',f.x,f.z,3));
       G3D.draw(game,.04,780);
-      return [labels,msgT,falling,G3D.motion().falling];
+      const body=G3D.motion().bodies.find(b=>b[0]==='elk');
+      return [labels,msgT,falling,!!body?.[3]];
     }""")
     labels, message, falling, crowded = result
+    # The body itself is out of the wolf's way at once; only moss and snow are left (v59).
     assert not crowded, result
     assert message <= 0 and falling == ['elk'], result
     assert all(labels[str(n+11)]-labels[str(n)] >= 21 for n in (11,22,33)), result
@@ -5141,7 +5143,8 @@ def test_v53_stun_and_motion(page):
         if(G3D.motion().animals[0].hind.some(([gap])=>gap>.01))
           throw Error('detached leg during roll at '+i);
       }
-      for(let i=0;i<15;i++) draw();
+      for(let i=0;i<240 && G3D.elkFall();i++) draw();
+      if(G3D.elkFall()) throw Error('the body never goes');
       send([{...elk,life:53,st:'act',move:'charge',dx:0,dz:1}]);
       for(let i=0;i<24;i++) {
         draw();

@@ -26,7 +26,7 @@ const Touch = (() => {
     const c=h.attack,age=HERO.hit-h.swing;
     if(!c || c.kind>=2 || h.swing<=0 || h.dodge>0 || age<.05) { last=null; return; }
     const a=Math.atan2(tip.x-h.x,tip.z-h.z);
-    const turn=last?.id===h.swingId?Math.atan2(Math.sin(a-last.a),Math.cos(a-last.a)):0;
+    const turn=last && last.id===h.swingId?Math.atan2(Math.sin(a-last.a),Math.cos(a-last.a)):0;
     // A jump in the pose is not a sweep.
     const from=Math.abs(turn)>1.6?a:a-turn, steps=Math.max(1,Math.ceil(Math.abs(turn)/.12));
     last={id:h.swingId,a};
