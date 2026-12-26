@@ -315,6 +315,8 @@ PLAY = "async ([until, limit]) => {" + TOOLS + r"""
   const tap = id => { const b = buttons().find(o => o.id === id); send('pointerdown', 2, b.x, b.y); send('pointerup', 2, b.x, b.y); };
   const said = [], seen = new Set(); let falls = 0;
   for (let i = 0; i < limit * 60; i++) {
+    // Nothing is drawn here, so the short wait after a talk would never end.
+    if(mode==='play' && !game.heroes[0].path.elkName) Stage.settled();
     if (done()) return { ok: true, falls, said, s: Math.round(i / 60), lvl: game.heroes[0].lvl, areas: [...seen] };
     seen.add(Land.here(game));
     if(mode==='talk' && !$('routes').hidden && talkTo?.startsWith('key')) {
@@ -4576,7 +4578,7 @@ def test_v48_forge_inspection_rotation_and_lost_finish(page):
       startTalk('paja');
       const fill=CanvasRenderingContext2D.prototype.fillText;
       CanvasRenderingContext2D.prototype.fillText=function(t,x,y,width){
-        if(this.canvas.width===512 && this.canvas.height===64) window.label=[t,this.measureText(t).width<=width || width===496];
+        if(this.canvas.width===320 && this.canvas.height===64) window.label=[t,this.measureText(t).width<=width || width===308];
         return fill.call(this,t,x,y,width);
       };
     }""")
@@ -4587,7 +4589,7 @@ def test_v48_forge_inspection_rotation_and_lost_finish(page):
           resize(); for(let i=0;i<12;i++) paint();
           if(G3D.guard()) throw Error('duplicate sword');
           const h=game.heroes[0];
-          return [...label,G3D.project(h.x,2.62,h.z)[1],G3D.project(h.x,1.8,h.z)[1],$('speech').getBoundingClientRect().top];
+          return [...label,G3D.project(h.x,2.52,h.z)[1],G3D.project(h.x,1.8,h.z)[1],$('speech').getBoundingClientRect().top];
         }""",name)
         assert label == (name.strip() or '◇  ◆  ◇')
         assert fits and 25 < blade < face-15 < top-60
@@ -7240,6 +7242,27 @@ def test_v58_no_buttons_between_ilpo_and_the_night(site, context, delay):
         assert got[2] == 'play' and 120-got[0] <= 38
     else:
         assert got[0] == 0 and got[2] == 'card', got
+    assert not p.errors
+
+
+@pytest.mark.parametrize("delay", [50,200])
+def test_v58_a_talk_ends_without_the_old_task_or_a_jump(site, context, delay):
+    p = open_game(site, context, None, simulate=False)
+    delayed_world(p, delay)
+    p.click('#go')
+    p.wait_for_function('!!window.player')
+    got = p.evaluate("""()=>{
+      const tall=()=>G3D.project(game.heroes[0].x,0,game.heroes[0].z)[1]-G3D.project(game.heroes[0].x,1.8,game.heroes[0].z)[1];
+      const step=(n=1)=>{ for(let i=0;i<n;i++) { network(); if(WorldLink.ready) WorldLink.tick({},1/60); IlpoScene.frame(1/60); G3D.draw(game,1/60,performance.now()); hud(1/60,true); } };
+      for(let i=0;i<400 && Stage.opening!=='shown';i++) step();
+      Stage.tapped(); step(60);
+      const q=game.q, first=tall();
+      while(mode==='talk') { lineT=-1e4; $('talk').dispatchEvent(new PointerEvent('pointerup')); if(mode==='talk') step(4); }
+      let old=0,most=0; for(let i=0;i<90;i++) { step(); if(game.q===q && !Stage.quiet) old++; most=Math.max(most,tall()); }
+      return {q,now:game.q,old,first,most,last:tall()};
+    }""")
+    assert got['now'] != got['q'] and got['old'] == 0, got
+    assert got['most'] <= 1.05*max(got['first'], got['last']), got
     assert not p.errors
 
 

@@ -239,7 +239,7 @@ $('talk').addEventListener('pointerup', () => {
   }
   if(talkTo==='aamu' || talkTo==='lautta' || talkTo==='sampo' && !game.mill) return showFerry();
   IlpoScene.lower();
-  if(talkTo==='ilpo' && game.chapter===1 && game.q===Q.ILPO) Stage.finished();
+  Stage.finished();
   $('talk').hidden = true; mode = 'play';
   sfx('naksu',.1);
   WorldLink.finish(talkTo);

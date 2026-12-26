@@ -55,7 +55,8 @@ const Stage=(()=>{
         if(cost<best.cost) best={...at,cost,slope};
       });
     }
-    return {...best,id,actor,side:best.hx<best.x?-1:1};
+    // Lyyli's first line is about the smithy, so the whole way there is in the picture.
+    return {...best,id,actor,side:best.hx<best.x?-1:1,wide:id==='lyyli' && g.chapter===1 && !g.q};
   }
 
   // The open part of the picture is what the words leave above them.
@@ -133,16 +134,14 @@ const Stage=(()=>{
     if(!k && !wanted) cast=null;
     if(safe && shot>=0 && shot<3) {
       const [x,y,z,far]=shots()[shot],[u,v]=g.area==='maa'?Land.origins.kyla:[0,0];
-      return {k:0,part:1,empty:!shot,alone:shot===2,...view(fov,(x+u)*CELL,y,(z+v)*CELL,far,SLOPES[0])};
+      return {k:0,part:1,empty:shot<2,alone:shot===2,...view(fov,(x+u)*CELL,y,(z+v)*CELL,far,SLOPES[0])};
     }
     if(!cast || !k) return null;
     const part=ease(k), lift=IlpoScene.inspecting;
-    // Lyyli's first line is about the smithy, so the whole way there is in the picture.
-    const wide=cast.id==='lyyli' && g.chapter===1 && !g.q;
     const seen=lift?view(fov,h.x,1.75,h.z,LAND?6:7,SLOPES[1]):
-      wide?view(fov,cast.x-.3,0,cast.z-(LAND?8:6.4),LAND?36:28,SLOPES[2]):
+      cast.wide?view(fov,cast.x-.3,0,cast.z-(LAND?8:6.4),LAND?36:28,SLOPES[2]):
       view(fov,(cast.x+cast.hx)/2,.95,(cast.z+cast.hz)/2,LAND?8:11,cast.slope);
-    return {...cast,...seen,k,part,wide,x:h.x+(cast.hx-h.x)*part,z:h.z+(cast.hz-h.z)*part,ox:cast.x,oz:cast.z};
+    return {...cast,...seen,k,part,x:h.x+(cast.hx-h.x)*part,z:h.z+(cast.hz-h.z)*part,ox:cast.x,oz:cast.z};
   }
   return {frame,begin,press,release,tapped,finished(){hold=HOLD;},settled(){hold=0;},
     get pair(){return pair;},get cast(){return cast;},get opening(){return opening;},

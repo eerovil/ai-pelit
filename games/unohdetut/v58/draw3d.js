@@ -714,27 +714,30 @@ window.THREE_LIB.then(T => {
     set(near,-.1-1.15*stroke,0,out*(-.1-.45*stroke));
     set(elbow,-.2-.7*up,0,0);
     set(far,-.1-1.15*stroke*both,0,out*(.1+.45*stroke*both));
+    // Nobody points a sword at the one they talk to.
+    if(me) sword.rotation.x+=.65*k;
     // Lyyli's arm says where the smithy is, for as long as the line is read.
     if(stage.wide && !me) set(j.armL,0,0,-2-.09*Math.sin(t*3));
-    if(IlpoScene.inspecting && me) { set(j.armL,-2.9,0,-.35); set(j.armR,-2.9,0,.35); set(elbow,0,0,0); }
+    if(IlpoScene.inspecting && me) { set(j.armL,-2.9,0,-.62); set(j.armR,-2.9,0,.62); set(elbow,0,0,0); }
   }
   // The found sword held up to be read, then lowered to the hand that will carry it.
-  const plate=document.createElement('canvas'); plate.width=512; plate.height=64;
+  const plate=document.createElement('canvas'); plate.width=320; plate.height=64;
   const written=new T.CanvasTexture(plate), found=new T.Group(), P=new T.Vector3(), R=new T.Quaternion(), Z=new T.Vector3();
   written.colorSpace=T.SRGBColorSpace;
   {
-    const steel=new T.Mesh(join([[box,'#e8eef6',.62,0,0,1.5,.27,.04],[cone,'#e8eef6',1.52,0,0,.02,.3,.135,0,0,-Math.PI/2],
-      [box,'#c79a3e',-.16,0,0,.09,.62,.12],[box,'#5a3b28',-.36,0,0,.34,.1,.1]]),solid);
-    const name=new T.Mesh(new T.PlaneGeometry(1.4,.24),new T.MeshBasicMaterial({map:written,transparent:true}));
-    name.position.set(.62,0,.035);
+    const steel=new T.Mesh(join([[box,'#7f93b0',.45,0,0,1.14,.3,.03],[cone,'#7f93b0',1.19,0,0,.15,.34,.02,0,0,-Math.PI/2],
+      [box,'#d5e0ee',.45,0,0,1.14,.2,.05],[cone,'#d5e0ee',1.14,0,0,.1,.24,.03,0,0,-Math.PI/2],
+      [box,'#c79a3e',-.16,0,0,.09,.6,.13],[box,'#5a3b28',-.38,0,0,.36,.1,.1],[ball,'#c79a3e',-.6,0,0,.09,.09,.09]]),solid);
+    const name=new T.Mesh(new T.PlaneGeometry(1.05,.21),new T.MeshBasicMaterial({map:written,transparent:true}));
+    name.position.set(.45,0,.035);
     steel.castShadow=true; found.add(steel,name); found.visible=false; scene.add(found);
   }
   function engrave() {
     const c=plate.getContext('2d'), name=IlpoScene.playerName();
     if(plate.name===name) return;
     plate.name=name;
-    c.clearRect(0,0,512,64); c.font='bold 54px Georgia,serif'; c.textAlign='center'; c.textBaseline='middle'; c.fillStyle='#24364a';
-    c.fillText(c.measureText(name).width>0?name:'◇  ◆  ◇',256,34,496);
+    c.clearRect(0,0,320,64); c.font='bold 54px Georgia,serif'; c.textAlign='center'; c.textBaseline='middle'; c.fillStyle='#24364a';
+    c.fillText(c.measureText(name).width>0?name:'◇  ◆  ◇',160,34,308);
     written.needsUpdate=true;
   }
   // k: 0 held up, 1 in the hand, null when there is nothing to show.
@@ -743,7 +746,7 @@ window.THREE_LIB.then(T => {
     if(k===null) return;
     engrave();
     sword.visible=false;
-    found.position.set(hero.position.x-.55,2.62,hero.position.z+.1);
+    found.position.set(hero.position.x-.3,2.52,hero.position.z+.1);
     found.quaternion.setFromEuler(new T.Euler(-.75,0,.06)); found.scale.setScalar(1);
     if(!k) return;
     sword.updateWorldMatrix(true,false); sword.matrixWorld.decompose(P,R,Z);
@@ -2013,7 +2016,7 @@ window.THREE_LIB.then(T => {
 
     if(!rd.shadowMap.enabled) winter.clip(cam,chunks);
     winter.impact(g,chunks);
-    drawFriends(g.others,t,dt,pr<=.75);
+    drawFriends(stage?.empty || stage?.alone?[]:g.others,t,dt,pr<=.75);
     const placed=stage?.hx===undefined?h:{...h,x:stage.x,z:stage.z};
     hero.position.set(placed.x, 0, placed.z); fightPose(hero,h,face);
     hero.blade=sword; dressGear(hero,h.path,g.sword);
@@ -2070,6 +2073,7 @@ window.THREE_LIB.then(T => {
     harvest(g,region,t);
     chimneys(g,t);
     birds(g,t);
+    if(stage?.empty || stage?.alone) flock.visible=false;
     // The village and ferry are out of sight in both forests.
     if(inForest) for(const f of Object.values(folk)) f.visible=false;
     else {
@@ -2085,7 +2089,7 @@ window.THREE_LIB.then(T => {
         const [u,v]=g.area==='maa'?Land.origins[s.area]:[0,0];
         f.position.set((s.x+u)*CELL,0,(s.z+v)*CELL); const d = Math.hypot(h.x - f.position.x, h.z - f.position.z);
         f.rotation.y = d < 5 ? Math.atan2(h.x - f.position.x, h.z - f.position.z) : 0; pose(f, t + s.x, 0);
-        if(stage?.actor!==f) greet(f,s.id,t);
+        if(stage?.actor!==f) greet(f,s.id,stage?.alone?3.1:t); // At 3.1 the arm is down: Lyyli says nothing there.
         f.userData.joints && (f.userData.joints.body.position.y = Math.sin(t * 2 + s.x) * 0.015);
       }
     }
@@ -2107,7 +2111,7 @@ window.THREE_LIB.then(T => {
     } else hero.visible=true;
     for(const b of beasts.values()) b.visible=false;
     lastShots=shots;
-    for (const f of g.foes) drawBeast(f, t, dt);
+    if(hero.visible) for (const f of g.foes) drawBeast(f, t, dt);
     finishBeasts(dt);
     const lights=g.lights||[];
     while(halos.length<lights.length) halos.push(...pool(1,()=>flat(lightEdge,'#9bffff',.95)));
