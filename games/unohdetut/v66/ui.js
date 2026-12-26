@@ -596,6 +596,57 @@ function elkPath(g,f) {
   const remaining=f.st==='act' && !f.lane?14*f.t:56;
   return {length:Math.min(remaining,Math.hypot(end.x-f.x,end.z-f.z)),tree:end.tree};
 }
+// The ways out of a locked charge, one for each side at most: [side, dx, dz]. Straight aside
+// first, then slanting. A way counts only when the hero gets out before the elk arrives, on
+// foot or with a roll that is ready, and nothing announced waits on it or where a roll ends.
+let leaning={};
+function clearWays(g,f,h,x,z) {
+  if(leaning.f!==f.life || leaning.n!==f.n) leaning={f:f.life,n:f.n};
+  if(h.dodge>0 || WorldLink.silence()>.35) return [];
+  const reach=KIND[f.kind].r+.7, off=(h.z-z)*f.dx-(h.x-x)*f.dz;
+  const time=(f.st==='wind'?Math.max(0,f.t):0)+contactAt(h.x-x,h.z-z,f.dx,f.dz,reach)/14;
+  const others=[...g.foes,...g.shots].filter(o=>o!==f && !o.mine && (o.hp===undefined?o.t>0:
+    o.hp>0 && (o.st==='wind' || o.st==='act') && (KIND[o.kind].ai||o.kind)!=='halla'));
+  // Seconds until the first of them hits this place, or 9 when none does.
+  // Its own body counts too, also right behind it.
+  const struck=at=>Math.min(9,...others.map(o=>o.hp && Math.hypot(at.x-o.x,at.z-o.z)<1.3 ?
+    (o.st==='wind'?Math.max(0,o.t):0) : FightFrame.landing(g,o,at)??9));
+  const ready=h.dodgeCd<=0, roll=HERO.dodgeV*HERO.dodge, ways=[];
+  for(const side of [-1,1]) {
+    const need=reach+.1-off*side;
+    const good=lean=>{
+      const size=Math.hypot(1,lean), dx=(-f.dz*side+f.dx*lean)/size, dz=(f.dx*side+f.dz*lean)/size, far=need*size;
+      if(far>HERO.speed*time && !(ready && far<=roll && far<HERO.dodgeV*time)) return;
+      const angle=Math.atan2(dx,dz);
+      if(ready && dodgeWay(g,h,angle)!==angle) return;
+      const at={x:h.x,z:h.z}, end=Math.max(far,ready?roll:0), step=.3;
+      // Whoever stands in another's way already may leave it, but never enter one.
+      let inside=struck(at)<9;
+      for(let gone=0;gone<end;gone+=step) {
+        const d=Math.min(step,end-gone), was={...at};
+        heroWalk(g,at,dx*d,dz*d,HERO.r);
+        if(gone<far && Math.hypot(at.x-was.x,at.z-was.z)<d*.98) return;
+        const due=struck(at);
+        if(due<9 && (!inside || due<(gone+d)/(ready?HERO.dodgeV:HERO.speed))) return;
+        inside=due<9;
+      }
+      // A wall can stop the end of a roll short, or turn it back towards the elk.
+      const last={x:h.x,z:h.z};
+      heroWalk(g,last,dx*end,dz*end,HERO.r);
+      if([at,last].some(o=>struck(o)<9 || Math.abs((o.z-z)*f.dx-(o.x-x)*f.dz)<reach+.09)) return;
+      return [side,dx,dz,far];
+    };
+    const kept=leaning[side], leans=[0,.6,-.6];
+    if(kept) leans.unshift(kept);
+    for(const lean of leans) {
+      const way=good(lean);
+      if(way) { leaning[side]=lean; ways.push(way); break; }
+    }
+  }
+  // Across the elk's whole way only when the near side is closed.
+  if(ways.length>1 && Math.abs(ways[0][3]-ways[1][3])>1.2) ways.splice(ways[0][3]>ways[1][3]?0:1,1);
+  return ways;
+}
 // The one tree a turning elk is led to. It is chosen once for each charge and kept while
 // the aim sweeps past gaps between the trees, so the mark neither jumps nor blinks.
 let guide=null;
@@ -646,22 +697,18 @@ function elkLesson(f,h) {
     const ran=f.st==='act'?Math.min(path.length,14*Math.min(.35,Math.max(0,WorldLink.silence()||0))):0;
     const hit=contactAt(h.x-f.x-f.dx*ran,h.z-f.z-f.dz*ran,f.dx,f.dz,KIND[f.kind].r+.7);
     if(!(hit<=path.length-ran)) return {label:''};
-    const p=G3D.project(h.x,1,h.z), q=G3D.project(h.x-f.dz,1,h.z+f.dx);
-    if(p && q) {
+    const p=G3D.project(h.x,1,h.z);
+    if(p) {
       cx.save();
       if(quiet) cx.globalAlpha=.5;
       cx.translate(...p);
-      cx.rotate(Math.atan2(q[1]-p[1],q[0]-p[0]));
       cx.beginPath();
-      // Not into a tree, and not into the way of another who strikes at the same time.
-      const open=[-1,1].filter(sign=>{
-        const at={x:h.x-f.dz*sign*2.2,z:h.z+f.dx*sign*2.2};
-        const seen=G3D.project(at.x,1,at.z);
-        return seen && seen[0]>12 && seen[0]<W-12 && seen[1]>12 && seen[1]<H-12 &&
-          !solidAt(game,at.x,at.z) && !solidAt(game,(at.x+h.x)/2,(at.z+h.z)/2) &&
-          !game.foes.some(o=>o!==f && o.hp>0 && o.awake && (o.st==='wind' || o.st==='act') && (FightFrame.landing(game,o,at)??9)<1.2);
-      });
-      for(const sign of open) {
+      let turned=0;
+      for(const [sign,dx,dz,far] of clearWays(game,f,h,f.x+f.dx*ran,f.z+f.dz*ran)) {
+        const seen=G3D.project(h.x+dx*far,1,h.z+dz*far), q=G3D.project(h.x+dx*sign,1,h.z+dz*sign);
+        if(!seen || !q || seen[0]<12 || seen[0]>W-12 || seen[1]<12 || seen[1]>H-12) continue;
+        const angle=Math.atan2(q[1]-p[1],q[0]-p[0]);
+        cx.rotate(angle-turned); turned=angle;
         cx.moveTo(sign*42,0); cx.lineTo(sign*64,0);
         cx.moveTo(sign*55,-9); cx.lineTo(sign*64,0); cx.lineTo(sign*55,9);
       }
