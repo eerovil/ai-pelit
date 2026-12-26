@@ -294,7 +294,7 @@ def open_game(site, context, raw=None, size=None, simulate=True, look=0):
     # The picture this phone was found to manage (#1017), so a busy test machine sees the full one.
     # None is a phone nobody has measured.
     if look is not None:
-        page.evaluate("([k, v]) => localStorage.setItem(k, v)", ["ai-pelit:_laite:unohdetut:kuva", json.dumps({"v": 63, "n": look})])
+        page.evaluate("([k, v]) => localStorage.setItem(k, v)", ["ai-pelit:_laite:unohdetut:kuva", json.dumps({"v": 64, "n": look})])
     page.goto(site.url + URL)
     page.wait_for_function("window.G3D && G3D.ready")
     return page
@@ -5850,7 +5850,7 @@ def test_v55_every_pond_has_a_closed_bank(page):
           // Nothing loose: every piece lies in the water, or laps at most half a metre over its bank.
           for(const t of tris) {
             const [x,z]=[0,1].map(k=>(t[0][k]+t[1][k]+t[2][k])/3);
-            if(![-.5,0,.5].some(a=>[-.5,0,.5].some(c=>Land.tile(Math.floor((x+a)/CELL),Math.floor((z+c)/CELL))==='~'))) bad.push(['loose',x,z]);
+            if(![-.5,0,.5].some(a=>[-.5,0,.5].some(c=>'~='.includes(Land.tile(Math.floor((x+a)/CELL),Math.floor((z+c)/CELL)))))) bad.push(['loose',x,z]);
           }
           for(const [i,j] of wet) {
             if(!solidCell(game,i,j)) bad.push(['walkable water',i,j]);
