@@ -136,7 +136,7 @@ window.THREE_LIB.then(T => {
     if (land) land.g.visible = false;
     if (!lands[n]) {
       const g = new T.Group(); scene.add(g);
-      lands[n] = { g, tide: buildIsland(T, g, layer), pads: PADS.map(([x, z]) => ({ x, z, t: 0, m: add(padGeo, toyMat, x, groundAt(x, z), z, g) })) };
+      lands[n] = { g, ...buildIsland(T, g, layer), pads: PADS.map(([x, z]) => ({ x, z, t: 0, m: add(padGeo, toyMat, x, groundAt(x, z), z, g) })) };
     }
     land = lands[n]; land.g.visible = true;
   }
@@ -277,7 +277,7 @@ window.THREE_LIB.then(T => {
     // Sharp edges matter most to the look, so the coarsest picture is the last step.
     if (pr > 1.25 || !rd.shadowMap.enabled) { pr = pr > 1.5 ? 1.5 : pr > 1.25 ? 1.25 : 1; tuned = pr === 1 ? 1 : 0; warm = false; rd.setPixelRatio(pr); G3D.resize(); return; }
     sun.castShadow = false; rd.shadowMap.enabled = false; warm = false;
-    scene.traverse(o => { if (o.material) o.material.needsUpdate = true; });
+    scene.traverse(o => { for (const m of [].concat(o.material || [])) m.needsUpdate = true; });
   }
   G3D.resize = () => {
     const w = el.clientWidth || innerWidth, h = el.clientHeight || innerHeight;
@@ -315,19 +315,21 @@ window.THREE_LIB.then(T => {
     if (k) tune(dt);
     let near = false;
     if (k) {
-      const v = camOf(k, k.dyaw, k.dpitch), far = Math.hypot(v.eye[0] - v.piv[0], v.eye[1] - v.piv[1], v.eye[2] - v.piv[2]);
-      // In at once when something is behind, back out gently; the sight's line stays the same.
-      back = far < back ? far : Math.min(far, back + dt * 5);
-      v.eye = v.piv.map((p, i) => p - v.f[i] * back);
-      cam.position.set(...v.eye); cam.lookAt(v.eye[0] + v.f[0], v.eye[1] + v.f[1], v.eye[2] + v.f[2]);
+      const v = camOf(k, k.dyaw, k.dpitch), { ground, far } = camBack(v);
+      // In and out gently, only the ground stops it at once; the sight's line stays the same.
+      back = Math.min(ground, far < back ? Math.max(far, back - dt * 14) : Math.min(far, back + dt * 5));
+      const eye = v.piv.map((p, i) => p - v.f[i] * back);
+      cam.position.set(...eye); cam.lookAt(eye[0] + v.f[0], eye[1] + v.f[1], eye[2] + v.f[2]);
+      land.see(eye, [v.piv, [k.dx, k.dy + 1.6, k.dz], [k.dx, k.dy + 0.9, k.dz]], dt);
       // Sprinting opens the view a little.
       const to = clamp((Math.hypot(k.vx, k.vz) - RUN) / (SPRINT - RUN), 0, 1), was = wide;
       wide += clamp(to - wide, -4 * dt, 4 * dt);
       if (wide !== was) { cam.fov += (wide - was) * 8; cam.updateProjectionMatrix(); }
-      near = Math.hypot(v.eye[0] - k.dx, v.eye[2] - k.dz) < 0.9;
+      near = Math.hypot(eye[0] - k.dx, eye[2] - k.dz) < 0.9;
       G3D.eye = v.eye;
     } else if (star) { lookAtStar(star, clock, shift); G3D.eye = null; }
     else { const a = clock * 0.08; cam.position.set(Math.sin(a) * 54, 24, Math.cos(a) * 54); cam.lookAt(0, 0, 0); G3D.eye = null; }
+    if (!k) land.see(null, [], dt);
     cam.updateMatrixWorld();
     const at = k || star, fx = at ? at.dx : 0, fz = at ? at.dz : 0;
     const fy = at ? groundAt(fx, fz) : 0;
@@ -345,7 +347,9 @@ window.THREE_LIB.then(T => {
       const q = crownAt(w), mine = !!k && q.k === k, u = q.k && dances(w, q.k) ? people.get(q.k.id) : null;
       if (u) q.y += u.g.position.y - q.k.dy;   // it goes up and down with the dancer
       crown.position.set(q.x, q.y + (q.k ? 0 : Math.sin(clock * 2.2) * 0.1), q.z); crown.rotation.y = u ? u.g.rotation.y - Math.PI : q.k ? q.k.dyaw : clock * 1.6; crown.scale.setScalar(q.k ? 1 : 1.8);
-      crownBeam.visible = !mine && !star; crown.visible = !(mine && near);
+      // Up close the beam would stand over the whole view: it thins out on the way there.
+      const thin = clamp((Math.hypot(cam.position.x - q.x, cam.position.z - q.z) - 6) / 10, 0, 1);
+      crownBeam.visible = !mine && !star && thin > 0; crownBeam.material.opacity = 0.35 * thin; crown.visible = !(mine && near);
     }
     spot.visible = !!k && k.chute && !k.out; if (spot.visible) spot.position.set(k.dx, topAt(k.dx, k.dz) + 0.12, k.dz);
     const st = stormAt(w, w.rt);
