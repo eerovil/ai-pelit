@@ -1,35 +1,7 @@
 'use strict';
 // Local scenery and costume pieces. All distances are in the same metres as the map.
-function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease, burst, DECOR, layer) {
+function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease, burst, DECOR, layer, woods) {
   const white='#eaf4ff', blue='#b6cee6';
-  function spruce(dark,light,loaded) {
-    const parts=[[rod,'#603f32',0,.52,0,.19,1.15,.19]];
-    for(let i=0;i<4;i++) {
-      const w=1.12-.205*i, y=1.28+i*.74;
-      parts.push([cone,i%2?light:dark,0,y,0,w,1.68,w,0,i*.73]);
-      if(i===3 || loaded && i!==2 || !loaded && i===2)
-        parts.push([cone,i===3?white:blue,.046,y+.23,-.04,w*.83,1.29,w*.82,0,i*.73,.08]);
-      if(i<3) {
-        const a=i*2.4, x=w*.66*Math.cos(a), z=w*.66*Math.sin(a);
-        parts.push([peb,white,x,y-.41,z,w*.45,.16,w*.38,.12,a,-.12]);
-      }
-    }
-    return join(parts);
-  }
-  GEO.fir=spruce('#103f42','#1c5a51',true);
-  GEO.pine=spruce('#184b50','#2c6e67',false);
-  // Keep the elk's impact meshes independent from the taller forest.
-  function crown(dark,light) {
-    const parts=[[rod,'#5b3928',0,.59,0,.15,1.18,.15]];
-    for(let i=0;i<4;i++) {
-      const w=1.09-.22*i,y=1.75+i*.85,a=i*.81;
-      parts.push([cone,i%2?light:dark,0,y,0,w,2.1,w,0,a]);
-      if(i!==2)
-        parts.push([cone,i===3?white:blue,.038,y+.31,-.025,w*.88,1.65,w*.86,0,a,.06]);
-    }
-    return join(parts);
-  }
-  GEO.spruce=crown('#0c4141','#226858');
   GEO.windfall=join([
     [rod,'#583b33',0,.28,.32,.32,2.24,.32,0,0,1.57],
     [rod,'#ce9965',1.13,.28,.32,.25,.036,.25,0,0,1.57],
@@ -39,40 +11,21 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
     [peb,white,-.62,1,-.52,.38,.13,.36],
     [peb,blue,.44,.03,-.39,.8,.39,.69]
   ]);
-  GEO.bank=join([[peb,'#d9e7fa',0,0,0,1.4,.31,.74],[peb,white,-.46,.09,0,.92,.25,.64]]);
-  function trees(spots,cx,cz,open,r,r2,elk) {
-    const x=mid(cx), z=mid(cz);
-    // Keep the silhouette over the blocked cell where there is room to walk
-    // directly behind it. The elk's isolated targets are always spruces.
-    const front=open(cx,cz-1) || open(cx-1,cz-1) || open(cx+1,cz-1);
-    const edge=front || open(cx-1,cz) || open(cx+1,cz) || open(cx,cz+1);
-    if(!elk && (r>=.06 || !edge || Land.planted(cx,cz))) {
-      (spots.spruce??=[]).push([x,z,.83+.27*r2,r2*6,1.02+.42*r]);
-      return;
-    }
-    if(!elk) {
-      (spots.windfall??=[]).push([x,z,1,Math.floor(r2*4)*Math.PI/2]);
-      return;
-    }
-    const width=edge?.72+.33*r2:1+.45*r2;
-    const height=front?.45+.16*r:edge?.79+.47*r:1.04+.62*r;
-    (spots[r>.53?'fir':'pine']??=[]).push([x,z,width,r2*6,height]);
-  }
-
   // Suppress only the ordinary colour pass. Shadow casters stay intact.
   const foliage=solid.clone();
   foliage.onBeforeCompile=shader=>{
     // Clip replaced instances before rasterisation so opaque trees keep
     // early depth rejection on mobile GPUs. The shadow shader is unchanged.
     shader.vertexShader=shader.vertexShader.replace(
-      '#include <color_vertex>', 'vColor = vec4(color, 1.0);').replace(
+      '#include <color_vertex>', 'vColor = vec4(color * instanceColor.g, 1.0);').replace(
       '#include <project_vertex>', `#include <project_vertex>
       if (instanceColor.r < 1.0) gl_Position = vec4(2.,2.,2.,1.);`);
   };
   function canopy(mesh,part) {
     mesh.userData.crowns=part;
     mesh.material=foliage;
-    mesh.instanceColor=new T.InstancedBufferAttribute(new Float32Array(part.length*3).fill(1),3);
+    // Red is how opaque a tree is, green its own shade.
+    mesh.instanceColor=new T.InstancedBufferAttribute(new Float32Array(part.flatMap(p=>[1,p[5]??1,1])),3);
   }
   const matrix=new T.Matrix4(), scale=new T.Vector3();
   // Dappled light stays on the snow even on phones without shadow maps.
@@ -292,6 +245,7 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
         mesh.geometry=o.geometry;
         mesh.visible=true;
         mesh.material.opacity=opacity;
+        mesh.material.color.setScalar(o.instanceColor.array[i*3+1]);
         o.getMatrixAt(i,mesh.matrix);
         mesh.matrix.premultiply(o.matrixWorld);
         mesh.updateMatrixWorld(true);
@@ -317,7 +271,7 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
     const place=chunks.get(g.area==='maa'?Land.block(Math.floor(x/CELL),Math.floor(z/CELL)):g.area)?.place;
     if(!place) return;
     for(const mesh of place.children) {
-      if(mesh.geometry!==GEO.fir && mesh.geometry!==GEO.pine) continue;
+      if(!woods.targets.has(mesh.geometry)) continue;
       for(let i=0;i<mesh.count;i++) {
         mesh.getMatrixAt(i,matrix);
         if(matrix.elements[12]!==x || matrix.elements[14]!==z) continue;
@@ -395,35 +349,7 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
       leg.rotation.z+=((i%2?.28:-.46)-leg.rotation.z)*drop;
     });
   }
-  // Anchor groups to the actual standing scenery. Only read chapter one's
-  // permanent map, so streamed chapters and chunk arrival order cannot move them.
-  function edges(spots) {
-    for(const kind of ['spruce','fir','pine','o']) for(const [x,z] of spots[kind]||[]) {
-      const cx=Math.floor(x/CELL),cz=Math.floor(z/CELL);
-      const zone=Land.region(cx,cz);
-      if(zone!=='metsa' && zone!=='korpi') continue;
-      const r=hash(cx,cz);
-      for(const [dx,dz] of [[0,1],[1,0],[-1,0],[0,-1]]) {
-        const a=cx+dx,b=cz+dz;
-        if(Land.region(a,b)!==zone || Land.tile(a,b)!=='.' || Land.ribbon(a,b)) continue;
-        // Leave the entire approach to an encounter or rune empty.
-        let clear=!Land.sites.some(s=>Math.hypot(s.x-a,s.z-b)<2.5);
-        for(let i=a-2;clear && i<=a+2;i++) for(let j=b-2;j<=b+2;j++) {
-          if(Land.region(i,j)!==zone) continue;
-          if('RwsBkF'.includes(Land.tile(i,j))) clear=false;
-        }
-        if(!clear) continue;
-        const u=mid(cx)+dx*1.72,v=mid(cz)+dz*1.72;
-        if(!ElkTrail.bare(u,v,.85)) continue;
-        const name=kind==='o'?'sedge':'rose';
-        for(const d of [-.48,0,.48])
-          (spots[name]??=[]).push([u-dz*d+dx*(d===0?.34:0),v+dx*d+dz*(d===0?.34:0),.6+.18*r,r*6+d]);
-        break;
-      }
-    }
-  }
   function decorate(spots,id,block,x0,z0,nx,nz) {
-    if(block) edges(spots);
     for (let cz = z0; cz < z0+nz; cz++) for (let cx = x0; cx < x0+nx; cx++) {
       const l = letterAt(id, cx, cz); if (!'.wskB,'.includes(l)) continue;
       if(block && (Land.region(cx,cz)==='3:maki' || Land.chapter(Land.region(cx,cz))>=4)) continue;
@@ -436,18 +362,14 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
         }
         continue;
       }
-      if(block && !block.missing && cx>=-3 && cx<=16 && cz>=-16 && cz<=13) {
+      if(zone==='kyla') {
         const r=hash(cx,cz);
         if(l===',' && r>.28) {
           const along=letterAt(id,cx,cz-1)===',' || letterAt(id,cx,cz+1)===',';
-          (spots.prints??=[]).push([mid(cx),mid(cz),1,(along?0:Math.PI/2)+.32*(r-.5)]);
-          continue;
+          woods.add(spots,'prints',mid(cx),mid(cz),1,(along?0:Math.PI/2)+.32*(r-.5));
         }
-        if(l==='.' && r>.61) {
-          const k=cz<-9 || cz>0?'rose':'straw';
-          for(let j=0;j<2;j++) (spots[k]??=[]).push([mid(cx)+.76*(j-.5),mid(cz)+.48*Math.sin(j+cx),.71+hash(j,cz)*.6,r*j]);
-          continue;
-        }
+        if(l==='.') woods.garden(spots,cx,cz,(x,z)=>letterAt(id,x,z));
+        continue;
       }
       for (let i = 0; i < (l === ',' ? 1 : 3); i++) {
         const r = hash(cx * 3 + i, cz * 5), r2 = hash(cz * 7 + i, cx * 2), k = l === ',' ? 'pebble' : DECOR[AREAS[id].theme||id][Math.floor(hash(cx + i * 11, cz + 3) * DECOR[AREAS[id].theme||id].length)];
@@ -465,6 +387,6 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
       (trail(i,j+1)*(1-fx)+trail(i+1,j+1)*fx)*fz;
     return 4*clamp((.76*cover+.24*a/4)*(1+.14*(n-.5)),0,1);
   }
-  return {packedSnow,clip,decorate,trees,canopy,frame,impact,strike,glance,dress,flutter,limp,
+  return {packedSnow,clip,decorate,canopy,frame,impact,strike,glance,dress,flutter,limp,
     info:f=>({faded,scarf:f.scarf?.rotation.x,shake})};
 }

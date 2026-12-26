@@ -10,7 +10,7 @@ import pytest
 from conftest import ROOT, turn
 
 pytestmark = pytest.mark.alone
-URL = "games/unohdetut/v55/"
+URL = "games/unohdetut/v56/"
 KEY = "ai-pelit:unohdetut:"
 FINGER = """([t, id, x, y]) => document.getElementById('c').dispatchEvent(new PointerEvent(t,
   { pointerId: id, clientX: x, clientY: y, bubbles: true, pointerType: 'touch' }))"""
@@ -3994,7 +3994,7 @@ def test_tree_fade_keeps_shape(page):
       const h=game.heroes[0], draw=()=>G3D.draw(game,.03,performance.now());
       Object.assign(game,{sword:true,open:true,q:6,others:[],foes:[]});
       const samples=[];
-      for(const [col,row,distance] of [[7,-6,2.5],[8,-59,1.6]]) {
+      for(const [col,row,distance] of [[6,-6,2.5],[6,-59,1.6]]) {
         Object.assign(h,{x:mid(col),z:mid(row)-distance});
         game.generation++;
         draw();
@@ -4021,7 +4021,7 @@ def test_marked_elk_tree_stays_solid(page):
       let rig;
       AiPelitAsut3d.figure=(...args)=>rig=make(...args);
       G3D.dress(null);
-      const h=game.heroes[0],x=mid(8),z=mid(-59);
+      const h=game.heroes[0],x=mid(6),z=mid(-59);
       Object.assign(game,{sword:true,open:true,q:6,others:[],foes:[]});
       Object.assign(h,{x,z:z-1.6});
       game.generation++;
@@ -4822,20 +4822,21 @@ def test_v51_clear_forest(page):
       let scene;
       AiPelitAsut3d.figure=(...args)=>scene=make(...args);
       G3D.dress(null);
-      const h=game.heroes[0],x=mid(7),z=mid(-6);
+      const h=game.heroes[0],x=mid(6),z=mid(-6);
       Object.assign(game,{sword:true,open:true,q:6,others:[],foes:[]});
       Object.assign(h,{x,z:z-2.5});
       game.generation++;
       const draw=dt=>G3D.draw(game,dt,performance.now());
       draw(1/60);
       while(scene.parent) scene=scene.parent;
-      let tree,index;
+      let tree,index,tx,tz;
       scene.traverseVisible(o=>o.userData.crowns?.forEach(([a,b],i)=>{
-        if(a===x && b===z) {tree=o;index=i;}
+        // The tree of this cell, wherever in it the tree stands.
+        if(Math.floor(a/CELL)===6 && Math.floor(b/CELL)===-6) {tree=o;index=i;tx=Math.fround(a);tz=Math.fround(b);}
       }));
       const opacity=()=>tree.instanceColor.array[index*3];
       const pair=scene.children.filter(o=>o.visible && o.geometry===tree.geometry &&
-        !o.isInstancedMesh && o.matrixWorld.elements[12]===x && o.matrixWorld.elements[14]===z);
+        !o.isInstancedMesh && o.matrixWorld.elements[12]===tx && o.matrixWorld.elements[14]===tz);
       if(pair.length!==2 || !pair.some(o=>o.material.transparent &&
         !o.material.depthWrite && o.material.opacity===opacity()) ||
         !pair.some(o=>o.material.depthWrite && !o.material.colorWrite)) throw Error('missing even blend');
@@ -4854,8 +4855,8 @@ def test_v51_clear_forest(page):
       h.x=x; draw(1/60);
       if(!(opacity()<halfway && halfway-opacity()<.2)) throw Error('snapped on re-entry');
       h.x+=5; draw(.1); draw(.1);
-      if(opacity()!==1 || pair.some(o=>o.visible && o.matrixWorld.elements[12]===x &&
-          o.matrixWorld.elements[14]===z)) throw Error('did not restore');
+      if(opacity()!==1 || pair.some(o=>o.visible && o.matrixWorld.elements[12]===tx &&
+          o.matrixWorld.elements[14]===tz)) throw Error('did not restore');
     }""")
 
 
@@ -4903,7 +4904,8 @@ def test_v51_reading_protects_rune(page):
       window.HOLD=true;
       const a=SPOTS.find(s=>s.id==='kivi'),s=Land.point({...a,x:a.x*CELL,z:a.z*CELL});
       Object.assign(game,{sword:true,fire:true,others:[],foes:[]});
-      Object.assign(game.heroes[0],{x:s.x-1,z:s.z-1.6});
+      // From here a tree stands before the rune.
+      Object.assign(game.heroes[0],{x:s.x+2,z:s.z});
       game.generation++;
       const draw=()=>{G3D.draw(game,.03,performance.now()); return G3D.motion().winter.faded};
       talkTo='kivi'; mode='play';
@@ -6183,3 +6185,409 @@ def test_v55_connection_lost_during_a_trip(site, context):
     assert got['dark'] > 0 and got['cut'] == 0 and got['tint'] == 0, got
     assert len(got['sends']) == 1 and got['ready'] and got['fresh'] and got['mode'] == 'play', got
     assert not p.errors
+
+
+# Every instance standing in chapter one, told apart by its geometry's colours and size.
+SCENE56 = r"""()=>{
+  window.HOLD=true;
+  let scene; const make=AiPelitAsut3d.figure;
+  AiPelitAsut3d.figure=(...a)=>scene=make(...a); G3D.dress(null); AiPelitAsut3d.figure=make;
+  const h=game.heroes[0]; Object.assign(game,{sword:true,open:true,fire:true,q:6,others:[],foes:[]});
+  window.view=(x,z)=>{ Object.assign(h,{x:mid(x),z:mid(z),move:0}); game.generation++; for(let i=0;i<25;i++) G3D.draw(game,.05,performance.now()+i*50); while(scene.parent) scene=scene.parent; window.root56=scene; };
+  const ids=new Map(), name=g=>{ if(!ids.has(g)) { const c=g.attributes.color?.array||[],p=g.attributes.position.array; let s=p.length; for(let i=0;i<p.length;i+=7) s=(s*31+Math.round(1e3*(p[i]+(c[i]||0))))%1e9; ids.set(g,s); } return ids.get(g); };
+  // key -> {cell, mesh kind, matrix, geometry}
+  window.stand=(all=new Map())=>{ scene.traverse(m=>{ if(!m.isInstancedMesh || !m.geometry.attributes.color) return;
+    for(let i=0;i<m.count;i++) { const e=[...m.instanceMatrix.array.slice(i*16,i*16+16)], x=e[12],z=e[14],cx=Math.floor(x/CELL),cz=Math.floor(z/CELL);
+      if(cx>35 || cz<-73 || !['kyla','metsa','korpi'].includes(Land.region(cx,cz))) continue;
+      all.set([name(m.geometry),...e.map(n=>n.toFixed(3)),m.instanceColor?m.instanceColor.array[i*3+1].toFixed(3):''].join(),{cx,cz,e,g:m.geometry,n:name(m.geometry),shadow:m.castShadow,band:!!m.userData.band}); } }); return all; };
+  window.walls=c=>'#bonfHX~?'.includes(c);
+}"""
+
+
+def test_v56_things_stand_where_nobody_walks(page):
+    start(page)
+    page.evaluate(SCENE56)
+    got = page.evaluate("""()=>{
+      const all=new Map();
+      for(const at of [[8,7],[8,-12],[22,-12],[8,-26],[8,-42],[20,-44],[8,-56],[20,-60]]) { view(...at); stand(all); }
+      const tall=[],bare=[],cells=new Map(),out={wood:0,village:0};
+      for(const o of all.values()) {
+        const key=o.cx+','+o.cz,p=o.g.attributes.position; let top=0;
+        for(let i=0;i<p.count;i++) top=Math.max(top,o.e[1]*p.getX(i)+o.e[5]*p.getY(i)+o.e[9]*p.getZ(i));
+        if(top<.75 || !o.shadow) continue;
+        cells.set(key,(cells.get(key)||0)+1);
+        if(!walls(Land.tile(o.cx,o.cz))) { if(!'FR'.includes(Land.tile(o.cx,o.cz))) tall.push([key,top]); continue; }
+        // What a hero could walk into, below the lowest boughs.
+        for(let i=0;i<p.count;i++) { const [x,y,z]=[p.getX(i),p.getY(i),p.getZ(i)], e=o.e;
+          const wx=e[0]*x+e[4]*y+e[8]*z+e[12],wy=e[1]*x+e[5]*y+e[9]*z,wz=e[2]*x+e[6]*y+e[10]*z+e[14];
+          if(wy>1 || walls(Land.tile(Math.floor(wx/CELL),Math.floor(wz/CELL)))) continue;
+          const at=Land.region(o.cx,o.cz)==='kyla'?'village':'wood'; out[at]=Math.max(out[at],Math.hypot(Math.max(o.cx*CELL-wx,0,wx-(o.cx+1)*CELL),Math.max(o.cz*CELL-wz,0,wz-(o.cz+1)*CELL))); }
+      }
+      for(let x=0;x<16;x++) for(let z=-58;z<12;z++) if('#o'.includes(Land.tile(x,z)) && Land.region(x,z)!=='kyla' && !cells.get(x+','+z)) bare.push([x,z,Land.tile(x,z)]);
+      return {n:all.size,tall:tall.slice(0,5),bare:bare.slice(0,9),out};
+    }""")
+    # As in v55: its round stones reached .195 m past their cells, a village spruce by the fence .316 m.
+    assert got["n"] > 900 and not got["tall"] and not got["bare"] and got["out"]["wood"] < .19 and got["out"]["village"] < .32, got
+    assert not page.errors
+
+
+def test_v56_the_same_wood_from_every_direction(page):
+    start(page)
+    page.evaluate(SCENE56)
+    got = page.evaluate("""()=>{
+      const near=()=>[...stand()].filter(([k,o])=>Math.abs(o.cx-8)<7 && Math.abs(o.cz+18)<7).map(([k])=>k).sort();
+      view(8,-18); const first=near();
+      view(8,-56); view(8,-34); view(8,-18); const north=near();
+      view(8,8); view(24,-12); view(8,-18); const east=near();
+      return {n:first.length,same:first.join()===north.join() && first.join()===east.join()};
+    }""")
+    assert got["n"] > 60 and got["same"], got
+
+
+def test_v56_woods_vary_and_small_things_are_few(page):
+    start(page)
+    page.evaluate(SCENE56)
+    got = page.evaluate("""()=>{
+      const all=new Map();
+      for(const at of [[8,7],[24,7],[8,-12],[22,-12],[8,-28],[22,-24],[8,-42],[20,-44],[8,-56],[20,-60],[-6,-20],[-6,-50]]) { view(...at); stand(all); }
+      const r={}; const add=(o,k)=>{const a=r[Land.region(o.cx,o.cz)]??={};(a[k]??=[]).push(o)};
+      for(const o of all.values()) { const p=o.g.attributes.position; let top=0,red=0;
+        for(let i=0;i<p.count;i++) top=Math.max(top,p.getY(i));
+        const t=Land.tile(o.cx,o.cz);
+        add(o,t==='#' && top>1.5?'tree':t==='o'?'stone':o.shadow?'other':top>.2?'small':'flat'); }
+      const out={};
+      for(const [k,a] of Object.entries(r)) out[k]={small:(a.small||[]).length,
+        trees:new Set((a.tree||[]).map(o=>o.n)).size, stones:new Set((a.stone||[]).map(o=>o.n)).size,
+        rows:(a.tree||[]).filter(o=>Math.abs(o.e[12]-mid(o.cx))<.1 && Math.abs(o.e[14]-mid(o.cz))<.1).length, wood:(a.tree||[]).length,
+        // How many stones stand exactly in the middle of a cell with the same turn, as in a grid.
+        grid:(a.stone||[]).filter(o=>Math.abs(o.e[12]-mid(o.cx))<.02 && Math.abs(o.e[14]-mid(o.cz))<.02).length, n:(a.stone||[]).length};
+      return out;
+    }""")
+    # v55 had 345, 96 and 102 shrubs, twigs, lumps and pebbles on the same ground.
+    for name, before in (("kyla", 345), ("metsa", 96), ("korpi", 102)):
+        assert 0 < got[name]["small"] <= .4 * before, got
+    assert got["metsa"]["trees"] >= 4 and got["korpi"]["trees"] >= 4, got
+    # In v55 every tree stood in the middle of its cell, so a dense wood showed as rows.
+    assert got["metsa"]["rows"] < .35 * got["metsa"]["wood"], got
+    for name in ("metsa", "korpi"):
+        assert got[name]["stones"] >= 2 and got[name]["grid"] < .1 * got[name]["n"], got
+
+
+def test_v56_camps_leave_room_for_the_fire_and_the_hero(page):
+    start(page)
+    page.evaluate(SCENE56)
+    got = page.evaluate("""()=>{
+      const camps=[];
+      for(const [x,z] of [[8,7],[6,-3],[7,-31],[6,-37],[6,-56]]) {
+        if(Land.tile(x,z)!=='F') throw Error('no fire '+[x,z]);
+        view(x+1,z); const wake=Land.tile(x,z+1),logs=[...stand().values()].filter(o=>{const p=o.g.attributes.position;let w=0,t=0;
+          for(let i=0;i<p.count;i++){w=Math.max(w,Math.abs(p.getX(i)));t=Math.max(t,p.getY(i))} return w<.8 && w>.7 && t<.35 && Math.hypot(o.e[12]-mid(x),o.e[14]-mid(z))<1.6});
+        const spot='#bonfH'.includes(wake)?-1.5:1.5;
+        camps.push({n:logs.length,gap:Math.min(...logs.map(o=>Math.hypot(o.e[12]-mid(x),o.e[14]-mid(z)))),
+          wake:Math.min(...logs.map(o=>Math.hypot(o.e[12]-mid(x),o.e[14]-mid(z)-spot))),turns:logs.map(o=>o.e[0].toFixed(1)).join()});
+      }
+      return camps;
+    }""")
+    assert all(c["n"] >= 1 and c["gap"] > .95 and c["wake"] > 1 for c in got), got
+    assert len({(c["n"], c["turns"]) for c in got}) >= 3, got
+
+
+def test_v56_a_landmark_shakes_when_the_elk_hits_it(page):
+    start(page)
+    got = page.evaluate("""()=>{
+      window.HOLD=true; const h=game.heroes[0],x=mid(5),z=mid(-42),draw=()=>{G3D.draw(game,.03,performance.now()); return G3D.motion().winter};
+      Object.assign(game,{sword:true,open:true,q:6,others:[]}); Object.assign(h,{x:x+6,z,move:0}); game.generation++;
+      const f=Object.assign(newFoe('hirvi',x+2.36,z),{awake:true,st:'act',move:'charge',t:.5,dx:-1,dz:0}); game.foes=[f]; draw();
+      const marked=elkPath(game,f).tree;
+      FOE.hirvi(game,f,h,2,1,0,1/60,KIND.hirvi); game.fx.splice(0).forEach(e=>G3D.fx(e));
+      const shake=draw().shake; for(let i=0;i<20;i++) {f.t-=.03;draw()}
+      return {state:f.st,at:[x,z],marked:marked&&[marked.x,marked.z],shake,after:draw().shake};
+    }""")
+    assert got["state"] == "stun" and got["marked"] == got["shake"] == got["at"] and not got["after"], got
+    assert not page.errors
+
+
+SIZES56 = pytest.mark.parametrize("width,height", [(360,740),(360,640),(740,360)])
+
+# On top of SCENE56: the camera, and rays from it to the ground and to whatever stands there.
+EYES56 = r"""async()=>{
+  const T=await THREE_LIB, ray=new T.Raycaster(), p=new T.Vector3(), q=new T.Vector3();
+  const follow=FightFrame.follow; FightFrame.follow=(cam,...a)=>{ window.eye56=cam; return follow(cam,...a); };
+  view(8,7); window.T56=T;
+  window.props=()=>{ const a=[]; root56.traverse(m=>{ if(m.isInstancedMesh && m.userData.band) a.push(m) }); return a; };
+  window.project=(x,y,z)=>q.set(x,y,z).project(eye56);
+  // What stands between the camera and a point: undefined, or [mesh, instance].
+  window.before=(x,y,z,list)=>{ p.set(x,y,z); ray.set(eye56.position,q.copy(p).sub(eye56.position).normalize()); ray.far=p.distanceTo(eye56.position)-.05;
+    return ray.intersectObjects(list,false).map(o=>[o.object,o.instanceId,o.distance]); };
+}"""
+
+
+def scene56(page, width=360, height=740):
+    page.set_viewport_size(dict(width=width, height=height))
+    start(page)
+    page.wait_for_function("game.area === 'maa'")  # The first steps join the areas into one map.
+    page.evaluate(SCENE56)
+    page.evaluate(EYES56)
+
+
+@SIZES56
+def test_v56_elk_trees_hide_no_more_ground_and_no_stunned_elk(page, width, height):
+    scene56(page, width, height)
+    got = page.evaluate("""()=>{
+      const cells=[],shapes=new Set(); let least=1;
+      for(let x=3;x<22;x++) for(let z=-66;z<-52;z++) {
+        const sides=[[0,-1],[0,1],[1,0],[-1,0]].filter(([a,b])=>!walls(Land.tile(x+a,z+b)));
+        if(Land.tile(x,z)!=='#' || !sides.length) continue;
+        view(x,z); const list=props(); let hidden=0;
+        for(let a=-3.75;a<=3.75;a+=.25) for(let b=-8.75;b<=3.75;b+=.25) {
+          const X=mid(x)+a,Z=mid(z)+b;
+          if(walls(Land.tile(Math.floor(X/CELL),Math.floor(Z/CELL)))) continue;
+          for(const [m,i] of before(X,.03,Z,list)) { const e=m.instanceMatrix.array;
+            if(Math.floor(e[i*16+12]/CELL)===x && Math.floor(e[i*16+14]/CELL)===z) { hidden+=.0625; shapes.add(m.geometry.uuid); break; } }
+        }
+        cells.push([x+','+z,hidden]);
+        for(const [a,b] of sides) { let seen=0;
+          for(const y of [.3,.8,1.4,2,2.6]) for(const s of [-1.1,-.5,0,.5,1.1])
+            seen+=!before(mid(x)+a*2.36+s,y,mid(z)+b*2.36,list).length/25;
+          least=Math.min(least,seen); }
+      }
+      return {n:cells.length,all:cells.reduce((s,c)=>s+c[1],0),most:Math.max(...cells.map(c=>c[1])),least};
+    }""")
+    # The same rays in v55: square metres hidden by all forty trees together, and by the worst one.
+    total, worst = {(360,740): (4.6, .5), (360,640): (4.9, .5), (740,360): (7.7, 1.31)}[width, height]
+    assert got["n"] == 40 and got["all"] <= total and got["most"] <= worst and got["least"] > .95, got
+
+
+@SIZES56
+def test_v56_fixed_places_are_as_open_as_before(page, width, height):
+    scene56(page, width, height)
+    got = page.evaluate("""()=>{
+      const out={};
+      for(const [name,x,z] of [['village',7,5.7],['smithy',8,7],['edge',7,-4.5],['fallen',8.5,-13.5],['dense',9,-20],['gorge',7.5,-31.5],['korpi',10.5,-39],['elk',9,-60]]) {
+        view(x-.5,z-.5); const list=props(); let floor=0,body=0;
+        for(let a=-9;a<=9;a+=.6) for(let b=-9;b<=9;b+=.6) {
+          const X=x*CELL+a,Z=z*CELL+b; if(walls(Land.tile(Math.floor(X/CELL),Math.floor(Z/CELL)))) continue;
+          for(const y of [.03,.83]) { const s=project(X,y,Z); if(Math.abs(s.x)>1 || Math.abs(s.y)>1 || !before(X,y,Z,list).length) continue; y<.5?floor++:body++; }
+        }
+        out[name]=[floor,body];
+      }
+      return out;
+    }""")
+    # Points of open ground, and of an animal's back above them, that v55's scenery hid.
+    # Allow a hundredth of the four hundred points: a stone's new corner may cover one more.
+    old = {(360,740): [(19,0),(27,0),(20,12),(13,8),(0,0),(5,0),(0,0),(1,0)],
+           (360,640): [(19,0),(27,0),(20,12),(17,10),(0,0),(5,0),(0,0),(1,0)],
+           (740,360): [(39,9),(37,0),(28,15),(24,7),(15,8),(8,2),(2,0),(3,0)]}[width, height]
+    assert sum(f for f, _ in got.values()) < sum(f for f, _ in old), got
+    for (name, (floor, body)), (floor0, body0) in zip(got.items(), old):
+        assert floor <= floor0 + 6 and body <= body0 + 4, (name, got)
+
+
+@SIZES56
+def test_v56_three_tree_shapes_in_one_picture(page, width, height):
+    scene56(page, width, height)
+    got = page.evaluate("""()=>{
+      const out=[];
+      for(const [x,z] of [[12,-13],[12,-17],[16,-19],[22,-25]]) {
+        view(x,z); const kinds=new Set(),tall=[],shade=[];
+        for(const o of stand().values()) {
+          if(Land.tile(o.cx,o.cz)!=='#' || !o.shadow) continue;
+          o.g.computeBoundingBox(); const top=o.e[5]*o.g.boundingBox.max.y; if(top<2) continue;
+          const s=project(o.e[12],top/2,o.e[14]); if(Math.abs(s.x)>1 || Math.abs(s.y)>1) continue;
+          // The slim spruce is a shape of its own: every other tree is drawn at least .85 wide.
+          kinds.add(o.n+(Math.hypot(o.e[0],o.e[2])<.835?'slim':'')); tall.push(top);
+        }
+        out.push({kinds:kinds.size,n:tall.length,spread:Math.max(...tall)-Math.min(...tall)});
+      }
+      return out;
+    }""")
+    assert all(g["kinds"] >= 3 and g["spread"] > .5 for g in got), got
+
+
+def test_v56_a_tree_keeps_its_shade_while_it_fades(page):
+    scene56(page)
+    got = page.evaluate("""()=>{
+      const h=game.heroes[0], out=[]; let dark=1,light=0;
+      const spots=[]; // Straight behind a tree of the forest.
+      for(let z=-5;z>-27;z--) for(let x=4;x<20;x+=3) if(Land.tile(x,z)==='#' && !walls(Land.tile(x,z-1))) spots.push([x,z]);
+      for(const [x,z] of spots.slice(0,12)) {
+        Object.assign(h,{x:mid(x),z:mid(z)-2.5}); game.generation++;
+        for(let i=0;i<12;i++) {
+          G3D.draw(game,.03,performance.now());
+          const own=[]; root56.traverseVisible(m=>m.userData.crowns?.forEach((p,j)=>{ const c=m.instanceColor.array;
+            if(c[j*3]<1) own.push([m.geometry.uuid,Math.fround(p[0]),Math.fround(p[1]),c[j*3+1]]); }));
+          root56.traverseVisible(m=>{ if(m.isInstancedMesh || !m.material?.transparent || m.renderOrder<1000) return;
+            const e=m.matrix.elements,t=own.find(o=>o[0]===m.geometry.uuid && o[1]===e[12] && o[2]===e[14]);
+            if(!t) throw Error('a stand-in without its tree');
+            out.push(Math.max(...['r','g','b'].map(k=>Math.abs(m.material.color[k]-t[3])))); dark=Math.min(dark,t[3]); light=Math.max(light,t[3]); });
+        }
+      }
+      return {n:out.length,most:Math.max(...out),dark,light};
+    }""")
+    assert got["n"] > 20 and got["most"] < 1e-6 and got["light"] - got["dark"] > .05, got
+
+
+def test_v56_neighbouring_stones_differ_and_some_touch(page):
+    scene56(page)
+    got = page.evaluate("""()=>{
+      const all=new Map(); for(const at of [[8,-28],[22,-28],[8,-33],[22,-33],[31,-30],[30,-12],[24,-20]]) { view(...at); stand(all); }
+      const cells=new Map(); for(const o of all.values()) { const k=o.cx+','+o.cz; if(Land.tile(o.cx,o.cz)!=='o' || !o.shadow) continue;
+        const e=o.e,s=Math.hypot(e[0],e[2]); // The big one of a cell stands for it.
+        if(!(cells.get(k)?.s>s)) cells.set(k,{n:o.n,s,turn:Math.atan2(-e[2],e[0]),dx:e[12]-mid(o.cx),dz:e[14]-mid(o.cz),x:e[12],z:e[14]}); }
+      let pairs=0,touch=0; const alike=[];
+      for(const [k,a] of cells) { const [x,z]=k.split(',').map(Number);
+        for(const b of [cells.get((x+1)+','+z),cells.get(x+','+(z+1))]) { if(!b) continue; pairs++;
+          if(a.n===b.n && Math.abs(a.s-b.s)<.03 && Math.abs(Math.sin((a.turn-b.turn)/2))<.05 && Math.hypot(a.dx-b.dx,a.dz-b.dz)<.05) alike.push(k);
+          touch+=Math.hypot(a.x-b.x,a.z-b.z)<1.05*(a.s+b.s); } }
+      return {stones:cells.size,pairs,touch,alike};
+    }""")
+    assert got["pairs"] > 20 and not got["alike"] and got["touch"] >= 5, got
+
+
+def test_v56_small_plants_have_a_reason_and_make_no_rows(page):
+    scene56(page)
+    got = page.evaluate("""()=>{
+      const all=new Map(); for(const at of [[8,7],[24,7],[8,-12],[22,-12],[8,-28],[22,-24],[8,-42],[20,-44],[8,-56],[20,-60]]) { view(...at); stand(all); }
+      const plants=[],loose=[],rows=[];
+      for(const o of all.values()) { o.g.computeBoundingBox(); const b=o.g.boundingBox;
+        if(o.shadow || b.max.y<.3 || b.max.y>.75 || Math.max(b.max.x,b.max.z)>1) continue;
+        plants.push(o); const x=o.e[12],z=o.e[14]; let near=9;
+        for(let a=-1;a<2;a++) for(let c=-1;c<2;c++) if('#oHfbn'.includes(Land.tile(o.cx+a,o.cz+c)))
+          near=Math.min(near,Math.hypot(Math.max((o.cx+a)*CELL-x,0,x-(o.cx+a+1)*CELL),Math.max((o.cz+c)*CELL-z,0,z-(o.cz+c+1)*CELL)));
+        if(near>1.3) loose.push([o.cx,o.cz,near]); }
+      // Three alike, evenly spaced on one line, is what v55's pebbles and straw looked like.
+      for(const a of plants) for(const b of plants) { const d=Math.hypot(a.e[12]-b.e[12],a.e[14]-b.e[14]); if(a===b || a.n!==b.n || d>3) continue;
+        for(const m of plants) if(m!==a && m!==b && m.n===a.n && Math.hypot(m.e[12]-(a.e[12]+b.e[12])/2,m.e[14]-(a.e[14]+b.e[14])/2)<.08*d &&
+          [a,b].every(o=>Math.abs(Math.hypot(o.e[0],o.e[2])/Math.hypot(m.e[0],m.e[2])-1)<.08)) rows.push([m.cx,m.cz]); }
+      return {n:plants.length,loose,rows};
+    }""")
+    assert got["n"] > 40 and not got["loose"] and not got["rows"], got
+
+
+def test_v56_every_landmark_stands_on_blocked_ground(page):
+    scene56(page)
+    got = page.evaluate("""()=>{
+      const all=new Map(); for(const at of [[8,-6],[8,-14],[8,-19],[8,-31],[8,-37],[8,-42],[14,-40]]) { view(...at); stand(all); }
+      return [[7,-6],[10,-15],[6,-18],[5,-32],[5,-42],[12,-40],[5,-36]].map(([x,z])=>{
+        const here=[...all.values()].filter(o=>o.cx===x && o.cz===z && o.shadow && o.e[12]===mid(x) && o.e[14]===mid(z));
+        return [Land.tile(x,z),here.length,here[0]?.n]; });
+    }""")
+    assert all(t == "#" and n == 1 for t, n, _ in got) and len({k for _, _, k in got}) == 7, got
+
+
+@SIZES56
+def test_v56_duckboards_mark_the_bare_path_after_the_rune_stone(page, width, height):
+    scene56(page, width, height)
+    got = page.evaluate("""()=>{
+      const all=new Map(),out=[]; view(8,-17); stand(all);
+      const boards=[...all.values()].filter(o=>{ o.g.computeBoundingBox(); const {min,max}=o.g.boundingBox; return max.y<.1 && max.z-min.z>5; }),b=boards[0],p=b.g.attributes.position; let top=0;
+      for(let i=0;i<p.count;i++) top=Math.max(top,p.getY(i)*b.e[5]);
+      // Every half square of the walk that used to show nothing but snow.
+      for(let z=-14.5;z>=-19;z-=.5) { view(8,z); const s=G3D.project(b.e[12],0,b.e[14]); if(!s || s[0]<0 || s[0]>W || s[1]<0 || s[1]>H) out.push(z); }
+      return {n:boards.length,at:[b.cx,b.cz],top,shadow:b.shadow,walls:walls(Land.tile(b.cx,b.cz)),out};
+    }""")
+    # The lowest attack warning is painted at .08 m.
+    assert got["n"] == 1 and got["at"] == [8, -17] and got["top"] < .055 and not got["shadow"] and not got["walls"] and not got["out"], got
+
+
+@SIZES56
+def test_v56_rest_heal_travel_and_wake_at_every_fire(page, width, height):
+    scene56(page, width, height)
+    got = page.evaluate("""()=>{
+      const out=[], h=player.h, h1=()=>game.heroes[0], steps=n=>{ for(let i=0;i<n;i++) { WorldLink.tick({},1/60); game.fx.length=0; } };
+      Object.assign(player.g,{q:8,sword:true,open:true,fire:true});
+      const here=Land.fires(player.g,h).filter(f=>['kyla','metsa','korpi'].includes(f[2]));
+      const id=f=>f.slice(2).join('/');
+      // Rest at each, hurt: the fire heals and takes the hero in.
+      for(const f of here) { player.g.foes.length=0; const south=walls(Land.tile(f[0],f[1]+1))?-1.5:1.5;
+        Object.assign(h,{x:mid(f[0]),z:mid(f[1])+south,hp:20}); steps(120);
+        out.push({id:id(f),healed:h.hp>20,camp:Saga.camp(player.g,h),visited:Saga.visit(h.path,id(f))}); }
+      // Travel to each from the one before it, and look at the hero who arrives.
+      here.forEach((f,i)=>{ const to=here[(i+1)%here.length]; player.g.foes.length=0;
+        const s=walls(Land.tile(f[0],f[1]+1))?-1.5:1.5; Object.assign(h,{x:mid(f[0]),z:mid(f[1])+s}); h.path.danger=false; steps(40);
+        WorldLink.choose('travel:'+id(to)); steps(40);
+        const o=out[(i+1)%here.length]; o.arrived=Math.hypot(h.x-mid(to[0]),h.z-mid(to[1]))<3.6; o.free=!walls(Land.tile(Math.floor(h.x/CELL),Math.floor(h.z/CELL)));
+        view((h.x/CELL)-.5,(h.z/CELL)-.5); const list=props(); let hidden=0;
+        for(const y of [.2,.6,1,1.4,1.8]) for(const x of [-.3,0,.3]) hidden+=before(h.x+x,y,h.z,list).length>0;
+        o.hidden=hidden; });
+      return out;
+    }""")
+    assert len(got) == 5, got
+    for c in got:
+        assert c["healed"] and c["camp"] == c["id"] and c["visited"] and c["arrived"] and c["free"] and c["hidden"] <= 3, (c, got)
+
+
+def test_v56_the_same_places_after_a_reload_and_on_another_phone(site, context):
+    def places(p):
+        return p.evaluate("""()=>{ view(8,-18); const keys=[],seen=new Set(); let twice=0;
+          root56.traverse(m=>{ if(!m.isInstancedMesh || !m.userData.band) return; for(let i=0;i<m.count;i++) { const e=[...m.instanceMatrix.array.slice(i*16,i*16+16)];
+            const k=[m.geometry.attributes.position.count,...e.map(n=>n.toFixed(3))].join(); if(seen.has(k)) twice++; seen.add(k); if(Math.abs(e[14]-mid(-18))<18 && Math.abs(e[12]-mid(8))<18) keys.push(k); } });
+          return [keys.sort(),twice,[game.area,game.heroes[0].x,game.heroes[0].z,mode,seen.size]]; }""")
+    first = open_game(site, context)
+    scene56(first)
+    one = places(first)
+    first.reload()
+    first.wait_for_function("window.G3D && G3D.ready")
+    scene56(first)
+    first.evaluate("()=>{ view(24,7); view(8,-56); }")
+    again = places(first)
+    phone = context.browser.new_context(has_touch=True)  # A phone of its own, with its own storage.
+    other = open_game(site, phone, size={"width": 740, "height": 360})
+    scene56(other, 740, 360)
+    other.evaluate("()=>{ view(22,-24); }")
+    theirs = places(other)
+    phone.close()
+    assert len(one[0]) > 60 and one[1] == 0 and one[:2] == again[:2] == theirs[:2], [(len(x[0]), *x[1:]) for x in (one, again, theirs)]
+
+
+def test_v56_a_late_neighbour_moves_and_doubles_nothing(page):
+    scene56(page)
+    got = page.evaluate("""()=>{
+      const loaded=[...Chapters.loaded], late2=loaded.filter(([n])=>n>1), count=()=>{ let n=0; root56.traverse(m=>{ if(m.isInstancedMesh && m.userData.band) n+=m.count }); return n; };
+      // Placed things only: a flame or a gate moves by itself from picture to picture.
+      const out=[], placed=()=>[...stand()].filter(([,o])=>o.band).map(([k])=>k).sort();
+      for(const at of [[31,-20],[31,-6],[14,-70]]) {
+        view(8,7); view(...at); const full=placed(), n=count();
+        view(8,7); for(const [n] of late2) Chapters.loaded.delete(n); Land.trim(new Set());
+        view(...at); const early=placed(), blank=Land.around(game.heroes[0]).filter(k=>Land.get(k).missing).length;
+        for(const [n,c] of late2) Chapters.loaded.set(n,c);
+        G3D.draw(game,.05,performance.now()); G3D.draw(game,.05,performance.now());
+        const late=placed();
+        const has=new Set(full);
+        out.push({at,blank,moved:early.filter(k=>!has.has(k)).length,same:full.join('|')===late.join('|'),n:n===count()});
+      }
+      return out;
+    }""")
+    assert any(g["blank"] for g in got) and all(g["moved"] == 0 and g["same"] and g["n"] for g in got), got
+
+
+@SIZES56
+@pytest.mark.parametrize("shadows", [True, False])
+def test_v56_nothing_comes_or_goes_inside_the_picture(page, width, height, shadows):
+    scene56(page, width, height)
+    got = page.evaluate("""shadows=>{
+      const h=game.heroes[0],T=T56,vp=new T.Matrix4(),f=new T.Frustum(),was=new T.Matrix4(),box=new T.Box3(),m4=new T.Matrix4(),v=new T.Vector3(),wrong=[];
+      let props0=new Map(),steps=0;
+      // Any corner of any triangle inside the picture, by the real outline and not a box round it.
+      const inside=(m,i,p)=>{ m.getMatrixAt(i,m4); m.geometry.boundingBox||m.geometry.computeBoundingBox(); box.copy(m.geometry.boundingBox).applyMatrix4(m4);
+        f.setFromProjectionMatrix(p); if(!f.intersectsBox(box)) return false; const a=m.geometry.attributes.position;
+        for(let k=0;k<a.count;k++) { v.fromBufferAttribute(a,k).applyMatrix4(m4).applyMatrix4(p); if(Math.abs(v.x)<.999 && Math.abs(v.y)<.999) return true; } return false; };
+      view(8,7);
+      // Enough slow pictures in a row and the game gives up its shadows by itself.
+      let t=performance.now()+1e5; if(!shadows) for(let i=0;i<400 && G3D.info().shadows;i++) G3D.draw(game,.04,t+=40);
+      for(let z=mid(7);z>mid(-61);z-=.7) {
+        Object.assign(h,{x:mid(8)+6*Math.sin(z/14),z}); G3D.draw(game,.1,t); steps++;
+        vp.multiplyMatrices(eye56.projectionMatrix,eye56.matrixWorldInverse);
+        const now=new Map(); for(const m of props()) now.set(m,m.visible);
+        f.setFromProjectionMatrix(vp);
+        for(const [m,on] of now) {
+          const drawn=on && f.intersectsObject(m);
+          if(!drawn) { for(let i=0;i<m.count;i++) if(inside(m,i,vp)) { wrong.push(['hidden',z/CELL,i]); break; } }
+          if(steps>1 && !props0.has(m)) for(let i=0;i<m.count;i++) if(inside(m,i,was)) { wrong.push(['came',z/CELL,i]); break; }
+        }
+        for(const m of props0.keys()) if(!now.has(m)) for(let i=0;i<m.count;i++) if(inside(m,i,vp)) { wrong.push(['went',z/CELL,i]); break; }
+        props0=now; was.copy(vp);
+      }
+      return {steps,shadows:G3D.info().shadows,wrong:wrong.slice(0,9)};
+    }""", shadows)
+    assert got["steps"] > 200 and got["shadows"] is shadows and not got["wrong"], got

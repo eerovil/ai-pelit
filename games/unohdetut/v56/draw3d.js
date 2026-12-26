@@ -102,32 +102,17 @@ window.THREE_LIB.then(T => {
   GEO.bridge=join(Array.from({length:5},(_,i)=>[box,i%2?'#b88359':'#a57552',0,.045,i*.5-1,2.52,.11,.44]));
   const DECOR = { kyla: ['lump', 'tuft', 'lump', 'pebble'], metsa: ['tuft', 'lump', 'twig', 'sapling', 'lump'], korpi: ['twig', 'shroom', 'lump', 'tuft', 'lump', 'pebble'] };
   DECOR.all = Object.values(DECOR).flat();
-  // Staggered boot prints in packed snow, berry canes and straw above the drifts.
+  // Staggered boot prints in packed snow.
   GEO.prints=join(Array.from({length:4},(_,i)=>
     [peb,'#a9b5c5',i%2?.15:-.15,.016,i*.58-.87,.128,.038,.236,0,i%2?.21:-.21]));
-  GEO.rose=join([-1,0,1].flatMap(d=>[
-    [box,'#71452c',d*.12,.25,0,.045,.58,.045,0,0,-.52*d],
-    [peb,'#536857',d*.22,.31,.06,.21,.084,.16,0,0,d*.5],
-    [peb,'#c23931',d*.25,.53,.04,.098,.12,.1],
-    [peb,'#f5faff',d*.25,.6,.04,.1,.049,.1]
-  ]));
-  GEO.straw=join(Array.from({length:9},(_,i)=>
-    [cone,i%2?'#b78042':'#e0b56c',.48*Math.sin(i*4),.23,.24*Math.cos(i),.068,.57+.2*Math.sin(i),.06,.3*Math.cos(i),0,.54*Math.sin(i)]));
-  GEO.sedge=GEO.straw.clone();
-  const muted=new T.Color('#93927c'), blades=GEO.sedge.attributes.color;
-  for(let i=0;i<blades.count;i++) muted.toArray(blades.array,3*i);
-  DECOR.all.push('prints','rose','straw','sedge');
-  const house = h => join([
-    [box, h.wall, 0, 1.25, 0, 5.9, 2.5, 5.6], ...[0.5, 1, 1.5, 2, 2.45].map(y => [box, '#3a2a22', 0, y, 0, 5.94, 0.05, 5.64]), [box, '#5d6573', 0, 4.25, 0, 0.5, 0.16, 6.4], [box, '#4a3a30', 0, 0.12, 0, 6.2, 0.24, 5.9], [box, '#f3ede0', -1.5, 1.4, 2.82, 1.2, 1.1, 0.08], [box, '#f3ede0', 1.7, 1.4, 2.82, 1.2, 1.1, 0.08],
-    [box, '#3e2c22', 0.1, 1, 2.83, 1.05, 2, 0.1], [box, h.wall, 0, 2.9, 0, 0.3, 1.4, 5.5],
-    [box, h.roof, 1.6, 3.15, 0, 3.8, 0.22, 6.3, 0, 0, -0.5], [box, h.roof, -1.6, 3.15, 0, 3.8, 0.22, 6.3, 0, 0, 0.5], [box, '#7a6a62', 1.5, 3.9, -1, 0.8, 1.6, 0.8],
-  ]);
   const flame = join([[cone, '#ffb13b', 0, 0.6, 0, 0.36, 1.1, 0.36], [cone, '#fff0a0', 0, 0.45, 0, 0.2, 0.7, 0.2]]);
   const fireMat = new T.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
 
   // ---- One place at a time ----
   let here = null, place = null, fires = [], thicket = null, panes = {}, runeStone = null;
   const hash = (a, b) => { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return s - Math.floor(s); };
+  const wild=Woods(T,GEO,join,{box,ball,cone,rod,peb},hash);
+  DECOR.all.push('prints',...wild.small);
   const chunks=new Map(), readyAtFire=new Map();
   let builds=0;
   function dispose(group) {
@@ -551,14 +536,30 @@ window.THREE_LIB.then(T => {
         (spots[l] ||= []).push([mid(cx),mid(cz),1,0]);
         continue;
       }
+      if(block) wild.floor(spots,cx,cz);
       if (!GEO[l] || block && l==='X') continue;
       const open = (x, z) => !'#'.includes(letterAt(id, x, z));
       let near = false; for (let a = -3; a <= 3; a++) for (let b = -3; b <= 3; b++) near = near || open(cx + a, cz + b);
       if (l === '#' && !near) continue;
       const zone=block?Land.region(cx,cz):id;
-      if(l==='#' && (zone==='metsa' || zone==='korpi')) {
-        winter.trees(spots,cx,cz,open,hash(cx,cz),hash(cz+9,cx),zone==='korpi');
-        continue;
+      if(zone==='kyla' || zone==='metsa' || zone==='korpi') {
+        if(l==='#' && zone!=='kyla') {
+          wild.tree(spots,cx,cz,open,hash(cx,cz),hash(cz+9,cx),zone==='korpi');
+          if(block) wild.undergrowth(spots,cx,cz,'sprig');
+          continue;
+        }
+        if(l==='o') {
+          wild.stone(spots,cx,cz);
+          if(block) wild.undergrowth(spots,cx,cz,'grass');
+          continue;
+        }
+        if(l==='n') {
+          // The first cell of a run draws the whole bank.
+          if(letterAt(id,cx-1,cz)!=='n') wild.add(spots,'drift',mid(cx+1),mid(cz),1,0);
+          continue;
+        }
+        if(l==='f') wild.add(spots,'skirt',mid(cx)+.5*(hash(cx,cz)-.5),mid(cz)-.2,.9+.25*hash(cz,cx),0);
+        if(l==='F' && block) wild.camp(spots,cx,cz);
       }
       const r = hash(cx, cz), r2 = hash(cz + 9, cx), free = 'FRXfn'.includes(l), low = l === '#' && open(cx, cz - 1);
       const s = free ? 1 : l === '#' ? (low ? 0.6 : 0.85) + r * 0.3 : 0.85 + r * 0.3;
@@ -569,11 +570,11 @@ window.THREE_LIB.then(T => {
     if(block && z0>=-72 && z0<=-33) buildTrail(block,place,spots,thicket);
     const m = new T.Matrix4(), qt = new T.Quaternion(), up = new T.Vector3(0, 1, 0);
     // In bands from north to south, so only what is in view is drawn.
-    const bands = Object.entries(spots).flatMap(([l, all]) => Object.values(Object.groupBy ? Object.groupBy(all, o => Math.floor(o[1] / 14)) : { all }).map(part => [l, part]));
+    const bands = Object.entries(spots).flatMap(([l, all]) => Object.values(Object.groupBy ? Object.groupBy(all, o => Math.floor(o[1] / wild.depth(l))) : { all }).map(part => [l, part]));
     for (const [l, part] of bands) {
       const im = new T.InstancedMesh(GEO[l==='J'?'o':'LK'.includes(l)?'X':l], solid, part.length);
       part.forEach(([x, z, s, a, height=s], i) => im.setMatrixAt(i, m.compose(new T.Vector3(x, 0, z), qt.setFromAxisAngle(up, a), new T.Vector3(s, height, s))));
-      if(l==='spruce' || l==='fir' || l==='pine') winter.canopy(im,part);
+      if(wild.canopies.has(l)) winter.canopy(im,part);
       im.castShadow = im.receiveShadow = l !== 'n' && !DECOR.all.includes(l); im.computeBoundingSphere(); place.add(im);
       if (l==='bridge' || 'XLKJ'.includes(l)) thicket.push([l,im]);
       else if(block && Land.chapter(Land.region(block.x0,block.z0))===1) im.userData.band=true;
@@ -582,7 +583,7 @@ window.THREE_LIB.then(T => {
     }
     for (const h of (block?AREAS.kyla:area).houses || []) {
       if(!contains(h.x,h.z)) continue;
-      const o = new T.Mesh(house(h), solid), x = (h.x + 1.5) * CELL, z = (h.z + 1.5) * CELL; o.position.set(x, 0, z); o.castShadow = o.receiveShadow = true; o.userData.own = true; place.add(o);
+      const o = new T.Mesh(join(wild.house(h)), solid), x = (h.x + 1.5) * CELL, z = (h.z + 1.5) * CELL; o.position.set(x, 0, z); o.castShadow = o.receiveShadow = true; o.userData.own = true; place.add(o);
       const glass = panes[h.id] = new T.MeshBasicMaterial({ color: '#ffc766', toneMapped: false });
       for (const wx of [-1.5, 1.7]) { const w = new T.Mesh(box, glass); w.position.set(x + wx, 1.4, z + 2.87); w.scale.set(0.95, 0.85, 0.06); place.add(w); }
     }
@@ -828,7 +829,7 @@ window.THREE_LIB.then(T => {
   };
   const ease=x=>{ x=clamp(x,0,1); return x*x*(3-2*x); };
   const buildTrail=ElkTrail.art(T,join,box,ball,cone,solid,gfx);
-  const winter=WinterWood(T,scene,GEO,join,solid,box,cone,rod,peb,hash,ease,burst,DECOR,layer);
+  const winter=WinterWood(T,scene,GEO,join,solid,box,cone,rod,peb,hash,ease,burst,DECOR,layer,wild);
   const target=new T.Quaternion(), angles=new T.Euler();
   const spark=new T.MeshBasicMaterial({color:0x9fffff,toneMapped:false});
 
