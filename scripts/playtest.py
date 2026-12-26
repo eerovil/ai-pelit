@@ -30,7 +30,7 @@ The film is 30 pictures a second of the game's own time, however slowly the pict
 Nothing reaches a server: games with friends are filmed alone.
 
 A film a person recorded on a phone goes to `ask` the same way, and shows what a script cannot: where
-a real player hesitates. The film has the game's sound, and a scene comes out the same every time.
+a real player hesitates. The film has the game's sound, and a scene comes out nearly the same every time.
 
 `--ask` spends the owner's Codex quota, four runs at once. Nobody's question narrows another's answer:
   ideas   Astra's own improvements, with no topics given

@@ -53,7 +53,7 @@ def _walk(p, seconds, done="false", shoot=True, step="aiStep(world,me,1/30)"):
             p.lift("stick")
         if a["yaw"] is not None:
             _turn(p, a["yaw"], a["pitch"])
-        if a["fire"]:
+        if a["fire"] and shoot:  # a press is always filmed
             p.lift("look")
             _press(p, "ammu")
         p.wait(1 / 30, shoot)
@@ -145,7 +145,12 @@ def seek(p):
     p.wait(3)
     p.say("cut: the hiders hide")
     p.until("world.phase==='hunt'", 65, shoot=False)
-    _walk(p, 25, "world.phase==='over'")
+    _walk(p, 15)
+    p.say("cut: the walk to the nearest hider")
+    p.js("""{const far=h=>Math.hypot(h.x-me.x,h.z-me.z),h=hiders(world).sort((a,b)=>far(a)-far(b))[0];
+      if(h) Object.assign(world.ai.m.me,{to:[h.x,h.z],until:30,pause:0,sus:{[h.id]:1}})}""")
+    _walk(p, 20, "!!world.ai.m.me.target||world.phase==='over'", shoot=False)
+    _walk(p, 10, "world.phase==='over'")
     p.wait(1)
 
 
