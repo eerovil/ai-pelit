@@ -397,7 +397,8 @@ const WorldLink = (() => {
     unsettled=owed || s.waitingHit;
     if(owed || received-game.stunReceived>350) FightView.cancel();
     game.stunReceived=received;
-    const change=game.area!==s.area || (s.generation??0)!==generation;
+    // The world's first answer is always an arrival, though the map is the same.
+    const change=heard===-Infinity || game.area!==s.area || (s.generation??0)!==generation;
     if(game.area!==s.area || game.generation!==s.generation) clearCombat();
     s.fx=s.fx.filter(([kind,,,,life,impact])=>{
       if(kind==='hit') return fresh(impacts,impact?.id);

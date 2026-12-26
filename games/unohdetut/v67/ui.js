@@ -365,8 +365,11 @@ $('card').addEventListener('pointerup', e => {
 });
 
 // ---- The menu ----
+// The start page already shows the hero on the shared map, where the world will have them, so the
+// village is built once and not again when the world answers (#1028).
+function onMap(g) { g.early=true; g.client=7; Land.enterWorld(g); return g; }
 function showMenu() {
-  const g = readSave(); sure = false; mode = 'menu'; game = g || newGame(); game.early = true; kept = '';
+  const g = readSave(); sure = false; mode = 'menu'; game = onMap(g || newGame()); kept = '';
   $('menu').hidden = false; $('go').hidden = broken; $('go').textContent = g ? 'Jatka' : 'Aloita'; $('fresh').hidden = !g && !broken;
   $('fresh').textContent = broken ? 'Aloita alusta' : 'Uusi peli';
   $('note').textContent = broken ? 'Tallennettua peliä ei voitu lukea. Se säilyy puhelimessa, mutta seikkailu alkaa alusta.' : g ? 'Taso ' + g.heroes[0].lvl + ' · ' + (c=>c.caption?.(g)??c.goals[g.q])(Chapters.get(g.chapter||1)) : '';
@@ -377,7 +380,7 @@ function begin(isNew) {
   if (window.AiPelitOutfits && AiPelitOutfits.isOpen && AiPelitOutfits.isOpen()) AiPelitOutfits.close();
   sfx('valinta',.25,isNew?1.2:.85);
   if (!isNew) { mode = 'play'; WorldLink.start(); return; }
-  game = newGame(); game.early = true; mode='play'; Satchel.intro(); Stage.begin(); $('network').classList.add('first'); WorldLink.start();
+  game = onMap(newGame()); mode='play'; Satchel.intro(); Stage.begin(); $('network').classList.add('first'); WorldLink.start();
 }
 $('go').addEventListener('click', () => { if (mode === 'menu') begin($('go').textContent === 'Aloita'); });
 $('fresh').addEventListener('click', () => {
