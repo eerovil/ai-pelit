@@ -62,15 +62,16 @@ function Woods(T, GEO, join, {box,ball,cone,rod,peb}, hash) {
   // Ragged boughs with snow on their tips, set towards the back so the trunk shows from the front.
   const crown=(n,seed,x,y,z,w,h,green)=>[[boughs(n,seed),green,x,y,z,w,h,w,.12,seed],[boughs(n,seed,true),white,x,y+.03,z,w,h,w,.12,seed]];
   const limb=(x,y,z,l,a)=>[rod,'#a04f2a',x,y,z,.1,l,.1,0,0,a];
-  function pine(height,parts) {
-    return join([[trunk,'#a8502b',0,height/2,.12,.46,height,.42],[trunk,'#cf7440',.04,height*.66,.16,.4,height*.56,.38],
-      ...[.35,1.57,2.8,4.1,5.3].map((a,i)=>root(a,.8+.14*(i%2))),[mound,white,-.1,0,-.3,.9,.16,.55],...parts]);
+  // The trunk stands towards the camera and the crown behind it, both inside the blocked cell.
+  function pine(height,z,parts) {
+    return join([[trunk,'#a8502b',0,height/2,z,.46,height,.42],[trunk,'#cf7440',.04,height*.66,z+.04,.4,height*.56,.38],
+      ...[.35,1.57,2.8,4.1,5.3].map((a,i)=>{ const r=root(a,.8+.14*(i%2)); r[4]+=z-.12; return r; }),[mound,white,-.1,0,z-.42,.9,.16,.55],...parts]);
   }
   Object.assign(GEO,{
-    stout:pine(2.7,[limb(-.45,2.2,.05,.9,.95),limb(.45,2.45,.05,.9,-.95),
-      ...crown(7,1,-.62,2.3,-.12,.68,.6,'#1b5a50'),...crown(7,2,.62,2.5,-.2,.7,.62,'#236658'),...crown(8,3,0,2.75,-.42,.95,.95,'#2f7a64')]),
-    low:pine(1.35,[limb(-.4,1.05,0,.7,.95),limb(.4,1.15,0,.7,-.95),
-      ...crown(7,1,-.56,1.05,-.2,.56,.42,'#1b5a50'),...crown(7,2,.56,1.15,-.26,.56,.44,'#236658'),...crown(8,3,0,1.3,-.48,.72,.62,'#2f7a64')])
+    stout:pine(2.5,.3,[limb(-.45,2,.23,.9,.95),limb(.45,2.2,.23,.9,-.95),
+      ...crown(7,1,-.62,2.05,.1,.62,.5,'#1b5a50'),...crown(7,2,.62,2.2,.06,.62,.5,'#236658'),...crown(8,3,0,2.35,-.02,.76,.7,'#2f7a64')]),
+    low:pine(1.15,.4,[limb(-.38,.9,.33,.65,.95),limb(.38,1,.33,.65,-.95),
+      ...crown(7,1,-.55,.88,.16,.5,.34,'#1b5a50'),...crown(7,2,.55,.96,.12,.5,.36,'#236658'),...crown(8,3,0,1.08,.04,.58,.46,'#2f7a64')])
   });
   const LANDMARKS={
     // A sledge on its side, one runner snapped.
