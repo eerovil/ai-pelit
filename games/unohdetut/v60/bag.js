@@ -48,10 +48,12 @@ const Satchel=(()=>{
   ];
   const lesson=$('lesson'), picks=$('picks');
   let remaining=0, cutLevel, hinting=false, reminded=false, serial, invitation, pickup, stopped=false;
-  let press, released, binding, nextTap=0, learned;
+  let press, released, binding, nextTap=0, learned, rest=0;
   function dismiss() {
     // A gain cut short comes back once for its whole time. Under a second in sight was no look at all.
+    // It rests for a calm second first: tapping an empty fire button must not make it blink.
     if(!lesson.hidden && !picks.childElementCount) {
+      if(remaining>0) rest=1;
       if(remaining<=0 || remaining<=3 && cutLevel===level) shown=level;
       else if(remaining<=3) cutLevel=level;
     }
@@ -198,7 +200,7 @@ const Satchel=(()=>{
   }
   function intro() {
     goal=cutLevel=undefined; note=null; forgetNews(); returned.clear(); rung.clear(); remainingTask=still=0; calm=2; FightView.reset();
-    interrupt(); baseline=true; presented.clear(); stopped=false; folded=invitation=pickup=null; learned=null; reminded=false; displayed=serial=level=shown=undefined; nextTap=0;
+    interrupt(); rest=0; baseline=true; presented.clear(); stopped=false; folded=invitation=pickup=null; learned=null; reminded=false; displayed=serial=level=shown=undefined; nextTap=0;
     previous=worn=labelName=null;
     feedback=''; caption=time=msgT=0;
   }
@@ -498,7 +500,8 @@ const Satchel=(()=>{
     if(!lesson.hidden && (!safe || (remaining-=dt)<=0 ||
         (picks.childElementCount && (!canChoose(h) || binding!==currentChoice(h))))) dismiss();
     if(lesson.hidden) {
-      const open=safe && treasure.hidden && msgT<=0 && !reading;
+      if(rest) rest=safe?Math.max(0,rest-dt):1;
+      const open=safe && treasure.hidden && msgT<=0 && !reading && !rest;
       if(!open || !nextNews()) {
         if(open && shown<level) announce(points);
         else showFind(h,safe && (open || !treasure.hidden),dt);

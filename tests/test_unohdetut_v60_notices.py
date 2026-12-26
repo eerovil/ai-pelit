@@ -330,3 +330,18 @@ def test_a5_turning_the_phone_keeps_the_notice(hero, what):
     p.evaluate("diary=[];run(6)")
     assert p.evaluate("said().filter(d=>d[0]===" + repr(what) + ").length") == 1
     assert p.evaluate("crowd") == []
+
+
+def test_b3_tapping_an_empty_fire_button_does_not_make_the_level_blink(hero):
+    """In the first film of the story it came and went eight times in four seconds at the ice wall."""
+    p = hero(lvl=1, fire=True)
+    got = p.evaluate("""()=>{
+      sim.change(player,()=>{ player.h.lvl=2; Saga.derive(player.h); return true; });
+      run(.3); const before=shows(); let n=0;
+      run(4,()=>{ if(n++%8===0) taps.cast=.1; taps.cast=Math.max(0,taps.cast-1/30); });
+      taps.cast=0; const tapped=said().filter(n=>n[0]==='level').length;
+      run(8); return {before,tapped,said:said(),crowd};
+    }""")
+    levels = [n for n in got["said"] if n[0] == "level"]
+    assert got["before"] == ["level"] and got["tapped"] == 1, got
+    assert len(levels) == 2 and 3.9 < levels[1][1] < 4.1 and got["crowd"] == [], got
