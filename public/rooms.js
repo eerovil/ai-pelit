@@ -2115,13 +2115,32 @@
       }
     }
     var fresh = cls === 'host' && canRestart(), k = cls + text + fresh;
-    if (k === watchShown) return;
+    if (k === watchShown) return offButtons();
     watchShown = k;
+    el.watch.style.top = '';
     el.watch.hidden = !text;
     el.watch.className = cls;
     el.watchText.textContent = text;
     if (small) { var s = document.createElement('small'); s.textContent = small; el.watchText.appendChild(s); }
     el.watchNew.hidden = !fresh;
+    offButtons();
+  }
+  // The host's bar moves below a button of the game it would cover (#1024): a tap meant for "Ohita"
+  // must not start a new round.
+  function offButtons() {
+    if (el.watch.hidden || el.watch.className.indexOf('host') !== 0) return;
+    var all = document.querySelectorAll('button,[role="button"]');
+    for (var again = 0; again < 3; again++) {
+      var bar = el.watch.getBoundingClientRect(), low = 0;
+      all.forEach(function (b) {
+        if (b.closest(OWN)) return;
+        var r = b.getBoundingClientRect();
+        if (!r.width || r.left >= bar.right || r.right <= bar.left || r.top >= bar.bottom || r.bottom <= bar.top) return;
+        if (getComputedStyle(b).visibility !== 'hidden') low = Math.max(low, r.bottom);
+      });
+      if (!low || low + 6 + bar.height > window.innerHeight * .6) return;
+      el.watch.style.top = low + 6 + 'px';
+    }
   }
 
   var pauseShown = '';

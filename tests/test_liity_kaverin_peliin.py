@@ -332,3 +332,18 @@ def test_a_watching_phone_keeps_running_when_the_round_changes_mid_race(world, m
     game_of(guest, "aitajuoksu").wait_for_function(TOGETHER)
     guest.wait_for_timeout(1500)
     assert host.errors == guest.errors == []
+
+
+def test_the_hosts_bar_moves_off_the_games_own_button(world):
+    """It covered Seittisankari's "Ohita": a tap meant for that started a new round."""
+    host = started(world)
+    guest, game = joined_midway(world, host)
+    host.wait_for_selector(BAR)
+    before = host.locator("#aipr-watch").bounding_box()
+    host.evaluate("""y => { const b = document.createElement('button'); b.id = 'own'; b.textContent = 'Ohita';
+      b.style.cssText = `position:fixed;z-index:9;left:150px;top:${y}px;width:120px;height:40px`; document.body.append(b); }""", before["y"])
+    wait(host, lambda: host.locator("#aipr-watch").bounding_box()["y"] >= before["y"] + 40, "the bar covers the button")
+    assert host.evaluate("(b => { const r = b.getBoundingClientRect(); return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === b })(document.getElementById('own'))")
+    tap_bar(host)
+    host.wait_for_function(TOGETHER)
+    assert host.errors == guest.errors == []
