@@ -312,6 +312,8 @@ def test_a7a_a7c_the_whole_river_has_its_bank_on_every_level(page, level):  # no
     got = page.evaluate("""level=>{ G3D.look?.(level); const seen=new Set(), bare=[], want=new Set(), dry=(i,j,f)=>{ for(const [x,z] of [[0,-1],[1,0],[0,1],[-1,0]]) if(!'~=?'.includes(Land.tile(i+x,j+z))) f([i,j,x,z].join()); };
       for(let i=-24;i<42;i++) for(let j=-36;j<0;j++) if(Land.tile(i,j)==='=' && Land.region(i,j)==='metsa') dry(i,j,k=>want.add(k));
       const river=[...want].map(k=>k.split(',').map(Number)).sort((a,b)=>a[0]-b[0] || a[1]-b[1]);
+      // Ground made before the counting began is let go of far away.
+      put(mid(8),mid(-62)); run(5);
       for(let n=0;n<river.length;n+=Math.ceil(river.length/14)) { put(mid(river[n][0]),mid(river[n][1])); run(30); const e=edges(); bare.push(...e.bare); for(const {x0,z0} of banks.values()) for(let i=x0;i<x0+Land.size;i++) for(let j=z0;j<z0+Land.size;j++) if(Land.tile(i,j)==='=') dry(i,j,k=>seen.add(k)); }
       return {want:want.size,missed:[...want].filter(k=>!seen.has(k)).length,bare:bare.length,level:Picture.level}; }""", level)
     print(got)

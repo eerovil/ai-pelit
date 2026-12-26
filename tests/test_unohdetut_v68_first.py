@@ -110,7 +110,7 @@ def test_the_skill_button_is_the_word_the_mark_asks_for(hero, width, height):  #
 def test_the_next_ground_is_made_before_the_hero_gets_there(page):  # noqa: F811
     """A row of three blocks made in one picture stopped a slow phone for half a second."""
     forest(page)
-    got = page.evaluate("""()=>{ game.foes=[]; const h=game.heroes[0], size=Land.size*CELL, out={most:0,blocks:9}; h.a=Math.PI;
+    got = page.evaluate("""()=>{ game.foes=[]; const h=game.heroes[0], size=Land.size*CELL, out={most:0,blocks:9}; Object.assign(h,{a:Math.PI,move:1});
       view(60); let built=G3D.motion().builds; const from=h.z;
       while(h.z>from-3*size) { h.z-=5/60; view(1); const now=G3D.motion(), n=now.builds-built; built=now.builds;
         out.most=Math.max(out.most,n); out.blocks=Math.min(out.blocks,now.blocks); }

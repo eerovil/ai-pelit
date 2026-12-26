@@ -151,11 +151,11 @@ window.THREE_LIB.then(T => {
     if(outdoor) Land.trim(new Set(keys),16);
     // Spend the 2.2 seconds on the ground preparing one distant block per
     // frame. Detached groups never enter the walkable set or light the scene.
-    // On foot the ground ten metres ahead is made a slice in each picture: three blocks in one
+    // While walking, the ground ten metres ahead is made a slice in each picture: three blocks in one
     // picture stopped a slow phone for half a second (#1031).
     const near=outdoor && !g.down && chunks.size>0;
     const arrival=outdoor && g.down && g.rest ? Land.around(Land.point(g.rest)) :
-      near?Land.around({x:h.x+10*Math.sin(h.a),z:h.z+10*Math.cos(h.a)}):[];
+      near && h.move>.3?Land.around({x:h.x+10*Math.sin(h.a),z:h.z+10*Math.cos(h.a)}):[];
     const kept=near?Land.around(h,2):arrival;
     for(const [key,c] of chunks) if(!keys.includes(key) || c.block?.missing && !Land.get(key).missing ||
         c.place.userData.unknown?.some(k=>!Land.get(k).missing)) {
