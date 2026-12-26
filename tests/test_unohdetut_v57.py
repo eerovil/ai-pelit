@@ -6606,13 +6606,15 @@ FROST57 = r"""()=>{
 }"""
 
 
-def test_v57_frost_spirit_lives_and_gathers(page):
-    fight54(page)
+@pytest.mark.parametrize("width,height", SIZES57)
+def test_v57_frost_spirit_lives_and_gathers(page, width, height):
+    fight54(page, width, height)
     page.evaluate(FROST57)
     got = page.evaluate("""async()=>{
       fresh(30,30); game.foes=[foe57('halla',2,-4)]; view(20);
-      const [arm,ice,hem]=frost57()[0]; view(18);
-      const [arm2,,hem2]=frost57()[0];
+      const ice=frost57()[0][1], arms=[], hems=[];
+      // Pictures 0.3 s apart: a single pair can fall on both sides of a sway's turn.
+      for(let i=0;i<6;i++) {const [arm,,hem]=frost57()[0]; arms.push(arm); hems.push(hem); view(18);}
       const f=game.foes[0], up=[];
       f.st='wind'; f.t0=.6;
       for(let i=0;i<36;i++) {f.t=.6-i/60; view(); up.push(frost57()[0].slice(0,2));}
@@ -6624,9 +6626,10 @@ def test_v57_frost_spirit_lives_and_gathers(page):
       view(60); const after=frost57()[0][0];
       for(const n of [2,6,7,8]) await Chapters.load(n);
       game.foes=['usva','kupari','kipina8','ulappa'].map((k,i)=>foe57(k,i*2-3,-4,{life:60+i})); view(3);
-      return {rest:[arm,arm2],hem:[hem,hem2],ice,up,yaw,want:f.a,stunned,thrown,after,borrowed:frost57().length};
+      return {arms,hems,ice,up,yaw,want:f.a,stunned,thrown,after,borrowed:frost57().length};
     }""")
-    assert abs(got["hem"][0] - got["hem"][1]) > .02 and abs(got["rest"][0] - got["rest"][1]) > .02, got
+    for part in ("arms", "hems"):
+        assert max(abs(a - b) for a, b in zip(got[part], got[part][1:])) > .02, got
     assert not got["ice"] and got["up"][-1][1], got
     lift = [a for a, _ in got["up"]]
     assert lift[-1] < lift[0] - 1 and all(b <= a + .02 for a, b in zip(lift[8:], lift[9:])), got
@@ -6665,6 +6668,39 @@ def test_v57_a_spike_ends_in_splinters_once(page):
     assert got == dict(flies=0, ends=1, pair=1, unseen=0, moved=0, late=0, again=0, far=0, mine=0)
 
 
+@pytest.mark.parametrize("ending", ["hit", "wall", "range"])
+def test_v57_a_real_spike_ends_once_however_it_ends(page, ending):
+    start(page)
+    got = page.evaluate("""ending=>{
+      window.HOLD=true;
+      const h=player.h, idle={mx:0,mz:0}, place=sim.place(player.g.area), fx=G3D.fx, seen=[];
+      const solid=(x,z)=>solidAt(player.g,x,z), clear=(x,z,n)=>{for(let d=0;d<=n;d+=.2)if(solid(x+d,z))return false;return true};
+      place.foes=[]; place.shots=[];
+      let at;
+      if(ending==='hit') at=[h.x-2,h.z];
+      else for(let i=0;i<400 && !at;i++) {
+        const a=i*2.4, r=2+i*.02, x=h.x+Math.cos(a)*r, z=h.z+Math.sin(a)*r;
+        if(Math.abs(z-h.z)<1.2) continue;
+        if(ending==='range' ? clear(x,z,3) : clear(x,z,.8) && !clear(x,z,2.4)) at=[x,z];
+      }
+      const hp=h.hp;
+      G3D.fx=e=>{if(e[0]==='splinter')seen.push(e.slice(1,3));return fx(e)};
+      place.shots.push({x:at[0],z:at[1],dx:1,dz:0,v:6.5,t:ending==='range'?.3:3,dmg:1,kind:'halla',chapter:1});
+      let flew=0, now=performance.now();
+      for(let i=0;i<40;i++) {
+        WorldLink.tick({...idle},.05); place.foes=[];
+        if(game.shots.length) flew++;
+        G3D.draw(game,.05,now+=50);
+      }
+      G3D.fx=fx;
+      return {at,seen,flew,hurt:h.hp<hp,left:place.shots.length};
+    }""", ending)
+    assert got["flew"] and not got["left"] and got["hurt"] == (ending == "hit"), got
+    assert len(got["seen"]) == 1, got
+    # The splinters lie where it ended, not where it started.
+    assert .3 < got["seen"][0][0] - got["at"][0] < 3 and abs(got["seen"][0][1] - got["at"][1]) < .1, got
+
+
 def test_v57_splinters_through_the_world_connection(page):
     fight54(page)
     got = page.evaluate("""()=>{
@@ -6682,9 +6718,10 @@ def test_v57_splinters_through_the_world_connection(page):
     assert got["moved"] == 0, got
 
 
+@pytest.mark.parametrize("width,height", SIZES57)
 @pytest.mark.parametrize("kind", ["halla", "kanto"])
-def test_v57_the_dead_break_once_and_are_gone(page, kind):
-    fight54(page)
+def test_v57_the_dead_break_once_and_are_gone(page, kind, width, height):
+    fight54(page, width, height)
     page.evaluate(FROST57)
     got = page.evaluate("""kind=>{
       fresh(30,30);
@@ -6707,8 +6744,9 @@ def test_v57_the_dead_break_once_and_are_gone(page, kind):
     assert not got["late"] and not got["crowded"] and not got["unseen"], got
 
 
-def test_v57_gold_is_for_levels_only(page):
-    fight54(page)
+@pytest.mark.parametrize("width,height", SIZES57)
+def test_v57_gold_is_for_levels_only(page, width, height):
+    fight54(page, width, height)
     got = page.evaluate("""()=>{
       fresh(30,30); view(3);
       const h=game.heroes[0], out={}, colours=()=>G3D.motion().rings;
@@ -6722,8 +6760,9 @@ def test_v57_gold_is_for_levels_only(page):
     assert all(math.hypot(x - got["hero"][0], z - got["hero"][1]) < .1 for x, z, _ in got["level"]), got
 
 
-def test_v57_numbers_leave_with_the_dead(page):
-    fight54(page)
+@pytest.mark.parametrize("width,height", SIZES57)
+def test_v57_numbers_leave_with_the_dead(page, width, height):
+    fight54(page, width, height)
     page.evaluate(FROST57)
     got = page.evaluate("""()=>{
       fresh(30,30); msgT=0; nums=[];
@@ -6815,3 +6854,25 @@ def test_v57_receipts_keep_to_their_row(page, width, height):
     assert got["calm"][0] == got["later"][0] and not got["warned"] and got["kept"] > 1.8, got
     assert not got["busy"] and not got["gone"], got
     assert got["calm"][0][1] + 12 < got["head"], got
+
+
+@pytest.mark.parametrize("width,height", SIZES57)
+def test_v57_a_task_note_lasts_four_seconds_and_stays_said(page, width, height):
+    fight54(page, width, height)
+    got = page.evaluate("""()=>{
+      const h=game.heroes[0], out={}, el=document.getElementById('tasks');
+      const wide=()=>!el.hidden && !el.classList.contains('slim');
+      const run=s=>{let n=0;for(let i=0;i<s*20;i++){h.path.danger=false;game.foes=[];msgT=0;Satchel.refresh(.05,true);n+=wide()}return n/20};
+      Satchel.intro(); game.foes=[]; game.q=Q.HIRVI;
+      out.first=run(8); const word=el.innerText;
+      // The line drops and comes back.
+      Satchel.disconnect(); WorldLink.receive({...structuredClone(sim.snapshot(player)),foes:[],shots:[],age:undefined});
+      game.q=Q.HIRVI; out.reconnected=run(6);
+      el.click(); out.mode=mode; out.journal=document.getElementById('journal').innerText;
+      document.getElementById('resume').click(); mode='play'; out.closed=run(6);
+      out.goal=Chapters.get(1).goals[Q.HIRVI];
+      return out;
+    }""")
+    assert 3.8 <= got["first"] <= 4.2, got
+    assert got["reconnected"] == 0 and got["closed"] == 0, got
+    assert got["mode"] == "bag" and got["goal"] in got["journal"], got
