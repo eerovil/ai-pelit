@@ -123,16 +123,17 @@ def test_b3_danger_cuts_a_notice_and_it_comes_back_once(hero, what):
     assert what not in [n for n, _ in got["back"][1:] + got["again"]] and got["crowd"] == [], got
 
 
+@pytest.mark.parametrize("over", [{}, {"kind": 1, "quest": True, "antler": True, "name": "Sarventerä", "fx": 2, "power": 15}])
 @pytest.mark.parametrize("width,height", SIZES)
-def test_the_find_card_leaves_the_hero_in_sight(hero, width, height):
+def test_the_find_card_leaves_the_hero_in_sight(hero, width, height, over):
     p = hero(width, height)
-    got = p.evaluate("""()=>{
-      sim.change(player,()=>give()); run(2);
+    got = p.evaluate("""over=>{
+      sim.change(player,()=>give(over)); run(2);
       // The camera has come in to its closest, as it does for a hero standing still.
       for(let i=0;i<200;i++) G3D.draw(game,1/30,performance.now()+i*33);
       const h=game.heroes[0], hat=G3D.project(h.x,1.95,h.z), r=$('treasure').getBoundingClientRect();
       return {hat:[hat.x??hat[0],hat.y??hat[1]],card:[r.left,r.top,r.right,r.bottom],on:shows()};
-    }""")
+    }""", over)
     assert got["on"] == ["find"], got
     x, y = got["hat"]
     l, t, r, b = got["card"]
