@@ -1,5 +1,5 @@
 'use strict';
-// Kameleontti v10 (#713, #971, #1033, #1040, #1047): the round with friends, 2-8 phones in one room (design on #713).
+// Kameleontti v11 (#713, #971, #1033, #1040, #1047): the round with friends, 2-8 phones in one room (design on #713).
 //
 // The host's phone runs the round: the clock, the roles, the computer's players and every shot. Each
 // phone moves its own player and sends its spot, pose and thing 15 times a second; the host sends the

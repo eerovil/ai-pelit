@@ -18,7 +18,7 @@ from PIL import Image
 
 from conftest import ROOT, turn
 
-URL = "games/kameleontti/v10/"
+URL = "games/kameleontti/v11/"
 KEY = "ai-pelit:kameleontti:"
 TOUCH = """([t, id, x, y]) => document.getElementById('c').dispatchEvent(new PointerEvent(t,
   { pointerId: id, clientX: x, clientY: y, bubbles: true, pointerType: 'touch' }))"""
@@ -1182,4 +1182,37 @@ def test_nobody_ends_up_inside_a_round_thing_on_any_map(site, context, place):
       return out; }""", place)
     for who, o in r.items():
         assert o["n"] > 60 and o["deep"] <= 0.07 and o["mid"] == 0, (who, o)
+    assert page.errors == []
+
+
+# The owner played v10: "Seinän sisään pääsee nyt aika syvälle kun kävelee päin tuota estettä joka on seinän vieressä".
+# A round thing stands 0-0.5 m from a wall; every walker pushes at it from every side with a thumb that wavers. The farm's bucket
+# is 0.16 m from its hedge: there v10 let one right through.
+WEDGE = """([shape, size, who]) => { const w = newWorld(1, 'maalaus', [{ id: 'a' }, { id: 'b' }], 0, ['b'], 'koti'), k = byId(w, who < 0 ? 'b' : 'a'), out = { n: 0, met: 0, deep: 0, through: 0 }, R = rng(5);
+  w.phase = 'hunt';
+  const solid = o => ({ y: 0, ox: 0, oy: 0, oz: 0, rot: 0, pat: '#888888', kind: 'x', ...o });
+  for (const gap of [0, 0.08, 0.12, 0.16, 0.32, 0.5]) for (const flip of [0, 1]) {
+    const wall = solid({ shape: 'box', x: 0, z: 0, w: flip ? 0.1 : 60, d: flip ? 60 : 0.1, h: 2.6, top: 2.6 }), at = 0.05 + gap + size / 2;
+    w.solids = [wall, solid({ shape, x: flip ? at : 0, z: flip ? 0 : at, w: size, d: size, h: 1, top: 1 })];
+    for (let t = 0; t < 60; t++) {
+      const along = (R() - 0.5) * 3, off = 0.45 + R();
+      Object.assign(k, { x: flip ? off : along, z: flip ? along : off, y: 0, vy: 0, yaw: snapYaw(R() * TAU), pose: Math.max(0, who), freeze: 0, from: null });
+      if (!fits(w, k.x, k.y, k.z, sizeOf(k))) continue;
+      out.n++; let a = 0, base = 0;
+      for (let i = 0; i < 240; i++) {
+        if (i % 80 === 0) base = Math.atan2(w.solids[1].z - k.z, w.solids[1].x - k.x) + (R() - 0.5) * 1.6;
+        if (i % 12 === 0) a = base + (R() - 0.5) * 1.5;
+        movePlayer(w, k, { mx: Math.cos(a), mz: Math.sin(a), look: 0, pitch: 0 }, STEP);
+        const b = sizeOf(k), deep = 0.05 + (flip ? b.w : b.d) / 2 - (flip ? k.x : k.z);
+        if (deep > -0.02) out.met++; if (deep > 0.1) out.through++; out.deep = Math.max(out.deep, deep); } } }
+  return out; }"""
+
+
+@pytest.mark.parametrize("shape,size", [("cyl", 0.38), ("cyl", 1), ("ball", 0.5)])
+def test_a_round_thing_beside_a_wall_pushes_nobody_into_the_wall(site, context, shape, size):
+    page = open_game(site, context)
+    for who in range(-1, 7):       # the seeker, then a hider in every pose
+        r = page.evaluate(WEDGE, [shape, size, who])
+        assert r["n"] > 200 and r["met"] > 300, (who, r)
+        assert r["deep"] <= 0.01 and r["through"] == 0, (who, r)
     assert page.errors == []

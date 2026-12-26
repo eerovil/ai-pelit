@@ -1,5 +1,5 @@
 'use strict';
-// Kameleontti v10 (#713, #971, #1033, #1040, #1047): a place in plain numbers, with no drawing: rooms side by side, open above
+// Kameleontti v11 (#713, #971, #1033, #1040, #1047): a place in plain numbers, with no drawing: rooms side by side, open above
 // like a doll's house, full of things made of boxes. A room outdoors may lie higher than the next one:
 // its ground is then a block ('maa') with stairs up to it, and nobody's ground lies over somebody
 // else's. maps.js lists the places. The colour at any point of any surface comes from patColor()
