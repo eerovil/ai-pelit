@@ -11,18 +11,18 @@ pytestmark = pytest.mark.games("unohdetut")
 SIZES = pytest.mark.parametrize("width,height", [(360, 740), (360, 640), (740, 360)])
 
 # The elk stands dazed within reach again and again while the player strikes. Every picture is kept.
-STUNS = r"""async bow=>{
+STUNS = r"""async kind=>{
   const w=sim.place('maa'),h=game.heroes[0],P=player.h,rows=[]; let last;
   const mk=FightView.markers; FightView.markers=(...a)=>last=mk(...a);
-  P.path.bag=[]; Saga.add(P.path,{slot:0,kind:bow?2:1,chapter:1,power:1,rare:0}); Saga.act(player.g,P,'use0');
-  const elk=newFoe('hirvi',P.x,P.z-(bow?5:2.6),1); w.foes.splice(0,w.foes.length,elk);
+  P.path.bag=[]; Saga.add(P.path,{slot:0,kind,chapter:1,power:1,rare:0}); Saga.act(player.g,P,'use0');
+  const elk=newFoe('hirvi',P.x,P.z-(kind===1?2.6:5),1); w.foes.splice(0,w.foes.length,elk);
   const x=elk.x,z=elk.z; Object.assign(P,{damage:6});
   for(let i=0;i<16*60;i++) {
     const at=i%240;
     P.hp=P.maxHp=9999; w.foes.length=1; w.foes[0]=elk; Object.assign(elk,{x,z,hp:elk.maxHp,awake:true,half:false,n:1});
     if(at===0) Object.assign(elk,{st:'stun',t:2.4,t0:2.4}); else if(elk.st!=='stun') Object.assign(elk,{st:'rest',t:1,t0:1});
     network(); last=null;
-    const inp=i%2===0 && false?{}:{hit:at%45<2 && at<150,hitPress:at%45<2};
+    const inp={hit:at%45<2 && at<150,hitPress:at%45<2};
     WorldLink.tick(inp,1/60); if(game.fx.length) happened(); WorldLink.draw(); G3D.draw(game,1/60,performance.now()); hud(1/60,true);
     const f=game.foes.find(f=>f.kind==='hirvi');
     rows.push([f?.st==='stun',!!last?.strike,last?.icon?(last.icon.pinned?2:1):0,f?.t??0,h.swingId??'']);
@@ -32,15 +32,15 @@ STUNS = r"""async bow=>{
 
 
 @DELAYS59
-@pytest.mark.parametrize("bow", [False, True], ids=["sword", "bow"])
-def test_the_strike_sign_stays_through_my_own_blows(site, context, delay, bow):
+@pytest.mark.parametrize("kind", [1, 2, 3], ids=["sword", "bow", "staff"])
+def test_the_strike_sign_stays_through_my_own_blows(site, context, delay, kind):
     """A1, A2: one sign for one stun. It was gone for a quarter of a second at every blow."""
     p = open_game(site, context, save(q=6), simulate=False)
     delayed_world(p, delay)
     p.click("#go")
     p.wait_for_function("!!window.player")
     p.evaluate("for(let i=0;i<60;i++) network()")
-    rows = p.evaluate(STUNS, bow)
+    rows = p.evaluate(STUNS, kind)
     stuns, now = [], None
     for stun, strike, icon, left, swing in rows:
         if stun and now is None:
@@ -60,9 +60,23 @@ def test_the_strike_sign_stays_through_my_own_blows(site, context, delay, bow):
         assert sum(on) >= 60, sum(on)
         assert len({r[3] for r in s if r[0]}) >= 2, "blows were struck under the sign"
         # It ends while the elk is still dazed only because no blow fits any more.
-        assert max(r[2] for r, prev in zip(s[1:], s) if prev[0] and not r[0]) < .95 if not on[-1] else True
+        # The staff rests .48 s and its bolt flies .4 s from here.
+        assert max(r[2] for r, prev in zip(s[1:], s) if prev[0] and not r[0]) < (1 if kind == 3 else .95) if not on[-1] else True
         assert sum(a != b for a, b in zip([r[1] for r in s if r[1]], [r[1] for r in s if r[1]][1:])) <= 1, "the antlers jump"
     assert not p.errors
+
+
+@pytest.mark.parametrize("how", ["awake", "fallen", "silent", "away"])
+def test_the_strike_sign_goes_at_once(page, how):
+    """B2, B3, B8: the stun ends, the hero falls, the world goes silent, or the hero steps out of reach."""
+    fight54(page)
+    got = page.evaluate("""how=>{ fresh(0,-2.4,{st:'stun',t:2.4,t0:2.4}); view(30); const h=game.heroes[0],f=game.foes[0];
+      const look=()=>FightView.markers(h,f).strike; look(); const out=[look()],z=h.z;
+      if(how==='awake') f.st='rest'; if(how==='fallen') h.hp=0; if(how==='silent') game.stunReceived=performance.now()-400; if(how==='away') h.z=f.z+4.2;
+      out.push(look(),look());
+      if(how==='away') { h.z=z; out.push(look(),look()); }
+      return out; }""", how)
+    assert got == [True, False, False] + ([False, True] if how == "away" else []), got
 
 
 def test_another_danger_takes_the_strike_sign_down(page):
