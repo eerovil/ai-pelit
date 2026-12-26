@@ -3,8 +3,8 @@ import json
 
 import pytest
 
-from test_unohdetut_v64 import HEDGE64, KEY, SCENE56, SETUP55, fight54, open_game, page, save, start  # noqa: F401
-from test_unohdetut_v64_small import travelling
+from test_unohdetut_v65 import HEDGE64, KEY, SCENE56, SETUP55, fight54, open_game, page, save, start  # noqa: F401
+from test_unohdetut_v65_small import travelling
 
 pytestmark = pytest.mark.games("unohdetut")
 

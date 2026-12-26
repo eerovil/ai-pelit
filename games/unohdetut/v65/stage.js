@@ -68,18 +68,31 @@ const Stage=(()=>{
         if(cost<best.cost) best={...at,cost,slope};
       });
     }
-    // Lyyli's first line is about the smithy, so the whole way there is in the picture.
+    // Lyyli's first line is about the smithy, so its dark front shows behind the two.
     return {...best,id,actor,side:best.hx<best.x?-1:1,wide:id==='lyyli' && (g.chapter||1)===1 && !g.q};
   }
 
-  // The open part of the picture is what the words leave above them.
+  // Every text of this talk. The opening and Lyyli's first talk are one scene.
+  const script=()=>[...opening || cast?.wide?[[AREAS.kyla.name,INTRO[0]]]:[],
+    ...(opening?talk('lyyli',game):lines).map(([who,words])=>[NAMES[who],words])];
+  // The tallest of them, laid out in the real box and put back before anything is drawn.
+  function tallest(texts) {
+    const who=$('who'), words=$('words'), now=[who.textContent,words.textContent];
+    const tops=texts.map(([a,b])=>{ who.textContent=a; words.textContent=b; return $('speech').getBoundingClientRect().top; });
+    [who.textContent,words.textContent]=now;
+    return Math.min(...tops);
+  }
+  // The open part of the picture is what the words leave above them. It is the same for
+  // the whole talk, so the picture stands still when one line is longer than the next.
   function open() {
-    const key=[mode,W,H,opening,mode==='talk' && lineAt].join(), size=W+'x'+H;
+    const size=W+'x'+H, talking=mode==='talk' || !!opening;
     // After the last line the view starts back from where the words had it.
-    const gone=mode==='play' && !opening && box?.size===size;
-    if(!gone && box?.key!==key) {
-      const top=(mode==='card'?$('cardText'):$('speech')).getBoundingClientRect().top;
-      box={key,size,mid:((LAND?10:SAFE.t+50)+(top>0?top:H*.72))/2};
+    if(mode!=='play' || opening || box?.size!==size) {
+      const texts=talking?script():[], key=[talking || mode,size,...texts.flat()].join();
+      if(box?.key!==key && !(talking && $('speech').hidden && box?.size===size)) {
+        const top=talking?tallest(texts):mode==='card'?$('cardText').getBoundingClientRect().top:0;
+        box={key:top>0?key:null,size,mid:((LAND?10:SAFE.t+50)+(top>0?top:H*.72))/2};
+      }
     }
     return 1-2*box.mid/H;
   }
@@ -163,7 +176,7 @@ const Stage=(()=>{
     // The way back starts from the last line's own view.
     if(mode==='talk') cast.lift=IlpoScene.inspecting;
     const part=ease(k), seen=cast.lift?view(fov,h.x,1.75,h.z,LAND?6:7,SLOPES[1]):
-      cast.wide?view(fov,cast.x-.3,0,cast.z-(LAND?8:6.4),LAND?36:28,SLOPES[2]):
+      cast.wide?view(fov,cast.x+(LAND?1.2:.35),LAND?1.6:1.3,cast.z-2,17,(LAND?27:30)*Math.PI/180):
       view(fov,(cast.x+cast.hx)/2,.95,(cast.z+cast.hz)/2,LAND?8:11,cast.slope);
     return {...cast,...seen,k,part,...(cast.fx===undefined?{x:h.x,z:h.z}:(({x,z})=>({x,z}))(round(cast,h,part))),ox:cast.x,oz:cast.z};
   }

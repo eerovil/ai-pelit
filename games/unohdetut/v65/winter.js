@@ -54,7 +54,7 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
   shade.frustumCulled=false;
   // The hero's own last steps, on this phone only: one drawn shape, and each print
   // fades to white, which multiplies away to nothing.
-  const STEPS=24, STEP_LIFE=12;
+  const STEPS=24, STEP_LIFE=12, STEP_OUT=.8;
   const boots=layer(new T.InstancedMesh(new T.CircleGeometry(1,8).rotateX(-Math.PI/2),
     new T.MeshBasicMaterial({blending:T.MultiplyBlending,premultipliedAlpha:true,transparent:true,
       depthWrite:false,toneMapped:false,fog:false}),STEPS),1);
@@ -63,32 +63,35 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
   const steps=[], tint=new T.Color(), pressed=new T.Color('#8492b8'), untouched=new T.Color('#ffffff');
   let foot, walked=0, side=1;
   function footprints(g,h,dt,reset) {
-    const place=Land.here(g)+g.generation, dx=foot?h.x-foot.x:0, dz=foot?h.z-foot.z:0, d=Math.hypot(dx,dz);
-    // A fall, a new area or a jump to somewhere else leaves no steps behind. Danger ends them
-    // too: nothing is added to a fight's picture, and an old trail does not jump back after it.
-    if(reset || !foot || foot.place!==place || d>2 || h.hp<=0 || g.down || !$('network').hidden ||
-       Satchel.danger(h) || h.path.danger) {
+    const place=g.area+g.generation, dx=foot?h.x-foot.x:0, dz=foot?h.z-foot.z:0, d=Math.hypot(dx,dz);
+    // A fall, another world or a jump to somewhere else leaves no steps behind, at once.
+    if(reset || !foot || foot.place!==place || d>2 || h.hp<=0 || g.down || !$('network').hidden) {
       steps.length=walked=0;
+    } else if(Satchel.danger(h) || h.path.danger) {
+      // Nothing is added to a fight's picture. What lies there melts away in a moment, and
+      // does not come back after the fight.
+      for(const p of steps) p.out??=0;
+      walked=0;
     } else if((walked+=d)>=.72) {
       walked%=.72;
       side=-side;
       const x=h.x+dz/d*side*.15, z=h.z-dx/d*side*.15, cx=Math.floor(x/CELL), cz=Math.floor(z/CELL), l=Land.tile(cx,cz);
-      // An enemy's home square is snow like any other.
-      const snow=('.,'.includes(l) || LETTER[l]) && ['kyla','metsa','korpi'].includes(Land.region(cx,cz)) &&
+      // An enemy's home square is snow like any other, and so is the square of an open thicket.
+      const snow=('.,X'.includes(l) || LETTER[l]) && ['kyla','metsa','korpi'].includes(Land.region(cx,cz)) &&
         !ElkTrail.crust(x,z);
       if(snow && !(h.dodge>0)) steps.push({x,z,a:Math.atan2(dx,dz),age:0});
       if(steps.length>STEPS) steps.shift();
     }
     foot={x:h.x,z:h.z,place};
-    for(const p of steps) p.age+=dt;
-    while(steps[0]?.age>=STEP_LIFE) steps.shift();
+    for(const p of steps) { p.age+=dt; if(p.out!==undefined) p.out+=dt/STEP_OUT; }
+    while(steps[0]?.age>=STEP_LIFE || steps[0]?.out>=1) steps.shift();
     boots.visible=steps.length>0;
     if(!boots.visible) return;
     boots.count=steps.length;
-    steps.forEach(({x,z,a,age},i)=>{
+    steps.forEach(({x,z,a,age,out=0},i)=>{
       matrix.makeRotationY(a).scale(scale.set(.1,1,.19)).setPosition(x,.022,z);
       boots.setMatrixAt(i,matrix);
-      boots.setColorAt(i,tint.copy(pressed).lerp(untouched,ease(age/STEP_LIFE)));
+      boots.setColorAt(i,tint.copy(pressed).lerp(untouched,1-(1-ease(age/STEP_LIFE))*(1-out)));
     });
     boots.instanceMatrix.needsUpdate=boots.instanceColor.needsUpdate=true;
   }
@@ -180,8 +183,9 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
         sample(cam,i*.24,0,j/(rows||1),o.matrixWorld);
     }
   }
-  // 2 in front of an attack or an attacker, 1 in front of a hero, 0 out of the way.
-  function blocks(cam,o,i,first) {
+  // 3 in front of an attack or an attacker, 2 in front of a friend or the rune stone being
+  // read, 1 in front of the hero alone, 0 out of the way.
+  function blocks(cam,o,i,first,second) {
     o.getMatrixAt(i,probe.matrixWorld);
     probe.matrixWorld.premultiply(o.matrixWorld);
     probe.geometry=o.geometry;
@@ -195,17 +199,31 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
       if(!ray.ray.intersectBox(bounds,point) || point.distanceTo(cam.position)>=s.far) continue;
       hits.length=0;
       probe.raycast(ray,hits);
-      if(hits.length) return j<first?2:1;
+      if(hits.length) return j<first?3:j<second?2:1;
     }
     return 0;
   }
   const bounds=new T.Box3();
   // Each pair writes just the front depth, then colours that surface once.
   // Render after the translucent warnings, in stable far-to-near order.
+  const hole={value:new T.Vector4()};
   function replacement(i) {
     const depth=solid.clone(), colour=solid.clone();
     // Like foliage, bypass the optional graphics grade at tiers 0–2.
-    depth.onBeforeCompile=colour.onBeforeCompile=()=>{};
+    depth.onBeforeCompile=()=>{};
+    // Only a soft hole round the hero opens in a tree that hides nobody else. 'whole' is 1
+    // when the tree hides a friend, an enemy or an attack: then all of it steps aside.
+    const whole={value:1};
+    colour.userData.whole=whole;
+    colour.onBeforeCompile=shader=>{
+      Object.assign(shader.uniforms,{hole,whole});
+      shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nvarying vec4 vSeen;')
+        .replace('#include <project_vertex>','#include <project_vertex>\nvSeen=gl_Position;');
+      shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nvarying vec4 vSeen; uniform vec4 hole; uniform float whole;')
+        .replace('#include <color_fragment>',`#include <color_fragment>
+        float off=length((vSeen.xy/vSeen.w-hole.xy)*vec2(hole.w,1.));
+        diffuseColor.a=mix(1.,opacity,max(whole,1.-smoothstep(.5*hole.z,hole.z,off)));`);
+    };
     depth.colorWrite=false;
     colour.depthFunc=T.EqualDepth;
     colour.depthWrite=false;
@@ -237,45 +255,50 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
       if(f.kind!=='hirvi') continue;
       if(f.st==='stun') target=f.lane?.tree;
       else if(f.move==='charge' && (f.st==='wind'||f.st==='act') && f.t>0)
-        target=elkPath(g,f).tree;
+        target=elkGuide(g,f) || elkPath(g,f).tree;
     }
     // A shot on its way, and where it flies next.
     for(const s of g.shots) if(!s.mine) for(const on of [0,.6,1.2]) sample(cam,s.x+s.dx*on,.8,s.z+s.dz*on);
     const first=used;
-    actor(cam,hero,.42,2.1);
     for(const friend of friends) actor(cam,friend,.42,2.1);
     if(mode==='talk' && talkTo==='kivi') for(const {runeStone} of chunks.values())
       runeStone?.traverseVisible(o=>{
         for(const y of [-.45,0,.45]) for(const x of [-.45,0,.45])
           sample(cam,x,y,.5,o.matrixWorld);
       });
+    const second=used;
+    actor(cam,hero,.42,2.1);
+    screen.copy(hero.position).setY(1).project(cam);
+    hole.value.set(screen.x,screen.y,2.7/(Math.hypot(cam.position.x-hero.position.x,cam.position.y-1,cam.position.z-hero.position.z)*Math.tan(cam.fov*Math.PI/360)),cam.aspect);
     for(const {place} of chunks.values()) for(const o of place.children) {
       const part=o.userData.crowns;
       if(!part) continue;
       const data=o.instanceColor.array;
       // Trees that are open: how long each still stays open after nothing is behind it.
-      const held=o.userData.held??=new Map();
+      const held=o.userData.held??=new Map(), whole=o.userData.whole??=new Float32Array(part.length);
       if(reset) held.clear();
       for(let i=0;i<part.length;i++) {
         const [x,z]=part[i];
         const marked=target && x===target.x && z===target.z;
         let opacity=reset?1:data[i*3], goal=1;
-        const n=!marked && o.visible && Math.abs(x-h.x)<32 && Math.abs(z-h.z)<24?blocks(cam,o,i,first):0;
+        const n=!marked && o.visible && Math.abs(x-h.x)<32 && Math.abs(z-h.z)<24?blocks(cam,o,i,first,second):0;
         if(n) {
           faded++;
-          goal=n===2?.1:.25;
-          held.set(i,{goal,left:.12});
+          goal=n===3?.1:.25;
+          held.set(i,{goal,left:.12,all:n>1?1:0});
         } else if(!marked && held.has(i)) {
           // Stays open a moment longer, so that a step does not make it blink.
           const old=held.get(i);
           goal=old.goal;
           if((old.left-=dt)<=0) held.delete(i);
         }
+        const all=held.get(i)?.all??whole[i];
+        whole[i]=reset || opacity>=1?all:whole[i]+clamp(all-whole[i],-dt/.25,dt/.12);
         // Eased both ways from what the picture shows now. A new place starts with its trees open.
         if(reset) opacity=goal;
         else opacity=opacity>goal?Math.max(goal,opacity-.9*dt/.12):Math.min(goal,opacity+.9*dt/.25);
         opacity=Math.fround(opacity);
-        if(opacity<1 && o.visible) active.push({o,i,x,z,opacity});
+        if(opacity<1 && o.visible) active.push({o,i,x,z,opacity,all:whole[i]});
         if(data[i*3]!==opacity) {
           data[i*3]=opacity;
           o.instanceColor.needsUpdate=true;
@@ -283,11 +306,12 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
       }
     }
     active.sort((a,b)=>a.z-b.z || a.x-b.x);
-    active.forEach(({o,i,opacity},j)=>{
+    active.forEach(({o,i,opacity,all},j)=>{
       for(const mesh of pairs[j]??=replacement(j)) {
         mesh.geometry=o.geometry;
         mesh.visible=true;
         mesh.material.opacity=opacity;
+        if(mesh.material.userData.whole) mesh.material.userData.whole.value=all;
         mesh.material.color.setScalar(o.instanceColor.array[i*3+1]);
         o.getMatrixAt(i,mesh.matrix);
         mesh.matrix.premultiply(o.matrixWorld);
@@ -392,27 +416,95 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
       leg.rotation.z+=((i%2?.28:-.46)-leg.rotation.z)*drop;
     });
   }
-  // Footprints in the packed snow. Each few steps go their own way, so that a road two squares
-  // wide does not show two even rows.
-  function tread(spots,id,cx,cz,size) {
-    const a=hash(cx+17,cz*3),b=hash(cx*5,cz+29),c=hash(cx+cz,cz*7);
-    if(c<.3) return;
-    const along=letterAt(id,cx,cz-1)===',' || letterAt(id,cx,cz+1)===',';
-    woods.add(spots,'prints',mid(cx)+1.3*(a-.5),mid(cz)+1.3*(b-.5),size*(.78+.34*c),(along?0:Math.PI/2)+1.1*(a-.5)+(b>.5?Math.PI:0));
+  // Old footprints. People walked from a door to another, to the shore, to a camp fire or up to
+  // the frozen hedge, along the trodden paths. Each walk is one line over the whole land, so
+  // that its steps go on evenly from square to square and from block to block.
+  const WALKS=[
+    [[4,11],[5,6]], [[4,11],[13,15]], [[14,11],[13,6]], [[13,6],[8,0],[7,-3]],
+    [[7,-3],[8,-29],[8,-32]], [[8,-4],[-4,-6],[-12,-14],[-9,-22],[3,-24],[6,-31]],
+    [[8,-5],[20,-7],[24,-15],[16,-23],[8,-26]], [[13,11],[24,10],[32,2],[29,-7],[24,-15]],
+    [[7,-37],[-5,-42],[-14,-49],[-10,-56],[7,-56]]
+  ];
+  const GROUP=2.32; // What one drawn shape of four prints covers.
+  const open=(x,z,on='.,wskB=')=>x<36 && on.includes(Land.tile(x,z)) && !Land.region(x,z).includes(':');
+  // The cheapest way between two squares. Fresh snow costs more than a path.
+  function way([x0,z0],[x1,z1]) {
+    const from=new Map(), cost=new Map([[x0+','+z0,0]]), queue=[[0,x0,z0]];
+    while(queue.length) {
+      let best=0;
+      for(let i=1;i<queue.length;i++) if(queue[i][0]<queue[best][0]) best=i;
+      const [d,x,z]=queue.splice(best,1)[0], key=x+','+z;
+      if(d>cost.get(key)) continue;
+      if(x===x1 && z===z1) break;
+      for(let a=-1;a<=1;a++) for(let b=-1;b<=1;b++) {
+        const u=x+a,v=z+b,next=u+','+v;
+        if(!a && !b || !open(u,v) || !open(u,z) || !open(x,v)) continue;
+        const c=d+Math.hypot(a,b)*(Land.tile(u,v)===','?1:3);
+        if(c>=(cost.get(next)??Infinity)) continue;
+        cost.set(next,c); from.set(next,[x,z]); queue.push([c,u,v]);
+      }
+    }
+    const line=[[x1,z1]];
+    while(from.has(line[0].join())) line.unshift(from.get(line[0].join()));
+    return line;
+  }
+  let walks;
+  // Every group of old prints on the first land: [x,z,turn], in the order they were walked.
+  function trodden() {
+    if(walks) return walks;
+    walks=[];
+    const lines=[];
+    for(const stops of WALKS) {
+      const cells=stops.slice(1).flatMap((to,i)=>way(stops[i],to).slice(i?1:0));
+      const raw=cells.map(([x,z])=>[mid(x),mid(z)]);
+      let line=raw;
+      // Round the corners of the squares, but never into a tree or the water.
+      for(let pass=0;pass<3;pass++) line=line.map((p,i)=>{
+        if(!i || i===line.length-1) return p;
+        const q=[0,1].map(k=>(line[i-1][k]+2*p[k]+line[i+1][k])/4);
+        return open(Math.floor(q[0]/CELL),Math.floor(q[1]/CELL))?q:p;
+      });
+      const walk=[];
+      let next=GROUP/2, d=0;
+      for(let i=1;i<line.length;i++) {
+        const [x,z]=line[i-1], dx=line[i][0]-x, dz=line[i][1]-z, len=Math.hypot(dx,dz);
+        for(;next<d+len;next+=GROUP) {
+          const t=(next-d)/len;
+          walk.push([x+dx*t,z+dz*t]);
+        }
+        d+=len;
+      }
+      // Where somebody has walked already, the later one steps in the same prints.
+      const fresh=walk.map(([x,z])=>!lines.some(([a,b])=>Math.hypot(x-a,z-b)<1.8));
+      walk.forEach(([x,z],i)=>{
+        const [a,b]=walk[Math.max(0,i-1)],[u,v]=walk[Math.min(walk.length-1,i+1)];
+        // The hard ice on the way takes no prints.
+        const firm=[-1,0,1].every(k=>open(Math.floor((x+k*(u-a)*.22)/CELL),Math.floor((z+k*(v-b)*.22)/CELL),'.,wsk'));
+        if(fresh[i] && firm) walks.push([x,z,Math.atan2(u-a,v-b)]);
+      });
+      lines.push(...walk);
+    }
+    // Between two pieces of ice a pair of prints would lead nowhere.
+    return walks=walks.filter(p=>walks.filter(q=>Math.hypot(p[0]-q[0],p[1]-q[1])<5).length>2);
+  }
+  function tread(spots,id,block) {
+    const [u,v]=block?[0,0]:Land.origins[id]||[0,0];
+    for(const [x,z,turn] of trodden()) {
+      const cx=Math.floor(x/CELL),cz=Math.floor(z/CELL);
+      if(block?Land.block(cx,cz)===block.key:Land.region(cx,cz)===id)
+        woods.add(spots,'prints',x-u*CELL,z-v*CELL,1,turn);
+    }
   }
   function decorate(spots,id,block,x0,z0,nx,nz) {
+    tread(spots,id,block);
     for (let cz = z0; cz < z0+nz; cz++) for (let cx = x0; cx < x0+nx; cx++) {
       const l = letterAt(id, cx, cz); if (!'.wskB,'.includes(l)) continue;
       if(block && (Land.region(cx,cz)==='3:maki' || Land.chapter(Land.region(cx,cz))>=4)) continue;
       const zone=block?Land.region(cx,cz):id;
-      if(zone==='metsa' || zone==='korpi') {
-        const r=hash(cx,cz);
-        if(l===',' && r>.39) tread(spots,id,cx,cz,.85);
-        continue;
-      }
+      // A block with a path has its animal too, whoever walked there.
+      if(l===',' && ['kyla','metsa','korpi'].includes(zone)) ((spots.prints??=[]).path??=[]).push([mid(cx),mid(cz)]);
+      if(zone==='metsa' || zone==='korpi') continue;
       if(zone==='kyla') {
-        const r=hash(cx,cz);
-        if(l===',' && r>.28) tread(spots,id,cx,cz,1);
         if(l==='.') woods.garden(spots,cx,cz,(x,z)=>letterAt(id,x,z));
         continue;
       }
@@ -423,17 +515,25 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
       }
     }
   }
-  function packedSnow(x,z,wx,wz,n,tiles,stride,x0,z0) {
-    // Sample a softly bent trail in world space, including across chunk edges.
-    const u=x/CELL-.5+.13*Math.sin(.63*z)+.045*wx, v=z/CELL-.5+.12*Math.sin(.83*x)+.06*wz;
+  // Smooth lumps of a few steps, the same on every side of a block's edge.
+  const lump=(x,z)=>{
+    const i=Math.floor(x),j=Math.floor(z),a=ease(x-i),b=ease(z-j),h=(u,v)=>hash(u*3+7,v*5-11);
+    return (h(i,j)*(1-a)+h(i+1,j)*a)*(1-b)+(h(i,j+1)*(1-a)+h(i+1,j+1)*a)*b;
+  };
+  function packedSnow(x,z,wx,wz,n) {
+    // Sample a bent trail in world space, including across chunk edges.
+    const u=x/CELL-.5+.32*Math.sin(.41*z+.8*Math.sin(.23*x))+.045*wx, v=z/CELL-.5+.3*Math.sin(.47*x+.9*Math.sin(.19*z))+.06*wz;
     // Three squares each way round the square's steps off, and the ramp keeps the edge.
     const i=Math.round(u),j=Math.round(v),near=f=>[.5*(.5-f)**2,.75-f*f,.5*(.5+f)**2];
     const wide=near(u-i),deep=near(v-j);
     let cover=0;
     for(let b=0;b<3;b++) for(let a=0;a<3;a++)
-      if(tiles[(j+b-1-z0+2)*stride+i+a-1-x0+2]===',') cover+=wide[a]*deep[b];
-    return 4*clamp(ease(2.1*cover-.55)*(1+.14*(n-.5)),0,1);
+      if(Land.tile(i+a-1,j+b-1)===',') cover+=wide[a]*deep[b];
+    // Drifts reach in over the edge here and there, and a wide road is trodden unevenly.
+    const drift=lump(x*.42,z*.42)*.65+lump(x*.95+9,z*.95)*.35;
+    cover+=3*(drift-.5)*cover*(1-cover);
+    return 4*clamp(ease(1.85*cover-.4)*(1+.24*drift)*(1+.14*(n-.5)),0,1);
   }
   return {packedSnow,clip,decorate,canopy,frame,impact,strike,glance,dress,flutter,limp,
-    info:f=>({faded,steps:boots.visible?steps.map(p=>({...p})):[],scarf:f.scarf?.rotation.x,shake})};
+    trodden,info:f=>({faded,steps:boots.visible?steps.map(p=>({...p})):[],scarf:f.scarf?.rotation.x,shake})};
 }

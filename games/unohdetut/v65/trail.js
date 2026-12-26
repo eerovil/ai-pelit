@@ -110,8 +110,8 @@ const ElkTrail=(()=>{
         thicket.push(['hedge',root]);
       }
       const batch=prints.filter(([x,z])=>owns(Math.floor(x/CELL),Math.floor(z/CELL)));
-      for(const key of ['prints']) if(spots[key])
-        spots[key]=spots[key].filter(([x,z])=>bare(x,z,0,key==='prints'?2.35:1.2));
+      const old=spots.prints;
+      if(old) spots.prints=Object.assign(old.filter(([x,z])=>bare(x,z,0,2.35)),{path:old.path});
       if(!batch.length) return;
       // One drawn shape for the block, whatever the prints are pressed into.
       const mesh=new T.Mesh(join(batch.map(([x,z,size,a])=>
@@ -193,11 +193,12 @@ const ElkTrail=(()=>{
       }
       if(strips.length && !frozen) {
         // The blended ground shows through at a bank. Cover it with the same
-        // water, sampled where the ground's own corners are.
+        // water, sampled where the ground's own corners are. It stops just short of a dry side:
+        // on the line itself it would show as a dark thread outside the snow lip.
         const grid=[];
         for(let b=0;b<=3;b++) for(let a=0;a<=3;a++) {
-          const x=(i+a/3)*S,z=(j+b/3)*S;
-          grid.push(vertex(x,.005,z,C.copy(water).multiplyScalar(.93+.09*hash(Math.round(x*3),Math.round(z*3)))));
+          const x=(i+a/3)*S,z=(j+b/3)*S, inset=(n,low,high)=>!n && open[low]?.05:n===3 && open[high]?-.05:0;
+          grid.push(vertex(x+inset(a,3,1),.005,z+inset(b,0,2),C.copy(water).multiplyScalar(.93+.09*hash(Math.round(x*3),Math.round(z*3)))));
         }
         for(let b=0;b<3;b++) for(let a=0;a<3;a++) quad(grid[b*4+a],grid[b*4+a+4],grid[b*4+a+1],grid[b*4+a+5]);
       }
