@@ -136,7 +136,7 @@ const Satchel=(()=>{
   function moving() {
     if(picks.childElementCount) dismiss();
   }
-  const presented=new Set(), returned=new Set();
+  const presented=new Set(), returned=new Set(), rung=new Set();
   let activeFind, folded, light, elapsed, baseline=true;
   // A find cut short comes back once, without its sound. The bag keeps it either way.
   function fold(done) {
@@ -197,7 +197,7 @@ const Satchel=(()=>{
     picks.append(later);
   }
   function intro() {
-    goal=cutLevel=undefined; note=null; forgetNews(); returned.clear(); remainingTask=still=0; calm=2; FightView.reset();
+    goal=cutLevel=undefined; note=null; forgetNews(); returned.clear(); rung.clear(); remainingTask=still=0; calm=2; FightView.reset();
     interrupt(); baseline=true; presented.clear(); stopped=false; folded=invitation=pickup=null; learned=null; reminded=false; displayed=serial=level=shown=undefined; nextTap=0;
     previous=worn=labelName=null;
     feedback=''; caption=time=msgT=0;
@@ -383,8 +383,10 @@ const Satchel=(()=>{
       activeFind=x.id;
       elapsed=0;
       treasure.hidden=false;
-      if(!returned.has(x.id)) sfx('kello',.19,1.35);
-      if(!returned.has(x.id) && (x.rare===2 || x.name)) {
+      const first=!rung.has(x.id);
+      rung.add(x.id);
+      if(first) sfx('kello',.19,1.35);
+      if(first && (x.rare===2 || x.name)) {
         const beam=light=document.createElement('div');
         beam.className='lootLight';
         treasure.before(beam);
@@ -504,7 +506,7 @@ const Satchel=(()=>{
     }
     const item=pickup && b.bag.find(x=>x.id===pickup.id && x.new);
     hinting=peaceful && lesson.hidden && treasure.hidden && !boss && msgT<=0 && shown===level && !reading &&
-      !!(item && unique(b,item.id) || invitation?.time>0);
+      !!(item && unique(b,item.id) || invitation?.time>0 || invitation?.repeat && fire && !stick && !stopped);
     const free=safe && lesson.hidden && treasure.hidden;
     if(!reminded && game.chapter===1 && game.q===Q.HIRVI && fire==='korpi/9/13' &&
         free && msgT<=0) {
