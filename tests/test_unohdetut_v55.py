@@ -24,6 +24,11 @@ const reach = (g, from) => {
  if(routes.has(key)) return routes.get(key);
   const D = new Map([[from.join(), 0]]), q = [from]; while (q.length) { const [x, z] = q.shift(), d = D.get(x + ',' + z); for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const k = (x + a) + ',' + (z + b); if (!D.has(k) && !solidCell(g, x + a, z + b) && (g.area==='maa'||AREAS[g.area].map[z+b])) { D.set(k, d + 1); q.push([x + a, z + b]); } } } if(routes.size>64) routes.clear(); routes.set(key,D); return D; };
 const cell = v => Math.floor(v / CELL);
+// The later lands have no fire of their own, and no way back to the ones that do.
+function wayTo(g, h, p) {
+  let c = [cell(p.x), cell(p.z)]; if (solidCell({...g,ground:null}, ...c)) c = [c[0], c[1] + 1];
+  return reach(g, c).has([cell(h.x), cell(h.z)].join());
+}
 function toward(g, h, tx, tz) {
   let c = [cell(tx), cell(tz)]; if (solidCell({...g,ground:null}, ...c)) c = [c[0], c[1] + 1];
   const D = reach(g, c), at = [cell(h.x), cell(h.z)], n = D.get(at.join());
@@ -117,7 +122,7 @@ function brain(g, o = {}) {
     const fire={x:mid(49),z:mid(-141)};
     return far(fire)<1.9?{}:toward(g,h,fire.x,fire.z);
   }
-  if (g.chapter!==4 && h.hp < hpAt(h.lvl) * 0.7) { const F = cellsOf(g.area, 'F').map(([x, z]) => ({ x: mid(x), z: mid(z) })).sort((a, b) => far(a) - far(b))[0]; if (F) return far(F) < 2.1 ? { mx: 0, mz: 0 } : toward(g, h, F.x, F.z); }
+  if (g.chapter!==4 && h.hp < hpAt(h.lvl) * 0.7) { const F = cellsOf(g.area, 'F').map(([x, z]) => ({ x: mid(x), z: mid(z) })).sort((a, b) => far(a) - far(b)).find(f => wayTo(g, h, f)); if (F) return far(F) < 2.1 ? { mx: 0, mz: 0 } : toward(g, h, F.x, F.z); }
   const p = goalSpot(g); if (!p) return { mx: 0, mz: 0 };
   if(g.chapter===13 && Land.here(g)==='13:lehto') {
     const c=Chapters.get(13),s=c.scene(g),v=h.forest||{};
