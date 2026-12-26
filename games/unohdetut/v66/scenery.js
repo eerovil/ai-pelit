@@ -54,23 +54,23 @@ function Woods(T, GEO, join, {box,ball,cone,rod,peb}, hash) {
     spruce:fir('#5f3d2b',.2,[[1.98,1.1,2,'#0f4543',0],[2.8,.9,1.9,'#1d5d52',.8,[.08,-.12,.9,.07,blue]],
       [3.62,.66,1.8,'#154f49',1.7,[-.09,-.03,.84,-.06]],[4.5,.42,1.7,'#266a5b',2.5,[.03,-.05,.95,.05]]]),
     broad:fir('#54382a',.24,[[1.86,1.17,1.9,'#0d3d42',.5,[-.13,-.1,.86,.09]],[2.72,.98,1.8,'#184f50',1.4,[.12,-.09,.72,-.1,blue]],
-      [3.62,.72,1.9,'#114749',2.2]],[[peb,white,.3,3.3,.32,.34,.13,.28,.4,0,-.4],[cone,white,-.03,4.06,-.05,.46,1.14,.46,.07,.4,.04]]),
-    // Heavy trunks, bare for the lowest metre: these stop an elk.
-    stout:fir('#7a4f38',.36,[[2.04,1.12,1.8,'#12444a',.2,[.12,-.12,.84,.08,blue]],[2.74,.93,1.6,'#1f5d58',1.1],
-      [3.42,.7,1.5,'#174f50',1.9,[-.1,-.04,.88,-.08]],[4,.44,1.3,'#276864',2.7,[.02,-.04,.94,.04]]],
-      [[cone,'#5d3b2c',.34,.2,.2,.2,.6,.2,.3,0,.6],[cone,'#5d3b2c',-.36,.2,.16,.2,.6,.2,.3,0,-.6],[peb,white,.46,.02,.36,.46,.2,.34,0,.4],[peb,white,-.5,.02,.24,.36,.16,.4]]),
-    // Low enough to see the elk over, so it is seen from above: uneven boughs with dark between
-    // them, snow only out on their tips, and a bare point.
-    low:join([[trunk,'#7a4f38',0,.3,0,.3,.6,.3],
-      ...[[8,1,.34,1.1,.8,'#0f4046',blue],[7,2,.8,.84,.78,'#174f50',white],[6,3,1.24,.55,.72,'#23655f',white]].flatMap(([n,k,y,w,h,green,snow])=>
-        [[boughs(n,k),green,0,y,0,w,h,w,0,k],[boughs(n,k,true),snow,0,y+.03,0,w,h,w,0,k]]),
-      [cone,'#2f7a6d',.02,1.98,-.01,.16,.62,.16,.04,0,-.04]]),
-    snag:join([[trunk,'#7a4f38',.02,1.05,0,.31,2.1,.31],[trunk,'#5d3b2c',0,.2,0,.46,.42,.44],
-      [blade,'#d3a069',.12,2.36,.02,.22,.9,.2,0,.4,-.12],[blade,'#c08a58',-.12,2.2,-.05,.2,.62,.2,0,1.3,.14],
-      [cone,'#1a514d',.5,1.18,.12,.4,.95,.2,.25,0,-1.25],[cone,'#174a49',-.5,1.5,.05,.36,.95,.18,.1,0,1.2],
-      [cone,'#22605a',.05,1.34,-.45,.36,.9,.18,-1.2,0,0],[cone,'#5d3b2c',.36,1.86,.1,.07,.8,.07,.3,0,-1],
-      [peb,white,.48,1.34,.1,.36,.1,.17,0,0,.28],[peb,white,-.48,1.64,.03,.32,.1,.16,0,0,-.3],[peb,white,.05,1.52,-.45,.17,.1,.3],
-      [peb,white,.44,.02,.34,.5,.2,.36,0,.4],[peb,white,-.48,.02,.2,.4,.17,.44]])
+      [3.62,.72,1.9,'#114749',2.2]],[[peb,white,.3,3.3,.32,.34,.13,.28,.4,0,-.4],[cone,white,-.03,4.06,-.05,.46,1.14,.46,.07,.4,.04]])
+  });
+  // The one kind that stops the elk: a thick red pine, its bare trunk and roots in plain sight under
+  // rounded cushions of needles. Low ones stand in front, tall ones behind; the shape is the same.
+  const root=(a,l)=>[cone,'#8f4526',.42*Math.cos(a),.14,.42*Math.sin(a),.17,l,.17,Math.sin(a)*1.2,0,-Math.cos(a)*1.2];
+  // Ragged boughs with snow on their tips, set towards the back so the trunk shows from the front.
+  const crown=(n,seed,x,y,z,w,h,green)=>[[boughs(n,seed),green,x,y,z,w,h,w,.12,seed],[boughs(n,seed,true),white,x,y+.03,z,w,h,w,.12,seed]];
+  const limb=(x,y,z,l,a)=>[rod,'#a04f2a',x,y,z,.1,l,.1,0,0,a];
+  function pine(height,parts) {
+    return join([[trunk,'#a8502b',0,height/2,.12,.46,height,.42],[trunk,'#cf7440',.04,height*.66,.16,.4,height*.56,.38],
+      ...[.35,1.57,2.8,4.1,5.3].map((a,i)=>root(a,.8+.14*(i%2))),[mound,white,-.1,0,-.3,.9,.16,.55],...parts]);
+  }
+  Object.assign(GEO,{
+    stout:pine(2.7,[limb(-.45,2.2,.05,.9,.95),limb(.45,2.45,.05,.9,-.95),
+      ...crown(7,1,-.62,2.3,-.12,.68,.6,'#1b5a50'),...crown(7,2,.62,2.5,-.2,.7,.62,'#236658'),...crown(8,3,0,2.75,-.42,.95,.95,'#2f7a64')]),
+    low:pine(1.35,[limb(-.4,1.05,0,.7,.95),limb(.4,1.15,0,.7,-.95),
+      ...crown(7,1,-.56,1.05,-.2,.56,.42,'#1b5a50'),...crown(7,2,.56,1.15,-.26,.56,.44,'#236658'),...crown(8,3,0,1.3,-.48,.72,.62,'#2f7a64')])
   });
   const LANDMARKS={
     // A sledge on its side, one runner snapped.
@@ -91,15 +91,16 @@ function Woods(T, GEO, join, {box,ball,cone,rod,peb}, hash) {
     stump:[[rod,'#6b4634',0,.48,0,.82,.96,.78],[rod,'#d3a069',0,.98,0,.76,.06,.72],[rod,'#a87349',.06,1.02,.03,.42,.03,.4],
       ...[.3,1.7,3.2,4.7].map(a=>[cone,'#5d3b2c',.86*Math.cos(a),.24,.82*Math.sin(a),.3,.9,.3,Math.sin(a)*1.1,0,-Math.cos(a)*1.1]),
       [peb,white,-.28,1.04,-.24,.54,.15,.42],[mound,'#d3deec',-.1,0,-.05,1.3,.2,1.15]],
-    // Roots and frozen earth torn up by a fallen tree.
+    // The same pine blown over, its roots and frozen earth torn up and its crown lying behind.
     roots:[[peb,'#463129',0,.95,0,1.02,1.05,.36,-.2],[peb,'#5b4236',.12,.8,.18,.7,.74,.3,-.2],
-      ...[0,.75,1.5,2.2,3.1].map(a=>[cone,'#7a5540',1.02*Math.cos(a),.98+.98*Math.sin(a),.05,.1,.8,.1,0,0,a-1.57]),
-      [rod,'#6b4634',.1,.7,-.75,.3,1.1,.3,1.45],[peb,white,-.1,1.86,-.12,.6,.16,.26,0,0,.1],[mound,'#d3deec',0,0,0,1.25,.28,1]],
-    // A dead pine leaning on nothing.
-    leaning:[[rod,'#8b7468',.3,1.75,0,.2,3.6,.2,0,0,-.26],[rod,'#6f594f',-.12,.2,0,.42,.46,.42],
-      ...[[1.5,1.2],[2.1,-1.35],[2.7,1.1],[3.1,-1.5]].map(([y,a],i)=>[cone,'#6f594f',.27*y-.17-.34*Math.sin(a),y+.1,0,.07,.95-.1*i,.07,.2,0,a]),
-      [cone,'#8b7468',.88,3.75,0,.14,.7,.14,0,0,-.26],[peb,white,.02,1.82,-.02,.3,.08,.12],[peb,white,.92,2.98,0,.26,.08,.12],
-      [mound,'#d3deec',0,0,.05,1.15,.28,1]],
+      ...[0,.75,1.5,2.2,3.1].map(a=>[cone,'#8f4526',1.02*Math.cos(a),.98+.98*Math.sin(a),.05,.13,.85,.13,0,0,a-1.57]),
+      [rod,'#a8502b',.1,.75,-.75,.36,1.3,.36,1.45],...crown(7,2,-.35,.95,-1.3,.7,.6,'#1b5a50'),...crown(8,3,.45,1.05,-1.35,.8,.75,'#2f7a64'),
+      [peb,white,-.1,1.86,-.12,.6,.16,.26,0,0,.1],[mound,'#d3deec',0,0,0,1.25,.28,1]],
+    // And one that leans, half pushed over.
+    leaning:[[rod,'#a8502b',.26,1.2,.08,.38,2.5,.36,0,0,-.26],[rod,'#cf7440',.45,1.75,.13,.31,1.3,.31,0,0,-.26],
+      ...[.35,1.57,2.8,4.1,5.3].map((a,i)=>root(a,.8+.14*(i%2))),limb(.05,1.9,.05,.9,.75),limb(1,2,.05,.8,-1.15),
+      ...crown(7,1,-.3,2.15,-.15,.66,.6,'#1b5a50'),...crown(7,2,1.25,2.1,-.2,.68,.6,'#236658'),...crown(8,3,.62,2.5,-.4,.92,.9,'#2f7a64'),
+      [mound,'#d3deec',0,0,.05,1.15,.22,1]],
     // Three poles and spruce boughs, open towards the fire on its right.
     shelter:[...[-.8,0,.8].map(d=>[rod,'#7a4f38',-.1,.85,d,.06,2.2,.06,0,0,-.86]),[rod,'#6b4634',.72,.75,-.92,.07,1.5,.07],
       [rod,'#6b4634',.72,.75,.92,.07,1.5,.07],[rod,'#7a4f38',.72,1.5,0,.07,2.1,.07,Math.PI/2],
@@ -107,9 +108,9 @@ function Woods(T, GEO, join, {box,ball,cone,rod,peb}, hash) {
       [peb,white,-.35,.98,-.25,.95,.16,.74,0,0,.71],[peb,white,-.9,.08,0,.42,.3,1.1],[peb,'#b0874f',.45,.04,0,.6,.1,.75]]
   };
   for(const name in LANDMARKS) GEO[name]=join(LANDMARKS[name]);
-  const canopies=new Set(['spruce','broad','stout','low','snag',...Object.keys(LANDMARKS)]);
+  const canopies=new Set(['spruce','broad','stout','low',...Object.keys(LANDMARKS)]);
   // Whatever stands in the elk's forest shakes when it is hit.
-  const targets=new Set(['stout','low','snag','roots','leaning','shelter'].map(k=>GEO[k]));
+  const targets=new Set(['stout','low','roots','leaning','shelter'].map(k=>GEO[k]));
   // Two for each stretch of the walk, beside its path.
   const sites=new Map([['7,-6','sledge'],['10,-15','fallen'],['6,-18','split'],['5,-32','stump'],
     ['5,-42','roots'],['12,-40','leaning'],['5,-36','shelter']]);
@@ -298,10 +299,9 @@ function Woods(T, GEO, join, {box,ball,cone,rod,peb}, hash) {
     const edge=front || open(cx-1,cz) || open(cx+1,cz) || open(cx,cz+1);
     const shade=shadeAt(cx,cz);
     if(elk) {
-      // Here and there one it has broken before; elsewhere low enough to see over.
-      if(front && r>.5) add(spots,'snag',x,z,.9+.15*r2,r2*6,.64+.14*r,shade);
-      else if(front) add(spots,'low',x,z,.8+.35*r2,hash(cx*3,cz+7)*6.28,.86+.28*r,shade);
-      else add(spots,'stout',x,z,edge?.78+.28*r2:1+.4*r2,r2*6,open(cx,cz-2) || open(cx,cz-3)?.8+.14*r:edge?.79+.45*r:1.04+.6*r,shade);
+      // Seen from the south, so every trunk faces the camera: low ones to look over, tall ones behind.
+      if(front) add(spots,'low',x,z,.8+.35*r2,(hash(cx*3,cz+7)-.5)*.9,.86+.28*r,shade);
+      else add(spots,'stout',x,z,edge?.78+.28*r2:.9+.3*r2,(r2-.5)*.9,open(cx,cz-2) || open(cx,cz-3)?.8+.14*r:edge?.79+.45*r:1.04+.6*r,shade);
     } else if(r>=.06 || !edge || Land.planted(cx,cz)) {
       // The slim ones are the same spruce drawn narrow and tall.
       const pick=hash(cx*7,cz+3),slim=pick<.33;

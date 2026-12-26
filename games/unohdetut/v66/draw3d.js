@@ -2080,7 +2080,7 @@ window.THREE_LIB.then(T => {
     else if(k==='splinter') { burst(x,.95,z,4,'#ffffff',2); burst(x,.95,z,3,'#5b2bb0',2); }
     else if (k === 'blast') { ring(x, z, 1.9, '#ff9a3c'); burst(x, 0.8, z, 16, '#ff9a3c', 5); }
     else if(k==='antler') { ring(x,z,2.4,'#d5ecff'); burst(x,1,z,18,'#e8dcc8',5); }
-    else if (k === 'crash') { if(a?.x!=null) winter.strike(a,extra); burst(x, 1.5, z, 30, '#eef6ff', 7); shake = 0.45; }
+    else if (k === 'crash') { if(a?.x!=null) winter.strike(a,extra,x,z); burst(x, 1.5, z, 30, '#eef6ff', 7); shake = 0.45; }
     else if (k === 'burn') {
       // The rest comes from the thicket itself, stem by stem.
       burst(x,1,z,12,'#ffb13b',3);
@@ -2233,7 +2233,7 @@ window.THREE_LIB.then(T => {
     sun.target.position.set(Math.round(aim.x+leanX), 0, Math.round(aim.z+leanZ)); sun.position.set(sun.target.position.x - 12, 24, sun.target.position.z + 9);
 
     if(!rd.shadowMap.enabled) winter.clip(cam,chunks);
-    winter.impact(g,chunks);
+    winter.impact(g,chunks,resetForest);
     drawFriends(stage?.empty || stage?.alone?[]:g.others,t,dt,pr<=.75);
     const placed=stage?.hx===undefined?h:{...h,x:stage.x,z:stage.z};
     hero.position.set(placed.x, 0, placed.z); fightPose(hero,h,face);
