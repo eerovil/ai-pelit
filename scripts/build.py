@@ -273,11 +273,13 @@ def redirects(catalog: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
-def build(games_dir: Path, public_dir: Path, out_dir: Path, removed=REMOVED) -> dict:
+def build(games_dir: Path, public_dir: Path, out_dir: Path, removed=REMOVED, with_lib=True) -> dict:
+    """with_lib=False leaves lib/ out, for the tests, whose server reads it from public/ (tests/conftest.py)."""
     catalog = build_catalog(games_dir, public_dir / "lib", removed)
     if out_dir.exists():
         shutil.rmtree(out_dir)
-    shutil.copytree(public_dir, out_dir)
+    shutil.copytree(public_dir, out_dir, ignore=lambda folder, names: (
+        ["lib"] if not with_lib and Path(folder) == public_dir else []))
     # Classic scripts also run offline, before any catalogue fetch.
     offers = sorted(key for key in SOLO if SOLO[key] != "disabled")
     for script in ("rooms.js", "kaverit.js"):

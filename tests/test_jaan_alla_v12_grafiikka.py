@@ -266,8 +266,7 @@ def test_without_the_library_the_game_still_plays(site, browser):
     from conftest import ROOT
     shutil.copytree(ROOT / "games" / "jaan-alla", site.games / "jaan-alla")
     site.build()
-    lib = site.root / "lib" / "grafiikka-3" / "grafiikka.js"
-    lib.unlink()
+    (site.own_lib() / "grafiikka-3" / "grafiikka.js").unlink()
     ctx = browser.new_context(viewport={"width": 360, "height": 740}, is_mobile=True, has_touch=True)
     try:
         page = ctx.new_page()

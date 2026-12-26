@@ -1,6 +1,8 @@
 import base64
 import json
 import subprocess
+import urllib.error
+import urllib.request
 
 import pytest
 
@@ -159,6 +161,30 @@ def test_the_real_games_build(tmp_path):
     assert any(g["slug"] == "sormiskeitti" for g in catalog["games"])
     sw = (tmp_path / "out" / "sw.js").read_text()
     assert "__BUILD_ID__" not in sw
+    # The published site carries every library file; only the tests' own build leaves them out.
+    lib = ROOT / "public" / "lib"
+    assert [p for p in lib.rglob("*") if p.is_file()
+            and not (tmp_path / "out" / "lib" / p.relative_to(lib)).is_file()] == []
+
+
+def test_the_tests_site_serves_lib_from_public_or_from_its_own_copy(site):
+    """(eerovil/agentdeck#6314)"""
+    def get(path):
+        try:
+            return urllib.request.urlopen(site.url + path).read()
+        except urllib.error.HTTPError as e:
+            return e.code
+
+    name = "lib/three-r187/LICENSE"
+    source = ROOT / "public" / name
+    site.build()
+    assert not (site.out / "lib").exists()
+    assert get(name) == source.read_bytes()
+    assert get("lib/three-r187/missing.js") == 404
+    (site.own_lib() / "three-r187" / "LICENSE").unlink()
+    assert get(name) == 404 and source.is_file()
+    site.build()
+    assert get(name) == source.read_bytes()
 
 
 def test_the_site_is_ready_for_cloudflare_pages(tmp_path):
