@@ -7386,6 +7386,31 @@ def test_v58_the_lowered_sword_never_meets_the_head(page, place):
     assert not page.errors
 
 
+def test_v67_the_found_sword_comes_from_its_place_in_the_hand_that_keeps_it(page):
+    start(page)
+    page.evaluate(SETUP55)
+    page.evaluate(STAGE58)
+    got = page.evaluate("""async()=>{
+      const T=await THREE_LIB, grip=new T.Vector3(), was=new T.Vector3();
+      put(5.5*CELL,6.5*CELL,{save:{sword:false},step:Q.MIEKKA}); run(2); startTalk('paja'); run(1,1/60);
+      let stage=hero58; while(stage.parent) stage=stage.parent;
+      let name; stage.traverseVisible(o=>{ if(o.material?.map?.image?.height===64 && o.material.map.image.name===IlpoScene.playerName()) name=o; });
+      const found=name.parent, hand=hero58.userData.joints.elbR, moves=[], gaps=[], at=()=>found.localToWorld(grip.set(-.38,0,0));
+      const wide=()=>Math.hypot(at().x-hero58.position.x,at().z-hero58.position.z), first=wide();
+      for(let i=0;i<40;i++) { was.copy(at()); run(1,1/60); moves.push(at().distanceTo(was)); }
+      const gap=()=>gaps.push(+hand.getWorldPosition(new T.Vector3()).distanceTo(at()).toFixed(2));
+      const held=wide(); WorldLink.finish=()=>{}; gap();
+      while(mode==='talk') { lineT=-1e4; $('talk').dispatchEvent(new PointerEvent('pointerup')); }
+      for(let i=0;i<40 && IlpoScene.handing;i++) { run(1,1/60); if(!found.visible) break; gap(); }
+      return {first,held,still:moves.at(-1),most:Math.max(...moves),gaps};
+    }""")
+    # It starts away from the hero, comes over in small moves and stays put to be read.
+    assert got["first"] > got["held"] + .5 and got["most"] < .45 and got["still"] < .02, got
+    # The same hand has it all the way from there to the hero's side (the elbow is .4 from the palm).
+    assert len(got["gaps"]) > 12 and max(got["gaps"]) < .9, got
+    assert not page.errors
+
+
 @SIZES55
 def test_v58_the_view_leaves_the_sword_without_a_jump(page, width, height):
     page.set_viewport_size({"width": width, "height": height})

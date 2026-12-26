@@ -797,7 +797,7 @@ window.THREE_LIB.then(T => {
     if(stage.wide && !me) set(j.armL,0,0,-2-.09*Math.sin(t*3));
     if(IlpoScene.inspecting && me) { set(j.armL,-2.9,0,-.62); set(j.armR,-2.9,0,.62); set(elbow,0,0,0); }
   }
-  // The found sword held up to be read, then lowered to the hand that will carry it.
+  // The found sword is taken from its place, held up to be read and lowered, all in the hand that will carry it.
   const plate=document.createElement('canvas'); plate.width=320; plate.height=64;
   const written=new T.CanvasTexture(plate), found=new T.Group(), P=new T.Vector3(), R=new T.Quaternion(), Z=new T.Vector3();
   written.colorSpace=T.SRGBColorSpace;
@@ -806,7 +806,8 @@ window.THREE_LIB.then(T => {
       [box,'#d5e0ee',.45,0,0,1.14,.2,.05],[cone,'#d5e0ee',1.14,0,0,.1,.24,.03,0,0,-Math.PI/2],
       [box,'#c79a3e',-.16,0,0,.09,.6,.13],[box,'#5a3b28',-.38,0,0,.36,.1,.1],[ball,'#c79a3e',-.6,0,0,.09,.09,.09]]),solid);
     const name=new T.Mesh(new T.PlaneGeometry(1.05,.21),new T.MeshBasicMaterial({map:written,transparent:true}));
-    name.position.set(.45,0,.035);
+    // The blade points to the left, and the name still reads from left to right.
+    name.position.set(.45,0,.035); name.rotation.z=Math.PI;
     steel.castShadow=true; found.add(steel,name); found.visible=false; scene.add(found);
   }
   function engrave() {
@@ -818,36 +819,47 @@ window.THREE_LIB.then(T => {
     written.needsUpdate=true;
   }
   // k: 0 held up, 1 in the hand, null when there is nothing to show.
-  function raise(k) {
+  let taken=0;
+  function raise(k,dt) {
     found.visible=k!==null;
-    if(k===null) return;
+    if(k===null) return void(taken=0);
+    taken=Math.min(1,taken+dt/.4);
     engrave();
     sword.visible=false;
-    found.position.set(hero.position.x-.3,2.52,hero.position.z+.1);
-    found.quaternion.setFromEuler(new T.Euler(-.75,0,.06)); found.scale.setScalar(1);
-    if(!k) return;
+    found.position.set(hero.position.x+.3,2.52,hero.position.z+.1);
+    found.quaternion.setFromEuler(new T.Euler(-.75,0,Math.PI-.06)); found.scale.setScalar(1);
+    const j=hero.userData.joints, grip=new T.Vector3();
+    // An arm that points at the grip.
+    const aim=arm=>{
+      arm.parent.updateWorldMatrix(true,false);
+      Z.copy(grip); arm.parent.worldToLocal(Z).sub(arm.position).normalize();
+      return R.setFromUnitVectors(P.set(0,-1,0),Z);
+    };
+    if(!k) {
+      const back=1-ease(taken);
+      R.copy(waitingBlade.quaternion).multiply(new T.Quaternion().setFromAxisAngle(Z.set(0,0,1),Math.PI/2));
+      found.position.lerp(waitingBlade.position,back); found.quaternion.slerp(R,back);
+      grip.set(-.38,0,0).applyQuaternion(found.quaternion).add(found.position);
+      j.armR.quaternion.copy(aim(j.armR)); j.elbR.quaternion.identity();
+      return;
+    }
     sword.updateWorldMatrix(true,false); sword.matrixWorld.decompose(P,R,Z);
     // The held-up blade lies along x, the carried one along y.
     R.multiply(new T.Quaternion().setFromAxisAngle(Z.set(0,0,1),Math.PI/2));
-    // The grip leads: over the head to the hand's side with the point up, then
+    // The grip leads: out to the hand's side with the point up, then
     // down along the side. The blade never crosses the face.
     const to=P.clone().add(Z.set(-.04,0,0).applyQuaternion(R));
-    const grip=Z.set(-.38,0,0).applyQuaternion(found.quaternion).add(found.position).clone();
+    grip.set(-.38,0,0).applyQuaternion(found.quaternion).add(found.position);
     const side=new T.Vector3(to.x-hero.position.x,0,to.z-hero.position.z).normalize().multiplyScalar(.95).add(hero.position).setY(1.75);
     const up=ease(clamp(k/.5,0,1)), down=ease(clamp((k-.5)/.5,0,1));
-    grip.lerp(side,up); grip.y+=.45*Math.sin(Math.PI*up);
+    grip.lerp(side,up);
     grip.lerp(to,down);
     found.quaternion.slerp(new T.Quaternion().setFromAxisAngle(Z.set(0,0,1),Math.PI/2),up).slerp(R,down);
     found.scale.setScalar(1-.3*Math.min(1,1.6*up));
     found.position.copy(grip).sub(Z.set(-.38*found.scale.x,0,0).applyQuaternion(found.quaternion));
-    // One hand lets go as the sword passes over, and the other follows it down.
-    const j=hero.userData.joints;
-    for(const [arm,elbow,hold,held] of [[j.armL,j.elbL,1-up,-.62],[j.armR,j.elbR,1-down,.62]]) {
-      arm.parent.updateWorldMatrix(true,false);
-      Z.copy(grip); arm.parent.worldToLocal(Z).sub(arm.position).normalize();
-      R.setFromUnitVectors(P.set(0,-1,0),Z);
-      R.slerp(new T.Quaternion().setFromEuler(new T.Euler(-2.9,0,held)),1-up);
-      arm.quaternion.slerp(R,hold);
+    // The hand follows the grip down, and the free one just comes down.
+    for(const [arm,elbow,hold] of [[j.armL,j.elbL,1-up],[j.armR,j.elbR,1-down]]) {
+      arm.quaternion.slerp(arm===j.armR?aim(arm):R.setFromEuler(new T.Euler(-2.9,0,-.62)),hold);
       elbow.quaternion.slerp(R.identity(),hold);
     }
   }
@@ -2287,7 +2299,7 @@ window.THREE_LIB.then(T => {
     pose(hero,t,placed!==h && stage.k<1?1:h.move,placed,dt);
     waitingBlade.visible=IlpoScene.discovery(g) && IlpoScene.door;
     if(stage) act(hero,stage,-stage.side,true,t);
-    raise(IlpoScene.lift);
+    raise(IlpoScene.lift,dt);
     bladeTrail(h,t);
     ranks.draw(h,shots);
 
