@@ -625,7 +625,7 @@ window.THREE_LIB.then(T => {
       const im = new T.InstancedMesh(GEO[l==='J'?'o':'LK'.includes(l)?'X':l], solid, part.length);
       part.forEach(([x, z, s, a, height=s], i) => im.setMatrixAt(i, m.compose(new T.Vector3(x, 0, z), qt.setFromAxisAngle(up, a), new T.Vector3(s, height, s))));
       if(wild.canopies.has(l)) winter.canopy(im,part);
-      im.castShadow = im.receiveShadow = l !== 'n' && !DECOR.all.includes(l); im.computeBoundingSphere(); place.add(im);
+      im.castShadow = im.receiveShadow = l !== 'n' && !DECOR.all.includes(l); im.receiveShadow||=l==='brook'; im.computeBoundingSphere(); place.add(im);
       if (l==='bridge' || 'XLKJ'.includes(l)) thicket.push([l,im]);
       else if(block && Land.chapter(Land.region(block.x0,block.z0))===1) im.userData.band=true;
       if (l === 'F') for (const [x, z] of part) { const f = new T.Mesh(wild.blaze, fireMat); f.position.set(x, 0, z); f.rotation.y = x + z; place.add(f); fires.push(f); }
@@ -947,7 +947,7 @@ window.THREE_LIB.then(T => {
       }
       f.visible=true;
       dressGear(f,o,o.sword);
-      f.position.set(o.x,0,o.z);
+      f.position.set(o.x,wild.deck(o.x,o.z),o.z);
       fightPose(f,o,face);
       pose(f,t,o.move,o,dt);
     }
@@ -2250,7 +2250,7 @@ window.THREE_LIB.then(T => {
     winter.impact(g,chunks,resetForest);
     drawFriends(stage?.empty || stage?.alone?[]:g.others,t,dt,pr<=.75);
     const placed=stage?.hx===undefined?h:{...h,x:stage.x,z:stage.z};
-    hero.position.set(placed.x, 0, placed.z); fightPose(hero,h.swing>0 && metSwing===h.swingId && h.attack?.kind<2?{...h,a:metAt}:h,face);
+    hero.position.set(placed.x, wild.deck(placed.x,placed.z), placed.z); fightPose(hero,h.swing>0 && metSwing===h.swingId && h.attack?.kind<2?{...h,a:metAt}:h,face);
     hero.blade=sword; dressGear(hero,h.path,g.sword && mode!=='talk'); // Empty hands in a talk.
     pose(hero,t,placed!==h && stage.k<1?1:h.move,placed,dt);
     waitingBlade.visible=IlpoScene.discovery(g) && IlpoScene.door;

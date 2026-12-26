@@ -2,15 +2,21 @@
 // Local scenery and costume pieces. All distances are in the same metres as the map.
 function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease, burst, DECOR, layer, woods) {
   const white='#eaf4ff', blue='#b6cee6';
-  GEO.windfall=join([
-    [rod,'#583b33',0,.28,.32,.32,2.24,.32,0,0,1.57],
-    [rod,'#ce9965',1.13,.28,.32,.25,.036,.25,0,0,1.57],
-    [peb,white,-.16,.54,.32,1.04,.18,.31],
-    [rod,'#553b31',-.52,.46,-.46,.42,.98,.42],
-    [rod,'#d19762',-.52,.96,-.46,.38,.06,.38],
-    [peb,white,-.62,1,-.52,.38,.13,.36],
-    [peb,blue,.44,.03,-.39,.8,.39,.69]
-  ]);
+  // What the wind has broken: a log by its stump, a whole thin trunk, a snapped one with its top
+  // beside it, and an old stump with a mossy log leaning on it.
+  const log=(x,y,z,r,l,a,tilt=0)=>[[rod,'#583b33',x,y,z,r,l,r,0,a,1.57+tilt],
+    [rod,'#ce9965',x+(l/2+.01)*Math.cos(a),y+(l/2)*tilt,z-(l/2+.01)*Math.sin(a),r*.8,.03,r*.8,0,a,1.57+tilt],
+    [peb,white,x-.1*l*Math.cos(a),y+r*.8,z+.1*l*Math.sin(a),l*.38,r*.5,r*.85,0,a,tilt]];
+  const stub=(x,z,r,h)=>[[rod,'#553b31',x,h/2,z,r,h,r],[rod,'#d19762',x,h,z,r*.88,.05,r*.88],
+    [peb,white,x-.1,h+.04,z-.07,r*.85,.13,r*.8],...[.4,2.4,4.5].map(a=>[cone,'#553b31',x+r*Math.cos(a),.1,z+r*Math.sin(a),.14,.6,.14,Math.sin(a)*1.2,0,-Math.cos(a)*1.2])];
+  Object.assign(GEO,{
+    windfall:join([...log(0,.28,.32,.32,2.24,0),...stub(-.52,-.46,.4,.92)]),
+    windfall1:join([...log(0,.24,0,.19,2.5,.1,.05),...[[-.7,.9],[-.1,-.8],[.45,1]].map(([x,a])=>[rod,'#6b4634',x,.5,.05,.035,.6,.035,a,0,.3]),
+      [peb,white,.75,.05,.2,.5,.13,.35]]),
+    windfall2:join([[rod,'#583b33',-.5,.75,-.2,.27,1.5,.27],...[[-.1,.5],[.1,.34],[0,.62]].map(([x,h],i)=>[cone,i%2?'#ce9965':'#d9ab74',-.5+x,1.5+h/2,-.2+.08*(i-1),.12,h,.1]),
+      [peb,white,-.62,1.5,-.3,.2,.1,.2],...log(.25,.2,.5,.22,1.8,-.35),[peb,white,-.5,.05,-.2,.6,.14,.5]]),
+    windfall3:join([...stub(.35,0,.52,.6),...log(-.35,.42,.3,.2,1.7,.25,.32),[peb,'#5f7d4b',.72,.34,.32,.2,.18,.14]])
+  });
   // Suppress only the ordinary colour pass. Shadow casters stay intact.
   const foliage=solid.clone();
   // A tree the elk has hit has dropped its snow: only needles are left where it lay.
@@ -80,7 +86,7 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
       const x=h.x+dz/d*side*.15, z=h.z-dx/d*side*.15, cx=Math.floor(x/CELL), cz=Math.floor(z/CELL), l=Land.tile(cx,cz);
       // An enemy's home square is snow like any other, and so is the square of an open thicket.
       const snow=('.,X'.includes(l) || LETTER[l]) && ['kyla','metsa','korpi'].includes(Land.region(cx,cz)) &&
-        !ElkTrail.crust(x,z);
+        !ElkTrail.crust(x,z) && !woods.wet(x,z);
       if(snow && !(h.dodge>0)) steps.push({x,z,a:Math.atan2(dx,dz),age:0});
       if(steps.length>STEPS) steps.shift();
     }
@@ -516,6 +522,7 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
   function tread(spots,id,block) {
     const [u,v]=block?[0,0]:Land.origins[id]||[0,0];
     for(const [x,z,turn] of trodden()) {
+      if(woods.wet(x,z)) continue;
       const cx=Math.floor(x/CELL),cz=Math.floor(z/CELL);
       if(block?Land.block(cx,cz)===block.key:Land.region(cx,cz)===id)
         woods.add(spots,'prints',x-u*CELL,z-v*CELL,1,turn);

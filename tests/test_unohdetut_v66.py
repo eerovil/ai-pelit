@@ -6601,7 +6601,7 @@ def test_v56_duckboards_mark_the_bare_path_after_the_rune_stone(page, width, hei
       return {n:boards.length,at:[b.cx,b.cz],top,shadow:b.shadow,walls:walls(Land.tile(b.cx,b.cz)),out};
     }""")
     # The lowest attack warning is painted at .08 m.
-    assert got["n"] == 1 and got["at"] == [8, -17] and got["top"] < .055 and not got["shadow"] and not got["walls"] and not got["out"], got
+    assert got["n"] == 1 and got["at"] == [8, -17] and got["top"] < .08 and not got["shadow"] and not got["walls"] and not got["out"], got
 
 
 @SIZES56

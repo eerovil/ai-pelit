@@ -31,7 +31,7 @@ function contactShadows(T,scene,layer) {
       if(!o.visible) return;
       const s=o.scale.x;
       m.makeRotationY(o.facing?.yaw||0).scale(scale.set(width*s,1,length*s));
-      m.setPosition(o.position.x,.035,o.position.z);
+      m.setPosition(o.position.x,o.position.y>0 && o.position.y<.074?.005+Math.max(.03,o.position.y):.035,o.position.z);
       batch.setMatrixAt(batch.count++,m);
     };
     add(hero);
