@@ -52,8 +52,10 @@ window.THREE_LIB.then(T => {
     const pos = [], nor = [], col = [], C = new T.Color(), M = new T.Matrix4(), E = new T.Euler(), QT = new T.Quaternion();
     for (const [geo, color, x, y, z, sx = 1, sy = sx, sz = sx, rx = 0, ry = 0, rz = 0] of parts) {
       const g = geo.index ? geo.toNonIndexed() : geo.clone(); g.applyMatrix4(M.compose(new T.Vector3(x, y, z), QT.setFromEuler(E.set(rx, ry, rz)), new T.Vector3(sx, sy, sz)));
-      C.set(color); pos.push(...g.attributes.position.array); nor.push(...g.attributes.normal.array);
-      for (let i = 0; i < g.attributes.position.count; i++) col.push(C.r, C.g, C.b);
+      C.set(color||'#fff'); pos.push(...g.attributes.position.array); nor.push(...g.attributes.normal.array);
+      // A shape without a colour of its own brings one for each corner.
+      if(!color) col.push(...g.attributes.color.array);
+      else for (let i = 0; i < g.attributes.position.count; i++) col.push(C.r, C.g, C.b);
       g.dispose();
     }
     const out = new T.BufferGeometry();
@@ -321,12 +323,12 @@ window.THREE_LIB.then(T => {
     const K = 3, M2 = block?0:4, geo = new T.PlaneGeometry((nx + M2 * 2) * CELL, (nz + M2 * 2) * CELL, (nx + M2 * 2) * K, (nz + M2 * 2) * K);
     geo.rotateX(-Math.PI / 2); geo.translate((x0+nx/2)*CELL,0,(z0+nz/2)*CELL);
     const p = geo.attributes.position, col = new Float32Array(p.count * 3), C = new T.Color(), snow = new T.Color(area.cave?'#b1786e':area.chapter?'#96cacc':L.snow), path = new T.Color(area.cave?'#fbad7c':id==='kyla'?LOOK.metsa.path:L.path), ice = new T.Color(area.chapter?'#175678':'#6fa3c7'), moss = new T.Color('#4f6354');
-    // Four jittered samples per vertex reach at most one tile outside the block.
+    // A vertex reads at most two tiles outside the block.
     // Read each tile once and parse its region's colours once, including at seams.
-    const stride=nx+3, tiles=[], zones=[], palettes=new Map();
+    const stride=nx+5, tiles=[], zones=[], palettes=new Map();
     const woods=[LOOK.metsa,LOOK.korpi].map(l=>({snow:new T.Color(l.snow),path:new T.Color(l.path)}));
     const pond=new T.Color('#2f6d92'), stripe=new T.Color('#57427b'), frostBlue=new T.Color('#75b7c8');
-    if(block) for(let j=z0-1;j<=z0+nz+1;j++) for(let i=x0-1;i<=x0+nx+1;i++) {
+    if(block) for(let j=z0-2;j<=z0+nz+2;j++) for(let i=x0-2;i<=x0+nx+2;i++) {
       tiles.push(letterAt(id,i,j));
       const zone=Land.region(i,j);
       if(!palettes.has(zone)) {
@@ -343,7 +345,7 @@ window.THREE_LIB.then(T => {
       }
       zones.push(palettes.get(zone));
     }
-    const index=(x,z)=>(Math.floor(z/CELL)-z0+1)*stride+Math.floor(x/CELL)-x0+1;
+    const index=(x,z)=>(Math.floor(z/CELL)-z0+2)*stride+Math.floor(x/CELL)-x0+2;
     const kind = (x, z) => block?tiles[index(x,z)]:letterAt(id, Math.floor(x / CELL), Math.floor(z / CELL));
     for (let i = 0; i < p.count; i++) {
       const x = p.getX(i), z = p.getZ(i); let a = 0, b = 0, t = 0, frozen=0;
@@ -385,15 +387,12 @@ window.THREE_LIB.then(T => {
         path.copy(woods[0].path).lerp(woods[1].path,bog);
       }
       const packed=palette?.forest || palette?.village || seam;
-      const raw=a;
-      if(packed && !b && !frozen) {
-        a=winter.packedSnow(x,z,wx,wz,n,a,tiles,stride,x0,z0);
-      }
+      if((packed || palette?.woodland) && !b && !frozen) a=winter.packedSnow(x,z,wx,wz,n,tiles,stride,x0,z0);
       const trailMix=seam && !b && !frozen ?
-        (1-bog)*a/4*(.84+.13*(n-.5))+bog*ease(raw/4)*(.79+.08*n) :
+        (1-bog)*a/4*(.84+.13*(n-.5))+bog*a/4*(.79+.08*n) :
         // The village a new hero sees before the world answers looks the same after it.
         packed || id==='kyla' ? a/4*(0.84+.13*(n-.5)) :
-        woodland ? ease(a/4)*(.79+.08*n) : a/4*(.65+n*.35);
+        woodland ? a/4*(.79+.08*n) : a/4*(.65+n*.35);
       C.copy(snow).lerp(path,trailMix).lerp(palette?.pond?pond:ice, b / 4).lerp(moss, t / 4 * 0.45).multiplyScalar(0.93 + n * 0.09);
       if(palette?.woodland && !a && !b) {
         const bank=Math.sin(.69*x+.29*z+Math.sin(z*.53))+.68*Math.sin(z*.77-x*.32);
@@ -1078,6 +1077,43 @@ window.THREE_LIB.then(T => {
     necks.set(body,{neck,y,z});
     return body;
   }
+  const taper=new T.CylinderGeometry(.62,1,1,8);
+  // The trunk's skin from the rump over the narrow waist to the hump: [z, height, half width, half depth].
+  const trunk=[[-1.54,2.2,.001,.001],[-1.44,2.15,.34,.4],[-1.05,2.07,.6,.64],[-.45,2.13,.52,.5],[.1,2.18,.62,.66],
+    [.58,2.27,.76,.86],[1,2.28,.7,.82],[1.36,2.3,.44,.56],[1.52,2.36,.001,.001]];
+  // Rows of corners [x, y, z, colour] sewn into one smooth sheet; tubes close round.
+  function sheet(rows,round) {
+    const pos=[],col=[],idx=[],C=new T.Color(),n=rows[0].length;
+    rows.forEach((row,j)=>row.forEach(([x,y,z,c],i)=>{
+      C.set(c); pos.push(x,y,z); col.push(C.r,C.g,C.b);
+      if(!j || !round && i===n-1) return;
+      const p=(j-1)*n+i,q=(j-1)*n+(i+1)%n;
+      idx.push(p,p+n,q,q,p+n,q+n);
+    }));
+    const g=new T.BufferGeometry();
+    g.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+    g.setAttribute('color',new T.Float32BufferAttribute(col,3));
+    g.setIndex(idx); g.computeVertexNormals();
+    return g;
+  }
+  const elkTrunk=sheet(trunk.map(([z,y,w,h],j)=>Array.from({length:10},(_,i)=>{
+    const a=i*TAU/10,up=Math.cos(a);
+    return [Math.sin(a)*w,y+up*h,z,up<-.3?'#46362b':j>4?'#6d5441':'#5b4636'];
+  })),true);
+  // Moss hangs over the back like a coat of long hair: every second lock is
+  // long, and it reaches lowest at the hump and the rump.
+  const elkMoss=[-1,1].map(s=>sheet(Array.from({length:27},(_,i)=>{
+    const z=-1.4+i*.103, n=trunk.findIndex(r=>r[0]>z), [p,q]=[trunk[n-1],trunk[n]], k=(z-p[0])/(q[0]-p[0]);
+    const [,y,w,h]=p.map((v,m)=>v+(q[m]-v)*k), r=hash(i*7,s+3), waist=Math.exp(-(((z+.35)/.38)**2));
+    // Clumps of three or four locks share a length, so the hem climbs and falls.
+    const clump=hash(Math.floor((i+s)/3.4),s*4), side=(.62+.5*clump)*(1-.4*waist);
+    const drop=(i%2?.5:.12)*(1.1-.6*waist)*(.4+r)*(.6+.7*clump);
+    const at=(a,out,c)=>[s*(Math.sin(a)*w+out),y+Math.cos(a)*(h+out),z,['#3c5a41','#4d6a44','#55714a','#648054'][Math.floor(4*c)]];
+    const end=at(1.5*side,.1,0);
+    const row=[at(-.12,.05,r),at(.7*side,.08,hash(i,s+8)),at(1.25*side,.1,hash(i,s+6)),
+      [end[0]+s*.04,end[1]-drop,z+.08*(r-.5),i%2?'#86a067':'#4a4a35']];
+    return s>0?row:row.reverse();
+  })));
   const BODY = {
     rapu:join([[ball,'#aa4036',0,.52,0,.68,.38,.53],...eyes,
       ...[-1,1].flatMap(s=>[[ball,'#f77b47',s*.7,.6,.54,.24,.31,.38],
@@ -1102,8 +1138,17 @@ window.THREE_LIB.then(T => {
     susi: animal([[box, '#29324a', 0, 0.62, -0.05, 0.42, 0.42, 1.05], [box, '#46516a', 0, 0.78, 0.25, 0.5, 0.45, 0.5], [box, '#37405a', 0, 0.98, 0.68, 0.34, 0.32, 0.4], [box, '#3b4352', 0, 0.9, 0.95, 0.18, 0.16, 0.26], [cone, '#4a5464', -0.12, 1.24, 0.6, 0.08, 0.22, 0.08], [cone, '#4a5464', 0.12, 1.24, 0.6, 0.08, 0.22, 0.08], [box, '#9fe8ff', -0.1, 1.04, 0.89, 0.07, 0.06, 0.04], [box, '#9fe8ff', 0.1, 1.04, 0.89, 0.07, 0.06, 0.04], [cone, '#29324a', 0, 0.75, -0.8, 0.13, 0.7, 0.13, -1.9]],2,8,.81,.41),
     halla: join([[cone, '#21428e', 0, 0.75, 0, 0.42, 1.2, 0.42, Math.PI], [ball, '#3972be', 0, 1.45, 0, 0.32], [box, '#c6ffff', -0.11, 1.48, 0.28, 0.07, 0.11, 0.06], [box, '#c6ffff', 0.11, 1.48, 0.28, 0.07, 0.11, 0.06], [cone, '#18a3d8', 0, 1.9, 0, 0.13, 0.5, 0.13], [cone, '#18a3d8', 0.22, 1.8, 0, 0.1, 0.4, 0.1, 0, 0, -0.5], [cone, '#18a3d8', -0.22, 1.8, 0, 0.1, 0.4, 0.1, 0, 0, 0.5]]),
     kanto: join([[rod, '#6a5040', 0, 0.95, 0, 0.72, 1.4, 0.65], [rod, '#c9a877', 0, 1.67, 0, 0.62, 0.06, 0.56], [ball, '#5f7d4c', -0.4, 1.5, 0.3, 0.3, 0.2, 0.3], [box, '#ffcf5a', -0.24, 1.2, 0.62, 0.15, 0.13, 0.08], [box, '#ffcf5a', 0.24, 1.2, 0.62, 0.15, 0.13, 0.08], [box, '#2b1f18', 0, 0.85, 0.63, 0.5, 0.12, 0.08], [rod, '#5a4234', -0.85, 0.9, 0.15, 0.18, 1.1, 0.18, 0.3, 0, -0.4], [rod, '#5a4234', 0.85, 0.9, 0.15, 0.18, 1.1, 0.18, 0.3, 0, 0.4]]),
-    hirvi: animal([[rod, '#5b4636', 0, 2, -0.1, 0.75, 2.6, 0.7, Math.PI / 2], [ball, '#4d6a44', 0, 2.65, -0.4, 0.6, 0.25, 0.9], [ball, '#6d5441', 0, 2.2, 0.9, 0.85, 0.85, 0.7], [rod, '#5b4636', 0, 2.8, 1.35, 0.4, 1.3, 0.4, 0.6], [box, '#6d5441', 0, 3.3, 1.9, 0.5, 0.5, 1], [box, '#2b1f18', 0, 3.2, 2.4, 0.4, 0.34, 0.2], [box, '#8affc4', -0.26, 3.42, 1.95, 0.06, 0.14, 0.2], [box, '#8affc4', 0.26, 3.42, 1.95, 0.06, 0.14, 0.2],
-      ...[-1, 1].flatMap(s => [[rod, '#b79f7c', s * 0.75, 3.9, 1.5, 0.09, 1.5, 0.09, 0, 0, -s * 1], [rod, '#b79f7c', s * 1.35, 4.6, 1.5, 0.07, 1, 0.07, 0, 0, -s * 0.2], [rod, '#b79f7c', s * 0.95, 4.5, 1.6, 0.06, 0.9, 0.06, 0.3, 0, s * 0.1], [rod, '#b79f7c', s * 1.6, 4.3, 1.7, 0.06, 0.8, 0.06, 0.6, 0, -s * 0.9]])],3,16,2.38,1.01),
+    // The trunk first, then what follows the neck, then the moss on the back.
+    hirvi: animal([[elkTrunk,null,0,0,0],
+      [taper,'#5d4838',0,2.72,1.38,.5,1.25,.52,.72],[taper,'#6d5441',0,3.26,1.98,.27,.95,.3,1.78],[ball,'#6d5441',0,3.38,1.66,.35,.36,.42],
+      [ball,'#4a382c',0,3.13,2.28,.25,.22,.21],
+      [box,'#8affc4',-.29,3.42,1.86,.06,.14,.2],[box,'#8affc4',.29,3.42,1.86,.06,.14,.2],
+      ...[-1,1].map(s=>[cone,'#6d5441',s*.52,3.5,1.42,.13,.5,.08,0,0,-s*1.25]),
+      // The beard under the throat.
+      ...[[0,2.56,1.86,.95,.2],[-.16,2.68,1.68,.8,.17],[.17,2.6,1.62,1,.17]]
+        .map(([x,y,z,l,r],i)=>[cone,i%2?'#648054':'#4d6a44',x,y,z,r,l,r*.7,Math.PI,0,x*.5]),
+      ...[-1, 1].flatMap(s => [[rod, '#b79f7c', s * 0.75, 3.9, 1.5, 0.09, 1.5, 0.09, 0, 0, -s * 1], [rod, '#b79f7c', s * 1.35, 4.6, 1.5, 0.07, 1, 0.07, 0, 0, -s * 0.2], [rod, '#b79f7c', s * 0.95, 4.5, 1.6, 0.06, 0.9, 0.06, 0.3, 0, s * 0.1], [rod, '#b79f7c', s * 1.6, 4.3, 1.7, 0.06, 0.8, 0.06, 0.6, 0, -s * 0.9]]),...elkMoss.map(g=>[g,null,0,0,0]),
+      ...[-1,1].flatMap(s=>[[ball,'#5b4636',s*.4,1.8,-1,.25,.5,.42],[ball,'#6d5441',s*.46,1.85,.8,.27,.56,.38]])],1,20,2.38,1.01),
   };
   // The wings pivot about their shoulders independently of the breast.
   const wings={};
@@ -1753,7 +1798,9 @@ window.THREE_LIB.then(T => {
     const age=HERO.hit-h.swing;
     if(lastSwing!==h.swingId || lastCombo!==h.combo || age<lastAge || !sword.visible || Saga.kind(h.path)>=2 || h.swing<=0) samples.length=0;
     lastSwing=h.swingId; lastCombo=h.combo; lastAge=age;
-    if(sword.visible && Saga.kind(h.path)<2 && age>.015 && age<.2) {
+    if(!sword.visible || Saga.kind(h.path)>=2) return void(trail.visible=false);
+    if(age<.3) Touch.blade(viewGame,h,sword.localToWorld(V.set(0,1.14,0)));
+    if(age>.015 && age<.2) {
       const tip=sword.localToWorld(new T.Vector3(0,1.14,0));
       samples.push({tip,base:sword.localToWorld(new T.Vector3(0,.21,0)),t});
     }
@@ -1770,7 +1817,8 @@ window.THREE_LIB.then(T => {
     trail.material.opacity=.96*clamp((.26-age)/.09,0,1);
   }
   // Only the rendered body reacts. Never pause input, prediction or warning clocks.
-  const hot=lam({emissive:'#ffbc78',emissiveIntensity:.58});
+  // A lightened skin: eyes, moss and antlers can still be told apart.
+  const hot=lam({emissive:'#ffd9a8',emissiveIntensity:.1}); hot.color.setRGB(2.5,2.3,2);
   const glint=join(Array.from({length:8},(_,i)=>{
     const a=i*Math.PI/4, length=i%2?.44:1;
     return [cone,i%2?'#ffffff':'#ffe6d4',-Math.sin(a)*length*.5,Math.cos(a)*length*.5,0,.105,length,.075,0,0,a];
@@ -1781,24 +1829,27 @@ window.THREE_LIB.then(T => {
     const b=beasts.get(impact?.life), u=b?.userData;
     // A projectile may belong to another hero. Size by confirmed damage.
     const heavy=damage>=30, color=armour?'#bddfff':heavy?'#ff9331':'#fff1e4';
-    const force=armour?.68:heavy?1.35:1;
-    if(u && !u.fall && !armour) u.contact={age:0,force,...impactDirection(viewGame,lastShots,x,z,impact.cue,b.rotation.y)};
+    const remote=!!impact?.remote, force=(armour?.68:heavy?1.35:1)*(remote?.6:1);
+    const way=u && !u.fall && impactDirection(viewGame,lastShots,x,z,impact.cue,b.rotation.y);
+    if(way && !armour && !(remote && u.contact)) u.contact={age:0,force,...way};
     const flash=flashes.find(o=>!o.visible) || flashes[0];
     flash.visible=true;
-    flash.userData={age:0,force:armour?force:heavy?.89:.48};
+    flash.userData={age:0,force:armour?force:(heavy?.89:.48)*(remote?.7:1)};
     flash.position.set(b?.position.x??x,1.35,b?.position.z??z);
+    // On the side the blow came from, not inside the body.
+    if(way) { const r=u.radius*b.scale.x*(armour?.95:.6); flash.position.x-=way.dx*r; flash.position.z-=way.dz*r; }
     flash.material.color.set(color);
-    // The elk's chest hides a spark at wolf height. Put a glancing strike
-    // on the near side of the armour, clear of the lane on the ground.
-    if(armour) {
-      flash.material.color.setRGB(.52,1,1.9);
-      flash.position.z+=1.3;
-      flash.position.y+=1.2;
-      flash.position.addScaledVector(cam.getWorldDirection(V),-2);
-    }
-    burst(b?.position.x??x,1,b?.position.z??z,armour?3:heavy?7:3,color,force*3);
+    // Bark turns the blow away where it landed. The big body never hides that spark.
+    flash.material.depthTest=!armour; flash.renderOrder=armour?9:0;
+    if(armour) flash.material.color.setRGB(.52,1,1.9);
+    const from=armour?flash.position:b?.position;
+    burst(from?.x??x,1,from?.z??z,armour?3:heavy?7:3,color,force*3);
   }
+  G3D.touch=contact;
+  G3D.bodyAt=life=>{ const b=beasts.get(life); return b && {x:b.position.x,z:b.position.z}; };
+  const downed=new Set(); // An elk dies once.
   G3D.resetCombat=()=>{
+    downed.clear();
     lastShots=[];
     drawing++;
     samples.length=0;
@@ -1810,11 +1861,17 @@ window.THREE_LIB.then(T => {
   function finishBeasts(dt) {
     for(const [id,b] of beasts) {
       if(b.visible) continue;
-      const u=b.userData;
-      if(!u.fall || !fallPose(b,dt,ease,winter,hot,solid,beasts)) {
+      const u=b.userData, fall=u.fall, elk=fall?.kind==='hirvi';
+      if(elk && !fall.turned && fall.age-(fall.flight?.24:0)>=ELK.moss) {
+        fall.turned=true;
+        burst(fall.x,.7,fall.z,16,'#6f8a55',4);
+        burst(fall.x,.7,fall.z,18,'#f4f9ff',4);
+      }
+      if(!fall || !fallPose(b,dt,ease,winter,hot,solid,beasts)) {
         scene.remove(b); beasts.delete(id);
       }
     }
+    spirit.overgrow([...beasts.values()].map(b=>b.userData.fall).find(f=>f?.kind==='hirvi'));
     spirit.crumble([...beasts.values()].map(b=>b.userData.fall).filter(f=>f && spirit.breaks(f.kind)));
     for(const o of flashes) if(o.visible) {
       const c=o.userData;
@@ -1837,6 +1894,12 @@ window.THREE_LIB.then(T => {
     return b?.userData.fall?.kind==='hirvi'?{x:b.position.x,z:b.position.z}:null;
   };
   G3D.motion=()=>({
+    sparks:flashes.filter(o=>o.visible).map(o=>[...o.position.toArray(),o.scale.x]),
+    lit:[...beasts].filter(([,b])=>b.userData.body.material===hot).map(([id])=>id),
+    waves:rings.filter(o=>o.visible).map(o=>[o.scale.x,o.material.opacity]),
+    blade:sword.visible?[.21,1.14].map(y=>{sword.updateWorldMatrix(true,false);return sword.localToWorld(new T.Vector3(0,y,0)).toArray()}):null,
+    bodies:[...beasts].map(([id,b])=>[id,b.position.x,b.position.z,b.visible]),
+    arrowsAt:arrows.filter(o=>o.visible).map(o=>[o.position.x,o.position.z]),
     scale:aim.scale,lean:FightFrame.lean,ranks:ranks.info(),
     winter:winter.info(hero),hips:hero.userData.joints.body.position.y,
     animals:[...beasts.values()].map(({position,userData:u})=>({
@@ -1845,6 +1908,7 @@ window.THREE_LIB.then(T => {
         l.position.distanceTo(l.userData.rest.clone().applyMatrix4(u.body.matrix)),
         new T.Vector3(0,-1.6,0).applyMatrix4(l.matrix).distanceTo(
           new T.Vector3(l.userData.rest.x,0,-1))]),
+      hooves:u.legs.map(l=>(l.userData.knee||l).localToWorld(new T.Vector3(0,l.userData.knee?-.8:-1.6,0)).y),
       x:position.x,rise:u.body.position.y,head:u.neck?.rotation.x,
       front:u.legs[0]?.rotation.x,rear:u.legs[2]?.rotation.x})),
     charge:charging.visible?charging.scale.z:0,
@@ -1859,6 +1923,7 @@ window.THREE_LIB.then(T => {
     chimneys:smoke.count/6,plume:smoke.instanceMatrix.array[13],
     contacts:[...beasts].filter(([,b])=>b.userData.contact).map(([id])=>id),
     falling:[...beasts].filter(([,b])=>b.userData.fall).map(([id])=>id),
+    dying:[...beasts.values()].map(b=>b.userData.fall).filter(f=>f?.kind==='hirvi').map(f=>elkStages(f.age-(f.flight?.24:0),ease)),
     flash:flashes.some(o=>o.visible),broken:spirit.info(),rings:rings.filter(o=>o.visible).map(o=>[o.position.x,o.position.z,o.material.color.getHexString()]),
     frost:[...beasts.values()].filter(b=>b.userData.frost && !b.userData.fall).map(({userData:{frost:s}})=>[s.arms[0].rotation.x,s.ice.visible,s.skirt.rotation.y]),
     points:samples.length,arm:hero.userData.joints.armR.rotation.toArray().slice(0,3),
@@ -1867,9 +1932,11 @@ window.THREE_LIB.then(T => {
   const rings = pool(4, () => flat(new T.RingGeometry(0.82, 1, 36).rotateX(-Math.PI / 2), '#ffffff', 0.7));
   let nextBit = 0, shake = 0;
   function burst(x, y, z, n, color, v) { for (let i = 0; i < n; i++) { const k = nextBit++ % N, a = Math.random() * TAU, s = v * (0.4 + Math.random()); bit[k] = { color:new T.Color(color), x, y, z, vx: Math.cos(a) * s, vy: 1.5 + Math.random() * v, vz: Math.sin(a) * s, t: 0.6, r: 0.07 + Math.random() * 0.09 }; } }
-  function ring(x, z, r, color, own) { const o = rings.find(q => !q.visible) || rings[0]; o.visible = true; o.position.set(x, 0.09, z); o.userData = { t: 0.4, r, own }; o.material.color.set(color); }
+  // 'whole' stands at its full size from the start: the area the blow really covered.
+  function ring(x, z, r, color, own, whole) { const o = rings.find(q => !q.visible) || rings[0]; o.visible = true; o.position.set(x, 0.09, z); o.userData = { t: 0.4, r, own, whole }; o.material.color.set(color); }
   G3D.fx = ([k, x, z, a, extra, impact]) => {
-    if (k === 'hit') contact(x,z,a,extra,impact);
+    // A second amount from the same blow, or a touch already seen, starts nothing anew.
+    if (k === 'hit') { if(!Touch.told(impact)) contact(x,z,a,extra,impact); }
     else if (k === 'ouch') { burst(x, 1.1, z, 8, '#ff5a5a', 3); shake = 0.25; }
     else if(k==='flight') {
       const b=beasts.get(extra);
@@ -1883,14 +1950,15 @@ window.THREE_LIB.then(T => {
         b=beast({kind:a,life:extra,x,z});
         b.position.set(x,0,z);
       }
-      if(b?.userData.fall) return;
+      if(b?.userData.fall || a==='hirvi' && downed.has(extra)) return;
+      if(a==='hirvi' && extra!=null) downed.add(extra);
       if(b) {
         b.userData.contact=null;
         b.userData.fall={wolf:!!b.userData.neck,flight:impact,kind:a,age:0,x:impact?x:b.position.x,z:impact?z:b.position.z,a:b.facing?.yaw??b.rotation.y,scale:b.scale.x};
       }
-      if(!spirit.breaks(a)) burst(x,.5,z,a==='hirvi'?36:10,a==='hirvi'?'#b78052':'#7795bb',a==='hirvi'?6:3);
+      if(!spirit.breaks(a) && a!=='hirvi') burst(x,.5,z,10,'#7795bb',3);
     }
-    else if (k === 'slam') { ring(x, z, a, '#ffffff'); burst(x, 0.2, z, 10, '#e6eefb', 5); burst(x,.2,z,6,'#6e4d36',5); shake = 0.3; }
+    else if (k === 'slam') { ring(x, z, a, '#ffffff', false, true); burst(x, 0.2, z, 10, '#e6eefb', 5); burst(x,.2,z,6,'#6e4d36',5); shake = 0.3; }
     else if(k==='throw') spirit.threw(beasts,x,z);
     else if(k==='splinter') { burst(x,.95,z,4,'#ffffff',2); burst(x,.95,z,3,'#5b2bb0',2); }
     else if (k === 'blast') { ring(x, z, 1.9, '#ff9a3c'); burst(x, 0.8, z, 16, '#ff9a3c', 5); }
@@ -2294,7 +2362,7 @@ window.THREE_LIB.then(T => {
     let best = 18, at = null; for (const o of fires) { const d = Math.hypot(o.position.x - h.x, o.position.z - h.z); if (d < best) { best = d; at = o.position; } }
     if (light) { lamp.position.set(light.x, 1.4, light.z); lamp.intensity = 9; } else if (at) { lamp.position.set(at.x, 1.7, at.z); lamp.intensity = 9 + Math.sin(t * 11); } else lamp.intensity = 0;
     lamp.intensity*=warmth;
-    for (const o of rings) if (o.visible) { o.userData.t -= dt; if (o.userData.t <= 0) o.visible = false; else { if(o.userData.own) o.position.set(hero.position.x,.09,hero.position.z); const w = 1 - o.userData.t / 0.4; o.scale.setScalar(o.userData.r * (0.3 + 0.7 * w)); o.material.opacity = 0.7 * (1 - w); } }
+    for (const o of rings) if (o.visible) { o.userData.t -= dt; if (o.userData.t <= 0) o.visible = false; else { if(o.userData.own) o.position.set(hero.position.x,.09,hero.position.z); const w = 1 - o.userData.t / 0.4; o.scale.setScalar(o.userData.r * (o.userData.whole ? 1 : 0.3 + 0.7 * w)); o.material.opacity = 0.7 * (1 - w); } }
     bits.count=0;
     bit.forEach((b,i)=>{
       if(b.t<=0) return;

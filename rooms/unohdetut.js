@@ -1,22 +1,22 @@
 // One simulation per world. The private save key never appears in a snapshot.
-import '../games/unohdetut/v58/chapter1.js';
-import '../games/unohdetut/v58/chapters.js';
-import '../games/unohdetut/v58/chapter2.js';
-import '../games/unohdetut/v58/chapter3.js';
-import '../games/unohdetut/v58/chapter4.js';
-import '../games/unohdetut/v58/chapter5.js';
-import '../games/unohdetut/v58/chapter6.js';
-import '../games/unohdetut/v58/chapter7.js';
-import '../games/unohdetut/v58/chapter8.js';
-import '../games/unohdetut/v58/chapter9.js';
-import '../games/unohdetut/v58/chapter10.js';
-import "../games/unohdetut/v58/chapter11.js";
-import '../games/unohdetut/v58/chapter12.js';
-import '../games/unohdetut/v58/chapter13.js';
-import '../games/unohdetut/v58/world.js';
-import "../games/unohdetut/v58/land.js";
-import '../games/unohdetut/v58/path.js';
-import '../games/unohdetut/v58/foes.js';
+import '../games/unohdetut/v59/chapter1.js';
+import '../games/unohdetut/v59/chapters.js';
+import '../games/unohdetut/v59/chapter2.js';
+import '../games/unohdetut/v59/chapter3.js';
+import '../games/unohdetut/v59/chapter4.js';
+import '../games/unohdetut/v59/chapter5.js';
+import '../games/unohdetut/v59/chapter6.js';
+import '../games/unohdetut/v59/chapter7.js';
+import '../games/unohdetut/v59/chapter8.js';
+import '../games/unohdetut/v59/chapter9.js';
+import '../games/unohdetut/v59/chapter10.js';
+import "../games/unohdetut/v59/chapter11.js";
+import '../games/unohdetut/v59/chapter12.js';
+import '../games/unohdetut/v59/chapter13.js';
+import '../games/unohdetut/v59/world.js';
+import "../games/unohdetut/v59/land.js";
+import '../games/unohdetut/v59/path.js';
+import '../games/unohdetut/v59/foes.js';
 
 export class SharedWorld {
   constructor(storage, transaction=fn=>fn()) {
@@ -25,6 +25,7 @@ export class SharedWorld {
     this.players = new Map();
     this.places = Object.create(null);
     this.credit = new WeakMap();
+    this.hitters = new WeakMap();
     this.now = ()=>Date.now();
     this.clock = 0;
     this.serial = 0;
@@ -33,6 +34,14 @@ export class SharedWorld {
   // simulation clock (which stops when the last connection leaves).
   bossHome(a,f) {
     return [a.area,f.chapter,f.kind,f.x0,f.z0].join('/');
+  }
+  // The shooter alone learns which of their own blows an arrow belongs to. The
+  // others are told only that somebody else hit.
+  told(event,key) {
+    const impact=event[0]==='hit' && event[5];
+    if(!impact || this.hitters.get(impact)===key) return event;
+    const {cue,...rest}=impact;
+    return [...event.slice(0,5),{...rest,remote:true}];
   }
   waitingBoss(a,f) {
     if(!KIND[f.kind].boss) return false;
@@ -85,7 +94,11 @@ export class SharedWorld {
       area.lights=[];
       area.waves=[];
       area.life=f=>f.life??=('f'+(++this.serial));
-      area.impact=(f,cue)=>({id:++this.serial,life:area.life(f),cue});
+      area.impact=(f,cue,owner)=>{
+        const impact={id:++this.serial,life:area.life(f),cue};
+        this.hitters.set(impact,owner);
+        return impact;
+      };
       area.credit = (f, key, step, chapter, hunts) => {
         if (!this.credit.has(f)) this.credit.set(f, new Map());
 
@@ -988,7 +1001,7 @@ export class SharedWorld {
       const {g,h} = p;
       for(const event of a.fx) if(a.area!=='maa' || !Number.isFinite(event[1]) ||
         Math.hypot(event[1]-h.x,event[2]-h.z)<34 &&
-        (g.through>=Chapters.atlas.size || Land.chapter(Land.region(Math.floor(event[1]/CELL),Math.floor(event[2]/CELL)))<=g.through)) g.fx.push(event);
+        (g.through>=Chapters.atlas.size || Land.chapter(Land.region(Math.floor(event[1]/CELL),Math.floor(event[2]/CELL)))<=g.through)) g.fx.push(this.told(event,p.key));
       if(h.path.refund && !p.talk && !this.fighting(p)) this.change(p,()=>Saga.reset(h));
       if (p.paused || g.down) continue;
       g.drops = a.drops;

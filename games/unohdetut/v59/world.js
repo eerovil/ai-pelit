@@ -401,7 +401,7 @@ function hurtFoe(g, f, dmg, dx, dz, push, owner, step, cue, chapter, hunts, shot
   dmg = Math.round(dmg);
   if (owner && g.credit && dmg>0) g.credit(f,owner,step,chapter??g.chapter,hunts);
   if(f.hp<=0) return;
-  const contact=[f.x,f.z],impact=dmg>0 && g.impact?.(f,cue);
+  const contact=[f.x,f.z],impact=dmg>0 && g.impact?.(f,cue,owner);
   f.hp -= dmg; f.hurt = 0.18; f.awake = true;
   if(antler) (g.sharedFx||g.fx).push(['antler',...contact,null,null,impact?.id]);
   if (throwable(f)) {
@@ -473,12 +473,14 @@ function stepShots(g, dt) {
           for(const f of g.foes) if((f.hp>0 || f.kind==='nielu') && !s.pierced.has(f) && Land.permits(owner,f) &&
               Math.hypot(f.x-s.x,f.z-s.z)<KIND[f.kind].r+.25) {
             s.pierced.add(f);
+            g.touched?.(f,s);
             if(!g.predict) hurtFoe(g,f,s.dmg,s.dx,s.dz,.2,s.owner,s.step,s.cue,owner?.chapter,owner?.hunts,s.access);
           }
           continue;
         }
         const target=shotContact(g,owner,s);
         if (!target) continue;
+        g.touched?.(target,s);
         if(!g.predict && (s.fx===3 || s.fx===4)) {
           let left=s.fx===3?1:2;
           for(const f of g.foes) {
@@ -509,6 +511,7 @@ function stepShots(g, dt) {
       const near = fireNear(g,s);
       if (near || wall || s.t <= 0) {
         s.t = 0;
+        if (g.predict) for(const f of g.foes) if(f.hp>0 && Land.permits(owner,f) && Math.hypot(f.x-s.x,f.z-s.z)<KIND[f.kind].r+1.9) g.touched?.(f,s);
         if (g.predict || !Land.permits(owner,s)) continue;
         g.fx.push(['blast', s.x, s.z]);
         for (const f of g.foes) { const d = Math.hypot(f.x - s.x, f.z - s.z); if (Land.permits(owner,f) && d < KIND[f.kind].r + 1.9) hurtFoe(g, f, s.dmg, (f.x - s.x) / (d || 1), (f.z - s.z) / (d || 1), 0.8, s.owner, s.step,s.cue,owner?.chapter,owner?.hunts,s.access); }

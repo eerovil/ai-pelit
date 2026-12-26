@@ -646,7 +646,7 @@ const Satchel=(()=>{
         if(lastPreview!==i+1) queueMicrotask(()=>tree.lastElementChild.scrollIntoView({block:'nearest'}));
         lastPreview=i+1;
       }
-      note='Valitse taito nähdäksesi vaikutuksen.';
+      if(skill===null) note='Valitse taito nähdäksesi vaikutuksen.';
       if(b.special>=0 && !Saga.usable(b)) note=Saga.tree[b.special][0]+' vaatii aseen: '+Saga.weapons[Saga.tree[b.special][2]];
     } else if(tab===1) {
       function inspect(i) {

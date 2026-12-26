@@ -11,7 +11,7 @@ import pytest
 from conftest import ROOT, turn
 
 pytestmark = pytest.mark.alone
-URL = "games/unohdetut/v58/"
+URL = "games/unohdetut/v59/"
 KEY = "ai-pelit:unohdetut:"
 FINGER = """([t, id, x, y]) => document.getElementById('c').dispatchEvent(new PointerEvent(t,
   { pointerId: id, clientX: x, clientY: y, bubbles: true, pointerType: 'touch' }))"""
@@ -3509,7 +3509,7 @@ def test_elk_charge_and_fall_before_card(site, context):
       };
       receive();
       const card=$('card'), early=mode;
-      for(;frame<90 && card.hidden;frame++) {
+      for(;frame<130 && card.hidden;frame++) {
         if(frame===8) receive();
         IlpoScene.frame(.04); draw();
         if(!G3D.elkFall()) gone??=frame;
@@ -3732,9 +3732,11 @@ def test_v41_elk_numbers_and_fall(page):
       const falling=G3D.motion().falling;
       game.foes.push(newFoe('susi',f.x,f.z,3));
       G3D.draw(game,.04,780);
-      return [labels,msgT,falling,G3D.motion().falling];
+      const body=G3D.motion().bodies.find(b=>b[0]==='elk');
+      return [labels,msgT,falling,!!body?.[3]];
     }""")
     labels, message, falling, crowded = result
+    # The body itself is out of the wolf's way at once; only moss and snow are left (v59).
     assert not crowded, result
     assert message <= 0 and falling == ['elk'], result
     assert all(labels[str(n+11)]-labels[str(n)] >= 21 for n in (11,22,33)), result
@@ -5141,7 +5143,8 @@ def test_v53_stun_and_motion(page):
         if(G3D.motion().animals[0].hind.some(([gap])=>gap>.01))
           throw Error('detached leg during roll at '+i);
       }
-      for(let i=0;i<15;i++) draw();
+      for(let i=0;i<240 && G3D.elkFall();i++) draw();
+      if(G3D.elkFall()) throw Error('the body never goes');
       send([{...elk,life:53,st:'act',move:'charge',dx:0,dz:1}]);
       for(let i=0;i<24;i++) {
         draw();
@@ -5618,9 +5621,10 @@ def test_v54_first_danger_stands_out(page):
         return got;
       };
       const locked=()=>{const {x,z}=h();return {...elk,lane:{x:x+1,z:z+2,tree:{x:x+1,z:z+2}}}};
-      const cue=(name,want)=>{
+      // One of them at a time: the tree while the elk turns, the arrows once it is set.
+      const cue=(name,want,turning)=>{
         const got=cues();
-        if(got.target!==want || got.arrows!==want) throw Error(name+' '+JSON.stringify(got));
+        if(got.target!==(turning?want:undefined) || got.arrows!==(turning?undefined:want)) throw Error(name+' '+JSON.stringify(got));
         if(cx.globalAlpha!==1) throw Error('left faint');
       };
       fresh(-3,-5,locked(),[wolf(3,-3,.2)]); view(60); check('wolf, then charge',[-1,1,null]);
@@ -5628,6 +5632,10 @@ def test_v54_first_danger_stands_out(page):
       by(20).st='rest'; view(); cue('charge alone',1);
       fresh(-3,-5,{...locked(),t:.1},[wolf(3,-3,.7)]); view(60); check('charge, then wolf',[1,-1,null]);
       cue('charge first',1);
+      const real=elkPath; window.elkPath=()=>({length:20,tree:{x:h().x+1,z:h().z+2}});
+      fresh(-3,-5,elk,[wolf(3,-3,.2)]); view(60); cue('quiet tree',.5,true);
+      by(20).st='rest'; view(); cue('tree alone',1,true);
+      window.elkPath=real;
       fresh(-3,-5,elk,[wolf(3,-3,.2),wolf(4,2,.7)]); view(60);
       // The first one gives up: the next takes its place at once.
       by(20).st='rest'; view(); check('next',[-1,0,1]);
@@ -5752,6 +5760,8 @@ def test_v55_every_pond_has_a_closed_bank(page):
           const geo=new T.PlaneGeometry(1,1); geo.setAttribute('color',new T.Float32BufferAttribute(new Float32Array(12),3));
           const old=geo.index.count, unknown=ElkTrail.shore(T,geo,b,hash,new T.Color('#2f6d92'));
           if(unknown.size) bad.push(['unknown',key]);
+          // A bank's corner may be drawn by the block next to it.
+          for(const other of Land.around({x:(b.x0+Land.size/2)*CELL,z:(b.z0+Land.size/2)*CELL})) if(other!==key) ElkTrail.shore(T,geo,Land.get(other),hash,new T.Color('#2f6d92'));
           const p=geo.attributes.position,ix=geo.index,tris=[];
           for(let n=old;n<ix.count;n+=3) {
             const [a,b,c]=[0,1,2].map(k=>[p.getX(ix.getX(n+k)),p.getZ(ix.getX(n+k)),p.getY(ix.getX(n+k))]);
@@ -5792,7 +5802,7 @@ def test_v55_every_pond_has_a_closed_bank(page):
       return {blocks:blocks.size,sides,corners,seam,later,diagonals,bad:bad.slice(0,8),count:bad.length};
     }""")
     assert got["blocks"] >= 3 and got["sides"] > 40 and got["corners"] > 20, got
-    assert not got["count"], got
+    assert not got["count"], got["bad"]
     assert not page.errors
 
 
@@ -7493,3 +7503,566 @@ def test_v58_the_stage_sends_nothing_and_moves_nobody(site, context):
         own.close()
     assert [s[0] for s in seen] == [True, False]
     assert seen[0][1:] == seen[1][1:]
+
+
+
+
+# ---- v59 (#1004): the elk is handsome and a hit is felt ----
+# v58's own numbers for the hero, the stomp and the enemies of chapter 1.
+RULES58 = (
+    '[{"r":0.42,"speed":5,"hit":0.34,"reach":2.1,"dodge":0.3,"dodgeV":11,"dodgeCd":0.75,"words":3},'
+    '4.2,{"hp":720,"r":1.3,"v":3.2,"see":17,"xp":100,"dmg":26,"heavy":true,"boss":true},'
+    '{"hp":50,"r":0.5,"v":4.3,"see":10,"xp":10,"dmg":12},'
+    '{"hp":36,"r":0.45,"v":2.6,"see":12,"xp":12,"dmg":11},'
+    '{"hp":140,"r":0.85,"v":1.9,"see":8,"xp":25,"dmg":24,"heavy":true}]')
+SIZES59 = pytest.mark.parametrize("width,height", [(360,740),(360,640),(740,360)])
+DELAYS59 = pytest.mark.parametrize("delay", [0,80,200,-1])
+
+# One hero, one enemy that stands still, the real client and a world `delay` ms away.
+# `step` runs one picture and notes what it showed.
+HIT59 = r"""([kind,bow,gap,extra])=>{
+  const w=sim.place('maa'), h=game.heroes[0], P=player.h;
+  Object.assign(P,{x:mid(8),z:mid(-65),a:Math.PI/2,hp:9999,maxHp:9999,damage:20});
+  if(bow) { P.path.bag=[]; Saga.add(P.path,{slot:0,kind:2,chapter:1,power:1,rare:0}); Saga.act(player.g,P,'use0'); }
+  w.foes.length=0; w.spawns.clear();
+  const list=[[gap,0],...(extra||[])].map(([x,z])=>Object.assign(newFoe(kind,P.x+x,P.z+z,1),{hp:9999,maxHp:9999}));
+  const at=list.map(f=>[f.x,f.z]);
+  window.foe59=list[0]; window.hold59=true; window.words59=[];
+  const fillText=cx.fillText; cx.fillText=function(t,...a){ words59.push(String(t)); return fillText.call(this,t,...a); };
+  window.step59=(inp={},net=true)=>{
+    if(hold59) { w.foes.splice(0,w.foes.length,...list);
+      list.forEach((f,i)=>Object.assign(f,{x:at[i][0],z:at[i][1],awake:true,st:'rest',t:2,t0:2,resist:1,n:1})); }
+    P.hurt=1; words59.length=0;
+    if(net) network(); WorldLink.tick(inp,1/60); if(game.fx.length) happened();
+    WorldLink.draw(); G3D.draw(game,1/60,performance.now()); hud(1/60,true);
+    const m=G3D.motion();
+    return {sparks:m.sparks.length,contacts:m.contacts,lit:m.lit,blade:m.blade,arrows:m.arrowsAt,swing:h.swing,did:h.did,hero:[h.x,h.z],reach:HERO.reach,
+      nums:nums.map(n=>[n.s,n.life,+n.t.toFixed(3)]),hp:list.map(f=>9999-f.hp),
+      foes:game.foes.map(f=>[f.life,f.x,f.z,KIND[f.kind].r]),words:[...words59]};
+  };
+  for(let i=0;i<120;i++) step59();
+  nums=[];
+}"""
+
+
+def world59(site, context, delay, kind="susi", bow=False, gap=1.9, extra=None, size=None):
+    p = open_game(site, context, save(q=6), size, simulate=False)
+    delayed_world(p, delay)
+    p.click("#go")
+    p.wait_for_function("!!window.player")
+    p.evaluate(HIT59, [kind, bow, gap, extra])
+    return p
+
+
+def rises(rows, key):
+    """The pictures on which something starts to show."""
+    on = [bool(r[key]) for r in rows]
+    return [i for i, v in enumerate(on) if v and not (i and on[i - 1])]
+
+
+def first_touch(rows, bow):
+    """The first picture on which the blade is in the body, or the arrow has gone."""
+    if bow:
+        flew = [i for i, r in enumerate(rows) if r["arrows"]]
+        return flew[-1] + 1
+    for i, r in enumerate(rows):
+        # The first pictures draw the sword back over the shoulder: that is no cut yet.
+        if not r["blade"] or not 0 < r["swing"] <= .29 or not r["foes"]:
+            continue
+        # The sword reaches further than its drawn blade: follow the blade's line out to the real reach.
+        (ax, az), (_, _, tx), (_, _, tz) = r["hero"], (0, 0, r["blade"][1][0]), (0, 0, r["blade"][1][2])
+        far = r["reach"] / (math.hypot(tx - ax, tz - az) or 1)
+        bx, bz = ax + (tx - ax) * far, az + (tz - az) * far
+        _, x, z, radius = r["foes"][0]
+        k = max(0, min(1, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / ((bx - ax) ** 2 + (bz - az) ** 2 or 1)))
+        if math.hypot(ax + k * (bx - ax) - x, az + k * (bz - az) - z) < radius:
+            return i
+    raise AssertionError("the blade never reached the body")
+
+
+@DELAYS59
+@pytest.mark.parametrize("bow", [False, True])
+def test_v59_a_hit_shows_when_the_blade_or_the_arrow_arrives(site, context, delay, bow):
+    """C1, C2, C3: spark, light flash and flinch at the touch; the number is the world's, once."""
+    for kind in ("susi", "halla", "kanto", "hirvi"):
+        own = context.browser.new_context()
+        p = world59(site, own, delay, kind, bow, 6 if bow else 2.6 if kind == "hirvi" else 1.9)
+        rows = p.evaluate("()=>Array.from({length:110},(_,i)=>step59({hit:i<2,hitPress:i<2}))")
+        touch = first_touch(rows, bow)
+        assert rises(rows, "sparks") and abs(rises(rows, "sparks")[0] - touch) <= 2, (kind, touch, rises(rows, "sparks"))
+        assert len(rises(rows, "sparks")) == 1, (kind, "a second spark", rises(rows, "sparks"))
+        # The elk's bark takes the blow: a shield spark alone.
+        if kind != "hirvi":
+            assert abs(rises(rows, "lit")[0] - touch) <= 2 and abs(rises(rows, "contacts")[0] - touch) <= 2, kind
+        shown = {(s, life) for r in rows for s, life, _ in r["nums"]}
+        assert [s for s, _ in shown] == [str(rows[-1]["hp"][0])] and rows[-1]["hp"][0] > 0, (kind, shown)
+        assert not p.errors
+        own.close()
+
+
+@DELAYS59
+@pytest.mark.parametrize("weapon", ["fire","staff"])
+def test_v59_fire_and_staff_shots_burst_as_they_arrive(site, context, delay, weapon):
+    """The ball never vanishes and leaves the enemy untouched while the world answers."""
+    p = world59(site, context, delay, "susi", False, 5)
+    p.evaluate("""staff=>{
+      const P=player.h;
+      if(staff) { P.path.bag=[]; Saga.add(P.path,{slot:0,kind:3,chapter:1,power:1,rare:0}); Saga.act(player.g,P,'use0'); }
+      else { player.g.fire=true; P.word=3; P.path.special=-1; }
+      for(let i=0;i<120;i++) step59();
+      nums=[];
+    }""", weapon == "staff")
+    rows = p.evaluate("""staff=>Array.from({length:110},(_,i)=>{
+      const r=step59(staff?{hit:i<2,hitPress:i<2}:{cast:i<2});
+      return {...r,flying:game.shots.some(s=>s.local)};
+    })""", weapon == "staff")
+    flew = [i for i, r in enumerate(rows) if r["flying"]]
+    assert flew, "the shot never flew"
+    end = flew[-1] + 1 if delay else rises(rows, "sparks")[0]
+    for shown in ("sparks", "lit", "contacts"):
+        assert len(rises(rows, shown)) == 1 and abs(rises(rows, shown)[0] - end) <= 2, (shown, end, rises(rows, shown))
+    numbers = {(s, life) for r in rows for s, life, _ in r["nums"]}
+    assert [s for s, _ in numbers] == [str(rows[-1]["hp"][0])] and rows[-1]["hp"][0] > 0, numbers
+    assert not p.errors
+
+
+@pytest.mark.parametrize("delay", [80,200])
+def test_v59_a_touch_the_world_refuses_gives_no_number(site, context, delay):
+    """C4: the enemy had already left in the world. The spark goes out and nothing else happens."""
+    p = world59(site, context, delay)
+    rows = p.evaluate("""()=>{ const out=[]; hold59=false;
+      let gone=0;
+      for(let i=0;i<90;i++) { if(out.at(-1)?.sparks) gone=1; if(gone) Object.assign(foe59,{x:player.h.x+9,z:player.h.z+9,st:'rest',t:2}); out.push(step59({hit:i<2,hitPress:i<2})); }
+      return out; }""")
+    assert rises(rows, "sparks"), "the touch was seen on the phone"
+    lit = [i for i, r in enumerate(rows) if r["sparks"] or r["contacts"]]
+    assert lit[-1] - lit[0] <= 15 and not any(r["nums"] for r in rows) and rows[-1]["hp"] == [0]
+    assert not p.errors
+
+
+def test_v59_a_hit_nobody_saw_shows_whole_and_once(site, context):
+    """C5: the world counts a hit the phone saw no touch for."""
+    p = world59(site, context, 80, gap=7)
+    rows = p.evaluate("""()=>{ const out=[], f=foe59;
+      for(let i=0;i<60;i++) { if(i===5) { f.hp-=33; player.g.fx.push(['hit',f.x,f.z,33,0,{id:'x1',life:f.life,cue:'99.0'}]); } out.push(step59()); }
+      return out; }""")
+    starts = [rises(rows, k) for k in ("sparks", "lit", "contacts", "nums")]
+    assert all(len(s) == 1 and s == starts[0] for s in starts), starts
+    assert not p.errors
+
+
+@pytest.mark.parametrize("why", ["silent", "hidden"])
+def test_v59_no_sparks_without_the_world_and_no_burst_after(site, context, why):
+    """C6: after 350 ms without news nothing is guessed; nothing old comes out on return."""
+    p = world59(site, context, 80)
+    got = p.evaluate("""why=>{
+      if(why==='hidden') Object.defineProperty(document,'hidden',{get:()=>window.away59,configurable:true});
+      const now=performance.now, step=step59; let quiet=0; performance.now=()=>now()+quiet;
+      step59=(inp,net=true)=>{ if(!net) quiet+=1000/60; return step(inp,net); };
+      window.away59=true; for(let i=0;i<30;i++) step59({},false);
+      const gone=[],back=[];
+      for(let i=0;i<120;i++) gone.push(step59({hit:i%30<2,hitPress:i%30<2},false).sparks);
+      window.away59=false; for(let i=0;i<30;i++) step59();
+      for(let i=0;i<40;i++) back.push(step59().sparks);
+      return [gone.some(Boolean),back.some(Boolean)]; }""", why)
+    assert got == [False, False]
+    assert not p.errors
+
+
+@DELAYS59
+def test_v59_one_touch_for_each_enemy_and_swing(site, context, delay):
+    """C7: a held button and two enemies side by side: no enemy flinches more often than it is cut."""
+    p = world59(site, context, delay, "kanto", extra=[[1.6,1.1]])
+    got = p.evaluate("""()=>{ const cuts=[],starts={},was={}; let last=null,h=game.heroes[0];
+      for(let i=0;i<200;i++) { const r=step59({hit:i<150,hitPress:i===0,holding:true});
+        if(h.swing>0 && h.swingId!==last) { last=h.swingId; cuts.push(last); }
+        for(const [life] of r.foes) { const on=r.contacts.includes(life); if(on && !was[life]) starts[life]=(starts[life]||0)+1; was[life]=on; } }
+      return {cuts:cuts.length,starts:Object.values(starts)}; }""")
+    assert got["cuts"] >= 3 and len(got["starts"]) == 2, got
+    assert all(1 <= n <= got["cuts"] for n in got["starts"]), got
+    assert not p.errors
+
+
+@DELAYS59
+@pytest.mark.parametrize("special", [5,-1], ids=["piercing arrow","fire"])
+def test_v59_a_word_of_power_shows_each_hit_once(site, context, delay, special):
+    """C7: the arrow goes through both wolves, the fire stops at the first one."""
+    p = world59(site, context, delay, bow=True, gap=4, extra=[[6.5,0]])
+    got = p.evaluate("""special=>{ const b=player.h.path; b.skills[3]=b.skills[4]=b.skills[5]=1; b.special=special; player.g.fire=true; player.h.word=3; player.g.rev++;
+      for(let i=0;i<60;i++) step59(); nums=[];
+      const shown=new Map(), was={}, starts={};
+      for(let i=0;i<110;i++) { const r=step59({cast:i===0});
+        for(const [s,life] of r.nums) shown.set(life+s,[s,life]);
+        for(const [life] of r.foes) { const on=r.contacts.includes(life); if(on && !was[life]) starts[life]=(starts[life]||0)+1; was[life]=on; } }
+      const r=step59(); return {hp:r.hp,shown:[...shown.values()].map(v=>+v[0]),starts:Object.values(starts)}; }""", special)
+    hurt = [d for d in got["hp"] if d]
+    assert len(hurt) == (2 if special == 5 else 1), got
+    assert sorted(got["shown"]) == sorted(round(d) for d in hurt) and got["starts"] == [1]*len(hurt), got
+    assert not p.errors
+
+
+@pytest.mark.parametrize("bow", [False, True])
+def test_v59_a_friends_hit_is_seen_but_not_counted_as_mine(site, context, bow):
+    """C8: the friend's cue is the same as mine. A small reaction, no number, no more messages."""
+    p = world59(site, context, 80, "hirvi", gap=5)
+    got = p.evaluate("""([bow,own])=>{
+      const f=foe59, q=sim.join('friend',own,'Kaveri','haalari',27,undefined,true,true,player.g.through), F=q.h;
+      if(bow) { F.path.bag=[]; Saga.add(F.path,{slot:0,kind:2,chapter:1,power:1,rare:0}); Saga.act(q.g,F,'use0'); }
+      const near=()=>Object.assign(F,{x:f.x+(bow?5:2.4),z:f.z,a:-Math.PI/2,hp:99,maxHp:99,hurt:1});
+      near(); for(let i=0;i<60;i++) step59();
+      const before=messages, raw=[], on=ws.onmessage; ws.onmessage=e=>{raw.push(e.data);return on(e)};
+      const hp=f.hp, rows=[];
+      for(let i=0;i<90;i++) { near(); sim.command(q,{seq:(q.seq||0)+1,generation:q.g.generation,blocks:Land.around(F),tap:i<2,press:1,hit:i<2,a:F.a}); rows.push(step59()); }
+      return {rows,lost:hp-f.hp,sent:messages-before,leak:raw.some(t=>t.includes('friend')),
+        cues:raw.flatMap(t=>JSON.parse(t).fx).filter(e=>e[0]==='hit').map(e=>e[5]?.cue??null)}; }""", [bow, json.loads(save(q=6))])
+    assert got["lost"] > 0, "the friend hit the elk"
+    assert any(r["contacts"] or r["sparks"] for r in got["rows"]) and not any(r["nums"] for r in got["rows"])
+    assert not got["leak"] and all(c is None for c in got["cues"]), got["cues"]
+    assert not p.errors
+
+
+@pytest.mark.parametrize("delay", [0,200])
+def test_v59_a_restarted_world_leaves_no_old_touches(site, context, delay):
+    """C12: the enemies are numbered from one again."""
+    p = world59(site, context, delay)
+    got = p.evaluate("""()=>{ const shown=[];
+      for(let i=0;i<60;i++) step59({hit:i<2,hitPress:i<2});
+      player.g.generation++; nums=[]; const quiet=[];
+      for(let i=0;i<90;i++) quiet.push(step59().sparks);
+      for(let i=0;i<90;i++) shown.push(step59({hit:i<2,hitPress:i<2}));
+      return {quiet:quiet.some(Boolean),shown}; }""")
+    assert not got["quiet"]
+    assert len(rises(got["shown"], "sparks")) == 1 and len(rises(got["shown"], "nums")) == 1
+    assert not p.errors
+
+
+@SIZES59
+def test_v59_the_flash_keeps_the_elks_shape(page, width, height):
+    """C9: in the brightest picture the body still has its light and dark parts."""
+    fight54(page, width, height)
+    got = page.evaluate("""()=>{
+      fresh(0,-5); view(30);
+      const canvas=$('g'), gl=canvas.getContext('webgl2'), k=canvas.width/W;
+      const read=()=>{ view(1); const b=elkAt(), l=Math.max(0,b.x-b.w), r=Math.min(W,b.x+b.w), t=Math.max(0,b.y-b.h), d=Math.min(H,b.y+b.h);
+        const w=Math.round((r-l)*k),n=Math.round((d-t)*k),px=new Uint8Array(w*n*4);
+        gl.readPixels(Math.round(l*k),canvas.height-Math.round(d*k),w,n,gl.RGBA,gl.UNSIGNED_BYTE,px);
+        const v=[]; for(let i=0;i<px.length;i+=4) v.push(.3*px[i]+.59*px[i+1]+.11*px[i+2]);
+        const mean=v.reduce((a,b)=>a+b)/v.length; return [mean,Math.sqrt(v.reduce((a,b)=>a+(b-mean)**2,0)/v.length)]; };
+      const calm=read(), f=game.foes[0]; G3D.fx(['hit',f.x,f.z,20,0,{id:'q',life:f.life}]); const flash=read();
+      return {calm,flash,lit:G3D.motion().lit.length}; }""")
+    assert got["lit"] == 1 and got["flash"][0] > got["calm"][0] + 2, got
+    assert got["flash"][1] > .75 * got["calm"][1], got
+
+
+def test_v59_the_bark_sparks_where_the_blow_landed(page):
+    """C1, C2: on the side the hero or the arrow came from, not always at the face."""
+    fight54(page)
+    sides = page.evaluate("""()=>[[4,0],[-4,0],[0,4],[0,-4]].map(([x,z])=>{
+      fresh(x,z); view(60); const f=game.foes[0],h=game.heroes[0]; G3D.fx(['hit',f.x,f.z,5,true,{id:'b'+x+z,life:f.life}]);
+      const [sx,,sz]=G3D.motion().sparks[0], d=Math.hypot(h.x-f.x,h.z-f.z); view(60);
+      return ((sx-f.x)*(h.x-f.x)+(sz-f.z)*(h.z-f.z))/d; })""")
+    assert all(1 < s < 1.5 for s in sides), sides
+
+
+def test_v59_the_elks_sign_does_not_jump_to_the_edge(page):
+    """D1: something passing by for a few pictures leaves the sign, and so "Lyö nyt!", in place."""
+    fight54(page)
+    got = page.evaluate("""()=>{ fresh(0,-3,{st:'stun',t:2,t0:2}); view(60);
+      const icon=()=>{ const i=FightView.markers(game.heroes[0],game.foes[0]).icon; return i?i.pinned?'edge':'over':'none'; };
+      const was=icon(), shown=FightFrame.shown, t=game.t; let after;
+      FightFrame.shown=(x,y,w,h)=>w>0 && (w!==17 || h!==14) && w<27 || w>=27 && y<H/2 && x>W/4 && x<W*3/4 ? false : shown(x,y,w,h);
+      try { const brief=[]; for(let i=1;i<=6;i++) { game.t=t+i/60; brief.push(icon()); } game.t=t+.6; after=icon(); return {was,brief,after}; }
+      finally { FightFrame.shown=shown; } }""")
+    assert got["was"] == "over" and set(got["brief"]) == {"over"} and got["after"] != "over", got
+
+
+@SIZES59
+def test_v59_the_white_ring_is_as_large_as_the_red_area(page, width, height):
+    """C10, and the other rings still grow."""
+    fight54(page, width, height)
+    got = page.evaluate("""()=>{ fresh(30,30); view(3); const h=game.heroes[0], out={};
+      G3D.fx(['slam',h.x+2,h.z,STOMP]); view(1); out.slam=G3D.motion().waves[0]; view(6); out.later=G3D.motion().waves[0]; view(60);
+      G3D.fx(['level',h.x,h.z,2]); view(1); out.level=G3D.motion().waves[0]; out.want=STOMP; return out; }""")
+    assert abs(got["slam"][0] - got["want"]) < .05 and abs(got["later"][0] - got["want"]) < .05, got
+    assert got["later"][1] < got["slam"][1] and got["level"][0] < 1, got
+
+
+ELK59 = r"""async()=>{
+  const make=AiPelitAsut3d.figure; let own; AiPelitAsut3d.figure=(...a)=>own=make(...a); G3D.dress(null); AiPelitAsut3d.figure=make;
+  let top=own; view(2); while(top.parent) top=top.parent;
+  const f=game.foes[0]; let elk; top.traverse(o=>{ if(o.userData.neck && o.userData.legs && Math.hypot(o.position.x-f.x,o.position.z-f.z)<.6) elk=o; });
+  const g=elk.userData.body.geometry, p=g.attributes.position, c=g.attributes.color, back={}, moss=[];
+  for(let i=0;i<p.count;i++) { const z=Math.round(p.getZ(i)*4)/4; back[z]=Math.max(back[z]??-9,p.getY(i));
+    if(c.getY(i)>1.15*c.getX(i) && c.getY(i)>1.15*c.getZ(i)) moss.push([p.getX(i),p.getY(i),p.getZ(i)]); }
+  return {back,moss,of:p.count};
+}"""
+
+
+def test_v59_the_elk_has_shoulders_a_rump_and_hanging_moss(page):
+    """A1 in numbers: a hump over the forelegs, a dip in the back, and no flat green oval."""
+    fight54(page)
+    page.evaluate("fresh(0,-5)")
+    got = page.evaluate(ELK59)
+    back = {float(z): y for z, y in got["back"].items()}
+    hump = max(y for z, y in back.items() if .2 <= z <= 1.2)
+    dip = min(y for z, y in back.items() if -.8 <= z <= 0)
+    rump = max(y for z, y in back.items() if -1.8 <= z <= -.9)
+    assert hump > dip + .25 and rump > dip + .03, back
+    # The moss hangs to different depths along each flank.
+    for side in (-1, 1):
+        low = {}
+        for x, y, z in got["moss"]:
+            if x * side > .2:
+                low[round(z * 3)] = min(low.get(round(z * 3), 9), y)
+        assert len(low) >= 4 and max(low.values()) - min(low.values()) > .35, low
+
+
+@SIZES59
+def test_v59_the_elks_death_is_a_moment(page, width, height):
+    """B1, B5: forelegs, hind legs, it lies, then moss and snow. The picture alone decides nothing."""
+    fight54(page, width, height)
+    got = page.evaluate("""()=>{ fresh(0,-6); view(20); const f=game.foes[0], fell=['fell',f.x,f.z,'hirvi',f.life], rows=[]; let high=-9;
+      const at=()=>G3D.motion().dying?.[0]; game.foes=[]; G3D.fx(fell);
+      for(let i=0;i<400 && (i<2||at());i++) { view(1); if(at()) rows.push([i/60,at().front,at().hind,at().lie,at().moss,at().snow]); if(at()?.lie>.98 && at().moss<.02) high=Math.max(high,...G3D.motion().animals[0].hooves); }
+      G3D.fx(fell); view(2); const again=!!at();
+      // Another enemy walks into the body half way down.
+      fresh(0,-6,{life:8}); view(20); const g=game.foes[0]; game.foes=[]; G3D.fx(['fell',g.x,g.z,'hirvi',8]); view(30);
+      const before=at(); game.foes=[Object.assign(newFoe('susi',g.x,g.z,1),{life:77,awake:true})]; view(1); const met=at(); view(12); const soon=at();
+      let back=0,gone=false; for(let i=0;i<120;i++) { view(1); if(!at()) gone=true; else if(gone) back++; }
+      return {rows,high,again,before,met,soon,back,gone}; }""")
+    rows = got["rows"]
+    assert rows, "the elk's fall is not described"
+    half = [next(t for t, *v in rows if v[k] >= .5) for k in range(5)]
+    assert half == sorted(half) and half[1] - half[0] > .1, half
+    assert sum(1 for t, *v in rows if v[2] > .98 and v[3] < .02) / 60 >= .3, "it lies still for a while"
+    assert -1 < got["high"] < .9, "a leg sticks up from the lying elk"
+    assert 1.8 <= rows[-1][0] <= 3.5 and not got["again"], rows[-1]
+    assert got["met"] and got["soon"]["moss"] > got["before"]["moss"], got
+    assert got["gone"] and not got["back"], got
+
+
+def test_v59_the_hero_moves_and_is_rewarded_as_the_elk_falls(site, context):
+    """B2, B3: the prize lies there before any card, and nothing waits for the picture."""
+    p = world59(site, context, 80, "hirvi", gap=2.6)
+    got = p.evaluate("""()=>{ hold59=false; const f=foe59,w=sim.place('maa'); Object.assign(f,{hp:1,st:'stun',t:3,t0:3});
+      const lvl=[player.h.lvl,player.h.xp], q=player.g.q; let died=null,paid=null,moved=null,x0,card=null,seen=null;
+      for(let i=0;i<360;i++) {
+        const dead=!w.foes.includes(f); if(!dead) Object.assign(f,{st:'stun',t:3});
+        step59(dead?{mx:0,mz:1}:{hit:i%40<2,hitPress:i%40<2});
+        if(dead && died===null) { died=i; x0=player.h.z; }
+        if(paid===null && (player.h.xp!==lvl[1] || player.h.lvl!==lvl[0])) paid=i;
+        if(died!==null && moved===null && Math.abs(player.h.z-x0)>.05) moved=i;
+        if(seen===null && G3D.motion().dying?.length) seen=i;
+        if(card===null && (mode==='card' || !$('treasure').hidden)) card=i;
+      }
+      return {died,paid,moved,seen,card}; }""")
+    assert got["died"] is not None and got["paid"] <= got["died"] and got["moved"] - got["died"] <= 8, got
+    assert got["seen"] is not None and (got["card"] is None or got["card"] - got["seen"] >= 60), got
+    assert not p.errors
+
+
+# The table of the design: one instruction at a time. [state, the hero's place from the elk, words that show]
+LESSONS59 = [
+    ("charge open", (0,5), dict(st="wind", move="charge", t=.9, t0=1), {"Ohjaa kohti puuta"}),
+    ("charge locked", (0,5), dict(st="wind", move="charge", t=.2, t0=1), {"Väistä sivuun!"}),
+    ("charging", (0,5), dict(st="act", move="charge", t=.5, t0=1), set()),
+    ("stomp", (0,2), dict(st="wind", move="stomp", t=.6, t0=1), {"Väistä tömäys!"}),
+    ("stunned, near", (0,2.4), dict(st="stun", t=2, t0=2), {"Lyö nyt!"}),
+    ("stunned, far", (0,9), dict(st="stun", t=2, t0=2), set()),
+    ("resting", (0,5), dict(st="rest", t=1, t0=1), {"Houkuttele hirvi päin puuta"}),
+]
+ORDERS59 = {"Ohjaa kohti puuta","Väistä sivuun!","Väistä tömäys!","Lyö nyt!","Houkuttele hirvi päin puuta","Ryntäys","Väistä! Hirvi osuu puuhun – lyö!"}
+
+
+@SIZES59
+@pytest.mark.parametrize("name,place,elk,want", LESSONS59, ids=[l[0] for l in LESSONS59])
+def test_v59_one_instruction_at_a_time(page, width, height, name, place, elk, want):
+    """D1: one text, one kind of mark; the red area is always there."""
+    fight54(page, width, height)
+    got = page.evaluate("""([x,z,elk])=>{ fresh(-x,-z,elk); view(20); paint(2); say('Väistä! Hirvi osuu puuhun – lyö!',4,'steer'); view(1); paint(1);
+      return {...drawn(),red:G3D.motion().charge||G3D.motion().edged}; }""", [*place, elk])
+    words = {w for w in got["words"] if w in ORDERS59}
+    assert words == want, (name, words)
+    assert got["words"].count("◎") <= (1 if name == "charge open" else 0), got["words"]
+    if elk.get("move") == "charge":
+        assert got["red"], name
+
+
+POND59 = r"""async()=>{
+  const T=await THREE_LIB, hash=(x,z)=>{const v=Math.sin(x*12.9+z*78.2)*43758.5;return v-Math.floor(v)}, water=new T.Color('#2f6d92');
+  let corners=0,sharp=0,wet=0,astray=[],seen=new Set();
+  for(const [x,z] of [[20,-10],[5,-20],[5,-45],[5,-60],[30,-8]]) { put(mid(x),mid(z)); run(12);
+    for(const key of Land.around(game.heroes[0])) { const b=Land.get(key); if(b.missing || seen.has(key) || b.z0<-72) continue; seen.add(key);
+      const geo=new T.PlaneGeometry(1,1); geo.setAttribute('color',new T.Float32BufferAttribute(new Float32Array(12),3));
+      const old=geo.index.count; if(ElkTrail.shore(T,geo,b,hash,water).size) continue;
+      const p=geo.attributes.position,c=geo.attributes.color,ix=geo.index,tris=[];
+      for(let n=old;n<ix.count;n+=3) tris.push([0,1,2].map(k=>{const i=ix.getX(n+k);return [p.getX(i),p.getZ(i),p.getY(i),c.getX(i),c.getY(i),c.getZ(i)]}));
+      // The colour that lies on top at a point, and whether it is open water.
+      const top=(x,z)=>{ let best=null,y=-1; for(const t of tris) { const [a,b,d]=t, s=(b[0]-a[0])*(d[1]-a[1])-(d[0]-a[0])*(b[1]-a[1]); if(Math.abs(s)<1e-9) continue;
+        const u=((x-a[0])*(d[1]-a[1])-(d[0]-a[0])*(z-a[1]))/s, v=((b[0]-a[0])*(z-a[1])-(x-a[0])*(b[1]-a[1]))/s;
+        if(u<-1e-6||v<-1e-6||u+v>1+1e-6) continue; const h=a[2]+u*(b[2]-a[2])+v*(d[2]-a[2]); if(h>y) { y=h; best=[3,4,5].map(k=>a[k]+u*(b[k]-a[k])+v*(d[k]-a[k])); } } return best; };
+      const open=q=>!!q && q[0]<.35*q[2] && q[2]<.55, dry=(i,j)=>!'~?'.includes(Land.tile(i,j));
+      for(let i=b.x0;i<b.x0+Land.size;i++) for(let j=b.z0;j<b.z0+Land.size;j++) {
+        if(Land.tile(i,j)!=='~' || !['metsa','korpi'].includes(Land.region(i,j))) continue;
+        for(const [a,e] of [[1,1],[1,-1],[-1,1],[-1,-1]]) if(dry(i+a,j) && dry(i,j+e)) { corners++;
+          // .45 m in from both sides of an outer corner is bank once the corner is round.
+          if(open(top(mid(i)+a*(CELL/2-.45),mid(j)+e*(CELL/2-.45)))) sharp++; }
+        for(const u of [-.7,-.3,.1,.6]) for(const v of [-.65,-.2,.25,.7]) { const x=mid(i)+u*CELL,z=mid(j)+v*CELL;
+          if(!open(top(x,z))) continue; wet++; if(!solidAt(game,x,z)) astray.push([x,z]); }
+      } } }
+  return {corners,sharp,wet,astray:astray.slice(0,5),count:astray.length};
+}"""
+
+
+def test_v59_ponds_are_round_and_all_open_water_stops_the_hero(page):
+    """E1, E2."""
+    start(page)
+    page.evaluate(SETUP55)
+    got = page.evaluate(POND59)
+    assert got["corners"] > 20 and got["wet"] > 200, got
+    assert not got["count"], got
+    assert got["sharp"] == 0, got
+
+
+@SIZES59
+def test_v59_the_skill_page_uses_its_space(page, width, height):
+    """F1: larger boxes and words, nothing cut, no scrolling; the choice stays when the phone turns."""
+    page.set_viewport_size({"width": width, "height": height})
+    start(page)
+    page.evaluate("()=>{ window.HOLD=true; player.h.lvl=6; Saga.derive(player.h); WorldLink.receive(structuredClone(sim.snapshot(player))); hud(1/60,true); }")
+    page.tap("#points")
+    if page.get_by_role("button", name="Kaikki taidot").count():
+        page.get_by_role("button", name="Kaikki taidot").tap()
+    read = """()=>{ const main=document.querySelector('.skills'), j=$('journal'), box=main.getBoundingClientRect();
+      const all=[...main.querySelectorAll('button')], node=all.filter(b=>b.closest('.branch'));
+      return {n:node.length,font:Math.min(...node.map(b=>parseFloat(getComputedStyle(b).fontSize))),tall:Math.min(...node.map(b=>b.offsetHeight)),
+        scroll:[main.scrollHeight-main.clientHeight,j.scrollHeight-j.clientHeight,j.scrollWidth-j.clientWidth],
+        cut:all.filter(b=>b.scrollWidth>b.clientWidth+1||b.scrollHeight>b.clientHeight+1).map(b=>b.textContent),
+        used:Math.max(...all.map(b=>b.getBoundingClientRect().bottom))/innerHeight}; }"""
+    plain = page.evaluate(read)
+    page.tap("[data-act=skill0]")
+    chosen = page.evaluate(read)
+    print("skill page", width, height, plain, chosen)
+    for got in (plain, chosen):
+        assert got["n"] == 12 and got["font"] >= 14 and not got["cut"], got
+        assert max(got["scroll"]) <= 0, got
+    assert plain["used"] > .88, plain
+    page.set_viewport_size({"width": height, "height": width})
+    assert page.locator("[data-act=skill0][aria-pressed=true]").count() == 1
+
+
+@pytest.mark.parametrize("where", ["name", "lake"])
+def test_v59_the_next_task_is_told_once(page, where):
+    """G1: after the elk's name far from the village, and on the way to the lake."""
+    start(page)
+    page.evaluate(SETUP55)
+    got = page.evaluate("""async where=>{
+      await Chapters.load(2);
+      const texts=where==='name'?['Palaa Hiljalan pajalle.','Puhu Ilpolle pajalla']:['Seuraa jäätä koilliseen. Voit nyt ylittää järven.','Ylitä jää koilliseen'];
+      const world={sword:true,fire:true,open:true};
+      if(where==='name') {
+        put(mid(8),mid(-56),{save:world,step:Q.ILPO}); run(2);
+        const h=game.heroes[0]; h.path.elkName=true; h.path.danger=false;
+        // The elk has fallen: the card with its name comes, and is read to its end.
+        const send=(name,fx=[])=>{ const s=structuredClone(sim.snapshot(player)); Object.assign(s.hero,{x:h.x,z:h.z}); Object.assign(s.save,world); s.save.story={...s.save.story,chapter:1,step:Q.ILPO};
+          s.hero.path.elkName=name; s.hero.path.danger=false; WorldLink.receive({...s,generation:game.generation,age:0,foes:[],fx}); };
+        send(true); send(true); for(let i=0;i<20 && mode!=='card';i++) { IlpoScene.frame(.1); run(1); }
+        if(mode!=='card' || lines!==NAME_FOUND) throw Error('no card '+mode);
+        for(let i=0;i<9 && mode==='card';i++) { lineT=-1000; for(const type of ['pointerdown','pointerup']) $('card').dispatchEvent(new PointerEvent(type)); }
+        if(mode!=='play') throw Error('card stays');
+        send(false);
+      } else {
+        put(26,28,{save:world,step:Q.LOPPU}); run(2);
+        const s=structuredClone(sim.snapshot(player)); Object.assign(s.hero,{x:26,z:28}); s.hero.path.danger=false;
+        Object.assign(s.save.story,{chapter:2,step:0}); 
+        const g=player.g; Object.assign(g,{client:7,chapter:1,q:Q.LOPPU}); g.fx.length=0; heard(g,'ilpo');
+        if(g.chapter!==2) throw Error('Ilpo did not send us on');
+        Object.assign(s,{generation:game.generation,age:0,foes:[],fx:[...g.fx]});
+        WorldLink.receive(s); happened();
+      }
+      const rows=[]; for(let i=0;i<240;i++) { ageMessage(1/30); const w=drawn(1).words, page=[document.body.innerText];
+        const seen=texts.map(t=>[...w,...page].some(v=>v.includes(t))); rows.push(seen); }
+      return {both:rows.filter(r=>r[0]&&r[1]).length,first:rows.filter(r=>r[0]).length,second:rows.filter(r=>r[1]).length,none:rows.filter(r=>!r[0]&&!r[1]).length}; }""", where)
+    print("told", where, got)
+    assert got["both"] == 0 and got["second"] > 0, got
+
+
+@SIZES59
+def test_v59_burnt_brushwood_does_not_stand_round_the_hero(page, width, height):
+    """G2: from the first picture on which the way is open nothing upright is left to walk through."""
+    page.set_viewport_size({"width": width, "height": height})
+    start(page)
+    page.evaluate(SETUP55)
+    page.evaluate("resize()")
+    got = page.evaluate("""()=>{ const pass=Land.passes[0];
+      const make=AiPelitAsut3d.figure; let own; AiPelitAsut3d.figure=(...a)=>own=make(...a); G3D.dress(null); AiPelitAsut3d.figure=make;
+      const at=(open,fx=[])=>put((pass.x+1)*CELL,mid(pass.z)+3.3,{save:{sword:true,fire:true,open},step:open?Q.HIRVI:Q.RISUT,fx,same:open});
+      at(false); run(6); let top=own; while(top.parent) top=top.parent;
+      const twigs=()=>{ let tall=0; top.traverse(o=>{ if(!o.userData.pass || !o.visible) return; for(const w of o.children) for(const m of w.children||[]) if(m.visible) tall=Math.max(tall,m.scale.y); }); return tall; };
+      const before=twigs(); at(true,[['burn',(pass.x+1)*CELL,mid(pass.z)]]); G3D.fx(['burn',(pass.x+1)*CELL,mid(pass.z)]);
+      const rows=[]; for(let i=0;i<30;i++) { run(1,1/60); rows.push(+twigs().toFixed(2)); } return {before,rows}; }""")
+    assert got["before"] > .9, got
+    assert max(got["rows"]) <= .35, got
+    assert max(got["rows"][27:]) <= .02, got  # all of it has sunk before he can walk there
+
+
+def test_v59_the_fight_itself_is_v58s(page):
+    """A2, C11: what the world counts with has not changed."""
+    got = page.evaluate("JSON.stringify([HERO,STOMP,KIND.hirvi,KIND.susi,KIND.halla,KIND.kanto])")
+    assert got == RULES58
+
+
+# ---- Cases the design review added ----
+# Every number shown, with its last text, and every hit the world told this phone about.
+TOLD59 = r"""()=>{ window.shown59=new Map(); window.told59=[]; const on=ws.onmessage, twice=window.twice59;
+  ws.onmessage=e=>{ for(const x of JSON.parse(e.data).fx||[]) if(x[0]==='hit') told59.push([x[3],x[5]?.cue??null]); on(e); if(twice) on(e); };
+  const step=step59; window.step59=(...a)=>{ const r=step(...a); for(const n of nums) shown59.set(n,Number(n.s)); return r; }; }"""
+
+
+@DELAYS59
+def test_v59_two_players_with_the_same_cue(site, context, delay):
+    """C8: we both press for the first time and hit the same elk. Only my amount is a number here."""
+    p = world59(site, context, delay, "hirvi", gap=2.6)
+    p.evaluate(TOLD59)
+    got = p.evaluate("""own=>{ const f=foe59, q=sim.join('friend',own,'Kaveri','haalari',27,undefined,true,true,player.g.through), F=q.h;
+      F.path.bag=[]; Saga.add(F.path,{slot:0,kind:2,chapter:1,power:1,rare:0}); Saga.act(q.g,F,'use0'); F.damage=7;
+      const press=(player.h.press||0)+1; let mine=0;
+      for(let i=0;i<120;i++) { Object.assign(F,{x:f.x+5,z:f.z,a:-Math.PI/2,hp:99,maxHp:99,hurt:1});
+        sim.command(q,{seq:(q.seq||0)+1,generation:q.g.generation,blocks:Land.around(F),tap:i<2,press,hit:i<2,a:F.a}); step59({hit:i<2,hitPress:i<2}); }
+      return {shown:[...shown59.values()],told:told59,lost:9999-f.hp}; }""", json.loads(save(q=6)))
+    mine = [d for d, cue in got["told"] if cue is not None]
+    assert len(mine) == 1 and got["lost"] > mine[0], got
+    assert got["shown"] == mine, got
+    assert not p.errors
+
+
+@pytest.mark.parametrize("twice", [False, True])
+def test_v59_numbers_add_up_over_a_whole_combo(site, context, twice):
+    """C7: the third blow may count twice; the same news delivered twice shows nothing new."""
+    p = world59(site, context, 80)
+    p.evaluate("twice=>{window.twice59=twice}", twice)
+    p.evaluate(TOLD59)
+    got = p.evaluate("""()=>{ const rows=[], swings=new Set();
+      for(let i=0;i<200;i++) { const r=step59({hit:i<130,hitPress:i<2}); if(r.swing>0) swings.add(player.h.swingId); rows.push(r.contacts.length?1:0); }
+      return {sum:[...shown59.values()].reduce((a,b)=>a+b,0),lost:9999-foe59.hp,swings:swings.size,starts:rows.filter((v,i)=>v&&!rows[i-1]).length}; }""")
+    assert got["lost"] > 0 and got["sum"] == got["lost"], got
+    assert 3 <= got["swings"] and got["starts"] <= got["swings"], got
+    assert not p.errors
+
+
+def test_v59_a_body_nobody_saw_fall_is_not_shown(site, context):
+    """B4: whoever comes late sees no dying elk."""
+    p = world59(site, context, 80, "hirvi", gap=6)
+    got = p.evaluate("""()=>{ const w=sim.place('maa'); hold59=false; w.foes.splice(0); const out=[];
+      for(let i=0;i<120;i++) { step59(); out.push((G3D.motion().dying||[]).length); } return out; }""")
+    assert not any(got) and not p.errors
+
+
+def test_v59_a_wolf_about_to_bite_comes_before_the_lesson(page):
+    """D1: another attacker's danger wins over 'Lyö nyt!'."""
+    fight54(page, 360, 640)
+    got = page.evaluate("""()=>{ fresh(0,-2.4,{st:'stun',t:2,t0:2}); view(5); const h=game.heroes[0];
+      const words=()=>{ paint(1); return drawn().words; }, before=words();
+      game.foes.push(Object.assign(newFoe('susi',h.x+1.2,h.z,1),{life:77,awake:true,st:'wind',t:.3,t0:.45,lane:{a:-Math.PI/2}})); view(1);
+      return {before,after:words()}; }""")
+    assert "Lyö nyt!" in got["before"] and "Lyö nyt!" not in got["after"], got
