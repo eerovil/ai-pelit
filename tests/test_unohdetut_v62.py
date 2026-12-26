@@ -4478,12 +4478,12 @@ def test_v47_every_step_and_print_has_clearance(page):
       for(const path of ElkTrail.routes) {
         for(const s of path) for(let d=0;d<=s.len;d+=.05)
           clear(s.x+s.dx*d,s.z+s.dz*d,HERO.r);
+        // Since v62 the steps are even, and go on over the hard crust as scratches (#1014).
         const first=path[0];
         const near=ElkTrail.prints.filter(([x,z])=>Math.hypot(x-first.x,z-first.z)<11);
-        if(near.length<4 || near[0][2]<=1 || near[1][1]-near[2][1]<5) throw Error('ice gap');
+        if(near.length<6 || !near.some(([x,z])=>ElkTrail.crust(x,z))) throw Error('ice gap');
       }
       for(const [x,z,size,a] of ElkTrail.prints) {
-        if(ElkTrail.crust(x,z)) throw Error('hoof on ice');
         for(const side of [-1,1]) for(const d of [-.32,0,.32]) {
           const u=side*.19*size,v=d*size;
           clear(x+u*Math.cos(a)+v*Math.sin(a),z-u*Math.sin(a)+v*Math.cos(a),.18*size);

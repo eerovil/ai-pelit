@@ -44,8 +44,8 @@ window.THREE_LIB.then(T => {
     tuonela:{fog:'#201336',sky:'#dcf5ff',low:'#996899',sun:'#ffe2ae',s:1.55,h:1.4,snow:'#508187',path:'#c09a79'},
     pohjola:{fog:'#151638',sky:'#b6caff',low:'#9276ac',sun:'#d3eaff',s:1.55,h:1.45,snow:'#60749b',path:'#b1919e'},
     kyla: { fog: '#c3d0e2', sky: '#f4f7ff', low: '#aab6cc', sun: '#ffe9cf', s: 1.9, h: 1.7, snow: '#dfe8f4', path: '#a08a6e' },
-    metsa: { fog: '#8fa6c2', sky: '#d6e4fb', low: '#8297b2', sun: '#eef2ff', s: 1.7, h: 1.6, snow: '#d3dfed', path: '#868492' },
-    korpi: { fog: '#4a5470', sky: '#c3cbe6', low: '#6a7690', sun: '#dfe0ff', s: 1.5, h: 1.45, snow: '#a9b6c6', path: '#767e91' },
+    metsa: { fog: '#8fa6c2', sky: '#d6e4fb', low: '#8297b2', sun: '#eef2ff', s: 1.7, h: 1.6, snow: '#d9e4f1', path: '#707f9b' },
+    korpi: { fog: '#4a5470', sky: '#c3cbe6', low: '#6a7690', sun: '#dfe0ff', s: 1.5, h: 1.45, snow: '#aebccf', path: '#66738f' },
   };
 
   const terrainLooks={3:LOOK.pohjola,4:LOOK.tuonela,5:LOOK.sampo,6:LOOK.salt,7:LOOK.gold,8:LOOK.lid,9:LOOK.dusk,10:LOOK.moon,11:LOOK.lake,12:LOOK.dawn,13:LOOK.lehto};
@@ -108,7 +108,7 @@ window.THREE_LIB.then(T => {
   DECOR.all = Object.values(DECOR).flat();
   // Staggered boot prints in packed snow.
   GEO.prints=join(Array.from({length:4},(_,i)=>
-    [peb,'#a9b5c5',i%2?.15:-.15,.016,i*.58-.87,.128,.038,.236,0,i%2?.21:-.21]));
+    [peb,'#55637f',i%2?.15:-.15,.016,i*.58-.87,.128,.038,.236,0,i%2?.21:-.21]));
   const flame = join([[cone, '#ffb13b', 0, 0.6, 0, 0.36, 1.1, 0.36], [cone, '#fff0a0', 0, 0.45, 0, 0.2, 0.7, 0.2]]);
   const DULL='#8b8f99', GLOW=new T.Color('#ffb648');
   const fireMat = new T.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
@@ -399,8 +399,8 @@ window.THREE_LIB.then(T => {
       C.copy(snow).lerp(path,trailMix).lerp(palette?.pond?pond:ice, b / 4).lerp(moss, t / 4 * 0.45).multiplyScalar(0.93 + n * 0.09);
       if(palette?.woodland && !a && !b) {
         const bank=Math.sin(.69*x+.29*z+Math.sin(z*.53))+.68*Math.sin(z*.77-x*.32);
-        C.lerp(ice,.19*ease((bank+.6)*.52));
-        if(z<-22 && z>-40) C.lerp(moss,.38*ease(-bank-.1));
+        C.lerp(ice,.06*ease((bank+.6)*.52));
+        if(z<-22 && z>-40) C.lerp(moss,.12*ease(-bank-.1));
       }
       if(palette?.grove) C.multiplyScalar(.94+.12*Math.sin(z*.39+x*.52)+.1*Math.sin(z*.21-x*.44));
       if(frozen) {
