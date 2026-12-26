@@ -250,11 +250,13 @@ def redirects(catalog: dict) -> str:
     (`?huone=`) goes along. 302, because the newest moves on with each version.
 
     Pages drops every line past the 2000th without a word, so the ones in use come first: removed
-    games, then `/v<N>/`, the only form the site itself writes. The two others get what is left."""
+    games, then `/v<N>/`, the only form the site itself writes. The two others get what is left.
+    The lines with a `*` go last: Pages counts every line after the first of them, with a `*` or
+    not, towards those 100 (v58's first deploy lost nearly every old link that way, #1002)."""
     lines = ["# Written by scripts/build.py: each game's older versions go to its newest (#346)."]
     # A removed game's every address goes to the shelf (#469): a link or a home-screen shortcut.
-    for slug in catalog.get("removed", []):
-        lines += [f"/games/{slug} / 302", f"/games/{slug}/* / 302"]
+    removed = catalog.get("removed", [])
+    lines += [f"/games/{slug} / 302" for slug in removed]
     pages, spare = [], []
     for g in sorted(catalog["games"], key=lambda g: g["slug"]):
         last = g["versions"][-1]["n"]
@@ -267,7 +269,8 @@ def redirects(catalog: dict) -> str:
             spare.append((last - n, f"{at} {to} 302", f"{at}/index.html {to} 302"))
     spare.sort()  # the most recent versions first
     lines += pages + [a for _, a, _ in spare] + [b for _, _, b in spare]
-    return "\n".join(lines[:1 + REDIRECT_LIMIT]) + "\n"
+    lines = lines[:1 + REDIRECT_LIMIT] + [f"/games/{slug}/* / 302" for slug in removed]
+    return "\n".join(lines) + "\n"
 
 
 def build(games_dir: Path, public_dir: Path, out_dir: Path, removed=REMOVED) -> dict:
