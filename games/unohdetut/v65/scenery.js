@@ -384,18 +384,20 @@ function Woods(T, GEO, join, {box,ball,cone,rod,peb}, hash) {
   // The footprints of a block, and of its hare, with the animal itself. One drawn shape as before.
   // The underside of a print is in the snow, so leaving it out changes nothing in the picture.
   function tracks(spots,wildlife) {
-    if(!spots.prints?.length) return null;
+    if(!spots.prints) return null;
     if(!sole) {
       const at=GEO.prints.attributes,keep=[];
       for(let i=0;i<at.position.count;i+=3) if(at.normal.getY(i)>0) keep.push(i,i+1,i+2);
       sole=new T.BufferGeometry();
       for(const k of ['position','normal','color']) sole.setAttribute(k,new T.Float32BufferAttribute(keep.flatMap(i=>[at[k].getX(i),at[k].getY(i),at[k].getZ(i)]),3));
     }
-    const box=new T.Box3(), parts=spots.prints.map(([x,z,s,a])=>{
+    const box=new T.Box3();
+    for(const [x,z] of spots.prints.path||[]) box.expandByPoint(new T.Vector3(x-1,0,z-1)).expandByPoint(new T.Vector3(x+1,.06,z+1));
+    const parts=spots.prints.map(([x,z,s,a])=>{
       box.expandByPoint(new T.Vector3(x-s,0,z-s)).expandByPoint(new T.Vector3(x+s,.06,z+s)); return [sole,'',x,0,z,s,s,s,0,a]; });
     delete spots.prints;
     const animal=wildlife.plan(spots,box,k=>top(GEO[k]));
-    if(!animal) return {geo:join(parts),boxes:[box]};
+    if(!animal) return parts.length?{geo:join(parts),boxes:[box]}:null;
     parts.push(...animal.prints.map(p=>[wildlife.flat,'#9fb1d2',...p]),...wildlife.parts(animal));
     const geo=join(parts);
     animal.from=geo.attributes.position.count-wildlife.parts(animal).reduce((n,[g])=>n+g.attributes.position.count,0);
