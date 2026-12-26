@@ -1,7 +1,7 @@
 """Unohdetut v62 (#1014): the small faults. Talk button, task line, talk start, trip home, melting ice."""
 import pytest
 
-from tests.test_unohdetut_v64 import HEDGE64, SETUP55, STAGE58, delayed_world, open_game, page, save, start  # noqa: F401
+from tests.test_unohdetut_v65 import HEDGE64, SETUP55, STAGE58, delayed_world, open_game, page, save, start  # noqa: F401
 
 pytestmark = [pytest.mark.alone, pytest.mark.games('unohdetut')]
 

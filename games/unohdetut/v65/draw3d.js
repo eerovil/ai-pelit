@@ -114,7 +114,7 @@ window.THREE_LIB.then(T => {
   const wild=Woods(T,GEO,join,{box,ball,cone,rod,peb},hash), wildlife=Wildlife(T,join,peb,hash);
   DECOR.all.push('prints',...wild.small);
   const chunks=new Map(), readyAtFire=new Map();
-  let builds=0;
+  let builds=0, wooded=0;
   function dispose(group) {
     scene.remove(group);
     group.traverse(o=>{
@@ -182,9 +182,17 @@ window.THREE_LIB.then(T => {
       L={fog:blend('fog','#ffdda4'),sky:blend('sky','#fff3cd'),low:blend('low','#ff9860'),
         sun:blend('sun','#fff9da'),s:.75+k*1.65,h:.9+k};
     }
-    scene.background.lerp(new T.Color(L.fog),.05); scene.fog.color.copy(scene.background);
-    sky.color.lerp(new T.Color(L.sky),.05); sky.groundColor.lerp(new T.Color(L.low),.05);
-    sky.intensity+=(L.h-sky.intensity)*.05; sun.color.lerp(new T.Color(L.sun),.05); sun.intensity+=(L.s-sun.intensity)*.05;
+    let k=.05;
+    // Between the forest and the bog the evening falls with the walk itself, over 30 m. The same
+    // place always has the same light, once the light of the land before has faded.
+    if(outdoor && (L===LOOK.metsa || L===LOOK.korpi)) {
+      if(++wooded>90) k=1;
+      const far=ease((15-h.z-33*CELL)/30), a=LOOK.metsa, b=LOOK.korpi;
+      L=Object.fromEntries(['fog','sky','low','sun','s','h'].map(n=>[n,typeof a[n]==='number'?a[n]+(b[n]-a[n])*far:new T.Color(a[n]).lerp(new T.Color(b[n]),far)]));
+    } else wooded=0;
+    scene.background.lerp(new T.Color(L.fog),k); scene.fog.color.copy(scene.background);
+    sky.color.lerp(new T.Color(L.sky),k); sky.groundColor.lerp(new T.Color(L.low),k);
+    sky.intensity+=(L.h-sky.intensity)*k; sun.color.lerp(new T.Color(L.sun),k); sun.intensity+=(L.s-sun.intensity)*k;
   }
   G3D.prepare=g=>scenery(g,g.heroes[0],true);
   // Where no real shadows fall, the snow itself is darker round the foot of whatever stands on it.
@@ -408,7 +416,7 @@ window.THREE_LIB.then(T => {
         path.copy(woods[0].path).lerp(woods[1].path,bog);
       }
       const packed=palette?.forest || palette?.village || seam;
-      if((packed || palette?.woodland) && !b && !frozen) a=winter.packedSnow(x,z,wx,wz,n,tiles,stride,x0,z0);
+      if((packed || palette?.woodland || id==='kyla') && !b && !frozen) a=winter.packedSnow(x,z,wx,wz,n);
       const trailMix=seam && !b && !frozen ?
         (1-bog)*a/4*(.84+.13*(n-.5))+bog*a/4*(.79+.08*n) :
         // The village a new hero sees before the world answers looks the same after it.
@@ -436,6 +444,12 @@ window.THREE_LIB.then(T => {
       for(let j=0;j<3;j++) soft[i*3+j]=col[i*3+j]*(1-SOFT[j]*dark);
       if(palette?.flat || palette?.woodland) continue;
       if (!b && !a) p.setY(i, (n - 0.5) * 0.16);
+    }
+    // Split each square along its two likest corners, or a slanting edge of a path is a saw.
+    const far=(i,j)=>Math.abs(col[i*3]-col[j*3])+Math.abs(col[i*3+1]-col[j*3+1]), f=geo.index.array;
+    for(let i=0;i<f.length;i+=6) {
+      const a=f[i],b=f[i+1],c=f[i+4],d=f[i+5];
+      if(far(a,c)<far(b,d)) f.set([a,b,c,a,c,d],i);
     }
     geo.setAttribute('color', new T.BufferAttribute(col, 3)); geo.computeVertexNormals();
     if(block && z0>=-72) place.userData.unknown=[...ElkTrail.shore(T,geo,block,hash,pond)];
@@ -1908,6 +1922,22 @@ window.THREE_LIB.then(T => {
   }));
   const flashes=pool(6,()=>new T.Mesh(glint,new T.MeshBasicMaterial({toneMapped:false,vertexColors:true})));
   let lastShots=[];
+  // The corner of the drawn skin nearest to the blade's last sweep, a little towards the eye.
+  // Never the antlers round or behind the hero.
+  function bladeOn(b) {
+    const sweep=samples.slice(-4).flatMap(({tip,base})=>[.5,.75,1].map(k=>base.clone().lerp(tip,k)));
+    let best=Infinity;
+    const at=new T.Vector3(), p=new T.Vector3(), away=Math.hypot(hero.position.x-b.position.x,hero.position.z-b.position.z)-.6;
+    b.updateWorldMatrix(true,true);
+    if(sweep.length) b.userData.body.traverseVisible(o=>{
+      const corners=o.isMesh && o.geometry.attributes.position;
+      if(corners) for(let i=0;i<corners.count;i++) {
+        p.fromBufferAttribute(corners,i).applyMatrix4(o.matrixWorld);
+        if(Math.hypot(p.x-b.position.x,p.z-b.position.z)<Math.max(away,1)) for(const s of sweep) { const d=p.distanceToSquared(s); if(d<best) { best=d; at.copy(p); } }
+      }
+    });
+    return best<Infinity && at.add(p.copy(cam.position).sub(at).setLength(.25));
+  }
   function contact(x,z,damage,armour,impact) {
     const b=beasts.get(impact?.life), u=b?.userData;
     // A projectile may belong to another hero. Size by confirmed damage.
@@ -1919,14 +1949,17 @@ window.THREE_LIB.then(T => {
     flash.visible=true;
     flash.userData={age:0,force:armour?force:(heavy?.89:.48)*(remote?.7:1)};
     flash.position.set(b?.position.x??x,1.35,b?.position.z??z);
-    // On the side the blow came from, not inside the body.
-    if(way) { const r=u.radius*b.scale.x*(armour?.95:.6); flash.position.x-=way.dx*r; flash.position.z-=way.dz*r; }
+    // On a big animal the sword shows exactly where it met the skin. Else on the side the
+    // blow came from, not inside the body.
+    const met=way && !remote && u.radius>1 && impact.cue && impact.cue===viewGame.heroes[0].swingId && bladeOn(b);
+    if(met) flash.position.copy(met);
+    else if(way) { const r=u.radius*b.scale.x*(armour?.95:.6); flash.position.x-=way.dx*r; flash.position.z-=way.dz*r; }
     flash.material.color.set(color);
     // Bark turns the blow away where it landed. The big body never hides that spark.
     flash.material.depthTest=!armour; flash.renderOrder=armour?9:0;
     if(armour) flash.material.color.setRGB(.52,1,1.9);
     const from=armour?flash.position:b?.position;
-    burst(from?.x??x,1,from?.z??z,armour?3:heavy?7:3,color,force*3);
+    burst((met||from)?.x??x,met?met.y:1,(met||from)?.z??z,armour?3:heavy?7:3,color,force*3);
   }
   G3D.touch=contact;
   G3D.bodyAt=life=>{ const b=beasts.get(life); return b && {x:b.position.x,z:b.position.z}; };
@@ -1984,7 +2017,7 @@ window.THREE_LIB.then(T => {
     bodies:[...beasts].map(([id,b])=>[id,b.position.x,b.position.z,b.visible]),
     arrowsAt:arrows.filter(o=>o.visible).map(o=>[o.position.x,o.position.z]),
     scale:aim.scale,lean:FightFrame.lean,ranks:ranks.info(),
-    winter:winter.info(hero),hips:hero.userData.joints.body.position.y,
+    winter:winter.info(hero),walks:winter.trodden,hips:hero.userData.joints.body.position.y,
     animals:[...beasts.values()].map(({position,userData:u})=>({
       knee:u.legs[0]?.userData.knee?.rotation.x,nose:u.nose,land:u.land,
       hind:u.legs[2]?.userData.rest && u.legs.slice(2).map(l=>[

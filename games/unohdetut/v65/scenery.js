@@ -124,9 +124,11 @@ function Woods(T, GEO, join, {box,ball,cone,rod,peb}, hash) {
   function house(h) {
     const forge=h.id==='paja', top=forge?'#dfe8f3':h.roof, board='#3b2b2c';
     const parts=[[box,h.wall,0,1.25,0,5.9,2.5,5.6],...[.5,1,1.5,2,2.45].map(y=>[box,'#3a2a22',0,y,0,5.94,.05,5.64]),
-      [box,'#4a3a30',0,.12,0,6.2,.24,5.9],[box,'#f3ede0',-1.5,1.4,2.82,1.2,1.1,.08],[box,'#f3ede0',1.7,1.4,2.82,1.2,1.1,.08],
-      [box,'#3e2c22',.1,1,2.83,1.05,2,.1],[box,h.wall,0,2.9,0,.3,1.4,5.5],[box,'#7a6a62',1.5,3.9,-1,.8,1.6,.8],
-      [box,white,1.5,4.73,-1,.74,.1,.74]];
+      [box,'#4a3a30',0,.12,0,6.2,.24,5.9],...[-1.5,1.7].flatMap(x=>[[box,'#f3ede0',x,1.4,2.82,1.2,1.1,.08],[box,'#f3ede0',x,1.4,2.93,.07,.9,.05],[box,'#f3ede0',x,1.45,2.93,1,.07,.05],[peb,white,x,1.98,2.9,.66,.09,.14],[box,'#d9cfbd',x,.83,2.9,1.34,.09,.2],[peb,white,x,.9,2.92,.58,.08,.12]]),
+      [box,'#3e2c22',.1,1,2.83,1.05,2,.1],[box,h.wall,0,2.9,0,.3,1.4,5.5],[box,'#7a6a62',1.5,3.75,-1,.8,1.5,.8],
+      // An open pot: a rim round a black flue, with snow on its lee side only.
+      ...[[-.38,0,.18,.94],[.38,0,.18,.94],[0,-.38,.6,.18],[0,.38,.6,.18]].map(([a,b,w,d])=>[box,'#94827a',1.5+a,4.55,-1+b,w,.2,d]),[box,'#15111a',1.5,4.51,-1,.6,.02,.6],
+      [peb,white,1.12,4.66,-1,.13,.06,.42]];
     for(const s of [-1,1]) {
       // u runs down the slope from the middle of the slab and n out of it.
       const slab=(color,u,n,z,w,t,l)=>parts.push([box,color,s*(1.6+u*Math.cos(.5)+n*Math.sin(.5)),
@@ -135,15 +137,21 @@ function Woods(T, GEO, join, {box,ball,cone,rod,peb}, hash) {
       for(const z of [-3.12,3.12]) slab(board,0,.05,z,3.86,.3,.16);
       slab(board,1.86,.03,0,.16,.28,6.4);
       // Strips of different length leave an uneven edge short of the eaves.
-      const melt=forge?[0,1.5,.9,0,1.9,1.2]:[3.3,3.52,3.15,3.46,3.58,3.24];
+      const melt=forge?[0,1.5,.9,0,1.9,1.2]:[];
+      // One thick quilt with a round lip that hangs a little over the eaves.
+      if(!forge) {
+        slab(top,.04,.2,0,3.8,.24,6.36);
+        for(const z of [-3.18,3.18]) parts.push([rod,top,s*(1.6+.04*Math.cos(.5)+.2*Math.sin(.5)),3.15-.04*Math.sin(.5)+.2*Math.cos(.5),z,.24,3.8,.24,0,0,Math.PI/2-.5*s]);
+        parts.push([rod,top,s*(1.6+1.9*Math.cos(.5)+.17*Math.sin(.5)),3.15-1.9*Math.sin(.5)+.17*Math.cos(.5),0,.3,6.5,.3,Math.PI/2]);
+      }
       melt.forEach((len,i)=>{
         const w=forge && s<0?melt[(i+2)%6]:len;
         if(w) slab(top,w/2-1.78,.17,-2.52+i*1.005,w,.18,1.01);
       });
     }
-    parts.push([box,board,0,4.12,0,.34,.2,6.5],[box,white,.03,4.24,-1.2,.3,.1,2.6],[box,white,-.02,4.24,1.7,.28,.1,1.7]);
+    parts.push([box,board,0,4.12,0,.34,.2,6.5],...(forge?[[box,white,.03,4.24,-1.2,.3,.1,2.6],[box,white,-.02,4.24,1.7,.28,.1,1.7]]:[[rod,top,0,4.2,0,.56,6.66,.34,Math.PI/2]]));
     // Snow against the walls, inside the blocked strip and clear of the door.
-    parts.push(drift(-3.05,-.6,.58,1.9,.62),drift(-2.6,2.98,.95,.62,.4),drift(1.9,2.98,1.05,.55,.3),drift(3.08,.9,.55,1.6,.46));
+    parts.push(drift(-3.0,-.9,.62,2.2,.8),drift(-2.95,1.5,.5,1.5,.5),drift(-2.35,2.85,1.35,.5,.42),drift(-1.35,2.85,.75,.42,.26),drift(2.0,2.85,1.35,.48,.36),drift(1.1,2.85,.5,.34,.2),drift(3.0,.9,.6,2,.62),drift(3,-1.3,.48,1.5,.42));
     if(forge) {
       parts.push([rod,'#6b4634',2.45,.3,3.32,.28,.6,.28],[box,'#39424f',2.42,.74,3.32,.62,.14,.26],[box,'#39424f',2.45,.65,3.32,.3,.12,.2],
         [cone,'#4d5866',2.02,.76,3.32,.09,.34,.09,0,0,1.57],[box,'#a87349',2.62,.88,3.3,.07,.08,.5,0,.5],[box,'#59626f',2.72,.88,3.12,.2,.13,.13,0,.5]);
@@ -376,18 +384,20 @@ function Woods(T, GEO, join, {box,ball,cone,rod,peb}, hash) {
   // The footprints of a block, and of its hare, with the animal itself. One drawn shape as before.
   // The underside of a print is in the snow, so leaving it out changes nothing in the picture.
   function tracks(spots,wildlife) {
-    if(!spots.prints?.length) return null;
+    if(!spots.prints) return null;
     if(!sole) {
       const at=GEO.prints.attributes,keep=[];
       for(let i=0;i<at.position.count;i+=3) if(at.normal.getY(i)>0) keep.push(i,i+1,i+2);
       sole=new T.BufferGeometry();
       for(const k of ['position','normal','color']) sole.setAttribute(k,new T.Float32BufferAttribute(keep.flatMap(i=>[at[k].getX(i),at[k].getY(i),at[k].getZ(i)]),3));
     }
-    const box=new T.Box3(), parts=spots.prints.map(([x,z,s,a])=>{
+    const box=new T.Box3();
+    for(const [x,z] of spots.prints.path||[]) box.expandByPoint(new T.Vector3(x-1,0,z-1)).expandByPoint(new T.Vector3(x+1,.06,z+1));
+    const parts=spots.prints.map(([x,z,s,a])=>{
       box.expandByPoint(new T.Vector3(x-s,0,z-s)).expandByPoint(new T.Vector3(x+s,.06,z+s)); return [sole,'',x,0,z,s,s,s,0,a]; });
     delete spots.prints;
     const animal=wildlife.plan(spots,box,k=>top(GEO[k]));
-    if(!animal) return {geo:join(parts),boxes:[box]};
+    if(!animal) return parts.length?{geo:join(parts),boxes:[box]}:null;
     parts.push(...animal.prints.map(p=>[wildlife.flat,'#9fb1d2',...p]),...wildlife.parts(animal));
     const geo=join(parts);
     animal.from=geo.attributes.position.count-wildlife.parts(animal).reduce((n,[g])=>n+g.attributes.position.count,0);
