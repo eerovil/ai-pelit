@@ -153,7 +153,7 @@ class Film:
         if self.ffmpeg:
             self.ffmpeg.stdin.close()
             if self.ffmpeg.wait():
-                sys.exit(f"ffmpeg failed on {self.path}")
+                raise RuntimeError(f"ffmpeg failed on {self.path}")
 
 
 def film_scene(page, base, t, scene, film):
@@ -282,7 +282,10 @@ def main():
                 told = film_whole(page, base, t, film) if name == "whole" else film_scene(page, base, t, SCENES[name], film)
             except Exception as error:  # the other scenes are still worth having
                 told, failed = f"FAILED: {error}", True
-            film.end()
+            try:
+                film.end()
+            except (RuntimeError, OSError) as error:  # no picture came, or ffmpeg died
+                told, failed = told if told.startswith("FAILED") else f"FAILED: {error}", True
             failed |= bool(errors)
             print(f"{name} v{args.version} {args.size}: {told}; page errors: {errors or 'none'}", flush=True)
             context.close()
