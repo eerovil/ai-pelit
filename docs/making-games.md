@@ -200,6 +200,8 @@ GPT-6.3 Astra can watch and hear a recording and find faults we have stopped see
     python3 scripts/playtest.py film <slug> --ask    # film it and ask; report.md has the answers
     python3 scripts/playtest.py ask phone.mp4 --game <slug>   # a film you already have, such as a phone recording of a real player
 
+Queue a run that asks with `agentdeck job submit`: a background command dies with the chat's session, and Astra's answers with it (#1036).
+
 Without a play script it presses start and wanders about, which shows looks but hardly the game. Write `scripts/plays/<slug>.py` for a real round, a function for each scene (Kameleontti's is the example); the script's docstring lists what it can do. Nobody on such a film plays like a person: for ease of use and excitement, a recording of a real player tells more.
 
 Astra answers in runs that do not see each other: everything odd in each 15 s, its own ideas with no topics given, and a stand on each area (looks, level design, ease of use, clarity, smoothness, feel, excitement, sound). Add your own with `--question`, and what it cannot see (who plays, what is settled) with `--facts`. If you write a prompt of your own:
