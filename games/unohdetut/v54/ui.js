@@ -547,6 +547,8 @@ function measureStrip() {
 // once and copied until they change. Plain letters: an outline costs more yet.
 const signboard=document.createElement('canvas');
 let signKey;
+// The six seeds sit in the middle, or as far right as "Lyö nyt!" before them needs.
+const seedsAt=(x,w)=>x+Math.min(w-67,Math.max(w/2-32.5,72));
 function stripWords(x,y,w,h,title,label,color,strike) {
   const left=Math.floor((x-6)*DPR)/DPR,up=Math.floor((y-1)*DPR)/DPR;
   const key=[x,y,w,h,DPR,title,label,color,strike].join('|');
@@ -562,7 +564,7 @@ function stripWords(x,y,w,h,title,label,color,strike) {
     to.textAlign='center'; to.textBaseline='middle';
     face(13); to.fillStyle='#d8ffe9'; text(title,middle,y+9);
     to.fillStyle=color;
-    if(strike) { face(13,800); text(label,x+w*.27,y+37); }
+    if(strike) { face(13,800); to.textAlign='right'; text(label,seedsAt(x,w)-10,y+37); }
     // The help goes first when the row is short.
     else for(let size=13;label && size>10;size--) {
       face(size);
@@ -574,14 +576,14 @@ function stripWords(x,y,w,h,title,label,color,strike) {
   cx.drawImage(signboard,left,up,signboard.width/DPR,signboard.height/DPR);
 }
 function bossStrip(f,h,{x,w,y},lesson,strike,dodge) {
-  const elk=f.kind==='hirvi',middle=x+w/2,stun=f.st==='stun';
+  const elk=f.kind==='hirvi',stun=f.st==='stun';
   const help=!elk?'':stun?(strike?'Lyö nyt!':''):lesson?.label||'';
   stripWords(x,y,w,elk?46:34,bossTitle(f,h),help,stun?'#ffda55':dodge?'#76efff':'#fff',stun && strike);
   bar(x+2,y+19,w-4,7,f.hp/f.maxHp,!elk && f.st==='stun'?'#ffd45a':'#58c98f');
   if(elk && stun) {
     // Six gold seeds of 0.4 seconds. The health stays green beside them, and they
     // keep one place whether or not "Lyö nyt!" is there.
-    const left=FightView.remaining(f)/.4,start=middle+w*.24-32.5;
+    const left=FightView.remaining(f)/.4,start=seedsAt(x,w);
     for(let i=0;i<6;i++) {
       cx.beginPath(); cx.arc(start+i*13,y+37,4,0,TAU);
       cx.fillStyle='rgba(12,16,32,.8)'; cx.fill();
