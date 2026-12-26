@@ -487,7 +487,7 @@ const Satchel=(()=>{
     const text=task.replace(/^⚭ /,''), now=game.seek===undefined && Chapters.get(game.chapter||1).live?.(game) && text!==lastText;
     const fresh=text!==lastText;
     lastText=text;
-    if(now || !told.has(text)) { told.add(text); still=seen=0; cut=false; remainingTask=LOOK; }
+    if(now || !told.has(text)) { told.add(text); still=seen=0; cut=reading=false; remainingTask=LOOK; }
     else if(mode==='play' && (still+=dt)>=AGAIN) { still=seen=0; cut=false; remainingTask=LOOK; }
     // A task being read is read to its end, but a new one lets what matters more go first.
     const first=canShowHint(h) && (shown<level || headlines.length || !b.refund && pendingFind(b));

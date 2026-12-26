@@ -1755,7 +1755,7 @@ def test_joint_transitions_and_release(page):
         return f;
       };
       G3D.dress(null);
-      const g=newGame(), frames=[], releases=[], spells=[];
+      const g=newGame(), frames=[], cuts=[], releases=[], spells=[];
       const archer=sim.join('archer',pack(g),'Testi A','haalari',21);
       const observer=sim.join('observer',pack(g),'Testi B','haalari',21);
       const h=g.heroes[0];
@@ -1775,7 +1775,7 @@ def test_joint_transitions_and_release(page):
           g.others=[{...friend,x:friend.x+2}];
           G3D.draw(g,1/60,frames.length*1000/60);
           const row=figures.map(f=>Object.values(f.userData.joints).map(j=>j.quaternion.clone()));
-          frames.push(row);
+          frames.push(row); cuts.push(Saga.kind(h.path)===1 && h.swing>0);
           if(g.shots[0]?.type===2) releases.push(figures.map(f=>f.blade.geometry.userData.loaded));
         }
       };
@@ -1806,11 +1806,12 @@ def test_joint_transitions_and_release(page):
       h.hp-=10; run(18); h.hp=0; run(40);
       const fall=figures.map(f=>f.userData.joints.body.rotation.x);
       h.hp=90; run(40);
-      let max=0, legs=0;
+      let max=0, legs=0, cutting=0;
       const names=Object.keys(figures[0].userData.joints);
       frames.slice(1).forEach((row,i)=>row.forEach((rig,k)=>rig.forEach((q,j)=>{
         const turned=q.angleTo(frames[i][k][j]);
         if(/^(leg|knee)/.test(names[j])) legs=Math.max(legs,turned);
+        else if((cuts[i] || cuts[i+1]) && /^(body|armR|elbR)$/.test(names[j])) cutting=Math.max(cutting,turned);
         else max=Math.max(max,turned);
       })));
       // The staff cancels the arm rotation. Measure it in world space at
@@ -1837,11 +1838,13 @@ def test_joint_transitions_and_release(page):
         }
         return peak;
       };
-      return {max,legs,breath,pull,dip,light,fall,releases,spells,
+      return {max,legs,cutting,breath,pull,dip,light,fall,releases,spells,
               staff:staffTurns(false),interrupted:staffTurns(true)};
     }""")
-    # The legs of a real run (#1028) swing faster than a walk's. Nothing else may.
+    # The legs of a real run (#1028) swing faster than a walk's, and so do the
+    # body and the sword arm in a strike (#1031). Nothing else may, nor they outside the strike.
     assert report["max"] <= .48 and .48 < report["legs"] <= .7, report
+    assert .48 < report["cutting"] <= .77, report
     assert abs(report["breath"]) > .001 and report["dip"] > .5
     assert len(report["pull"]) == 2 and max(report["pull"]) < -.4
     assert report["releases"] == [[False, False]] * 5
@@ -1929,7 +1932,8 @@ def test_pohjola_hohde_and_turn_mid_dive(site, context, tmp_path):
     assert p.evaluate("game.heroes[0].path.special") == -1
     p.evaluate("""() => {
       player.h.word=0;
-      WorldLink.tick({cast:true,spell:1},.01);
+      // The phone sends the mark's word with the press.
+      WorldLink.tick({cast:true,spell:1,word:Saga.wanted(game,game.heroes[0],.15)?.word},.01);
       paintNorth();
     }""")
     assert p.evaluate("[game.q,game.lights.length]") == [2,1]
@@ -3600,7 +3604,7 @@ def test_companions_ribbon_and_damage_spacing(page):
       game.foes.push(ice);
       draw();
       FOE.halla(game,ice,h,4,0,1,.02,KIND.halla);
-      other.swing=.25; other.a=0;
+      other.swing=.25; other.swingId='new'; other.a=0;
       const attack=draw();
       for(let i=0;i<3;i++)draw();
       const aimed=Math.cos(draw().friends[0]);
@@ -4868,6 +4872,8 @@ def test_v50_thumb_warnings_and_quiet_time(page):
       paint(1);
       if(!Satchel.counts || slim() || !$('tasks').textContent.includes('hankaimet')) throw Error('restore');
       paint(1);
+      if(slim()) throw Error('gone before it was read');
+      paint(39);
       if(!slim() || FightView.markers(h).marks.length) throw Error('expiry');
       h.path.danger=true; paint(1);
       h.path.danger=false; paint(19);
@@ -5360,8 +5366,12 @@ def test_v53_sword_shoulders(page):
         const yaw=Array.from({length:21},(_,i)=>{h.swing=HERO.hit-i*dt;return draw()});
         const side=combo===1?-1:1;
         if(side*(yaw[5]-yaw[6])<.045 || side*(yaw[6]-yaw[7])<.045 ||
-           side*yaw[8]>-.2 || Math.abs(yaw[20])>.06)
+           side*yaw[8]>-.2 || Math.abs(yaw[20])>=Math.abs(yaw[14]))
           throw Error('contact or recovery '+yaw);
+        // From v68 the sword comes home at one pace, a moment past the strike (#1031).
+        h.swing=0;
+        const home=Array.from({length:10},draw);
+        if(Math.abs(home[9])>.06) throw Error('home '+home);
       }
       h.swing=0;
       for(let i=0;i<30;i++) draw();
@@ -7579,7 +7589,7 @@ def test_v58_night_morning_and_who_is_seen(site, context):
 
 
 def test_v58_a_seen_level_banner_does_not_return(page):
-    """Cut short after a second it comes back once, for its whole time (#1006 B3)."""
+    """Cut short it comes back whole, until it has stood there for 2.5 seconds (#1006 B3, #1031)."""
     start(page)
     settle(page)
     page.evaluate("""()=>{
@@ -7600,7 +7610,7 @@ def test_v58_a_seen_level_banner_does_not_return(page):
       Satchel.refresh(3.8,true); out.push(!$('gain').hidden);
       Satchel.refresh(.3,true); Satchel.refresh(.1,true); out.push(!$('gain').hidden);
       gain(); Satchel.refresh(.4,true); out.push(cut());
-      Satchel.refresh(1.1,true); out.push(cut()); Satchel.refresh(1.1,true); out.push(cut());
+      Satchel.refresh(1.1,true); out.push(cut()); Satchel.refresh(2.6,true); out.push(cut());
       return out;
     }""")
     assert got == [True, True, False, True, True, False]
