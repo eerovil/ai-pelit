@@ -1969,7 +1969,7 @@ window.THREE_LIB.then(T => {
     groupedCasters:villagers.filter(f=>f.visible && f.compact).flatMap(f=>
       Object.values(f.userData.joints).flatMap(j=>j.children.filter(m=>m.material===solid).map(m=>m.castShadow))),
     darts:shards.filter(o=>o.visible).map(o=>[o.position.x,o.position.z,o.rotation.y]),
-    edged:lanes.filter(o=>o.visible && o.userData.edge?.visible).length,
+    leaps:leaps.filter(o=>o.visible).length,
     shadowCount,heading:hero.rotation.y,x:hero.position.x,run:hero.motion?.speed,arrow:arrows[0].position.x,
     chimneys:smoke.count/6,plume:smoke.instanceMatrix.array[13],
     contacts:[...beasts].filter(([,b])=>b.userData.contact).map(([id])=>id),

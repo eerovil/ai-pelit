@@ -1,7 +1,7 @@
 """The arrow that leads the way and the sword's one lesson (#1014, acceptance A1-A8 and E2)."""
 import pytest
 
-from test_unohdetut_v62 import open_game, page, save, start  # noqa: F401  (page is a fixture)
+from test_unohdetut_v62 import delayed_world, open_game, page, save, start  # noqa: F401  (page is a fixture)
 from test_unohdetut_v62_notices import QUIET, SIZES
 
 pytestmark = pytest.mark.games("unohdetut")
@@ -206,3 +206,58 @@ def test_e2_only_my_own_hit_ends_it(hero, remote, damage, left):
       return [loaded,got,headlines.filter(n=>n.still()).length];
     }""", [remote, damage])
     assert got == [0, 1, left]
+
+
+def test_following_the_arrow_arrives_without_turning_back(hero):
+    """v61's arrow pointed there and back by turns at one place, and whoever followed it shook on the spot."""
+    p = hero(q=8, sword=True, open=True, fire=True)
+    p.evaluate("window.HOLD=true")
+    for start, goal in [((43, -6), (51, -62)), ((8, -30), (51, -62)), ((50.8, -62.9), (43, -6))]:
+        got = p.evaluate("""([[x,z],to])=>{
+          sim.place('maa').foes.length=0;
+          sim.change(player,()=>{Object.assign(player.h,{x,z});return true});
+          const goal={x:to[0],z:to[1]}; let last=null, back=0;
+          for(let i=0;i<900;i++) {
+            const h=game.heroes[0], left=Math.hypot(goal.x-h.x,goal.z-h.z);
+            if(left<1) return {there:true,back};
+            const g=Land.guide({...game,heroes:[h]},goal)||goal, dx=g.x-h.x, dz=g.z-h.z, d=Math.hypot(dx,dz)||1;
+            sim.place('maa').foes.length=0;
+            WorldLink.tick({mx:dx/d,mz:dz/d},1/30);
+            const n=game.heroes[0], step=[n.x-h.x,n.z-h.z];
+            if(last && last[0]*step[0]+last[1]*step[1]<-1e-4) back++;
+            last=step;
+          }
+          return {there:false,back,at:[game.heroes[0].x,game.heroes[0].z],way:Land.guide(game,goal),room:fits(game,goal.x,goal.z,HERO.r)};
+        }""", [start, goal])
+        assert got == {"there": True, "back": 0}, (start, goal, got)
+
+
+@pytest.mark.parametrize("delay", [80, 200, -1])
+def test_a_hero_pressed_against_a_tree_stands_still(site, context, delay):
+    """A steady thumb into trees and walls, over a slow and an uneven network."""
+    p = open_game(site, context, save(q=4), simulate=False)
+    delayed_world(p, delay)
+    p.click("#go")
+    p.wait_for_function("!!window.player")
+    got = p.evaluate("""()=>{
+      const go=inp=>{sim.place('maa').foes.length=0; WorldLink.tick(inp,1/60); network();};
+      for(let i=0;i<30;i++) network();
+      let pressed=0, moved=0;
+      for(let s=0;s<230;s++) {
+        const x=5+((s*37)%50)*1.03, z=-12-((s*53)%140)*1.02;
+        if(!fits(game,x,z,HERO.r)) continue;
+        Object.assign(player.h,{x,z}); Object.assign(game.heroes[0],{x,z});
+        for(let i=0;i<25;i++) go({});
+        const a=(s%8)*Math.PI/4, inp={mx:Math.sin(a),mz:Math.cos(a)};
+        for(let i=0;i<110;i++) go(inp);
+        const way=[];
+        for(let i=0;i<30;i++) { go(inp); way.push({...game.heroes[0]}); }
+        const far=Math.hypot(way[29].x-way[0].x,way[29].z-way[0].z);
+        if(far>.05) continue;
+        pressed++;
+        for(const o of way) moved=Math.max(moved,Math.hypot(o.x-way[0].x,o.z-way[0].z));
+      }
+      return {pressed,moved};
+    }""")
+    assert got["pressed"] > 8 and got["moved"] < .02, got
+    assert not p.errors

@@ -271,11 +271,11 @@ def test_the_charge_has_no_arrow_against_its_way(page):
       Object.assign(f,{dx:0,dz:1}); const n=()=>FightView.markers(h,f).marks.filter(m=>!m.star).length; const out={seen:n()};
       f.move='stomp'; out.stomp=n(); f.move='charge';
       const p=G3D.project; try { const foot=p(h.x,0,h.z); G3D.project=(x,y,z)=>x===h.x&&z===h.z?foot:[-20,foot[1]]; out.away=n(); } finally { G3D.project=p; } return out; }""")
-    assert got == dict(seen=0, stomp=1, away=1), got
+    assert got == dict(seen=0, stomp=0, away=1), got
 
 
 def test_the_side_arrows_leave_out_a_tree_and_another_attacker(page):
-    """Both ways when both are open, one when the other is not, and both again when neither is."""
+    """Both ways when both are open, one when the other is not, and none into walls on both sides."""
     fight54(page)
     got = page.evaluate("""()=>{ fresh(0,-5,{st:'wind',move:'charge',t:.2,t0:1.5}); view(30); const h=game.heroes[0],f=game.foes[0];
       Object.assign(f,{dx:0,dz:1,lane:null}); const solid=Land.blocked,permits=Land.permits; Land.permits=()=>true;
@@ -284,7 +284,7 @@ def test_the_side_arrows_leave_out_a_tree_and_another_attacker(page):
         Land.blocked=(g,l,x)=>x>Math.floor(h.x/CELL); out.tree=n(); Land.blocked=()=>true; out.walls=n(); Land.blocked=()=>false;
         const wolf=Object.assign(newFoe('susi',h.x+5,h.z,1),{life:77,awake:true,st:'wind',t:.3,t0:.5,dx:-1,dz:0}); game.foes.push(wolf); out.along=n();
         Object.assign(wolf,{x:h.x+2.2,z:h.z-4,dx:0,dz:1}); out.wolf=n(); wolf.hp=0; out.dead=n(); } finally { Land.blocked=solid; Land.permits=permits; } return out; }""")
-    assert got["open"] == got["walls"] == got["dead"] == "-1,1", got
+    assert got["open"] == got["dead"] == "-1,1" and got["walls"] == "", got
     # The first way is the hero's right hand when the elk comes from above: x grows to the other side.
     assert got["tree"] == got["wolf"] and len(got["tree"].split(",")) == 1, got
 

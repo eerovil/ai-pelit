@@ -3255,7 +3255,8 @@ def test_opening_camera_and_windups(page):
         # The lean may tilt the measured height a little; the zoom stays.
         assert easing and abs(far-1)<.02 and not irrelevant,result
         assert 1.3 < ratio < 1.6
-        assert len(marks)==16
+        # An attacker in plain sight has its mark on the snow; the arrow is for one behind a thumb or a button.
+        assert 0<len(marks)<16
         assert all(20<x<w-20 and 105<y<h-70 for x,y in marks),marks
 
 
@@ -4791,10 +4792,8 @@ def test_v50_thumb_warnings_and_quiet_time(page):
         const hiddenWolves=G3D.project;
         G3D.project=x=>x===h.x?[180,270]:[x===h.x+1?159:201,143];
         for(const f of game.foes) f.st='wind';
-        const [left,right]=FightView.markers(h).marks;
-        if(!right || Math.hypot(left.x-right.x,left.y-right.y)<34 ||
-           [left,right].some(m=>Math.hypot(m.x-180,m.y-270)>100))
-          throw Error('crowded wind-up left the hero');
+        // Both are in plain sight: their lanes on the snow warn, no arrow beside the hero.
+        if(FightView.markers(h).marks.length || !FightView.markers(h).dodge) throw Error('arrow for a wolf in sight');
         G3D.project=hiddenWolves;
         for(const f of game.foes) f.st='act';
         const first=FightView.markers(h), [a,b]=first.marks;
@@ -4853,9 +4852,9 @@ def test_v50_camera_lanes_and_surviving_dart(page):
       draw();
       game.foes=[-1,1].map(side=>Object.assign(newFoe('susi',h.x+side,h.z+2),
         {awake:true,st:'wind',t:.2,t0:.5,dx:-side*.6,dz:-.8}));
-      if(draw().edged!==2) throw Error('crossing');
+      if(draw().leaps!==2) throw Error('crossing');
       game.foes[0].st='rest';
-      if(draw().edged!==1) throw Error('stale edge');
+      if(draw().leaps!==1) throw Error('stale lane');
       game.foes=[];
       const s={x:h.x+1,z:h.z-2,dx:1,dz:0,v:6.5,t:.8};
       game.shots=[s];
@@ -7985,7 +7984,7 @@ def test_v59_one_instruction_at_a_time(page, width, height, name, place, elk, wa
     """D1: one text, one kind of mark; the red area is always there."""
     fight54(page, width, height)
     got = page.evaluate("""([x,z,elk])=>{ fresh(-x,-z,elk); view(20); paint(2); say('Väistä! Hirvi osuu puuhun – lyö!',4,'steer'); view(1); paint(1);
-      return {...drawn(),red:G3D.motion().charge||G3D.motion().edged}; }""", [*place, elk])
+      return {...drawn(),red:G3D.motion().charge||G3D.motion().leaps}; }""", [*place, elk])
     words = {w for w in got["words"] if w in ORDERS59}
     assert words == want, (name, words)
     assert got["words"].count("◎") <= (1 if name == "charge open" else 0), got["words"]
