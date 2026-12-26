@@ -182,19 +182,20 @@ WALK = r"""([kind,off,roll])=>{
   const o=kind==='fire'?{x:mid(cx),z:mid(cz)}:{x:martta.x*CELL,z:martta.z*CELL};
   Object.assign(player.h,{x:o.x+off,z:o.z+3.2,a:Math.PI});
   for(let i=0;i<90;i++) { WorldLink.tick({},1/60); network(); }
-  let nearest=9, longest=0, back=0, apart=0;
+  let nearest=9, longest=0, back=0, after=0, apart=0;
   for(let i=0;i<110;i++) {
     const x=h.x,z=h.z;
     WorldLink.tick({mz:i<75?-1:0,dodge:roll && i===12},1/60);
     nearest=Math.min(nearest,Math.hypot(h.x-o.x,h.z-o.z));
     longest=Math.max(longest,Math.hypot(h.x-x,h.z-z));
-    // Letting go on an uneven connection has always settled by up to a tenth of a metre.
-    if(i<75) back=Math.max(back,h.z-z);
+    // Letting go, or pressing on against a wall, has always settled by up to a step when the
+    // connection is uneven: a hero stops at a wall by whole steps. Going round must not.
+    if(i<75) { if(h.z>o.z) back=Math.max(back,h.z-z); else after=Math.max(after,h.z-z); }
     network();
   }
   for(let i=0;i<60;i++) { WorldLink.tick({},1/60); network(); }
   apart=Math.hypot(h.x-player.h.x,h.z-player.h.z);
-  return {solid:game.solid,nearest,longest,back,apart,past:o.z-h.z};
+  return {solid:game.solid,nearest,longest,back,after,apart,past:o.z-h.z};
 }"""
 
 
@@ -207,7 +208,7 @@ def test_e5_e7_no_pull_back_with_a_slow_connection(site, context, delay, old):
     p.click("#go")
     p.wait_for_function("!!window.player")
     for kind, circle in [("fire", 1.17), ("martta", .72)]:
-        for off in [0, .15, -.5]:
+        for off in [0, .02, .15, -.15, -.5]:
             for roll in [False, True]:
                 out = p.evaluate(WALK, [kind, off, roll])
                 note = (kind, off, roll, out)
@@ -215,7 +216,7 @@ def test_e5_e7_no_pull_back_with_a_slow_connection(site, context, delay, old):
                 assert out["apart"] < .02, note
                 # No faster than its own step, and never carried back the way it came.
                 assert out["longest"] <= (11 if roll else 5) / 60 + .04, note
-                assert out["back"] < .01, note
+                assert out["back"] < 1e-6 and out["after"] < .1, note
                 assert out["nearest"] < .55 if old else out["nearest"] > circle - 1e-6, note
                 assert out["past"] > .5, note
     assert not p.errors
