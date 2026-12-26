@@ -486,3 +486,20 @@ def test_solo_can_be_watched(phones):
     host.tap('#again')
     assert host.evaluate("mode==='play' && !RM.inRoom && RM.soloSession !== " + json.dumps(play))
     assert not host.errors
+
+
+def test_a_flying_guests_body_stays_put_on_every_phone(phones):
+    host, guest = pages = room(phones)
+    hunt(pages)
+    guest.wait_for_function("mayFly()")
+    spot = "(k => [k.x, k.y, k.z, k.yaw, k.look, k.pitch].map(v => +v.toFixed(2)))"
+    guest.wait_for_timeout(500)
+    before = host.evaluate(f"{spot}({his(guest)})")
+    guest.evaluate("press('lennä'); fly.x += 4; view.yaw += 1; view.pitch = 0.5")
+    guest.wait_for_timeout(800)
+    assert guest.evaluate("!!fly")
+    assert host.evaluate(f"{spot}({his(guest)})") == before
+    # The computer takes over a phone that is away: its flight is over.
+    host.evaluate(f"{rec(guest)}.drive = true; {his(guest)}.own++; {rec(guest)}.ep++")
+    guest.wait_for_function("net.cpuMine && !fly")
+    assert host.errors == guest.errors == []

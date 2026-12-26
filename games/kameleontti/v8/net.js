@@ -77,7 +77,7 @@ function sendSoloView(dt, to) {
   soloView.next = 1 / 15;
   soloView.round = RM.streaming;
   const state = hostState(soloView);
-  state.camera = [view.yaw, view.pitch, painting, me.cool];
+  state.camera = [view.yaw, view.pitch, painting, me.cool, fly && { x: r3(fly.x), y: r3(fly.y), z: r3(fly.z) }, zoom];
   const blind = me.role === 'etsii' && world.phase === 'hide';
   if (blind) state.ks = state.ks.filter(k => k.id === me.id);
   RM.send(state, to);
@@ -136,7 +136,7 @@ function guestState(m) {
     net.cpuMine = a.w === 2;
     if (a.ep !== net.ep) { net.ep = a.ep; net.shots = []; net.h = -1; }
     if (a.ack[0] === PID) { net.shots = net.shots.filter(s => s[0] > a.ack[1]); net.picAck = Math.max(net.picAck, a.ack[2]); }
-    if (net.cpuMine || net.h < 0) { k.role = role; spot(); pushSpot(k); view.yaw = k.look; }
+    if (net.cpuMine || net.h < 0) { k.role = role; spot(); pushSpot(k); if (net.cpuMine) comeBack(); if (!fly) view.yaw = k.look; }
     else if (role !== k.role) { spot(); k.role = role; k.cool = 0; }   // found: I stand where the host stood me up
     net.h = net.cpuMine ? -1 : a.own;
   }
@@ -211,7 +211,7 @@ function netTick(dt) {
   if ((net.sendT -= dt) > 0) return;
   net.sendT = 1 / 15;
   if (host) RM.send(hostState());
-  else if (me && net.h >= 0) RM.send({ t: 'p', round: net.round, h: net.h, pid: PID, s: r3(stampNow()), p: r3s([me.x, me.y, me.z, me.yaw, view.yaw, view.pitch]), po: me.pose, pr: me.prop, r: me.role === 'etsii' ? 1 : 0, o: outfitId(),
+  else if (me && net.h >= 0) RM.send({ t: 'p', round: net.round, h: net.h, pid: PID, s: r3(stampNow()), p: r3s([me.x, me.y, me.z, me.yaw, fly ? me.look : view.yaw, fly ? me.pitch : view.pitch]), po: me.pose, pr: me.prop, r: me.role === 'etsii' ? 1 : 0, o: outfitId(),
     rd: me.ready && (world.mode !== 'maalaus' || net.picAck >= me.pv) ? 1 : 0, shots: net.shots.slice(0, 6) });
 }
 function hostPictures() { if (world.mode === 'maalaus') for (const k of world.ks) if (k.role === 'piilo' && (net.sent.get(k.id) || 0) < k.pv) { net.sent.set(k.id, k.pv); RM.send(picture(k)); } }

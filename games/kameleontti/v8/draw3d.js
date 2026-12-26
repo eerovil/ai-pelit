@@ -2,7 +2,7 @@
 // Kameleontti v8 (#713, #971, #1033): the house and the players in 3D on the WebGL canvas #g, under the 2D canvas #c.
 // It only reads the world. Everything is lit by the same plain light and no edge glow or sky light is
 // added (tier 3 of lib/grafiikka): a body painted like the wall must look like the wall.
-window.G3D = { failed: false, draw() {}, resize() {}, ray() { return null; }, project() { return null; }, puff() {}, tracer() {} };
+window.G3D = { failed: false, draw() {}, resize() {}, ray() { return null; }, project() { return null; }, puff() {}, tracer() {}, eye() { return [0, 2, 0]; } };
 window.THREE_LIB.then(T => {
   const el = document.getElementById('g');
   let rd;
@@ -177,6 +177,7 @@ window.THREE_LIB.then(T => {
     pr = 1; tuned = true; rd.setPixelRatio(pr); G3D.resize();
   }
   G3D.resize = () => { const w = el.clientWidth || innerWidth, h = el.clientHeight || innerHeight; rd.setSize(w, h, false); cam.aspect = w / h; cam.fov = w > h ? 52 : 72; cam.updateProjectionMatrix(); };
+  G3D.eye = () => cam.position.toArray();
   // The ray under a finger: { o, d }.
   G3D.ray = (x, y) => { cam.updateMatrixWorld(); V.set(x / el.clientWidth * 2 - 1, 1 - y / el.clientHeight * 2, 0.5).unproject(cam).sub(P.setFromMatrixPosition(cam.matrixWorld)).normalize(); return { o: P.toArray(), d: V.toArray() }; };
   G3D.project = (x, y, z) => { V.set(x, y, z).applyMatrix4(cam.matrixWorldInverse); if (V.z > -cam.near) return null; V.applyMatrix4(cam.projectionMatrix); return Math.abs(V.x) > 1 ? null : [(V.x + 1) / 2 * el.clientWidth, (1 - V.y) / 2 * el.clientHeight]; };
@@ -186,27 +187,29 @@ window.THREE_LIB.then(T => {
     const x = p.dx - cam.position.x, z = p.dz - cam.position.z, kx = k.dx - cam.position.x, kz = k.dz - cam.position.z, l = Math.hypot(kx, kz) || 1, on = (x * kx + z * kz) / l;
     return Math.hypot(x, z) < 0.8 || (w.phase === 'hide' && on > 0 && on < l - 0.3 && Math.abs(x * kz - z * kx) / l < 0.8);
   }
-  // view: { k: who looks, yaw, pitch, near: the paint view }, or null for the menu's turning map.
+  // view: { k: who looks, yaw, pitch, near: the paint view, zoom: how close in it, fly: where a watching hider's eye is }, or null for the menu's turning map.
   G3D.draw = (w, view, clock) => {
     if (built !== w) build(w);
     const dt = Math.min(0.1, Math.max(0, clock - prev)); prev = clock;
     if (view) tune(dt);
-    const k = view && view.k, first = k && k.role === 'etsii';
+    const k = view && view.k, first = k && k.role === 'etsii', eye = k && !first ? view.fly : null;
     if (first) { cam.position.set(k.dx, k.dy + EYE, k.dz); const f = aimOf(view.yaw, view.pitch); cam.lookAt(k.dx + f[0], k.dy + EYE + f[1], k.dz + f[2]); }
+    else if (eye) { const f = aimOf(view.yaw, view.pitch); cam.position.set(eye.x, eye.y, eye.z); cam.lookAt(eye.x + f[0], eye.y + f[1], eye.z + f[2]); }
     else if (k) {
       const f = aimOf(view.yaw, view.pitch), h = sizeOf(k).h, piv = [k.dx, k.dy + (view.near ? h * 0.5 : Math.max(0.5, h * 0.75)), k.dz], want = view.near ? clamp(h * 1.35, 1.6 * SMALL, (LAND ? 2 : 2.3) * SMALL) : 2.1;
       const b = f.map(v => -v), r = rayHouse(w.solids, piv, b, want + 0.3), far = r ? Math.max(0.35, r.t - 0.25) : want;
       back = far < back ? far : Math.min(far, back + dt * 5);
       const e = at(piv, b, back); e[1] = Math.max(view.near ? 0.12 : 0.2, e[1]);
       cam.position.set(...e); cam.lookAt(...piv);
-      if (view.near) { cam.setViewOffset(el.clientWidth, el.clientHeight, LAND ? el.clientWidth * 0.12 : 0, LAND ? 0 : el.clientHeight * 0.085, el.clientWidth, el.clientHeight); }
+      // The tools cover one side, so the picture is moved off it; a pinch cuts a smaller piece of the same picture (G3D.ray follows).
+      if (view.near) { const vw = el.clientWidth, vh = el.clientHeight, z = view.zoom; cam.setViewOffset(vw * z.s, vh * z.s, vw * (((LAND ? 0.12 : 0) + z.x) * z.s - 0.5), vh * (((LAND ? 0 : 0.085) + z.y) * z.s - 0.5), vw, vh); }
     } else { const a = 0.5 + Math.sin(clock * 0.1) * 0.7; cam.position.set(Math.sin(a) * 14, 14, Math.cos(a) * 14 + 1); cam.lookAt(0, -1.5, 0); }
-    if (!(k && !first && view.near) && cam.view && cam.view.enabled) cam.clearViewOffset();
+    if (!(k && !first && !eye && view.near) && cam.view && cam.view.enabled) cam.clearViewOffset();
     for (const p of w.ks) {
       let u = people.get(p.id);
       if (u && u.look !== lookOf(p)) { drop(u); people.delete(p.id); u = null; }
       if (!u) { people.set(p.id, u = model(p)); shade = true; }
-      dress(u, p, dt); u.g.visible = p === k ? !first : !k || first || !blocks(w, k, p);
+      dress(u, p, dt); u.g.visible = p === k ? !first : !k || first || eye || !blocks(w, k, p);
     }
     hand.visible = !!first; kick = Math.max(0, kick - dt * 7); mine.position.z = -0.42 + kick * 0.07; mine.rotation.x = -kick * 0.12;
     fly(dt);
