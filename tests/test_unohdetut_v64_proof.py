@@ -3,8 +3,8 @@ import json
 
 import pytest
 
-from test_unohdetut_v63 import KEY, SCENE56, SETUP55, fight54, open_game, page, save, start  # noqa: F401
-from test_unohdetut_v63_small import travelling
+from test_unohdetut_v64 import HEDGE64, KEY, SCENE56, SETUP55, fight54, open_game, page, save, start  # noqa: F401
+from test_unohdetut_v64_small import travelling
 
 pytestmark = pytest.mark.games("unohdetut")
 
@@ -74,11 +74,11 @@ def test_e6_an_unsafe_trip_and_a_repeated_answer(site, context):
 
 def test_e7_no_second_melting_after_a_lost_line(page):  # noqa: F811
     start(page)
+    page.evaluate(HEDGE64)
     page.evaluate(SETUP55)
     got = page.evaluate("""()=>{
-      const v=()=>({x:1,y:1,z:1}), part=()=>({visible:true,scale:v(),position:{x:0,y:0,z:0}});
       const pass=Land.passes[0], x=(pass.x+1)*CELL, z=mid(pass.z), shut={sword:true,fire:true,open:false}, open={...shut,open:true};
-      const wet={material:{opacity:0},visible:false}, r={visible:true,userData:{pass,wet},children:[{children:[part(),part(),part()]},wet]};
+      const r=hedge64(pass);
       put(x,z+6,{save:shut,step:Q.RISUT}); put(x,z+6,{save:open,step:Q.HIRVI,fx:[['burn',x,z]],same:true});
       for(let i=0;i<5;i++) { hud(1/60); ElkTrail.show(r,true); }
       const during=r.visible;

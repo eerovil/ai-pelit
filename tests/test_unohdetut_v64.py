@@ -12,7 +12,7 @@ import pytest
 from conftest import ROOT, turn
 
 pytestmark = pytest.mark.alone
-URL = "games/unohdetut/v63/"
+URL = "games/unohdetut/v64/"
 KEY = "ai-pelit:unohdetut:"
 FINGER = """([t, id, x, y]) => document.getElementById('c').dispatchEvent(new PointerEvent(t,
   { pointerId: id, clientX: x, clientY: y, bubbles: true, pointerType: 'touch' }))"""
@@ -294,7 +294,7 @@ def open_game(site, context, raw=None, size=None, simulate=True, look=0):
     # The picture this phone was found to manage (#1017), so a busy test machine sees the full one.
     # None is a phone nobody has measured.
     if look is not None:
-        page.evaluate("([k, v]) => localStorage.setItem(k, v)", ["ai-pelit:_laite:unohdetut:kuva", json.dumps({"v": 63, "n": look})])
+        page.evaluate("([k, v]) => localStorage.setItem(k, v)", ["ai-pelit:_laite:unohdetut:kuva", json.dumps({"v": 64, "n": look})])
     page.goto(site.url + URL)
     page.wait_for_function("window.G3D && G3D.ready")
     return page
@@ -980,14 +980,17 @@ def test_local_shots_and_obstacles(site,context):
           Object.assign(player.h,{x:mid(i===115?6:1),z:mid(10),a:-Math.PI/2});
           Object.assign(h,{x:player.h.x,z:player.h.z,a:player.h.a});
         }
-        if(i===170||i===245) blocked.push([h.x,player.h.x]);
+        if(i===170||i===245) blocked.push({phone:[h.x,h.z],server:[player.h.x,player.h.z],free:fits(game,h.x,h.z,HERO.r),
+          went:Math.hypot(h.x-mid(i===170?6:1),h.z-mid(10))/(HERO.dodgeV*HERO.dodge),past:h.x<(i===170?15:2.5)+.42 && Math.abs(h.z-mid(10))<.5});
       }
       return {events,launches,blocked};
     }""")
     assert got['events']==['swing','cast','blast','swing','dodge','dodge'],got
     assert len(got['launches'])==3 and got['launches'][0]==0,got
-    for (x,server),wall in zip(got['blocked'],[15,2.5]):
-        assert wall+.42<=x<wall+.7 and x==pytest.approx(server,abs=.05),got
+    # The wall and the spruces still stop the hero; since v64 (#1020) the dodge turns along them.
+    for end in got['blocked']:
+        assert end['free'] and not end['past'] and end['went']>=.6,got
+        assert end['phone']==pytest.approx(end['server'],abs=.05),got
     assert not p.errors
 
 
@@ -3763,12 +3766,13 @@ def test_v41_elk_numbers_and_fall(page):
       const falling=G3D.motion().falling;
       game.foes.push(newFoe('susi',f.x,f.z,3));
       G3D.draw(game,.04,780);
-      const body=G3D.motion().bodies.find(b=>b[0]==='elk');
-      return [labels,msgT,falling,!!body?.[3]];
+      const body=()=>!!G3D.motion().bodies.find(b=>b[0]==='elk')?.[3], seen=body();
+      for(let i=0;i<30;i++) G3D.draw(game,.03,820+i*30);
+      return [labels,msgT,falling,seen,body()];
     }""")
-    labels, message, falling, crowded = result
-    # The body itself is out of the wolf's way at once; only moss and snow are left (v59).
-    assert not crowded, result
+    labels, message, falling, seen, crowded = result
+    # The elk is seen to go down (v64), and then its body is out of the wolf's way (v59).
+    assert seen and not crowded, result
     assert message <= 0 and falling == ['elk'], result
     assert all(labels[str(n+11)]-labels[str(n)] >= 21 for n in (11,22,33)), result
 
@@ -4560,14 +4564,14 @@ def test_v47_confirmation_and_readable_time(page):
       snap(true,[burn,burn]);
       if(msg!=='Risukko suli!') throw Error('missing live opening');
       WorldLink.age=()=>0;
-      const root={userData:{pass:Land.passes[0]},children:[]};
+      const root={userData:{pass:Land.passes[0],left:[]},children:[]};
       const draw=cx.fillText, cast=buttons().find(b=>b.id==='cast');
       let noticeY=Infinity;
       cx.fillText=function(line,x,y,...args){
         if(line==='Risukko suli!') noticeY=y;
         draw.call(this,line,x,y,...args);
       };
-      for(let i=0;i<12;i++) {
+      for(let i=0;i<24;i++) {
         ElkTrail.show(root,true);
         if(!root.visible) throw Error('early fold');
         hud(.1);
@@ -5849,7 +5853,7 @@ def test_v55_every_pond_has_a_closed_bank(page):
           // Nothing loose: every piece lies in the water, or laps at most half a metre over its bank.
           for(const t of tris) {
             const [x,z]=[0,1].map(k=>(t[0][k]+t[1][k]+t[2][k])/3);
-            if(![-.5,0,.5].some(a=>[-.5,0,.5].some(c=>Land.tile(Math.floor((x+a)/CELL),Math.floor((z+c)/CELL))==='~'))) bad.push(['loose',x,z]);
+            if(![-.5,0,.5].some(a=>[-.5,0,.5].some(c=>'~='.includes(Land.tile(Math.floor((x+a)/CELL),Math.floor((z+c)/CELL)))))) bad.push(['loose',x,z]);
           }
           for(const [i,j] of wet) {
             if(!solidCell(game,i,j)) bad.push(['walkable water',i,j]);
@@ -5895,26 +5899,16 @@ def test_v55_flame_waits_at_the_ice(page, width, height):
       for(const pass of Land.passes) for(const far of [4,6,10]) {
         const at=(word,extra={},save=shut,foes=[])=>{ put((pass.x+1)*CELL,mid(pass.z)+far,{save,foes,step:Q.RISUT,hero:{a:Math.PI,word,...extra}}); run(1); Object.assign(game.heroes[0],{word,...extra}); game.heroes[0].path.danger=false; msgT=0; return rings(); };
         const why=[pass.x,far,W,H].join();
+        // Since v64 (#1020) the charge is told in one place, the fire button: no ring of its own at the ice.
         for(const k of [0,.5,.9]) {
-          const got=at(k), ground=got[0], third=TAU/3-.2, share=got.reduce((n,a)=>n+a[2],0)-3*third;
-          if(got.length!==(k?4:3) || Math.abs(share-third*k)>.02) throw Error('ring '+why+' '+k+' '+JSON.stringify(got));
-          const hero=G3D.project(game.heroes[0].x,1.2,game.heroes[0].z);
-          if(ground[0]<19 || ground[0]>W-19 || ground[1]<19 || ground[1]>H-19 || Math.hypot(ground[0]-hero[0],ground[1]-hero[1])<40) throw Error('place '+why+JSON.stringify([ground,hero]));
+          if(at(k).length) throw Error('ring at the ice '+why+' '+k);
           if(ElkTrail.pulse) throw Error('pulse too early '+why);
-          const ice=[ground[0],ground[1]];
-          for(const b of buttons()) if(Math.hypot(ice[0]-b.x,ice[1]-b.y)<b.r+17) throw Error('button '+b.id+why);
         }
         if(at(1).length || !ElkTrail.pulse) throw Error('charged '+why);
-        if(at(.5,{a:0}).length) throw Error('turned away '+why);
-        if(at(.5,{},{...shut,fire:false}).length) throw Error('no fire yet '+why);
-        if(at(.5,{},{...shut,open:true}).length) throw Error('open '+why);
-        const h=()=>game.heroes[0];
-        at(.5); h().path.special=0; if(rings().length) throw Error('another spell '+why); h().path.special=-1;
-        if(rings().length!==4) throw Error('spell back '+why);
-        const tile=Land.tile, from=Math.floor(h().z/CELL); at(.5);
-        Land.tile=(x,z)=>z===from-1?'#':tile(x,z);
-        try { if(rings().length) throw Error('something in the way '+why); } finally { Land.tile=tile; }
-        if(at(.5,{},shut,[Object.assign(newFoe('susi',(pass.x+1)*CELL,mid(pass.z)+far+5),{life:9,awake:false,st:'idle'})]).length) throw Error('an animal near '+why);
+        const lit=(...a)=>{ at(...a); return !!ElkTrail.pulse; };
+        if(lit(1,{a:0})) throw Error('turned away '+why);
+        if(lit(1,{},{...shut,fire:false})) throw Error('no fire yet '+why);
+        if(lit(1,{},{...shut,open:true})) throw Error('open '+why);
       }
     }""")
     assert not page.errors
@@ -5943,35 +5937,42 @@ def test_v55_banks_return_with_the_land(page):
     assert not page.errors
 
 
+# A barrier with no shapes of its own: how much of each stem is left tells all the story there is (v64).
+HEDGE64 = """()=>{
+  window.hedge64=pass=>{ const wet={material:{opacity:0},visible:false}; return {visible:true,userData:{pass,wet,left:[]},children:[{children:[]},{children:[]},wet]}; };
+  window.tall64=r=>r.visible?Math.max(...(r.userData.left.length?r.userData.left:[1])):0;
+}"""
+
+
 @SIZES55
 def test_v55_only_the_struck_ice_melts_once(page, width, height):
     page.set_viewport_size({"width": width, "height": height})
     start(page)
     page.evaluate(SETUP55)
     page.evaluate("resize()")
+    page.evaluate(HEDGE64)
     page.evaluate("""()=>{
-      const v=()=>({x:1,y:1,z:1}), part=()=>({visible:true,scale:v(),position:{x:0,y:0,z:0}});
-      const root=pass=>{const wet={material:{opacity:0},visible:false};return {visible:true,userData:{pass,wet},children:[{children:[part(),part(),part()]},{children:[part(),part(),part()]},wet]}};
-      const [mine,other]=Land.passes.map(root), pass=Land.passes[0], x=(pass.x+1)*CELL, z=mid(pass.z);
+      const [mine,other]=Land.passes.map(hedge64), pass=Land.passes[0], x=(pass.x+1)*CELL, z=mid(pass.z);
       const shut={sword:true,fire:true,open:false}, open={...shut,open:true}, burn=['burn',x,z];
       put(x,z+6,{save:shut,step:Q.RISUT});
       const show=(isOpen=true)=>[mine,other].forEach(r=>ElkTrail.show(r,isOpen));
       show(false);
-      if(!mine.visible || !other.visible || mine.children[0].children[0].scale.y!==1) throw Error('melted early');
+      if(!mine.visible || !other.visible || tall64(mine)!==1) throw Error('melted early');
       put(x,z+6,{save:open,step:Q.HIRVI,fx:[burn],same:true}); show();
       if(!mine.visible || other.visible) throw Error('wrong hedge');
-      let t=0,last=2,wet=0; const step=.05;
+      let t=0,last=2,wet=0; const step=.05, down=Array(10).fill(0);
       while(mine.visible && t<3) {
-        const [twigs,snow,ice]=mine.children[0].children;
-        const now=Math.max(twigs.scale.y,snow.scale.y,ice.scale.y);
+        const now=tall64(mine);
         if(now>last+1e-9) throw Error('grew back');
-        if(t>=.36 && now>.2) throw Error('hides the hero at '+t);
+        mine.userData.left.forEach((v,i)=>{ if(v<.5 && !down[i]) down[i]=t; });
         last=now; wet=Math.max(wet,mine.children[2].visible?mine.children[2].material.opacity:0);
         hud(step); t+=step; show();
         const h=game.heroes[0]; run(1,.0001);
         for(const y of [0,2]) { const p=G3D.project(h.x,y,h.z); if(p[0]<0 || p[0]>W || p[1]<0 || p[1]>H) throw Error('hero out '+p); }
       }
-      if(t<1 || t>1.35 || wet<.4) throw Error('time '+[t,wet]);
+      if(t<2.3 || t>2.5 || wet<.4) throw Error('time '+[t,wet]);
+      // Piece by piece: the first stem is down long before the last, and it began where the fire hit.
+      if(!down.every(Boolean) || Math.max(...down)-Math.min(...down)<.8 || Math.min(down[4],down[9])!==Math.min(...down)) throw Error('at once '+down);
       if(solidCell(game,pass.x,pass.z)) throw Error('blocked');
       put(x,z+6,{save:open,step:Q.HIRVI,fx:[burn],same:true}); show();
       if(mine.visible) throw Error('replayed');
@@ -5979,7 +5980,7 @@ def test_v55_only_the_struck_ice_melts_once(page, width, height):
       if(mine.visible) throw Error('replayed after reconnect');
       // A friend's fire on this very hedge, while it is still closed for me.
       put(x,z+6,{save:shut,step:Q.RISUT}); put(x,z+6,{save:shut,step:Q.RISUT,fx:[burn],same:true}); show(false);
-      if(!mine.visible || mine.children[0].children[0].scale.y!==1 || !solidCell(game,pass.x,pass.z)) throw Error('friend opened mine');
+      if(!mine.visible || !solidCell(game,pass.x,pass.z)) throw Error('friend opened mine');
       // The phone comes back with it open, and hears the old fire only now.
       put(x,z+6,{save:open,step:Q.HIRVI}); show(); if(mine.visible) throw Error('melted on return');
     }""")
@@ -6932,29 +6933,24 @@ def test_v57_numbers_leave_with_the_dead(page, width, height):
 
 
 @pytest.mark.parametrize("width,height", SIZES57)
-def test_v57_the_flame_stays_when_fire_is_tapped_early(page, width, height):
+def test_v57_an_early_tap_leaves_the_fire_filling(page, width, height):
+    """The charge is told in one place, on the button (v64). A tap before it is ready loses nothing."""
     page.set_viewport_size({"width": width, "height": height})
     start(page)
     page.evaluate(SETUP55)
     page.evaluate("resize()")
     got = page.evaluate("""()=>{
-      const pass=Land.passes[0], h=game.heroes[0], out={before:0,taps:[],early:[],thrown:[]};
+      const pass=Land.passes[0], h=game.heroes[0], out={rings:[],taps:[],shots:0};
       put((pass.x+1)*CELL,mid(pass.z)+6,{save:{sword:true,fire:true,open:false},foes:[],step:Q.RISUT,hero:{a:Math.PI,word:.5}}); run(1);
-      h.path.danger=false;
-      const look=()=>{h.path.danger=false; msgT=0; run(1); return !!ElkTrail.waiting};
-      const press=()=>{const b=buttons().find(b=>b.id==='cast'), c=$('c');
-        for(const type of ['pointerdown','pointerup']) c.dispatchEvent(new PointerEvent(type,{pointerId:7,clientX:b.x,clientY:b.y,bubbles:true,pointerType:'touch'}))};
-      h.word=.5; out.before=look();
-      for(let n=0;n<2;n++) { press(); out.taps.push(taps.cast>0);
-        for(let i=0;i<20;i++) { h.word=.5; out.early.push(look()); } }
-      h.word=1; press();
-      for(let i=0;i<12;i++) out.thrown.push(look());
-      return out;
+      const b=buttons().find(b=>b.id==='cast'), draw=charges;
+      const look=word=>{ h.path.danger=false; h.word=word; msgT=0; let at=[]; charges=(...a)=>{at.push([a[0]-b.x,a[1]-b.y,a[3]]); return draw(...a)};
+        try { run(1); } finally { charges=draw; } out.rings.push(at); };
+      const press=()=>{ const c=$('c'); for(const type of ['pointerdown','pointerup']) c.dispatchEvent(new PointerEvent(type,{pointerId:7,clientX:b.x,clientY:b.y,bubbles:true,pointerType:'touch'})); };
+      look(.5); for(let n=0;n<2;n++) { press(); out.taps.push(taps.cast>0); for(let i=0;i<20;i++) look(.5+i/100); }
+      out.shots=game.shots.length; return out;
     }""")
-    assert got["before"] and got["taps"] == [True, True], got
-    assert all(got["early"]), got
-    # Once the fire is really thrown the hint is gone.
-    assert not any(got["thrown"]), got
+    assert got["taps"] == [True, True] and not got["shots"], got
+    assert all(len(at) == 1 and at[0][:2] == [0, 0] for at in got["rings"]), got["rings"][:3]
 
 
 @pytest.mark.parametrize("delay", [80,200])
@@ -7066,7 +7062,8 @@ def test_v57_a_task_note_lasts_four_seconds_and_stays_said(page, width, height):
     got = page.evaluate("""()=>{
       const h=game.heroes[0], out={}, el=document.getElementById('tasks');
       const wide=()=>!el.hidden && !el.classList.contains('slim');
-      const run=s=>{let n=0;for(let i=0;i<s*20;i++){h.path.danger=false;game.foes=[];msgT=0;Satchel.refresh(.05,true);n+=wide()}return n/20};
+      // Someone on the way: who only stands is told the task again (v64).
+      const run=s=>{let n=0;for(let i=0;i<s*20;i++){stick={id:1,x0:90,y0:H-110,x:120,y:H-130};h.path.danger=false;game.foes=[];msgT=0;Satchel.refresh(.05,true);n+=wide()}return n/20};
       Satchel.intro(); game.foes=[]; game.q=Q.HIRVI;
       out.first=run(8); const word=el.innerText;
       // The line drops and comes back.
@@ -7100,7 +7097,7 @@ def test_v57_a_timed_instruction_stays_up_on_the_lake(page, width, height):
       const run=s=>{let shut=0;for(let i=0;i<s*20;i++){game.lakeTime+=.05;if(!calm57())shut+=.05;words.add(document.querySelector('#tasks span').textContent)}return shut};
       Object.assign(h,lake.course(0).b); run(3); const there=Land.here(game), on=run(40), said=[...words];
       // Away from the lake it is an ordinary task: said once, without the clock.
-      words.clear(); Object.assign(h,Land.entry(10)); run(1); const away=Land.here(game), off=run(40);
+      words.clear(); stick={id:1,x0:90,y0:H-110,x:120,y:H-130}; Object.assign(h,Land.entry(10)); run(1); const away=Land.here(game), off=run(40);
       return {there,on,said,away,off,quiet:[...words]};
     }""")
     assert got["there"] == "11:selka" and got["on"] == 0, got
@@ -7945,7 +7942,7 @@ def test_v59_the_elks_death_is_a_moment(page, width, height):
       G3D.fx(fell); view(2); const again=!!at();
       // Another enemy walks into the body half way down.
       fresh(0,-6,{life:8}); view(20); const g=game.foes[0]; game.foes=[]; G3D.fx(['fell',g.x,g.z,'hirvi',8]); view(30);
-      const before=at(); game.foes=[Object.assign(newFoe('susi',g.x,g.z,1),{life:77,awake:true})]; view(1); const met=at(); view(12); const soon=at();
+      const before=at(); game.foes=[Object.assign(newFoe('susi',g.x,g.z,1),{life:77,awake:true})]; view(1); const met=at(); view(50); const soon=at();
       let back=0,gone=false; for(let i=0;i<120;i++) { view(1); if(!at()) gone=true; else if(gone) back++; }
       return {rows,high,again,before,met,soon,back,gone}; }""")
     rows = got["rows"]
@@ -7955,7 +7952,8 @@ def test_v59_the_elks_death_is_a_moment(page, width, height):
     assert sum(1 for t, *v in rows if v[2] > .98 and v[3] < .02) / 60 >= .3, "it lies still for a while"
     assert -1 < got["high"] < .9, "a leg sticks up from the lying elk"
     assert 1.8 <= rows[-1][0] <= 3.5 and not got["again"], rows[-1]
-    assert got["met"] and got["soon"]["moss"] > got["before"]["moss"], got
+    # It goes down in sight all the same (v64), and only then makes room at once.
+    assert got["met"]["moss"] == 0 and got["soon"]["lie"] > .98 and got["soon"]["moss"] > .1, got
     assert got["gone"] and not got["back"], got
 
 
@@ -8108,21 +8106,28 @@ def test_v59_the_next_task_is_told_once(page, where):
 
 @SIZES59
 def test_v59_burnt_brushwood_does_not_stand_round_the_hero(page, width, height):
-    """G2, and E7 of v62: it sinks and never rises, and nothing is left upright when he could be there."""
+    """G2, E7 of v62 and A5a of v64: stem by stem, never rising, and nothing upright where he already is."""
     page.set_viewport_size({"width": width, "height": height})
     start(page)
     page.evaluate(SETUP55)
     page.evaluate("resize()")
-    got = page.evaluate("""()=>{ const pass=Land.passes[0];
+    got = page.evaluate("""()=>{ const pass=Land.passes[0], X=(pass.x+1)*CELL, Z=mid(pass.z);
       const make=AiPelitAsut3d.figure; let own; AiPelitAsut3d.figure=(...a)=>own=make(...a); G3D.dress(null); AiPelitAsut3d.figure=make;
-      const at=(open,fx=[])=>put((pass.x+1)*CELL,mid(pass.z)+3.3,{save:{sword:true,fire:true,open},step:open?Q.HIRVI:Q.RISUT,fx,same:open});
-      at(false); run(6); let top=own; while(top.parent) top=top.parent;
-      const twigs=()=>{ let tall=0; top.traverse(o=>{ if(!o.userData.pass || !o.visible) return; for(const w of o.children) for(const m of w.children||[]) if(m.visible) tall=Math.max(tall,m.scale.y); }); return tall; };
-      const before=twigs(); at(true,[['burn',(pass.x+1)*CELL,mid(pass.z)]]); G3D.fx(['burn',(pass.x+1)*CELL,mid(pass.z)]);
-      const rows=[]; for(let i=0;i<30;i++) { run(1,1/60); rows.push(+twigs().toFixed(2)); } return {before,rows}; }""")
-    assert got["before"] > .9, got
-    assert all(b <= a for a, b in zip(got["rows"], got["rows"][1:])) and max(got["rows"][21:]) <= .35, got
-    assert max(got["rows"][27:]) <= .02, got  # all of it has sunk before he can walk there
+      const at=(open,fx=[],off=3.3)=>put(X,Z+off,{save:{sword:true,fire:true,open},step:open?Q.HIRVI:Q.RISUT,fx,same:open});
+      let top; const burning=()=>{ let r; top.traverse(o=>{ if(o.userData.pass===pass) r=o; }); return r; };
+      // The highest corner of what is really drawn, in metres.
+      const twigs=()=>{ const r=burning(); let tall=0; if(r?.visible) for(const w of r.children) for(const m of w.children) { const a=m.geometry.attributes.position.array; for(let i=1;i<a.length;i+=3) tall=Math.max(tall,a[i]); } return tall; };
+      const light=()=>{ at(false); run(6); top=own; while(top.parent) top=top.parent; const before=twigs();
+        at(true,[['burn',X,Z]]); G3D.fx(['burn',X,Z]); return before; };
+      const before=light(), rows=[], spread=[];
+      for(let i=0;i<150;i++) { run(1,1/60); rows.push(+twigs().toFixed(3)); const l=burning()?.visible?burning().userData.left:[]; if(l.length) spread.push(Math.max(...l)-Math.min(...l)); }
+      // He walks straight in at once.
+      const near=[]; for(const v of [5,HERO.dodgeV]) { light(); const h=game.heroes[0]; for(let i=0;i<50;i++) { h.z-=v/60; run(1,1/60); if(Math.abs(h.z-Z)<CELL*.6+HERO.r) near.push(twigs()); } }
+      return {before,rows,spread:Math.max(...spread),near:[near.length,Math.max(...near)]}; }""")
+    assert got["before"] > 1.5, got
+    assert all(b <= a + .001 for a, b in zip(got["rows"], got["rows"][1:])) and got["rows"][-1] == 0, got
+    assert max(got["rows"][:20]) > 1 and got["spread"] > .9, got  # one stem is gone while another stands
+    assert got["near"][0] > 10 and got["near"][1] < .6, got
 
 
 def test_v59_the_fight_itself_is_v58s(page):

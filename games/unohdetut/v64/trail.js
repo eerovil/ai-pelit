@@ -75,10 +75,15 @@ const ElkTrail=(()=>{
         [cone,'#bdecff',x-.21,y-.36,.68,.088,.67,.088,Math.PI]);
     }
     const parts=pieces.map(join);
-    const puddle=new T.CircleGeometry(1,18);
-    puddle.rotateX(-Math.PI/2);
-    puddle.scale(2.4,1,.95);
-    puddle.translate(0,.02,.1);
+    // Meltwater lies in a few uneven patches, not in one round pool.
+    const patches=[[-3.6,.2,.62],[-2.35,-.3,.8],[-.75,.25,.7],[.85,-.2,.85],[2.3,.3,.72],[3.7,-.1,.55]].map(([x,z,r],i)=>{
+      const shape=new T.Shape(Array.from({length:14},(_,k)=>{
+        const a=k*Math.PI/7,q=r*(.78+.2*Math.sin(2*a+i*2)+.13*Math.sin(3*a+i*5));
+        return new T.Vector2(x+q*Math.cos(a),-z+.7*q*Math.sin(a));
+      }));
+      return [new T.ShapeGeometry(shape,1),'#fff',0,.02,0,1,1,1,-Math.PI/2];
+    });
+    const puddle=join(patches);
     function hedge(pass) {
       const root=new T.Group();
       root.position.set((pass.x+1)*CELL,0,mid(pass.z));
@@ -94,7 +99,7 @@ const ElkTrail=(()=>{
       wet.visible=false;
       gfx?.layer(wet,1);
       root.add(wet);
-      root.userData={pass,wet};
+      root.userData={pass,wet,left:[]};
       return root;
     }
     function build(block,place,spots,thicket) {
@@ -136,22 +141,25 @@ const ElkTrail=(()=>{
     const position=[],color=[],normal=[],index=[],unknown=new Set(), same=geo.userData.same=[]; // [corner, the ground corner it takes its colour from]
     const base=geo.attributes.position.count, S=CELL, R=S/2, Q=.72, ground=geo.attributes.color;
     const tint=c=>new T.Color(c), snow=tint('#e4f1f8'), shade=tint('#a9c8da'), ice=tint('#c4e6f2'),
-      shallow=tint('#5d9fc0'), ripple=tint('#6aa9c8'), C=new T.Color();
+      shallow=tint('#5d9fc0'), ripple=tint('#6aa9c8'), glaze=tint('#8fc3dc'), C=new T.Color();
     function vertex(x,y,z,c) {
       position.push(x,y,z); color.push(c.r,c.g,c.b); normal.push(0,1,0);
       return base+position.length/3-1;
     }
     const quad=(a,b,c,d)=>index.push(a,b,c,b,d,c);
     const wave=(x,z)=>.5+.5*Math.sin(1.7*x+.9*z+Math.sin(1.3*z-.4*x));
+    // The ice one walks on has a bank too, with no open water inside its rim. Water beside it has its own.
+    let frozen=false;
     function dry(x,z) {
       const l=Land.tile(x,z);
       if(l==='?') unknown.add(Land.block(x,z));
-      return l!=='~' && l!=='?';
+      return l!=='~' && l!=='?' && !(frozen && l==='=');
     }
     // Clockwise from the north: outward direction, then the corner it starts from.
     const sides=[[0,-1,0,0],[1,0,1,0],[0,1,1,1],[-1,0,0,1]];
     for(let i=x0;i<x0+Land.size;i++) for(let j=z0;j<z0+Land.size;j++) {
-      if(Land.tile(i,j)!=='~' || !['metsa','korpi'].includes(Land.region(i,j))) continue;
+      frozen=Land.tile(i,j)==='=';
+      if(!frozen && Land.tile(i,j)!=='~' || !['metsa','korpi'].includes(Land.region(i,j))) continue;
       const open=sides.map(([x,z])=>dry(i+x,j+z));
       const strips=[];
       for(let k=0;k<4;k++) {
@@ -183,7 +191,7 @@ const ElkTrail=(()=>{
           }));
         }
       }
-      if(strips.length) {
+      if(strips.length && !frozen) {
         // The blended ground shows through at a bank. Cover it with the same
         // water, sampled where the ground's own corners are.
         const grid=[];
@@ -198,14 +206,14 @@ const ElkTrail=(()=>{
         for(const place of strip) {
           const [x,z]=place(0), lip=.3+.12*wave(x,z), rim=lip+.12+.16*wave(z+4,x);
           // The lip bulges out over the ground, so the bank does not follow the grid.
-          const out=.05+.4*wave(1.9*z-x,1.6*x);
-          const now=[[-out,.018,snow],[0,.016,snow],[lip,.012,shade],[lip,.012,ice],[rim,.012,shallow]].map(([d,y,c])=>vertex(...lift(place(d),y),c));
+          const out=.05+(frozen?.2:.4)*wave(1.9*z-x,1.6*x);
+          const now=[[-out,.018,snow],[0,.016,snow],[lip,.012,shade],[lip,.012,ice],[rim,.012,frozen?glaze:shallow]].map(([d,y,c])=>vertex(...lift(place(d),y),c));
           if(last) for(const n of [0,1,3]) quad(last[n],last[n+1],now[n],now[n+1]);
           last=now;
         }
       }
       const r=hash(i*3,j*5);
-      if(r>.55) {
+      if(!frozen && r>.55) {
         const x=(i+.4+.2*hash(j,i))*S,z=(j+.36+.28*hash(j,i*2))*S,w=.28+.5*hash(i,j*7);
         const [a,b,c,d]=[[-w,0],[0,.045],[0,-.045],[w,0]].map(([u,v])=>vertex(x+u,.016,z+v+.12*u,ripple));
         index.push(a,b,c,b,d,c);
@@ -221,37 +229,78 @@ const ElkTrail=(()=>{
   }
   const lift=([x,z],y)=>[x,y,z];
 
-  // The way is open at once, but what stood there sinks into the meltwater under the
-  // fire. It is down before a hero can be in it: the nearer one comes, the lower it is.
-  const MELT=1.2, SINK=.34;
-  let sunk=0;
-  function sinking(pass) {
+  // The way is open at once, but what stood there burns stem by stem, from where the fire
+  // hit outwards: it catches, its ice drips off and it falls into the meltwater. It is down
+  // before a hero can be in it: the nearer one comes, the lower it all is.
+  const MELT=2.4, SPREAD=1.2, BURN=.95, STEMS=5;
+  let sunk=0,hitX=0;
+  const stemX=(pass,s,i)=>(pass.x+1)*CELL+s*(2.35-.21-i*.49);
+  function pressed(pass) {
     const near=Math.min(...[game.heroes[0],...game.others||[]].map(h=>
       Math.hypot(Math.max(0,Math.abs(h.x-(pass.x+1)*CELL)-CELL*1.2),Math.max(0,Math.abs(h.z-mid(pass.z))-CELL*.6))));
-    return sunk=Math.max(sunk,clamp(elapsed/SINK,0,1),1-clamp((near-.5)/.9,0,1));
+    return sunk=Math.max(sunk,1-clamp((near-.5)/.9,0,1));
   }
-  function show(root,open) {
-    const age=open?(root.userData.pass===struck?elapsed+1e-8:MELT):0;
+  const smooth=t=>t*t*(3-2*t);
+  function show(root,open,burst) {
+    const {pass,wet,left}=root.userData, age=open?(pass===struck?elapsed+1e-8:MELT):0;
     root.visible=age<MELT;
-    if(!root.visible) return;
-    const fall=age>0?sinking(root.userData.pass):0, rest=clamp((age-.1)/.35,0,1);
-    for(const wing of root.children) {
-      if(wing===root.userData.wet) {
-        wing.visible=age>0;
-        wing.material.opacity=.5*Math.min(1,age/.25)*Math.min(1,(MELT-age)/.5);
+    if(!root.visible || !age) return;
+    const low=1-pressed(pass), far=Math.abs(hitX-(pass.x+1)*CELL)+2.2;
+    if(wet) {
+      wet.visible=true;
+      wet.material.opacity=.5*Math.min(1,age/1.1)*Math.min(1,(MELT-age)/.5);
+    }
+    root.children.forEach((wing,w)=>{
+      if(wing===wet) return;
+      const s=w?1:-1, stems=Array.from({length:STEMS},(_,i)=>{
+        const x=stemX(pass,s,i), wait=.04+SPREAD*Math.min(1,Math.abs(x-hitX)/far)*(.9+.1*Math.sin(i*9));
+        const burn=clamp((age-wait)/BURN,0,1), up=Math.min(low,1-smooth(clamp((burn-.3)/.7,0,1)));
+        // A stem that catches gives a flame, and drops when its ice lets go.
+        const said=root.userData.said??={}, k=w*STEMS+i, step=burn>.4?2:burn>0?1:0;
+        if(burst && step>(said[k]||0) && burn<.65) {
+          if(step===1) burst(x,1.1,mid(pass.z)+.3,4,'#ff9a2e',2);
+          else burst(x,.8,mid(pass.z)+.5,4,'#bfe6f7',1);
+        }
+        said[k]=Math.max(said[k]||0,step);
+        left[k]=up;
+        return {burn,up,ice:Math.min(low,1-smooth(clamp(burn/.65,0,1)))};
+      });
+      wing.children.forEach((mesh,part)=>melt(mesh,part,stems));
+    });
+  }
+  // Every stem's corners lie one after another in the shared shape: a burning thicket moves
+  // them in a copy of its own, so it costs no drawing more than a whole one.
+  function melt(mesh,part,stems) {
+    let whole=mesh.userData.whole;
+    if(!whole) {
+      whole=mesh.userData.whole=mesh.geometry.attributes;
+      mesh.geometry=mesh.geometry.clone();
+      mesh.userData.own=true;
+    }
+    const from=whole.position.array, tint=whole.color.array, {position,color}=mesh.geometry.attributes;
+    const to=position.array, ink=color.array, count=whole.position.count/STEMS;
+    for(let v=0;v<whole.position.count;v++) {
+      const i=Math.floor(v/count), {burn,up,ice}=stems[i], n=v*3;
+      const cx=.21+i*.49, cy=1.05+.46*Math.sin(i*4+.6);
+      if(part) {
+        // Snow and icicles draw in to where they hang, and come down with the stem.
+        to[n]=cx+(from[n]-cx)*ice;
+        to[n+1]=(cy+(from[n+1]-cy)*ice)*up-.2*(1-up);
+        to[n+2]=from[n+2]*ice;
         continue;
       }
-      const [twigs,snow,ice]=wing.children;
-      twigs.scale.y=1-.82*fall-.17*rest;
-      snow.scale.y=1-.8*fall-.19*rest;
-      ice.scale.y=1-.84*fall-.15*rest;
-      twigs.position.y=-.2*rest;
-      snow.scale.z=ice.scale.z=1-.5*rest;
-      snow.visible=ice.visible=rest<1;
+      to[n]=from[n]+(1-up)*.35*Math.sin(i*5+1);
+      to[n+1]=from[n+1]*up-.2*(1-up);
+      to[n+2]=from[n+2]*(1+.3*(1-up));
+      const glow=Math.sin(Math.PI*Math.min(1,burn/.8)), char=1-.75*clamp(burn*1.4-.4,0,1);
+      ink[n]=tint[n]*char+1.5*glow;
+      ink[n+1]=tint[n+1]*char+.45*glow;
+      ink[n+2]=tint[n+2]*char+.05*glow;
     }
+    position.needsUpdate=color.needsUpdate=true;
   }
 
-  let confirmed,tracking,pulse=0,eligible=false,waiting=null;
+  let confirmed,tracking,pulse=0,eligible=false;
   const objective=g=>g.area==='maa' && g.chapter===1 && g.q===Q.HIRVI && g.open && g.seek===undefined;
   // A melt nobody saw is over when the player comes back.
   document.addEventListener('visibilitychange',()=>{ if(document.hidden) struck=null; });
@@ -259,7 +308,6 @@ const ElkTrail=(()=>{
     confirmed=struck=tracking=null;
     pulse=0;
     eligible=false;
-    waiting=null;
   }
   function accept(g,region,id) {
     const old=confirmed;
@@ -277,6 +325,7 @@ const ElkTrail=(()=>{
     if(opened) {
       struck=burn && Land.passes.find(p=>Math.hypot((p.x+1)*CELL-burn[1],mid(p.z)-burn[2])<4.5);
       elapsed=sunk=0;
+      hitX=struck?burn[1]:0;
     }
   }
 
@@ -332,9 +381,6 @@ const ElkTrail=(()=>{
     const aimed=playing && !inspecting && !g.open && WorldLink.brush();
     pulse=aimed?(eligible?Math.max(0,pulse-dt):.72):0;
     eligible=aimed;
-    const near=playing && !inspecting && !g.open && !aimed && h.word<1 && !msgT && !Satchel.danger(h) &&
-      WorldLink.brush(false) && Land.passes.find(p=>Math.hypot((p.x+1)*CELL-h.x,mid(p.z)-h.z)<15);
-    waiting=near?{x:(near.x+1)*CELL,z:mid(near.z),k:h.word}:null;
     if(!objective(g) || !confirmed?.open || confirmed.game!==g || g.down ||
        g.foes.some(f=>f.kind==='hirvi' && f.awake)) {
       tracking=null;
@@ -353,5 +399,5 @@ const ElkTrail=(()=>{
     return guide(h,dt,paused,width);
   }
   return {routes,prints,art,show,shore,crust,bare,accept,reset,frame,guide,objective,
-    get pulse(){return pulse;},get waiting(){return waiting;},get elapsed(){return elapsed;}};
+    get pulse(){return pulse;},get elapsed(){return elapsed;}};
 })();

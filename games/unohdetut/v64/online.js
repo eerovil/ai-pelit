@@ -218,7 +218,7 @@ const WorldLink = (() => {
     if (inp.dodge) {
       out.roll=previousInput.dodge ? previousInput.roll : ++serial;
       out.angle=previousInput.dodge ? previousInput.angle :
-        Math.hypot(out.mx,out.mz)>.1 ? Math.atan2(out.mx,out.mz) : game.heroes[0].a;
+        dodgeWay(game,game.heroes[0],Math.hypot(out.mx,out.mz)>.1 ? Math.atan2(out.mx,out.mz) : game.heroes[0].a);
     }
     if (inp.cast) out.spell=previousInput.cast ? previousInput.spell : ++serial;
     return out;

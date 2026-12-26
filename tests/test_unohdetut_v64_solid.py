@@ -1,7 +1,7 @@
 """Heroes go round campfires and people (#1006, acceptance C2-C5, E1, E3, E5-E7)."""
 import pytest
 
-from test_unohdetut_v63 import (  # noqa: F401  (page is a fixture)
+from test_unohdetut_v64 import (  # noqa: F401  (page is a fixture)
     MOON_START, delayed_world, open_game, page, save)
 
 pytestmark = pytest.mark.games("unohdetut")

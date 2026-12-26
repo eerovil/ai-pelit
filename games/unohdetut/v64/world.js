@@ -335,6 +335,24 @@ function meleeContact(h,f,reach,spin,d=Math.hypot(f.x-h.x,f.z-h.z)) {
 function shotContact(g,owner,s) {
   return g.foes.find(f=>(f.hp>0 || f.kind==='nielu') && Land.permits(owner,f) && Math.hypot(f.x-s.x,f.z-s.z)<KIND[f.kind].r+.25);
 }
+// Where a dodge goes: the wanted way, or the freest way beside it when a tree or a wall takes
+// most of it. The phone chooses once and sends the angle, so the world never chooses another side.
+const DODGE_TURNS=[30,-30,60,-60,90,-90].map(d=>d*Math.PI/180);
+function dodgeWay(g,h,a) {
+  const full=HERO.dodgeV*HERO.dodge;
+  const reach=a=>{
+    const o={x:h.x,z:h.z};
+    heroWalk(g,o,Math.sin(a)*full,Math.cos(a)*full,HERO.r);
+    return Math.hypot(o.x-h.x,o.z-h.z);
+  };
+  let far=reach(a), way=a;
+  if(far>=.6*full) return a;
+  for(const turn of DODGE_TURNS) {
+    const d=reach(a+turn);
+    if(d>far+.3) { far=d; way=a+turn; }
+  }
+  return way;
+}
 function stepHero(g, h, inp, dt) {
   for (const k of ['hurt', 'dodgeCd', 'comboT', 'wordT']) h[k] = Math.max(0, h[k] - dt);
   if (h.hp <= 0) return;
@@ -348,8 +366,8 @@ function stepHero(g, h, inp, dt) {
     h.dodge = HERO.dodge; h.dodgeCd = HERO.dodgeCd / (1 + .1*h.path.skills[10]+(Saga.effect(h.path,2)===10?.4:0)); h.draw=0; h.swing = 0; h.did = true;
     if(Saga.effect(h.path,1)===7) h.shield=Math.max(h.shield||0,8);
     if(Saga.effect(h.path,2)===9) h.hp=Math.min(h.maxHp,h.hp+5);
-    if (Number.isFinite(inp.angle)) { h.dx=Math.sin(inp.angle); h.dz=Math.cos(inp.angle); }
-    else if (m > 0.1) { h.dx = mx / Math.hypot(mx, mz); h.dz = mz / Math.hypot(mx, mz); } else { h.dx = Math.sin(h.a); h.dz = Math.cos(h.a); }
+    const way=Number.isFinite(inp.angle)?inp.angle:dodgeWay(g,h,m>.1?Math.atan2(mx,mz):h.a);
+    h.dx=Math.sin(way); h.dz=Math.cos(way);
     h.a = Math.atan2(h.dx, h.dz); g.fx.push(['dodge', h.x, h.z, inp.roll]);
   }
   if (h.dodge > 0) {

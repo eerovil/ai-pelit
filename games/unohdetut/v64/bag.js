@@ -446,11 +446,14 @@ const Satchel=(()=>{
   // A story's live text says what to do right now: it opens at every change, as often as needed.
   const AGAIN=180, told=new Set();
   let lastText;
-  let reading=false,cut=false,still=0;
+  // Who stands still in peace for a while is told the task again, until the next step.
+  // The wait begins once the task has been read and has left the screen.
+  const PAUSE=5;
+  let reading=false,cut=false,still=0,stood=0;
   function suspend() {
     FightView.reset();
     quiet=false;
-    calm=0;
+    calm=stood=0;
   }
   function instruction(h) {
     const story=Chapters.get(game.chapter||1);
@@ -484,6 +487,7 @@ const Satchel=(()=>{
     const first=canShowHint(h) && (shown<level || headlines.length || !b.refund && pendingFind(b));
     reading=visibleTask() && !game.call && remainingTask>0 && (reading && !fresh || !first);
     if(reading) remainingTask=remainingTask<=dt+1e-8?0:remainingTask-dt;
+    stood=visibleTask() && !remainingTask && !fresh && !stick && !note && caption>=INTRO.length?Math.min(PAUSE,stood+dt+1e-10):0;
   }
   function visibleTask() {
     return quiet && mode==='play' && !Stage.quiet && lesson.hidden && treasure.hidden && !hinting && msgT<=0 && !WorldLink.waiting &&
@@ -504,7 +508,8 @@ const Satchel=(()=>{
     // What is on the screen stays until it has been read or a danger cuts it.
     const urgent=call || msgT>0 && !['news','place','region'].includes(msgKind);
     const peaceful=playing && !b.elkName && !urgent && canShowHint(h);
-    const safe=peaceful && !taps.cast;
+    // The elk's fall is watched to its end before a card comes. The find is in the bag all along.
+    const safe=peaceful && !taps.cast && !G3D.elkFall();
     if(!lesson.hidden && (!safe || (remaining-=dt)<=0 ||
         (picks.childElementCount && (!canChoose(h) || binding!==currentChoice(h))))) dismiss();
     if(lesson.hidden) {
@@ -574,7 +579,11 @@ const Satchel=(()=>{
         badge.hidden=calm<2 && /^\d+$/.test(badge.textContent);
       }
       label($('tasks').querySelector('span'),call || task || '');
-      $('tasks').classList.toggle('slim',!hint.hidden || boss || !(call || (remainingTask>0 && reading && visibleTask())));
+      $('tasks').classList.toggle('slim',!hint.hidden || boss || !(call || (remainingTask>0 && reading || stood>=PAUSE && !stick) && visibleTask()));
+      // On the elk's trail the task stands below the hero: the tracks lead up the picture.
+      const low=ElkTrail.objective(game), cast=low && !LAND && buttons().find(b=>b.id==='cast');
+      $('tasks').classList.toggle('low',low);
+      if(low) $('tasks').style.setProperty('--low',Math.round(cast?H-Math.min(H*.65,cast.y-cast.r-21)-14:SAFE.b+10)+'px');
     }
     $('caption').hidden=!free || !hint.hidden || shown<level || msgT>0 || caption>=INTRO.length || !$('tasks').classList.contains('slim');
     if(!$('caption').hidden) {

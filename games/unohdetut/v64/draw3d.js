@@ -167,7 +167,7 @@ window.THREE_LIB.then(T => {
     for(const c of chunks.values()) {
       fires.push(...c.fires);
       for(const [l,obj] of c.thicket) {
-        if(l==='hedge') { ElkTrail.show(obj,g.open); continue; }
+        if(l==='hedge') { ElkTrail.show(obj,g.open,burst); continue; }
         if(l==='hoof') { obj.visible=!!g.open; continue; }
         obj.visible=l==='X'?!g.open:l==='bridge'?Chapters.unlocked(g,'4:ruoko'):l==='J'?!Chapters.unlocked(g,'3:maki'):l==='L'?!(g.chapter>=2):g.chapter===2 && g.q<2;
       }
@@ -891,7 +891,7 @@ window.THREE_LIB.then(T => {
   // Keep the displayed heading independent of the action and of the Euler
   // angles used for recoil. Hidden or reassigned models have no previous pose.
   let drawing=0, elapsed=0, viewGame, viewGeneration;
-  function face(model,a,immediate=false,striking=false) {
+  function face(model,a,immediate=false,striking=false,speed=0) {
     const p=model.facing??={};
     const {x,z}=model.position;
     if(!Number.isFinite(a)) a=p.yaw??model.rotation.y;
@@ -904,10 +904,13 @@ window.THREE_LIB.then(T => {
     } else {
       const diff=a-p.yaw;
       const delta=Math.atan2(Math.sin(diff),Math.cos(diff));
+      if(speed) { p.yaw+=clamp(delta,-speed*elapsed,speed*elapsed); p.left=0; }
+      else {
       if(a!==p.target) p.left=.04+.12*Math.abs(delta)/Math.PI;
       if(striking) p.left=Math.min(p.left,.1);
       p.yaw+=delta*(p.left>elapsed?elapsed/p.left:1);
       p.left=Math.max(0,p.left-elapsed);
+      }
     }
     Object.assign(p,{frame:drawing,x,z,target:a});
     model.rotation.set(0,p.yaw,0);
@@ -1313,7 +1316,9 @@ window.THREE_LIB.then(T => {
     b.position.set(f.x, f.kind === 'halla' ? 0.25 + Math.sin(t * 3 + f.x0) * 0.12 : 0, f.z);
     const directed=(f.st==='wind' || f.st==='act') && (f.dx || f.dz);
     // Ice throwers keep aiming after the first wind-up vector is set.
-    face(b,f.a,directed);
+    // The elk turns its body round in sight, half a turn in .3 s, well before it can run.
+    const turning=f.kind==='hirvi';
+    face(b,f.a,directed && !turning,false,turning?Math.PI/.3:0);
     drawRecoil(b,f,dt,ease,hot,solid);
     if(u.flight) {
       const v=u.flight,w=ease(v.age/.24);
@@ -1346,6 +1351,9 @@ window.THREE_LIB.then(T => {
     if(!spring || !['act','rest'].includes(f.st)) u.launched=false;
     if(spring && act && !jump) u.launched=true;
     const land=u.launched && f.st==='rest'?ease((f.t-.63)/.27):0;
+    // After a leap the wolf is off its balance: a foreleg gives, it tips over that shoulder and
+    // gets up again. Only the drawing of the rest it already takes.
+    u.stumble=spring && u.launched && f.st==='rest'?Math.sin(Math.PI*clamp((.84-f.t)/.78,0,1)):0;
     const gallop=u.neck && act && !u.flight;
     if(gallop && elk && f.lane) u.bound=-Math.hypot(f.lane.x-f.x,f.lane.z-f.z)*1.13;
     else if(gallop && spring && !u.gallop) u.bound=Math.max(0,leapTime(f)-f.t)*11*2.08;
@@ -1365,9 +1373,9 @@ window.THREE_LIB.then(T => {
       u.body.position.z=stun?-.53*Math.sin(Math.PI*clamp((2.4-remaining)/.32,0,1)):0;
     }
     if(wolf) u.body.position.z+=(-.38*wind-.25*recoilPose-u.body.position.z)*mix;
-    u.body.rotation.x+=(rock-.38*recoilPose-u.body.rotation.x)*mix;
+    u.body.rotation.x+=(rock+.3*u.stumble-.38*recoilPose-u.body.rotation.x)*mix;
     if(u.crack) u.crack.visible=stun;
-    const rise=-.15*land-.34*dazed+(u.crack && stun?-.88:0)+(gallop?.08+.15*drive:wolf && act?.19:0)-(rigid?.32:wolf?.17:elk?.32:.14)*wind-.19*crash+.03*beat+.07*Math.abs(Math.sin(u.walk));
+    const rise=-.15*land-.13*u.stumble-.34*dazed+(u.crack && stun?-.88:0)+(gallop?.08+.15*drive:wolf && act?.19:0)-(rigid?.32:wolf?.17:elk?.32:.14)*wind-.19*crash+.03*beat+.07*Math.abs(Math.sin(u.walk));
     u.body.position.y+=(rise-u.body.position.y)*mix;
     u.body.scale.y+=((1-(rigid?.33:wolf?.19:.09)*wind-.14*crash+(act?.05:0))-u.body.scale.y)*mix;
     u.legs.forEach((leg,i)=>{
@@ -2041,8 +2049,8 @@ window.THREE_LIB.then(T => {
     else if(k==='antler') { ring(x,z,2.4,'#d5ecff'); burst(x,1,z,18,'#e8dcc8',5); }
     else if (k === 'crash') { if(a?.x!=null) winter.strike(a,extra); burst(x, 1.5, z, 30, '#eef6ff', 7); shake = 0.45; }
     else if (k === 'burn') {
-      burst(x,1,z,8,'#ffb13b',3);
-      for(const [d,y] of [[-2,.9],[-1,1.4],[0,1.1],[1,1.5],[2,.8]]) burst(x+d*.8,y,z,5,'#bfe6f7',1);
+      // The rest comes from the thicket itself, stem by stem.
+      burst(x,1,z,12,'#ffb13b',3);
     }
     else if (k === 'level') { ring(x, z, 1.5, '#ffe14a', true); burst(x, 1, z, 24, '#ffe14a', 4); }
     else if (k === 'heal') burst(x, 1, z, 8, '#7dff9a', 2);
