@@ -53,7 +53,7 @@ function runsHere(k) {
 // ---- The host's snapshot ----
 function hostState(solo) {
   const w = world;
-  return { t: 's', round: solo || net.round, seq: ++hostSeq, seed: w.seed, rt: r3(w.rt), ph: w.ph, it: w.items.reduce((n, o, i) => n | (o.taken ? 1 << i : 0), 0), md: w.m, cr: w.crown ? [w.crown.by, r3(w.crown.x), r3(w.crown.y), r3(w.crown.z)] : 0, ps: w.ps.map(k => {
+  return { t: 's', round: solo || net.round, seq: ++hostSeq, seed: w.seed, rt: r3(w.rt), ph: w.ph, it: w.items.reduce((n, o, i) => n | (o.taken ? 1 << i : 0), 0), md: w.m, cr: w.crown ? [w.crown.by, r3(w.crown.x), r3(w.crown.y), r3(w.crown.z)] : 0, fl: w.flags ? w.flags.map(f => [f.by, r3(f.x), r3(f.y), r3(f.z), f.home ? 1 : 0]) : 0, cp: w.caps || 0, ps: w.ps.map(k => {
     const rec = solo ? {kind:k.kind, ep:0, pid:'', done:0} : net.recs.get(k.id);
     return { id: k.id, n: k.name, c: k.col, w: rec.kind === 'cpu' ? 1 : rec.drive ? 2 : 0, hl: rec.helped ? 1 : 0, own: k.own, ch: k.chute ? 1 : 0, ep: rec.ep, ack: [rec.pid, rec.done], s: r3(solo ? w.rt : k.stamp), o: k.o, e: [k.hat, k.dance],
       p: [k.x, k.y, k.z, k.vx, k.vy, k.vz, k.yaw, k.pitch].map(r3), hp: r3(k.hp), ko: k.ko, tm: k.tm, f: k.falls, ct: r3(k.ct), out: k.out ? [r3(k.outRt), k.place] : 0, by: k.by, m: k.mag, g: k.wpn, gn: k.gn, rl: r3(k.reload), sh: k.shots, d: k.dir.map(r3), j: k.jumps };
@@ -131,7 +131,7 @@ function guestState(m) {
     if (k !== me || RM.watching) setLooks(k, a);
     // Back after a knockout, even one this phone never heard of: again from the host's spot.
     const back = !a.out && (k.out || a.f > k.falls);
-    if (back) { revive(k); if (k === me) net.hits = []; }
+    if (back) { revive(k); k.up = w.rt; if (k === me) net.hits = []; }
     k.hp = a.hp; k.ko = a.ko; k.by = a.by; k.own = a.own; k.stamp = a.s;
     if (k === me) {
       net.cpuMine = RM.watching || a.w === 2;
@@ -155,6 +155,8 @@ function guestState(m) {
     k.shots = Math.max(k.shots, a.sh);
   }
   if (w.crown && Array.isArray(m.cr)) [w.crown.by, w.crown.x, w.crown.y, w.crown.z] = m.cr;
+  if (w.flags && Array.isArray(m.fl)) m.fl.forEach(([by, x, y, z, home], t) => Object.assign(w.flags[t], { by, x, y, z, home: !!home }));
+  if (w.caps && Array.isArray(m.cp)) w.caps = m.cp.slice();
   if (mode === 'netwait') mode = 'netplay';
 }
 
@@ -168,8 +170,7 @@ function hostSpot(m, from) {
   if (m.s > rec.s && !k.out) {
     rec.s = num(m.s); k.stamp = rec.s;
     setSpot(k, m.p);
-    const r = Math.hypot(k.x, k.z);
-    if (r > ISLE_R) { k.x *= ISLE_R / r; k.z *= ISLE_R / r; }
+    keepIn(k);
     k.y = clamp(k.y, groundAt(k.x, k.z), SKY + 1); if (m.ch !== 1) k.chute = false;
     pushSpot(k); showShots(k, m.sh, m.d);
     k.jumps = num(m.j); setLooks(k, m);

@@ -60,6 +60,7 @@ function addCpus(players) {
 const S = window.AiPelitAanet;
 if (S) S.load(['naksu', 'kupla', 'osuma', 'tomahdys', 'nousu', 'hyppy', 'gongi', 'valinta', 'voitto', 'tappio']);
 const sfx = (name, vol, rate) => { if (S) S.play(name, { vol, rate: rate || 1 }); };
+let news = '', newsT = 0;   // what just happened to a flag
 let landed = 0;   // s of the round when my parachute went
 let seen = null, hurtT = 0, hitT = 0, gotT = 0;   // gotT: the name of a blaster just picked up shows
 // What changed since the last frame, on any phone.
@@ -80,10 +81,11 @@ function soundsOf(w) {
     stormWind?.set({ vol });
   }
   if (!w) { seen = null; return; }
-  const st = stormAt(w, w.rt), now = { seed: w.seed, ph: w.ph, closing: st.closing, k: w.ps.map(k => ({ id: k.id, out: k.out, s: k.shots, j: k.jumps, hp: k.hp, rl: k.reload > 0, gn: k.gn, th: k.thrown, ch: k.chute })) };
+  const st = stormAt(w, w.rt), now = { seed: w.seed, ph: w.ph, closing: st.closing, fl: w.flags && w.flags.map(f => ({ by: f.by, home: f.home })), cp: w.caps && w.caps.slice(), k: w.ps.map(k => ({ id: k.id, out: k.out, s: k.shots, j: k.jumps, hp: k.hp, rl: k.reload > 0, gn: k.gn, th: k.thrown, ch: k.chute })) };
   if (seen && seen.seed === w.seed) {
     if (seen.ph === 'count' && w.ph === 'play') window.AiPelitTausta?.effect() || sfx('gongi', 0.25);
     if (!seen.closing && st.closing) sfx('gongi', 0.2, 0.7);
+    if (now.fl && seen.fl) flagNews(w, seen, now);
     now.k.forEach((s, i) => {
       const o = seen.k.find(prev => prev.id === s.id);
       if (!o) return;
@@ -102,6 +104,18 @@ function soundsOf(w) {
   seen = now;
 }
 
+// Tells what became of a flag since the last frame, with a sound: good news high, bad news low.
+function flagNews(w, was, now) {
+  now.fl.forEach((f, t) => {
+    const o = was.fl[t], mine = me ? me.tm === t : false, whose = me ? mine ? 'Lippumme' : 'Vastustajien lippu' : ['Sininen lippu', 'Punainen lippu'][t];
+    const say = (what, good) => { news = what; newsT = 2.6; sfx(good ? 'valinta' : 'gongi', good ? 0.4 : 0.25, good ? 1.2 : 0.8); };
+    if (now.cp[1 - t] > was.cp[1 - t]) say(me ? mine ? 'Vastustajat saivat lipun!' : 'Lippu kotona! +1' : TEAMS[1 - t].name + ' saivat lipun!', !mine);
+    else if (f.by && f.by !== o.by) say(me && f.by === me.id ? 'Lippu on sinulla!' : mine ? 'Lippumme vietiin!' : (byId(w, f.by) || {}).name + ' sai lipun!', !mine);
+    else if (o.by && !f.by && !f.home) say(whose + ' putosi!', mine);
+    else if (f.home && !o.home) say(whose + ' palasi kotiin', mine);
+  });
+}
+
 // ---- The round ----
 const RM = window.AiPelitRooms;
 let mode = 'menu', world = null, me = null, brains = [], result = null, acc = 0, endT = 0, sight = null;
@@ -115,7 +129,7 @@ function soloRound() {
   me = world.ps[0];
   brains = world.ps.map((k, i) => k.kind === 'cpu' ? cpuBrain(levelOf(winsOf(rules)), world.seed + i * 31) : null);
   mode = 'play'; result = null; acc = 0; endT = 0; seen = null;
-  gotT = 0; letGo(); hideAll();
+  gotT = newsT = landed = 0; letGo(); hideAll();
 }
 // My own player for one step: the fingers, then the blaster if the sight is on someone.
 function driveMe(dt) {
@@ -132,7 +146,7 @@ function driveMe(dt) {
   const v = camOf(me, me.yaw, me.pitch);
   sight = inSight(world, me, v.eye, v.f);
   // Shooting takes the hands: on an opponent one only runs, unless the blaster is being filled.
-  me.sprint = pushedFar() && !(sight && me.reload <= 0);
+  me.sprint = pushedFar() && !carries(world, me) && !(sight && me.reload <= 0);
   if (me.sprint && !sprinted && me.breath < 0.7) { sprinted = true; save('pinkottu', true); }
   blaster(world, me, sight, 0.012, dt);
 }
@@ -228,7 +242,8 @@ function showMenu() {
 const HOW = ['Pudota muut värikuulilla, nappaa parempia aseita ja pysy poissa myrskystä. Viimeinen saarella voittaa!',
   'Sinä ja kolme kaveria neljää vastaan. Omiin ei satu. Viimeinen joukkue saarella voittaa!',
   'Pudonnut palaa laskuvarjolla. Joukkue, joka saa ensin 20 pudotusta, voittaa!',
-  'Nappaa kruunu ja pidä se! Pudonnut palaa laskuvarjolla. Ensin 40 sekuntia kruunu päässä voittaa.'];
+  'Nappaa kruunu ja pidä se! Pudonnut palaa laskuvarjolla. Ensin 40 sekuntia kruunu päässä voittaa.',
+  'Hae vastustajien lippu ja tuo se omaan päätyyn. Oman lipun pitää olla kotona. Ensin kolme lippua voittaa!'];
 const modeButtons = on => MODES.map((m, i) => `<button type="button" data-m="${i}"${i === on ? ' class="on"' : ''}>${m.name}</button>`).join('');
 $('modes').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { save('pelitapa', rules = +b.dataset.m); sfx('valinta', 0.3); showMenu(); } });
 const esc = s => String(s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
@@ -269,10 +284,10 @@ function showEnd() {
   mode = 'end'; hideAll(); letGo(); $('end').hidden = false;
   $('endTitle').textContent = r.won || r.net || r.m ? winText(r) : 'Sijoitus ' + r.place + '.';
   $('endHat').textContent = newHat ? '🎩 Uusi hattu: ' + HATS[newHat].name + '!' : ''; newHat = 0;
-  $('endNote').textContent = [r.m === 2 ? TEAMS[0].name + ' ' + r.pt[0] + ' – ' + r.pt[1] + ' ' + TEAMS[1].name : '', (r.net || r.m) && !r.won && r.place && !(r.wt >= 0) ? 'Olit ' + r.place + '.' : '', koText(r.ko || 0) + (r.rec ? ' – uusi ennätys!' : ''), r.helped ? 'Tietokone pelasi välillä puolestasi' : ''].filter(Boolean).join(' · ');
+  $('endNote').textContent = [MODES[r.m].back && MODES[r.m].teams ? TEAMS[0].name + ' ' + r.pt[0] + ' – ' + r.pt[1] + ' ' + TEAMS[1].name : '', (r.net || r.m) && !r.won && r.place && !(r.wt >= 0) ? 'Olit ' + r.place + '.' : '', koText(r.ko || 0) + (r.rec ? ' – uusi ennätys!' : ''), r.helped ? 'Tietokone pelasi välillä puolestasi' : ''].filter(Boolean).join(' · ');
   $('again').textContent = r.net ? 'Takaisin huoneeseen' : 'Pelaa';
   $('toMenu').hidden = r.net;
-  $('endList').innerHTML = r.rows.map(o => `<li${o.me ? ' class="me"' : ''}><span><i style="background:${COLORS[o.col % COLORS.length]}"></i>${o.place && !(r.wt >= 0) ? o.place + '. ' : ''}${esc(o.name)}${o.cpu || o.helped ? ' 🤖' : ''}</span><b>${o.place === 1 ? '🏆 ' : ''}${o.place ? '' : 'jäi peliin · '}${r.m === CROWN ? '👑 ' + o.ct + ' s · ' : ''}🎯 ${o.ko}</b></li>`).join('');
+  $('endList').innerHTML = r.rows.map(o => `<li${o.me ? ' class="me"' : ''}><span><i style="background:${COLORS[o.col % COLORS.length]}"></i>${o.place && !(r.wt >= 0) ? o.place + '. ' : ''}${esc(o.name)}${o.cpu || o.helped ? ' 🤖' : ''}</span><b>${o.place === 1 ? '🏆 ' : ''}${o.place ? '' : 'jäi peliin · '}${r.m === CROWN ? '👑 ' + o.ct + ' s · ' : r.m === FLAG && o.ct ? '🚩 ' + o.ct + ' · ' : ''}🎯 ${o.ko}</b></li>`).join('');
   cheer();
 }
 $('go').addEventListener('click', () => { sfx('valinta', 0.3); soloRound(); });
@@ -311,7 +326,46 @@ function viewed(w) {
   const pals = me ? alive(w).filter(k => mates(k, me)) : [];   // my own team first, a friend before the computer
   return pals.find(k => k.kind !== 'cpu') || pals[0] || (me && w.ps.find(k => k.id === me.by && !k.out)) || w.ps.find(k => !k.out && k.kind !== 'cpu') || alive(w)[0] || me || w.ps[0];
 }
+// The rectangle from above, one's own base always at the bottom.
+function drawField(w, k) {
+  const s = LAND ? 1.1 : 1.3, x = W - SAFE_R - FX * s - 12, y = SAFE_T + FZ * s + 12, u = k && k.tm === 1 ? -s : s;
+  const box = (px, pz, w, d) => cx.fillRect(x + px * u - w * s / 2, y + pz * u - d * s / 2, w * s, d * s), X = v => x + v * u, Y = v => y + v * u;
+  pill(x - FX * s - 2, y - FZ * s - 2, 2 * FX * s + 4, 2 * FZ * s + 4, '#fff', 6);
+  cx.fillStyle = '#5fae40'; box(0, 0, 2 * FX, 2 * FZ);
+  BASES.forEach((b, t) => { cx.globalAlpha = 0.55; cx.fillStyle = COLORS[TEAMS[t].col]; box(0, Math.sign(b.z) * (FZ - 5), 2 * FX, 10); cx.globalAlpha = 1; });
+  cx.fillStyle = 'rgba(40,40,60,.55)'; for (const b of MAP) if (b.kind !== 'tree') box(b.x, b.z, Math.max(1.2, b.w), Math.max(1.2, b.d));
+  for (const o of w.items) if (itemOn(w, o)) disc(X(o.x), Y(o.z), 2.2, WPN[o.g].col);
+  for (const o of w.ps) if (k && o !== k && !o.out && mates(o, k)) { disc(X(o.dx), Y(o.dz), 3.4, '#fff'); disc(X(o.dx), Y(o.dz), 2.5, COLORS[o.col]); }
+  if (k) {
+    const f = fwd(k.dyaw, 0).map(v => v * Math.sign(u)), px = X(k.dx), py = Y(k.dz);
+    cx.fillStyle = '#ffe14a'; cx.strokeStyle = '#40206a'; cx.lineWidth = 1;
+    cx.beginPath(); cx.moveTo(px + f[0] * 7, py + f[2] * 7); cx.lineTo(px - f[2] * 4 - f[0] * 4, py + f[0] * 4 - f[2] * 4); cx.lineTo(px + f[2] * 4 - f[0] * 4, py - f[0] * 4 - f[2] * 4); cx.closePath(); cx.fill(); cx.stroke();
+  }
+  w.flags.forEach((f, t) => { const q = flagAt(w, t); flagSign(X(q.x), Y(q.z), t, 1); });
+}
+// A small flag in its team's colour, its foot at x, y.
+function flagSign(x, y, t, size) {
+  cx.lineWidth = 3.5 * size; cx.strokeStyle = '#fff'; cx.fillStyle = COLORS[TEAMS[t].col]; cx.lineJoin = 'round';
+  cx.beginPath(); cx.moveTo(x, y); cx.lineTo(x, y - 12 * size); cx.lineTo(x + 9 * size, y - 8.5 * size); cx.lineTo(x, y - 5 * size); cx.stroke(); cx.fill();
+}
+// Where the flags are: over them, or at the edge of the picture on the side to turn to.
+function drawFlagSigns(w, k) {
+  w.flags.forEach((f, t) => {
+    const q = flagAt(w, t);
+    if (q.k === k || !G3D.eye) return;
+    const dx = q.x - k.dx, dz = q.z - k.dz, m = Math.round(Math.hypot(dx, dz)), p = G3D.project(q.x, q.y + 3.2, q.z), turn = wrap(Math.atan2(-dx, -dz) - k.dyaw);
+    const y = p ? clamp(p[1], SAFE_T + 130, H * 0.8) : H * (t === k.tm ? 0.46 : 0.4), x = p ? clamp(p[0], SAFE_L + 34, W - SAFE_R - 34) : turn > 0 ? SAFE_L + 34 : W - SAFE_R - 34;
+    flagSign(x - 3, y, t, 1.5); text((p ? '' : turn > 0 ? '‹ ' : '') + m + ' m' + (p || turn > 0 ? '' : ' ›'), x, y + 10, 12);
+  });
+}
+// What to do now, in one line.
+function flagGoal(w) {
+  const own = w.flags[me.tm], their = w.flags[1 - me.tm];
+  if (carries(w, me)) return own.home ? 'Vie lippu omaan päätyyn!' : 'Odota: oma lippu on saatava takaisin!';
+  return !own.home ? own.by ? 'Pysäytä lipunryöstäjä!' : 'Kosketa omaa lippua, niin se palaa!' : their.by ? 'Suojaa lipun kantajaa!' : 'Hae vastustajien lippu!';
+}
 function drawMap(w, st, k) {
+  if (w.flags) return drawField(w, k);
   const R = LAND ? 34 : 37, x = W - SAFE_R - R - 10, y = SAFE_T + R + 10, s = R / (ISLE_R + 2);
   cx.save(); cx.beginPath(); cx.arc(x, y, R, 0, TAU); cx.clip();
   disc(x, y, R, '#7a3fc4'); cx.beginPath(); cx.arc(x + st.x * s, y + st.z * s, Math.max(0, st.r) * s, 0, TAU); cx.clip();
@@ -359,7 +413,7 @@ function drawHUD(w) {
   if (hurtT > 0) { cx.strokeStyle = 'rgba(255,60,90,' + hurtT * 2 + ')'; cx.lineWidth = 16; cx.strokeRect(0, 0, W, H); }
   drawMap(w, st, k);
   drawScore(w, topX, SAFE_T + 8);
-  if (w.ph === 'play') { pill(topX - 80, SAFE_T + 41, 160, 22, st.closing ? 'rgba(150,50,230,.75)' : 'rgba(30,16,66,.4)'); text(st.still ? (w.rt < END_T ? 'Aikaa ' + mmss(Math.ceil(END_T - w.rt)) : 'Seuraava pudotus voittaa!') : st.left <= 0 ? 'Myrsky on kaikkialla!' : (st.closing ? 'Myrsky lähestyy ' : 'Myrsky ') + Math.ceil(st.left) + ' s', topX, SAFE_T + 52.5, 13, '#fff'); }
+  if (w.ph === 'play') { pill(topX - 80, SAFE_T + 41, 160, 22, st.closing ? 'rgba(150,50,230,.75)' : 'rgba(30,16,66,.4)'); text(st.still ? (w.rt < endOf(w)[0] ? 'Aikaa ' + mmss(Math.ceil(endOf(w)[0] - w.rt)) : w.flags ? 'Seuraava lippu voittaa!' : 'Seuraava pudotus voittaa!') : st.left <= 0 ? 'Myrsky on kaikkialla!' : (st.closing ? 'Myrsky lähestyy ' : 'Myrsky ') + Math.ceil(st.left) + ' s', topX, SAFE_T + 52.5, 13, '#fff'); }
   w.feed.filter(f => w.rt - f.rt < 4).slice(-3).forEach((f, i) => text(f.by ? f.by + ' 🎯 ' + f.who : '🌀 ' + f.who, SAFE_L + 12, SAFE_T + 80 + i * 18, 13, '#fff', 'left'));
   if (w.ph === 'count') { text(String(Math.max(1, Math.ceil(-w.rt))), midX, H * 0.3, 72); text(MODES[w.m].goal, midX, H * 0.3 + 52, 17, '#ffe14a'); }
   else if (me && me.chute) { text('Valitse laskupaikka!', midX, H * 0.3, 24, '#ffe14a'); text('Ohjaa vasemmalla peukalolla', midX, H * 0.3 + 28, 15); }
@@ -368,6 +422,11 @@ function drawHUD(w) {
     if (o === k || o.out || !k || !mates(o, k) || !G3D.eye) continue;
     const p = G3D.project(o.dx, o.dy + 2.1, o.dz);
     if (p) { text('▼', p[0], p[1], 11, COLORS[o.col]); text(o.name, p[0], p[1] - 13, 12); }
+  }
+  if (w.flags && w.ph === 'play' && k) {
+    drawFlagSigns(w, k);
+    if (newsT > 0) text(news, midX, Math.max(H * 0.24, SAFE_T + (LAND ? 104 : 142)), 22, '#ffe14a');
+    if (me && !me.out) { text(flagGoal(w), midX, SAFE_T + (LAND ? 78 : 112), 14, carries(w, me) ? '#ffe14a' : '#fff'); if (safe(w, me)) text('Suojassa hetken', midX, midY + 34, 13); }
   }
   if (w.crown && w.ph === 'play') {
     const q = crownAt(w), p = q.k !== k && G3D.eye && G3D.project(q.x, q.y + 0.9, q.z);
@@ -452,7 +511,7 @@ let nextView = 0;
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = last ? clamp((now - last) / 1000, 0, 0.1) : 1 / 60; last = now;
-  clock += dt; hurtT = Math.max(0, hurtT - dt); hitT = Math.max(0, hitT - dt); gotT = Math.max(0, gotT - dt);
+  clock += dt; hurtT = Math.max(0, hurtT - dt); hitT = Math.max(0, hitT - dt); gotT = Math.max(0, gotT - dt); newsT = Math.max(0, newsT - dt);
   if (net) {
     netTick(dt);
     if (net.res && mode === 'netplay' && (endT += dt) > DANCE_T) showEnd();

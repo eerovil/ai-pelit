@@ -173,7 +173,7 @@ def test_the_computer_plays_every_way_to_its_end(site, context, m):   # R2
 @pytest.mark.parametrize("size", [(360, 640), (740, 360)])
 def test_every_choice_fits_the_menu(site, context, size):
     page = open_game(site, context, *size)
-    for m in range(4):
+    for m in range(5):
         page.click(f"#modes [data-m='{m}']")
         for sel in ("#how", "#modes", "#go", "#friends"):
             box = page.locator(sel).bounding_box()

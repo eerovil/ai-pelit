@@ -225,7 +225,7 @@ def test_solo_invite_and_shelf(pilot):
 def test_offline_start_invite_and_replay_all_modes(site, context):
     page = open_game(site, context)
     context.set_offline(True)
-    for m in range(4):
+    for m in range(5):
         page.tap(f'#modes [data-m="{m}"]')
         page.tap('#go')
         page.wait_for_function("mode === 'play' && !RM.inRoom && !net")
