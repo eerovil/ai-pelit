@@ -529,6 +529,8 @@ function storyArrow(g,lo,was,dt,door) {
   const h=g.heroes[0], dx=way.x-h.x, dz=way.z-h.z, d=Math.hypot(dx,dz);
   if(was && (was.generation!==g.generation || Math.hypot(h.x-was.hx,h.z-was.hz)>4 || Math.hypot(goal.x-was.gx,goal.z-was.gz)>4)) was=null;
   const at=G3D.project(goal.x,2.7,goal.z);
+  // The picture moves in on a resting hero: the mark then waits under the top bar.
+  if(at && was?.drop && at[1]>lo-60) at[1]=Math.max(at[1],lo);
   const near=way.x===goal.x && way.z===goal.z && d<(was?.drop?6.5:5) && roomFor(at,lo,was?.drop?0:20);
   const target=Math.atan2(dx,dz);
   let {drop,fade,w,dim,run,vx,vz}=was || {drop:near,fade:0,w:target,dim:1,run:0,vx:0,vz:0};

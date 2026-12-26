@@ -1,4 +1,6 @@
 """The arrow that leads the way and the sword's one lesson (#1014, acceptance A1-A8 and E2)."""
+import json
+
 import pytest
 
 from test_unohdetut_v62 import delayed_world, open_game, page, save, start  # noqa: F401  (page is a fixture)
@@ -162,6 +164,33 @@ def test_a3_the_mark_is_over_the_middle_of_the_ice(hero):
       const h={...game.heroes[0],x:mid(x),z:mid(z)+6},g=goalSpot({...game,q:Q.RISUT,open:false,heroes:[h]});
       return g.x===(x+1)*CELL && g.z===mid(z);
     })""") == [True, True]
+
+
+@pytest.mark.parametrize("size", SIZES)
+def test_a3_the_mark_stays_when_the_picture_moves_in_on_a_resting_hero(hero, size):
+    p = hero(size, q=5, sword=True, fire=True)
+    got = p.evaluate("""()=>{
+      const out=[], pass=Land.passes[0], lo=LAND?SAFE.t+36:SAFE.t+116;
+      sim.change(player,()=>{ player.g.q=Q.RISUT; player.g.open=false; return true; });
+      for(const far of [3.5,4.2,4.8]) {
+        Object.assign(player.h,{x:(pass.x+1)*CELL,z:mid(pass.z)+far+4});
+        let now=performance.now(), m=null, flips=0, lost=0, drop=null, first=0, last=0, low=1e9, still=0;
+        const frame=inp=>{ sim.place('maa').foes.length=0; WorldLink.tick(inp,1/30); now+=1000/30; G3D.draw(game,1/30,now); m=storyArrow(game,lo,m,1/30); };
+        for(let i=0;i<30;i++) frame({});
+        while(game.heroes[0].z>mid(pass.z)+far && still++<90) frame({mx:0,mz:-1});
+        for(let i=0;i<360;i++) {
+          frame({}); if(i<20) continue;
+          if(drop!==null && m.drop!==drop) { flips++; if(drop) lost++; }
+          drop=m.drop; if(drop) low=Math.min(low,m.y);
+          const h=game.heroes[0], z=G3D.project(h.x+1,0,h.z)[0]-G3D.project(h.x,0,h.z)[0]; first=first||z; last=z;
+        }
+        out.push({far,flips,lost,drop,room:low>=lo,grew:last/first});
+      }
+      return out;
+    }""")
+    # It may settle over the goal once as the walk ends, and never leaves it for a view that moves in.
+    assert all(o["lost"] == 0 and o["flips"] <= 1 and o["room"] for o in got), json.dumps(got)
+    assert size[0] > size[1] or got[0]["drop"] and got[0]["grew"] > 1.1, json.dumps(got)
 
 
 def test_a7_a8_several_goals_and_no_way(hero):
