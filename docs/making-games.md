@@ -2,7 +2,8 @@
 
 AGENTS.md says what a game must do (the rules, the folders, the shared scripts). This guide says
 how to make one that plays well, from what Eero asked to change after playing. Each point names
-the version that taught it, so you can read the code that fixed it.
+the version that taught it, so you can read the code that fixed it. What makes a game fun in the
+first place is in [game-design.md](game-design.md); read that before you choose what to build.
 
 ## Before you write code
 
@@ -11,7 +12,7 @@ the version that taught it, so you can read the code that fixed it.
   a real sport, game or tradition, get its words and rules right from a real source: Kirkkis v4
   had to replace made-up calls ("Kirkkis Aino!") with the real ones ("Ainon nimet!").
 - **Know what a round is.** Decide how a round starts, what the player does every second, how it
-  ends, and what makes them want another. Write it down in the pull request before you build.
+  ends, and what makes them want another: the five lines in [game-design.md](game-design.md).
 - **Look at a game that is close.** Copy what works: the menu and end screen of a recent game,
   the room handling of one that uses `rooms.js`, the 3D setup of Pallorata or Hiihto v7.
 
