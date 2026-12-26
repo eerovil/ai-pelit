@@ -1,5 +1,5 @@
 'use strict';
-// Kameleontti v10 (#713, #971, #1033, #1040, #1047): the rules, with no drawing. White hiders paint themselves like the wall behind
+// Kameleontti v11 (#713, #971, #1033, #1040, #1047): the rules, with no drawing. White hiders paint themselves like the wall behind
 // them ("maalaus") or turn into a thing of the place ("esine", Prop hunt); then the seekers come with
 // a paint blaster. A hit hider becomes a seeker (Eero's choice), a miss takes 5 seconds off the clock.
 const STEP = 1 / 60;
@@ -114,9 +114,15 @@ function movePlayer(w, k, inp, dt) {
   const v = k.role === 'etsii' ? RUN : posed ? SLOW : k.prop ? 2.2 : WALK, ox = k.x, oz = k.z; let b = sizeOf(k);
   slide(w, k, b, 'x', mx * v * dt); slide(w, k, b, 'z', mz * v * dt);
   keepIn(k, b);
-  let floor = groundAt(w, k, b);
-  // A step up that would lift the body into something over it is not taken (#1047).
-  if (floor > k.y && !fits(w, k.x, floor, k.z, b) && fits(w, ox, k.y, oz, sizeOf(k, k.pose, k.prop, oyaw))) { k.x = ox; k.z = oz; k.yaw = oyaw; b = sizeOf(k); floor = groundAt(w, k, b); }
+  // Sliding round a round thing backs one off it, and behind there may be a wall; a step up may lift one into something over
+  // it. So the body goes only where it is clear of everything: along both axes, along one of them, or not at all (#1047).
+  const clear = ([x, z]) => fits(w, x, Math.max(k.y, groundAt(w, { x, y: k.y, z }, b)), z, b);
+  if (!clear([k.x, k.z])) {
+    const to = [[k.x, oz], [ox, k.z], [ox, oz]].find(clear);
+    if (to) [k.x, k.z] = to;
+    else if (fits(w, ox, k.y, oz, sizeOf(k, k.pose, k.prop, oyaw))) { k.x = ox; k.z = oz; k.yaw = oyaw; b = sizeOf(k); }
+  }
+  const floor = groundAt(w, k, b);
   if (inp.jump && !still && k.y <= floor + 0.01 && k.vy <= 0) k.vy = JUMP;
   k.vy -= GRAV * dt;
   let y = k.y + k.vy * dt;

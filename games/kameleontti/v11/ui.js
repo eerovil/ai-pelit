@@ -1,5 +1,5 @@
 'use strict';
-// Kameleontti v10 (#713, #971, #1033, #1040, #1047): the fingers, the paint view, the menus, the saves, the sounds, the 2D layer
+// Kameleontti v11 (#713, #971, #1033, #1040, #1047): the fingers, the paint view, the menus, the saves, the sounds, the 2D layer
 // over the 3D picture and the main loop. Alone the phone runs the whole round; with friends net.js does.
 const c = document.getElementById('c'), cx = c.getContext('2d'), $ = id => document.getElementById(id);
 let W = 360, H = 640, DPR = 1, SAFE_T = 0, SAFE_B = 0, SAFE_L = 0, SAFE_R = 0, LAND = false, wasLand = null;
@@ -135,7 +135,7 @@ function tapAt(x, y) {
 
 // ---- Closer in the paint view: two fingers (#1033) ----
 // s: how many times larger; x, y: the place of the unzoomed picture that is in the middle of the screen, 0..1.
-const ZOOM_MIN = 0.7, ZOOM_MAX = 5, fingers = new Map();
+const ZOOM_MIN = 0.25, ZOOM_MAX = 5, fingers = new Map();
 let zoom = { s: 1, x: 0.5, y: 0.5 }, pinch = null;
 function setZoom(s, x, y) {
   const room = Math.max(0, 0.5 - 0.5 / s);   // the middle stays where the unzoomed picture still fills the screen

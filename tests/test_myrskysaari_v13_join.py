@@ -334,7 +334,7 @@ def test_join_from_play(pilot):
     b.reload()
     b.tap('#ai-pelit-back')
     b.tap('#ai-pelit-kaverit')
-    b.locator('#aipr-playing', has_text='Testia').wait_for()
+    b.locator("#aipr-playing li", has_text="Testia").get_by_role("button", name="Liity").wait_for()   # it comes after the name: when the list of games has loaded (#1047)
     assert 'Testic' not in b.inner_text('#aipr-playing')
     b.set_viewport_size(dict(width=740, height=360))
     assert b.evaluate('''async () => {
@@ -435,7 +435,7 @@ def test_late_menu_read_during_join(pilot):
 
 
 @pytest.mark.games('myrskysaari', 'kameleontti')
-@pytest.mark.parametrize('path', ['games/myrskysaari/v13/', 'games/kameleontti/v10/'])
+@pytest.mark.parametrize('path', ['games/myrskysaari/v13/', 'games/kameleontti/v11/'])
 def test_join_solo_from_room_screen(pilot, path):
     phone, api, _ = pilot
     h = phone('a', 'games/myrskysaari/v13/', True)
@@ -478,7 +478,7 @@ def test_join_solo_from_room_screen(pilot, path):
 
 
 @pytest.mark.games('myrskysaari', 'kameleontti')
-@pytest.mark.parametrize('path', ['games/myrskysaari/v13/', 'games/kameleontti/v10/'])
+@pytest.mark.parametrize('path', ['games/myrskysaari/v13/', 'games/kameleontti/v11/'])
 def test_room_screen_friend_availability_and_recheck(pilot, path):
     from test_kaverit import now_iso
     phone, api, _ = pilot

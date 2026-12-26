@@ -12,7 +12,7 @@ import pytest
 from conftest import ROOT
 from test_rooms_lib import Relay
 
-URL = "games/kameleontti/v10/"
+URL = "games/kameleontti/v11/"
 QUIET = "() => { window.aiStep = () => ({ mx: 0, mz: 0 }); }"
 
 
@@ -27,6 +27,9 @@ def phones(site, browser):
         ctx = browser.new_context(viewport={"width": 360, "height": 740}, is_mobile=True, has_touch=True)
         contexts.append(ctx)
         ctx.add_init_script("localStorage.setItem('ai-pelit:_pelaaja:nimi'," + json.dumps(json.dumps(name)) + ")")
+        # These are phones. For page.click, a mouse, nappaimet.js takes the pointer to look around and gives it back up
+        # to 0.1 s after the round: a click on the end screen before that goes to the canvas (#1047).
+        ctx.add_init_script("delete Element.prototype.requestPointerLock")
         p = ctx.new_page()
         p.errors = []
         p.on("pageerror", lambda e: p.errors.append(str(e)))
