@@ -47,18 +47,28 @@ window.THREE_LIB.then(T => {
 
   // ---- Shapes joined into one with their colours baked in: one draw call for a tree or a wolf ----
   const lam = o => new T.MeshLambertMaterial(Object.assign({ vertexColors: true }, o)), solid = lam();
+  // Every tree, person and animal is made here at the start, so it writes straight into arrays of
+  // the right size (#1028): growing lists took over a second on the Huawei.
   function join(parts) {
-    const pos = [], nor = [], col = [], C = new T.Color(), M = new T.Matrix4(), E = new T.Euler(), QT = new T.Quaternion();
+    const C = new T.Color(), M = new T.Matrix4(), N = new T.Matrix3(), E = new T.Euler(), Q4 = new T.Quaternion(), A = new T.Vector3(), B = new T.Vector3();
+    const corners = geo => geo.index ? geo.index.count : geo.attributes.position.count;
+    const size = 3 * parts.reduce((n, [geo]) => n + corners(geo), 0);
+    const pos = new Float32Array(size), nor = new Float32Array(size), col = new Float32Array(size);
+    let k = 0;
     for (const [geo, color, x, y, z, sx = 1, sy = sx, sz = sx, rx = 0, ry = 0, rz = 0] of parts) {
-      const g = geo.index ? geo.toNonIndexed() : geo.clone(); g.applyMatrix4(M.compose(new T.Vector3(x, y, z), QT.setFromEuler(E.set(rx, ry, rz)), new T.Vector3(sx, sy, sz)));
-      C.set(color||'#fff'); pos.push(...g.attributes.position.array); nor.push(...g.attributes.normal.array);
-      // A shape without a colour of its own brings one for each corner.
-      if(!color) col.push(...g.attributes.color.array);
-      else for (let i = 0; i < g.attributes.position.count; i++) col.push(C.r, C.g, C.b);
-      g.dispose();
+      const {position, normal, color: own} = geo.attributes, order = geo.index?.array, n = corners(geo);
+      N.getNormalMatrix(M.compose(A.set(x, y, z), Q4.setFromEuler(E.set(rx, ry, rz)), B.set(sx, sy, sz)));
+      C.set(color||'#fff');
+      for (let i = 0; i < n; i++, k += 3) {
+        const at = order ? order[i] : i;
+        A.fromBufferAttribute(position, at).applyMatrix4(M).toArray(pos, k);
+        A.fromBufferAttribute(normal, at).applyNormalMatrix(N).toArray(nor, k);
+        // A shape without a colour of its own brings one for each corner.
+        (color ? C : A.fromBufferAttribute(own, at)).toArray(col, k);
+      }
     }
     const out = new T.BufferGeometry();
-    out.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); out.setAttribute('normal', new T.Float32BufferAttribute(nor, 3)); out.setAttribute('color', new T.Float32BufferAttribute(col, 3));
+    for (const [name, list] of [['position', pos], ['normal', nor], ['color', col]]) out.setAttribute(name, new T.BufferAttribute(list, 3));
     return out;
   }
   const box = new T.BoxGeometry(1, 1, 1), ball = new T.IcosahedronGeometry(1, 1), cone = new T.ConeGeometry(1, 1, 7), rod = new T.CylinderGeometry(1, 1, 1, 7);
