@@ -106,7 +106,8 @@ CASES = {
         ("Space", "squat", "!squat"), ("KeyD", "held === -1", "held === 0"), ("KeyA", "held !== 0", "held === 0"), ("KeyW", "twistHeld", "!twistHeld")]),
     "uimahyppy": ([GO], "th && th.mine && th.phase === 'ready'", [("KeyA", "twistHeld", "!twistHeld"), ("Space", "ptr !== null", "ptr === null")]),
     # Exercise the key bindings in play. A socket without a world snapshot stays on Connecting.
-    "unohdetut": (["WorldLink.start = () => {}", GO], "mode === 'play'", [
+    # No world answers here, and the opening words would wait for it.
+    "unohdetut": (["WorldLink.start = () => {}", "Stage.begin = () => {}", GO], "mode === 'play'", [
         RIGHT, UP, ("Space", "hitPress > 0", None, "spotNear = () => null"), ("ShiftLeft", "taps.dodge > 0", None, "game.sword = true"), ("KeyE", "taps.cast > 0", None, "game.fire = true"),
         ("Space", "mode === 'card'", "document.querySelector('#cardText').textContent === 'b'", "cards(['a', 'b']); lineT -= 1000")]),
     "ralli": ([click("#patkat button")], "mode === 'ajo'", [

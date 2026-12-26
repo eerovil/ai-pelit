@@ -7276,6 +7276,16 @@ def test_v58_walking_leaves_the_opening_at_once(site, context):
     assert not p.errors
 
 
+def test_v58_space_goes_on_from_the_opening_on_a_computer(site, context):
+    p = first_steps(site, context, {"width": 1280, "height": 720})
+    p.wait_for_function("window.AiPelitKeys")
+    p.evaluate("()=>{ for(let i=0;i<300 && Stage.opening!=='shown';i++) step(); step(5); }")
+    assert p.evaluate("Stage.opening") == 'shown'
+    p.keyboard.press('Space')
+    assert p.evaluate("[mode,talkTo,Stage.opening]") == ['talk','lyyli','']
+    assert not p.errors
+
+
 def test_v58_a_returning_hero_gets_no_opening(site, context):
     p = open_game(site, context, save(q=0), simulate=False)
     p.click('#go')
