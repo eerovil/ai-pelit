@@ -52,8 +52,10 @@ window.THREE_LIB.then(T => {
     const pos = [], nor = [], col = [], C = new T.Color(), M = new T.Matrix4(), E = new T.Euler(), QT = new T.Quaternion();
     for (const [geo, color, x, y, z, sx = 1, sy = sx, sz = sx, rx = 0, ry = 0, rz = 0] of parts) {
       const g = geo.index ? geo.toNonIndexed() : geo.clone(); g.applyMatrix4(M.compose(new T.Vector3(x, y, z), QT.setFromEuler(E.set(rx, ry, rz)), new T.Vector3(sx, sy, sz)));
-      C.set(color); pos.push(...g.attributes.position.array); nor.push(...g.attributes.normal.array);
-      for (let i = 0; i < g.attributes.position.count; i++) col.push(C.r, C.g, C.b);
+      C.set(color||'#fff'); pos.push(...g.attributes.position.array); nor.push(...g.attributes.normal.array);
+      // A shape without a colour of its own brings one for each corner.
+      if(!color) col.push(...g.attributes.color.array);
+      else for (let i = 0; i < g.attributes.position.count; i++) col.push(C.r, C.g, C.b);
       g.dispose();
     }
     const out = new T.BufferGeometry();
@@ -1078,6 +1080,43 @@ window.THREE_LIB.then(T => {
     necks.set(body,{neck,y,z});
     return body;
   }
+  const taper=new T.CylinderGeometry(.62,1,1,8);
+  // The trunk's skin from the rump over the narrow waist to the hump: [z, height, half width, half depth].
+  const trunk=[[-1.54,2.2,.001,.001],[-1.44,2.15,.34,.4],[-1.05,2.07,.6,.64],[-.45,2.13,.52,.5],[.1,2.18,.62,.66],
+    [.58,2.27,.76,.86],[1,2.28,.7,.82],[1.36,2.3,.44,.56],[1.52,2.36,.001,.001]];
+  // Rows of corners [x, y, z, colour] sewn into one smooth sheet; tubes close round.
+  function sheet(rows,round) {
+    const pos=[],col=[],idx=[],C=new T.Color(),n=rows[0].length;
+    rows.forEach((row,j)=>row.forEach(([x,y,z,c],i)=>{
+      C.set(c); pos.push(x,y,z); col.push(C.r,C.g,C.b);
+      if(!j || !round && i===n-1) return;
+      const p=(j-1)*n+i,q=(j-1)*n+(i+1)%n;
+      idx.push(p,p+n,q,q,p+n,q+n);
+    }));
+    const g=new T.BufferGeometry();
+    g.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+    g.setAttribute('color',new T.Float32BufferAttribute(col,3));
+    g.setIndex(idx); g.computeVertexNormals();
+    return g;
+  }
+  const elkTrunk=sheet(trunk.map(([z,y,w,h],j)=>Array.from({length:10},(_,i)=>{
+    const a=i*TAU/10,up=Math.cos(a);
+    return [Math.sin(a)*w,y+up*h,z,up<-.3?'#46362b':j>4?'#6d5441':'#5b4636'];
+  })),true);
+  // Moss hangs over the back like a coat of long hair: every second lock is
+  // long, and it reaches lowest at the hump and the rump.
+  const elkMoss=[-1,1].map(s=>sheet(Array.from({length:27},(_,i)=>{
+    const z=-1.4+i*.103, n=trunk.findIndex(r=>r[0]>z), [p,q]=[trunk[n-1],trunk[n]], k=(z-p[0])/(q[0]-p[0]);
+    const [,y,w,h]=p.map((v,m)=>v+(q[m]-v)*k), r=hash(i*7,s+3), waist=Math.exp(-(((z+.35)/.38)**2));
+    // Clumps of three or four locks share a length, so the hem climbs and falls.
+    const clump=hash(Math.floor((i+s)/3.4),s*4), side=(.62+.5*clump)*(1-.4*waist);
+    const drop=(i%2?.5:.12)*(1.1-.6*waist)*(.4+r)*(.6+.7*clump);
+    const at=(a,out,c)=>[s*(Math.sin(a)*w+out),y+Math.cos(a)*(h+out),z,['#3c5a41','#4d6a44','#55714a','#648054'][Math.floor(4*c)]];
+    const end=at(1.5*side,.1,0);
+    const row=[at(-.12,.05,r),at(.7*side,.08,hash(i,s+8)),at(1.25*side,.1,hash(i,s+6)),
+      [end[0]+s*.04,end[1]-drop,z+.08*(r-.5),i%2?'#86a067':'#4a4a35']];
+    return s>0?row:row.reverse();
+  })));
   const BODY = {
     rapu:join([[ball,'#aa4036',0,.52,0,.68,.38,.53],...eyes,
       ...[-1,1].flatMap(s=>[[ball,'#f77b47',s*.7,.6,.54,.24,.31,.38],
@@ -1102,8 +1141,17 @@ window.THREE_LIB.then(T => {
     susi: animal([[box, '#29324a', 0, 0.62, -0.05, 0.42, 0.42, 1.05], [box, '#46516a', 0, 0.78, 0.25, 0.5, 0.45, 0.5], [box, '#37405a', 0, 0.98, 0.68, 0.34, 0.32, 0.4], [box, '#3b4352', 0, 0.9, 0.95, 0.18, 0.16, 0.26], [cone, '#4a5464', -0.12, 1.24, 0.6, 0.08, 0.22, 0.08], [cone, '#4a5464', 0.12, 1.24, 0.6, 0.08, 0.22, 0.08], [box, '#9fe8ff', -0.1, 1.04, 0.89, 0.07, 0.06, 0.04], [box, '#9fe8ff', 0.1, 1.04, 0.89, 0.07, 0.06, 0.04], [cone, '#29324a', 0, 0.75, -0.8, 0.13, 0.7, 0.13, -1.9]],2,8,.81,.41),
     halla: join([[cone, '#21428e', 0, 0.75, 0, 0.42, 1.2, 0.42, Math.PI], [ball, '#3972be', 0, 1.45, 0, 0.32], [box, '#c6ffff', -0.11, 1.48, 0.28, 0.07, 0.11, 0.06], [box, '#c6ffff', 0.11, 1.48, 0.28, 0.07, 0.11, 0.06], [cone, '#18a3d8', 0, 1.9, 0, 0.13, 0.5, 0.13], [cone, '#18a3d8', 0.22, 1.8, 0, 0.1, 0.4, 0.1, 0, 0, -0.5], [cone, '#18a3d8', -0.22, 1.8, 0, 0.1, 0.4, 0.1, 0, 0, 0.5]]),
     kanto: join([[rod, '#6a5040', 0, 0.95, 0, 0.72, 1.4, 0.65], [rod, '#c9a877', 0, 1.67, 0, 0.62, 0.06, 0.56], [ball, '#5f7d4c', -0.4, 1.5, 0.3, 0.3, 0.2, 0.3], [box, '#ffcf5a', -0.24, 1.2, 0.62, 0.15, 0.13, 0.08], [box, '#ffcf5a', 0.24, 1.2, 0.62, 0.15, 0.13, 0.08], [box, '#2b1f18', 0, 0.85, 0.63, 0.5, 0.12, 0.08], [rod, '#5a4234', -0.85, 0.9, 0.15, 0.18, 1.1, 0.18, 0.3, 0, -0.4], [rod, '#5a4234', 0.85, 0.9, 0.15, 0.18, 1.1, 0.18, 0.3, 0, 0.4]]),
-    hirvi: animal([[rod, '#5b4636', 0, 2, -0.1, 0.75, 2.6, 0.7, Math.PI / 2], [ball, '#4d6a44', 0, 2.65, -0.4, 0.6, 0.25, 0.9], [ball, '#6d5441', 0, 2.2, 0.9, 0.85, 0.85, 0.7], [rod, '#5b4636', 0, 2.8, 1.35, 0.4, 1.3, 0.4, 0.6], [box, '#6d5441', 0, 3.3, 1.9, 0.5, 0.5, 1], [box, '#2b1f18', 0, 3.2, 2.4, 0.4, 0.34, 0.2], [box, '#8affc4', -0.26, 3.42, 1.95, 0.06, 0.14, 0.2], [box, '#8affc4', 0.26, 3.42, 1.95, 0.06, 0.14, 0.2],
-      ...[-1, 1].flatMap(s => [[rod, '#b79f7c', s * 0.75, 3.9, 1.5, 0.09, 1.5, 0.09, 0, 0, -s * 1], [rod, '#b79f7c', s * 1.35, 4.6, 1.5, 0.07, 1, 0.07, 0, 0, -s * 0.2], [rod, '#b79f7c', s * 0.95, 4.5, 1.6, 0.06, 0.9, 0.06, 0.3, 0, s * 0.1], [rod, '#b79f7c', s * 1.6, 4.3, 1.7, 0.06, 0.8, 0.06, 0.6, 0, -s * 0.9]])],3,16,2.38,1.01),
+    // The trunk first, then what follows the neck, then the moss on the back.
+    hirvi: animal([[elkTrunk,null,0,0,0],
+      [taper,'#5d4838',0,2.72,1.38,.5,1.25,.52,.72],[taper,'#6d5441',0,3.26,1.98,.27,.95,.3,1.78],[ball,'#6d5441',0,3.38,1.66,.35,.36,.42],
+      [ball,'#4a382c',0,3.13,2.28,.25,.22,.21],
+      [box,'#8affc4',-.29,3.42,1.86,.06,.14,.2],[box,'#8affc4',.29,3.42,1.86,.06,.14,.2],
+      ...[-1,1].map(s=>[cone,'#6d5441',s*.52,3.5,1.42,.13,.5,.08,0,0,-s*1.25]),
+      // The beard under the throat.
+      ...[[0,2.56,1.86,.95,.2],[-.16,2.68,1.68,.8,.17],[.17,2.6,1.62,1,.17]]
+        .map(([x,y,z,l,r],i)=>[cone,i%2?'#648054':'#4d6a44',x,y,z,r,l,r*.7,Math.PI,0,x*.5]),
+      ...[-1, 1].flatMap(s => [[rod, '#b79f7c', s * 0.75, 3.9, 1.5, 0.09, 1.5, 0.09, 0, 0, -s * 1], [rod, '#b79f7c', s * 1.35, 4.6, 1.5, 0.07, 1, 0.07, 0, 0, -s * 0.2], [rod, '#b79f7c', s * 0.95, 4.5, 1.6, 0.06, 0.9, 0.06, 0.3, 0, s * 0.1], [rod, '#b79f7c', s * 1.6, 4.3, 1.7, 0.06, 0.8, 0.06, 0.6, 0, -s * 0.9]]),...elkMoss.map(g=>[g,null,0,0,0]),
+      ...[-1,1].flatMap(s=>[[ball,'#5b4636',s*.4,1.8,-1,.25,.5,.42],[ball,'#6d5441',s*.46,1.85,.8,.27,.56,.38]])],1,20,2.38,1.01),
   };
   // The wings pivot about their shoulders independently of the breast.
   const wings={};
