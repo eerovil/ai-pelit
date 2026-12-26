@@ -151,6 +151,16 @@ function groundHit(ax, ay, az, dx, dy, dz) {
   }
   return Infinity;
 }
+// Whether the line from a to b goes through the solid s.
+function throughBox(s, a, b) {
+  let t0 = 0, t1 = 1;
+  for (const [p, q, lo, hi] of [[a[0], b[0], s.x - s.w / 2, s.x + s.w / 2], [a[2], b[2], s.z - s.d / 2, s.z + s.d / 2], [a[1], b[1], s.y, s.top]]) {
+    const d = q - p;
+    if (Math.abs(d) < 1e-9) { if (p < lo || p > hi) return false; continue; }
+    t0 = Math.max(t0, Math.min((lo - p) / d, (hi - p) / d)); t1 = Math.min(t1, Math.max((lo - p) / d, (hi - p) / d));
+  }
+  return t0 <= t1;
+}
 // Where a segment first meets a solid or the ground (not with `bare`): its share 0..1, or Infinity.
 function rayHit(ax, ay, az, bx, by, bz, bare) {
   const dx = bx - ax, dy = by - ay, dz = bz - az;
@@ -247,7 +257,7 @@ function newWorld(players, seed, m) {
     const a = wrap((Math.floor(order.indexOf(i) * 8 / Math.max(1, n)) + turn) % 8 / 8 * TAU + TAU / 16), x = -Math.sin(a) * RING, z = -Math.cos(a) * RING, y = SKY;
     const tm = MODES[w.m].teams && p.tm >= 0 ? p.tm : -1;
     return { id: p.id, name: p.name, col: tm < 0 ? p.col : TEAMS[tm].col, tm, falls: 0, ct: 0, up: 0, kind: p.kind, o: p.o || '', x, y, z, vx: 0, vy: 0, vz: 0, yaw: a, pitch: -0.6, dx: x, dy: y, dz: z, dyaw: a, dpitch: -0.6,
-      ix: 0, iz: 0, jump: false, sprint: false, breath: 1, tired: false, chute: true, ground: false, thrown: 0, jumps: 0, hp: HP, ko: 0, out: false, outRt: -1, place: 0, by: '',
+      ix: 0, iz: 0, jump: false, sprint: false, breath: 1, tired: false, chute: true, ground: false, thrown: 0, jumps: 0, hp: HP, ko: 0, out: false, outRt: -1, place: 0, by: '', shotBy: '', shotN: 0,
       hat: p.hat || 0, dance: p.dance || 0, wpn: 0, gn: 0, mag: MAG, fireT: 0, reload: 0, idle: 0, shots: 0, dir: [0, 0, -1], own: 0, stamp: 0 };
   });
   if (fieldOf(w)) {
@@ -377,7 +387,7 @@ function stepBalls(w, dt, onHit) {
 // A shooter who is already out takes nothing either: a ball in the air, or a late word from a phone.
 function hurt(w, k, amount, by) {
   if (w.ph !== 'play' || k.out || (by && (by.out || k.chute || by.chute || safe(w, k) || mates(by, k)))) return false;
-  k.hp = Math.max(0, k.hp - amount); k.by = by ? by.id : '';
+  k.hp = Math.max(0, k.hp - amount); k.by = by ? by.id : ''; if (by) { k.shotBy = by.id; k.shotN++; }   // the storm clears `by`, not who shot last
   if (k.hp > 0) return true;
   knockOut(w, k, w.rt, alive(w).length);
   if (by) by.ko++;
@@ -478,6 +488,15 @@ const standings = w => w.ps.slice().sort((a, b) => (a.place || 99) - (b.place ||
 function camOf(k, yaw, pitch) {
   const f = fwd(yaw, pitch), head = [k.dx, k.dy + 1.6, k.dz], rx = Math.cos(yaw), rz = -Math.sin(yaw);
   const go = (a, d, len, pad) => { const b = [a[0] + d[0] * len, a[1] + d[1] * len, a[2] + d[2] * len], t = rayHit(a[0], a[1], a[2], b[0], b[1], b[2]), l = t <= 1 ? Math.max(0, len * t - pad) : len; return [a[0] + d[0] * l, a[1] + d[1] * l, a[2] + d[2] * l]; };
-  const piv = go(head, [rx, 0, rz], 0.6, 0.35), eye = go(piv, [-f[0], -f[1], -f[2]], 4.6, 0.35);
+  // `eye` is where the sight is judged from; the picture is drawn from camBack() away, on the same line.
+  const piv = go(head, [rx, 0, rz], 0.6, 0.35), eye = go(piv, [-f[0], -f[1], -f[2]], CAM, 0.35);
   return { eye, f, piv };
+}
+// How far behind `piv` the picture is drawn from: a wall pulls it in only to CAM_MIN, where my figure
+// still fits in view, and what is then in between is drawn see-through (island.js); the ground always stops it.
+const CAM = 4.6, CAM_MIN = 2.8;
+function camBack(v) {
+  const t = groundHit(v.piv[0], v.piv[1], v.piv[2], -v.f[0] * CAM, -v.f[1] * CAM, -v.f[2] * CAM), free = Math.hypot(v.eye[0] - v.piv[0], v.eye[1] - v.piv[1], v.eye[2] - v.piv[2]);
+  const ground = t <= 1 ? Math.max(0, CAM * t - 0.35) : CAM;
+  return { ground, far: Math.min(ground, Math.max(free, CAM_MIN)) };
 }

@@ -161,6 +161,9 @@ pointer comes back for every menu, and after Esc (Eero's choice).
   `AiPelitSulava.track()` with the sending phone's own clock, and draw from `at()` each frame. Putting
   a remote player straight at the newest spot, or chasing it fast, shows every uneven gap between
   messages as a jerk (Last Signal v16: the friend's person stepped backwards on a jittery network).
+- **Count what happened, and send the count** (hits, shots, jumps). A guest that guesses an event from
+  a changed number gets it wrong after a gap: one snapshot then carries all of the storm's damage,
+  which looked like a hit from the last shooter (Myrskysaari v13).
 - **The game still plays alone.** Computer players fill the empty places.
 
 ## 3D
@@ -190,6 +193,9 @@ pointer comes back for every menu, and after Esc (Eero's choice).
   before the host acts. Run a tightly timed change in one `page.evaluate`, seed randomness, and
   assert stable state, never animated pixels. Never weaken an assertion, and treat a browser error
   in a passing test as a failure.
+- **A test's spy must have heard something.** `window.pill = …` does not replace a top-level
+  `const pill`, so the list stayed empty and `all(…)` over it passed (Myrskysaari v13). Assert the
+  list is not empty, or listen on the canvas (`cx.roundRect`).
 - **Split a big version into files** once it passes about 2000 lines (#161): `index.html` plus a
   few plain `.js` files in the same folder, each one part of the game (world, screens, sound),
   loaded with classic `<script src>` tags. A file you can read whole is one you can change safely.

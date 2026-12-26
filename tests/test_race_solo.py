@@ -5,7 +5,7 @@ import shutil
 import pytest
 
 from conftest import ROOT
-from test_myrskysaari_v12_join import pilot  # noqa: F401
+from test_myrskysaari_v13_join import pilot  # noqa: F401
 
 RACES = dict(aitajuoksu=17, eukonkanto=5)
 pytestmark = pytest.mark.games(*RACES)

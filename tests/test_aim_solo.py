@@ -5,7 +5,7 @@ import shutil
 import pytest
 
 from conftest import ROOT
-from test_myrskysaari_v12_join import old_invite, open_invite, pilot  # noqa: F401
+from test_myrskysaari_v13_join import old_invite, open_invite, pilot  # noqa: F401
 
 D, S = 'tikka', 'kiekkoammunta'
 GAMES = {D: 11, S: 7}

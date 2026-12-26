@@ -8,7 +8,7 @@ import pytest
 from conftest import ROOT
 from moving_view import check_moving_view
 from test_kirkkis_v16_3d import FINGER, MAPS, SPY, frames
-from test_myrskysaari_v12_join import pilot  # noqa: F401
+from test_myrskysaari_v13_join import pilot  # noqa: F401
 from test_rooms_lib import close
 
 pytestmark = [pytest.mark.games('kirkkis'), pytest.mark.alone]

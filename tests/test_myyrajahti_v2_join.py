@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-from test_myrskysaari_v12_join import pilot  # noqa: F401
+from test_myrskysaari_v13_join import pilot  # noqa: F401
 from test_myyrajahti_v2 import FREEZE, KEY, PATH, TO, move, solo, whack
 
 URL = 'games/' + PATH
