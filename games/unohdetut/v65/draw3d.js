@@ -445,6 +445,12 @@ window.THREE_LIB.then(T => {
       if(palette?.flat || palette?.woodland) continue;
       if (!b && !a) p.setY(i, (n - 0.5) * 0.16);
     }
+    // Split each square along its two likest corners, or a slanting edge of a path is a saw.
+    const far=(i,j)=>Math.abs(col[i*3]-col[j*3])+Math.abs(col[i*3+1]-col[j*3+1]), f=geo.index.array;
+    for(let i=0;i<f.length;i+=6) {
+      const a=f[i],b=f[i+1],c=f[i+4],d=f[i+5];
+      if(far(a,c)<far(b,d)) f.set([a,b,c,a,c,d],i);
+    }
     geo.setAttribute('color', new T.BufferAttribute(col, 3)); geo.computeVertexNormals();
     if(block && z0>=-72) place.userData.unknown=[...ElkTrail.shore(T,geo,block,hash,pond)];
     // The shore adds corners of its own: both colours need them.
