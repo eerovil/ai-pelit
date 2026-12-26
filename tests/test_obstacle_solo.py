@@ -101,7 +101,7 @@ def test_watch_round(site, pilot, game, route):
     elif route == 'room':
         b.tap('#friends' if lava else '#multi')
     with b.expect_response('**/friends/watch'):
-        b.tap(dict(menu='#playingFriends button', shelf='.friend-join', room='#aipr-playing button')[route])
+        b.tap(dict(menu='#aipr-playing button', shelf='.friend-join', room='#aipr-playing button')[route])
     with h.expect_request(lambda r: r.url.endswith('/presence') and r.post_data_json.get('room')):
         h.evaluate('AiPelitKaverit.activityChanged()')
     b.evaluate('AiPelitKaverit.refresh()')
@@ -304,13 +304,12 @@ def test_refusal_departure_and_offline_replay(site, pilot, game):
 
 @pytest.mark.parametrize('game', GAMES)
 def test_invitation_follows_new_play(site, pilot, game):
-    from test_myrskysaari_v11_join import open_invite
+    from test_myrskysaari_v11_join import old_invite, open_invite
 
     h, _ = start(site, pilot, game)
     open_invite(h)
-    h.locator('#aipr-invList li', has_text='Testic').locator('button').tap()
-    h.locator('#aipr-invList', has_text='Kutsuttu').wait_for()
-    h.tap('#aipr-invClose')
+    old_invite(h, pilot[1], 'c')
+    h.tap('#aipr-back')
     code, old = h.evaluate('[AiPelitRooms.code,AiPelitRooms.soloSession]')
     finish(h, game)
     replay(h, game)

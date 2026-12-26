@@ -39,7 +39,7 @@ def phones(site, browser):
 def room(phone):
     host = phone("Testi1")
     host.click("#friends")
-    host.click("#aipr-create")
+    host.evaluate("AiPelitRooms.create()")
     host.wait_for_function("R.isHost && R.members.length === 1")
     code = host.evaluate("R.code")
     guest = phone("Testi2")

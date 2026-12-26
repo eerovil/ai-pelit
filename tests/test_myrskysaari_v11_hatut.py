@@ -222,7 +222,7 @@ def test_a_win_with_friends_counts_once_and_all_watch_the_dance(phones):  # noqa
 def test_the_page_of_hats_opens_over_the_room_and_a_round_closes_it(phones):  # noqa: F811   # F3, U1
     host = phones("Testi1")
     host.click("#friends")
-    host.click("#aipr-create")
+    host.evaluate("AiPelitRooms.create()")
     host.wait_for_function("AiPelitRooms.isHost && AiPelitRooms.members.length === 1")
     guest = phones("Testi2")
     guest.click("#friends")
@@ -253,7 +253,7 @@ def test_the_page_of_hats_opens_over_the_room_and_a_round_closes_it(phones):  # 
 def test_the_host_closing_the_room_closes_the_guests_page_of_hats(phones):  # noqa: F811   # F3
     host = phones("Testi1")
     host.click("#friends")
-    host.click("#aipr-create")
+    host.evaluate("AiPelitRooms.create()")
     host.wait_for_function("AiPelitRooms.isHost && AiPelitRooms.members.length === 1")
     guest = phones("Testi2")
     guest.click("#friends")

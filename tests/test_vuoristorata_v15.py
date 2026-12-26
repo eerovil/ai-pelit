@@ -288,7 +288,7 @@ def room_of(site, browser, names):
         ctxs.append(ctx)
     host, guests = pages[0], pages[1:]
     host.click("#kaverit")
-    host.click("#aipr-create")
+    host.evaluate("AiPelitRooms.create()")
     host.wait_for_function("AiPelitRooms.isHost && AiPelitRooms.members.length === 1")
     code = host.evaluate("AiPelitRooms.code")
     for g in guests:
@@ -546,7 +546,7 @@ def test_a_guest_rides_the_hosts_level_even_if_it_has_not_unlocked_it(site, brow
         gctx, guest = open_page(site, browser, name="Aino", relay=relay)
         ctxs = [hctx, gctx]
         host.click("#kaverit")
-        host.click("#aipr-create")
+        host.evaluate("AiPelitRooms.create()")
         host.wait_for_function("AiPelitRooms.isHost")
         guest.click("#kaverit")
         guest.fill("#aipr-codeIn", host.evaluate("AiPelitRooms.code"))

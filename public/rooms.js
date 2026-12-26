@@ -1417,7 +1417,7 @@
       chipAt = chipWant.at; chipOn = chipWant.on; chipWant = null;
       if (vel) placeChip();
     }
-    var on = net.on && voice.on && (chipOn || inUse);
+    var on = net.on && voice.on && (chipOn && !(shown && overGame()) || inUse); // never over the panel's "Sulje"
     if (!on && !vel) return;
     voiceUI();
     var calls = Object.keys(voice.peers).some(function (id) { return live(voice.peers[id]); });
@@ -1717,8 +1717,12 @@
     root.hidden = !on;
     if (on) el.name.value = myName();
     render();
+    tellChip();
     tellList();
     tellFit();
+  }
+  function tellChip() {
+    if (SHELL && SHELL.chip) SHELL.chip(VOICE_AT, script.getAttribute('data-voice') !== 'off' && !(shown && overGame()));
   }
   function showRoom() { quick = false; show(true); }
   // The chip's "Kaverit" (#1024): who may join the game that is running, and how; with no game
@@ -2264,7 +2268,7 @@
       });
     } catch (e) {}
     window.addEventListener('pagehide', function () { if (net.ws) try { net.ws.close(1000, 'Vaihdetaan peliä'); } catch (e) {} });
-    if (SHELL.chip) SHELL.chip(VOICE_AT, script.getAttribute('data-voice') !== 'off');
+    tellChip();
   }
 
   // ---- The API ----

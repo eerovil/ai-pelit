@@ -75,7 +75,7 @@ def room(site, browser, names):
         pages.append(page)
     host = pages[0]
     host.click("#multi")
-    host.click("#aipr-create")
+    host.evaluate("AiPelitRooms.create()")
     host.wait_for_function("AiPelitRooms.isHost && AiPelitRooms.members.length === 1")
     code = host.evaluate("AiPelitRooms.code")
     for guest in pages[1:]:

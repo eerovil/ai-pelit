@@ -88,7 +88,7 @@ def test_routes(site, pilot, game, route):
         b.tap('#ai-pelit-kaverit')
     elif route == 'room':
         b.tap('#multi' if climb else '#friends')
-    join = b.locator(dict(shelf='.friend-join', menu='#playingFriends button', room='#aipr-playing button')[route])
+    join = b.locator(dict(shelf='.friend-join', menu='#aipr-playing button', room='#aipr-playing button')[route])
     join.wait_for()
     saves = 'p=>Object.fromEntries(Object.entries(localStorage).filter(([k])=>k.startsWith(p)))'
     before = b.evaluate(saves, prefix)

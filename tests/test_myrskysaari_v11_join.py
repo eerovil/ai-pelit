@@ -6,7 +6,7 @@ import shutil
 import pytest
 
 from conftest import ROOT
-from test_kaverit import FriendsApi
+from test_kaverit import FriendsApi, pid_of
 from test_myrskysaari_v11 import KEY, TOUCH, open_game
 from test_rooms_lib import Relay, close
 
@@ -93,10 +93,18 @@ def pilot(site, browser):
 
 
 def open_invite(page):
-    assert not page.is_visible('#invite')
     page.tap('#ai-pelit-back')
     page.tap('#ai-pelit-kaverit')
-    page.tap('#invite')
+    page.locator('#aipr-host').wait_for()
+
+
+def old_invite(h, api, k):
+    """An invitation sent by a phone that still has the pages from before #1024."""
+    h.wait_for_function('AiPelitRooms.joined')
+    room, game, version, api.instance = h.evaluate(
+        '[AiPelitRooms.code, AiPelitRooms.game, AiPelitRooms.version, AiPelitRooms.instance]')
+    api.invites.append({'id': len(api.invites) + 1, 'from': pid_of('a'*32), 'to': k*32, 'name': 'Testia',
+                        'game': game, 'version': version, 'room': room, 'sender': 'a'*32})
 
 
 def test_pending_shelf_join_at_results(pilot):
@@ -124,9 +132,8 @@ def test_invitation_survives_solo_replay(pilot):
     h = phone('a', 'games/myrskysaari/v11/', True)
     h.tap('#go')
     open_invite(h)
-    h.locator('#aipr-invList li', has_text='Testic').locator('button').tap()
-    h.locator('#aipr-invList', has_text='Kutsuttu').wait_for()
-    h.tap('#aipr-invClose')
+    old_invite(h, api, 'c')
+    h.tap('#aipr-back')
     code = h.evaluate('RM.code')
     h.evaluate('world.ph="over"; soloEnd(); showEnd()')
     h.tap('#again')
@@ -158,9 +165,6 @@ def test_solo_invite_and_shelf(pilot):
     h.tap('#go')
     h.wait_for_function('!!RM.soloSession')
     h.evaluate('window.original = world; brains.fill(null)')
-    open_invite(h)
-    h.tap('#aipr-invClose')
-    assert h.evaluate('world === original && !RM.inRoom')
     b = phone('b', '#/kaverit', True)
     for action in ('.friend-join', '.cancel-watch', '.friend-join'):
         with b.expect_response('**/friends/watch'):
@@ -169,8 +173,8 @@ def test_solo_invite_and_shelf(pilot):
     h.wait_for_function('RM.members.length === 1')
     code = h.evaluate('RM.code')
     open_invite(h)
-    h.locator('#aipr-invList li', has_text='Testic').locator('button').tap()
-    h.tap('#aipr-invClose')
+    old_invite(h, api, 'c')
+    h.tap('#aipr-back')
     h.wait_for_function("() => !!window.AiPelitKaverit.state")
     assert api.invites[0]['room'] == code
     h.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
@@ -210,9 +214,8 @@ def test_solo_invite_and_shelf(pilot):
     guest.evaluate('RM.leave()')
     h.wait_for_function('Array.from(net.recs.values()).some(r => r.drive)')
     open_invite(h)
-    h.locator('#aipr-invList li', has_text='Testib').locator('button').tap()
-    h.tap('#aipr-invClose')
-    assert api.invites[0]['room'] == code
+    h.tap('#aipr-back')
+    assert h.evaluate('RM.code') == code
     h.evaluate('world.ph="over"; hostEnd(); showEnd()')
     h.tap('#again')
     assert h.evaluate('mode === "play" && !net && !RM.inRoom')
@@ -230,8 +233,8 @@ def test_offline_start_invite_and_replay_all_modes(site, context):
         first = page.evaluate('RM.soloSession')
         page.evaluate('world.ph="over"; soloEnd(); showEnd()')
         open_invite(page)
-        page.tap('#aipr-invClose')
-        assert page.evaluate("mode==='end' && !RM.inRoom")
+        page.tap('#aipr-back')
+        assert page.evaluate("mode==='end'")
         page.tap('#again')
         assert page.evaluate('!net && !RM.inRoom && world.m') == m
         assert page.evaluate('RM.soloSession') != first
@@ -241,8 +244,8 @@ def test_offline_start_invite_and_replay_all_modes(site, context):
     assert not page.errors
 
 
-@pytest.mark.parametrize("send", [False, True])
-def test_failed_room_then_invite_at_results(site, context, send):
+@pytest.mark.parametrize("public", [False, True])
+def test_failed_room_then_code_at_results(site, context, public):
     page = open_game(site, context)
     class RefusingRelay(Relay):
         refuse = True
@@ -266,31 +269,24 @@ def test_failed_room_then_invite_at_results(site, context, send):
     page.tap('#go')
     page.evaluate('window.original = world; brains.fill(null)')
     open_invite(page)
-    create = page.locator('#aipr-inv button', has_text='Luo huonekoodi')
-    create.click()
-    page.locator('#aipr-invNone', has_text='Huone suljettiin').wait_for(timeout=8000)
+    page.locator('#aipr-err', has_text='Huone suljettiin').wait_for(timeout=8000)
     assert not page.evaluate('RM.inRoom')
     assert page.evaluate('world === original && !net')
-    page.tap('#aipr-invClose')
+    page.tap('#aipr-back')
     relay.refuse = False
     page.evaluate('world.ph="over"; soloEnd(); showEnd()')
     open_invite(page)
-    create.click()
     page.wait_for_function('RM.joined')
     code = page.evaluate('RM.code')
-    if send:
-        friend = page.locator('#aipr-invList li', has_text='Testic')
-        friend.locator('button').tap()
-        friend.get_by_text('Kutsuttu', exact=False).wait_for()
-        assert api.invites[0]['room'] == page.evaluate('RM.code')
-    page.tap('#aipr-invClose')
+    if public:
+        page.tap('#aipr-hostPub')
+        assert next(iter(relay.rooms.values()))['listed']
+    page.tap('#aipr-back')
     assert page.evaluate('world === original && mode === "end" && !net')
     page.tap('#again')
     assert page.evaluate('mode === "play" && !net')
-    if send:
-        assert page.evaluate('RM.code') == code
-    else:
-        assert not page.evaluate('RM.inRoom')
+    # The code was on the screen, so it stays good over a new round, public or not (#1024).
+    assert page.evaluate('RM.code') == code
     assert not page.errors
 
 
@@ -326,48 +322,48 @@ def test_join_from_play(pilot):
     h.tap('#go')
     h.evaluate('brains.fill(null)')
     b = phone('b', 'games/myrskysaari/v11/', True)
+    # Over a round of one's own the chip's button tells who may join it; the friends to join are
+    # in the menu (#1024).
     b.tap('#go')
     b.evaluate('window.original = world; brains.fill(null)')
-    assert not b.is_visible('#invite')
     open_with_controls(b, 360)
     b.tap('#ai-pelit-kaverit')
-    b.locator('#playingFriends', has_text='Testia').wait_for()
-    assert 'Testic' not in b.inner_text('#playingFriends')
+    b.locator('#aipr-host').wait_for()
+    assert not b.is_visible('#aipr-playing') and b.evaluate('world === original')
+    b.tap('#aipr-back')
+    b.reload()
+    b.tap('#ai-pelit-back')
+    b.tap('#ai-pelit-kaverit')
+    b.locator('#aipr-playing', has_text='Testia').wait_for()
+    assert 'Testic' not in b.inner_text('#aipr-playing')
     b.set_viewport_size(dict(width=740, height=360))
     assert b.evaluate('''async () => {
-      const button = document.querySelector('#playingFriends button');
+      const button = document.querySelector('#aipr-playing button');
       await AiPelitKaverit.refresh();
       return button.isConnected;
     }''')
-    b.once('dialog', lambda d: d.dismiss())
-    b.tap('#playingFriends button')
-    assert not api.want
-    b.once('dialog', lambda d: d.accept())
     with b.expect_response('**/friends/watch'):
-        b.tap('#playingFriends button')
+        b.tap('#aipr-playing button')
     assert api.want
-    assert b.inner_text('#friendStatus') == 'Yhdistetään peliin…'
     with b.expect_response('**/friends/watch'):
-        b.tap('#closeFriends')
+        b.get_by_role('button', name='Peruuta', exact=True).tap()
     assert not api.want
-    open_invite(h)
     with h.expect_request(lambda r: r.url.endswith('/presence') and r.post_data_json.get('room')):
-        h.get_by_text('Luo huonekoodi').tap()
-    h.tap('#aipr-invClose')
+        open_invite(h)
+    h.tap('#aipr-back')
     assert b.evaluate('AiPelitKaverit.refresh().then(s => s.friends[0].room)') == h.evaluate('RM.code')
-    assert b.evaluate('world === original && !RM.inRoom')
+    assert not b.evaluate('RM.inRoom')
     b.tap('#ai-pelit-back')
     b.tap('#ai-pelit-kaverit')
-    b.once('dialog', lambda d: d.accept())
     with b.expect_response('**/friends/watch'):
-        b.tap('#playingFriends button')
+        b.tap('#aipr-playing button')
     b.wait_for_url(re.compile('/huone/'))
     b.frame_locator('iframe').locator('#aipr-watch').wait_for()
     watcher = b.frames[-1]
     watcher.tap('#ai-pelit-back')
     watcher.tap('#ai-pelit-kaverit')
-    assert not watcher.is_visible('#invite')
-    watcher.tap('#closeFriends')
+    assert not watcher.is_visible('#aipr-hostPub')
+    watcher.tap('#aipr-back')
     h.evaluate('world.ph="over"; soloEnd(); showEnd()')
     replay_and_check_presence(h, b, api)
     b.frames[-1].wait_for_function("mode === 'netplay' && !RM.watching && !!me")
@@ -378,7 +374,7 @@ def test_menu_existing_room_and_dismissal(pilot):
     path = 'games/myrskysaari/v11/'
     h = phone('a', path)
     h.tap('#friends')
-    h.tap('#aipr-create')
+    h.evaluate('AiPelitRooms.create()')
     h.wait_for_function('RM.joined')
     h.evaluate('AiPelitKaverit.activityChanged()')
     h.wait_for_function("AiPelitKaverit.state?.friends.length === 2")
@@ -390,20 +386,19 @@ def test_menu_existing_room_and_dismissal(pilot):
     b.touchscreen.tap(610, 190)
     assert b.evaluate('!stick && !look && jumpPtr === null && world === original')
     assert not b.is_visible('#ai-pelit-valikko')
+    b.reload()
     b.tap('#ai-pelit-back')
     b.tap('#ai-pelit-kaverit')
-    b.locator('#playingFriends button').wait_for()
+    b.locator('#aipr-playing button').wait_for()
     b.route('**/friends?*', lambda r: r.fulfill(status=503, json={}))
-    b.once('dialog', lambda d: d.accept())
-    b.tap('#playingFriends button')
-    b.locator('#friendStatus', has_text='Peliin ei pääse').wait_for()
-    assert b.evaluate('!RM.inRoom && world === original')
+    b.tap('#aipr-playing button')
+    b.locator('#aipr-err', has_text='Yritä uudelleen').wait_for()
+    assert not b.evaluate('RM.inRoom')
     b.unroute('**/friends?*')
-    b.tap('#closeFriends')
+    b.tap('#aipr-back')
     b.tap('#ai-pelit-back')
     b.tap('#ai-pelit-kaverit')
-    b.once('dialog', lambda d: d.accept())
-    b.tap('#playingFriends button')
+    b.tap('#aipr-playing button')
     b.wait_for_url(re.compile('/huone/'))
     h.wait_for_function('RM.members.length === 2')
     h.tap('#aipr-start')
@@ -411,9 +406,8 @@ def test_menu_existing_room_and_dismissal(pilot):
     guest.wait_for_function("mode === 'netplay' && !!me")
     guest.tap('#ai-pelit-back')
     guest.tap('#ai-pelit-kaverit')
-    guest.locator('#playingFriends', has_text='Testia').wait_for()
-    assert guest.locator('#playingFriends button').count() == 0
-    assert guest.is_visible('#invite')
+    guest.locator('#aipr-withList', has_text='Testia').wait_for()
+    assert not guest.is_visible('#aipr-playing') and not guest.is_visible('#aipr-hostPub')
 
 
 def test_late_menu_read_during_join(pilot):
@@ -423,22 +417,20 @@ def test_late_menu_read_during_join(pilot):
     h.tap('#go')
     h.evaluate('brains.fill(null)')
     b = phone('b', path, True)
-    b.tap('#go')
     b.tap('#ai-pelit-back')
     b.tap('#ai-pelit-kaverit')
-    b.locator('#playingFriends button').wait_for()
+    b.locator('#aipr-playing button').wait_for()
     # Hold a menu read until the tap and its fresh check have succeeded.
     held = []
     b.route('**/friends?*', lambda r: held.append(r), times=1)
     with b.expect_request('**/friends?*'):
         b.evaluate('AiPelitKaverit.watch(true)')
-    b.once('dialog', lambda d: d.accept())
     with b.expect_response('**/friends/watch'):
-        b.tap('#playingFriends button')
+        b.tap('#aipr-playing button')
     with b.expect_event('requestfinished', predicate=lambda r: r == held[0].request):
         held[0].fulfill(json=api.state('b' * 32))
     b.evaluate('AiPelitKaverit.refresh()')
-    assert b.inner_text('#friendStatus') == 'Yhdistetään peliin…'
+    b.get_by_role('button', name='Peruuta', exact=True).wait_for()
     assert api.want
 
 
@@ -455,7 +447,7 @@ def test_join_solo_from_room_screen(pilot, path):
     row = b.locator('#aipr-playing li')
     row.wait_for()
     assert 'Testia' in row.inner_text() and 'Myrskysaari' in row.inner_text()
-    assert b.locator('#aipr-playing').bounding_box()['y'] < b.locator('#aipr-open').bounding_box()['y']
+    assert b.locator('#aipr-playing').bounding_box()['y'] < b.locator('#aipr-codeIn').bounding_box()['y']
     assert b.evaluate("""async () => {
       const button = document.querySelector('#aipr-playing button');
       await AiPelitKaverit.refresh();
@@ -472,10 +464,9 @@ def test_join_solo_from_room_screen(pilot, path):
     with b.expect_response('**/friends/watch'):
         b.get_by_role('button', name='Peruuta', exact=True).tap()
     assert not api.want
-    open_invite(h)
     with h.expect_request(lambda r: r.url.endswith('/presence') and r.post_data_json.get('room')):
-        h.get_by_text('Luo huonekoodi').tap()
-    h.tap('#aipr-invClose')
+        open_invite(h)
+    h.tap('#aipr-back')
     b.evaluate('AiPelitKaverit.refresh()')
     assert b.input_value('#aipr-codeIn') == 'AB' and not b.evaluate('RM.inRoom')
     row.get_by_text('Liity').tap()
@@ -493,7 +484,7 @@ def test_room_screen_friend_availability_and_recheck(pilot, path):
     phone, api, _ = pilot
     b = phone('a', path, True)
     b.tap('#friends')
-    b.locator('#aipr-open').wait_for()
+    b.locator('#aipr-codeIn').wait_for()
     assert not b.is_visible('#aipr-playing')
     _, slug, v, _ = path.split('/')
     version = int(v[1:])
@@ -505,7 +496,7 @@ def test_room_screen_friend_availability_and_recheck(pilot, path):
     assert 'Testib' in row.inner_text() and row.locator('button').count() == 0
     h = phone('b', path)
     h.tap('#friends')
-    h.tap('#aipr-create')
+    h.evaluate('AiPelitRooms.create()')
     h.wait_for_function('RM.joined')
     with h.expect_response('**/presence'):
         h.evaluate('AiPelitKaverit.activityChanged()')
@@ -515,7 +506,7 @@ def test_room_screen_friend_availability_and_recheck(pilot, path):
     b.route('**/friends?*', lambda r: r.fulfill(status=503, json={}), times=1)
     join.tap()
     b.locator('#aipr-err', has_text='Yritä uudelleen').wait_for()
-    assert b.is_visible('#aipr-create') and not b.evaluate('RM.inRoom')
+    assert b.is_visible('#aipr-codeIn') and not b.evaluate('RM.inRoom')
     join.wait_for(state='detached')
     b.evaluate('AiPelitKaverit.refresh()')
     join.wait_for()
@@ -525,7 +516,7 @@ def test_room_screen_friend_availability_and_recheck(pilot, path):
     assert b.is_visible('#aipr-codeIn')
     b.context.set_offline(True)
     b.locator('#aipr-playing').wait_for(state='hidden')
-    assert b.is_visible('#aipr-create')
+    assert b.is_visible('#aipr-codeIn')
     b.context.set_offline(False)
     with h.expect_response('**/presence'):
         h.evaluate('AiPelitKaverit.activityChanged()')
@@ -550,12 +541,10 @@ def test_join_hints(pilot, menu):
     if menu == 'room':
         b.tap('#friends')
     elif menu:
-        b.tap('#go')
         b.tap('#ai-pelit-back')
         b.tap('#ai-pelit-kaverit')
-        b.once('dialog', lambda d: d.accept())
     button = b.locator('#aipr-playing button' if menu == 'room' else
-                       '#playingFriends button' if menu else '.friend-join')
+                       '#aipr-playing button' if menu else '.friend-join')
     button.wait_for()
     start = time.monotonic()
     with b.expect_response('**/friends/watch'):
