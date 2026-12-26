@@ -704,10 +704,44 @@ def test_two_fingers_zoom_the_paint_view_and_a_finger_still_paints_what_it_touch
     assert page.evaluate("([x, y]) => me.pal[me.col[bodyAt(x, y).i]]", [x, y]) == "#112233"
     # Together again, as far as it goes, and the next time the view opens as it was.
     fingers(page, ("down", 1, x - 150, y), ("down", 2, x + 150, y), ("move", 1, x - 5, y), ("move", 2, x + 5, y), ("up", 1, x, y), ("up", 2, x, y))
-    assert page.evaluate("zoom.s") == pytest.approx(0.7)
+    assert page.evaluate("zoom.s") == pytest.approx(0.25)
     push(page, "sulje")
     push(page, "maalaa")
     assert page.evaluate("[zoom.s, zoom.x, zoom.y]") == [1, 0.5, 0.5]
+    assert page.errors == []
+
+
+TALL = """() => { let a = 1e9, b = -1; for (let y = 0; y < H; y += 3) for (let x = 0; x < W; x += 6) if (bodyAt(x, y)) { a = Math.min(a, y); b = Math.max(b, y); } return b - a; }"""
+
+
+@pytest.mark.parametrize("width,height", [(360, 640), (740, 360)])
+def test_the_paint_view_zooms_far_out_and_paints_also_with_the_back_against_a_wall(site, context, width, height):
+    """Eero: one could not zoom out far enough while painting (#1047)."""
+    page = open_game(site, context, width, height)
+    go(page)
+    paint_view(page)
+    away = "Math.hypot(G3D.eye()[0] - me.x, G3D.eye()[2] - me.z)"
+    # The wall is on one side of the body: from the room there is space to back off, from the wall there is none.
+    for turned in (False, True):
+        if turned:
+            page.evaluate("() => { view.yaw = wrap(view.yaw + Math.PI); }")
+        page.evaluate("setZoom(1, 0.5, 0.5)")
+        page.wait_for_timeout(900)
+        near, eye = page.evaluate(TALL), page.evaluate(away)
+        fingers(page, ("down", 1, 20, 200), ("down", 2, 320, 200), ("move", 1, 165, 200), ("move", 2, 175, 200), ("up", 1, 165, 200), ("up", 2, 175, 200))
+        page.wait_for_timeout(1300)
+        assert page.evaluate("zoom.s") == pytest.approx(0.25)
+        far, back = page.evaluate(TALL), page.evaluate(away)
+        if eye > 0.6:
+            assert far < near * 0.4 and back > eye * 2, (near, far, eye, back)
+        else:
+            assert 0 < far < height * 0.95 and back < 0.6, (near, far, eye, back)
+        # What a finger touches out here still takes its paint.
+        page.evaluate("() => { clearPaint(me); pickInk('#112233'); }")
+        x, y = body_spot(page, 1)
+        push(page, "sivellin")
+        tap(page, x, y)
+        assert sum(painted(page)) > 0, turned
     assert page.errors == []
 
 

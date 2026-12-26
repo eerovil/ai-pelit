@@ -76,8 +76,8 @@
     {
       "n": 11,
       "date": "2026-12-26",
-      "note": "Seinän sisään ei enää pääse, kun kävelee päin seinän vieressä olevaa pyöreää esinettä.",
-      "request": "Seinän sisään pääsee nyt aika syvälle kun kävelee päin tuota estettä joka on seinän vieressä",
+      "note": "Seinän sisään ei enää pääse, kun kävelee päin seinän vieressä olevaa pyöreää esinettä, ja maalatessa voi loitontaa paljon kauemmas.",
+      "request": "Seinän sisään pääsee nyt aika syvälle kun kävelee päin tuota estettä joka on seinän vieressä\n\nVois korjata vielä sen että ei voi zoomata taaksepäin riittävästi maalausmoodissa",
       "issue": "eerovil/ai-pelit#1047"
     }
   ]

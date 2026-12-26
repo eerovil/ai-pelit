@@ -135,7 +135,7 @@ function tapAt(x, y) {
 
 // ---- Closer in the paint view: two fingers (#1033) ----
 // s: how many times larger; x, y: the place of the unzoomed picture that is in the middle of the screen, 0..1.
-const ZOOM_MIN = 0.7, ZOOM_MAX = 5, fingers = new Map();
+const ZOOM_MIN = 0.25, ZOOM_MAX = 5, fingers = new Map();
 let zoom = { s: 1, x: 0.5, y: 0.5 }, pinch = null;
 function setZoom(s, x, y) {
   const room = Math.max(0, 0.5 - 0.5 / s);   // the middle stays where the unzoomed picture still fills the screen
