@@ -54,6 +54,36 @@ def test_danger_comes_before_martta(site, context):
     assert not p.errors
 
 
+def test_the_sword_lesson_stays_up_when_the_fight_begins(site, context):
+    p = first_steps(site, context, {'width': 360, 'height': 740})
+    p.evaluate(AT_SMITHY)
+    got = p.evaluate("""()=>{
+      readOut(); for(let i=0;i<600 && !msg.startsWith('Sait');i++) roll(1);
+      roll(30); player.h.path.danger=game.heroes[0].path.danger=true;
+      const danger=[]; for(let i=0;i<120;i++) { game.heroes[0].path.danger=true; ageMessage(1/60); danger.push(msgT>0 && msg.startsWith('Sait')); }
+      game.fx=[['hit',0,0,20,false,{life:1}]]; happened(); ageMessage(1/60);
+      return {all:danger.every(Boolean),afterHit:msgT>0};
+    }""")
+    # The player's own first hit has shown it was understood.
+    assert got == {'all': True, 'afterHit': False}
+    assert not p.errors
+
+
+def test_sideways_the_words_read_on_the_move_stay_clear_of_the_buttons(site, context):
+    p = first_steps(site, context, {'width': 740, 'height': 360})
+    p.evaluate(AT_SMITHY)
+    got = p.evaluate("""()=>{
+      readOut(); for(let i=0;i<600 && !(msgT>0 && msg.startsWith('Martta'));i++) roll(1);
+      const real=cx.fillText, drawn=[];
+      cx.fillText=function(s,x,y,...r) { if(msg.includes(s) && s.length>3) { const w=cx.measureText(s).width/2; drawn.push([s,x-w,x+w,y]); } return real.call(this,s,x,y,...r); };
+      try { hud(0); } finally { cx.fillText=real; }
+      return {drawn,left:Math.min(...buttons().map(b=>b.x-b.r)),bottom:innerHeight};
+    }""")
+    assert ' '.join(d[0] for d in got['drawn']).startswith('Martta: Mikä seppä?'), got
+    assert all(d[2] < got['left'] and d[1] > 150 and d[3] < got['bottom'] - 10 for d in got['drawn']), got
+    assert not p.errors
+
+
 @pytest.mark.parametrize('known', [False, True])
 def test_the_village_is_built_once(site, context, known):
     over = save(q=4, rest={'area': 'kyla', 'x': 26, 'z': 28}) if known else None

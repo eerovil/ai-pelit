@@ -336,7 +336,7 @@ function storyChanged({chapter:previous,q,fire:word,sword,known}) {
     // She calls out while the hero walks past, so nobody has to stop to learn that they alone remember.
     if(game.early && !game.met.includes('martta'))
       tell('Martta: '+DENIAL.martta,3.5,()=>!game.met.includes('martta') && Land.here(game)==='kyla',true);
-    swordLesson=true; tell('Sait miekan! Lyö, ja väistä punaista.', 5, ()=>swordLesson, true);
+    swordLesson=true; tell('Sait miekan! Lyö, ja väistä punaista.', 5, ()=>swordLesson, true, true);
   }
   if (game.fire && !word) { tell('Uusi sana: TULI', 4); sfx('nousu', 0.3); }
   if(game.chapter>1) {
@@ -414,8 +414,9 @@ const dead=new Set();
 let msgKind='', packLives;
 // News waits its turn (Satchel decides) and starts over when something cuts it short.
 let headlines=[], headline=null;
-// A piece told once goes on from where it was cut, and only the first time.
-function tell(t,s,still=()=>true,once=false) { headlines.push({t,s,still,once}); }
+// A piece told once goes on from where it was cut, and only the first time. Words about
+// fighting stay up when the fight begins.
+function tell(t,s,still=()=>true,once=false,fight=false) { headlines.push({t,s,still,once,fight}); }
 function nextNews() {
   headlines=headlines.filter(n=>n.still());
   headline=headlines.shift();
@@ -442,7 +443,7 @@ function say(t,s,kind='',lives) {
 function ageMessage(dt) {
   if(msgT>0 && msgKind==='news' && game) {
     if(mode!=='play') return;
-    if(hidePlace(game.heroes[0]) || !headline?.still()) return holdNews();
+    if(hidePlace(game.heroes[0]) && !headline?.fight || !headline?.still()) return holdNews();
   }
   msgT=Math.max(0,msgT-dt);
   if(!msgT || !game) return;
@@ -996,7 +997,7 @@ function hud(dt,refresh=false) {
   if (msgT > 0 && !(lesson && strip && msgKind==='steer')) { cx.globalAlpha = Math.min(1, msgT * 2); let s = 21;
     const cast=msg===meltNotice && !LAND && buttons().find(b=>b.id==='cast');
     // Upright a message has the notices' own row, so it covers nobody.
-    const high=!LAND && !highBar && !cast && boss?.kind!=='hirvi' && !warnings.icon, wide=high?W-SAFE.l-SAFE.r-90:W-30;
+    const high=!LAND && !highBar && !cast && boss?.kind!=='hirvi' && !warnings.icon, wide=high?W-SAFE.l-SAFE.r-90:LAND && msgKind==='news'?W/2+10:W-30;
     cx.font = `800 ${s}px system-ui,sans-serif`; while (s > (high?17:13) && cx.measureText(msg).width > wide) cx.font = `800 ${--s}px system-ui,sans-serif`;
     const lines=[''];
     for(const word of msg.split(' ')) {
