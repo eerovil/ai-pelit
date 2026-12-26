@@ -477,6 +477,27 @@ function round(b, fill, icon, label, k) {
   if (icon) { cx.font = b.r * 0.72 + 'px system-ui'; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillStyle = '#fff'; cx.fillText(icon, b.x, b.y - (label ? 5 : 0)); }
   if (label) text(label, b.x, b.y + (icon ? b.r * 0.58 : 0), icon ? 12 : 17, '#fff', 'center');
 }
+// The fire's charges as a ring in three parts: a full part is one use, the next one fills.
+function charges(x,y,r,word) {
+  const part=TAU/HERO.words, gap=.2;
+  cx.save(); cx.lineCap='butt';
+  for(let i=0;i<HERO.words;i++) {
+    const from=-TAU/4+part*i+gap/2, k=clamp(word-i,0,1);
+    const arc=(k,color,width)=>{ cx.beginPath(); cx.arc(x,y,r,from,from+(part-gap)*k); cx.strokeStyle=color; cx.lineWidth=width; cx.stroke(); };
+    arc(1,'#141a2e',6);
+    if(k>0) arc(k,k<1?'#d9b48c':'#ffd45a',4);
+  }
+  cx.restore();
+}
+// The stick reads on snow and in the dark: a pale rim and a dark one, inside the same circle.
+function drawStick({x,y,x0,y0}) {
+  const disc=(x,y,r,fill,...rims)=>{
+    cx.beginPath(); cx.arc(x,y,r,0,TAU); cx.fillStyle=fill; cx.fill();
+    for(const [inset,color] of rims) { cx.beginPath(); cx.arc(x,y,r-inset,0,TAU); cx.strokeStyle=color; cx.lineWidth=2.5; cx.stroke(); }
+  };
+  disc(x0,y0,STICK*1.25,'rgba(24,34,62,.3)',[1.25,'rgba(16,22,42,.85)'],[3.75,'rgba(255,255,255,.9)']);
+  disc(x,y,22,'rgba(255,255,255,.92)',[1.25,'#10162a']);
+}
 // Project a short step at foot height. A distant bend can be behind the
 // camera, and projecting above the ground changes the apparent bearing.
 function storyArrow(g,lo,previous,dt,door) {
@@ -636,7 +657,7 @@ function bossStrip(f,h,{x,w,y},lesson,strike,dodge) {
     }
   }
 }
-// The same share as the fire button's ring, where the player is looking: at the ice.
+// The same ring as on the fire button, where the player is looking: at the ice.
 function fireComing({x,z,k},h) {
   const cast=buttons().find(b=>b.id==='cast'), r=19;
   if(!cast) return;
@@ -652,9 +673,7 @@ function fireComing({x,z,k},h) {
   cx.scale(s,s); cx.fillStyle=flame; cx.beginPath(); cx.moveTo(0,-14);
   cx.bezierCurveTo(3,-7,10,-3,9,4); cx.bezierCurveTo(8,12,-8,12,-9,4);
   cx.bezierCurveTo(-9,0,-6,-2,-5,-6); cx.bezierCurveTo(-3,-4,-1,-6,0,-14); cx.fill();
-  cx.scale(1/s,1/s); cx.lineWidth=4; cx.lineCap='round';
-  cx.strokeStyle='rgba(255,255,255,.25)'; cx.beginPath(); cx.arc(0,0,r-2,0,TAU); cx.stroke();
-  cx.strokeStyle='#ffb13b'; cx.beginPath(); cx.arc(0,0,r-2,-TAU/4,-TAU/4+TAU*k); cx.stroke();
+  cx.scale(1/s,1/s); charges(0,0,r-2,k);
   cx.restore();
 }
 // Someone out of the picture throws: an arrow to where it comes from, and the shard
@@ -845,7 +864,7 @@ function hud(dt,refresh=false) {
     });
      cx.globalAlpha = 1; }
   damageNumbers(dt,boss,warnings,spots);
-  if (stick) { cx.globalAlpha = 0.4; cx.fillStyle = '#fff'; cx.beginPath(); cx.arc(stick.x0, stick.y0, STICK * 1.25, 0, TAU); cx.fill(); cx.globalAlpha = 0.8; cx.beginPath(); cx.arc(stick.x, stick.y, 22, 0, TAU); cx.fill(); cx.globalAlpha = 1; }
+  if (stick) drawStick(stick);
   const s = spotNear(game, h);
   if(s?.id!==spoken.id) spoken={};
   for (const b of buttons()) {
@@ -866,7 +885,8 @@ function hud(dt,refresh=false) {
       }
       const row=Saga.tree[h.path.special], ok=!row || Saga.usable(h.path);
       round(b, ok && h.word>=1?'#d9762b':'#5a5560',h.path.special===-3?'◎':h.path.special===-2?'☀':row?.[3]||'🔥',
-        ok?String(Math.floor(h.word)):Saga.weapons[row[2]],h.word>=HERO.words?1:h.word%1);
+        ok?'':Saga.weapons[row[2]]);
+      charges(b.x,b.y,b.r-3,h.word);
     }
   }
 }

@@ -213,3 +213,33 @@ def test_there_is_time_to_dodge_from_the_sign(site, context, delay, side, width,
     assert still["hurt"] - still["sign"] >= 60, got
     assert rolled["hurt"] is None, got
     assert not p.errors
+
+
+# ---- Controls on snow ----
+@SIZES
+def test_the_stick_and_the_charges_read_on_snow(page, width, height):
+    """E1-E3: rims inside the old circles, one full third for each use, no number, and the same ring at the ice."""
+    fight54(page, width, height)
+    page.evaluate(SHOTS)
+    got = page.evaluate("""()=>{ calm61(); const h=game.heroes[0],out={rings:[]}; game.fire=true;
+      const b=buttons().find(b=>b.id==='cast'),arc=cx.arc,fill=cx.fillText; let arcs=[],words=[];
+      const look=f=>{ arcs=[]; words=[]; cx.arc=function(x,y,r,a,e){ const m=cx.getTransform(); arcs.push([m.e/m.a+x,m.f/m.d+y,r,a,e]); return arc.call(this,x,y,r,a,e); };
+        cx.fillText=function(t,...a){ words.push(String(t)); return fill.call(this,t,...a); }; try { f(); } finally { cx.arc=arc; cx.fillText=fill; } };
+      for(const word of [0,.5,1,1.5,2,3]) { h.word=word; look(()=>hud(1/60,true));
+        const parts=arcs.filter(a=>a[0]===b.x && a[1]===b.y && a[2]<b.r && a[4]-a[3]<2);
+        out.rings.push([parts.length-3,+parts.reduce((n,a)=>n+a[4]-a[3],0).toFixed(3)]);
+        if(words.some(w=>/^\\d$/.test(w))) out.number=word; }
+      stick={id:1,x0:90,y0:H-110,x:120,y:H-130}; look(()=>hud(1/60,true));
+      out.stick=[[90,H-110],[120,H-130]].map(([x,y])=>Math.max(...arcs.filter(a=>a[0]===x && a[1]===y).map(a=>a[2])));
+      // White snow and black night: both show a rim against what is round it.
+      const at=(x,y)=>{ const d=cx.getImageData(Math.round(x*c.width/W),Math.round(y*c.height/H),1,1).data; return [d[0]+d[1]+d[2],d[3]]; };
+      out.dark=at(90,H-110+STICK*1.25-1.25); out.pale=at(90,H-110+STICK*1.25-3.75); stick=null;
+      look(()=>fireComing({x:h.x+2,z:h.z-3,k:.5},h)); out.ice=arcs.filter(a=>a[4]-a[3]<2).length; return out; }""")
+    third = 2 * math.pi / 3 - .2
+    want = [0, .5, 1, 1.5, 2, 3]
+    assert [n for n, _ in got["rings"]] == [0, 1, 1, 2, 2, 3], got
+    for (_, length), word in zip(got["rings"], want):
+        assert abs(length - third * (3 + word)) < .01, got
+    assert "number" not in got, got
+    assert got["stick"] == [57.5, 22] and got["ice"] == 4, got
+    assert got["dark"][0] < 200 and got["pale"][0] > 600 and got["dark"][1] > 180, got
