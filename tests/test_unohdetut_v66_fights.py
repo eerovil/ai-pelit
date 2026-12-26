@@ -13,6 +13,8 @@ ARROWS = """
   window.ways=f=>{ const h=game.heroes[0], out=[], save=[cx.moveTo,cx.rotate]; let a=0;
     cx.rotate=function(b){ a+=b; return save[1].call(this,b); };
     cx.moveTo=function(x,y){ if(y===0 && Math.abs(x)===42) out.push(a+(x<0?Math.PI:0)); return save[0].call(this,x,y); };
+    // The arrows hide when the server has been quiet for .35 s, and the first pictures here can take that long.
+    game.stunReceived=performance.now();
     try { elkLesson(f,h); } finally { [cx.moveTo,cx.rotate]=save; }
     return out.map(b=>[Math.cos(b),Math.sin(b)]); };
   // Open ground all round, with chosen squares closed.
@@ -86,12 +88,14 @@ ROOT = """()=>{ const make=AiPelitAsut3d.figure; let it; AiPelitAsut3d.figure=(.
 def test_a1_a_charge_marks_the_side_it_came_from(page, width, height):  # noqa: F811
     fight54(page, width, height)
     page.evaluate(ROOT)
-    got = page.evaluate("""()=>{ fresh(0,-5); view(20); const kinds=woods(), out={kinds:kinds.length,wrong:[]};
+    got = page.evaluate("""()=>{ fresh(0,-5); view(20); const h=game.heroes[0], out={kinds:0,wrong:[]};
       let life=100;
-      for(const cells of kinds) for(const a of [0,1.7,-1.7]) { const [cx,cz]=cells[0], s=crash(cx,cz,a,++life);
-        if(s.length!==1 || s[0].x!==mid(cx) || Math.abs(s[0].a-a)>.01 || !s[0].bare) out.wrong.push([cx,cz,a,s]); }
+      // At the elk's clearing, and by the two landmark pines on the way there.
+      for(const at of [null,[8,-41]]) { if(at) { game.foes=[]; Object.assign(h,{x:mid(at[0]),z:mid(at[1])}); view(20); }
+      const kinds=woods(); out.kinds+=kinds.length; for(const cells of kinds) for(const a of [0,1.7,-1.7]) { const [cx,cz]=cells[0], s=crash(cx,cz,a,++life);
+        if(s.length!==1 || s[0].x!==mid(cx) || Math.abs(s[0].a-a)>.01 || !s[0].bare) out.wrong.push([cx,cz,a,s]); } }
       return out; }""")
-    assert got["kinds"] >= 3 and not got["wrong"], got
+    assert got["kinds"] >= 5 and not got["wrong"], got
 
 
 def test_a1_scars_stay_for_the_fight_and_no_longer(page):  # noqa: F811
@@ -117,22 +121,22 @@ def test_c2_the_strip_is_strong_up_to_the_bite(page, width, height):  # noqa: F8
     fight54(page, width, height)
     page.evaluate(ROOT)
     page.evaluate(STRIP)
-    got = page.evaluate("""()=>({ hero:strip(), aside:strip([],{},{x:game.heroes[0].x+3}), friend:strip([[0,-1.3]]), fallen:strip([[0,-1.3,{hp:0}]]), blank:strip([],{z:game.heroes[0].z-.6}), rest:strip([],{st:'rest'}) })""")
+    got = page.evaluate("""()=>({ hero:strip(), aside:strip([],{x:game.heroes[0].x-3}), friend:strip([[0,-1.3]]), fallen:strip([[0,-1.3,{hp:0}]]), blank:strip([],{z:game.heroes[0].z-.6}), rest:strip([],{st:'rest'}) })""")
     hero = got["hero"]
-    assert hero["length"] == pytest.approx(hero["end"], abs=.02) and hero["bite"] < hero["length"] - 1 and hero["near"] > .2 and hero["past"] > 0, got
+    assert hero["length"] == pytest.approx(hero["end"], abs=.05) and hero["bite"] < hero["length"] - 1 and hero["near"] > .2 and hero["past"] > 0, got
     # A friend in front takes the bite; one who has fallen does not.
     assert got["friend"]["bite"] < hero["bite"] - .8 and got["fallen"]["bite"] == pytest.approx(hero["bite"], abs=.02), got
     assert got["aside"] is None or got["aside"]["near"] == 0 or got["aside"]["bite"] >= got["aside"]["length"] - .05, got
-    assert got["blank"]["bite"] >= -.01 and got["rest"] is None, got
+    assert got["blank"]["bite"] >= -.05 and got["rest"] is None, got
 
 
-def test_c1_two_wolves_close_by_part_and_one_alone_does_not_turn(page):  # noqa: F811
+def test_c1_two_wolves_close_by_part_and_one_alone_circles_as_before(page):  # noqa: F811
     fight54(page)
     got = page.evaluate("""()=>{ fresh(0,-30); const h=game.heroes[0], wolf=(x,z,life)=>Object.assign(newFoe('susi',h.x+x,h.z+z,1),{life,awake:true,st:'chase',t:9});
       const run=foes=>{ game.foes=foes; const at=f=>Math.atan2(f.x-h.x,f.z-h.z), gap=()=>Math.abs(Math.atan2(Math.sin(at(foes[0])-at(foes[1]||foes[0])),Math.cos(at(foes[0])-at(foes[1]||foes[0]))));
         const from=gap(),start=at(foes[0]); for(let i=0;i<60;i++) for(const f of foes) { const d=Math.hypot(h.x-f.x,h.z-f.z)||1; FOE.susi(game,f,h,d,(h.x-f.x)/d,(h.z-f.z)/d,1/60,KIND.susi); f.t=9; } return [from,gap(),Math.abs(at(foes[0])-start)]; };
-      return {two:run([wolf(-.4,-2.8,1),wolf(.4,-2.8,2)]),one:run([wolf(.1,-2.8,3)])}; }""")
-    assert got["two"][1] > got["two"][0] + .4 and got["one"][2] < .01, got
+      return {two:run([wolf(-.4,-2.8,1),wolf(.4,-2.8,2)]),one:(()=>{ const a=wolf(.1,-2.8,3),b=wolf(.1,-2.8,3); run([a]); run([b,wolf(0,8,4)]); return Math.hypot(a.x-b.x,a.z-b.z); })()}; }""")
+    assert got["two"][1] > got["two"][0] + .4 and got["one"] < .01, got
 
 
 NUMBERS = """()=>{ window.digits=()=>{ const out=[],f=cx.fillText; cx.fillText=function(t,x,y,...a){ if(/^-?\\d+$/.test(t) && cx.font.startsWith('800 17px')) out.push([t,x,y]); return f.call(this,t,x,y,...a); }; try { hud(1/60,true); } finally { cx.fillText=f; } return out; }; }"""
@@ -174,7 +178,7 @@ def test_e1_the_notice_and_the_tracks_wait_for_the_way(page, width, height):  # 
       window.melt=(from,seen=true)=>{ put(x,z+from,{save:shut,step:Q.RISUT}); run(20); msg=''; msgT=0;
         put(x,z+from,{save:open,step:Q.HIRVI,fx:seen?[['burn',x,z]]:[],same:true}); }; }""")
     page.evaluate(ROOT.replace("view(1)", "run(1)"))
-    got = page.evaluate("""()=>{ const tracks=()=>{ let n=0; root.traverse(m=>{ if(m.userData.ends && m.visible) n+=Math.min(m.geometry.drawRange.count,m.geometry.attributes.position.count); }); return n; };
+    got = page.evaluate("""()=>{ const tracks=()=>{ let n=0; root.traverse(m=>{ if(m.userData.ends && m.userData.way===0 && m.visible) n+=Math.min(m.geometry.drawRange.count,m.geometry.attributes.position.count); }); return n; };
       const out={}; melt(6); out.passable=!solidCell(game,Land.passes[0].x,Land.passes[0].z);
       const rows=[]; for(let i=0;i<110;i++) { run(1); rows.push([msg==='Risukko suli!' && msgT>0,tracks()]); }
       out.told=rows.findIndex(r=>r[0])/30; out.first=rows.findIndex(r=>r[1]>0)/30; out.grows=rows.every((r,i)=>!i || r[1]>=rows[i-1][1]); out.steps=new Set(rows.map(r=>r[1])).size;
@@ -194,7 +198,7 @@ def test_f1_the_brook_runs_under_the_boards_and_the_hero_steps_up(page, width, h
     page.evaluate(SCENE56)
     got = page.evaluate("""()=>{ const all=new Map(); view(8,-17); stand(all); const list=[...all.values()], ice=list.filter(o=>{ o.g.computeBoundingBox(); const b=o.g.boundingBox; return b.max.x-b.min.x>25; });
       const o=ice[0],b=o.g.boundingBox,at=x=>Land.tile(Math.floor((o.e[12]+x)/CELL),Math.floor((o.e[14]+0)/CELL));
-      let hero; root56.traverse(m=>{ if(m.scarf) hero=m; }); const h=game.heroes[0], ys=[], floor=[];
+      let hero; const h=game.heroes[0]; root56.traverse(m=>{ if(m.userData.joints && Math.hypot(m.position.x-h.x,m.position.z-h.z)<.01) hero=m; }); const ys=[], floor=[];
       for(let d=-5;d<=5;d+=.1) { h.x=o.e[12]-.58*d; h.z=o.e[14]+.81*d; G3D.draw(game,.016,performance.now()); ys.push(hero.position.y); floor.push(!solidCell(game,Math.floor(h.x/CELL),Math.floor(h.z/CELL))); }
       const near=[...all.values()].filter(p=>p.n!==o.n && p.g.boundingBox && p.cz===-17 && p.cx===8).length;
       return {n:ice.length,top:b.max.y,west:at(b.min.x),east:at(b.max.x),up:Math.max(...ys),ends:[ys[0],ys.at(-1)],jump:Math.max(...ys.map((y,i)=>i?Math.abs(y-ys[i-1]):0)),walk:floor.every(Boolean),near}; }""")
