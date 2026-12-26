@@ -12,7 +12,7 @@ import pytest
 from conftest import ROOT
 from test_rooms_lib import Relay
 
-URL = "games/kameleontti/v9/"
+URL = "games/kameleontti/v10/"
 QUIET = "() => { window.aiStep = () => ({ mx: 0, mz: 0 }); }"
 
 
@@ -255,9 +255,10 @@ def test_a_found_guest_becomes_a_seeker_who_finds_the_rest_and_all_see_one_resul
         assert p.locator("#endWhy").inner_text() == why
         assert p.locator("#endNote").inner_text() == "Etsijät löysivät kaikki"
         p.click("#again")
-        p.wait_for_function("AiPelitRooms.inRoom && !net")
+        # True as soon as the button is pressed. A wait would need animation frames, which a busy machine can hold back.
+        assert p.evaluate("AiPelitRooms.inRoom && !net")
         said = "Voitit! Etsijät löysivät kaikki" if p is host else why + " · Etsijät löysivät kaikki"
-        p.wait_for_function("t => document.body.innerText.includes(t)", arg=said)
+        assert said in p.evaluate("document.body.innerText")
         assert p.errors == []
 
 
@@ -509,4 +510,49 @@ def test_a_flying_guests_body_stays_put_on_every_phone(phones):
     # The computer takes over a phone that is away: its flight is over.
     host.evaluate(f"{rec(guest)}.drive = true; {his(guest)}.own++; {rec(guest)}.ep++")
     guest.wait_for_function("net.cpuMine && !fly")
+    assert host.errors == guest.errors == []
+
+
+def test_every_phone_has_the_same_points_also_when_the_round_moves(phones):
+    """The host counts (#1047): a guest it looks at sees its own points run, they go on from another phone, and the end is one."""
+    phones.relay.lead = True
+    pages = host, g1, g2 = room(phones, 3)
+    hunt(pages)
+    g2.evaluate("() => { me.x = START[0]; me.z = START[1] - 1.6; me.pose = 0; }")
+    host.wait_for_function(f"Math.hypot({his(g2)}.x - START[0], {his(g2)}.z - START[1] + 1.6) < 0.1")
+    host.evaluate("() => { me.x = START[0]; me.z = START[1]; view.yaw = 0; view.pitch = -0.3; }")
+    g2.wait_for_function("me.watch > 0 && me.pts > 25", timeout=10000)
+    host.evaluate("() => { view.yaw = Math.PI; }")
+    g2.wait_for_function("me.watch === 0")
+    had = host.evaluate(f"{his(g2)}.pts")
+    for p in (g1, g2):
+        p.wait_for_function(f"Math.abs({his(g2)}.pts - {had}) < 0.01")
+    for p in (g1, g2):
+        p.evaluate(QUIET)
+    host.evaluate("AiPelitRooms.leave()")
+    g1.wait_for_function("AiPelitRooms.isHost && !AiPelitRooms.paused")
+    assert g1.evaluate(f"{his(g2)}.pts") >= had - 0.01
+    g1.evaluate("() => { for (const h of hiders(world)) found(world, h); }")
+    for p in (g1, g2):
+        p.wait_for_function("mode === 'end'", timeout=10000)
+    rows = g1.evaluate("result.rows")
+    assert rows == g2.evaluate("result.rows")
+    assert next(r["p"] for r in rows if r["id"] == g2.evaluate("AiPelitRooms.me")) >= round(had) - 1
+    assert g1.errors == g2.errors == []
+
+
+def test_a_guest_right_against_the_outer_wall_is_there_on_the_hosts_phone_too(phones):
+    host, guest = pages = room(phones, 2)
+    hunt(pages)
+    guest.evaluate("() => { world.solids = world.solids.filter(s => s.kind === 'wall'); }")
+    for pose in (0, 1, 4, 5):
+        # Pushed up to the outer wall by the guest's own rules, then left there.
+        guest.evaluate("""p => { Object.assign(me, { x: HX - 1.2, z: 4.5, y: 0, vy: 0, yaw: -Math.PI / 2, pose: 0, from: null }); takePose(world, me, p);
+          for (let i = 0; i < 200; i++) movePlayer(world, me, { mx: 1, mz: 0 }, STEP); }""", pose)
+        x, half = guest.evaluate("[me.x, sizeOf(me).w / 2]")
+        assert x > guest.evaluate("HX") - 0.1 - half - 0.01, (pose, x, half)      # it touches the wall, 10 cm thick
+        host.wait_for_function(f"([p, x]) => {his(guest)}.pose === p && Math.abs({his(guest)}.x - x) < 0.002", arg=[pose, x], timeout=8000)
+    # And a guest that says it is outside is held inside, by its own box.
+    guest.evaluate("() => { me.pose = 0; me.x = HX + 1; }")
+    host.wait_for_function(f"{his(guest)}.pose === 0 && Math.abs({his(guest)}.x + sizeOf({his(guest)}).w / 2 - HX) < 0.001", timeout=8000)
     assert host.errors == guest.errors == []

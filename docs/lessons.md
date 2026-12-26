@@ -53,6 +53,7 @@ checked for them.
 
 | Lesson | From | Look in | Checked |
 |---|---|---|---|
+| No part of a figure floats, in any pose, and it gets right up against walls and things: fit its box to the drawn trunk and let a hand or foot sink in a little rather than leave a gap; round things collide round. Test the contact with walks past a thing at every offset that then turn in, for everyone who walks, and give a room's host the same limits. | Kameleontti v10, 2026-12-26 | 3D games with a figure that poses, lies down or stands by walls | not yet |
 | The end screen says why this player lost, not only that they did. | Kameleontti v9, 2026-12-26 | every game with an end screen, room games most | not yet |
 | Give the player the main tool at once and start the first real action within half a minute. (Eero asked for a better first 30 seconds; this way of doing it was assumed.) | Unohdetut v67, 2026-12-26 | story and adventure games | not yet |
 | Guidance still helps after a mistake: it says how to get back, not "wait". | Raketti v5, 2026-11-23 | games with missions or step-by-step hints | not yet |
