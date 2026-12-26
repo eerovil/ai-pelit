@@ -4563,7 +4563,7 @@ def test_v47_confirmation_and_readable_time(page):
       if(ElkTrail.pulse) throw Error('turned away');
       h.z=mid(-34); h.move=1;
       snap(true,[burn,burn]);
-      if(msg!=='Risukko suli!') throw Error('missing live opening');
+      if(msg==='Risukko suli!') throw Error('told before the way is clear');
       WorldLink.age=()=>0;
       const root={userData:{pass:Land.passes[0],left:[]},children:[]};
       const draw=cx.fillText, cast=buttons().find(b=>b.id==='cast');
@@ -4576,6 +4576,8 @@ def test_v47_confirmation_and_readable_time(page):
         ElkTrail.show(root,true);
         if(!root.visible) throw Error('early fold');
         hud(.1);
+        // The hero stands in it, so it counts as clear at once.
+        if(!i && msg!=='Risukko suli!') throw Error('missing live opening');
       }
       cx.fillText=draw;
       if(noticeY+14>cast.y-cast.r) throw Error('fire button covers notice');

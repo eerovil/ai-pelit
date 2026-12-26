@@ -874,7 +874,7 @@ function hud(dt,refresh=false) {
   else if(game) Satchel.present(dt);
   if(game) Arrival.frame(dt);
   const guidance=game?ElkTrail.frame(game,game.heroes[0],dt):1;
-  if(game && ElkTrail.opened()) say(meltNotice,2.5,'place');
+  if(game && ElkTrail.opened()) { say(meltNotice,2.5,'place'); keep(); }
   cx.setTransform(DPR, 0, 0, DPR, 0, 0); cx.clearRect(0, 0, W, H);
   if (G3D.failed) { text('Tämä puhelin ei osaa piirtää 3D:tä.', W / 2, H / 2, 17, '#fff', 'center'); return; }
   if (mode === 'menu' || mode === 'card') return;

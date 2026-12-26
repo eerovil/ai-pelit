@@ -580,5 +580,6 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
     return 4*clamp(ease(1.85*cover-.4)*(1+.24*drift)*(1+.14*(n-.5)),0,1);
   }
   return {packedSnow,clip,decorate,canopy,frame,impact,strike,glance,dress,flutter,limp,
-    trodden,info:f=>({faded,steps:boots.visible?steps.map(p=>({...p})):[],scarf:f.scarf?.rotation.x,shake})};
+    trodden,info:f=>({faded,steps:boots.visible?steps.map(p=>({...p})):[],scarf:f.scarf?.rotation.x,shake,
+      scars:scars.map(s=>({x:s.tree.x,z:s.tree.z,a:s.a,bare:s.mesh?.instanceColor?.getZ(s.i)===0}))})};
 }
