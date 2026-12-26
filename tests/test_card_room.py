@@ -112,9 +112,7 @@ def test_after_one_full_wait_the_next_tests_fail_fast(monkeypatch):
     assert limits == [conftest.CARD_WAIT, 5]
 
 
-GAME = max(conftest.ROOT.glob("tests/test_unohdetut_v*.py")).name  # renamed with every version
-WHOLE = [f"tests/{GAME}::test_{n}" for n in range(conftest.WHOLE_RUN)]
-FLAT = [f"tests/test_card_room.py::test_{n}" for n in range(conftest.WHOLE_RUN)]
+WHOLE = conftest.WHOLE_RUN
 
 
 def test_whole_3d_runs_take_turns(monkeypatch, tmp_path, hold):
@@ -136,22 +134,26 @@ def test_whole_3d_runs_take_turns(monkeypatch, tmp_path, hold):
     assert len(said) == 1 and "Waiting for another whole-file 3D run" in said[0]
 
 
-@pytest.mark.parametrize("args, ids", [(["--gpu"], WHOLE[1:]), (["--gpu"], FLAT), ([], WHOLE)])
-def test_small_2d_and_ci_runs_take_no_turn(monkeypatch, tmp_path, hold, args, ids):
+@pytest.mark.parametrize("args, count", [(["--gpu"], WHOLE - 1), ([], WHOLE)])
+def test_small_and_ci_runs_take_no_turn(monkeypatch, tmp_path, hold, args, count):
     monkeypatch.setattr(conftest, "GPU_ARGS", args)
     hold(conftest.WHOLE_RUN_LOCK)
-    assert conftest.wait_for_turn(ids, pytest.fail, tmp_path) is None
+    assert conftest.wait_for_turn(count, pytest.fail, tmp_path) is None
 
 
-def test_a_run_asks_for_its_turn_once(monkeypatch):
+def test_the_run_asks_once_with_the_workers_count_of_3d_tests(monkeypatch, tmp_path):
     """Not again for each worker, or a run that gave up waiting would wait once more for every one."""
     asked = []
     monkeypatch.setattr(conftest, "whole_run_turn", [])
-    monkeypatch.setattr(conftest, "wait_for_turn", lambda ids, say: asked.append(ids))
+    monkeypatch.setattr(conftest, "wait_for_turn", lambda count, say: asked.append(count))
+    monkeypatch.setattr(conftest.tempfile, "gettempdir", lambda: str(tmp_path))
     config = SimpleNamespace(option=SimpleNamespace(collectonly=True), pluginmanager=SimpleNamespace(get_plugin=lambda n: None))
-    conftest.take_turn(config, WHOLE)
+    items = [SimpleNamespace(get_closest_marker=lambda name, d=d: d if name == "alone" else None) for d in (1, None, 1)]
+    conftest.pytest_collection_finish(SimpleNamespace(config=config, items=items))
     assert not asked
     config.option.collectonly = False
-    for _ in range(4):
-        conftest.pytest_xdist_node_collection_finished(SimpleNamespace(config=config), WHOLE)
-    assert asked == [WHOLE]
+    for n in range(4):
+        mine = {"testrunuid": "run", "workerid": f"gw{n}"}
+        conftest.pytest_collection_finish(SimpleNamespace(config=SimpleNamespace(workerinput=mine), items=items))
+        conftest.pytest_xdist_node_collection_finished(SimpleNamespace(config=config, workerinput=mine))
+    assert asked == [2] and not list(tmp_path.iterdir())

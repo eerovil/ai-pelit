@@ -8,9 +8,9 @@ import shutil
 import re
 import subprocess
 import sys
+import tempfile
 import threading
 import time
-from collections import Counter
 from pathlib import Path
 
 import pytest
@@ -472,16 +472,9 @@ WHOLE_RUN_LOCK = "whole-run.lock"
 whole_run_turn = []  # what the one wait gave: the open lock file, kept until the process ends, or None
 
 
-def count_3d(ids) -> int:
-    """How many of these test ids are in a 3D game's test file."""
-    files = Counter(i.split("::")[0].rsplit("/", 1)[-1] for i in ids)
-    return sum(n for name, n in files.items()
-               if (slug := game_of_test_file(name)) and is_3d(ROOT / "tests" / name, slug))
-
-
-def wait_for_turn(ids, say, locks=CARD_LOCKS, limit=WHOLE_RUN_WAIT):
-    """Returns the lock of the host's one whole-file 3D run, None when these tests are too few to need it."""
-    if not GPU_ARGS or count_3d(ids) < WHOLE_RUN:
+def wait_for_turn(count, say, locks=CARD_LOCKS, limit=WHOLE_RUN_WAIT):
+    """Returns the lock of the host's one whole-file 3D run, None when COUNT 3D tests are too few to need it."""
+    if not GPU_ARGS or count < WHOLE_RUN:
         return None
     locks.mkdir(parents=True, exist_ok=True)
     start, told = time.monotonic(), False
@@ -496,7 +489,7 @@ def wait_for_turn(ids, say, locks=CARD_LOCKS, limit=WHOLE_RUN_WAIT):
     return mine
 
 
-def take_turn(config, ids):
+def take_turn(config, count):
     if whole_run_turn or config.option.collectonly:
         return
     reporter = config.pluginmanager.get_plugin("terminalreporter")
@@ -505,19 +498,32 @@ def take_turn(config, ids):
         reporter.write_line(line)
         reporter.flush()
 
-    whole_run_turn.append(wait_for_turn(ids, say))
+    whole_run_turn.append(wait_for_turn(count, say))
 
 
+def count_file(workerinput) -> Path:
+    return Path(tempfile.gettempdir(), f"ai-pelit-3d-{workerinput['testrunuid']}-{workerinput['workerid']}")
+
+
+# With -n only the workers see the tests' marks, and only the main process, which hands the tests out,
+# can wait for all of them. So each worker leaves its count (each collects every test) in a file, first
+# of all: xdist's own hook then tells the main process that the worker is ready.
+@pytest.hookimpl(tryfirst=True)
 def pytest_collection_finish(session):
-    # With -n the main process collects nothing and the workers never wait: see the next hook.
-    if not hasattr(session.config, "workerinput") and session.items:
-        take_turn(session.config, [item.nodeid for item in session.items])
+    count = sum(item.get_closest_marker("alone") is not None for item in session.items)
+    if hasattr(session.config, "workerinput"):
+        count_file(session.config.workerinput).write_text(str(count))
+    else:
+        take_turn(session.config, count)
 
 
 # In the main process, once for each worker, before any test is handed out.
 @pytest.hookimpl(optionalhook=True)
-def pytest_xdist_node_collection_finished(node, ids):
-    take_turn(node.config, ids)
+def pytest_xdist_node_collection_finished(node):
+    left = count_file(node.workerinput)
+    count = int(left.read_text())
+    left.unlink()
+    take_turn(node.config, count)
 
 
 card_gave_up = False  # after one full wait, this worker's later tests ask for 5 s only, not 10 min each

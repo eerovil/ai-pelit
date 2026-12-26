@@ -1,7 +1,8 @@
 #!/bin/sh
 # The 3D games' browser tests (marked alone by tests/conftest.py) of every game the branch changed:
 # a shortcut for an agent that picks them (eerovil/agentdeck#6204). They need this host's graphics
-# card. Queue it: ~/agentdeck/.venv/bin/agentdeck job submit --session-token <token> --cwd <checkout> -- scripts/host-tests.sh
+# card. Queue it: ~/agentdeck/.venv/bin/agentdeck job submit --session-token <token> --cwd <checkout> \
+#   --lock ~/.cache/ai-pelit/graphics-card/whole-run.lock -- scripts/host-tests.sh
 # Their software WebGL was heavy on the CPU, so two ran side by side and four once failed a
 # Hiihto v8 race on a busy host (#123). Since #248 tests/conftest.py draws WebGL on the host's
 # graphics card: four side by side passed every 3D test three times in a row, in 2 min 7 s to
