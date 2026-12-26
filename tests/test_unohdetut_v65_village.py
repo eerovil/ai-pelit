@@ -197,3 +197,55 @@ def test_c3_old_footprints_lead_somewhere(page):
                 ahead += 1
                 break
     assert ahead / len(got) > .85, ahead / len(got)
+
+
+STEPS65 = """()=>{
+  let r; const make=AiPelitAsut3d.figure; AiPelitAsut3d.figure=(...a)=>r??=make(...a); G3D.dress(null); draw(); AiPelitAsut3d.figure=make;
+  while(r.parent) r=r.parent;
+  let mesh; r.traverse(o=>{ if(o.isInstancedMesh && o.geometry.type==='CircleGeometry' && o.instanceMatrix.count===24) mesh=o; });
+  // How dark the hero's own steps are, all together. White multiplies away to nothing.
+  window.dark=()=>{ let sum=0; if(mesh.visible) for(let i=0;i<mesh.count;i++) sum+=1-mesh.instanceColor.array[i*3]; return sum; };
+  window.walkOn=(n,dt=1/60)=>{ for(let i=0;i<n;i++) { h.x+=(window.way||1)*5*dt; draw(dt); } };
+  window.fresh65=()=>{ Object.assign(h,{x:mid(6),z:mid(10),hp:h.max}); delete h.path.danger; game.down=0; $('network').hidden=true; game.generation++; draw(); walkOn(90); return dark(); };
+}"""
+
+
+@pytest.mark.parametrize('dt', [1 / 60, 1 / 20])
+def test_c1_own_steps_melt_away_in_danger_and_never_come_back(page, dt):
+    start(page)
+    page.evaluate(HELP)
+    page.evaluate(STEPS65)
+    got = page.evaluate("""dt=>{
+      const before=fresh65(), line=[]; h.path.danger=1;
+      for(let i=0;i<Math.round(1/dt);i++) { h.x-=.03; draw(dt); line.push(dark()); }
+      delete h.path.danger; const after=[]; for(let i=0;i<20;i++) { draw(dt); after.push(dark()); }
+      return {before,line,after}; }""", dt)
+    print(got)
+    line = [got['before'], *got['line']]
+    assert line[0] > 1 and line[1] > .8 * line[0], 'not at once'
+    assert all(b <= a + 1e-6 for a, b in zip(line, line[1:])) and line[-1] == 0
+    assert not any(got['after'])
+
+
+@pytest.mark.parametrize('cut', ['h.hp=0', 'game.down=1', 'game.generation++', 'h.x+=3', "$('network').hidden=false"])
+def test_c2_a_fall_a_jump_or_a_lost_line_leaves_no_steps(page, cut):
+    start(page)
+    page.evaluate(HELP)
+    page.evaluate(STEPS65)
+    got = page.evaluate("cut=>{ const before=fresh65(); eval(cut); draw(); return [before,dark()]; }", cut)
+    assert got[0] > 1 and got[1] == 0, got
+
+
+def test_d1_no_path_ends_at_land_that_has_not_come_yet(page):
+    """The soft edge reads the squares round it. None of them can be unknown, so a block never changes later."""
+    got = page.evaluate("""()=>{
+      const out={paths:0,unknown:0,bad:[]};
+      for(let x=-24;x<84;x++) for(let z=-84;z<48;z++) {
+        const l=Land.tile(x,z); out.unknown+=l==='?';
+        if(l!==',' || !['kyla','metsa','korpi'].includes(Land.region(x,z))) continue;
+        out.paths++;
+        for(let a=-2;a<=2;a++) for(let b=-2;b<=2;b++) if(Land.tile(x+a,z+b)==='?') out.bad.push([x,z]);
+      }
+      return out; }""")
+    print(got['paths'], got['unknown'])
+    assert got['paths'] > 100 and got['unknown'] > 100 and not got['bad'], got
