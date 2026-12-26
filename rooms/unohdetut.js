@@ -1,22 +1,22 @@
 // One simulation per world. The private save key never appears in a snapshot.
-import '../games/unohdetut/v62/chapter1.js';
-import '../games/unohdetut/v62/chapters.js';
-import '../games/unohdetut/v62/chapter2.js';
-import '../games/unohdetut/v62/chapter3.js';
-import '../games/unohdetut/v62/chapter4.js';
-import '../games/unohdetut/v62/chapter5.js';
-import '../games/unohdetut/v62/chapter6.js';
-import '../games/unohdetut/v62/chapter7.js';
-import '../games/unohdetut/v62/chapter8.js';
-import '../games/unohdetut/v62/chapter9.js';
-import '../games/unohdetut/v62/chapter10.js';
-import "../games/unohdetut/v62/chapter11.js";
-import '../games/unohdetut/v62/chapter12.js';
-import '../games/unohdetut/v62/chapter13.js';
-import '../games/unohdetut/v62/world.js';
-import "../games/unohdetut/v62/land.js";
-import '../games/unohdetut/v62/path.js';
-import '../games/unohdetut/v62/foes.js';
+import '../games/unohdetut/v63/chapter1.js';
+import '../games/unohdetut/v63/chapters.js';
+import '../games/unohdetut/v63/chapter2.js';
+import '../games/unohdetut/v63/chapter3.js';
+import '../games/unohdetut/v63/chapter4.js';
+import '../games/unohdetut/v63/chapter5.js';
+import '../games/unohdetut/v63/chapter6.js';
+import '../games/unohdetut/v63/chapter7.js';
+import '../games/unohdetut/v63/chapter8.js';
+import '../games/unohdetut/v63/chapter9.js';
+import '../games/unohdetut/v63/chapter10.js';
+import "../games/unohdetut/v63/chapter11.js";
+import '../games/unohdetut/v63/chapter12.js';
+import '../games/unohdetut/v63/chapter13.js';
+import '../games/unohdetut/v63/world.js';
+import "../games/unohdetut/v63/land.js";
+import '../games/unohdetut/v63/path.js';
+import '../games/unohdetut/v63/foes.js';
 
 // Our own live checks (scripts/unohdetut_live.py) make their hero's key begin like this. Keys are
 // otherwise random, so it marks nobody else, and it sorts last: the count below stops before it.

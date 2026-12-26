@@ -13,6 +13,25 @@ function Woods(T, GEO, join, {box,ball,cone,rod,peb}, hash) {
     p.setXYZ(i,x*k,p.getY(i),z*k);
   }
 
+  // One tier of a spruce as it looks from above: n boughs of uneven length from the trunk, with
+  // notches between. With snow, only the patches lying on the outer half of some of them.
+  function boughs(n,seed,snow) {
+    const at=(a,r,y)=>[r*Math.cos(a),y,r*Math.sin(a)], out=[];
+    const angle=i=>(i+.3*Math.sin(4.1*((i+n)%n)+seed))*2*Math.PI/n;
+    for(let i=0;i<n;i++) {
+      const a=angle(i), l=.9+.09*Math.sin(2.7*i+seed*1.7), tip=at(a,l,0);
+      const notch=[i-1,i+1].map(j=>at((a+angle(j))/2,.76,.22));
+      if(!snow) out.push([0,1,0],tip,notch[0],[0,1,0],notch[1],tip);
+      else if((i*3+seed)%4) {
+        const mix=(p,q,k)=>p.map((v,j)=>v+(q[j]-v)*k), top=mix([0,1,0],tip,.5), wide=notch.map(p=>mix(mix(top,tip,.42),p,.52));
+        out.push(top,mix(top,tip,.93),wide[0],top,wide[1],mix(top,tip,.93));
+      }
+    }
+    const g=new T.BufferGeometry().setAttribute('position',new T.Float32BufferAttribute(out.flat(),3));
+    g.computeVertexNormals();
+    return g;
+  }
+
   // ---- Stones: about 1.1 m from the middle to the farthest corner ----
   // Snow lies in patches on the far side, with bare stone between: one cap in the middle reads as a hole.
   GEO.rock=join([[peb,'#7d8797',0,.36,0,.98,.74,.82,.2,.4,.12],[peb,'#687284',.42,.22,.38,.55,.48,.5,.5,1.1,0],
@@ -40,6 +59,12 @@ function Woods(T, GEO, join, {box,ball,cone,rod,peb}, hash) {
     stout:fir('#7a4f38',.36,[[2.04,1.12,1.8,'#12444a',.2,[.12,-.12,.84,.08,blue]],[2.74,.93,1.6,'#1f5d58',1.1],
       [3.42,.7,1.5,'#174f50',1.9,[-.1,-.04,.88,-.08]],[4,.44,1.3,'#276864',2.7,[.02,-.04,.94,.04]]],
       [[cone,'#5d3b2c',.34,.2,.2,.2,.6,.2,.3,0,.6],[cone,'#5d3b2c',-.36,.2,.16,.2,.6,.2,.3,0,-.6],[peb,white,.46,.02,.36,.46,.2,.34,0,.4],[peb,white,-.5,.02,.24,.36,.16,.4]]),
+    // Low enough to see the elk over, so it is seen from above: uneven boughs with dark between
+    // them, snow only out on their tips, and a bare point.
+    low:join([[trunk,'#7a4f38',0,.3,0,.3,.6,.3],
+      ...[[8,1,.34,1.1,.8,'#0f4046',blue],[7,2,.8,.84,.78,'#174f50',white],[6,3,1.24,.55,.72,'#23655f',white]].flatMap(([n,k,y,w,h,green,snow])=>
+        [[boughs(n,k),green,0,y,0,w,h,w,0,k],[boughs(n,k,true),snow,0,y+.03,0,w,h,w,0,k]]),
+      [cone,'#2f7a6d',.02,1.98,-.01,.16,.62,.16,.04,0,-.04]]),
     snag:join([[trunk,'#7a4f38',.02,1.05,0,.31,2.1,.31],[trunk,'#5d3b2c',0,.2,0,.46,.42,.44],
       [blade,'#d3a069',.12,2.36,.02,.22,.9,.2,0,.4,-.12],[blade,'#c08a58',-.12,2.2,-.05,.2,.62,.2,0,1.3,.14],
       [cone,'#1a514d',.5,1.18,.12,.4,.95,.2,.25,0,-1.25],[cone,'#174a49',-.5,1.5,.05,.36,.95,.18,.1,0,1.2],
@@ -82,9 +107,9 @@ function Woods(T, GEO, join, {box,ball,cone,rod,peb}, hash) {
       [peb,white,-.35,.98,-.25,.95,.16,.74,0,0,.71],[peb,white,-.9,.08,0,.42,.3,1.1],[peb,'#b0874f',.45,.04,0,.6,.1,.75]]
   };
   for(const name in LANDMARKS) GEO[name]=join(LANDMARKS[name]);
-  const canopies=new Set(['spruce','broad','stout','snag',...Object.keys(LANDMARKS)]);
+  const canopies=new Set(['spruce','broad','stout','low','snag',...Object.keys(LANDMARKS)]);
   // Whatever stands in the elk's forest shakes when it is hit.
-  const targets=new Set(['stout','snag','roots','leaning','shelter'].map(k=>GEO[k]));
+  const targets=new Set(['stout','low','snag','roots','leaning','shelter'].map(k=>GEO[k]));
   // Two for each stretch of the walk, beside its path.
   const sites=new Map([['7,-6','sledge'],['10,-15','fallen'],['6,-18','split'],['5,-32','stump'],
     ['5,-42','roots'],['12,-40','leaning'],['5,-36','shelter']]);
@@ -267,7 +292,8 @@ function Woods(T, GEO, join, {box,ball,cone,rod,peb}, hash) {
     if(elk) {
       // Here and there one it has broken before; elsewhere low enough to see over.
       if(front && r>.5) add(spots,'snag',x,z,.9+.15*r2,r2*6,.64+.14*r,shade);
-      else add(spots,'stout',x,z,edge?.78+.28*r2:1+.4*r2,r2*6,front?.4+.06*r:open(cx,cz-2) || open(cx,cz-3)?.8+.14*r:edge?.79+.45*r:1.04+.6*r,shade);
+      else if(front) add(spots,'low',x,z,.8+.35*r2,hash(cx*3,cz+7)*6.28,.86+.28*r,shade);
+      else add(spots,'stout',x,z,edge?.78+.28*r2:1+.4*r2,r2*6,open(cx,cz-2) || open(cx,cz-3)?.8+.14*r:edge?.79+.45*r:1.04+.6*r,shade);
     } else if(r>=.06 || !edge || Land.planted(cx,cz)) {
       // The slim ones are the same spruce drawn narrow and tall.
       const pick=hash(cx*7,cz+3),slim=pick<.33;

@@ -133,7 +133,7 @@ const ElkTrail=(()=>{
   // .3 m of snow is just enough for the ice to stay on squares nobody can walk on.
   // Returns the blocks whose unloaded cells may still turn out to be a bank.
   function shore(T,geo,{x0,z0},hash,water) {
-    const position=[],color=[],normal=[],index=[],unknown=new Set();
+    const position=[],color=[],normal=[],index=[],unknown=new Set(), same=geo.userData.same=[]; // [corner, the ground corner it takes its colour from]
     const base=geo.attributes.position.count, S=CELL, R=S/2, Q=.72, ground=geo.attributes.color;
     const tint=c=>new T.Color(c), snow=tint('#e4f1f8'), shade=tint('#a9c8da'), ice=tint('#c4e6f2'),
       shallow=tint('#5d9fc0'), ripple=tint('#6aa9c8'), C=new T.Color();
@@ -165,7 +165,9 @@ const ElkTrail=(()=>{
           // Outside the arc the square's corner looks like the ground beside it.
           const tone=p=>{
             const u=Math.round((p[0]/S-x0)*3),v=Math.round((p[1]/S-z0)*3);
-            return C.fromArray(ground.array,(v*(Land.size*3+1)+u)%base*3);
+            const from=(v*(Land.size*3+1)+u)%base;
+            same.push([base+position.length/3,from]);
+            return C.fromArray(ground.array,from*3);
           };
           const corner=vertex(...lift(at(0,0),.012),tone(at(0,0)));
           const edge=round.map((p,n)=>vertex(...lift(p(0),.012),tone(at(n<4?0:R,n<4?R:0))));

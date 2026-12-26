@@ -1,7 +1,7 @@
 """Unohdetut v62 (#1014): the small faults. Talk button, task line, talk start, trip home, melting ice."""
 import pytest
 
-from tests.test_unohdetut_v62 import SETUP55, STAGE58, delayed_world, open_game, page, save, start  # noqa: F401
+from tests.test_unohdetut_v63 import SETUP55, STAGE58, delayed_world, open_game, page, save, start  # noqa: F401
 
 pytestmark = [pytest.mark.alone, pytest.mark.games('unohdetut')]
 
@@ -18,6 +18,9 @@ SEE = """()=>{
 @pytest.fixture
 def village(page):  # noqa: F811
     start(page)
+    # The world calls a place dangerous until the phone has told it what ground is there, and the talk
+    # button waits a moment after danger. Held before that, the game stays in that moment (#1017).
+    page.wait_for_function("offer === 'lyyli'")
     page.evaluate(SETUP55)
     page.evaluate(STAGE58)
     page.evaluate(SEE)

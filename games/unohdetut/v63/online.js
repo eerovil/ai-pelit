@@ -629,5 +629,5 @@ const WorldLink = (() => {
     }
     return true;
   }
-  return {elkHit,live,silence,age,start,tick,draw,receive,choose,stop,brush,talking:()=>send({}),finish:id=>{if(ready) { pending.finish=id; send({}); answer=seq; }},get waiting(){return waiting;},get ready(){return ready;}};
+  return {elkHit,live,silence,age,start,tick,draw,receive,choose,stop,brush,talking:()=>send({}),finish:id=>{if(ready) { pending.finish=id; send({}); answer=seq; }},get waiting(){return waiting;},get ready(){return ready;},get owner(){return !!unlock && !stopped;}};
 })();
