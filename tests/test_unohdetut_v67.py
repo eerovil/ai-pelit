@@ -12,7 +12,7 @@ import pytest
 from conftest import ROOT, turn
 
 pytestmark = pytest.mark.alone
-URL = "games/unohdetut/v66/"
+URL = "games/unohdetut/v67/"
 KEY = "ai-pelit:unohdetut:"
 FINGER = """([t, id, x, y]) => document.getElementById('c').dispatchEvent(new PointerEvent(t,
   { pointerId: id, clientX: x, clientY: y, bubbles: true, pointerType: 'touch' }))"""
@@ -244,7 +244,7 @@ def simulation(page):
       // This synchronous world never says it is ready, so the staged opening would wait for it.
       if(!window.OPENING) Stage.begin=()=>{};
       WorldLink.start=()=>{
-        p=window.player=world.join('test',pack(game),'Testi','haalari',21,undefined,true,true,100,true);
+        p=window.player=world.join('test',pack(game),'Testi','haalari',21,undefined,true,true,100,true,!window.OLD_WORLD);
         game.key='0'.repeat(32); keep();
         WorldLink.receive({...structuredClone(world.snapshot(p)),age:undefined});
       };
@@ -368,10 +368,13 @@ def settle(page):
 def test_a1_nobody_remembers_the_smith(site, context):
     page = open_game(site, context, size={"width": 360, "height": 640})
     start(page)
-    got = page.evaluate(PLAY, ["game.q === Q.MIEKKA && mode === 'play'", 120])
+    got = page.evaluate(PLAY, ["game.q === Q.RIIMU && mode === 'play'", 60])
     assert got["ok"], str(got)
-    words = " ".join(got["said"])
-    assert "Ahjo on kylmä" in words and "Ei Hiljalassa ole koskaan ollut seppää" in words and "En tunne ketään Ilpoa" in words
+    # The smithy gives the sword at once (#1028), and only then does anybody deny the smith.
+    assert "Ahjo on kylmä" in got["said"][-1] and "Miekassa on nimeni" in got["said"][-1], got
+    assert page.evaluate("game.sword && !game.met.length")
+    said = page.evaluate("['martta','onni'].map(id=>talk(id,game).map(l=>l[1]).join(' '))")
+    assert "Ei Hiljalassa ole koskaan ollut seppää" in said[0] and "En tunne ketään Ilpoa" in said[1], said
     assert page.errors == []
 
 
@@ -557,6 +560,8 @@ def test_a3_idle_and_a7_update(site,context):
     }""")
     p.click('#go')
     p.wait_for_function('window.sent.length===1')
+    # A real answer takes longer than the 100 ms in which the phone sends nothing anyway.
+    p.wait_for_timeout(150)
     p.evaluate("""() => {
       const state={area:game.area,hero:game.heroes[0],save:pack(game),down:0,foes:[],shots:[],drops:[],others:[],fx:[],t:1};
       ws.onmessage({data:JSON.stringify(state)});
@@ -592,8 +597,10 @@ def test_a5_only_one_tab_can_migrate_and_write(site, context):
     assert not first.errors and not second.errors
 
 
-def test_reconnect_during_smith_dialogue_never_grants_local_sword(site, context):
-    p = open_game(site, context, save(q=3, sword=False, fire=False, open=False,
+# #1028: with `early` the first visit to the smithy gives the sword; without it, the old order.
+@pytest.mark.parametrize('q,early', [(3, False), (0, True), (3, True)])
+def test_reconnect_during_smith_dialogue_never_grants_local_sword(site, context, q, early):
+    p = open_game(site, context, save(q=q, sword=False, fire=False, open=False,
                                      rest=dict(area="kyla", x=13.75, z=15.5)), simulate=False)
     p.evaluate("""() => {
       window.sent=[];
@@ -603,8 +610,9 @@ def test_reconnect_during_smith_dialogue_never_grants_local_sword(site, context)
         close(){}
       };
       window.reply=()=>ws.onmessage({data:JSON.stringify({area:game.area,hero:game.heroes[0],
-        save:pack(game),down:0,foes:[],shots:[],drops:[],others:[],fx:[],t:1})});
+        save:pack(game),down:0,foes:[],shots:[],drops:[],others:[],fx:[],t:1,early:window.early})});
     }""")
+    p.evaluate('e=>{window.early=e}', early)
     p.click('#go')
     p.wait_for_function('sent.length===1')
     p.evaluate("reply(); startTalk('paja')")
@@ -618,8 +626,11 @@ def test_reconnect_during_smith_dialogue_never_grants_local_sword(site, context)
       reply(); startTalk('paja');
       for (let i=0;i<20;i++) { lineT=-1000; $('talk').dispatchEvent(new PointerEvent('pointerup')); }
     }""")
-    assert p.evaluate("mode==='play' && !game.sword && game.q===Q.MIEKKA")
+    assert p.evaluate("q=>mode==='play' && !game.sword && game.q===q", q)
     p.wait_for_selector('#ai-pelit-back')
+    # The order asked for was the one played, and the smithy can be used again.
+    assert p.evaluate("e=>!!game.early===e", early)
+    assert p.evaluate("startTalk('paja'), mode==='talk'")
     assert not p.errors
 
 
@@ -890,7 +901,7 @@ def delayed_world(p, delay):
         send(text){
           messages++;
           const m=JSON.parse(text);
-          if(m.key) window.player=world.join(m.key,m.save,'Testi','haalari',m.v,undefined,true,true,m.through,m.solid===true && !window.OLD_WORLD);
+          if(m.key) window.player=world.join(m.key,m.save,'Testi','haalari',m.v,undefined,true,true,m.through,m.solid===true && !window.OLD_WORLD,m.early===true && !window.OLD_WORLD);
           up.push([frame+lag(),m]);
         }
         close(){}
@@ -1703,10 +1714,7 @@ def test_ui04_snapshots_without_result_do_not_extend_action_deadline(site, conte
     p.wait_for_function('!!window.player')
     p.evaluate("""()=>{
       for(let i=0;i<15;i++) network();
-      $('points').click();
-      // The button always opens its page, and the quick choice waits for the terrain (#1006 A3).
-      if($('journal').hidden || $('picks').childElementCount) throw Error('Choice before terrain');
-      $('resume').click();
+      // The village is drawn before the world answers (#1028), so the quick choice is there at once.
       WorldLink.tick({},1/60);
       for(let i=0;i<15;i++) network();
       Satchel.refresh();
@@ -1798,9 +1806,12 @@ def test_joint_transitions_and_release(page):
       h.hp-=10; run(18); h.hp=0; run(40);
       const fall=figures.map(f=>f.userData.joints.body.rotation.x);
       h.hp=90; run(40);
-      let max=0;
+      let max=0, legs=0;
+      const names=Object.keys(figures[0].userData.joints);
       frames.slice(1).forEach((row,i)=>row.forEach((rig,k)=>rig.forEach((q,j)=>{
-        max=Math.max(max,q.angleTo(frames[i][k][j]));
+        const turned=q.angleTo(frames[i][k][j]);
+        if(/^(leg|knee)/.test(names[j])) legs=Math.max(legs,turned);
+        else max=Math.max(max,turned);
       })));
       // The staff cancels the arm rotation. Measure it in world space at
       // 60 Hz while the friend receives a new snapshot only every 100 ms.
@@ -1826,10 +1837,11 @@ def test_joint_transitions_and_release(page):
         }
         return peak;
       };
-      return {max,breath,pull,dip,light,fall,releases,spells,
+      return {max,legs,breath,pull,dip,light,fall,releases,spells,
               staff:staffTurns(false),interrupted:staffTurns(true)};
     }""")
-    assert report["max"] <= .48
+    # The legs of a real run (#1028) swing faster than a walk's. Nothing else may.
+    assert report["max"] <= .48 and .48 < report["legs"] <= .7, report
     assert abs(report["breath"]) > .001 and report["dip"] > .5
     assert len(report["pull"]) == 2 and max(report["pull"]) < -.4
     assert report["releases"] == [[False, False]] * 5
@@ -4641,8 +4653,11 @@ def test_v48_forge_inspection_rotation_and_lost_finish(page):
       const h=game.heroes[0];
       Object.assign(h,{x:5.5*CELL,z:6.5*CELL});
       window.paint=()=>{IlpoScene.frame(.05); G3D.draw(game,.05,performance.now()); hud(.05)};
-      game.q=Q.PAJA; paint();
+      // Only the old order, which an older world keeps, has the sword wait for the neighbours.
+      game.q=Q.PAJA; game.early=false; paint();
       if(G3D.guard()) throw Error('early sword');
+      game.early=true; paint();
+      if(!G3D.guard()) throw Error('no sword on the first visit');
       game.q=Q.MIEKKA; paint();
       if(!G3D.guard()) throw Error('missing sword');
       startTalk('paja');
@@ -7294,10 +7309,10 @@ def test_v58_the_line_comes_first_then_lyyli_and_the_smithy(site, context, width
       return p[0]>10 && p[0]<W-10 && p[1]>0 && p[1]<$('speech').getBoundingClientRect().top; }"""
     assert p.evaluate(smithy)
     p.mouse.click(width/2, height/4)
-    assert p.evaluate("[mode,talkTo,Stage.opening]") == ['talk','lyyli','']
-    p.evaluate("step(30)")
-    assert 'osoittaa pajaa' in p.inner_text('#words') and p.evaluate(smithy)
-    p.evaluate("lineT=-1e4; $('talk').dispatchEvent(new PointerEvent('pointerup')); step(40)")
+    # Lyyli's line is read on the move (#1028): the tap leads into the game, not to a second stop.
+    assert p.evaluate("[mode,Stage.opening]") == ['play',''] and p.is_hidden('#talk')
+    assert p.evaluate("()=>{ step(20); return words58().some(w=>w.includes('osoittaa pajaa')); }")
+    p.evaluate("step(260)")
     assert p.evaluate("mode") == 'play' and p.is_hidden('#caption')
     # Neither the line nor the village's name comes again while the hero looks around.
     assert p.evaluate("""()=>{ let n=0; for(let i=0;i<20*30;i++) { step(2,{mx:i%60<30?.5:-.5}); if(i%6===0 && words58().includes('Hiljala')) n++; } return n; }""") == 0
@@ -7331,8 +7346,8 @@ def test_v58_the_opening_is_one_picture_from_the_first(site, context, width, hei
       return {jump:Math.max(...seen.map(s=>Math.max(...s.map((a,i)=>Math.abs(a-seen[0][i]))))),chip,areas:areas.size,opening:Stage.opening};
     }""")
     assert got["opening"] == 'shown' and got["jump"] < 2 and not got["chip"], got
-    # Both the phone's own first pictures and the world's were measured.
-    assert got["areas"] == 2, got
+    # The phone's own first pictures are of the shared map already (#1028).
+    assert got["areas"] == 1, got
     p.wait_for_function("!$('network').classList.contains('first')")
     assert not p.errors
 
@@ -7376,6 +7391,31 @@ def test_v58_the_lowered_sword_never_meets_the_head(page, place):
     assert got["steps"] >= 12 and got["near"] > .02, got
     # The hand that will carry it follows the grip down.
     assert len(got["reach"]) > 5 and max(got["reach"]) < .55, got["reach"]
+    assert not page.errors
+
+
+def test_v67_the_found_sword_comes_from_its_place_in_the_hand_that_keeps_it(page):
+    start(page)
+    page.evaluate(SETUP55)
+    page.evaluate(STAGE58)
+    got = page.evaluate("""async()=>{
+      const T=await THREE_LIB, grip=new T.Vector3(), was=new T.Vector3();
+      put(5.5*CELL,6.5*CELL,{save:{sword:false},step:Q.MIEKKA}); run(2); startTalk('paja'); run(1,1/60);
+      let stage=hero58; while(stage.parent) stage=stage.parent;
+      let name; stage.traverseVisible(o=>{ if(o.material?.map?.image?.height===64 && o.material.map.image.name===IlpoScene.playerName()) name=o; });
+      const found=name.parent, hand=hero58.userData.joints.elbR, moves=[], gaps=[], at=()=>found.localToWorld(grip.set(-.38,0,0));
+      const wide=()=>Math.hypot(at().x-hero58.position.x,at().z-hero58.position.z), first=wide();
+      for(let i=0;i<40;i++) { was.copy(at()); run(1,1/60); moves.push(at().distanceTo(was)); }
+      const gap=()=>gaps.push(+hand.getWorldPosition(new T.Vector3()).distanceTo(at()).toFixed(2));
+      const held=wide(); WorldLink.finish=()=>{}; gap();
+      while(mode==='talk') { lineT=-1e4; $('talk').dispatchEvent(new PointerEvent('pointerup')); }
+      for(let i=0;i<40 && IlpoScene.handing;i++) { run(1,1/60); if(!found.visible) break; gap(); }
+      return {first,held,still:moves.at(-1),most:Math.max(...moves),gaps};
+    }""")
+    # It starts away from the hero, comes over in small moves and stays put to be read.
+    assert got["first"] > got["held"] + .5 and got["most"] < .45 and got["still"] < .02, got
+    # The same hand has it all the way from there to the hero's side (the elbow is .4 from the palm).
+    assert len(got["gaps"]) > 12 and max(got["gaps"]) < .9, got
     assert not page.errors
 
 
@@ -7429,7 +7469,7 @@ def test_v58_space_goes_on_from_the_opening_on_a_computer(site, context):
     p.evaluate("()=>{ for(let i=0;i<300 && Stage.opening!=='shown';i++) step(); step(5); }")
     assert p.evaluate("Stage.opening") == 'shown'
     p.keyboard.press('Space')
-    assert p.evaluate("[mode,talkTo,Stage.opening]") == ['talk','lyyli','']
+    assert p.evaluate("[mode,Stage.opening]") == ['play','']
     assert not p.errors
 
 
@@ -7485,7 +7525,8 @@ def test_v58_a_talk_ends_without_the_old_task_or_a_jump(site, context, delay):
       const tall=()=>G3D.project(game.heroes[0].x,0,game.heroes[0].z)[1]-G3D.project(game.heroes[0].x,1.8,game.heroes[0].z)[1];
       const step=(n=1)=>{ for(let i=0;i<n;i++) { network(); if(WorldLink.ready) WorldLink.tick({},1/60); IlpoScene.frame(1/60); G3D.draw(game,1/60,performance.now()); hud(1/60,true); } };
       for(let i=0;i<400 && Stage.opening!=='shown';i++) step();
-      Stage.tapped(); step(60);
+      Stage.tapped(); step(60); startTalk('lyyli'); step(60);
+      if(mode!=='talk') throw Error('no talk');
       const q=game.q, first=tall();
       while(mode==='talk') { lineT=-1e4; $('talk').dispatchEvent(new PointerEvent('pointerup')); if(mode==='talk') step(4); }
       let old=0,most=0; for(let i=0;i<90;i++) { step(); if(game.q===q && !Stage.quiet) old++; most=Math.max(most,tall()); }

@@ -3,8 +3,8 @@ import json
 
 import pytest
 
-from test_unohdetut_v66 import delayed_world, open_game, page, save, start  # noqa: F401  (page is a fixture)
-from test_unohdetut_v66_notices import QUIET, SIZES
+from test_unohdetut_v67 import delayed_world, open_game, page, save, start  # noqa: F401  (page is a fixture)
+from test_unohdetut_v67_notices import QUIET, SIZES
 
 pytestmark = pytest.mark.games("unohdetut")
 
@@ -35,9 +35,10 @@ EVERYWHERE = """()=>{
         if(Math.hypot(c.x-to.x,c.z-to.z)>=c.r && Math.hypot(p.x-c.x,p.z-c.z)<Math.min(c.r,Math.hypot(h.x-c.x,h.z-c.z))-.02) return 'round';
     }
   };
-  for(const [q,met] of [[0,[]],[1,[]],[2,[]],[2,['martta']],[2,['onni']],[3,[]],[4,[]],[5,[]],[6,[]],[7,[]],[8,[]]]) {
+  // The last is true in the old order, which an older world keeps (#1028).
+  for(const [q,met,old] of [[0,[]],[0,[],1],[1,[]],[2,[],1],[2,['martta'],1],[2,['onni'],1],[3,[]],[4,[]],[5,[]],[6,[]],[7,[]],[8,[]]]) {
     const sword=q>3,open=q>5;
-    const h={...o},g={...game,q,sword,open,met,heroes:[h],ground:null,foes:[],solid:true};
+    const h={...o},g={...game,q,sword,open,met,early:!old,heroes:[h],ground:null,foes:[],solid:true};
     // East of the bay is the second chapter, out of reach until it begins.
     for(let x=-10;x<34;x+=1) for(let z=-46;z<20;z+=1) for(const [a,b] of [[.5,.5],[.2,.75]]) {
       if(!Land.region(x,z) || Land.tile(x,z)==='?' || !open && z<-33 || solidCell(g,x,z)) continue;
@@ -228,7 +229,8 @@ def test_e2_the_sword_is_taught_once(hero):
     p.evaluate("()=>{ watch(2); wolf(); watch(1); calmed(); watch(8); }")
     first = p.evaluate("told()")
     p.evaluate("()=>{ wolf(); watch(1); calmed(); watch(8); }")
-    assert len(first) == 2 and sum(first) < 5.6 and p.evaluate("told()") == first, first
+    # One unbroken showing: the wolf, there after two seconds, does not take the words about fighting away.
+    assert len(first) == 1 and 2.2 < first[0] < 5.6 and p.evaluate("told()") == first, first
     assert not p.errors
 
 
@@ -236,7 +238,7 @@ def test_e2_the_sword_is_taught_once(hero):
 def test_e2_only_my_own_hit_ends_it(hero, remote, damage, left):
     p = hero(q=4, sword=True, fire=True)
     got = p.evaluate("""([remote,damage])=>{
-      window.HOLD=true; forgetNews();
+      window.HOLD=true; forgetNews(); game.met=['martta'];
       const before={chapter:1,q:game.q,fire:true,sword:false};
       storyChanged({...before,known:false}); const loaded=headlines.length;
       storyChanged({...before,known:true}); const got=headlines.length;

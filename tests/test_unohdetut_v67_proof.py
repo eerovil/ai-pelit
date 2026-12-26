@@ -3,8 +3,8 @@ import json
 
 import pytest
 
-from test_unohdetut_v66 import HEDGE64, KEY, SCENE56, SETUP55, fight54, open_game, page, save, start  # noqa: F401
-from test_unohdetut_v66_small import travelling
+from test_unohdetut_v67 import HEDGE64, KEY, SCENE56, SETUP55, fight54, open_game, page, save, start  # noqa: F401
+from test_unohdetut_v67_small import travelling
 
 pytestmark = pytest.mark.games("unohdetut")
 
@@ -14,7 +14,7 @@ def test_b5_a_fall_or_a_lost_line_leaves_no_steps(page):  # noqa: F811
     page.evaluate(SCENE56)
     got = page.evaluate("""()=>{
       const h=game.heroes[0], steps=()=>G3D.motion().winter.steps.length, draw=()=>G3D.draw(game,1/60,performance.now());
-      const walk=()=>{ view(8,-12); game.foes.length=0; h.path.danger=false; const z=h.z; for(let i=1;i<=60;i++) { h.z=z+i*.07; draw(); } return steps(); };
+      const walk=()=>{ view(8,-12); game.foes.length=0; h.path.danger=false; const z=h.z; for(let i=1;i<=110;i++) { h.z=z+i*.07; draw(); } return steps(); };
       const out={}, net=$('network'), was=net.hidden;
       net.hidden=true;
       out.walked=walk(); game.down=2; draw(); game.down=0; draw(); out.fall=steps();

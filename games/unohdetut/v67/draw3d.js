@@ -47,18 +47,28 @@ window.THREE_LIB.then(T => {
 
   // ---- Shapes joined into one with their colours baked in: one draw call for a tree or a wolf ----
   const lam = o => new T.MeshLambertMaterial(Object.assign({ vertexColors: true }, o)), solid = lam();
+  // Every tree, person and animal is made here at the start, so it writes straight into arrays of
+  // the right size (#1028): growing lists took over a second on the Huawei.
   function join(parts) {
-    const pos = [], nor = [], col = [], C = new T.Color(), M = new T.Matrix4(), E = new T.Euler(), QT = new T.Quaternion();
+    const C = new T.Color(), M = new T.Matrix4(), N = new T.Matrix3(), E = new T.Euler(), Q4 = new T.Quaternion(), A = new T.Vector3(), B = new T.Vector3();
+    const corners = geo => geo.index ? geo.index.count : geo.attributes.position.count;
+    const size = 3 * parts.reduce((n, [geo]) => n + corners(geo), 0);
+    const pos = new Float32Array(size), nor = new Float32Array(size), col = new Float32Array(size);
+    let k = 0;
     for (const [geo, color, x, y, z, sx = 1, sy = sx, sz = sx, rx = 0, ry = 0, rz = 0] of parts) {
-      const g = geo.index ? geo.toNonIndexed() : geo.clone(); g.applyMatrix4(M.compose(new T.Vector3(x, y, z), QT.setFromEuler(E.set(rx, ry, rz)), new T.Vector3(sx, sy, sz)));
-      C.set(color||'#fff'); pos.push(...g.attributes.position.array); nor.push(...g.attributes.normal.array);
-      // A shape without a colour of its own brings one for each corner.
-      if(!color) col.push(...g.attributes.color.array);
-      else for (let i = 0; i < g.attributes.position.count; i++) col.push(C.r, C.g, C.b);
-      g.dispose();
+      const {position, normal, color: own} = geo.attributes, order = geo.index?.array, n = corners(geo);
+      N.getNormalMatrix(M.compose(A.set(x, y, z), Q4.setFromEuler(E.set(rx, ry, rz)), B.set(sx, sy, sz)));
+      C.set(color||'#fff');
+      for (let i = 0; i < n; i++, k += 3) {
+        const at = order ? order[i] : i;
+        A.fromBufferAttribute(position, at).applyMatrix4(M).toArray(pos, k);
+        A.fromBufferAttribute(normal, at).applyNormalMatrix(N).toArray(nor, k);
+        // A shape without a colour of its own brings one for each corner.
+        (color ? C : A.fromBufferAttribute(own, at)).toArray(col, k);
+      }
     }
     const out = new T.BufferGeometry();
-    out.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); out.setAttribute('normal', new T.Float32BufferAttribute(nor, 3)); out.setAttribute('color', new T.Float32BufferAttribute(col, 3));
+    for (const [name, list] of [['position', pos], ['normal', nor], ['color', col]]) out.setAttribute(name, new T.BufferAttribute(list, 3));
     return out;
   }
   const box = new T.BoxGeometry(1, 1, 1), ball = new T.IcosahedronGeometry(1, 1), cone = new T.ConeGeometry(1, 1, 7), rod = new T.CylinderGeometry(1, 1, 1, 7);
@@ -787,7 +797,7 @@ window.THREE_LIB.then(T => {
     if(stage.wide && !me) set(j.armL,0,0,-2-.09*Math.sin(t*3));
     if(IlpoScene.inspecting && me) { set(j.armL,-2.9,0,-.62); set(j.armR,-2.9,0,.62); set(elbow,0,0,0); }
   }
-  // The found sword held up to be read, then lowered to the hand that will carry it.
+  // The found sword is taken from its place, held up to be read and lowered, all in the hand that will carry it.
   const plate=document.createElement('canvas'); plate.width=320; plate.height=64;
   const written=new T.CanvasTexture(plate), found=new T.Group(), P=new T.Vector3(), R=new T.Quaternion(), Z=new T.Vector3();
   written.colorSpace=T.SRGBColorSpace;
@@ -796,7 +806,8 @@ window.THREE_LIB.then(T => {
       [box,'#d5e0ee',.45,0,0,1.14,.2,.05],[cone,'#d5e0ee',1.14,0,0,.1,.24,.03,0,0,-Math.PI/2],
       [box,'#c79a3e',-.16,0,0,.09,.6,.13],[box,'#5a3b28',-.38,0,0,.36,.1,.1],[ball,'#c79a3e',-.6,0,0,.09,.09,.09]]),solid);
     const name=new T.Mesh(new T.PlaneGeometry(1.05,.21),new T.MeshBasicMaterial({map:written,transparent:true}));
-    name.position.set(.45,0,.035);
+    // The blade points to the left, and the name still reads from left to right.
+    name.position.set(.45,0,.035); name.rotation.z=Math.PI;
     steel.castShadow=true; found.add(steel,name); found.visible=false; scene.add(found);
   }
   function engrave() {
@@ -808,36 +819,47 @@ window.THREE_LIB.then(T => {
     written.needsUpdate=true;
   }
   // k: 0 held up, 1 in the hand, null when there is nothing to show.
-  function raise(k) {
+  let taken=0;
+  function raise(k,dt) {
     found.visible=k!==null;
-    if(k===null) return;
+    if(k===null) return void(taken=0);
+    taken=Math.min(1,taken+dt/.4);
     engrave();
     sword.visible=false;
-    found.position.set(hero.position.x-.3,2.52,hero.position.z+.1);
-    found.quaternion.setFromEuler(new T.Euler(-.75,0,.06)); found.scale.setScalar(1);
-    if(!k) return;
+    found.position.set(hero.position.x+.3,2.52,hero.position.z+.1);
+    found.quaternion.setFromEuler(new T.Euler(-.75,0,Math.PI-.06)); found.scale.setScalar(1);
+    const j=hero.userData.joints, grip=new T.Vector3();
+    // An arm that points at the grip.
+    const aim=arm=>{
+      arm.parent.updateWorldMatrix(true,false);
+      Z.copy(grip); arm.parent.worldToLocal(Z).sub(arm.position).normalize();
+      return R.setFromUnitVectors(P.set(0,-1,0),Z);
+    };
+    if(!k) {
+      const back=1-ease(taken);
+      R.copy(waitingBlade.quaternion).multiply(new T.Quaternion().setFromAxisAngle(Z.set(0,0,1),Math.PI/2));
+      found.position.lerp(waitingBlade.position,back); found.quaternion.slerp(R,back);
+      grip.set(-.38,0,0).applyQuaternion(found.quaternion).add(found.position);
+      j.armR.quaternion.copy(aim(j.armR)); j.elbR.quaternion.identity();
+      return;
+    }
     sword.updateWorldMatrix(true,false); sword.matrixWorld.decompose(P,R,Z);
     // The held-up blade lies along x, the carried one along y.
     R.multiply(new T.Quaternion().setFromAxisAngle(Z.set(0,0,1),Math.PI/2));
-    // The grip leads: over the head to the hand's side with the point up, then
+    // The grip leads: out to the hand's side with the point up, then
     // down along the side. The blade never crosses the face.
     const to=P.clone().add(Z.set(-.04,0,0).applyQuaternion(R));
-    const grip=Z.set(-.38,0,0).applyQuaternion(found.quaternion).add(found.position).clone();
+    grip.set(-.38,0,0).applyQuaternion(found.quaternion).add(found.position);
     const side=new T.Vector3(to.x-hero.position.x,0,to.z-hero.position.z).normalize().multiplyScalar(.95).add(hero.position).setY(1.75);
     const up=ease(clamp(k/.5,0,1)), down=ease(clamp((k-.5)/.5,0,1));
-    grip.lerp(side,up); grip.y+=.45*Math.sin(Math.PI*up);
+    grip.lerp(side,up);
     grip.lerp(to,down);
     found.quaternion.slerp(new T.Quaternion().setFromAxisAngle(Z.set(0,0,1),Math.PI/2),up).slerp(R,down);
     found.scale.setScalar(1-.3*Math.min(1,1.6*up));
     found.position.copy(grip).sub(Z.set(-.38*found.scale.x,0,0).applyQuaternion(found.quaternion));
-    // One hand lets go as the sword passes over, and the other follows it down.
-    const j=hero.userData.joints;
-    for(const [arm,elbow,hold,held] of [[j.armL,j.elbL,1-up,-.62],[j.armR,j.elbR,1-down,.62]]) {
-      arm.parent.updateWorldMatrix(true,false);
-      Z.copy(grip); arm.parent.worldToLocal(Z).sub(arm.position).normalize();
-      R.setFromUnitVectors(P.set(0,-1,0),Z);
-      R.slerp(new T.Quaternion().setFromEuler(new T.Euler(-2.9,0,held)),1-up);
-      arm.quaternion.slerp(R,hold);
+    // The hand follows the grip down, and the free one just comes down.
+    for(const [arm,elbow,hold] of [[j.armL,j.elbL,1-up],[j.armR,j.elbR,1-down]]) {
+      arm.quaternion.slerp(arm===j.armR?aim(arm):R.setFromEuler(new T.Euler(-2.9,0,-.62)),hold);
       elbow.quaternion.slerp(R.identity(),hold);
     }
   }
@@ -1018,11 +1040,15 @@ window.THREE_LIB.then(T => {
     J.elbL.quaternion.rotateTowards(target.setFromUnitVectors(downAxis,reach),24*dt);
   }
 
+  // Walk and run are two gaits, blended by the speed the hero is really drawn at. A step is so
+  // long that the planted foot, which goes as far behind as it lands ahead, stays put on the snow: in the run
+  // it cannot cover the whole step, and the rest of it is flown.
+  const WALK=.72, RUN=1.36, LIMB=.84;
   function pose(f,t,move,h,dt) {
     const J=f.userData.joints;
     if(!J) return;
     if(!h) { face(f,f.rotation.y); J.elbL.rotation.x=J.elbR.rotation.x=-.3; return; }
-    const m=f.motion??={x:h.x,z:h.z,phase:0,speed:0,thrust:0,fall:0,hit:0,hp:h.hp};
+    const m=f.motion??={x:h.x,z:h.z,phase:0,speed:0,pace:0,bob:0,thrust:0,fall:0,hit:0,hp:h.hp};
     const dx=h.x-m.x,dz=h.z-m.z, distance=Math.hypot(dx,dz);
     const mix=1-Math.exp(-22*dt);
     m.x=h.x; m.z=h.z;
@@ -1032,10 +1058,13 @@ window.THREE_LIB.then(T => {
     m.fall=clamp(m.fall+(h.hp<=0?dt:-dt)*2.6,0,1);
     const fall=ease(m.fall), hit=Math.sin(Math.PI*m.hit/.3)*(1-fall);
     const {leap,plant}=dodgePose(h.dodge,ease);
-    // One half-cycle covers the planted foot's travel under the hips.
-    if(!h.dodge && distance<1) m.phase+=distance*Math.PI/(.72*f.scale.x);
+    // Half a turn of the phase is one step. A foot is on the ground `planted` each side of its middle.
+    if(!h.dodge && distance<1) m.pace+=(distance/Math.max(.001,dt)/HERO.speed/f.scale.x-m.pace)*(1-Math.exp(-10*dt));
+    const gait=ease((m.pace-.5)/.3), step=WALK+(RUN*Math.max(1,m.pace)-WALK)*gait, far=.36+.04*gait, planted=far*Math.PI/step;
+    if(!h.dodge && distance<1) m.phase+=distance*Math.PI/(step*f.scale.x);
+    m.gait=gait; m.landed=Math.floor((m.phase+planted)/Math.PI);
     m.speed+=(clamp(Math.min(move||0,distance/Math.max(.001,dt*1.6)),0,1)-m.speed)*mix;
-    const run=m.speed*(1-leap)*(1-fall), stride=Math.sin(m.phase)*run;
+    const run=m.speed*(1-leap)*(1-fall), stride=Math.sin(m.phase)*run, sprint=gait*run;
     winter.flutter(f,t,run);
     const breath=Math.sin(t*2.7), kind=Saga.kind(h.path||h);
     const recovering=recoverStrike(m,h,dt);
@@ -1048,9 +1077,10 @@ window.THREE_LIB.then(T => {
     // The staff cancels arm rotation, so smooth its own tilt between snapshots.
     const rate=recovering?11:20;
     m.thrust+=clamp(thrust-m.thrust,-rate*dt,rate*dt);
-    let pitch=.14*run+.022*breath, yaw=-(kind===1 && !cast && !h.dodge?Math.PI/30:.25)*stride, tilt=0;
-    let right=.62*stride, left=-.65*stride, rz=.12, lz=-.12;
-    let elbow=-.42-.35*run, free=-.35-.35*run, brace=0;
+    let pitch=.14*run+.13*sprint+.022*breath, yaw=-(kind===1 && !cast && !h.dodge?Math.PI/30:.25)*stride, tilt=0;
+    // The sword arm pumps less than the free one, or the blade would whip about.
+    let right=(.62-.3*gait)*stride, left=-(.65+.5*gait)*stride, rz=.12, lz=-.12;
+    let elbow=-.42-.35*run-.3*sprint, free=-.35-.35*run-.95*sprint, brace=0;
     if(kind===2){
       brace=Math.max(pull,kick,cast);
       right=-.91-.63*brace+.12*stride; rz=-.5+.18*brace;
@@ -1092,38 +1122,49 @@ window.THREE_LIB.then(T => {
     }
     // Ease toward the current target even if a packet skips the wind-up or
     // a dodge cancels a charged shot. Limit angular travel in real time.
-    const turn=(joint,x,y=0,z=0)=>{
+    const turn=(joint,x,y=0,z=0,quick=0)=>{
       target.setFromEuler(angles.set(x,y,z));
       const q=joint.quaternion, angle=q.angleTo(target);
-      if(angle>1e-6) q.rotateTowards(target,Math.min((recovering?12:26)*dt,angle*(1-Math.exp(-(recovering?22:48)*dt))));
+      if(angle>1e-6) q.rotateTowards(target,Math.min((recovering?12:26+20*quick)*dt,angle*(1-Math.exp(-(recovering?22:48+150*quick)*dt))));
     };
     turn(J.body,(pitch+.63*leap+.23*plant-.42*hit)*(1-fall)-1.48*fall,yaw*(1-fall),tilt+.24*hit);
-    turn(J.head,-.55*leap+.2*hit+.3*fall,-.68*yaw,.04*breath);
+    turn(J.head,-.2*sprint-.55*leap+.2*hit+.3*fall,-.68*yaw,.04*breath);
     turn(J.armR,right+.92*leap+.35*hit,0,rz+.67*fall);
     turn(J.elbR,elbow-.55*leap);
+    // Pivot around the hips rather than sending the head a metre ahead. A runner is lowest
+    // over the planted foot and highest in the air.
+    const p=J.body.position, lean=Math.cos(J.body.rotation.x);
+    p.y-=m.bob;
+    p.y+=(.018*breath+(run-sprint)*(.07-.145*Math.sin(m.phase)**2)-.07*brace+
+      .26*leap-.23*plant-.12*hit+.25*fall-p.y)*mix;
+    p.y+=m.bob=sprint*(LIMB*(1-lean)-.085-.055*Math.cos(2*m.phase));
+    p.z=-.66*Math.sin(J.body.rotation.x)*(1-fall);
+    const hips=LIMB*lean+p.y, full=clamp(run/.3,0,1);
     // A planted foot travels back at ground speed. The other returns with
     // a bent knee. Counter the torso lean and twist at the hips.
     if(distance>.0001 && distance<1) m.travel=Math.atan2(dx,dz);
     const relative=(m.travel??f.facing.yaw)-f.facing.yaw;
     for(const side of [-1,1]){
       const thigh=side>0?J.legR:J.legL, shin=side>0?J.kneeR:J.kneeL;
-      const phase=m.phase+(side<0?Math.PI:0);
-      const reach=.36*run*2/Math.PI*Math.asin(Math.sin(phase));
-      const lift=Math.max(0,Math.cos(phase))*run;
-      const knee=.08+.92*plant+1.24*lift+.28*brace+
-        (side>0?1.52:.63)*leap+.45*hit+.48*fall;
-      const hip=.84*Math.cos(knee/2);
+      // From -planted to planted on the ground, then through the air to the next landing.
+      const turned=m.phase+(side<0?Math.PI:0)+planted, at=turned-2*Math.PI*Math.floor(turned/(2*Math.PI))-planted;
+      const air=Math.max(0,(at-planted)/(2*Math.PI-2*planted));
+      const reach=full*(air?far*((2*air-1)*(1-gait)-Math.cos(Math.PI*air)*gait):-at*step/Math.PI);
+      const lift=Math.sin(Math.PI*air)*run;
+      let knee=.08+1.24*lift;
+      if(sprint) {
+        // The planted knee gives just as much as the hips come down. The heel comes up high behind.
+        const bent=2*Math.acos(clamp(Math.hypot(reach,hips)/LIMB,.5,1));
+        knee+=((air?.2+1.85*Math.sin(Math.PI*air**.8):bent)-knee)*sprint;
+      }
+      knee+=.92*plant+.28*brace+(side>0?1.52:.63)*leap+.45*hit+.48*fall;
+      const hip=LIMB*Math.cos(knee/2);
       const forward=Math.asin(clamp(reach*Math.cos(relative)/hip,-.8,.8));
       const across=Math.asin(clamp(reach*Math.sin(relative)/hip,-.8,.8));
-      turn(thigh,-forward-knee*.5-pitch*run+side*(.29*brace+.81*leap),
-        .3*side*lift,across+side*(.06+.17*brace));
-      turn(shin,knee);
+      turn(thigh,-forward-knee*.5-.4*sprint*Math.sin(Math.PI*air)-pitch*run+side*(.29*brace+.81*leap),
+        .3*side*lift*(1-gait),across+side*(.06+.17*brace),sprint);
+      turn(shin,knee,0,0,sprint);
     }
-    // Pivot around the hips rather than sending the head a metre ahead.
-    const p=J.body.position;
-    p.y+=(.018*breath+run*(.07-.145*Math.sin(m.phase)**2)-.07*brace+
-      .26*leap-.23*plant-.12*hit+.25*fall-p.y)*mix;
-    p.z=-.66*Math.sin(J.body.rotation.x)*(1-fall);
     ranged(f,kind,h,pull,kick,m.thrust,age);
     if(kind===2 && f.blade.geometry.userData.loaded && !cast && !hit) drawHand(f,J,recovering?dt*.5:dt);
     else {
@@ -2023,6 +2064,8 @@ window.THREE_LIB.then(T => {
     const b=life==null?[...beasts.values()].find(b=>b.userData.fall?.kind==='hirvi'):beasts.get(life);
     return b?.userData.fall?.kind==='hirvi'?{x:b.position.x,z:b.position.z}:null;
   };
+  // How many steps the hero has run. Nothing while walking.
+  G3D.running=()=>hero.motion?.gait>.9?hero.motion.landed:undefined;
   G3D.motion=()=>({
     sparks:flashes.filter(o=>o.visible).map(o=>[...o.position.toArray(),o.scale.x]),
     lit:[...beasts].filter(([,b])=>b.userData.body.material===hot).map(([id])=>id),
@@ -2049,7 +2092,8 @@ window.THREE_LIB.then(T => {
       Object.values(f.userData.joints).flatMap(j=>j.children.filter(m=>m.material===solid).map(m=>m.castShadow))),
     darts:shards.filter(o=>o.visible).map(o=>[o.position.x,o.position.z,o.rotation.y]),
     leaps:leaps.filter(o=>o.visible).length,
-    shadowCount,heading:hero.rotation.y,x:hero.position.x,run:hero.motion?.speed,arrow:arrows[0].position.x,
+    shadowCount,heading:hero.rotation.y,x:hero.position.x,run:hero.motion?.speed,gait:hero.motion?.gait,steps:hero.motion?.landed,
+    soles:['kneeL','kneeR'].map(k=>hero.userData.joints?.[k].localToWorld(new T.Vector3(0,-.42,0)).toArray()),arrow:arrows[0].position.x,
     chimneys:smoke.count/6,plume:smoke.instanceMatrix.array[13],
     contacts:[...beasts].filter(([,b])=>b.userData.contact).map(([id])=>id),
     falling:[...beasts].filter(([,b])=>b.userData.fall).map(([id])=>id),
@@ -2255,7 +2299,7 @@ window.THREE_LIB.then(T => {
     pose(hero,t,placed!==h && stage.k<1?1:h.move,placed,dt);
     waitingBlade.visible=IlpoScene.discovery(g) && IlpoScene.door;
     if(stage) act(hero,stage,-stage.side,true,t);
-    raise(IlpoScene.lift);
+    raise(IlpoScene.lift,dt);
     bladeTrail(h,t);
     ranks.draw(h,shots);
 

@@ -5,9 +5,9 @@ import json
 
 import pytest
 
-import test_unohdetut_v66_snow as snow
+import test_unohdetut_v67_snow as snow
 from conftest import ROOT
-from test_unohdetut_v66 import KEY, SCENE56, SETUP55, STAGE58, open_game, save, start
+from test_unohdetut_v67 import KEY, SCENE56, SETUP55, STAGE58, open_game, save, start
 
 # The one version there is, so a new one needs no change here.
 VERSION = int(next((ROOT / "games/unohdetut").glob("v*")).name[1:])

@@ -111,7 +111,7 @@ const WorldLink = (() => {
       if (ws!==socket) return;
       const name=IlpoScene.playerName();
       seq=0; sent=''; next=0; pending={}; previousInput={};
-      const greeting={v:27,tuonela:true,through:Chapters.atlas.size,sampo:true,solid:true,key:game.key,name,outfit:AiPelitOutfits.current()?.id,save:pack(game)};
+      const greeting={v:27,tuonela:true,through:Chapters.atlas.size,sampo:true,solid:true,early:true,key:game.key,name,outfit:AiPelitOutfits.current()?.id,save:pack(game)};
       send({},greeting);
     };
     soundscape.reset();
@@ -397,7 +397,8 @@ const WorldLink = (() => {
     unsettled=owed || s.waitingHit;
     if(owed || received-game.stunReceived>350) FightView.cancel();
     game.stunReceived=received;
-    const change=game.area!==s.area || (s.generation??0)!==generation;
+    // The world's first answer is always an arrival, though the map is the same.
+    const first=heard===-Infinity, moved=game.area!==s.area || (s.generation??0)!==generation, change=first || moved;
     if(game.area!==s.area || game.generation!==s.generation) clearCombat();
     s.fx=s.fx.filter(([kind,,,,life,impact])=>{
       if(kind==='hit') return fresh(impacts,impact?.id);
@@ -412,7 +413,7 @@ const WorldLink = (() => {
     const before={chapter:game.chapter,q:game.q,fire:game.fire,sword:game.sword,known:synced};
     const {story:{step:q},met,sword,fire,open,rest,rev}=s.save;
     Object.assign(game,{chapter:s.save.story.chapter,field:s.save.story.field,q,met:met||[],sword,fire,open});
-    Object.assign(game,{through:s.through,sampo:s.sampo,solid:s.solid,sun:s.save.story.sun,mill:s.save.story.mill,first:s.save.story.first,seen:s.save.story.seen,ferry:s.ferry,call:s.call,
+    Object.assign(game,{through:s.through,sampo:s.sampo,solid:s.solid,early:s.early,sun:s.save.story.sun,mill:s.save.story.mill,first:s.save.story.first,seen:s.save.story.seen,ferry:s.ferry,call:s.call,
       waves:s.waves||[],serverTime:s.t,received:performance.now()});
     // Advance continuously between snapshots. Ease packet jitter rather than
     // jumping back on each arrival. A new connection can have a new epoch.
@@ -454,8 +455,13 @@ const WorldLink = (() => {
       $('talk').hidden=true; talkTo=null; mode='play';
     }
     if (change && mode==='bag') mode='play';
-    if (change) sent='';
-    if (change || s.down) { tracks.clear(); pending={}; letGo(); }
+    if (moved) sent='';
+    if (change || s.down) {
+      tracks.clear(); pending={};
+      // A thumb already down when the world first answers goes on steering.
+      const thumb=first && !s.down ? stick : null;
+      letGo(); stick=thumb;
+    }
     const alive=new Set();
     function track(id,body) {
       alive.add(id);
@@ -629,5 +635,5 @@ const WorldLink = (() => {
     }
     return true;
   }
-  return {elkHit,live,silence,age,start,tick,draw,receive,choose,stop,brush,talking:()=>send({}),finish:id=>{if(ready) { pending.finish=id; send({}); answer=seq; }},get waiting(){return waiting;},get ready(){return ready;},get owner(){return !!unlock && !stopped;}};
+  return {elkHit,live,silence,age,start,tick,draw,receive,choose,stop,brush,talking:()=>send({}),finish:id=>{if(ready) { pending.finish=id; send({}); answer=seq; }},get waiting(){return waiting;},get ready(){return ready;},get fresh(){return heard===-Infinity;},get owner(){return !!unlock && !stopped;}};
 })();

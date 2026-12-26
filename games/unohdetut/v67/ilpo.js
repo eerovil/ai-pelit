@@ -8,7 +8,7 @@ const IlpoScene=(()=>{
     catch { return ''; }
   }
   function discovery(g) {
-    return g.chapter===1 && g.q===Q.MIEKKA && !g.sword && Land.here(g)==='kyla';
+    return g.chapter===1 && (swordless(g) || g.q===Q.MIEKKA) && !g.sword && Land.here(g)==='kyla';
   }
   const inspecting=()=>mode==='talk' && talkTo==='paja' && discovery(game);
   function lower() {

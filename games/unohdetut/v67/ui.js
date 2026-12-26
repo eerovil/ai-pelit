@@ -104,7 +104,7 @@ function eventSound(event) {
   if (SOUND[k]) sfx(...SOUND[k]);
 }
 
-let otherFoot=false, listenIn=0;
+let otherFoot=false, listenIn=0, heardStep;
 let calm=0, battle='fight';
 function terrainSound(h,step) {
   const area=Land.here(game), x=Math.floor(h.x/CELL), z=Math.floor(h.z/CELL);
@@ -165,7 +165,14 @@ c.addEventListener('pointerdown', e => {
     if (b.id === 'hit') { const s = game.down <= 0 && spotNear(game, game.heroes[0]); if (s && canTalk(s) && (offer===s.id || !game.sword)) return startTalk(s.id); if (offer) return; if (s && s.id === spoken.id && performance.now() - spoken.at < 1000) return; held = e.pointerId; hitPress++; strikes.push({id:hitPress,time:.2}); }
     taps[b.id] = 0.2; return;
   }
-  if (!stick && e.clientX < W * 0.62) stick = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY };
+  steer(e);
+});
+function steer(e) { if (!stick && e.clientX < W * 0.62) stick = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY }; }
+// The cover of a returning player's first short wait hands the thumb on, so it already steers when the world answers.
+$('network').addEventListener('pointerdown', e => {
+  if (!WorldLink.fresh || Stage.opening || mode !== 'play') return;
+  e.preventDefault(); try { c.setPointerCapture(e.pointerId); } catch (_) {}
+  steer(e);
 });
 c.addEventListener('pointermove', e => {
   if (!stick || e.pointerId !== stick.id) return;
@@ -325,7 +332,12 @@ function storyChanged({chapter:previous,q,fire:word,sword,known}) {
   if (game.sword && !sword) sfx('metalli',.2);
   // Only on getting it, and only until the first own hit has shown it was understood.
   if (!game.sword) swordLesson=false;
-  else if (!sword && known) { swordLesson=true; tell('Sait miekan! Lyö, ja väistä punaista.', 5, ()=>swordLesson, true); }
+  else if (!sword && known) {
+    // She calls out while the hero walks past, so nobody has to stop to learn that they alone remember.
+    if(game.early && !game.met.includes('martta'))
+      tell('Martta: '+DENIAL.martta,3.5,()=>!game.met.includes('martta') && Land.here(game)==='kyla',true);
+    swordLesson=true; tell('Sait miekan! Lyö, ja väistä punaista.', 5, ()=>swordLesson, true, true);
+  }
   if (game.fire && !word) { tell('Uusi sana: TULI', 4); sfx('nousu', 0.3); }
   if(game.chapter>1) {
     if(previous===2 && game.chapter===3) return cards(Chapters.get(2).end);
@@ -360,8 +372,11 @@ $('card').addEventListener('pointerup', e => {
 });
 
 // ---- The menu ----
+// The start page already shows the hero on the shared map, where the world will have them, so the
+// village is built once and not again when the world answers (#1028).
+function onMap(g) { g.early=true; g.client=7; Land.enterWorld(g); return g; }
 function showMenu() {
-  const g = readSave(); sure = false; mode = 'menu'; game = g || newGame(); kept = '';
+  const g = readSave(); sure = false; mode = 'menu'; game = onMap(g || newGame()); kept = '';
   $('menu').hidden = false; $('go').hidden = broken; $('go').textContent = g ? 'Jatka' : 'Aloita'; $('fresh').hidden = !g && !broken;
   $('fresh').textContent = broken ? 'Aloita alusta' : 'Uusi peli';
   $('note').textContent = broken ? 'Tallennettua peliä ei voitu lukea. Se säilyy puhelimessa, mutta seikkailu alkaa alusta.' : g ? 'Taso ' + g.heroes[0].lvl + ' · ' + (c=>c.caption?.(g)??c.goals[g.q])(Chapters.get(g.chapter||1)) : '';
@@ -372,7 +387,7 @@ function begin(isNew) {
   if (window.AiPelitOutfits && AiPelitOutfits.isOpen && AiPelitOutfits.isOpen()) AiPelitOutfits.close();
   sfx('valinta',.25,isNew?1.2:.85);
   if (!isNew) { mode = 'play'; WorldLink.start(); return; }
-  game = newGame(); mode='play'; Satchel.intro(); Stage.begin(); $('network').classList.add('first'); WorldLink.start();
+  game = onMap(newGame()); mode='play'; Satchel.intro(); Stage.begin(); $('network').classList.add('first'); WorldLink.start();
 }
 $('go').addEventListener('click', () => { if (mode === 'menu') begin($('go').textContent === 'Aloita'); });
 $('fresh').addEventListener('click', () => {
@@ -399,8 +414,9 @@ const dead=new Set();
 let msgKind='', packLives;
 // News waits its turn (Satchel decides) and starts over when something cuts it short.
 let headlines=[], headline=null;
-// A piece told once goes on from where it was cut, and only the first time.
-function tell(t,s,still=()=>true,once=false) { headlines.push({t,s,still,once}); }
+// A piece told once goes on from where it was cut, and only the first time. Words about
+// fighting stay up when the fight begins.
+function tell(t,s,still=()=>true,once=false,fight=false) { headlines.push({t,s,still,once,fight}); }
 function nextNews() {
   headlines=headlines.filter(n=>n.still());
   headline=headlines.shift();
@@ -415,7 +431,12 @@ function holdNews() {
   }
   headline=null;
 }
-function forgetNews() { headlines=[]; headline=null; if(msgKind==='news') msgT=0; }
+// The way from the village into the forest takes nothing from the words the first fight needs.
+function forgetNews(moved=false) {
+  headlines=headlines.filter(n=>moved && n.fight);
+  if(moved && headline?.fight) return;
+  headline=null; if(msgKind==='news') msgT=0;
+}
 function warningActive() { return msgT>0 && msgKind==='pack'; }
 function hidePlace(h) { return h.path.danger!==false || Satchel.danger(h); }
 function say(t,s,kind='',lives) {
@@ -427,7 +448,7 @@ function say(t,s,kind='',lives) {
 function ageMessage(dt) {
   if(msgT>0 && msgKind==='news' && game) {
     if(mode!=='play') return;
-    if(hidePlace(game.heroes[0]) || !headline?.still()) return holdNews();
+    if(hidePlace(game.heroes[0]) && !headline?.fight || !headline?.still()) return holdNews();
   }
   msgT=Math.max(0,msgT-dt);
   if(!msgT || !game) return;
@@ -981,7 +1002,7 @@ function hud(dt,refresh=false) {
   if (msgT > 0 && !(lesson && strip && msgKind==='steer')) { cx.globalAlpha = Math.min(1, msgT * 2); let s = 21;
     const cast=msg===meltNotice && !LAND && buttons().find(b=>b.id==='cast');
     // Upright a message has the notices' own row, so it covers nobody.
-    const high=!LAND && !highBar && !cast && boss?.kind!=='hirvi' && !warnings.icon, wide=high?W-SAFE.l-SAFE.r-90:W-30;
+    const high=!LAND && !highBar && !cast && boss?.kind!=='hirvi' && !warnings.icon, wide=high?W-SAFE.l-SAFE.r-90:LAND && msgKind==='news'?W/2+10:W-30;
     cx.font = `800 ${s}px system-ui,sans-serif`; while (s > (high?17:13) && cx.measureText(msg).width > wide) cx.font = `800 ${--s}px system-ui,sans-serif`;
     const lines=[''];
     for(const word of msg.split(' ')) {
@@ -1044,7 +1065,10 @@ function tick(dt) {
   while(strikes.length && strikes[0].time<=0) strikes.shift();
   if (h.dodge > HERO.dodge - 0.03) { strikes.length=0; taps.dodge=taps.hit=0; held=null; }
   if (h.wordT > 0.43) taps.cast = 0;
-  const step=h.move>.3 && h.swing<=0 && game.down<=0 && (stepT-=dt*h.move)<=0;
+  // A run is heard as each foot lands, as often as before.
+  const landed=G3D.running?.(), step=h.move>.3 && h.swing<=0 && game.down<=0 &&
+    ((stepT-=dt*h.move)<=(landed===undefined?0:-.16) || landed!==undefined && stepT<.16 && landed!==heardStep);
+  heardStep=landed;
   if (step) stepT=.32;
   calm-=dt;
   if (step || (listenIn-=dt)<=0) { terrainSound(h,step); listenIn=.15; }
