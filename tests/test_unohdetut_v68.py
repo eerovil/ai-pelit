@@ -3642,7 +3642,7 @@ def test_companions_ribbon_and_damage_spacing(page):
     import math
     for angle, (first, aimed, start_ribbon, next_ribbon) in zip((1, 2), got['strips'], strict=True):
         assert math.cos(angle) < first < .999 and aimed > .99999
-        assert (start_ribbon, next_ribbon) == (0, 6)
+        assert (start_ribbon, next_ribbon) == (0, 48)
     # Beside or above one another (v61), never on top.
     xs = got['xs']
     assert len(xs) == 3 and all(abs(a[0]-b[0]) > 20 or abs(a[1]-b[1]) > 20 for i,a in enumerate(xs) for b in xs[:i]), xs

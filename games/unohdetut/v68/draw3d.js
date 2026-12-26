@@ -2250,7 +2250,8 @@ window.THREE_LIB.then(T => {
     FightFrame.rank(g,h);
     const elk=close && !stage && !g.down && g.foes.find(f=>f.kind==='hirvi' && f.awake && f.hp>0 &&
       f.st!=='home' && Land.permits(g,f) && Math.hypot(f.x-h.x,f.z-h.z)<(f.st==='stun' || f.st==='act'?26:20));
-    const {x:leanX,z:leanZ}=FightFrame.follow(cam,g,h,elk,!elk && !stage && G3D.elkFall() || interrupted || !$('network').hidden,
+    const seen=elk || !stage && FightFrame.prey(g,h);
+    const {x:leanX,z:leanZ}=FightFrame.follow(cam,g,h,seen,!seen && !stage && G3D.elkFall() || interrupted || !$('network').hidden,
       resetForest || k===1,dt);
     const viewX=centerX+leanX,viewZ=centerZ+leanZ;
     eye.set(viewX+(Math.random()-.5)*sh,distance*.86,viewZ+distance*.51+(Math.random()-.5)*sh);

@@ -47,15 +47,17 @@ const Satchel=(()=>{
     'M12 2L21 6Q21 17 12 22Q3 17 3 6ZM8 12L11 15L16 9'
   ];
   const lesson=$('lesson'), picks=$('picks');
+  // Four seconds each, and one that was in sight for this long in one go has been read.
+  const LOOK=4, READ=2.5;
   let remaining=0, cutLevel, hinting=false, reminded=false, serial, invitation, pickup, stopped=false;
   let press, released, binding, nextTap=0, learned, rest=0;
   function dismiss() {
-    // A gain cut short comes back once for its whole time. Under a second in sight was no look at all.
-    // It rests for a calm second first: tapping an empty fire button must not make it blink.
+    // A gain cut short before it could be read comes back for its whole time, once it is calm again.
+    // It rests for a second first: tapping an empty fire button must not make it blink.
     if(!lesson.hidden && !picks.childElementCount) {
       if(remaining>0) rest=1;
-      if(remaining<=0 || remaining<=3 && cutLevel===level) shown=level;
-      else if(remaining<=3) cutLevel=level;
+      if(remaining<=LOOK-READ) shown=level;
+      else cutLevel=level;
     }
     lesson.hidden=$('gain').hidden=true;
     picks.replaceChildren();
@@ -161,7 +163,7 @@ const Satchel=(()=>{
     const growth='Taso '+level+' · Elämä +'+(hpAt(level)-hpAt(shown))+' · Vahinko +'+(dmgAt(level)-dmgAt(shown));
     lesson.hidden=$('gain').hidden=false;
     lesson.classList.remove('first');
-    remaining=4;
+    remaining=LOOK;
     label($('gain'),growth+'\n'+(points?'Jaa '+points+(points===1?' piste':' pistettä'):'Taidot'));
   }
   function chooseSkill(h) {
@@ -441,17 +443,22 @@ const Satchel=(()=>{
   }
   // Only hud advances these clocks. Refreshes from a tap only read them.
   let calm=2,remainingTask=0,quiet=false,boss;
-  // A task is said once. A fight may cut it short once and it finishes after, and
-  // three minutes of play without a step forward bring it back.
+  // A task is said until it has been read: a fight may cut it short, and it comes back in the
+  // calm after. Three minutes of play without a step forward bring it back as well.
   // A story's live text says what to do right now: it opens at every change, as often as needed.
   const AGAIN=180, told=new Set();
   let lastText;
   // Who stands still in peace for a while is told the task again, until the next step.
   // The wait begins once the task has been read and has left the screen.
   const PAUSE=5;
-  let reading=false,cut=false,still=0,stood=0;
+  let reading=false,cut=false,seen=0,still=0,stood=0;
+  function stopReading() {
+    if(reading && remainingTask) { cut=seen<READ; remainingTask=cut?LOOK:0; }
+    reading=false; seen=0;
+  }
   function suspend() {
     FightView.reset();
+    stopReading();
     quiet=false;
     calm=stood=0;
   }
@@ -480,13 +487,14 @@ const Satchel=(()=>{
     const text=task.replace(/^⚭ /,''), now=game.seek===undefined && Chapters.get(game.chapter||1).live?.(game) && text!==lastText;
     const fresh=text!==lastText;
     lastText=text;
-    if(now || !told.has(text)) { told.add(text); still=0; cut=false; remainingTask=4; }
-    else if(mode==='play' && (still+=dt)>=AGAIN) { still=0; cut=false; remainingTask=4; }
-    if(reading && !quiet && remainingTask) { if(cut) remainingTask=0; cut=true; }
+    if(now || !told.has(text)) { told.add(text); still=seen=0; cut=false; remainingTask=LOOK; }
+    else if(mode==='play' && (still+=dt)>=AGAIN) { still=seen=0; cut=false; remainingTask=LOOK; }
     // A task being read is read to its end, but a new one lets what matters more go first.
     const first=canShowHint(h) && (shown<level || headlines.length || !b.refund && pendingFind(b));
-    reading=visibleTask() && !Saga.wanted(game,h,.15) && remainingTask>0 && (reading && !fresh || !first);
-    if(reading) remainingTask=remainingTask<=dt+1e-8?0:remainingTask-dt;
+    if(visibleTask() && !Saga.wanted(game,h,.15) && remainingTask>0 && (!cut || calm>=2) && (reading && !fresh || !first)) {
+      reading=true; cut=false; seen+=dt;
+      remainingTask=remainingTask<=dt+1e-8?0:remainingTask-dt;
+    } else stopReading();
     stood=visibleTask() && !remainingTask && !fresh && !stick && !note && caption>=INTRO.length?Math.min(PAUSE,stood+dt+1e-10):0;
   }
   function visibleTask() {
@@ -516,8 +524,9 @@ const Satchel=(()=>{
       if(rest) rest=safe?Math.max(0,rest-dt):1;
       const open=safe && treasure.hidden && msgT<=0 && !reading && !rest;
       if(!open || !nextNews()) {
-        if(open && shown<level) announce(points);
-        else showFind(h,safe && (open || !treasure.hidden),dt);
+        const waits=open && shown<level && cutLevel===level && calm<2;
+        if(open && shown<level && !waits) announce(points);
+        else showFind(h,safe && (open && !waits || !treasure.hidden),dt);
       }
     }
     const item=pickup && b.bag.find(x=>x.id===pickup.id && x.new);

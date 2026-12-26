@@ -341,7 +341,8 @@ function storyChanged({chapter:previous,q,fire:word,sword,known}) {
       tell('Martta: '+DENIAL.martta,3.5,()=>!game.met.includes('martta') && Land.here(game)==='kyla',true);
     swordLesson=true; tell('Sait miekan! Lyö, ja väistä punaista.', 5, ()=>swordLesson, true, true);
   }
-  if (game.fire && !word) { tell('Uusi sana: TULI', 4); sfx('nousu', 0.3); }
+  // The stone has just taught the word, so nothing repeats it over the next fight.
+  if (game.fire && !word) sfx('nousu', 0.3);
   if(game.chapter>1) {
     if(previous===2 && game.chapter===3) return cards(Chapters.get(2).end);
     if(game.chapter===3 && q===1 && game.q===2) cards(Chapters.get(3).crossing);
@@ -720,13 +721,28 @@ function guideMark(f) {
   cx.restore();
 }
 const STEER='Ohjaa kohti puuta';
+// Where the hero stands in the picture, from the hat to the boots.
+function bodyBox(h) {
+  const top=G3D.project(h.x,2.1,h.z), foot=G3D.project(h.x,0,h.z);
+  return top && foot && {x:(top[0]+foot[0])/2,y:(top[1]+foot[1])/2,w:16,h:Math.abs(foot[1]-top[1])/2};
+}
+// The stars of a stunned enemy: over its back, on the side away from the hero, and never on the hero.
+function dizzy(f,h) {
+  const d=Math.hypot(f.x-h.x,f.z-h.z)||1, k=.6/d;
+  const p=G3D.project(f.x+(f.x-h.x)*k,1.9,f.z+(f.z-h.z)*k), b=p && bodyBox(h);
+  if(!b) return p;
+  const x=b.w+26-Math.abs(p[0]-b.x), y=b.h+15-Math.abs(p[1]-b.y);
+  if(x<=0 || y<=0) return p;
+  // The shorter way out, on the enemy's own side.
+  return x<y?[p[0]+(p[0]<b.x?-x:x),p[1]]:[p[0],p[1]+(p[1]<b.y?-y:y)];
+}
 function elkLesson(f,h) {
   const gold='#ffda55', blue='#76efff';
   if(f.st==='stun') {
-    const p=G3D.project(f.x,f.kind==='hirvi'?3.8:2.8,f.z);
-    if(p && f.kind!=='hirvi') for(let i=0;i<3;i++) {
+    const p=f.kind!=='hirvi' && dizzy(f,h);
+    if(p) for(let i=0;i<3;i++) {
       const t=game.t*4+i*TAU/3;
-      text('★',p[0]+Math.cos(t)*28,p[1]+Math.sin(t)*9,20,gold,'center');
+      text('★',p[0]+Math.cos(t)*18,p[1]+Math.sin(t)*6,14,gold,'center');
     }
     return {label:'Lyö nyt!'};
   }
@@ -858,8 +874,10 @@ function damageNumbers(dt,{marks,icon},taken) {
   const placed=[...taken], put=(x,y,w,h)=>placed.push({x,y,w,h});
   for(const m of marks) if(!m.star) put(m.x,m.y,17,17);
   if(icon) put(icon.x,icon.y,icon.r+4,icon.pinned?29:20);
-  // Never over a hat.
-  for(const o of [game.heroes[0],...game.others||[]]) { const q=o.hp>0 && G3D.project(o.x,1.8,o.z); if(q) put(q[0],q[1],15,15); }
+  // Never over the hero, nor over a friend's hat.
+  const own=bodyBox(game.heroes[0]);
+  if(own) put(own.x,own.y,own.w,own.h);
+  for(const o of game.others||[]) { const q=o.hp>0 && G3D.project(o.x,1.8,o.z); if(q) put(q[0],q[1],15,15); }
   const labels=[];
   for(let i=nums.length-1;i>=0;i--) {
     const n=nums[i];

@@ -1,5 +1,5 @@
 'use strict';
-// The fight's clear part of the screen, how far the view leans to show the elk,
+// The fight's clear part of the screen, how far the view leans to show the elk or prey(),
 // and which danger lands first. Looks only: nothing here reaches the rules.
 const FightFrame=(()=>{
   const speed=6;
@@ -44,6 +44,7 @@ const FightFrame=(()=>{
   }
   const miss=(l,o)=>-l.room-l.x*o.x-l.z*o.z;
   function elkBody(f,at=f) {
+    if(f.kind!=='hirvi') return [[-.7,0],[.7,0],[0,1.6]].map(([d,y])=>[at.x+d,y,at.z]);
     const size=Math.hypot(f.dx,f.dz)||1,dx=f.dx/size,dz=f.dz/size;
     return [[1.9,.3],[1.9,3],[-1.7,.3],[-1.7,2.7]].map(([d,y])=>[at.x+dx*d,y,at.z+dz*d]);
   }
@@ -87,10 +88,29 @@ const FightFrame=(()=>{
     return old && old.id===(elk.life??elk) && old.st===elk.st && old.move===elk.move && !old.lane===!elk.lane &&
       Math.hypot(elk.x-old.x,elk.z-old.z)<.5 && old;
   }
+  // In the first forest the view leans for two more, when the elk is not about: one who is about
+  // to throw, and a wolf that has run into a tree, while there is still time to go and hit it.
+  let wanted;
+  function prey(g,h) {
+    const old=wanted; wanted=null;
+    if(g.chapter!==1 || h.hp<=0 || g.down || !(WorldLink.silence()<.35)) return null;
+    let best=Infinity;
+    for(const f of g.foes) {
+      if(f.hp<=0 || !f.awake || !Land.permits(g,f)) continue;
+      const d=Math.hypot(f.x-h.x,f.z-h.z), left=FightView.remaining(f);
+      const throws=f.st==='wind' && KIND[f.kind].ai==='halla' && d<10;
+      if(!throws && !(f.kind==='susi' && f.st==='stun' && d-HERO.reach<HERO.speed*(left-.15))) continue;
+      // The one it already leans for wins over another as good.
+      const rank=(throws?0:100)+d-(old===f.life?3:0);
+      if(rank<best) { best=rank; wanted=f; }
+    }
+    const found=wanted; wanted=found?.life;
+    return found;
+  }
   function follow(cam,g,h,elk,hold,reset,dt) {
     if(reset) { lean.x=lean.z=0; wide=1; moving=false; aim=null; return lean; }
     if(hold) return lean;
-    if(!elk) widen(null,0,0,dt);
+    if(elk?.kind!=='hirvi') widen(null,0,0,dt);
     if(!elk && !lean.x && !lean.z) return lean;
     const lines=edges(),screen=[[1,0,0],[-1,0,-W],[0,1,0],[0,-1,-H]];
     const hero=[...limits(cam,lines,[h.x,0,h.z],16,14),...limits(cam,lines,[h.x,2.1,h.z],16,14)];
@@ -131,7 +151,7 @@ const FightFrame=(()=>{
       }
       if(!old) aim={id:elk.life??elk,st:elk.st,move:elk.move,lane:elk.lane,x:elk.x,z:elk.z,o,left};
       moving=Math.hypot(o.x-lean.x,o.z-lean.z)>.05;
-      widen(elk,Math.hypot(elk.x-h.x,elk.z-h.z),left,dt);
+      if(elk.kind==='hirvi') widen(elk,Math.hypot(elk.x-h.x,elk.z-h.z),left,dt);
       // Too far to fit: come back towards the hero, and the antlers point the way.
       const k=clamp((7+12*(most()-wide)-left)/4,0,1);
       goal.x=o.x*k; goal.z=o.z*k;
@@ -192,5 +212,5 @@ const FightFrame=(()=>{
   const place=f=>order.get(f.life??f)||0;
   // First at least as strong as a warning about to land, later ones at 60 %.
   const strength=(f,opacity)=>place(f)>0?Math.max(.42,opacity):place(f)<0?.6*opacity:opacity;
-  return {top,bottom,edges,clear,shown,follow,watched,rank,landing,place,strength,get lean(){return {...lean};},get wide(){return wide;}};
+  return {top,bottom,edges,clear,shown,prey,follow,watched,rank,landing,place,strength,get lean(){return {...lean};},get wide(){return wide;}};
 })();

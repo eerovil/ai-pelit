@@ -4,6 +4,7 @@
 function RankPictures(T,pool,join,box,cone,trail,cam) {
   const echo=pool(1,()=>new T.Mesh(trail.geometry,trail.material.clone()))[0];
   echo.frustumCulled=false;
+  echo.material.vertexColors=false;
   echo.material.color.set('#42fff4');
   const streak=join([-1,1].map(side=>[cone,'#18eaff',side*.15,0,-1.16,.095,2.25,.095,-Math.PI/2]));
   const sparks=join([-1,1].flatMap(side=>[
