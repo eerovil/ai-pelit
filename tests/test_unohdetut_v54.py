@@ -5432,6 +5432,29 @@ def test_v54_elk_strip(page, width, height):
     assert not page.errors
 
 
+@pytest.mark.parametrize("width,height", [(360,740),(360,640),(740,360)])
+def test_v54_elk_name_stays_off_a_visible_elk(page, width, height):
+    fight54(page, width, height)
+    got = page.evaluate("""()=>{
+      const out=[];
+      for(const st of ['stun','walk']) for(const r of [3,6,9,12,15]) for(let i=0;i<16;i++) {
+        const a=i*TAU/16;
+        fresh(Math.sin(a)*r,Math.cos(a)*r,{st}); view(60);
+        const b=elkAt(),m=FightView.markers(game.heroes[0],game.foes[0]).icon;
+        const seen=!!b && FightFrame.shown(b.x,b.y,0,0);
+        out.push({st,r,i,seen,icon:!!m,over:seen && !!m?.pinned &&
+          Math.abs(m.x-b.x)<b.w+m.r && Math.abs(m.y-b.y)<b.h+27});
+      }
+      return out;
+    }""")
+    assert not [g for g in got if g["over"]]
+    # Out of sight the name still shows the way, and in sight an awake elk has no sign.
+    assert all(g["icon"] for g in got if not g["seen"]), [g for g in got if not g["seen"] and not g["icon"]]
+    assert not [g for g in got if g["seen"] and g["st"] == "walk" and g["icon"]]
+    assert {g["seen"] for g in got} == {True, False}
+    assert not page.errors
+
+
 def test_v54_first_danger_stands_out(page):
     fight54(page)
     page.evaluate("""()=>{

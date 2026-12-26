@@ -17,12 +17,12 @@ const FightView=(()=>{
       (!task.width || x+w<task.left-4 || x-w>task.right+4 || y-h>task.bottom+4) &&
       disks.every(d=>Math.hypot(Math.max(0,Math.abs(x-d.x)-w),Math.max(0,Math.abs(y-d.y)-h))>d.r+gap) &&
       marks.every(m=>Math.abs(x-m.x)>w+17 || Math.abs(y-m.y)>h+17);
-    const bounds=G3D.elkBounds(f);
+    const bounds=G3D.elkBounds(f),seen=!!bounds && FightFrame.shown(bounds.x,bounds.y,0,0);
     if(bounds) {
       const {x,y,w,h}=bounds;
       // The antlers over a stunned elk. An awake one in plain sight needs no sign.
       const above=Math.max(y-h-19,(LAND?SAFE.t+4:top)+14);
-      if(f.st!=='stun') { if(FightFrame.shown(x,y,w/2,h/2)) return; }
+      if(f.st!=='stun') { if(seen) return; }
       else if(clear(x,y,w,h,4) && clear(x,above,17,14,4)) return {star:true,x,y:above,r:17};
     }
     cx.font='700 13px system-ui,sans-serif';
@@ -40,6 +40,8 @@ const FightView=(()=>{
     function tryAt(a,c) {
       const dist=Math.hypot(a-x,c-y);
       if(dist>=score || !clear(a,c,r,27) || Math.hypot(a-sx,c-sy)<5) return;
+      // The name never covers an elk the player already sees.
+      if(seen && Math.abs(a-bounds.x)<bounds.w+r && Math.abs(c-bounds.y)<bounds.h+27) return;
       best={star:true,pinned:true,x:a,y:c,r,angle:Math.atan2(sy-c,sx-a)};
       score=dist;
     }
