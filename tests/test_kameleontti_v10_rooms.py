@@ -12,7 +12,7 @@ import pytest
 from conftest import ROOT
 from test_rooms_lib import Relay
 
-URL = "games/kameleontti/v9/"
+URL = "games/kameleontti/v10/"
 QUIET = "() => { window.aiStep = () => ({ mx: 0, mz: 0 }); }"
 
 
