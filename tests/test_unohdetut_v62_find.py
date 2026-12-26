@@ -4,7 +4,7 @@ import re
 
 import pytest
 
-from test_unohdetut_v61_notices import SIZES, hero  # noqa: F401  (hero is a fixture)
+from test_unohdetut_v62_notices import SIZES, hero  # noqa: F401  (hero is a fixture)
 
 pytestmark = pytest.mark.games("unohdetut")
 # The rarest finds draw one of two effects by lot, so a test that names one sets it.

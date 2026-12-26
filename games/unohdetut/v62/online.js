@@ -409,7 +409,7 @@ const WorldLink = (() => {
     if(reply) { waiting=0; arm(socket); }
     if(s.area==='maa') game.client=7;
     // Only the server can complete a conversation.
-    const before={chapter:game.chapter,q:game.q,fire:game.fire,sword:game.sword};
+    const before={chapter:game.chapter,q:game.q,fire:game.fire,sword:game.sword,known:synced};
     const {story:{step:q},met,sword,fire,open,rest,rev}=s.save;
     Object.assign(game,{chapter:s.save.story.chapter,field:s.save.story.field,q,met:met||[],sword,fire,open});
     Object.assign(game,{through:s.through,sampo:s.sampo,solid:s.solid,sun:s.save.story.sun,mill:s.save.story.mill,first:s.save.story.first,seen:s.save.story.seen,ferry:s.ferry,call:s.call,
@@ -429,6 +429,8 @@ const WorldLink = (() => {
     // Only two news in a row can show what a friend's sword did.
     if(!change && synced && received-heard<350 && !document.hidden) game.fx.push(...Touch.unseen(aim,game));
     heard=received;
+    // Before the picture smooths where the wolf stands.
+    for(const f of game.foes) if(f.kind==='susi' && (f.st==='wind' || f.st==='act')) f.end=leapEnd(game,f);
     aim=game.foes.map(f=>({...f}));
     const reset=change || s.down || s.fx.some(f=>f[0]==='wake');
     if (reset) game.fx=game.fx.filter(([k,,,id])=>!['dodge','swing','cast'].includes(k) || !cues.has(id));
@@ -470,6 +472,7 @@ const WorldLink = (() => {
       ElkTrail.accept(game,arrival,s.hero.id);
       Arrival.accept(game,arrival,s.hero.id,!s.down && s.hero.hp>0);
       if(reply?!s.result.ok:change) Arrival.cancel();
+      else if(reply && actionName?.startsWith('travel:')) Arrival.arrived();
       s.fx=game.fx;
       soundscape.snapshot(s,arrival,reply && s.result.ok && actionName);
       if(change || arrival!==stood) Satchel.moved();

@@ -13,6 +13,7 @@ window.THREE_LIB.then(T => {
   scene.background = new T.Color('#b9cbe0'); scene.fog = new T.Fog('#b9cbe0', 34, 62);
   const sky = new T.HemisphereLight('#ffffff', '#8fa0b8', 1.6), sun = new T.DirectionalLight('#ffe6c4', 2.2);
   sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); sun.shadow.bias = -0.001; sun.shadow.normalBias = 0.03;
+  sun.shadow.intensity = .5; // A tree's shadow on the snow is never as dark as a trodden path.
   Object.assign(sun.shadow.camera, { left: -17, right: 17, top: 17, bottom: -17, near: 1, far: 70 });
   // Falling snow: points in a box that goes with the camera.
   const dot=document.createElement('canvas'), pen=dot.getContext('2d'); dot.width=dot.height=32;
@@ -44,8 +45,8 @@ window.THREE_LIB.then(T => {
     tuonela:{fog:'#201336',sky:'#dcf5ff',low:'#996899',sun:'#ffe2ae',s:1.55,h:1.4,snow:'#508187',path:'#c09a79'},
     pohjola:{fog:'#151638',sky:'#b6caff',low:'#9276ac',sun:'#d3eaff',s:1.55,h:1.45,snow:'#60749b',path:'#b1919e'},
     kyla: { fog: '#c3d0e2', sky: '#f4f7ff', low: '#aab6cc', sun: '#ffe9cf', s: 1.9, h: 1.7, snow: '#dfe8f4', path: '#a08a6e' },
-    metsa: { fog: '#8fa6c2', sky: '#d6e4fb', low: '#8297b2', sun: '#eef2ff', s: 1.7, h: 1.6, snow: '#d3dfed', path: '#868492' },
-    korpi: { fog: '#4a5470', sky: '#c3cbe6', low: '#6a7690', sun: '#dfe0ff', s: 1.5, h: 1.45, snow: '#a9b6c6', path: '#767e91' },
+    metsa: { fog: '#8fa6c2', sky: '#d6e4fb', low: '#8297b2', sun: '#eef2ff', s: 1.7, h: 1.6, snow: '#d9e4f1', path: '#707f9b' },
+    korpi: { fog: '#4a5470', sky: '#c3cbe6', low: '#6a7690', sun: '#dfe0ff', s: 1.5, h: 1.45, snow: '#aebccf', path: '#66738f' },
   };
 
   const terrainLooks={3:LOOK.pohjola,4:LOOK.tuonela,5:LOOK.sampo,6:LOOK.salt,7:LOOK.gold,8:LOOK.lid,9:LOOK.dusk,10:LOOK.moon,11:LOOK.lake,12:LOOK.dawn,13:LOOK.lehto};
@@ -108,7 +109,7 @@ window.THREE_LIB.then(T => {
   DECOR.all = Object.values(DECOR).flat();
   // Staggered boot prints in packed snow.
   GEO.prints=join(Array.from({length:4},(_,i)=>
-    [peb,'#a9b5c5',i%2?.15:-.15,.016,i*.58-.87,.128,.038,.236,0,i%2?.21:-.21]));
+    [peb,'#55637f',i%2?.15:-.15,.016,i*.58-.87,.128,.038,.236,0,i%2?.21:-.21]));
   const flame = join([[cone, '#ffb13b', 0, 0.6, 0, 0.36, 1.1, 0.36], [cone, '#fff0a0', 0, 0.45, 0, 0.2, 0.7, 0.2]]);
   const DULL='#8b8f99', GLOW=new T.Color('#ffb648');
   const fireMat = new T.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
@@ -399,8 +400,8 @@ window.THREE_LIB.then(T => {
       C.copy(snow).lerp(path,trailMix).lerp(palette?.pond?pond:ice, b / 4).lerp(moss, t / 4 * 0.45).multiplyScalar(0.93 + n * 0.09);
       if(palette?.woodland && !a && !b) {
         const bank=Math.sin(.69*x+.29*z+Math.sin(z*.53))+.68*Math.sin(z*.77-x*.32);
-        C.lerp(ice,.19*ease((bank+.6)*.52));
-        if(z<-22 && z>-40) C.lerp(moss,.38*ease(-bank-.1));
+        C.lerp(ice,.06*ease((bank+.6)*.52));
+        if(z<-22 && z>-40) C.lerp(moss,.12*ease(-bank-.1));
       }
       if(palette?.grove) C.multiplyScalar(.94+.12*Math.sin(z*.39+x*.52)+.1*Math.sin(z*.21-x*.44));
       if(frozen) {
@@ -1373,7 +1374,6 @@ window.THREE_LIB.then(T => {
     return join([-1,1].flatMap(side=>Array.from({length:parts},(_,i)=>
       [box,'#fff',side*(.5-width/2),.012,(i+.5)/parts,width,.006,(parts===1?1:.6)/parts])));
   }
-  const wolfEdge=border(8,.045);
   function edge(parent,geo,color) {
     const mesh=flat(geo,color,.85);
     mesh.renderOrder=3;
@@ -1385,6 +1385,33 @@ window.THREE_LIB.then(T => {
   const ends=[0,1].map(i=>flat(new T.CircleGeometry(2,20,i?Math.PI:0,Math.PI).rotateX(-Math.PI/2),'#ed3328',.21));
   scene.add(charging,...ends);
   const discs = pool(4, () => flat(disc, '#ff4b3e', 0.35)), fills = pool(4, () => flat(disc, '#ff4b3e', 0.35)), lanes = pool(4, () => flat(lane, '#ff4b3e', 0.35));
+  // A wolf's leap: all the ground its body can still hit, round at both ends, with a rim and
+  // a point that says which way. One drawn shape; only its length and its strength change.
+  const leaps=pool(2,leapMark);
+  function leapMark() {
+    const at=[],color=[],index=[],far=[],red=new T.Color('#ff4b3e'),pale=new T.Color('#ffcb83'),n=16;
+    const put=(x,z,ahead,c,a)=>{ at.push(x,0,z); far.push(ahead); color.push(c.r,c.g,c.b,a); };
+    const round=(r,c,a)=>{ for(let i=0;i<n;i++) {
+      const front=i<n/2,w=Math.PI*(front?i/(n/2-1)-.5:(i-n/2)/(n/2-1)+.5);
+      put(r*Math.sin(w),r*Math.cos(w),front,c,a);
+    } };
+    round(1.1,red,0); round(1.1,pale,.85); round(1.035,pale,.85);
+    for(let i=1;i<n-1;i++) index.push(0,i,i+1);
+    for(let i=0;i<n;i++) { const j=(i+1)%n; index.push(n+i,n+j,2*n+i,n+j,2*n+j,2*n+i); }
+    put(0,.86,true,pale,.8); put(-.7,.1,true,pale,.8); put(0,.36,true,pale,.8); put(.7,.1,true,pale,.8);
+    index.push(3*n,3*n+2,3*n+1,3*n,3*n+3,3*n+2);
+    const geo=new T.BufferGeometry(), place=new T.Float32BufferAttribute(at,3), paint=new T.Float32BufferAttribute(color,4);
+    geo.setAttribute('position',place); geo.setAttribute('color',paint); geo.setIndex(index);
+    const o=flat(geo,'#fff',1);
+    o.material.vertexColors=true; o.material.side=T.DoubleSide; o.frustumCulled=false;
+    o.userData.set=(length,strength)=>{
+      o.userData.sweep=length;
+      far.forEach((ahead,i)=>place.setZ(i,at[i*3+2]+(ahead?length:0)));
+      for(let i=0;i<n;i++) paint.setW(i,strength);
+      place.needsUpdate=paint.needsUpdate=true;
+    };
+    return o;
+  }
   // One merged mesh per target. The field only shows the next cut.
   const wheat=join(Array.from({length:7},(_,i)=>{
     const x=(i-3)*.28;
@@ -1942,7 +1969,7 @@ window.THREE_LIB.then(T => {
     groupedCasters:villagers.filter(f=>f.visible && f.compact).flatMap(f=>
       Object.values(f.userData.joints).flatMap(j=>j.children.filter(m=>m.material===solid).map(m=>m.castShadow))),
     darts:shards.filter(o=>o.visible).map(o=>[o.position.x,o.position.z,o.rotation.y]),
-    edged:lanes.filter(o=>o.visible && o.userData.edge?.visible).length,
+    leaps:leaps.filter(o=>o.visible).length,
     shadowCount,heading:hero.rotation.y,x:hero.position.x,run:hero.motion?.speed,arrow:arrows[0].position.x,
     chimneys:smoke.count/6,plume:smoke.instanceMatrix.array[13],
     contacts:[...beasts].filter(([,b])=>b.userData.contact).map(([id])=>id),
@@ -2036,30 +2063,37 @@ window.THREE_LIB.then(T => {
   }
   G3D.info = () => ({ pr, shadows: rd.shadowMap.enabled, calls: rd.info.render.calls, tris: rd.info.render.triangles, tier: gfx && gfx.tier() });
   // Keep the fight framing through short gaps, independently of dialogue zoom.
+  // One slow move out as a fight begins, one back when it has been quiet for a while.
+  const OUT=.6, QUIET=8, BACK=1.5;
   let clearFor=0, widening=0, fromScale=1;
-  function fightScale(close,trigger,urgent,reset,known,dt) {
+  function fightScale(close,trigger,reset,known,dt) {
     const near=1/1.4;
-    if(!close || reset || urgent) {
-      clearFor=close && !trigger && known?5.8:0;
+    if(!close || reset) {
+      clearFor=close && !trigger && known?QUIET+BACK:0;
       widening=0;
       return clearFor?near:1;
     }
-    if(trigger && !widening && aim.scale<1) {
-      fromScale=aim.scale;
-      widening=.3;
-    }
-    if(!known && !trigger && !widening) {
-      if(aim.scale>near) { fromScale=aim.scale; widening=.3; }
-      else return near;
-    }
-    clearFor=trigger || !known?0:Math.min(5.8,clearFor+dt);
+    if(!widening && (trigger?aim.scale<1:!known && aim.scale>near)) { fromScale=aim.scale; widening=OUT; }
+    if(!known && !trigger && !widening) return near;
+    clearFor=trigger || !known?0:Math.min(QUIET+BACK,clearFor+dt);
     if(widening>0) {
       widening=Math.max(0,widening-dt);
-      if(widening>0) return 1-(1-fromScale)*(widening/.3)**2;
+      if(widening>0) return Math.max(trigger?needed():0,1-(1-fromScale)*(widening/OUT)**2);
     }
     if(!known && !trigger) return aim.scale;
-    const t=clamp((clearFor-5)/.8,0,1);
+    const t=clamp((clearFor-QUIET)/BACK,0,1);
     return 1-(1-near)*t*t*(3-2*t);
+  }
+  // How wide the view must be at once for an attack under way to be inside it.
+  function needed() {
+    let scale=aim.scale;
+    const h=viewGame.heroes[0],top=FightFrame.top(),low=FightFrame.bottom(),x0=vw/2,y0=vh/2;
+    for(const [x,y,z,calm] of FightFrame.watched(viewGame,h)) {
+      // One that only runs closer may still be a moment outside, from further than a leap.
+      const p=(!calm || Math.hypot(x-h.x,z-h.z)<9) && G3D.project(x,y,z);
+      if(p) scale=Math.max(scale,aim.scale*1.04*Math.max(Math.abs(p[0]-x0)/(x0-14),(p[1]-y0)/(low-y0-14),(y0-p[1])/(y0-top-14)));
+    }
+    return Math.min(1,scale);
   }
   G3D.draw = (g, dt, now, h=g.heroes[0], shots=g.shots) => {
     const interrupted=now-lastT>800 && dt<.8;
@@ -2081,7 +2115,6 @@ window.THREE_LIB.then(T => {
     // Let the view widen on approach, before a long throw or charge starts.
     const close=g.chapter===1 && g.area==='maa';
     let ranged=close && g.shots.some(s=>!s.mine);
-    let snap=ranged;
     let leadX=0,leadZ=0;
     if(close) for(const f of g.foes) {
       if(f.kind==='susi' && f.awake && f.hp>0 && Math.hypot(f.x-h.x,f.z-h.z)<12) {
@@ -2098,10 +2131,9 @@ window.THREE_LIB.then(T => {
       const distance=Math.hypot(f.x-h.x,f.z-h.z);
       if(distance>=(boss?20:14)) continue;
       ranged=true;
-      if(f.st==='wind' || distance<9) snap=true;
     }
     const known=!interrupted && !document.hidden && $('network').hidden && !g.down && typeof h.path.danger==='boolean';
-    aim.scale=fightScale(close,ranged,snap,resetForest || aim.area!==g.area || !aim.scale,known,dt);
+    aim.scale=fightScale(close,ranged,resetForest || aim.area!==g.area || !aim.scale,known,dt);
     const half = Math.tan(cam.fov * Math.PI / 360), usual = Math.max(20, Math.min(30, 12.5 / (2 * half * cam.aspect))), dist = aim.scale * FightFrame.wide * usual;
     // The wider view sees through the same mist.
     scene.fog.near=34+usual*(FightFrame.wide-1); scene.fog.far=scene.fog.near+28;
@@ -2238,7 +2270,7 @@ window.THREE_LIB.then(T => {
       o.visible=!!l;
       if(l) o.position.set(l.x,.055,l.z);
     });
-    [marks, discs, fills, lanes].forEach(p => p.forEach(o => { o.visible = false; }));
+    [marks, discs, fills, lanes, leaps].forEach(p => p.forEach(o => { o.visible = false; }));
     for(const o of [...discs,...fills]) o.material.opacity=.35;
     for(const o of supplies) o.visible=false;
     threshold.visible=false;
@@ -2270,7 +2302,7 @@ window.THREE_LIB.then(T => {
       }
     }
     ends[0].visible=ends[1].visible=charging.visible=danger.visible=blade.visible=false;
-    let di = 0, li = 0;
+    let di = 0, li = 0, wi = 0;
     for (const f of g.foes) {
       if(f.kind==='hirvi' && (f.st==='wind' || f.st==='act') && f.move==='charge' && f.t>0) {
         const length=elkPath(g,f).length;
@@ -2282,6 +2314,16 @@ window.THREE_LIB.then(T => {
           o.rotation.y=Math.atan2(f.dx,f.dz);
           o.material.opacity=FightFrame.strength(f,f.st==='act'?.32:.27+.22*(1-f.t/f.t0));
         }
+        continue;
+      }
+      if(f.kind==='susi' && f.hp>0 && (f.st==='wind' || f.st==='act')) {
+        if(wi===leaps.length) leaps.push(...pool(1,leapMark));
+        const o=leaps[wi++], end=f.end||leapEnd(g,f), wind=f.st==='wind'?clamp(1-f.t/f.t0,0,1):1;
+        o.visible=true;
+        o.position.set(f.x,.08,f.z);
+        o.rotation.y=Math.atan2(f.dx,f.dz);
+        // From the body as it is drawn to where the leap ends in the world.
+        o.userData.set(Math.max(0,(end.x-f.x)*f.dx+(end.z-f.z)*f.dz),FightFrame.strength(f,.18+.3*wind));
         continue;
       }
       if (f.st !== 'wind') continue;
@@ -2365,11 +2407,7 @@ window.THREE_LIB.then(T => {
       const w = clamp(1 - f.t / f.t0, 0, 1), r = f.kind==='velka'?14:(KIND[f.kind].ai||f.kind) === 'kanto' ? SLAM : f.move === 'stomp' && KIND[f.kind].boss ? STOMP : 0;
       if (r && di < 4) { discs[di].visible = fills[di].visible = true; discs[di].position.set(f.x, 0.08, f.z); fills[di].position.set(f.x, 0.09, f.z); discs[di].scale.setScalar(r); discs[di].material.opacity=fills[di].material.opacity=FightFrame.strength(f,.35); fills[di++].scale.setScalar(Math.max(0.01, r * w)); }
       else if ((KIND[f.kind].ai||f.kind) !== 'halla' && li < 4) { const o = lanes[li++], big = KIND[f.kind].boss; o.visible = true;
-        if(f.kind==='susi' && g.chapter===1) {
-          o.userData.edge??=edge(o,wolfEdge,'#ffcb83');
-          o.userData.edge.visible=true;
-        } else if(o.userData.edge) o.userData.edge.visible=false;
-        o.position.set(f.x, 0.08, f.z); o.rotation.y = Math.atan2(f.dx, f.dz); o.scale.set(big ? 2.8 : f.kind==='susi'?2.2:1.1, 1, big ? 26 : f.kind==='susi'?Math.min(11*leapTime(f),foeLane(g,f,f.dx,f.dz,11*leapTime(f)).stop):3.8); o.material.opacity = FightFrame.strength(f,0.18 + 0.3 * w); }
+        o.position.set(f.x, 0.08, f.z); o.rotation.y = Math.atan2(f.dx, f.dz); o.scale.set(big ? 2.8 : 1.1, 1, big ? 26 : 3.8); o.material.opacity = FightFrame.strength(f,0.18 + 0.3 * w); }
     }
     let ai=0,ri=0;
     for(const pool of [arrows,runes]) for(const o of pool) o.visible=false;
@@ -2419,7 +2457,7 @@ window.THREE_LIB.then(T => {
     scene.matrixWorldAutoUpdate=false;
     for(const child of scene.children) if(child.visible) child.updateMatrixWorld();
     shadowCount=shadows(!rd.shadowMap.enabled,hero,friends,villagers,helpers,beasts);
-    winter.frame(g,cam,h,chunks,dt,hero,friends,beasts,[...discs,...lanes,charging,...ends],resetForest);
+    winter.frame(g,cam,h,chunks,dt,hero,friends,beasts,[...discs,...lanes,...leaps,charging,...ends],resetForest);
     wildlife.frame(g,h,chunks,dt,mode==='play' && !stage,(x,y,z,pad)=>{
       const p=G3D.project(x,y,z); return !!p && p[0]>-pad && p[0]<W+pad && p[1]>-pad && p[1]<H+pad; });
     rd.render(scene, cam);

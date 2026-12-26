@@ -137,6 +137,8 @@ const GOAL = [
   'Puhu Ilpolle pajalla',
   'Hae hankaimet Ilpolta',
 ];
+// Of the two the smith wants asked, only those who have not answered yet.
+const asking=g=>g.q===Q.KYSY && g.met?.length?'Kysy sepästä: '+['martta','onni'].filter(id=>!g.met.includes(id)).map(id=>NAMES[id]).join(' ja '):undefined;
 const NAMES = { meri:'Meri', aune:'Aune', vilja:'Vilja', salli:'Salli', louhi:'Louhi', tytti:'Tuonen tytti', vipunen:'Antero Vipunen', sina: 'Sinä', lyyli: 'Lyyli', martta: 'Martta', onni: 'Onni', ilpo: 'Seppä Ilpo', kivi: 'Riimukivi', '': '' };
 const INTRO = [
   'Yöllä jää lauloi. Aamulla yksi kyläläinen oli poissa. Vain sinä huomasit.',
@@ -263,4 +265,4 @@ const ERRANDS = [
       targets:[{area:'metsa',x:10.5,z:30.5,label:'Seuraa jälkiä metsän reunalle'},{area:'kyla',x:5.5,z:6.2,label:'Seuraa jälkiä pajalle'}],
       enemy:'halla',name:'Lyylin kylmät jäljet',story:'Jäässä näkyy paljaita jalanjälkiä. Kuka pakeni hallaa?',task:'Kukista kaksi hallaa',end:'Jäljet ovat sinun kokoisesi.',reward:'Huurreviitta'}
   ];
-if (typeof window==='undefined') Object.assign(globalThis,{KIND,LETTER,ERRANDS,talk,GOAL,NAMES});
+if (typeof window==='undefined') Object.assign(globalThis,{KIND,LETTER,ERRANDS,talk,GOAL,NAMES,asking});
