@@ -64,14 +64,17 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
   let foot, walked=0, side=1;
   function footprints(g,h,dt,reset) {
     const place=Land.here(g)+g.generation, dx=foot?h.x-foot.x:0, dz=foot?h.z-foot.z:0, d=Math.hypot(dx,dz);
-    // A fall, a new area or a jump to somewhere else leaves no steps behind.
-    if(reset || !foot || foot.place!==place || d>2 || h.hp<=0 || g.down || !$('network').hidden) {
+    // A fall, a new area or a jump to somewhere else leaves no steps behind. Danger ends them
+    // too: nothing is added to a fight's picture, and an old trail does not jump back after it.
+    if(reset || !foot || foot.place!==place || d>2 || h.hp<=0 || g.down || !$('network').hidden ||
+       Satchel.danger(h) || h.path.danger) {
       steps.length=walked=0;
     } else if((walked+=d)>=.72) {
       walked%=.72;
       side=-side;
-      const x=h.x+dz/d*side*.15, z=h.z-dx/d*side*.15, cx=Math.floor(x/CELL), cz=Math.floor(z/CELL);
-      const snow='.,'.includes(Land.tile(cx,cz)) && ['kyla','metsa','korpi'].includes(Land.region(cx,cz)) &&
+      const x=h.x+dz/d*side*.15, z=h.z-dx/d*side*.15, cx=Math.floor(x/CELL), cz=Math.floor(z/CELL), l=Land.tile(cx,cz);
+      // An enemy's home square is snow like any other.
+      const snow=('.,'.includes(l) || LETTER[l]) && ['kyla','metsa','korpi'].includes(Land.region(cx,cz)) &&
         !ElkTrail.crust(x,z);
       if(snow && !(h.dodge>0)) steps.push({x,z,a:Math.atan2(dx,dz),age:0});
       if(steps.length>STEPS) steps.shift();
@@ -79,8 +82,7 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
     foot={x:h.x,z:h.z,place};
     for(const p of steps) p.age+=dt;
     while(steps[0]?.age>=STEP_LIFE) steps.shift();
-    // Nothing is added to the picture while something threatens the hero.
-    boots.visible=steps.length>0 && !Satchel.danger(h) && !h.path.danger;
+    boots.visible=steps.length>0;
     if(!boots.visible) return;
     boots.count=steps.length;
     steps.forEach(({x,z,a,age},i)=>{

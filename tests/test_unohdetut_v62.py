@@ -5679,8 +5679,8 @@ def test_v54_first_danger_stands_out(page):
       check('wolf first',[-1,1,-1]);
       if(FightFrame.strength(by(20),.3)<.42 || Math.abs(FightFrame.strength(by(7),.3)-.18)>.001) throw Error('strength');
       const m=marks();
-      // Since v61 a charging elk in sight has its lane and no arrow.
-      if(m.length!==2 || m.filter(a=>!a.later).length!==1) throw Error('markers '+JSON.stringify(m));
+      // Since v62 an attacker in clear sight has its lane and no arrow.
+      if(m.length) throw Error('markers '+JSON.stringify(m));
       // The tree target and the dodge arrows are as quiet as their charge is.
       const cues=()=>{
         const got={},fillText=cx.fillText,stroke=cx.stroke;
@@ -5709,7 +5709,7 @@ def test_v54_first_danger_stands_out(page):
       fresh(-3,-5,elk,[wolf(3,-3,.2),wolf(4,2,.7)]); view(60);
       // The first one gives up: the next takes its place at once.
       by(20).st='rest'; view(); check('next',[-1,0,1]);
-      if(marks().length!==1) throw Error('lost marker');
+      if(marks().length) throw Error('marker in clear sight');
       fresh(-3,-5,{...elk,t:.1},[wolf(3,-3,.7),wolf(4,2,.8)]); view(60);
       check('elk first',[1,-1,-1]);
       // Equal moments are equally strong, and one danger alone looks as before.
@@ -6985,7 +6985,8 @@ def test_v57_a_hit_is_marked_on_the_hero_on_the_screen(site, context, delay):
 def test_v57_buttons_are_balanced_and_all_answer(page, width, height):
     fight54(page, width, height)
     got = page.evaluate("""()=>{
-      fresh(30,30); view(3); mode='play';
+      // Every picture decides what the big button does, so one is drawn whole.
+      fresh(30,30); view(3); mode='play'; hud(1/60,true);
       const all=buttons(), out={r:{},gaps:[],hits:[]};
       for(const b of all) {
         out.r[b.id]=b.r*2;
@@ -7841,8 +7842,10 @@ def test_v59_the_flash_keeps_the_elks_shape(page, width, height):
         const w=Math.round((r-l)*k),n=Math.round((d-t)*k),px=new Uint8Array(w*n*4);
         gl.readPixels(Math.round(l*k),canvas.height-Math.round(d*k),w,n,gl.RGBA,gl.UNSIGNED_BYTE,px);
         const v=[]; for(let i=0;i<px.length;i+=4) v.push(.3*px[i]+.59*px[i+1]+.11*px[i+2]);
-        const mean=v.reduce((a,b)=>a+b)/v.length; return [mean,Math.sqrt(v.reduce((a,b)=>a+(b-mean)**2,0)/v.length)]; };
-      const calm=read(), f=game.foes[0]; G3D.fx(['hit',f.x,f.z,20,0,{id:'q',life:f.life}]); const flash=read();
+        return v; };
+      // Only what the flash lights is the elk; the snow and the shadow beside it are not its shape.
+      const spread=v=>{ const mean=v.reduce((a,b)=>a+b)/v.length; return [mean,Math.sqrt(v.reduce((a,b)=>a+(b-mean)**2,0)/v.length)]; };
+      const dull=read(), f=game.foes[0]; G3D.fx(['hit',f.x,f.z,20,0,{id:'q',life:f.life}]); const bright=read(), own=v=>v.filter((_,i)=>Math.abs(bright[i]-dull[i])>12), calm=spread(own(dull)), flash=spread(own(bright));
       return {calm,flash,lit:G3D.motion().lit.length}; }""")
     assert got["lit"] == 1 and got["flash"][0] > got["calm"][0] + 2, got
     assert got["flash"][1] > .75 * got["calm"][1], got
@@ -8100,7 +8103,7 @@ def test_v59_the_next_task_is_told_once(page, where):
 
 @SIZES59
 def test_v59_burnt_brushwood_does_not_stand_round_the_hero(page, width, height):
-    """G2: from the first picture on which the way is open nothing upright is left to walk through."""
+    """G2, and E7 of v62: it sinks and never rises, and nothing is left upright when he could be there."""
     page.set_viewport_size({"width": width, "height": height})
     start(page)
     page.evaluate(SETUP55)
@@ -8113,7 +8116,7 @@ def test_v59_burnt_brushwood_does_not_stand_round_the_hero(page, width, height):
       const before=twigs(); at(true,[['burn',(pass.x+1)*CELL,mid(pass.z)]]); G3D.fx(['burn',(pass.x+1)*CELL,mid(pass.z)]);
       const rows=[]; for(let i=0;i<30;i++) { run(1,1/60); rows.push(+twigs().toFixed(2)); } return {before,rows}; }""")
     assert got["before"] > .9, got
-    assert max(got["rows"]) <= .35, got
+    assert all(b <= a for a, b in zip(got["rows"], got["rows"][1:])) and max(got["rows"][21:]) <= .35, got
     assert max(got["rows"][27:]) <= .02, got  # all of it has sunk before he can walk there
 
 

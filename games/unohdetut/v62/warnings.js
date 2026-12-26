@@ -144,7 +144,7 @@ const FightView=(()=>{
     if(world!==key) { reset(); world=key; }
     const foot=G3D.project(h.x,0,h.z);
     const marks=[];
-    let dodge=false;
+    let dodge=false, busy=false; // Busy: somebody is attacking, so small notices wait.
     if(game.down || document.hidden || !$('network').hidden) {
       reset();
       return {marks,dodge};
@@ -160,6 +160,7 @@ const FightView=(()=>{
       if(game.chapter!==1) break;
       if(!(f.st==='wind' || f.st==='act') || !f.awake || f.hp<=0 ||
          !Land.permits(game,f) || Math.hypot(f.x-h.x,f.z-h.z)>KIND[f.kind].see) continue;
+      busy=true;
       if(f.st==='wind' && f.kind!=='hirvi' && f.t<=.48) dodge=true;
       // Its sign is at the picture's edge. The dodge button lights up for it all the same.
       if(throwers.some(o=>o.life!=null && o.life===f.life)) continue;
@@ -238,7 +239,7 @@ const FightView=(()=>{
     const fits=now && met(elk) && !dodge && !shotDue(h) && WorldLink.elkHit(elk,going===now);
     const strike=!!fits && (going===now || valid===now);
     valid=fits?now:null; going=strike?now:null;
-    return {marks,dodge,strike,icon};
+    return {marks,dodge,strike,icon,busy};
   }
     // The elk's strip waits until this elk has really been in the picture.
   const met=f=>f.kind!=='hirvi' || sighted!==undefined && sighted===f.life;

@@ -180,8 +180,18 @@ def test_b5_own_steps_fade_and_stay_out_of_fights(play):
     w = got["walked"]
     assert got["still"] == 0 and 4 <= len(w) <= 6
     assert all((a["x"] - b["x"]) != 0 for a, b in zip(w, w[1:]))  # left, right, left
-    assert got["fight"] == 0 and got["after"] == len(w)
+    assert got["fight"] == 0 and got["after"] == 0  # an old trail does not jump back
     assert got["count"] <= 24 and got["old"] == 0 and got["jump"] == 0
+
+
+def test_b5_no_gap_where_an_enemy_lives(play):
+    """The square an enemy is placed on is snow too: the hero's trail goes on across it."""
+    got = play.evaluate("""()=>{
+      const h=game.heroes[0]; view(21,-16); const x=h.x,z=h.z;
+      for(let i=0;i<120;i++) { h.x=x; h.z=z-i*.07; game.foes.length=0; G3D.draw(game,1/60,performance.now()); }
+      return {home:Land.tile(21,-18),z:G3D.motion().winter.steps.map(s=>s.z)}; }""")
+    assert got["home"] == "k" and len(got["z"]) >= 8, got
+    assert max(a - b for a, b in zip(got["z"], got["z"][1:])) < 1, got
 
 
 def test_b5_no_steps_on_water_ice_or_rock(play):
@@ -195,7 +205,7 @@ def test_b5_no_steps_on_water_ice_or_rock(play):
         }
         for(const s of G3D.motion().winter.steps) {
           n++; const l=Land.tile(Math.floor(s.x/CELL),Math.floor(s.z/CELL));
-          if(!'.,'.includes(l) || ElkTrail.crust(s.x,s.z)) bad.push([s.x,s.z,l]);
+          if(!('.,'.includes(l) || LETTER[l]) || ElkTrail.crust(s.x,s.z)) bad.push([s.x,s.z,l]);
         }
       }
       return {n,bad}; }""")

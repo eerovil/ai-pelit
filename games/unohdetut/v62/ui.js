@@ -877,7 +877,7 @@ function hud(dt,refresh=false) {
     cx.fillStyle='#ff4933'; cx.fill();
     cx.restore();
   }
-  if(ElkTrail.waiting && !warnings.icon && !warnings.marks.length) fireComing(ElkTrail.waiting,h);
+  if(ElkTrail.waiting && !warnings.icon && !warnings.marks.length && !warnings.busy) fireComing(ElkTrail.waiting,h);
   const highBar = !LAND && boss?.kind === 'louhi';
   // The elk's ground cues never wait for its strip.
   const lesson=boss?.kind==='hirvi' && !game.down && elkLesson(boss,h);
@@ -903,7 +903,7 @@ function hud(dt,refresh=false) {
     spots.push({x:strip.x+strip.w/2,y:strip.y+22,w:strip.w/2+6,h:23});
   }
   const row=SAFE.l+75+(W-SAFE.l-SAFE.r-84)/2, taken=!$('tasks').classList.contains('slim');
-  if(note && msgT<=0 && !boss && !taken && !Satchel.busy && $('hint').hidden && !warnings.icon && !warnings.marks.length) {
+  if(note && msgT<=0 && !boss && !taken && !Satchel.busy && $('hint').hidden && !warnings.icon && !warnings.marks.length && !warnings.busy) {
     if((note.t-=dt)<=0) note=null;
     else { cx.globalAlpha=Math.min(1,note.t*2); text(note.s,LAND?W/2:row,SAFE.t+(LAND?24:80),15,'#ffe9a8','center'); cx.globalAlpha=1; }
   }
