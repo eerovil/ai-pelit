@@ -7151,6 +7151,7 @@ def first_steps(site, context, size, delay=200):
     p = open_game(site, context, size=size, simulate=False)
     delayed_world(p, delay)
     p.click('#go')
+    p.wait_for_function('!!window.player')
     p.evaluate("""()=>{ window.step=(n=1,inp={})=>{ for(let i=0;i<n;i++) { network(); if(WorldLink.ready) WorldLink.tick(inp,1/60);
       IlpoScene.frame(1/60); G3D.draw(game,1/60,performance.now()); hud(1/60,true); } };
       window.words58=()=>{ const out=[],f=cx.fillText; cx.fillText=function(t,...a){out.push(String(t));return f.call(this,t,...a)}; hud(1/60,true); cx.fillText=f; return out; }; }""")
@@ -7215,6 +7216,7 @@ def test_v58_no_buttons_between_ilpo_and_the_night(site, context, delay):
     p = open_game(site, context, save(q=7, rest={"area":"kyla","x":26,"z":28}), simulate=False)
     delayed_world(p, delay or 50)
     p.click('#go')
+    p.wait_for_function('!!window.player')
     got = p.evaluate("""lost=>{
       const step=(n=1)=>{ for(let i=0;i<n;i++) { network(); if(WorldLink.ready) WorldLink.tick({},1/60); IlpoScene.frame(1/60); G3D.draw(game,1/60,performance.now()); hud(1/60,true); } };
       for(let i=0;i<200 && !WorldLink.ready;i++) step();
@@ -7297,3 +7299,45 @@ def test_v58_melted_brush_leaves_no_strip(page):
       if(!n) throw Error('no crust'); return worst;
     }""")
     assert worst < .09, worst
+
+
+def test_v58_a_talk_stays_whole_when_the_phone_turns_or_the_words_give_way(page):
+    start(page)
+    page.evaluate(SETUP55)
+    page.evaluate(STAGE58)
+    page.evaluate("()=>{ put(12.2*CELL,6.4*CELL+1.6,{step:Q.HERAA}); run(6); startTalk('martta'); run(20); }")
+    for size in [(740,360),(360,640),(360,740)]:
+        page.set_viewport_size({"width": size[0], "height": size[1]})
+        page.wait_for_function("w=>innerWidth===w && W===w", arg=size[0])
+        assert page.evaluate("""()=>{ run(3); const top=$('speech').getBoundingClientRect().top;
+          return mode==='talk' && [hero58,Stage.cast.actor].every(o=>{const p=spot58(o); return p.top[1]>0 && p.foot[1]<top && p.foot[0]>10 && p.foot[0]<W-10;}); }"""), size
+    # A choice in place of the words: no line, so nobody gestures and nothing breaks.
+    page.evaluate("""()=>{ $('speech').hidden=true; const range=[9,-9];
+      for(let i=0;i<30;i++) { run(1); if(Stage.pair) throw Error('speaks'); for(const v of arms58(Stage.cast.actor)) { range[0]=Math.min(range[0],v); range[1]=Math.max(range[1],v); } }
+      if(range[1]-range[0]>.4) throw Error('gesture '+range); }""")
+    assert not page.errors
+
+
+def test_v58_the_stage_sends_nothing_and_moves_nobody(site, context):
+    seen = []
+    for staged in (True, False):
+        own = context.browser.new_context()
+        p = open_game(site, own, save(q=7, rest={"area":"kyla","x":26,"z":28}), simulate=False)
+        delayed_world(p, 80)
+        p.click('#go')
+        p.wait_for_function('!!window.player')
+        seen.append(p.evaluate("""staged=>{
+          let shown=0; const frame=Stage.frame; Stage.frame=(...a)=>{ const s=staged?frame(...a):null; if(s?.actor) shown++; return s; };
+          const step=(n=1)=>{ for(let i=0;i<n;i++) { network(); if(WorldLink.ready) WorldLink.tick({},1/60); IlpoScene.frame(1/60); G3D.draw(game,1/60,performance.now()); hud(1/60,true); } };
+          for(let i=0;i<200 && !WorldLink.ready;i++) step();
+          Object.assign(player.h,{x:6.6*CELL,z:6.5*CELL+1.6}); step(150);
+          const sent=[],send=ws.send; ws.send=function(t){ const m=JSON.parse(t); delete m.key; sent.push(m); return send.call(this,t); };
+          startTalk('ilpo'); step(80);
+          while(mode==='talk') { lineT=-1e4; $('talk').dispatchEvent(new PointerEvent('pointerup')); if(mode==='talk') step(20); }
+          step(120); const {x,z,a}=player.h;
+          return [shown>50,JSON.stringify(sent),JSON.stringify([x,z,a]),JSON.stringify([game.heroes[0].x,game.heroes[0].z])];
+        }""", staged))
+        assert not p.errors
+        own.close()
+    assert [s[0] for s in seen] == [True, False]
+    assert seen[0][1:] == seen[1][1:]
