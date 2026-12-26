@@ -180,6 +180,18 @@ function leapEnd(g,f) {
 const busy = (g,f) => g.foes.filter(o => (g.area!=='maa' || Math.hypot(o.x-f.x,o.z-f.z)<20) && (KIND[o.kind].ai||o.kind) === 'susi' && (o.st === 'wind' || o.st === 'act')).length;
 // Only heroes present for the warning can be hit. Keep references off the wire.
 const warned=new WeakMap();
+// Which way a wolf circles so that the pack comes from different sides: away from the nearest other
+// wolf as the hero sees them, 0 when they are apart. Only chapter one's, and only between attacks.
+function apart(g,f,h) {
+  if(f.kind!=='susi' || (f.chapter||1)!==1) return 0;
+  let turn=0,near=.9;
+  for(const o of g.foes) {
+    if(o===f || o.hp<=0 || !o.awake || o.kind!=='susi' || Math.hypot(o.x-h.x,o.z-h.z)>7) continue;
+    const a=Math.atan2(f.x-h.x,f.z-h.z)-Math.atan2(o.x-h.x,o.z-h.z), b=Math.atan2(Math.sin(a),Math.cos(a));
+    if(Math.abs(b)<near) { near=Math.abs(b); turn=b<0 || !b && g.foes.indexOf(f)<g.foes.indexOf(o)?-1:1; }
+  }
+  return turn;
+}
 const FOE = {
   // Runs up, crouches, leaps. At most two leap at a time; the others circle.
   susi(g, f, h, d, ux, uz, dt, k) {
@@ -193,7 +205,12 @@ const FOE = {
         }
         wind(f,f.kind==='susi'?.9:.5,ux,uz); return;
       }
-      if (d > 2.4) go(g, f, ux, uz, k.v, dt);
+      // Only close by (#1026): from farther out it came round in front of a running hero and bit more often.
+      const turn=d<3.4?apart(g,f,h):0;
+      if(turn) {
+        const on=d>2.4?1:0, v=k.v*dt/Math.hypot(1,on);
+        walk(g,f,(-uz*turn+ux*on)*v,(ux*turn+uz*on)*v,k.r*.8); f.a=Math.atan2(ux,uz);
+      } else if (d > 2.4) go(g, f, ux, uz, k.v, dt);
       else { const s = f.x0 > f.z0 ? 1 : -1; walk(g, f, -uz * s * 2 * dt, ux * s * 2 * dt, k.r * 0.8); f.a = Math.atan2(ux, uz); }
     } else if (f.st === 'wind') { if (f.t <= 0) { f.st = 'act'; f.t += f.kind==='susi'?leapTime(f):.3; } }
     else {

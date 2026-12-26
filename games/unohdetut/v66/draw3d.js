@@ -1441,19 +1441,22 @@ window.THREE_LIB.then(T => {
       const front=i<n/2,w=Math.PI*(front?i/(n/2-1)-.5:(i-n/2)/(n/2-1)+.5);
       put(r*Math.sin(w),r*Math.cos(w),front,c,a);
     } };
-    round(1.1,red,0); round(1.1,pale,.85); round(1.035,pale,.85);
+    // The last shape is the part up to the first one it would bite, drawn over the whole strip.
+    round(1.1,red,0); round(1.1,pale,.85); round(1.035,pale,.85); round(1.1,red,0);
     for(let i=1;i<n-1;i++) index.push(0,i,i+1);
+    for(let i=1;i<n-1;i++) index.push(3*n,3*n+i,3*n+i+1);
     for(let i=0;i<n;i++) { const j=(i+1)%n; index.push(n+i,n+j,2*n+i,n+j,2*n+j,2*n+i); }
     put(0,.86,true,pale,.8); put(-.7,.1,true,pale,.8); put(0,.36,true,pale,.8); put(.7,.1,true,pale,.8);
-    index.push(3*n,3*n+2,3*n+1,3*n,3*n+3,3*n+2);
+    index.push(4*n,4*n+2,4*n+1,4*n,4*n+3,4*n+2);
     const geo=new T.BufferGeometry(), place=new T.Float32BufferAttribute(at,3), paint=new T.Float32BufferAttribute(color,4);
     geo.setAttribute('position',place); geo.setAttribute('color',paint); geo.setIndex(index);
     const o=flat(geo,'#fff',1);
     o.material.vertexColors=true; o.material.side=T.DoubleSide; o.frustumCulled=false;
-    o.userData.set=(length,strength)=>{
+    o.userData.set=(length,strength,bite=length)=>{
       o.userData.sweep=length;
-      far.forEach((ahead,i)=>place.setZ(i,at[i*3+2]+(ahead?length:0)));
-      for(let i=0;i<n;i++) paint.setW(i,strength);
+      const near=bite<length-.05, past=near?.55*strength:strength;
+      far.forEach((ahead,i)=>place.setZ(i,at[i*3+2]+(ahead?i>=3*n?bite:length:0)));
+      for(let i=0;i<n;i++) { paint.setW(i,past); paint.setW(3*n+i,near?(strength-past)/(1-past):0); }
       place.needsUpdate=paint.needsUpdate=true;
     };
     return o;
@@ -2391,7 +2394,10 @@ window.THREE_LIB.then(T => {
         o.position.set(f.x,.08,f.z);
         o.rotation.y=Math.atan2(f.dx,f.dz);
         // From the body as it is drawn to where the leap ends in the world.
-        o.userData.set(Math.max(0,(end.x-f.x)*f.dx+(end.z-f.z)*f.dz),FightFrame.strength(f,.18+.3*wind));
+        const length=Math.max(0,(end.x-f.x)*f.dx+(end.z-f.z)*f.dz);
+        // It stops at the first body it meets, so the ground behind that one is marked more lightly.
+        const bite=Math.min(length,...[h,...g.others||[]].filter(o=>o.hp>0).map(o=>contactAt(o.x-f.x,o.z-f.z,f.dx,f.dz,1.1)));
+        o.userData.set(length,FightFrame.strength(f,.18+.3*wind),bite);
         continue;
       }
       if (f.st !== 'wind') continue;
