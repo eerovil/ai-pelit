@@ -164,15 +164,72 @@ def test_p6_hiding_turning_or_a_lost_picture_starts_the_sample_again(phone):
 
 # ---- P: nothing changes it during play, and a slow visit is lighter next time ----
 
-def test_p7_ten_minutes_of_slow_play_leave_the_picture_alone(phone):
+# The game's own frame loop on a clock of its own: play(name, seconds, each) runs it with gaps of a fast, a capped
+# and a slow phone in turn, and everything the picture was in that part ends up in SEEN. One picture in six is drawn.
+VISIT = """()=>{
+  let now=performance.now()+1e4, i=0, drawn=0; performance.now=()=>now;
+  window.requestAnimationFrame=()=>0;
+  const draw=G3D.draw, look=G3D.look;
+  G3D.draw=(...a)=>{ if(drawn++%6===0) return draw(...a); };
+  window.LOOKS=0; G3D.look=(...a)=>{ LOOKS++; return look(...a); };
+  window.SEEN={}; window.WAS={};
+  window.play=(name,seconds,each=()=>{})=>{
+    const seen=new Set(SEEN[name]), was=WAS[name]??={seconds:0,modes:{},foes:{},areas:{}};
+    for(const end=now+seconds*1000;now<end;i++) {
+      // Four seconds of each kind of phone, then four with all of them mixed.
+      const gaps=[16,33,100], k=Math.floor(now/4000)%4, gap=gaps[k<3?k:i%3];
+      now+=gap; was.seconds+=gap/1000;
+      player.h.hp=player.h.hpMax??player.h.hp; each(); frame(now);
+      was.modes[mode]=1; was.areas[Land.here(game)]=1; for(const f of game.foes) if(f.awake) was.foes[f.kind]=(was.foes[f.kind]||0)+1;
+      const l=G3D.info(); seen.add(JSON.stringify([Picture.level,l.pr,l.shadows,l.tier]));
+    }
+    SEEN[name]=[...seen];
+  };
+  window.stand=(x,z)=>Object.assign(player.h,{x,z});
+  window.fire=(area,x,z)=>Land.fires(player.g,{x:mid(x),z:mid(z)}).find(f=>f[2]===area);
+}"""
+
+
+def test_p7_ten_minutes_of_play_leave_the_picture_alone(phone):
     p = phone(kept='{"v":63,"n":0}')
-    found(p)
+    first = found(p)
     start(p)
-    got = p.evaluate("""()=>{ window.HOLD=true; const seen=new Set(); let t=performance.now()+1e5;
-      const look=()=>seen.add(JSON.stringify([Picture.level,G3D.info().pr,G3D.info().shadows,G3D.info().tier]));
-      for(let i=0;i<6000;i++) { t+=100; Picture.turn(); if(i%10===0) { G3D.draw(game,.1,t); look(); } Picture.played(t,true); }
-      return [[...seen],Picture.slow]; }""")
-    assert got[0] == [json.dumps([0, 1, True, 0]).replace(" ", "")] and got[1][0] > 500, got
+    p.evaluate(VISIT)
+    p.evaluate("""()=>{
+      const maa=sim.places.maa, calm=()=>{ maa.foes.length=maa.shots.length=0; };
+      const wolf=()=>{ if(!maa.foes.some(f=>f.kind==='susi' && f.hp>0)) maa.foes.push(Object.assign(newFoe('susi',player.h.x+3,player.h.z),{awake:true})); };
+      const [vx,vz]=fire('kyla',8,7), [wx,wz]=fire('metsa',20,-10), martta=SPOTS.find(s=>s.id==='martta');
+      stand(mid(vx),mid(vz)+1.5); play('village',90,calm);
+      stand(martta.x*CELL,martta.z*CELL+1.6); play('village',4,calm);
+      startTalk('martta'); play('talk',90,calm);
+      $('talk').hidden=true; mode='play'; talkTo=null;
+      stand(mid(wx),mid(wz)+1.5); play('wolf',150,wolf);
+      // A hero the elk fells wakes by a fire, and goes back.
+      const back=()=>{ if(!player.g.down && Math.hypot(player.h.x-mid(8),player.h.z-mid(-65))>12) stand(mid(8),mid(-65)); };
+      calm(); play('elk',150,back);
+      stand(mid(wx),mid(wz)+1.5); play('trip',30,calm);
+      // The trip as online.js plays it: leave, wait for the world, arrive, and the village opens.
+      let waiting=true; WorldLink.age=()=>0; Object.defineProperty(WorldLink,'waiting',{configurable:true,get:()=>waiting});
+      const h=()=>game.heroes[0], unsafe=()=>h().path.danger || Satchel.danger(h()) || warningActive();
+      for(let n=0;n<400 && unsafe();n++) play('trip',.02,calm);
+      Arrival.leave(); play('trip',.2,calm);
+      WorldLink.choose('travel:'+fire('kyla',8,7).slice(2).join('/'));
+      // This synchronous world calls every answer a change of place, which would end the opening at once.
+      Arrival.cancel=()=>{}; Arrival.arrived(); waiting=false; window.OPENED=0;
+      play('trip',90,()=>{ calm(); OPENED+=Arrival.opening; });
+    }""")
+    seen, was = p.evaluate("[SEEN,WAS]")
+    # Each part was what it says.
+    assert sum(part["seconds"] for part in was.values()) >= 600, was
+    assert list(was["talk"]["modes"]) == ["talk"], was["talk"]
+    assert was["wolf"]["foes"].get("susi", 0) > 1000 and was["elk"]["foes"].get("hirvi", 0) > 1000, was["elk"]
+    assert list(was["trip"]["areas"]) == ["metsa", "kyla"] and p.evaluate("OPENED") > 1, was["trip"]
+    # One picture through all of it, the one from the menu, though a good part of the play was slow.
+    menu = json.dumps([first[0], *first[2:]]).replace(" ", "")
+    assert seen == {part: [menu] for part in ("village", "talk", "wolf", "elk", "trip")}, seen
+    assert p.evaluate("LOOKS") == 0
+    slow, windows = p.evaluate("Picture.slow")
+    assert windows > 500 and slow > windows / 5, (slow, windows)
 
 
 PLAY = "([fast,slow])=>{ let t=1e6; const go=(n,gap)=>{ for(const end=t+n*1000;t<end;t+=gap) Picture.played(t,true); }; window.HOLD=true; go(fast,20); go(slow,50); }"
