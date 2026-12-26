@@ -48,6 +48,9 @@ def open_game(site, context, width=360, height=740):
     page.set_viewport_size({"width": width, "height": height})
     page.errors = []
     page.on("pageerror", lambda e: page.errors.append(str(e)))
+    # These are phones: page.click is a mouse, for which nappaimet.js would take the pointer to look around,
+    # and a headless browser then reports one false jump of the whole click position.
+    page.add_init_script("delete Element.prototype.requestPointerLock")
     page.goto(site.url + URL)
     page.wait_for_function("typeof mode !== 'undefined' && mode === 'menu' && !!G3D.ray(10, 10)")
     return page
