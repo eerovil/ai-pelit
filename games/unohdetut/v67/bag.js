@@ -213,7 +213,7 @@ const Satchel=(()=>{
   // Another place: what still waited stays behind. What comes with the move itself is newer than the serial.
   function moved() {
     interrupt();
-    shown=level; pickup=null; rest=0; forgetNews();
+    shown=level; pickup=null; rest=0; forgetNews(true);
     const b=game.heroes[0].path;
     for(const x of [...b.bag,b.offer]) if(x && (x.new || x===b.offer) && x.id<=serial) presented.add(x.id);
   }

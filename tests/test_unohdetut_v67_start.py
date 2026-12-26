@@ -69,6 +69,25 @@ def test_the_sword_lesson_stays_up_when_the_fight_begins(site, context):
     assert not p.errors
 
 
+@pytest.mark.parametrize('up', ['Martta', 'Sait'])
+def test_the_sword_lesson_comes_along_into_the_forest(site, context, up):
+    p = first_steps(site, context, {'width': 360, 'height': 740})
+    p.evaluate(AT_SMITHY)
+    got = p.evaluate("""up=>{
+      readOut(); for(let i=0;i<600 && !(msgT>0 && msg.startsWith(up));i++) roll(1);
+      roll(20); const before=[Land.here(game),msg.slice(0,4),msgT>0]; news67.length=0;
+      const at=Land.point({area:'metsa',x:9*CELL,z:20*CELL}); Object.assign(player.h,at); Object.assign(game.heroes[0],at);
+      sim.place('maa').foes.length=0; roll(60*7);
+      return {before,here:Land.here(game),after:news67.filter(s=>s.w).map(s=>[s.w,s.n/60])};
+    }""", up)
+    print(got)
+    assert got['before'] == ['kyla', up[:4], True] and got['here'] == 'metsa', got
+    # Martta stays behind with the village; the lesson is read to its end, in one piece.
+    lesson = [s for s in got['after'] if s[0].startswith('Sait miekan!')]
+    assert len(lesson) == 1 and lesson[0][1] > 4, got
+    assert not p.errors
+
+
 def test_sideways_the_words_read_on_the_move_stay_clear_of_the_buttons(site, context):
     p = first_steps(site, context, {'width': 740, 'height': 360})
     p.evaluate(AT_SMITHY)

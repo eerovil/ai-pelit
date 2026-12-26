@@ -431,7 +431,12 @@ function holdNews() {
   }
   headline=null;
 }
-function forgetNews() { headlines=[]; headline=null; if(msgKind==='news') msgT=0; }
+// The way from the village into the forest takes nothing from the words the first fight needs.
+function forgetNews(moved=false) {
+  headlines=headlines.filter(n=>moved && n.fight);
+  if(moved && headline?.fight) return;
+  headline=null; if(msgKind==='news') msgT=0;
+}
 function warningActive() { return msgT>0 && msgKind==='pack'; }
 function hidePlace(h) { return h.path.danger!==false || Satchel.danger(h); }
 function say(t,s,kind='',lives) {
