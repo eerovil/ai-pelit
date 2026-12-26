@@ -4,7 +4,7 @@
 // a paint blaster. A hit hider becomes a seeker (Eero's choice), a miss takes 5 seconds off the clock.
 const STEP = 1 / 60;
 const EYE = 1.6, WALK = 3, RUN = 3.5, SLOW = 1.4, GRAV = 13, JUMP = 4.7, STEP_UP = 0.26;
-const STAND = { w: 0.46, d: 0.46, h: 1.72 }, STAND_HIDER = { w: STAND.w * SMALL, d: STAND.d * SMALL, h: STAND.h * SMALL };
+const STAND = { w: 0.46, d: 0.46, h: 1.72 }, STAND_HIDER = { w: POSES[0].w, d: POSES[0].d, h: STAND.h * SMALL };
 const HIDE_T = { maalaus: 60, esine: 30 }, HUNT_T = 90, HUNT_EACH = 15, HUNT_MAX = 180;
 // A hider gets points while a seeker looks towards it (#1047, Eero's wish): PTS a second at 2.5 m, more the closer it is.
 const WATCH = { wide: 0.75, far: 11, high: 1, vis: 0.12, every: 0.25 }, PTS = 10;
@@ -39,26 +39,56 @@ const byId = (w, id) => w.ks.find(k => k.id === id);
 const hiders = w => w.ks.filter(k => k.role === 'piilo');
 const quarter = yaw => Math.round(yaw / (Math.PI / 2)) & 3;
 const snapYaw = yaw => wrap(Math.round(yaw / (Math.PI / 2)) * Math.PI / 2);
-// The upright box a player takes up; a pose or a thing stands square to the house, so its box fits it.
+// The upright box a player takes up; a pose or a thing stands square to the house, so its box fits it. A hider on its feet
+// faces any way: its box is as wide as its trunk is there, so it gets right up against a wall (#1047).
 function sizeOf(k, pose = k.pose, prop = k.prop, yaw = k.yaw) {
   const s = prop ? KINDS[prop] : pose ? POSES[pose] : k.role === 'etsii' ? STAND : STAND_HIDER;
+  if (s === STAND_HIDER) { const c = Math.cos(yaw), n = Math.sin(yaw); return { w: Math.hypot(s.w * c, s.d * n), d: Math.hypot(s.d * c, s.w * n), h: s.h }; }
   return quarter(yaw) & 1 ? { w: s.d, d: s.w, h: s.h } : s;
 }
-const inside = (s, x, y, z, b) => Math.abs(x - s.x) < (s.w + b.w) / 2 - 0.004 && Math.abs(z - s.z) < (s.d + b.d) / 2 - 0.004 && s.y < y + b.h - 0.004 && s.top > y + 0.03;
+// Half of what solid s takes along `ax` beside a box b whose middle is at c on the other axis; -1 where the box goes past it.
+// A round solid is round here too, as wide all the way up as at its widest. No body fills the corners of its box, and by a ball
+// it is the narrow shins that stand: ROUND and BALL let the box that much into a round one, so that no gap is seen (#1047).
+const ROUND = 0.05, BALL = 0.03;
+function halfAt(s, ax, c, b, eps) {
+  const x = ax === 'x', box = s.shape === 'box', in_ = s.shape === 'ball' ? BALL : 0, half = (x ? s.w : s.d) / 2 - in_, across = (x ? s.d : s.w) / 2 - in_;
+  const side = (x ? b.d : b.w) / 2, off = Math.abs(c - (x ? s.z : s.x)) - side + (box ? 0 : Math.min(ROUND, side * 0.3)) + eps;
+  return off >= across ? -1 : box || off <= 0 ? half : half * Math.sqrt(1 - (off / across) ** 2);
+}
+function covers(s, x, z, b, eps = 0.004) { const h = halfAt(s, 'x', z, b, eps); return h >= 0 && Math.abs(x - s.x) < h + b.w / 2 - eps; }
+const inside = (s, x, y, z, b) => s.y < y + b.h - 0.004 && s.top > y + 0.03 && covers(s, x, z, b);
 const fits = (w, x, y, z, b) => !w.solids.some(s => inside(s, x, y, z, b));
 const onFloor = (w, k) => k.vy <= 0 && k.y <= groundAt(w, k, sizeOf(k)) + 0.01;
-function groundAt(w, k, b) { let g = 0; for (const s of w.solids) if (s.top > g && s.top <= k.y + STEP_UP && Math.abs(k.x - s.x) < (s.w + b.w) / 2 - 0.004 && Math.abs(k.z - s.z) < (s.d + b.d) / 2 - 0.004) g = s.top; return g; }
+function groundAt(w, k, b) { let g = 0; for (const s of w.solids) if (s.top > g && s.top <= k.y + STEP_UP && covers(s, k.x, k.z, b)) g = s.top; return g; }
 function slide(w, k, b, ax, by) {
   if (!by) return;
-  const o = ax === 'x' ? 'z' : 'x', half = (ax === 'x' ? b.w : b.d) / 2, other = (ax === 'x' ? b.d : b.w) / 2, dir = Math.sign(by);
+  const o = ax === 'x' ? 'z' : 'x', half = (ax === 'x' ? b.w : b.d) / 2, dir = Math.sign(by);
   let to = k[ax] + by;
   for (const s of w.solids) {
-    const sh = (ax === 'x' ? s.w : s.d) / 2, so = (ax === 'x' ? s.d : s.w) / 2;
-    if (s.top <= k.y + STEP_UP || s.y >= k.y + b.h || Math.abs(k[o] - s[o]) >= so + other - 0.002) continue;
+    if (s.top <= k.y + STEP_UP || s.y >= k.y + b.h) continue;
+    const sh = halfAt(s, ax, k[o], b, 0.002);
+    if (sh < 0) continue;
     const edge = s[ax] - dir * (sh + half);   // where our middle stops against it
     if ((k[ax] - edge) * dir <= 0.01 && (to - edge) * dir > 0) to = edge - dir * 0.001;
   }
   k[ax] = to;
+}
+// The nearest place to [x, z] where box b fits, at most 0.45 away and with nothing between: [x, z], or null. It ends up
+// touching what it had to move away from (#1047).
+function roomFor(w, x, y, z, b) {
+  for (const r of [0, 0.05, 0.1, 0.18, 0.25, 0.35, 0.45]) for (const [i, j] of r ? [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]] : [[0, 0]]) {
+    const l = Math.hypot(i, j), to = [r * i, r * j];
+    if (!fits(w, x + to[0], y, z + to[1], b) || r && rayHouse(w.solids, [x, y + 0.3, z], [i / l, 0, j / l], r * l)) continue;
+    for (const a of [0, 1]) for (let n = 0, back = to[a]; n < 8 && back; n++) { back /= 2; to[a] -= back; if (!fits(w, x + to[0], y, z + to[1], b)) to[a] += back; }
+    return [x + to[0], z + to[1]];
+  }
+  return null;
+}
+// A hider beside a wall turns: its side is wider than its chest, so the turn moves it off the wall, or is not made.
+function turn(w, k, yaw) {
+  const b = sizeOf(k, 0, null, yaw);
+  if (!fits(w, k.x, k.y, k.z, b)) { const p = roomFor(w, k.x, k.y, k.z, b); if (p && Math.hypot(p[0] - k.x, p[1] - k.z) <= 0.05) [k.x, k.z] = p; else if (fits(w, k.x, k.y, k.z, sizeOf(k))) return; }
+  k.yaw = yaw;
 }
 // inp: { mx, mz: the way to go in the house, at most 1 long; jump; look, pitch: where the eyes point }.
 function movePlayer(w, k, inp, dt) {
@@ -71,16 +101,16 @@ function movePlayer(w, k, inp, dt) {
     const to = Math.atan2(-mx, -mz);
     if (k.role === 'etsii') k.yaw = k.look;
     else if (posed || k.prop) { const q = snapYaw(to); if (q !== k.yaw && fits(w, k.x, k.y, k.z, sizeOf(k, k.pose, k.prop, q))) k.yaw = q; }
-    else k.yaw = wrap(k.yaw + wrap(to - k.yaw) * Math.min(1, dt * 14));
+    else turn(w, k, wrap(k.yaw + wrap(to - k.yaw) * Math.min(1, dt * 14)));
   } else if (k.role === 'etsii') k.yaw = k.look;
   const v = k.role === 'etsii' ? RUN : posed ? SLOW : k.prop ? 2.2 : WALK, b = sizeOf(k), ox = k.x, oz = k.z;
   slide(w, k, b, 'x', mx * v * dt); slide(w, k, b, 'z', mz * v * dt);
-  k.x = clamp(k.x, 0.2 - HX, HX - 0.2); k.z = clamp(k.z, 0.2 - HZ, HZ - 0.2);   // no way out over the outer wall or fence
+  k.x = clamp(k.x, b.w / 2 - HX, HX - b.w / 2); k.z = clamp(k.z, b.d / 2 - HZ, HZ - b.d / 2);   // no way out over the outer wall or fence
   const floor = groundAt(w, k, b);
   if (inp.jump && !still && k.y <= floor + 0.01 && k.vy <= 0) k.vy = JUMP;
   k.vy -= GRAV * dt;
   let y = k.y + k.vy * dt;
-  if (k.vy > 0) for (const s of w.solids) if (s.y >= k.y + b.h - 0.01 && s.y < y + b.h && Math.abs(k.x - s.x) < (s.w + b.w) / 2 && Math.abs(k.z - s.z) < (s.d + b.d) / 2) { y = s.y - b.h; k.vy = 0; }
+  if (k.vy > 0) for (const s of w.solids) if (s.y >= k.y + b.h - 0.01 && s.y < y + b.h && covers(s, k.x, k.z, b, 0)) { y = s.y - b.h; k.vy = 0; }
   // A step up is taken at once; `lift` is what the eye and the picture still lag behind it, so stairs do not jolt.
   k.lift = (k.lift || 0) * Math.max(0, 1 - dt * 12);
   if (y <= floor) { if (floor > k.y + 0.01) k.lift = Math.min(STEP_UP, k.lift + floor - k.y); y = floor; k.vy = 0; }
@@ -91,12 +121,11 @@ function movePlayer(w, k, inp, dt) {
 // ---- What a hider can do ----
 function takePose(w, k, pose) {
   if (k.role !== 'piilo' || w.mode !== 'maalaus' || !POSES[pose]) return false;
-  const yaw = pose ? snapYaw(k.yaw) : k.yaw, b = sizeOf(k, pose, null, yaw);
-  // Beside a wall a wide pose first shifts away from it, at most half its own size.
-  const by = [0, 0.05, 0.1, 0.18, 0.25, 0.35];
-  for (const r of by) for (const [x, z] of r ? [[r, 0], [-r, 0], [0, r], [0, -r], [r, r], [-r, r], [r, -r], [-r, -r]] : [[0, 0]])
-    if (fits(w, k.x + x, k.y, k.z + z, b) && !rayHouse(w.solids, [k.x, k.y + 0.3, k.z], r ? [x / Math.hypot(x, z), 0, z / Math.hypot(x, z)] : [0, 1, 0], r ? Math.hypot(x, z) : 0.01)) { k.x += x; k.z += z; k.pose = pose; k.yaw = yaw; return true; }
-  return false;
+  // A wide pose moves away from the wall; the next one starts from where the hider stood before that, so it is at the wall again.
+  const yaw = pose ? snapYaw(k.yaw) : k.yaw, b = sizeOf(k, pose, null, yaw), m = k.from, from = m && m[2] === k.x && m[3] === k.z ? m : [k.x, k.z], p = roomFor(w, from[0], k.y, from[1], b) || roomFor(w, k.x, k.y, k.z, b);
+  if (!p) return false;
+  [k.x, k.z] = p; k.from = [from[0], from[1], k.x, k.z]; k.pose = pose; k.yaw = yaw;
+  return true;
 }
 // The next pose that fits here, or with by = -1 the one before (#1047).
 function nextPose(w, k, by = 1) { const n = POSES.length; for (let i = 1; i <= n; i++) if (takePose(w, k, (k.pose + by * i + n) % n)) return true; return false; }
@@ -109,10 +138,10 @@ function nearThing(w, k) {
 }
 function become(w, k, kind = (nearThing(w, k) || [])[0]) {
   if (!kind || w.mode !== 'esine' || k.role !== 'piilo') return false;
-  const yaw = snapYaw(k.yaw), was = [k.x, k.z], b = sizeOf(k, 0, kind, yaw);
-  for (const r of [0, 0.15, 0.3, 0.45]) for (const [x, z] of r ? [[r, 0], [-r, 0], [0, r], [0, -r]] : [[0, 0]])
-    if (fits(w, was[0] + x, k.y, was[1] + z, b)) { k.x += x; k.z += z; k.prop = kind; k.pose = 0; k.yaw = yaw; return true; }
-  return false;
+  const yaw = snapYaw(k.yaw), p = roomFor(w, k.x, k.y, k.z, sizeOf(k, 0, kind, yaw));
+  if (!p) return false;
+  [k.x, k.z] = p; k.prop = kind; k.pose = 0; k.yaw = yaw;
+  return true;
 }
 
 // ---- The blaster ----

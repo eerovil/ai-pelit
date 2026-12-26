@@ -9,7 +9,7 @@ A test that names no map plays at home. The rules run on fresh worlds built in t
 world.js and ai.js are plain functions), the rest by playing. The game loads lib/three, so these
 tests are `alone` and run on the host.
 v10 (#1047): points while a seeker looks towards a hider, the right colour beside a round
-thing, and the pose back."""
+thing, the pose back, no pose that floats, and a body that gets right up against walls and things."""
 import io
 import shutil
 
@@ -1062,4 +1062,76 @@ def test_the_pose_goes_on_and_back(site, context, width, height):
         assert page.evaluate("me.pose") == last
         push(page, "asento")
         assert page.evaluate("me.pose") == 0
+    assert page.errors == []
+
+
+# The owner played v9: "esim selällään ukko leijuu", and beside a wall or a thing "ei pääse ihan siihen kiinni".
+# In metres: how far the lowest point of every body part is from the floor, in every pose.
+LOWEST = """() => POSES.map(p => { const o = {}; for (const { bone, from, n } of PARTS) for (let i = from; i < from + n; i++) o[bone] = Math.min(bone in o ? o[bone] : 9, p.pos[i * 3 + 1]); return o; })"""
+LEGS, ARMS = ["kneeL", "kneeR"], ["elbL", "elbR"]
+ON_FLOOR = [LEGS, LEGS, LEGS, ARMS + ["legL", "legR"], ["hip", "legL", "legR"] + LEGS + ARMS,
+            ["hip", "head", "armL", "armR", "legL", "legR"] + LEGS + ARMS, LEGS]
+
+
+def test_no_pose_floats(site, context):
+    page = open_game(site, context)
+    poses = page.evaluate(LOWEST)
+    assert len(poses) == len(ON_FLOOR)
+    for n, (low, parts) in enumerate(zip(poses, ON_FLOOR)):
+        assert max(low[p] for p in parts) <= 0.005, (n, low)
+        assert min(low.values()) >= (-0.07 if n == 3 else -0.001), (n, low)     # curled up, the toes go into the floor
+    assert page.errors == []
+
+
+# A hider walks up to one thing alone on a floor and tries every pose there: how far its drawn body is from the
+# thing, and how deep in it the deepest point is, both in metres.
+AGAINST = """([shape, slant]) => { const w = newWorld(1, 'maalaus', [{ id: 'a' }, { id: 'b' }], 0, ['b'], 'koti'), k = byId(w, 'a'), out = [];
+  const s = { shape, x: 0, y: 0, z: 0, w: shape === 'box' ? 3 : 1, h: 1.3, d: shape === 'box' ? 0.1 : 1, top: 1.3, pat: '#888888', ox: 0, oy: 0, oz: 0, rot: 0, kind: 'x' };
+  w.solids = [s];
+  const look = () => { const P = POSES[k.pose].pos, c = Math.cos(k.yaw), n = Math.sin(k.yaw); let gap = 9, deep = 0;
+    for (let i = 0; i < P.length; i += 3) { const x = k.x + P[i] * c + P[i + 2] * n, z = k.z - P[i] * n + P[i + 2] * c;
+      const far = shape === 'box' ? Math.max(z - s.d / 2, Math.abs(x) - s.w / 2) : Math.hypot(x, z) - s.w / 2; gap = Math.min(gap, far); deep = Math.max(deep, -far); }
+    out.push([k.pose, Math.max(0, gap), deep, fits(w, k.x, k.y, k.z, sizeOf(k))]); };
+  for (const x of shape === 'box' ? [0] : [0, 0.2, 0.35]) for (let first = 0; first < POSES.length; first++) {
+    Object.assign(k, { x: x - slant * 0.7, y: 0, z: 0.9, vy: 0, yaw: 2, pose: 0, from: null });
+    for (let i = 0; i < 90; i++) movePlayer(w, k, { mx: slant && i < 14 ? slant : 0, mz: -1 }, STEP);
+    look(); takePose(w, k, first); look();
+    for (let p = 0; p < POSES.length; p++) { nextPose(w, k); look(); }
+  }
+  return out; }"""
+
+
+@pytest.mark.parametrize("slant", [0, 1])
+@pytest.mark.parametrize("shape,most", [("box", 0.01), ("cyl", 0.025)])
+def test_a_hider_gets_right_up_against_a_wall_and_a_round_thing_in_every_pose(site, context, shape, most, slant):
+    page = open_game(site, context)
+    seen = page.evaluate(AGAINST, [shape, slant])
+    assert {p for p, *_ in seen} == set(range(7))
+    for pose, gap, deep, free in seen:
+        assert free and gap <= (0.01 if pose in (0, 5) else most), (pose, gap, deep)
+        assert deep <= 0.07, (pose, gap, deep)       # a hand or a foot may sink in, and nothing comes out behind a 10 cm wall
+    assert page.errors == []
+
+
+# The whole body stays to be seen and hit: of the trunk and the head nearly everything is outside every solid.
+@pytest.mark.parametrize("place", PLACES)
+def test_nobody_hides_inside_a_wall_or_gets_stuck_by_one(site, context, place):
+    page = open_game(site, context)
+    r = page.evaluate("""place => { const w = newWorld(3, 'maalaus', [{ id: 'a' }, { id: 'b' }], 0, ['b'], place), k = byId(w, 'a'), R = rng(11), out = { n: 0, inside: 0, stuck: 0, hidden: 0 };
+      const free = []; for (let i = 0; i < GW * GH; i++) { const [x, z] = cellAt(i), y = groundY(w.map.soil, x, z); if (Math.abs(x) < 8.7 && Math.abs(z) < 6.2 && fits(w, x, y, z, STAND)) free.push([x, y, z]); }
+      const core = []; for (const { bone, from, n } of PARTS) if (bone === 'hip' || bone === 'head') for (let i = from; i < from + n; i++) core.push(i);
+      while (out.n < 250) { const [x, y, z] = free[Math.floor(R() * free.length)], a = R() * TAU; Object.assign(k, { x, y, z, vy: 0, yaw: R() * TAU, pose: 0, from: null });
+        for (let i = 0; i < 80; i++) movePlayer(w, k, { mx: Math.sin(a), mz: Math.cos(a) }, STEP);
+        for (let p = 0; p < 1 + out.n % 7; p++) nextPose(w, k);
+        out.n++; if (!fits(w, k.x, k.y, k.z, sizeOf(k))) out.inside++;
+        const P = POSES[k.pose].pos, c = Math.cos(k.yaw), n = Math.sin(k.yaw);
+        const sunk = core.filter(i => { const q = [k.x + P[i * 3] * c + P[i * 3 + 2] * n, k.y + P[i * 3 + 1], k.z - P[i * 3] * n + P[i * 3 + 2] * c]; return w.solids.some(s => s.shape === 'box' && q[1] > s.y + 0.01 && q[1] < s.top - 0.01 && Math.abs(q[0] - s.x) < s.w / 2 - 0.01 && Math.abs(q[2] - s.z) < s.d / 2 - 0.01); }).length / core.length;
+        out.hidden = Math.max(out.hidden, sunk);
+        // Out again: as it is, or after standing up.
+        const at = [k.x, k.z]; let far = 0;
+        for (let q = 0; q < 16 && far < 0.3; q++) { if (q === 8) takePose(w, k, 0); const was = { x: k.x, y: k.y, z: k.z, yaw: k.yaw }; for (let i = 0; i < 40; i++) movePlayer(w, k, { mx: Math.sin(q * TAU / 8), mz: Math.cos(q * TAU / 8) }, STEP); far = Math.max(far, Math.hypot(k.x - at[0], k.z - at[1])); Object.assign(k, was); }
+        if (far < 0.3) out.stuck++; }
+      return out; }""", place)
+    assert r["inside"] == 0 and r["stuck"] == 0, r
+    assert r["hidden"] <= 0.05, r
     assert page.errors == []
