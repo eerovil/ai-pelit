@@ -16,7 +16,7 @@ from PIL import Image
 
 from conftest import ROOT, turn
 
-URL = "games/kameleontti/v7/"
+URL = "games/kameleontti/v8/"
 KEY = "ai-pelit:kameleontti:"
 TOUCH = """([t, id, x, y]) => document.getElementById('c').dispatchEvent(new PointerEvent(t,
   { pointerId: id, clientX: x, clientY: y, bubbles: true, pointerType: 'touch' }))"""
@@ -48,6 +48,9 @@ def open_game(site, context, width=360, height=740):
     page.set_viewport_size({"width": width, "height": height})
     page.errors = []
     page.on("pageerror", lambda e: page.errors.append(str(e)))
+    # These are phones: page.click is a mouse, for which nappaimet.js would take the pointer to look around,
+    # and a headless browser then reports one false jump of the whole click position.
+    page.add_init_script("delete Element.prototype.requestPointerLock")
     page.goto(site.url + URL)
     page.wait_for_function("typeof mode !== 'undefined' && mode === 'menu' && !!G3D.ray(10, 10)")
     return page
@@ -659,3 +662,138 @@ def test_everything_fits_the_screen_and_a_turn_keeps_the_round(site, context, wi
     # The body still shows beside the tools, and can be painted.
     assert body_spot(page, 1) and body_spot(page, 0)
     assert page.errors == []
+
+
+# ---- Closer in the paint view with two fingers (#1033) ----
+def fingers(page, *moves):
+    """moves: (type, pointer, x, y), one after the other."""
+    for kind, pid, x, y in moves:
+        page.evaluate(TOUCH, ["pointer" + kind, pid, x, y])
+    frames(page, 2)
+
+
+@pytest.mark.parametrize("width,height", [(360, 640), (740, 360)])
+def test_two_fingers_zoom_the_paint_view_and_a_finger_still_paints_what_it_touches(site, context, width, height):
+    page = open_game(site, context, width, height)
+    go(page)
+    paint_view(page)
+    x, y = body_spot(page, 1)
+    page.evaluate("pickInk('#112233')")
+    before = page.evaluate("bodyAt(%f, %f).i" % (x, y))
+    # The first finger lands on the body: its paint is taken back when the second one comes.
+    fingers(page, ("down", 1, x - 30, y), ("down", 2, x + 30, y))
+    assert page.evaluate("stroke === null && !!pinch")
+    assert sum(painted(page)) == 0
+    fingers(page, ("move", 1, x - 90, y), ("move", 2, x + 90, y))
+    assert page.evaluate("zoom.s") == pytest.approx(3, abs=0.01)
+    # What was between the fingers still is: the ray there meets the same place on the body.
+    assert page.evaluate("([i, x, y]) => { const a = pointOf(me, i), b = pointOf(me, bodyAt(x, y).i); return Math.hypot(...a.map((v, j) => v - b[j])); }", [before, x, y]) < 0.03
+    page.screenshot(path=f"/tmp/kam-zoom-{width}.png")
+    # One finger up and down again goes on zooming; nothing is painted or picked meanwhile.
+    fingers(page, ("up", 2, x + 90, y), ("move", 1, x - 60, y), ("down", 3, x + 60, y))
+    assert page.evaluate("!!pinch && !stroke")
+    fingers(page, ("up", 3, x + 60, y), ("up", 1, x - 60, y))
+    assert sum(painted(page)) == 0 and page.evaluate("lately.length") == 1
+    # Zoomed in, a tap paints there and only there.
+    push(page, "koko0")
+    tap(page, x, y)
+    n = painted(page)
+    assert 0 < n[1] < 120
+    assert page.evaluate("([x, y]) => me.pal[me.col[bodyAt(x, y).i]]", [x, y]) == "#112233"
+    # Together again, as far as it goes, and the next time the view opens as it was.
+    fingers(page, ("down", 1, x - 150, y), ("down", 2, x + 150, y), ("move", 1, x - 5, y), ("move", 2, x + 5, y), ("up", 1, x, y), ("up", 2, x, y))
+    assert page.evaluate("zoom.s") == pytest.approx(0.7)
+    push(page, "sulje")
+    push(page, "maalaa")
+    assert page.evaluate("[zoom.s, zoom.x, zoom.y]") == [1, 0.5, 0.5]
+    assert page.errors == []
+
+
+def test_a_long_brush_stroke_stays_when_a_second_finger_comes(site, context):
+    page = open_game(site, context)
+    go(page)
+    paint_view(page)
+    x, y = body_spot(page, 1)
+    fingers(page, ("down", 1, x, y), ("move", 1, x + 8, y + 14))
+    page.wait_for_timeout(400)
+    n = painted(page)
+    fingers(page, ("down", 2, x + 60, y))
+    assert sum(n) > 0 and painted(page) == n and page.evaluate("!!pinch")
+
+
+# ---- A hidden player flies around and watches (#1033) ----
+BODY = "[me.x, me.y, me.z, me.yaw, me.pose, me.prop, me.pv, me.role]"
+
+
+@pytest.mark.parametrize("kind", ["maalaus", "esine"])
+def test_a_hidden_player_flies_around_while_the_body_stays_and_comes_back(site, context, kind):
+    page = open_game(site, context)
+    go(page, kind, place="rotko")
+    assert "lennä" not in names(page)       # not hidden yet
+    push(page, "valmis")                    # the others are not ready: the hiding goes on
+    page.evaluate("() => { for (const k of hiders(world)) if (k !== me) k.ready = false; }")
+    if page.evaluate("world.phase") == "hide":
+        assert "lennä" in names(page)
+    hunt(page)
+    body, was = page.evaluate(BODY), page.evaluate("[view.yaw, view.pitch]")
+    push(page, "lennä")
+    assert names(page) == ["ylös", "alas", "takaisin"]
+    start = page.evaluate("[fly.x, fly.y, fly.z]")
+    # Ahead with the left thumb while the right one looks up: one flies where one looks.
+    fingers(page, ("down", 1, 80, 500), ("move", 1, 80, 440), ("down", 2, 250, 300), ("move", 2, 300, 200))
+    page.wait_for_timeout(700)
+    fingers(page, ("up", 1, 80, 440), ("up", 2, 300, 200))
+    now = page.evaluate("[fly.x, fly.y, fly.z]")
+    assert sum((a - b) ** 2 for a, b in zip(now, start)) > 1
+    x, y = page.evaluate("(b => [b.cx, b.cy])(buttons().find(b => b.id === 'ylös'))")
+    fingers(page, ("down", 1, x, y))
+    page.wait_for_function("y => fly.y > y + 1", arg=now[1])
+    fingers(page, ("up", 1, x, y))
+    page.evaluate("view.pitch = -0.7; view.yaw = Math.atan2(fly.x, fly.z)")
+    frames(page)
+    page.screenshot(path=f"/tmp/kam-fly-{kind}.png")
+    # Never under the ground, whatever is below, and never far off the map.
+    low = page.evaluate("""() => { held = 'alas'; const bad = []; for (const x of [-30, -8, -4, 0, 4, 8, 30]) for (const z of [-30, -5, 0, 5, 30]) {
+      fly.x = x; fly.z = z; for (let i = 0; i < 400; i++) flyStep(1 / 60);
+      if (fly.y < groundY(world.map.soil, fly.x, fly.z) + 0.29 || Math.abs(fly.x) > HX + 5 || Math.abs(fly.z) > HZ + 5) bad.push([x, z, fly.y]); } held = null; return bad; }""")
+    assert low == []
+    assert page.evaluate(BODY) == body
+    push(page, "takaisin")
+    assert page.evaluate("fly === null && !me.moving")
+    assert page.evaluate("[view.yaw, view.pitch]") == was
+    assert page.evaluate(BODY) == body
+    assert page.errors == []
+
+
+def test_a_flying_hider_is_found_where_the_body_is_and_becomes_a_seeker(site, context):
+    page = open_game(site, context)
+    go(page)
+    hunt(page)
+    push(page, "lennä")
+    page.evaluate("() => { const s = world.ks.find(k => k.role === 'etsii'), b = [me.x, me.y + 0.4, me.z], o = [me.x, me.y + 0.4, me.z + 0.6]; s.cool = 0; fly.x = 5; world.solids = world.solids.filter(q => q.kind === 'maa'); shoot(world, s, o, [0, 0, -1]); }")
+    page.wait_for_function("me.role === 'etsii' && !fly")
+    frames(page)
+    assert "takaisin" not in names(page) and "lennä" not in names(page)
+    page.wait_for_function("me.freeze === 0", timeout=10000)
+    assert "ammu" in names(page) and page.errors == []
+
+
+def test_a_seeker_never_flies(site, context):
+    page = open_game(site, context)
+    go(page, role="etsii")
+    assert "lennä" not in names(page)
+    hunt(page)
+    assert names(page) == ["ammu", "hyppy"]
+
+
+@pytest.mark.parametrize("width,height", [(360, 640), (740, 360)])
+def test_the_flying_buttons_fit(site, context, width, height):
+    page = open_game(site, context, width, height)
+    go(page)
+    hunt(page)
+    fit = """() => { const b = buttons(), bad = []; b.forEach((p, i) => { if (p.cx - p.r < 0 || p.cy - p.r < 0 || p.cx + p.r > W || p.cy + p.r > H) bad.push(p.id);
+      for (const q of b.slice(i + 1)) if (Math.hypot(p.cx - q.cx, p.cy - q.cy) < p.r + q.r) bad.push(p.id + ' ' + q.id); }); return bad; }"""
+    assert "lennä" in names(page) and page.evaluate(fit) == []
+    page.screenshot(path=f"/tmp/kam-hunt-{width}.png")
+    push(page, "lennä")
+    assert page.evaluate(fit) == []

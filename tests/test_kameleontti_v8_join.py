@@ -1,7 +1,7 @@
 """A friend follows a local Kameleontti round and plays the next (#905)."""
 import pytest
 
-from test_kameleontti_v7_rooms import URL, QUIET, paint
+from test_kameleontti_v8_rooms import URL, QUIET, paint
 from test_myrskysaari_v11_join import pilot, replay_and_check_presence
 
 
@@ -44,6 +44,13 @@ def test_solo_friend(pilot, route):
         g.wait_for_function("me.pal.includes('#abcdef')")
     h.evaluate('view.yaw=1.23; view.pitch=.1; me.x=2')
     g.wait_for_function('view.yaw === 1.23 && me.x === 2')
+    if not blind:   # the friend sees the zoom and the flight too (#1033)
+        h.evaluate("painting = true; setZoom(2, .5, .4)")
+        g.wait_for_function("painting && zoom.s === 2 && zoom.y === .4")
+        h.evaluate("painting = false; me.ready = true; press('lennä'); fly.x = 3")
+        g.wait_for_function("fly?.x === 3")
+        h.evaluate("press('takaisin')")
+        g.wait_for_function("!fly")
     b.touchscreen.tap(275, 540)
     b.set_viewport_size({'width':740,'height':360})
     assert g.evaluate('net.h === -1 && !net.mine && !net.shots.length')
