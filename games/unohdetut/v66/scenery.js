@@ -54,23 +54,23 @@ function Woods(T, GEO, join, {box,ball,cone,rod,peb}, hash) {
     spruce:fir('#5f3d2b',.2,[[1.98,1.1,2,'#0f4543',0],[2.8,.9,1.9,'#1d5d52',.8,[.08,-.12,.9,.07,blue]],
       [3.62,.66,1.8,'#154f49',1.7,[-.09,-.03,.84,-.06]],[4.5,.42,1.7,'#266a5b',2.5,[.03,-.05,.95,.05]]]),
     broad:fir('#54382a',.24,[[1.86,1.17,1.9,'#0d3d42',.5,[-.13,-.1,.86,.09]],[2.72,.98,1.8,'#184f50',1.4,[.12,-.09,.72,-.1,blue]],
-      [3.62,.72,1.9,'#114749',2.2]],[[peb,white,.3,3.3,.32,.34,.13,.28,.4,0,-.4],[cone,white,-.03,4.06,-.05,.46,1.14,.46,.07,.4,.04]]),
-    // Heavy trunks, bare for the lowest metre: these stop an elk.
-    stout:fir('#7a4f38',.36,[[2.04,1.12,1.8,'#12444a',.2,[.12,-.12,.84,.08,blue]],[2.74,.93,1.6,'#1f5d58',1.1],
-      [3.42,.7,1.5,'#174f50',1.9,[-.1,-.04,.88,-.08]],[4,.44,1.3,'#276864',2.7,[.02,-.04,.94,.04]]],
-      [[cone,'#5d3b2c',.34,.2,.2,.2,.6,.2,.3,0,.6],[cone,'#5d3b2c',-.36,.2,.16,.2,.6,.2,.3,0,-.6],[peb,white,.46,.02,.36,.46,.2,.34,0,.4],[peb,white,-.5,.02,.24,.36,.16,.4]]),
-    // Low enough to see the elk over, so it is seen from above: uneven boughs with dark between
-    // them, snow only out on their tips, and a bare point.
-    low:join([[trunk,'#7a4f38',0,.3,0,.3,.6,.3],
-      ...[[8,1,.34,1.1,.8,'#0f4046',blue],[7,2,.8,.84,.78,'#174f50',white],[6,3,1.24,.55,.72,'#23655f',white]].flatMap(([n,k,y,w,h,green,snow])=>
-        [[boughs(n,k),green,0,y,0,w,h,w,0,k],[boughs(n,k,true),snow,0,y+.03,0,w,h,w,0,k]]),
-      [cone,'#2f7a6d',.02,1.98,-.01,.16,.62,.16,.04,0,-.04]]),
-    snag:join([[trunk,'#7a4f38',.02,1.05,0,.31,2.1,.31],[trunk,'#5d3b2c',0,.2,0,.46,.42,.44],
-      [blade,'#d3a069',.12,2.36,.02,.22,.9,.2,0,.4,-.12],[blade,'#c08a58',-.12,2.2,-.05,.2,.62,.2,0,1.3,.14],
-      [cone,'#1a514d',.5,1.18,.12,.4,.95,.2,.25,0,-1.25],[cone,'#174a49',-.5,1.5,.05,.36,.95,.18,.1,0,1.2],
-      [cone,'#22605a',.05,1.34,-.45,.36,.9,.18,-1.2,0,0],[cone,'#5d3b2c',.36,1.86,.1,.07,.8,.07,.3,0,-1],
-      [peb,white,.48,1.34,.1,.36,.1,.17,0,0,.28],[peb,white,-.48,1.64,.03,.32,.1,.16,0,0,-.3],[peb,white,.05,1.52,-.45,.17,.1,.3],
-      [peb,white,.44,.02,.34,.5,.2,.36,0,.4],[peb,white,-.48,.02,.2,.4,.17,.44]])
+      [3.62,.72,1.9,'#114749',2.2]],[[peb,white,.3,3.3,.32,.34,.13,.28,.4,0,-.4],[cone,white,-.03,4.06,-.05,.46,1.14,.46,.07,.4,.04]])
+  });
+  // The one kind that stops the elk: a thick red pine, its bare trunk and roots in plain sight under
+  // three ragged tiers. Low ones stand in front, tall ones behind; the shape is the same.
+  const root=(a,l)=>[cone,'#8f4526',.42*Math.cos(a),.14,.42*Math.sin(a),.17,l,.17,Math.sin(a)*1.2,0,-Math.cos(a)*1.2];
+  // Ragged boughs with snow on their tips, set towards the back so the trunk shows from the front.
+  const crown=(n,seed,x,y,z,w,h,green)=>[[boughs(n,seed),green,x,y,z,w,h,w,.12,seed],[boughs(n,seed,true),white,x,y+.03,z,w,h,w,.12,seed]];
+  const limb=(x,y,z,l,a)=>[rod,'#a04f2a',x,y,z,.1,l,.1,0,0,a];
+  // The trunk stands towards the camera and the crown behind it, both inside the blocked cell.
+  function pine(height,z,wide,parts) {
+    return join([[trunk,'#8c4a30',0,height/2,z,wide,height,wide],[trunk,'#b0643f',.02,height*.62,z+.04,wide*.88,height*.5,wide*.88],
+      ...[.35,1.57,2.8,4.1,5.3].map((a,i)=>[cone,'#8f4526',.3*Math.cos(a),.1,z+.3*Math.sin(a),.14,.54+.12*(i%2),.14,Math.sin(a)*1.2,0,-Math.cos(a)*1.2]),
+      [mound,white,-.1,0,z-.42,.9,.16,.55],...parts]);
+  }
+  Object.assign(GEO,{
+    stout:pine(2.6,.2,.3,[...crown(8,3,0,1.6,-.12,.95,.75,'#1b5a50'),...crown(7,2,0,2.15,-.1,.74,.75,'#236658'),...crown(7,1,0,2.7,-.08,.5,.85,'#2f7a64')]),
+    low:pine(1.5,.34,.27,[...crown(8,3,0,1.02,.06,.8,.5,'#1b5a50'),...crown(7,2,0,1.36,.06,.61,.5,'#236658'),...crown(7,1,0,1.7,.06,.42,.55,'#2f7a64')])
   });
   const LANDMARKS={
     // A sledge on its side, one runner snapped.
@@ -91,15 +91,16 @@ function Woods(T, GEO, join, {box,ball,cone,rod,peb}, hash) {
     stump:[[rod,'#6b4634',0,.48,0,.82,.96,.78],[rod,'#d3a069',0,.98,0,.76,.06,.72],[rod,'#a87349',.06,1.02,.03,.42,.03,.4],
       ...[.3,1.7,3.2,4.7].map(a=>[cone,'#5d3b2c',.86*Math.cos(a),.24,.82*Math.sin(a),.3,.9,.3,Math.sin(a)*1.1,0,-Math.cos(a)*1.1]),
       [peb,white,-.28,1.04,-.24,.54,.15,.42],[mound,'#d3deec',-.1,0,-.05,1.3,.2,1.15]],
-    // Roots and frozen earth torn up by a fallen tree.
+    // The same pine blown over, its roots and frozen earth torn up and its crown lying behind.
     roots:[[peb,'#463129',0,.95,0,1.02,1.05,.36,-.2],[peb,'#5b4236',.12,.8,.18,.7,.74,.3,-.2],
-      ...[0,.75,1.5,2.2,3.1].map(a=>[cone,'#7a5540',1.02*Math.cos(a),.98+.98*Math.sin(a),.05,.1,.8,.1,0,0,a-1.57]),
-      [rod,'#6b4634',.1,.7,-.75,.3,1.1,.3,1.45],[peb,white,-.1,1.86,-.12,.6,.16,.26,0,0,.1],[mound,'#d3deec',0,0,0,1.25,.28,1]],
-    // A dead pine leaning on nothing.
-    leaning:[[rod,'#8b7468',.3,1.75,0,.2,3.6,.2,0,0,-.26],[rod,'#6f594f',-.12,.2,0,.42,.46,.42],
-      ...[[1.5,1.2],[2.1,-1.35],[2.7,1.1],[3.1,-1.5]].map(([y,a],i)=>[cone,'#6f594f',.27*y-.17-.34*Math.sin(a),y+.1,0,.07,.95-.1*i,.07,.2,0,a]),
-      [cone,'#8b7468',.88,3.75,0,.14,.7,.14,0,0,-.26],[peb,white,.02,1.82,-.02,.3,.08,.12],[peb,white,.92,2.98,0,.26,.08,.12],
-      [mound,'#d3deec',0,0,.05,1.15,.28,1]],
+      ...[0,.75,1.5,2.2,3.1].map(a=>[cone,'#8f4526',1.02*Math.cos(a),.98+.98*Math.sin(a),.05,.13,.8,.13,0,0,a-1.57]),
+      [rod,'#8c4a30',.1,.75,-.55,.36,1.05,.36,1.45],...crown(7,2,-.4,.8,-.68,.55,.5,'#1b5a50'),...crown(8,3,.45,.85,-.7,.55,.6,'#2f7a64'),
+      [peb,white,-.1,1.86,-.12,.6,.16,.26,0,0,.1],[mound,'#d3deec',0,0,0,1.25,.28,1]],
+    // And one that leans, half pushed over.
+    leaning:[[rod,'#8c4a30',.2,.8,.3,.4,1.75,.38,0,0,-.35],[rod,'#b0643f',.32,1.1,.35,.33,1,.33,0,0,-.35],
+      ...[.35,1.57,2.8,4.1,5.3].map((a,i)=>root(a,.8+.14*(i%2))),limb(0,1.2,.23,.8,.75),limb(.85,1.25,.23,.7,-1.15),
+      ...crown(7,1,-.32,1.3,.12,.55,.42,'#1b5a50'),...crown(7,2,.98,1.22,.1,.52,.4,'#236658'),...crown(8,3,.46,1.55,.02,.66,.55,'#2f7a64'),
+      [mound,'#d3deec',0,0,.05,1.15,.22,1]],
     // Three poles and spruce boughs, open towards the fire on its right.
     shelter:[...[-.8,0,.8].map(d=>[rod,'#7a4f38',-.1,.85,d,.06,2.2,.06,0,0,-.86]),[rod,'#6b4634',.72,.75,-.92,.07,1.5,.07],
       [rod,'#6b4634',.72,.75,.92,.07,1.5,.07],[rod,'#7a4f38',.72,1.5,0,.07,2.1,.07,Math.PI/2],
@@ -107,9 +108,9 @@ function Woods(T, GEO, join, {box,ball,cone,rod,peb}, hash) {
       [peb,white,-.35,.98,-.25,.95,.16,.74,0,0,.71],[peb,white,-.9,.08,0,.42,.3,1.1],[peb,'#b0874f',.45,.04,0,.6,.1,.75]]
   };
   for(const name in LANDMARKS) GEO[name]=join(LANDMARKS[name]);
-  const canopies=new Set(['spruce','broad','stout','low','snag',...Object.keys(LANDMARKS)]);
+  const canopies=new Set(['spruce','broad','stout','low',...Object.keys(LANDMARKS)]);
   // Whatever stands in the elk's forest shakes when it is hit.
-  const targets=new Set(['stout','low','snag','roots','leaning','shelter'].map(k=>GEO[k]));
+  const targets=new Set(['stout','low','roots','leaning','shelter'].map(k=>GEO[k]));
   // Two for each stretch of the walk, beside its path.
   const sites=new Map([['7,-6','sledge'],['10,-15','fallen'],['6,-18','split'],['5,-32','stump'],
     ['5,-42','roots'],['12,-40','leaning'],['5,-36','shelter']]);
@@ -181,7 +182,12 @@ function Woods(T, GEO, join, {box,ball,cone,rod,peb}, hash) {
       [peb,'#47614a',.05,.2,0,.27,.11,.2,0,.8,.1],foot(.25,-.2,.06)]),
     // Dry fern, its fronds arched over.
     join([0,1.2,2.5,3.7,5].flatMap(a=>[[blade,'#a3764b',.13*Math.sin(a),.17,.13*Math.cos(a),.05,.38,.035,.6*Math.cos(a),0,-.6*Math.sin(a)],
-      [blade,'#bb8d5c',.35*Math.sin(a),.31,.35*Math.cos(a),.07,.34,.035,1.35*Math.cos(a),0,-1.35*Math.sin(a)]]).concat([foot(.24)]))
+      [blade,'#bb8d5c',.35*Math.sin(a),.31,.35*Math.cos(a),.07,.34,.035,1.35*Math.cos(a),0,-1.35*Math.sin(a)]]).concat([foot(.24)])),
+    // Willow: long yellow and red shoots, the snow heaped at their foot.
+    join([...blades(12,['#b98a3e','#9c5a35','#c79a4c','#84472f'],i=>[.13*Math.sin(i*2.4),.62+.07*(i%4),.11*Math.cos(i*2.4),.34*Math.cos(i*2.4),-.46*Math.sin(i*2.4)]),foot(.38)]),
+    // The snow has settled over something low; a few straws come through.
+    join([[dome,'#d8e2ef',0,0,.03,.78,.2,.5],[dome,white,-.1,0,-.05,.62,.26,.4],[dome,white,.42,0,-.02,.36,.16,.3],
+      ...blades(4,straw,i=>[.3*Math.sin(i*2.4),.36+.05*(i%3),.12,.2*Math.cos(i*2.4),-.3*Math.sin(i*2.4)])])
   ],[ // ... and those of the stones: upright grass, grass the wind has laid over, and tall thin straws.
     join(blades(9,straw,i=>[.17*Math.sin(i*2.4)*(1+i%2),.42+.08*(i%4),.13*Math.cos(i*2.4),.35*Math.cos(i*2.4),-.42*Math.sin(i*2.4)])),
     join(blades(9,straw,i=>[.16*Math.sin(i*2.4),.4+.07*(i%4),.16*Math.cos(i*2.4),.25*Math.cos(i*2.4),-.75-.05*(i%5)])),
@@ -190,13 +196,49 @@ function Woods(T, GEO, join, {box,ball,cone,rod,peb}, hash) {
   // A log to sit on, snow brushed off one end. The shade at its foot sets it on the ground.
   GEO.log=join([[rod,'#7a4f38',0,.14,0,.14,1.5,.14,0,0,Math.PI/2],...[-1,1].map(d=>[rod,'#d3a069',d*.755,.14,0,.115,.02,.115,0,0,Math.PI/2]),
     [peb,white,.28,.245,-.03,.42,.045,.1],[box,'#8b93ab',.03,.012,.1,1.46,.02,.24]]);
-  // Duckboards over a frozen wet patch, sunk in the snow: low enough to walk on, and every
-  // attack warning is painted above them.
-  GEO.boards=join([[peb,'#9db2d0',.1,0,.3,1.5,.012,2.5,0,.3],[peb,'#9db2d0',-.3,0,-1.5,1.15,.012,1.4,0,1],
-    ...[-2.7,-.95,.8,2.6].map((z,i)=>[box,'#4a3029',.04*(i%3),0,z,1.62,.05,.22,0,.07*(i%2)]),
+  // Duckboards over a frozen brook: low enough to walk on, and every attack warning is painted
+  // above them.
+  GEO.boards=join([
+    ...[-2.7,-.95,.8,2.6].map((z,i)=>[box,'#4a3029',.04*(i%3),.015,z,1.62,.05,.22,0,.07*(i%2)]),
     ...[[-1.8,-.31,1.9,.03],[-1.75,.3,1.85,-.02],[.0,-.36,1.6,-.03],[.1,.27,1.75,.03],[1.75,-.27,1.75,.02],[1.85,.36,1.6,-.04]]
-      .flatMap(([z,x,l,a],i)=>[[box,i%2?'#a08c7c':'#b09b88',x,0,z,.46,.08,l,0,a],[box,'#75624f',x+.05,0,z+.1,.03,.084,l*.7,0,a]]),
+      .flatMap(([z,x,l,a],i)=>[[box,i%2?'#a08c7c':'#b09b88',x,.03,z,.46,.08,l,0,a],[box,'#75624f',x+.05,.03,z+.1,.03,.084,l*.7,0,a]]),
     [peb,white,-.62,0,-2.75,.5,.04,.4],[peb,white,.62,0,.85,.24,.04,.7,0,.2],[peb,white,-.5,0,2.75,.6,.04,.35]]);
+
+  // The brook comes out from under the trees on one side of the clearing and goes in under those on
+  // the other. Distances are from the middle of the boards.
+  const DECK={x:mid(8)-.3,z:mid(-17),turn:-.62}, WEST=-18.4, EAST=12.9;
+  const bed=x=>.75*Math.sin(x*.27)+.22*Math.sin(x*.83+1), breadth=x=>.3+.62*Math.min(1,(x-WEST)/4,(EAST-x)/4)+.13*Math.sin(x*1.7);
+  {
+    const at=[],tint=[],c=new T.Color(),n=48;
+    const row=i=>{
+      const x=WEST+(EAST-WEST)*i/n,w=breadth(x),z=bed(x),lip=.2+.09*Math.sin(x*2.3);
+      return [[-w-lip,.014,white],[-w,.02,'#d3deec'],[-w,.012,'#7f9cc4'],[-w*.55,.012,'#9dbbdb'],[w*.6,.012,'#b4cfe6'],[w,.012,'#90aed1'],[w,.02,white],[w+lip,.014,white]]
+        .map(([d,y,color])=>[x,y,z+d,color]);
+    };
+    const face=(...p)=>p.forEach(([x,y,z,color])=>{ at.push(x,y,z); c.set(color); tint.push(c.r,c.g,c.b); });
+    for(let i=0;i<n;i++) {
+      const a=row(i),b=row(i+1);
+      for(let k=0;k<7;k++) face(a[k],a[k+1],b[k],b[k],a[k+1],b[k+1]);
+    }
+    // Pale cracks in the ice.
+    for(let i=0;i<9;i++) {
+      const x=WEST+3+i*3.1,z=bed(x)+.3*Math.sin(i*4),l=.35+.2*Math.sin(i*3),s=.4*Math.sin(i*5);
+      face([x-l,.016,z-s,'#dcebf6'],[x,.016,z+.045,'#dcebf6'],[x+l,.016,z+s,'#dcebf6']);
+    }
+    const g=new T.BufferGeometry();
+    g.setAttribute('position',new T.Float32BufferAttribute(at,3));
+    g.setAttribute('normal',new T.Float32BufferAttribute(at.map((_,i)=>i%3===1?1:0),3));
+    g.setAttribute('color',new T.Float32BufferAttribute(tint,3));
+    GEO.brook=g;
+  }
+  const wet=(x,z)=>{ x-=DECK.x; return x>WEST && x<EAST && Math.abs(z-DECK.z-bed(x))<breadth(x)+.3; };
+  // How high the boards carry whoever is on them; the edge is a short slope.
+  function deck(x,z) {
+    x-=DECK.x; z-=DECK.z;
+    const c=Math.cos(DECK.turn),s=Math.sin(DECK.turn);
+    const out=Math.max(Math.abs(x*c-z*s)-.6,Math.abs(x*s+z*c)-2.75,0)/.4;
+    return out<1?.07*(1-out*out*(3-2*out)):0;
+  }
 
   // ---- Campfires ----
   // Four logs laid across each other, burnt black where they meet, inside a ring of uneven stones.
@@ -261,7 +303,14 @@ function Woods(T, GEO, join, {box,ball,cone,rod,peb}, hash) {
   // The path between the rune stone and the ice is too wide for a phone held upright to show either
   // side of it, so its landmark is the ground itself.
   function floor(spots,cx,cz) {
-    if(cx===8 && cz===-17) add(spots,'boards',mid(cx)-.3,mid(cz),1,-.62);
+    if(cx===8 && cz===-17) {
+      add(spots,'boards',DECK.x,DECK.z,1,DECK.turn);
+      add(spots,'brook',DECK.x,DECK.z,1,0);
+    }
+    // A clearing has a tuft of grass here and there, but none where the elk fights.
+    const zone=Land.region(cx,cz);
+    if(cz>-58 && zone!=='kyla' && early(cx,cz) && Land.tile(cx,cz)==='.' && hash(cx+7,cz*3)<.13 && calm(zone,cx,cz))
+      cluster(spots,'grass',mid(cx),mid(cz),1,0,cx,cz,fits);
   }
   const early=(x,z)=>x<36 && z>-73 && ['kyla','metsa','korpi'].includes(Land.region(x,z));
   // Ground that stays blocked for everybody, whatever has loaded.
@@ -298,10 +347,9 @@ function Woods(T, GEO, join, {box,ball,cone,rod,peb}, hash) {
     const edge=front || open(cx-1,cz) || open(cx+1,cz) || open(cx,cz+1);
     const shade=shadeAt(cx,cz);
     if(elk) {
-      // Here and there one it has broken before; elsewhere low enough to see over.
-      if(front && r>.5) add(spots,'snag',x,z,.9+.15*r2,r2*6,.64+.14*r,shade);
-      else if(front) add(spots,'low',x,z,.8+.35*r2,hash(cx*3,cz+7)*6.28,.86+.28*r,shade);
-      else add(spots,'stout',x,z,edge?.78+.28*r2:1+.4*r2,r2*6,open(cx,cz-2) || open(cx,cz-3)?.8+.14*r:edge?.79+.45*r:1.04+.6*r,shade);
+      // Seen from the south, so every trunk faces the camera: low ones to look over, tall ones behind.
+      if(front) add(spots,'low',x,z,.8+.35*r2,(hash(cx*3,cz+7)-.5)*.9,.86+.28*r,shade);
+      else add(spots,'stout',x,z,edge?.78+.28*r2:.9+.3*r2,(r2-.5)*.9,open(cx,cz-2) || open(cx,cz-3)?.8+.14*r:edge?.79+.45*r:1.04+.6*r,shade);
     } else if(r>=.06 || !edge || Land.planted(cx,cz)) {
       // The slim ones are the same spruce drawn narrow and tall.
       const pick=hash(cx*7,cz+3),slim=pick<.33;
@@ -312,7 +360,7 @@ function Woods(T, GEO, join, {box,ball,cone,rod,peb}, hash) {
       const v=lean(open(cx,cz-1) || open(cx,cz-2),open(cx,cz+1),hash(cx*3,cz+23));
       if(open(cx+Math.sign(u),cz+Math.sign(v))) u=0;
       add(spots,pick<.66?'spruce':'broad',x+u,z+v,slim?.7+.12*r2:.85+.25*r2,r2*6,(1.02+.42*r)*(slim?1.04:1),shade);
-    } else add(spots,'windfall',x,z,1,Math.floor(r2*4)*Math.PI/2);
+    } else add(spots,'windfall'+['',1,2,3][Math.floor(r2*4)],x,z,1,6.28*hash(cx*5,cz+3));
   }
   function camp(spots,cx,cz) {
     const x=mid(cx),z=mid(cz),r=hash(cx,cz);
@@ -324,6 +372,14 @@ function Woods(T, GEO, join, {box,ball,cone,rod,peb}, hash) {
       add(spots,'log',x+side*1.13,z-.12,.86,Math.PI/2-side*.3);
     }
   }
+  // Not on a path, and the entire approach to an encounter or rune stays empty.
+  function calm(zone,a,b) {
+    if(Land.ribbon(a,b) || Land.sites.some(s=>Math.hypot(s.x-a,s.z-b)<2.5)) return false;
+    for(let i=a-2;i<=a+2;i++) for(let j=b-2;j<=b+2;j++)
+      if(Land.region(i,j)===zone && 'RwsBkF'.includes(Land.tile(i,j))) return false;
+    return true;
+  }
+  const fits=(x,z,r)=>ElkTrail.bare(x,z,r) && !wet(x,z);
   // A few uneven plants at (x,z), spread along a (dx,dz) edge.
   function cluster(spots,kind,x,z,dx,dz,cx,cz,fits) {
     const n=1+Math.floor(3*hash(cx+3,cz*7));
@@ -337,16 +393,11 @@ function Woods(T, GEO, join, {box,ball,cone,rod,peb}, hash) {
   // Forest plants belong to the tree or stone of a cell, wherever the cell's mesh was moved.
   function undergrowth(spots,cx,cz,kind) {
     const zone=Land.region(cx,cz);
-    if(!early(cx,cz) || zone==='kyla' || hash(cx+11,cz+4)>.46) return;
+    if(!early(cx,cz) || zone==='kyla' || hash(cx+11,cz+4)>.6) return;
     for(const [dx,dz] of sides) {
       const a=cx+dx,b=cz+dz;
-      if(Land.region(a,b)!==zone || Land.tile(a,b)!=='.' || Land.ribbon(a,b)) continue;
-      // Leave the entire approach to an encounter or rune empty.
-      let clear=!Land.sites.some(s=>Math.hypot(s.x-a,s.z-b)<2.5);
-      for(let i=a-2;clear && i<=a+2;i++) for(let j=b-2;j<=b+2;j++)
-        if(Land.region(i,j)===zone && 'RwsBkF'.includes(Land.tile(i,j))) clear=false;
-      if(!clear) continue;
-      cluster(spots,kind,mid(cx)+dx*1.6,mid(cz)+dz*1.6,dx,dz,cx,cz,(x,z,r)=>ElkTrail.bare(x,z,r));
+      if(Land.region(a,b)!==zone || Land.tile(a,b)!=='.' || !calm(zone,a,b)) continue;
+      cluster(spots,kind,mid(cx)+dx*1.6,mid(cz)+dz*1.6,dx,dz,cx,cz,fits);
       return;
     }
   }
@@ -407,7 +458,7 @@ function Woods(T, GEO, join, {box,ball,cone,rod,peb}, hash) {
   const top=geo=>{ if(!geo.boundingBox) geo.computeBoundingBox(); return geo.boundingBox.max.y; };
 
   return {blaze,burn,plants,tracks,canopies,targets,sites,house,stone,tree,camp,undergrowth,garden,floor,add,
-    small:['log','boards','skirt','drift'],
+    wet,deck,small:['log','boards','brook','skirt','drift'],
     // How deep a strip is drawn at once, in metres. A block is 30: light things take all of it.
-    depth:kind=>['log','boards','prints','rock','crag',...Object.keys(LANDMARKS)].includes(kind)?30:kind==='spruce' || kind==='broad'?15:14};
+    depth:kind=>['log','boards','brook','prints','rock','crag',...Object.keys(LANDMARKS)].includes(kind)?30:kind==='spruce' || kind==='broad'?15:14};
 }

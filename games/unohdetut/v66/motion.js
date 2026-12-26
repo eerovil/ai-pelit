@@ -31,7 +31,7 @@ function contactShadows(T,scene,layer) {
       if(!o.visible) return;
       const s=o.scale.x;
       m.makeRotationY(o.facing?.yaw||0).scale(scale.set(width*s,1,length*s));
-      m.setPosition(o.position.x,.035,o.position.z);
+      m.setPosition(o.position.x,o.position.y>0 && o.position.y<.074?.005+Math.max(.03,o.position.y):.035,o.position.z);
       batch.setMatrixAt(batch.count++,m);
     };
     add(hero);
@@ -80,6 +80,8 @@ function animalStep(u,f,wind,gone,dt,mix,gallop,dazed,land) {
   head.y+=(-.16*sway-head.y)*mix;
   head.z+=(-.09*sway-head.z)*mix;
   if(!elk) u.body.rotation.z+=(.12*sway+side*fall*(.5+.1*Math.sin(f.t*21))-u.body.rotation.z)*mix;
+  // It tips over at the hips, so that the legs stay in their sockets.
+  if(wolf) u.body.position.x=.5*Math.sin(u.body.rotation.z);
   for(let i=0;i<u.legs.length;i++) {
     const leg=u.legs[i];
     const front=i<2, knee=leg.userData.knee;
@@ -175,7 +177,7 @@ function elkDown(b,t,ease) {
   });
 }
 const fallTime=fall=>({hirvi:ELK.end,halla:.8,kanto:.8})[fall.kind]||(fall.wolf?.62:.48);
-function fallPose(b,dt,ease,winter,hot,solid,beasts) {
+function fallPose(b,dt,ease,winter,hot,solid,beasts,people=[]) {
   const u=b.userData, fall=u.fall, t=Math.max(0,fall.age-(fall.flight?.24:0));
   const elk=fall.kind==='hirvi', wolf=u.neck && !elk;
   if(t>=fallTime(fall)) return false;
@@ -189,6 +191,10 @@ function fallPose(b,dt,ease,winter,hot,solid,beasts) {
       // The elk is seen to go down first. Then it goes straight to moss, once.
       if(!fall.broken && t>=ELK.down) { fall.broken=true; fall.age=Math.max(fall.age,ELK.moss+(fall.flight?.24:0)); }
     }
+  }
+  // Somebody standing behind the fallen elk is not kept hidden by it.
+  if(elk && !fall.broken && t>=ELK.down && people.some(o=>Math.abs(o.x-fall.x)<2.4*fall.scale && fall.z-o.z>-.4 && fall.z-o.z<3.4*fall.scale)) {
+    fall.broken=true; fall.age=Math.max(fall.age,ELK.moss+(fall.flight?.24:0));
   }
   if(fall.kind==='halla' || fall.kind==='kanto') {
     // A thrown body comes down whole. Then only its pieces are drawn.

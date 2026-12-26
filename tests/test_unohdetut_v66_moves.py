@@ -4,7 +4,7 @@ import math
 
 import pytest
 
-from test_unohdetut_v65 import (  # noqa: F401  (page is a fixture)
+from test_unohdetut_v66 import (  # noqa: F401  (page is a fixture)
     HEDGE64, SCENE56, SETUP55, STAGE58, TOOLS, delayed_world, fight54, open_game, page, save, start, world59)
 
 pytestmark = pytest.mark.games("unohdetut")
@@ -48,7 +48,7 @@ def test_a2b_the_head_goes_first_into_the_tree(page):  # noqa: F811
 def test_a2c_a_wolf_is_seen_to_stumble_once_and_only_after_a_leap(page):  # noqa: F811
     fight54(page)
     got = page.evaluate("""()=>{ const h=game.heroes[0];
-      const at=()=>{ const {animals,foes}=G3D.motion(); return [animals[0].head,foes[0][1],animals[0].front]; };
+      const at=()=>{ const {animals,foes}=G3D.motion(); return [animals[0].head,foes[0][1],animals[0].front,...animals[0].tip]; };
       const wolf=e=>{ fresh(0,-30); const f=Object.assign(newFoe('susi',h.x+2,h.z-3,1),{life:51,awake:true,dx:0,dz:1,a:0},e); game.foes=[f]; return f; };
       const rest=(f,again)=>{ const out=[]; for(let i=0;i<60;i++) { if(again && i%6===0) { const g=structuredClone(f); game.foes=[g]; f=g; } f.t=1-i/60; view(); out.push(at()); } return out; };
       const leap=again=>{ const f=wolf({st:'wind',t:.5,t0:.5}); view(20); Object.assign(f,{st:'act',t:.3}); for(let i=0;i<18;i++) { f.t=.3-i/60; f.z+=.18; view(); } Object.assign(f,{st:'rest',t:1,t0:1}); return rest(f,again); };
@@ -56,6 +56,8 @@ def test_a2c_a_wolf_is_seen_to_stumble_once_and_only_after_a_leap(page):  # noqa
       return {calm,leap:leap(false),told:leap(true)}; }""")
     span = lambda rows, k: max(r[k] for r in rows[8:]) - min(r[k] for r in rows[8:])
     assert span(got["leap"], 0) > span(got["calm"], 0) + .2 and span(got["leap"], 2) > .4, [[span(got[n], k) for k in range(3)] for n in got]
+    # It tips over at its hips, half a metre up: the body never leaves the legs behind (#1026).
+    assert max(abs(r[4]) for r in got['leap']) > .3 and max(abs(r[3] - .5 * math.sin(r[4])) for r in got['leap']) < .01, got
     # The same wolf told again every sixth picture goes on with the same stumble.
     assert max(abs(a[0] - b[0]) for a, b in zip(got["leap"], got["told"])) < .02, got
     # Up again at the end of the rest it already had.
@@ -199,15 +201,16 @@ def test_a5a_a5b_fire_spreads_from_where_it_hit_and_the_way_is_open_at_once(page
     page.evaluate(HEDGE64)
     got = page.evaluate("""side=>{ const pass=Land.passes[side], X=(pass.x+1)*CELL, z=mid(pass.z), shut={sword:true,fire:true,open:false}, open={...shut,open:true}, out=[];
       for(const at of [-1.5,1.5]) { put(X,z+6,{save:shut,step:Q.RISUT}); const closed=solidCell(game,pass.x,pass.z);
-        put(X,z+6,{save:open,step:Q.HIRVI,fx:[['burn',X+at,z]],same:true}); const r=hedge64(pass), down=Array(10).fill(null), bursts=[];
+        put(X,z+6,{save:open,step:Q.HIRVI,fx:[['burn',X+at,z]],same:true}); const r=hedge64(pass), down=Array(10).fill(null), bursts=[]; let told=null;
         const free=!solidCell(game,pass.x,pass.z), said=msgT;
-        for(let i=0;i<150;i++) { hud(1/60); ElkTrail.show(r,true,(x)=>bursts.push([i,x-X])); r.userData.left.forEach((v,k)=>{ if(v<.5) down[k]??=i/60; }); }
+        for(let i=0;i<150;i++) { hud(1/60); if(msgT>0 && msg===meltNotice) told??=i/60; ElkTrail.show(r,true,(x)=>bursts.push([i,x-X])); r.userData.left.forEach((v,k)=>{ if(v<.5) down[k]??=i/60; }); }
         // Stem k stands on the left for the first five, counted from the middle... place them by their own rule.
         const xs=down.map((_,k)=>(k<5?-1:1)*(2.35-.21-(k%5)*.49));
-        out.push({at,closed,free,said,down,xs,bursts:bursts.length,first:bursts[0]?.[1]}); }
+        out.push({at,closed,free,said,told,down,xs,bursts:bursts.length,first:bursts[0]?.[1]}); }
       return out; }""", side)
     for g in got:
-        assert g["closed"] and g["free"] and 2.4 < g["said"] <= 2.5, g
+        # The way is open at once, but it is told when the last stem is down (#1026).
+        assert g["closed"] and g["free"] and g["said"] <= 0 and 2.3 < (g["told"] or 0) < 2.5, g
         order = sorted(zip(g["down"], g["xs"]))
         assert abs(order[0][1] - g["at"]) < .8 and abs(order[-1][1] - g["at"]) > 2.5, g
         assert order[-1][0] - order[0][0] > .8 and g["bursts"] == 20, g

@@ -441,6 +441,7 @@ function happened() {
   const heard=new Set();
   for (const f of game.fx) {
     const [k, x, z, a, soft] = f;
+    if(k==='hit' || k==='ouch') stung.set(k==='hit'?f[5]?.life:'me',game.t);
     // A friend's hit is seen on the enemy. The number and the sound are the friend's.
     if(k==='hit' && f[5]?.remote) { G3D.fx(f); continue; }
     if(k==='hit' && a>0) swordLesson=false;
@@ -456,14 +457,14 @@ function happened() {
     if (k === 'hit') {
       const bark=soft && game.foes.some(o=>o.kind==='hirvi' && o.life===f[5]?.life);
       if(bark) nums=nums.filter(n=>!n.bark);
-      nums.push({ x, z, life:f[5]?.life ?? game.foes.find(o=>KIND[o.kind].ai==='stamp' && Math.hypot(o.x-x,o.z-z)<1)?.life, bark, t: 0.8, s: String(a), c: soft ? '#b9c3d6' : '#ffffff' });
+      nums.push({ x, z, y:1.2, ...G3D.landed(f[5]), life:f[5]?.life ?? game.foes.find(o=>KIND[o.kind].ai==='stamp' && Math.hypot(o.x-x,o.z-z)<1)?.life, bark, t: 0.8, s: String(a), c: soft ? '#b9c3d6' : '#ffffff' });
     } else if (k === 'ouch') nums.push({ x, z, t: 0.8, s: '-' + a, c: '#ff6b6b' });
     else if (k === 'level') keep();
     else if (k === 'rest') { say('Tulen ääressä on turvallista', 2.5,'place'); keep(); }
     else if (k === 'area') { letGo(); keep(); }
     else if(k==='loot') $('bag').animate([{scale:'1'},{scale:'1.2',background:'#9d6922'},{scale:'1'}],500);
     else if(k==='hint') say(x,4,Array.isArray(z)?'pack':'',z);
-    else if (k === 'burn') { say(meltNotice, 2.5,'place'); keep(); }
+    else if (k === 'burn') keep();
     else if (k === 'wake-foe' && a!=='hirvi' && KIND[a]?.boss) { say(a==='louhi'?KIND[a].hint:KIND[a].name||'Hiiden hirvi', 3); }
     else if (k === 'down') {
       game.elkTip=x==='hirvi';
@@ -493,7 +494,26 @@ function text(s, x, y, size, color, align, weight) {
   cx.font = `${weight || 700} ${size}px system-ui,sans-serif`; cx.textAlign = align || 'left'; cx.textBaseline = 'middle';
   cx.lineWidth = Math.max(3, size / 5); cx.lineJoin = 'round'; cx.strokeStyle = 'rgba(12,16,32,.75)'; cx.strokeText(s, x, y); cx.fillStyle = color; cx.fillText(s, x, y);
 }
-function bar(x, y, w, h, k, color) { cx.fillStyle = 'rgba(12,16,32,.7)'; cx.beginPath(); cx.roundRect(x - 2, y - 2, w + 4, h + 4, h / 2 + 2); cx.fill(); if (k > 0) { cx.fillStyle = color; cx.beginPath(); cx.roundRect(x, y, Math.max(h, w * clamp(k, 0, 1)), h, h / 2); cx.fill(); } }
+function bar(x, y, w, h, k, color, lost=k, white=0) {
+  cx.fillStyle='rgba(12,16,32,.7)'; cx.beginPath(); cx.roundRect(x-2,y-2,w+4,h+4,h/2+2); cx.fill();
+  // Cut from the whole rounded bar, so that even the last few points are as wide as they should be.
+  const part=(from,to,c)=>{ if(to<=from) return;
+    cx.save(); cx.beginPath(); cx.rect(x+w*from,y,w*(to-from),h); cx.clip();
+    cx.fillStyle=c; cx.beginPath(); cx.roundRect(x,y,w,h,h/2); cx.fill(); cx.restore(); };
+  k=clamp(k,0,1);
+  part(0,k,color);
+  if(white>0) part(k,clamp(lost,0,1),`rgba(255,255,255,${white})`);
+}
+// What a confirmed blow took shows white for a moment. Healing, a new level, a fall or a new
+// connection changes the bar without a flash.
+const healths=new Map(), stung=new Map();
+function health(key,x,y,w,h,f,color) {
+  let o=healths.get(key);
+  if(!o || o.max!==f.maxHp || game.t<o.at) { o={}; if(healths.size>40) healths.clear(); healths.set(key,o); }
+  if(f.hp<o.hp && game.t-(stung.get(key)??-9)<.4) { o.from=game.t-o.at<.45?Math.max(o.from,o.hp/o.max):o.hp/o.max; o.at=game.t; stung.delete(key); }
+  Object.assign(o,{hp:f.hp,max:f.maxHp});
+  bar(x,y,w,h,f.hp/f.maxHp,color,o.from,o.at===undefined?0:1-(game.t-o.at)/.45);
+}
 function round(b, fill, icon, label, k, dim) {
   cx.globalAlpha = 0.85; cx.fillStyle = fill; cx.beginPath(); cx.arc(b.x, b.y, b.r, 0, TAU); cx.fill(); cx.globalAlpha = 1;
   if (k !== undefined && k < 1) { cx.strokeStyle = '#fff'; cx.lineWidth = 4; cx.beginPath(); cx.arc(b.x, b.y, b.r - 2, -TAU / 4, -TAU / 4 + TAU * k); cx.stroke(); }
@@ -596,6 +616,57 @@ function elkPath(g,f) {
   const remaining=f.st==='act' && !f.lane?14*f.t:56;
   return {length:Math.min(remaining,Math.hypot(end.x-f.x,end.z-f.z)),tree:end.tree};
 }
+// The ways out of a locked charge, one for each side at most: [side, dx, dz]. Straight aside
+// first, then slanting. A way counts only when the hero gets out before the elk arrives, on
+// foot or with a roll that is ready, and nothing announced waits on it or where a roll ends.
+let leaning={};
+function clearWays(g,f,h,x,z) {
+  if(leaning.f!==f.life || leaning.n!==f.n) leaning={f:f.life,n:f.n};
+  if(h.dodge>0 || WorldLink.silence()>.35) return [];
+  const reach=KIND[f.kind].r+.7, off=(h.z-z)*f.dx-(h.x-x)*f.dz;
+  const time=(f.st==='wind'?Math.max(0,f.t):0)+contactAt(h.x-x,h.z-z,f.dx,f.dz,reach)/14;
+  const others=[...g.foes,...g.shots].filter(o=>o!==f && !o.mine && (o.hp===undefined?o.t>0:
+    o.hp>0 && (o.st==='wind' || o.st==='act') && (KIND[o.kind].ai||o.kind)!=='halla'));
+  // Seconds until the first of them hits this place, or 9 when none does.
+  // Its own body counts too, also right behind it.
+  const struck=at=>Math.min(9,...others.map(o=>o.hp && Math.hypot(at.x-o.x,at.z-o.z)<1.3 ?
+    (o.st==='wind'?Math.max(0,o.t):0) : FightFrame.landing(g,o,at)??9));
+  const ready=h.dodgeCd<=0, roll=HERO.dodgeV*HERO.dodge, ways=[];
+  for(const side of [-1,1]) {
+    const need=reach+.1-off*side;
+    const good=lean=>{
+      const size=Math.hypot(1,lean), dx=(-f.dz*side+f.dx*lean)/size, dz=(f.dx*side+f.dz*lean)/size, far=need*size;
+      if(far>HERO.speed*time && !(ready && far<=roll && far<HERO.dodgeV*time)) return;
+      const angle=Math.atan2(dx,dz);
+      if(ready && dodgeWay(g,h,angle)!==angle) return;
+      const at={x:h.x,z:h.z}, end=Math.max(far,ready?roll:0), step=.3;
+      // Whoever stands in another's way already may leave it, but never enter one.
+      let inside=struck(at)<9;
+      for(let gone=0;gone<end;gone+=step) {
+        const d=Math.min(step,end-gone), was={...at};
+        heroWalk(g,at,dx*d,dz*d,HERO.r);
+        if(gone<far && Math.hypot(at.x-was.x,at.z-was.z)<d*.98) return;
+        const due=struck(at);
+        if(due<9 && (!inside || due<(gone+d)/(ready?HERO.dodgeV:HERO.speed))) return;
+        inside=due<9;
+      }
+      // A wall can stop the end of a roll short, or turn it back towards the elk.
+      const last={x:h.x,z:h.z};
+      heroWalk(g,last,dx*end,dz*end,HERO.r);
+      if([at,last].some(o=>struck(o)<9 || Math.abs((o.z-z)*f.dx-(o.x-x)*f.dz)<reach+.09)) return;
+      return [side,dx,dz,far];
+    };
+    const kept=leaning[side], leans=[0,.6,-.6];
+    if(kept) leans.unshift(kept);
+    for(const lean of leans) {
+      const way=good(lean);
+      if(way) { leaning[side]=lean; ways.push(way); break; }
+    }
+  }
+  // Across the elk's whole way only when the near side is closed.
+  if(ways.length>1 && Math.abs(ways[0][3]-ways[1][3])>1.2) ways.splice(ways[0][3]>ways[1][3]?0:1,1);
+  return ways;
+}
 // The one tree a turning elk is led to. It is chosen once for each charge and kept while
 // the aim sweeps past gaps between the trees, so the mark neither jumps nor blinks.
 let guide=null;
@@ -646,22 +717,18 @@ function elkLesson(f,h) {
     const ran=f.st==='act'?Math.min(path.length,14*Math.min(.35,Math.max(0,WorldLink.silence()||0))):0;
     const hit=contactAt(h.x-f.x-f.dx*ran,h.z-f.z-f.dz*ran,f.dx,f.dz,KIND[f.kind].r+.7);
     if(!(hit<=path.length-ran)) return {label:''};
-    const p=G3D.project(h.x,1,h.z), q=G3D.project(h.x-f.dz,1,h.z+f.dx);
-    if(p && q) {
+    const p=G3D.project(h.x,1,h.z);
+    if(p) {
       cx.save();
       if(quiet) cx.globalAlpha=.5;
       cx.translate(...p);
-      cx.rotate(Math.atan2(q[1]-p[1],q[0]-p[0]));
       cx.beginPath();
-      // Not into a tree, and not into the way of another who strikes at the same time.
-      const open=[-1,1].filter(sign=>{
-        const at={x:h.x-f.dz*sign*2.2,z:h.z+f.dx*sign*2.2};
-        const seen=G3D.project(at.x,1,at.z);
-        return seen && seen[0]>12 && seen[0]<W-12 && seen[1]>12 && seen[1]<H-12 &&
-          !solidAt(game,at.x,at.z) && !solidAt(game,(at.x+h.x)/2,(at.z+h.z)/2) &&
-          !game.foes.some(o=>o!==f && o.hp>0 && o.awake && (o.st==='wind' || o.st==='act') && (FightFrame.landing(game,o,at)??9)<1.2);
-      });
-      for(const sign of open) {
+      let turned=0;
+      for(const [sign,dx,dz,far] of clearWays(game,f,h,f.x+f.dx*ran,f.z+f.dz*ran)) {
+        const seen=G3D.project(h.x+dx*far,1,h.z+dz*far), q=G3D.project(h.x+dx*sign,1,h.z+dz*sign);
+        if(!seen || !q || seen[0]<12 || seen[0]>W-12 || seen[1]<12 || seen[1]>H-12) continue;
+        const angle=Math.atan2(q[1]-p[1],q[0]-p[0]);
+        cx.rotate(angle-turned); turned=angle;
         cx.moveTo(sign*42,0); cx.lineTo(sign*64,0);
         cx.moveTo(sign*55,-9); cx.lineTo(sign*64,0); cx.lineTo(sign*55,9);
       }
@@ -732,7 +799,7 @@ function bossStrip(f,h,{x,w,y},lesson,strike,dodge) {
   const elk=f.kind==='hirvi',stun=f.st==='stun';
   const help=!elk?'':stun?(strike?'Lyö nyt!':''):lesson?.label||'';
   stripWords(x,y,w,elk?46:34,bossTitle(f,h),help,stun?'#ffda55':dodge?'#76efff':'#fff',stun && strike);
-  bar(x+2,y+19,w-4,7,f.hp/f.maxHp,!elk && f.st==='stun'?'#ffd45a':'#58c98f');
+  health(f.life,x+2,y+19,w-4,7,f,!elk && f.st==='stun'?'#ffd45a':'#58c98f');
   if(elk && stun) {
     // Six gold seeds of 0.4 seconds. The health stays green beside them, and they
     // keep one place whether or not "Lyö nyt!" is there.
@@ -761,29 +828,26 @@ function shotSign(x,y,angle,thrown) {
 }
 // Damage beside the one who was hit, never over a health bar, an instruction, a mark
 // or another number. The newest is placed first; when nothing is free the oldest goes.
-function damageNumbers(dt,boss,{marks,icon},taken) {
+function damageNumbers(dt,{marks,icon},taken) {
   nums=nums.filter(n=>(n.t-=dt)>0);
   if(!nums.length) return;
   const placed=[...taken], put=(x,y,w,h)=>placed.push({x,y,w,h});
   for(const m of marks) if(!m.star) put(m.x,m.y,17,17);
   if(icon) put(icon.x,icon.y,icon.r+4,icon.pinned?29:20);
+  // Never over a hat.
+  for(const o of [game.heroes[0],...game.others||[]]) { const q=o.hp>0 && G3D.project(o.x,1.8,o.z); if(q) put(q[0],q[1],15,15); }
   const labels=[];
   for(let i=nums.length-1;i>=0;i--) {
     const n=nums[i];
-    // The number stays with the enemy it belongs to.
-    if(n.life!=null) Object.assign(n,G3D.bodyAt(n.life));
-    const q=G3D.project(n.x,2+(.8-n.t)*1.6,n.z);
+    // The number rises from where the blow landed and fades there, wherever the enemy goes.
+    const q=G3D.project(n.x,(n.y??1.55)+.45+(.8-n.t)*1.6,n.z);
     if(!q || q[0]<0 || q[0]>W) continue;
     cx.font='800 17px system-ui,sans-serif';
     const r=Math.max(n.bark?19:0,cx.measureText(n.s).width/2+4), half=n.bark?19:11.5;
     // Put older hits above the latest one even if the victim moved.
     const newer=n.life==null?null:labels.findLast(l=>l.life===n.life);
     const base=newer?Math.min(q[1],newer.y-half-newer.h):q[1];
-    // Leave the antlers over the stunned elk clear.
-    let center=q[0];
-    if(boss?.kind==='hirvi' && boss.st==='stun' && n.life!=null && n.life===boss.life)
-      center=newer?.x??(center+(center>r+56?-56:56));
-    center=clamp(center,r,W-r);
+    const center=clamp(q[0],r,W-r);
     const free=(x,y)=>x>=r && x<=W-r && y>=SAFE.t+half && placed.every(o=>Math.abs(x-o.x)>=r+o.w-.01 || Math.abs(y-o.y)>=half+o.h-.01);
     // Where it was a moment ago, then the nearest free place beside or above.
     let at=n.off && [center+n.off[0],base+n.off[1]], cost=0;
@@ -810,6 +874,7 @@ function hud(dt,refresh=false) {
   else if(game) Satchel.present(dt);
   if(game) Arrival.frame(dt);
   const guidance=game?ElkTrail.frame(game,game.heroes[0],dt):1;
+  if(game && ElkTrail.opened()) { say(meltNotice,2.5,'place'); keep(); }
   cx.setTransform(DPR, 0, 0, DPR, 0, 0); cx.clearRect(0, 0, W, H);
   if (G3D.failed) { text('Tämä puhelin ei osaa piirtää 3D:tä.', W / 2, H / 2, 17, '#fff', 'center'); return; }
   if (mode === 'menu' || mode === 'card') return;
@@ -818,7 +883,7 @@ function hud(dt,refresh=false) {
   // A calm talk needs the whole picture. Anything uncertain brings the bars back.
   const calmTalk=Stage.quiet || mode==='talk' && !hidePlace(h) && WorldLink.age()<1;
   if(!calmTalk) {
-    bar(bx, SAFE.t + 12, bw, 13, h.hp / h.maxHp, h.hp / h.maxHp > 0.3 ? '#e2475a' : '#ff8a3c');
+    health('me',bx, SAFE.t + 12, bw, 13, h, h.hp / h.maxHp > 0.3 ? '#e2475a' : '#ff8a3c');
     text('Taso ' + h.lvl, bx, SAFE.t + 37, 13, '#ffe9a8');
     // Experience is a thin line, so an empty one can't pass for another health bar.
     cx.fillStyle='rgba(255,212,90,.3)'; cx.fillRect(bx,SAFE.t+48,bw,1);
@@ -866,7 +931,7 @@ function hud(dt,refresh=false) {
   }
   // What the damage numbers go round: the bars and the words, by middle and half size.
   const spots=[{x:bx+bw/2,y:SAFE.t+29,w:bw/2+4,h:22}];
-  for (const f of game.foes) if (f.hp < f.maxHp && !KIND[f.kind].boss) { const q = G3D.project(f.x, f.kind==='halla'?3.1:2.2, f.z); if (q) { bar(q[0] - 18, q[1], 36, 4, f.hp / f.maxHp, '#ff7a5c'); spots.push({x:q[0],y:q[1]+2,w:20,h:4}); } }
+  for (const f of game.foes) if (f.hp < f.maxHp && !KIND[f.kind].boss) { const q = G3D.project(f.x, f.kind==='halla'?3.1:2.2, f.z); if (q) { health(f.life,q[0]-18,q[1],36,4,f,'#ff7a5c'); spots.push({x:q[0],y:q[1]+2,w:20,h:4}); } }
   for(const f of game.foes) if(!KIND[f.kind].boss && f.st==='stun') elkLesson(f,h);
   const warnings=FightView.markers(h,boss);
   let dodgeCue=warnings.dodge;
@@ -899,7 +964,7 @@ function hud(dt,refresh=false) {
     const breath=boss.st==='wind'?(boss.t<.5?'VÄISTÄ!':LAND?'Väistä kun palkki täyttyy':'Nielu · väistä palkin täyttyessä'):
       boss.st==='rest' && h.gleam?'Valo tarttui · lyö!':'Nielu · odota imaisua';
     if(!highBar) text(boss.kind==='nielu'?breath:bossTitle(boss,h),W/2,y-16,14,'#d8ffe9','center');
-    bar(W/2-w/2,y,w,9,boss.hp/boss.maxHp,boss.st==='stun'?'#ffd45a':'#58c98f');
+    health(boss.life,W/2-w/2,y,w,9,boss,boss.st==='stun'?'#ffd45a':'#58c98f');
     spots.push({x:W/2,y:y-6,w:w/2+4,h:22});
   }
   if(strip && FightView.met(boss)) {
@@ -932,7 +997,7 @@ function hud(dt,refresh=false) {
       spots.push({x:high?row:W/2,y:y+i*(s+3),w:cx.measureText(line).width/2+4,h:s/2+2});
     });
      cx.globalAlpha = 1; }
-  damageNumbers(dt,boss,warnings,spots);
+  damageNumbers(dt,warnings,spots);
   if (stick) drawStick(stick);
   const s = spotNear(game, h);
   if(s?.id!==spoken.id) spoken={};
