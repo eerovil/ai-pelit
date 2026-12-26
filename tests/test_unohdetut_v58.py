@@ -5948,7 +5948,11 @@ def test_v55_bars_rest_during_a_talk(page, width, height):
       const page=()=>{ lineT=-1e4; $('talk').dispatchEvent(new PointerEvent('pointerup',{bubbles:true})); };
       put(5.5*CELL,6.5*CELL,{save:{sword:false},step:Q.MIEKKA}); run(2); mode='play'; $('talk').hidden=true; startTalk('paja'); lines=[['lyyli','Yksi'],['sina','Kaksi'],['lyyli','Kolme']]; showLine();
       let read=0; for(;mode==='talk' && read<20;read++) { quiet('line '+read); page(); }
-      if(read!==3 || mode!=='play' || drawn().bars<2) throw Error('did not come back '+read);
+      // From v58 the bars wait for the world's answer to the last line, .6 s at most.
+      if(read!==3 || mode!=='play') throw Error('did not end '+read);
+      quiet('before the answer');
+      for(let i=0;i<39;i++) G3D.draw(game,1/60,performance.now());
+      if(drawn().bars<2) throw Error('did not come back '+read);
       // The finger's circle goes with the finger, and when a talk starts under it.
       const touch=(type,x,y)=>c.dispatchEvent(new PointerEvent(type,{pointerId:4,clientX:x,clientY:y,bubbles:true,pointerType:'touch'}));
       const circles=()=>{ const arc=cx.arc; let n=0; cx.arc=function(x,y,r,...a){ if(r===STICK*1.25) n++; return arc.call(this,x,y,r,...a)}; try { hud(.001,true); } finally { cx.arc=arc; } return n; };
