@@ -276,7 +276,7 @@ def simulation(page):
     """)
 
 
-def open_game(site, context, raw=None, size=None, simulate=True):
+def open_game(site, context, raw=None, size=None, simulate=True, look=0):
     build(site)
     page = context.new_page()
     if simulate:
@@ -291,6 +291,10 @@ def open_game(site, context, raw=None, size=None, simulate=True):
     page.goto(site.url)
     if raw is not None:
         page.evaluate("([k, v]) => localStorage.setItem(k, v)", [KEY + "tallennus", raw])
+    # The picture this phone was found to manage (#1017), so a busy test machine sees the full one.
+    # None is a phone nobody has measured.
+    if look is not None:
+        page.evaluate("([k, v]) => localStorage.setItem(k, v)", ["ai-pelit:_laite:unohdetut:kuva", json.dumps({"v": 63, "n": look})])
     page.goto(site.url + URL)
     page.wait_for_function("window.G3D && G3D.ready")
     return page
@@ -3602,9 +3606,12 @@ def test_companions_ribbon_and_damage_spacing(page):
       cx.fillText=(s,x,y)=>{if(['11','22','33'].includes(s)) xs.push([x,y])};
       try { hud(.01) } finally { cx.fillText=fill }
       const shadows=[];
-      for(let i=0;i<160;i++){
-        G3D.draw(game,.05,time+=50);
-        shadows.push([G3D.info().shadows,G3D.motion().shadowCount]);
+      for(const n of [0,1,2,3]) {
+        G3D.look(n);
+        for(let i=0;i<40;i++){
+          G3D.draw(game,.05,time+=50);
+          shadows.push([G3D.info().shadows,G3D.motion().shadowCount]);
+        }
       }
       return {mid,attack,aimed,crouch,recoil,strips,xs,shadows};
     }""")
@@ -3622,7 +3629,8 @@ def test_companions_ribbon_and_damage_spacing(page):
     xs = got['xs']
     assert len(xs) == 3 and all(abs(a[0]-b[0]) > 20 or abs(a[1]-b[1]) > 20 for i,a in enumerate(xs) for b in xs[:i]), xs
     assert all(n == 0 if real else n >= 3 for real,n in got['shadows'])
-    assert not got['shadows'][-1][0]
+    # Forty slow pictures at a level leave it alone (#1017).
+    assert [real for real,_ in got['shadows']] == [True]*80 + [False]*80
 
 
 def test_grouped_villagers_keep_casting_shadows(page):
@@ -3630,11 +3638,9 @@ def test_grouped_villagers_keep_casting_shadows(page):
     casters = page.evaluate("""()=>{
       window.HOLD=true;
       let t=performance.now();
-      for(let i=0;i<150;i++){
-        G3D.draw(game,.05,t+=50);
-        const info=G3D.info();
-        if(info.pr===.75 && info.shadows) return G3D.motion().groupedCasters;
-      }
+      G3D.look(3); // The only one that draws a far villager as one piece.
+      for(let i=0;i<5;i++) G3D.draw(game,.05,t+=50);
+      return G3D.motion().groupedCasters;
     }""")
     assert casters and all(casters)
 
@@ -6677,8 +6683,7 @@ def test_v56_nothing_comes_or_goes_inside_the_picture(page, width, height, shado
         f.setFromProjectionMatrix(p); if(!f.intersectsBox(box)) return false; const a=m.geometry.attributes.position;
         for(let k=0;k<a.count;k++) { v.fromBufferAttribute(a,k).applyMatrix4(m4).applyMatrix4(p); if(Math.abs(v.x)<.999 && Math.abs(v.y)<.999) return true; } return false; };
       view(8,7);
-      // Enough slow pictures in a row and the game gives up its shadows by itself.
-      let t=performance.now()+1e5; if(!shadows) for(let i=0;i<400 && G3D.info().shadows;i++) G3D.draw(game,.04,t+=40);
+      let t=performance.now()+1e5; G3D.look(shadows?0:3);
       for(let z=mid(7);z>mid(-61);z-=.7) {
         Object.assign(h,{x:mid(8)+6*Math.sin(z/14),z}); G3D.draw(game,.1,t); steps++;
         vp.multiplyMatrices(eye56.projectionMatrix,eye56.matrixWorldInverse);

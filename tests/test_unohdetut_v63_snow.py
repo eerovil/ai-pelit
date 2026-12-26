@@ -51,7 +51,10 @@ def shot(p):
 
 
 def test_b1_the_path_stands_out_more_than_any_shadow(play):
-    p = play
+    path_stands_out(play, 2)
+
+
+def path_stands_out(p, least):
     seen = 0
     for x, z in [(8, -5), (8, -12), (13, -14), (12, -20), (8, -26), (8, -44), (6, -50), (14, -56)]:
         p.evaluate("([x,z])=>view(x,z)", [x, z])
@@ -79,7 +82,7 @@ def test_b1_the_path_stands_out_more_than_any_shadow(play):
         print(p.evaluate("G3D.info().shadows"), "B1", x, z, len(level["path"]), len(level["snow"]), round(path, 2), round(worst, 2))
         seen += 1
         # In v61 a path was 1.76-1.90 against its snow, and the worst shadow on the snow 1.31.
-        assert path >= 2 and worst <= 1.2, (x, z, path, worst)
+        assert path >= least and worst <= 1.2, (x, z, path, worst)
     assert seen >= 3
 
 

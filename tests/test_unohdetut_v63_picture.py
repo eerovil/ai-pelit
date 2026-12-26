@@ -1,0 +1,291 @@
+"""Unohdetut v63 (#1017): one picture for the whole visit, soft shadows without shadow drawing,
+spruces that look like spruces from above, and both faces in Ilpo's talk."""
+
+import json
+
+import pytest
+
+import test_unohdetut_v63_snow as snow
+from test_unohdetut_v63 import KEY, SCENE56, SETUP55, STAGE58, open_game, save, start
+
+KEPT = "ai-pelit:_laite:unohdetut:kuva"
+SIZES = pytest.mark.parametrize("width,height", [(360, 740), (360, 640), (740, 360)])
+
+# The time one drawing takes at each level, whatever this machine's own card manages.
+CARD = """(()=>{
+  const P=WebGL2RenderingContext.prototype, made=new WeakMap(), fence=P.fenceSync, ask=P.getSyncParameter;
+  window.LOOKED=[];
+  P.fenceSync=function(...a){ const f=fence.apply(this,a); made.set(f,performance.now()); LOOKED.push(Picture.level); return f; };
+  P.getSyncParameter=function(f,n){ return performance.now()-made.get(f)<COST[Picture.level]?this.UNSIGNALED:ask.call(this,f,n); };
+})();"""
+
+
+@pytest.fixture
+def phone(site, context):
+    pages = []
+
+    def make(cost=(0, 0, 0, 0), kept=None, before="", **more):
+        context.add_init_script(f"window.COST={json.dumps(cost)};{CARD}{before}")
+        if kept is not None:
+            context.add_init_script(f"if(!sessionStorage.kept) {{ sessionStorage.kept=1; localStorage.setItem({json.dumps(KEPT)},{json.dumps(kept)}); }}")
+        p = open_game(site, context, save(), {"width": 360, "height": 740}, look=None, **more)
+        pages.append(p)
+        return p
+
+    yield make
+    for p in pages:
+        assert p.errors == []
+
+
+def found(p):
+    p.wait_for_function("G3D.ready && !Picture.searching && !document.body.classList.contains('finding')")
+    return p.evaluate("[Picture.level,Picture.known,G3D.info().pr,G3D.info().shadows,G3D.info().tier]")
+
+
+def kept(p):
+    return p.evaluate("k=>JSON.parse(localStorage.getItem(k))", KEPT)
+
+
+HIDE = """hidden=>{ Object.defineProperty(document,'hidden',{configurable:true,get:()=>hidden});
+  document.dispatchEvent(new Event('visibilitychange')); }"""
+OWN = "()=>Object.defineProperty(WorldLink,'owner',{configurable:true,get:()=>window.OWNER!==false})"
+
+
+# ---- P: the level is found on the menu ----
+
+@pytest.mark.parametrize("cost,level", [((25, 0, 0, 0), 1), ((25, 25, 0, 0), 2), ((25, 25, 25, 25), 3)])
+def test_p1_the_first_level_that_leaves_room_to_play_is_chosen_before_play(phone, cost, level):
+    p = phone(cost)
+    got = found(p)
+    assert got[:2] == [level, True], got
+    looked = p.evaluate("LOOKED")
+    assert looked == sorted(looked) and max(looked) <= max(level, 2), looked
+    start(p)
+    p.evaluate(OWN)
+    p.evaluate(HIDE, True)
+    assert kept(p) == {"v": 63, "n": level}
+
+
+def test_p1_nothing_half_done_is_seen_while_it_looks(phone):
+    # The canvas is clear in every picture until one drawn at the level that was chosen.
+    p = phone((25, 25, 0, 0), before="""window.SEEN=[]; const eye=()=>{ const b=document.body; if(window.G3D?.ready && b)
+      SEEN.push([b.classList.contains('finding'),Picture.searching,getComputedStyle(document.getElementById('g')).opacity]); requestAnimationFrame(eye); }; eye();""")
+    found(p)
+    p.wait_for_timeout(200)
+    seen = p.evaluate("SEEN")
+    covered = [s for s in seen if s[1]]
+    assert covered and all(s[0] and s[2] == "0" for s in covered), seen
+    assert seen[-1] == [False, False, "1"]
+
+
+def test_p2_a_phone_nobody_could_measure_gets_the_middle_level_and_is_asked_again(phone):
+    p = phone((1e6, 1e6, 1e6, 1e6))
+    got = found(p)
+    assert got[:2] == [2, False]
+    assert p.evaluate("performance.now()") < 20e3
+    start(p)
+    p.evaluate(OWN)
+    p.evaluate(HIDE, True)
+    assert kept(p) is None
+
+
+def test_p3_play_starts_at_once_and_keeps_the_level_it_began_with(phone):
+    p = phone((1e6, 0, 0, 0))
+    p.wait_for_function("Picture.searching")
+    p.evaluate("document.getElementById('go').click()")
+    assert p.evaluate("[Picture.searching,Picture.level,Picture.known]") == [False, 2, False]
+    p.wait_for_function("mode==='play'")
+    assert found(p)[0] == 2
+
+
+@pytest.mark.parametrize("n,look", [(0, [1, True, 0]), (1, [1, True, 1]), (2, [1, False, 3]), (3, [.75, False, 3])])
+def test_p4_a_remembered_level_is_there_from_the_first_picture(phone, n, look):
+    p = phone((1e6,) * 4, kept=json.dumps({"v": 63, "n": n}))
+    got = found(p)
+    assert got == [n, True, *look], got
+    assert p.evaluate("LOOKED") == []
+
+
+@pytest.mark.parametrize("junk", ["{", "null", "7", '{"v":62,"n":0}', '{"v":63,"n":9}', '{"v":63,"n":"1"}', '{"v":63}'])
+def test_p4_anything_else_that_is_kept_counts_as_nothing(phone, junk):
+    assert found(phone((25, 0, 0, 0), kept=junk))[:2] == [1, True]
+
+
+def test_p4_storage_that_refuses_everything_changes_nothing_else(phone):
+    p = phone((25, 0, 0, 0), before=f"""for(const f of ['getItem','setItem']) {{ const was=Storage.prototype[f];
+      Storage.prototype[f]=function(k,...a) {{ if(k==={json.dumps(KEPT)}) throw Error('no'); return was.call(this,k,...a); }}; }}""")
+    assert found(p)[:2] == [1, True]
+    start(p)
+    p.evaluate(OWN)
+    p.evaluate(HIDE, True)
+
+
+def test_p5_a_phone_with_two_gigabytes_is_never_measured(phone):
+    p = phone(before="Object.defineProperty(navigator,'deviceMemory',{get:()=>2});", kept='{"v":63,"n":0}')
+    got = found(p)
+    assert got == [3, False, .75, False, 3]
+    assert p.evaluate("LOOKED") == []
+
+
+def test_p6_hiding_turning_or_a_lost_picture_starts_the_sample_again(phone):
+    p = phone((1e6, 0, 0, 0))
+    p.wait_for_function("Picture.searching && LOOKED.length")
+    p.evaluate("COST[0]=25")
+    p.evaluate(HIDE, True)
+    p.evaluate(HIDE, False)
+    p.set_viewport_size({"width": 740, "height": 360})
+    assert found(p)[0] in (1, 2)
+    p.evaluate("""async()=>{ const x=document.getElementById('g').getContext('webgl2').getExtension('WEBGL_lose_context');
+      const back=new Promise(r=>document.getElementById('g').addEventListener('webglcontextrestored',r,{once:true}));
+      x.loseContext(); await new Promise(r=>setTimeout(r,100)); x.restoreContext(); await back; }""")
+    p.wait_for_timeout(300)
+    assert p.evaluate("[Picture.searching,G3D.info().shadows]") == [False, p.evaluate("Picture.level") < 2]
+
+
+# ---- P: nothing changes it during play, and a slow visit is lighter next time ----
+
+def test_p7_ten_minutes_of_slow_play_leave_the_picture_alone(phone):
+    p = phone(kept='{"v":63,"n":0}')
+    found(p)
+    start(p)
+    got = p.evaluate("""()=>{ window.HOLD=true; const seen=new Set(); let t=performance.now()+1e5;
+      const look=()=>seen.add(JSON.stringify([Picture.level,G3D.info().pr,G3D.info().shadows,G3D.info().tier]));
+      for(let i=0;i<6000;i++) { t+=100; Picture.turn(); if(i%10===0) { G3D.draw(game,.1,t); look(); } Picture.played(t,true); }
+      return [[...seen],Picture.slow]; }""")
+    assert got[0] == [json.dumps([0, 1, True, 0]).replace(" ", "")] and got[1][0] > 500, got
+
+
+PLAY = "([fast,slow])=>{ let t=1e6; const go=(n,gap)=>{ for(const end=t+n*1000;t<end;t+=gap) Picture.played(t,true); }; window.HOLD=true; go(fast,20); go(slow,50); }"
+
+
+@pytest.mark.parametrize("first,fast,slow,after", [
+    (0, 30, 20, 1),  # often slow: one step
+    (1, 0, 60, 2),   # always slow: still one step
+    (3, 0, 60, 3),   # nothing lighter
+    (0, 60, 5, 0),   # now and then
+    (0, 0, 6, 0),    # too short a visit to tell
+])
+def test_p8_a_slow_visit_is_one_step_lighter_next_time_and_only_one(phone, first, fast, slow, after):
+    p = phone(kept=json.dumps({"v": 63, "n": first}))
+    found(p)
+    start(p)
+    p.evaluate(OWN)
+    p.evaluate(PLAY, [fast, slow])
+    for _ in range(3):
+        p.evaluate(HIDE, True)
+        p.evaluate(HIDE, False)
+    p.evaluate("dispatchEvent(new Event('pagehide'))")
+    assert kept(p) == {"v": 63, "n": after}
+    assert p.evaluate("Picture.level") == first
+    p.reload()
+    assert found(p)[0] == after
+
+
+def test_p8_a_tab_that_was_not_allowed_to_play_says_nothing(phone):
+    p = phone(kept='{"v":63,"n":0}')
+    found(p)
+    start(p)
+    p.evaluate(OWN)
+    p.evaluate("window.OWNER=false")
+    p.evaluate(PLAY, [0, 60])
+    p.evaluate(HIDE, True)
+    assert kept(p) == {"v": 63, "n": 0}
+
+
+def test_p9_the_level_is_no_part_of_the_save(phone):
+    p = phone(kept='{"v":63,"n":1}')
+    found(p)
+    own = p.evaluate("head=>Object.keys(localStorage).filter(k=>k.startsWith(head))", KEY)
+    assert own and not any("kuva" in k for k in own) and not KEPT.startswith(KEY)
+
+
+# ---- T: soft shadows and low spruces ----
+
+@pytest.fixture
+def wood(site, context):
+    p = open_game(site, context, save(q=5, open=True), {"width": 360, "height": 740})
+    start(p)
+    p.wait_for_function("game.area === 'maa'")
+    p.evaluate(SCENE56)
+    yield p
+    assert p.errors == []
+
+
+FLOORS = """window.floors=()=>{ const a=[]; root56.traverse(o=>{ if(o.userData.soft) a.push(o); }); return a; };"""
+
+
+def test_t1_the_ground_is_darker_round_trees_only_where_no_shadow_is_drawn(wood):
+    p = wood
+    got = p.evaluate("""()=>{ %s view(8,-26); const out=[];
+      for(const n of [0,1,2,3]) { G3D.look(n); view(8,-26);
+        const f=floors(); out.push([G3D.info().shadows,f.length,f.every(o=>o.geometry.attributes.color.array===(G3D.info().shadows?o.userData.plain:o.userData.soft))]); }
+      const at=new Map(), wrong=[]; let trees=0,open=0,paths=0;
+      for(const o of floors()) { const P=o.geometry.attributes.position; for(let i=0;i<P.count;i++) {
+        const x=P.getX(i)+o.position.x,z=P.getZ(i)+o.position.z,a=o.userData.plain[i*3+1],b=o.userData.soft[i*3+1],k=x.toFixed(2)+','+z.toFixed(2);
+        const c=[0,1,2].map(j=>o.userData.soft[i*3+j]);
+        // Two blocks share the corners along their seam.
+        if(at.has(k) && at.get(k).some((v,j)=>Math.abs(v-c[j])>.02)) wrong.push(['seam',k]); at.set(k,c);
+        if(b>a+1e-6 || b<a*.5) wrong.push(['amount',k,a,b]);
+        const cx=Math.floor(x/CELL),cz=Math.floor(z/CELL),near=[-1,0,1].flatMap(i=>[-1,0,1].map(j=>Land.tile(cx+i,cz+j)));
+        if(Land.region(cx,cz)!=='metsa' && Land.region(cx,cz)!=='korpi') continue;
+        if(near.every(l=>l==='#')) { trees++; if(b>a*.7) wrong.push(['light wood',k,b/a]); }
+        if(near.every(l=>l==='.')) { open++; if(b<a-1e-6) wrong.push(['dark snow',k]); }
+        if(near.every(l=>l===',')) { paths++; if(b<a-1e-6) wrong.push(['dark path',k]); }
+      } }
+      return {out,trees,open,paths,wrong:wrong.slice(0,9)}; }""" % FLOORS)
+    assert [o[0] for o in got["out"]] == [True, True, False, False] and all(o[1] and o[2] for o in got["out"]), got
+    assert got["trees"] > 50 and got["open"] > 50 and not got["wrong"], got
+
+
+def test_t1_a_path_stands_out_as_well_at_the_lightest_level(wood):
+    wood.evaluate("game.heroes[0].path.danger=false; G3D.look(3)")
+    # v62 has 1.84 here at this level, with no shadow at all.
+    snow.path_stands_out(wood, 1.8)
+
+
+def test_t1_going_back_to_drawn_shadows_brings_back_what_casts_them(wood):
+    got = wood.evaluate("""()=>{ view(8,-26);
+      const count=()=>{ let on=0; root56.traverse(o=>{ if(o.userData.band && o.visible) on++; }); return on; };
+      const first=count(); G3D.look(3); view(8,-26); const light=count(); G3D.look(0); view(8,-26); return [first,light,count()]; }""")
+    assert got[0] == got[2] >= got[1], got
+
+
+def test_t2_the_low_trees_before_the_elk_stand_in_the_middle_and_differ(wood):
+    got = wood.evaluate("""()=>{ const all=new Map(); for(const [x,z] of [[8,7],[8,-56],[20,-60]]) { view(x,z); stand(all); }
+      const kinds=new Map(); for(const s of all.values()) { const g=s.g; g.boundingBox||g.computeBoundingBox();
+        const e=s.e,wide=Math.hypot(e[0],e[2]),tall=e[5];
+        if(!kinds.has(s.n)) kinds.set(s.n,[]);
+        kinds.get(s.n).push({x:e[12]-(s.cx+.5)*CELL,z:e[14]-(s.cz+.5)*CELL,top:g.boundingBox.max.y*tall,wide,tris:g.attributes.position.count/3,
+          turn:Math.atan2(e[8],e[0]).toFixed(2),region:Land.region(s.cx,s.cz)}); }
+      return [...kinds.values()].filter(k=>k.length>20 && k.every(o=>o.region==='korpi' && Math.hypot(o.x,o.z)<.01)).map(k=>({n:k.length,tris:k[0].tris,
+        turns:new Set(k.map(o=>o.turn)).size,tops:[Math.min(...k.map(o=>o.top)),Math.max(...k.map(o=>o.top))],wide:[Math.min(...k.map(o=>o.wide)),Math.max(...k.map(o=>o.wide))]})); }""")
+    # The broken trees among them have more to draw. The spruces these replace had 178 triangles.
+    low = [k for k in got if k["tops"][1] < 2.6 and k["tris"] < 150]
+    assert low, got
+    for k in low:
+        assert k["turns"] > 20, k
+        assert .75 <= k["wide"][0] < k["wide"][1] <= 1.2 and k["tops"][1] - k["tops"][0] > .1, got
+
+
+# ---- I: Ilpo's talk ----
+
+@SIZES
+def test_i1_both_faces_are_seen_from_wherever_the_talk_with_ilpo_starts(site, context, width, height):
+    p = open_game(site, context, save(q=4), {"width": width, "height": height})
+    start(p)
+    p.evaluate(SETUP55)
+    p.evaluate(STAGE58)
+    got = p.evaluate("""()=>{ const s=SPOTS.find(o=>o.id==='ilpo'), out=[];
+      for(let k=0;k<16;k++) for(const d of [.95,1.3,1.9,2.5]) for(const wait of [6,0]) {
+        const x=s.x*CELL+d*Math.sin(k*Math.PI/8), z=s.z*CELL+d*Math.cos(k*Math.PI/8);
+        put(x,z,{save:{sword:true,fire:true,open:true},step:7});
+        if(!fits(game,x,z,HERO.r)) continue;
+        if(wait) run(wait);
+        startTalk('ilpo'); run(20);
+        const c=Stage.cast; if(!c?.actor) { out.push([k,d,wait,null]); continue; }
+        const [h,f]=[hero58,c.actor].map(spot58), high=h.foot[1]-h.top[1];
+        out.push([k,d,wait,Math.abs(h.foot[0]-f.foot[0])/high]);
+      }
+      return out; }""")
+    assert len(got) >= 60 and all(o[3] is not None and o[3] >= .8 for o in got), [o for o in got if not o[3] or o[3] < .8]
+    assert p.errors == []
