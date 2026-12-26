@@ -1,22 +1,22 @@
 // One simulation per world. The private save key never appears in a snapshot.
-import '../games/unohdetut/v59/chapter1.js';
-import '../games/unohdetut/v59/chapters.js';
-import '../games/unohdetut/v59/chapter2.js';
-import '../games/unohdetut/v59/chapter3.js';
-import '../games/unohdetut/v59/chapter4.js';
-import '../games/unohdetut/v59/chapter5.js';
-import '../games/unohdetut/v59/chapter6.js';
-import '../games/unohdetut/v59/chapter7.js';
-import '../games/unohdetut/v59/chapter8.js';
-import '../games/unohdetut/v59/chapter9.js';
-import '../games/unohdetut/v59/chapter10.js';
-import "../games/unohdetut/v59/chapter11.js";
-import '../games/unohdetut/v59/chapter12.js';
-import '../games/unohdetut/v59/chapter13.js';
-import '../games/unohdetut/v59/world.js';
-import "../games/unohdetut/v59/land.js";
-import '../games/unohdetut/v59/path.js';
-import '../games/unohdetut/v59/foes.js';
+import '../games/unohdetut/v60/chapter1.js';
+import '../games/unohdetut/v60/chapters.js';
+import '../games/unohdetut/v60/chapter2.js';
+import '../games/unohdetut/v60/chapter3.js';
+import '../games/unohdetut/v60/chapter4.js';
+import '../games/unohdetut/v60/chapter5.js';
+import '../games/unohdetut/v60/chapter6.js';
+import '../games/unohdetut/v60/chapter7.js';
+import '../games/unohdetut/v60/chapter8.js';
+import '../games/unohdetut/v60/chapter9.js';
+import '../games/unohdetut/v60/chapter10.js';
+import "../games/unohdetut/v60/chapter11.js";
+import '../games/unohdetut/v60/chapter12.js';
+import '../games/unohdetut/v60/chapter13.js';
+import '../games/unohdetut/v60/world.js';
+import "../games/unohdetut/v60/land.js";
+import '../games/unohdetut/v60/path.js';
+import '../games/unohdetut/v60/foes.js';
 
 export class SharedWorld {
   constructor(storage, transaction=fn=>fn()) {
@@ -142,7 +142,7 @@ export class SharedWorld {
     return Chapters.atlas.has(chapter) && Number.isInteger(step) && step>=0 &&
       step<=Chapters.get(chapter).last && this.validRow(row) ? chapter : null;
   }
-  join(key, save, name, outfit, client=4, admit=()=>true, river=true,sampo=true,through=100) {
+  join(key, save, name, outfit, client=4, admit=()=>true, river=true,sampo=true,through=100,solid=false) {
     if (!unpack(save) || !Number.isSafeInteger(save.rev??0) || (save.rev??0)<0) return null;
     const row=this.storage.get('reward:'+key);
     if (row!==undefined && (!row || row.schema===undefined && (row.stats?.path || row.stats?.registered))) return null;
@@ -154,7 +154,7 @@ export class SharedWorld {
     const current=row?.schema!==undefined;
     const g=unpack(current ? row.stats : {...save,...row?.stats});
     if (!g || !current && (g.chapter!==1 || AREAS[g.area].chapter)) return null;
-    g.sampo=sampo; g.through=through;
+    g.sampo=sampo; g.through=through; g.solid=solid;
     if(!river && g.chapter>=4 || !sampo && g.chapter>=5 || g.chapter>through) { admit(g,true); return null; }
     g.jobs=client===17 || client===19 || client===21 || client===22 || client===23 || client===24 || client===25 || client===26 || client===27;
     g.exploring=g.jobs || client===8 || client===10;
@@ -1041,6 +1041,8 @@ export class SharedWorld {
     if(g.client===7) for(const f of a.foes) a.life(f);
     const timing={seq:p.seq};
     if(g.sampo && g.chapter>=4) timing.sampo=true;
+    // The phone goes round fires and people only when this world does.
+    if(g.solid) timing.solid=true;
     if(g.through>=6 && g.chapter>=5) timing.through=g.through;
     if(p.ferry) timing.ferry=p.ferry;
     if(p.call) timing.call=p.call;
@@ -1291,7 +1293,7 @@ export class WorldSession {
       };
       if(this.slow) return this.drop(ws,4001,'full');
       const outfit=typeof m.outfit==='string' && /^[a-z0-9_-]{1,48}$/i.test(m.outfit) ? m.outfit : 'haalari';
-      s.p=this.world.join(m.key,m.save,this.cleanName(m.name)||'Kulkija',outfit,m.v,admit,m.tuonela===true,m.sampo===true,m.through>=6 && Chapters.atlas.has(m.through)?m.through:5);
+      s.p=this.world.join(m.key,m.save,this.cleanName(m.name)||'Kulkija',outfit,m.v,admit,m.tuonela===true,m.sampo===true,m.through>=6 && Chapters.atlas.has(m.through)?m.through:5,m.solid===true);
       if (!s.p && this.sockets.has(ws)) return this.drop(ws,4003,'save');
       if(!s.p) return;
     }

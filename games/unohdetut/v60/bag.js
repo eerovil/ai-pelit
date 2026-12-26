@@ -47,14 +47,15 @@ const Satchel=(()=>{
     'M12 2L21 6Q21 17 12 22Q3 17 3 6ZM8 12L11 15L16 9'
   ];
   const lesson=$('lesson'), picks=$('picks');
-  let remaining=0, unread, reminded=false, serial, invitation, pickup, stopped=false;
-  let press, released, binding, nextTap=0, learned;
+  let remaining=0, cutLevel, hinting=false, reminded=false, serial, invitation, pickup, stopped=false;
+  let press, released, binding, nextTap=0, learned, rest=0;
   function dismiss() {
-    // Count only gains the player had time to read or followed into Taidot.
-    // One second in sight is enough. A shorter look goes on from where it was cut.
+    // A gain cut short comes back once for its whole time. Under a second in sight was no look at all.
+    // It rests for a calm second first: tapping an empty fire button must not make it blink.
     if(!lesson.hidden && !picks.childElementCount) {
-      if(remaining<=3) shown=level;
-      else unread={level,left:remaining};
+      if(remaining>0) rest=1;
+      if(remaining<=0 || remaining<=3 && cutLevel===level) shown=level;
+      else if(remaining<=3) cutLevel=level;
     }
     lesson.hidden=$('gain').hidden=true;
     picks.replaceChildren();
@@ -123,12 +124,13 @@ const Satchel=(()=>{
     presented.clear();
     level=shown=undefined;
     learned=null;
+    forgetNews();
   }
   function needsChoice(h) {
     return beginner() && !h.path.refund && Saga.left(h,'skills')>0 && !h.path.skills.some(Boolean);
   }
   function canChoose(h) {
-    return !stick && safeNow(h) && needsChoice(h) && !h.path.elkName && treasure.hidden && !pendingFind(h.path);
+    return !stick && safeNow(h) && needsChoice(h) && !h.path.elkName;
   }
   function currentChoice(h) {
     return [game.rev,game.generation,game.area,Saga.kind(h.path),h.path.worn[0],Saga.left(h,'skills')].join();
@@ -136,10 +138,14 @@ const Satchel=(()=>{
   function moving() {
     if(picks.childElementCount) dismiss();
   }
-  const presented=new Set();
+  const presented=new Set(), returned=new Set(), rung=new Set();
   let activeFind, folded, light, elapsed, baseline=true;
-  function fold() {
-    if(activeFind!=null) folded=activeFind;
+  // A find cut short comes back once, without its sound. The bag keeps it either way.
+  function fold(done) {
+    if(activeFind!=null) {
+      folded=activeFind;
+      if(!done && !returned.has(folded)) { if(elapsed>=1) returned.add(folded); presented.delete(folded); }
+    }
     activeFind=null;
     treasure.hidden=true;
     light?.remove();
@@ -155,7 +161,7 @@ const Satchel=(()=>{
     const growth='Taso '+level+' · Elämä +'+(hpAt(level)-hpAt(shown))+' · Vahinko +'+(dmgAt(level)-dmgAt(shown));
     lesson.hidden=$('gain').hidden=false;
     lesson.classList.remove('first');
-    remaining=unread?.level===level?unread.left:4;
+    remaining=4;
     label($('gain'),growth+'\n'+(points?'Jaa '+points+(points===1?' piste':' pistettä'):'Taidot'));
   }
   function chooseSkill(h) {
@@ -193,8 +199,8 @@ const Satchel=(()=>{
     picks.append(later);
   }
   function intro() {
-    unread=goal=undefined; note=null; remainingTask=still=0; calm=2; FightView.reset();
-    interrupt(); baseline=true; presented.clear(); stopped=false; folded=invitation=pickup=null; learned=null; reminded=false; displayed=serial=level=shown=undefined; nextTap=0;
+    goal=cutLevel=undefined; note=null; forgetNews(); returned.clear(); rung.clear(); remainingTask=still=0; calm=2; FightView.reset();
+    interrupt(); rest=0; baseline=true; presented.clear(); stopped=false; folded=invitation=pickup=null; learned=null; reminded=false; displayed=serial=level=shown=undefined; nextTap=0;
     previous=worn=labelName=null;
     feedback=''; caption=time=msgT=0;
   }
@@ -203,6 +209,13 @@ const Satchel=(()=>{
     if(!labelName || mode!=='play' || !panel.hidden) return;
     text(labelName,b.x,b.y+b.r+(LAND?9:19),14,'#ffe9a8','center',800);
     if((labelTime-=dt)<=0) labelName=null;
+  }
+  // Another place: what still waited stays behind. What comes with the move itself is newer than the serial.
+  function moved() {
+    interrupt();
+    shown=level; pickup=null; rest=0; forgetNews();
+    const b=game.heroes[0].path;
+    for(const x of [...b.bag,b.offer]) if(x && (x.new || x===b.offer) && x.id<=serial) presented.add(x.id);
   }
   function confirm(next,action,ok,hero) {
     const b=game.heroes[0].path;
@@ -226,13 +239,19 @@ const Satchel=(()=>{
     if(!Saga.left(game.heroes[0],'skills') || b.refund) invitation=null;
     level=next;
     for(const x of b.bag) {
-      if(!x.new || x.antler || !unique(b,x.id)) continue;
+      if(!x.new || !unique(b,x.id)) continue;
       if(baseline) presented.add(x.id);
       else if(x.id>serial && !priority(b,x)) {
         // Later equipment changes must not turn an old pickup into a new offer.
         presented.add(x.id);
         if(!pickup || x.id>pickup.id) pickup={id:x.id,time:2};
       }
+    }
+    if(baseline && b.offer) presented.add(b.offer.id);
+    // A fall puts everything still waiting away: the bag and the level are there to look at.
+    if(game.down) {
+      shown=level; pickup=null; forgetNews();
+      for(const x of [...b.bag,b.offer]) if(x?.new || x && x===b.offer) presented.add(x.id);
     }
     baseline=false;
     serial=b.serial;
@@ -257,7 +276,7 @@ const Satchel=(()=>{
     feedback=!ok?'Tilanne muuttui. Yritä uudelleen.':/^(use|basic)/.test(action)?'Varustettu':
       /^(skill|stat)/.test(action)?'Piste jaettu':/^(quest|job:)/.test(action)?'Tehtävä päivitetty':'Valmis';
     until=performance.now()+2000;
-    if(panel.hidden || mode!=='bag') { if(!changed) jot(feedback,2); }
+    if(panel.hidden || mode!=='bag') { if(!changed && feedback!=='Valmis') jot(feedback,2); }
     else panel.querySelector('footer').animate([{opacity:.3},{opacity:1}],400);
     last='';
   }
@@ -271,15 +290,13 @@ const Satchel=(()=>{
   for(const [i,id] of ['points','bag','tasks','camp','atlas'].entries()) $(id).onclick=()=>{
     if(mode!=='play' || game.down || !$('network').hidden) return;
     const h=game.heroes[0];
-    if(!i && needsChoice(h)) {
-      if(canChoose(h)) chooseSkill(h);
-      return;
-    }
+    if(!i && canChoose(h)) return chooseSkill(h);
     openTab(i);
   };
   function openTab(i) {
     if(!i) remaining=0;
     interrupt();
+    if(i===1 && folded!=null) presented.add(folded);
     fromFire=false; skill=null; lastPreview=0;
     letGo();
     tab=i; focus=Land.chapter(Land.here(game));
@@ -360,7 +377,7 @@ const Satchel=(()=>{
     const i=offer?-1:prize>=0?prize:b.bag.findIndex(x=>x.new && priority(b,x) &&
       (activeFind===x.id || !presented.has(x.id)) && unique(b,x.id));
     const x=offer || b.bag[i];
-    if(activeFind!=null && (!safe || activeFind!==x?.id || b.refund || (elapsed+=dt)>=4)) fold();
+    if(activeFind!=null && (!safe || activeFind!==x?.id || b.refund || (elapsed+=dt)>=4)) fold(safe);
     if(b.renewed && safe) {
       say('Reppu uudistui. Vanhat varusteet on poistettu.',4);
       WorldLink.choose('renewed');
@@ -376,8 +393,10 @@ const Satchel=(()=>{
       activeFind=x.id;
       elapsed=0;
       treasure.hidden=false;
-      sfx('kello',.19,1.35);
-      if(x.rare===2 || x.name) {
+      const first=!rung.has(x.id);
+      rung.add(x.id);
+      if(first) sfx('kello',.19,1.35);
+      if(first && (x.rare===2 || x.name)) {
         const beam=light=document.createElement('div');
         beam.className='lootLight';
         treasure.before(beam);
@@ -398,7 +417,7 @@ const Satchel=(()=>{
         const path=game.heroes[0].path;
         if(rev!==game.rev || generation!==game.generation || treasure.hidden || !unique(path,x.id) || path.refund ||
             (offer?path.offer:path.bag[i])?.id!==x.id) return;
-        fold();
+        fold(true);
         click();
       });
       treasure.append(el);
@@ -456,15 +475,18 @@ const Satchel=(()=>{
     const step=[game.seek,game.seek===undefined?[game.chapter,game.q]:b.jobs?.[game.seek]??b.quests[game.seek]].join(':');
     if(goal!==step) { goal=step; told.clear(); }
     const text=task.replace(/^⚭ /,''), now=game.seek===undefined && Chapters.get(game.chapter||1).live?.(game) && text!==lastText;
+    const fresh=text!==lastText;
     lastText=text;
     if(now || !told.has(text)) { told.add(text); still=0; cut=false; remainingTask=4; }
     else if(mode==='play' && (still+=dt)>=AGAIN) { still=0; cut=false; remainingTask=4; }
     if(reading && !quiet && remainingTask) { if(cut) remainingTask=0; cut=true; }
-    reading=visibleTask() && !game.call && remainingTask>0;
+    // A task being read is read to its end, but a new one lets what matters more go first.
+    const first=canShowHint(h) && (shown<level || headlines.length || !b.refund && pendingFind(b));
+    reading=visibleTask() && !game.call && remainingTask>0 && (reading && !fresh || !first);
     if(reading) remainingTask=remainingTask<=dt+1e-8?0:remainingTask-dt;
   }
   function visibleTask() {
-    return quiet && mode==='play' && !Stage.quiet && lesson.hidden && treasure.hidden && !WorldLink.waiting &&
+    return quiet && mode==='play' && !Stage.quiet && lesson.hidden && treasure.hidden && !hinting && msgT<=0 && !WorldLink.waiting &&
       $('ai-pelit-back')?.ariaExpanded!=='true' && !(Saga.camp(game,game.heroes[0]) &&
         game.heroes[0].path.potions && game.heroes[0].hp<game.heroes[0].maxHp);
   }
@@ -477,14 +499,25 @@ const Satchel=(()=>{
     const task=instruction(h);
     const call=game.call && (b.special===-3?'Sano VASTAA, kun rengas vihertyy':'Taidot → Vastaa · valitse sana');
 
-    const peaceful=playing && !b.elkName && canShowHint(h);
+    // One notice at a time, the most important first: a fight's own words, a new word or
+    // sword, a level, a find, a skill to choose, the task, and then places and tips.
+    // What is on the screen stays until it has been read or a danger cuts it.
+    const urgent=call || msgT>0 && !['news','place','region'].includes(msgKind);
+    const peaceful=playing && !b.elkName && !urgent && canShowHint(h);
     const safe=peaceful && !taps.cast;
-    if(!lesson.hidden && (!safe || (remaining-=dt)<=0 || pendingFind(b) ||
+    if(!lesson.hidden && (!safe || (remaining-=dt)<=0 ||
         (picks.childElementCount && (!canChoose(h) || binding!==currentChoice(h))))) dismiss();
     if(lesson.hidden) {
-      showFind(h,safe,dt);
-      if(safe && treasure.hidden && msgT<=0 && shown<level) announce(points);
+      if(rest) rest=safe?Math.max(0,rest-dt):1;
+      const open=safe && treasure.hidden && msgT<=0 && !reading && !rest;
+      if(!open || !nextNews()) {
+        if(open && shown<level) announce(points);
+        else showFind(h,safe && (open || !treasure.hidden),dt);
+      }
     }
+    const item=pickup && b.bag.find(x=>x.id===pickup.id && x.new);
+    hinting=peaceful && lesson.hidden && treasure.hidden && !boss && msgT<=0 && shown===level && !reading &&
+      !!(item && unique(b,item.id) || invitation?.time>0 || invitation?.repeat && fire && !stick && !stopped);
     const free=safe && lesson.hidden && treasure.hidden;
     if(!reminded && game.chapter===1 && game.q===Q.HIRVI && fire==='korpi/9/13' &&
         free && msgT<=0) {
@@ -498,8 +531,7 @@ const Satchel=(()=>{
     }
     if(frame) present(dt,task);
     const hint=$('hint');
-    const showHint=peaceful && lesson.hidden && treasure.hidden && calm>=2 &&
-      !boss && msgT<=0 && !call && (!taps.cast || !pendingFind(b));
+    const showHint=hinting && calm>=2 && !reading && (!taps.cast || !pendingFind(b));
     if(!hint.hidden && showHint) {
       if(hint.dataset.item) {
         if(pickup && String(pickup.id)===hint.dataset.item && (pickup.time-=dt)<=0) pickup=null;
@@ -507,12 +539,11 @@ const Satchel=(()=>{
     }
     hint.hidden=true;
     if(!fire || stick) stopped=false;
-    if(showHint && shown===level) {
+    if(showHint) {
       if(free && fire && !stick && !stopped) {
         stopped=true;
         if(invitation?.repeat && invitation.time<=0) invitation={time:3,repeat:false};
       }
-      const item=pickup && b.bag.find(x=>x.id===pickup.id && x.new);
       if(item && unique(b,item.id)) {
         if(hint.dataset.item!==String(item.id)) {
           hint.dataset.item=item.id;
@@ -527,11 +558,6 @@ const Satchel=(()=>{
         hint.hidden=false;
 
       }
-    }
-    $('caption').hidden=!free || !hint.hidden || shown<level || msgT>0 || caption>=INTRO.length;
-    if(!$('caption').hidden) {
-      label($('caption'),INTRO[caption]);
-      if((time+=dt)>=4.5) { caption++; time=0; }
     }
     $('tools').hidden=!playing;
     $('tasks').hidden=!playing;
@@ -548,7 +574,12 @@ const Satchel=(()=>{
         badge.hidden=calm<2 && /^\d+$/.test(badge.textContent);
       }
       label($('tasks').querySelector('span'),call || task || '');
-      $('tasks').classList.toggle('slim',!hint.hidden || boss || !(call || (remainingTask>0 && visibleTask())));
+      $('tasks').classList.toggle('slim',!hint.hidden || boss || !(call || (remainingTask>0 && reading && visibleTask())));
+    }
+    $('caption').hidden=!free || !hint.hidden || shown<level || msgT>0 || caption>=INTRO.length || !$('tasks').classList.contains('slim');
+    if(!$('caption').hidden) {
+      label($('caption'),INTRO[caption]);
+      if((time+=dt)>=4.5) { caption++; time=0; }
     }
     if(panel.hidden) return;
     if(performance.now()>until) feedback='';
@@ -880,6 +911,6 @@ const Satchel=(()=>{
     if(active) Array.from(main.querySelectorAll('button')).find(el=>el.dataset.act===active)?.focus({preventScroll:true});
     panel.querySelector('footer').textContent=WorldLink.waiting?'Tallennetaan…':feedback||note;
   }
-  return {moving,present,suspend,get boss(){return boss;},get counts(){return calm>=2;},
-    introduced(){caption=INTRO.length;},get remainingTask(){return remainingTask;},reading:()=>mode==='bag' && tab===1,danger,safeWorld,weaponLabel,refresh,confirm,intro,interrupt,disconnect};
+  return {moving,present,suspend,get boss(){return boss;},get counts(){return calm>=2;},get busy(){return !lesson.hidden || !treasure.hidden;},
+    introduced(){caption=INTRO.length;},get remainingTask(){return remainingTask;},reading:()=>mode==='bag' && tab===1,danger,safeWorld,weaponLabel,refresh,confirm,moved,intro,interrupt,disconnect};
 })();

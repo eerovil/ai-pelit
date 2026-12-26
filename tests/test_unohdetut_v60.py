@@ -11,7 +11,7 @@ import pytest
 from conftest import ROOT, turn
 
 pytestmark = pytest.mark.alone
-URL = "games/unohdetut/v59/"
+URL = "games/unohdetut/v60/"
 KEY = "ai-pelit:unohdetut:"
 FINGER = """([t, id, x, y]) => document.getElementById('c').dispatchEvent(new PointerEvent(t,
   { pointerId: id, clientX: x, clientY: y, bubbles: true, pointerType: 'touch' }))"""
@@ -243,7 +243,7 @@ def simulation(page):
       // This synchronous world never says it is ready, so the staged opening would wait for it.
       if(!window.OPENING) Stage.begin=()=>{};
       WorldLink.start=()=>{
-        p=window.player=world.join('test',pack(game),'Testi','haalari',21);
+        p=window.player=world.join('test',pack(game),'Testi','haalari',21,undefined,true,true,100,true);
         game.key='0'.repeat(32); keep();
         WorldLink.receive({...structuredClone(world.snapshot(p)),age:undefined});
       };
@@ -346,6 +346,16 @@ PLAY = "async ([until, limit]) => {" + TOOLS + r"""
 def start(page):
     page.click("#go")
     page.wait_for_function("mode === 'play'")
+
+
+def settle(page):
+    """The clock is held, and the first task has been read: v60 shows one notice at a time (#1006)."""
+    page.wait_for_function("!!game.heroes[0].path && mode === 'play'")
+    page.evaluate("""()=>{
+      window.HOLD=true; forgetNews(); msgT=0; game.heroes[0].path.danger=false;
+      for(let i=0;i<43;i++) Satchel.refresh(.1,true);
+      if(Satchel.remainingTask>0) throw Error('the task is still being read');
+    }""")
 
 
 def test_a1_nobody_remembers_the_smith(site, context):
@@ -872,7 +882,7 @@ def delayed_world(p, delay):
         send(text){
           messages++;
           const m=JSON.parse(text);
-          if(m.key) window.player=world.join(m.key,m.save,'Testi','haalari',m.v,undefined,true,true,m.through);
+          if(m.key) window.player=world.join(m.key,m.save,'Testi','haalari',m.v,undefined,true,true,m.through,m.solid===true && !window.OLD_WORLD);
           up.push([frame+lag(),m]);
         }
         close(){}
@@ -1538,7 +1548,7 @@ def test_w1_walk_dodge_then_attack(site, context, delay):
 def test_ui01_immediate_walk_and_captions(page):
     page.tap('#go')
     assert page.evaluate('mode') == 'play'
-    page.wait_for_selector('#caption',timeout=2000)
+    page.wait_for_selector('#caption',timeout=8000)  # after the task (#1006)
     assert page.inner_text('#caption') == page.evaluate('INTRO[0]')
     x=page.evaluate('game.heroes[0].x')
     page.evaluate(FINGER,['pointerdown',1,60,350])
@@ -1552,6 +1562,7 @@ def test_ui01_immediate_walk_and_captions(page):
 
 def test_ui02_gains_wait_for_safety(page):
     page.tap('#go')
+    settle(page)
     page.evaluate("""() => {
       window.HOLD=true;
       player.h.lvl=2; Saga.derive(player.h);
@@ -1681,7 +1692,9 @@ def test_ui04_snapshots_without_result_do_not_extend_action_deadline(site, conte
     p.evaluate("""()=>{
       for(let i=0;i<15;i++) network();
       $('points').click();
-      if(!$('journal').hidden || $('picks').childElementCount) throw Error('Choice before terrain');
+      // The button always opens its page, and the quick choice waits for the terrain (#1006 A3).
+      if($('journal').hidden || $('picks').childElementCount) throw Error('Choice before terrain');
+      $('resume').click();
       WorldLink.tick({},1/60);
       for(let i=0;i<15;i++) network();
       Satchel.refresh();
@@ -1885,6 +1898,7 @@ def test_pohjola_hohde_and_turn_mid_dive(site, context, tmp_path):
       };
       moveNorth(51,-86);
       paintNorth();
+      msgT=0; paintNorth(); paintNorth();
     }""")
     assert "Taidot → Hohde" in p.inner_text("#tasks")
     p.tap('#points')
@@ -2270,6 +2284,7 @@ def test_loot_equip_and_forge(site, context, tmp_path, width, height):
                   {"width":width,"height":height})
     p.tap("#go")
     p.wait_for_function("!!window.player")
+    settle(p)
     p.evaluate("""() => {
       const {g,h}=player,b=h.path;
       window.bells=0;
@@ -2315,7 +2330,8 @@ def test_loot_equip_and_forge(site, context, tmp_path, width, height):
       refresh();
       if(bells!==1) throw Error('Repeated find sound');
     }""")
-    assert not p.is_visible('#treasure')
+    # A fight cut it short, so it comes back, without its sound (#1006 B3).
+    assert p.is_visible('#treasure')
     p.tap('#bag')
     assert p.locator('.detail button').all_inner_texts() == ['Käytä']
     p.screenshot(path=tmp_path/f"weapon{width}.png")
@@ -3073,7 +3089,9 @@ def test_river_over_link(site, context):
       await Promise.all([2,3,4,5].map(Chapters.load));
       sim.change(player,()=>{
         Object.assign(player.g,{chapter:4,q:1,first:0,seen:0});
-        Object.assign(player.h,{x:mid(51),z:mid(-113)});
+        // Whether this walk survives the reeds hangs on luck: 13 of 30 starts did with solid
+        // people and 14 of 30 without them (#1006). This one does.
+        Object.assign(player.h,{x:mid(50.9),z:mid(-113)});
         for(let slot=0;slot<3;slot++){
           Saga.add(player.h.path,{slot,...(slot?{}:{kind:1}),chapter:5,power:20,rare:0});
           Saga.act(player.g,player.h,'use'+slot);
@@ -3416,7 +3434,8 @@ def test_walk_between_ticks_and_turn(page):
       for(const hz of [45,60,90,120]){
         const rows=[];
         for(const blocked of [false,true]){
-          Object.assign(h,{x:blocked?2*CELL+HERO.r:mid(4),z:mid(11)});
+          // A row with nobody to go round (#1006 E1).
+          Object.assign(h,{x:blocked?2*CELL+HERO.r:mid(4),z:mid(13)});
           mx=blocked?-1:1;
           let prev,err=0,leg=0,arrow=0;
           for(let i=0;i<45;i++){
@@ -3805,12 +3824,15 @@ def test_v42_impact_gallop_and_landing(page):
 def test_first_growth(site,context,width,height,skill):
     p=open_game(site,context,size={'width':width,'height':height})
     start(p)
+    settle(p)
     p.evaluate("""()=>{
       window.HOLD=true;
       const friend=sim.join('friend',pack(newGame()),'Toinen','haalari',21);
       friend.h.x=player.h.x+1; friend.h.z=player.h.z;
       window.updateGrowth=()=>{
         WorldLink.receive(structuredClone(sim.snapshot(player)));
+        // The new sword and word are told first (#1006 B1), not what this test is about.
+        forgetNews(); msgT=0;
         if(!game.others.length) throw Error('missing friend');
         Satchel.refresh(.1);
       };
@@ -3879,6 +3901,7 @@ def test_first_growth(site,context,width,height,skill):
 
 def test_growth_queue_and_interruption(page):
     start(page)
+    settle(page)
     page.evaluate("""()=>{
       window.HOLD=true;
       sim.change(player,()=>{
@@ -3892,13 +3915,18 @@ def test_growth_queue_and_interruption(page):
     }""")
     assert not page.is_visible('#lesson') and not page.is_visible('#treasure')
     page.evaluate("game.heroes[0].path.danger=false; Satchel.refresh(.1)")
-    assert 'Käytä' in page.inner_text('#treasure')
+    # The level first, for its whole time, and then the find (#1006 B1).
+    assert 'Taso 3 · Elämä +30 · Vahinko +8' in page.inner_text('#gain') and not page.is_visible('#treasure')
+    page.evaluate("Satchel.refresh(4);Satchel.refresh(.1)")
+    assert not page.is_visible('#lesson') and 'Käytä' in page.inner_text('#treasure')
     page.evaluate("game.shots=[{mine:true}];Satchel.refresh(.1)")
     assert page.is_visible('#treasure')
     page.evaluate("game.shots=[{mine:true,cue:'1.1'}];Satchel.refresh(.1)")
     assert not page.is_visible('#treasure')
     page.evaluate("game.shots=[];Satchel.refresh(.1)")
-    assert 'Taso 3 · Elämä +30 · Vahinko +8' in page.inner_text('#gain')
+    assert 'Käytä' in page.inner_text('#treasure')
+    page.evaluate("Satchel.refresh(4.1);Satchel.refresh(.1)")
+    assert not page.is_visible('#treasure')
     page.tap('#points')
     box=page.locator('#picks button').first.bounding_box()
     page.mouse.move(box['x']+16,box['y']+16)
@@ -3939,6 +3967,7 @@ def test_growth_fire_and_jobs(page):
 
 def test_growth_reconnect_and_later_chapter(page):
     start(page)
+    settle(page)
     page.evaluate("""async()=>{
       window.HOLD=true;
       await Chapters.load(2);
@@ -4105,6 +4134,7 @@ def test_choice_defer_after_story(page):
 
 def test_find_folds_and_reopens_from_badge(page):
     start(page)
+    settle(page)
     page.evaluate("""()=>{
       window.HOLD=true;
       window.dropFind=()=>{
@@ -4128,6 +4158,9 @@ def test_find_folds_and_reopens_from_badge(page):
         page.evaluate(trigger)
         assert not page.is_visible('#treasure')
         page.evaluate("$('talk').hidden=$('card').hidden=true;mode='play';Satchel.refresh(2)")
+        # What cut it short is over: it comes back once, for its whole time (#1006 B3).
+        assert page.is_visible('#treasure')
+        page.evaluate("Satchel.refresh(3.9);Satchel.refresh(.2);Satchel.refresh(.1)")
         assert not page.is_visible('#treasure')
 
 
@@ -4189,6 +4222,7 @@ def test_choice_recovers_after_rejected_pick_and_reconnect(page):
 
 def test_full_bag_folds_before_choice(page):
     start(page)
+    settle(page)
     page.evaluate("""()=>{
       window.HOLD=true;
       sim.change(player,()=>{
@@ -4200,11 +4234,13 @@ def test_full_bag_folds_before_choice(page):
       WorldLink.receive(structuredClone(sim.snapshot(player)));
       msgT=0; Satchel.refresh(.1);
     }""")
+    assert page.is_visible('#lesson') and not page.is_visible('#treasure')
+    page.evaluate('Satchel.refresh(4.1);Satchel.refresh(.1)')
     assert 'Reppu täynnä' in page.inner_text('#treasure')
     assert not page.is_visible('#lesson')
     page.evaluate('Satchel.refresh(4.1);Satchel.refresh(.1)')
     assert page.inner_text('#bag b')=='Tauko'
-    assert page.is_visible('#lesson') and not page.is_visible('#treasure')
+    assert not page.is_visible('#lesson') and not page.is_visible('#treasure')
     page.tap('#bag')
     assert page.is_visible('[data-act=decline]')
     assert page.evaluate('player.h.path.offer.id')==25
@@ -4302,8 +4338,11 @@ def test_recover_name_then_equip_return_and_go_home(site, context):
         $('card').dispatchEvent(new PointerEvent('pointerdown'));
         $('card').dispatchEvent(new PointerEvent('pointerup'));
       }
-      Satchel.refresh();
+      forgetNews(); msgT=0; Satchel.refresh();
     }""")
+    # The new level first, then the find (#1006 B1).
+    assert 'Taso' in page.inner_text('#gain')
+    page.evaluate('Satchel.refresh(4.1); Satchel.refresh(.1)')
     assert 'Sarventerä' in page.inner_text('#treasure')
     page.tap('#treasure button:first-of-type')
     page.wait_for_function('player.h.path.worn[0]>=0 && !player.h.path.trial')
@@ -4355,6 +4394,7 @@ def test_v46_danger_and_fade(page):
 
 def test_v46_weapon_card_and_confirmed_name(page):
     start(page)
+    settle(page)
     page.evaluate("""()=>{
       window.HOLD=true;
       const h=game.heroes[0], b=h.path, card=$('treasure');
@@ -4522,11 +4562,11 @@ def test_v47_confirmation_and_readable_time(page):
       ElkTrail.show(root,true);
       if(root.visible) throw Error('late fold');
       msgT=0; snap(true,[burn]);
-      if(msgT || Math.abs(Satchel.remainingTask-2.8)>1e-6) throw Error('replay');
+      if(msgT || Math.abs(Satchel.remainingTask-4)>1e-6) throw Error('replay');
       $('treasure').hidden=false;
       for(let i=0;i<50;i++) hud(.1);
       $('treasure').hidden=true;
-      for(let i=0;i<27;i++) hud(.1);
+      for(let i=0;i<39;i++) hud(.1);
       if(Satchel.remainingTask<=0 || msgT) throw Error('lost reading time');
       hud(.1); hud(.1);
       if(Satchel.remainingTask || msg!==AREAS.korpi.name || !msgT) throw Error('missing deferred title '+msg);
@@ -4909,21 +4949,31 @@ def test_v51_lane_to_wolf(page):
 
 def test_v51_reading_protects_rune(page):
     start(page)
-    page.evaluate("""()=>{
+    got = page.evaluate("""()=>{
       window.HOLD=true;
       const a=SPOTS.find(s=>s.id==='kivi'),s=Land.point({...a,x:a.x*CELL,z:a.z*CELL});
       Object.assign(game,{sword:true,fire:true,others:[],foes:[]});
-      // From here a tree stands before the rune.
       Object.assign(game.heroes[0],{x:s.x+2,z:s.z});
       game.generation++;
+      const make=AiPelitAsut3d.figure; let root;
+      AiPelitAsut3d.figure=(...a)=>root??=make(...a); G3D.dress(null); G3D.draw(game,.03,performance.now());
+      AiPelitAsut3d.figure=make; while(root.parent) root=root.parent;
       const draw=()=>{G3D.draw(game,.03,performance.now()); return G3D.motion().winter.faded};
-      talkTo='kivi'; mode='play';
-      const before=draw();
-      mode='talk';
-      if(draw()<=before) throw Error('no protection for dimmed rune');
-      mode='play';
-      if(draw()!==before) throw Error('still protecting rune after reading');
+      const read=()=>{ talkTo='kivi'; mode='play'; const n=[draw()]; mode='talk'; n.push(draw()); mode='play'; n.push(draw()); return n; };
+      // Only low growth stands there now (#1006 D4), so nothing needs to fade...
+      const free=read();
+      // ...and a tree that did stand before the rune would.
+      const kinds=new Set();
+      root.traverse(o=>{
+        if(!o.userData.crowns?.length || kinds.has(o.geometry)) return;
+        kinds.add(o.geometry);
+        const m=o.matrix.clone(); o.getMatrixAt(0,m); m.setPosition(s.x,0,s.z+1.5);
+        o.setMatrixAt(0,m.premultiply(o.matrixWorld.clone().invert())); o.userData.crowns[0]=[s.x,s.z+1.5];
+      });
+      return {free,tree:read()};
     }""")
+    assert got["free"][0] == got["free"][1] == got["free"][2], got
+    assert got["tree"][1] > got["tree"][0] == got["tree"][2], got
 
 
 def test_v51_pass_colours(page):
@@ -4957,6 +5007,7 @@ def test_v51_pass_colours(page):
 
 def test_v52_interrupted_gain(page):
     start(page)
+    settle(page)
     page.evaluate("""()=>{
       window.HOLD=true;
       player.h.lvl=2; Saga.derive(player.h);
@@ -4967,7 +5018,9 @@ def test_v52_interrupted_gain(page):
     assert page.is_visible('#gain') and gain in page.inner_text('#gain')
     page.evaluate('taps.hit=.2; Satchel.refresh(1/60,true)')
     assert not page.is_visible('#lesson')
-    page.evaluate('taps.hit=0; Satchel.refresh(1/60,true)')
+    page.evaluate('taps.hit=0; Satchel.refresh(.9,true)')
+    assert not page.is_visible('#gain')  # one calm second first (#1006 B3)
+    page.evaluate('Satchel.refresh(.2,true); Satchel.refresh(1/60,true)')
     assert page.is_visible('#gain') and gain in page.inner_text('#gain')
     assert not page.is_visible('#picks button')
     page.evaluate('Satchel.refresh(4,true); Satchel.refresh(.1,true)')
@@ -4976,6 +5029,7 @@ def test_v52_interrupted_gain(page):
 
 def test_v52_keep_walking(page):
     start(page)
+    settle(page)
     page.evaluate("""()=>{
       window.HOLD=true;
       player.h.lvl=3; Saga.derive(player.h);
@@ -4986,7 +5040,7 @@ def test_v52_keep_walking(page):
     assert not page.is_visible('#picks button')
     page.evaluate('Satchel.refresh(4,true);Satchel.refresh(.1,true)')
     assert page.inner_text('#hint')=='Valitse taito'
-    page.evaluate("taps.cast=2;Satchel.refresh(.1,true);$('points').click()")
+    page.evaluate("taps.cast=2;Satchel.refresh(.1,true)")
     assert page.is_visible('#hint') and not page.is_visible('#lesson')
     page.evaluate('taps.cast=0')
     page.evaluate('game.heroes[0].path.danger=true;Satchel.refresh(5,true)')
@@ -5010,6 +5064,7 @@ def test_v52_keep_walking(page):
 def test_v52_unread(page):
     start(page)
     page.wait_for_function("game.heroes[0].path.danger===false")
+    settle(page)
     page.evaluate("""()=>{
       window.HOLD=true;
       sim.change(player,()=>{
@@ -5061,6 +5116,7 @@ def test_v52_view(page):
 
 def test_v52_camp_stop(page):
     start(page)
+    settle(page)
     page.evaluate("""()=>{
       window.HOLD=true;
       player.h.lvl=2; Saga.derive(player.h);
@@ -5077,7 +5133,6 @@ def test_v52_camp_stop(page):
       Satchel.refresh(3.1,true);
       stick={x:20,y:90,x0:10,y0:90};
       stopAtFire();
-      $('points').click();
     }""")
     assert page.evaluate("!!stick && mode==='play' && $('lesson').hidden && $('hint').hidden")
     page.evaluate('stick=null; stopAtFire()')
@@ -5287,7 +5342,7 @@ V54_SCENE = r"""()=>{
       const l=Math.hypot(a,b);
       return Object.assign(newFoe(kind,x+a,z+b,1),{life:20+i,awake:true,dx:-a/l,dz:-b/l},e);
     })];
-    WorldLink.receive(structuredClone({...s,foes,age:undefined})); msgT=0;
+    WorldLink.receive(structuredClone({...s,foes,age:undefined})); forgetNews(); msgT=0;
   };
   window.fresh=(...a)=>{s.generation=(s.generation??0)+1;scene(...a)};
   window.view=(n=1,dt=1/60)=>{for(let i=0;i<n;i++) G3D.draw(game,dt,now54+=dt*1000);return G3D.motion().lean};
@@ -5725,7 +5780,7 @@ SETUP55 = """()=>{
     if(!same) game.generation=(game.generation||0)+1;
     Object.assign(s,{foes,fx,down:0,generation:game.generation,age:0});
     if(!same) WorldLink.receive(structuredClone({...s,fx:[]}));
-    WorldLink.receive(s); if(!same) msgT=0;
+    WorldLink.receive(s); if(!same) {forgetNews();msgT=0;}
     Object.assign(game.heroes[0],hero);
   };
   window.run=(n=1,dt=1/30)=>{for(let i=0;i<n;i++){game.stunReceived=performance.now();IlpoScene.frame(dt);G3D.draw(game,dt,performance.now());hud(dt,true);}};
@@ -5944,15 +5999,16 @@ def test_v55_bars_rest_during_a_talk(page, width, height):
     page.evaluate(SETUP55)
     page.evaluate("resize()")
     page.evaluate("""()=>{
+      // The hero's health is the one bar left (#1006 A1).
       put(5.5*CELL,6.5*CELL,{save:{sword:false},step:Q.MIEKKA}); run(2);
-      if(drawn().bars<2) throw Error('no bars while playing');
+      if(!drawn().bars) throw Error('no bars while playing');
       startTalk('paja'); run(2);
       if(mode!=='talk') throw Error('no talk');
       let d=drawn(); if(d.bars || d.words.some(w=>String(w).startsWith('Taso'))) throw Error('bars in talk');
-      WorldLink.age=()=>Infinity; if(drawn().bars<2) throw Error('hidden while the world is lost');
+      WorldLink.age=()=>Infinity; if(!drawn().bars) throw Error('hidden while the world is lost');
       WorldLink.age=()=>0; if(drawn().bars) throw Error('did not settle');
       game.heroes[0].path.danger=true; const near=drawn().bars; game.heroes[0].path.danger=false;
-      if(near<2 && mode==='talk') throw Error('hidden in danger');
+      if(!near && mode==='talk') throw Error('hidden in danger');
       // Every line to the last tap, then the ordinary way out.
       const quiet=why=>{ const d=drawn(); if(d.bars || d.words.some(w=>String(w).startsWith('Taso'))) throw Error('bars '+why); };
       const page=()=>{ lineT=-1e4; $('talk').dispatchEvent(new PointerEvent('pointerup',{bubbles:true})); };
@@ -5962,7 +6018,7 @@ def test_v55_bars_rest_during_a_talk(page, width, height):
       if(read!==3 || mode!=='play') throw Error('did not end '+read);
       quiet('before the answer');
       for(let i=0;i<39;i++) G3D.draw(game,1/60,performance.now());
-      if(drawn().bars<2) throw Error('did not come back '+read);
+      if(!drawn().bars) throw Error('did not come back '+read);
       // The finger's circle goes with the finger, and when a talk starts under it.
       const touch=(type,x,y)=>c.dispatchEvent(new PointerEvent(type,{pointerId:4,clientX:x,clientY:y,bubbles:true,pointerType:'touch'}));
       const circles=()=>{ const arc=cx.arc; let n=0; cx.arc=function(x,y,r,...a){ if(r===STICK*1.25) n++; return arc.call(this,x,y,r,...a)}; try { hud(.001,true); } finally { cx.arc=arc; } return n; };
@@ -5973,7 +6029,7 @@ def test_v55_bars_rest_during_a_talk(page, width, height):
       // The world takes the talk away: another life, or the connection.
       put(5.5*CELL,6.5*CELL,{save:{sword:false},step:Q.MIEKKA}); run(2); mode='play'; $('talk').hidden=true;
       startTalk('paja'); quiet('second talk');
-      put(26,28,{save:{sword:false},step:Q.MIEKKA}); if(mode==='talk' || drawn().bars<2) throw Error('hidden after another life');
+      put(26,28,{save:{sword:false},step:Q.MIEKKA}); if(mode==='talk' || !drawn().bars) throw Error('hidden after another life');
     }""")
     assert not page.errors
 
@@ -6234,10 +6290,11 @@ def test_v56_things_stand_where_nobody_walks(page):
     got = page.evaluate("""()=>{
       const all=new Map();
       for(const at of [[8,7],[8,-12],[22,-12],[8,-26],[8,-42],[20,-44],[8,-56],[20,-60]]) { view(...at); stand(all); }
-      const tall=[],bare=[],cells=new Map(),out={wood:0,village:0};
+      const tall=[],bare=[],low=[],cells=new Map(),grown=new Set(),out={wood:0,village:0};
       for(const o of all.values()) {
         const key=o.cx+','+o.cz,p=o.g.attributes.position; let top=0;
         for(let i=0;i<p.count;i++) top=Math.max(top,o.e[1]*p.getX(i)+o.e[5]*p.getY(i)+o.e[9]*p.getZ(i));
+        if(top>.15) grown.add(key);
         if(top<.75 || !o.shadow) continue;
         cells.set(key,(cells.get(key)||0)+1);
         if(!walls(Land.tile(o.cx,o.cz))) { if(!'FR'.includes(Land.tile(o.cx,o.cz))) tall.push([key,top]); continue; }
@@ -6247,11 +6304,15 @@ def test_v56_things_stand_where_nobody_walks(page):
           if(wy>1 || walls(Land.tile(Math.floor(wx/CELL),Math.floor(wz/CELL)))) continue;
           const at=Land.region(o.cx,o.cz)==='kyla'?'village':'wood'; out[at]=Math.max(out[at],Math.hypot(Math.max(o.cx*CELL-wx,0,wx-(o.cx+1)*CELL),Math.max(o.cz*CELL-wz,0,wz-(o.cz+1)*CELL))); }
       }
-      for(let x=0;x<16;x++) for(let z=-58;z<12;z++) if('#o'.includes(Land.tile(x,z)) && Land.region(x,z)!=='kyla' && !cells.get(x+','+z)) bare.push([x,z,Land.tile(x,z)]);
-      return {n:all.size,tall:tall.slice(0,5),bare:bare.slice(0,9),out};
+      for(let x=0;x<16;x++) for(let z=-58;z<12;z++) if('#o'.includes(Land.tile(x,z)) && Land.region(x,z)!=='kyla' && !cells.get(x+','+z)) {
+        // Before the rune stone the growth is low, so that it can be read (#1006 D4).
+        const rune=[1,2].some(d=>[-1,0,1].some(e=>Land.tile(x+e,z-d)==='R'));
+        if(rune && grown.has(x+','+z)) low.push([x,z]); else bare.push([x,z,Land.tile(x,z)]);
+      }
+      return {n:all.size,tall:tall.slice(0,5),bare:bare.slice(0,9),low:low.length,out};
     }""")
     # As in v55: its round stones reached .195 m past their cells, a village spruce by the fence .316 m.
-    assert got["n"] > 900 and not got["tall"] and not got["bare"] and got["out"]["wood"] < .19 and got["out"]["village"] < .32, got
+    assert got["n"] > 900 and not got["tall"] and not got["bare"] and got["low"] <= 6 and got["out"]["wood"] < .19 and got["out"]["village"] < .32, got
     assert not page.errors
 
 
@@ -6959,6 +7020,7 @@ def test_v57_receipts_keep_to_their_row(page, width, height):
       const at=[], fillText=cx.fillText, h=game.heroes[0];
       const look=()=>{at.length=0;cx.fillText=function(s,x,y,...a){if(s==='Piste jaettu')at.push([x,y]);return fillText.call(this,s,x,y,...a)};
         try{hud(1/60,true)}finally{cx.fillText=fillText} return at.slice()};
+      for(let i=0;i<43;i++) Satchel.refresh(.1,true);
       jot('Piste jaettu',2); const calm=look();
       game.foes=[foe57('halla',1,-4,{st:'wind',t:.3,t0:.6})]; view(3); const warned=look(), kept=note.t;
       game.foes=[]; view(3); const later=look();
@@ -7429,18 +7491,31 @@ def test_v58_night_morning_and_who_is_seen(site, context):
 
 
 def test_v58_a_seen_level_banner_does_not_return(page):
+    """Cut short after a second it comes back once, for its whole time (#1006 B3)."""
     start(page)
-    for seconds, back in [(1.1, False), (.4, True)]:
-        got = page.evaluate("""([seconds])=>{
-          window.HOLD=true; player.h.lvl++; Saga.derive(player.h);
-          WorldLink.receive(structuredClone(sim.snapshot(player))); msgT=0; Satchel.refresh(.05,true);
-          if($('gain').hidden) throw Error('no banner');
-          Satchel.refresh(seconds,true);
-          taps.hit=.2; Satchel.refresh(1/60,true); if(!$('gain').hidden) throw Error('not cut off');
-          taps.hit=0; Satchel.refresh(1/60,true); const back=!$('gain').hidden;
-          Satchel.refresh(4,true); Satchel.refresh(.1,true); return back;
-        }""", [seconds])
-        assert got is back, seconds
+    settle(page)
+    page.evaluate("""()=>{
+      window.cut=()=>{
+        taps.hit=.2; Satchel.refresh(1/60,true); if(!$('gain').hidden) throw Error('not cut off');
+        taps.hit=0; Satchel.refresh(.9,true); if(!$('gain').hidden) throw Error('back before a calm second');
+        Satchel.refresh(.2,true); Satchel.refresh(1/60,true); return !$('gain').hidden;
+      };
+      window.gain=()=>{
+        player.h.lvl++; Saga.derive(player.h);
+        WorldLink.receive(structuredClone(sim.snapshot(player))); msgT=0; Satchel.refresh(.05,true);
+        if($('gain').hidden) throw Error('no banner');
+      };
+    }""")
+    got = page.evaluate("""()=>{
+      const out=[];
+      gain(); Satchel.refresh(1.1,true); out.push(cut());
+      Satchel.refresh(3.8,true); out.push(!$('gain').hidden);
+      Satchel.refresh(.3,true); Satchel.refresh(.1,true); out.push(!$('gain').hidden);
+      gain(); Satchel.refresh(.4,true); out.push(cut());
+      Satchel.refresh(1.1,true); out.push(cut()); Satchel.refresh(1.1,true); out.push(cut());
+      return out;
+    }""")
+    assert got == [True, True, False, True, True, False]
 
 
 def test_v58_melted_brush_leaves_no_strip(page):
