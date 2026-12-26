@@ -104,7 +104,7 @@ function eventSound(event) {
   if (SOUND[k]) sfx(...SOUND[k]);
 }
 
-let otherFoot=false, listenIn=0;
+let otherFoot=false, listenIn=0, heardStep;
 let calm=0, battle='fight';
 function terrainSound(h,step) {
   const area=Land.here(game), x=Math.floor(h.x/CELL), z=Math.floor(h.z/CELL);
@@ -165,7 +165,14 @@ c.addEventListener('pointerdown', e => {
     if (b.id === 'hit') { const s = game.down <= 0 && spotNear(game, game.heroes[0]); if (s && canTalk(s) && (offer===s.id || !game.sword)) return startTalk(s.id); if (offer) return; if (s && s.id === spoken.id && performance.now() - spoken.at < 1000) return; held = e.pointerId; hitPress++; strikes.push({id:hitPress,time:.2}); }
     taps[b.id] = 0.2; return;
   }
-  if (!stick && e.clientX < W * 0.62) stick = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY };
+  steer(e);
+});
+function steer(e) { if (!stick && e.clientX < W * 0.62) stick = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY }; }
+// The cover of a returning player's first short wait hands the thumb on, so it already steers when the world answers.
+$('network').addEventListener('pointerdown', e => {
+  if (!WorldLink.fresh || Stage.opening || mode !== 'play') return;
+  e.preventDefault(); try { c.setPointerCapture(e.pointerId); } catch (_) {}
+  steer(e);
 });
 c.addEventListener('pointermove', e => {
   if (!stick || e.pointerId !== stick.id) return;
@@ -1052,7 +1059,10 @@ function tick(dt) {
   while(strikes.length && strikes[0].time<=0) strikes.shift();
   if (h.dodge > HERO.dodge - 0.03) { strikes.length=0; taps.dodge=taps.hit=0; held=null; }
   if (h.wordT > 0.43) taps.cast = 0;
-  const step=h.move>.3 && h.swing<=0 && game.down<=0 && (stepT-=dt*h.move)<=0;
+  // A run is heard as each foot lands, as often as before.
+  const landed=G3D.running?.(), step=h.move>.3 && h.swing<=0 && game.down<=0 &&
+    ((stepT-=dt*h.move)<=(landed===undefined?0:-.16) || landed!==undefined && stepT<.16 && landed!==heardStep);
+  heardStep=landed;
   if (step) stepT=.32;
   calm-=dt;
   if (step || (listenIn-=dt)<=0) { terrainSound(h,step); listenIn=.15; }

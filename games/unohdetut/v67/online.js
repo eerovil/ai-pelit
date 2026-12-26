@@ -398,7 +398,7 @@ const WorldLink = (() => {
     if(owed || received-game.stunReceived>350) FightView.cancel();
     game.stunReceived=received;
     // The world's first answer is always an arrival, though the map is the same.
-    const change=heard===-Infinity || game.area!==s.area || (s.generation??0)!==generation;
+    const first=heard===-Infinity, change=first || game.area!==s.area || (s.generation??0)!==generation;
     if(game.area!==s.area || game.generation!==s.generation) clearCombat();
     s.fx=s.fx.filter(([kind,,,,life,impact])=>{
       if(kind==='hit') return fresh(impacts,impact?.id);
@@ -456,7 +456,12 @@ const WorldLink = (() => {
     }
     if (change && mode==='bag') mode='play';
     if (change) sent='';
-    if (change || s.down) { tracks.clear(); pending={}; letGo(); }
+    if (change || s.down) {
+      tracks.clear(); pending={};
+      // A thumb already down when the world first answers goes on steering.
+      const thumb=first && !s.down ? stick : null;
+      letGo(); stick=thumb;
+    }
     const alive=new Set();
     function track(id,body) {
       alive.add(id);
@@ -630,5 +635,5 @@ const WorldLink = (() => {
     }
     return true;
   }
-  return {elkHit,live,silence,age,start,tick,draw,receive,choose,stop,brush,talking:()=>send({}),finish:id=>{if(ready) { pending.finish=id; send({}); answer=seq; }},get waiting(){return waiting;},get ready(){return ready;},get owner(){return !!unlock && !stopped;}};
+  return {elkHit,live,silence,age,start,tick,draw,receive,choose,stop,brush,talking:()=>send({}),finish:id=>{if(ready) { pending.finish=id; send({}); answer=seq; }},get waiting(){return waiting;},get ready(){return ready;},get fresh(){return heard===-Infinity;},get owner(){return !!unlock && !stopped;}};
 })();

@@ -1,7 +1,7 @@
 """Unohdetut v67 (#1028): the sword on the first visit, words read on the move, and one village build."""
 import pytest
 
-from tests.test_unohdetut_v67 import first_steps, page, open_game, save  # noqa: F401
+from tests.test_unohdetut_v67 import delayed_world, first_steps, page, open_game, save  # noqa: F401
 
 pytestmark = [pytest.mark.alone, pytest.mark.games('unohdetut')]
 SIZES = pytest.mark.parametrize('width,height', [(360, 740), (360, 640), (740, 360)])
@@ -12,9 +12,9 @@ AT_SMITHY = """()=>{
   Stage.tapped(); step(5);
   Object.assign(player.h,Land.point({area:'kyla',x:5.5*CELL,z:6.5*CELL})); step(40);
   startTalk('paja'); step(30);
-  window.shown=[];
-  window.go=(n,inp={})=>{ for(let i=0;i<n;i++) { step(1,inp); const w=msgT>0 && msgKind==='news'?msg:''; if(shown.at(-1)?.w!==w) shown.push({w,n:0,modes:new Set()}); const s=shown.at(-1); s.n++; s.modes.add(mode); } };
-  window.done=()=>{ while(mode==='talk') { lineT=-1e4; $('talk').dispatchEvent(new PointerEvent('pointerup')); } };
+  window.news67=[];
+  window.roll=(n,inp={})=>{ for(let i=0;i<n;i++) { step(1,inp); const w=msgT>0 && msgKind==='news'?msg:''; if(news67.at(-1)?.w!==w) news67.push({w,n:0,modes:new Set()}); const s=news67.at(-1); s.n++; s.modes.add(mode); } };
+  window.readOut=()=>{ while(mode==='talk') { lineT=-1e4; $('talk').dispatchEvent(new PointerEvent('pointerup')); } };
 }"""
 
 
@@ -26,13 +26,14 @@ def test_the_first_visit_gives_the_sword_and_martta_is_read_walking(site, contex
     box = p.evaluate("()=>{ const r=$('words').getBoundingClientRect(); return [r.left,r.right,r.top,r.bottom,innerWidth,innerHeight]; }")
     assert box[0] >= 0 and box[1] <= box[4] and box[2] >= 0 and box[3] <= box[5], box
     got = p.evaluate("""()=>{
-      const x=game.heroes[0].x, z=game.heroes[0].z; done(); go(60*11,{mz:1,mx:.4});
-      return {shown:shown.map(s=>[s.w,s.n/60,[...s.modes].join()]),q:game.q,sword:game.sword,met:game.met,
+      const x=game.heroes[0].x, z=game.heroes[0].z; readOut(); roll(60*11,{mz:1,mx:.4});
+      return {shown:news67.map(s=>[s.w,s.n/60,[...s.modes].join()]),q:game.q,sword:game.sword,met:game.met,
         moved:Math.hypot(game.heroes[0].x-x,game.heroes[0].z-z)};
     }""")
     print(got)
     assert got['q'] == 4 and got['sword'] and got['met'] == []
-    news = [s for s in got['shown'] if s[0]]
+    # Lyyli's own line may still be fading when the smithy's talk ends.
+    news = [s for s in got['shown'] if s[0] and not s[0].startswith('(Lyyli')]
     assert news[0][0].startswith('Martta: Mikä seppä?') and news[0][1] >= 3.3, got
     assert news[1][0].startswith('Sait miekan!'), got
     # Nothing after the smithy's one line stops the hero.
@@ -44,8 +45,8 @@ def test_danger_comes_before_martta(site, context):
     p = first_steps(site, context, {'width': 360, 'height': 740})
     p.evaluate(AT_SMITHY)
     got = p.evaluate("""()=>{
-      done(); go(60); const before=msg; say('Susi!',1,'pack'); const during=msg; go(60*12);
-      return {before,during,after:shown.map(s=>s.w)};
+      readOut(); roll(60); const before=msg; const life=907; game.foes.push(Object.assign(newFoe('susi',player.h.x+3,player.h.z,1),{life,awake:true})); say('Susi!',1,'pack',[life]); const during=msg; roll(60*12);
+      return {before,during,after:news67.map(s=>s.w)};
     }""")
     assert got['before'].startswith('Martta') and got['during'] == 'Susi!', got
     # Whatever danger cut short, the lesson about the sword still comes.
@@ -60,7 +61,33 @@ def test_the_village_is_built_once(site, context, known):
     p.wait_for_function("()=>{ try { return G3D.motion().builds>0; } catch { return false; } }")
     first = p.evaluate("G3D.motion().builds")
     p.click('#go')
-    p.wait_for_function("WorldLink.ready && mode==='play'")
+    p.wait_for_function("window.player && game.heroes[0].path && mode==='play'")
     p.wait_for_timeout(1500)
     assert first >= 1 and p.evaluate("G3D.motion().builds") == first
+    assert not p.errors
+
+
+def test_a_thumb_already_down_goes_on_when_the_world_answers(site, context):
+    p = open_game(site, context, save(q=4, rest=dict(area='kyla', x=26, z=28)), simulate=False)
+    delayed_world(p, 200)
+    p.click('#go')
+    p.wait_for_function('!!window.player')
+    # A real finger: the browser itself decides what lies under it.
+    cdp = context.new_cdp_session(p)
+
+    def touch(kind, *at):
+        cdp.send('Input.dispatchTouchEvent', {'type': kind, 'touchPoints': [{'x': x, 'y': y, 'id': 7} for x, y in at]})
+    before = p.evaluate("[WorldLink.ready,document.elementFromPoint(90,560).id]")
+    touch('touchStart', (90, 560))
+    touch('touchMove', (110, 560))
+    touch('touchMove', (140, 560))
+    got = p.evaluate("""()=>{ const held=!!stick; let i=0; while(!WorldLink.ready && i++<200) network();
+      return {held,still:!!stick && stick.x-stick.x0,mode,cover:!$('network').hidden}; }""")
+    assert before == [False, 'network'], before
+    assert got['held'] and got['still'] >= 20 and got['mode'] == 'play' and not got['cover'], got
+    # The same finger goes on steering, and lifting it stops the hero.
+    touch('touchMove', (90, 500))
+    p.wait_for_function("stick && stick.x===90 && stick.y===500", timeout=5000)
+    touch('touchEnd')
+    p.wait_for_function("stick===null", timeout=5000)
     assert not p.errors

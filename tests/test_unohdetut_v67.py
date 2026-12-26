@@ -244,7 +244,7 @@ def simulation(page):
       // This synchronous world never says it is ready, so the staged opening would wait for it.
       if(!window.OPENING) Stage.begin=()=>{};
       WorldLink.start=()=>{
-        p=window.player=world.join('test',pack(game),'Testi','haalari',21,undefined,true,true,100,true);
+        p=window.player=world.join('test',pack(game),'Testi','haalari',21,undefined,true,true,100,true,!window.OLD_WORLD);
         game.key='0'.repeat(32); keep();
         WorldLink.receive({...structuredClone(world.snapshot(p)),age:undefined});
       };

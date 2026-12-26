@@ -1028,11 +1028,15 @@ window.THREE_LIB.then(T => {
     J.elbL.quaternion.rotateTowards(target.setFromUnitVectors(downAxis,reach),24*dt);
   }
 
+  // Walk and run are two gaits, blended by the speed the hero is really drawn at. A step is so
+  // long that the planted foot, which reaches REACH each way, stays put on the snow: in the run
+  // it cannot cover the whole step, and the rest of it is flown.
+  const WALK=.72, RUN=1.6, REACH=.36, LIMB=.84;
   function pose(f,t,move,h,dt) {
     const J=f.userData.joints;
     if(!J) return;
     if(!h) { face(f,f.rotation.y); J.elbL.rotation.x=J.elbR.rotation.x=-.3; return; }
-    const m=f.motion??={x:h.x,z:h.z,phase:0,speed:0,thrust:0,fall:0,hit:0,hp:h.hp};
+    const m=f.motion??={x:h.x,z:h.z,phase:0,speed:0,pace:0,bob:0,thrust:0,fall:0,hit:0,hp:h.hp};
     const dx=h.x-m.x,dz=h.z-m.z, distance=Math.hypot(dx,dz);
     const mix=1-Math.exp(-22*dt);
     m.x=h.x; m.z=h.z;
@@ -1042,10 +1046,13 @@ window.THREE_LIB.then(T => {
     m.fall=clamp(m.fall+(h.hp<=0?dt:-dt)*2.6,0,1);
     const fall=ease(m.fall), hit=Math.sin(Math.PI*m.hit/.3)*(1-fall);
     const {leap,plant}=dodgePose(h.dodge,ease);
-    // One half-cycle covers the planted foot's travel under the hips.
-    if(!h.dodge && distance<1) m.phase+=distance*Math.PI/(.72*f.scale.x);
+    // Half a turn of the phase is one step. A foot is on the ground PLANT each side of its middle.
+    if(!h.dodge && distance<1) m.pace+=(distance/Math.max(.001,dt)/HERO.speed/f.scale.x-m.pace)*(1-Math.exp(-10*dt));
+    const gait=ease((m.pace-.5)/.3), step=WALK+(RUN*Math.max(1,m.pace)-WALK)*gait, planted=REACH*Math.PI/step;
+    if(!h.dodge && distance<1) m.phase+=distance*Math.PI/(step*f.scale.x);
+    m.gait=gait; m.landed=Math.floor((m.phase+planted)/Math.PI);
     m.speed+=(clamp(Math.min(move||0,distance/Math.max(.001,dt*1.6)),0,1)-m.speed)*mix;
-    const run=m.speed*(1-leap)*(1-fall), stride=Math.sin(m.phase)*run;
+    const run=m.speed*(1-leap)*(1-fall), stride=Math.sin(m.phase)*run, sprint=gait*run;
     winter.flutter(f,t,run);
     const breath=Math.sin(t*2.7), kind=Saga.kind(h.path||h);
     const recovering=recoverStrike(m,h,dt);
@@ -1058,9 +1065,10 @@ window.THREE_LIB.then(T => {
     // The staff cancels arm rotation, so smooth its own tilt between snapshots.
     const rate=recovering?11:20;
     m.thrust+=clamp(thrust-m.thrust,-rate*dt,rate*dt);
-    let pitch=.14*run+.022*breath, yaw=-(kind===1 && !cast && !h.dodge?Math.PI/30:.25)*stride, tilt=0;
-    let right=.62*stride, left=-.65*stride, rz=.12, lz=-.12;
-    let elbow=-.42-.35*run, free=-.35-.35*run, brace=0;
+    let pitch=.14*run+.13*sprint+.022*breath, yaw=-(kind===1 && !cast && !h.dodge?Math.PI/30:.25)*stride, tilt=0;
+    // The sword arm pumps less than the free one, or the blade would whip about.
+    let right=(.62-.2*gait)*stride, left=-(.65+.25*gait)*stride, rz=.12, lz=-.12;
+    let elbow=-.42-.35*run-.3*sprint, free=-.35-.35*run-.75*sprint, brace=0;
     if(kind===2){
       brace=Math.max(pull,kick,cast);
       right=-.91-.63*brace+.12*stride; rz=-.5+.18*brace;
@@ -1102,38 +1110,49 @@ window.THREE_LIB.then(T => {
     }
     // Ease toward the current target even if a packet skips the wind-up or
     // a dodge cancels a charged shot. Limit angular travel in real time.
-    const turn=(joint,x,y=0,z=0)=>{
+    const turn=(joint,x,y=0,z=0,quick=0)=>{
       target.setFromEuler(angles.set(x,y,z));
       const q=joint.quaternion, angle=q.angleTo(target);
-      if(angle>1e-6) q.rotateTowards(target,Math.min((recovering?12:26)*dt,angle*(1-Math.exp(-(recovering?22:48)*dt))));
+      if(angle>1e-6) q.rotateTowards(target,Math.min((recovering?12:26+20*quick)*dt,angle*(1-Math.exp(-(recovering?22:48+150*quick)*dt))));
     };
     turn(J.body,(pitch+.63*leap+.23*plant-.42*hit)*(1-fall)-1.48*fall,yaw*(1-fall),tilt+.24*hit);
     turn(J.head,-.55*leap+.2*hit+.3*fall,-.68*yaw,.04*breath);
     turn(J.armR,right+.92*leap+.35*hit,0,rz+.67*fall);
     turn(J.elbR,elbow-.55*leap);
+    // Pivot around the hips rather than sending the head a metre ahead. A runner is lowest
+    // over the planted foot and highest in the air.
+    const p=J.body.position, lean=Math.cos(J.body.rotation.x);
+    p.y-=m.bob;
+    p.y+=(.018*breath+(run-sprint)*(.07-.145*Math.sin(m.phase)**2)-.07*brace+
+      .26*leap-.23*plant-.12*hit+.25*fall-p.y)*mix;
+    p.y+=m.bob=sprint*(LIMB*(1-lean)-.085-.055*Math.cos(2*m.phase));
+    p.z=-.66*Math.sin(J.body.rotation.x)*(1-fall);
+    const hips=LIMB*lean+p.y, full=clamp(run/.3,0,1);
     // A planted foot travels back at ground speed. The other returns with
     // a bent knee. Counter the torso lean and twist at the hips.
     if(distance>.0001 && distance<1) m.travel=Math.atan2(dx,dz);
     const relative=(m.travel??f.facing.yaw)-f.facing.yaw;
     for(const side of [-1,1]){
       const thigh=side>0?J.legR:J.legL, shin=side>0?J.kneeR:J.kneeL;
-      const phase=m.phase+(side<0?Math.PI:0);
-      const reach=.36*run*2/Math.PI*Math.asin(Math.sin(phase));
-      const lift=Math.max(0,Math.cos(phase))*run;
-      const knee=.08+.92*plant+1.24*lift+.28*brace+
-        (side>0?1.52:.63)*leap+.45*hit+.48*fall;
-      const hip=.84*Math.cos(knee/2);
+      // From -planted to planted on the ground, then through the air to the next landing.
+      const turned=m.phase+(side<0?Math.PI:0)+planted, at=turned-2*Math.PI*Math.floor(turned/(2*Math.PI))-planted;
+      const air=Math.max(0,(at-planted)/(2*Math.PI-2*planted));
+      const reach=full*(air?REACH*((2*air-1)*(1-gait)-Math.cos(Math.PI*air)*gait):-at*step/Math.PI);
+      const lift=Math.sin(Math.PI*air)*run;
+      let knee=.08+1.24*lift;
+      if(sprint) {
+        // The planted knee gives just as much as the hips come down. The heel comes up high behind.
+        const bent=2*Math.acos(clamp(Math.hypot(reach,hips)/LIMB,.5,1));
+        knee+=((air?.2+1.85*Math.sin(Math.PI*air**.8):bent)-knee)*sprint;
+      }
+      knee+=.92*plant+.28*brace+(side>0?1.52:.63)*leap+.45*hit+.48*fall;
+      const hip=LIMB*Math.cos(knee/2);
       const forward=Math.asin(clamp(reach*Math.cos(relative)/hip,-.8,.8));
       const across=Math.asin(clamp(reach*Math.sin(relative)/hip,-.8,.8));
       turn(thigh,-forward-knee*.5-pitch*run+side*(.29*brace+.81*leap),
-        .3*side*lift,across+side*(.06+.17*brace));
-      turn(shin,knee);
+        .3*side*lift*(1-gait),across+side*(.06+.17*brace),sprint);
+      turn(shin,knee,0,0,sprint);
     }
-    // Pivot around the hips rather than sending the head a metre ahead.
-    const p=J.body.position;
-    p.y+=(.018*breath+run*(.07-.145*Math.sin(m.phase)**2)-.07*brace+
-      .26*leap-.23*plant-.12*hit+.25*fall-p.y)*mix;
-    p.z=-.66*Math.sin(J.body.rotation.x)*(1-fall);
     ranged(f,kind,h,pull,kick,m.thrust,age);
     if(kind===2 && f.blade.geometry.userData.loaded && !cast && !hit) drawHand(f,J,recovering?dt*.5:dt);
     else {
@@ -2033,6 +2052,8 @@ window.THREE_LIB.then(T => {
     const b=life==null?[...beasts.values()].find(b=>b.userData.fall?.kind==='hirvi'):beasts.get(life);
     return b?.userData.fall?.kind==='hirvi'?{x:b.position.x,z:b.position.z}:null;
   };
+  // How many steps the hero has run. Nothing while walking.
+  G3D.running=()=>hero.motion?.gait>.9?hero.motion.landed:undefined;
   G3D.motion=()=>({
     sparks:flashes.filter(o=>o.visible).map(o=>[...o.position.toArray(),o.scale.x]),
     lit:[...beasts].filter(([,b])=>b.userData.body.material===hot).map(([id])=>id),
@@ -2059,7 +2080,8 @@ window.THREE_LIB.then(T => {
       Object.values(f.userData.joints).flatMap(j=>j.children.filter(m=>m.material===solid).map(m=>m.castShadow))),
     darts:shards.filter(o=>o.visible).map(o=>[o.position.x,o.position.z,o.rotation.y]),
     leaps:leaps.filter(o=>o.visible).length,
-    shadowCount,heading:hero.rotation.y,x:hero.position.x,run:hero.motion?.speed,arrow:arrows[0].position.x,
+    shadowCount,heading:hero.rotation.y,x:hero.position.x,run:hero.motion?.speed,gait:hero.motion?.gait,steps:hero.motion?.landed,
+    soles:['kneeL','kneeR'].map(k=>hero.userData.joints?.[k].localToWorld(new T.Vector3(0,-.42,0)).toArray()),arrow:arrows[0].position.x,
     chimneys:smoke.count/6,plume:smoke.instanceMatrix.array[13],
     contacts:[...beasts].filter(([,b])=>b.userData.contact).map(([id])=>id),
     falling:[...beasts].filter(([,b])=>b.userData.fall).map(([id])=>id),

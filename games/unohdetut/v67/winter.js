@@ -69,8 +69,8 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
   boots.frustumCulled=boots.visible=false;
   scene.add(boots);
   const steps=[], tint=new T.Color(), pressed=new T.Color('#8492b8'), untouched=new T.Color('#ffffff');
-  let foot, walked=0, side=1;
-  function footprints(g,h,dt,reset) {
+  let foot, walked=0, side=1, trod;
+  function footprints(g,h,dt,reset,gait) {
     const place=g.area+g.generation, dx=foot?h.x-foot.x:0, dz=foot?h.z-foot.z:0, d=Math.hypot(dx,dz);
     // A fall, another world or a jump to somewhere else leaves no steps behind, at once.
     if(reset || !foot || foot.place!==place || d>2 || h.hp<=0 || g.down || !$('network').hidden) {
@@ -80,9 +80,9 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
       // does not come back after the fight.
       for(const p of steps) p.out??=0;
       walked=0;
-    } else if((walked+=d)>=.72) {
-      walked%=.72;
-      side=-side;
+    } else if((walked+=d)>.3 && gait && Math.floor(gait.phase/Math.PI)!==trod) {
+      // The foot that is on the ground right now, straight under the hips.
+      side=Math.floor(gait.phase/Math.PI)%2?1:-1;
       const x=h.x+dz/d*side*.15, z=h.z-dx/d*side*.15, cx=Math.floor(x/CELL), cz=Math.floor(z/CELL), l=Land.tile(cx,cz);
       // An enemy's home square is snow like any other, and so is the square of an open thicket.
       const snow=('.,X'.includes(l) || LETTER[l]) && ['kyla','metsa','korpi'].includes(Land.region(cx,cz)) &&
@@ -90,7 +90,7 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
       if(snow && !(h.dodge>0)) steps.push({x,z,a:Math.atan2(dx,dz),age:0});
       if(steps.length>STEPS) steps.shift();
     }
-    foot={x:h.x,z:h.z,place};
+    foot={x:h.x,z:h.z,place}; trod=gait && Math.floor(gait.phase/Math.PI);
     for(const p of steps) { p.age+=dt; if(p.out!==undefined) p.out+=dt/STEP_OUT; }
     while(steps[0]?.age>=STEP_LIFE || steps[0]?.out>=1) steps.shift();
     boots.visible=steps.length>0;
@@ -248,7 +248,7 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
   }
   function frame(g,cam,h,chunks,dt,hero,friends,beasts,paint,reset) {
     snowLight(g,h);
-    footprints(g,h,dt,reset);
+    footprints(g,h,dt,reset,hero.motion);
     used=faded=0;
     fan.makeEmpty().expandByPoint(cam.position);
     active.length=0;

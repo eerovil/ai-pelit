@@ -167,7 +167,7 @@ def test_b5_own_steps_fade_and_stay_out_of_fights(play):
       view(8,-12); game.foes.length=0;
       const x0=h.x,z0=h.z;
       at(x0,z0); out.still=steps().length;
-      for(let i=1;i<=60;i++) at(x0,z0+i*.07);
+      for(let i=1;i<=110;i++) at(x0,z0+i*.07);
       out.walked=steps();
       // A fight takes the steps out of the way within a second, and they never brighten again.
       out.fades=[];
@@ -175,7 +175,7 @@ def test_b5_own_steps_fade_and_stay_out_of_fights(play):
       for(let i=0;i<60;i++) { at(h.x,h.z); out.fades.push(steps().length); if(i===20) h.swing=0; }
       out.fight=steps().length;
       at(h.x,h.z); out.after=steps().length;
-      for(let i=1;i<=400;i++) at(x0,z0+4.2+(i%2)*.07+0*i);
+      for(let i=1;i<=400;i++) at(x0,z0+7.7+(i%2)*.07);
       out.count=steps().length;
       const x=h.x,z=h.z;
       for(let i=0;i<130;i++) at(x,z,.1);
@@ -198,8 +198,9 @@ def test_b5_no_gap_where_an_enemy_lives(play):
       const h=game.heroes[0]; view(21,-16); const x=h.x,z=h.z;
       for(let i=0;i<120;i++) { h.x=x; h.z=z-i*.07; game.foes.length=0; G3D.draw(game,1/60,performance.now()); }
       return {home:Land.tile(21,-18),z:G3D.motion().winter.steps.map(s=>s.z)}; }""")
-    assert got["home"] == "k" and len(got["z"]) >= 8, got
-    assert max(a - b for a, b in zip(got["z"], got["z"][1:])) < 1, got
+    # A running step is about 1.7 long (#1028).
+    assert got["home"] == "k" and len(got["z"]) >= 4, got
+    assert max(a - b for a, b in zip(got["z"], got["z"][1:])) < 2, got
 
 
 def test_b5_no_steps_on_water_ice_or_rock(play):

@@ -247,7 +247,8 @@ def test_c4_own_steps_go_on_through_an_open_thicket(page):
       return {square:z.filter(v=>v>from && v<from+CELL).length,
         gap:Math.max(...z.slice(1).map((v,i)=>v>from-.8 ? v-z[i] : 0)),n:z.length}; }""")
     print(got)
-    assert got['square'] >= 3 and got['gap'] < 1.2, got
+    # A running step is about 1.7 long (#1028).
+    assert got['square'] >= 1 and got['gap'] < 2, got
 
 
 def test_d1_no_path_ends_at_land_that_has_not_come_yet(page):
