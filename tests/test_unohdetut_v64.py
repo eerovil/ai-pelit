@@ -980,14 +980,17 @@ def test_local_shots_and_obstacles(site,context):
           Object.assign(player.h,{x:mid(i===115?6:1),z:mid(10),a:-Math.PI/2});
           Object.assign(h,{x:player.h.x,z:player.h.z,a:player.h.a});
         }
-        if(i===170||i===245) blocked.push([h.x,player.h.x]);
+        if(i===170||i===245) blocked.push({phone:[h.x,h.z],server:[player.h.x,player.h.z],free:fits(game,h.x,h.z,HERO.r),
+          went:Math.hypot(h.x-mid(i===170?6:1),h.z-mid(10))/(HERO.dodgeV*HERO.dodge),past:h.x<(i===170?15:2.5)+.42 && Math.abs(h.z-mid(10))<.5});
       }
       return {events,launches,blocked};
     }""")
     assert got['events']==['swing','cast','blast','swing','dodge','dodge'],got
     assert len(got['launches'])==3 and got['launches'][0]==0,got
-    for (x,server),wall in zip(got['blocked'],[15,2.5]):
-        assert wall+.42<=x<wall+.7 and x==pytest.approx(server,abs=.05),got
+    # The wall and the spruces still stop the hero; since v64 (#1020) the dodge turns along them.
+    for end in got['blocked']:
+        assert end['free'] and not end['past'] and end['went']>=.6,got
+        assert end['phone']==pytest.approx(end['server'],abs=.05),got
     assert not p.errors
 
 
@@ -5896,26 +5899,16 @@ def test_v55_flame_waits_at_the_ice(page, width, height):
       for(const pass of Land.passes) for(const far of [4,6,10]) {
         const at=(word,extra={},save=shut,foes=[])=>{ put((pass.x+1)*CELL,mid(pass.z)+far,{save,foes,step:Q.RISUT,hero:{a:Math.PI,word,...extra}}); run(1); Object.assign(game.heroes[0],{word,...extra}); game.heroes[0].path.danger=false; msgT=0; return rings(); };
         const why=[pass.x,far,W,H].join();
+        // Since v64 (#1020) the charge is told in one place, the fire button: no ring of its own at the ice.
         for(const k of [0,.5,.9]) {
-          const got=at(k), ground=got[0], third=TAU/3-.2, share=got.reduce((n,a)=>n+a[2],0)-3*third;
-          if(got.length!==(k?4:3) || Math.abs(share-third*k)>.02) throw Error('ring '+why+' '+k+' '+JSON.stringify(got));
-          const hero=G3D.project(game.heroes[0].x,1.2,game.heroes[0].z);
-          if(ground[0]<19 || ground[0]>W-19 || ground[1]<19 || ground[1]>H-19 || Math.hypot(ground[0]-hero[0],ground[1]-hero[1])<40) throw Error('place '+why+JSON.stringify([ground,hero]));
+          if(at(k).length) throw Error('ring at the ice '+why+' '+k);
           if(ElkTrail.pulse) throw Error('pulse too early '+why);
-          const ice=[ground[0],ground[1]];
-          for(const b of buttons()) if(Math.hypot(ice[0]-b.x,ice[1]-b.y)<b.r+17) throw Error('button '+b.id+why);
         }
         if(at(1).length || !ElkTrail.pulse) throw Error('charged '+why);
-        if(at(.5,{a:0}).length) throw Error('turned away '+why);
-        if(at(.5,{},{...shut,fire:false}).length) throw Error('no fire yet '+why);
-        if(at(.5,{},{...shut,open:true}).length) throw Error('open '+why);
-        const h=()=>game.heroes[0];
-        at(.5); h().path.special=0; if(rings().length) throw Error('another spell '+why); h().path.special=-1;
-        if(rings().length!==4) throw Error('spell back '+why);
-        const tile=Land.tile, from=Math.floor(h().z/CELL); at(.5);
-        Land.tile=(x,z)=>z===from-1?'#':tile(x,z);
-        try { if(rings().length) throw Error('something in the way '+why); } finally { Land.tile=tile; }
-        if(at(.5,{},shut,[Object.assign(newFoe('susi',(pass.x+1)*CELL,mid(pass.z)+far+5),{life:9,awake:false,st:'idle'})]).length) throw Error('an animal near '+why);
+        const lit=(...a)=>{ at(...a); return !!ElkTrail.pulse; };
+        if(lit(1,{a:0})) throw Error('turned away '+why);
+        if(lit(1,{},{...shut,fire:false})) throw Error('no fire yet '+why);
+        if(lit(1,{},{...shut,open:true})) throw Error('open '+why);
       }
     }""")
     assert not page.errors
