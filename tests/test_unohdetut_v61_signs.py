@@ -11,7 +11,7 @@ pytestmark = pytest.mark.games("unohdetut")
 SIZES = pytest.mark.parametrize("width,height", [(360, 740), (360, 640), (740, 360)])
 
 # The elk stands dazed within reach again and again while the player strikes. Every picture is kept.
-STUNS = r"""async kind=>{
+STUNS = r"""async ([kind,held])=>{
   const w=sim.place('maa'),h=game.heroes[0],P=player.h,rows=[]; let last;
   const mk=FightView.markers; FightView.markers=(...a)=>last=mk(...a);
   P.path.bag=[]; Saga.add(P.path,{slot:0,kind,chapter:1,power:1,rare:0}); Saga.act(player.g,P,'use0');
@@ -22,7 +22,7 @@ STUNS = r"""async kind=>{
     P.hp=P.maxHp=9999; w.foes.length=1; w.foes[0]=elk; Object.assign(elk,{x,z,hp:elk.maxHp,awake:true,half:false,n:1});
     if(at===0) Object.assign(elk,{st:'stun',t:2.4,t0:2.4}); else if(elk.st!=='stun') Object.assign(elk,{st:'rest',t:1,t0:1});
     network(); last=null;
-    const inp={hit:at%45<2 && at<150,hitPress:at%45<2};
+    const on=at>=40 && at<170, inp=held?{hit:on,hitPress:Math.floor(i/240)+1,holding:on}:{hit:at%45<2 && at<150,hitPress:at%45<2};
     WorldLink.tick(inp,1/60); if(game.fx.length) happened(); WorldLink.draw(); G3D.draw(game,1/60,performance.now()); hud(1/60,true);
     const f=game.foes.find(f=>f.kind==='hirvi');
     rows.push([f?.st==='stun',!!last?.strike,last?.icon?(last.icon.pinned?2:1):0,f?.t??0,h.swingId??'']);
@@ -32,15 +32,16 @@ STUNS = r"""async kind=>{
 
 
 @DELAYS59
+@pytest.mark.parametrize("held", [False, True], ids=["taps", "held"])
 @pytest.mark.parametrize("kind", [1, 2, 3], ids=["sword", "bow", "staff"])
-def test_the_strike_sign_stays_through_my_own_blows(site, context, delay, kind):
+def test_the_strike_sign_stays_through_my_own_blows(site, context, delay, kind, held):
     """A1, A2: one sign for one stun. It was gone for a quarter of a second at every blow."""
     p = open_game(site, context, save(q=6), simulate=False)
     delayed_world(p, delay)
     p.click("#go")
     p.wait_for_function("!!window.player")
     p.evaluate("for(let i=0;i<60;i++) network()")
-    rows = p.evaluate(STUNS, kind)
+    rows = p.evaluate(STUNS, [kind, held])
     stuns, now = [], None
     for stun, strike, icon, left, swing in rows:
         if stun and now is None:
