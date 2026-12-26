@@ -217,9 +217,10 @@ function melts(area,s) {
 }
 // Read-only, from the same un-interpolated actors as the next predicted cast.
 // Don't advertise splash off an enemy or another wall even if it might work.
-function aimedAtBrush(g,h) {
+// `ready` false asks the same question while the fire is still coming back.
+function aimedAtBrush(g,h,ready=true) {
   if(g.area!=='maa' || g.open!==false || !g.ground || h.hp<=0 || h.dodge>0 ||
-      h.path.special!==-1 || !canCast(g,h,-1) ||
+      h.path.special!==-1 || !(ready?canCast(g,h,-1):g.fire && h.wordT<=0) ||
       !Land.passes.some(p=>Math.hypot((p.x+1)*CELL-h.x,mid(p.z)-h.z)<15) ||
       nearFoe(g,h,10)) return false;
   const s=fireShot(h);

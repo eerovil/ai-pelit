@@ -58,6 +58,7 @@ function forestStep(g,f,target,r) {
   if(d<.08) { steps.pop(); return; }
   return [dx/d,dz/d];
 }
+const wakeReach=(f,gate=Land.gateWolf(f))=>gate?11:KIND[f.kind].see;
 function stepFoe(g, f, dt, elapsed=dt) {
   if(f.resist>0 && f.st==='stun') dt=elapsed;
   if(f.resist>0) f.resist=Math.max(0,f.resist-elapsed);
@@ -99,7 +100,7 @@ function stepFoe(g, f, dt, elapsed=dt) {
   if (!h) { delete f.lane; f.st = 'idle'; f.awake = false; return; }
   const ux = (h.x - f.x) / (d || 1), uz = (h.z - f.z) / (d || 1);
   if (f.st === 'idle') {
-    if (d < (gate?11:k.see) || f.awake) { f.awake = true; f.st = 'chase'; f.t = k.boss ? 0.8 : 0.3; g.fx.push(['wake-foe', f.x, f.z, f.kind]); }
+    if (d < wakeReach(f,gate) || f.awake) { f.awake = true; f.st = 'chase'; f.t = k.boss ? 0.8 : 0.3; g.fx.push(['wake-foe', f.x, f.z, f.kind]); }
     return;
   }
   // Too far from home and from the hero: back to its place, well again.

@@ -126,7 +126,7 @@ const WorldLink = (() => {
       }
       if(!displayable(state)) {
         FightView.cancel();
-        ElkTrail.reset(); soundscape.reset(); clearCombat(); latest=null; ready=false; letGo();
+        ElkTrail.reset(); Arrival.cancel(); soundscape.reset(); clearCombat(); latest=null; ready=false; letGo();
         notice('Pelitiedot puuttuvat. Odotetaan maailmaa…');
         return;
       }
@@ -223,6 +223,7 @@ const WorldLink = (() => {
   function resetPrediction() {
     FightView.cancel();
     ElkTrail.reset();
+    Arrival.cancel();
     stamps.clear(); sentAt.clear();
     cues.clear(); confirmed.clear();
     previousInput={}; pending={}; previousHeld=false; activePress=null;
@@ -395,7 +396,6 @@ const WorldLink = (() => {
     });
     const reply=waiting && s.result?.seq===waiting;
     if(reply) { waiting=0; arm(socket); }
-    const previous=Land.here(game);
     if(s.area==='maa') game.client=7;
     // Only the server can complete a conversation.
     const before={chapter:game.chapter,q:game.q,fire:game.fire,sword:game.sword};
@@ -425,8 +425,6 @@ const WorldLink = (() => {
       preload();
     }
     arrival??=s.area==='maa'?Land.region(Math.floor(s.hero.x/CELL),Math.floor(s.hero.z/CELL)):s.area;
-    if(!change && Land.here(game)!==previous && !(ElkTrail.objective(game) && Land.here(game)==='korpi'))
-      say(AREAS[Land.here(game)].name,2,'place');
     if (Number.isFinite(s.age)) {
       generation=s.generation??0;
       settleEffects(s);
@@ -452,6 +450,8 @@ const WorldLink = (() => {
     if (!keep()) game.fx=[];
     else {
       ElkTrail.accept(game,arrival,s.hero.id);
+      Arrival.accept(game,arrival,s.hero.id,!s.down && s.hero.hp>0);
+      if(reply?!s.result.ok:change) Arrival.cancel();
       s.fx=game.fx;
       soundscape.snapshot(s,arrival,reply && s.result.ok && actionName);
       Satchel.confirm(game.heroes[0].lvl,reply && actionName,s.result?.ok,s.hero);
@@ -541,14 +541,20 @@ const WorldLink = (() => {
     waiting=++seq;
     deadline=performance.now()+12000;
     actionName=action;
+    if(action.startsWith('travel:')) Arrival.leave();
     arm(socket);
     stamps.set(seq,game.t);
     socket.send(JSON.stringify({seq,action,rev,generation}));
   }
-  function brush() {
+  function brush(ready=true) {
     return synced && !sentAt.has(castId) && !pending.cast && !taps.cast && !taps.dodge &&
       !localShots.some(s=>!s.type) && !game.shots.some(s=>s.mine && !s.type && s.cue!==undefined) &&
-      aimedAtBrush(predictionView([]),game.heroes[0]);
+      aimedAtBrush(predictionView([]),game.heroes[0],ready);
+  }
+  // How long ago the world last told us anything we can still trust.
+  function age() {
+    const s=(performance.now()-game.stunReceived)/1000;
+    return unsettled || !synced || !ready || !$('network').hidden || !(s>=0) ? Infinity : s;
   }
   // Tracks move the drawn animals. Aim still uses the ordered server positions.
   function elkHit(boss) {
@@ -585,5 +591,5 @@ const WorldLink = (() => {
     }
     return true;
   }
-  return {elkHit,start,tick,draw,receive,choose,stop,brush,talking:()=>send({}),finish:id=>{if(ready) { pending.finish=id; send({}); }},get waiting(){return waiting;},get ready(){return ready;}};
+  return {elkHit,age,start,tick,draw,receive,choose,stop,brush,talking:()=>send({}),finish:id=>{if(ready) { pending.finish=id; send({}); }},get waiting(){return waiting;},get ready(){return ready;}};
 })();
