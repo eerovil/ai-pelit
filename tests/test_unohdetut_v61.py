@@ -5230,15 +5230,20 @@ def test_v53_attack_window(page):
       Object.assign(s.hero,{x,z,swing:0,dodge:0});
       s.save.sword=true; s.save.open=true; s.save.story.step=Q.HIRVI;
       const elk=Object.assign(newFoe('hirvi',x,z+2,1),{life:1,awake:true,st:'stun',t:2.4});
-      const test=(kind,d,extra={},more=[])=>{
+      const test=(kind,d,extra={},more=[],going=false)=>{
         Object.assign(s.hero.path,{basic:kind}); s.hero.path.worn[0]=-1;
         WorldLink.receive(structuredClone({...s,foes:[{...elk,z:z+d},...more],age:undefined,...extra}));
-        return WorldLink.elkHit(game.foes.find(f=>f.life===1));
+        return WorldLink.elkHit(game.foes.find(f=>f.life===1),going);
       };
       if(test(1,3.55)) throw Error('short sword');
       s.hero.path.skills[1]=2;
-      if(!test(1,3.55) || test(1,3.75)) throw Error('upgraded reach');
-      if(test(1,2,{waitingHit:3})) throw Error('pending attack');
+      // A new sign asks for 0.2 m to spare; one that is up stays to the true reach.
+      if(!test(1,3.4) || test(1,3.55) || !test(1,3.55,{},[],true) || test(1,3.75,{},[],true)) throw Error('upgraded reach');
+      if(test(1,2,{waitingHit:3}) || !test(1,2,{waitingHit:3},[],true)) throw Error('pending attack');
+      for(const other of [{waitingRoll:3},{waitingSpell:3}]) if(test(1,2,other,[],true)) throw Error('roll or spell');
+      // A new sign needs half a second of stun; one that is up needs room for one more blow.
+      const short=t=>({foes:[{...elk,t}]});
+      if(test(1,2,short(.45)) || !test(1,2,short(.45),[],true) || test(1,2,short(.15),[],true)) throw Error('time left');
       const twin={...elk,x:x+2,z,life:2};
       if(!test(1,2,{},[twin]) || test(1,2,{foes:[twin,elk]})) throw Error('tie order');
       for(const [kind,d,hold] of [[1,2,false],[2,4,false],[2,4,true],[3,4,false]]) {
@@ -7840,15 +7845,31 @@ def test_v59_the_bark_sparks_where_the_blow_landed(page):
 
 
 def test_v59_the_elks_sign_does_not_jump_to_the_edge(page):
-    """D1: something passing by for a few pictures leaves the sign, and so "Lyö nyt!", in place."""
+    """D1: something passing by for a few pictures leaves the sign in place, a thumb that stays there does not."""
     fight54(page)
     got = page.evaluate("""()=>{ fresh(0,-3,{st:'stun',t:2,t0:2}); view(60);
-      const icon=()=>{ const i=FightView.markers(game.heroes[0],game.foes[0]).icon; return i?i.pinned?'edge':'over':'none'; };
-      const was=icon(), shown=FightFrame.shown, t=game.t; let after;
-      FightFrame.shown=(x,y,w,h)=>w>0 && (w!==17 || h!==14) && w<27 || w>=27 && y<H/2 && x>W/4 && x<W*3/4 ? false : shown(x,y,w,h);
-      try { const brief=[]; for(let i=1;i<=6;i++) { game.t=t+i/60; brief.push(icon()); } game.t=t+.6; after=icon(); return {was,brief,after}; }
-      finally { FightFrame.shown=shown; } }""")
-    assert got["was"] == "over" and set(got["brief"]) == {"over"} and got["after"] != "over", got
+      const look=()=>FightView.markers(game.heroes[0],game.foes[0]).icon, name=i=>i?i.pinned?'edge':'over':'none';
+      const first=look(), was=name(first), t=game.t; let after,back;
+      try {
+        stick={x0:first.x,y0:first.y,x:first.x,y:first.y};
+        const brief=[]; for(let i=1;i<=6;i++) { game.t=t+i/60; brief.push(name(look())); }
+        game.t=t+.6; after=name(look()); stick=null; game.t=t+1.2; back=name(look());
+        return {was,brief,after,back};
+      } finally { stick=null; } }""")
+    assert got["was"] == got["back"] == "over" and set(got["brief"]) == {"over"} and got["after"] != "over", got
+
+
+def test_v61_a_stunned_elk_half_out_of_sight_keeps_its_antlers(page):
+    """A5: the antlers stay over the elk while their own place is free, and come back only with room to spare."""
+    fight54(page)
+    got = page.evaluate("""()=>{ const h=game.heroes[0],bounds=G3D.elkBounds,project=G3D.project; fresh(1,-3,{st:'stun',t:2,t0:2}); view(60);
+      const b=bounds(game.foes[0]), out=[]; let at;
+      const look=x=>{ G3D.elkBounds=()=>({...b,x}); G3D.project=(...a)=>a[0]===game.foes[0].x?[x,b.y]:project(...a);
+        game.t+=1; const i=FightView.markers(h,game.foes[0]).icon; return i?i.pinned?'edge':'over':'none'; };
+      const side=W-SAFE.r;
+      try { return {middle:look(W/2),half:look(side-20),out:look(side+5),nearly:look(side-b.w-3),back:look(W/2)}; }
+      finally { G3D.elkBounds=bounds; G3D.project=project; } }""")
+    assert got == {"middle": "over", "half": "over", "out": "edge", "nearly": "edge", "back": "over"}, got
 
 
 @SIZES59
@@ -7940,7 +7961,8 @@ def test_v59_the_hero_moves_and_is_rewarded_as_the_elk_falls(site, context):
 LESSONS59 = [
     ("charge open", (0,5), dict(st="wind", move="charge", t=.9, t0=1), {"Ohjaa kohti puuta"}),
     ("charge locked", (0,5), dict(st="wind", move="charge", t=.2, t0=1), {"Väistä sivuun!"}),
-    ("charging", (0,5), dict(st="act", move="charge", t=.5, t0=1), set()),
+    ("charging", (0,5), dict(st="act", move="charge", t=.5, t0=1), {"Väistä sivuun!"}),
+    ("charge past the hero", (0,5), dict(st="act", move="charge", t=.5, t0=1, dx=1, dz=0), set()),
     ("stomp", (0,2), dict(st="wind", move="stomp", t=.6, t0=1), {"Väistä tömäys!"}),
     ("stunned, near", (0,2.4), dict(st="stun", t=2, t0=2), {"Lyö nyt!"}),
     ("stunned, far", (0,9), dict(st="stun", t=2, t0=2), set()),

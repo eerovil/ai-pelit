@@ -527,10 +527,9 @@ function elkLesson(f,h) {
     return {label:'Lyö nyt!'};
   }
   if((f.st==='wind' || f.st==='act') && f.move==='charge') {
-    const locked=!!f.lane || f.t<=.35*(f.half?.78:1);
+    const locked=f.st==='act' || !!f.lane || f.t<=.35*(f.half?.78:1);
     // One thing at a time: a tree to aim at while the elk still turns, then which way
-    // to step. The red lane says the rest.
-    if(f.st==='act') return {label:''};
+    // to step, until the elk can no longer reach the hero.
     const path=elkPath(game,f),tree=!locked && path.tree;
     const mark=tree && G3D.project(tree.x,1.5,tree.z);
     // Quiet while another danger lands first.
@@ -542,10 +541,10 @@ function elkLesson(f,h) {
       cx.restore();
     }
     if(!locked) return {label:'Ohjaa kohti puuta'};
-    const x=h.x-f.x,z=h.z-f.z;
-    const along=x*f.dx+z*f.dz;
-    const t=clamp(along,0,path.length);
-    const threatened=Math.hypot(x-f.dx*t,z-f.dz*t)<2;
+    // The same reach as in the world, from where the elk has run to by now.
+    const ran=f.st==='act'?Math.min(path.length,14*Math.min(.35,Math.max(0,WorldLink.silence()||0))):0;
+    const hit=contactAt(h.x-f.x-f.dx*ran,h.z-f.z-f.dz*ran,f.dx,f.dz,KIND[f.kind].r+.7);
+    if(!(hit<=path.length-ran)) return {label:''};
     const p=G3D.project(h.x,1,h.z), q=G3D.project(h.x-f.dz,1,h.z+f.dx);
     if(p && q) {
       cx.save();
@@ -562,7 +561,7 @@ function elkLesson(f,h) {
       cx.strokeStyle=blue; cx.lineWidth=5; cx.stroke();
       cx.restore();
     }
-    return {label:'Väistä sivuun!',dodge:threatened};
+    return {label:'Väistä sivuun!',dodge:true};
   }
   if(f.st==='wind') return {label:'Väistä tömäys!',dodge:f.t<.42 && Math.hypot(f.x-h.x,f.z-h.z)<STOMP+.2};
   if(f.st==='act') return {label:''};
@@ -658,6 +657,50 @@ function fireComing({x,z,k},h) {
   cx.strokeStyle='#ffb13b'; cx.beginPath(); cx.arc(0,0,r-2,-TAU/4,-TAU/4+TAU*k); cx.stroke();
   cx.restore();
 }
+// Damage beside the one who was hit, never over a health bar, an instruction, a mark
+// or another number. The newest is placed first; when nothing is free the oldest goes.
+function damageNumbers(dt,boss,{marks,icon},taken) {
+  nums=nums.filter(n=>(n.t-=dt)>0);
+  if(!nums.length) return;
+  const placed=[...taken], put=(x,y,w,h)=>placed.push({x,y,w,h});
+  for(const m of marks) if(!m.star) put(m.x,m.y,17,17);
+  if(icon) put(icon.x,icon.y,icon.r+4,icon.pinned?29:20);
+  const labels=[];
+  for(let i=nums.length-1;i>=0;i--) {
+    const n=nums[i];
+    // The number stays with the enemy it belongs to.
+    if(n.life!=null) Object.assign(n,G3D.bodyAt(n.life));
+    const q=G3D.project(n.x,2+(.8-n.t)*1.6,n.z);
+    if(!q || q[0]<0 || q[0]>W) continue;
+    cx.font='800 17px system-ui,sans-serif';
+    const r=Math.max(n.bark?19:0,cx.measureText(n.s).width/2+4), half=n.bark?19:11.5;
+    // Put older hits above the latest one even if the victim moved.
+    const newer=n.life==null?null:labels.findLast(l=>l.life===n.life);
+    const base=newer?Math.min(q[1],newer.y-half-newer.h):q[1];
+    // Leave the antlers over the stunned elk clear.
+    let center=q[0];
+    if(boss?.kind==='hirvi' && boss.st==='stun' && n.life!=null && n.life===boss.life)
+      center=newer?.x??(center+(center>r+56?-56:56));
+    center=clamp(center,r,W-r);
+    const free=(x,y)=>x>=r && x<=W-r && y>=SAFE.t+half && placed.every(o=>Math.abs(x-o.x)>=r+o.w-.01 || Math.abs(y-o.y)>=half+o.h-.01);
+    // Where it was a moment ago, then the nearest free place beside or above.
+    let at=n.off && [center+n.off[0],base+n.off[1]], cost=0;
+    if(!at || !free(...at)) { at=null; cost=Infinity; }
+    for(let up=0;up<cost && up<160;up+=5) {
+      const y=base-up;
+      for(const x of [center,...placed.filter(o=>Math.abs(y-o.y)<half+o.h).flatMap(o=>[o.x-o.w-r,o.x+o.w+r])])
+        if(up+Math.abs(x-center)<cost && free(x,y)) { at=[x,y]; cost=up+Math.abs(x-center); }
+    }
+    if(!at) continue;
+    const [x,y]=at;
+    n.off=[x-center,y-base];
+    labels.push({x,y,h:half,life:n.life}); put(x,y,r,half);
+    cx.globalAlpha=Math.min(1,n.t*3)*clamp((n.t-.17)*2.5,0,1)*(dead.has(n.life)?clamp(G3D.fallLeft(n.life)*4,0,1):1);
+    if(n.bark) barkShield(x,y);
+    text(n.s,x,y,17,n.c,'center',800);
+    cx.globalAlpha=1;
+  }
+}
 function hud(dt,refresh=false) {
   if(mode!=='play') FightView.cancel();
   ageMessage(dt);
@@ -719,7 +762,9 @@ function hud(dt,refresh=false) {
     const at = G3D.project(o.x,2.4,o.z);
     if (at && Math.hypot(o.x-h.x,o.z-h.z)>0.5) text(o.name,at[0],at[1],13,'#b1ffed','center');
   }
-  for (const f of game.foes) if (f.hp < f.maxHp && !KIND[f.kind].boss) { const q = G3D.project(f.x, f.kind==='halla'?3.1:2.2, f.z); if (q) bar(q[0] - 18, q[1], 36, 4, f.hp / f.maxHp, '#ff7a5c'); }
+  // What the damage numbers go round: the bars and the words, by middle and half size.
+  const spots=[{x:bx+bw/2,y:SAFE.t+29,w:bw/2+4,h:22}];
+  for (const f of game.foes) if (f.hp < f.maxHp && !KIND[f.kind].boss) { const q = G3D.project(f.x, f.kind==='halla'?3.1:2.2, f.z); if (q) { bar(q[0] - 18, q[1], 36, 4, f.hp / f.maxHp, '#ff7a5c'); spots.push({x:q[0],y:q[1]+2,w:20,h:4}); } }
   for(const f of game.foes) if(!KIND[f.kind].boss && f.st==='stun') elkLesson(f,h);
   const warnings=FightView.markers(h,boss);
   let dodgeCue=warnings.dodge;
@@ -740,9 +785,7 @@ function hud(dt,refresh=false) {
   const lesson=boss?.kind==='hirvi' && !game.down && elkLesson(boss,h);
   if(lesson) {
     // Another enemy about to strike comes before the elk's lesson, unless the elk is first.
-    if(warnings.dodge && !(boss.st==='wind' && FightFrame.place(boss)>0)) {
-      lesson.label=''; warnings.strike=false;
-    }
+    if(warnings.dodge && !(['wind','act'].includes(boss.st) && FightFrame.place(boss)>0)) lesson.label='';
     dodgeCue ||= lesson.dodge;
   }
   const strip=boss && !highBar && boss.kind!=='nielu' && (!LAND || boss.kind==='hirvi') && stripSpace();
@@ -755,44 +798,12 @@ function hud(dt,refresh=false) {
       boss.st==='rest' && h.gleam?'Valo tarttui · lyö!':'Nielu · odota imaisua';
     if(!highBar) text(boss.kind==='nielu'?breath:bossTitle(boss,h),W/2,y-16,14,'#d8ffe9','center');
     bar(W/2-w/2,y,w,9,boss.hp/boss.maxHp,boss.st==='stun'?'#ffd45a':'#58c98f');
+    spots.push({x:W/2,y:y-6,w:w/2+4,h:22});
   }
-  nums = nums.filter(n => (n.t -= dt) > 0);
-  const labels=[];
-  for(let i=nums.length-1;i>=0;i--) {
-    const n=nums[i];
-    // The number stays with the enemy it belongs to.
-    if(n.life!=null) Object.assign(n,G3D.bodyAt(n.life));
-    const q=G3D.project(n.x,2+(.8-n.t)*1.6,n.z);
-    if(!q || q[0]<0 || q[0]>W) continue;
-    cx.font='800 17px system-ui,sans-serif';
-    const r=Math.max(n.bark?19:0,cx.measureText(n.s).width/2+4);
-    let x,y=q[1];
-    // Put older hits above the latest one even if the victim moved.
-    const newer=n.life==null?null:labels.findLast(l=>l.life===n.life);
-    if(newer) y=Math.min(y,newer.y-(n.bark || newer.bark?38:23));
-    // Leave the antlers over the stunned elk clear.
-    let center=q[0];
-    if(boss?.kind==='hirvi' && boss.st==='stun' && n.life!=null && n.life===boss.life)
-      center=newer?.x??(center+(center>r+56?-56:56));
-    // Try the closest free side first, then move up a row at a busy edge.
-    for(;;y-=40) {
-      const row=labels.filter(l=>Math.abs(l.y-y)<(n.bark || l.bark?38:23));
-      const mark=warnings.icon;
-      if(mark && Math.abs(mark.y-y)<43) row.push(mark);
-      const choices=[clamp(center,r,W-r)];
-      for(const l of row) choices.push(l.x+l.r+r,l.x-l.r-r);
-      choices.sort((a,b)=>Math.abs(a-center)-Math.abs(b-center));
-      x=choices.find(v=>v>=r && v<=W-r && row.every(l=>Math.abs(v-l.x)>=r+l.r-.01));
-      if(x!==undefined || !row.length) break;
-    }
-    if(x===undefined) continue;
-    labels.push({x,y,r,bark:n.bark,life:n.life});
-    cx.globalAlpha=Math.min(1,n.t*3)*clamp((n.t-.17)*2.5,0,1)*(dead.has(n.life)?clamp(G3D.fallLeft(n.life)*4,0,1):1);
-    if(n.bark) barkShield(x,y);
-    text(n.s,x,y,17,n.c,'center',800);
-    cx.globalAlpha=1;
+  if(strip && FightView.met(boss)) {
+    bossStrip(boss,h,strip,lesson,warnings.strike,lesson?.dodge);
+    spots.push({x:strip.x+strip.w/2,y:strip.y+22,w:strip.w/2+6,h:23});
   }
-  if(strip && FightView.met(boss)) bossStrip(boss,h,strip,lesson,warnings.strike,lesson?.dodge);
   const row=SAFE.l+75+(W-SAFE.l-SAFE.r-84)/2, taken=!$('tasks').classList.contains('slim');
   if(note && msgT<=0 && !boss && !taken && !Satchel.busy && $('hint').hidden && !warnings.icon && !warnings.marks.length) {
     if((note.t-=dt)<=0) note=null;
@@ -813,8 +824,12 @@ function hud(dt,refresh=false) {
       : high ? SAFE.t+(strip || taken?134:80)
       : boss?.kind==='hirvi' || warnings.icon ? Math.min(H*.65,buttons()[0].y-buttons()[0].r-s)
       : cast ? Math.min(H*.65,cast.y-cast.r-s) : H*.65;
-    lines.forEach((line,i)=>text(line,high?row:W/2,y+i*(s+3),s,'#ffe9a8','center',800));
+    lines.forEach((line,i)=>{
+      text(line,high?row:W/2,y+i*(s+3),s,'#ffe9a8','center',800);
+      spots.push({x:high?row:W/2,y:y+i*(s+3),w:cx.measureText(line).width/2+4,h:s/2+2});
+    });
      cx.globalAlpha = 1; }
+  damageNumbers(dt,boss,warnings,spots);
   if (stick) { cx.globalAlpha = 0.4; cx.fillStyle = '#fff'; cx.beginPath(); cx.arc(stick.x0, stick.y0, STICK * 1.25, 0, TAU); cx.fill(); cx.globalAlpha = 0.8; cx.beginPath(); cx.arc(stick.x, stick.y, 22, 0, TAU); cx.fill(); cx.globalAlpha = 1; }
   const s = spotNear(game, h);
   if(s?.id!==spoken.id) spoken={};

@@ -1,8 +1,8 @@
 // Lay out the existing chapter-one warnings in CSS pixels, after projection.
 const FightView=(()=>{
-  let previous=new Map(),world,valid,sighted,signed,over;
-  function cancel() { valid=null; }
-  function reset() { previous.clear(); signed=false; over=null; cancel(); }
+  let previous=new Map(),world,valid,going,sighted,signed,over,edge;
+  function cancel() { valid=going=null; }
+  function reset() { previous.clear(); signed=false; over=edge=null; cancel(); }
   function remaining(f) {
     const age=Math.max(0,(performance.now()-game?.stunReceived)/1000 || 0);
     return Math.max(0,f.t-age+(f.resist>0?0:.5*Math.min(age,f.slow||0)));
@@ -24,8 +24,12 @@ const FightView=(()=>{
       const {x,y,w,h}=bounds;
       // The antlers over a stunned elk. An awake one in plain sight needs no sign.
       const above=Math.max(y-h-19,(LAND?SAFE.t+4:top)+14);
-      const free=f.st==='stun' && clear(x,y,w,h,4) && clear(x,above,17,14,4);
-      if(free) over={life:f.life,t:game.t};
+      // From the edge it comes back only when there is room to spare.
+      const more=edge===f.life?10:0;
+      // Once over the elk it needs only its own place, however the elk lies against the edge.
+      const stays=seen && over?.life===f.life && !edge && clear(x,above,17,14,0);
+      const free=f.st==='stun' && (stays || clear(x,y,w+more,h+more,4+more) && clear(x,above,17+more,14,4+more));
+      if(free) { over={life:f.life,t:game.t}; edge=null; }
       // Something passing by for a moment does not send the sign to the edge and back.
       const passing=f.st==='stun' && seen && over?.life===f.life && Math.abs(game.t-over.t)<.4 && FightFrame.shown(x,above,17,14);
       if(free || passing) return {star:true,x,y:above,r:17};
@@ -53,6 +57,7 @@ const FightView=(()=>{
     for(let i=0;i<=len && i<=score;i+=5) tryAt(x-dx*i/len,y-dy*i/len);
     for(let i=l;i<=right && score>0;i+=6) {tryAt(i,t);tryAt(i,b);}
     for(let i=t;i<=b && score>0;i+=6) {tryAt(l,i);tryAt(right,i);}
+    if(best && f.st==='stun') edge=f.life;
     return best;
   }
   function paint({x,y,pinned,angle}) {
@@ -71,6 +76,8 @@ const FightView=(()=>{
     cx.lineCap='round'; cx.lineWidth=5; cx.strokeStyle='#422b21'; cx.stroke();
     cx.lineWidth=2.5; cx.strokeStyle='#ffda55'; cx.stroke(); cx.restore();
   }
+  // An enemy's shot about to reach the hero, on its way right now.
+  const shotDue=h=>game.shots.some(s=>!s.mine && s.t>0 && Land.permits(game,s) && FightFrame.landing(game,s,h)<.48);
   function markers(h,boss=game.foes.find(f=>KIND[f.kind].boss && f.awake && f.hp>0 && Land.permits(game,f))) {
     const key=[game.generation,game.area,W,H].join();
     if(world!==key) { reset(); world=key; }
@@ -149,10 +156,12 @@ const FightView=(()=>{
     const icon=elk && antlers(elk,foot,disks,marks,body);
     signed=!!icon;
     if(icon) marks.push(icon);
-    const candidate=icon && elk.st==='stun' && !icon.pinned && WorldLink.elkHit(elk)
-      ? [elk.life,h.path.worn[0],Saga.kind(h.path),game.rev].join() : null;
-    const strike=!!candidate && valid===candidate;
-    valid=candidate;
+    // Two pictures in a row bring the sign up. After that it stays through the player's
+    // own blows, until no more fit into this stun or something else lands first.
+    const now=elk && elk.st==='stun' && [elk.life,h.path.worn[0],Saga.kind(h.path)].join();
+    const fits=now && met(elk) && !dodge && !shotDue(h) && WorldLink.elkHit(elk,going===now);
+    const strike=!!fits && (going===now || valid===now);
+    valid=fits?now:null; going=strike?now:null;
     return {marks,dodge,strike,icon};
   }
     // The elk's strip waits until this elk has really been in the picture.
