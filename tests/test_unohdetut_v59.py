@@ -5618,9 +5618,10 @@ def test_v54_first_danger_stands_out(page):
         return got;
       };
       const locked=()=>{const {x,z}=h();return {...elk,lane:{x:x+1,z:z+2,tree:{x:x+1,z:z+2}}}};
-      const cue=(name,want)=>{
+      // One of them at a time: the tree while the elk turns, the arrows once it is set.
+      const cue=(name,want,turning)=>{
         const got=cues();
-        if(got.target!==want || got.arrows!==want) throw Error(name+' '+JSON.stringify(got));
+        if(got.target!==(turning?want:undefined) || got.arrows!==(turning?undefined:want)) throw Error(name+' '+JSON.stringify(got));
         if(cx.globalAlpha!==1) throw Error('left faint');
       };
       fresh(-3,-5,locked(),[wolf(3,-3,.2)]); view(60); check('wolf, then charge',[-1,1,null]);
@@ -5628,6 +5629,10 @@ def test_v54_first_danger_stands_out(page):
       by(20).st='rest'; view(); cue('charge alone',1);
       fresh(-3,-5,{...locked(),t:.1},[wolf(3,-3,.7)]); view(60); check('charge, then wolf',[1,-1,null]);
       cue('charge first',1);
+      const real=elkPath; window.elkPath=()=>({length:20,tree:{x:h().x+1,z:h().z+2}});
+      fresh(-3,-5,elk,[wolf(3,-3,.2)]); view(60); cue('quiet tree',.5,true);
+      by(20).st='rest'; view(); cue('tree alone',1,true);
+      window.elkPath=real;
       fresh(-3,-5,elk,[wolf(3,-3,.2),wolf(4,2,.7)]); view(60);
       // The first one gives up: the next takes its place at once.
       by(20).st='rest'; view(); check('next',[-1,0,1]);

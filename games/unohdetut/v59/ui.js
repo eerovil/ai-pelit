@@ -496,20 +496,23 @@ function elkLesson(f,h) {
   }
   if((f.st==='wind' || f.st==='act') && f.move==='charge') {
     const locked=!!f.lane || f.t<=.35*(f.half?.78:1);
-    const tree=f.lane?.tree;
+    // One thing at a time: a tree to aim at while the elk still turns, then which way
+    // to step. The red lane says the rest.
+    if(f.st==='act') return {label:''};
+    const path=elkPath(game,f),tree=!locked && path.tree;
     const mark=tree && G3D.project(tree.x,1.5,tree.z);
     // Quiet while another danger lands first.
     const quiet=FightFrame.place(f)<0;
     if(mark && mark[0]>-24 && mark[0]<W+24 && mark[1]>100 && mark[1]<H-100) {
       cx.save();
       if(quiet) cx.globalAlpha=.5;
-      text('◎',clamp(mark[0],20,W-20),mark[1],32,locked?gold:'#fff','center');
+      text('◎',clamp(mark[0],20,W-20),mark[1],32,gold,'center');
       cx.restore();
     }
+    if(!locked) return {label:'Ohjaa kohti puuta'};
     const x=h.x-f.x,z=h.z-f.z;
-    if(f.st==='act') return {label:'Ryntäys'};
     const along=x*f.dx+z*f.dz;
-    const t=clamp(along,0,elkPath(game,f).length);
+    const t=clamp(along,0,path.length);
     const threatened=Math.hypot(x-f.dx*t,z-f.dz*t)<2;
     const p=G3D.project(h.x,1,h.z), q=G3D.project(h.x-f.dz,1,h.z+f.dx);
     if(p && q) {
@@ -517,7 +520,6 @@ function elkLesson(f,h) {
       if(quiet) cx.globalAlpha=.5;
       cx.translate(...p);
       cx.rotate(Math.atan2(q[1]-p[1],q[0]-p[0]));
-      if(!locked) cx.scale(.72,.72);
       cx.beginPath();
       for(const sign of [-1,1]) {
         cx.moveTo(sign*42,0); cx.lineTo(sign*64,0);
@@ -525,13 +527,13 @@ function elkLesson(f,h) {
       }
       cx.lineJoin='round';
       cx.strokeStyle='#132238'; cx.lineWidth=9; cx.stroke();
-      cx.strokeStyle=locked?blue:'#fff'; cx.lineWidth=5; cx.stroke();
+      cx.strokeStyle=blue; cx.lineWidth=5; cx.stroke();
       cx.restore();
     }
-    return {label:locked?'Väistä sivuun!':'Ohjaa kohti puuta',dodge:locked && threatened};
+    return {label:'Väistä sivuun!',dodge:threatened};
   }
   if(f.st==='wind') return {label:'Väistä tömäys!',dodge:f.t<.42 && Math.hypot(f.x-h.x,f.z-h.z)<STOMP+.2};
-  if(f.st==='act') return {label:'Ryntäys'};
+  if(f.st==='act') return {label:''};
   return {label:'Houkuttele hirvi päin puuta'};
 }
 function barkShield(x,y) {
@@ -716,7 +718,13 @@ function hud(dt,refresh=false) {
   const highBar = !LAND && boss?.kind === 'louhi';
   // The elk's ground cues never wait for its strip.
   const lesson=boss?.kind==='hirvi' && !game.down && elkLesson(boss,h);
-  if(lesson) dodgeCue ||= lesson.dodge;
+  if(lesson) {
+    // Another enemy about to strike comes before the elk's lesson, unless the elk is first.
+    if(warnings.dodge && !(boss.st==='wind' && FightFrame.place(boss)>0)) {
+      lesson.label=''; warnings.strike=false;
+    }
+    dodgeCue ||= lesson.dodge;
+  }
   const strip=boss && !highBar && boss.kind!=='nielu' && (!LAND || boss.kind==='hirvi') && stripSpace();
   if (boss && !strip) {
     const w = Math.min(300, W - 60), y = highBar ? top + 104 : y0 + (LAND ? (boss.kind==='nielu'?56:40) : 68);
@@ -769,7 +777,8 @@ function hud(dt,refresh=false) {
     if((note.t-=dt)<=0) note=null;
     else { cx.globalAlpha=Math.min(1,note.t*2); text(note.s,W/2,SAFE.t+(LAND?24:128),15,'#ffe9a8','center'); cx.globalAlpha=1; }
   }
-  if (msgT > 0) { cx.globalAlpha = Math.min(1, msgT * 2); let s = 21; cx.font = `800 ${s}px system-ui,sans-serif`; while (s > 13 && cx.measureText(msg).width > W - 30) cx.font = `800 ${--s}px system-ui,sans-serif`;
+  // The strip has the one instruction of the elk's fight.
+  if (msgT > 0 && !(lesson && strip && msgKind==='steer')) { cx.globalAlpha = Math.min(1, msgT * 2); let s = 21; cx.font = `800 ${s}px system-ui,sans-serif`; while (s > 13 && cx.measureText(msg).width > W - 30) cx.font = `800 ${--s}px system-ui,sans-serif`;
     const lines=[''];
     for(const word of msg.split(' ')) {
       if(cx.measureText(lines.at(-1)+' '+word).width>W-30) lines.push('');
