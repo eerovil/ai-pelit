@@ -113,7 +113,10 @@ Moved here unchanged from `AGENTS.md` (#558), which keeps a short form and links
   the watching ends. A game that reloads its own page while watching first sets
   `sessionStorage['ai-pelit:_jatkuu']` to `location.pathname`, or it counts as a new play. A game does nothing for it but that `hello`; what a phone keeps to itself and
   never hears back (its own camera, its own position) shows wrong on a watcher. The host sees who
-  watches, with "Aloita uusi kierros". With more phones than `data-max`, the host always plays, and
+  watches, with "Aloita uusi kierros" (also in the "‹ Pelit" menu: `R.restart()` while
+  `R.canRestart`). It works in a round the host started alone too (#1024): the round together starts
+  as soon as the room takes it, and a refusal leaves the own round going. Games with a saved world
+  of their own (`OWN_WORLD`) do not have it. With more phones than `data-max`, the host always plays, and
   those who have sat out the longest get the seats first (`pickPlayers()`).
   Tests: `tests/test_katsoja.py`.
 - **Switching games in one room (#354).** Between rounds the host can choose a new game from

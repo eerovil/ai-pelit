@@ -1,22 +1,22 @@
 // One simulation per world. The private save key never appears in a snapshot.
-import '../games/unohdetut/v65/chapter1.js';
-import '../games/unohdetut/v65/chapters.js';
-import '../games/unohdetut/v65/chapter2.js';
-import '../games/unohdetut/v65/chapter3.js';
-import '../games/unohdetut/v65/chapter4.js';
-import '../games/unohdetut/v65/chapter5.js';
-import '../games/unohdetut/v65/chapter6.js';
-import '../games/unohdetut/v65/chapter7.js';
-import '../games/unohdetut/v65/chapter8.js';
-import '../games/unohdetut/v65/chapter9.js';
-import '../games/unohdetut/v65/chapter10.js';
-import "../games/unohdetut/v65/chapter11.js";
-import '../games/unohdetut/v65/chapter12.js';
-import '../games/unohdetut/v65/chapter13.js';
-import '../games/unohdetut/v65/world.js';
-import "../games/unohdetut/v65/land.js";
-import '../games/unohdetut/v65/path.js';
-import '../games/unohdetut/v65/foes.js';
+import '../games/unohdetut/v67/chapter1.js';
+import '../games/unohdetut/v67/chapters.js';
+import '../games/unohdetut/v67/chapter2.js';
+import '../games/unohdetut/v67/chapter3.js';
+import '../games/unohdetut/v67/chapter4.js';
+import '../games/unohdetut/v67/chapter5.js';
+import '../games/unohdetut/v67/chapter6.js';
+import '../games/unohdetut/v67/chapter7.js';
+import '../games/unohdetut/v67/chapter8.js';
+import '../games/unohdetut/v67/chapter9.js';
+import '../games/unohdetut/v67/chapter10.js';
+import "../games/unohdetut/v67/chapter11.js";
+import '../games/unohdetut/v67/chapter12.js';
+import '../games/unohdetut/v67/chapter13.js';
+import '../games/unohdetut/v67/world.js';
+import "../games/unohdetut/v67/land.js";
+import '../games/unohdetut/v67/path.js';
+import '../games/unohdetut/v67/foes.js';
 
 // Our own live checks (scripts/unohdetut_live.py) make their hero's key begin like this. Keys are
 // otherwise random, so it marks nobody else, and it sorts last: the count below stops before it.
@@ -146,7 +146,7 @@ export class SharedWorld {
     return Chapters.atlas.has(chapter) && Number.isInteger(step) && step>=0 &&
       step<=Chapters.get(chapter).last && this.validRow(row) ? chapter : null;
   }
-  join(key, save, name, outfit, client=4, admit=()=>true, river=true,sampo=true,through=100,solid=false) {
+  join(key, save, name, outfit, client=4, admit=()=>true, river=true,sampo=true,through=100,solid=false,early=false) {
     if (!unpack(save) || !Number.isSafeInteger(save.rev??0) || (save.rev??0)<0) return null;
     const row=this.storage.get('reward:'+key);
     if (row!==undefined && (!row || row.schema===undefined && (row.stats?.path || row.stats?.registered))) return null;
@@ -158,7 +158,7 @@ export class SharedWorld {
     const current=row?.schema!==undefined;
     const g=unpack(current ? row.stats : {...save,...row?.stats});
     if (!g || !current && (g.chapter!==1 || AREAS[g.area].chapter)) return null;
-    g.sampo=sampo; g.through=through; g.solid=solid;
+    g.sampo=sampo; g.through=through; g.solid=solid; g.early=early;
     if(!river && g.chapter>=4 || !sampo && g.chapter>=5 || g.chapter>through) { admit(g,true); return null; }
     g.jobs=client===17 || client===19 || client===21 || client===22 || client===23 || client===24 || client===25 || client===26 || client===27;
     g.exploring=g.jobs || client===8 || client===10;
@@ -1047,6 +1047,8 @@ export class SharedWorld {
     if(g.sampo && g.chapter>=4) timing.sampo=true;
     // The phone goes round fires and people only when this world does.
     if(g.solid) timing.solid=true;
+    // The smithy gives the sword at once, only when phone and world both know that order.
+    if(g.early && g.chapter===1) timing.early=true;
     if(g.through>=6 && g.chapter>=5) timing.through=g.through;
     if(p.ferry) timing.ferry=p.ferry;
     if(p.call) timing.call=p.call;
@@ -1175,7 +1177,8 @@ export class WorldSession {
   // count is of the first 512 heroes, a fair sample because their keys are random, and `all`
   // says so. Never log or name a hero.
   // `elk` is about the heroes whose task is the elk. `placed` ones were put at that step by a
-  // test's own save: playing there takes at least one saved change a step. `falls` are those of
+  // test's own save. Playing there saves at least four changes: the sword, the way into the forest,
+  // the rune stone and the melted hedge, and one more for each neighbour asked. `falls` are those of
   // the others by 0, 1 and 2 or more falls to the elk (falls before v37 were not kept), and
   // `forest` those who ever came to the elk's forest.
   chapters(steps=false) {
@@ -1200,7 +1203,7 @@ export class WorldSession {
           const step=row.stats.story?.step, reached=steps ? (n>1 ? counts.length : step) : n;
           if(reached) counts[reached-1]++;
           if(n>1 || step!==Q.HIRVI) continue;
-          if(row.rev<Q.HIRVI) { elk.placed++; continue; }
+          if(row.rev<4+row.stats.met.length) { elk.placed++; continue; }
           elk.falls[row.elkFalls||0]++;
           if(row.stats.path.seen?.includes('korpi')) elk.forest++;
         }
@@ -1309,7 +1312,7 @@ export class WorldSession {
       };
       if(this.slow) return this.drop(ws,4001,'full');
       const outfit=typeof m.outfit==='string' && /^[a-z0-9_-]{1,48}$/i.test(m.outfit) ? m.outfit : 'haalari';
-      s.p=this.world.join(m.key,m.save,this.cleanName(m.name)||'Kulkija',outfit,m.v,admit,m.tuonela===true,m.sampo===true,m.through>=6 && Chapters.atlas.has(m.through)?m.through:5,m.solid===true);
+      s.p=this.world.join(m.key,m.save,this.cleanName(m.name)||'Kulkija',outfit,m.v,admit,m.tuonela===true,m.sampo===true,m.through>=6 && Chapters.atlas.has(m.through)?m.through:5,m.solid===true,m.early===true);
       if (!s.p && this.sockets.has(ws)) return this.drop(ws,4003,'save');
       if(!s.p) return;
     }
