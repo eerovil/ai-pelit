@@ -711,8 +711,6 @@ def test_two_fingers_zoom_the_paint_view_and_a_finger_still_paints_what_it_touch
     assert page.errors == []
 
 
-# The first and the last row of the screen where my body shows.
-ENDS = """() => { let a = 1e9, b = -1; for (let y = 0; y < H; y += 3) for (let x = 0; x < W; x += 6) if (bodyAt(x, y)) { a = Math.min(a, y); b = Math.max(b, y); } return [a, b]; }"""
 TALL = """() => { let a = 1e9, b = -1; for (let y = 0; y < H; y += 3) for (let x = 0; x < W; x += 6) if (bodyAt(x, y)) { a = Math.min(a, y); b = Math.max(b, y); } return b - a; }"""
 
 
@@ -724,7 +722,6 @@ def test_the_paint_view_zooms_far_out_and_paints_also_with_the_back_against_a_wa
     paint_view(page)
     away = "Math.hypot(G3D.eye()[0] - me.x, G3D.eye()[2] - me.z)"
     # The wall is on one side of the body: from the room there is space to back off, from the wall there is none.
-    seen = []
     for turned in (False, True):
         if turned:
             page.evaluate("() => { view.yaw = wrap(view.yaw + Math.PI); }")
@@ -739,16 +736,6 @@ def test_the_paint_view_zooms_far_out_and_paints_also_with_the_back_against_a_wa
             assert far < near * 0.4 and back > eye * 2, (near, far, eye, back)
         else:
             assert back < 0.6, (near, far, eye, back)
-            # The whole body shows, head and feet, whichever way it faces: in v11 the head was cut off here.
-            for pose in range(page.evaluate("POSES.length")):
-                for face in (0, 1):
-                    page.evaluate("([p, f]) => { me.pose = p; me.yaw = wrap(view.yaw + f * Math.PI); }", [pose, face])
-                    page.wait_for_timeout(400)
-                    top, bottom = page.evaluate(ENDS)
-                    seen.append((pose, face, top, bottom))
-            assert all(0 < top < bottom < height - 9 for _, _, top, bottom in seen), seen
-            page.evaluate("me.pose = 0")
-            page.wait_for_timeout(400)
         # What a finger touches out here still takes its paint.
         page.evaluate("() => { clearPaint(me); pickInk('#112233'); }")
         x, y = body_spot(page, 1)
@@ -756,6 +743,33 @@ def test_the_paint_view_zooms_far_out_and_paints_also_with_the_back_against_a_wa
         tap(page, x, y)
         assert sum(painted(page)) > 0, turned
     assert page.errors == []
+
+
+# Of my body's points: how many are cut away or off the screen, and how many lie under a button.
+UNSEEN = """() => { let lost = 0, under = 0; const all = buttons(); for (let i = 0; i < POINTS; i++) { const p = G3D.project(...pointOf(me, i));
+  if (!p || p[1] < 0 || p[1] > H) lost++; else if (all.some(b => over(b, p[0], p[1]))) under++; } return [lost, under]; }"""
+
+
+@pytest.mark.parametrize("width,height", [(360, 640), (360, 740), (740, 360)])
+def test_the_whole_body_shows_in_every_pose_with_a_wall_right_behind_the_camera(site, context, width, height):
+    """In v11 the head was cut off, and the eye was inside a body that lay or sat towards it (#1047)."""
+    page = open_game(site, context, width, height)
+    go(page)
+    page.evaluate("world.t = 999")
+    paint_view(page)
+    bad = []
+    for pose in range(page.evaluate("POSES.length")):
+        for quarter in range(4):
+            assert page.evaluate("""([p, q]) => { me.pose = 0; me.from = null; (""" + AT_WALL + """)(); me.yaw = wrap(snapYaw(me.yaw) + q * Math.PI / 2);
+              view.yaw = wrap(view.yaw + Math.PI); setZoom(0.25, 0.5, 0.5); clearPaint(me); pickInk('#112233'); return takePose(world, me, p); }""", [pose, quarter])
+            page.wait_for_timeout(450)       # the camera glides
+            lost, under = page.evaluate(UNSEEN)
+            spot = page.evaluate("""() => { for (let y = 4; y < H; y += 3) for (let x = 4; x < W; x += 3) if (!buttons().some(b => over(b, x, y)) && bodyAt(x, y)) return [x, y]; return null; }""")
+            if spot:
+                tap(page, *spot)
+            if lost or under or not spot or not sum(painted(page)):
+                bad.append((pose, quarter, lost, under, spot))
+    assert bad == [] and page.errors == []
 
 
 def test_a_long_brush_stroke_stays_when_a_second_finger_comes(site, context):

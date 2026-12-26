@@ -1,5 +1,5 @@
 'use strict';
-// Kameleontti v11 (#713, #971, #1033, #1040, #1047): the house and the players in 3D on the WebGL canvas #g, under the 2D canvas #c.
+// Kameleontti v12 (#713, #971, #1033, #1040, #1047): the house and the players in 3D on the WebGL canvas #g, under the 2D canvas #c.
 // It only reads the world. Everything is lit by the same plain light and no edge glow or sky light is
 // added (tier 3 of lib/grafiikka): a body painted like the wall must look like the wall.
 window.G3D = { failed: false, draw() {}, resize() {}, ray() { return null; }, project() { return null; }, puff() {}, tracer() {}, eye() { return [0, 2, 0]; } };
@@ -10,8 +10,9 @@ window.THREE_LIB.then(T => {
   let pr = Math.min(devicePixelRatio || 1, 2);
   rd.setPixelRatio(pr); rd.shadowMap.enabled = true; rd.shadowMap.type = T.PCFShadowMap; rd.shadowMap.autoUpdate = false;
   // near: a camera pulled in beside a wall must not see through it, and the depth stays sharp from 15 cm out.
+  // NEAR: how close it may see when a shoulder is that near, in the paint view only.
   // LENS: how small the lens may make the paint view when a wall stops the eye; below this the edges only stretch.
-  const LENS = 0.25, scene = new T.Scene(), cam = new T.PerspectiveCamera(70, 1, 0.15, 90);
+  const LENS = 0.25, NEAR = 0.05, scene = new T.Scene(), cam = new T.PerspectiveCamera(70, 1, 0.15, 90);
   scene.background = new T.Color(SKY);
   scene.add(new T.HemisphereLight('#ffffff', '#d8d2c8', 2.5));
   const sun = new T.DirectionalLight('#fff4e0', 0.9); sun.castShadow = true; sun.position.set(-7, 20, 9);
@@ -156,7 +157,7 @@ window.THREE_LIB.then(T => {
   let kick = 0;
   G3D.puff = id => { const u = people.get(id); if (u) u.kick = 1; if (id === null) kick = 1; };
 
-  let built = null, house = null, people = new Map(), prev = 0, shade = true, back = 2.8, tT = 0, tN = 0, warm = false, tuned = false;
+  let built = null, house = null, people = new Map(), prev = 0, shade = true, back = 2.8, tT = 0, tN = 0, warm = false, tuned = false, lift = 0, nearest = 1;
   function build(w) {
     built = w; splatN = splats.count = 0; flying = [];
     for (const u of people.values()) drop(u);
@@ -208,6 +209,24 @@ window.THREE_LIB.then(T => {
       m.material = w[kind]; m.renderOrder = kind === 'top' ? 1 : 0;
     });
   }
+  // How far the eye lies from the middle of the body in direction b: `want`, or as far as a wall lets it.
+  const roomAlong = (solids, piv, b, want) => { const r = rayHouse(solids, piv, b, want + 0.3); return r ? Math.max(0.35, r.t - 0.25) : want; };
+  // How much higher than the thumb asks the paint view's eye must be for the whole body to fit the widest picture. With a wall
+  // right behind the eye there is no room beside a body that lies or sits towards it, but there is above it.
+  const liftFor = (w, k, view, piv, want) => {
+    const c = Math.cos(k.yaw), n = Math.sin(k.yaw), pos = POSES[k.pose].pos, tan = Math.tan(cam.fov * Math.PI / 360) / LENS, high = tan * (LAND ? 0.92 : 0.75), low = tan * (LAND ? 0.92 : 0.5), wide = tan * cam.aspect * (LAND ? 0.7 : 0.92);   // the picture is moved off the tools, so one side of it is shorter, and upright the feet stay above them
+    const u = [Math.cos(view.yaw), 0, -Math.sin(view.yaw)];
+    for (let up = 0; ; up += 0.1) {
+      const f = aimOf(view.yaw, view.pitch - up), v = [f[1] * u[2], f[2] * u[0] - f[0] * u[2], -f[1] * u[0]], far = roomAlong(w.solids, piv, f.map(v => -v), want), top = Math.sign(v[1]);
+      let ok = true; nearest = 1;
+      for (let i = 0; i < POINTS * 3 && ok; i += 21) {
+        const x = pos[i] * c + pos[i + 2] * n + k.dx - piv[0], y = pos[i + 1] + k.dy - piv[1], z = pos[i + 2] * c - pos[i] * n + k.dz - piv[2], t = far + x * f[0] + y * f[1] + z * f[2], h = (x * v[0] + y * v[1] + z * v[2]) * top;
+        nearest = Math.min(nearest, t);
+        ok = t > NEAR + 0.02 && Math.abs(x * u[0] + z * u[2]) < t * wide && h < t * high && h > -t * low;
+      }
+      if (ok || view.pitch - up < -1.45) return up;
+    }
+  };
   // view: { k: who looks, yaw, pitch, near: the paint view, zoom: how close in it, fly: where a watching hider's eye is }, or null for the menu's turning map.
   G3D.draw = (w, view, clock) => {
     if (built !== w) build(w);
@@ -217,9 +236,12 @@ window.THREE_LIB.then(T => {
     if (first) { cam.position.set(k.dx, k.dy + EYE, k.dz); const f = aimOf(view.yaw, view.pitch); cam.lookAt(k.dx + f[0], k.dy + EYE + f[1], k.dz + f[2]); }
     else if (eye) { const f = aimOf(view.yaw, view.pitch); cam.position.set(eye.x, eye.y, eye.z); cam.lookAt(eye.x + f[0], eye.y + f[1], eye.z + f[2]); }
     else if (k) {
-      const f = aimOf(view.yaw, view.pitch), h = sizeOf(k).h, piv = [k.dx, k.dy + (view.near ? h * 0.5 : Math.max(0.5, h * 0.75)), k.dz], want = view.near ? clamp(h * 1.35, 1.6 * SMALL, (LAND ? 2 : 2.3) * SMALL) : 2.1;
+      const h = sizeOf(k).h, piv = [k.dx, k.dy + (view.near ? h * 0.5 : Math.max(0.5, h * 0.75)), k.dz], want = view.near ? clamp(h * 1.35, 1.6 * SMALL, (LAND ? 2 : 2.3) * SMALL) : 2.1;
+      const to = view.near ? liftFor(w, k, view, piv, want) : 0; lift = view.near ? lift + clamp(to - lift, -dt * 5, dt * 5) : 0;
+      // The picture starts just before the body, so the wall the eye stands in or behind is never drawn over it.
+      const near = view.near ? clamp(nearest - 0.02, NEAR, 0.15) : 0.15; if (near !== cam.near) { cam.near = near; cam.updateProjectionMatrix(); }
       // Zooming out moves the eye back as far as the walls let it; what is left of it widens the lens, so it works in a tight corner too.
-      const out = view.near ? Math.min(1, view.zoom.s) : 1, b = f.map(v => -v), r = rayHouse(w.solids, piv, b, want / out + 0.3), room = r ? Math.max(0.35, r.t - 0.25) : want / out;
+      const out = view.near ? Math.min(1, view.zoom.s) : 1, b = aimOf(view.yaw, view.pitch - lift).map(v => -v), room = roomAlong(w.solids, piv, b, want / out);
       const base = Math.min(want, room), far = Math.min(base / out, room);
       back = far < back ? far : Math.min(far, back + dt * 5);
       const e = at(piv, b, back); e[1] = Math.max(view.near ? 0.12 : 0.2, e[1]);
