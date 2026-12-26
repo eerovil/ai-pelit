@@ -350,15 +350,20 @@
     panel.style.maxHeight = 'calc(100% - 60px)';
     panel.style.overflowY = 'auto';
   }
-  var gameFriends = window.AiPelitGameFriends;
-  if (gameFriends) {
+  // Who may join the running game, or joining a friend's (rooms.js friends(), #1024). A phone with an
+  // older rooms.js in its cache still gets the game's own friends menu.
+  var gameFriends = window.AiPelitGameFriends, R = window.AiPelitRooms;
+  if (gameFriends || (R && R.friends)) {
     var friendsBtn = document.createElement('button');
     friendsBtn.id = 'ai-pelit-kaverit';
     friendsBtn.textContent = 'Kaverit';
     friendsBtn.style.cssText = BIG + 'background:#6744ae;margin-top:8px';
-    friendsBtn.onclick = function () { openPanel(false); gameFriends.open(); };
+    friendsBtn.onclick = function () {
+      openPanel(false);
+      if (R && R.friends) R.friends(); else gameFriends.open();
+    };
     panel.insertBefore(friendsBtn, panel.querySelector('#ai-pelit-lopeta'));
-    box.appendChild(gameFriends.dialog);
+    if (gameFriends) box.appendChild(gameFriends.dialog);
     var shield = document.createElement('div');
     shield.style.cssText = 'display:none;position:fixed;inset:0;z-index:2147483646';
     shield.onclick = function () { openPanel(false); };
@@ -420,7 +425,7 @@
   });
   function openPanel(open) {
     stopAsk = false;
-    if (gameFriends) shield.style.display = open ? 'block' : 'none';
+    if (shield) shield.style.display = open ? 'block' : 'none';
     if (open && gameFriends) gameFriends.release();
     if (open) drawStop();
     panel.style.display = open ? 'block' : 'none';

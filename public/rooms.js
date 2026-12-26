@@ -4,8 +4,8 @@
 //   <script src="../../../rooms.js" data-game="<slug>" data-min="2" data-max="5"></script>
 //
 // placed before the game's own script, and a button that calls AiPelitRooms.open(). This file
-// draws the room screen (make a room, join by code, link or the list of public rooms, who is in,
-// the host's "Julkinen huone" switch, "Aloita kierros"),
+// draws "Liity kaverin peliin" (#1024: the friends playing now, or a typed code), and the room
+// screen (who is in, the host's "Julkinen" switch, "Aloita kierros"),
 // keeps the connection, comes back to the room after a reload, and pauses the round while a phone
 // in it is away. The game keeps the game: the phone that made the room (the host) runs the round
 // and sends it to the others with send(); the others' messages go to the host. See "Live rooms"
@@ -31,11 +31,14 @@
 // bottom-right" (default: the right edge, a little above the middle) or leave voice out with
 // data-voice="off". Without a microphone, permission or connection the game plays the same.
 //
+// Nobody makes a room by hand (#1024): a game started alone is the one friends join. During it the
+// chip's "Kaverit" (friends()) shows its code and the switch that makes it public. The game's own
+// friends button gets the text "Liity kaverin peliin", grey while no friend plays (paintDoors()).
+//
 // Friends (#324): a phone with a nickname joins with its friend id (`fid`, a hash of its secret
 // player id), and the room passes it on in `peers`. With public/kaverit.js on the page (back.js
 // loads it), the room screen shows "➕ Kaveriksi" beside each other player who has one, the
-// requests sent to this phone ("Hyväksy" / "Ei"), and "📨 Kutsu kaveri", which invites a friend
-// into this room.
+// requests sent to this phone ("Hyväksy" / "Ei").
 //
 // Watching (#869): a phone can always join, up to 8 of them. One that is not in the running round
 // watches it until the next: the real game runs on it as one guest of the round sees it. The host
@@ -67,7 +70,6 @@
   var vm = location.pathname.match(/\/v(\d+)\//);
   var VERSION = vm ? +vm[1] : 1;
   var API = new URL('api/rooms/', script.src);
-  var LIST = new URL('../rooms?game=' + encodeURIComponent(GAME), API); // this game's public rooms (#50)
   // The room page (#388). SHELL_MODE: this is it. SHELL: this game is in its frame. PAGE: this game
   // is a page of its own, and goes to the room page to be in a room. A frame of another page
   // (Ottelu's events) stays as it was. Tests of a game's own room play set __aiPelitHuoneSivu to
@@ -302,7 +304,9 @@
   var expected = new URLSearchParams(location.search).get('solo') || '';
   var invitation = new URLSearchParams(location.search).get('instance') || '', instance = '';
   var previewRoom = false, seats = [], roster, admission = 'ai-pelit:_huone:liity';
-  var quick = false, pendingInvites = {}, opening = 0, sharing = '';
+  // quick: the friends screen over a running game (#1024). fromChip: the join screen opened from the
+  // chip, so closing it is not a way back to the game's menu. codeShown: this play's code was shown.
+  var quick = false, fromChip = false, codeShown = false, opening = 0, sharing = '';
   function activityChanged() {
     var F = friendsLib();
     if (F && F.activityChanged) F.activityChanged();
@@ -394,7 +398,8 @@
   function enter(code, host, pub, rejoin) {
     if (PAGE && !localPlay) return toRoomPage(code, host, pub, rejoin);
     clearTimeout(net.timer);
-    choosing = false;
+    choosing = false; fromChip = codeShown = false;
+    if (!localPlay) quick = false;
     net.on = true; net.host = host; net.code = code; net.joined = false; net.tries = 0; net.pub = !!(host && pub); listed = null;
     net.hostId = host ? net.me : ''; net.members = []; net.online = {}; net.wait = false; net.error = '';
     net.round = null; net.released = {}; net.owed = {}; net.got = {}; net.pz = []; net.played = false;
@@ -434,7 +439,8 @@
     if (net.host || !needs || !racing() || watchAs) sendRaw({ t: 'bye' });
     firstMeet = proposal = null; revision = undefined;
     net.previewPlay = ''; previewRoom = false; confirmed = false; previousPlay = ''; expected = ''; invitation = ''; instance = ''; sharing = ''; clearTimeout(opening);
-    pendingInvites = {};
+    net.pub = false; codeShown = false;
+    if (!localPlay) quick = false;
     net.on = false; net.ws = null; net.connected = false; clearTimeout(net.timer);
     if (ws) try { ws.close(1000, 'Poistui'); } catch (e) { /* gone */ }
     ssave(HERE, null);
@@ -481,7 +487,7 @@
     if (m.t === '_watchend') { if (watchAs && !watchOver) watchOver = setTimeout(reloadPage, 6000); return; }
     if (previewView && (m.t === '_start' || m.t === '_wait')) {
       previewView = false; watchAs = '';
-      if (m.t === '_wait') { net.round = null; fire('lobby'); show(true); }
+      if (m.t === '_wait') { net.round = null; fire('lobby'); showRoom(); }
     }
     if (watchAs && (m.t === '_lobby' || m.t === '_wait' || (m.t === '_start' && m.round !== net.round.id))) return reloadPage();
     if (m.t === '_watch') return startWatch(m);
@@ -490,7 +496,7 @@
       forgetAway(net.code);
       net.wait = false; net.listening = false;
       var stopped = m.stop && net.round && !net.round.over;
-      if (net.round) { net.round = null; net.pz = []; net.result = ''; net.resultClass = ''; fire('lobby'); show(true); }
+      if (net.round) { net.round = null; net.pz = []; net.result = ''; net.resultClass = ''; fire('lobby'); showRoom(); }
       if (m.moved) { net.result = CUT; net.resultClass = ''; }
       else if (stopped) net.result = hostName() + ' lopetti kierroksen.';
       return render();
@@ -640,7 +646,6 @@
       forgetAway(net.code);
       return leave('Huone suljettiin.');
     }
-    flushInvites();
     if (proposal && (first || committed)) {
       var p = proposal.plan, answer = committed ? m.receipt : m.first;
       if (instance !== p.instance || answer.revision !== p.revision ||
@@ -717,7 +722,7 @@
     // A match in turns, or a world that is this phone's own save, is not started unasked.
     var auto = !needs && !OWN_WORLD.test(GAME);
     net.result = auto ? CUT + NEXT : CUT; net.resultClass = '';
-    show(true);
+    showRoom();
     clearTimeout(soon); backSoon = {};
     if (!auto) return;
     soon = setTimeout(startNow, 4000);
@@ -731,7 +736,7 @@
     fit.told = null; tellFit(); // the room hears this phone again as a player
     if (racing()) {
       if (carry) try { carry.give(); } catch (e) { setTimeout(function () { throw e; }); }
-      else { net.round = null; fire('lobby'); net.result = CUT; net.resultClass = ''; show(true); }
+      else { net.round = null; fire('lobby'); net.result = CUT; net.resultClass = ''; showRoom(); }
     }
     // Not with the end screen up, unless this phone was away and may have missed a new round.
     if (fresh || !roundEnded()) sayHello();
@@ -860,14 +865,14 @@
 
   function keepHere() { ssave(HERE, { instance:instance, play:expected || net.previewPlay, game: GAME, v: VERSION, code: net.code, host: net.host, pub: net.pub }); }
 
-  // A public room is on the list while it waits in the room between rounds, its screen showing
-  // on the host, not while the game's own end screen is up (the room adds: with space, and the
-  // host connected). The host says so when that changes, and every minute while listed, which
-  // keeps it there.
+  // A public room is on the list as long as the switch is on (the room adds: with space, and the
+  // host connected): whoever joins in the middle watches until the next round (#1024). A game whose
+  // world is the host's own save is listed only while its room screen is up. The host says so when
+  // that changes, and every minute while listed, which keeps it there.
   var listed = null, listedAt = 0;
   function tellList() {
     if (!net.on || !net.host || !net.joined || !net.connected) return;
-    var want = net.pub && !racing() && shown;
+    var want = net.pub && (!OWN_WORLD.test(GAME) || !racing() && shown && !quick);
     if (want === listed && (!want || Date.now() - listedAt < 60e3)) return;
     listed = want; listedAt = Date.now();
     sendRaw({ t: '_list', on: want, pub: net.pub });
@@ -907,7 +912,7 @@
     sendRaw({ t: '_lobby', stop: true });
     fire('lobby');
     net.result = 'Lopetit kierroksen.'; net.resultClass = '';
-    show(true);
+    showRoom();
     update();
     return true;
   }
@@ -1494,17 +1499,8 @@
     '#aipr-result.win{color:#3f8a3a}#aipr-result.lose{color:#c4432f}',
     '#aipr-info,#aipr-err{margin:0;font-size:14px;font-weight:600;color:#6a5638;max-width:300px}',
     '#aipr-err{color:#c4432f}',
-    '#aipr-playing{width:min(280px,80vw);margin-top:6px}',
-    '#aipr #aipr-playing ul{display:flex;margin-top:6px;gap:7px}',
-    '#aipr-playing li{justify-content:space-between;text-align:left;padding:7px 10px;overflow-wrap:anywhere}',
-    '#aipr-playing small{display:block;color:#6a5638;font-size:13px;font-weight:500}',
-    '#aipr-playing button{flex:none;font-size:16px;padding:8px 16px;margin-bottom:4px}',
     '#aipr-wait{border:none;border-radius:16px;background:#f6f1e6;color:#2b2416;padding:10px 24px 24px}',
     '#aipr-wait::backdrop{background:#21183c88}',
-    '#aipr-open{gap:6px;margin-top:6px}',
-    '#aipr-rooms{display:flex;flex-direction:column;gap:6px}',
-    '#aipr-rooms button{font-size:16px;padding:8px 16px;background:#3f8ad8;box-shadow:0 4px 0 #2a5f99}',
-    '#aipr #aipr-again{background:#3f8ad8;box-shadow:0 4px 0 #2a5f99;margin-bottom:6px}',
     '#aipr label.sw{flex-direction:row;gap:8px;font-size:15px;color:#2b2416}',
     '#aipr .sws{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 16px}',
     // The host's two buttons share a row (#354), so the game picker adds no height on its side.
@@ -1526,6 +1522,43 @@
       '#aipr li{font-size:15px;padding:2px 8px}' +
       '#aipr button.plain{padding:2px 6px}' +
     '}',
+    // Joining a friend, and the friends screen over a running game (#1024): a dark sheet at the
+    // bottom. Everything is set here again, since the room screen's own look is another.
+    '#aipr-in{display:contents}',
+    '#aipr.sheet{padding:0;gap:0;justify-content:flex-end;background:rgba(8,9,16,.62);overflow:hidden}',
+    '#aipr.sheet #aipr-in{display:block;position:relative;box-sizing:border-box;width:min(480px,100%);max-height:92%;overflow-y:auto;margin:0;padding:18px 18px calc(env(safe-area-inset-bottom,0px) + 20px);border-radius:20px 20px 0 0;background:#1b1e2b;color:#aeb4c8;text-align:left;font:16px/1.35 system-ui,sans-serif}',
+    '#aipr.sheet h2{margin:0 90px 10px 0;font:800 22px/1.25 system-ui,sans-serif;color:#fff}',
+    '#aipr.sheet h3{margin:18px 0 6px;font:700 14px/1.3 system-ui,sans-serif;color:#aeb4c8;letter-spacing:0;text-transform:none}',
+    '#aipr.sheet p{margin:8px 0;color:#aeb4c8;max-width:none}',
+    '#aipr.sheet .v{display:block}',
+    '#aipr.sheet button{box-shadow:none;border-radius:12px;background:#30354a;color:#fff;font:700 16px/1.2 system-ui,sans-serif;padding:12px 18px;margin:0}',
+    '#aipr.sheet button.go{background:#ffb703;color:#1b1e2b}',
+    '#aipr.sheet button:disabled{opacity:.5}',
+    '#aipr.sheet #aipr-back{position:absolute;top:12px;right:12px;padding:9px 14px;font-size:15px;text-decoration:none}',
+    '#aipr.sheet ul{display:block;min-width:0;margin:0;padding:0}',
+    '#aipr.sheet li{display:flex;align-items:center;gap:12px;min-height:62px;margin:0;padding:6px 0;border-radius:0;border-top:1px solid #30354a;background:none;color:#fff;font:700 17px/1.25 system-ui,sans-serif;overflow-wrap:anywhere}',
+    '#aipr.sheet li:first-child{border-top:0}',
+    '#aipr.sheet li .face{flex:none;width:42px;height:42px;border-radius:50%;background:#30354a;color:#fff;display:flex;align-items:center;justify-content:center;font-size:19px}',
+    '#aipr.sheet li .who{flex:1;min-width:0}',
+    '#aipr.sheet li small{display:block;font:500 14px/1.3 system-ui,sans-serif;color:#aeb4c8}',
+    '#aipr.sheet li .fr{padding:8px 10px;font-size:14px}',
+    '#aipr.sheet li button.mute{background:none;padding:8px 4px}',
+    '#aipr.sheet .ask{background:#30354a;color:#fff;max-width:none;margin:8px 0}',
+    '#aipr.sheet .ask button{background:#ffb703;color:#1b1e2b;padding:9px 12px}',
+    '#aipr.sheet .ask button.no{background:#1b1e2b;color:#fff}',
+    '#aipr.sheet .row{display:flex;gap:10px}',
+    '#aipr.sheet input{box-sizing:border-box;border:1px solid #30354a;border-radius:12px;background:#12141d;color:#fff;font:700 18px system-ui,sans-serif;padding:11px 12px}',
+    '#aipr.sheet label{flex-direction:row;justify-content:space-between;gap:12px;margin-top:20px;color:#aeb4c8;font:600 14px system-ui,sans-serif}',
+    '#aipr.sheet #aipr-name{width:180px;font-size:16px;padding:8px 10px}',
+    '#aipr.sheet #aipr-codeIn{flex:1;width:auto!important;min-width:0}',
+    '#aipr.sheet #aipr-err{color:#ff8f7d}',
+    '#aipr.sheet #aipr-again{width:100%;margin-bottom:8px}',
+    '#aipr.sheet #aipr-bigCode{margin:0;color:#fff;font:800 34px/1.2 system-ui,sans-serif;letter-spacing:6px}',
+    '#aipr.sheet #aipr-bigCode.wait{font-size:18px;letter-spacing:0;color:#aeb4c8}',
+    '#aipr.sheet #aipr-hostPub{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;margin-top:18px;text-align:left}',
+    '#aipr.sheet #aipr-hostPub small{display:block;font:500 14px/1.3 system-ui,sans-serif;color:#aeb4c8}',
+    '#aipr.sheet #aipr-hostPub b{flex:none;padding:6px 12px;border-radius:99px;background:#12141d;font-size:14px}',
+    '#aipr.sheet #aipr-hostPub[aria-checked=true] b{background:#ffb703;color:#1b1e2b}',
     '#aipr-mic{position:fixed;z-index:2147483642;width:52px;height:52px;padding:0;border:0;border-radius:50%;background:rgba(40,30,50,.75);color:#fff;font-size:24px;line-height:52px;text-align:center;box-shadow:0 2px 6px rgba(0,0,0,.35);touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}',
     '#aipr-mic[hidden],#aipr-talk[hidden]{display:none}',
     '#aipr-mic.none{opacity:.45}',
@@ -1540,8 +1573,7 @@
       '#stage #aipr-mic.mid{top:4px!important}#stage #aipr-talk.mid{top:54px!important}' +
     '}',
     '#aipr li button.mute{margin-left:auto;padding:0 2px;background:none;box-shadow:none;font-size:18px;line-height:1}',
-    // Friends (#324): a small button on each player's row, the requests above the list, and the
-    // invite list over the whole room screen.
+    // Friends (#324): a small button on each player's row, and the requests above the list.
     '#aipr li .fr{margin-left:auto;font:800 13px system-ui,sans-serif;padding:4px 9px;border-radius:9px;background:#3f8ad8;box-shadow:0 2px 0 #2a5f99;white-space:nowrap}',
     '#aipr li .fr.ok{background:#4f9a3a;box-shadow:0 2px 0 #2f6a22}',
     '#aipr li .fr+button.mute,#aipr li .frs+button.mute{margin-left:6px}',
@@ -1551,17 +1583,10 @@
     '#aipr .ask{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:center;background:#e8def5;border-radius:12px;padding:6px 10px;font-size:15px;font-weight:700;max-width:320px}',
     '#aipr .ask .who{flex:1 1 auto;text-align:left;min-width:0}',
     '#aipr .ask button{font-size:14px;padding:6px 10px;box-shadow:0 3px 0 #2f6a22}',
-    '#aipr-friends>button{font-size:15px;padding:7px 12px}',
     '#aipr .ask button.no{background:#b8ad95;box-shadow:0 3px 0 #8a8270}',
-    '#aipr-friends>button{background:#9a5cc6;box-shadow:0 4px 0 #6b3a86}',
-    '#aipr-inv,#aipr-games{position:fixed;inset:0;z-index:2;display:flex;flex-direction:column;align-items:center;gap:8px;padding:calc(env(safe-area-inset-top,0px) + 40px) 18px calc(env(safe-area-inset-bottom,0px) + 14px);box-sizing:border-box;background:#f6f1e6;overflow-y:auto}',
+    '#aipr-games{position:fixed;inset:0;z-index:2;display:flex;flex-direction:column;align-items:center;gap:8px;padding:calc(env(safe-area-inset-top,0px) + 40px) 18px calc(env(safe-area-inset-bottom,0px) + 14px);box-sizing:border-box;background:#f6f1e6;overflow-y:auto}',
     '#aipr-games button{width:min(320px,100%);font-size:16px;padding:9px 12px}',
     '#aipr-gameList{display:flex;flex-direction:column;gap:8px;width:min(320px,100%)}',
-    '#aipr-inv ul{width:min(340px,100%)}',
-    '#aipr-inv li{justify-content:space-between;text-align:left;padding:6px 10px}',
-    '#aipr-inv li div{min-width:0}',
-    '#aipr-inv li small{display:block;font-size:13px;font-weight:600;color:#8a7658}',
-    '#aipr-inv li button{font-size:15px;padding:7px 12px;flex:none}',
     '#aipr-watch{position:fixed;left:50%;transform:translateX(-50%);z-index:2147483641;box-sizing:border-box;max-width:calc(100vw - 20px);display:flex;align-items:center;gap:10px;padding:6px 14px;border-radius:16px;background:rgba(30,20,40,.85);color:#fff;text-align:center;font:700 14px/1.3 system-ui,sans-serif;touch-action:manipulation}',
     '#aipr-crown{position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top,0px) + 50px);z-index:2147483641;box-sizing:border-box;width:max-content;max-width:calc(100vw - 20px);padding:7px 14px;border-radius:16px;background:rgba(30,20,40,.88);color:#fff;text-align:center;font:700 14px/1.3 system-ui,sans-serif;pointer-events:none}',
     '#aipr-crown[hidden]{display:none}',
@@ -1576,15 +1601,21 @@
     '#aipr-pause button{font:800 16px system-ui,sans-serif;padding:9px 16px;border:0;border-radius:12px;background:#f2c94c;color:#2b2416}',
   ].join('\n');
   var HTML =
-    '<h2>👥 Kavereiden kanssa</h2>' +
+    '<div id="aipr-in">' +
+    '<h2 id="aipr-title"></h2>' +
     '<div class="v" id="aipr-join">' +
+      '<button id="aipr-again" class="go" hidden></button>' +
+      '<p id="aipr-nobody" hidden></p>' +
+      '<h3>Eikö kaveri näy? Kirjoita hänen koodinsa</h3>' +
+      '<div class="row"><input id="aipr-codeIn" maxlength="4" placeholder="KOOD" aria-label="Kaverin koodi" autocapitalize="characters" autocomplete="off" enterkeyhint="go"><button id="aipr-joinBtn">Liity</button></div>' +
       '<label>Nimesi <input id="aipr-name" maxlength="16" autocomplete="off" enterkeyhint="done"></label>' +
-      '<button id="aipr-again" hidden></button>' +
-      '<button id="aipr-create">Luo huone</button>' +
-      '<p class="small">tai liity kaverin huoneeseen koodilla</p>' +
-      '<div class="row"><input id="aipr-codeIn" maxlength="4" placeholder="KOOD" autocapitalize="characters" autocomplete="off" enterkeyhint="go"><button id="aipr-joinBtn">Liity</button></div>' +
-      '<div class="v" id="aipr-open" hidden><p class="small"><b>Avoimet huoneet</b></p><div id="aipr-rooms"></div>' +
-        '<p class="small" id="aipr-none">Ei avoimia huoneita juuri nyt.</p></div>' +
+    '</div>' +
+    '<div class="v" id="aipr-host" hidden>' +
+      '<div id="aipr-with" hidden><h3>Mukana</h3><ul id="aipr-withList"></ul></div>' +
+      '<p id="aipr-hostText"></p>' +
+      '<h3 id="aipr-codeText"></h3><p id="aipr-bigCode"></p>' +
+      '<button id="aipr-retry" class="go" hidden>Yritä uudelleen</button>' +
+      '<button id="aipr-hostPub" type="button" role="switch" hidden><span>🌍 Julkinen peli<small></small></span><b></b></button>' +
     '</div>' +
     '<div class="v" id="aipr-room" hidden>' +
       '<p id="aipr-result"></p>' +
@@ -1601,8 +1632,7 @@
     '</div>' +
     '<p id="aipr-err"></p>' +
     '<button id="aipr-back" class="plain">Takaisin</button>' +
-    '<div id="aipr-inv" hidden><h2>📨 Kutsu kaveri</h2><p class="small">Kutsu tulee kaverin puhelimeen, vaikka hän pelaisi toista peliä.</p>' +
-      '<ul id="aipr-invList"></ul><p class="small" id="aipr-invNone"></p><button id="aipr-invClose">Valmis</button></div>' +
+    '</div>' +
     '<div id="aipr-games" hidden><h2>🎲 Vaihda peliä</h2><p class="small">Huone ja kaverit pysyvät mukana. Valitse seuraava peli.</p>' +
       '<div id="aipr-gameList"></div><button id="aipr-gamesClose" class="plain">Takaisin</button></div>';
 
@@ -1637,76 +1667,72 @@
     el.watchNew.addEventListener('click', function (e) { e.stopPropagation(); if (Date.now() - watchOpened > 1000) restart(); });
     watch.addEventListener('click', function () { if (watch.className === 'host small') { watchOpened = Date.now(); renderWatch(); } });
     shield(root); shield(pause); shield(watch);
-    ['join', 'name', 'again', 'create', 'codeIn', 'joinBtn', 'open', 'rooms', 'none', 'pubRow', 'pub', 'voiceRow', 'voice', 'room', 'result', 'code', 'members', 'friends', 'info', 'extra', 'start', 'switchGame', 'games', 'gameList', 'gamesClose', 'err', 'back', 'pauseText', 'goOn', 'inv', 'invList', 'invNone', 'invClose']
+    ['title', 'join', 'name', 'again', 'nobody', 'codeIn', 'joinBtn', 'host', 'with', 'withList', 'hostText', 'codeText', 'bigCode', 'retry', 'hostPub', 'pubRow', 'pub', 'voiceRow', 'voice', 'room', 'result', 'code', 'members', 'friends', 'info', 'extra', 'start', 'switchGame', 'games', 'gameList', 'gamesClose', 'err', 'back', 'pauseText', 'goOn']
       .forEach(function (k) { el[k] = document.getElementById('aipr-' + k); });
     el.pause = pause;
-    el.create.addEventListener('click', function () { takeName(); enter(newCode(), true); });
     el.joinBtn.addEventListener('click', joinTyped);
-    el.again.addEventListener('click', function () { var a = awayRound(); if (a) { takeName(); enter(a.code, false, false, true); } });
+    el.again.addEventListener('click', function () { var a = awayRound(); if (a) { takeName(); detachSolo(); enter(a.code, false, false, true); } });
     el.codeIn.addEventListener('keydown', function (e) { if (e.key === 'Enter') joinTyped(); });
     el.start.addEventListener('click', startRound);
     el.switchGame.addEventListener('click', function () { choosing = true; render(); });
     el.gamesClose.addEventListener('click', function () { choosing = false; render(); });
-    el.pub.addEventListener('change', function () { net.pub = el.pub.checked; if (net.joined) keepHere(); tellList(); render(); });
-    el.back.addEventListener('click', function () { if (net.on) leave(); else { show(false); fire('menu'); } });
+    el.pub.addEventListener('change', function () { setPub(el.pub.checked); });
+    el.hostPub.addEventListener('click', function () { setPub(!net.pub); });
+    el.retry.addEventListener('click', function () { openSolo(localPlay); });
+    el.name.addEventListener('change', takeName);
+    el.back.addEventListener('click', function () {
+      if (quick) return show(false);
+      if (net.on) return leave();
+      var menu = !fromChip;
+      show(false);
+      if (menu) fire('menu');
+    });
     el.goOn.addEventListener('click', goOn);
     el.voice.addEventListener('change', function () { setVoice(el.voice.checked); });
-    el.shareCode = document.createElement('button');
-    el.shareCode.hidden = true;
-    el.inv.insertBefore(el.shareCode, el.invClose);
-    el.shareCode.onclick = function () { openSolo(localPlay); };
-    el.invClose.addEventListener('click', function () { if (quick) return show(false); inviting = false; render(); });
   }
   function takeName() {
     var n = cleanName(el.name.value);
     if (n && n !== myName()) save(NAME, n);
     findFid();
   }
+  function setPub(on) {
+    net.pub = on;
+    if (net.joined && !localPlay) keepHere(); // a game of one's own is not come back to after a reload
+    tellList();
+    render();
+  }
   function joinTyped() {
     takeName();
     var code = el.codeIn.value.trim().toUpperCase();
     if (!/^[A-Z]{4}$/.test(code)) { el.err.textContent = 'Koodissa on neljä kirjainta.'; return; }
+    detachSolo();
     enter(code, false);
-  }
-
-  // The public rooms of this game, read while the first page of the room screen is open. Until
-  // the first answer (or with no connection) the list is not shown at all.
-  var openRooms = null, reading = false;
-  function readList() {
-    if (!shown || quick || net.on || reading || !GAME || !window.fetch) return;
-    reading = true;
-    fetch(LIST, { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; })
-      .then(function (d) { reading = false; if (d && Array.isArray(d.rooms)) { openRooms = d.rooms; render(); } })
-      .catch(function () { reading = false; });
-  }
-  function renderList() {
-    el.open.hidden = !openRooms;
-    if (!openRooms) return;
-    el.rooms.textContent = '';
-    openRooms.forEach(function (r) {
-      if (!r || !/^[A-Z]{4}$/.test(r.code)) return;
-      // A room on an older version would only say so when joined (#346): leave it off the list.
-      if (Number(r.v) < VERSION) return;
-      var b = document.createElement('button');
-      b.textContent = r.code + ' · ' + r.n + '/' + r.max + ' pelaajaa';
-      b.addEventListener('click', function () { takeName(); enter(r.code, false); });
-      el.rooms.appendChild(b);
-    });
-    el.none.hidden = el.rooms.childNodes.length > 0;
   }
 
   var shown = false;
   function show(on) {
     build();
     shown = on;
-    if (!on) { quick = false; inviting = false; choosing = false; }
+    if (!on) quick = fromChip = choosing = false;
     root.hidden = !on;
     if (on) el.name.value = myName();
     render();
-    readList();
     tellList();
     tellFit();
   }
+  function showRoom() { quick = false; show(true); }
+  // The chip's "Kaverit" (#1024): who may join the game that is running, and how; with no game
+  // running, the same join screen as the game's own button opens.
+  function showFriends() {
+    if (shown) return;
+    net.error = '';
+    if (localPlay || net.on) {
+      quick = true;
+      if (!net.on) openSolo(localPlay);
+    } else fromChip = true;
+    show(true);
+  }
+  function overGame() { return quick && !!(localPlay || net.on); }
 
   function render() {
     if (SHELL_MODE) return shellChanged();
@@ -1717,39 +1743,23 @@
     renderPause();
     renderWatch();
     if (!shown) return;
-    if (quick) return quickPicker();
-    el.shareCode.hidden = true;
-    el.inv.hidden = !inviting;
+    var over = overGame(), lobby = net.on && !over;
+    root.className = lobby ? '' : 'sheet';
+    el.title.textContent = over ? 'Kaverit voivat liittyä' : lobby ? '👥 Kavereiden kanssa' : 'Liity kaverin peliin';
+    el.host.hidden = !over;
+    el.back.className = lobby ? 'plain' : '';
+    el.back.textContent = lobby ? 'Poistu huoneesta' : 'Sulje';
+    if (over) { el.join.hidden = el.room.hidden = el.games.hidden = true; return renderHost(); }
     readGames();
     renderGames();
     el.join.hidden = net.on;
     el.room.hidden = !net.on;
-    el.back.textContent = net.on ? 'Poistu huoneesta' : 'Takaisin';
-    if (!net.on) { var a = awayRound(); el.again.hidden = !a; if (a) el.again.textContent = '↩ Palaa kierrokseen ' + a.code; return renderList(); }
+    if (!net.on) { var a = awayRound(); el.again.hidden = !a; if (a) el.again.textContent = '↩ Palaa kierrokseen ' + a.code; return; }
     if (el.code.textContent !== net.code) el.code.textContent = net.code;
     el.result.textContent = net.result;
     el.result.className = net.resultClass || '';
-    el.members.textContent = '';
-    net.members.forEach(function (m, i) {
-      var li = document.createElement('li'), dot = document.createElement('i');
-      dot.style.background = COLORS[i % COLORS.length];
-      li.appendChild(dot);
-      li.appendChild(document.createTextNode((m.id === net.hostId ? '👑 ' : '') + m.name + (m.id === net.me ? ' (sinä)' : '') + (m.on ? '' : ' – ei yhteyttä')));
-      if (!m.on) li.className = 'off';
-      var fb = friendButton(m);
-      if (fb) li.appendChild(fb);
-      // A player whose voice this phone can hear: a tap mutes them here (#322).
-      var vp = voice.peers[m.id];
-      if (voice.on && vp && vp.on && m.id !== net.me) {
-        var mute = document.createElement('button');
-        mute.className = 'mute'; mute.type = 'button';
-        mute.textContent = voice.muted[m.id] ? '🔇' : '🔊';
-        mute.setAttribute('aria-label', voice.muted[m.id] ? 'Kuuntele' : 'Mykistä');
-        mute.addEventListener('click', function () { toggleMute(m.id); });
-        li.appendChild(mute);
-      }
-      el.members.appendChild(li);
-    });
+    renderMembers(el.members);
+    el.info.before(el.friends);
     renderFriends();
     var online = net.members.filter(function (m) { return m.on; }).length, info;
     if (!net.connected) info = 'Yhdistetään…';
@@ -1771,9 +1781,52 @@
     el.start.disabled = online < MIN || !net.connected;
     el.start.textContent = net.played ? 'Uusi kierros' : 'Aloita kierros';
   }
+  function renderMembers(list) {
+    list.textContent = '';
+    net.members.forEach(function (m, i) {
+      var li = document.createElement('li'), dot = document.createElement('i');
+      dot.style.background = COLORS[i % COLORS.length];
+      li.appendChild(dot);
+      li.appendChild(document.createTextNode((m.id === net.hostId ? '👑 ' : '') + m.name + (m.id === net.me ? ' (sinä)' : '') + (m.on ? '' : ' – ei yhteyttä')));
+      if (!m.on) li.className = 'off';
+      var fb = friendButton(m);
+      if (fb) li.appendChild(fb);
+      // A player whose voice this phone can hear: a tap mutes them here (#322).
+      var vp = voice.peers[m.id];
+      if (voice.on && vp && vp.on && m.id !== net.me) {
+        var mute = document.createElement('button');
+        mute.className = 'mute'; mute.type = 'button';
+        mute.textContent = voice.muted[m.id] ? '🔇' : '🔊';
+        mute.setAttribute('aria-label', voice.muted[m.id] ? 'Kuuntele' : 'Mykistä');
+        mute.addEventListener('click', function () { toggleMute(m.id); });
+        li.appendChild(mute);
+      }
+      list.appendChild(li);
+    });
+  }
+  // Over a running game (#1024): who is in, the code, and the switch that lets anyone in.
+  function renderHost() {
+    var F = friendsLib(), known = !!(F && F.state && F.state.friends.length), ready = net.on && confirmed;
+    el.with.hidden = net.members.length < 2;
+    if (!el.with.hidden) renderMembers(el.withList);
+    el.with.after(el.friends);
+    renderFriends();
+    el.hostText.textContent = net.members.length >= MOST ? 'Peli on täynnä.' : 'Kaverisi näkevät, että pelaat, ja voivat liittyä.';
+    el.hostText.hidden = !known && net.members.length < MOST;
+    el.codeText.textContent = known ? 'Joku muu? Hän kirjoittaa tämän koodin' : 'Kaveri kirjoittaa tämän koodin';
+    el.bigCode.textContent = ready ? net.code : net.on ? 'Yhdistetään…' : 'Koodia ei saatu.';
+    el.bigCode.className = ready ? '' : 'wait';
+    if (ready) codeShown = true;
+    el.retry.hidden = net.on;
+    // A world that is the player's own save is never public.
+    el.hostPub.hidden = !net.host || !net.on || OWN_WORLD.test(GAME);
+    el.hostPub.disabled = !ready || !net.connected;
+    el.hostPub.setAttribute('aria-checked', String(net.pub));
+    el.hostPub.querySelector('small').textContent = net.pub ? 'Kuka tahansa voi liittyä' : 'Vain kaverit ja koodin saaneet';
+    el.hostPub.lastChild.textContent = net.pub ? 'Päällä' : 'Pois';
+  }
   // ---- Friends on the room screen (#324) ----
-  var INVITE_MS = 10 * 60e3;
-  var inviting = false, invited = {}, askName = '', askRow = null, friendNote = '', friendsSig = '';
+  var askName = '', askRow = null, friendNote = '', friendsSig = '';
   function friendButton(m) {
     var F = friendsLib();
     if (!F || !m.fid || m.id === net.me) return null;
@@ -1813,10 +1866,9 @@
   }
   function renderFriends() {
     var box = el.friends, F = friendsLib();
-    el.inv.hidden = !(inviting && F && F.state);
     var st = F && net.on ? F.state : null;
     // Drawn again only when something in it changed, so a half-typed nickname keeps its focus.
-    var sig = JSON.stringify([!!F && net.on, F && F.titles, askName, friendNote, st && st.requests, st && st.friends.length, inviting && st && st.friends, invitesNow(), net.code,
+    var sig = JSON.stringify([!!F && net.on, F && F.titles, askName, friendNote, st && st.requests,
       net.members.map(function (m) { return m.fid || ''; })]);
     if (sig === friendsSig) return;
     friendsSig = sig;
@@ -1863,92 +1915,21 @@
       row.appendChild(who); row.appendChild(yes); row.appendChild(no);
       box.appendChild(row);
     });
-    if (st.friends.length && GAME) {
-      var b = document.createElement('button');
-      b.textContent = '📨 Kutsu kaveri';
-      b.addEventListener('click', function () { inviting = true; render(); F.refresh(); });
-      box.appendChild(b);
-    }
-    if (inviting) renderInvites(F, st);
   }
-  function invitesNow() {
-    var out = {};
-    Object.keys(invited).forEach(function (k) {
-      var at = invited[k];
-      out[k] = typeof at === 'number' ? Date.now() - at < INVITE_MS : at;
-    });
-    return out;
-  }
-  function quickPicker() {
-    var F = friendsLib();
-    el.inv.hidden = false;
-    el.invList.textContent = '';
-    if (F && F.state && F.state.friends.length) renderInvites(F, F.state);
-    else el.invNone.textContent = F && F.state ? 'Lisää kavereita Huoneet-valikossa tai jaa koodi.'
-      : 'Voit jakaa huonekoodin, vaikka kaverilista ei lataudu.';
-    el.shareCode.hidden = false;
-    el.shareCode.disabled = net.on;
-    el.shareCode.textContent = !net.on ? 'Luo huonekoodi' : confirmed ? 'Huone ' + net.code : 'Yhdistetään…';
-    if (net.error) el.invNone.textContent = net.error;
-    if (net.on && net.members.length >= MOST) el.invNone.textContent = 'Huone on täynnä.';
-  }
-  function liveInvite(at) {
-    return at === 'sending' || (typeof at === 'number' && Date.now() - at < INVITE_MS);
-  }
-  function flushInvites() {
-    if (!confirmed) return;
-    Object.keys(pendingInvites).forEach(function (pid) {
-      delete pendingInvites[pid];
-      var key = net.code + pid;
-      invited[key] = 'sending';
-      if (net.members.length >= MOST) { invited[key] = 'failed'; return; }
-      friendsLib().invite(pid, {game:GAME, version:VERSION, room:net.code, instance:instance || undefined}).then(function (r) {
-        invited[key] = r.ok ? Date.now() : 'failed';
-        render();
-      });
-    });
-  }
-  function renderInvites(F, st) {
-    var here = {};
-    net.members.forEach(function (m) { if (m.fid) here[m.fid] = true; });
-    el.invList.textContent = '';
-    var left = st.friends.filter(function (f) { return !here[f.pid]; });
-    left.forEach(function (f) {
-      var li = document.createElement('li'), d = document.createElement('div'), b = document.createElement('button');
-      d.textContent = f.name;
-      var small = document.createElement('small'); small.textContent = F.doing(f); d.appendChild(small);
-      var key = net.code + f.pid, at = invited[key];
-      // An invite lives 10 minutes on the server; after that the friend may be invited again.
-      var live = liveInvite(at);
-      b.textContent = at === 'sending' ? 'Kutsutaan…' : live ? 'Kutsuttu ✓' : at === 'failed' ? 'Ei onnistunut' : 'Kutsu';
-      b.disabled = live || (quick && net.on && (!localPlay && !confirmed || net.members.length >= MOST));
-      b.addEventListener('click', function () {
-        if (!net.on) openSolo(localPlay);
-        if (!net.on) return;
-        invited[net.code + f.pid] = 'sending';
-        pendingInvites[f.pid] = true;
-        flushInvites();
-        render();
-      });
-      li.appendChild(d); li.appendChild(b);
-      el.invList.appendChild(li);
-    });
-    el.invNone.textContent = left.length ? '' : 'Kaikki kaverisi ovat jo tässä huoneessa.';
-  }
-  // Opted in: games with the Pelit friends menu, and Kameleontti, which has no menu (menu is undefined).
+  // The friends playing now, on the join screen. `menu` is the game's own friends menu, which knows
+  // whether a round would be lost by leaving (public/lib/pelikaverit-1); a game may have none.
   function playingFriends(F, menu) {
     var section = document.createElement('div'), list = document.createElement('ul');
     section.id = 'aipr-playing';
-    section.innerHTML = '<p class="small"><b>Pelaavat kaverit</b></p>';
     section.appendChild(list);
-    el.join.insertBefore(section, el.open);
+    el.join.insertBefore(section, el.nobody);
     var wait = document.createElement('dialog');
     wait.id = 'aipr-wait';
     wait.innerHTML = '<p>Yhdistetään peliin…</p><button>Peruuta</button>';
     root.appendChild(wait);
     var source, lastRows, message = '';
     // A setup-only game has no round to abandon. The modal blocks new banner taps.
-    function active() { return shown && !net.on && !quick && wait.open && !document.hidden && (!menu || menu.current(source)); }
+    function active() { return shown && !net.on && !overGame() && wait.open && !document.hidden && (!menu || menu.current(source)); }
     function finish(note) {
       if (!source) return;
       if (menu) menu.finish(source);
@@ -1991,7 +1972,7 @@
     }
     function draw() {
       if (source && (!active() || !navigator.onLine)) finish();
-      if (!shown || net.on || quick) { message = ''; return; }
+      if (!shown || net.on || overGame()) { message = ''; return; }
       flow.check();
       if (message) el.err.textContent = message;
       var rows = navigator.onLine && F.state ? F.state.friends.filter(function (f) { return f.now && f.game; }) : [];
@@ -2003,15 +1984,18 @@
       section.hidden = !rows.length;
       list.replaceChildren();
       rows.forEach(function (f) {
-        var row = document.createElement('li'), label = document.createElement('span');
+        var row = document.createElement('li'), label = document.createElement('span'), face = document.createElement('span');
+        face.className = 'face'; face.textContent = Array.from(f.name)[0] || '?';
+        row.appendChild(face);
+        label.className = 'who';
         label.textContent = f.name;
         var game = document.createElement('small');
-        game.textContent = F.doing(f);
+        game.textContent = F.doing(f) + (f.solo || f.room ? '' : ' – ei vielä aloittanut');
         label.appendChild(game);
         row.appendChild(label);
         if (eligible(f)) {
           var button = document.createElement('button');
-          button.textContent = 'Liity';
+          button.className = 'go'; button.textContent = 'Liity';
           button.onclick = function () { join(f); };
           row.appendChild(button);
         }
@@ -2021,22 +2005,57 @@
     return draw;
   }
 
+  // Says that nobody plays only when this phone knows it; until then it is still looking.
+  var lookedAt = 0;
+  function renderNobody() {
+    if (!root || !shown || net.on || overGame()) { lookedAt = 0; return; }
+    lookedAt = lookedAt || Date.now();
+    var F = friendsLib(), playing = F ? F.playing : null, list = document.getElementById('aipr-playing');
+    el.nobody.hidden = !!list && !list.hidden;
+    el.nobody.textContent = !navigator.onLine ? 'Ei verkkoyhteyttä.'
+      : playing !== null && playing !== undefined ? 'Kukaan kaveri ei pelaa juuri nyt. Aloita itse peli, niin kaverit voivat liittyä siihen.'
+      : Date.now() - lookedAt < 8000 ? 'Haetaan kavereita…' : 'Kavereita ei saatu haettua. Voit liittyä koodilla.';
+  }
+
+  // The game's own friends button (#1024): the same words in every game, without a new version of
+  // each. A game that writes the button's text itself (Vain ylös) writes nothing.
+  var text = Object.getOwnPropertyDescriptor(Node.prototype, 'textContent');
+  function write(node, words) { if (text.get.call(node) !== words) text.set.call(node, words); }
+  function paintDoors() {
+    var F = friendsLib(), grey = !!(F && F.playing === 0), any = false;
+    ['multi', 'friends', 'kaverit'].forEach(function (id) {
+      var b = document.getElementById(id);
+      if (!b || !/^(BUTTON|A)$/.test(b.tagName)) return;
+      any = true;
+      if (!Object.prototype.hasOwnProperty.call(b, 'textContent')) {
+        Object.defineProperty(b, 'textContent', { configurable: true, get: function () { return text.get.call(b); }, set: function () {} });
+      }
+      write(b, '👥 Liity kaverin peliin');
+      b.style.filter = grey ? 'grayscale(1)' : '';
+      b.style.opacity = grey ? '.5' : '';
+    });
+    if (any) ['go', 'solo', 'play', 'aloita'].forEach(function (id) {
+      var b = document.getElementById(id);
+      if (b && /^\s*Pelaa yksin\s*$/.test(b.textContent)) b.textContent = 'Pelaa';
+    });
+  }
+
   var watchingFriends = false, hooked = false, drawPlaying;
   function hookFriends() {
     var F = friendsLib();
-    if (!F) return;
-    if (!hooked) { hooked = true; F.on(render); }
-    if (root && !drawPlaying && (window.AiPelitGameFriends || GAME === 'kameleontti') && F.joinFlow)
-      drawPlaying = playingFriends(F, window.AiPelitGameFriends);
+    if (!F) return renderNobody();
+    if (!hooked) { hooked = true; F.on(function () { paintDoors(); render(); }); }
+    if (root && !drawPlaying && F.joinFlow) drawPlaying = playingFriends(F, window.AiPelitGameFriends);
     if (drawPlaying) drawPlaying();
-    var want = !!(shown && (net.on || quick || drawPlaying));
-    var mode = want && (net.on || quick ? 'lobby' : 'setup');
+    renderNobody();
+    var want = !!(shown && (net.on || drawPlaying));
+    var mode = want && (net.on || overGame() ? 'lobby' : 'setup');
     if (mode !== watchingFriends) {
       watchingFriends = mode;
       F.watch(want, undefined, false, null, mode === 'setup');
     }
   }
-  window.addEventListener('aipelitkaverit', function () { hookFriends(); render(); });
+  window.addEventListener('aipelitkaverit', function () { hookFriends(); paintDoors(); render(); });
 
   // On a watcher: whom it follows. On the host: who watches, with a button for a new round; whole
   // for ten seconds after somebody new came, then a small one that a tap opens again.
@@ -2258,7 +2277,14 @@
     // away players), 'lobby' (the host lost or ended the round; stop it), 'leave' (reason; out of
     // the room), 'menu' (the room screen is closed; show the game's menu).
     on: function (type, fn) { (handlers[type] = handlers[type] || []).push(fn); return this; },
-    open: function () { if (!net.on) net.error = ''; show(true); },
+    open: function () { if (!net.on) net.error = ''; quick = fromChip = false; show(true); },
+    // The chip's "Kaverit" (back.js, #1024): the running game's code and who is in, or joining.
+    friends: showFriends,
+    // The old name, which published games' own menus call (lib/pelikaverit-1).
+    invite: showFriends,
+    // A room with nothing running yet, this phone its host. No button makes one any more (#1024):
+    // for the tests of the games' own room play.
+    create: function () { build(); takeName(); enter(newCode(), true); },
     leave: function () { if (net.on) leave(); else if (shown) { show(false); fire('menu'); } },
     // Going up to the shelf is an intentional departure only when this phone is alone.
     leaveIfAlone: function () {
@@ -2293,7 +2319,7 @@
       if (net.round) net.round.over = true;
       forgetAway(net.code);
       net.result = text || ''; net.resultClass = className || '';
-      show(true);
+      showRoom();
     },
     // A line of the game's own under the player list ("Seuraavaksi etsii Aino.").
     note: function (text) { net.note = text || ''; render(); },
@@ -2327,9 +2353,8 @@
     get sharing() { return !!sharing; },
     openSolo: openSolo,
     beginSolo: function () {
-      var keep = localPlay && confirmed && Object.keys(invited).some(function (key) {
-        return key.indexOf(net.code) === 0 && liveInvite(invited[key]);
-      });
+      // The same room goes on over "uusi kierros" once somebody may have its code.
+      var keep = localPlay && confirmed && (net.pub || codeShown);
       if (!keep) detachSolo();
       previousPlay = localPlay;
       localPlay = hex(16);
@@ -2370,10 +2395,6 @@
       roster = online.length > seats.length ? online.map(function (p) { return p.id; }) : undefined;
       sendRaw({t:'_share', solo:localPlay, round:sharing, ids:seats, roster:roster});
       return true;
-    },
-    invite: function () {
-      if (watchAs || (!localPlay && !net.on)) return;
-      quick = true; show(true);
     },
     get connected() { return net.connected; },
     // While watching (#869): the followed player's, so the game draws the round as that phone does.
@@ -2448,5 +2469,8 @@
   else setTimeout(autoJoin);
   setInterval(function () { renderPause(); renderWatch(); renderVoice(); }, 250);
   setInterval(voiceSync, 3000);
-  setInterval(function () { readList(); tellList(); }, 5000);
+  setInterval(tellList, 5000);
+  paintDoors();
+  document.addEventListener('DOMContentLoaded', paintDoors);
+  setInterval(function () { paintDoors(); renderNobody(); }, 1000);
 })();
