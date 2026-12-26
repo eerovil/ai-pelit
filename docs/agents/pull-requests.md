@@ -61,7 +61,9 @@ Moved here unchanged from `AGENTS.md` (#558), which keeps a short form and links
 - 3D games' tests (versions that load `lib/three`, marked `alone` by `tests/conftest.py`) run the
   same way on this host, where the tests' Chromium draws on the graphics card, not in software on
   the processor (#248: `GPU_ARGS` in `tests/conftest.py`); a run with 3D tests ends with a `WebGL:`
-  line naming the card, or SwiftShader when it fell back to software. `scripts/host-tests.sh` is a
+  line naming the card, or SwiftShader when it fell back to software. Each 3D test first waits
+  until the card has room (`wait_for_card`, eerovil/agentdeck#6290); "The graphics card had
+  no room" is the host's fault, not the game's. `scripts/host-tests.sh` is a
   shortcut that runs the 3D tests of every game you changed.
   When you change a shared file (`public/back.js`, `rooms.js`, `scores.js`...), play a game that
   uses it yourself, and grep every game's tests for counts of what it shows.
