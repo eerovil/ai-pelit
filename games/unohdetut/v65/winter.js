@@ -531,7 +531,7 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
     // Drifts reach in over the edge here and there, and a wide road is trodden unevenly.
     const drift=lump(x*.42,z*.42)*.65+lump(x*.95+9,z*.95)*.35;
     cover+=3*(drift-.5)*cover*(1-cover);
-    return 4*clamp(ease(1.7*cover-.4)*(.8+.36*drift)*(1+.14*(n-.5)),0,1);
+    return 4*clamp(ease(1.7*cover-.4)*(1+.24*drift)*(1+.14*(n-.5)),0,1);
   }
   return {packedSnow,clip,decorate,canopy,frame,impact,strike,glance,dress,flutter,limp,
     trodden,info:f=>({faded,steps:boots.visible?steps.map(p=>({...p})):[],scarf:f.scarf?.rotation.x,shake})};

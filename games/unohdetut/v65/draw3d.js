@@ -1944,7 +1944,7 @@ window.THREE_LIB.then(T => {
     flash.position.set(b?.position.x??x,1.35,b?.position.z??z);
     // On a big animal the sword shows exactly where it met the skin. Else on the side the
     // blow came from, not inside the body.
-    const met=way && !remote && u.radius>1 && impact.cue===viewGame.heroes[0].swingId && bladeOn(b);
+    const met=way && !remote && u.radius>1 && impact.cue && impact.cue===viewGame.heroes[0].swingId && bladeOn(b);
     if(met) flash.position.copy(met);
     else if(way) { const r=u.radius*b.scale.x*(armour?.95:.6); flash.position.x-=way.dx*r; flash.position.z-=way.dz*r; }
     flash.material.color.set(color);

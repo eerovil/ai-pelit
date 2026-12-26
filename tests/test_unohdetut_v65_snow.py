@@ -169,8 +169,12 @@ def test_b5_own_steps_fade_and_stay_out_of_fights(play):
       at(x0,z0); out.still=steps().length;
       for(let i=1;i<=60;i++) at(x0,z0+i*.07);
       out.walked=steps();
-      h.swing=.3; at(h.x,h.z); out.fight=steps().length;
-      h.swing=0; at(h.x,h.z); out.after=steps().length;
+      // A fight takes the steps out of the way within a second, and they never brighten again.
+      out.fades=[];
+      h.swing=.3;
+      for(let i=0;i<60;i++) { at(h.x,h.z); out.fades.push(steps().length); if(i===20) h.swing=0; }
+      out.fight=steps().length;
+      at(h.x,h.z); out.after=steps().length;
       for(let i=1;i<=400;i++) at(x0,z0+4.2+(i%2)*.07+0*i);
       out.count=steps().length;
       const x=h.x,z=h.z;
@@ -183,6 +187,7 @@ def test_b5_own_steps_fade_and_stay_out_of_fights(play):
     w = got["walked"]
     assert got["still"] == 0 and 4 <= len(w) <= 6
     assert all((a["x"] - b["x"]) != 0 for a, b in zip(w, w[1:]))  # left, right, left
+    assert got["fades"][0] > 0 and got["fades"] == sorted(got["fades"], reverse=True)
     assert got["fight"] == 0 and got["after"] == 0  # an old trail does not jump back
     assert got["count"] <= 24 and got["old"] == 0 and got["jump"] == 0
 
