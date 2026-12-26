@@ -421,6 +421,8 @@ const WorldLink = (() => {
     if(reset || document.hidden) G3D.ends.forget();
     for(const {x,z} of G3D.ends.accept(s.t,s.shots,s.hero)) G3D.fx?.(['splinter',x,z]);
     reconcile(s,reset);
+    // The world may count a hit before it hears of a dodge. Mark it on the hero the player sees.
+    if(!reset) for(const f of s.fx) if(f[0]==='ouch') [f[1],f[2]]=[game.heroes[0].x,game.heroes[0].z];
     game.generation=s.generation;
     if(game.area==='maa') {
       G3D.prepare(game);

@@ -6784,6 +6784,35 @@ def test_v57_numbers_leave_with_the_dead(page, width, height):
     assert got["late"]["88"] > .5 and got["late"]["-9"] > .5, got
 
 
+@pytest.mark.parametrize("delay", [80,200])
+def test_v57_a_hit_is_marked_on_the_hero_on_the_screen(site, context, delay):
+    """The world counts a hit before it hears of the dodge. It still hurts, and it shows where the hero is seen."""
+    p = open_game(site, context, save(q=4,rest=dict(area='kyla',x=26,z=28)), simulate=False)
+    delayed_world(p, delay)
+    p.click('#go')
+    p.wait_for_function('!!window.player')
+    got = p.evaluate("""()=>{
+      const h=game.heroes[0], fx=G3D.fx, out={burst:[]};
+      Object.assign(player.h,{x:mid(7),z:mid(14),a:Math.PI/2});
+      for(let i=0;i<60;i++) network();
+      const hp=h.hp;
+      G3D.fx=f=>{if(f[0]==='ouch')out.burst.push([f[1]-h.x,f[2]-h.z])};
+      nums=[];
+      for(let i=0;i<40;i++){
+        WorldLink.tick({dodge:i===0},1/60);
+        if(i===1){ out.world=player.h.x-h.x; hurtHero(player.g,player.h,11,0,0); }
+        network();
+        const n=nums.find(n=>n.s==='-11');
+        if(n && !out.number) out.number=[n.x-h.x,n.z-h.z];
+      }
+      return {...out,lost:hp-player.h.hp,moved:h.x-mid(7)};
+    }""")
+    assert got["lost"] == 11 and abs(got["moved"]) > 2, got
+    assert len(got["burst"]) == 1 and abs(got["burst"][0][0]) < .1 and abs(got["burst"][0][1]) < .1, got
+    assert abs(got["number"][0]) < .1 and abs(got["number"][1]) < .1, got
+    assert not p.errors
+
+
 @pytest.mark.parametrize("width,height", SIZES57)
 def test_v57_buttons_are_balanced_and_all_answer(page, width, height):
     fight54(page, width, height)
