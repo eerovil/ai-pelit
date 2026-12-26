@@ -1,0 +1,66 @@
+"""Unohdetut v67 (#1028): the sword on the first visit, words read on the move, and one village build."""
+import pytest
+
+from tests.test_unohdetut_v67 import first_steps, page, open_game, save  # noqa: F401
+
+pytestmark = [pytest.mark.alone, pytest.mark.games('unohdetut')]
+SIZES = pytest.mark.parametrize('width,height', [(360, 740), (360, 640), (740, 360)])
+
+# A new hero at the smithy's door, the opening tapped away.
+AT_SMITHY = """()=>{
+  for(let i=0;i<300 && Stage.opening!=='shown';i++) step();
+  Stage.tapped(); step(5);
+  Object.assign(player.h,Land.point({area:'kyla',x:5.5*CELL,z:6.5*CELL})); step(40);
+  startTalk('paja'); step(30);
+  window.shown=[];
+  window.go=(n,inp={})=>{ for(let i=0;i<n;i++) { step(1,inp); const w=msgT>0 && msgKind==='news'?msg:''; if(shown.at(-1)?.w!==w) shown.push({w,n:0,modes:new Set()}); const s=shown.at(-1); s.n++; s.modes.add(mode); } };
+  window.done=()=>{ while(mode==='talk') { lineT=-1e4; $('talk').dispatchEvent(new PointerEvent('pointerup')); } };
+}"""
+
+
+@SIZES
+def test_the_first_visit_gives_the_sword_and_martta_is_read_walking(site, context, width, height):
+    p = first_steps(site, context, {'width': width, 'height': height})
+    p.evaluate(AT_SMITHY)
+    assert p.evaluate("lines.length") == 1 and 'Ahjo on kylmä' in p.inner_text('#words')
+    box = p.evaluate("()=>{ const r=$('words').getBoundingClientRect(); return [r.left,r.right,r.top,r.bottom,innerWidth,innerHeight]; }")
+    assert box[0] >= 0 and box[1] <= box[4] and box[2] >= 0 and box[3] <= box[5], box
+    got = p.evaluate("""()=>{
+      const x=game.heroes[0].x, z=game.heroes[0].z; done(); go(60*11,{mz:1,mx:.4});
+      return {shown:shown.map(s=>[s.w,s.n/60,[...s.modes].join()]),q:game.q,sword:game.sword,met:game.met,
+        moved:Math.hypot(game.heroes[0].x-x,game.heroes[0].z-z)};
+    }""")
+    print(got)
+    assert got['q'] == 4 and got['sword'] and got['met'] == []
+    news = [s for s in got['shown'] if s[0]]
+    assert news[0][0].startswith('Martta: Mikä seppä?') and news[0][1] >= 3.3, got
+    assert news[1][0].startswith('Sait miekan!'), got
+    # Nothing after the smithy's one line stops the hero.
+    assert all(s[2] == 'play' for s in news) and got['moved'] > 5, got
+    assert not p.errors
+
+
+def test_danger_comes_before_martta(site, context):
+    p = first_steps(site, context, {'width': 360, 'height': 740})
+    p.evaluate(AT_SMITHY)
+    got = p.evaluate("""()=>{
+      done(); go(60); const before=msg; say('Susi!',1,'pack'); const during=msg; go(60*12);
+      return {before,during,after:shown.map(s=>s.w)};
+    }""")
+    assert got['before'].startswith('Martta') and got['during'] == 'Susi!', got
+    # Whatever danger cut short, the lesson about the sword still comes.
+    assert any(w.startswith('Sait miekan!') for w in got['after']), got
+    assert not p.errors
+
+
+@pytest.mark.parametrize('known', [False, True])
+def test_the_village_is_built_once(site, context, known):
+    over = save(q=4, rest={'area': 'kyla', 'x': 26, 'z': 28}) if known else None
+    p = open_game(site, context, over)
+    p.wait_for_function("()=>{ try { return G3D.motion().builds>0; } catch { return false; } }")
+    first = p.evaluate("G3D.motion().builds")
+    p.click('#go')
+    p.wait_for_function("WorldLink.ready && mode==='play'")
+    p.wait_for_timeout(1500)
+    assert first >= 1 and p.evaluate("G3D.motion().builds") == first
+    assert not p.errors

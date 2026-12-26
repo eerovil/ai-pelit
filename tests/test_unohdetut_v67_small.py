@@ -71,18 +71,22 @@ def test_e1_the_button_does_what_it_says(village):
 
 def test_e3_the_task_names_only_those_left(village):
     got = village.evaluate("""()=>{
-      const line=met=>{ Object.assign(game,{q:Q.KYSY,met}); const c=Chapters.get(1); return c.caption(game)??c.goals[game.q]; };
+      const line=met=>{ Object.assign(game,{q:Q.KYSY,met,early:false}); const c=Chapters.get(1); return c.caption(game)??c.goals[game.q]; };
       const lines=[[],['martta'],['onni']].map(line);
       Object.assign(game,{q:Q.MIEKKA,met:['martta','onni']}); lines.push(Chapters.get(1).caption(game)??GOAL[game.q]);
+      // The new order (#1028) sends whoever has no sword straight to the smithy.
+      Object.assign(game,{early:true}); lines.push(Chapters.get(1).caption(game));
       return lines;
     }""")
-    assert got == ['Kysy sepästä: Martta ja Onni', 'Kysy sepästä: Onni', 'Kysy sepästä: Martta', 'Hae miekka pajasta']
+    assert got == ['Kysy sepästä: Martta ja Onni', 'Kysy sepästä: Onni', 'Kysy sepästä: Martta', 'Hae miekka pajasta',
+                   'Käy sepän pajalla']
 
 
 def test_e3_the_saved_game_line_too(site, context):
     p = open_game(site, context, save(q=2, met=['martta']))
     p.wait_for_selector('#go')
-    assert 'Kysy sepästä: Onni' in p.inner_text('#note') and 'Martta' not in p.inner_text('#note')
+    # Half way through the old order: the sword is waiting at the smithy (#1028).
+    assert 'Käy sepän pajalla' in p.inner_text('#note') and 'Martta' not in p.inner_text('#note')
     start(p)
     p.wait_for_timeout(600)
     assert 'Martta ja' not in p.inner_text('body')

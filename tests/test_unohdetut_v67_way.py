@@ -35,9 +35,10 @@ EVERYWHERE = """()=>{
         if(Math.hypot(c.x-to.x,c.z-to.z)>=c.r && Math.hypot(p.x-c.x,p.z-c.z)<Math.min(c.r,Math.hypot(h.x-c.x,h.z-c.z))-.02) return 'round';
     }
   };
-  for(const [q,met] of [[0,[]],[1,[]],[2,[]],[2,['martta']],[2,['onni']],[3,[]],[4,[]],[5,[]],[6,[]],[7,[]],[8,[]]]) {
+  // The last is true in the old order, which an older world keeps (#1028).
+  for(const [q,met,old] of [[0,[]],[0,[],1],[1,[]],[2,[],1],[2,['martta'],1],[2,['onni'],1],[3,[]],[4,[]],[5,[]],[6,[]],[7,[]],[8,[]]]) {
     const sword=q>3,open=q>5;
-    const h={...o},g={...game,q,sword,open,met,heroes:[h],ground:null,foes:[],solid:true};
+    const h={...o},g={...game,q,sword,open,met,early:!old,heroes:[h],ground:null,foes:[],solid:true};
     // East of the bay is the second chapter, out of reach until it begins.
     for(let x=-10;x<34;x+=1) for(let z=-46;z<20;z+=1) for(const [a,b] of [[.5,.5],[.2,.75]]) {
       if(!Land.region(x,z) || Land.tile(x,z)==='?' || !open && z<-33 || solidCell(g,x,z)) continue;

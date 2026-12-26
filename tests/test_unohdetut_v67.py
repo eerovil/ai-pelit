@@ -368,10 +368,13 @@ def settle(page):
 def test_a1_nobody_remembers_the_smith(site, context):
     page = open_game(site, context, size={"width": 360, "height": 640})
     start(page)
-    got = page.evaluate(PLAY, ["game.q === Q.MIEKKA && mode === 'play'", 120])
+    got = page.evaluate(PLAY, ["game.q === Q.RIIMU && mode === 'play'", 60])
     assert got["ok"], str(got)
-    words = " ".join(got["said"])
-    assert "Ahjo on kylmä" in words and "Ei Hiljalassa ole koskaan ollut seppää" in words and "En tunne ketään Ilpoa" in words
+    # The smithy gives the sword at once (#1028), and only then does anybody deny the smith.
+    assert "Ahjo on kylmä" in got["said"][-1] and "Miekassa on nimeni" in got["said"][-1], got
+    assert page.evaluate("game.sword && !game.met.length")
+    said = page.evaluate("['martta','onni'].map(id=>talk(id,game).map(l=>l[1]).join(' '))")
+    assert "Ei Hiljalassa ole koskaan ollut seppää" in said[0] and "En tunne ketään Ilpoa" in said[1], said
     assert page.errors == []
 
 
@@ -4641,8 +4644,11 @@ def test_v48_forge_inspection_rotation_and_lost_finish(page):
       const h=game.heroes[0];
       Object.assign(h,{x:5.5*CELL,z:6.5*CELL});
       window.paint=()=>{IlpoScene.frame(.05); G3D.draw(game,.05,performance.now()); hud(.05)};
-      game.q=Q.PAJA; paint();
+      // Only the old order, which an older world keeps, has the sword wait for the neighbours.
+      game.q=Q.PAJA; game.early=false; paint();
       if(G3D.guard()) throw Error('early sword');
+      game.early=true; paint();
+      if(!G3D.guard()) throw Error('no sword on the first visit');
       game.q=Q.MIEKKA; paint();
       if(!G3D.guard()) throw Error('missing sword');
       startTalk('paja');
@@ -7294,10 +7300,10 @@ def test_v58_the_line_comes_first_then_lyyli_and_the_smithy(site, context, width
       return p[0]>10 && p[0]<W-10 && p[1]>0 && p[1]<$('speech').getBoundingClientRect().top; }"""
     assert p.evaluate(smithy)
     p.mouse.click(width/2, height/4)
-    assert p.evaluate("[mode,talkTo,Stage.opening]") == ['talk','lyyli','']
-    p.evaluate("step(30)")
-    assert 'osoittaa pajaa' in p.inner_text('#words') and p.evaluate(smithy)
-    p.evaluate("lineT=-1e4; $('talk').dispatchEvent(new PointerEvent('pointerup')); step(40)")
+    # Lyyli's line is read on the move (#1028): the tap leads into the game, not to a second stop.
+    assert p.evaluate("[mode,Stage.opening]") == ['play',''] and p.is_hidden('#talk')
+    assert p.evaluate("()=>{ step(20); return words58().some(w=>w.includes('osoittaa pajaa')); }")
+    p.evaluate("step(260)")
     assert p.evaluate("mode") == 'play' and p.is_hidden('#caption')
     # Neither the line nor the village's name comes again while the hero looks around.
     assert p.evaluate("""()=>{ let n=0; for(let i=0;i<20*30;i++) { step(2,{mx:i%60<30?.5:-.5}); if(i%6===0 && words58().includes('Hiljala')) n++; } return n; }""") == 0
@@ -7331,8 +7337,8 @@ def test_v58_the_opening_is_one_picture_from_the_first(site, context, width, hei
       return {jump:Math.max(...seen.map(s=>Math.max(...s.map((a,i)=>Math.abs(a-seen[0][i]))))),chip,areas:areas.size,opening:Stage.opening};
     }""")
     assert got["opening"] == 'shown' and got["jump"] < 2 and not got["chip"], got
-    # Both the phone's own first pictures and the world's were measured.
-    assert got["areas"] == 2, got
+    # The phone's own first pictures are of the shared map already (#1028).
+    assert got["areas"] == 1, got
     p.wait_for_function("!$('network').classList.contains('first')")
     assert not p.errors
 
@@ -7429,7 +7435,7 @@ def test_v58_space_goes_on_from_the_opening_on_a_computer(site, context):
     p.evaluate("()=>{ for(let i=0;i<300 && Stage.opening!=='shown';i++) step(); step(5); }")
     assert p.evaluate("Stage.opening") == 'shown'
     p.keyboard.press('Space')
-    assert p.evaluate("[mode,talkTo,Stage.opening]") == ['talk','lyyli','']
+    assert p.evaluate("[mode,Stage.opening]") == ['play','']
     assert not p.errors
 
 
@@ -7485,7 +7491,8 @@ def test_v58_a_talk_ends_without_the_old_task_or_a_jump(site, context, delay):
       const tall=()=>G3D.project(game.heroes[0].x,0,game.heroes[0].z)[1]-G3D.project(game.heroes[0].x,1.8,game.heroes[0].z)[1];
       const step=(n=1)=>{ for(let i=0;i<n;i++) { network(); if(WorldLink.ready) WorldLink.tick({},1/60); IlpoScene.frame(1/60); G3D.draw(game,1/60,performance.now()); hud(1/60,true); } };
       for(let i=0;i<400 && Stage.opening!=='shown';i++) step();
-      Stage.tapped(); step(60);
+      Stage.tapped(); step(60); startTalk('lyyli'); step(60);
+      if(mode!=='talk') throw Error('no talk');
       const q=game.q, first=tall();
       while(mode==='talk') { lineT=-1e4; $('talk').dispatchEvent(new PointerEvent('pointerup')); if(mode==='talk') step(4); }
       let old=0,most=0; for(let i=0;i<90;i++) { step(); if(game.q===q && !Stage.quiet) old++; most=Math.max(most,tall()); }

@@ -12,18 +12,16 @@ SIZES = pytest.mark.parametrize('width,height', [(360, 740), (360, 640), (740, 3
 
 @SIZES
 def test_a1_the_story_opens_close_and_the_view_stands_still(site, context, width, height):
-    """Hero and Lyyli large, whole and clear of the words, and one picture for both lines."""
+    """Hero and Lyyli large, whole and clear of the words, and the view stands still until the tap."""
     p = first_steps(site, context, {'width': width, 'height': height})
     p.evaluate("()=>{ for(let i=0;i<300 && Stage.opening!=='shown';i++) step(); step(90); }")
     look = """()=>{ const c=Stage.cast, h={x:c.hx,z:c.hz}, [u,v]=Land.origins.kyla, at=(x,y,z)=>G3D.project(x,y,z).slice(0,2);
       return {lyyli:at(c.x,1.9,c.z),foot:at(h.x,0,h.z),head:at(h.x,1.9,h.z),far:at((4+u)*CELL,0,(6+v)*CELL),
         words:$('speech').getBoundingClientRect().top, texts:$('words').textContent}; }"""
     first = p.evaluate(look)
-    p.mouse.click(width / 2, height / 4)
     p.evaluate("step(60)")
     second = p.evaluate(look)
     print(first, second)
-    assert first['texts'] != second['texts']
     assert math.dist(first['far'], second['far']) < 2
     for got in (first, second):
         tall = got['foot'][1] - got['head'][1]
