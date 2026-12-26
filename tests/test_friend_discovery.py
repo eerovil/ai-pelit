@@ -22,7 +22,6 @@ def viewer(pilot, route='shelf', game='myrskysaari', version=11):
     if route == 'room':
         b.tap('#friends')
     elif route == 'menu':
-        b.tap('#go')
         b.tap('#ai-pelit-back')
         b.tap('#ai-pelit-kaverit')
     b.wait_for_function("streams.some(s => s.url.endsWith('d'.repeat(32)))", timeout=2000)
@@ -30,7 +29,7 @@ def viewer(pilot, route='shelf', game='myrskysaari', version=11):
     api.presence['a'*32] = (game, version, now_iso(), None)
     api.sessions['a'*32] = '1'*32
     api.phases['a'*32] = 'play'
-    return b, api, b.locator({'room':'#aipr-playing button', 'menu':'#playingFriends button',
+    return b, api, b.locator({'room':'#aipr-playing button', 'menu':'#aipr-playing button',
                               'shelf':'.friend-join'}[route])
 
 
@@ -54,7 +53,7 @@ def test_discovery(pilot, route, game, version):
     b.evaluate("window.dispatchEvent(new Event('online'))")
     button.wait_for(timeout=2000)
     if route == 'menu':
-        b.tap('#closeFriends')
+        b.tap('#aipr-back')
     elif route == 'shelf':
         b.tap('.back')
     else:

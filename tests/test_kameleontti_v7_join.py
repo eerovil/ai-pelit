@@ -20,12 +20,10 @@ def test_solo_friend(pilot, route):
     if route == 'room':
         b.tap('#friends')
     elif route == 'menu':
-        b.tap('#go')
         b.tap('#ai-pelit-back')
         b.tap('#ai-pelit-kaverit')
-        b.once('dialog', lambda d: d.accept())
     with b.expect_response('**/friends/watch'):
-        b.tap({'room':'#aipr-playing button', 'menu':'#playingFriends button', 'shelf':'.friend-join'}[route])
+        b.tap({'room':'#aipr-playing button', 'menu':'#aipr-playing button', 'shelf':'.friend-join'}[route])
     assert api.want == play
     with h.expect_request(lambda r: r.url.endswith('/presence') and r.post_data_json.get('room')):
         h.evaluate('AiPelitKaverit.activityChanged()')

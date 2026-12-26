@@ -45,12 +45,20 @@ Moved here unchanged from `AGENTS.md` (#558), which keeps a short form and links
     chip's menu (`back.js`, asked twice) calls `stopRound()`, and every phone in the round,
     the host's too, hears `on('lobby')` and gets the room screen. A game needs nothing for it,
     as long as its `lobby` handler stops the round on the host as well.
-  - Public rooms (#50): the host's "🌍 Julkinen" switch in the room lists it on every phone's room
-    screen for the same game (any version), under "Avoimet huoneet"; one tap joins. A room is
-    listed only while it waits between rounds, has space and its host is connected. The list
-    shows only the code and the count, not names. The shelf's front page lists every game's open
-    rooms the same way (#203, `GET /api/rooms`), and a tap opens the room's version with `?huone=`.
-    A game needs nothing for it.
+  - One way in (#1024, Eero's choice): a game's friends button and the shelf's header link both read
+    "👥 Liity kaverin peliin", grey while it is known that no friend plays. `rooms.js` writes the
+    button's text itself (`paintDoors()`), over whatever the version's own page says; Hiihto v20
+    draws its button on a canvas and keeps its old text. The screen lists the friends playing now
+    and takes a typed code. There is no "Tee huone": to host, start the game normally. While a round
+    of one's own runs, "Kaverit" in the "‹ Pelit" chip's menu opens the host panel: who is along,
+    the code, and the public switch.
+  - Public games (#50, #1024): off at each start from the menu, kept over "uusi kierros", a shared
+    round and a closed panel. A public game is on the shelf's front page under "Avoimet huoneet"
+    (#203, `GET /api/rooms`) for as long as it has space and its host is connected, rounds too:
+    whoever joins in the middle watches until the next one. The list shows only the code and the
+    count, not names. Palikkamaa and Last Signal have no switch in one's own world, which is the
+    host's own save (`OWN_WORLD`); in their rooms the game is listed only between rounds. A game
+    needs nothing for it.
   - A game played in turns (#297) calls `turns(id => …)`, true while the round needs that phone
     (its turn): the round then waits only for an away phone on turn, a phone that leaves keeps its
     player, the host's button is "Ohita vuoro" (`on('skip', ids)`), and the room screen offers
@@ -141,8 +149,9 @@ play. On `shareFailed` reconsider the connected players. Bound the wait and
 detach before falling back to local play on timeout.
 
 Call `beginSolo()` on each local start and `endSolo()` once at results. Keep simulating
-and saving locally. Clear touches before `invite()` opens Kutsu. Sending an invitation,
-asking for a code or receiving a matching Kaverit request opens the private room.
+and saving locally. Clear touches before `invite()` opens the host panel (the old name stays, as
+published games call it). Opening the panel or receiving a matching friend's request opens the
+private room.
 Use `streaming` to send the local view to watchers and `detachSolo()` on menu exit.
 
 At results, call `shareNext()`. If true, wait for the usual multiplayer start. The

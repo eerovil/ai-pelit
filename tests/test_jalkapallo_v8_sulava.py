@@ -72,7 +72,7 @@ def phones(site, browser, names=("Testi A", "Testi B")):
         page.click("#multi")
         pages.append(page)
     host, guests = pages[0], pages[1:]
-    host.click("#aipr-create")
+    host.evaluate("AiPelitRooms.create()")
     host.wait_for_function("AiPelitRooms.isHost && AiPelitRooms.members.length === 1")
     for g in guests:
         g.fill("#aipr-codeIn", host.evaluate("AiPelitRooms.code"))
@@ -405,7 +405,7 @@ def test_a_guest_draws_everyone_on_their_spot_from_the_matchs_first_moment(site,
         page.click("#multi")
         pages.append(page)
     host, guest = pages
-    host.click("#aipr-create")
+    host.evaluate("AiPelitRooms.create()")
     host.wait_for_function("AiPelitRooms.isHost && AiPelitRooms.members.length === 1")
     guest.fill("#aipr-codeIn", host.evaluate("AiPelitRooms.code"))
     guest.click("#aipr-joinBtn")

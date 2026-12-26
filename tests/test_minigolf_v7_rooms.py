@@ -24,7 +24,7 @@ def golf_phones(site,browser):
 
 
 def room(phone,n):
-    host=phone('Testi1');host.click('#friends');host.click('#aipr-create')
+    host=phone('Testi1');host.click('#friends');host.evaluate('AiPelitRooms.create()')
     host.wait_for_function('R.isHost&&R.members.length===1')
     code=host.evaluate('R.code');pages=[host]
     for i in range(1,n):

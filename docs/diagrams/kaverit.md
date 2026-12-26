@@ -1,5 +1,10 @@
 # Kaverit: friend list, what friends play, room invites
 
+> **Since #1024** there is one way in, "👥 Liity kaverin peliin" (a game's friends button and the
+> shelf's header link). "Tee huone", "📨 Kutsu kaveri", the room screen's own list of public rooms and
+> "🔔 Ilmoitukset kutsuista" are gone: to host, start the game normally. The parts below that name
+> them tell how it was; [rooms.md](../agents/rooms.md) tells how it is.
+
 How two phones become friends, how each sees what the other is playing right now, and how one
 invites the other into its room (#324). Friends are made only in a game room: one phone taps
 "➕ Kaveriksi" beside another player, and that player accepts. Every game version already loads

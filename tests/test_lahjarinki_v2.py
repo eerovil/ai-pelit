@@ -166,7 +166,7 @@ def test_shelf_room_and_stop(site, browser):
         row.tap()
         p.tap('#multi')
         if len(pages) == 1:
-            p.tap('#aipr-create')
+            p.evaluate('AiPelitRooms.create()')
             p.wait_for_url('**/huone/**')
             code = p.inner_text('#code b')
         else:

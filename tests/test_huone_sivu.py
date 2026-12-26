@@ -78,7 +78,7 @@ def game(page):
 def make_room(phones):
     host = phones("Eero")
     host.click("#multi")
-    host.click("#aipr-create")
+    host.evaluate("AiPelitRooms.create()")
     host.wait_for_url(re.compile(r"/huone/\?koodi=[A-Z]{4}&peli=huonetesti&v=2$"))
     host.wait_for_function(f"{ROOMS}?.isHost && {ROOMS}.members.length === 1 && {ROOMS}.connected")
     return host, host.evaluate(f"{ROOMS}.code")

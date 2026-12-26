@@ -2,7 +2,7 @@
 // game; the shelf loads it itself. Two phones become friends in a game room (rooms.js draws
 // "➕ Kaveriksi" beside each player, the other phone accepts). A phone with friends tells the
 // server what it plays periodically while a page is on screen, and the answer brings back what its
-// friends play, friend requests and invites into rooms; an invite shows as a banner here, in any
+// friends play, friend requests and invites into rooms (sent only by pages from before #1024); an invite shows as a banner here, in any
 // game, with "Liity" opening that game's room.
 //
 // Phones know each other only by a friend id (pid), a hash of the secret player id
@@ -11,6 +11,8 @@
 // network nothing shows, and no game waits for it.
 //
 //   AiPelitKaverit.state       {pid, friends, requests, asked, invites} or null before the first answer
+//   .playing                   how many friends play a game that can be joined (#1024), or null when
+//                              this phone does not know
 //   .refresh()                 reads it now; .watch(on) reads it every 10 s while on (a room screen);
 //                              .watch(on, ms, lonely) every ms, and with lonely only while this
 //                              phone has no friends (with friends, the periodic "now playing" brings it)
@@ -19,14 +21,14 @@
 //   .joinFlow(active, notify, render) manages joins for a view using .canJoin(friend, .latest(game))
 //   .on(fn)                    fn() after every change
 //   .status(pid)               'me', 'friend', 'asked', 'asks' (they asked this phone) or ''
-//   .ask(pid) .answer(pid, yes) .remove(pid) .invite(pid, {game, version, room}) -> Promise of {ok, status}
+//   .ask(pid) .answer(pid, yes) .remove(pid) -> Promise of {ok, status}
 //   .join(friend)              into the room the friend is in (friend.room, #869), uninvited
 //   .name()                    the phone's nickname ('' when none)
 //   .setName(name)             -> Promise of {ok, status}: kept only once the server took it (or
 //                              there was no network, when it is sent later); a name taken by
 //                              another phone (409) or refused for now (429) leaves the old one
 //   .nameError(r, name)        what went wrong, in Finnish, for a setName answer
-//   .friendError(r)            the same for ask(), answer(), remove() and invite()
+//   .friendError(r)            the same for ask(), answer() and remove()
 //   .nameNote()                what is wrong with the kept nickname ('' when nothing): taken,
 //                              rejected by the admin, or not yet sent
 //   .doing(friend)             "Pelaa: Pilkkiminen", "Selaa pelejä", "Nähty 5 min sitten"…
@@ -396,7 +398,7 @@
     var go = function () { return call('POST', 'friends/requests/answer', { player: playerId(), from: pid, yes: !!yes }).then(after); };
     return yes ? nameFirst(go) : go();
   }
-  // What went wrong with ask(), answer(), remove() or invite(), in Finnish ('' when nothing).
+  // What went wrong with ask(), answer() or remove(), in Finnish ('' when nothing).
   function friendError(r) {
     if (r.ok) return '';
     if (r.name) return nameError(r, name());
@@ -406,10 +408,6 @@
     return 'Ei yhteyttä. Yritä uudelleen.';
   }
   function remove(pid) { return call('DELETE', 'friends', { player: playerId(), pid: pid }).then(after); }
-  function invite(pid, where) {
-    return call('POST', 'invites', { player: playerId(), to: pid, game: where.game, version: where.version, room: where.room, instance:where.instance })
-      .then(function (r) { return { ok: r.ok, status: r.status }; });
-  }
 
   // ---- Invites as phone notifications (#367) ----
   // A phone that switches them on gives the server its web push subscription; an invite to it
@@ -755,6 +753,11 @@
     canJoin: canJoin,
     latest: function (slug) { return versions[slug]; },
     get state() { return state; },
+    get playing() {
+      if (!navigator.onLine) return null;
+      if (!state) return load(ON, false) ? null : 0;
+      return state.friends.filter(function (f) { return f.now && f.game && (f.solo || f.room); }).length;
+    },
     id: playerId,
     name: name,
     setName: setName,
@@ -798,7 +801,6 @@
     ask: ask,
     answer: answer,
     remove: remove,
-    invite: invite,
     join: function (f) { openInvite(f.game, 'games/' + f.game + '/v' + f.version + '/?huone=' + f.room + (f.solo ? '&solo=' + f.solo : '')); },
     acceptInvite: acceptInvite,
     declineInvite: declineInvite,
