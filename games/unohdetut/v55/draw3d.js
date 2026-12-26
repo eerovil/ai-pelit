@@ -141,7 +141,8 @@ window.THREE_LIB.then(T => {
   function scenery(g,h,prepare=false) {
     const outdoor=g.area==='maa', keys=outdoor?Land.around(h):[g.area];
     if(outdoor) Land.trim(new Set(keys),16);
-    for(const [key,c] of chunks) if(!keys.includes(key) || c.block?.missing && !Land.get(key).missing) {
+    for(const [key,c] of chunks) if(!keys.includes(key) || c.block?.missing && !Land.get(key).missing ||
+        c.place.userData.unknown?.some(k=>!Land.get(k).missing)) {
       dispose(c.place);
       chunks.delete(key);
     }
@@ -339,7 +340,7 @@ window.THREE_LIB.then(T => {
     // Read each tile once and parse its region's colours once, including at seams.
     const stride=nx+3, tiles=[], zones=[], palettes=new Map();
     const woods=[LOOK.metsa,LOOK.korpi].map(l=>({snow:new T.Color(l.snow),path:new T.Color(l.path)}));
-    const stripe=new T.Color('#57427b'), frostBlue=new T.Color('#75b7c8');
+    const pond=new T.Color('#2f6d92'), stripe=new T.Color('#57427b'), frostBlue=new T.Color('#75b7c8');
     if(block) for(let j=z0-1;j<=z0+nz+1;j++) for(let i=x0-1;i<=x0+nx+1;i++) {
       tiles.push(letterAt(id,i,j));
       const zone=Land.region(i,j);
@@ -351,6 +352,7 @@ window.THREE_LIB.then(T => {
           grove:chapter===13,lake:chapter===11 || chapter===12, flat:zone==='3:maki', dead:chapter===4,
           snow:new T.Color(look?.snow || (zone.includes(':')?'#96cacc':LOOK[zone].snow)),
           path:new T.Color(zone==='metsa' || zone==='korpi'?LOOK[zone].path:zone==='kyla'?LOOK.metsa.path:look?.path || L.path),
+          pond:z0>=-72 && (zone==='metsa' || zone==='korpi'),
           ice:new T.Color(chapter===6?'#08728a':chapter===4?'#291d4b':chapter===3?'#0c1735':'#174667')
         });
       }
@@ -372,9 +374,12 @@ window.THREE_LIB.then(T => {
       const l=kind(x,z), palette=block && zones[index(x,z)];
       // Vary only the water tint at forest banks. Sample in world space so
       // neighbouring chunks agree on the colour of their shared vertices.
-      if(palette?.woodland && (b || l==='.' || l===',')) {
+      if(palette?.woodland && (b || l==='~' || l==='.' || l===',')) {
         b=0;
-        for(let j=0;j<4;j++) {
+        // Water only where every cell round the vertex is water: the shore
+        // draws the bank itself, inside the water.
+        if(palette.pond) b=[0,1,2,3].every(j=>kind(x+(j&1?-.01:.01),z+(j&2?-.01:.01))==='~')?4:0;
+        else for(let j=0;j<4;j++) {
           if(kind(x+wx+(j&1?-.53:.53),z+wz+(j&2?-.53:.53))==='~') b++;
         }
       }
@@ -403,7 +408,7 @@ window.THREE_LIB.then(T => {
         (1-bog)*a/4*(.84+.13*(n-.5))+bog*ease(raw/4)*(.79+.08*n) :
         packed ? a/4*(0.84+.13*(n-.5)) :
         woodland ? ease(a/4)*(.79+.08*n) : a/4*(.65+n*.35);
-      C.copy(snow).lerp(path,trailMix).lerp(ice, b / 4).lerp(moss, t / 4 * 0.45).multiplyScalar(0.93 + n * 0.09);
+      C.copy(snow).lerp(path,trailMix).lerp(palette?.pond?pond:ice, b / 4).lerp(moss, t / 4 * 0.45).multiplyScalar(0.93 + n * 0.09);
       if(palette?.woodland && !a && !b) {
         const bank=Math.sin(.69*x+.29*z+Math.sin(z*.53))+.68*Math.sin(z*.77-x*.32);
         C.lerp(ice,.19*ease((bank+.6)*.52));
@@ -424,7 +429,7 @@ window.THREE_LIB.then(T => {
       if (!b && !a) p.setY(i, (n - 0.5) * 0.16);
     }
     geo.setAttribute('color', new T.BufferAttribute(col, 3)); geo.computeVertexNormals();
-    if(block && z0>=-72 && z0<=0) ElkTrail.shore(T,geo,block,hash);
+    if(block && z0>=-72) place.userData.unknown=[...ElkTrail.shore(T,geo,block,hash,pond)];
     const ground = new T.Mesh(geo, solid); ground.receiveShadow = true; ground.userData.own = true; place.add(ground);
     // Things on squares, each kind in one instanced mesh. Trees right south of open ground stay low,
     // so they never hide the hero.
@@ -1804,7 +1809,10 @@ window.THREE_LIB.then(T => {
     else if (k === 'blast') { ring(x, z, 1.9, '#ff9a3c'); burst(x, 0.8, z, 16, '#ff9a3c', 5); }
     else if(k==='antler') { ring(x,z,2.4,'#ffcf53'); burst(x,1,z,18,'#ffcf53',5); }
     else if (k === 'crash') { if(a?.x!=null) winter.strike(a,extra); burst(x, 1.5, z, 30, '#eef6ff', 7); shake = 0.45; }
-    else if (k === 'burn') burst(x, 1, z, 50, '#ffb13b', 6);
+    else if (k === 'burn') {
+      burst(x,1,z,8,'#ffb13b',3);
+      for(const [d,y] of [[-2,.9],[-1,1.4],[0,1.1],[1,1.5],[2,.8]]) burst(x+d*.8,y,z,5,'#bfe6f7',1);
+    }
     else if (k === 'level') { ring(x, z, 2.5, '#ffe14a'); burst(x, 1, z, 24, '#ffe14a', 4); }
     else if (k === 'heal') burst(x, 1, z, 8, '#7dff9a', 2);
     else if (k === 'dodge') burst(x, 0.1, z, 6, '#f4f8ff', 2);

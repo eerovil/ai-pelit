@@ -68,6 +68,10 @@ const ElkTrail=(()=>{
         [cone,'#bdecff',x-.21,y-.36,.68,.088,.67,.088,Math.PI]);
     }
     const parts=pieces.map(join);
+    const puddle=new T.CircleGeometry(1,18);
+    puddle.rotateX(-Math.PI/2);
+    puddle.scale(2.4,1,.95);
+    puddle.translate(0,.02,.1);
     function hedge(pass) {
       const root=new T.Group();
       root.position.set((pass.x+1)*CELL,0,mid(pass.z));
@@ -78,7 +82,12 @@ const ElkTrail=(()=>{
         for(const part of parts) wing.add(new T.Mesh(part,solid));
         root.add(wing);
       }
-      root.userData.pass=pass;
+      // Meltwater under the ice, seen only while the hedge goes down.
+      const wet=new T.Mesh(puddle,new T.MeshBasicMaterial({color:'#2f5f7d',transparent:true,depthWrite:false}));
+      wet.visible=false;
+      gfx?.layer(wet,1);
+      root.add(wet);
+      root.userData={pass,wet};
       return root;
     }
     function build(block,place,spots,thicket) {
@@ -114,60 +123,123 @@ const ElkTrail=(()=>{
       Math.abs(z-mid(p.z-2)+.32*Math.sin(2*x))<1.46);
   }
 
-  // A water cell owns its corners even when the adjoining bank is in another
-  // block. Append facets to the indexed ground so no new draw call is needed.
-  function shore(T,geo,{x0,z0},hash) {
-    const position=[],color=[],normal=[],index=[];
-    const dark=new T.Color('#2e5a76'),light=new T.Color('#537896'),snow=new T.Color('#aec6d1');
-    function wedge(x,z,u,v,c) {
-      const start=geo.attributes.position.count+position.length/3;
-      position.push(x,.009,z,x+u,.009,z,x,.009,z+v);
-      for(let j=0;j<3;j++) {
-        const tint=j===0?snow:c;
-        color.push(tint.r,tint.g,tint.b);
-        normal.push(0,1,0);
-      }
-      index.push(start,start+(u*v>0?2:1),start+(u*v>0?1:2));
+  // Each water cell draws the bank along its own dry sides: a snow lip, a pale
+  // rim of ice, then open water. Every width comes from the world position of
+  // the bank, so neighbouring cells and blocks meet at the same points.
+  // Returns the blocks whose unloaded cells may still turn out to be a bank.
+  function shore(T,geo,{x0,z0},hash,water) {
+    const position=[],color=[],normal=[],index=[],unknown=new Set();
+    const base=geo.attributes.position.count, S=CELL, R=.35;
+    const tint=c=>new T.Color(c), snow=tint('#e4f1f8'), shade=tint('#a9c8da'), ice=tint('#c4e6f2'),
+      shallow=tint('#5d9fc0'), ripple=tint('#6aa9c8'), C=new T.Color();
+    function vertex(x,y,z,c) {
+      position.push(x,y,z); color.push(c.r,c.g,c.b); normal.push(0,1,0);
+      return base+position.length/3-1;
     }
-    const bank=(x,z)=>'.,#o'.includes(Land.tile(x,z));
+    const quad=(a,b,c,d)=>index.push(a,b,c,b,d,c);
+    const wave=(x,z)=>.5+.5*Math.sin(1.7*x+.9*z+Math.sin(1.3*z-.4*x));
+    function dry(x,z) {
+      const l=Land.tile(x,z);
+      if(l==='?') unknown.add(Land.block(x,z));
+      return l!=='~' && l!=='?';
+    }
+    // Clockwise from the north: outward direction, then the corner it starts from.
+    const sides=[[0,-1,0,0],[1,0,1,0],[0,1,1,1],[-1,0,0,1]];
     for(let i=x0;i<x0+Land.size;i++) for(let j=z0;j<z0+Land.size;j++) {
       if(Land.tile(i,j)!=='~' || !['metsa','korpi'].includes(Land.region(i,j))) continue;
-      for(const a of [-1,1]) for(const b of [-1,1]) {
-        const h=bank(i+a,j),v=bank(i,j+b);
-        if(!h && !v) continue;
-        // Stagger the short shelves along straight banks instead of mirroring them.
-        if(h!==v && (h?b:a)<0) continue;
-        const x=mid(i)+a*CELL/2,z=mid(j)+b*CELL/2,r=hash(x,z);
-        const depth=hash(i+3*a,j+5*b),span=.38+.84*r;
-        const u=h && v?.91+.33*r:h?.12+.61*depth:span;
-        const w=h && v?1.24-.32*r:v?.15+.62*depth:span;
-        wedge(x,z,-a*u,-b*w,h && v?light:depth>.91?snow:depth>.52?light:dark);
+      const open=sides.map(([x,z])=>dry(i+x,j+z));
+      const strips=[];
+      for(let k=0;k<4;k++) {
+        const [nx,nz,cx,cz]=sides[k], before=(k+3)%4, after=(k+1)%4, [px,pz]=sides[before];
+        const at=(u,d)=>[(i+cx)*S-nz*u-nx*d,(j+cz)*S+nx*u-nz*d];
+        const arc=Array.from({length:6},(_,n)=>n*Math.PI/10);
+        if(open[k] && open[before]) {
+          const round=arc.map(a=>d=>d<R?at(R-(R-d)*Math.cos(a),R-(R-d)*Math.sin(a)):at(d,d));
+          strips.push(round);
+          const corner=vertex(...lift(at(0,0),.012),snow);
+          const edge=round.map(p=>vertex(...lift(p(0),.012),snow));
+          for(let n=1;n<edge.length;n++) index.push(corner,edge[n-1],edge[n]);
+        } else if(!open[k] && !open[before] && dry(i+nx+px,j+nz+pz))
+          strips.push(arc.map(a=>d=>at(Math.max(0,d)*Math.sin(a),Math.max(0,d)*Math.cos(a))));
+        if(open[k]) {
+          const from=open[before]?R:0,to=open[after]?S-R:S;
+          strips.push(Array.from({length:6},(_,n)=>{
+            const u=from+(to-from)*n/5;
+            return d=>at(clamp(u,open[before]?d:0,open[after]?S-d:S),d);
+          }));
+        }
+      }
+      if(strips.length) {
+        // The blended ground shows through at a bank. Cover it with the same
+        // water, sampled where the ground's own corners are.
+        const grid=[];
+        for(let b=0;b<=3;b++) for(let a=0;a<=3;a++) {
+          const x=(i+a/3)*S,z=(j+b/3)*S;
+          grid.push(vertex(x,.005,z,C.copy(water).multiplyScalar(.93+.09*hash(Math.round(x*3),Math.round(z*3)))));
+        }
+        for(let b=0;b<3;b++) for(let a=0;a<3;a++) quad(grid[b*4+a],grid[b*4+a+4],grid[b*4+a+1],grid[b*4+a+5]);
+      }
+      for(const strip of strips) {
+        let last;
+        for(const place of strip) {
+          const [x,z]=place(0), lip=.14+.24*wave(x,z), rim=lip+.12+.16*wave(z+4,x);
+          // The lip bulges out over the ground, so the bank does not follow the grid.
+          const out=.05+.4*wave(1.9*z-x,1.6*x);
+          const now=[[-out,.018,snow],[0,.016,snow],[lip,.012,shade],[lip,.012,ice],[rim,.012,shallow]].map(([d,y,c])=>vertex(...lift(place(d),y),c));
+          if(last) for(const n of [0,1,3]) quad(last[n],last[n+1],now[n],now[n+1]);
+          last=now;
+        }
+      }
+      const r=hash(i*3,j*5);
+      if(r>.55) {
+        const x=(i+.4+.2*hash(j,i))*S,z=(j+.36+.28*hash(j,i*2))*S,w=.28+.5*hash(i,j*7);
+        const [a,b,c,d]=[[-w,0],[0,.045],[0,-.045],[w,0]].map(([u,v])=>vertex(x+u,.016,z+v+.12*u,ripple));
+        index.push(a,b,c,b,d,c);
       }
     }
-    if(!index.length) return;
+    if(!index.length) return unknown;
     for(const [name,extra] of Object.entries({position,color,normal,uv:Array(position.length/3*2).fill(0)})) {
       const attr=geo.attributes[name];
       geo.setAttribute(name,new T.Float32BufferAttribute([...attr.array,...extra],attr.itemSize));
     }
     geo.setIndex([...geo.index.array,...index]);
+    return unknown;
   }
+  const lift=([x,z],y)=>[x,y,z];
+
+  // The twigs sink first and the ice after them. All stay below the knee from
+  // a third of a second on, so they never hide a hero walking through.
+  const MELT=1.2;
   function show(root,open) {
-    const t=open?(root.userData.pass===struck?Math.min(1,(elapsed+1e-8)/.4):1):0;
-    root.visible=t<1;
+    const age=open?(root.userData.pass===struck?elapsed+1e-8:MELT):0;
+    root.visible=age<MELT;
     if(!root.visible) return;
+    const fall=1-(1-Math.min(1,age/.35))**2, rest=clamp((age-.35)/.6,0,1);
     for(const wing of root.children) {
-      wing.rotation.z=Math.sign(wing.position.x)*t*t*1.72;
-      wing.children[1].scale.y=1-t;
-      wing.children[2].position.y=-2.3*t*t;
+      if(wing===root.userData.wet) {
+        wing.visible=age>0;
+        wing.material.opacity=.5*Math.min(1,age/.25)*Math.min(1,(MELT-age)/.5);
+        continue;
+      }
+      const [twigs,snow,ice]=wing.children;
+      twigs.scale.y=1-.82*fall-.17*rest;
+      snow.scale.y=1-.8*fall-.19*rest;
+      ice.scale.y=1-.84*fall-.15*rest;
+      twigs.position.y=-.2*rest;
+      snow.scale.z=ice.scale.z=1-.5*rest;
+      snow.visible=ice.visible=rest<1;
     }
   }
 
-  let confirmed,title=false,tracking,pulse=0,eligible=false;
+  let confirmed,tracking,pulse=0,eligible=false,waiting=null;
   const objective=g=>g.area==='maa' && g.chapter===1 && g.q===Q.HIRVI && g.open && g.seek===undefined;
+  // A melt nobody saw is over when the player comes back.
+  document.addEventListener('visibilitychange',()=>{ if(document.hidden) struck=null; });
   function reset() {
     confirmed=struck=tracking=null;
     pulse=0;
-    title=eligible=false;
+    eligible=false;
+    waiting=null;
   }
   function accept(g,region,id) {
     const old=confirmed;
@@ -186,8 +258,6 @@ const ElkTrail=(()=>{
       struck=burn && Land.passes.find(p=>Math.hypot((p.x+1)*CELL-burn[1],mid(p.z)-burn[2])<4.5);
       elapsed=0;
     }
-    if(!objective(g) || region!=='korpi') title=false;
-    if(live && old.region!==region && objective(g) && region==='korpi') title=true;
   }
 
   function bare(x,z,radius,margin=1.2) {
@@ -242,21 +312,16 @@ const ElkTrail=(()=>{
     const aimed=playing && !inspecting && !g.open && WorldLink.brush();
     pulse=aimed?(eligible?Math.max(0,pulse-dt):.72):0;
     eligible=aimed;
+    const near=playing && !inspecting && !g.open && !aimed && h.word<1 && !msgT && !Satchel.danger(h) &&
+      WorldLink.brush(false) && Land.passes.find(p=>Math.hypot((p.x+1)*CELL-h.x,mid(p.z)-h.z)<15);
+    waiting=near?{x:(near.x+1)*CELL,z:mid(near.z),k:h.word}:null;
     if(!objective(g) || !confirmed?.open || confirmed.game!==g || g.down ||
        g.foes.some(f=>f.kind==='hirvi' && f.awake)) {
-      title=false;
       tracking=null;
       return 1;
     }
     const danger=warningActive() || Satchel.danger(h) || h.path.danger!==false;
-    if(danger) title=false;
     const paused=!playing || inspecting || danger;
-    if(!paused) {
-      if(!Satchel.remainingTask && title && !msgT && Land.here(g)==='korpi') {
-        say(AREAS.korpi.name,2,'place');
-        title=false;
-      }
-    }
     const x=Math.floor(h.x/CELL),z=Math.floor(h.z/CELL);
     if(!g.ground?.has(Land.block(x,z)) || h.path.danger===undefined || !G3D.ready) {
       tracking=null;
@@ -268,5 +333,5 @@ const ElkTrail=(()=>{
     return guide(h,dt,paused,width);
   }
   return {routes,prints,art,show,shore,crust,bare,accept,reset,frame,guide,objective,
-    get pulse(){return pulse;},get elapsed(){return elapsed;}};
+    get pulse(){return pulse;},get waiting(){return waiting;},get elapsed(){return elapsed;}};
 })();

@@ -12,7 +12,7 @@ const IlpoScene=(()=>{
   }
   const inspecting=()=>mode==='talk' && talkTo==='paja' && discovery(game);
   function lower() {
-    if(inspecting()) handoff={age:0,top:$('speech').getBoundingClientRect().top};
+    if(inspecting()) { const from=raised(game.heroes[0]); if(from) handoff={age:0,from}; }
     conversation=null;
   }
   function guarded() {
@@ -127,15 +127,23 @@ const IlpoScene=(()=>{
     for(let i=0;i<4;i++){cx.lineTo(r,0);cx.lineTo(2,2);cx.rotate(Math.PI/2);}
     cx.closePath();cx.fill();cx.restore();
   }
+  // Held just above the hero's head, clear of the speech, so both can be seen.
+  function raised(h) {
+    const head=G3D.project(h.x,2.25,h.z);
+    if(!head) return null;
+    const top=SAFE.t+14, floor=Math.min(head[1],$('speech').getBoundingClientRect().top)-6;
+    // The tilted sword is about 300 wide and 130 high before scaling.
+    const scale=clamp((floor-top)/130,.3,.67);
+    return {x:clamp(head[0],SAFE.l+10+155*scale,W-SAFE.r-10-155*scale),y:Math.max(top+65*scale,floor-65*scale),scale};
+  }
   function inspect(h) {
     const k=handoff?handoff.age/.45:0;
-    const top=handoff?.top??$('speech').getBoundingClientRect().top;
+    const at=handoff?.from??raised(h);
+    if(!at) return;
     const end=G3D.hand?.() || G3D.project(h.x,1,h.z) || [W/2,H/2];
-    const y=SAFE.t+68+(top-SAFE.t-68)*(LAND?.45:.36);
-    const scale=Math.min(1.35,(W-SAFE.l-SAFE.r-28)/320,(top-SAFE.t-70)/110);
-    const size=Math.max(.15,scale)*(1-.86*k);
+    const size=at.scale*(1-.86*k);
     cx.save();
-    cx.translate((W+SAFE.l-SAFE.r)/2*(1-k)+end[0]*k,y*(1-k)+end[1]*k);
+    cx.translate(at.x*(1-k)+end[0]*k,at.y*(1-k)+end[1]*k);
     cx.rotate(-.16+k*.98); cx.scale(size,size); cx.translate(116*k,0);
     cx.shadowColor='#11213a';cx.shadowBlur=15;
     const steel=cx.createLinearGradient(0,-17,0,17);

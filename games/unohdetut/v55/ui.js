@@ -154,7 +154,7 @@ c.addEventListener('pointerdown', e => {
   e.preventDefault(); try { c.setPointerCapture(e.pointerId); } catch (_) {}
   const b = buttons().find(o => Math.hypot(e.clientX - o.x, e.clientY - o.y) < o.r + 9);
   if (b) {
-    if (b.id === 'hit') { const s = game.down <= 0 && spotNear(game, game.heroes[0]); if (s && canTalk(s)) { startTalk(s.id); return; } held = e.pointerId; hitPress++; strikes.push({id:hitPress,time:.2}); }
+    if (b.id === 'hit') { const s = game.down <= 0 && spotNear(game, game.heroes[0]); if (s && canTalk(s)) { if (s.id !== spoken.id || performance.now() - spoken.at >= 1000) startTalk(s.id); return; } held = e.pointerId; hitPress++; strikes.push({id:hitPress,time:.2}); }
     taps[b.id] = 0.2; return;
   }
   if (!stick && e.clientX < W * 0.62) stick = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY };
@@ -184,6 +184,8 @@ function input() {
 
 // ---- Talking, and the cards that tell the story ----
 let lines = [], lineAt = 0, lineT = 0, talkTo = null, afterCard = null;
+// The world needs a moment to answer a finished talk. A tap too many in that second must not start it over.
+let spoken = {};
 function startTalk(id) {
   if(id==='ilpo' && game.q===Q.LOPPU && !Chapters.get(2)) {
     Chapters.load(2).catch(()=>say('Luku ei latautunut. Yritä uudelleen.',3));
@@ -232,6 +234,7 @@ $('talk').addEventListener('pointerup', () => {
   $('talk').hidden = true; mode = 'play';
   sfx('naksu',.1);
   WorldLink.finish(talkTo);
+  spoken = { id: talkTo, at: performance.now() };
   talkTo = null;
 });
 function showFerry() {
@@ -331,7 +334,7 @@ function begin(isNew) {
   $('menu').hidden = true;
   if (window.AiPelitOutfits && AiPelitOutfits.isOpen && AiPelitOutfits.isOpen()) AiPelitOutfits.close();
   sfx('valinta',.25,isNew?1.2:.85);
-  if (!isNew) { mode = 'play'; WorldLink.start(); say(AREAS[Land.here(game)].name, 2.5,'place'); return; }
+  if (!isNew) { mode = 'play'; WorldLink.start(); return; }
   game = newGame(); mode='play'; Satchel.intro(); WorldLink.start();
 }
 $('go').addEventListener('click', () => { if (mode === 'menu') begin($('go').textContent === 'Aloita'); });
@@ -364,7 +367,7 @@ function ageMessage(dt) {
   msgT=Math.max(0,msgT-dt);
   if(!msgT || !game) return;
   const h=game.heroes[0];
-  if(msgKind==='place' && hidePlace(h)) msgT=0;
+  if(['place','region'].includes(msgKind) && hidePlace(h) || msgKind==='region' && mode!=='play') msgT=0;
   if(msgKind==='pack' && (game.down || h.hp<=0 || !game.foes.some(f=>packLives.includes(f.life) && f.hp>0 && f.awake &&
      f.st!=='home' && Math.hypot(f.x-h.x,f.z-h.z)<KIND[f.kind].see*1.7))) msgT=0;
   if(msgKind==='steer' && game.foes.some(f=>f.kind==='hirvi' && f.st==='stun')) msgT=0;
@@ -389,7 +392,7 @@ function happened() {
     } else if (k === 'ouch') nums.push({ x, z, t: 0.8, s: '-' + a, c: '#ff6b6b' });
     else if (k === 'level') keep();
     else if (k === 'rest') { say('Tulen ääressä on turvallista', 2.5,'place'); keep(); }
-    else if (k === 'area') { letGo(); say(AREAS[Land.here(game)].name, 2.5,'place'); keep(); }
+    else if (k === 'area') { letGo(); keep(); }
     else if(k==='loot') $('bag').animate([{scale:'1'},{scale:'1.2',background:'#9d6922'},{scale:'1'}],500);
     else if(k==='hint') say(x,4,Array.isArray(z)?'pack':'',z);
     else if (k === 'burn') { say(meltNotice, 1.3,'place'); keep(); }
@@ -599,18 +602,45 @@ function bossStrip(f,h,{x,w,y},lesson,strike,dodge) {
     }
   }
 }
+// The same share as the fire button's ring, where the player is looking: at the ice.
+function fireComing({x,z,k},h) {
+  const cast=buttons().find(b=>b.id==='cast'), r=19;
+  if(!cast) return;
+  const ice=G3D.project(x,0,z+1.6), hero=G3D.project(h.x,1.2,h.z);
+  let at=ice && [ice[0],ice[1]+r];
+  if(!at || at[0]<SAFE.l+r+6 || at[0]>W-SAFE.r-r-6 || at[1]<SAFE.t+110 || at[1]>H-SAFE.b-150 ||
+     hero && Math.hypot(at[0]-hero[0],at[1]-hero[1])<56) at=[cast.x,cast.y-cast.r-r-8];
+  cx.save(); cx.translate(...at);
+  cx.fillStyle='rgba(20,26,46,.82)'; cx.beginPath(); cx.arc(0,0,r,0,TAU); cx.fill();
+  // The flame grows with the charge and lights up from below.
+  const s=.55+.45*k, flame=cx.createLinearGradient(0,10,0,-13);
+  flame.addColorStop(0,'#ffe27a'); flame.addColorStop(clamp(k,.01,.99),'#ff8a2e'); flame.addColorStop(1,'#a2563c');
+  cx.scale(s,s); cx.fillStyle=flame; cx.beginPath(); cx.moveTo(0,-14);
+  cx.bezierCurveTo(3,-7,10,-3,9,4); cx.bezierCurveTo(8,12,-8,12,-9,4);
+  cx.bezierCurveTo(-9,0,-6,-2,-5,-6); cx.bezierCurveTo(-3,-4,-1,-6,0,-14); cx.fill();
+  cx.scale(1/s,1/s); cx.lineWidth=4; cx.lineCap='round';
+  cx.strokeStyle='rgba(255,255,255,.25)'; cx.beginPath(); cx.arc(0,0,r-2,0,TAU); cx.stroke();
+  cx.strokeStyle='#ffb13b'; cx.beginPath(); cx.arc(0,0,r-2,-TAU/4,-TAU/4+TAU*k); cx.stroke();
+  cx.restore();
+}
 function hud(dt,refresh=false) {
   if(mode!=='play') FightView.cancel();
   ageMessage(dt);
   if(refresh) Satchel.refresh(dt,true);
   else if(game) Satchel.present(dt);
+  if(game) Arrival.frame(dt);
   const guidance=game?ElkTrail.frame(game,game.heroes[0],dt):1;
   cx.setTransform(DPR, 0, 0, DPR, 0, 0); cx.clearRect(0, 0, W, H);
   if (G3D.failed) { text('Tämä puhelin ei osaa piirtää 3D:tä.', W / 2, H / 2, 17, '#fff', 'center'); return; }
   if (mode === 'menu' || mode === 'card') return;
   const h = game.heroes[0], top = SAFE.t + 16, bw = Math.min(190, W - SAFE.l - SAFE.r - 246), bx = SAFE.l + 80;
-  bar(bx, top, bw, 13, h.hp / h.maxHp, h.hp / h.maxHp > 0.3 ? '#e2475a' : '#ff8a3c');
-  bar(bx, top + 21, bw, 5, h.xp / xpFor(h.lvl), '#ffd45a'); if(Satchel.counts) text('Taso ' + h.lvl, bx + bw, top + 40, 13, '#ffe9a8', 'right');
+  if(mode==='play') Arrival.paint();
+  // A calm talk needs the whole picture. Anything uncertain brings the bars back.
+  const calmTalk=mode==='talk' && !hidePlace(h) && WorldLink.age()<1;
+  if(!calmTalk) {
+    bar(bx, top, bw, 13, h.hp / h.maxHp, h.hp / h.maxHp > 0.3 ? '#e2475a' : '#ff8a3c');
+    bar(bx, top + 21, bw, 5, h.xp / xpFor(h.lvl), '#ffd45a'); if(Satchel.counts) text('Taso ' + h.lvl, bx + bw, top + 40, 13, '#ffe9a8', 'right');
+  }
   if (mode === 'talk') IlpoScene.overlay(dt,h);
   if (mode === 'talk' || mode === 'bag') return;
   const boss = Satchel.boss, y0 = LAND ? top + 6 : top + 86;
@@ -663,6 +693,7 @@ function hud(dt,refresh=false) {
     cx.fillStyle='#ff4933'; cx.fill();
     cx.restore();
   }
+  if(ElkTrail.waiting && !warnings.icon && !warnings.marks.length) fireComing(ElkTrail.waiting,h);
   const highBar = !LAND && boss?.kind === 'louhi';
   // The elk's ground cues never wait for its strip.
   const lesson=boss?.kind==='hirvi' && !game.down && elkLesson(boss,h);
