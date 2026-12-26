@@ -423,7 +423,7 @@ const Land=(()=>{
       if(g.q===2) return g.foes.find(f=>f.kind==='turso') || {x:mid(48),z:mid(-52)};
       return {x:mid(48),z:mid(-31)};
     }
-    if(g.q===Q.RISUT) return {x:mid(passes[h.x>20*CELL?1:0].x),z:mid(passes[0].z)};
+    if(g.q===Q.RISUT) return {x:(passes[h.x>20*CELL?1:0].x+1)*CELL,z:mid(passes[0].z)};
     if(g.q===Q.HIRVI) return g.foes.find(f=>f.kind==='hirvi') || {x:mid(8),z:mid(-65)};
     return null;
   }

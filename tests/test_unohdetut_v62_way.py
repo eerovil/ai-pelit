@@ -155,6 +155,15 @@ def test_a3_a4_one_still_mark_at_the_goal(hero):
     assert got["hat"][0] and got["hat"][1] < .3, got
 
 
+def test_a3_the_mark_is_over_the_middle_of_the_ice(hero):
+    p = hero(q=5, sword=True, fire=True)
+    # The barrier is two squares wide: its middle is where they meet, not the left square.
+    assert p.evaluate("""()=>Land.passes.map(({x,z})=>{
+      const h={...game.heroes[0],x:mid(x),z:mid(z)+6},g=goalSpot({...game,q:Q.RISUT,open:false,heroes:[h]});
+      return g.x===(x+1)*CELL && g.z===mid(z);
+    })""") == [True, True]
+
+
 def test_a7_a8_several_goals_and_no_way(hero):
     p = hero(q=8, sword=True, open=True, fire=True)
     p.evaluate(STEP)
