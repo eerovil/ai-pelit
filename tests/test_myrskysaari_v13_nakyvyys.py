@@ -180,7 +180,7 @@ def test_the_crowns_beam_is_gone_up_close_and_as_before_from_afar(site, context)
         Object.assign(world.crown, { by, x, z, y: groundAt(x, z), t: 0 }); await frames(12); out.push([...beam(), d, by, world.crown.by, Math.round(Math.hypot(LENS.position.x - x, LENS.position.z - z))]); }
       return out;""")
     assert [r[0][0], r[2][0]] == [False, False], r
-    assert r[1] == r[3] == [True, 0.35]
+    assert r[1][:2] == r[3][:2] == [True, 0.35], r
 
 
 # ---- D: hints and the count ----
