@@ -5648,3 +5648,15 @@ def test_v54_fight_builds_each_map_block_once(page):
       Land.trim(new Set(Land.around(h)));
       return same && !Land.cache.has(far);
     }""")
+
+
+def test_v54_fight_draws_before_the_3d_part_has_loaded(site, context):
+    # A thumb can press start while a slow phone is still loading three.js.
+    page = open_game(site, context)
+    page.add_init_script("Object.defineProperty(window,'THREE_LIB',{get:()=>new Promise(()=>{}),set() {}})")
+    page.reload()
+    start(page)
+    page.evaluate(V54_SCENE)
+    assert page.evaluate("() => {fresh(-3,-4); paint(3); game.foes=[]; paint(3); return !G3D.ready}")
+    assert not page.errors
+    page.close()
