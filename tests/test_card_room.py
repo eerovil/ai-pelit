@@ -1,4 +1,5 @@
-"""A 3D test waits for room on the host's graphics card before its page opens (eerovil/agentdeck#6290)."""
+"""A 3D test waits for room on the host's graphics card before its page opens (eerovil/agentdeck#6290),
+and a whole-file 3D run waits for the one before it (eerovil/agentdeck#6304)."""
 import subprocess
 import sys
 import time
@@ -109,3 +110,50 @@ def test_after_one_full_wait_the_next_tests_fail_fast(monkeypatch):
         with pytest.raises(Failed):
             next(conftest.card_room.__wrapped__(SimpleNamespace(node=SimpleNamespace(get_closest_marker=lambda n: True))))
     assert limits == [conftest.CARD_WAIT, 5]
+
+
+WHOLE = conftest.WHOLE_RUN
+
+
+def test_whole_3d_runs_take_turns(monkeypatch, tmp_path, hold):
+    monkeypatch.setattr(conftest, "GPU_ARGS", ["--gpu"])
+    said = []
+    mine = conftest.wait_for_turn(WHOLE, said.append, tmp_path, limit=0)
+    assert mine and not said
+    mine.close()
+    other = hold(conftest.WHOLE_RUN_LOCK)
+    assert conftest.wait_for_turn(WHOLE, said.append, tmp_path, limit=0) is None  # starts all the same
+    assert "kept its turn" in said.pop()
+
+    def say(line):  # the run ahead dies while this one waits
+        said.append(line)
+        other.kill()
+        other.wait()
+
+    conftest.wait_for_turn(WHOLE, say, tmp_path, limit=20).close()
+    assert len(said) == 1 and "Waiting for another whole-file 3D run" in said[0]
+
+
+@pytest.mark.parametrize("args, count", [(["--gpu"], WHOLE - 1), ([], WHOLE)])
+def test_small_and_ci_runs_take_no_turn(monkeypatch, tmp_path, hold, args, count):
+    monkeypatch.setattr(conftest, "GPU_ARGS", args)
+    hold(conftest.WHOLE_RUN_LOCK)
+    assert conftest.wait_for_turn(count, pytest.fail, tmp_path) is None
+
+
+def test_the_run_asks_once_with_the_workers_count_of_3d_tests(monkeypatch, tmp_path):
+    """Not again for each worker, or a run that gave up waiting would wait once more for every one."""
+    asked = []
+    monkeypatch.setattr(conftest, "whole_run_turn", [])
+    monkeypatch.setattr(conftest, "wait_for_turn", lambda count, say: asked.append(count))
+    monkeypatch.setattr(conftest.tempfile, "gettempdir", lambda: str(tmp_path))
+    config = SimpleNamespace(option=SimpleNamespace(collectonly=True), pluginmanager=SimpleNamespace(get_plugin=lambda n: None))
+    items = [SimpleNamespace(get_closest_marker=lambda name, d=d: d if name == "alone" else None) for d in (1, None, 1)]
+    conftest.pytest_collection_finish(SimpleNamespace(config=config, items=items))
+    assert not asked
+    config.option.collectonly = False
+    for n in range(4):
+        mine = {"testrunuid": "run", "workerid": f"gw{n}"}
+        conftest.pytest_collection_finish(SimpleNamespace(config=SimpleNamespace(workerinput=mine), items=items))
+        conftest.pytest_xdist_node_collection_finished(SimpleNamespace(config=config, workerinput=mine))
+    assert asked == [2] and not list(tmp_path.iterdir())
