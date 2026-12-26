@@ -134,7 +134,45 @@ function animalStep(u,f,wind,gone,dt,mix,gallop,dazed,land) {
   }
 }
 
-const fallTime=fall=>({hirvi:1.16,halla:.8,kanto:.8})[fall.kind]||(fall.wolf?.62:.48);
+// The elk goes down in turns: forelegs, hind legs, over on its side, a still
+// moment, then moss and snow in its place. Seconds from the last blow.
+const ELK={moss:1.65,end:2.55};
+function elkStages(t,ease) {
+  const part=(from,time)=>ease((t-from)/time);
+  return {front:part(0,.44),hind:part(.32,.44),lie:part(.68,.46),moss:part(ELK.moss,.36),snow:part(1.95,.3),sink:part(2.2,.35)};
+}
+function elkDown(b,t,ease) {
+  const u=b.userData,fall=u.fall,{body,neck}=u,s=elkStages(t,ease);
+  const from=fall.from??={y:body.position.y,x:body.rotation.x,z:body.position.z};
+  const a=fall.a,shift=.95*Math.sin(1.4*s.lie)*fall.scale;
+  b.visible=!fall.broken && s.moss<1;
+  b.rotation.set(0,a,1.4*s.lie,'YXZ');
+  b.position.set(fall.x+Math.cos(a)*shift,fall.scale*(.55*s.lie-2.7*s.moss**2),fall.z-Math.sin(a)*shift);
+  u.weight=1-s.moss;
+  // Each pair of legs lets its own end of the trunk down.
+  const low=1.22,ends=(s.front+s.hind)/2;
+  body.scale.y=1;
+  body.position.y=from.y*(1-s.front)-low*ends;
+  body.rotation.x=from.x*(1-s.front)+.42*(s.front-s.hind);
+  body.position.z=from.z*(1-s.front)-.5*(s.front-s.hind);
+  body.rotation.z*=1-s.front;
+  neck.rotation.x+=(.5*(s.front-s.hind)+.3*s.lie-neck.rotation.x)*s.front;
+  neck.rotation.y*=1-s.front; neck.rotation.z*=1-s.front;
+  body.updateMatrix();
+  u.legs.forEach((leg,i)=>{
+    const front=i<2,side=i%2?1:-1,go=front?s.front:s.hind;
+    leg.position.copy(leg.userData.rest).applyMatrix4(body.matrix);
+    // The hoof stays on the ground while the joint above it comes down.
+    const bend=Math.acos(Math.max(.1,Math.min(1,leg.position.y/1.6)));
+    const turn=(front?-bend:-.85*bend)*(1-s.lie)+(front?-1:.7)*s.lie;
+    leg.rotation.x+=(turn-leg.rotation.x)*go;
+    leg.rotation.z+=(side*.22*(1-s.lie)-leg.rotation.z)*go;
+    leg.scale.y+=(1-leg.scale.y)*go;
+    const knee=leg.userData.knee;
+    if(knee) knee.rotation.x+=(2*bend*(1-s.lie)+1.1*s.lie-knee.rotation.x)*go;
+  });
+}
+const fallTime=fall=>({hirvi:ELK.end,halla:.8,kanto:.8})[fall.kind]||(fall.wolf?.62:.48);
 function fallPose(b,dt,ease,winter,hot,solid,beasts) {
   const u=b.userData, fall=u.fall, t=Math.max(0,fall.age-(fall.flight?.24:0));
   const elk=fall.kind==='hirvi', wolf=u.neck && !elk;
@@ -144,7 +182,11 @@ function fallPose(b,dt,ease,winter,hot,solid,beasts) {
   if(!fall.flight || t>0) for(const other of beasts.values()) {
     if(!other.visible || other.userData.fall) continue;
     const clearance=(elk?2.8:1.25)*fall.scale+other.userData.radius*other.scale.x;
-    if(Math.hypot(other.position.x-fall.x,other.position.z-fall.z)<clearance) return false;
+    if(Math.hypot(other.position.x-fall.x,other.position.z-fall.z)<clearance) {
+      if(!elk) return false;
+      // The elk goes straight to moss, once.
+      if(!fall.broken) { fall.broken=true; fall.age=Math.max(fall.age,ELK.moss+(fall.flight?.24:0)); }
+    }
   }
   if(fall.kind==='halla' || fall.kind==='kanto') {
     // A thrown body comes down whole. Then only its pieces are drawn.
@@ -156,32 +198,26 @@ function fallPose(b,dt,ease,winter,hot,solid,beasts) {
     fall.age+=dt;
     return true;
   }
-  const tip=ease(t/(elk?.66:.28));
-  const sink=elk?ease((t-.78)/.38):wolf?ease((t-.37)/.25):ease((t-.28)/.2);
-  b.visible=true;
-  b.rotation.set(-.27*(1-tip),fall.a,1.48*tip,'YXZ');
-  if(elk || wolf) {
-    // Roll about the ribs. The hooves fold under the chest first.
-    const shift=(elk?1.63:.45)*Math.sin(1.48*tip)*fall.scale;
-    b.position.x=fall.x+Math.cos(fall.a)*shift;
-    b.position.z=fall.z-Math.sin(fall.a)*shift;
-    b.position.y=fall.scale*((elk?.52:.19)*tip-(elk?2.45:.64)*sink);
-    u.weight=1-sink;
-    u.neck.rotation.x+=(.33-u.neck.rotation.x)*tip;
-    if(elk) {
-      u.body.position.y=-.45*Math.sin(Math.PI*tip);
-      // The torso can still be pitched from a stun when the roll begins.
-      u.body.updateMatrix();
-      u.legs.forEach((leg,i)=>{
-        leg.position.copy(leg.userData.rest).applyMatrix4(u.body.matrix);
-        leg.rotation.x+=((i<2?-.83:.84)-leg.rotation.x)*tip;
-        leg.scale.y+=(1-leg.scale.y)*tip;
-        if(leg.userData.knee) leg.userData.knee.rotation.x*=1-tip;
-      });
-    } else winter.limp(u,t);
+  if(elk) {
+    elkDown(b,Math.max(0,fall.age-(fall.flight?.24:0)),ease);
   } else {
-    b.position.y=.36*tip+.24*Math.sin(Math.PI*tip)-.35*sink;
-    b.scale.setScalar(fall.scale*(1-sink));
+    const tip=ease(t/.28);
+    const sink=wolf?ease((t-.37)/.25):ease((t-.28)/.2);
+    b.visible=true;
+    b.rotation.set(-.27*(1-tip),fall.a,1.48*tip,'YXZ');
+    if(wolf) {
+      // Roll about the ribs. The hooves fold under the chest first.
+      const shift=.45*Math.sin(1.48*tip)*fall.scale;
+      b.position.x=fall.x+Math.cos(fall.a)*shift;
+      b.position.z=fall.z-Math.sin(fall.a)*shift;
+      b.position.y=fall.scale*(.19*tip-.64*sink);
+      u.weight=1-sink;
+      u.neck.rotation.x+=(.33-u.neck.rotation.x)*tip;
+      winter.limp(u,t);
+    } else {
+      b.position.y=.36*tip+.24*Math.sin(Math.PI*tip)-.35*sink;
+      b.scale.setScalar(fall.scale*(1-sink));
+    }
   }
   if(fall.flight) {
     const w=ease(fall.age/.24);

@@ -1858,11 +1858,17 @@ window.THREE_LIB.then(T => {
   function finishBeasts(dt) {
     for(const [id,b] of beasts) {
       if(b.visible) continue;
-      const u=b.userData;
-      if(!u.fall || !fallPose(b,dt,ease,winter,hot,solid,beasts)) {
+      const u=b.userData, fall=u.fall, elk=fall?.kind==='hirvi';
+      if(elk && !fall.turned && fall.age-(fall.flight?.24:0)>=ELK.moss) {
+        fall.turned=true;
+        burst(fall.x,.7,fall.z,16,'#6f8a55',4);
+        burst(fall.x,.7,fall.z,18,'#f4f9ff',4);
+      }
+      if(!fall || !fallPose(b,dt,ease,winter,hot,solid,beasts)) {
         scene.remove(b); beasts.delete(id);
       }
     }
+    spirit.overgrow([...beasts.values()].map(b=>b.userData.fall).find(f=>f?.kind==='hirvi'));
     spirit.crumble([...beasts.values()].map(b=>b.userData.fall).filter(f=>f && spirit.breaks(f.kind)));
     for(const o of flashes) if(o.visible) {
       const c=o.userData;
@@ -1907,6 +1913,7 @@ window.THREE_LIB.then(T => {
     chimneys:smoke.count/6,plume:smoke.instanceMatrix.array[13],
     contacts:[...beasts].filter(([,b])=>b.userData.contact).map(([id])=>id),
     falling:[...beasts].filter(([,b])=>b.userData.fall).map(([id])=>id),
+    dying:[...beasts.values()].map(b=>b.userData.fall).filter(f=>f?.kind==='hirvi').map(f=>elkStages(f.age-(f.flight?.24:0),ease)),
     flash:flashes.some(o=>o.visible),broken:spirit.info(),rings:rings.filter(o=>o.visible).map(o=>[o.position.x,o.position.z,o.material.color.getHexString()]),
     frost:[...beasts.values()].filter(b=>b.userData.frost && !b.userData.fall).map(({userData:{frost:s}})=>[s.arms[0].rotation.x,s.ice.visible,s.skirt.rotation.y]),
     points:samples.length,arm:hero.userData.joints.armR.rotation.toArray().slice(0,3),
@@ -1936,7 +1943,7 @@ window.THREE_LIB.then(T => {
         b.userData.contact=null;
         b.userData.fall={wolf:!!b.userData.neck,flight:impact,kind:a,age:0,x:impact?x:b.position.x,z:impact?z:b.position.z,a:b.facing?.yaw??b.rotation.y,scale:b.scale.x};
       }
-      if(!spirit.breaks(a)) burst(x,.5,z,a==='hirvi'?36:10,a==='hirvi'?'#b78052':'#7795bb',a==='hirvi'?6:3);
+      if(!spirit.breaks(a) && a!=='hirvi') burst(x,.5,z,10,'#7795bb',3);
     }
     else if (k === 'slam') { ring(x, z, a, '#ffffff'); burst(x, 0.2, z, 10, '#e6eefb', 5); burst(x,.2,z,6,'#6e4d36',5); shake = 0.3; }
     else if(k==='throw') spirit.threw(beasts,x,z);

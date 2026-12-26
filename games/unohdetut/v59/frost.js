@@ -106,7 +106,31 @@ function FrostPictures(T,{scene,pool,join,box,ball,cone,rod,peb,solid,fireMat,ea
     bits.count=n; bits.visible=n>0;
     if(n) bits.instanceMatrix.needsUpdate=bits.instanceColor.needsUpdate=true;
   }
-  return {body,dart,dress,threw,pose,breaks,crumble,LAST,info:()=>bits.count/EACH};
+  // ---- The elk becomes the forest it came from ----
+  const MOUND=44,mound=new T.InstancedMesh(peb,bits.material,MOUND);
+  mound.frustumCulled=false; mound.visible=false;
+  const mossy=['#4d6a44','#55714a','#7f9a60','#5b4636','#3c5a41','#ffffff','#f1f7ff','#ffffff'].map(c=>new T.Color(c));
+  for(let i=0;i<MOUND;i++) mound.setColorAt(i,mossy[i<26?i%5:5+i%3]);
+  scene.add(mound);
+  function overgrow(fall) {
+    const t=fall?fall.age-(fall.flight?.24:0):0;
+    mound.visible=t>ELK.moss;
+    if(!mound.visible) return;
+    const s=elkStages(t,ease),sin=Math.sin(fall.a),cos=Math.cos(fall.a);
+    for(let i=0;i<MOUND;i++) {
+      // Tufts where the body lay, then snow from above. Both go into the ground.
+      const snow=i>=26,k=snow?(i-25.5)/18:(i+.5)/26,turn=i*2.4,out=Math.sqrt(k);
+      const x=.95*out*Math.sin(turn),z=1.75*out*Math.cos(turn),grow=snow?s.snow:s.moss;
+      const high=(1-.75*k)*(snow?.78:.62)*(1-s.sink)*(snow?1:grow)+(snow?1.4*(1-grow):0);
+      const size=(snow?.4:.36)*(.8+.4*(i*7%5)/4)*grow;
+      P.set(fall.x+(x*cos+z*sin)*fall.scale,high-.12*s.sink,fall.z+(z*cos-x*sin)*fall.scale);
+      E.set(0,turn,0);
+      S.set(size*1.25,Math.max(.001,size*.72*(1-s.sink)),size).multiplyScalar(fall.scale);
+      mound.setMatrixAt(i,M.compose(P,Q.setFromEuler(E),S));
+    }
+    mound.instanceMatrix.needsUpdate=true;
+  }
+  return {overgrow,body,dart,dress,threw,pose,breaks,crumble,LAST,info:()=>bits.count/EACH};
 }
 
 // Which enemy shots ended between two snapshots, and where. The world sends no
