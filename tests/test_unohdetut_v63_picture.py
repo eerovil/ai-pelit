@@ -181,6 +181,19 @@ def test_p8_a_slow_visit_is_one_step_lighter_next_time_and_only_one(phone, first
     assert found(p)[0] == after
 
 
+def test_p8_a_phone_that_shows_thirty_pictures_a_second_by_choice_is_not_slow(phone):
+    # A battery saver leaves out every other picture. The drawing itself is fast, so nothing is taken away.
+    p = phone(before="""const every=window.requestAnimationFrame.bind(window);
+      window.requestAnimationFrame=f=>every(()=>every(f));""")
+    assert found(p) == [0, True, 1, True, 0]
+    start(p)
+    p.evaluate(OWN)
+    p.evaluate("()=>{ window.HOLD=true; let t=1e6; for(let i=0;i<1800;i++) Picture.played(t+=1000/30,true); }")
+    assert p.evaluate("Picture.slow[0]") == 0 and p.evaluate("Picture.slow[1]") >= 50
+    p.evaluate(HIDE, True)
+    assert kept(p) == {"v": 63, "n": 0}
+
+
 def test_p8_a_tab_that_was_not_allowed_to_play_says_nothing(phone):
     p = phone(kept='{"v":63,"n":0}')
     found(p)
@@ -220,7 +233,7 @@ def test_t1_the_ground_is_darker_round_trees_only_where_no_shadow_is_drawn(wood)
       for(const n of [0,1,2,3]) { G3D.look(n); view(8,-26);
         const f=floors(); out.push([G3D.info().shadows,f.length,f.every(o=>o.geometry.attributes.color.array===(G3D.info().shadows?o.userData.plain:o.userData.soft))]); }
       const at=new Map(), wrong=[]; let trees=0,open=0,paths=0;
-      for(const o of floors()) { const P=o.geometry.attributes.position; for(let i=0;i<P.count;i++) {
+      for(const o of floors()) { const P=o.geometry.attributes.position; for(let i=0;i<(Land.size*3+1)**2;i++) { // the shore's own corners come after these
         const x=P.getX(i)+o.position.x,z=P.getZ(i)+o.position.z,a=o.userData.plain[i*3+1],b=o.userData.soft[i*3+1],k=x.toFixed(2)+','+z.toFixed(2);
         const c=[0,1,2].map(j=>o.userData.soft[i*3+j]);
         // Two blocks share the corners along their seam.
@@ -235,6 +248,19 @@ def test_t1_the_ground_is_darker_round_trees_only_where_no_shadow_is_drawn(wood)
       return {out,trees,open,paths,wrong:wrong.slice(0,9)}; }""" % FLOORS)
     assert [o[0] for o in got["out"]] == [True, True, False, False] and all(o[1] and o[2] for o in got["out"]), got
     assert got["trees"] > 50 and got["open"] > 50 and not got["wrong"], got
+
+
+def test_t1_the_shore_of_a_pond_has_a_colour_in_every_corner(wood):
+    # The shore draws corners of its own after the ground's. Sideways the pond by the village was black.
+    got = wood.evaluate("""()=>{ %s let ponds=0; const wrong=[];
+      for(const [x,z] of [[17,-3],[8,-20],[8,-35],[8,-56]]) for(const n of [0,3]) { view(x,z); G3D.look(n); view(x,z);
+        for(const o of floors()) { const g=o.geometry, c=g.attributes.color, all=g.attributes.position.count, {plain,soft}=o.userData, same=g.userData.same||[];
+          if(plain.length!==all*3 || soft.length!==all*3 || c.array.length!==all*3) { wrong.push([x,z,n,'length',all,c.array.length/3]); continue; }
+          ponds+=same.length;
+          for(let i=0;i<all;i++) if(c.array[i*3]+c.array[i*3+1]+c.array[i*3+2]<.05) { wrong.push([x,z,n,'black',i]); break; }
+          for(const [i,j] of same) for(const a of [plain,soft]) if(a[i*3]!==a[j*3]) { wrong.push([x,z,n,'corner',i]); break; } } }
+      return [ponds,wrong.slice(0,9)]; }""" % FLOORS)
+    assert got[0] > 20 and not got[1], got
 
 
 def test_t1_a_path_stands_out_as_well_at_the_lightest_level(wood):

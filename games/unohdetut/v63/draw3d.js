@@ -438,7 +438,11 @@ window.THREE_LIB.then(T => {
     }
     geo.setAttribute('color', new T.BufferAttribute(col, 3)); geo.computeVertexNormals();
     if(block && z0>=-72) place.userData.unknown=[...ElkTrail.shore(T,geo,block,hash,pond)];
-    const floor = new T.Mesh(geo, solid); floor.receiveShadow = true; Object.assign(floor.userData,{own:true,plain:col,soft}); ground(floor); place.add(floor);
+    // The shore adds corners of its own: both colours need them.
+    const plain=geo.attributes.color.array, shaded=plain.slice();
+    shaded.set(soft);
+    for(const [i,j] of geo.userData.same||[]) shaded.copyWithin(i*3,j*3,j*3+3);
+    const floor = new T.Mesh(geo, solid); floor.receiveShadow = true; Object.assign(floor.userData,{own:true,plain,soft:shaded}); ground(floor); place.add(floor);
     // Things on squares, each kind in one instanced mesh. Trees right south of open ground stay low,
     // so they never hide the hero.
     const spots = {};
