@@ -85,6 +85,10 @@ Moved here unchanged from `AGENTS.md` (#558), which keeps a short form and links
   shortcut that runs the 3D tests of every game you changed.
   When you change a shared file (`public/back.js`, `rooms.js`, `scores.js`...), play a game that
   uses it yourself, and grep every game's tests for counts of what it shows.
+- Two ways a browser test fails without a fault in the game (#1047). `page.click` is a mouse: in a game that turns its
+  camera with the mouse, `nappaimet.js` holds the pointer up to 0.1 s after the round, and a click then goes to the
+  canvas; a test that plays a phone adds `delete Element.prototype.requestPointerLock` as an init script. And several
+  runs of an eight-phone 3D test at once can make Chromium refuse 3D to the page: `G3D.failed`, and every tap does nothing.
 - Queue anything long with `agentdeck job submit`; run directly only a single test file or a check
   that takes seconds. Read
   `~/agentdeck/.venv/bin/agentdeck job list` first and reuse a green run of the same tests on this

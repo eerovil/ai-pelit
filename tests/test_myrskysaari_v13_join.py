@@ -334,7 +334,7 @@ def test_join_from_play(pilot):
     b.reload()
     b.tap('#ai-pelit-back')
     b.tap('#ai-pelit-kaverit')
-    b.locator('#aipr-playing', has_text='Testia').wait_for()
+    b.locator("#aipr-playing li", has_text="Testia").get_by_role("button", name="Liity").wait_for()   # it comes after the name: when the list of games has loaded (#1047)
     assert 'Testic' not in b.inner_text('#aipr-playing')
     b.set_viewport_size(dict(width=740, height=360))
     assert b.evaluate('''async () => {
