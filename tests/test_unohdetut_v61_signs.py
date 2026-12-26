@@ -152,7 +152,8 @@ def test_a_shot_from_outside_the_picture_shows_where_it_comes_from(page, width, 
 @pytest.mark.parametrize("chapter,kind,extra", [
     (1, "halla", {}), (3, "kehraaja", {}), (6, "ulappa", {}), (9, "salpa", {}), (3, "louhi", {"move": "fan"})])
 def test_a_thrower_outside_the_picture_is_shown_while_it_draws_back(page, chapter, kind, extra):
-    """C6: the sign comes with the wind-up and goes on as the shot's. Other blows and sleepers get none."""
+    """C6: the sign comes with the wind-up and goes on as the shot's. Other blows and sleepers get none.
+    In chapter 1 the dodge button lights up for it as for a thrower in the picture."""
     fight54(page)
     page.evaluate(SHOTS)
     got = page.evaluate("""async([n,kind,extra])=>{ await Chapters.load(n); const kinds={...KIND,...Chapters.get(n)?.enemies}; const h=game.heroes[0],permits=Land.permits,blocked=Land.blocked; calm61();
@@ -164,12 +165,13 @@ def test_a_thrower_outside_the_picture_is_shown_while_it_draws_back(page, chapte
         one({}); game.foes=[foe({st:'rest'})]; game.shots=[shot61(8.4,0)]; const thrown=signs();
         out.thrown=thrown.length; out.jump=Math.hypot(thrown[0].x-wind[0].x,thrown[0].y-wind[0].y);
         // Chapter one's red arrow and the sign never say the same thing twice.
-        one({}); out.marks=FightView.markers(h).marks.length;
+        one({}); out.marks=FightView.markers(h).marks.length; const was=game.chapter; game.chapter=n; one({t:.4}); out.dodge=FightView.markers(h).dodge; game.chapter=was;
         WorldLink.silence=()=>.4; out.old=signs().length; WorldLink.silence=()=>0;
         return out;
       } finally { Land.permits=permits; Land.blocked=blocked; } }""", [chapter, kind, extra])
     assert got.pop("jump") < 12, got
-    assert got == dict(wind=1, rest=0, dead=0, asleep=0, other=0, near=0, thrown=1, marks=1, old=0), got
+    assert got == dict(wind=1, rest=0, dead=0, asleep=0, other=0, near=0, thrown=1, marks=1, old=0,
+                       dodge=chapter == 1), got
 
 
 def test_many_shooters_share_at_most_four_signs(page):

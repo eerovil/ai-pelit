@@ -158,10 +158,11 @@ const FightView=(()=>{
     const throwers=shooters(h,foot);
     for(const f of game.foes) {
       if(game.chapter!==1) break;
-      if(throwers.some(o=>o.life!=null && o.life===f.life)) continue;
       if(!(f.st==='wind' || f.st==='act') || !f.awake || f.hp<=0 ||
          !Land.permits(game,f) || Math.hypot(f.x-h.x,f.z-h.z)>KIND[f.kind].see) continue;
       if(f.st==='wind' && f.kind!=='hirvi' && f.t<=.48) dodge=true;
+      // Its sign is at the picture's edge. The dodge button lights up for it all the same.
+      if(throwers.some(o=>o.life!=null && o.life===f.life)) continue;
       const source=G3D.project(f.x,1,f.z);
       if(!foot || !source || !source.every(Number.isFinite)) continue;
       const [sx,sy]=source,id=String(f.life??[f.kind,f.x0,f.z0].join());
