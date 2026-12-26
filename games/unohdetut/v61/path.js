@@ -122,6 +122,13 @@ const Saga = (() => {
   function hits(h) {
     return [false,true].map(c=>Math.round(h.damage*multiplier(kind(h.path),c)));
   }
+  // Damage a second on one enemy while the attack is held, at the weapon's own distance.
+  // The seconds are stepHero's: a swing of .34 repeats .08 early, a bow draws and recovers .26 each.
+  function pace(h) {
+    const k=kind(h.path), last=multiplier(k,true);
+    return Math.round(h.damage*(k===2?last/.52:k===3?last/.48:
+      (2+last+(effect(h.path,0)===2?.6:0))/(3*(HERO.hit-.08))));
+  }
   function equip(b,i,basic=b.basic) {
     const a=3*(kind(b)-1);
     b.worn[0]=i;
@@ -136,14 +143,14 @@ const Saga = (() => {
       else if(b.special===v) b.special=u;
     }
   }
-  function preview(h,x) {
+  function preview(h,x,tell=hits) {
     const path={...h.path,skills:[...h.path.skills],bag:[...h.path.bag],worn:[...h.path.worn],items:[...h.path.items],best:[]};
     const copy={...h,path};
     path.bag.push({...x});
     equip(path,path.bag.length-1);
     sync(path);
     derive(copy);
-    return hits(copy);
+    return tell(copy);
   }
   function equipment(b,a,g,danger) {
     if(a==='melt') {
@@ -536,6 +543,6 @@ const Saga = (() => {
     }
     return {stage,complete,count,advance};
   }
-  return {branches,hasAnswer,hasGlow,job,reachable,near,local,advanceJob,hunts,growth,taper,experience,piece,add,roll,potion,hits,multiplier,preview,effects,effect,iron,forge,cap,duplicate,portable,weakest,view,restore,tasks,fires,visit,fresh,valid,left,derive,loot,camp,homeFire,act,reset,weapons,tree,kind,power,learn,usable,unlocked,errands:ERRANDS};
+  return {branches,hasAnswer,hasGlow,job,reachable,near,local,advanceJob,hunts,growth,taper,experience,piece,add,roll,potion,hits,pace,multiplier,preview,effects,effect,iron,forge,cap,duplicate,portable,weakest,view,restore,tasks,fires,visit,fresh,valid,left,derive,loot,camp,homeFire,act,reset,weapons,tree,kind,power,learn,usable,unlocked,errands:ERRANDS};
 })();
 if (typeof window==='undefined') globalThis.Saga=Saga;

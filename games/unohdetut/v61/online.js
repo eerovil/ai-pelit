@@ -190,6 +190,7 @@ const WorldLink = (() => {
     stamps.set(++seq, pendingAt ?? game.t);
     for (const id of [pending.roll,pending.spell,pending.press]) if (id) sentAt.set(id,seq);
     if(pending.cast) castId=pending.spell;
+    if(pending.dodge) rollId=pending.roll;
     pendingAt=null;
     if(m.talk) opening??=seq;
     else {
@@ -202,7 +203,7 @@ const WorldLink = (() => {
   // The world clock and phone clock have unrelated origins. Anchor the
   // snapshot to the local start of the command it has been running.
   const stamps=new Map(), sentAt=new Map(), cues=new Map(), confirmed=new Set();
-  let castId, previousHeld=false, generation=0, serial=0, press, activePress, aim=[];
+  let castId, rollId, previousHeld=false, generation=0, serial=0, press, activePress, aim=[];
   function controls(inp) {
     const out={...inp};
     for (const key of ['mx','mz']) out[key]=Math.round((inp[key]||0)*20)/20;
@@ -389,10 +390,12 @@ const WorldLink = (() => {
     if(history.size>256) history.delete(history.values().next().value);
     return true;
   }
-  let unsettled=true, heard=-Infinity;
+  let unsettled=true, owed=false, heard=-Infinity;
   function receive(s,arrival,received=performance.now()) {
-    unsettled=document.hidden || s.waitingHit || s.waitingRoll || s.waitingSpell;
-    if(unsettled || received-game.stunReceived>350) FightView.cancel();
+    // A blow of ours the world has yet to deal is no reason to stop saying "strike".
+    owed=document.hidden || s.waitingRoll || s.waitingSpell;
+    unsettled=owed || s.waitingHit;
+    if(owed || received-game.stunReceived>350) FightView.cancel();
     game.stunReceived=received;
     const change=game.area!==s.area || (s.generation??0)!==generation;
     if(game.area!==s.area || game.generation!==s.generation) clearCombat();
@@ -530,7 +533,7 @@ const WorldLink = (() => {
     if (keep()) connect();
   }
   function releaseControls() {
-    unsettled=true;
+    unsettled=owed=true;
     FightView.cancel();
     letGo();
     pending={}; pendingAt=null;
@@ -577,26 +580,37 @@ const WorldLink = (() => {
     const s=(performance.now()-game.stunReceived)/1000;
     return unsettled || !synced || !ready || !$('network').hidden || !(s>=0) ? Infinity : s;
   }
-  // Tracks move the drawn animals. Aim still uses the ordered server positions.
-  function elkHit(boss) {
+  // Would the next primary attack land before the stun ends? Tracks move the drawn
+  // animals, aim still uses the ordered server positions.
+  // `going`: the sign is already up. Then the player's own blows do not take it away,
+  // as long as one more fits. A new sign needs a little spare reach and time.
+  function elkHit(boss,going=false) {
     const h=game.heroes[0], age=(performance.now()-game.stunReceived)/1000;
-    if(unsettled || !$('network').hidden || !synced || waiting || mode!=='play' || !(age>=0 && age<.35) ||
-       boss.life==null || game.down || h.hp<=0 || h.dodge || h.draw || h.wordT ||
-       held!==null || strikes.length || taps.cast || taps.dodge || pendingAt!=null ||
-       sentAt.size || !primaryReady(game,h)) return false;
+    if(owed || !$('network').hidden || !synced || waiting || mode!=='play' || !(age>=0 && age<.35) ||
+       !game.sword || boss.life==null || game.down || h.hp<=0 || h.dodge || h.wordT || taps.cast || taps.dodge ||
+       pending.roll || pending.spell) return false;
+    if(going?sentAt.has(castId) || sentAt.has(rollId):
+       unsettled || h.draw || held!==null || strikes.length || pendingAt!=null || sentAt.size || !primaryReady(game,h)) return false;
     const spot=spotNear(game,h);
     if(spot && canTalk(spot)) return false;
-    const g=predictionView([]), b=h.path, kind=Saga.kind(b);
-    const f=primaryTarget(g,h,kind,b);
+    const spare=going?0:.2, b=h.path, kind=Saga.kind(b), bow=kind===2;
+    // The blow under way comes first.
+    const wait=going?Math.max(h.draw?.26:h.recovery||0,h.swing-.08,0):0;
+    const g=predictionView([]), origin={x:h.x,z:h.z};
+    const mx=previousInput.mx||0,mz=previousInput.mz||0,moving=!!(mx || mz);
+    const pace=HERO.speed*.35/Math.max(1,Math.hypot(mx,mz));
+    const walk=dt=>heroWalk(g,origin,mx*pace*dt,mz*pace*dt,HERO.r);
+    if(moving) for(let left=wait;left>1e-9;left-=.05) walk(Math.min(.05,left));
+    const f=primaryTarget(g,origin,kind,b);
     if(!f || f.life!==boss.life || f.st!=='stun' || !f.awake || f.hp<=0) return false;
-    const time=f.t-age-(slow?.25:.1);
-    const a=Math.atan2(f.x-h.x,f.z-h.z), origin={x:h.x,z:h.z,a};
-    const mx=previousInput.mx||0,mz=previousInput.mz||0;
-    const step=HERO.speed*.35/60/Math.max(1,Math.hypot(mx,mz));
+    if(!going && f.t-age<.5) return false;
+    // A new sign has time to be read.
+    const time=f.t-age-(slow?.25:.1)-(going?wait:.2);
+    const a=origin.a=Math.atan2(f.x-origin.x,f.z-origin.z);
     // Check release origins from a tap through a held draw. Bound the work
     // to the current stun and stop at the first blocker or direct contact.
     function direct(delay) {
-      const v=primarySpeed(kind), range=primaryRange(kind,b.skills[4]);
+      const v=primarySpeed(kind), range=primaryRange(kind,b.skills[4])-spare;
       for(let d=Math.min(v/60,range);;d=Math.min(range,d+v/60)) {
         const s={x:origin.x+Math.sin(a)*d,z:origin.z+Math.cos(a)*d};
         if(delay+d/v>=time || solidAt(g,s.x,s.z)) return false;
@@ -604,11 +618,11 @@ const WorldLink = (() => {
         if(target || d===range) return target===f;
       }
     }
-    const bow=kind===2, moving=!!(mx || mz);
+    const near=()=>Math.hypot(f.x-origin.x,f.z-origin.z)+spare;
     for(let i=0;i<=(bow?16:6);i++) {
-      if(i && moving) heroWalk(g,origin,mx*step,mz*step,HERO.r);
+      if(i && moving) walk(1/60);
       if(bow && (moving || !i) && !direct(moving?i/60:.27)) return false;
-      if(!bow && i>=5 && !(kind===3?direct(.1):time>.1 && meleeContact(origin,f,b.skills[1],false))) return false;
+      if(!bow && i>=5 && !(kind===3?direct(.1):time>.1 && meleeContact(origin,f,b.skills[1],false,near()))) return false;
     }
     return true;
   }

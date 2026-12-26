@@ -340,29 +340,33 @@ const Satchel=(()=>{
   }
   const treasure=$('treasure');
   let displayed;
+  // One comparison for the card and the bag: how good the find is in one word, and the two numbers.
   function compare(h,x) {
     const b=h.path;
+    let now,next,unit;
     if(x.slot) {
-      const current=x.slot===1?h.maxHp:40+6*(h.lvl-1)+b.charm+5*b.stats[2]+8*b.skills[7];
-      const next=current+value(x)-(x.slot===1?5*b.coat:b.charm);
-      return (x.slot===1?'Elämä ':'Tulen sana ')+current+' → '+next;
+      now=x.slot===1?h.maxHp:40+6*(h.lvl-1)+b.charm+5*b.stats[2]+8*b.skills[7];
+      next=now+value(x)-(x.slot===1?5*b.coat:b.charm);
+      unit=x.slot===1?'elämää':'tulen sanaan';
+    } else {
+      now=Saga.pace(h); next=Saga.preview(h,x,Saga.pace); unit='vahinkoa/s';
     }
-    function damage(k,[tap,hold]) {
-      return k===2?'Jousi '+tap+' / ladattu '+hold:
-        Saga.weapons[k]+' '+tap+(k===1?' / kolmas '+hold:'');
-    }
-    return damage(Saga.kind(b),Saga.hits(h))+' → '+damage(x.kind,Saga.preview(h,x));
+    // Another way to fight is not better or worse for a small difference.
+    const near=!x.slot && x.kind!==Saga.kind(b) && Math.abs(next-now)<=.1*now;
+    const word=near?'Erilainen':next===now?'Yhtä vahva':next>now?'Parempi':'Huonompi';
+    return {style:near || next===now?'':next>now?'up':'down',text:word+' · '+now+' → '+next+' '+unit};
   }
   function unique(b,id) {
     return Number.isSafeInteger(id) && id>0 &&
       b.bag.reduce((n,x)=>n+(x.id===id),Number(b.offer?.id===id)+Number(b.antlerDue?.id===id))===1;
   }
+  const CLOSE='Alle 3 m: puolet';
   function special(b,x) {
     const old=b.bag[b.worn[x.slot]];
     const short=['','3. isku ympäri','3. isku + lisäosuma','Kimpoava nuoli','Sirpalenuoli','Hidastus','Laajempi tuli'];
     const skill=short[x.fx] || Saga.effects[x.fx];
     const part=x.fx?(old?.fx===x.fx?'Sama: ':'Uusi: ')+skill:old?.fx?'Erikoisisku poistuu':'';
-    return [part,x.antler?'Heitto':old?.antler?'Ei heittoa':''].filter(Boolean).join(' · ');
+    return [part,x.antler?'Heitto':old?.antler?'Ei heittoa':'',!x.slot && x.kind===2?CLOSE:''].filter(Boolean).join(' · ');
   }
   function priority(b,x) {
     return x.antler || x.rare===2 || (!x.slot && (x.name || x.power>Saga.power(b)));
@@ -421,16 +425,12 @@ const Satchel=(()=>{
         click();
       });
       treasure.append(el);
+      return el;
     };
     make('strong',offer?(x.antler?x.name+' · Reppu täynnä':'Reppu täynnä · saalis tauolla'):rarity[x.rare]+' · '+name(x));
-    const change=special(b,x);
+    const {text,style}=compare(h,x), change=special(b,x);
+    make('b',text).className=style;
     if(change) make('span',change);
-    if(x.slot) make('small',compare(h,x));
-    else {
-      const [old,next]=compare(h,x).split(' → ');
-      make('small','Nyt: '+old);
-      make('small','Löytö: '+next);
-    }
     make('button',offer?'Avaa reppu':'Käytä',()=>{
       if(offer) $('bag').click();
       else { folded=null; WorldLink.choose('use'+i,rev); }
@@ -790,8 +790,9 @@ const Satchel=(()=>{
           line(rarity[x.rare]+' · '+effect(x),'r'+x.rare);
           if(x.fx) line((x.antler?'Isku lennättää vihollisen · ':'')+Saga.effects[x.fx],'up');
           if(selected!==i) {
-            line(compare(h,x));
-            if(x.kind===2) line('Alle 3 m: puolet vahingosta.');
+            const {text,style}=compare(h,x);
+            line(text,style);
+            if(!x.slot && x.kind===2) line(CLOSE);
           }
           if(offer) {
             line('Uutta saalista ei tule ennen valintaa.');

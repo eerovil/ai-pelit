@@ -4,6 +4,7 @@ The rules (world.js, foes.js, chapters.js are plain functions) are tested in the
 own, the rest by playing with fingers. Case numbers (A1...) are the acceptance cases on the issue."""
 import json
 import math
+import re
 import shutil
 
 import pytest
@@ -11,7 +12,7 @@ import pytest
 from conftest import ROOT, turn
 
 pytestmark = pytest.mark.alone
-URL = "games/unohdetut/v60/"
+URL = "games/unohdetut/v61/"
 KEY = "ai-pelit:unohdetut:"
 FINGER = """([t, id, x, y]) => document.getElementById('c').dispatchEvent(new PointerEvent(t,
   { pointerId: id, clientX: x, clientY: y, bubbles: true, pointerType: 'touch' }))"""
@@ -829,7 +830,8 @@ def test_b1_b2_equipment(site, context, width, height):
     assert "Miekka" in p.inner_text(".detail") and "→" in p.inner_text(".detail")
     p.tap('[data-act="use1"]')
     p.tap('[data-act="item0"]')
-    assert "→ Miekka" in p.inner_text(".detail")
+    # Against the sword in use, by its damage a second (v61).
+    assert re.search(r"(Huonompi|Parempi|Erilainen) · \d+ → \d+ vahinkoa/s", p.inner_text(".detail"))
     p.tap('[data-act="back"]')
     p.tap('[data-act="item1"]')
     p.tap('[data-act="off1"]')
@@ -2314,9 +2316,8 @@ def test_loot_equip_and_forge(site, context, tmp_path, width, height):
     }""")
     p.wait_for_selector("#treasure:not([hidden])", timeout=4000)
     assert not p.errors
-    assert '90 / ladattu 254' in p.inner_text('#treasure')
-    assert p.locator('#treasure small').count() == 2
-    assert p.locator('#treasure small').last.inner_text().startswith('Löytö: Jousi')
+    # Since v61 one word and one number for each, damage a second (#1011).
+    assert p.locator('#treasure b').inner_text() == 'Erilainen · 471 → 489 vahinkoa/s'
     p.screenshot(path=tmp_path/f"card{width}.png")
     p.evaluate("""()=>{
       const h=player.h,refresh=()=>{
@@ -2362,7 +2363,7 @@ def test_loot_equip_and_forge(site, context, tmp_path, width, height):
     p.tap('[data-act=forge2]')
     assert p.evaluate('[player.h.path.iron,player.h.path.coat,player.h.maxHp]')==[4,5,275]
     p.tap('[data-act=item3]')
-    assert 'Tulen sana 100 → 103' in p.inner_text('.detail')
+    assert 'Parempi · 100 → 103 tulen sanaan' in p.inner_text('.detail')
     p.tap('[data-act=use3]')
     assert p.evaluate('player.h.path.charm')==3
     assert not p.errors
@@ -3242,7 +3243,7 @@ def test_opening_camera_and_windups(page):
             for(const [kind,d] of [['susi',2],['kanto',2],['halla',10],['hirvi',8]]) {
               for(const [x,z] of [[d,0],[-d,0],[0,d],[0,-d]]) {
                 const f=newFoe(kind,hero.x+x,hero.z+z,1);
-                Object.assign(f,{st:'wind',t0:.6,t:.3,awake:true});
+                Object.assign(f,{life:kind+x+z,st:'wind',t0:.6,t:.3,awake:true});
                 game.foes=[f]; wide=draw(); hud(.016);
               }
             }
@@ -3594,7 +3595,7 @@ def test_companions_ribbon_and_damage_spacing(page):
       }
       nums=[];game.fx=[11,22,33].map(n=>['hit',h.x,h.z,n,false]);happened();
       const xs=[],fill=cx.fillText;
-      cx.fillText=(s,x)=>{if(['11','22','33'].includes(s)) xs.push(x)};
+      cx.fillText=(s,x,y)=>{if(['11','22','33'].includes(s)) xs.push([x,y])};
       try { hud(.01) } finally { cx.fillText=fill }
       const shadows=[];
       for(let i=0;i<160;i++){
@@ -3613,8 +3614,9 @@ def test_companions_ribbon_and_damage_spacing(page):
     for angle, (first, aimed, start_ribbon, next_ribbon) in zip((1, 2), got['strips'], strict=True):
         assert math.cos(angle) < first < .999 and aimed > .99999
         assert (start_ribbon, next_ribbon) == (0, 6)
-    xs = sorted(got['xs'])
-    assert len(xs) == 3 and min(b-a for a,b in zip(xs,xs[1:])) > 20
+    # Beside or above one another (v61), never on top.
+    xs = got['xs']
+    assert len(xs) == 3 and all(abs(a[0]-b[0]) > 20 or abs(a[1]-b[1]) > 20 for i,a in enumerate(xs) for b in xs[:i]), xs
     assert all(n == 0 if real else n >= 3 for real,n in got['shadows'])
     assert not got['shadows'][-1][0]
 
@@ -5230,15 +5232,20 @@ def test_v53_attack_window(page):
       Object.assign(s.hero,{x,z,swing:0,dodge:0});
       s.save.sword=true; s.save.open=true; s.save.story.step=Q.HIRVI;
       const elk=Object.assign(newFoe('hirvi',x,z+2,1),{life:1,awake:true,st:'stun',t:2.4});
-      const test=(kind,d,extra={},more=[])=>{
+      const test=(kind,d,extra={},more=[],going=false)=>{
         Object.assign(s.hero.path,{basic:kind}); s.hero.path.worn[0]=-1;
         WorldLink.receive(structuredClone({...s,foes:[{...elk,z:z+d},...more],age:undefined,...extra}));
-        return WorldLink.elkHit(game.foes.find(f=>f.life===1));
+        return WorldLink.elkHit(game.foes.find(f=>f.life===1),going);
       };
       if(test(1,3.55)) throw Error('short sword');
       s.hero.path.skills[1]=2;
-      if(!test(1,3.55) || test(1,3.75)) throw Error('upgraded reach');
-      if(test(1,2,{waitingHit:3})) throw Error('pending attack');
+      // A new sign asks for 0.2 m to spare; one that is up stays to the true reach.
+      if(!test(1,3.4) || test(1,3.55) || !test(1,3.55,{},[],true) || test(1,3.75,{},[],true)) throw Error('upgraded reach');
+      if(test(1,2,{waitingHit:3}) || !test(1,2,{waitingHit:3},[],true)) throw Error('pending attack');
+      for(const other of [{waitingRoll:3},{waitingSpell:3}]) if(test(1,2,other,[],true)) throw Error('roll or spell');
+      // A new sign needs half a second of stun; one that is up needs room for one more blow.
+      const short=t=>({foes:[{...elk,t}]});
+      if(test(1,2,short(.45)) || !test(1,2,short(.45),[],true) || test(1,2,short(.15),[],true)) throw Error('time left');
       const twin={...elk,x:x+2,z,life:2};
       if(!test(1,2,{},[twin]) || test(1,2,{foes:[twin,elk]})) throw Error('tie order');
       for(const [kind,d,hold] of [[1,2,false],[2,4,false],[2,4,true],[3,4,false]]) {
@@ -5665,7 +5672,8 @@ def test_v54_first_danger_stands_out(page):
       check('wolf first',[-1,1,-1]);
       if(FightFrame.strength(by(20),.3)<.42 || Math.abs(FightFrame.strength(by(7),.3)-.18)>.001) throw Error('strength');
       const m=marks();
-      if(m.length!==3 || m.filter(a=>!a.later).length!==1) throw Error('markers '+JSON.stringify(m));
+      // Since v61 a charging elk in sight has its lane and no arrow.
+      if(m.length!==2 || m.filter(a=>!a.later).length!==1) throw Error('markers '+JSON.stringify(m));
       // The tree target and the dodge arrows are as quiet as their charge is.
       const cues=()=>{
         const got={},fillText=cx.fillText,stroke=cx.stroke;
@@ -5694,7 +5702,7 @@ def test_v54_first_danger_stands_out(page):
       fresh(-3,-5,elk,[wolf(3,-3,.2),wolf(4,2,.7)]); view(60);
       // The first one gives up: the next takes its place at once.
       by(20).st='rest'; view(); check('next',[-1,0,1]);
-      if(marks().length!==2) throw Error('lost marker');
+      if(marks().length!==1) throw Error('lost marker');
       fresh(-3,-5,{...elk,t:.1},[wolf(3,-3,.7),wolf(4,2,.8)]); view(60);
       check('elk first',[1,-1,-1]);
       // Equal moments are equally strong, and one danger alone looks as before.
@@ -5875,8 +5883,8 @@ def test_v55_flame_waits_at_the_ice(page, width, height):
         const at=(word,extra={},save=shut,foes=[])=>{ put((pass.x+1)*CELL,mid(pass.z)+far,{save,foes,step:Q.RISUT,hero:{a:Math.PI,word,...extra}}); run(1); Object.assign(game.heroes[0],{word,...extra}); game.heroes[0].path.danger=false; msgT=0; return rings(); };
         const why=[pass.x,far,W,H].join();
         for(const k of [0,.5,.9]) {
-          const got=at(k), [ground,share]=got;
-          if(got.length!==2 || Math.abs(share[2]-TAU*k)>.02) throw Error('ring '+why+' '+k+' '+JSON.stringify(got));
+          const got=at(k), ground=got[0], third=TAU/3-.2, share=got.reduce((n,a)=>n+a[2],0)-3*third;
+          if(got.length!==(k?4:3) || Math.abs(share-third*k)>.02) throw Error('ring '+why+' '+k+' '+JSON.stringify(got));
           const hero=G3D.project(game.heroes[0].x,1.2,game.heroes[0].z);
           if(ground[0]<19 || ground[0]>W-19 || ground[1]<19 || ground[1]>H-19 || Math.hypot(ground[0]-hero[0],ground[1]-hero[1])<40) throw Error('place '+why+JSON.stringify([ground,hero]));
           if(ElkTrail.pulse) throw Error('pulse too early '+why);
@@ -5889,7 +5897,7 @@ def test_v55_flame_waits_at_the_ice(page, width, height):
         if(at(.5,{},{...shut,open:true}).length) throw Error('open '+why);
         const h=()=>game.heroes[0];
         at(.5); h().path.special=0; if(rings().length) throw Error('another spell '+why); h().path.special=-1;
-        if(rings().length!==2) throw Error('spell back '+why);
+        if(rings().length!==4) throw Error('spell back '+why);
         const tile=Land.tile, from=Math.floor(h().z/CELL); at(.5);
         Land.tile=(x,z)=>z===from-1?'#':tile(x,z);
         try { if(rings().length) throw Error('something in the way '+why); } finally { Land.tile=tile; }
@@ -6279,7 +6287,11 @@ SCENE56 = r"""()=>{
   window.stand=(all=new Map())=>{ scene.traverse(m=>{ if(!m.isInstancedMesh || !m.geometry.attributes.color) return;
     for(let i=0;i<m.count;i++) { const e=[...m.instanceMatrix.array.slice(i*16,i*16+16)], x=e[12],z=e[14],cx=Math.floor(x/CELL),cz=Math.floor(z/CELL);
       if(cx>35 || cz<-73 || !['kyla','metsa','korpi'].includes(Land.region(cx,cz))) continue;
-      all.set([name(m.geometry),...e.map(n=>n.toFixed(3)),m.instanceColor?m.instanceColor.array[i*3+1].toFixed(3):''].join(),{cx,cz,e,g:m.geometry,n:name(m.geometry),shadow:m.castShadow,band:!!m.userData.band}); } }); return all; };
+      all.set([name(m.geometry),...e.map(n=>n.toFixed(3)),m.instanceColor?m.instanceColor.array[i*3+1].toFixed(3):''].join(),{cx,cz,e,g:m.geometry,n:name(m.geometry),shadow:m.castShadow,band:!!m.userData.band}); } });
+    // Since v61 a block's small plants are one shape, with a list of what stands in it (#1011).
+    scene.traverse(m=>{ for(const {geo,x,z,wide:w,tall,a} of m.userData.piece?.list||[]) { const cx=Math.floor(x/CELL),cz=Math.floor(z/CELL),c=w*Math.cos(a),k=w*Math.sin(a);
+      if(cx>35 || cz<-73 || !['kyla','metsa','korpi'].includes(Land.region(cx,cz))) continue;
+      all.set('plant'+[x,z,w,tall,a].map(n=>n.toFixed(3)),{cx,cz,e:[c,0,-k,0,0,tall,0,0,k,0,c,0,x,0,z,1],g:geo,n:name(geo),shadow:false,band:!!m.userData.band}); } }); return all; };
   window.walls=c=>'#bonfHX~?'.includes(c);
 }"""
 
@@ -7840,15 +7852,31 @@ def test_v59_the_bark_sparks_where_the_blow_landed(page):
 
 
 def test_v59_the_elks_sign_does_not_jump_to_the_edge(page):
-    """D1: something passing by for a few pictures leaves the sign, and so "Lyö nyt!", in place."""
+    """D1: something passing by for a few pictures leaves the sign in place, a thumb that stays there does not."""
     fight54(page)
     got = page.evaluate("""()=>{ fresh(0,-3,{st:'stun',t:2,t0:2}); view(60);
-      const icon=()=>{ const i=FightView.markers(game.heroes[0],game.foes[0]).icon; return i?i.pinned?'edge':'over':'none'; };
-      const was=icon(), shown=FightFrame.shown, t=game.t; let after;
-      FightFrame.shown=(x,y,w,h)=>w>0 && (w!==17 || h!==14) && w<27 || w>=27 && y<H/2 && x>W/4 && x<W*3/4 ? false : shown(x,y,w,h);
-      try { const brief=[]; for(let i=1;i<=6;i++) { game.t=t+i/60; brief.push(icon()); } game.t=t+.6; after=icon(); return {was,brief,after}; }
-      finally { FightFrame.shown=shown; } }""")
-    assert got["was"] == "over" and set(got["brief"]) == {"over"} and got["after"] != "over", got
+      const look=()=>FightView.markers(game.heroes[0],game.foes[0]).icon, name=i=>i?i.pinned?'edge':'over':'none';
+      const first=look(), was=name(first), t=game.t; let after,back;
+      try {
+        stick={x0:first.x,y0:first.y,x:first.x,y:first.y};
+        const brief=[]; for(let i=1;i<=6;i++) { game.t=t+i/60; brief.push(name(look())); }
+        game.t=t+.6; after=name(look()); stick=null; game.t=t+1.2; back=name(look());
+        return {was,brief,after,back};
+      } finally { stick=null; } }""")
+    assert got["was"] == got["back"] == "over" and set(got["brief"]) == {"over"} and got["after"] != "over", got
+
+
+def test_v61_a_stunned_elk_half_out_of_sight_keeps_its_antlers(page):
+    """A5: the antlers stay over the elk while their own place is free, and come back only with room to spare."""
+    fight54(page)
+    got = page.evaluate("""()=>{ const h=game.heroes[0],bounds=G3D.elkBounds,project=G3D.project; fresh(1,-3,{st:'stun',t:2,t0:2}); view(60);
+      const b=bounds(game.foes[0]), out=[]; let at;
+      const look=x=>{ G3D.elkBounds=()=>({...b,x}); G3D.project=(...a)=>a[0]===game.foes[0].x?[x,b.y]:project(...a);
+        game.t+=1; const i=FightView.markers(h,game.foes[0]).icon; return i?i.pinned?'edge':'over':'none'; };
+      const side=W-SAFE.r;
+      try { return {middle:look(W/2),half:look(side-20),out:look(side+5),nearly:look(side-20),back:look(W/2)}; }
+      finally { G3D.elkBounds=bounds; G3D.project=project; } }""")
+    assert got == {"middle": "over", "half": "over", "out": "edge", "nearly": "edge", "back": "over"}, got
 
 
 @SIZES59
@@ -7940,7 +7968,8 @@ def test_v59_the_hero_moves_and_is_rewarded_as_the_elk_falls(site, context):
 LESSONS59 = [
     ("charge open", (0,5), dict(st="wind", move="charge", t=.9, t0=1), {"Ohjaa kohti puuta"}),
     ("charge locked", (0,5), dict(st="wind", move="charge", t=.2, t0=1), {"Väistä sivuun!"}),
-    ("charging", (0,5), dict(st="act", move="charge", t=.5, t0=1), set()),
+    ("charging", (0,5), dict(st="act", move="charge", t=.5, t0=1), {"Väistä sivuun!"}),
+    ("charge past the hero", (0,5), dict(st="act", move="charge", t=.5, t0=1, dx=1, dz=0), set()),
     ("stomp", (0,2), dict(st="wind", move="stomp", t=.6, t0=1), {"Väistä tömäys!"}),
     ("stunned, near", (0,2.4), dict(st="stun", t=2, t0=2), {"Lyö nyt!"}),
     ("stunned, far", (0,9), dict(st="stun", t=2, t0=2), set()),

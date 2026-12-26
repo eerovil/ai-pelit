@@ -129,12 +129,31 @@ function Woods(T, GEO, join, {box,ball,cone,rod,peb}, hash) {
     return parts;
   }
 
-  // ---- Small things: an uneven lingonberry shrub and winter grass ----
-  GEO.sprig=join([...[[0,.42,0],[.16,.3,.5],[-.15,.34,-.4],[.05,.26,1]].map(([x,h,a])=>[blade,'#6b4430',x,h/2,.05*a,.03,h,.03,.3*a,0,-1.6*x]),
-    [peb,'#3f5a49',.02,.3,0,.24,.13,.2,0,.4,.2],[peb,'#53705a',.24,.2,.12,.17,.09,.14,.2,0,-.3],[peb,'#48634f',-.22,.22,-.08,.16,.08,.15],
-    ...[[.08,.44,.08],[.27,.31,.17],[-.2,.33,.02],[-.06,.36,.17]].map(([x,y,z])=>[bead,'#c8372f',x,y,z,.065])]);
-  GEO.grass=join(Array.from({length:9},(_,i)=>[blade,['#a99a72','#8d8466','#bcae85'][i%3],.17*Math.sin(i*2.4)*(1+i%2),.2+.03*(i%4),
-    .13*Math.cos(i*2.4),.035,.42+.08*(i%4),.035,.35*Math.cos(i*2.4),0,-.42*Math.sin(i*2.4)]));
+  // ---- Small plants. Each stands in a little snow, so none looks dropped on it ----
+  const foot=(w=.3,x=0,z=0)=>[peb,white,x,0,z,w,.07,w*.8,0,.6], tuft=new T.ConeGeometry(1,1,5,1,true);
+  const blades=(n,colors,each)=>Array.from({length:n},(_,i)=>{ const [x,h,z,a,b]=each(i); return [blade,colors[i%colors.length],x,h/2,z,.035,h,.035,a,0,b]; });
+  const straw=['#a99a72','#8d8466','#bcae85'];
+  const bushes=[[ // Those of the trees ...
+    // Lingonberry: leaves and a few berries.
+    join([...[[0,.42,0],[.16,.3,.5],[-.15,.34,-.4],[.05,.26,1]].map(([x,h,a])=>[blade,'#6b4430',x,h/2,.05*a,.03,h,.03,.3*a,0,-1.6*x]),
+      [peb,'#3f5a49',.02,.3,0,.24,.13,.2,0,.4,.2],[peb,'#53705a',.24,.2,.12,.17,.09,.14,.2,0,-.3],foot(.34,-.06,-.04),
+      ...[[.08,.44,.08],[.27,.31,.17],[-.2,.33,.02],[-.06,.36,.17]].map(([x,y,z])=>[bead,'#c8372f',x,y,z,.065])]),
+    // Bare red-brown twigs, spread like a broom.
+    join([...blades(9,['#8a4f3a','#6f4234','#a2654a'],i=>[.15*Math.sin(i*2.4),.44+.05*(i%4),.11*Math.cos(i*2.4),.3*Math.cos(i*2.4),-.42*Math.sin(i*2.4)]),foot()]),
+    // A knee-high spruce under snow.
+    join([[blade,'#5f3d2b',0,.08,0,.04,.18,.04],...[[.2,.25,.3],[.38,.19,.27],[.55,.12,.26]].flatMap(([y,w,h],i)=>
+      [[tuft,['#1d5d52','#154f49','#266a5b'][i],0,y,0,w,h,w,0,i],[tuft,i%2?blue:white,.03,y+.055,-.03,w*.8,h*.72,w*.8,.06,i+.5]]),foot(.27)]),
+    // Bilberry: low and dark, its leaves gone.
+    join([...blades(8,['#4f6b45','#3f5a49','#6b7d4c'],i=>[.24*Math.sin(i*2.1),.24+.05*(i%3),.18*Math.cos(i*2.1),.4*Math.cos(i*2.1),-.4*Math.sin(i*2.1)]),
+      [peb,'#47614a',.05,.2,0,.27,.11,.2,0,.8,.1],foot(.25,-.2,.06)]),
+    // Dry fern, its fronds arched over.
+    join([0,1.2,2.5,3.7,5].flatMap(a=>[[blade,'#a3764b',.13*Math.sin(a),.17,.13*Math.cos(a),.05,.38,.035,.6*Math.cos(a),0,-.6*Math.sin(a)],
+      [blade,'#bb8d5c',.35*Math.sin(a),.31,.35*Math.cos(a),.07,.34,.035,1.35*Math.cos(a),0,-1.35*Math.sin(a)]]).concat([foot(.24)]))
+  ],[ // ... and those of the stones: upright grass, grass the wind has laid over, and tall thin straws.
+    join(blades(9,straw,i=>[.17*Math.sin(i*2.4)*(1+i%2),.42+.08*(i%4),.13*Math.cos(i*2.4),.35*Math.cos(i*2.4),-.42*Math.sin(i*2.4)])),
+    join(blades(9,straw,i=>[.16*Math.sin(i*2.4),.4+.07*(i%4),.16*Math.cos(i*2.4),.25*Math.cos(i*2.4),-.75-.05*(i%5)])),
+    join(blades(6,['#bcae85','#c9b98c','#8d8466'],i=>[.14*Math.sin(i*2.6),.6+.04*(i%3),.1*Math.cos(i*2.6),.16*Math.cos(i*2.6),-.2*Math.sin(i*2.6)]))
+  ]];
   // A log to sit on, snow brushed off one end. The shade at its foot sets it on the ground.
   GEO.log=join([[rod,'#7a4f38',0,.14,0,.14,1.5,.14,0,0,Math.PI/2],...[-1,1].map(d=>[rod,'#d3a069',d*.755,.14,0,.115,.02,.115,0,0,Math.PI/2]),
     [peb,white,.28,.245,-.03,.42,.045,.1],[box,'#8b93ab',.03,.012,.1,1.46,.02,.24]]);
@@ -277,7 +296,7 @@ function Woods(T, GEO, join, {box,ball,cone,rod,peb}, hash) {
     for(let i=0;i<n;i++) {
       const a=1.5*(hash(cx*5+i,cz)-.5),b=.5*(hash(cx,cz*5+i)-.35);
       const u=x+dz*a+dx*b,v=z+dx*a+dz*b,s=.7+.65*hash(cx+i,cz-i);
-      if(fits(u,v,.35*s)) add(spots,kind,u,v,s,6*hash(i,cx+cz));
+      if(fits(u,v,.35*s)) add(spots,kind,u,v,s,6*hash(i,cx+cz),cx+2*cz+i);
     }
   }
   const sides=[[0,1],[1,0],[-1,0],[0,-1]];
@@ -305,8 +324,54 @@ function Woods(T, GEO, join, {box,ball,cone,rod,peb}, hash) {
     const [dx,dz]=side,kind=letter(cx-dx,cz-dz)==='H'?'sprig':'grass';
     cluster(spots,kind,mid(cx)-dx*.8,mid(cz)-dz*.8,dx,dz,cx,cz,()=>true);
   }
-  return {blaze,burn,canopies,targets,sites,house,stone,tree,camp,undergrowth,garden,floor,add,
-    small:['sprig','grass','log','boards','skirt','drift'],
+  // All small plants of a block are one drawn shape. Which plant stands
+  // where goes by the cell, so that neighbours differ, and each has its own height, width, lean and shade.
+  function plants(spots) {
+    const parts=[],shades=[],boxes=[],list=[];
+    for(const [n,kind] of ['sprig','grass'].entries()) {
+      const box=new T.Box3();
+      for(const [x,z,s,a,i] of spots[kind]||[]) {
+        const all=bushes[n],geo=all[(i%all.length+all.length)%all.length],q=hash(x*3.1,z),q2=hash(z*2.3,x);
+        const wide=s*(.84+.34*q),tall=Math.min(.74/top(geo),s*(1.2-.42*q));
+        parts.push([geo,'',x,0,z,wide,tall,wide,.24*(q2-.5),a,.24*(q-.5)]); shades.push(.84+.32*q2);
+        list.push({geo,x,z,wide,tall,a});
+        const r=.4*wide; box.expandByPoint(new T.Vector3(x-r,0,z-r)).expandByPoint(new T.Vector3(x+r,.6,z+r));
+      }
+      if(!box.isEmpty()) boxes.push(box);
+    }
+    delete spots.sprig; delete spots.grass;
+    if(!parts.length) return null;
+    const count=parts.map(([g])=>g.attributes.position.count);
+    const geo=join(parts),c=geo.attributes.color;
+    let at=0;
+    count.forEach((n,k)=>{ for(const end=at+n;at<end;at++) c.setXYZ(at,c.getX(at)*shades[k],c.getY(at)*shades[k],c.getZ(at)*shades[k]); });
+    return {geo,boxes,list};
+  }
+  // The footprints of a block, and of its hare, with the animal itself. One drawn shape as before.
+  // The underside of a print is in the snow, so leaving it out changes nothing in the picture.
+  function tracks(spots,wildlife) {
+    if(!spots.prints?.length) return null;
+    if(!sole) {
+      const at=GEO.prints.attributes,keep=[];
+      for(let i=0;i<at.position.count;i+=3) if(at.normal.getY(i)>0) keep.push(i,i+1,i+2);
+      sole=new T.BufferGeometry();
+      for(const k of ['position','normal','color']) sole.setAttribute(k,new T.Float32BufferAttribute(keep.flatMap(i=>[at[k].getX(i),at[k].getY(i),at[k].getZ(i)]),3));
+    }
+    const box=new T.Box3(), parts=spots.prints.map(([x,z,s,a])=>{
+      box.expandByPoint(new T.Vector3(x-s,0,z-s)).expandByPoint(new T.Vector3(x+s,.06,z+s)); return [sole,'',x,0,z,s,s,s,0,a]; });
+    delete spots.prints;
+    const animal=wildlife.plan(spots,box,k=>top(GEO[k]));
+    if(!animal) return {geo:join(parts),boxes:[box]};
+    parts.push(...animal.prints.map(p=>[wildlife.flat,'#9fb1d2',...p]),...wildlife.parts(animal));
+    const geo=join(parts);
+    animal.from=geo.attributes.position.count-wildlife.parts(animal).reduce((n,[g])=>n+g.attributes.position.count,0);
+    return {geo,boxes:[box],animal};
+  }
+  let sole;
+  const top=geo=>{ if(!geo.boundingBox) geo.computeBoundingBox(); return geo.boundingBox.max.y; };
+
+  return {blaze,burn,plants,tracks,canopies,targets,sites,house,stone,tree,camp,undergrowth,garden,floor,add,
+    small:['log','boards','skirt','drift'],
     // How deep a strip is drawn at once, in metres. A block is 30: light things take all of it.
-    depth:kind=>['sprig','grass','log','boards','prints','rock','crag',...Object.keys(LANDMARKS)].includes(kind)?30:kind==='spruce' || kind==='broad'?15:14};
+    depth:kind=>['log','boards','prints','rock','crag',...Object.keys(LANDMARKS)].includes(kind)?30:kind==='spruce' || kind==='broad'?15:14};
 }

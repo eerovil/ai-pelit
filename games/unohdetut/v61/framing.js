@@ -192,5 +192,5 @@ const FightFrame=(()=>{
   const place=f=>order.get(f.life??f)||0;
   // First at least as strong as a warning about to land, later ones at 60 %.
   const strength=(f,opacity)=>place(f)>0?Math.max(.42,opacity):place(f)<0?.6*opacity:opacity;
-  return {top,bottom,edges,clear,shown,follow,rank,place,strength,get lean(){return {...lean};},get wide(){return wide;}};
+  return {top,bottom,edges,clear,shown,follow,rank,landing,place,strength,get lean(){return {...lean};},get wide(){return wide;}};
 })();
