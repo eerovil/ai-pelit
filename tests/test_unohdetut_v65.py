@@ -7298,7 +7298,10 @@ def test_v58_the_opening_is_one_picture_from_the_first(site, context, width, hei
     p.wait_for_function('!!window.player')
     got = p.evaluate("""()=>{
       const seen=[], chip=[], areas=new Set();
+      const kulma=document.getElementById('ai-pelit-kulma');
       for(let i=0;i<300 && (Stage.opening!=='shown' || seen.length<60);i++) {
+        // The button's wait of 0.4 s follows these pictures, not a busy computer's clock.
+        for(const a of kulma.getAnimations()) { a.pause(); a.currentTime=i*1000/60; }
         network(); if(WorldLink.ready) WorldLink.tick({},1/60);
         IlpoScene.frame(1/60); G3D.draw(game,1/60,performance.now()); hud(1/60,true);
         if(!last58) throw Error('usual view at '+i);
@@ -8001,7 +8004,10 @@ ORDERS59 = {"Ohjaa kohti puuta","Väistä sivuun!","Väistä tömäys!","Lyö ny
 def test_v59_one_instruction_at_a_time(page, width, height, name, place, elk, want):
     """D1: one text, one kind of mark; the red area is always there."""
     fight54(page, width, height)
-    got = page.evaluate("""([x,z,elk])=>{ fresh(-x,-z,elk); view(20); paint(2); say('Väistä! Hirvi osuu puuhun – lyö!',4,'steer'); view(1); paint(1);
+    got = page.evaluate("""([x,z,elk])=>{
+      // The elk's two seconds do not run out while a busy computer draws.
+      const now=performance.now(); performance.now=()=>now;
+      fresh(-x,-z,elk); view(20); paint(2); say('Väistä! Hirvi osuu puuhun – lyö!',4,'steer'); view(1); paint(1);
       return {...drawn(),red:G3D.motion().charge||G3D.motion().leaps}; }""", [*place, elk])
     words = {w for w in got["words"] if w in ORDERS59}
     assert words == want, (name, words)
