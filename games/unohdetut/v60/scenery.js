@@ -14,10 +14,11 @@ function Woods(T, GEO, join, {box,ball,cone,rod,peb}, hash) {
   }
 
   // ---- Stones: about 1.1 m from the middle to the farthest corner ----
-  GEO.rock=join([[peb,'#717b8b',0,.36,0,.98,.74,.82,.2,.4,.12],[peb,'#626b7b',.42,.22,.38,.55,.48,.5,.5,1.1,0],
-    [peb,white,-.16,.83,-.14,.66,.27,.52,.1,.7,.16]]);
+  // Snow lies in patches on the far side, with bare stone between: one cap in the middle reads as a hole.
+  GEO.rock=join([[peb,'#7d8797',0,.36,0,.98,.74,.82,.2,.4,.12],[peb,'#687284',.42,.22,.38,.55,.48,.5,.5,1.1,0],
+    [peb,white,-.36,.8,-.34,.4,.2,.3,.1,.7,.2],[peb,'#dbe5f1',.3,.84,-.3,.27,.13,.2,0,.3,-.2],[peb,blue,.5,.62,.36,.2,.09,.17,.3,.5,0]]);
   GEO.crag=join([[peb,'#7b8391',-.12,.5,-.05,.76,.98,.66,.1,.9,-.24],[peb,'#687182',.5,.26,.2,.52,.56,.56,0,.3,.5],
-    [peb,white,-.1,1.2,-.16,.42,.22,.4,0,.2,-.36],[peb,blue,.52,.66,.12,.33,.13,.32,.1,.5,.2]]);
+    [peb,white,-.2,1.2,-.3,.34,.2,.26,0,.2,-.36],[peb,blue,.52,.66,.12,.33,.13,.32,.1,.5,.2]]);
 
   // ---- Trees. One list says which take part in fading and which the elk can crash into ----
   // A tier is [height of its middle, width, tall, colour, turn, snow], snow being
@@ -145,6 +146,65 @@ function Woods(T, GEO, join, {box,ball,cone,rod,peb}, hash) {
       .flatMap(([z,x,l,a],i)=>[[box,i%2?'#a08c7c':'#b09b88',x,0,z,.46,.08,l,0,a],[box,'#75624f',x+.05,0,z+.1,.03,.084,l*.7,0,a]]),
     [peb,white,-.62,0,-2.75,.5,.04,.4],[peb,white,.62,0,.85,.24,.04,.7,0,.2],[peb,white,-.5,0,2.75,.6,.04,.35]]);
 
+  // ---- Campfires ----
+  // Four logs laid across each other, burnt black where they meet, inside a ring of uneven stones.
+  const ring=Array.from({length:9},(_,i)=>{
+    const a=i*.698+.25*Math.sin(i*5),s=.17+.06*Math.sin(i*3.7),r=.8+.05*Math.sin(i*7);
+    return [[peb,['#5d6472','#6e7480','#525866'][i%3],r*Math.cos(a),.08,r*Math.sin(a),s*1.15,s*.85,s,i,i*2.1,0],
+      ...(i%3?[]:[[peb,white,(r+.05)*Math.cos(a),.08+s*.72,(r+.05)*Math.sin(a),s*.75,s*.28,s*.6,0,i,0]])];
+  }).flat();
+  GEO.F=join([[peb,'#2b2326',0,.03,0,.72,.06,.68],...ring,...[[.5,.13,0],[-.55,.2,.02],[1.5,.27,-.03],[2.5,.34,.03]].flatMap(([a,y,tilt])=>{
+    const at=(d,color,w,l)=>[rod,color,d*Math.cos(a),y+d*tilt,-d*Math.sin(a),w,l,w,0,a,Math.PI/2];
+    return [at(0,'#5a3524',.095,1.12),at(0,'#1f1719',.1,.52),at(.565,'#d3a069',.075,.012),at(-.565,'#d3a069',.075,.012)];
+  })]);
+  // The flame of every fire is one shape whose corners move: tongues that lean, stretch and break
+  // off, over glowing embers, with a few sparks. [sideways, depth, width, height, start]
+  const tongues=[[0,-.05,.35,1.3,0],[-.23,.08,.24,.9,2.1],[.23,.1,.23,.98,4.4],[.03,.25,.19,.62,1.2],[-.06,-.25,.23,1.04,5.3]];
+  const rows=[[0,.62,'#ffe9a0'],[.16,1,'#ffd35c'],[.42,.8,'#ffa02e'],[.7,.4,'#f8661d'],[1,0,'#d8381a']],SIDES=6;
+  const tongue=new T.CylinderGeometry(1,1,1,SIDES,rows.length-1,true).toNonIndexed();
+  {
+    const p=tongue.attributes.position,c=new T.Color(),colors=[];
+    for(let i=0;i<p.count;i++) {
+      const [y,r,color]=rows[Math.round((p.getY(i)+.5)*(rows.length-1))];
+      p.setXYZ(i,p.getX(i)*r,y,p.getZ(i)*r); c.set(color); colors.push(c.r,c.g,c.b);
+    }
+    tongue.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+  }
+  const blaze=join([...tongues.map(()=>[tongue,'',0,0,0]),...Array.from({length:4},()=>[bead,'#ffb84a',0,0,0,.028]),
+    ...[[.2,.1],[-.24,-.04],[.02,.27],[-.07,-.2],[.3,-.16]].map(([x,z],i)=>[peb,i%2?'#ff7a22':'#ffac3d',x,.09,z,.11,.06,.09,0,i,0])]);
+  const still=blaze.attributes.position.array.slice(),per=tongue.attributes.position.count;
+  blaze.boundingSphere=new T.Sphere(new T.Vector3(0,.7,0),1.6);
+  function burn(t) {
+    const p=blaze.attributes.position;
+    tongues.forEach(([x,z,w,h,o],n)=>{
+      const tall=h*(1+.16*Math.sin(t*7.3+o)+.1*Math.sin(t*12.7+o*3)),wide=w*(1+.08*Math.sin(t*9+o*2));
+      for(let i=n*per;i<(n+1)*per;i++) {
+        const y=still[i*3+1],lean=y*y*.24;
+        p.setXYZ(i,x*(1-.5*y)+still[i*3]*wide+lean*Math.sin(t*5.1+o-2.4*y),.1+y*tall,
+          z*(1-.5*y)+still[i*3+2]*wide+lean*Math.cos(t*4.3+o-2*y));
+      }
+    });
+    const first=tongues.length*per,size=bead.attributes.position.count;
+    for(let n=0;n<4;n++) {
+      const k=(t*.55+n*.27)%1,a=n*2.2+Math.floor(t*.55+n*.27);
+      for(let i=first+n*size;i<first+(n+1)*size;i++) p.setXYZ(i,still[i*3]*(1-k)+(.1+.3*k)*Math.sin(a+k*2),
+        still[i*3+1]*(1-k)+.7+1.1*k,still[i*3+2]*(1-k)+(.1+.2*k)*Math.cos(a+k*2));
+    }
+    p.needsUpdate=true;
+  }
+
+  // ---- The rune stone: a rough slab set on end, a hollow cut for the rune ----
+  const slab=new T.CylinderGeometry(.62,1,1,7,3).toNonIndexed();
+  for(let i=0,p=slab.attributes.position;i<p.count;i++) {
+    const y=p.getY(i),a=Math.atan2(p.getZ(i),p.getX(i)),front=p.getZ(i)>.3;
+    const k=1+(front?0:.12*Math.sin(3*a+y*7));
+    p.setXYZ(i,p.getX(i)*k+.1*y,y+(y>.4?.12*p.getX(i):0),front?.62:p.getZ(i)*k);
+  }
+  slab.computeVertexNormals();
+  GEO.R=join([[slab,'#707a8b',0,1.18,0,.78,2.36,.5,0,.03,.04],[peb,'#5f697a',-.62,.22,.12,.42,.34,.36,.3,.7,0],
+    [peb,'#7b8596',.66,.16,.2,.34,.26,.32,0,1.3,.2],[peb,white,.1,2.4,-.08,.46,.17,.32,0,.3,.12],
+    [peb,white,-.5,.08,.42,.52,.13,.3],[mound,'#d3deec',0,0,.05,1.2,.2,.75]]);
+
   const add=(spots,kind,...at)=>(spots[kind]??=[]).push(at);
   // The path between the rune stone and the ice is too wide for a phone held upright to show either
   // side of it, so its landmark is the ground itself.
@@ -170,13 +230,21 @@ function Woods(T, GEO, join, {box,ball,cone,rod,peb}, hash) {
       add(spots,r2>.52?'rock':'crag',x+side*.78,z+(south?.5:-.2)*(r3-.1),.42+.2*r2,r*6.28);
     }
   }
+  const shadeAt=(cx,cz)=>.84+.3*hash(cx+5,cz+17);
   function tree(spots,cx,cz,open,r,r2,elk) {
     const x=mid(cx),z=mid(cz),site=sites.get(cx+','+cz);
+    // Low growth before the rune stone: it is read from there, and the camera looks over it.
+    const [low]=[1,2].filter(d=>[-1,0,1].some(e=>Land.tile(cx+e,cz-d)==='R'));
+    if(low) {
+      if(low===2 || r>.7) add(spots,'broad',x+.7*(r2-.5),z+.5*(r-.3),.62+.2*r2,r2*6,.42+.08*r,shadeAt(cx,cz));
+      else add(spots,r>.35?'rock':'crag',x+.9*(r2-.5),z+.7*(r-.35),.6+.5*r2,r2*6,.45+.4*r);
+      return;
+    }
     if(site) { add(spots,site,x,z,1,site==='shelter'?.9:0,1); return; }
     // Keep the silhouette over the blocked cell where there is room to walk directly behind it.
     const front=open(cx,cz-1) || open(cx-1,cz-1) || open(cx+1,cz-1);
     const edge=front || open(cx-1,cz) || open(cx+1,cz) || open(cx,cz+1);
-    const shade=.84+.3*hash(cx+5,cz+17);
+    const shade=shadeAt(cx,cz);
     if(elk) {
       // Here and there one it has broken before; elsewhere low enough to see over.
       if(front && r>.5) add(spots,'snag',x,z,.9+.15*r2,r2*6,.64+.14*r,shade);
@@ -237,7 +305,7 @@ function Woods(T, GEO, join, {box,ball,cone,rod,peb}, hash) {
     const [dx,dz]=side,kind=letter(cx-dx,cz-dz)==='H'?'sprig':'grass';
     cluster(spots,kind,mid(cx)-dx*.8,mid(cz)-dz*.8,dx,dz,cx,cz,()=>true);
   }
-  return {canopies,targets,sites,house,stone,tree,camp,undergrowth,garden,floor,add,
+  return {blaze,burn,canopies,targets,sites,house,stone,tree,camp,undergrowth,garden,floor,add,
     small:['sprig','grass','log','boards','skirt','drift'],
     // How deep a strip is drawn at once, in metres. A block is 30: light things take all of it.
     depth:kind=>['sprig','grass','log','boards','prints','rock','crag',...Object.keys(LANDMARKS)].includes(kind)?30:kind==='spruce' || kind==='broad'?15:14};

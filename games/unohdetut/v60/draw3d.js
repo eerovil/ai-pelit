@@ -15,7 +15,11 @@ window.THREE_LIB.then(T => {
   sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); sun.shadow.bias = -0.001; sun.shadow.normalBias = 0.03;
   Object.assign(sun.shadow.camera, { left: -17, right: 17, top: 17, bottom: -17, near: 1, far: 70 });
   // Falling snow: points in a box that goes with the camera.
-  const flakes = new T.Points(new T.BufferGeometry().setAttribute('position', new T.BufferAttribute(new Float32Array(420).map(() => Math.random()), 3)), new T.PointsMaterial({ color: '#ffffff', size: 0.11, transparent: true, opacity: 0.8, depthWrite: false })); flakes.frustumCulled = false;
+  const dot=document.createElement('canvas'), pen=dot.getContext('2d'); dot.width=dot.height=32;
+  const fade=pen.createRadialGradient(16,16,0,16,16,16); fade.addColorStop(0,'#fff'); fade.addColorStop(.4,'#fffd'); fade.addColorStop(1,'#fff0');
+  pen.fillStyle=fade; pen.fillRect(0,0,32,32);
+  const softDot=new T.CanvasTexture(dot);
+  const flakes = new T.Points(new T.BufferGeometry().setAttribute('position', new T.BufferAttribute(new Float32Array(480).map(() => Math.random()), 3)), new T.PointsMaterial({ map: softDot, color: '#ffffff', size: 0.23, transparent: true, opacity: 0.95, depthWrite: false })); flakes.frustumCulled = false;
   const lamp = new T.PointLight('#ff9a3c', 0, 13, 1.4);
   scene.add(sky, sun, sun.target, lamp, flakes);
   const flakeAt = flakes.geometry.attributes.position, seeds = flakeAt.array.slice(), wrap = v => v - Math.floor(v);
@@ -72,8 +76,6 @@ window.THREE_LIB.then(T => {
     n: join([[ball, '#f4f8ff', 0, 0.1, 0, 1.45, 0.75, 1.25]]),
     f: join([[box, '#8a6a4c', 0, 0.8, 0, 2.5, 0.12, 0.1], [box, '#8a6a4c', 0, 0.4, 0, 2.5, 0.12, 0.1], [box, '#6f543c', -0.8, 0.5, 0, 0.14, 1.05, 0.14], [box, '#6f543c', 0.8, 0.5, 0, 0.14, 1.05, 0.14]]),
     X: join([0, 1, 2, 3, 4, 5, 6].map(i => [cone, i % 2 ? '#a9d4f0' : '#6d6f86', Math.cos(i * 2.4) * 0.8, 0.8, Math.sin(i * 1.7) * 0.6, 0.22, 2 + (i % 3) * 0.4, 0.22, Math.sin(i * 3) * 0.6, 0, Math.cos(i * 5) * 0.7])),
-    F: join([0, 1, 2, 3].map(i => [rod, '#5a3d2a', 0, 0.16, 0, 0.1, 1.1, 0.1, Math.PI / 2 - 0.2, i * 0.8, 0]).concat([0, 1, 2, 3, 4, 5, 6].map(i => [ball, '#6e7480', Math.cos(i * 0.9) * 0.75, 0.1, Math.sin(i * 0.9) * 0.75, 0.2]))),
-    R: join([[box, '#6b7486', 0, 1.1, 0, 1.2, 2.3, 0.6, 0, 0.1, 0.05], [ball, '#eef3fa', 0, 2.25, 0, 0.65, 0.2, 0.36]]),
   };
   Object.assign(GEO, {
     tuft: join([0, 1, 2, 3, 4].map(i => [cone, i % 2 ? '#b59a5c' : '#8f8450', Math.cos(i * 1.3) * 0.12, 0.2, Math.sin(i * 1.3) * 0.12, 0.05, 0.5, 0.05, Math.sin(i * 1.3) * 0.5, 0, -Math.cos(i * 1.3) * 0.5])),
@@ -108,6 +110,7 @@ window.THREE_LIB.then(T => {
   GEO.prints=join(Array.from({length:4},(_,i)=>
     [peb,'#a9b5c5',i%2?.15:-.15,.016,i*.58-.87,.128,.038,.236,0,i%2?.21:-.21]));
   const flame = join([[cone, '#ffb13b', 0, 0.6, 0, 0.36, 1.1, 0.36], [cone, '#fff0a0', 0, 0.45, 0, 0.2, 0.7, 0.2]]);
+  const DULL='#8b8f99', GLOW=new T.Color('#ffb648');
   const fireMat = new T.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
 
   // ---- One place at a time ----
@@ -173,7 +176,7 @@ window.THREE_LIB.then(T => {
         if(l==='hoof') { obj.visible=!!g.open; continue; }
         obj.visible=l==='X'?!g.open:l==='bridge'?Chapters.unlocked(g,'4:ruoko'):l==='J'?!Chapters.unlocked(g,'3:maki'):l==='L'?!(g.chapter>=2):g.chapter===2 && g.q<2;
       }
-      if(c.runeStone) c.runeStone.material.color.set(outdoor?(g.fire?'#8a6a55':'#ffb45a'):'#ffca76');
+      if(c.runeStone) c.runeStone.userData.lit=!outdoor || !!g.fire;
       if(c.panes.paja) c.panes.paja.color.set(villageStep(g)>=Q.ILPO?'#ff8a2a':'#27303f').multiplyScalar(1-.96*IlpoScene.dusk);
       if(c.panes.onni) c.panes.onni.color.set(villageStep(g)>=Q.LOPPU?'#27303f':'#ffc766');
     }
@@ -578,8 +581,18 @@ window.THREE_LIB.then(T => {
       im.castShadow = im.receiveShadow = l !== 'n' && !DECOR.all.includes(l); im.computeBoundingSphere(); place.add(im);
       if (l==='bridge' || 'XLKJ'.includes(l)) thicket.push([l,im]);
       else if(block && Land.chapter(Land.region(block.x0,block.z0))===1) im.userData.band=true;
-      if (l === 'F') for (const [x, z] of part) { const f = new T.Mesh(flame, fireMat); f.position.set(x, 0.1, z); place.add(f); fires.push(f); }
-      if (l === 'R') { runeStone = new T.Mesh(box, new T.MeshBasicMaterial({ color: '#ff9a3c', toneMapped: false })); const [x, z] = part[0]; runeStone.position.set(x, 1.25, z + 0.33); runeStone.scale.set(0.12, 1.1, 0.06); const t = runeStone.clone(); t.position.set(0, 0.25, 0); t.scale.set(4.5, 0.12, 1); t.rotation.z = 0.5; runeStone.add(t); place.add(runeStone); }
+      if (l === 'F') for (const [x, z] of part) { const f = new T.Mesh(wild.blaze, fireMat); f.position.set(x, 0, z); f.rotation.y = x + z; place.add(f); fires.push(f); }
+      if (l === 'R') {
+        // A dark cut in the stone and the rune inside it, which glows once the word is known.
+        const [x,z]=part[0], stroke=(m,w,h,d,...at)=>{ const o=new T.Mesh(box,m); o.scale.set(w,h,d); o.position.set(...at); return o; };
+        const cut=new T.MeshBasicMaterial({color:'#2f3644'});
+        runeStone=new T.Mesh(box,new T.MeshBasicMaterial({color:DULL,toneMapped:false}));
+        runeStone.scale.set(.1,1.3,.05); runeStone.position.set(x-.12,1.22,z+.36); runeStone.rotation.x=-.05;
+        place.add(runeStone,stroke(cut,.2,1.44,.05,x-.12,1.22,z+.345));
+        for(const y of [1.62,1.3]) for(const m of [cut,runeStone.material]) {
+          const o=stroke(m,m===cut?.56:.46,m===cut?.2:.1,.05,x+.08,y,z+(m===cut?.342:.362)); o.rotation.z=.75; place.add(o);
+        }
+      }
     }
     for (const h of (block?AREAS.kyla:area).houses || []) {
       if(!contains(h.x,h.z)) continue;
@@ -2357,10 +2370,20 @@ window.THREE_LIB.then(T => {
     for (const s of shots) { const o = s.type===2?arrows[ai++]:s.type===3?runes[ri++]:s.mine ? flames[fi++] : shards[si++]; if (!o) continue; o.visible = true; o.position.set(s.x, 0.95, s.z); o.rotation.y = Math.atan2(s.dx, s.dz); if(s.type===3) o.scale.setScalar(.23); else if (!s.type && s.mine) { o.scale.setScalar(0.32 + Math.sin(t * 40) * 0.05); light = s; } }
     berries.forEach((o, i) => { const d = g.drops[i]; o.visible = !!d && (d.t > 4 || Math.floor(t * 8) % 2 === 0); if (d) o.position.set(d.x, Math.abs(Math.sin(t * 3)) * 0.15, d.z); });
     const warmth=1-.91*IlpoScene.dusk;
-    fires.forEach((o, i) => { const w = 1 + Math.sin(t * 13 + i) * 0.12; o.scale.set(w, 1.15 + Math.sin(t * 17 + i * 2) * 0.18, w); o.scale.multiplyScalar(warmth); o.rotation.y = t * 2; });
+    for(const {runeStone:o} of chunks.values()) if(o) {
+      // The learned word flares up in the stone and stays there, breathing slowly.
+      const u=o.userData,to=u.lit?1:0;
+      u.glow=to && Math.min(1,(u.glow??1)+dt/.9);
+      o.material.color.set(DULL).lerp(GLOW,u.glow).multiplyScalar(1+u.glow*(.12*Math.sin(t*2.2)+.9*Math.sin(Math.PI*u.glow)));
+    }
+    if(fires.length) wild.burn(t);
+    for(const o of fires) o.scale.setScalar(warmth);
     // One lamp, for the fire nearest to the hero.
     let best = 18, at = null; for (const o of fires) { const d = Math.hypot(o.position.x - h.x, o.position.z - h.z); if (d < best) { best = d; at = o.position; } }
-    if (light) { lamp.position.set(light.x, 1.4, light.z); lamp.intensity = 9; } else if (at) { lamp.position.set(at.x, 1.7, at.z); lamp.intensity = 9 + Math.sin(t * 11); } else lamp.intensity = 0;
+    lamp.distance=light?13:8; lamp.color.set(light?'#ff9a3c':'#ff8630');
+    if (light) { lamp.position.set(light.x, 1.4, light.z); lamp.intensity = 9; } else if (at) { lamp.position.set(at.x, 1.9, at.z); lamp.intensity = 5 + .4*Math.sin(t*11) + .3*Math.sin(t*17.3); } else lamp.intensity = 0;
+    // Daylight on snow leaves little for a fire to add; more would bleach its logs and stones.
+    if(!light) { const {r,g:green,b}=scene.background; lamp.intensity*=1-.75*Math.min(1,.8*(r+green+b)); }
     lamp.intensity*=warmth;
     for (const o of rings) if (o.visible) { o.userData.t -= dt; if (o.userData.t <= 0) o.visible = false; else { if(o.userData.own) o.position.set(hero.position.x,.09,hero.position.z); const w = 1 - o.userData.t / 0.4; o.scale.setScalar(o.userData.r * (o.userData.whole ? 1 : 0.3 + 0.7 * w)); o.material.opacity = 0.7 * (1 - w); } }
     bits.count=0;
@@ -2377,7 +2400,7 @@ window.THREE_LIB.then(T => {
     });
     bits.visible=bits.count>0;
     if(bits.visible) bits.instanceMatrix.needsUpdate=bits.instanceColor.needsUpdate=true;
-    for (let i = 0; i < flakeAt.count; i++) flakeAt.setXYZ(i, viewX - 12 + 24 * wrap(seeds[i * 3] + t * 0.02 - viewX / 24), 11 * wrap(seeds[i * 3 + 1] - t * 0.11), viewZ - 14 + 28 * wrap(seeds[i * 3 + 2] + t * 0.01 - viewZ / 28));
+    for (let i = 0; i < flakeAt.count; i++) flakeAt.setXYZ(i, viewX - 12 + 24 * wrap(seeds[i * 3] + t * 0.02 + .012*Math.sin(t*(.7+seeds[i*3])+i) - viewX / 24), 11 * wrap(seeds[i * 3 + 1] - t * 0.11), viewZ - 14 + 28 * wrap(seeds[i * 3 + 2] + t * 0.01 - viewZ / 28));
     flakeAt.needsUpdate = true;
     // The scene root stays at identity. Skip the hidden actor rigs and
     // effect pools, updating each visible subtree before it is drawn.

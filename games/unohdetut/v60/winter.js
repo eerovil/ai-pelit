@@ -349,6 +349,14 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
       leg.rotation.z+=((i%2?.28:-.46)-leg.rotation.z)*drop;
     });
   }
+  // Footprints in the packed snow. Each few steps go their own way, so that a road two squares
+  // wide does not show two even rows.
+  function tread(spots,id,cx,cz,size) {
+    const a=hash(cx+17,cz*3),b=hash(cx*5,cz+29),c=hash(cx+cz,cz*7);
+    if(c<.3) return;
+    const along=letterAt(id,cx,cz-1)===',' || letterAt(id,cx,cz+1)===',';
+    woods.add(spots,'prints',mid(cx)+1.3*(a-.5),mid(cz)+1.3*(b-.5),size*(.78+.34*c),(along?0:Math.PI/2)+1.1*(a-.5)+(b>.5?Math.PI:0));
+  }
   function decorate(spots,id,block,x0,z0,nx,nz) {
     for (let cz = z0; cz < z0+nz; cz++) for (let cx = x0; cx < x0+nx; cx++) {
       const l = letterAt(id, cx, cz); if (!'.wskB,'.includes(l)) continue;
@@ -356,18 +364,12 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
       const zone=block?Land.region(cx,cz):id;
       if(zone==='metsa' || zone==='korpi') {
         const r=hash(cx,cz);
-        if(l===',' && r>.39) {
-          const along=letterAt(id,cx,cz-1)===',' || letterAt(id,cx,cz+1)===',';
-          (spots.prints??=[]).push([mid(cx),mid(cz),.85,(along?0:Math.PI/2)+.32*(r-.5)]);
-        }
+        if(l===',' && r>.39) tread(spots,id,cx,cz,.85);
         continue;
       }
       if(zone==='kyla') {
         const r=hash(cx,cz);
-        if(l===',' && r>.28) {
-          const along=letterAt(id,cx,cz-1)===',' || letterAt(id,cx,cz+1)===',';
-          woods.add(spots,'prints',mid(cx),mid(cz),1,(along?0:Math.PI/2)+.32*(r-.5));
-        }
+        if(l===',' && r>.28) tread(spots,id,cx,cz,1);
         if(l==='.') woods.garden(spots,cx,cz,(x,z)=>letterAt(id,x,z));
         continue;
       }

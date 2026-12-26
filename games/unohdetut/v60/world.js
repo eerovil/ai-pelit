@@ -157,6 +157,24 @@ function walk(g, o, dx, dz, r) {
 const ROUND = { fire: 1.17, person: .72 };
 const PERSONS = new Set(['lyyli', 'martta', 'onni', 'ilpo', 'salli', 'tytti', 'lautta']);
 const personThere = (g, s) => PERSONS.has(s.id) && spotThere(s, s.id==='lautta' && g.chapter<=4 ? g.q : villageStep(g));
+// Those the picture draws with its three spare figures: people with an errand, and whoever the
+// story of chapters 9 to 12 has waiting. Must follow what draw3d.js shows.
+function helpersIn(g, id) {
+  const n = Land.chapter(id), out = [];
+  if (n<2 || !Chapters.loaded.has(n)) return out;
+  const c = Chapters.get(n), s = g.chapter===n && c.steps?.[g.q];
+  if (id==='9:piha' && g.chapter>=9)
+    return [...c.paths.map(p => p.targets[0]), c.paths[4].targets[2]].map(o => Land.point({ area: id, x: o.x*CELL, z: o.z*CELL }));
+  const speaker = !s ? null
+    : n===10 ? s.area===id && s.action==='talk' && s.q && s.label!=='Sukkula' && s.q<c.bossStep && c.point(s)
+    : n===11 ? !s.action && g.q && g.q!==36 && s!==c.spots.at(-1) && c.target(g)
+    : n===12 && (s.action==='talk' || s.action==='choose') && c.target(g);
+  Saga.tasks(n).slice(0, speaker ? 2 : 3).forEach(e => {
+    if (e.giver?.area===id && e.rescue!=='aatos') out.push(Land.point({ area: id, x: e.giver.x*CELL, z: e.giver.z*CELL }));
+  });
+  if (speaker) out.push(speaker);
+  return out;
+}
 const hearths = new WeakMap();
 function roundsNear(g, x, z, reach) {
   const far = ROUND.fire + reach, ids = new Set(), out = [];
@@ -172,6 +190,7 @@ function roundsNear(g, x, z, reach) {
     for (const [cx, cz] of hearths.get(area.map)) add(mid(cx+u), mid(cz+v), ROUND.fire);
     for (const s of Chapters.loaded.get(area.chapter||1)?.spots || [])
       if (s.area===id && personThere(g, s)) add((s.x+u)*CELL, (s.z+v)*CELL, ROUND.person);
+    if (g.area==='maa') for (const o of helpersIn(g, id)) add(o.x, o.z, ROUND.person);
   }
   return out;
 }
