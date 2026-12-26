@@ -5757,6 +5757,8 @@ def test_v55_every_pond_has_a_closed_bank(page):
           const geo=new T.PlaneGeometry(1,1); geo.setAttribute('color',new T.Float32BufferAttribute(new Float32Array(12),3));
           const old=geo.index.count, unknown=ElkTrail.shore(T,geo,b,hash,new T.Color('#2f6d92'));
           if(unknown.size) bad.push(['unknown',key]);
+          // A bank's corner may be drawn by the block next to it.
+          for(const other of Land.around({x:(b.x0+Land.size/2)*CELL,z:(b.z0+Land.size/2)*CELL})) if(other!==key) ElkTrail.shore(T,geo,Land.get(other),hash,new T.Color('#2f6d92'));
           const p=geo.attributes.position,ix=geo.index,tris=[];
           for(let n=old;n<ix.count;n+=3) {
             const [a,b,c]=[0,1,2].map(k=>[p.getX(ix.getX(n+k)),p.getZ(ix.getX(n+k)),p.getY(ix.getX(n+k))]);
@@ -5797,7 +5799,7 @@ def test_v55_every_pond_has_a_closed_bank(page):
       return {blocks:blocks.size,sides,corners,seam,later,diagonals,bad:bad.slice(0,8),count:bad.length};
     }""")
     assert got["blocks"] >= 3 and got["sides"] > 40 and got["corners"] > 20, got
-    assert not got["count"], got
+    assert not got["count"], got["bad"]
     assert not page.errors
 
 
@@ -7892,13 +7894,21 @@ def test_v59_the_next_task_is_told_once(page, where):
       if(where==='name') {
         put(mid(8),mid(-56),{save:world,step:Q.ILPO}); run(2);
         const h=game.heroes[0]; h.path.elkName=true; h.path.danger=false;
-        cards([]); say(texts[0],3);
-        // The real order: the card's last tap says it, then the task comes to the corner.
-        h.path.elkName=false; mode='play'; $('card').hidden=true;
+        // The elk has fallen: the card with its name comes, and is read to its end.
+        const send=(name,fx=[])=>{ const s=structuredClone(sim.snapshot(player)); Object.assign(s.hero,{x:h.x,z:h.z}); Object.assign(s.save,world); s.save.story={...s.save.story,chapter:1,step:Q.ILPO};
+          s.hero.path.elkName=name; s.hero.path.danger=false; WorldLink.receive({...s,generation:game.generation,age:0,foes:[],fx}); };
+        send(true); send(true); for(let i=0;i<20 && mode!=='card';i++) { IlpoScene.frame(.1); run(1); }
+        if(mode!=='card' || lines!==NAME_FOUND) throw Error('no card '+mode);
+        for(let i=0;i<9 && mode==='card';i++) { lineT=-1000; for(const type of ['pointerdown','pointerup']) $('card').dispatchEvent(new PointerEvent(type)); }
+        if(mode!=='play') throw Error('card stays');
+        send(false);
       } else {
         put(26,28,{save:world,step:Q.LOPPU}); run(2);
         const s=structuredClone(sim.snapshot(player)); Object.assign(s.hero,{x:26,z:28}); s.hero.path.danger=false;
-        Object.assign(s.save.story,{chapter:2,step:0}); Object.assign(s,{generation:game.generation,age:0,foes:[],fx:[['hint',texts[0]]]});
+        Object.assign(s.save.story,{chapter:2,step:0}); 
+        const g=player.g; Object.assign(g,{client:7,chapter:1,q:Q.LOPPU}); g.fx.length=0; heard(g,'ilpo');
+        if(g.chapter!==2) throw Error('Ilpo did not send us on');
+        Object.assign(s,{generation:game.generation,age:0,foes:[],fx:[...g.fx]});
         WorldLink.receive(s); happened();
       }
       const rows=[]; for(let i=0;i<240;i++) { ageMessage(1/30); const w=drawn(1).words, page=[document.body.innerText];

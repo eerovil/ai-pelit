@@ -217,8 +217,8 @@ function heard(g, id) {
   if(id==='ilpo' && villageStep(g)===Q.LOPPU && g.client!==3) {
     if(g.client===7 && g.chapter>1) return crossLake(g,{...Chapters.get(2).start});
     if(!(g.chapter>1)) { g.chapter=2; g.q=0; }
-    if(g.client===7) g.fx.push(['hint','Seuraa jäätä koilliseen. Voit nyt ylittää järven.']);
-    else crossLake(g,{...Chapters.get(2).start});
+    // On this client the task in the corner says that the ice carries now.
+    if(g.client!==7) crossLake(g,{...Chapters.get(2).start});
     return;
   }
   if(g.chapter>1) return;

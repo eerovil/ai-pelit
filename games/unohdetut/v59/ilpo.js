@@ -77,10 +77,8 @@ const IlpoScene=(()=>{
     press=null;
     if(pending) {
       msgT=0;
-      cards(NAME_FOUND,()=>{
-        if(Land.here(game)!=='kyla') say('Palaa Hiljalan pajalle.',3);
-        WorldLink.choose('elkName');
-      });
+      // The task in the corner says where to go next.
+      cards(NAME_FOUND,()=>WorldLink.choose('elkName'));
     } else {
       cards(THE_END,()=>{night=null;});
       lineAt=night.index;
