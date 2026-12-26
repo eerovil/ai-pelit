@@ -53,6 +53,9 @@ checked for them.
 
 | Lesson | From | Look in | Checked |
 |---|---|---|---|
+| A wall, a tree or the camera itself never hides the player's own figure: fade what is between. | Myrskysaari v13, 2026-12-26 | 3D games with the camera behind a figure | not yet |
+| A hit shows which side it came from, and a danger zone shows the way out. | Myrskysaari v13, 2026-12-26 | games where others shoot or a zone closes in | not yet |
+| Start hints stay away after the first try, also after a knockout, and for a guest in a room. | Myrskysaari v13, 2026-12-26 | games where one comes back mid-round | not yet |
 | The end screen says why this player lost, not only that they did. | Kameleontti v9, 2026-12-26 | every game with an end screen, room games most | not yet |
 | Give the player the main tool at once and start the first real action within half a minute. (Eero asked for a better first 30 seconds; this way of doing it was assumed.) | Unohdetut v67, 2026-12-26 | story and adventure games | not yet |
 | Guidance still helps after a mistake: it says how to get back, not "wait". | Raketti v5, 2026-11-23 | games with missions or step-by-step hints | not yet |

@@ -62,7 +62,7 @@ that comes to mind if the shelf already has its like. Pick the one whose five li
 - **Show the best of the game early.** Do not save the fun for level 5: most never get there.
 - **Always say where to go or what to do next.** Seittisankari v2 added an arrow to the goal.
   Guidance must also work after a mistake: Raketti v5 kept saying "odota" to a player flying the
-  wrong way.
+  wrong way. "Run to the white circle" needs an arrow to it too (Myrskysaari v13).
 
 ## Feel: every action gets an answer
 
@@ -75,7 +75,10 @@ that comes to mind if the shelf already has its like. Pick the one whose five li
 - **Forgive quietly.** Let a jump count just after the edge, and remember a tap that came just before
   landing. Lattia on laavaa v2: a jump that falls slightly short grabs the edge and climbs.
 - **The effect never hides the game.** After adding any, check the player still sees the character,
-  the danger and the goal.
+  the danger and the goal. A marker made to be seen from afar thins out up close: Myrskysaari's crown
+  beam filled the screen of the one who reached it.
+- **Being hurt tells from where.** A red flash alone leaves the player turning about; Myrskysaari v13
+  draws a short arc on the side the hit came from.
 
 ## Hard in the right way
 
