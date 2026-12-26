@@ -132,16 +132,17 @@ const ElkTrail=(()=>{
     return build;
   }
 
-  let struck,elapsed=0,fresh=false;
+  // `clear` is how long the way has been free: the last stem is down, or somebody walks through.
+  let struck,elapsed=0,clear=0,fresh=false;
   // Behind the thicket the elk's trail comes into sight from the opening outwards.
   function tread(mesh,open) {
-    const {way,ends}=mesh.userData, far=struck && struck===Land.passes[way]?(elapsed-MELT+.4)*9:Infinity;
+    const {way,ends}=mesh.userData, far=struck && struck===Land.passes[way]?clear*9:Infinity;
     mesh.visible=open && ends[0][0]<=far;
     mesh.geometry.setDrawRange(0,ends.findLast(([d])=>d<=far)?.[1]||0);
   }
   // True once, when the last stem of the thicket the player burned is down.
   function opened() {
-    if(!fresh || struck && elapsed<MELT) return false;
+    if(!fresh || struck && !clear) return false;
     fresh=false;
     return true;
   }
@@ -346,7 +347,7 @@ const ElkTrail=(()=>{
     });
     if(opened) {
       struck=burn && Land.passes.find(p=>Math.hypot((p.x+1)*CELL-burn[1],mid(p.z)-burn[2])<4.5);
-      elapsed=sunk=0;
+      elapsed=sunk=clear=0;
       fresh=!!burn;
       hitX=struck?burn[1]:0;
     }
@@ -398,8 +399,7 @@ const ElkTrail=(()=>{
 
   function frame(g,h,dt) {
     elapsed+=dt;
-    // Somebody already walks through.
-    if(struck && sunk>=1) elapsed=Math.max(elapsed,MELT);
+    if(elapsed>=MELT || sunk>=1) clear+=dt;
     const playing=mode==='play' && !document.hidden && $('network').hidden && !g.down &&
       $('ai-pelit-back')?.ariaExpanded!=='true' && !WorldLink.waiting;
     const inspecting=!$('lesson').hidden || !$('treasure').hidden;
@@ -410,9 +410,9 @@ const ElkTrail=(()=>{
        g.foes.some(f=>f.kind==='hirvi' && f.awake)) {
       tracking=null;
       // No arrow points into the fire: it waits for the way through.
-      return struck && confirmed?.open?clamp((elapsed-MELT)/.3,0,1):1;
+      return struck && confirmed?.open?Math.min(1,clear/.3):1;
     }
-    if(struck && elapsed<MELT+.3) return clamp((elapsed-MELT)/.3,0,1);
+    if(struck && clear<.3) return clear/.3;
     const danger=warningActive() || Satchel.danger(h) || h.path.danger!==false;
     const paused=!playing || inspecting || danger;
     const x=Math.floor(h.x/CELL),z=Math.floor(h.z/CELL);

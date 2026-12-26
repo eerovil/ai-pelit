@@ -341,10 +341,21 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
   function strike(tree,life,x,z) {
     pending={tree,life};
     // Another fight begins with whole trees.
-    scars=scars.filter(s=>s.life===life).slice(-11);
-    scars.push({tree,life,a:Math.atan2(x-tree.x,z-tree.z)});
+    if(scars[0]?.life!==life) heal();
+    const a=Math.atan2(x-tree.x,z-tree.z);
+    if(!scars.some(s=>s.tree.x===tree.x && s.tree.z===tree.z && Math.abs(s.a-a)<.05)) scars.push({tree,life,a});
+    if(scars.length>12) scars.shift();
     scars.forEach((s,i)=>torn.setMatrixAt(i,matrix.makeRotationY(s.a).setPosition(s.tree.x,0,s.tree.z)));
     torn.count=scars.length; torn.instanceMatrix.needsUpdate=true;
+  }
+  // Snow is back on every tree that lost it.
+  function heal() {
+    for(const {mesh,i} of scars) snow(mesh,i,1);
+    scars=[]; torn.count=0;
+  }
+  function snow(mesh,i,on) {
+    if(!mesh?.instanceColor) return;
+    mesh.instanceColor.setZ(i,on); mesh.instanceColor.needsUpdate=true;
   }
   function find(g,chunks,{x,z}) {
     const place=chunks.get(g.area==='maa'?Land.block(Math.floor(x/CELL),Math.floor(z/CELL)):g.area)?.place;
@@ -361,14 +372,15 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
     }
     const hit=pending || shifted;
     shifted=pending=shake=null;
-    if(reset) { scars=[]; torn.count=0; return; }
+    if(reset) { heal(); return; }
     let bare=false;
     for(const s of scars) {
       const at=chunks.get(g.area==='maa'?Land.block(Math.floor(s.tree.x/CELL),Math.floor(s.tree.z/CELL)):g.area)?.place;
       if(s.place===at) { if(s.tree.x===hit?.tree.x && s.tree.z===hit.tree.z) bare=true; continue; }
       const found=find(g,chunks,s.tree);
       s.place=at;
-      if(found?.mesh.instanceColor) { found.mesh.instanceColor.setZ(found.i,0); found.mesh.instanceColor.needsUpdate=true; }
+      Object.assign(s,{mesh:found?.mesh,i:found?.i});
+      snow(s.mesh,s.i,0);
     }
     if(!hit) return;
     const {tree,life}=hit,{x,z}=tree;
