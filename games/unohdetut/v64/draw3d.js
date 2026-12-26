@@ -167,7 +167,7 @@ window.THREE_LIB.then(T => {
     for(const c of chunks.values()) {
       fires.push(...c.fires);
       for(const [l,obj] of c.thicket) {
-        if(l==='hedge') { ElkTrail.show(obj,g.open); continue; }
+        if(l==='hedge') { ElkTrail.show(obj,g.open,burst); continue; }
         if(l==='hoof') { obj.visible=!!g.open; continue; }
         obj.visible=l==='X'?!g.open:l==='bridge'?Chapters.unlocked(g,'4:ruoko'):l==='J'?!Chapters.unlocked(g,'3:maki'):l==='L'?!(g.chapter>=2):g.chapter===2 && g.q<2;
       }
@@ -2049,8 +2049,8 @@ window.THREE_LIB.then(T => {
     else if(k==='antler') { ring(x,z,2.4,'#d5ecff'); burst(x,1,z,18,'#e8dcc8',5); }
     else if (k === 'crash') { if(a?.x!=null) winter.strike(a,extra); burst(x, 1.5, z, 30, '#eef6ff', 7); shake = 0.45; }
     else if (k === 'burn') {
-      burst(x,1,z,8,'#ffb13b',3);
-      for(const [d,y] of [[-2,.9],[-1,1.4],[0,1.1],[1,1.5],[2,.8]]) burst(x+d*.8,y,z,5,'#bfe6f7',1);
+      // The rest comes from the thicket itself, stem by stem.
+      burst(x,1,z,12,'#ffb13b',3);
     }
     else if (k === 'level') { ring(x, z, 1.5, '#ffe14a', true); burst(x, 1, z, 24, '#ffe14a', 4); }
     else if (k === 'heal') burst(x, 1, z, 8, '#7dff9a', 2);
