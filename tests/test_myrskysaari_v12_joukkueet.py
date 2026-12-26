@@ -4,8 +4,8 @@ import json
 
 import pytest
 
-from test_myrskysaari_v11 import open_game
-from test_myrskysaari_v11_rooms import face, his, phones, rec, room  # noqa: F401
+from test_myrskysaari_v12 import open_game
+from test_myrskysaari_v12_rooms import face, his, phones, rec, room  # noqa: F401
 
 # A fresh world of eight in play, one me and three with me against four in the team modes.
 # `step` runs a moment of the rules; nobody moves by itself.
@@ -173,7 +173,7 @@ def test_the_computer_plays_every_way_to_its_end(site, context, m):   # R2
 @pytest.mark.parametrize("size", [(360, 640), (740, 360)])
 def test_every_choice_fits_the_menu(site, context, size):
     page = open_game(site, context, *size)
-    for m in range(4):
+    for m in range(5):
         page.click(f"#modes [data-m='{m}']")
         for sel in ("#how", "#modes", "#go", "#friends"):
             box = page.locator(sel).bounding_box()

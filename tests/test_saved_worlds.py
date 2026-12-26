@@ -35,7 +35,7 @@ def test_private_start(site, context, game):
     assert page.evaluate('!!AiPelitRooms.soloSession && !AiPelitRooms.inRoom')
 
 
-from test_myrskysaari_v11_join import pilot  # noqa: F401
+from test_myrskysaari_v12_join import pilot  # noqa: F401
 
 
 def follow(b):

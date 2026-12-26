@@ -6,7 +6,7 @@ import shutil
 import pytest
 
 from conftest import ROOT
-from test_myrskysaari_v11_join import pilot  # noqa: F401
+from test_myrskysaari_v12_join import pilot  # noqa: F401
 
 GAMES = dict(minigolf=7, frisbeegolf=11, molkky=11, curling=8)
 pytestmark = [pytest.mark.games(*GAMES), pytest.mark.alone]

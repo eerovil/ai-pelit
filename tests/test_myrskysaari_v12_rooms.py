@@ -11,7 +11,7 @@ import pytest
 from conftest import ROOT
 from test_rooms_lib import Relay
 
-URL = "games/myrskysaari/v11/"
+URL = "games/myrskysaari/v12/"
 # On the host: the computer's players stand far away and think no more; me and the first guest face
 # each other 8 m apart in the open.
 # Down from the parachute at once.
@@ -288,7 +288,7 @@ def test_a_live_host_that_gives_the_round_away_plays_on_and_can_get_it_back(phon
     assert host.errors == guest.errors == []
 
 
-@pytest.mark.parametrize("rules", [1, 2, 3])
+@pytest.mark.parametrize("rules", [1, 2, 3, 4])
 def test_teams_and_the_crown_go_on_too(phones, rules):
     phones.relay.lead = True
     host, g1, g2 = room(phones, 3, rules=rules)

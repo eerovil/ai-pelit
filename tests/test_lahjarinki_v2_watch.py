@@ -6,7 +6,7 @@ import pytest
 
 from conftest import ROOT
 from test_lahjarinki_v2 import PATH, expire, pack
-from test_myrskysaari_v11_join import pilot  # noqa: F401
+from test_myrskysaari_v12_join import pilot  # noqa: F401
 
 
 def follow(b):
