@@ -711,6 +711,8 @@ def test_two_fingers_zoom_the_paint_view_and_a_finger_still_paints_what_it_touch
     assert page.errors == []
 
 
+# The first and the last row of the screen where my body shows.
+ENDS = """() => { let a = 1e9, b = -1; for (let y = 0; y < H; y += 3) for (let x = 0; x < W; x += 6) if (bodyAt(x, y)) { a = Math.min(a, y); b = Math.max(b, y); } return [a, b]; }"""
 TALL = """() => { let a = 1e9, b = -1; for (let y = 0; y < H; y += 3) for (let x = 0; x < W; x += 6) if (bodyAt(x, y)) { a = Math.min(a, y); b = Math.max(b, y); } return b - a; }"""
 
 
@@ -722,6 +724,7 @@ def test_the_paint_view_zooms_far_out_and_paints_also_with_the_back_against_a_wa
     paint_view(page)
     away = "Math.hypot(G3D.eye()[0] - me.x, G3D.eye()[2] - me.z)"
     # The wall is on one side of the body: from the room there is space to back off, from the wall there is none.
+    seen = []
     for turned in (False, True):
         if turned:
             page.evaluate("() => { view.yaw = wrap(view.yaw + Math.PI); }")
@@ -735,7 +738,17 @@ def test_the_paint_view_zooms_far_out_and_paints_also_with_the_back_against_a_wa
         if eye > 0.6:
             assert far < near * 0.4 and back > eye * 2, (near, far, eye, back)
         else:
-            assert 0 < far < height * 0.95 and back < 0.6, (near, far, eye, back)
+            assert back < 0.6, (near, far, eye, back)
+            # The whole body shows, head and feet, whichever way it faces: in v11 the head was cut off here.
+            for pose in range(page.evaluate("POSES.length")):
+                for face in (0, 1):
+                    page.evaluate("([p, f]) => { me.pose = p; me.yaw = wrap(view.yaw + f * Math.PI); }", [pose, face])
+                    page.wait_for_timeout(400)
+                    top, bottom = page.evaluate(ENDS)
+                    seen.append((pose, face, top, bottom))
+            assert all(0 < top < bottom < height - 9 for _, _, top, bottom in seen), seen
+            page.evaluate("me.pose = 0")
+            page.wait_for_timeout(400)
         # What a finger touches out here still takes its paint.
         page.evaluate("() => { clearPaint(me); pickInk('#112233'); }")
         x, y = body_spot(page, 1)

@@ -11,7 +11,7 @@ window.THREE_LIB.then(T => {
   rd.setPixelRatio(pr); rd.shadowMap.enabled = true; rd.shadowMap.type = T.PCFShadowMap; rd.shadowMap.autoUpdate = false;
   // near: a camera pulled in beside a wall must not see through it, and the depth stays sharp from 15 cm out.
   // LENS: how small the lens may make the paint view when a wall stops the eye; below this the edges only stretch.
-  const LENS = 0.35, scene = new T.Scene(), cam = new T.PerspectiveCamera(70, 1, 0.15, 90);
+  const LENS = 0.25, scene = new T.Scene(), cam = new T.PerspectiveCamera(70, 1, 0.15, 90);
   scene.background = new T.Color(SKY);
   scene.add(new T.HemisphereLight('#ffffff', '#d8d2c8', 2.5));
   const sun = new T.DirectionalLight('#fff4e0', 0.9); sun.castShadow = true; sun.position.set(-7, 20, 9);
