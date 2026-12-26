@@ -8,6 +8,7 @@ import shutil
 import re
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from pathlib import Path
@@ -459,6 +460,70 @@ def wait_for_card(free=card_free, locks=CARD_LOCKS, limit=CARD_WAIT):
             pytest.fail(f"The graphics card had no room in {limit:.0f} s ({why}). This is the host, not the "
                         "game: see nvidia-smi.", pytrace=False)
         time.sleep(0.5)
+
+
+# Whole-file 3D runs side by side finish no sooner than one after another: three copies ran about as many
+# tests a minute as one, and each test took 1.4 times as long, so some hit their time limits
+# (eerovil/agentdeck#6304). A run with this many 3D tests therefore waits for the one before it, before
+# its first test starts. A queued job names the same file with `agentdeck job submit --lock`.
+WHOLE_RUN = 100
+WHOLE_RUN_WAIT = 1800  # seconds, then it starts anyway: the run ahead may hang
+WHOLE_RUN_LOCK = "whole-run.lock"
+whole_run_turn = []  # what the one wait gave: the open lock file, kept until the process ends, or None
+
+
+def wait_for_turn(count, say, locks=CARD_LOCKS, limit=WHOLE_RUN_WAIT):
+    """Returns the lock of the host's one whole-file 3D run, None when COUNT 3D tests are too few to need it."""
+    if not GPU_ARGS or count < WHOLE_RUN:
+        return None
+    locks.mkdir(parents=True, exist_ok=True)
+    start, told = time.monotonic(), False
+    while not (mine := try_lock(locks / WHOLE_RUN_LOCK)):
+        if time.monotonic() - start >= limit:
+            say(f"Another whole-file 3D run has kept its turn for {limit:.0f} s; starting beside it.")
+            return None
+        if not told:
+            say("Waiting for another whole-file 3D run on this host to end; no test has started yet.")
+            told = True
+        time.sleep(0.5)
+    return mine
+
+
+def take_turn(config, count):
+    if whole_run_turn or config.option.collectonly:
+        return
+    reporter = config.pluginmanager.get_plugin("terminalreporter")
+
+    def say(line):
+        reporter.write_line(line)
+        reporter.flush()
+
+    whole_run_turn.append(wait_for_turn(count, say))
+
+
+def count_file(workerinput) -> Path:
+    return Path(tempfile.gettempdir(), f"ai-pelit-3d-{workerinput['testrunuid']}-{workerinput['workerid']}")
+
+
+# With -n only the workers see the tests' marks, and only the main process, which hands the tests out,
+# can wait for all of them. So each worker leaves its count (each collects every test) in a file, first
+# of all: xdist's own hook then tells the main process that the worker is ready.
+@pytest.hookimpl(tryfirst=True)
+def pytest_collection_finish(session):
+    count = sum(item.get_closest_marker("alone") is not None for item in session.items)
+    if hasattr(session.config, "workerinput"):
+        count_file(session.config.workerinput).write_text(str(count))
+    else:
+        take_turn(session.config, count)
+
+
+# In the main process, once for each worker, before any test is handed out.
+@pytest.hookimpl(optionalhook=True)
+def pytest_xdist_node_collection_finished(node):
+    left = count_file(node.workerinput)
+    count = int(left.read_text())
+    left.unlink()
+    take_turn(node.config, count)
 
 
 card_gave_up = False  # after one full wait, this worker's later tests ask for 5 s only, not 10 min each
