@@ -127,10 +127,13 @@ const ElkTrail=(()=>{
   // Each water cell draws the bank along its own dry sides: a snow lip, a pale
   // rim of ice, then open water. Every width comes from the world position of
   // the bank, so neighbouring cells and blocks meet at the same points.
+  // A pond's own corner is round over half a cell. A corner of land that sticks into
+  // the water is rounded too, by an arc of bank that starts .72 m before the corner:
+  // .3 m of snow is just enough for the ice to stay on squares nobody can walk on.
   // Returns the blocks whose unloaded cells may still turn out to be a bank.
   function shore(T,geo,{x0,z0},hash,water) {
     const position=[],color=[],normal=[],index=[],unknown=new Set();
-    const base=geo.attributes.position.count, S=CELL, R=.35;
+    const base=geo.attributes.position.count, S=CELL, R=S/2, Q=.72, ground=geo.attributes.color;
     const tint=c=>new T.Color(c), snow=tint('#e4f1f8'), shade=tint('#a9c8da'), ice=tint('#c4e6f2'),
       shallow=tint('#5d9fc0'), ripple=tint('#6aa9c8'), C=new T.Color();
     function vertex(x,y,z,c) {
@@ -153,20 +156,27 @@ const ElkTrail=(()=>{
       for(let k=0;k<4;k++) {
         const [nx,nz,cx,cz]=sides[k], before=(k+3)%4, after=(k+1)%4, [px,pz]=sides[before];
         const at=(u,d)=>[(i+cx)*S-nz*u-nx*d,(j+cz)*S+nx*u-nz*d];
-        const arc=Array.from({length:6},(_,n)=>n*Math.PI/10);
+        const arc=Array.from({length:8},(_,n)=>n*Math.PI/14);
+        const land=(a,b)=>dry(i+a[0]+b[0],j+a[1]+b[1]);
         if(open[k] && open[before]) {
-          const round=arc.map(a=>d=>d<R?at(R-(R-d)*Math.cos(a),R-(R-d)*Math.sin(a)):at(d,d));
+          const round=arc.map(a=>d=>at(R-(R-d)*Math.cos(a),R-(R-d)*Math.sin(a)));
           strips.push(round);
-          const corner=vertex(...lift(at(0,0),.012),snow);
-          const edge=round.map(p=>vertex(...lift(p(0),.012),snow));
+          // Outside the arc the square's corner looks like the ground beside it.
+          const tone=p=>{
+            const u=Math.round((p[0]/S-x0)*3),v=Math.round((p[1]/S-z0)*3);
+            return C.fromArray(ground.array,(v*(Land.size*3+1)+u)%base*3);
+          };
+          const corner=vertex(...lift(at(0,0),.012),tone(at(0,0)));
+          const edge=round.map((p,n)=>vertex(...lift(p(0),.012),tone(at(n<4?0:R,n<4?R:0))));
           for(let n=1;n<edge.length;n++) index.push(corner,edge[n-1],edge[n]);
-        } else if(!open[k] && !open[before] && dry(i+nx+px,j+nz+pz))
-          strips.push(arc.map(a=>d=>at(Math.max(0,d)*Math.sin(a),Math.max(0,d)*Math.cos(a))));
+        } else if(!open[k] && !open[before] && land(sides[k],sides[before]))
+          strips.push(arc.map(a=>d=>at((Q+d)*Math.sin(a)-Q,(Q+d)*Math.cos(a)-Q)));
         if(open[k]) {
-          const from=open[before]?R:0,to=open[after]?S-R:S;
+          const end=o=>open[o]?R:land(sides[k],sides[o])?0:Q;
+          const from=end(before),to=S-end(after);
           strips.push(Array.from({length:6},(_,n)=>{
             const u=from+(to-from)*n/5;
-            return d=>at(clamp(u,open[before]?d:0,open[after]?S-d:S),d);
+            return d=>at(u,d);
           }));
         }
       }
@@ -183,7 +193,7 @@ const ElkTrail=(()=>{
       for(const strip of strips) {
         let last;
         for(const place of strip) {
-          const [x,z]=place(0), lip=.14+.24*wave(x,z), rim=lip+.12+.16*wave(z+4,x);
+          const [x,z]=place(0), lip=.3+.12*wave(x,z), rim=lip+.12+.16*wave(z+4,x);
           // The lip bulges out over the ground, so the bank does not follow the grid.
           const out=.05+.4*wave(1.9*z-x,1.6*x);
           const now=[[-out,.018,snow],[0,.016,snow],[lip,.012,shade],[lip,.012,ice],[rim,.012,shallow]].map(([d,y,c])=>vertex(...lift(place(d),y),c));

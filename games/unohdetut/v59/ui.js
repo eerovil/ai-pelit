@@ -772,7 +772,7 @@ function hud(dt,refresh=false) {
     text(n.s,x,y,17,n.c,'center',800);
     cx.globalAlpha=1;
   }
-  if(strip && FightView.met(boss)) bossStrip(boss,h,strip,lesson,warnings.strike,dodgeCue);
+  if(strip && FightView.met(boss)) bossStrip(boss,h,strip,lesson,warnings.strike,lesson?.dodge);
   if(note && msgT<=0 && !boss && !warnings.icon && !warnings.marks.length) {
     if((note.t-=dt)<=0) note=null;
     else { cx.globalAlpha=Math.min(1,note.t*2); text(note.s,W/2,SAFE.t+(LAND?24:128),15,'#ffe9a8','center'); cx.globalAlpha=1; }

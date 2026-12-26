@@ -323,12 +323,12 @@ window.THREE_LIB.then(T => {
     const K = 3, M2 = block?0:4, geo = new T.PlaneGeometry((nx + M2 * 2) * CELL, (nz + M2 * 2) * CELL, (nx + M2 * 2) * K, (nz + M2 * 2) * K);
     geo.rotateX(-Math.PI / 2); geo.translate((x0+nx/2)*CELL,0,(z0+nz/2)*CELL);
     const p = geo.attributes.position, col = new Float32Array(p.count * 3), C = new T.Color(), snow = new T.Color(area.cave?'#b1786e':area.chapter?'#96cacc':L.snow), path = new T.Color(area.cave?'#fbad7c':id==='kyla'?LOOK.metsa.path:L.path), ice = new T.Color(area.chapter?'#175678':'#6fa3c7'), moss = new T.Color('#4f6354');
-    // Four jittered samples per vertex reach at most one tile outside the block.
+    // A vertex reads at most two tiles outside the block.
     // Read each tile once and parse its region's colours once, including at seams.
-    const stride=nx+3, tiles=[], zones=[], palettes=new Map();
+    const stride=nx+5, tiles=[], zones=[], palettes=new Map();
     const woods=[LOOK.metsa,LOOK.korpi].map(l=>({snow:new T.Color(l.snow),path:new T.Color(l.path)}));
     const pond=new T.Color('#2f6d92'), stripe=new T.Color('#57427b'), frostBlue=new T.Color('#75b7c8');
-    if(block) for(let j=z0-1;j<=z0+nz+1;j++) for(let i=x0-1;i<=x0+nx+1;i++) {
+    if(block) for(let j=z0-2;j<=z0+nz+2;j++) for(let i=x0-2;i<=x0+nx+2;i++) {
       tiles.push(letterAt(id,i,j));
       const zone=Land.region(i,j);
       if(!palettes.has(zone)) {
@@ -345,7 +345,7 @@ window.THREE_LIB.then(T => {
       }
       zones.push(palettes.get(zone));
     }
-    const index=(x,z)=>(Math.floor(z/CELL)-z0+1)*stride+Math.floor(x/CELL)-x0+1;
+    const index=(x,z)=>(Math.floor(z/CELL)-z0+2)*stride+Math.floor(x/CELL)-x0+2;
     const kind = (x, z) => block?tiles[index(x,z)]:letterAt(id, Math.floor(x / CELL), Math.floor(z / CELL));
     for (let i = 0; i < p.count; i++) {
       const x = p.getX(i), z = p.getZ(i); let a = 0, b = 0, t = 0, frozen=0;
@@ -387,15 +387,12 @@ window.THREE_LIB.then(T => {
         path.copy(woods[0].path).lerp(woods[1].path,bog);
       }
       const packed=palette?.forest || palette?.village || seam;
-      const raw=a;
-      if(packed && !b && !frozen) {
-        a=winter.packedSnow(x,z,wx,wz,n,a,tiles,stride,x0,z0);
-      }
+      if((packed || palette?.woodland) && !b && !frozen) a=winter.packedSnow(x,z,wx,wz,n,tiles,stride,x0,z0);
       const trailMix=seam && !b && !frozen ?
-        (1-bog)*a/4*(.84+.13*(n-.5))+bog*ease(raw/4)*(.79+.08*n) :
+        (1-bog)*a/4*(.84+.13*(n-.5))+bog*a/4*(.79+.08*n) :
         // The village a new hero sees before the world answers looks the same after it.
         packed || id==='kyla' ? a/4*(0.84+.13*(n-.5)) :
-        woodland ? ease(a/4)*(.79+.08*n) : a/4*(.65+n*.35);
+        woodland ? a/4*(.79+.08*n) : a/4*(.65+n*.35);
       C.copy(snow).lerp(path,trailMix).lerp(palette?.pond?pond:ice, b / 4).lerp(moss, t / 4 * 0.45).multiplyScalar(0.93 + n * 0.09);
       if(palette?.woodland && !a && !b) {
         const bank=Math.sin(.69*x+.29*z+Math.sin(z*.53))+.68*Math.sin(z*.77-x*.32);

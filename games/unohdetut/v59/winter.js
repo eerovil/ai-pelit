@@ -378,14 +378,16 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
       }
     }
   }
-  function packedSnow(x,z,wx,wz,n,a,tiles,stride,x0,z0) {
+  function packedSnow(x,z,wx,wz,n,tiles,stride,x0,z0) {
     // Sample a softly bent trail in world space, including across chunk edges.
     const u=x/CELL-.5+.13*Math.sin(.63*z)+.045*wx, v=z/CELL-.5+.12*Math.sin(.83*x)+.06*wz;
-    const i=Math.floor(u),j=Math.floor(v),fx=u-i,fz=v-j;
-    const trail=(a,b)=>tiles[(b-z0+1)*stride+a-x0+1]===','?1:0;
-    const cover=(trail(i,j)*(1-fx)+trail(i+1,j)*fx)*(1-fz)+
-      (trail(i,j+1)*(1-fx)+trail(i+1,j+1)*fx)*fz;
-    return 4*clamp((.76*cover+.24*a/4)*(1+.14*(n-.5)),0,1);
+    // Three squares each way round the square's steps off, and the ramp keeps the edge.
+    const i=Math.round(u),j=Math.round(v),near=f=>[.5*(.5-f)**2,.75-f*f,.5*(.5+f)**2];
+    const wide=near(u-i),deep=near(v-j);
+    let cover=0;
+    for(let b=0;b<3;b++) for(let a=0;a<3;a++)
+      if(tiles[(j+b-1-z0+2)*stride+i+a-1-x0+2]===',') cover+=wide[a]*deep[b];
+    return 4*clamp(ease(1.5*cover-.25)*(1+.14*(n-.5)),0,1);
   }
   return {packedSnow,clip,decorate,canopy,frame,impact,strike,glance,dress,flutter,limp,
     info:f=>({faded,scarf:f.scarf?.rotation.x,shake})};
