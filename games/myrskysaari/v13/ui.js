@@ -88,7 +88,7 @@ function soundsOf(w) {
   if (seen && seen.seed === w.seed) {
     if (seen.ph === 'count' && w.ph === 'play') window.AiPelitTausta?.effect() || sfx('gongi', 0.25);
     if (!seen.closing && st.closing) sfx('gongi', 0.2, 0.7);
-    if (me && now.cr !== seen.cr) { if (now.cr === me.id) sfx('onnistui', 0.4); else if (seen.cr === me.id) sfx('putoaminen', 0.3); }
+    if (me && now.cr !== seen.cr) { if (now.cr === me.id) sfx('onnistui', 0.3); else if (seen.cr === me.id) sfx('putoaminen', 0.3); }
     if (now.fl && seen.fl) flagNews(w, seen, now);
     now.k.forEach((s, i) => {
       const o = seen.k.find(prev => prev.id === s.id);
