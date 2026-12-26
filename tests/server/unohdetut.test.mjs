@@ -1029,6 +1029,63 @@ test('Chapter one resumes at each step and remembers either first neighbour',()=
   }
 });
 
+test('1028 the first visit to the smithy gives the sword from every early step, and only once',()=>{
+  const early=(w,s)=>w.join('new',s,'Testi','haalari',27,()=>true,true,true,100,true,true);
+  const forge=(w,p)=>{
+    const [x,z]=Land.origins.kyla;
+    Object.assign(p.h,{x:(5.5+x)*CELL,z:(7.2+z)*CELL});
+    w.command(p,{pause:true,talk:'paja',seq:(p.seq||0)+1});
+    assert.equal(p.talk,'paja');
+    w.command(p,{finish:'paja',seq:p.seq+1});
+  };
+  for(const [q,met] of [[0,[]],[1,[]],[2,[]],[2,['martta']],[2,['onni']],[3,['martta','onni']]]) {
+    const {w,storage}=setup(), s={...pack(newGame()),q,met,story:{chapter:1,step:q}};
+    const p=early(w,s);
+    assert.equal(w.snapshot(p).early,true);
+    assert.equal(asking(p.g),GOAL[Q.PAJA]);
+    const spot=goalSpot(p.g),[x,z]=Land.origins.kyla;
+    assert.deepEqual([spot.x,spot.z],[(5.5+x)*CELL,(6.2+z)*CELL]);
+    const rev=p.g.rev;
+    forge(w,p);
+    assert.deepEqual([p.g.sword,p.g.q,p.g.met,p.g.rev],[true,Q.RIIMU,met,rev+1]);
+    // A second visit and a restart change nothing.
+    forge(w,p);
+    assert.equal(p.g.rev,rev+1);
+    const again=early(new SharedWorld(storage),s);
+    assert.deepEqual([again.g.sword,again.g.q,again.g.met],[true,Q.RIIMU,met]);
+  }
+});
+
+test('1028 an older phone keeps the whole old order, also when both kinds meet',()=>{
+  const {w}=setup(), s=pack(newGame());
+  const old=w.join('old',s,'Testi','haalari',27,()=>true,true,true,100,true);
+  const now=w.join('new',s,'Testi','haalari',27,()=>true,true,true,100,true,true);
+  assert.equal(w.snapshot(old).early,undefined);
+  for(const p of [old,now]) w.change(p,()=>{heard(p.g,'paja');return true;});
+  assert.deepEqual([old.g.sword,old.g.q],[false,Q.HERAA]);
+  assert.deepEqual([now.g.sword,now.g.q],[true,Q.RIIMU]);
+  for(const id of ['lyyli','paja','martta','onni','paja']) heard(old.g,id);
+  assert.deepEqual([old.g.sword,old.g.q],[true,Q.RIIMU]);
+  assert.match(talk('paja',{...old.g,q:Q.PAJA,sword:false})[0][1],/Kysyn muilta/);
+});
+
+test('1028 whoever was not asked denies the smith once, after the sword and before the elk falls',()=>{
+  for(const [id,words] of [['martta',/^Mikä seppä/],['onni',/^En tunne ketään Ilpoa/]]) for(const q of [Q.RIIMU,Q.RISUT,Q.HIRVI]) {
+    const g={...newGame(),early:true,q,sword:true};
+    const lines=talk(id,g);
+    assert.equal(lines.length,2);
+    assert.match(lines[0][1],words);
+    heard(g,id); heard(g,id);
+    assert.deepEqual([g.met,g.q],[[id],q]);
+    assert.deepEqual(talk(id,g),lines.slice(1));
+  }
+  // A greeting before the sword is no answer, and after the elk nobody denies him any more.
+  const g={...newGame(),early:true};
+  heard(g,'martta');
+  assert.deepEqual(g.met,[]);
+  for(const id of ['martta','onni']) assert.doesNotMatch(talk(id,{...g,q:Q.ILPO,sword:true})[0][1],/Mikä seppä|En tunne/);
+});
+
 test('900 A3 only the fallen hero learns to withstand the elk, even across restarts',()=>{
   Chapters.get(2);
   const {w,storage,data}=setup();

@@ -325,7 +325,12 @@ function storyChanged({chapter:previous,q,fire:word,sword,known}) {
   if (game.sword && !sword) sfx('metalli',.2);
   // Only on getting it, and only until the first own hit has shown it was understood.
   if (!game.sword) swordLesson=false;
-  else if (!sword && known) { swordLesson=true; tell('Sait miekan! Lyö, ja väistä punaista.', 5, ()=>swordLesson, true); }
+  else if (!sword && known) {
+    // She calls out while the hero walks past, so nobody has to stop to learn that they alone remember.
+    if(game.early && !game.met.includes('martta'))
+      tell('Martta: '+DENIAL.martta,3.5,()=>!game.met.includes('martta') && Land.here(game)==='kyla',true);
+    swordLesson=true; tell('Sait miekan! Lyö, ja väistä punaista.', 5, ()=>swordLesson, true);
+  }
   if (game.fire && !word) { tell('Uusi sana: TULI', 4); sfx('nousu', 0.3); }
   if(game.chapter>1) {
     if(previous===2 && game.chapter===3) return cards(Chapters.get(2).end);
@@ -361,7 +366,7 @@ $('card').addEventListener('pointerup', e => {
 
 // ---- The menu ----
 function showMenu() {
-  const g = readSave(); sure = false; mode = 'menu'; game = g || newGame(); kept = '';
+  const g = readSave(); sure = false; mode = 'menu'; game = g || newGame(); game.early = true; kept = '';
   $('menu').hidden = false; $('go').hidden = broken; $('go').textContent = g ? 'Jatka' : 'Aloita'; $('fresh').hidden = !g && !broken;
   $('fresh').textContent = broken ? 'Aloita alusta' : 'Uusi peli';
   $('note').textContent = broken ? 'Tallennettua peliä ei voitu lukea. Se säilyy puhelimessa, mutta seikkailu alkaa alusta.' : g ? 'Taso ' + g.heroes[0].lvl + ' · ' + (c=>c.caption?.(g)??c.goals[g.q])(Chapters.get(g.chapter||1)) : '';
@@ -372,7 +377,7 @@ function begin(isNew) {
   if (window.AiPelitOutfits && AiPelitOutfits.isOpen && AiPelitOutfits.isOpen()) AiPelitOutfits.close();
   sfx('valinta',.25,isNew?1.2:.85);
   if (!isNew) { mode = 'play'; WorldLink.start(); return; }
-  game = newGame(); mode='play'; Satchel.intro(); Stage.begin(); $('network').classList.add('first'); WorldLink.start();
+  game = newGame(); game.early = true; mode='play'; Satchel.intro(); Stage.begin(); $('network').classList.add('first'); WorldLink.start();
 }
 $('go').addEventListener('click', () => { if (mode === 'menu') begin($('go').textContent === 'Aloita'); });
 $('fresh').addEventListener('click', () => {

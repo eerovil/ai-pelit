@@ -111,7 +111,7 @@ const WorldLink = (() => {
       if (ws!==socket) return;
       const name=IlpoScene.playerName();
       seq=0; sent=''; next=0; pending={}; previousInput={};
-      const greeting={v:27,tuonela:true,through:Chapters.atlas.size,sampo:true,solid:true,key:game.key,name,outfit:AiPelitOutfits.current()?.id,save:pack(game)};
+      const greeting={v:27,tuonela:true,through:Chapters.atlas.size,sampo:true,solid:true,early:true,key:game.key,name,outfit:AiPelitOutfits.current()?.id,save:pack(game)};
       send({},greeting);
     };
     soundscape.reset();
@@ -412,7 +412,7 @@ const WorldLink = (() => {
     const before={chapter:game.chapter,q:game.q,fire:game.fire,sword:game.sword,known:synced};
     const {story:{step:q},met,sword,fire,open,rest,rev}=s.save;
     Object.assign(game,{chapter:s.save.story.chapter,field:s.save.story.field,q,met:met||[],sword,fire,open});
-    Object.assign(game,{through:s.through,sampo:s.sampo,solid:s.solid,sun:s.save.story.sun,mill:s.save.story.mill,first:s.save.story.first,seen:s.save.story.seen,ferry:s.ferry,call:s.call,
+    Object.assign(game,{through:s.through,sampo:s.sampo,solid:s.solid,early:s.early,sun:s.save.story.sun,mill:s.save.story.mill,first:s.save.story.first,seen:s.save.story.seen,ferry:s.ferry,call:s.call,
       waves:s.waves||[],serverTime:s.t,received:performance.now()});
     // Advance continuously between snapshots. Ease packet jitter rather than
     // jumping back on each arrival. A new connection can have a new epoch.

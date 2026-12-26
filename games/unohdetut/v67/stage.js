@@ -74,7 +74,7 @@ const Stage=(()=>{
 
   // Every text of this talk. The opening and Lyyli's first talk are one scene.
   const script=()=>[...opening || cast?.wide?[[AREAS.kyla.name,INTRO[0]]]:[],
-    ...(opening?talk('lyyli',game):lines).map(([who,words])=>[NAMES[who],words])];
+    ...(!opening?lines:game.early?[]:talk('lyyli',game)).map(([who,words])=>[NAMES[who],words])];
   // The tallest of them, laid out in the real box and put back before anything is drawn.
   function tallest(texts) {
     const who=$('who'), words=$('words'), now=[who.textContent,words.textContent];
@@ -154,7 +154,10 @@ const Stage=(()=>{
   }
   function tapped() {
     if(opening!=='shown') return;
-    leave(); Satchel.introduced(); startTalk('lyyli');
+    leave(); Satchel.introduced();
+    if(!game.early) return startTalk('lyyli');
+    // Lyyli points at the smithy while the hero already walks.
+    tell(talk('lyyli',game)[0][1],3,()=>game.q===Q.HERAA && !game.sword);
   }
 
   function frame(g,h,dt,people,fov) {

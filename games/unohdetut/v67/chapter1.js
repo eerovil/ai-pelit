@@ -137,8 +137,12 @@ const GOAL = [
   'Puhu Ilpolle pajalla',
   'Hae hankaimet Ilpolta',
 ];
+// The smithy gives the sword on the first visit (#1028). g.early is on when the phone asked for this
+// order and the world agreed. Phones with an older version keep asking the two neighbours first.
+const swordless=g=>!!g.early && !(g.chapter>1) && g.q<=Q.MIEKKA;
+const DENIAL={martta:'Mikä seppä? Ei Hiljalassa ole koskaan ollut seppää.',onni:'En tunne ketään Ilpoa. Paja on aina ollut tyhjä.'};
 // Of the two the smith wants asked, only those who have not answered yet.
-const asking=g=>g.q===Q.KYSY && g.met?.length?'Kysy sepästä: '+['martta','onni'].filter(id=>!g.met.includes(id)).map(id=>NAMES[id]).join(' ja '):undefined;
+const asking=g=>swordless(g)?GOAL[Q.PAJA]:g.q===Q.KYSY && g.met?.length?'Kysy sepästä: '+['martta','onni'].filter(id=>!g.met.includes(id)).map(id=>NAMES[id]).join(' ja '):undefined;
 const NAMES = { meri:'Meri', aune:'Aune', vilja:'Vilja', salli:'Salli', louhi:'Louhi', tytti:'Tuonen tytti', vipunen:'Antero Vipunen', sina: 'Sinä', lyyli: 'Lyyli', martta: 'Martta', onni: 'Onni', ilpo: 'Seppä Ilpo', kivi: 'Riimukivi', '': '' };
 const INTRO = [
   'Yöllä jää lauloi. Aamulla yksi kyläläinen oli poissa. Vain sinä huomasit.',
@@ -158,6 +162,9 @@ const spotThere = (s, q) => !s.at || s.at(q);
 function talk(id, g) {
   if(AREAS[Land.here(g)].chapter) return Chapters.get(AREAS[Land.here(g)].chapter).talk(id,g);
   const q = villageStep(g), S = 'sina';
+  // Whoever has not been asked by the time the sword is found still denies the smith first.
+  if(DENIAL[id] && g.early && q>Q.MIEKKA && q<Q.ILPO && !g.met.includes(id))
+    return [[id,DENIAL[id]],...talk(id,{...g,met:[id]})];
   if (id === 'lyyli') {
     if (q === Q.HERAA) return [['lyyli', '(Lyyli osoittaa pajaa. Piipusta ei nouse savua.)']];
     if (q < Q.ILPO) return [['lyyli', '(Lyyli puristaa kättäsi ja katsoo metsään.)']];
@@ -166,14 +173,14 @@ function talk(id, g) {
   }
   if (id === 'martta') {
     if (q < Q.KYSY) return [['martta', 'Huomenta! Onpa taas hiljaista. Melkein kuin jotain puuttuisi.']];
-    if (q === Q.KYSY) return [['martta', 'Mikä seppä? Ei Hiljalassa ole koskaan ollut seppää.']];
+    if (q === Q.KYSY) return [['martta', DENIAL.martta]];
     if (q < Q.ILPO) return [['martta', 'Se laulu? Kyllä minä sen kuulin. Se tuli pohjoisesta, metsän takaa. Kaunis ääni. Nuori.']];
     if (q === Q.ILPO) return [['martta', 'Ilpo on takonut täällä kolmekymmentä vuotta. Miksi sinä sitä kysyt?']];
     return [['martta', 'Kuka Onni? Se rantatupa on ollut aina tyhjä.']];
   }
   if (id === 'onni') {
     if (q < Q.KYSY) return [['onni', 'Jää on vielä paksua. Kohta pääsee veneellä järvelle!']];
-    if (q === Q.KYSY) return [['onni', 'En tunne ketään Ilpoa. Paja on aina ollut tyhjä.']];
+    if (q === Q.KYSY) return [['onni', DENIAL.onni]];
     if (q < Q.ILPO) return [['onni', 'Pohjoisessa on Hiiden korpi. Vaari sanoi, että siellä juoksee hirvi, jonka Hiisi teki lahopuusta.']];
     return [['onni', 'Ilpo lupasi takoa veneeseen uudet hankaimet. Hyvä mies, paras kaverini!'], ['onni', 'Näin muuten unta, että joku lauloi minun nimeäni.']];
   }
@@ -192,6 +199,7 @@ function talk(id, g) {
       ['','Seuraa jäätä koilliseen tai pyydä Ilpolta venekyyti.']];
   }
   if (id === 'paja') {
+    if (swordless(g)) return [[S, 'Ahjo on kylmä. Ilpo takoi täällä eilen! Miekassa on nimeni. Ilpo muisti! Seuraan laulua metsään.']];
     if (q === Q.PAJA) return [[S, 'Ahjo on kylmä. Ilpo takoi täällä eilen! Kysyn muilta.']];
     if (q === Q.MIEKKA) return [[S, 'Miekassa on nimeni. Ilpo muisti! Seuraan laulua metsään.']];
     if (q < Q.PAJA) return [['', 'Sepän paja. Piipusta ei nouse savua.']];
@@ -224,12 +232,14 @@ function heard(g, id) {
     return;
   }
   if(g.chapter>1) return;
-  if (id === 'lyyli' && g.q === Q.HERAA) g.q = Q.PAJA;
+  if (id === 'paja' && swordless(g)) { g.sword = true; g.q = Q.RIIMU; }
+  else if (id === 'lyyli' && g.q === Q.HERAA) g.q = Q.PAJA;
   else if (id === 'paja' && g.q === Q.PAJA) g.q = Q.KYSY;
   else if ((id === 'martta' || id === 'onni') && g.q === Q.KYSY) {
     if (!g.met.includes(id)) g.met.push(id);
     if (g.met.length === 2) g.q = Q.MIEKKA;
   } else if (id === 'paja' && g.q === Q.MIEKKA) { g.sword = true; g.q = Q.RIIMU; }
+  else if (DENIAL[id] && g.early && g.q > Q.MIEKKA && g.q < Q.ILPO) { if (!g.met.includes(id)) g.met.push(id); }
   else if (id === 'kivi' && !g.fire) { g.fire = true; g.heroes[0].word = 3; if (g.q === Q.RIIMU) g.q = Q.RISUT; }
   else if (id === 'ilpo' && g.q === Q.ILPO) {
     g.q = Q.LOPPU;
@@ -265,4 +275,4 @@ const ERRANDS = [
       targets:[{area:'metsa',x:10.5,z:30.5,label:'Seuraa jälkiä metsän reunalle'},{area:'kyla',x:5.5,z:6.2,label:'Seuraa jälkiä pajalle'}],
       enemy:'halla',name:'Lyylin kylmät jäljet',story:'Jäässä näkyy paljaita jalanjälkiä. Kuka pakeni hallaa?',task:'Kukista kaksi hallaa',end:'Jäljet ovat sinun kokoisesi.',reward:'Huurreviitta'}
   ];
-if (typeof window==='undefined') Object.assign(globalThis,{KIND,LETTER,ERRANDS,talk,GOAL,NAMES,asking});
+if (typeof window==='undefined') Object.assign(globalThis,{KIND,LETTER,ERRANDS,talk,GOAL,NAMES,asking,swordless});

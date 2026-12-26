@@ -249,7 +249,7 @@ function spotNear(g, h) {
 }
 // Where the story wants the player next, in this place: a person, a thing or the way out.
 function goalSpot(g) {
-  const want = { [Q.LOPPU]: ['ilpo'], [Q.HERAA]: ['lyyli'], [Q.PAJA]: ['paja'], [Q.KYSY]: ['martta', 'onni'].filter(id => !g.met.includes(id)), [Q.MIEKKA]: ['paja'], [Q.RIIMU]: ['kivi'], [Q.ILPO]: ['ilpo'] }[g.q];
+  const want = { [Q.LOPPU]: ['ilpo'], [Q.HERAA]: ['lyyli'], [Q.PAJA]: ['paja'], [Q.KYSY]: ['martta', 'onni'].filter(id => !g.met.includes(id)), [Q.MIEKKA]: ['paja'], [Q.RIIMU]: ['kivi'], [Q.ILPO]: ['ilpo'] }[swordless(g) ? Q.PAJA : g.q];
   if(g.area==='maa') {
     if(g.seek!==undefined) {
       const n=1+Math.floor(g.seek/3),h=g.heroes[0];
@@ -708,4 +708,4 @@ function unpack(s) {
 }
 
 // The Worker imports these classic scripts as modules.
-if (typeof window === 'undefined') Object.assign(globalThis, { contactAt, foeLane, foeWalls, ramFoe, fits, solidAt, solidCell, letterAt, hpAt, dmgAt, xpFor, cellsOf, restAt, clamp, mid, HERO, KIND, newGame, enter, newFoe, walk, heroWalk, rnd, stepHero, stepShots, hurtHero, nearThings, pack, unpack, spotNear, gain });
+if (typeof window === 'undefined') Object.assign(globalThis, { contactAt, foeLane, foeWalls, ramFoe, fits, solidAt, solidCell, letterAt, hpAt, dmgAt, xpFor, cellsOf, restAt, clamp, mid, HERO, KIND, newGame, enter, newFoe, walk, heroWalk, rnd, stepHero, stepShots, hurtHero, nearThings, pack, unpack, spotNear, goalSpot, gain });
