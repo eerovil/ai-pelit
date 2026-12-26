@@ -94,8 +94,8 @@ const ElkTrail=(()=>{
         for(const part of parts) wing.add(new T.Mesh(part,solid));
         root.add(wing);
       }
-      // Meltwater under the ice, seen only while the hedge goes down.
-      const wet=new T.Mesh(puddle,new T.MeshBasicMaterial({color:'#2f5f7d',transparent:true,depthWrite:false}));
+      // Meltwater under the ice, seen only while the hedge goes down. Light blue: grey looked like shadows left behind.
+      const wet=new T.Mesh(puddle,new T.MeshBasicMaterial({color:'#7fc4f2',transparent:true,depthWrite:false}));
       wet.visible=false;
       gfx?.layer(wet,1);
       root.add(wet);
@@ -270,7 +270,7 @@ const ElkTrail=(()=>{
     const low=1-pressed(pass), far=Math.abs(hitX-(pass.x+1)*CELL)+2.2;
     if(wet) {
       wet.visible=true;
-      wet.material.opacity=.5*Math.min(1,age/1.1)*Math.min(1,(MELT-age)/.5);
+      wet.material.opacity=.6*Math.min(1,age/1.1)*Math.min(1,(MELT-age)/.9);
     }
     root.children.forEach((wing,w)=>{
       if(wing===wet) return;
