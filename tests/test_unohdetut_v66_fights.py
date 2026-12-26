@@ -180,13 +180,16 @@ def test_e1_the_notice_and_the_tracks_wait_for_the_way(page, width, height):  # 
     page.evaluate(ROOT.replace("view(1)", "run(1)"))
     got = page.evaluate("""()=>{ const tracks=()=>{ let n=0; root.traverse(m=>{ if(m.userData.ends && m.userData.way===0 && m.visible) n+=Math.min(m.geometry.drawRange.count,m.geometry.attributes.position.count); }); return n; };
       const out={}; melt(6); out.passable=!solidCell(game,Land.passes[0].x,Land.passes[0].z);
-      const rows=[]; for(let i=0;i<110;i++) { run(1); rows.push([msg==='Risukko suli!' && msgT>0,tracks()]); }
+      const rows=[]; for(let i=0;i<110;i++) { run(1); rows.push([msg==='Risukko suli!' && msgT>0,tracks(),!$('tasks').classList.contains('slim')]); }
+      out.early=rows.slice(0,rows.findIndex(r=>r[0])+60).some(r=>r[2]);
       out.told=rows.findIndex(r=>r[0])/30; out.first=rows.findIndex(r=>r[1]>0)/30; out.grows=rows.every((r,i)=>!i || r[1]>=rows[i-1][1]); out.steps=new Set(rows.map(r=>r[1])).size;
-      run(120); out.all=tracks();
+      for(let i=0;i<60 && !out.task;i++) { run(1); out.task=!$('tasks').classList.contains('slim'); } out.task||=rows.some(r=>r[2]); run(120); out.all=tracks();
       melt(6,false); run(3); out.unseen=[msg==='Risukko suli!',tracks()];
       melt(6); run(10); game.generation++; ElkTrail.reset(); run(80); out.stale=msg==='Risukko suli!';
       return out; }""")
     assert got["passable"] and 2.3 < got["told"] < 2.6 and got["first"] >= got["told"] - .05, got
+    # The next task waits for the way and the notice, and then it comes.
+    assert got["task"] and not got["early"], got
     assert got["grows"] and got["steps"] > 5 and got["unseen"][1] == got["all"] and not got["unseen"][0] and not got["stale"], got
 
 

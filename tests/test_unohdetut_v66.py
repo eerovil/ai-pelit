@@ -4047,7 +4047,8 @@ def test_tree_fade_keeps_shape(page):
       const h=game.heroes[0], draw=()=>G3D.draw(game,.03,performance.now());
       Object.assign(game,{sword:true,open:true,q:6,others:[],foes:[]});
       const samples=[];
-      for(const [col,row,distance] of [[6,-6,2.5],[6,-59,1.6]]) {
+      // The elk's low pine (#1026) hides nobody who stands on free ground, so the hero is set in its own square.
+      for(const [col,row,distance] of [[6,-6,2.5],[6,-59,1]]) {
         Object.assign(h,{x:mid(col),z:mid(row)-distance});
         game.generation++;
         draw();
@@ -4076,7 +4077,7 @@ def test_marked_elk_tree_stays_solid(page):
       G3D.dress(null);
       const h=game.heroes[0],x=mid(6),z=mid(-59);
       Object.assign(game,{sword:true,open:true,q:6,others:[],foes:[]});
-      Object.assign(h,{x,z:z-1.6});
+      Object.assign(h,{x,z:z-1});
       game.generation++;
       function coverage(){
         G3D.draw(game,.03,performance.now());
@@ -4585,9 +4586,9 @@ def test_v47_confirmation_and_readable_time(page):
       if(noticeY+14>cast.y-cast.r) throw Error('fire button covers notice');
       ElkTrail.show(root,true);
       if(root.visible) throw Error('late fold');
-      // The new task was read while the thicket burned; what is left of its four seconds goes on after the notice.
+      // The new task waits for the way and for the notice, and then has its whole four seconds.
       const left=Satchel.remainingTask;
-      if(!(left>1 && left<=4)) throw Error('task time '+left);
+      if(left!==4) throw Error('task time '+left);
       msgT=0; snap(true,[burn]);
       if(msgT || Math.abs(Satchel.remainingTask-left)>1e-6) throw Error('replay');
       $('treasure').hidden=false;

@@ -426,5 +426,6 @@ const ElkTrail=(()=>{
     return guide(h,dt,paused,width);
   }
   return {routes,prints,art,show,tread,opened,shore,crust,bare,accept,reset,frame,guide,objective,
-    get pulse(){return pulse;},get elapsed(){return elapsed;}};
+    // The way is on its way open: what comes next waits for "Risukko suli!".
+    get opening(){return fresh;},get pulse(){return pulse;},get elapsed(){return elapsed;}};
 })();

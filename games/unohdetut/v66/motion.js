@@ -80,6 +80,8 @@ function animalStep(u,f,wind,gone,dt,mix,gallop,dazed,land) {
   head.y+=(-.16*sway-head.y)*mix;
   head.z+=(-.09*sway-head.z)*mix;
   if(!elk) u.body.rotation.z+=(.12*sway+side*fall*(.5+.1*Math.sin(f.t*21))-u.body.rotation.z)*mix;
+  // It tips over at the hips, so that the legs stay in their sockets.
+  if(wolf) u.body.position.x=.5*Math.sin(u.body.rotation.z);
   for(let i=0;i<u.legs.length;i++) {
     const leg=u.legs[i];
     const front=i<2, knee=leg.userData.knee;

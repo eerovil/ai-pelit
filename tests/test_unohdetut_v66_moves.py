@@ -48,7 +48,7 @@ def test_a2b_the_head_goes_first_into_the_tree(page):  # noqa: F811
 def test_a2c_a_wolf_is_seen_to_stumble_once_and_only_after_a_leap(page):  # noqa: F811
     fight54(page)
     got = page.evaluate("""()=>{ const h=game.heroes[0];
-      const at=()=>{ const {animals,foes}=G3D.motion(); return [animals[0].head,foes[0][1],animals[0].front]; };
+      const at=()=>{ const {animals,foes}=G3D.motion(); return [animals[0].head,foes[0][1],animals[0].front,...animals[0].tip]; };
       const wolf=e=>{ fresh(0,-30); const f=Object.assign(newFoe('susi',h.x+2,h.z-3,1),{life:51,awake:true,dx:0,dz:1,a:0},e); game.foes=[f]; return f; };
       const rest=(f,again)=>{ const out=[]; for(let i=0;i<60;i++) { if(again && i%6===0) { const g=structuredClone(f); game.foes=[g]; f=g; } f.t=1-i/60; view(); out.push(at()); } return out; };
       const leap=again=>{ const f=wolf({st:'wind',t:.5,t0:.5}); view(20); Object.assign(f,{st:'act',t:.3}); for(let i=0;i<18;i++) { f.t=.3-i/60; f.z+=.18; view(); } Object.assign(f,{st:'rest',t:1,t0:1}); return rest(f,again); };
@@ -56,6 +56,8 @@ def test_a2c_a_wolf_is_seen_to_stumble_once_and_only_after_a_leap(page):  # noqa
       return {calm,leap:leap(false),told:leap(true)}; }""")
     span = lambda rows, k: max(r[k] for r in rows[8:]) - min(r[k] for r in rows[8:])
     assert span(got["leap"], 0) > span(got["calm"], 0) + .2 and span(got["leap"], 2) > .4, [[span(got[n], k) for k in range(3)] for n in got]
+    # It tips over at its hips, half a metre up: the body never leaves the legs behind (#1026).
+    assert max(abs(r[4]) for r in got['leap']) > .3 and max(abs(r[3] - .5 * math.sin(r[4])) for r in got['leap']) < .01, got
     # The same wolf told again every sixth picture goes on with the same stumble.
     assert max(abs(a[0] - b[0]) for a, b in zip(got["leap"], got["told"])) < .02, got
     # Up again at the end of the rest it already had.

@@ -2039,7 +2039,7 @@ window.THREE_LIB.then(T => {
         new T.Vector3(0,-1.6,0).applyMatrix4(l.matrix).distanceTo(
           new T.Vector3(l.userData.rest.x,0,-1))]),
       hooves:u.legs.map(l=>(l.userData.knee||l).localToWorld(new T.Vector3(0,l.userData.knee?-.8:-1.6,0)).y),
-      x:position.x,rise:u.body.position.y,head:u.neck?.rotation.x,
+      x:position.x,rise:u.body.position.y,tip:[u.body.position.x,u.body.rotation.z],head:u.neck?.rotation.x,
       front:u.legs[0]?.rotation.x,rear:u.legs[2]?.rotation.x})),
     charge:charging.visible?charging.scale.z:0,
     friends:friends.map(o=>o.rotation.y),
