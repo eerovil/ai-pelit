@@ -35,6 +35,7 @@ Moved here unchanged from `AGENTS.md` (#558), which keeps a short form and links
     `AGENTDECK_HEAVY_SLOT_HELD=1 python3 -m pytest --collect-only -q <files>`. It
     takes seconds and finds a file that still imports a test module you renamed
     (`from test_hiihto_v18 import …`); two such runs went on for 8 and 12 minutes and had to be redone.
+  - `-k v57` also matches the file name and runs the whole file; write `-k test_v57`.
   - A check that takes seconds (`npm test`, the build, `check_immutable.py`, one short test file)
     runs directly, never through the queue, with `AGENTDECK_HEAVY_SLOT_HELD=1` in front of `npm test`
     (or its `podman run`) and of pytest, or the queue hook refuses it: 77 runs under 30 seconds
