@@ -59,20 +59,15 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
     (spots[r>.53?'fir':'pine']??=[]).push([x,z,width,r2*6,height]);
   }
 
-  // Use one coverage value per instance, independent of geometry, depth
-  // sorting and the number of overlapping layers of needles. All layers
-  // leave the same pixels open, even when two trees cover one hero.
+  // Suppress only the ordinary colour pass. Shadow casters stay intact.
   const foliage=solid.clone();
   foliage.onBeforeCompile=shader=>{
-    shader.vertexShader='varying float cover;\n'+shader.vertexShader.replace(
-      '#include <color_vertex>', 'vColor = vec4(color, 1.0); cover = instanceColor.r;');
-    shader.fragmentShader='varying float cover;\n'+shader.fragmentShader.replace(
-      '#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
-      if (cover < 1.0) {
-        vec2 p = floor(gl_FragCoord.xy);
-        float threshold = fract(52.982 * fract(dot(p,vec2(.06711,.005837))));
-        if (threshold >= cover) discard;
-      }`);
+    // Clip replaced instances before rasterisation so opaque trees keep
+    // early depth rejection on mobile GPUs. The shadow shader is unchanged.
+    shader.vertexShader=shader.vertexShader.replace(
+      '#include <color_vertex>', 'vColor = vec4(color, 1.0);').replace(
+      '#include <project_vertex>', `#include <project_vertex>
+      if (instanceColor.r < 1.0) gl_Position = vec4(2.,2.,2.,1.);`);
   };
   function canopy(mesh,part) {
     mesh.userData.crowns=part;
@@ -138,95 +133,170 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
       o.visible=view.intersectsBox(o.boundingBox);
     }
   }
-  const v=new T.Vector3();
-  // Compare projected trunk-to-tip segments with the actors and the
-  // full footprint of an attack, including the first frame of wind-up.
-  const boxes=[];
-  let faded=0;
-  function clearView(g,chunks,cam,h,dt) {
-    faded=0;
-    boxes.length=0;
-    let target=null, minZ=Infinity,minX=Infinity,maxX=-Infinity;
-    function protect(x,z,r,height) {
-      v.set(x,0,z).project(cam);
-      const left=v.x,bottom=v.y;
-      v.set(x,height,z).project(cam);
-      const top=v.y,right=v.x;
-      v.set(x+r,height,z).project(cam);
-      const pad=Math.abs(v.x-right);
-      const vertical=pad*cam.aspect;
-      const l=Math.min(left,right)-pad, rightEdge=Math.max(left,right)+pad;
-      if(l>1 || rightEdge< -1 || bottom-vertical>1 || top+vertical< -1) return;
-      minZ=Math.min(minZ,z-r);
-      minX=Math.min(minX,l);
-      maxX=Math.max(maxX,rightEdge);
-      boxes.push(l,rightEdge,bottom-vertical,top+vertical,z-r);
-    }
-    protect(h.x,h.z,.62,2.25);
-    for(const o of g.others||[]) protect(o.x,o.z,.62,2.25);
-    for(const f of g.foes) {
-      if(f.hp<=0 || Math.abs(f.z-h.z)>25) continue;
-      if(Math.hypot(f.x-h.x,f.z-h.z)<(KIND[f.kind].boss?20:14))
-        protect(f.x,f.z,KIND[f.kind].r+.25,2.25);
-      if(f.kind==='hirvi' && f.st==='stun') target=f.lane?.tree;
-      if(f.kind==='hirvi' && (f.st==='wind' || f.st==='act' && f.move==='charge' && f.t>0)) {
-        if(f.move==='stomp') protect(f.x,f.z,STOMP+.5,.1);
-        else {
-          // The ring and the crash must point to a solid obstacle, even
-          // when the warning itself or the hero overlaps the tree.
-          const lane=elkPath(g,f);
-          target=lane.tree;
-          const length=f.st==='wind'?lane.length:Math.min(lane.length,14*f.t);
-          for(let d=0;d<=Math.ceil(length);d++) protect(f.x+d*f.dx,f.z+d*f.dz,2,.1);
+  // Probe from the eye to the displayed subjects. Only a hit on a real
+  // triangle between those two points can open the forest.
+  const probe=new T.Mesh(GEO.spruce,solid), ray=new T.Raycaster(), hits=[];
+  const point=new T.Vector3(), screen=new T.Vector3(), samples=[];
+  const pairs=[], active=[];
+  // The entire eye-to-subject fan bounds the possible blockers. Reject
+  // trees outside it before testing any of the many charge-lane rays.
+  const fan=new T.Box3();
+  let faded=0, used=0;
+  function sample(cam,x,y,z,transform) {
+    point.set(x,y,z);
+    if(transform) point.applyMatrix4(transform);
+    screen.copy(point).project(cam);
+    if(Math.abs(screen.x)>1 || Math.abs(screen.y)>1) return;
+    fan.expandByPoint(point);
+    const s=samples[used++]??={dir:new T.Vector3()};
+    s.dir.copy(point).sub(cam.position);
+    s.far=s.dir.length();
+    s.dir.normalize();
+  }
+  function actor(cam,o,r,height) {
+    if(!o.visible) return;
+    const {x,y,z}=o.position;
+    for(const level of [.04,.22,.5,.75,.9])
+      for(const side of [0,-.7,.7])
+        sample(cam,x+side*r,y+level*height,z);
+  }
+  function warning(cam,o) {
+    if(!o.visible) return;
+    const circle=o.geometry.type==='CircleGeometry';
+    if(circle) {
+      const {radius,thetaStart,thetaLength}=o.geometry.parameters;
+      const steps=Math.ceil(radius*o.scale.x/.45);
+      for(let j=1;j<=steps;j++) {
+        const n=Math.ceil(thetaLength*j),r=radius*j/steps;
+        for(let i=0;i<n;i++) {
+          const a=thetaStart+thetaLength*(i+.5)/n;
+          sample(cam,r*Math.cos(a),0,-r*Math.sin(a),o.matrixWorld);
         }
       }
-      if(f.st!=='wind') continue;
-      if(f.kind==='kanto') protect(f.x,f.z,SLAM+.5,.1);
-      if(f.kind==='susi') for(let i=0;i<=4;i++) protect(f.x+i*f.dx,f.z+i*f.dz,1,.1);
-    }
-    for(const {place} of chunks.values()) for(const o of place.children) {
-      const part=o.userData.crowns;
-      if(!part || !o.visible) continue;
-      const data=o.instanceColor.array;
-      const tipHeight=o.geometry===GEO.spruce?5.44:4.38;
-      for(let i=0;i<part.length;i++) {
-        const [x,z,width,,height]=part[i];
-        // A tree behind every protected footprint cannot obstruct the view.
-        if(z+width<minZ && data[i*3]===1) continue;
-        if((target && x===target.x && z===target.z) || Math.abs(x-h.x)>32 || Math.abs(z-h.z)>24) {
-          if(data[i*3]!==1) { data[i*3]=1; o.instanceColor.needsUpdate=true; }
-          continue;
-        }
-        v.set(x,0,z).project(cam);
-        const base=v.y,bx=v.x;
-        v.set(x,tipHeight*height,z).project(cam);
-        const top=v.y,tx=v.x;
-        v.set(x+1.12*width,tipHeight*height,z).project(cam);
-        const pad=Math.abs(v.x-tx);
-        let amount=1;
-        const tip=top+pad*cam.aspect*.22;
-        const left=Math.min(tx,bx), right=Math.max(tx,bx), foot=base-pad*cam.aspect;
-        // Test the whole lane once before checking its individual segments.
-        const count=right+pad<minX || left-pad>maxX ? 0 : boxes.length;
-        for(let j=0;j<count && amount>0;j+=5) {
-          const t=boxes[j+2];
-          if(z+width<boxes[j+4] || boxes[j+3]<foot || t>tip) continue;
-          const gap=Math.max(boxes[j]-right,left-boxes[j+1]);
-          if(gap>=pad) continue;
-          // Fade in the margin before the silhouette reaches the actor.
-          const across=gap/pad, above=(t-top)/(pad*cam.aspect);
-          amount=Math.min(amount,ease((Math.max(across,above+.78)-.72)/.28));
-        }
-        if(amount<1) faded++;
-        // Do not delay a new warning. Ease back when its footprint vanishes.
-        const coverage=Math.fround(Math.min(.12+.88*amount,data[i*3]+dt*4));
-        if(data[i*3]!==coverage) { data[i*3]=coverage; o.instanceColor.needsUpdate=true; }
-      }
+    } else {
+      const rows=Math.ceil(o.scale.z/.4);
+      for(let j=0;j<=rows;j++) for(let i=-2;i<=2;i++)
+        sample(cam,i*.24,0,j/(rows||1),o.matrixWorld);
     }
   }
-  function frame(g,cam,h,chunks,dt) {
-    clearView(g,chunks,cam,h,dt);
+  function blocks(cam,o,i,warningCount) {
+    o.getMatrixAt(i,probe.matrixWorld);
+    probe.matrixWorld.premultiply(o.matrixWorld);
+    probe.geometry=o.geometry;
+    if(!probe.geometry.boundingBox) probe.geometry.computeBoundingBox();
+    bounds.copy(probe.geometry.boundingBox).applyMatrix4(probe.matrixWorld);
+    if(!bounds.intersectsBox(fan)) return 0;
+    let count=0;
+    for(let j=0;j<used;j++) {
+      const s=samples[j];
+      ray.set(cam.position,s.dir);
+      ray.far=s.far;
+      if(!ray.ray.intersectBox(bounds,point) || point.distanceTo(cam.position)>=s.far) continue;
+      hits.length=0;
+      probe.raycast(ray,hits);
+      if(!hits.length) continue;
+      if(j<warningCount) return 4; // Open immediately for visible attack paint.
+      if(++count===3) break;
+    }
+    return count;
+  }
+  const bounds=new T.Box3();
+  // Each pair writes just the front depth, then colours that surface once.
+  // Render after the translucent warnings, in stable far-to-near order.
+  function replacement(i) {
+    const depth=solid.clone(), colour=solid.clone();
+    // Like foliage, bypass the optional graphics grade at tiers 0–2.
+    depth.onBeforeCompile=colour.onBeforeCompile=()=>{};
+    depth.colorWrite=false;
+    colour.depthFunc=T.EqualDepth;
+    colour.depthWrite=false;
+    return [depth,colour].map((mat,j)=>{
+      mat.transparent=true;
+      const mesh=new T.Mesh(GEO.spruce,mat);
+      mesh.matrixAutoUpdate=mesh.frustumCulled=false;
+      mesh.receiveShadow=true;
+      mesh.renderOrder=1000+2*i+j;
+      scene.add(mesh);
+      return mesh;
+    });
+  }
+  function frame(g,cam,h,chunks,dt,hero,friends,beasts,paint,reset) {
     snowLight(g,h);
+    used=faded=0;
+    fan.makeEmpty().expandByPoint(cam.position);
+    active.length=0;
+    for(const pair of pairs) for(const mesh of pair) mesh.visible=false;
+    for(const o of paint) warning(cam,o);
+    const warningCount=used;
+    actor(cam,hero,.42,2.1);
+    for(const friend of friends) actor(cam,friend,.42,2.1);
+    let target;
+    for(const f of g.foes) {
+      if(f.hp<=0) continue;
+      const b=beasts.get(f.life??[f.kind,f.x0,f.z0].join());
+      const k=KIND[f.kind];
+      if(b?.visible && Math.hypot(b.position.x-h.x,b.position.z-h.z)<(k.boss?20:14))
+        actor(cam,b,k.r,k.boss?3.2:1.55);
+      if(f.kind!=='hirvi') continue;
+      if(f.st==='stun') target=f.lane?.tree;
+      else if(f.move==='charge' && (f.st==='wind'||f.st==='act') && f.t>0)
+        target=elkPath(g,f).tree;
+    }
+    if(mode==='talk' && talkTo==='kivi') for(const {runeStone} of chunks.values())
+      runeStone?.traverseVisible(o=>{
+        for(const y of [-.45,0,.45]) for(const x of [-.45,0,.45])
+          sample(cam,x,y,.5,o.matrixWorld);
+      });
+    for(const {place} of chunks.values()) for(const o of place.children) {
+      const part=o.userData.crowns;
+      if(!part) continue;
+      const data=o.instanceColor.array;
+      const recovery=o.userData.recovery??=new Map();
+      if(reset) recovery.clear();
+      for(let i=0;i<part.length;i++) {
+        const [x,z]=part[i];
+        const marked=target && x===target.x && z===target.z;
+        let opacity=1;
+        if(!marked && o.visible && Math.abs(x-h.x)<32 && Math.abs(z-h.z)<24) {
+          const n=blocks(cam,o,i,warningCount);
+          if(n) {
+            faded++;
+            // Start from the last displayed value, even halfway through recovery.
+            const from=reset?1:data[i*3], goal=[1,.32,.18,.1,.1][n];
+            opacity=n===4?goal:from+(goal-from)*(1-Math.exp(-14*dt));
+            // Bridge the gap between a disappearing lane and its charging wolf.
+            recovery.set(i,{opacity,time:0,hold:n===4 ? .1 : 0});
+          }
+        }
+        if(marked) recovery.delete(i);
+        const prev=recovery.get(i);
+        if(prev && opacity===1) {
+          prev.time+=dt;
+          if(prev.time>=.2-1e-8) recovery.delete(i);
+          else {
+            const t=Math.max(0,prev.time-prev.hold)/(.2-prev.hold);
+            opacity=prev.opacity+(1-prev.opacity)*ease(t);
+          }
+        }
+        opacity=Math.fround(opacity);
+        if(opacity<1 && o.visible) active.push({o,i,x,z,opacity});
+        if(data[i*3]!==opacity) {
+          data[i*3]=opacity;
+          o.instanceColor.needsUpdate=true;
+        }
+      }
+    }
+    active.sort((a,b)=>a.z-b.z || a.x-b.x);
+    active.forEach(({o,i,opacity},j)=>{
+      for(const mesh of pairs[j]??=replacement(j)) {
+        mesh.geometry=o.geometry;
+        mesh.visible=true;
+        mesh.material.opacity=opacity;
+        o.getMatrixAt(i,mesh.matrix);
+        mesh.matrix.premultiply(o.matrixWorld);
+        mesh.updateMatrixWorld(true);
+      }
+    });
   }
 
   let shake=null, pending, shifted;
@@ -325,20 +395,44 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
       leg.rotation.z+=((i%2?.28:-.46)-leg.rotation.z)*drop;
     });
   }
+  // Anchor groups to the actual standing scenery. Only read chapter one's
+  // permanent map, so streamed chapters and chunk arrival order cannot move them.
+  function edges(spots) {
+    for(const kind of ['spruce','fir','pine','o']) for(const [x,z] of spots[kind]||[]) {
+      const cx=Math.floor(x/CELL),cz=Math.floor(z/CELL);
+      const zone=Land.region(cx,cz);
+      if(zone!=='metsa' && zone!=='korpi') continue;
+      const r=hash(cx,cz);
+      for(const [dx,dz] of [[0,1],[1,0],[-1,0],[0,-1]]) {
+        const a=cx+dx,b=cz+dz;
+        if(Land.region(a,b)!==zone || Land.tile(a,b)!=='.' || Land.ribbon(a,b)) continue;
+        // Leave the entire approach to an encounter or rune empty.
+        let clear=!Land.sites.some(s=>Math.hypot(s.x-a,s.z-b)<2.5);
+        for(let i=a-2;clear && i<=a+2;i++) for(let j=b-2;j<=b+2;j++) {
+          if(Land.region(i,j)!==zone) continue;
+          if('RwsBkF'.includes(Land.tile(i,j))) clear=false;
+        }
+        if(!clear) continue;
+        const u=mid(cx)+dx*1.72,v=mid(cz)+dz*1.72;
+        if(!ElkTrail.bare(u,v,.85)) continue;
+        const name=kind==='o'?'sedge':'rose';
+        for(const d of [-.48,0,.48])
+          (spots[name]??=[]).push([u-dz*d+dx*(d===0?.34:0),v+dx*d+dz*(d===0?.34:0),.6+.18*r,r*6+d]);
+        break;
+      }
+    }
+  }
   function decorate(spots,id,block,x0,z0,nx,nz) {
-    // Small things on open ground, only to look at: grass through the snow, stones, twigs, lumps of snow.
+    if(block) edges(spots);
     for (let cz = z0; cz < z0+nz; cz++) for (let cx = x0; cx < x0+nx; cx++) {
       const l = letterAt(id, cx, cz); if (!'.wskB,'.includes(l)) continue;
       if(block && (Land.region(cx,cz)==='3:maki' || Land.chapter(Land.region(cx,cz))>=4)) continue;
       const zone=block?Land.region(cx,cz):id;
       if(zone==='metsa' || zone==='korpi') {
-        const r=hash(cx,cz), a=hash(cz,cx+3);
+        const r=hash(cx,cz);
         if(l===',' && r>.39) {
           const along=letterAt(id,cx,cz-1)===',' || letterAt(id,cx,cz+1)===',';
           (spots.prints??=[]).push([mid(cx),mid(cz),.85,(along?0:Math.PI/2)+.32*(r-.5)]);
-        } else if(l==='.' && r>.34) {
-          const k=r>.82?'bank':r>.72?'twig':r>.54?'rose':'straw';
-          (spots[k]??=[]).push([mid(cx)+(a-.5)*1.5,mid(cz)+Math.sin(cx+cz)*.6,.65+a*.47,r*6]);
         }
         continue;
       }

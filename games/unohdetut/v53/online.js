@@ -117,7 +117,7 @@ const WorldLink = (() => {
     ws.onmessage=async e=>{
       if (ws!==socket) return;
       arm(ws);
-      const state=JSON.parse(e.data);
+      const received=performance.now(), state=JSON.parse(e.data);
       if(state.version===27) {
         if(game.chapter>=6 && state.through!==Chapters.atlas.size || game.chapter===5 && game.q===3 && !state.through || game.chapter>=4 && !state.sampo) { ws.close(4002); return; }
         updatingUntil=0;
@@ -125,6 +125,7 @@ const WorldLink = (() => {
         return;
       }
       if(!displayable(state)) {
+        FightView.cancel();
         ElkTrail.reset(); soundscape.reset(); clearCombat(); latest=null; ready=false; letGo();
         notice('Pelitiedot puuttuvat. Odotetaan maailmaa…');
         return;
@@ -158,7 +159,7 @@ const WorldLink = (() => {
       latest=null;
       ready=true; attempts=0; slow=state.slow;
       notice('');
-      receive(state,arrival);
+      receive(state,arrival,received);
     };
   }
   let opening;
@@ -220,6 +221,7 @@ const WorldLink = (() => {
   }
   let frames=[], localShots=[], pendingAt=null, correction=null, synced=false;
   function resetPrediction() {
+    FightView.cancel();
     ElkTrail.reset();
     stamps.clear(); sentAt.clear();
     cues.clear(); confirmed.clear();
@@ -378,7 +380,11 @@ const WorldLink = (() => {
     if(history.size>256) history.delete(history.values().next().value);
     return true;
   }
-  function receive(s,arrival) {
+  let unsettled=true;
+  function receive(s,arrival,received=performance.now()) {
+    unsettled=document.hidden || s.waitingHit || s.waitingRoll || s.waitingSpell;
+    if(unsettled || received-game.stunReceived>350) FightView.cancel();
+    game.stunReceived=received;
     const change=game.area!==s.area || (s.generation??0)!==generation;
     if(game.area!==s.area || game.generation!==s.generation) clearCombat();
     s.fx=s.fx.filter(([kind,,,,life,impact])=>{
@@ -406,6 +412,9 @@ const WorldLink = (() => {
     game.lights=s.lights||[];
     Object.assign(game,{rest,rev,area:s.area,down:s.down,foes:s.foes,shots:s.shots,drops:s.drops,fx:s.fx,others:s.others});
     game.foes=s.foes.filter(f=>KIND[f.kind]);
+    const elk=game.foes.find(f=>f.kind==='hirvi' && f.st==='stun');
+    if(!elk || change || s.down || !aim.some(f=>f.life===elk.life && f.st==='stun' && f.t>=elk.t))
+      FightView.cancel();
     aim=game.foes.map(f=>({...f}));
     const reset=change || s.down || s.fx.some(f=>f[0]==='wake');
     if (reset) game.fx=game.fx.filter(([k,,,id])=>!['dodge','swing','cast'].includes(k) || !cues.has(id));
@@ -503,6 +512,8 @@ const WorldLink = (() => {
     if (keep()) connect();
   }
   function releaseControls() {
+    unsettled=true;
+    FightView.cancel();
     letGo();
     pending={}; pendingAt=null;
     if (ready) {
@@ -539,5 +550,40 @@ const WorldLink = (() => {
       !localShots.some(s=>!s.type) && !game.shots.some(s=>s.mine && !s.type && s.cue!==undefined) &&
       aimedAtBrush(predictionView([]),game.heroes[0]);
   }
-  return {start,tick,draw,receive,choose,stop,brush,talking:()=>send({}),finish:id=>{if(ready) { pending.finish=id; send({}); }},get waiting(){return waiting;},get ready(){return ready;}};
+  // Tracks move the drawn animals. Aim still uses the ordered server positions.
+  function elkHit(boss) {
+    const h=game.heroes[0], age=(performance.now()-game.stunReceived)/1000;
+    if(unsettled || !$('network').hidden || !synced || waiting || mode!=='play' || !(age>=0 && age<.35) ||
+       boss.life==null || game.down || h.hp<=0 || h.dodge || h.draw || h.wordT ||
+       held!==null || strikes.length || taps.cast || taps.dodge || pendingAt!=null ||
+       sentAt.size || !primaryReady(game,h)) return false;
+    const spot=spotNear(game,h);
+    if(spot && canTalk(spot)) return false;
+    const g=predictionView([]), b=h.path, kind=Saga.kind(b);
+    const f=primaryTarget(g,h,kind,b);
+    if(!f || f.life!==boss.life || f.st!=='stun' || !f.awake || f.hp<=0) return false;
+    const time=f.t-age-(slow?.25:.1);
+    const a=Math.atan2(f.x-h.x,f.z-h.z), origin={x:h.x,z:h.z,a};
+    const mx=previousInput.mx||0,mz=previousInput.mz||0;
+    const step=HERO.speed*.35/60/Math.max(1,Math.hypot(mx,mz));
+    // Check release origins from a tap through a held draw. Bound the work
+    // to the current stun and stop at the first blocker or direct contact.
+    function direct(delay) {
+      const v=primarySpeed(kind), range=primaryRange(kind,b.skills[4]);
+      for(let d=Math.min(v/60,range);;d=Math.min(range,d+v/60)) {
+        const s={x:origin.x+Math.sin(a)*d,z:origin.z+Math.cos(a)*d};
+        if(delay+d/v>=time || solidAt(g,s.x,s.z)) return false;
+        const target=shotContact(g,g,s);
+        if(target || d===range) return target===f;
+      }
+    }
+    const bow=kind===2, moving=!!(mx || mz);
+    for(let i=0;i<=(bow?16:6);i++) {
+      if(i && moving) walk(g,origin,mx*step,mz*step,HERO.r);
+      if(bow && (moving || !i) && !direct(moving?i/60:.27)) return false;
+      if(!bow && i>=5 && !(kind===3?direct(.1):time>.1 && meleeContact(origin,f,b.skills[1],false))) return false;
+    }
+    return true;
+  }
+  return {elkHit,start,tick,draw,receive,choose,stop,brush,talking:()=>send({}),finish:id=>{if(ready) { pending.finish=id; send({}); }},get waiting(){return waiting;},get ready(){return ready;}};
 })();

@@ -10,7 +10,7 @@ import pytest
 from conftest import ROOT, turn
 
 pytestmark = pytest.mark.alone
-URL = "games/unohdetut/v50/"
+URL = "games/unohdetut/v53/"
 KEY = "ai-pelit:unohdetut:"
 FINGER = """([t, id, x, y]) => document.getElementById('c').dispatchEvent(new PointerEvent(t,
   { pointerId: id, clientX: x, clientY: y, bubbles: true, pointerType: 'touch' }))"""
@@ -601,6 +601,7 @@ def test_v3_choices_by_thumb(site, context):
         p.click("#go")
         assert "Taidot" not in p.evaluate("() => {game.fx.push(['level',0,0,3]); happened(); return msg}")
         p.tap("#points", timeout=2500)
+        p.get_by_role('button',name='Kaikki taidot').tap(timeout=3000)
         for action in ["stat1", "stat0", "skill0", "skill6", "job:0:0:0", "job:1:0:0"]:
             if action.startswith("job:"):
                 p.evaluate("""i=>{
@@ -669,7 +670,7 @@ def test_v3_one_choice_waits_for_its_own_reply(site, context):
       };
       window.reply=(result,role=0)=>{
         const hero=structuredClone(game.heroes[0]);
-        hero.path.basic=role;
+        hero.path.basic=role; hero.path.danger=false;
         ws.onmessage({data:JSON.stringify({result,area:game.area,hero,
           save:{...pack(game),rev:(game.rev||0)+1},down:0,foes:[],shots:[],drops:[],others:[],fx:[],t:1})});
       };
@@ -679,6 +680,7 @@ def test_v3_one_choice_waits_for_its_own_reply(site, context):
     assert p.evaluate('sent[0].v===27 && !sent[0].save.path')
     p.evaluate('reply()')
     p.tap('#points')
+    p.get_by_role('button',name='Kaikki taidot').tap(timeout=3000)
     p.tap('[data-act="stat0"]')
     p.evaluate("reply(); WorldLink.choose('stat1')")
     assert p.evaluate('sent.filter(m=>m.action).map(m=>[m.action,m.rev])') == [['stat0', 1]]
@@ -790,12 +792,13 @@ def test_b1_b2_equipment(site, context, width, height):
       WorldLink.receive(structuredClone(sim.snapshot(player)));
       WorldLink.choose('use0');
     }""")
-    # Existing unread gear belongs in the bag on a fresh page. During the
-    # drop itself the badge now goes straight to the rare sword's detail.
+    # Rejoin opens the newest unread ordinary find. Back shows all slots.
     p.reload()
     p.tap("#go")
     assert not p.is_visible("#treasure")
     p.tap("#bag",timeout=3000)
+    assert 'Kantokoru' in p.inner_text('.detail')
+    p.tap('#resume')
     assert p.locator(".slots button").count()==3
     assert "Uusi" in p.inner_text('[data-act="item1"]')
     assert "Harvinainen" in p.inner_text('[data-act="item1"]')
@@ -1544,10 +1547,13 @@ def test_ui02_gains_wait_for_safety(page):
       game.heroes[0].hurt=.4; Satchel.refresh()
     }""")
     assert not page.is_visible('#gain')
+    assert page.text_content('#points b')=='2'
+    page.evaluate('game.heroes[0].hurt=0; Satchel.refresh(2,true)')
     assert page.inner_text('#points')=='2'
-    page.evaluate('game.heroes[0].hurt=0; Satchel.refresh()')
     assert '+15' in page.inner_text('#gain') and '+4' in page.inner_text('#gain')
     page.tap('#gain')
+    page.wait_for_function('document.querySelector("#picks button")')
+    page.tap('#picks button:nth-last-child(2)')
     page.tap('[data-act=stat0]')
     page.tap('[data-act=skill6]')
     page.tap('[data-act=learn]')
@@ -1572,6 +1578,8 @@ def test_ui06_phone_panels(site,context,w,h):
     chip.tap()
     for k in ['points','bag','tasks','camp','atlas']:
         p.tap('#'+k,timeout=3000)
+        if k=='points':
+            p.get_by_role('button',name='Kaikki taidot').tap(timeout=3000)
         assert chip.is_hidden(), k
         assert p.evaluate("""() => [...journal.querySelectorAll('button')].every(b=>
           b.offsetWidth>=44 && b.offsetHeight>=44) && journal.scrollWidth<=journal.clientWidth"""),k
@@ -1630,7 +1638,10 @@ def test_ui04_delayed_inspection_and_changed_item(site, context):
       loot('halla');loot('susi'); advance();
       const sent=[], send=ws.send.bind(ws);
       ws.send=txt=>{const m=JSON.parse(txt);if(m.action)sent.push(m.action);send(txt)};
-      $('bag').click(); act('item0').click();
+      $('bag').click();
+      if(!act('use1')) throw Error('Expected the newest cloak');
+      $('resume').click(); advance();
+      act('item0').click();
       if ($('ai-pelit-back').getClientRects().length) throw Error('Pelit in item details');
       const locked=act('use0').disabled;
       act('use0').click(); advance();
@@ -1645,18 +1656,26 @@ def test_ui04_delayed_inspection_and_changed_item(site, context):
       advance(); old.click();
       return [locked,sent,equipped,!!act('item1'),!!act('use1')];
     }""")
-    assert got == [True, ['seen0','use0','seen1'], 0, True, False]
+    assert got == [True, ['seen1','seen0','use0'], 0, True, False]
     assert not p.errors
 
 
 def test_ui04_snapshots_without_result_do_not_extend_action_deadline(site, context):
-    p = open_game(site, context, save(), simulate=False)
+    p = open_game(site, context, save(rest=dict(area="kyla",x=11.25,z=28.75)), simulate=False)
     delayed_world(p, 0)
     p.tap('#go')
     p.wait_for_function('!!window.player')
     p.evaluate("""()=>{
       for(let i=0;i<15;i++) network();
+      $('points').click();
+      if(!$('journal').hidden || $('picks').childElementCount) throw Error('Choice before terrain');
+      WorldLink.tick({},1/60);
+      for(let i=0;i<15;i++) network();
       Satchel.refresh();
+    }""")
+    p.tap('#points')
+    p.get_by_role('button',name='Kaikki taidot').tap(timeout=3000)
+    p.evaluate("""()=>{
       const receive=ws.onmessage;
       ws.onmessage=e=>{
         const state=JSON.parse(e.data);
@@ -1664,7 +1683,6 @@ def test_ui04_snapshots_without_result_do_not_extend_action_deadline(site, conte
         receive({data:JSON.stringify(state)});
       };
       window.old=ws;
-      $('points').click();
       document.querySelector('[data-act=stat0]').click();
       for(let i=0;i<735;i++) network();
       sim.leave(player.key);
@@ -2308,6 +2326,8 @@ def test_loot_equip_and_forge(site, context, tmp_path, width, height):
       WorldLink.receive(structuredClone(sim.snapshot(player)));
     }""")
     p.tap('#bag')
+    assert 'Kantokoru' in p.inner_text('.detail')
+    p.tap('#resume')
     p.wait_for_selector('[data-act=forge2]',timeout=3000)
     p.screenshot(path=tmp_path/f"forge{width}.png")
     p.tap('[data-act=forge2]')
@@ -3275,7 +3295,7 @@ def test_elk_lesson_and_late_credit(site, context):
       G3D.draw(game,.016,performance.now());
       const labels=[],rings=[],fill=cx.fillText,stroke=cx.stroke;
       cx.fillText=function(s,...args){labels.push(s);return fill.call(this,s,...args)};
-      cx.stroke=function(...args){rings.push(this.strokeStyle);return stroke.apply(this,args)};
+      cx.stroke=function(...args){if(this.strokeStyle!=='#ffda55' || this.lineWidth===4) rings.push(this.strokeStyle);return stroke.apply(this,args)};
       const scene=()=>{
         labels.length=rings.length=0;
         hud(.016);
@@ -3308,7 +3328,7 @@ def test_elk_lesson_and_late_credit(site, context):
       } finally {cx.fillText=fill;cx.stroke=stroke}
     }""")
     assert "Väistä sivuun!" in result["wind"][0] and "#76efff" in result["wind"][1]
-    assert "Lyö nyt!" in result["stun"][0] and "#ffda55" in result["stun"][1]
+    assert "Hirvi" in result["stun"][0] and "Lyö nyt!" not in result["stun"][0] and "#ffda55" not in result["stun"][1]
     assert "Lyö nyt!" not in result["bark"][0] and "3" in result["bark"][0]
     assert "#bcf3ff" in result["bark"][1]
     assert "#76efff" in result["wolf"][1]
@@ -3780,6 +3800,8 @@ def test_first_growth(site,context,width,height,skill):
     }""")
     assert not p.is_visible('#gain')
     p.evaluate('player.h.hurt=0;msgT=0;updateGrowth()')
+    assert '+15' in p.inner_text('#gain') and not p.is_visible('#picks button')
+    p.tap('#points')
     assert p.locator('#lesson button svg').count()==3
     p.evaluate("""()=>{
       sim.place(player.g.area).shots.push({mine:true,owner:'friend',cue:'1.1',type:2,
@@ -3801,20 +3823,22 @@ def test_first_growth(site,context,width,height,skill):
       send('pointerup',110);
       return walking && mode==='play'
     }''')
+    assert not p.is_visible('#lesson')
+    p.tap('#points')
     damage=p.evaluate('player.h.damage')
     p.tap(f'#lesson [data-pick="{skill}"]')
-    p.evaluate("window.growthTap=performance.now()")
     assert p.evaluate('player.h.path.skills')[skill]==1
     assert p.evaluate('player.h.damage')==damage+{0:3,6:2,9:0}[skill]
     p.evaluate("""()=>{
       sim.change(player,()=>Saga.add(player.h.path,{slot:1,power:2,chapter:1,rare:0}));
       updateGrowth()
     }""")
-    assert p.is_visible('#treasure') and 'Sudenviitta' in p.inner_text('#treasure')
-    assert p.evaluate(clear,'treasure')
+    assert not p.is_visible('#treasure')
+    p.tap('#bag')
+    assert 'Sudenviitta' in p.inner_text('#journal .detail')
     hp=p.evaluate('player.h.maxHp')
-    p.wait_for_function('performance.now() - window.growthTap > 300')
-    p.tap('#treasure button:first-of-type')
+    p.tap('[data-act=use0]')
+    p.tap('#resume')
     assert p.evaluate('player.h.maxHp')==hp+10
     assert p.evaluate('''i=>{
       const h=player.h;
@@ -3848,7 +3872,14 @@ def test_growth_queue_and_interruption(page):
     }""")
     assert not page.is_visible('#lesson') and not page.is_visible('#treasure')
     page.evaluate("game.heroes[0].path.danger=false; Satchel.refresh(.1)")
-    assert 'Taso 2' in page.inner_text('#gain') and not page.is_visible('#treasure')
+    assert 'Käytä' in page.inner_text('#treasure')
+    page.evaluate("game.shots=[{mine:true}];Satchel.refresh(.1)")
+    assert page.is_visible('#treasure')
+    page.evaluate("game.shots=[{mine:true,cue:'1.1'}];Satchel.refresh(.1)")
+    assert not page.is_visible('#treasure')
+    page.evaluate("game.shots=[];Satchel.refresh(.1)")
+    assert 'Taso 3 · Elämä +30 · Vahinko +8' in page.inner_text('#gain')
+    page.tap('#points')
     box=page.locator('#picks button').first.bounding_box()
     page.mouse.move(box['x']+16,box['y']+16)
     page.mouse.down()
@@ -3856,16 +3887,6 @@ def test_growth_queue_and_interruption(page):
     page.mouse.up()
     assert not any(page.evaluate('player.h.path.skills'))
     page.tap('#picks button:last-child')
-    page.evaluate('Satchel.refresh(.1)')
-    assert 'Käytä' in page.inner_text('#treasure')
-    page.locator('#treasure button').first.click()
-    assert not page.evaluate('!!player.h.path.trial')
-    page.evaluate("game.shots=[{mine:true}];Satchel.refresh(.1)")
-    assert page.is_visible('#treasure')
-    page.evaluate("game.shots=[{mine:true,cue:'1.1'}];Satchel.refresh(.1)")
-    assert not page.is_visible('#treasure')
-    page.evaluate("game.shots=[];Satchel.refresh(.1)")
-    assert 'Taso 3 · Elämä +15 · Vahinko +4' in page.inner_text('#gain')
     page.evaluate("Satchel.refresh(5); Satchel.refresh(.1)")
     assert not page.is_visible('#lesson') and not page.is_visible('#treasure')
     assert page.inner_text('#points b')=='4' and page.inner_text('#bag b')=='1'
@@ -3937,11 +3958,14 @@ def test_growth_first_item_replaced_during_press(page):
       };
       dropCoat(2)
     }""")
-    box=page.locator('#treasure button').first.bounding_box()
+    page.tap('#bag')
+    box=page.locator('[data-act=use0]').bounding_box()
     page.mouse.move(box['x']+16,box['y']+16)
     page.mouse.down()
     page.evaluate('dropCoat(3)')
     page.mouse.up()
+    assert not page.is_visible('#journal .detail')
+    page.tap('#resume')
     assert not page.is_visible('#treasure')
     assert page.evaluate('player.h.path.coat')==0
     assert page.inner_text('#bag b')=='1'
@@ -4022,7 +4046,7 @@ def test_marked_elk_tree_stays_solid(page):
     assert result['wind']==result['charge']==result['crash']==1
 
 
-def test_choice_returns_until_limit(page):
+def test_choice_never_reopens(page):
     start(page)
     page.evaluate("""()=>{
       window.HOLD=true;
@@ -4035,9 +4059,9 @@ def test_choice_returns_until_limit(page):
     page.evaluate("$('talk').hidden=true;mode='play';msgT=0")
     for attempt in range(4):
         page.evaluate("Satchel.refresh(.9)")
-        assert not page.is_visible('#lesson')
+        assert not page.is_visible('#picks button:first-child')
         page.evaluate("Satchel.refresh(.11)")
-        assert page.is_visible('#picks button:first-child') == (attempt<3)
+        assert not page.is_visible('#picks button:first-child')
         page.evaluate("game.down=1;Satchel.refresh(.1);game.down=0")
     assert page.inner_text('#points b')=='2'
 
@@ -4051,6 +4075,8 @@ def test_choice_defer_after_story(page):
     }""")
     assert page.is_visible('#card') and not page.is_visible('#lesson')
     page.evaluate("$('card').hidden=true;mode='play'; Satchel.refresh(1.1)")
+    assert not page.is_visible('#picks button:last-child')
+    page.tap('#points')
     assert page.is_visible('#picks button:last-child')
     page.tap('#picks button:last-child')
     page.evaluate('Satchel.interrupt();Satchel.refresh(2)')
@@ -4124,10 +4150,13 @@ def test_choice_recovers_after_rejected_pick_and_reconnect(page):
       window.sent=0;
       WorldLink.choose=action=>{sent++;Satchel.confirm(2,action,false)};
     }""")
+    page.tap('#points')
     page.tap('[data-pick="0"]')
     page.evaluate('Satchel.disconnect(); Satchel.refresh(2)')
     assert not page.is_visible('#lesson')
     page.evaluate("WorldLink.receive(structuredClone(sim.snapshot(player)));msgT=0;Satchel.refresh(1.1)")
+    assert not page.is_visible('#lesson')
+    page.tap('#points')
     assert page.is_visible('#lesson') and page.evaluate('sent')==1
     page.evaluate("""()=>{
       Satchel.disconnect();
@@ -4770,3 +4799,437 @@ def test_v50_camera_lanes_and_surviving_dart(page):
       game.shots=[{...s,mine:true}];
       if(draw().darts.length) throw Error('friendly fire');
     }""")
+
+
+def test_v51_clear_forest(page):
+    start(page)
+    page.evaluate("""()=>{
+      window.HOLD=true;
+      const make=AiPelitAsut3d.figure;
+      let scene;
+      AiPelitAsut3d.figure=(...args)=>scene=make(...args);
+      G3D.dress(null);
+      const h=game.heroes[0],x=mid(7),z=mid(-6);
+      Object.assign(game,{sword:true,open:true,q:6,others:[],foes:[]});
+      Object.assign(h,{x,z:z-2.5});
+      game.generation++;
+      const draw=dt=>G3D.draw(game,dt,performance.now());
+      draw(1/60);
+      while(scene.parent) scene=scene.parent;
+      let tree,index;
+      scene.traverseVisible(o=>o.userData.crowns?.forEach(([a,b],i)=>{
+        if(a===x && b===z) {tree=o;index=i;}
+      }));
+      const opacity=()=>tree.instanceColor.array[index*3];
+      const pair=scene.children.filter(o=>o.visible && o.geometry===tree.geometry &&
+        !o.isInstancedMesh && o.matrixWorld.elements[12]===x && o.matrixWorld.elements[14]===z);
+      if(pair.length!==2 || !pair.some(o=>o.material.transparent &&
+        !o.material.depthWrite && o.material.opacity===opacity()) ||
+        !pair.some(o=>o.material.depthWrite && !o.material.colorWrite)) throw Error('missing even blend');
+      // All three materials opt out of grafiikka-3's tier 0–2 colour grade.
+      for(const o of [tree,...pair]) {
+        if(o.material.customProgramCacheKey().startsWith('grafiikka-3:'))
+          throw Error('different lighting on replacement');
+      }
+      if(!(opacity()>.8 && opacity()<1)) throw Error('snapped on opening');
+      for(let j=0;j<12;j++) draw(1/60);
+      const start=opacity();
+      if(start>.4) throw Error('still obscured');
+      h.x+=5; draw(.1);
+      if(!(opacity()>start && opacity()<1)) throw Error('did not ease');
+      const halfway=opacity();
+      h.x=x; draw(1/60);
+      if(!(opacity()<halfway && halfway-opacity()<.2)) throw Error('snapped on re-entry');
+      h.x+=5; draw(.1); draw(.1);
+      if(opacity()!==1 || pair.some(o=>o.visible && o.matrixWorld.elements[12]===x &&
+          o.matrixWorld.elements[14]===z)) throw Error('did not restore');
+    }""")
+
+
+def test_v51_lane_to_wolf(page):
+    page.set_viewport_size(dict(width=360,height=740))
+    start(page)
+    page.evaluate("""()=>{
+      window.HOLD=true;
+      const make=AiPelitAsut3d.figure;
+      let scene;
+      AiPelitAsut3d.figure=(...args)=>scene=make(...args);
+      G3D.dress(null);
+      const h=game.heroes[0],wolf=newFoe('susi',16.55,-7.67);
+      Object.assign(game,{sword:true,q:4,others:[],foes:[wolf]});
+      Object.assign(h,{x:21.44,z:-9.53});
+      Object.assign(wolf,{x0:13.75,z0:-8.75,awake:true,st:'wind',t:.1,t0:.5,dx:.87025,dz:.49261});
+      game.generation++;
+      const draw=()=>G3D.draw(game,1/30,performance.now());
+      draw();
+      while(scene.parent) scene=scene.parent;
+      let opacity;
+      scene.traverseVisible(o=>o.userData.crowns?.forEach(([x,z],i)=>{
+        if(x===18.75 && z===-3.75) opacity=()=>o.instanceColor.array[i*3];
+      }));
+      if(opacity()>.11) throw Error('lane hidden');
+      // Recreate the first charge with three clear draws, then cross the crown.
+      wolf.st='act'; wolf.t=.91+1/60;
+      for(const [x,hx,hz] of [[16.71,21.62,-9.85],[17.03,21.8,-10.16],[17.35,21.64,-10.22],
+                              [17.67,21.49,-10.28],[17.98,21.33,-10.33]]) {
+        h.x=hx; h.z=hz;
+        wolf.t-=1/30; wolf.x=x; wolf.z=-7.67+(x-16.55)*wolf.dz/wolf.dx;
+        draw();
+        if(opacity()>.2) throw Error('flashed at '+x+' opacity '+opacity());
+      }
+      if(!G3D.motion().winter.faded) throw Error('wolf did not cross');
+      game.foes=[];
+      for(let i=0;i<6;i++) draw();
+      if(opacity()!==1) throw Error('lingering fade');
+    }""")
+
+
+def test_v51_reading_protects_rune(page):
+    start(page)
+    page.evaluate("""()=>{
+      window.HOLD=true;
+      const a=SPOTS.find(s=>s.id==='kivi'),s=Land.point({...a,x:a.x*CELL,z:a.z*CELL});
+      Object.assign(game,{sword:true,fire:true,others:[],foes:[]});
+      Object.assign(game.heroes[0],{x:s.x-1,z:s.z-1.6});
+      game.generation++;
+      const draw=()=>{G3D.draw(game,.03,performance.now()); return G3D.motion().winter.faded};
+      talkTo='kivi'; mode='play';
+      const before=draw();
+      mode='talk';
+      if(draw()<=before) throw Error('no protection for dimmed rune');
+      mode='play';
+      if(draw()!==before) throw Error('still protecting rune after reading');
+    }""")
+
+
+def test_v51_pass_colours(page):
+    start(page)
+    result=page.evaluate("""()=>{
+      window.HOLD=true;
+      const make=AiPelitAsut3d.figure;
+      let scene;
+      AiPelitAsut3d.figure=(...args)=>scene=make(...args);
+      G3D.dress(null);
+      Object.assign(game.heroes[0],{x:mid(8),z:-83});
+      Object.assign(game,{open:true,foes:[],others:[]});
+      game.generation++;
+      G3D.draw(game,.03,performance.now());
+      while(scene.parent) scene=scene.parent;
+      const rows=[[],[]];
+      scene.traverse(o=>{
+        if(!o.userData.own || o.geometry?.type!=='PlaneGeometry') return;
+        const {position:p,color:c}=o.geometry.attributes;
+        for(let i=0;i<p.count;i++){
+          const x=p.getX(i),z=p.getZ(i);
+          if(x<12 || x>32) continue;
+          for(let j=0;j<2;j++) if(Math.abs(z+33*CELL+j*CELL/3)<.01)
+            rows[j].push(c.getX(i));
+        }
+      });
+      return rows.map(a=>a.reduce((s,n)=>s+n,0)/a.length);
+    }""")
+    assert abs(result[0]-result[1])<.08, result
+
+
+def test_v52_interrupted_gain(page):
+    start(page)
+    page.evaluate("""()=>{
+      window.HOLD=true;
+      player.h.lvl=2; Saga.derive(player.h);
+      WorldLink.receive(structuredClone(sim.snapshot(player)));
+      msgT=0; Satchel.refresh(.1,true);
+    }""")
+    gain = 'Taso 2 · Elämä +15 · Vahinko +4'
+    assert page.is_visible('#gain') and gain in page.inner_text('#gain')
+    page.evaluate('taps.hit=.2; Satchel.refresh(1/60,true)')
+    assert not page.is_visible('#lesson')
+    page.evaluate('taps.hit=0; Satchel.refresh(1/60,true)')
+    assert page.is_visible('#gain') and gain in page.inner_text('#gain')
+    assert not page.is_visible('#picks button')
+    page.evaluate('Satchel.refresh(4,true); Satchel.refresh(.1,true)')
+    assert not page.is_visible('#lesson')
+
+
+def test_v52_keep_walking(page):
+    start(page)
+    page.evaluate("""()=>{
+      window.HOLD=true;
+      player.h.lvl=3; Saga.derive(player.h);
+      WorldLink.receive(structuredClone(sim.snapshot(player)));
+      msgT=0; Satchel.refresh(.1,true);
+    }""")
+    assert 'Taso 3 · Elämä +30 · Vahinko +8' in page.inner_text('#gain')
+    assert not page.is_visible('#picks button')
+    page.evaluate('Satchel.refresh(4,true);Satchel.refresh(.1,true)')
+    assert page.inner_text('#hint')=='Valitse taito'
+    page.evaluate("taps.cast=2;Satchel.refresh(.1,true);$('points').click()")
+    assert page.is_visible('#hint') and not page.is_visible('#lesson')
+    page.evaluate('taps.cast=0')
+    page.evaluate('game.heroes[0].path.danger=true;Satchel.refresh(5,true)')
+    assert not page.is_visible('#hint')
+    page.evaluate('game.heroes[0].path.danger=false;Satchel.refresh(2,true);Satchel.refresh(.2,true)')
+    assert page.is_visible('#hint')
+    page.evaluate('Satchel.refresh(3,true);Satchel.refresh(.1,true)')
+    assert not page.is_visible('#hint')
+    page.tap('#points')
+    assert page.inner_text('#gain')=='Valitse taito · 2'
+    page.tap('#picks button:last-child')
+    page.evaluate('window.deferred=performance.now()')
+    page.tap('#points')
+    page.wait_for_function('performance.now()-window.deferred>300')
+    page.tap('[data-pick="0"]')
+    page.tap('#points')
+    assert 'Taidot · 1' in page.inner_text('#journal')
+    assert page.evaluate('player.h.path.stats')==[0,0,0]
+
+
+def test_v52_unread(page):
+    start(page)
+    page.evaluate("""()=>{
+      window.HOLD=true;
+      sim.change(player,()=>{
+        const b=player.h.path;
+        for(const slot of [1,2]) Saga.add(b,{slot,power:2,chapter:1,rare:0});
+        b.bag.reverse();
+        return true;
+      });
+      WorldLink.receive(structuredClone(sim.snapshot(player)));
+      msgT=0; Satchel.refresh(.1,true);
+    }""")
+    assert not page.is_visible('#treasure')
+    assert 'Kantokoru' in page.inner_text('#hint')
+    assert page.evaluate('player.h.path.worn')==[-1,-1,-1]
+    page.tap('#bag')
+    assert 'Kantokoru' in page.inner_text('#journal .detail')
+    page.tap('#resume')
+    assert not page.is_visible('#journal .detail')
+    page.tap('#resume')
+    page.tap('#bag')
+    assert 'Sudenviitta' in page.inner_text('#journal .detail')
+    assert page.evaluate('player.h.path.bag.every(x=>!x.new)')
+
+
+def test_v52_view(page):
+    start(page)
+    scales=page.evaluate("""()=>{
+      window.HOLD=true;
+      const h=game.heroes[0], wolf=newFoe('susi',h.x+8,h.z,1);
+      Object.assign(wolf,{awake:true,hp:20,x:h.x+8,z:h.z});
+      let t=performance.now();
+      function draw(dt,near=false) {
+        game.foes=near?[wolf]:[];
+        G3D.draw(game,dt,t+=dt*1000);
+        return G3D.motion().scale;
+      }
+      return [draw(.01),draw(.1,true),draw(.2),draw(3.8),draw(.1,true),draw(5.4),
+              draw(.05,true),draw(.25,true),draw(5),draw(.8)];
+    }""")
+    close=1/1.4
+    assert scales[0]==pytest.approx(close)
+    assert .84 < scales[1] < 1
+    assert scales[2:5]==[1]*3
+    assert close < scales[5] < scales[6] < 1
+    assert scales[7:9]==[1,1]
+    assert scales[9]==pytest.approx(close)
+
+
+def test_v52_camp_stop(page):
+    start(page)
+    page.evaluate("""()=>{
+      window.HOLD=true;
+      player.h.lvl=2; Saga.derive(player.h);
+      WorldLink.receive(structuredClone(sim.snapshot(player)));
+      const h=game.heroes[0];
+      game.foes=[]; game.shots=[]; msgT=0;
+      h.path.danger=false;
+      window.stopAtFire=()=>{
+        Object.assign(h,Land.point({area:'korpi',x:mid(9),z:mid(13)}));
+        if(!Saga.camp(game,h)) throw Error('missing camp');
+        Satchel.refresh(.1,true);
+      };
+      Satchel.refresh(.1,true); Satchel.refresh(4,true);
+      Satchel.refresh(3.1,true);
+      stick={x:20,y:90,x0:10,y0:90};
+      stopAtFire();
+      $('points').click();
+    }""")
+    assert page.evaluate("!!stick && mode==='play' && $('lesson').hidden && $('hint').hidden")
+    page.evaluate('stick=null; stopAtFire()')
+    assert page.is_visible('#hint') and page.inner_text('#hint')=='Valitse taito'
+    page.evaluate("""()=>{
+      Satchel.refresh(3.1,true);
+      stick={x:20,y:90,x0:10,y0:90};stopAtFire();
+      stick=null;stopAtFire()
+    }""")
+    assert not page.is_visible('#hint')
+    page.tap('#points')
+    page.evaluate("""()=>{
+      const b=buttons().find(x=>x.id==='hit');
+      for(const type of ['pointerdown','pointerup'])
+        c.dispatchEvent(new PointerEvent(type,{pointerId:5,clientX:b.x,clientY:b.y}));
+    }""")
+    assert not page.is_visible('#lesson')
+    assert not any(page.evaluate('player.h.path.skills'))
+
+
+def test_v53_stun_and_motion(page):
+    start(page)
+    page.evaluate("""()=>{
+      window.HOLD=true;
+      const h=game.heroes[0],x=mid(8),z=mid(-65);
+      const elk=Object.assign(newFoe('hirvi',x,z,1),{life:51,awake:true,st:'stun',t:2.4,t0:1});
+      const wolf=Object.assign(newFoe('susi',x+.5,z-2,1),{life:52,awake:true,st:'wind',t:.2,t0:.9});
+      const s=structuredClone(sim.snapshot(player));
+      Object.assign(s.hero,{x,z:z-2,swing:0,dodge:0});
+      s.save.sword=true; s.save.open=true; s.save.story.step=Q.HIRVI;
+      const send=foes=>WorldLink.receive(structuredClone({...s,foes,age:undefined}));
+      send([elk,wolf]);
+      const draw=()=>G3D.draw(game,1/60,performance.now());
+      for(let i=0;i<40;i++) draw();
+      const animal=()=>G3D.motion().animals.find(a=>a.x===x);
+      if(!(animal().knee>.5)) throw Error('straight knee on crash');
+      if(!animal().hind.every(([gap,error])=>gap<.01 && error<.01))
+        throw Error('detached hip or sliding hoof '+animal().hind);
+      if(WorldLink.elkHit(game.foes[0])) throw Error('wolf wins aim');
+      game.foes[1].x+=20;
+      if(WorldLink.elkHit(game.foes[0])) throw Error('delayed wolf');
+      send([elk]);
+      if(!WorldLink.elkHit(game.foes[0])) throw Error('reachable elk');
+      const labels=[],fill=cx.fillText;
+      cx.fillText=function(s,...args){labels.push(s);return fill.call(this,s,...args)};
+      const prompt=()=>{labels.length=0;draw();hud(.016,true);return labels.includes('Lyö nyt!')};
+      try {
+        if(prompt() || !prompt()) throw Error('two frames '+labels);
+        send([{...elk,st:'rest'}]); send([elk]);
+        if(prompt()) throw Error('new stun');
+        game.stunReceived-=3000;
+        if(prompt()) throw Error('old stun');
+      } finally {cx.fillText=fill}
+      // A killing hit can arrive while the torso is still pitched forward.
+      send([elk]);
+      for(let i=0;i<30;i++) draw();
+      G3D.fx(['fell',x,z,'hirvi',elk.life]);
+      game.foes=[];
+      for(let i=0;i<60;i++) {
+        draw();
+        if(G3D.motion().animals[0].hind.some(([gap])=>gap>.01))
+          throw Error('detached leg during roll at '+i);
+      }
+      for(let i=0;i<15;i++) draw();
+      send([{...elk,life:53,st:'act',move:'charge',dx:0,dz:1}]);
+      for(let i=0;i<24;i++) {
+        draw();
+        if(animal().nose>2.001) throw Error('charge reach');
+      }
+      if(animal().knee>.1) throw Error('false crash');
+      const pose=(st,t,n)=>{
+        send([{...wolf,st,t}]);
+        for(let i=0;i<n;i++) draw();
+        return G3D.motion().animals[0];
+      };
+      const gather=pose('wind',.09,12);
+      if(gather.rear>-.6 || gather.rise>-.05) throw Error('no crouch');
+      if(pose('rest',.9,1).land) throw Error('cancelled leap');
+      pose('wind',.09,8);
+      const launch=pose('act',leapTime(wolf),6);
+      if(launch.front>-.5 || launch.rear<.4) throw Error('no extension');
+      if(!pose('rest',.89,1).land || pose('rest',.5,8).land) throw Error('plant');
+    }""")
+    assert not page.errors
+
+
+def test_v53_attack_window(page):
+    start(page)
+    page.evaluate("""()=>{
+      window.HOLD=true;
+      const x=mid(8),z=mid(-65),s=structuredClone(sim.snapshot(player));
+      Object.assign(s.hero,{x,z,swing:0,dodge:0});
+      s.save.sword=true; s.save.open=true; s.save.story.step=Q.HIRVI;
+      const elk=Object.assign(newFoe('hirvi',x,z+2,1),{life:1,awake:true,st:'stun',t:2.4});
+      const test=(kind,d,extra={},more=[])=>{
+        Object.assign(s.hero.path,{basic:kind}); s.hero.path.worn[0]=-1;
+        WorldLink.receive(structuredClone({...s,foes:[{...elk,z:z+d},...more],age:undefined,...extra}));
+        return WorldLink.elkHit(game.foes.find(f=>f.life===1));
+      };
+      if(test(1,3.55)) throw Error('short sword');
+      s.hero.path.skills[1]=2;
+      if(!test(1,3.55) || test(1,3.75)) throw Error('upgraded reach');
+      if(test(1,2,{waitingHit:3})) throw Error('pending attack');
+      const twin={...elk,x:x+2,z,life:2};
+      if(!test(1,2,{},[twin]) || test(1,2,{foes:[twin,elk]})) throw Error('tie order');
+      for(const [kind,d,hold] of [[1,2,false],[2,4,false],[2,4,true],[3,4,false]]) {
+        if(test(kind,d,{foes:[{...elk,t:.15}]})) throw Error('too late');
+        if(!test(kind,d)) throw Error('missing prompt '+kind);
+        const h=structuredClone(game.heroes[0]),f={...game.foes[0]};
+        const g={...game,heroes:[h],foes:[f],fx:[],shots:[]};
+        for(let i=0;i<36 && f.hp===elk.hp;i++) {
+          stepHero(g,h,{hit:i===0,holding:hold,press:1},1/60);
+          stepShots(g,1/60);
+          f.t-=1/60;
+        }
+        if(!(f.hp<elk.hp && f.t>0)) throw Error('missed '+kind);
+      }
+      const wall=Land.blocked;
+      try {
+        Land.blocked=()=>true;
+        if(test(2,4) || test(3,4)) throw Error('shot through wall');
+      } finally {Land.blocked=wall}
+    }""")
+    assert not page.errors
+
+
+def test_v53_antler_edges(page):
+    start(page)
+    page.evaluate("""()=>{
+      window.HOLD=true;
+      const h=game.heroes[0],project=G3D.project,bounds=G3D.elkBounds;
+      const f=Object.assign(newFoe('hirvi',h.x+50,h.z,1),{awake:true,life:5,st:'stun',t:2});
+      game.foes=[f]; game.sword=true;
+      const hit=buttons()[0];
+      try {
+        G3D.elkBounds=()=>null;
+        for(const [x,y] of [[-90,300],[W+90,300],[150,-10],[150,H+10],
+            [-40,-40],[W+40,-40],[-40,H+40],[W+40,H+40],[hit.x,hit.y]]) {
+          G3D.project=a=>a===h.x?[W/2,H*.42]:[x,y];
+          const {icon,strike}=FightView.markers(h,f);
+          if(strike || !icon?.pinned || icon.x<icon.r || icon.x>W-icon.r ||
+             icon.y>H*.75-27 || icon.y<194+27 ||
+             Math.abs(icon.angle-Math.atan2(y-icon.y,x-icon.x))>.001 ||
+             Math.hypot(hit.x-icon.x,hit.y-icon.y)<hit.r+39)
+            throw Error('edge '+JSON.stringify([x,y,icon]));
+        }
+        G3D.project=()=>null;
+        if(FightView.markers(h,f).icon) throw Error('false direction');
+      } finally {G3D.project=project;G3D.elkBounds=bounds}
+    }""")
+    assert not page.errors
+
+
+def test_v53_sword_shoulders(page):
+    start(page)
+    page.evaluate("""()=>{
+      window.HOLD=true;
+      const h=game.heroes[0],dt=1/60;
+      Object.assign(h,{swing:0,move:1});
+      const draw=()=>{
+        G3D.draw(game,dt,performance.now());
+        return G3D.motion().body[1];
+      };
+      const stride=Array.from({length:42},()=>{h.x+=.04;return draw()});
+      if(Math.min(...stride)>-.09 || Math.max(...stride)<.09 ||
+          Math.max(...stride.map(Math.abs))>Math.PI/30+.001) throw Error('counter-turn');
+      h.move=0;
+      for(let i=0;i<30;i++) draw();
+      for(const combo of [0,1,2]) {
+        h.combo=combo;
+        const yaw=Array.from({length:21},(_,i)=>{h.swing=HERO.hit-i*dt;return draw()});
+        const side=combo===1?-1:1;
+        if(side*(yaw[5]-yaw[6])<.045 || side*(yaw[6]-yaw[7])<.045 ||
+           side*yaw[8]>-.2 || Math.abs(yaw[20])>.06)
+          throw Error('contact or recovery '+yaw);
+      }
+      h.swing=0;
+      for(let i=0;i<30;i++) draw();
+      if(Math.abs(draw())>.001) throw Error('residual turn');
+    }""")
+    assert not page.errors

@@ -150,6 +150,7 @@ function buttons() {
 }
 c.addEventListener('pointerdown', e => {
   if (mode !== 'play' || game.down || !$('network').hidden) return;
+  Satchel.moving();
   e.preventDefault(); try { c.setPointerCapture(e.pointerId); } catch (_) {}
   const b = buttons().find(o => Math.hypot(e.clientX - o.x, e.clientY - o.y) < o.r + 9);
   if (b) {
@@ -462,7 +463,7 @@ function elkLesson(f,h) {
   const gold='#ffda55', blue='#76efff';
   if(f.st==='stun') {
     const p=G3D.project(f.x,f.kind==='hirvi'?3.8:2.8,f.z);
-    if(p && !(f.kind==='hirvi' && FightView.stunMarked)) for(let i=0;i<3;i++) {
+    if(p && f.kind!=='hirvi') for(let i=0;i<3;i++) {
       const t=game.t*4+i*TAU/3;
       text('★',p[0]+Math.cos(t)*28,p[1]+Math.sin(t)*9,20,gold,'center');
     }
@@ -513,6 +514,7 @@ function barkShield(x,y) {
 }
 let lastStoryArrow;
 function hud(dt,refresh=false) {
+  if(mode!=='play') FightView.cancel();
   ageMessage(dt);
   if(refresh) Satchel.refresh(dt,true);
   else if(game) Satchel.present(dt);
@@ -562,20 +564,13 @@ function hud(dt,refresh=false) {
   }
   for (const f of game.foes) if (f.hp < f.maxHp && !KIND[f.kind].boss) { const q = G3D.project(f.x, 2.2, f.z); if (q) bar(q[0] - 18, q[1], 36, 4, f.hp / f.maxHp, '#ff7a5c'); }
   for(const f of game.foes) if(!KIND[f.kind].boss && f.st==='stun') elkLesson(f,h);
-  const warnings=FightView.markers(h);
+  const warnings=FightView.markers(h,boss);
   let dodgeCue=warnings.dodge;
   for(const {x,y,angle,star} of warnings.marks) {
-    if(star) text('★',x,y,20,'#ffda55','center');
+    if(star) { FightView.paint(warnings.icon); continue; }
     cx.save();
     cx.translate(x,y);
     cx.rotate(angle);
-    if(star) {
-      cx.beginPath(); cx.moveTo(9,-7); cx.lineTo(15,0); cx.lineTo(9,7);
-      cx.strokeStyle='#411428'; cx.lineWidth=5; cx.stroke();
-      cx.strokeStyle='#ffda55'; cx.lineWidth=3; cx.stroke();
-      cx.restore();
-      continue;
-    }
     cx.beginPath(); cx.moveTo(13,0); cx.lineTo(-7,-10); cx.lineTo(-7,10); cx.closePath();
     cx.strokeStyle='#411428'; cx.lineWidth=4; cx.stroke();
     cx.fillStyle='#ff4933'; cx.fill();
@@ -594,11 +589,12 @@ function hud(dt,refresh=false) {
       boss.st==='rest' && h.gleam?'Valo tarttui · lyö!':'Nielu · odota imaisua';
     const counter=boss.opening?(boss.side && (h.x>=boss.x?1:-1)===boss.side?'Vaihda puolta!':'Lyö nyt!'):
       boss.casts?(boss.side?'Pois punaiselta!':'Ulos kehästä!'):boss.side?'Seuraa terää':'Kehä neidon alle';
-    const lesson=boss.kind==='hirvi' && !game.down && elkLesson(boss,h);
+    const lesson=boss.kind==='hirvi' && !game.down && (boss.st==='stun'
+      ? {label:warnings.strike?'Lyö nyt!':warnings.icon?.pinned?'':'Hirvi'} : elkLesson(boss,h));
     if(lesson) {
       dodgeCue ||= lesson.dodge;
       text(lesson.label,center,y-16,14,boss.st==='stun'?'#ffda55':dodgeCue?'#76efff':'#fff','center');
-      if(boss.st==='stun') bar(center-w/2,y+14,w,4,boss.t/2.4,'#ffda55');
+      if(boss.st==='stun') bar(center-w/2,y+14,w,4,FightView.remaining(boss)/2.4,'#ffda55');
     } else if (!highBar) text(KIND[boss.kind].ai==='stamp'?counter:boss.kind==='nielu'?breath:KIND[boss.kind].name||'Hiiden hirvi', center, y - 16, 14, '#d8ffe9', 'center');
     bar(center - w / 2, y, w, 9, boss.hp / boss.maxHp, boss.st === 'stun' ? '#ffd45a' : '#58c98f');
   }
@@ -614,13 +610,15 @@ function hud(dt,refresh=false) {
     // Put older hits above the latest one even if the victim moved.
     const newer=n.life==null?null:labels.findLast(l=>l.life===n.life);
     if(newer) y=Math.min(y,newer.y-(n.bark || newer.bark?38:23));
-    // Leave the stars over the stunned elk clear.
+    // Leave the antlers over the stunned elk clear.
     let center=q[0];
     if(boss?.kind==='hirvi' && boss.st==='stun' && n.life!=null && n.life===boss.life)
       center=newer?.x??(center+(center>r+56?-56:56));
     // Try the closest free side first, then move up a row at a busy edge.
     for(;;y-=40) {
       const row=labels.filter(l=>Math.abs(l.y-y)<(n.bark || l.bark?38:23));
+      const mark=warnings.icon;
+      if(mark && Math.abs(mark.y-y)<43) row.push(mark);
       const choices=[clamp(center,r,W-r)];
       for(const l of row) choices.push(l.x+l.r+r,l.x-l.r-r);
       choices.sort((a,b)=>Math.abs(a-center)-Math.abs(b-center));
@@ -642,6 +640,7 @@ function hud(dt,refresh=false) {
     }
     const cast=msg===meltNotice && !LAND && buttons().find(b=>b.id==='cast');
     const y=LAND ? H-SAFE.b-26-(lines.length-1)*(s+3)
+      : warnings.icon ? Math.min(H*.65,buttons()[0].y-buttons()[0].r-s)
       : cast ? Math.min(H*.65,cast.y-cast.r-s)
       : H*(highBar?.65:game.foes.some(f=>f.kind==='susi' && f.awake)?.18:.3);
     lines.forEach((line,i)=>text(line,W/2,y+i*(s+3),s,'#ffe9a8','center',800));
@@ -650,7 +649,7 @@ function hud(dt,refresh=false) {
   const s = spotNear(game, h);
   for (const b of buttons()) {
     if(b.id==='hit') Satchel.weaponLabel(b,dt);
-    const strike=boss?.kind==='hirvi' && boss.st==='stun' && b.id==='hit';
+    const strike=warnings.strike && b.id==='hit';
     if(!game.down && (strike || dodgeCue && !h.dodgeCd && b.id==='dodge')) {
       cx.beginPath(); cx.arc(b.x,b.y,b.r+5+2*Math.sin(game.t*16),0,TAU);
       cx.strokeStyle=strike?'#ffda55':'#76efff'; cx.lineWidth=4; cx.stroke();

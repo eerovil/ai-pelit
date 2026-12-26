@@ -139,3 +139,9 @@ body:has(#village:not([hidden])) #tasks{max-width:calc(100% - 150px - var(--left
 }
 #lesson,#treasure{pointer-events:none}
 #lesson button,#treasure button{pointer-events:auto;touch-action:none}
+#hint{position:fixed;top:calc(64px + var(--top));right:calc(68px + var(--right));max-width:calc(100% - 218px - var(--left) - var(--right));display:flex;align-items:center;gap:4px;padding:6px 9px;border-radius:12px;background:#102936f5;color:var(--gold);font-size:14px;font-weight:700;pointer-events:none;box-sizing:border-box}
+#hint svg{width:26px;height:26px;flex:none}
+#lesson.first #gain{pointer-events:none}
+#picks:has([data-pick="6"]:first-child){grid-template-columns:repeat(2,1fr)}
+#picks button:nth-last-child(-n+2){grid-column:1/-1;align-content:center;min-height:44px;padding:3px}
+@media (orientation:landscape){#hint{right:calc(9px + var(--right))}}
