@@ -531,16 +531,21 @@ function stripSpace() {
   return right-x>=100?{x,w:right-x,y:top+1}:null;
 }
 function bossStrip(f,h,{x,w,y},lesson,strike,dodge) {
+  // Plain letters on the dark strip: an outline on every picture costs a slow phone frames.
+  const text=(s,x,y,size,color,weight=700)=>{
+    cx.font=`${weight} ${size}px system-ui,sans-serif`; cx.textAlign='center'; cx.textBaseline='middle';
+    cx.fillStyle=color; cx.fillText(s,x,y);
+  };
   const elk=f.kind==='hirvi',middle=x+w/2;
-  cx.fillStyle='rgba(12,20,34,.55)';
+  cx.fillStyle='rgba(12,20,34,.72)';
   cx.beginPath(); cx.roundRect(x-6,y-1,w+12,elk?46:34,9); cx.fill();
-  text(bossTitle(f,h),middle,y+9,13,'#d8ffe9','center');
+  text(bossTitle(f,h),middle,y+9,13,'#d8ffe9');
   bar(x+2,y+19,w-4,7,f.hp/f.maxHp,!elk && f.st==='stun'?'#ffd45a':'#58c98f');
   if(!elk) return;
   if(f.st==='stun') {
     // Six gold seeds of 0.4 seconds. The health stays green beside them.
     const left=FightView.remaining(f)/.4,start=middle+(strike?w*.24:0)-32.5;
-    if(strike) text('Lyö nyt!',x+w*.27,y+37,13,'#ffda55','center',800);
+    if(strike) text('Lyö nyt!',x+w*.27,y+37,13,'#ffda55',800);
     for(let i=0;i<6;i++) {
       cx.beginPath(); cx.arc(start+i*13,y+37,4,0,TAU);
       cx.fillStyle='rgba(12,16,32,.8)'; cx.fill();
@@ -554,7 +559,7 @@ function bossStrip(f,h,{x,w,y},lesson,strike,dodge) {
   const fits=()=>{ cx.font=`700 ${size}px system-ui,sans-serif`; return cx.measureText(lesson.label).width<=w; };
   if(!lesson) return;
   while(!fits() && size>11) size--;
-  if(fits()) text(lesson.label,middle,y+37,size,dodge?'#76efff':'#fff','center');
+  if(fits()) text(lesson.label,middle,y+37,size,dodge?'#76efff':'#fff');
 }
 function hud(dt,refresh=false) {
   if(mode!=='play') FightView.cancel();
