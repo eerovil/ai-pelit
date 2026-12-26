@@ -167,9 +167,10 @@ const FightFrame=(()=>{
     const due=[];
     for(const f of g.foes)
       if(f.awake && f.hp>0 && (f.st==='wind' || f.st==='act') && Land.permits(g,f) &&
-         Math.hypot(f.x-h.x,f.z-h.z)<KIND[f.kind].see) due.push([f,landing(g,f,h)]);
-    for(const s of g.shots) if(!s.mine) due.push([s,landing(g,s,h)]);
-    const timed=due.filter(([,t])=>t!==null);
+         Math.hypot(f.x-h.x,f.z-h.z)<KIND[f.kind].see) due.push(f);
+    for(const s of g.shots) if(!s.mine) due.push(s);
+    if(due.length<2) return;
+    const timed=due.map(f=>[f,landing(g,f,h)]).filter(([,t])=>t!==null);
     if(timed.length<2) return;
     const first=Math.min(...timed.map(([,t])=>t));
     for(const [f,t] of timed) order.set(f.life??f,t<=first+.05?1:-1);

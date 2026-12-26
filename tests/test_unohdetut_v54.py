@@ -5616,3 +5616,20 @@ def test_v54_name_waits_until_the_elk_is_gone(page):
         assert run["name"] >= 25 and not run["arrow"] and run["card"], got
     assert not got[0]["with"] and got[0]["first"] >= got[0]["gone"] > 0, got
     assert not page.errors
+
+
+def test_v54_fight_builds_each_map_block_once(page):
+    # The far end of a charge lies outside the nine drawn blocks. Building it
+    # again for every picture cost a slow phone frames.
+    fight54(page)
+    assert page.evaluate("""() => {
+      const h=game.heroes[0];
+      fresh(-3,-4); view(3);
+      const far=Land.block(Math.floor(h.x/CELL),Math.floor(h.z/CELL)-26);
+      if(Land.around(h).includes(far)) throw Error('not far');
+      const kept=Land.get(far);
+      view(5);
+      const same=Land.get(far)===kept;
+      Land.trim(new Set(Land.around(h)));
+      return same && !Land.cache.has(far);
+    }""")

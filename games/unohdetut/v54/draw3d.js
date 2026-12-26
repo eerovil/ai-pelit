@@ -140,7 +140,7 @@ window.THREE_LIB.then(T => {
   }
   function scenery(g,h,prepare=false) {
     const outdoor=g.area==='maa', keys=outdoor?Land.around(h):[g.area];
-    if(outdoor) Land.trim(new Set(keys));
+    if(outdoor) Land.trim(new Set(keys),16);
     for(const [key,c] of chunks) if(!keys.includes(key) || c.block?.missing && !Land.get(key).missing) {
       dispose(c.place);
       chunks.delete(key);

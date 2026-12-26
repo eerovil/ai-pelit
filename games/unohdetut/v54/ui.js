@@ -454,8 +454,12 @@ function storyArrow(g,lo,previous,dt,door) {
   return {x:xBound(hero[0]+64*Math.cos(a)),y:yBound(hero[1]+64*Math.sin(a)),a,generation:g.generation};
 }
 // The preview follows aim. Only the server can lock a tree.
+// Several parts of one picture ask for the same path, and the search is slow on a phone.
+let pathOf=[],pathEnd;
 function elkPath(g,f) {
-  const end=f.lane||elkLane(g,f);
+  const now=[g,g.t,f,f.x,f.z,f.dx,f.dz];
+  if(!f.lane && now.some((v,i)=>v!==pathOf[i])) { pathEnd=elkLane(g,f); pathOf=now; }
+  const end=f.lane||pathEnd;
   const remaining=f.st==='act' && !f.lane?14*f.t:56;
   return {length:Math.min(remaining,Math.hypot(end.x-f.x,end.z-f.z)),tree:end.tree};
 }
@@ -519,7 +523,16 @@ function bossTitle(f,h) {
     f.casts?(f.side?'Pois punaiselta!':'Ulos kehästä!'):f.side?'Seuraa terää':'Kehä neidon alle';
 }
 // The free row between the potion and journal buttons. Sideways it is under the hero's health.
+// Measuring the page is slow on a phone: again only when a button or the screen
+// changes, and a few times a second in case a button's own size does.
+let stripAt,stripKey,stripAge=0;
 function stripSpace() {
+  const key=[W,H,SAFE.t,SAFE.l,SAFE.r,$('tools').hidden,
+    ...['camp','quick','village','tasks'].flatMap(id=>[$(id).hidden,$(id).className,$(id).textContent])].join();
+  if(key!==stripKey || ++stripAge>=15) { stripAt=measureStrip(); stripKey=key; stripAge=0; }
+  return stripAt;
+}
+function measureStrip() {
   const top=SAFE.t+66;
   const edge=id=>$(id).getBoundingClientRect();
   const left=Math.max(SAFE.l,...['camp','quick','village'].map(id=>edge(id).right))+10;
