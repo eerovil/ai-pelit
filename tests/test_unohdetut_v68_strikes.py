@@ -54,7 +54,7 @@ def test_the_three_strikes_differ_and_move_the_whole_body_at_once(page):  # noqa
         out.feet=Math.max(out.feet,Math.abs(l.feet)); });
       return out; })""")
     one, two, three = got
-    assert all(g["first"] > .05 and g["free"] > .3 and g["feet"] > .3 for g in got), got
+    assert all(g["first"] > .05 and g["free"] > .3 and g["feet"] > .55 for g in got), got
     # The first turns one way, the second back, and the third comes from above, higher and deeper.
     at = [g["yaw"][9] - g["yaw"][3] for g in got]
     assert at[0] < -.3 and at[1] > .3, got
