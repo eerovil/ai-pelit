@@ -151,8 +151,6 @@ function driveMe(dt) {
     if (!look) me.pitch += clamp(-0.06 - 0.6 * clamp((me.y - groundAt(me.x, me.z) - 3) / 20, 0, 1) - me.pitch, -dt, dt);
     return;
   }
-  // The hints are for the first landing only, on this phone for good.
-  if (landed && (me.out || world.rt > landed + HINT_T)) learned();
   if (world.ph !== 'play' || me.out) return;
   const v = camOf(me, me.yaw, me.pitch);
   sight = inSight(world, me, v.eye, v.f);
@@ -546,6 +544,8 @@ let nextView = 0;
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = last ? clamp((now - last) / 1000, 0, 0.1) : 1 / 60; last = now;
+  // The hints are for the first landing only, on this phone for good. A guest who is out does not drive.
+  if (world && me && landed && (me.out || world.rt > landed + HINT_T)) learned();
   clock += dt; hurtT = Math.max(0, hurtT - dt); hitT = Math.max(0, hitT - dt); gotT = Math.max(0, gotT - dt); newsT = Math.max(0, newsT - dt); shots = shots.filter(q => (q.t -= dt) > 0);
   if (net) {
     netTick(dt);
