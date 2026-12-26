@@ -11,11 +11,11 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
     [peb,white,x-.1,h+.04,z-.07,r*.85,.13,r*.8],...[.4,2.4,4.5].map(a=>[cone,'#553b31',x+r*Math.cos(a),.1,z+r*Math.sin(a),.14,.6,.14,Math.sin(a)*1.2,0,-Math.cos(a)*1.2])];
   Object.assign(GEO,{
     windfall:join([...log(0,.28,.32,.32,2.24,0),...stub(-.52,-.46,.4,.92)]),
-    windfall1:join([...log(0,.24,0,.19,2.5,.1,.05),...[[-.7,.9],[-.1,-.8],[.45,1]].map(([x,a])=>[rod,'#6b4634',x,.5,.05,.035,.6,.035,a,0,.3]),
+    windfall1:join([...log(0,.24,0,.19,2.5,.1,.05),...[[-.7,.9],[-.1,-.8],[.45,1]].map(([x,a])=>[rod,'#6b4634',x,.58,.05,.035,.76,.035,a,0,.3]),
       [peb,white,.75,.05,.2,.5,.13,.35]]),
     windfall2:join([[rod,'#583b33',-.5,.75,-.2,.27,1.5,.27],...[[-.1,.5],[.1,.34],[0,.62]].map(([x,h],i)=>[cone,i%2?'#ce9965':'#d9ab74',-.5+x,1.5+h/2,-.2+.08*(i-1),.12,h,.1]),
       [peb,white,-.62,1.5,-.3,.2,.1,.2],...log(.25,.2,.5,.22,1.8,-.35),[peb,white,-.5,.05,-.2,.6,.14,.5]]),
-    windfall3:join([...stub(.35,0,.52,.6),...log(-.35,.42,.3,.2,1.7,.25,.32),[peb,'#5f7d4b',.72,.34,.32,.2,.18,.14]])
+    windfall3:join([...stub(.35,0,.52,.78),...log(-.35,.42,.3,.2,1.7,.25,.32),[peb,'#5f7d4b',.72,.34,.32,.2,.18,.14]])
   });
   // Suppress only the ordinary colour pass. Shadow casters stay intact.
   const foliage=solid.clone();

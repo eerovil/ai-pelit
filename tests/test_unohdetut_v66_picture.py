@@ -376,8 +376,8 @@ def test_t2_the_low_trees_before_the_elk_stand_in_the_middle_and_differ(wood):
           turn:Math.atan2(e[8],e[0]).toFixed(2),region:Land.region(s.cx,s.cz)}); }
       return [...kinds.values()].filter(k=>k.length>20 && k.every(o=>o.region==='korpi' && Math.hypot(o.x,o.z)<.01)).map(k=>({n:k.length,tris:k[0].tris,
         turns:new Set(k.map(o=>o.turn)).size,tops:[Math.min(...k.map(o=>o.top)),Math.max(...k.map(o=>o.top))],wide:[Math.min(...k.map(o=>o.wide)),Math.max(...k.map(o=>o.wide))]})); }""")
-    # The broken trees among them have more to draw. The spruces these replace had 178 triangles.
-    low = [k for k in got if k["tops"][1] < 2.6 and k["tris"] < 150]
+    # The red pines of v66 (#1026) have more to draw than the spruces before them, 178 triangles.
+    low = [k for k in got if k["tops"][1] < 2.6 and k["tris"] < 260]
     assert low, got
     for k in low:
         assert k["turns"] > 20, k

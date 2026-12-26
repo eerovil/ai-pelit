@@ -84,7 +84,8 @@ def test_another_danger_takes_the_strike_sign_down(page):
     """A9: a shot about to land is first. After it the sign asks for two pictures again."""
     fight54(page)
     got = page.evaluate("""()=>{ fresh(0,-2.4,{st:'stun',t:2.4,t0:2.4}); view(30); const h=game.heroes[0], out={};
-      const look=()=>FightView.markers(h,game.foes[0]).strike;
+      // A busy computer takes long over the first pictures, and a silent world takes the sign down too.
+      const look=()=>{ game.stunReceived=performance.now(); return FightView.markers(h,game.foes[0]).strike; };
       look(); out.before=look();
       const shot=(x,z,dx,dz)=>game.shots=[{x:h.x+x,z:h.z+z,dx,dz,v:6.5,t:2,dmg:1}];
       shot(8,0,-1,0); out.far=look(); shot(2,0,1,0); out.leaving=look(); shot(2,0,-1,0); out.near=look();

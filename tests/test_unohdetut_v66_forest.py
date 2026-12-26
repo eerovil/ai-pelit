@@ -52,7 +52,7 @@ def test_v61_small_plants_differ_from_their_neighbours(page):
         if(a.n===b.n) same++; if(a.n===b.n && Math.abs(a.e[5]-b.e[5])<.02 && Math.abs(Math.hypot(a.e[0],a.e[2])-Math.hypot(b.e[0],b.e[2]))<.02) twin++; }
       return {n:plants.length,kinds:kinds.size,pairs,same,twin}; }""")
     print(got)
-    assert got["n"] > 40 and got["kinds"] == 8, got
+    assert got["n"] > 40 and got["kinds"] == 10, got
     # Chance alone would repeat one in four within a kind; no two neighbours are copies.
     assert got["pairs"] and got["same"] < got["pairs"] * .4 and got["twin"] == 0, got
 
@@ -87,8 +87,9 @@ def test_v61_animals_come_and_go_out_of_sight_and_cost_no_drawing(site, context,
           if(w.b) row.hero=Math.min(row.hero,...last.map(p=>Math.hypot(p[0]-h.x,p[2]-h.z))); step(); }
         row.n=n; row.left=body().length; row.open=last.some(on);
         row.end=w.b?Math.max(...last.map(p=>Math.hypot(p[0]-w.b.x,p[2]-w.b.z))):0;
-        // It lives once: standing there does not bring it back.
-        for(let i=0;i<90;i++) { step(); if(G3D.motion().animal) row.loud++; }
+        // It lives once: standing there does not bring it back. Another tree's animal may go after it.
+        const gone=()=>G3D.motion().homes.filter(w=>w.done).map(w=>w.a.x+','+w.a.z), before=new Set(gone());
+        for(let i=0;i<90;i++) { step(); if(G3D.motion().animal && gone().every(k=>before.has(k))) row.loud++; }
         out.push(row);
       }
       return out; }""")

@@ -199,15 +199,16 @@ def test_a5a_a5b_fire_spreads_from_where_it_hit_and_the_way_is_open_at_once(page
     page.evaluate(HEDGE64)
     got = page.evaluate("""side=>{ const pass=Land.passes[side], X=(pass.x+1)*CELL, z=mid(pass.z), shut={sword:true,fire:true,open:false}, open={...shut,open:true}, out=[];
       for(const at of [-1.5,1.5]) { put(X,z+6,{save:shut,step:Q.RISUT}); const closed=solidCell(game,pass.x,pass.z);
-        put(X,z+6,{save:open,step:Q.HIRVI,fx:[['burn',X+at,z]],same:true}); const r=hedge64(pass), down=Array(10).fill(null), bursts=[];
+        put(X,z+6,{save:open,step:Q.HIRVI,fx:[['burn',X+at,z]],same:true}); const r=hedge64(pass), down=Array(10).fill(null), bursts=[]; let told=null;
         const free=!solidCell(game,pass.x,pass.z), said=msgT;
-        for(let i=0;i<150;i++) { hud(1/60); ElkTrail.show(r,true,(x)=>bursts.push([i,x-X])); r.userData.left.forEach((v,k)=>{ if(v<.5) down[k]??=i/60; }); }
+        for(let i=0;i<150;i++) { hud(1/60); if(msgT>0 && msg===meltNotice) told??=i/60; ElkTrail.show(r,true,(x)=>bursts.push([i,x-X])); r.userData.left.forEach((v,k)=>{ if(v<.5) down[k]??=i/60; }); }
         // Stem k stands on the left for the first five, counted from the middle... place them by their own rule.
         const xs=down.map((_,k)=>(k<5?-1:1)*(2.35-.21-(k%5)*.49));
-        out.push({at,closed,free,said,down,xs,bursts:bursts.length,first:bursts[0]?.[1]}); }
+        out.push({at,closed,free,said,told,down,xs,bursts:bursts.length,first:bursts[0]?.[1]}); }
       return out; }""", side)
     for g in got:
-        assert g["closed"] and g["free"] and 2.4 < g["said"] <= 2.5, g
+        # The way is open at once, but it is told when the last stem is down (#1026).
+        assert g["closed"] and g["free"] and g["said"] <= 0 and 2.3 < (g["told"] or 0) < 2.5, g
         order = sorted(zip(g["down"], g["xs"]))
         assert abs(order[0][1] - g["at"]) < .8 and abs(order[-1][1] - g["at"]) > 2.5, g
         assert order[-1][0] - order[0][0] > .8 and g["bursts"] == 20, g
