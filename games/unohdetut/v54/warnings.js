@@ -21,7 +21,7 @@ const FightView=(()=>{
     if(bounds) {
       const {x,y,w,h}=bounds;
       // The antlers over a stunned elk. An awake one in plain sight needs no sign.
-      const above=Math.max(y-h-19,LAND?SAFE.t+18:0);
+      const above=Math.max(y-h-19,(LAND?SAFE.t+4:top)+14);
       if(f.st!=='stun') { if(FightFrame.shown(x,y,w/2,h/2)) return; }
       else if(clear(x,y,w,h,4) && clear(x,above,17,14,4)) return {star:true,x,y:above,r:17};
     }

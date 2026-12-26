@@ -3329,7 +3329,7 @@ def test_elk_lesson_and_late_credit(site, context):
       } finally {cx.fillText=fill;cx.stroke=stroke}
     }""")
     assert "Väistä sivuun!" in result["wind"][0] and "#76efff" in result["wind"][1]
-    assert "Hirvi" in result["stun"][0] and "Lyö nyt!" not in result["stun"][0] and "#ffda55" not in result["stun"][1]
+    assert "Hiiden hirvi" in result["stun"][0] and "Lyö nyt!" not in result["stun"][0] and "#ffda55" not in result["stun"][1]
     assert "Lyö nyt!" not in result["bark"][0] and "3" in result["bark"][0]
     assert "#bcf3ff" in result["bark"][1]
     assert "#76efff" in result["wolf"][1]

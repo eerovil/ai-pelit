@@ -6,15 +6,15 @@ const FightFrame=(()=>{
   let lean={x:0,z:0}, moving=false, order=new Map();
   // The boss strip owns the row above top() whether or not it is showing.
   const top=()=>SAFE.t+(LAND?56:116);
-  function bottom() {
-    return Math.min(.75*H,...LAND?[]:buttons().map(b=>b.y-b.r));
-  }
+  const bottom=()=>.75*H;
   // Straight edges [nx,ny,c]: a point is inside while nx*x+ny*y>=c.
   function edges(low=bottom()) {
     const right=LAND?Math.min(...buttons().filter(b=>b.id!=='dodge').map(b=>b.x-b.r)):W-SAFE.r;
     const list=[[1,0,SAFE.l],[-1,0,-right],[0,1,top()],[0,-1,-low]];
     // Sideways the bars fill the top left corner. One slanted edge keeps the area convex.
+    // Upright the thumb buttons fill the bottom right one, so it is cut the same way.
     if(LAND) list.push([.4,.92,.4*(SAFE.l+276)+.92*(SAFE.t+116)]);
+    else for(const b of buttons()) list.push([-.4,-.92,b.r-.4*b.x-.92*b.y]);
     return list;
   }
   function clear(x,y,w=0,h=0,low) {
@@ -31,12 +31,12 @@ const FightFrame=(()=>{
 
   // A screen edge is a plane through the camera, so each limit is a straight
   // line for the lean as well: ax*x + az*z >= -room.
-  function limits(cam,lines,p,pad=0,lift=0,side=0) {
+  function limits(cam,lines,p,pad=0,side=0) {
     const P=cam.projectionMatrix.elements,V=cam.matrixWorldInverse.elements;
     const view=[0,1,2].map(i=>V[i]*p[0]+V[i+4]*p[1]+V[i+8]*p[2]+V[i+12]);
     return lines.map(([nx,ny,c])=>{
       const a=nx*P[0]*W/2,b=-ny*P[5]*H/2;
-      const d=c+pad+(ny>0?lift:0)+(ny?0:side)-nx*W/2-ny*H/2;
+      const d=c+pad+(ny?0:side)-nx*W/2-ny*H/2;
       const n=[0,2].map(i=>a*V[i*4]+b*V[i*4+1]+d*V[i*4+2]);
       const size=Math.hypot(...n);
       return {x:-n[0]/size,z:-n[1]/size,room:(a*view[0]+b*view[1]+d*view[2])/size};
@@ -51,8 +51,8 @@ const FightFrame=(()=>{
   // leaves the lean time to go back before it enters the picture.
   function guard(cam,lines,screen,p) {
     const near=limits(cam,lines,p),far=limits(cam,screen,p);
-    return [...near.map(l=>({...l,room:l.room>=0?l.room:-.75*l.room})),
-      ...far.map(l=>({...l,room:.75*Math.abs(l.room)}))];
+    return [...near.map(l=>({...l,calm:p[3],room:l.room>=0?l.room:-.75*l.room})),
+      ...far.map(l=>({...l,calm:p[3],room:.75*Math.abs(l.room)}))];
   }
   function watched(g,h,elk) {
     const points=[];
@@ -60,9 +60,11 @@ const FightFrame=(()=>{
       const shot=f.hp===undefined;
       if(f===elk || f.mine || !shot && (f.hp<=0 || !f.awake || !Land.permits(g,f))) continue;
       const x=h.x-f.x,z=h.z-f.z;
-      if(Math.hypot(x,z)>20) continue;
-      points.push([f.x,.8,f.z]);
-      if(!shot && f.st!=='wind' && f.st!=='act') continue;
+      // A shot that has flown past is no danger any more.
+      if(Math.hypot(x,z)>20 || shot && x*f.dx+z*f.dz<-.6) continue;
+      const calm=!shot && f.st!=='wind' && f.st!=='act';
+      points.push([f.x,.8,f.z,calm]);
+      if(calm) continue;
       const along=x*f.dx+z*f.dz-3;
       if(along>0) points.push([f.x+f.dx*along,.1,f.z+f.dz*along]);
     }
@@ -72,12 +74,14 @@ const FightFrame=(()=>{
     if(reset) { lean.x=lean.z=0; moving=false; return lean; }
     if(hold || !elk && !lean.x && !lean.z) return lean;
     const lines=edges(),screen=[[1,0,0],[-1,0,-W],[0,1,0],[0,-1,-H]];
-    const hero=[...limits(cam,lines,[h.x,0,h.z],16,0,14),...limits(cam,lines,[h.x,2.1,h.z],16,0,14)];
+    const hero=[...limits(cam,lines,[h.x,0,h.z],16,14),...limits(cam,lines,[h.x,2.1,h.z],16,14)];
     const others=watched(g,h,elk).flatMap(p=>guard(cam,lines,screen,p));
+    // An animal that appears out of nowhere turns the view fast, a warning at once.
+    for(const l of others) if(l.calm) l.room+=Math.max(0,miss(l,lean)-18*dt);
     const hard=[...others,...hero];
     const goal={x:0,z:0};
     if(elk) {
-      const fit=(pad,at)=>at.flatMap(p=>elkBody(elk,p)).flatMap(p=>limits(cam,lines,p,pad,34));
+      const fit=(pad,at)=>at.flatMap(p=>elkBody(elk,p)).flatMap(p=>limits(cam,lines,p,pad));
       const solve=(...at)=>{
         const o={...lean},body=fit(16,at);
         for(let i=0;i<24;i++) for(const l of [...body,...hard]) {
