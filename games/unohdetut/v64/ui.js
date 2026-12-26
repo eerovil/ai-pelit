@@ -463,7 +463,7 @@ function happened() {
     else if (k === 'area') { letGo(); keep(); }
     else if(k==='loot') $('bag').animate([{scale:'1'},{scale:'1.2',background:'#9d6922'},{scale:'1'}],500);
     else if(k==='hint') say(x,4,Array.isArray(z)?'pack':'',z);
-    else if (k === 'burn') { say(meltNotice, 1.3,'place'); keep(); }
+    else if (k === 'burn') { say(meltNotice, 2.5,'place'); keep(); }
     else if (k === 'wake-foe' && a!=='hirvi' && KIND[a]?.boss) { say(a==='louhi'?KIND[a].hint:KIND[a].name||'Hiiden hirvi', 3); }
     else if (k === 'down') {
       game.elkTip=x==='hirvi';
@@ -933,7 +933,7 @@ function hud(dt,refresh=false) {
       }
       const row=Saga.tree[h.path.special], ok=!row || Saga.usable(h.path);
       // Grey with a dim sign: not yet. Orange: a use is ready. A whole gold rim as well: full.
-      const ready=ok && h.word>=1, full=ready && h.word>=HERO.words;
+      const ready=canCast(game,h,h.path.special), full=ready && h.word>=HERO.words;
       round(b, ready?'#e0761f':'#454a5c',h.path.special===-3?'◎':h.path.special===-2?'☀':row?.[3]||'🔥',
         ok?'':Saga.weapons[row[2]],undefined,!ready);
       charges(b.x,b.y,b.r-3,h.word);
