@@ -110,12 +110,23 @@
     });
     return f.line;
   }
-  function start() {
-    if (film) return;
+  // An mp4 film forgets how much later than the picture its sound began, and a phone's sound takes a while to
+  // wake: everything would be heard too early. So the film begins only once the sound runs, silent or not.
+  let waking = false;
+  async function start() {
+    if (film || waking) return;
+    waking = true;
+    if (!mix) {
+      mix = new AudioContext(); mixOut = mix.createMediaStreamDestination(); taps.forEach(listen);
+      const still = mix.createConstantSource(); still.offset.value = 0; still.connect(mixOut); still.start();
+    }
+    mix.resume();
+    const from = mix.currentTime, late = performance.now() + 3000;
+    while (mix.currentTime < from + 0.1 && performance.now() < late) await new Promise(r => setTimeout(r, 20));
+    waking = false;
+    if (document.hidden) return;
     const k = Math.min(1, WIDE / Math.min(innerWidth, innerHeight) / devicePixelRatio) * devicePixelRatio;
     out.width = Math.round(innerWidth * k / 2) * 2; out.height = Math.round(innerHeight * k / 2) * 2;
-    if (!mix) { mix = new AudioContext(); mixOut = mix.createMediaStreamDestination(); taps.forEach(listen); }
-    mix.resume();
     const type = ['video/mp4;codecs=avc1.42E01F,mp4a.40.2', 'video/webm;codecs=h264,opus', 'video/webm;codecs=vp8,opus'].find(t => MediaRecorder.isTypeSupported(t));
     const f = { name: `${slug}-${Date.now()}`, sent: 0, line: Promise.resolve(), from: performance.now() };
     f.rec = new MediaRecorder(new MediaStream([...out.captureStream(30).getVideoTracks(), ...mixOut.stream.getAudioTracks()]), { mimeType: type, videoBitsPerSecond: 5e6 });
