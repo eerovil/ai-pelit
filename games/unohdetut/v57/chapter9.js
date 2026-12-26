@@ -130,6 +130,7 @@ Chapters.add(9,()=>{
   const goals=['Vastaa koputukseen','Auta kolmea · Tehtävät','Vie avaimet pohjoiseen','Rautakotka · taso 28 · iske läheltä',
     'Kuuntele kallion raosta','Kuun talo · kulje pohjoiseen'];
   const mask=g=>paths.reduce((m,p,i)=>group.complete(g,i)?m|1<<i:m,0);
+  const returning=g=>g.chapter===9 && g.q===3 && Land.here(g)===nest && !g.foes.some(f=>f.kind==='salpa');
   return {play,
     victory(g,f,hunts) {
       const s=next(g,3);
@@ -139,6 +140,7 @@ Chapters.add(9,()=>{
     enemies:{salpa:{...KIND.hirvi,name:'Rautakotka',ai:'salpa',exposed:true,see:38,hp:740,dmg:15,call:['rattle',.8]}},
     letters:{D:'susi',U:'halla',K:'kanto',B:'salpa'},
     init(b){ (b.branches??={})[9]=paths.map(()=>0); },
+    live:returning,
     caption(g){
       if((g.chapter>9 || g.q) && Land.here(g)===area) {
         const h=g.heroes[0];
@@ -148,7 +150,7 @@ Chapters.add(9,()=>{
           if(Math.hypot(h.x-at.x,h.z-at.z)<6) return p.name+' · '+p.stake+' · avain + '+p.iron+' rautaa';
         }
       }
-      if(g.chapter===9 && g.q===3 && Land.here(g)===nest && !g.foes.some(f=>f.kind==='salpa'))
+      if(returning(g))
         return 'Kotka palaa · astu sivuun orrelta';
       const i=focus(g);
       if(i===undefined) return goals[g.chapter>9?5:g.q];

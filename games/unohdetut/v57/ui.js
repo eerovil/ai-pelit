@@ -141,18 +141,25 @@ const STICK = 46;
 const strikes=[];
 let cancelled=false, hitPress=0, stick = null, taps = { hit: 0, dodge: 0, cast: 0 }, held = null;
 function letGo() { strikes.length=0; if(held!==null) cancelled=true; stick = null; held = null; taps = { hit: 0, dodge: 0, cast: 0 }; }
+// Inside a circle that button wins. Just outside, the nearest edge does.
+function buttonAt(x,y) {
+  const edge=o=>Math.hypot(x-o.x,y-o.y)-o.r;
+  return buttons().filter(o=>edge(o)<9).sort((a,b)=>edge(a)-edge(b))[0];
+}
 function buttons() {
-  const r = LAND ? 40 : 68, x = W - SAFE.r - r - 18, y = H - SAFE.b - r - (LAND ? 18 : 40);
+  // A strike and a dodge weigh the same in a fight. The gaps leave room for their
+  // flashing rings, so no two of them ever touch.
+  const r = LAND ? 38 : 52, x = W - SAFE.r - r - 16, y = H - SAFE.b - r - (LAND ? 18 : 40);
   const out = [{ id: 'hit', x, y, r }];
-  if (game && game.sword) out.push({ id: 'dodge', x: x - r - 40, y: y + 12, r: 30 });
-  if (game && (game.fire || Saga.hasGlow(game) || game.heroes[0].path.special>=0)) out.push({ id: 'cast', x: x - 6, y: y - r - 40, r: 30 });
+  if (game && game.sword) out.push({ id: 'dodge', x: x - (LAND ? 86 : 104), y: y + (LAND ? 8 : 30), r: LAND ? 32 : 40 });
+  if (game && (game.fire || Saga.hasGlow(game) || game.heroes[0].path.special>=0)) out.push({ id: 'cast', x: x - 4, y: y - (LAND ? 82 : 98), r: LAND ? 28 : 30 });
   return out;
 }
 c.addEventListener('pointerdown', e => {
   if (mode !== 'play' || game.down || !$('network').hidden) return;
   Satchel.moving();
   e.preventDefault(); try { c.setPointerCapture(e.pointerId); } catch (_) {}
-  const b = buttons().find(o => Math.hypot(e.clientX - o.x, e.clientY - o.y) < o.r + 9);
+  const b = buttonAt(e.clientX, e.clientY);
   if (b) {
     if (b.id === 'hit') { const s = game.down <= 0 && spotNear(game, game.heroes[0]); if (s && canTalk(s)) { if (s.id !== spoken.id || performance.now() - spoken.at >= 1000) startTalk(s.id); return; } held = e.pointerId; hitPress++; strikes.push({id:hitPress,time:.2}); }
     taps[b.id] = 0.2; return;
@@ -355,6 +362,10 @@ if (window.AiPelitAsut3d && window.AiPelitOutfits) {
 // ---- What happened, as sounds and numbers ----
 const meltNotice='Risukko suli!';
 let msg = '', msgT = 0, nums = [], stepT = 0;
+// A short receipt has one row of its own and waits for a warning to pass.
+let note = null;
+function jot(s,t) { note={s,t}; }
+const dead=new Set();
 let msgKind='', packLives;
 function warningActive() { return msgT>0 && msgKind==='pack'; }
 function hidePlace(h) { return h.path.danger!==false || Satchel.danger(h); }
@@ -388,7 +399,7 @@ function happened() {
     if (k === 'hit') {
       const bark=soft && game.foes.some(o=>o.kind==='hirvi' && o.life===f[5]?.life);
       if(bark) nums=nums.filter(n=>!n.bark);
-      nums.push({ x, z, life:f[5]?.life, bark, t: 0.8, s: String(a), c: soft ? '#b9c3d6' : '#ffffff' });
+      nums.push({ x, z, life:f[5]?.life ?? game.foes.find(o=>KIND[o.kind].ai==='stamp' && Math.hypot(o.x-x,o.z-z)<1)?.life, bark, t: 0.8, s: String(a), c: soft ? '#b9c3d6' : '#ffffff' });
     } else if (k === 'ouch') nums.push({ x, z, t: 0.8, s: '-' + a, c: '#ff6b6b' });
     else if (k === 'level') keep();
     else if (k === 'rest') { say('Tulen ääressä on turvallista', 2.5,'place'); keep(); }
@@ -414,6 +425,9 @@ function happened() {
     say('Väistä! Hirvi osuu puuhun – lyö!',game.down?2.2:4,'steer');
     if(!game.down) game.elkTip=false;
   }
+  // Once the whole update is read: a number leaves with the enemy it belongs to.
+  for(const [k,,,,life] of game.fx) if(k==='fell' && life!=null) dead.add(life);
+  if(dead.size>256) dead.delete(dead.values().next().value);
   game.fx = [];
 }
 
@@ -678,7 +692,7 @@ function hud(dt,refresh=false) {
     const at = G3D.project(o.x,2.4,o.z);
     if (at && Math.hypot(o.x-h.x,o.z-h.z)>0.5) text(o.name,at[0],at[1],13,'#b1ffed','center');
   }
-  for (const f of game.foes) if (f.hp < f.maxHp && !KIND[f.kind].boss) { const q = G3D.project(f.x, 2.2, f.z); if (q) bar(q[0] - 18, q[1], 36, 4, f.hp / f.maxHp, '#ff7a5c'); }
+  for (const f of game.foes) if (f.hp < f.maxHp && !KIND[f.kind].boss) { const q = G3D.project(f.x, f.kind==='halla'?3.1:2.2, f.z); if (q) bar(q[0] - 18, q[1], 36, 4, f.hp / f.maxHp, '#ff7a5c'); }
   for(const f of game.foes) if(!KIND[f.kind].boss && f.st==='stun') elkLesson(f,h);
   const warnings=FightView.markers(h,boss);
   let dodgeCue=warnings.dodge;
@@ -738,12 +752,16 @@ function hud(dt,refresh=false) {
     }
     if(x===undefined) continue;
     labels.push({x,y,r,bark:n.bark,life:n.life});
-    cx.globalAlpha=Math.min(1,n.t*3)*clamp((n.t-.17)*2.5,0,1);
+    cx.globalAlpha=Math.min(1,n.t*3)*clamp((n.t-.17)*2.5,0,1)*(dead.has(n.life)?clamp(G3D.fallLeft(n.life)*4,0,1):1);
     if(n.bark) barkShield(x,y);
     text(n.s,x,y,17,n.c,'center',800);
     cx.globalAlpha=1;
   }
   if(strip && FightView.met(boss)) bossStrip(boss,h,strip,lesson,warnings.strike,dodgeCue);
+  if(note && msgT<=0 && !boss && !warnings.icon && !warnings.marks.length) {
+    if((note.t-=dt)<=0) note=null;
+    else { cx.globalAlpha=Math.min(1,note.t*2); text(note.s,W/2,SAFE.t+(LAND?24:128),15,'#ffe9a8','center'); cx.globalAlpha=1; }
+  }
   if (msgT > 0) { cx.globalAlpha = Math.min(1, msgT * 2); let s = 21; cx.font = `800 ${s}px system-ui,sans-serif`; while (s > 13 && cx.measureText(msg).width > W - 30) cx.font = `800 ${--s}px system-ui,sans-serif`;
     const lines=[''];
     for(const word of msg.split(' ')) {

@@ -103,11 +103,13 @@ Chapters.add(11,()=>{
     const pass=Math.floor(now(g)/8);
     return aim(s,g.heroes[0].caught===pass?pass+1:pass);
   }
+  // The countdown matters only on the lake itself.
+  const live=g=>!!steps[g.q]?.action && Land.here(g)===area;
   function caption(g) {
     if(Land.here(g)==='9:piha' && g.thread!==undefined && Chapters.get(9)?.next(g,g.thread))
       return Chapters.get(9).caption(g);
     const s=steps[g.q];
-    if(!s?.action) return goals[g.q];
+    if(!live(g)) return goals[g.q];
     const h=g.heroes[0],{pass,age}=course(now(g));
     const action={s:'Liu’u',r:'Väistä',h:'Lyö'}[s.action];
     const left=5.4-age+(h.caught===pass?8:0);
@@ -156,7 +158,7 @@ Chapters.add(11,()=>{
     p.g.fx.push(['hint',steps[p.g.q++].line]);
   }
   return {areas,goals,spots,steps,errands,last:steps.length,bossStep,enemies:{},letters:{},
-    contact,course,aim,target,caption,play,finish,
+    contact,course,aim,target,caption,live,play,finish,
     talk(id,g) {
       const lines=[...spots.find(s=>s.id===id).lines];
       if(id===spots[2].id) {

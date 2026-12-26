@@ -371,6 +371,9 @@ const WorldLink = (() => {
     if(warningActive()) msgT=0;
     impacts.clear();
     falls.clear();
+    // A restarted world counts its enemies from one again.
+    nums=nums.filter(n=>!dead.has(n.life)); dead.clear();
+    G3D.ends.forget();
     G3D.resetCombat?.();
   }
   function fresh(history,id) {
@@ -417,7 +420,11 @@ const WorldLink = (() => {
     aim=game.foes.map(f=>({...f}));
     const reset=change || s.down || s.fx.some(f=>f[0]==='wake');
     if (reset) game.fx=game.fx.filter(([k,,,id])=>!['dodge','swing','cast'].includes(k) || !cues.has(id));
+    if(reset || document.hidden) G3D.ends.forget();
+    for(const {x,z} of G3D.ends.accept(s.t,s.shots,s.hero)) G3D.fx?.(['splinter',x,z]);
     reconcile(s,reset);
+    // The world may count a hit before it hears of a dodge. Mark it on the hero the player sees.
+    if(!reset) for(const f of s.fx) if(f[0]==='ouch') [f[1],f[2]]=[game.heroes[0].x,game.heroes[0].z];
     game.generation=s.generation;
     if(game.area==='maa') {
       G3D.prepare(game);
@@ -546,7 +553,7 @@ const WorldLink = (() => {
     socket.send(JSON.stringify({seq,action,rev,generation}));
   }
   function brush(ready=true) {
-    return synced && !sentAt.has(castId) && !pending.cast && !taps.cast && !taps.dodge &&
+    return synced && !sentAt.has(castId) && !pending.cast && !(ready && taps.cast) && !taps.dodge &&
       !localShots.some(s=>!s.type) && !game.shots.some(s=>s.mine && !s.type && s.cue!==undefined) &&
       aimedAtBrush(predictionView([]),game.heroes[0],ready);
   }

@@ -242,7 +242,7 @@ const Chapters=(()=>{
         delete h.water;
       });
     }
-    return {sections,scene,ready,next,aim,caption,heard,resolve};
+    return {sections,scene,ready,next,aim,caption,live:g=>!!scene(g),heard,resolve};
   }
   function validMill({chapter,step,mill,sun,field}) {
     if(field!==undefined && (![4,5,6,7,8].includes(chapter) || step!==(chapter===4?2:1) || !Number.isInteger(field) ||

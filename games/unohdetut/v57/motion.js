@@ -134,16 +134,27 @@ function animalStep(u,f,wind,gone,dt,mix,gallop,dazed,land) {
   }
 }
 
+const fallTime=fall=>({hirvi:1.16,halla:.8,kanto:.8})[fall.kind]||(fall.wolf?.62:.48);
 function fallPose(b,dt,ease,winter,hot,solid,beasts) {
   const u=b.userData, fall=u.fall, t=Math.max(0,fall.age-(fall.flight?.24:0));
   const elk=fall.kind==='hirvi', wolf=u.neck && !elk;
-  if(t>=(elk?1.16:wolf?.62:.48)) return false;
+  if(t>=fallTime(fall)) return false;
   // Once another enemy enters the fallen silhouette, retire it for
   // good. Do not let a body flash back into view after the pack passes.
   if(!fall.flight || t>0) for(const other of beasts.values()) {
     if(!other.visible || other.userData.fall) continue;
     const clearance=(elk?2.8:1.25)*fall.scale+other.userData.radius*other.scale.x;
     if(Math.hypot(other.position.x-fall.x,other.position.z-fall.z)<clearance) return false;
+  }
+  if(fall.kind==='halla' || fall.kind==='kanto') {
+    // A thrown body comes down whole. Then only its pieces are drawn.
+    b.visible=!!fall.flight && t<=0;
+    if(b.visible) {
+      const w=ease(fall.age/.24);
+      b.position.set(fall.flight[0]*(1-w)+fall.x*w,.8*Math.sin(Math.PI*w),fall.flight[1]*(1-w)+fall.z*w);
+    }
+    fall.age+=dt;
+    return true;
   }
   const tip=ease(t/(elk?.66:.28));
   const sink=elk?ease((t-.78)/.38):wolf?ease((t-.37)/.25):ease((t-.28)/.2);

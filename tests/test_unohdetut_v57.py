@@ -3,6 +3,7 @@
 The rules (world.js, foes.js, chapters.js are plain functions) are tested in the page on games of their
 own, the rest by playing with fingers. Case numbers (A1...) are the acceptance cases on the issue."""
 import json
+import math
 import shutil
 
 import pytest
@@ -10,7 +11,7 @@ import pytest
 from conftest import ROOT, turn
 
 pytestmark = pytest.mark.alone
-URL = "games/unohdetut/v56/"
+URL = "games/unohdetut/v57/"
 KEY = "ai-pelit:unohdetut:"
 FINGER = """([t, id, x, y]) => document.getElementById('c').dispatchEvent(new PointerEvent(t,
   { pointerId: id, clientX: x, clientY: y, bubbles: true, pointerType: 'touch' }))"""
@@ -1701,7 +1702,7 @@ def test_ui04_snapshots_without_result_do_not_extend_action_deadline(site, conte
       for(let i=0;i<30;i++) network();
       Satchel.refresh();
       return WorldLink.ready && game.heroes[0].path.stats[0]===1 &&
-        player.h.path.stats[0]===1 && mode==='play' && msg!=='Piste jaettu';
+        player.h.path.stats[0]===1 && mode==='play' && msg!=='Piste jaettu' && note?.s!=='Piste jaettu';
     }""")
     assert not p.errors
 
@@ -3864,7 +3865,7 @@ def test_first_growth(site,context,width,height,skill):
         game.fx=[['hit',0,0,h.damage,false,{cue:h.swingId}]];
       }
       Satchel.confirm(2,null,false,h);
-      return msg.startsWith(Saga.tree[i][0])
+      return note.s.startsWith(Saga.tree[i][0])
     }''',skill)
     assert not p.errors
 
@@ -6591,3 +6592,430 @@ def test_v56_nothing_comes_or_goes_inside_the_picture(page, width, height, shado
       return {steps,shadows:G3D.info().shadows,wrong:wrong.slice(0,9)};
     }""", shadows)
     assert got["steps"] > 200 and got["shadows"] is shadows and not got["wrong"], got
+
+
+SIZES57 = [(360,740),(360,640),(740,360)]
+
+FROST57 = r"""()=>{
+  window.foe57=(kind,x,z,e={})=>{
+    const h=game.heroes[0];
+    return Object.assign(newFoe(kind,h.x+x,h.z+z,1),
+      {life:44,awake:true,st:'rest',t:1,t0:1,a:Math.atan2(-x,-z)},e);
+  };
+  window.frost57=()=>G3D.motion().frost;
+}"""
+
+
+@pytest.mark.parametrize("width,height", SIZES57)
+def test_v57_frost_spirit_lives_and_gathers(page, width, height):
+    fight54(page, width, height)
+    page.evaluate(FROST57)
+    got = page.evaluate("""async()=>{
+      fresh(30,30); game.foes=[foe57('halla',2,-4)]; view(20);
+      const ice=frost57()[0][1], arms=[], hems=[];
+      // Pictures 0.3 s apart: a single pair can fall on both sides of a sway's turn.
+      for(let i=0;i<6;i++) {const [arm,,hem]=frost57()[0]; arms.push(arm); hems.push(hem); view(18);}
+      const f=game.foes[0], up=[];
+      f.st='wind'; f.t0=.6;
+      for(let i=0;i<36;i++) {f.t=.6-i/60; view(); up.push(frost57()[0].slice(0,2));}
+      const yaw=G3D.motion().foes[0][0];
+      // A blow ends the wind-up: no throw, so the arms never drive forward.
+      f.st='stun'; f.t=1; view(30); const stunned=frost57()[0][0];
+      f.st='wind'; f.t=.02; view(20);
+      f.st='rest'; f.t=1.1; G3D.fx(['throw',f.x,f.z]); view(5); const thrown=frost57()[0];
+      view(60); const after=frost57()[0][0];
+      for(const n of [2,6,7,8]) await Chapters.load(n);
+      game.foes=['usva','kupari','kipina8','ulappa'].map((k,i)=>foe57(k,i*2-3,-4,{life:60+i})); view(3);
+      return {arms,hems,ice,up,yaw,want:f.a,stunned,thrown,after,borrowed:frost57().length};
+    }""")
+    for part in ("arms", "hems"):
+        assert max(abs(a - b) for a, b in zip(got[part], got[part][1:])) > .02, got
+    assert not got["ice"] and got["up"][-1][1], got
+    lift = [a for a, _ in got["up"]]
+    assert lift[-1] < lift[0] - 1 and all(b <= a + .02 for a, b in zip(lift[8:], lift[9:])), got
+    assert abs(got["yaw"] - got["want"]) < .2, got
+    assert got["stunned"] > -.6 and got["thrown"][0] < -1.2 and not got["thrown"][1] and got["after"] > -.9, got
+    assert got["borrowed"] == 0, got
+
+
+def test_v57_a_spike_ends_in_splinters_once(page):
+    start(page)
+    got = page.evaluate("""()=>{
+      const hero={x:0,z:0}, out={};
+      const shot=(x,e={})=>({x,z:2,dx:1,dz:0,v:6.5,t:2-x/6.5,kind:'halla',chapter:1,dmg:11,...e});
+      const run=(...steps)=>{
+        const ends=ShotEnds(); let n=0;
+        steps.forEach(([t,list,how])=>{
+          if(how==='forget') ends.forget();
+          const e=ends.accept(t,list,hero); n+=e.length;
+          if(how!=='unseen') ends.drew(list);
+        });
+        return n;
+      };
+      const step=.05*6.5;
+      out.flies=run([1,[shot(0)]],[1.05,[shot(step)]],[1.1,[shot(2*step)]]);
+      out.ends=run([1,[shot(0)]],[1.05,[shot(step)]],[1.1,[]],[1.15,[]]);
+      // Two in a row: only the first one is gone.
+      out.pair=run([1,[shot(1),shot(0)]],[1.05,[shot(step)]],[1.1,[shot(2*step)]]);
+      out.unseen=run([1,[shot(0)],'unseen'],[1.05,[]]);
+      out.moved=run([1,[shot(0)]],[1.05,[],'forget']);
+      out.late=run([1,[shot(0)]],[2,[]]);
+      out.again=run([1,[shot(0)]],[1,[]],[1.05,[shot(step)]]);
+      out.far=run([1,[shot(40)]],[1.05,[]]);
+      out.mine=run([1,[shot(0,{mine:true})]],[1.05,[]]);
+      return out;
+    }""")
+    assert got == dict(flies=0, ends=1, pair=1, unseen=0, moved=0, late=0, again=0, far=0, mine=0)
+
+
+@pytest.mark.parametrize("ending", ["hit", "wall", "range"])
+def test_v57_a_real_spike_ends_once_however_it_ends(page, ending):
+    start(page)
+    got = page.evaluate("""ending=>{
+      window.HOLD=true;
+      const h=player.h, idle={mx:0,mz:0}, place=sim.place(player.g.area), fx=G3D.fx, seen=[];
+      const solid=(x,z)=>solidAt(player.g,x,z), clear=(x,z,n)=>{for(let d=0;d<=n;d+=.2)if(solid(x+d,z))return false;return true};
+      place.foes=[]; place.shots=[];
+      let at;
+      if(ending==='hit') at=[h.x-2,h.z];
+      else for(let i=0;i<400 && !at;i++) {
+        const a=i*2.4, r=2+i*.02, x=h.x+Math.cos(a)*r, z=h.z+Math.sin(a)*r;
+        if(Math.abs(z-h.z)<1.2) continue;
+        if(ending==='range' ? clear(x,z,3) : clear(x,z,.8) && !clear(x,z,2.4)) at=[x,z];
+      }
+      const hp=h.hp;
+      G3D.fx=e=>{if(e[0]==='splinter')seen.push(e.slice(1,3));return fx(e)};
+      place.shots.push({x:at[0],z:at[1],dx:1,dz:0,v:6.5,t:ending==='range'?.3:3,dmg:1,kind:'halla',chapter:1});
+      let flew=0, now=performance.now();
+      for(let i=0;i<40;i++) {
+        WorldLink.tick({...idle},.05); place.foes=[];
+        if(game.shots.length) flew++;
+        G3D.draw(game,.05,now+=50);
+      }
+      G3D.fx=fx;
+      return {at,seen,flew,hurt:h.hp<hp,left:place.shots.length};
+    }""", ending)
+    assert got["flew"] and not got["left"] and got["hurt"] == (ending == "hit"), got
+    assert len(got["seen"]) == 1, got
+    # The splinters lie where it ended, not where it started.
+    assert .3 < got["seen"][0][0] - got["at"][0] < 3 and abs(got["seen"][0][1] - got["at"][1]) < .1, got
+
+
+def test_v57_splinters_through_the_world_connection(page):
+    fight54(page)
+    got = page.evaluate("""()=>{
+      const s=structuredClone(sim.snapshot(player)), fx=G3D.fx, seen=[];
+      s.fx=[]; s.foes=[]; G3D.fx=e=>{if(e[0]==='splinter')seen.push(e.slice(1,3)); return fx(e)};
+      const h=s.hero, send=(dt,shots,more={})=>{Object.assign(s,more);s.t+=dt;WorldLink.receive(structuredClone({...s,shots,age:undefined}));view()};
+      const shot=n=>({x:h.x+1+n*.325,z:h.z-2,dx:1,dz:0,v:6.5,t:1-n*.05,kind:'halla',chapter:1,dmg:11});
+      send(.05,[shot(0)]); send(.05,[shot(1)]); send(.05,[]); send(.05,[]);
+      const ended=seen.splice(0);
+      send(.05,[shot(0)]); send(.05,[],{generation:(s.generation??0)+1});
+      G3D.fx=fx;
+      return {ended,moved:seen.length,x:h.x};
+    }""")
+    assert len(got["ended"]) == 1 and 0 < got["ended"][0][0] - got["x"] < 2, got
+    assert got["moved"] == 0, got
+
+
+@pytest.mark.parametrize("width,height", SIZES57)
+@pytest.mark.parametrize("kind", ["halla", "kanto"])
+def test_v57_the_dead_break_once_and_are_gone(page, kind, width, height):
+    fight54(page, width, height)
+    page.evaluate(FROST57)
+    got = page.evaluate("""kind=>{
+      fresh(30,30);
+      const kill=(life,flight)=>{const f=game.foes.find(o=>o.life===life);game.foes=[];
+        const at=[f.x,f.z];const e=['fell',f.x,f.z,kind,life,flight];G3D.fx(e);return e};
+      const broken=()=>G3D.motion().broken, down=()=>G3D.motion().falling.length;
+      game.foes=[foe57(kind,2,-3)]; view(5);
+      const e=kill(44); view(2); const first=broken(); G3D.fx(e); view(2); const twice=broken();
+      let frames=4; while((down()||broken())&&frames<200) {view();frames++;}
+      G3D.fx(e); view(2); const late=broken();
+      // Another one steps in while the pieces lie there.
+      game.foes=[foe57(kind,2,-3,{life:45})]; view(5); kill(45); view(5);
+      game.foes=[foe57(kind,2,-3,{life:46})]; view(40);
+      const crowded=broken();
+      // Never seen before: nothing breaks out of thin air.
+      game.foes=[]; view(70); G3D.fx(['fell',game.heroes[0].x+1,game.heroes[0].z-2,kind,99]); view(2);
+      return {first,twice,frames,late,crowded,unseen:broken()};
+    }""", kind)
+    assert got["first"] == got["twice"] == 1 and got["frames"] <= 60, got
+    assert not got["late"] and not got["crowded"] and not got["unseen"], got
+
+
+@pytest.mark.parametrize("width,height", SIZES57)
+def test_v57_gold_is_for_levels_only(page, width, height):
+    fight54(page, width, height)
+    got = page.evaluate("""()=>{
+      fresh(30,30); view(3);
+      const h=game.heroes[0], out={}, colours=()=>G3D.motion().rings;
+      G3D.fx(['slam',h.x+3,h.z,2.4]); view(); out.slam=colours(); view(90);
+      G3D.fx(['level',h.x,h.z,2]); view(); out.level=colours(); out.hero=[h.x,h.z];
+      return out;
+    }""")
+    gold = lambda c: int(c[:2], 16) > 200 and int(c[4:], 16) < 150
+    assert got["slam"] and not any(gold(c) for *_, c in got["slam"]), got
+    assert got["level"] and all(gold(c) for *_, c in got["level"]), got
+    assert all(math.hypot(x - got["hero"][0], z - got["hero"][1]) < .1 for x, z, _ in got["level"]), got
+
+
+@pytest.mark.parametrize("width,height", SIZES57)
+@pytest.mark.parametrize("kind", ["halla", "kanto"])
+def test_v57_a_death_that_gives_a_level_is_gold_only_at_the_hero(page, kind, width, height):
+    fight54(page, width, height)
+    page.evaluate(FROST57)
+    got = page.evaluate("""kind=>{
+      fresh(30,30); const h=game.heroes[0];
+      game.foes=[foe57(kind,3,0)]; view(5);
+      const f=game.foes[0]; game.foes=[];
+      game.fx=[['fell',f.x,f.z,kind,44],['level',h.x,h.z,2]]; happened();
+      const rings=[]; let broken=0;
+      for(let i=0;i<20;i++) { view(); rings.push(...G3D.motion().rings); broken=Math.max(broken,G3D.motion().broken); }
+      return {rings,broken,hero:[h.x,h.z]};
+    }""", kind)
+    gold = [r for r in got["rings"] if int(r[2][:2], 16) > 200 and int(r[2][4:], 16) < 150]
+    assert got["broken"] == 1 and gold, got
+    assert all(math.hypot(x - got["hero"][0], z - got["hero"][1]) < .1 for x, z, _ in gold), got
+
+
+def test_v57_numbers_show_on_a_new_enemy_after_the_world_restarts(page):
+    """The world counts its enemies from one again, so a living one can carry a dead one's number."""
+    fight54(page)
+    got = page.evaluate("""()=>{
+      const s=structuredClone(sim.snapshot(player)), h=s.hero, fillText=cx.fillText;
+      const send=(fx,foes)=>{s.t+=.05;WorldLink.receive(structuredClone({...s,fx,foes,shots:[],age:undefined}));msgT=0;happened()};
+      const foe=()=>Object.assign(newFoe('kanto',h.x+2,h.z-3,1),{life:'f3',awake:true,st:'rest',t:1,t0:1});
+      const look=word=>{let a=0;cx.fillText=function(t,...r){if(t===word)a=Math.max(a,cx.globalAlpha);return fillText.call(this,t,...r)};
+        try{hud(1/60,true)}finally{cx.fillText=fillText} return a};
+      nums=[]; send([],[foe()]); view(5);
+      send([['hit',h.x+2,h.z-3,61,0,{id:1,life:'f3'}],['fell',h.x+2,h.z-3,'kanto','f3']],[]);
+      for(const n of nums) n.t=5; view(80); const before=look('61');
+      s.generation=(s.generation??0)+1; send([],[foe()]); view(5); const old=look('61');
+      send([['hit',h.x+2,h.z-3,62,0,{id:1,life:'f3'}]],[foe()]);
+      for(const n of nums) n.t=.6; view(2);
+      return {before,old,alive:look('62')};
+    }""")
+    assert got["before"] == got["old"] == 0 and got["alive"] > .5, got
+
+
+@pytest.mark.parametrize("width,height", SIZES57)
+def test_v57_numbers_leave_with_the_dead(page, width, height):
+    fight54(page, width, height)
+    page.evaluate(FROST57)
+    got = page.evaluate("""()=>{
+      fresh(30,30); msgT=0; nums=[];
+      const h=game.heroes[0], fillText=cx.fillText, shown={};
+      const look=()=>{for(const k of ['77','88','-9'])shown[k]=0;
+        cx.fillText=function(s,...a){if(s in shown)shown[s]=Math.max(shown[s],cx.globalAlpha);return fillText.call(this,s,...a)};
+        try{hud(1/60,true)}finally{cx.fillText=fillText} return {...shown}};
+      game.foes=[foe57('halla',1.5,-3),foe57('kanto',-2,-3,{life:45})]; view(5);
+      const [dead,alive]=game.foes; game.foes=[alive];
+      game.fx=[['hit',dead.x,dead.z,77,0,{life:44}],['hit',alive.x,alive.z,88,0,{life:45}],['ouch',h.x,h.z,9],
+        ['fell',dead.x,dead.z,'halla',44]];
+      happened(); for(const n of nums) n.t=5;
+      view(12); const early=look();
+      view(50); for(const n of nums) n.t=.6; const late=look();
+      return {early,late,left:G3D.fallLeft(44)};
+    }""")
+    assert got["early"]["77"] > .5 and got["early"]["88"] > .5, got
+    assert got["left"] <= 0 and got["late"]["77"] == 0, got
+    assert got["late"]["88"] > .5 and got["late"]["-9"] > .5, got
+
+
+@pytest.mark.parametrize("width,height", SIZES57)
+def test_v57_the_flame_stays_when_fire_is_tapped_early(page, width, height):
+    page.set_viewport_size({"width": width, "height": height})
+    start(page)
+    page.evaluate(SETUP55)
+    page.evaluate("resize()")
+    got = page.evaluate("""()=>{
+      const pass=Land.passes[0], h=game.heroes[0], out={before:0,taps:[],early:[],thrown:[]};
+      put((pass.x+1)*CELL,mid(pass.z)+6,{save:{sword:true,fire:true,open:false},foes:[],step:Q.RISUT,hero:{a:Math.PI,word:.5}}); run(1);
+      h.path.danger=false;
+      const look=()=>{h.path.danger=false; msgT=0; run(1); return !!ElkTrail.waiting};
+      const press=()=>{const b=buttons().find(b=>b.id==='cast'), c=$('c');
+        for(const type of ['pointerdown','pointerup']) c.dispatchEvent(new PointerEvent(type,{pointerId:7,clientX:b.x,clientY:b.y,bubbles:true,pointerType:'touch'}))};
+      h.word=.5; out.before=look();
+      for(let n=0;n<2;n++) { press(); out.taps.push(taps.cast>0);
+        for(let i=0;i<20;i++) { h.word=.5; out.early.push(look()); } }
+      h.word=1; press();
+      for(let i=0;i<12;i++) out.thrown.push(look());
+      return out;
+    }""")
+    assert got["before"] and got["taps"] == [True, True], got
+    assert all(got["early"]), got
+    # Once the fire is really thrown the hint is gone.
+    assert not any(got["thrown"]), got
+
+
+@pytest.mark.parametrize("delay", [80,200])
+def test_v57_a_hit_is_marked_on_the_hero_on_the_screen(site, context, delay):
+    """The world counts a hit before it hears of the dodge. It still hurts, and it shows where the hero is seen."""
+    p = open_game(site, context, save(q=4,rest=dict(area='kyla',x=26,z=28)), simulate=False)
+    delayed_world(p, delay)
+    p.click('#go')
+    p.wait_for_function('!!window.player')
+    got = p.evaluate("""()=>{
+      const h=game.heroes[0], fx=G3D.fx, out={burst:[]};
+      Object.assign(player.h,{x:mid(7),z:mid(14),a:Math.PI/2});
+      for(let i=0;i<60;i++) network();
+      const hp=h.hp;
+      G3D.fx=f=>{if(f[0]==='ouch')out.burst.push([f[1]-h.x,f[2]-h.z])};
+      nums=[];
+      for(let i=0;i<40;i++){
+        WorldLink.tick({dodge:i===0},1/60);
+        if(i===1){ out.world=player.h.x-h.x; hurtHero(player.g,player.h,11,0,0); }
+        network();
+        const n=nums.find(n=>n.s==='-11');
+        if(n && !out.number) out.number=[n.x-h.x,n.z-h.z];
+      }
+      return {...out,lost:hp-player.h.hp,moved:h.x-mid(7)};
+    }""")
+    assert got["lost"] == 11 and abs(got["moved"]) > 2, got
+    assert len(got["burst"]) == 1 and abs(got["burst"][0][0]) < .1 and abs(got["burst"][0][1]) < .1, got
+    assert abs(got["number"][0]) < .1 and abs(got["number"][1]) < .1, got
+    assert not p.errors
+
+
+@pytest.mark.parametrize("width,height", SIZES57)
+def test_v57_buttons_are_balanced_and_all_answer(page, width, height):
+    fight54(page, width, height)
+    got = page.evaluate("""()=>{
+      fresh(30,30); view(3); mode='play';
+      const all=buttons(), out={r:{},gaps:[],hits:[]};
+      for(const b of all) {
+        out.r[b.id]=b.r*2;
+        out.inside=(out.inside??true) && b.x-b.r>=0 && b.x+b.r<=W && b.y-b.r>=0 && b.y+b.r<=H;
+        for(const o of all) if(o!==b) out.gaps.push(Math.hypot(o.x-b.x,o.y-b.y)-o.r-b.r);
+        for(let i=0;i<=16;i++) for(const k of [0,.97]) {
+          const a=i*Math.PI/8,x=b.x+Math.cos(a)*b.r*k,y=b.y+Math.sin(a)*b.r*k;
+          taps={hit:0,dodge:0,cast:0}; held=null;
+          for(const type of ['pointerdown','pointerup']) c.dispatchEvent(new PointerEvent(type,{pointerId:7,clientX:x,clientY:y,bubbles:true}));
+          if(!(taps[b.id]>0) || Object.values(taps).filter(t=>t>0).length!==1) out.hits.push([b.id,i,k,{...taps}]);
+        }
+      }
+      return out;
+    }""")
+    r = got["r"]
+    assert set(r) == {"hit", "dodge", "cast"} and got["inside"], got
+    assert r["hit"] > r["dodge"] >= r["cast"] >= 48, got
+    if height > width:
+        assert 96 <= r["hit"] <= 112 and r["dodge"] >= 76, got
+    assert min(got["gaps"]) >= 12 and not got["hits"], got
+
+
+def test_v57_a_task_is_said_once(page):
+    start(page)
+    got = page.evaluate("""()=>{
+      window.HOLD=true;
+      const h=game.heroes[0], out={}, left=()=>Satchel.remainingTask;
+      Object.assign(game,{q:Q.HIRVI,sword:true,open:true,fire:true,shots:[],foes:[]}); h.path.danger=false; msgT=0;
+      const run=(s,danger=false)=>{h.path.danger=danger;let shown=0;for(let i=0;i<Math.round(s*10);i++){const a=left();msgT=0;Satchel.refresh(.1,true);if(left()<a||left()&&!danger&&!a)shown+=.1}return shown};
+      run(1); out.first=run(1); const half=left();
+      run(3,true); out.half=half; out.held=left(); out.kept=left()===half && half>0;
+      run(10); out.done=left();
+      let again=0; for(let i=0;i<3;i++){run(3,true);again+=run(8)} out.again=again;
+      // A second fight in the middle of a reading ends it.
+      game.q=Q.HIRVI-1; run(2.5); out.fresh=left()>0; run(1,true); run(2.5); out.mid=left(); run(1,true); out.cut=left(); run(6); out.after=left();
+      run(150); out.before=left(); let back=0; for(let i=0;i<60 && !back;i++) back=(run(1),left()); out.back=back;
+      return out;
+    }""")
+    assert got["kept"], {**got, "k": got["kept"]}
+    assert got["done"] == 0 and got["again"] == 0, got
+    assert got["fresh"] and got["cut"] == 0 and got["after"] == 0, got
+    assert got["before"] == 0 and got["back"] > 0, got
+
+
+@pytest.mark.parametrize("width,height", SIZES57)
+def test_v57_receipts_keep_to_their_row(page, width, height):
+    fight54(page, width, height)
+    page.evaluate(FROST57)
+    got = page.evaluate("""()=>{
+      fresh(30,30); game.foes=[]; msgT=0; note=null; view(3);
+      const at=[], fillText=cx.fillText, h=game.heroes[0];
+      const look=()=>{at.length=0;cx.fillText=function(s,x,y,...a){if(s==='Piste jaettu')at.push([x,y]);return fillText.call(this,s,x,y,...a)};
+        try{hud(1/60,true)}finally{cx.fillText=fillText} return at.slice()};
+      jot('Piste jaettu',2); const calm=look();
+      game.foes=[foe57('halla',1,-4,{st:'wind',t:.3,t0:.6})]; view(3); const warned=look(), kept=note.t;
+      game.foes=[]; view(3); const later=look();
+      msg='Muu'; msgT=2; const busy=look(); msgT=0;
+      for(let i=0;i<150;i++) hud(1/60,true);
+      const head=G3D.project(h.x,2.2,h.z)[1];
+      return {calm,warned,kept,later,busy,gone:look(),head};
+    }""")
+    assert len(got["calm"]) == 1 or got["calm"], got
+    assert got["calm"][0] == got["later"][0] and not got["warned"] and got["kept"] > 1.8, got
+    assert not got["busy"] and not got["gone"], got
+    assert got["calm"][0][1] + 12 < got["head"], got
+
+
+@pytest.mark.parametrize("width,height", SIZES57)
+def test_v57_a_task_note_lasts_four_seconds_and_stays_said(page, width, height):
+    fight54(page, width, height)
+    got = page.evaluate("""()=>{
+      const h=game.heroes[0], out={}, el=document.getElementById('tasks');
+      const wide=()=>!el.hidden && !el.classList.contains('slim');
+      const run=s=>{let n=0;for(let i=0;i<s*20;i++){h.path.danger=false;game.foes=[];msgT=0;Satchel.refresh(.05,true);n+=wide()}return n/20};
+      Satchel.intro(); game.foes=[]; game.q=Q.HIRVI;
+      out.first=run(8); const word=el.innerText;
+      // The line drops and comes back.
+      Satchel.disconnect(); WorldLink.receive({...structuredClone(sim.snapshot(player)),foes:[],shots:[],age:undefined});
+      game.q=Q.HIRVI; out.reconnected=run(6);
+      el.click(); out.mode=mode; out.journal=document.getElementById('journal').innerText;
+      document.getElementById('resume').click(); mode='play'; out.closed=run(6);
+      out.goal=Chapters.get(1).goals[Q.HIRVI];
+      return out;
+    }""")
+    assert 3.8 <= got["first"] <= 4.2, got
+    assert got["reconnected"] == 0 and got["closed"] == 0, got
+    assert got["mode"] == "bag" and got["goal"] in got["journal"], got
+
+
+NOTE57 = """()=>{
+  window.wide57=()=>{const el=document.getElementById('tasks');return !el.hidden && !el.classList.contains('slim')};
+  window.calm57=()=>{game.heroes[0].path.danger=false;game.foes=[];msgT=0;Satchel.refresh(.05,true);return wide57()};
+}"""
+
+
+@pytest.mark.parametrize("width,height", SIZES57)
+def test_v57_a_timed_instruction_stays_up_on_the_lake(page, width, height):
+    fight54(page, width, height)
+    page.evaluate(NOTE57)
+    got = page.evaluate("""async()=>{
+      await Promise.all([9,10,11].map(Chapters.load));
+      const lake=Chapters.get(11), h=game.heroes[0], words=new Set();
+      Satchel.intro(); game.area='maa';
+      Object.assign(game,{chapter:11,q:lake.steps.findIndex(s=>s.action),lakeTime:0});
+      const run=s=>{let shut=0;for(let i=0;i<s*20;i++){game.lakeTime+=.05;if(!calm57())shut+=.05;words.add(document.querySelector('#tasks span').textContent)}return shut};
+      Object.assign(h,lake.course(0).b); run(3); const there=Land.here(game), on=run(40), said=[...words];
+      // Away from the lake it is an ordinary task: said once, without the clock.
+      words.clear(); Object.assign(h,Land.entry(10)); run(1); const away=Land.here(game), off=run(40);
+      return {there,on,said,away,off,quiet:[...words]};
+    }""")
+    assert got["there"] == "11:selka" and got["on"] == 0, got
+    assert any("nyt!" in w for w in got["said"]) and any("5 s" in w for w in got["said"]), got
+    assert got["away"] != got["there"] and got["off"] >= 35 and len(got["quiet"]) == 1, got
+
+
+def test_v57_what_to_do_now_is_said_every_time(page):
+    """A door, a stone or a chase asks for the same things again. A plain task does not come back."""
+    fight54(page)
+    page.evaluate(NOTE57)
+    got = page.evaluate("""async()=>{
+      await Promise.all([4,5,6,7,8,9,10,11,12,13].map(Chapters.load));
+      const h=game.heroes[0], out={};
+      const opens=(a,b)=>{const row=[];for(const set of [a,b,a,b]){set();let n=0;for(let i=0;i<120;i++)n+=calm57();row.push(Math.round(n/20))}return row};
+      Satchel.intro(); game.area='maa';
+      const at=(chapter,q,place,more={})=>{Object.assign(game,{chapter,q,...more});Object.assign(h,place)};
+      const doors=Chapters.get(7); at(7,1,Land.entry(7),{field:0}); Object.assign(h,doors.scene(game).points[0]);
+      out.door=opens(()=>{delete h.cut},()=>{h.cut=1}); delete h.cut;
+      const forest=Chapters.get(13), step=forest.steps.findIndex(s=>!s.lines && !s.fork && !s.gate);
+      at(13,step,forest.steps[step].points[0]);
+      out.forest=opens(()=>{h.forest={i:0}},()=>{h.forest={i:0,phase:'open'}}); delete h.forest;
+      const tale=forest.steps.findIndex(s=>s.lines); at(13,tale,Land.entry(13));
+      let n=0; for(let i=0;i<160;i++) n+=calm57(); for(let i=0;i<160;i++) n+=calm57(); out.plain=n/20;
+      return out;
+    }""")
+    assert got["door"][1:] == [4, 4, 4] and got["forest"][1:] == [4, 4, 4], got
+    assert 3.8 <= got["plain"] <= 4.2, got
