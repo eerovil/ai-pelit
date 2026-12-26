@@ -595,7 +595,7 @@ const WorldLink = (() => {
     if(spot && canTalk(spot)) return false;
     const spare=going?0:.2, b=h.path, kind=Saga.kind(b), bow=kind===2;
     // The blow under way comes first.
-    const wait=going?(h.draw||0)+Math.max(h.draw?.26:h.recovery||0,h.swing-.08,0):0;
+    const wait=going?Math.max(h.draw?.26:h.recovery||0,h.swing-.08,0):0;
     const g=predictionView([]), origin={x:h.x,z:h.z};
     const mx=previousInput.mx||0,mz=previousInput.mz||0,moving=!!(mx || mz);
     const pace=HERO.speed*.35/Math.max(1,Math.hypot(mx,mz));
@@ -604,7 +604,8 @@ const WorldLink = (() => {
     const f=primaryTarget(g,origin,kind,b);
     if(!f || f.life!==boss.life || f.st!=='stun' || !f.awake || f.hp<=0) return false;
     if(!going && f.t-age<.5) return false;
-    const time=f.t-age-(slow?.25:.1)-wait;
+    // A new sign has time to be read.
+    const time=f.t-age-(slow?.25:.1)-(going?wait:.2);
     const a=origin.a=Math.atan2(f.x-origin.x,f.z-origin.z);
     // Check release origins from a tap through a held draw. Bound the work
     // to the current stun and stop at the first blocker or direct contact.

@@ -1,8 +1,8 @@
 // Lay out the existing chapter-one warnings in CSS pixels, after projection.
 const FightView=(()=>{
-  let previous=new Map(),world,valid,going,sighted,signed,over,edge;
+  let previous=new Map(),world,valid,going,sighted,signed,over,edge,shown=[];
   function cancel() { valid=going=null; }
-  function reset() { previous.clear(); signed=false; over=edge=null; cancel(); }
+  function reset() { previous.clear(); signed=false; over=edge=null; shown=[]; cancel(); }
   function remaining(f) {
     const age=Math.max(0,(performance.now()-game?.stunReceived)/1000 || 0);
     return Math.max(0,f.t-age+(f.resist>0?0:.5*Math.min(age,f.slow||0)));
@@ -78,6 +78,61 @@ const FightView=(()=>{
   }
   // An enemy's shot about to reach the hero, on its way right now.
   const shotDue=h=>game.shots.some(s=>!s.mine && s.t>0 && Land.permits(game,s) && FightFrame.landing(game,s,h)<.48);
+  // Who shoots from outside the picture? First the one who draws back to throw, then the
+  // shot itself, which knows no thrower: it comes from where it is. Only what is real and
+  // on its way counts, nothing is guessed. Friends' shots are `mine` too.
+  const SPEED={salpa:9,louhi:8};
+  const away=(x,z,pad)=>{
+    const p=G3D.project(x,1,z);
+    return !p || !p.every(Number.isFinite) || p[0]<pad || p[0]>W-pad || p[1]<pad || p[1]>H-pad;
+  };
+  const paths=new WeakMap();
+  // Seconds until this shot reaches the hero, or nothing when it flies past or into a wall.
+  function coming(s,h,wide) {
+    const x=h.x-s.x,z=h.z-s.z,along=x*s.dx+z*s.dz;
+    if(!(s.t>0) || along<=0 || along>s.v*s.t+1 || Math.abs(x*s.dz-z*s.dx)>wide) return;
+    // How far it can fly is searched once for each news from the world.
+    let open=paths.get(s);
+    if(open===undefined) {
+      const far=Math.min(along+3,s.v*s.t);
+      for(open=0;open<far;open+=.5) {
+        const a=s.x+s.dx*open,b=s.z+s.dz*open;
+        if(solidAt(game,a,b) || s.boundary!==undefined && Land.boundary(a,b)!==s.boundary) break;
+      }
+      if(open>=far) open=Infinity;
+      paths.set(s,open);
+    }
+    return open>=along-.6?along/s.v:undefined;
+  }
+  function shooters(h,foot) {
+    const list=[];
+    if(!foot || !(WorldLink.silence()<.35)) return shown=list;
+    // A sign that is up lets go a little later than a new one comes.
+    const near=a=>shown.some(o=>Math.abs(Math.atan2(Math.sin(o.angle-a),Math.cos(o.angle-a)))<.5);
+    function add(o,due) {
+      const x=o.x-h.x,z=o.z-h.z,d=Math.hypot(x,z);
+      if(d<.5) return;
+      // The way on the screen, also for one behind the camera.
+      const step=G3D.project(h.x+x/d,0,h.z+z/d);
+      if(!step) return;
+      const angle=Math.atan2(step[1]-foot[1],step[0]-foot[0]),old=near(angle);
+      if(!away(o.x,o.z,old?14:4)) return;
+      const at=due(old,d);
+      if(at!==undefined) list.push({angle,due:at,life:o.hp===undefined?null:o.life,thrown:o.hp===undefined});
+    }
+    for(const f of game.foes) {
+      const type=KIND[f.kind].ai||f.kind;
+      if(f.st!=='wind' || !f.awake || f.hp<=0 || !Land.permits(game,f) ||
+         !(type==='halla' || type==='salpa' || type==='louhi' && f.move==='fan')) continue;
+      add(f,(old,d)=>remaining(f)+d/(SPEED[type]||6.5));
+    }
+    for(const s of game.shots) if(!s.mine && Land.permits(game,s)) add(s,old=>coming(s,h,old?2.2:1.6));
+    list.sort((a,b)=>a.due-b.due);
+    // Shots from nearly the same way share one sign.
+    shown=[];
+    for(const o of list) if(shown.length<4 && !near(o.angle)) shown.push(o);
+    return shown;
+  }
   function markers(h,boss=game.foes.find(f=>KIND[f.kind].boss && f.awake && f.hp>0 && Land.permits(game,f))) {
     const key=[game.generation,game.area,W,H].join();
     if(world!==key) { reset(); world=key; }
@@ -94,8 +149,10 @@ const FightView=(()=>{
     const pending=[],next=new Map();
     // Leave the elk's strip alone during its fight.
     const upper=boss?.kind==='hirvi' && !LAND?FightFrame.top()+17:SAFE.t+106;
+    const throwers=shooters(h,foot);
     for(const f of game.foes) {
       if(game.chapter!==1) break;
+      if(throwers.some(o=>o.life!=null && o.life===f.life)) continue;
       if(!(f.st==='wind' || f.st==='act') || !f.awake || f.hp<=0 ||
          !Land.permits(game,f) || Math.hypot(f.x-h.x,f.z-h.z)>KIND[f.kind].see) continue;
       if(f.st==='wind' && f.kind!=='hirvi' && f.t<=.48) dodge=true;
@@ -112,6 +169,15 @@ const FightView=(()=>{
       pending.push({id,x,y,sx,sy,blocks,covered,old,place:FightFrame.place(f)});
     }
     const left=SAFE.l+17,right=W-SAFE.r-17,top=upper,bottom=.75*H-17;
+    for(const {angle,thrown} of throwers) {
+      // Out from the hero to the edge of the free part. Notices keep their row.
+      const dx=Math.cos(angle),dy=Math.sin(angle),high=LAND?top:Math.max(top,SAFE.t+157);
+      const near=left+5,far=right-5,x0=clamp(foot[0],near,far),y0=clamp(foot[1],high,bottom);
+      const k=Math.min(dx?((dx>0?far:near)-x0)/dx:Infinity,dy?((dy>0?bottom:high)-y0)/dy:Infinity);
+      // With little room above or below, it stands beside the hero.
+      const x=x0+dx*k+(k<70?(dx<0?-62:62):0),y=y0+dy*k;
+      pending.push({id:'shot',x,y,thrown,sx:x+dx,sy:y+dy,blocks:covering(x,y,39),shot:angle,place:1});
+    }
     let gap=34;
     const free=(x,y)=>x>=left && x<=right && y>=top && y<=bottom &&
       !covering(x,y,gap+5).length && marks.every(m=>Math.hypot(m.x-x,m.y-y)>=gap);
@@ -147,7 +213,7 @@ const FightView=(()=>{
         if(!found) { x=base; y=Math.max(top,row); }
         if(!crowded) next.set(id,{x,y,covered:m.covered});
       }
-      marks.push({id,x,y,angle:Math.atan2(sy-y,sx-x),later:m.place<0});
+      marks.push({id,x,y,angle:m.shot??Math.atan2(sy-y,sx-x),later:m.place<0,shot:m.shot!==undefined,thrown:m.thrown});
     }
     previous=next;
     const elk=boss?.kind==='hirvi' && boss;

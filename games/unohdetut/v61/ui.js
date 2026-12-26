@@ -657,6 +657,20 @@ function fireComing({x,z,k},h) {
   cx.strokeStyle='#ffb13b'; cx.beginPath(); cx.arc(0,0,r-2,-TAU/4,-TAU/4+TAU*k); cx.stroke();
   cx.restore();
 }
+// Someone out of the picture throws: an arrow to where it comes from, and the shard
+// itself once it is on its way. Until then the thrower still takes aim.
+function shotSign(x,y,angle,thrown) {
+  cx.save(); cx.translate(x,y); cx.rotate(angle);
+  cx.lineJoin='round';
+  cx.beginPath(); cx.moveTo(17,0); cx.lineTo(5,-13); cx.lineTo(5,13); cx.closePath();
+  cx.strokeStyle='#411428'; cx.lineWidth=5; cx.stroke(); cx.fillStyle='#ff4933'; cx.fill();
+  cx.beginPath(); cx.arc(-4,0,12,0,TAU); cx.fillStyle='#411428'; cx.fill();
+  cx.strokeStyle='#ff4933'; cx.lineWidth=3; cx.stroke();
+  if(!thrown) { cx.restore(); return; }
+  cx.beginPath(); cx.moveTo(-12,0); cx.lineTo(-4,-4.5); cx.lineTo(4,0); cx.lineTo(-4,4.5); cx.closePath();
+  cx.fillStyle='#e4fbff'; cx.fill();
+  cx.restore();
+}
 // Damage beside the one who was hit, never over a health bar, an instruction, a mark
 // or another number. The newest is placed first; when nothing is free the oldest goes.
 function damageNumbers(dt,boss,{marks,icon},taken) {
@@ -768,8 +782,9 @@ function hud(dt,refresh=false) {
   for(const f of game.foes) if(!KIND[f.kind].boss && f.st==='stun') elkLesson(f,h);
   const warnings=FightView.markers(h,boss);
   let dodgeCue=warnings.dodge;
-  for(const {x,y,angle,star,later} of warnings.marks) {
+  for(const {x,y,angle,star,later,shot,thrown} of warnings.marks) {
     if(star) { FightView.paint(warnings.icon); continue; }
+    if(shot) { shotSign(x,y,angle,thrown); continue; }
     cx.save();
     cx.translate(x,y);
     cx.rotate(angle);
