@@ -208,6 +208,7 @@ def test_many_shooters_share_at_most_four_signs(page):
     ((1, 0), 360, 740), ((-1, 0), 360, 640), ((0, 1), 740, 360), ((0, -1), 740, 360)], ids=["right", "left", "below", "above"])
 def test_there_is_time_to_dodge_from_the_sign(site, context, delay, side, width, height):
     """C1: a real frost spirit throws from outside; rolling .35 s after the shard shows in the sign always saves the hero.
+    The view may lean to the spirit (v68): then the spirit and its shard in the picture are the warning.
     Before that a roll is too early, as with a thrower in the picture: it takes aim until it throws."""
     p = open_game(site, context, save(q=4), simulate=False)
     p.set_viewport_size(dict(width=width, height=height))
@@ -222,8 +223,9 @@ def test_there_is_time_to_dodge_from_the_sign(site, context, delay, side, width,
         for(let i=0;i<300;i++) { if(f.st==='chase' && thrown) f.t=9; if(f.st==='rest') thrown=true; Object.assign(f,f0);
           network(); const r=roll && shard!==null && i>=shard+21 && i<shard+23;
           WorldLink.tick({mx:r?-sz||0:0,mz:r?sx:0,dodge:r},1/60); if(game.fx.length) happened(); WorldLink.draw(); G3D.draw(game,1/60,performance.now()); hud(1/60,true);
-          if(sign===null && last?.marks.some(m=>m.shot)) sign=i;
-          if(shard===null && last?.marks.some(m=>m.shot && m.thrown)) shard=i;
+          const inside=o=>{ const q=o && see(o.x,1,o.z); return !!q && FightFrame.shown(q[0],q[1],6,6); }, wind=game.foes.find(o=>o.kind==='halla' && o.st==='wind');
+          if(sign===null && (last?.marks.some(m=>m.shot) || inside(wind))) sign=i;
+          if(shard===null && (last?.marks.some(m=>m.shot && m.thrown) || game.shots.some(inside))) shard=i;
           if(hurt===null && P.hp<100) hurt=i; }
         runs.push({sign,shard,hurt,hp:P.hp,thrown}); w.foes.length=0; for(let i=0;i<60;i++) network(); }
       } finally { Land.blocked=blocked; } return runs; }""", list(side))
