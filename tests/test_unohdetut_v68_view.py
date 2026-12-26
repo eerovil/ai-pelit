@@ -1,7 +1,7 @@
 """Unohdetut v62 (#1014): trees and the view change gently, and no danger is left outside."""
 import pytest
 
-from tests.test_unohdetut_v67 import page, start  # noqa: F401
+from tests.test_unohdetut_v68 import page, start  # noqa: F401
 
 pytestmark = [pytest.mark.alone, pytest.mark.games('unohdetut')]
 SIZES = [(360, 740), (360, 640), (740, 360)]

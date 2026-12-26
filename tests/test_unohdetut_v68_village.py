@@ -3,8 +3,8 @@ import math
 
 import pytest
 
-from tests.test_unohdetut_v67 import SETUP55, STAGE58, fight54, first_steps, open_game, page, save, start  # noqa: F401
-from tests.test_unohdetut_v67_view import HELP
+from tests.test_unohdetut_v68 import SETUP55, STAGE58, fight54, first_steps, open_game, page, save, start  # noqa: F401
+from tests.test_unohdetut_v68_view import HELP
 
 pytestmark = [pytest.mark.alone, pytest.mark.games('unohdetut')]
 SIZES = pytest.mark.parametrize('width,height', [(360, 740), (360, 640), (740, 360)])

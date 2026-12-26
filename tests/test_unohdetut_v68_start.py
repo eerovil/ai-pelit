@@ -1,7 +1,7 @@
 """Unohdetut v67 (#1028): the sword on the first visit, words read on the move, and one village build."""
 import pytest
 
-from tests.test_unohdetut_v67 import delayed_world, first_steps, page, open_game, save  # noqa: F401
+from tests.test_unohdetut_v68 import delayed_world, first_steps, page, open_game, save  # noqa: F401
 
 pytestmark = [pytest.mark.alone, pytest.mark.games('unohdetut')]
 SIZES = pytest.mark.parametrize('width,height', [(360, 740), (360, 640), (740, 360)])

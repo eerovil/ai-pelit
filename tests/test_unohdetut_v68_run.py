@@ -3,7 +3,7 @@ import math
 
 import pytest
 
-from tests.test_unohdetut_v67 import SCENE56, page, start  # noqa: F401
+from tests.test_unohdetut_v68 import SCENE56, page, start  # noqa: F401
 
 pytestmark = [pytest.mark.alone, pytest.mark.games('unohdetut')]
 

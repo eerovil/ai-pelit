@@ -1,7 +1,7 @@
 """Unohdetut v66 (#1026): dodge arrows that lead to safety, elk trees, wolves that take sides, hits that are easy to read."""
 import pytest
 
-from test_unohdetut_v67 import SCENE56, SETUP55, fight54, page, start  # noqa: F401  (page is a fixture)
+from test_unohdetut_v68 import SCENE56, SETUP55, fight54, page, start  # noqa: F401  (page is a fixture)
 
 pytestmark = pytest.mark.games("unohdetut")
 SIZES = pytest.mark.parametrize("width,height", [(360, 740), (360, 640), (740, 360)])
