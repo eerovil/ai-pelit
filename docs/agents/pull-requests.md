@@ -29,6 +29,13 @@ Moved here unchanged from `AGENTS.md` (#558), which keeps a short form and links
   instead of 5 to 8. Never the full suite (#65), and not the whole `--changed-since` selection: it
   adds about 450 shared tests that a change to one game cannot break. After a review fix or a merge
   of `origin/main`, rerun only what that can reach.
+- **`No module named 'pytest'` (or `playwright`)** means a system upgrade gave this host a new Python,
+  about once a year (eerovil/agentdeck#6309). Reinstall for every chat, once, instead of building an
+  environment of your own, whose versions the other runs do not share:
+
+      python3 -m pip install --user -r requirements-dev.txt
+      PLAYWRIGHT_SKIP_BROWSER_GC=1 python3 -m playwright install chromium
+
 - **Do not wait for tests twice** (#837; on 2026-12-24 waiting for tests took as long as writing the
   games). None of this drops a test: every file you picked is green on the code you ship.
   - Before a long run, collect the same files:
