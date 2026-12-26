@@ -353,8 +353,21 @@ const ElkTrail=(()=>{
     }
   }
 
+  // The pieces of trail that come within six metres of an eight-metre square. Making the ground asks
+  // thousands of times, and going through every piece each time was half of its work.
+  const around=new Map();
+  function about(x,z) {
+    const u=Math.floor(x/8),v=Math.floor(z/8),key=u+','+v;
+    if(!around.has(key)) around.set(key,routes.flat().filter(s=>away(s,8*u+4,8*v+4)<12));
+    return around.get(key);
+  }
+  function away(s,x,z) {
+    const t=clamp((x-s.x)*s.dx+(z-s.z)*s.dz,0,s.len);
+    return Math.hypot(x-s.x-t*s.dx,z-s.z-t*s.dz);
+  }
+  // The margin and the radius together are at most six metres.
   function bare(x,z,radius,margin=1.2) {
-    if(nearest({x,z}).distance<=margin+radius) return false;
+    if(about(x,z).some(s=>away(s,x,z)<=margin+radius)) return false;
     return !crust(x,z) && (!radius || !Land.passes.some(p=>
       Math.abs(x-(p.x+1)*CELL)<CELL+radius && Math.abs(z-mid(p.z-2))<1.78+radius));
   }

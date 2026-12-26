@@ -124,7 +124,7 @@ window.THREE_LIB.then(T => {
   const wild=Woods(T,GEO,join,{box,ball,cone,rod,peb},hash), wildlife=Wildlife(T,join,peb,hash);
   DECOR.all.push('prints',...wild.small);
   const chunks=new Map(), readyAtFire=new Map();
-  let builds=0, wooded=0;
+  let builds=0, wooded=0, ahead=null;
   function dispose(group) {
     scene.remove(group);
     group.traverse(o=>{
@@ -133,32 +133,57 @@ window.THREE_LIB.then(T => {
       if(o.material?.isMeshBasicMaterial && o.material!==fireMat) o.material.dispose();
     });
   }
+  // One slice of the block being made ahead, or all that is left of it. What it has so far is put
+  // aside between the slices, out of the picture.
+  function slice(whole=false) {
+    const a=ahead;
+    let done;
+    [place,fires,thicket,panes,runeStone]=a.own||[];
+    do done=a.job.next().done; while(whole && !done);
+    a.own=[place,fires,thicket,panes,runeStone];
+    scene.remove(place);
+    if(!done) return;
+    readyAtFire.set(a.key,{block:a.block,place,fires,thicket,panes,runeStone});
+    ahead=null;
+  }
   function scenery(g,h,prepare=false) {
     const outdoor=g.area==='maa', keys=outdoor?Land.around(h):[g.area];
     if(outdoor) Land.trim(new Set(keys),16);
+    // Spend the 2.2 seconds on the ground preparing one distant block per
+    // frame. Detached groups never enter the walkable set or light the scene.
+    // On foot the ground ten metres ahead is made a slice in each picture: three blocks in one
+    // picture stopped a slow phone for half a second (#1031).
+    const near=outdoor && !g.down && chunks.size>0;
+    const arrival=outdoor && g.down && g.rest ? Land.around(Land.point(g.rest)) :
+      near?Land.around({x:h.x+10*Math.sin(h.a),z:h.z+10*Math.cos(h.a)}):[];
+    const kept=near?Land.around(h,2):arrival;
     for(const [key,c] of chunks) if(!keys.includes(key) || c.block?.missing && !Land.get(key).missing ||
         c.place.userData.unknown?.some(k=>!Land.get(k).missing)) {
-      dispose(c.place);
+      // Ground just left is kept for a while: heroes turn back.
+      if(near && !keys.includes(key) && kept.includes(key) && !c.block.missing && !c.place.userData.unknown?.length) {
+        scene.remove(c.place); readyAtFire.set(key,c);
+      } else dispose(c.place);
       chunks.delete(key);
     }
     // On fast ice a whole row appears at once. Build its distant blocks
     // over successive frames, keeping the centre and full restores synchronous.
     const stagger=outdoor && chunks.size>=6 && chunks.has(keys[4]) && ['12:aamu','13:lehto'].includes(Land.here(g));
-    // Spend the 2.2 seconds on the ground preparing one distant block per
-    // frame. Detached groups never enter the walkable set or light the scene.
-    const arrival=outdoor && g.down && g.rest ? Land.around(Land.point(g.rest)) : [];
+    if(ahead && keys.includes(ahead.key)) slice(true);
+    else if(ahead && !kept.includes(ahead.key)) { if(ahead.own) dispose(ahead.own[0]); ahead=null; }
     for(const [key,c] of readyAtFire) {
       if(keys.includes(key) && !chunks.has(key)) {
         scene.add(c.place);
         chunks.set(key,c);
-      } else if(arrival.includes(key)) continue;
+      } else if(kept.includes(key)) continue;
       else dispose(c.place);
       readyAtFire.delete(key);
     }
-    if(!prepare) for(const key of arrival) {
+    if(!prepare && ahead) slice();
+    else if(!prepare) for(const key of arrival) {
       if(chunks.has(key) || readyAtFire.has(key)) continue;
       const block=Land.get(key);
       if(block.missing) continue;
+      if(near) { ahead={key,block,job:making(g.area,block)}; break; }
       build(g.area,block);
       scene.remove(place);
       readyAtFire.set(key,{block,place,fires,thicket,panes,runeStone});
@@ -227,7 +252,9 @@ window.THREE_LIB.then(T => {
     c.array=rd.shadowMap.enabled?o.userData.plain:o.userData.soft;
     c.needsUpdate=true;
   }
-  function build(id,block) {
+  function build(id,block) { for(const _ of making(id,block)); }
+  // Each yield is a place where the rest may wait for the next picture.
+  function* making(id,block) {
     builds++;
     place=new T.Group(); scene.add(place); fires=[]; panes={}; thicket=[]; runeStone=null; here=id;
     const area=AREAS[id],x0=block?.x0||0,z0=block?.z0||0;
@@ -386,7 +413,9 @@ window.THREE_LIB.then(T => {
     }
     const index=(x,z)=>(Math.floor(z/CELL)-z0+2)*stride+Math.floor(x/CELL)-x0+2;
     const kind = (x, z) => block?tiles[index(x,z)]:letterAt(id, Math.floor(x / CELL), Math.floor(z / CELL));
+    yield;
     for (let i = 0; i < p.count; i++) {
+      if(i%300===299) yield;
       const x = p.getX(i), z = p.getZ(i); let a = 0, b = 0, t = 0, frozen=0;
       const wx = Math.sin(z * 1.9) * 0.35 + Math.sin(z * 4.3 + x) * 0.2, wz = Math.sin(x * 1.7) * 0.35 + Math.sin(x * 3.9 + z) * 0.2;
       const jitter=block && zones[index(x,z)].woodland ? .44 : 1;
@@ -462,16 +491,19 @@ window.THREE_LIB.then(T => {
       if(far(a,c)<far(b,d)) f.set([a,b,c,a,c,d],i);
     }
     geo.setAttribute('color', new T.BufferAttribute(col, 3)); geo.computeVertexNormals();
+    yield;
     if(block && z0>=-72) place.userData.unknown=[...ElkTrail.shore(T,geo,block,hash,pond)];
     // The shore adds corners of its own: both colours need them.
     const plain=geo.attributes.color.array, shaded=plain.slice();
     shaded.set(soft);
     for(const [i,j] of geo.userData.same||[]) shaded.copyWithin(i*3,j*3,j*3+3);
     const floor = new T.Mesh(geo, solid); floor.receiveShadow = true; Object.assign(floor.userData,{own:true,plain,soft:shaded}); ground(floor); place.add(floor);
+    yield;
     // Things on squares, each kind in one instanced mesh. Trees right south of open ground stay low,
     // so they never hide the hero.
     const spots = {};
     for (let cz = block?z0:-2; cz < z0+nz+(block?0:3); cz++) for (let cx = block?x0:-3; cx < x0+nx+(block?0:3); cx++) {
+      if(cx===x0 && (cz-z0)%3===2) yield;
       const l = letterAt(id, cx, cz);
       if(block && cz<-604 && l==='.' && Land.chapter(Land.region(cx,cz))===13) {
         const r=hash(cx,cz);
@@ -619,10 +651,15 @@ window.THREE_LIB.then(T => {
       if (l === '#' && r2 > 0.4) spots[l].push([mid(cx) + (r2 - 0.7) * 2.4, mid(cz) + (r - 0.5) * 2.2, s * 0.72, r * 6]);
     }
     winter.decorate(spots,id,block,x0,z0,nx,nz);
+    yield;
     if(block && z0>=-72 && z0<=-33) buildTrail(block,place,spots,thicket);
+    yield;
     const early=!!block && Land.chapter(Land.region(block.x0,block.z0))===1;
     // The animals need the trees, so the tracks come before the trees are drawn.
-    for(const piece of [block && wild.tracks(spots,wildlife),wild.plants(spots)]) if(piece) {
+    for(const make of [()=>block && wild.tracks(spots,wildlife),()=>wild.plants(spots)]) {
+      const piece=make();
+      yield;
+      if(!piece) continue;
       const o=new T.Mesh(piece.geo,solid);
       Object.assign(o.userData,{own:true,band:early,piece});
       place.add(o);
