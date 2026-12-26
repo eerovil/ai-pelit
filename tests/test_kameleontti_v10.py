@@ -1135,3 +1135,51 @@ def test_nobody_hides_inside_a_wall_or_gets_stuck_by_one(site, context, place):
     assert r["inside"] == 0 and r["stuck"] == 0, r
     assert r["hidden"] <= 0.05, r
     assert page.errors == []
+
+
+# Past a round thing at every offset, then in towards it from beside it, and on along it: whoever walks, no more than
+# the edge of its box is ever inside the thing, and its middle never (#1047, the review of v10).
+PAST = """([shape, size, who]) => { const w = newWorld(1, 'maalaus', [{ id: 'a' }, { id: 'b' }], 0, ['b'], 'koti'), k = byId(w, who < 0 ? 'b' : 'a'), out = { n: 0, met: 0, deep: 0, mid: 9 };
+  w.phase = 'hunt';
+  w.solids = [{ shape, x: 0, y: 0, z: 0, w: size, h: 0.6, d: size, top: 0.6, pat: '#888888', ox: 0, oy: 0, oz: 0, rot: 0, kind: 'x' }];
+  const go = (mx, mz, n) => { for (let i = 0; i < n; i++) { movePlayer(w, k, { mx, mz, look: 0, pitch: 0 }, STEP); const b = sizeOf(k);
+    const deep = size / 2 - Math.hypot(Math.max(0, Math.abs(k.x) - b.w / 2), Math.max(0, Math.abs(k.z) - b.d / 2));
+    out.deep = Math.max(out.deep, deep); out.mid = Math.min(out.mid, Math.hypot(k.x, k.z)); if (deep > -0.02) out.met++; } };
+  for (let off = -0.8; off <= 0.8; off += 0.02) for (const stop of [0, 0.1, 0.2, 0.3, 0.45]) for (const side of [0, 1]) for (const yaw of [0, Math.PI / 2]) {
+    Object.assign(k, { x: side ? off : -1, y: 0, z: side ? -1 : off, vy: 0, yaw, pose: Math.max(0, who), freeze: 0, from: null });
+    const v = who < 0 ? RUN : who ? SLOW : WALK, n = m => Math.ceil(m / v / STEP), into = -Math.sign(off);
+    if (side) { go(0, 1, n(1 + stop)); go(into, 0, n(0.9)); go(0, -1, n(0.5)); } else { go(1, 0, n(1 + stop)); go(0, into, n(0.9)); go(-1, 0, n(0.5)); }
+    out.n++; }
+  return out; }"""
+
+
+@pytest.mark.parametrize("shape,size", [("cyl", 0.46), ("cyl", 1), ("ball", 0.5)])
+def test_nobody_walks_into_a_round_thing_from_any_side(site, context, shape, size):
+    page = open_game(site, context)
+    for who in range(-1, 7):       # the seeker, then a hider in every pose
+        r = page.evaluate(PAST, [shape, size, who])
+        assert r["n"] > 1500 and r["met"] > 5000, (who, r)
+        assert r["deep"] <= 0.07 and r["mid"] >= size / 2, (who, r)
+    assert page.errors == []
+
+
+# The same on the real maps: walks that push at a random round thing and change their way every now and then.
+@pytest.mark.parametrize("place", PLACES)
+def test_nobody_ends_up_inside_a_round_thing_on_any_map(site, context, place):
+    page = open_game(site, context)
+    r = page.evaluate("""place => { const out = {}, R = rng(12), w = newWorld(12, 'maalaus', [{ id: 'a' }, { id: 'b' }], 0, ['b'], place); w.phase = 'hunt';
+      const round = w.solids.filter(s => s.shape !== 'box' && s.y < groundY(w.map.soil, s.x, s.z) + 0.8);
+      for (let who = -1; who < 7; who++) { const k = byId(w, who < 0 ? 'b' : 'a'), o = out[who] = { n: 0, deep: 0, mid: 0 };
+        for (let t = 0; t < 200; t++) { const s = round[Math.floor(R() * round.length)], a = R() * TAU;
+          Object.assign(k, { x: s.x + Math.cos(a) * 1.1, z: s.z + Math.sin(a) * 1.1, vy: 0, yaw: R() * TAU, pose: Math.max(0, who), freeze: 0, from: null }); if (k.pose) k.yaw = snapYaw(k.yaw);
+          k.y = groundY(w.map.soil, k.x, k.z); if (!fits(w, k.x, k.y, k.z, sizeOf(k)) || Math.abs(k.x) > 8.7 || Math.abs(k.z) > 6.2) continue;
+          o.n++; let tx = 0, tz = 0;
+          for (let i = 0; i < 150; i++) {
+            if (i % 25 === 0) { tx = s.x + (R() - 0.5) * s.w * 1.6 - k.x; tz = s.z + (R() - 0.5) * s.w * 1.6 - k.z; if (R() < 0.4) { if (Math.abs(tx) > Math.abs(tz)) tz = 0; else tx = 0; } const l = Math.hypot(tx, tz) || 1; tx /= l; tz /= l; }
+            movePlayer(w, k, { mx: tx, mz: tz, look: 0, pitch: 0 }, STEP); const b = sizeOf(k);
+            for (const q of round) { if (q.top <= k.y + STEP_UP || q.y >= k.y + b.h) continue;
+              o.deep = Math.max(o.deep, q.w / 2 - Math.hypot(Math.max(0, Math.abs(k.x - q.x) - b.w / 2), Math.max(0, Math.abs(k.z - q.z) - b.d / 2))); if (Math.hypot(k.x - q.x, k.z - q.z) < q.w / 2) o.mid++; } } } }
+      return out; }""", place)
+    for who, o in r.items():
+        assert o["n"] > 60 and o["deep"] <= 0.07 and o["mid"] == 0, (who, o)
+    assert page.errors == []

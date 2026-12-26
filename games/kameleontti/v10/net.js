@@ -168,12 +168,12 @@ function hostSpot(m, from) {
   if (m.s > rec.s && !(k.role === 'etsii' && world.phase === 'hide')) {
     const dt = Math.max(0.03, num(m.s) - rec.s), x = k.x, z = k.z;
     rec.s = num(m.s); k.stamp = rec.s; [k.x, k.y, k.z, k.yaw, k.look, k.pitch] = m.p;
-    k.x = clamp(k.x, -HX + 0.2, HX - 0.2); k.z = clamp(k.z, -HZ + 0.2, HZ - 0.2); k.y = clamp(k.y, 0, 6); k.moving = Math.hypot(k.x - x, k.z - z) / dt;
     if (k.role === 'piilo') {
       if (world.mode === 'maalaus') k.pose = POSES[m.po] ? m.po : 0;
       else if (world.map.kinds.includes(m.pr)) k.prop = m.pr;
       k.ready = m.rd === 1;
     }
+    keepIn(k, sizeOf(k)); k.y = clamp(k.y, 0, 6); k.moving = Math.hypot(k.x - x, k.z - z) / dt;   // by its box in the new pose
     pushSpot(k);
   }
   if (RM.paused || !Array.isArray(m.shots)) return;   // while the room waits, shots wait too: the phone sends them again

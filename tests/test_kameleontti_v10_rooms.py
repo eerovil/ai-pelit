@@ -539,3 +539,20 @@ def test_every_phone_has_the_same_points_also_when_the_round_moves(phones):
     assert rows == g2.evaluate("result.rows")
     assert next(r["p"] for r in rows if r["id"] == g2.evaluate("AiPelitRooms.me")) >= round(had) - 1
     assert g1.errors == g2.errors == []
+
+
+def test_a_guest_right_against_the_outer_wall_is_there_on_the_hosts_phone_too(phones):
+    host, guest = pages = room(phones, 2)
+    hunt(pages)
+    guest.evaluate("() => { world.solids = world.solids.filter(s => s.kind === 'wall'); }")
+    for pose in (0, 1, 4, 5):
+        # Pushed up to the outer wall by the guest's own rules, then left there.
+        guest.evaluate("""p => { Object.assign(me, { x: HX - 1.2, z: 4.5, y: 0, vy: 0, yaw: -Math.PI / 2, pose: 0, from: null }); takePose(world, me, p);
+          for (let i = 0; i < 200; i++) movePlayer(world, me, { mx: 1, mz: 0 }, STEP); }""", pose)
+        x, half = guest.evaluate("[me.x, sizeOf(me).w / 2]")
+        assert x > guest.evaluate("HX") - 0.1 - half - 0.01, (pose, x, half)      # it touches the wall, 10 cm thick
+        host.wait_for_function(f"([p, x]) => {his(guest)}.pose === p && Math.abs({his(guest)}.x - x) < 0.002", arg=[pose, x], timeout=8000)
+    # And a guest that says it is outside is held inside, by its own box.
+    guest.evaluate("() => { me.pose = 0; me.x = HX + 1; }")
+    host.wait_for_function(f"{his(guest)}.pose === 0 && Math.abs({his(guest)}.x + sizeOf({his(guest)}).w / 2 - HX) < 0.001", timeout=8000)
+    assert host.errors == guest.errors == []

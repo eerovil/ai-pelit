@@ -46,19 +46,24 @@ function sizeOf(k, pose = k.pose, prop = k.prop, yaw = k.yaw) {
   if (s === STAND_HIDER) { const c = Math.cos(yaw), n = Math.sin(yaw); return { w: Math.hypot(s.w * c, s.d * n), d: Math.hypot(s.d * c, s.w * n), h: s.h }; }
   return quarter(yaw) & 1 ? { w: s.d, d: s.w, h: s.h } : s;
 }
-// Half of what solid s takes along `ax` beside a box b whose middle is at c on the other axis; -1 where the box goes past it.
-// A round solid is round here too, as wide all the way up as at its widest. No body fills the corners of its box, and by a ball
-// it is the narrow shins that stand: ROUND and BALL let the box that much into a round one, so that no gap is seen (#1047).
-const ROUND = 0.05, BALL = 0.03;
+// Half of what solid s takes along `ax` beside a box b whose middle is at c on the other axis; null where the box goes past it.
+// It is below zero where a rounded corner reaches round the solid.
+// A round solid is round here too, as wide all the way up as at its widest. No body fills the corners of its box, so against a
+// round solid they are rounded off by CORNER; by a ball it is the narrow shins that stand, and BALL lets them that much under
+// it. It is one shape from every side: what the x axis calls beside the solid, the z axis never calls inside it (#1047).
+const CORNER = 0.06, BALL = 0.03;
 function halfAt(s, ax, c, b, eps) {
-  const x = ax === 'x', box = s.shape === 'box', in_ = s.shape === 'ball' ? BALL : 0, half = (x ? s.w : s.d) / 2 - in_, across = (x ? s.d : s.w) / 2 - in_;
-  const side = (x ? b.d : b.w) / 2, off = Math.abs(c - (x ? s.z : s.x)) - side + (box ? 0 : Math.min(ROUND, side * 0.3)) + eps;
-  return off >= across ? -1 : box || off <= 0 ? half : half * Math.sqrt(1 - (off / across) ** 2);
+  const x = ax === 'x', side = (x ? b.d : b.w) / 2, off = Math.abs(c - (x ? s.z : s.x)) + eps;
+  if (s.shape === 'box') return off >= side + (x ? s.d : s.w) / 2 ? null : (x ? s.w : s.d) / 2;
+  const q = Math.min(CORNER, b.w / 2, b.d / 2), r = s.w / 2 - (s.shape === 'ball' ? BALL : 0) + q, past = Math.max(0, off - side + q);
+  return past >= r ? null : Math.sqrt(r * r - past * past) - q;
 }
-function covers(s, x, z, b, eps = 0.004) { const h = halfAt(s, 'x', z, b, eps); return h >= 0 && Math.abs(x - s.x) < h + b.w / 2 - eps; }
+function covers(s, x, z, b, eps = 0.004) { const h = halfAt(s, 'x', z, b, eps); return h !== null && Math.abs(x - s.x) < h + b.w / 2 - eps; }
 const inside = (s, x, y, z, b) => s.y < y + b.h - 0.004 && s.top > y + 0.03 && covers(s, x, z, b);
 const fits = (w, x, y, z, b) => !w.solids.some(s => inside(s, x, y, z, b));
 const onFloor = (w, k) => k.vy <= 0 && k.y <= groundAt(w, k, sizeOf(k)) + 0.01;
+// No way out over the outer wall or fence; the host holds a guest to the same (#1047).
+function keepIn(k, b) { k.x = clamp(k.x, b.w / 2 - HX, HX - b.w / 2); k.z = clamp(k.z, b.d / 2 - HZ, HZ - b.d / 2); }
 function groundAt(w, k, b) { let g = 0; for (const s of w.solids) if (s.top > g && s.top <= k.y + STEP_UP && covers(s, k.x, k.z, b)) g = s.top; return g; }
 function slide(w, k, b, ax, by) {
   if (!by) return;
@@ -67,9 +72,12 @@ function slide(w, k, b, ax, by) {
   for (const s of w.solids) {
     if (s.top <= k.y + STEP_UP || s.y >= k.y + b.h) continue;
     const sh = halfAt(s, ax, k[o], b, 0.002);
-    if (sh < 0) continue;
+    if (sh === null) continue;
     const edge = s[ax] - dir * (sh + half);   // where our middle stops against it
-    if ((k[ax] - edge) * dir <= 0.01 && (to - edge) * dir > 0) to = edge - dir * 0.001;
+    const past = (k[ax] - edge) * dir;
+    if (past <= 0.01 && (to - edge) * dir > 0) to = edge - dir * 0.001;
+    // Brushing a round one, a hair inside it is far past the edge along this axis: no further in, only out (#1047).
+    else if (past > 0 && s.shape !== 'box' && (k[ax] - s[ax]) * dir < 0) to = k[ax];
   }
   k[ax] = to;
 }
@@ -95,7 +103,7 @@ function movePlayer(w, k, inp, dt) {
   const still = k.freeze > 0 || (k.role === 'etsii' && w.phase === 'hide');
   if (inp.look !== undefined) { k.look = inp.look; k.pitch = inp.pitch; }
   let mx = still ? 0 : inp.mx || 0, mz = still ? 0 : inp.mz || 0;
-  const m = Math.hypot(mx, mz), posed = k.pose > 0;
+  const m = Math.hypot(mx, mz), posed = k.pose > 0, oyaw = k.yaw;
   if (m > 1) { mx /= m; mz /= m; }
   if (m > 0.05) {
     const to = Math.atan2(-mx, -mz);
@@ -103,10 +111,12 @@ function movePlayer(w, k, inp, dt) {
     else if (posed || k.prop) { const q = snapYaw(to); if (q !== k.yaw && fits(w, k.x, k.y, k.z, sizeOf(k, k.pose, k.prop, q))) k.yaw = q; }
     else turn(w, k, wrap(k.yaw + wrap(to - k.yaw) * Math.min(1, dt * 14)));
   } else if (k.role === 'etsii') k.yaw = k.look;
-  const v = k.role === 'etsii' ? RUN : posed ? SLOW : k.prop ? 2.2 : WALK, b = sizeOf(k), ox = k.x, oz = k.z;
+  const v = k.role === 'etsii' ? RUN : posed ? SLOW : k.prop ? 2.2 : WALK, ox = k.x, oz = k.z; let b = sizeOf(k);
   slide(w, k, b, 'x', mx * v * dt); slide(w, k, b, 'z', mz * v * dt);
-  k.x = clamp(k.x, b.w / 2 - HX, HX - b.w / 2); k.z = clamp(k.z, b.d / 2 - HZ, HZ - b.d / 2);   // no way out over the outer wall or fence
-  const floor = groundAt(w, k, b);
+  keepIn(k, b);
+  let floor = groundAt(w, k, b);
+  // A step up that would lift the body into something over it is not taken (#1047).
+  if (floor > k.y && !fits(w, k.x, floor, k.z, b) && fits(w, ox, k.y, oz, sizeOf(k, k.pose, k.prop, oyaw))) { k.x = ox; k.z = oz; k.yaw = oyaw; b = sizeOf(k); floor = groundAt(w, k, b); }
   if (inp.jump && !still && k.y <= floor + 0.01 && k.vy <= 0) k.vy = JUMP;
   k.vy -= GRAV * dt;
   let y = k.y + k.vy * dt;

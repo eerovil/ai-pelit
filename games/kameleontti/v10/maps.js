@@ -3,7 +3,7 @@
 //
 // Every place fills the same floor (HX, HZ) and leaves START clear and even; every room has two ways out.
 // ---- The things: parts are [shape, x, y (bottom), z, w, h, d, pattern]; a round one is drawn,
-// seen and shot at round, but stands and stops as its box. `hide`: a hider can turn into one (Prop hunt). ----
+// seen and shot at round, and stops one as round too, as wide all the way up as at its widest. `hide`: a hider can turn into one (Prop hunt). ----
 const box = (x, y, z, w, h, d, p) => ['box', x, y, z, w, h, d, p], cyl = (x, y, z, w, h, p) => ['cyl', x, y, z, w, h, w, p], ball = (x, y, z, w, h, p) => ['ball', x, y, z, w, h, w, p];
 const legs = (w, d, h, t, p) => [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([a, b]) => box(a * (w - t) / 2, 0, b * (d - t) / 2, t, h, t, p));
 // What stands on a shop's shelves, from the lowest up: packets, tins, jars and boxes.
