@@ -6,7 +6,7 @@
 const Picture=(()=>{
   const LAST=3, GUESS=2;                  // the lightest level, and the one for a phone nobody measured
   const BUDGET=2000, LIMIT=11;            // ms: the whole search, and one drawing that leaves room to play
-  const WARM=2, TAKES=3;                  // drawings that build shaders, and those that count
+  const WARM=2, TAKES=5, GOOD=2;          // drawings that build shaders, those that count, and how many must be fast
   const WINDOW=1000, SLOW=28, ENOUGH=10, SHARE=.2;
   const NAME='kuva', version=Number(location.pathname.match(/\/v(\d+)\//)?.[1])||0;
   // Phones with 2 GB get the settings measured on the Huawei, and measure nothing.
@@ -34,8 +34,11 @@ const Picture=(()=>{
   const giveUp=()=>settle(GUESS,false);
   function took(ms) {
     if(skip) { skip--; return; }
-    if(takes.push(ms)<TAKES) return;
-    if(takes.sort((a,b)=>a-b)[TAKES>>1]<=LIMIT) return settle(level,true);
+    // Whatever else the phone does can only make a drawing slower, never faster. So the fast ones tell
+    // what it can do: a level is too heavy only when hardly any of its drawings was fast enough.
+    takes.push(ms);
+    if(takes.filter(t=>t<=LIMIT).length>=GOOD) return settle(level,true);
+    if(takes.length<TAKES) return;
     if(++level===LAST) return settle(LAST,true);
     again();
   }

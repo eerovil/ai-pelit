@@ -12,11 +12,23 @@ KEPT = "ai-pelit:_laite:unohdetut:kuva"
 SIZES = pytest.mark.parametrize("width,height", [(360, 740), (360, 640), (740, 360)])
 
 # The time one drawing takes at each level, whatever this machine's own card manages.
+# A graphics card with a clock of its own. While the menu looks for the level, time passes only when it asks
+# whether a drawing is ready: STEP ms per question. So how busy this computer is changes nothing. COST is what
+# one drawing takes at each level, and BUSY what other work on the phone adds to each drawing in turn.
 CARD = """(()=>{
   const P=WebGL2RenderingContext.prototype, made=new WeakMap(), fence=P.fenceSync, ask=P.getSyncParameter;
+  const real=performance.now.bind(performance), looking=()=>typeof Picture!=='undefined' && Picture.searching;
+  let T=null, ahead=0;
+  performance.now=()=>{
+    if(looking()) return T??=real()+ahead;
+    if(T!==null) { ahead=Math.max(0,T-real()); T=null; }
+    return real()+ahead;
+  };
   window.LOOKED=[];
-  P.fenceSync=function(...a){ const f=fence.apply(this,a); made.set(f,performance.now()); LOOKED.push(Picture.level); return f; };
-  P.getSyncParameter=function(f,n){ return performance.now()-made.get(f)<COST[Picture.level]?this.UNSIGNALED:ask.call(this,f,n); };
+  P.fenceSync=function(...a){ const f=fence.apply(this,a);
+    made.set(f,performance.now()+COST[Picture.level]+BUSY[LOOKED.length%BUSY.length]); LOOKED.push(Picture.level); return f; };
+  P.getSyncParameter=function(f,n){ if(!looking()) return ask.call(this,f,n);
+    const ready=performance.now()>=made.get(f); T+=STEP; return ready?this.SIGNALED:this.UNSIGNALED; };
 })();"""
 
 
@@ -24,8 +36,8 @@ CARD = """(()=>{
 def phone(site, context):
     pages = []
 
-    def make(cost=(0, 0, 0, 0), kept=None, before="", **more):
-        context.add_init_script(f"window.COST={json.dumps(cost)};{CARD}{before}")
+    def make(cost=(0, 0, 0, 0), kept=None, before="", busy=(0,), step=1, **more):
+        context.add_init_script(f"window.COST={json.dumps(cost)};window.BUSY={json.dumps(busy)};window.STEP={step};{CARD}{before}")
         if kept is not None:
             context.add_init_script(f"if(!sessionStorage.kept) {{ sessionStorage.kept=1; localStorage.setItem({json.dumps(KEPT)},{json.dumps(kept)}); }}")
         p = open_game(site, context, save(), {"width": 360, "height": 740}, look=None, **more)
@@ -53,7 +65,7 @@ OWN = "()=>Object.defineProperty(WorldLink,'owner',{configurable:true,get:()=>wi
 
 # ---- P: the level is found on the menu ----
 
-@pytest.mark.parametrize("cost,level", [((25, 0, 0, 0), 1), ((25, 25, 0, 0), 2), ((25, 25, 25, 25), 3)])
+@pytest.mark.parametrize("cost,level", [((25, 0, 0, 0), 1), ((25, 25, 0, 0), 2), ((25, 25, 25, 25), 3), ((70, 70, 70, 70), 3)])
 def test_p1_the_first_level_that_leaves_room_to_play_is_chosen_before_play(phone, cost, level):
     p = phone(cost)
     got = found(p)
@@ -64,6 +76,12 @@ def test_p1_the_first_level_that_leaves_room_to_play_is_chosen_before_play(phone
     p.evaluate(OWN)
     p.evaluate(HIDE, True)
     assert kept(p) == {"v": 63, "n": level}
+
+
+@pytest.mark.parametrize("cost,level", [((5, 5, 5, 5), 0), ((25, 5, 5, 5), 1)])
+def test_p1_a_phone_busy_with_something_else_still_gets_its_own_level(phone, cost, level):
+    # Three drawings of five wait for other work. A level kept too low would never be looked at again.
+    assert found(phone(cost, busy=(40, 40, 40, 0, 0)))[:2] == [level, True]
 
 
 def test_p1_nothing_half_done_is_seen_while_it_looks(phone):
@@ -78,8 +96,10 @@ def test_p1_nothing_half_done_is_seen_while_it_looks(phone):
     assert seen[-1] == [False, False, "1"]
 
 
-def test_p2_a_phone_nobody_could_measure_gets_the_middle_level_and_is_asked_again(phone):
-    p = phone((1e6, 1e6, 1e6, 1e6))
+@pytest.mark.parametrize("cost,step", [(1e6, 1), (5, 20)])
+def test_p2_a_phone_nobody_could_measure_gets_the_middle_level_and_is_asked_again(phone, cost, step):
+    # Either no drawing gets ready, or the phone is so busy that the menu always looks too late.
+    p = phone((cost,) * 4, step=step)
     got = found(p)
     assert got[:2] == [2, False]
     assert p.evaluate("performance.now()") < 20e3
@@ -90,7 +110,7 @@ def test_p2_a_phone_nobody_could_measure_gets_the_middle_level_and_is_asked_agai
 
 
 def test_p3_play_starts_at_once_and_keeps_the_level_it_began_with(phone):
-    p = phone((1e6, 0, 0, 0))
+    p = phone((1e6, 0, 0, 0), step=0)
     p.wait_for_function("Picture.searching")
     p.evaluate("document.getElementById('go').click()")
     assert p.evaluate("[Picture.searching,Picture.level,Picture.known]") == [False, 2, False]
@@ -128,13 +148,13 @@ def test_p5_a_phone_with_two_gigabytes_is_never_measured(phone):
 
 
 def test_p6_hiding_turning_or_a_lost_picture_starts_the_sample_again(phone):
-    p = phone((1e6, 0, 0, 0))
+    p = phone((1e6, 0, 0, 0), step=0)
     p.wait_for_function("Picture.searching && LOOKED.length")
-    p.evaluate("COST[0]=25")
+    p.evaluate("COST[0]=25; STEP=1")
     p.evaluate(HIDE, True)
     p.evaluate(HIDE, False)
     p.set_viewport_size({"width": 740, "height": 360})
-    assert found(p)[0] in (1, 2)
+    assert found(p)[:2] == [1, True]
     p.evaluate("""async()=>{ const x=document.getElementById('g').getContext('webgl2').getExtension('WEBGL_lose_context');
       const back=new Promise(r=>document.getElementById('g').addEventListener('webglcontextrestored',r,{once:true}));
       x.loseContext(); await new Promise(r=>setTimeout(r,100)); x.restoreContext(); await back; }""")
@@ -179,6 +199,16 @@ def test_p8_a_slow_visit_is_one_step_lighter_next_time_and_only_one(phone, first
     assert p.evaluate("Picture.level") == first
     p.reload()
     assert found(p)[0] == after
+
+
+def test_p8_a_phone_too_slow_to_measure_is_lighter_after_one_slow_visit(phone):
+    p = phone((1e6,) * 4)
+    assert found(p)[:2] == [2, False]
+    start(p)
+    p.evaluate(OWN)
+    p.evaluate(PLAY, [0, 60])
+    p.evaluate(HIDE, True)
+    assert kept(p) == {"v": 63, "n": 3}
 
 
 def test_p8_a_phone_that_shows_thirty_pictures_a_second_by_choice_is_not_slow(phone):
