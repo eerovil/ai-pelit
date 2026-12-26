@@ -157,9 +157,10 @@ function buttons() {
 }
 c.addEventListener('pointerdown', e => {
   if (mode !== 'play' || game.down || !$('network').hidden) return;
-  Satchel.moving();
   e.preventDefault(); try { c.setPointerCapture(e.pointerId); } catch (_) {}
-  const b = buttonAt(e.clientX, e.clientY);
+  // Buttons one cannot see take no tap. The walking side always answers.
+  const b = Stage.press(e) ? null : buttonAt(e.clientX, e.clientY);
+  Satchel.moving();
   if (b) {
     if (b.id === 'hit') { const s = game.down <= 0 && spotNear(game, game.heroes[0]); if (s && canTalk(s)) { if (s.id !== spoken.id || performance.now() - spoken.at >= 1000) startTalk(s.id); return; } held = e.pointerId; hitPress++; strikes.push({id:hitPress,time:.2}); }
     taps[b.id] = 0.2; return;
@@ -172,10 +173,10 @@ c.addEventListener('pointermove', e => {
   const dx = stick.x - stick.x0, dy = stick.y - stick.y0, d = Math.hypot(dx, dy), M = STICK * 1.4;
   if (d > M) { stick.x0 = stick.x - dx / d * M; stick.y0 = stick.y - dy / d * M; }
 });
-function lift(e) { if (stick && e.pointerId === stick.id) stick = null; if (e.pointerId === held) {
+function lift(e) { const tap=Stage.release(e); if (stick && e.pointerId === stick.id) stick = null; if (e.pointerId === held) {
     held = null;
     if(e.type==='pointercancel') { cancelled=true; strikes.length=0; taps.hit=0; }
-  } }
+  } if(tap) Stage.tapped(); }
 c.addEventListener('pointerup', lift); c.addEventListener('pointercancel', lift);
 
 const canTalk = s => !foeClose() && (s.area!=='kyla' ||
@@ -238,6 +239,7 @@ $('talk').addEventListener('pointerup', () => {
   }
   if(talkTo==='aamu' || talkTo==='lautta' || talkTo==='sampo' && !game.mill) return showFerry();
   IlpoScene.lower();
+  Stage.finished();
   $('talk').hidden = true; mode = 'play';
   sfx('naksu',.1);
   WorldLink.finish(talkTo);
@@ -342,7 +344,7 @@ function begin(isNew) {
   if (window.AiPelitOutfits && AiPelitOutfits.isOpen && AiPelitOutfits.isOpen()) AiPelitOutfits.close();
   sfx('valinta',.25,isNew?1.2:.85);
   if (!isNew) { mode = 'play'; WorldLink.start(); return; }
-  game = newGame(); mode='play'; Satchel.intro(); WorldLink.start();
+  game = newGame(); mode='play'; Satchel.intro(); Stage.begin(); $('network').classList.add('first'); WorldLink.start();
 }
 $('go').addEventListener('click', () => { if (mode === 'menu') begin($('go').textContent === 'Aloita'); });
 $('fresh').addEventListener('click', () => {
@@ -650,11 +652,12 @@ function hud(dt,refresh=false) {
   const h = game.heroes[0], top = SAFE.t + 16, bw = Math.min(190, W - SAFE.l - SAFE.r - 246), bx = SAFE.l + 80;
   if(mode==='play') Arrival.paint();
   // A calm talk needs the whole picture. Anything uncertain brings the bars back.
-  const calmTalk=mode==='talk' && !hidePlace(h) && WorldLink.age()<1;
+  const calmTalk=Stage.quiet || mode==='talk' && !hidePlace(h) && WorldLink.age()<1;
   if(!calmTalk) {
     bar(bx, top, bw, 13, h.hp / h.maxHp, h.hp / h.maxHp > 0.3 ? '#e2475a' : '#ff8a3c');
     bar(bx, top + 21, bw, 5, h.xp / xpFor(h.lvl), '#ffd45a'); if(Satchel.counts) text('Taso ' + h.lvl, bx + bw, top + 40, 13, '#ffe9a8', 'right');
   }
+  if (Stage.quiet) return;
   if (mode === 'talk') IlpoScene.overlay(dt,h);
   if (mode === 'talk' || mode === 'bag') return;
   const boss = Satchel.boss, y0 = LAND ? top + 6 : top + 86;

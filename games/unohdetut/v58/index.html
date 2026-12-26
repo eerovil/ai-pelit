@@ -35,9 +35,14 @@
   body.land #card{flex-direction:column;justify-content:center}
   body.land #cardText{max-width:560px}
   body.land #talk div{min-height:92px}
+  #talk.opening{pointer-events:none}
+  #talk.early{visibility:hidden}
+  /* A quick first connection needs no notice. */
+  #network.first,body:has(#network.first:not([hidden])) #ai-pelit-kulma{animation:late .01s .4s both!important}
+  @keyframes late{from{visibility:hidden}to{visibility:visible}}
   #network{background:#10182be6;text-align:center;justify-content:center;font-size:19px;line-height:1.55}
   body #card.storyNight{justify-content:flex-end;background:linear-gradient(#07143744,#0b102344 45%,#060c1afa 82%),#07133588;transition:background-color .65s}
-  #card.storyNight.morning{background-color:#b1e7ff26}
+  #card.storyNight.morning{background:linear-gradient(#0b102300 58%,#060c1ae0 84%) #b1e7ff1a}
   #card.storyNight p{text-shadow:0 2px 6px #000}
 </style>
 <link rel="stylesheet" href="bag.css">
@@ -97,6 +102,7 @@ window.THREE_LIB = import('../../../lib/three-r187/three.module.js');
 <script src="online.js"></script>
 <script src="warnings.js"></script>
 <script src="arrival.js"></script>
+<script src="stage.js"></script>
 <script src="ui.js"></script>
 <script src="ilpo.js"></script>
 <script src="chart.js"></script>

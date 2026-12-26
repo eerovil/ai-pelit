@@ -11,7 +11,7 @@ import pytest
 from conftest import ROOT, turn
 
 pytestmark = pytest.mark.alone
-URL = "games/unohdetut/v57/"
+URL = "games/unohdetut/v58/"
 KEY = "ai-pelit:unohdetut:"
 FINGER = """([t, id, x, y]) => document.getElementById('c').dispatchEvent(new PointerEvent(t,
   { pointerId: id, clientX: x, clientY: y, bubbles: true, pointerType: 'touch' }))"""
@@ -240,6 +240,8 @@ def simulation(page):
       window.SharedWorld=SharedWorld;
       const world=window.sim=new SharedWorld(db);
       let p;
+      // This synchronous world never says it is ready, so the staged opening would wait for it.
+      if(!window.OPENING) Stage.begin=()=>{};
       WorldLink.start=()=>{
         p=window.player=world.join('test',pack(game),'Testi','haalari',21);
         game.key='0'.repeat(32); keep();
@@ -313,6 +315,8 @@ PLAY = "async ([until, limit]) => {" + TOOLS + r"""
   const tap = id => { const b = buttons().find(o => o.id === id); send('pointerdown', 2, b.x, b.y); send('pointerup', 2, b.x, b.y); };
   const said = [], seen = new Set(); let falls = 0;
   for (let i = 0; i < limit * 60; i++) {
+    // Nothing is drawn here, so the short wait after a talk would never end.
+    if(mode==='play' && !game.heroes[0].path.elkName) Stage.settled();
     if (done()) return { ok: true, falls, said, s: Math.round(i / 60), lvl: game.heroes[0].lvl, areas: [...seen] };
     seen.add(Land.here(game));
     if(mode==='talk' && !$('routes').hidden && talkTo?.startsWith('key')) {
@@ -919,6 +923,7 @@ def test_local_moves_through_old_snapshots(site,context,delay):
 def test_delayed_first_chapter(site,context):
     p=open_game(site,context,simulate=False)
     delayed_world(p,200)
+    p.evaluate('Stage.begin=()=>{};0')
     p.click('#go')
     p.evaluate("""()=>{
       while(mode==='card'){ lineT=-1e4; $('card').dispatchEvent(new PointerEvent('pointerup')); }
@@ -3243,7 +3248,7 @@ def test_hiljala_smoke_and_confirmed_contacts(page):
       const cold=draw(100);
       game.q=Q.ILPO;
       const warm=draw(500);
-      if(cold.chimneys!==3 || warm.chimneys!==4 || cold.plume===warm.plume) return false;
+      if(cold.chimneys!==2 || warm.chimneys!==4 || cold.plume===warm.plume) return false;
       const h=game.heroes[0], f=newFoe('susi',h.x,h.z-2,1);
       f.life='wolf';
       game.foes=[f,{...f,life:'other',x:h.x+2}];
@@ -4562,7 +4567,7 @@ def test_v47_follow_stop_backtrack_and_recover(page):
 def test_v48_forge_inspection_rotation_and_lost_finish(page):
     start(page)
     page.evaluate("""()=>{
-      window.HOLD=true;
+      window.HOLD=true; WorldLink.age=()=>0;
       const h=game.heroes[0];
       Object.assign(h,{x:5.5*CELL,z:6.5*CELL});
       window.paint=()=>{IlpoScene.frame(.05); G3D.draw(game,.05,performance.now()); hud(.05)};
@@ -4571,22 +4576,23 @@ def test_v48_forge_inspection_rotation_and_lost_finish(page):
       game.q=Q.MIEKKA; paint();
       if(!G3D.guard()) throw Error('missing sword');
       startTalk('paja');
-      const fill=cx.fillText;
-      cx.fillText=function(t,x,y,width){
-        if(width) window.label=[t,this.getTransform().f,$('speech').getBoundingClientRect().top];
+      const fill=CanvasRenderingContext2D.prototype.fillText;
+      CanvasRenderingContext2D.prototype.fillText=function(t,x,y,width){
+        if(this.canvas.width===320 && this.canvas.height===64) window.label=[t,this.measureText(t).width<=width || width===308];
         return fill.call(this,t,x,y,width);
       };
     }""")
     for w,h,name in [(360,640,'Aino'),(740,360,'Pitkä nimi '*5),(360,740,'   ')]:
         page.set_viewport_size(dict(width=w,height=h))
-        label,y,top=page.evaluate("""name=>{
+        label,fits,blade,face,top=page.evaluate("""name=>{
           localStorage.setItem('ai-pelit:_pelaaja:nimi',name);
-          resize(); paint();
+          resize(); for(let i=0;i<12;i++) paint();
           if(G3D.guard()) throw Error('duplicate sword');
-          return label;
+          const h=game.heroes[0];
+          return [...label,G3D.project(h.x,2.52,h.z)[1],G3D.project(h.x,1.8,h.z)[1],$('speech').getBoundingClientRect().top];
         }""",name)
         assert label == (name.strip() or '◇  ◆  ◇')
-        assert 25 < y < top-30
+        assert fits and 25 < blade < face-15 < top-60
     assert page.evaluate("""()=>{
       let finishes=0;
       WorldLink.finish=()=>finishes++;
@@ -4600,22 +4606,22 @@ def test_v48_forge_inspection_rotation_and_lost_finish(page):
 def test_v48_speakers_and_local_night(page):
     start(page)
     page.evaluate("""()=>{
-      window.HOLD=true;
+      window.HOLD=true; WorldLink.age=()=>0;
       const h=game.heroes[0], heading=h.a;
       Object.assign(h,{x:6.6*CELL+1,z:6.5*CELL});
       Object.assign(game,{q:Q.ILPO,sword:true});
       startTalk('ilpo');
       const frame=()=>{IlpoScene.frame(.1); G3D.draw(game,.1,performance.now()); hud(.1)};
       const next=()=>{lineT=-1000; $('talk').dispatchEvent(new PointerEvent('pointerup')); frame()};
-      frame();
-      if(IlpoScene.pair.speaker!=='ilpo' || Math.abs(G3D.motion().heading+Math.PI/2)>.01 ||
-          h.a!==heading) throw Error('facing');
+      for(let i=0;i<8;i++) frame();
+      const turned=G3D.motion().heading;
+      if(Stage.pair.speaker!=='ilpo' || !(turned<-.4 && turned>-1.3) || h.a!==heading) throw Error('facing '+turned);
       next();
-      if(IlpoScene.pair.speaker!=='sina') throw Error('hero');
-      next(); frame(); next();
-      if(IlpoScene.pair.beat<.29 || IlpoScene.pair.speaker!=='ilpo') throw Error('gesture restarted');
+      if(Stage.pair.speaker!=='sina') throw Error('hero');
+      next(); frame(); frame();
+      if(Stage.pair.beat<.29 || Stage.pair.speaker!=='ilpo') throw Error('gesture restarted');
       h.path.danger=true; frame();
-      if(mode!=='play' || IlpoScene.pair || !$('talk').hidden) throw Error('stale talk');
+      if(mode!=='play' || Stage.pair || !$('talk').hidden) throw Error('stale talk');
       h.path.danger=false; game.q=Q.LOPPU;
       storyChanged({chapter:1,q:Q.ILPO,sword:true,fire:game.fire});
       for(let i=0;i<7;i++) frame();
@@ -5942,7 +5948,11 @@ def test_v55_bars_rest_during_a_talk(page, width, height):
       const page=()=>{ lineT=-1e4; $('talk').dispatchEvent(new PointerEvent('pointerup',{bubbles:true})); };
       put(5.5*CELL,6.5*CELL,{save:{sword:false},step:Q.MIEKKA}); run(2); mode='play'; $('talk').hidden=true; startTalk('paja'); lines=[['lyyli','Yksi'],['sina','Kaksi'],['lyyli','Kolme']]; showLine();
       let read=0; for(;mode==='talk' && read<20;read++) { quiet('line '+read); page(); }
-      if(read!==3 || mode!=='play' || drawn().bars<2) throw Error('did not come back '+read);
+      // From v58 the bars wait for the world's answer to the last line, .6 s at most.
+      if(read!==3 || mode!=='play') throw Error('did not end '+read);
+      quiet('before the answer');
+      for(let i=0;i<39;i++) G3D.draw(game,1/60,performance.now());
+      if(drawn().bars<2) throw Error('did not come back '+read);
       // The finger's circle goes with the finger, and when a talk starts under it.
       const touch=(type,x,y)=>c.dispatchEvent(new PointerEvent(type,{pointerId:4,clientX:x,clientY:y,bubbles:true,pointerType:'touch'}));
       const circles=()=>{ const arc=cx.arc; let n=0; cx.arc=function(x,y,r,...a){ if(r===STICK*1.25) n++; return arc.call(this,x,y,r,...a)}; try { hud(.001,true); } finally { cx.arc=arc; } return n; };
@@ -6000,23 +6010,25 @@ def test_v55_found_sword_leaves_the_hero_in_sight(page, width, height, name):
     page.evaluate("n=>localStorage.setItem('ai-pelit:_pelaaja:nimi',n)", name)
     start(page)
     page.evaluate(SETUP55)
+    page.evaluate(STAGE58)
     page.evaluate("""()=>{
       resize(); put(5.5*CELL,6.5*CELL,{save:{sword:false},step:Q.MIEKKA}); run(2); startTalk('paja'); run(10);
     }""")
     turn(page, {"width": width, "height": height})
-    got = page.evaluate("""()=>{
-      resize(); run(30);
-      const corners=[],fill=cx.fill,write=cx.fillText; let word='',tall=0,wide=0;
-      cx.fillText=function(t,...a){const m=this.getTransform(); if(Math.abs(m.b)>.01) {word=t;const k=Math.hypot(m.a,m.b)/DPR,w=this.measureText(t).width;tall=22*k*Math.min(1,193/w);wide=Math.min(w,193);} return write.call(this,t,...a)};
-      cx.fill=function(...a){const m=this.getTransform(); if(Math.abs(m.b)>.01) for(const x of [-155,155]) for(const y of [-22,22]) corners.push([(m.a*x+m.c*y+m.e)/DPR,(m.b*x+m.d*y+m.f)/DPR]); return fill.call(this,...a)};
-      try { hud(.001,true); } finally { cx.fill=fill; cx.fillText=write; }
-      const h=game.heroes[0], xs=corners.map(c=>c[0]), ys=corners.map(c=>c[1]);
-      return {left:Math.min(...xs),right:Math.max(...xs),top:Math.min(...ys),bottom:Math.max(...ys),head:G3D.project(h.x,2.1,h.z)[1],feet:G3D.project(h.x,0,h.z)[1],speech:$('speech').getBoundingClientRect().top,n:corners.length,word,tall};
+    got = page.evaluate("""async()=>{
+      const T=await THREE_LIB;
+      resize(); run(40);
+      let stage=hero58; while(stage.parent) stage=stage.parent;
+      const corners=(o,b)=>{ const out=[]; for(const x of [b.min.x,b.max.x]) for(const y of [b.min.y,b.max.y]) for(const z of [b.min.z,b.max.z]) out.push(G3D.project(...o.localToWorld(new T.Vector3(x,y,z)).toArray())); return out; };
+      let name; stage.traverseVisible(o=>{ if(o.material?.map?.image?.height===64 && o.material.map.image.name===IlpoScene.playerName()) name=o; });
+      const all=[]; name.parent.traverseVisible(o=>{ if(o.isMesh) { o.geometry.computeBoundingBox(); all.push(...corners(o,o.geometry.boundingBox)); } });
+      const word=corners(name,name.geometry.boundingBox).map(c=>c[0]), xs=all.map(c=>c[0]), ys=all.map(c=>c[1]), h=game.heroes[0];
+      return {left:Math.min(...xs),right:Math.max(...xs),top:Math.min(...ys),bottom:Math.max(...ys),name:Math.max(...word)-Math.min(...word),
+        face:G3D.project(h.x,1.9,h.z)[1],feet:G3D.project(h.x,0,h.z)[1],speech:$('speech').getBoundingClientRect().top};
     }""")
-    assert got["n"] and got["left"] >= 0 and got["right"] <= width and got["top"] >= 0, got
-    assert got["right"] - got["left"] >= 110, got
-    assert got["bottom"] <= got["head"] + 1 and got["feet"] < got["speech"], got
-    assert got["word"] == (name or '◇  ◆  ◇') and got["tall"] >= 8, got
+    assert got["left"] >= 0 and got["right"] <= width and got["top"] >= 0, got
+    assert got["name"] >= 80, got
+    assert got["bottom"] <= got["face"] and got["feet"] < got["speech"], got
     assert not page.errors
 
 
@@ -6024,6 +6036,7 @@ def test_v55_found_sword_leaves_the_hero_in_sight(page, width, height, name):
 def test_v55_quick_taps_do_not_start_a_talk_over(site, context, delay):
     p = open_game(site, context, None, simulate=False)
     delayed_world(p, delay)
+    p.evaluate('Stage.begin=()=>{};0')
     p.click('#go')
     p.wait_for_function('!!window.player')
     got = p.evaluate("""()=>{
@@ -7019,3 +7032,464 @@ def test_v57_what_to_do_now_is_said_every_time(page):
     }""")
     assert got["door"][1:] == [4, 4, 4] and got["forest"][1:] == [4, 4, 4], got
     assert 3.8 <= got["plain"] <= 4.2, got
+
+
+# v58: a talk, the opening and the closing text are scenes of their own.
+# Every person is measured where the picture really shows them.
+STAGE58 = """async()=>{
+  const T=await THREE_LIB, make=AiPelitAsut3d.figure, frame=Stage.frame;
+  let own, last=null;
+  AiPelitAsut3d.figure=(...a)=>own=make(...a); G3D.dress(null); AiPelitAsut3d.figure=make;
+  Stage.frame=(...a)=>last=frame(...a);
+  run(1); let scene=own; while(scene.parent) scene=scene.parent;
+  window.stage58=()=>last;
+  window.hero58=own;
+  window.arms58=o=>[o.userData.joints.armL.rotation.x,o.userData.joints.armR.rotation.x];
+  window.spot58=o=>{ const head=o.userData.joints.head.getWorldPosition(new T.Vector3());
+    return {top:G3D.project(o.position.x,head.y+.45,o.position.z),head,foot:G3D.project(o.position.x,0,o.position.z)}; };
+  // What stands between the eye and a point of a person.
+  window.cover58=(o,skip=[])=>{
+    const {head}=spot58(o), eye=new T.Vector3(...last.eye), out=[];
+    for(const y of [head.y,head.y*.62]) {
+      const at=new T.Vector3(o.position.x,y,o.position.z), way=eye.clone().sub(at), far=way.length();
+      const ray=new T.Raycaster(at,way.normalize(),.6,far-.2); ray.camera=new T.PerspectiveCamera();
+      for(const hit of ray.intersectObjects(scene.children.filter(c=>c.visible && c!==o && !skip.includes(c)),true)) {
+        let v=hit.object,seen=true; for(let q=v;q;q=q.parent) seen&&=q.visible;
+        if(seen && v.isMesh && !v.isInstancedMesh && !v.material.transparent && v.material.opacity>.9) out.push([v.geometry.type,+hit.distance.toFixed(2)]);
+      }
+    }
+    return out;
+  };
+}"""
+
+
+@SIZES55
+@pytest.mark.parametrize("who,step", [("lyyli",1),("martta",0),("onni",0),("ilpo",7)])
+def test_v58_two_people_stand_side_by_side(site, context, who, step, width, height):
+    page = open_game(site, context, save(q=4), {"width": width, "height": height})
+    start(page)
+    page.evaluate(SETUP55)
+    page.evaluate(STAGE58)
+    tried = page.evaluate("""([id,step])=>{
+      const s=SPOTS.find(s=>s.id===id), save={sword:step>3,fire:step>4,open:step>5}; let tried=0;
+      for(const [a,b] of [[0,1.7],[0,-1.7],[1.7,0],[-1.7,0]]) {
+        const x=s.x*CELL+a,z=s.z*CELL+b;
+        put(x,z,{save,step}); if(!fits(game,x,z,HERO.r)) continue; tried++; run(6);
+        const h=game.heroes[0], was=[h.x,h.z,h.a], sent=[]; const why=[id,a,b];
+        startTalk(id); if(mode!=='talk') throw Error('no talk '+why); run(20);
+        const c=Stage.cast, two=[hero58,c?.actor]; if(!c?.actor) throw Error('nobody '+why);
+        const top=$('speech').getBoundingClientRect().top;
+        const at=two.map(spot58);
+        for(const p of at) if(!(p.top[1]>0 && p.foot[1]<top && p.foot[0]>14 && p.foot[0]<W-14)) throw Error('outside '+why+JSON.stringify([at,top]));
+        if(Math.abs(at[0].foot[0]-at[1].foot[0])<(LAND?28:40)) throw Error('on top of each other '+why);
+        const side=Math.sign(two[1].position.x-two[0].position.x);
+        for(const [o,to] of [[two[0],side],[two[1],-side]]) { const r=o.rotation.y*to; if(!(r>.4 && r<1.3)) throw Error('turned '+r+why); }
+        for(const o of two) { const over=cover58(o,two); if(over.length) throw Error('covered '+why+JSON.stringify(over)); }
+        if(id==='ilpo') { const paja=AREAS.kyla.houses.find(o=>o.id==='paja'), ax=(paja.x+1.5)*CELL+2.45;
+          if(Math.abs(two[1].position.x-ax)<.7 && two[1].position.z<(paja.z+1.5)*CELL+6) throw Error('anvil '+why); }
+        if([h.x,h.z,h.a].join()!==was.join()) throw Error('really moved '+why);
+        // The last line over: back at the true place, step by step.
+        mode='play'; $('talk').hidden=true; let before=hero58.position.x;
+        for(let i=0;i<12;i++) { run(1); if(Math.abs(hero58.position.x-before)>.7) throw Error('jump '+why); before=hero58.position.x; }
+        if(Math.hypot(hero58.position.x-h.x,hero58.position.z-h.z)>.01) throw Error('not back '+why);
+      }
+      return tried;
+    }""", [who,step])
+    assert tried >= 2
+    assert page.errors == []
+
+
+def test_v58_speaker_moves_and_listener_does_not(page):
+    start(page)
+    page.evaluate(SETUP55)
+    page.evaluate(STAGE58)
+    page.evaluate("""()=>{
+      put(6.6*CELL,6.5*CELL+1.6,{save:{sword:true,fire:true,open:true},step:Q.ILPO}); run(6); startTalk('ilpo'); run(15);
+      const names=lines.map(l=>l[0]); if(new Set(names).size!==2) throw Error('one voice '+names);
+      for(let n=0;n<lines.length;n++) {
+        const low=[9,9],high=[-9,-9]; lineAt=n; showLine(); run(1);
+        for(let i=0;i<40;i++) { run(1); [hero58,Stage.cast.actor].forEach((o,k)=>{ const v=arms58(o); low[k]=Math.min(low[k],...v); high[k]=Math.max(high[k],...v); }); }
+        const me=lines[n][0]==='sina'?0:1, narrated=lines[n][1].startsWith('(');
+        if((high[me]-low[me]>.8)===narrated) throw Error('speaker '+n+[low,high]);
+        if(high[1-me]-low[1-me]>.2) throw Error('listener '+n+[low,high]);
+      }
+    }""")
+    assert not page.errors
+
+
+def test_v58_danger_puts_the_hero_back_in_the_next_picture(page):
+    start(page)
+    page.evaluate(SETUP55)
+    page.evaluate(STAGE58)
+    page.evaluate("""()=>{
+      const h=game.heroes[0], home=()=>Math.hypot(hero58.position.x-game.heroes[0].x,hero58.position.z-game.heroes[0].z);
+      const talking=()=>{ put(12.2*CELL,6.4*CELL+1.6,{step:Q.HERAA}); run(4); startTalk('martta'); run(20); if(home()<.5) throw Error('never staged'); };
+      talking(); game.heroes[0].path.danger=true; run(1); if(home()>.01 || stage58()) throw Error('danger');
+      if(mode!=='play') throw Error('talk goes on');
+      talking(); game.foes=[Object.assign(newFoe('susi',game.heroes[0].x+3,game.heroes[0].z),{awake:true,st:'chase'})]; run(1);
+      if(home()>.01 || stage58()) throw Error('wolf');
+      game.foes=[]; talking(); WorldLink.age=()=>Infinity; run(1); if(home()>.01 || stage58()) throw Error('lost world');
+    }""")
+    assert not page.errors
+
+
+@SIZES55
+@pytest.mark.parametrize("chapter", [2,3,5,7,9,11,12,13])
+def test_v58_later_chapters_use_the_same_stage(site, context, chapter, width, height):
+    page = open_game(site, context, save(q=8, lvl=19), {"width": width, "height": height})
+    start(page)
+    page.evaluate(SETUP55)
+    page.evaluate(STAGE58)
+    page.evaluate("""async c=>{
+      await Chapters.load(c);
+      Object.assign(player.g,{chapter:c,q:0,through:13,sampo:true});
+      const list=Chapters.get(c).spots.filter(s=>(!s.active || s.active({...game,chapter:c,q:0})) && (!s.at || s.at(0)));
+      const s=list.find(s=>{ try { return Chapters.get(c).talk(s.id,player.g).length; } catch(e) { return 0; } }), [u,v]=Land.origins[s.area];
+      const x=(s.x+u)*CELL,z=(s.z+v)*CELL+1.2;
+      put(x,z,{step:0}); run(6); await new Promise(r=>setTimeout(r,120)); put(x,z,{step:0}); run(10);
+      startTalk(s.id); if(mode!=='talk') throw Error('no talk '+s.id); run(20);
+      const top=$('speech').getBoundingClientRect().top, two=[hero58,Stage.cast.actor].filter(Boolean);
+      for(const o of two) { const p=spot58(o); if(!(p.top[1]>0 && p.foot[1]<top && p.foot[0]>0 && p.foot[0]<W)) throw Error('outside '+s.id+JSON.stringify([p,top])); }
+      const thing=G3D.project((s.x+u)*CELL,.5,(s.z+v)*CELL); if(!(thing[1]>0 && thing[1]<top)) throw Error('thing '+thing);
+      if(two[1] && Math.abs(Math.abs(hero58.rotation.y)-.85)>.45) throw Error('back '+hero58.rotation.y);
+    }""", chapter)
+    assert page.errors == []
+
+
+# The real client and a slow connection, a new hero, the picture's own clock.
+def first_steps(site, context, size, delay=200):
+    p = open_game(site, context, size=size, simulate=False)
+    delayed_world(p, delay)
+    p.click('#go')
+    p.wait_for_function('!!window.player')
+    p.evaluate("""()=>{ window.step=(n=1,inp={})=>{ for(let i=0;i<n;i++) { network(); if(WorldLink.ready) WorldLink.tick(inp,1/60);
+      IlpoScene.frame(1/60); G3D.draw(game,1/60,performance.now()); hud(1/60,true); } };
+      window.words58=()=>{ const out=[],f=cx.fillText; cx.fillText=function(t,...a){out.push(String(t));return f.call(this,t,...a)}; hud(1/60,true); cx.fillText=f; return out; }; }""")
+    return p
+
+
+@SIZES55
+def test_v58_the_line_comes_first_then_lyyli_and_the_smithy(site, context, width, height):
+    p = first_steps(site, context, {"width": width, "height": height})
+    got = p.evaluate("""()=>{
+      const flashes=[]; let i=0;
+      for(;i<300 && Stage.opening!=='shown';i++) { step(); if(words58().includes('Puhu') || !$('caption').hidden) flashes.push(i); }
+      if(flashes.length) throw Error('buttons first '+flashes);
+      step(10); return [i,$('who').textContent,$('words').textContent,mode];
+    }""")
+    assert got[1:] == ['Hiljala', p.evaluate('INTRO[0]'), 'play']
+    smithy = """()=>{ const o=AREAS.kyla.houses.find(o=>o.id==='paja'), p=G3D.project((o.x+1.5)*CELL,1.5,(o.z+3)*CELL);
+      return p[0]>10 && p[0]<W-10 && p[1]>0 && p[1]<$('speech').getBoundingClientRect().top; }"""
+    assert p.evaluate(smithy)
+    p.mouse.click(width/2, height/4)
+    assert p.evaluate("[mode,talkTo,Stage.opening]") == ['talk','lyyli','']
+    p.evaluate("step(30)")
+    assert 'osoittaa pajaa' in p.inner_text('#words') and p.evaluate(smithy)
+    p.evaluate("lineT=-1e4; $('talk').dispatchEvent(new PointerEvent('pointerup')); step(40)")
+    assert p.evaluate("mode") == 'play' and p.is_hidden('#caption')
+    # Neither the line nor the village's name comes again while the hero looks around.
+    assert p.evaluate("""()=>{ let n=0; for(let i=0;i<20*30;i++) { step(2,{mx:i%60<30?.5:-.5}); if(i%6===0 && words58().includes('Hiljala')) n++; } return n; }""") == 0
+    assert p.is_hidden('#caption') and not p.errors
+
+
+@SIZES55
+def test_v58_the_opening_is_one_picture_from_the_first(site, context, width, height):
+    p = open_game(site, context, size={"width": width, "height": height}, simulate=False)
+    delayed_world(p, 200)
+    p.evaluate("()=>{ const f=Stage.frame; window.last58=null; Stage.frame=(...a)=>last58=f(...a); }")
+    p.click('#go')
+    p.wait_for_function('!!window.player')
+    got = p.evaluate("""()=>{
+      const seen=[], chip=[], areas=new Set();
+      for(let i=0;i<300 && (Stage.opening!=='shown' || seen.length<60);i++) {
+        network(); if(WorldLink.ready) WorldLink.tick({},1/60);
+        IlpoScene.frame(1/60); G3D.draw(game,1/60,performance.now()); hud(1/60,true);
+        if(!last58) throw Error('usual view at '+i);
+        areas.add(game.area);
+        const [u,v]=game.area==='maa'?Land.origins.kyla:[0,0], at=(x,y,z)=>G3D.project(x+u*CELL,y,z+v*CELL);
+        const o=AREAS.kyla.houses.find(o=>o.id==='koti');
+        seen.push([...at((o.x+1.5)*CELL,0,(o.z+3)*CELL),...G3D.project(last58.x,0,last58.z)]);
+        const back=getComputedStyle(document.getElementById('ai-pelit-kulma'));
+        if(back.display!=='none' && back.visibility==='visible') chip.push(i);
+        if((getComputedStyle($('talk')).visibility==='visible' && !$('talk').hidden)!==(Stage.opening==='shown')) throw Error('words at '+i);
+      }
+      return {jump:Math.max(...seen.map(s=>Math.max(...s.map((a,i)=>Math.abs(a-seen[0][i]))))),chip,areas:areas.size,opening:Stage.opening};
+    }""")
+    assert got["opening"] == 'shown' and got["jump"] < 2 and not got["chip"], got
+    # Both the phone's own first pictures and the world's were measured.
+    assert got["areas"] == 2, got
+    p.wait_for_function("!$('network').classList.contains('first')")
+    assert not p.errors
+
+
+def test_v58_the_back_button_stays_when_the_world_does_not_answer(site, context):
+    p = open_game(site, context, simulate=False)
+    p.evaluate("window.WebSocket=class{constructor(){this.readyState=0} close(){}};0")
+    p.click('#go')
+    p.wait_for_function("getComputedStyle(document.getElementById('ai-pelit-kulma')).visibility==='visible' && getComputedStyle($('network')).visibility==='visible'", timeout=3000)
+    assert p.evaluate("getComputedStyle(document.getElementById('ai-pelit-kulma')).display") != 'none'
+
+
+@pytest.mark.parametrize("place", [(-1.2,0),(1.2,0),(0,1.2),(-.8,.9)])
+def test_v58_the_lowered_sword_never_meets_the_head(page, place):
+    start(page)
+    page.evaluate(SETUP55)
+    page.evaluate(STAGE58)
+    got = page.evaluate("""async([dx,dz])=>{
+      const T=await THREE_LIB;
+      put(5.5*CELL+dx,6.5*CELL+dz,{save:{sword:false},step:Q.MIEKKA}); run(2); startTalk('paja'); run(40);
+      let stage=hero58; while(stage.parent) stage=stage.parent;
+      let name; stage.traverseVisible(o=>{ if(o.material?.map?.image?.height===64 && o.material.map.image.name===IlpoScene.playerName()) name=o; });
+      const found=name.parent, blade=found.children.find(o=>o!==name), points=blade.geometry.index?blade.geometry.toNonIndexed():blade.geometry, head=hero58.userData.joints.head;
+      let steps=0,near=9;
+      const look=()=>{
+        const box=new T.Box3();
+        head.traverseVisible(o=>{ if(o.isMesh) box.expandByObject(o,true); });
+        const p=points.attributes.position, v=new T.Vector3(); blade.updateWorldMatrix(true,false);
+        for(let i=0;i+2<p.count;i+=3) for(const [a,b] of [[0,1],[1,2],[2,0]]) for(let k=0;k<1;k+=.1) {
+          v.fromBufferAttribute(p,i+a).lerp(new T.Vector3().fromBufferAttribute(p,i+b),k).applyMatrix4(blade.matrixWorld);
+          near=Math.min(near,box.distanceToPoint(v));
+        }
+      };
+      WorldLink.finish=()=>{}; look(); const held=near; near=9;
+      while(mode==='talk') { lineT=-1e4; $('talk').dispatchEvent(new PointerEvent('pointerup')); }
+      const back=[], reach=[], hand=hero58.userData.joints.elbR;
+      for(let i=0;i<40 && IlpoScene.handing;i++) { run(1,1/60); if(!found.visible) break; steps++; near=9; look(); back.push(+near.toFixed(2));
+        const u=IlpoScene.lift; if(u>.4 && u<.8) reach.push(+hand.getWorldPosition(new T.Vector3()).distanceTo(found.localToWorld(new T.Vector3(-.38,0,0))).toFixed(2)); }
+      return {held,steps,near:Math.min(...back),back,reach};
+    }""", place)
+    assert got["steps"] >= 12 and got["near"] > .02, got
+    # The hand that will carry it follows the grip down.
+    assert len(got["reach"]) > 5 and max(got["reach"]) < .55, got["reach"]
+    assert not page.errors
+
+
+@SIZES55
+def test_v58_the_view_leaves_the_sword_without_a_jump(page, width, height):
+    page.set_viewport_size({"width": width, "height": height})
+    start(page)
+    page.evaluate(SETUP55)
+    page.evaluate(STAGE58)
+    got = page.evaluate("""async()=>{
+      const T=await THREE_LIB;
+      resize(); put(5.5*CELL,6.5*CELL,{save:{sword:false},step:Q.MIEKKA}); run(2); startTalk('paja'); run(60);
+      let stage=hero58; while(stage.parent) stage=stage.parent;
+      let name; stage.traverseVisible(o=>{ if(o.material?.map?.image?.height===64 && o.material.map.image.name===IlpoScene.playerName()) name=o; });
+      const found=name.parent, h=game.heroes[0], at=()=>G3D.project(h.x,1,h.z);
+      const tip=()=>{ let out=-99; found.updateWorldMatrix(true,true); const v=new T.Vector3();
+        found.traverseVisible(o=>{ const q=o.geometry?.attributes.position; for(let i=0;q && i<q.count;i++) {
+          v.fromBufferAttribute(q,i).applyMatrix4(o.matrixWorld); const p=G3D.project(v.x,v.y,v.z); out=Math.max(out,-p[0],p[0]-W,-p[1],p[1]-H); } });
+        return out; };
+      WorldLink.finish=()=>{}; WorldLink.age=()=>0;
+      while(mode==='talk') { lineT=-1e4; $('talk').dispatchEvent(new PointerEvent('pointerup')); }
+      let was=at(), out=-99; const steps=[];
+      for(let i=0;i<27;i++) { if(i===3) Stage.settled(); run(1,1/60); const now=at(); steps.push(Math.round(Math.hypot(now[0]-was[0],now[1]-was[1]))); was=now;
+        if(found.visible) out=Math.max(out,Math.ceil(tip())); }
+      return {steps,out};
+    }""")
+    # Eased from the start: no picture moves far, the first ones hardly at all.
+    assert max(got["steps"][:4]) <= 8 and max(got["steps"]) <= 60 and sum(got["steps"]) > 5, got
+    assert got["out"] <= 0, got
+    assert not page.errors
+
+
+def test_v58_walking_leaves_the_opening_at_once(site, context):
+    p = first_steps(site, context, {"width": 360, "height": 640})
+    p.evaluate("()=>{ for(let i=0;i<300 && Stage.opening!=='shown';i++) step(); step(5); }")
+    # A press alone waits for the finger. A cut-off touch goes nowhere.
+    p.evaluate(FINGER, ['pointerdown',4,90,300]); p.evaluate("step(2)")
+    p.evaluate(FINGER, ['pointercancel',4,90,300]); p.evaluate("step(2)")
+    assert p.evaluate("[Stage.opening,mode]") == ['shown','play']
+    p.evaluate(FINGER, ['pointerdown',1,90,300]); p.evaluate(FINGER, ['pointermove',1,40,300]); p.evaluate("step(1)")
+    assert p.is_hidden('#talk')
+    assert p.evaluate("[Stage.opening,Stage.quiet,words58().includes('Puhu')]") == ['',False,True]
+    p.evaluate(FINGER, ['pointerup',1,40,300]); p.evaluate("step(2)")
+    assert p.evaluate("[mode,spotNear(game,game.heroes[0]).id]") == ['play','lyyli']
+    assert not p.errors
+
+
+def test_v58_space_goes_on_from_the_opening_on_a_computer(site, context):
+    p = first_steps(site, context, {"width": 1280, "height": 720})
+    p.wait_for_function("window.AiPelitKeys")
+    p.evaluate("()=>{ for(let i=0;i<300 && Stage.opening!=='shown';i++) step(); step(5); }")
+    assert p.evaluate("Stage.opening") == 'shown'
+    p.keyboard.press('Space')
+    assert p.evaluate("[mode,talkTo,Stage.opening]") == ['talk','lyyli','']
+    assert not p.errors
+
+
+def test_v58_a_returning_hero_gets_no_opening(site, context):
+    p = open_game(site, context, save(q=0), simulate=False)
+    p.click('#go')
+    assert p.evaluate("[Stage.opening,Stage.quiet,$('network').classList.contains('first')]") == ['',False,False]
+
+
+def test_v58_a_slow_first_connection_still_says_so(site, context):
+    p = open_game(site, context, simulate=False)
+    p.evaluate("window.WebSocket=class{constructor(){this.readyState=0} close(){}};0")
+    p.click('#go')
+    assert p.evaluate("getComputedStyle($('network')).visibility") == 'hidden'
+    p.wait_for_function("!$('network').hidden && getComputedStyle($('network')).visibility==='visible'", timeout=3000)
+
+
+@pytest.mark.parametrize("delay", [50,200,500,None])
+def test_v58_no_buttons_between_ilpo_and_the_night(site, context, delay):
+    p = open_game(site, context, save(q=7, rest={"area":"kyla","x":26,"z":28}), simulate=False)
+    delayed_world(p, delay or 50)
+    p.click('#go')
+    p.wait_for_function('!!window.player')
+    got = p.evaluate("""lost=>{
+      const step=(n=1)=>{ for(let i=0;i<n;i++) { network(); if(WorldLink.ready) WorldLink.tick({},1/60); IlpoScene.frame(1/60); G3D.draw(game,1/60,performance.now()); hud(1/60,true); } };
+      for(let i=0;i<200 && !WorldLink.ready;i++) step();
+      Object.assign(player.h,{x:6.6*CELL,z:6.5*CELL+1.6}); step(150);
+      startTalk('ilpo'); step(80);
+      if(lost) window.ws.send=()=>{};
+      while(mode==='talk') { lineT=-1e4; $('talk').dispatchEvent(new PointerEvent('pointerup')); if(mode==='talk') step(4); }
+      let bare=0,i=0; for(;i<120 && mode!=='card';i++) {
+        // Taps go on after the last line, on the hidden buttons and beside them.
+        if(!lost && i%6===0) for(const [x,y] of [...buttons().filter(b=>['hit','dodge'].includes(b.id)).map(b=>[b.x,b.y]),[90,H-180]])
+          for(const type of ['pointerdown','pointerup']) c.dispatchEvent(new PointerEvent(type,{pointerId:2,clientX:x,clientY:y,bubbles:true,pointerType:'touch'}));
+        step(); if(mode==='play' && (!Stage.quiet || msgKind==='region' && msgT>0)) bare++;
+      }
+      return [bare,i,mode];
+    }""", delay is None)
+    if delay is None:
+        assert got[2] == 'play' and 120-got[0] <= 38
+    else:
+        assert got[0] == 0 and got[2] == 'card', got
+    assert not p.errors
+
+
+@pytest.mark.parametrize("delay", [50,200])
+def test_v58_a_talk_ends_without_the_old_task_or_a_jump(site, context, delay):
+    p = open_game(site, context, None, simulate=False)
+    delayed_world(p, delay)
+    p.click('#go')
+    p.wait_for_function('!!window.player')
+    got = p.evaluate("""()=>{
+      const tall=()=>G3D.project(game.heroes[0].x,0,game.heroes[0].z)[1]-G3D.project(game.heroes[0].x,1.8,game.heroes[0].z)[1];
+      const step=(n=1)=>{ for(let i=0;i<n;i++) { network(); if(WorldLink.ready) WorldLink.tick({},1/60); IlpoScene.frame(1/60); G3D.draw(game,1/60,performance.now()); hud(1/60,true); } };
+      for(let i=0;i<400 && Stage.opening!=='shown';i++) step();
+      Stage.tapped(); step(60);
+      const q=game.q, first=tall();
+      while(mode==='talk') { lineT=-1e4; $('talk').dispatchEvent(new PointerEvent('pointerup')); if(mode==='talk') step(4); }
+      let old=0,most=0; for(let i=0;i<90;i++) { step(); if(game.q===q && !Stage.quiet) old++; most=Math.max(most,tall()); }
+      return {q,now:game.q,old,first,most,last:tall()};
+    }""")
+    assert got['now'] != got['q'] and got['old'] == 0, got
+    assert got['most'] <= 1.05*max(got['first'], got['last']), got
+    assert not p.errors
+
+
+def test_v58_walking_ends_the_wait_for_the_night_and_a_tap_does_not(page):
+    start(page)
+    page.evaluate(SETUP55)
+    page.evaluate("()=>{ put(26,28,{step:Q.ILPO}); run(3); Stage.finished(); run(1); if(!Stage.quiet) throw Error('no wait'); }")
+    page.evaluate(FINGER, ['pointerdown',1,90,300]); page.evaluate("run(1)")
+    assert page.evaluate("Stage.quiet") is True
+    page.evaluate(FINGER, ['pointermove',1,130,300]); page.evaluate("run(1)")
+    assert page.evaluate("Stage.quiet") is False
+
+
+def test_v58_night_morning_and_who_is_seen(site, context):
+    page = open_game(site, context, save(q=7), {"width": 360, "height": 640})
+    start(page)
+    page.evaluate(SETUP55)
+    page.evaluate(STAGE58)
+    page.evaluate("""()=>{
+      put(6.6*CELL,6.5*CELL+1.6,{save:{sword:true,fire:true,open:true},step:Q.LOPPU}); run(3);
+      storyChanged({chapter:1,q:Q.ILPO,sword:true,fire:true}); run(20);
+      const house=id=>{ const o=AREAS.kyla.houses.find(o=>o.id===id),p=G3D.project((o.x+1.5)*CELL,1.5,(o.z+3)*CELL); return p && p[0]>0 && p[0]<W && p[1]>0 && p[1]<$('cardText').getBoundingClientRect().top; };
+      const read=()=>{ lineT=-1000; for(const t of ['pointerdown','pointerup']) $('card').dispatchEvent(new PointerEvent(t)); run(12); };
+      if(lines!==THE_END || lineAt) throw Error('no closing text');
+      if(!house('paja') || IlpoScene.dusk<1 || hero58.visible) throw Error('night');
+      const smoking=G3D.motion().chimneys;
+      const here=()=>{ const p=G3D.project(hero58.position.x,.8,hero58.position.z); return hero58.visible && !!p && p[0]>-20 && p[0]<W+20 && p[1]>-20 && p[1]<H+20; };
+      read(); if(!house('onni') || IlpoScene.dusk>0 || here()) throw Error('morning '+IlpoScene.dusk);
+      // The nearest smoke stays out of the way of the smithy's door.
+      if(G3D.motion().chimneys!==smoking+1) throw Error('smoke '+smoking);
+      const shore=G3D.project(16.5*CELL,0,14.5*CELL); if(!(shore[1]<H && shore[0]<W)) throw Error('shore '+shore);
+      read(); const l=SPOTS[0],p=G3D.project(l.x*CELL,.8,l.z*CELL); if(!(p[0]>40 && p[0]<W-40 && p[1]>40 && p[1]<$('cardText').getBoundingClientRect().top)) throw Error('lyyli '+p);
+      // Danger shows the hero at once, and the text goes on from the same line.
+      game.heroes[0].path.danger=true; run(1); if(!hero58.visible || stage58() || !$('card').hidden) throw Error('danger');
+      game.heroes[0].path.danger=false; run(12); if(lineAt!==2 || $('card').hidden || hero58.visible) throw Error('lost the line');
+      read(); if(!hero58.visible) throw Error('hero'); read(); if(mode!=='play') throw Error('one more tap');
+    }""")
+    assert not page.errors
+
+
+def test_v58_a_seen_level_banner_does_not_return(page):
+    start(page)
+    for seconds, back in [(1.1, False), (.4, True)]:
+        got = page.evaluate("""([seconds])=>{
+          window.HOLD=true; player.h.lvl++; Saga.derive(player.h);
+          WorldLink.receive(structuredClone(sim.snapshot(player))); msgT=0; Satchel.refresh(.05,true);
+          if($('gain').hidden) throw Error('no banner');
+          Satchel.refresh(seconds,true);
+          taps.hit=.2; Satchel.refresh(1/60,true); if(!$('gain').hidden) throw Error('not cut off');
+          taps.hit=0; Satchel.refresh(1/60,true); const back=!$('gain').hidden;
+          Satchel.refresh(4,true); Satchel.refresh(.1,true); return back;
+        }""", [seconds])
+        assert got is back, seconds
+
+
+def test_v58_melted_brush_leaves_no_strip(page):
+    start(page)
+    page.evaluate(SETUP55)
+    worst = page.evaluate("""async()=>{
+      const make=AiPelitAsut3d.figure; let own; AiPelitAsut3d.figure=(...a)=>own=make(...a); G3D.dress(null); AiPelitAsut3d.figure=make;
+      let worst=0,n=0;
+      for(const x of [8.5,29.5]) {
+        put(mid(x),mid(-35),{save:{sword:true,fire:true,open:true},step:Q.HIRVI}); run(12); let scene=own; while(scene.parent) scene=scene.parent;
+        scene.traverse(o=>{ if(!(o.userData.own && o.geometry?.type==='PlaneGeometry' && o.receiveShadow)) return;
+          const p=o.geometry.attributes.position,c=o.geometry.attributes.color,on=[],by=[];
+          for(let i=0;i<p.count;i++) { const X=p.getX(i),Z=p.getZ(i),v=c.getX(i)+c.getY(i)+c.getZ(i);
+            if(ElkTrail.crust(X,Z)) on.push(v); else if([-3,3].some(d=>ElkTrail.crust(X,Z+d))) by.push(v); }
+          if(on.length<6 || by.length<6) return;
+          const mean=a=>a.reduce((s,v)=>s+v,0)/a.length/3; worst=Math.max(worst,Math.abs(mean(on)-mean(by))); n++; });
+      }
+      if(!n) throw Error('no crust'); return worst;
+    }""")
+    assert worst < .09, worst
+
+
+def test_v58_a_talk_stays_whole_when_the_phone_turns_or_the_words_give_way(page):
+    start(page)
+    page.evaluate(SETUP55)
+    page.evaluate(STAGE58)
+    page.evaluate("()=>{ put(12.2*CELL,6.4*CELL+1.6,{step:Q.HERAA}); run(6); startTalk('martta'); run(20); }")
+    for size in [(740,360),(360,640),(360,740)]:
+        page.set_viewport_size({"width": size[0], "height": size[1]})
+        page.wait_for_function("w=>innerWidth===w && W===w", arg=size[0])
+        assert page.evaluate("""()=>{ run(3); const top=$('speech').getBoundingClientRect().top;
+          return mode==='talk' && [hero58,Stage.cast.actor].every(o=>{const p=spot58(o); return p.top[1]>0 && p.foot[1]<top && p.foot[0]>10 && p.foot[0]<W-10;}); }"""), size
+    # A choice in place of the words: no line, so nobody gestures and nothing breaks.
+    page.evaluate("""()=>{ $('speech').hidden=true; const range=[9,-9];
+      for(let i=0;i<30;i++) { run(1); if(Stage.pair) throw Error('speaks'); for(const v of arms58(Stage.cast.actor)) { range[0]=Math.min(range[0],v); range[1]=Math.max(range[1],v); } }
+      if(range[1]-range[0]>.4) throw Error('gesture '+range); }""")
+    assert not page.errors
+
+
+def test_v58_the_stage_sends_nothing_and_moves_nobody(site, context):
+    seen = []
+    for staged in (True, False):
+        own = context.browser.new_context()
+        p = open_game(site, own, save(q=7, rest={"area":"kyla","x":26,"z":28}), simulate=False)
+        delayed_world(p, 80)
+        p.click('#go')
+        p.wait_for_function('!!window.player')
+        seen.append(p.evaluate("""staged=>{
+          let shown=0; const frame=Stage.frame; Stage.frame=(...a)=>{ const s=staged?frame(...a):null; if(s?.actor) shown++; return s; };
+          const step=(n=1)=>{ for(let i=0;i<n;i++) { network(); if(WorldLink.ready) WorldLink.tick({},1/60); IlpoScene.frame(1/60); G3D.draw(game,1/60,performance.now()); hud(1/60,true); } };
+          for(let i=0;i<200 && !WorldLink.ready;i++) step();
+          Object.assign(player.h,{x:6.6*CELL,z:6.5*CELL+1.6}); step(150);
+          const sent=[],send=ws.send; ws.send=function(t){ const m=JSON.parse(t); delete m.key; sent.push(m); return send.call(this,t); };
+          startTalk('ilpo'); step(80);
+          while(mode==='talk') { lineT=-1e4; $('talk').dispatchEvent(new PointerEvent('pointerup')); if(mode==='talk') step(20); }
+          step(120); const {x,z,a}=player.h;
+          return [shown>50,JSON.stringify(sent),JSON.stringify([x,z,a]),JSON.stringify([game.heroes[0].x,game.heroes[0].z])];
+        }""", staged))
+        assert not p.errors
+        own.close()
+    assert [s[0] for s in seen] == [True, False]
+    assert seen[0][1:] == seen[1][1:]

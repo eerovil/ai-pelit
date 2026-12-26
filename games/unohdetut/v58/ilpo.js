@@ -1,7 +1,7 @@
 'use strict';
 // Local staging only. No animation owns a quest transition or an item.
 const IlpoScene=(()=>{
-  let accepted, flight, handoff, conversation, night, press;
+  let accepted, flight, handoff, night, press, shown;
   const engraving='bold 22px Georgia,serif';
   function playerName() {
     try { return localStorage.getItem('ai-pelit:_pelaaja:nimi')?.trim() || ''; }
@@ -12,8 +12,7 @@ const IlpoScene=(()=>{
   }
   const inspecting=()=>mode==='talk' && talkTo==='paja' && discovery(game);
   function lower() {
-    if(inspecting()) { const from=raised(game.heroes[0]); if(from) handoff={age:0,from}; }
-    conversation=null;
+    if(inspecting()) handoff={age:0};
   }
   function guarded() {
     return mode==='card' && (lines===NAME_FOUND || lines===THE_END);
@@ -29,7 +28,7 @@ const IlpoScene=(()=>{
   function reset() {
     interrupt();
     if(mode==='talk' && villageTalk()) cancelTalk();
-    accepted=flight=handoff=conversation=null;
+    accepted=flight=handoff=null;
     // Keep only the reading position until a fresh village snapshot arrives.
     if(night) night.age=0;
   }
@@ -58,7 +57,7 @@ const IlpoScene=(()=>{
     return SPOTS.some(s=>s.id===talkTo && s.area==='kyla');
   }
   function cancelTalk() {
-    $('talk').hidden=true; talkTo=null; mode='play'; conversation=null; letGo();
+    $('talk').hidden=true; talkTo=null; mode='play'; letGo();
   }
   function check() {
     const h=game.heroes[0];
@@ -104,20 +103,12 @@ const IlpoScene=(()=>{
     check();
     if(handoff && ((handoff.age+=dt)>=.45 || mode!=='play' || foeClose() || Satchel.danger(game.heroes[0]))) handoff=null;
     if(mode==='card' && lines===THE_END && night) {
-      night.age=clamp(night.age+(lineAt?-dt:dt)*1.8,0,1);
+      night.age=clamp(night.age+(lineAt?-dt:dt)*6,0,1);
       $('card').classList.toggle('morning',lineAt>0);
-    }
-    if(mode!=='talk' || $('speech').hidden || Land.here(game)!=='kyla') conversation=null;
-    else {
-      const s=SPOTS.find(s=>s.id===talkTo && ['lyyli','martta','onni','ilpo'].includes(s.id));
-      if(!s || !spotThere(s,villageStep(game))) { conversation=null; return; }
-      if(conversation?.id!==s.id) conversation={id:s.id,age:0,x:s.x*CELL,z:s.z*CELL};
-      const line=lines[lineAt];
-      const speaker=line && !line[1].startsWith('(')?line[0]:'';
-      if(conversation.speaker!==speaker) Object.assign(conversation,{speaker,beat:0});
-      conversation.age+=dt;
-      conversation.beat+=dt;
-    }
+      // Each line looks at a place of its own, with a short dip to dark between.
+      if(shown!==lineAt) $('card').animate([{backgroundColor:'#060b19'},{backgroundColor:'#060b19',offset:.25},{}],420);
+      shown=lineAt;
+    } else shown=null;
   }
   function glint(x,y) {
     cx.save(); cx.translate(x,y);
@@ -127,40 +118,6 @@ const IlpoScene=(()=>{
     for(let i=0;i<4;i++){cx.lineTo(r,0);cx.lineTo(2,2);cx.rotate(Math.PI/2);}
     cx.closePath();cx.fill();cx.restore();
   }
-  // Held just above the hero's head, clear of the speech, so both can be seen.
-  function raised(h) {
-    const head=G3D.project(h.x,2.25,h.z);
-    if(!head) return null;
-    const top=SAFE.t+14, floor=Math.min(head[1],$('speech').getBoundingClientRect().top)-6;
-    // The tilted sword is about 300 wide and 130 high before scaling.
-    const scale=clamp((floor-top)/130,.3,.67);
-    return {x:clamp(head[0],SAFE.l+10+155*scale,W-SAFE.r-10-155*scale),y:Math.max(top+65*scale,floor-65*scale),scale};
-  }
-  function inspect(h) {
-    const k=handoff?handoff.age/.45:0;
-    const at=handoff?.from??raised(h);
-    if(!at) return;
-    const end=G3D.hand?.() || G3D.project(h.x,1,h.z) || [W/2,H/2];
-    const size=at.scale*(1-.86*k);
-    cx.save();
-    cx.translate(at.x*(1-k)+end[0]*k,at.y*(1-k)+end[1]*k);
-    cx.rotate(-.16+k*.98); cx.scale(size,size); cx.translate(116*k,0);
-    cx.shadowColor='#11213a';cx.shadowBlur=15;
-    const steel=cx.createLinearGradient(0,-17,0,17);
-    ['#93b7d6','#fff','#ddeefa','#89a9c5'].forEach((c,i)=>steel.addColorStop(i/3,c));
-    cx.fillStyle=steel;cx.strokeStyle='#293644';cx.lineWidth=2;
-    cx.beginPath();cx.moveTo(-92,-16);cx.lineTo(123,-16);cx.lineTo(153,0);
-    cx.lineTo(123,16);cx.lineTo(-92,16);cx.closePath();cx.fill();cx.stroke();
-    cx.fillStyle='#5a3b28';cx.fillRect(-148,-8,58,16);cx.strokeRect(-148,-8,58,16);
-    cx.shadowBlur=0;cx.fillStyle='#e7b650';
-    cx.fillRect(-101,-41,15,82);cx.strokeRect(-101,-41,15,82);
-    for(let i=-146;i<-103;i+=9) cx.fillRect(i,-7,2,14);
-    cx.font=engraving;cx.textAlign='center';cx.textBaseline='middle';
-    cx.fillStyle='#31465c';
-    const name=playerName();
-    cx.fillText(cx.measureText(name).width>0?name:'◇  ◆  ◇',16,1,193);
-    cx.restore();
-  }
   // The name waits while the falling elk is in the picture. The body's own
   // removal ends the wait, so it cannot last longer than the fall.
   function falling() {
@@ -168,7 +125,6 @@ const IlpoScene=(()=>{
     return !!p && p[0]>=0 && p[0]<W && p[1]>=0 && p[1]<H;
   }
   function overlay(dt,h) {
-    if(inspecting() || handoff) inspect(h);
     const p=G3D.guard?.();
     if(p && p[0]>12 && p[0]<W-12 && p[1]>SAFE.t+65 && p[1]<H-60) {
       glint(...p);
@@ -187,7 +143,9 @@ const IlpoScene=(()=>{
     cx.fillStyle='#ffe085';cx.shadowBlur=9;cx.shadowColor='#ffac32';cx.fillText('Ilpo',0,0);cx.restore();
   }
   return {playerName,discovery,lower,accept,reset,ending,release,frame,check,overlay,
-    get pair(){return conversation;},get handing(){return !!handoff;},get naming(){return !!flight;},
+    get handing(){return !!handoff;},get inspecting(){return inspecting();},
+    get lift(){return handoff?handoff.age/.45:inspecting()?0:null;},
+    get shot(){return guarded() && lines===THE_END && night?lineAt:-1;},get naming(){return !!flight;},
     get door(){return !inspecting() && !handoff;},
     get dusk(){return guarded() && lines===THE_END?night?.age||0:0;}};
 })();

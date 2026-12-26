@@ -1,6 +1,7 @@
 'use strict';
 // Only input changes go up. Enemy and player positions always come from the world.
 const WorldLink = (() => {
+  let answer=0; // The step that ended the latest talk, until the world has run it.
   let unlock, waiting=0, deadline=0, actionName;
   let updatingUntil=0;
   let socket, retry, watchdog, attempts=0, seq=0, sent='', next=0, slow=false;
@@ -9,6 +10,7 @@ const WorldLink = (() => {
     if(message) { Satchel.interrupt(); IlpoScene.reset(); }
     $('network').hidden=!message;
     $('network').textContent=message;
+    if(!message) $('network').classList.remove('first');
   };
   function stop(message) {
     unlock?.();
@@ -468,6 +470,7 @@ const WorldLink = (() => {
       if(mode==='talk' && (talkTo==='aamu' || talkTo==='lautta' || talkTo==='sampo' && !game.mill) && lineAt>=lines.length) showFerry();
       if (game.fx.length) happened();
       IlpoScene.check();
+      if(answer && s.seq>=answer) { answer=0; Stage.settled(); }
     }
   }
   function advanceLake(dt) {
@@ -597,5 +600,5 @@ const WorldLink = (() => {
     }
     return true;
   }
-  return {elkHit,age,start,tick,draw,receive,choose,stop,brush,talking:()=>send({}),finish:id=>{if(ready) { pending.finish=id; send({}); }},get waiting(){return waiting;},get ready(){return ready;}};
+  return {elkHit,age,start,tick,draw,receive,choose,stop,brush,talking:()=>send({}),finish:id=>{if(ready) { pending.finish=id; send({}); answer=seq; }},get waiting(){return waiting;},get ready(){return ready;}};
 })();

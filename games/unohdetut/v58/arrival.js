@@ -22,7 +22,7 @@ const Arrival=(()=>{
     return game.foes.some(f=>f.hp>0 && Math.hypot(f.x-h.x,f.z-h.z)<wakeReach(f)+SHOW*HERO.speed);
   }
   function quiet(h) {
-    return mode==='play' && !document.hidden && !game.down && !left && !msgT && !Satchel.remainingTask && !WorldLink.waiting &&
+    return mode==='play' && !Stage.quiet && !document.hidden && !game.down && !left && !msgT && !Satchel.remainingTask && !WorldLink.waiting &&
       ['lesson','treasure','caption','hint'].every(id=>$(id).hidden) &&
       $('ai-pelit-back')?.ariaExpanded!=='true' && WorldLink.age()<.35 &&
       Land.here(game)===pending.region && calm(h) && !sleepers(h);
@@ -56,5 +56,7 @@ const Arrival=(()=>{
     edge.addColorStop(0,'rgba(9,14,32,0)'); edge.addColorStop(.55,'rgba(9,14,32,.62)'); edge.addColorStop(1,'rgba(9,14,32,.88)');
     cx.save(); cx.globalAlpha=k; cx.fillStyle=edge; cx.fillRect(0,0,W,H); cx.restore();
   }
-  return {accept,frame,leave,cancel,paint,get pending(){return pending?.region;},get strength(){return strength();}};
+  // The opening already says where this is.
+  function known() { pending=null; }
+  return {accept,known,frame,leave,cancel,paint,get pending(){return pending?.region;},get strength(){return strength();}};
 })();

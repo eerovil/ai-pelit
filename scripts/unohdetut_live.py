@@ -47,6 +47,9 @@ LOOK = """()=>{
   if(pick) return {...out,taps:[middle(pick)],slow:true};
   if(mode==='talk'||mode==='card') {const el=shows(mode);return {...out,taps:el?[middle(el)]:[],slow:true}}
   if(mode!=='play') return out;
+  // From v58 a new hero first reads what happened; a tap on the picture goes on.
+  const opening=typeof Stage==='undefined'?'':Stage.opening;
+  if(opening) return {...out,state:out.state+' alku '+opening,taps:opening==='shown'?[[innerWidth/2,innerHeight*.3]]:[],slow:true};
   let a=brain(game);
   if(h.path.elkName) {if(!foeClose()&&!h.path.danger)a={}}
   else if(game.chapter===1&&game.q===Q.ILPO&&here==='korpi') {
@@ -72,6 +75,17 @@ TRIPS = """()=>{
     if(action.startsWith('travel:')) WorldLink.receive({...structuredClone(sim.snapshot(player)),age:0});
   };
 }"""
+
+
+# The tests' world is there at once and never says so, and the tests skip the opening.
+# Here the page hears it as from the real server, so a new hero gets the opening too.
+OPENING = """addEventListener('DOMContentLoaded',()=>{
+  if(typeof Stage==='undefined') return;
+  const start=WorldLink.start; let on=false;
+  WorldLink.start=()=>{start(); on=true};
+  Object.defineProperty(WorldLink,'ready',{get:()=>on});
+  WorldLink.age=()=>on?0:Infinity;
+});window.OPENING=true;"""
 
 
 def from_tests(version):
@@ -121,6 +135,12 @@ def play(page, args, tools):
     page.on("pageerror", lambda e: errors.append(str(e)[:300]))
     page.goto(args.address)
     shot = lambda name: args.shots and page.screenshot(path=args.shots / f"{name}.png")
+    # The shelf draws itself again as answers arrive: go on once the same row has stayed for 1.5 s.
+    page.wait_for_function("""()=>{
+      const row=document.querySelector('li[data-slug=unohdetut] .play'), now=performance.now();
+      if(!row || row!==window.shelfRow) { window.shelfRow=row; window.shelfSince=now; }
+      return row && now-window.shelfSince>1500;
+    }""")
     entry = page.locator("li[data-slug=unohdetut] .play")
     entry.scroll_into_view_if_needed()
     shot("shelf")
@@ -225,6 +245,7 @@ def main():
                 page = pw.chromium.connect_over_cdp(f"http://127.0.0.1:{port}").contexts[0].new_page()
                 if args.local:
                     simulation(page)
+                    page.add_init_script(OPENING)
                 play(page, args, tools)
             finally:
                 if page:
@@ -240,6 +261,7 @@ def main():
             page.add_init_script("Element.prototype.requestFullscreen = () => Promise.resolve()")
             if args.local:
                 simulation(page)
+                page.add_init_script(OPENING)
             play(page, args, tools)
         finally:
             context.close()

@@ -51,7 +51,8 @@ const ElkTrail=(()=>{
     toe.quadraticCurveTo(-.09,.49,-.13,.24);
     toe.quadraticCurveTo(-.17,-.05,0,-.37);
     const half=new T.ShapeGeometry(toe,5);
-    const hoof=join([-1,1].map(s=>[half,'#332637',s*.176,.026,0,1,1,1,-Math.PI/2,0,-s*.145]));
+    const hoof=join([-1,1].map(s=>[half,'#7d78a6',s*.176,.026,0,1,1,1,-Math.PI/2,0,-s*.145]).concat([-1,1].map(s=>
+      [half,'#d3ddf2',s*.176,.018,0,1.2,1.12,1,-Math.PI/2,0,-s*.145])));
     const hoofMat=solid.clone(); // Layer offsets must never reach the terrain.
     const pieces=[[],[],[]];
     for(let i=0;i<5;i++) {
