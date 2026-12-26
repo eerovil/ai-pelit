@@ -264,15 +264,19 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
             // Start from the last displayed value, even halfway through recovery.
             const from=reset?1:data[i*3], goal=[1,.32,.18,.1,.1][n];
             opacity=n===4?goal:from+(goal-from)*(1-Math.exp(-14*dt));
-            recovery.set(i,{opacity,time:0});
+            // Bridge the gap between a disappearing lane and its charging wolf.
+            recovery.set(i,{opacity,time:0,hold:n===4 ? .1 : 0});
           }
         }
         if(marked) recovery.delete(i);
         const prev=recovery.get(i);
         if(prev && opacity===1) {
           prev.time+=dt;
-          if(prev.time>=.2) recovery.delete(i);
-          else opacity=prev.opacity+(1-prev.opacity)*ease(prev.time/.2);
+          if(prev.time>=.2-1e-8) recovery.delete(i);
+          else {
+            const t=Math.max(0,prev.time-prev.hold)/(.2-prev.hold);
+            opacity=prev.opacity+(1-prev.opacity)*ease(t);
+          }
         }
         opacity=Math.fround(opacity);
         if(opacity<1 && o.visible) active.push({o,i,x,z,opacity});

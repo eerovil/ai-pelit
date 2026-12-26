@@ -4817,6 +4817,44 @@ def test_v51_clear_forest(page):
     }""")
 
 
+def test_v51_lane_to_wolf(page):
+    page.set_viewport_size(dict(width=360,height=740))
+    start(page)
+    page.evaluate("""()=>{
+      window.HOLD=true;
+      const make=AiPelitAsut3d.figure;
+      let scene;
+      AiPelitAsut3d.figure=(...args)=>scene=make(...args);
+      G3D.dress(null);
+      const h=game.heroes[0],wolf=newFoe('susi',16.55,-7.67);
+      Object.assign(game,{sword:true,q:4,others:[],foes:[wolf]});
+      Object.assign(h,{x:21.44,z:-9.53});
+      Object.assign(wolf,{x0:13.75,z0:-8.75,awake:true,st:'wind',t:.1,t0:.5,dx:.87025,dz:.49261});
+      game.generation++;
+      const draw=()=>G3D.draw(game,1/30,performance.now());
+      draw();
+      while(scene.parent) scene=scene.parent;
+      let opacity;
+      scene.traverseVisible(o=>o.userData.crowns?.forEach(([x,z],i)=>{
+        if(x===18.75 && z===-3.75) opacity=()=>o.instanceColor.array[i*3];
+      }));
+      if(opacity()>.11) throw Error('lane hidden');
+      // Recreate the first charge with three clear draws, then cross the crown.
+      wolf.st='act'; wolf.t=.91+1/60;
+      for(const [x,hx,hz] of [[16.71,21.62,-9.85],[17.03,21.8,-10.16],[17.35,21.64,-10.22],
+                              [17.67,21.49,-10.28],[17.98,21.33,-10.33]]) {
+        h.x=hx; h.z=hz;
+        wolf.t-=1/30; wolf.x=x; wolf.z=-7.67+(x-16.55)*wolf.dz/wolf.dx;
+        draw();
+        if(opacity()>.2) throw Error('flashed at '+x+' opacity '+opacity());
+      }
+      if(!G3D.motion().winter.faded) throw Error('wolf did not cross');
+      game.foes=[];
+      for(let i=0;i<6;i++) draw();
+      if(opacity()!==1) throw Error('lingering fade');
+    }""")
+
+
 def test_v51_reading_protects_rune(page):
     start(page)
     page.evaluate("""()=>{
