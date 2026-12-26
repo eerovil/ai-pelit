@@ -137,8 +137,20 @@ function Woods(T, GEO, join, {box,ball,cone,rod,peb}, hash) {
   // A log to sit on, snow brushed off one end.
   GEO.log=join([[rod,'#7a4f38',0,.14,0,.14,1.5,.14,0,0,Math.PI/2],...[-1,1].map(d=>[rod,'#d3a069',d*.755,.14,0,.115,.02,.115,0,0,Math.PI/2]),
     [peb,white,.28,.245,-.03,.42,.045,.1]]);
+  // Duckboards over a frozen wet patch, sunk in the snow: low enough to walk on, and every
+  // attack warning is painted above them.
+  GEO.boards=join([[peb,'#9db2d0',.1,0,.3,1.5,.012,2.5,0,.3],[peb,'#9db2d0',-.3,0,-1.5,1.15,.012,1.4,0,1],
+    ...[-2.7,-.95,.8,2.6].map((z,i)=>[box,'#4a3029',.04*(i%3),0,z,1.62,.05,.22,0,.07*(i%2)]),
+    ...[[-1.8,-.31,1.9,.03],[-1.75,.3,1.85,-.02],[.0,-.36,1.6,-.03],[.1,.27,1.75,.03],[1.75,-.27,1.75,.02],[1.85,.36,1.6,-.04]]
+      .flatMap(([z,x,l,a],i)=>[[box,i%2?'#a08c7c':'#b09b88',x,0,z,.46,.08,l,0,a],[box,'#75624f',x+.05,0,z+.1,.03,.084,l*.7,0,a]]),
+    [peb,white,-.62,0,-2.75,.5,.04,.4],[peb,white,.62,0,.85,.24,.04,.7,0,.2],[peb,white,-.5,0,2.75,.6,.04,.35]]);
 
   const add=(spots,kind,...at)=>(spots[kind]??=[]).push(at);
+  // The path between the rune stone and the ice is too wide for a phone held upright to show either
+  // side of it, so its landmark is the ground itself.
+  function floor(spots,cx,cz) {
+    if(cx===8 && cz===-17) add(spots,'boards',mid(cx)-.3,mid(cz),1,-.62);
+  }
   const early=(x,z)=>x<36 && z>-73 && ['kyla','metsa','korpi'].includes(Land.region(x,z));
   // Ground that stays blocked for everybody, whatever has loaded.
   const solid=(x,z)=>early(x,z) && '#bonfH'.includes(Land.tile(x,z));
@@ -225,8 +237,8 @@ function Woods(T, GEO, join, {box,ball,cone,rod,peb}, hash) {
     const [dx,dz]=side,kind=letter(cx-dx,cz-dz)==='H'?'sprig':'grass';
     cluster(spots,kind,mid(cx)-dx*.8,mid(cz)-dz*.8,dx,dz,cx,cz,()=>true);
   }
-  return {canopies,targets,sites,house,stone,tree,camp,undergrowth,garden,add,
-    small:['sprig','grass','log','skirt','drift'],
+  return {canopies,targets,sites,house,stone,tree,camp,undergrowth,garden,floor,add,
+    small:['sprig','grass','log','boards','skirt','drift'],
     // How deep a strip is drawn at once, in metres. A block is 30: light things take all of it.
-    depth:kind=>['sprig','grass','log','prints','rock','crag',...Object.keys(LANDMARKS)].includes(kind)?30:kind==='spruce' || kind==='broad'?15:14};
+    depth:kind=>['sprig','grass','log','boards','prints','rock','crag',...Object.keys(LANDMARKS)].includes(kind)?30:kind==='spruce' || kind==='broad'?15:14};
 }

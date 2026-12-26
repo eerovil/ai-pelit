@@ -6476,6 +6476,21 @@ def test_v56_every_landmark_stands_on_blocked_ground(page):
 
 
 @SIZES56
+def test_v56_duckboards_mark_the_bare_path_after_the_rune_stone(page, width, height):
+    scene56(page, width, height)
+    got = page.evaluate("""()=>{
+      const all=new Map(),out=[]; view(8,-17); stand(all);
+      const boards=[...all.values()].filter(o=>{ o.g.computeBoundingBox(); const {min,max}=o.g.boundingBox; return max.y<.1 && max.z-min.z>5; }),b=boards[0],p=b.g.attributes.position; let top=0;
+      for(let i=0;i<p.count;i++) top=Math.max(top,p.getY(i)*b.e[5]);
+      // Every half square of the walk that used to show nothing but snow.
+      for(let z=-14.5;z>=-19;z-=.5) { view(8,z); const s=G3D.project(b.e[12],0,b.e[14]); if(!s || s[0]<0 || s[0]>W || s[1]<0 || s[1]>H) out.push(z); }
+      return {n:boards.length,at:[b.cx,b.cz],top,shadow:b.shadow,walls:walls(Land.tile(b.cx,b.cz)),out};
+    }""")
+    # The lowest attack warning is painted at .08 m.
+    assert got["n"] == 1 and got["at"] == [8, -17] and got["top"] < .055 and not got["shadow"] and not got["walls"] and not got["out"], got
+
+
+@SIZES56
 def test_v56_rest_heal_travel_and_wake_at_every_fire(page, width, height):
     scene56(page, width, height)
     got = page.evaluate("""()=>{

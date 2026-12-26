@@ -536,6 +536,7 @@ window.THREE_LIB.then(T => {
         (spots[l] ||= []).push([mid(cx),mid(cz),1,0]);
         continue;
       }
+      if(block) wild.floor(spots,cx,cz);
       if (!GEO[l] || block && l==='X') continue;
       const open = (x, z) => !'#'.includes(letterAt(id, x, z));
       let near = false; for (let a = -3; a <= 3; a++) for (let b = -3; b <= 3; b++) near = near || open(cx + a, cz + b);
