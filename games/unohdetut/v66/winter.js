@@ -2,29 +2,37 @@
 // Local scenery and costume pieces. All distances are in the same metres as the map.
 function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease, burst, DECOR, layer, woods) {
   const white='#eaf4ff', blue='#b6cee6';
-  GEO.windfall=join([
-    [rod,'#583b33',0,.28,.32,.32,2.24,.32,0,0,1.57],
-    [rod,'#ce9965',1.13,.28,.32,.25,.036,.25,0,0,1.57],
-    [peb,white,-.16,.54,.32,1.04,.18,.31],
-    [rod,'#553b31',-.52,.46,-.46,.42,.98,.42],
-    [rod,'#d19762',-.52,.96,-.46,.38,.06,.38],
-    [peb,white,-.62,1,-.52,.38,.13,.36],
-    [peb,blue,.44,.03,-.39,.8,.39,.69]
-  ]);
+  // What the wind has broken: a log by its stump, a whole thin trunk, a snapped one with its top
+  // beside it, and an old stump with a mossy log leaning on it.
+  const log=(x,y,z,r,l,a,tilt=0)=>[[rod,'#583b33',x,y,z,r,l,r,0,a,1.57+tilt],
+    [rod,'#ce9965',x+(l/2+.01)*Math.cos(a),y+(l/2)*tilt,z-(l/2+.01)*Math.sin(a),r*.8,.03,r*.8,0,a,1.57+tilt],
+    [peb,white,x-.1*l*Math.cos(a),y+r*.8,z+.1*l*Math.sin(a),l*.38,r*.5,r*.85,0,a,tilt]];
+  const stub=(x,z,r,h)=>[[rod,'#553b31',x,h/2,z,r,h,r],[rod,'#d19762',x,h,z,r*.88,.05,r*.88],
+    [peb,white,x-.1,h+.04,z-.07,r*.85,.13,r*.8],...[.4,2.4,4.5].map(a=>[cone,'#553b31',x+r*Math.cos(a),.1,z+r*Math.sin(a),.14,.6,.14,Math.sin(a)*1.2,0,-Math.cos(a)*1.2])];
+  Object.assign(GEO,{
+    windfall:join([...log(0,.28,.32,.32,2.24,0),...stub(-.52,-.46,.4,.92)]),
+    windfall1:join([...log(0,.24,0,.19,2.5,.1,.05),...[[-.7,.9],[-.1,-.8],[.45,1]].map(([x,a])=>[rod,'#6b4634',x,.58,.05,.035,.76,.035,a,0,.3]),
+      [peb,white,.75,.05,.2,.5,.13,.35]]),
+    windfall2:join([[rod,'#583b33',-.5,.75,-.2,.27,1.5,.27],...[[-.1,.5],[.1,.34],[0,.62]].map(([x,h],i)=>[cone,i%2?'#ce9965':'#d9ab74',-.5+x,1.5+h/2,-.2+.08*(i-1),.12,h,.1]),
+      [peb,white,-.62,1.5,-.3,.2,.1,.2],...log(.25,.2,.5,.22,1.8,-.35),[peb,white,-.5,.05,-.2,.6,.14,.5]]),
+    windfall3:join([...stub(.35,0,.52,.78),...log(-.35,.42,.3,.2,1.7,.25,.32),[peb,'#5f7d4b',.72,.34,.32,.2,.18,.14]])
+  });
   // Suppress only the ordinary colour pass. Shadow casters stay intact.
   const foliage=solid.clone();
+  // A tree the elk has hit has dropped its snow: only needles are left where it lay.
+  const bared=amount=>`vec3(.028,.195,.127),${amount}*step(.8,color.r)`;
   foliage.onBeforeCompile=shader=>{
     // Clip replaced instances before rasterisation so opaque trees keep
     // early depth rejection on mobile GPUs. The shadow shader is unchanged.
     shader.vertexShader=shader.vertexShader.replace(
-      '#include <color_vertex>', 'vColor = vec4(color * instanceColor.g, 1.0);').replace(
+      '#include <color_vertex>', `vColor = vec4(mix(color,${bared('(1.-instanceColor.b)')}) * instanceColor.g, 1.0);`).replace(
       '#include <project_vertex>', `#include <project_vertex>
       if (instanceColor.r < 1.0) gl_Position = vec4(2.,2.,2.,1.);`);
   };
   function canopy(mesh,part) {
     mesh.userData.crowns=part;
     mesh.material=foliage;
-    // Red is how opaque a tree is, green its own shade.
+    // Red is how opaque a tree is, green its own shade, blue whether it still has its snow.
     mesh.instanceColor=new T.InstancedBufferAttribute(new Float32Array(part.flatMap(p=>[1,p[5]??1,1])),3);
   }
   const matrix=new T.Matrix4(), scale=new T.Vector3();
@@ -78,7 +86,7 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
       const x=h.x+dz/d*side*.15, z=h.z-dx/d*side*.15, cx=Math.floor(x/CELL), cz=Math.floor(z/CELL), l=Land.tile(cx,cz);
       // An enemy's home square is snow like any other, and so is the square of an open thicket.
       const snow=('.,X'.includes(l) || LETTER[l]) && ['kyla','metsa','korpi'].includes(Land.region(cx,cz)) &&
-        !ElkTrail.crust(x,z);
+        !ElkTrail.crust(x,z) && !woods.wet(x,z);
       if(snow && !(h.dodge>0)) steps.push({x,z,a:Math.atan2(dx,dz),age:0});
       if(steps.length>STEPS) steps.shift();
     }
@@ -213,11 +221,12 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
     depth.onBeforeCompile=()=>{};
     // Only a soft hole round the hero opens in a tree that hides nobody else. 'whole' is 1
     // when the tree hides a friend, an enemy or an attack: then all of it steps aside.
-    const whole={value:1};
-    colour.userData.whole=whole;
+    const whole={value:1},bare={value:0};
+    Object.assign(colour.userData,{whole,bare});
     colour.onBeforeCompile=shader=>{
-      Object.assign(shader.uniforms,{hole,whole});
-      shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nvarying vec4 vSeen;')
+      Object.assign(shader.uniforms,{hole,whole,bare});
+      shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nvarying vec4 vSeen; uniform float bare;')
+        .replace('#include <color_vertex>',`#include <color_vertex>\nvColor.rgb=mix(vColor.rgb,${bared('bare')});`)
         .replace('#include <project_vertex>','#include <project_vertex>\nvSeen=gl_Position;');
       shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nvarying vec4 vSeen; uniform vec4 hole; uniform float whole;')
         .replace('#include <color_fragment>',`#include <color_fragment>
@@ -311,7 +320,8 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
         mesh.geometry=o.geometry;
         mesh.visible=true;
         mesh.material.opacity=opacity;
-        if(mesh.material.userData.whole) mesh.material.userData.whole.value=all;
+        const {whole:part,bare}=mesh.material.userData;
+        if(part) { part.value=all; bare.value=1-o.instanceColor.array[i*3+2]; }
         mesh.material.color.setScalar(o.instanceColor.array[i*3+1]);
         o.getMatrixAt(i,mesh.matrix);
         mesh.matrix.premultiply(o.matrixWorld);
@@ -320,9 +330,43 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
     });
   }
 
-  let shake=null, pending, shifted;
-  function strike(tree,life) { pending={tree,life}; }
-  function impact(g,chunks) {
+  // What a charge leaves on its tree: torn bark on the side it came from, chips and the fallen snow.
+  // Kept by fight and tree on this phone, so a block that loads again gets the same marks.
+  // Hidden while there are none, and with a material of its own: sharing one with single shapes makes
+  // three.js set the program up again in every picture, 2-3 pictures a second on the Huawei.
+  const torn=new T.InstancedMesh(join([[box,'#ffd79a',0,.78,.43,.3,.72,.09,-.05],[box,'#7c3a1c',.03,.8,.48,.09,.5,.04,-.05,0,.1],
+    ...[[-.2,1.05,-.5],[.21,.98,.5],[-.14,.48,-2.6],[.17,.5,2.6]].map(([x,y,a])=>[cone,'#f3b96b',x,y,.5,.07,.38,.05,.5,0,a]),
+    ...[[-.75,.7],[-.4,1.15],[.35,1.05],[.8,.6],[.05,1.4]].map(([x,z],k)=>[box,k%2?'#a8502b':'#ffd79a',x,.07,z,.3,.05,.1,.2,k*1.3,.1]),
+    [peb,white,-.62,.03,.35,.5,.17,.36],[peb,white,.6,.03,.3,.46,.15,.4]]),solid.clone(),12);
+  torn.visible=false; torn.count=0; torn.frustumCulled=false; torn.receiveShadow=true; scene.add(torn);
+  let shake=null, pending, shifted, scars=[];
+  function strike(tree,life,x,z) {
+    pending={tree,life};
+    // Another fight begins with whole trees.
+    if(scars[0]?.life!==life) heal();
+    const a=Math.atan2(x-tree.x,z-tree.z);
+    if(!scars.some(s=>s.tree.x===tree.x && s.tree.z===tree.z && Math.abs(s.a-a)<.05)) scars.push({tree,life,a});
+    if(scars.length>12) scars.shift();
+    scars.forEach((s,i)=>torn.setMatrixAt(i,matrix.makeRotationY(s.a).setPosition(s.tree.x,0,s.tree.z)));
+    torn.count=scars.length; torn.visible=true; torn.instanceMatrix.needsUpdate=true;
+  }
+  // Snow is back on every tree that lost it.
+  function heal() {
+    for(const {mesh,i} of scars) snow(mesh,i,1);
+    scars=[]; torn.count=0; torn.visible=false;
+  }
+  function snow(mesh,i,on) {
+    if(!mesh?.instanceColor) return;
+    mesh.instanceColor.setZ(i,on); mesh.instanceColor.needsUpdate=true;
+  }
+  function find(g,chunks,{x,z}) {
+    const place=chunks.get(g.area==='maa'?Land.block(Math.floor(x/CELL),Math.floor(z/CELL)):g.area)?.place;
+    for(const mesh of place?.children||[]) if(woods.targets.has(mesh.geometry)) for(let i=0;i<mesh.count;i++) {
+      mesh.getMatrixAt(i,matrix);
+      if(matrix.elements[12]===x && matrix.elements[14]===z) return {mesh,i,place};
+    }
+  }
+  function impact(g,chunks,reset) {
     if(shifted) {
       const {mesh,i,original}=shifted;
       mesh.setMatrixAt(i,original);
@@ -330,28 +374,30 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
     }
     const hit=pending || shifted;
     shifted=pending=shake=null;
+    if(reset) { heal(); return; }
+    let bare=false;
+    for(const s of scars) {
+      const at=chunks.get(g.area==='maa'?Land.block(Math.floor(s.tree.x/CELL),Math.floor(s.tree.z/CELL)):g.area)?.place;
+      if(s.place===at) { if(s.tree.x===hit?.tree.x && s.tree.z===hit.tree.z) bare=true; continue; }
+      const found=find(g,chunks,s.tree);
+      s.place=at;
+      Object.assign(s,{mesh:found?.mesh,i:found?.i});
+      snow(s.mesh,s.i,0);
+    }
     if(!hit) return;
     const {tree,life}=hit,{x,z}=tree;
     const elk=g.foes.find(f=>f.kind==='hirvi' && f.life===life && f.st==='stun' &&
       f.lane?.tree?.x===x && f.lane.tree.z===z && f.t>1.92);
-    if(!elk) return;
-    const place=chunks.get(g.area==='maa'?Land.block(Math.floor(x/CELL),Math.floor(z/CELL)):g.area)?.place;
-    if(!place) return;
-    for(const mesh of place.children) {
-      if(!woods.targets.has(mesh.geometry)) continue;
-      for(let i=0;i<mesh.count;i++) {
-        mesh.getMatrixAt(i,matrix);
-        if(matrix.elements[12]!==x || matrix.elements[14]!==z) continue;
-        const t=2.4-elk.t;
-        if(!hit.original) burst(x,2.4,z,22,white,2.1);
-        shifted={tree,life,mesh,i,original:matrix.clone()};
-        matrix.elements[12]+=.16*Math.cos(43*t)*(1-t/.48);
-        mesh.setMatrixAt(i,matrix);
-        mesh.instanceMatrix.needsUpdate=true;
-        shake=[x,z];
-        return;
-      }
-    }
+    const found=elk && find(g,chunks,tree);
+    if(!found) return;
+    const t=2.4-elk.t;
+    // Snow comes down once; a bare tree gives only bark.
+    if(!hit.original) bare?burst(x,1,z,14,'#c9743c',2.4):burst(x,2.4,z,30,white,2.1);
+    shifted={tree,life,...found,original:matrix.clone()};
+    matrix.elements[12]+=.16*Math.cos(43*t)*(1-t/.48);
+    found.mesh.setMatrixAt(found.i,matrix);
+    found.mesh.instanceMatrix.needsUpdate=true;
+    shake=[x,z];
   }
 
   function glance(f,body,crash) {
@@ -490,6 +536,7 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
   function tread(spots,id,block) {
     const [u,v]=block?[0,0]:Land.origins[id]||[0,0];
     for(const [x,z,turn] of trodden()) {
+      if(woods.wet(x,z)) continue;
       const cx=Math.floor(x/CELL),cz=Math.floor(z/CELL);
       if(block?Land.block(cx,cz)===block.key:Land.region(cx,cz)===id)
         woods.add(spots,'prints',x-u*CELL,z-v*CELL,1,turn);
@@ -535,5 +582,6 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
     return 4*clamp(ease(1.85*cover-.4)*(1+.24*drift)*(1+.14*(n-.5)),0,1);
   }
   return {packedSnow,clip,decorate,canopy,frame,impact,strike,glance,dress,flutter,limp,
-    trodden,info:f=>({faded,steps:boots.visible?steps.map(p=>({...p})):[],scarf:f.scarf?.rotation.x,shake})};
+    trodden,info:f=>({faded,steps:boots.visible?steps.map(p=>({...p})):[],scarf:f.scarf?.rotation.x,shake,
+      scars:scars.map(s=>({x:s.tree.x,z:s.tree.z,a:s.a,bare:s.mesh?.instanceColor?.getZ(s.i)===0}))})};
 }

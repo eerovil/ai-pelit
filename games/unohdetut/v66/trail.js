@@ -33,11 +33,11 @@ const ElkTrail=(()=>{
     });
   });
   const prints=[];
-  for(const route of routes) {
+  for(const [way,route] of routes.entries()) {
     let next=1.1,step=0;
     for(const {x,z,d,dx,dz,len} of route) while(next<d+len) {
       const side=step%2?.24:-.24;
-      prints.push([x+(next-d)*dx+side*dz,z+(next-d)*dz-side*dx,.8,Math.atan2(dx,dz)]);
+      prints.push([x+(next-d)*dx+side*dz,z+(next-d)*dz-side*dx,.8,Math.atan2(dx,dz),next,way]);
       next+=1.4;
       step++;
     }
@@ -94,8 +94,8 @@ const ElkTrail=(()=>{
         for(const part of parts) wing.add(new T.Mesh(part,solid));
         root.add(wing);
       }
-      // Meltwater under the ice, seen only while the hedge goes down.
-      const wet=new T.Mesh(puddle,new T.MeshBasicMaterial({color:'#2f5f7d',transparent:true,depthWrite:false}));
+      // Meltwater under the ice, seen only while the hedge goes down. Light blue: grey looked like shadows left behind.
+      const wet=new T.Mesh(puddle,new T.MeshBasicMaterial({color:'#7fc4f2',transparent:true,depthWrite:false}));
       wet.visible=false;
       gfx?.layer(wet,1);
       root.add(wet);
@@ -113,18 +113,39 @@ const ElkTrail=(()=>{
       const old=spots.prints;
       if(old) spots.prints=Object.assign(old.filter(([x,z])=>bare(x,z,0,2.35)),{path:old.path});
       if(!batch.length) return;
-      // One drawn shape for the block, whatever the prints are pressed into.
-      const mesh=new T.Mesh(join(batch.map(([x,z,size,a])=>
-        [crust(x,z)?scratch:hoof,'',x,0,z,size,size,size,0,a+Math.PI])),hoofMat);
-      mesh.userData.own=true; // Freed with its ground.
-      gfx?.layer(mesh,1);
-      place.add(mesh);
-      thicket.push(['hoof',mesh]);
+      // One drawn shape for a trail in the block, whatever its prints are pressed into, in the
+      // order the elk made them.
+      for(const way of routes.keys()) {
+        const own=batch.filter(p=>p[5]===way), ends=[];
+        if(!own.length) continue;
+        const mesh=new T.Mesh(join(own.map(([x,z,size,a,d])=>{
+          const geo=crust(x,z)?scratch:hoof;
+          ends.push([d,(ends.at(-1)?.[1]||0)+geo.attributes.position.count]);
+          return [geo,'',x,0,z,size,size,size,0,a+Math.PI];
+        })),hoofMat);
+        Object.assign(mesh.userData,{own:true,way,ends}); // Freed with its ground.
+        gfx?.layer(mesh,1);
+        place.add(mesh);
+        thicket.push(['hoof',mesh]);
+      }
     }
     return build;
   }
 
-  let struck,elapsed=0;
+  // `clear` is how long the way has been free: the last stem is down, or somebody walks through.
+  let struck,elapsed=0,clear=0,fresh=false;
+  // Behind the thicket the elk's trail comes into sight from the opening outwards.
+  function tread(mesh,open) {
+    const {way,ends}=mesh.userData, far=struck && struck===Land.passes[way]?clear*9:Infinity;
+    mesh.visible=open && ends[0][0]<=far;
+    mesh.geometry.setDrawRange(0,ends.findLast(([d])=>d<=far)?.[1]||0);
+  }
+  // True once, when the last stem of the thicket the player burned is down.
+  function opened() {
+    if(!fresh || struck && !clear) return false;
+    fresh=false;
+    return true;
+  }
   function crust(x,z) {
     return Land.passes.some(p=>Math.abs(x-(p.x+1)*CELL)<CELL &&
       Math.abs(z-mid(p.z-2)+.32*Math.sin(2*x))<1.46);
@@ -249,7 +270,7 @@ const ElkTrail=(()=>{
     const low=1-pressed(pass), far=Math.abs(hitX-(pass.x+1)*CELL)+2.2;
     if(wet) {
       wet.visible=true;
-      wet.material.opacity=.5*Math.min(1,age/1.1)*Math.min(1,(MELT-age)/.5);
+      wet.material.opacity=.6*Math.min(1,age/1.1)*Math.min(1,(MELT-age)/.9);
     }
     root.children.forEach((wing,w)=>{
       if(wing===wet) return;
@@ -304,9 +325,10 @@ const ElkTrail=(()=>{
   let confirmed,tracking,pulse=0,eligible=false;
   const objective=g=>g.area==='maa' && g.chapter===1 && g.q===Q.HIRVI && g.open && g.seek===undefined;
   // A melt nobody saw is over when the player comes back.
-  document.addEventListener('visibilitychange',()=>{ if(document.hidden) struck=null; });
+  document.addEventListener('visibilitychange',()=>{ if(document.hidden) { struck=null; fresh=false; } });
   function reset() {
     confirmed=struck=tracking=null;
+    fresh=false;
     pulse=0;
     eligible=false;
   }
@@ -325,7 +347,8 @@ const ElkTrail=(()=>{
     });
     if(opened) {
       struck=burn && Land.passes.find(p=>Math.hypot((p.x+1)*CELL-burn[1],mid(p.z)-burn[2])<4.5);
-      elapsed=sunk=0;
+      elapsed=sunk=clear=0;
+      fresh=!!burn;
       hitX=struck?burn[1]:0;
     }
   }
@@ -376,6 +399,7 @@ const ElkTrail=(()=>{
 
   function frame(g,h,dt) {
     elapsed+=dt;
+    if(elapsed>=MELT || sunk>=1) clear+=dt;
     const playing=mode==='play' && !document.hidden && $('network').hidden && !g.down &&
       $('ai-pelit-back')?.ariaExpanded!=='true' && !WorldLink.waiting;
     const inspecting=!$('lesson').hidden || !$('treasure').hidden;
@@ -385,8 +409,10 @@ const ElkTrail=(()=>{
     if(!objective(g) || !confirmed?.open || confirmed.game!==g || g.down ||
        g.foes.some(f=>f.kind==='hirvi' && f.awake)) {
       tracking=null;
-      return 1;
+      // No arrow points into the fire: it waits for the way through.
+      return struck && confirmed?.open?Math.min(1,clear/.3):1;
     }
+    if(struck && clear<.3) return clear/.3;
     const danger=warningActive() || Satchel.danger(h) || h.path.danger!==false;
     const paused=!playing || inspecting || danger;
     const x=Math.floor(h.x/CELL),z=Math.floor(h.z/CELL);
@@ -399,6 +425,7 @@ const ElkTrail=(()=>{
     if(!Number.isFinite(width) || !width) { tracking=null; return 1; }
     return guide(h,dt,paused,width);
   }
-  return {routes,prints,art,show,shore,crust,bare,accept,reset,frame,guide,objective,
-    get pulse(){return pulse;},get elapsed(){return elapsed;}};
+  return {routes,prints,art,show,tread,opened,shore,crust,bare,accept,reset,frame,guide,objective,
+    // The way is on its way open: what comes next waits for "Risukko suli!".
+    get opening(){return fresh;},get pulse(){return pulse;},get elapsed(){return elapsed;}};
 })();

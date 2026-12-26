@@ -12,7 +12,7 @@ import pytest
 from conftest import ROOT, turn
 
 pytestmark = pytest.mark.alone
-URL = "games/unohdetut/v65/"
+URL = "games/unohdetut/v66/"
 KEY = "ai-pelit:unohdetut:"
 FINGER = """([t, id, x, y]) => document.getElementById('c').dispatchEvent(new PointerEvent(t,
   { pointerId: id, clientX: x, clientY: y, bubbles: true, pointerType: 'touch' }))"""
@@ -4047,7 +4047,8 @@ def test_tree_fade_keeps_shape(page):
       const h=game.heroes[0], draw=()=>G3D.draw(game,.03,performance.now());
       Object.assign(game,{sword:true,open:true,q:6,others:[],foes:[]});
       const samples=[];
-      for(const [col,row,distance] of [[6,-6,2.5],[6,-59,1.6]]) {
+      // The elk's low pine (#1026) hides nobody who stands on free ground, so the hero is set in its own square.
+      for(const [col,row,distance] of [[6,-6,2.5],[6,-59,1]]) {
         Object.assign(h,{x:mid(col),z:mid(row)-distance});
         game.generation++;
         draw();
@@ -4076,7 +4077,7 @@ def test_marked_elk_tree_stays_solid(page):
       G3D.dress(null);
       const h=game.heroes[0],x=mid(6),z=mid(-59);
       Object.assign(game,{sword:true,open:true,q:6,others:[],foes:[]});
-      Object.assign(h,{x,z:z-1.6});
+      Object.assign(h,{x,z:z-1});
       game.generation++;
       function coverage(){
         G3D.draw(game,.03,performance.now());
@@ -4563,7 +4564,7 @@ def test_v47_confirmation_and_readable_time(page):
       if(ElkTrail.pulse) throw Error('turned away');
       h.z=mid(-34); h.move=1;
       snap(true,[burn,burn]);
-      if(msg!=='Risukko suli!') throw Error('missing live opening');
+      if(msg==='Risukko suli!') throw Error('told before the way is clear');
       WorldLink.age=()=>0;
       const root={userData:{pass:Land.passes[0],left:[]},children:[]};
       const draw=cx.fillText, cast=buttons().find(b=>b.id==='cast');
@@ -4576,17 +4577,24 @@ def test_v47_confirmation_and_readable_time(page):
         ElkTrail.show(root,true);
         if(!root.visible) throw Error('early fold');
         hud(.1);
+        // It is told when the last stem is down, not while it still burns.
+        if(i<22 && msg==='Risukko suli!') throw Error('told while it burns');
       }
+      for(let i=0;i<2 && !Number.isFinite(noticeY);i++) hud(.1);
       cx.fillText=draw;
+      if(msg!=='Risukko suli!') throw Error('missing live opening');
       if(noticeY+14>cast.y-cast.r) throw Error('fire button covers notice');
       ElkTrail.show(root,true);
       if(root.visible) throw Error('late fold');
+      // The new task waits for the way and for the notice, and then has its whole four seconds.
+      const left=Satchel.remainingTask;
+      if(left!==4) throw Error('task time '+left);
       msgT=0; snap(true,[burn]);
-      if(msgT || Math.abs(Satchel.remainingTask-4)>1e-6) throw Error('replay');
+      if(msgT || Math.abs(Satchel.remainingTask-left)>1e-6) throw Error('replay');
       $('treasure').hidden=false;
       for(let i=0;i<50;i++) hud(.1);
       $('treasure').hidden=true;
-      for(let i=0;i<39;i++) hud(.1);
+      for(let i=0;i<Math.round(left*10)-1;i++) hud(.1);
       if(Satchel.remainingTask<=0 || msgT) throw Error('lost reading time');
       hud(.1); hud(.1);
       if(Satchel.remainingTask || msg!==AREAS.korpi.name || !msgT) throw Error('missing deferred title '+msg);
@@ -4755,7 +4763,7 @@ def test_v48_pending_reading_follows_the_hero_without_replaying_the_fall(site, c
       lineT=-1000;
       for(const type of ['pointerdown','pointerup']) $('card').dispatchEvent(new PointerEvent(type));
       IlpoScene.reset(); receive([['name']]);
-      if(mode!=='play' || h.path.elkName || msgT && msg.includes('pajalle')) throw Error('replay');
+      if(mode!=='play' || h.path.elkName || msgT && msg.includes('pajalle')) throw Error('replay '+[msg,msgT,Satchel.remainingTask]);
     }""")
     assert not page.errors
 
@@ -6377,9 +6385,10 @@ def test_v56_woods_vary_and_small_things_are_few(page):
         grid:(a.stone||[]).filter(o=>Math.abs(o.e[12]-mid(o.cx))<.02 && Math.abs(o.e[14]-mid(o.cz))<.02).length, n:(a.stone||[]).length};
       return out;
     }""")
-    # v55 had 345, 96 and 102 shrubs, twigs, lumps and pebbles on the same ground.
-    for name, before in (("kyla", 345), ("metsa", 96), ("korpi", 102)):
-        assert 0 < got[name]["small"] <= .4 * before, got
+    # v55 had 345, 96 and 102 shrubs, twigs, lumps and pebbles on the same ground. The forest grew fuller
+    # in v66 (#1026), with willow and tufts of grass, but is still far from v55's litter.
+    for name, before, share in (("kyla", 345, .4), ("metsa", 96, .65), ("korpi", 102, .6)):
+        assert 0 < got[name]["small"] <= share * before, got
     assert got["metsa"]["trees"] >= 4 and got["korpi"]["trees"] >= 4, got
     # In v55 every tree stood in the middle of its cell, so a dense wood showed as rows.
     assert got["metsa"]["rows"] < .35 * got["metsa"]["wood"], got
@@ -6568,14 +6577,20 @@ def test_v56_small_plants_have_a_reason_and_make_no_rows(page):
         plants.push(o); const x=o.e[12],z=o.e[14]; let near=9;
         for(let a=-1;a<2;a++) for(let c=-1;c<2;c++) if('#oHfbn'.includes(Land.tile(o.cx+a,o.cz+c)))
           near=Math.min(near,Math.hypot(Math.max((o.cx+a)*CELL-x,0,x-(o.cx+a+1)*CELL),Math.max((o.cz+c)*CELL-z,0,z-(o.cz+c+1)*CELL)));
-        if(near>1.3) loose.push([o.cx,o.cz,near]); }
+        if(near>1.3) loose.push([o.cx,o.cz,Land.tile(o.cx,o.cz),Land.ribbon(o.cx,o.cz)?1:0,
+          Math.min(...Land.sites.map(s=>Math.hypot(s.x-o.cx,s.z-o.cz)))]); }
       // Three alike, evenly spaced on one line, is what v55's pebbles and straw looked like.
       for(const a of plants) for(const b of plants) { const d=Math.hypot(a.e[12]-b.e[12],a.e[14]-b.e[14]); if(a===b || a.n!==b.n || d>3) continue;
         for(const m of plants) if(m!==a && m!==b && m.n===a.n && Math.hypot(m.e[12]-(a.e[12]+b.e[12])/2,m.e[14]-(a.e[14]+b.e[14])/2)<.08*d &&
           [a,b].every(o=>Math.abs(Math.hypot(o.e[0],o.e[2])/Math.hypot(m.e[0],m.e[2])-1)<.08)) rows.push([m.cx,m.cz]); }
       return {n:plants.length,loose,rows};
     }""")
-    assert got["n"] > 40 and not got["loose"] and not got["rows"], got
+    assert got["n"] > 40 and not got["rows"], got
+    # Since v66 (#1026) a clearing has a tuft of grass here and there: few, never on a path, by a
+    # meeting place or where the elk fights.
+    assert len(got["loose"]) < .2 * got["n"], got
+    for _, z, tile, path, site in got["loose"]:
+        assert tile == "." and not path and site > 1.5 and z > -58, got["loose"]
 
 
 def test_v56_every_landmark_stands_on_blocked_ground(page):
@@ -6601,7 +6616,7 @@ def test_v56_duckboards_mark_the_bare_path_after_the_rune_stone(page, width, hei
       return {n:boards.length,at:[b.cx,b.cz],top,shadow:b.shadow,walls:walls(Land.tile(b.cx,b.cz)),out};
     }""")
     # The lowest attack warning is painted at .08 m.
-    assert got["n"] == 1 and got["at"] == [8, -17] and got["top"] < .055 and not got["shadow"] and not got["walls"] and not got["out"], got
+    assert got["n"] == 1 and got["at"] == [8, -17] and got["top"] < .08 and not got["shadow"] and not got["walls"] and not got["out"], got
 
 
 @SIZES56

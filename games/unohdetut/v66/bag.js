@@ -490,7 +490,7 @@ const Satchel=(()=>{
     stood=visibleTask() && !remainingTask && !fresh && !stick && !note && caption>=INTRO.length?Math.min(PAUSE,stood+dt+1e-10):0;
   }
   function visibleTask() {
-    return quiet && mode==='play' && !Stage.quiet && lesson.hidden && treasure.hidden && !hinting && msgT<=0 && !WorldLink.waiting &&
+    return quiet && mode==='play' && !Stage.quiet && lesson.hidden && treasure.hidden && !hinting && msgT<=0 && !ElkTrail.opening && !WorldLink.waiting &&
       $('ai-pelit-back')?.ariaExpanded!=='true' && !(Saga.camp(game,game.heroes[0]) &&
         game.heroes[0].path.potions && game.heroes[0].hp<game.heroes[0].maxHp);
   }

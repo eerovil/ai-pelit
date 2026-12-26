@@ -2,7 +2,7 @@
 than one gesture."""
 import pytest
 
-from test_unohdetut_v65 import SETUP55, STAGE58, page, start  # noqa: F401  (page is a fixture)
+from test_unohdetut_v66 import SETUP55, STAGE58, page, start  # noqa: F401  (page is a fixture)
 
 pytestmark = pytest.mark.games("unohdetut")
 # 0 is the story's own sword, with nothing chosen.

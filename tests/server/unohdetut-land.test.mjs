@@ -326,6 +326,8 @@ for(const retreat of [true,false]) test('E1 '+(retreat?'backing away keeps the f
   run(w,1860);
   for(const f of wolves()) f.hp=0;
   run(w,1);
+  // Bites have pushed the still hero along the trees; in a few tight corners no two wolves fit.
+  at(p,mid(16),mid(-8));
   run(w,1799);
   assert.equal(wolves().length,0);
   run(w,1);

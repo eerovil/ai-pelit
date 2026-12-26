@@ -168,7 +168,7 @@ window.THREE_LIB.then(T => {
       fires.push(...c.fires);
       for(const [l,obj] of c.thicket) {
         if(l==='hedge') { ElkTrail.show(obj,g.open,burst); continue; }
-        if(l==='hoof') { obj.visible=!!g.open; continue; }
+        if(l==='hoof') { ElkTrail.tread(obj,!!g.open); continue; }
         obj.visible=l==='X'?!g.open:l==='bridge'?Chapters.unlocked(g,'4:ruoko'):l==='J'?!Chapters.unlocked(g,'3:maki'):l==='L'?!(g.chapter>=2):g.chapter===2 && g.q<2;
       }
       if(c.runeStone) c.runeStone.userData.lit=!outdoor || !!g.fire;
@@ -625,7 +625,7 @@ window.THREE_LIB.then(T => {
       const im = new T.InstancedMesh(GEO[l==='J'?'o':'LK'.includes(l)?'X':l], solid, part.length);
       part.forEach(([x, z, s, a, height=s], i) => im.setMatrixAt(i, m.compose(new T.Vector3(x, 0, z), qt.setFromAxisAngle(up, a), new T.Vector3(s, height, s))));
       if(wild.canopies.has(l)) winter.canopy(im,part);
-      im.castShadow = im.receiveShadow = l !== 'n' && !DECOR.all.includes(l); im.computeBoundingSphere(); place.add(im);
+      im.castShadow = im.receiveShadow = l !== 'n' && !DECOR.all.includes(l); im.receiveShadow||=l==='brook'; im.computeBoundingSphere(); place.add(im);
       if (l==='bridge' || 'XLKJ'.includes(l)) thicket.push([l,im]);
       else if(block && Land.chapter(Land.region(block.x0,block.z0))===1) im.userData.band=true;
       if (l === 'F') for (const [x, z] of part) { const f = new T.Mesh(wild.blaze, fireMat); f.position.set(x, 0, z); f.rotation.y = x + z; place.add(f); fires.push(f); }
@@ -947,7 +947,7 @@ window.THREE_LIB.then(T => {
       }
       f.visible=true;
       dressGear(f,o,o.sword);
-      f.position.set(o.x,0,o.z);
+      f.position.set(o.x,wild.deck(o.x,o.z),o.z);
       fightPose(f,o,face);
       pose(f,t,o.move,o,dt);
     }
@@ -1441,19 +1441,22 @@ window.THREE_LIB.then(T => {
       const front=i<n/2,w=Math.PI*(front?i/(n/2-1)-.5:(i-n/2)/(n/2-1)+.5);
       put(r*Math.sin(w),r*Math.cos(w),front,c,a);
     } };
-    round(1.1,red,0); round(1.1,pale,.85); round(1.035,pale,.85);
+    // The last shape is the part up to the first one it would bite, drawn over the whole strip.
+    round(1.1,red,0); round(1.1,pale,.85); round(1.035,pale,.85); round(1.1,red,0);
     for(let i=1;i<n-1;i++) index.push(0,i,i+1);
+    for(let i=1;i<n-1;i++) index.push(3*n,3*n+i,3*n+i+1);
     for(let i=0;i<n;i++) { const j=(i+1)%n; index.push(n+i,n+j,2*n+i,n+j,2*n+j,2*n+i); }
     put(0,.86,true,pale,.8); put(-.7,.1,true,pale,.8); put(0,.36,true,pale,.8); put(.7,.1,true,pale,.8);
-    index.push(3*n,3*n+2,3*n+1,3*n,3*n+3,3*n+2);
+    index.push(4*n,4*n+2,4*n+1,4*n,4*n+3,4*n+2);
     const geo=new T.BufferGeometry(), place=new T.Float32BufferAttribute(at,3), paint=new T.Float32BufferAttribute(color,4);
     geo.setAttribute('position',place); geo.setAttribute('color',paint); geo.setIndex(index);
     const o=flat(geo,'#fff',1);
     o.material.vertexColors=true; o.material.side=T.DoubleSide; o.frustumCulled=false;
-    o.userData.set=(length,strength)=>{
+    o.userData.set=(length,strength,bite=length)=>{
       o.userData.sweep=length;
-      far.forEach((ahead,i)=>place.setZ(i,at[i*3+2]+(ahead?length:0)));
-      for(let i=0;i<n;i++) paint.setW(i,strength);
+      const near=bite<length-.05, past=near?.55*strength:strength;
+      far.forEach((ahead,i)=>place.setZ(i,at[i*3+2]+(ahead?i>=3*n?bite:length:0)));
+      for(let i=0;i<n;i++) { paint.setW(i,past); paint.setW(3*n+i,near?(strength-past)/(1-past):0); }
       place.needsUpdate=paint.needsUpdate=true;
     };
     return o;
@@ -1938,6 +1941,7 @@ window.THREE_LIB.then(T => {
     });
     return best<Infinity && at.add(p.copy(cam.position).sub(at).setLength(.25));
   }
+  let metSwing,metAt=0;
   function contact(x,z,damage,armour,impact) {
     const b=beasts.get(impact?.life), u=b?.userData;
     // A projectile may belong to another hero. Size by confirmed damage.
@@ -1954,6 +1958,13 @@ window.THREE_LIB.then(T => {
     const met=way && !remote && u.radius>1 && impact.cue && impact.cue===viewGame.heroes[0].swingId && bladeOn(b);
     if(met) flash.position.copy(met);
     else if(way) { const r=u.radius*b.scale.x*(armour?.95:.6); flash.position.x-=way.dx*r; flash.position.z-=way.dz*r; }
+    if(impact?.cue!=null) {
+      if(landed.size>60) landed.clear();
+      landed.set(blow(impact),flash.position.clone());
+      // The rest of this swing turns to the first one it met.
+      const me=viewGame.heroes[0];
+      if(b && !remote && impact.cue===me.swingId && metSwing!==me.swingId && me.attack?.kind<2) { metSwing=me.swingId; metAt=Math.atan2(b.position.x-hero.position.x,b.position.z-hero.position.z); }
+    }
     flash.material.color.set(color);
     // Bark turns the blow away where it landed. The big body never hides that spark.
     flash.material.depthTest=!armour; flash.renderOrder=armour?9:0;
@@ -1962,6 +1973,9 @@ window.THREE_LIB.then(T => {
     burst((met||from)?.x??x,met?met.y:1,(met||from)?.z??z,armour?3:heavy?7:3,color,force*3);
   }
   G3D.touch=contact;
+  // Where on the picture a blow landed, for its number. The spark may have been drawn before the world's word.
+  const landed=new Map(), blow=i=>i.life+'|'+String(i.cue).split('.')[0];
+  G3D.landed=impact=>impact?.cue==null?null:landed.get(blow(impact));
   G3D.bodyAt=life=>{ const b=beasts.get(life); return b && {x:b.position.x,z:b.position.z}; };
   const downed=new Set(); // An elk dies once.
   G3D.resetCombat=()=>{
@@ -1983,7 +1997,7 @@ window.THREE_LIB.then(T => {
         burst(fall.x,.7,fall.z,16,'#6f8a55',4);
         burst(fall.x,.7,fall.z,18,'#f4f9ff',4);
       }
-      if(!fall || !fallPose(b,dt,ease,winter,hot,solid,beasts)) {
+      if(!fall || !fallPose(b,dt,ease,winter,hot,solid,beasts,[viewGame.heroes[0],...viewGame.others||[]].filter(o=>o.hp>0))) {
         scene.remove(b); beasts.delete(id);
       }
     }
@@ -2025,7 +2039,7 @@ window.THREE_LIB.then(T => {
         new T.Vector3(0,-1.6,0).applyMatrix4(l.matrix).distanceTo(
           new T.Vector3(l.userData.rest.x,0,-1))]),
       hooves:u.legs.map(l=>(l.userData.knee||l).localToWorld(new T.Vector3(0,l.userData.knee?-.8:-1.6,0)).y),
-      x:position.x,rise:u.body.position.y,head:u.neck?.rotation.x,
+      x:position.x,rise:u.body.position.y,tip:[u.body.position.x,u.body.rotation.z],head:u.neck?.rotation.x,
       front:u.legs[0]?.rotation.x,rear:u.legs[2]?.rotation.x})),
     charge:charging.visible?charging.scale.z:0,
     friends:friends.map(o=>o.rotation.y),
@@ -2080,7 +2094,7 @@ window.THREE_LIB.then(T => {
     else if(k==='splinter') { burst(x,.95,z,4,'#ffffff',2); burst(x,.95,z,3,'#5b2bb0',2); }
     else if (k === 'blast') { ring(x, z, 1.9, '#ff9a3c'); burst(x, 0.8, z, 16, '#ff9a3c', 5); }
     else if(k==='antler') { ring(x,z,2.4,'#d5ecff'); burst(x,1,z,18,'#e8dcc8',5); }
-    else if (k === 'crash') { if(a?.x!=null) winter.strike(a,extra); burst(x, 1.5, z, 30, '#eef6ff', 7); shake = 0.45; }
+    else if (k === 'crash') { if(a?.x!=null) winter.strike(a,extra,x,z); burst(x, 1.5, z, 30, '#eef6ff', 7); shake = 0.45; }
     else if (k === 'burn') {
       // The rest comes from the thicket itself, stem by stem.
       burst(x,1,z,12,'#ffb13b',3);
@@ -2233,10 +2247,10 @@ window.THREE_LIB.then(T => {
     sun.target.position.set(Math.round(aim.x+leanX), 0, Math.round(aim.z+leanZ)); sun.position.set(sun.target.position.x - 12, 24, sun.target.position.z + 9);
 
     if(!rd.shadowMap.enabled) winter.clip(cam,chunks);
-    winter.impact(g,chunks);
+    winter.impact(g,chunks,resetForest);
     drawFriends(stage?.empty || stage?.alone?[]:g.others,t,dt,pr<=.75);
     const placed=stage?.hx===undefined?h:{...h,x:stage.x,z:stage.z};
-    hero.position.set(placed.x, 0, placed.z); fightPose(hero,h,face);
+    hero.position.set(placed.x, wild.deck(placed.x,placed.z), placed.z); fightPose(hero,h.swing>0 && metSwing===h.swingId && h.attack?.kind<2?{...h,a:metAt}:h,face);
     hero.blade=sword; dressGear(hero,h.path,g.sword && mode!=='talk'); // Empty hands in a talk.
     pose(hero,t,placed!==h && stage.k<1?1:h.move,placed,dt);
     waitingBlade.visible=IlpoScene.discovery(g) && IlpoScene.door;
@@ -2391,7 +2405,10 @@ window.THREE_LIB.then(T => {
         o.position.set(f.x,.08,f.z);
         o.rotation.y=Math.atan2(f.dx,f.dz);
         // From the body as it is drawn to where the leap ends in the world.
-        o.userData.set(Math.max(0,(end.x-f.x)*f.dx+(end.z-f.z)*f.dz),FightFrame.strength(f,.18+.3*wind));
+        const length=Math.max(0,(end.x-f.x)*f.dx+(end.z-f.z)*f.dz);
+        // It stops at the first body it meets, so the ground behind that one is marked more lightly.
+        const bite=Math.min(length,...[h,...g.others||[]].filter(o=>o.hp>0).map(o=>contactAt(o.x-f.x,o.z-f.z,f.dx,f.dz,1.1)));
+        o.userData.set(length,FightFrame.strength(f,.18+.3*wind),bite);
         continue;
       }
       if (f.st !== 'wind') continue;
