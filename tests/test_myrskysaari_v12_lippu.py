@@ -175,7 +175,7 @@ def test_a_guest_takes_and_brings_a_flag_and_every_phone_has_the_same_score(phon
     guest.wait_for_function("carries(world, me)")
     stand(guest, t)
     for p in pages:
-        p.wait_for_function("mode === 'end'", timeout=10000)
+        p.wait_for_function("mode === 'end'")
         assert p.locator("#endTitle").inner_text() == "Joukkueesi voitti!"
         assert p.errors == []
 

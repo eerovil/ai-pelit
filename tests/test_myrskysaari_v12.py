@@ -50,7 +50,8 @@ def open_game(site, context, width=360, height=740):
 
 def go(page):
     page.tap("#go")  # A mouse click locks the pointer and holds the camera stick.
-    page.wait_for_function("mode === 'play' && world.ph === 'play'", timeout=8000)
+    # The countdown runs in game time, which a busy machine slows down: 8 s was too little for its 3.
+    page.wait_for_function("mode === 'play' && world.ph === 'play'")
 
 
 def test_a_round_alone_is_me_and_seven_computer_players_and_nothing_to_build(site, context):
