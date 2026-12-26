@@ -7654,6 +7654,24 @@ def test_v59_one_touch_for_each_enemy_and_swing(site, context, delay):
     assert not p.errors
 
 
+@DELAYS59
+@pytest.mark.parametrize("special", [5,-1], ids=["piercing arrow","fire"])
+def test_v59_a_word_of_power_shows_each_hit_once(site, context, delay, special):
+    """C7: the arrow goes through both wolves, the fire stops at the first one."""
+    p = world59(site, context, delay, bow=True, gap=4, extra=[[6.5,0]])
+    got = p.evaluate("""special=>{ const b=player.h.path; b.skills[3]=b.skills[4]=b.skills[5]=1; b.special=special; player.g.fire=true; player.h.word=3; player.g.rev++;
+      for(let i=0;i<60;i++) step59(); nums=[];
+      const shown=new Map(), was={}, starts={};
+      for(let i=0;i<110;i++) { const r=step59({cast:i===0});
+        for(const [s,life] of r.nums) shown.set(life+s,[s,life]);
+        for(const [life] of r.foes) { const on=r.contacts.includes(life); if(on && !was[life]) starts[life]=(starts[life]||0)+1; was[life]=on; } }
+      const r=step59(); return {hp:r.hp,shown:[...shown.values()].map(v=>+v[0]),starts:Object.values(starts)}; }""", special)
+    hurt = [d for d in got["hp"] if d]
+    assert len(hurt) == (2 if special == 5 else 1), got
+    assert sorted(got["shown"]) == sorted(round(d) for d in hurt) and got["starts"] == [1]*len(hurt), got
+    assert not p.errors
+
+
 @pytest.mark.parametrize("bow", [False, True])
 def test_v59_a_friends_hit_is_seen_but_not_counted_as_mine(site, context, bow):
     """C8: the friend's cue is the same as mine. A small reaction, no number, no more messages."""
