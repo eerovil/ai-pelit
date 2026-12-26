@@ -116,7 +116,7 @@ window.THREE_LIB.then(T => {
   // ---- One place at a time ----
   let here = null, place = null, fires = [], thicket = null, panes = {}, runeStone = null;
   const hash = (a, b) => { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return s - Math.floor(s); };
-  const wild=Woods(T,GEO,join,{box,ball,cone,rod,peb},hash);
+  const wild=Woods(T,GEO,join,{box,ball,cone,rod,peb},hash), wildlife=Wildlife(T,join,peb,hash);
   DECOR.all.push('prints',...wild.small);
   const chunks=new Map(), readyAtFire=new Map();
   let builds=0;
@@ -571,11 +571,12 @@ window.THREE_LIB.then(T => {
     }
     winter.decorate(spots,id,block,x0,z0,nx,nz);
     if(block && z0>=-72 && z0<=-33) buildTrail(block,place,spots,thicket);
-    const small=wild.plants(spots);
+    const small=wild.plants(spots,block && wildlife);
     if(small) {
       const o=new T.Mesh(small.geo,solid);
       Object.assign(o.userData,{own:true,band:!!block && Land.chapter(Land.region(block.x0,block.z0))===1,plants:small});
       place.add(o);
+      if(small.animal) { place.userData.wild=o; wildlife.fold(o); }
     }
     const m = new T.Matrix4(), qt = new T.Quaternion(), up = new T.Vector3(0, 1, 0);
     // In bands from north to south, so only what is in view is drawn.
@@ -1950,7 +1951,8 @@ window.THREE_LIB.then(T => {
     frost:[...beasts.values()].filter(b=>b.userData.frost && !b.userData.fall).map(({userData:{frost:s}})=>[s.arms[0].rotation.x,s.ice.visible,s.skirt.rotation.y]),
     points:samples.length,arm:hero.userData.joints.armR.rotation.toArray().slice(0,3),
     lake:Object.keys(school||{}).filter(key=>school[key].visible),
-    body:hero.userData.joints.body.rotation.toArray().slice(0,3),builds,blocks:chunks.size,geometries:rd.info.memory.geometries});
+    body:hero.userData.joints.body.rotation.toArray().slice(0,3),builds,blocks:chunks.size,animal:wildlife.running,
+    homes:[...chunks.values()].flatMap(c=>c.place.userData.wild?.userData.plants.animal||[]),geometries:rd.info.memory.geometries});
   const rings = pool(4, () => flat(new T.RingGeometry(0.82, 1, 36).rotateX(-Math.PI / 2), '#ffffff', 0.7));
   let nextBit = 0, shake = 0;
   function burst(x, y, z, n, color, v) { for (let i = 0; i < n; i++) { const k = nextBit++ % N, a = Math.random() * TAU, s = v * (0.4 + Math.random()); bit[k] = { color:new T.Color(color), x, y, z, vx: Math.cos(a) * s, vy: 1.5 + Math.random() * v, vz: Math.sin(a) * s, t: 0.6, r: 0.07 + Math.random() * 0.09 }; } }
@@ -2417,6 +2419,8 @@ window.THREE_LIB.then(T => {
     for(const child of scene.children) if(child.visible) child.updateMatrixWorld();
     shadowCount=shadows(!rd.shadowMap.enabled,hero,friends,villagers,helpers,beasts);
     winter.frame(g,cam,h,chunks,dt,hero,friends,beasts,[...discs,...lanes,charging,...ends],resetForest);
+    wildlife.frame(g,h,chunks,dt,mode==='play' && !stage,(x,y,z,pad)=>{
+      const p=G3D.project(x,y,z); return !!p && p[0]>-pad && p[0]<W+pad && p[1]>-pad && p[1]<H+pad; });
     rd.render(scene, cam);
   };
   G3D.ready = true; G3D.resize();

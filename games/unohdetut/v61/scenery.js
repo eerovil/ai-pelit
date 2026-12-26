@@ -338,19 +338,19 @@ function Woods(T, GEO, join, {box,ball,cone,rod,peb}, hash) {
         const r=.4*wide; box.expandByPoint(new T.Vector3(x-r,0,z-r)).expandByPoint(new T.Vector3(x+r,.6,z+r));
       }
       if(!box.isEmpty()) boxes.push(box);
-      delete spots[kind];
     }
+    delete spots.sprig; delete spots.grass;
     if(!parts.length) return null;
-    const count=parts.map(([g])=>g.attributes.position.count);
-    for(const p of wildlife?.prints||[]) parts.push([print,'#8f9fc0',...p]);
+    const animal=wildlife?.plan(spots,boxes,top(GEO.spruce)),count=parts.map(([g])=>g.attributes.position.count);
+    if(animal) parts.push(...animal.prints.map(p=>[wildlife.flat,'#8f9fc0',...p]),...wildlife.parts(animal));
     const geo=join(parts),c=geo.attributes.color;
     let at=0;
     count.forEach((n,k)=>{ for(const end=at+n;at<end;at++) c.setXYZ(at,c.getX(at)*shades[k],c.getY(at)*shades[k],c.getZ(at)*shades[k]); });
     geo.computeBoundingBox();
-    return {geo,boxes,list};
+    if(animal) animal.from=geo.attributes.position.count-wildlife.parts(animal).reduce((n,[g])=>n+g.attributes.position.count,0);
+    return {geo,boxes,list,animal};
   }
   const top=geo=>{ if(!geo.boundingBox) geo.computeBoundingBox(); return geo.boundingBox.max.y; };
-  const print=new T.CircleGeometry(1,5).rotateX(-Math.PI/2);
 
   return {blaze,burn,plants,canopies,targets,sites,house,stone,tree,camp,undergrowth,garden,floor,add,
     small:['log','boards','skirt','drift'],
