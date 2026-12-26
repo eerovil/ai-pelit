@@ -172,6 +172,11 @@ function elkLane(g,f) {
 
 // The gate and roaming pack have longer run-ups than summoned wolves.
 const leapTime=f=>Land.gateWolf(f) || f.pack ? .91 : .78;
+// Where a leap ends at the latest. The place and the clock must be from the same moment.
+function leapEnd(g,f) {
+  const reach=11*(f.st==='act'?Math.max(0,f.t):leapTime(f)), d=Math.min(reach,foeLane(g,f,f.dx,f.dz,reach).stop);
+  return {x:f.x+f.dx*d,z:f.z+f.dz*d};
+}
 const busy = (g,f) => g.foes.filter(o => (g.area!=='maa' || Math.hypot(o.x-f.x,o.z-f.z)<20) && (KIND[o.kind].ai||o.kind) === 'susi' && (o.st === 'wind' || o.st === 'act')).length;
 // Only heroes present for the warning can be hit. Keep references off the wire.
 const warned=new WeakMap();

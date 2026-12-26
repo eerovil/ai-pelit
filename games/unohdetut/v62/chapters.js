@@ -2,7 +2,7 @@
 // Chapter one keeps its original local area keys for old saves. Later chapters
 // register a factory, so looking up 100:metsa never builds chapters 2 through 99.
 const Chapters=(()=>{
-  const loaded=new Map([[1,{areas:{...AREAS},last:Q.LOPPU,spots:SPOTS,talk,heard,goals:GOAL,errands:ERRANDS,enemies:KIND}]]);
+  const loaded=new Map([[1,{areas:{...AREAS},last:Q.LOPPU,spots:SPOTS,talk,heard,goals:GOAL,caption:asking,errands:ERRANDS,enemies:KIND}]]);
   // The atlas is shared by the Worker and phone. Future entries describe
   // rectangles of source cells, including their irregular water/rock masks.
   const atlas=new Map([

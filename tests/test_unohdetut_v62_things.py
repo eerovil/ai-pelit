@@ -1,9 +1,9 @@
 """The lamp, the rune stone, helpers, passages and talking (#1006, acceptance B9, C6, D1-D4, E2, E4, E8, F3)."""
 import pytest
 
-from test_unohdetut_v61_notices import SIZES, hero  # noqa: F401  (hero is a fixture)
-from test_unohdetut_v61 import page  # noqa: F401  (page is a fixture)
-from test_unohdetut_v61_solid import world
+from test_unohdetut_v62_notices import SIZES, hero  # noqa: F401  (hero is a fixture)
+from test_unohdetut_v62 import page  # noqa: F401  (page is a fixture)
+from test_unohdetut_v62_solid import world
 
 pytestmark = pytest.mark.games("unohdetut")
 
@@ -202,7 +202,7 @@ def test_f3_the_ground_is_the_same_after_coming_back(hero):  # noqa: F811
       near('korpi',9.5,20); const b=still();
       return {a:a.length,away,lost:a.filter(x=>!b.includes(x)),more:b.filter(x=>!a.includes(x)),same:JSON.stringify(a)===JSON.stringify(b),b:b.length};
     }""")
-    assert got["a"] > 20 and got["same"], got
+    assert got["a"] > 5 and got["same"], got  # Fewer broad shadows since v62: none crosses a path.
 
 
 def test_b9_after_a_talk_the_button_is_for_hitting_until_there_is_more_to_say(hero):  # noqa: F811

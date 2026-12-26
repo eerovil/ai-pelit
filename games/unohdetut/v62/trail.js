@@ -1,6 +1,6 @@
 'use strict';
 // The same continuous centre line leads both the hoofprints and the compass.
-// Distances include unprinted stretches, especially the hard crust in each pass.
+// Steps are even from the ice to the elk. On the hard crust of a pass the hoof only scratches.
 const ElkTrail=(()=>{
   const bends=[
     [[8.5,-36],[8,-37],[8.8,-39],[9.8,-41],[9.6,-43],[7,-45],[5,-47],[5.3,-48.5],
@@ -34,25 +34,31 @@ const ElkTrail=(()=>{
   });
   const prints=[];
   for(const route of routes) {
-    let next=2.1,step=0;
+    let next=1.1,step=0;
     for(const {x,z,d,dx,dz,len} of route) while(next<d+len) {
-      const side=step%2?.28:-.28;
-      prints.push([x+(next-d)*dx+side*dz,z+(next-d)*dz-side*dx,step?1:1.4,Math.atan2(dx,dz)]);
-      next+=step===1?5.8:step%6===5?3.9:step%2?1.64:1.12;
+      const side=step%2?.24:-.24;
+      prints.push([x+(next-d)*dx+side*dz,z+(next-d)*dz-side*dx,.8,Math.atan2(dx,dz)]);
+      next+=1.4;
       step++;
     }
   }
 
   function art(T,join,box,ball,cone,solid,gfx) {
-    // Two rounded heels taper towards the animal's direction of travel.
+    // Two halves with round heels and blunt tips that lean together, and the two small dewclaws
+    // behind them. The snow the hoof pushed up catches the light on one side.
     const toe=new T.Shape();
-    toe.moveTo(0,-.37);
-    toe.quadraticCurveTo(.26,.16,.11,.34);
-    toe.quadraticCurveTo(-.09,.49,-.13,.24);
-    toe.quadraticCurveTo(-.17,-.05,0,-.37);
-    const half=new T.ShapeGeometry(toe,5);
-    const hoof=join([-1,1].map(s=>[half,'#7d78a6',s*.176,.026,0,1,1,1,-Math.PI/2,0,-s*.145]).concat([-1,1].map(s=>
-      [half,'#d3ddf2',s*.176,.018,0,1.2,1.12,1,-Math.PI/2,0,-s*.145])));
+    toe.moveTo(-.1,-.26);
+    toe.quadraticCurveTo(0,-.46,.1,-.26);
+    toe.quadraticCurveTo(.15,.1,.05,.38);
+    toe.quadraticCurveTo(0,.44,-.05,.38);
+    toe.quadraticCurveTo(-.15,.1,-.1,-.26);
+    const half=new T.ShapeGeometry(toe,3), dot=new T.CircleGeometry(1,6);
+    const pressed=(color,y,u,v,k)=>[-1,1].flatMap(s=>[[half,color,s*.19+u,y,v,k,k,1,-Math.PI/2,0,s*.12],
+      [dot,color,s*.2+u,y,.56+v,.075*k,.1*k,1,-Math.PI/2]]);
+    const hoof=join([...pressed('#33415f',.026,0,0,1),...pressed('#e6f1ff',.018,.045,.035,1.13)]);
+    // Two pairs of thin white scratches.
+    const scratch=join([[-.2,-.05],[-.1,.12],[.12,-.1],[.21,.06]].map(([x,z],i)=>
+      [box,'#eefaff',x,.02,z,.045,.012,.62-.1*(i%2),0,.1*(i-1.5)]));
     const hoofMat=solid.clone(); // Layer offsets must never reach the terrain.
     const pieces=[[],[],[]];
     for(let i=0;i<5;i++) {
@@ -102,15 +108,10 @@ const ElkTrail=(()=>{
       for(const key of ['prints']) if(spots[key])
         spots[key]=spots[key].filter(([x,z])=>bare(x,z,0,key==='prints'?2.35:1.2));
       if(!batch.length) return;
-      const mesh=new T.InstancedMesh(hoof,hoofMat,batch.length);
-      const pose=new T.Object3D();
-      batch.forEach(([x,z,size,a],i)=>{
-        pose.position.set(x,0,z);
-        pose.rotation.y=a;
-        pose.scale.setScalar(size);
-        pose.updateMatrix();
-        mesh.setMatrixAt(i,pose.matrix);
-      });
+      // One drawn shape for the block, whatever the prints are pressed into.
+      const mesh=new T.Mesh(join(batch.map(([x,z,size,a])=>
+        [crust(x,z)?scratch:hoof,'',x,0,z,size,size,size,0,a+Math.PI])),hoofMat);
+      mesh.userData.own=true; // Freed with its ground.
       gfx?.layer(mesh,1);
       place.add(mesh);
       thicket.push(['hoof',mesh]);
@@ -218,15 +219,20 @@ const ElkTrail=(()=>{
   }
   const lift=([x,z],y)=>[x,y,z];
 
-  // The way is open in the same picture, so everything upright is down in it too. The
-  // fire covers the drop. What is left has sunk
-  // into the meltwater before the hero gets there.
-  const MELT=1.2;
+  // The way is open at once, but what stood there sinks into the meltwater under the
+  // fire. It is down before a hero can be in it: the nearer one comes, the lower it is.
+  const MELT=1.2, SINK=.34;
+  let sunk=0;
+  function sinking(pass) {
+    const near=Math.min(...[game.heroes[0],...game.others||[]].map(h=>
+      Math.hypot(Math.max(0,Math.abs(h.x-(pass.x+1)*CELL)-CELL*1.2),Math.max(0,Math.abs(h.z-mid(pass.z))-CELL*.6))));
+    return sunk=Math.max(sunk,clamp(elapsed/SINK,0,1),1-clamp((near-.5)/.9,0,1));
+  }
   function show(root,open) {
     const age=open?(root.userData.pass===struck?elapsed+1e-8:MELT):0;
     root.visible=age<MELT;
     if(!root.visible) return;
-    const fall=age>0?1:0, rest=clamp((age-.1)/.35,0,1);
+    const fall=age>0?sinking(root.userData.pass):0, rest=clamp((age-.1)/.35,0,1);
     for(const wing of root.children) {
       if(wing===root.userData.wet) {
         wing.visible=age>0;
@@ -268,7 +274,7 @@ const ElkTrail=(()=>{
     });
     if(opened) {
       struck=burn && Land.passes.find(p=>Math.hypot((p.x+1)*CELL-burn[1],mid(p.z)-burn[2])<4.5);
-      elapsed=0;
+      elapsed=sunk=0;
     }
   }
 
