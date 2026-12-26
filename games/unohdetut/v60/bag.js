@@ -463,11 +463,14 @@ const Satchel=(()=>{
     const step=[game.seek,game.seek===undefined?[game.chapter,game.q]:b.jobs?.[game.seek]??b.quests[game.seek]].join(':');
     if(goal!==step) { goal=step; told.clear(); }
     const text=task.replace(/^⚭ /,''), now=game.seek===undefined && Chapters.get(game.chapter||1).live?.(game) && text!==lastText;
+    const fresh=text!==lastText;
     lastText=text;
     if(now || !told.has(text)) { told.add(text); still=0; cut=false; remainingTask=4; }
     else if(mode==='play' && (still+=dt)>=AGAIN) { still=0; cut=false; remainingTask=4; }
     if(reading && !quiet && remainingTask) { if(cut) remainingTask=0; cut=true; }
-    reading=visibleTask() && !game.call && remainingTask>0;
+    // A task being read is read to its end, but a new one lets what matters more go first.
+    const first=canShowHint(h) && (shown<level || headlines.length || !b.refund && pendingFind(b));
+    reading=visibleTask() && !game.call && remainingTask>0 && (reading && !fresh || !first);
     if(reading) remainingTask=remainingTask<=dt+1e-8?0:remainingTask-dt;
   }
   function visibleTask() {
@@ -558,7 +561,7 @@ const Satchel=(()=>{
         badge.hidden=calm<2 && /^\d+$/.test(badge.textContent);
       }
       label($('tasks').querySelector('span'),call || task || '');
-      $('tasks').classList.toggle('slim',!hint.hidden || boss || !(call || (remainingTask>0 && visibleTask())));
+      $('tasks').classList.toggle('slim',!hint.hidden || boss || !(call || (remainingTask>0 && reading && visibleTask())));
     }
     $('caption').hidden=!free || !hint.hidden || shown<level || msgT>0 || caption>=INTRO.length || !$('tasks').classList.contains('slim');
     if(!$('caption').hidden) {
