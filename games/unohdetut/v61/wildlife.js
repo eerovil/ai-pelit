@@ -86,7 +86,7 @@ function Wildlife(T, join, peb, hash) {
     return !seen(b,h) && look((a.x+b.x)/2,0,(a.z+b.z)/2,0);
   }
   function frame(g,h,chunks,dt,calm,look) {
-    const threat=g.foes.some(f=>alive(f) && f.awake && Math.hypot(f.x-h.x,f.z-h.z)<30) || g.shots.length;
+    const threat=g.foes.some(f=>alive(f) && f.awake && Math.hypot(f.x-h.x,f.z-h.z)<30) || g.shots.some(s=>!s.mine);
     if(run && (threat || g.down || ![...chunks.values()].some(c=>c.place===run.o.parent))) stop();
     if(!run && calm && !threat && !g.down && !g.foes.some(f=>alive(f) && Math.hypot(f.x-h.x,f.z-h.z)<14))
       for(const {place} of chunks.values()) {

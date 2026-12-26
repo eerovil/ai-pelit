@@ -116,17 +116,31 @@ def test_v61_no_animal_in_a_fight_and_a_waking_enemy_ends_it(site, context):
         game.foes=[foe(20,true)]; step(); out.push(['woke',before>0,body().length,!!G3D.motion().animal]);
         break;
       }
+      // An enemy's shot ends a running animal. The hero's or a friend's own shot (both are
+      // `mine`) must not: the hare would vanish in plain sight in a calm forest.
+      for(const [name,shot] of [['their shot',{}],['own shot',{mine:true,type:2,cue:7,owner:h.id}],['own fire',{mine:true,cue:8,owner:h.id}],['friend shot',{mine:true,type:3,owner:'other'}]]) {
+        for(const w of homes()) {
+          if(!rouse(w)) continue;
+          step(); step(); step(); const before=body().length;
+          game.shots=[{x:h.x+2,z:h.z,dx:1,dz:0,v:8,t:1,...shot}]; step(); step();
+          out.push([name,before>0,body().length>0,!!G3D.motion().animal]);
+          game.shots=[]; break;
+        }
+      }
       // Nothing starts beside a sleeping enemy, with one awake, with a shot in the air, or in a talk.
       const trial=set=>{ for(const w of homes()) { const old=step; let ran=false;
           window.step=dt=>{ set(); old(dt); }; try { ran=rouse(w); } finally { window.step=old; game.foes=[]; game.shots=[]; mode='play'; }
           if(ran) return true; } return false; };
       out.push(['asleep',trial(()=>{game.foes=[foe(9,false)];})]);
       out.push(['awake',trial(()=>{game.foes=[foe(20,true)];})]);
+      out.push(['shot',trial(()=>{game.shots=[{x:h.x+2,z:h.z,dx:1,dz:0,v:8,t:1}];})]);
       out.push(['talk',trial(()=>{mode='talk';})]);
       out.push(['down',trial(()=>{game.down=true;})]); game.down=false;
       out.push(['quiet',trial(()=>{})]);
       return out; }""")
     print(got)
-    assert got == [["woke", True, 0, False], ["asleep", False], ["awake", False], ["talk", False],
+    assert got == [["woke", True, 0, False], ["their shot", True, False, False], ["own shot", True, True, True],
+                   ["own fire", True, True, True], ["friend shot", True, True, True],
+                   ["asleep", False], ["awake", False], ["shot", False], ["talk", False],
                    ["down", False], ["quiet", True]], got
     assert not tab.errors, tab.errors
