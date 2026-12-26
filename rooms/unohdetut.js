@@ -18,6 +18,10 @@ import "../games/unohdetut/v62/land.js";
 import '../games/unohdetut/v62/path.js';
 import '../games/unohdetut/v62/foes.js';
 
+// Our own live checks (scripts/unohdetut_live.py) make their hero's key begin like this. Keys are
+// otherwise random, so it marks nobody else, and it sorts last: the count below stops before it.
+export const TEST_HERO='fffe57';
+
 export class SharedWorld {
   constructor(storage, transaction=fn=>fn()) {
     this.transaction=transaction;
@@ -1167,32 +1171,44 @@ export class WorldSession {
     });
     this.budget=new Budget(ctx.storage.kv);
   }
-  // Bound the entire turn as well as each KV page. One extra read detects
-  // overflow. Never return partial totals or log the offending hero.
+  // Bound the entire turn as well as each KV page. One extra read detects overflow: then the
+  // count is of the first 512 heroes, a fair sample because their keys are random, and `all`
+  // says so. Never log or name a hero.
+  // `elk` is about the heroes whose task is the elk. `placed` ones were put at that step by a
+  // test's own save: playing there takes at least one saved change a step. `falls` are those of
+  // the others by 0, 1 and 2 or more falls to the elk (falls before v37 were not kept), and
+  // `forest` those who ever came to the elk's forest.
   chapters(steps=false) {
     const counts=Array(steps?Chapters.get(1).last:Chapters.atlas.size).fill(0),max=512;
+    const elk={placed:0,falls:[0,0,0],forest:0};
     if(!this.guard(()=>this.budget.reserveReport(Date.now(),max+1))) return null;
-    let startAfter,total=0;
+    let startAfter,heroes=0,all=true;
     try {
-      for(;;) {
-        const limit=Math.min(64,max+1-total);
+      while(all) {
+        const limit=Math.min(64,max+1-heroes);
         let rows=0;
-        for(const [key,row] of this.ctx.storage.kv.list({prefix:'reward:',startAfter,limit})) {
-          if(++total>max || startAfter && key<=startAfter) return null;
+        for(const [key,row] of this.ctx.storage.kv.list({prefix:'reward:',end:'reward:'+TEST_HERO,startAfter,limit})) {
+          if(startAfter && key<=startAfter) return null;
+          if(heroes===max) { all=false; break; }
+          heroes++;
           startAfter=key;
           rows++;
           const n=this.world.storedChapter(row);
           if(!n) return null;
           // Bucket the furthest recorded milestone, then sum backwards.
           // Openings and old rows without a story have no known step.
-          const reached=steps ? (n>1 ? counts.length : row.stats.story?.step) : n;
+          const step=row.stats.story?.step, reached=steps ? (n>1 ? counts.length : step) : n;
           if(reached) counts[reached-1]++;
+          if(n>1 || step!==Q.HIRVI) continue;
+          if(row.rev<Q.HIRVI) { elk.placed++; continue; }
+          elk.falls[row.elkFalls||0]++;
+          if(row.stats.path.seen?.includes('korpi')) elk.forest++;
         }
         if(rows<limit) break;
       }
     } catch { return null; }
     for(let i=counts.length-1;i>0;i--) counts[i-1]+=counts[i];
-    return counts;
+    return {heroes,all,counts,elk};
   }
   update(sample) {
     return this.guard(()=>{
