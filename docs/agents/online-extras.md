@@ -93,6 +93,9 @@ high-score lists (#25), then play counts (#26).
   - Keep a game's whole save under 200 KB: a bigger one stays on its phone, and the game's page
     says so. One over 60 KB goes up only from the shelf, not as the game closes.
   - A save must work on another phone: keep nothing in it that fits only one screen or device.
+- **What belongs to the phone, not the player (#1017).** `AiPelitLaite.get(name)` and `.set(name, value)`
+  from `back.js` keep a small value on this phone only, such as how heavy a picture it manages. It never
+  moves to a joined phone, unlike a game's own `ai-pelit:<slug>:` keys.
 - `public/scores.js`, `public/rooms.js`, `public/kaverit.js`, `public/siirto.js` and `public/outfits.js` are shared by every version that uses them: change them
   only in ways every one of them keeps working with.
 - A schema change is a new `migrations/<NNNN>_<what>.sql`. Apply it with

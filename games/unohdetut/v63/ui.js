@@ -367,6 +367,7 @@ function showMenu() {
   $('note').textContent = broken ? 'Tallennettua peliä ei voitu lukea. Se säilyy puhelimessa, mutta seikkailu alkaa alusta.' : g ? 'Taso ' + g.heroes[0].lvl + ' · ' + (c=>c.caption?.(g)??c.goals[g.q])(Chapters.get(g.chapter||1)) : '';
 }
 function begin(isNew) {
+  Picture.latch();
   $('menu').hidden = true;
   if (window.AiPelitOutfits && AiPelitOutfits.isOpen && AiPelitOutfits.isOpen()) AiPelitOutfits.close();
   sfx('valinta',.25,isNew?1.2:.85);
@@ -1011,7 +1012,13 @@ function frame(now) {
     while (acc >= DT) { acc -= DT; renderStep(DT); }
     WorldLink.draw();
     IlpoScene.frame(d);
-    if (G3D.ready) { renderFrame(d,now); Arrival.keep(); }
+    if (G3D.ready && Picture.turn()) {
+      const began=performance.now();
+      renderFrame(d,now);
+      Picture.drawn(began);
+      Arrival.keep();
+    }
+    Picture.played(now,(mode==='play' || mode==='talk') && $('network').hidden && !document.hidden);
     hud(d,true);
   }
   requestAnimationFrame(frame);

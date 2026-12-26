@@ -76,6 +76,16 @@
       localStorage.setItem(RECENT, JSON.stringify(recent));
     } catch (e) {}
   }
+  // What this phone alone has found out about itself for this game, such as how fine a picture it can
+  // draw (#1017). It is not part of a save, so siirto.js never moves it to a joined phone. Both
+  // answer null or false instead of failing.
+  if (slug) {
+    var DEVICE = 'ai-pelit:_laite:' + slug + ':';
+    window.AiPelitLaite = {
+      get: function (name) { try { return JSON.parse(localStorage.getItem(DEVICE + name)); } catch (e) { return null; } },
+      set: function (name, value) { try { localStorage.setItem(DEVICE + name, JSON.stringify(value)); return true; } catch (e) { return false; } },
+    };
+  }
   // Playing right now (#325): while this page is on screen it says so every 45 seconds, and says it
   // left when it is hidden, so the shelf can show how many play each game now. The id is random
   // per page open, kept only in this page. A game inside another page's frame is not counted

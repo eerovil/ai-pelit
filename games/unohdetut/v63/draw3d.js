@@ -24,13 +24,7 @@ window.THREE_LIB.then(T => {
   const lamp = new T.PointLight('#ff9a3c', 0, 13, 1.4);
   scene.add(sky, sun, sun.target, lamp, flakes);
   const flakeAt = flakes.geometry.attributes.position, seeds = flakeAt.array.slice(), wrap = v => v - Math.floor(v);
-  const gfx = window.AiPelitGrafiikka ? AiPelitGrafiikka.setup(T, rd, scene, { sky: false, clouds: 0 }) : null;
-  // Start small-memory phones at the settings measured on the 2 GB Huawei.
-  if(navigator.deviceMemory<=2 && pr>1) {
-    gfx?.tier(3);
-    rd.shadowMap.enabled=sun.castShadow=false;
-    pr=.75;
-  }
+  const gfx = window.AiPelitGrafiikka ? AiPelitGrafiikka.setup(T, rd, scene, { sky: false, clouds: 0, auto: false }) : null;
   const layer = (m, n) => gfx ? gfx.layer(m, n) : m;
   const LOOK = {
     lehto:{fog:'#225754',sky:'#cfede4',low:'#8f8285',sun:'#ffda90',s:1.75,h:1.52,snow:'#548669',path:'#bbaa63'},
@@ -193,6 +187,28 @@ window.THREE_LIB.then(T => {
     sky.intensity+=(L.h-sky.intensity)*.05; sun.color.lerp(new T.Color(L.sun),.05); sun.intensity+=(L.s-sun.intensity)*.05;
   }
   G3D.prepare=g=>scenery(g,g.heroes[0],true);
+  // Where no real shadows fall, the snow itself is darker round the foot of whatever stands on it.
+  // Baked into the corners of the ground from the map alone, so blocks agree at their seams and it
+  // costs no drawing. The first look at a level picks which of the two colours the ground shows.
+  const STANDS='#obfHRF', SOFT=[.5,.45,.32];
+  function footing(kind,x,z) {
+    // Leaning away from the sun, as the real ones do.
+    x-=.3; z+=.25;
+    let k=0;
+    for(let i=-1;i<=1;i++) for(let j=-1;j<=1;j++) {
+      const l=kind(x+i*CELL,z+j*CELL);
+      if(!l || !STANDS.includes(l)) continue;
+      const u=Math.abs(x-mid(Math.floor(x/CELL)+i)), v=Math.abs(z-mid(Math.floor(z/CELL)+j));
+      // Neighbours add up, so a solid wood is evenly dark with no pattern of its cells.
+      k+=1.3*Math.max(0,1-u/CELL)*Math.max(0,1-v/CELL);
+    }
+    return ease(clamp(k,0,1));
+  }
+  function ground(o) {
+    const c=o.geometry.attributes.color;
+    c.array=rd.shadowMap.enabled?o.userData.plain:o.userData.soft;
+    c.needsUpdate=true;
+  }
   function build(id,block) {
     builds++;
     place=new T.Group(); scene.add(place); fires=[]; panes={}; thicket=[]; runeStone=null; here=id;
@@ -326,7 +342,7 @@ window.THREE_LIB.then(T => {
     // The ground: its colours sit in the corners, so nothing lies on top of it to flicker.
     const K = 3, M2 = block?0:4, geo = new T.PlaneGeometry((nx + M2 * 2) * CELL, (nz + M2 * 2) * CELL, (nx + M2 * 2) * K, (nz + M2 * 2) * K);
     geo.rotateX(-Math.PI / 2); geo.translate((x0+nx/2)*CELL,0,(z0+nz/2)*CELL);
-    const p = geo.attributes.position, col = new Float32Array(p.count * 3), C = new T.Color(), snow = new T.Color(area.cave?'#b1786e':area.chapter?'#96cacc':L.snow), path = new T.Color(area.cave?'#fbad7c':id==='kyla'?LOOK.metsa.path:L.path), ice = new T.Color(area.chapter?'#175678':'#6fa3c7'), moss = new T.Color('#4f6354');
+    const p = geo.attributes.position, col = new Float32Array(p.count * 3), soft = new Float32Array(p.count * 3), C = new T.Color(), snow = new T.Color(area.cave?'#b1786e':area.chapter?'#96cacc':L.snow), path = new T.Color(area.cave?'#fbad7c':id==='kyla'?LOOK.metsa.path:L.path), ice = new T.Color(area.chapter?'#175678':'#6fa3c7'), moss = new T.Color('#4f6354');
     // A vertex reads at most two tiles outside the block.
     // Read each tile once and parse its region's colours once, including at seams.
     const stride=nx+5, tiles=[], zones=[], palettes=new Map();
@@ -414,12 +430,15 @@ window.THREE_LIB.then(T => {
       if(palette?.woodland && l===',' && ElkTrail.crust(x,z)) C.lerp(frostBlue,.1+.1*n);
       if(l==='?') C.copy(ice);
       C.toArray(col, i * 3);
+      // Never over water, ice or a trodden path.
+      const dark=b || frozen?0:footing(kind,x,z)*(1-Math.min(1,a/3));
+      for(let j=0;j<3;j++) soft[i*3+j]=col[i*3+j]*(1-SOFT[j]*dark);
       if(palette?.flat || palette?.woodland) continue;
       if (!b && !a) p.setY(i, (n - 0.5) * 0.16);
     }
     geo.setAttribute('color', new T.BufferAttribute(col, 3)); geo.computeVertexNormals();
     if(block && z0>=-72) place.userData.unknown=[...ElkTrail.shore(T,geo,block,hash,pond)];
-    const ground = new T.Mesh(geo, solid); ground.receiveShadow = true; ground.userData.own = true; place.add(ground);
+    const floor = new T.Mesh(geo, solid); floor.receiveShadow = true; Object.assign(floor.userData,{own:true,plain:col,soft}); ground(floor); place.add(floor);
     // Things on squares, each kind in one instanced mesh. Trees right south of open ground stay low,
     // so they never hide the hero.
     const spots = {};
@@ -2047,20 +2066,23 @@ window.THREE_LIB.then(T => {
     return {x:(l+r)/2,y:(t+d)/2,w:(r-l)/2,h:(d-t)/2};
   };
   G3D.project = (x, y, z) => { V.set(x, y, z).applyMatrix4(cam.matrixWorldInverse); if (V.z > -0.5) return null; V.applyMatrix4(cam.projectionMatrix); return [(V.x + 1) / 2 * vw, (1 - V.y) / 2 * vh]; };
-  // Pixels first, then the shadows, when the frames come slowly (as Hiihto v7's tune()).
-  let slow = 0, seen = 0, lastT = 0;
-  function tune(now) {
-    const d = now - lastT; lastT = now;
-    if (d <= 0 || d > 250) return;
-    seen++; if (d > 27) slow++;
-    if (seen < 45) return;
-    if (slow > 20 && gfx?.tier()===3) {
-      // Pay for one quality change before combat instead of recompiling shadows later.
-      rd.shadowMap.enabled=sun.castShadow=false;
-      if(pr>.75) { pr=.75; G3D.resize(); }
-    } else if (slow > 20) { if (pr > 1) { pr = 1; G3D.resize(); } else if (pr > 0.75) { pr = 0.75; G3D.resize(); } else if (rd.shadowMap.enabled) { rd.shadowMap.enabled = false; sun.castShadow = false; } }
-    seen = slow = 0;
-  }
+  // The four pictures, from the costliest to the lightest: the library's step, the sharpness at
+  // most and real shadows. picture.js picks one before play, and all of it changes here at once.
+  const LOOKS=[[0,2,true],[1,1.5,true],[3,1,false],[3,.75,false]];
+  G3D.look=n=>{
+    const [step,sharp,casts]=LOOKS[n], thin=pr<=.75;
+    gfx?.tier(step);
+    rd.shadowMap.enabled=sun.castShadow=casts;
+    pr=Math.min(devicePixelRatio||1,sharp);
+    for(const [key,c] of chunks) {
+      // The last wood is planted thinner for the lightest picture.
+      if(thin!==(pr<=.75) && c.block && Land.chapter(Land.region(c.block.x0,c.block.z0))===13) { dispose(c.place); chunks.delete(key); continue; }
+      if(casts) for(const o of c.place.children) if(o.userData.band) o.visible=true; // winter.clip hid these
+    }
+    for(const c of [...chunks.values(),...readyAtFire.values()]) c.place.traverse(o=>{ if(o.userData.soft) ground(o); });
+    G3D.resize();
+  };
+  let lastT = 0;
   G3D.info = () => ({ pr, shadows: rd.shadowMap.enabled, calls: rd.info.render.calls, tris: rd.info.render.triangles, tier: gfx && gfx.tier() });
   // Keep the fight framing through short gaps, independently of dialogue zoom.
   // One slow move out as a fight begins, one back when it has been quiet for a while.
@@ -2108,7 +2130,7 @@ window.THREE_LIB.then(T => {
       drawing++;
       samples.length=0;
     }
-    tune(now);
+    lastT=now;
     const t = now / 1000;
     scenery(g,h);
     if (!hero) G3D.dress(null);
