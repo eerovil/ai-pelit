@@ -5888,8 +5888,15 @@ def test_v55_travel_edges_are_short_and_never_hide_a_hit(page):
       go(); t+=150; cx.setTransform(1,0,0,1,0,0); cx.clearRect(0,0,c.width,c.height); cx.setTransform(DPR,0,0,DPR,0,0); Arrival.paint();
       const h=game.heroes[0], at=G3D.project(h.x,1,h.z), a=(x,y)=>cx.getImageData(Math.round(x*DPR),Math.round(y*DPR),1,1).data[3];
       if(a(...at)>2 || a(at[0]+50,at[1])>2 || a(3,H-3)<150) throw Error('edge '+[a(...at),a(at[0]+50,at[1]),a(3,H-3)]);
-      go(); t+=100; game.heroes[0].path.danger=true; if(Arrival.strength) throw Error('dark in danger');
-      game.heroes[0].path.danger=false; if(Arrival.strength) throw Error('came back');
+      // A hit or an animal that is awake ends it at once. The server's own word
+      // for danger keeps a trip from darkening at all.
+      for(const [on,off] of [
+        [()=>game.heroes[0].hurt=.3,()=>game.heroes[0].hurt=0],
+        [()=>{const h=game.heroes[0]; game.foes.push(Object.assign(newFoe('susi',h.x+3,h.z,1),{st:'chase',awake:true}))},()=>game.foes.pop()]]) {
+        go(); t+=100; if(!Arrival.strength) throw Error('no edges'); on(); if(Arrival.strength) throw Error('dark in danger '+on);
+        off(); if(Arrival.strength) throw Error('came back');
+      }
+      go(); Arrival.cancel(); game.heroes[0].path.danger=true; Arrival.leave(); t+=100; if(Arrival.strength) throw Error('left in danger');
       go(); t+=100; game.down=1; if(Arrival.strength) throw Error('dark when down'); game.down=0;
       go(); t+=100; Arrival.cancel(); if(Arrival.strength) throw Error('refused trip');
       go(); t+=100; put(26,28,{save:{sword:true,fire:true,open:true},step:Q.HIRVI}); if(Arrival.strength) throw Error('another life');
@@ -5915,3 +5922,55 @@ def test_v55_found_sword_leaves_the_hero_in_sight(page, width, height):
     assert got["right"] - got["left"] >= 110, got
     assert got["bottom"] <= got["head"] + 1 and got["feet"] < got["speech"], got
     assert not page.errors
+
+
+@pytest.mark.parametrize('delay', [0, 80, 200])
+def test_v55_trip_through_the_real_connection(site, context, delay):
+    p = open_game(site, context, save(q=6, rest={"area": "kyla", "x": 11.25, "z": 28.75}), simulate=False)
+    delayed_world(p, delay)
+    p.click('#go')
+    p.wait_for_function('!!window.player')
+    got = p.evaluate("""()=>{
+      const step=()=>{ WorldLink.tick({},1/60); if(game.fx.length) happened(); network(); hud(1/60); };
+      const settle=()=>{ for(let i=0;i<90;i++) step(); };
+      const go=(action,count)=>{
+        let peak=0,dark=0,arrived=-1; const from=Land.here(game),sent=messages;
+        WorldLink.choose(action); WorldLink.choose(action);
+        if(messages-sent>count) throw Error('sent twice '+(messages-sent));
+        for(let i=0;i<120;i++) {
+          const k=Arrival.strength; peak=Math.max(peak,k); if(k) dark=i+1;
+          if(arrived<0 && Land.here(game)!==from) arrived=i;
+          step();
+        }
+        return {peak,dark,arrived};
+      };
+      const names=[]; settle();
+      // Rest at both fires once, so that the trips are allowed.
+      const fire=(area,x,z)=>Land.fires(player.g,{x:mid(x),z:mid(z)}).find(f=>f[2]===area);
+      const rest=([x,z])=>{ Object.assign(player.h,{x:mid(x),z:mid(z)+1.5}); settle(); settle(); };
+      const village=fire('kyla',8,7), forest=fire('metsa',20,-10), home='travel:'+village.slice(2).join('/'), wood='travel:'+forest.slice(2).join('/');
+      rest(village); rest(forest);
+      for(const [action,place] of [[home,'kyla'],[wood,'metsa'],[home,'kyla']]) {
+        const got=go(action,1);
+        if(Land.here(game)!==place || got.arrived<0) throw Error('did not go '+place+JSON.stringify(got));
+        if(got.peak<.9 || got.dark<22 || got.dark>25) throw Error('edges '+JSON.stringify(got));
+        let name=0; const fill=cx.fillText; cx.fillText=function(t,...a){ if(t===AREAS[place].name) name++; return fill.call(this,t,...a)};
+        for(let i=0;i<(names.length<2?60:660);i++) step();
+        cx.fillText=fill;
+        names.push([place,name,got.arrived,got.dark]);
+      }
+      // The server says no: nothing stays dark, and nobody moves.
+      Object.assign(player.h,{x:mid(20),z:mid(16)}); settle();
+      const got=go(wood,1);
+      if(got.arrived>=0 || got.dark>25 || Arrival.strength) throw Error('refused '+JSON.stringify(got));
+      // No answer at all.
+      rest(village);
+      const receive=ws.onmessage; ws.onmessage=()=>{};
+      WorldLink.choose(wood);
+      let dark=0; for(let i=0;i<60;i++) { if(Arrival.strength) dark=i+1; step(); }
+      ws.onmessage=receive;
+      if(dark>25 || Arrival.strength) throw Error('never answered '+dark);
+      return names;
+    }""")
+    print(got)
+    assert not p.errors

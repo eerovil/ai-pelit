@@ -6,7 +6,8 @@ const Arrival=(()=>{
   const WAIT=20, SHOW=2, RISE=.15, FADE=.25;
   const ease=x=>x*x*(3-2*x);
   let seen, pending=null, left=null;
-  const calm=h=>h.path.danger===false && !Satchel.danger(h) && !Satchel.boss && !warningActive();
+  const threat=h=>Satchel.danger(h) || !!Satchel.boss || warningActive();
+  const calm=h=>h.path.danger===false && !threat(h);
   // `region` is where the server says the hero is, not where the phone guesses.
   function accept(g,region,id,alive) {
     if(seen?.game===g && seen.id===id && seen.region===region) return;
@@ -42,7 +43,9 @@ const Arrival=(()=>{
   function strength() {
     if(!left) return 0;
     const age=(performance.now()-left.at)/1000;
-    if(age>=RISE+FADE || !calm(game.heroes[0]) || game.down) { left=null; return 0; }
+    // The server also says danger for one snapshot while the ground of the new
+    // place loads. What this phone sees decides once the trip has begun.
+    if(age>=RISE+FADE || threat(game.heroes[0]) || game.down) { left=null; return 0; }
     return age<RISE?ease(age/RISE):ease((RISE+FADE-age)/FADE);
   }
   function paint() {

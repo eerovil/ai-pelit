@@ -12,7 +12,7 @@ const WorldLink = (() => {
   };
   function stop(message) {
     unlock?.();
-    resetPrediction();
+    resetPrediction(); Arrival.cancel();
     stopped=true;
     ready=false;
     clearTimeout(watchdog);
@@ -45,7 +45,7 @@ const WorldLink = (() => {
     }
     clearCombat();
     tracks.clear();
-    resetPrediction();
+    resetPrediction(); Arrival.cancel();
     const permanent={
       4000:'Peli jatkuu toisessa ikkunassa.',
       4002:'Päivitä peli palaamalla pelilistaan.',
@@ -223,7 +223,6 @@ const WorldLink = (() => {
   function resetPrediction() {
     FightView.cancel();
     ElkTrail.reset();
-    Arrival.cancel();
     stamps.clear(); sentAt.clear();
     cues.clear(); confirmed.clear();
     previousInput={}; pending={}; previousHeld=false; activePress=null;
