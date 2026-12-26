@@ -373,6 +373,18 @@ def test_the_real_redirects_fit_cloudflare_pages(tmp_path):
     # Puhelinkoppi's withdrawn v3 and v4 were published once, so they go to the newest too.
     assert ["/games/puhelinkoppi/v3/", "/games/puhelinkoppi/v11/", "302"] in rules
     assert ["/games/puhelinkoppi/v4/", "/games/puhelinkoppi/v11/", "302"] in rules
+    # The address the site itself writes is there for every old version of every game.
+    sources = {r[0] for r in rules}
+    for g in json.loads((tmp_path / "out" / "catalog.json").read_text())["games"]:
+        for n in range(1, g["versions"][-1]["n"]):
+            assert f"/games/{g['slug']}/v{n}/" in sources
+
+
+def test_past_the_limit_the_addresses_in_use_stay(monkeypatch):
+    monkeypatch.setattr(build, "REDIRECT_LIMIT", 8)
+    catalog = {"games": [{"slug": s, "versions": [{"n": 4}]} for s in ("a", "b")], "removed": []}
+    rules = [line.split()[0] for line in build.redirects(catalog).splitlines()[1:]]
+    assert rules == [f"/games/{s}/v{n}/" for s in "ab" for n in (1, 2, 3)] + ["/games/a/v3", "/games/b/v3"]
 
 
 def test_rewriting_a_published_entry_fails(repo):
