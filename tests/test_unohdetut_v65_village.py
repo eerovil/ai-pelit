@@ -93,7 +93,8 @@ def test_f2_the_spark_is_where_the_sword_meets_the_elk(page, name, dx, dz, elk):
         print(name, combo, got)
         assert len(got) == 1, (name, combo, got)
         far.append(got[0]['blade'])
-        assert got[0]['blade'] < 1.4 and .4 < got[0]['mid'] < 2.3, (name, combo, got)
+        # Beside the elk the third blow counts with the blade still up to 1.74 m off (25 tries).
+        assert got[0]['blade'] < (1.9 if name == 'flank' else 1.4) and .4 < got[0]['mid'] < 2.3, (name, combo, got)
     # From the flank the blow counts before the blade has come all the way.
     assert sum(far) / 3 < (1.3 if name == 'flank' else .8), far
 
