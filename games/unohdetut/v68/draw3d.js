@@ -751,7 +751,7 @@ window.THREE_LIB.then(T => {
   const people=[...Object.values(folk),...helpers.map(o=>o.actor)];
   const villagers=Object.values(folk), shadows=contactShadows(T,scene,layer);
   let shadowCount=0;
-  const sword = new T.Mesh(join([[box, '#e8eef6', 0, 0.62, 0, 0.09, 1.05, 0.03], [box, '#c79a3e', 0, 0.1, 0, 0.34, 0.07, 0.09], [box, '#5a3b28', 0, -0.04, 0, 0.06, 0.24, 0.06]]), solid);
+  const sword = new T.Mesh(join([[box, '#e8eef6', 0, 0.62, 0, 0.085, 1.05, 0.045], [box, '#5f7690', 0, 0.61, 0, 0.15, 1.03, 0.025], [box, '#c79a3e', 0, 0.1, 0, 0.34, 0.07, 0.09], [box, '#5a3b28', 0, -0.04, 0, 0.06, 0.24, 0.06]]), solid);
   sword.castShadow = true;
   const forge=AREAS.kyla.houses.find(o=>o.id==='paja');
   const waitingBlade=sword.clone(false);
@@ -936,7 +936,7 @@ window.THREE_LIB.then(T => {
     if(reset || immediate) {
       p.yaw=a; p.left=0;
       if(reset) model.motion=null;
-      if(reset && model===hero) samples.length=0;
+      if(reset && model===hero) arcs.cut();
     } else {
       const diff=a-p.yaw;
       const delta=Math.atan2(Math.sin(diff),Math.cos(diff));
@@ -970,8 +970,9 @@ window.THREE_LIB.then(T => {
       f.visible=true;
       dressGear(f,o,o.sword);
       f.position.set(o.x,wild.deck(o.x,o.z),o.z);
-      fightPose(f,o,face);
-      pose(f,t,o.move,o,dt);
+      const seen=f.drawn=Strikes.friend(f,o,dt);
+      fightPose(f,seen,face);
+      pose(f,t,o.move,seen,dt);
     }
     for(let i=friends.length-1;i>=0;i--) if(!friends[i].visible){
       scene.remove(friends[i]);
@@ -980,7 +981,7 @@ window.THREE_LIB.then(T => {
   }
   let hero = null;
   G3D.dress = o => {
-    samples.length=0;
+    arcs.cut();
     if (hero) { scene.remove(hero); sword.clear(); }
     hero = shade(make(o || { top: '#2f6fd0' })); hero.scale.setScalar(1.05); scene.add(hero);
     winter.dress(hero);
@@ -1069,7 +1070,7 @@ window.THREE_LIB.then(T => {
     const breath=Math.sin(t*2.7), kind=Saga.kind(h.path||h);
     const recovering=recoverStrike(m,h,dt);
     const age=HERO.hit-h.swing, cut=ease((age-.043)/.125);
-    const attack=h.swing>0?ease(age/.08)*(1-ease((age-.165)/.135)):0;
+    const attack=h.swing>0?kind===1?1:ease(age/.08)*(1-ease((age-.165)/.135)):0;
     const pull=h.draw>0?clamp(1-h.draw/.26,0,1):0;
     const kick=h.swing>0 && !h.draw?1-ease(age/.21):0;
     const cast=h.wordT>0?ease((.45-h.wordT)/.105)*ease(h.wordT/.23):0;
@@ -1080,7 +1081,7 @@ window.THREE_LIB.then(T => {
     let pitch=.14*run+.13*sprint+.022*breath, yaw=-(kind===1 && !cast && !h.dodge?Math.PI/30:.25)*stride, tilt=0;
     // The sword arm pumps less than the free one, or the blade would whip about.
     let right=(.62-.3*gait)*stride, left=-(.65+.5*gait)*stride, rz=.12, lz=-.12;
-    let elbow=-.42-.35*run-.3*sprint, free=-.35-.35*run-.95*sprint, brace=0;
+    let elbow=-.42-.35*run-.3*sprint, free=-.35-.35*run-.95*sprint, brace=0, wrist=Math.PI/2, stepOut=0, quick=0;
     if(kind===2){
       brace=Math.max(pull,kick,cast);
       right=-.91-.63*brace+.12*stride; rz=-.5+.18*brace;
@@ -1094,18 +1095,10 @@ window.THREE_LIB.then(T => {
       left+=.72*thrust; pitch+=.34*cut*thrust; yaw-=.43*thrust;
       brace=thrust;
     } else if(attack){
-      const over=h.combo===2, sweep=(h.combo===1?-1:1)*(2*cut-1);
-      const wind=1-ease(age/.07), finish=ease((age-.13)/.07);
-      const drive=ease((age-.045)/.09);
-      yaw+=(h.combo===1?-1:1)*(.32*wind-.39*drive+.12*finish)*attack;
-      pitch+=.13*finish*attack;
-      right+=((over?-2.8+2.35*cut:-1.35)-right)*attack;
-      rz+=((over?-.18:-sweep*1.04)-rz)*attack;
-      elbow+=(-.08-elbow)*attack;
-      pitch+=((over?-.18+.57*cut:.18)-pitch)*attack;
-      yaw-=over?0:.62*sweep*attack;
-      left+=((over?-.95+.8*cut:.45*sweep)-left)*attack;
-      brace=attack;
+      const [,y,p,r,z,e,w,l,st]=Strikes.pose(h.combo,age), on=ease(age/.05)*(1-ease((age-.24)/.1));
+      yaw+=(y-yaw)*on; pitch+=(p-pitch)*on; right+=(r-right)*on; rz+=(z-rz)*on; elbow+=(e-elbow)*on;
+      wrist+=(w-wrist)*on; left+=(l-left)*on; lz-=.35*on; stepOut=st*on*(1-.75*run); quick=on;
+      brace=.4*on;
     }
     if(cast){
       if(h.action===2){
@@ -1127,15 +1120,17 @@ window.THREE_LIB.then(T => {
       const q=joint.quaternion, angle=q.angleTo(target);
       if(angle>1e-6) q.rotateTowards(target,Math.min((recovering?12:26+20*quick)*dt,angle*(1-Math.exp(-(recovering?22:48+150*quick)*dt))));
     };
-    turn(J.body,(pitch+.63*leap+.23*plant-.42*hit)*(1-fall)-1.48*fall,yaw*(1-fall),tilt+.24*hit);
+    turn(J.body,(pitch+.63*leap+.23*plant-.42*hit)*(1-fall)-1.48*fall,yaw*(1-fall),tilt+.24*hit,quick);
     turn(J.head,-.2*sprint-.55*leap+.2*hit+.3*fall,-.68*yaw,.04*breath);
-    turn(J.armR,right+.92*leap+.35*hit,0,rz+.67*fall);
-    turn(J.elbR,elbow-.55*leap);
+    turn(J.armR,right+.92*leap+.35*hit,0,rz+.67*fall,quick);
+    turn(J.elbR,elbow-.55*leap,0,0,quick);
+    if(kind===1) { m.wrist=(m.wrist??wrist)+clamp(wrist-(m.wrist??wrist),-30*dt,30*dt); f.blade.rotation.x=m.wrist; }
+    m.out=(m.out||0)+clamp(stepOut-(m.out||0),-22*dt,22*dt);
     // Pivot around the hips rather than sending the head a metre ahead. A runner is lowest
     // over the planted foot and highest in the air.
     const p=J.body.position, lean=Math.cos(J.body.rotation.x);
     p.y-=m.bob;
-    p.y+=(.018*breath+(run-sprint)*(.07-.145*Math.sin(m.phase)**2)-.07*brace+
+    p.y+=(.018*breath+(run-sprint)*(.07-.145*Math.sin(m.phase)**2)-.07*brace-.09*Math.min(1.5,Math.abs(m.out))+
       .26*leap-.23*plant-.12*hit+.25*fall-p.y)*mix;
     p.y+=m.bob=sprint*(LIMB*(1-lean)-.085-.055*Math.cos(2*m.phase));
     p.z=-.66*Math.sin(J.body.rotation.x)*(1-fall);
@@ -1157,13 +1152,15 @@ window.THREE_LIB.then(T => {
         const bent=2*Math.acos(clamp(Math.hypot(reach,hips)/LIMB,.5,1));
         knee+=((air?.2+1.85*Math.sin(Math.PI*air**.8):bent)-knee)*sprint;
       }
+      const foot=m.out*side, stance=foot>0?.42*foot:.34*foot;
+      if(m.out) knee+=(2*Math.acos(clamp(Math.hypot(stance,hips)/LIMB,.5,1))-knee)*Math.min(1,Math.abs(m.out))*(1-run);
       knee+=.92*plant+.28*brace+(side>0?1.52:.63)*leap+.45*hit+.48*fall;
       const hip=LIMB*Math.cos(knee/2);
       const forward=Math.asin(clamp(reach*Math.cos(relative)/hip,-.8,.8));
       const across=Math.asin(clamp(reach*Math.sin(relative)/hip,-.8,.8));
-      turn(thigh,-forward-knee*.5-.4*sprint*Math.sin(Math.PI*air)-pitch*run+side*(.29*brace+.81*leap),
-        .3*side*lift*(1-gait),across+side*(.06+.17*brace),sprint);
-      turn(shin,knee,0,0,sprint);
+      turn(thigh,-forward-Math.asin(clamp(stance/hip,-.8,.8))-knee*.5-.4*sprint*Math.sin(Math.PI*air)-pitch*run+side*(.29*brace+.81*leap),
+        .3*side*lift*(1-gait),across+side*(.06+.17*brace),Math.max(sprint,quick));
+      turn(shin,knee,0,0,Math.max(sprint,quick));
     }
     ranged(f,kind,h,pull,kick,m.thrust,age);
     if(kind===2 && f.blade.geometry.userData.loaded && !cast && !hit) drawHand(f,J,recovering?dt*.5:dt);
@@ -1921,42 +1918,13 @@ window.THREE_LIB.then(T => {
   const berries = pool(8, () => new T.Mesh(join([[ball, '#d8263b', -0.14, 0.2, 0, 0.17], [ball, '#e8364b', 0.14, 0.2, 0.05, 0.17], [ball, '#c81f33', 0, 0.4, 0, 0.17], [box, '#4c8a4a', 0.05, 0.6, 0, 0.28, 0.05, 0.16]]), solid));
   const N = 90, bits = new T.InstancedMesh(peb, new T.MeshBasicMaterial({ toneMapped: false }), N), bit = Array.from({ length: N }, () => ({ t: 0 }));
   bits.frustumCulled = false; for (let i = 0; i < N; i++) bits.setColorAt(i, new T.Color('#fff')); scene.add(bits);
-  // The tip in world space, sampled after the joints have been posed.
-  const trailGeo=new T.BufferGeometry(), vertices=new T.BufferAttribute(new Float32Array(72),3);
-  trailGeo.setAttribute('position',vertices);
-  const strip=[];
-  for(let i=0;i<22;i+=2) strip.push(i,i+1,i+2,i+1,i+3,i+2);
-  trailGeo.setIndex(strip);
-  const trail=new T.Mesh(trailGeo,new T.MeshBasicMaterial({
-    side:T.DoubleSide,transparent:true,depthWrite:false,toneMapped:false
-  }));
-  trail.material.forceSinglePass=true;
-  scene.add(trail);
-  trail.frustumCulled=false;
+  const arcs=Strikes.arcs(T,scene), trail=arcs.trail;
   const ranks=RankPictures(T,pool,join,box,cone,trail,cam);
-  const samples=[];
-  let lastSwing,lastCombo,lastAge=0;
+  // After the joints have been posed, so that every place is where the blade is seen.
   function bladeTrail(h,t) {
-    const age=HERO.hit-h.swing;
-    if(lastSwing!==h.swingId || lastCombo!==h.combo || age<lastAge || !sword.visible || Saga.kind(h.path)>=2 || h.swing<=0) samples.length=0;
-    lastSwing=h.swingId; lastCombo=h.combo; lastAge=age;
-    if(!sword.visible || Saga.kind(h.path)>=2) return void(trail.visible=false);
-    if(age<.3) Touch.blade(viewGame,h,sword.localToWorld(V.set(0,1.14,0)));
-    if(age>.015 && age<.2) {
-      const tip=sword.localToWorld(new T.Vector3(0,1.14,0));
-      samples.push({tip,base:sword.localToWorld(new T.Vector3(0,.21,0)),t});
-    }
-    while(samples.length>12 || samples.length && t-samples[0].t>.12) samples.shift();
-    samples.forEach(({tip,base},i)=>{
-      vertices.setXYZ(i*2,tip.x,tip.y,tip.z);
-      V.copy(tip).lerp(base,(i+.45)/(samples.length-.55));
-      vertices.setXYZ(i*2+1,V.x,V.y,V.z);
-    });
-    vertices.needsUpdate=true;
-    trailGeo.setDrawRange(0,6*Math.max(0,samples.length-1));
-    trail.visible=samples.length>1;
-    trail.material.color.set(h.combo===2?'#ff5525':'#ff9b0a');
-    trail.material.opacity=.96*clamp((.26-age)/.09,0,1);
+    if(sword.visible && Saga.kind(h.path)<2 && HERO.hit-h.swing<.3) Touch.blade(viewGame,h,sword.localToWorld(V.set(0,1.14,0)));
+    arcs.hero(h,sword,t);
+    arcs.friends(friends,h,t);
   }
   // Only the rendered body reacts. Never pause input, prediction or warning clocks.
   // A lightened skin: eyes, moss and antlers can still be told apart.
@@ -1970,7 +1938,7 @@ window.THREE_LIB.then(T => {
   // The corner of the drawn skin nearest to the blade's last sweep, a little towards the eye.
   // Never the antlers round or behind the hero.
   function bladeOn(b) {
-    const sweep=samples.slice(-4).flatMap(({tip,base})=>[.5,.75,1].map(k=>base.clone().lerp(tip,k)));
+    const sweep=arcs.sweep().slice(-4).flatMap(({tip,base})=>[.5,.75,1].map(k=>base.clone().lerp(tip,k)));
     let best=Infinity;
     const at=new T.Vector3(), p=new T.Vector3(), away=Math.hypot(hero.position.x-b.position.x,hero.position.z-b.position.z)-.6;
     b.updateWorldMatrix(true,true);
@@ -2024,7 +1992,7 @@ window.THREE_LIB.then(T => {
     downed.clear();
     lastShots=[];
     drawing++;
-    samples.length=0;
+    arcs.clear(friends);
     for(const b of beasts.values()) scene.remove(b);
     beasts.clear();
     for(const o of flashes) o.visible=false;
@@ -2088,7 +2056,7 @@ window.THREE_LIB.then(T => {
     charge:charging.visible?charging.scale.z:0,
     friends:friends.map(o=>o.rotation.y),
     foes:[...beasts.values()].map(o=>[o.facing?.yaw,o.userData.body.rotation.x,o.userData.body.position.z]),
-    ribbon:trail.visible?trailGeo.drawRange.count:0,
+    ribbon:trail.visible?trail.geometry.drawRange.count:0,
     groupedCasters:villagers.filter(f=>f.visible && f.compact).flatMap(f=>
       Object.values(f.userData.joints).flatMap(j=>j.children.filter(m=>m.material===solid).map(m=>m.castShadow))),
     darts:shards.filter(o=>o.visible).map(o=>[o.position.x,o.position.z,o.rotation.y]),
@@ -2101,7 +2069,7 @@ window.THREE_LIB.then(T => {
     dying:[...beasts.values()].map(b=>b.userData.fall).filter(f=>f?.kind==='hirvi').map(f=>elkStages(f.age-(f.flight?.24:0),ease)),
     flash:flashes.some(o=>o.visible),broken:spirit.info(),rings:rings.filter(o=>o.visible).map(o=>[o.position.x,o.position.z,o.material.color.getHexString()]),
     frost:[...beasts.values()].filter(b=>b.userData.frost && !b.userData.fall).map(({userData:{frost:s}})=>[s.arms[0].rotation.x,s.ice.visible,s.skirt.rotation.y]),
-    points:samples.length,arm:hero.userData.joints.armR.rotation.toArray().slice(0,3),
+    points:arcs.sweep().length,arm:hero.userData.joints.armR.rotation.toArray().slice(0,3),
     lake:Object.keys(school||{}).filter(key=>school[key].visible),
     body:hero.userData.joints.body.rotation.toArray().slice(0,3),builds,blocks:chunks.size,animal:wildlife.running,
     homes:[...chunks.values()].flatMap(c=>c.place.userData.wild?.userData.piece.animal||[]),geometries:rd.info.memory.geometries});
@@ -2233,7 +2201,7 @@ window.THREE_LIB.then(T => {
       // snapshot. Invalidate poses without discarding its hits and falls.
       viewGame=g; viewGeneration=g.generation;
       drawing++;
-      samples.length=0;
+      arcs.cut();
     }
     lastT=now;
     const t = now / 1000;
