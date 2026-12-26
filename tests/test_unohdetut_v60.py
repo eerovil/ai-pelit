@@ -3434,7 +3434,8 @@ def test_walk_between_ticks_and_turn(page):
       for(const hz of [45,60,90,120]){
         const rows=[];
         for(const blocked of [false,true]){
-          Object.assign(h,{x:blocked?2*CELL+HERO.r:mid(4),z:mid(11)});
+          // A row with nobody to go round (#1006 E1).
+          Object.assign(h,{x:blocked?2*CELL+HERO.r:mid(4),z:mid(13)});
           mx=blocked?-1:1;
           let prev,err=0,leg=0,arrow=0;
           for(let i=0;i<45;i++){
@@ -4948,21 +4949,31 @@ def test_v51_lane_to_wolf(page):
 
 def test_v51_reading_protects_rune(page):
     start(page)
-    page.evaluate("""()=>{
+    got = page.evaluate("""()=>{
       window.HOLD=true;
       const a=SPOTS.find(s=>s.id==='kivi'),s=Land.point({...a,x:a.x*CELL,z:a.z*CELL});
       Object.assign(game,{sword:true,fire:true,others:[],foes:[]});
-      // From here a tree stands before the rune.
       Object.assign(game.heroes[0],{x:s.x+2,z:s.z});
       game.generation++;
+      const make=AiPelitAsut3d.figure; let root;
+      AiPelitAsut3d.figure=(...a)=>root??=make(...a); G3D.dress(null); G3D.draw(game,.03,performance.now());
+      AiPelitAsut3d.figure=make; while(root.parent) root=root.parent;
       const draw=()=>{G3D.draw(game,.03,performance.now()); return G3D.motion().winter.faded};
-      talkTo='kivi'; mode='play';
-      const before=draw();
-      mode='talk';
-      if(draw()<=before) throw Error('no protection for dimmed rune');
-      mode='play';
-      if(draw()!==before) throw Error('still protecting rune after reading');
+      const read=()=>{ talkTo='kivi'; mode='play'; const n=[draw()]; mode='talk'; n.push(draw()); mode='play'; n.push(draw()); return n; };
+      // Only low growth stands there now (#1006 D4), so nothing needs to fade...
+      const free=read();
+      // ...and a tree that did stand before the rune would.
+      const kinds=new Set();
+      root.traverse(o=>{
+        if(!o.userData.crowns?.length || kinds.has(o.geometry)) return;
+        kinds.add(o.geometry);
+        const m=o.matrix.clone(); o.getMatrixAt(0,m); m.setPosition(s.x,0,s.z+1.5);
+        o.setMatrixAt(0,m.premultiply(o.matrixWorld.clone().invert())); o.userData.crowns[0]=[s.x,s.z+1.5];
+      });
+      return {free,tree:read()};
     }""")
+    assert got["free"][0] == got["free"][1] == got["free"][2], got
+    assert got["tree"][1] > got["tree"][0] == got["tree"][2], got
 
 
 def test_v51_pass_colours(page):
@@ -5007,7 +5018,9 @@ def test_v52_interrupted_gain(page):
     assert page.is_visible('#gain') and gain in page.inner_text('#gain')
     page.evaluate('taps.hit=.2; Satchel.refresh(1/60,true)')
     assert not page.is_visible('#lesson')
-    page.evaluate('taps.hit=0; Satchel.refresh(1/60,true)')
+    page.evaluate('taps.hit=0; Satchel.refresh(.9,true)')
+    assert not page.is_visible('#gain')  # one calm second first (#1006 B3)
+    page.evaluate('Satchel.refresh(.2,true); Satchel.refresh(1/60,true)')
     assert page.is_visible('#gain') and gain in page.inner_text('#gain')
     assert not page.is_visible('#picks button')
     page.evaluate('Satchel.refresh(4,true); Satchel.refresh(.1,true)')
@@ -5986,15 +5999,16 @@ def test_v55_bars_rest_during_a_talk(page, width, height):
     page.evaluate(SETUP55)
     page.evaluate("resize()")
     page.evaluate("""()=>{
+      // The hero's health is the one bar left (#1006 A1).
       put(5.5*CELL,6.5*CELL,{save:{sword:false},step:Q.MIEKKA}); run(2);
-      if(drawn().bars<2) throw Error('no bars while playing');
+      if(!drawn().bars) throw Error('no bars while playing');
       startTalk('paja'); run(2);
       if(mode!=='talk') throw Error('no talk');
       let d=drawn(); if(d.bars || d.words.some(w=>String(w).startsWith('Taso'))) throw Error('bars in talk');
-      WorldLink.age=()=>Infinity; if(drawn().bars<2) throw Error('hidden while the world is lost');
+      WorldLink.age=()=>Infinity; if(!drawn().bars) throw Error('hidden while the world is lost');
       WorldLink.age=()=>0; if(drawn().bars) throw Error('did not settle');
       game.heroes[0].path.danger=true; const near=drawn().bars; game.heroes[0].path.danger=false;
-      if(near<2 && mode==='talk') throw Error('hidden in danger');
+      if(!near && mode==='talk') throw Error('hidden in danger');
       // Every line to the last tap, then the ordinary way out.
       const quiet=why=>{ const d=drawn(); if(d.bars || d.words.some(w=>String(w).startsWith('Taso'))) throw Error('bars '+why); };
       const page=()=>{ lineT=-1e4; $('talk').dispatchEvent(new PointerEvent('pointerup',{bubbles:true})); };
@@ -6004,7 +6018,7 @@ def test_v55_bars_rest_during_a_talk(page, width, height):
       if(read!==3 || mode!=='play') throw Error('did not end '+read);
       quiet('before the answer');
       for(let i=0;i<39;i++) G3D.draw(game,1/60,performance.now());
-      if(drawn().bars<2) throw Error('did not come back '+read);
+      if(!drawn().bars) throw Error('did not come back '+read);
       // The finger's circle goes with the finger, and when a talk starts under it.
       const touch=(type,x,y)=>c.dispatchEvent(new PointerEvent(type,{pointerId:4,clientX:x,clientY:y,bubbles:true,pointerType:'touch'}));
       const circles=()=>{ const arc=cx.arc; let n=0; cx.arc=function(x,y,r,...a){ if(r===STICK*1.25) n++; return arc.call(this,x,y,r,...a)}; try { hud(.001,true); } finally { cx.arc=arc; } return n; };
@@ -6015,7 +6029,7 @@ def test_v55_bars_rest_during_a_talk(page, width, height):
       // The world takes the talk away: another life, or the connection.
       put(5.5*CELL,6.5*CELL,{save:{sword:false},step:Q.MIEKKA}); run(2); mode='play'; $('talk').hidden=true;
       startTalk('paja'); quiet('second talk');
-      put(26,28,{save:{sword:false},step:Q.MIEKKA}); if(mode==='talk' || drawn().bars<2) throw Error('hidden after another life');
+      put(26,28,{save:{sword:false},step:Q.MIEKKA}); if(mode==='talk' || !drawn().bars) throw Error('hidden after another life');
     }""")
     assert not page.errors
 
@@ -6276,10 +6290,11 @@ def test_v56_things_stand_where_nobody_walks(page):
     got = page.evaluate("""()=>{
       const all=new Map();
       for(const at of [[8,7],[8,-12],[22,-12],[8,-26],[8,-42],[20,-44],[8,-56],[20,-60]]) { view(...at); stand(all); }
-      const tall=[],bare=[],cells=new Map(),out={wood:0,village:0};
+      const tall=[],bare=[],low=[],cells=new Map(),grown=new Set(),out={wood:0,village:0};
       for(const o of all.values()) {
         const key=o.cx+','+o.cz,p=o.g.attributes.position; let top=0;
         for(let i=0;i<p.count;i++) top=Math.max(top,o.e[1]*p.getX(i)+o.e[5]*p.getY(i)+o.e[9]*p.getZ(i));
+        if(top>.15) grown.add(key);
         if(top<.75 || !o.shadow) continue;
         cells.set(key,(cells.get(key)||0)+1);
         if(!walls(Land.tile(o.cx,o.cz))) { if(!'FR'.includes(Land.tile(o.cx,o.cz))) tall.push([key,top]); continue; }
@@ -6289,11 +6304,15 @@ def test_v56_things_stand_where_nobody_walks(page):
           if(wy>1 || walls(Land.tile(Math.floor(wx/CELL),Math.floor(wz/CELL)))) continue;
           const at=Land.region(o.cx,o.cz)==='kyla'?'village':'wood'; out[at]=Math.max(out[at],Math.hypot(Math.max(o.cx*CELL-wx,0,wx-(o.cx+1)*CELL),Math.max(o.cz*CELL-wz,0,wz-(o.cz+1)*CELL))); }
       }
-      for(let x=0;x<16;x++) for(let z=-58;z<12;z++) if('#o'.includes(Land.tile(x,z)) && Land.region(x,z)!=='kyla' && !cells.get(x+','+z)) bare.push([x,z,Land.tile(x,z)]);
-      return {n:all.size,tall:tall.slice(0,5),bare:bare.slice(0,9),out};
+      for(let x=0;x<16;x++) for(let z=-58;z<12;z++) if('#o'.includes(Land.tile(x,z)) && Land.region(x,z)!=='kyla' && !cells.get(x+','+z)) {
+        // Before the rune stone the growth is low, so that it can be read (#1006 D4).
+        const rune=[1,2].some(d=>[-1,0,1].some(e=>Land.tile(x+e,z-d)==='R'));
+        if(rune && grown.has(x+','+z)) low.push([x,z]); else bare.push([x,z,Land.tile(x,z)]);
+      }
+      return {n:all.size,tall:tall.slice(0,5),bare:bare.slice(0,9),low:low.length,out};
     }""")
     # As in v55: its round stones reached .195 m past their cells, a village spruce by the fence .316 m.
-    assert got["n"] > 900 and not got["tall"] and not got["bare"] and got["out"]["wood"] < .19 and got["out"]["village"] < .32, got
+    assert got["n"] > 900 and not got["tall"] and not got["bare"] and got["low"] <= 6 and got["out"]["wood"] < .19 and got["out"]["village"] < .32, got
     assert not page.errors
 
 
@@ -7478,7 +7497,8 @@ def test_v58_a_seen_level_banner_does_not_return(page):
     page.evaluate("""()=>{
       window.cut=()=>{
         taps.hit=.2; Satchel.refresh(1/60,true); if(!$('gain').hidden) throw Error('not cut off');
-        taps.hit=0; Satchel.refresh(1/60,true); return !$('gain').hidden;
+        taps.hit=0; Satchel.refresh(.9,true); if(!$('gain').hidden) throw Error('back before a calm second');
+        Satchel.refresh(.2,true); Satchel.refresh(1/60,true); return !$('gain').hidden;
       };
       window.gain=()=>{
         player.h.lvl++; Saga.derive(player.h);
