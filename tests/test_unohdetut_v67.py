@@ -1706,10 +1706,7 @@ def test_ui04_snapshots_without_result_do_not_extend_action_deadline(site, conte
     p.wait_for_function('!!window.player')
     p.evaluate("""()=>{
       for(let i=0;i<15;i++) network();
-      $('points').click();
-      // The button always opens its page, and the quick choice waits for the terrain (#1006 A3).
-      if($('journal').hidden || $('picks').childElementCount) throw Error('Choice before terrain');
-      $('resume').click();
+      // The village is drawn before the world answers (#1028), so the quick choice is there at once.
       WorldLink.tick({},1/60);
       for(let i=0;i<15;i++) network();
       Satchel.refresh();
@@ -1801,9 +1798,12 @@ def test_joint_transitions_and_release(page):
       h.hp-=10; run(18); h.hp=0; run(40);
       const fall=figures.map(f=>f.userData.joints.body.rotation.x);
       h.hp=90; run(40);
-      let max=0;
+      let max=0, legs=0;
+      const names=Object.keys(figures[0].userData.joints);
       frames.slice(1).forEach((row,i)=>row.forEach((rig,k)=>rig.forEach((q,j)=>{
-        max=Math.max(max,q.angleTo(frames[i][k][j]));
+        const turned=q.angleTo(frames[i][k][j]);
+        if(/^(leg|knee)/.test(names[j])) legs=Math.max(legs,turned);
+        else max=Math.max(max,turned);
       })));
       // The staff cancels the arm rotation. Measure it in world space at
       // 60 Hz while the friend receives a new snapshot only every 100 ms.
@@ -1829,10 +1829,11 @@ def test_joint_transitions_and_release(page):
         }
         return peak;
       };
-      return {max,breath,pull,dip,light,fall,releases,spells,
+      return {max,legs,breath,pull,dip,light,fall,releases,spells,
               staff:staffTurns(false),interrupted:staffTurns(true)};
     }""")
-    assert report["max"] <= .48
+    # The legs of a real run (#1028) swing faster than a walk's. Nothing else may.
+    assert report["max"] <= .48 and .48 < report["legs"] <= .7, report
     assert abs(report["breath"]) > .001 and report["dip"] > .5
     assert len(report["pull"]) == 2 and max(report["pull"]) < -.4
     assert report["releases"] == [[False, False]] * 5
