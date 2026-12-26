@@ -170,7 +170,7 @@ def test_the_page_fits_and_leaves_the_figure_in_sight(site, context, size):   # 
     boxes = page.evaluate("[...document.querySelectorAll('#menu button')].filter(b => b.offsetWidth).map(b => { const r = b.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; })")
     page.click("#toCloset")
     boxes += page.evaluate("[...document.querySelectorAll('#closet button')].map(b => { const r = b.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; })")
-    assert len(boxes) == 8 + 14
+    assert len(boxes) == 9 + 14
     assert all(l >= 0 and t >= 0 and r <= size[0] and b <= size[1] for l, t, r, b in boxes), boxes
 
 
