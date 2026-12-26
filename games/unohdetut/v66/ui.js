@@ -464,7 +464,7 @@ function happened() {
     else if (k === 'area') { letGo(); keep(); }
     else if(k==='loot') $('bag').animate([{scale:'1'},{scale:'1.2',background:'#9d6922'},{scale:'1'}],500);
     else if(k==='hint') say(x,4,Array.isArray(z)?'pack':'',z);
-    else if (k === 'burn') { say(meltNotice, 2.5,'place'); keep(); }
+    else if (k === 'burn') keep();
     else if (k === 'wake-foe' && a!=='hirvi' && KIND[a]?.boss) { say(a==='louhi'?KIND[a].hint:KIND[a].name||'Hiiden hirvi', 3); }
     else if (k === 'down') {
       game.elkTip=x==='hirvi';
@@ -874,6 +874,7 @@ function hud(dt,refresh=false) {
   else if(game) Satchel.present(dt);
   if(game) Arrival.frame(dt);
   const guidance=game?ElkTrail.frame(game,game.heroes[0],dt):1;
+  if(game && ElkTrail.opened()) say(meltNotice,2.5,'place');
   cx.setTransform(DPR, 0, 0, DPR, 0, 0); cx.clearRect(0, 0, W, H);
   if (G3D.failed) { text('Tämä puhelin ei osaa piirtää 3D:tä.', W / 2, H / 2, 17, '#fff', 'center'); return; }
   if (mode === 'menu' || mode === 'card') return;

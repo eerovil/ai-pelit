@@ -168,7 +168,7 @@ window.THREE_LIB.then(T => {
       fires.push(...c.fires);
       for(const [l,obj] of c.thicket) {
         if(l==='hedge') { ElkTrail.show(obj,g.open,burst); continue; }
-        if(l==='hoof') { obj.visible=!!g.open; continue; }
+        if(l==='hoof') { ElkTrail.tread(obj,!!g.open); continue; }
         obj.visible=l==='X'?!g.open:l==='bridge'?Chapters.unlocked(g,'4:ruoko'):l==='J'?!Chapters.unlocked(g,'3:maki'):l==='L'?!(g.chapter>=2):g.chapter===2 && g.q<2;
       }
       if(c.runeStone) c.runeStone.userData.lit=!outdoor || !!g.fire;
