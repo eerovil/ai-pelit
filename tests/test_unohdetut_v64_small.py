@@ -176,16 +176,15 @@ def test_e6_no_trip_no_late_blend(site, context):
 
 
 def test_e7_the_barrier_sinks_and_never_stands_before_a_hero(village):
+    village.evaluate(HEDGE64)
     got = village.evaluate("""()=>{
-      const v=()=>({x:1,y:1,z:1}), part=()=>({visible:true,scale:v(),position:{x:0,y:0,z:0}});
-      const make=pass=>{const wet={material:{opacity:0},visible:false};return {visible:true,userData:{pass,wet},children:[{children:[part(),part(),part()]},wet]}};
+      const make=hedge64, tall=tall64, out={bad:[]};
       const pass=Land.passes[0], x=(pass.x+1)*CELL, z=mid(pass.z), shut={sword:true,fire:true,open:false}, open={...shut,open:true};
-      const tall=r=>r.visible?Math.max(...r.children[0].children.map(o=>o.visible===false?0:o.scale.y)):0, out={bad:[]};
       const melt=from=>{ put(x,z+from,{save:shut,step:Q.RISUT}); put(x,z+from,{save:open,step:Q.HIRVI,fx:[['burn',x,z]],same:true}); };
       // Watched from where it was lit.
       melt(6); let r=make(pass); const other=make(Land.passes[1]), line=[];
-      for(let i=0;i<30;i++) { hud(1/60); ElkTrail.show(r,true); ElkTrail.show(other,true); line.push(tall(r)); if(tall(other)) out.bad.push('other pass'); }
-      out.steps=new Set(line.filter(v=>v>.25 && v<.98)).size; out.jump=Math.max(...line.map((v,i)=>i?line[i-1]-v:1-v)); out.low=line[21];
+      for(let i=0;i<150;i++) { hud(1/60); ElkTrail.show(r,true); ElkTrail.show(other,true); line.push(tall(r)); if(tall(other)) out.bad.push('other pass'); }
+      out.steps=new Set(line.filter(v=>v>.25 && v<.98)).size; out.jump=Math.max(...line.map((v,i)=>i?line[i-1]-v:1-v)); out.low=line[145];
       if(line.some((v,i)=>i && v>line[i-1]+1e-9)) out.bad.push('grew');
       // Its ground is built again meanwhile: goes on from the same height.
       const again=make(pass); ElkTrail.show(again,true); if(tall(again)>tall(r)+1e-9) out.bad.push('replayed');
