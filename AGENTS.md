@@ -127,6 +127,7 @@ The short list; every step, and what to do when one fails, is in
   the files the fix can reach. Never
   put an edit and a test run in one Bash call; run the test alone with
   `AGENTDECK_HEAVY_SLOT_HELD=1`. Leave the checkout alone while a job uses it.
+  `No module named 'pytest'`: reinstall as pull-requests.md says, no environment of your own.
 - Name the test command and its result when you report Ready: the deck trusts that. The deck merges
   when the review has passed and the pull request's CI (`npm test`, the version check and the
   build, about a minute) is green on that head.
