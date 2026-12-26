@@ -207,7 +207,7 @@ Without a play script it presses start and wanders about, which shows looks but 
 When the owner attaches a recording of their own play to the chat (the deck takes 100 MB a file):
 
 1. Copy it at once to `/var/mnt/ssd/tmp/playtest/<slug>/` with a name that ends in `.mp4`: the deck deletes the attachment after a day.
-2. Look through it yourself first. Cut out messages, notifications and players' names, and the time before and after the game (`ffmpeg -ss <from> -to <to> -i in.mp4 out.mp4`): the film goes to OpenAI. A minute is plenty: each 15 s is a run of its own on the owner's quota.
+2. Look through it yourself first. Cut out messages, notifications and players' names, and the time before and after the game (`ffmpeg -ss <from> -to <to> -i in.mp4 out.mp4`): the film goes to OpenAI. Something to cut in the middle: save the parts before and after it as films of their own, with different names, and give them all to one `ask`. Do not join them: Astra would take the jump for the game's fault. A minute is plenty: each 15 s is a run of its own on the owner's quota.
 3. `ask` it, with the owner's own questions as `--question` and the version they played in `--facts`. Without a `.txt` beside the film Astra is told that a person plays.
 4. Answer in the chat with what you checked against the film and the code, not with the whole report.
 
