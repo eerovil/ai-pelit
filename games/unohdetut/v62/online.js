@@ -472,6 +472,7 @@ const WorldLink = (() => {
       ElkTrail.accept(game,arrival,s.hero.id);
       Arrival.accept(game,arrival,s.hero.id,!s.down && s.hero.hp>0);
       if(reply?!s.result.ok:change) Arrival.cancel();
+      else if(reply && actionName?.startsWith('travel:')) Arrival.arrived();
       s.fx=game.fx;
       soundscape.snapshot(s,arrival,reply && s.result.ok && actionName);
       if(change || arrival!==stood) Satchel.moved();

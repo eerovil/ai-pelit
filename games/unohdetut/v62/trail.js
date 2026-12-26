@@ -218,15 +218,20 @@ const ElkTrail=(()=>{
   }
   const lift=([x,z],y)=>[x,y,z];
 
-  // The way is open in the same picture, so everything upright is down in it too. The
-  // fire covers the drop. What is left has sunk
-  // into the meltwater before the hero gets there.
-  const MELT=1.2;
+  // The way is open at once, but what stood there sinks into the meltwater under the
+  // fire. It is down before a hero can be in it: the nearer one comes, the lower it is.
+  const MELT=1.2, SINK=.34;
+  let sunk=0;
+  function sinking(pass) {
+    const near=Math.min(...[game.heroes[0],...game.others||[]].map(h=>
+      Math.hypot(Math.max(0,Math.abs(h.x-(pass.x+1)*CELL)-CELL*1.2),Math.max(0,Math.abs(h.z-mid(pass.z))-CELL*.6))));
+    return sunk=Math.max(sunk,clamp(elapsed/SINK,0,1),1-clamp((near-.5)/.9,0,1));
+  }
   function show(root,open) {
     const age=open?(root.userData.pass===struck?elapsed+1e-8:MELT):0;
     root.visible=age<MELT;
     if(!root.visible) return;
-    const fall=age>0?1:0, rest=clamp((age-.1)/.35,0,1);
+    const fall=age>0?sinking(root.userData.pass):0, rest=clamp((age-.1)/.35,0,1);
     for(const wing of root.children) {
       if(wing===root.userData.wet) {
         wing.visible=age>0;
@@ -268,7 +273,7 @@ const ElkTrail=(()=>{
     });
     if(opened) {
       struck=burn && Land.passes.find(p=>Math.hypot((p.x+1)*CELL-burn[1],mid(p.z)-burn[2])<4.5);
-      elapsed=0;
+      elapsed=sunk=0;
     }
   }
 

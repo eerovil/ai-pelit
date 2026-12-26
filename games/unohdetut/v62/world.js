@@ -230,6 +230,7 @@ function goRound(g, h, dx, dz, r, near) {
 }
 
 // ---- What the hero can turn to right now ----
+const TALK_REACH=2.6;
 function spotNear(g, h) {
   if(g.area==='maa') {
     const id=Land.here(g);
@@ -237,7 +238,7 @@ function spotNear(g, h) {
     const [x,z]=Land.origins[id],s=spotNear({...g,area:id},{x:h.x-x*CELL,z:h.z-z*CELL});
     return s && {...s,x:s.x+x,z:s.z+z};
   }
-  let best = null, bd = 2.6;
+  let best = null, bd = TALK_REACH;
   const n=AREAS[g.area].chapter;
   for (const s of Chapters.get(n||1).spots) {
     if (s.area !== g.area || s.active && !s.active(g) || !spotThere(s, n ? g.chapter>n ? Chapters.get(n).last : g.q : villageStep(g))) continue;

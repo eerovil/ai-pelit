@@ -34,6 +34,17 @@ const Stage=(()=>{
     const a=(forge.x+1.5+u)*CELL+2.45-x, b=z-((forge.z+1.5+v)*CELL+3.32);
     return Math.abs(a)<.95 && b>-.7 && b<3?6:0;
   }
+  // Where the hero is on the way to the talk: round the other one, never through.
+  function round(c,h,part) {
+    const x=c.fx+(c.x-c.fx)*part, z=c.fz+(c.z-c.fz)*part;
+    const from=Math.atan2(h.z-c.fz,h.x-c.fx), r=Math.hypot(h.x-c.fx,h.z-c.fz), full=Math.hypot(c.hx-c.x,c.hz-c.z);
+    let turn=Math.atan2(c.hz-c.z,c.hx-c.x)-from;
+    turn-=2*Math.PI*Math.round(turn/(2*Math.PI));
+    if(turn*c.way<0) turn+=2*Math.PI*c.way;
+    // Whoever stands too close steps back first.
+    const a=from+turn*part, d=r+(full-r)*(full>r?Math.min(1,2*part):part);
+    return {x:x+d*Math.cos(a),z:z+d*Math.sin(a),turn:Math.abs(turn)};
+  }
   function arrange(g,h,people,id) {
     const spot=spotNear(g,h);
     if(!spot || spot.id!==id) return null;
@@ -44,12 +55,14 @@ const Stage=(()=>{
     // Nobody to stand beside, or no room: the hero stays and only the view moves.
     let best={cost:actor?20:1e9,x,z,hx:h.x,hz:h.z};
     best.slope=SLOPES.find(slope=>hidden(g,h.x,h.z,slope)<9 && hidden(g,x,z,slope)<9)??SLOPES[2];
-    if(actor) for(const side of [came,-came]) for(const dx of [0,-.5,.5,-1,1]) for(const dz of [0,.5,1]) {
-      const at={x:x+dx,z:z+dz,hx:x+dx+side*GAP,hz:z+dz+.1};
-      if(![.35,.7,1].every(k=>free(g,h.x+(at.hx-h.x)*k,h.z+(at.hz-h.z)*k)) || (dx || dz) && !free(g,at.x,at.z)) continue;
+    const gap=id==='ilpo' || id==='paja'?1.65:GAP;
+    if(actor) for(const way of [1,-1]) for(const side of [came,-came]) for(const dx of [0,-.5,.5,-1,1]) for(const dz of [0,.5,1]) {
+      const at={x:x+dx,z:z+dz,hx:x+dx+side*gap,hz:z+dz+.1,fx:actor.position.x,fz:actor.position.z,way};
+      const path=[.2,.4,.6,.8,1].map(k=>round(at,h,k));
+      if(!path.every(p=>free(g,p.x,p.z)) || (dx || dz) && !free(g,at.x,at.z)) continue;
       const others=[...people.filter(f=>f.visible && f!==actor).map(f=>f.position),...g.others||[]];
-      const crowd=others.some(f=>near(f,at.hx,at.hz)<.9 || near(f,at.x,at.z)<.9)?4:0;
-      const still=Math.abs(dx)+.6*dz+(side===came?0:.4)+crowd+behind(g,at.x,at.z)+behind(g,at.hx,at.hz);
+      const crowd=others.some(f=>path.some(p=>near(f,p.x,p.z)<.9) || near(f,at.x,at.z)<.9)?4:0;
+      const still=Math.abs(dx)+.6*dz+(side===came?0:.4)+.4*Math.max(0,path[0].turn-1.6)+crowd+behind(g,at.x,at.z)+behind(g,at.hx,at.hz);
       SLOPES.forEach((slope,i)=>{
         const cost=still+1.5*i+hidden(g,at.x,at.z,slope)+hidden(g,at.hx,at.hz,slope);
         if(cost<best.cost) best={...at,cost,slope};
@@ -152,7 +165,7 @@ const Stage=(()=>{
     const part=ease(k), seen=cast.lift?view(fov,h.x,1.75,h.z,LAND?6:7,SLOPES[1]):
       cast.wide?view(fov,cast.x-.3,0,cast.z-(LAND?8:6.4),LAND?36:28,SLOPES[2]):
       view(fov,(cast.x+cast.hx)/2,.95,(cast.z+cast.hz)/2,LAND?8:11,cast.slope);
-    return {...cast,...seen,k,part,x:h.x+(cast.hx-h.x)*part,z:h.z+(cast.hz-h.z)*part,ox:cast.x,oz:cast.z};
+    return {...cast,...seen,k,part,...(cast.fx===undefined?{x:h.x,z:h.z}:(({x,z})=>({x,z}))(round(cast,h,part))),ox:cast.x,oz:cast.z};
   }
   return {frame,begin,press,release,tapped,finished(){hold=HOLD;},settled(){hold=0;},
     get pair(){return pair;},get cast(){return cast;},get opening(){return opening;},

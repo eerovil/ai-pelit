@@ -162,7 +162,7 @@ c.addEventListener('pointerdown', e => {
   const b = Stage.press(e) ? null : buttonAt(e.clientX, e.clientY);
   Satchel.moving();
   if (b) {
-    if (b.id === 'hit') { const s = game.down <= 0 && spotNear(game, game.heroes[0]); if (s && canTalk(s)) return startTalk(s.id); if (s && s.id === spoken.id && performance.now() - spoken.at < 1000) return; held = e.pointerId; hitPress++; strikes.push({id:hitPress,time:.2}); }
+    if (b.id === 'hit') { const s = game.down <= 0 && spotNear(game, game.heroes[0]); if (s && canTalk(s) && (offer===s.id || !game.sword)) return startTalk(s.id); if (offer) return; if (s && s.id === spoken.id && performance.now() - spoken.at < 1000) return; held = e.pointerId; hitPress++; strikes.push({id:hitPress,time:.2}); }
     taps[b.id] = 0.2; return;
   }
   if (!stick && e.clientX < W * 0.62) stick = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY };
@@ -182,6 +182,18 @@ c.addEventListener('pointerup', lift); c.addEventListener('pointercancel', lift)
 const canTalk = s => !talkedOut(s) && !foeClose() && (s.area!=='kyla' ||
   (!game.heroes[0].path.danger && !Satchel.danger(game.heroes[0])));
 const foeClose = () => !!nearFoe(game, game.heroes[0], 5);
+// The person or thing the big button offers to talk to, exactly as last drawn. It
+// shows only when the hero stays in reach long enough to read it: somebody run past
+// gives no flash. It goes at once, and after danger it waits a moment.
+let offer=null, offerWait=0, offerFrom=null;
+function offerTalk(h,s,dt) {
+  const last=offerFrom??h, moved=Math.hypot(h.x-last.x,h.z-last.z), ahead=dt>0 && moved<20*dt?.25/dt:0;
+  offerFrom={x:h.x,z:h.z};
+  if(!s || !canTalk(s)) { offer=null; offerWait=s && !talkedOut(s)?.25:0; return; }
+  offerWait=Math.max(0,offerWait-dt);
+  if(offer===s.id) return;
+  offer=!offerWait && Math.hypot(h.x+(h.x-last.x)*ahead-s.x*CELL,h.z+(h.z-last.z)*ahead-s.z*CELL)<TALK_REACH?s.id:null;
+}
 // The taps wait up to 0.2 s, so one that comes a little early still counts. Holding goes on hitting.
 function input() {
   let mx = 0, mz = 0;
@@ -214,6 +226,7 @@ function startTalk(id) {
   $('routes').hidden=true;
   $('speech').hidden=false;
   delete game.ferry;
+  offer=null;
   letGo(); lines = talk(id, game); talkTo = id; lineAt = 0;
   if (!lines.length) return;
   Satchel.interrupt();
@@ -351,7 +364,7 @@ function showMenu() {
   const g = readSave(); sure = false; mode = 'menu'; game = g || newGame(); kept = '';
   $('menu').hidden = false; $('go').hidden = broken; $('go').textContent = g ? 'Jatka' : 'Aloita'; $('fresh').hidden = !g && !broken;
   $('fresh').textContent = broken ? 'Aloita alusta' : 'Uusi peli';
-  $('note').textContent = broken ? 'Tallennettua peliä ei voitu lukea. Se säilyy puhelimessa, mutta seikkailu alkaa alusta.' : g ? 'Taso ' + g.heroes[0].lvl + ' · ' + Chapters.get(g.chapter||1).goals[g.q] : '';
+  $('note').textContent = broken ? 'Tallennettua peliä ei voitu lukea. Se säilyy puhelimessa, mutta seikkailu alkaa alusta.' : g ? 'Taso ' + g.heroes[0].lvl + ' · ' + (c=>c.caption?.(g)??c.goals[g.q])(Chapters.get(g.chapter||1)) : '';
 }
 function begin(isNew) {
   $('menu').hidden = true;
@@ -918,6 +931,7 @@ function hud(dt,refresh=false) {
   if (stick) drawStick(stick);
   const s = spotNear(game, h);
   if(s?.id!==spoken.id) spoken={};
+  offerTalk(h,s,dt);
   for (const b of buttons()) {
     if(b.id==='hit') Satchel.weaponLabel(b,dt);
     const strike=warnings.strike && b.id==='hit';
@@ -925,7 +939,7 @@ function hud(dt,refresh=false) {
       cx.beginPath(); cx.arc(b.x,b.y,b.r+5+2*Math.sin(game.t*16),0,TAU);
       cx.strokeStyle=strike?'#ffda55':'#76efff'; cx.lineWidth=4; cx.stroke();
     }
-    if (b.id === 'hit') { if (s && canTalk(s)) round(b, '#c9962b', '', s.label); else if (game.sword) round(b, h.swing > 0 ? '#ff9a5a' : '#c9422b', Saga.kind(h.path)===2?"🏹":Saga.kind(h.path)===3?"✧":"⚔️", Saga.kind(h.path)===2?"Ammu":Saga.kind(h.path)===3?"Riimu":"Lyö", h.draw?1-h.draw/.26:undefined); }
+    if (b.id === 'hit') { if (offer) round(b, '#c9962b', '', s.label); else if (game.sword) round(b, h.swing > 0 ? '#ff9a5a' : '#c9422b', Saga.kind(h.path)===2?"🏹":Saga.kind(h.path)===3?"✧":"⚔️", Saga.kind(h.path)===2?"Ammu":Saga.kind(h.path)===3?"Riimu":"Lyö", h.draw?1-h.draw/.26:undefined); }
     else if (b.id === 'dodge') round(b, '#3e5f9e', '💨', 'Väistä', 1 - h.dodgeCd / HERO.dodgeCd);
     else {
       if(ElkTrail.pulse) {
@@ -995,7 +1009,7 @@ function frame(now) {
     while (acc >= DT) { acc -= DT; renderStep(DT); }
     WorldLink.draw();
     IlpoScene.frame(d);
-    if (G3D.ready) renderFrame(d,now);
+    if (G3D.ready) { renderFrame(d,now); Arrival.keep(); }
     hud(d,true);
   }
   requestAnimationFrame(frame);
