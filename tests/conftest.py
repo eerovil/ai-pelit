@@ -278,7 +278,10 @@ def make_game(games: Path, slug: str, pages: list[str], title: str | None = None
 
 
 class Site:
-    """A built site served at the root of http://127.0.0.1:<port>/, as pelit.vilpponen.fi serves it."""
+    """A built site served at the root of http://127.0.0.1:<port>/, as pelit.vilpponen.fi serves it.
+
+    lib/ is served from public/lib/ and not copied: 9 MB for every test kept the host's disk busy
+    (eerovil/agentdeck#6314). A test that changes a library's file calls own_lib() first."""
 
     def __init__(self, tmp: Path):
         self.games = tmp / "games"
@@ -291,7 +294,11 @@ class Site:
         self.url = f"http://127.0.0.1:{self.server.server_address[1]}/"
 
     def build(self, games: Path | None = None) -> dict:
-        return build.build(games or self.games, ROOT / "public", self.out)
+        return build.build(games or self.games, ROOT / "public", self.out, with_lib=False)
+
+    def own_lib(self) -> Path:
+        """Copies lib/ into the built site and serves that copy, until the next build."""
+        return shutil.copytree(ROOT / "public" / "lib", self.out / "lib")
 
     def close(self) -> None:
         self.server.shutdown()
@@ -299,6 +306,13 @@ class Site:
 
 class QuietHandler(http.server.SimpleHTTPRequestHandler):
     extensions_map = {**http.server.SimpleHTTPRequestHandler.extensions_map, ".webmanifest": "application/manifest+json"}
+
+    def translate_path(self, path):
+        local = super().translate_path(path)
+        if local.startswith(os.path.join(self.directory, "lib", "")) and not os.path.exists(
+                os.path.join(self.directory, "lib")):
+            return str(ROOT / "public") + local[len(self.directory):]
+        return local
 
     def send_head(self):
         # The stdlib compares If-Modified-Since in whole seconds, so a rebuild in the same second
