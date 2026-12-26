@@ -2,7 +2,7 @@
 import pytest
 
 from test_kameleontti_v9_rooms import URL, QUIET, paint
-from test_myrskysaari_v11_join import pilot, replay_and_check_presence
+from test_myrskysaari_v12_join import pilot, replay_and_check_presence
 
 
 @pytest.mark.parametrize('route', ['shelf', 'menu', 'room'])

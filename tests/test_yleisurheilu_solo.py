@@ -5,7 +5,7 @@ import shutil
 import pytest
 
 from conftest import ROOT
-from test_myrskysaari_v11_join import pilot  # noqa: F401
+from test_myrskysaari_v12_join import pilot  # noqa: F401
 
 EVENTS = dict(uimahyppy=5, keihas=24, kuula=17, moukari=19, saappaanheitto=6, pituushyppy=24,
               makihyppy=17, korkeushyppy=20, seivashyppy=21)

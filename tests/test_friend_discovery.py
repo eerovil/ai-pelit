@@ -2,11 +2,11 @@
 import pytest
 
 from test_kaverit import now_iso
-from test_myrskysaari_v11_join import pilot
+from test_myrskysaari_v12_join import pilot
 pytestmark = [pytest.mark.alone, pytest.mark.games("myrskysaari", "kameleontti")]
 
 
-def viewer(pilot, route='shelf', game='myrskysaari', version=11):
+def viewer(pilot, route='shelf', game='myrskysaari', version=12):
     phone, api, _ = pilot
     api.hints = True
     original = api.state

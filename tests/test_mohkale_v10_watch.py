@@ -3,7 +3,7 @@ import json
 import shutil
 
 from conftest import ROOT
-from test_myrskysaari_v11_join import pilot  # noqa: F401
+from test_myrskysaari_v12_join import pilot  # noqa: F401
 
 URL = 'games/mohkale/v10/'
 
@@ -196,7 +196,7 @@ def test_pending_at_impact(site, pilot):
 
 
 def test_invited_replay(site, pilot):
-    from test_myrskysaari_v11_join import old_invite, open_invite
+    from test_myrskysaari_v12_join import old_invite, open_invite
     h = open_host(site, pilot)
     begin(h, 3)
     open_invite(h)

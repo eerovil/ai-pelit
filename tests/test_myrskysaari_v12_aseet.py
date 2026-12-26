@@ -2,8 +2,8 @@
 ledges. The owner asked for all three; the numbers are ours."""
 import pytest
 
-from test_myrskysaari_v11 import FACE, SIX, open_game, go
-from test_myrskysaari_v11_rooms import QUIET, face, his, phones, rec, room  # noqa: F401
+from test_myrskysaari_v12 import FACE, SIX, open_game, go
+from test_myrskysaari_v12_rooms import QUIET, face, his, phones, rec, room  # noqa: F401
 
 # A fresh world in play, everyone but the first two out of the way.
 WORLD = """const w = newWorld(""" + SIX + """, 3); w.ph = 'play'; w.ps.forEach(k => { k.chute = false; }); w.rt = 1; const [a, b] = w.ps;

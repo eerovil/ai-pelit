@@ -5,7 +5,7 @@ import shutil
 import pytest
 
 from conftest import ROOT
-from test_myrskysaari_v11_join import pilot  # noqa: F401
+from test_myrskysaari_v12_join import pilot  # noqa: F401
 
 LAVA = 'lattia-on-laavaa'
 GAMES = {LAVA: 10, 'kaaosrata': 17}
@@ -304,7 +304,7 @@ def test_refusal_departure_and_offline_replay(site, pilot, game):
 
 @pytest.mark.parametrize('game', GAMES)
 def test_invitation_follows_new_play(site, pilot, game):
-    from test_myrskysaari_v11_join import old_invite, open_invite
+    from test_myrskysaari_v12_join import old_invite, open_invite
 
     h, _ = start(site, pilot, game)
     open_invite(h)

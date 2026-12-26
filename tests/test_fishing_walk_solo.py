@@ -7,7 +7,7 @@ from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 
 from conftest import ROOT
 from moving_view import check_moving_view
-from test_myrskysaari_v11_join import pilot  # noqa: F401
+from test_myrskysaari_v12_join import pilot  # noqa: F401
 
 GAMES = {'koiralenkki': 2, 'pilkki': 11}
 pytestmark = [pytest.mark.games(*GAMES), pytest.mark.alone]

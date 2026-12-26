@@ -79,6 +79,13 @@
       "note": "Näet pelaavat kaverit, voit liittyä peliin ja kutsua kavereita Pelit-valikosta.",
       "request": "Part of #880: friends-menu\n\n[Owner direction recorded in the parent](https://github.com/eerovil/ai-pelit/issues/880#issuecomment-8065938022)\n\nChosen: show who is playing and let the player join without visiting the shelf. Keep Kutsu inside the menu, never permanently on the playfield. Assumed: use Pelit → Kaverit, accepted friends only, with Liity where eligible and Kutsu where supported. Start with Myrskysaari’s next immutable version and reuse shared controls and the existing shelf checks. Keep invites available during solo, shared play and results. Opening, cancelling and dismissing must preserve play and release held touches. Avoid silently losing a current round when switching. Test portrait, landscape, offline, cancellation, joining, watching and playing next. Keep existing join timing. No general game rollout.\n\nEstimate owner: eerovil/ai-pelit#880. Total doubled estimate 480 changed lines excluding tests and docs. This part 400 lines. Message the parent Work if this share is exceeded.",
       "issue": "eerovil/ai-pelit#883"
+    },
+    {
+      "n": 12,
+      "date": "2026-12-26",
+      "note": "Uusi pelitapa lipunryöstö: kaksi joukkuetta ryöstää toistensa lippuja omalla suorakulmaisella kentällään.",
+      "request": "Myrskysaari. Tehdään capture the flag, suorakulmio kenttä",
+      "issue": "eerovil/ai-pelit#1046"
     }
   ]
 }
