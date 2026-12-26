@@ -151,7 +151,6 @@ function groundHit(ax, ay, az, dx, dy, dz) {
   }
   return Infinity;
 }
-// Where a segment first meets a solid or the ground (not with `bare`): its share 0..1, or Infinity.
 // Whether the line from a to b goes through the solid s.
 function throughBox(s, a, b) {
   let t0 = 0, t1 = 1;
@@ -162,6 +161,7 @@ function throughBox(s, a, b) {
   }
   return t0 <= t1;
 }
+// Where a segment first meets a solid or the ground (not with `bare`): its share 0..1, or Infinity.
 function rayHit(ax, ay, az, bx, by, bz, bare) {
   const dx = bx - ax, dy = by - ay, dz = bz - az;
   let best = bare ? Infinity : groundHit(ax, ay, az, dx, dy, dz);
@@ -257,7 +257,7 @@ function newWorld(players, seed, m) {
     const a = wrap((Math.floor(order.indexOf(i) * 8 / Math.max(1, n)) + turn) % 8 / 8 * TAU + TAU / 16), x = -Math.sin(a) * RING, z = -Math.cos(a) * RING, y = SKY;
     const tm = MODES[w.m].teams && p.tm >= 0 ? p.tm : -1;
     return { id: p.id, name: p.name, col: tm < 0 ? p.col : TEAMS[tm].col, tm, falls: 0, ct: 0, up: 0, kind: p.kind, o: p.o || '', x, y, z, vx: 0, vy: 0, vz: 0, yaw: a, pitch: -0.6, dx: x, dy: y, dz: z, dyaw: a, dpitch: -0.6,
-      ix: 0, iz: 0, jump: false, sprint: false, breath: 1, tired: false, chute: true, ground: false, thrown: 0, jumps: 0, hp: HP, ko: 0, out: false, outRt: -1, place: 0, by: '', shotBy: '',
+      ix: 0, iz: 0, jump: false, sprint: false, breath: 1, tired: false, chute: true, ground: false, thrown: 0, jumps: 0, hp: HP, ko: 0, out: false, outRt: -1, place: 0, by: '', shotBy: '', shotN: 0,
       hat: p.hat || 0, dance: p.dance || 0, wpn: 0, gn: 0, mag: MAG, fireT: 0, reload: 0, idle: 0, shots: 0, dir: [0, 0, -1], own: 0, stamp: 0 };
   });
   if (fieldOf(w)) {
@@ -387,7 +387,7 @@ function stepBalls(w, dt, onHit) {
 // A shooter who is already out takes nothing either: a ball in the air, or a late word from a phone.
 function hurt(w, k, amount, by) {
   if (w.ph !== 'play' || k.out || (by && (by.out || k.chute || by.chute || safe(w, k) || mates(by, k)))) return false;
-  k.hp = Math.max(0, k.hp - amount); k.by = by ? by.id : ''; if (by) k.shotBy = by.id;   // the storm clears `by`, not who shot last
+  k.hp = Math.max(0, k.hp - amount); k.by = by ? by.id : ''; if (by) { k.shotBy = by.id; k.shotN++; }   // the storm clears `by`, not who shot last
   if (k.hp > 0) return true;
   knockOut(w, k, w.rt, alive(w).length);
   if (by) by.ko++;

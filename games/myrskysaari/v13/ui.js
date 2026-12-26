@@ -84,7 +84,7 @@ function soundsOf(w) {
     stormWind?.set({ vol });
   }
   if (!w) { seen = null; return; }
-  const st = stormAt(w, w.rt), now = { seed: w.seed, ph: w.ph, closing: st.closing, cr: w.crown && w.crown.by, fl: w.flags && w.flags.map(f => ({ by: f.by, home: f.home })), cp: w.caps && w.caps.slice(), k: w.ps.map(k => ({ id: k.id, out: k.out, s: k.shots, j: k.jumps, hp: k.hp, rl: k.reload > 0, gn: k.gn, th: k.thrown, ch: k.chute })) };
+  const st = stormAt(w, w.rt), now = { seed: w.seed, ph: w.ph, closing: st.closing, cr: w.crown && w.crown.by, fl: w.flags && w.flags.map(f => ({ by: f.by, home: f.home })), cp: w.caps && w.caps.slice(), k: w.ps.map(k => ({ id: k.id, out: k.out, s: k.shots, j: k.jumps, hp: k.hp, sn: k.shotN, rl: k.reload > 0, gn: k.gn, th: k.thrown, ch: k.chute })) };
   if (seen && seen.seed === w.seed) {
     if (seen.ph === 'count' && w.ph === 'play') window.AiPelitTausta?.effect() || sfx('gongi', 0.25);
     if (!seen.closing && st.closing) sfx('gongi', 0.2, 0.7);
@@ -102,8 +102,8 @@ function soundsOf(w) {
       if (mine && o.ch && !s.ch) sfx('tomahdys', 0.2, 0.8);
       if (mine && s.rl !== o.rl) window.AiPelitTausta?.effect('reload', { rate: s.rl ? 0.8 : 1.2 }) || sfx('naksu', 0.25, s.rl ? 0.8 : 1.2);
       if (mine && s.gn > o.gn) { gotT = 2.2; sfx('valinta', 0.4, 1.3); }
-      if (mine && s.hp < o.hp - 3) {
-        hurtT = 0.35; sfx('tomahdys', 0.25, 1.3);   // the storm takes less than that in a frame, so this was a ball
+      if (mine && s.hp < o.hp - 3) { hurtT = 0.35; sfx('tomahdys', 0.25, 1.3); }
+      if (mine && s.sn > o.sn) {   // counted hits: on a guest's phone one snapshot can carry a lot of the storm's damage
         const by = byId(w, k.shotBy);
         if (by) shots = shots.filter(q => q.id !== by.id).concat({ id: by.id, x: by.dx, z: by.dz, t: SHOT_T });
       }

@@ -147,6 +147,13 @@ def test_a_guest_sees_the_side_too_with_the_storm_on(phones):   # B3
     host.evaluate(f"() => {{ hurt(world, {k}, 9, me); hurt(world, {k}, 0.2, null); }}")
     guest.wait_for_function("ARCS_.length > 0")
     assert abs(guest.evaluate("ARCS_[0]") + 90) < 12, "the host stands ahead"
+    # The storm's damage of a long gap in one snapshot is no hit from whoever shot me last.
+    guest.wait_for_function("shots.length === 0")
+    hp = guest.evaluate("() => { ARCS_.length = 0; hurtT = 0; return me.hp; }")
+    host.evaluate(f"() => {{ hurt(world, {k}, 5, null); }}")
+    guest.wait_for_function("hp => me.hp < hp - 3 && hurtT > 0", arg=hp)
+    guest.evaluate("() => new Promise(done => { let n = 5; const f = () => n-- ? requestAnimationFrame(f) : done(); f(); })")
+    assert guest.evaluate("[ARCS_.length, shots.length, me.shotBy !== '']") == [0, 0, True]
     assert host.errors == guest.errors == []
 
 
@@ -218,11 +225,17 @@ def test_the_hints_come_once_in_a_room_too(phones):   # D1
 @pytest.mark.parametrize("size", [(360, 640), (740, 360)])
 def test_the_crowns_count_tells_the_goal_and_fits(site, context, size):   # D2
     page = play(site, context, size)
-    r = js(page, """me.ct = 22.4; world.ps.find(k => k !== me).ct = 13.9; const l = [], was = window.pill, t = window.text, said = [];
-      window.pill = (x, y, w, ...a) => { l.push([x, y, x + w]); return was(x, y, w, ...a); }; window.text = (s, ...a) => { said.push(s); return t(s, ...a); };
-      await frames(2); window.pill = was; window.text = t; return [said.filter(s => /\\/40$/.test(s)), l, W, document.querySelector('.ai-pelit-back, #ai-pelit-back, a[data-ai-pelit-back]')?.getBoundingClientRect().right ?? null];""")
-    assert r[0][:2] == ["22/40", "13/40"]
-    assert all(0 <= x0 and x1 <= r[2] for x0, _, x1 in r[1])
+    r = js(page, """me.ct = 22.4; world.ps.find(k => k !== me).ct = 13.9; const pills = [], t = window.text, said = [], rings = [];
+      cx.roundRect = function (x, y, w, h, ...a) { if (h === 28) pills.push([x, x + w]); return CanvasRenderingContext2D.prototype.roundRect.call(this, x, y, w, h, ...a); };
+      cx.arc = function (x, y, r, ...a) { if (r === (LAND ? 34 : 37)) rings.push(x - r); return CanvasRenderingContext2D.prototype.arc.call(this, x, y, r, ...a); };
+      window.text = (s, ...a) => { said.push(s); return t(s, ...a); };
+      await frames(2); delete cx.roundRect; delete cx.arc; window.text = t;
+      const chip = document.getElementById('ai-pelit-kulma').getBoundingClientRect();
+      return { said: said.filter(s => /\\/40$/.test(s)), pills, map: Math.min(...rings), chip: [chip.width, chip.right] };""")
+    assert r["said"][:2] == ["22/40", "13/40"]
+    assert len(r["pills"]) >= 2 and r["chip"][0] > 0 and r["map"], r
+    assert min(x0 for x0, _ in r["pills"]) > r["chip"][1], r
+    assert max(x1 for _, x1 in r["pills"]) < r["map"], r
 
 
 # ---- E, F: the crown's sounds ----
