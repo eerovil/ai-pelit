@@ -797,3 +797,81 @@ def test_the_flying_buttons_fit(site, context, width, height):
     page.screenshot(path=f"/tmp/kam-hunt-{width}.png")
     push(page, "lennä")
     assert page.evaluate(fit) == []
+
+
+# ---- The two faults a film of the game showed (#1040) ----
+# How much of me a seeker hides from my own camera: I am magenta, and the magenta is counted in the 3D picture with
+# the seeker where it is and with it far away. The other hiders are far away in both. `spots`: where the seeker
+# stands from me, or null for the places where the four possible seekers start the round.
+COVER = """([place, spots, turns, pitches]) => {
+  const c = document.createElement('canvas'), x = c.getContext('2d', { willReadFrequently: true }), g = document.getElementById('g'), out = [];
+  c.width = 90; c.height = 185;
+  const pink = () => { x.drawImage(g, 0, 0, c.width, c.height); const d = x.getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] > d[i + 1] * 2.5 + 20 && d[i + 2] > d[i + 1] * 2.5 + 20) n++; return n; };
+  const w = newWorld(5, 'maalaus', [0, 1, 2, 3, 4].map(i => ({ id: 'c' + i, name: 'c' + i, cpu: true, fit: '' })), 0, ['c1'], place), k = w.ks[0], e = w.ks[1];
+  for (let i = 0; i < 6; i++) fillGroup(k, i, '#ff00ff');
+  for (const p of w.ks) { p.dx = p.x; p.dy = p.y; p.dz = p.z; p.dyaw = p.yaw; p.dpitch = 0; if (p !== k) p.dx += 500; }
+  let clock = 1e6;
+  for (const [ox, oz] of spots || w.ks.slice(1).map(p => [p.x - k.x, p.z - k.z])) for (let t = 0; t < turns; t++) for (const pitch of pitches) {
+    const view = { k, yaw: wrap(k.yaw + t * TAU / turns), pitch, near: false, zoom: { s: 1, x: 0.5, y: 0.5 }, fly: null };
+    e.dx = e.x + 500; for (let i = 0; i < 6; i++) G3D.draw(w, view, clock += 1);   // the camera glides out to its place
+    const all = pink();
+    e.dx = k.x + ox; e.dz = k.z + oz; G3D.draw(w, view, clock += 1);
+    out.push({ at: [ox, oz], turn: t * 360 / turns, pitch, all, gone: 1 - pink() / all });
+  }
+  return out; }"""
+
+
+def uncovered(views):
+    assert min(v["all"] for v in views) > 40     # I am in the picture every time
+    bad = sorted((v for v in views if v["gone"] > 0.1), key=lambda v: -v["gone"])
+    assert not bad, f"{len(bad)} of {len(views)}, worst {bad[:3]}"
+
+
+@pytest.mark.parametrize("place", PLACES)
+def test_the_seeker_does_not_cover_me_where_the_round_starts(site, context, place):
+    uncovered(open_game(site, context).evaluate(COVER, [place, None, 24, [-0.8, -0.25, 0.1]]))
+
+
+def test_the_seeker_does_not_cover_me_when_i_walk_past_or_through_it(site, context):
+    spots = [[0, 0]] + [[r * a, r * b] for r in (0.2, 0.4, 0.6, 0.8) for a, b in ((1, 0), (0.7, 0.7), (0, 1), (-0.7, 0.7), (-1, 0), (-0.7, -0.7), (0, -1), (0.7, -0.7))]
+    uncovered(open_game(site, context).evaluate(COVER, ["koti", spots, 8, [-0.8, -0.25, 0.1]]))
+
+
+def test_a_seeker_beside_me_or_behind_me_is_still_drawn_and_in_the_hunt_always(site, context):
+    page = open_game(site, context)
+    seen = page.evaluate("""() => {
+      const c = document.createElement('canvas'), x = c.getContext('2d', { willReadFrequently: true }), g = document.getElementById('g'); c.width = 90; c.height = 185;
+      const shot = () => { x.drawImage(g, 0, 0, 90, 185); return x.getImageData(0, 0, 90, 185).data; };
+      const w = newWorld(5, 'maalaus', [0, 1].map(i => ({ id: 'c' + i, name: 'c' + i, cpu: true, fit: '' })), 0, ['c1'], 'koti'), [k, e] = w.ks;
+      for (const p of w.ks) { p.dx = p.x; p.dy = p.y; p.dz = p.z; p.dyaw = p.yaw; p.dpitch = 0; }
+      const f = aimOf(k.yaw, 0), view = { k, yaw: k.yaw, pitch: -0.25, near: false, zoom: { s: 1, x: 0.5, y: 0.5 }, fly: null }; let clock = 1e6;
+      const drawn = (phase, on, side) => { w.phase = phase; e.dx = k.x + 500; G3D.draw(w, view, clock += 1); const a = shot();
+        e.dx = k.x + f[0] * on - f[2] * side; e.dz = k.z + f[2] * on + f[0] * side; G3D.draw(w, view, clock += 1); const b = shot();
+        let n = 0; for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 60) n++; return n > 60; };
+      return { same: drawn('hide', 0, 0), beside: drawn('hide', 0, 0.9), behind: drawn('hide', 1, 0), hunt: drawn('hunt', 0, 0) }; }""")
+    assert seen == {"same": False, "beside": True, "behind": True, "hunt": True}
+
+
+@pytest.mark.parametrize("width,height", [(360, 640), (360, 740), (740, 360)])
+@pytest.mark.parametrize("role,mine,others,title,why,note", [
+    ("piilo", 35, [None, None, None], "Hävisit", "Sinut löydettiin ajassa 0:35", "Aika loppui – 3 piiloutujaa jäi löytymättä"),
+    ("piilo", 35, [50, 60, None], "Hävisit", "Sinut löydettiin ajassa 0:35", "Aika loppui – 1 piiloutuja jäi löytymättä"),
+    ("piilo", 65, [70, 80, 90], "Hävisit", "Sinut löydettiin ajassa 1:05", "Etsijät löysivät kaikki"),
+    ("piilo", None, [70, 80, 90], "Voitit!", "Sinua ei löydetty!", "Aika loppui – 1 piiloutuja jäi löytymättä"),
+    ("etsii", None, [70, 80, 90, None], "Hävisit", "", "Aika loppui – 1 piiloutuja jäi löytymättä"),
+    ("etsii", None, [70, 80, 90, 95], "Voitit!", "", "Etsijät löysivät kaikki"),
+])
+def test_the_end_says_why_i_won_or_lost(site, context, width, height, role, mine, others, title, why, note):
+    page = open_game(site, context, width, height)
+    go(page, role=role)
+    page.evaluate(QUIET)
+    page.evaluate("""([mine, others]) => { const rest = hiders(world).filter(k => k !== me); world.phase = 'hunt'; world.t = 0.05; world.huntAt = 0; world.time = 100;
+      const set = (k, at) => { if (at !== null) { found(world, k); k.foundAt = at; } }; set(me, mine); rest.forEach((k, i) => set(k, others[i])); }""", [mine, others])
+    page.wait_for_function("mode === 'end'", timeout=6000)
+    assert [page.locator(s).inner_text() for s in ("#endTitle", "#endNote")] == [title, note]
+    assert page.locator("#endWhy").is_visible() == bool(why) and (page.locator("#endWhy").text_content() == why)
+    boxes = [page.locator(s).bounding_box() for s in ("#endTitle", "#endNote", "#endList", "#again", "#toMenu")]
+    assert all(b["x"] >= 0 and b["y"] >= 0 and b["x"] + b["width"] <= width and b["y"] + b["height"] <= height for b in boxes)
+    if height > width:
+        assert all(a["y"] + a["height"] <= b["y"] for a, b in zip(boxes, boxes[1:]))
+    assert page.errors == []

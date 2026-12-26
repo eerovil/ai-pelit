@@ -1,5 +1,5 @@
 'use strict';
-// Kameleontti v8 (#713, #971, #1033): the house and the players in 3D on the WebGL canvas #g, under the 2D canvas #c.
+// Kameleontti v9 (#713, #971, #1033, #1040): the house and the players in 3D on the WebGL canvas #g, under the 2D canvas #c.
 // It only reads the world. Everything is lit by the same plain light and no edge glow or sky light is
 // added (tier 3 of lib/grafiikka): a body painted like the wall must look like the wall.
 window.G3D = { failed: false, draw() {}, resize() {}, ray() { return null; }, project() { return null; }, puff() {}, tracer() {}, eye() { return [0, 2, 0]; } };
@@ -182,10 +182,11 @@ window.THREE_LIB.then(T => {
   G3D.ray = (x, y) => { cam.updateMatrixWorld(); V.set(x / el.clientWidth * 2 - 1, 1 - y / el.clientHeight * 2, 0.5).unproject(cam).sub(P.setFromMatrixPosition(cam.matrixWorld)).normalize(); return { o: P.toArray(), d: V.toArray() }; };
   G3D.project = (x, y, z) => { V.set(x, y, z).applyMatrix4(cam.matrixWorldInverse); if (V.z > -cam.near) return null; V.applyMatrix4(cam.projectionMatrix); return Math.abs(V.x) > 1 ? null : [(V.x + 1) / 2 * el.clientWidth, (1 - V.y) / 2 * el.clientHeight]; };
   G3D.resize();
-  // Somebody between a hider's camera and the hider itself is left out: while everyone hides all the way, in the hunt only right at the camera.
+  // Somebody between a hider's camera and the hider itself is left out: in the hunt only right at the camera, while
+  // everyone hides all the way and half a metre past the hider: players walk through each other, and a seeker is twice as big (#1040).
   function blocks(w, k, p) {
     const x = p.dx - cam.position.x, z = p.dz - cam.position.z, kx = k.dx - cam.position.x, kz = k.dz - cam.position.z, l = Math.hypot(kx, kz) || 1, on = (x * kx + z * kz) / l;
-    return Math.hypot(x, z) < 0.8 || (w.phase === 'hide' && on > 0 && on < l - 0.3 && Math.abs(x * kz - z * kx) / l < 0.8);
+    return Math.hypot(x, z) < 0.8 || (w.phase === 'hide' && on > 0 && on < l + 0.5 && Math.abs(x * kz - z * kx) / l < 0.8);
   }
   // view: { k: who looks, yaw, pitch, near: the paint view, zoom: how close in it, fly: where a watching hider's eye is }, or null for the menu's turning map.
   G3D.draw = (w, view, clock) => {

@@ -58,6 +58,13 @@
       "note": "Maalatessa voi zoomata nipistämällä, ja piilosta voi lähteä lentelemään katsojana.",
       "request": "Lisätään kameleonttipeliin silleen, että maalaustilassa pystyy pinch zoomaamaan. Ja sitten toinen juttu on semmonen, että kun oot maalannu ihteisiä ja oot piilossaan, niin pystyt menee niinku spektaattoriksi lentelemään ympäriinsä.",
       "issue": "eerovil/ai-pelit#1033"
+    },
+    {
+      "n": 9,
+      "date": "2026-12-26",
+      "note": "Loppuruutu kertoo, miksi hävisit, eikä etsijä enää peitä omaa hahmoasi alussa.",
+      "request": "Korjataan kaksi selvää vikaa: 1. Loppuruutu kertoo löydetylle piiloutujalle \"Hävisit – Aika loppui – joku jäi piiloon\". Pelaajan pitää ymmärtää, miksi juuri hän hävisi. 2. Kierroksen alussa iso etsijä voi peittää pelaajan oman hahmon.",
+      "issue": "eerovil/ai-pelit#1040"
     }
   ]
 }

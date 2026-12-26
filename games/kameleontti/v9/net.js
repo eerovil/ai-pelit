@@ -1,5 +1,5 @@
 'use strict';
-// Kameleontti v8 (#713, #971, #1033): the round with friends, 2-8 phones in one room (design on #713).
+// Kameleontti v9 (#713, #971, #1033, #1040): the round with friends, 2-8 phones in one room (design on #713).
 //
 // The host's phone runs the round: the clock, the roles, the computer's players and every shot. Each
 // phone moves its own player and sends its spot, pose and thing 15 times a second; the host sends the
@@ -238,7 +238,7 @@ function netEnd(m) {
 }
 function backRoom() {
   if (!net || !net.res) return;
-  const r = result, t = r.side === 'etsii' ? 'Etsijät löysivät kaikki' : 'Piiloutujat voittivat';
+  const r = result, words = endWords(r.rows.find(o => o.id === RM.me), r.side, r.rows), t = (words.why ? words.why.replace('!', '') + ' · ' : '') + words.round;
   RM.note('🏆 ' + r.rows.filter(o => o.w).map(o => o.id === RM.me ? 'Sinä' : o.n).join(', '));
   toSolo(); RM.backToRoom((r.won ? 'Voitit! ' : '') + t, r.won ? 'win' : 'lose');
 }
