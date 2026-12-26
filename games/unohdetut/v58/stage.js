@@ -1,0 +1,150 @@
+'use strict';
+// Where the people of a talk stand in this phone's own picture, and where the
+// view looks during a talk, the opening line and the closing text. Looks only:
+// no true place, no rule and nothing sent ever reads this.
+const Stage=(()=>{
+  const GAP=1.4, SLOPES=[36,47,59].map(a=>a*Math.PI/180), HOLD=.6;
+  const ease=x=>x*x*(3-2*x);
+  // Tall as drawn, at the top. What is not here and blocks the way counts as a wall.
+  const TALL={'~':0,o:1.5,n:.9,f:1.2,H:4.5,'#':4,b:4,F:.8};
+  let cast=null, k=0, opening='', hold=0, pair=null, box=null, touch=null, patience=0;
+
+  // Anything uncertain puts the hero back where the world has them.
+  const calm=h=>!hidePlace(h) && !game.down && h.hp>0 && !document.hidden && $('network').hidden &&
+    WorldLink.age()<1 && !foeClose();
+  const letter=(g,x,z)=>{
+    const u=Math.floor(x/CELL),v=Math.floor(z/CELL);
+    return solidCell(g,u,v)?g.area==='maa'?Land.tile(u,v):letterAt(g.area,u,v):null;
+  };
+  const free=(g,x,z)=>[[-.45,-.3],[.45,-.3],[-.45,.3],[.45,.3]].every(([a,b])=>letter(g,x+a,z+b)===null);
+  // From the knees and the head towards the view: walls hide, crowns only fade.
+  function hidden(g,x,z,slope) {
+    let worst=0;
+    for(const y of [.5,1.9]) for(let s=.6;y+s*Math.tan(slope)<4.6;s+=.4) {
+      const l=letter(g,x,z+s);
+      if(l!==null && (TALL[l]??3)>y+s*Math.tan(slope)) worst=Math.max(worst,'#b'.includes(l)?2:9);
+    }
+    return worst;
+  }
+  // The anvil stands higher than a belt and seems to grow from the head in front of it.
+  function behind(g,x,z) {
+    if(Land.here(g)!=='kyla') return 0;
+    const [u,v]=g.area==='maa'?Land.origins.kyla:[0,0];
+    const forge=AREAS.kyla.houses.find(o=>o.id==='paja');
+    const a=(forge.x+1.5+u)*CELL+2.45-x, b=z-((forge.z+1.5+v)*CELL+3.32);
+    return Math.abs(a)<.95 && b>-.7 && b<3?6:0;
+  }
+  function arrange(g,h,people,id) {
+    const spot=spotNear(g,h);
+    if(!spot || spot.id!==id) return null;
+    const x=spot.x*CELL,z=spot.z*CELL;
+    const near=(f,a,b)=>Math.hypot(f.x-a,f.z-b);
+    const actor=people.find(f=>f.visible && near(f.position,x,z)<.8);
+    const came=h.x<x?-1:1;
+    // Nobody to stand beside, or no room: the hero stays and only the view moves.
+    let best={cost:actor?20:1e9,x,z,hx:h.x,hz:h.z};
+    best.slope=SLOPES.find(slope=>hidden(g,h.x,h.z,slope)<9 && hidden(g,x,z,slope)<9)??SLOPES[2];
+    if(actor) for(const side of [came,-came]) for(const dx of [0,-.5,.5,-1,1]) for(const dz of [0,.5,1]) {
+      const at={x:x+dx,z:z+dz,hx:x+dx+side*GAP,hz:z+dz+.1};
+      if(![.35,.7,1].every(k=>free(g,h.x+(at.hx-h.x)*k,h.z+(at.hz-h.z)*k)) || (dx || dz) && !free(g,at.x,at.z)) continue;
+      const others=[...people.filter(f=>f.visible && f!==actor).map(f=>f.position),...g.others||[]];
+      const crowd=others.some(f=>near(f,at.hx,at.hz)<.9 || near(f,at.x,at.z)<.9)?4:0;
+      const still=Math.abs(dx)+.6*dz+(side===came?0:.4)+crowd+behind(g,at.x,at.z)+behind(g,at.hx,at.hz);
+      SLOPES.forEach((slope,i)=>{
+        const cost=still+1.5*i+hidden(g,at.x,at.z,slope)+hidden(g,at.hx,at.hz,slope);
+        if(cost<best.cost) best={...at,cost,slope};
+      });
+    }
+    return {...best,id,actor,side:best.hx<best.x?-1:1};
+  }
+
+  // The open part of the picture is what the words leave above them.
+  function open() {
+    const key=[mode,W,H,opening,mode==='talk' && lineAt].join();
+    if(box?.key!==key) {
+      const top=(mode==='card'?$('cardText'):$('speech')).getBoundingClientRect().top;
+      box={key,mid:((LAND?10:SAFE.t+50)+(top>0?top:H*.72))/2};
+    }
+    return 1-2*box.mid/H;
+  }
+  // Puts one point in the middle of the open part, seen from the usual south side.
+  function view(fov,x,y,z,far,slope) {
+    const ray=slope-Math.atan(open()*Math.tan(fov*Math.PI/360));
+    const eye=[x,y+far*Math.sin(ray),z+far*Math.cos(ray)];
+    return {eye,look:[x,0,eye[2]-eye[1]/Math.tan(slope)]};
+  }
+  // The closing text: the smithy at night, Onni's cabin by the shore, Lyyli.
+  const SHOTS=[[5.6,1.6,5.6,LAND=>LAND?14:19,0],[14.6,0,12.5,LAND=>LAND?22:31,1],[5.4,.8,11.4,()=>8.5,0]];
+
+  function speech(dt) {
+    if(mode!=='talk' || $('speech').hidden || !cast) { pair=null; return; }
+    const line=lines[lineAt], speaker=!line || !line[0] || line[1].startsWith('(')?'':line[0];
+    if(pair?.id!==cast.id || pair.line!==lineAt) pair={id:cast.id,line:lineAt,speaker,beat:0};
+    pair.beat+=dt;
+  }
+  function begin() { opening='waiting'; patience=3; hold=0; cast=null; k=0; }
+  function leave() {
+    if(opening==='shown') { $('talk').hidden=true; $('talk').classList.remove('opening'); }
+    opening=''; touch=null;
+  }
+  // A new hero first reads what happened. Walking leaves it at once, a tap goes on.
+  function introduce(g,h,people,dt) {
+    if(opening==='waiting') {
+      if(!WorldLink.ready || mode==='play' && !stick && !calm(h) && (patience-=dt)>0) return;
+      if(mode!=='play' || !calm(h) || g.chapter!==1 || g.q || stick) return leave();
+      cast=arrange(g,h,people,'lyyli');
+      if(!cast) return leave();
+      opening='shown'; k=1;
+      $('who').textContent=AREAS.kyla.name; $('words').textContent=INTRO[0];
+      $('routes').hidden=true; $('speech').hidden=false;
+      $('talk').classList.add('opening'); $('talk').hidden=false;
+    }
+    Arrival.known();
+    if(mode!=='play' || !calm(h) || stick && Math.hypot(stick.x-stick.x0,stick.y-stick.y0)>.18*STICK) leave();
+  }
+  // A touch on the picture while the buttons rest: true keeps it from the hidden ones.
+  function press(e) {
+    hold=0;
+    if(opening==='shown') touch={id:e.pointerId,x:e.clientX,y:e.clientY};
+    return !!opening;
+  }
+  // A tap goes on. A drag, or a touch that something cut off, does not.
+  function release(e) {
+    const from=touch?.id===e.pointerId && touch;
+    if(from) touch=null;
+    return !!from && e.type==='pointerup' && Math.hypot(e.clientX-from.x,e.clientY-from.y)<12;
+  }
+  function tapped() {
+    if(opening!=='shown') return;
+    leave(); Satchel.introduced(); startTalk('lyyli');
+  }
+
+  function frame(g,h,dt,people,fov) {
+    if(opening) introduce(g,h,people,dt);
+    const safe=calm(h), shot=IlpoScene.shot;
+    if(!safe) { cast=pair=null; k=hold=0; }
+    if(stick || held!==null) hold=0;
+    hold=mode==='play'?Math.max(0,hold-dt):0;
+    if(safe && mode==='talk' && cast?.id!==talkTo) { cast=arrange(g,h,people,talkTo); k=0; }
+    speech(dt);
+    const wanted=!!cast && (mode==='talk' || opening==='shown' || hold>0 || shot>=0);
+    k=clamp(k+(wanted?dt/.4:-dt/.3),0,1);
+    if(!k && !wanted) cast=null;
+    if(safe && shot>=0 && SHOTS[shot]) {
+      const [x,y,z,far,i]=SHOTS[shot],[u,v]=g.area==='maa'?Land.origins.kyla:[0,0];
+      return {k:0,part:1,empty:!shot,alone:shot===2,...view(fov,(x+u)*CELL,y,(z+v)*CELL,far(LAND),SLOPES[i])};
+    }
+    if(!cast || !k) return null;
+    const part=ease(k), lift=IlpoScene.inspecting;
+    // Lyyli's first line is about the smithy, so the whole way there is in the picture.
+    const wide=cast.id==='lyyli' && g.chapter===1 && !g.q;
+    const seen=lift?view(fov,h.x,1.75,h.z,LAND?6:7,SLOPES[1]):
+      wide?view(fov,cast.x-.3,0,cast.z-(LAND?8:6.4),LAND?36:28,SLOPES[2]):
+      view(fov,(cast.x+cast.hx)/2,.95,(cast.z+cast.hz)/2,LAND?8:11,cast.slope);
+    return {...cast,...seen,k,part,wide,x:h.x+(cast.hx-h.x)*part,z:h.z+(cast.hz-h.z)*part,ox:cast.x,oz:cast.z};
+  }
+  return {frame,begin,press,release,tapped,finished(){hold=HOLD;},settled(){hold=0;},
+    get pair(){return pair;},get cast(){return cast;},get opening(){return opening;},
+    // While true the play buttons rest. They still answer a touch.
+    get quiet(){return !!opening || hold>0;}};
+})();

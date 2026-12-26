@@ -56,5 +56,7 @@ const Arrival=(()=>{
     edge.addColorStop(0,'rgba(9,14,32,0)'); edge.addColorStop(.55,'rgba(9,14,32,.62)'); edge.addColorStop(1,'rgba(9,14,32,.88)');
     cx.save(); cx.globalAlpha=k; cx.fillStyle=edge; cx.fillRect(0,0,W,H); cx.restore();
   }
-  return {accept,frame,leave,cancel,paint,get pending(){return pending?.region;},get strength(){return strength();}};
+  // The opening already says where this is.
+  function known() { pending=null; }
+  return {accept,known,frame,leave,cancel,paint,get pending(){return pending?.region;},get strength(){return strength();}};
 })();
