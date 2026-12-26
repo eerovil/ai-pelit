@@ -61,10 +61,12 @@ const Stage=(()=>{
 
   // The open part of the picture is what the words leave above them.
   function open() {
-    const key=[mode,W,H,opening,mode==='talk' && lineAt].join();
-    if(box?.key!==key) {
+    const key=[mode,W,H,opening,mode==='talk' && lineAt].join(), size=W+'x'+H;
+    // After the last line the view starts back from where the words had it.
+    const gone=mode==='play' && !opening && box?.size===size;
+    if(!gone && box?.key!==key) {
       const top=(mode==='card'?$('cardText'):$('speech')).getBoundingClientRect().top;
-      box={key,mid:((LAND?10:SAFE.t+50)+(top>0?top:H*.72))/2};
+      box={key,size,mid:((LAND?10:SAFE.t+50)+(top>0?top:H*.72))/2};
     }
     return 1-2*box.mid/H;
   }
@@ -145,8 +147,9 @@ const Stage=(()=>{
       return {k:0,part:1,empty:shot<2,alone:shot===2,...view(fov,(x+u)*CELL,y,(z+v)*CELL,far,SLOPES[0])};
     }
     if(!cast || !k) return null;
-    const part=ease(k), lift=IlpoScene.inspecting;
-    const seen=lift?view(fov,h.x,1.75,h.z,LAND?6:7,SLOPES[1]):
+    // The way back starts from the last line's own view.
+    if(mode==='talk') cast.lift=IlpoScene.inspecting;
+    const part=ease(k), seen=cast.lift?view(fov,h.x,1.75,h.z,LAND?6:7,SLOPES[1]):
       cast.wide?view(fov,cast.x-.3,0,cast.z-(LAND?8:6.4),LAND?36:28,SLOPES[2]):
       view(fov,(cast.x+cast.hx)/2,.95,(cast.z+cast.hz)/2,LAND?8:11,cast.slope);
     return {...cast,...seen,k,part,x:h.x+(cast.hx-h.x)*part,z:h.z+(cast.hz-h.z)*part,ox:cast.x,oz:cast.z};

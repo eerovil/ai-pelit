@@ -7261,6 +7261,35 @@ def test_v58_the_lowered_sword_never_meets_the_head(page, place):
     assert not page.errors
 
 
+@SIZES55
+def test_v58_the_view_leaves_the_sword_without_a_jump(page, width, height):
+    page.set_viewport_size({"width": width, "height": height})
+    start(page)
+    page.evaluate(SETUP55)
+    page.evaluate(STAGE58)
+    got = page.evaluate("""async()=>{
+      const T=await THREE_LIB;
+      resize(); put(5.5*CELL,6.5*CELL,{save:{sword:false},step:Q.MIEKKA}); run(2); startTalk('paja'); run(60);
+      let stage=hero58; while(stage.parent) stage=stage.parent;
+      let name; stage.traverseVisible(o=>{ if(o.material?.map?.image?.height===64 && o.material.map.image.name===IlpoScene.playerName()) name=o; });
+      const found=name.parent, h=game.heroes[0], at=()=>G3D.project(h.x,1,h.z);
+      const tip=()=>{ let out=-99; found.updateWorldMatrix(true,true); const v=new T.Vector3();
+        found.traverseVisible(o=>{ const q=o.geometry?.attributes.position; for(let i=0;q && i<q.count;i++) {
+          v.fromBufferAttribute(q,i).applyMatrix4(o.matrixWorld); const p=G3D.project(v.x,v.y,v.z); out=Math.max(out,-p[0],p[0]-W,-p[1],p[1]-H); } });
+        return out; };
+      WorldLink.finish=()=>{}; WorldLink.age=()=>0;
+      while(mode==='talk') { lineT=-1e4; $('talk').dispatchEvent(new PointerEvent('pointerup')); }
+      let was=at(), out=-99; const steps=[];
+      for(let i=0;i<27;i++) { if(i===3) Stage.settled(); run(1,1/60); const now=at(); steps.push(Math.round(Math.hypot(now[0]-was[0],now[1]-was[1]))); was=now;
+        if(found.visible) out=Math.max(out,Math.ceil(tip())); }
+      return {steps,out};
+    }""")
+    # Eased from the start: no picture moves far, the first ones hardly at all.
+    assert max(got["steps"][:4]) <= 8 and max(got["steps"]) <= 60 and sum(got["steps"]) > 5, got
+    assert got["out"] <= 0, got
+    assert not page.errors
+
+
 def test_v58_walking_leaves_the_opening_at_once(site, context):
     p = first_steps(site, context, {"width": 360, "height": 640})
     p.evaluate("()=>{ for(let i=0;i<300 && Stage.opening!=='shown';i++) step(); step(5); }")
