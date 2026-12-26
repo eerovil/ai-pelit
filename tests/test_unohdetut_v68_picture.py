@@ -211,7 +211,8 @@ def test_p7_ten_minutes_of_play_leave_the_picture_alone(phone):
       // A hero the elk fells wakes by a fire, and goes back.
       const back=()=>{ if(!player.g.down && Math.hypot(player.h.x-mid(8),player.h.z-mid(-65))>12) stand(mid(8),mid(-65)); };
       calm(); play('elk',150,back);
-      stand(mid(wx),mid(wz)+1.5); play('trip',30,calm);
+      // The world may take its next step only a picture later (16 ms), and till then it shows the old place.
+      stand(mid(wx),mid(wz)+1.5); play('elk',.2,calm); play('trip',30,calm);
       // The trip as online.js plays it: leave, wait for the world, arrive, and the village opens.
       let waiting=true; WorldLink.age=()=>0; Object.defineProperty(WorldLink,'waiting',{configurable:true,get:()=>waiting});
       const h=()=>game.heroes[0], unsafe=()=>h().path.danger || Satchel.danger(h()) || warningActive();
