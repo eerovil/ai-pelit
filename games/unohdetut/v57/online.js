@@ -371,6 +371,8 @@ const WorldLink = (() => {
     if(warningActive()) msgT=0;
     impacts.clear();
     falls.clear();
+    // A restarted world counts its enemies from one again.
+    nums=nums.filter(n=>!dead.has(n.life)); dead.clear();
     G3D.ends.forget();
     G3D.resetCombat?.();
   }

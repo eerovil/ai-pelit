@@ -420,7 +420,9 @@ const Satchel=(()=>{
   let calm=2,remainingTask=0,quiet=false,boss;
   // A task is said once. A fight may cut it short once and it finishes after, and
   // three minutes of play without a step forward bring it back.
+  // A story's live text says what to do right now: it opens at every change, as often as needed.
   const AGAIN=180, told=new Set();
+  let lastText;
   let reading=false,cut=false,still=0;
   function suspend() {
     FightView.reset();
@@ -449,7 +451,9 @@ const Satchel=(()=>{
     if(!task) return;
     const step=[game.seek,game.seek===undefined?[game.chapter,game.q]:b.jobs?.[game.seek]??b.quests[game.seek]].join(':');
     if(goal!==step) { goal=step; told.clear(); }
-    if(!told.has(task)) { told.add(task); still=0; cut=false; remainingTask=4; }
+    const text=task.replace(/^⚭ /,''), now=game.seek===undefined && Chapters.get(game.chapter||1).live?.(game) && text!==lastText;
+    lastText=text;
+    if(now || !told.has(text)) { told.add(text); still=0; cut=false; remainingTask=4; }
     else if(mode==='play' && (still+=dt)>=AGAIN) { still=0; cut=false; remainingTask=4; }
     if(reading && !quiet && remainingTask) { if(cut) remainingTask=0; cut=true; }
     reading=visibleTask() && !game.call && remainingTask>0;

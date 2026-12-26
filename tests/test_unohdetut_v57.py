@@ -6761,6 +6761,45 @@ def test_v57_gold_is_for_levels_only(page, width, height):
 
 
 @pytest.mark.parametrize("width,height", SIZES57)
+@pytest.mark.parametrize("kind", ["halla", "kanto"])
+def test_v57_a_death_that_gives_a_level_is_gold_only_at_the_hero(page, kind, width, height):
+    fight54(page, width, height)
+    page.evaluate(FROST57)
+    got = page.evaluate("""kind=>{
+      fresh(30,30); const h=game.heroes[0];
+      game.foes=[foe57(kind,3,0)]; view(5);
+      const f=game.foes[0]; game.foes=[];
+      game.fx=[['fell',f.x,f.z,kind,44],['level',h.x,h.z,2]]; happened();
+      const rings=[]; let broken=0;
+      for(let i=0;i<20;i++) { view(); rings.push(...G3D.motion().rings); broken=Math.max(broken,G3D.motion().broken); }
+      return {rings,broken,hero:[h.x,h.z]};
+    }""", kind)
+    gold = [r for r in got["rings"] if int(r[2][:2], 16) > 200 and int(r[2][4:], 16) < 150]
+    assert got["broken"] == 1 and gold, got
+    assert all(math.hypot(x - got["hero"][0], z - got["hero"][1]) < .1 for x, z, _ in gold), got
+
+
+def test_v57_numbers_show_on_a_new_enemy_after_the_world_restarts(page):
+    """The world counts its enemies from one again, so a living one can carry a dead one's number."""
+    fight54(page)
+    got = page.evaluate("""()=>{
+      const s=structuredClone(sim.snapshot(player)), h=s.hero, fillText=cx.fillText;
+      const send=(fx,foes)=>{s.t+=.05;WorldLink.receive(structuredClone({...s,fx,foes,shots:[],age:undefined}));msgT=0;happened()};
+      const foe=()=>Object.assign(newFoe('kanto',h.x+2,h.z-3,1),{life:'f3',awake:true,st:'rest',t:1,t0:1});
+      const look=word=>{let a=0;cx.fillText=function(t,...r){if(t===word)a=Math.max(a,cx.globalAlpha);return fillText.call(this,t,...r)};
+        try{hud(1/60,true)}finally{cx.fillText=fillText} return a};
+      nums=[]; send([],[foe()]); view(5);
+      send([['hit',h.x+2,h.z-3,61,0,{id:1,life:'f3'}],['fell',h.x+2,h.z-3,'kanto','f3']],[]);
+      for(const n of nums) n.t=5; view(80); const before=look('61');
+      s.generation=(s.generation??0)+1; send([],[foe()]); view(5); const old=look('61');
+      send([['hit',h.x+2,h.z-3,62,0,{id:1,life:'f3'}]],[foe()]);
+      for(const n of nums) n.t=.6; view(2);
+      return {before,old,alive:look('62')};
+    }""")
+    assert got["before"] == got["old"] == 0 and got["alive"] > .5, got
+
+
+@pytest.mark.parametrize("width,height", SIZES57)
 def test_v57_numbers_leave_with_the_dead(page, width, height):
     fight54(page, width, height)
     page.evaluate(FROST57)
@@ -6931,3 +6970,52 @@ def test_v57_a_task_note_lasts_four_seconds_and_stays_said(page, width, height):
     assert 3.8 <= got["first"] <= 4.2, got
     assert got["reconnected"] == 0 and got["closed"] == 0, got
     assert got["mode"] == "bag" and got["goal"] in got["journal"], got
+
+
+NOTE57 = """()=>{
+  window.wide57=()=>{const el=document.getElementById('tasks');return !el.hidden && !el.classList.contains('slim')};
+  window.calm57=()=>{game.heroes[0].path.danger=false;game.foes=[];msgT=0;Satchel.refresh(.05,true);return wide57()};
+}"""
+
+
+@pytest.mark.parametrize("width,height", SIZES57)
+def test_v57_a_timed_instruction_stays_up_on_the_lake(page, width, height):
+    fight54(page, width, height)
+    page.evaluate(NOTE57)
+    got = page.evaluate("""async()=>{
+      await Promise.all([9,10,11].map(Chapters.load));
+      const lake=Chapters.get(11), h=game.heroes[0], words=new Set();
+      Satchel.intro(); game.area='maa';
+      Object.assign(game,{chapter:11,q:lake.steps.findIndex(s=>s.action),lakeTime:0});
+      const run=s=>{let shut=0;for(let i=0;i<s*20;i++){game.lakeTime+=.05;if(!calm57())shut+=.05;words.add(document.querySelector('#tasks span').textContent)}return shut};
+      Object.assign(h,lake.course(0).b); run(3); const there=Land.here(game), on=run(40), said=[...words];
+      // Away from the lake it is an ordinary task: said once, without the clock.
+      words.clear(); Object.assign(h,Land.entry(10)); run(1); const away=Land.here(game), off=run(40);
+      return {there,on,said,away,off,quiet:[...words]};
+    }""")
+    assert got["there"] == "11:selka" and got["on"] == 0, got
+    assert any("nyt!" in w for w in got["said"]) and any("5 s" in w for w in got["said"]), got
+    assert got["away"] != got["there"] and got["off"] >= 35 and len(got["quiet"]) == 1, got
+
+
+def test_v57_what_to_do_now_is_said_every_time(page):
+    """A door, a stone or a chase asks for the same things again. A plain task does not come back."""
+    fight54(page)
+    page.evaluate(NOTE57)
+    got = page.evaluate("""async()=>{
+      await Promise.all([4,5,6,7,8,9,10,11,12,13].map(Chapters.load));
+      const h=game.heroes[0], out={};
+      const opens=(a,b)=>{const row=[];for(const set of [a,b,a,b]){set();let n=0;for(let i=0;i<120;i++)n+=calm57();row.push(Math.round(n/20))}return row};
+      Satchel.intro(); game.area='maa';
+      const at=(chapter,q,place,more={})=>{Object.assign(game,{chapter,q,...more});Object.assign(h,place)};
+      const doors=Chapters.get(7); at(7,1,Land.entry(7),{field:0}); Object.assign(h,doors.scene(game).points[0]);
+      out.door=opens(()=>{delete h.cut},()=>{h.cut=1}); delete h.cut;
+      const forest=Chapters.get(13), step=forest.steps.findIndex(s=>!s.lines && !s.fork && !s.gate);
+      at(13,step,forest.steps[step].points[0]);
+      out.forest=opens(()=>{h.forest={i:0}},()=>{h.forest={i:0,phase:'open'}}); delete h.forest;
+      const tale=forest.steps.findIndex(s=>s.lines); at(13,tale,Land.entry(13));
+      let n=0; for(let i=0;i<160;i++) n+=calm57(); for(let i=0;i<160;i++) n+=calm57(); out.plain=n/20;
+      return out;
+    }""")
+    assert got["door"][1:] == [4, 4, 4] and got["forest"][1:] == [4, 4, 4], got
+    assert 3.8 <= got["plain"] <= 4.2, got

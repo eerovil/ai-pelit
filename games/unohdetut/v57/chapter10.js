@@ -93,6 +93,11 @@ Chapters.add(10,()=>{
   const goals=steps.map(s=>s.label).concat('Kipinä järvellä · pohjoiseen');
   const point=s=>Land.point({area:s.area,x:s.x*CELL,z:s.z*CELL});
   const bright=s=>s.action==='lamp' || s.action==='reveal';
+  function cue(g) {
+    const s=steps[g.q];
+    if(s && bright(s) && g.heroes[0].flame<55 && Saga.near(g,s)) return 'Pysähdy · anna liekin kasvaa';
+    if(g.q===bossStep && Land.here(g)===hall && !g.foes.some(f=>f.kind==='nielu')) return 'Nielu palaa · odota ovella';
+  }
   function advance(g,s) {
     if(!s?.active(g)) return false;
     if(s.label==='Siviä' || s.label==='Unto') {
@@ -138,13 +143,11 @@ Chapters.add(10,()=>{
       if(g.q===bossStep) return g.foes.find(f=>f.kind==='nielu')||{x:mid(51),z:mid(-458)};
       return s && point(s);
     },
+    live:g=>!!cue(g),
     caption(g) {
       if(Land.here(g)==='9:piha' && g.thread!==undefined && Chapters.get(9)?.next(g,g.thread))
         return Chapters.get(9).caption(g);
-      const s=steps[g.q],h=g.heroes[0];
-      if(s && bright(s) && h.flame<55 && Saga.near(g,s)) return 'Pysähdy · anna liekin kasvaa';
-      if(g.q===bossStep && Land.here(g)===hall && !g.foes.some(f=>f.kind==='nielu')) return 'Nielu palaa · odota ovella';
-      return goals[g.q];
+      return cue(g)??goals[g.q];
     },
     talk(id){return spots.find(s=>s.id===id).lines.map(t=>['',t]);},
     answer:(id,finish)=>id===finish,

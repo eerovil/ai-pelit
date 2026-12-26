@@ -159,6 +159,7 @@ Chapters.add(12,()=>{
   }
   return {areas:{aamu:{name:'Aamun laakso',theme:'dawn',map}},goals,spots,steps,errands,last,endings,
     enemies:{},letters:{W:'susi'},target,point,play,finish,strikeTarget,contact,
+    live:g=>steps[g.q]?.action==='spin',
     caption(g) {
       if(Land.here(g)==='9:piha' && g.thread!==undefined && Chapters.get(9)?.next(g,g.thread))
         return Chapters.get(9).caption(g);

@@ -133,10 +133,11 @@ Chapters.add(13,()=>{
     return t;
   }
   const cue={s:'Hiivi',r:'Juokse',d:'Väistä',h:'Lyö',pass:'Hiivi tai herätä lintu',e:'Juokse kehään'};
+  const live=g=>!!scene(g) && !scene(g).lines && Land.here(g)===area;
   function caption(g) {
     const s=scene(g),v=state(g);
     if(!s) return 'Odotus · Tehtävät tai vanhat tulet';
-    if(s.lines || Land.here(g)!==area) return s.label;
+    if(!live(g)) return s.label;
     if(s.fork) return 'Sininen · hiivi / punainen · väistä';
     if(s.gate && !v.entered && distance(g.heroes[0],s.gate)<3.5) return 'Ota muutama askel taaksepäin';
     if(s.gate) return v.open?'Korva kääntyi · juokse!':v.alert?'Kuuli! Hiivi tai lyö linnun luona':cue.pass;
@@ -251,7 +252,7 @@ Chapters.add(13,()=>{
   }
   return {areas:{lehto:{name:'Tapion metsä',theme:'lehto',map}},spots,steps,errands,last,stump,end,
     goals:steps.map(s=>s.label).concat('Mesikämmen odottaa'),letters:{W:'susi'},enemies:{},
-    scene,next,target,caption,resolve,contact,strikeTarget,point,
+    scene,next,target,caption,live,resolve,contact,strikeTarget,point,
     talk(id,g) {
       const lines=spots.find(s=>s.id===id).lines.slice();
       if(id==='puu0') lines.unshift(g.sun===2?'Verkko pitää laulun takanaan. Puolivalossa puut näyttävät kasvavan alaspäin.':
