@@ -600,6 +600,8 @@ window.THREE_LIB.then(T => {
   function chimneys(g,t) {
     smoke.count=0;
     if(g.area==='kyla' || g.area==='maa') for(const home of AREAS.kyla.houses) {
+      // In the night picture the nearest smoke would drift across the smithy's door.
+      if(home.id==='koti' && IlpoScene.shot===0) continue;
       if((home.id==='paja' || home.id==='koti') && villageStep(g)<Q.ILPO || home.id==='onni' && villageStep(g)>=Q.LOPPU) continue;
       const c=chunks.get(g.area==='maa'?Land.block(home.x,home.z):g.area);
       if(!c?.panes[home.id] || c.block?.missing) continue;
@@ -766,6 +768,16 @@ window.THREE_LIB.then(T => {
     found.quaternion.slerp(new T.Quaternion().setFromAxisAngle(Z.set(0,0,1),Math.PI/2),up).slerp(R,down);
     found.scale.setScalar(1-.3*Math.min(1,1.6*up));
     found.position.copy(grip).sub(Z.set(-.38*found.scale.x,0,0).applyQuaternion(found.quaternion));
+    // One hand lets go as the sword passes over, and the other follows it down.
+    const j=hero.userData.joints;
+    for(const [arm,elbow,hold,held] of [[j.armL,j.elbL,1-up,-.62],[j.armR,j.elbR,1-down,.62]]) {
+      arm.parent.updateWorldMatrix(true,false);
+      Z.copy(grip); arm.parent.worldToLocal(Z).sub(arm.position).normalize();
+      R.setFromUnitVectors(P.set(0,-1,0),Z);
+      R.slerp(new T.Quaternion().setFromEuler(new T.Euler(-2.9,0,held)),1-up);
+      arm.quaternion.slerp(R,hold);
+      elbow.quaternion.slerp(R.identity(),hold);
+    }
   }
   // Bake one shared mesh per draw step, including the arrow and string.
   // Five archers still cost five weapon draws on the phone.

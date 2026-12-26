@@ -7253,11 +7253,14 @@ def test_v58_the_lowered_sword_never_meets_the_head(page, place):
       };
       WorldLink.finish=()=>{}; look(); const held=near; near=9;
       while(mode==='talk') { lineT=-1e4; $('talk').dispatchEvent(new PointerEvent('pointerup')); }
-      const back=[];
-      for(let i=0;i<40 && IlpoScene.handing;i++) { run(1,1/60); if(!found.visible) break; steps++; near=9; look(); back.push(+near.toFixed(2)); }
-      return {held,steps,near:Math.min(...back),back};
+      const back=[], reach=[], hand=hero58.userData.joints.elbR;
+      for(let i=0;i<40 && IlpoScene.handing;i++) { run(1,1/60); if(!found.visible) break; steps++; near=9; look(); back.push(+near.toFixed(2));
+        const u=IlpoScene.lift; if(u>.4 && u<.8) reach.push(+hand.getWorldPosition(new T.Vector3()).distanceTo(found.localToWorld(new T.Vector3(-.38,0,0))).toFixed(2)); }
+      return {held,steps,near:Math.min(...back),back,reach};
     }""", place)
     assert got["steps"] >= 12 and got["near"] > .02, got
+    # The hand that will carry it follows the grip down.
+    assert len(got["reach"]) > 5 and max(got["reach"]) < .55, got["reach"]
     assert not page.errors
 
 
@@ -7400,8 +7403,11 @@ def test_v58_night_morning_and_who_is_seen(site, context):
       const read=()=>{ lineT=-1000; for(const t of ['pointerdown','pointerup']) $('card').dispatchEvent(new PointerEvent(t)); run(12); };
       if(lines!==THE_END || lineAt) throw Error('no closing text');
       if(!house('paja') || IlpoScene.dusk<1 || hero58.visible) throw Error('night');
+      const smoking=G3D.motion().chimneys;
       const here=()=>{ const p=G3D.project(hero58.position.x,.8,hero58.position.z); return hero58.visible && !!p && p[0]>-20 && p[0]<W+20 && p[1]>-20 && p[1]<H+20; };
       read(); if(!house('onni') || IlpoScene.dusk>0 || here()) throw Error('morning '+IlpoScene.dusk);
+      // The nearest smoke stays out of the way of the smithy's door.
+      if(G3D.motion().chimneys!==smoking+1) throw Error('smoke '+smoking);
       const shore=G3D.project(16.5*CELL,0,14.5*CELL); if(!(shore[1]<H && shore[0]<W)) throw Error('shore '+shore);
       read(); const l=SPOTS[0],p=G3D.project(l.x*CELL,.8,l.z*CELL); if(!(p[0]>40 && p[0]<W-40 && p[1]>40 && p[1]<$('cardText').getBoundingClientRect().top)) throw Error('lyyli '+p);
       // Danger shows the hero at once, and the text goes on from the same line.
