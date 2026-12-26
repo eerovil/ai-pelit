@@ -1,5 +1,5 @@
 'use strict';
-// Kameleontti v9 (#713, #971, #1033, #1040): the computer's players. They walk, hide, paint, look and shoot through the same
+// Kameleontti v10 (#713, #971, #1033, #1040, #1047): the computer's players. They walk, hide, paint, look and shoot through the same
 // rules as people. A seeker does not know where anyone is: it grows suspicious of what it can see, faster
 // the worse the hider's colours match, the closer it is and the more it moves.
 const AI = { see: 2.8, prop: 0.65, move: 0.9, wrong: 26, keen: { koulu: [1.5, 1.2], kauppa: [1.6, 1], maatila: [1.5, 1], rotko: [1.5, 0.7], linna: [2, 0.75], satama: [2, 0.75] } };   // tuned with tests/test_kameleontti_v2.py's rounds
@@ -125,13 +125,13 @@ function aiSeek(w, k, m, dt) {
     m.think = 0.5;
     let top = 0; m.target = null;
     for (const h of hiders(w)) {
-      const dist = Math.hypot(h.x - k.x, h.z - k.z), off = Math.abs(wrap(Math.atan2(-(h.x - k.x), -(h.z - k.z)) - k.look));
+      const dist = inView(k, h);
       let s = m.sus[h.id] || 0;
-      if (off < 0.75 && dist < 11) {
+      if (dist) {
         let odd, vis, aim;
-        if (h.prop) { const K = KINDS[h.prop], mid = [h.x, h.y + K.h * 0.6, h.z], v = mid.map((c, i) => c - e[i]), l = Math.hypot(...v); vis = rayHouse(w.solids, e, v.map(c => c / l), l - 0.4) ? 0 : 1; aim = propAim(h); odd = (dist < 4 ? AI.prop : AI.prop * 0.3) * keen[1]; }
+        if (h.prop) { vis = thingSeen(w, h, e) ? 1 : 0; aim = propAim(h); odd = (dist < 4 ? AI.prop : AI.prop * 0.3) * keen[1]; }
         else { const b = blendFrom(w, h, e, 40); vis = b.vis; aim = b.at; odd = AI.see * keen[0] * Math.pow(1 - b.blend, 1.5); }
-        if (vis > 0.12) { s += (odd * Math.min(1, vis * 1.5) * clamp(3 / (dist + 0.5), 0.25, 1.6) + (h.moving > 0.3 ? AI.move : 0)) * 0.5 * (0.6 + r() * 0.8); m.sus[h.id] = s; if (s > top) { top = s; if (s >= 1) m.target = { id: h.id, aim }; } }
+        if (vis > WATCH.vis) { s += (odd * Math.min(1, vis * 1.5) * nearness(dist) + (h.moving > 0.3 ? AI.move : 0)) * 0.5 * (0.6 + r() * 0.8); m.sus[h.id] = s; if (s > top) { top = s; if (s >= 1) m.target = { id: h.id, aim }; } }
       } else m.sus[h.id] = Math.max(0, s - 0.02);
     }
   }

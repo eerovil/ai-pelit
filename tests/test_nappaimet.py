@@ -58,6 +58,7 @@ CASES = {
         ("KeyE", "[...fingers.values()].includes('item')", "fingers.size === 0")]),
     "kameleontti": ([click("#m-maalaus"), click("#r-piilo"), GO], "mode === 'play' && world.phase === 'hide'", [
         RIGHT, UP, ("Space", "held === 'hyppy'", "held !== 'hyppy'"), ("KeyR", "(window.pose0 ??= 0, me.pose !== 0)", None),
+        ("KeyT", "me.pose === 0", None),
         ("KeyE", "painting", None), ("Enter", "!painting", None),
         ("KeyQ", "!!fly", None, "me.ready = true"), ("KeyR", "held === 'alas'", "held !== 'alas'"), ("KeyQ", "!fly", None)]),
     "kirjasto": ([click("#aloita")], "mode === 'play' && !busy()", [RIGHT, UP,

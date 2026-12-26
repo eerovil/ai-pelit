@@ -510,3 +510,31 @@ def test_a_flying_guests_body_stays_put_on_every_phone(phones):
     host.evaluate(f"{rec(guest)}.drive = true; {his(guest)}.own++; {rec(guest)}.ep++")
     guest.wait_for_function("net.cpuMine && !fly")
     assert host.errors == guest.errors == []
+
+
+def test_every_phone_has_the_same_points_also_when_the_round_moves(phones):
+    """The host counts (#1047): a guest it looks at sees its own points run, they go on from another phone, and the end is one."""
+    phones.relay.lead = True
+    pages = host, g1, g2 = room(phones, 3)
+    hunt(pages)
+    g2.evaluate("() => { me.x = START[0]; me.z = START[1] - 1.6; me.pose = 0; }")
+    host.wait_for_function(f"Math.hypot({his(g2)}.x - START[0], {his(g2)}.z - START[1] + 1.6) < 0.1")
+    host.evaluate("() => { me.x = START[0]; me.z = START[1]; view.yaw = 0; view.pitch = -0.3; }")
+    g2.wait_for_function("me.watch > 0 && me.pts > 25", timeout=10000)
+    host.evaluate("() => { view.yaw = Math.PI; }")
+    g2.wait_for_function("me.watch === 0")
+    had = host.evaluate(f"{his(g2)}.pts")
+    for p in (g1, g2):
+        p.wait_for_function(f"Math.abs({his(g2)}.pts - {had}) < 0.01")
+    for p in (g1, g2):
+        p.evaluate(QUIET)
+    host.evaluate("AiPelitRooms.leave()")
+    g1.wait_for_function("AiPelitRooms.isHost && !AiPelitRooms.paused")
+    assert g1.evaluate(f"{his(g2)}.pts") >= had - 0.01
+    g1.evaluate("() => { for (const h of hiders(world)) found(world, h); }")
+    for p in (g1, g2):
+        p.wait_for_function("mode === 'end'", timeout=10000)
+    rows = g1.evaluate("result.rows")
+    assert rows == g2.evaluate("result.rows")
+    assert next(r["p"] for r in rows if r["id"] == g2.evaluate("AiPelitRooms.me")) >= round(had) - 1
+    assert g1.errors == g2.errors == []

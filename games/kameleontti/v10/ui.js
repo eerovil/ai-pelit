@@ -1,5 +1,5 @@
 'use strict';
-// Kameleontti v9 (#713, #971, #1033, #1040): the fingers, the paint view, the menus, the saves, the sounds, the 2D layer
+// Kameleontti v10 (#713, #971, #1033, #1040, #1047): the fingers, the paint view, the menus, the saves, the sounds, the 2D layer
 // over the 3D picture and the main loop. Alone the phone runs the whole round; with friends net.js does.
 const c = document.getElementById('c'), cx = c.getContext('2d'), $ = id => document.getElementById(id);
 let W = 360, H = 640, DPR = 1, SAFE_T = 0, SAFE_B = 0, SAFE_L = 0, SAFE_R = 0, LAND = false, wasLand = null;
@@ -50,8 +50,8 @@ const sfx = (name, vol, rate) => { if (S) S.play(name, { vol, rate: rate || 1 })
 
 // ---- The round ----
 let mode = 'menu', world = null, me = null, net = null, result = null, acc = 0, endT = 0, seekTurn = new Map();
-let view = { yaw: 0, pitch: -0.25 }, painting = false, shotSeen = 0, phaseSeen = '', roleSeen = '', missT = 0, missN = 0, hitT = 0, feed = [], note = '', noteT = 0;
-function freshRound() { fly = null; acc = 0; endT = 0; result = null; painting = false; shotSeen = 0; phaseSeen = ''; roleSeen = ''; feed = []; noteT = missT = hitT = 0; masked = null; letGo(); hideAll(); if (me) { view.yaw = me.yaw; view.pitch = -0.25; } }
+let view = { yaw: 0, pitch: -0.25 }, painting = false, shotSeen = 0, phaseSeen = '', roleSeen = '', missT = 0, missN = 0, hitT = 0, feed = [], note = '', noteT = 0, ptsSeen = 0;
+function freshRound() { fly = null; acc = 0; endT = 0; result = null; painting = false; shotSeen = 0; phaseSeen = ''; roleSeen = ''; feed = []; noteT = missT = hitT = ptsSeen = 0; masked = null; letGo(); hideAll(); if (me) { view.yaw = me.yaw; view.pitch = -0.25; } }
 function soloRound() {
   const who = addCpus([{ id: 'me', name: 'Sinä', fit: outfitId() }]), seed = (Date.now() % 1e9) >>> 0;
   world = newWorld(seed, pickMode, who, 0, pickRole === 'etsii' ? ['me'] : ['cpu' + seed % (SPOTS - 1)], nextMap());
@@ -89,6 +89,8 @@ function fire() {
   if (net && !AiPelitRooms.isHost) { netShoot(o, d); return; }
   shoot(world, me, o, d);
 }
+// A quiet tick for every tenth point: the closer the seeker that looks at me, the faster they come.
+function pointTicks() { const n = Math.floor((me.pts || 0) / 10); if (n > ptsSeen && hiding() && world.phase === 'hunt') sfx('valinta', 0.12, 1.5); ptsSeen = n; }
 // What happened since the last frame, on any phone: shots, the hunt's start, my own change of side.
 function news() {
   const w = world;
@@ -171,10 +173,10 @@ function buttons() {
     const pw = LAND ? 236 : Math.min(W - SAFE_L - SAFE_R - 16, 420), px = LAND ? W - SAFE_R - pw - 8 : (W - pw) / 2, rh = LAND ? 42 : 44, rows = [
       Array.from({ length: 6 }, (_, i) => ({ id: 'väri' + i, ink: lately[i] })),
       [{ id: 'sivellin', t: '🖌 Sivellin', on: tool === 'sivellin' }, { id: 'täyttö', t: '🪣 Täyttö', on: tool === 'täyttö' }],
-      [0, 1, 2].map(i => ({ id: 'koko' + i, size: i, on: brush === i && tool === 'sivellin' })),
-      [{ id: 'käänny', t: '↻ Käänny' }, { id: 'asento', t: 'Asento' }, { id: 'sulje', t: '✓ Valmis', big: 1 }]];
+      [0, 1, 2].map(i => ({ id: 'koko' + i, size: i, on: brush === i && tool === 'sivellin' })).concat({ id: 'käänny', t: '↻ Käänny', wide: 1.6 }),
+      [{ id: 'asento-', t: '‹ Asento' }, { id: 'asento', t: 'Asento ›' }, { id: 'sulje', t: '✓ Valmis', big: 1 }]];
     let y = B - rows.length * (rh + 5) + (LAND ? 10 : 26);
-    for (const row of rows) { const w = (pw - (row.length - 1) * 6) / row.length; row.forEach((b, i) => out.push(Object.assign(b, { x: px + i * (w + 6), y, w, h: rh }))); y += rh + 5; }
+    for (const row of rows) { const one = (pw - (row.length - 1) * 6) / row.reduce((n, b) => n + (b.wide || 1), 0); let x = px; for (const b of row) { const w = one * (b.wide || 1); out.push(Object.assign(b, { x, y, w, h: rh })); x += w + 6; } y += rh + 5; }
     return out;
   }
   const round = (id, t, x, y, r, col) => out.push({ id, t, cx: x, cy: y, r, col });
@@ -182,7 +184,7 @@ function buttons() {
   if (fly) { round('ylös', 'Ylös', R - 32, B - 112, 32); round('alas', 'Alas', R - 32, B - 32, 32); round('takaisin', 'Takaisin', R - 112, B - 106, 36, '#ff3d8b'); return out; }
   round('hyppy', 'Hyppy', R - 32, B - 32, 32);
   if (mayFly()) round('lennä', 'Lennä', R - 112, B - 108, 32, '#18a058');
-  if (world.mode === 'maalaus') { round('maalaa', 'Maalaa', R - 38, B - 112, 38, '#ff3d8b'); round('asento', 'Asento', R - 108, B - 34, 34); }
+  if (world.mode === 'maalaus') { round('maalaa', 'Maalaa', R - 38, B - 112, 38, '#ff3d8b'); round('asento', 'Asento', R - 108, B - 34, 34); round('asento-', '‹', R - 172, B - 26, 24); }
   else { const n = nearThing(world, me); round('muutu', 'Muutu', R - 38, B - 112, 38, n ? '#ff3d8b' : null); }
   if (world.phase === 'hide') out.push({ id: 'valmis', t: me.ready ? 'Valmis ✓' : 'Olen piilossa', x: W / 2 - 74, y: SAFE_T + 74, w: 148, h: 40, on: me.ready });
   return out;
@@ -194,7 +196,7 @@ function press(id) {
   else if (id === 'takaisin') comeBack();
   else if (id === 'maalaa') { painting = true; setZoom(1, 0.5, 0.5); letGo(); if (me.pose === 0) me.yaw = snapYaw(me.yaw); }
   else if (id === 'sulje') { painting = false; letGo(); }
-  else if (id === 'asento') { if (nextPose(world, me)) sfx('naksu', 0.25); else { sfx('virhe', 0.2); say('Tähän ei mahdu', 1.2); } }
+  else if (id === 'asento' || id === 'asento-') { if (nextPose(world, me, id === 'asento' ? 1 : -1)) sfx('naksu', 0.25); else { sfx('virhe', 0.2); say('Tähän ei mahdu', 1.2); } }
   else if (id === 'käänny') { me.yaw = wrap(me.yaw + Math.PI); sfx('naksu', 0.25, 1.2); }
   else if (id === 'muutu') { const n = nearThing(world, me); if (n && become(world, me)) { window.AiPelitTausta?.effect() || sfx('pop', 0.35); say('Olet nyt ' + KINDS[me.prop].name, 1.6); } else { sfx('virhe', 0.2); say(n ? 'Tähän ei mahdu' : 'Mene esineen viereen', 1.4); } }
   else if (id === 'valmis') { me.ready = !me.ready; sfx('valinta', 0.3); }
@@ -259,7 +261,7 @@ function stickInput() {
 
 // ---- Menus ----
 function hideAll() { $('menu').hidden = $('end').hidden = true; if (window.AiPelitOutfits && AiPelitOutfits.isOpen && AiPelitOutfits.isOpen()) AiPelitOutfits.close(); }
-const MODE_TEXT = { maalaus: 'Maalaa valkoinen hahmosi seinän väriseksi ja pysy piilossa, kunnes aika loppuu!', esine: 'Muutu tavaraksi ja pysy piilossa, kunnes aika loppuu!' };
+const MODE_TEXT = { maalaus: 'Maalaa valkoinen hahmosi seinän väriseksi ja pysy piilossa, kunnes aika loppuu! Saat pisteitä, kun etsijä katsoo sinua päin.', esine: 'Muutu tavaraksi ja pysy piilossa, kunnes aika loppuu! Saat pisteitä, kun etsijä katsoo sinua päin.' };
 function showPicks() {
   for (const m of ['maalaus', 'esine']) $('m-' + m).classList.toggle('on', pickMode === m);
   for (const r of ['piilo', 'etsii']) $('r-' + r).classList.toggle('on', pickRole === r);
@@ -275,7 +277,7 @@ function showEnd() {
   $('again').textContent = r.net ? 'Takaisin huoneeseen' : 'Uusi kierros'; $('toMenu').hidden = r.net;
   const mine = net ? AiPelitRooms.me : 'me', words = endWords(r.rows.find(o => o.id === mine), r.side, r.rows);
   $('endWhy').textContent = words.why; $('endWhy').hidden = !words.why; $('endNote').textContent = words.round;
-  $('endList').innerHTML = r.rows.map(o => `<li${o.id === mine ? ' class="me"' : ''}><span>${o.w ? '🏆 ' : ''}${o.id === mine ? 'Sinä' : esc(o.n)}${o.b ? ' 🤖' : ''}</span><b>${o.s ? '🔎 löysi ' + o.f : o.at < 0 ? 'Ei löytynyt!' : 'Löytyi ' + mmss(o.at) + (o.f ? ' · 🔎 ' + o.f : '')}</b></li>`).join('');
+  $('endList').innerHTML = r.rows.map(o => `<li${o.id === mine ? ' class="me"' : ''}><span>${o.w ? '🏆 ' : ''}${o.id === mine ? 'Sinä' : esc(o.n)}${o.b ? ' 🤖' : ''}</span><b>${o.s ? '🔎 löysi ' + o.f : (o.at < 0 ? 'Ei löytynyt!' : 'Löytyi ' + mmss(o.at) + (o.f ? ' · 🔎 ' + o.f : '')) + ' · 👁 ' + num(o.p) + ' p'}</b></li>`).join('');
   sfx(r.won ? 'voitto' : 'tappio', 0.3);
 }
 const click = (id, f) => $(id).addEventListener('click', () => { sfx('valinta', 0.3); f(); });
@@ -338,6 +340,11 @@ function drawHUD(w, dt) {
   if (!me) return;
   if (noteT > 0) text(note, mid, H * (LAND ? 0.42 : 0.3), Math.min(24, W / note.length * 1.65), '#ffd54a');
   if (hiding()) {
+    if (w.phase === 'hunt') {   // my points, and that somebody looks my way right now
+      const on = me.watch > 0, y = SAFE_T + 57, t = '👁 ' + Math.floor(me.pts || 0) + ' p', x = mid + 82 + 34;
+      pill(x - 34, SAFE_T + 10, 68, 34, on ? '#d81b60' : DARK); text(t, x, SAFE_T + 28, 15);
+      if (on) text('Sinua katsotaan!', x, y, 12, '#ff8fbc');
+    }
     if (w.mode === 'maalaus' && masked !== null && !fly) { const good = masked >= 0.8 ? '#7ee08a' : masked >= 0.55 ? '#ffd54a' : '#ff9d8a'; text('Naamio ' + Math.round(masked * 100) + ' %', LAND ? SAFE_L + 70 : mid, painting || net?.camera ? SAFE_T + 82 : LAND ? H - SAFE_B - 22 : H - SAFE_B - 18, 16, good); }
     if (net?.camera) return;
     if (painting) {
@@ -396,6 +403,7 @@ function frame(now) {
   }
   if (world && (mode === 'play' || mode === 'netplay')) {
     news();
+    if (me) pointTicks();
     if (net?.camera) [view.yaw, view.pitch, painting, me.cool, fly = null, zoom = zoom] = net.camera;
     else if (fly && playing()) flyStep(dt);
     // The camouflage takes many rays: only when something changed, and a few times a second at most.
