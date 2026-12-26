@@ -438,7 +438,7 @@
     // full for a newcomer, so "Palaa kierrokseen" always gets back in (#297).
     if (net.host || !needs || !racing() || watchAs) sendRaw({ t: 'bye' });
     firstMeet = proposal = null; revision = undefined;
-    net.previewPlay = ''; previewRoom = false; confirmed = false; previousPlay = ''; expected = ''; invitation = ''; instance = ''; sharing = ''; clearTimeout(opening);
+    net.previewPlay = ''; previewRoom = false; confirmed = false; previousPlay = ''; expected = ''; invitation = ''; instance = ''; sharing = ''; cutSolo = 0; clearTimeout(opening);
     net.pub = false; codeShown = false;
     if (!localPlay) quick = false;
     net.on = false; net.ws = null; net.connected = false; clearTimeout(net.timer);
@@ -476,7 +476,7 @@
     }
     if (m.t === 'peers') return onPeers(m);
     if (net.host) {
-      if (m.t === '_decision' && sharing && m.round === sharing) { sharing = ''; fire('peers', net.members.slice()); fire('shareFailed'); return; }
+      if (m.t === '_decision' && sharing && m.round === sharing) { sharing = ''; fire('peers', net.members.slice()); if (!cutSolo) fire('shareFailed'); else if (!--cutSolo || !shareNext()) { cutSolo = 0; render(); } return; }
       if (m.t === 'hello') return onHello(m.from, !!m.w);
       if (m.t === '_got') return onGot(m.from, m.n);
       if (m.t && m.t.charAt(0) !== '_') fire('message', m, m.from);
@@ -588,7 +588,9 @@
         (!first && !committed && m.solo !== localPlay))) return leave('Yhteyttä peliin ei saatu.');
     if (expected && m.solo !== expected) return leave('Kierros on vaihtunut.');
     if (invitation && invitation !== m.instance) return leave('Kutsu on vanhentunut.');
-    previewRoom = !!(m.solo || m.first && !net.round);
+    // A phone watching a round of one's own watches until the round together reaches it: in between, its
+    // game would play the watched round itself, and the running games' loop stopped there (#1024).
+    previewRoom = !!(m.solo || m.first && !net.round || previewView);
     if (expected) ssave(admission, null);
     net.previewPlay = m.solo || net.previewPlay;
     instance = m.instance || m.solo || '';
@@ -665,6 +667,7 @@
       firstMeet = m.first;
       localPlay = ''; sharing = ''; atResults = false;
       keepHere();
+      if (cutSolo) { cutSolo = 0; previewRoom = false; fire('lobby'); }
       beginRound(m.first.players, m.first.round);
       activityChanged();
     } else if (firstMeet && net.host && net.round && net.round.id === firstMeet.round) {
@@ -878,6 +881,17 @@
     sendRaw({ t: '_list', on: want, pub: net.pub });
   }
 
+  function shareNext() {
+    if (sharing) return true;
+    var players = confirmed && localPlay && pickPlayers();
+    if (!players) return false;
+    sharing = hex(5);
+    seats = players.map(function (p) {return p.id;});
+    var online = net.members.filter(function (p) { return p.on; });
+    roster = online.length > seats.length ? online.map(function (p) { return p.id; }) : undefined;
+    sendRaw({t:'_share', solo:localPlay, round:sharing, ids:seats, roster:roster});
+    return true;
+  }
   function startRound() {
     if (localPlay) return;
     if (!net.host || !net.connected) return;
@@ -919,8 +933,20 @@
 
   // "Aloita uusi kierros" while somebody watches (#869): this round ends, and the next one starts
   // as soon as the watchers' pages have loaded again, or after 5 s.
-  var soon = 0, backSoon = {};
+  // From a round of one's own that somebody joined (#1024), the first round together starts at once:
+  // the running one ends only when the room has taken it, so a refusal leaves it going.
+  var soon = 0, backSoon = {}, cutSolo = 0;
+  function canRestart() {
+    return !!(net.host && net.on && net.connected && !sharing && !OWN_WORLD.test(GAME) &&
+      (racing() || (localPlay && confirmed)) && pickPlayers());
+  }
   function restart() {
+    if (!canRestart()) return;
+    if (localPlay) {
+      cutSolo = atResults ? 0 : 2; // tries, as somebody may come or go meanwhile
+      shareNext();
+      return render();
+    }
     var back = watchingNow();
     if (!stopRound()) return;
     back.forEach(function (m) { if (canWatch[m.id]) backSoon[m.id] = true; });
@@ -2088,14 +2114,14 @@
         text = !open ? '👀 ' + who.length : '👀 ' + (who.length === 1 ? who[0].name + ' katsoo' : who.length + ' katsoo');
       }
     }
-    var k = cls + text;
+    var fresh = cls === 'host' && canRestart(), k = cls + text + fresh;
     if (k === watchShown) return;
     watchShown = k;
     el.watch.hidden = !text;
     el.watch.className = cls;
     el.watchText.textContent = text;
     if (small) { var s = document.createElement('small'); s.textContent = small; el.watchText.appendChild(s); }
-    el.watchNew.hidden = !!localPlay || cls !== 'host';
+    el.watchNew.hidden = !fresh;
   }
 
   var pauseShown = '';
@@ -2322,6 +2348,10 @@
     // Host: end the round now and take every phone back to the room screen (#392). The chip's
     // menu in back.js offers it while canStop is true.
     stopRound: function () { return stopRound(); },
+    // Host: this round ends and a new one starts with everybody here, also from a round of one's own
+    // that somebody joined (#1024). In the chip's menu while canRestart is true.
+    restart: function () { restart(); },
+    get canRestart() { return canRestart(); },
     get canStop() { return !!(net.host && net.on && net.connected && racing()); },
     // After the game's own end screen: the room screen again, with a result line if given.
     backToRoom: function (text, className) {
@@ -2397,17 +2427,7 @@
       submitWorld();
       return true;
     },
-    shareNext: function () {
-      if (sharing) return true;
-      var players = confirmed && localPlay && pickPlayers();
-      if (!players) return false;
-      sharing = hex(5);
-      seats = players.map(function (p) {return p.id;});
-      var online = net.members.filter(function (p) { return p.on; });
-      roster = online.length > seats.length ? online.map(function (p) { return p.id; }) : undefined;
-      sendRaw({t:'_share', solo:localPlay, round:sharing, ids:seats, roster:roster});
-      return true;
-    },
+    shareNext: function () { cutSolo = 0; return shareNext(); },
     get connected() { return net.connected; },
     // While watching (#869): the followed player's, so the game draws the round as that phone does.
     get me() { return watchAs || net.me; },

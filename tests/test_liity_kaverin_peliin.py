@@ -1,6 +1,7 @@
 """One way into a friend's game (#1024): "Liity kaverin peliin" in a game's menu and on the shelf.
 Hosting is just starting the game; the started game's menu shows its code and makes it public."""
 
+import json
 import shutil
 
 import pytest
@@ -9,14 +10,14 @@ from conftest import ROOT
 from test_kaverit import A, B, now_iso, phones  # noqa: F401  (the fixture)
 
 TIKKA = "games/tikka/v11/"
-pytestmark = pytest.mark.games("tikka", "last-signal")
+pytestmark = pytest.mark.games("tikka", "last-signal", "aitajuoksu")
 
 
 @pytest.fixture
 def world(phones):  # noqa: F811
     """`phones` with real games on the shelf; Aino and Bertta are friends."""
     site = phones.site
-    for game in ("tikka", "last-signal"):
+    for game in ("tikka", "last-signal", "aitajuoksu"):
         shutil.copytree(ROOT / "games" / game, site.games / game)
     site.build()
     phones.api.names.update({A: "Aino", B: "Bertta"})
@@ -184,3 +185,150 @@ def test_a_games_own_status_on_the_friends_button_stays(world):
     page.wait_for_timeout(300)
     assert page.locator("#multi").inner_text() == "▶ Pelaa yhdessä: Kaveri odottaa"
     assert page.evaluate(say, "👥 Pelaa kavereiden kanssa") == ["👥 Liity kaverin peliin", "0.5"]
+
+
+# A friend joins in the middle of a round one started alone: the host starts a new one with both.
+
+BAR = "#aipr-watch button"
+CHIP = "#ai-pelit-uusikierros"
+TOGETHER = "!!AiPelitRooms.round && AiPelitRooms.players.length === 2 && !AiPelitRooms.watching && !AiPelitRooms.watchingSolo"
+
+
+def game_of(page, slug="tikka"):
+    wait(page, lambda: any(f"/games/{slug}/" in f.url for f in page.frames), "no game page")
+    return next(f for f in page.frames if f"/games/{slug}/" in f.url)
+
+
+def joined_midway(world, host, path=TIKKA):
+    """Bertta comes by the code while Aino's own round runs, and watches it."""
+    code = host_panel(host)
+    host.click("#aipr-back")
+    guest = world("Bertta", B, path)
+    guest.evaluate("AiPelitRooms.open()")
+    guest.fill("#aipr-codeIn", code)
+    guest.click("#aipr-joinBtn")
+    host.wait_for_function("AiPelitRooms.members.length === 2")
+    game = game_of(guest, path.split("/")[1])
+    game.wait_for_function("window.AiPelitRooms && AiPelitRooms.watchingSolo")
+    return guest, game
+
+
+def tap_bar(host):
+    host.wait_for_selector(BAR)
+    host.wait_for_timeout(1100)  # a tap in its first second is taken as an accident
+    host.click(BAR)
+
+
+@pytest.mark.parametrize("way", ["bar", "menu"])
+@pytest.mark.parametrize("size", [{"width": 360, "height": 740}, {"width": 740, "height": 360}])
+def test_the_host_starts_a_new_round_with_a_friend_who_came_midway(world, way, size):
+    host = started(world, **size)
+    host.click("#ai-pelit-back")
+    assert host.locator(CHIP).is_hidden() and host.locator(BAR).is_hidden()  # nobody to start it with
+    host.click("#ai-pelit-back")
+    guest, game = joined_midway(world, host)
+    host.wait_for_selector(BAR)
+    assert host.locator(BAR).inner_text() == "Aloita uusi kierros"
+    if way == "bar":
+        tap_bar(host)
+    else:
+        host.click("#ai-pelit-back")
+        button = host.locator(CHIP)
+        assert button.inner_text() == "🔄 Aloita uusi kierros"
+        box = button.bounding_box()
+        assert box["x"] >= 0 and box["y"] + box["height"] <= size["height"]
+        button.click()  # once: the friend only watched, so no round of theirs is cut
+    host.wait_for_function(TOGETHER)
+    game_of(guest).wait_for_function(TOGETHER)
+    assert host.evaluate("AiPelitRooms.soloSession") in ("", None, False)
+    assert host.locator("#aipr").is_hidden()
+    assert host.errors == guest.errors == []
+
+
+def test_a_round_friends_are_playing_is_restarted_only_when_asked_twice(world):
+    host = started(world)
+    guest, game = joined_midway(world, host)
+    tap_bar(host)
+    host.wait_for_function(TOGETHER)
+    game_of(guest).wait_for_function(TOGETHER)
+    first = host.evaluate("AiPelitRooms.round.id")
+    host.click("#ai-pelit-back")
+    host.click(CHIP)
+    assert host.locator(CHIP).inner_text() == "✓ Kyllä, aloita uusi"
+    # The question does not stay: closing the menu, or asking the other thing, takes it back.
+    host.click("#ai-pelit-lopeta")
+    assert host.locator(CHIP).inner_text() == "🔄 Aloita uusi kierros"
+    host.click(CHIP)
+    assert host.locator("#ai-pelit-lopeta").inner_text() == "⏹ Lopeta kierros kaikilta"
+    assert host.evaluate("AiPelitRooms.round.id") == first
+    host.click(CHIP)
+    host.wait_for_function(f"{TOGETHER} && AiPelitRooms.round.id !== '{first}'")
+    game_of(guest).wait_for_function(f"{TOGETHER} && AiPelitRooms.round.id !== '{first}'")
+    assert host.errors == guest.errors == []
+
+
+@pytest.mark.parametrize("refusals", [1, 9])
+def test_a_refused_new_round_is_tried_once_more_and_else_the_own_round_goes_on(world, refusals):
+    host = started(world)
+    guest, game = joined_midway(world, host)
+    mine = host.evaluate("AiPelitRooms.soloSession")
+    host.evaluate("window.failed = 0; AiPelitRooms.on('shareFailed', () => failed++); void 0")
+    original, asked = world.relay.message, []
+
+    def message(room, me, text):
+        msg = json.loads(text) if text != "_ping" else {}
+        if msg.get("t") == "_share":
+            asked.append(1)
+            if len(asked) <= refusals:
+                room["socks"][me].send(json.dumps(dict(t="_decision", round=msg["round"])))
+                return
+        original(room, me, text)
+    world.relay.message = message
+    tap_bar(host)
+    if refusals == 1:
+        host.wait_for_function(TOGETHER)
+        game_of(guest).wait_for_function(TOGETHER)
+    else:
+        wait(host, lambda: len(asked) == 2, "not tried again")
+        host.wait_for_function("AiPelitRooms.canRestart")
+        host.wait_for_timeout(300)
+        assert host.evaluate("AiPelitRooms.soloSession") == mine
+        assert host.locator(BAR).is_visible()
+    assert len(asked) == 2 and host.evaluate("failed") == 0
+    assert host.errors == guest.errors == []
+
+
+def test_a_saved_world_has_no_new_round_button(world):
+    """A new round would leave the host's own saved world."""
+    path = "games/last-signal/v21/"
+    host = world("Aino", A, path)
+    host.click("#uusi")
+    host.wait_for_function("AiPelitRooms.soloSession")
+    host_panel(host)
+    code = host.locator("#aipr-bigCode").inner_text()
+    host.click("#aipr-back")
+    guest = world("Bertta", B, path)
+    guest.evaluate("AiPelitRooms.open()")
+    guest.fill("#aipr-codeIn", code)
+    guest.click("#aipr-joinBtn")
+    host.wait_for_function("AiPelitRooms.members.length === 2")
+    host.wait_for_timeout(500)
+    assert not host.evaluate("AiPelitRooms.canRestart")
+    host.click("#ai-pelit-back")
+    assert host.locator(CHIP).is_hidden() and host.locator(BAR).is_hidden()
+
+
+@pytest.mark.parametrize("ms", [100, 1500])
+def test_a_watching_phone_keeps_running_when_the_round_changes_mid_race(world, ms):
+    """Its game played the watched race itself for a moment, and the error stopped its picture."""
+    path = "games/aitajuoksu/v17/"
+    host = world("Aino", A, path)
+    host.click("#go")
+    host.wait_for_function("AiPelitRooms.soloSession")
+    guest, game = joined_midway(world, host, path)
+    host.wait_for_timeout(ms)
+    host.evaluate("AiPelitRooms.restart()")
+    host.wait_for_function(TOGETHER)
+    game_of(guest, "aitajuoksu").wait_for_function(TOGETHER)
+    guest.wait_for_timeout(1500)
+    assert host.errors == guest.errors == []

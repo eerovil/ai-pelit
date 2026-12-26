@@ -277,6 +277,23 @@ def test_the_next_round_is_played_together(solo, pilot, mode, map):  # noqa: F81
     h.locator('#aipr-extra button[data-map]').first.wait_for()
 
 
+@pytest.mark.parametrize('way', ['#aipr-watch button', '#ai-pelit-uusikierros'])
+def test_the_host_starts_a_new_round_while_a_friend_watches(solo, pilot, way):  # noqa: F811
+    """The owner's report on #1024: a friend joined midway, and the host had no "Aloita uusi kierros"."""
+    h = solo('hide')
+    b, g = by_code(h, pilot)
+    h.evaluate(SEEK)
+    if way.startswith('#ai-pelit'):
+        h.tap('#ai-pelit-back')
+    assert 'Aloita uusi kierros' in h.locator(way).inner_text()
+    h.wait_for_timeout(1100)  # the bar takes a tap in its first second as an accident
+    h.tap(way)
+    for p in (h, g):
+        p.wait_for_function("inRound() && !AiPelitRooms.watching && AiPelitRooms.players.length === 2 && phase === 'count'")
+    assert h.evaluate("people.filter(p => p.ctrl === 'remote').length") == 1
+    assert not h.evaluate('AiPelitRooms.soloSession')
+
+
 def test_playing_alone_is_still_a_choice(solo, pilot):  # noqa: F811
     """A6, A8"""
     h = solo('hide')

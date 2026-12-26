@@ -411,20 +411,34 @@
   // An end for everyone is asked twice: the first tap only asks.
   var stopBtn = panel.querySelector('#ai-pelit-lopeta'), stopAsk = false;
   function rooms() { return window.AiPelitRooms && typeof window.AiPelitRooms.stopRound === 'function' ? window.AiPelitRooms : null; }
+  // A new round with everybody here (#1024). It asks twice when it cuts friends' round short; a
+  // friend who came in the middle of one's own only watches it.
+  var newBtn = document.createElement('button'), newAsk = false;
+  newBtn.id = 'ai-pelit-uusikierros';
+  newBtn.style.cssText = BIG + 'background:#2f7d4f;margin-top:8px';
+  panel.insertBefore(newBtn, stopBtn);
+  newBtn.addEventListener('click', function () {
+    var R = rooms();
+    if (R && R.canRestart && R.canStop && !newAsk) { newAsk = true; stopAsk = false; drawStop(); return; }
+    if (R && R.canRestart) R.restart();
+    openPanel(false);
+  });
   function drawStop() {
     var R = rooms();
+    newBtn.style.display = R && R.canRestart ? 'block' : 'none';
+    newBtn.textContent = newAsk ? '✓ Kyllä, aloita uusi' : '🔄 Aloita uusi kierros';
     stopBtn.style.display = R && R.canStop ? 'block' : 'none';
     stopBtn.textContent = stopAsk ? '✓ Kyllä, lopeta kaikilta' : '⏹ Lopeta kierros kaikilta';
   }
   stopBtn.addEventListener('click', function () {
     var R = rooms();
     if (!R || !R.canStop) { openPanel(false); return; }
-    if (!stopAsk) { stopAsk = true; drawStop(); return; }
+    if (!stopAsk) { stopAsk = true; newAsk = false; drawStop(); return; }
     R.stopRound();
     openPanel(false);
   });
   function openPanel(open) {
-    stopAsk = false;
+    stopAsk = newAsk = false;
     if (shield) shield.style.display = open ? 'block' : 'none';
     if (open && gameFriends) gameFriends.release();
     if (open) drawStop();
