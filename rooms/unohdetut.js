@@ -1,22 +1,22 @@
 // One simulation per world. The private save key never appears in a snapshot.
-import '../games/unohdetut/v67/chapter1.js';
-import '../games/unohdetut/v67/chapters.js';
-import '../games/unohdetut/v67/chapter2.js';
-import '../games/unohdetut/v67/chapter3.js';
-import '../games/unohdetut/v67/chapter4.js';
-import '../games/unohdetut/v67/chapter5.js';
-import '../games/unohdetut/v67/chapter6.js';
-import '../games/unohdetut/v67/chapter7.js';
-import '../games/unohdetut/v67/chapter8.js';
-import '../games/unohdetut/v67/chapter9.js';
-import '../games/unohdetut/v67/chapter10.js';
-import "../games/unohdetut/v67/chapter11.js";
-import '../games/unohdetut/v67/chapter12.js';
-import '../games/unohdetut/v67/chapter13.js';
-import '../games/unohdetut/v67/world.js';
-import "../games/unohdetut/v67/land.js";
-import '../games/unohdetut/v67/path.js';
-import '../games/unohdetut/v67/foes.js';
+import '../games/unohdetut/v68/chapter1.js';
+import '../games/unohdetut/v68/chapters.js';
+import '../games/unohdetut/v68/chapter2.js';
+import '../games/unohdetut/v68/chapter3.js';
+import '../games/unohdetut/v68/chapter4.js';
+import '../games/unohdetut/v68/chapter5.js';
+import '../games/unohdetut/v68/chapter6.js';
+import '../games/unohdetut/v68/chapter7.js';
+import '../games/unohdetut/v68/chapter8.js';
+import '../games/unohdetut/v68/chapter9.js';
+import '../games/unohdetut/v68/chapter10.js';
+import "../games/unohdetut/v68/chapter11.js";
+import '../games/unohdetut/v68/chapter12.js';
+import '../games/unohdetut/v68/chapter13.js';
+import '../games/unohdetut/v68/world.js';
+import "../games/unohdetut/v68/land.js";
+import '../games/unohdetut/v68/path.js';
+import '../games/unohdetut/v68/foes.js';
 
 // Our own live checks (scripts/unohdetut_live.py) make their hero's key begin like this. Keys are
 // otherwise random, so it marks nobody else, and it sorts last: the count below stops before it.
@@ -496,13 +496,19 @@ export class SharedWorld {
       for(const queued of input.queue || []) if(!m.hit || queued.press!==m.press) queued.hit=false;
       for (const [key,id] of [['tap','press'],['dodge','roll'],['cast','spell']]) {
         if (!m[key] || (key==='dodge' && !p.g.sword)) continue;
-        if(key==='cast' && p.h.path.special<=-2 && (!Number.isSafeInteger(m.spell) || m.spell<=0)) continue;
+        const word=key==='cast' && m.word;
+        if(key==='cast' && (word || p.h.path.special<=-2) && (!Number.isSafeInteger(m.spell) || m.spell<=0)) continue;
         if(Number.isSafeInteger(m[id])) {
           const seen=p.seenInputs??={};
           if(m[id]<=(seen[id]||0)) continue;
           seen[id]=m[id];
         }
-        if(key==='cast') {
+        // The button was the mark's own word. Off the mark it is dropped, never turned into a skill.
+        if(word) {
+          if(Saga.wanted(p.g,p.h)?.word!==word) continue;
+          Object.assign(input,{word,selection:undefined});
+        } else if(key==='cast') {
+          delete input.word;
           if(!(p.g.fire || Saga.hasGlow(p.g) || Saga.usable(p.h.path)) || p.h.word<1-.2/8) continue;
           if(p.h.path.special===-3 && (input.cast || p.h.wordT>1e-9 || p.h.word<1 || !Saga.hasAnswer(p.g))) continue;
           input.selection=p.h.path.special;
@@ -679,16 +685,14 @@ export class SharedWorld {
     return t>=0 && t<=dt+1e-9?t:null;
   }
   callSite({g,h}) {
-    if(g.chapter<4 || !Saga.hasAnswer(g) || g.area!=='maa') return;
-    if(g.chapter===4 && g.q===1 && Land.here(g)==='4:laituri') return Chapters.get(4).footprint;
-    if(Land.here(g)!=='4:ruoko') return;
-    if(g.chapter===4 && g.field && !h.cut) {
-      const o=Chapters.get(4).next(g).find(o=>o.action==='a' && Math.hypot(o.x-h.x,o.z-h.z)<=1.45);
-      if(o) return o;
-    }
-    if(!h.path.jobs?.[9]) return;
-    const j=Saga.job(Saga.tasks(4)[0],h.path,h.lvl);
-    if(j.target?.answer) return Land.point({...j.target,x:j.target.x*CELL,z:j.target.z*CELL});
+    const want=Saga.wanted(g,h);
+    return want?.word===-3?want.site:undefined;
+  }
+  // The call at a mark has been answered: the reed carries the echo on, the others open the way.
+  answered(p,site) {
+    if(site.action==='a') p.echo=site;
+    else this.change(p,()=>site===Chapters.get(4).footprint ? Object.assign(p.g,{q:2,field:1}) : Saga.advanceJob(p.g,p.h,null,'answer'));
+    p.call=null;
   }
   contacts(a,people,dt) {
     const start=this.clock-dt,events=[];
@@ -733,17 +737,7 @@ export class SharedWorld {
         g.fx.push(['answer',h.x,h.z]);
       }
       if(site) {
-        if(site.action==='a') {
-          if(caught) {
-            p.echo=site;
-            p.call=null;
-          }
-          continue;
-        }
-        if(caught) {
-          this.change(p,()=>site===Chapters.get(4).footprint ? Object.assign(g,{q:2,field:1}) : Saga.advanceJob(g,h,null,'answer'));
-          p.call=null;
-        }
+        if(caught) this.answered(p,site);
         continue;
       }
       if(wave) {
@@ -852,8 +846,17 @@ export class SharedWorld {
         this.change(p,()=>Chapters.get(9).play(p,dt,g.fx.slice(start)));
       const cast=g.fx.slice(start).find(e=>e[0]==='cast');
       // River calls lend a word, including on a mistimed answer.
-      if(cast && h.action===-3 && p.call?.action==='a' && this.callSite(p)?.i===p.call.i) h.word=Math.min(HERO.words,h.word+1);
+      if(cast && !input.word && h.action===-3 && p.call?.action==='a' && this.callSite(p)?.i===p.call.i) h.word=Math.min(HERO.words,h.word+1);
       if(cast && h.action===-3) p.answer={generation:g.generation,start:this.clock-dt,end:this.clock-dt+.6};
+      // Pressed in the green, or a moment after it as far as the phone could know: answered at once.
+      if(cast && input.word===-3 && p.call) {
+        const left=p.call.at-this.clock, site=this.callSite(p);
+        if(site && (left<=Saga.GREEN+.15 || left>=2.15)) {
+          p.answer=null;
+          g.fx.push(['answer',h.x,h.z]);
+          this.answered(p,site);
+        }
+      }
       if(cast && h.action===-2) this.light(a,p,cast[1],cast[2]);
       // Only the start interrupts attacks. Later presses can arrive before the roll ends.
       const rolled=g.fx.slice(start).some(f=>f[0]==='dodge');

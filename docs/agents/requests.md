@@ -14,6 +14,8 @@ Moved here unchanged from `AGENTS.md` (#558), which keeps a short form and links
   along the same way: `git mv` each `tests/test_<slug>_v<N-1>*.py` to `_v<N>`, and change every
   `games/<slug>/v<N-1>` in the game's test files to `v<N>`. Append the version to `game.json` before
   you run a test: the build, and so any test that builds the site, refuses a folder with no entry.
+  Change the game's version in `rooms/solo.json` too, if it is there: without it friends can no longer
+  watch a solo round (#1040).
   Other games' tests name versions too (`tests/test_scores.py` names Puhelinkoppi's, Hiihto's and
   Piano's): `grep -rn "<slug>/v<N-1>" tests/` and run every file it finds before the first push,
   not only the game's own tests.
