@@ -4,6 +4,7 @@ The rules (world.js, foes.js, chapters.js are plain functions) are tested in the
 own, the rest by playing with fingers. Case numbers (A1...) are the acceptance cases on the issue."""
 import json
 import math
+import re
 import shutil
 
 import pytest
@@ -829,7 +830,8 @@ def test_b1_b2_equipment(site, context, width, height):
     assert "Miekka" in p.inner_text(".detail") and "→" in p.inner_text(".detail")
     p.tap('[data-act="use1"]')
     p.tap('[data-act="item0"]')
-    assert "→ Miekka" in p.inner_text(".detail")
+    # Against the sword in use, by its damage a second (v61).
+    assert re.search(r"(Huonompi|Parempi|Erilainen) · \d+ → \d+ vahinkoa/s", p.inner_text(".detail"))
     p.tap('[data-act="back"]')
     p.tap('[data-act="item1"]')
     p.tap('[data-act="off1"]')
@@ -3241,7 +3243,7 @@ def test_opening_camera_and_windups(page):
             for(const [kind,d] of [['susi',2],['kanto',2],['halla',10],['hirvi',8]]) {
               for(const [x,z] of [[d,0],[-d,0],[0,d],[0,-d]]) {
                 const f=newFoe(kind,hero.x+x,hero.z+z,1);
-                Object.assign(f,{st:'wind',t0:.6,t:.3,awake:true});
+                Object.assign(f,{life:kind+x+z,st:'wind',t0:.6,t:.3,awake:true});
                 game.foes=[f]; wide=draw(); hud(.016);
               }
             }
@@ -3593,7 +3595,7 @@ def test_companions_ribbon_and_damage_spacing(page):
       }
       nums=[];game.fx=[11,22,33].map(n=>['hit',h.x,h.z,n,false]);happened();
       const xs=[],fill=cx.fillText;
-      cx.fillText=(s,x)=>{if(['11','22','33'].includes(s)) xs.push(x)};
+      cx.fillText=(s,x,y)=>{if(['11','22','33'].includes(s)) xs.push([x,y])};
       try { hud(.01) } finally { cx.fillText=fill }
       const shadows=[];
       for(let i=0;i<160;i++){
@@ -3612,8 +3614,9 @@ def test_companions_ribbon_and_damage_spacing(page):
     for angle, (first, aimed, start_ribbon, next_ribbon) in zip((1, 2), got['strips'], strict=True):
         assert math.cos(angle) < first < .999 and aimed > .99999
         assert (start_ribbon, next_ribbon) == (0, 6)
-    xs = sorted(got['xs'])
-    assert len(xs) == 3 and min(b-a for a,b in zip(xs,xs[1:])) > 20
+    # Beside or above one another (v61), never on top.
+    xs = got['xs']
+    assert len(xs) == 3 and all(abs(a[0]-b[0]) > 20 or abs(a[1]-b[1]) > 20 for i,a in enumerate(xs) for b in xs[:i]), xs
     assert all(n == 0 if real else n >= 3 for real,n in got['shadows'])
     assert not got['shadows'][-1][0]
 
@@ -5669,7 +5672,8 @@ def test_v54_first_danger_stands_out(page):
       check('wolf first',[-1,1,-1]);
       if(FightFrame.strength(by(20),.3)<.42 || Math.abs(FightFrame.strength(by(7),.3)-.18)>.001) throw Error('strength');
       const m=marks();
-      if(m.length!==3 || m.filter(a=>!a.later).length!==1) throw Error('markers '+JSON.stringify(m));
+      // Since v61 a charging elk in sight has its lane and no arrow.
+      if(m.length!==2 || m.filter(a=>!a.later).length!==1) throw Error('markers '+JSON.stringify(m));
       // The tree target and the dodge arrows are as quiet as their charge is.
       const cues=()=>{
         const got={},fillText=cx.fillText,stroke=cx.stroke;
@@ -5698,7 +5702,7 @@ def test_v54_first_danger_stands_out(page):
       fresh(-3,-5,elk,[wolf(3,-3,.2),wolf(4,2,.7)]); view(60);
       // The first one gives up: the next takes its place at once.
       by(20).st='rest'; view(); check('next',[-1,0,1]);
-      if(marks().length!==2) throw Error('lost marker');
+      if(marks().length!==1) throw Error('lost marker');
       fresh(-3,-5,{...elk,t:.1},[wolf(3,-3,.7),wolf(4,2,.8)]); view(60);
       check('elk first',[1,-1,-1]);
       // Equal moments are equally strong, and one danger alone looks as before.
@@ -6283,7 +6287,11 @@ SCENE56 = r"""()=>{
   window.stand=(all=new Map())=>{ scene.traverse(m=>{ if(!m.isInstancedMesh || !m.geometry.attributes.color) return;
     for(let i=0;i<m.count;i++) { const e=[...m.instanceMatrix.array.slice(i*16,i*16+16)], x=e[12],z=e[14],cx=Math.floor(x/CELL),cz=Math.floor(z/CELL);
       if(cx>35 || cz<-73 || !['kyla','metsa','korpi'].includes(Land.region(cx,cz))) continue;
-      all.set([name(m.geometry),...e.map(n=>n.toFixed(3)),m.instanceColor?m.instanceColor.array[i*3+1].toFixed(3):''].join(),{cx,cz,e,g:m.geometry,n:name(m.geometry),shadow:m.castShadow,band:!!m.userData.band}); } }); return all; };
+      all.set([name(m.geometry),...e.map(n=>n.toFixed(3)),m.instanceColor?m.instanceColor.array[i*3+1].toFixed(3):''].join(),{cx,cz,e,g:m.geometry,n:name(m.geometry),shadow:m.castShadow,band:!!m.userData.band}); } });
+    // Since v61 a block's small plants are one shape, with a list of what stands in it (#1011).
+    scene.traverse(m=>{ for(const {geo,x,z,wide:w,tall,a} of m.userData.plants?.list||[]) { const cx=Math.floor(x/CELL),cz=Math.floor(z/CELL),c=w*Math.cos(a),k=w*Math.sin(a);
+      if(cx>35 || cz<-73 || !['kyla','metsa','korpi'].includes(Land.region(cx,cz))) continue;
+      all.set('plant'+[x,z,w,tall,a].map(n=>n.toFixed(3)),{cx,cz,e:[c,0,-k,0,0,tall,0,0,k,0,c,0,x,0,z,1],g:geo,n:name(geo),shadow:false,band:!!m.userData.band}); } }); return all; };
   window.walls=c=>'#bonfHX~?'.includes(c);
 }"""
 

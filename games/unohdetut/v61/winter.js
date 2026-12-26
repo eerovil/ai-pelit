@@ -82,6 +82,7 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
       cam.coordinateSystem,cam.reversedDepth);
     for(const {place} of chunks.values()) for(const o of place.children) {
       if(!o.userData.band) continue;
+      if(o.userData.plants) { o.visible=o.userData.plants.boxes.some(b=>view.intersectsBox(b)); continue; }
       if(!o.boundingBox) o.computeBoundingBox();
       o.visible=view.intersectsBox(o.boundingBox);
     }

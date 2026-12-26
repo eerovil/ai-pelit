@@ -571,6 +571,12 @@ window.THREE_LIB.then(T => {
     }
     winter.decorate(spots,id,block,x0,z0,nx,nz);
     if(block && z0>=-72 && z0<=-33) buildTrail(block,place,spots,thicket);
+    const small=wild.plants(spots);
+    if(small) {
+      const o=new T.Mesh(small.geo,solid);
+      Object.assign(o.userData,{own:true,band:!!block && Land.chapter(Land.region(block.x0,block.z0))===1,plants:small});
+      place.add(o);
+    }
     const m = new T.Matrix4(), qt = new T.Quaternion(), up = new T.Vector3(0, 1, 0);
     // In bands from north to south, so only what is in view is drawn.
     const bands = Object.entries(spots).flatMap(([l, all]) => Object.values(Object.groupBy ? Object.groupBy(all, o => Math.floor(o[1] / wild.depth(l))) : { all }).map(part => [l, part]));
