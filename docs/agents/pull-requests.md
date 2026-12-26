@@ -64,7 +64,12 @@ Moved here unchanged from `AGENTS.md` (#558), which keeps a short form and links
   the processor (#248: `GPU_ARGS` in `tests/conftest.py`); a run with 3D tests ends with a `WebGL:`
   line naming the card, or SwiftShader when it fell back to software. Each 3D test first waits
   until the card has room (`wait_for_card`, eerovil/agentdeck#6290); "The graphics card had
-  no room" is the host's fault, not the game's. `scripts/host-tests.sh` is a
+  no room" is the host's fault, not the game's. A run with 100 or more 3D tests, queued or direct,
+  also waits before its first test until the one before it on this host ends
+  (`wait_for_turn`, eerovil/agentdeck#6304): side by side they finish no sooner and hit time limits. Queue
+  it with `agentdeck job submit --lock ~/.cache/ai-pelit/graphics-card/whole-run.lock`, so it waits
+  without holding a job slot; pytest takes the lock itself, so put no `flock` in front.
+  `scripts/host-tests.sh` is a
   shortcut that runs the 3D tests of every game you changed.
   When you change a shared file (`public/back.js`, `rooms.js`, `scores.js`...), play a game that
   uses it yourself, and grep every game's tests for counts of what it shows.

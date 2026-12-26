@@ -10,6 +10,7 @@ import subprocess
 import sys
 import threading
 import time
+from collections import Counter
 from pathlib import Path
 
 import pytest
@@ -459,6 +460,64 @@ def wait_for_card(free=card_free, locks=CARD_LOCKS, limit=CARD_WAIT):
             pytest.fail(f"The graphics card had no room in {limit:.0f} s ({why}). This is the host, not the "
                         "game: see nvidia-smi.", pytrace=False)
         time.sleep(0.5)
+
+
+# Whole-file 3D runs side by side finish no sooner than one after another: three copies ran about as many
+# tests a minute as one, and each test took 1.4 times as long, so some hit their time limits
+# (eerovil/agentdeck#6304). A run with this many 3D tests therefore waits for the one before it, before
+# its first test starts. A queued job names the same file with `agentdeck job submit --lock`.
+WHOLE_RUN = 100
+WHOLE_RUN_WAIT = 1800  # seconds, then it starts anyway: the run ahead may hang
+WHOLE_RUN_LOCK = "whole-run.lock"
+whole_run_turn = []  # what the one wait gave: the open lock file, kept until the process ends, or None
+
+
+def count_3d(ids) -> int:
+    """How many of these test ids are in a 3D game's test file."""
+    files = Counter(i.split("::")[0].rsplit("/", 1)[-1] for i in ids)
+    return sum(n for name, n in files.items()
+               if (slug := game_of_test_file(name)) and is_3d(ROOT / "tests" / name, slug))
+
+
+def wait_for_turn(ids, say, locks=CARD_LOCKS, limit=WHOLE_RUN_WAIT):
+    """Returns the lock of the host's one whole-file 3D run, None when these tests are too few to need it."""
+    if not GPU_ARGS or count_3d(ids) < WHOLE_RUN:
+        return None
+    locks.mkdir(parents=True, exist_ok=True)
+    start, told = time.monotonic(), False
+    while not (mine := try_lock(locks / WHOLE_RUN_LOCK)):
+        if time.monotonic() - start >= limit:
+            say(f"Another whole-file 3D run has kept its turn for {limit:.0f} s; starting beside it.")
+            return None
+        if not told:
+            say("Waiting for another whole-file 3D run on this host to end; no test has started yet.")
+            told = True
+        time.sleep(0.5)
+    return mine
+
+
+def take_turn(config, ids):
+    if whole_run_turn or config.option.collectonly:
+        return
+    reporter = config.pluginmanager.get_plugin("terminalreporter")
+
+    def say(line):
+        reporter.write_line(line)
+        reporter.flush()
+
+    whole_run_turn.append(wait_for_turn(ids, say))
+
+
+def pytest_collection_finish(session):
+    # With -n the main process collects nothing and the workers never wait: see the next hook.
+    if not hasattr(session.config, "workerinput") and session.items:
+        take_turn(session.config, [item.nodeid for item in session.items])
+
+
+# In the main process, once for each worker, before any test is handed out.
+@pytest.hookimpl(optionalhook=True)
+def pytest_xdist_node_collection_finished(node, ids):
+    take_turn(node.config, ids)
 
 
 card_gave_up = False  # after one full wait, this worker's later tests ask for 5 s only, not 10 min each

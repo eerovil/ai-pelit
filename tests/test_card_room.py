@@ -1,4 +1,5 @@
-"""A 3D test waits for room on the host's graphics card before its page opens (eerovil/agentdeck#6290)."""
+"""A 3D test waits for room on the host's graphics card before its page opens (eerovil/agentdeck#6290),
+and a whole-file 3D run waits for the one before it (eerovil/agentdeck#6304)."""
 import subprocess
 import sys
 import time
@@ -109,3 +110,48 @@ def test_after_one_full_wait_the_next_tests_fail_fast(monkeypatch):
         with pytest.raises(Failed):
             next(conftest.card_room.__wrapped__(SimpleNamespace(node=SimpleNamespace(get_closest_marker=lambda n: True))))
     assert limits == [conftest.CARD_WAIT, 5]
+
+
+GAME = max(conftest.ROOT.glob("tests/test_unohdetut_v*.py")).name  # renamed with every version
+WHOLE = [f"tests/{GAME}::test_{n}" for n in range(conftest.WHOLE_RUN)]
+FLAT = [f"tests/test_card_room.py::test_{n}" for n in range(conftest.WHOLE_RUN)]
+
+
+def test_whole_3d_runs_take_turns(monkeypatch, tmp_path, hold):
+    monkeypatch.setattr(conftest, "GPU_ARGS", ["--gpu"])
+    said = []
+    mine = conftest.wait_for_turn(WHOLE, said.append, tmp_path, limit=0)
+    assert mine and not said
+    mine.close()
+    other = hold(conftest.WHOLE_RUN_LOCK)
+    assert conftest.wait_for_turn(WHOLE, said.append, tmp_path, limit=0) is None  # starts all the same
+    assert "kept its turn" in said.pop()
+
+    def say(line):  # the run ahead dies while this one waits
+        said.append(line)
+        other.kill()
+        other.wait()
+
+    conftest.wait_for_turn(WHOLE, say, tmp_path, limit=20).close()
+    assert len(said) == 1 and "Waiting for another whole-file 3D run" in said[0]
+
+
+@pytest.mark.parametrize("args, ids", [(["--gpu"], WHOLE[1:]), (["--gpu"], FLAT), ([], WHOLE)])
+def test_small_2d_and_ci_runs_take_no_turn(monkeypatch, tmp_path, hold, args, ids):
+    monkeypatch.setattr(conftest, "GPU_ARGS", args)
+    hold(conftest.WHOLE_RUN_LOCK)
+    assert conftest.wait_for_turn(ids, pytest.fail, tmp_path) is None
+
+
+def test_a_run_asks_for_its_turn_once(monkeypatch):
+    """Not again for each worker, or a run that gave up waiting would wait once more for every one."""
+    asked = []
+    monkeypatch.setattr(conftest, "whole_run_turn", [])
+    monkeypatch.setattr(conftest, "wait_for_turn", lambda ids, say: asked.append(ids))
+    config = SimpleNamespace(option=SimpleNamespace(collectonly=True), pluginmanager=SimpleNamespace(get_plugin=lambda n: None))
+    conftest.take_turn(config, WHOLE)
+    assert not asked
+    config.option.collectonly = False
+    for _ in range(4):
+        conftest.pytest_xdist_node_collection_finished(SimpleNamespace(config=config), WHOLE)
+    assert asked == [WHOLE]
