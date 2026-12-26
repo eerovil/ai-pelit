@@ -34,10 +34,8 @@ def test_watch_and_play(pilot, route):
     b = phone('b', '#/kaverit' if route == 'shelf' else URL, True)
     b.evaluate("k => localStorage.setItem(k,'5')", KEY)
     if route == 'menu':
-        b.tap('#solo')
         b.tap('#ai-pelit-back')
         b.tap('#ai-pelit-kaverit')
-        b.once('dialog', lambda d: d.accept())
     elif route == 'room':
         b.tap('#multi')
     with b.expect_response('**/friends/watch'):

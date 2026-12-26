@@ -329,7 +329,7 @@ def test_no_answer_leaves_the_menu(solo, pilot):  # noqa: F811
     frames(h, 5)
     assert 'Voit pelata yksin' in h.inner_text('#info')
     assert h.evaluate("phase === 'menu' && !AiPelitRooms.inRoom && !AiPelitRooms.soloSession")
-    assert h.inner_text('#multi') == '👥 Pelaa kavereiden kanssa'
+    assert h.inner_text('#multi') == '👥 Liity kaverin peliin'
     h.tap('#hide')
     assert h.evaluate("phase === 'count' && !!AiPelitRooms.soloSession")
 
@@ -344,7 +344,7 @@ def test_a_friend_who_left_is_not_offered(solo, pilot):  # noqa: F811
     g.evaluate('AiPelitRooms.leave()')
     h.wait_for_function("document.getElementById('multi').textContent === '▶ Pelaa yhdessä: Testic odottaa'")
     g2.evaluate('AiPelitRooms.leave()')
-    h.wait_for_function("document.getElementById('multi').textContent === '👥 Pelaa kavereiden kanssa'")
+    h.wait_for_function("document.getElementById('multi').textContent === '👥 Liity kaverin peliin'")
     h.tap('#multi')
     h.wait_for_selector('#aipr-codeIn')
 

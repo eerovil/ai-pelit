@@ -2022,21 +2022,29 @@
   }
 
   // The game's own friends button (#1024): the same words in every game, without a new version of
-  // each. A game that writes the button's text itself (Vain ylös) writes nothing.
+  // each. A game may write the text itself: words about friends become these (Vain ylös), and what
+  // the button does just now stays as the game wrote it ("▶ Pelaa yhdessä: …", Kirkkis).
   var text = Object.getOwnPropertyDescriptor(Node.prototype, 'textContent');
   function write(node, words) { if (text.get.call(node) !== words) text.set.call(node, words); }
+  function paintDoor(b) {
+    var F = friendsLib(), grey = !b.aiPelitOwn && !!(F && F.playing === 0);
+    write(b, b.aiPelitOwn || '👥 Liity kaverin peliin');
+    b.style.filter = grey ? 'grayscale(1)' : '';
+    b.style.opacity = grey ? '.5' : '';
+  }
   function paintDoors() {
-    var F = friendsLib(), grey = !!(F && F.playing === 0), any = false;
+    var any = false;
     ['multi', 'friends', 'kaverit'].forEach(function (id) {
       var b = document.getElementById(id);
       if (!b || !/^(BUTTON|A)$/.test(b.tagName)) return;
       any = true;
       if (!Object.prototype.hasOwnProperty.call(b, 'textContent')) {
-        Object.defineProperty(b, 'textContent', { configurable: true, get: function () { return text.get.call(b); }, set: function () {} });
+        Object.defineProperty(b, 'textContent', { configurable: true, get: function () { return text.get.call(b); }, set: function (words) {
+          b.aiPelitOwn = /^[^a-zäö]*(pelaa )?kaver/i.test(words) ? '' : String(words);
+          paintDoor(b);
+        } });
       }
-      write(b, '👥 Liity kaverin peliin');
-      b.style.filter = grey ? 'grayscale(1)' : '';
-      b.style.opacity = grey ? '.5' : '';
+      paintDoor(b);
     });
     if (any) ['go', 'solo', 'play', 'aloita'].forEach(function (id) {
       var b = document.getElementById(id);

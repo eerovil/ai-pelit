@@ -172,3 +172,15 @@ def test_the_shelf_link_is_grey_only_when_it_is_known_that_nobody_plays(world):
     page.wait_for_timeout(500)
     assert page.locator(".friends-link.none").count() == 0
     assert page.evaluate("document.documentElement.scrollWidth") <= 360
+
+
+def test_a_games_own_status_on_the_friends_button_stays(world):
+    """Kirkkis says on it who waits for the next round, and starts that round from it."""
+    page = world("Aino", A)
+    page.wait_for_function("AiPelitKaverit.playing === 0 && document.getElementById('multi').style.opacity")
+    say = "words => { const b = document.getElementById('multi'); b.textContent = words; return [b.textContent, b.style.opacity]; }"
+    assert page.evaluate(say, "▶ Pelaa yhdessä: Kaveri odottaa") == ["▶ Pelaa yhdessä: Kaveri odottaa", ""]
+    page.evaluate("AiPelitKaverit.refresh()")
+    page.wait_for_timeout(300)
+    assert page.locator("#multi").inner_text() == "▶ Pelaa yhdessä: Kaveri odottaa"
+    assert page.evaluate(say, "👥 Pelaa kavereiden kanssa") == ["👥 Liity kaverin peliin", "0.5"]
