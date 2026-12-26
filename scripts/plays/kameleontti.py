@@ -43,6 +43,8 @@ def _walk(p, seconds, done="false", shoot=True, step="aiStep(world,me,1/30)"):
         if p.js(done):
             break
         a = p.js(BRAIN.replace("STEP", step))
+        if a["pitch"] < -1.1:  # a hider right below, lower than the seeker's view turns: step back, as a player would
+            a["y"] = 1
         if a["x"] or a["y"]:
             if "stick" not in p.fingers:
                 p.hold("stick", .22, .75)
@@ -126,7 +128,7 @@ def paint(p):
     if p.js("me.role==='piilo'"):
         _press(p, "lennä")
         p.hold("stick", .22, .75)
-        for n in range(150):
+        for n in range(90):  # longer, and it is out of the house
             p.hold("stick", .22, .75 - min(n, 10) * .006)
             _turn(p, f"view.yaw+{.02}", -.3)
             p.wait(1 / 30)

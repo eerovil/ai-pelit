@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -78,6 +79,50 @@ def test_a_phone_recording_is_a_person_playing(asked):
 def test_a_failed_run_is_told_and_the_other_answers_are_kept(asked):
     failed, _, report = asked(wrong="ideas")
     assert failed and "FAILED: it broke" in report and "answer stand" in report
+
+
+def test_two_films_with_the_same_name_stop_before_astra_is_asked(tmp_path, monkeypatch):
+    mod = load()
+    monkeypatch.setattr(mod, "astra", lambda *a: pytest.fail("Astra was asked"))
+    films = [tmp_path / version / "paint.mp4" for version in ("v8", "v9")]
+    with pytest.raises(SystemExit, match="same name"):
+        mod.ask(films, GAME, argparse.Namespace(facts="", question=[]), tmp_path / "out")
+    assert not (tmp_path / "out").exists()
+
+
+@pytest.mark.alone
+@pytest.mark.games("kaaosrata")
+def test_a_scene_that_fails_stops_before_astra_is_asked(tmp_path, monkeypatch):
+    mod = load()
+    monkeypatch.setenv("TMPDIR", str(tmp_path))  # film() changes it: put it back afterwards
+    monkeypatch.setattr(mod, "film_scene", lambda *a: "it broke")
+    monkeypatch.setattr(mod, "ask", lambda *a: pytest.fail("Astra was asked"))
+    with pytest.raises(SystemExit, match="Astra was not asked"):
+        mod.film(argparse.Namespace(slug="kaaosrata", scenes=[], size="360x740", seconds=1, out=tmp_path, ask=True))
+
+
+def test_lifting_one_finger_leaves_the_other_down(browser):
+    context = browser.new_context(viewport={"width": 360, "height": 740}, has_touch=True)
+    page = context.new_page()
+    page.set_content("""<body style="touch-action:none;margin:0;height:100vh"><script>
+      window.down={};
+      for(const t of ['pointerdown','pointermove']) addEventListener(t,e=>{down[e.pointerId]=Math.round(e.clientX)});
+      for(const t of ['pointerup','pointercancel']) addEventListener(t,e=>{delete down[e.pointerId]});
+    </script>""")
+    p = load().Play(page, SimpleNamespace(count=0), 1)
+    down = lambda: page.evaluate("Object.values(down).sort((a,b)=>a-b)")
+    p.hold("stick", .25, .75)
+    p.hold("look", .75, .5)
+    assert down() == [90, 270]
+    p.lift("look")
+    assert down() == [90]
+    p.hold("look", .5, .5)
+    assert down() == [90, 180]
+    p.lift("stick")
+    assert down() == [180]
+    p.lift("look")
+    assert down() == []
+    context.close()
 
 
 @pytest.mark.alone

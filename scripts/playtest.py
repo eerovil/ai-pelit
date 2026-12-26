@@ -219,8 +219,10 @@ class Play:
             self.say(f"finger '{name}' down at {x:.2f}, {y:.2f}")
 
     def lift(self, name):
-        del self.fingers[name]
-        self._touch("touchEnd")
+        # Chrome lifts the points a touchEnd lists, so it lists this finger and not the ones that stay down.
+        x, y = self.fingers.pop(name)
+        self.cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": [
+            {"x": x * self.width, "y": y * self.height, "id": self.ids[name]}]})
         self.say(f"finger '{name}' up")
 
     def tap(self, where, y=None):
@@ -392,6 +394,8 @@ def clip_player(path, start, end):
 
 def ask(films, game, args, out):
     """The open question about each clip, Astra's own ideas, and its stand on the areas. Returns whether a run failed."""
+    if len({f.stem for f in films}) < len(films):
+        sys.exit("two films have the same name: rename one, so that Astra can tell them apart")
     work = out / time.strftime("astra-%m%d-%H%M%S")
     runs = []  # (title, folder, prompt)
     about = {"title": game["title"], "description": game["description"], "player": SCRIPT + SAID if all(f.with_suffix(".txt").exists() for f in films) else PERSON,
