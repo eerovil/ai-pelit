@@ -98,7 +98,7 @@ const FightFrame=(()=>{
     for(const f of g.foes) {
       if(f.hp<=0 || !f.awake || !Land.permits(g,f)) continue;
       const d=Math.hypot(f.x-h.x,f.z-h.z), left=FightView.remaining(f);
-      const throws=f.st==='wind' && KIND[f.kind].ai==='halla' && d<10;
+      const throws=f.st==='wind' && (KIND[f.kind].ai||f.kind)==='halla' && d<10;
       if(!throws && !(f.kind==='susi' && f.st==='stun' && d-HERO.reach<HERO.speed*(left-.15))) continue;
       // The one it already leans for wins over another as good.
       const rank=(throws?0:100)+d-(old===f.life?3:0);

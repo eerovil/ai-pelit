@@ -25,12 +25,17 @@ const Touch = (() => {
   function blade(g,h,tip) {
     const c=h.attack,age=HERO.hit-h.swing;
     if(!c || c.kind>=2 || h.swing<=0 || h.dodge>0 || age<.05) { last=null; return; }
-    const a=Math.atan2(tip.x-h.x,tip.z-h.z);
+    // The first picture of a strike sweeps from where the cut begins, and its end closes the
+    // rule's whole width: a slow phone sees only two or three places of a fast blade.
+    const side=(h.combo===1?-1:1)*1.3, third=h.combo===2;
+    // The third comes from above and lands on all of it at once.
+    if(third && age<.1) return;
+    const a=third || age>=.15?h.a-side:Math.atan2(tip.x-h.x,tip.z-h.z);
+    if(last?.id!==h.swingId) last={id:h.swingId,a:h.a+side};
     const turn=last && last.id===h.swingId?Math.atan2(Math.sin(a-last.a),Math.cos(a-last.a)):0;
     // A jump in the pose is not a sweep.
-    const from=Math.abs(turn)>1.6?a:a-turn, steps=Math.max(1,Math.ceil(Math.abs(turn)/.12));
+    const from=Math.abs(turn)>2.7?a:a-turn, steps=Math.max(1,Math.ceil(Math.abs(turn)/.12));
     last={id:h.swingId,a};
-    const third=h.combo===2;
     for(const f of g.foes) {
       const dx=f.x-h.x,dz=f.z-h.z,d=Math.hypot(dx,dz),r=KIND[f.kind].r;
       if(!plain(f) || !Land.permits(g,f) || !meleeContact(h,f,c.reach,third && c.fx===1,d)) continue;

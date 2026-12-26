@@ -7046,7 +7046,7 @@ def test_v57_buttons_are_balanced_and_all_answer(page, width, height):
     assert min(got["gaps"]) >= 12 and not got["hits"], got
 
 
-def test_v57_a_task_is_said_once(page):
+def test_v57_a_task_is_said_until_it_has_been_read(page):
     start(page)
     got = page.evaluate("""()=>{
       window.HOLD=true;
@@ -7054,17 +7054,18 @@ def test_v57_a_task_is_said_once(page):
       Object.assign(game,{q:Q.HIRVI,sword:true,open:true,fire:true,shots:[],foes:[]}); h.path.danger=false; msgT=0;
       const run=(s,danger=false)=>{h.path.danger=danger;let shown=0;for(let i=0;i<Math.round(s*10);i++){const a=left();msgT=0;Satchel.refresh(.1,true);if(left()<a||left()&&!danger&&!a)shown+=.1}return shown};
       run(1); out.first=run(1); const half=left();
-      run(3,true); out.half=half; out.held=left(); out.kept=left()===half && half>0;
+      run(3,true); out.half=half; out.held=left(); out.kept=left()===4 && half>0 && half<4;
       run(10); out.done=left();
       let again=0; for(let i=0;i<3;i++){run(3,true);again+=run(8)} out.again=again;
-      // A second fight in the middle of a reading ends it.
-      game.q=Q.HIRVI-1; run(2.5); out.fresh=left()>0; run(1,true); run(2.5); out.mid=left(); run(1,true); out.cut=left(); run(6); out.after=left();
+      // However often a fight cuts it short, it comes back whole, until it has stood there for 2.5 seconds.
+      game.q=Q.HIRVI-1; run(2); out.fresh=left()>0; run(1,true); run(3.5); out.mid=left(); run(1,true); out.cut=left(); run(1.8); out.waits=left(); run(3.2); run(1,true); out.read=left(); run(6); out.after=left();
       run(150); out.before=left(); let back=0; for(let i=0;i<60 && !back;i++) back=(run(1),left()); out.back=back;
       return out;
     }""")
     assert got["kept"], {**got, "k": got["kept"]}
     assert got["done"] == 0 and got["again"] == 0, got
-    assert got["fresh"] and got["cut"] == 0 and got["after"] == 0, got
+    assert got["fresh"] and 2 < got["mid"] < 4 and got["cut"] == got["waits"] == 4, got
+    assert got["read"] == 0 and got["after"] == 0, got
     assert got["before"] == 0 and got["back"] > 0, got
 
 

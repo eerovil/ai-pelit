@@ -69,8 +69,8 @@ def hero(site, context):
 def test_b1_b2_everything_at_once_comes_one_at_a_time(hero):
     p = hero(lvl=1)
     got = p.evaluate("""()=>{
-      sim.change(player,()=>{ player.g.fire=true; player.g.q=Q.HIRVI; player.h.lvl=4; Saga.derive(player.h); return give(); });
-      run(26); return {said:said(),crowd,gap:diary.slice(diary.findIndex(d=>d[0]==='task')+1)};
+      sim.change(player,()=>{ player.g.q=Q.HIRVI; player.h.lvl=4; Saga.derive(player.h); return give(); });
+      tell('Uutinen',4,undefined,true,true); run(26); return {said:said(),crowd,gap:diary.slice(diary.findIndex(d=>d[0]==='task')+1)};
     }""")
     said, again = got["said"][:5], got["said"][5:]
     assert got["crowd"] == [], got

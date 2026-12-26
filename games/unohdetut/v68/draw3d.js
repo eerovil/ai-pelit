@@ -1095,7 +1095,7 @@ window.THREE_LIB.then(T => {
       left+=.72*thrust; pitch+=.34*cut*thrust; yaw-=.43*thrust;
       brace=thrust;
     } else if(attack){
-      const [,y,p,r,z,e,w,l,st]=Strikes.pose(h.combo,age), on=ease(age/.05)*(1-ease((age-.24)/.1));
+      const [,y,p,r,z,e,w,l,st]=Strikes.pose(h.combo,age), on=ease(age/.05)*(1-ease((age-.205)/.135));
       yaw+=(y-yaw)*on; pitch+=(p-pitch)*on; right+=(r-right)*on; rz+=(z-rz)*on; elbow+=(e-elbow)*on;
       wrist+=(w-wrist)*on; left+=(l-left)*on; lz-=.35*on; stepOut=st*on*(1-.75*run); quick=on;
       brace=.4*on;

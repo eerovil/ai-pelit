@@ -1,0 +1,107 @@
+"""Unohdetut v68 (#1031): the first minute in the forest is told and shown until it is understood."""
+import pytest
+
+from test_unohdetut_v68 import fight54, page, start  # noqa: F401  (page is a fixture)
+from test_unohdetut_v68_notices import hero  # noqa: F401  (hero is a fixture)
+
+pytestmark = pytest.mark.games("unohdetut")
+SIZES = pytest.mark.parametrize("width,height", [(360, 740), (360, 640), (740, 360)])
+
+# foes(): only these enemies in the first forest, told by the world this very moment.
+FOES = r"""()=>{
+  WorldLink.silence=()=>0;
+  window.foes=(...list)=>{ fresh(30,30,{},list); game.foes=game.foes.filter(f=>f.kind!=='hirvi'); };
+  window.seen=f=>[.3,1.4].every(y=>{ const p=G3D.project(f.x,y,f.z); return p && FightFrame.shown(p[0],p[1],8,8); });
+}"""
+
+
+def forest(page, width=360, height=740):
+    fight54(page, width, height)
+    page.evaluate(FOES)
+
+
+@SIZES
+@pytest.mark.parametrize("kind,over", [("halla", "{st:'wind',t:.9,t0:.9}"), ("susi", "{st:'stun',t:2.2,t0:2.2}")])
+def test_the_view_leans_to_a_thrower_and_a_stunned_wolf(page, width, height, kind, over):  # noqa: F811
+    forest(page, width, height)
+    got = page.evaluate("""([kind,over])=>{ const out=[]; const e=(0,eval)('('+over+')');
+      for(const r of [3,5,7]) for(let i=0;i<8;i++) {
+        const a=i*TAU/8; foes([kind,Math.sin(a)*r,Math.cos(a)*r,e]);
+        plain(); const before=seen(game.foes[0]);
+        let last=view(1), jump=0; for(let k=0;k<45;k++) { const now=view(1); jump=Math.max(jump,Math.hypot(now.x-last.x,now.z-last.z)); last=now; }
+        out.push({r,i,before,after:seen(game.foes[0]),hero:heroClear(),jump});
+      } return out; }""", [kind, over])
+    assert all(o["hero"] for o in got), got
+    assert all(o["after"] for o in got), [o for o in got if not o["after"]]
+    # The elk's own pace: six metres a second, twice that for a stunned one. It was needed for some of them.
+    assert max(o["jump"] for o in got) <= (12 if kind == "susi" else 6) / 60 + 1e-6 and not all(o["before"] for o in got), got
+
+
+def test_nothing_else_moves_the_view(page):  # noqa: F811
+    forest(page)
+    got = page.evaluate("""()=>{ const out={}, still=n=>{ const l=view(40); out[n]=Math.hypot(l.x,l.z); };
+      const wind={st:'wind',t:.9,t0:.9}, stun={st:'stun',t:2.2,t0:2.2};
+      foes(['susi',0,7,{st:'chase',t:1}]); still('chasing');
+      foes(['susi',0,7,{st:'stun',t:.4,t0:2.2}]); still('late');
+      foes(['halla',0,7,{...wind,hp:0}]); still('beaten');
+      foes(['halla',0,7,wind]); game.chapter=2; still('chapter'); game.chapter=1;
+      foes(['halla',0,7,wind]); WorldLink.silence=()=>1; still('silent'); WorldLink.silence=()=>0;
+      foes(['halla',0,7,wind]); game.heroes[0].hp=0; still('down');
+      // The elk goes first: the same view as with it alone.
+      fresh(0,-7); const alone=view(60); fresh(0,-7,{},[['halla',5,0,wind],['susi',-5,0,stun]]); const both=view(60);
+      out.elk=Math.hypot(alone.x-both.x,alone.z-both.z); return out; }""")
+    assert max(got.values()) < 1e-6, got
+
+
+def test_a_notice_a_fight_keeps_cutting_is_owed_until_it_has_been_read(hero):  # noqa: F811
+    p = hero(lvl=1)
+    got = p.evaluate("""()=>{
+      sim.change(player,()=>{ player.g.q=Q.HIRVI; player.h.lvl=2; Saga.derive(player.h); return true; });
+      const cuts=[];
+      for(let i=0;i<4;i++) { diary=[]; run(3.6); cuts.push(said()); wolf(); run(1); cuts.push(shows()); calmed(); }
+      diary=[]; run(16); return {cuts,calm:said(),crowd}; }""")
+    # The level first every time. Its wait after a cut is two calm seconds, so it never blinks.
+    assert got["cuts"][0][0][0] == "level" and got["cuts"][1::2] == [[]] * 4, got
+    names = [n for part in got["cuts"][::2] + [got["calm"]] for n, _ in part]
+    assert names.index("level") < names.index("task") and got["crowd"] == [], got
+    assert any(n == "task" and t >= 2.5 for n, t in got["calm"]), got
+
+
+def test_a_level_cut_before_it_was_read_waits_for_two_calm_seconds(hero):  # noqa: F811
+    p = hero()
+    got = p.evaluate("""()=>{ sim.change(player,()=>{player.h.lvl=3; Saga.derive(player.h); return true;});
+      const out=[]; for(let i=0;i<3;i++) { diary=[]; run(i?3.2:2); out.push(diary.map(d=>[d[0],+d[1].toFixed(2)])); wolf(); run(.5); calmed(); }
+      diary=[]; run(12); return {out,end:diary.map(d=>[d[0],+d[1].toFixed(2)]),crowd}; }""")
+    for part in got["out"][1:]:
+        assert part[0][0] == "" and part[0][1] >= 1.9 and part[1][0] == "level", got
+    levels = [t for n, t in got["end"] if n == "level"]
+    assert len(levels) == 1 and 3.9 <= levels[0] <= 4.1 and got["crowd"] == [], got
+
+
+def test_the_fire_word_is_told_once_at_the_stone(hero):  # noqa: F811
+    p = hero(q=4, open=True, lvl=1)
+    got = p.evaluate("""()=>{ const told=[], real=say; say=(t,...a)=>{ told.push(String(t)); return real(t,...a); };
+      sim.change(player,()=>{ player.g.fire=true; return true; }); run(12); return {told,fire:game.fire}; }""")
+    assert got["fire"] and not any("TULI" in t for t in got["told"]), got
+
+
+@SIZES
+def test_the_skill_button_is_the_word_the_mark_asks_for(hero, width, height):  # noqa: F811
+    p = hero(width, height, lvl=4)
+    p.wait_for_function("()=>!!(Chapters.get(3) && Chapters.get(4)) || (Chapters.load?.(3),Chapters.load?.(4),false)")
+    got = p.evaluate("""()=>{ const out={};
+      const go=(chapter,q,o)=>{ sim.change(player,()=>{ Object.assign(player.g,{chapter,q,first:0,seen:0,sword:true,open:true,fire:true}); player.h.path.special=-1; Object.assign(player.h,{x:o.x,z:o.z}); player.g.ground=new Set(Land.around(player.h)); return true; }); run(1.5); };
+      const words=()=>{ const all=[], real=cx.fillText; cx.fillText=function(t,...a){ all.push(String(t)); return real.call(this,t,...a); }; try { hud(1/30,true); } finally { cx.fillText=real; } return all; };
+      const press=()=>{ const b=buttons().find(b=>b.id==='cast'); taps.cast=0; c.dispatchEvent(new PointerEvent('pointerdown',{pointerId:7,clientX:b.x,clientY:b.y,bubbles:true}));
+        c.dispatchEvent(new PointerEvent('pointerup',{pointerId:7,clientX:b.x,clientY:b.y,bubbles:true})); return taps.cast>0; };
+      const {crack}=Chapters.get(3), {footprint}=Chapters.get(4);
+      go(3,1,{x:crack.x+1,z:crack.z}); out.crack=words(); out.crackLine=$('tasks').innerText+$('hint').innerText;
+      go(4,1,footprint); out.wait=words(); out.waitLine=$('tasks').innerText+$('hint').innerText;
+      msgT=0; game.call={...(game.call||{}),at:game.serverTime+9}; out.early=press(); out.said=msg;
+      game.received=performance.now(); game.call.at=game.serverTime+.4; out.green=words(); out.pressed=press();
+      go(4,1,{x:footprint.x+4,z:footprint.z}); out.away=words();
+      return out; }""")
+    assert "Hohde" in got["crack"] and "Vastaa" in got["wait"] and "Vastaa" in got["green"], got
+    assert "Paina Hohde" in got["crackLine"] and "kun rengas vihertyy" in got["waitLine"], got
+    assert not got["early"] and got["said"] == "Odota vihreää" and got["pressed"], got
+    assert not {"Hohde", "Vastaa"} & set(got["away"]), got

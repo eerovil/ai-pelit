@@ -59,7 +59,8 @@ function fightPose(model,h,face) {
 // angle. Keep the quick wind-up, then follow the moving gait more gently.
 function recoverStrike(m,h,dt) {
   const active=h.swing>.18 || h.draw>0 || h.wordT>.2;
-  m.recover=active?.14:Math.max(0,(m.recover||0)-dt);
+  // A sword's strike comes home all the way at one pace.
+  m.recover=active?(h.swing>.18 && Saga.kind(h.path||h)===1?.26:.14):Math.max(0,(m.recover||0)-dt);
   return !active && m.recover>0;
 }
 
