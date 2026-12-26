@@ -302,14 +302,17 @@ function showFerry() {
     option(name+' · '+a.name+' · '+a.errands[index%3],0,false,index);
   }
 }
-function storyChanged({chapter:previous,q,fire:word,sword}) {
+let swordLesson=false;
+function storyChanged({chapter:previous,q,fire:word,sword,known}) {
   if(game.chapter===1 && game.q===Q.ILPO && q!==game.q) {
     game.elkTip=false;
     delete game.seek;
     msgT=0;
   }
   if (game.sword && !sword) sfx('metalli',.2);
-  if (game.sword && !sword) tell('Sait miekan! Lyö, ja väistä punaista.', 5);
+  // Only on getting it, and only until the first own hit has shown it was understood.
+  if (!game.sword) swordLesson=false;
+  else if (!sword && known) { swordLesson=true; tell('Sait miekan! Lyö, ja väistä punaista.', 5, ()=>swordLesson, true); }
   if (game.fire && !word) { tell('Uusi sana: TULI', 4); sfx('nousu', 0.3); }
   if(game.chapter>1) {
     if(previous===2 && game.chapter===3) return cards(Chapters.get(2).end);
@@ -382,7 +385,8 @@ const dead=new Set();
 let msgKind='', packLives;
 // News waits its turn (Satchel decides) and starts over when something cuts it short.
 let headlines=[], headline=null;
-function tell(t,s,still=()=>true) { headlines.push({t,s,still}); }
+// A piece told once goes on from where it was cut, and only the first time.
+function tell(t,s,still=()=>true,once=false) { headlines.push({t,s,still,once}); }
 function nextNews() {
   headlines=headlines.filter(n=>n.still());
   headline=headlines.shift();
@@ -390,7 +394,11 @@ function nextNews() {
   return !!headline;
 }
 function holdNews() {
-  if(msgKind==='news' && msgT>0 && headline) { headlines.unshift(headline); msgT=0; }
+  if(msgKind==='news' && msgT>0 && headline) {
+    if(!headline.once) headlines.unshift(headline);
+    else if(!headline.cut) headlines.unshift({...headline,cut:true,s:Math.max(1.5,msgT)});
+    msgT=0;
+  }
   headline=null;
 }
 function forgetNews() { headlines=[]; headline=null; if(msgKind==='news') msgT=0; }
@@ -421,6 +429,7 @@ function happened() {
     const [k, x, z, a, soft] = f;
     // A friend's hit is seen on the enemy. The number and the sound are the friend's.
     if(k==='hit' && f[5]?.remote) { G3D.fx(f); continue; }
+    if(k==='hit' && a>0) swordLesson=false;
     const key=k==='hit' ? f[5]?.life ?? k : ['fell','wake-foe'].includes(k) ? k+a : k;
     if (!heard.has(key)) {
       // Keep each foe's voice, but play the shared impact only once per update.
@@ -498,34 +507,68 @@ function drawStick({x,y,x0,y0}) {
   disc(x0,y0,STICK*1.25,'rgba(24,34,62,.3)',[1.25,'rgba(16,22,42,.85)'],[3.75,'rgba(255,255,255,.9)']);
   disc(x,y,22,'rgba(255,255,255,.92)',[1.25,'#10162a']);
 }
-// Project a short step at foot height. A distant bend can be behind the
-// camera, and projecting above the ground changes the apparent bearing.
-function storyArrow(g,lo,previous,dt,door) {
-  const goal=door||goalSpot(g);
-  if(!goal) return null;
-  const h=g.heroes[0], way=door||Land.guide(g,goal);
+// The way ahead, as one of two marks: flat on the snow in front of the hero while the goal is
+// far, and still above the goal once it is near. One fades out before the other fades in.
+const turnBy=a=>Math.atan2(Math.sin(a),Math.cos(a));
+function storyArrow(g,lo,was,dt,door) {
+  const goal=door||goalSpot(g), way=Land.guide(g,goal);
   if(!way) return null;
-  const xBound=x=>clamp(x,34,W-34), yBound=y=>clamp(y,lo,H-(LAND?70:190));
-  if(way===goal || way.x===goal.x && way.z===goal.z) {
-    const p=G3D.project(goal.x,2.7,goal.z);
-    // In landscape the goal can sit below the portrait cutoff, between the controls.
-    if(p && xBound(p[0])===p[0] && yBound(p[1])===p[1] &&
-       (!LAND || buttons().every(b=>Math.hypot(b.x-p[0],b.y-p[1])>b.r+24) &&
-        (!stick || Math.hypot(stick.x0-p[0],stick.y0-p[1])>STICK*1.25+24 &&
-                   Math.hypot(stick.x-p[0],stick.y-p[1])>46)))
-      return {x:p[0],y:p[1]+Math.sin(g.t*4)*4,a:Math.PI/2,drop:true};
+  const h=g.heroes[0], dx=way.x-h.x, dz=way.z-h.z, d=Math.hypot(dx,dz);
+  if(was && (was.generation!==g.generation || Math.hypot(h.x-was.hx,h.z-was.hz)>4 || Math.hypot(goal.x-was.gx,goal.z-was.gz)>4)) was=null;
+  const at=G3D.project(goal.x,2.7,goal.z);
+  const near=way.x===goal.x && way.z===goal.z && d<(was?.drop?6.5:5) && roomFor(at,lo,was?.drop?0:20);
+  const target=Math.atan2(dx,dz);
+  let {drop,fade,w,dim,run,vx,vz}=was || {drop:near,fade:0,w:target,dim:1,run:0,vx:0,vz:0};
+  const off=turnBy(target-w), next=w+clamp(off*(1-Math.exp(-12*dt)),-5*dt,5*dt), reach=Math.min(1.5,d);
+  // A turn that would point into a wall on its way is made while the mark is out of sight.
+  if(drop!==near || !drop && Math.abs(off)>.1 && !Land.free(g,h,Math.sin(next),Math.cos(next),reach)) {
+    fade-=dt/.12;
+    if(fade<=0 || drop && !at) { drop=near; fade=0; w=target; }
+  } else { w=drop?target:next; fade=Math.min(1,fade+dt/.15); }
+  // Somebody already running the right way needs only a hint of it.
+  if(was && dt>0) {
+    const k=1-Math.exp(-10*dt);
+    vx+=((h.x-was.hx)/dt-vx)*k; vz+=((h.z-was.hz)/dt-vz)*k;
   }
-  const dx=way.x-h.x,dz=way.z-h.z,len=Math.max(1,Math.hypot(dx,dz));
-  const hero=G3D.project(h.x,0,h.z),step=G3D.project(h.x+dx/len,0,h.z+dz/len);
-  if(!hero || !step) return null;
-  let a=Math.atan2(step[1]-hero[1],step[0]-hero[0]);
-  if(previous && !previous.drop && previous.generation===g.generation) {
-    const delta=a-previous.a;
-    a=previous.a+Math.atan2(Math.sin(delta),Math.cos(delta))*(1-Math.exp(-18*dt));
+  const speed=Math.hypot(vx,vz);
+  run=speed>2 && (vx*dx+vz*dz)/(speed*Math.max(d,.01))>.8?run+dt:0;
+  dim=run>1?Math.max(.3,dim-dt*1.8):Math.min(1,dim+dt*2.4);
+  const mark={drop,w,dim,run,vx,vz,fade,hx:h.x,hz:h.z,gx:goal.x,gz:goal.z,generation:g.generation};
+  // Past an oval round the whole hero, so it lies clear of the hat and the weapon.
+  const ux=Math.sin(w), uz=Math.cos(w);
+  const feet=G3D.project(h.x,0,h.z), step=G3D.project(h.x+ux,0,h.z+uz), hat=G3D.project(h.x,2.4,h.z);
+  if(!feet || !step || !hat) return null;
+  if(drop) {
+    // Right at the goal the button speaks for it: the mark never lies on the hero.
+    const by=Math.hypot(at[0]-feet[0],at[1]-clamp(at[1],hat[1],feet[1]));
+    return {...mark,x:at[0],y:at[1],a:Math.PI/2,alpha:fade*clamp((by-26)/14,0,1)};
   }
-  // Around the whole hero rather than the feet, so it never lands on the hat.
-  const hat=G3D.project(h.x,2.4,h.z)||hero, half=(hero[1]-hat[1])/2;
-  return {x:xBound(hero[0]+64*Math.cos(a)),y:yBound(hero[1]-half+(half+30)*Math.sin(a)),a,generation:g.generation};
+  const px=step[0]-feet[0], py=step[1]-feet[1], half=(feet[1]-hat[1])/2, rx=half*2.9, ry=half*3;
+  const A=(px/rx)**2+(py/ry)**2, B=py*half/ry**2, C=(half/ry)**2-1;
+  let far=(-B+Math.sqrt(B*B-A*C))/A;
+  // The ground shrinks with distance: measure the first guess and correct it.
+  const guess=G3D.project(h.x+ux*far,0,h.z+uz*far);
+  if(!guess) return null;
+  far*=Math.hypot(px,py)*far/Math.hypot(guess[0]-feet[0],guess[1]-feet[1]);
+  const mx=h.x+ux*far, mz=h.z+uz*far, on=G3D.project(mx,0,mz);
+  return on && {...mark,x:on[0],y:on[1],a:Math.atan2(py,px),mx,mz,alpha:fade*dim};
+}
+// The mark above a goal must not lie on the controls or outside the picture. It
+// needs more room to appear than to stay, so that it never blinks at an edge.
+function roomFor(p,lo,more) {
+  if(!p || p[0]<34+more || p[0]>W-34-more || p[1]<lo+more || p[1]>H-(LAND?70:190)-more) return false;
+  return !LAND || buttons().every(b=>Math.hypot(b.x-p[0],b.y-p[1])>b.r+24+more) &&
+    (!stick || Math.hypot(stick.x0-p[0],stick.y0-p[1])>STICK*1.25+24+more && Math.hypot(stick.x-p[0],stick.y-p[1])>46+more);
+}
+const ARROW=[[13,0],[-8,-10],[-3,0],[-8,10]];
+function paintArrow(arrow,color,alpha) {
+  const {drop,x,y,w,mx,mz}=arrow, ux=Math.sin(w), uz=Math.cos(w);
+  const points=ARROW.map(([f,s])=>drop?[x-s,y+f]:G3D.project(mx+(ux*f+uz*s)*.05,0,mz+(uz*f-ux*s)*.05));
+  if(!points.every(Boolean)) return;
+  cx.save(); cx.globalAlpha=alpha*arrow.alpha;
+  cx.fillStyle=color; cx.strokeStyle='rgba(12,16,32,.8)'; cx.lineWidth=3; cx.lineJoin='round';
+  cx.beginPath(); for(const p of points) cx.lineTo(p[0],p[1]);
+  cx.closePath(); cx.stroke(); cx.fill(); cx.restore();
 }
 // The preview follows aim. Only the server can lock a tree.
 // Several parts of one picture ask for the same path, and the search is slow on a phone.
@@ -604,7 +647,7 @@ function barkShield(x,y) {
   cx.strokeStyle='#bcf3ff'; cx.lineWidth=3; cx.stroke();
   cx.restore();
 }
-let lastStoryArrow, arrowRest=0;
+let lastStoryArrow, doorArrows=new Map(), arrowRest=0;
 const underAttack=h=>game.foes.some(f=>f.hp>0 && f.awake && !['idle','home'].includes(f.st) && Math.hypot(f.x-h.x,f.z-h.z)<KIND[f.kind].see*1.7) ||
   game.shots.some(s=>!s.mine && Math.hypot(s.x-h.x,s.z-h.z)<=s.v*s.t+1);
 function bossTitle(f,h) {
@@ -785,13 +828,13 @@ function hud(dt,refresh=false) {
   }
   const doors=[4,7,13].includes(game.chapter) && game.seek===undefined && !boss && Chapters.get(game.chapter).next(game);
   if(woods && doors && woods.scene(game)?.bird && !h.forest?.open) doors.push(woods.scene(game).bird);
-  const arrows=doors.length>1 && (woods || Land.here(game)===game.chapter+':'+Chapters.get(game.chapter).scene(game).land)?
-    doors.map(o=>storyArrow(game,y0+30,null,dt,o)):[lastStoryArrow];
-  if(arrowRest || woods && h.forest?.phase==='rush' && game.seek===undefined) arrows.length=0;
-  for(const [i,arrow] of arrows.entries()) if(arrow) {
-    const {x,y,a}=arrow;
-    cx.save(); cx.globalAlpha=guidance; cx.translate(x,y); cx.rotate(a); cx.fillStyle = woods && doors.length>1 ? ['#6cffff',doors[i].act==='d'?'#ff6155':'#ffd45a'][i] : '#ffd45a'; cx.strokeStyle = 'rgba(12,16,32,.8)'; cx.lineWidth = 3; cx.beginPath(); cx.moveTo(13, 0); cx.lineTo(-8, -10); cx.lineTo(-3, 0); cx.lineTo(-8, 10); cx.closePath(); cx.stroke(); cx.fill(); cx.restore();
-  }
+  // Each of several goals keeps its own mark, whatever order they come in.
+  const many=doors.length>1 && !(arrowRest || woods && h.forest?.phase==='rush') &&
+    (woods || Land.here(game)===game.chapter+':'+Chapters.get(game.chapter).scene(game).land);
+  const marks=many?doors.map(o=>[o.x+','+o.z,storyArrow(game,y0+30,doorArrows.get(o.x+','+o.z),dt,o)]):[];
+  doorArrows=new Map(marks);
+  if(many) marks.forEach(([,m],i)=>m && paintArrow(m,woods?['#6cffff',doors[i].act==='d'?'#ff6155':'#ffd45a'][i]||'#ffd45a':'#ffd45a',guidance));
+  else if(lastStoryArrow && !(woods && h.forest?.phase==='rush' && game.seek===undefined)) paintArrow(lastStoryArrow,'#ffd45a',guidance);
   for (const o of [h,...game.others || []]) {
     const effect=o.shield?'Kilpi '+Math.ceil(o.shield):o.wordT>0?Saga.tree[o.action]?.[0]:null;
     const at=effect && G3D.project(o.x,2.9,o.z);

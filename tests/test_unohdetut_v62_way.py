@@ -1,0 +1,208 @@
+"""The arrow that leads the way and the sword's one lesson (#1014, acceptance A1-A8 and E2)."""
+import pytest
+
+from test_unohdetut_v62 import open_game, page, save, start  # noqa: F401  (page is a fixture)
+from test_unohdetut_v62_notices import QUIET, SIZES
+
+pytestmark = pytest.mark.games("unohdetut")
+
+VILLAGE = {"area": "kyla", "x": 11.25, "z": 28.75}
+
+
+@pytest.fixture
+def hero(site, context):
+    def make(size=(360, 740), **over):
+        p = open_game(site, context, save(**{"q": 1, "sword": False, "fire": False, "open": False, "met": [],
+                                             "lvl": 1, "xp": 0, "rest": VILLAGE, **over}),
+                      size={"width": size[0], "height": size[1]})
+        p.click("#go")
+        p.wait_for_function("mode==='play' && !!window.player && G3D.project(player.h.x,0,player.h.z)")
+        return p
+    return make
+
+
+# Every standing place of the village and the forest, in every step of the first chapter.
+EVERYWHERE = """()=>{
+  const out={bad:[],marks:0,none:{}}, project=G3D.project, o=game.heroes[0], origin={x:o.x,z:o.z};
+  const line=(g,h,to,stop)=>{
+    const d=Math.hypot(to.x-h.x,to.z-h.z),n=Math.ceil((d-stop)/.1);
+    for(let j=1;j<=n;j++) {
+      const p={x:h.x+(to.x-h.x)*(d-stop)/d*j/n,z:h.z+(to.z-h.z)*(d-stop)/d*j/n};
+      if(!fits(g,p.x,p.z,HERO.r)) return 'wall';
+      for(const c of roundsNear(g,p.x,p.z,0))
+        if(Math.hypot(c.x-to.x,c.z-to.z)>=c.r && Math.hypot(p.x-c.x,p.z-c.z)<Math.min(c.r,Math.hypot(h.x-c.x,h.z-c.z))-.02) return 'round';
+    }
+  };
+  for(const [q,met] of [[0,[]],[1,[]],[2,[]],[2,['martta']],[2,['onni']],[3,[]],[4,[]],[5,[]],[6,[]],[7,[]],[8,[]]]) {
+    const sword=q>3,open=q>5;
+    const h={...o},g={...game,q,sword,open,met,heroes:[h],ground:null,foes:[],solid:true};
+    // East of the bay is the second chapter, out of reach until it begins.
+    for(let x=-10;x<34;x+=1) for(let z=-46;z<20;z+=1) for(const [a,b] of [[.5,.5],[.2,.75]]) {
+      if(!Land.region(x,z) || Land.tile(x,z)==='?' || !open && z<-33 || solidCell(g,x,z)) continue;
+      h.x=(x+a)*CELL; h.z=(z+b)*CELL;
+      if(!fits(g,h.x,h.z,HERO.r) || roundsNear(g,h.x,h.z,0).length) continue;
+      const goal=goalSpot(g); if(!goal) continue;
+      const way=Land.guide(g,goal);
+      if(!way) { out.none[q]=(out.none[q]||0)+1; if(!out.at) out.at=[q,x,z]; continue; }
+      out.marks++;
+      if(Math.hypot(way.x-h.x,way.z-h.z)<.3) { out.bad.push([q,x+a,z+b,'here']); continue; }
+      const why=line(g,h,way,way===goal?2.1:0);
+      if(why) out.bad.push([q,x+a,z+b,why,way.x/CELL,way.z/CELL,way===goal]);
+    }
+  }
+  out.count=out.bad.length; out.bad=out.bad.slice(0,8);
+  return out;
+}"""
+
+
+def test_a5_the_way_never_leads_through_anything(hero):
+    p = hero(q=8, sword=True, open=True, fire=True)
+    got = p.evaluate(EVERYWHERE)
+    print(got)
+    assert got["marks"] > 4000 and got["count"] == 0 and not got["none"], got
+    assert not p.errors
+
+
+# The game's own clock by hand at 60 pictures a second, with nobody to fight.
+STEP = """()=>{
+  window.HOLD=true; const home=sim.place('maa');
+  window.frame=(inp={},dt=1/60)=>{
+    home.foes.length=0; home.shots.length=0;
+    WorldLink.tick(inp,dt); G3D.draw(game,dt,performance.now()); hud(dt,true);
+    return lastStoryArrow;
+  };
+  window.put=(x,z)=>sim.change(player,()=>{ player.h.x=x*CELL; player.h.z=z*CELL; return true; });
+  window.toward=()=>{ const h=game.heroes[0],w=Land.guide(game,goalSpot(game)),d=w?Math.hypot(w.x-h.x,w.z-h.z):0;
+    return d>.15?{mx:(w.x-h.x)/d,mz:(w.z-h.z)/d}:{}; };
+  for(let i=0;i<30;i++) frame();
+}"""
+
+
+@pytest.mark.parametrize("size", SIZES)
+def test_a1_a6_the_mark_glides_and_steps_back_for_a_runner(hero, size):
+    p = hero(size, q=4, sword=True, fire=True)
+    p.evaluate(STEP)
+    got = p.evaluate("""()=>{
+      const out={jump:0,turn:0,faint:0,back:0,changes:0}; let was;
+      for(let i=0;i<1300;i++) {
+        const a=frame(toward()),h=game.heroes[0],f=G3D.project(h.x,0,h.z);
+        if(was && a && a.drop===was.drop && !a.drop && a.alpha>.05) {
+          out.jump=Math.max(out.jump,Math.hypot(a.x-f[0]-was.rx,a.y-f[1]-was.ry));
+          out.turn=Math.max(out.turn,Math.abs(turnBy(a.w-was.w))*60);
+        }
+        if(was && a && a.drop!==was.drop) out.changes++;
+        if(a && !a.drop && Math.abs(a.alpha-.3)<.01 && !out.faint) out.faint=i;
+        was=a && {...a,rx:a.x-f[0],ry:a.y-f[1]};
+        // Half way there the runner stops, and the mark is whole again within half a second.
+        if(i===400) { for(let k=0;k<30;k++) frame(); out.back=lastStoryArrow.alpha; was=null; }
+      }
+      out.near=lastStoryArrow.drop; return out;
+    }""")
+    assert got["jump"] <= 12 and got["turn"] <= 5.01, got
+    assert got["faint"] and got["back"] == 1 and got["near"] and got["changes"] == 1, got
+    assert not p.errors
+
+
+@pytest.mark.parametrize("size", SIZES)
+def test_a2_the_mark_lies_clear_of_the_hero_and_the_weapon(hero, size):
+    p = hero(size, q=4, sword=True, fire=True)
+    p.evaluate(STEP)
+    got = p.evaluate("""()=>{
+      put(8,2); for(let i=0;i<60;i++) frame();
+      const h=game.heroes[0],guide=Land.guide,free=Land.free,c=G3D.project(h.x,1.2,h.z),out={};
+      const half=(G3D.project(h.x,0,h.z)[1]-G3D.project(h.x,2.4,h.z)[1])/2; out.gap=99;
+      Land.free=()=>true;
+      for(let k=0;k<16;k++) {
+        const w=k*Math.PI/8;
+        Land.guide=()=>({x:h.x+Math.sin(w)*9,z:h.z+Math.cos(w)*9});
+        const a=storyArrow(game,SAFE.t+52,null,1/60);
+        for(const [f,s] of ARROW) {
+          const p=G3D.project(a.mx+(Math.sin(w)*f+Math.cos(w)*s)*.05,0,a.mz+(Math.cos(w)*f-Math.sin(w)*s)*.05);
+          out.gap=Math.min(out.gap,Math.hypot(p[0]-c[0],p[1]-c[1])/half);
+          if(p[0]<0 || p[0]>W || p[1]<0 || p[1]>H || buttons().some(b=>Math.hypot(b.x-p[0],b.y-p[1])<b.r)) out.over=k;
+        }
+      }
+      Land.guide=guide; Land.free=free; return out;
+    }""")
+    # The staff, the longest weapon, reaches about 1.9 half heights from the middle of the hero.
+    assert got["gap"] > 1.9 and "over" not in got, got
+
+
+def test_a3_a4_one_still_mark_at_the_goal(hero):
+    p = hero(q=4, sword=True, fire=True)
+    p.evaluate(STEP)
+    got = p.evaluate("""()=>{
+      const g=goalSpot(game),out={changes:0,moved:0};
+      // From a side of the stone with open ground all the way, and the stone in the picture.
+      const h=game.heroes[0], at=(d,w=side)=>{ h.x=g.x+Math.sin(w)*d; h.z=g.z+Math.cos(w)*d; };
+      let side=null;
+      for(let k=0;k<32 && side===null;k++) {
+        let open=Math.abs(Math.sin(k*Math.PI/16))<.6;
+        for(let d=2;d<=6;d+=.2) { at(d,k*Math.PI/16); const w=Land.guide(game,g); if(!fits({...game,ground:null},h.x,h.z,HERO.r) || !w || w.x!==g.x || w.z!==g.z) open=false; }
+        if(open) side=k*Math.PI/16;
+      }
+      out.side=side; if(side===null) return out;
+      let m=null,last=null; const look=d=>{ at(d); G3D.draw(game,1/60,performance.now()); m=storyArrow(game,SAFE.t+52,m,1/60); return m; };
+      for(let i=0;i<60;i++) look(5.9);
+      for(let i=0;i<300;i++) { const a=look(5.2+.7*Math.sin(i/9)); if(last!==null && a.drop!==last) out.changes++; last=a.drop; }
+      m=null; for(let i=0;i<60;i++) look(3.6);
+      out.near=[m.drop,m.alpha]; const y=m.y; for(let i=0;i<60;i++) { look(3.6); out.moved=Math.max(out.moved,Math.abs(m.y-y)); }
+      m=null; for(let i=0;i<30;i++) look(.9); out.hat=[m.drop,m.alpha];
+      return out;
+    }""")
+    assert got["side"] is not None, got
+    assert got["changes"] <= 1 and got["near"] == [True, 1] and got["moved"] < .5, got
+    assert got["hat"][0] and got["hat"][1] < .3, got
+
+
+def test_a7_a8_several_goals_and_no_way(hero):
+    p = hero(q=8, sword=True, open=True, fire=True)
+    p.evaluate(STEP)
+    got = p.evaluate("""()=>{
+      const out={}, h=game.heroes[0], doors=[{x:mid(8),z:mid(2)},{x:mid(1),z:mid(14)},{x:mid(10),z:mid(-9)}];
+      const one=doors.map(d=>Land.guide(game,d));
+      out.steady=[0,1,2].map(()=>[...doors].reverse().map(d=>Land.guide(game,d)).reverse())
+        .every(r=>r.every((w,i)=>w.x===one[i].x && w.z===one[i].z));
+      // Beyond the bay there is no way, and none is drawn.
+      const far={x:mid(48),z:mid(-31)}; let any=0;
+      for(let i=0;i<200;i++) if(Land.guide(game,far)) any++;
+      out.any=any; out.mark=storyArrow(game,SAFE.t+52,null,1/60,far);
+      out.missing=storyArrow(game,SAFE.t+52,null,1/60,{x:mid(50),z:mid(-700)});
+      return out;
+    }""")
+    assert got == {"steady": True, "any": 0, "mark": None, "missing": None}, got
+    assert not p.errors
+
+
+SWORD = "Sait miekan!"
+
+
+def test_e2_the_sword_is_taught_once(hero):
+    # The forest is open, or its wolf would not see the hero.
+    p = hero(q=3, open=True)
+    p.evaluate(QUIET)
+    p.evaluate("""()=>{
+      window.lines=[]; const run0=run;
+      window.watch=s=>run0(s,()=>{ const now=msgT>0 && msg.startsWith('Sait miekan')?1:0; if(lines.at(-1)?.[0]===now) lines.at(-1)[1]+=1/30; else lines.push([now,1/30]); });
+      window.told=()=>lines.filter(l=>l[0]).map(l=>+l[1].toFixed(1));
+      sim.change(player,()=>{ player.g.sword=true; player.g.q=Q.RIIMU; return true; });
+    }""")
+    p.evaluate("()=>{ watch(2); wolf(); watch(1); calmed(); watch(8); }")
+    first = p.evaluate("told()")
+    p.evaluate("()=>{ wolf(); watch(1); calmed(); watch(8); }")
+    assert len(first) == 2 and sum(first) < 5.6 and p.evaluate("told()") == first, first
+    assert not p.errors
+
+
+@pytest.mark.parametrize("remote,damage,left", [(False, 7, 0), (True, 7, 1), (False, 0, 1)])
+def test_e2_only_my_own_hit_ends_it(hero, remote, damage, left):
+    p = hero(q=4, sword=True, fire=True)
+    got = p.evaluate("""([remote,damage])=>{
+      window.HOLD=true; forgetNews();
+      const before={chapter:1,q:game.q,fire:true,sword:false};
+      storyChanged({...before,known:false}); const loaded=headlines.length;
+      storyChanged({...before,known:true}); const got=headlines.length;
+      game.fx=[['hit',0,0,damage,false,{life:1,remote}]]; happened();
+      return [loaded,got,headlines.filter(n=>n.still()).length];
+    }""", [remote, damage])
+    assert got == [0, 1, left]

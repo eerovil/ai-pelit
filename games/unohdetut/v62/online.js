@@ -409,7 +409,7 @@ const WorldLink = (() => {
     if(reply) { waiting=0; arm(socket); }
     if(s.area==='maa') game.client=7;
     // Only the server can complete a conversation.
-    const before={chapter:game.chapter,q:game.q,fire:game.fire,sword:game.sword};
+    const before={chapter:game.chapter,q:game.q,fire:game.fire,sword:game.sword,known:synced};
     const {story:{step:q},met,sword,fire,open,rest,rev}=s.save;
     Object.assign(game,{chapter:s.save.story.chapter,field:s.save.story.field,q,met:met||[],sword,fire,open});
     Object.assign(game,{through:s.through,sampo:s.sampo,solid:s.solid,sun:s.save.story.sun,mill:s.save.story.mill,first:s.save.story.first,seen:s.save.story.seen,ferry:s.ferry,call:s.call,

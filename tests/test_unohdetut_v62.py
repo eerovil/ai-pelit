@@ -1385,8 +1385,9 @@ def test_g1_story_bends(site, context, width, height):
               const a=G3D.project(h.x,0,h.z),b=G3D.project(way.x,0,way.z);
               if(b && Math.cos(pin.a-Math.atan2(b[1]-a[1],b[0]-a[0]))<.999) throw Error('wrong bearing');
               if(!b && Math.sin(pin.a)<=0) throw Error('behind camera');
-              const turn=storyArrow(g,lo,{...pin,a:pin.a-1},1/60);
-              if(!(turn.a>pin.a-1 && turn.a<pin.a)) throw Error('abrupt turn');
+              // It turns at a limited speed, or out of sight where a wall is in between.
+              const turn=storyArrow(g,lo,{...pin,fade:1,w:pin.w-1},1/60);
+              if(turn.w-pin.w+1>5/60+1e-6 || turn.w===pin.w-1 && turn.alpha>=1) throw Error('abrupt turn');
               arrows++;
             }
           }
