@@ -109,6 +109,18 @@ def test_a1_scars_stay_for_the_fight_and_no_longer(page):  # noqa: F811
     assert got == dict(twice=1, sides=2, two=3, bare=2, next=1, healed=1, gone=0, snow=0), got
 
 
+def test_a1_the_marks_cost_nothing_until_a_tree_is_hit(page):  # noqa: F811
+    """Drawn empty, or with the material of the single shapes, they took 3 pictures a second on the Huawei."""
+    fight54(page)
+    page.evaluate(ROOT)
+    got = page.evaluate("""()=>{ fresh(0,-5); view(20); const [a]=woods().flat(), all=[]; root.traverse(m=>{ if(m.isMesh) all.push(m); });
+      const drawn=()=>all.filter(m=>m.visible && m.isInstancedMesh && m.instanceMatrix.count===12 && !m.frustumCulled && !m.instanceColor && m.receiveShadow && !m.castShadow);
+      const out={before:drawn().length}; crash(...a,0,7); const [torn,...more]=drawn(); out.hit=torn?.count; out.more=more.length;
+      out.shared=all.filter(m=>m!==torn && m.material===torn?.material).length;
+      fresh(0,-5); view(3); out.after=drawn().length; return out; }""")
+    assert got == dict(before=0, hit=1, more=0, shared=0, after=0), got
+
+
 # A wolf's strip: how far it is bright, how far it is drawn, and how strong each part is.
 STRIP = """()=>{ window.strip=(others=[],wolf={},hero={})=>{ fresh(0,40); const h=game.heroes[0]; Object.assign(h,{hp:h.maxHp},hero); game.others=others.map((o,i)=>({...structuredClone(h),id:'f'+i,hp:9,maxHp:9,x:h.x+o[0],z:h.z+o[1],...o[2]}));
     game.foes=[Object.assign(newFoe('susi',h.x,h.z-3,1),{life:31,awake:true,st:'wind',t:.2,t0:.9,dx:0,dz:1},wolf)]; view(2);

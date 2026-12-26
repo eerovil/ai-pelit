@@ -332,11 +332,13 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
 
   // What a charge leaves on its tree: torn bark on the side it came from, chips and the fallen snow.
   // Kept by fight and tree on this phone, so a block that loads again gets the same marks.
+  // Hidden while there are none, and with a material of its own: sharing one with single shapes makes
+  // three.js set the program up again in every picture, 2-3 pictures a second on the Huawei.
   const torn=new T.InstancedMesh(join([[box,'#ffd79a',0,.78,.43,.3,.72,.09,-.05],[box,'#7c3a1c',.03,.8,.48,.09,.5,.04,-.05,0,.1],
     ...[[-.2,1.05,-.5],[.21,.98,.5],[-.14,.48,-2.6],[.17,.5,2.6]].map(([x,y,a])=>[cone,'#f3b96b',x,y,.5,.07,.38,.05,.5,0,a]),
     ...[[-.75,.7],[-.4,1.15],[.35,1.05],[.8,.6],[.05,1.4]].map(([x,z],k)=>[box,k%2?'#a8502b':'#ffd79a',x,.07,z,.3,.05,.1,.2,k*1.3,.1]),
-    [peb,white,-.62,.03,.35,.5,.17,.36],[peb,white,.6,.03,.3,.46,.15,.4]]),solid,12);
-  torn.count=0; torn.frustumCulled=false; torn.receiveShadow=true; scene.add(torn);
+    [peb,white,-.62,.03,.35,.5,.17,.36],[peb,white,.6,.03,.3,.46,.15,.4]]),solid.clone(),12);
+  torn.visible=false; torn.count=0; torn.frustumCulled=false; torn.receiveShadow=true; scene.add(torn);
   let shake=null, pending, shifted, scars=[];
   function strike(tree,life,x,z) {
     pending={tree,life};
@@ -346,12 +348,12 @@ function WinterWood(T, scene, GEO, join, solid, box, cone, rod, peb, hash, ease,
     if(!scars.some(s=>s.tree.x===tree.x && s.tree.z===tree.z && Math.abs(s.a-a)<.05)) scars.push({tree,life,a});
     if(scars.length>12) scars.shift();
     scars.forEach((s,i)=>torn.setMatrixAt(i,matrix.makeRotationY(s.a).setPosition(s.tree.x,0,s.tree.z)));
-    torn.count=scars.length; torn.instanceMatrix.needsUpdate=true;
+    torn.count=scars.length; torn.visible=true; torn.instanceMatrix.needsUpdate=true;
   }
   // Snow is back on every tree that lost it.
   function heal() {
     for(const {mesh,i} of scars) snow(mesh,i,1);
-    scars=[]; torn.count=0;
+    scars=[]; torn.count=0; torn.visible=false;
   }
   function snow(mesh,i,on) {
     if(!mesh?.instanceColor) return;
