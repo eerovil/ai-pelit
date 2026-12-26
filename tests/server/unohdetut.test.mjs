@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { SharedWorld, Budget, WorldSession } from '../../rooms/unohdetut.js';
+import { SharedWorld, Budget, WorldSession, TEST_HERO } from '../../rooms/unohdetut.js';
 
 const readings={workers:0,reads:0,writes:0,bytes:0};
 function setup() {
@@ -895,53 +895,60 @@ test('A7 version probe has no player, save or write before a compatible join',()
 test('Chapter reach reads only stored heroes, in batches, under the daily budget',()=>{
   const {storage,data}=setup();
   const session=new WorldSession({storage:{kv:storage,transactionSync:fn=>fn()}});
+  const counts=steps=>session.chapters(steps)?.counts;
   let reads=0;
-  storage.list=({prefix,startAfter,limit})=>{
+  storage.list=({prefix,end,startAfter,limit})=>{
     reads++;
-    return [...data].filter(([k])=>k.startsWith(prefix)&&(!startAfter||k>startAfter)).sort().slice(0,limit);
+    return [...data].filter(([k])=>k.startsWith(prefix)&&k<end&&(!startAfter||k>startAfter)).sort().slice(0,limit);
   };
   assert.equal(session.chapters(),null);
   assert.equal(reads,0);
   session.update({...readings,requests:0,duration:0,at:Date.now()});
-  assert.deepEqual(session.chapters(),Array(Chapters.atlas.size).fill(0));
+  assert.deepEqual(counts(),Array(Chapters.atlas.size).fill(0));
   join(session.world,'a');
   const hero=data.get('reward:a');
   data.delete('reward:a');
   const put=(i,n)=>{
     const row=structuredClone(hero);
     row.stats.story={chapter:n,step:0,...(n===4?{first:0,seen:0}:{})};
-    data.set('reward:private'+i,row);
+    data.set('reward:0private'+i,row);
   };
   [0,1,3,8].forEach((step,i)=>{
     put(i,1);
-    data.get('reward:private'+i).stats.story.step=step;
+    data.get('reward:0private'+i).stats.story.step=step;
   });
   put(4,2);
-  data.set('reward:legacy',{rev:0,won:true,stats:{lvl:1,xp:0,damage:20,maxHp:100}});
-  assert.deepEqual(session.chapters(true),[4,3,3,2,2,2,2,2]);
-  assert.deepEqual(session.chapters().slice(0,2),[6,1]);
-  data.delete('reward:legacy');
-  data.delete('reward:private4');
-  delete data.get('reward:private0').stats.story.step;
+  data.set('reward:0legacy',{rev:0,won:true,stats:{lvl:1,xp:0,damage:20,maxHp:100}});
+  assert.deepEqual(counts(true),[4,3,3,2,2,2,2,2]);
+  assert.deepEqual(counts().slice(0,2),[6,1]);
+  data.delete('reward:0legacy');
+  data.delete('reward:0private4');
+  delete data.get('reward:0private0').stats.story.step;
   assert.equal(session.chapters(true),null);
   [1,2,2,4].forEach((n,i)=>put(i,n));
-  assert.deepEqual(session.chapters(),[4,3,1,1,...Array(Chapters.atlas.size-4).fill(0)]);
-  assert.deepEqual(session.chapters(true),Array(8).fill(3));
-  data.get('reward:private0').stats.story.step=4;
-  assert.deepEqual(session.chapters(true),[4,4,4,4,3,3,3,3]);
+  assert.deepEqual(counts(),[4,3,1,1,...Array(Chapters.atlas.size-4).fill(0)]);
+  assert.deepEqual(counts(true),Array(8).fill(3));
+  data.get('reward:0private0').stats.story.step=4;
+  assert.deepEqual(counts(true),[4,4,4,4,3,3,3,3]);
   put(1,3);
-  assert.deepEqual(session.chapters().slice(0,4),[4,3,2,1]);
+  assert.deepEqual(counts().slice(0,4),[4,3,2,1]);
   for(let i=0;i<511;i++) put(i,i%2?3:1);
   data.set('waiting:private',{stats:{story:{chapter:5}}});
-  data.set('reward:legacy',{rev:0,won:false,stats:{lvl:1,xp:0,damage:20,maxHp:100}});
+  data.set('reward:0legacy',{rev:0,won:false,stats:{lvl:1,xp:0,damage:20,maxHp:100}});
   const expected=[512,255,255,...Array(Chapters.atlas.size-3).fill(0)];
-  assert.deepEqual(session.chapters(),expected);
-  assert.deepEqual(session.chapters(true),Array(8).fill(255));
+  assert.deepEqual(counts(),expected);
+  assert.deepEqual(counts(true),Array(8).fill(255));
   assert.ok(reads>1);
-  put(511,1);
-  assert.equal(session.chapters(true),null);
-  assert.equal(session.chapters(),null);
-  data.delete('reward:private511');
+  assert.equal(session.chapters().all,true);
+  // Past 512 heroes: the first 512, said to be a part, for no more reads.
+  data.set('reward:0q',structuredClone(data.get('reward:0private1')));
+  let given=0;
+  const whole=storage.list;
+  storage.list=opts=>{const rows=whole(opts); given+=rows.length; return rows;};
+  const part=session.chapters();
+  storage.list=whole;
+  assert.deepEqual([part.heroes,part.all,part.counts,given],[512,false,expected,513]);
+  data.delete('reward:0q');
   put(0,999);
   assert.equal(session.chapters(),null);
   put(0,1);
@@ -951,14 +958,49 @@ test('Chapter reach reads only stored heroes, in batches, under the daily budget
   assert.equal(session.chapters(),null);
   storage.list=list;
   put(0,2);
-  assert.deepEqual(session.chapters(true),Array(8).fill(256));
+  assert.deepEqual(counts(true),Array(8).fill(256));
   put(0,1);
-  assert.deepEqual(session.chapters(),expected);
+  assert.deepEqual(counts(),expected);
   session.budget.day.cap.reads=session.budget.day.reads+1;
   const before=structuredClone(session.budget.day);
   assert.equal(session.chapters(),null);
   assert.equal(session.chapters(true),null);
   assert.deepEqual(session.budget.day,before);
+});
+
+test('The count at the elk tells falls, test saves and live checks apart, and names nobody',()=>{
+  const {storage,data}=setup();
+  const session=new WorldSession({storage:{kv:storage,transactionSync:fn=>fn()}});
+  storage.list=({prefix,end,startAfter,limit})=>[...data].filter(([k])=>
+    k.startsWith(prefix)&&k<end&&(!startAfter||k>startAfter)).sort().slice(0,limit);
+  session.update({...readings,requests:0,duration:0,at:Date.now()});
+  join(session.world,'a');
+  const hero=data.get('reward:a');
+  data.delete('reward:a');
+  const put=(key,rev,{step=6,falls,seen=[]}={})=>{
+    const row=structuredClone(hero);
+    row.rev=row.stats.rev=rev;
+    row.stats.story={chapter:1,step};
+    row.stats.path.seen=seen;
+    if(falls) row.elkFalls=falls;
+    data.set('reward:'+key,row);
+  };
+  put('0a',0);                                  // a test's own save, never played
+  put('0b',5,{seen:['metsa']});
+  put('1a',6);
+  put('1b',9,{seen:['metsa','korpi']});
+  put('1c',9,{falls:1,seen:['korpi']});
+  put('1d',9,{falls:2,seen:['korpi']});
+  put('1e',9,{step:5});
+  put('1f',9,{step:7,falls:2,seen:['korpi']});
+  const live=TEST_HERO+'0'.repeat(26);
+  put(live,9,{falls:1});
+  const before=structuredClone([...data].filter(([k])=>k.startsWith('reward:')));
+  const report=session.chapters(true);
+  assert.deepEqual(report,{heroes:8,all:true,counts:[8,8,8,8,8,7,1,0],
+    elk:{placed:2,falls:[2,1,1],forest:3}});
+  assert.deepEqual([...data].filter(([k])=>k.startsWith('reward:')),before);
+  assert.match(live,/^[a-f0-9]{32}$/);
 });
 
 test('Chapter one resumes at each step and remembers either first neighbour',()=>{

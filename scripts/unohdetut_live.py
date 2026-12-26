@@ -9,7 +9,8 @@
 
 `--local` runs the world inside the page, as the game's tests do, so a local build needs no
 server and adds nobody anywhere. On the real site a hero is a lasting thing: a profile
-folder with a hero in it goes on with that one, and a new hero needs `--new-hero`.
+folder with a hero in it goes on with that one, and a new hero needs `--new-hero`. Its key is
+marked, so the world's own count of heroes (`/api/admin/world-chapters`) leaves it out.
 `--phone` drives a tab of its own in Chrome on that phone, with the phone's own hero.
 
 Every touch is a real one (`Input.dispatchTouchEvent`; Playwright's own tap does nothing on
@@ -74,6 +75,14 @@ TRIPS = """()=>{
     choose(action,...rest);
     if(action.startsWith('travel:')) WorldLink.receive({...structuredClone(sim.snapshot(player)),age:0});
   };
+}"""
+
+
+# A new hero's key begins as TEST_HERO in rooms/unohdetut.js. The game makes the key itself, from
+# these 16 random bytes.
+MARK = """if(location.pathname.includes('/unohdetut/')) {
+  const random=crypto.getRandomValues.bind(crypto);
+  crypto.getRandomValues=a=>{random(a);if(a instanceof Uint8Array&&a.length===16)a.set([0xff,0xfe,0x57]);return a};
 }"""
 
 
@@ -243,6 +252,7 @@ def main():
             page = None
             try:
                 page = pw.chromium.connect_over_cdp(f"http://127.0.0.1:{port}").contexts[0].new_page()
+                page.add_init_script(MARK)
                 if args.local:
                     simulation(page)
                     page.add_init_script(OPENING)
@@ -259,6 +269,7 @@ def main():
         try:
             page = context.new_page()
             page.add_init_script("Element.prototype.requestFullscreen = () => Promise.resolve()")
+            page.add_init_script(MARK)
             if args.local:
                 simulation(page)
                 page.add_init_script(OPENING)
