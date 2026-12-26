@@ -45,21 +45,21 @@ button:active:enabled{filter:brightness(1.3)}
 #journal [aria-pressed=true]{border:2px solid var(--gold);background:#4b442f}
 #journal .forge p{grid-column:1/-1}
 #journal .forge button{font-size:12px}
-#tools,#tasks{position:fixed;top:calc(7px + var(--top));right:calc(9px + var(--right));display:flex;gap:6px}
-#tools button,#tasks{position:relative;display:grid;place-items:center;min-width:46px;min-height:46px;padding:4px;color:var(--gold);font-size:13px;box-shadow:0 2px 6px #0005}
+/* Nothing up here ever moves. The top row is four equal buttons, the drink, the camp and the way
+   home have a place each on the left, and every notice opens in the same place beside them. */
+#tools{position:fixed;top:calc(7px + var(--top));right:calc(54px + var(--right));display:flex;gap:2px}
+#tools button,#tasks{position:relative;box-sizing:border-box;display:grid;place-items:center;width:48px;height:48px;padding:0;color:var(--gold);font-size:13px;box-shadow:0 2px 6px #0005}
 #tools svg,#tasks svg{width:27px;height:27px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-#tools b{position:absolute;top:-5px;right:-5px;padding:1px 5px;border-radius:12px;background:var(--gold);color:#321f13}
-#tools :is(#camp,#quick){position:fixed;left:calc(7px + var(--left));top:calc(66px + var(--top))}
-#tools #village{position:fixed;left:calc(75px + var(--left));top:calc(66px + var(--top));background:#713e19}
-#tools #quick{background:#812943;color:white}
-#tools #camp:not([hidden])+#quick{left:calc(75px + var(--left))}
-#tools #village:not([hidden])~#quick{left:calc(7px + var(--left));top:calc(118px + var(--top))}
-body:has(#village:not([hidden])) #tasks{max-width:calc(100% - 150px - var(--left) - var(--right))}
-#tasks{position:fixed;display:flex;top:calc(66px + var(--top));max-width:calc(100% - 90px - var(--left) - var(--right));padding:5px 9px;color:white}
-#tasks svg{flex:none;color:var(--gold)}
-#tasks span{white-space:pre-line}
+#tools b{position:absolute;top:0;right:0;padding:0 4px;font-size:12px;border-radius:12px;background:var(--gold);color:#321f13}
+#tools :is(#quick,#camp,#village){position:fixed;left:calc(7px + var(--left));width:62px}
+#tools #quick{top:calc(62px + var(--top));background:#812943;color:white}
+#tools #camp{top:calc(114px + var(--top))}
+#tools #village{top:calc(166px + var(--top));background:#713e19}
+#tasks{position:fixed;top:calc(7px + var(--top));right:calc(4px + var(--right))}
+#tasks span,#caption,#lesson,#treasure,#hint{position:fixed;top:calc(62px + var(--top));left:calc(75px + var(--left));right:calc(9px + var(--right));margin:0 auto;box-sizing:border-box}
+#tasks span{width:fit-content;max-width:420px;padding:9px 12px;border:1px solid var(--rim);border-radius:14px;background:var(--panel);color:white;white-space:pre-line;font-size:14px}
 #tasks.slim span{display:none}
-#caption,#lesson{position:fixed;top:calc(122px + var(--top));left:50%;transform:translateX(-50%);width:min(90%,420px);text-align:center;box-sizing:border-box;padding:10px;font-size:15px;text-wrap:balance}
+#caption,#lesson{max-width:420px;text-align:center;box-sizing:border-box;padding:10px;font-size:15px;text-wrap:balance}
 #caption{pointer-events:none}
 #gain{width:100%;padding:6px;white-space:pre-line;line-height:1.55;animation:shine .5s}
 @keyframes shine{from{box-shadow:0 0 28px #ffcf54}}
@@ -71,8 +71,7 @@ body:has(#village:not([hidden])) #tasks{max-width:calc(100% - 150px - var(--left
  #journal .stash{grid-column:2;grid-row:1/3}
  #journal .camp article{grid-column:1/-1}
  #journal article{gap:4px;padding:6px}
- #tasks{top:calc(7px + var(--top));right:calc(166px + var(--right));max-width:calc(100% - 450px - var(--left) - var(--right))}
- #caption,#lesson{top:calc(66px + var(--top));max-width:52%;padding:6px}
+ #caption{padding:6px}
 }
 .slots,.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
 .slots canvas{position:static;width:100%;height:84px;object-fit:contain;touch-action:pan-y}
@@ -118,7 +117,7 @@ body:has(#village:not([hidden])) #tasks{max-width:calc(100% - 150px - var(--left
 .sheet canvas{display:block}
 .pin.you,.pin.goal{font-size:22px;text-shadow:0 2px 3px #102838;filter:drop-shadow(0 0 3px #fff)}
 .mapPane{border:2px solid #cbad75}
-#treasure{position:fixed;top:calc(118px + var(--top));left:50%;transform:translateX(-50%);width:min(90%,340px);box-sizing:border-box;display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:12px;background:linear-gradient(145deg,#283347,#151c32);border:1px solid var(--gold);border-radius:18px;text-align:center;box-shadow:0 6px 25px #0008}
+#treasure{max-width:340px;display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:12px;background:linear-gradient(145deg,#283347,#151c32);border:1px solid var(--gold);border-radius:18px;text-align:center;box-shadow:0 6px 25px #0008}
 #treasure svg{width:50px;height:50px;justify-self:center;filter:drop-shadow(0 0 9px #ffce7e88)}
 #treasure :not(button){grid-column:1/-1}
 #treasure strong{font-size:18px;color:var(--gold)}
@@ -128,11 +127,11 @@ body:has(#village:not([hidden])) #tasks{max-width:calc(100% - 150px - var(--left
 #treasure button:first-of-type{background:var(--gold);color:#281c17}
 .lootLight{pointer-events:none;position:fixed;left:46%;bottom:46%;height:44%;width:8%;background:linear-gradient(transparent,#ffe08a);filter:blur(6px)}
 @media(orientation:landscape){
- #treasure{top:calc(64px + var(--top));padding:8px;gap:4px}
+ #treasure{padding:8px;gap:4px}
  #treasure svg{height:36px}
 }
 #lesson{padding:0}
-#lesson.first{background:linear-gradient(150deg,#233c49,#0b1c2b);border:1px solid var(--gold);border-radius:18px;padding:8px;box-shadow:0 6px 25px #0007;width:min(94%,370px)}
+#lesson.first{background:linear-gradient(150deg,#233c49,#0b1c2b);border:1px solid var(--gold);border-radius:18px;padding:8px;box-shadow:0 6px 25px #0007;max-width:370px}
 #lesson.first #gain{background:none;color:var(--gold);border:0;box-shadow:none;font-size:15px;line-height:1.35;padding:0 0 7px}
 #picks{display:grid;grid-template-columns:repeat(3,1fr);gap:5px}
 #picks button{display:grid;justify-items:center;align-content:start;gap:4px;padding:7px 2px;background:#214351;font-size:15px}
@@ -142,13 +141,12 @@ body:has(#village:not([hidden])) #tasks{max-width:calc(100% - 150px - var(--left
 #picks small{font-size:13px;font-weight:500;line-height:1.2}
 #picks button:last-child{grid-column:1/-1;background:transparent;align-content:center;min-height:44px}
 @media (orientation:landscape){
- #lesson,#treasure{max-width:calc(100% - 360px - 2 * var(--right))}
+ #tasks span,#caption,#lesson,#treasure,#hint{max-width:min(420px,calc(100% - 360px - 2 * var(--right)))}
 }
 #lesson,#treasure{pointer-events:none}
 #lesson button,#treasure button{pointer-events:auto;touch-action:none}
-#hint{position:fixed;top:calc(64px + var(--top));right:calc(68px + var(--right));max-width:calc(100% - 218px - var(--left) - var(--right));display:flex;align-items:center;gap:4px;padding:6px 9px;border-radius:12px;background:#102936f5;color:var(--gold);font-size:14px;font-weight:700;pointer-events:none;box-sizing:border-box}
+#hint{width:fit-content;display:flex;align-items:center;gap:4px;padding:6px 9px;border-radius:12px;background:#102936f5;color:var(--gold);font-size:14px;font-weight:700;pointer-events:none}
 #hint svg{width:26px;height:26px;flex:none}
 #lesson.first #gain{pointer-events:none}
 #picks:has([data-pick="6"]:first-child){grid-template-columns:repeat(2,1fr)}
 #picks button:nth-last-child(-n+2){grid-column:1/-1;align-content:center;min-height:44px;padding:3px}
-@media (orientation:landscape){#hint{right:calc(9px + var(--right))}}
