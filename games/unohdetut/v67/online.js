@@ -398,7 +398,7 @@ const WorldLink = (() => {
     if(owed || received-game.stunReceived>350) FightView.cancel();
     game.stunReceived=received;
     // The world's first answer is always an arrival, though the map is the same.
-    const first=heard===-Infinity, change=first || game.area!==s.area || (s.generation??0)!==generation;
+    const first=heard===-Infinity, moved=game.area!==s.area || (s.generation??0)!==generation, change=first || moved;
     if(game.area!==s.area || game.generation!==s.generation) clearCombat();
     s.fx=s.fx.filter(([kind,,,,life,impact])=>{
       if(kind==='hit') return fresh(impacts,impact?.id);
@@ -455,7 +455,7 @@ const WorldLink = (() => {
       $('talk').hidden=true; talkTo=null; mode='play';
     }
     if (change && mode==='bag') mode='play';
-    if (change) sent='';
+    if (moved) sent='';
     if (change || s.down) {
       tracks.clear(); pending={};
       // A thumb already down when the world first answers goes on steering.

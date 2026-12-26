@@ -560,6 +560,8 @@ def test_a3_idle_and_a7_update(site,context):
     }""")
     p.click('#go')
     p.wait_for_function('window.sent.length===1')
+    # A real answer takes longer than the 100 ms in which the phone sends nothing anyway.
+    p.wait_for_timeout(150)
     p.evaluate("""() => {
       const state={area:game.area,hero:game.heroes[0],save:pack(game),down:0,foes:[],shots:[],drops:[],others:[],fx:[],t:1};
       ws.onmessage({data:JSON.stringify(state)});

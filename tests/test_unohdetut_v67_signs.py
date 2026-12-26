@@ -72,7 +72,9 @@ def test_the_strike_sign_goes_at_once(page, how):
     """B2, B3, B8: the stun ends, the hero falls, the world goes silent, or the hero steps out of reach."""
     fight54(page)
     got = page.evaluate("""how=>{ fresh(0,-2.4,{st:'stun',t:2.4,t0:2.4}); view(30); const h=game.heroes[0],f=game.foes[0];
-      const look=()=>FightView.markers(h,f).strike; look(); const out=[look()],z=h.z;
+      const look=()=>FightView.markers(h,f).strike;
+      // The signs hide when the server has been quiet for .35 s, and the first pictures here can take that long.
+      game.stunReceived=performance.now(); look(); const out=[look()],z=h.z;
       if(how==='awake') f.st='rest'; if(how==='fallen') h.hp=0; if(how==='silent') game.stunReceived=performance.now()-400; if(how==='away') h.z=f.z+4.2;
       out.push(look(),look());
       if(how==='away') { h.z=z; out.push(look(),look()); }
