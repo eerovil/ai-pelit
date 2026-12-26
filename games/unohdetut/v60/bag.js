@@ -268,7 +268,7 @@ const Satchel=(()=>{
     feedback=!ok?'Tilanne muuttui. Yritä uudelleen.':/^(use|basic)/.test(action)?'Varustettu':
       /^(skill|stat)/.test(action)?'Piste jaettu':/^(quest|job:)/.test(action)?'Tehtävä päivitetty':'Valmis';
     until=performance.now()+2000;
-    if(panel.hidden || mode!=='bag') { if(!changed) jot(feedback,2); }
+    if(panel.hidden || mode!=='bag') { if(!changed && feedback!=='Valmis') jot(feedback,2); }
     else panel.querySelector('footer').animate([{opacity:.3},{opacity:1}],400);
     last='';
   }

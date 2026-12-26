@@ -135,9 +135,9 @@ function Woods(T, GEO, join, {box,ball,cone,rod,peb}, hash) {
     ...[[.08,.44,.08],[.27,.31,.17],[-.2,.33,.02],[-.06,.36,.17]].map(([x,y,z])=>[bead,'#c8372f',x,y,z,.065])]);
   GEO.grass=join(Array.from({length:9},(_,i)=>[blade,['#a99a72','#8d8466','#bcae85'][i%3],.17*Math.sin(i*2.4)*(1+i%2),.2+.03*(i%4),
     .13*Math.cos(i*2.4),.035,.42+.08*(i%4),.035,.35*Math.cos(i*2.4),0,-.42*Math.sin(i*2.4)]));
-  // A log to sit on, snow brushed off one end.
+  // A log to sit on, snow brushed off one end. The shade at its foot sets it on the ground.
   GEO.log=join([[rod,'#7a4f38',0,.14,0,.14,1.5,.14,0,0,Math.PI/2],...[-1,1].map(d=>[rod,'#d3a069',d*.755,.14,0,.115,.02,.115,0,0,Math.PI/2]),
-    [peb,white,.28,.245,-.03,.42,.045,.1]]);
+    [peb,white,.28,.245,-.03,.42,.045,.1],[box,'#8b93ab',.03,.012,.1,1.46,.02,.24]]);
   // Duckboards over a frozen wet patch, sunk in the snow: low enough to walk on, and every
   // attack warning is painted above them.
   GEO.boards=join([[peb,'#9db2d0',.1,0,.3,1.5,.012,2.5,0,.3],[peb,'#9db2d0',-.3,0,-1.5,1.15,.012,1.4,0,1],
@@ -153,7 +153,7 @@ function Woods(T, GEO, join, {box,ball,cone,rod,peb}, hash) {
     return [[peb,['#5d6472','#6e7480','#525866'][i%3],r*Math.cos(a),.08,r*Math.sin(a),s*1.15,s*.85,s,i,i*2.1,0],
       ...(i%3?[]:[[peb,white,(r+.05)*Math.cos(a),.08+s*.72,(r+.05)*Math.sin(a),s*.75,s*.28,s*.6,0,i,0]])];
   }).flat();
-  GEO.F=join([[peb,'#2b2326',0,.03,0,.72,.06,.68],...ring,...[[.5,.13,0],[-.55,.2,.02],[1.5,.27,-.03],[2.5,.34,.03]].flatMap(([a,y,tilt])=>{
+  GEO.F=join([[peb,'#3a3035',.03,.02,.02,.6,.05,.5,0,.5,0],...ring,...[[.5,.13,0],[-.55,.2,.02],[1.5,.27,-.03],[2.5,.34,.03]].flatMap(([a,y,tilt])=>{
     const at=(d,color,w,l)=>[rod,color,d*Math.cos(a),y+d*tilt,-d*Math.sin(a),w,l,w,0,a,Math.PI/2];
     return [at(0,'#5a3524',.095,1.12),at(0,'#1f1719',.1,.52),at(.565,'#d3a069',.075,.012),at(-.565,'#d3a069',.075,.012)];
   })]);
