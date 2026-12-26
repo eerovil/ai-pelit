@@ -4996,6 +4996,7 @@ def test_v52_keep_walking(page):
 
 def test_v52_unread(page):
     start(page)
+    page.wait_for_function("game.heroes[0].path.danger===false")
     page.evaluate("""()=>{
       window.HOLD=true;
       sim.change(player,()=>{
@@ -5005,7 +5006,8 @@ def test_v52_unread(page):
         return true;
       });
       WorldLink.receive(structuredClone(sim.snapshot(player)));
-      msgT=0; Satchel.refresh(.1,true);
+      // The name waits for two calm seconds, and a slow start may not have had them.
+      msgT=0; Satchel.present(2); Satchel.refresh(.1,true);
     }""")
     assert not page.is_visible('#treasure')
     assert 'Kantokoru' in page.inner_text('#hint')
