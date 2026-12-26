@@ -4059,7 +4059,7 @@ def test_choice_never_reopens(page):
     page.evaluate("$('talk').hidden=true;mode='play';msgT=0")
     for attempt in range(4):
         page.evaluate("Satchel.refresh(.9)")
-        assert not page.is_visible('#lesson')
+        assert not page.is_visible('#picks button:first-child')
         page.evaluate("Satchel.refresh(.11)")
         assert not page.is_visible('#picks button:first-child')
         page.evaluate("game.down=1;Satchel.refresh(.1);game.down=0")
@@ -4929,6 +4929,25 @@ def test_v51_pass_colours(page):
       return rows.map(a=>a.reduce((s,n)=>s+n,0)/a.length);
     }""")
     assert abs(result[0]-result[1])<.08, result
+
+
+def test_v52_interrupted_gain(page):
+    start(page)
+    page.evaluate("""()=>{
+      window.HOLD=true;
+      player.h.lvl=2; Saga.derive(player.h);
+      WorldLink.receive(structuredClone(sim.snapshot(player)));
+      msgT=0; Satchel.refresh(.1,true);
+    }""")
+    gain = 'Taso 2 · Elämä +15 · Vahinko +4'
+    assert page.is_visible('#gain') and gain in page.inner_text('#gain')
+    page.evaluate('taps.hit=.2; Satchel.refresh(1/60,true)')
+    assert not page.is_visible('#lesson')
+    page.evaluate('taps.hit=0; Satchel.refresh(1/60,true)')
+    assert page.is_visible('#gain') and gain in page.inner_text('#gain')
+    assert not page.is_visible('#picks button')
+    page.evaluate('Satchel.refresh(4,true); Satchel.refresh(.1,true)')
+    assert not page.is_visible('#lesson')
 
 
 def test_v52_keep_walking(page):

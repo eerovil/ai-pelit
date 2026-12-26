@@ -50,6 +50,8 @@ const Satchel=(()=>{
   let remaining=0, reminded=false, serial, invitation, pickup, stopped=false;
   let press, released, binding, nextTap=0, learned;
   function dismiss() {
+    // Count only gains the player had time to read or followed into Taidot.
+    if(!lesson.hidden && !picks.childElementCount && remaining<=2) shown=level;
     lesson.hidden=$('gain').hidden=true;
     picks.replaceChildren();
     press=released=null;
@@ -147,7 +149,6 @@ const Satchel=(()=>{
   }
   function announce(points) {
     const growth='Taso '+level+' · Elämä +'+(hpAt(level)-hpAt(shown))+' · Vahinko +'+(dmgAt(level)-dmgAt(shown));
-    shown=level;
     lesson.hidden=$('gain').hidden=false;
     lesson.classList.remove('first');
     remaining=4;
@@ -155,6 +156,7 @@ const Satchel=(()=>{
   }
   function chooseSkill(h) {
     const rev=game.rev, b=h.path;
+    remaining=0;
     interrupt();
     binding=currentChoice(h);
     lesson.hidden=$('gain').hidden=false;
@@ -213,11 +215,11 @@ const Satchel=(()=>{
       labelTime=2;
     }
     worn=id;
+    if(next!==level && !lesson.hidden) dismiss();
     if(level===undefined || next<level) shown=next;
     if(level===1 && next>=2 && needsChoice(game.heroes[0]))
       invitation={time:3,repeat:true};
     if(!Saga.left(game.heroes[0],'skills') || b.refund) invitation=null;
-    if(next!==level && !lesson.hidden) dismiss();
     level=next;
     for(const x of b.bag) {
       if(!x.new || x.antler || !unique(b,x.id)) continue;
@@ -272,6 +274,7 @@ const Satchel=(()=>{
     openTab(i);
   };
   function openTab(i) {
+    if(!i) remaining=0;
     interrupt();
     fromFire=false; skill=null; lastPreview=0;
     letGo();
