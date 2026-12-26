@@ -7,7 +7,7 @@ import pytest
 
 from conftest import ROOT
 from test_kaverit import FriendsApi, pid_of
-from test_myrskysaari_v12 import KEY, TOUCH, open_game
+from test_myrskysaari_v13 import KEY, TOUCH, open_game
 from test_rooms_lib import Relay, close
 
 
@@ -109,7 +109,7 @@ def old_invite(h, api, k):
 
 def test_pending_shelf_join_at_results(pilot):
     phone, api, _ = pilot
-    h = phone('a', 'games/myrskysaari/v12/', True)
+    h = phone('a', 'games/myrskysaari/v13/', True)
     h.tap('#go')
     h.wait_for_function('!!RM.soloSession')
     b = phone('b', '#/kaverit', True)
@@ -129,7 +129,7 @@ def test_pending_shelf_join_at_results(pilot):
 
 def test_invitation_survives_solo_replay(pilot):
     phone, api, _ = pilot
-    h = phone('a', 'games/myrskysaari/v12/', True)
+    h = phone('a', 'games/myrskysaari/v13/', True)
     h.tap('#go')
     open_invite(h)
     old_invite(h, api, 'c')
@@ -150,9 +150,9 @@ def test_invitation_survives_solo_replay(pilot):
 def test_failed_invitation_banner(pilot):
     phone, api, _ = pilot
     api.instance = 'e' * 32
-    api.invites.append(dict(id=1, to='c'*32, name='Testia', game='myrskysaari', version=12,
+    api.invites.append(dict(id=1, to='c'*32, name='Testia', game='myrskysaari', version=13,
                             room='KISA', **{'from': 'd'*32}))
-    c = phone('c', 'games/myrskysaari/v12/')
+    c = phone('c', 'games/myrskysaari/v13/')
     c.route('**/invites/1/answer', lambda r: r.fulfill(status=409, json={}))
     c.locator('#aipk button', has_text='Liity').tap()
     c.locator('#aipk p', has_text='Kutsuun liittyminen ei onnistunut.').wait_for(timeout=2000)
@@ -161,7 +161,7 @@ def test_failed_invitation_banner(pilot):
 
 def test_solo_invite_and_shelf(pilot):
     phone, api, errors = pilot
-    h = phone('a', 'games/myrskysaari/v12/', True)
+    h = phone('a', 'games/myrskysaari/v13/', True)
     h.tap('#go')
     h.wait_for_function('!!RM.soloSession')
     h.evaluate('window.original = world; brains.fill(null)')
@@ -318,10 +318,10 @@ def replay_and_check_presence(h, b, api):
 
 def test_join_from_play(pilot):
     phone, api, _ = pilot
-    h = phone('a', 'games/myrskysaari/v12/', True)
+    h = phone('a', 'games/myrskysaari/v13/', True)
     h.tap('#go')
     h.evaluate('brains.fill(null)')
-    b = phone('b', 'games/myrskysaari/v12/', True)
+    b = phone('b', 'games/myrskysaari/v13/', True)
     # Over a round of one's own the chip's button tells who may join it; the friends to join are
     # in the menu (#1024).
     b.tap('#go')
@@ -371,7 +371,7 @@ def test_join_from_play(pilot):
 
 def test_menu_existing_room_and_dismissal(pilot):
     phone, api, _ = pilot
-    path = 'games/myrskysaari/v12/'
+    path = 'games/myrskysaari/v13/'
     h = phone('a', path)
     h.tap('#friends')
     h.evaluate('AiPelitRooms.create()')
@@ -412,7 +412,7 @@ def test_menu_existing_room_and_dismissal(pilot):
 
 def test_late_menu_read_during_join(pilot):
     phone, api, _ = pilot
-    path = 'games/myrskysaari/v12/'
+    path = 'games/myrskysaari/v13/'
     h = phone('a', path, True)
     h.tap('#go')
     h.evaluate('brains.fill(null)')
@@ -435,10 +435,10 @@ def test_late_menu_read_during_join(pilot):
 
 
 @pytest.mark.games('myrskysaari', 'kameleontti')
-@pytest.mark.parametrize('path', ['games/myrskysaari/v12/', 'games/kameleontti/v9/'])
+@pytest.mark.parametrize('path', ['games/myrskysaari/v13/', 'games/kameleontti/v9/'])
 def test_join_solo_from_room_screen(pilot, path):
     phone, api, _ = pilot
-    h = phone('a', 'games/myrskysaari/v12/', True)
+    h = phone('a', 'games/myrskysaari/v13/', True)
     h.tap('#go')
     h.evaluate('brains.fill(null)')
     b = phone('b', path, True)
@@ -478,7 +478,7 @@ def test_join_solo_from_room_screen(pilot, path):
 
 
 @pytest.mark.games('myrskysaari', 'kameleontti')
-@pytest.mark.parametrize('path', ['games/myrskysaari/v12/', 'games/kameleontti/v9/'])
+@pytest.mark.parametrize('path', ['games/myrskysaari/v13/', 'games/kameleontti/v9/'])
 def test_room_screen_friend_availability_and_recheck(pilot, path):
     from test_kaverit import now_iso
     phone, api, _ = pilot
@@ -488,7 +488,7 @@ def test_room_screen_friend_availability_and_recheck(pilot, path):
     assert not b.is_visible('#aipr-playing')
     _, slug, v, _ = path.split('/')
     version = int(v[1:])
-    api.presence['c'*32] = ('myrskysaari', 12, now_iso(100), 'KISA')
+    api.presence['c'*32] = ('myrskysaari', 13, now_iso(100), 'KISA')
     api.presence['b'*32] = (slug, version, now_iso(), None)
     b.evaluate('AiPelitKaverit.refresh()')
     row = b.locator('#aipr-playing li')
@@ -531,7 +531,7 @@ def test_join_hints(pilot, menu):
     import time
     phone, api, _ = pilot
     api.hints = True
-    game = 'games/myrskysaari/v12/'
+    game = 'games/myrskysaari/v13/'
     h = phone('a', game, True)
     h.tap('#go')
     h.evaluate('brains.fill(null)')

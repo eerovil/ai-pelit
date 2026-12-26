@@ -259,7 +259,7 @@ test('the room a friend is in: only to a friend, only while it is there (#869)',
 function soloSetup(origin) {
   const api = setup(origin);
   api.env.ASSETS = {fetch: async () => Response.json({games:[
-    {slug:'myrskysaari', room:{max:8}, solo:[10,12], versions:[{n:10},{n:12}]},
+    {slug:'myrskysaari', room:{max:8}, solo:[10,13], versions:[{n:10},{n:13}]},
     {slug:'kameleontti', room:{max:8}, solo:[KAM], versions:[{n:KAM-1},{n:KAM}]}
   ]})};
   return api;
@@ -270,7 +270,7 @@ test('only current friends can request the live solo session, cancel it or follo
   await player(A, 'Aino'); await player(B, 'Bertta'); await player(C, 'Cilla');
   await ask(A, PB); await answer(B, PA, true);
   const solo = '1'.repeat(32), ticket = '2'.repeat(32);
-  const host = (extra = {}) => call('POST', '/api/presence', {player: A, game:'myrskysaari', version:12, solo, ...extra});
+  const host = (extra = {}) => call('POST', '/api/presence', {player: A, game:'myrskysaari', version:13, solo, ...extra});
   let revision = 0;
   const join = (extra = {}) => call('POST', '/api/friends/watch', {player:B, to:PA, solo, ticket, revision, ...extra});
   for (const extra of [{phase:'full'}, {phase:'away'}, {version:9}, {solo:null}]) {
@@ -359,7 +359,7 @@ test('only accepted watches and confirmed rooms wake their own subscribers', asy
   await player(A,'Aino'); await player(B,'Bertta'); await player(C,'Cilla');
   await ask(A,PB); await answer(B,PA,true);
   const solo = '1'.repeat(32), ticket = '2'.repeat(32);
-  const host = (extra={}) => call('POST','/api/presence',{player:A,game:'myrskysaari',version:12,solo,...extra});
+  const host = (extra={}) => call('POST','/api/presence',{player:A,game:'myrskysaari',version:13,solo,...extra});
   const watch = (extra={}) => call('POST','/api/friends/watch',{player:B,to:PA,solo,ticket,revision:0,...extra});
   const discovery = (await call('GET','/api/friends?player='+B)).body.discovery;
   const h = (await host({publisher:A,seq:1})).body.hint;
@@ -423,7 +423,7 @@ test('a current solo request stays bound to its phone, friendship, pair and conf
   assert.equal((await state(B)).friends[0].room,null);
   await publish(2);
   assert.equal((await watch({version:5})).status,409);
-  assert.equal((await watch({game:'myrskysaari',version:12})).status,409);
+  assert.equal((await watch({game:'myrskysaari',version:13})).status,409);
   assert.equal((await watch()).status,200);
   await publish(3,{room:'KISA',host,instance:solo,phase:'results'});
   const [offer] = (await state(B)).friends;
@@ -501,7 +501,7 @@ test('discovery only wakes current friends for committed offer changes', async t
   for (const phase of ['full','away','play','results']) await publish({phase});
   await publish({solo:'2'.repeat(32)});
   await answer(A,PC,true);
-  await publish({game:'myrskysaari',version:12},[channel,(await state(C)).discovery]);
+  await publish({game:'myrskysaari',version:13},[channel,(await state(C)).discovery]);
   await call('DELETE','/api/friends',{player:B,pid:PA});
   await publish({solo:null,phase:null},[(await state(C)).discovery]);
   env.DB.raw.prepare("UPDATE players SET status='rejected' WHERE id=?").run(C);
@@ -510,7 +510,7 @@ test('discovery only wakes current friends for committed offer changes', async t
   assert.equal((await state(B)).discovery,undefined);
 });
 
-for (const [game,version] of [['kameleontti',KAM],['myrskysaari',12]]) {
+for (const [game,version] of [['kameleontti',KAM],['myrskysaari',13]]) {
   test(game+' refuses both new and pending watches after removal', async () => {
     const {player, ask, answer, call, state} = soloSetup();
     await player(A,'Aino'); await player(B,'Bertta');

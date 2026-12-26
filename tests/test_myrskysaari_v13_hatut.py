@@ -4,8 +4,8 @@ import json
 
 import pytest
 
-from test_myrskysaari_v12 import KEY, TOUCH, open_game
-from test_myrskysaari_v12_rooms import phones, room  # noqa: F401
+from test_myrskysaari_v13 import KEY, TOUCH, open_game
+from test_myrskysaari_v13_rooms import phones, room  # noqa: F401
 
 WIN = "() => { brains = brains.map(() => null); if (MODES[world.m].back || MODES[world.m].teams) finish(world, MODES[world.m].teams ? me.tm : -1); else world.ps.slice(1).forEach(k => { k.chute = false; hurt(world, k, 1e9, null); }); }"
 

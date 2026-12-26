@@ -5,8 +5,8 @@ import json
 import pytest
 
 from conftest import turn
-from test_myrskysaari_v12 import go, open_game
-from test_myrskysaari_v12_rooms import his, phones, rec, room  # noqa: F401
+from test_myrskysaari_v13 import go, open_game
+from test_myrskysaari_v13_rooms import his, phones, rec, room  # noqa: F401
 
 # A fresh round of eight, c0, c2... blue (their end is at +z) and c1, c3... red; nobody moves by itself.
 # `step` runs a moment of the rules, `out` takes one out.
