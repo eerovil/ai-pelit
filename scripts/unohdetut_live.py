@@ -135,6 +135,12 @@ def play(page, args, tools):
     page.on("pageerror", lambda e: errors.append(str(e)[:300]))
     page.goto(args.address)
     shot = lambda name: args.shots and page.screenshot(path=args.shots / f"{name}.png")
+    # The shelf draws itself again as answers arrive: go on once the same row has stayed for 1.5 s.
+    page.wait_for_function("""()=>{
+      const row=document.querySelector('li[data-slug=unohdetut] .play'), now=performance.now();
+      if(!row || row!==window.shelfRow) { window.shelfRow=row; window.shelfSince=now; }
+      return row && now-window.shelfSince>1500;
+    }""")
     entry = page.locator("li[data-slug=unohdetut] .play")
     entry.scroll_into_view_if_needed()
     shot("shelf")
