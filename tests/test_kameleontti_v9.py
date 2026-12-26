@@ -802,20 +802,23 @@ def test_the_flying_buttons_fit(site, context, width, height):
 # ---- The two faults a film of the game showed (#1040) ----
 # How much of me a seeker hides from my own camera: I am magenta, and the magenta is counted in the 3D picture with
 # the seeker where it is and with it far away. The other hiders are far away in both. `spots`: where the seeker
-# stands from me, or null for the places where the four possible seekers start the round.
-COVER = """([place, spots, turns, pitches]) => {
+# stands from me, or null for the places where the four possible seekers start the round. `prop`: the thing I am in
+# Prop hunt, painted magenta too; the map must not have another one. The seeker is turned towards me when `facing`.
+COVER = """([place, spots, turns, pitches, prop = null, facing = false]) => {
+  if (prop) for (const b of KINDS[prop].parts) b[b.length - 1] = '#ff00ff';
   const c = document.createElement('canvas'), x = c.getContext('2d', { willReadFrequently: true }), g = document.getElementById('g'), out = [];
   c.width = 90; c.height = 185;
   const pink = () => { x.drawImage(g, 0, 0, c.width, c.height); const d = x.getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] > d[i + 1] * 2.5 + 20 && d[i + 2] > d[i + 1] * 2.5 + 20) n++; return n; };
   const w = newWorld(5, 'maalaus', [0, 1, 2, 3, 4].map(i => ({ id: 'c' + i, name: 'c' + i, cpu: true, fit: '' })), 0, ['c1'], place), k = w.ks[0], e = w.ks[1];
   for (let i = 0; i < 6; i++) fillGroup(k, i, '#ff00ff');
+  k.prop = prop;
   for (const p of w.ks) { p.dx = p.x; p.dy = p.y; p.dz = p.z; p.dyaw = p.yaw; p.dpitch = 0; if (p !== k) p.dx += 500; }
   let clock = 1e6;
   for (const [ox, oz] of spots || w.ks.slice(1).map(p => [p.x - k.x, p.z - k.z])) for (let t = 0; t < turns; t++) for (const pitch of pitches) {
     const view = { k, yaw: wrap(k.yaw + t * TAU / turns), pitch, near: false, zoom: { s: 1, x: 0.5, y: 0.5 }, fly: null };
     e.dx = e.x + 500; for (let i = 0; i < 6; i++) G3D.draw(w, view, clock += 1);   // the camera glides out to its place
     const all = pink();
-    e.dx = k.x + ox; e.dz = k.z + oz; G3D.draw(w, view, clock += 1);
+    e.dx = k.x + ox; e.dz = k.z + oz; if (facing) e.dyaw = Math.atan2(ox, oz); G3D.draw(w, view, clock += 1);
     out.push({ at: [ox, oz], turn: t * 360 / turns, pitch, all, gone: 1 - pink() / all });
   }
   return out; }"""
@@ -837,19 +840,35 @@ def test_the_seeker_does_not_cover_me_when_i_walk_past_or_through_it(site, conte
     uncovered(open_game(site, context).evaluate(COVER, ["koti", spots, 8, [-0.8, -0.25, 0.1]]))
 
 
-def test_a_seeker_beside_me_or_behind_me_is_still_drawn_and_in_the_hunt_always(site, context):
+@pytest.mark.parametrize("prop,place", [("kottikarry", "koulu"), ("kanuuna", "koulu"), ("nojatuoli", "kauppa"), ("tynnyri", "koulu")])
+def test_a_seeker_facing_me_does_not_cover_the_thing_i_am(site, context, prop, place):
+    """Its arms and blaster reach well over half a metre towards me."""
     page = open_game(site, context)
-    seen = page.evaluate("""() => {
-      const c = document.createElement('canvas'), x = c.getContext('2d', { willReadFrequently: true }), g = document.getElementById('g'); c.width = 90; c.height = 185;
+    assert page.evaluate("([p, place]) => !newWorld(5, 'maalaus', [0, 1].map(i => ({ id: 'c' + i, name: 'c' + i, cpu: true, fit: '' })), 0, ['c1'], place).house.props.some(q => q[0] === p)", [prop, place])
+    spots = [[r * a, r * b] for r in (0.5, 0.8, 1.2) for a, b in ((1, 0), (0.7, 0.7), (0, 1), (-0.7, 0.7), (-1, 0), (-0.7, -0.7), (0, -1), (0.7, -0.7))]
+    uncovered(page.evaluate(COVER, [place, spots, 16, [-0.8, -0.25], prop, True]))
+
+
+@pytest.mark.parametrize("place", PLACES)
+def test_a_seeker_where_the_round_starts_never_vanishes(site, context, place):
+    """Whatever the hunt would show of it is changed in the picture while everyone hides too, solid or see-through."""
+    views = open_game(site, context).evaluate("""place => {
+      const c = document.createElement('canvas'), x = c.getContext('2d', { willReadFrequently: true }), g = document.getElementById('g'), out = []; c.width = 90; c.height = 185;
       const shot = () => { x.drawImage(g, 0, 0, 90, 185); return x.getImageData(0, 0, 90, 185).data; };
-      const w = newWorld(5, 'maalaus', [0, 1].map(i => ({ id: 'c' + i, name: 'c' + i, cpu: true, fit: '' })), 0, ['c1'], 'koti'), [k, e] = w.ks;
-      for (const p of w.ks) { p.dx = p.x; p.dy = p.y; p.dz = p.z; p.dyaw = p.yaw; p.dpitch = 0; }
-      const f = aimOf(k.yaw, 0), view = { k, yaw: k.yaw, pitch: -0.25, near: false, zoom: { s: 1, x: 0.5, y: 0.5 }, fly: null }; let clock = 1e6;
-      const drawn = (phase, on, side) => { w.phase = phase; e.dx = k.x + 500; G3D.draw(w, view, clock += 1); const a = shot();
-        e.dx = k.x + f[0] * on - f[2] * side; e.dz = k.z + f[2] * on + f[0] * side; G3D.draw(w, view, clock += 1); const b = shot();
-        let n = 0; for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 60) n++; return n > 60; };
-      return { same: drawn('hide', 0, 0), beside: drawn('hide', 0, 0.9), behind: drawn('hide', 1, 0), hunt: drawn('hunt', 0, 0) }; }""")
-    assert seen == {"same": False, "beside": True, "behind": True, "hunt": True}
+      const changed = (a, b, by) => { let n = 0; for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > by) n++; return n; };
+      const w = newWorld(5, 'maalaus', [0, 1, 2, 3, 4].map(i => ({ id: 'c' + i, name: 'c' + i, cpu: true, fit: '' })), 0, ['c1'], place), k = w.ks[0], e = w.ks[1]; let clock = 1e6;
+      for (const p of w.ks) { p.dx = p.x; p.dy = p.y; p.dz = p.z; p.dyaw = p.yaw; p.dpitch = 0; if (p !== k) p.dx += 500; }
+      for (const s of w.ks.slice(1)) for (let t = 0; t < 16; t++) for (const pitch of [-0.8, -0.25, 0.1]) {
+        const view = { k, yaw: wrap(k.yaw + t * TAU / 16), pitch, near: false, zoom: { s: 1, x: 0.5, y: 0.5 }, fly: null };
+        const drawn = (phase, dx) => { w.phase = phase; e.dx = dx; e.dz = s.z; for (let i = 0; i < 6; i++) G3D.draw(w, view, clock += 1); return shot(); };
+        const none = drawn('hide', s.x + 500);
+        out.push({ turn: t, pitch, hunt: changed(none, drawn('hunt', s.x), 60), hide: changed(none, drawn('hide', s.x), 15) });
+      }
+      return out; }""", place)
+    seen = [v for v in views if v["hunt"] > 100]
+    assert len(seen) > 100
+    bad = [v for v in seen if v["hide"] < v["hunt"] * 0.5]
+    assert not bad, f"{len(bad)} of {len(seen)}, {bad[:4]}"
 
 
 @pytest.mark.parametrize("width,height", [(360, 640), (360, 740), (740, 360)])
