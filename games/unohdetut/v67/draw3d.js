@@ -1029,9 +1029,9 @@ window.THREE_LIB.then(T => {
   }
 
   // Walk and run are two gaits, blended by the speed the hero is really drawn at. A step is so
-  // long that the planted foot, which reaches REACH each way, stays put on the snow: in the run
+  // long that the planted foot, which goes as far behind as it lands ahead, stays put on the snow: in the run
   // it cannot cover the whole step, and the rest of it is flown.
-  const WALK=.72, RUN=1.6, REACH=.36, LIMB=.84;
+  const WALK=.72, RUN=1.36, LIMB=.84;
   function pose(f,t,move,h,dt) {
     const J=f.userData.joints;
     if(!J) return;
@@ -1046,9 +1046,9 @@ window.THREE_LIB.then(T => {
     m.fall=clamp(m.fall+(h.hp<=0?dt:-dt)*2.6,0,1);
     const fall=ease(m.fall), hit=Math.sin(Math.PI*m.hit/.3)*(1-fall);
     const {leap,plant}=dodgePose(h.dodge,ease);
-    // Half a turn of the phase is one step. A foot is on the ground PLANT each side of its middle.
+    // Half a turn of the phase is one step. A foot is on the ground `planted` each side of its middle.
     if(!h.dodge && distance<1) m.pace+=(distance/Math.max(.001,dt)/HERO.speed/f.scale.x-m.pace)*(1-Math.exp(-10*dt));
-    const gait=ease((m.pace-.5)/.3), step=WALK+(RUN*Math.max(1,m.pace)-WALK)*gait, planted=REACH*Math.PI/step;
+    const gait=ease((m.pace-.5)/.3), step=WALK+(RUN*Math.max(1,m.pace)-WALK)*gait, far=.36+.04*gait, planted=far*Math.PI/step;
     if(!h.dodge && distance<1) m.phase+=distance*Math.PI/(step*f.scale.x);
     m.gait=gait; m.landed=Math.floor((m.phase+planted)/Math.PI);
     m.speed+=(clamp(Math.min(move||0,distance/Math.max(.001,dt*1.6)),0,1)-m.speed)*mix;
@@ -1067,8 +1067,8 @@ window.THREE_LIB.then(T => {
     m.thrust+=clamp(thrust-m.thrust,-rate*dt,rate*dt);
     let pitch=.14*run+.13*sprint+.022*breath, yaw=-(kind===1 && !cast && !h.dodge?Math.PI/30:.25)*stride, tilt=0;
     // The sword arm pumps less than the free one, or the blade would whip about.
-    let right=(.62-.2*gait)*stride, left=-(.65+.25*gait)*stride, rz=.12, lz=-.12;
-    let elbow=-.42-.35*run-.3*sprint, free=-.35-.35*run-.75*sprint, brace=0;
+    let right=(.62-.3*gait)*stride, left=-(.65+.5*gait)*stride, rz=.12, lz=-.12;
+    let elbow=-.42-.35*run-.3*sprint, free=-.35-.35*run-.95*sprint, brace=0;
     if(kind===2){
       brace=Math.max(pull,kick,cast);
       right=-.91-.63*brace+.12*stride; rz=-.5+.18*brace;
@@ -1116,7 +1116,7 @@ window.THREE_LIB.then(T => {
       if(angle>1e-6) q.rotateTowards(target,Math.min((recovering?12:26+20*quick)*dt,angle*(1-Math.exp(-(recovering?22:48+150*quick)*dt))));
     };
     turn(J.body,(pitch+.63*leap+.23*plant-.42*hit)*(1-fall)-1.48*fall,yaw*(1-fall),tilt+.24*hit);
-    turn(J.head,-.55*leap+.2*hit+.3*fall,-.68*yaw,.04*breath);
+    turn(J.head,-.2*sprint-.55*leap+.2*hit+.3*fall,-.68*yaw,.04*breath);
     turn(J.armR,right+.92*leap+.35*hit,0,rz+.67*fall);
     turn(J.elbR,elbow-.55*leap);
     // Pivot around the hips rather than sending the head a metre ahead. A runner is lowest
@@ -1137,7 +1137,7 @@ window.THREE_LIB.then(T => {
       // From -planted to planted on the ground, then through the air to the next landing.
       const turned=m.phase+(side<0?Math.PI:0)+planted, at=turned-2*Math.PI*Math.floor(turned/(2*Math.PI))-planted;
       const air=Math.max(0,(at-planted)/(2*Math.PI-2*planted));
-      const reach=full*(air?REACH*((2*air-1)*(1-gait)-Math.cos(Math.PI*air)*gait):-at*step/Math.PI);
+      const reach=full*(air?far*((2*air-1)*(1-gait)-Math.cos(Math.PI*air)*gait):-at*step/Math.PI);
       const lift=Math.sin(Math.PI*air)*run;
       let knee=.08+1.24*lift;
       if(sprint) {
@@ -1149,7 +1149,7 @@ window.THREE_LIB.then(T => {
       const hip=LIMB*Math.cos(knee/2);
       const forward=Math.asin(clamp(reach*Math.cos(relative)/hip,-.8,.8));
       const across=Math.asin(clamp(reach*Math.sin(relative)/hip,-.8,.8));
-      turn(thigh,-forward-knee*.5-pitch*run+side*(.29*brace+.81*leap),
+      turn(thigh,-forward-knee*.5-.4*sprint*Math.sin(Math.PI*air)-pitch*run+side*(.29*brace+.81*leap),
         .3*side*lift*(1-gait),across+side*(.06+.17*brace),sprint);
       turn(shin,knee,0,0,sprint);
     }
