@@ -2314,9 +2314,8 @@ def test_loot_equip_and_forge(site, context, tmp_path, width, height):
     }""")
     p.wait_for_selector("#treasure:not([hidden])", timeout=4000)
     assert not p.errors
-    assert '90 / ladattu 254' in p.inner_text('#treasure')
-    assert p.locator('#treasure small').count() == 2
-    assert p.locator('#treasure small').last.inner_text().startswith('Löytö: Jousi')
+    # Since v61 one word and one number for each, damage a second (#1011).
+    assert p.locator('#treasure b').inner_text() == 'Erilainen · 471 → 489 vahinkoa/s'
     p.screenshot(path=tmp_path/f"card{width}.png")
     p.evaluate("""()=>{
       const h=player.h,refresh=()=>{
@@ -2362,7 +2361,7 @@ def test_loot_equip_and_forge(site, context, tmp_path, width, height):
     p.tap('[data-act=forge2]')
     assert p.evaluate('[player.h.path.iron,player.h.path.coat,player.h.maxHp]')==[4,5,275]
     p.tap('[data-act=item3]')
-    assert 'Tulen sana 100 → 103' in p.inner_text('.detail')
+    assert 'Parempi · 100 → 103 tulen sanaan' in p.inner_text('.detail')
     p.tap('[data-act=use3]')
     assert p.evaluate('player.h.path.charm')==3
     assert not p.errors
