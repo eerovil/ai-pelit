@@ -34,7 +34,7 @@ def asked(tmp_path, monkeypatch):
 
     def run(wrong="", played=True, **more):
         if played:
-            film.with_suffix(".txt").write_text("0.00 s tap\n")
+            film.with_suffix(".txt").write_text("  0.00 s  tap\n  7.20 s  cut: the others hide\n")
         prompts = {}
 
         def astra(folder, prompt):
@@ -64,7 +64,10 @@ def test_astra_is_asked_openly_for_its_own_ideas_and_for_a_stand_on_each_area(as
 
 
 def test_astra_is_told_who_plays(asked):
-    assert "A script plays" in asked()[1]["ideas"]
+    prompts = asked()[1]
+    assert all("A script plays" in p for p in prompts.values())
+    # Our cut is not the game's fault, and the run that sees one clip is told where it is.
+    assert "cut something out at 7.2 s" in prompts["round-1"]
 
 
 def test_a_phone_recording_is_a_person_playing(asked):

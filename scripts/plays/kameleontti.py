@@ -2,7 +2,7 @@
 the game's own computer player only says which way to go."""
 
 # The direction the computer player would take, as the thumb's: the stick's x and y, and the view to turn to.
-BRAIN = """(()=>{const a=aiStep(world,me,1/30),c=Math.cos(view.yaw),s=Math.sin(view.yaw);
+BRAIN = """(()=>{const a=STEP,c=Math.cos(view.yaw),s=Math.sin(view.yaw);
   return {x:c*a.mx-s*a.mz,y:s*a.mx+c*a.mz,yaw:a.look??(Math.hypot(a.mx,a.mz)>.1?Math.atan2(-a.mx,-a.mz):null),pitch:a.pitch??-.25,fire:!!a.fire}})()"""
 
 
@@ -23,7 +23,7 @@ def _start(p, place, kind, role):
     p.js("aiRound(world)")
 
 
-def _turn(p, yaw, pitch, speed=.12):
+def _turn(p, yaw, pitch, speed=.05):
     """One picture's worth of turning the view with the right thumb, a new grip when it reaches an edge."""
     left = p.js(f"[wrap({yaw}-view.yaw),{pitch}-view.pitch]")
     x, y = p.fingers.get("look", (.7, .45))
@@ -37,12 +37,12 @@ def _turn(p, yaw, pitch, speed=.12):
     return abs(left[0]) + abs(left[1])
 
 
-def _walk(p, seconds, done="false", shoot=True):
+def _walk(p, seconds, done="false", shoot=True, step="aiStep(world,me,1/30)"):
     """Goes where the computer player would go, shooting when it would."""
     for _ in range(round(seconds * 30)):
         if p.js(done):
             break
-        a = p.js(BRAIN)
+        a = p.js(BRAIN.replace("STEP", step))
         if a["x"] or a["y"]:
             if "stick" not in p.fingers:
                 p.hold("stick", .22, .75)
@@ -150,14 +150,16 @@ def seek(p):
 def prop(p):
     """In the shop: turn into a thing, be hunted, and see the round end."""
     _start(p, "kauppa", "esine", "piilo")
-    p.js("world.ai.m.me={sus:{},wait:0}")
-    near = "!!me.prop||!!nearThing(world,me)&&nearThing(world,me)[0]===world.ai.m.me.spot?.prop"
-    _walk(p, 8, near)
+    # To the nearest thing that is worth a walk; the button does the rest, as it does for a player.
+    p.js("""{const far=p=>Math.hypot(p[1]-me.x,p[2]-me.z),t=world.house.props.filter(p=>KINDS[p[0]].hide&&!p[4]&&far(p)>3.5).sort((a,b)=>far(a)-far(b))[0];
+      world.ai.m.me={to:[t[1],t[2]]}}""")
+    way = "((m,g=wayTo(world,m,me,...m.to,1,0)||[0,0])=>({mx:g[0],mz:g[1]}))(world.ai.m.me)"
+    near = "Math.hypot(me.x-START[0],me.z-START[1])>2&&!!nearThing(world,me)"
+    _walk(p, 8, near, step=way)
     if not p.js(near):
         p.say("cut: the rest of the walk")
-        _walk(p, 12, near, shoot=False)
-    if not p.js("!!me.prop"):
-        _press(p, "muutu")
+        _walk(p, 12, near, False, way)
+    _press(p, "muutu")
     p.wait(1.5)
     p.hold("stick", .22, .75)
     p.hold("stick", .3, .7)

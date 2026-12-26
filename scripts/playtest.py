@@ -48,6 +48,7 @@ import importlib.util
 import inspect
 import json
 import math
+import re
 import os
 import shutil
 import subprocess
@@ -118,7 +119,8 @@ MIDDLE = """s=>{const e=[...document.querySelectorAll(s)].find(e=>e.checkVisibil
   const r=e.getBoundingClientRect(); return [(r.x+r.width/2)/innerWidth,(r.y+r.height/2)/innerHeight]}"""
 
 SCRIPT = """A script plays, not a person: its odd choices are not the game's fault, and its ease is no proof that a \
-person would manage. The .txt beside each film says what the script did and when, and where something was cut out."""
+person would manage. The film was made without a network, so buttons for playing with friends are off."""
+SAID = " The .txt beside each film says what the script did and when, and where something was cut out."
 PERSON = "A person plays."
 RULES = """Extract frames with ffmpeg, at full rate where something moves fast, and look at them, enlarged where \
 needed; extract the sound track and listen to it. Write temporary files only into this folder and do not search \
@@ -126,7 +128,7 @@ outside it."""
 OPEN = """film.mp4 in this folder is a screen recording, at 30 pictures a second and with its sound, of a phone game. Step \
 through every frame in order and tell me everything that looks or sounds odd, wrong, distracting or pointless, scenery \
 and screen edges included. No limit on the number of findings. Give the time of each finding and what exactly is seen \
-or heard. """ + RULES
+or heard. {player} """ + RULES
 ABOUT = """The .mp4 films in this folder are screen recordings, at 30 pictures a second and with their sound, of the \
 phone game "{title}" ({description}). It is played by touch, in short rounds, in the browser. {player}{facts} """ + RULES + "\n\n"
 # Asked without any topic, so that nothing we think of narrows it.
@@ -168,20 +170,29 @@ class Play:
     def say(self, text):
         self.said.append(f"{self.film.count / FPS:6.2f} s  {text}")
 
-    def _picture(self, shoot):
+    def _picture(self, shoot, n=1):
         # Whole milliseconds that add up to 30 pictures a second.
-        ms = (self.time + 1) * 1000 // FPS - self.time * 1000 // FPS
-        self.time += 1
+        ms = (self.time + n) * 1000 // FPS - self.time * 1000 // FPS
+        self.time += n
         self.page.clock.run_for(ms)
         self.page.evaluate(ANIMATIONS, ms)
-        self.page.evaluate("filmSound.forward()")
+        self.page.evaluate("async n=>{while(n--) await filmSound.forward()}", n)
         if shoot:
             self.shot.append(self.time)
             self.film.shoot()
 
     def wait(self, seconds, shoot=True):
-        for _ in range(round(seconds * FPS)):
-            self._picture(shoot)
+        self._run(round(seconds * FPS), shoot)
+
+    def _run(self, pictures, shoot, done=lambda: False):
+        """What is left out goes four pictures at a time."""
+        while pictures > 0:
+            if done():
+                return True
+            n = 1 if shoot else min(4, pictures)
+            self._picture(shoot, n)
+            pictures -= n
+        return done()
 
     def skip(self, seconds):
         self.say(f"cut: {seconds} s left out")
@@ -191,11 +202,8 @@ class Play:
         return self.page.evaluate(code)
 
     def until(self, code, limit=30, shoot=True):
-        for _ in range(round(limit * FPS)):
-            if self.js(f"!!({code})"):
-                return
-            self._picture(shoot)
-        raise RuntimeError(f"{limit} s went by without: {code}")
+        if not self._run(round(limit * FPS), shoot, lambda: self.js(f"!!({code})")):
+            raise RuntimeError(f"{limit} s went by without: {code}")
 
     def _touch(self, kind):
         self.cdp.send("Input.dispatchTouchEvent", {"type": kind, "touchPoints": [
@@ -372,11 +380,21 @@ def length_of(path):
                                 check=True, capture_output=True, text=True).stdout)
 
 
+def clip_player(path, start, end):
+    """Who plays in this part of the film, and where our own cuts are: a jump there is not the game's."""
+    said = path.with_suffix(".txt")
+    if not said.exists():
+        return PERSON
+    cuts = [float(t) - start for t in re.findall(r"^ *([\d.]+) s  cut:", said.read_text(encoding="utf-8"), re.M)]
+    cuts = [f"{t:.1f} s" for t in cuts if 0 <= t <= end - start]
+    return SCRIPT + (f" We cut something out at {', '.join(cuts)}: the jump in picture, sound and clock there is ours." if cuts else "")
+
+
 def ask(films, game, args, out):
     """The open question about each clip, Astra's own ideas, and its stand on the areas. Returns whether a run failed."""
     work = out / time.strftime("astra-%m%d-%H%M%S")
     runs = []  # (title, folder, prompt)
-    about = {"title": game["title"], "description": game["description"], "player": SCRIPT if all(f.with_suffix(".txt").exists() for f in films) else PERSON,
+    about = {"title": game["title"], "description": game["description"], "player": SCRIPT + SAID if all(f.with_suffix(".txt").exists() for f in films) else PERSON,
              "facts": f" {args.facts}" if args.facts else ""}
     questions = "\n\nThen answer these, each with your reasons:\n" + "\n".join(f"- {q}" for q in args.question) if args.question else ""
     for name, title, prompt in (("ideas", "Astra's own ideas", IDEAS.format(**about)),
@@ -396,7 +414,8 @@ def ask(films, game, args, out):
             folder.mkdir()
             subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", path, "-ss", f"{start:.3f}",
                             "-t", f"{length / count:.3f}", "-crf", "16", folder / "film.mp4"], check=True)
-            runs.append((f"Everything odd in {path.name}" + (f", times counted from {start:.1f} s" if n else ""), folder, OPEN))
+            runs.append((f"Everything odd in {path.name}" + (f", times counted from {start:.1f} s" if n else ""), folder,
+                         OPEN.format(player=clip_player(path, start, start + length / count))))
     print(f"asking Astra: {len(runs)} runs in {work}", flush=True)
     failed, parts = False, []
     with concurrent.futures.ThreadPoolExecutor(AT_ONCE) as pool:
