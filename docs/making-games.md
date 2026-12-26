@@ -211,6 +211,8 @@ When the owner attaches a recording of their own play to the chat (the deck take
 3. `ask` it, with the owner's own questions as `--question` and the version they played in `--facts`. Without a `.txt` beside the film Astra is told that a person plays.
 4. Answer in the chat with what you checked against the film and the code, not with the whole report.
 
+The owner need not record anything by hand: every game served with `scripts/serve_prototype.py` records itself, with sound, from the first tap (3 minutes at most) or from its button, and the film lands in `/var/mnt/ssd/tmp/playtest/<slug>/`. Look at it, then go on from step 3, only when the owner asks for it. Its menus and words are redrawn, without shadows or CSS animations, so take no finding about those from it; what the game draws on a canvas is the real picture.
+
 Astra answers in runs that do not see each other: everything odd in each 15 s, its own ideas with no topics given, and a stand on each area (looks, level design, ease of use, clarity, smoothness, feel, excitement, sound). Add your own with `--question`, and what it cannot see (who plays, what is settled) with `--facts`. If you write a prompt of your own:
 
 - **Ask an open question first, in a run of its own:** "Step through every frame in order and tell me everything that looks odd, wrong, distracting or pointless, scenery and screen edges included. No limit on the number of findings." No list of topics, no word limit, no "top five", no hint of what you suspect.
