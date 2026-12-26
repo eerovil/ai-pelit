@@ -551,7 +551,7 @@ const WorldLink = (() => {
     socket.send(JSON.stringify({seq,action,rev,generation}));
   }
   function brush(ready=true) {
-    return synced && !sentAt.has(castId) && !pending.cast && !taps.cast && !taps.dodge &&
+    return synced && !sentAt.has(castId) && !pending.cast && !(ready && taps.cast) && !taps.dodge &&
       !localShots.some(s=>!s.type) && !game.shots.some(s=>s.mine && !s.type && s.cue!==undefined) &&
       aimedAtBrush(predictionView([]),game.heroes[0],ready);
   }

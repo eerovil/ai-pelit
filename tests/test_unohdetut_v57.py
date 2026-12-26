@@ -6784,6 +6784,32 @@ def test_v57_numbers_leave_with_the_dead(page, width, height):
     assert got["late"]["88"] > .5 and got["late"]["-9"] > .5, got
 
 
+@pytest.mark.parametrize("width,height", SIZES57)
+def test_v57_the_flame_stays_when_fire_is_tapped_early(page, width, height):
+    page.set_viewport_size({"width": width, "height": height})
+    start(page)
+    page.evaluate(SETUP55)
+    page.evaluate("resize()")
+    got = page.evaluate("""()=>{
+      const pass=Land.passes[0], h=game.heroes[0], out={before:0,taps:[],early:[],thrown:[]};
+      put((pass.x+1)*CELL,mid(pass.z)+6,{save:{sword:true,fire:true,open:false},foes:[],step:Q.RISUT,hero:{a:Math.PI,word:.5}}); run(1);
+      h.path.danger=false;
+      const look=()=>{h.path.danger=false; msgT=0; run(1); return !!ElkTrail.waiting};
+      const press=()=>{const b=buttons().find(b=>b.id==='cast'), c=$('c');
+        for(const type of ['pointerdown','pointerup']) c.dispatchEvent(new PointerEvent(type,{pointerId:7,clientX:b.x,clientY:b.y,bubbles:true,pointerType:'touch'}))};
+      h.word=.5; out.before=look();
+      for(let n=0;n<2;n++) { press(); out.taps.push(taps.cast>0);
+        for(let i=0;i<20;i++) { h.word=.5; out.early.push(look()); } }
+      h.word=1; press();
+      for(let i=0;i<12;i++) out.thrown.push(look());
+      return out;
+    }""")
+    assert got["before"] and got["taps"] == [True, True], got
+    assert all(got["early"]), got
+    # Once the fire is really thrown the hint is gone.
+    assert not any(got["thrown"]), got
+
+
 @pytest.mark.parametrize("delay", [80,200])
 def test_v57_a_hit_is_marked_on_the_hero_on_the_screen(site, context, delay):
     """The world counts a hit before it hears of the dodge. It still hurts, and it shows where the hero is seen."""
