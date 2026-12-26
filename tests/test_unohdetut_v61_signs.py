@@ -243,3 +243,44 @@ def test_the_stick_and_the_charges_read_on_snow(page, width, height):
     assert "number" not in got, got
     assert got["stick"] == [57.5, 22] and got["ice"] == 4, got
     assert got["dark"][0] < 200 and got["pale"][0] > 600 and got["dark"][1] > 180, got
+
+
+# ---- What Astra saw in v60's elk fight ----
+def test_the_charge_has_no_arrow_against_its_way(page):
+    """The lane and the ways to step tell of a charge in sight. The arrow is for an elk that is not in sight."""
+    fight54(page)
+    got = page.evaluate("""()=>{ fresh(0,-5,{st:'wind',move:'charge',t:.6,t0:1.5}); view(30); const h=game.heroes[0],f=game.foes[0];
+      Object.assign(f,{dx:0,dz:1}); const n=()=>FightView.markers(h,f).marks.filter(m=>!m.star).length; const out={seen:n()};
+      f.move='stomp'; out.stomp=n(); f.move='charge';
+      const p=G3D.project; try { const foot=p(h.x,0,h.z); G3D.project=(x,y,z)=>x===h.x&&z===h.z?foot:[-20,foot[1]]; out.away=n(); } finally { G3D.project=p; } return out; }""")
+    assert got == dict(seen=0, stomp=1, away=1), got
+
+
+def test_the_side_arrows_leave_out_a_tree_and_another_attacker(page):
+    """Both ways when both are open, one when the other is not, and both again when neither is."""
+    fight54(page)
+    got = page.evaluate("""()=>{ fresh(0,-5,{st:'wind',move:'charge',t:.2,t0:1.5}); view(30); const h=game.heroes[0],f=game.foes[0];
+      Object.assign(f,{dx:0,dz:1,lane:null}); const solid=Land.blocked,permits=Land.permits; Land.permits=()=>true;
+      const n=()=>{ const move=cx.moveTo; let k=[]; cx.moveTo=function(x,y){ if(y===0 && Math.abs(x)===42) k.push(Math.sign(x)); return move.call(this,x,y); }; try { elkLesson(f,h); } finally { cx.moveTo=move; } return k.join(); };
+      const out={}; try { Land.blocked=()=>false; out.open=n();
+        Land.blocked=(g,l,x)=>x>Math.floor(h.x/CELL); out.tree=n(); Land.blocked=()=>true; out.walls=n(); Land.blocked=()=>false;
+        const wolf=Object.assign(newFoe('susi',h.x+5,h.z,1),{life:77,awake:true,st:'wind',t:.3,t0:.5,dx:-1,dz:0}); game.foes.push(wolf); out.along=n();
+        Object.assign(wolf,{x:h.x+2.2,z:h.z-4,dx:0,dz:1}); out.wolf=n(); wolf.hp=0; out.dead=n(); } finally { Land.blocked=solid; Land.permits=permits; } return out; }""")
+    assert got["open"] == got["walls"] == got["dead"] == "-1,1", got
+    # The first way is the hero's right hand when the elk comes from above: x grows to the other side.
+    assert got["tree"] == got["wolf"] and len(got["tree"].split(",")) == 1, got
+
+
+def test_the_name_sign_glides_and_leaves_an_elk_in_plain_sight(page):
+    """A thumb beside the elk neither pins the name to the edge nor throws it across the picture."""
+    fight54(page)
+    got = page.evaluate("""()=>{ const out={over:0,pinned:0,far:0}; fresh(-1.5,2.5,{st:'stun',t:9,t0:9}); view(60); const h=game.heroes[0],f=game.foes[0],b=G3D.elkBounds(f);
+      stick={id:1,x0:b.x-b.w-STICK*1.25-10,y0:b.y+20,x:b.x-b.w-STICK*1.25-10,y:b.y+20}; FightView.reset(); FightView.markers(h,f);
+      const icon=FightView.markers(h,f).icon; out.icon=!!icon && !icon.pinned; stick=null;
+      // Off the picture, with the thumb coming and going.
+      FightView.reset(); const p=G3D.project,e=G3D.elkBounds; let last=null; G3D.elkBounds=()=>null; const foot=p(h.x,0,h.z);
+      try { for(let i=0;i<60;i++) { game.t+=1/60; G3D.project=(x,y,z)=>x===h.x&&z===h.z?foot:[-40+i*.2,H*.62+i*.5];
+          stick=i%20<10?{id:1,x0:70,y0:H*.62,x:70,y:H*.62}:null; const m=FightView.markers(h,f).icon; if(last && m) out.far=Math.max(out.far,Math.hypot(m.x-last.x,m.y-last.y)); last=m; } } finally { G3D.project=p; G3D.elkBounds=e; stick=null; }
+      return out; }""")
+    assert got["icon"], got
+    assert got["far"] < 140, got

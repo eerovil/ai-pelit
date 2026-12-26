@@ -1,8 +1,8 @@
 // Lay out the existing chapter-one warnings in CSS pixels, after projection.
 const FightView=(()=>{
-  let previous=new Map(),world,valid,going,sighted,signed,over,edge,shown=[];
+  let previous=new Map(),world,valid,going,sighted,signed,over,edge,pinned,shown=[];
   function cancel() { valid=going=null; }
-  function reset() { previous.clear(); signed=false; over=edge=null; shown=[]; cancel(); }
+  function reset() { previous.clear(); signed=false; over=edge=pinned=null; shown=[]; cancel(); }
   function remaining(f) {
     const age=Math.max(0,(performance.now()-game?.stunReceived)/1000 || 0);
     return Math.max(0,f.t-age+(f.resist>0?0:.5*Math.min(age,f.slow||0)));
@@ -28,7 +28,9 @@ const FightView=(()=>{
       const more=edge===f.life?10:0;
       // Once over the elk it needs only its own place, however the elk lies against the edge.
       const stays=seen && over?.life===f.life && !edge && clear(x,above,17,14,0);
-      const free=f.st==='stun' && (stays || clear(x,y,w+more,h+more,4+more) && clear(x,above,17+more,14,4+more));
+      // A thumb or a button on a part of the elk hides less than a sign far from it.
+      const plain=clear(x,y,w+more,h+more,4+more) || seen && clear(x,y,14+more,14+more,4+more);
+      const free=f.st==='stun' && (stays || plain && clear(x,above,17+more,14,4+more));
       if(free) { over={life:f.life,t:game.t}; edge=null; }
       // Something passing by for a moment does not send the sign to the edge and back.
       const passing=f.st==='stun' && seen && over?.life===f.life && Math.abs(game.t-over.t)<.4 && FightFrame.shown(x,above,17,14);
@@ -45,19 +47,23 @@ const FightView=(()=>{
       bounds.y-bounds.h<top || bounds.y+bounds.h>bottom);
     const k=Math.min(clipped?Infinity:1,dx?(dx>0?right-hx:l-hx)/dx:Infinity,dy?(dy>0?b-hy:t-hy)/dy:Infinity);
     const x=clamp(hx+dx*k,l,right),y=clamp(hy+dy*k,t,b);
+    // The place it already has wins over one as good elsewhere, so the sign glides.
+    const held=pinned && pinned.life===f.life && game.t-pinned.t<.3?pinned:null;
     let best,score=Infinity;
     function tryAt(a,c) {
-      const dist=Math.hypot(a-x,c-y);
+      const dist=Math.hypot(a-x,c-y)+(held?.8*Math.hypot(a-held.x,c-held.y):0);
       if(dist>=score || !clear(a,c,r,27) || Math.hypot(a-sx,c-sy)<5) return;
       // The name never covers an elk the player already sees.
       if(seen && Math.abs(a-bounds.x)<bounds.w+r && Math.abs(c-bounds.y)<bounds.h+27) return;
       best={star:true,pinned:true,x:a,y:c,r,angle:Math.atan2(sy-c,sx-a)};
       score=dist;
     }
+    if(held) tryAt(held.x,held.y);
     for(let i=0;i<=len && i<=score;i+=5) tryAt(x-dx*i/len,y-dy*i/len);
     for(let i=l;i<=right && score>0;i+=6) {tryAt(i,t);tryAt(i,b);}
     for(let i=t;i<=b && score>0;i+=6) {tryAt(l,i);tryAt(right,i);}
     if(best && f.st==='stun') edge=f.life;
+    pinned=best && {life:f.life,t:game.t,x:best.x,y:best.y};
     return best;
   }
   function paint({x,y,pinned,angle}) {
@@ -165,6 +171,9 @@ const FightView=(()=>{
       const blocks=covering(sx,sy,old?.covered?48:40);
       const covered=!!blocks.length;
       if(!covered && f.st!=='wind') continue;
+      // The charge in sight has its lane and the ways to step. An arrow inside the lane
+      // pointed back at the elk and read as the way it runs.
+      if(!covered && f.kind==='hirvi' && f.move==='charge' && FightFrame.shown(sx,sy,14,14)) continue;
       if(!covered) blocks.push(...covering(x,y,old?56:48));
       pending.push({id,x,y,sx,sy,blocks,covered,old,place:FightFrame.place(f)});
     }
