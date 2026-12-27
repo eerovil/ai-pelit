@@ -113,7 +113,7 @@ const purse = () => { for (const e of document.querySelectorAll('.kukkaro')) put
 function showMenu() {
   if (game && game.over) game = null;
   keep(); mode = 'menu'; letGo(); quiet(); hideAll(); show('menu', true); hud(); purse();
-  show('jatka', !!game); if (game) $('jatka').textContent = 'Jatka: ' + YARDS[game.y].name + ' ' + Math.floor(share(game) * 100) + ' %';
+  show('jatka', !!game); if (game) $('jatka').textContent = 'Jatka: ' + YARDS[game.y].name + ' ' + Math.min(100, Math.floor(share(game) / CLEAN * 100)) + ' %';
   const box = $('pihat'); box.textContent = '';
   YARDS.forEach((Y, i) => {
     const b = document.createElement('button'), s = document.createElement('small');

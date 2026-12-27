@@ -42,7 +42,6 @@ function play(g, max = 400, stop = CLEAN) {
       if (n % 45 === 0) { stuck = Math.hypot(g.x - px, g.z - pz) < 0.25 ? stuck + 1 : 0; px = g.x; pz = g.z; if (stuck > 1) { const a = R() * TAU; wild = 50; ix = Math.sin(a); iz = Math.cos(a); g.wx = ix; g.wz = iz; stuck = 0; } }
       if (wild > 0) { wild -= 9; ix = g.wx; iz = g.wz; }
       if (T.toss) { const f2 = g.df = g.df || field(g, i => g.kind[i] === 0, 0.35), c = Math.cos(g.a), s = Math.sin(g.a), at = q => { for (let d = T.toss; d > 0.5; d -= 0.5) { const i = cellAt(g, g.x + s * T.reach + c * d * q, g.z + c * T.reach - s * d * q); if (i >= 0 && g.kind[i] !== SOLID) return f2[i]; } return 99; }; g.side = at(1) <= at(-1) ? 1 : -1; }
-      if (false) { const c = Math.cos(g.a), s = Math.sin(g.a), at = q => kindAt(g, g.x + s + c * T.toss * q, g.z + c - s * T.toss * q); if (at(g.side) !== 0 && at(-g.side) === 0) g.side = -g.side; }
     }
     step(g, ix, iz); if (n % 30 === 0) log.push([g.x.toFixed(2), g.z.toFixed(2), g.a.toFixed(2), g.v.toFixed(2), ix.toFixed(2), iz.toFixed(2), g.side, share(g).toFixed(2)].join(' '));
   }
@@ -130,13 +129,27 @@ def test_the_shop_takes_the_price_and_the_tool_stays(open_game):
 
 
 def test_each_better_tool_is_faster(open_game):
-    """O3: the walked tools and the tractor on the terrace yard, the blower with a plan on the big lot."""
+    """O3: the walked tools and the tractor on the terrace yard, the blower on the big shop lot.
+    The blower beats the wide scoop on the big yards, where one can first afford it, but not on the
+    small Naapurin piha and Rivitalo: there the scoop is faster."""
     page = open_game()
     t = rules(page, "return [0, 1, 2, 4].map(t => bot(newRound(2, t, 3), 600)).map(r => r.over ? r.t : 9999);")
     assert t[0] > t[1] * 1.2 and t[1] > t[2] * 1.2 and t[2] >= t[3], t
     wide, blower = rules(page, """const b = newRound(3, 3, 3), r = lanes(b, 4, 4, 20, 14), a = newRound(3, 2, 3);
       bot(a, b.t); return [share(a), r.share];""")
     assert blower > wide * 1.2, (wide, blower)
+    both = rules(page, "return [3, 4].map(t => bot(newRound(3, t, 3), 600)).map(r => r.over ? r.t : 9999);")
+    assert both[0] > both[1] * 1.2, both   # the tractor beats the blower
+
+
+def test_the_menu_and_the_bar_show_the_same_percent(open_game):
+    page = open_game()
+    page.evaluate("document.querySelector('#aloita').click()")
+    out = page.evaluate("""() => { const all = [];
+      for (const s of [0.1, 0.33, 0.788, 0.9, 0.984]) { game.left = game.tot * (1 - s); mode = 'play'; hud(); showMenu();
+        all.push([document.querySelector('#osuus').textContent, document.querySelector('#jatka').textContent]); }
+      return all; }""")
+    assert len({bar for bar, _ in out}) == 5 and all(menu.endswith(" " + bar) for bar, menu in out), out
 
 
 def test_snow_is_never_made_or_lost(open_game):
