@@ -34,5 +34,5 @@ test('plays: only games and versions in the site catalog count, and none without
   assert.equal((await call('POST', { game: 'hiihto', version: 2 })).status, 200);
   assert.equal((await call('POST', { game: 'hiihto', version: 3 })).status, 404);
   assert.equal((await call('POST', { game: 'keksitty', version: 1 })).status, 404);
-  assert.deepEqual((await call('GET')).body, { games: { hiihto: 1 } });
+  assert.deepEqual((await call('GET')).body, { games: { hiihto: 1 }, recent: { hiihto: 1 } });
 });
