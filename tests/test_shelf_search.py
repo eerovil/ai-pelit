@@ -128,6 +128,38 @@ def test_a_ribbon_tells_a_fresh_update_and_a_new_game(site, context):
     assert page.locator('.recent[data-slug="vanhempi"] .ribbon').count() == 0
 
 
+def test_the_ribbon_goes_once_seen_and_comes_back_with_the_next_update(site, context):
+    today = str(date.today())
+    make_game(site.games, "eka", [game_page("v1"), game_page("v2")], dates=["2026-01-01", today])
+    make_game(site.games, "toka", [game_page("v1"), game_page("v2")], dates=["2026-01-01", today])
+    make_game(site.games, "kolmas", [game_page("v1"), game_page("v2")], dates=["2026-01-01", today])
+    page = shelf(site, context, {})
+    ribbons = lambda: sorted(page.eval_on_selector_all(".shelf-row .ribbon", "rs => rs.map(r => r.closest('.shelf-row').dataset.slug)"))
+    assert ribbons() == ["eka", "kolmas", "toka"]
+    # Seeing the game's page is enough.
+    page.click('.shelf-row[data-slug="eka"] .shelf-row-main')
+    page.wait_for_selector(".version")
+    page.click("a.back")
+    page.wait_for_selector(".shelf-row")
+    assert ribbons() == ["kolmas", "toka"]
+    # So is opening the game itself, also from a link. Its ribbon goes under Viimeksi pelatut too.
+    page.goto(f"{site.url}games/toka/v2/")
+    page.wait_for_selector("#ai-pelit-back")
+    page.goto(site.url)
+    page.wait_for_selector(".recent-games")
+    assert ribbons() == ["kolmas"]
+    assert page.locator('.recent[data-slug="toka"] .ribbon').count() == 0
+    # The next version has it again; a broken list hides nothing.
+    page.evaluate("localStorage.setItem('ai-pelit:_hylly:nahdyt', JSON.stringify({ eka: 1, toka: 2, kolmas: 2 }))")
+    page.reload()
+    page.wait_for_selector(".shelf-row")
+    assert ribbons() == ["eka"]
+    page.evaluate("localStorage.setItem('ai-pelit:_hylly:nahdyt', 'rikki')")
+    page.reload()
+    page.wait_for_selector(".shelf-row")
+    assert ribbons() == ["eka", "kolmas", "toka"]
+
+
 def test_search_finds_names_and_descriptions_and_lasts_until_the_app_closes(site, context):
     page = shelf(site, context, {})
     page.fill(".shelf-search", "ORA")
