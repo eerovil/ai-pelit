@@ -203,6 +203,7 @@ window.THREE_LIB.then(T => {
       fires.push(...c.fires);
       for(const [l,obj] of c.thicket) {
         if(l==='hedge') { ElkTrail.show(obj,g.open,burst); continue; }
+        if(l==='door') { iceDoor(obj,!Chapters.unlocked(g,obj.userData.to)); continue; }
         if(l==='hoof') { ElkTrail.tread(obj,!!g.open); continue; }
         obj.visible=l==='X'?!g.open:l==='bridge'?Chapters.unlocked(g,'4:ruoko'):l==='J'?!Chapters.unlocked(g,'3:maki'):l==='L'?!(g.chapter>=2):g.chapter===2 && g.q<2;
       }
@@ -251,6 +252,15 @@ window.THREE_LIB.then(T => {
     const c=o.geometry.attributes.color;
     c.array=rd.shadowMap.enabled?o.userData.plain:o.userData.soft;
     c.needsUpdate=true;
+  }
+  // Ice across a way that is still shut. It cracks and comes down in sight when the way opens.
+  function iceDoor(o,shut) {
+    const u=o.userData, was=u.left||0;
+    u.left=shut?1:Math.max(0,was-elapsed/1.1);
+    o.visible=u.left>0;
+    o.scale.y=ease(Math.min(1,u.left*1.3));
+    if(!shut) for(let i=0;i<6;i++) if(was>1-i/6 && u.left<=1-i/6)
+      burst(o.position.x+(i*2%5-2)*.95,.5+1.5*u.left,o.position.z+.4,9,i%2?'#eefaff':'#8fd0f2',4);
   }
   function build(id,block) { for(const _ of making(id,block)); }
   // Each yield is a place where the rest may wait for the next picture.
@@ -311,11 +321,12 @@ window.THREE_LIB.then(T => {
         });
         landmark([[ball,rock,0,0,0,1.8,.13,1.8],...rim],mid(x),mid(z));
       }
-      for(const [x,z] of [[51,-366],[52,-396],[52,-411]]) if(contains(x,z)) {
-        const parts=[-1,1].map(d=>[box,rock,d*1.1,1.4,-1.2,2,3.8,1.8,0,0,-d*.05]);
+      for(const [x,z] of [[52,-366],[52,-396],[52,-411]]) if(contains(x,z)) {
+        // The leaves stand open, one on each side of the two cells of path.
+        const parts=[-1,1].map(d=>[box,rock,d*3.8-1.25,1.4,-1.2,2,3.8,1.8,0,0,-d*.05]);
         for(let i=0;i<16;i++) {
           const a=i*Math.PI/8;
-          parts.push([box,gold,1.42*Math.sin(a),1.7+1.42*Math.cos(a),-.19,.18,.48,.16,0,0,-a]);
+          parts.push([box,gold,1.42*Math.sin(a+.01)+Math.sign(Math.sin(a+.01))*2.7-1.25,1.7+1.42*Math.cos(a),-.19,.18,.48,.16,0,0,-a]);
         }
         landmark(parts,mid(x),mid(z));
       }
@@ -388,7 +399,7 @@ window.THREE_LIB.then(T => {
     // The ground: its colours sit in the corners, so nothing lies on top of it to flicker.
     const K = 3, M2 = block?0:4, geo = new T.PlaneGeometry((nx + M2 * 2) * CELL, (nz + M2 * 2) * CELL, (nx + M2 * 2) * K, (nz + M2 * 2) * K);
     geo.rotateX(-Math.PI / 2); geo.translate((x0+nx/2)*CELL,0,(z0+nz/2)*CELL);
-    const p = geo.attributes.position, col = new Float32Array(p.count * 3), soft = new Float32Array(p.count * 3), C = new T.Color(), snow = new T.Color(area.cave?'#b1786e':area.chapter?'#96cacc':L.snow), path = new T.Color(area.cave?'#fbad7c':id==='kyla'?LOOK.metsa.path:L.path), ice = new T.Color(area.chapter?'#175678':'#6fa3c7'), moss = new T.Color('#4f6354');
+    const p = geo.attributes.position, col = new Float32Array(p.count * 3), soft = new Float32Array(p.count * 3), C = new T.Color(), snow = new T.Color(area.cave?'#b1786e':area.chapter?'#96cacc':L.snow), path = new T.Color(area.cave?'#fbad7c':id==='kyla'?LOOK.metsa.path:L.path), ice = new T.Color(area.chapter?'#175678':'#6fa3c7'), moss = new T.Color('#4f6354'), day = new T.Color('#dcebf2');
     // A vertex reads at most two tiles outside the block.
     // Read each tile once and parse its region's colours once, including at seams.
     const stride=nx+5, tiles=[], zones=[], palettes=new Map();
@@ -412,7 +423,9 @@ window.THREE_LIB.then(T => {
       zones.push(palettes.get(zone));
     }
     const index=(x,z)=>(Math.floor(z/CELL)-z0+2)*stride+Math.floor(x/CELL)-x0+2;
-    const kind = (x, z) => block?tiles[index(x,z)]:letterAt(id, Math.floor(x / CELL), Math.floor(z / CELL));
+    // A cave's way out goes on past the edge of its map, so no wall is ever built across it.
+    const beyond = (cx, cz) => area.cave && letterAt(id, cx, clamp(cz, 0, nz-1))==='G' ? 'G' : letterAt(id, cx, cz);
+    const kind = (x, z) => block?tiles[index(x,z)]:beyond(Math.floor(x / CELL), Math.floor(z / CELL));
     yield;
     for (let i = 0; i < p.count; i++) {
       if(i%300===299) yield;
@@ -477,6 +490,8 @@ window.THREE_LIB.then(T => {
       }
       if(palette?.woodland && l===',' && ElkTrail.crust(x,z)) C.lerp(frostBlue,.1+.1*n);
       if(l==='?') C.copy(ice);
+      // Daylight lies on the ground outside a cave.
+      if(area.cave && l==='G') C.lerp(day,.85*clamp(Math.max(-z,z-nz*CELL)/CELL/2+.3,0,1));
       C.toArray(col, i * 3);
       // Never over water, ice or a trodden path.
       const dark=b || frozen?0:footing(kind,x,z)*(1-Math.min(1,a/3));
@@ -533,7 +548,7 @@ window.THREE_LIB.then(T => {
           ...[.52,2.65].map(y=>[box,'#f1bc72',0,y,0,3.82,.18,.19]),
           ...Array.from({length:17},(_,i)=>[box,i%4?'#bce3ff':'#de8f71',(i-8)*.16,1.6,0,.12,2.02,.08]),
           ...Array.from({length:12},(_,i)=>[ball,'#ffe29a',.7*Math.cos(i*.39+1),3.88+.7*Math.sin(i*.39+1),0,.14])
-        ],mid(cx),mid(cz)-1.3);
+        ],mid(cx)-4.2,mid(cz)-1.3);
       }
       if(block && cz< -262 && Land.chapter(Land.region(cx,cz))===7) {
         if(l==='b' || l==='=') {
@@ -564,8 +579,9 @@ window.THREE_LIB.then(T => {
             [box,'#ffcb74',0,1,1.17,.82,.62,.06]]);
           continue;
         }
-        if(cx===51 && cz===-261) at([[rod,'#375275',0,.7,0,2.7,1.4,2.7],[rod,'#d7f6fc',0,1.6,0,2.58,.4,2.58],
-          [rod,'#c28038',0,2.5,0,.4,2,.4],...[0,1.57].map(a=>[box,'#8e4c2b',0,3,0,7,.35,.42,0,a])]);
+        // In the water beside the way north, never on it.
+        if(cx===51 && cz===-261) landmark([[rod,'#375275',0,.7,0,2.7,1.4,2.7],[rod,'#d7f6fc',0,1.6,0,2.58,.4,2.58],
+          [rod,'#c28038',0,2.5,0,.4,2,.4],...[0,1.57].map(a=>[box,'#8e4c2b',0,3,0,7,.35,.42,0,a])],mid(cx)-10.5,mid(cz-1));
       }
       if(block && Land.chapter(Land.region(cx,cz))===5) {
         const add=(name,s=1,a=0)=>(spots[name]||=[]).push([mid(cx),mid(cz),s,a]);
@@ -603,8 +619,10 @@ window.THREE_LIB.then(T => {
         }
       }
       if (area.cave && l==='#') {
-        if ([1,-1].some(d=>letterAt(id,cx+d,cz)!=='#' || letterAt(id,cx,cz+d)!=='#'))
-          (spots.rib ||= []).push([mid(cx),mid(cz),1,0]);
+        // Beside a way out the rib stands back by what it bulges past its own cell.
+        const aside=[1,-1].reduce((x,d)=>x-(beyond(cx+d,cz)==='G'?d*.5:0),0);
+        if (beyond(cx,cz)!=='G' && [1,-1].some(d=>beyond(cx+d,cz)!=='#' || beyond(cx,cz+d)!=='#'))
+          (spots.rib ||= []).push([mid(cx)+aside,mid(cz),1,0]);
         continue;
       }
       if(block && ((cx===52 && cz===-106) || (cx===62 && cz===-128)))
@@ -649,6 +667,18 @@ window.THREE_LIB.then(T => {
       const s = free ? 1 : l === '#' ? (low ? 0.6 : 0.85) + r * 0.3 : 0.85 + r * 0.3;
       (spots[l] = spots[l] || []).push([mid(cx) + (free ? 0 : (r - 0.5) * 0.8), mid(cz) + (free ? 0 : (r2 - 0.5) * 0.8), s, free ? 0 : r2 * 6]);
       if (l === '#' && r2 > 0.4) spots[l].push([mid(cx) + (r2 - 0.7) * 2.4, mid(cz) + (r - 0.5) * 2.2, s * 0.72, r * 6]);
+    }
+    if(area.cave && AREAS[area.north]?.requires) {
+      const [cx]=cellsOf(id,'G').find(([,cz])=>!cz);
+      const door=new T.Mesh(join([0,1,2,3,4,5].flatMap(i=>{
+        const x=(i-2.5)*.88, high=1.9+.7*hash(i,3), lean=(hash(i,7)-.5)*.24;
+        return [[box,['#8fd0f2','#c4e8f8','#a6dbf4'][i%3],x,high/2-.1,.16*(i%2),.92,high,.62,0,(hash(i,5)-.5)*.5,lean],
+          [peb,'#f3fbff',x-lean*high/2,high-.05,.16*(i%2),.56,.24,.44],[peb,'#e4f5fd',x+.3,.12,.5,.5,.3,.36]];
+      })),solid);
+      door.position.set((cx+1)*CELL,0,mid(0)+.35);
+      door.castShadow=door.receiveShadow=true;
+      Object.assign(door.userData,{own:true,to:area.north});
+      place.add(door); thicket.push(['door',door]);
     }
     winter.decorate(spots,id,block,x0,z0,nx,nz);
     yield;

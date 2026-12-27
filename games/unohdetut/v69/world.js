@@ -639,6 +639,11 @@ function nearThings(g, h, dt) {
   const edge = g.area==='maa' && !g.sword && (h.z<.5*CELL || h.x>19.5*CELL);
   if(edge && !g.edge) g.fx.push(['hint','Metsään ei kannata mennä paljain käsin.']);
   g.edge=edge;
+  // The ice across a way that is still shut is told of a step before it is touched.
+  const door=AREAS[g.area]?.cave && h.z<1.6*CELL &&
+    letterAt(g.area,Math.floor(h.x/CELL),0)==='G' && !Chapters.unlocked(g,AREAS[g.area].north);
+  if(door && !g.door) g.fx.push(['hint','Jää sulkee tien. Kuuntele sydänkiveä.']);
+  g.door=door;
   if (letterAt(g.area, Math.floor(h.x / CELL), Math.floor(h.z / CELL)) === 'G') {
     if(g.area==='maa') {
       const north=h.z<-35*CELL;
@@ -652,7 +657,6 @@ function nearThings(g, h, dt) {
     if (!to) return;
     if(!Chapters.unlocked(g,to)) {
       h.z+=CELL*.6;
-      g.fx.push(['hint','Jää sulkee tien. Kuuntele sydänkiveä.']);
       return;
     }
     if (!g.sword) { h.z += CELL * 0.6; g.fx.push(['hint', 'Metsään ei kannata mennä paljain käsin.']); return; }
