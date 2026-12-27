@@ -46,7 +46,7 @@ const Stage=(()=>{
     return {x:x+d*Math.cos(a),z:z+d*Math.sin(a),turn:Math.abs(turn)};
   }
   function arrange(g,h,people,id) {
-    const spot=spotNear(g,h);
+    const spot=Deal.open?Deal.spot:spotNear(g,h);
     if(!spot || spot.id!==id) return null;
     const x=spot.x*CELL,z=spot.z*CELL;
     const near=(f,a,b)=>Math.hypot(f.x-a,f.z-b);
@@ -74,7 +74,7 @@ const Stage=(()=>{
 
   // Every text of this talk. The opening and Lyyli's first talk are one scene.
   const script=()=>[...opening || cast?.wide?[[AREAS.kyla.name,INTRO[0]]]:[],
-    ...(!opening?lines:game.early?[]:talk('lyyli',game)).map(([who,words])=>[NAMES[who],words])];
+    ...(!opening?lines:game.early?[]:talk('lyyli',game)).map(([who,words])=>[NAMES[who]??who,words])];
   // The tallest of them, laid out in the real box and put back before anything is drawn.
   function tallest(texts) {
     const who=$('who'), words=$('words'), now=[who.textContent,words.textContent];

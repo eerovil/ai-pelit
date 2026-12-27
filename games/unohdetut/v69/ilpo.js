@@ -61,6 +61,7 @@ const IlpoScene=(()=>{
   }
   function check() {
     const h=game.heroes[0];
+    Deal.check();
     if(night && (game.key!==night.key || h.id!==night.id || game.chapter!==1 || game.q!==Q.LOPPU ||
        Land.here(game)!=='kyla' || game.down || h.hp<=0)) night=null;
     if(accepted && (game.down || h.hp<=0 || Land.here(game)!==accepted.region)) {

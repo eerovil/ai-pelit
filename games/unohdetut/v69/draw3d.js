@@ -560,7 +560,7 @@ window.THREE_LIB.then(T => {
         if(cx===51 && (cz===-294 || cz===-311)) landmark([
           [rod,'#672843',0,.44,-1,1.43,.88,1.43],[rod,'#fac43d',0,.97,-1,1.5,.25,1.5],
           [rod,'#3c2233',0,1.1,-1,1.13,.14,1.13],
-          ...[-1,1].map(d=>[ball,'#ff9933',d*.29,1.28,-1,.49,.28,.59,0,d*.64])],mid(cx),mid(cz));
+          ...[-1,1].map(d=>[ball,'#ff9933',d*.29,1.28,-1,.49,.28,.59,0,d*.64])],mid(cx-1)-.3,mid(cz));
       }
       if(block && Land.chapter(Land.region(cx,cz))===6) {
         const at=parts=>landmark(parts,mid(cx),mid(cz));

@@ -164,7 +164,7 @@ c.addEventListener('pointerdown', e => {
   const b = Stage.press(e) ? null : buttonAt(e.clientX, e.clientY);
   Satchel.moving();
   if (b) {
-    if (b.id === 'hit') { const s = game.down <= 0 && spotNear(game, game.heroes[0]); if (s && canTalk(s) && (offer===s.id || !game.sword)) return startTalk(s.id); if (offer) return; if (s && s.id === spoken.id && performance.now() - spoken.at < 1000) return; held = e.pointerId; hitPress++; strikes.push({id:hitPress,time:.2}); }
+    if (b.id === 'hit') { const s = game.down <= 0 && Deal.facing(game.heroes[0]); if (s && canTalk(s) && (offer===s.id || !game.sword)) return s.e || s.who ? Deal.start(s) : startTalk(s.id); if (offer || Deal.just) return; if (s && s.id === spoken.id && performance.now() - spoken.at < 1000) return; held = e.pointerId; hitPress++; strikes.push({id:hitPress,time:.2}); }
     if (b.id==='cast' && Saga.wanted(game,game.heroes[0],.15)?.word===-3 && !callGreen()) return say('Odota vihreää',1.2,'wait');
     taps[b.id] = 0.2; return;
   }
@@ -242,9 +242,10 @@ function startTalk(id) {
   Satchel.interrupt();
   mode = 'talk'; WorldLink.talking(); $('talk').hidden = false; sfx('pop',.15,.85); showLine();
 }
-function showLine() { $('who').textContent = NAMES[lines[lineAt][0]]; $('words').textContent = lines[lineAt][1]; lineT = performance.now(); }
+function showLine() { $('who').textContent = NAMES[lines[lineAt][0]] ?? lines[lineAt][0]; $('words').textContent = lines[lineAt][1]; lineT = performance.now(); }
 $('talk').addEventListener('pointerup', () => {
   IlpoScene.check();
+  if (Deal.open) return Deal.tap();
   if (mode !== 'talk' || performance.now() - lineT < 75) return;
   if(lineAt>=lines.length) return;
   if (++lineAt < lines.length) { cue('page',.4,'valinta'); showLine(); return; }
@@ -489,7 +490,7 @@ function happened() {
     else if (k === 'rest') { say('Tulen ääressä on turvallista', 2.5,'place'); keep(); }
     else if (k === 'area') { letGo(); keep(); }
     else if(k==='loot') $('bag').animate([{scale:'1'},{scale:'1.2',background:'#9d6922'},{scale:'1'}],500);
-    else if(k==='hint') say(x,4,Array.isArray(z)?'pack':'',z);
+    else if(k==='hint') say(Deal.brief(x),4,Array.isArray(z)?'pack':'',z);
     else if (k === 'burn') keep();
     else if (k === 'wake-foe' && a!=='hirvi' && KIND[a]?.boss) { say(a==='louhi'?KIND[a].hint:KIND[a].name||'Hiiden hirvi', 3); }
     else if (k === 'down') {
@@ -544,7 +545,7 @@ function round(b, fill, icon, label, k, dim) {
   cx.globalAlpha = 0.85; cx.fillStyle = fill; cx.beginPath(); cx.arc(b.x, b.y, b.r, 0, TAU); cx.fill(); cx.globalAlpha = 1;
   if (k !== undefined && k < 1) { cx.strokeStyle = '#fff'; cx.lineWidth = 4; cx.beginPath(); cx.arc(b.x, b.y, b.r - 2, -TAU / 4, -TAU / 4 + TAU * k); cx.stroke(); }
   if (icon) { cx.font = b.r * 0.72 + 'px system-ui'; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillStyle = '#fff'; cx.globalAlpha = dim ? .35 : 1; cx.fillText(icon, b.x, b.y - (label ? 5 : 0)); cx.globalAlpha = 1; }
-  if (label) text(label, b.x, b.y + (icon ? b.r * 0.58 : 0), icon ? 12 : 17, '#fff', 'center');
+  if (label) text(label, b.x, b.y + (icon ? b.r * 0.58 : 0), icon ? 12 : Math.min(17, b.r * 3.1 / label.length), '#fff', 'center');
 }
 // The fire's charges as a ring in three parts: a full part is one use, the next one fills.
 function charges(x,y,r,word) {
@@ -1045,9 +1046,11 @@ function hud(dt,refresh=false) {
      cx.globalAlpha = 1; }
   damageNumbers(dt,warnings,spots);
   if (stick) drawStick(stick);
-  const s = spotNear(game, h);
-  if(s?.id!==spoken.id) spoken={};
+  const story = spotNear(game, h);
+  if(story?.id!==spoken.id) spoken={};
+  const s = Deal.facing(h,story);
   offerTalk(h,s,dt);
+  Deal.hint(h);
   for (const b of buttons()) {
     if(b.id==='hit') Satchel.weaponLabel(b,dt);
     const strike=warnings.strike && b.id==='hit';

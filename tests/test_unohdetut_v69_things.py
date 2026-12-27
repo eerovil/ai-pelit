@@ -222,15 +222,18 @@ def test_b9_after_a_talk_the_button_is_for_hitting_until_there_is_more_to_say(he
     p.evaluate("window.HOLD=false")
     p.wait_for_function("!Stage.quiet")
     p.evaluate("window.HOLD=true")
-    got = p.evaluate("""()=>{
-      run(.2); out.at=mode; spoken.at-=1500; out.after=word(); tap(); out.hits=hitPress-presses; out.still=mode;
+    got = p.evaluate("""async()=>{
+      const wait=ms=>new Promise(r=>setTimeout(r,ms));
+      // Her side task gets its turn on the same button (#1060). Not now, and the button is for hitting.
+      run(.2); out.at=mode; spoken.at-=1500; out.side=word(); tap(); out.asks=mode; await wait(400); $('deal').lastChild.click();
+      Stage.settled(); await wait(1050); run(.2); out.after=word(); tap(); out.hits=hitPress-presses; out.still=mode;
       strikes.length=0;
       // Walking away and coming back opens the talk again.
       sim.change(player,()=>put(martta.area,martta.x,martta.z+5)); run(.3);
       sim.change(player,()=>put(martta.area,martta.x,martta.z+1)); run(.3); out.back=word();
       return out;
     }""")
-    assert got == {"first": "Puhu", "talks": "talk", "closed": "play", "blow": 0, "at": "play",
+    assert got == {"first": "Puhu", "talks": "talk", "closed": "play", "blow": 0, "at": "play", "side": "Puhu", "asks": "talk",
                    "after": "Lyö", "hits": 1, "still": "play", "back": "Puhu"}
 
 

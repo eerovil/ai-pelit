@@ -894,12 +894,8 @@ const Satchel=(()=>{
           e.choices.forEach((c,i)=>button(box,j.action+':'+i,c.label,true).className='primary');
           return;
         }
-        if(j.target?.answer) {
-          box.append('Seiso renkaassa ja paina Vastaa, kun rengas vihertyy.');
-          return;
-        }
-        if(j.target?.glow) {
-          box.append(Saga.hasGlow(game)?'Mene kohteen luo ja paina Hohde.':'Opi Hohde Sallilta Neulaniemessä.');
+        if(j.target?.answer || j.target?.glow) {
+          box.append(Deal.press(j.target));
           return;
         }
         const step=j.doing && !j.hunt && e.type!=='tracks';

@@ -171,8 +171,9 @@ const WorldLink = (() => {
     if (!ws || (!ready && !hello) || ws.readyState!==1) return;
     const pause=mode!=='play';
     const m={mx:inp.mx||0,mz:inp.mz||0,
-      hit:!!inp.hit && (inp.holding??true) && inp.press===activePress,pause,talk:mode==='talk'?talkTo:null};
-    if(Satchel.reading()) m.bag=true;
+      hit:!!inp.hit && (inp.holding??true) && inp.press===activePress,pause,talk:mode==='talk' && !Deal.open?talkTo:null};
+    // A side task is read in the same shelter as the bag.
+    if(Satchel.reading() || Deal.open) m.bag=true;
     if(inp.cancel) m.cancel=true;
     if(game.area==='maa') m.blocks=[...(game.ground||[])];
     if (pause || inp.cancel) { game.heroes[0].draw=0; pending={}; pendingAt=null; }
