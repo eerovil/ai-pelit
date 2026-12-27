@@ -1,4 +1,4 @@
-"""Yhteinen paperi v1 (#1063): one endless sheet everybody draws on. The sheet itself
+"""Yhteinen paperi v2 (#1063): one endless sheet everybody draws on. The sheet itself
 (rooms/paperi.js) is tested in tests/server/paperi.test.mjs; here phones draw with fingers on a
 stand-in for it. P1-P11 are the acceptance cases on the issue."""
 import json
@@ -10,7 +10,7 @@ import pytest
 
 from conftest import ROOT, turn
 
-URL = "games/paperi/v1/"
+URL = "games/paperi/v2/"
 FINGER = """async ([pts, id, end]) => {
   const c = document.getElementById('c'), f = (t, [x, y]) => c.dispatchEvent(new PointerEvent(t, {pointerId: id, clientX: x, clientY: y, bubbles: true, cancelable: true}));
   f('pointerdown', pts[0]);
@@ -36,9 +36,14 @@ class Sheet:
         me = re.search(r"key=(\w+)", ws.url)[1][:16]
         self.phones[ws] = me
         ws.on_message(lambda text: self.hear(ws, me, text))
-        ws.on_close(lambda *a: self.phones.pop(ws, None))
+        ws.on_close(lambda *a: self.left(ws))
         self.say(ws, {"t": "hi", "me": me, "lv": sorted({len(s["p"]) for s in self.strokes.values()})})
         self.tell({"t": "n", "n": len(self.phones)})
+
+    def left(self, ws):
+        if self.phones.pop(ws, None):
+            self.tell({"t": "eye", "e": str(id(ws)), "off": 1})
+            self.tell({"t": "n", "n": len(self.phones)})
 
     def say(self, ws, m):
         ws.send(json.dumps(m))
@@ -65,6 +70,8 @@ class Sheet:
             a = m.get("from", 0)
             rest = {"next": a + self.page} if len(found) > a + self.page else {}
             self.say(ws, {"t": "seen", "q": m["q"], "s": found[a:a + self.page], "end": 1, **rest})
+        elif m["t"] == "eye":
+            self.tell({**m, "e": str(id(ws)), "o": me}, ws)
         elif m["t"] == "live":
             self.tell({**m, "o": me}, ws)
         elif m["t"] in ("add", "del") and self.full:
@@ -395,3 +402,85 @@ def test_a_line_ends_at_the_papers_edge(phone, sheet):
     draw(a, [[100, top + 20], [100, top - 20], [200, top - 20], [200, top + 20], [220, top + 30]])
     settled(a)
     assert sheet.adds == 2
+
+
+# ---- Where the others' screens are (S1-S5 of Acceptance v2)
+SPOT = "(() => { const e = [...eyes.values()][0], s = eyeSpot(e); return [s.kind, s.x, s.y, s.hw, s.hh]; })()"
+STILL = "eyes.size === 1 && [...eyes.values()].every((e) => e.to.every((n, i) => n === e.at[i]))"
+
+
+def eye(page, kind):
+    """The other's mark once it stands still as that kind."""
+    settled(page)
+    page.wait_for_function(f"!eyeTimer && {STILL} && {SPOT}[0] === '{kind}'")
+    return page.evaluate(SPOT)
+
+
+def screen_colour(page, x, y):
+    return page.evaluate("([x, y]) => [...cx.getImageData(Math.round(x * dpr), Math.round(y * dpr), 1, 1).data].slice(0, 3)", [x, y])
+
+
+def test_s1_a_frame_shows_and_follows_the_others_screen(phone, sheet):
+    a, b = phone(), phone()
+    zoom(b, 1, 40, -60)
+    _, x, y, hw, hh = eye(a, "frame")
+    assert abs(hw - 90) < 1 and abs(hh - 185) < 1
+    # The same spot of the paper is in the middle of b's screen and of the frame.
+    want = a.evaluate("([s]) => { const v = Geo.settle({...Geo.cell(s.p), fx: s.fx, fy: s.fy, s: s.s}), q = Geo.place(cam, v); return [q.x + v.fx * q.w, q.y + v.fy * q.w]; }",
+                      [b.evaluate("({p: Geo.path(cam.l, cam.x, cam.y), fx: cam.fx, fy: cam.fy, s: cam.s})")])
+    assert abs(x - want[0]) < 1 and abs(y - want[1]) < 1
+    row = [screen_colour(a, 180 + x - hw + 0.5, 370 + y - 40 + i) for i in range(30)]
+    assert any(max(c) - min(c) > 80 for c in row)  # its coloured dashes
+    assert pixel(a, round(180 + x - hw), round(370 + y)) == WHITE  # not in the picture itself
+    b.evaluate("Geo.pan(cam, -60, 0); moved()")
+    a.wait_for_function(f"{SPOT}[1] > {x + 28}")
+    assert abs(eye(a, "frame")[1] - x - 30) < 1
+    turn(b, {"width": 740, "height": 360})
+    a.wait_for_function(f"{SPOT}[3] > {SPOT}[4]")
+    assert sheet.strokes == {}
+    assert a.evaluate("eyes.size") == b.evaluate("eyes.size") == 1
+
+
+@pytest.mark.parametrize("deep", [7, 60, 300, 1300])
+def test_s2_s3_a_speck_is_a_ring_and_a_larger_screen_a_border(phone, deep):
+    a, b = phone(), phone()
+    zoom(b, deep, 40, -60)
+    _, x, y, *_ = eye(a, "ring")
+    assert abs(x - 40) < 3 and abs(y + 60) < 3
+    _, _, _, hw, hh = eye(b, "frame")  # a's screen goes round b's
+    assert hw > 180 and hh > 370
+    row = [screen_colour(b, 3, 300 + i) for i in range(30)]
+    assert any(max(c) - min(c) > 80 for c in row)
+    zoom(a, 5, 40, -60)
+    a.evaluate("Geo.pan(cam, -3000, 0); moved()")
+    _, x, y, *_ = eye(a, "arrow")
+    assert x < -180
+    zoom(b, 0)
+    if deep > 7:
+        _, x, *_ = eye(b, "arrow")  # and the way back from the deep
+        assert x > 0
+
+
+def test_s4_who_comes_later_sees_and_who_leaves_goes(phone):
+    a = phone()
+    zoom(a, 1)
+    b = phone()
+    eye(b, "frame")
+    eye(a, "frame")
+    b.evaluate("Object.defineProperty(document, 'hidden', {value: true, configurable: true}); document.dispatchEvent(new Event('visibilitychange'))")
+    a.wait_for_function("eyes.size === 0")
+    b.evaluate("delete document.hidden; document.dispatchEvent(new Event('visibilitychange'))")
+    eye(a, "frame")
+    b.evaluate("() => { const s = socket; socket = null; s.close(1000, 'x'); }")  # gone, and not coming back
+    a.wait_for_function("eyes.size === 0 && here === 1")
+
+
+def test_s5_no_old_frames_after_a_lost_connection(phone, sheet):
+    a, b = phone(), phone()
+    eye(a, "frame")
+    sheet.drop()
+    a.wait_for_function("!online && !eyes.size")
+    for p in (a, b):
+        p.wait_for_function("online && here === 2", timeout=10000)
+        eye(p, "frame")
+        assert p.evaluate("eyes.size") == 1

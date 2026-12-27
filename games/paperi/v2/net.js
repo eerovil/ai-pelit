@@ -78,6 +78,7 @@ function connect() {
     online = false;
     sent = asking = null;
     others.clear();
+    eyes.clear();
     dirty = true;
     if (e.code === 4002) return say('Peli on päivittynyt. Avaa se uudelleen hyllystä.', true);
     say(e.code === 4001 ? 'Paperilla on nyt liikaa piirtäjiä. Yritetään pian uudelleen.'
@@ -103,6 +104,8 @@ function hear(m) {
     }
     levels = new Set([...m.lv, ...queue.filter((o) => o.s).map((o) => o.s.p.length)]);
     online = true;
+    here = 1;
+    eyes.clear();
     tries = 0;
     gen++;
     have.clear();
@@ -113,6 +116,7 @@ function hear(m) {
     look();
     flush();
   } else if (m.t === 'n') {
+    if (m.n > here) setTimeout(tellEye, 0, true); // somebody came, who has not seen this screen
     here = m.n;
     showPeople();
   } else if (m.t === 'seen') {
@@ -146,6 +150,8 @@ function hear(m) {
       o.at = performance.now();
     }
     dirty = true;
+  } else if (m.t === 'eye') {
+    hearEye(m);
   } else if (m.t === 'no') {
     // Refused: a question is asked again later, a stroke the sheet does not take goes for good.
     if (!m.k) return askAgain(10000);
