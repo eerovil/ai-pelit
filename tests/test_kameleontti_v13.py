@@ -9,7 +9,8 @@ A test that names no map plays at home. The rules run on fresh worlds built in t
 world.js and ai.js are plain functions), the rest by playing. The game loads lib/three, so these
 tests are `alone` and run on the host.
 v10 (#1047): points while a seeker looks towards a hider, the right colour beside a round
-thing, the pose back, no pose that floats, and a body that gets right up against walls and things."""
+thing, the pose back, no pose that floats, and a body that gets right up against walls and things.
+v13 (#1047): the computer seeker searches room by room and goes closer to what looks odd."""
 import io
 import shutil
 
@@ -428,14 +429,53 @@ def test_a_computer_hider_beside_high_ground_ends_in_its_own_place(site, context
 @pytest.mark.parametrize("place", PLACES)
 def test_paint_decides_how_soon_the_computer_finds(site, context, place):
     page = open_game(site, context)
-    seeds = list(range(1, 9))
-    paint = page.evaluate(SIM, ["maalaus", seeds, False, place])
-    white = page.evaluate(SIM, ["maalaus", seeds, True, place])
+    # 24 painted rounds: 8 swung too much from run to run once the computer found three of four (v13).
+    paint = page.evaluate(SIM, ["maalaus", list(range(1, 25)), False, place])
+    white = page.evaluate(SIM, ["maalaus", list(range(1, 9)), True, place])
     assert all(r["phase"] == "over" for r in paint + white)
-    kept, bare = (sum(r["kept"] for r in rs) for rs in (paint, white))
-    assert bare <= 3 and kept >= bare + 6      # of 32 hiders
-    # The computer finds somebody too: a painted hider is not safe for sure.
-    assert sum(len(r["found"]) for r in paint) >= 5
+    kept, bare = sum(r["kept"] for r in paint) / 24, sum(r["kept"] for r in white) / 8
+    assert bare <= 0.4 and kept >= bare + 0.4      # of 4 hiders
+    # v12 found two of four and nobody at all in every tenth round: "Ai etsijä on aika huono" (the owner).
+    assert kept <= 1.75
+    assert sum(not r["found"] for r in paint) <= 4
+
+
+# A seeker looks at me from across the open floor; I stand still and match the place only so well.
+LOOKED_AT = """([sus, still]) => { const w = newWorld(3, 'maalaus', """ + FIVE + """, 0, ['c0'], 'koti'), s = w.ks[0], h = w.ks[1];
+  w.ks = [s, h]; while (w.phase !== 'hunt') { h.ready = true; tickClock(w, STEP); }
+  aiRound(w); let spot, far = 0;
+  for (let i = 1; i < 60 && far < 4; i++) {   // a wall with open floor before it
+    spot = wallSpot(w, rng(i), c => w.ai.grid[c] && w.ai.reach[c] >= 0, []); far = 0;
+    for (let t = 0.8; t < 6; t += 0.2) { if (!fits(w, spot.x + spot.out[0] * t, 0, spot.z + spot.out[1] * t, STAND)) break; far = t; }
+  }
+  Object.assign(h, { x: spot.x, y: spot.y, z: spot.z, yaw: spot.yaw, pose: spot.pose });
+  Object.assign(s, { x: h.x + spot.out[0] * far, z: h.z + spot.out[1] * far, look: Math.atan2(spot.out[0], spot.out[1]) });
+  // The match is held as given, so only what the seeker does with its suspicion is judged.
+  const m = w.ai.m.c0, real = blendFrom; m.wrong = 1e9; m.sus.c1 = sus;
+  window.blendFrom = (...a) => ({ ...real(...a), blend: still });
+  let near = far, shot = null, left = null;
+  for (let n = 0; n < 60 * 25; n++) { const a = aiStep(w, s, STEP); movePlayer(w, s, a, STEP); const d = Math.hypot(s.x - h.x, s.z - h.z); near = Math.min(near, d); if (a.fire && shot === null) { shot = d; break; } if (near < 2.2 && d > 3 && left === null) left = n / 60; }
+  window.blendFrom = real; return { far, near, shot, left }; }"""
+
+
+def test_the_computer_comes_closer_to_what_looks_odd_and_leaves_what_looks_right(site, context):
+    page = open_game(site, context)
+    # A little odd: it walks up before it is sure.
+    odd = page.evaluate(LOOKED_AT, [0.35, 0.78])
+    assert odd["far"] >= 3 and odd["near"] < 2.2 and odd["shot"] is not None and odd["shot"] < odd["far"] - 0.5, odd
+    # Suspected, but the colours match: it comes, looks, does not shoot and goes on.
+    right = page.evaluate(LOOKED_AT, [0.35, 1])
+    assert right["near"] < 2.2 and right["shot"] is None and right["left"] is not None, right
+
+
+@pytest.mark.parametrize("place", PLACES)
+def test_the_computer_searches_every_room_before_it_comes_back_to_one(site, context, place):
+    page = open_game(site, context)
+    rooms, order = page.evaluate("""map => { const w = newWorld(4, 'maalaus', """ + FIVE + """, 0, ['c0'], map), s = w.ks[0], order = [];
+      w.ks = [s]; w.phase = 'hunt'; w.t = 1e9; aiRound(w); const m = w.ai.m.c0; m.wrong = 1e9; let to = null;
+      for (let n = 0; n < 60 * 200 && order.length < w.map.rooms.length; n++) { const a = aiStep(w, s, STEP); movePlayer(w, s, a, STEP); if (m.to && m.to !== to) { to = m.to; order.push(m.room); } }
+      return [w.map.rooms.length, order]; }""", place)
+    assert sorted(order) == list(range(rooms)), order
 
 
 @pytest.mark.parametrize("place", PLACES)
@@ -446,7 +486,7 @@ def test_prop_hunt_can_be_won_by_both_sides(site, context, place):
     rows = page.evaluate(SIM, ["esine", list(range(1, 41)), False, place])
     assert all(r["phase"] == "over" for r in rows)
     kept = sum(r["kept"] for r in rows)
-    assert 24 <= kept <= 136      # of 160 hiders
+    assert 20 <= kept <= 88      # of 160 hiders; about 50 in v13
 
 
 # ---- The maps (the owner's picks: a school, a supermarket and a farm yard beside the home, then outdoor places with elevation) ----

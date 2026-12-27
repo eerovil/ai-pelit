@@ -2,13 +2,17 @@
 // Kameleontti v13 (#713, #971, #1033, #1040, #1047): the computer's players. They walk, hide, paint, look and shoot through the same
 // rules as people. A seeker does not know where anyone is: it grows suspicious of what it can see, faster
 // the worse the hider's colours match, the closer it is and the more it moves.
-const AI = { see: 3.5, prop: 0.65, move: 0.9, wrong: 26, keen: { koulu: [1.5, 1.2], kauppa: [1.6, 1], maatila: [1.5, 1], rotko: [1.5, 0.7], linna: [2, 0.75], satama: [2, 0.75] } };   // tuned with tests/test_kameleontti_v2.py's rounds
+// see and pow: how fast it grows sure of bad paint, and how much good paint slows it. prop: the same of a thing somebody
+// is. look: from here it goes closer, for `patience` seconds at most. wrong: seconds between shots at mere things.
+// keen: a busier place needs a sharper eye, [paint, things]. Tuned over rounds of five computer players (#1047).
+const AI = { see: 13, pow: 2.6, prop: 0.23, move: 0.9, look: 0.3, patience: 7, wrong: 45,
+  keen: { koti: [0.75, 1], koulu: [1.9, 1.1], kauppa: [2.2, 0.95], maatila: [2.4, 0.95], rotko: [2.4, 0.9], linna: [3.4, 1], satama: [2.7, 0.9] } };
 function aiRound(w) {
   const r = rng(w.seed * 31 + w.round * 7 + 5), grid = newGrid(w.solids, 0.27), reach = flood(grid, START[0], START[1]), taken = [];
   const walk = i => grid[i] && reach[i] >= 0;
   w.ai = { r, grid, reach, m: {} };
   for (const k of w.ks) {
-    const m = w.ai.m[k.id] = { sus: {}, wait: r() * 1.5, q: 0.45 + r() * 0.5, wrong: AI.wrong * (0.6 + r()), sweep: r() * TAU };
+    const m = w.ai.m[k.id] = { sus: {}, done: {}, been: {}, wait: r() * 1.5, q: 0.45 + r() * 0.5, wrong: AI.wrong * (0.6 + r()), sweep: r() * TAU };
     if (k.cpu && k.role === 'piilo') { m.spot = (w.mode === 'maalaus' ? wallSpot : propSpot)(w, r, walk, taken); if (m.spot) taken.push(m.spot); }
   }
 }
@@ -82,7 +86,7 @@ function wayTo(w, m, k, x, z, near, y) {
 // What a computer player does this step: { mx, mz, look, pitch, fire }.
 function aiStep(w, k, dt) {
   if (!w.ai) aiRound(w);
-  const m = w.ai.m[k.id] || (w.ai.m[k.id] = { sus: {}, wait: 1, q: 0.7, wrong: AI.wrong, sweep: 0 });
+  const m = w.ai.m[k.id] || (w.ai.m[k.id] = { sus: {}, done: {}, been: {}, wait: 1, q: 0.7, wrong: AI.wrong, sweep: 0 });
   return k.role === 'piilo' ? aiHide(w, k, m, dt) : aiSeek(w, k, m, dt);
 }
 const NOTHING = { mx: 0, mz: 0 };
@@ -126,12 +130,14 @@ function aiSeek(w, k, m, dt) {
     let top = 0; m.target = null;
     for (const h of hiders(w)) {
       const dist = inView(k, h);
-      let s = m.sus[h.id] || 0;
+      let s = m.sus[h.id] || 0; const c = m.check, same = c && c.id === h.id;
       if (dist) {
         let odd, vis, aim;
-        if (h.prop) { vis = thingSeen(w, h, e) ? 1 : 0; aim = propAim(h); odd = (dist < 4 ? AI.prop : AI.prop * 0.3) * keen[1]; }
-        else { const b = blendFrom(w, h, e, 40); vis = b.vis; aim = b.at; odd = AI.see * keen[0] * Math.pow(1 - b.blend, 1.5); }
-        if (vis > WATCH.vis) { s += (odd * Math.min(1, vis * 1.5) * nearness(dist) + (h.moving > 0.3 ? AI.move : 0)) * 0.5 * (0.6 + r() * 0.8); m.sus[h.id] = s; if (s > top) { top = s; if (s >= 1) m.target = { id: h.id, aim }; } }
+        if (h.prop) { vis = thingSeen(w, h, e) ? 1 : 0; aim = propAim(h); odd = (dist < 4 ? AI.prop : AI.prop * 0.3) * keen[1] * (same ? c.luck : 1); }
+        else { const b = blendFrom(w, h, e, 40); vis = b.vis; aim = b.at; odd = AI.see * keen[0] * Math.pow(1 - b.blend, AI.pow); }
+        if (vis > WATCH.vis) { s += (odd * Math.min(1, vis * 1.5) * nearness(dist) + (h.moving > 0.3 ? AI.move : 0)) * 0.5 * (0.6 + r() * 0.8); m.sus[h.id] = s; if (s > top) { top = s; if (s >= 1) m.target = { id: h.id, aim }; }
+          // Worth a closer look; how sharp it is this time is luck, so a thing that stands well is sometimes believed.
+          if (s >= AI.look && !(m.done[h.id] > w.time) && (!c || c.id === h.id || s > c.s)) m.check = { t: 0, luck: 0.4 + r() * 1.6, ...(same ? c : {}), id: h.id, x: h.x, y: h.y, z: h.z, aim, s, seen: w.time }; }
       } else m.sus[h.id] = Math.max(0, s - 0.02);
     }
   }
@@ -149,9 +155,21 @@ function aiSeek(w, k, m, dt) {
     if (m.steady > 0.25 && k.cool <= 0) { m.steady = 0; if (m.fool) { m.fool = null; m.wrong = AI.wrong * (0.6 + r()); } const miss = r() < 0.25 ? 0.12 : 0; return { mx: 0, mz: 0, look: wrap(t.look + (r() - 0.5) * miss * 2), pitch: t.pitch + (r() - 0.5) * miss, fire: true }; }
     return { mx: 0, mz: 0, look: t.look, pitch: t.pitch };
   }
-  // Walk the house room by room, and look from side to side.
+  // Something looks a little odd: go closer for a better look, and leave it alone for a while when it still seems right.
+  const c = m.check;
+  if (c) {
+    c.t += dt;
+    if (byId(w, c.id).role !== 'piilo' || c.t > AI.patience) { m.done[c.id] = w.time + 20; m.sus[c.id] = 0; m.check = null; }
+    else {
+      const go = wayTo(w, m, k, c.x, c.z, w.time - c.seen < 0.8 ? 1.7 : 0.5, c.y), [y, p] = aimAt(c.aim), t = turn(y, p, 2.6);
+      if (!go) c.t += dt;   // there already: half the patience
+      return { mx: go ? go[0] * 0.8 : 0, mz: go ? go[1] * 0.8 : 0, look: t.look, pitch: t.pitch };
+    }
+  }
+  // Else walk the house room by room, the one not seen for longest and near first, and look from side to side.
   if (!m.to || (m.until -= dt) <= 0) {
-    m.room = m.rooms && m.rooms.length ? m.rooms.pop() : (m.rooms = w.map.rooms.map((_, i) => i).sort(() => r() - 0.5)).pop();
+    const cost = i => { const q = w.map.rooms[i].at; return (m.been[i] === undefined ? -200 : m.been[i]) + Math.hypot((q[0] + q[2]) / 2 - k.x, (q[1] + q[3]) / 2 - k.z) * 2 + r() * 6; };
+    m.room = w.map.rooms.map((_, i) => [cost(i), i]).sort((a, b) => a[0] - b[0])[0][1]; m.been[m.room] = w.time;
     const at = w.map.rooms[m.room].at; m.to = null; m.until = 14; m.pause = 0;
     for (let n = 0; n < 60 && !m.to; n++) { const x = at[0] + 1 + r() * (at[2] - at[0] - 2), z = at[1] + 1 + r() * (at[3] - at[1] - 2), c = cellOf(x, z); if (w.ai.grid[c] && w.ai.reach[c] >= 0) m.to = [x, z]; }
     if (!m.to) m.to = [START[0], START[1]];
