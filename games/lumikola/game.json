@@ -1,0 +1,14 @@
+{
+  "title": "Lumikola",
+  "description": "Kolaa pihat puhtaaksi lumesta, tienaa rahaa ja osta parempia työvälineitä lapiosta pikkutraktoriin.",
+  "category": "talvi",
+  "versions": [
+    {
+      "n": 1,
+      "date": "2026-12-27",
+      "note": "Ensimmäinen versio: kuusi pihaa, viisi työvälinettä ja kauppa.",
+      "request": "3d lumen kolaus peli. Lunta kolaamalla saa rahaa jolla voi ostaa parempia työvälineitä.",
+      "issue": "eerovil/ai-pelit#1056"
+    }
+  ]
+}
