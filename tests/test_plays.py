@@ -43,7 +43,7 @@ def test_opening_a_version_counts_one_play(site, context):
     page.wait_for_selector("#ai-pelit-back")
     page.goto(site.url)  # leaving the page must not lose the beacon
     page.wait_for_selector(".shelf-row")
-    assert fake.sent == [{"game": "pomppu", "version": 2}, {"game": "hyppy", "version": 1}]
+    assert [(m["game"], m["version"]) for m in fake.sent] == [("pomppu", 2), ("hyppy", 1)]
 
 
 def test_the_shelf_shows_each_games_total_and_keeps_it_offline(site, context):

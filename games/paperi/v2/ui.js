@@ -28,6 +28,7 @@ function zoomText() {
 let lookTimer = 0, zoomShown = '';
 function moved() { // the view changed
   dirty = true;
+  tellEye();
   const t = zoomText();
   if (t !== zoomShown) $('zoom').textContent = zoomShown = t;
   if (!lookTimer) lookTimer = setTimeout(() => { lookTimer = 0; look(); saveView(); }, 150);

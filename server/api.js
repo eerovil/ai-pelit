@@ -15,10 +15,11 @@ import { soloSupport } from '../rooms/solo.js';
 //   POST /api/saves/read       {player}                      -> {group, saves: {<slug>: {rev, version, played}}}, or {group: null} when not joined (#758)
 //   POST /api/saves/read       {player, game}                -> {group, save: {rev, version, played, log, data} | null}
 //   POST /api/saves            {player, game, version, rev, bases, data, played?} -> {rev}, or 409 when it builds on an older save
-//   POST /api/plays            {game, version}               -> {ok}
+//   POST /api/plays            {game, version, player?}      -> {ok}
 //   GET  /api/plays                                          -> {games: {<slug>: total}, recent: {<slug>: the last seven days}}
-//   POST /api/playing          {id, game} | {id, gone: true} -> {ok}, a game page still open (#325)
+//   POST /api/playing          {id, game, player?} | {id, gone: true} -> {ok}, a game page still open (#325)
 //   GET  /api/playing                                        -> {games: {<slug>: open now}}
+//   GET  /api/admin/playing    (X-Admin-Key)                 -> {now, players}, who plays and who played in the last 30 days (#1065)
 //   GET  /api/rooms/<CODE>     (WebSocket)                   -> a live game room (#27, rooms/worker.js)
 //   GET  /api/rooms/<CODE>                                   -> {game, v}, what that room plays (#1024)
 //   GET  /api/rooms?game=                                    -> {rooms: [{code, v, n, max}]}, public rooms (#50)
@@ -115,7 +116,7 @@ const NAME_MAX = 16;
 export const NEW_PER_DAY = 5;
 export const PENDING_MAX = 30;
 export const TEST_KEEP = 864e5; // a test name lives a day, ms
-// Test players deleted per request: one batch of twelve statements, each binding at most 2 × 40
+// Test players deleted per request: one batch of fourteen statements, each binding at most 2 × 40
 // values (D1 allows 100 per statement), so a request stays well inside D1's query limits.
 const TEST_CLEAN_MAX = 40;
 const BODY_MAX = 12000; // room for 5000 characters of feedback (#184, #351), emoji and all
@@ -214,6 +215,8 @@ export async function cleanTestPlayers(env) {
     [`DELETE FROM friend_requests WHERE sender IN (${of}) OR receiver IN (${of})`, [...ids, ...pids]],
     [`DELETE FROM invites WHERE sender IN (${of}) OR receiver IN (${of})`, [...ids, ...ids]],
     [`DELETE FROM saves WHERE player IN (${of})`, ids],
+    [`DELETE FROM phone_plays WHERE phone IN (${of})`, ids],
+    [`DELETE FROM phones WHERE id IN (${of})`, ids],
     [`DELETE FROM devices WHERE player IN (${of})`, ids],
     [`DELETE FROM players WHERE id IN (${of})`, ids],
   ].map(([sql, args]) => env.DB.prepare(sql).bind(...args)));
@@ -408,18 +411,113 @@ async function knownVersions(env, url) {
   return catalog;
 }
 
-async function addPlay(env, url, body) {
+// Who plays (#1065), for the admin only: the phone of each opened game, its kind and rough town,
+// kept VISIT_DAYS UTC days, today included. The IP address is never stored.
+export const VISIT_DAYS = 30;
+const visitsFrom = () => Date.parse(now().slice(0, 10)) - (VISIT_DAYS - 1) * 864e5; // ms, the first day kept
+const ROBOT = 'robotti'; // stands for a phone id: an agent's headless browser, never shown
+
+// The phone a page's message came from: its player id, ROBOT, or null when the page did not say.
+function phoneOf(request, body) {
+  if (/HeadlessChrome/.test(request.headers.get('user-agent') || '')) return ROBOT;
+  return typeof body.player === 'string' && ID.test(body.player) ? body.player : null;
+}
+
+// "Android · Chrome" from the browser's own description of itself. An iPad calls itself a Mac.
+export function phoneKind(ua) {
+  const first = (list) => (list.find(([re]) => re.test(ua)) || [])[1];
+  const os = first([[/iPhone/, 'iPhone'], [/iPad/, 'iPad'], [/Android/, 'Android'], [/Windows/, 'Windows'],
+    [/CrOS/, 'Chromebook'], [/Macintosh/, 'Mac tai iPad'], [/Linux/, 'Linux']]);
+  const browser = first([[/SamsungBrowser/, 'Samsung Internet'], [/Firefox|FxiOS/, 'Firefox'], [/Edg(A|iOS)?\//, 'Edge'],
+    [/OPR\//, 'Opera'], [/Chrome|CriOS/, 'Chrome'], [/Safari/, 'Safari']]);
+  return [os, browser].filter(Boolean).join(' · ') || 'Tuntematon laite';
+}
+
+function forgetVisits(env) {
+  const from = visitsFrom();
+  return [
+    env.DB.prepare('DELETE FROM phone_plays WHERE day < ?').bind(new Date(from).toISOString().slice(0, 10)),
+    env.DB.prepare('DELETE FROM phones WHERE seen < ?').bind(from),
+  ];
+}
+
+async function addPlay(request, env, url, body) {
   const game = String(body.game || ''), version = Number(body.version);
   if (!SLUG.test(game)) return fail(400, 'bad game');
   if (!Number.isInteger(version) || version < 1 || version > 999) return fail(400, 'bad version');
   const known = await knownVersions(env, url);
   if (!known) return fail(503, 'no catalog');
   if (known !== 'any' && !(known.get(game) && known.get(game).has(version))) return fail(404, 'no such version');
-  await env.DB.prepare(
+  const at = Date.now(), day = new Date(at).toISOString().slice(0, 10);
+  const writes = [env.DB.prepare(
     `INSERT INTO plays (game, version, day, n) VALUES (?, ?, ?, 1)
      ON CONFLICT (game, version, day) DO UPDATE SET n = n + 1`
-  ).bind(game, version, now().slice(0, 10)).run();
+  ).bind(game, version, day)];
+  const phone = phoneOf(request, body);
+  if (phone && phone !== ROBOT) {
+    const { city, region, country } = request.cf || {};
+    const town = String(city || region || country || '').slice(0, 60) || null;
+    writes.push(
+      env.DB.prepare(
+        `INSERT INTO phones (id, kind, town, seen) VALUES (?, ?, ?, ?)
+         ON CONFLICT (id) DO UPDATE SET kind = excluded.kind, town = excluded.town, seen = excluded.seen`
+      ).bind(phone, phoneKind(request.headers.get('user-agent') || ''), town, at),
+      env.DB.prepare(
+        `INSERT INTO phone_plays (phone, game, day, n, seen) VALUES (?, ?, ?, 1, ?)
+         ON CONFLICT (phone, game, day) DO UPDATE SET n = n + 1, seen = excluded.seen`
+      ).bind(phone, game, day, at),
+      ...forgetVisits(env),
+    );
+  }
+  await env.DB.batch(writes);
   return json({ ok: true });
+}
+
+// What the admin's page shows (#1065). No secret id leaves here: a phone without a nickname is
+// told apart by `tag`, the start of its public id. Test names stay hidden, as on the names' list.
+async function adminPlaying(env) {
+  await env.DB.batch(forgetVisits(env));
+  const from = visitsFrom();
+  const phonesNow = await env.DB.prepare(
+    `SELECT o.game, o.phone, COALESCE(d.player, o.phone) AS id, p.name, p.status, f.kind, f.town
+     FROM playing o LEFT JOIN phones f ON f.id = o.phone LEFT JOIN devices d ON d.id = o.phone
+       LEFT JOIN players p ON p.id = COALESCE(d.player, o.phone)
+     WHERE o.seen >= ? AND (o.phone IS NULL OR o.phone <> ?) ORDER BY o.game, o.id LIMIT 200`
+  ).bind(Date.now() - PLAYING_NOW, ROBOT).all();
+  const phones = await env.DB.prepare(
+    `SELECT f.id AS phone, COALESCE(d.player, f.id) AS id, p.name, p.status, f.kind, f.town
+     FROM phones f LEFT JOIN devices d ON d.id = f.id LEFT JOIN players p ON p.id = COALESCE(d.player, f.id)
+     ORDER BY f.seen DESC LIMIT 200`
+  ).all();
+  const plays = await env.DB.prepare(
+    `SELECT phone, game, SUM(n) AS n, MAX(seen) AS at FROM phone_plays
+     WHERE day >= ? AND phone IN (SELECT id FROM phones ORDER BY seen DESC LIMIT 200) GROUP BY phone, game`
+  ).bind(new Date(from).toISOString().slice(0, 10)).all();
+
+  const all = [...phonesNow.results, ...phones.results];
+  const real = await realOnes(env, all);
+  const shown = (r) => !r.name || !isTestName(r.name) || real.has(r.id);
+  const who = async (r) => ({ name: r.name || null, status: r.status || null, tag: r.id && !r.name ? (await pidOf(r.id)).slice(0, 4) : null });
+
+  const people = new Map(), owner = new Map();
+  for (const r of phones.results.filter(shown)) {
+    if (!people.has(r.id)) people.set(r.id, { ...(await who(r)), n: 0, at: 0, phones: [], games: new Map() });
+    people.get(r.id).phones.push({ kind: r.kind, town: r.town });
+    owner.set(r.phone, people.get(r.id));
+  }
+  for (const r of plays.results) {
+    const p = owner.get(r.phone);
+    if (!p) continue;
+    const g = p.games.get(r.game) || { game: r.game, n: 0, at: 0 };
+    g.n += r.n; g.at = Math.max(g.at, r.at);
+    p.games.set(r.game, g);
+    p.n += r.n; p.at = Math.max(p.at, r.at);
+  }
+  const latest = (a, b) => b.at - a.at;
+  return json({
+    now: await Promise.all(phonesNow.results.filter(shown).map(async (r) => ({ ...(await who(r)), game: r.game, kind: r.kind, town: r.town }))),
+    players: [...people.values()].map((p) => ({ ...p, games: [...p.games.values()].sort(latest) })).sort(latest),
+  });
 }
 
 async function playTotals(env) {
@@ -439,12 +537,13 @@ async function playTotals(env) {
 // Who is playing right now (#325): an open game page (back.js) says it is still there every
 // PLAYING_BEAT and when it comes back on screen, and says it is gone when it is hidden. A page
 // counts while it was heard from in the last PLAYING_NOW, so one that closed without a word
-// (no network, the phone died) drops off within it. The id is random per page open.
+// (no network, the phone died) drops off within it. The id is random per page open; `phone` says
+// whose page it is, for the admin only (#1065).
 export const PLAYING_NOW = 100e3;
 const PLAYING_KEEP = 10 * 60e3;
 const PAGE_ID = /^[a-z0-9]{8,40}$/;
 
-async function stillPlaying(env, url, body) {
+async function stillPlaying(request, env, url, body) {
   const id = String(body.id || '');
   if (!PAGE_ID.test(id)) return fail(400, 'bad id');
   const t = Date.now();
@@ -458,9 +557,9 @@ async function stillPlaying(env, url, body) {
   if (!known) return fail(503, 'no catalog');
   if (known !== 'any' && !known.has(game)) return fail(404, 'no such game');
   await env.DB.prepare(
-    `INSERT INTO playing (id, game, seen) VALUES (?, ?, ?)
-     ON CONFLICT (id) DO UPDATE SET game = excluded.game, seen = excluded.seen`
-  ).bind(id, game, t).run();
+    `INSERT INTO playing (id, game, seen, phone) VALUES (?, ?, ?, ?)
+     ON CONFLICT (id) DO UPDATE SET game = excluded.game, seen = excluded.seen, phone = excluded.phone`
+  ).bind(id, game, t, phoneOf(request, body)).run();
   await env.DB.prepare('DELETE FROM playing WHERE seen < ?').bind(t - PLAYING_KEEP).run();
   return json({ ok: true });
 }
@@ -1289,12 +1388,12 @@ async function route(request, env, jobs) {
   if (path === '/api/plays' && method === 'GET') return playTotals(env);
   if (path === '/api/plays' && method === 'POST') {
     const body = await readBody(request);
-    return body ? addPlay(env, url, body) : fail(400, 'bad body');
+    return body ? addPlay(request, env, url, body) : fail(400, 'bad body');
   }
   if (path === '/api/playing' && method === 'GET') return playingNow(env);
   if (path === '/api/playing' && method === 'POST') {
     const body = await readBody(request);
-    return body ? stillPlaying(env, url, body) : fail(400, 'bad body');
+    return body ? stillPlaying(request, env, url, body) : fail(400, 'bad body');
   }
   if (path === '/api/feedback' && method === 'POST') {
     const body = await readPlayerBody(request, env);
@@ -1348,6 +1447,10 @@ async function route(request, env, jobs) {
     if (!isAdmin(request, env)) return fail(403, 'admin key needed');
     const body = await readBody(request);
     return body ? turnUsage(env, body) : fail(400, 'bad body');
+  }
+  if (path === '/api/admin/playing' && method === 'GET') {
+    if (!isAdmin(request, env)) return fail(403, 'admin key needed');
+    return adminPlaying(env);
   }
   if (path === '/api/admin/players/join' && method === 'POST') {
     if (!isAdmin(request, env)) return fail(403, 'admin key needed');
